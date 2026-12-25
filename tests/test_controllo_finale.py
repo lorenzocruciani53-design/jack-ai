@@ -65,6 +65,12 @@ chk("anche dentro a un blocco, o dopo aver pensato ad alta voce", C.manca("<thin
 for t in (j("", True), j("", False), j("La richiesta è soddisfatta.", True), j("Tutto a posto", False), j("Nulla", False), j("Non manca niente: il numero è giusto", False), j("Il file non è stato aperto alla fine", True, True),
           "", None, "va tutto bene", "{rotto", "[1, 2]", '{"manca": 5}', '{"manca": null, "pezzi": "no"}', '{"pezzi": [1, null], "manca": ""}'):
     chk(f"va bene, o non si capisce: {str(t)[:60]}", C.manca(t) == "", C.manca(t))
+# «non e' soddisfatta» conteneva «soddisfatta», e l'errore appena trovato si buttava via (25/12/2026)
+for t in ("La richiesta non è soddisfatta: le foto del 2023 sono ancora tutte insieme", "Il lavoro non è completo: manca la cartella 2024", "Non tutto è stato fatto: il numero vecchio è ancora lì", "Le foto sono finite in una cartella sola",
+          "Tutto fatto, ma il file è rimasto anche nei Download", "La richiesta è soddisfatta solo in parte: mancano le foto del 2024"):
+    chk(f"questo manca: {t[:60]}", C.manca(j(t, False)) == t, C.manca(j(t, False)))
+for t in ("La richiesta è soddisfatta", "Tutto è stato fatto correttamente, non manca nulla", "Non manca niente", "Il lavoro è completo, nessun problema", "Tutto a posto", "nulla", "Non c'è altro da fare: la richiesta è stata rispettata"):
+    chk(f"questo va bene: {t[:60]}", C.manca(j(t, False)) == "", C.manca(j(t, False)))
 chk("troppo lunga si taglia", len(C.manca(j("Manca la citta' " * 200, False))) <= 400)
 
 

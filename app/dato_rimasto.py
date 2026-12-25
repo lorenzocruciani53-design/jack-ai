@@ -150,6 +150,20 @@ _CAMPO_MAIL = re.compile(r"(?i)\be-?mail\b|\bposta elettronica\b|\bcorreo\b|\bco
 _CAMPO_NOME = re.compile(r"(?i)^\W*(?:nome|cognome|nome e cognome|nominativo|intestatario|(?:first |last |full )?name|surname|vorname|nachname|nombre|apellidos?|nom|pr[ée]nom|sobrenome|citt[aà]|city|stadt|ville|ciudad|cidade)\W*$")
 
 
+_UN_ALTRO_NUMERO = re.compile(r"(?i)\b(?:ordin\w*|pratic\w*|codic\w*|fattur\w*|polizz\w*|contratt\w*|tesser\w*|matricol\w*|bollett\w*|client\w*|protocoll\w*|cont[oi]|articol\w*|serial\w*|imei|p\.? ?iva|partita iva|riferiment\w*|"
+                              r"pacc\w*|spedizion\w*|prenotazion\w*|ricevut\w*|scontrin\w*|bolla|biglietto|order|invoice|policy|code|account|reference|tracking|booking|ticket|bestell\w*|rechnung\w*|kunden\w*|commande|facture|pedido|factura|"
+                              r"encomenda|fatura)\b[^,;.!?\n]{0,24}$")
+
+
+def _detto_come_telefono(dato: str, chiesto: str) -> bool:
+    """«Il reso dell'ordine 12345678»: quello non e' il suo telefono, e nel campo «Telefono» ce n'era gia' uno giusto (25/12/2026)."""
+    k = chiesto.find(dato)
+    prima, cifre = chiesto[max(0, k - 50):k], re.sub(r"\D", "", dato)
+    if _CAMPO_TELEFONO.search(prima[-30:]):
+        return True
+    return not _UN_ALTRO_NUMERO.search(prima) and (dato.strip().startswith("+") or 9 <= len(cifre) <= 11 and cifre[0] in "03" or bool(re.search(r"(?i)\b(?:numer\w*|chiam\w*|richiam\w*|number|call|nummer|num[ée]ro|n[úu]mero)\b[^,;.!?\n]{0,20}$", prima)))
+
+
 def _un_telefono(t: str) -> str:
     """Le cifre, se e' un numero di telefono. "" = e' un'altra cosa."""
     cifre = re.sub(r"\D", "", str(t))
@@ -160,7 +174,7 @@ def _fuori_posto(elenco: dict, chiesto: str) -> list[str]:
     """Un telefono dove va un nome; il telefono o la mail di prima, e l'utente ne ha detti altri. In un programma che si legge a vista il cursore puo' sembrare una cifra in piu'."""
     fuori = [f"In «{v[1][:40]}» c'e' scritto «{v[2][:40]}», che e' un numero di telefono: rimettici quello che c'era." for v in elenco.values() if v[0] in _CAMPI and _CAMPO_NOME.match(v[1]) and _un_telefono(v[2])]
     for quale, cosa in ((_CAMPO_TELEFONO, _un_telefono), (_CAMPO_MAIL, lambda t: t.strip().lower() if re.fullmatch(r"[^\s@]+@[^\s@]+\.\w+", str(t).strip()[:120]) else "")):
-        detti = [d for d in dati(chiesto) if cosa(d)]
+        detti = [d for d in dati(chiesto) if cosa(d) and (cosa is not _un_telefono or _detto_come_telefono(d, chiesto))]
         campi = [v for v in elenco.values() if v[0] in _CAMPI and quale.search(v[1])]
         if len(detti) == 1 and len(campi) == 1 and (c_e := cosa(campi[0][2])) and not c_e[:len(cosa(detti[0]))].endswith(cosa(detti[0])) and not c_e.endswith(cosa(detti[0])) and not cosa(detti[0]).endswith(c_e):
             fuori.append(f"In «{campi[0][1][:40]}» c'e' ancora «{campi[0][2][:60]}», e l'utente ha detto «{detti[0]}».")

@@ -250,18 +250,47 @@ def _specie(t: str) -> str:
     return "numero" if re.fullmatch(r"[+(€$£]?[\d\s.,:/()€$£%+-]{1,40}", t) and re.search(r"\d", t) else ""
 
 
+_ANCHE = re.compile(r"\b(?:anche|pure|altr[oaie]|second[oa]|terz[oa]|ulterior[ei]|another|also|second|extra|auch|noch|weitere[nrs]?|zweite[nrs]?|aussi|autre|deuxieme|tambien|otr[oa]|segund[oa]|tambem|outr[oa])\b")
+_UNA_COSA_NUOVA = re.compile(r"\b(?:rig[ah]\w*|client\w*|contatt\w*|sched\w*|voc[ei]|articol\w*|prodott\w*|appuntament\w*|event\w*|prenotazion\w*|fattur\w*|record|row|entry|item|contact|customer|product|appointment|kunden?|kontakt|contacto|cliente)\b")
+_IL_SUO_NOME = {"mail": ("mail", "email", "indirizz", "address", "correo", "adress"), "numero": ("numer", "telefon", "cellular", "number", "phone", "nummer")}
+
+
+def _campo_scelto(stato: dict, nome: str, elenco: dict, a: dict) -> tuple[str, str, str]:
+    """(tipo, nome, che cosa contiene) del campo dove sta per scrivere."""
+    if a.get("numero") or str(a.get("nome") or "").strip():
+        return _di_chi(elenco, a, True)[1:]
+    qui = next((x[2] for x in [stato.get("clic_nel_campo") or ()] if len(x) > 2 and _CLICCA.get(x[0]) == nome), "")   # senza dire dove: il cursore e' nel campo appena cliccato
+    suoi = [v for v in elenco.values() if qui and v[0] == "campo di testo" and pc_pagina.corto(v[1]) == qui]
+    return suoi[0] if len(suoi) == 1 else ("", "", "")
+
+
+def _in_piu(stato: dict, testo: str, campo: str, dentro: str) -> str:
+    """«Aggiungi luca@… ai partecipanti della riunione», e nel campo c'e' anna@…: ci vanno tutti e due, e con «scrivi» Anna spariva (25/12/2026). Ritorna tutto quello che il campo deve contenere;
+    "" = non e' questo: «aggiungi il contatto Anna, telefono 333…» aggiunge Anna, e li' dentro il numero e' uno solo."""
+    che = _specie(testo)
+    if not che or len(dentro) >= 60 or {_specie(x) for x in re.split(r"[,;]\s+", dentro.strip(" ,;"))} != {che}:   # piu' lungo di cosi' nell'elenco e' tagliato
+        return ""
+    chiesto, suo, nomi = pc_pagina.piano(_chiesto(stato)), pc_pagina.piano(testo), pc_pagina.piano(campo).split()
+    for m in _VUOLE_AGGIUNGERE.finditer(chiesto):
+        if (k := chiesto.find(suo, m.end(), m.end() + 140)) < 0:
+            continue
+        in_mezzo = re.sub(r"^\w+", "", chiesto[m.end():k])
+        if re.search(r"[,;.!?]", in_mezzo) or len(in_mezzo.split()) > 8 or _UNA_COSA_NUOVA.search(in_mezzo):
+            continue
+        parole = re.findall(r"[^\W\d]{4,}", in_mezzo)
+        suo_nome = any(n.startswith(p[:max(4, len(p) - 1)]) for p in parole for n in nomi)
+        if suo_nome or not re.fullmatch(r"\d{1,3}", suo) and (not in_mezzo.strip() or _ANCHE.search(in_mezzo) or any(p.startswith(_IL_SUO_NOME[che]) for p in parole)):   # «aggiungi 2 bambini»: quello e' quanti sono
+            return dentro if suo in pc_pagina.piano(dentro) else dentro.rstrip(" ,;") + ("; " if ";" in dentro else ", ") + " ".join(testo.split())
+    return ""
+
+
 def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
     """«cambia il numero di Anna: adesso e' 333 5550142»: nel campo c'era gia' quello vecchio, e con «scrivi» e' diventato «333 5550101333 5550142», salvato e detto fatto (24/12/2026).
     In un campo di una riga che ha gia' un valore, scrivere vuol dire metterci questo al suo posto."""
     testo = str(a.get("testo") or "")
     if a.get("sostituisci") or a.get("file") or not testo.strip() or "\n" in testo or _AGGIUNTA.match(testo) or stato.get("scrittura_a_meta"):
         return False
-    if a.get("numero") or str(a.get("nome") or "").strip():
-        _n, tipo, suo, dentro = _di_chi(elenco, a, True)
-    else:   # senza dire dove: il cursore e' nel campo appena cliccato
-        qui = next((x[2] for x in [stato.get("clic_nel_campo") or ()] if len(x) > 2 and _CLICCA.get(x[0]) == nome), "")
-        suoi = [v for v in elenco.values() if qui and v[0] == "campo di testo" and pc_pagina.corto(v[1]) == qui]
-        tipo, suo, dentro = suoi[0] if len(suoi) == 1 else ("", "", "")
+    tipo, suo, dentro = _campo_scelto(stato, nome, elenco, a)
     if tipo != "campo di testo" or not dentro.strip() or _SI_CONTINUA.search(suo):
         return False
     if _specie(dentro) and _specie(dentro) == _specie(testo):
@@ -287,7 +316,7 @@ def _voce_di(stato: dict, nome: str, elenco: dict, a: dict) -> dict:
     if len(voce) < 2 or any(pc_pagina.piano(v[1]) == voce for v in elenco.values()):
         return {}
     voci = scelte(stato, nome, a)
-    tendine = [(n, v[1], next((x for x in [*(voci.get(v[1].lower()) or []), v[2]] if pc_pagina.piano(x) == voce), "")) for n, v in elenco.items() if v[0] == "menu a tendina"]
+    tendine = [(n, v[1], next((x for x in [*(voci.get(pc_pagina.piano(v[1])) or []), v[2]] if pc_pagina.piano(x) == voce), "")) for n, v in elenco.items() if v[0] == "menu a tendina"]
     con_lei = [t for t in tendine if t[2]]
     if len(con_lei) > 1:
         con_lei = [t for t in con_lei if t[0] == _intero(a.get("numero"))]
@@ -311,8 +340,6 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
     elenco, a = _elenco(stato, nome, argomenti), dict(argomenti)
     if not elenco:
         return nome, argomenti
-    if nome in _CLICCA.values() and _al_posto(stato, nome, elenco, a):
-        a["sostituisci"] = True
     testo, numero = str(a.get("testo") or "").strip(), _intero(a.get("numero"))
     if m := _SOLO_NUMERO.match(str(a.get("nome") or "")):
         detto = int(m[1])
@@ -321,6 +348,12 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
     elif not numero and (m := _COL_NUMERO.match(str(a.get("nome") or ""))) and int(m[1]) in elenco:   # «5. campo di testo: Telefono», tutta la riga
         if pc_pagina.piano(elenco[int(m[1])][1]) == pc_pagina.piano(_nome(_senza_tipo(a["nome"]))):
             a["numero"] = int(m[1])
+    if nome in _CLICCA.values():
+        tipo, suo, dentro = _campo_scelto(stato, nome, elenco, a)
+        if tipo in _CAMPI and (insieme := _in_piu(stato, str(a.get("testo") or ""), suo, dentro)):
+            a.update(testo=insieme, sostituisci=True)
+        elif _al_posto(stato, nome, elenco, a):
+            a["sostituisci"] = True
     if nome in _CLICCA and not testo and not a.get("doppio") and a.get("acceso") is not False and (sua := _voce_di(stato, nome, elenco, a)):
         return _CLICCA[nome], {**{k: v for k, v in a.items() if k not in ("tasto", "acceso", "voce")}, **sua}
     if nome in _CLICCA and not testo and numero in elenco and elenco[numero][0] in SI_SCRIVE and (scritto := _il_testo_nel_nome(stato, elenco, a.get("nome"))):
@@ -336,11 +369,13 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
             testo = aspetta   # «clicca Persone, mi aspetto 4»: vuole il 4
             a.pop("mi_aspetto", None)
         if tipo == "menu a tendina" and not testo and dopo and suo:   # «clicca Corso», e subito dopo «clicca Ceramica»: la tendina si apre solo per sceglierla
-            testo = next((x for x in scelte(stato, nome, a).get(suo.lower()) or [] if pc_pagina.piano(x) == pc_pagina.piano(dopo.get("nome")) != ""), "")
+            testo = next((x for x in scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if pc_pagina.piano(x) == pc_pagina.piano(dopo.get("nome")) != ""), "")
         if tipo in SI_SCRIVE and testo and pc_pagina.piano(testo) != pc_pagina.piano(suo):
             a = {k: v for k, v in a.items() if k not in ("doppio", "tasto", "acceso", "voce")}
             a["testo"] = testo
-            if dentro and tipo in _CAMPI and a.get("sostituisci") is None:
+            if dentro and tipo in _CAMPI and (insieme := _in_piu(stato, testo, suo, dentro)):
+                a.update(testo=insieme, sostituisci=True)
+            elif dentro and tipo in _CAMPI and a.get("sostituisci") is None:
                 a["sostituisci"] = True   # riempire un campo gia' pieno vuol dire metterci questo, non aggiungerlo in fondo
             return _CLICCA[nome], a
     return nome, a

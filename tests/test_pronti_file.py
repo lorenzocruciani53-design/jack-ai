@@ -37,7 +37,9 @@ for detto, file, cerca, nuovo in (
         ("cambia in lettera.txt 480 in 510 e poi stampala", "lettera.txt", "480", "510"),
         ("change \"Monday\" to \"Tuesday\" in notes.txt", "notes.txt", "Monday", "Tuesday"), ("Ersetze in brief.txt «Montag» durch «Dienstag»", "brief.txt", "Montag", "Dienstag"),
         ("remplace 480 par 510 dans lettre.txt", "lettre.txt", "480", "510"), ("En carta.docx cambia 480 por 510", "carta.docx", "480", "510"),
-        ("in lettera.docx cambia la data in 15 gennaio", "lettera.docx", "", "")):   # «la data» la chiama cosi' lui: nel file c'e' scritto altro
+        ("in lettera.docx cambia la data in 15 gennaio", "lettera.docx", "", "15 gennaio"),   # «la data» la chiama cosi' lui: nel file c'e' scritto altro, e lo trova l'AI
+        ("In curriculum.docx cambia il numero di telefono in 333 1234567", "curriculum.docx", "", "333 1234567"), ("In contratto.docx cambia l'importo della rata in 510 euro", "contratto.docx", "", "510 euro"),
+        ("In lettera.txt cambia il numero civico in 12", "lettera.txt", "", "12"), ("In lettera.txt cambia «Gentile signore» in «Gentile signora»", "lettera.txt", "Gentile signore", "Gentile signora")):
     c = P.cambio(detto)
     ver(c and (c["file"], c["cerca"], c["testo"]) == (file, cerca, nuovo), f"cambio: «{detto[:70]}»", c)
 for detto in ("cambia il nome del file lettera.txt in bozza.txt", "converti lettera.docx in pdf", "cambia lettera.docx in pdf", "traduci lettera.txt in inglese", "cambia la lingua di Windows in inglese",
@@ -92,7 +94,27 @@ ver(P.sistema({}, "cestina", a, D) == "" and a["file"] == ["doppioni"] and a["ca
 a = {"azione": "cestina", "file": ["foto mossa.jpg"]}
 ver(P.sistema({}, "cestina", a, "butta la foto mossa.jpg") == "" and a["file"] == ["foto mossa.jpg"], "buttare un file detto per nome resta com'e'", a)
 ver("510 euro" in P.manca({}, L) and "per anno" in P.manca({}, A) and "doppioni" in P.manca({}, D), "«fatto», e nessuno ha fatto niente")
-ver(not P.manca({"fatto_ai_file": {"cambia_testo"}}, L) and not P.manca({"fatto_ai_file": {"scrivi"}}, L) and not P.manca({"fatto_ai_file": {"sposta"}}, A) and not P.manca({}, "ciao"), "fatto davvero: si puo' dire")
+ver(not P.manca({"fatto_ai_file": {"cambia_testo"}}, L) and not P.manca({"fatto_ai_file": {"scrivi"}}, L) and not P.manca({"fatto_ai_file": {"sposta"}, "pronti_partiti": {"gruppi"}}, A) and not P.manca({}, "ciao"), "fatto davvero: si puo' dire")
+ver("per anno" in P.manca({"fatto_ai_file": {"sposta"}}, A), "ha spostato qualcos'altro: la divisione manca ancora")
+# ---- due lavori nella stessa richiesta: la chiamata del secondo resta com'e' (25/12/2026: le foto divise, e i PDF pure)
+for chiesto, azione, chiamata in (
+        ("Dividi le foto delle Immagini in una cartella per anno, poi sposta i PDF dei Download nei Documenti", "sposta", {"file": ["*.pdf"], "cartella": "Download", "in": "Documenti"}),
+        ("Metti le foto del desktop in una cartella per ogni mese e copia i documenti Word sulla chiavetta", "copia", {"file": ["*.docx"], "cartella": "Desktop", "in": "E:/"}),
+        ("Elimina le foto doppie nelle Immagini, e poi butta anche la cartella Temp del desktop", "cestina", {"file": ["Temp"], "cartella": "Desktop"}),
+        ("Nei Download butta i doppioni e anche i programmi di installazione vecchi", "cestina", {"file": ["setup.exe", "vlc.exe"], "cartella": "Download"})):
+    s = {"fatto_ai_file": {"cestina" if azione == "cestina" else "sposta"}, "pronti_partiti": {"doppi" if azione == "cestina" else "gruppi"}, "luogo_pc": {"tipo": "sessione", "pc": "x"}}
+    c = {"azione": azione, **chiamata}
+    ver(P.sistema(s, azione, c, chiesto) == "" and c == {"azione": azione, **chiamata}, f"il secondo lavoro resta il suo: «{chiesto[:60]}»", c)
+c = {"azione": "sposta", "file": ["*.jpg"], "cartella": "Immagini", "in": "Immagini/2023"}
+P.sistema({"luogo_pc": {"tipo": "sessione", "pc": "x"}}, "sposta", c, "Dividi le foto delle Immagini in una cartella per anno, poi sposta i PDF dei Download nei Documenti")
+ver(c.get("per") == "anno", "e il primo si divide", c)
+c = {"azione": "copia", "cartella": "Desktop", "file": ["foto"], "in": "E:/"}
+P.sistema({}, "copia", c, "Copia le foto del desktop sulla chiavetta, una cartella per ogni anno")
+ver(c.get("per") == "anno" and c.get("in") == "E:/", "la chiavetta dove le vuole resta", c)
+# ---- una cartella che si chiama «Doppioni» e' una cartella
+for detto in ("Butta la cartella Doppioni che sta sul desktop", "Elimina la cartella «Duplicati» dalle Immagini", "cancella la cartella Foto doppie dai Documenti"):
+    c = {"azione": "cestina", "file": ["Doppioni"], "cartella": "Desktop"}
+    ver(P.doppi(detto) is None and P.sistema({}, "cestina", c, detto) == "" and not c.get("doppioni"), f"«{detto}»: quella, e non i file uguali", c)
 ver(P.a_posto({"per": "anno"}) and P.a_posto({"file": ["doppioni"]}) and not P.a_posto({"file": ["x"]}), "gia' a posto: guardato, e non c'era niente da fare")
 ver(lavoro_pc.l_ha_chiesto("cambia_testo", L) and not lavoro_pc.l_ha_chiesto("cambia_testo", "leggimi la lettera") and lavoro_pc.niente_zip(L), "il permesso c'e' gia' se l'ha chiesto lui, e lo zip no")
 for brutto in ("cambia " * 3000, "da 1 a " * 3000, "«" * 5000, "cartella A" * 2000, "file " * 3000 + "doppi", "al posto di x " * 1500, "una cartella per ogni " * 900, "in lettera.txt cambia " + "a in " * 3000, "Aa " * 4000 + "folder"):

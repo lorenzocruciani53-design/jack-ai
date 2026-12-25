@@ -91,7 +91,13 @@ for a, chiesto, vuole in (
         ({"file": ["Desktop/a.pdf"], "cartella": "Lavoro"}, "metti a posto a.pdf", {"file": ["Desktop/a.pdf"], "in": "Lavoro"}),
         ({"file": ["*.jpg"], "cartella": "Immagini"}, "Le foto nelle Immagini mettile nella cartella Mare", {"file": ["*.jpg"], "cartella": "Immagini"}),
         ({"file": ["*.jpg"], "cartella": "Immagini", "per": "anno"}, "Dividi per anno le foto nelle Immagini", {"file": ["*.jpg"], "cartella": "Immagini", "per": "anno"}),
-        ({"file": ["a.pdf"], "cartella": "Download", "in": "Desktop"}, ASILO, {"file": ["a.pdf"], "cartella": "Download", "in": "Desktop"})):
+        ({"file": ["a.pdf"], "cartella": "Download", "in": "Desktop"}, ASILO, {"file": ["a.pdf"], "cartella": "Download", "in": "Desktop"}),
+        # «i documenti» sono i file, non la cartella «Documenti» (25/12/2026)
+        ({"file": ["*.docx"], "cartella": "Desktop"}, "Copia i documenti sulla chiavetta", {"file": ["*.docx"], "cartella": "Desktop"}),
+        ({"file": ["*.docx"], "cartella": "Desktop"}, "Togli dal desktop i file e mettili in ordine, i documenti mi servono domani", {"file": ["*.docx"], "cartella": "Desktop"}),
+        ({"file": ["*.mp3"], "cartella": "Desktop"}, "Sposta la musica che ho sul desktop nel disco D", {"file": ["*.mp3"], "cartella": "Desktop"}),
+        ({"file": ["*.jpg"], "cartella": "Desktop"}, "Copia le immagini del desktop sulla chiavetta E", {"file": ["*.jpg"], "cartella": "Desktop"}),
+        ({"file": ["*.pdf"], "cartella": "Desktop"}, "Metti i PDF del desktop dentro ai Documenti", {"file": ["*.pdf"], "cartella": "Desktop", "in": "Documenti"})):
     r = D.al_posto_giusto({"azione": "sposta", **a}, chiesto)
     ver(r == {"azione": "sposta", **vuole}, f"dove vanno: {a}", r)
 ver(D.al_posto_giusto({"azione": "scrivi", "file": "a.txt", "in_fondo": "true"}, "x") == {"azione": "scrivi", "file": "a.txt", "in_fondo": "true"}, "ma «true» resta «true»")

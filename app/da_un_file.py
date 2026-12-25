@@ -190,15 +190,24 @@ def aggiunta(chiesto) -> str:
 _DI_PARTENZA = re.compile(r"(?i)\b(?:da|dal|dallo|dalla|dai|dagli|dalle|di|del|dei|della|delle|from|von|vom|aus|desde|de|du|des|do|dos|das)\s+(?:(?:la|il|lo|the|my|mi[oa]|tu[oa]|cartella|folder|ordner|carpeta|dossier|pasta)\s+)*$")
 
 
+_ARTICOLI = r"(?:(?:la|il|lo|i|le|gli|the|my|mi[oa]|mie[i]?|tu[oa]|tuoi|tue|mis?|mes|mon|meus?|minhas?|meine[mnr]?|den|dem|die|das|der|les|los|las|cartella|folder|ordner|carpeta|dossier|pasta)\s+)*[«\"“']?$"
+_DI_ARRIVO = re.compile(r"(?i)\b(?:in|nel|nei|nello|nella|nelle|negli|dentro|su|sul|sullo|sulla|sui|sugli|sulle|al|allo|alla|ai|agli|alle|verso|to|into|onto|on|nach|auf|ins?|im|dans|sur|en|em|para|no|na|nos|nas)\s+" + _ARTICOLI)
+_GIA_LI = re.compile(r"(?i)\b(?:ho|hai|abbiamo|sta|stanno|sono|[eè]|c['’][eè]|trov\w+|are|is|have|liegt|liegen|est|sont|est[áa]n?|est[ãa]o)\s+(?:gi[àa]\s+|salvat\w+\s+|mess\w+\s+)?(?:in|nel|nei|nella|nelle|su|sul|sulla|sui|on|auf|im|dans|sur|en|"
+                     r"em|no|na|nos|nas)\s+" + _ARTICOLI)
+_FUORI_DAL_PC = re.compile(r"(?i)\b(?:sul|sulla|su|nel|nella|in|al|alla|to|on|onto|into|auf|sur|en|para|no|na)\s+(?:(?:la|il|the|my|mi[oa]|una?|an?|una|mein\w*|den|die|mon|ma|le|el|o|a)\s+)*(?:chiavett|penn(?:a|ett)|pen ?drive|usb|hard ?dis[ck]|dis[ck]o\b|"
+                           r"disk\b|drive\b|nas\b|scheda (?:sd|di memoria)|telefon|cellular|phone|usb-?stick|cl[ée] usb|[a-z]:)")
+
+
 def _dove_vanno(a: dict, chiesto) -> None:
     """«sposta» con la cartella d'arrivo in «cartella», e niente in «in»: il 25/12/2026 un'AI l'ha rifatto uguale dodici volte. Dove vanno l'ha detto l'utente («mettilo nei Documenti»);
     e coi file scritti col loro percorso («Download/m-035.pdf») «cartella» puo' essere solo l'arrivo."""
     file, sua = a.get("file"), str(a.get("cartella") or "").strip()
     file = [str(f) for f in ([file] if isinstance(file, str) else file or [])]
-    if lavoro_pc._ALTRA_CARTELLA.search(chiesto or ""):   # «nella cartella Mare»: quale, lo dice l'AI
+    if lavoro_pc._ALTRA_CARTELLA.search(chiesto or "") or _FUORI_DAL_PC.search(chiesto or ""):   # «nella cartella Mare», «sulla chiavetta»: quale, lo dice l'AI
         dette = set()
-    else:
-        dette = {n for n, come in lavoro_pc._CARTELLE for m in re.finditer(rf"(?i)(?<!\w)(?:{come})(?!\w)", str(chiesto or "")[:3000]) if not _DI_PARTENZA.search(chiesto[max(0, m.start() - 40):m.start()])}
+    else:   # «copia i documenti …»: quelli sono i file, non la cartella «Documenti» dove metterli
+        prima = [(n, chiesto[max(0, m.start() - 60):m.start()]) for n, come in lavoro_pc._CARTELLE for m in re.finditer(rf"(?i)(?<!\w)(?:{come})(?!\w)", str(chiesto or "")[:3000])]
+        dette = {n for n, x in prima if _DI_ARRIVO.search(x) and not _DI_PARTENZA.search(x) and not _GIA_LI.search(x)}
     sua_e = next((n for n, come in lavoro_pc._CARTELLE if re.fullmatch(come, sua, re.I)), sua)
     altre = dette - {sua_e}
     if len(altre) == 1:

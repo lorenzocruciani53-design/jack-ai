@@ -420,13 +420,18 @@ def elenca(a: dict) -> dict:
 
 def _identici(file: list[Path]) -> list[str]:
     """Quali sono lo stesso file con un altro nome: dai nomi non si capisce («IMG_2219 (1).jpg» era un'altra foto, 24/12/2026)."""
-    uguali, intero = doppioni.gruppi(file, 0.8)
+    uguali, intero, saltati = doppioni.gruppi(file, 0.8)
+    intero = intero and not saltati
     if uguali:
         return ["Identici, stesso contenuto byte per byte: " + "; ".join(" = ".join(p.name for p in g[:6]) for g in uguali[:20]) + ("; …" if len(uguali) > 20 else "")
                 + (". Gli altri sono diversi, anche se il nome si somiglia." if intero else ". Gli altri non li ho confrontati tutti.")]
     if intero and (copie := [p.name for p in file if doppioni.sembra_una_copia(p)]):
         return [f"Nessuno e' identico a un altro: {_elenco(copie, 4)} {'ha' if len(copie) == 1 else 'hanno'} un nome da copia, ma il contenuto e' diverso."]
-    return []
+    return [f"Se {_elenco([p.name for p in saltati], 4)} {'e uguale' if len(saltati) == 1 else 'sono uguali'} a un altro file non lo so: {_perche_saltati(saltati)}.".replace(" e uguale", " e' uguale")] if saltati else []
+
+
+def _perche_saltati(saltati: list[Path]) -> str:
+    return "stanno solo su OneDrive, e per confrontarli andrebbero prima scaricati" if any(doppioni.solo_lontano(p) for p in saltati) else "non si lasciano leggere"
 
 
 def _quanti_dentro(d: Path, fine: float) -> str:
@@ -587,14 +592,15 @@ def _uno(a: dict) -> Path:
 
 def _elenco_di(detti) -> list[str]:
     if isinstance(detti, str) and (m := re.fullmatch(r"\s*\[([^\[\]]*)\]\s*", detti)):   # l'elenco scritto come una parola sola: ["m-035.pdf"]
-        try:   # con un percorso di Windows dentro, «C:\nuovo», le barre vanno raddoppiate: se no «\n» diventa un a capo
-            detti = json.loads(detti.replace("\\", "\\\\") if re.search(r"[A-Za-z]:\\(?!\\)", detti) else detti)
-        except ValueError:   # ['a.pdf', 'b.pdf'] oppure [gatto.jpg]
+        try:   # in un percorso di Windows, «Documenti\nuovo», le barre vanno raddoppiate: se no «\n» diventa un a capo. Quelle gia' doppie, e «\u00e9», sono giuste cosi'
+            detti = json.loads(re.sub(r"(?<!\\)\\(?!\\|u[0-9A-Fa-f]{4})", r"\\\\", detti))
+        except ValueError:   # ['a.pdf', 'b.pdf'] oppure [gatto.jpg], [a.pdf, b.pdf]
             dentro = m[1].strip()
             if dentro[:1] == dentro[-1:] == "'" and len(dentro) > 2:
                 detti = re.split(r"'\s*,\s*'", dentro[1:-1])
             elif re.search(r"\.\w{1,5}$", dentro):
-                detti = [dentro]
+                pezzi = dentro.split(",")
+                detti = pezzi if all(re.search(r"\.\w{1,5}\s*$", x) for x in pezzi) else [dentro]
     return [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in detti or []]) if x.strip()]
 
 
@@ -1228,8 +1234,17 @@ def _nel_cestino(p: Path) -> None:
 _DOPPI = re.compile(r"(?i)^(?:(?:i|le|gli|tutti|tutte|the|all) ){0,2}(?:(?:file|files|foto|immagini|photos?|images?) )?(?:doppi[aeo]?|doppion[ei]|duplicat[ieao]|duplicates?|copie|doublons?|duplikate|duplicados?)(?: files?| photos?)?$")
 
 
-def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str]]:
-    """«Butta i doppioni»: di ogni gruppo di file identici uno resta, e quello che si somiglia solo nel nome non si tocca. -> (da buttare, che cosa dire, {file: chi resta al suo posto})."""
+def _vuole_i_doppi(a: dict) -> bool:
+    """«doppioni» e' il comando; ma se li' c'e' proprio una cartella (o un file) che si chiama «Doppioni», o «Copie», e' lei: al suo posto finivano nel cestino i file uguali (25/12/2026)."""
+    if str(a.get("doppioni") or "").lower() in _SI:
+        return True
+    detti = [t for t in _elenco_di(a.get("file")) if _DOPPI.match(t)]
+    return bool(detti) and not (str(a.get("cartella") or "").strip() and any(_dentro_a(cartella(a["cartella"]), t) for t in detti))
+
+
+def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str], bool]:
+    """«Butta i doppioni»: di ogni gruppo di file identici uno resta, e quello che si somiglia solo nel nome non si tocca.
+    -> (da buttare, che cosa dire, {file: chi resta al suo posto}, li ho confrontati proprio tutti?)."""
     detti = [t for t in _elenco_di(a.get("file")) if not _DOPPI.match(t)]
     base = cartella(a["cartella"]) if str(a.get("cartella") or "").strip() else None
     scelti = _quali({**a, "file": detti or ["*"], "come_prova": ""}, cambiare=True) if detti or base else []
@@ -1237,13 +1252,20 @@ def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str]]:
         raise Errore("Di' in quale «cartella» cercare i doppioni.")
     if len(scelti) == 1 and scelti[0].is_dir():
         base, detti, scelti = scelti[0], [], []
-    dove = [base] if base and not detti else list(dict.fromkeys(p.parent for p in scelti))
+    dove, programmi = [base] if base and not detti else list(dict.fromkeys(p.parent for p in scelti)), []
     tutti = [p for d in dove for p in (v["p"] for v in _dentro(d) if not v["d"])]
-    uguali, intero = doppioni.gruppi(tutti)
+    uguali, intero, saltati = doppioni.gruppi(tutti, 30)
     if not uguali and not detti:   # in quella cartella no: in quelle dentro?
-        tutti = [p for d in dove for p in mani_file.tutti(d) if not _nascosto(p)][:MASSIMO_FILE]
-        uguali, intero = doppioni.gruppi(tutti)
-    chiesti, via, resta = {str(p).lower() for p in scelti if p.is_file()} if detti else set(), [], {}
+        tutti, visti = [], intero
+        for d in dove:
+            file, suoi, tutto = doppioni.sotto(d)
+            tutti, programmi, visti = tutti + file, programmi + suoi, visti and tutto
+        uguali, intero, saltati = doppioni.gruppi(tutti, 30)
+        intero = intero and visti
+    chiesti, via, resta, protetti = {str(p).lower() for p in scelti if p.is_file()} if detti else set(), [], {}, []
+
+    def come(p: Path) -> str:   # «licenza.txt» (resta «licenza.txt») non diceva quale
+        return next((p.relative_to(d).as_posix() for d in dove if d in p.parents), p.name)
     for g in uguali:
         nominati = [p for p in g if str(p).lower() in chiesti]
         if detti and not nominati:
@@ -1251,31 +1273,44 @@ def _solo_i_doppi(a: dict) -> tuple[list[Path], str, dict[Path, str]]:
         restano = [p for p in g if p not in nominati] if detti else []
         chi = doppioni.chi_resta(restano or g)
         for p in (nominati if restano else [x for x in g if x != chi]):
-            via.append(_si_puo(p, True))
-            resta[via[-1]] = chi.name
+            try:
+                resta[_si_puo(p, True)] = come(chi)
+                via.append(p)
+            except Errore:   # uno che non si tocca non ferma gli altri
+                protetti.append(p)
     unici = [p.name for p in scelti if p.is_file() and not any(p == x or str(p).lower() == str(x).lower() for g in uguali for x in g)] if detti else []
     nota = (f" NON {'e un doppione' if len(unici) == 1 else 'sono doppioni'}, il contenuto e' diverso da tutti gli altri, e {'resta' if len(unici) == 1 else 'restano'} dov'{'e' if len(unici) == 1 else 'erano'}: {_elenco(unici, 8)}."
-            .replace("NON e un", "NON e' un").replace("dov'e:", "dov'e':") if unici else "") + ("" if intero else " Il confronto non e' finito: qualche file era troppo grande.")
-    return via, nota, resta
+            .replace("NON e un", "NON e' un").replace("dov'e:", "dov'e':") if unici else "") + ("" if intero else " Il confronto non e' finito, sono tanti o molto grandi: qualcuno puo' essere sfuggito.")
+    nota += f" Non confrontati {len(saltati)}: {_elenco([come(p) for p in saltati], 6)}, {_perche_saltati(saltati)}." if saltati else ""
+    nota += f" Dentro {_elenco([come(p) for p in programmi], 4)} non ho guardato: li' c'e' un programma, e le sue copie gli servono." if programmi else ""
+    nota += f" Lasciati dove sono, perche' possono contenere chiavi o password: {_elenco([come(p) for p in protetti], 4)}." if protetti else ""
+    return via, nota, resta, intero and not saltati
+
+
+def _dove_sta_il_doppio(p: Path, resta: str) -> str:
+    """Il nome, e quando chi resta sta in un'altra cartella (o si chiama uguale) anche dove: tante cartelle quante bastano a distinguerli."""
+    pezzi = resta.split("/")
+    return p.name if len(pezzi) == 1 and pezzi[0] != p.name else "/".join(p.parts[-max(2, len(pezzi)):])
 
 
 def cestina(a: dict) -> dict:
-    nota, resta = "", {}
-    if str(a.get("doppioni") or "").lower() in _SI or any(_DOPPI.match(t) for t in _elenco_di(a.get("file"))):
+    nota, resta, certo = "", {}, True
+    if _vuole_i_doppi(a):
         try:
-            quali, nota, resta = _solo_i_doppi(a)
+            quali, nota, resta, certo = _solo_i_doppi(a)
         except Errore:
             if not a.get("come_prova"):
                 raise
         if a.get("come_prova"):
             quali = _quali(a, cambiare=True)
         elif not quali:
-            return {"testo": "Nessun doppione: i file sono tutti diversi fra loro, e non ho buttato niente." + nota, "quanti": 0, "in": "Cestino", "file": [], "no": 0}
+            return {"testo": ("Nessun doppione: i file sono tutti diversi fra loro" if certo else "Fra i file che ho potuto confrontare non ci sono doppioni") + ", e non ho buttato niente." + nota,
+                    "quanti": 0, "in": "Cestino", "file": [], "no": 0}
     else:
         quali = _quali(a, cambiare=True)
         _stona(quali, a)
     if a.get("prova"):
-        return _anteprima("Mettere nel cestino", quali, altro=", ".join(f"«{p.name}» (resta «{resta[p]}», identico)" for p in quali[:40]) + (f" e altri {len(quali) - 40}" if len(quali) > 40 else "") if resta else "")
+        return _anteprima("Mettere nel cestino", quali, altro=", ".join(f"«{_dove_sta_il_doppio(p, resta[p])}» (resta «{resta[p]}», identico)" for p in quali[:40]) + (f" e altri {len(quali) - 40}" if len(quali) > 40 else "") if resta else "")
     fatti, no, collegati = [], [], []
     for p in quali:
         try:
@@ -1285,7 +1320,7 @@ def cestina(a: dict) -> dict:
                 collegati.append(f"«{p.name}» era solo un collegamento: l'ho tolto, e la cartella vera e' ancora in {bella(vera)}.")
                 continue
             _nel_cestino(p)
-            fatti.append(p.name)
+            fatti.append(_dove_sta_il_doppio(p, resta[p]) if p in resta else p.name)
         except (OSError, subprocess.TimeoutExpired) as exc:
             no.append(_spiega(exc, p) if isinstance(exc, OSError) else f"«{p.name}»: il cestino non risponde.")
     if collegati and not fatti:
@@ -1442,8 +1477,8 @@ def _metti_da_parte(dati: bytes) -> str:
     d.mkdir(parents=True, exist_ok=True)
     vecchi, spazio = sorted(d.glob("*.prima"), key=lambda p: -p.stat().st_mtime), 0
     for p in vecchi:
-        spazio += p.stat().st_size
-        if time.time() - p.stat().st_mtime > _RESTA or spazio > 300 * 1024 ** 2:
+        spazio, ore = spazio + p.stat().st_size, (time.time() - p.stat().st_mtime) / 3600
+        if ore > _RESTA / 3600 or ore > 1 and spazio > 300 * 1024 ** 2:   # quelle di adesso no: con tanti file grandi si buttavano le prime dello stesso lavoro, e «annulla» non le trovava piu'
             with contextlib.suppress(OSError):
                 p.unlink()
     nome = secrets.token_hex(12) + ".prima"
@@ -1463,18 +1498,31 @@ def cambia_testo(a: dict) -> dict:
         quali = [p for p in quali if p.suffix.lower() in cambia_parole.TIPI]
     if not quali:
         raise Errore("Li' non c'e' un file dove cambiare delle parole.")
+    if sum(p.stat().st_size for p in quali) > 400 * 1024 ** 2:
+        raise Errore("Sono troppo grandi per farli tutti insieme: fallo in piu' volte, pochi file alla volta.")
     che = f"«{cerca[:80]}»" + (f" → «{nuovo[:80]}»" if nuovo.strip() else " (tolto)")
-    pronti, no = [], []
+    pronti, no, gia = [], [], []
     for p in quali:
         try:
             prima = p.read_bytes()
-            pronti.append((p, prima, *cambia_parole.cambia(prima, p.name, cerca, nuovo)))
+            pronti.append((p, prima, *cambia_parole.cambia(prima, p.name, cerca, nuovo, len(quali) > 1)))
         except OSError as exc:
             no.append(_spiega(exc, p))
+        except cambia_parole.GiaCosi:
+            gia.append(p)
         except cambia_parole.Errore as exc:
             perche, _capo, vicine = str(exc).partition("\n")
-            no.append(f"in {bella(p)} non c'e' scritto «{cerca[:80]}»" + (f". Le righe che gli somigliano:\n{vicine}\nSe e' una di queste, ripeti con «cerca» scritto uguale a com'e' li'." if vicine and len(quali) == 1 else ".")
-                      if perche == "NON C'E'" else f"«{p.name}» {perche}.")
+            if perche == "NON C'E'":
+                no.append(f"in {bella(p)} non c'e' scritto «{cerca[:80]}»" + (f". Le righe che gli somigliano:\n{vicine}\nSe e' una di queste, ripeti con «cerca» scritto uguale a com'e' li'." if vicine and len(quali) == 1 else "."))
+            elif perche == "SOLO IL NOME":
+                no.append(f"in {bella(p)} «{cerca[:80]}» e' il nome del dato, non il dato: li' c'e' scritto «{vicine}». Ripeti con «cerca» = solo la parte da cambiare, com'e' scritta li'.")
+            else:
+                no.append(f"«{p.name}» {perche}.")
+        except Exception as exc:  # noqa: BLE001 - un file fatto male non deve fermare gli altri
+            no.append(f"«{p.name}» non si lascia leggere ({type(exc).__name__}): aprilo col suo programma.")
+    if gia and not pronti:
+        return {"testo": f"In {', '.join(bella(p) for p in gia[:6])} c'e' gia' scritto «{nuovo[:80]}»: non c'era altro da cambiare." + (f" Negli altri: {' '.join(no[:6])}" if no else ""),
+                "quanti": 0, "gia": True, "in": bella(gia[0].parent), "file": [], "no": len(no)}
     if not pronti:
         raise Errore((no[0][:1].upper() + no[0][1:]) if len(no) == 1 else f"In nessuno di quei {len(quali)} file: " + " ".join(no[:6]))
     punti = sum(x[3] for x in pronti)
@@ -1495,32 +1543,37 @@ def cambia_testo(a: dict) -> dict:
     if not fatti:
         raise Errore(" ".join(no[:4]))
     _segna({"che": "parole", "coppie": [], "nuove": [], "detto": f"cambiato {che} in {', '.join(bella(x[0]) for x in fatti[:4])}", "cambiati": [[str(p), t, h] for p, t, h, _n in fatti]})
-    buoni = {x[0] for x in fatti}
+    buoni = {x[0]: x[3] for x in fatti}
     adesso = "\n".join(f"- {dopo}" for p, _prima, dopo in righe if p in buoni)
-    quanti = sum(x[3] for x in fatti)
-    return {"testo": f"Cambiato {che} in {', '.join(bella(x[0]) for x in fatti[:8])}, controllato: {_quanti(quanti, 'punto', 'punti')}{', tutti quelli che c’erano' if quanti > 1 else ''}, e il resto e' rimasto com'era. "
-            f"Adesso dice:\n{adesso}" + (f"\nNON cambiati {len(no)}: " + " ".join(no[:6]) if no else ""), "quanti": len(fatti), "in": bella(fatti[0][0].parent), "file": [x[0].name for x in fatti], "no": len(no)}
+    quanti = sum(buoni.values())
+    altre = list(dict.fromkeys(x for p, _b, dopo, _n, _rr in pronti if p in buoni for x in cambia_parole.rimaste(dopo, p.name, cerca, nuovo)))[:5]
+    return {"testo": f"Cambiato {che} in {', '.join(bella(x[0]) for x in fatti[:8])}, controllato: {_quanti(quanti, 'punto', 'punti')}{', tutti quelli che c’erano' if quanti > 1 and not altre else ''}, e il resto e' rimasto com'era. "
+            f"Adesso dice:\n{adesso}" + (f"\nC'e' ancora {', '.join(f'«{x[:60]}»' for x in altre)}, scritto in un altro modo, e non l'ho toccato: se va cambiato anche quello, ripeti con «cerca» scritto cosi'; se no dillo all'utente." if altre else "")
+            + (f"\nGia' cosi': {', '.join(bella(p) for p in gia[:6])}." if gia else "")
+            + (f"\nNON cambiati {len(no)}: " + " ".join(no[:6]) if no else ""), "quanti": len(fatti), "in": bella(fatti[0][0].parent), "file": [x[0].name for x in fatti], "no": len(no)}
 
 
 def _rimetti_parole(u: dict) -> dict:
-    """I file dove ha cambiato delle parole tornano com'erano, byte per byte; quello che intanto ha cambiato l'utente resta com'e'."""
+    """I file dove ha cambiato delle parole tornano com'erano, byte per byte; quello che intanto ha cambiato l'utente resta com'e'. «restano»: quelli da riprovare, uno era aperto altrove."""
     from . import pc_strumenti
-    tornati, no = [], []
+    tornati, no, restano = [], [], []
     for dove, tenuto, com_e in u.get("cambiati") or []:
-        p = Path(dove)
+        p, copia = Path(dove), pc_strumenti.cartella_dati() / "com_era" / tenuto
         try:
             adesso = p.read_bytes()
             if hashlib.sha256(adesso).hexdigest() != com_e:
                 no.append(f"«{p.name}» dopo e' cambiato ancora, e non lo tocco.")
                 continue
-            mani_file.riscrivi(p, (pc_strumenti.cartella_dati() / "com_era" / tenuto).read_bytes(), era=adesso)
+            mani_file.riscrivi(p, copia.read_bytes(), era=adesso)
             tornati.append(p)
         except OSError as exc:
             no.append(_spiega(exc, p))
+            if copia.is_file() and p.is_file():
+                restano.append([dove, tenuto, com_e])
     if not tornati:
         raise Errore("Non e' tornato com'era: " + " ".join(no[:6]))
-    return {"testo": f"Tornato com'era: {', '.join(bella(p) for p in tornati[:8])}." + (f" NON riusciti {len(no)}: " + " ".join(no[:6]) if no else ""), "quanti": len(tornati), "in": bella(tornati[0].parent),
-            "file": [p.name for p in tornati], "no": len(no)}
+    return {"testo": f"Tornato com'era: {', '.join(bella(p) for p in tornati[:8])}." + (f" NON riusciti {len(no)}: " + " ".join(no[:6]) if no else "") + (" Quando e' a posto ripeti «annulla»: riprovo con quelli." if restano else ""),
+            "quanti": len(tornati), "in": bella(tornati[0].parent), "file": [p.name for p in tornati], "no": len(no), "restano": restano}
 
 
 def salva_foto(img, dove: str, nome: str = "") -> dict:
@@ -1638,7 +1691,10 @@ def annulla(a: dict) -> dict:
         return {"prova": True, "quanti": len(u["coppie"]) or 1, "testo": f"Tornare indietro: {u['detto']}"}
     if u["che"] in ("aggiunta", "parole"):
         esito = (_togli_aggiunta if u["che"] == "aggiunta" else _rimetti_parole)(u)
-        fatti.pop()
+        if restano := esito.pop("restano", None):   # se si toglieva dall'elenco, il secondo «annulla» disfaceva il lavoro di prima, e questo file restava cambiato (25/12/2026)
+            u["cambiati"] = restano
+        else:
+            fatti.pop()
         _salva()
         return esito
     tornati, restano, no = (_rimetti_nomi if u["che"] == "rinomina" else _rimetti)(u)

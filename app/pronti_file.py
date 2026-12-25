@@ -22,10 +22,12 @@ def _detto(chi: str) -> str:
 
 
 # ------------------------------------------------------------------ una parola dentro a un file
-_NEL = r"(?:(?:in|nel|nello|nella|nell'|dal|del|dans|en|im|em|no|na|from|of)\s+(?:(?:the|il|lo|la|file|documento|mio|mia|my|dem|der|le|el|o|a)\s+){0,3}·\s*,?\s*(?:(?:che|which)\s[^,·]{0,40},\s*)?)"   # «·» = il nome del file
+_NEL = r"(?:(?:in|nel|nello|nella|nell'|dal|del|dans|en|im|em|no|na|from|of)\s+(?:(?:the|il|lo|la|file|documento|mio|mia|my|dem|der|le|el|o|a)\s+){0,3}·\s{0,2},?\s{0,2}(?:(?:che|which)\s[^,·]{0,40},\s{0,2})?)"   # «·» = il nome del file
 _STOP = (r"(?=\s*(?:[;!?\n]|[,:](?!\d)|\.(?:\s|$)|$|\s(?:e|ed|ma|poi|senza|lascia\w*|nel|nella|nello|nei|dentro|and|but|then|without|leav\w+|in the|und|aber|dann|ohne|im|et|mais|puis|sans|dans|y|pero|luego|sin|mas|"
          r"depois|sem|no|na)\b|\s?" + _NEL + "))")
-_LA_PAROLA = r"(?:(?:la parola|il numero|l'importo|la frase|la scritta|the word|the number|the text)\s+)?"
+# «La parola urgente», «il numero 480»; ma «il numero di telefono» e' come lo chiama lui: cercando «di telefono» un curriculum e' diventato «Numero 333 1234567: 328 5550101» (25/12/2026).
+_LA_PAROLA = (r"(?:(?:la parola|la frase|la scritta|the words?|the phrase|the text)\s+(?!(?:di|d['’]|de[il]|dell\w*|su|sul\w*|in|nel\w*|che|con|of|in|on|at|that|with|iniziale|finale)\b)|"
+              r"(?:il numero|l['’]importo|la cifra|the number|the amount)\s+(?=[€$£]?\s?\d))?")
 # «cambia A in B», «sostituisci A con B», «al posto di A metti B», «da A a B». Il verbo dice quale parolina sta in mezzo.
 _CAMBIA_IN = re.compile(r"\b(?:cambia(?:mi)?|modifica(?:mi)?|correggi(?:mi)?|trasforma|aggiorna|change|correct|update|[äa]nd(?:e?r|re)e?|modifie|corrige|muda|altera)\s+" + _NEL + "?" + _LA_PAROLA
                         + _detto("x") + r"\s+(?:in|con|a|to|into|with|zu|en|par|por|para|em)\s+" + _detto("y") + _STOP, _I)
@@ -41,11 +43,23 @@ _IN_FILA = re.compile(r"\b(?:righ[ea]|pagin[ea]|numeri|colonn[ea]|cell[ea]|punti
 # Il nome, il formato, il colore, lo stile di un documento non sono parole scritte dentro.
 _NON_DENTRO = re.compile(r"\b(?:nom[ei]|formato|estensione|cartella|color[ei]|carattere|caratteri|font|dimension\w+|grandezza|sfond[oi]|tema|layout|orientamento|margin[ei]|stile|grassetto|corsivo|sottolineat\w+|maiuscol\w+|minuscol\w+|rinomin\w+|"
                          r"lingua|names?|format|folder|colou?rs?|size|background|theme|style|bold|italics?|uppercase|lowercase|language|dateiname\w*|ordner|farbe|hintergrund|fett|sprache|nombres?|carpeta|idioma|fondo|estilo|noms?|dossier|"
-                         r"couleur|fond|langue|pasta|cor|fundo)\b", _I)
+                         r"couleur|fond|langue|pasta|cor|fundo|foto|fotografi[ae]|immagin[ei]|logo|figur[ae]|grafic[oi]|tono|photos?|pictures?|images?|tone|bild(?:er)?|imagen(?:es)?|ordine (?:de\w*|alfabetic\w+|cronologic\w+|crescente|decrescente)|"
+                         r"(?:alphabetical|sort) order)\b", _I)
 _UNA_LINGUA_O_UN_TIPO = re.compile(r"(?:pdf|docx?|xlsx?|pptx?|txt|png|jpe?g|odt|csv|word|excel|(?:italian|ingles|frances|spagnol|tedesc|portoghes|cines|giappones|russ|arab)[oie]|english|italian|french|spanish|german|portuguese|chinese|japanese|"
                                    r"englisch|deutsch|italienisch|anglais|fran[cç]ais|italien|allemand|ingl[ée]s|espa[nñ]ol|italiano|alem[áa]n|portugu[êe]s)", _I)
 # «Cambia la data in 15 gennaio»: «la data» e' come la chiama lui, nel file c'e' scritto altro.
 _DESCRITTA = re.compile(r"(?:(?:il|lo|la|i|gli|le|un|uno|una|the|an?|der|die|das|den|dem|eine?|el|los|las|les|une?|os?|as|mi[oa]|su[oa]|my|his|her|quest[oaei]|quell[oaei]|ogni|tutt[ieoa]|all|every)\s|l['’])", _I)
+# «Cambia numero di telefono in 333 1234567», «cambia titolo in Relazione finale»: anche senza «il» e' il nome del dato.
+_UN_DATO = re.compile(r"[€$£+(]{0,2}\s?\d|[^\s@]+@[^\s@]+$")
+_UN_CAMPO = re.compile(r"(?:titolo|oggetto|destinatario|mittente|intestazione|firma|indirizzo|data|telefono|cellulare|numero|e-?mail|mail|stato|orario|title|subject|recipient|sender|signature|address|date|phone|status|titel|betreff|anschrift|"
+                       r"datum|titre|objet|adresse|t[íi]tulo|asunto|direcci[óo]n|fecha|assunto|endere[çc]o)\b", _I)
+
+
+def _come_la_chiama(cerca: str, nuovo: str) -> bool:
+    """«cerca» e' il nome di quello che c'e' da cambiare, non quello che c'e' scritto?"""
+    return bool(_DESCRITTA.match(cerca)) or not re.search(r"\d", cerca) and "@" not in cerca and bool(_UN_DATO.match(nuovo)) or bool(_UN_CAMPO.match(cerca)) and cerca[:1].islower() and nuovo[:1].isupper()
+
+
 _UNA_COPIA = re.compile(r"\b(?:salva\w*|esporta\w*|crea\w*|(?:una?|fa\w*|come) copia|save|export|copy|speicher\w*|kopie\w*|enregistr\w*|copie|gu[áa]rda\w*|c[óo]pia)\b", _I)
 _TIPI = ("txt", "text", "md", "csv", "tsv", "log", "srt", "htm", "html", "docx", "pptx", "xlsx", "odt", "odp")
 
@@ -67,7 +81,7 @@ _UNA_PER = re.compile(r"\b(?:una (?:cartella|sottocartella)(?: diversa| separata
 _DIVIDI = re.compile(r"\b(?:divid|separ|smist|raggrupp|riordin|organizz|sistem|suddivid|catalog|split|group|organi[sz]|sort|auf?teil|teil|sortier|ordne|tri[ea]|class|regroup|agrup|organiz|orden)(?!\w{0,6}(?:at[aeio]|is[aeio]|it[aeio])\b)\w{0,8}\b"
                      r"(?P<cosa>[^.;:!?\n]{0,80}?)\b(?:per|by|nach|par|por)\s+" + _CHE_PER + r"\b", _I)
 _IN_CARTELLE = re.compile(r"\bcartell|\bsottocartell|\bfolder|\bordner\b|\bdossier|\bcarpeta|\bpastas?\b", _I)
-_METTE = re.compile(r"\b(?:mett|spost|divid|separ|smist|raggrupp|riordin|ordin|organizz|sistem|suddivid|catalog|raccogli|archivi|move|put|split|group|organi[sz]|sort|tidy|verschieb|sortier|teil|ordne|leg(?:e|en)?\b|mets|mettre|d[ée]plac|tri[ea]|class|"
+_METTE = re.compile(r"\b(?:mett|spost|copi|copy|kopier|divid|separ|smist|raggrupp|riordin|ordin|organizz|sistem|suddivid|catalog|raccogli|archivi|move|put|split|group|organi[sz]|sort|tidy|verschieb|sortier|teil|ordne|leg(?:e|en)?\b|mets|mettre|d[ée]plac|tri[ea]|class|"
                     r"rang|regroup|muev|mover|pon|agrup|orden|coloc|separ|mov[ae]|arrum)\w{0,8}", _I)
 _DA_CREARE_VUOTE = re.compile(r"\bdell['’]anno|\bof the year\b|\bdes jahres\b|\bde l['’]ann[ée]e\b|\bdel a[ñn]o\b|\bdo ano\b|\bvuot[aeo]|\bempty\b|\bleere|\bvides?\b|\bvac[íi]a|\bvazia|\b(?:da|dal|from|von|de|depuis|desde)\s+(?:gennaio|january|januar|"
                               r"janvier|enero|janeiro|(?:19|20)\d\d)\s+(?:a|al|to|bis|[àa]|até|hasta)\b", _I)
@@ -111,10 +125,10 @@ def cambio(chiesto) -> dict | None:
     resto = senza[:trovato.start()] + " " + senza[trovato.end():]
     if _UNA_COPIA.search(resto):   # «… e salvala sul desktop»: ne vuole un'altra, questa resta com'e'
         return None
-    if not cerca or "·" in cerca or not fra and _DESCRITTA.match(cerca):
+    if not cerca or "·" in cerca or not fra and _come_la_chiama(cerca, nuovo):
         cerca = ""
     dove = "" if re.search(r"[\\/]", nome) else da_un_file._dove_sta(testo, inizio, fine)
-    return {"file": (f"{dove}/{nome}" if dove else nome) if sicuro else (f"{dove}/*{nome}" if dove else f"*{nome}"), "nome": re.split(r"[\\/]", nome)[-1], "cerca": cerca, "testo": nuovo if cerca else "", "resto": resto}
+    return {"file": (f"{dove}/{nome}" if dove else nome) if sicuro else (f"{dove}/*{nome}" if dove else f"*{nome}"), "nome": re.split(r"[\\/]", nome)[-1], "cerca": cerca, "testo": nuovo if cerca or _UN_DATO.match(nuovo) else "", "resto": resto}
 
 
 _NOME = r"(?:«([^»\n]{1,60})»|\"([^\"\n]{1,60})\"|“([^”\n]{1,60})”|([A-ZÀ-Þ0-9][\w'’-]*(?:\s+(?:[a-zà-ÿ]{2,14}(?=\s+(?:de[il]|dell[aeo]|ne[il]|nell[aeo]|su[il]|in|e|ci|c['’]))|[A-ZÀ-Þ0-9][\w'’-]*)){0,3}))"
@@ -144,10 +158,55 @@ def _quali(testo: str) -> list[str] | None:
     return sorted(precisi) if len(precisi) == 1 else [] if detti else None
 
 
+def _dove_i_gruppi(testo: str) -> re.Match | None:
+    return _UNA_PER.search(testo) or _DIVIDI.search(testo)
+
+
+_POI = re.compile(r"[.;!?]\s+|,?\s+(?:e(?:d)?\s+)?(?:poi|dopo|quindi|infine|inoltre|anche|then|after that|also|danach|dann|auch|puis|ensuite|aussi|luego|despu[ée]s|tambi[ée]n|depois|tamb[ée]m)\s+(?:anche\s+)?|,?\s+(?:ed?|and|und|et|y)\s+"
+                  r"(?=(?:copi|spost|mett|butt|cestin|elimin|cancell|togli|rinomin|stamp|comprim|salv|copy|move|put|delet|remov|renam|print|zip|save|kopier|verschieb|l[öo]sch|supprim|d[ée]plac|muev|borr|apag)\w*)", _I)
+_COME_SI_DICE = (("jpg jpeg png heic heif gif webp bmp tif tiff raw cr2 nef dng", _FOTO), ("mp4 mov avi mkv m4v wmv 3gp webm", _VIDEO), ("mp3 wav flac m4a aac ogg wma", _MUSICA), ("pdf", "pdf"),
+                 ("doc docx odt rtf", r"word|documenti|documents?|dokumente|documentos|lettere"), ("xls xlsx ods csv", r"excel|fogli\w*|tabelle|spreadsheets?"), ("ppt pptx odp", r"powerpoint|presentazion\w+|presentations?"),
+                 ("txt md", r"testi|note|appunti|txt|text files?"), ("zip rar 7z", r"zip|archivi|archives?"), ("exe msi dmg pkg deb", r"programm\w+|installa\w+|install\w*|setup|exe"))
+
+
+def _pezzi(testo: str) -> list[str]:
+    """Le cose dette una dopo l'altra: «elimina le foto doppie nelle Immagini», «butta la cartella Temp del desktop»."""
+    fuori, da = [], 0
+    for m in _POI.finditer(testo):
+        fuori.append(testo[da:m.start()])
+        da = m.end()
+    return [*fuori, testo[da:]]
+
+
+def _suo(testo: str, qui: re.Match) -> int:
+    """In quale pezzo sta «qui»."""
+    return sum(1 for m in _POI.finditer(testo) if m.end() <= qui.start())
+
+
+def _altro_lavoro(testo: str, qui: re.Match | None, a: dict) -> bool:
+    """La chiamata serve a un'altra cosa detta nella stessa richiesta? «Elimina le foto doppie nelle Immagini, e poi butta la cartella Temp del desktop»: «Temp» sta nel secondo pezzo, e anche lei diventava
+    «doppioni»; «… poi sposta i PDF nei Documenti»: finivano divisi per anno anche i PDF (25/12/2026). A pari merito, e' il lavoro di cui si occupa questo file."""
+    pezzi = _pezzi(testo)
+    if len(pezzi) < 2 or not qui:
+        return False
+    file = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+    cerca = [(2, r"(?<!\w)" + re.escape(n) + r"(?!\w)") for f in file for n in [re.split(r"[\\/]", f.strip().strip("*"))[-1].strip(" *.")] if len(n) > 2]
+    tipi = {f.rsplit(".", 1)[-1].lower().strip(" *") for f in file if "." in f}
+    cerca += [(2, rf"\b(?:{come})\b") for quali, come in _COME_SI_DICE if tipi & set(quali.split())]
+    for dove in (a.get("cartella"), a.get("in")):
+        ultima = next((x.strip() for x in reversed(re.split(r"[\\/]", str(dove or ""))) if x.strip()), "")
+        if ultima and not _UN_GRUPPO.fullmatch(ultima) or any(re.fullmatch(come, ultima, _I) for _n, come in lavoro_pc._CARTELLE):
+            cerca.append((1, next((rf"\b(?:{come})\b" for _n, come in lavoro_pc._CARTELLE if re.fullmatch(come, ultima, _I)), r"(?<!\w)" + re.escape(ultima) + r"(?!\w)")))
+    voti = [sum(quanto for quanto, come in cerca if re.search(come, p, _I)) for p in pezzi]
+    return max(voti) > voti[_suo(testo, qui)]
+
+
 def gruppi(chiesto) -> dict | None:
     """{"per": "anno", "cartella": "Immagini/Da ordinare", "file": ["foto"]}: ogni file nella cartella del suo anno. None = non l'ha chiesto, o vuole altro (dodici cartelle vuote, una tabella divisa per mese)."""
     testo = _testo(chiesto)
-    quali = _quali(testo)
+    qui = _dove_i_gruppi(testo)
+    pezzo = _pezzi(testo)[_suo(testo, qui)] if qui else testo   # «dividi le foto…, poi sposta i PDF…»: da dividere sono le foto
+    quali = _quali(pezzo) if _quali(pezzo) is not None else _quali(testo)
     m = _UNA_PER.search(testo)
     if m and not (_METTE.search(testo) and (quali is not None or re.search(r"(?i)\b(?:mett|spost|divid|smist|separ)i?l[ei]\b", testo)) and not _DA_CREARE_VUOTE.search(testo)):
         m = None
@@ -155,15 +214,26 @@ def gruppi(chiesto) -> dict | None:
         m = None
     if not m or lavoro_pc._RINOMINA.search(testo) or lavoro_pc._ZIP.search(testo) or da_un_file.nomi(testo) or _A_MODO_SUO.search(testo, m.end()) or not (per := _PER.get(m["per"].lower()[:3])):
         return None
-    return {"per": per, "cartella": _cartella(testo), "file": quali}
+    g = {"per": per, "cartella": _cartella(pezzo) or _cartella(testo), "file": quali}
+    return {**g, "azione": "copia"} if re.match(r"(?:copi|copy|kopier)", next((v[0] for v in _METTE.finditer(pezzo)), ""), _I) else g   # «copia le foto sulla chiavetta, una cartella per anno»: dov'erano restano
+
+
+_SI_CHIAMA_DOPPIONI = re.compile(r"\b(?:cartell[ae]|sottocartell[ae]|folder|ordner|carpeta|dossier|pasta)\s+(?:(?:chiamat[ae]|di nome|called|named|con i|con le|dei|delle|coi|di|the)\s+)?[«\"“']?"
+                                 r"(?:(?!(?:i|le|gli|tutt[ie]|the|all|die|les|los|las|os|as|e|che|con|ci|sono|senza)\s)[\w'’-]+\s+)?(?:" + _DOPPI.pattern + r"|\bcopie\b)[»\"”']?|(?:" + _DOPPI.pattern + r"|\bcop(?:ie|ies)\b)[»\"”']?\s+(?:folder|ordner)\b", _I)
+
+
+def _dove_i_doppi(testo: str) -> re.Match | None:
+    """Dove parla dei file doppi. «Butta la cartella Doppioni» non ne parla: quella e' una cartella (25/12/2026)."""
+    nomi = [m.span() for m in _SI_CHIAMA_DOPPIONI.finditer(testo)]
+    return next((m for m in _DOPPI.finditer(testo) if not any(a <= m.start() < b for a, b in nomi)), None)
 
 
 def doppi(chiesto) -> dict | None:
     """{"cartella": …}: vuole buttare i file doppi. None = no, o vuole solo sapere quali sono, o sono le righe di una tabella."""
     testo = _testo(chiesto)
-    if not _DOPPI.search(testo) or not any(not m["no"] for m in _BUTTA.finditer(testo)) or _NON_FILE.search(testo) or da_un_file.nomi(testo) or not (_COSE.search(testo) or _IN_CARTELLE.search(testo)):
+    if not _dove_i_doppi(testo) or not any(not m["no"] for m in _BUTTA.finditer(testo)) or _NON_FILE.search(testo) or da_un_file.nomi(testo) or not (_COSE.search(testo) or _IN_CARTELLE.search(testo)):
         return None
-    return {"cartella": _cartella(testo)}
+    return {"cartella": _cartella(_pezzi(testo)[_suo(testo, _dove_i_doppi(testo))]) or _cartella(testo)}
 
 
 # ------------------------------------------------------------------ la chiamata gia' scritta
@@ -173,12 +243,12 @@ def _json(d: dict) -> str:
 
 def _chiama_cambio(c: dict) -> str:
     return "pc_file_cambia con " + _json({"azione": "cambia_testo", "file": [c["file"]], "cerca": c["cerca"] or "…", "testo": c["testo"] or "…"}) + (
-        "" if c["cerca"] else " («cerca» = le parole come sono scritte adesso, le trovi con pc_file_leggi; «testo» = come devono diventare)")
+        "" if c["cerca"] else " («cerca» = " + ("quello che c'e' scritto adesso al suo posto, solo quello, e lo trovi con pc_file_leggi)" if c["testo"] else "le parole come sono scritte adesso, le trovi con pc_file_leggi; «testo» = come devono diventare)"))
 
 
 def _chiama_gruppi(g: dict) -> str:
     note = [x for x in ("" if g["cartella"] else "«cartella» = dove stanno adesso", "" if g["file"] is not None else "«file» = quali: i nomi, o un pezzo di nome fra asterischi") if x]
-    return "pc_file_cambia con " + _json({"azione": "sposta", "cartella": g["cartella"] or "…", "file": ["…"] if g["file"] is None else g["file"], "per": g["per"]}) + (f" ({'; '.join(note)})" if note else "")
+    return "pc_file_cambia con " + _json({"azione": g.get("azione") or "sposta", "cartella": g["cartella"] or "…", "file": ["…"] if g["file"] is None else g["file"], "per": g["per"]}) + (f" ({'; '.join(note)})" if note else "")
 
 
 def _chiama_doppi(d: dict) -> str:
@@ -214,24 +284,38 @@ def _metti_per(a: dict, g: dict, testo: str) -> None:
     dove, sta = "/".join(pezzi).lower(), "/".join(x for x in re.split(r"[\\/]", str(a.get("cartella") or g["cartella"])) if x.strip()).lower()
     if pezzi and not (sta + "/").startswith(dove + "/") and re.search(rf"(?<!\w){re.escape(pezzi[-1].strip().lower())}(?!\w)", testo.lower()):
         a["in"] = "/".join(pezzi) if not str(a["in"]).startswith("/") else "/" + "/".join(pezzi)
+    elif pezzi and re.match(r"[A-Za-z]:|[\\/]", str(a["in"]).strip()):   # «E:/»: e' la chiavetta, e l'ha chiesta lui; con «in» tolto non ci arrivava niente
+        a["in"] = ("/" if str(a["in"]).strip()[0] in "\\/" else "") + "/".join(pezzi) + ("/" if len(pezzi) == 1 and pezzi[0].endswith(":") else "")
     else:
         a.pop("in", None)
+
+
+def _gia_partito(stato: dict, che: str, azioni: set) -> bool:
+    """La divisione (o i doppioni) l'ha gia' fatta: una chiamata dopo e' per un'altra cosa."""
+    return che in (stato.get("pronti_partiti") or ()) and bool(azioni & set(stato.get("fatto_ai_file") or ()))
 
 
 def sistema(stato: dict, azione: str, a: dict, chiesto) -> str:
     """La chiamata sbagliata per uno di questi tre lavori: quello che si risponde. "" = va bene, e «a» puo' essere stato completato."""
     if not da_un_file.sul_computer(stato):
         return ""
-    fatti, volte = stato.get("fatto_ai_file") or (), stato.setdefault("pronti_file", [])
+    fatti, volte, testo = stato.get("fatto_ai_file") or (), stato.setdefault("pronti_file", []), _testo(chiesto)
     if azione == "cestina" and (d := doppi(chiesto)):
         file = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+        suoi = any(_DOPPI.fullmatch(x.strip()) for x in file)   # «doppioni», come gliel'abbiamo scritto
+        if not suoi and (_altro_lavoro(testo, _dove_i_doppi(testo), a) or _gia_partito(stato, "doppi", {"cestina"}) and _POI.search(testo)):
+            return ""
         if dove := str(a.get("cartella") or "") or d["cartella"] or next((re.split(r"[\\/](?=[^\\/]*$)", x)[0] for x in file if re.search(r"[\\/]", x)), ""):
-            a.update(cartella=dove, file=["doppioni"])   # l'elenco fatto guardando i nomi non conta
+            a.update(cartella=dove, file=["doppioni"], doppioni=True)   # l'elenco fatto guardando i nomi non conta. «doppioni»: anche se li' c'e' una cartella che si chiama cosi'
+            stato.setdefault("pronti_partiti", set()).add("doppi")
         return ""
     g = gruppi(chiesto)
     if g and azione in ("sposta", "copia"):
         if not a.get("per"):
-            _metti_per(a, g, _testo(chiesto))
+            if _altro_lavoro(testo, _dove_i_gruppi(testo), a) or _gia_partito(stato, "gruppi", {"sposta", "copia"}):
+                return ""
+            _metti_per(a, g, testo)
+        stato.setdefault("pronti_partiti", set()).add("gruppi")
         return ""
     no = ""
     if g and azione == "crea_cartella" and not {"sposta", "copia"} & set(fatti):
@@ -258,8 +342,8 @@ def manca(stato: dict, chiesto) -> str:
         return ""
     if not {"cambia_testo", "scrivi"} & fatti and (c := cambio(chiesto)):
         return f"Dentro «{c['nome']}» non e' ancora cambiato niente. Adesso: {_chiama_cambio(c)}."
-    if not {"sposta", "copia"} & fatti and (g := gruppi(chiesto)):
+    if not ({"sposta", "copia"} & fatti and "gruppi" in (stato.get("pronti_partiti") or ())) and (g := gruppi(chiesto)):
         return f"I file non sono ancora divisi per {g['per']}. Adesso: {_chiama_gruppi(g)}."
-    if "cestina" not in fatti and (d := doppi(chiesto)):
+    if not ("cestina" in fatti and "doppi" in (stato.get("pronti_partiti") or ())) and (d := doppi(chiesto)):
         return f"I doppioni sono ancora li'. Adesso: {_chiama_doppi(d)}."
     return ""

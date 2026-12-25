@@ -116,5 +116,73 @@ for brutto in ("<w:t " * 40000, "<w:p " * 40000, "(((" * 20000, "9" * 60000, "1.
     if time.time() - t0 > 2.5:
         lenti.append((brutto[:10], time.time() - t0))
 ver(not lenti, "i testi ostili non lo fermano", lenti)
+# ---- quello che ha trovato chi ha riletto il codice (25/12/2026): numeri dentro ad altri numeri, tabelle, pagine, parole comuni
+def foglio(*righe):
+    w = openpyxl.Workbook()
+    for r in righe:
+        w.active.append(r)
+    f = io.BytesIO()
+    w.save(f)
+    return f.getvalue()
+
+
+for da, a, voluto in ((393331234567, "393339876543", 393339876543), (1234567890, "3339876543", 3339876543), (123456789.12, "123456789,55", 123456789.55)):
+    d = C.cambia(foglio(["Nome", "Numero"], ["Anna", da]), "rubrica.xlsx", str(da).replace(".", ","), a)[0]
+    ver(openpyxl.load_workbook(io.BytesIO(d)).active["B2"].value == voluto, f"in Excel un numero lungo resta intero: {a}", openpyxl.load_workbook(io.BytesIO(d)).active["B2"].value)
+for prima, cerca, nuovo, voluto in (
+        ("Fattura n. 480/2026 del 5/12/2026, importo 480", "480", "510", "Fattura n. 480/2026 del 5/12/2026, importo 510"),
+        ("Tel. 333 480 1234, canone 480", "480", "510", "Tel. 333 480 1234, canone 510"),
+        ("Il 5/12/2026 alle 5, via Roma 5", "5", "6", "Il 5/12/2026 alle 6, via Roma 6"),
+        ("Canone: 480\nMese: gennaio", "480", "510 euro", "Canone: 510\nMese: gennaio"),
+        ("€ 1.200,00", "1200 euro", "1350,5 euro", "€ 1.350,50"), ("480.50", "480,50", "510", "510.00"), ("12.000", "12000", "13500", "13.500"),
+        ("perche\u0301 no", "perché", "poiché", "poiché no"), ("Un mazzo di fiori rossi", "Rossi", "Bianchi", "Un mazzo di fiori bianchi")):
+    try:
+        d = C.cambia(prima.encode(), "x.txt", cerca, nuovo)[0].decode()
+    except C.Errore as exc:
+        d = str(exc)
+    ver(d == voluto, f"«{cerca}» → «{nuovo}» in «{prima[:40]}»", d)
+d = C.cambia(b"Affitto 480", "x.txt", "Affitto", "Affitto casa")[0]
+try:
+    ver(False, "la seconda volta non lo cambia ancora", C.cambia(d, "x.txt", "Affitto", "Affitto casa"))
+except C.GiaCosi:
+    ver(d == b"Affitto casa 480", "ripetuto due volte resta «Affitto casa», e dice che e' gia' cosi'")
+e = no("Un mazzo di fiori rossi".encode(), "b.txt", "Rossi", "Bianchi")
+try:
+    C.cambia("Un mazzo di fiori rossi".encode(), "b.txt", "Rossi", "Bianchi", tanti=True)
+    ver(False, "in tanti file insieme «fiori rossi» non e' il signor Rossi")
+except C.Errore as exc:
+    ver("NON C'E'" in str(exc) and not e, "in tanti file insieme «fiori rossi» non e' il signor Rossi; in un file solo, detto da lui, si'", exc)
+d = C.cambia("Il sig. ROSSI, e Rossi".encode(), "a.txt", "Rossi", "Bianchi", tanti=True)[0]
+ver(d.decode() == "Il sig. ROSSI, e Bianchi" and any("ROSSI" in str(x) for x in C.rimaste(d, "a.txt", "Rossi", "Bianchi")), "«ROSSI», scritto in un altro modo: resta, e lo dice", d)
+import csv  # noqa: E402
+import json  # noqa: E402
+import xml.dom.minidom  # noqa: E402
+d = C.cambia(b"voce,euro,mese\nAffitto,480,gennaio\n", "spese.csv", "480", "510,50")[0]
+ver([len(r) for r in csv.reader(io.StringIO(d.decode()))] == [3, 3] and b"510.5" in d, "una tabella con le virgole: «510,50» non aggiunge una colonna", d)
+d = C.cambia(b"id,importo,qta\n1,480,3\n", "ordini.csv", "480", "510")[0]
+ver(d == b"id,importo,qta\n1,510,3\n", "due caselle vicine non sono un numero solo", d)
+d = C.cambia("voce;euro\nAffitto;480,00\n".encode(), "spese.csv", "480 euro", "510,50 euro")[0]
+ver(d.decode() == "voce;euro\nAffitto;510,50\n", "col punto e virgola la virgola resta quella dei decimali", d)
+d = C.cambia(b"<a><nome>Rossi srl</nome></a>", "fattura.xml", "Rossi srl", "Rossi & Figli srl")[0]
+ver(xml.dom.minidom.parseString(d).documentElement.firstChild.firstChild.data == "Rossi & Figli srl", "in una fattura XML la «&» si scrive come si deve", d)
+ver(C.cambia(b"<a><nome>Rossi &amp; Figli</nome></a>", "fattura.xml", "Rossi & Figli", "Bianchi")[0] == b"<a><nome>Bianchi</nome></a>", "e quella che c'e' gia' si trova")
+d = C.cambia(b'{"nome": "Rossi"}', "x.json", "Rossi", 'Rossi "il vecchio"')[0]
+ver(json.loads(d)["nome"] == 'Rossi "il vecchio"', "in un JSON le virgolette non lo rompono", d)
+e = no("Telefono: 333 5550101\nEmail: anna@verdolini.test".encode(), "curriculum.txt", "Telefono", "333 5550142")
+ver("SOLO IL NOME" in e and "333 5550101" in e, "«cambia il numero di telefono»: si cambia il numero, non la parola «Telefono»", e)
+ver(C.cambia("Telefono: 333 5550101".encode(), "curriculum.txt", "333 5550101", "333 5550142")[0] == b"Telefono: 333 5550142", "e col numero vecchio va")
+ver(any("480,00" in str(x) for x in C.rimaste("Canone 480 euro. Totale € 480,00".encode(), "x.txt", "480 euro", "510 euro") or [""]) or
+    b"510,00" in C.cambia("Canone 480 euro. Totale € 480,00".encode(), "x.txt", "480 euro", "510 euro")[0], "lo stesso importo scritto in un altro modo: o si cambia o si dice")
+b = bytearray(foglio(["Canone", "480 euro"] * 60))
+z = zipfile.ZipFile(io.BytesIO(bytes(b)))
+i = z.getinfo("xl/worksheets/sheet1.xml")
+b[i.header_offset + 30 + len(i.filename) + 40:i.header_offset + 30 + len(i.filename) + 48] = b"\x00" * 8
+e = no(bytes(b), "rotto.xlsx", "480 euro", "510 euro")
+ver("rovinat" in e or "non si legge" in e, "un documento rovinato a meta' lo dice, senza rompersi", e)
+t0 = time.time()
+grande = ("voce;euro;mese\n" + "Affitto casa;480,00;gennaio\n" * 40000).encode()
+d, n, r = C.cambia(grande, "spese.csv", "480 euro", "510 euro")
+C.rimaste(d, "spese.csv", "480 euro", "510 euro")
+ver(n == 40000 and time.time() - t0 < 8, "40.000 righe di una tabella in pochi secondi", (n, time.time() - t0))
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

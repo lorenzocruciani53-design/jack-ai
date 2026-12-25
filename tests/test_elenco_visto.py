@@ -323,5 +323,26 @@ ver([x[1].get("nome") for x in az] == ["B7"], "in un foglio «B7» arriva al com
 az, r = asyncio.run(al_pc("18", {"testo": "latte"}, NOTE))
 ver("nome" not in az[-1][1] and "dov'era il cursore" not in r, "senza nome, come sempre", (az, r))
 
+# ---- «aggiungi luca@… ai partecipanti»: quello che c'e' resta (25/12/2026: il campo pieno si svuotava)
+for chiesto, campo, dentro, testo, voluto in (
+        ("Aggiungi luca@verdolini.test ai partecipanti della riunione", "Partecipanti", "anna@verdolini.test", "luca@verdolini.test", "anna@verdolini.test, luca@verdolini.test"),
+        ("Aggiungi luca@verdolini.test ai partecipanti", "Partecipanti", "anna@verdolini.test; ugo@verdolini.test", "luca@verdolini.test", "anna@verdolini.test; ugo@verdolini.test; luca@verdolini.test"),
+        ("Aggiungi anche la stanza 14 alla prenotazione", "Stanze", "12", "14", "12, 14"),
+        ("Aggiungi un secondo numero ad Anna: 333 5550142", "Telefono", "333 5550101", "333 5550142", "333 5550101, 333 5550142"),
+        ("Aggiungi il contatto Anna Verdolini, telefono 333 5550142", "Telefono", "333 5550101", "333 5550142", "333 5550142"),
+        ("Cambia il numero di Anna: adesso è 333 5550142", "Telefono", "333 5550101", "333 5550142", "333 5550142"),
+        ("Aggiungi 2 bambini alla prenotazione", "Persone", "4", "2", "2")):
+    for a in ({"numero": 1, "nome": campo, "testo": testo}, {"nome": "1", "testo": testo}):
+        s = {"pc_id": "PC1", "chiesto": chiesto, "user_message": chiesto}
+        V.segna(s, "PC1", "schermo_clicca_elemento", {}, {"ok": True, "testo": f"Cliccato.\n\nAdesso, finestra «Prova»:\n1. campo di testo: {campo} (contiene «{dentro}»)\n2. campo di testo: Altro\n3. pulsante: Salva"})
+        nome, r = V.intendi(s, "pc_scrivi_testo", a)
+        ver(r["testo"] == voluto and r.get("sostituisci") is True, f"«{chiesto[:52]}» dove c'e' «{dentro}»: «{voluto}»", r)
+# ---- un menu col nome accentato: «Città» si sceglie come «Provincia»
+for menu in ("Città", "Provincia"):
+    s = {"pc_id": "PC1", "chiesto": "scegli Latina", "user_message": "scegli Latina"}
+    V.segna(s, "PC1", "schermo_clicca_elemento", {}, {"ok": True, "testo": f"Cliccato.\n\nAdesso, finestra «Prova»:\n1. campo di testo: Nome\n2. menu a tendina: {menu} (contiene «Roma») (si sceglie tra: Roma, Latina, Viterbo)\n3. pulsante: Salva"})
+    nome, r = V.intendi(s, "pc_clicca_elemento", {"nome": "Latina"})
+    ver(nome == "pc_scrivi_testo" and r.get("testo") == "Latina" and r.get("numero") == 2, f"«Latina» nel menu «{menu}»", (nome, r))
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

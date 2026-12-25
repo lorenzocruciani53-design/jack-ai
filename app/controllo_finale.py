@@ -88,6 +88,13 @@ def domanda(chiesto: str, fatti: list, risposta: str) -> list[dict]:
 
 
 _VA_BENE = re.compile(r"(?i)\b(?:richiesta|tutto|lavoro)\b[^.]{0,40}\b(?:soddisfatt|complet|fatt[oa]|rispettat|a posto|corrett)|^(?:nulla|niente|nessun\w*|no|ok|-|\.)\W*$|\b(?:va|vanno|tutto) bene\b|\bnon manca (?:nulla|niente)\b")
+_NIENTE_MANCA = re.compile(r"(?i)\bnon (?:manca|resta|serve|c['’][eè]) (?:nulla|niente|altro)\b(?: (?:altro|da fare))?|\bnessun\w* (?:problema|errore|pezzo|parte)\b")
+_MA_MANCA = re.compile(r"(?i)\bnon\b(?! (?:solo|c['’][eè] (?:nulla|niente)))|\bmanca(?:no)?\b|\bma\b|\bper[oò]\b|\btranne\b|\beccetto\b|\bincomplet|\bin parte\b|\bancora\b|\bnot\b|\bexcept\b|\bbut\b|\bmissing\b")
+
+
+def _va_bene(detto: str) -> bool:
+    """Dice che e' tutto a posto? «La richiesta non e' soddisfatta: le foto del 2023 sono ancora insieme» conteneva «richiesta … soddisfatta», e l'errore appena trovato si buttava via (25/12/2026)."""
+    return bool(_VA_BENE.search(detto)) and not _MA_MANCA.search(_NIENTE_MANCA.sub(" ", detto))
 
 
 def manca(testo) -> str:
@@ -101,7 +108,7 @@ def manca(testo) -> str:
         return ""
     detto = " ".join(str(letto.get("manca") or "").split())
     pezzi = [p for p in letto.get("pezzi") or [] if isinstance(p, dict)]
-    if len(detto) < 8 or _VA_BENE.search(detto) or pezzi and all(p.get("ok") is True for p in pezzi):   # tutti i pezzi ci sono, e poi trova da ridire: non si tiene in conto
+    if len(detto) < 8 or _va_bene(detto) or pezzi and all(p.get("ok") is True for p in pezzi):   # tutti i pezzi ci sono, e poi trova da ridire: non si tiene in conto
         return ""
     return detto[:400]
 

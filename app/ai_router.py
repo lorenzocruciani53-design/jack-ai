@@ -4741,8 +4741,8 @@ _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put
 
 
 async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
-    """Guardare tra i file e' libero, come i comandi che leggono. Metterli a posto: se l'ha chiesto lui si fa subito (non si sovrascrive e si torna indietro), se no si
-    chiede una volta, con davanti l'elenco vero dei file. Il cestino, e cambiare un file che c'e' gia', si chiedono sempre."""
+    """Guardare tra i file e' libero, come i comandi che leggono. Metterli a posto: se l'ha chiesto lui si fa subito (non si sovrascrive e si torna indietro; anche una parola cambiata
+    dentro a un file, che «annulla» rimette byte per byte), se no si chiede una volta, con davanti l'elenco vero dei file. Il cestino, e scrivere al posto di un file, si chiedono sempre."""
     pc = _pc_scelto(stato, argomenti.get("pc"))
     if isinstance(pc, str):
         return pc
@@ -4803,11 +4803,11 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         delicata = azione == "cestina" or bool(a.get("sostituisci"))
         libera = modo == "ignora" or not delicata and (bool(a.get("nati_da")) or lavoro_pc.l_ha_chiesto(azione, estranei.chiesto(stato))) and await _file_sottinteso(stato, modo, azione)
         if stampa or not libera:
-            prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa else 40)
+            prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa or azione == "cestina" else 40)
             if not prova.get("ok"):
                 return _errore_del_pc(pc, prova)
             if not prova.get("prova"):  # non c'era niente da fare
-                da_un_file.segna(stato, azione, pronti_file.a_posto(a))
+                da_un_file.segna(stato, azione, pronti_file.a_posto(a) or bool(prova.get("gia")))
                 return f"{pc['nome']}: {prova.get('testo')}"
             if prova.get("come_prova"):   # si fa su quei file, quelli che l'utente vede nella domanda: non su quelli arrivati mentre decideva
                 a["come_prova"] = prova["come_prova"]
@@ -4826,7 +4826,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         return _errore_del_pc(pc, esito) + dubbio
     if azione in ("converti", "unisci") and int(esito.get("quanti") or 0):
         stato["convertite"] = True
-    da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0)) or pronti_file.a_posto(a))
+    da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
     if int(esito.get("quanti") or 0) or azione == "annulla":
         _ricevuta(stato, _ricevuta_dei_file(azione, esito) + f" ({pc['nome']})", visto=not esito.get("no"))
     return f"{pc['nome']}: {esito.get('testo')}"

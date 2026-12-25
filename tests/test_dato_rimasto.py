@@ -320,6 +320,15 @@ for nome, tel, chiesto in (("Anna Verdolini", "333 5550142", CAMBIA), ("Anna Ver
 MAIL = CONTATTO.replace("Telefono", "E-mail")
 ver("ancora «anna@vecchia.test»" in contatto("Anna Verdolini", "anna@vecchia.test", "Cambia la mail di Anna Verdolini: adesso è anna@verdolini.test", MAIL), "lo stesso con una mail")
 ver(contatto("Anna Verdolini", "anna@verdolini.test", "Cambia la mail di Anna Verdolini: adesso è anna@verdolini.test", MAIL) == "", "se e' quella nuova va bene")
+# ---- un numero d'ordine, di pratica o una partita IVA non sono il telefono (25/12/2026: «Salva» fermato perche' in «Telefono» c'era quello giusto)
+for chiesto, righe in (
+        ("Compila il modulo di reso per l'ordine 12345678 e invialo", ["campo di testo: Nome (contiene «Anna Verdi»)", "campo di testo: Telefono (contiene «333 5550101»)", "campo di testo: Numero ordine (contiene «12345678»)", "pulsante: Invia"]),
+        ("Registra il cliente Bianchi, partita IVA 01234567890, e salva", ["campo di testo: Ragione sociale (contiene «Bianchi»)", "campo di testo: Partita IVA (contiene «01234567890»)", "campo di testo: Telefono (contiene «0773 555019»)", "pulsante: Salva"]),
+        ("Nella scheda di Anna metti il codice pratica 2026118 e salva", ["campo di testo: Nome (contiene «Anna»)", "campo di testo: Cellulare (contiene «333 5550101»)", "campo di testo: Codice pratica (contiene «2026118»)", "pulsante: Salva"])):
+    s = {"pc_id": "PC1", "chiesto": chiesto, "user_message": chiesto}
+    V.segna(s, "PC1", "schermo_clicca_elemento", {}, {"ok": True, "testo": "Cliccato.\n\nAdesso, finestra «Prova»:\n" + "\n".join(f"{i}. {r}" for i, r in enumerate(righe, 1))})
+    r = D.fermo(s, "pc_clicca_elemento", {"nome": righe[-1].split(": ")[1]}, chiesto)
+    ver(r == "", f"questo parte: «{chiesto}»", r)
 
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

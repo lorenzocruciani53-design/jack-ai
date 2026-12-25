@@ -278,6 +278,62 @@ r = fai(azione="copia", cartella="Download/Vari", file=["uno.txt", "due.txt"], n
 ver(r["ok"] and sorted(x.name for x in (S / "Copie").iterdir()) == ["primo.txt", "secondo.txt"] and (S / "Copie" / "secondo.txt").read_text(encoding="utf-8") == "due.txt", "due copie, ognuna col suo nome", r)
 r = fai(azione="sposta", cartella="Download/Vari", file=["*"], nomi=["nuovo"], **{"in": "Desktop/Tutti"})
 ver(r["ok"] and r["quanti"] == 3 and (S / "Tutti" / "due  spazi.txt").exists() and "i nomi sono rimasti quelli" in r["testo"], "nomi che non tornano: si spostano e basta, e lo dice", r)
+# ---- quello che ha trovato chi ha riletto il codice (25/12/2026)
+for nome in ("Copie vecchie", "Doppioni", "Duplicati"):
+    cestino.clear()
+    file(S / "Prove" / nome / "vecchio.txt", "roba vecchia")
+    file(S / "Prove" / "lista A.txt", "uguale", 1000000000), file(S / "Prove" / "lista B.txt", "uguale", 1100000000)
+    r = fai(azione="cestina", file=[nome], cartella="Desktop/Prove")
+    ver(r["ok"] and cestino == [nome] and (S / "Prove" / "lista A.txt").exists() and (S / "Prove" / "lista B.txt").exists(), f"«butta la cartella {nome}»: quella, e i file uguali restano", (r, cestino))
+cestino.clear()
+file(S / "Prove" / "Doppioni" / "vecchio.txt", "roba vecchia")
+r = fai(azione="cestina", file=["doppioni"], cartella="Desktop/Prove", doppioni=True)
+ver(r["ok"] and len(cestino) == 1 and cestino[0].startswith("lista") and (S / "Prove" / "Doppioni").is_dir(), "coi file doppi chiesti davvero, la cartella che si chiama cosi' resta", (r, cestino))
+cestino.clear()
+for a in ("sito/.git/refs/main", "sito/.git/ORIG_HEAD", "foto1/a.jpg", "foto2/a.jpg"):
+    file(DOC / "Progetti" / a, "uguale " + a[:4])
+r = fai(azione="cestina", file=["doppioni"], cartella="Documenti/Progetti", doppioni=True)
+ver(r["ok"] and cestino == ["a.jpg"] and (DOC / "Progetti/sito/.git/ORIG_HEAD").exists() and "foto" in r["testo"], "dentro una cartella «.git» non si tocca niente, e di ogni file dice in quale cartella sta", (r, cestino))
+for detto, vuole in ((r'["Documenti\Casa\nuovo.txt"]', ["Documenti\\Casa\\nuovo.txt"]), ("[a.pdf, b.pdf]", ["a.pdf", "b.pdf"]), ("['l'estate.jpg', 'b.jpg']", ["l'estate.jpg", "b.jpg"]), ('["Desktop/nota.txt"]', ["Desktop/nota.txt"])):
+    ver(F._elenco_di(detto) == vuole, f"un elenco scritto come una parola: {detto}", F._elenco_di(detto))
+file(DOC / "Clienti/a.txt", "Gentile signor Rossi,"), file(DOC / "Clienti/b.txt", "Un mazzo di fiori rossi e due paia di guanti rossi.")
+r = fai(azione="cambia_testo", cartella="Documenti/Clienti", file=["*"], cerca="Rossi", testo="Bianchi")
+ver(r["ok"] and (DOC / "Clienti/b.txt").read_text(encoding="utf-8").startswith("Un mazzo di fiori rossi") and "Bianchi" in (DOC / "Clienti/a.txt").read_text(encoding="utf-8"), "«fiori rossi» non e' il signor Rossi", r)
+file(DOC / "spese.txt", "Affitto 480")
+r = [fai(azione="cambia_testo", cartella="Documenti", file=["spese.txt"], cerca="Affitto", testo="Affitto casa") for _ in range(2)]
+ver((DOC / "spese.txt").read_text(encoding="utf-8") == "Affitto casa 480" and r[1]["ok"] and r[1].get("gia") and r[1]["quanti"] == 0, "la stessa chiamata due volte: la seconda dice che e' gia' cosi'", r)
+import docx  # noqa: E402
+import io  # noqa: E402
+d = docx.Document()
+d.add_paragraph("Canone 480 euro " * 50)
+f = io.BytesIO()
+d.save(f)
+rotto = bytearray(f.getvalue())
+i = zipfile.ZipFile(io.BytesIO(bytes(rotto))).getinfo("word/document.xml")
+da = i.header_offset + 30 + len(i.filename) + 40
+rotto[da:da + 8] = b"\x00" * 8
+file(DOC / "Misti/buono.txt", "480 euro"), (DOC / "Misti/rotto.docx").write_bytes(bytes(rotto))
+r = fai(azione="cambia_testo", cartella="Documenti/Misti", file=["*"], cerca="480 euro", testo="510 euro")
+ver(r["ok"] and (DOC / "Misti/buono.txt").read_text(encoding="utf-8") == "510 euro" and "rotto.docx" in r["testo"] and "rovinato" in r["testo"], "un Word rovinato non ferma gli altri, e lo dice", r)
+if F.WINDOWS:
+    import ctypes  # noqa: E402
+    from ctypes import wintypes  # noqa: E402
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype, k32.CreateFileW.argtypes = wintypes.HANDLE, (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    for n in "ABC":
+        file(DOC / "Lettere" / f"{n}.txt", f"Lettera {n}: canone 480 euro")
+    r = fai(azione="cambia_testo", cartella="Documenti/Lettere", file=["*.txt"], cerca="480 euro", testo="510 euro")
+    aperto = k32.CreateFileW(str(DOC / "Lettere/B.txt"), 0x80000000, 1, None, 3, 0x80, None)   # come lo tiene Word: gli altri lo leggono, e basta
+    r1 = fai(azione="annulla")
+    k32.CloseHandle(wintypes.HANDLE(aperto))
+    r2 = fai(azione="annulla")
+    ver(r["quanti"] == 3 and r1["no"] == 1 and "ripeti" in r1["testo"] and r2["ok"] and all("480 euro" in (DOC / f"Lettere/{n}.txt").read_text(encoding="utf-8") for n in "ABC"),
+        "«annulla» con un file aperto: gli altri tornano, e ripetendolo torna anche quello", (r1, r2))
+    for n in ("IMG_1.jpg", "IMG_1 (1).jpg"):
+        ctypes.windll.kernel32.SetFileAttributesW(str(file(IMM / "Nuvola" / n, "foto" * 1000)), 0x1000 | 0x20)
+    cestino.clear()
+    r = fai(azione="cestina", file=["doppioni"], cartella="Immagini/Nuvola", doppioni=True)
+    ver(r["ok"] and not cestino and "OneDrive" in r["testo"], "i file che stanno solo su OneDrive: dice che non li ha confrontati", (r, cestino))
 import shutil  # noqa: E402
 shutil.rmtree(BASE, ignore_errors=True)
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
