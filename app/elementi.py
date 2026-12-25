@@ -709,7 +709,10 @@ def testo_col_cursore(massimo: int = 20_000) -> str | None:
                 return None
             t = e.GetCurrentPropertyValue(U.UIA_ValueValuePropertyId)
             if not (isinstance(t, str) and t):
-                t = e.GetCurrentPattern(U.UIA_TextPatternId).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(massimo) or ""   # un foglio vuoto del Blocco note vecchio risponde None
+                if come := e.GetCurrentPattern(U.UIA_TextPatternId):
+                    t = come.QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(massimo) or ""
+                elif not e.GetCurrentPropertyValue(U.UIA_IsValuePatternAvailablePropertyId):   # il Blocco note di Windows 10 dice solo il suo «valore»: se e' "" il foglio e' bianco
+                    return None
         return re.sub(r"\r\n?|[\x0b\u2028\u2029]", "\n", t) if isinstance(t, str) and len(t) < massimo else None
     except Exception:  # noqa: BLE001 - il programma e' occupato, o non lo dice
         return None

@@ -45,15 +45,27 @@ def _chiudi_le_sue():
 
 
 def _linux():
-    """Quella di Linux si apre da sola, quando capita: si resta a guardia."""
-    gia = ""
+    """Quella di Linux si apre da sola, quando capita: si resta a guardia. Senza far partire un altro programma ogni volta, e cosi' si puo' guardare spesso: prima restava davanti anche due secondi,
+    in mezzo a una prova (25/12/2026)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    from app import posto
+    k, gia = ctypes.windll.kernel32, ""
+    k.OpenProcess.restype = ctypes.c_void_p
     while True:
-        if (chi := _chi_la_apre("wsl.exe")) and chi != gia:
-            gia = chi
-            print("si e' aperta da sola:", chi, flush=True)
-        _via("wsl.exe", "SystemPropertiesPerformance.exe", "SystemPropertiesAdvanced.exe")
-        _chiudi_le_sue()
-        time.sleep(1.5)
+        try:
+            for pid, (_padre, nome) in posto._albero().items():
+                if nome not in ("wsl.exe", "systempropertiesperformance.exe", "systempropertiesadvanced.exe"):
+                    continue
+                if nome == "wsl.exe" and (chi := _chi_la_apre(nome)) != gia:
+                    gia = chi
+                    print("si e' aperta da sola:", chi, flush=True)
+                if h := k.OpenProcess(1, False, pid):   # PROCESS_TERMINATE
+                    k.TerminateProcess(ctypes.c_void_p(h), 1)
+                    k.CloseHandle(ctypes.c_void_p(h))
+            _chiudi_le_sue()
+        except Exception as exc:  # noqa: BLE001 - la guardia non si ferma
+            print("guardia:", exc, flush=True)
+        time.sleep(0.25)
 
 
 def senza_linux():

@@ -799,16 +799,18 @@ def avviso(col_cursore, davanti=7, padrona=0, accesa=True, occupato=False, class
         elementi._uia, elementi.mac.altrove, occupati.occupato, elenchi_grandi._classe = veri
 
 
-def al_cursore(valore, testo=None, tipo="Edit", password=False, massimo=20_000):
-    """valore: che cosa dice il campo di contenere; testo: che cosa risponde quando gli si chiede tutto il testo (None = «niente», come il Blocco note vecchio col foglio vuoto)."""
+def al_cursore(valore, testo=None, tipo="Edit", password=False, massimo=20_000, ha_il_testo=True, ha_il_valore=True):
+    """valore: che cosa dice il campo di contenere; testo: che cosa risponde quando gli si chiede tutto il testo; ha_il_testo=False: non ha quel modo di rispondere (il Blocco note di
+    Windows 10, visto dal vero il 25/12/2026); ha_il_valore=False: il suo «valore» "" vuol dire «non lo so»."""
     from app import occupati
 
     def da_testo(_quale):
         if isinstance(testo, Exception):
             raise testo
-        return N(QueryInterface=lambda _i: N(DocumentRange=N(GetText=lambda _m: testo)))
+        return N(QueryInterface=lambda _i: N(DocumentRange=N(GetText=lambda _m: testo))) if ha_il_testo else None
     c = Costanti()
-    campo = N(CurrentIsPassword=password, CurrentControlType=getattr(c, f"UIA_{tipo}ControlTypeId"), GetCurrentPropertyValue=lambda _p: valore, GetCurrentPattern=da_testo)
+    campo = N(CurrentIsPassword=password, CurrentControlType=getattr(c, f"UIA_{tipo}ControlTypeId"), GetCurrentPropertyValue=lambda p: valore if p == c.UIA_ValueValuePropertyId else ha_il_valore,
+              GetCurrentPattern=da_testo)
     veri = elementi._uia, elementi.mac.altrove, occupati.occupato
     elementi._uia = lambda: (c, N(GetFocusedElement=lambda: campo), N(GetForegroundWindow=lambda: 7))
     elementi.mac.altrove, occupati.occupato = (lambda: False), (lambda _f: False)
@@ -819,6 +821,8 @@ def al_cursore(valore, testo=None, tipo="Edit", password=False, massimo=20_000):
 
 
 ver(al_cursore("", None) == "" and al_cursore("", "") == "", "un foglio vuoto e' vuoto, anche quando Windows risponde «niente»", (al_cursore("", None), al_cursore("", "")))
+ver(al_cursore("", ha_il_testo=False) == "" and al_cursore("appunti", ha_il_testo=False) == "appunti", "il Blocco note di Windows 10: il foglio bianco e' bianco", al_cursore("", ha_il_testo=False))
+ver(al_cursore("", ha_il_testo=False, ha_il_valore=False) is None, "un campo che non dice niente di quello che ha dentro: non si sa")
 ver(al_cursore("latte\r\npane") == "latte\npane" and al_cursore("", "latte\rpane") == "latte\npane", "quello che c'e' si legge coi suoi «a capo»")
 ver(al_cursore("", OSError("non lo dice")) is None and al_cursore("x", password=True) is None and al_cursore("x", tipo="Button") is None and al_cursore("x" * 50, massimo=50) is None,
     "non lo dice, e' una password, non e' un campo, o e' troppo lungo: non si sa")
