@@ -3,7 +3,8 @@
 Sei curriculum letti, e nel racconto: «la lettera è per Sonia Ferri, che può cominciare il 07/01/2027». Il 7 gennaio era di un altro: nel suo c'era scritto 18 gennaio. Con la stessa svista, in un foglio
 Excel una riga prende il telefono di quella sopra, e non se ne accorge nessuno. I documenti letti sono li' interi: il nome sta in uno solo, e i suoi giorni, i suoi telefoni e i suoi importi pure.
 
-Parla solo quando e' sicuro: nella frase (o nella riga) c'e' un nome solo, il dato non sta nel suo documento, sta in quello di un altro, e non l'ha detto l'utente. Solo regole, niente AI."""
+Parla solo quando e' sicuro: nella frase (o nella riga) c'e' un nome solo, il dato non sta nel suo documento, sta in quello di un altro, e non l'ha detto l'utente. Se quel dato e' un paragone («undici
+giorni prima del 18 gennaio», «contro 1.790,00») o un conto («meta' subito, 610,00») sta zitto: sono frasi giuste. Solo regole, niente AI."""
 from __future__ import annotations
 
 import re
@@ -17,6 +18,15 @@ _COPPIA = re.compile(r"(?<![\w'’])([A-ZÀ-Þ][\w'’]{2,24})[ \t]{1,3}([A-ZÀ-
 _TELEFONO = re.compile(r"(?<![\w.,/-])\+?\d(?:[\s./-]?\d){7,14}(?![\w/-])")
 _IMPORTO = re.compile(r"(?<![\w.,/-])\d{1,3}(?:\.?\d{3})*,\d{2}(?![\w/-]|[.,]\d)")
 _FRASE = re.compile(r"(?<=[.!?;])\s+")
+# Parole che stanno in cima a tanti documenti e non sono il nome di nessuno: con «Curriculum Vitae» preso per un nome, ogni frase con «curriculum» diventava di quella persona.
+_NON_NOMI = frozenset("""curriculum vitae cv scheda personale personali anagrafica cliente clienti fattura ricevuta preventivo contratto lettera documento ordine buono bolla numero data nome cognome spett spettabile gentile egregio
+    egregia signor signora dott dottor avv ing dati contatti contatto profilo professionale informazioni formato europeo europass candidato candidata esperienza esperienze telefono cellulare indirizzo via viale piazza corso
+    disponibile disponibilita lavoro paga lorda netta totale scadenza srl spa snc sas societa ditta azienda studio
+    resume profile personal contact information invoice customer name phone address date lebenslauf rechnung kunde factura datos personales facture client dados fatura""".split())
+# Il dato che viene subito dopo e' di qualcun altro, e la frase lo dice: «prima del 18 gennaio», «contro 1.790,00», «dopo chi comincia il 7», «non il 7 gennaio».
+_CONFRONTO = re.compile(r"\b(?:prima d\w{1,4}|dopo|contro|rispetto|piu (?:di|del|dei|tardi|presto|basso|alto)|meno d\w{1,3}|invece|anziche|al posto|a differenza|non|chi|altr[oaie]|segu\w{1,4}|before|after|than|versus|vs|instead|not?|unlike|others?|"
+                        r"antes|despues|contra|en lugar|otr[oa]s?|avant|apres|contre|au lieu|pas|autres?|vor|nach|gegen|als|statt|nicht|andere\w?|depois|em vez|nao|outr[oa]s?)\b")
+_DURATA = re.compile(r"\b(?:giorn[oi]|settiman[ae]|mes[ei]|days?|weeks?|months?|dias?|semanas?|jours?|semaines?|mois|tage?n?|wochen?|monate?n?)\b")
 
 
 def _telefoni(testo: str) -> dict[str, str]:
@@ -47,15 +57,39 @@ def _carte(stato: dict) -> list[dict]:
         cima = "\n".join([r for r in testo.splitlines() if r.strip()][:4])   # il nome di chi e' sta in alto
         coppie = {(liscio(m[1]), liscio(m[2])) for r in testo.splitlines() for m in _COPPIA.finditer(r)}
         suoi = {c for c in coppie if c[0] not in altre and c[1] not in altre}
-        capo = next(((liscio(m[1]), liscio(m[2])) for m in _COPPIA.finditer(cima) if (liscio(m[1]), liscio(m[2])) in suoi), None)
-        carte.append({"dove": dove, "nomi": suoi, "capo": capo, "dati": _dati(testo)})
+        # Sonia Ferri e Luca Ferri: il cognome sta in due documenti, ma nome e cognome insieme in uno solo. Da sola vale una parola che sta soltanto li'.
+        capo = next((c for m in _COPPIA.finditer(cima) if not (c := (liscio(m[1]), liscio(m[2])))[0] in _NON_NOMI and c[1] not in _NON_NOMI
+                     and not any(c[0] in p and c[1] in p for i, p in enumerate(parole) if i != k)), None)
+        carte.append({"dove": dove, "nomi": suoi | ({capo} if capo else set()), "capo": capo, "sole": {p for p in capo or () if len(p) > 3 and p not in altre}, "dati": _dati(testo)})
     stato["carte_lette"] = (chiave, carte)
     return carte
 
 
 def _di_quale(riga: str, carte: list[dict]) -> list[dict]:
     parole = set(re.findall(r"[^\W\d_]{3,}", liscio(riga)))
-    return [c for c in carte if any(a in parole and b in parole for a, b in c["nomi"]) or c["capo"] and any(len(p) > 3 and p in parole for p in c["capo"])]
+    return [c for c in carte if any(a in parole and b in parole for a, b in c["nomi"]) or c["sole"] & parole]
+
+
+def _centesimi(come: str) -> int:
+    return int(re.sub(r"\D", "", come))
+
+
+def _un_conto(come: str, suoi: dict) -> bool:
+    """Quell'importo si ricava dai suoi: la meta', una rata, una percentuale, l'IVA, la somma o la differenza di due."""
+    vale, loro = _centesimi(come), [_centesimi(v) for k, v in suoi.items() if k[0] == "importo"][:60]
+    return any(abs(x - vale) <= 1 for a in loro for x in (*(a / n for n in (*range(2, 13), 18, 24, 36)), *(a * p / 100 for p in (4, *range(5, 100, 5), 22, 33)), a * 1.22, a * 1.1, a * 1.04, a / 1.22)) \
+        or any(vale in (a + b, a - b) for a in loro for b in loro if a != b)
+
+
+def _altrui_apposta(che: tuple, come: str, riga: str, suoi: dict) -> bool:
+    """Il dato e' di un altro e la frase va bene lo stesso: un paragone o un conto. In una tabella i paragoni non ci sono: li' resta solo il conto."""
+    if che[0] == "importo" and _un_conto(come, suoi):
+        return True
+    if "|" in riga:
+        return False
+    prima = liscio(riga[:max(riga.find(come), 0)])[-70:]
+    return (che[0] != "numero" and any(k in suoi and k[0] == che[0] for k in _dati(riga))   # accanto c'e' anche quello giusto
+            or bool(_CONFRONTO.search(re.split(r"[,;:()]", prima)[-1])) or che[0] == "giorno" and bool(_DURATA.search(liscio(riga))))
 
 
 def _righe(testo: str):
@@ -82,7 +116,7 @@ def di_un_altro(stato: dict, testo: str, chiesto: str) -> list[tuple[str, str, s
         if len(di) != 1:
             continue
         for che, come in _dati(riga).items():
-            if che not in di[0]["dati"] and che not in detti and (veri := [c for c in carte if c is not di[0] and che in c["dati"]]):
+            if che not in di[0]["dati"] and che not in detti and (veri := [c for c in carte if c is not di[0] and che in c["dati"]]) and not _altrui_apposta(che, come, riga, di[0]["dati"]):
                 fuori.append((che[0], come, riga, di[0], veri[0]))
     return fuori[:6]
 
@@ -94,7 +128,7 @@ def _chi(c: dict) -> str:
 def _detto(trovati: list[tuple]) -> str:
     voci = []
     for che, come, riga, suo, vero in trovati:
-        stessi = [v for k, v in suo["dati"].items() if k[0] == che]
+        stessi = list(dict.fromkeys(v for k, v in suo["dati"].items() if k[0] == che))
         voci.append(f"«{come}» in «{riga[:110]}»: in {_chi(suo)} non c'e'" + (f" (li' c'e' {', '.join(f'«{x}»' for x in stessi[:4])})" if stessi else "") + f", sta in {_chi(vero)}")
     return "; ".join(voci)
 
