@@ -224,6 +224,25 @@ for detta, vuole in (("Segna un altro caffè in cassa.xlsx", True), ("Aggiungi d
     ver(P.di_nuovo(detta) is vuole, f"«{detta}»: {'la vuole due volte' if vuole else 'una volta'}")
 ver(P.per_il_pc({"file": "Desktop/cassa.xlsx", "che": "aggiungi", "righe": [{"Che cosa": "Caffè"}], "anche_doppie": "true"}).get("anche_doppie") is True, "e quel permesso arriva al PC")
 
+# «Dove c'e' gia' scritto qualcosa non toccare»: l'AI ha rifatto la chiamata senza «solo_vuote», e un'allergia alle noci e' diventata «nessuna» (25/12/2026)
+MODULI = ("Nei Documenti, cartella Gita, ci sono l'elenco dei bambini (elenco gita.xlsx) e i moduli. Dovresti riportare nell'elenco, per ogni bambino, il telefono del genitore e le allergie che trovi nel suo modulo. "
+          "Dove nell'elenco c'è già scritto qualcosa non toccare, l'ho controllato io a voce. Se a uno manca il modulo, o nel modulo non c'è il telefono, scrivimi il nome in un file a parte, chiamalo da richiamare, e ci penso io.")
+crea(gita, [["Nome", "Telefono", "Allergie", "Pagato"], ["Amato Leo", None, None, "sì"], ["Donati Emma", None, "noci", "sì"], ["Bini Carlotta", "333 5550301", None, "sì"]])
+r = usa(stato(MODULI), file="Documenti/Gita/elenco gita.xlsx", che="compila", righe=[{"Nome": "Leo Amato", "Telefono": "333 5550311", "Allergie": "nessuna"}, {"Nome": "Emma Donati", "Telefono": "333 5550314", "Allergie": "nessuna"},
+                                                                                     {"Nome": "Carlotta Bini", "Telefono": "333 5550399", "Allergie": "latte"}])
+g = griglia(gita)
+ver([x[1:3] for x in g[1:]] == [["333 5550311", "nessuna"], ["333 5550314", "noci"], ["333 5550301", "latte"]] and "volevi scrivere «333 5550399»" in r, "quello che c'era gia' resta, anche se l'AI non lo dice al programma", (r, g))
+r = usa(stato("In elenco gita.xlsx correggi il telefono di Carlotta Bini: è già scritto ma è sbagliato, metti 333 5550399"), file="Documenti/Gita/elenco gita.xlsx", che="compila", righe=[{"Nome": "Carlotta Bini", "Telefono": "333 5550399"}])
+ver(griglia(gita)[3][1] == "333 5550399", "se invece chiede di correggerlo si corregge", r)
+s = stato(MODULI)
+ver(usa(s, "pc_file_cambia", azione="comprimi", file=["Documenti/Gita/elenco gita.xlsx"]).startswith("NON FATTO: l'utente non ha chiesto uno zip") and not list((DOC / "Gita").glob("*.zip")), "uno zip «per vedere se c'e' qualcosa dentro» non si fa")
+r = usa(s, "pc_file_cambia", azione="crea_cartella", cartella="Documenti/Gita/Mancanti")
+ver(r.startswith("NON FATTO: una cartella «Mancanti»") and not (DOC / "Gita" / "Mancanti").exists(), "e nemmeno una cartella che nessuno ha chiesto", r)
+r = usa(s, "pc_file_cambia", azione="scrivi", file=["Documenti/Gita/richiamare.txt"], testo="Leoni Marta: manca il modulo\nElmi Riccardo: manca il telefono")
+ver((DOC / "Gita" / "da richiamare.txt").exists() and not (DOC / "Gita" / "richiamare.txt").exists() and "da richiamare.txt" in r, "«chiamalo da richiamare»: il file si chiama cosi'", (r, os.listdir(DOC / "Gita")))
+r = usa(s, "pc_file_cambia", azione="scrivi", file=["Documenti/Gita/altro.txt"], testo="un altro foglietto di appunti")
+ver((DOC / "Gita" / "altro.txt").exists() and "Leoni" in (DOC / "Gita" / "da richiamare.txt").read_text("utf-8"), "un secondo file non prende il posto del primo", (r, os.listdir(DOC / "Gita")))
+
 # un Jack di prima, un file che non e' un Excel
 r = usa(stato("Ordina listino.xlsx per prezzo", "18"), file="Desktop/listino.xlsx", che="ordina", colonna="Prezzo")
 ver(r.startswith("Errore: Jack su PC1 e' una versione vecchia"), "un Jack di prima non lo sa fare: si dice", r)

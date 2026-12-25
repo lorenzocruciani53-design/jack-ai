@@ -33,7 +33,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi
+from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi, righe_intere
 from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
@@ -1952,7 +1952,8 @@ def cambia_testo(a: dict) -> dict:
     if not cerca:
         raise Errore("Manca «cerca»: le parole da cambiare, com'e' scritto adesso nel file.")
     if not nuovo.strip() and str(a.get("togli")).lower() not in _SI:
-        raise Errore("Manca «testo»: che cosa ci va al posto di quelle parole.")
+        raise Errore("Manca «testo»: che cosa ci va al posto di quelle parole. Se invece vanno tolte e basta: «togli»: true. Se la riga va spostata sotto a un altro titolo: azione «sposta_righe», "
+                     f"«righe»: [{{\"riga\": \"{cerca[:60]}\", \"sotto\": \"il titolo del gruppo dove va\"}}].")
     quali = [p for p in _quali(a, cambiare=True, massimo=200) if p.is_file()]
     if len(quali) > 1:
         quali = [p for p in quali if p.suffix.lower() in cambia_parole.TIPI]
@@ -1965,6 +1966,9 @@ def cambia_testo(a: dict) -> dict:
     for p in quali:
         try:
             prima = p.read_bytes()
+            if not nuovo.strip() and (tolta := righe_intere.togli(prima, p.name, cerca)):   # una riga intera se ne va tutta: non resta il buco, ne' il trattino da solo
+                pronti.append((p, prima, tolta[0], 1, [(tolta[1], "(tolta la riga)")]))
+                continue
             pronti.append((p, prima, *cambia_parole.cambia(prima, p.name, cerca, nuovo, len(quali) > 1)))
         except OSError as exc:
             no.append(_spiega(exc, p))
@@ -2011,6 +2015,38 @@ def cambia_testo(a: dict) -> dict:
             f"Adesso dice:\n{adesso}" + (f"\nC'e' ancora {', '.join(f'«{x[:60]}»' for x in altre)}, scritto in un altro modo, e non l'ho toccato: se va cambiato anche quello, ripeti con «cerca» scritto cosi'; se no dillo all'utente." if altre else "")
             + (f"\nGia' cosi': {', '.join(bella(p) for p in gia[:6])}." if gia else "")
             + (f"\nNON cambiati {len(no)}: " + " ".join(no[:6]) if no else ""), "quanti": len(fatti), "in": bella(fatti[0][0].parent), "file": [x[0].name for x in fatti], "no": len(no)}
+
+
+def sposta_righe(a: dict) -> dict:
+    """Righe intere che cambiano posto dentro a un file: sotto a un altro titolo, accanto a un'altra, scambiate, in ordine alfabetico (righe_intere.py)."""
+    quali = [p for p in _quali(a, cambiare=True, massimo=20) if p.is_file()]
+    if len(quali) != 1:
+        raise Errore("Di' in quale file: uno solo, in «file»." if not quali else f"Le righe si spostano in un file alla volta, e qui sono {len(quali)}: metti in «file» quello giusto.")
+    p, mosse = quali[0], a.get("righe") or []
+    if not mosse and str(a.get("cerca") or "").strip():
+        mosse = [{"riga": a["cerca"], "sotto": a.get("sotto") or a.get("in")}]
+    ordina = str(a.get("ordina") or "").strip()
+    prima = p.read_bytes()
+    try:
+        dopo, cose, adesso = righe_intere.sposta(prima, p.name, mosse, ordina, str(a.get("sotto") or a.get("in") or "") if ordina else "")
+    except cambia_parole.GiaCosi as exc:
+        return {"testo": f"In {bella(p)} {exc}: non c'era altro da spostare.", "quanti": 0, "gia": True, "in": bella(p.parent), "file": [], "no": 0}
+    except cambia_parole.Errore as exc:
+        perche, _capo, vicine = str(exc).partition("\n")
+        raise Errore(f"In {bella(p)} non trovo quella riga. " + (f"Le piu' vicine:\n{vicine}\nRipeti con le parole scritte uguali a li'." if vicine else "") if perche == "NON C'E'" else f"«{p.name}»: {perche}.") from exc
+    except UnicodeEncodeError as exc:
+        raise Errore(f"«{p.name}» e' scritto in un alfabeto vecchio: aprilo col suo programma.") from exc
+    if a.get("prova"):
+        return _anteprima("Spostare", [p], altro=f"dentro a «{p.name}» in {bella(p.parent)}: " + "; ".join(cose[:12]))
+    tenuto = _metti_da_parte(prima)
+    try:
+        mani_file.riscrivi(p, dopo, era=prima)
+        if p.read_bytes() != dopo:
+            raise OSError(errno.EIO, "rileggendolo non torna")
+    except OSError as exc:
+        raise Errore(_spiega(exc, p) + " Quel file e' rimasto com'era.") from exc
+    _segna({"che": "parole", "coppie": [], "nuove": [], "detto": f"spostate righe in {bella(p)}: {'; '.join(cose[:4])}", "cambiati": [[str(p), tenuto, hashlib.sha256(dopo).hexdigest()]]})
+    return {"testo": f"Fatto in {bella(p)}, controllato: " + "; ".join(cose[:40]) + f". Il resto e' rimasto com'era. Adesso li' c'e':\n{adesso}", "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
 
 
 def _rimetti_parole(u: dict) -> dict:
@@ -2203,7 +2239,7 @@ def dividi(a: dict) -> dict:
 
 
 AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "unisci": unisci, "dividi": dividi, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
-          "scrivi": scrivi, "cambia_testo": cambia_testo, "foglio": nel_foglio.fai, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
+          "scrivi": scrivi, "cambia_testo": cambia_testo, "sposta_righe": sposta_righe, "foglio": nel_foglio.fai, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
 
 
 _CON_ARRIVO = ("sposta", "copia", "estrai", "comprimi", "converti", "unisci")

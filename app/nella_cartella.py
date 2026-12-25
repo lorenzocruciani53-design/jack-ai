@@ -11,6 +11,7 @@ import json
 import re
 
 from . import documenti, lavoro_pc, permessi_code, presentazioni, pronti_file
+from .quale_riga import liscio
 
 MASSIMO = 8 * 1024 ** 2   # il filo col computer non porta di piu'
 EST = {documenti.TIPI["word"][0]: ".docx", documenti.TIPI["excel"][0]: ".xlsx", documenti.TIPI["pdf"][0]: ".pdf", presentazioni.TIPO: ".pptx"}
@@ -120,6 +121,26 @@ def nome(chiesto: str, titolo, est: str, usati=()) -> str:
     come = re.sub(r"\s+", " ", re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", " ", come)).strip(" .")
     come = re.sub(r"(?i)\.(?:docx?|xlsx?|pptx?|pdf|txt)$", "", come).strip(" .")[:90].strip()
     return (come or {".xlsx": "Foglio", ".pptx": "Presentazione"}.get(est, "Documento")) + est
+
+
+def col_nome_suo(stato: dict, argomenti: dict, chiesto) -> str:
+    """«Scrivimi i nomi in un file a parte, chiamalo da richiamare», e l'AI lo stava chiamando «richiamare.txt» (25/12/2026): il percorso col nome che ha detto lui. "" = va bene com'e'.
+    Un file che c'e' gia', o nominato da lui, tiene il suo; e il nome si da' a un file solo."""
+    detto = lavoro_pc.salva_come(chiesto)
+    file = argomenti.get("file")
+    file = [file] if isinstance(file, str) else [str(x) for x in file or []]
+    if not detto or len(file) != 1 or not file[0].strip() or piu_d_uno(chiesto) or lavoro_pc.da_aggiungere(chiesto) or str(argomenti.get("in_fondo")).lower() in ("true", "si", "sì", "1"):
+        return ""
+    prima, taglio, ultimo = file[0].strip().replace("\\", "/").rpartition("/")
+    m = re.search(r"\.[A-Za-z][A-Za-z0-9]{0,4}$", ultimo)
+    base, est = (ultimo[:m.start()], m[0]) if m else (ultimo, "")
+    solo = re.sub(r"(?i)\.(?:docx?|xlsx?|pptx?|pdf|txt|md|csv|odt|rtf|html?)$", "", detto).strip()
+    dati = stato.setdefault("nomi_dati", {})
+    if liscio(base) == liscio(solo) or liscio(ultimo) == liscio(detto) or dati.get(liscio(solo), liscio(base)) != liscio(base) or len(liscio(base)) > 2 and re.search(rf"(?<!\w){re.escape(liscio(base))}\.\w", liscio(chiesto)) \
+            or any(liscio(str(p).replace("\\", "/").rpartition("/")[2]) == liscio(ultimo) for p in stato.get("documenti_letti") or ()):
+        return ""
+    dati[liscio(solo)] = liscio(base)
+    return prima + taglio + (detto if detto != solo else solo + (est or ".txt"))
 
 
 # ------------------------------------------------------------------ un testo dentro a un Word o a un Excel

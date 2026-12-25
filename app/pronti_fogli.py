@@ -154,7 +154,17 @@ def _vero(v) -> bool:
     return v is True or str(v).strip().lower() in _SI
 
 
-def per_il_pc(argomenti: dict, visti=()) -> dict:
+# «Dove c'e' gia' scritto qualcosa non toccare»: la chiamata pronta diceva «solo_vuote», l'AI l'ha rifatta senza, e un'allergia alle noci e' diventata «nessuna» (25/12/2026). Lo mette il codice.
+_GIA = r"\b(?:gi[aà]|già|already|schon|bereits|d[ée]j[aà]|já)\b"
+_NON_SI_TOCCA = (r"(?:\bnon (?:l[oaie] |li |le |me l[oaie] |gliel[oaie] )?(?:tocc|cambi|modific|sovrascriv|cancell|riscriv|sostitu|scriv)\w*|(?<!non )\blasci\w*|\bsalta\w*|\b(?:don['’]?t|do not|never) (?:touch|change|overwrite|replace|modify|edit)|"
+                 r"\b(?:leave|skip|keep)\b|\bnicht (?:[aä]nder|[uü]berschreib|anfass|ersetz)\w*|\blass\w*|\bne (?:touche|change|modifie|remplace|l['’][ée]crase)\w*|\blaisse\w*|\bno (?:l[oa]s? )?(?:toques|cambies|modifiques|sobrescribas|reemplaces)|"
+                 r"\bdeja\w*|\bn[aã]o (?:toque|mexa|mude|altere|substitua|sobrescreva)|\bdeixe\w*)")
+_RESTA_COM_E = re.compile(rf"{_GIA}[^.;:!?\n]{{0,60}}{_NON_SI_TOCCA}|{_NON_SI_TOCCA}[^.;:!?\n]{{0,60}}{_GIA}|\b(?:non|senza) sovrascriver\w*|\bwithout overwriting|\bohne [^.;\n]{{0,30}}[uü]berschreiben|\bsans [ée]craser|\bsin sobrescribir|"
+                          r"\bsem sobrescrever|\bsol(?:o|tanto|amente) (?:(?:quell[eaio]|l[eao]|i|gli|dove|nelle|nei|alle|ai|a chi) )?(?:caselle |celle |righe |campi |posti )?(?:vuot|(?:ci |gli |le )?manc|bianc)|\bonly (?:the |fill )?(?:the )?(?:empty|blank|missing)|"
+                          r"\bnur (?:die )?leere|\bseulement les (?:cases |cellules )?vides|\bsol[oa]mente las (?:celdas |casillas )?vac[ií]as|\bsolo las (?:celdas |casillas )?vac[ií]as|\bs[oó] as (?:c[ée]lulas )?vazias", _I)
+
+
+def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     """Gli argomenti di pc_foglio come li vuole l'azione «foglio» del PC."""
     a = {k: v for k, v in argomenti.items() if k in DATI and v not in (None, [], {})}
     for k in ("righe", "valori"):
@@ -174,6 +184,8 @@ def per_il_pc(argomenti: dict, visti=()) -> dict:
     if a["che"] == "scrivi" and a.get("valore") == "":   # una casella da svuotare: il vuoto per strada si perde
         a.pop("valore")
         a["svuota"] = True
+    if a["che"] == "compila" and isinstance(chiesto, str) and _RESTA_COM_E.search(chiesto[:6000]):
+        a["solo_vuote"] = True
     if a["che"] == "colonna" and not a.get("nome_colonna") and a.get("colonna"):
         a["nome_colonna"] = a.pop("colonna")
     file = argomenti.get("file") or argomenti.get("percorso") or argomenti.get("nome_file")
@@ -355,7 +367,7 @@ def al_suo_posto(chiesto, fogli_nuovi, visti: dict | None) -> dict | None:
 def manca(stato: dict, chiesto: str) -> str:
     """Voleva cambiato un foglio che c'e', e dentro non e' cambiato niente. Torna le chiamate pronte."""
     visti = stato.get("fogli_visti") or {}
-    if not visti or not dentro(chiesto) or {"foglio", "cambia_testo", "scrivi", "annulla"} & set(stato.get("fatto_ai_file") or ()):
+    if not visti or not dentro(chiesto) or {"foglio", "cambia_testo", "sposta_righe", "scrivi", "annulla"} & set(stato.get("fatto_ai_file") or ()):
         return ""
     nomi = {re.split(r"[\\/]", n)[-1].lstrip("*").lower() for n in nominati(chiesto)}
     for file, com_e in visti.items():

@@ -171,5 +171,13 @@ for f_, no_ in (("Prepara la lettera per chiamare Verdolini al colloquio di mart
 for f_ in ("Fammi una presentazione sulla lettera di Dante", "prepara le slide per la riunione", "Aiutami con la gita", "fammi vedere il documento in PowerPoint", "", None):
     ver(N.presentazione(f_) == "", f"«{str(f_)[:50]}»: si puo'", N.presentazione(f_))
 
+# lo zip e la cartella che nessuno ha chiesto, e quelli che invece servono (25/12/2026)
+for azione, a, detto, no in (("comprimi", {"file": ["a.xlsx"]}, "Leggi il contratto e dimmi quando scade", True), ("comprimi", {"file": ["a.xlsx"]}, "Riporta i telefoni nell'elenco", True), ("comprimi", {"file": ["*"]}, "Mandami le foto della gita", False),
+                             ("comprimi", {"file": ["*"]}, "Fammi un backup dei Documenti", False), ("comprimi", {"file": ["*"]}, "Fai uno zip dei moduli", False), ("comprimi", {"file": ["*"]}, "Questi video pesano troppo, falli stare in 25 MB", False),
+                             ("crea_cartella", {"cartella": "Desktop/Pippo"}, "Nella cartella Lavoro correggi il verbale", True), ("crea_cartella", {"cartella": "Desktop/Viaggio"}, "Metti le foto nella cartella Viaggio", False),
+                             ("crea_cartella", {"cartella": "Desktop/Archivio"}, "Nella cartella Lavoro crea una cartella per i file chiusi", False), ("crea_cartella", {"cartella": "Desktop/2025"}, "Dividi le bollette per anno nella cartella Casa", False),
+                             ("crea_cartella", {"cartella": "Desktop/Old"}, "Put the old files of the Work folder in a separate folder", False)):
+    ver(bool(N.sui_file(azione, a, detto)) is no, f"«{detto}»: {azione} {'no' if no else 'si'}", N.sui_file(azione, a, detto))
+
 print("TUTTO OK" if tutto else "QUALCOSA NON VA")
 sys.exit(0 if tutto else 1)

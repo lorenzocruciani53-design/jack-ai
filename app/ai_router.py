@@ -73,6 +73,7 @@ from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import ha_risposto  # che cosa hanno risposto davvero la pagina o il programma al pulsante finale
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
+from . import righe_dette  # «sposta Rosa dai Verdi ai Gialli»: le righe che cambiano posto
 from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: si chiede, non si sceglie
 from . import del_gruppo  # «i rifugi della Val Serena aperti a luglio»: quali sono, fra le schede lette, lo dice l'app
 from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
@@ -4952,7 +4953,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == "pc_accedi":
         return await _accedi_pc(stato, argomenti)
     if nome == pronti_fogli.NOME:   # un foglio Excel che c'e' gia': dal PC in poi e' un'azione sui file come le altre
-        argomenti = pronti_fogli.per_il_pc(argomenti, stato.get("fogli_visti") or ())
+        argomenti = pronti_fogli.per_il_pc(argomenti, stato.get("fogli_visti") or (), estranei.intera(stato))
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
             argomenti["anche_doppie"] = True
     if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
@@ -5065,7 +5066,7 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
-_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", *pronti_fogli.DATI)
+_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", *pronti_fogli.DATI)
 _FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]] + ["foglio"]
 FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
@@ -5079,6 +5080,9 @@ def _azione_dei_file(detta: str, a: dict) -> str:
         return "dividi"
     if re.fullmatch(r"(?:modifica|cambia|sostituisci|aggiorna|edit|replace|change|update|modify)(?:_(?:il_)?(?:testo|text|parol[ae]|file|contenuto|riga|content|word))?", detta) and detta not in _FILE_AZIONI:
         return "cambia_testo" if a.get("cerca") else "scrivi" if a.get("testo") else detta   # «modifica_testo» (25/12/2026)
+    if re.fullmatch(r"(?:sposta|muovi|scambia|riordina|ordina|move|swap|sort|reorder)_(?:l[ae]_)?(?:righ?[ae]|voc[ei]|nom[ei]|linee?|lines?|rows?|testo|text|items?)|scambia|riordina|ordina|swap|sort", detta) \
+            or detta in ("sposta", "muovi", "move") and (isinstance(a.get("righe"), list) or a.get("cerca") and a.get("file") and a.get("in")):   # righe dentro al file, non il file (25/12/2026)
+        return "sposta_righe"
     if detta in ("aggiungi", "append", "aggiungi_testo", "aggiungi_riga"):
         a.setdefault("in_fondo", True)
         return "scrivi"
@@ -5173,6 +5177,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") or azione == "foglio" and a.get("che") == "guarda" else "pc_file_cambia"
     if azione == "foglio" and (vecchio := _troppo_vecchio(pc, 19)):
         return vecchio + " Intanto aprilo con pc_apri e lavora nel programma."
+    if azione == "sposta_righe" and (vecchio := _troppo_vecchio(pc, 19)):
+        return vecchio + " Intanto leggi il file e riscrivilo intero, con le righe al posto giusto: azione «scrivi», «sostituisci»: true."
     if azione not in _FILE_AZIONI:
         return f"Errore: l'azione «{azione[:40]}» qui non c'e'. Ci sono: {', '.join(_FILE_AZIONI)}. Per aprire un file: pc_apri, con «cosa» = il suo percorso."
     if stato.get("chi"):
@@ -5201,7 +5207,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return giusta
             if giusta:
                 a, azione, da_dire = {**giusta[0], **(stato["chi"].argomenti if stato.get("chi") else {})}, "scrivi", giusta[1]
-        if no := pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto) or (azione == "cambia_testo" and da_non_scrivere.ripete(stato, a)):
+        if no := righe_dette.prima(stato, azione, a) or pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto) or (azione == "cambia_testo" and da_non_scrivere.ripete(stato, a)):
             return no
         if azione == "cambia_testo" and cambi_di_parole.al_contrario(stato, azione, a):   # rimesso con «annulla»: cambiando al contrario cambierebbero anche le parole che c'erano gia'
             a = {"azione": "annulla", **(stato["chi"].argomenti if stato.get("chi") else {})}
@@ -5229,6 +5235,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "scrivi" and (li := non_chiesto.al_suo_posto(a, chiesto)):   # «salvala sul desktop», e lo scriveva in una cartella sua
             a["file"] = [li]
             a.pop("cartella", None)
+        if azione == "scrivi" and (li := nella_cartella.col_nome_suo(stato, a, chiesto)):   # «chiamalo da richiamare», e diventava «richiamare.txt» (25/12/2026)
+            a["file"] = [li]
         if azione == "scrivi" and "dati" not in a and stato.get("fogli_visti") and (suo := pronti_fogli.al_suo_posto(estranei.intera(stato), [{"righe": tabelle_scritte.dal_testo(a.get("testo"))}], stato["fogli_visti"])):
             return pronti_fogli.E_IL_SUO + await _esegui_file(stato, pronti_fogli.NOME, {**suo, "azione": "foglio"})   # la tabella intera scritta come testo dentro a un .xlsx
         if azione == "scrivi" and str(a.get("in_fondo")).lower() not in ("true", "si", "sì", "1") and not lavoro_pc.da_aggiungere(chiesto):
@@ -5293,7 +5301,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
             dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
-            return uno + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]})
+            return uno + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]})
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5414,7 +5422,7 @@ def _ricevuta_dei_file(azione: str, esito: dict) -> str:
             "rinomina": f"Rinominato in «{nomi[0]}», in {dove}" if quanti == 1 else f"{cosa} rinominati in {dove}",
             "converti": f"Creato «{nomi[0]}» in {dove}" if quanti == 1 else f"{quanti} foto convertite in {dove}",
             "stampa": f"{cosa} mandat{fine} alla stampante {dove}", "comprimi": f"Creato «{nomi[0]}» in {dove}", "estrai": f"{quanti} file estratti in {dove}", "scrivi": f"Scritto «{nomi[0]}» in {dove}",
-            "cambia_testo": f"Cambiato «{nomi[0]}», in {dove}" if quanti == 1 else f"{quanti} file cambiati in {dove}", "foglio": f"Cambiato «{nomi[0]}», in {dove}",
+            "cambia_testo": f"Cambiato «{nomi[0]}», in {dove}" if quanti == 1 else f"{quanti} file cambiati in {dove}", "foglio": f"Cambiato «{nomi[0]}», in {dove}", "sposta_righe": f"Cambiato «{nomi[0]}», in {dove}",
             "crea_cartella": f"Creata la cartella «{nomi[0]}» in {dove}", "annulla": "File rimessi com'erano"}.get(azione, "File sistemati")
 
 

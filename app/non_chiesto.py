@@ -21,7 +21,27 @@ _I = re.IGNORECASE
 
 # Come si parla a Jack: «Nella cartella Foto vacanze rinomina tutte le foto» e' italiano anche senza un «che» o un «di». Niente «alla», «dal», «un»: sono parole anche svedesi, rumene…
 _ITALIANO = re.compile(r"\b(?:nell[aeo]|negli|nei|sull[aeo]|sugli|sul|dall[aeo]|dagli|dell[aeo]|degli|agli|allo|tutt[eio]|così|cosi'|quest[aeio]|quell[aeo]|apri|aprimi|chiudi|metti|mettimi|scrivi|"
-                       r"salva|dimmi|dammi|fammi|cerca|trova|rinomina|sposta|stampa|guarda|leggi)\b", _I)
+                       r"salva|dimmi|dammi|fammi|cerca|trova|rinomina|sposta|stampa|guarda|leggi|(?:nell|dell|all|sull|dall)['’]|riporta|compila|aggiorna|aggiungi|correggi|togli|controlla|riempi|segna|unisci|traduci|quant[aeio])\b", _I)
+
+
+# Quando uno zip puo' servire anche senza dirlo: per mandare, scaricare, tenere da parte o far pesare meno.
+_PER_LO_ZIP = re.compile(r"\bmand|\binvi[aoi]|\binoltr|\bspedi|\bconsegn|\bcondivid|\bscaric|\bbackup|\bback ?up|\bcopia di sicurezza|\barchivi|\brimpicciol|\bridu[cr]|\balleger|\bpes[aoi]\b|\bpesant|\btroppo grand|\b\d+ ?[mg]b\b|\bspazio\b|"
+                         r"\bsend|\bshare|\bupload|\bdownload|\bschick|\bteil|\bhochlad|\benv[ií][ao]|\benvo[iy]|\bcompart|\bpartag|\bsicher|\brespaldo|\bsauvegard|\bc[oó]pia de seguran", _I)
+# Una cartella nuova: «crea una cartella», «in una cartella a parte», «una cartella per ogni anno». «Nella cartella Gita ci sono…» parla di quella che c'e'.
+_CARTELLE_NUOVE = re.compile(r"\bsotto-?cartell|\bsub-?(?:folder|director)|\bunterordner|\bsubcarpet|\bsous-dossier|\b(?:un['’]?a?|delle|altr[ae]|nuov[ae]|pi[uù]|due|tre|quattro|cinque|sei|\d+|ogni|ciascuna|a|an|another|new|separate|ein(?:en?|em)?|neuen?|un|une|nouveau|una|nueva|uma|nova) "
+                             r"(?:\w+ )?(?:cartell|director|folder|ordner|verzeichnis|dossier|r[ée]pertoire|carpet|pasta)|\b(?:cartell|director|folder|ordner|dossier|carpet|pasta)\w* (?:nuov|a parte|separat|apposta|divers|che si chiam|chiamat|di nome|dedicat|distint|per |called|named|namens|nomm|llamad|chamad)|"
+                             r"\b(?:crea|fa(?:i|mmi|nne|rmi)?|prepara|make|create|erstell|anleg|cr[ée]e|cria)\w* [^.!?\n]{0,30}(?:cartell|director|folder|ordner|verzeichnis|dossier|carpet|pasta)", _I)
+
+
+def _cartella_mai_detta(argomenti: dict, chiesto: str) -> str:
+    """Il nome di una cartella nuova che nella richiesta non c'e'. "" = l'ha chiesta, o l'ha nominata."""
+    if _CARTELLE_NUOVE.search(chiesto) or _RAGGRUPPA.search(chiesto) or lavoro_pc._SPOSTA.search(chiesto) or _COPIA.search(chiesto):
+        return ""
+    file = argomenti.get("file")
+    dove = str(argomenti.get("cartella") or argomenti.get("in") or (file if isinstance(file, str) else next((str(x) for x in file or []), "")) or "")
+    nome = next((x for x in reversed(re.split(r"[\\/]+", dove.strip())) if x), "")
+    parole = re.findall(r"\w{3,}", nome.lower())
+    return nome if parole and not any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", chiesto.lower()) for p in parole) else ""
 
 
 def si_capisce(chiesto) -> bool:
@@ -141,7 +161,7 @@ _DA_FARE = re.compile(r"\b(?:metti\w*|metter\w*|inseri\w*|aggiung\w*|crea|crea(?
                       r"mets|ajout\w*|crée\w*|enregistr\w*|déplac\w*|supprim\w*|enlèv\w*|chang\w*|modifi\w*|écri\w*|renomm\w*|remplac\w*|fais|peux-tu|pouvez-vous|je veux|s'il|oui|"
                       r"setz\w*|füg\w*|erstell\w*|mach\w*|speicher\w*|kopier\w*|verschieb\w*|lösch\w*|änder\w*|schreib\w*|umbenenn\w*|korrigier\w*|ersetz\w*|trag\w*|kannst du|bitte|ich (?:möchte|will|brauche)|ja|"
                       r"põe\w*|coloc\w*|adicion\w*|cri[ae]\w*|mov[ea]\w*|apag\w*|tir[ae]\w*|mud[ae]\w*|escrev\w*|renome\w*|corrij\w*|faz\w*|faça\w*|podes?|quero|preciso|sim)\b", _I)
-_TOCCA_I_SUOI = ("foglio", "cambia_testo", "scrivi", "cestina", "rinomina", "sposta", "traduci", "correggi", "riscrivi")
+_TOCCA_I_SUOI = ("foglio", "cambia_testo", "sposta_righe", "scrivi", "cestina", "rinomina", "sposta", "traduci", "correggi", "riscrivi")
 
 
 def solo_una_domanda(chiesto) -> bool:
@@ -167,6 +187,12 @@ def sui_file(azione: str, argomenti: dict, chiesto) -> str:
     if azione == "crea_cartella" and not _PARLA_DI_FILE.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
         return ("NON FATTO: l'utente non ha parlato di cartelle ne' di file, e questa cartella non gli serve. Quello che ha chiesto si fa nel programma o nella pagina che ha davanti: "
                 "leggila (pc_elementi, o pc_browser_elementi) e vai avanti da li'.")
+    if azione == "comprimi" and not lavoro_pc._ZIP.search(chiesto) and not _PER_LO_ZIP.search(chiesto):
+        return ("NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. Per sapere che cosa c'e' scritto in un file: pc_file_leggi, azione «leggi», col suo percorso; per un foglio Excel: "
+                "pc_foglio con «che»: «guarda». Se e' gia' tutto fatto, rispondigli.")
+    if azione == "crea_cartella" and (nuova := _cartella_mai_detta(argomenti, chiesto)):
+        return (f"NON FATTO: una cartella «{nuova}» l'utente non l'ha chiesta. Quello che va scritto a parte va in un file, con azione «scrivi», nella cartella di cui parla lui; se poi dei file vanno spostati, "
+                "la cartella dove vanno si crea da sola con «sposta» e «in».")
     dove = lavoro_pc.cartella_chiesta(chiesto)
     if azione == "crea_cartella" and dove and not _CARTELLA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
         if _ESPORTA.search(chiesto) and not _DETTATO.search(chiesto):

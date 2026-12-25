@@ -365,6 +365,9 @@ _SPOSTA = re.compile(r"\bspost|\bmett|\bmess[aoie]\b|\bmuov|\bport(?:a|al[aoie]|
 _RINOMINA = re.compile(r"\brinomin|\bnome\b|\bnomi\b|\bchiam|\bnumer|\brenam|\bnames?\b|\bcall\b|\bumbenenn|\brenomm|\brenombr|\brenome|\bnommer?\b|\bnombre|\bllam", _I)
 
 
+_RIGHE = re.compile(r"\b(?:passa|passi|pass[ao]no|va(?:nno|da)?|gioca|scambi|invert|alfabet|swap|alphabet|goes|wechsel|tausch|[ée]chang|pasa|troca|interc)", _I)
+
+
 def di_testa_sua(azione: str, chiesto) -> bool:
     """Spostare o rinominare file quando ha chiesto un'altra cosa (stampare, esportare, aprire) e di questo non parla. In una lingua che qui non si riconosce non si sa: si fa."""
     if not isinstance(chiesto, str) or azione not in ("sposta", "rinomina"):
@@ -390,6 +393,8 @@ def l_ha_chiesto(azione: str, chiesto) -> bool:
         return isinstance(chiesto, str) and bool(_CAMBIARE.search(chiesto))
     if azione == "ripristina":
         return isinstance(chiesto, str) and bool(_RIPRENDE.search(chiesto))
+    if azione == "sposta_righe":
+        return isinstance(chiesto, str) and bool(_SPOSTA.search(chiesto) or _RIGHE.search(chiesto) or _CAMBIARE.search(chiesto))
     if azione not in ("sposta", "rinomina"):
         return True
     return isinstance(chiesto, str) and bool(_SPOSTA.search(chiesto) or azione == "rinomina" and _RINOMINA.search(chiesto))
@@ -481,6 +486,7 @@ def foto_da_salvare(chiesto, salva_in="") -> dict | None:
 
 _NEL_TESTO = re.compile(r"(?:\s{0,3},)?\s{0,3}(?:in (?:fondo|alto|cima|basso|testa|grassetto|corsivo|maiuscolo|stampatello|rosso|blu|bold|red|blue|the (?:header|footer|corner))|all'inizio|alla fine|a (?:destra|sinistra)|al centro|"
                         r"at the (?:top|bottom|end|beginning)|on (?:top|the (?:left|right))|oben|unten|am ende|en (?:haut|bas)|[àa] la fin|arriba|abajo|al final|no (?:topo|fim))\b", _I)   # «una lettera col nome Mario Rossi in fondo»: e' la firma, non il file
+_DA_FARE_CHE = re.compile(r"da \w+[aei]r(?:e|l[oaie]|si|ci|ne|gli)\b", _I)   # «chiamalo da richiamare»: quello si' che e' il nome
 _DI_CHI_E = re.compile(r"(?:del|dell['a]?|dello|dei|degli|delle|di|of|de|des|du|do|da|dos|von|vom)(?:\s|'|$)", _I)   # «col nome del cliente in alto»
 
 
@@ -489,7 +495,8 @@ def salva_come(chiesto) -> str:
     if not isinstance(chiesto, str):
         return ""
     testo = chiesto[:3000].replace("’", "'")
-    nomi = {next(v for v in m.groups() if v).strip(" .'") for e in (_COL_NOME, _SALVA_COME) for m in e.finditer(testo) if not _NEL_TESTO.match(testo[m.end():]) and not _DI_CHI_E.match(next(v for v in m.groups() if v))}
+    nomi = {next(v for v in m.groups() if v).strip(" .'") for e in (_COL_NOME, _SALVA_COME) for m in e.finditer(testo) if not _NEL_TESTO.match(testo[m.end():]) 
+            and (_DA_FARE_CHE.match(next(v for v in m.groups() if v)) or not _DI_CHI_E.match(next(v for v in m.groups() if v)))}
     nome = nomi.pop() if len(nomi) == 1 else ""
     return "" if re.search(r'[\\/:*?"<>|]', nome) else nome
 
