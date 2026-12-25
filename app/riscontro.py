@@ -276,7 +276,7 @@ def differenze(a: dict | None, b: dict | None) -> list[str] | None:
             out.append(f"il campo «{nome[:40] or 'senza nome'}» ora " + (f"contiene «{cb[nome][:60]}»" if cb[nome] else "e' vuoto"))
     sa, sb = _stati(a), _stati(b)
     for voce in [v for v in sb if v in sa and sa[v] != sb[v]][:3]:
-        out.append(f"«{voce[1][:40]}» adesso e' {sb[voce]}" if sb[voce] else f"«{voce[1][:40]}» non e' piu' {sa[voce]}")
+        out.append(f"in «{voce[1][:40]}» adesso {sb[voce]}" if sb[voce].startswith("c'e' ") else f"«{voce[1][:40]}» adesso e' {sb[voce]}" if sb[voce] else f"«{voce[1][:40]}» non e' piu' {sa[voce]}")
     nuove, sparite = list((vb - va).keys()), list((va - vb).keys())
     if rifatte := _rifatte(nuove, sparite):   # si e' solo ridisegnato: se qualcosa e' cambiato davvero lo dice la foto
         nuove, sparite = [v for v in nuove if v[1] not in rifatte], [v for v in sparite if v[1] not in rifatte]

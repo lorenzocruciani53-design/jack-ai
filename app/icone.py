@@ -496,20 +496,25 @@ def scopri(voluto: str = "", dati: dict | None = None) -> tuple[bool, list[str]]
     try:
         _via_di_li(dati, finestra)
         for passo in ("dette", "disegnate"):
-            base, note = _foto(finestra), _NOTE.get(chi) or []
+            base = _foto(finestra)
             if passo == "dette":
                 zone = [tuple(e["z"]) for e in senza_nome(dati)]
             else:
                 zone = _da_vedere(base, dati, finestra)
-            nuove = []
-            for z in zone:
-                pezzo = _ritaglio(base, z, finestra)
-                f = impronta(pezzo) if pezzo and pezzo.width > 3 and pezzo.height > 3 else ()
-                gia = _nota(note, z, f, finestra) if f else None
-                if f and (not gia or voluto and not gia["n"] and gia.get("volte", 2) < 2):   # dove non c'e' disegnato niente non c'e' un'icona; una rimasta muta fra le altre si riguarda una volta
-                    nuove.append((z, passo == "disegnate", 2 if gia else 1))
-            if nuove and _giro(chi, nuove[:MASSIMO], finestra, voluto, fine):
-                trovata = True
+            for volta in (1, 2):
+                nuove, note = [], _NOTE.get(chi) or []
+                for z in zone:
+                    pezzo = _ritaglio(base, z, finestra)
+                    f = impronta(pezzo) if pezzo and pezzo.width > 3 and pezzo.height > 3 else ()
+                    gia = _nota(note, z, f, finestra) if f else None
+                    if f and (not gia or voluto and not gia["n"] and gia.get("volte", 2) < 2):   # dove non c'e' disegnato niente non c'e' un'icona; una rimasta muta fra le altre si riguarda una volta
+                        nuove.append((z, passo == "disegnate", 2 if gia else 1))
+                if not nuove or volta == 2 and (len(nuove) > 5 or chi in _MUTI or mano.toccato() or time.time() > fine):
+                    break
+                if _giro(chi, nuove[:MASSIMO], finestra, voluto, fine):
+                    trovata = True
+                if trovata or not voluto or any(e_quella(n["n"], voluto) for n in _NOTE.get(chi) or []):
+                    break
             if trovata or voluto and any(e_quella(n["n"], voluto) for n in _NOTE.get(chi) or []):
                 trovata = True
                 break

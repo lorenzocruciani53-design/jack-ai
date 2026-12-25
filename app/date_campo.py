@@ -8,26 +8,41 @@ viene, dicendolo. Fuori dai limiti del campo non si scrive niente: si dice quali
 from __future__ import annotations
 
 import datetime
+import difflib
 import re
 import unicodedata
 
 # I mesi, dalle prime lettere: italiano, inglese, tedesco, francese, spagnolo, portoghese, olandese, polacco, ceco, croato, nordici, romeno, ungherese,
 # russo, ucraino, bulgaro, greco, turco, finlandese, baltici, arabo, ebraico.
 _MESI = (
-    r"gen|jan|ene|gener|styc|led(?:en|na|nu)|sij|sijec|ian|янв|сiч|січ|яну|ιαν|ocak|tammi|saus|jaan|يناير|כנואר|ינואר|januar",
+    r"gen|jan|ene|xane|sty(?:c|$)|led(?:en|na|nu)|sij|sijec|ian|янв|сiч|січ|яну|ιαν|ocak|tammi|saus|jaan|يناير|כנואר|ינואר|januar",
     r"feb|fev|fevr|febb|lut|unor|velj|sub(?:at)?|фев|лют|φεβ|helmi|vas(?:ar)|veeb|فبراير|פברואר",
-    r"mar(?!ras)|maer|mrt|brez|ozu|мар|бер|μαρ|maalis|kov|marts|مارس|מרץ|מרס",
+    r"mar(?!ras)|maer|maar|mrt|mrz|brez|ozu|мар|бер|μαρ|maalis|kov|marts|مارس|מרץ|מרס",
     r"apr|avr|abr|abril|kwi|dub|trav|апр|квi|кві|απρ|nis|huhti|bal|ابريل|أبريل|אפריל",
     r"mag|mai|may|maj|mei|kvet|svib|мая|маи|маж|трав|μαι|touko|geg|مايو|מאי",
-    r"giu|jun|juin|czer|cerv(?:en|na|nu)(?!e?c)|lipan|lipnj|июн|чер|юни|ιουν|haz|kesa|birz|يونيو|יוני",
-    r"lug|jul|juil|lipi|lipc|cerven?c|srpan|srpnj|июл|лип|юли|ιουλ|tem|heina|liep|يوليو|יולי",
-    r"ago|aug|aou|sier|srpe|srpna|kolov|авг|сер|αυγ|agu|elo|rugpj|أغسطس|اغسطس|אוגוסט",
-    r"set|sep|wrz|zari|ruj|сен|вер|септ|σεπ|eyl|syys|rugs|سبتمبر|ספטמבר",
+    r"giu|jun|juin|juun|iun|cze(?:r|$)|cerv(?:en|na|nu)(?!e?n?e?c)|lipan|lipnj|июн|чер|юни|ιουν|haz|kesa|birz|يونيو|יוני",
+    r"lug|jul|juil|juul|iul|lipi|lipc|cerven?e?c|srpan|srpnj|июл|лип|юли|ιουλ|tem|heina|liep|يوليو|יולי",
+    r"ago|aug|avg|aou|sie(?:r|$)|srpe|srpna|kolov|авг|сер|αυγ|agu|elo|rugpj|أغسطس|اغسطس|אוגוסט",
+    r"set|sep|szep|wrz|zari|ruj|сен|вер|септ|σεπ|eyl|syys|rugs|سبتمبر|ספטמבר",
     r"ott|oct|okt|out|paz|rij|окт|жов|οκτ|eki|loka|spal|أكتوبر|اكتوبر|אוקטובר",
-    r"nov|lis(?:t)|stud|ноя|ноe|ное|νοε|kas|marras|lapkr|نوفمبر|נובמבר",
-    r"dic|dec|dez|des|gru|pros|дек|гру|δεκ|aral|joulu|gruod|ديسمبر|דצמבר",
+    r"nov|noie|lis(?:t)|stud|ноя|ноe|ное|νοε|kas|marras|lapkr|نوفمبر|נובמבר",
+    r"dic|dec|dez|des|dets|gru|pros|дек|гру|δεκ|aral|joulu|gruod|ديسمبر|דצמבר",
 )
 _MESE = [re.compile(rf"(?:{m})") for m in _MESI]
+# Gli stessi per intero, dove si scrive con le nostre lettere: «settimana 3» non e' il 3 settembre, «martedì 5» non e' marzo, «il prossimo 3» non e' dicembre (in ceco comincia cosi').
+_INTERI = tuple(m.split() for m in (
+    "gennaio january januar janvier enero janeiro januari januara januarja janar gener xaneiro stycznia styczen leden ledna lednu sijecanj sijecnja ianuarie ocak tammikuu tammikuuta jaanuar janvaris sausis sausio",
+    "febbraio february februar fevrier febrero fevereiro februari februara februarja febrer lutego luty unora unor veljaca veljace februarie subat helmikuu helmikuuta veebruar februaris vasaris vasario",
+    "marzo march marz maerz mrz mars marco maart mrt marca marzec brezna brezen marec marcius martie mart maret ozujak ozujka maaliskuu maaliskuuta marts kovas kovo",
+    "aprile april avril abril kwietnia kwiecien dubna duben travanj travnja aprila aprilie aprilis nisan huhtikuu huhtikuuta aprill balandis balandzio",
+    "maggio may mai mayo maio mei maja maj maig kvetna kveten svibanj svibnja majus mayis toukokuu toukokuuta maijs geguze geguzes",
+    "giugno june juni juin junio junho juny czerwca czerwiec cervna cerven lipanj lipnja junija iunie junius haziran kesakuu kesakuuta juuni junijs birzelis birzelio",
+    "luglio july juli juillet julio julho juliol lipca lipiec cervence cervenec srpanj srpnja julija iulie julius temmuz heinakuu heinakuuta juuli julijs liepa liepos",
+    "agosto august aout augustus agost sierpnia sierpien srpna srpen kolovoz kolovoza avgust avgusta augusti augusztus agustos agustus elokuu elokuuta augusts rugpjutis rugpjucio",
+    "settembre september septembre septiembre setiembre setembro setembre wrzesnia wrzesien zari rujan rujna septembra septembrie szeptember eylul syyskuu syyskuuta septembris rugsejis rugsejo",
+    "ottobre october oktober octobre octubre outubro outubre pazdziernika pazdziernik rijna rijen oktobra octombrie ekim lokakuu lokakuuta oktoober oktobris spalis spalio",
+    "novembre november noviembre novembro listopada listopad studeni studenoga novembra noiembrie kasim marraskuu marraskuuta novembris lapkritis lapkricio",
+    "dicembre december dezember decembre diciembre dezembro desembre desember grudnia grudzien prosince prosinec prosinac prosinca decembra decembrie aralik joulukuu joulukuuta detsember decembris gruodis gruodzio"))
 _OGGI = {**dict.fromkeys(("oggi", "today", "heute", "aujourd'hui", "hoy", "hoje", "vandaag", "dzis", "dnes", "сегодня", "今日", "今天", "오늘"), 0),
          **dict.fromkeys(("domani", "tomorrow", "morgen", "demain", "manana", "amanha", "jutro", "zitra", "завтра", "明日", "明天", "내일"), 1),
          **dict.fromkeys(("dopodomani", "day after tomorrow", "ubermorgen", "apres-demain", "pasado manana", "depois de amanha", "overmorgen", "pojutrze", "послезавтра", "明後日", "后天"), 2)}
@@ -43,7 +58,34 @@ def _piano(testo) -> str:
 def _che_mese(parola: str) -> int:
     parola = re.sub(r"^ב(?=[א-ת]{3})", "", parola)  # in ebraico «di gennaio» si scrive tutt'attaccato
     trovati = [i for i, r in enumerate(_MESE, 1) if r.match(parola)] if len(parola) >= 3 else []
-    return trovati[0] if len(trovati) == 1 else 0
+    if len(trovati) != 1 or parola.isascii() and not _si_scrive_cosi(parola, _INTERI[trovati[0] - 1]):
+        return 0
+    return trovati[0]
+
+
+def _si_scrive_cosi(parola: str, nomi: list[str]) -> bool:
+    """Il nome intero, accorciato («sett», «dic»), o con un errore di battitura («setembre»)."""
+    if any(n.startswith(parola) for n in nomi):
+        return True
+    return 5 <= len(parola) <= 14 and not any(re.match(s, parola) for s in _SETTIMANA) and any(difflib.SequenceMatcher(None, parola, n).ratio() >= 0.8 for n in nomi if len(n) >= 6)
+
+
+_QUANTI = {"un": 1, "una": 1, "uno": 1, "a": 1, "an": 1, "one": 1, "une": 1, "ein": 1, "eine": 1, "einem": 1, "einer": 1, "um": 1, "uma": 1, "due": 2, "two": 2, "deux": 2, "zwei": 2, "dos": 2,
+           "dois": 2, "duas": 2, "tre": 3, "three": 3, "trois": 3, "drei": 3, "tres": 3, "quattro": 4, "four": 4, "quatre": 4, "vier": 4, "cuatro": 4, "quatro": 4, "cinque": 5, "five": 5, "cinq": 5,
+           "funf": 5, "cinco": 5, "sei": 6, "six": 6, "sechs": 6, "seis": 6, "sette": 7, "otto": 8, "nove": 9, "dieci": 10, "ten": 10, "dix": 10, "zehn": 10, "diez": 10, "dez": 10, "quindici": 15, "venti": 20}
+_FRA = re.compile(rf"\b(?:tra|fra|in|within|dans|en|dentro de|em|daqui a|over|om)\s+(\d{{1,3}}|{'|'.join(sorted(_QUANTI, key=len, reverse=True))})\s+"
+                  r"(?:(giorn[oi]|days?|jours?|dias?|tag(?:e|en)?|dag(?:en)?)|(settiman[ae]|weeks?|semaines?|semanas?|wochen?|weken)|(mes[ei]|months?|mois|mes(?:es)?|monat(?:e|en)?|maand(?:en)?))\b")
+
+
+def _fra_quanto(t: str, oggi: datetime.date) -> datetime.date | None:
+    """«tra 3 settimane», «in two weeks», «fra un mese». («3 settimane» era diventato il 3 settembre.)"""
+    if not (m := _FRA.search(t)):
+        return None
+    n = int(m[1]) if m[1].isdigit() else _QUANTI[m[1]]
+    if m[4]:
+        mesi = oggi.year * 12 + oggi.month - 1 + n
+        return next(g for d in range(oggi.day, 27, -1) if (g := _data(mesi // 12, mesi % 12 + 1, d))) if oggi.day > 28 else _data(mesi // 12, mesi % 12 + 1, oggi.day)
+    return oggi + datetime.timedelta(n * (7 if m[3] else 1))
 
 
 def _anno(testo: str) -> int | None:
@@ -64,12 +106,18 @@ def _giorni(testo: str, oggi: datetime.date) -> list[tuple[int | None, int, int]
         if mese := _che_mese(m[2]):
             return [(_anno(m[3] or ""), mese, int(m[1]))]
     for m in re.finditer(r"([^\W\d_]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?![\d:])(?:,?\s*(\d{4}))?", t):
-        if mese := _che_mese(m[1]):
+        if m[1] not in ("marca", "marco") and (mese := _che_mese(m[1])):   # «5 marca», «5 de março» si'; «marca 5» no
             return [(_anno(m[3] or ""), mese, int(m[2]))]
     for m in re.finditer(r"(?<![\d:.])(\d{1,2})(?:\s?[/.\-]\s?(\d{1,2})(?:\s?[/.\-]\s?(\d{4}|\d{2}))?| (\d{1,2}) (\d{4}))(?![\d:])", t):
         a, b, anno = int(m[1]), int(m[2] or m[4]), _anno(m[3] or m[5] or "")
         if min(a, b) >= 1 and (a <= 31 and b <= 12 or a <= 12 and b <= 31):
             return [(anno, b, a), (anno, a, b)]
+    if oggi and (g := _fra_quanto(t, oggi)):
+        return [(g.year, g.month, g.day)]
+    for i, nomi in enumerate(_SETTIMANA if oggi else ()):   # «martedì 5»: il primo 5 che cade di martedi'; se nei prossimi due mesi non c'e', uno dei due e' sbagliato e non si tira a indovinare
+        if m := re.search(rf"\b(?:{nomi})[^\W\d_]*+\.?,? (?:(?:il|the|le|el|den|dem|der|o|a|dia) )?(\d{{1,2}})(?:st|nd|rd|th|\.(?!\d))?(?![\d:.,/h\-]| ?h\b| \d)", t):
+            g = next((g for k in range(62) if (g := oggi + datetime.timedelta(k)).day == int(m[1]) and g.weekday() == i), None)
+            return [(g.year, g.month, g.day)] if g else []
     for parola in sorted(_OGGI, key=len, reverse=True):
         if parola in t or parola in intero:
             g = oggi + datetime.timedelta(_OGGI[parola])

@@ -134,5 +134,19 @@ else:
     r = nella_pagina("Usiamo i cookie per le statistiche.", "Accetta tutti", "Preferenze") or {}
     ver(r.get("cookie") == "" and not r.get("scelto"), "se un «no» non c'e' non tocca niente, e mai «Accetta»", str(r)[:160])
 
+# parole che cominciano come un mese, e date dette contando da oggi
+O = datetime.date(2026, 12, 25)
+for testo, giusto in (("settimana 3", None), ("3 settimane", None), ("il prossimo 3", None), ("studio 3", None), ("tema 3", None), ("marca 5", None), ("maglia 10", None), ("genere 2", None), ("sala 3", None), ("prosa 4", None),
+                      ("tra 3 settimane", "2027-01-15"), ("fra una settimana", "2027-01-01"), ("in two weeks", "2027-01-08"), ("dans 10 jours", "2027-01-04"), ("tra due mesi", "2027-02-25"), ("in 6 Monaten", "2027-06-25"),
+                      ("martedì 5", "2027-01-05"), ("Tuesday 5th", "2027-01-05"), ("mardi 5", "2027-01-05"), ("martes 5", "2027-01-05"), ("lunedì 5", None), ("martedì", "2026-12-29"), ("venerdì 18:30", "2027-01-01"),
+                      ("sabato alle 20", "2026-12-26"), ("martedì 5 gennaio", "2027-01-05"), ("martedì 5/1", "2027-01-05"),
+                      ("3 sett", "2027-09-03"), ("sept 3", "2027-09-03"), ("3 setembre", "2027-09-03"), ("2 genaio", "2027-01-02"), ("4 febraio", "2027-02-04"), ("7 novenbre", "2027-11-07"), ("5 marca", "2027-03-05"),
+                      ("5 de março", "2027-03-05"), ("5 sty", "2027-01-05"), ("5 cze", "2027-06-05"), ("5 sie", "2027-08-05"), ("5. Mrz", "2027-03-05"), ("5 mrt", "2027-03-05"), ("12 września", "2027-09-12"), ("3 października", "2027-10-03"),
+                      ("5 août", "2027-08-05"), ("5 márciusa", "2027-03-05"), ("5 μαρτίου", "2027-03-05"), ("5 марта", "2027-03-05"), ("5 setembre", "2027-09-05"), ("5 desember", "2027-12-05"), ("May 5", "2027-05-05"), ("5 ağustos", "2027-08-05")):
+    g, detto = d.giorno(testo, "", "", O)
+    ver((g.isoformat() if g else None) == giusto, f"«{testo}» → {giusto or 'non e una data'}", (g, detto))
+ver(d.giorno("tra un mese", "", "", datetime.date(2027, 1, 31))[0] == datetime.date(2027, 2, 28), "un mese dopo il 31 gennaio e' il 28 febbraio")
+ver(all(d._che_mese(n) == i for i, nomi in enumerate(d._INTERI, 1) for n in nomi), "ogni nome intero e' il suo mese", [(n, i, d._che_mese(n)) for i, nomi in enumerate(d._INTERI, 1) for n in nomi if d._che_mese(n) != i])
+ver(d._giorni("3 settimane 12", None) == [], "senza sapere che giorno e' oggi non si rompe")
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

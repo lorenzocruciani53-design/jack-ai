@@ -98,7 +98,8 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
             raise Errore(CAMBIATA) from exc
         if scelta:
             return f"Scelta la riga «{(e.get('riga') or e['n'])[:80]}»"
-        raise Errore("In un elenco cosi' lungo, senza il mouse si puo' solo scegliere una riga.")
+        raise Errore("Quella riga, senza il mouse, non si lascia scegliere: porta davanti la finestra (pc_finestre) e usa pc_clicca_elemento." if testo is None else
+                     "In un elenco cosi' lungo, senza il mouse si puo' solo scegliere una riga.")
     if occupati.occupato(hwnd):
         if testo is None and occupati.col_messaggio(occupati.pulsante(hwnd, e, zona)):
             return "Premuto"
