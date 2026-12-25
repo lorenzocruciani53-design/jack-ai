@@ -682,6 +682,11 @@ _VELOCE_MESSAGGIO = re.compile(
     rf"(?P<a>[^:«»“”\"\n,]{{2,40}}?)(?:\s+(?:su|con|via|tramite)\s+whatsapp)?(?:\s*:\s*|\s+(?=[«“\"]))(?P<testo>\S.{{0,1500}})$")
 _NON_ALLA_LETTERA = re.compile(r"(?i)^(?:di(?:gli|lle|'|)\s|che\s|di\s+\w+(?:re|rmi|rlo|rla)\b|chiedi(?:gli|le)?\b|saluta|ringrazia|avvisa|se\s+pu|un\s+messaggio|una\s+"
                                r"(?:frase|risposta|scusa)|qualcosa|auguri\s+di|gli\s+auguri)")
+# «Scrivi a Marco: ciao e poi scrivi a Luca: ok»: sono due messaggi, e il primo non finisce con le parole del secondo (25/12/2026). Li fa il modello, uno per volta.
+_ANCHE_A_UN_ALTRO = re.compile(
+    r"(?i)(?:[,;.!?\n]|\be\b|\bpoi\b)\s{0,5}(?:(?:e|ed|poi|infine|dopo|invece|anche)\s{1,5}){0,3}(?:(?:scriv(?:i|ere)|mand(?:a|are)|invi(?:a|are)|rispond(?:i|ere)|di['’]?)\s{1,5}(?:un\s{1,5}messaggio\s{1,5})?)?"
+    r"(?:(?:ad?|al|alla|allo)\s{1,5}|all['’])[^\W\d_][^\s:]{1,30}(?:\s[^\s:]{1,20}){0,2}\s{0,3}:(?!\d)|"
+    r"(?:[,;.!?\n]|\be\b)\s{0,5}(?:e\s{1,5})?(?:poi|dopo|infine)\s{1,5}(?:scrivi|manda|invia|rispondi|chiama|avvisa|chiudi|apri|spegni)\b|[;.\n]\s{0,5}(?:scrivi|manda|invia|rispondi)\s{1,5}(?:ad?|al|alla|allo|all['’])\b")
 _ALTRO_CANALE = re.compile(r"(?i)\b(?:mail|e-?mail|telegram|sms|messenger|instagram|teams|outlook|gmail|slack|discord|linkedin)\b")
 # «Scrivi a Mamma domani: auguri», «… alle 10:30 che arrivo», «manda a Marco https://…»: una chat «Mamma domani», «Mamma alle 10» o «Marco https» non c'e' (25/12/2026). Ci pensa il modello.
 _NON_NEL_NOME = re.compile(r"(?i)\b(?:domani|dopodomani|stasera|stamattina|oggi|adesso|ora|subito|pi[uù]\s+tardi|alle|verso\s+le|quando|appena|https?)\b")
@@ -726,7 +731,7 @@ def veloce(messaggio, lingua_app: str = "") -> dict | None:
             return None
         gruppo = bool(re.match(r"(?i)^(?:il\s+)?gruppo\s+", a))
         a = re.sub(r"(?i)^(?:(?:il|la|lo)\s+)?(?:gruppo|contatto|chat(?:\s+di)?)\s+", "", a).strip()
-        if a and testo and len(a.split()) <= 4 and not _NON_ALLA_LETTERA.match(testo) and not re.search(
+        if a and testo and len(a.split()) <= 4 and not _NON_ALLA_LETTERA.match(testo) and not _ANCHE_A_UN_ALTRO.search(testo) and not re.search(
                 r"(?i)\b(?:mi[oa]|tu[oa]|su[oa]|tutti|chi|quell[oaie]|questo|mano|macchina|voce|parte|e|o)\b", a) and not _NON_NEL_NOME.search(a):
             return {"fa": "messaggio", "a": a, "testo": testo, "gruppo": gruppo, "pc": ""}
         return None

@@ -6045,7 +6045,7 @@ def _sezione_per_chat(stato: dict, cliccato: str) -> str:
 _PARLA_DEL_PC = re.compile(
     r"(?i)whatsapp|telegram|\bchrome\b|\bedge\b|browser|youtube|spotify|\bschermo\b|desktop|finestr|\bpaint\b|disegn|\bmouse\b|"
     r"tastiera|clicc|gmail|outlook|\bposta\b|\be?-?mail\b|messagg|rispost|rispond|notific|\bsit[oi]\b|instagram|facebook|"
-    r"\bpc\s?\d*\b|computer|calcolatrice|blocco note|\bword\b|\bexcel\b|impostazion|"
+    r"\bpc\s?\d*\b|computer|calcolatrice|blocco note|\bword\b|\bexcel\b|impostazion|\bchat\b|\b(?:ha|hanno)\s(?:gi[aà]\s|poi\s|mai\s)?scritto\b|"
     r"\bmessages?\b|\brepl(?:y|ied)\b|\bmensajes?\b|\bcontesta(?:do)?\b|\brespond(?:e|ed|eu|ido)\b|\brépond(?:s|u)\b|\bnachricht(?:en)?\b|\b(?:geantwortet|antworte)\b|\bmensage(?:m|ns)\b")
 
 

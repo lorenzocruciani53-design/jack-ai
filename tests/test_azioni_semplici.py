@@ -824,5 +824,12 @@ for detto in ("Vuoi dire Marco Rossi o un altro?", "Marco Rossi o qualcun altro?
     chk(f"sceglie l'utente: {detto}", azioni_pc.domanda_vera(detto))
 chk("«ti serve altro?» non e' una domanda da aspettare", not azioni_pc.domanda_vera("È sul desktop. Ti serve altro?") and azioni_pc.domanda_vera("A chi altro la mando?"))
 
+# Due messaggi in una richiesta: il primo non finisce con le parole del secondo (25/12/2026)
+for due in ("Scrivi a Marco: ciao e poi scrivi a Luca: ok", "Scrivi a Marco: ciao, e a Luca: ok", "manda a Marta: arrivo tardi, poi scrivi a Paolo che non vengo", "scrivi a Marta: ciao; scrivi a Paolo: ciao", "scrivi a Marco: ciao\nscrivi a Luca: ciao",
+            "scrivi a Marco: arrivo, poi chiudi WhatsApp"):
+    chk(f"due cose da fare, ci pensa il modello: {due!r}", azioni_pc.veloce(due) is None, azioni_pc.veloce(due))
+for uno in ("ti voglio bene", "arrivo alle 10:30, a dopo", "ci vediamo a Roma e poi andiamo a cena", "vado a casa: ti chiamo dopo", "prendi il pane e poi chiamami", "sono arrivata, poi ti racconto"):
+    chk(f"un messaggio solo parte intero: {uno!r}", (azioni_pc.veloce(f"scrivi a Marco: {uno}") or {}).get("testo") == uno, azioni_pc.veloce(f"scrivi a Marco: {uno}"))
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

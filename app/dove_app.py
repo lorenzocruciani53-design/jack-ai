@@ -74,7 +74,10 @@ _ACCESSO = re.compile(
     r"(phone|device)|accedi con (il )?(numero|telefono)|log ?in with phone|usa \w+ sul (tuo )?computer|"
     r"use \w+ on your computer|scegli un account|choose an account|inserisci (la (tua )?)?password|"
     r"enter (your )?password|email o (numero di )?telefono|email or phone|accedi a (whatsapp|telegram|gmail|google|"
-    r"outlook|microsoft|spotify|instagram|facebook|discord|teams|netflix)|sign in to|log in to")
+    r"outlook|microsoft|spotify|instagram|facebook|discord|teams|netflix)|sign in to|log in to|"
+    r"escanea|código qr|scanne[rz]? (?:le |ce )?(?:code )?qr|code qr|qr-?code scannen|(?:leia|digitalize|escaneie) (?:o )?(?:código|qr)|vincula\w* (?:un )?dispositivo|(?:associer|connecter) un appareil|gerät (?:hinzufügen|verknüpfen|verbinden)|"
+    r"conectar (?:um )?(?:aparelho|dispositivo)|elige una cuenta|(?:choisir|choisissez|sélectionne[rz]?) un compte|konto auswählen|escolh(?:a|er) uma conta|introduce (?:tu|la) contraseña|(?:entrez|saisissez) (?:votre |le )?mot de passe|"
+    r"(?:passwort|kennwort) eingeben|(?:digite|insira) (?:a |sua |a sua )?(?:senha|palavra-passe)|inicia(?:r)? sesión (?:en|con)|se connecter (?:à|avec)|(?:anmelden|einloggen) bei|(?:iniciar sessão|fazer login) (?:no|na|em|com)")
 _NON_PROGRAMMI = re.compile(r"(?i)disinstall|uninstall|leggimi|readme|\bguida\b|\bhelp\b|sito web|website|manuale")
 
 

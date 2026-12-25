@@ -234,7 +234,7 @@ versione scadenza pagamento rata tassa pizzeria pizzerie medico dentista dottore
 squadra mercato evento eventi festa citta paese quartiere centro cosa cose roba ragazzo ragazza amico amica capo""".split())
 _RIMANDA = re.compile(r"\bquell[oaie]\b|\bquel\b|\bquest[oaie]\b(?! (?:weekend|fine|settimana|mese|sera|mattina|notte|pomeriggio|estate|inverno|primavera|autunno|anno|periodo|"
                       r"stagione|natale|capodanno|pasqua|ponte|sabato|domenica|luned|marted|mercoled|gioved|venerd|ann))|\blo stesso\b|\bla stessa\b|\bgli altri\b|\bl'altr[oa]\b|\bentrambi\b|\ball it\b|\bit\b")
-_SEGUITO = re.compile(r"^(?:e|ed|ma|invece|and)\b(?! (?:tu|io|basta|poi basta|grazie|niente|allora cosa ne)\b)")
+_SEGUITO = re.compile(r"^(?:e|ed|ma|invece|and|but|et|mais|y|pero|und|aber|mas)\b(?! (?:tu|io|basta|poi basta|grazie|niente|allora cosa ne|you|i|me|toi|moi|yo|du|ich|eu|voce|merci|gracias|danke|thanks|obrigad[oa])\b)")
 
 
 def _parole(piatto: str) -> list[str]:
