@@ -76,6 +76,8 @@ from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a que
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
 from . import righe_dette  # «sposta Rosa dai Verdi ai Gialli»: le righe che cambiano posto
 from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: si chiede, non si sceglie
+from . import ora_giusta  # «alle 16», e le 16 sono esaurite: le 10:30 non si prendono al posto suo
+from . import vietato  # «la scheda non cancellarla», e il programma chiede se cancellarla
 from . import del_gruppo  # «i rifugi della Val Serena aperti a luglio»: quali sono, fra le schede lette, lo dice l'app
 from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
 from . import dentro_i_documenti  # «dai nomi non si capisce di chi sono»: la risposta sta scritta dentro ai file
@@ -4282,7 +4284,7 @@ async def _prosegui(stato: dict) -> dict:
         _aggiorna_quaderno(stato, problemi)
         if dopo := stato.pop("nota_dopo", ""):   # l'ultimo passo l'ha fatto l'app al posto suo
             messages.append({"role": "user", "content": dopo})
-        if domanda := quale_dei_due.domanda(stato, tappe.attive(stato)):   # la domanda e' gia' scritta: niente altri giri, e niente di cambiato
+        if domanda := quale_dei_due.domanda(stato, tappe.attive(stato)) or ora_giusta.domanda(stato, tappe.attive(stato)):   # la domanda e' gia' scritta: niente altri giri, e niente di cambiato
             msg = {"role": "assistant", "content": domanda}
             if not tappe.attive(stato):
                 return await _finale(stato, msg)
@@ -6305,6 +6307,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         argomenti = elenco_visto.dove_scrivere(stato, nome, argomenti)
     if gia := elenco_visto.gia_li(stato, nome, argomenti) or elenco_visto.si_perde(stato, nome, argomenti):
         return gia
+    if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
+        return no
     if no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # vuole la bici 12, e sta per scegliere la 1
         return no
     if no := quale_dei_due.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # «Conti ha pagato», e ci sono Conti Sara e Conti Paolo
@@ -6325,6 +6329,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return no
     esito = ha_risposto.del_programma(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo))
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)
+    vietato.segna(stato, nome, argomenti, esito)
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
