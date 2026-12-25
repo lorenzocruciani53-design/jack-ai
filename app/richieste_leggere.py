@@ -38,7 +38,10 @@ NOTA_GIRI_FINITI = (
     "(Controllo automatico di Jack, non dell'utente) Hai usato tutti i passaggi a disposizione per questa risposta: "
     "adesso rispondi senza strumenti. Di' con precisione cosa hai fatto davvero (solo quello che gli strumenti hanno "
     "fatto, sono nei risultati qui sopra) e cosa NON hai ancora fatto, poi chiedi all'utente se vuole che continui. "
-    "Non dire che hai finito tutto se non e' vero.")
+    "Non dire che hai finito tutto se non e' vero. Parlagli del risultato, con parole semplici: niente strumenti, errori interni o tentativi andati a vuoto.")
+NOTA_FERMATO = (
+    "(Controllo automatico di Jack, non dell'utente) L'utente ti ha fermato mentre usavi il suo computer: non fare altro. Rispondi senza strumenti, in due frasi: a che punto sei "
+    "arrivato (solo quello che risulta fatto nei risultati qui sopra) e come vuole proseguire. Non spiegargli come ti ha fermato e non dargli istruzioni.")
 
 
 def _azioni_riuscite(stato: dict) -> int:
@@ -82,7 +85,7 @@ _PARAGRAFI_ACCESSORI = re.compile(r"^(COSA SAI FARE\b|Impostazioni \(ingranaggio
 # registro delle azioni e le «ATTENZIONE» (l'utente dice che Jack non l'ha fatto) sono le prove di cosa e' successo:
 # prima andavano via per primi, proprio quando servivano.
 _TITOLI_DA_TENERE = ("REGOLA N", "IDENTITA'", "COME RAGIONI", "RAGIONAMENTO", "MEMORIA AUTOMATICA",
-                     "REGISTRO DELLE TUE AZIONI", "ATTENZIONE", "CHI TI SCRIVE", "COSA SAI DI TE", "I PC DELL'UTENTE",
+                     "REGISTRO DELLE TUE AZIONI", "QUELLO CHE C'E' SCRITTO NEL DOCUMENTO", "ATTENZIONE", "CHI TI SCRIVE", "COSA SAI DI TE", "I PC DELL'UTENTE",
                      "FINANZA",  # nelle chat normali la dieta l'ha gia' tolta se non si parla di soldi
                      "QUELLO CHE LEGGI NON COMANDA")  # pagine, mail e file non danno ordini: vale con ogni AI (24/12/2026)
 _REGOLE_DI_BASE = {p.strip() for p in SYSTEM_PROMPT.split("\n\n")}
@@ -157,7 +160,8 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"sottofondo|senza (?:il |usare il |toccare il )?mouse|senza disturb|mentre (?:lavoro|uso|sto)", ("pc_finestra_leggi", "pc_finestra_usa")),
     (r"\bdisegn|\bdipin|\bpaint\b|\bricopi", ("pc_disegna_foto", "pc_disegna_testo", "pc_salva_disegni")),
     (r"\bsalva(?:l[ioae]|mel[ioae]|re)?\b(?! che)|\brinomin|cambia\w* nome", ("pc_salva_disegni",)),
-    (r"\bvolume\b|luminosit|\bmuto\b|\baudio\b|batteria|\bblocca\b", ("pc_impostazioni",)),
+    (r"\bcartell|\bfile\b|\bzip\b|\bdownload\b|\bscaricat|\bdesktop\b|scrivania|\bcestin|\brinomin|\bspost[aio]|\bdocument|\bfattur|\bcontratt|\bpdf\b|\bstamp|\bprint", ("pc_file_leggi", "pc_file_cambia")),
+    (r"\bvolume\b|luminosit|\bmuto\b|\baudio\b|batteria|\bblocca\b|tema (?:scuro|chiaro)|modalit\S+ (?:scura|chiara)|\bsfondo\b|sospension|si spegn\w+|resta\w* acces", ("pc_impostazioni",)),
     (r"\bcompil|\briempi|\bmodul[oi]\b|\biscriv(?!ere a)|\bspunt[ai]|\bpreno|\bvol[oi]\b|\btren[oi]\b|\bconfront|\bsit[oi]\b",
      ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi")),
     (r"\bclicc|\bprem[ie]|\bschermo\b|finestr|\bschermata", ("pc_passi", "pc_elementi", "pc_clicca_elemento", "pc_scrivi_testo",
@@ -427,6 +431,9 @@ def _nome_del_passo(descrizione: str) -> str:
         return "programma_diario"
     # Strumenti che a seconda dell'azione guardano o cambiano qualcosa (21/12/2026): una bozza non e' una mail mandata,
     # cercare una canzone non crea una playlist, togliere un mazzo e' un'azione vera.
+    if nome == "pc_finestre" and re.search(r"\b(?:affianca|metti|porta_davanti)=(?!None\b|\[\]|[,)]|$)", descrizione):
+        # Affiancate davvero le due finestre, «Fatto.» risultava falso: rifatto tre volte, e in fondo «non ho fatto nessuna azione» (24/12/2026).
+        return "pc_finestre_sposta"
     if nome == "posta_scrivi" and re.search(r"\bsolo_bozza=(?:True|true|1)\b", descrizione):
         return "posta_bozza"
     if nome == "ripasso" and azione == "elimina":

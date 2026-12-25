@@ -898,6 +898,36 @@ def _un_grassetto(riga: str) -> str:
     return re.sub(r"`[^`]*`|\*\*", tieni, riga)
 
 
+_RE_BLOCCO_JSON = re.compile(r"^[ \t]*```[ \t]*(?:json5?|javascript|js)?[ \t]*\n[ \t]*\{(?P<dentro>(?:(?!```).)*)\}[ \t]*\n[ \t]*```[ \t]*$", re.S | re.M)
+
+
+def scelta_dal_codice(testo: str) -> str:
+    """I pulsanti scritti come codice ({"scelta": "Quale?", "- Quello di Roma", …}) tornano pulsanti: all'utente arrivava il codice (24/12/2026). Solo se dentro c'e' «scelta», una
+    domanda e le risposte: un JSON chiesto dall'utente resta com'e'."""
+    def pulsanti(m: re.Match) -> str:
+        pezzi = re.findall(r'"((?:[^"\\]|\\.)*)"(\s*:)?', m["dentro"])
+        chiavi = [t for t, due_punti in pezzi if due_punti]
+        if not chiavi or chiavi[0].lower() != "scelta" or {k.lower() for k in chiavi} - {"scelta", "opzioni", "scelte", "risposte"} or re.search(r"\{|:\s*(?:\d|true|false|null)", re.sub(r'"(?:[^"\\]|\\.)*"', '""', m["dentro"])):
+            return m.group(0)
+        valori = [" ".join(v.replace('\\"', '"').replace("\\n", " ").split()) for v, due_punti in pezzi if not due_punti]
+        domanda, risposte = valori[0] if valori else "", [re.sub(r"^[-*•]\s*", "", v) for v in valori[1:]]
+        return "```scelta\n" + domanda + "\n" + "\n".join(f"- {r}" for r in risposte[:5] if r) + "\n```" if domanda and len(risposte) >= 2 else m.group(0)
+    if not isinstance(testo, str) or "scelta" not in testo:
+        return testo
+    if "```scelta:" in testo or "```scelta " in testo:   # tutto su una riga: «```scelta: Quale? - Sì, quella - No```» (24/12/2026)
+        testo = _RE_SCELTA_IN_RIGA.sub(_scelta_a_capo, testo)
+    return _RE_BLOCCO_JSON.sub(pulsanti, testo) if '"scelta"' in testo else testo
+
+
+_RE_SCELTA_IN_RIGA = re.compile(r"^[ \t]{0,8}(?:[-*•][ \t]{1,3})?```scelta[: \t]{1,3}([^\n`]{4,600})```[ \t]*$", re.M)
+
+
+def _scelta_a_capo(m: re.Match) -> str:
+    domanda, *risposte = [p.strip() for p in m[1].split(" - ")]
+    risposte = [r for r in risposte if r][:5]
+    return "```scelta\n" + domanda + "\n" + "\n".join(f"- {r}" for r in risposte) + "\n```" if domanda and len(risposte) >= 2 else m[0]
+
+
 # «```Oggetto: Disdetta» e «…a presto.```»: il testo comincia sulla riga delle virgolette, o ci finisce, e l'app lo prende per codice (24/12/2026).
 _RE_APRE_ATTACCATO = re.compile(r"^([ \t]*)```(?:(?:testo|text|txt)[ \t]+(?=\S)|(?=Oggetto\s*:|[A-ZÀ-Ý][a-zà-ÿ'’]+[,!]?[ \t]+[a-zà-ÿA-ZÀ-Ý«(]))(.*)$")
 _RE_CHIUDE_ATTACCATO = re.compile(r"(?<=[^\s`])[ \t]*```[ \t]*$")

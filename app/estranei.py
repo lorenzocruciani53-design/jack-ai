@@ -41,7 +41,7 @@ _TESTI = {"ricerca_web", "ricerca_approfondita", "leggi_pagina_web", "leggi_alle
 _ALTRI = {"contatti_cerca", "team_schede", "team_documenti", "team_scadenze", "squadra_avvia"}
 _DEL_PC = re.compile(r"pc_|esegui_comando|(?:leggi|cerca|elenca)_(?:file|cartella|nel_codice)")
 # File e comandi dell'utente: Jack li deve leggere come sono, se no poi non ritrova la riga da cambiare.
-_FILE_SUOI = re.compile(r"esegui_comando|pc_comando|(?:leggi|cerca|elenca)_(?:file|cartella|nel_codice)")
+_FILE_SUOI = re.compile(r"esegui_comando|pc_comando|pc_file_|(?:leggi|cerca|elenca)_(?:file|cartella|nel_codice)")
 _POSTA = {"posta_cerca", "posta_leggi", "connettore_usa"}
 # Quello che chiunque puo' leggere. Il resto (posta, file, schermo) e' dell'utente: in un indirizzo composto al momento non ci va.
 _PUBBLICI = {"ricerca_web", "ricerca_approfondita", "leggi_pagina_web", "youtube", "squadra_avvia"}
@@ -193,6 +193,13 @@ def chiesto(stato: dict) -> str:
     if len(detto) < 90 and (_SEGUITO.match(detto) or len(detto.split()) <= 6) and not _VA_A_LEGGERE.search(detto):
         detto += "\n" + "\n".join(testo[-1500:] for _chi, testo in (stato.get("detti_prima") or [])[-2:])
     return detto
+
+
+def chiesto_da_lui(stato: dict) -> str:
+    """Come «chiesto», ma con le sole parole sue. In un «sì, procedi» conta la sua richiesta di prima: «il sito non mostra il campo», che l'aveva scritto Jack, sembrava un «mostramelo
+    nel mio browser» (24/12/2026)."""
+    detto, sue = _richiesta(stato), [testo for chi, testo in stato.get("detti_prima") or [] if chi == "user"]
+    return f"{detto}\n{sue[-1][-1500:]}" if sue and len(detto) < 90 and (_SEGUITO.match(detto) or len(detto.split()) <= 6) and not _VA_A_LEGGERE.search(detto) else detto
 
 
 def non_chiesta(stato: dict, nome: str, argomenti: dict | None = None) -> bool:

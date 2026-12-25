@@ -14,7 +14,7 @@ import json
 import re
 import secrets
 
-from . import ragionamento
+from . import elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento, strumento_giusto
 
 NOME = "pc_passi"
 MASSIMO = 20
@@ -27,14 +27,30 @@ _GESTI = {
     "tasti": ("pc_browser_tasti", "pc_premi_tasti"),
     "scorri": ("pc_browser_scorri", "pc_scorri"),
     "aspetta": ("pc_browser_aspetta", "pc_aspetta"),
+    "trascina": ("", "pc_trascina"),
 }
-_ALTRI_NOMI = {"click": "clicca", "premi": "tasti", "tasto": "tasti", "type": "scrivi", "digita": "scrivi", "riempi": "scrivi", "scegli": "scrivi",
-               "seleziona": "clicca", "spunta": "clicca", "vai": "apri", "naviga": "apri", "attendi": "aspetta", "scroll": "scorri"}
-_CHIAVI = ("numero", "nome", "testo", "invio", "sostituisci", "tasti", "direzione", "quantita", "x", "y", "doppio", "tasto", "mi_aspetto", "manda_a",
-           "browser", "profilo", "sparisce", "secondi", "file", "spiegazione")
+_ALTRI_NOMI = {"click": "clicca", "premi": "tasti", "tasto": "tasti", "type": "scrivi", "digita": "scrivi", "riempi": "scrivi",
+               "vai": "apri", "naviga": "apri", "attendi": "aspetta", "scroll": "scorri",
+               "disegna": "trascina", "drag": "trascina", "draw": "trascina", "linea": "trascina"}
+# «Scegli Sabaudia in Citta'» e' una tendina. «Scegli Azienda», «spunta la newsletter», senza altro, sono un clic su quella voce: prima passavano per campi
+# senza niente da scrivere, e la fila andava avanti senza farli e senza dirlo (24/12/2026: un cliente salvato come privato, e Jack diceva «fatti tutti»).
+_SCEGLIE = {"scegli", "seleziona", "spunta", "attiva", "marca", "segna", "select", "choose", "tick", "pick", "togli", "togli la spunta", "disattiva", "deseleziona", "untick", "uncheck"}
+_TOGLIE = {"togli", "togli la spunta", "disattiva", "deseleziona", "untick", "uncheck"}
+# «leggi» in mezzo a una fila: dopo ogni gesto la finestra e' gia' riletta, e in fondo arriva com'e'. Prima una parola cosi' buttava via tutta la fila.
+_GIA_LO_FA = {"leggi", "guarda", "controlla", "verifica", "elenca", "elementi", "rileggi", "read", "look", "check", "verify", "see", "list", "screenshot", "foto", "pc_elementi", "pc_leggi_schermo",
+             "pc_browser_leggi", "pc_browser_elementi", "leggi_pagina", "leggi pagina"}
+_CHIAVI = ("numero", "punti", "nome", "testo", "invio", "sostituisci", "tasti", "direzione", "quantita", "x", "y", "doppio", "tasto", "mi_aspetto", "manda_a",
+           "browser", "profilo", "sparisce", "secondi", "file", "spiegazione", "acceso", "voce")
+_ALTRE_CHIAVI = {"text": "testo", "valore": "testo", "value": "testo", "contenuto": "testo", "content": "testo", "name": "nome", "campo": "nome", "field": "nome", "label": "nome",
+                 "etichetta": "nome", "elemento": "nome", "element": "nome", "number": "numero", "keys": "tasti", "key": "tasti", "action": "fai", "gesto": "fai", "enter": "invio",
+                 "submit": "invio"}
+_OVUNQUE = ("al_posto_di", "finestra", "salva")   # una parola cambiata in tutto il testo aperto (parole_aperte.py): valgono solo con «al_posto_di»
+_NON_IN_UNA_PAGINA = "«al_posto_di» vale solo per un testo aperto in un programma del computer (dove = schermo), non per una pagina"   # lo legge solo l'AI
+_NOTE = dict.fromkeys((*_CHIAVI, "fai", "azione", "cosa", "url", "al_posto_di"))
 # «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
 _NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha aperto una finestrella e aspetta una risposta|\(NON ANCORA:|^PAUSA|"
                         r"ATTENZIONE: il campo|forse non e' finito in un campo")
+_HA_RISPOSTO = re.compile(r"\(CONTROLLO: il programma ha risposto «")   # un messaggio che il PC ha letto e chiuso (pc_schermo): che cosa vuol dire lo decide l'AI, prima dei gesti dopo
 _NO_DELL_UTENTE = re.compile(r"^\s*L'utente NON\b")
 _NOTA = re.compile(r"\((?:CONTROLLO|SENZA EFFETTO): (.*?)\.\)(?:\s|$|\.)", re.S)
 
@@ -62,6 +78,7 @@ GESTI = {"type": "array", "minItems": 1, "maxItems": MASSIMO, "items": {"type": 
     "invio": {"type": "boolean"}, "sostituisci": {"type": "boolean", "description": "scrivi: cancella prima quello che c'e' nel campo"},
     "tasti": {"type": "string", "description": "tasti: es. invio, tab, ctrl+s"},
     "direzione": {"type": "string"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "doppio": {"type": "boolean"},
+    "punti": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}, "description": "trascina, anche per disegnare: per dove passa il mouse, [[x, y], [x, y]]"},
     "sparisce": {"type": "boolean", "description": "aspetta: che la scritta se ne vada (es. «Caricamento»)"},
     "secondi": {"type": "integer", "description": "aspetta: al massimo quanto (600)"},
     "mi_aspetto": {"type": "string", "description": "la scritta che deve comparire: se non c'e' ci si ferma li'"}}, "required": ["fai"]}}
@@ -76,20 +93,44 @@ def _dove(argomenti: dict) -> str:
     return "browser"
 
 
+def _che_fa(passo: dict) -> tuple[str, dict]:
+    """(il gesto con la parola giusta, il passo). «Scegli» e «spunta» diventano un clic o una tendina, a seconda di quello che dicono."""
+    fai = str(passo.get("fai") or passo.get("azione") or "").strip().lower()
+    if fai not in _SCEGLIE:
+        return _ALTRI_NOMI.get(fai, fai), passo
+    testo, nome = str(passo.get("testo") or "").strip(), str(passo.get("nome") or "").strip()
+    detto = pc_pagina.si_o_no(testo)
+    acceso = fai not in _TOGLIE and detto is not False
+    if testo and (nome or passo.get("numero")) and detto is None:
+        return "scrivi", passo
+    quale = nome or passo.get("numero")
+    # «voce»: se «Consenso privacy» non e' una casella ma una tendina con dentro Si' e No, va scelta quella voce. Prima si apriva la tendina e si diceva fatto (24/12/2026).
+    return "clicca", {**{k: v for k, v in passo.items() if k != "testo"}, **({} if quale else {"nome": testo}), "acceso": acceso, **({"voce": testo} if quale and testo else {})}
+
+
 def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
     """(lo strumento vero, i suoi argomenti) di un gesto. ValueError se non si capisce che cosa fare."""
-    fai = str(passo.get("fai") or passo.get("azione") or "").strip().lower()
-    fai = _ALTRI_NOMI.get(fai, fai)
+    fai, passo = _che_fa(passo)
     if fai not in _GESTI:
         raise ValueError(f"non capisco «{fai or passo}»: in «fai» va una di queste parole: {', '.join(_GESTI)}")
     nome = _GESTI[fai][0 if dove == "browser" else 1]
-    a = {k: passo[k] for k in _CHIAVI if passo.get(k) not in (None, "")}
+    a = {k: passo[k] for k in _CHIAVI if passo.get(k) not in (None, "", [])}
+    if fai == "trascina":
+        if not nome:
+            raise ValueError("«trascina» si fa sullo schermo (dove = schermo), non nel browser di Jack")
+        if not isinstance(a.get("punti"), list) or len(a["punti"]) < 2:
+            raise ValueError("per trascinare o disegnare servono «punti»: almeno due, [[x, y], [x, y]]")
     if fai == "apri":
         cosa = str(passo.get("testo") or passo.get("cosa") or passo.get("url") or passo.get("nome") or "")
         if not cosa:
             raise ValueError("per aprire serve in «testo» il sito o l'app")
         a = {k: v for k, v in a.items() if k not in ("testo", "nome", "numero")}
         a["url" if dove == "browser" else "cosa"] = cosa
+    elif fai == "scrivi" and str(passo.get("al_posto_di") or "").strip():   # senza, scriverebbe la parola nuova dov'e' il cursore (25/12/2026)
+        if dove == "browser":
+            raise ValueError(_NON_IN_UNA_PAGINA)
+        nuova = strumento_giusto.parola_nuova(passo)
+        a = {**({"testo": nuova} if nuova is not None else {}), **{k: v for k, v in a.items() if k == "spiegazione"}, **{k: passo[k] for k in _OVUNQUE if passo.get(k)}}
     elif fai == "scrivi":
         a.setdefault("testo", "")
         if not (a["testo"] or a.get("invio") or a.get("sostituisci") or a.get("file")):
@@ -112,6 +153,32 @@ def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
     return nome, a
 
 
+def _chiavi(passo: dict) -> dict:
+    """I dati di un gesto coi nomi di Jack: «text» e «testro» sono «testo»."""
+    passo = {(_ALTRE_CHIAVI[k] if k in _ALTRE_CHIAVI and passo.get(_ALTRE_CHIAVI[k]) in (None, "", []) else k): v for k, v in passo.items()}
+    return passo if all(k in _NOTE for k in passo) else strumento_giusto.chiavi(passo, _NOTE)
+
+
+def _e_una_scelta(passo: dict, chiesto) -> bool:
+    """«scrivi, nome: Azienda», senza testo: se di «azienda» ha parlato l'utente e' un pallino da scegliere, non un campo da lasciare vuoto. Saltandolo, un cliente e' stato salvato
+    come privato (24/12/2026). Se invece e' proprio un campo di testo, un clic non cambia niente."""
+    nome = pc_pagina.piano(passo.get("nome"))
+    return _niente_da_scrivere(passo) and len(nome) >= 3 and isinstance(chiesto, str) and bool(re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", pc_pagina.piano(chiesto)))
+
+
+def _apre_una_tendina(stato: dict, dove: str, mano, passo: dict) -> bool:
+    """«apri, nome: Città, testo: Sabaudia», e Città e' un campo della finestra che ha davanti: vuole Sabaudia li' dentro. Prima cercava un programma chiamato Sabaudia (24/12/2026)."""
+    return bool(_che_fa(passo)[0] == "apri" and passo.get("testo") and (passo.get("nome") or passo.get("numero")) and elenco_visto.tipo(stato, dove, mano, passo) in elenco_visto.SI_SCRIVE)
+
+
+def _niente_da_scrivere(passo: dict) -> bool:
+    return _che_fa(passo)[0] == "scrivi" and not any(passo.get(k) for k in ("testo", "invio", "sostituisci", "file", "al_posto_di"))
+
+
+def _gia_lo_fa(passo: dict) -> bool:
+    return str(passo.get("fai") or passo.get("azione") or "").strip().lower() in _GIA_LO_FA
+
+
 def _nota(testo: str) -> str:
     m = _NOTA.search(testo)
     return " ".join(m[1].split())[:200] if m else ""
@@ -121,16 +188,20 @@ def _breve(nome: str, a: dict) -> str:
     """Il gesto in poche parole, per l'elenco di quello che e' stato fatto."""
     if nome.endswith("_apri"):
         return f"apri {str(a.get('url') or a.get('cosa'))[:60]}"
+    if a.get("al_posto_di"):
+        return f"metti «{str(a.get('testo') or '')[:40]}» al posto di «{str(a['al_posto_di'])[:40]}» dappertutto"
     if nome in ("pc_browser_scrivi", "pc_scrivi_testo"):
         return (f"scrivi «{str(a.get('testo') or '')[:40]}»" + (f" in «{str(a['nome'])[:40]}»" if a.get("nome") else "")
                 + (" e Invio" if a.get("invio") else ""))
     if nome in ("pc_browser_tasti", "pc_premi_tasti"):
         return f"tasti {str(a.get('tasti'))[:30]}"
+    if nome == "pc_trascina":
+        return f"trascina da {a['punti'][0]} a {a['punti'][-1]}"
     if nome.endswith("scorri"):
         return f"scorri {a.get('direzione')}"
     if nome.endswith("aspetta"):
         return f"aspetta che {'sparisca' if a.get('sparisce') else 'compaia'} «{str(a.get('testo') or '')[:40]}»"
-    return "clicca " + (f"«{str(a['nome'])[:50]}»" if a.get("nome") else f"il numero {a['numero']}" if a.get("numero") else f"il punto {a.get('x')}, {a.get('y')}")
+    return ("togli la spunta a " if a.get("acceso") is False else "clicca ") + (f"«{str(a['nome'])[:50]}»" if a.get("nome") else f"il numero {a['numero']}" if a.get("numero") else f"il punto {a.get('x')}, {a.get('y')}")
 
 
 async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
@@ -148,12 +219,28 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         return "Errore: in «passi» serve l'elenco dei gesti, es. [{\"fai\": \"scrivi\", \"nome\": \"Nome\", \"testo\": \"Mario\"}, {\"fai\": \"clicca\", \"nome\": \"Avanti\"}]."
     if len(passi) > MASSIMO:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
-    dove, quaderno = _dove(argomenti), stato.get("quaderno")
+    dove, quaderno, passi = _dove(argomenti), stato.get("quaderno"), [_chiavi(p) for p in passi]
+    passi = [{**p, "fai": "scrivi"} if _apre_una_tendina(stato, dove, argomenti.get("mano"), p) else p for p in passi]
+    passi = [{"fai": "spunta", "nome": p["nome"]} if _e_una_scelta(p, estranei.chiesto(stato)) and elenco_visto.tipo(stato, dove, argomenti.get("mano"), p) not in elenco_visto.SI_SCRIVE else p
+             for p in passi]
+    if not any(p.get("fai") == "spunta" for p in passi):
+        scelte = [str(p.get("nome") or p.get("numero"))[:40] for p in passi if _niente_da_scrivere(p) and elenco_visto.tipo(stato, dove, argomenti.get("mano"), p) == "scelta"]
+        if scelte:   # saltandola, il cliente finiva salvato col tipo sbagliato
+            return (f"Errore: {', '.join(f'«{s}»' for s in scelte)} non e' un campo da riempire, e' una scelta. Non ho fatto niente: rifai la fila con "
+                    "{\"fai\": \"spunta\", \"nome\": …} per quella giusta (e niente per le altre); se l'utente non l'ha detta, lascia com'e' e diglielo.")
+    # «Note: "" »: un campo che resta vuoto non e' un gesto. Prima rimandava indietro tutta la fila, coi campi giusti dentro.
+    vuoti = list(dict.fromkeys(str(p.get("nome") or f"il numero {p.get('numero')}")[:40] for p in passi if _niente_da_scrivere(p)))
+    salto = f"\n(Lasciati com'erano, perche' in «testo» non c'era niente da scriverci: {', '.join(f'«{v}»' for v in vuoti)}.)" if vuoti else ""
+    passi = [p for p in passi if not _niente_da_scrivere(p) and not _gia_lo_fa(p)] or passi
     try:
         chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]
     except ValueError as exc:
         return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
+    # «clicca, nome: 5, testo: Mario»: e' la riga 5 dell'elenco che ha davanti adesso, e vuole scriverci (elenco_visto.py).
+    chiamate = [elenco_visto.intendi(stato, nome, a, chiamate[i + 1][1] if i + 1 < len(chiamate) else None) for i, (nome, a) in enumerate(chiamate)]
+    chiamate[0] = (chiamate[0][0], elenco_visto.dove_scrivere(stato, *chiamate[0]))   # il primo gesto trova proprio l'elenco che l'AI ha davanti: «aggiungi un titolo» va in cima anche da qui
     serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
+    fine_lavoro.comincia_fila(stato, chiamate)
     for i, (nome, a) in enumerate(chiamate, 1):
         if quaderno and quaderno.gia_fallito(nome, a):
             perche = ragionamento.NON_RIPETERE
@@ -171,10 +258,11 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         if i < len(chiamate):  # quello che il PC si ricorda del programma arriva una volta sola: non va perso con gli elenchi di mezzo
             ricordi += _RICORDO.findall(testo)
         ultimo = testo
-        if motivo or _NO_DELL_UTENTE.match(testo) or (_NON_TORNA.search(testo) and i < len(chiamate)):
+        if motivo or _NO_DELL_UTENTE.match(testo) or ((_NON_TORNA.search(testo) or _HA_RISPOSTO.search(testo)) and i < len(chiamate)):
             perche = testo
             break
         fatti.append(f"{i}. ✓ {_breve(nome, a)}" + (f": {n}" if (n := _nota(testo)) else ""))
+        fine_lavoro.gesto(stato, nome, a, testo)
     elenco = "\n".join(fatti)
     coda = "".join(r for r in ricordi if r not in (perche or ultimo))
     if perche:
@@ -182,9 +270,9 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         restano = len(chiamate) - i
         testa = (f"{FERMO} {i} DI {len(chiamate)} ({_breve(*chiamate[i - 1])})" + (f": i {restano} dopo NON li ho fatti" if restano > 1 else
                  ": quello dopo NON l'ho fatto" if restano else "") + ". Riparti da qui, non rifare quelli gia' fatti.")
-        return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"\nCom'e' andato il gesto {i}: {perche}{coda}"
+        return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"{salto}\nCom'e' andato il gesto {i}: {perche}{coda}"
     if len(chiamate) < 2:
-        return ultimo
+        return ultimo + salto
     testa = f"FATTI {len(chiamate)} GESTI SU {len(chiamate)}" + (
         ", MA DOPO L'ULTIMO QUALCOSA NON TORNA: guarda qui sotto prima di dirlo fatto." if _NON_TORNA.search(ultimo) else ".")
-    return f"{testa}\n{elenco}\n\nAdesso: {ultimo}{coda}"
+    return f"{testa}\n{elenco}{salto}\n\nAdesso: {ultimo}{coda}"

@@ -391,6 +391,7 @@ chk("insiste «è stato inviato davvero»: fermato",
 chk("invio vero confermato: lascia dire", not ai_router._mandato_a_parole(_pc(mandato_davvero=True), "Inviato a Verdolini."))
 chk("«Marco ti ha mandato una foto»: non e' Jack", not ai_router._mandato_a_parole(_pc(), "Marco ti ha mandato una foto."))
 chk("«non e' stato inviato»: va bene", not ai_router._mandato_a_parole(_pc(), "Il messaggio non è stato inviato."))
+chk("Photoshop non c'e': «vuoi che lo faccia con Paint?» non si rimanda indietro", not ai_router._mandato_a_parole(_pc(programma_che_manca="Photoshop", chieste_pc=frozenset({"apri"})), "Photoshop non c'è. Vuoi che apra la foto con Paint?"))
 chk("«Vuoi che continui e invii...?» a chi l'ha gia' chiesto: fallo",
     bool(ai_router._mandato_a_parole(_pc(), "Vuoi che continui e invii un messaggio a Verdolini dal PC?")))
 

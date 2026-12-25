@@ -10,6 +10,8 @@ muovere il mouse e senza rubare il primo piano, e poi si riguarda: si dice «chi
 - Se il programma chiede qualcosa («Salvare le modifiche?») resta aperto e si dice cosa chiede: decide l'utente
   («senza_salvare» solo se l'ha detto lui).
 - La finestra (o la scheda) di Jack non si chiude mai da qui: l'utente ci sta parlando dentro.
+- «Tutte le finestre tranne il gestionale» si fa in un colpo solo: restano quelle da tenere, Jack, i terminali e gli editor
+  (dentro puo' esserci un lavoro che gira). Se quella da tenere non si trova non si chiude niente: si chiede.
 
 Gira sul PC dell'utente dentro Jack, come app/dove_app.py: lo chiama pc_schermo (azione «schermo_chiudi»). Le funzioni
 che parlano con Windows sono separate, cosi' le prove le sostituiscono.
@@ -20,12 +22,13 @@ import os
 import re
 import time
 
-from . import dove_app, elementi, mano, parole_pc
+from . import dove_app, elementi, mano, parole_pc, programmi
 from .strato import mac
 from . import pc_schermo as ps
 
 ATTESA = 4.0      # secondi per vederla sparire
 MASSIMO = 15      # quante finestre o schede al massimo in una volta
+TUTTE = 60        # e quante per «chiudi tutte le finestre»
 
 # Come li chiama l'utente -> il nome usato qui sotto.
 ALIAS = {
@@ -59,7 +62,9 @@ _DELICATI = re.compile(r"^(?:code|devenv|idea64|pycharm64|sublime_text|notepad\+
 _DAVANTI = {"questa", "questa finestra", "questa scheda", "la finestra", "la scheda", "finestra", "scheda", "la finestra davanti",
             "finestra davanti", "quella davanti", "la finestra aperta", "la finestra attiva", "finestra attiva", "la pagina",
             "questa pagina", "pagina"}
-_TUTTO = {"tutto", "tutte", "tutti", "tutte le finestre", "tutti i programmi", "tutte le app", "ogni cosa", "tutte le schede"}
+_TUTTO = {"tutto", "tutte", "tutti", "tutte le finestre", "tutti i programmi", "tutte le app", "ogni cosa", "tutte le schede", "le altre", "gli altri",
+          "tutte le altre", "tutti gli altri", "le altre finestre", "tutte le altre finestre", "tutte le finestre aperte", "le finestre", "le finestre aperte",
+          "tutte le applicazioni", "tutti i programmi aperti", "tutte le app aperte", "tutto il resto", "il resto", "all", "everything", "all windows"}
 _NON_FINESTRE = {"progman", "workerw", "shell_traywnd", "shell_secondarytraywnd"}  # il desktop e la barra di Windows
 _NON_SALVARE = re.compile(r"(?i)^(non salvare( le modifiche)?|non salvo|don['’]?t save|no|esci|esci comunque|chiudi comunque|"
                           r"abbandona|esci senza salvare|leave|close anyway|discard)$")
@@ -75,12 +80,15 @@ _NON_SALVARE_MAC = re.compile(r"(?i)^(non salvare|don['’]?t save|elimina|delet
 # ------------------------------------------------------------------ Windows (le prove li sostituiscono)
 
 def _finestre() -> list[dict]:
-    """Le finestre che si vedono davvero: quelle «coperte» (un'app dello Store sospesa) per Windows sono aperte, ma
+    """Le finestre aperte, anche ridotte a icona: quelle «coperte» (un'app dello Store sospesa) per Windows sono aperte, ma
     l'utente non le vede. {"hwnd", "titolo", "exe"}"""
-    tutte = dove_app.finestre()
-    if os.name != "nt" or mac.altrove():
-        domande = {f["numero"] for f in mac.finestre() if f.get("di")} if mac.altrove() else ()  # su Linux si sa: se ne vanno con la loro finestra
+    if mac.altrove():
+        tutte = dove_app.finestre(ridotte=True)
+        domande = {f["numero"] for f in mac.finestre(ridotte=True) if f.get("di")}  # su Linux si sa: se ne vanno con la loro finestra
         return [f for f in tutte if f["hwnd"] not in domande] or tutte
+    tutte = dove_app.finestre()
+    if os.name != "nt":
+        return tutte
     return [f for f in tutte if not _coperta(f["hwnd"]) and _classe(f["hwnd"]).lower() not in _NON_FINESTRE]
 
 
@@ -364,7 +372,7 @@ def pulisci(cosa: str) -> str:
                r"il\s+sito|sito)\s+(?:di\s+|del\s+|della\s+|dell'|con\s+|dove\s+c'e'\s+|web\s+di\s+)?", "", c)
     c = re.sub(r"^(?:il|lo|la|i|gli|le|un|uno|una)\s+|^l'", "", c).strip()
     piano = dove_app._piatto(c)
-    return ALIAS.get(piano, piano or c)
+    return ALIAS.get(piano) or programmi.genere(c) or piano or c
 
 
 def _pezzi(titolo: str) -> list[str]:
@@ -393,7 +401,10 @@ def _somiglia(nome: str, titolo: str) -> int:
     pezzi = _pezzi(titolo)
     if any(n in pezzi for n in TITOLI.get(nome, (nome,))):
         return 2
-    return 1 if nome and f" {nome} " in f" {' '.join(pezzi)} " else 0
+    if nome in programmi.WINDOWS and programmi.genere(re.split(r"\s+[-–—|·•]\s+", str(titolo or ""))[-1]) == nome:
+        return 2  # «Rechner», «電卓»: il programma, in fondo al titolo, nella lingua di questo computer
+    senza = [re.sub(r"\.\w{2,5}$", "", p) for p in pezzi]  # «la relazione» e' «Relazione.docx - Word»
+    return 1 if nome and f" {nome} " in f" {' '.join([*pezzi, *senza])} " else 0
 
 
 _DOPO_JACK = re.compile(r"^(google chrome|microsoft ?edge|mozilla firefox|opera|brave|memoria|memory|riproduzione|audio|in riproduzione)")
@@ -402,7 +413,9 @@ _DOPO_JACK = re.compile(r"^(google chrome|microsoft ?edge|mozilla firefox|opera|
 def e_jack(titolo: str, exe: str = "") -> bool:
     """La finestra di Jack, o la scheda del browser con la sua chat aperta (il titolo della pagina e' «Jack»)."""
     pezzi = _pezzi(titolo)
-    return exe == "jack.exe" or bool(pezzi) and pezzi[0] in ("jack", "jack code") and (
+    if "jack team" in pezzi[1:3]:   # «Oggi · Jack Team»: li' il nome della pagina viene prima
+        pezzi = pezzi[pezzi.index("jack team"):]
+    return exe == "jack.exe" or bool(pezzi) and pezzi[0] in ("jack", "jack code", "jack team") and (
         len(pezzi) == 1 or bool(_DOPO_JACK.match(pezzi[1])))
 
 
@@ -433,9 +446,10 @@ def _finestra(f: dict, dove: str = "") -> dict:
     return {"tipo": "finestra", "hwnd": f["hwnd"], "id": "", "nome": f["titolo"], "dove": dove}
 
 
-def trova(cosa: str) -> tuple[str, list[dict]]:
+def trova(cosa: str, da_tenere: bool = False) -> tuple[str, list[dict]]:
     """Cosa chiudere: ("ok", [...]), ("quale", [...] tra cui scegliere), ("jack", []), ("tutto", []), ("niente", []) se non e'
-    aperto, ("non_so", []) se non l'ho visto ma qualche scheda non si lascia leggere."""
+    aperto, ("non_so", []) se non l'ho visto ma qualche scheda non si lascia leggere. «da_tenere»: si cerca che cosa lasciare aperto, e allora valgono tutte quelle che gli
+    somigliano: una cartella che si chiama «Gestionale» non vuol dire che il gestionale vero si puo' chiudere."""
     nome = pulisci(cosa)
     if nome in _TUTTO:
         return "tutto", []
@@ -487,18 +501,129 @@ def trova(cosa: str) -> tuple[str, list[dict]]:
             voto = 1  # «chiudi server.py»: e' il file aperto nell'editor, non il programma
         if voto:
             (esatti if voto == 2 else delicati if _DELICATI.match(f["exe"]) else simili).append(_finestra(f))
-    if esatti:  # «chiudi Paint»: la finestra di Paint, non la scheda di un sito che si chiama «Paint»
+    if esatti and not da_tenere:  # «chiudi Paint»: la finestra di Paint, non la scheda di un sito che si chiama «Paint»
         return "ok", esatti
     for f, sue, _c in schede:
         for x in sue:
             voto = 0 if e_jack(x["nome"]) else _somiglia(nome, x["nome"])
             if voto:
                 (esatti if voto == 2 else simili).append(_scheda(f, x))
+    if da_tenere:
+        return ("ok", esatti + simili + delicati) if esatti or simili or delicati else nessuno
     if esatti:
         return "ok", esatti
     if len(simili) == 1 and not delicati:
         return "ok", simili
     return ("quale", simili + delicati) if simili or delicati else nessuno
+
+
+# ------------------------------------------------------------------ quelle da lasciare aperte
+
+def _da_tenere(tranne: list[str]) -> tuple[dict[int, str], list[str]]:
+    """({finestra: come si chiama} da lasciare aperte, i nomi che tra quelle aperte non ci sono). Di una scheda del browser resta tutta la sua finestra."""
+    tieni, mancano = {}, []
+    for nome in tranne:
+        nome = re.sub(r"(?i)^quell[aoei]\s+(?:di\s+|del(?:l[aoei']?)?\s*|con\s+)", "", str(nome).strip())
+        come, quali = trova(nome, da_tenere=True)
+        if come in ("ok", "quale"):
+            tieni |= {b["hwnd"]: b["nome"] for b in quali}
+        elif come != "jack":  # quella di Jack resta comunque
+            mancano.append(nome)
+    return tieni | _compagne(tieni), mancano
+
+
+_DI_TUTTI = {"explorer.exe", "applicationframehost.exe", *_NOMI_BROWSER}   # un programma solo per finestre che fra loro non c'entrano
+
+
+def _padrona(hwnd: int) -> int:
+    """La finestra da cui e' nata questa: «Salva con nome» e' di quella di Word. Se stessa = e' lei la principale."""
+    if os.name != "nt" or mac.altrove():
+        return hwnd
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32")
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    return int(u.GetAncestor(hwnd, 3) or hwnd)
+
+
+def _processo(hwnd: int) -> int:
+    from . import posto
+    return 0 if os.name != "nt" or mac.altrove() else posto._processo(hwnd)
+
+
+def _due_documenti(a: str, b: str) -> bool:
+    """«Relazione.docx - Word» e «Lettera.docx - Word»: chi vuole tenere il primo non ha parlato del secondo."""
+    x, y = _pezzi(a), _pezzi(b)
+    return len(x) > 1 and len(y) > 1 and x[-1].split()[0] == y[-1].split()[0]
+
+
+def _compagne(tieni: dict[int, str]) -> dict[int, str]:
+    """Le altre finestre di quello che resta aperto: la domanda che sta facendo, la scheda del cliente lasciata a meta'. Chiudendole si perdeva il lavoro proprio nel programma
+    da tenere (24/12/2026). Nel dubbio restano aperte."""
+    if not tieni:
+        return {}
+    tutte, padrone, suoi = _finestre(), {_padrona(h) for h in tieni}, {}
+    for f in tutte:
+        if f["hwnd"] in tieni and f["exe"] not in _DI_TUTTI and (p := _processo(f["hwnd"])):
+            suoi.setdefault(p, []).append(f["titolo"])
+    fuori = {}
+    for f in tutte:
+        if f["hwnd"] in tieni:
+            continue
+        titoli = suoi.get(_processo(f["hwnd"])) if f["exe"] not in _DI_TUTTI else None
+        if _padrona(f["hwnd"]) in padrone or titoli and not any(_due_documenti(f["titolo"], t) for t in titoli):
+            fuori[f["hwnd"]] = f["titolo"]
+    return fuori
+
+
+def _al_lavoro(f: dict) -> bool:
+    """Un terminale o un editor: chiuderli ferma quello che ci gira dentro, e quasi mai chiedono prima."""
+    from . import gesti_delicati, pc_guardia
+    return bool(_DELICATI.match(f["exe"])) or gesti_delicati.e_un_terminale(*pc_guardia.finestra(f["hwnd"]))
+
+
+def _di_servizio(hwnd: int) -> bool:
+    """Una finestrella che nella barra di Windows non c'e' (un riquadro sopra i giochi, la tastiera a schermo): non e' un programma da chiudere."""
+    if os.name != "nt" or mac.altrove():
+        return False
+    import ctypes
+    from ctypes import wintypes
+    stile = ctypes.windll.user32.GetWindowLongW(wintypes.HWND(hwnd), -20)
+    return bool(stile & 0x08000080) and not stile & 0x40000  # WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, e non WS_EX_APPWINDOW
+
+
+def _tra_virgolette(nomi: list[str], massimo: int = 12) -> str:
+    return "; ".join(f"«{n}»" for n in nomi[:massimo]) + (f" e altre {len(nomi) - massimo}" if len(nomi) > massimo else "")
+
+
+def _chiudi_tutte(a: dict, tieni: dict[int, str], attesa: float) -> dict:
+    """Tutte le finestre meno quelle da tenere, una dietro l'altra dalla piu' davanti: cosi' una domanda aperta se ne va prima della sua finestra."""
+    chiuse, restano, ferme, dubbie, jack, tutte = [], [], [], [], False, _finestre()
+    schede = {f["hwnd"]: _schede_di(f) for f in tutte if _browser(f)}
+    si_vede = any(e_jack(f["titolo"], f["exe"]) or any(e_jack(s["nome"]) for s in schede.get(f["hwnd"], ([], True))[0]) for f in tutte)
+    for f in [f for f in tutte if f["hwnd"] not in tieni and not f.get("altrove") and not _di_servizio(f["hwnd"])][:TUTTE]:
+        sue, complete = schede.get(f["hwnd"], ([], True))
+        if e_jack(f["titolo"], f["exe"]) or any(e_jack(s["nome"]) for s in sue):
+            jack = True
+        elif not complete and not si_vede:   # le schede dietro non si leggono, e la chat con cui l'utente sta parlando non si vede da nessuna parte: puo' essere li'
+            dubbie.append(_breve(f["titolo"]))
+        elif _al_lavoro(f):
+            ferme.append(_breve(f["titolo"]))
+        elif resta := _chiudi_uno(_finestra(f), bool(a.get("senza_salvare")), attesa):
+            restano.append(resta)
+        else:
+            chiuse.append({"nome": _breve(f["titolo"]), "dove": ""})
+    lasciate, nomi = [_breve(n) for n in tieni.values()], [c["nome"] for c in chiuse]
+    testo = ((f"CHIUSE e controllate {len(chiuse)} finestre: {_tra_virgolette(nomi, 20)}." if len(chiuse) > 1 else f"CHIUSA e controllata: {_tra_virgolette(nomi)}." if chiuse
+              else "NON HO CHIUSO NIENTE" + (": non c'era altro da chiudere." if not restano and not ferme and not dubbie else "."))
+             + (f" LASCIATE APERTE come vuole l'utente: {_tra_virgolette(lasciate)}." if lasciate else "")
+             + "".join(f" ANCORA APERTA «{r['nome']}»: {r['perche']}" + (f" (pulsanti: {', '.join(r['scelte'])}): chiedi all'utente cosa vuole fare" if r.get("scelte") else "") + "."
+                       for r in restano[:6])
+             + (f" NON TOCCATI, perche' chiuderli ferma quello che ci gira dentro: {_tra_virgolette(ferme)}. Diglielo; se li vuole chiusi, uno per volta col loro nome." if ferme else "")
+             + (f" NON CHIUSE, perche' non vedo tutte le loro schede e in una puo' esserci questa chat: {_tra_virgolette(dubbie)}. Diglielo; se le vuole chiuse, col loro nome." if dubbie else "")
+             + (" La finestra di Jack resta aperta." if jack and not chiuse else ""))
+    return {"esito": "aperto" if restano else "chiuso" if chiuse else "non_aperto", "testo": testo, "chiuse": chiuse, "lasciate": lasciate, "ferme": ferme, "dubbie": dubbie, "tutte": True,
+            "restano": [{k: v for k, v in x.items() if k != "hwnd"} for x in restano], "dove": "", "resta_jack": jack}
 
 
 # ------------------------------------------------------------------ chiudere e controllare
@@ -512,7 +637,7 @@ def _c_e_ancora(b: dict) -> bool:
     """La scheda o la finestra c'e' ancora? Se non si riesce a guardare vale si': «chiuso» si dice solo se si e' visto."""
     if mac.altrove():
         try:
-            sua = next((f for f in mac.finestre() if f["numero"] == b["hwnd"]), None)
+            sua = next((f for f in mac.finestre(ridotte=True) if f["numero"] == b["hwnd"]), None)
         except Exception:  # noqa: BLE001
             return True
         if sua is None or b["tipo"] == "finestra":
@@ -529,6 +654,26 @@ def _c_e_ancora(b: dict) -> bool:
     return any(s["id"] == b["id"] if b["id"] else _stesso(s["nome"], b["nome"]) for s in adesso)
 
 
+def _ridotta(hwnd: int) -> bool:
+    if mac.altrove():
+        try:
+            return any(f["numero"] == hwnd and f.get("ridotta") for f in mac.finestre(ridotte=True))
+        except Exception:  # noqa: BLE001
+            return False
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    return bool(ctypes.windll.user32.IsIconic(wintypes.HWND(hwnd)))
+
+
+def _in_vista(hwnd: int) -> None:
+    try:
+        dove_app.davanti(hwnd)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
     """Chiude una scheda o una finestra e aspetta di non vederla piu'. None = chiusa; se no {"nome", "perche", "scelte"}."""
     risposto = False
@@ -540,8 +685,8 @@ def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
     if risposto:
         pass
     elif b["tipo"] == "scheda" or mac.altrove():
-        if b["tipo"] == "finestra" and not mac.SU_MAC and mac.altrove():  # su Linux una finestra si chiude come con la sua X
-            mac.chiudi(b["hwnd"])
+        if b["tipo"] == "finestra" and mac.altrove() and (mac.chiudi(b["hwnd"]) or not mac.SU_MAC):  # come con la sua X, o col pulsante rosso del Mac
+            pass
         elif not ((not mac.altrove() and _chiudi_scheda(b["hwnd"], b)) or _con_la_tastiera(b)):
             time.sleep(0.5)
             if mac.altrove() and not _c_e_ancora(b):  # stava sparendo proprio adesso
@@ -559,6 +704,8 @@ def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
         adesso = time.time()
         if adesso >= guarda and not risposto:  # sta chiedendo qualcosa? Allora aspettare non serve
             guarda = adesso + 0.6
+            if _ridotta(b["hwnd"]):  # una domanda fatta da un'icona non la vede nessuno
+                _in_vista(b["hwnd"])
             if _domanda(b["hwnd"])[1]:
                 if not senza_salvare:
                     break
@@ -571,14 +718,15 @@ def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
     return {"nome": _breve(b["nome"]), "perche": perche, "scelte": scelte, "hwnd": b["hwnd"]}
 
 
-def _ricontrolla(cosa: str, senza_salvare: bool, attesa: float) -> list[dict]:
+def _ricontrolla(cosa: str, senza_salvare: bool, attesa: float, tieni=()) -> list[dict]:
     """Chiuse tutte, si cerca da capo quello che ha chiesto l'utente: «chiuso» vuol dire che non si trova piu', non che e'
     sparita la prima finestra. Un'app dello Store ne lascia un'altra per un attimo (Calcolatrice, prova vera del
     22/12/2026); un programma puo' averne aperta una nuova: se dopo un secondo c'e' ancora, si chiude anche quella."""
     inizio, riprovato = time.time(), False
     while True:
         come, ancora = trova(cosa)
-        if come not in ("ok", "quale"):
+        ancora = [b for b in ancora if b["hwnd"] not in tieni]
+        if come not in ("ok", "quale") or not ancora:
             return []
         passati = time.time() - inizio
         if passati > 1.0 and not riprovato and come == "ok":
@@ -594,6 +742,41 @@ def _ricontrolla(cosa: str, senza_salvare: bool, attesa: float) -> list[dict]:
 def _aperte(massimo: int = 12) -> str:
     nomi = list(dict.fromkeys(_breve(f["titolo"], 70) for f in _finestre()))
     return ("; ".join(nomi[:massimo]) + (f" e altre {len(nomi) - massimo}" if len(nomi) > massimo else "")) or "nessuna"
+
+
+_UN_AVVISO = re.compile(r"(?i)^(?:ok|avviso|messaggio|finestrella|riquadro|pop-?up|message|notice|alert)\b")
+
+
+def _solo_un_ok(hwnd: int) -> str:
+    """Un messaggio di Windows con un pulsante solo («Elenco esportato: 40 righe», OK): quello che dice. "" = non lo e'. Con due pulsanti e' una domanda, e la risposta non la sceglie Jack."""
+    if mac.altrove() or not hwnd or _classe(hwnd) != "#32770":
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    from . import finestra_file
+    u, tasti, testi = ctypes.windll.user32, [], []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def uno(h, _l):
+        if h and u.IsWindowVisible(h):
+            (tasti if _classe(h) == "Button" else testi).append(" ".join(finestra_file._testo(h).split()))
+        return True
+
+    u.EnumChildWindows(hwnd, uno, 0)
+    return " ".join(t for t in testi if t)[:200] if len(tasti) == 1 else ""
+
+
+def _chiudi_avviso(nome: str, attesa: float) -> dict | None:
+    """«Chiudi l'avviso», «OK»: e' il messaggio che sta davanti, non un programma. Prima Jack rispondeva «non era aperto», e il messaggio restava li' (24/12/2026)."""
+    if not _UN_AVVISO.match(nome) or not (detto := _solo_un_ok(hwnd := 0 if mac.altrove() else _davanti())) or not _manda_chiudi(hwnd):
+        return None
+    fine = time.time() + attesa
+    while _esiste(hwnd):
+        if time.time() > fine:
+            return None
+        time.sleep(0.05)
+    return {"esito": "chiuso", "avviso": True, "testo": f"CHIUSO e controllato: l'avviso che c'era davanti («{detto}»); adesso non c'e' piu'.",
+            "chiuse": [{"nome": _breve(detto), "dove": "l'avviso"}], "restano": [], "dove": "l'avviso", "resta_jack": False}
 
 
 def _racconta(chiuse: list[dict]) -> str:
@@ -615,21 +798,31 @@ def _racconta(chiuse: list[dict]) -> str:
 
 
 def chiudi(a: dict, attesa: float = ATTESA) -> dict:
-    """{"cosa", "senza_salvare"} -> {"esito", "testo", "chiuse", "restano"}. L'esito e' quello visto dopo: «chiuso» solo
+    """{"cosa", "tranne", "senza_salvare"} -> {"esito", "testo", "chiuse", "restano"}. L'esito e' quello visto dopo: «chiuso» solo
     se non c'e' piu'. «testo» e' per Jack; il resto serve al server per la risposta e per la ricevuta."""
     cosa = " ".join(str(a.get("cosa") or "").split())
     nome = pulisci(cosa)
     if not nome:
         raise ps.ErroreSchermo("Dimmi cosa chiudere: il nome dell'app, del sito o della finestra.")
-    come, bersagli = trova(cosa)
     vuoto = {"chiuse": [], "restano": []}
-    if come == "tutto":
+    tieni, mancano = _da_tenere([str(x) for x in a.get("tranne") or [] if str(x).strip()][:8])
+    if mancano:
         return {**vuoto, "esito": "quale", "testo": (
-            "NON CHIUSO: «tutto» chiuderebbe anche programmi che stanno lavorando. Chiedi all'utente quali chiudere; aperte "
-            f"adesso: {_aperte()}.")}
+            f"NON HO CHIUSO NIENTE: tra le finestre aperte non trovo {_tra_virgolette(mancano)}, quindi non so quale lasciare. Aperte adesso: {_aperte()}. Se e' una di "
+            "queste richiamami con quel nome, se no chiedi all'utente.")}
+    come, bersagli = trova(cosa)
+    if come == "tutto":
+        return _chiudi_tutte(a, tieni, attesa)
+    if come in ("ok", "quale") and tieni:
+        bersagli = [b for b in bersagli if b["hwnd"] not in tieni]
+        come = "ok" if len(bersagli) == 1 else come if bersagli else "tenute"
+        if come == "tenute":
+            return {**vuoto, "esito": "non_aperto", "testo": f"NON CHIUSO: resta solo quello che l'utente vuole aperto ({_tra_virgolette([_breve(n) for n in tieni.values()])})."}
     if come == "jack":
         return {**vuoto, "esito": "jack", "testo": (
             "NON CHIUSO: li' dentro c'e' la chat di Jack, che da qui non si chiude (l'utente la sta usando). Diglielo in una riga.")}
+    if come == "niente" and (chiuso := _chiudi_avviso(nome, attesa)):
+        return chiuso
     if come == "niente":
         return {**vuoto, "esito": "non_aperto", "testo": (
             f"NON ERA APERTO: ho guardato le finestre e le schede del browser e «{nome}» non c'e', quindi non c'era niente da "
@@ -649,17 +842,14 @@ def chiudi(a: dict, attesa: float = ATTESA) -> dict:
         resta = _chiudi_uno(b, senza_salvare, attesa)
         (restano if resta else chiuse).append(resta or b)
     if not restano and nome not in _DAVANTI:
-        restano = _ricontrolla(cosa, senza_salvare, attesa)
+        restano = _ricontrolla(cosa, senza_salvare, attesa, tieni)
     resta_jack = bool(bersagli[0].get("resta_jack"))
     dove = _racconta(chiuse)
     fatte = [{"nome": _breve(b["nome"]), "dove": b["dove"]} for b in chiuse]
     if restano:
         r = restano[0]
         if r.get("scelte"):  # la domanda si porta davanti: l'utente (o Jack, quando glielo dice) risponde li'
-            try:
-                dove_app.davanti(r["hwnd"])
-            except Exception:  # noqa: BLE001
-                pass
+            _in_vista(r["hwnd"])
         testo = (f"NON CHIUSO: «{r['nome']}» e' ANCORA APERTO: {r['perche']}"
                  + (f" (pulsanti: {', '.join(r['scelte'])}). Chiedi all'utente cosa vuole fare, poi clicca quel pulsante: non "
                     "scegliere tu" if r.get("scelte") else "") + "."

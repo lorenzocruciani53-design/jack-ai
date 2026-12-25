@@ -33,9 +33,10 @@ async def _mio(request: Request, pid: str) -> tuple[str, dict | None, JSONRespon
 
 
 async def _vista(user: str, p: dict, apre: bool = False) -> dict:
+    lavora = controllo.al_lavoro(p["id"])  # prima di leggere: se finisse intanto, la pagina avrebbe le cose vecchie con scritto «ho finito», e non chiederebbe piu'
     cambiato = await asyncio.to_thread(rientro.guarda, p["id"], apre)
     nome = (await asyncio.to_thread(storage.ottieni_progetto, user, p["id"]) or p)["name"]  # puo' averlo appena scelto Jack
-    return {**await asyncio.to_thread(vivi.vista, user, p["id"]), "nome": nome, "rientro": cambiato, "al_lavoro": controllo.al_lavoro(p["id"]), "esito": controllo.esito(p["id"])}
+    return {**await asyncio.to_thread(vivi.vista, user, p["id"]), "nome": nome, "rientro": cambiato, "al_lavoro": lavora, "esito": controllo.esito(p["id"])}
 
 
 def _lingua(user: str) -> str:

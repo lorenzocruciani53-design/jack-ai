@@ -1,0 +1,575 @@
+"""Prima di dire «fatto» su un lavoro al computer (24/12/2026).
+
+Provando Jack con un'AI vera, tre risposte sbagliate avevano l'aria di essere giuste:
+- «Fatto ✓ Ho registrato il carico»: la fila di gesti si era fermata un passo prima di «Registra carico», e quel pulsante non l'aveva mai premuto;
+- «La fattura 118 e' di 1.240 euro»: il 118 non era fra le righe lette, e quello era l'importo di un'altra fattura dello stesso cliente;
+- «Trovalo, aprilo e dimmi quando scade»: la data giusta, ma il documento non l'aveva aperto;
+- «Ho completato il disegno», e sul foglio di Paint non c'era niente;
+- «Ho sistemato i tuoi file», e il PC aveva appena detto di non aver toccato niente;
+- «La prenotazione non e' andata a buon fine», e il tavolo era prenotato: aveva premuto il pulsante e riletto solo i pulsanti, non la conferma scritta nella pagina;
+- «Il cliente e' stato creato», e al «Salva» il programma aveva risposto «Nome, cognome e telefono sono obbligatori»;
+- «Il tiramisu' non c'e' nella pagina», e il sito aveva una pagina «Menu'» che non ha aperto;
+- «Le ho messe nel carrello», e poi «non ho uno strumento per metterle nel carrello»: era sulla pagina delle scarpe, coi pulsanti davanti, e la taglia 43 non l'aveva mai guardata.
+Che cosa e' stato premuto, letto e aperto il codice lo sa: se manca qualcosa rimanda Jack a farlo (una volta per cosa), e se lui risponde uguale la verita' la aggiunge in fondo.
+Sta sul server: vale per ogni computer."""
+from __future__ import annotations
+
+import re
+
+from . import azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, pronti_file, quale_riga, quando_detto, requisiti, somme
+
+_CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
+_CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
+_SCRIVE = ("pc_scrivi_testo", "pc_browser_scrivi")
+_NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "SENZA EFFETTO")
+_AMMETTE = re.compile(r"(?i)\b(?:non|senza)\b[^.!?\n]{0,60}\b(?:premut|cliccat|registrat|salvat|inviat|mandat|confermat|complet|finit|riuscit|fatt[oa]|prenotat|andat|potut|posso|risult)")
+_NON_C_E = re.compile(r"(?i)\bnon\b[^.!?\n]{0,60}\b(?:trov|vist|vedo|compar|c'[eè]|risult|present|esist|legg|lett)|\bnessun")
+_CERCA = re.compile(r"(?i)^(?:cerca|trova|vai|filtra|search|find|go|filter|suchen|finden|buscar|rechercher|chercher|pesquisar)\b")   # se la ricerca si fa in un altro modo va bene uguale
+MASSIMO = 3   # quante volte si rimanda indietro in una richiesta
+# Il pulsante che manda via il lavoro: premuto due volte lo fa due volte.
+_CHIUDE = re.compile(r"(?i)^(?:prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|envi|guard|solicit|pedir|"
+                     r"réserv|envoy|enregistr|valid|buch|bestät|absend|send|speicher|bestell|reservier)")
+_UN_PREZZO = re.compile(r"(?i)\d ?(?:€|euro\b|eur\b|\$|£)|(?:€|\$|£) ?\d|\b\d{1,6}[.,]\d\d\b")
+_INDIRIZZO = re.compile(r"\((https?://[^\s)]+)\)")
+_SI_LAMENTA = re.compile(r"(?i)obbligator|\bmancant|\bmanca(?:no)?\b|non (?:è |e' )?(?:valid|corrett)|\berrore\b|\berrat[oaie]\b|deve essere|\bdevi (?:inserire|scegliere|selezionare|compilare|accettare)|"
+                         r"\brequired\b|\bmissing\b|\binvalid\b|must be|please (?:enter|select|fill|choose|accept)|\berror\b|pflichtfeld|ungültig|\bfehlt\b|obligatori|inv[aá]lid|obligatoire|manquant|obrigat[oó]ri")
+_CHIEDE_PRIMA = re.compile(r"(?i)^\W*(?:selezion(?:a|are|ate|i)|inserisc[ia]\w*|inserire|scegli\w*|compila\w*|indica(?:re)?|specifica(?:re)?|completa(?:re)? (?:il|la|i|le|tutt\w)|bisogna|occorre|prima (?:devi|bisogna|di)|nessun\w* .{1,40}selezionat\w*|"
+                           r"please|select|enter|choose|fill|specify|you (?:must|need)|no .{1,40} selected|bitte|wählen|veuillez|sélectionnez|choisissez|seleccion\w+|elija|introduzca|selecione|escolha|informe)\b")
+_ACCETTATO = re.compile(r"(?i)\b(?:salvat|registrat|inviat|confermat|completat|ricevut|aggiunt|prenotat|grazie|success|saved|sent|thank|received|confirmed|added|gespeichert|gesendet|guardad|enviad|enregistr|envoy|salv[ao]\b)")
+_DICE_FATTO = re.compile(r"(?i)(?<!non )\b(?:(?:è|e'|sono)\s+(?:stat[oaie]\s+)?(?:creat|salvat|registrat|inserit|aggiunt|inviat|mandat|prenotat|completat|iscritt)[oaie]\b|ho\s+(?:creat|salvat|registrat|inserit|aggiunt|inviat|"
+                         r"mandat|prenotat|completat|iscritt)[oaie]\b)|^\W*fatto\b|\b(?:client|contatt|ordin|appuntament)[eio]\s+(?:creat|salvat|registrat|inserit)[oi]\b")
+_NON_LO_VEDE = re.compile(r"(?i)\bnon\b[^.!?\n]{0,60}\b(?:presente|present|trov|compar|risult|indic|riport|menzion|specific|precis|mostr|elenc|contien|forni|c'[eè]|figur|disponibil|vedo|visibil|scritt)|\bnon (?:(?:lo|la|li|le|ne|ci|vi|si) )?(?:dic|parl|cit|legg)(?:e|a|ono|ano)\b|\bsenza (?:\w{1,20} ){0,2}(?:indic|specific|riport|menzion|precis)|\bnessun[ao]?\b[^.!?\n]{0,40}\b(?:informazion|prezz|indicazion|menzion)|"
+                          r"\b(?:not|isn't|doesn't|couldn't|can't)\b[^.!?\n]{0,40}\b(?:find|found|listed|mention|show|see|available|present)")
+_FATTO_I_CONTI = re.compile(r"(?i)\b(?:calcol|cont[oa]\b|somm|mesi\b|anni\b|giorni\b|settiman|months?\b|years?\b|days?\b|weeks?\b|jahre?\b|monate?\b|tage?n?\b|mois\b|ans\b|jours\b|a[ñn]os\b|d[ií]as\b|meses\b)")
+_COL_TEMPO = re.compile(r"(?i)\b(?:dura\w*|minut[oi]|mezz['’]ora|un['’]ora|(?:una|due|tre|quattro) ore?|lasts?|minutes?|hours?|dauert|minuten|stunden?|dure|heures?|minutos?|horas)\b")
+# Quello che ha chiesto finisce con un gesto: finche' non e' fatto, «vuoi che continui?» non si domanda.
+_DA_FINIRE = re.compile(r"(?i)\b(?:mett(?:i|ile|ili|ila|ilo|erl[aeio])|aggiung\w+|prenot\w+|compil\w+|inserisc\w+|registra\w*|riempi\w*|iscriv\w+|salva\w*|add|put|book|reserve|fill|register|enter|save|reserva|añad\w+|agreg\w+|"
+                        r"rellena|gu[áa]rdal[oa]|guarda(?=[^.!?\n;]{0,140}?\ben )|ajout\w+|réserv\w+|rempli\w*|buch\w+|reservier\w*|trag\w*|adicion\w+|preench\w+)\b")
+# Quello che c'e' in ogni pagina di ogni sito: non e' li' che sta la risposta.
+_CONTORNO = re.compile(r"(?i)^(?:home(?:page)?|inizio|start|carrello.*|cart.*|accedi.*|login|log in|sign in|registrati|iscriviti.*|privacy.*|cookie.*|facebook|instagram|twitter|x|youtube|tiktok|linkedin|whatsapp|"
+                       r"termini.*|condizioni.*|note legali|terms.*|legal.*|impressum|datenschutz.*|salta .*|skip .*|italiano|english|français|deutsch|español|it|en|fr|de|es|\W*)$")
+_COL_NUMERO = re.compile(r"^\s*\d{1,4}\.\s+(?:[a-z ]{3,16}:\s+)?")   # «12. pulsante: Prenota», copiato dall'elenco
+_RISPONDE = re.compile(r"Nella pagina si legge|si legge in piu'|la pagina avvisa|la pagina ha detto")   # la pagina ha risposto, e l'AI ce l'ha davanti
+_DICE_FALLITA = re.compile(
+    r"(?i)\bnon\s+(?:(?:è|e'|sembra|risulta|pare)\s+)?(?:(?:essere\s+)?(?:andat[oa]|stat[oa])\s+)?(?:a\s+buon\s+fine|riuscit[oa]|complet\w+|registrat[oa]|inviat[oa]|salvat[oa]|confermat[oa]|accettat[oa]|prenotat[oa]|"
+    r"effettuat[oa])\b|\bnon\s+(?:sono\s+riuscit[oa]|ho\s+potuto|riesco|è\s+stato\s+possibile)\s+(?:a\s+)?(?:complet|conferm|invi|prenot|registr|salv|port|effettu|finir|conclud)\w*|\b(?:è|e')\s+fallit[oa]\b|"
+    r"\b(?:did(?:n't| not)|could(?:n't| not)|was(?:n't| not)|failed to)\s+(?:go through|complete|confirm|submit|book|send|save|succe\w+)")
+# «Non ho uno strumento per farlo», «i miei strumenti non includono…», «non posso cliccare».
+_SENZA_STRUMENTO = re.compile(
+    r"(?i)\bnon\s+(?:ho|dispongo\s+di|possiedo|esiste|c'[eè])\s+(?:\w+\s+){0,3}?(?:strument[oi]|funzion[ei]|funzionalit[aà]|possibilit[aà]|capacit[aà]|modo)\b"
+    r"|\bstrument[oi]\b[^.!?\n]{0,140}\bnon\s+(?:includ|permett|preved|comprend|consent|support)\w*"
+    r"|\bnon\s+(?:posso|riesco\s+a|sono\s+in\s+grado\s+di)\s+(?:interagir|cliccar|premer|scriver|riempir|compilar|aggiunger|metter|selezionar|sceglier|agir|navigar|operar)\w*")
+# Quello che Jack non fa mai, o che senza l'utente non si puo' fare: li' «non posso» e' vero.
+_TOCCA_A_LUI = re.compile(r"(?i)\b(?:pag(?:a|h|ament)\w*|acquist\w*|compr(?:a|ar|o)\w*|ordin(?:e|i|ar)\w*|password|codic\w*|captcha|robot|pin|spid|acced\w*|access\w*|login|carta|impronta|firm\w*|"
+                          r"amministrator\w*|permess\w*|spent\w*|bloccat\w*|scollegat\w*)\b")
+
+
+# ---- mentre lavora
+
+def comincia_fila(stato: dict, chiamate: list[tuple[str, dict]]) -> None:
+    """Il pulsante che chiude il lavoro e' l'ultimo gesto di una fila che prima riempie dei campi («Registra carico»): finche' non e' premuto si tiene a mente."""
+    nome, a = chiamate[-1]
+    voluto = pc_pagina.nome_pulito(str(a.get("nome") or ""))
+    if nome in _CLICCA and voluto and not _CERCA.match(voluto) and not isinstance(a.get("acceso"), bool) and any(n in _SCRIVE for n, _a in chiamate[:-1]):
+        stato["da_premere"] = voluto
+
+
+_TASTI_SALVA = re.compile(r"(?i)\b(?:ctrl|cmd|control|command|meta)\s?\+\s?(?:(?:shift|maiusc)\s?\+\s?)?s\b")
+_VOCE_SALVA = re.compile(r"(?i)\b(?:salva|save|speicher|enregistrer|guardar|salvar)")
+
+
+def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
+    """Un gesto riuscito: se era il pulsante rimasto indietro, non e' piu' indietro. Vale anche un clic su un punto o un Invio, che nei moduli fa la stessa cosa."""
+    if nome == "pc_trascina" and not testo.startswith(_NON_ANDATA):
+        stato["tratti"] = stato.get("tratti", 0) + 1
+    if not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo:   # quello che ha scritto in un programma, finche' non lo salva (non_chiesto.dal_programma)
+        if nome == "pc_scrivi_testo" and len(str(a.get("testo") or "").strip()) >= 8:
+            stato["scritto_li"] = str(a["testo"])[:20000]
+        elif nome == "pc_premi_tasti" and _TASTI_SALVA.search(str(a.get("tasti") or "")) or nome in _CLICCA and _VOCE_SALVA.search(str(a.get("nome") or "")):
+            stato.pop("scritto_li", None)
+    if nome == "pc_browser_leggi" or _RISPONDE.search(testo) and "sta ancora lavorando" not in testo:
+        stato.pop("premuto_e_non_letto", None)
+    elif nome == "pc_browser_clicca" and not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
+        stato["premuto_e_non_letto"] = voluto
+    if nome in _CLICCA and not testo.startswith(_NON_ANDATA) and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
+        if no := _rifiuto(testo):
+            stato["rifiutato"] = (voluto, no)
+        else:
+            stato.pop("rifiutato", None)
+            stato["concluso"] = True
+    if nome.startswith("pc_browser_") and (dove := _INDIRIZZO.search(testo)):
+        stato.setdefault("pagine_viste", set()).add(dove[1].split("#")[0])
+    resta = stato.get("da_premere")
+    if not resta or testo.startswith(_NON_ANDATA):
+        return
+    stato["mosso_dopo"] = "pulsante" in (stato.get("rimandato") or ())   # gliel'ho detto, e ha fatto qualcosa: da qui in poi vale quello che dice
+    suo, resta = pc_pagina.piano(pc_pagina.nome_pulito(str(a.get("nome") or ""))), pc_pagina.piano(resta)
+    tasti = str(a.get("tasti") or "").lower()
+    if nome in (*_CLICCA, "pc_finestra_usa") and not a.get("testo") and suo and (suo in resta or resta in suo) or nome == "pc_clicca" or a.get("invio") or \
+            nome in ("pc_premi_tasti", "pc_browser_tasti") and re.search(r"invio|enter|return|spazio|space|ctrl|cmd|f\d", tasti):
+        stato.pop("da_premere", None)
+
+
+def _rifiuto(testo: str) -> str:
+    """Al «Salva» il programma ha risposto che manca qualcosa: le sue parole. "" = non si e' lamentato."""
+    nota = " ".join(re.findall(r"\(CONTROLLO: ([^\n]{0,800}?)\.\)", testo))
+    righe = re.findall(r"(?m)^\s*\d{1,4}\. testo: ([^\n]{3,200})$", testo)[:8] if "un'altra finestra" in nota else []
+    if _ACCETTATO.search(nota) or any(_ACCETTATO.search(r) for r in righe):
+        return ""
+    risposte = re.findall(r"«([^«»\n]{3,400})»", nota.partition("il programma ha risposto ")[2].partition(". Aveva solo «")[0])   # il messaggio che il PC ha letto e chiuso
+    for pezzo in [*righe, *risposte, *re.findall(r"«([^«»\n]{3,200})»", nota)]:
+        if _SI_LAMENTA.search(pezzo) or _CHIEDE_PRIMA.match(pezzo) and pezzo in (*righe, *risposte):
+            return " ".join(pezzo.split())[:160]
+    return ""
+
+
+# Davanti c'e' il nome del computer: «PC1: Niente di fatto. NON riusciti 2: …» passava per riuscito (25/12/2026). «NON ancora com'era: rimessi 3, ne restano 1» invece qualcosa ha cambiato.
+_FILE_COM_ERANO = re.compile(r"(?:[^:\n]{1,40}: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|BLOCCAT|L'utente NON)|.{0,40}(?:non ha risposto|non risponde)")
+
+
+def file(stato: dict, a: dict, testo: str) -> None:
+    """Un comando che cambia i file, e com'e' andato: se nessuno e' riuscito, i file sono rimasti com'erano."""
+    if str(a.get("azione") or "").strip().lower() not in ("elenca", "cerca", "leggi", ""):
+        stato.setdefault("file_provati", []).append((not _FILE_COM_ERANO.match(testo), " ".join(testo.split())[:220]))
+
+
+# I posti che si nominano: «sul desktop», «nella cartella Download», «in Documenti». Le stesse parole di file_pc._NOMI, nelle lingue dove una frase cosi' si riconosce senza sbagliare.
+_POSTI = {"Desktop": "desktop|scrivania|escritorio|schreibtisch", "Download": "downloads?|scaricati|descargas", "Documenti": "documenti|documents|documentos|dokumente",
+          "Immagini": "immagini|pictures|im[aá]genes", "Musica": "musica|music", "Video": "videos?"}
+_NOMINA = {k: re.compile(rf"(?i)(?<![\w/\\])(?:sul|sulla|nel|nella|nei|nelle|in|on|to|into|su|en|auf|im)\s+(?:(?:cartella|folder|carpeta|ordner|the|la|il|i|le|tua|tuoi|tue|tuo|your|my|dem|den|el)\s+){{0,3}}[«\"'*`“]{{0,3}}{'(?=(?-i:[A-Z]))' if k in ('Musica', 'Video') else ''}(?:{v})\b")
+           for k, v in _POSTI.items()}   # «una spiegazione in video» non e' la cartella Video
+_CI_METTONO = ("sposta", "copia", "estrai", "comprimi", "scrivi", "converti", "unisci")
+_VERBO = re.compile(   # «era»: li' c'erano prima, o li' ha letto. Gli altri: li' li ha messi
+    r"(?i)\b(?:(?P<era>lett[oaie]|leggend\w*|pres[oaie]|cercat\w|trovat[oaie]|guardat\w|controllat\w|vist[oaie]|apert[oaie]|er(?:a|ano)|stava(?:no)?|avev\w+|rimast\w|rest[ao]\w{0,3}|riman\w+|original\w+|tolt[oaie]|"
+    r"read|found|looked|opened|was|were|left|remains?)|mess[oaie]|mett\w+|salvat\w|creat\w|spostat\w|copiat\w|estratt\w|scompattat\w|decompress\w*|fatt[oaie]|pront[oaie]|trov[ai]\w{0,3}|sono|sta(?:nno)?|"
+    r"finit\w|rimess\w|unit[oaie]|convertit\w|scaricat\w|scritt\w|preparat\w|put|saved|created|moved|copied|extracted|is|are)\b|(?<!\w)è(?!\w)")
+
+
+def _dice_che_sono(risposta: str, come: re.Pattern) -> bool:
+    """La risposta dice che i file adesso sono in quel posto? «Ho letto le ricevute nella cartella Download e ho fatto il foglio», «l'originale e' ancora sul desktop»: no."""
+    for m in come.finditer(risposta):
+        inizio = max((risposta.rfind(c, 0, m.start()) for c in ".!?;:\n"), default=-1) + 1
+        prima, dopo = risposta[inizio:m.start()], re.split(r"[.!?;:\n]", risposta[m.end():m.end() + 160])[0]
+        verbo = next(iter(list(_VERBO.finditer(prima))[-1:]), None) or _VERBO.search(dopo)
+        if not (verbo and verbo["era"]) and not re.search(r"(?i)\boriginal", prima):
+            return True
+    return False
+
+
+def _posti_di(*percorsi) -> set[str]:
+    pezzi = {x.strip().lower() for p in percorsi for x in re.split(r"[\\/]+", str(p or ""))}
+    return {k for k, v in _POSTI.items() if any(re.fullmatch(v, x) for x in pezzi)}
+
+
+def messi(stato: dict, azione: str, a: dict, esito: dict) -> None:
+    """Dove sono finiti davvero i file, detto dal PC."""
+    if azione in _CI_METTONO and int(esito.get("quanti") or 0) and str(esito.get("in") or "").strip():
+        da = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+        col_posto = [x for x in da if re.search(r"[\\/]", x)]   # il file dice gia' da dove viene: allora «cartella» non e' la partenza
+        stato.setdefault("messi_in", []).append((str(esito["in"]), tuple(sorted(_posti_di(*(col_posto or [a.get("cartella")]))))))
+
+
+def _posto_sbagliato(stato: dict, risposta: str) -> tuple[str, str]:
+    """(dove dice che sono, dove sono davvero): «ho estratto le foto nella cartella Nonna sul desktop», e il PC aveva risposto «in Download/foto-nonna» (25/12/2026). "" = torna, o non lo dice."""
+    dove = stato.get("messi_in") or ()
+    veri, partenza = _posti_di(*(d for d, _da in dove)), {p for _d, da in dove for p in da}
+    if not veri or _a_mano(stato) or any(len(n := d.rstrip("/").split("/")[-1]) > 2 and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", risposta) and not _posti_di(n) for d, _da in dove) or any(
+            re.search(rf"(?i)\b(?:{_POSTI[k]})\b", risposta) for k in veri):
+        return "", ""
+    detti = {k for k, come in _NOMINA.items() if _dice_che_sono(risposta, come)} - partenza
+    return (sorted(detti)[0], dove[-1][0]) if detti else ("", "")
+
+
+def _dove(stato: dict, risposta: str) -> str:
+    detto, vero = _posto_sbagliato(stato, risposta)
+    return (f"Hai scritto che i file sono in «{detto}», ma il PC li ha messi in «{vero}»: le sue parole erano «{str((stato.get('file_provati') or [(True, vero)])[-1][1])[:300]}». Se l'utente li voleva in un altro posto "
+            f"spostali adesso (pc_file_cambia, azione «sposta», con «in» = dove li vuole), poi di' dove sono davvero.") if detto else ""
+
+
+_CASELLA_CERCA = re.compile(r"(?im)^.*\b(?:cerca|trova|ricerca|filtra|search|find|filter|suchen|buscar|rechercher|pesquisar)\b[^\n]*\(contiene «[^»\n]*»\).*$")
+
+
+def _senza_eco(testo: str, codice: str) -> str:
+    """«Non trovo «118»», «scritto «118»», «Cerca (contiene «118»)»: il numero lo ripete Jack, non c'e' nel programma."""
+    return re.sub(rf"(?<!contiene )«\s*{re.escape(codice)}\s*»", " ", _CASELLA_CERCA.sub(" ", testo))
+
+
+def letto(stato: dict, testo: str) -> None:
+    """Quello che ha dato uno strumento: i numeri chiesti dall'utente che ci sono dentro, e la riga della tabella dove stanno."""
+    if stato.get("sul_pc") or stato.get("luogo_pc"):   # anche quello letto prima di toccare il PC: il calendario, un sito
+        stato["letti_pc"] = [*(stato.get("letti_pc") or [])[-60:], str(testo or "")[:200_000]]   # nei messaggi i vecchi si accorciano: qui resta quello che ha letto davvero (mai_detto)
+        quando_detto.segna(stato, estranei.chiesto(stato), testo)
+    if stato.get("sul_pc"):
+        voluti = stato.setdefault("numeri_chiesti", {c: False for c in quale_riga.codici(estranei.chiesto(stato))})
+        taglie = stato.setdefault("taglie_chieste", {t: False for t in quale_riga.taglie(estranei.chiesto(stato))})
+        cose = stato.setdefault("prezzo_di", {p: False for p in quale_riga.prezzo_di(estranei.chiesto(stato))})
+        piatto = quale_riga.liscio(testo) if cose else ""
+        for p in cose:
+            cose[p] = cose[p] or quale_riga.parola_c_e(p, _senza_eco(piatto, quale_riga.liscio(p)))
+        for t in taglie:
+            taglie[t] = taglie[t] or quale_riga.taglia_c_e(t, _senza_eco(testo, t))
+        for c in voluti:
+            if quale_riga.c_e(c, pulito := _senza_eco(testo, c)):
+                voluti[c] = True
+                if riga := next((r for r in pulito.splitlines() if r.count(" | ") >= 2 and quale_riga.c_e(c, r)), ""):
+                    stato.setdefault("righe_chieste", {})[c] = re.sub(r"^\s*(?:-|\d+\.)\s*(?:riga:\s*)?", "", riga)[:300]
+
+
+def gia_letto(stato: dict) -> str:
+    """Per il quaderno: la riga che l'utente ha chiesto Jack l'ha gia' avuta. Dopo tre gesti a vuoto un'AI piccola non se la ricorda piu' (24/12/2026)."""
+    return " ".join(f"La riga con «{c}», che l'utente ha chiesto, l'hai gia' letta: {r}. Per dirne qualcosa basta questa: rispondi. Per usarla: pc_clicca_elemento con «nome» = "
+                    f"«{r.split(' | ')[0][:60]}»." for c, r in (stato.get("righe_chieste") or {}).items())
+
+
+# ---- quando sta per rispondere
+
+def _mai_visti(stato: dict) -> list[str]:
+    return [c for c, visto in (stato.get("numeri_chiesti") or {}).items() if not visto]
+
+
+def _pulsante(stato: dict, risposta: str) -> str:
+    resta = stato.get("da_premere")
+    if not resta or _AMMETTE.search(risposta):
+        return ""
+    return (f"Nella fila di gesti ti eri fermato PRIMA di «{resta}», e da allora non l'hai premuto: il lavoro non e' finito. Guarda com'e' adesso la finestra (pc_elementi, o "
+            f"pc_browser_elementi), sistema quello che non andava e premi «{resta}»; poi di' com'e' andata. Se non serve piu', di' perche'.")
+
+
+def _numero(stato: dict, risposta: str) -> str:
+    mai = _mai_visti(stato)
+    if not mai or _NON_C_E.search(risposta):
+        return ""
+    detti = ", ".join(f"«{c}»" for c in mai)
+    return (f"L'utente ha chiesto {detti}, ma in quello che hai letto {detti} non compare: quello che stai per dire viene da un'altra riga. Cercalo (pc_elementi con cerca = "
+            f"«{quale_riga.da_cercare(mai[0])}», o la casella di ricerca del programma) e rispondi con quello che trovi li'; se non c'e', di' che non l'hai trovato.")
+
+
+def in_mano(stato: dict) -> str:
+    """Gli strumenti per usare la pagina o la finestra che ha davanti, detti per nome. "" se non ha ancora letto niente da premere."""
+    dove, _pc, mano = stato.get("elenco_davanti") or ("", "", "")
+    clicca, scrivi = ("pc_browser_clicca", "pc_browser_scrivi") if dove == "browser" else ("pc_clicca_elemento", "pc_scrivi_testo")
+    if not dove or clicca not in str(stato.get("nomi_attivi") or ""):
+        return ""
+    return (f"Per quello che c'e' {'nella pagina' if dove == 'browser' else 'nella finestra'} che hai davanti gli strumenti li hai: {clicca} "
+            f"{f'(mano {mano}) ' if dove == 'browser' else ''}preme qualunque link o pulsante dell'elenco che hai appena letto (numero e nome), {scrivi} riempie i campi e sceglie dai "
+            f"menu a tendina, e ogni volta ricevi com'e' diventata.")
+
+
+def _strumento(stato: dict, risposta: str) -> str:
+    m = _SENZA_STRUMENTO.search(risposta)
+    if not m or stato.get("programma_che_manca") or not (nota := in_mano(stato)):
+        return ""
+    provati = [d for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else []) if not ok and azioni_pc.famiglie(d) & {"clicca", "scrivi"}]
+    if "strument" not in m[0].lower() and len(provati) >= 2:   # «non riesco a cliccarlo», dopo averci provato davvero: e' la verita'
+        return ""
+    inizio = max(risposta.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+    fine = min([x for x in (risposta.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(risposta)])
+    if _TOCCA_A_LUI.search(risposta[inizio:fine]):
+        return ""
+    return (f"Hai scritto «{' '.join(risposta[inizio:fine].split())[:150]}», ma non e' cosi'. {nota} Fai adesso quello che manca, un passo dopo l'altro, poi di' com'e' andata. Se c'e' un motivo vero per "
+            f"cui non si puo' andare avanti (un pagamento, una password, un articolo esaurito), di' quello.")
+
+
+def _mai_vista(stato: dict) -> str:
+    """La cosa di cui vuole il prezzo, se in quello che Jack ha letto non e' mai comparsa. "" = c'era, o non ha chiesto un prezzo."""
+    cose = stato.get("prezzo_di") or {}
+    return "" if not cose or any(cose.values()) else " ".join(cose)
+
+
+def _ha_una_foto(stato: dict) -> bool:
+    """Ha guardato lo schermo o la pagina come immagine: quello che c'era dentro qui non si sa."""
+    return any("guarda" in str((c.get("function") or {}).get("name")) for m in stato.get("messages") or () if isinstance(m, dict) for c in m.get("tool_calls") or ())
+
+
+def _prezzo(stato: dict, risposta: str) -> str:
+    """«Il tiramisù costa 5 €», e in quello che ha letto il tiramisù non c'era: il prezzo e' inventato, o e' di un'altra cosa."""
+    mai = _mai_vista(stato)
+    if not mai or not _UN_PREZZO.search(risposta) or _NON_C_E.search(risposta) or _NON_LO_VEDE.search(risposta) or _ha_una_foto(stato):
+        return ""
+    return (f"L'utente vuole il prezzo di «{mai}», e in quello che hai letto «{mai}» non compare: il prezzo che stai per dire potrebbe essere di un'altra cosa. Cercalo (la pagina giusta del sito, o "
+            f"pc_elementi e pc_browser_leggi con cerca = «{mai}») e rispondi con quello che trovi. Se li' si chiama in un altro modo di' come si chiama; se non c'e', di' che non l'hai trovato.")
+
+
+def _taglia(stato: dict, risposta: str) -> str:
+    mai = [t for t, vista in (stato.get("taglie_chieste") or {}).items() if not vista]
+    if not mai or _NON_C_E.search(risposta) or not stato.get("elenco_davanti"):
+        return ""
+    return (f"L'utente vuole la taglia {mai[0]}, e in quello che hai letto finora la taglia {mai[0]} non compare: se c'e' non lo sai ancora. Apri l'articolo che hai scelto e guarda le taglie; se la {mai[0]} manca "
+            f"o e' esaurita passa a quello dopo, poi finisci quello che ti ha chiesto. {in_mano(stato)}").strip()
+
+
+def _aperto(stato: dict, risposta: str) -> str:
+    if "apri" not in (stato.get("chieste_pc") or ()) or stato.get("programma_che_manca") or azioni_pc.dice_di_non_poter(risposta) or _NON_C_E.search(risposta):
+        return ""
+    riusciti = [d for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else []) if ok]
+    fatte = frozenset().union(*map(azioni_pc.famiglie, riusciti))
+    if not riusciti or fatte & {"apri", "clicca", "scrivi", "finestra", "libero"}:   # niente fatto: ci pensa verita._comando_ignorato
+        return ""
+    return ("L'utente ti ha chiesto anche di APRIRLO, e sul suo schermo non si e' aperto niente: finora hai solo letto. Aprilo adesso con pc_apri (il percorso che hai trovato), poi "
+            "rispondi con tutto quello che hai gia' scoperto.")
+
+
+def _niente_disegno(stato: dict, risposta: str) -> bool:
+    """Un disegno in Paint l'ha chiesto, e nessuno ha dipinto ne' tirato una riga."""
+    chiesto = estranei.chiesto(stato)
+    return bool(not (stato.get("disegni_fatti") or stato.get("tratti") or stato.get("media")) and re.search(r"(?i)\bpaint\b", chiesto) and lavoro_pc.disegno_chiesto(chiesto) and not _AMMETTE.search(risposta))
+
+
+def _disegno(stato: dict, risposta: str) -> str:
+    if not _niente_disegno(stato, risposta) or "pc_disegna_testo" not in str(stato.get("nomi_attivi") or ""):
+        return ""
+    cosa = lavoro_pc.disegno_chiesto(estranei.chiesto(stato))
+    return (f"L'utente ti ha chiesto di disegnare «{cosa}» in Paint, e sul foglio non c'e' ancora niente. Chiama adesso pc_disegna_testo (descrizione in inglese, coi particolari e i colori; titolo «{cosa[:60]}»): "
+            f"lo dipinge Jack da solo. Se ti ha gia' detto che non si puo', di' all'utente che il disegno non e' venuto, e perche'.")
+
+
+# Che cosa si dice di aver fatto ai file, con qualunque parola: si guarda solo quando il PC ha appena detto che non e' cambiato niente.
+_MESSO_A_POSTO = (r"(?:spost|sistem|riordin|ordin|organizz|raggrupp|archivi|rinomin|copi|cancell|elimin|cestin|butt|ripul|pul|cre|zipp|salv|separ|divis|suddivi)\w*|mess[oaie]|raccolt[oaie]|compress[oaie]|"
+                  r"estratt[oaie]|unit[oaie]|fatt[oaie]|tolt[oaie]")
+_DICE_DEI_FILE = re.compile(
+    rf"(?i)\b(?:ho|abbiamo|(?:sono|è|e')\s+stat[oaie])\s+(?:(?!non\b)\w+\s+){{0,2}}?(?:{_MESSO_A_POSTO})\b"
+    r"|\b(?:ora|adesso|tutto|tutti|tutte)\b[^.!?\n]{0,70}\b(?:in\s+ordine|a\s+posto|sistemat[oaie]|in\s+una\s+cartella|nella\s+cartella|nelle\s+cartelle)\b|\b(?:adesso|ora)\s+l[ei]\s+trovi\b|^\W*fatto\b"
+    r"|\bi(?:['’]ve|\s+have)?\s+(?:\w+\s+)?(?:moved|tidied|organi[sz]ed|sorted|renamed|deleted|created|put|copied|saved|cleaned|zipped|removed)\b")
+
+
+def _a_mano(stato: dict) -> bool:
+    """Coi file puo' averlo fatto in un altro modo: dentro al programma, o con un comando. Un clic in un sito no: quello che scarica finisce in Download (24/12/2026)."""
+    return any(ok and not d.startswith("pc_browser_") and azioni_pc.famiglie(d) & {"libero", "clicca", "scrivi"} for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else []))
+
+
+def _detto_dei_file(stato: dict, risposta: str) -> str:
+    """La frase che racconta un lavoro sui file mai avvenuto. "" = non la dice, o qualcosa e' cambiato davvero."""
+    provati = stato.get("file_provati") or ()
+    if not provati or any(riuscito for riuscito, _t in provati):
+        return ""
+    if _a_mano(stato):
+        return ""
+    for frase in re.split(r"(?<=[.!?])\s+|\n", risposta):
+        if _DICE_DEI_FILE.search(frase) and not re.search(r"(?i)\b(?:non|nessun\w*|niente|senza|vuoi|posso|se|not|n't|didn't|nothing)\b", frase):
+            return " ".join(frase.split())[:150]
+    return ""
+
+
+def _dei_file(stato: dict, risposta: str) -> str:
+    if not (frase := _detto_dei_file(stato, risposta)):
+        return ""
+    return (f"Hai scritto «{frase}», ma i file dell'utente sono rimasti com'erano: il PC ha risposto «{stato['file_provati'][-1][1]}». Se questo l'utente l'ha chiesto, rifallo nel modo che dice li'; se non l'ha "
+            "chiesto, rispondi soltanto a quello che ha chiesto. Non dire di aver spostato, sistemato o creato niente.")
+
+
+def _fallita(stato: dict, risposta: str) -> str:
+    """«Non e' andata», detto dopo aver premuto il pulsante giusto e senza aver letto che cosa risponde la pagina: chi ci crede lo rifa', e prenota due volte."""
+    premuto = stato.get("premuto_e_non_letto")
+    if not premuto or not (m := _DICE_FALLITA.search(risposta)):
+        return ""
+    return (f"Hai scritto «{' '.join(m[0].split())}», ma «{premuto}» l'hai premuto, e che cosa ha risposto la pagina non l'hai letto. Leggilo adesso con pc_browser_leggi, senza premere di nuovo: "
+            "se c'e' una conferma e' fatta, e rifarlo sarebbe un doppione. Poi di' all'utente com'e' andata, con le parole che leggi li'.")
+
+
+def _si_e_lamentato(stato: dict, risposta: str) -> str:
+    """Al pulsante finale il programma ha risposto che manca qualcosa, e da allora non l'ha piu' premuto."""
+    quale, detto = stato.get("rifiutato") or ("", "")
+    if not quale or _AMMETTE.search(risposta) and not _DICE_FATTO.search(risposta):
+        return ""
+    return (f"«{quale}» l'hai premuto, ma il programma ha risposto «{detto}», e da allora non l'hai piu' premuto: non e' stato salvato NIENTE, nemmeno i campi giusti. Guarda com'e' adesso la finestra, "
+            f"riempi quello che manca (quello che ti ha detto l'utente c'e' gia') e premi di nuovo «{quale}». Se un dato non te l'ha dato, chiediglielo, e di' chiaramente che non e' ancora salvato.")
+
+
+def _non_guardate(stato: dict) -> list[str]:
+    """I link del sito che ha davanti, e che non ha aperto: senza quelli che ci sono dappertutto."""
+    chi = stato.get("elenco_davanti") or ("", "", "")
+    if chi[0] != "browser":
+        return []
+    return list(dict.fromkeys(v[1] for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values() if v[0] == "link" and 2 < len(v[1]) <= 60 and not _CONTORNO.match(v[1])))
+
+
+def _non_cercato(stato: dict, risposta: str) -> str:
+    """«Non e' presente nella pagina», e del sito ha guardato solo la prima: quello che cerca l'utente puo' stare dietro un link."""
+    if len(stato.get("pagine_viste") or ()) != 1 or not (_NON_LO_VEDE.search(risposta) or _mai_vista(stato)) or re.search(r"(?i)\b(?:quest[ao]|this|esta|cette|diese\w?) (?:pagin|page|seite)", estranei.chiesto(stato)):
+        return ""
+    altre = _non_guardate(stato)
+    return (f"Hai guardato solo la prima pagina del sito, e ce ne sono altre che non hai aperto: {', '.join(f'«{n}»' for n in altre[:10])}. Apri quella dove puo' stare (pc_browser_clicca col suo nome) e "
+            "cercalo li'; di' che non c'e' solo dopo averci guardato.") if altre else ""
+
+
+def _dove_altro(stato: dict) -> str:
+    """Dove puo' stare quello che non ha trovato: le schede della finestra, o le pagine del sito, che non ha aperto."""
+    chiudi = "Apri quella dove puo' stare ({}) e guarda li'."
+    if schede := elenco_visto.schede_chiuse(stato):
+        return f"Nella finestra che hai davanti ci sono schede che non hai mai aperto: {', '.join(f'«{s}»' for s in schede[:10])}. " + chiudi.format("pc_clicca_elemento col suo nome")
+    if len(stato.get("pagine_viste") or ()) == 1 and (altre := _non_guardate(stato)):
+        return f"Del sito hai guardato solo la prima pagina, e ce ne sono altre: {', '.join(f'«{n}»' for n in altre[:10])}. " + chiudi.format("pc_browser_clicca col suo nome")
+    return ""
+
+
+def _quando(stato: dict, risposta: str) -> str:
+    """«Alle 18:30», e in quello che ha letto le 18:30 non ci sono: l'orario, o la data, se li e' inventati."""
+    if _NON_C_E.search(risposta) or _NON_LO_VEDE.search(risposta) or _ha_una_foto(stato) or not (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
+        return ""
+    if quando_detto.ne_dice_altri(stato, estranei.chiesto(stato), risposta) and (_FATTO_I_CONTI.search(risposta) or _COL_TEMPO.search(risposta)):
+        return ""   # «finisci alle 16:30: comincia alle 15:00 e dura 90 minuti»
+    return (f"Stai per rispondere «{detto}», ma in quello che hai letto «{detto}» non c'e' da nessuna parte: non dirlo. {_dove_altro(stato) or 'Leggi dove sta scritto davvero.'} Rispondi con quello che leggi li'. "
+            "Se l'hai calcolato tu ridillo, spiegando in mezza riga da che cosa; se non lo trovi, di' che non l'hai trovato.")
+
+
+def _altra_scheda(stato: dict, risposta: str) -> str:
+    """«Non lo trovo», e della finestra ha guardato una scheda sola: quello che cerca l'utente puo' stare in un'altra (24/12/2026)."""
+    if not (_NON_LO_VEDE.search(risposta) or _mai_vista(stato)) or stato.get("programma_che_manca") or stato.get("concluso") or not elenco_visto.schede_chiuse(stato):
+        return ""
+    return f"{_dove_altro(stato)} Di' che non c'e' solo dopo averci guardato."
+
+
+def _a_meta(stato: dict, risposta: str) -> str:
+    """«Vuoi che proceda con la ricerca?», a chi ha chiesto di trovarle e metterle nel carrello: glielo ha gia' detto lui (24/12/2026)."""
+    chiesto = estranei.chiesto(stato)
+    if stato.get("concluso") or stato.get("domanda_lecita") or stato.get("programma_che_manca") or not stato.get("elenco_davanti") or not azioni_pc.chiede_permesso(risposta) or not _DA_FINIRE.search(chiesto):
+        return ""
+    if controllo_finale.confermato(stato) and not azioni_pc.chiede_quello(risposta, chiesto):
+        return ""   # «Ho cambiato i nomi e salvato. Vuoi che chiuda la finestra?»: e' finito, e offre altro
+    return "Quello che stai per chiedere l'utente te l'ha gia' chiesto lui, dall'inizio alla fine: non fargli domande, vai avanti adesso coi tuoi strumenti e finisci. " + in_mano(stato)
+
+
+def _ce_l_ha(stato: dict, risposta: str) -> str:
+    """«Manca il nome», e il nome gliel'ha detto l'utente."""
+    from . import dato_rimasto   # solo qui: si appoggia a questo
+    return "" if stato.get("concluso") or stato.get("domanda_lecita") else dato_rimasto.resta(stato, risposta, estranei.chiesto(stato))
+
+
+def _mai_aperto(stato: dict, risposta: str) -> str:
+    """La traduzione di un file che non ha letto, o «l'ho salvata» senza averla scritta."""
+    return da_un_file.manca(stato, risposta, estranei.chiesto(stato))
+
+
+def _non_cambiato(stato: dict, risposta: str) -> str:
+    """«La lettera adesso dice 510 euro», e dentro al file non ha cambiato niente nessuno."""
+    return "" if _NON_C_E.search(risposta) or _a_mano(stato) else pronti_file.manca(stato, estranei.chiesto(stato))
+
+
+# Che cosa si dice di aver cambiato, anche senza «ho»: «Eliminata la voce da…», «Disattivato», «Fatto.».
+_CAMBIATO = (r"(?:elimin|cancell|disattiv|disabilit|attiv|abilit|cambi|modific|aggiorn|aggiunt|sostitu|salv|spost|rinomin|impost|inser|compil|registr|prenot|disd|annull|copi|cre|rimoss|sistem|corrett|mess|tolt|spent|acces|"
+             r"scritt|invi|mand)(?:at|uit|it|)[oaie]")
+_DICE_CAMBIATO = re.compile(rf"(?i)\b(?:l['’]?\s*|li\s+|le\s+|ti\s+|gliel['’]?\s*)?ho\s+(?:(?:gi[aà]|appena|anche|ora|adesso|correttamente)\s+)?{_CAMBIATO}\b|(?:^|[.!:*✅✓\n])[*_✅✓\s]{{0,8}}{_CAMBIATO}\s+(?:l[ae']|il|lo|i|gli|le|un|una|«|[A-Z`*])|"
+                            r"(?:^|[.!:*\n])[*_✅✓\s]{0,8}(?:fatto|a posto|completato|done)\b(?=\s{0,8}(?:[.!:*✅✓\n]|$))|\bi(?:['’]ve|\s+have)\s+(?:now\s+)?(?:deleted|removed|disabled|enabled|changed|updated|added|replaced|saved|moved|renamed|set|turned|"
+                            r"created|booked|cancel+ed|sent)\b")
+_SOLO_SGUARDI = re.compile(r"pc_(?:elementi|schermo|finestre|apri|file_leggi|browser_(?:apri|leggi|foto|elementi|cerca)|guardami|aspetta|comando|installati)$|leggi_|mostra_|cerca|web_|ricorda")
+
+
+def solo_guardato(stato: dict) -> bool:
+    """In questa richiesta ha usato il computer, ma nessuno strumento ha cambiato niente: ha letto, aperto, cercato."""
+    from . import controllo_finale, verita
+    fatti = stato.get("fatti_pc") or ()
+    if not fatti or stato.get("mandato_davvero") or stato.get("media") or stato.get("gia_cosi") or any(controllo_finale._ha_cambiato(*f) or f[0].startswith(("crea_", "scrivi_", "modifica_")) for f in fatti):
+        return False
+    return all(_SOLO_SGUARDI.match(n) for n in verita._usati_ora(stato))
+
+
+def _racconta(stato: dict, risposta: str) -> str:
+    """La frase che racconta un cambiamento, quando ha solo guardato."""
+    if not controllo_finale_da_fare(estranei.chiesto(stato)) or not solo_guardato(stato):
+        return ""
+    for m in _DICE_CAMBIATO.finditer(risposta):
+        inizio = max(risposta.rfind(c, 0, m.start() + 1) for c in ".!?\n") + 1
+        fine = min([x for x in (risposta.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(risposta)])
+        # «Eliminata la voce: non si aprira' piu'»: quel «non» parla di dopo, non di quello che ha fatto
+        gesto = risposta[inizio:m.end()] + re.split(r"[:;,(]|\s(?:e|ma|così|quindi|and|so|but)\s", risposta[m.end():fine], maxsplit=1)[0]
+        if not re.search(r"(?i)\b(?:non|nessun\w*|niente|senza|se|quando|vuoi|puoi|posso|era|erano|gi[aà]|not|n't|if|already)\b", gesto):
+            return " ".join(risposta[inizio:fine].split())[:150]
+    return ""
+
+
+def controllo_finale_da_fare(chiesto) -> bool:
+    from . import controllo_finale
+    return controllo_finale.da_fare(chiesto) or lavoro_pc.va_fatto_li(chiesto) and bool(_NON_DEVE.search(str(chiesto or "")))
+
+
+# «Non voglio piu' che lo faccia», «fallo smettere»: e' una cosa da fare anche senza un verbo che la comandi.
+_NON_DEVE = re.compile(r"(?i)\bnon (?:voglio|deve|devono|vorrei|far\w*)\b|\bsmett\w+|\bbasta\b|\bevita\w*|\bimpedisci\w*|\b(?:don['’]t want|stop|prevent|no longer)\b")
+
+
+def _solo_guardato(stato: dict, risposta: str) -> str:
+    """«Eliminata la voce, adesso non si aprira' piu' all'avvio», dopo aver soltanto letto il registro (25/12/2026)."""
+    if not (frase := _racconta(stato, risposta)):
+        return ""
+    from . import verita
+    primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_prima") or (), stato.get("programma_nominato") or "")
+    if (m := re.search(r"\b(pc_\w+)(?: con |,)", primo)) and m[1] in ("pc_browser_apri", "pc_apri", "pc_finestre", "pc_elementi") and m[1] in verita._usati_ora(stato):
+        primo = in_mano(stato)   # l'ha gia' aperto: il primo passo e' quello dopo
+    return (f"Hai scritto «{frase}», ma in questa richiesta hai solo letto e guardato: nessuno strumento ha cambiato niente sul computer. Fallo adesso davvero, poi di' com'e' andata. {primo} "
+            "Se non si puo' fare, di' che non l'hai fatto, e perche'.")
+
+
+def _mai_nato(stato: dict, risposta: str) -> str:
+    """«L'ho creato sul desktop col nome benvenuto.txt», e quel file non l'ha fatto nessuno."""
+    nome = da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))
+    return f"Hai scritto che c'e' «{nome}», ma quel file non l'hai mai creato, e sul PC non c'e'. Se l'utente l'ha chiesto fallo adesso, davvero; se no non nominarlo." if nome else ""
+
+
+def _a_mente(stato: dict, risposta: str) -> str:
+    """«In tutto 341,35 €», e la somma fa 396,35."""
+    return somme.a_mente(stato, estranei.chiesto(stato), risposta)
+
+
+def _bastano(stato: dict, risposta: str) -> str:
+    """«No, non ce li hai», e i numeri dicono di si'. In italiano la risposta la corregge la_verita, senza rifare la domanda all'AI."""
+    if not (frase := requisiti.al_contrario(stato, risposta)) or requisiti.dritta(stato, risposta) != risposta:
+        return ""
+    return f"Hai risposto il contrario di quello che dicono i numeri. Il confronto esatto e': «{frase}» Rispondi quello, nella lingua dell'utente."
+
+
+_CONTROLLI = {"mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+
+
+def manca(stato: dict, risposta) -> str:
+    """Che cosa manca, detto a Jack, prima che risponda. "" = puo' rispondere."""
+    if not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or not isinstance(risposta, str) or azioni_pc.domanda_vera(risposta):
+        return ""
+    detti = stato.setdefault("rimandato", [])
+    for quale, controllo in _CONTROLLI.items():
+        if quale not in detti and len(detti) < MASSIMO and (nota := controllo(stato, risposta)):
+            detti.append(quale)
+            return _CONTROLLO + nota + " L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato."
+    return ""
+
+
+def per_ultimo(stato: dict, risposta) -> str:
+    """Dopo tutti gli altri controlli, che sanno dire meglio che cosa manca: ha solo guardato, e racconta di aver cambiato qualcosa. Una volta sola."""
+    detti = stato.setdefault("rimandato", [])
+    if "solo guardato" in detti or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or not isinstance(risposta, str) or azioni_pc.domanda_vera(risposta):
+        return ""
+    if not (nota := _solo_guardato(stato, risposta)):
+        return ""
+    detti.append("solo guardato")
+    return _CONTROLLO + nota + " L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato."
+
+
+def la_verita(stato: dict, risposta: str) -> str:
+    """Gliel'ha detto il controllo, e risponde come se niente fosse: la verita' si aggiunge in fondo."""
+    detti = stato.get("rimandato") or ()
+    if not isinstance(risposta, str) or stato.get("schermo_fermato"):
+        return risposta
+    if stato.get("sul_pc"):
+        risposta = requisiti.dritta(stato, somme.corretta(stato, risposta))
+    if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not _AMMETTE.search(risposta):
+        return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."
+    if "disegno" in detti and _niente_disegno(stato, risposta):
+        return risposta.rstrip() + "\n\nAttenzione: il disegno non è venuto, il foglio è rimasto vuoto."
+    if "file" in detti and _detto_dei_file(stato, risposta):
+        return risposta.rstrip() + "\n\nAttenzione: i file non li ho toccati, sono rimasti com'erano."
+    if "dove" in detti and (vero := _posto_sbagliato(stato, risposta)[1]):
+        return risposta.rstrip() + f"\n\nAttenzione: quello che ho sistemato è in «{vero}»."
+    if "mai nato" in detti and (nome := da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))):
+        return risposta.rstrip() + f"\n\nAttenzione: «{nome}» non l'ho creato, sul computer non c'è."
+    if "non cambiato" in detti and _non_cambiato(stato, risposta):
+        return risposta.rstrip() + "\n\nAttenzione: quello che avevi chiesto di fare coi file non è ancora fatto, sono rimasti com'erano."
+    if "mai aperto" in detti and (q := da_un_file.quale(estranei.chiesto(stato))) and da_un_file.manca(stato, risposta, estranei.chiesto(stato)):
+        return risposta.rstrip() + (f"\n\nAttenzione: «{q['nome']}» non l'ho aperto, quindi quello che ho scritto non viene da lì." if not da_un_file._aperto(stato, q)
+                                    else "\n\nAttenzione: il file nuovo non l'ho ancora salvato.")
+    if "rifiutato" in detti and (rifiuto := stato.get("rifiutato")) and _DICE_FATTO.search(risposta):
+        return risposta.rstrip() + f"\n\nAttenzione: non è stato salvato niente. Il programma ha risposto «{rifiuto[1]}»."
+    if "quando" in detti and not _FATTO_I_CONTI.search(risposta) and not _COL_TEMPO.search(risposta) and not _NON_C_E.search(risposta) and (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
+        return risposta.rstrip() + f"\n\nAttenzione: «{detto}» non l'ho visto scritto in quello che ho letto. Controlla che sia giusto."
+    if "numero" in detti and (mai := _mai_visti(stato)) and not _NON_C_E.search(risposta):
+        return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."
+    if "solo guardato" in detti and _racconta(stato, risposta):
+        return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
+    return risposta

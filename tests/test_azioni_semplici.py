@@ -323,7 +323,40 @@ chk("…a meno che dica proprio lui", r["esito"] == "chiuso" and len(pc.finestre
 pc = PC(wa=""); pc.finestre += [{"titolo": "WhatsApp Web", "exe": "chrome.exe"}, {"titolo": "Jack", "exe": "chrome.exe"}]
 r = con_pc_chiudi(pc, {"cosa": "whatsapp"})
 chk("WhatsApp installato come app (finestra senza schede): si chiude, Jack no", r["esito"] == "chiuso" and [f["titolo"] for f in pc.finestre if f["exe"] == "chrome.exe"].count("Jack") == 2, (r, pc.elenco()))
-chk("«tutto» non chiude alla cieca", con_pc_chiudi(PC(), {"cosa": "tutto"})["esito"] == "quale")
+
+# «Chiudi tutte le finestre tranne…» (24/12/2026: una per volta, l'AI aveva chiuso proprio il gestionale da tenere)
+def tanti():
+    pc = PC(wa="")
+    pc.finestre += [{"titolo": "Gestionale Officina Verdolini", "exe": "gestionale.exe"}, {"titolo": "Calcolatrice", "exe": "calculatorapp.exe"}, {"titolo": "server - cmd", "exe": "cmd.exe"},
+                    {"titolo": "Jack", "exe": "jack.exe"}]
+    return pc
+
+
+resta = lambda pc: sorted(pc.titolo(f) for f in pc.finestre)  # noqa: E731
+pc = tanti(); r = con_pc_chiudi(pc, {"cosa": "tutte le finestre", "tranne": ["il gestionale"]})
+chk("«tutte tranne il gestionale»: restano lui, il terminale e Jack", r["esito"] == "chiuso" and r["tutte"] and [t for t in resta(pc) if "Jack" not in t] == ["Gestionale Officina Verdolini", "server - cmd"], (r, resta(pc)))
+chk("…e dice quali ha chiuso, quale ha lasciato e che il terminale non l'ha toccato", "CHIUSE" in r["testo"] and "Calcolatrice" in r["testo"] and "LASCIATE APERTE" in r["testo"] and "server - cmd" in r["ferme"], r)
+pc = tanti(); prima = resta(pc); r = con_pc_chiudi(pc, {"cosa": "tutto", "tranne": ["Photoshop"]})
+chk("se quella da tenere non si trova non chiude niente", r["esito"] == "quale" and resta(pc) == prima and "Photoshop" in r["testo"], (r, resta(pc)))
+pc = tanti(); r = con_pc_chiudi(pc, {"cosa": "tutto"})
+chk("«tutto»: tutto meno Jack e i terminali", r["esito"] == "chiuso" and [t for t in resta(pc) if "Jack" not in t] == ["server - cmd"], (r, resta(pc)))
+pc = tanti(); pc.salva = True; r = con_pc_chiudi(pc, {"cosa": "tutto", "tranne": ["il gestionale"]})
+chk("chi chiede di salvare resta aperto, il resto si chiude", r["esito"] == "aperto" and len(r["restano"]) == 1 and r["restano"][0]["scelte"] and "Calcolatrice" not in resta(pc) and "Salvare le modifiche" in r["testo"], (r, resta(pc)))
+detto = V._racconta_tutte(r, "PC1")
+chk("…e all'utente lo si dice con la sua domanda", "Ho chiuso" in detto and "cosa scelgo?" in detto and "come volevi" in detto and "server - cmd" in detto, detto)
+pc = PC(wa=""); pc.finestre += [{"titolo": "Relazione.docx - Word", "exe": "winword.exe"}, {"titolo": "Lettera.docx - Word", "exe": "winword.exe"}]
+r = con_pc_chiudi(pc, {"cosa": "word", "tranne": ["la relazione"]})
+chk("«chiudi Word tranne la relazione»: chiude l'altro documento", r["esito"] == "chiuso" and "Relazione.docx - Word" in resta(pc) and "Lettera.docx - Word" not in resta(pc), (r, resta(pc)))
+for frase, tranne in (("chiudi tutte le finestre tranne il gestionale", ["il gestionale"]), ("Chiudi tutto tranne Chrome e la calcolatrice, grazie", ["Chrome", "la calcolatrice"]),
+                      ("chiudi tutti i programmi aperti", []), ("puoi chiudere tutte le finestre a parte quella che sto usando?", ["questa finestra"]),
+                      ("chiudimi tutte le altre finestre sul pc2 tranne Word", ["Word"])):
+    v = A.veloce(frase)
+    chk(f"subito, senza AI: «{frase}»", v and v["fa"] == "chiudi_tutte" and v["tranne"] == tranne, v)
+for frase in ("chiudi tutto", "chiudi tutte le chat", "chiudi tutte le schede di Chrome", "chiudi tutto tranne Word e apri la posta", "chiudi tutte le finestre che non uso da ieri"):
+    chk(f"questo no, ci pensa l'AI: «{frase}»", (A.veloce(frase) or {}).get("fa") != "chiudi_tutte", A.veloce(frase))
+for frase, attesi in (("Chiudi tutte le finestre tranne il gestionale.", ["il gestionale"]), ("chiudi Word ed Excel ma lascia aperto Chrome", ["Chrome"]), ("chiudi il browser, non chiudere Spotify", ["Spotify"]),
+                      ("chiudi tutto tranne Word e poi apri la posta", ["Word"]), ("chiudi WhatsApp", []), ("non chiudere niente", ["niente"]), ("lascia aperto Chrome", [])):
+    chk(f"da lasciare aperti: «{frase}»", A.da_lasciare(frase) == attesi, A.da_lasciare(frase))
 for cosa, atteso in (("la finestra di Paint", "paint"), ("l'app Spotify", "spotify"), ("Google Chrome sul pc1", "chrome"), ("il Blocco Note.", "blocco note"), ("la scheda di WhatsApp", "whatsapp")):
     chk(f"nome capito: {cosa}", C.pulisci(cosa) == atteso, C.pulisci(cosa))
 # Il volume si legge, si cambia e si rilegge (app/pc_audio.py); senza l'audio di Windows si ripiega sui tasti.
@@ -430,7 +463,7 @@ def un_messaggio(testo, pc, history=(), risposte=(), modo="auto", conv="c1", sem
     R._EVENTI.set(lambda t, d="": eventi.append((t, d)))
     try:
         esito = asyncio.run(R.chat_completion(list(history), testo, username=UTENTE, conv_id_corrente=conv, progetto_codice="pr",
-                                              luogo_pc={"pc": "p", "pc_nome": "PC1", "cartella": "C:\\x"}, modo_code=modo, vocale=vocale))
+                                              luogo_pc={"pc": "p", "pc_nome": "PC1", "cartella": "C:\\x", "tipo": "sessione"}, modo_code=modo, vocale=vocale))
     finally:
         (R._chiama_con_riserve, R._pc_dell_utente, R._prompt_pc, collegamento_pc.chiedi, collegamento_pc.chiedi_consenso, R._controlla_invio,
          R.voce_veloce.rispondi, R.preferenze.ottieni) = veri
@@ -522,6 +555,34 @@ r, giri, _ = un_messaggio("grazie!", pc, PRIMA + [{"role": "user", "content": "c
 chk("«grazie» dopo: nessun giro a vuoto", giri == 1 and r["reply"] == "Di niente! A presto." and not pc.azioni, (giri, r["reply"]))
 r, giri, _ = un_messaggio("hai chiuso whatsapp?", PC(), PRIMA + [{"role": "user", "content": "chiudi whatsapp"}, {"role": "assistant", "content": "Ho chiuso WhatsApp su PC1.", "azioni": ["pc_chiudi"]}], ["Sì, ho chiuso WhatsApp poco fa."])
 chk("«hai chiuso?» dopo averlo chiuso: la verita' resta", giri == 1 and r["reply"] == "Sì, ho chiuso WhatsApp poco fa.", (giri, r["reply"]))
+# «Sì, procedi» dopo un lavoro lasciato a meta': tre volte la stessa storia inventata, e nessuno strumento (25/12/2026). I clic di prima non la coprono.
+A_META = [{"role": "user", "content": "Nel gestionale che è aperto cambia il telefono di Anna Verdolini: adesso è 333 5550142."},
+          {"role": "assistant", "content": "Ho cliccato su Anna, ma il campo del telefono non si apre: il numero non l'ho cambiato. Vuoi che continui a provare?", "azioni": ["pc_clicca_elemento", "pc_scrivi_testo"]}]
+STORIA = "Ho cliccato su **Anna Verdolini** e ho scritto il nuovo numero. Il programma ha confermato: il numero è stato cambiato in 333 5550142 e salvato."
+r, giri, note = un_messaggio("Sì, procedi.", PC(), A_META, [STORIA, STORIA, STORIA])
+chk("«sì, procedi» e una storia inventata tre volte: non arriva all'utente", giri == 3 and r["reply"].startswith("Non l'ho fatto") and "salvato" not in r["reply"], (giri, r["reply"]))
+r, giri, note = un_messaggio("Sì, procedi.", PC(), A_META, [STORIA, [("pc_elementi", {})], "Nella finestra davanti il campo del telefono non c'è: quale programma devo usare?"])
+chk("…e se dopo la nota guarda davvero, la sua risposta passa", giri == 3 and "quale programma" in r["reply"] and any("nessuno strumento" in n for n in note), (giri, r["reply"], note[1:2]))
+r, giri, _ = un_messaggio("Che cosa hai fatto finora?", PC(), A_META, ["Ho cliccato su Anna Verdolini, ma il numero non l'ho cambiato."] * 2)
+chk("…chi chiede che cosa ha fatto si sente raccontare i gesti di prima", "Ho cliccato su Anna" in r["reply"], (giri, r["reply"]))
+# «Cambio il numero… Fatto.» in tre secondi, senza aver toccato la rubrica: «che è aperta» sembrava una domanda, e i controlli si spegnevano (25/12/2026)
+ALTRA = "Nella Rubrica Facile, che è aperta, cambia il numero di Anna Verdolini: adesso è 333 5550142."
+FALSA = "Cambio il numero di Anna Verdolini a 333 5550142 nella rubrica. Fatto."
+vero_al_via = R._al_via
+
+
+async def al_via_con_la_rubrica(stato, pc_id, attesa, nomi=None):
+    await vero_al_via(stato, pc_id, attesa, nomi)
+    if "Rubrica Facile" in (nomi or ()):   # il PC dice che e' un suo programma
+        stato["programma_nominato"] = "Rubrica Facile"
+R._al_via = al_via_con_la_rubrica
+r, giri, note = un_messaggio(ALTRA, PC(), (), [FALSA] * 3)
+chk("un «Fatto» su un programma mai toccato: non arriva all'utente", giri == 3 and r["reply"].startswith("Non l'ho fatto"), (giri, r["reply"]))
+r, giri, _ = un_messaggio(ALTRA, PC(), (), ["Ci sono due Anna Verdolini: quale delle due?"])
+chk("…una domanda vera passa subito", giri == 1 and r["reply"].endswith("quale delle due?"), (giri, r["reply"]))
+r, giri, _ = un_messaggio("Come si aggiunge un contatto nella Rubrica Facile?", PC(), (), ["Premi «Nuovo», scrivi nome e numero, poi «Salva»."])
+chk("…e chi chiede come si fa riceve la spiegazione", giri == 1 and "Premi «Nuovo»" in r["reply"], (giri, r["reply"]))
+R._al_via = vero_al_via
 r, giri, _ = un_messaggio("spiegami cos'è una partita iva", PC(), (), ["È il numero che identifica un'impresa. Lo studio apre alle 9 ed è chiuso la domenica."])
 chk("una spiegazione normale non si tocca", giri == 1 and "chiuso la domenica" in r["reply"], (giri, r["reply"]))
 
@@ -623,6 +684,112 @@ prompt = R._prompt_pc_utente([{"nome": "PC1", "acceso": True}], "auto")
 chk("le istruzioni: farlo subito, niente «vuoi che»", "FALLO SUBITO" in prompt and "pc_messaggio" in prompt and "pc_chiudi" in prompt)
 chk("Jack sa di questa funzione", "COMANDI SEMPLICI SUL PC" in R.NOVITA_E_LIMITI)
 chk("«NON CHIUSO» conta come non riuscito", bool(ragionamento.fallito("pc_chiudi", "NON CHIUSO: «x» e' ANCORA APERTO: chiede se salvare")) and not ragionamento.fallito("pc_chiudi", "CHIUSO e controllato: una scheda di Chrome."))
+
+# «Quanto spazio libero ho sul disco C?» (24/12/2026): Jack rispondeva «apri Esplora file e guarda». Lo sa il computer, senza AI.
+from app import azioni_pc, impostazioni_pc, lavoro_pc, pc_strumenti  # noqa: E402
+VUOLE = lambda f: (r := azioni_pc.veloce(f)) and (r["fa"], r["cosa"], r.get("valore"), r["pc"])  # noqa: E731
+for detto, cosa, valore in (("Quanto spazio libero ho sul disco C?", "disco", "C"), ("quanto spazio libero c'è sul pc?", "disco", ""), ("quanti giga liberi ho?", "disco", ""), ("Jack, dimmi quanto spazio mi resta sul computer", "disco", ""),
+                            ("quanto spazio mi è rimasto sul disco D:?", "disco", "D"), ("quanta RAM ho?", "computer", "ram"), ("quanta memoria ram ha il computer", "computer", "ram"), ("che processore ho?", "computer", "processore"),
+                            ("che scheda video ho", "computer", "video"), ("che versione di Windows ho?", "computer", "sistema"), ("da quanto è acceso il pc?", "computer", "acceso"), ("che computer è questo?", "computer", ""),
+                            ("le caratteristiche del mio pc", "computer", "")):
+    chk(f"«{detto}»: lo dice il PC", VUOLE(detto) == ("sistema", cosa, valore, ""), VUOLE(detto))
+chk("«quanti GB di spazio ho ancora sul PC2»: quel PC", VUOLE("quanti GB di spazio ho ancora sul PC2") == ("sistema", "disco", "", "PC2"), VUOLE("quanti GB di spazio ho ancora sul PC2"))
+for detto in ("quanto spazio libero ho su Google Drive?", "quanto spazio ho sul telefono?", "quanto spazio c'è tra il divano e il muro?", "che computer mi consigli?", "quanta ram serve per i giochi?", "che processore ha l'iPhone 15?", "che pc compro?",
+              "quanto spazio occupa Photoshop?", "libera spazio sul disco", "quanto spazio libero ho nella valigia?", "che windows è meglio?", "da quanto?", "quanto spazio c'è?"):
+    chk(f"«{detto}»: ci pensa l'AI", not azioni_pc.veloce(detto), VUOLE(detto))
+chk("e se passa dall'AI, ha gli strumenti del computer", all(map(lavoro_pc.e_uso, ("Quanto spazio libero c'è sul disco C del mio computer nuovo?", "How much free disk space is left?", "Che processore monta?"))) and not lavoro_pc.e_uso("Un disco di Battisti"))
+for cosa, valore, dentro in (("disco", "", "liberi su"), ("computer", "ram", "Memoria (RAM): "), ("computer", "processore", "Processore: "), ("computer", "sistema", "Sistema: "), ("computer", "acceso", "Acceso da "), ("computer", "", "Processore: ")):
+    r = pc_strumenti.sistema(cosa, valore)
+    chk(f"davvero, su questo computer: {cosa} {valore}".rstrip(), dentro in r["testo"], r)
+import shutil as _sh  # noqa: E402
+liberi = _sh.disk_usage(impostazioni_pc._dischi()[0][1])
+chk("lo spazio e' quello vero", abs(pc_strumenti.sistema("disco")["dischi"][0]["tutti"] - liberi.total) < 1e6 and pc_strumenti.sistema("disco")["dischi"][0]["liberi"] >= liberi.free * 0.98)
+quanto = impostazioni_pc._byte
+chk("i numeri come li scrive il sistema", quanto(120.6 * 1024 ** 3) == "121 GB" and quanto(1.5 * 1024 ** 4) == "1,50 TB" if impostazioni_pc.WINDOWS else quanto(120.6e9) == "121 GB" and quanto(8e9) == "8 GB", quanto(120.6e9))
+chk("«ram», «cpu», «spazio» detti dall'AI", R._LETTURE["ram"] == ("computer", "ram") and R._LETTURE["spazio_libero"] == ("disco", "") and R._LETTURE["cpu"] == ("computer", "processore"))
+
+# ------------------------------------------------ prima di scrivere: la condizione si guarda, e «i non letti» sono solo quelli (prove della notte del 25/12/2026)
+from app import prima_di_scrivere  # noqa: E402
+
+
+class ConNonLetti(PC):
+    """Le chat coi messaggi non letti davanti al nome, come WhatsApp vero; aperte diventano lette."""
+
+    def __init__(s, non_letti=(), **k):
+        super().__init__(**k)
+        s.non_letti = dict(non_letti)
+
+    def leggi(s, testa=""):
+        vere = s.chat
+        s.chat = {(f"{s.non_letti[n]} messaggi non letti {n}" if s.non_letti.get(n) else n): m for n, m in vere.items()}
+        try:
+            return super().leggi(testa)
+        finally:
+            s.chat = vere
+
+    async def chiedi(s, utente, pc_id, azione, a=None, attesa=0):
+        if azione == "schermo_clicca_elemento" and (m := re.match(r"\d+ messaggi non letti (\w+)", str((a or {}).get("nome")))):
+            a = {**a, "nome": m[1]}
+            s.non_letti.pop(m[1], None)
+        return await super().chiedi(utente, pc_id, azione, a, attesa)
+
+
+SE = "se Mamma su WhatsApp mi ha chiesto se ho mangiato rispondile «sì, ho mangiato», se no non scriverle niente"
+MANDA = [("pc_messaggio", {"a": "Mamma", "testo": "sì, ho mangiato"})]
+pc = PC(); pc.chat["Mamma"] = [("", "la riunione è spostata a giovedì mattina")]
+r, giri, note = un_messaggio(SE, pc, risposte=[MANDA, "Mamma non ti ha chiesto se hai mangiato: l'ultimo messaggio parla della riunione. Non le ho scritto."])
+chk("«se mi ha chiesto…»: prima di mandare si legge la chat", not pc.inviati and not schede_viste and "NON ANCORA MANDATO" in note[-1] and "riunione è spostata" in note[-1], (pc.inviati, note[-1][:900]))
+chk("e la risposta lo racconta, senza note in fondo", r["reply"].startswith("Mamma non ti ha chiesto") and "Attenzione" not in r["reply"], r["reply"])
+pc = PC(); pc.chat["Mamma"] = [("", "hai mangiato?")]
+r, giri, note = un_messaggio(SE, pc, risposte=[MANDA, MANDA, "Le ho risposto: «sì, ho mangiato»."])
+chk("se la condizione e' vera, al secondo colpo parte", pc.inviati == [("Mamma", "sì, ho mangiato")] and len(schede_viste) == 1, (pc.inviati, note[-1][:600]))
+pc = PC(); pc.chat["Mamma"] = [("", "hai mangiato?")]
+r, giri, note = un_messaggio(SE, pc, risposte=[[("pc_apri", {"cosa": "whatsapp"})], MANDA, "Le ho risposto: «sì, ho mangiato»."])
+chk("se l'ha gia' guardata, non si rifa' due volte", pc.inviati == [("Mamma", "sì, ho mangiato")] and giri == 3, (pc.inviati, giri))
+chk("un messaggio che si vede nella chat non e' «non ho potuto controllarlo»", "MESSAGGIO MANDATO" in note[-1] and re.search(r"nella (?:chat|finestra) si vede", note[-1]) and "forse il messaggio non e' partito" not in note[-1], note[-1][-1500:])
+
+TUTTI = "su WhatsApp rispondi «ti richiamo dopo» a tutte le chat che hanno messaggi non letti"
+a = lambda chi: [("pc_messaggio", {"a": chi, "testo": "ti richiamo dopo"})]  # noqa: E731
+pc = ConNonLetti({"Marta": 2, "Luca": 1}, chat=("Mamma", "Marta", "Luca"))
+r, giri, note = un_messaggio(TUTTI, pc, risposte=[a("Mamma"), a("Marta"), a("Luca"), "Ho risposto a Marta e a Luca."])
+chk("«a tutte le chat coi messaggi non letti»: solo a loro", pc.inviati == [("Marta", "ti richiamo dopo"), ("Luca", "ti richiamo dopo")], (pc.inviati, note[1][:500]))
+chk("a chi non ne ha si dice perche', e chi sono gli altri", "«Mamma» non ha messaggi non letti" in note[1] and "Marta" in note[1] and "Luca" in note[1], note[1][:500])
+pc = ConNonLetti({"Marta": 2}, chat=("Mamma", "Marta"))
+r, giri, note = un_messaggio("leggimi i messaggi non letti su WhatsApp e poi scrivi a Mamma che arrivo", pc, risposte=[[("pc_messaggio", {"a": "Mamma", "testo": "arrivo"})], "Marta: «ciao». A Mamma ho scritto «arrivo»."])
+chk("la persona nominata riceve il suo messaggio anche se non ha non letti", pc.inviati == [("Mamma", "arrivo")], (pc.inviati, note[-1][:500]))
+for detto, si in (("se Mamma mi ha chiesto se ho mangiato rispondile sì", True), ("controlla se Luca ha risposto e se no scrivigli di nuovo", True), ("se non mi ha ancora risposto, scrivi a Marta", True), ("If mom asked where I am, tell her I'm home", True),
+                  ("if Luca hasn't replied, text him again", True), ("Si mamá me ha preguntado algo, respóndele", True), ("Si maman m'a demandé quelque chose, réponds-lui", True), ("Wenn Mama gefragt hat, schreib ihr ja", True),
+                  ("scrivi a Mamma e chiedile se ha mangiato", False), ("scrivi a Luca se viene stasera", False), ("dille che se vuole può passare", False), ("manda a Marta: fammi sapere se hai letto", False), ("Text mom if she wants pizza", False),
+                  ("scrivi a Marta e chiedile se Luca le ha risposto", False), ("digli che non so se ha scritto a tutti", False)):
+    chk(f"una condizione: {detto}", bool(prima_di_scrivere.condizione(detto)) is si, prima_di_scrivere.condizione(detto))
+
+for detto, parte, si in (("scrivi a Mamma: porta le chiavi, altrimenti restiamo fuori", "porta le chiavi, altrimenti restiamo fuori", False), ("Scrivi a Luca: vieni alle 8, se no parto senza di te", "Vieni alle 8, se no parto senza di te", False),
+                         ("Manda a Giulia: se il corriere ha mandato il pacco avvisami", "Se il corriere ha mandato il pacco, avvisami", False), ("Di' a mamma che la torta era buona e se papà ha detto qualcosa", "La torta era buona! Papà ha detto qualcosa?", False),
+                         ("Scrivi a Marta: ciao, se Paolo ti ha detto della cena confermami", "Ciao, se Paolo ti ha detto della cena confermami", False), ("Tell Marco to bring the keys, otherwise we're locked out", "Bring the keys, otherwise we're locked out", False),
+                         ("se non mi ha ancora risposto, scrivi a Marta", "Ciao Marta, non mi hai ancora risposto: ci sei?", True), ("scrivi a Marta se non mi ha ancora risposto", "Ciao Marta, ci sei?", True), (SE, "sì, ho mangiato", True),
+                         ("se Mamma è online scrivile ciao, se no chiamala", "ciao", True), ("Manda un messaggio su WhatsApp: se Luca mi ha scritto, rispondi ok", "ok", True), ("text Marta if she hasn't replied", "Hi, are you there?", True)):
+    chk(f"una condizione, o parole del messaggio: {detto}", bool(prima_di_scrivere.condizione(detto, parte)) is si, prima_di_scrivere.condizione(detto, parte))
+for detto, parte, si in ((TUTTI, "ti richiamo dopo", True), ("rispondi a chi mi ha scritto e non ho ancora letto", "arrivo", True), ("rispondi ai non letti", "arrivo", True), ("reply to all unread chats", "later", True),
+                         ("scrivi a mia moglie su WhatsApp che non ho ancora letto la mail del notaio", "Non ho ancora letto la mail del notaio", False), ("Scrivi alla prof che c'è un libro da leggere per lunedì", "C'è un libro da leggere per lunedì", False),
+                         ("scrivi a mia moglie che ho 30 messaggi non letti", "Ho 30 messaggi non letti", False)):
+    chk(f"solo a chi ha messaggi non letti: {detto}", prima_di_scrivere.solo_non_letti(detto, parte) is si)
+pc = PC()
+r, giri, note = un_messaggio("scrivi a Mamma: porta le chiavi, altrimenti restiamo fuori", pc, risposte=["non serve l'AI"])
+chk("«porta le chiavi, altrimenti restiamo fuori» parte subito", pc.inviati == [("Mamma", "porta le chiavi, altrimenti restiamo fuori")] and giri == 0, (pc.inviati, giri))
+pc = ConNonLetti({"Marta": 2}, chat=("Amore", "Marta"))
+r, giri, note = un_messaggio("scrivi a mia moglie su WhatsApp che non ho ancora letto la mail del notaio", pc, risposte=[[("pc_messaggio", {"a": "Amore", "testo": "Non ho ancora letto la mail del notaio"})], "Mandato."])
+chk("«non ho ancora letto la mail» e' il messaggio", pc.inviati == [("Amore", "Non ho ancora letto la mail del notaio")], (pc.inviati, note[-1][:500]))
+
+# ------------------------------------------------ la cortesia in fondo («Vuoi che faccia altro?») non e' un lavoro a meta', e un nome non e' una cosa (con un'AI vera, 25/12/2026)
+for detto, altro, permesso in (("Fatto e salvato. Vuoi che faccia altro con questo documento?", True, False), ("È sul desktop. Ti serve altro?", True, False), ("Done. Would you like me to do anything else?", True, False),
+                               ("Vuoi che cerchi in un'altra cartella?", False, True), ("Vuoi dire Marco Rossi o un altro?", False, False), ("Lo mando a Marco Rossi o a qualcun altro?", False, False), ("Scrivo a Marco Rossi o all'altro?", False, False),
+                               ("Vuoi che provi con un altro metodo?", False, True), ("Vuoi che cerchi qui o in un'altra cartella?", False, True), ("Vuoi che clicchi su Salva, come richiesto?", False, True),
+                               ("Posso procedere con il salvataggio, come mi hai chiesto?", False, True), ("Posso mandarlo, ma a chi?", False, False), ("Is there anything else I can do?", True, False), ("Vuoi che aggiunga altro alla lista?", True, False),
+                               ("Procedo con la ricerca?", False, True), ("A chi altro la mando?", False, False), ("Quale altro nome uso?", False, False)):
+    chk(f"offre altro, o chiede: {detto}", azioni_pc.offre_altro(detto) is altro and azioni_pc.chiede_permesso(detto) is permesso, (azioni_pc.offre_altro(detto), azioni_pc.chiede_permesso(detto)))
+for detto in ("Vuoi dire Marco Rossi o un altro?", "Marco Rossi o qualcun altro?", "Che cosa gli scrivo: che arrivi tardi o altro?", "Lo mando a Marco Rossi o a qualcun altro?"):
+    chk(f"sceglie l'utente: {detto}", azioni_pc.domanda_vera(detto))
+chk("«ti serve altro?» non e' una domanda da aspettare", not azioni_pc.domanda_vera("È sul desktop. Ti serve altro?") and azioni_pc.domanda_vera("A chi altro la mando?"))
 
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

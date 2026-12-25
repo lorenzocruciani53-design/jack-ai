@@ -17,7 +17,8 @@ import re
 import unicodedata
 from collections import Counter
 
-from .parole_pc import MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
+from . import avvisi, date_campo
+from .parole_pc import CARICA, CHIUDE, FORSE_LAVORA, LAVORA, MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
 
 MASSIMO_ELEMENTI = 60
 MASSIMO_DOPO = 35         # dopo un'azione l'elenco e' piu' corto
@@ -26,7 +27,6 @@ SENZA_EFFETTO = "SENZA EFFETTO"
 
 # Il server giudica il nome che scrive Jack, il PC quello vero del pulsante: le parole sono le stesse, in tutte le lingue (parole_pc).
 # PAGA vale nel browser di Jack; PAGA_PULSANTE nei programmi dell'utente: li' solo un pulsante che COMINCIA cosi'.
-NO_COOKIE = re.compile(r"(?i)\b(cookie|rifiut|accett|consent|reject|accept|preferenze)")  # Jack sta gia' rispondendo lui all'avviso
 
 # ------------------------------------------------------------------ il codice che gira nella pagina
 
@@ -71,7 +71,11 @@ _BASE_JS = r"""(() => {
     if (!h || dentro(el, h) || dentro(h, el)) return true;
     for (const l of el.labels || []) if (dentro(l, h)) return true;
     const p = su(el);
-    return !!(p && dentro(p, h) && !(h.closest && h.closest(SEL) && !dentro(h.closest(SEL), el)));
+    if (!p || !dentro(p, h)) return false;
+    // Il segnaposto sopra la casella lascia passare il clic; un riquadro davanti a tutto, messo nello stesso posto della pagina, no.
+    const c = coperchio(x, y);
+    if (c && !dentro(c, el) && (grande(c) || finestra(c))) return false;
+    return !(h.closest && h.closest(SEL) && !dentro(h.closest(SEL), el));
   };
   // Che cosa copre quel punto: il blocco piu' esterno che galleggia sopra la pagina.
   const coperchio = (x, y) => {
@@ -169,6 +173,16 @@ _BASE_JS = r"""(() => {
   // Il pulsante che Invio premerebbe da qui: quello che manda il modulo in cui si sta scrivendo.
   const preme = (a) => a.tagName !== "INPUT" || !a.form ? null : [...a.form.elements, ...a.form.querySelectorAll("input[type=image]")].find((e) => !e.disabled &&
     ((e.tagName === "BUTTON" && e.type === "submit") || (e.tagName === "INPUT" && ["submit", "image"].includes(e.type)))) || null;
+  // I campi che non sono testo qualunque: che cosa ci va, e tra quali limiti. Il browser lo dice nella sua lingua, e solo dopo aver premuto il pulsante.
+  const CHE_CI_VA = { date: "una data", "datetime-local": "data e ora", time: "un orario", month: "un mese" };
+  const gg = (x) => /^\d{4}-\d\d-\d\d/.test(x) ? x.slice(8, 10) + "/" + x.slice(5, 7) + "/" + x.slice(0, 4) : /^\d{4}-\d\d$/.test(x) ? x.slice(5) + "/" + x.slice(0, 4) : x.slice(0, 5);
+  const sbaglio = (el) => {
+    const v = el.validity || {}, data = CHE_CI_VA[el.type] && el.type !== "time";
+    if (v.valueMissing && !v.badInput) return "manca";
+    if (v.rangeUnderflow) return data ? "dev'essere dal " + gg(el.min) + " in poi" : "almeno " + el.min;
+    if (v.rangeOverflow) return data ? "dev'essere al massimo il " + gg(el.max) : "al massimo " + el.max;
+    return piano(el.validationMessage).slice(0, 80);
+  };
   const stato = (el, t) => {
     const s = [], a = (n) => attr(el, n).toLowerCase();
     if (t === "casella") s.push(el.indeterminate || a("aria-checked") === "mixed" ? "a meta'" : el.checked === true || a("aria-checked") === "true" ? "spuntata" : "non spuntata");
@@ -183,8 +197,9 @@ _BASE_JS = r"""(() => {
     if (el.readOnly && t === "campo di testo") s.push("non si scrive");
     const vuoto = "value" in el && !el.value && !["casella", "scelta", "pulsante"].includes(t);
     if (a("aria-invalid") === "true" || (el.matches && (() => { try { return el.matches(":user-invalid"); } catch { return false; } })()))
-      s.push("da correggere" + (el.validationMessage ? ": " + piano(el.validationMessage).slice(0, 80) : ""));
+      s.push("da correggere" + (el.validationMessage ? ": " + sbaglio(el) : ""));
     else if ((el.required || a("aria-required") === "true") && (vuoto || s.includes("non spuntata"))) s.push("obbligatorio");
+    if (el.tagName === "INPUT" && CHE_CI_VA[el.type]) s.push(CHE_CI_VA[el.type] + (el.min ? (el.type === "time" ? " dalle " : " dal ") + gg(el.min) : "") + (el.max ? (el.type === "time" ? " alle " : " al ") + gg(el.max) : ""));
     if (a("aria-current") && a("aria-current") !== "false") s.push("sei qui");
     return s.join(", ");
   };
@@ -206,6 +221,41 @@ _BASE_JS = r"""(() => {
     return i;
   };
   const vivo = (i) => { const r = (globalThis.__jackVivi || [])[i - parte], el = r && r.deref(); return el && el.isConnected ? el : null; };
+
+  // Il prezzo sta accanto al nome, in un'altra scritta: chi legge solo i nomi dei prodotti non sa quale costa meno. Si parte da ogni prezzo e si sale fino al
+  // primo riquadro che ha un link: e' la scheda di quel prodotto. Se i link sono tanti non e' una scheda, e il prezzo resta dov'e'.
+  const SOLDI = /[€$£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[€$£]|(?:EUR|CHF|euro)\b)|\b(?:EUR|CHF)\s?\d[\d.,]*/gi;
+  const soldi = (s) => (piano(s).match(SOLDI) || []).map((x) => x.replace(/[.,]+$/, ""));
+  const barrato = (el) => { for (let x = el, i = 0; x && i < 3; x = su(x), i++) if (x.matches("del,s,strike") || /line-through/.test(getComputedStyle(x).textDecorationLine)) return true; return false; };
+  const quantoCosta = (scelti) => {
+    const costa = new Map();
+    if (!document.body) return costa;
+    const suoi = new Set(scelti.filter((e) => (e.t === "link" || e.t === "pulsante") && e.n && !soldi(e.n).length).map((e) => e.el));
+    const giro = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = giro.nextNode(), quanti = 0; n && quanti < 160; n = giro.nextNode()) {
+      if (!/[€$£]|\b(?:EUR|CHF|euro)\b/i.test(n.data) || !n.parentElement || ["SCRIPT", "STYLE", "OPTION", "NOSCRIPT", "TEMPLATE"].includes(n.parentElement.tagName)) continue;
+      let p = n.parentElement, scritto = piano(n.data), quali = soldi(scritto);
+      for (let i = 0; !quali.length && p && i < 3 && (p.innerText || "").length <= 24; i++) { quali = soldi(scritto = piano(p.innerText)); if (!quali.length) p = su(p); }
+      // «Spedizione gratuita sopra i 50 euro» non e' il prezzo di niente: attorno a un prezzo ci sono al massimo due parole («a partire da»).
+      if (!quali.length || !p || !siVede(p) || scritto.replace(SOLDI, "").replace(/[^\p{L}]/gu, "").length > 18) continue;
+      quanti++;
+      const a = p.closest("a,button");
+      if (a && !suoi.has(a) && scelti.some((e) => e.el === a)) continue;   // e' gia' scritto nel nome del link
+      for (let x = p, i = 0; x && i < 8; x = su(x), i++) {
+        const link = suoi.has(x) ? [x] : [...x.querySelectorAll(SEL)].filter((y) => suoi.has(y));
+        if (!link.length) continue;
+        if (link.length > 8 || new Set(link.map((y) => y.href || y)).size > 3 || x === document.body || x.getBoundingClientRect().height > innerHeight * 0.8) break;
+        const chi = link.filter((y) => y.href).sort((b, c) => piano(c.innerText).length - piano(b.innerText).length)[0] || link[0];
+        let c = costa.get(chi);
+        if (c && c.x !== x && c.x.contains(x)) c = null;   // questo gli e' piu' vicino: l'altro era della scheda intera (la spedizione)
+        else if (c && c.x !== x) break;
+        if (!c) costa.set(chi, c = { x, ora: [], prima: [] });
+        c[barrato(n.parentElement) ? "prima" : "ora"].push(...quali);
+        break;
+      }
+    }
+    return costa;
+  };
 
   const elementi = (o) => {
     const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", fondo = cerca ? Infinity : H * 3, cima = cerca ? -Infinity : 0;
@@ -234,32 +284,49 @@ _BASE_JS = r"""(() => {
       if (el.querySelector(SEL) || (el.closest && el.closest(SEL)) || (el.tagName === "LABEL" && el.control)) continue;
       metti(el, "pulsante");
     }
-    let lista = scelti;
-    if (cerca) lista = scelti.filter((e) => senza(e.n).includes(cerca) || senza(valore(e.el, e.t)).includes(cerca));
-    // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'.
+    // Un pulsante dentro il suo link («<a><button>Prenota</button></a>»), o il pulsante vero dentro un componente: e' una cosa sola. Chiedere «quale dei due?» faceva girare a vuoto (24/12/2026).
+    const preme = new Map(scelti.filter((e) => e.n && (e.t === "link" || e.t === "pulsante")).map((e) => [e.el, e])), doppi = new Map();
+    for (const e of preme.values()) for (let x = su(e.el), i = 0; x && i < 8; x = su(x), i++) {
+      const sopra = preme.get(x);
+      if (sopra && sopra.n === e.n) { e.el.disabled ? doppi.set(sopra, e) : doppi.set(e, sopra); break; }
+    }
+    const unici = doppi.size ? scelti.filter((e) => !doppi.has(e)) : scelti, dentroA = new Map([...doppi].map(([via, resta]) => [resta.el, via.el]));
+    let lista = unici;
+    if (cerca) lista = unici.filter((e) => senza(e.n).includes(cerca) || senza(valore(e.el, e.t)).includes(cerca));
+    // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'. Le parole di pezzi diversi vanno staccate («CorsaTempo libero»).
+    const scritto = (x) => {
+      const giro = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), pezzi = [];
+      for (let q = giro.nextNode(), lungo = 0; q && lungo < 200; q = giro.nextNode()) {
+        const s = piano(q.data), p = q.parentElement;
+        if (s && p && !["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION"].includes(p.tagName) && siVede(p)) { pezzi.push(s); lungo += s.length + 1; }
+      }
+      return pezzi.join(" ");
+    };
     const gruppi = new Map();
-    for (const e of scelti) { const k = e.t + "|" + e.n; gruppi.has(k) ? gruppi.get(k).push(e) : gruppi.set(k, [e]); }
+    for (const e of unici) { const k = e.t + "|" + e.n; gruppi.has(k) ? gruppi.get(k).push(e) : gruppi.set(k, [e]); }
     const attivo = (() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })();
     // L'avviso o la finestrella che sta davanti a tutto: le sue cose vengono per prime.
     const DIALOGO = "dialog,[role=dialog],[role=alertdialog],[aria-modal=true]";
     const c = coperchio(W / 2, H / 2) || [...document.querySelectorAll("dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]")].find((d) => siVede(d));
     const avanti = c && (grande(c) || finestra(c)) ? c : null;
     const fuoco = avanti && (avanti.matches(DIALOGO) ? avanti : [...avanti.querySelectorAll(DIALOGO)].find((d) => siVede(d)));
-    const out = [];
+    const out = [], costa = quantoCosta(scelti);
     for (const e of lista) {
       const { el, b, r, t, n } = e, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const vista = r.top >= -2 && r.bottom <= H + 2 && r.left >= -2 && r.right <= W + 2;
-      const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo,
+      const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo || !!attivo && dentroA.get(el) === attivo,
                   x: cx, y: cy, w: r.width, h: r.height, vista };
       const uguali = gruppi.get(t + "|" + n);
-      if (uguali.length > 1 && uguali.length <= 80) {
+      if (uguali.length > 1 && uguali.length <= 80 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
         let scheda = null;
         for (let x = su(el), i = 0; x && i < 12; x = su(x), i++) { if (uguali.some((u) => u !== e && x.contains(u.el))) break; scheda = x; }
-        const s = scheda ? piano(scheda.innerText).replace(n, "").trim() : "";
+        const s = scheda ? piano(scritto(scheda).replace(n, "")) : "";
         if (s) v.g = s.slice(0, 70);
       }
+      const c = costa.get(el);
+      if (c) v.e = [[...new Set(c.ora)].slice(0, 3).join(" / "), c.prima.length ? "prima " + c.prima[0] : ""].filter(Boolean).join(", ");
       if (el.tagName === "SELECT") v.o = [...el.options].slice(0, 40).map((x) => piano(x.label || x.text)).filter(Boolean);
-      if (cerca && el.href && /^https?:/.test(el.href)) v.u = el.href.slice(0, 200);
+      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; }
       if (vista && !arriva(b, cx, cy)) { const c = coperchio(cx, cy); if (c && (grande(c) || finestra(c)) && !dentro(c, el)) v.sotto = 1; }
       out.push(v);
     }
@@ -270,7 +337,7 @@ _BASE_JS = r"""(() => {
       for (const x of out) if (dentro(q, vivo(x.i))) x.d = 1;
     }
     const avvisi = [...document.querySelectorAll("[role=alert],[role=status],[aria-live=assertive]")].filter(siVede).map((x) => piano(x.innerText).slice(0, 160)).filter((x) => x.length > 2).slice(0, 4);
-    return { titolo: document.title, url: location.href, caricando: document.readyState !== "complete", verifica: verifica(), elementi: out, davanti, avvisi,
+    return { titolo: document.title, url: location.href, parte, caricando: document.readyState !== "complete", verifica: verifica(), elementi: out, davanti, avvisi,
              tela: tela(), pdf: pdf(), y: Math.round(scrollY), alto: Math.round((document.scrollingElement || document.documentElement).scrollHeight), H, W };
   };
 
@@ -292,14 +359,18 @@ _BASE_JS = r"""(() => {
     if (!document.body) return "";
     const pezzi = [document.body.innerText || ""];
     ogni(document.body, (el) => { if (el.shadowRoot && siVede(el)) for (const f of el.shadowRoot.children) if (!["STYLE", "SCRIPT", "SLOT"].includes(f.tagName)) pezzi.push(f.innerText || ""); });
-    return pezzi.join("\n").replace(/[ \t\u00a0]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+    // Fra una cella e l'altra il browser mette un «tab»: buttarlo via attaccava la colonna di una riga al nome di quella dopo. Non dove il tab e' il rientro di un programma.
+    const codice = [...document.querySelectorAll("pre,textarea")].some((x) => (x.textContent || "").includes("\t"));
+    return pezzi.join("\n").replace(/\t/g, codice ? " " : " | ").replace(/[ \t\u00a0]+/g, " ").replace(/(?: \|)+ ?(?=\n|$)/g, "").replace(/\n\s*\n+/g, "\n").trim();
   };
   const righe = () => testo().slice(0, 60000).split("\n").map(piano).filter((r) => r.length > 1);
 
+  // Il sito sta lavorando: una rotellina, o un pezzo che si dichiara occupato.
+  const gira = () => [...document.querySelectorAll('[aria-busy="true"],progress:not([value]),[role="progressbar"]:not([aria-valuenow])')].slice(0, 40).some((x) => siVede(x));
   // Un attimo prima del gesto: da qui in poi si tiene conto di ogni cambiamento, anche degli avvisi che spariscono da soli.
   const sorveglia = () => {
     if (globalThis.__jackOcchio) globalThis.__jackOcchio.disconnect();
-    const s = globalThis.__jackS = { n: 0, figli: 0, ultimo: performance.now(), testi: [], righe: new Set(righe()), y: scrollY };
+    const s = globalThis.__jackS = { n: 0, figli: 0, ultimo: performance.now(), testi: [], righe: new Set(righe()), y: scrollY, gira: gira() };
     const o = globalThis.__jackOcchio = new MutationObserver((l) => {
       for (const m of l) {
         s.n++; if (m.type === "childList") s.figli++;
@@ -338,7 +409,7 @@ _BASE_JS = r"""(() => {
     const ora = righe(), insieme = new Set(ora), nuove = [...new Set(ora.filter((r) => !s.righe.has(r)))];
     const lampo = [...new Set(s.testi.flatMap((t) => t.split("\n")).map(piano))].filter((t) => t.length > 2 && !s.righe.has(t) && !insieme.has(t) && !nuove.some((r) => r.includes(t) || t.includes(r)));
     const andate = [...s.righe].filter((r) => !insieme.has(r)).length;
-    return { cambi: s.n, righe: nuove.slice(0, 14).map((r) => r.slice(0, 160)), lampo: lampo.slice(0, 3).map((r) => r.slice(0, 160)), andate, mosso: Math.round(scrollY - s.y) };
+    return { cambi: s.n, righe: nuove.slice(0, 14).map((r) => r.slice(0, 160)), lampo: lampo.slice(0, 3).map((r) => r.slice(0, 160)), andate, gira: !s.gira && gira(), mosso: Math.round(scrollY - s.y) };
   };
 
   const vai = (i) => {
@@ -386,8 +457,8 @@ _BASE_JS = r"""(() => {
     const t = tipo(a), b = preme(a);
     return { c: scrivibile(a), chiuso: a.tagName.includes("-") && !a.shadowRoot, p: a.type === "password", tipo: (a.type || "").toLowerCase(), t, n: nome(a, t), nomi: nomi(a), riquadro: a.tagName === "IFRAME",
              preme: b ? nomi(b) : [], lettera: !!b && [...a.form.elements].some((e) => e.tagName === "TEXTAREA" && siVede(e)),
-             v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), max: a.maxLength > 0 ? a.maxLength : 0,
-             errore: a.validationMessage ? piano(a.validationMessage).slice(0, 100) : "",
+             v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), coda: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(-300), max: a.maxLength > 0 ? a.maxLength : 0,
+             errore: a.validationMessage ? sbaglio(a) : "", dal: attr(a, "min"), al: attr(a, "max"),
              suggerisce: attr(a, "role") === "combobox" || !!attr(a, "aria-autocomplete") || !!attr(a, "aria-controls") || a.autocomplete === "off" || a.type === "search" };
   };
   const seleziona = () => {
@@ -395,11 +466,11 @@ _BASE_JS = r"""(() => {
     if (a.select) { try { a.select(); return true; } catch { } }
     document.execCommand("selectAll"); return true;
   };
-  // Il cursore dopo l'ultima lettera: quello che si scrive si aggiunge in fondo, non dove e' caduto il clic.
-  const infondo = () => {
+  // Il cursore dopo l'ultima lettera: quello che si scrive si aggiunge in fondo, non dove e' caduto il clic. Oppure in cima: una mail che ha gia' sotto la firma.
+  const infondo = (incima) => {
     const a = attivo(); if (!a) return false;
-    try { if ("value" in a) { a.setSelectionRange(a.value.length, a.value.length); return true; } } catch { return false; }
-    const s = getSelection(); s.selectAllChildren(a); s.collapseToEnd(); return true;
+    try { if ("value" in a) { const n = incima ? 0 : a.value.length; a.setSelectionRange(n, n); return true; } } catch { return false; }
+    const s = getSelection(); s.selectAllChildren(a); incima ? s.collapseToStart() : s.collapseToEnd(); return true;
   };
   // Date, orari, cursori e colori: non si battono a tastiera, si mettono come fa il calendario del browser.
   const imposta = (v) => {
@@ -428,9 +499,9 @@ _BASE_JS = r"""(() => {
   };
 
   // L'avviso dei cookie: si dice di no da soli, con la scelta che lascia meno tracce. Mai «Accetta»: se un «no» non c'e' si lascia li'.
-  const NO = /^(rifiut[ao]( tutt[oi]| tutti i cookie| i cookie| tutto e (chiudi|continua)| e (chiudi|continua)| (i cookie )?(non necessari|facoltativi|opzionali))?|non accett(o|are)|continua senza accettare|chiudi e (rifiuta|continua senza accettare)|(usa |accetta |consenti )?(solo|soltanto) (i )?(cookie )?(strettamente )?(essenziali|necessari|tecnici|indispensabili)( cookie)?|(usa|accetta|consenti) (solo )?(i )?(cookie )?(strettamente )?(essenziali|necessari|tecnici|indispensabili)|(no|no,) grazie|no thanks|no, thanks|(reject|decline|deny|refuse)( all)?( cookies)?|(accept |allow |use )?only (strictly )?(necessary|essential)( cookies)?|(accept|allow|use) (strictly )?(necessary|essential)( cookies)?( only)?|(strictly )?(necessary|essential)( cookies)? only|continue without accepting|(i )?do not accept)\W*$/i;
+  const NO = /^(?:@COOKIE_NO@)[\s.!»>→✕×]*$/i;
   const cookie = () => {
-    const parla = (e) => /cookie|consenso|consent|tracciament|privacy/i.test((e.innerText || "").slice(0, 3000));
+    const parla = (e) => /@PARLA_DI_COOKIE@/i.test((e.innerText || "").slice(0, 3000));
     const pulsanti = [];
     ogni(document, (el) => { if (el.matches("button,a,[role=button],input[type=button],input[type=submit]") && NO.test(piano(el.innerText || el.value || attr(el, "aria-label")))) pulsanti.push(el); });
     for (const p of pulsanti) {
@@ -448,18 +519,88 @@ _BASE_JS = r"""(() => {
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
   return { elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf };
-})()"""
+})()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
+
+
+# Una mail nuova ha gia' in fondo la firma, una risposta ha sotto il messaggio a cui si risponde: scrivendo «in fondo» il testo finiva sotto a tutti e due (25/12/2026).
+_CITAZIONE = (r"(?:^|\n)[ \t>]*(?:--+[ \t\u00a0]*(?:\n|$)|_{6,}|-{2,}[ \t]*(?:messaggio originale|messaggio inoltrato|original message|forwarded message|urspr[üu]ngliche nachricht|message d'origine|mensaje original|"
+              r"mensagem original)|(?:inviato da|sent from|envoy[ée] de|gesendet von|enviado d[eo]sde|enviado do) (?:i(?:phone|pad|l mio)|my|mon|meinem|mi|meu|outlook|samsung|android|gmail|mail)\b|"
+              r"(?:da|from|de|von):[ \t]*\S[^\n]{0,200}\n(?:[^\n]{0,300}\n){0,5}(?:oggetto|subject|objet|betreff|asunto|assunto):|"
+              r"(?:il|on|am|le|el|em)[ \t](?=[^\n]{0,60}\d)[^\n]{6,140}(?:ha scritto|wrote|schrieb|a [ée]crit|escribi[óo]|escreveu)[^\n]{0,80}:)")
+_VUOTA_SOPRA, _C_E_UNA_CITAZIONE = re.compile(r"^[ \t\u200b\u00a0]*\n\s*\S"), re.compile("(?i)" + _CITAZIONE)
+_POSTA = re.compile(r"(?i)e?-?mail|\bpost[ae]\b|outlook|\bolk\b|thunderbird|betterbird|evolution|geary|messag|nachricht|mensaje|mensagem|\bcorpo\b|\bbody\b|rispost|rispond|\brepl(?:y|ies)\b|antwort|r[ée]pon[ds]")
+
+
+def e_una_mail(*dove) -> bool:
+    """Il programma, la finestra, l'indirizzo della pagina o il nome del campo parlano di posta."""
+    return any(_POSTA.search(str(d or "")) for d in dove)
+
+
+_VOCE_NUOVA = re.compile(r"(?:[-*•·–—>◦‣▪☐☑✓✔]|\d{1,3}[.)]|[a-z]\)|\[.?\])[ \t]+\S")   # «- uova», «[ ] uova», «3. uova»: una riga sua
+_APRE_LA_FIRMA = re.compile(r"(?i)[-_–—=*]{2,}|(?:cordial|distint|un cordiale|un caro|cari |tanti |i miei |i più |saluti|a presto|a dopo|un abbraccio|un saluto|grazie|in fede|con stima|(?:best|kind|warm|many)\b|regards|sincerely|yours|thank|cheers|"
+                            r"(?:mit )?(?:freundlich|beste|viele|herzlich|liebe) |cordialement|bien |merci|saludos|un saludo|atentamente|gracias|atenciosamente|abraço|obrigad|inviat[oa] da|scarica |sent from|get outlook|von meinem|gesendet|envoyé|"
+                            r"enviado|obtener|télécharge)")
+_CHIAMA_QUALCUNO = re.compile(r"(?i)(?:ciao|gentil|egregi|spett|buon ?(?:giorno|di|sera|pomeriggio)|salve|car[oaie] |dear|hi\b|hello|hey|good (?:morning|afternoon|evening)|hallo|guten|sehr geehrt|lieber? \w+,|bonjour|bonsoir|salut\b|cher|hola|buen[oa]s|"
+                              r"estimad|querid|ol[áa]\b|bom dia|boa |prezad)")
+
+
+def _comincia_una_firma(riga: str) -> bool:
+    """La prima riga scritta dopo quella vuota: «Piero Serra», «Cordiali saluti», «Inviato da iPhone» si'; «Ciao Marta», «Ti aspetto alle 8», «- pane» e' gia' il messaggio (25/12/2026)."""
+    riga = riga.strip()
+    if _APRE_LA_FIRMA.match(riga):
+        return True
+    parole = re.findall(r"[^\W\d_][\w.'’&-]*", riga[:120])
+    return bool(parole) and len(parole) <= 7 and not _CHIAMA_QUALCUNO.match(riga) and not _VOCE_NUOVA.match(riga) and parole[0][0].isupper() and all(p[0].isupper() or len(p) < 4 for p in parole)
+
+
+def sotto_c_e_la_firma(testo, posta: bool = True) -> bool:
+    """Quello che c'e' gia' in un'area di testo e' solo una firma, o il messaggio a cui si risponde: quello che si scrive va sopra. Fuori dalla posta deve essere scritto chiaro («Inviato
+    da…», «ha scritto:»): anche un elenco puo' cominciare con una riga vuota."""
+    t = re.sub(r"\r\n?|[\x0b\u2028\u2029]", "\n", str(testo or ""))[:4000]
+    if posta and _VUOTA_SOPRA.match(t):
+        resto = t.strip()
+        return _comincia_una_firma(resto.split("\n", 1)[0]) and len(resto) <= 500 and resto.count("\n") <= 14 or bool(_C_E_UNA_CITAZIONE.search(t))
+    m = _C_E_UNA_CITAZIONE.search(t[:300])
+    return bool(m) and not t[:m.start()].strip()
+
+
+_VOCE_DI_ELENCO = re.compile(r"\s*(?:[-*•·–—>]|\d{1,3}[.)]|\[.?\])\s*\S")
+_SI_STACCA = re.compile(r"[^\W_]|[«\"“('‘¿¡]")
+_CONTINUA = re.compile(r"(?:e|ed|o|od|oppure|ma|con|per|che|perche'|perché|se|and|or|but|with|und|oder|mit|et|ou|mais|y|pero)\b")
+
+
+def staccato(testo: str, c_e: str, righe: bool = False) -> str:
+    """Quello che si aggiunge in fondo non si attacca all'ultima parola: «latte» e «uova» diventavano «latteuova» (25/12/2026). In un riquadro a piu' righe va a capo, in una riga sola ci
+    vuole uno spazio. Niente se lo stacco c'e' gia', se il testo comincia da se' con un segno, o se e' il seguito di un numero, di un indirizzo, di un percorso."""
+    if not testo or not c_e.strip() or c_e[-1:].isspace():
+        return testo
+    ultima, riga = c_e.split()[-1], c_e.rsplit("\n", 1)[-1]
+    voce = _VOCE_NUOVA.match(testo) or testo[:1] == riga.strip()[:1] and testo[:1] in "-*•·–—>◦‣▪☐☑" and _VOCE_DI_ELENCO.match(testo)   # «-uova» sotto a «-latte»
+    if voce and righe:   # «- latte» + «- uova» diventava «- latte- uova» (25/12/2026)
+        return "\n" + testo
+    if not voce and not _SI_STACCA.match(testo):
+        return testo
+    # «…comunico a tutti gli effetti di legge» + «la disdetta dal 31 gennaio.»: una frase lunga lasciata a meta' va avanti sulla stessa riga. «latte» + «uova» e' un elenco.
+    a_meta = _CONTINUA.match(testo) or testo[:1].islower() and len(riga) >= 60 and not _VOCE_DI_ELENCO.match(riga)
+    if righe and not (a_meta and ultima[-1:] not in ".!?:;"):
+        return "\n" + testo
+    if re.search(r"[/\\@=<>]", ultima) or testo[:1].isdigit() and not c_e.strip().count(" "):
+        return testo
+    if re.search(r"[^\W\d_][)\]»\"”'’]?$|[.!?;:,…]$", ultima):
+        return " " + testo
+    # «Cliente dal 2019» + «vuole la fattura», «120 €» + «consegna gratis»: dopo un numero una parola si stacca. «333» + «5550142», o un codice tutto attaccato, no.
+    return " " + testo if not testo[:1].isdigit() and (" " in c_e.strip() or " " in testo.strip()) and re.search(r"[\d%€$£°)\]»\"”'’]$", ultima) else testo
 
 
 def chiama(che: str, *argomenti) -> str:
     """Una funzione di _BASE_JS da eseguire nella pagina. Il segno /*jack:…*/ serve a riconoscerla (e alle prove)."""
-    return (f"/*jack:{che}*/(() => {{ const J = globalThis.__jack24 || (globalThis.__jack24 = {_BASE_JS}); "
+    return (f"/*jack:{che}*/(() => {{ const J = globalThis.__jack25 || (globalThis.__jack25 = {_BASE_JS}); "
             f"return J.{che}({', '.join(json.dumps(a, ensure_ascii=False) for a in argomenti)}); }})()")
 
 
 def su_questo(che: str, quale: str) -> str:
     """Come «chiama», ma su un pezzo di pagina dato dal browser («this»), per Runtime.callFunctionOn. quale: come si passa da quello all'elemento."""
-    return f"function() {{ const J = globalThis.__jack24 || (globalThis.__jack24 = {_BASE_JS}), el = {quale}; return el ? J.{che}(el) : null; }}"
+    return f"function() {{ const J = globalThis.__jack25 || (globalThis.__jack25 = {_BASE_JS}), el = {quale}; return el ? J.{che}(el) : null; }}"
 
 
 # ------------------------------------------------------------------ dall'elenco della pagina al testo per Jack
@@ -478,36 +619,210 @@ def piano(testo) -> str:
 def nome_pulito(nome) -> str:
     """Il nome come sta nell'elenco, anche se Jack ha copiato lo stato o le note che gli stanno accanto."""
     n = re.sub(r"\s*\[(password|cursore qui|nuovo)\]", "", " ".join(str(nome or "").split()))
-    n = re.sub(r"\s*\((contiene «.*?»|di: .*?|si sceglie tra: .*?)\)", "", n)
+    n = re.sub(r"\s+\((?:di: |costa (?:prima )?(?:[\d€$£]|EUR|CHF)|si sceglie tra: |contiene «).*$", "", re.sub(r"\s*→\s*https?://\S*\s*$", "", n))   # da li' in poi sono note
     n = re.sub(r"\s*\((?:(?:non )?spuntata|a meta'|(?:non )?scelta|aperta?|chiuso|aperto|spento|attivo|obbligatorio|sei qui|fermo|in riproduzione|"
-               r"non si scrive|da correggere|da -?[\d.]+ a -?[\d.]+)[^)]*\)\s*$", "", n)
+               r"non si scrive|da correggere|una data|data e ora|un orario|un mese|da -?[\d.]+ a -?[\d.]+)[^)]*\)\s*$", "", n)
     return n.replace("(senza nome)", "").strip()
+
+
+def si_sceglie(voci, dentro="") -> str:
+    """« (si sceglie tra: Latina, Terracina)»: le altre voci di un menu a tendina. "" = non ce ne sono."""
+    voci, dette, lungo = [v for v in voci or [] if v != dentro], [], 0
+    for v in voci:
+        lungo += len(v) + 2
+        if lungo > 220:
+            break
+        dette.append(v[:60])
+    return " (si sceglie tra: " + ", ".join(dette) + (f" e altre {len(voci) - len(dette)}" if len(voci) > len(dette) else "") + ")" if dette else ""
 
 
 def riga(numero: int, e: dict, nuovo: bool = False) -> str:
     r = f"{numero}. {e.get('t')}: {e.get('n') or '(senza nome)'}"
     if e.get("g"):
         r += f" (di: {e['g']})"
+    elif e.get("e"):
+        r += f" (costa {e['e']})"
     if e.get("s"):
         r += f" ({e['s']})"
     if e.get("v"):
         r += f" (contiene «{e['v']}»)"
-    voci = [v for v in e.get("o") or [] if v != e.get("v")]
-    if voci:
-        dette, lungo = [], 0
-        for v in voci:
-            lungo += len(v) + 2
-            if lungo > 220:
-                break
-            dette.append(v[:60])
-        r += " (si sceglie tra: " + ", ".join(dette) + (f" e altre {len(voci) - len(dette)}" if len(voci) > len(dette) else "") + ")"
+    r += si_sceglie(e.get("o"), e.get("v"))
     if e.get("u"):
         r += f" → {e['u']}"
     return r + (" [password]" if e.get("p") else "") + (" [cursore qui]" if e.get("c") else "") + (" [nuovo]" if nuovo else "")
 
 
+def _euro(testo: str) -> float | None:
+    """«1.299,00 €», «$1,299.00», «39,90»: quanto fa. Il prezzo di adesso, non quello di prima."""
+    m = re.search(r"\d[\d.,]*", testo.split("prima ")[0])
+    if not m:
+        return None
+    n = m[0].strip(".,")
+    if len(p := re.split(r"[.,]", n)) > 1 and len(p[-1]) != 3:
+        return float("".join(p[:-1]) + "." + p[-1])
+    return float("".join(p))
+
+
+def dal_meno_caro(elementi: list[dict], quanti: int = 5) -> str:
+    """I prodotti di una pagina in ordine di prezzo, a parole. "" = non e' un elenco di prodotti."""
+    con = {e["n"]: (q, e["e"]) for e in elementi if e.get("e") and e.get("n") and (q := _euro(e["e"])) is not None}
+    if len(con) < 3:
+        return ""
+    in_fila = sorted(con.items(), key=lambda x: x[1][0])
+    return ", ".join(f"«{n[:50]}» {testo}" for n, (_q, testo) in in_fila[:quanti])
+
+
+def dentro_ogni_prodotto(elementi: list[dict]) -> str:
+    """Cercando una taglia in un elenco di prodotti non si trova niente: sta nella pagina di ognuno, e un'AI piccola non ci pensa (24/12/2026)."""
+    fila = dal_meno_caro(elementi)
+    return (f"\n(Questa pagina e' un elenco di prodotti: taglie, colori, misure e disponibilita' stanno nella pagina di ciascuno. Aprila con pc_browser_clicca e guarda li', "
+            f"poi torna indietro e prova il successivo. Dal meno caro: {fila}.)") if fila else ""
+
+
 def firma(e: dict) -> tuple:
     return e.get("t"), e.get("n"), e.get("g") or ""
+
+
+# Come finisce l'indirizzo di un sito: una lista sola, per il server e per il PC. Prima erano tre diverse, e «scarpe-verdolini.shop» passava per un programma (24/12/2026).
+FINALI = ("com|org|net|info|biz|app|dev|io|ai|me|tv|co|shop|store|online|site|cloud|blog|travel|hotel|restaurant|pizza|studio|agency|news|eu|gov|edu|test|"
+          "it|sm|va|uk|ie|de|at|ch|fr|be|lu|nl|es|pt|gr|mt|pl|ro|bg|cz|sk|si|hr|ba|al|hu|dk|se|no|fi|ee|lv|lt|tr|ru|ua|us|ca|mx|br|ar|cl|au|nz|jp|cn|kr|il|ae|za")
+SITO = re.compile(rf"(?i)^(https?://|www\.|localhost\b)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.({FINALI})(:\d{{2,5}})?(/\S*)?$")
+
+_SI = re.compile(r"(?i)^\W*(?:s[iì]|yes|ok|true|vero|on|1|x|spuntat[ao]|spunta|attiv[ao]|attivat[ao]|acces[ao]|scelt[ao]|selezionat[ao]|checked|selected)\W*$")
+_NO = re.compile(r"(?i)^\W*(?:no|false|falso|off|0|non (?:spuntat|attiv|scelt|selezionat)\w*|spent[ao]|disattiv\w*|togli\w*|unchecked|unselected)\W*$")
+
+
+def si_o_no(testo) -> bool | None:
+    """«si'», «attiva», «no», «non spuntata»: quello che si vuole di una casella. None = e' un'altra cosa."""
+    return True if _SI.match(str(testo or "")) else False if _NO.match(str(testo or "")) else None
+
+
+def com_e_adesso(atteso, e: dict | None) -> bool | None:
+    """«Mi aspetto: spuntata», detto di una casella: non e' una scritta da cercare nella pagina, e' come sta lei. None = non parlava di questo. Prima si rispondeva «spuntata, che ti
+    aspettavi, NON si vede» proprio dopo averla spuntata, e la si toglieva di nuovo (24/12/2026)."""
+    voluto, ora = si_o_no(atteso), acceso(e or {})
+    return None if voluto is None or ora is None else voluto is ora
+
+
+def acceso(e: dict) -> bool | None:
+    """Una casella o una scelta com'e' adesso: True = spuntata (o scelta), False = no, None = non lo dice."""
+    stati = [s.strip() for s in str(e.get("s") or "").split(",")]
+    return True if any(s in ("spuntata", "scelta") for s in stati) else False if any(s in ("non spuntata", "non scelta") for s in stati) else None
+
+
+def stessa_meta(trovati: list[dict]) -> list[dict]:
+    """Due link «Corsa», in cima e in mezzo alla pagina, che portano allo stesso indirizzo: e' lo stesso, si prende quello che si vede. Chiedere «quale?» faceva
+    girare a vuoto un'AI piccola (24/12/2026)."""
+    if len(trovati) > 1 and trovati[0].get("va") and len({(piano(e.get("n")), e.get("va")) for e in trovati}) == 1:
+        return [next((e for e in trovati if e.get("vista") and not e.get("sotto")), trovati[0])]
+    return trovati
+
+
+def del_gruppo(trovati: list[dict], nome) -> list[dict]:
+    """Jack ha copiato anche di che cosa e' («Aggiungi al carrello (di: Lago 43)»): fra tanti uguali e' quello."""
+    m = re.search(r"\(di: (.{3,})", str(nome or ""))
+    detto = piano(m[1]) if m else ""
+    suoi = [e for e in trovati if e.get("g") and (detto.startswith(piano(e["g"])) or piano(e["g"]).startswith(detto.rstrip(" )")))] if detto else []
+    return suoi if len(suoi) == 1 else trovati
+
+
+_NON_UNA_PAGINA = re.compile(r"(?i)\b(?:carrello|cart|basket|accedi|login|log ?in|sign ?in|registrati|privacy|cookies?|termini|condizioni|facebook|instagram|twitter|youtube|tiktok|linkedin|whatsapp|"
+                             r"italiano|english|deutsch|français|español|create account|crea un'utenza|donate|dona|talk|discussione|edit|modifica|view history|cronologia)\b|^\W*(?:home|indietro|avanti|chiudi|x)?\W*$")
+
+
+_CERCA_QUI = re.compile(r"(?i)\b(?:cerca|ricerca|trova|search|find|suche|suchen|recherche|rechercher|chercher|buscar|busca|búsqueda|pesquis\w*|procurar|zoek\w*|sök|søg|søk|hae|szukaj|hledat|hľadať|keres\w*|"
+                        r"c[aă]ut\w*|ara|αναζήτηση|поиск|найти|пошук)\b|検索|搜索|搜尋|검색|بحث|חיפוש|खोज|ค้นหา")
+# L'indirizzo di una pagina di risultati: «?q=la+luna», «/search/scarpe». Le etichette della pubblicita' (utm_term) no.
+RISULTATI = re.compile(r"(?i)[?&](?!utm_)[\w\[\].-]{0,30}?(?:q|k|s|kw|nkw|query|search\w{0,8}|cerca\w{0,3}|ricerca|keywords?|term|testo?|text|titolo|title|parol[ae]|such\w{0,8}|busc\w{0,5}|recherche)(?:%5B\w{0,20}%5D|\[\w{0,20}\])?=[^&#]{2,}|"
+                       r"/(?:search|cerca|ricerca|suche|recherche|buscar|busca)/[^/?#]{2,}")
+
+
+def casella_cerca(dati: dict) -> tuple[str, str]:
+    """La casella di ricerca del sito e il suo pulsante: («Titolo, autore o argomento», «Cerca»). La dice il nome, o il pulsante che ha accanto. ("", "") = non c'e'."""
+    voci = dati.get("elementi") or []
+    for i, e in enumerate(voci):
+        nome = " ".join(str(e.get("n") or "").split())
+        if e.get("t") not in ("campo di testo", "area di testo") or e.get("p") or not nome or re.search(r"spento|non si scrive|una data|un orario|un mese", str(e.get("s") or "")):
+            continue
+        accanto = next((" ".join(str(x.get("n") or "").split()) for x in voci[i + 1:i + 3] if x.get("t") in ("pulsante", "link")), "")
+        tasto = accanto if len(accanto) <= 30 and _CERCA_QUI.search(accanto) else ""
+        if tasto or len(nome) <= 60 and _CERCA_QUI.search(nome):
+            return nome, tasto
+    return "", ""
+
+
+def cerca_quello(dati: dict, testo: str, vuole) -> str:
+    """Una pagina appena aperta: quello che vuole l'utente qui non c'e', e il sito ha la sua ricerca. Un'AI vera davanti alla casella «Titolo, autore o argomento» andava in «La tua tessera»
+    a cercare «Accedi» (24/12/2026)."""
+    vuole = " ".join(str(vuole or "").split())[:90]
+    if len(vuole) < 2 or RISULTATI.search(str(dati.get("url") or "")) or _di_fila(vuole) in _di_fila(str(testo or "")[:300_000]) or any(piano(vuole) in piano(e.get("n")) for e in dati.get("elementi") or []):
+        return ""
+    casella = casella_cerca(dati)[0]
+    return (f"\n(L'utente vuole «{vuole}», e in questa pagina non c'e'. Il sito ha la sua ricerca: pc_browser_scrivi con nome = «{casella}», testo = «{vuole}», invio = true. Quello che ci vuole fare, "
+            "come prenotarlo o comprarlo, sta poi nella pagina di quella cosa.)") if casella else ""
+
+
+def cercalo_li(dati: dict) -> str:
+    """La cosa che vuole non e' in questa pagina, ma il sito ha la sua ricerca: prima quella. Un'AI vera cercava «prenota» nella pagina iniziale di una biblioteca, e il titolo del
+    libro nella casella non l'ha piu' scritto (24/12/2026)."""
+    if RISULTATI.search(str(dati.get("url") or "")):
+        return ""
+    casella, tasto = casella_cerca(dati)
+    return (f"\n(Questo sito ha la sua ricerca: scrivi nella casella «{casella}» il nome della cosa che vuole l'utente (il titolo, il prodotto), con pc_browser_scrivi e invio = true"
+            + (f", o poi «{tasto}»" if tasto else "") + ". Quello che ci vuoi fare, come prenotarla o comprarla, sta nella pagina di quella cosa.)") if casella else ""
+
+
+def altre_pagine(dati: dict, parole=(), quante: int = 8, giuste: bool = False) -> str:
+    """Una cosa cercata in una pagina e non trovata puo' stare in un'altra dello stesso sito: si dice quali ci sono, prima quelle che c'entrano. Un'AI piccola
+    guardava solo la prima pagina, e rispondeva che il sito non ha le scarpe da corsa con «Corsa» li' davanti (24/12/2026). «giuste»: solo quelle che c'entrano."""
+    qui = str(dati.get("url") or "").split("#")[0].rstrip("/")
+    casa = re.sub(r"^https?://(?:www\.)?", "", qui).split("/")[0]
+    radici = [piano(p)[:max(4, len(p) - 2)] for p in parole if len(str(p)) > 3]
+    voci: dict[str, tuple] = {}
+    for e in dati.get("elementi") or []:
+        nome, dove = " ".join(str(e.get("n") or "").split()), str(e.get("va") or "").split("#")[0].rstrip("/")
+        if e.get("t") != "link" or not 2 <= len(nome) <= 40 or not dove or dove == qui or re.sub(r"^https?://(?:www\.)?", "", dove).split("/")[0] != casa or _NON_UNA_PAGINA.search(nome):
+            continue
+        voci.setdefault(dove, (not any(r in piano(nome) or r in piano(dove[len("https://") + len(casa):]) for r in radici), len(voci), nome))
+    if giuste or len(voci) > 40:   # un'enciclopedia, un giornale: di centinaia di pagine si nominano solo quelle che c'entrano
+        voci = {d: v for d, v in voci.items() if not v[0]}
+    if not voci:
+        return ""
+    in_fila = sorted(voci.values())[:quante]
+    return (f"\n(Questa e' una pagina sola del sito. Le altre: {', '.join(f'«{n}»' for _s, _i, n in in_fila)}. Prima di dire che una cosa non c'e' apri "
+            f"{'«' + in_fila[0][2] + '»' if not in_fila[0][0] else 'quella dove puo\' stare'} con pc_browser_clicca e guarda li'.)")
+
+
+# Di che cosa parla un riquadro che non ha chiesto nessuno: donazioni, newsletter, sconti, l'app, le notifiche, un sondaggio.
+_NON_RICHIESTO = re.compile(r"(?i)newsletter|iscri[vz]|abbonat|subscri|sign ?up|abonn|suscr[ií]|assine|inscrev|inscri[tr]|anmeld|подпис|підпис|"
+                            r"\bdon(?:a|at\w*|azion\w*|e|er|ez|ner|ar|aci[oó]n\w*|eer|eren)\b|spende|пожертв|寄付|捐|"
+                            r"scont[oi]|coupon|offert[ae] (?:special|esclusiv|lampo|per te|riservat|limitat|di benvenuto|del giorno)|promo|discount|\bsale\b|\bdeals?\b|rabatt|r[ée]duction|descuento|desconto|oferta (?:especial|exclusiva|limitada|del d[ií]a|do dia)|korting|zniżk|скидк|indirim|割引|折扣|[-−–] ?\d{1,2} ?%|\d ?% ?off|(?:get|save|ottieni|risparmia|sparen?|profitez|ahorra|economize)\b.{0,20}\d ?%|"
+                            r"scaric\w* (?:la |l['’]|la nostra |l['’]a)?app|\b(?:our|the|nostra|unsere|notre|nuestra|nosso) app\b|\bapp\b.{0,30}(?:gratis|free|download|scaric|install)|(?:download|get|install)\b.{0,20}\bapp\b|"
+                            r"notific|benachrichtig|уведомл|bildirim|powiadom|通知|sondaggi|survey|umfrage|enqu[êe]te|encuesta|pesquisa|feedback|anket|опрос|"
+                            r"pubblicit|advert|sponsor|werbung|publicit|anuncio|реклам|reklam|free trial|prova gratuita|gratis testen|essai gratuit")
+_TOGLIE_DI_MEZZO = re.compile(r"(?i)^(?:[x×✕✖⨯✗✘]|minimi[sz]e|minimizza|riduci|collapse|comprimi|nascondi|hide|dismiss|ausblenden|masquer|réduire|ocultar|minimizar|recolher)$")
+
+
+def da_chiudere(dati: dict, parole=(), gia=()) -> dict | None:
+    """Il pulsante che toglie di mezzo il riquadro che un sito mette davanti appena si apre: donazioni, newsletter, «scarica l'app», sconti. Una persona lo chiude senza pensarci; un'AI
+    vera davanti alle donazioni di Wikipedia ha cliccato sei volte una casella che nell'elenco non c'era piu', perche' il riquadro la copriva (24/12/2026). «Non ora» e «No, grazie»
+    valgono sempre; «Chiudi» e la X solo se il riquadro parla di cose cosi': una scheda di Trello o una foto si aprono davanti alla pagina, con la X, e sono quello che si cercava. Mai «OK»
+    o «Accetta». None = niente da togliere: non copre niente, chiede una password, o parla proprio di quello che vuole l'utente (parole)."""
+    tutti = dati.get("elementi") or []
+    suoi = [e for e in tutti if e.get("d")]
+    if not dati.get("davanti") or not suoi or not any(e.get("sotto") for e in tutti) or any(e.get("p") for e in suoi):
+        return None
+    detto = piano(" ".join([str(dati["davanti"]), *(str(e.get("n") or "") for e in suoi)]))
+    if any(len(p) > 3 and re.search(rf"(?<!\w){re.escape(piano(p)[:6])}", detto) for p in map(str, parole or ())):
+        return None
+    premono = [e for e in suoi if e.get("t") in ("pulsante", "link") and "spento" not in str(e.get("s") or "") and firma(e) not in gia]
+    si_puo = [lambda n: avvisi.NO.match(n)]
+    if _NON_RICHIESTO.search(detto):
+        si_puo += [lambda n: len(n) <= 40 and CHIUDE.search(n), lambda n: _TOGLIE_DI_MEZZO.match(n)]
+    for va in si_puo:
+        if e := next((e for e in premono if va(str(e.get("n") or "").strip())), None):
+            return e
+    return None
 
 
 def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIMO_ELEMENTI) -> tuple[list[dict], int]:
@@ -515,6 +830,8 @@ def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIM
     si lascia fuori; cio' che e' appena comparso c'e' sempre. Ritorna (elenco, quanti ne restano fuori)."""
     sopra = [e for e in elementi if not e.get("sotto")] or elementi
     sopra = sorted(sopra, key=lambda e: (not e.get("d"), not e.get("vista"), e.get("y", 0)))
+    visti: set = set()   # lo stesso link due volte (in cima e nel testo) si mostra una volta
+    sopra = [e for e in sopra if not e.get("va") or not e.get("n") or (chi := (e.get("t"), piano(e["n"]), e["va"])) not in visti and not visti.add(chi)]
     scelti = sopra[:massimo]
     if nuovi:
         presenti = {id(e) for e in scelti}
@@ -526,6 +843,20 @@ def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIM
 def _nomi(voci: list) -> str:
     unici = list(dict.fromkeys(str(v)[:60] for v in voci if str(v or "").strip()))
     return ", ".join(f"«{n}»" for n in unici[:MASSIMO_NUOVI]) + (f" e altri {len(unici) - MASSIMO_NUOVI}" if len(unici) > MASSIMO_NUOVI else "")
+
+
+_PUNTINI = re.compile(r"(?:…|\.{3})\W{0,3}$")
+
+
+def lavora(novita: dict, dati: dict, premuto: dict | None = None) -> tuple[str, float]:
+    """Dopo il gesto il sito sta ancora lavorando? (che cosa dice, quanti secondi vale la pena aspettarlo); "" = ha finito. Il pulsante premuto che si e' spento e una scritta coi
+    puntini bastano in ogni lingua."""
+    spento = bool(premuto) and any(e.get("i") == premuto.get("i") and "spento" in str(e.get("s") or "").split(", ") for e in dati.get("elementi") or [])
+    for r in novita.get("righe") or []:
+        puntini = bool(_PUNTINI.search(r))
+        if len(r) <= 80 and (LAVORA.search(r) or FORSE_LAVORA.search(r) and (spento or puntini) or spento and puntini):
+            return r, 12.0 if spento or not CARICA.search(r) else 4.0
+    return ("una rotellina che gira", 12.0 if spento else 2.0) if novita.get("gira") else ("", 0.0)
 
 
 def differenze(prima: dict | None, dopo: dict, novita: dict | None = None) -> list[str]:
@@ -581,17 +912,43 @@ def differenze(prima: dict | None, dopo: dict, novita: dict | None = None) -> li
     return out
 
 
+_UN_NUMERO = re.compile(r"\d(?:[\d.,'’\s]{0,24}\d)?")
+_NUMERI = re.compile(r"\d[\d.,'’\u00a0\u202f\u2009 ]{0,24}")
+
+
+def _righe_con(righe: list[str], cercato: str) -> list[int]:
+    """Le righe che parlano di quello che si cerca. Un numero vale comunque sia scritto: «20613» trova «20,613» e «20.613», e prima no (24/12/2026)."""
+    cifre = re.sub(r"\D", "", cercato) if _UN_NUMERO.fullmatch(cercato) else ""
+    if len(cifre) >= 4 and (lui := [i for i, r in enumerate(righe) for n in _NUMERI.findall(r)
+                                    if cifre in (re.sub(r"\D", "", n), re.sub(r"\D", "", re.sub(r"[.,]\d{1,2}\D*$", "", n)))]):   # anche coi centesimi: «1250» e' «1.250,00»
+        return list(dict.fromkeys(lui))
+    cercato = cercato.replace(" | ", " ")
+    return [i for i, r in enumerate(righe) if cercato in _di_fila(r)] or [i for i, r in enumerate(righe) if all(p in piano(r) for p in cercato.split())]
+
+
+def _di_fila(testo) -> str:
+    """Come «piano», senza le stanghette fra le colonne: «Totale 79,00 €» vale anche se nella pagina sono due celle."""
+    return piano(testo).replace(" | ", " ")
+
+
+def _intestazioni(righe: list[str]) -> list[int]:
+    """Per ogni riga, la prima della tabella dove sta: senza, «Ajax | 1.204 | 3.200» non dice quale colonna e' il prezzo. Fuori dalle tabelle, la riga stessa."""
+    prime: list[int] = []
+    for i, r in enumerate(righe):
+        prime.append(prime[-1] if i and " | " in f" {r}" and " | " in f" {righe[i - 1]}" else i)
+    return prime
+
+
 def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> str:
     """Il testo di una pagina (o di un PDF) come lo legge Jack: con «cerca» solo i punti che ne parlano, in tutto il testo; con
     «parte» il seguito di una pagina lunga."""
     cercato = piano(cerca)
     if cercato:
         righe = [r for r in testo.split("\n") if r.strip()]
-        colpite = [i for i, r in enumerate(righe) if cercato in piano(r)] or [
-            i for i, r in enumerate(righe) if all(p in piano(r) for p in cercato.split())]
-        if not colpite:
+        if not (colpite := _righe_con(righe, cercato)):
             return f"{testa}\nIn tutta la pagina non c'è scritto «{cerca}»."
-        tenute, pezzi, lungo = sorted({j for i in colpite for j in range(max(0, i - 2), min(len(righe), i + 4))}), [], 0
+        prime = _intestazioni(righe)
+        tenute, pezzi, lungo = sorted({j for i in colpite for j in (prime[i], *range(max(0, i - 2), min(len(righe), i + 4)))}), [], 0
         for n, j in enumerate(tenute):
             if n and j != tenute[n - 1] + 1:
                 pezzi.append("…")
@@ -612,6 +969,47 @@ def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> st
         return f"{testa}\nLa pagina ha {'una parte sola' if parti == 1 else f'{parti} parti'}: la {parte} non c'è."
     nota = f"\n… (parte {parte} di {parti}: il seguito con «parte» {parte + 1}, oppure «cerca» una parola)" if parte < parti else ""
     return f"{testa}\n{questa or '(non c’è testo da leggere: prova pc_browser_guarda)'}{nota}"
+
+
+ESTRATTO = 700            # caratteri: quanto si dice di una pagina appena aperta
+
+
+def estratto(testo: str, elementi: list[dict], parole=(), massimo: int = ESTRATTO) -> str:
+    """Che cosa c'e' scritto nella pagina, oltre ai pulsanti dell'elenco: prezzi, orari, la risposta a quello che l'utente vuole sapere (24/12/2026: con un'AI vera
+    Jack girava fra i pulsanti di un negozio senza sapere quanto costavano le scarpe). Prima le righe che parlano di «parole» (con le vicine), poi l'inizio.
+    Una riga per riga, col puntino davanti: « | » separa le colonne, come nelle tabelle dei programmi. Prima separava le righe, e «Sabaudia in prestito | Latina disponibile» e'
+    diventato «disponibile a Sabaudia»."""
+    nomi = {piano(e.get(k)) for e in elementi for k in ("n", "v") if e.get(k)}
+    costi = {piano(c) for e in elementi for c in re.split(r", prima |^prima | / ", e.get("e") or "") if c}
+    lunghi = [*sorted((n for n in nomi if len(n) > 2), key=len, reverse=True)[:80], *sorted(costi, key=len, reverse=True)[:80]]
+    righe, viste = [], set()
+
+    def gia_detta(p: str) -> bool:
+        """Una riga fatta solo di nomi di pulsanti e campi («Nome Cognome Avanti»): sono gia' nell'elenco."""
+        if len(p) > 200 or p in nomi:
+            return p in nomi
+        for n in lunghi:
+            p = p.replace(n, " ")
+        return not re.search(r"\w\w", p)
+
+    for r in (" ".join(r.split()) for r in str(testo or "")[:60_000].split("\n")):
+        p = piano(r)
+        if len(p) > 1 and p not in viste and not gia_detta(p):
+            viste.add(p)
+            righe.append(r)
+    if not righe:
+        return ""
+    radici = [re.compile(re.escape(p) if not p[0].isalnum() else rf"\b{re.escape(p)}\b" if p[0].isdigit() else rf"\b{re.escape(p[:max(4, len(p) - 2)])}")
+              for p in map(piano, parole) if p]
+    colpite = [i for i, r in enumerate(righe) if any(w.search(piano(r)) for w in radici)][:14]
+    tenute, lungo, prime = [], 0, _intestazioni(righe)
+    for i in dict.fromkeys([*(j for i in colpite for j in (prime[i], i, i + 1, i - 1)), *range(len(righe))]):
+        if 0 <= i < len(righe) and lungo < massimo:
+            tenute.append(i)
+            lungo += min(len(righe[i]), 220) + 3
+    tenute.sort()
+    pezzi = [("… " if n and i != tenute[n - 1] + 1 else "") + righe[i][:220] for n, i in enumerate(tenute)]
+    return "\n".join(f"· {p}" for p in pezzi) + (" …" if len(tenute) < len(righe) else "")
 
 
 _CODA = re.compile(r"(?:[\s.…:*›»>▾▼]|\s(?:(?:ctrl|alt|maiusc|shift|cmd|win)\s?+[+-]\s?+|[⌘⌥⇧⌃]\s?+\+?+\s?+)++\S{1,8}+|\sf\d{1,2}|\((?:obbligatorio|required)\))+$")
@@ -645,45 +1043,22 @@ def somiglianti(elementi: list[dict], voluto: str, quanti: int = 5) -> str:
 
 
 def si_trova(atteso: str, dati: dict, testo: str) -> bool:
-    cercato = piano(atteso)
-    return any(cercato in piano(x) for x in (dati.get("titolo"), dati.get("url"), testo, dati.get("davanti"),
+    cercato = _di_fila(atteso)
+    return any(cercato in _di_fila(x) for x in (dati.get("titolo"), dati.get("url"), testo, dati.get("davanti"),
                                              *(f"{e.get('n')} {e.get('v')}" for e in dati.get("elementi") or [])))
 
 
-# ------------------------------------------------------------------ date e orari, come li scrive una persona
+# ------------------------------------------------------------------ date, orari, cursori: come li scrive una persona
 
-_MESI = {n: i for i, n in enumerate(("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
-                                     "ottobre", "novembre", "dicembre"), 1)}
+def per_il_campo(tipo: str, testo: str, dal: str = "", al: str = "") -> tuple[str | None, str]:
+    """(il valore nell'unico modo in cui il browser lo prende, una nota da dire): «9 gennaio» in un campo data diventa 2027-01-09. (None, il perche') = no."""
+    if tipo in ("date", "datetime-local", "time", "month"):
+        return date_campo.nel_campo(tipo, testo, dal, al)
+    valore = _un_valore(tipo, piano(testo))
+    return valore, "" if valore else f"In questo campo va un valore del suo tipo: «{testo[:40]}» non si capisce."
 
 
-def per_il_campo(tipo: str, testo: str) -> str | None:
-    """«25/12/2026» in un campo data diventa 2026-12-25, l'unico modo in cui il browser lo prende. None = non si capisce."""
-    t = piano(testo)
-    ora = re.search(r"\b(\d{1,2})[:.](\d{2})\b(?!\s*[/-])", re.sub(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}", " ", t))
-    giorno = None
-    if m := re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", t):
-        giorno = (int(m[1]), int(m[2]), int(m[3]))
-    elif m := re.search(r"\b(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{4})\b", t):
-        giorno = (int(m[3]), int(m[2]), int(m[1]))
-    elif (m := re.search(r"\b(\d{1,2})\W?\s+([a-z]+)\s+(\d{4})\b", t)) and m[2] in _MESI:
-        giorno = (int(m[3]), _MESI[m[2]], int(m[1]))
-    if giorno and not (1 <= giorno[1] <= 12 and 1 <= giorno[2] <= 31):
-        return None
-    data, orario = f"{giorno[0]:04d}-{giorno[1]:02d}-{giorno[2]:02d}" if giorno else "", f"{int(ora[1]):02d}:{ora[2]}" if ora else ""
-    if tipo == "date":
-        return data or None
-    if tipo == "time":
-        return orario or None
-    if tipo == "datetime-local":
-        return f"{data}T{orario or '00:00'}" if data else None
-    if tipo == "month":
-        if m := re.search(r"\b(\d{4})-(\d{1,2})\b", t):
-            return f"{int(m[1]):04d}-{int(m[2]):02d}"
-        if m := re.search(r"\b(\d{1,2})[/.\- ](\d{4})\b", t):
-            return f"{int(m[2]):04d}-{int(m[1]):02d}"
-        if (m := re.search(r"\b([a-z]+)\s+(\d{4})\b", t)) and m[1] in _MESI:
-            return f"{int(m[2]):04d}-{_MESI[m[1]]:02d}"
-        return data[:7] or None
+def _un_valore(tipo: str, t: str) -> str | None:
     if tipo == "range":
         return m[0].replace(",", ".") if (m := re.search(r"-?\d+(?:[.,]\d+)?", t)) else None
     if tipo == "color":

@@ -128,6 +128,20 @@ ver("era" not in giudizio, "al server non arriva l'elenco di prima", giudizio)
 ricordo.finito()
 ver("- «Layout» → «Margini»" in ricordo.racconta(word("Layout")), "dal gesto controllato al ricordo")
 
+# --- una strada finita con un errore non e' una strada che funziona (24/12/2026: una prenotazione mai partita)
+SITO = {"finestra": "Trattoria", "url": "https://trattoria.example/prenota", "elementi": []}
+RIFIUTO = {**BENE, "detto": "si e' aperto qualcosa: «Please fill out this field.»"}
+chat("e1"); fai("scrivi", "Nome", "campo di testo", SITO); fai("scrivi", "Telefono", "campo di testo", SITO); fai("clicca", "Prenota", "pulsante", SITO, RIFIUTO); ricordo.finito()
+chat("e2"); ver(ricordo.racconta(SITO) == "", "il modulo rifiutato non si segna fra quelli riusciti", ricordo.racconta(SITO))
+chat("e3"); fai("scrivi", "Nome", "campo di testo", SITO); fai("clicca", "Prenota", "pulsante", SITO, RIFIUTO); fai("scrivi", "Telefono", "campo di testo", SITO)
+fai("clicca", "Prenota", "pulsante", SITO, {**BENE, "detto": "adesso sei su «Grazie»"}); ricordo.finito()
+chat("e4"); t = ricordo.racconta(SITO)
+ver("- riempi «Nome», «Telefono» → «Prenota»" in t and t.count("Prenota") == 1, "corretto e mandato: si segna la strada buona, senza il tentativo andato male", t)
+for detto in ("compila questo campo", "Il telefono è obbligatorio", "la pagina avvisa: «Veuillez remplir ce champ»", "«Errore: data non valida»", "Bitte füllen Sie dieses Feld aus", "Select an item: required"):
+    ver(ricordo._RIFIUTATO.search(detto), f"«{detto}» e' un rifiuto")
+for detto in ("adesso sei su «Riepilogo»", "comparsi «Compilazione automatica»", "«Nome» ora contiene «Mario»", "si legge in piu': «Prenotazione confermata»", "comparsi «Terrore a Roma», «Esci»"):
+    ver(not ricordo._RIFIUTATO.search(detto), f"«{detto}» no")
+
 # --- dentro una fila di gesti il ricordo non si perde
 import asyncio  # noqa: E402
 

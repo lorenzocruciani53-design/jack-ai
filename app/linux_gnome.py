@@ -27,7 +27,7 @@ from .mac import ErroreMac
 
 NOME = "jack@jack-ai"
 BUS, OGGETTO = "ai.jack.Scrivania", "/ai/jack/Scrivania"
-VERSIONE = 1   # da alzare a ogni modifica di CORPO: quella vecchia si cambia da sola, e vale dal prossimo accesso
+VERSIONE = 2   # da alzare a ogni modifica di CORPO: quella vecchia si cambia da sola, e vale dal prossimo accesso
 
 _NUOVA = """import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -130,6 +130,36 @@ class Scrivania {
         Main.overview?.visible && Main.overview.hide();
         Main.activateWindow(this._trova(d.numero));
         return {ok: true};
+    }
+
+    fai_area(d) {
+        const l = Main.layoutManager, ordine = l.monitors.map((_m, i) => i).sort((a, b) => (b === l.primaryIndex) - (a === l.primaryIndex));
+        const a = l.getWorkAreaForMonitor(d.schermo && ordine[d.schermo - 1] !== undefined ? ordine[d.schermo - 1] : Math.max(0, this._trova(d.numero).get_monitor()));
+        return {x: a.x, y: a.y, w: a.width, h: a.height};
+    }
+
+    fai_disponi(d) {
+        const f = this._trova(d.numero);
+        f.minimized && f.unminimize();
+        f.is_fullscreen() && f.unmake_fullscreen();
+        this._grande(f) && f.unmaximize(Meta.MaximizeFlags.BOTH);
+        f.move_resize_frame(true, d.x, d.y, d.w, d.h);
+        return {ok: true};
+    }
+
+    _grande(f) {
+        return f.is_maximized ? f.is_maximized() : f.get_maximized() !== 0;
+    }
+
+    fai_stato(d) {
+        const f = this._trova(d.numero);
+        if (d.che === 'icona')
+            f.minimize();
+        else if (d.che === 'schermo_intero')
+            f.maximize(Meta.MaximizeFlags.BOTH);
+        else if (d.che === 'normale')
+            this._grande(f) ? f.unmaximize(Meta.MaximizeFlags.BOTH) : f.unminimize();
+        return {ok: true, grande: Boolean(this._grande(f)), icona: Boolean(f.minimized)};
     }
 
     fai_chiudi(d) {
@@ -441,6 +471,45 @@ def metti_davanti(numero: int) -> bool:
             return True
         time.sleep(0.03)
     return False
+
+
+# ---- le finestre al loro posto (finestre_pc.py)
+
+DAL_PROSSIMO = ("Per mettere a posto le finestre ho appena aggiornato il mio pezzo dentro GNOME: vale dal prossimo accesso (esci e rientra una volta). Intanto l'utente puo' premere "
+                "Windows + freccia a sinistra o a destra.")
+
+
+def _sposta(fai: str, **dati) -> dict:
+    try:
+        return chiedi(fai, **dati)
+    except ErroreMac as exc:
+        if re.search(r"not a function|undefined", str(exc)):  # gira ancora il pezzo di un Jack di prima
+            raise ErroreMac(DAL_PROSSIMO) from exc
+        raise
+
+
+def area(numero: int, schermo: int = 0) -> tuple[int, int, int, int]:
+    a = _sposta("area", numero=int(numero), schermo=int(schermo or 0))
+    return a["x"], a["y"], a["w"], a["h"]
+
+
+def disponi(numero: int, zona: tuple[int, int, int, int]) -> None:
+    """Due volte: una finestra che era a tutto schermo la prima volta torna alla misura di prima."""
+    x, y, w, h = (int(v) for v in zona)
+    for _volta in (1, 2):
+        _sposta("disponi", numero=int(numero), x=x, y=y, w=w, h=h)
+        time.sleep(0.25)
+
+
+def stato_finestra(numero: int, che: str) -> bool:
+    fine = time.monotonic() + 1.5
+    while True:
+        r = _sposta("stato", numero=int(numero), che=che)
+        if {"schermo_intero": r["grande"], "icona": r["icona"], "normale": not r["grande"] and not r["icona"]}[che]:
+            return True
+        if time.monotonic() > fine:
+            return False
+        time.sleep(0.2)
 
 
 def chiudi(numero: int) -> bool:

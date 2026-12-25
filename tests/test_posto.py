@@ -13,7 +13,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_posto_"), JACK_SENZA_CORNICE="1")
 from PIL import Image  # noqa: E402
 
-from app import cornice, dove_app, elementi, mac, mano, pc_chiudi, pc_schermo, pc_strumenti as ps, posto, turno_schermo  # noqa: E402
+from app import cornice, dove_app, elementi, mac, mano, pc_chiudi, pc_guardia, pc_schermo, pc_strumenti as ps, posto, turno_schermo  # noqa: E402
 
 ok = True
 
@@ -25,7 +25,10 @@ def ver(c, n, extra=""):
 
 
 mano.WINDOWS = posto.WINDOWS = pc_schermo.WINDOWS = True
+classe_vera, nere = pc_chiudi._classe, {}   # le finestre qui sono finte: la loro classe non si chiede a Windows (e su Linux non c'e')
+pc_chiudi._classe = lambda h: nere.get(h) or "WindowsForms10"
 mac.SU_MAC = False
+pc_guardia.puntato = lambda *_a, **_k: []   # sotto il cursore VERO di questo computer puo' esserci di tutto: anche il campo di una password (24/12/2026)
 mano.RIPOSO, posto.RIPOSO_ALTROVE, posto.RIPOSO_JACK, posto.PRONTA, posto.SOPRA = 0.15, 0.3, 0.1, 0.2, 0.6
 dormi = time.sleep
 
@@ -178,6 +181,7 @@ posto._titolo = lambda n: S.titolo(n)
 posto._zona = lambda n: S.fin[n]["zona"] if n in S.fin else None
 posto._esiste = lambda n: n in S.fin
 posto._sua_domanda = lambda davanti, n: next((k for k, f in S.fin.items() if f["di"] == n), 0)
+posto.bloccata_da = lambda n: posto._sua_domanda(0, n)   # quella vera chiede a Windows, e su Linux Windows non c'e'
 posto._programma = lambda n: S.fin[n]["exe"] if n in S.fin else ""
 posto._mostra_scheda = mostra_scheda
 posto._scatta = lambda geo: posto._piccola(_foto_finta())
@@ -534,6 +538,116 @@ r = A("elementi")
 ver(r["ok"] and "Matita" in r["testo"] and "era «(2) WhatsApp" in r["testo"] and S.davanti == 3, "legge quella che ha davanti lui, dicendolo", r)
 r = A("elementi")
 ver(r["ok"] and "era «" not in r["testo"], "e da li' in poi e' quella", r)
+# una finestra che si apre da sola proprio in quel momento (24/12/2026: quella di WSL, e il gestionale sembrava sparito)
+da_capo("a")
+A("elementi")
+vero = posto.per_leggere
+posto.per_leggere = lambda: (vero(), S.apri(8, "C:\\Windows\\system32\\wsl.exe", [voce("Button", "Nuova scheda", 40, 10)]))[0]
+r = A("elementi")
+posto.per_leggere = vero
+ver(r["ok"] and "Nuova scheda" in r["testo"] and "era «(2) WhatsApp" in r["testo"] and "ancora aperta" in r["testo"], "comparsa mentre leggeva: dice qual era quella giusta e che c'e' ancora", r)
+S.fin.pop(8, None)
+S.davanti = 1
+
+# ------------------------------------------------------------------ una finestra che si apre e se ne va, una domanda, un pulsante spento (24/12/2026, con un'AI vera)
+WSL = "C:\\Windows\\system32\\wsl.exe"
+
+
+def passa_wsl():
+    """Il clic e' appena partito, e intanto si apre da sola la finestra di un aggiornamento."""
+    S.apri(8, WSL, [voce("Button", b, 40 + i * 40, 10) for i, b in enumerate(("Nuova scheda", "Chiudi", "Riduci", "Menu"))], "wsl.exe", 5)
+
+
+prova("una finestra di passaggio in mezzo a una fila di gesti")
+da_capo("a")
+A("elementi")
+clic = Pg.click
+Pg.click = lambda self, x, y, **k: (clic(self, x, y, **k), passa_wsl())
+r = A("clicca_elemento", nome="Cerca o avvia una nuova chat", serie="f1")
+Pg.click = clic
+ver(r["ok"] and S.davanti == 8, "si e' aperta sopra", r)
+S.fin.pop(8)
+S.davanti = 1
+r = A("clicca_elemento", nome="Invia", serie="f1")
+ver(r["ok"] and S.fatti[-1][:3] == ("clic", 1, "(2) WhatsApp - Google Chrome"), "se n'e' andata da sola: la fila continua dov'era", (r, S.fatti))
+da_capo("a")
+A("elementi")
+passa_wsl()
+A("elementi")
+S.fin.pop(8)
+S.davanti = 1
+fatti = len(S.fatti)
+r = A("premi_tasti", tasti="ctrl+a")
+ver(not r["ok"] and "Non ho toccato niente" in r["errore"] and len(S.fatti) == fatti, "i tasti senza un nome invece no: il cursore puo' essere altrove", r)
+da_capo("a")
+A("elementi")
+passa_wsl()
+A("elementi")
+S.davanti = 1
+r = A("clicca_elemento", nome="Invia")
+ver(not r["ok"] and "Non ho toccato niente" in r["errore"], "e se quella finestra c'e' ancora, decide Jack", r)
+
+prova("quello che cerca sta nella finestra di prima")
+da_capo("a")
+S.davanti = 3
+r = A("elementi")
+r = A("clicca_elemento", nome="Matita")
+S.apri(9, "Stampa", [voce("Text", "Quale stampante?", 40, 30), voce("Button", "Stampa", 40, 90), voce("Button", "Annulla", 140, 90), voce("Edit", "Pagine", 40, 60, "")], "mspaint.exe", 200, di=3)
+A("elementi")
+r = A("clicca_elemento", nome="Gomma")
+ver(not r["ok"] and "Gomma" in r["errore"], "in «Stampa» la gomma non c'e'", r)
+da_capo("a")
+S.davanti = 3
+A("elementi")
+S.apri(9, "Stampa", [voce("Text", "Quale stampante?", 40, 30), voce("Button", "Stampa", 40, 90), voce("Button", "Annulla", 140, 90), voce("Edit", "Pagine", 40, 60, "")], "mspaint.exe", 200, di=3)
+posto._POSTI["a"].finestra = 9   # l'ha aperta un suo tasto, e non l'ha ancora letta
+r = A("clicca_elemento", nome="Gomma")
+ver(not r["ok"] and "davanti adesso c'e' «Stampa», non piu' «Paint»" in r["errore"] and "«esc»" in r["errore"] and "pulsante: Annulla" in r["errore"], "dice quale c'e' davanti, come togliersela, e che cosa c'e' dentro", r)
+
+prova("la domanda non e' un pulsante")
+da_capo("a")
+DOMANDA = "fatture dicembre.csv esiste già.\nSostituirlo?"
+S.apri(9, "Conferma salvataggio", [voce("Text", DOMANDA, 200, 200), voce("Button", "Sì", 200, 300), voce("Button", "No", 300, 300, c=True)], "gestionale.exe", 90)
+A("elementi")
+fatti = len(S.fatti)
+r = A("clicca_elemento", numero=1, nome=DOMANDA)
+ver(not r["ok"] and "e' la domanda" in r["errore"] and "«Sì» o «No»" in r["errore"] and len(S.fatti) == fatti, "si risponde con «Sì» o «No»", r)
+r = A("clicca_elemento", nome="Sì")
+ver(r["ok"] and S.fatti[-1][0] == "clic", "e «Sì» si preme", (r, S.fatti[-1:]))
+da_capo("a")
+S.apri(9, "Avviso", [voce("Text", "Leggi tutti i dettagli dell'offerta", 200, 200), voce("Button", "OK", 200, 300), voce("Edit", "Nome", 200, 250, "")], "programma.exe", 90)
+A("elementi")
+r = A("clicca_elemento", nome="Leggi tutti i dettagli dell'offerta")
+ver(r["ok"], "una scritta in una finestra con altro dentro si clicca come prima", r)
+
+prova("i punti fuori dal foglio")
+da_capo("a")
+import app.disegno as disegno  # noqa: E402
+S.apri(9, "Senza titolo - Paint", [voce("Button", b, 230 + i * 30, 90) for i, b in enumerate(("Matita", "Gomma", "Riempi", "Testo", "Lente"))], "mspaint.exe", 230, zona=(200, 80, 1100, 700))
+vero_foglio, disegno.foglio = disegno.foglio, lambda h, z: (257, 191, 1021, 613)
+r = A("elementi")
+ver("Il foglio va da 257, 191" in r["testo"], "dice dov'e' il foglio", r)
+giu = []
+Pg.mouseDown, Pg.moveTo, Pg.mouseUp = (lambda self, x, y, **k: giu.append((x, y))), (lambda self, x, y, **k: None), (lambda self, **k: None)
+r = A("trascina", punti=[[100, 100], [250, 100], [250, 200], [100, 200], [100, 100]])
+ver(not r["ok"] and "NON DISEGNATO" in r["errore"] and "[[357,291],[507,291],[507,391],[357,391],[357,291]]" in r["errore"] and not giu, "dal desktop non si disegna: dice dov'e' il foglio, coi punti gia' spostati", (r, giu))
+r = A("trascina", punti=[[357, 291], [507, 291], [507, 391]])
+ver(r["ok"] and giu == [(357, 291)], "dentro si'", (r, giu))
+r = A("trascina", punti=[[230, 300], [230, 250]])
+ver(r["ok"] and len(giu) == 2, "e anche il cursore di lato, che sta fuori dal foglio", (r, giu))
+r = A("trascina", punti=[[50, 300], [50, 250]])
+ver(not r["ok"] and len(giu) == 2, "ma non due punti sul desktop", (r, giu))
+disegno.foglio = vero_foglio
+
+prova("spento, ma ce n'e' un altro acceso con lo stesso nome")
+da_capo("a")
+S.apri(9, "Senza titolo - Disegno", [voce("Button", "Matita", 30, 40), voce("Button", "Gomma", 60, 40), {**voce("Button", "Dimensione", 90, 40), "s": "spento"}, voce("Button", "Lente", 120, 40),
+                                     voce("Slider", "Dimensione", 30, 300, "2")], "disegno.exe", 90)
+A("elementi")
+r = A("scrivi_testo", numero=1, testo="30", sostituisci=True)
+ver(not r["ok"] and "e' pulsante, non un campo" in r["errore"] and "«Dimensione»" in r["errore"] and not S.fatti, "in un pulsante non si scrive: non lo preme, e dice quali campi ci sono", (r, S.fatti))
+r = A("clicca_elemento", numero=3, nome="Dimensione")
+ver(not r["ok"] and "Ce n'e' un altro acceso: cursore, numero 5, adesso «2»" in r["errore"] and "pc_scrivi_testo" in r["errore"], "dice qual e' quello giusto e come si cambia", r)
 
 # ------------------------------------------------------------------ Stop, Ferma, tempi
 prova("fermare una chat non ferma le altre")
@@ -657,6 +771,134 @@ ver(r["ok"] and S.fatti[-1][1] == 1, "il suo tocco non e' dell'utente, e la fine
 turno_schermo._scrivi({**turno_schermo._vuoto(), "chat": "x9", "nome": "Riordina le foto", "cosa": "Clicco", "adesso": True, "fino": time.time() + 50})
 r = A("clicca_elemento", nome="Invia", attesa_turno=0.3)
 ver(r["ok"], "un Jack morto a meta' di un gesto non blocca lo schermo", r)
+
+# --- una finestra nera (una manutenzione di Windows) si apre da sola mentre Jack clicca: non e' il suo programma, e non glielo ruba (24/12/2026)
+turno_schermo._scrivi(turno_schermo._vuoto())
+da_capo("a")
+PALESTRA = [{**voce("TabItem", "Iscritti", 60, 40), "si": True}, voce("TabItem", "Corsi", 160, 40), voce("TabItem", "Cassa", 260, 40), voce("Edit", "Cognome", 200, 90, ""), voce("Button", "Filtra", 400, 90)]
+S.apri(7, "FitLago - Gestione palestra", PALESTRA, "fitlago.exe")
+r = A("elementi")
+ver("Corsi" in (r.get("testo") or ""), "(legge il programma della palestra)", r)
+
+
+def si_apre_da_sola(titolo="C:\\Windows\\system32\\wsl.exe", classe="CASCADIA_HOSTING_WINDOW_CLASS", numero=8):
+    nere[numero] = classe
+    S.apri(numero, titolo, [voce("TabItem", titolo, 60, 20), voce("Button", "Close Tab", 100, 20)], "terminale.exe")
+
+
+vera_da_sola = posto._da_sola
+DEL_PROGRAMMA = set()   # le finestre nere aperte dal programma in cui Jack lavora, o da Jack: chi ha aperto chi lo dice Windows (posto._da_sola)
+posto._da_sola = lambda davanti, p: davanti not in DEL_PROGRAMMA
+clic_vero = Pg.click
+Pg.click = lambda self, x, y, **k: si_apre_da_sola()   # il clic si perde: davanti adesso c'e' lei
+r = A("clicca_elemento", nome="Corsi")
+Pg.click = clic_vero
+ver(r["ok"] and S.davanti == 7 and ("lasciata dietro" in r["testo"] or "fatto senza" in r["testo"]) and "Close Tab" not in r["testo"], "la finestra nera resta dietro, e si legge il suo programma", (S.davanti, r))
+si_apre_da_sola(numero=9)
+r = A("clicca_elemento", nome="Filtra")
+ver(r["ok"] and S.fatti[-1][1] == 7, "se si apre fra un gesto e l'altro, il clic va lo stesso nel suo programma", (S.fatti[-1:], r))
+S.apri(10, "Conferma", [voce("Text", "Vuoi salvare?", 300, 200), voce("Button", "Sì", 300, 260)], "fitlago.exe")
+r = A("elementi")
+ver("Vuoi salvare?" in (r.get("testo") or "") and S.davanti == 10, "una finestra che non e' nera resta davanti: puo' essere una domanda del programma", r)
+
+S.davanti = 7
+A("elementi")
+si_apre_da_sola(numero=11)
+r = A("elementi")
+ver("Corsi" in (r.get("testo") or "") and "Close Tab" not in r["testo"] and S.davanti == 7, "nemmeno quando legge: la finestra nera resta dietro", (S.davanti, r))
+S.davanti = 11
+S.utente()
+r = A("elementi")
+ver("Close Tab" in (r.get("testo") or ""), "se l'ha messa davanti l'utente si legge quella", r)
+
+# --- «Filtra» apre un .bat che fa una domanda: resta davanti e si legge. Prima finiva dietro, e «il clic non ha fatto niente» lo faceva premere due volte (24/12/2026)
+S.davanti, S.input = 7, 0
+da_capo("a")
+S.apri(7, "FitLago - Gestione palestra", PALESTRA, "fitlago.exe")
+A("elementi")
+
+
+def apre_un_bat(self, x, y, **k):
+    clic_vero(self, x, y, **k)
+    DEL_PROGRAMMA.add(12)
+    nere[12] = "ConsoleWindowClass"
+    S.apri(12, "Backup", [voce("Text", "Sovrascrivere la copia di ieri? (S/N)", 100, 100), voce("Button", "Chiudi", 1200, 10)], "cmd.exe")
+
+
+Pg.click = apre_un_bat
+r = A("clicca_elemento", nome="Filtra")
+Pg.click = clic_vero
+ver(r["ok"] and S.davanti == 12 and "(S/N)" in r["testo"] and "dietro" not in r["testo"] and "SENZA EFFETTO" not in r["testo"], "la finestra nera aperta dal programma e' il risultato del clic", (S.davanti, r))
+padri = {50: (4, "gestionale.exe"), 60: (50, "cmd.exe"), 4: (1, "explorer.exe"), 70: (80, "wsl.exe"), 80: (2, "svchost.exe"), 90: (81, "windowsterminal.exe"), 81: (2, "svchost.exe"), 91: (60, "conhost.exe"), 92: (70, "conhost.exe"),
+         99: (98, "cmd.exe")}
+nati = {**dict.fromkeys(padri, 100.0), 91: 200.0, 92: 200.0}
+cercato = lambda pid, nascosti=(): _vera_da_sola(pid, nascosti)  # noqa: E731
+
+
+def _vera_da_sola(pid, nascosti):
+    p = posto.Posto(7, "Gestionale")
+    p.quando = 199.0
+    da = {n: getattr(posto, n) for n in ("_processo", "_albero", "_nato")}
+    posto._processo, posto._albero, posto._nato = (lambda h: 50 if h == 7 else pid), (lambda: {k: v for k, v in padri.items() if k not in nascosti}), (lambda n: nati.get(n, 0.0))
+    try:
+        return vera_da_sola(8, p)
+    finally:
+        for n, v in da.items():
+            setattr(posto, n, v)
+
+
+ver(cercato(70), "chi ha aperto chi: da un servizio di Windows, e' venuta da sola")
+ver(not cercato(60) and not cercato(99), "dal programma in cui si lavora, o non si sa da chi: no")
+ver(cercato(90, {91}) and not cercato(90, {92}) and not cercato(90) and not cercato(90, {91, 92}), "nel Terminale di Windows: conta chi ha fatto nascere la finestra")
+foto_ = []
+_un_attimo = posto._albero
+padri_veri, padri_dopo = dict(padri), {k: v for k, v in padri.items() if k != 91}   # il comando del programma (91) e' durato un attimo, la finestra nera di Windows (92) c'e' ancora
+
+
+class Passa(dict):
+    def items(self):
+        foto_.append(1)
+        return (padri_veri if len(foto_) == 1 else padri_dopo).items()
+
+
+padri = Passa(padri_veri)
+ver(cercato(90) and len(foto_) == 2, "un altro programma lancia un comando in quel momento: si riguarda un attimo dopo, e conta la finestra che e' ancora li'", foto_)
+padri = padri_veri
+
+# --- «apri il prompt dei comandi»: l'ha chiesta l'utente, resta davanti
+da_capo("a")
+S.apri(7, "FitLago - Gestione palestra", PALESTRA, "fitlago.exe")
+A("elementi")
+import app.dove_app as _dove  # noqa: E402
+tenuti = {(m, n): getattr(m, n, None) for m, n in ((pc_schermo, "finestra_davanti"), (pc_schermo, "_finestre_di_adesso"), (pc_schermo.os, "startfile"), (_dove, "trova_app"), (_dove, "gia_aperta"), (_dove, "vai"))}
+pc_schermo.finestra_davanti, pc_schermo._finestre_di_adesso = (lambda: S.titolo(S.davanti)), (lambda: {n: S.titolo(n) for n in S.fin})
+_dove.trova_app, _dove.gia_aperta, _dove.vai = (lambda *_a, **_k: None), (lambda *_a, **_k: None), (lambda *_a, **_k: None)
+pc_schermo.os.startfile = lambda _p: si_apre_da_sola("Prompt dei comandi", "ConsoleWindowClass", 13)
+r = A("apri", cosa="cmd", comando_ok=True)
+ver(r["ok"] and S.davanti == 13 and "dietro" not in r["testo"], "e non si dice che si e' aperta da sola", (S.davanti, r))
+for (m, n), v in tenuti.items():
+    delattr(m, n) if v is None else setattr(m, n, v)
+S.apri(10, "Conferma", [voce("Text", "Vuoi salvare?", 300, 200)], "fitlago.exe")
+
+# --- «apri Corsi»: non e' un programma, e' una scheda della finestra che ha davanti
+del S.fin[10]
+S.davanti, S.input = 7, 0
+A("elementi")
+from app import dove_app  # noqa: E402
+veri = {(m, n): getattr(m, n, None) for m, n in ((pc_schermo, "finestra_davanti"), (pc_schermo.os, "startfile"), (dove_app, "trova_app"), (dove_app, "gia_aperta"), (dove_app, "vai"))}
+
+
+def non_c_e(cosa, *_a):
+    raise FileNotFoundError(2, "non trovato", cosa)
+
+
+pc_schermo.finestra_davanti, pc_schermo.os.startfile = (lambda: "FitLago - Gestione palestra"), non_c_e   # «Corsi» come programma non c'e' su nessun computer
+dove_app.trova_app, dove_app.gia_aperta, dove_app.vai = (lambda *_a, **_k: None), (lambda *_a, **_k: None), (lambda *_a, **_k: None)
+r = A("apri", cosa="Corsi")
+ver(r["ok"] and S.fatti[-1][0] == "clic" and abs(S.fatti[-1][3] - 160) <= 25, "«apri Corsi» clicca la scheda Corsi", (S.fatti[-1:], r))
+for (m, n), v in veri.items():
+    delattr(m, n) if v is None else setattr(m, n, v)
+pc_chiudi._classe = classe_vera
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

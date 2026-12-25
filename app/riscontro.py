@@ -18,7 +18,7 @@ import time
 import unicodedata
 from collections import Counter, OrderedDict
 
-from . import foto, insieme, ricordo
+from . import foto, insieme, pc_pagina, ricordo
 from .strato import mac
 
 GESTI = ("clicca", "clicca_elemento", "scrivi_testo", "premi_tasti", "scorri", "trascina")
@@ -247,6 +247,15 @@ def _cursore(dati: dict):
     return next(((e.get("t"), e.get("n"), e.get("x"), e.get("y")) for e in dati.get("elementi") or [] if e.get("c")), None)
 
 
+def _rifatte(nuove: list, sparite: list) -> set:
+    """«comparsi «Documenti»; spariti «Documenti»»: la stessa cosa detta di un altro tipo (la barra di «Salva con nome» lo fa), e un clic andato perso sembrava riuscito (24/12/2026).
+    Un campo comparso al posto di una scritta invece e' una novita': li' adesso si puo' scrivere."""
+    from . import elementi
+    pulito = lambda n: re.sub("[\u200e\u200f\u202a-\u202e]", "", n)  # noqa: E731
+    di_qua, di_la = ({pulito(n): t for t, n in voci if t not in elementi._CAMPI} for voci in (nuove, sparite))
+    return {n for voci in (nuove, sparite) for t, n in voci if t not in elementi._CAMPI and pulito(n) in di_qua.keys() & di_la.keys()}
+
+
 def _elenco(voci: list) -> str:
     nomi = list(dict.fromkeys(n[:50] for _t, n in voci))
     return ", ".join(f"«{n}»" for n in nomi[:MASSIMO_VOCI]) + (f" e altre {len(nomi) - MASSIMO_VOCI}" if len(nomi) > MASSIMO_VOCI else "")
@@ -269,6 +278,8 @@ def differenze(a: dict | None, b: dict | None) -> list[str] | None:
     for voce in [v for v in sb if v in sa and sa[v] != sb[v]][:3]:
         out.append(f"«{voce[1][:40]}» adesso e' {sb[voce]}" if sb[voce] else f"«{voce[1][:40]}» non e' piu' {sa[voce]}")
     nuove, sparite = list((vb - va).keys()), list((va - vb).keys())
+    if rifatte := _rifatte(nuove, sparite):   # si e' solo ridisegnato: se qualcosa e' cambiato davvero lo dice la foto
+        nuove, sparite = [v for v in nuove if v[1] not in rifatte], [v for v in sparite if v[1] not in rifatte]
     if nuove:
         out.append("comparsi " + _elenco(nuove))
     if sparite:
@@ -278,13 +289,30 @@ def differenze(a: dict | None, b: dict | None) -> list[str] | None:
     return out
 
 
+_NUMERO = re.compile(r"[-+]?\d[\d.,' ]*")
+_SEGNI = (r"[×*÷^+]", r"[×x*+\-−–÷/:^]")   # di un conto di sicuro; se la riga finisce con «=» anche quelli che altrove sono date, misure o intervalli
+
+
+def _presente(cercato: str, testo) -> bool:
+    """«cercato» si legge in «testo»? Un numero deve esserci intero («28» non e' in «2800»), scritto coi punti o senza («9716» = «9.716»), e non come pezzo di un
+    conto: «9716 × 28 =» sopra al display non vuol dire che il risultato e' 9716."""
+    t = _piano(testo)
+    if not t or not _NUMERO.fullmatch(cercato):
+        return bool(t) and cercato in t
+    cifre, segno = re.sub(r"\D", "", cercato), _SEGNI[t.endswith("=")]
+    for m in re.finditer(r"\d[\d.,' ]*\d|\d", t):
+        if re.sub(r"\D", "", m.group(0)) == cifre and not re.match(rf"\s*{segno}\s*\d", t[m.end():]) and not re.search(rf"\d\s*{segno}\s*$", t[:m.start()]):
+            return True
+    return False
+
+
 def _c_e(atteso: str, foto: tuple | None, dati: dict | None) -> bool:
     cercato = _piano(atteso)
-    if foto and cercato in _piano(foto[1]):
+    if foto and _presente(cercato, foto[1]):
         return True
-    if dati and cercato in _piano(dati.get("finestra")):
+    if dati and _presente(cercato, dati.get("finestra")):
         return True
-    return any(cercato in _piano(e.get("n")) or cercato in _piano(e.get("v")) for e in (dati or {}).get("elementi") or [])
+    return any(_presente(cercato, e.get("n")) or _presente(cercato, e.get("v")) for e in (dati or {}).get("elementi") or [])
 
 
 def _aspetta(atteso: str, foto: tuple | None, dati: dict | None) -> bool:
@@ -301,6 +329,16 @@ def _aspetta(atteso: str, foto: tuple | None, dati: dict | None) -> bool:
         except Exception:  # noqa: BLE001
             break
     return _scritte(atteso)
+
+
+def _era_gia(a: dict, prima_: dict | None, ora: dict | None) -> str:
+    """Ha cliccato «Matita», che era gia' in mano: «attivo» com'era. Non e' un gesto andato a vuoto (24/12/2026: in Paint la fila si fermava li', e l'AI girava in tondo). "" = no."""
+    voluto = _piano(a.get("nome"))
+    suo = lambda dati: [str(e.get("s") or "") for e in (dati or {}).get("elementi") or [] if voluto and _piano(e.get("n")) in (voluto, voluto[:80]) and e.get("t") != "Text"]  # noqa: E731
+    era, e_ora = suo(prima_), suo(ora)
+    if len(era) != 1 or era != e_ora:
+        return ""
+    return next((s for s in e_ora[0].split(", ") if s in ("attivo", "scelta", "aperta")), "")
 
 
 def _gia_cosi(nome: str, a: dict, dati: dict | None) -> bool:
@@ -347,6 +385,8 @@ def dopo(nome: str, a: dict) -> dict:
         if nome == "scorri":
             righe.append("non si e' mosso niente: sei gia' in fondo (o in cima), oppure questa parte non scorre. Non continuare a "
                          "scorrere da questo lato: usa «cerca», o scorri sopra un altro punto con x e y")
+        elif nome == "clicca_elemento" and not a.get("doppio") and not str(a.get("tasto") or "").lower().startswith("destr") and (com_e := _era_gia(a, era["dati"], ora["dati"])):
+            righe.append(f"«{str(a.get('nome'))[:50]}» era gia' {com_e}: va bene cosi', vai avanti")
         elif nome in _STRADE and not _gia_cosi(nome, a, ora["dati"]):
             a_vuoto = True
             righe.append("sullo schermo non e' cambiato niente: quasi sempre vuol dire che il gesto e' andato a vuoto. Se puo' aver "
@@ -363,11 +403,17 @@ def dopo(nome: str, a: dict) -> dict:
                          + ". Per sceglierne una: pc_clicca_elemento, solo «nome»")
     atteso, trovato = " ".join(str(a.get("mi_aspetto") or "").split())[:80], None
     if len(atteso) >= 2 and not a_vuoto:
-        trovato = _aspetta(atteso, ora["foto"], ora["dati"])
-        righe.append(f"«{atteso}» si vede, come ti aspettavi" if trovato else
+        suo = a.get("_elemento") or {}
+        adesso = [e for e in (ora["dati"] or {}).get("elementi") or [] if suo.get("t") == e.get("t") and suo.get("n") == e.get("n")]
+        trovato = len(adesso) == 1 and pc_pagina.com_e_adesso(atteso, adesso[0]) or _aspetta(atteso, ora["foto"], ora["dati"])
+        # Cliccata la riga della fattura 118 aspettandosi «118»: quel 118 era la riga stessa, si vedeva anche prima e non dice niente (24/12/2026)
+        cera = bool(trovato) and _c_e(atteso, None, era["dati"]) and not _presente(_piano(atteso), a.get("testo"))
+        righe.append(f"«{atteso}» si vede, ma si vedeva anche prima: non prova che il gesto abbia funzionato, conta quello che e' cambiato" if cera else
+                     f"«{atteso}» si vede, come ti aspettavi" if trovato else
                      f"«{atteso}», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo, e se sei nel posto "
                      "sbagliato torna indietro (esc) e prova un'altra strada")
-    return {"effetto": "ignoto" if muto and effetto == "niente" else effetto, "atteso": trovato, "a_vuoto": a_vuoto, "era": era["dati"],
+        trovato = None if cera else trovato
+    return {"effetto": "ignoto" if muto and effetto == "niente" else effetto, "atteso": trovato, "a_vuoto": a_vuoto, "era": era["dati"], "detto": ". ".join(righe),
             "nota": f"({SENZA_EFFETTO if a_vuoto else 'CONTROLLO'}: " + ". ".join(righe) + ".)" if righe else ""}
 
 
@@ -381,6 +427,7 @@ def aggiungi(nome: str, a: dict, testo: str) -> tuple[str, dict]:
         return testo, {}
     nota, era = esito.pop("nota"), esito.pop("era", None)
     ricordo.segna(nome, a, esito, era)
+    esito.pop("detto", None)
     if nota:
         prima_riga, _, resto = testo.partition("\n")
         testo = f"{prima_riga} {nota}" + (f"\n{resto}" if resto else "")

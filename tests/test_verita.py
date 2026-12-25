@@ -56,6 +56,12 @@ def stato_con(*passi):
 
 solo_ricerca = stato_con(("ricerca_web", "risultati " * 40))
 chk("solo una ricerca: «ho mandato la mail» e' falso", ai_router._azione_inventata(solo_ricerca, "Ho mandato la mail a Giulia."))
+RUBRICA = "Nella Rubrica Facile segna che Mario Verdolini adesso abita a Terni."
+for t in ("Ok, ho salvato: Mario Verdolini adesso abita a Terni.", "Ho segnato che Mario Verdolini adesso abita a Terni.", "Ho aggiornato la città di Mario Verdolini."):
+    chk(f"in un programma col suo nome, senza toccare niente: «{t}»", ai_router._azione_inventata({"user_message": RUBRICA, "chiesto": RUBRICA, "chieste": ai_router.cose_chieste(RUBRICA)}, t))
+for c, t in ((RUBRICA, "Non ho salvato niente: la rubrica non si apre."), ("Nella ricetta aggiungi il sale", "Ho aggiunto il sale: 5 g."), ("Aggiungi un paragrafo su Roma", "Ho aggiunto un paragrafo su Roma: la città…"),
+             ("Come si usa Excel?", "Ho aggiunto un esempio.")):
+    chk(f"questo invece va bene: «{t}»", not ai_router._azione_inventata({"user_message": c, "chiesto": c, "chieste": ai_router.cose_chieste(c)}, t))
 chk("una spinta sola per richiesta", not ai_router._azione_inventata(solo_ricerca, "Ho mandato la mail a Giulia."))
 mail_vera = stato_con(("posta_scrivi", "Mail inviata a giulia@esempio.it"))
 chk("mail mandata davvero: «ho mandato la mail» va bene", not ai_router._azione_inventata(mail_vera, "Ho mandato la mail a Giulia."))

@@ -9,6 +9,12 @@ function Segna($cosa, $dati) {
 }
 $voci = @{ 'Nuova partita' = @(120, 60, 300, 56); 'Carica partita' = @(120, 140, 300, 56); 'Opzioni' = @(120, 220, 300, 56); 'Invia richiesta' = @(40, 410, 210, 44); 'Paga ora' = @(300, 410, 170, 44) }
 $campi = @{ 'Giocatore' = 304; 'Codice' = 350 }
+$righe = @()   # con DISEGNA=elenco: una rubrica, con le righe che si scelgono
+if ($env:DISEGNA -eq 'elenco') {
+    $voci = @{ 'Nuovo' = @(20, 400, 130, 44); 'Modifica' = @(170, 400, 150, 44) }; $campi = @{}
+    $righe = @(@('Alba Serra', '333 5550118', 'Orvieto'), @('Anna Verdi', '333 5550126', 'Terni'), @('Anna Verdolini', '333 5550101', 'Viterbo'), @('Bruno Costa', '0761 555010', 'Viterbo'), @('Carla Longo', '333 5550133', 'Rieti'))
+}
+$script:scelta = -1
 $script:dentro = @{ 'Giocatore' = ''; 'Codice' = '' }
 $script:preso = ''
 $f = New-Object Windows.Forms.Form
@@ -19,6 +25,16 @@ $media = New-Object Drawing.Font 'Segoe UI', 14
 $piccola = New-Object Drawing.Font 'Segoe UI', 12
 $f.Add_Paint({
     $g = $_.Graphics
+    if ($righe.Count) {
+        $g.FillRectangle([Drawing.Brushes]::White, 10, 40, 520, 330); $g.FillRectangle([Drawing.Brushes]::Gainsboro, 11, 41, 518, 30)
+        $k = -1
+        foreach ($r in (, @('Nome', 'Telefono', 'Paese') + $righe)) {
+            $y = 43 + 30 * ($k + 1); $preso = $k -ge 0 -and $k -eq $script:scelta
+            if ($preso) { $g.FillRectangle([Drawing.Brushes]::DodgerBlue, 11, ($y - 2), 518, 30) }
+            for ($c = 0; $c -lt 3; $c++) { $g.DrawString($r[$c], $piccola, $(if ($preso) { [Drawing.Brushes]::White } else { [Drawing.Brushes]::Black }), (20, 220, 390)[$c], $y) }
+            $k++
+        }
+    }
     foreach ($v in $voci.Keys) {
         $q = $voci[$v]; $alta = $q[3] -gt 50
         $g.FillRectangle([Drawing.Brushes]::SteelBlue, $q[0], $q[1], $q[2], $q[3])
@@ -38,6 +54,9 @@ $f.Add_Paint({
 })
 $f.Add_MouseDown({
     $dove = $_
+    if ($righe.Count -and $dove.Y -ge 71 -and $dove.Y -lt 71 + 30 * $righe.Count -and $dove.X -ge 11 -and $dove.X -le 529) {
+        $script:scelta = [int][Math]::Floor(($dove.Y - 71) / 30); Segna 'riga' @{ v = $righe[$script:scelta][0] }
+    }
     $script:preso = "$($campi.Keys | Where-Object { $dove.X -ge 170 -and $dove.X -le 470 -and $dove.Y -ge $campi[$_] -and $dove.Y -le $campi[$_] + 30 })"
     $f.Invalidate()
     $quale = $voci.Keys | Where-Object { $q = $voci[$_]; $dove.X -ge $q[0] -and $dove.X -le $q[0] + $q[2] -and $dove.Y -ge $q[1] -and $dove.Y -le $q[1] + $q[3] }

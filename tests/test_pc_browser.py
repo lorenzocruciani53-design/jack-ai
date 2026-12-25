@@ -139,6 +139,7 @@ ver("duckduckgo.com/?q=voli+economici" in [c for c in comandi if c[0] == "Page.n
 ver(sum(1 for c in comandi if c[0] == "Target.createTarget") == 1, "la stessa mano riusa la sua finestra")
 
 # --- clicca: dentro la pagina, mai col cursore vero
+ELEMENTI[0]["v"] = "Roma"   # nella casella c'e' gia' qualcosa: con la casella vuota «Cerca» si prova qui sotto
 prima = len(comandi)
 e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
 mouse = [c for c in comandi[prima:] if c[0] == "Input.dispatchMouseEvent"]
@@ -162,6 +163,15 @@ e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"
 ver(e["riscontro"]["a_vuoto"] and "SENZA EFFETTO" in e["testo"], "nella pagina non si muove niente: il clic e' andato a vuoto", e)
 pagina["cambi"] = 1
 
+# --- «Cerca» con la casella vuota, in una pagina appena aperta (24/12/2026)
+ELEMENTI[0]["v"] = ""
+pc_browser.esegui("browser_apri", {"mano": 1, "url": "voli.example"})
+prima = len(comandi)
+e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
+ver(not e.get("ok") and "la casella «Cerca voli» e' ancora vuota" in e["errore"] and not any(c[0] == "Input.dispatchMouseEvent" for c in comandi[prima:]), "«Cerca» con la casella vuota: lo dice, e non preme", e)
+e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
+ver(e.get("ok") and any(c[0] == "Input.dispatchMouseEvent" for c in comandi[prima:]), "ripremuto: allora vuole proprio cosi'", e)
+
 # --- scrivi
 prima = len(comandi)
 e = pc_browser.esegui("browser_scrivi", {"mano": 1, "numero": 1, "nome": "Cerca voli", "testo": "Londra",
@@ -176,11 +186,18 @@ e = pc_browser.esegui("browser_scrivi", {"mano": 1, "testo": "segreta"})
 ver(not e.get("ok") and "password" in e["errore"] and not any(c[0] == "Input.insertText" for c in comandi[prima:]),
     "nelle password non scrive mai")
 pagina["password"] = False
+ELEMENTI[2]["va"] = "https://voli.example/offerte"
+pc_browser.esegui("browser_elementi", {"mano": 1})
+prima = len(comandi)
+e = pc_browser.esegui("browser_scrivi", {"mano": 1, "numero": 3, "nome": "Offerte", "testo": "Londra"})
+ver(not e.get("ok") and "è un link, non un campo" in e["errore"] and "1. «Cerca voli»" in e["errore"] and not any(c[0].startswith("Input.") for c in comandi[prima:]),
+    "un testo da scrivere in un link: non si clicca (cambierebbe pagina, e il modulo andrebbe perso) e si dicono i campi", e)
+ELEMENTI[2].pop("va")
 
 # --- leggi, cerca, tasti, scorri
 ver("39 €" in pc_browser.esegui("browser_leggi", {"mano": 1})["testo"], "legge il testo della pagina")
 e = pc_browser.esegui("browser_elementi", {"mano": 1, "cerca": "offerte"})
-ver("1. link: Offerte" in e["testo"], "cerca tra gli elementi", e)
+ver("3. link: Offerte" in e["testo"] and "1. " not in e["testo"], "cerca tra gli elementi: col numero che ha nell'elenco intero", e)
 ver(pc_browser.esegui("browser_tasti", {"mano": 1, "tasti": "esc"}).get("ok"), "tasti")
 e = pc_browser.esegui("browser_tasti", {"mano": 1, "tasti": "ctrl+boh"})
 ver(not e.get("ok") and "non previsto" in e["errore"], "tasto strano: errore chiaro", e)
@@ -343,6 +360,9 @@ r = srv("pc_browser_clicca", {"mano": 2, "numero": 5, "nome": "pulsante: Procedi
 ver(r.startswith("NON CLICCATO") and not chieste, "il pulsante che paga non si clicca mai", r)
 r = srv("pc_browser_clicca", {"numero": 3, "nome": "Acquista ora"})
 ver(r.startswith("NON CLICCATO") and not chieste, "neanche «Acquista ora»")
+srv("pc_browser_scrivi", {"mano": 1, "numero": 4, "nome": "Il testo della pagina", "testo": "Titolo", "in_cima": True})
+ver(chieste and chieste[-1][0] == "browser_scrivi" and chieste[-1][1].get("in_cima") is True, "«aggiungi un titolo»: che va in cima arriva fino al browser (25/12/2026)", chieste)
+chieste.clear()
 srv("pc_browser_scrivi", {"mano": 1, "numero": 4, "nome": "area di testo: Messaggio", "testo": "Ciao Marco"})
 ver(chieste[-1][0] == "browser_scrivi" and chieste[-1][1]["nome"] == "Messaggio" and not consensi,
     "scrivere soltanto non chiede conferma (e toglie «area di testo:»)", chieste[-1])
@@ -402,6 +422,82 @@ ver(ai_router._mano_libera(chiamata(5, "pc_browser_clicca", mano=4, numero=1, no
     and ai_router._mano_libera(chiamata(8, "pc_browser_scrivi", mano=4, testo="", file="C:/cv.pdf")) == ""
     and ai_router._mano_libera(chiamata(7, "pc_clicca", x=1, y=1)) == "", "invii, file e mouse vero: uno alla volta")
 ai_router._esegui_chiamata = vera
+
+# --- link uguali, nomi copiati, le altre pagine del sito
+L = lambda n, va, **a: {"n": n, "va": va, "h": 20, "t": "link", **a}  # noqa: E731
+casa = "https://sport.example/"
+due = [L("Corsa", casa + "corsa", sotto=True), L("Corsa", casa + "corsa", vista=True)]
+ver(pc_pagina.stessa_meta(due) == [due[1]] and len(pc_pagina.stessa_meta([due[0], L("Corsa", casa + "corsa-donna")])) == 2, "due link uguali per lo stesso posto sono uno, per posti diversi no")
+carte = [{"n": "Aggiungi al carrello", "t": "pulsante", "h": 31, "vista": True, "g": g} for g in ("Lago 43 Tempo libero", "Bosco 41 Trekking", "Bosco 41")]
+ver(pc_pagina.del_gruppo(carte, "Aggiungi al carrello (di: Lago 43 Tempo libero € 59)") == [carte[0]] and pc_pagina.del_gruppo(carte, "Aggiungi al carrello") == carte
+    and pc_pagina.del_gruppo(carte, "Aggiungi al carrello (di: Bosco 41 Trekking)") != [carte[0]], "«(di: …)» dice di quale prodotto", pc_pagina.del_gruppo(carte, "Aggiungi al carrello (di: Bosco 41 Trekking)"))
+ver(len(pc_pagina.ordina(carte)[0]) == 3 and len(pc_pagina.ordina(due)[0]) == 1, "tre pulsanti uguali restano tre (contano i link per lo stesso posto, non le misure)", pc_pagina.ordina(carte))
+nomi = {"Aggiungi al carrello (di: Lago 43": "Aggiungi al carrello", "Corsa → https://sport.example/corsa": "Corsa", "Vento 2 (costa 39,90 €)": "Vento 2", "Mario (rossi)": "Mario (rossi)", "Offerte (di Natale)": "Offerte (di Natale)"}
+ver(all(pc_pagina.nome_pulito(k) == v for k, v in nomi.items()), "un nome copiato con le note di Jack torna quello vero", {k: pc_pagina.nome_pulito(k) for k in nomi})
+sito = {"url": casa, "elementi": [L("Home", casa), L("Trekking", casa + "trekking"), L("Corsa", casa + "corsa"), L("Carrello", casa + "carrello"), L("Facebook", "https://facebook.com/x"), L("Uomo", "https://altro.example/u")]}
+r = pc_pagina.altre_pagine(sito, ["scarpe", "corsa"])
+ver("Le altre: «Corsa», «Trekking»." in r and "apri «Corsa»" in r, "le altre pagine del sito, prima quella che c'entra", r)
+ver(pc_pagina.altre_pagine({"url": casa, "elementi": [L("Home", casa), L("Privacy", casa + "privacy")]}, ["corsa"]) == "", "se non ce ne sono non dice niente")
+ver(pc_pagina.altre_pagine(sito, ["prenota"], giuste=True) == "" and "«Corsa»" in pc_pagina.altre_pagine(sito, ["corsa"], giuste=True) and "Trekking" not in pc_pagina.altre_pagine(sito, ["corsa"], giuste=True),
+    "quando il sito ha la sua ricerca si nominano solo le pagine che c'entrano")
+C, T = (lambda n, s="", **a: {"n": n, "t": "campo di testo", "s": s, **a}), (lambda n: {"n": n, "t": "pulsante", "s": ""})  # noqa: E731
+for nome, voci, atteso in (("il nome lo dice", [L("Home", casa), C("Cerca prodotti")], ("Cerca prodotti", "")), ("lo dice il pulsante accanto", [C("Titolo, autore o argomento"), T("Cerca")], ("Titolo, autore o argomento", "Cerca")),
+                           ("in un'altra lingua", [C("Search Amazon.it"), T("Go")], ("Search Amazon.it", "")), ("in giapponese", [C("商品を検索")], ("商品を検索", "")), ("un modulo non e' una ricerca", [C("Nome"), C("Email"), T("Invia")], ("", "")),
+                           ("una data no", [C("Quando", "una data"), T("Cerca")], ("", "")), ("spenta no", [C("Cerca", "spento")], ("", "")), ("«ricercatore» no", [C("Nome del ricercatore")], ("", ""))):
+    ver(pc_pagina.casella_cerca({"elementi": voci}) == atteso, f"la casella di ricerca: {nome}", pc_pagina.casella_cerca({"elementi": voci}))
+for url, si in (("https://x.example/?q=la+luna", True), ("https://x.example/s?k=scarpe&ref=nb", True), ("https://x.example/search/scarpe", True), ("https://x.example/cerca?titolo=La%20luna", True), ("https://x.example/ricerca?testo=gatti", True),
+                ("https://x.example/", False), ("https://x.example/?utm_term=scarpe", False), ("https://x.example/libro?id=12", False), ("https://x.example/?q=", False), ("https://x.example/search", False), ("https://x.example/ordine?task=3", False)):
+    ver(bool(pc_pagina.RISULTATI.search(url)) == si, f"{'una' if si else 'non e una'} pagina di risultati: {url}")
+ver(pc_pagina.cercalo_li({"url": "https://x.example/?q=la+luna", "elementi": [C("Cerca")]}) == "", "nei risultati non si dice di cercare un'altra volta")
+BIB = {"url": "https://x.example/", "elementi": [L("Catalogo", casa), C("Titolo, autore o argomento"), T("Cerca")]}
+ver("testo = «La luna e i falò»" in pc_pagina.cerca_quello(BIB, "Più di 40.000 libri", "La luna e i falò") and pc_pagina.cerca_quello(BIB, "In evidenza: la LUNA e i falo'", "La luna e i falò") == ""
+    and pc_pagina.cerca_quello(BIB, "Benvenuti", "") == "" and pc_pagina.cerca_quello({**BIB, "url": "https://x.example/?q=luna"}, "Nessun risultato", "La luna e i falò") == ""
+    and pc_pagina.cerca_quello({**BIB, "elementi": [L("Catalogo", casa)]}, "Benvenuti", "La luna e i falò") == "", "quello che vuole non e' nella pagina: la casella dove scriverlo", pc_pagina.cerca_quello(BIB, "In evidenza: la LUNA e i falo'", "La luna e i falò"))
+ver(pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, True) and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, False)
+    and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "non spuntata"}, True) and not pc_browser._gia_cosi({"t": "pulsante", "n": "Salva", "s": ""}, True)
+    and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, None), "una casella gia' come la si vuole non si clicca")
+
+# --- ogni cosa tiene il suo numero finche' si resta nella pagina
+B = lambda i, n, **a: {"i": i, "n": n, "t": "pulsante", "s": "", "v": "", **a}  # noqa: E731
+mia, uno_, due_, tre_ = {"elementi": []}, B(0, "Home"), B(1, "Nome", t="campo di testo"), B(2, "Salva")
+pagina_ = lambda *e, url="https://x.example/": {"url": url, "elementi": list(e)}  # noqa: E731
+ver(pc_browser._numera(mia, pagina_(uno_, due_, tre_), [uno_, due_, tre_]) == [1, 2, 3] and pc_browser._numera(mia, pagina_(uno_, due_, tre_), [due_]) == [2],
+    "in un elenco cercato «Nome» resta il numero 2")
+rifatto = [B(7, "Home"), B(8, "Nome", t="campo di testo"), B(9, "Avviso"), B(10, "Salva")]
+ver(pc_browser._numera(mia, pagina_(*rifatto), rifatto) == [1, 2, 4, 3], "il sito ridisegna tutto: ogni cosa ha il numero di prima, quella nuova ne ha uno nuovo")
+ver(pc_browser._mostrati(mia)[2]["i"] == 8 and pc_browser._mostrati(mia)[3]["n"] == "Salva", "e il numero porta alla cosa di adesso, non a quella sparita")
+ver(pc_browser._numera(mia, pagina_(tre_, url="https://x.example/altra"), [tre_]) == [1], "in un'altra pagina si ricomincia da 1")
+
+# --- una mail nuova ha gia' la firma in fondo, una risposta ha sotto il messaggio di prima: si scrive sopra (25/12/2026)
+for nome, c_e in (("la firma di una mail nuova", "\n\n-- \nPiero Serra"), ("la firma senza trattini", "\r\n\r\nPiero Serra\r\nUfficio acquisti\r\nTel. 06 555"), ("senza la riga vuota", "-- \nPiero Serra"),
+                  ("la risposta", "\n\nIl giorno 24 dic 2026 alle 10:00 Marta <m@x.example> ha scritto:\n> A che ora?\n" + "> riga\n" * 60), ("la risposta di Outlook", "\n\n\n" + "_" * 32 + "\nDa: Marta\nOggetto: cena\n" + "testo " * 300),
+                  ("dal telefono", "\n\nInviato da iPhone"), ("in inglese", "On Thu, 24 Dec 2026 at 10:00, Marta wrote:\n> hi"), ("in tedesco", "\n\nAm 24.12.2026 um 10:00 schrieb Marta <m@x.example>:\n> hallo"),
+                  ("in francese", "Le jeu. 24 déc. 2026 à 10:00, Marta a écrit :\n> salut"), ("in spagnolo", "El jue, 24 dic 2026 a las 10:00, Marta escribió:\n> hola")):
+    ver(pc_pagina.sotto_c_e_la_firma(c_e), f"si scrive sopra: {nome}", c_e[:80])
+for nome, c_e in (("una nota", "Cliente dal 2019.\nPaga sempre a fine mese."), ("vuoto", ""), ("solo righe vuote", "\n\n"), ("una riga", "Ciao Marta"), ("una mail gia' scritta, con la firma", "Ciao Marta,\narrivo alle otto.\n\n-- \nPiero Serra"),
+                  ("un elenco", "- pane\n- latte"), ("un elenco coi trattini", "--pane\n--latte"), ("un testo lungo", "\n" + "Capitolo primo. " * 200), ("«Dal 2019»", "Dal 2019 cliente"), ("niente", None), ("un numero", 12)):
+    ver(not pc_pagina.sotto_c_e_la_firma(c_e), f"si aggiunge in fondo: {nome}", str(c_e)[:80])
+
+# Fuori dalla posta una riga vuota in cima non e' una firma: un elenco puo' cominciare cosi'
+for c_e, si in (("\nlatte\npane", False), ("\n\nSpesa di sabato\n--\nlatte", False), ("\n\nPiero Serra", False), ("\n\nInviato da iPhone", True), ("\n\nIl 24/12/2026 alle 10 Marta ha scritto:\n> vengo", True)):
+    ver(pc_pagina.sotto_c_e_la_firma(c_e, False) == si, f"fuori dalla posta «{c_e.strip()[:24]}»: {'si scrive sopra' if si else 'si aggiunge in fondo'}".replace("\n", " "))
+for dove, si in ((("Corpo del messaggio", ""), True), (("", "https://mail.example/compose"), True), (("outlook.exe", "rctrl_renwnd32", "Senza titolo"), True), (("notepad.exe", "Notepad", "spesa.txt - Blocco note"), False),
+                 (("Note", "https://gestionale.example/clienti/12", "Anna Verdolini"), False), ((None, None), False)):
+    ver(pc_pagina.e_una_mail(*dove) == si, f"{dove}: {'posta' if si else 'non e posta'}")
+
+# --- quello che si aggiunge non si attacca all'ultima parola
+MEZZA = "Gentile Direzione,\n\ncon la presente comunico a tutti gli effetti di legge e di contratto"
+for testo, c_e, voluto in (("la disdetta dal 31 gennaio.", MEZZA, " la disdetta dal 31 gennaio."), ("La disdetta parte dal 31 gennaio.", MEZZA + ".", "\nLa disdetta parte dal 31 gennaio."), ("pane", "- " + "due litri di latte parzialmente scremato, " * 2 + "quello fresco", "\npane"),
+                           ("Piero Serra", MEZZA, "\nPiero Serra")):
+    ver(pc_pagina.staccato(testo, c_e, True) == voluto, f"«…{c_e[-14:]}» + «{testo[:24]}»: {'la frase va avanti' if voluto[0] == ' ' else 'su una riga sua'}", pc_pagina.staccato(testo, c_e, True))
+for testo, c_e, righe, voluto in (("uova", "pane\nlatte", True, "\nuova"), ("uova", "pane\nlatte\n", True, "uova"), (" mondo", "ciao", True, " mondo"), ("Maria", "Anna", False, " Maria"), ("Serra", "Piero ", False, "Serra"),
+                                  ("o il sabato", "chiamare la sera", True, " o il sabato"), ("O il sabato", "chiamare la sera.", True, "\nO il sabato"), (", detta Nina", "Anna", False, ", detta Nina"), ("4790", "TV-", False, "4790"),
+                                  ("corsi", "https://x.example/", False, "corsi"), ("22", "0773 5550", False, "22"), ("Vuole la fattura", "Cliente dal 2019.", False, " Vuole la fattura"), ("ciao", "", True, "ciao"), ("ciao", "  \n", True, "ciao"),
+                                  ("«Rossi»", "il signor", False, " «Rossi»"), ("luca@posta.example", "anna@posta.example", False, "luca@posta.example"), ("", "ciao", True, "")):
+    ver(pc_pagina.staccato(testo, c_e, righe) == voluto, f"«{c_e[-12:]}» + «{testo}»", pc_pagina.staccato(testo, c_e, righe))
+for c_e, si in (("Da: Roma\nA: Milano\nData: 3 maggio", False), ("From: Marta\nSent: ieri\nSubject: cena\ntesto", True), ("Il mio amico Paolo ha scritto: vengo", False), ("Il 24/12/2026 alle 10 Marta ha scritto: vengo", True),
+                ("Inviato da Roma il 3", False), ("Inviato da iPhone", True), ("from:marta", False)):
+    ver(pc_pagina.sotto_c_e_la_firma(c_e) == si, f"«{c_e[:30]}» {'e il messaggio di prima' if si else 'e un testo suo'}".replace("\n", " "))
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

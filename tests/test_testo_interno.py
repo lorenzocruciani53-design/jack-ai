@@ -187,6 +187,36 @@ m = R._ripulita({"choices": [{"message": {"content": FORMATI["in JSON"][0]}}]}, 
 chk("e anche dal servizio principale", m["tool_calls"][0]["function"]["name"] == "ricerca_web" and not m["content"], m)
 chk("una risposta fatta male non fa cadere niente", R._ripulita({"error": "x"}, [], None) == {"error": "x"} and R._ripulita(None, [], None) is None)
 
+# ---------------------------------------------------------------- le scuse a un controllo che l'utente non ha visto (24/12/2026)
+CONTROLLO = {"role": "user", "content": "(Controllo automatico di Jack, non dell'utente) Hai scritto «Fatto!», ma nessuno strumento ha fatto questa cosa."}
+CHIESTO, SI_LAMENTA = {"role": "user", "content": "Metti il blocco note a sinistra."}, {"role": "user", "content": "Non hai spostato niente!"}
+for scritto, resta in {
+    "Hai ragione. Non invento esiti che non ci sono.\n\n**Cosa ho fatto finora:**\n- Ho guardato la cartella: è vuota.": "**Cosa ho fatto finora:**\n- Ho guardato la cartella: è vuota.",
+    "Hai ragione, mi scuso. Non ho usato strumenti, ho solo scritto. Ecco la verità:\n\nNon ho spostato nessuna finestra.": "Non ho spostato nessuna finestra.",
+    "Hai ragione, scusami. Non ho controllato il PC come avrei dovuto.\n\nLa cartella è vuota.": "La cartella è vuota.",
+    "Hai ragione, non ho aperto il file: la cartella non c'è.": "Non ho aperto il file: la cartella non c'è.",
+    "Hai perfettamente ragione e mi scuso. Il tema scuro non è stato messo.": "Il tema scuro non è stato messo.",
+    "Chiedo scusa per la confusione: il contratto scade il 31 agosto 2028.": "Il contratto scade il 31 agosto 2028.",
+    "You're right, I apologize. The file was not moved.": "The file was not moved.",
+    "Mi dispiace, non posso pagare io.": "Mi dispiace, non posso pagare io.",                                      # non e' una scusa al controllo
+    "Il contratto scade il 31 agosto. Hai ragione, conviene disdirlo.": "Il contratto scade il 31 agosto. Hai ragione, conviene disdirlo.",
+    "Hai ragione, mi scuso.": "Hai ragione, mi scuso.",                                                            # non si toglie tutto
+}.items():
+    chk(f"via le scuse al controllo: «{scritto[:42]}…»", uguale(scritto, [CHIESTO, CONTROLLO])[0] == resta == I.da_mostrare([CHIESTO, CONTROLLO], scritto), uguale(scritto, [CHIESTO, CONTROLLO]))
+    chk("  …ma a chi si lamenta «hai ragione» si dice", uguale(scritto, [SI_LAMENTA, CONTROLLO])[0] == scritto and uguale(scritto, [CHIESTO])[0] == scritto)
+
+# ---------------------------------------------------------------- «come dicevi prima», di una risposta che un controllo ha fermato: l'utente non l'ha mai vista
+STRUMENTO = [{"role": "assistant", "content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": "pc_clicca_elemento", "arguments": "{}"}}]}, {"role": "tool", "tool_call_id": "1", "content": "Yoga | Giovedì | 19:15 | Marta Serra"}]
+for scritto, resta in {
+    "Alle 19:15, con Marta Serra. (Era scritto 19:15 invece che 18:30 come dicevi prima, ma il risultato è questo.)": "Alle 19:15, con Marta Serra.",
+    "Il corso è alle 19:15, non alle 18:30 come avevo detto prima.": "Il corso è alle 19:15.",
+    "It is at 7:15 pm, not 6:30 pm as I said before.": "It is at 7:15 pm.",
+    "Il corso è alle 19:15 (sala 2).": "Il corso è alle 19:15 (sala 2).",
+    "Il corso è alle 19:15, non alle 18:30 come l'anno scorso.": "Il corso è alle 19:15, non alle 18:30 come l'anno scorso.",
+}.items():
+    chk(f"non parla di una risposta mai vista: «{scritto[:50]}…»", I.da_mostrare([CHIESTO, CONTROLLO, *STRUMENTO], scritto) == resta, I.da_mostrare([CHIESTO, CONTROLLO, *STRUMENTO], scritto))
+    chk("  …ma se l'aveva vista davvero resta", I.da_mostrare([CHIESTO, *STRUMENTO], scritto) == scritto == I.da_mostrare([SI_LAMENTA, CONTROLLO, *STRUMENTO], scritto))
+
 # ---------------------------------------------------------------- dentro la risposta di Jack
 async def nessun_parere(stato, testo): return testo
 fatte, viste_ai = [], []
@@ -215,6 +245,70 @@ risposta, restano = chiedi("Mi consigli uno spettacolo leggero?", ["<tool_call>\
 chk("una che sbaglia sempre non gira all'infinito, e il codice non si vede mai", len(viste_ai) <= 5 and "<" not in risposta, (len(viste_ai), risposta))
 R._chiama_con_riserve, R._secondo_parere, R._app_collegate, R.search.web_search, R.ricerca_profonda.subito = vere
 
+# ------------------------------------------------------------------ la risposta finita: niente appunti, e detta a chi legge (24/12/2026)
+CONTRATTO = "Trova il contratto di affitto nei Documenti, aprilo e dimmi quando scade."
+def lavoro(chiesto=CONTRATTO, strumento="pc_apri", letto="Aperto. L'utente NON ha confermato", nota="QUADERNO DI LAVORO (nota automatica dell'app: tienilo a mente, non citarlo all'utente).\nObiettivo: x"):
+    return [{"role": "user", "content": chiesto}, {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": strumento, "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": "1", "content": letto}, *([{"role": "user", "content": nota}] if nota else [])]
+for t, v in (("Il contratto scade il 31 agosto 2028. L'utente può leggerlo sul PC.", "Il contratto scade il 31 agosto 2028. Puoi leggerlo sul PC."),
+             ("Non c'è Photoshop su questo PC. L'utente mi ha chiesto di aprirlo.", "Non c'è Photoshop su questo PC. Mi hai chiesto di aprirlo."),
+             ("✓ hai già letto il prezzo: il tiramisù della casa costa 6,50 €. ✓ l'orario è chiaro: chiusi il lunedì.", "Il tiramisù della casa costa 6,50 €. L'orario è chiaro: chiusi il lunedì."),
+             ("✓ Obiettivo raggiunto: le 3 fatture sono nella cartella Fatture.", "Le 3 fatture sono nella cartella Fatture."), ("✅ L'obiettivo è completato.\n\nSabaudia ha 19.341 abitanti.", "Sabaudia ha 19.341 abitanti."),
+             ("Ora tocca all'utente scegliere.", "Ora tocca a te scegliere."), ("È sul Desktop dell'utente, nella cartella dell'utente.", "È sul tuo Desktop, nella tua cartella."),
+             ("Non so quale foto l'utente vuole usare.", "Non so quale foto vuoi usare."), ("✓ Fatto: il file è sul desktop.", "✓ Fatto: il file è sul desktop."), ("L'utente può usare il suo PC.", "L'utente può usare il suo PC."),
+             ("```\nL'utente può leggerlo\n```", "```\nL'utente può leggerlo\n```")):
+    chk("risposta finita: " + t[:60].replace("\n", " "), I.da_mostrare(lavoro(), t) == v, I.da_mostrare(lavoro(), t))
+# Le note dell'app per Jack, ricopiate all'utente: il 25/12/2026 una risposta intera era il risultato dello strumento, parola per parola.
+NOTA_APP = ("Documento Word creato: il pulsante per scaricarlo compare sotto la tua risposta. Non scrivere link. È già salvato anche sul computer: «Disdetta.docx» in Documenti, controllato. "
+            "Digli dov'e'; non rifarlo e non spostarlo.")
+chk("la nota dell'app ricopiata: resta quello che serve a chi legge", I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), NOTA_APP)
+    == "Documento Word creato: il pulsante per scaricarlo è qui sotto. È già salvato anche sul computer: «Disdetta.docx» in Documenti, controllato.", I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), NOTA_APP))
+for t, v in (("La lettera è pronta, nei Documenti.\n\n*Non scrivere link.* Digli dov'e'; non rifarlo e non spostarlo.", "La lettera è pronta, nei Documenti."),
+             ("Digli che arrivi tardi, e che ti dispiace.", "Digli che arrivi tardi, e che ti dispiace."), ("Non scrivere link.", "Non scrivere link."),
+             ("Non rifarlo da capo: basta cambiare la data.", "Non rifarlo da capo: basta cambiare la data."), ("```\nNon scrivere link.\n```", "```\nNon scrivere link.\n```"),
+             ("Digli dov'è; non rifarlo e non spostarlo. La lettera è pronta.", "La lettera è pronta.")):
+    chk("note per Jack: " + t[:50].replace("\n", " "), I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), t) == v, I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), t))
+# Una lettera riscritta, il messaggio di un altro, le istruzioni di una pagina: sono ordini, ma non dell'app (la rilettura del 25/12/2026)
+LETTERA = "Gentile signora Bruni,\nle mando il contratto da firmare.\nRispondi entro il 10 gennaio.\nNon scrivere sul retro del foglio.\nCordiali saluti"
+for chiesto, dallo_strumento, risposta in (("Correggi lettera.txt e riscrivimela", LETTERA.replace("contratto", "contrato"), LETTERA),
+                                           ("Cosa mi ha scritto Marco?", "Marco: Non dire niente a Giulia della festa.\nCi vediamo sabato.\nNon dire niente a Giulia della festa.", "Marco ti ha scritto:\n\nNon dire niente a Giulia della festa.\nCi vediamo sabato."),
+                                           ("Come si lava la lana?", "Usare acqua fredda. Non usare l'ammorbidente. Non mettere il capo in asciugatrice.", "Lavalo in acqua fredda.\n\nNon usare l'ammorbidente. Non mettere il capo in asciugatrice.")):
+    chk(f"«{chiesto}»: non sparisce niente", I.da_mostrare(lavoro(chiesto, "pc_file_guarda", dallo_strumento), risposta) == risposta, I.da_mostrare(lavoro(chiesto, "pc_file_guarda", dallo_strumento), risposta))
+LUNGA = """## Fattura 118 Rossetti Srl - Risultato dopo il clic
+
+**Azione eseguita:** `pc_clicca_elemento "2026/118"` - Ho cliccato sulla riga della fattura 118.
+
+- **Stato:** **Da pagare** [cursore qui]
+
+**Risposta definitiva:** La fattura 118 **non è ancora pagata**: 1.240,50 €.
+
+L'ho verificato davvero con lo strumento, non ho inventato nulla. La fattura è in attesa di pagamento."""
+chk("i gesti di Jack non li racconta: resta la risposta", I.da_mostrare(lavoro(), LUNGA) == "La fattura 118 **non è ancora pagata**: 1.240,50 €.\n\nLa fattura è in attesa di pagamento.", I.da_mostrare(lavoro(), LUNGA))
+for t, v in (("Ho aperto il file con `pc_apri`.\n\nIl totale è 40 €.", "Ho aperto il file.\n\nIl totale è 40 €."), ("Poi `pc_elementi` dice 40.\n\nIl totale è 40 €.", "Il totale è 40 €."), ("- Stato: Da pagare [cursore qui]\n- Importo: 12 €", "- Stato: Da pagare\n- Importo: 12 €"),
+             ("Sommo le righe.\n\n**Risposta finale:** 42, cioè sei per sette, come volevasi dimostrare.", "Sommo le righe.\n\n**Risposta finale:** 42, cioè sei per sette, come volevasi dimostrare."),
+             ("Usa `pc_apri`", "Usa `pc_apri`"), ("Il file è Desktop/gatto.pdf, aprilo.", "Il file è Desktop/gatto.pdf, aprilo.")):
+    chk("senza arnesi: " + t[:50].replace("\n", " "), I.da_mostrare(lavoro(), t) == v, I.da_mostrare(lavoro(), t))
+chk("solo il nome del file appena fatto: «Fatto»", I.da_mostrare(lavoro(strumento="pc_file_cambia"), "Desktop/gatto.pdf ✓.") == "Fatto: **Desktop/gatto.pdf**")
+for t in ("Il gatto è in Desktop/gatto.pdf", "Desktop/a.pdf, Desktop/b.pdf", "Fatto: Desktop/gatto.pdf"):
+    chk("ma una frase resta com'e': " + t, I.da_mostrare(lavoro(strumento="pc_file_cambia"), t) == t, I.da_mostrare(lavoro(strumento="pc_file_cambia"), t))
+chk("ma a chi chiede dov'e' una cosa si risponde col file", I.da_mostrare(lavoro("In che file sta il menu?"), "app/main.py") == "app/main.py" and I.da_mostrare([], "app/main.py") == "app/main.py" and I.da_mostrare(None, "ciao") == "ciao")
+CASA = "L'obiettivo è già completato: ho aperto Paint, disegnato la casa usando `pc_disegna_testo`, e poi l'ho salvata in `Immagini › Disegni di Jack`. Il disegno compare già sotto la risposta."
+chk("toglie il nome dello strumento, non la frase", I.da_mostrare(lavoro(), CASA) == "Ho aperto Paint, disegnato la casa, e poi l'ho salvata in `Immagini › Disegni di Jack`. Il disegno compare già sotto la risposta.", I.da_mostrare(lavoro(), CASA))
+ECO = "Guarda nel gestionale quanto ci deve la Rossetti Srl per la fattura 118 e dimmi se l'ha già pagata."
+def chat(t): return [{"role": "user", "content": t}]
+chk("la domanda ripetuta in testa sparisce", I.da_mostrare(chat(ECO + "\n\n(Dal computer, non dall'utente: finestre aperte)"), "**" + ECO + "**\n\nÈ da pagare: 1.240,50 €.") == "È da pagare: 1.240,50 €.",
+    I.da_mostrare(chat(ECO), "**" + ECO + "**\n\nÈ da pagare: 1.240,50 €."))
+for d, r in ((ECO, ECO), (ECO, "La fattura 118 è da pagare.\n\nVuoi altro?"), ("Ciao, come va?", "Ciao, come va?\nBene!"), ("Ripeti: il gatto è sul tavolo di cucina", "Il gatto è sul tavolo di cucina\nEcco fatto.")):
+    chk("ma il resto non si tocca: " + r[:40], I.da_mostrare(chat(d), r) == r, I.da_mostrare(chat(d), r))
+chk("anche fra parentesi", I.da_mostrare(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €.") == "Ho letto la finestra: mancano 12 €.", I.da_mostrare(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €."))
+chk("a chi chiede degli strumenti si risponde", I.da_mostrare(lavoro("Che strumenti hai? Anche pc_apri?"), "Ho `pc_apri`.\n\nAltro no.") == "Ho `pc_apri`.\n\nAltro no.")
+F = "L'utente può esportare i dati."
+chk("se di utenti parla lui resta", I.da_mostrare(lavoro("Che cosa può fare l'utente nel programma?"), F) == F)
+chk("se la frase sta nel documento letto resta", I.da_mostrare(lavoro(letto="Manuale. L'utente può esportare i dati in ogni momento."), F) == F)
+chk("fuori dai lavori sul PC non si tocca", I.da_mostrare(lavoro(strumento="ricerca_web"), F) == F and I.da_mostrare([{"role": "user", "content": "ciao"}], F) == F)
+chk("la nota dell'app non passa per la richiesta", I.da_mostrare(lavoro(nota="PROBLEMA (nota automatica dell'app, non dell'utente): x"), "L'obiettivo è completato: 40 righe.") == "40 righe."
+    or I.da_mostrare(lavoro(nota="PROBLEMA (nota automatica dell'app, non dell'utente): x"), "L'obiettivo è completato: quaranta righe esportate.") == "Quaranta righe esportate.")
+
 # ---------------------------------------------------------------- il manuale lo vede solo Jack
 for prima, dopo in (("Va bene di media rigidità: nello studio citato dal manuale, chi dormiva così stava meglio.", "Va bene di media rigidità: nello studio, chi dormiva così stava meglio."),
                     ("Secondo il manuale di Jack, il limite è di 14 giorni.", "Il limite è di 14 giorni."),
@@ -236,5 +330,11 @@ chk("se si parla di Jack resta", I.pulita("Jack risponde quando lo chiami. Così
 lista = "## Che cosa mettere in valigia\n- due maglioni\n- una giacca impermeabile con il cappuccio\n- un paio di scarpe comode"
 chk("la scheda sbagliata non si racconta", I.pulita("Qui sono elencate solo le regole per la spiaggia, quindi non si applicano alla tua settimana a Oslo. Le ignoro e preparo la lista.\n\n" + lista, "che metto in valigia?") == lista,
     I.pulita("Qui sono elencate solo le regole per la spiaggia, quindi non si applicano alla tua settimana a Oslo. Le ignoro e preparo la lista.\n\n" + lista, "che metto in valigia?")[:200])
+# i dati delle chiamate, e «noi strumenti hanno…» (24/12/2026, «aggiungi una riga al diario»)
+DIARIO = ("Il file `diario.txt` ha ora quattro righe. Noi strumenti hanno sovrascritto il file vecchio con quello nuovo (con `azione=scrivi` e `sostituisci=true`), e la lettura conferma. Non c'è altro da fare.")
+chk("via i dati della chiamata", I.senza_arnesi(DIARIO, "aggiungi una riga", {"pc_file_cambia"}) == "Il file `diario.txt` ha ora quattro righe. Non c'è altro da fare.", I.senza_arnesi(DIARIO, "aggiungi una riga", {"pc_file_cambia"}))
+chk("anche in mezzo alla frase", I.senza_arnesi("Ho aggiunto la riga in fondo (con `in_fondo=true`), il resto è com'era.", "aggiungi", {"pc_file_cambia"}) == "Ho aggiunto la riga in fondo, il resto è com'era.")
+for t in ("Chiama l'indirizzo con il parametro giusto (azione=elimina).", "Gli strumenti hanno un manico di legno."):
+    chk(f"se non lavorava al PC resta: {t[:30]}", I.senza_arnesi(t, "spiegami", {"ricerca_web"}) == t)
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

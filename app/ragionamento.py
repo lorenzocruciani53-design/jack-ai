@@ -359,7 +359,9 @@ _RE_FALLITO = re.compile(
     r"Espressione non valida|Luogo non trovato|Simbolo non trovato|NON ESEGUITO|"
     # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
-    r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
+    # Col nome del computer davanti («PC1: NON FATTO: fra i programmi che partono da soli non c'e' «Teams»») passava per riuscito, e «Fatto» pure (25/12/2026).
+    r"[^\n:]{1,40}: (?:NON (?:FATTO|CAMBIATO|SCRITTO|RIUSCIT[OAIE]|MANDATO|STAMPATO)|Niente di fatto|Errore)\b|"
+    r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|NON SCRITTO|NON CERCATO|NON HO CHIUSO NIENTE|NON CAMBIATO|NON DISEGNATO|NON CONFERMATO|NON RIFATT[OA]|NON RIUSCIT[OAIE]|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
     # Il PC non si puo' usare (collegamento_pc, ai_router._pc_scelto), anche con un nome di piu' parole («PC ufficio»).
@@ -375,6 +377,14 @@ _RE_FALLITO_DENTRO = re.compile(r"\b(traceback|exception|timed out|http (?:4|5)\
 # Non quelli che scrivono (ricorda_informazione, dimentica_informazione, elimina_promemoria): «Non ho trovato quel
 # promemoria» o «La memoria e' piena» sono azioni non fatte, non risposte (21/12/2026).
 _SOLO_INFORMATIVI = {"piano", "elenca_promemoria", "elenca_informazioni_salvate", "lavori_in_sottofondo", "data_ora"}
+# Un controllo di Jack che dice gia' lui che cosa fare («quelli che mancano chiediglieli»): la guida qui sotto, col suo «non arrenderti», lo spingerebbe da un'altra parte.
+_DICE_CHE_FARE = re.compile(r"\s*NON (?:SCRITTO|CAMBIATO|CERCATO|PREMUTO|FATTO|RIFATT[OA]|CLICCATO|CONFERMATO|MANDATO|DISEGNATO)\b")
+
+
+def dice_che_fare(risultato) -> bool:
+    return bool(_DICE_CHE_FARE.match(str(risultato or "")))
+
+
 NON_RIPETERE = ("NON ESEGUITO: hai gia' provato esattamente questa azione con gli stessi dati ed e' fallita. "
                 "Ripeterla non cambia l'esito: cambia strategia (altri termini, altra fonte, altro strumento, "
                 "altro percorso o approccio) oppure, se davvero non c'e' modo, spiega all'utente il problema.")
@@ -439,13 +449,13 @@ class Quaderno:
     # Dopo una modifica riuscita ai file lo stesso comando puo' dare un esito diverso (si corregge e si riprova):
     # i fallimenti ricordati non valgono piu'.
     _CAMBIANO = {"scrivi_file", "modifica_file", "elimina_file", "ripristina_file", "scrivi_file_progetto",
-                 "modifica_file_progetto", "elimina_file_progetto", "crea_file"}
+                 "modifica_file_progetto", "elimina_file_progetto", "crea_file", "pc_file_cambia"}
     # I comandi: un codice di uscita diverso da 0, un tempo scaduto o il PC che non risponde sono un risultato
     # (o un intoppo di rete), non un tentativo sbagliato da non rifare.
     _COMANDI = {"esegui_comando", "pc_comando"}
     # «Non l'ho riscritto: il file e' cambiato, guardalo»: guardato il file, la stessa identica chiamata e' giusta.
     # Lo stesso sullo schermo: «Non ho toccato niente: davanti c'e' un'altra finestra», con l'elenco nuovo.
-    _DA_RIVEDERE = re.compile(r"Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
+    _DA_RIVEDERE = re.compile(r"NON PREMUTO: prima controlla\.|Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
                               r"Non ho toccato niente\b)")
     _MUOVONO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri",
                 "pc_finestre", "pc_chiudi", "pc_messaggio", "pc_finestra_usa", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi",
@@ -468,7 +478,7 @@ class Quaderno:
             return motivo
         coppie = list(argomenti.items())[:2] if argomenti else []
         # Cosa fa davvero uno strumento con piu' azioni (_nome_del_passo), e a chi, che cosa e quando (quale_fatto): questi si scrivono interi.
-        for chiave in ("azione", "solo_bozza", "ripeti", *self._INTERI):
+        for chiave in ("azione", "solo_bozza", "ripeti", "porta_davanti", "affianca", "metti", *self._INTERI):
             if argomenti and argomenti.get(chiave) and chiave not in dict(coppie):
                 coppie.append((chiave, argomenti[chiave]))
         dettaglio = ", ".join(f"{k}={_breve(v, 200 if k in self._INTERI else 40)}" for k, v in coppie)
@@ -500,10 +510,10 @@ class Quaderno:
         return motivo
 
     def serve_promemoria(self) -> bool:
-        """Il riassunto si mostra solo quando aiuta: lavori di almeno 3 passi o dopo un problema."""
-        return len(self.passi) >= 3 or any(not ok for _d, ok, _x in self.passi)
+        """Il riassunto si mostra solo quando aiuta: lavori di almeno 3 passi o dopo un problema. Un controllo che ha appena detto che cosa fare resta l'ultima parola."""
+        return len(self.passi) >= 3 or any(not ok and not dice_che_fare(motivo) for _d, ok, motivo in self.passi)
 
-    def riassunto(self) -> str:
+    def riassunto(self, saputo: str = "") -> str:
         righe = [f"QUADERNO DI LAVORO (nota automatica dell'app: tienilo a mente, non citarlo all'utente).",
                  f"Obiettivo: {_breve(self.obiettivo, 300)}"]
         visibili = self.passi[-MAX_RIGHE_QUADERNO:]
@@ -514,8 +524,11 @@ class Quaderno:
         falliti = sum(1 for _d, ok, _x in self.passi if not ok)
         if falliti:
             righe.append(f"Tentativi falliti finora: {falliti}. Non ripetere quelli identici, se non e' l'errore stesso a dirlo.")
-        righe.append("Prima del prossimo passo chiediti: cosa manca ancora per completare l'obiettivo? "
-                     "Se hai tutto, rispondi; altrimenti fai il passo piu' utile.")
+        if saputo:
+            righe.append(saputo)
+        # Un'AI piccola rispondeva a questa nota riscrivendosi il quaderno prima di ogni gesto: dagli 8 ai 40 secondi ogni volta, con l'utente che aspetta (24/12/2026).
+        righe.append("Cosa manca ancora per l'obiettivo? Se niente, rispondi all'utente con parole tue. Se manca qualcosa chiama SUBITO lo strumento del passo piu' utile: "
+                     "non riscrivere questo quaderno, non fare riassunti della situazione, non spiegare che cosa farai.")
         return "\n".join(righe)
 
 

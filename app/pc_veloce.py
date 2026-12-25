@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import re
 
-from . import ragionamento, whatsapp_vista
+from . import prima_di_scrivere, ragionamento, whatsapp_vista
 
 # ------------------------------------------------------------------ nomi e parole
 
@@ -63,7 +63,7 @@ _TITOLI = re.compile(r"(?m)^(?:»|-)\s+(.+?)\s*$")
 async def chiudi(chiedi, argomenti: dict) -> dict:
     """Chiude «cosa» sul PC e ritorna l'esito vero: {"ok", "esito", "testo", ...} (vedi pc_chiudi.chiudi).
     chiedi(azione, argomenti, attesa): parla col PC."""
-    a = {k: argomenti[k] for k in ("cosa", "senza_salvare", "spiegazione", "pensiero") if argomenti.get(k)}
+    a = {k: argomenti[k] for k in ("cosa", "tranne", "senza_salvare", "spiegazione", "pensiero") if argomenti.get(k)}
     esito = await chiedi("schermo_chiudi", a, 90)
     if esito.get("ok") or "sconosciut" not in str(esito.get("errore") or "").lower():
         return esito
@@ -217,6 +217,15 @@ async def messaggio(stato: dict, argomenti: dict, esegui) -> str:
     if not a or not testo:
         return "Errore: servono «a» (il nome della chat o del gruppo) e «testo» (il messaggio)."
     pc = {"pc": argomenti["pc"]} if argomenti.get("pc") else {}
+    guardata = prima_di_scrivere.gia_guardata(stato, a)
+    stato["wa_da_solo"] = True   # da qui in poi le finestre le legge il codice, non l'AI
+    try:
+        return await _messaggio(stato, argomenti, esegui, a, testo, pc, guardata)
+    finally:
+        stato.pop("wa_da_solo", None)
+
+
+async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, pc: dict, guardata: bool) -> str:
     fine = lambda come, frase, **k: stato.__setitem__("messaggio_esito", {"esito": come, "a": a, "testo": testo, **k}) or frase  # noqa: E731
 
     t = await esegui(stato, "pc_apri", {"cosa": "whatsapp", "spiegazione": f"Apro WhatsApp per scrivere a {a}", **pc})
@@ -278,6 +287,8 @@ async def messaggio(stato: dict, argomenti: dict, esegui) -> str:
     if not campo:
         return fine("errore", f"NON MANDATO: nella chat con «{nome}» non trovo la casella per scrivere. Guarda con pc_elementi e "
                               "continua tu.")
+    if no := prima_di_scrivere.fermo(stato, nome, t, guardata, testo):   # «se mi ha chiesto…», «a chi ha messaggi non letti»
+        return fine("da_decidere", no, a=nome)
     gia_mandato = stato.pop("mandato_davvero", None)  # un altro messaggio della stessa richiesta: qui conta solo questo
     # Il nome controllato vale per questo invio e basta: un «Sempre a Ennio» non deve coprire quello che Jack scrivesse dopo a
     # mano a un'altra persona.
@@ -294,13 +305,16 @@ async def messaggio(stato: dict, argomenti: dict, esegui) -> str:
     if not partito:
         no = esito.startswith("L'utente NON vuole")
         return fine("rifiutato" if no else "errore", esito, a=nome)
+    adesso = ""
     for _ in range(3):  # compare nella chat? (la ricevuta diventa ✓ appena si vede)
         if not stato.get("invio_da_vedere"):
             break
         await asyncio.sleep(PAUSA)
-        await esegui(stato, "pc_elementi", {**pc})
+        adesso = await esegui(stato, "pc_elementi", {**pc})
     fine("mandato", "", a=nome, visto=not stato.get("invio_da_vedere"))
-    return esito
+    if stato.get("invio_da_vedere"):
+        return esito
+    return prima_di_scrivere.visto(esito, nome, "" if whatsapp_vista.vuole_la_risposta(stato.get("user_message")) else adesso)
 
 
 # ------------------------------------------------------------------ la risposta, scritta dal codice
@@ -329,6 +343,39 @@ def _racconta_chiusura(cosa: str, d: dict, pc_nome: str) -> str:
                     + f"({_elenco(r['scelte'])}). Cosa scelgo?")
         return f"Non sono riuscito a chiudere {nome}: {_accenti(str(r.get('perche') or 'è ancora aperto'))}."
     return ""
+
+
+def _racconta_tutte(d: dict, pc_nome: str) -> str:
+    """«Chiudi tutte le finestre tranne il gestionale»: quali ha chiuso, quali ha lasciato, chi chiede di salvare."""
+    if not d.get("tutte"):
+        return ""  # un Jack di prima, o quella da tenere non si trova: ci pensa il modello
+    nomi, restano, ferme = [f"«{c['nome']}»" for c in d.get("chiuse") or []], d.get("restano") or [], d.get("ferme") or []
+    frasi = [f"Ho chiuso {len(nomi)} finestre su {pc_nome}: {_elenco(nomi[:12])}{' e altre' if len(nomi) > 12 else ''}." if len(nomi) > 1 else
+             f"Ho chiuso {nomi[0]} su {pc_nome}." if nomi else f"Su {pc_nome} non c'era altro da chiudere." if not restano and not ferme and not d.get("dubbie") else f"Su {pc_nome} non ho chiuso niente."]
+    if d.get("lasciate"):
+        frasi.append(f"{'È rimasta aperta' if len(d['lasciate']) == 1 else 'Sono rimaste aperte'} {_elenco([f'«{x}»' for x in d['lasciate']])}, come volevi.")
+    if ferme:
+        frasi.append(f"Non ho toccato {_elenco([f'«{x}»' for x in ferme[:5]])}: lì dentro può esserci un lavoro che gira. Se vuoi chiudo anche {'quella' if len(ferme) == 1 else 'quelle'}.")
+    if dubbie := d.get("dubbie"):
+        frasi.append(f"Ho lasciato aperta anche {_elenco([f'«{x}»' for x in dubbie[:3]])}: non vedo tutte le sue schede, e in una può esserci questa chat. Se vuoi la chiudo lo stesso.")
+    for r in restano[:3]:
+        domanda = re.search(r"«(.+)»", str(r.get("perche") or ""))
+        frasi.append(f"«{r['nome']}» " + ((f"chiede «{domanda.group(1)}» " if domanda else "aspetta una risposta ") + f"({_elenco(r['scelte'])}): cosa scelgo?" if r.get("scelte")
+                                         else f"è ancora aperta: {_accenti(str(r.get('perche') or 'non si è chiusa'))}."))
+    return " ".join(frasi)
+
+
+def _racconta_aperte(testo: str, pc_nome: str) -> str:
+    """L'elenco delle finestre come lo legge una persona, prima quella che ha davanti. "" = il PC non l'ha saputo dire."""
+    if not testo.startswith("Finestre aperte"):
+        return ""
+    righe = [(r[0] == "»", r[2:].strip()) for r in testo.splitlines()[1:] if r[:2] in ("» ", "- ") and r[2:].strip()]
+    if not righe:
+        return f"Su {pc_nome} adesso non c'è nessuna finestra aperta."
+    righe.sort(key=lambda r: not r[0])
+    if len(righe) == 1:
+        return f"Su {pc_nome} hai una finestra sola: «{righe[0][1]}»."
+    return f"Su {pc_nome} hai {len(righe)} finestre aperte:\n" + "\n".join(f"- {n}" + (" (quella davanti)" if davanti else "") for davanti, n in righe)
 
 
 async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, registra) -> str | None:
@@ -370,6 +417,19 @@ async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, regist
             return f"Ho chiuso {_elenco([nome_bello(c) for c, _f, _e in frasi])} su {pc_nome}."
         return " ".join(f for _c, f, _e in frasi)
 
+    if fa == "aperte":
+        t = await usa(schermo, "pc_finestre", {"spiegazione": "Guardo che cosa c'è aperto"})
+        return "Va bene, non guardo." if t.startswith("L'utente NON ha dato") else _racconta_aperte(t, pc_nome) or None
+
+    if fa == "chiudi_tutte":
+        stato.pop("chiusura", None)
+        t = await usa(schermo, "pc_chiudi", {"cosa": "tutte le finestre", "spiegazione": "Chiudo le finestre", **({"tranne": comando["tranne"]} if comando["tranne"] else {})})
+        if t.startswith("L'utente NON ha dato"):
+            return "Va bene, non tocco niente."
+        if t.startswith("FERMATO"):
+            return "Mi hai fermato dal PC: il resto l'ho lasciato com'era."
+        return _racconta_tutte(stato.get("chiusura") or {}, pc_nome) or in_uso(t) or None
+
     if fa == "apri":
         from . import pc_chiudi
         nome = nome_bello(comando["cosa"])
@@ -396,8 +456,14 @@ async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, regist
             return "Va bene, non cambio niente."
         if _storto(t) or ": " not in t:
             return None
+        if comando.get("basta"):   # «ce li ha 16 GB di RAM?»: il confronto l'ha gia' fatto il codice
+            return (stato.get("bastano") or (None, None))[1]
         dove, detto = t.split(": ", 1)
         detto = _accenti(detto.strip())
+        if comando["cosa"] == "tema":
+            if "già" in detto:
+                return f"Il tema di {dove} era già {comando['valore']}."
+            return f"Ho messo il tema {comando['valore']} su {dove}. Le finestre aperte cambiano da sole; qualche programma vecchio quando lo riapri." if "riletto" in detto else None
         # Un Jack per Windows di prima cambia il volume coi tasti e non lo rilegge: non si dice un numero come se si fosse visto.
         if "o riattivato, se era" in detto:
             return f"Ho premuto il tasto muto su {dove}: se l'audio era acceso ora è muto, se era già muto ora è acceso."

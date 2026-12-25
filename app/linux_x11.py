@@ -145,7 +145,7 @@ def _una(d, numero: int, qui: int) -> dict | None:
     if larga < 40 or alta < 30 or not (titolo or fisse["app"]):
         return None
     return {"numero": numero, "app": fisse["app"] or titolo, "titolo": titolo, "pid": fisse["pid"], "classe": fisse["classe"], "x": x, "y": y,
-            "w": larga, "h": alta, "ridotta": _atomo(d, "_NET_WM_STATE_HIDDEN") in stati or scrivania not in (qui, _OVUNQUE),
+            "w": larga, "h": alta, "ridotta": _atomo(d, "_NET_WM_STATE_HIDDEN") in stati or scrivania not in (qui, _OVUNQUE), "altrove": scrivania not in (qui, _OVUNQUE),
             "di": int((_prop(d, w, "WM_TRANSIENT_FOR") or [0])[0]), "blocca": _atomo(d, "_NET_WM_STATE_MODAL") in stati,
             "dentro": (p.x, p.y, g.width, g.height), "ombra": ombra if len(ombra) == 4 else [0, 0, 0, 0]}
 
@@ -239,6 +239,72 @@ def _davanti_entro(numero: int, secondi: float) -> bool:
         if time.monotonic() > fine:
             return False
         time.sleep(0.03)
+
+
+# ---- le finestre al loro posto (finestre_pc.py)
+
+def area(numero: int, schermo: int = 0) -> tuple[int, int, int, int]:
+    """La parte libera dello schermo dove sta la finestra, senza le barre: (x, y, larghezza, altezza)."""
+    zone = schermi()
+    f = next((w for w in finestre(ridotte=True) if w["numero"] == int(numero)), None)
+    dentro = [z for z in zone if f and z[0] <= f["x"] + f["w"] / 2 < z[0] + z[2] and z[1] <= f["y"] + f["h"] / 2 < z[1] + z[3]]
+    x, y, w, h = zone[schermo - 1] if 0 < schermo <= len(zone) else (dentro or zone)[0]
+    with _schermo() as d:
+        qui = int((_prop(d, _radice(d), "_NET_CURRENT_DESKTOP") or [0])[0])
+        libera = [int(v) for v in _prop(d, _radice(d), "_NET_WORKAREA") or ()]
+    libera = libera[qui * 4:qui * 4 + 4] or libera[:4]
+    if len(libera) == 4 and libera[2] > 0:
+        a, b, c, e = max(x, libera[0]), max(y, libera[1]), min(x + w, libera[0] + libera[2]), min(y + h, libera[1] + libera[3])
+        if c - a > 200 and e - b > 200:
+            return a, b, c - a, e - b
+    return x, y, w, h
+
+
+def disponi(numero: int, zona: tuple[int, int, int, int]) -> None:
+    """Mette quello che si vede della finestra in quel rettangolo. L'ombra di GNOME sta fuori; la cornice del gestore di finestre sta dentro."""
+    from Xlib import X
+    with _schermo() as d:
+        f = d.create_resource_object("window", int(numero))
+        _messaggio(d, f, "_NET_WM_STATE", 0, _atomo(d, "_NET_WM_STATE_MAXIMIZED_VERT"), _atomo(d, "_NET_WM_STATE_MAXIMIZED_HORZ"), 2)
+        _messaggio(d, f, "_NET_WM_STATE", 0, _atomo(d, "_NET_WM_STATE_FULLSCREEN"), 0, 2)
+        time.sleep(0.15)
+        for volta in (1, 2):
+            x, y, w, h = zona
+            ombra = [int(v) for v in _prop(d, f, "_GTK_FRAME_EXTENTS") or ()]
+            bordo = [int(v) for v in _prop(d, f, "_NET_FRAME_EXTENTS") or ()]
+            if len(ombra) == 4 and any(ombra):
+                x, y, w, h = x - ombra[0], y - ombra[2], w + ombra[0] + ombra[1], h + ombra[2] + ombra[3]
+            elif len(bordo) == 4:
+                w, h = w - bordo[0] - bordo[1], h - bordo[2] - bordo[3]
+            if volta == 1:  # 0x2F01: x, y, larghezza e altezza, contate dall'angolo della cornice, e lo chiede l'utente
+                _messaggio(d, f, "_NET_MOVERESIZE_WINDOW", 0x2F01, x & 0xFFFFFFFF, y & 0xFFFFFFFF, max(1, w), max(1, h))
+                time.sleep(0.2)
+                ora = next((v for v in finestre() if v["numero"] == int(numero)), None)
+                if ora and all(abs(a - b) <= 6 for a, b in zip((ora["x"], ora["y"], ora["w"], ora["h"]), zona)):
+                    return
+            else:  # un gestore di finestre che non lo capisce: glielo si chiede come fanno i programmi
+                f.configure(x=x, y=y, width=max(1, w), height=max(1, h), stack_mode=X.Above)
+                d.flush()
+                time.sleep(0.15)
+
+
+def stato_finestra(numero: int, che: str) -> bool:
+    """«schermo_intero», «icona», «normale»."""
+    with _schermo() as d:
+        f = d.create_resource_object("window", int(numero))
+        alta, larga, nascosta = (_atomo(d, "_NET_WM_STATE_" + n) for n in ("MAXIMIZED_VERT", "MAXIMIZED_HORZ", "HIDDEN"))
+        if che == "icona":
+            _messaggio(d, f, "WM_CHANGE_STATE", 3)
+        else:
+            _messaggio(d, f, "_NET_WM_STATE", int(che == "schermo_intero"), alta, larga, 2)
+            _messaggio(d, f, "_NET_ACTIVE_WINDOW", 2, 0, 0)
+        fine = time.monotonic() + 1.5
+        while time.monotonic() < fine:
+            stati = set(_prop(d, f, "_NET_WM_STATE") or ())
+            if {"schermo_intero": {alta, larga} <= stati, "icona": nascosta in stati, "normale": not stati & {alta, larga, nascosta}}[che]:
+                return True
+            time.sleep(0.05)
+    return False
 
 
 def chiudi(numero: int) -> bool:

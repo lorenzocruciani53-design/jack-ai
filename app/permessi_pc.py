@@ -14,6 +14,7 @@ import re
 
 from . import collegamento_pc, gesti_delicati, permessi_code
 
+GUARDA_CHE_APRE = 17   # da questa controlla da se' che un percorso senza estensione sia davvero una cartella, prima di aprirlo
 GUARDIA = 16      # da questa versione il programma sul PC guarda da se' la finestra vera (pc_strumenti.VERSIONE)
 MASSIMO = 2000    # un comando piu' lungo non si legge tutto prima di dire di si'
 TROPPO_LUNGO = ("Errore: scritto in un terminale quel testo e' un comando, ed e' troppo lungo perche' l'utente lo legga prima di dire di si'. "
@@ -23,9 +24,9 @@ _FUORI = "Questo progetto fa partire altri programmi quando si usa git, o cambia
 _GIT_NOTI: dict = {}  # (utente, chat, PC, cartella) -> i programmi che l'utente ha gia' accettato
 
 
-def con_guardia(pc: dict | None) -> bool:
+def con_guardia(pc: dict | None, da: int = GUARDIA) -> bool:
     v = str((pc or {}).get("versione") or "")
-    return v.isdigit() and int(v) >= GUARDIA
+    return v.isdigit() and int(v) >= da
 
 
 async def _chiede(stato: dict, autorizza, dove: dict, rischio: str, comando: str, perche) -> str:
@@ -64,15 +65,16 @@ def com_e_andata(stato: dict, esito: dict) -> None:
         stato["riga_comando"] = stato.get("riga_prima") or ""
 
 
-async def prima(stato: dict, pc: dict, nome: str, argomenti: dict, autorizza, dove: dict, sito: bool = False, campo: str = "") -> tuple[str, bool]:
+async def prima(stato: dict, pc: dict, nome: str, argomenti: dict, autorizza, dove: dict, sito: bool = False, campo: str = "", chiesto: bool = False) -> tuple[str, bool]:
     """(cosa rispondere a Jack se non si fa, "" = si va avanti; il permesso c'e' gia', il PC non lo richieda).
-    campo: il nome del campo in cui Jack sta per scrivere."""
+    campo: il nome del campo in cui Jack sta per scrivere. chiesto: questo lavoro sul PC l'ha chiesto l'utente (in Auto): i suoi documenti e le sue
+    cartelle si aprono senza domande, i programmi no."""
     perche = argomenti.get("spiegazione")
     if nome == "pc_apri":
         _dimentica(stato)  # aperto un altro programma: si scrive li', non nel terminale
         cosa = " ".join(str(argomenti.get("cosa") or "").split())
         rischio = gesti_delicati.apertura(cosa, sito)
-        if not rischio:
+        if not rischio or rischio == "normale" and chiesto and con_guardia(pc, GUARDA_CHE_APRE) and gesti_delicati.da_guardare(cosa):
             return "", False
         terminale = gesti_delicati.apre_terminale(cosa)
         no = await _chiede(stato, autorizza, dove, rischio, f"Apri {cosa}" + (_DA_LI if terminale else ""), perche)

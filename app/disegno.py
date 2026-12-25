@@ -365,6 +365,31 @@ def _trova_tela(img, finestra: tuple | None = None) -> tuple[int, int, int, int]
     return (x * passo + margine, y * passo + margine, lw * passo - 2 * margine, lh * passo - 2 * margine)
 
 
+DA_DISEGNO = re.compile(r"(?i)paint|krita|gimp|photoshop|sketch|inkscape|\bpinta\b|\bdrawing\b|kolour|aseprite|medibang|firealpaca|clip ?studio|corel|affinity|pixelmator|whiteboard|lavagna")
+_FOGLI: dict = {}   # finestra -> (dov'era, quando, il foglio): coi primi tratti il bianco si spezza, il foglio no
+
+
+def foglio(finestra: int, zona: tuple | None) -> tuple[int, int, int, int] | None:
+    """Il foglio bianco di un programma da disegno, sullo schermo: (sinistra, alto, destra, basso). None = non se ne vede uno."""
+    from . import foto
+    if not zona or zona[2] - zona[0] < 200 or zona[3] - zona[1] < 200:
+        return None
+    era = _FOGLI.get(finestra)
+    if era and era[0] == zona and time.time() - era[1] < 20:
+        return era[2]
+    img = foto.prendi(zona[0], zona[1], zona[2] - zona[0], zona[3] - zona[1]).convert("RGB")
+    f = img.width / (zona[2] - zona[0])
+    x, y, w, h = (round(v / f) for v in _trova_tela(img))
+    trovato = (zona[0] + x, zona[1] + y, zona[0] + x + w, zona[1] + y + h)
+    if w < 100 or h < 80 or w * h < (zona[2] - zona[0]) * (zona[3] - zona[1]) * 0.06:
+        trovato = None
+    if era and era[0] == zona and era[2] and (not trovato or trovato[0] >= era[2][0] - 4 and trovato[1] >= era[2][1] - 4 and trovato[2] <= era[2][2] + 4 and trovato[3] <= era[2][3] + 4):
+        trovato = era[2]
+    _FOGLI.clear()
+    _FOGLI[finestra] = (zona, time.time(), trovato)
+    return trovato
+
+
 def _bordi_tela(img, tela: tuple) -> tuple[int, int, int, int]:
     """I bordi esatti (sinistra, alto, destra, basso, inclusi) della tela bianca, dal suo centro verso fuori."""
     px = img.load()
@@ -1961,6 +1986,26 @@ def salva(a: dict) -> dict:
             "file": salvati, "cartella": str(cartella)}
 
 
+def _fuori_dal_foglio(punti: list, detti: list) -> str:
+    """In un programma da disegno, una linea coi punti tutti fuori dal foglio. Un'AI contava dall'angolo del foglio: il tratto partiva dal desktop, accanto a Paint, e davanti restava quello
+    (24/12/2026). Un cursore a scorrimento si trascina fuori dal foglio, ma ha due punti e parte dentro la finestra. "" = va bene."""
+    from . import pc_schermo, posto
+    finestra, zona = posto._davanti(), pc_schermo._zona_davanti()
+    try:
+        chi = f"{os.path.basename(str(posto._programma(finestra) or '').replace(chr(92), '/'))} {str(posto._titolo(finestra) or '').rsplit(' - ', 1)[-1]}"
+        f = foglio(finestra, zona) if DA_DISEGNO.search(chi) else None
+    except Exception:  # noqa: BLE001 - lo schermo non si lascia fotografare
+        return ""
+    if not f or any(f[0] - 6 <= x <= f[2] + 6 and f[1] - 6 <= y <= f[3] + 6 for x, y in punti):
+        return ""
+    if len(punti) == 2 and zona[0] <= punti[0][0] < zona[2] and zona[1] <= punti[0][1] < zona[3]:
+        return ""
+    x0, y0, x1, y1 = pc_schermo._nei_punti_di_jack(f)
+    spostati = [[round(float(p[0]) + x0), round(float(p[1]) + y0)] for p in detti]
+    pronti = f" Se li contavi dall'angolo del foglio, sono questi: {str(spostati[:12]).replace(' ', '')}." if all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in spostati) else ""
+    return f"NON DISEGNATO: quei punti sono tutti fuori dal foglio, che va da {x0}, {y0} (in alto a sinistra) a {x1}, {y1} (in basso a destra).{pronti}"
+
+
 def trascina(a: dict) -> str:
     """Azione «schermo_trascina»: tieni premuto e passa per i punti (coordinate di Jack, come pc_clicca)."""
     from . import mano, pc_guardia, pc_schermo
@@ -1970,6 +2015,8 @@ def trascina(a: dict) -> str:
     reali = [pc_schermo._punto_jack(p[0], p[1]) for p in punti[:400]]
     pg = pc_schermo._pg()
     pc_schermo._porta(lambda _dati: reali[0], 0.3, punto=reali[0])
+    if fuori := _fuori_dal_foglio(reali, punti[:400]):
+        raise ErroreDisegno(fuori)
     pc_guardia.trascina(reali, a, pc_schermo._bottone(a.get("tasto")))
     pc_schermo.riscontro.prima()
     pg.PAUSE = 0

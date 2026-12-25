@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from . import citazioni
+from . import citazioni, requisiti
 
 # ------------------------------------------------------------------ cosa chiede l'utente
 
@@ -42,6 +42,14 @@ _NON_PERSONE = (r"(?!mano\b|macchina\b|tutte?\s+l|quest[oaie]\b|parole\b|domand|
 
 _IN_SOSPENSIONE = r"[^.!?\n]{0,15}\bin\s+(?:sospensione|stand-?\s?by|ibernazione|stop|pausa)\b"
 
+# Le impostazioni che non sono un livello, e le finestre al loro posto (24/12/2026). Il computer va nominato: «metti la modalita' scura» puo' voler dire nel sito.
+_IL_COMPUTER = r"\b(?:pc\s?\d*|computer|windows|mac|portatile|desktop|scrivania|linux|sistema)\b"
+_ASPETTO = r"\b(?:modalit[aà]'?\s+(?:scura|chiara|notte|giorno|notturna)|tema\s+(?:scuro|chiaro|nero|bianco)|dark\s+mode|sfondo)\b"
+_QUANDO_SI_SPEGNE = r"\b(?:non\s+si\s+(?:spe[ng]|oscur|blocc|sospend)\w+|si\s+(?:spe[ng]|sospend)\w+\s+(?:mai|dopo|da\s+sol[oa]))\b"
+_AL_POSTO = (r"\b(?:a\s+(?:sinistra|destra|met[aà]\s+schermo|tutto\s+schermo)|affiancat[aei]|una\s+accanto\s+all'altra|uno\s+accanto\s+all'altro|fianco\s+a\s+fianco)\b")
+_UNA_FINESTRA = (r"\b(?:finestr\w*|programm[ai]|blocco\s+note|calcolatrice|chrome|edge|firefox|browser|word|excel|powerpoint|paint|esplora\s+(?:file|risorse)|whatsapp|outlook|"
+                 r"spotify|photoshop|gestionale|notepad|telegram|teams)\b")
+
 # famiglia -> come lo si chiede
 _CHIEDE = {
     "chiudi": rf"(?:chiud(?:i|a|ete){_COSA}|chiuder(?:e\b|mi\b|l[oaie]\b)|termina(?:re|l[oa])?\b(?!\s+(?:con|la\s+frase)))"
@@ -61,9 +69,12 @@ _CHIEDE = {
     "spegni": r"(?:(?:spegn(?:i|ere)|accend(?:i|ere)|riavvi(?:a|are)|s?blocc(?:a|are)|sospend(?:i|ere)|iberna(?:re)?)\s+" + _DEL_PC
               + r"|(?:mett|mand)(?:i|a|ere|are)\s+" + _DEL_PC + _IN_SOSPENSIONE + ")",
     "regola": r"(?:(?:alz|abbass|aument|riattiv|mett|port|impost|regol|togl|riaccend|disattiv)(?:a|i|are|ere)|diminui(?:sci|re))\b" + _LIVELLI
-              + r"|(?:silenzi|mut)(?:a|are)\s+" + _DEL_PC,
+              + r"|(?:silenzi|mut)(?:a|are)\s+" + _DEL_PC
+              + rf"|(?:mett|port|impost|cambi|attiv|disattiv|togl|us|pass)\w*\b(?=[^.!?\n]{{0,70}}{_IL_COMPUTER})(?=[^.!?\n]{{0,70}}{_ASPETTO})"
+              + rf"|(?:fai|fa'|impost\w+|regol\w+)\b(?=[^.!?\n]{{0,60}}\b(?:schermo|monitor|pc\s?\d*|computer)\b)[^.!?\n]{{0,60}}{_QUANDO_SI_SPEGNE}",
     "finestra": rf"(?:minimizz(?:a|are){_COSA}|massimizz(?:a|are){_COSA}|ingrandi(?:sci|re){_COSA}|"
-                r"(?:riduc(?:i|ila|ilo)|port(?:a|ala|alo)|mett(?:i|ila|ilo))\s+[^.!?\n]{0,40}\b(?:a\s+icona|davanti|in\s+primo\s+piano))",
+                r"(?:riduc(?:i|ila|ilo)|port(?:a|ala|alo)|mett(?:i|ila|ilo))\s+[^.!?\n]{0,40}\b(?:a\s+icona|davanti|in\s+primo\s+piano)|"
+                rf"(?:affianc(?:a|are|ami)\b|mett(?:i|ere|imi)\b(?=[^.!?\n]{{0,90}}{_AL_POSTO}))(?=[^.!?\n]{{0,90}}{_UNA_FINESTRA}))",
 }
 # «Mi apri YouTube?», «me lo chiudi?»: chiede di farlo. «Mi scrivi una mail a Marco?» no: puo' volere solo il testo. «Come si blocca lo schermo» nemmeno.
 _MI_APRI = r"(?:mi|ci|me\s+l[oaie]|ce\s+l[oaie])\s+"
@@ -270,14 +281,19 @@ _DICE = {
                r"\b(?:è|e'|va|entra)\s+(?:\w+\s+)?in\s+(?:sospensione|stand-?\s?by|ibernazione)\b"),
     "regola": (_HO + _REGOLATO + r"(?=[^.!?\n]{0,30}" + _LIVELLO + ")",
                _LIVELLO + r"[^.!?\n]{0,30}\b(?:è|e'|ora|adesso|a|al|" + _REGOLATO[:-2] + r")\b|" + _HO + _REGOLATO
-               + "|" + _SECCO + _REGOLATO + _FINE + ")"),
-    "finestra": (_HO + r"(?:minimizzat|massimizzat|ingrandit|ridott)[oaie]\b", _E + r"(?:minimizzat|massimizzat|ingrandit|ridott)[oaie]\b"),
+               + "|" + _SECCO + _REGOLATO + _FINE + ")"
+               # «Ora Windows e' in modalita' scura», «lo schermo non si spegne piu'».
+               + "|" + _HO + r"(?:cambiat|attivat|disattivat|tolt|mess|impostat)[oaie]\b[^.!?\n]{0,40}" + _ASPETTO
+               + "|" + _IL_COMPUTER + r"[^.!?\n]{0,30}\b(?:è|e'|ora|adesso|sono)\b[^.!?\n]{0,30}(?:" + _ASPETTO + r"|\b(?:scuro|chiaro)\b)"
+               + r"|\b(?:schermo|monitor|pc\s?\d*|computer)\b[^.!?\n]{0,40}" + _QUANDO_SI_SPEGNE),
+    "finestra": (_HO + r"(?:(?:minimizzat|massimizzat|ingrandit|ridott)[oaie]\b|affiancat[oaie]\b(?=[^.!?\n]{0,60}\bfinestr))",
+                 _E + r"(?:minimizzat|massimizzat|ingrandit|ridott|affiancat)[oaie]\b|" + _HO + r"(?:mess|affiancat|sistemat|portat)[oaie]\b[^.!?\n]{0,60}" + _AL_POSTO),
 }
 _DICE_RE = {f: (re.compile(f"(?i){a}"), re.compile(f"(?im){b}")) for f, (a, b) in _DICE.items()}
 _L_HO_FATTO_RE = {f: re.compile(rf"(?i){_HO}{r}[oaie]\b") for f, r in _FATTA.items()}  # «sì, l'ho spento»: cosa, l'ha detto la domanda
 _NEGA = re.compile(r"(?i)\b(?:non|né|ne'|nessun\w*|forse|se|prima\s+di|da|era|erano|quando|dopo\s+aver|senza)\b[^.!?\n]{0,30}$")
 _ERA_E = re.compile(r"(?i)\b(?:era|erano)\b[^.!?\n]{0,25}(?:\be|[,;:])\s+(?:poi\s+)?$")   # «Word era aperto e l'ho chiuso»: l'ha chiuso lui
-_NON_DENTRO = re.compile(r"(?i)\b(?:non|né|nessun\w*)\b(?!\s+(?:è|e'|sono|c'è|c'e')\s+pi[uù])|"  # «Non l'ho chiuso:»
+_NON_DENTRO = re.compile(r"(?i)\b(?:non|né|nessun\w*)\b(?!\s+(?:(?:è|e'|sono|c'è|c'e')\s+pi[uù]|si\s+(?:spe[ng]|sospend|blocc|oscur)\w+))|"  # «Non l'ho chiuso:»
                          r"^\W*(?:(?:e|ma)\s+)?(?:se|quando|finch[eé]|una\s+volta|dopo)\b")  # «Se WhatsApp è chiuso, ...»
 _OFFRE = re.compile(r"(?i)\b(?:se|posso|potrei|vuoi\s+che|appena|quando|puoi|devo)\b[^.!?\n]*$")
 # Cose del PC: in una frase senza nessuna di queste («ho chiuso il tag», «lo scroll è bloccato») Jack parla del codice.
@@ -295,6 +311,41 @@ _COMANDO_SPEGNE = re.compile(r"(?i)\b(?:shutdown|restart-computer|stop-computer|
 _COMANDO_APRE = re.compile(r"(?i)\b(?:start|start-process|open|explorer|invoke-item|ii)\b")
 
 
+# Comandi che guardano e basta: dopo un «reg query» Jack ha detto «Eliminata la voce, adesso non si aprira' piu' all'avvio» (25/12/2026).
+_AVVOLTO = re.compile(r"""(?i)^\s*(?:cmd(?:\.exe)?\s+/[ck]|(?:powershell|pwsh)(?:\.exe)?(?:\s+-(?:noprofile|noninteractive|nologo|(?:executionpolicy|ep)\s+\w+))*(?:\s+-(?:command|c))?)\s+(["']?)(?P<dentro>.*)\1\s*$""", re.S)
+_GUARDA_E_BASTA = re.compile(
+    r"(?i)^[\s(]*(?:reg(?:\.exe)?\s+query|dir|ls|type|cat|more|findstr|find|where(?:\.exe)?|which|tree|tasklist|systeminfo|whoami|hostname|ver|vol|echo|schtasks(?:\.exe)?\s+/query|sc(?:\.exe)?\s+q\w+|netstat|ping|nslookup|tracert|"
+    r"ipconfig(?!\s+/(?:re|fl))|driverquery|powercfg\s+/(?:l|list|q|query|a)|wmic\b(?=[^|]*\b(?:get|list)\b)(?![^|]*\b(?:call|delete|create|set)\b)|(?:get|test|select|measure|compare|resolve|sort|where|group|convertto)-\w+|format-(?:table|list|wide|custom|hex)|out-string|"
+    r"gci|gc|gi|gp|gwmi|gcim|pwd|ps|grep|head|tail|wc|stat|file|du|df|uname|uptime|free|lsblk|lscpu|lsusb|lspci|lsof|printenv|sort(?!-)|uniq|cut|nl|column|id|sw_vers|system_profiler|mdfind|mdls|fc-list|git\s+(?:status|log|diff|show)|"
+    r"systemctl\s+(?:--user\s+)?(?:status|show|cat|is-\w+|list-\w+)|launchctl\s+(?:list|print)|crontab\s+-l|lpstat|defaults\s+read)\b")
+_SCRIVE_COMUNQUE = re.compile(r"(?i)(?<![0-9&])>{1,2}(?!\s*(?:nul\b|\$null\b|/dev/null\b|&))|\s-(?:delete|exec|ok|fprint\w*)\b|\s(?:--output|-o)(?=[\s=])|\b(?:invoke|remove|set|new|start|stop|copy|move|rename|clear|add|out-file|tee)-\w+")
+
+
+# «(Get-Item vecchio.txt).Delete()», «(Get-WmiObject Win32_Printer …).SetDefaultPrinter()», «echo $(rm …)»: comincia guardando, e cambia (25/12/2026).
+_FA_ALTRO = re.compile(
+    r"(?i)(?<!:)\.\s{0,3}(?!(?:to\w{0,30}|add(?:days|hours|minutes|months|years|seconds)|contains|startswith|endswith|split|trim\w{0,5}|substring|replace|indexof|lastindexof|gettype|pad\w{4,5}|equals|subtract)\s{0,3}\()[a-z_]\w{0,60}\s{0,3}\(|"   # un metodo
+    r"::\s{0,3}(?!(?:getfolderpath|parse|round|join|format|max|min|isnullorempty)\s{0,3}\()[a-z_]\w{0,60}\s{0,3}\(|"
+    r"\$[\w:.]{1,80}\s{0,3}[+*/-]?=(?!=)|\)\s{0,2}(?:\.\w{1,60}){1,4}\s{0,3}[+*/-]?=(?!=)|"   # un valore cambiato
+    r"\$\(|`[^`\n]{2,300}`|<\(|\s-(?:install|download|acceptall)\b|"   # un comando dentro a un altro
+    r"[({]\s{0,3}(?:rm|rmdir|rd|del|erase|mv|move|cp|copy|ren|rename|ni|sp|si|kill|spps|saps|start|md|mkdir|iex|icm)\s|\bsort\b[^|\n]{0,200}\s-o\s")
+_FRA_APICI = re.compile(r"'[^'\n]{0,400}'")   # fra apici semplici e' solo testo
+_UN_VALORE = re.compile(r"\$\((?:\$\w{1,40}(?:\.\w{1,40}){0,4}|get-date[^()|;&]{0,60})\)", re.I)   # «$($_.Name)» dentro a una scritta
+_COLONNA = re.compile(r"@\{[^{}\n]{0,200}(?:\{[^{}\n]{0,200}\}[^{}\n]{0,200}){0,3}\}")   # Format-Table Name, @{n='MB'; e={…}}
+
+
+def comando_guarda(comando) -> bool:
+    """Il comando legge e non cambia niente. Nel dubbio (uno che non si conosce, un pezzo tagliato) False."""
+    c = str(comando or "").strip()[:20000]
+    if m := _AVVOLTO.match(c):
+        c = m["dentro"].strip()
+    if not c or "…" in c or "[" in c[-4:] or _SCRIVE_COMUNQUE.search(c):
+        return False
+    c = _UN_VALORE.sub("x", _FRA_APICI.sub("''", c))
+    if _FA_ALTRO.search(c):
+        return False
+    return all(_GUARDA_E_BASTA.match(p) for p in re.split(r"\|\||&&|[|;&\n]", _COLONNA.sub("x", c)) if p.strip())
+
+
 def famiglie(descrizione: str) -> frozenset:
     """Le azioni che copre un passo riuscito del quaderno («pc_premi_tasti(tasti=ctrl+w, ...)»). «libero» = un'azione che
     puo' aver fatto quasi tutto (un comando qualunque, un clic in un punto): copre le cose dette, ma non «chiuso»."""
@@ -304,8 +355,10 @@ def famiglie(descrizione: str) -> frozenset:
         return frozenset({"chiudi"})
     if nome in ("pc_apri", "pc_browser_apri", "mostra_nell_editor", "mostra_anteprima", "leggi_file", "pc_guardami"):
         return frozenset({"apri"})
+    if nome == "pc_finestre_sposta":   # nelle risposte salvate c'e' solo il nome
+        return frozenset({"apri", "finestra"})
     if nome == "pc_finestre":
-        return frozenset({"apri", "finestra"}) if arg("porta_davanti") else frozenset()
+        return frozenset({"apri", "finestra"}) if arg("porta_davanti") or arg("affianca") or arg("metti") else frozenset()
     if nome in ("pc_premi_tasti", "pc_browser_tasti"):
         chiude = _TASTI_CHIUDI.search(arg("tasti"))
         return frozenset({"clicca", "scrivi", "finestra", "regola", "apri", *(("chiudi",) if chiude else ())})
@@ -324,6 +377,8 @@ def famiglie(descrizione: str) -> frozenset:
         return frozenset({"spegni"}) if cosa in ("blocca", "spegni_schermo") else frozenset({"regola"})
     if nome in ("pc_accendi", "pc_accedi"):
         return frozenset({"spegni"})
+    if nome == "pc_file_cambia":  # un file scritto direttamente; spostare e rinominare non e' aprire, chiudere o cliccare
+        return frozenset({"scrivi"}) if arg("azione") == "scrivi" else frozenset()
     if nome in ("pc_comando", "esegui_comando"):
         c = arg("comando")
         trovate = {f for f, r in (("chiudi", _COMANDO_CHIUDE), ("spegni", _COMANDO_SPEGNE), ("apri", _COMANDO_APRE)) if r.search(c)}
@@ -411,6 +466,40 @@ def frase_falsa(testo, chieste=frozenset(), fatte=frozenset(), fatte_prima=froze
     return ""
 
 
+# «Le ho aggiunte al carrello»: il 24/12/2026 l'ha detto di un carrello vuoto, dopo un clic che il sito non aveva preso. Vale solo se il sito l'ha fatto vedere.
+_NEL_CARRELLO = re.compile(r"(?i)\b(?:ho|abbiamo)\s+(?:\w+\s+){0,3}?(?:aggiunt|mess|inserit)[oaie]\b[^.!?\n]{0,90}?\bcarrell\w*|\b(?:è|e'|sono|trovi)\s+(?:\w+\s+){0,3}?(?:al|nel)\s+(?:tuo\s+)?carrell\w*|"
+                           r"^\W*(?:\d+[.)]\W*)?(?:\w+\s+){0,6}?aggiunt[oaie]\s+(?:al|nel)\s+(?:tuo\s+)?carrell\w*", re.M)
+_CARRELLO = r"(?:carrell\w*|\bcart|\bbasket|\bbag|warenkorb|panier|carrito|cesta|carrinho)"
+_CARRELLO_PIENO = re.compile(rf"(?i)aggiunt\w*\s+(?:al|nel)\s+(?:tuo\s+)?carrell|{_CARRELLO}\b[^\w\n]{{0,4}}[1-9]|\b(?:nel|in)\s+(?:tuo\s+)?{_CARRELLO}\b[^\n]{{0,30}}[1-9]|\b[1-9]\d?\s+(?:articol\w+|prodott\w+|items?)\s+(?:nel|in)\b|"
+                             r"\badded\s+to\s+(?:your\s+)?(?:cart|bag|basket)|warenkorb\s+(?:gelegt|hinzugef)|ajouté\w*\s+au\s+panier|añadid\w+\s+a(?:l|\s+la|\s+tu)\s+(?:carrito|cesta)|adicionad\w+\s+ao\s+carrinho|"
+                             r"\b(?:vai\s+alla\s+cassa|procedi\s+(?:all['’]ordine|al\s+(?:checkout|pagamento)|con\s+l['’]ordine)|subtotale|totale\s+provvisorio|(?:go|proceed)\s+to\s+checkout)\b")
+_CARRELLO_VUOTO = re.compile(rf"(?i){_CARRELLO}\b[^.\n]{{0,30}}\b(?:vuoto|empty|leer|vide|vacío|vacía|vazio)\b|\b(?:empty|leerer|vuoto)\s+{_CARRELLO}")
+
+
+def dice_nel_carrello(testo) -> str:
+    """La frase che da' una cosa per messa nel carrello di un sito; "" se non c'e'."""
+    if not isinstance(testo, str) or "carrell" not in testo.lower():
+        return ""
+    testo = citazioni.senza_citazioni(re.sub(r"(?s)```.*?(```|$)", " ", testo))
+    for m in _NEL_CARRELLO.finditer(testo):
+        inizio = max(testo.rfind(c, 0, m.start() + 1) for c in ".!?\n") + 1
+        fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
+        prima = testo[inizio:m.start()]
+        if testo[fine:fine + 1] == "?" or _NEGA.search(prima) or _OFFRE.search(prima) or re.search(r"(?i)\b(?:non|né|nessun\w*)\b", m.group(0)):
+            continue
+        return " ".join(testo[min(inizio, m.start()):fine + 1].split())[:150]
+    return ""
+
+
+def carrello_pieno(testi) -> bool:
+    """Quello che ha mostrato il sito, dal piu' vecchio: alla fine nel carrello c'e' qualcosa?"""
+    pieno = False
+    for t in testi or ():
+        for m in re.finditer(f"(?P<vuoto>{_CARRELLO_VUOTO.pattern[4:]})|{_CARRELLO_PIENO.pattern[4:]}", str(t), re.I):
+            pieno = not m["vuoto"]
+    return pieno
+
+
 # Una domanda che serve davvero (quale, a chi, cosa scrivo) si puo' fare; «vuoi che lo chiuda?» a chi ha detto «chiudilo» no.
 _CHIEDE_PERMESSO = re.compile(
     r"(?i)(?:\bvuoi\s+(?:davvero\s+)?che\b|\bprocedo\b|\bprocediamo\b|\bconfermi\b|\bposso\s+(?:procedere|farlo|continuare|andare|"
@@ -421,9 +510,46 @@ _NON_POSSO = re.compile(r"(?i)\bnon\s+(?:posso|riesco|ho\s+(?:modo|potuto|access
                         r"mandat|inviat)|è\s+possibile|e'\s+possibile|lo\s+(?:faccio|trovo|vedo)|trovo|vedo)\b|\bmi\s+dispiace\b|\bpurtroppo\b")
 
 
+# «Vuoi che faccia altro?», «Ti serve altro?»: cortesia a lavoro finito, non un permesso e non una domanda. Rimandata indietro («non fargli domande, vai avanti») una risposta giusta e' diventata
+# l'elenco dei pulsanti della finestra (25/12/2026, con un'AI vera). «Vuoi che cerchi in un'altra cartella?», «Vuoi che provi con un altro metodo?» invece sono il lavoro a meta'; e «Vuoi dire
+# Marco Rossi o un altro?» e' una domanda vera: presa per cortesia, l'AI sceglieva da sola a chi scrivere.
+_OFFRE_ALTRO = re.compile(
+    r"(?i)(?<!\bo )(?<!\boppure )(?<!\bor )(?<!\bou )(?<!\boder )(?:(?<!\bchi )(?<!\bun )(?<!\bqualcun )(?<!\bnessun )(?<!\bqual )(?<!\bquale )(?<!\bche )(?<!['’])"
+    r"\b(?:altro|qualcos['’]\s?altro|qualcosa\s+d['’]altro|altre\s+(?:cose|modifiche)|un['’]altra\s+cosa)\b"
+    r"(?=[^\w\s]|\s*$|\s+(?:con|per|in|nel\w*|su|sul\w*|da|dal\w*|di|del\w*|a|al|all\w*|ai|agli|che|o|oppure|e|adesso|ora|oggi|qui|qua|prima|dopo|intanto|insieme|riguardo|relativ\w*|legat\w*)\b)|"
+    r"\b(?:any|some)thing\s+else\b|\balgo\s+m[aá]s\b|\botra\s+cosa\b|\bautre\s+chose\b|\b(?:noch|sonst)\s+(?:etwas|was|noch)\b|\betwas\s+anderes\b|\b(?:algo\s+mais|mais\s+alguma\s+coisa|outra\s+coisa)\b)[^?\n]{0,120}\?\W*$")
+
+
+def offre_altro(testo) -> bool:
+    return isinstance(testo, str) and bool(_OFFRE_ALTRO.search(testo.strip()[-260:]))
+
+
+# «A chi la mando?», «Quale delle tre vuoi che metta nel carrello?»: manca una cosa che sa solo lui, non e' un permesso. «Vuoi che clicchi su Salva, come richiesto?» invece lo e'.
+_COME_DETTO = (r"(?:come|dove|quando|quant[oaie])\s+(?:(?:me|mi|ti|te|ci|gi[aà]|da|al)\s+){0,2}(?:l['’]\s?)?(?:richiest|chiest|hai\b|avevi\b|ha\b|dett|scritt|indicat|vol(?:evi|evo)|vuo[il]\b|vuole|desider|prefer|dicevi|"
+               r"previst|sempre|sopra|prima|solito|concordat|d['’]accordo|te\b|sei\b|serve|occorre)")
+_CHIEDE_QUALE = re.compile(rf"(?i)(?:^|[.!?:;\n]\s*|\*\*|,\s*(?!{_COME_DETTO}))" r"(?:(?:e|ma|allora|però|quindi)\s+)?(?:(?:a|di|con|da|per|in|su)\s+)?(?:chi|qual[ei]?|dove|quando|cosa|che\s+(?:ora|giorno|nome|cosa)|come|quant[oaie])\b[^.!?\n]{0,200}\?\W*$")
+
+
+# «Lo mando a Marco Rossi o a qualcun altro?»: sceglie l'utente. «Vuoi che cerchi qui o in un'altra cartella?» no: li' puo' guardare da solo.
+_O_L_ALTRO = re.compile(r"(?i)\bo\s+(?:(?:a|ad|con|per|da|di)\s+)?(?:un['’]?|l['’]|all['’]|dell['’]|qualcun['’]?)\s?altr[oaie]\W*$|\bor\s+(?:to\s+|the\s+)?(?:someone\s+else|somebody\s+else|another|other)(?:\s+one)?\W*$")
+
+
 def chiede_permesso(testo) -> bool:
     """Jack finisce chiedendo il permesso di fare una cosa («vuoi che lo chiuda?», «procedo?»)."""
-    return isinstance(testo, str) and bool(_CHIEDE_PERMESSO.search(testo.strip()[-260:]))
+    fine = testo.strip()[-260:] if isinstance(testo, str) else ""
+    return bool(_CHIEDE_PERMESSO.search(fine)) and not offre_altro(testo) and not _CHIEDE_QUALE.search(fine) and not _O_L_ALTRO.search(fine)
+
+
+_IL_VERBO = re.compile(r"(?i)\b(?:vuoi\s+(?:davvero\s+)?che|posso|devo|se\s+(?:vuoi\s+che|devo|posso))\s+(?:(?:te|me|ce|ve|glie|l[oaie]|ti|mi|ci|gli|le|io|anche|adesso|ora|subito|già|l['’])\s*)*([^\W\d_]{3,})")
+
+
+def chiede_quello(testo, chiesto) -> bool:
+    """La domanda in fondo e' proprio su quello che l'utente ha gia' chiesto («Vuoi che salvi?» a chi ha detto «e salva»)? «Vuoi che lo chiuda?», se di chiudere non ha parlato, e' un'offerta."""
+    m = _CHIEDE_PERMESSO.search(str(testo or "").strip()[-260:])
+    if not m:
+        return False
+    v = _IL_VERBO.search(m[0])
+    return bool(_VAI_AVANTI.search(m[0])) or not v or bool(re.search(rf"(?i)\b{re.escape(v[1][:4])}", str(chiesto or "")[:3000]))
 
 
 _VERBI_FAMIGLIA = {"chiudi": r"chiud", "apri": r"apr|avvi|lanci", "clicca": r"clicc|prem", "scrivi": r"scriv|digit", "manda": r"mand|invi|scriv|"
@@ -446,7 +572,7 @@ def chiede_permesso_per(testo, famiglie_chieste) -> bool:
 def domanda_vera(testo) -> bool:
     """La risposta finisce con una domanda che serve per andare avanti («Quale Marco?»), non con una richiesta di permesso."""
     t = (testo or "").strip() if isinstance(testo, str) else ""
-    return t.rstrip("»”\")*_ ").endswith("?") and not chiede_permesso(t)
+    return t.rstrip("»”\")*_ ").endswith("?") and not chiede_permesso(t) and not offre_altro(t)
 
 
 def dice_di_non_poter(testo) -> bool:
@@ -478,8 +604,42 @@ APRIBILI = {
 _ART = r"(?:il\s+|lo\s+|la\s+|l'\s*|i\s+|gli\s+|le\s+)?"
 _VELOCE_CHIUDI = re.compile(rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:chiud(?:i|imi|ere|ermi)|termina)\s+(?P<cosa>[^?!.]{{2,60}}?)"
                             rf"(?P<senza>\s+senza\s+salvare)?{_SU_PC}(?P<senza2>\s+senza\s+salvare)?{_IN_FONDO}")
+# «Chiudi tutte le finestre tranne il gestionale»: quelle da lasciare le tiene il codice (24/12/2026: l'AI, una finestra per volta, ha chiuso anche quella).
+_TUTTE = (r"(?:tutt[eio]\s+(?:l[ea]\s+|i\s+|gli\s+)?(?:altr[ei]\s+)?(?:finestre|programmi|app|applicazioni)(?:\s+(?:che\s+(?:ho|sono)\s+)?apert[ei])?|"
+          r"tutt[oe](?:\s+(?:il\s+resto|le\s+altre))?(?=\s*,?\s+(?:tranne|eccetto|a\s+parte|meno|escluso|esclusa|fuorch[eé]|salvo)\b))")
+_VELOCE_CHIUDI_TUTTE = re.compile(rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}chiud(?:i|imi|ere|ermi)\s+{_TUTTE}{_SU_PC}"
+                                  rf"(?:\s*,?\s+(?:tranne|eccetto|a\s+parte|meno|escluso|esclusa|fuorch[eé]|salvo)\s+(?P<tranne>[^?!.;:]{{2,70}}?))?{_IN_FONDO}")
+_LASCIA = re.compile(r"(?i)\b(?:tranne|eccetto|a\s+parte|esclus[oaie]|fuorch[eé]|all'infuori\s+d[ei]l?l?[aoe']?|(?<=\w\s)meno(?!\s+(?:di|che|usat|important|pesant|recent|male))|"
+                     r"(?:ma\s+)?(?:lascia(?:mi|ndo)?|tieni(?:mi)?|tenendo|resti|restino)\s+(?:l[oaie]\s+)?apert[oaie]|(?:ma\s+)?non\s+(?:chiudere|toccare)(?:\s+per[oò])?)\s+"
+                     r"(?P<cosa>[^.;:!?\n]{2,90})")
+_FINE_LASCIA = re.compile(r"(?i)(?<!\s)\s*(?:,\s*)?(?:\be\s+)?\b(?:poi|dopo|quindi|apri\w*|metti\w*|scrivi\w*|manda\w*|avvia\w*|fai|fammi|dimmi|cerca\w*|perch[eé]|che|chiudi\w*|per\s+favore|grazie)\b.*$")
+_QUELLA_DAVANTI = re.compile(r"(?i)\bquell[oa]\s+(?:che\s+(?:sto\s+(?:usando|guardando)|uso|ho\s+davanti|vedo|vedi)|davanti|attiv[oa]|in\s+primo\s+piano)\b")
+
+
+def _nomi(elenco: str) -> list[str]:
+    """«il gestionale, Chrome e la posta» -> i tre nomi."""
+    elenco = _FINE_LASCIA.sub("", _QUELLA_DAVANTI.sub("questa finestra", elenco))
+    pezzi = [" ".join(x.split()).strip(" ,«»\"'") for x in re.split(r"(?i)\s*,\s*(?:ed?\s+)?|\s+(?:ed?|o)\s+(?:anche\s+)?", elenco)]
+    return [x for x in pezzi if len(x) > 1 and len(x.split()) <= 6][:6]
+
+
+def da_lasciare(testo) -> list[str]:
+    """Le finestre che l'utente ha detto di NON chiudere: «... tranne il gestionale», «... ma lascia aperto Chrome»."""
+    if not isinstance(testo, str) or not re.search(r"(?i)\bchiu[ds]", testo):
+        return []
+    return list(dict.fromkeys(n for m in _LASCIA.finditer(testo.replace("’", "'")) for n in _nomi(m["cosa"])))[:8]
+
+
 _VELOCE_APRI = re.compile(rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:apr(?:i|imi|ire|irmi)|avvia(?:mi|re)?|lancia(?:mi|re)?|vai\s+su)\s+"
                           rf"(?:l'app\s+(?:di\s+)?)?{_ART}(?P<cosa>[\w' ]{{2,30}}?){_SU_PC}{_IN_FONDO}")
+# «Quali programmi ho aperti?»: l'elenco ce l'ha il PC (24/12/2026: un'AI piccola rispondeva «usa pc_finestre»). «Che cosa ho aperto?» solo se nomina il computer.
+_FINESTRE_APERTE = r"(?:programmi|finestre|app|applicazioni)"
+_VELOCE_APERTE = re.compile(
+    rf"(?i){_PRIMA_PAROLA}(?:(?:mi\s+)?(?:dici|puoi\s+dire|sai\s+dire|dimmi|elenca(?:mi)?|mostra(?:mi)?|fammi\s+(?:vedere|sapere|un\s+elenco\s+d(?:i|ei|elle|egli)|l'\s*elenco\s+d(?:i|ei|elle|egli)))\s+)?"
+    rf"(?:(?:qual[ie]|che|quant[ie])\s+(?:sono\s+)?{_ART}{_FINESTRE_APERTE}(?:\s+(?:che\s+)?(?:ho|sono|ci\s+sono|c'ho|risultano|stanno|restano|rimangono))?(?:\s+(?:gi[aà]|di|ancora))?\s+apert[ei]|"
+    rf"{_ART}{_FINESTRE_APERTE}(?:\s+che\s+(?:ho|sono|ci\s+sono))?\s+apert[ei]|"
+    rf"(?P<cosa>(?:che\s+)?(?:che|cosa|cos')\s*(?:ho|c'[eè]'?|[eè]'?)(?:\s+(?:di|gi[aà]))?\s+aperto))"
+    rf"(?:\s+(?:in\s+questo\s+momento|adesso|ora))?{_SU_PC}(?:\s+in\s+questo\s+momento)?{_IN_FONDO}")
 _QUANTO = r"(?P<n>\d{1,3}|zero|met[aà]|massimo|minimo)\s*(?:%|per\s*cento)?"
 _VELOCE_LIVELLO = re.compile(
     rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:(?:mett|port|impost|regol|alz|abbass|aument|diminu)\w*\s+)?{_ART}(?P<cosa>volume|luminosit[aà])"
@@ -493,10 +653,25 @@ _VELOCE_SCHERMO = re.compile(rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:spegni|spegnere)
 _VELOCE_BATTERIA = re.compile(
     rf"(?i){_PRIMA_PAROLA}(?:quant[ao]\s+(?:batteria|carica)\s+(?:ha|c'è|c'e'|resta|rimane|gli\s+resta)|a\s+quanto\s+(?:sta|è|e')\s+la\s+batteria|"
     rf"(?:livello\s+)?batteria)(?:\s+(?:il|del|al|nel)\s+(?:mio\s+)?(?P<pc>pc\s?\d*|computer|portatile))?{_IN_FONDO}")
+# «Quanto spazio libero ho sul disco C?», «quanta RAM ha questo computer?»: lo sa il PC, senza AI. Se parla di Drive, del telefono o di altro non e' questa.
+_DIMMI = r"(?:(?:mi\s+)?(?:dici|puoi\s+dire|sai\s+dire|dimmi|controlla|guarda|vedi)\s+)?"
+_VELOCE_DISCO = re.compile(
+    rf"(?i){_PRIMA_PAROLA}{_DIMMI}(?=.*\b(?:liber|disponibil|rimast|rest|riman|ancora|disco|hard|ssd))(?:quant[oi]\s+(?:spazio|gb|giga(?:byte)?)|spazio)(?:\s+(?:libero|liberi|disponibil[ei]))?"
+    rf"(?:\s+(?:di\s+spazio|mi|ci|gli|ho|ha|c'è|c'e'|c'ho|sono|resta(?:no)?|rimane|rimangono|è|e'|rimast[oi]|ancora|di|liber[oi]|disponibil[ei]))*"
+    rf"(?:\s+(?:sul|nel|su|in|del|nell'|sull')\s*(?:mio\s+)?(?:(?:disco|hard\s*disk|ssd)(?:\s+(?:fisso|rigido|locale))?(?:\s+\(?(?P<disco>[a-z])\)?:?)?|(?P<pc>pc\s?\d*|computer|portatile|mac|notebook)))*{_IN_FONDO}")
+_VELOCE_COMPUTER = re.compile(
+    rf"(?i){_PRIMA_PAROLA}{_DIMMI}(?:(?P<ram>quant[ao]\s+(?:memoria\s+)?ram|quanta\s+memoria\s+ram)|(?:che|quale)\s+(?:(?P<processore>processore|cpu)|(?P<video>scheda\s+(?:video|grafica)|gpu)|"
+    rf"(?P<sistema>(?:versione\s+(?:di|del)\s+)?(?:windows|macos|sistema\s+operativo))|(?P<tutto>computer|pc\b|mac\b))|(?P<acceso>da\s+quanto(?:\s+tempo)?)|(?:qual[ie]\s+sono\s+)?(?P<tutto2>le\s+caratteristiche))"
+    rf"(?:\s+(?:ho|ha|c'è|c'e'|è|e'|c'ho|monta|installat[oa]|acceso|accesa|ho\s+io|di))*(?:\s+(?:sul|nel|su|in|del|il)?\s*(?:(?:mio|questo)\s+)?(?P<pc>pc\s?\d*|computer|portatile|mac|notebook|questo))?{_IN_FONDO}")
 _VELOCE_MUTO = re.compile(
     rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:(?P<si>metti(?:lo)?\s+(?:in\s+|il\s+)?muto|muto|silenzia(?:re)?(?:\s+{_ART}(?:pc\s?\d*|computer|audio))?|"
     rf"(?:togli|spegni|disattiva)\s+(?:l'\s*audio|il\s+suono|il\s+volume))|(?P<no>(?:riattiva|riaccendi|accendi|rimetti)\s+(?:l'\s*audio|il\s+suono)|"
     rf"togli\s+il\s+muto)){_SU_PC}{_IN_FONDO}")
+# «Metti il PC in modalita' scura», «passa Windows al tema chiaro»: il computer va nominato (senza, puo' voler dire Jack o un sito).
+_VELOCE_TEMA = re.compile(rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?P<verbo>mett|attiv|abilit|impost|pass|port|cambi|us|togli|toglier|disattiv|disabilit)(?:i|a|ere|are|e)?\s+(?P<resto>.{{8,70}}?){_IN_FONDO}")
+_TONO = re.compile(r"(?i)\b(?:(?:modalit[aà]'?|tema|aspetto|modo)\s+(?:(?P<scuro>scur[oa]|notte|notturn[oa]|ner[oa]|dark)|chiar[oa]|giorno|bianc[oa]|light)|(?P<dark>dark)\s+(?:mode|theme)|light\s+(?:mode|theme))\b")
+_NOME_DEL_PC = re.compile(r"(?i)\b(?P<pc>pc\s?\d*|computer|portatile|windows(?:\s+1\d)?|mac|linux|ubuntu)\b")
+_PAROLINE = re.compile(r"(?i)\b(?:il|lo|la|l|del|dal|dallo|dello|sul|sullo|nel|al|di|da|su|a|in|con|mio|tutto|questo|anche)\b|[\s']+")
 # «scrivi a Ennio: ciao», «manda un messaggio su WhatsApp a Mamma "arrivo tardi"»: solo coi due punti o tra virgolette, dove
 # non c'e' dubbio su dove finisce il nome e comincia il testo.
 _VELOCE_MESSAGGIO = re.compile(
@@ -578,6 +753,28 @@ def veloce(messaggio) -> dict | None:
     m = _VELOCE_BATTERIA.match(t)
     if m:
         return {"fa": "sistema", "cosa": "batteria", "pc": pc(m)}
+    m = _VELOCE_DISCO.match(t)
+    if m:
+        return {"fa": "sistema", "cosa": "disco", "valore": (m["disco"] or "").upper(), "pc": pc(m)}
+    if requisiti.domanda_secca(t):
+        return {"fa": "sistema", "cosa": "computer", "valore": "", "basta": True, "pc": re.sub(r"\s+", "", q[0]).upper() if (q := re.search(r"(?i)\bpc ?\d+\b", t)) else ""}
+    m = _VELOCE_COMPUTER.match(t)
+    if m and (not m["acceso"] or m["pc"] and re.search(r"(?i)\bacces", t)) and (not (m["tutto2"] or m["tutto"]) or m["pc"] or re.search(r"(?i)\b(?:ho|è|e')\b", t)):
+        return {"fa": "sistema", "cosa": "computer", "valore": next((k for k in ("ram", "processore", "video", "sistema", "acceso") if m[k]), ""), "pc": pc(m)}
+    m = _VELOCE_APERTE.match(t)
+    if m and (not m["cosa"] or m["pc"]):
+        return {"fa": "aperte", "pc": pc(m)}
+    m = _VELOCE_TEMA.match(t)
+    if m and (tono := _TONO.search(m["resto"])) and (dove := _NOME_DEL_PC.search(resto := m["resto"].replace(tono[0], " ", 1))) \
+            and not _PAROLINE.sub("", resto.replace(dove[0], " ", 1)):   # non e' rimasto nient'altro: si e' capito tutto
+        scuro = bool(tono["scuro"] or tono["dark"]) != m["verbo"].lower().startswith(("togli", "disattiv", "disabilit"))
+        return {"fa": "sistema", "cosa": "tema", "valore": "scuro" if scuro else "chiaro", "pc": re.sub(r"\s+", "", dove["pc"]).upper() if re.fullmatch(r"(?i)pc\s?\d+", dove["pc"]) else ""}
+    m = _VELOCE_CHIUDI_TUTTE.match(t)
+    if m:
+        tranne = _nomi(m["tranne"] or "")
+        if m["tranne"] and (not tranne or _FINE_LASCIA.search(_QUELLA_DAVANTI.sub("", m["tranne"]))):  # «tranne X e apri Y»: ci pensa il modello
+            return None
+        return {"fa": "chiudi_tutte", "tranne": tranne, "pc": pc(m)}
     m = _VELOCE_CHIUDI.match(t)
     if m:
         cose = [x.strip() for x in re.split(r"(?i)\s+(?:e|ed)\s+(?:anche\s+)?", m["cosa"]) if x.strip()]

@@ -15,7 +15,7 @@ import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", S
 import asyncio, json, pathlib, re, sys, time, warnings
 QUI = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(QUI.parent))
 warnings.filterwarnings("ignore")
-from app import ai_router as R, azioni_pc as A, config, detto_fatto as D, formato, pagamenti_detti as P, quale_fatto as Q, ragionamento, storage, testo_in_chat, voce_veloce
+from app import ai_router as R, azioni_pc as A, config, detto_fatto as D, formato, pagamenti_detti as P, quale_fatto as Q, ragionamento, storage, testo_in_chat, verita as V, voce_veloce
 assert not config.SUPABASE_URL
 
 ok = True
@@ -288,6 +288,18 @@ ZITTE = [(WORD_EXCEL, "Word chiuso. Excel si è impuntato sul salvataggio.", chi
          ("metti in pausa la musica e chiudi word", "Musica in pausa e Word chiuso.", [("pc_premi_tasti(tasti=playpause)", "Inviato")] + chiuso("Word"))]
 chk("... e una risposta che lo ammette, o a cui non manca niente, resta com'e'", not (no := [(d, letta(d, t, dove="code", usati=u)) for d, t, u in ZITTE if letta(d, t, dove="code", usati=u) != t]), no)
 chk("... e nessuna rimanda l'AI a rifare", not (no := [(d, n) for d, t, u in ZITTE if (n := R._azione_inventata(stato(d, "code", usati=u), t))]), no)
+GRANDE = "Qual è il file che occupa più spazio nella cartella Download?"
+def guardato(chiesto, detto, usati=(("pc_file_leggi(azione=elenca, cartella=Download)", "9 file"),)):
+    return letta(chiesto, detto, dove="code", usati=list(usati)) == detto   # resta com'e'
+for detto in ("fatto: video compleanno.mp4 (34,0 MB) è il più grande.", "Fatto. Il più grande è video compleanno.mp4.", "Fatto: il file più grande pesa 34 MB.", "Fatto: il corso di yoga del giovedì comincia alle 19:15."):
+    chk(f"a una domanda «{detto[:40]}…» e' la risposta, non una cosa fatta", guardato(GRANDE, detto), detto)
+for detto in ("Fatto: il file è stato spostato sul desktop.", "Fatto: ho spostato il file sul desktop.", "Fatto: il file è salvato sul desktop.", "Fatto: la cartella è pronta."):
+    chk(f"«{detto}» invece dice di aver fatto", not guardato(GRANDE, detto), detto)
+chk("chi ha chiesto di fare non riceve «fatto: il file è sul desktop» se nessuno l'ha fatto", not guardato("sposta il file più grande sul desktop", "Fatto: il file più grande è sul desktop."))
+chk("e nemmeno se nessuno ha guardato", not guardato(GRANDE, "Fatto: video compleanno.mp4 è il più grande.", ()))
+for f, si in {GRANDE: True, "dov'è la fattura di dicembre?": True, "e quanto pesa?": True, "dimmi quali programmi ho aperti": True, "quale cartella mi crei?": False, "puoi creare un file?": False, "che file mi sposti?": False,
+              "sposta il file": False, "hai fatto?": False, "fatto?": False}.items():
+    chk(f"vuole solo sapere: {f}", V.solo_una_domanda(f) is si, (V.cose_chieste(f), V.ordina(f)))
 chk("«Fatto! Hai 3 mail nuove.» non parla di mail mandate", all(letta("chiudi word e dimmi se ho mail nuove", t, dove="code", usati=chiuso("Word") + [("posta_cerca(cerca=nuove)", "3 mail")]) == t for t in ("Fatto! Hai 3 mail nuove.", "Fatto, resta solo una mail da leggere.")))
 chk("la riga della chat non e' una promessa di Jack", resta("scrivi nel gruppo Mare «ti chiamo dopo»", "Scritto. Nell'elenco ora c'è: Mare 01:30 Tu : ti chiamo dopo", dove="code", usati=scritto("Mare")))
 q = ragionamento.Quaderno("x"); q.registra("posta_scrivi", {"oggetto": "Verbale", "testo": "ciao " * 30, "a": ", ".join(f"persona{i}@example.com" for i in range(5)), "cc": ""}, "Mail mandata")

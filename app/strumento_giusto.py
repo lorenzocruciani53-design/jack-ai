@@ -1,0 +1,210 @@
+"""L'AI chiama uno strumento che non esiste, o gli da' un dato col nome sbagliato: si capisce cosa voleva (24/12/2026).
+
+Provando Jack con un'AI vera: per mettere davanti una finestra ha chiamato «pc_porta_davanti», che non c'e' (e' un dato di pc_finestre). La risposta era
+«di' all'utente che da qui non puoi farlo», e il lavoro finiva li'. Adesso il nome si corregge quando ce n'e' uno solo che va bene, se no Jack riceve i nomi
+che gli somigliano e riprova. Cambia solo il nome: permessi, conferme e controlli arrivano dopo, sullo strumento vero, come sempre.
+"""
+from __future__ import annotations
+
+import difflib
+import json
+import re
+
+_DI_TUTTI = {"spiegazione", "pensiero", "pc", "mi_aspetto", "manda_a"}   # ci sono ovunque: non dicono cosa vuole
+_PREFISSI = re.compile(r"^(?:functions?|tools?|default_api|api|strument[oi])[.:/_-]+", re.I)
+
+
+def _dati(t: dict) -> dict:
+    return (t["function"].get("parameters") or {}).get("properties") or {}
+
+
+def _obbligatori(t: dict) -> list[str]:
+    return list((t["function"].get("parameters") or {}).get("required") or [])
+
+
+def _pieno(v) -> bool:
+    return v not in (None, "", [], {})
+
+
+_LA_NUOVA = ("testo", "nuovo", "nuova", "con", "sostituisci_con", "sostituisci", "sostituzione", "parola_nuova", "nuova_parola", "nuovo_testo", "diventa", "new", "new_text", "replacement", "replace_with", "with")
+
+
+def parola_nuova(a: dict) -> str | None:
+    """Con «al_posto_di»: la parola che ci va. "" = l'ha lasciata vuota apposta, None = non l'ha detta. «testo»: 0 e' «0», e «sostituisci»: "Russo" e' la parola, non un si' (25/12/2026:
+    senza, la parola vecchia spariva da tutto il testo, salvata e detta fatta)."""
+    for k in _LA_NUOVA:
+        v = a.get(k)
+        if v is None or isinstance(v, (bool, list, dict)) or not str(v).strip() or k == "sostituisci" and str(v).strip().lower() in ("true", "si", "sì", "1", "yes", "false", "no", "0"):
+            continue
+        return str(v)
+    return "" if isinstance(a.get("testo"), str) else None
+
+
+def _ci_sta(dato: dict, valore) -> bool:
+    """Quel valore puo' stare in quel posto? Un titolo non e' un elenco, ne' una scelta tra quelle fissate, ne' un numero."""
+    vuole = dato.get("type")
+    if dato.get("enum"):
+        return str(valore) in map(str, dato["enum"])
+    if vuole in ("integer", "number"):
+        return bool(re.fullmatch(r"-?\d+(?:\.\d+)?", str(valore)))
+    return isinstance(valore, list) if vuole == "array" else vuole == "string" and isinstance(valore, (str, int, float)) and not isinstance(valore, bool)
+
+
+_IL_SUO_NOME = re.compile(r"(?i)(?:campo|casella|field|elemento|element|pulsante|button)$")
+_PAROLE_SUE = {"testo", "tasto", "tasti", "testi", "nome", "nomi", "numero", "numeri", "file", "voce", "voci", "cosa", "cose", "dati", "data", "date", "giu", "su", "da", "a"}   # nomi giusti di altri strumenti: non sono scritti male
+
+
+def chiavi(a: dict, note) -> dict:
+    """«testro» e' «testo»: il nome di un dato scritto male torna quello giusto, se quel posto e' vuoto. Una scheda cliente e' rimasta senza niente dentro per una lettera di troppo, e il
+    programma ha risposto che mancavano nome e telefono (24/12/2026). Ma «testo» in un clic non e' «tasto» scritto male: quello che c'era da scrivere si perdeva, e la risposta era «Ho
+    cambiato» (25/12/2026)."""
+    fuori = dict(a)
+    for k in [k for k in a if k not in note]:
+        liberi = [n for n in note if not _pieno(fuori.get(n))]
+        chiave = str(k).strip().lower()
+        if giusta := chiave if chiave in liberi else "" if chiave in _PAROLE_SUE else next(iter(difflib.get_close_matches(chiave, liberi, 1, 0.8)), ""):
+            fuori[giusta] = fuori.pop(k)
+    return fuori
+
+
+def _aperto(dato: dict, valore):
+    """Un elenco scritto come testo («"[{\\"titolo\\": …}]"») torna un elenco, e un testo solo dove ci vogliono le parti di un documento e' una parte. Un'AI piccola lo fa spesso, e la lettera
+    risultava vuota (25/12/2026)."""
+    vuole = dato.get("type")
+    if vuole not in ("array", "object") or not isinstance(valore, str) or not valore.strip():
+        return valore
+    if valore.strip()[0] in "[{":
+        try:
+            v = json.loads(valore, strict=False)
+        except ValueError:
+            return valore
+        return v if isinstance(v, list if vuole == "array" else dict) else [v] if vuole == "array" and isinstance(v, dict) else valore
+    return [{"testo": valore}] if vuole == "array" and "testo" in ((dato.get("items") or {}).get("properties") or {}) else valore
+
+
+def argomenti(t: dict, a: dict) -> dict:
+    """Gli stessi dati, con i nomi che lo strumento conosce: «nome» invece di «cosa» in pc_apri, «finestra» invece di «porta_davanti». Si tocca solo quando
+    c'e' un dato solo che lo strumento non conosce e un posto solo dove puo' andare."""
+    suoi = _dati(t)
+    if not isinstance(a, dict) or not suoi:
+        return a
+    a = {k: _aperto(suoi[k], v) if k in suoi else v for k, v in a.items()}
+    if any(k not in suoi and k not in _DI_TUTTI for k in a):
+        a = chiavi(a, {**suoi, **dict.fromkeys(_DI_TUTTI)})
+    estranei = [k for k, v in a.items() if k not in suoi and k not in _DI_TUTTI and _pieno(v)]
+    if len(estranei) != 1:
+        return a
+    mancano = [k for k in _obbligatori(t) if not _pieno(a.get(k))]
+    valore = a[estranei[0]]
+    # Un dato che non e' obbligatorio si indovina solo se la sua spiegazione parla di quello: «campo» e' «nome» («il nome del campo»), «finestra» li' no.
+    c_entra = lambda k: estranei[0].lower()[:7] in f"{k} {suoi[k].get('description') or ''}".lower()  # noqa: E731
+    posti = [k for k in mancano or [k for k in suoi if k not in _DI_TUTTI and not _pieno(a.get(k)) and c_entra(k)] if _ci_sta(suoi[k], valore)]
+    if len(posti) > 1 and _IL_SUO_NOME.match(estranei[0]) and "nome" in posti:   # di «campo» parlano anche le spiegazioni degli altri dati
+        posti = ["nome"]
+    if len(posti) != 1:
+        return a
+    return {**{k: v for k, v in a.items() if k != estranei[0]}, posti[0]: str(valore) if suoi[posti[0]].get("type") == "string" else valore}
+
+
+def con_i_nomi_giusti(nome: str, a: dict, tools: list[dict]) -> dict:
+    t = next((t for t in tools if t["function"]["name"] == nome), None)
+    return argomenti(t, a) if t else a
+
+
+def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
+    """(strumento vero, i suoi dati) se si capisce con certezza, se no None."""
+    per_nome = {t["function"]["name"]: t for t in tools}
+    if nome in per_nome and nome.startswith("pc_file") and "pc_apri" in per_nome and _APRE.match(str(a.get("azione") or "").strip()):
+        return _da_aprire(a)
+    if nome in per_nome:   # «pc_elementi» con «direzione»: vuole vedere piu' giu', e rileggeva sempre le stesse righe
+        scorre = _SCORRE.get(nome)
+        if scorre in per_nome and str(a.get("direzione") or "").strip() and "direzione" not in _dati(per_nome[nome]) and not _pieno(a.get("cerca")):
+            suoi = _dati(per_nome[scorre])
+            return scorre, {k: v for k, v in a.items() if k in suoi or k in _DI_TUTTI}
+        return None
+    pulito = _PREFISSI.sub("", str(nome or "").strip()).replace("-", "_").replace(" ", "_").lower()
+    if pulito in per_nome:
+        return pulito, argomenti(per_nome[pulito], a)
+    testa, _, resto = pulito.partition("_")
+    famiglia = {n: t for n, t in per_nome.items() if n.startswith(testa + "_")}
+    # Il nome di un dato usato come se fosse uno strumento: «pc_porta_davanti» e' pc_finestre con porta_davanti.
+    con_quel_dato = [n for n, t in famiglia.items() if resto and resto in _dati(t) and resto not in _DI_TUTTI]
+    if len(con_quel_dato) > 1 and "browser" not in pulito:  # «pc_tasti»: i tasti dello schermo, non quelli della finestra di Jack
+        con_quel_dato = [n for n in con_quel_dato if "browser" not in n]
+    if len(con_quel_dato) == 1:
+        t = famiglia[con_quel_dato[0]]
+        valori = [v for k, v in a.items() if k not in _DI_TUTTI and isinstance(v, (str, int, float)) and _pieno(v)]
+        if _pieno(a.get(resto)) or len(valori) == 1:
+            comuni = {k: v for k, v in a.items() if k in _DI_TUTTI and k in _dati(t) or k in _dati(t)}
+            return con_quel_dato[0], {**comuni, resto: a.get(resto) or valori[0]}
+    vicini = _vicini(pulito, famiglia) if famiglia else []
+    if detta := _azione(pulito, famiglia, solo=not vicini):
+        t = per_nome[detta[0]]
+        dati = argomenti(t, {**a, "azione": detta[1]})
+        if all(k in _dati(t) or k in _DI_TUTTI for k in dati) and any(_pieno(v) for k, v in dati.items() if k != "azione" and k not in _DI_TUTTI):
+            return detta[0], dati
+    vicini = vicini or _vicini(pulito, per_nome)   # «cerca_web» e' «ricerca_web»: un'altra famiglia, quasi lo stesso nome
+    if len(vicini) == 1:
+        t = per_nome[vicini[0]]
+        dati = argomenti(t, a)
+        if all(_pieno(dati.get(k)) for k in _obbligatori(t)) and all(k in _dati(t) or k in _DI_TUTTI for k in dati):
+            return vicini[0], dati
+    return None
+
+
+_APRE = re.compile(r"(?:apri|aprire|mostra|visualizza|avvia|open|show|view)(?:_file|_cartella)?$", re.I)
+
+
+def _da_aprire(a: dict) -> tuple[str, dict] | None:
+    """«pc_file_cambia» con azione «apri»: i file si aprono con pc_apri. Con piu' file non si sceglie, si dice."""
+    file = a.get("file")
+    file = [file] if isinstance(file, str) else [str(x) for x in file or []]
+    dove = str(a.get("cartella") or "").strip().rstrip("/\\")
+    if len(file) > 1 or not (file or dove):
+        return None
+    cosa = dove if not file else file[0] if not dove or re.search(r"[\\/]", file[0]) else f"{dove}/{file[0]}"
+    return "pc_apri", {"cosa": cosa, **{k: a[k] for k in ("pc", "spiegazione") if _pieno(a.get(k))}}
+
+
+_SCORRE = {"pc_elementi": "pc_scorri", "pc_leggi_schermo": "pc_scorri", "pc_guarda_schermo": "pc_scorri", "pc_browser_elementi": "pc_browser_scorri",
+           "pc_browser_leggi": "pc_browser_scorri", "pc_browser_guarda": "pc_browser_scorri"}
+_DI_FILE = {"file", "files", "cartella", "cartelle", "documento", "documenti", "zip"}
+
+
+def _azione(nome: str, famiglia: dict, solo: bool) -> tuple[str, str] | None:
+    """Il nome dice l'azione di uno strumento: «pc_sposta_file» e' pc_file_cambia con azione «sposta». Con l'azione da sola («pc_comprimi») vale se niente ha un nome vicino («solo»)."""
+    pezzi = set(nome.split("_")[1:])
+    trovati = []
+    for n, t in famiglia.items():
+        for v in _dati(t).get("azione", {}).get("enum") or []:
+            suoi = set(str(v).split("_"))
+            if suoi <= pezzi:
+                resto, del_nome = pezzi - suoi, set(n.split("_"))
+                if len(suoi) > 1 or resto & (del_nome | _DI_FILE) or solo and not resto:
+                    trovati.append((len(suoi) * 2 + len(resto & del_nome) + bool(resto & _DI_FILE and "file" in del_nome), n, v))
+    trovati.sort(reverse=True)
+    return trovati[0][1:] if trovati and (len(trovati) == 1 or trovati[0][0] > trovati[1][0]) else None
+
+
+def _vicini(nome: str, tra) -> list[str]:
+    """Quelli che si chiamano quasi cosi': «pc_scrivi» -> pc_scrivi_testo, «pc_apri_app» -> pc_apri."""
+    dentro = [n for n in tra if n.startswith(nome + "_") or nome.startswith(n + "_")]
+    if dentro:
+        return dentro if len(dentro) == 1 else [max(dentro, key=len)] if all(nome.startswith(n + "_") for n in dentro) else dentro
+    return difflib.get_close_matches(nome, list(tra), n=2, cutoff=0.82)
+
+
+def simili(nome: str, tools: list[dict], quanti: int = 3) -> str:
+    """Per la risposta quando non si capisce: gli strumenti che gli somigliano, con cosa fanno."""
+    per_nome = {t["function"]["name"]: t for t in tools}
+    pulito = _PREFISSI.sub("", str(nome or "")).replace("-", "_").lower()
+    testa, _, resto = pulito.partition("_")
+    famiglia = [n for n in per_nome if n.startswith(testa + "_")] or list(per_nome)
+    pezzi = {p[:5] for p in resto.split("_") if len(p) > 3}
+    voti = []
+    for i, n in enumerate(famiglia):
+        t = per_nome[n]
+        testo = " ".join([n, *_dati(t), str(t["function"].get("description") or "")]).lower()
+        voti.append((sum(p in n for p in pezzi) * 3 + sum(p in testo for p in pezzi) + difflib.SequenceMatcher(None, pulito, n).ratio(), -i, n))
+    scelti = [n for v, _i, n in sorted(voti, reverse=True)[:quanti] if v >= 0.6]
+    return "; ".join(f"{n} ({' '.join(str(per_nome[n]['function'].get('description') or '').split())[:150]})" for n in scelti)

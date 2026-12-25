@@ -66,10 +66,7 @@ async def _provider_segnato(provider, messages, model, tools, *a, **k):
 
 provider_ai.chiama = _provider_segnato
 
-_EQUIVALENTI_NVIDIA = {
-    "nvidia/nemotron-3.5-lightning:free": "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/nemotron-3-ultra-550b-a55b:free": "nvidia/nemotron-3-ultra-550b-a55b",
-}
+_EQUIVALENTI_NVIDIA = ai_router._GEMELLI_NVIDIA   # gli stessi del Jack vero: con una lista a parte la notte del 24/12/2026 ne mancava uno, e il banco si e' fermato dopo 15 secondi
 
 
 async def _openrouter_su_nvidia(messages, model, tools):

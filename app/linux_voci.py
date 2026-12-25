@@ -644,6 +644,18 @@ def campo_col_cursore(f: dict) -> dict | None:
     return {"t": tipo, "n": v["nome"], "zona": (round(ox + x * k), round(oy + y * k), round(ox + (x + w) * k), round(oy + (y + h) * k))}
 
 
+def testo_col_cursore(f: dict, massimo: int) -> str | None:
+    """Quello che c'e' scritto nel campo col cursore, com'e' (vedi elementi.testo_col_cursore)."""
+    _sua, v = _col_cursore(f)
+    if v is None or v["ruolo"] in (_PASSWORD, _TERMINALE) or _tipo(v) not in ("Edit", "Document"):
+        return None
+    quanti = _valore(_chiedi([_prop(v["chi"], "Text", "CharacterCount")])[0])
+    if not isinstance(quanti, int) or quanti >= massimo:
+        return None
+    r = _chiedi([(*v["chi"], _I + "Text", "GetText", "ii", (0, quanti))])[0]
+    return str(r[0]) if r else None
+
+
 def imposta(e: dict, testo: str) -> str | None:
     """Un menu a tendina o un cursore, regolati senza mouse (vedi elementi.imposta). None = si usano mouse e tastiera."""
     from . import elementi

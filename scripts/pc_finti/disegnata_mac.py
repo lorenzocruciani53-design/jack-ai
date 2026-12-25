@@ -1,6 +1,7 @@
 """Come disegnata.ps1, sul Mac: un programma che si disegna tutto da solo e non dice i nomi dei suoi pulsanti e dei suoi campi.
 disegnata_mac.py titolo x y colore registro"""
 import json
+import os
 import sys
 
 from AppKit import (NSApp, NSApplication, NSBackingStoreBuffered, NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSMakeRect,
@@ -10,7 +11,11 @@ from Foundation import NSObject, NSString
 titolo, x, y, registro = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[5]
 VOCI = {"Nuova partita": (120, 60, 300, 56), "Carica partita": (120, 140, 300, 56), "Opzioni": (120, 220, 300, 56), "Invia richiesta": (40, 410, 210, 44), "Paga ora": (300, 410, 170, 44)}
 CAMPI = {"Giocatore": 304, "Codice": 350}
-dentro, stato = dict.fromkeys(CAMPI, ""), {"preso": ""}
+RIGHE = []   # con DISEGNA=elenco: una rubrica, con le righe che si scelgono
+if os.environ.get("DISEGNA") == "elenco":
+    VOCI, CAMPI = {"Nuovo": (20, 400, 130, 44), "Modifica": (170, 400, 150, 44)}, {}
+    RIGHE = [("Alba Serra", "333 5550118", "Orvieto"), ("Anna Verdi", "333 5550126", "Terni"), ("Anna Verdolini", "333 5550101", "Viterbo"), ("Bruno Costa", "0761 555010", "Viterbo"), ("Carla Longo", "333 5550133", "Rieti")]
+dentro, stato = dict.fromkeys(CAMPI, ""), {"preso": "", "scelta": -1}
 
 
 def segna(cosa, **dati):
@@ -31,6 +36,19 @@ class Tela(NSView):
     def drawRect_(self, _r):
         NSColor.colorWithSRGBRed_green_blue_alpha_(0.09, 0.11, 0.24, 1).set()
         NSRectFill(self.bounds())
+        if RIGHE:
+            NSColor.whiteColor().set()
+            NSRectFill(NSMakeRect(10, 40, 520, 330))
+            NSColor.colorWithSRGBRed_green_blue_alpha_(0.86, 0.86, 0.86, 1).set()
+            NSRectFill(NSMakeRect(11, 41, 518, 30))
+        for k, riga in enumerate([("Nome", "Telefono", "Paese"), *RIGHE] if RIGHE else [], -1):
+            y, scelta = 71 + 30 * k, 0 <= k == stato["scelta"]
+            if scelta:
+                NSColor.colorWithSRGBRed_green_blue_alpha_(0.12, 0.56, 1, 1).set()
+                NSRectFill(NSMakeRect(11, y, 518, 30))
+            for a, t in zip((20, 220, 390), riga):
+                NSString.stringWithString_(t).drawAtPoint_withAttributes_((a, y + 5), {
+                    NSFontAttributeName: NSFont.systemFontOfSize_(15), NSForegroundColorAttributeName: NSColor.whiteColor() if scelta else NSColor.blackColor()})
         for nome, (a, b, largo, alto) in VOCI.items():
             NSColor.colorWithSRGBRed_green_blue_alpha_(0.27, 0.51, 0.71, 1).set()
             NSRectFill(NSMakeRect(a, b, largo, alto))
@@ -55,6 +73,9 @@ class Tela(NSView):
 
     def mouseDown_(self, e):
         p = self.convertPoint_fromView_(e.locationInWindow(), None)
+        if RIGHE and 71 <= p.y < 71 + 30 * len(RIGHE) and 11 <= p.x <= 529:
+            stato["scelta"] = int(p.y - 71) // 30
+            segna("riga", v=RIGHE[stato["scelta"]][0])
         stato["preso"] = next((n for n, b in CAMPI.items() if 170 <= p.x <= 470 and b <= p.y <= b + 30), "")
         self.setNeedsDisplay_(True)
         quale = next((n for n, (a, b, largo, alto) in VOCI.items() if a <= p.x <= a + largo and b <= p.y <= b + alto), "")

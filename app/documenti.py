@@ -12,6 +12,8 @@ import io
 import re
 import unicodedata
 
+from . import tabelle_scritte
+
 TIPI = {
     "word": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "documento Word"),
     "excel": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "foglio Excel"),
@@ -33,11 +35,7 @@ def formato_di(valore: str) -> str:
 
 def _sezioni(sezioni) -> list[tuple[str, str]]:
     fuori, totale = [], 0
-    for s in sezioni if isinstance(sezioni, list) else []:
-        if isinstance(s, str):
-            s = {"testo": s}
-        if not isinstance(s, dict):
-            continue
+    for s in tabelle_scritte.parti(sezioni):
         titolo, testo = str(s.get("titolo") or "").strip()[:200], str(s.get("testo") or "").strip()
         testo = testo[: max(0, MAX_CARATTERI - totale)]
         totale += len(testo)
@@ -66,10 +64,8 @@ def _numero(valore):
 
 def _fogli(fogli) -> list[tuple[str, list[list]]]:
     fuori = []
-    for i, f in enumerate(fogli if isinstance(fogli, list) else []):
-        if not isinstance(f, dict):
-            continue
-        righe = [r for r in (f.get("righe") or []) if isinstance(r, list)][:MAX_RIGHE]
+    for i, f in enumerate(tabelle_scritte.fogli(fogli)):
+        righe = f["righe"][:MAX_RIGHE]
         righe = [[_numero(c) for c in r[:MAX_COLONNE]] for r in righe]
         if righe:
             nome = re.sub(r"[\[\]:*?/\\]", " ", str(f.get("nome") or f"Foglio {i + 1}")).strip()[:31] or f"Foglio {i + 1}"
@@ -140,14 +136,14 @@ def _word(titolo: str, sezioni, tabella) -> bytes:
 
 
 # ------------------------------------------------------------------ Excel
-def _excel(titolo: str, fogli, tabella) -> bytes:
+def _excel(titolo: str, fogli, tabella, sezioni=None) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
 
-    elenco = _fogli(fogli) or _fogli([{"nome": titolo or "Foglio 1", "righe": tabella}])
+    elenco = _fogli(fogli) or _fogli([{"nome": titolo or "Foglio 1", "righe": tabella}]) or _fogli(tabelle_scritte.dalle_parti(sezioni, titolo))
     if not elenco:
-        raise ValueError("Per un foglio Excel servono le righe (la prima con i nomi delle colonne).")
+        raise ValueError(tabelle_scritte.COME_SI_FA)
     wb = Workbook()
     wb.remove(wb.active)
     for nome, righe in elenco:
@@ -398,7 +394,7 @@ def crea(formato: str, titolo: str = "", sezioni=None, fogli=None, tabella=None)
     f = formato_di(formato)
     titolo = str(titolo or "").strip()[:200]
     if f == "excel":
-        dati = _excel(titolo, fogli, tabella)
+        dati = _excel(titolo, fogli, tabella, sezioni)
     else:
         if not _sezioni(sezioni) and not _fogli([{"righe": tabella}]):
             raise ValueError("Il file è vuoto: scrivi tu il contenuto completo (sezioni con titolo e testo).")

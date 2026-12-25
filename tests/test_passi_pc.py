@@ -65,6 +65,7 @@ ver(ragionamento.fallito("pc_passi", testo) and [ok for _d2, ok, _x in st["quade
 for nome, risposta in (("la scritta attesa non c'e'", "Fatto. (CONTROLLO: «Riepilogo», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo.)"),
                        ("il gesto va a vuoto", "SENZA EFFETTO. Cliccato. (SENZA EFFETTO: nella pagina non e' cambiato niente.)"),
                        ("tocca all'utente", "Fatto.\nTOCCA ALL'UTENTE: il sito chiede una verifica «non sono un robot»."),
+                       ("il programma risponde con un messaggio", "Cliccato «Rinnova». (CONTROLLO: il programma ha risposto «Seleziona prima un iscritto.». Aveva solo «OK», e l'ho gia' chiuso.)\n\n1. riga: 0021 | Carla Fontana"),
                        ("la pagina chiede OK o Annulla", "Browser di Jack, mano 1: la pagina ha aperto una finestrella e aspetta una risposta. Dice: «Sicuro?»."),
                        ("il campo non ha preso il testo", "Fatto. (CONTROLLO: ATTENZIONE: il campo e' rimasto vuoto.)"),
                        ("il testo non e' finito in un campo", "Scritto (3 caratteri).\n(Attenzione: non vedo il cursore in nessun campo e il testo non compare: forse non e' finito in un campo.)"),
@@ -84,6 +85,16 @@ def ferma(st):
 
 testo, fatte, _st, _d = fila(MODULO, {("pc_browser_scrivi", "Email"): ferma}, dove="browser")
 ver(testo.startswith("FERMATO") and len(fatte) == 2, "«Ferma» ferma tutta la fila", testo)
+
+# --- «scegli» e «spunta»: un clic o una tendina, mai un campo saltato in silenzio (24/12/2026)
+testo, fatte, _st, _d = fila([{"fai": "scegli", "nome": "Azienda"}, {"fai": "spunta", "nome": "Newsletter"}, {"fai": "togli la spunta", "nome": "Privato"}, {"fai": "scegli", "nome": "Citta'", "testo": "Sabaudia"},
+                              {"fai": "seleziona", "testo": "Bonifico"}, {"fai": "spunta", "nome": "Privacy", "testo": "no"}], dove="browser")
+ver([(n, a.get("nome"), a.get("testo"), a.get("acceso")) for n, a in fatte] == [("pc_browser_clicca", "Azienda", None, True), ("pc_browser_clicca", "Newsletter", None, True), ("pc_browser_clicca", "Privato", None, False),
+    ("pc_browser_scrivi", "Citta'", "Sabaudia", None), ("pc_browser_clicca", "Bonifico", None, True), ("pc_browser_clicca", "Privacy", None, False)], "ognuno il suo gesto, e com'e' che la si vuole", fatte)
+ver(testo.startswith("FATTI 6 GESTI SU 6") and "togli la spunta a «Privato»" in testo, "e nell'elenco si legge che cosa ha fatto", testo[:500])
+testo, fatte, _st, _d = fila([{"fai": "scrivi", "nome": "Nome", "testo": "Mario"}, {"fai": "scrivi", "nome": "Note", "testo": ""}, {"fai": "clicca", "nome": "Avanti"}], dove="browser")
+ver(len(fatte) == 2 and "«Note»" in testo and "non c'era niente da scriverci" in testo, "un campo senza niente da scrivere non si tocca, ma lo si dice", testo)
+ver([pc_pagina.si_o_no(t) for t in ("sì", "Yes", "attiva", "no", "non spuntata", "Azienda", "", None)] == [True, True, True, False, False, None, None, None], "«sì» e «no» si riconoscono")
 
 # --- quello che manda qualcosa si fa da solo, e poi si puo' fare
 testo, fatte, st, _d = fila([MODULO[0], {"fai": "clicca", "nome": "Invia"}], {("pc_browser_clicca", "Invia"): passi_pc.DA_SOLO}, dove="browser")
@@ -123,7 +134,7 @@ R._evento = lambda *a, **k: None
 def dal_server(passi, versione="15", **altro):
     mandate.clear()
     st = {**stato(), "username": "prova", "conv_id": "c1", "modo": "automatico", "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": versione}],
-          "schermo_ok": {"pc1"}, "user_message": "compila il modulo", "nomi_attivi": R._NOMI_PC_TUTTI}
+          "schermo_ok": {"pc1"}, "user_message": "compila il modulo: Mario, mario@esempio.it", "nomi_attivi": R._NOMI_PC_TUTTI}
     return asyncio.run(R._esegui_schermo(st, "pc_passi", {"passi": passi, **altro})), st
 
 
@@ -133,6 +144,8 @@ ver([m[0] for m in mandate] == ["browser_scrivi", "browser_scrivi", "browser_cli
 testo, st = dal_server(MODULO, dove="schermo")
 ver([m[0] for m in mandate] == ["schermo_scrivi_testo", "schermo_scrivi_testo", "schermo_clicca_elemento", "schermo_clicca_elemento"]
     and mandate[0][1]["nome"] == "Nome" and mandate[0][1]["testo"] == "Mario", "schermo: clic nel campo e testo in un viaggio solo", mandate)
+testo, st = dal_server([MODULO[0], {**MODULO[1], "testo": "mario.rossi@esempio.it"}, *MODULO[2:]], dove="browser")
+ver([m[0] for m in mandate] == ["browser_scrivi"] and "mario.rossi@esempio.it" in testo, "un'email che l'utente non ha detto non parte, e la fila si ferma li'", (mandate, testo[:300]))
 testo, st = dal_server(MODULO[:1], versione="14", dove="schermo")
 ver([m[0] for m in mandate] == ["schermo_clicca_elemento", "schermo_scrivi_testo"] and "nome" not in mandate[1][1], "un Jack di prima sul PC: due viaggi, come sempre", mandate)
 testo, st = dal_server([{"fai": "aspetta", "testo": "Installazione completata", "secondi": 300}], dove="schermo")
@@ -152,7 +165,7 @@ ver("piano" in piano.lower(), "in modalita' piano non si tocca niente", piano)
 call = lambda mano, **a: {"id": f"c{mano}", "function": {"name": "pc_passi", "arguments": {"dove": "browser", "mano": mano, "passi": MODULO, **a}}}
 ver(R._mano_libera(call(1)) and R._mano_libera(call(1)) != R._mano_libera(call(2)) and not R._mano_libera(call(1, dove="schermo")),
     "piu' mani del browser fanno ognuna la sua fila, insieme")
-ver("pc_passi" in R._NOMI_SCHERMO and "pc_aspetta" not in R._NOMI_SCHERMO and all(n in R._AZIONI_SCHERMO for v in passi_pc._GESTI.values() for n in v),
+ver("pc_passi" in R._NOMI_SCHERMO and "pc_aspetta" not in R._NOMI_SCHERMO and all(n in R._AZIONI_SCHERMO for v in passi_pc._GESTI.values() for n in v if n),
     "«aspetta» si chiede solo dentro una fila, e ogni gesto ha la sua azione sul PC")
 ver(R._SOLO_GUARDA.match("pc_aspetta") and R._SOLO_GUARDA.match("pc_browser_aspetta") and not verita._FA_DI_TUTTO.match("pc_aspetta"), "aspettare non vale come aver fatto")
 

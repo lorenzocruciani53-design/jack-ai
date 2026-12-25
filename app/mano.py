@@ -25,6 +25,7 @@ _foto = None             # (miniatura, finestra) dell'ultima volta che ha guarda
 _posto = None            # dove Jack ha lasciato il cursore
 _dove = None             # la finestra davanti subito dopo l'ultimo input di Jack
 _visto: dict[str, int] = {}  # per ogni chat, l'istante in cui ha guardato lo schermo l'ultima volta
+_PARCHEGGIATA: set[str] = set()  # le chat che hanno chiesto mentre la freccia stava gia' in un angolo
 
 
 class Occupato(Exception):
@@ -176,8 +177,49 @@ def guardato() -> None:
     mio()
 
 
+def _angoli() -> list[tuple[int, int]]:
+    """Dove la freccia ferma tutto: sul Mac e su Linux solo in alto a sinistra, su Windows nei quattro angoli dello schermo principale (di adesso: si puo' staccare)."""
+    if mac.altrove() or not WINDOWS or os.name != "nt":
+        return [(0, 0)]
+    import ctypes
+    misura = ctypes.windll.user32.GetSystemMetrics
+    largo, alto = misura(0) - 1, misura(1) - 1
+    return [(0, 0), (largo, 0), (0, alto), (largo, alto)]
+
+
+def mai_in_angolo(x: int, y: int) -> tuple[int, int]:
+    """Lo stop d'emergenza e' la freccia in un angolo, e li' ce la porta solo l'utente (24/12/2026: Jack ha trascinato partendo da 0,0, si e' fermato da solo, ha rifiutato
+    ogni altro gesto e ha dato la colpa all'utente). Un punto proprio nell'angolo diventa quello accanto."""
+    for ax, ay in _angoli():
+        if abs(x - ax) <= 2 and abs(y - ay) <= 2:
+            return ax + (4 if ax <= 0 else -4), ay + (4 if ay <= 0 else -4)
+    return x, y
+
+
+def lascia_l_angolo() -> None:
+    """Al primo gesto: se la freccia era nell'angolo gia' quando l'utente ha chiesto (c'e' chi la tiene li' per non vederla) non e' uno stop, la si sposta di poco."""
+    if (chat := insieme.chat_adesso() or "") in _PARCHEGGIATA:
+        _PARCHEGGIATA.discard(chat)
+        qui = _cursore()
+        if (accanto := mai_in_angolo(*qui)) != tuple(qui):
+            _sposta(*accanto)
+            mio()
+
+
+def _segna_se_parcheggiata() -> None:
+    chat = insieme.chat_adesso() or ""
+    _PARCHEGGIATA.discard(chat)
+    try:
+        qui = _cursore()
+        if mai_in_angolo(*qui) != tuple(qui):
+            _PARCHEGGIATA.add(chat)
+    except Exception:  # noqa: BLE001 - qui non si sa dove sia la freccia
+        pass
+
+
 def nuova_richiesta() -> None:
     global _foto
+    _segna_se_parcheggiata()
     if insieme.chat_adesso():
         from . import posto
         posto.dimentica()

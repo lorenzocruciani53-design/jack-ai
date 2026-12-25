@@ -22,7 +22,7 @@ import json
 import os
 import re
 
-from . import parla_di_jack
+from . import parla_di_jack, testo_interno
 
 ACCESA = os.environ.get("JACK_DIETA", "1").strip() != "0"
 ALTRI = "altri_strumenti"
@@ -121,7 +121,7 @@ _NOVITA_CON_DATA = re.compile(r"^[A-ZÀ-Ý][^\n:.]{3,60}\(\d{1,2}/\d{1,2}[^)]*\)
 VUOLE_UN_FILE = re.compile(r"(?i)\bfiles?\b|\btxt\b|\bword\b|\bexcel\b|\bpdf\b|\bdocument|\bfoglio\b|\bcsv\b|\bscaric|\bstamp|\bsalv|\besport|\bconvert|\ballegat|\bappunti\b")
 _NOME_STRUMENTO = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
 
-_CONTROLLO = "(Controllo automatico di Jack"
+_CONTROLLO = testo_interno.CONTROLLO
 _SALUTO = re.compile(
     r"(?i)^[\W_]*(?:(?:ciao|ehi|hey|ehil[aà]|salve|buon ?giorno|buona ?sera|buona ?notte|buon pomeriggio|come (?:stai|va|butta)|tutto bene|"
     r"che fai|grazie(?: mille| tante| infinite)?|ti ringrazio|ok|okay|va bene|perfetto|ottimo|bene|bravo|grande|capito|a (?:dopo|domani|presto)|"
@@ -160,7 +160,7 @@ def solo_sue(testo: str) -> str:
 
 
 def _di_utente(messages: list[dict]) -> list[str]:
-    return [t for m in messages if m.get("role") == "user" and (t := solo_sue(_testo(m))) and not t.startswith(_CONTROLLO)]
+    return [t for m in messages if m.get("role") == "user" and (t := solo_sue(_testo(m))) and not t.startswith(_CONTROLLO) and not testo_interno.e_una_nota(t)]
 
 
 def domanda(messages: list[dict]) -> str:
@@ -232,6 +232,8 @@ def gia_in_uso(messages: list[dict]) -> set[str]:
     """Gli strumenti chiamati in questa richiesta, e quelli chiesti con «altri_strumenti»."""
     nomi: set[str] = set()
     for m in messages:
+        if m.get("role") == "tool" and isinstance(m.get("content"), str) and "NON SCRITTO" in m["content"][:200]:   # «Usa crea_file con…»: al passo dopo ce l'ha davanti
+            nomi |= set(re.findall(r"\bUsa (crea_file|crea_presentazione)\b", m["content"][:1500]))
         for c in m.get("tool_calls") or []:
             f = c.get("function") if isinstance(c, dict) else None
             if not isinstance(f, dict):

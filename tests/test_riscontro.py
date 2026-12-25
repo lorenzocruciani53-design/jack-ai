@@ -45,6 +45,11 @@ lampeggia = bianca.copy(); ImageDraw.Draw(lampeggia).rectangle((200, 50, 200, 62
 ver(gesto("clicca", {}, fin(*base), fin(*base), (bianca, lampeggia))[1]["a_vuoto"], "il cursore che lampeggia non e' un effetto")
 t, g = gesto("clicca_elemento", {"nome": "Salva"}, fin(*base), fin(*base, el("Salva con nome", "Text"), el("Annulla")))
 ver(g["effetto"] == "cambiato" and "comparsi «Salva con nome», «Annulla»" in t, "dice cosa e' comparso", t)
+# la barra di «Salva con nome» si ridisegna, e la stessa cartella passa da pulsante a pulsante con la freccina: un «Salva» andato perso sembrava riuscito (24/12/2026)
+t, g = gesto("clicca_elemento", {"nome": "Salva"}, fin(*base, el("\u200eDocumenti")), fin(*base, el("Documenti", "SplitButton")))
+ver(g["a_vuoto"] and "comparsi" not in t and "spariti" not in t, "la stessa cosa detta di un altro tipo non e' un cambiamento", t)
+t, g = gesto("clicca_elemento", {"nome": "Salva"}, fin(*base, el("Verdolini", "Text")), fin(*base, el("Verdolini", "Edit", "Verdolini")))
+ver(g["effetto"] == "cambiato" and "comparsi «Verdolini»" in t, "una scritta che diventa un campo si'", t)
 t, g = gesto("clicca", {}, fin(*base), fin(el("OK"), titolo="Errore", hwnd=9), h=(7, 9))
 ver(g["effetto"] == "cambiato" and "un'altra finestra, «Errore»" in t, "si e' aperta un'altra finestra", t)
 t, g = gesto("scrivi_testo", {"testo": "bello"}, fin(*base), fin(base[0], base[1], el("Nome", "Edit", "ciao bello"), base[3]), (bianca, spuntata))
@@ -52,6 +57,12 @@ ver("«Nome» ora contiene «ciao bello»" in t, "dice cosa c'e' adesso nel camp
 for nome, a in (("clicca_elemento", {"nome": "Nome"}), ("clicca_elemento", {"nome": "Pagina"}), ("scrivi_testo", {"testo": "ciao"})):
     t, g = gesto(nome, a, fin(*base), fin(*base))
     ver(not g["a_vuoto"] and "gia' cosi'" in t, f"gia' cosi' non e' un errore: {a}", t)
+# «Matita» era gia' in mano: in Paint la fila si fermava li' come per un clic a vuoto, e l'AI ha girato in tondo per dieci minuti (24/12/2026)
+paint = [{**el("Matita"), "s": "attivo"}, {**el("Gomma"), "s": ""}, el("Matita", "Text")]
+t, g = gesto("clicca_elemento", {"nome": "Matita"}, fin(*paint), fin(*paint))
+ver(not g["a_vuoto"] and "«Matita» era gia' attivo: va bene cosi', vai avanti" in t, "lo strumento gia' in mano non e' un clic a vuoto", t)
+ver(gesto("clicca_elemento", {"nome": "Gomma"}, fin(*paint), fin(*paint))[1]["a_vuoto"], "un altro pulsante che non fa niente si'")
+ver(gesto("clicca_elemento", {"nome": "Matita", "doppio": True}, fin(*paint), fin(*paint))[1]["a_vuoto"], "un doppio clic voleva aprire qualcosa")
 t, g = gesto("scrivi_testo", {"testo": "bello"}, fin(*base), fin(*base))
 ver(g["a_vuoto"] and "numero" in t, "scritto nel vuoto", t)
 t, g = gesto("scorri", {}, fin(*base), fin(*base))
@@ -73,6 +84,11 @@ scritte[:] = ["Livello 2"]
 ver(gesto("clicca", {"mi_aspetto": "livello 2"}, None, None, (bianca, spuntata))[1]["atteso"] is True, "atteso: letto nell'immagine")
 t, g = gesto("clicca", {"mi_aspetto": "Stampa completata"}, fin(*base), nuovo, (bianca, spuntata))
 ver(g["atteso"] is False and "NON si vede" in t and not g["a_vuoto"], "atteso: non c'e', e lo dice", t)
+righe118 = [el("2026/118 | Rossetti Srl | Da pagare", "DataItem"), el("2026/119 | Bar Centrale | Pagata", "DataItem")]
+t, g = gesto("clicca_elemento", {"nome": "2026/118", "mi_aspetto": "2026/118"}, fin(*base, *righe118), fin(*base, {**righe118[0], "s": "scelta"}, righe118[1]), (bianca, spuntata))
+ver(g["atteso"] is None and "si vedeva anche prima" in t and not g["a_vuoto"], "atteso: c'era gia' prima del clic, e non prova niente", t)
+t, g = gesto("scrivi_testo", {"testo": "Rossetti", "mi_aspetto": "Rossetti"}, fin(*base, *righe118), fin(*base, *righe118, el("Cliente", "Edit", "Rossetti")), (bianca, spuntata))
+ver(g["atteso"] is True and "come ti aspettavi" in t, "atteso: quello appena scritto vale", t)
 C._PRIMA.clear()
 ver(C.aggiungi("clicca", {}, "Fatto.") == ("Fatto.", {}), "senza il «prima» non dice niente")
 buona, C.dopo = C.dopo, lambda *_: 1 / 0

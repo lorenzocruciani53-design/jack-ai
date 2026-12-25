@@ -273,6 +273,26 @@ def apertura(cosa: str, sito: bool = False) -> str:
     return "normale" if cosa.lower().endswith((*PROGRAMMI, *CON_MACRO)) or re.search(r"[\\/%]", cosa) else ""
 
 
+# Quello che si apre per guardarlo o ascoltarlo: non fa partire niente. (I Word e gli Excel con le macro stanno in CON_MACRO.)
+DOCUMENTI = (".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".md", ".csv", ".tsv", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".pages", ".numbers", ".key", ".epub",
+             ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif", ".avif", ".zip", ".rar", ".7z",
+             ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".aac", ".wma", ".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v")
+
+
+def documento(cosa: str) -> bool:
+    """Un documento, una foto, un filmato, uno zip: dal nome."""
+    return str(cosa or "").strip("\"' ").lower().endswith(DOCUMENTI)
+
+
+def da_guardare(cosa: str) -> bool:
+    """Un percorso che e' un documento o una cartella dell'utente («C:\\Users\\...\\Fatture», «Desktop/contratto.pdf»). Senza estensione dovrebbe essere una
+    cartella: lo controlla il PC prima di aprirla (pc_schermo.apri)."""
+    cosa = re.sub(r"(?i)^(?:%userprofile%|%homepath%|\$home)(?=[\\/])", "~", " ".join(str(cosa or "").split()).strip("\"' "))
+    if not re.search(r"[\\/]", cosa) or re.search(r"[%$*?<>|]|(?:^|[\\/])\.\.(?:[\\/]|$)", cosa) or di_rete(cosa) or _SCHEMA.match(cosa):
+        return False
+    return documento(cosa) or not re.search(r"\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,12}$", re.split(r"[\\/]", cosa.rstrip("\\/"))[-1], re.I)
+
+
 def nome_di_programma(nome: str) -> bool:
     """Il nome di una riga o di un pulsante dice che e' un programma da avviare («setup.exe», «setup.exe Apri file»)?"""
     return bool(_NOME_DI_PROGRAMMA.search(str(nome or "")[:300]))

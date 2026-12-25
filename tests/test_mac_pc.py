@@ -45,7 +45,7 @@ Q.CGEventCreateKeyboardEvent = lambda _s, codice, giu: {"tipo": "tasto", "codice
 Q.CGEventSetFlags = lambda e, b: e.__setitem__("bandiere", b)
 Q.CGEventKeyboardSetUnicodeString = lambda e, n, testo: e.__setitem__("carattere", testo)
 Q.CGEventCreateScrollWheelEvent = lambda _s, unita, n, quanto: {"tipo": "rotella", "quanto": quanto}
-Q.CGWindowListCopyWindowInfo = lambda _o, _w: list(STATO["finestre"])
+Q.CGWindowListCopyWindowInfo = lambda quali, _w: list(STATO["finestre"]) + ([] if quali & 1 else list(STATO.get("non in vista", [])))
 Q.CGPreflightScreenCaptureAccess = lambda: STATO["schermo_ok"]
 Q.CGRequestScreenCaptureAccess = lambda: False
 
@@ -87,7 +87,8 @@ AS.kAXValueCGPointType, AS.kAXValueCGSizeType = "punto", "misura"
 AS.AXIsProcessTrusted = lambda: STATO["fidato"]
 AS.AXIsProcessTrustedWithOptions = lambda _o: STATO["fidato"]
 AS.AXUIElementCreateSystemWide = lambda: SISTEMA
-AS.AXUIElementCreateApplication = lambda pid: APP
+APP_DI, PREMUTI = {}, []
+AS.AXUIElementCreateApplication = lambda pid: APP_DI.get(pid, APP)
 AS.AXUIElementGetPid = lambda el, _n: (0, 123)
 AS.AXUIElementSetAttributeValue = lambda el, nome, v: 0
 
@@ -364,7 +365,29 @@ try:
     resta = pc_chiudi._chiudi_uno({**andata, "hwnd": 31, "nome": "Senza titolo"}, True, 1.0)
     chk("una che c'e' ancora e non viene davanti resta «aperta»", bool(resta) and "davanti" in resta["perche"], resta)
     pc_chiudi._con_la_tastiera = tastiera
-    vere, mac.finestre = mac.finestre, lambda: (_ for _ in ()).throw(mac.ErroreMac("non leggo"))
+    # ridotte nel Dock e programmi nascosti: aperte, ma l'elenco di quelle in vista non le ha («chiudi Word» rispondeva «non era aperto»)
+    def fuori_vista(n, pid, app, titolo, w=900, h=700):
+        return {"kCGWindowLayer": 0, "kCGWindowOwnerName": app, "kCGWindowName": titolo, "kCGWindowNumber": n, "kCGWindowOwnerPID": pid, "kCGWindowBounds": {"X": 40, "Y": 50, "Width": w, "Height": h}}
+    STATO["non in vista"] = [fuori_vista(61, 501, "Microsoft Word", "Relazione.docx"), fuori_vista(62, 501, "Microsoft Word", "", 500, 300), fuori_vista(63, 502, "loginwindow", "Login"),
+                             fuori_vista(64, 503, "Slack", "Generale")]
+    rosso = El(nome="rosso di Relazione")
+    AS.AXUIElementPerformAction = lambda el, cosa: PREMUTI.append((el.a.get("nome"), cosa)) or 0
+    APP_DI.update({501: El(AXWindows=[_el("AXWindow", 40, 50, 900, 700, AXTitle="Relazione.docx", AXMinimized=True, AXCloseButton=rosso),
+                                      _el("AXWindow", 0, 0, 800, 600, AXTitle="Altro.docx", AXMinimized=False, AXCloseButton=El(nome="un altro"))]),
+                   502: El(), 503: El(AXHidden=True, AXWindows=[_el("AXWindow", 40, 50, 900, 700, AXTitle="Generale")])})
+    chk("le finestre ridotte non sono fra quelle in vista", {61, 62, 63, 64}.isdisjoint(f["numero"] for f in mac.finestre()), mac.finestre())
+    ridotte = [(f["numero"], f["titolo"]) for f in mac.finestre(ridotte=True) if f.get("ridotta")]
+    chk("chieste, arrivano: quella nel Dock e quella del programma nascosto, non i riquadri che non si vedono mai", ridotte == [(61, "Relazione.docx"), (64, "Generale")], ridotte)
+    come, quali = pc_chiudi.trova("word")
+    chk("«chiudi Word» lo trova anche nel Dock", come == "ok" and [q["hwnd"] for q in quali] == [61], (come, quali))
+    chk("il pulsante rosso e' il suo, anche nel Dock", mac.chiudi(61) and PREMUTI[-1] == ("rosso di Relazione", "AXPress"), PREMUTI)
+    chk("ridotta non vuol dire chiusa", pc_chiudi._c_e_ancora(quali[0]) is True)
+    nomi = pc_schermo.finestre({})
+    chk("nell'elenco c'e' scritto che e' ridotta", "Relazione.docx" in nomi and "(ridotta a icona)" in nomi, nomi)
+    STATO["non in vista"] = []
+    del AS.AXUIElementPerformAction
+    chk("sparita anche da li' e' chiusa", pc_chiudi._c_e_ancora(quali[0]) is False)
+    vere, mac.finestre = mac.finestre, lambda ridotte=False: (_ for _ in ()).throw(mac.ErroreMac("non leggo"))
     chk("se le finestre non si leggono non si dice «chiusa»", pc_chiudi._c_e_ancora(andata) is True)
     mac.finestre = vere
     STATO["finestre"] = finte

@@ -1,0 +1,341 @@
+"""Sul PC si fa quello che l'utente ha chiesto, e non altro (24/12/2026).
+
+Provando Jack con un'AI vera, i lavori andati storti avevano quasi tutti in mezzo un gesto che nessuno aveva chiesto:
+- «rinomina le foto»: ha provato a farne uno zip, poi ha spostato la cartella dentro un'altra e non ha piu' trovato le foto;
+- «salva la lista sul desktop»: ha creato una cartella nuova e l'ha messa li' dentro;
+- «trova il contratto, aprilo e dimmi quando scade»: l'ha trovato e aperto, poi ha provato a stamparlo;
+- «dal gestionale esporta l'elenco delle fatture»: il file l'ha scritto lui, col titolo e basta, e ha risposto «salvato»;
+- «apri Photoshop», che su quel PC non c'era: ha aperto altri due programmi, ha provato a stampare la foto e ha cambiato il tema del computer.
+Un'AI piccola tira a indovinare; il codice la richiesta ce l'ha davanti. Qui si riconosce il gesto che non c'entra: non si fa, e si dice qual e' quello giusto, gia' pronto.
+
+Vale solo quando la richiesta e' in una lingua che qui si riconosce: se no «non ne ha parlato» non si puo' dire, e si fa come sempre. Solo regole, niente AI e niente PC."""
+from __future__ import annotations
+
+import json
+import re
+
+from . import lavoro_pc, quale_fatto, voce
+
+_I = re.IGNORECASE
+
+
+# Come si parla a Jack: «Nella cartella Foto vacanze rinomina tutte le foto» e' italiano anche senza un «che» o un «di». Niente «alla», «dal», «un»: sono parole anche svedesi, rumene…
+_ITALIANO = re.compile(r"\b(?:nell[aeo]|negli|nei|sull[aeo]|sugli|sul|dall[aeo]|dagli|dell[aeo]|degli|agli|allo|tutt[eio]|così|cosi'|quest[aeio]|quell[aeo]|apri|aprimi|chiudi|metti|mettimi|scrivi|"
+                       r"salva|dimmi|dammi|fammi|cerca|trova|rinomina|sposta|stampa|guarda|leggi)\b", _I)
+
+
+def si_capisce(chiesto) -> bool:
+    """La richiesta e' in una lingua di cui qui si conoscono le parole?"""
+    return isinstance(chiesto, str) and (bool(quale_fatto._ITALIANO.search(chiesto) or _ITALIANO.search(chiesto)) or voce.lingua_certa(chiesto) in ("en", "es", "fr", "de", "pt"))
+
+
+# ------------------------------------------------------------------ i file
+
+_RINOMINA = re.compile(r"\brinomin|\brenam|\bumbenenn|\brenomm|\brenombr|\brenome", _I)
+_COPIA = re.compile(r"\bcopi(?:a|are|ami|al[aoie])\b|\bduplic|\bcopy\b|\bcopier\b|\bcopie[sz]?\b|\bcopiar?\b|\bkopier", _I)
+_ESCE_DA_UN_PROGRAMMA = re.compile(r"\besport|\bsalva|\bexport|\bsave\b|\benregistr|\bspeicher|\bguardar?\b", _I)
+_ESPORTA = re.compile(r"\besport(?:a|are|ami|armi|al[oaie]|arl[oaie]|amel[oaie]|azione|i|ino)\b|\bexport(?:a|al[oa]|ar|er|e[sz]?|ier\w{0,6})?\b", _I)
+_DETTATO = re.compile(r"\bscriv|\bscritt|\bannot|\briassu|\btrascri|\bwrit|\bschreib|\b[ée]cri(?:s|t|re|vez)?\b|\bescrib|\bescrev|\bescrit[oa]s?\b|\bcon dentro\b|\bquest[ao] (?:chat|conversazion|rispost|test|tabell|list|elenc)|\bthis (?:chat|conversation|answer|text|table|list)", _I)
+_CARTELLA = re.compile(r"cartell|director|\bfolder|\bordner|\bcarpet|\bdossier|\bpastas?\b|\bverzeichnis", _I)
+_RAGGRUPPA = re.compile(r"\briordin|\bordin[ae]\b|\bin ordine|\bsistem|\borganizz|\barchivi|\braccogli|\braggrupp|\bsepar|\bdivid|\bsmist|\bpuli|\briunisc|\bsort|\borgani[sz]|\btidy|\bgroup|\bclean|"
+                        r"\bgather|\borden|\bagrup|\bjunt|\brang|\btrie|\bregroup|\bräum|\bordne|\bgruppier|\barrum", _I)
+
+
+_PARLA_DI_FILE = re.compile(_CARTELLA.pattern + "|" + _RINOMINA.pattern + "|" + _COPIA.pattern + "|" + _ESCE_DA_UN_PROGRAMMA.pattern + r"|\bfile|\bdocument|\bfoto|\bphoto|\bimmagin|\bimage|\bpicture|"
+                            r"\bpdf\b|\bzip\b|download|scaric|desktop|scrivania|\bmett|\bcre[ao]|\bcreat|\bmake\b|\bnuov[ao] (?:progett|sito|app)|progett|project|\bsit[oi]\b|\bcodic|\bcode\b|datei|\bbild|fichier|"
+                            r"archivo|ficheiro|arquiv|\bimag|backup|\bdisco|chiavetta|\busb\b", _I)
+
+
+_DA_UN_PROGRAMMA = re.compile(r"\b(?:dal|dallo|dalla|dall'|da|from|aus|vom|von|depuis|du|desde|del|do|da)\s*(?:(?:il|la|the|mio|mia|my|programma|app|sito|dem|der|el|le|nostro|nostra|our)\s+){0,3}(?:" + lavoro_pc._PROGRAMMI +
+                              r"|gestional\w*|programm\w*|contabilit\w*|magazzin\w*|registro|agenda|rubrica|software|app\b|sito|banca|excel|foglio)", _I)
+
+
+def in_serie(chiesto) -> str:
+    """«… in Sardegna 1, Sardegna 2 e così via» -> «Sardegna {n}». "" = non ha detto cosi'."""
+    m = re.search(r"(?P<n>[^\W\d_][^\n,;:«»\"“”]{0,60}?)[ _-]?1\b[^\n]{1,12}?(?P=n)(?P<s>[ _-]?)2\b", chiesto if isinstance(chiesto, str) else "")
+    if not m:
+        return ""
+    nome = re.split(r"\b(?:in|come|a|as|to|en|nach|zu|como|para|comme|chiamandole|chiamandoli|con)\s+(?=\S+$|[^\s]+(?:\s[^\s]+){0,3}$)", m["n"])[-1].strip()
+    return f"{nome}{m['s']}{{n}}" if nome else ""
+
+
+def _dove(argomenti: dict) -> str:
+    """La cartella di cui parlava la chiamata sbagliata: «Desktop» + «Foto vacanze» = «Desktop/Foto vacanze»."""
+    file = argomenti.get("file")
+    file = [file] if isinstance(file, str) else [str(x) for x in file or []]
+    base = str(argomenti.get("cartella") or "").strip().rstrip("/\\")
+    solo = file[0].strip().rstrip("/\\") if len(file) == 1 else ""
+    if solo and not re.search(r"[*?]|\.\w{1,5}$", solo):
+        return solo if not base or re.search(r"[\\/]", solo) else f"{base}/{solo}"
+    return base
+
+
+def invece(argomenti: dict, chiesto) -> str:
+    """Quello che ha chiesto coi suoi file, detto come lo fa lo strumento. Un rifiuto che a chi voleva rinominare consiglia «sposta» fa fare la cosa sbagliata."""
+    testo, strade = chiesto if isinstance(chiesto, str) else "", []
+    if _RINOMINA.search(testo):
+        dove, serie = _dove(argomenti), in_serie(testo)
+        strade.append("L'utente ha chiesto di RINOMINARE dei file, lasciandoli dove sono. Una chiamata sola: azione «rinomina»" + (f", «cartella»: «{dove}»" if dove else ", «cartella» = dove stanno adesso")
+                      + ", «file»: [\"*\"] (tutti, o i loro nomi)" + (f", «nomi»: [\"{serie}\"] (li numera nell'ordine chiesto)." if serie else ", «nomi» = i nomi nuovi, o uno solo con {n} che li numera."))
+    if lavoro_pc._SPOSTA.search(testo) or _COPIA.search(testo):
+        strade.append("Per mettere i file in una cartella: azione «sposta» (o «copia») con «in».")
+    if lavoro_pc.da_stampare(testo):
+        strade.append("Per stamparli: azione «stampa».")
+    if lavoro_pc.da_aggiungere(testo):
+        strade.append(come_si_aggiunge(argomenti))
+    if in_che_formato(testo) or _PIU_PICCOLE.search(testo):
+        strade.append(come_si_converte(argomenti, testo))
+    if _ESPORTA.search(testo):
+        strade.append(come_si_esporta(testo))
+    elif _ESCE_DA_UN_PROGRAMMA.search(testo):
+        strade.append("Se il file deve uscire da un programma («esporta», «salva con nome»), si fa in quel programma, non da qui.")
+    return " ".join(strade)
+
+
+def come_si_aggiunge(argomenti: dict) -> str:
+    """Una riga in fondo a un file di testo: la chiamata gia' pronta. Un'AI vera ne faceva uno zip «per poterlo modificare», cinque volte di fila (24/12/2026)."""
+    file = argomenti.get("file")
+    file = [file] if isinstance(file, str) else [str(x) for x in file or []]
+    dove = str(argomenti.get("cartella") or "").strip().rstrip("/\\")
+    quale = "" if len(file) != 1 else file[0] if not dove or re.search(r"[\\/]", file[0]) else f"{dove}/{file[0]}"
+    return (f"Per aggiungere qualcosa in fondo a un file di testo che c'e' gia': azione «scrivi», «file»: [{json.dumps(quale or 'Documenti/nome.txt', ensure_ascii=False)}], «in_fondo»: true, «testo» = "
+            "soltanto le righe nuove. Il resto del file non si tocca.")
+
+
+def come_si_esporta(chiesto: str, sito: bool = False) -> str:
+    """I gesti per far uscire un file dal programma, col nome e la cartella che ha detto: tutti in una chiamata, gia' scritti."""
+    if sito:
+        return "Il file lo fa il sito: cerca nella pagina «Esporta» o «Scarica» (pc_browser_elementi con «cerca») e cliccalo."
+    nome, dove = lavoro_pc.salva_come(chiesto), lavoro_pc.cartella_chiesta(chiesto)
+    passi = [{"fai": "clicca", "nome": "File"}, {"fai": "clicca", "nome": "Esporta"}]
+    if nome:   # detto a parole («nome «Desktop/fatture»») l'AI lo prendeva per il nome della casella (24/12/2026)
+        passi += [{"fai": "scrivi", "nome": "Nome file", "testo": f"{dove}/{nome}" if dove else nome, "sostituisci": True}, {"fai": "clicca", "nome": "Salva"}]
+    return ("Il file lo fa il programma, dal suo menu «File» o da un pulsante «Esporta»: pc_passi con dove = schermo e passi = " + json.dumps(passi, ensure_ascii=False) + "."
+            + ("" if nome else f" Poi, nella finestra che si apre: {f'in {dove}' if dove else 'il nome'}, e «Salva»."))
+
+
+def non_esportato(stato: dict, argomenti: dict, chiesto) -> str:
+    """«Dal gestionale esporta l'elenco»: il file con tutte le righe lo fa il programma. Scritto a mano si inventa, o perde le righe che non si vedono. "" = si puo' scrivere.
+    Chi ha gia' provato dal programma e adesso ricopia righe vere puo' farlo: certi programmi non esportano niente."""
+    if not isinstance(chiesto, str) or not _ESPORTA.search(chiesto) or _DETTATO.search(chiesto):
+        return ""
+    visti = [k[0] for k in stato.get("elenchi_pc") or {} if k]
+    if not visti and not _DA_UN_PROGRAMMA.search(chiesto):
+        return ""   # «esporta i conti che abbiamo fatto»: quelli stanno nella chat
+    righe = [r for r in str(argomenti.get("testo") or "").splitlines() if re.search(r"\w", r)]
+    if stato.get("detto_come_si_esporta") and len(righe) >= 3:
+        return ""
+    stato["detto_come_si_esporta"] = True
+    return "NON SCRITTO: l'utente vuole il file esportato dal programma, con tutte le righe; scritto da te sarebbe incompleto o inventato. " + come_si_esporta(
+        chiesto, sito=bool(visti) and "schermo" not in visti)
+
+
+def sui_file(azione: str, argomenti: dict, chiesto) -> str:
+    """Il rifiuto per un'azione sui file che nella richiesta non c'e', con quella giusta. "" = si puo' fare."""
+    if not si_capisce(chiesto):
+        return ""
+    if azione == "sposta" and _RINOMINA.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _ESCE_DA_UN_PROGRAMMA.search(chiesto):
+        return "NON FATTO: l'utente non ha chiesto di spostare niente. " + invece(argomenti, chiesto)
+    if azione == "stampa" and not lavoro_pc.da_stampare(chiesto) and not ("pdf" in str(argomenti.get("stampante") or "").lower() and "pdf" in chiesto.lower()):
+        if _ESPORTA.search(chiesto) and not _DETTATO.search(chiesto):   # «esporta l'elenco» → «stampa» con nessun file (24/12/2026)
+            return "NON FATTO: l'utente non ha chiesto di stampare, ma di esportare. " + come_si_esporta(chiesto)
+        return ("NON FATTO: l'utente non ha chiesto di stampare niente. Se quello che ha chiesto e' gia' fatto, "
+                "rispondigli adesso, con tutto quello che voleva sapere; se no vai avanti con quello.")
+    if azione == "crea_cartella" and not _PARLA_DI_FILE.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
+        return ("NON FATTO: l'utente non ha parlato di cartelle ne' di file, e questa cartella non gli serve. Quello che ha chiesto si fa nel programma o nella pagina che ha davanti: "
+                "leggila (pc_elementi, o pc_browser_elementi) e vai avanti da li'.")
+    dove = lavoro_pc.cartella_chiesta(chiesto)
+    if azione == "crea_cartella" and dove and not _CARTELLA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
+        if _ESPORTA.search(chiesto) and not _DETTATO.search(chiesto):
+            return f"NON FATTO: l'utente non ha chiesto una cartella nuova, il file lo vuole in {dove}. " + come_si_esporta(chiesto)
+        return (f"NON FATTO: l'utente non ha chiesto una cartella nuova, il file lo vuole in {dove}. Salvalo li': dal programma dov'e' scritto (ctrl+s, poi il nome), "
+                f"oppure con azione «scrivi» e «file»: «{dove}/nome.txt».")
+    return ""
+
+
+# Un altro formato, o piu' piccole: «convertila in PNG», «le foto in jpg», «rimpicciolisci le foto per la mail».
+_FORMATO = re.compile(r"\b(png|jpe?g|webp|gif|bmp|tiff?|ico|heic|avif)\b", _I)
+_CONVERTE = re.compile(r"\bconvert|\btrasform|\bcambia\w* (?:il |di )?formato|\bin formato\b|\bsalva\w* (?:come|in)\b|\bturn (?:it|them|this|these|the)\b|\bchange (?:the |its |their )?format|\bkonvertier|\bumwandel|\bwandle|"
+                       r"\bconviert|\bconvertis|\bpasa(?:r|l[ao]s?)? a\b", _I)
+_PIU_PICCOLE = re.compile(r"\b(?:rimpicciol|ridimension|riduc|ridur|alleggeri|resiz|shrink|verkleiner|redimension|r[ée]dui[st]|compress|comprim)\w*[^.!?\n]{0,60}\b(?:foto|immagin|photo|picture|image|bild|imagen|imagem)", _I)
+
+
+def in_che_formato(chiesto) -> str:
+    """Il formato in cui vuole la foto: l'ultimo nominato («da HEIC a JPG»). "" = non chiede di convertire un'immagine."""
+    trovati = _FORMATO.findall(chiesto) if isinstance(chiesto, str) and _CONVERTE.search(chiesto) else []
+    return trovati[-1].lower().replace("jpeg", "jpg") if trovati else ""
+
+
+def come_si_converte(argomenti: dict, chiesto) -> str:
+    """La chiamata gia' pronta: un'AI vera provava a farne uno zip, a spostarla, a disegnarne un'altra (24/12/2026)."""
+    file, dove = argomenti.get("file"), str(argomenti.get("cartella") or "").strip()
+    a = {"azione": "converti", "file": [file] if isinstance(file, str) else list(file or ["foto.jpg"]), **({"cartella": dove} if dove else {}),
+         **({"formato": f} if (f := in_che_formato(chiesto)) else {"lato": 1600})}
+    if meta := lavoro_pc.cartella_chiesta(chiesto):
+        a["in"] = meta
+    return "Foto e immagini le converte (e le rimpicciolisce) l'azione «converti», tutte in una chiamata: " + json.dumps(a, ensure_ascii=False) + ". L'originale resta dov'e'."
+
+
+_UNISCE = re.compile(r"\b(?:unis(?:ci|co)\w*|unir\w{0,4}|accorpa\w*|fond(?:i|er)\w{0,4}|(?:mett|raggrupp)\w* (?:\w+ ){0,3}insieme|in un(?:ico| solo)? (?:unico |solo )?(?:file )?pdf(?: solo| unico)?|(?:a|one) single pdf|(?:into|in) one pdf|"
+                     r"merge|combine|zusammenf\w+|verbinde\w*|fusion\w+|junta\w*|combin\w+|in ein(?:e|er|em)? pdf|en un (?:solo )?pdf|(?:em|num) (?:um )?(?:só |único )?pdf)\b", _I)
+
+
+def da_unire(stato: dict, azione: str, argomenti: dict, chiesto) -> str:
+    """«Uniscili in un solo PDF»: con un'AI vera ne veniva uno zip coi due PDF dentro, e poi una cartella che si chiamava «referti.pdf» (24/12/2026). "" = si puo' fare."""
+    file = argomenti.get("file")
+    file = [file] if isinstance(file, str) else [str(x) for x in file or ()]
+    if azione not in ("comprimi", "copia", "sposta", "scrivi", "stampa") or stato.get("convertite") or not isinstance(chiesto, str) or not _UNISCE.search(chiesto) or not re.search(r"\bpdfs?\b", chiesto, _I) \
+            or re.search(r"\bzip\b", chiesto, _I) or azione != "scrivi" and not any(f.lower().rstrip("*").endswith(".pdf") for f in file):
+        return ""
+    dove = str(argomenti.get("cartella") or "").strip()
+    a = {"azione": "unisci", "file": file if azione != "scrivi" else ["primo.pdf", "secondo.pdf"], **({"cartella": dove} if dove else {}), "in": f"{lavoro_pc.cartella_chiesta(chiesto) or 'Desktop'}/{re.sub(r'(?i)[.]pdf$', '', lavoro_pc.salva_come(chiesto)) or 'nome'}.pdf"}
+    return "NON FATTO: l'utente vuole UN PDF solo con dentro le pagine degli altri. Lo fa l'azione «unisci», in una chiamata, coi file nell'ordine giusto: " + json.dumps(a, ensure_ascii=False) + "."
+
+
+def da_convertire(stato: dict, azione: str, argomenti: dict, chiesto) -> str:
+    """«Convertila in PNG e mettila sul desktop»: l'originale non si sposta e non si copia, si converte. Dopo aver convertito, il resto e' libero. "" = si puo' fare."""
+    if azione not in ("sposta", "copia", "rinomina", "estrai") or stato.get("convertite") or not in_che_formato(chiesto) or not _FORMATO.search(" ".join(map(str, argomenti.get("file") or ()))):
+        return ""
+    return "NON FATTO: prima si converte. " + come_si_converte(argomenti, chiesto)
+
+
+def dal_programma(stato: dict, azione: str, argomenti: dict, no: str) -> str:
+    """«Apri il Blocco note, scrivi la lista e salvala»: la lista era gia' scritta li', e l'AI faceva il file da un'altra parte. Il file c'era, ma il Blocco note restava aperto con
+    la lista non salvata (24/12/2026). Una volta sola: se da li' non si salva, la seconda passa. "" = non e' questo il caso."""
+    li = " ".join(str(stato.get("scritto_li") or "").split())
+    if not li or stato.get("salvalo_da_li") or not (no if azione == "crea_cartella" else azione == "scrivi" and " ".join(str(argomenti.get("testo") or "").split()) == li):
+        return ""
+    stato["salvalo_da_li"] = True
+    return (f"NON FATTO: {'una cartella nuova non serve, e ' if azione == 'crea_cartella' else ''}il testo e' gia' scritto nel programma che l'utente ha davanti, e li' resterebbe non salvato. Salvalo "
+            "da li': pc_premi_tasti con tasti = «ctrl+s» (sul Mac «cmd+s»). Se si apre «Salva con nome», nome e cartella te li dico io.")
+
+
+_DA_CAMBIARE = (
+    (re.compile(r"\btradu(?:c|zion|rr)|\btranslat|\b[üu]e?bersetz|\btraduir|\btraduis|\btraduz|\bvertaal|\böversätt", _I), "non e' tradotto", "Traducilo tutto"),
+    (re.compile(r"\briassu|\bsintetizz|\bsummar|\bzusammenfass|\brésum|\bresum[aei]", _I), "non e' riassunto", "Riassumilo"),
+)
+
+
+def ancora_uguale(stato: dict, argomenti: dict, chiesto) -> str:
+    """«Traducilo e salvalo sul desktop»: quello che sta per scrivere e' parola per parola il testo che ha appena letto (24/12/2026: il file «tradotto» era ancora in inglese).
+    Si dice due volte, poi si scrive: puo' aver ragione lei. "" = va bene."""
+    cambiare = next(((com_e, fai) for come, com_e, fai in _DA_CAMBIARE if come.search(chiesto if isinstance(chiesto, str) else "")), None)
+    if not cambiare or stato.get("ancora_uguale", 0) >= 2:
+        return ""
+    liscio = lambda t: " ".join(re.findall(r"\w+", str(t or "").lower()))  # noqa: E731
+    righe = [r for r in map(liscio, re.split(r"\n|(?<=[.!?])\s", str(argomenti.get("testo") or "")[:60_000])) if r.count(" ") >= 2]
+    letto = " ".join(liscio(m["content"][:200_000]) for m in stato.get("messages") or () if isinstance(m, dict) and m.get("role") == "tool" and isinstance(m.get("content"), str)) if righe else ""
+    if not letto or sum(len(r) for r in righe if f" {r} " in f" {letto} ") < 0.75 * sum(map(len, righe)):
+        return ""
+    stato["ancora_uguale"] = stato.get("ancora_uguale", 0) + 1
+    return (f"NON SCRITTO: questo testo {cambiare[0]}, e' ancora quello di prima, parola per parola. {cambiare[1]} tu, adesso, nella lingua che ha chiesto l'utente, e rifai la stessa chiamata con «testo» = "
+            "il testo nuovo.")
+
+
+def al_suo_posto(argomenti: dict, chiesto) -> str:
+    """«Salvala sul desktop», e l'AI lo stava scrivendo in Desktop/spesa/spesa.txt: il percorso giusto. "" = va bene com'e'."""
+    dove = lavoro_pc.cartella_chiesta(chiesto) if isinstance(chiesto, str) and not _CARTELLA.search(chiesto) else ""
+    file = argomenti.get("file")
+    file = [file] if isinstance(file, str) else [str(x) for x in file or []]
+    if not dove or len(file) != 1 or not file[0].strip():
+        return ""
+    pezzi = [x for x in re.split(r"[\\/]+", file[0].strip().strip("\"'«»")) if x]
+    prima = pezzi[:-1] or [x for x in re.split(r"[\\/]+", str(argomenti.get("cartella") or "").strip()) if x]
+    if not prima or len(prima) == 1 and re.fullmatch(dict(lavoro_pc._CARTELLE)[dove], prima[0], _I) or re.fullmatch(dict(lavoro_pc._CARTELLE)[dove], prima[-1], _I):
+        return ""   # non dice dove (va sul Desktop), o e' gia' quella, anche col percorso intero
+    return f"{dove}/{pezzi[-1]}"
+
+
+# ------------------------------------------------------------------ le impostazioni del computer
+
+_SI_SPEGNE = (r"scherm|monitor|display|spegn|spent|\bspen|acces|sospen|stand-?by|blocc|oscur|screen|sleep|awake|\boff\b|lock|bildschirm|ruhe|ausschalt|[ée]cran|veille|[ée]tei|pantalla|apag|suspen|"
+              r"\btela\b|ecr[ãa]|deslig|presenta|present|\bfilm|video|batteri|battery|akku|bater[ií]a|energ|power|risparm|consum|computer|\bpc\b")
+_DI_CHE = {k: re.compile(v, _I) for k, v in {
+    "tema": r"\btem[ai]\b|theme|th[èe]me|thema|design|\bscur|\bchiar|\bdark|\blight|\bdunk[el]|\bhell|sombre|clair|oscur|claro|escur|nott|night|nacht|nuit|noche|noite|aspetto|appearance|color|\bmodalit",
+    "sfondo": r"sfond|wallpaper|background|fond d|\bfondo\b|hintergrund|papel de parede|desktop|scrivania|escritorio",
+    "volume": r"volum|audio|suon|\bsent|music|rumor|\bfort[ei]\b|\bpiano\b|\balz|abbass|\bmut|silenz|sound|loud|quiet|\bhear|\bturn\w* (?:\w+ )?(?:up|down)\b|lautst|\bton\b|\blaut|leise|stumm|\bson\b|\bfort\b|bruit|muet|sonido|silenc|"
+              r"\bsom\b|\bmudo|\balto|\bbass|chiam|riunion|call\b|meeting|\bfilm|video|canzon",
+    "luminosita": r"lumin|scherm|monitor|display|\bved|\bscur|\bchiar|\bbuio|bright|\bdim\b|dark|helligk|\bdunk[el]|\bhell|brill|pantalla|[ée]cran|\btela\b|occhi|abbagli|batteri|battery|energ|consum|screen",
+    "schermo_si_spegne": _SI_SPEGNE, "pc_si_sospende": _SI_SPEGNE, "spegni_schermo": _SI_SPEGNE,
+    "avvio": r"\bavvi|\baccen[ds]|\bacces|\bda sol[oaie]\b|\bpart(?:e|a|ono|ire)\b|\bautomatic|\bstart|\bboot|\bturn\w* on|\blent|\bveloc|\bslow|\bfast|\bspeed|\barran|\bencend|\bd[ée]marr|\ballum|\bhochfahr|\bautostart|\binici|\bliga",
+    "blocca": r"blocc(?!o\s+(?:note|appunti))|\block|sperr|verrouill|bloqu|trav|\bvia\b|\besco\b|\buscit|away|\bleav|password|sicur|\bpausa|break",
+}.items()}
+_DI_CHE["muto"] = _DI_CHE["volume"]
+_COME_SI_DICE = {"tema": "del tema", "sfondo": "dello sfondo", "volume": "del volume", "muto": "dell'audio", "luminosita": "della luminosita'", "schermo_si_spegne": "di quando si spegne lo schermo",
+                 "pc_si_sospende": "di quando si sospende il computer", "spegni_schermo": "di spegnere lo schermo", "blocca": "di bloccare il computer",
+                 "avvio": "dei programmi che si aprono da soli"}
+
+
+# «Com'e' messo il mio PC?», «perche' e' lento?»: li' leggere le impostazioni serve.
+_COM_E_MESSO = re.compile(r"\bimpostazion|\bconfigur|\bsetting|\beinstell|\bajuste|\br[ée]glage|\bcontroll|\bcheck\b|\bdiagnos|\bproblem|\blent[oaie]\b|\bprestazion|\bcom(?:e|['’]) ?[èe]['’]? mess|\bstato del\b|\bstatus\b|\bpreferenz", _I)
+
+
+def impostazione(cosa: str, chiesto, legge: bool = False) -> str:
+    """Il rifiuto per un'impostazione del computer di cui l'utente non ha parlato. "" = si puo' cambiare. Se la propone Jack e lui dice «sì», «chiesto» contiene anche la proposta.
+    legge: vuole solo leggerla. Uniti due PDF, Jack ha letto quando si spegne lo schermo, e nella risposta l'ha raccontato all'utente (24/12/2026)."""
+    if cosa not in _DI_CHE or not si_capisce(chiesto) or _DI_CHE[cosa].search(chiesto) or legge and _COM_E_MESSO.search(chiesto):
+        return ""
+    if legge:
+        return f"NON SERVE: l'utente non ha parlato {_COME_SI_DICE[cosa]}, e non gli interessa: non leggerla e non dirgliela. Vai avanti con quello che ha chiesto; se e' gia' fatto, rispondi."
+    return (f"NON FATTO: l'utente non ha parlato {_COME_SI_DICE[cosa]}, ed e' una sua impostazione: resta com'e'. Vai avanti con quello che ha chiesto; se pensi che gli serva, "
+            "proponiglielo nella risposta.")
+
+
+# ------------------------------------------------------------------ il programma che ha chiesto per nome, e che su quel PC non c'e'
+
+# Solo nomi di programmi veri: «il gestionale», «la posta» sono descrizioni, e la finestra giusta puo' chiamarsi in un altro modo.
+_CON_NOME = re.compile(
+    r"\b(?:photoshop|gimp|illustrator|indesign|lightroom|premiere|after ?effects|affinity|inkscape|krita|canva|figma|sketch ?up|blender|auto ?cad|revit|solid ?works|rhino|corel ?draw|excel|word|power ?point|"
+    r"outlook|onenote|publisher|libre ?office|open ?office|acrobat|teams|zoom|skype|slack|discord|spotify|itunes|vlc|audacity|obs|garage ?band|logic pro|ableton|fl studio|cubase|steam|epic games|minecraft|"
+    r"roblox|fortnite|whatsapp|telegram|signal|messenger|chrome|firefox|opera|brave|safari|thunderbird|notion|evernote|dropbox|google drive|visual studio(?: code)?|vs ?code|pycharm|intellij|eclipse|matlab|"
+    r"spss|autotune|filezilla|putty|winrar|7-?zip|any ?desk|team ?viewer|da ?vinci resolve|cap ?cut|filmora|final cut|i ?movie|keynote|numbers|pages|netflix|kindle)\b", _I)
+_ANCHE_UN_ALTRO = re.compile(r"\b(?:o|oppure|se no|altriment\w*|or|oder|ou)\s+(?:(?:con|in|with|mit|avec|con)\s+)?(?:un[oa']?|qualcosa|quello|quel|what|any|another|some|something|ein|un|otro)\b|\bsimil|\bqualsiasi|\bqualunque|"
+                             r"\bsimilar|\bequivalent|\bqualche altro|\bcualquier|\bn'importe|\birgend|\bquello che (?:ho|c'?[èe]|trovi)", _I)
+_NON_C_E = re.compile(r"non c'?[eè]'? un programma", _I)
+_GUARDA = re.compile(r"^pc_(?:elementi|leggi_schermo|guarda_schermo|finestra_leggi|file_leggi|foto_schermo|browser_(?:elementi|leggi|guarda|schede)|info|spazio)$")
+
+
+def _piatto(t) -> str:
+    return re.sub(r"[^\w]+", "", str(t or "").lower())
+
+
+def manca(stato: dict, cosa: str, esito: str, chiesto) -> None:
+    """pc_apri non ha trovato un programma: se l'utente ha chiesto proprio quello, da adesso si sa."""
+    m = _CON_NOME.search(cosa or "")
+    if m and _NON_C_E.search(esito or "") and _piatto(m[0]) in _piatto(chiesto) and not _ANCHE_UN_ALTRO.search(chiesto or ""):
+        stato["programma_che_manca"] = m[0]
+
+
+def fermo(stato: dict, nome: str, argomenti: dict, chiesto) -> str:
+    """Quello che ha chiesto non c'e': aprirne un altro, cliccare e cambiare impostazioni non e' quello che voleva. Si risponde. "" = il gesto parte.
+    Guardare si puo'; riprovare ad aprire proprio quello (l'app con un altro nome, il suo sito) anche, e cosi' un'altra cosa che ha nominato lui."""
+    if not (chi := stato.get("programma_che_manca")) or _GUARDA.match(nome):
+        return ""
+    if nome in ("pc_apri", "pc_browser_apri"):
+        cosa = str(argomenti.get("cosa") or argomenti.get("url") or "")
+        altro = _CON_NOME.search(cosa) or re.search(lavoro_pc._PROGRAMMI + "|" + lavoro_pc._SITI, cosa, _I)
+        if _piatto(chi) in _piatto(cosa):
+            return ""
+        if altro and _piatto(altro[0]) in _piatto(chiesto):
+            stato.pop("programma_che_manca", None)   # «apri Photoshop, poi dimmi la fattura nel gestionale»: la seconda cosa si fa
+            return ""
+    stato["programma_che_manca_detto"] = stato.get("programma_che_manca_detto", 0) + 1
+    if stato["programma_che_manca_detto"] >= 2:
+        stato["rispondi_ora"] = True
+    return (f"NON FATTO: l'utente ha chiesto «{chi}», che su questo PC non c'e', e non ha detto di usare un altro programma. Rispondigli adesso, in due righe: «{chi}» non c'e', e gli proponi di farlo "
+            "con un programma che ha, dicendo quale. Se quello che chiede si usa anche dal sito, puoi aprire il suo sito con pc_apri.")
+
+
+def per_chiudere(stato: dict) -> str:
+    """Quello che ha chiesto non c'e' e i passi sono finiti: la risposta sono due righe. Con la nota generale («di' cosa hai fatto e cosa manca») l'AI raccontava i tentativi:
+    «Ecco cosa è stato fatto davvero finora con gli strumenti: 1. Tentativo fallito…» (24/12/2026)."""
+    if not (chi := stato.get("programma_che_manca")):
+        return ""
+    return (f"(Controllo automatico di Jack, non dell'utente) «{chi}» su questo PC non c'e', e l'utente non ha detto di usare un altro programma. Rispondigli adesso, senza strumenti, in due frasi: "
+            f"che «{chi}» sul suo computer non c'e', e la proposta di farlo con un programma che ha, dicendo quale. Niente elenchi, niente racconto di quello che hai provato.")
+
+
+def aperto(stato: dict, nome: str, argomenti: dict, esito: str) -> None:
+    """Alla fine l'ha trovato (con un altro nome, o sul web): si lavora."""
+    if stato.get("programma_che_manca") and nome in ("pc_apri", "pc_browser_apri") and not str(esito).startswith(("Errore", "NON ", "FERMATO", "BLOCCATO", "L'utente NON")):
+        stato.pop("programma_che_manca", None)

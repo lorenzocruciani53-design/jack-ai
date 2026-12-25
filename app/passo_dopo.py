@@ -29,6 +29,9 @@ _PROPOSTE = {
                 "La metto in un documento?", "Sì, mettila in Word", "Riassumila in cinque punti"),
 }
 _IMMAGINI = ("png", "jpg", "jpeg", "webp")
+# «Non ho trovato il contratto»: dopo un lavoro andato a vuoto «La metto in un documento?» suona come una presa in giro (24/12/2026).
+_A_VUOTO = re.compile(r"(?i)\bnon\s+(?:sono\s+(?:\w+\s+){0,2}?(?:riuscit|stat[oa]\s+in\s+grado)|ho\s+(?:\w+\s+){0,2}?(?:trovat|potut)|riesco|posso|è\s+(?:stato\s+)?possibile|risult|c['’]è|ci\s+sono)|"
+                      r"\bnessun\w*\s+(?:risultat|informazion|dat[oi]\b|cors|font|traccia)")
 _PULSANTI = re.compile(r"```(?:scelta|scelte|opzioni|suggeriment\w*|seguito|quiz|opera)")
 _MEDIA = re.compile(r"!\[media\]\([^)]*\)|\[📎[^\]]*\]\([^)]*\)")
 _CODA = re.compile(r"\n*(```(?:scelta|scelte|opzioni)[^\n]*\n(?:(?!```).)*```)\s*\Z", re.S)
@@ -50,7 +53,8 @@ def _lavoro(stato: dict) -> str:
     if re.search(r"\bgenera_immagine\(", riusciti) and any(
             str(p).split("?")[0].rsplit(".", 1)[-1].lower() in _IMMAGINI for p in stato.get("media") or []):
         return "immagine"
-    return "ricerca" if stato.get("fonti") and re.search(r"\bricerca_approfondita\(", riusciti) else ""
+    # In un lavoro fatto col computer la ricerca era solo un passaggio: la risposta non e' lei.
+    return "ricerca" if stato.get("fonti") and not stato.get("sul_pc") and re.search(r"\bricerca_approfondita\(", riusciti) else ""
 
 
 def con_i_media(testo: str, pezzi: str) -> str:
@@ -69,7 +73,8 @@ def aggiungi(stato: dict, testo: str) -> str:
         return disegni_chat.con_proposta(stato, testo)
     lavoro = _lavoro(stato)
     scritto = _MEDIA.sub("", testo).strip()
-    if not lavoro or _PULSANTI.search(testo) or scritto.endswith("?") or len(scritto) < (500 if lavoro == "ricerca" else 8):
+    if not lavoro or _PULSANTI.search(testo) or scritto.endswith("?") or len(scritto) < (500 if lavoro == "ricerca" else 8) or (
+            lavoro == "ricerca" and _A_VUOTO.search(scritto[:300])):
         return testo
     perche, domanda, si, altra = _PROPOSTE[lavoro]
     if any(domanda in m["content"] for m in stato.get("messages") or [] if m.get("role") == "assistant" and isinstance(m.get("content"), str)):

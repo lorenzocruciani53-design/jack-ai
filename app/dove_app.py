@@ -21,7 +21,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import cornice, elementi, mano
+from . import cornice, elementi, mano, programmi
 from .strato import mac
 from . import pc_schermo as ps
 
@@ -189,18 +189,19 @@ def da_amministratore(hwnd: int) -> bool:
         return False
 
 
-def finestre() -> list[dict]:
-    """Le finestre aperte: maniglia, titolo e programma (sul Mac: numero, titolo o app, nome dell'app)."""
+def finestre(ridotte: bool = False) -> list[dict]:
+    """Le finestre aperte: maniglia, titolo e programma (sul Mac: numero, titolo o app, nome dell'app). «ridotte»: anche quelle ridotte
+    a icona (su Windows ci sono sempre) e quelle su un'altra scrivania («altrove»)."""
     if mac.altrove():
         try:
-            return [{"hwnd": w["numero"], "titolo": w["titolo"] or w["app"], "exe": w["app"].lower()}
-                    for w in mac.finestre()]
+            return [{"hwnd": w["numero"], "titolo": w["titolo"] or w["app"], "exe": w["app"].lower(),
+                     **{k: True for k in ("ridotta", "altrove") if ridotte and w.get(k)}} for w in (mac.finestre(ridotte=True) if ridotte else mac.finestre())]
         except Exception:  # noqa: BLE001
             return []
     try:
         import pygetwindow
         tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip() and w.visible
-                 and w.title.strip() != "Program Manager"]
+                 and w.title.strip() not in ("Program Manager", "PopupHost")]
     except Exception:  # noqa: BLE001
         return []
     return [{"hwnd": int(w._hWnd), "titolo": w.title.strip(), "exe": _exe(int(w._hWnd))} for w in tutte]
@@ -245,6 +246,28 @@ def avvia(cosa: str, argomenti: list[str] | None = None) -> None:
 _APPS: dict = {"t": 0.0, "v": []}
 
 
+def _dal_menu_start() -> list[dict]:
+    """Le stesse app che elenca PowerShell (Get-StartApps), chieste a Windows direttamente: un terzo di secondo invece di uno, e su un PC lento PowerShell la prima volta ce ne metteva
+    quasi venti (24/12/2026). [] = non si puo': si passa da PowerShell."""
+    try:
+        import comtypes
+        import comtypes.client
+        comtypes.CoInitialize()
+    except Exception:  # noqa: BLE001 - manca la libreria, o il thread e' gia' impegnato in un altro modo
+        return []
+
+    def leggi() -> list[dict]:   # gli oggetti di Windows si lasciano andare qui dentro, prima di chiudere
+        voci = comtypes.client.CreateObject("Shell.Application", dynamic=True).NameSpace("shell:AppsFolder").Items()
+        coppie = [(str(x.Name or "").strip(), str(x.Path or "")) for x in (voci.Item(i) for i in range(voci.Count))]
+        return [{"nome": n, "id": i} for n, i in coppie if n and i]
+    try:
+        return leggi()
+    except Exception:  # noqa: BLE001
+        return []
+    finally:
+        comtypes.CoUninitialize()
+
+
 def app_installate(forza: bool = False) -> list[dict]:
     """Le app del menu Start (anche quelle dello Store): nome e AppID per aprirle. Si ricordano 10 minuti."""
     if not forza and _APPS["v"] and time.time() - _APPS["t"] < 600:
@@ -254,6 +277,9 @@ def app_installate(forza: bool = False) -> list[dict]:
         return _APPS["v"]
     if os.name != "nt":
         return []
+    if sue := _dal_menu_start():
+        _APPS.update(t=time.time(), v=sue)
+        return _APPS["v"]
     try:
         r = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command",
@@ -303,6 +329,10 @@ def trova_app(cercato, esatta: bool = False):
             return uguali[0]
     if esatta:
         return None
+    # «Calcolatrice» su un Windows in inglese: nel menu Start c'e' «Calculator», ma l'identita' che le da' Windows e' la stessa ovunque.
+    gen = programmi.genere(nomi[0])
+    if gen and (sue := [a for a in apps if programmi.e_lei(gen, a["id"])]):
+        return sue[0]
     c = _piatto(nomi[0])
     if len(c) < 3:
         return None
@@ -317,6 +347,45 @@ def trova_app(cercato, esatta: bool = False):
 
 def apri_app(app: dict) -> None:
     avvia(app["id"] if mac.altrove() else "shell:AppsFolder\\" + app["id"])
+
+
+def installati(massimo: int = 2200) -> str:
+    """I programmi che questo computer ha, da far leggere a Jack quando un nome non si trova: spesso c'e' con un altro nome, o in un'altra lingua."""
+    nomi = sorted({a["nome"] for a in app_installate() if not _NON_PROGRAMMI.search(a["nome"])}, key=str.casefold)
+    fuori, lungo = [], 0
+    for n in nomi:
+        lungo += len(n) + 2
+        if lungo > massimo:
+            fuori.append(f"e altri {len(nomi) - len(fuori)}")
+            break
+        fuori.append(n)
+    return ", ".join(fuori)
+
+
+def gia_aperta(nome: str) -> dict | None:
+    """La finestra gia' aperta che si chiama cosi' («gestionale» = «Gestionale Verdolini - Clienti»). None se non c'e' o se non si capisce quale. Le schede
+    dei browser no: il titolo di una pagina puo' dire qualunque cosa."""
+    cerca = _piatto(nome).removesuffix(".exe").split()
+    if not cerca or len("".join(cerca)) < 3:
+        return None
+    sue = [f for f in finestre() if not _browser_di(f) and (all(p in _piatto(f["titolo"]).split() for p in cerca)
+                                                           or _piatto(f["exe"]).removesuffix(".exe") == "".join(cerca))]
+    return sue[0] if len({f["exe"] for f in sue}) == 1 else None
+
+
+def suoi(nomi, attesa: float = 2.0) -> list[str]:
+    """Quali di quei nomi sono un programma di questo computer: una finestra gia' aperta (non la scheda di un browser), o uno installato che si chiama proprio cosi'.
+    Con la minuscola («sul registro») solo una finestra aperta: tra i programmi installati una parola comune vuol dire qualunque cosa."""
+    nomi = [str(n) for n in nomi or [] if isinstance(n, str) and n.strip()][:4]
+    if trovati := [n for n in nomi if gia_aperta(n)]:
+        return trovati
+    propri = [n for n in nomi if n[:1].isupper() and len(_piatto(n)) > 3]
+    if propri:
+        prepara()
+        fine = time.monotonic() + attesa
+        while not _APPS["v"] and time.monotonic() < fine:
+            time.sleep(0.05)
+    return [n for n in propri if _APPS["v"] and trova_app(n, esatta=True)]
 
 
 # ------------------------------------------------------------------ profili del browser

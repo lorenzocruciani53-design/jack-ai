@@ -433,6 +433,8 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
             _LAVORO["in_corso"] += 1
             try:
                 esito = await asyncio.to_thread(pc_strumenti.esegui, str(dati.get("azione") or ""), dati.get("argomenti") or {})
+            except Exception as exc:  # noqa: BLE001 - qualunque guaio: senza una risposta il server la aspettava cinque minuti
+                esito = {"ok": False, "errore": f"Sul computer qualcosa e' andato storto ({type(exc).__name__}: {str(exc)[:200]}). Guarda com'e' adesso prima di riprovare."}
             finally:
                 _LAVORO["in_corso"] -= 1
                 _LAVORO["ultimo"] = time.time()

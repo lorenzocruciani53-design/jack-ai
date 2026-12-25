@@ -216,7 +216,7 @@ def un_linux(tutte, dentro):
     """«dentro»: che cosa si legge in ogni finestra; un clic su «Don't Save» la chiude con la sua domanda."""
     chieste.clear(); cliccati.clear(); davanti.clear()
     m = SU_LINUX
-    m.finestre = lambda: [f for f in tutte if not f["ridotta"]]
+    m.finestre = lambda ridotte=False: [f for f in tutte if ridotte or not f["ridotta"]]
     m.sua_domanda = lambda n: linux_x11._con_la_domanda(n, tutte)
 
     def premi(x, _y):
@@ -229,8 +229,8 @@ def un_linux(tutte, dentro):
     interroga = lambda finestra=None, **_k: {"elementi": [dict(e) for e in dentro.get(finestra or tutte[0]["numero"], [])]}
     o = Orologio()
     with finto(C, mac=m, time=o), finto(elementi, _interroga=interroga), \
-            finto(dove_app, mac=m, davanti=lambda n: davanti.append(n), clicca=premi, finestre=lambda: [
-                {"hwnd": f["numero"], "titolo": f["titolo"], "exe": f["app"]} for f in tutte]):
+            finto(dove_app, mac=m, davanti=lambda n: davanti.append(n), clicca=premi, finestre=lambda ridotte=False: [
+                {"hwnd": f["numero"], "titolo": f["titolo"], "exe": f["app"]} for f in tutte if ridotte or not f["ridotta"]]):
         yield
 
 
@@ -478,6 +478,19 @@ with finto(S, time=o, _c_e_scritto=lambda _v, con_foto: foto_chieste.append((con
     r = S._attendi({"testo": "Fatto!", "secondi": 60})
 ver("si vede" in r["testo"] and len(prestiti) == 1 and prestiti[0] < 1000.5, "mentre aspetta una scritta lo schermo lo usano le altre chat, da subito", (r, prestiti))
 ver(all(n for con, n in foto_chieste if con), "e l'immagine si legge solo dopo averlo prestato", foto_chieste[:4])
+o = Orologio()   # «aspetta che sparisca Installazione in corso», e il programma intanto non risponde: non e' sparita, non si sa (24/12/2026)
+with finto(S, time=o, _c_e_scritto=lambda _v, _c: None if o.ora < 1008 else "elenco" if o.ora < 1015 else "", _jack=lambda *_a: {"testo": "ecco"}), \
+        finto(turno_schermo, presta=lambda: None), finto(cornice, passo=lambda _t: 1, esito=lambda *_a: None, fermato=lambda: False):
+    r = S._attendi({"testo": "Installazione in corso", "secondi": 60, "sparisce": True})
+ver("non c'e' piu'" in r["testo"] and o.ora >= 1015, "un programma che non risponde non vuol dire che la scritta e' sparita", (r, o.ora))
+
+
+def sordo(**_k):
+    raise elementi.Impegnato("non risponde")
+
+
+with finto(elementi, _interroga=sordo), finto(posto, mio=lambda: None, _davanti=lambda: 5), finto(riscontro, _scritte=lambda _v: False):
+    ver(S._c_e_scritto("Finito", False) is None, "e chi guarda lo dice: non si sa")
 
 # ------------------------------------------------------------------ che cosa si ricorda, e di chi
 ver(ricordo._OSPITE.match("ApplicationFrameHost.exe") and ricordo._OSPITE.match("python3.12") and ricordo._OSPITE.match("soffice.bin") and not ricordo._OSPITE.match("excel.exe"),
@@ -505,6 +518,44 @@ t = veloce("Aperto Firefox.\n\nAdesso, finestra «Pagina iniziale — Mozilla Fi
 ver(t == "Ho aperto Firefox su PC1.", "si vede: «ho aperto»", t)
 
 
+# ---- «Esporta elenco...»: i puntini aprono una finestra, e su un PC lento arriva dopo: non se ne aprono due (25/12/2026)
+VECCHIO = {"elementi": [{"t": "Button", "n": "Salva"}, {"t": "MenuItem", "n": "Esporta elenco..."}]}
+PROGRAMMI_FINTI = {10: ("gestionale.exe", "", "Fatture"), 11: ("gestionale.exe", "#32770", "Salva con nome"), 12: ("wsl.exe", "", "finestra nera"), 20: ("chrome.exe", "", "Notizie")}
+
+
+def in_arrivo(e, davanti=10, adesso=10, ora=VECCHIO, windows=True):
+    S._IN_ARRIVO.clear()
+    with finto(S, WINDOWS=windows), finto(S.mac, altrove=lambda: not windows), finto(posto, _davanti=lambda: adesso), finto(S.pc_guardia, finestra=lambda h: PROGRAMMI_FINTI.get(h, ("", "", ""))), \
+            finto(riscontro, ultimo_letto=lambda: ora):
+        return S._non_ancora(e, davanti, VECCHIO), dict(S._IN_ARRIVO)
+
+
+detto, segnata = in_arrivo({"t": "MenuItem", "n": "Esporta elenco..."})
+ver("non si vede ancora" in detto and "prima di sceglierla di nuovo" in detto and segnata, "la finestra promessa dai puntini non c'e' ancora: lo dice", (detto, segnata))
+for nome_, chiamata in (("se e' gia' comparsa no", dict(e={"t": "MenuItem", "n": "Esporta elenco..."}, adesso=11)), ("senza puntini no", dict(e={"t": "MenuItem", "n": "Salva"})), ("su Mac no: si apre dentro", dict(e={"t": "MenuItem", "n": "Stampa…"}, windows=False)),
+                        ("se si e' aperta dentro alla stessa finestra no", dict(e={"t": "MenuItem", "n": "Trova..."}, ora={"elementi": [*VECCHIO["elementi"], {"t": "Edit", "n": "Cerca"}, {"t": "Button", "n": "Avanti"}]})),
+                        ("«Continua a leggere...» in una pagina no", dict(e={"t": "Button", "n": "Continua a leggere..."}, davanti=20, adesso=20)), ("una riga che finisce coi puntini no", dict(e={"t": "ListItem", "n": "Verbale della riun..."}))):
+    ver(in_arrivo(**chiamata) == ("", {}), nome_, in_arrivo(**chiamata))
+ver(in_arrivo({"t": "Button", "n": "Sfoglia…"})[1], "vale anche per il pulsante «Sfoglia…» di un programma")
+
+
+def la_risceglie(nome, arriva, dopo_quanti=2, vecchia=0.0):
+    S._IN_ARRIVO.clear()
+    S._IN_ARRIVO[S.insieme.chat_adesso() or ""] = {"nome": S._piatto("Esporta elenco..."), "hwnd": 10, "quando": S.time.time() - vecchia}
+    giri, orologio = [], [1000.0]
+    ferma = types.SimpleNamespace(time=lambda: orologio[0], sleep=lambda s: orologio.__setitem__(0, orologio[0] + s))
+    S._IN_ARRIVO[S.insieme.chat_adesso() or ""]["quando"] = 1000.0 - vecchia
+    with finto(S, time=ferma, _dopo=lambda _p: "\n\nAdesso, finestra «Salva con nome»"), finto(posto, _davanti=lambda: giri.append(1) or (arriva if len(giri) > dopo_quanti else 10)), \
+            finto(S.pc_guardia, finestra=lambda h: PROGRAMMI_FINTI.get(h, ("", "", ""))):
+        return S._era_in_arrivo(nome), orologio[0] - 1000.0
+
+
+detto, quanto = la_risceglie("Esporta elenco...", 11)
+ver("non l'ho scelto un'altra volta" in detto and "Salva con nome" in detto and quanto < 1, "la sceglie di nuovo, e intanto la finestra arriva: basta quella", (detto, quanto))
+ver(la_risceglie("Esporta elenco...", 12) == ("", la_risceglie("Esporta elenco...", 12)[1]) and la_risceglie("Esporta elenco...", 12)[1] < 7, "una finestra di un altro programma non e' la sua, e dopo sei secondi la risceglie", la_risceglie("Esporta elenco...", 12))
+ver(la_risceglie("Nuovo cliente...", 11) == ("", 0.0) and la_risceglie("Esporta elenco...", 11, vecchia=60) == ("", 0.0), "un'altra voce, o un minuto dopo: nessuna attesa")
+S._IN_ARRIVO.clear()
+
 # ---- scrivere con una tendina aperta sopra: il primo clic la chiude e basta
 def scrive_in(campo, prima, sente, dice=True):
     """I clic fatti, e quanto ha aspettato: «sente» = dopo quale clic il cursore arriva davvero (0 = mai)."""
@@ -529,6 +580,64 @@ clic, attese = scrive_in(nome, [nome], 1)
 ver(not clic and attese == [0.7], "senza niente sopra: aspetta come prima, e un clic basta", (clic, attese))
 clic, attese = scrive_in(el("ComboBox", "Citta'", 200, 40, 160, 24), [nome], 0)
 ver(not clic, "una tendina non si riclicca: si richiuderebbe", clic)
+# Un'aggiunta in un campo gia' pieno va in fondo, non dov'e' caduto il clic (25/12/2026)
+frase = "Cliente dal 2019, preferisce essere chiamato la mattina presto"
+ver(S._in_mezzo_al_testo({"t": "Edit", "v": frase, "z": (170, 50, 470, 76)}), "il clic nel centro cade dentro alla frase: il cursore va portato in fondo")
+ver(not S._in_mezzo_al_testo({"t": "Edit", "v": "1", "z": (170, 50, 470, 76)}), "un numero corto in un campo largo: il cursore ci va gia' (e chi sceglie tutto da solo non viene disturbato)")
+ver(S._in_mezzo_al_testo({"t": "Edit", "v": "Cliente dal 2019", "z": (170, 50, 470, 176)}), "un riquadro di tante righe: sempre in fondo")
+ver(not S._in_mezzo_al_testo({"t": "Edit", "v": "  /  /    ", "z": (170, 50, 200, 76)}) and not S._in_mezzo_al_testo({"t": "Edit", "v": "", "z": (170, 50, 470, 176)}), "vuoto, o con la sola maschera di una data: resta dov'e'")
+ver(not S._in_mezzo_al_testo({"t": "ComboBox", "v": frase, "z": (170, 50, 470, 76)}) and not S._in_mezzo_al_testo({"t": "Edit", "v": frase}), "in una tendina no: «Fine» sceglierebbe l'ultima voce")
+for sul_mac, incima, voluti in ((False, False, ["end", "ctrl+end"]), (True, False, ["ctrl+down"]), (False, True, ["ctrl+home"]), (True, True, ["ctrl+up"])):
+    premuti = []
+    with finto(S.mac, SU_MAC=sul_mac), finto(mano, mio=lambda: None):
+        S._in_fondo(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append), incima)
+    ver(premuti == voluti, f"i tasti per andare {'in cima, sopra la firma,' if incima else 'in fondo'} {'sul Mac' if sul_mac else 'su Windows e Linux'}", premuti)
+
+
+def si_aggiunge(testo, c_e, tipo="Edit", alto=26, nome_="Note", seguito=False, detto=..., posta=True):
+    """-> (che cosa si batte davvero, i tasti premuti prima). «detto»: quello che il programma dice di avere scritto (None = non lo dice)."""
+    premuti = []
+    with finto(S.mac, SU_MAC=False), finto(mano, mio=lambda: None), finto(elementi, testo_col_cursore=lambda *_a: c_e if detto is ... else detto):
+        return S._si_aggiunge(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append),
+                              {"t": tipo, "n": nome_, "v": " ".join(c_e.split()), "z": (170, 50, 470, 50 + alto)}, testo, seguito, posta), premuti
+
+
+for nome_, dati, voluto in (
+        ("in un elenco va sulla sua riga", ("uova", "pane\nlatte", "Document", 400), ("\nuova", ["end", "ctrl+end"])),
+        ("se l'ultima riga e' gia' finita non ne lascia una vuota", ("uova", "pane\nlatte\n", "Document", 400), ("uova", ["end", "ctrl+end"])),
+        ("in una riga sola ci vuole uno spazio", ("Maria", "Anna"), (" Maria", ["end", "ctrl+end"])),
+        ("sopra la firma di una mail", ("Ciao Marta", "\n\n-- \nPiero", "Document", 400), ("Ciao Marta", ["ctrl+home"])),
+        ("sopra la firma, staccato se la riga vuota non c'e'", ("Ciao Marta", "-- \nPiero", "Document", 400), ("Ciao Marta\n\n", ["ctrl+home"])),
+        ("in un messaggio cominciato non va a capo", ("arrivo", "ciao", "Edit", 60, "Scrivi un messaggio"), (" arrivo", ["end", "ctrl+end"])),
+        ("un numero in piu' in un campo largo non tocca niente", ("5", "1"), ("5", [])),
+        ("il resto di una scritta interrotta va attaccato", ("namaria", "An", "Edit", 26, "Nome", True), ("namaria", []))):
+    ver(si_aggiunge(*dati) == voluto, nome_, si_aggiunge(*dati))
+# una scritta fermata a meta' e' di quella chat, in quella finestra, e il resto e' il suo resto: la riga di un'altra chat ci finiva attaccata (25/12/2026)
+S._INTERROTTO.clear()
+S._INTERROTTO["chat A"] = (77, "ni sera alle otto")
+for chat, finestra, testo, si in (("chat A", 77, "ni sera alle otto", True), ("chat A", 77, " ni sera alle otto", True), ("chat A", 77, "uova", False), ("chat A", 78, "ni sera alle otto", False), ("chat B", 77, "ni sera alle otto", False)):
+    with finto(S.insieme, chat_adesso=lambda chat=chat: chat):
+        ver(S._a_meta(finestra, testo) is si, f"{chat}, finestra {finestra}, «{testo}»: {'e il resto' if si else 'e una riga nuova'}")
+S._INTERROTTO.clear()
+with finto(S.mac, SU_MAC=False), finto(mano, mio=lambda: None), finto(elementi, testo_col_cursore=lambda *_a: "Gentile signore,\nle scrivo"):
+    premuti = []
+    r = S._si_aggiunge(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append), {"t": "Document", "n": "Editor", "v": "Gentile signore, le scrivo", "z": (0, 0, 900, 600)}, "Reclamo", cima=True)
+ver(r == "Reclamo\n" and premuti == ["ctrl+home"], "un titolo va in cima, sulla sua riga", (r, premuti))
+ver(si_aggiunge("uova", "\npane\nlatte", "Document", 400, posta=False) == ("\nuova", ["end", "ctrl+end"]), "un elenco che comincia con una riga vuota non e' una mail con la firma: si va in fondo")
+ver(si_aggiunge("uova", "due litri di latte parzialmente scremato, pane di segale e altre cose", "Document", 400, detto=None)[0] == "\nuova", "senza sapere dove finisce la riga non si decide che la frase va avanti")
+ver(si_aggiunge("uova", "pane latte", "Document", 400, detto=None) == ("\nuova", ["end", "ctrl+end"]), "se il programma non dice come finisce il testo vale quello che si legge nell'elenco")
+for nome_, visti, quanto, volte in (("il testo battuto si aspetta finche' non e' arrivato tutto", ["", "Ada V", "Ada Verdo", "Ada Verdolini"], (0.0, 0.4), 4), ("se c'e' gia' tutto non si aspetta", ["Ada  verdolini"], (0.0, 0.1), 1),
+                                    ("se il programma non lo dice non si aspetta", [None], (0.0, 0.1), 1), ("un campo che resta com'era si aspetta poco", ["altro"], (0.25, 0.6), None), ("uno che resta vuoto ancora meno", [""], (0.1, 0.35), None)):
+    letti, resto, inizio = [], list(visti), time.monotonic()
+    with finto(elementi, testo_col_cursore=lambda *_a: letti.append(resto[0]) or (resto.pop(0) if len(resto) > 1 else resto[0])):
+        S._arrivato("Ada Verdolini")
+    ci = time.monotonic() - inizio
+    ver(quanto[0] <= ci <= quanto[1] and volte in (None, len(letti)), nome_, (round(ci, 2), len(letti)))
+ver(S._pieno({"t": "Edit", "v": "ciao"}) and not S._pieno({"t": "Edit", "v": "  /  /  "}) and not S._pieno({"t": "ComboBox", "v": "ciao"}) and not S._pieno({"t": "Edit", "v": "ciao", "data": 1}), "vale solo per i campi di testo che hanno gia' qualcosa")
+with finto(S.pc_guardia, finestra=lambda _q: ("windowsterminal.exe", "CASCADIA_HOSTING_WINDOW_CLASS", "PowerShell"), puntato=lambda *_a: [{"t": "Document", "n": "PowerShell", "p": False, "v": "PS C:\\> dir"}]):
+    ver(S.pc_guardia.in_un_terminale(1), "in un terminale non si aggiunge nessun «a capo»: farebbe partire il comando")
+with finto(S.pc_guardia, finestra=lambda _q: ("notepad.exe", "Notepad", "spesa - Blocco note"), puntato=lambda *_a: [{"t": "Document", "n": "Editor di testo", "p": False, "v": "pane"}]):
+    ver(not S.pc_guardia.in_un_terminale(1), "il Blocco note non e' un terminale")
 ver(77 not in S._NON_DICE, "e non decide per tutta la finestra", S._NON_DICE)
 scrive_in(nome, [nome], 0)
 clic, attese = scrive_in(nome, [nome], 0)
@@ -666,6 +775,91 @@ ver(apre_gmail()[0] == ["firefox"], "chi usa Firefox si ritrova Gmail in Firefox
 ver(apre_gmail("firefox", predef="chrome")[0] == ["firefox"], "«aprilo in Firefox» apre Firefox", apre_gmail("firefox", predef="chrome"))
 ver(apre_gmail("firefox", predef="chrome", installati=("chrome",))[0] == ["chrome"], "se Firefox non c'e' usa quello che c'e'", apre_gmail("firefox", predef="chrome", installati=("chrome",)))
 ver(apre_gmail(predef="altro")[0] == [""], "un browser che Jack non conosce: lo apre il sistema, nel suo", apre_gmail(predef="altro"))
+
+# --- lo stop d'emergenza e' la freccia in un angolo: ce la porta l'utente, mai Jack
+SPOSTATE = []
+with finto(mano, _angoli=lambda: [(0, 0), (1919, 0), (0, 1079), (1919, 1079)], _cursore=lambda: tuple(SPOSTATE[-1]) if SPOSTATE else (0, 0), _sposta=lambda x, y: SPOSTATE.append((x, y)), _sente=lambda: False):
+    ver([mano.mai_in_angolo(*p) for p in ((0, 0), (1919, 1079), (1, 1078), (0, 500), (640, 360))] == [(4, 4), (1915, 1075), (4, 1075), (0, 500), (640, 360)],
+        "un punto nell'angolo diventa quello accanto, gli altri restano", [mano.mai_in_angolo(*p) for p in ((0, 0), (1919, 1079), (1, 1078), (0, 500), (640, 360))])
+    mano.nuova_richiesta()   # la freccia era gia' li' quando l'utente ha chiesto
+    mano.lascia_l_angolo()
+    ver(SPOSTATE == [(4, 4)], "la freccia parcheggiata nell'angolo non ferma Jack: al primo gesto si sposta", SPOSTATE)
+    SPOSTATE.append((0, 0))  # e adesso ce la porta l'utente
+    mano.lascia_l_angolo()
+    ver(SPOSTATE[-1] == (0, 0), "quella che ci arriva dopo e' lo stop vero, e resta")
+    mano._PARCHEGGIATA.clear()
+with finto(S, _FOTO_DI={}, _geometria=lambda: (0, 0, 1280, 720), _scala=lambda _l: 1.0, _su_uno_schermo=lambda *_p: True), finto(mano, _angoli=lambda: [(0, 0), (1279, 0), (0, 719), (1279, 719)]):
+    ver(S._punto_jack(0, 0) == (4, 4) and S._punto_jack(100, 0) == (100, 0) and S._punto_jack(1279, 719) == (1275, 715), "nemmeno trascinando «da 0, 0»")
+
+# --- un menu che si chiude fra due gesti si riapre da solo, una volta
+from app import pc_guardia, tastiera  # noqa: E402
+def el(n, t="Button", x=10, y=10, s=""):  # noqa: E302
+    return {"n": n, "t": t, "x": x, "y": y, "z": (0, 0, 1, 1), "v": "", "p": False, "c": False, "s": s}
+
+
+CHIUSO, APERTO = [el("File", "MenuItem"), el("Vista", "MenuItem", 90)], [el("File", "MenuItem"), el("Vista", "MenuItem", 90), el("Stampa", "MenuItem", 10, 60), el("Salva", "MenuItem", 10, 40)]
+SCENA = {"aperto": False, "clic": []}
+
+
+def porta_su(a, scrivere=False):
+    voci = APERTO if SCENA["aperto"] else CHIUSO
+    e = next((x for x in voci if x["n"] == a.get("nome")), None)
+    if not e:
+        raise S.ErroreSchermo("Numero e nome non corrispondono") from elementi.Errore("x")
+    a["_elemento"] = e
+    return e, e["x"], e["y"]
+
+
+def letto():
+    return {"elementi": APERTO if SCENA["aperto"] else CHIUSO, "hwnd": 7, "finestra": "Paint"}
+
+
+class Dito:
+    def click(self, x, y, **_k):
+        voci = APERTO if SCENA["aperto"] else CHIUSO
+        e = next(v for v in voci if (v["x"], v["y"]) == (x, y))
+        SCENA["clic"].append(e["n"])
+        SCENA["aperto"] = e["n"] == "File"
+
+
+with (finto(S, _pg=lambda: Dito(), _porta_su=porta_su, _dopo=lambda _s: ""), finto(posto, _davanti=lambda: 7), finto(pc_guardia, premi=lambda *_a: None, clicca=lambda *_a: None),
+      finto(riscontro, ultimo_letto=letto, prima=lambda: None, posa=lambda *_a: None), finto(mano, mio=lambda *_a, **_k: None)):
+    S._APERTI.clear()
+    S.clicca_elemento({"nome": "File"})
+    SCENA["aperto"] = False    # il menu si chiude da solo
+    detto = S.clicca_elemento(a := {"nome": "Stampa"})
+    ver(SCENA["clic"] == ["File", "File", "Stampa"] and "Cliccato «Stampa»" in detto and a["_elemento"]["n"] == "Stampa", "«File» si era richiuso: lo riapre e clicca «Stampa»", (SCENA["clic"], detto))
+    # solo il numero, e la voce era di un menu a tendina: la si sceglie li' dentro, senza riaprirlo col mouse (24/12/2026: «Città», e «Sabaudia» non si riusciva a prendere)
+    scritti = []
+    S._APERTI["x" if S.insieme.chat_adesso() else ""] = {"da": "Città", "tendina": True, "voci": {"Sabaudia", "Roma"}, "hwnd": 7, "quando": time.time()}
+    with finto(S, scrivi_testo=lambda a: scritti.append((a.get("nome"), a.get("testo"), a.get("numero"))) or "Scelto."), finto(elementi, nome_del_numero=lambda n: {13: "Sabaudia"}.get(n, "")):
+        SCENA.update(aperto=False, clic=[])
+        detto = S.clicca_elemento({"numero": 13, "nome": ""})
+    ver(scritti == [("Città", "Sabaudia", None)] and detto == "Scelto." and SCENA["clic"] == [], "«clicca il 13», ma la tendina si era richiusa: sceglie Sabaudia in Città", (scritti, detto, SCENA["clic"]))
+    S._APERTI.clear()
+    # la tendina non si e' mai aperta (o il clic si e' perso), ma l'elenco dice le sue scelte: «clicca Sabaudia» vuol dire sceglierla (25/12/2026)
+    PAESE = {"t": "ComboBox", "n": "Paese", "x": 5, "y": 5, "o": ["Latina", "Sabaudia", "Terracina"]}
+    scritti.clear()
+    with finto(S, scrivi_testo=lambda a: scritti.append((a.get("nome"), a.get("testo"))) or "Scelto."):
+        with finto(riscontro, ultimo_letto=lambda: {"hwnd": 7, "elementi": [*CHIUSO, PAESE]}):
+            detto = S.clicca_elemento({"nome": "sabaudia"})
+        ver(scritti == [("Paese", "sabaudia")] and detto == "Scelto." and SCENA["clic"] == [], "«clicca Sabaudia», e la tendina «Paese» e' chiusa: la sceglie li'", (scritti, detto, SCENA["clic"]))
+        with finto(riscontro, ultimo_letto=lambda: {"hwnd": 7, "elementi": [*CHIUSO, PAESE, {**PAESE, "n": "Paese di nascita", "y": 60}]}):
+            try:
+                S.clicca_elemento({"nome": "Sabaudia"})
+                ver(False, "due tendine con la stessa scelta")
+            except S.ErroreSchermo:
+                ver(len(scritti) == 1, "due tendine con la stessa scelta: non ne indovina una", scritti)
+    SCENA.update(aperto=False, clic=[])
+    try:
+        S.clicca_elemento({"nome": "Esporta"})
+        ver(False, "una voce che in quel menu non c'era")
+    except S.ErroreSchermo:
+        ver(SCENA["clic"] == [], "per una voce che in quel menu non c'era non si apre niente", SCENA["clic"])
+    e = el("Newsletter", "CheckBox", 5, 5, "spuntata")
+    with finto(S, _porta_su=lambda a, scrivere=False: (e, 5, 5)):
+        detto = S.clicca_elemento({"nome": "Newsletter", "acceso": True})
+        ver("era gia' cosi'" in detto and SCENA["clic"] == [], "«spunta la newsletter» che e' gia' spuntata: non si tocca", detto)
 
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

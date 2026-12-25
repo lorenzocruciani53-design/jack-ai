@@ -69,6 +69,40 @@ ver(all(c[0] == "c" for c in t.colpi("@#€", None)), "i simboli con AltGr non p
 MORTI.add("'")
 ver([c[0] for c in t.colpi("l'a", None)] == ["t", "t", "c", "c", "t", "t"], "un accento che aspetta la lettera dopo arriva come carattere", t.colpi("l'a", None))
 MORTI.clear()
+vera_, riquadro_, messaggio_, mandati = t.vera, t._riquadro, t._messaggio, []
+t.vera, t._riquadro, t._messaggio = lambda _pg: True, lambda: (77, "RichEditD2DPT"), lambda *m: mandati.append(m)
+ver(t.si_incolla(None), "nel Blocco note di Windows 11 si incolla: a tasti si perdono le maiuscole")
+ver(t.incolla_da_dentro(None) and t.cursore_da_dentro(None, False) and t.cursore_da_dentro(None, True) and mandati == [(77, 0x0302, 0, 0), (77, 0x00B1, 0x7FFFFFFF, 0x7FFFFFFF), (77, 0x00B1, 0, 0)],
+    "e senza tasti: incollare, andare in fondo e in cima", mandati)
+for classe, e_un_campo in (("Edit", 1), ("RichEdit20W", 1), ("RICHEDIT60W", 1), ("RichEditD2DPT", 1), ("WindowsForms10.EDIT.app.0.141b42a_r8_ad1", 1), ("TMemo", 1), ("ThunderRT6TextBox", 1),
+                           ("EditorDiCodice", 0), ("Chrome_RenderWidgetHostHWND", 0), ("Scintilla", 0), ("Button", 0), ("_WwG", 0), ("CreditWindow", 0), ("", 0)):
+    t._riquadro = lambda classe=classe: (77, classe)
+    ver(t.riquadro(None) == ((77, classe) if e_un_campo else (None, "")), f"«{classe}»: {'un campo di Windows, si puo sapere se e vuoto' if e_un_campo else 'non si sa che cosa ha dentro'}", t.riquadro(None))
+for come, risposte, atteso in (("resta vuoto", [0] * 9, True), ("un programma lento, che prende i tasti dopo un po'", [0, 0, 17], False), ("il testo c'e'", [17], False),
+                               ("il campo non c'e' piu', o il programma non risponde", [None], False)):
+    fila = iter(risposte)
+    t._messaggio = lambda *_m, fila=fila: next(fila, 0)
+    ver(t.vuoto((77, "Edit"), entro=0.2) is atteso, f"dopo aver scritto, {come}: {'vuoto' if atteso else 'non si dice niente'}")
+t._messaggio = lambda *m: mandati.append(m)
+ver(not t.vuoto((None, "")) and len(mandati) == 3, "dove non si puo' sapere non si chiede niente", mandati)
+t._riquadro = lambda: (77, "Edit")
+mandati.clear()
+ver(not t.si_incolla(None) and not t.incolla_da_dentro(None) and not t.cursore_da_dentro(None, False) and not mandati, "negli altri campi si batte come sempre", mandati)
+
+
+class Scorciatoie:
+    premute = []
+
+    def hotkey(self, *tasti, **k):
+        self.premute.append((*tasti, k.get("interval")))
+
+
+t.insieme(Scorciatoie(), "ctrl", "s"); t.insieme(Scorciatoie(), "f5")
+t.vera, t._riquadro = lambda _pg: False, lambda: (77, "RichEditD2DPT")
+t.insieme(Scorciatoie(), "ctrl", "s")
+ver(Scorciatoie.premute == [("ctrl", "s", t.TENUTO), ("f5", None), ("ctrl", "s", None)], "una scorciatoia si tiene premuta un attimo, un tasto solo no, e Mac e Linux fanno da se'", Scorciatoie.premute)
+ver(not t.si_incolla(None) and not t.incolla_da_dentro(None) and not mandati, "col mouse finto delle prove non si incolla niente")
+t.vera, t._riquadro, t._messaggio = vera_, riquadro_, messaggio_
 giu = [c for c in t.colpi("Ab", None) if c[1] == t._MAIUSC]
 ver(giu == [("t", t._MAIUSC, 0), ("t", t._MAIUSC, t._SU)], "il maiusc premuto per una lettera si rilascia sempre", giu)
 

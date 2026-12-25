@@ -383,6 +383,25 @@ def estrai_testo(sorgente, tipo: str) -> tuple[str, str]:
         return testo[:TESTO_MASSIMO], nota
     raise AttachmentError("tipo di file non riconosciuto")
 
+
+_PER_NOME = {"docm": "docx", "dotx": "docx", "xlsm": "xlsx", "xltx": "xlsx", "pptm": "pptx", "ppsx": "pptx"}
+
+
+def parole_del_file(dati: bytes, nome: str) -> tuple[str, str]:
+    """(testo, nota) di un file dell'utente, dal nome: per i file del suo PC, che non hanno un tipo dichiarato."""
+    fine = nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
+    fine = _PER_NOME.get(fine, fine)
+    if fine == "pdf":
+        return testo_pdf(dati, 400_000)
+    if fine in _UFFICIO:
+        return testo_ufficio(dati, fine)
+    if fine in ("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff", "avif"):
+        raise AttachmentError("e' una foto, non un testo")
+    if b"\0" in dati[:4096] and not dati[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        raise AttachmentError(f"i file .{fine or '?'} da qui non si leggono")
+    return estrai_testo(dati, "text/plain")
+
+
 # Il primo e' il piu' preciso; il secondo prende il suo posto se e' al limite delle richieste.
 _MODELLI_VOCE = ("whisper-large-v3", "whisper-large-v3-turbo")
 # Parole che aiutano a scriverle giuste ("Apri WhatsApp" diventava "Apri un sacco").

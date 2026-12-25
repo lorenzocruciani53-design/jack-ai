@@ -1,0 +1,183 @@
+"""I documenti che Jack crea (Word, Excel, PDF, presentazioni), messi davvero nella cartella dell'utente (25/12/2026).
+
+«Scrivimi in Word la lettera di disdetta, mettila nei Documenti»: la lettera c'era, ed era giusta, ma solo dietro al pulsante per scaricarla; nei Documenti niente. E la tabella con le ricevute
+l'aveva scritta come un testo dentro a «Scontrini.xlsx»: un file che non si apre. Adesso in Jack Code, col computer acceso, il documento va da solo dove ha detto l'utente; se non l'ha
+detto, accanto ai file che Jack ha appena letto per farlo, o nei Documenti.
+
+Qui si decide se, dove e con che nome, e si riconosce un testo che sta per finire dentro a un Word o a un Excel. A spedirlo ci pensa ai_router (_sul_suo_pc), a scriverlo file_pc.scrivi."""
+from __future__ import annotations
+
+import json
+import re
+
+from . import documenti, lavoro_pc, permessi_code, presentazioni, pronti_file
+
+MASSIMO = 8 * 1024 ** 2   # il filo col computer non porta di piu'
+EST = {documenti.TIPI["word"][0]: ".docx", documenti.TIPI["excel"][0]: ".xlsx", documenti.TIPI["pdf"][0]: ".pdf", presentazioni.TIPO: ".pptx"}
+_I = re.IGNORECASE
+
+# Chi vuole un documento fatto e finito: gli strumenti per crearlo ci sono subito, senza doverli chiedere. Non «apri Word e scrivi…», ne' «esporta l'elenco in Excel»: quello si fa nel programma.
+_CREA = (r"(?:fa(?:mmi|i|rmi|re|mmelo)|crea\w*|scriv(?:i|imi|ere|ermi)|prepar\w+|gener\w+|compil\w+|realizz\w+|butta(?:mi)? gi[uù]|mi serve|mi servirebbe|ho bisogno di|vorrei|voglio|make|create|write|draft|prepare|generate|i need|"
+         r"mach\w*|erstell\w*|schreib\w*|fais|fais-moi|crée\w*|écri\w*|prépar\w*|haz\w*|escrib\w*|prepár\w*|faz\w*|cri[ae]\w*|escrev\w*)")
+_UN_DOCUMENTO = (r"(?:(?:in|su|un|uno|il|lo|a|an|the|ein|einen|im|en|un|el|um|no|como|come|as|als|formato|file|foglio|documento|document|dokument|archivo|fichier|di)\s+(?:nuovo |new )?(?:file |documento |foglio |formato )?"
+                 r"(?:word|excel|docx|xlsx|power ?point|pptx?)\b|fogli[oa]? di calcolo|spreadsheet|tabellenkalkulation|hoja de c[aá]lculo|feuille de calcul|planilha|"
+                 r"(?:una?|la|a|the|eine|une|uma)\s+(?:\w+\s+)?(?:presentazion\w+|presentation|präsentation|présentation|presentaci[oó]n|apresenta[cç][aã]o)\b|"
+                 r"(?:una?|la|a|the|einen?|une|uma)\s+(?:lettera|letter|brief|lettre|carta)\b|(?:un|a|ein|um)\s+(?:pdf|documento|document|dokument)\s+(?:con|with|mit|avec|com|per|for|su|on|about)\s+"
+                 r"(?!(?:(?:le|i|gli|tutte|tutti|the|all|die|les|las|los|as|os)\s+){0,2}(?:foto|immagin|scansion|pagin|photo|picture|image|scan|page|bild|seite|imagen)))")
+_FAMMELO = re.compile(rf"\b{_CREA}\b[^.!?\n]{{0,80}}?\b{_UN_DOCUMENTO}", _I)
+_NEL_PROGRAMMA = re.compile(r"\b(?:apri\w*|open|öffne|ouvre|abre|abra)\b[^.!?\n]{0,30}\b(?:word|excel|power ?point|libre ?office|writer|calc)\b|\b(?:ho|c['’][eè]) apert|\b(?:aperto|aperta|open)\b (?:in|su|con|with)|"
+                            r"\bgi[aà] apert|\besport|\bexport|\bconvert|\btrasform", _I)
+
+
+def da_creare(chiesto) -> bool:
+    """Chiede un documento nuovo: gli serve crea_file (o crea_presentazione) gia' al primo passo."""
+    return isinstance(chiesto, str) and bool(_FAMMELO.search(chiesto[:3000])) and not _NEL_PROGRAMMA.search(chiesto[:3000])
+
+
+# ------------------------------------------------------------------ se, dove, con che nome
+
+_NON_SALVARLO = re.compile(r"\b(?:non|senza|don['’]?t|do not|without|no need to|nicht|sin|sem|não|nao|no)\s+(?:(?:serve|occorre|bisogna|c['’]e'|c['’]è|bisogno|devi|dovresti|voglio|vorrei|need|want|have|to|you|che|di|me)\s+){0,5}"
+                           r"(?:(?:salvar|metter|scaricar|registrar|lasciar)(?:mi|ti|ci|me|te|ce)?l[oaie]\b|(?:l[oaie]\s+|(?:il|la|un) (?:file|documento|copia)\s+|niente\s+|nulla\s+)(?:salv|mett|scaric|registr|lasc)\w*|"
+                           r"(?:sav|put|stor|leav|download)\w*\s+(?:it|them|this|that|anything|the file|the document)\b|(?:lo |la )?(?:guardes|pongas|salves|coloques|guardarl[oa]|speichern)\b)", _I)
+_QUI_E_BASTA = re.compile(r"\b(?:dammel[oaie]|mandamel[oaie]|passamel[oaie]|lasciamel[oaie]|mostramel[oaie]|give (?:it|them) to me|just give|send (?:it|them)|show (?:it|them)|leave (?:it|them))\b[^.!?\n]{0,25}\b(?:qui|qua|in chat|nella chat|here|in the chat)\b|"
+                          r"\bsolo (?:qui|qua|in chat|nella chat)\b|\bonly (?:here|in the chat)\b", _I)
+_UNA_SOLA_NO = re.compile(r"[^.!?\n]{0,40}\b(?:desktop|scrivania|downloads?|scaricati|immagini|pictures|musica|music|escritorio|schreibtisch|bureau)\b", _I)
+
+
+def resta_qui(chiesto) -> bool:
+    """«Non salvarla sul computer», «dammela qui»: il documento resta dietro al suo pulsante, sul PC non ci va (25/12/2026: ci andava lo stesso). «Non sul desktop», e basta: va nei Documenti."""
+    testo = str(chiesto or "")[:3000]
+    if lavoro_pc.cartella_chiesta(testo) or lavoro_pc._ALTRA_CARTELLA.search(testo):
+        return False
+    return bool(_QUI_E_BASTA.search(testo)) or any(not _UNA_SOLA_NO.match(testo[m.end():]) for m in _NON_SALVARLO.finditer(testo))
+
+
+_PRIMA_DI_LEI = re.compile(r"\b(?:nei|nelle|nella|nel|in|on|im|en|dans|nos|no|sul|dentro)\s+(?:(?:miei|mie|mia|mio|my|the|meinen?|mes|mis|meus|i|le)\s+){0,2}(?P<dove>" + "|".join(come for _n, come in lavoro_pc._CARTELLE)
+                           + r")\s*,?\s*(?:e\s+)?(?:(?:nella|dentro (?:alla|la|una)|in (?:una|the|a|der)|in|into|alla|sotto la|en la|dans le|im|na)\s+)?$", _I)
+_DOPO_DI_LEI = re.compile(r"\s{0,3}[»\"”]?(?:\s{0,3},)?\s{0,3}(?:(?:che|la quale) (?:sta|si trova|è|e')\s{1,3})?(?:dei|nei|delle|nelle|della|nella|del|nel|sul|in|on|of|im|auf dem|de|dos|des|dans|en)\s{1,3}(?:(?:miei|mie|mia|mio|my|the|los|las|le|les|mes|mis)\s{1,3}){0,2}(?P<dove>"
+                          + "|".join(come for _n, come in lavoro_pc._CARTELLE) + r")\b", _I)
+
+
+def _cartella_sua(chiesto: str) -> str:
+    """«Nella cartella Casa dei Documenti» → «Documenti/Casa». Conta solo dove dice «cartella»: «una ricerca sulla musica barocca» finiva nella Musica, «il cliente vuole la scrivania» sul
+    Desktop (25/12/2026). "" = non ne ha nominata una."""
+    m = pronti_file._CARTELLA_DETTA.search(chiesto) or pronti_file._CARTELLA_PRIMA.search(chiesto)
+    chi = next((g for g in m.groups() if g), "").strip() if m else ""
+    che = lambda parola: next((n for n, come in lavoro_pc._CARTELLE if re.fullmatch(come, parola, _I)), "")  # noqa: E731
+    if not chi or che(chi):
+        return che(chi) if chi else ""
+    vicino = _DOPO_DI_LEI.match(chiesto[m.end():]) or _PRIMA_DI_LEI.search(chiesto[max(0, m.start() - 80):m.start()])
+    return "/".join(x for x in (che(vicino["dove"]) if vicino else "", chi) if x)
+
+
+def serve(stato: dict, chiesto) -> bool:
+    """In Jack Code, per un lavoro che riguarda il suo computer. «Fammi un PDF con la ricetta», e basta: quello si scarica dalla chat, come sempre."""
+    in_linea = bool(stato.get("progetto_codice")) and not stato.get("luogo_pc")   # un progetto coi file su Jack; le sessioni su un PC hanno tutte e due le cose
+    if not isinstance(chiesto, str) or resta_qui(chiesto) or not stato.get("pc_utente") or in_linea or stato.get("schermo_fermato") or (stato.get("modo") or permessi_code.PREDEFINITO) == "piano":
+        return False
+    return bool(stato.get("letti_dove") or stato.get("programma_nominato") or lavoro_pc.cartella_chiesta(chiesto) or lavoro_pc.e_uso(chiesto))
+
+
+def _dei_letti(stato: dict) -> str:
+    """La cartella dei file che ha letto per farlo, se e' una sola: l'Excel delle ricevute sta con le ricevute."""
+    dove = {re.sub(r"[\\/][^\\/]*$", "", str(p)) for p in (stato.get("letti_dove") or {}).values() if re.search(r"[\\/]", str(p))}
+    return dove.pop() if len(dove) == 1 else ""
+
+
+def dove(stato: dict, chiesto: str, detta="") -> list[str]:
+    """Le cartelle in cui provare, dalla piu' giusta: quella che ha detto l'utente, quella che ha capito l'AI, quella scelta per la sessione, quella dei file letti, i Documenti."""
+    luogo, sua, detta = stato.get("luogo_pc") or {}, lavoro_pc.cartella_chiesta(chiesto), str(detta or "").strip().strip("\"'«»").rstrip("\\/")
+    if sua and not detta.lower().startswith(sua.lower() + "/"):   # «nei Documenti»: vale piu' di quella dell'AI, se non e' una li' dentro
+        detta = sua
+    scelta = str(luogo.get("cartella") or "") if luogo.get("tipo") != "sessione" else ""   # senza tipo: una cartella scelta da lui
+    return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else _cartella_sua(chiesto), "Documenti") if x))
+
+
+_COSE = r"(?:lettere|documenti|file|fogli|pdf|word|excel|presentazioni|versioni|copie|relazioni|contratti|moduli|preventivi|fatture|ricevute|verbali|testi|letters|documents|files|sheets|copies|versions)"
+_PIU_D_UNO = re.compile(rf"\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|\d{{1,2}}|two|three|four|five|both|entramb[ie]|tutt[ie] e due|le|i|dei|delle|the|alcun[ie]|tant[ie]|vari[ei]?)\s+(?:\w+\s+)?{_COSE}\b|"
+                        r"\b(?:e|ed|and|poi|più|plus)\s+(?:poi\s+|anche\s+|also\s+)?(?:una?|uno|a|an|another|l'altr[ao])\s+\w|"
+                        r"\b(?:e|ed|and)\s+(?:anche\s+|also\s+)?(?:il|la|lo|l'|the)\s*(?:letter[ae]?|verbale|riassunto|traduzione|relazione|preventivo|contratto|fattura|documento|foglio|tabella|presentazione|versione|copia|summary|translation|report)\b|"
+                        r"\bper (?:ogni|ognun[oa]|ciascun[oa]?)\b|\bfor each\b", _I)
+
+
+_DA_FARE = re.compile(rf"\b{_CREA}\b", _I)
+
+
+def piu_d_uno(chiesto) -> bool:
+    """Ha chiesto piu' di un documento («una lettera per Mario e una per Anna»): il secondo con lo stesso nome e' un altro, non il primo rifatto (25/12/2026: prendeva il suo posto, e la
+    lettera di Mario finiva nel cestino). Nel dubbio si': un file in piu' si butta, uno perso no."""
+    chiesto = str(chiesto or "")[:3000]
+    m = _DA_FARE.search(chiesto)   # «ci sono cinque ricevute: fammi un foglio Excel…»: conta quello che c'e' da fare
+    return bool(_PIU_D_UNO.search(chiesto[m.start():] if m else chiesto))
+
+
+def nome(chiesto: str, titolo, est: str, usati=()) -> str:
+    """Come si chiama il file: il nome che ha detto l'utente (per il primo, se ne ha chiesti due), se no il titolo che gli ha dato l'AI."""
+    detto, titolo = lavoro_pc.salva_come(chiesto), next(iter(titolo), "") if isinstance(titolo, (list, tuple)) else titolo
+    if detto and str(titolo or "").strip() and piu_d_uno(chiesto) and nome(f"salvala come «{detto}»", "", est).lower() in usati:
+        detto = ""
+    come = detto or str(titolo or "")
+    come = re.sub(r"\s+", " ", re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", " ", come)).strip(" .")
+    come = re.sub(r"(?i)\.(?:docx?|xlsx?|pptx?|pdf|txt)$", "", come).strip(" .")[:90].strip()
+    return (come or {".xlsx": "Foglio", ".pptx": "Presentazione"}.get(est, "Documento")) + est
+
+
+# ------------------------------------------------------------------ un testo dentro a un Word o a un Excel
+
+_FORMATO = {"docx": "word", "doc": "word", "odt": "word", "xlsx": "excel", "xls": "excel", "ods": "excel", "xlsm": "excel", "pdf": "pdf",
+            "pptx": "presentazione", "ppt": "presentazione", "odp": "presentazione"}
+
+
+def formato(percorso) -> str:
+    """Che cosa dovrebbe essere quel file: «word», «excel», «pdf», «presentazione». "" = un file di testo, che si scrive com'e'."""
+    m = re.search(r"\.([A-Za-z]{2,7})[\"'»\s]*$", str(percorso or ""))
+    return _FORMATO.get(m[1].lower(), "") if m else ""
+
+
+def sezioni(testo: str) -> list[dict]:
+    """Un testo scritto dall'AI, coi titoli segnati con «#», nelle parti di un documento."""
+    parti, titolo, righe = [], "", []
+    for r in str(testo or "").replace("\r\n", "\n").split("\n"):
+        if m := re.match(r"#{1,4}\s+(\S.*)$", r):
+            parti.append({"titolo": titolo, "testo": "\n".join(righe).strip()})
+            titolo, righe = m[1].strip().strip("*").strip(), []
+        else:
+            righe.append(r)
+    parti.append({"titolo": titolo, "testo": "\n".join(righe).strip()})
+    return [p for p in parti if p["titolo"] or p["testo"]]
+
+
+def si_compone(percorso, testo) -> bool:
+    """Un testo per un Word o un PDF: il documento vero lo fa l'app, con quelle parole. Un Excel e una presentazione no: caselle e pagine le deve dire l'AI."""
+    return formato(percorso) in ("word", "pdf") and bool(str(testo or "").strip()) and not re.match(r"\s*(?:<[!?a-z]|\{\\rtf|%PDF|PK)", str(testo), _I)
+
+
+def non_e_un_testo(percorso, testo="") -> str:
+    """Scrivere del testo in «Scontrini.xlsx» fa un file che non si apre: la chiamata giusta, pronta da riempire. "" = si scrive (o lo compone l'app)."""
+    che = formato(percorso)
+    if not che or si_compone(percorso, testo):
+        return ""
+    titolo = re.sub(r"\.[A-Za-z]{2,7}[\"'»\s]*$", "", re.split(r"[\\/]", str(percorso))[-1]).strip() or "Documento"
+    if che == "excel":
+        prima = next((r for r in str(testo or "").splitlines() if r.strip()), "")
+        colonne = [c.strip().strip('"') for c in re.split(r"[;\t,|]", prima) if c.strip()][:8]
+        colonne = colonne if 1 < len(colonne) and not any(re.search(r"\d", c) for c in colonne) else ["Data", "Negozio", "Importo"]
+        chiama = "crea_file con " + json.dumps({"formato": "excel", "titolo": titolo, "fogli": [{"nome": titolo[:31], "righe": [colonne, ["…"] * len(colonne)]}]}, ensure_ascii=False) + ": una lista per ogni riga, i numeri scritti come numeri (132.75)"
+    elif che == "presentazione":
+        chiama = "crea_presentazione, con «titolo» e «diapositive»"
+    else:
+        chiama = "crea_file con " + json.dumps({"formato": che, "titolo": titolo, "sezioni": [{"titolo": "", "testo": "…"}]}, ensure_ascii=False)
+    return (f"NON SCRITTO: {'un foglio Excel' if che == 'excel' else 'una presentazione' if che == 'presentazione' else 'un documento Word' if che == 'word' else 'un PDF'} non e' un file di testo: "
+            f"scritto cosi' non si apre. Usa {chiama}. Il file vero lo fa l'app, e lo mette da sola nella cartella dell'utente.")
+
+
+# ------------------------------------------------------------------ una lettera non ha il titolo sopra
+
+_LETTERA = re.compile(r"\b(?:oggetto|subject|betreff|objet|asunto|assunto)\s*:|\bspett(?:\.|abile|\.?le)\b|\begregi[oa]?\b|\bgentil(?:e|issim[oa])\b|\bdear\b|\bsehr geehrte|\bmadame, monsieur|\bestimad[oa]", _I)
+_SALUTI = re.compile(r"\b(?:(?:cordiali|distinti|cari) saluti|in fede|la ringrazio|vi ringrazio|sincerely|(?:kind|best) regards|mit freundlichen gr[üu]ßen|cordialement|salutations|atentamente|un saludo|atenciosamente)\b", _I)
+
+
+def e_una_lettera(parti) -> bool:
+    """Comincia con «Spett.le…», o con l'oggetto, e finisce coi saluti: in cima non ci va «Lettera di disdetta» a caratteri grandi. Il titolo resta il nome del file."""
+    testo = "\n".join(str(p.get("testo") or "") if isinstance(p, dict) else str(p) for p in parti if p) if isinstance(parti, list) else ""
+    return bool(_LETTERA.search(testo[:1500]) and _SALUTI.search(testo[-600:]))

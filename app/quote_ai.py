@@ -168,6 +168,10 @@ def prossimo_risveglio(entro: float) -> float | None:
     return min(attese) if attese else None
 
 
+def ha_foto(messages: list[dict] | None) -> bool:
+    return any(isinstance(p, dict) and p.get("type") == "image_url" for m in messages or [] if isinstance(m, dict) and isinstance(m.get("content"), list) for p in m["content"])
+
+
 def dimensione(messages: list[dict] | None, tools: list[dict] | None = None) -> int:
     """Quanto e' grande una richiesta, in caratteri (basta per confrontarla con una rifiutata)."""
     totale = 0
@@ -222,11 +226,15 @@ def da_risposta(servizio: str, modello: str, intestazioni) -> None:
 
 
 def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", intestazioni=None,
-              dimensione_richiesta: int = 0) -> str:
+              dimensione_richiesta: int = 0, foto: bool = False) -> str:
     """Un rifiuto del servizio: si capisce perche' e si decide per quanto non richiamarlo. Ritorna il motivo
-    («giorno», «minuto», «troppo_grande», «guasto», «server», «chiave», «richiesta»)."""
+    («giorno», «minuto», «troppo_grande», «guasto», «server», «chiave», «foto», «richiesta»). «foto»: nella richiesta ce n'era una."""
     t = (testo or "").lower()
     attesa = _secondi(_intestazione(intestazioni, "retry-after"))
+    if stato >= 500 and foto:
+        # NVIDIA controlla le immagini prima di guardarle, e a volte quel controllo e' fermo (24/12/2026): le foto le rifiuta, col testo lo stesso modello
+        # risponde. Metterlo a riposo fermava anche il lavoro sul PC che stava facendo. Lo stesso rifiuto senza foto dura un attimo, e li' si richiede subito.
+        return "foto"
     if stato == 413 or (stato in (400, 429) and ("too large" in t or "request_too_large" in t or "reduce the length" in t)):
         if modello and dimensione_richiesta:
             fino = _ora() + RICORDA_TROPPO_GRANDE
