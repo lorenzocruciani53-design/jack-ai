@@ -1943,6 +1943,8 @@ def _scrivi(m: dict, a: dict) -> dict:
         nonlocal dove, testo
         if info.get("scelta"):
             r = _js(m, chiama("scegli", int(e["i"]), testo), 10, dove) or {}
+            if not r.get("ok") and (sua := pc_pagina.voce_detta(r.get("voci") or [], testo, str(e.get("n") or ""))):
+                r = _js(m, chiama("scegli", int(e["i"]), sua), 10, dove) or {}
             if not r.get("ok"):
                 raise ErroreBrowser(f"Nel menu «{e.get('n')}» non c'è «{testo[:60]}» (o ce n'è più d'una). Si sceglie tra: " + ", ".join(r.get("voci") or []))
             return {"note": [f"ho scelto «{r['scelto']}» in «{str(e.get('n') or '')[:50]}»"]}

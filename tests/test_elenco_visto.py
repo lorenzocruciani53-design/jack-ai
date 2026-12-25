@@ -442,5 +442,34 @@ ver(not V.foglio_nuovo(s, "pc_scrivi_testo", {"testo": "e poi"}), "ha gia' scrit
 ver(not V.foglio_nuovo(aperto(NUOVA, "calcolatrice"), "pc_scrivi_testo", {"testo": "12*3="}) and not V.foglio_nuovo(aperto(NUOVA, "C:\\Documenti\\lista.txt"), "pc_scrivi_testo", {"testo": "uova"})
     and not V.foglio_nuovo(aperto(NUOVA, ok=False), "pc_scrivi_testo", {"testo": "ciao"}), "un altro programma, un file suo, o non si e' aperto: no")
 
+# ---------------------------------------------------------------- «6» nel menu «Interno» e' «6 - Testa Bruno» (25/12/2026)
+INTERNI = ["1 - Rossi Anna", "2 - Bassi Carla", "6 - Testa Bruno", "16 - Testa Maria", "21 - De Luca Ivo"]
+for detto, campo, voluta in (("6", "Interno", "6 - Testa Bruno"), ("interno 6", "Interno", "6 - Testa Bruno"), ("1", "Interno", "1 - Rossi Anna"), ("Testa Bruno", "Interno", "6 - Testa Bruno"), ("bruno testa", "Interno", "6 - Testa Bruno"),
+                             ("Testa", "Interno", ""), ("3", "Interno", ""), ("6 - Testa Bruno", "Interno", ""), ("", "Interno", ""), ("De Luca", "", "21 - De Luca Ivo"), ("interno", "Interno", "")):
+    ver(V.pc_pagina.voce_detta(INTERNI, detto, campo) == voluta, f"«{detto}» nel menu: {voluta or 'non si decide da qui'}", V.pc_pagina.voce_detta(INTERNI, detto, campo))
+ver(V.pc_pagina.voce_detta(["10:00", "10:30", "11:00"], "10") == "" and V.pc_pagina.voce_detta(["2 persone", "12 persone", "2 bambini"], "2") == "", "«10» fra 10:00 e 10:30, «2» fra persone e bambini: non si indovina")
+CONDOMINIO = ("Finestra «Condominio». Per cliccare usa pc_clicca_elemento:\n1. voce di elenco: 2 | Bassi Carla | 1231\n2. menu a tendina: Interno (contiene «1 - Rossi Anna») (si sceglie tra: 2 - Bassi Carla, 6 - Testa Bruno, 16 - Testa Maria)\n"
+              "3. campo di testo: Metri cubi\n4. pulsante: Registra lettura")
+s = con(CONDOMINIO, "schermo_elementi", {}, {"pc_id": "p1", "user_message": "metti le letture"})
+for quale, a in (("scrive «6» nel menu", ("pc_scrivi_testo", {"nome": "Interno", "testo": "6"})), ("un clic col testo «6»", ("pc_clicca_elemento", {"nome": "Interno", "testo": "6"}))):
+    r = V.intendi(s, *a)
+    ver(r[0] == "pc_scrivi_testo" and r[1].get("testo") == "6 - Testa Bruno", f"{quale}: sceglie «6 - Testa Bruno»", r)
+r = V.intendi(s, "pc_scrivi_testo", {"nome": "Interno", "testo": "1"})
+ver(r[1].get("testo") == "1 - Rossi Anna", "e «1» e' quella che c'e' gia', che fra le altre scelte non si legge", r)
+r = V.intendi(s, "pc_scrivi_testo", {"nome": "Interno", "testo": "Testa"})
+ver(r[1].get("testo") == "Testa", "«Testa», che sono due: decide chi guarda il menu", r)
+
+# ---------------------------------------------------------------- «metti Buon compleanno Pina invece di Auguri Pina»
+FIORI = "Browser di Jack, mano 1: «Fiori» (https://fiori.test/ordine):\n1. area di testo: Biglietto (contiene «Auguri Pina»)\n2. campo di testo: Firma (contiene «Ada»)\n3. pulsante: Salva la consegna"
+for chiesto, testo, via in (("nel biglietto metti Buon compleanno Pina invece di Auguri Pina", "Buon compleanno Pina", True), ("scrivi «Buon compleanno Pina» al posto di «Auguri Pina»", "Buon compleanno Pina", True),
+                            ("cambia Auguri Pina in Buon compleanno Pina", "Buon compleanno Pina", True), ("write Happy birthday Pina instead of Auguri Pina", "Happy birthday Pina", True), ("schreib Alles Gute Pina statt Auguri Pina", "Alles Gute Pina", True),
+                            ("nel biglietto aggiungi da tutti noi", "da tutti noi", False), ("nel biglietto scrivi da tutti noi", "da tutti noi", False), ("nel biglietto c'è Auguri Pina, aggiungi con affetto", "con affetto", False)):
+    r = V.intendi(con(FIORI, "browser_apri", {"mano": 1}, {"pc_id": "p1", "user_message": chiesto}), "pc_browser_scrivi", {"mano": 1, "nome": "Biglietto", "testo": testo})
+    ver(bool(r[1].get("sostituisci")) == via, f"«{chiesto}»: {'il testo vecchio va via' if via else 'quello che c e resta'}", r)
+t0 = time.time()
+for lungo in ("invece di " * 3000, "auguri pina con " * 2000, "a" * 30000, "6 - " * 5000):
+    V._al_posto_di_quello({"user_message": lungo}, "Auguri Pina", "Buon compleanno"), V.pc_pagina.voce_detta(INTERNI, lungo), V.pc_pagina.voce_detta([lungo[:200] + str(i) for i in range(300)], "6")
+ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

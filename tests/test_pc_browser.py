@@ -371,7 +371,7 @@ ver(consensi and consensi[-1]["comando"] == "Ciao Marco" and consensi[-1]["a"] =
     and chieste[-1][0] != "browser_clicca", "prima di mandare chiede, con il testo scritto; se dice no non manda", r)
 risposta_consenso["si"] = True
 r = srv("pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "Invia", "manda_a": "Marco"})
-ver(r.startswith("MANDATO") and chieste[-1][0] == "browser_clicca" and chieste[-1][1]["confermato"] is True, "se dice sì manda e Jack controlla", r)
+ver(r.startswith("MANDATO") and [x[1]["confermato"] for x in chieste if x[0] == "browser_clicca"] == [True] and chieste[-1][0] == "browser_leggi", "se dice sì manda, una volta, e Jack rilegge la pagina", r)
 srv("pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "Avanti", "confermato": True})
 ver("confermato" not in chieste[-1][1], "che l'utente ha confermato lo dice solo il codice, mai l'AI", chieste[-1])
 dal_pc.update(testo="Browser di Jack, mano 1: «Lavora con noi» (https://www.negozio.example/lavoro). 1. campo file: Curriculum")

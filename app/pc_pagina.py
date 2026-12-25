@@ -1048,6 +1048,26 @@ def con_nome(elementi: list[dict], voluto: str, anche_dentro: bool = True) -> li
     return []
 
 
+def voce_detta(voci: list[str], detto, campo="") -> str:
+    """«6», «interno 6» o «Testa» nel menu «Interno» e' «6 - Testa Bruno»: una sola voce comincia cosi', o ha dentro proprio quelle parole. "" = non si sa, o c'e' gia' scritta uguale (25/12/2026:
+    «nel menu non c'e' «6»», e la lettura non e' mai stata registrata)."""
+    voluto, tutte = piano(detto), {v: piano(v) for v in voci if v}
+    if not voluto or len(voluto) > 120 or voluto in tutte.values():
+        return ""
+    nome = piano(campo).split()
+    senza = " ".join(p for i, p in enumerate(voluto.split()) if i >= len(nome) or p != nome[i]) if nome else voluto
+    for quale in dict.fromkeys((voluto, senza)):
+        parole = re.findall(r"\w+", quale)
+        if not parole:
+            continue
+        for prova in (lambda v: v == quale, lambda v: re.match(rf"{re.escape(quale)}(?![\w.,:/]*\w)", v), lambda v: set(parole) <= set(re.findall(r"\w+", v))):
+            if len(giuste := [v for v, p in tutte.items() if prova(p)]) == 1:
+                return giuste[0]
+            if giuste:
+                break
+    return ""
+
+
 def somiglianti(elementi: list[dict], voluto: str, quanti: int = 5) -> str:
     """« Forse e' uno di questi: …»: i nomi piu' vicini a quello che Jack cercava e non c'e'."""
     nomi = {piano(e.get("n"))[:60]: str(e.get("n"))[:60] for e in elementi if e.get("n")}

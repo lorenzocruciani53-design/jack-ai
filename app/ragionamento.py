@@ -361,7 +361,7 @@ _RE_FALLITO = re.compile(
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
     # Col nome del computer davanti («PC1: NON FATTO: fra i programmi che partono da soli non c'e' «Teams»») passava per riuscito, e «Fatto» pure (25/12/2026).
     r"[^\n:]{1,40}: (?:NON (?:FATTO|CAMBIATO|SCRITTO|RIUSCIT[OAIE]|MANDATO|STAMPATO)|Niente di fatto|Errore)\b|"
-    r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|NON SCRITTO|NON CERCATO|NON HO CHIUSO NIENTE|NON CAMBIATO|NON DISEGNATO|NON CONFERMATO|NON RIFATT[OA]|NON RIUSCIT[OAIE]|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
+    r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON ACCETTATO|NON HO CAMBIATO PAGINA|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|NON SCRITTO|NON CERCATO|NON HO CHIUSO NIENTE|NON CAMBIATO|NON DISEGNATO|NON CONFERMATO|NON RIFATT[OA]|NON RIUSCIT[OAIE]|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
     # Il PC non si puo' usare (collegamento_pc, ai_router._pc_scelto), anche con un nome di piu' parole («PC ufficio»).
@@ -378,7 +378,7 @@ _RE_FALLITO_DENTRO = re.compile(r"\b(traceback|exception|timed out|http (?:4|5)\
 # promemoria» o «La memoria e' piena» sono azioni non fatte, non risposte (21/12/2026).
 _SOLO_INFORMATIVI = {"piano", "elenca_promemoria", "elenca_informazioni_salvate", "lavori_in_sottofondo", "data_ora"}
 # Un controllo di Jack che dice gia' lui che cosa fare («quelli che mancano chiediglieli»): la guida qui sotto, col suo «non arrenderti», lo spingerebbe da un'altra parte.
-_DICE_CHE_FARE = re.compile(r"\s*NON (?:SCRITTO|CAMBIATO|CERCATO|PREMUTO|FATTO|RIFATT[OA]|CLICCATO|CONFERMATO|MANDATO|DISEGNATO)\b")
+_DICE_CHE_FARE = re.compile(r"\s*NON (?:ACCETTATO|HO CAMBIATO PAGINA|SCRITTO|CAMBIATO|CERCATO|PREMUTO|FATTO|RIFATT[OA]|CLICCATO|CONFERMATO|MANDATO|DISEGNATO)\b")
 
 
 def dice_che_fare(risultato) -> bool:
@@ -455,7 +455,7 @@ class Quaderno:
     _COMANDI = {"esegui_comando", "pc_comando"}
     # «Non l'ho riscritto: il file e' cambiato, guardalo»: guardato il file, la stessa identica chiamata e' giusta.
     # Lo stesso sullo schermo: «Non ho toccato niente: davanti c'e' un'altra finestra», con l'elenco nuovo.
-    _DA_RIVEDERE = re.compile(r"NON PREMUTO: prima controlla\.|Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
+    _DA_RIVEDERE = re.compile(r"NON PREMUTO: prima controlla\.|NON HO CAMBIATO PAGINA: prima salva\.|NON ACCETTATO: |Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
                               r"Non ho toccato niente\b)")
     _MUOVONO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri",
                 "pc_finestre", "pc_chiudi", "pc_messaggio", "pc_finestra_usa", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi",

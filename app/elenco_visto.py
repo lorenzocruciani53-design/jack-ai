@@ -76,6 +76,7 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     prima = tutti.get(chi) or {}
     a_meta = bool((a or {}).get("cerca")) or not esito.get("ok")
     insieme = a_meta and all(prima[n][1] == v[1] for n, v in nuovo.items() if n in prima)
+    stato["elenco_prima"] = (chi, prima)   # com'era un gesto fa (ha_risposto.py)
     tutti[chi] = {**prima, **nuovo} if insieme else nuovo
     s_pc, v_pc = stato.setdefault("scelte_pc", {}), stato.setdefault("servono_pc", {})   # prima: il primo elenco di tutti puo' arrivare con un gesto non riuscito, e qui si fermava tutto
     s_pc[chi] = {**((s_pc.get(chi) or {}) if insieme else {}), **scelte}
@@ -317,6 +318,19 @@ def _da_cambiare(stato: dict, campo: str, dentro: str, testo: str) -> bool:
     return any(p.startswith(tuple(suoi)) for come in (_CAMBIA, _ADESSO_E) for m in come.finditer(chiesto) for p in re.findall(r"\w+", " ".join(x for x in m.groups() if x)))
 
 
+_INVECE_DI = r"(?:invece (?:di|del|dell[ao']|che)|al posto (?:di|del|dell[ao'])|anziche|e non|non piu|instead of|rather than|not|statt|anstelle(?: von)?|nicht|au lieu d[eu']|plutot que|et non|pas|en (?:lugar|vez) de|y no|em vez de|no lugar de|e nao)"
+_DIVENTA = r"(?:con|in|a|diventa|deve (?:diventare|essere)|adesso (?:e|e')|ora (?:e|e')|metti(?:ci)?|with|to|by|into|becomes|mit|durch|zu|par|avec|por|con|->|→|=>)"
+
+
+def _al_posto_di_quello(stato: dict, dentro: str, testo: str) -> bool:
+    """«Nel bigliettino metti Buon compleanno Pina invece di Auguri Pina», e nel campo c'e' «Auguri Pina»: quello va via, l'ha detto lui (25/12/2026: sono partiti tutti e due)."""
+    suo, nuovo, chiesto = pc_pagina.piano(dentro), pc_pagina.piano(testo), pc_pagina.piano(_chiesto(stato))[:6000]
+    if len(re.sub(r"\W", "", suo)) < 3 or len(dentro) >= 58 or not nuovo or _VUOLE_AGGIUNGERE.search(chiesto):
+        return False
+    virgolette = "[\\s\"'«»“”‘’:,]{1,4}"
+    return bool(re.search(rf"\b{_INVECE_DI}{virgolette}{re.escape(suo)}(?!\w)", chiesto) or re.search(rf"(?<!\w){re.escape(suo)}{virgolette}{_DIVENTA}{virgolette}{re.escape(nuovo[:60])}", chiesto))
+
+
 def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
     """«cambia il numero di Anna: adesso e' 333 5550142»: nel campo c'era gia' quello vecchio, e con «scrivi» e' diventato «333 5550101333 5550142», salvato e detto fatto (24/12/2026).
     In un campo di una riga che ha gia' un valore, scrivere vuol dire metterci questo al suo posto."""
@@ -324,7 +338,7 @@ def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
     if a.get("sostituisci") or a.get("file") or not testo.strip() or _AGGIUNTA.match(testo) or stato.get("scrittura_a_meta"):
         return False
     tipo, suo, dentro = _campo_scelto(stato, nome, elenco, a)
-    if tipo in _CAMPI and dentro.strip() and (parole_pc.di_ricerca(suo) or _da_cambiare(stato, suo, dentro, testo)):   # una ricerca nuova non e' il seguito di quella di prima
+    if tipo in _CAMPI and dentro.strip() and (parole_pc.di_ricerca(suo) or _da_cambiare(stato, suo, dentro, testo) or _al_posto_di_quello(stato, dentro, testo)):   # una ricerca nuova non e' il seguito di quella di prima
         return True
     if "\n" in testo or tipo != "campo di testo" or not dentro.strip() or _si_continua(suo):
         return False
@@ -356,7 +370,7 @@ def _si_perderebbe(stato: dict, tipo: str, campo: str, dentro: str, testo: str) 
 def _resta(stato: dict, tipo: str, campo: str, dentro: str, testo: str) -> bool:
     """«clicca Note, testo: vuole la fattura», e nelle note c'e' gia' scritto altro: quello non si cancella, il testo nuovo gli va in coda (25/12/2026: un clic con un testo riscriveva
     tutto). Lo stesso se l'utente ha detto «aggiungi». Un numero o una mail nuovi invece vanno al posto di quelli vecchi."""
-    if _specie(dentro) and _specie(dentro) == _specie(testo) or parole_pc.di_ricerca(campo) or _da_cambiare(stato, campo, dentro, testo):
+    if _specie(dentro) and _specie(dentro) == _specie(testo) or parole_pc.di_ricerca(campo) or _da_cambiare(stato, campo, dentro, testo) or _al_posto_di_quello(stato, dentro, testo):
         return False
     return tipo == "area di testo" or bool(_si_continua(campo) or _AGGIUNTA.match(testo) or _VUOLE_AGGIUNGERE.search(_chiesto(stato)))
 
@@ -419,6 +433,8 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
             a.pop("sostituisci")
         elif _al_posto(stato, nome, elenco, a):
             a["sostituisci"] = True
+        if tipo == "menu a tendina" and (sua := pc_pagina.voce_detta([*(scelte(stato, nome, a).get(pc_pagina.piano(suo)) or []), dentro], a.get("testo"), suo)):
+            a["testo"] = sua   # «6» e' «6 - Testa Bruno»
     if nome in _CLICCA and not testo and not a.get("doppio") and a.get("acceso") is not False and (sua := _voce_di(stato, nome, elenco, a)):
         return _CLICCA[nome], {**{k: v for k, v in a.items() if k not in ("tasto", "acceso", "voce")}, **sua}
     if nome in _CLICCA and not testo and numero in elenco and elenco[numero][0] in SI_SCRIVE and (scritto := _il_testo_nel_nome(stato, elenco, a.get("nome"))):
@@ -437,7 +453,7 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
             testo = next((x for x in scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if pc_pagina.piano(x) == pc_pagina.piano(dopo.get("nome")) != ""), "")
         if tipo in SI_SCRIVE and testo and pc_pagina.piano(testo) != pc_pagina.piano(suo):
             a = {k: v for k, v in a.items() if k not in ("doppio", "tasto", "acceso", "voce")}
-            a["testo"] = testo
+            a["testo"] = testo if tipo != "menu a tendina" else pc_pagina.voce_detta([*(scelte(stato, nome, a).get(pc_pagina.piano(suo)) or []), dentro], testo, suo) or testo
             if dentro and tipo in _CAMPI and (insieme := _in_piu(stato, testo, suo, dentro)):
                 a.update(testo=insieme, sostituisci=True)
             elif dentro and tipo in _CAMPI and a.get("sostituisci") is None and not _resta(stato, tipo, suo, dentro, str(argomenti.get("testo") or testo)):

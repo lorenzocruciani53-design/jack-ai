@@ -1438,6 +1438,8 @@ def _fermato() -> bool:
 def la_voce(e: dict, voci: list[dict], voce: str) -> dict:
     """Quella giusta fra le voci di un menu a tendina; se non c'e', dice quali ci sono."""
     giuste = pc_pagina.con_nome(voci, voce)
+    if len(giuste) != 1 and (sua := pc_pagina.voce_detta([v["n"] for v in voci], voce, e.get("n") or "")):
+        giuste = [v for v in voci if v["n"] == sua][:1]
     if len(giuste) != 1:
         raise Errore(f"Nel menu «{e['n'][:50]}» " + ("ce n'e' piu' d'una cosi'" if giuste else f"non c'e' «{voce[:60]}»") + ". Si sceglie tra: "
                      + ", ".join(f"«{v['n'][:50]}»" for v in (giuste or voci)[:30] if v["n"]) + ".")

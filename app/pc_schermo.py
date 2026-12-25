@@ -1044,8 +1044,13 @@ def _riapri(a: dict) -> bool:
     """La voce chiesta stava in un menu aperto un attimo fa, e il menu si e' chiuso (24/12/2026: in Paint fra «File» e «Stampa»): lo si riapre."""
     from . import elementi
     aperto, voluto = _APERTI.get(insieme.chat_adesso() or ""), elementi._nome_pulito(a.get("nome")) or elementi.nome_del_numero(a.get("numero"))
-    if a.get("_riaperto") or not aperto or not voluto or voluto not in aperto["voci"] or time.time() - aperto["quando"] > 300 or posto._davanti() != aperto["hwnd"]:
+    if a.get("_riaperto") or not aperto or not voluto or time.time() - aperto["quando"] > 300 or posto._davanti() != aperto["hwnd"]:
         return False
+    if voluto not in aperto["voci"]:   # «Registra un rientro» e' «Registra un rientro...» (25/12/2026: per tre puntini il menu restava chiuso, e il lavoro non si faceva)
+        giuste = {e["n"] for e in pc_pagina.con_nome([{"n": v} for v in aperto["voci"]], voluto)}
+        if len(giuste) != 1:
+            return False
+        voluto = giuste.pop()
     a["nome"] = voluto
     if aperto.get("tendina"):   # una voce di un menu a tendina: la si sceglie da li', senza inseguire il mouse
         return True

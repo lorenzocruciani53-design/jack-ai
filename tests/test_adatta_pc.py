@@ -865,5 +865,24 @@ with (finto(S, _pg=lambda: Dito(), _porta_su=porta_su, _dopo=lambda _s: ""), fin
         detto = S.clicca_elemento({"nome": "Newsletter", "acceso": True})
         ver("era gia' cosi'" in detto and SCENA["clic"] == [], "«spunta la newsletter» che e' gia' spuntata: non si tocca", detto)
 
+# il menu «Noleggi» si e' richiuso, e la voce chiesta e' «Registra un rientro» senza i puntini: si riapre lo stesso (25/12/2026)
+aperti, chi = [], S.insieme.chat_adesso() or ""
+with finto(S, clicca_elemento=lambda a: aperti.append(a["nome"])), finto(S.posto, _davanti=lambda: 7):
+    for voluto, vera in (("Registra un rientro", "Registra un rientro..."), ("registra un rientro…", "Registra un rientro..."), ("Nuovo noleggio...", "Nuovo noleggio..."), ("noleggio", "Nuovo noleggio..."), ("noleggiare", ""), ("Esci", "")):
+        S._APERTI[chi] = {"da": "Noleggi", "tendina": False, "voci": {"Noleggi di oggi...", "Nuovo noleggio...", "Registra un rientro..."}, "hwnd": 7, "quando": time.time()}
+        a = {"nome": voluto}
+        aperti.clear()
+        ver(S._riapri(a) is bool(vera) and (not vera or a["nome"] == vera and aperti == ["Noleggi"]) and (bool(vera) or aperti == []), f"menu richiuso, «{voluto}»: {'si riapre da «Noleggi»' if vera else 'non si apre niente a caso'}", (a, aperti))
+S._APERTI.clear()
+
+# «6» nel menu «Interno» e' «6 - Testa Bruno», una sola; «Testa» sono due e lo si dice (25/12/2026)
+VOCI = [{"n": n} for n in ("2 - Bassi Carla", "6 - Testa Bruno", "16 - Testa Maria")]
+ver(elementi.la_voce({"n": "Interno"}, VOCI, "6")["n"] == "6 - Testa Bruno" and elementi.la_voce({"n": "Interno"}, VOCI, "interno 16")["n"] == "16 - Testa Maria", "una tendina si sceglie anche con la parola corta")
+for no in ("Testa", "9"):
+    try:
+        ver(False, f"«{no}» nel menu", elementi.la_voce({"n": "Interno"}, VOCI, no))
+    except elementi.Errore as e:
+        ver("Si sceglie tra" in str(e) and "Testa Bruno" in str(e), f"«{no}»: non indovina, e dice le scelte", e)
+
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

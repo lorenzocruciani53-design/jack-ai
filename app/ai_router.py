@@ -61,6 +61,7 @@ from . import parla_di_jack  # «non riesco a entrare in Jack» parla di lui, «
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import elenco_visto  # che cosa c'e' alla riga 5 dell'elenco che Jack ha davanti
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
+from . import ha_risposto  # che cosa hanno risposto davvero la pagina o il programma al pulsante finale
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
 from . import quale_riga  # «la fattura 118»: il numero va cercato anche fra le righe che non si vedono, e mai scambiato con un'altra riga
@@ -6035,7 +6036,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if isinstance(opera, str):
             return opera
         nome, argomenti = "pc_disegna_testo", opera
-    esito = await _un_gesto(stato, pc, nome, argomenti, modo)
+    if no := ha_risposto.lascia_il_modulo(stato, nome, argomenti):   # il modulo riempito qui davanti non l'ha ancora mandato
+        return no
+    esito = ha_risposto.del_programma(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo))
+    ha_risposto.segna_modulo(stato, nome, argomenti, esito)
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
@@ -6517,6 +6521,13 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     if manda or file:  # lo dice il codice, dopo il si' dell'utente: mai il modello
         a["confermato"] = True
     _usa_schermo(stato, pc["id"])
+    # Che cosa risponde la pagina al pulsante finale: le righe che prima non c'erano (ha_risposto.py).
+    finale, c_era = nome == "pc_browser_clicca" and not file and ha_risposto.finale(elemento), dict(elenco_visto._elenco(stato, nome, argomenti))
+
+    async def pagina() -> list[str]:
+        letta = await _chiedi_schermo(stato, pc["id"], "browser_leggi", {"mano": argomenti.get("mano") or 1})
+        return ha_risposto.righe(letta.get("testo")) if letta.get("ok") and not letta.get("pdf") else []
+    prima = await pagina() if finale else []
     esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a,
                                   *([passi_pc.secondi(argomenti) + 40] if nome == "pc_browser_aspetta" else []))
     if not esito.get("ok"):
@@ -6536,6 +6547,12 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     if dove:
         siti[chi] = dove[1].removeprefix("www.")[:80]
     a_vuoto = bool((esito.get("riscontro") or {}).get("a_vuoto"))
+    if finale and not a_vuoto:
+        come, dette = ha_risposto.della_pagina(elemento, testo, prima, await pagina(), c_era, elenco_visto._elenco(stato, nome, argomenti))
+        if come:   # «La richiesta non è stata inviata. Correggi…»: non e' partito niente, e non si dice partito (25/12/2026)
+            if come == "no":
+                stato["rifiutato"] = (elemento, " ".join(dette)[:160])
+            return ha_risposto.racconta(come, elemento, dette, testo)
     if manda:
         stato["mandato_davvero"] = True  # confermato dall'utente e partito (prima mancava: «l'ho mandato» era «falso»)
         mandato = scritti.pop(chi, "")

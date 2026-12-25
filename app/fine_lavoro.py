@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, pronti_documenti, pronti_file, quale_riga, quando_detto, requisiti, somme
+from . import azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, pc_pagina, pronti_documenti, pronti_file, quale_riga, quando_detto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -92,8 +92,11 @@ def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
     elif nome == "pc_browser_clicca" and not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
         stato["premuto_e_non_letto"] = voluto
     if nome in _CLICCA and not testo.startswith(_NON_ANDATA) and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
+        stato.pop("senza_conferma", None)
         if no := _rifiuto(testo):
             stato["rifiutato"] = (voluto, no)
+        elif testo.startswith("PREMUTO «") and "NON SI VEDE UNA CONFERMA" in testo[:300]:   # ha_risposto.py
+            stato["senza_conferma"] = voluto
         else:
             stato.pop("rifiutato", None)
             stato["concluso"] = True
@@ -114,11 +117,11 @@ def _rifiuto(testo: str) -> str:
     """Al «Salva» il programma ha risposto che manca qualcosa: le sue parole. "" = non si e' lamentato."""
     nota = " ".join(re.findall(r"\(CONTROLLO: ([^\n]{0,800}?)\.\)", testo))
     righe = re.findall(r"(?m)^\s*\d{1,4}\. testo: ([^\n]{3,200})$", testo)[:8] if "un'altra finestra" in nota else []
-    if _ACCETTATO.search(nota) or any(_ACCETTATO.search(r) for r in righe):
+    if any(ha_risposto.accettato(x) for x in [*re.findall(r"«([^«»\n]{3,400})»", nota), *righe]):   # «non è stata inviata» non e' «inviata»
         return ""
     risposte = re.findall(r"«([^«»\n]{3,400})»", nota.partition("il programma ha risposto ")[2].partition(". Aveva solo «")[0])   # il messaggio che il PC ha letto e chiuso
     for pezzo in [*righe, *risposte, *re.findall(r"«([^«»\n]{3,200})»", nota)]:
-        if _SI_LAMENTA.search(pezzo) or _CHIEDE_PRIMA.match(pezzo) and pezzo in (*righe, *risposte):
+        if _SI_LAMENTA.search(pezzo) or _CHIEDE_PRIMA.match(pezzo) and pezzo in (*righe, *risposte) or pezzo in (*righe, *risposte) and ha_risposto.si_lamenta(pezzo):
             return " ".join(pezzo.split())[:160]
     return ""
 
@@ -375,6 +378,15 @@ def _si_e_lamentato(stato: dict, risposta: str) -> str:
             f"riempi quello che manca (quello che ti ha detto l'utente c'e' gia') e premi di nuovo «{quale}». Se un dato non te l'ha dato, chiediglielo, e di' chiaramente che non e' ancora salvato.")
 
 
+def _senza_conferma(stato: dict, risposta: str) -> str:
+    """Il modulo e' rimasto li' coi campi pieni e nessuno ha detto che e' partito: «richiesta inviata con successo» non si puo' dire (25/12/2026)."""
+    quale = stato.get("senza_conferma")
+    if not quale or _AMMETTE.search(risposta):
+        return ""
+    return (f"«{quale}» l'hai premuto, ma non si e' vista nessuna conferma, e il modulo e' ancora li' coi campi pieni: non dire che e' fatto. Leggi adesso che cosa c'e' scritto (pc_browser_leggi, o pc_elementi in un "
+            f"programma): se chiede di correggere qualcosa correggilo e premi di nuovo «{quale}»; se una conferma non c'e', dillo all'utente.")
+
+
 def _non_guardate(stato: dict) -> list[str]:
     """I link del sito che ha davanti, e che non ha aperto: senza quelli che ci sono dappertutto."""
     chi = stato.get("elenco_davanti") or ("", "", "")
@@ -516,7 +528,7 @@ def _bastano(stato: dict, risposta: str) -> str:
     return f"Hai risposto il contrario di quello che dicono i numeri. Il confronto esatto e': «{frase}» Rispondi quello, nella lingua dell'utente."
 
 
-_CONTROLLI = {"mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
 
 
 def manca(stato: dict, risposta) -> str:
@@ -566,6 +578,8 @@ def la_verita(stato: dict, risposta: str) -> str:
                                     else "\n\nAttenzione: il file nuovo non l'ho ancora salvato.")
     if "rifiutato" in detti and (rifiuto := stato.get("rifiutato")) and _DICE_FATTO.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: non è stato salvato niente. Il programma ha risposto «{rifiuto[1]}»."
+    if "senza conferma" in detti and (quale := stato.get("senza_conferma")) and not _AMMETTE.search(risposta):
+        return risposta.rstrip() + f"\n\nAttenzione: ho premuto «{quale}», ma una conferma non l'ho vista. Controlla che sia andato a buon fine."
     if "quando" in detti and not _FATTO_I_CONTI.search(risposta) and not _COL_TEMPO.search(risposta) and not _NON_C_E.search(risposta) and (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
         return risposta.rstrip() + f"\n\nAttenzione: «{detto}» non l'ho visto scritto in quello che ho letto. Controlla che sia giusto."
     if "numero" in detti and (mai := _mai_visti(stato)) and not _NON_C_E.search(risposta):
