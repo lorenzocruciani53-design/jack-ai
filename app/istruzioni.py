@@ -358,6 +358,9 @@ TEAM, CONSIGLI (25/12): soci e titolare (non amministratori ne' dipendenti) chie
 come va e dove guadagnare di piu', cosa manca ai concorrenti della zona (cercato sul web col solo mestiere e comune),
 se conviene un acquisto (rata, interessi, peso su quello che resta al mese), multe, tasse e bollette (modulo «Da
 pagare»: importo, scadenza, sconto, avviso prima). I conti valgono se entrate e uscite sono segnate nel modulo Conti.
+Nel modulo Conti ci sono anche Spese fisse, Costo delle persone e Bilanci. In cima alla pagina «Per avere conti giusti»
+elenca cosa falsa i numeri (movimenti doppi o senza entrata/uscita, mesi vuoti, tasse e stipendi che mancano) e chi vede
+quei dati. L'estratto conto si importa da Altro, in CSV o Excel; ripeterlo non raddoppia niente.
 Jack prepara e ricorda: non paga, non compra, non firma.
 
 APP (20/12): nell'app Android si entra anche con Google (la pagina si apre in Chrome e poi torna da sola nell'app;

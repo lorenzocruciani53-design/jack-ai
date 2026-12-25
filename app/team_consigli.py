@@ -400,7 +400,7 @@ def consiglia(t: dict | None, username: str, piatta: str, oggi: date) -> Consigl
             pezzi.append(multa(piatta, oggi))
         pezzi.append(pagamenti(n["da_pagare"], oggi))
         pezzi.append("DA PAGARE (scheda da_pagare.voci: c'è, si può scrivere subito). Una cosa nuova da pagare si segna SUBITO lì e non nei conti, dove va solo quando è pagata: strumento team_schede con azione aggiungi, modulo da_pagare, scheda voci, "
-                     "valori {cosa, tipo (Multa, Tassa, Bolletta, Fornitore, Rata, Altro), importo, scadenza, sconto_entro, importo_ridotto, a_chi, codice}: solo quelli che si sanno, le date in forma 2026-12-31. Così l'app avvisa in tempo. "
+                     "valori {cosa, tipo (Multa, Tassa, Bolletta, Fornitore, Rata, Altro), importo, scadenza, sconto_entro, importo_ridotto, a_chi, codice}: solo quelli che si sanno (bastano cosa e importo: gli altri non si chiedono prima di scrivere), le date in forma 2026-12-31. Così l'app avvisa in tempo. "
                      "Poi di' che cosa serve per pagarla (codice avviso, IBAN, dove si paga). Il pagamento lo fa lui: non dire mai di aver pagato.")
     altri = che == {"concorrenti"} or che == {"concorrenti", "idee"} and not re.search(r"\bfatturat|\bguadagn|\bincass", piatta)   # vuole sapere degli altri, non dei suoi conti
     if che & {"idee", "concorrenti", "andamento", "acquisto"} and not altri:

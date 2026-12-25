@@ -502,6 +502,8 @@ def senza_codici(testo: str) -> str:
 def lascia_li(testo: str) -> bool:
     """Gli hanno chiesto di scrivere, non ha scritto e non dice perche': ne' una domanda, ne' un «non», ne' quello che manca."""
     t = re.sub(r"```.*?(?:```|$)", "", testo, flags=re.S)
+    if re.search(r"\b(?:la |lo |li |le )?(?:scrivero|segnero|aggiungero|registrero|inseriro)\b(?! (?:appena|quando|solo))", piatto(t)):   # «scriverò subito la multa: a chi è intestata?»
+        return True
     return bool(t.strip()) and "?" not in t and not re.search(r"\bnon\b|\bmanca\w*|\bserv(?:e|ono)\b|\bdimmi\b|\bnessun", piatto(t))
 
 
