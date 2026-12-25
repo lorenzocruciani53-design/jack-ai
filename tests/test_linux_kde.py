@@ -399,7 +399,9 @@ ver([errore(K.batti, "touch prova"), errore(K.incolla, "touch prova"), errore(K.
 K.premi(["ctrl", "a"])
 ver(bool(colpi), "le scorciatoie invece vanno anche da li'")
 stato["finestre"] = [fin(1, "Lettera", davanti=True, sopra=1), fin(2, "", classe="krunner", sopra=2)]
-ver([(f["classe"], f["titolo"]) for f in K.finestre()][0] == ("krunner", ""), "la casella dei comandi aperta sopra a una finestra: i tasti li prende lei, e la guardia guarda lei", K.finestre())
+ver([(f["classe"], f["titolo"]) for f in K.finestre()][0] == ("krunner", "casella dei comandi di KDE"), "la casella dei comandi aperta sopra a una finestra: i tasti li prende lei, e la guardia guarda lei", K.finestre())
+stato["finestre"] = [fin(1, "plasmashell", classe="org.kde.plasmashell", davanti=True), fin(4, "Plasma", classe="org.kde.plasmashell"), fin(2, "Nuova cartella", classe="org.kde.plasmashell"), fin(3, "", classe="org.kde.kwrite")]
+ver([f["titolo"] for f in K.finestre()] == ["pannello di KDE", "pannello di KDE", "Nuova cartella", ""], "le finestrelle di KDE senza titolo hanno un nome che si capisce", K.finestre())
 stato["finestre"] = com_era
 from app import linux_programmi  # noqa: E402
 ver(linux_programmi.fa_partire("krunner") and linux_programmi.fa_partire("org.kde.krunner") and linux_programmi.fa_partire("plasmashell") and not linux_programmi.fa_partire("org.kde.kwrite"),

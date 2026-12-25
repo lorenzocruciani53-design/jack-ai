@@ -321,6 +321,9 @@ def _blocca(f: dict) -> bool:
     return ferma
 
 
+_SENZA_TITOLO = {"krunner": "casella dei comandi di KDE", "plasmashell": "pannello di KDE"}   # il nome l'utente lo legge quando Jack gli chiede il permesso di scriverci
+
+
 def finestre(ridotte: bool = False) -> list[dict]:
     """Come linux_x11.finestre: prima quella dove vanno i tasti, poi le altre dalla piu' davanti."""
     from . import linux_programmi
@@ -331,6 +334,8 @@ def finestre(ridotte: bool = False) -> list[dict]:
         titolo, app = " ".join(f["titolo"].split()), linux_programmi.nome_di(f["scheda"] or f["classe"], f["istanza"]) or linux_programmi.nome_di(f["classe"], f["istanza"])
         if not (titolo or app):
             continue
+        sua = f["classe"].lower().rsplit(".", 1)[-1]
+        titolo = _SENZA_TITOLO.get(sua, titolo) if titolo.lower() in ("", sua, "plasma") else titolo
         x, y, w, h = f["x"], f["y"], f["w"], f["h"]
         a, b, larga, alta = (round(v) for v in f["intera"] or f["z"])
         davanti = f["numero"] if f["davanti"] else davanti
