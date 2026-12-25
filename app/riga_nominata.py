@@ -386,6 +386,8 @@ async def _altre(a: dict, chiedi, r: Riga, dice: frozenset, q: Chiesto) -> list[
     nomi = {p for che, p in dice if che == "nome"}
     if nomi:
         giuste = " ".join(dict.fromkeys(w for _n, v in r.celle for w in re.findall(r"[^\W\d_]+", v) if liscio(w) in nomi or any(len(p) >= 5 and _quasi(liscio(w), p) for p in nomi)))[:200]
+        if isinstance(a.get("quale"), str) and a.get("tutte") is not True and set(liscio(a["quale"]).split()) <= set(liscio(giuste).split()):   # l'ha appena cercata con quelle parole, e ce n'e' una: un giro in meno verso il PC
+            return []
         trovate = await cerca(giuste)
         if len(trovate) >= 8 and (giorno := next((n for n, g in _GIORNI.items() if g in q.giorni), "")):   # il PC ne racconta otto: si stringe col giorno
             trovate += await cerca(f"{giuste} {giorno}")

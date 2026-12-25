@@ -341,6 +341,14 @@ nuovo(OGGETTI, rubrica, "Foglio1")
 r = usa(stato("Togli il telefono di Marco Grassi da rubrica.xlsx nei Documenti, l'ha ripreso"), file="Documenti/rubrica.xlsx", che="togli", quale="Telefono di Marco Grassi")
 ver(mancano(OGGETTI, rubrica) == [2], "se «il telefono di Marco» e' la voce della riga, si toglie la riga", r)
 
+# ---- i giri verso il PC: detta col nome, e ce n'e' una sola, non si cerca un'altra volta
+nuovo()
+r = usa(stato("Togli Sara Longo da prenotazioni tennis.xlsx, sul desktop"), **FOGLIO, quale="Sara Longo")
+ver(mancano() == [9] and len([c for c in chieste if c.get("azione") == "foglio"]) == 2, "due giri: prima la guarda, poi la toglie", (r, chieste))
+nuovo()
+r = usa(stato("Togli Sara Longo da prenotazioni tennis.xlsx, sul desktop"), **FOGLIO, quale="riga 9")
+ver(mancano() == [9] and len([c for c in chieste if c.get("azione") == "foglio"]) == 3, "col numero se ne fa uno in piu', per sapere se ce n'e' un'altra", (r, chieste))
+
 # ---- in fretta anche su un foglio grande, e dati storti
 grande = [["Giorno", "Ora", "Campo", "Giocatore", "Telefono"]] + [[datetime.date(2026, 1, 1) + datetime.timedelta(i % 700), f"{8 + i % 12}:00", i % 4 + 1, f"{('Marco', 'Paolo', 'Giulia', 'Elena', 'Ivan')[i % 5]} Verdolini{i // 5}", f"333 {i:07d}"] for i in range(20000)]
 nuovo(grande, DOC / "grande.xlsx", "Anno", {"A": "DD/MM/YYYY"})
