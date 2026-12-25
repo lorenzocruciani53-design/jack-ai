@@ -516,4 +516,5 @@ def dice_scritto(testo) -> str:
             fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
             if testo[fine:fine + 1] != "?":
                 return m.group(0)
-    return ""
+    m = re.search(r"(?i)\bhai (?:scritto|segnato|aggiunto|registrato|inserito) (?:la|il|lo|l'|una|un|i|le)\b", testo if isinstance(testo, str) else "")   # «Hai scritto la multa»: non l'ha scritta nessuno
+    return m.group(0) if m else ""

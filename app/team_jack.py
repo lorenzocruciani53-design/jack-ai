@@ -201,6 +201,8 @@ def _da_scrivere(username: str, modulo: str, scheda: str, valori: dict, nuova: b
             valori = {**{k: v for k, v in valori.items() if k != ora and (k in campi or k not in ("data", "giorno"))}, quando: f"{giorno}T{int(o[1]):02d}:{o[2] or '00'}"}
     for k, v in (valori or {}).items():
         c = k if k in campi else per_nome.get(team_accanto.piatto(k).replace(" ", "_"))
+        if not c and k in ("titolo", "nome", "descrizione", "oggetto", "voce") and (t_ := team_schede.definizione(modulo, scheda).get("titolo")) in campi and campi[t_]["tipo"] == "testo" and not (valori or {}).get(t_) and t_ not in puliti:
+            c = t_   # il nome della riga chiamato in un altro modo
         if not c:
             if v not in (None, "", [], False):
                 ignoti.append(str(k))
@@ -218,6 +220,8 @@ def _da_scrivere(username: str, modulo: str, scheda: str, valori: dict, nuova: b
             v = trovati[0]["id"]
         elif campi[c]["tipo"] == "scelta" and v:
             trovate = _simili([{"nome": o} for o in campi[c]["opzioni"]], str(v)) or [{"nome": o} for o in campi[c]["opzioni"] if team_accanto.piatto(o)[:5] == team_accanto.piatto(v)[:5]]
+            if not trovate and "Altro" in campi[c]["opzioni"]:
+                trovate = [{"nome": "Altro"}]
             if len(trovate) != 1:
                 raise ValueError(f"{campi[c]['nome']}: «{v}» non c'è. Le scelte sono: " + ", ".join(campi[c]["opzioni"]) + ".")
             v = trovate[0]["nome"]

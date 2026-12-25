@@ -96,7 +96,7 @@ def _numero(v) -> float | None:
         return None
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return float(v)
-    testo = str(v).strip().replace("€", "").replace(" ", "")
+    testo = re.sub(r"(?i)\s+eur[oi]?$", "", str(v).strip()).replace("€", "").replace(" ", "")   # «212 euro»
     if re.fullmatch(r"-?\d{1,3}(\.\d{3})+(,\d+)?", testo):  # 1.234,56
         testo = testo.replace(".", "").replace(",", ".")
     else:

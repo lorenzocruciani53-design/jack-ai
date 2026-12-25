@@ -174,7 +174,12 @@ g = A.guarda("I conti sono giusti?", u).testo
 ver("QUANTO SONO PRECISI" in g and "COME VA L" not in g and "COME VA L" in A.guarda("Quanto guadagniamo al mese? Posso fidarmi di questi conti?", u).testo, "chi chiede se i conti tornano riceve quello", g)
 
 ver(A.lascia_li('Scrivi subito: {cosa: "Multa", importo: 87}. Non hai pagato.'), "i valori scritti nella risposta non sono una riga scritta")
+ver(A.dice_scritto("Hai scritto la multa da pagare: 87 €. Non è pagata."), "«hai scritto la multa» quando non è scritta")
 ver(A.lascia_li("Scriverò subito la multa in Da pagare. A chi è intestata?") and not A.lascia_li("Quanto costa al mese?") and not A.lascia_li("La scriverò appena mi dici l'importo: quanto è?"), "«la scriverò» non basta: va scritta adesso")
+
+for v in ({"cosa": "Luce", "tipo": "Utenza", "importo": "212 euro", "scadenza": "12/01/2027"}, {"descrizione": "Luce", "importo": 212, "scadenza": "2027-01-12"}):
+    team.cambia_moduli(u, ["da_pagare"])
+    ver(J.esegui("team_schede", {"azione": "aggiungi", "modulo": "da_pagare", "scheda": "voci", "valori": v}, u).startswith("Aggiunta"), "una bolletta scritta in altri modi entra lo stesso", v)
 
 # --- «spostalo alle 11»: il giorno resta quello
 team.cambia_moduli(u, ["agenda"])
