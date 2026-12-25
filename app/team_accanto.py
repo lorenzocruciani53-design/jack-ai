@@ -346,6 +346,8 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
         sapere = True
     # le parole che dicono di che modulo si parla non sono il nome di una riga: «trattative» trovava solo quelle in fase «Trattativa»
     cercate = {c for c in cercate if c in clienti or not any(_MODULI[m].search(p) for m in chiamati for p in _parole(piatta) if radice(p) == c)}
+    if chiamati:   # «quante richieste sono ancora aperte?»: anche quelle «In corso», non solo quelle con scritto «Aperta»
+        cercate -= {radice(p) for p in ("aperta", "aperte", "aperti", "aperto")} - clienti
     blocchi, trovato = [], False
     for m in usabili:
         if m == "fatture":

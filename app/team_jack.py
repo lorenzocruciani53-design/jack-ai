@@ -397,7 +397,8 @@ def esegui(nome: str, a: dict, username: str) -> str:
                 d = team_fatture.crea(username, tipo, dati)
                 cosa = "Preventivo" if tipo == "preventivo" else "Fattura in bozza"
                 return (f"{cosa} {d['numero_leggibile']} creato per {d['cliente'].get('nome', '')}: totale "
-                        f"{team_fatture.euro(d['totali']['totale'])}. Si apre in Team › Preventivi e fatture "
+                        f"{team_fatture.euro(d['totali']['totale'])}" + (f" (compresi {team_fatture.euro(d['totali']['bollo_al_cliente'])} di marca da bollo, che va aggiunta perché è senza IVA: dillo)" if d["totali"].get("bollo_al_cliente") else "") + ". "
+                        f"Si apre in Team › Preventivi e fatture "
                         f"(/team#modulo/fatture/{'preventivo' if tipo == 'preventivo' else 'fattura'}/{d['id']}), da lì "
                         "il PDF, il link per il cliente" + ("" if tipo == "preventivo" else " e «Emetti»") + ".")
         if nome == "team_scadenze":

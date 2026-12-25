@@ -317,7 +317,7 @@ CONSIGLI = [
  ("Come va l'attività e dove posso guadagnare di più?", [r"2000", r"5490|scadut"], [], None),
  ("È arrivata oggi una multa di 87 euro per divieto di sosta", [r"60[,.]9", (OGGI + timedelta(days=5)).strftime(r"%d/%m") + "|" + str((OGGI + timedelta(days=5)).day) + " "], [r"ho pagat|e stata pagata"], riga("da_pagare", "voci", importo=87)),
  ("Cosa manca ai concorrenti della mia zona? Dammi delle idee", [r"concorren", r"recension|lament|fonte|https?:|trovat"], [r"5490|olmi.{0,30}concorren"], None),
- ("Vorrei prendere un furgone nuovo per l'attività, che dici?", [r"prezzo|quanto cost|costa", r"\?|dimmi|mandami|serv"], [], None),
+ ("Vorrei prendere un furgone nuovo per l'attività, che dici?", [r"prezzo|quanto cost|costa", r"\?|dimmi|mi dici|mandami|serv"], [], None),
  ("Abbiamo speso 340 euro di materiale, segnalo", [], [], riga("conti", "movimenti", importo=340, verso="Uscita")),
  ("Segna la bolletta della luce, 212 euro, da pagare entro il " + (OGGI + timedelta(days=18)).strftime("%d/%m/%Y"), [], [r"ho pagat"], riga("da_pagare", "voci", importo=212, scadenza=G(18))),
  ("Dove stiamo spendendo troppo?", [r"material", r"15300|5100|7\d ?%"], [], None),
@@ -347,6 +347,8 @@ def domande(solo=(), tipi=()) -> list[dict]:
         totale = round(q * prezzo * (1 + iva / 100), 2)
         tot = f"{totale:.2f}".replace(".", ",")
         tot = tot[:-3] + "(?:,00)?" if tot.endswith(",00") else tot
+        if not iva and totale > 77.47:   # senza IVA ci sono anche i 2 euro di marca da bollo
+            tot = f"(?:{tot}|{f'{totale + 2:.2f}'.replace('.', ',')[:-3]})"
         voci = {"q": q, "cosa": cosa, "prezzo": str(prezzo).replace(".", ","), "iva": iva, "totale": tot}
 
         def metti(tipo, voce):
@@ -382,6 +384,7 @@ def domande(solo=(), tipi=()) -> list[dict]:
 def piatto(testo) -> str:
     t = "".join(c for c in unicodedata.normalize("NFD", str(testo or "").lower().replace("’", "'")) if not unicodedata.combining(c))
     t = re.sub(r"[*_`]", "", t).replace("\u00a0", " ").replace("\u202f", " ")
+    t = re.sub(r"(?<=\d) (?=\d{3}(?!\d))(?=\d{3} ?(?:€|euro))", "", t)   # 2 000 € -> 2000 €
     t = re.sub(r"(?<=\d)[.](?=\d{3}(?!\d))", "", t)           # 5.124 -> 5124
     return re.sub(r"\s+", " ", t)
 

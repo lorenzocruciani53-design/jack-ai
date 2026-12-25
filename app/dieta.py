@@ -269,7 +269,7 @@ _ANCHE_COL_TEAM = frozenset({"crea_file", "crea_promemoria", "chiamami", "posta_
 
 def del_team(messages: list[dict]) -> bool:
     """L'ultima domanda dell'utente ha accanto i dati del suo Team (team_accanto.py)."""
-    sue = [_testo(m) for m in messages if m.get("role") == "user" and not _testo(m).startswith(_CONTROLLO)]
+    sue = [t for m in messages if m.get("role") == "user" and not (t := _testo(m)).startswith(_CONTROLLO) and not testo_interno.e_una_nota(t)]
     return bool(sue) and "\n\n[Nota dell'app, dal Team" in sue[-1]
 
 
@@ -408,8 +408,9 @@ def _una_domanda(messages: list[dict], tools: list[dict]) -> tuple[list[dict], l
 
 def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = False, senza: bool = False, una_domanda: bool = False) -> tuple[list[dict], list[dict] | None]:
     """La stessa richiesta, a dieta. I messaggi e gli strumenti dati non si toccano: torna una copia leggera. senza: basta scrivere (formato.senza_strumenti)."""
-    if not tools or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str):
+    if not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str) or not tools and (su_jack or not del_team(messages)):
         return messages, tools
+    tools = tools or []
     saluto = e_un_saluto(messages)
     if (una_domanda and not (su_jack or senza or saluto or del_team(messages) or _rimandato(messages)) and len(tools) > _MINIMO_PER_TAGLIARE
             and not _FORSE_SU_JACK.search(_CORTESIA.sub(" ", " ".join(parla_di_jack.senza_chiamarlo(t[:1500]) for t in _di_utente(messages)[-2:])))):
