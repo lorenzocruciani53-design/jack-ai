@@ -88,6 +88,10 @@ s = stato("Metti gita.txt nei Documenti, poi crea sul desktop la cartella Foto")
 s.update(richiesta_intera=s["chiesto"], fatti_prima=[("pc_file_cambia", '{"azione": "sposta", "file": ["Desktop/gita.txt"], "in": "Documenti"}', "PC1: Spostati in Documenti 1 file: «gita.txt».")])
 r = usa(s, azione="annulla")
 ver(r.startswith("NON FATTO") and "gita.txt" in r and (DOC / "gita.txt").exists(), "nemmeno quello della tappa di prima", r)
+s = stato("Metti gita.txt nei Documenti, poi ho cambiato idea: rimettila com'era")
+s.update(richiesta_intera=s["chiesto"], fatti_prima=[("pc_file_cambia", '{"azione": "crea_cartella", "in": "Desktop/Foto"}', "PC1: Creata Desktop/Foto."), ("pc_file_cambia", '{"azione": "sposta", "file": ["Desktop/gita.txt"], "in": "Documenti"}', "PC1: Spostati in Documenti 1 file: «gita.txt».")])
+r = usa(s, azione="annulla")
+ver((SC / "gita.txt").exists() and [f[1] for f in s["fatti_prima"]] == ['{"azione": "crea_cartella", "in": "Desktop/Foto"}'], "se l'ha chiesto lui si', e quella della tappa di prima non conta piu'", (r, s["fatti_prima"]))
 
 # ---- un cambio di parole al contrario lo decide l'app: resta il testo di sempre
 pulita()

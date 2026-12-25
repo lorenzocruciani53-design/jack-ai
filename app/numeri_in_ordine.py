@@ -46,11 +46,14 @@ _TOTALE = re.compile(r"\b(?:total[ei]?\w*|da pagare|importo|dovuto|a saldo|amoun
 _DAVANTI = re.compile(r"^\s*(?P<n>\d{1,3})(?P<s>\s?[-–_.)]\s?|\s{1,2})(?=\S)")
 
 
+_ALTRO_CHE_FILE = re.compile(r"\brig(?:a|he)\b|\bfogli?o?\b|\bcolonn[ae]\b|\btabell[ae]\b|\bcapitol[io]\b|\belenc(?:o|hi)\b|\blist[ae]?s?\b|\bpagin[ae]\b|\brows?\b|\b(?:spread)?sheets?\b|\bcolumns?\b|\btables?\b|\bchapters?\b|\bpages?\b", _I)
+
+
 def vuole(chiesto) -> dict | None:
     """{"per": "data" | "importo" | "nome", "giu": all'indietro}. None = non ha chiesto dei numeri in ordine davanti ai nomi."""
     c = str(chiesto or "")[:6000]
     for frase in re.split(r"[.;!?\n](?=\s|$)", c):
-        if _NUMERA.search(frase) and (_NOMI.search(frase) or _NOMI.search(c)):
+        if _NUMERA.search(frase) and (_NOMI.search(c) or not _ALTRO_CHE_FILE.search(c)):   # «le prenotazioni: numerale in ordine di data»
             for per, come in _PER:
                 if come.search(frase):
                     return {"per": per, "giu": bool(_ALL_INDIETRO.search(frase))}

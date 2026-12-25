@@ -21,7 +21,7 @@ _RIORDINA = re.compile(
     r"(?i)\b(?:(?:ri)?mett\w*(?: \w+){0,5} (?:in ordine|a posto)|(?:un po['’ ]+)?d['’]ordine|riordin\w+|ordina(?:re|mi|mel[aioe]|l[aioe])?\b|sistem(?:a|are|ami|al[aioe]|amel[aioe])\b|organizz\w+|smist\w+|raggrupp\w+|suddivid\w+|divid\w+|"
     r"separa\w*|archivi(?:a|are|ami|al[aioe])\b|tidy|sort\b|organi[sz]e|clean up|declutter|aufräum\w*|räum\w*|ordne\w*|sortier\w*|orden(?:a|ar|ame|e)\b|organiza\w*|range[rz]?\b|trie[rz]?\b|classe[rz]?\b|arrum\w+|spost\w+|move\b|verschieb\w*|"
     r"déplace\w*|mueve\w*|mova\w*|mett\w+|put\b)")
-_IN = r"(?:in|nella|nel|nell['’]|dentro(?: (?:a|la|alla))?|into|inside|to|en|dans|em|na|no|nach|auf)"
+_IN = r"(?:in|nella|nel|nell['’]|dentro(?: (?:a|la|alla))?|into|inside|to|en|dans|em|na|no|nach|auf|→|->|=>)"
 _ART = r"(?:(?:una|un['’]?|la|l['’]|a|an|the|une?|le|eine[rnm]?|de[nrm]|die|das|el|uma|sua|its|own|their|propria|apposita|nuova|altra|new|separate|neue[nr]?|nouveau|nouvelle|nueva|nova)\s*)"
 _CARTELLA = r"(?:cartella|sottocartella|cartelletta|directory|folder|subfolder|ordner|unterordner|dossier|sous-dossier|carpeta|subcarpeta|pasta|subpasta)"
 _CHIAMATA = r"(?:chiamat[ao]|che si chiam[ai]|di nome|called|named|namens|appel[ée]e?|nomm[ée]e?|llamada|de nombre|chamada)"
@@ -31,7 +31,7 @@ _NON_CARTELLE = re.compile(r"(?i)^(?:desktop|scrivania|escritorio|bureau|schreib
                            r"giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|june|july|august|september|october|november|december|\d{1,4}|"
                            r"internet|whatsapp|google|chrome|ordine|posto)$")
 _RIGUARDA = re.compile(r"(?i)\b(?:riguard\w*|c['’]entra\w*|parl(?:a|ano|i|ino)\b(?: di)?|relativ\w*|(?:ha|hanno) (?:a che fare|a che vedere)(?: con)?|about|relat(?:ed|es|ing)(?: to)?|concern(?:s|ing)?|regarding|(?:has|have|is|are)? ?to do with|"
-                       r"betr[ei]ff\w*|(?:zu )?tun hat|concerne\w*|parle\w*(?: de)?|sobre|acerca de|relacionad\w*(?: con)?|relacionad\w*(?: com)?|tiene\w* que ver(?: con)?)\b")
+                       r"betr[ei]ff\w*|(?:zu )?tun hat|concerne\w*|parle\w*(?: de)?|sobre|acerca de|relacionad\w*(?: con)?|relacionad\w*(?: com)?|tiene\w* que ver(?: con)?)\b|\b(?:quello|quelli|ciò|cio['’]|everything|anything)\s{1,3}(?:che (?:è|e['’]|sono)\s{1,3}|that is\s{1,3})?(?:di|del|della|dell['’]|from|of)\s{1,3}(?-i:(?=[A-ZÀ-Ý]))")
 _TUTTO = re.compile(r"(?i)\btutt[oaie]\b|\bqualsiasi\b|\bqualunque\b|\bogni\b|\beverything\b|\banything\b|\bwhatever\b|\ball\b|\balles\b|\balle\b|\btout\w*\b|\btod[oa]s?\b|\btudo\b")
 _IL_RESTO = re.compile(r"(?i)\b(?:(?:tutto )?il resto|gli altri|le altre|tutti gli altri|everything else|the rest|the others|alles andere|den rest|le reste|les autres|lo dem[aá]s|el resto|o resto|os outros)\b")
 _VUOTE = frozenset(liscio("""
@@ -88,7 +88,7 @@ _DOCUMENTI = re.compile(r"(?i)\b(?:documenti|documents|dokumente|documentos)\b")
 def regole(chiesto) -> list[dict]:
     """[{in, parole, tutte, tipo, tutto, resto}] nell'ordine in cui le ha dette: «i verbali in Verbali», «tutto quello che riguarda il torneo di Fondi in Torneo Fondi»."""
     testo, fuori, fine = _GIA_C_E.sub(lambda m: " " * len(m[0]), str(chiesto or "")[:6000]), [], 0
-    trovati = list(_DOVE.finditer(testo))
+    trovati, avanzo = list(_DOVE.finditer(testo)), ""
     for i, m in enumerate(trovati):
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         prima = testo[fine:m.start()]
@@ -96,7 +96,12 @@ def regole(chiesto) -> list[dict]:
         if not nome or _NON_CARTELLE.match(nome):
             continue
         if _al_contrario(testo, trovati, i):   # «in Foto le foto, in Disegni i dwg»: che cosa ci va sta dopo
-            che = prima = re.split(r"[.;:!?\n]", testo[m.end():trovati[i + 1].start() if i + 1 < len(trovati) else m.end() + 200])[0]
+            che = re.split(r"[.;:!?\n]", testo[m.end():trovati[i + 1].start() if i + 1 < len(trovati) else m.end() + 200])[0]
+            if avanzo and not che.strip(" ,"):   # «…in Carte i pdf, e tutto quello di Nocera in Nocera»: l'ultima l'ha detta nell'altro verso
+                che, avanzo = avanzo, ""
+            elif (x := _MISTA.search(che)) and che[:x.start()].strip():
+                che, avanzo = che[:x.start()], che[x.start():]
+            prima = che
         if not che.strip():
             continue
         fine = m.end()
@@ -135,6 +140,9 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
     return {"in": nome, "parole": list(dict.fromkeys(scelte)), "nome": [_radice(p) for p in del_nome if not _di_un_tipo(p)], "tipo": tipo, "tutto": tutto, "resto": False, "detto": " ".join(prima.split()).strip(" ,.")[-160:]}
 
 
+_MISTA = re.compile(r"(?i)\s?,?\s{1,3}(?:(?:e|ed|ma|mentre|and|but|while)\s{1,3})?(?=(?:tutt[oiae]\s|quello che|ciò che|everything|anything|il resto|the rest))")
+
+
 def _al_contrario(testo: str, trovati: list, i: int) -> bool:
     """«In Foto le foto, in Disegni i dwg, in Carte i PDF»: nella frase, prima della prima cartella non c'e' niente da metterci."""
     qui = max((testo.rfind(x, 0, trovati[i].start()) for x in ".;:!?\n"), default=-1) + 1
@@ -149,9 +157,17 @@ def _al_contrario(testo: str, trovati: list, i: int) -> bool:
 _VERBI = re.compile(r"(?i)\b(?:mett|spost|port|infil|va\b|vanno|finisc|raccogl|crea|fa(?:i|mmi)|put|move|goes?|leg|mets|pon|coloc)\w*")
 
 
+_CONTINUA = re.compile(r"[ \t]{1,3}([a-zà-ÿ]{4,})")
+_DOPO_IL_NOME = frozenset("""anche ancora assieme insieme invece mentre oppure però pero poi quindi senza sopra sotto dentro dove tranne eccetto salvo sulla sullo sugli sulle nella nello nelle negli dalla dalle della delle dello degli dagli alla alle allo agli quelle quelli
+quello quella quando perché perche come così cosi grazie tutto tutta tutti tutte intanto dopo prima oltre infine altrimenti fino già gia così solo soltanto pure visto dato siccome qualunque qualsiasi ogni vanno metti mettici mettile mettili metterei voglio vorrei devono deve sono stanno resta restano lascia questo questa questi queste
+folder folders directory subfolder cartella cartelle sottocartella ordner dossier carpeta pasta and then with without that which where while when also instead except please thanks from under inside whatever everything anything they them the plus und dann mit ohne aber wenn auch avec sans puis mais aussi dans pour y con pero para luego""".split())
+
+
 def capite(chiesto) -> bool:
     """Le regole si sono capite tutte? «Tutto quello che riguarda…» senza sapere in che cartella: meglio nessuna chiamata pronta che una divisione sbagliata (25/12/2026)."""
     testo = str(chiesto or "")[:6000]
+    if any(m["b"] and (x := _CONTINUA.match(testo, m.end())) and x[1].lower() not in _DOPO_IL_NOME for m in _DOVE.finditer(testo)):   # «le immagini in Immagini scaricate»: il nome della cartella e' piu' lungo
+        return False
     frasi = [f for f in re.split(r"[.;!?\n]", testo) if _RIGUARDA.search(f) and _TUTTO.search(f) and not _TENERE.search(f)]
     return len(frasi) <= sum(r["tutto"] for r in regole(testo))
 

@@ -151,6 +151,12 @@ r = usa(stato("Rimettimi al posto di ricordi.txt la versione completa del 20 dic
 ver("salvato: ricordi 20 dicembre" in contenuto(d), "dice «completa», ma il giorno l'ha scelto lui: quella", r)
 for detto in ("Rimetti a posto tutta la cartella Fatture come l'ultima volta", "Recupera tutte le foto e copia tutto sul Desktop", "Riporta tutti i totali nel foglio", "Restore all the files I deleted and copy everything to the desktop", "Sostituisci tutte le virgole"):
     ver(not V.vuole(detto), f"non parla di versioni: «{detto}»")
+for detto in ("Ho rovinato la tesi, torna all'ultima versione completa", "Sostituisci ricordi.txt con la copia più recente che contiene tutti i capitoli", "Bring back the last version that still has all ten chapters"):
+    ver(V.vuole(detto), f"l'ultima completa: «{detto}»")
+for detto in ("Rimetti tutte le copie dei contratti nella cartella Contratti", "Rimetti a posto le copie che ho spostato", "Rimetti la copia del contratto nella cartella Contratti", "Put the old copy into the folder Contracts"):
+    ver(not V.vuole(detto) and not V.una(detto), f"parla di dove stanno i file: «{detto}»")
+for detto in ("Restore the previous version of notes.txt", "Vorrei tornare alla versione del 12 marzo", "Rimettimi la copia di lunedì del listino", "Ho rovinato relazione.docx, rimettimi quella di ieri"):
+    ver(V.una(detto) and not V.vuole(detto), f"una versione di prima: «{detto}»")
 d = nonno(copie={"ricordi v3 12-12": range(1, 11), "ricordi v3 15-12": range(1, 9)})
 (d / "ricordi.txt").rename(d / "ricordi v3.txt")
 r = leggi(stato(RICORDI), azione="elenca", cartella="Documenti/Nonno/Copie")

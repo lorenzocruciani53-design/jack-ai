@@ -85,6 +85,12 @@ ver("Spostati in" in r, "e le sue non si fermano", r)
 d = cantieri()
 r = usa(stato("Sposta contratto NOCERA nella cartella Carte dentro Cantieri"), azione="sposta", cartella="Desktop/Cantieri", file=["contratto NOCERA.pdf"], **{"in": "Desktop/Cantieri/Carte"})
 ver((d / "Carte" / "contratto NOCERA.pdf").exists(), "un file solo, dove dice lui", r)
+for frase, si in (("Smista i Download: le immagini in Immagini scaricate, i programmi in Programmi, i PDF in Documenti scaricati, gli zip lasciali", False), ("In Foto metti le foto, in Disegni i dwg, in Carte i pdf, e tutto ciò che è di Nocera in Nocera", True),
+                  ("Metti in ordine: foto → Foto, dwg -> Disegni, pdf → Carte", True), ("In Foto vanno le foto, in Disegni vanno i dwg e in Carte vanno i pdf", True), ("Le foto in Foto anche quelle vecchie, i pdf in Carte grazie", True)):
+    ver(O.capite(frase) is si and (not si or len(O.regole(frase)) >= 2), f"{'capite' if si else 'non del tutto capite: decide l AI'}: «{frase[:70]}»", [(r["in"], r["parole"], sorted(r["tipo"])[:2]) for r in O.regole(frase)])
+mista = {r["in"]: (r["parole"], "pdf" in r["tipo"], r["tutto"]) for r in O.regole("In Foto metti le foto, in Disegni i dwg, in Carte i pdf, e tutto ciò che è di Nocera in Nocera")}
+ver(mista.get("Carte") == ([], True, False) and mista.get("Nocera") == (["nocer"], False, True) and len(mista) == 4, "l'ultima detta nell'altro verso", mista)
+ver(O.dividi("Dividi Cantieri: foto in Foto, pdf in Carte, e tutto quello di Nocera in Nocera", ["a.pdf", "b.pdf"], {"b.pdf": "Contratto per la casa di Nocera"})["piano"] == {"Carte": ["a.pdf"], "Nocera": ["b.pdf"]}, "«tutto quello di Nocera»: anche se sta scritto dentro")
 for storto in (None, 5, "in Foto " * 700, "cartella Nocera con " * 300, "tutto quello che riguarda " * 200):
     t = time.time()
     O.regole(storto), O.capite(storto), O.dividi(storto, ["a.pdf"]), O.da_elencare({}, {"file": None}, storto), O.prima({"in_ordine": {"con_regole": True, "va_in": {"a": "B"}, "fermi": [], "file": ["a"], "cartella": "x"}}, {"file": 5 and None})

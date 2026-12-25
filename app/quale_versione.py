@@ -36,10 +36,10 @@ _SEGNI_DI_VERSIONE = re.compile(r"\b(?:copi[ae]|copy|kopie|c[oó]pia|di|of|von|d
                                 r"luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b")
 _VERSIONE = re.compile(r"\b(?:v|ver|vers|versione|version|rev|n)[ ._-]{0,2}(\d{1,3})\b|\((\d{1,3})\)|[ _-](\d{1,3})$", _I)
 
-_RIMETTI = re.compile(r"\b(?:rimett|ripristin|recuper|riport|rest(?:or|aur)|remett|récupér|wiederherst|zurückh|zurücks|revert)\w*|\b(?:put|bring|get|roll|go)\b[^.!?\n]{0,40}?\bback\b|\btorn\w{1,6}\s{1,3}(?:a|al|alla|com)\b|"
+_RIMETTI = re.compile(r"\b(?:rimett|ripristin|recuper|riport|rest(?:or|aur)|remett|récupér|wiederherst|zurückh|zurücks|revert)\w*|\b(?:put|bring|get|roll|go)\b[^.!?\n]{0,40}?\bback\b|\btorn\w{1,6}\s{1,3}(?:a|al|alla|com|all['’])\b|\btorn\w{1,6}\s{1,3}all['’]|"
                       r"\b(?:sostitui|rimpiazz|replace|ersetz|remplac|reemplaz|substitu)\w*|\b(?:stell|hol)\w{0,3}\b[^.!?\n]{0,60}?\bwieder her\b", _I)
-_INTERA = re.compile(r"\b(?:tutt[iaeo]|complet[aoei]|inter[aoi]|non (?:gli |le |ci )?manca(?:va|no|vano)?|niente manc\w*|prima che (?:io )?(?:cancell|togli|tolg|elimin|perd|rovin|salva)\w*|prima di (?:cancell|togli|elimin|perd|rovin)\w*|"
-                     r"all|complete|full|whole|entire|nothing missing|before I|alle[ns]?|vollständig\w*|ganz\w*|komplett\w*|tous|toutes|entière?|complète?|tod[oa]s|enter[oa]|inteir[oa])\b", _I)
+_INTERA = re.compile(r"\b(?:tutt[iaeo](?!\s{1,3}(?:le|i|gli)\s{1,3}(?:copi|version|file|document|backup|cartell))|complet[aoei]|inter[aoi]|non (?:gli |le |ci )?manca(?:va|no|vano)?|niente manc\w*|prima che (?:io )?(?:cancell|togli|tolg|elimin|perd|rovin|salva)\w*|prima di (?:cancell|togli|elimin|perd|rovin)\w*|"
+                     r"all(?!\s{1,3}(?:the\s{1,3}|my\s{1,3})?(?:cop|version|file|document|backup|folder))|complete|full|whole|entire|nothing missing|before I|alle[ns]?|vollständig\w*|ganz\w*|komplett\w*|tous|toutes|entière?|complète?|tod[oa]s|enter[oa]|inteir[oa])\b", _I)
 
 
 # «le versioni dei giorni scorsi», «l'ultima copia», «quella con tutti i capitoli»: non «rimetti tutto a posto» e non «copia tutto li'».
@@ -61,10 +61,18 @@ def vuole(chiesto) -> bool:
     return bool(_RIMETTI.search(c) and _INTERA.search(c) and _VERSIONI.search(c) and not _UN_PEZZO.search(c))
 
 
+# Una sola, e del documento: «rimetti a posto le copie che ho spostato» e «rimetti la copia nella cartella Contratti» parlano di dove stanno i file.
+_UNA_VERSIONE = re.compile(r"\bversion(?:e|s)?\b|\bversi[oó]n\b|\bvers[ãa]o\b|\bfassung\b|\bbackup\b|\bsicherung\b|\bsauvegarde\b|\b(?:la|una|alla|dalla|della|l['’]\s?ultima|all['’]\s?ultima|the|a|last|latest|previous|old|older|earlier)\s{1,3}(?:\w{1,12}\s{1,3})?cop(?:ia|y)\b", _I)
+_SPOSTA_E_BASTA = re.compile(r"\brimett\w{0,8}\s{1,3}(?:a posto|in ordine)\b|\b(?:rimett|riport|put|bring)\w{0,8}\b(?P<x>[^.,;:!?\n]{0,60}?)\b(?:nell[ae]|dentro(?: la| alla)?|in(?:to)?(?: the| la)?)\s{1,3}(?:sotto)?(?:cartell|folder)", _I)
+
+
 def una(chiesto) -> bool:
     """«Rimettimi la versione di ieri», «torna alla copia di lunedi'»: anche senza dire che cosa deve avere va al posto del file di adesso."""
     c = str(chiesto or "")[:6000]
-    return bool(_RIMETTI.search(c) and (_VERSIONI.search(c) or _QUELLA_DI.search(c)) and not _UN_PEZZO.search(c) and not _ACCANTO.search(c))
+    via = _SPOSTA_E_BASTA.search(c)
+    if via and not (via["x"] and re.search(r"\b(?:sta|stanno|è|sono|che|trovi|is|are|that)\b", via["x"], _I)):
+        return False
+    return bool(_RIMETTI.search(c) and (_UNA_VERSIONE.search(c) or _QUELLA_DI.search(c)) and not _UN_PEZZO.search(c) and not _ACCANTO.search(c))
 
 
 def _nominata(dove: str, chiesto) -> bool:

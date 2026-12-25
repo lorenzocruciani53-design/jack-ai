@@ -75,9 +75,10 @@ def disfatto(stato: dict, azione: str, argomenti: dict, esito: dict) -> str:
         return ""
     buoni, sue = [f for f in _mosse(stato) if controllo_finale._ha_cambiato(*f) and not (_azione(f) == "stampa" and "pdf" not in f[1].lower())], _parole(testo)
     via = next((f for f in reversed(buoni) if _parole(f"{f[1]} {f[2][:600]}") & sue), buoni[-1] if buoni else None)
-    chiesto = l_ha_chiesto(stato)
+    chiesto, fatti = l_ha_chiesto(stato), stato.get("fatti_pc") or []
+    if not via and (via := next((f for f in reversed(_mosse(stato, "fatti_prima")) if controllo_finale._ha_cambiato(*f) and _parole(f"{f[1]} {f[2][:600]}") & sue), None)):   # l'aveva fatta in una tappa di prima
+        fatti = stato["fatti_prima"]
     if via:
-        fatti = stato["fatti_pc"]
         fatti.pop(next(i for i in range(len(fatti) - 1, -1, -1) if fatti[i] is via))
         che = _azione(via)
         if che not in {_azione(f) for f in buoni if f is not via}:

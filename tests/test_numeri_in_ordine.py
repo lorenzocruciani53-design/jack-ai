@@ -131,6 +131,10 @@ for testo, giusta in (("Volo AZ 123\nPrenotato il 10/12/2026\nPartenza 28 dicemb
                       ("Emessa il 04/11/2026", (2026, 11, 4)), ("niente", None), ("Ricevuta\n12.50 euro, tavolo 7, ore 20.30", None)):
     quale = N.data_di(testo, OGGI)[0]
     ver(quale == (datetime.date(*giusta) if giusta else None), f"la data di «{testo[:40]!r}»", N.data_di(testo, OGGI))
+for detto, per in (("Le prenotazioni nella cartella Viaggio: numerale in ordine di data", "data"), ("Vorrei che i biglietti si chiamassero 1, 2, 3 secondo la data del viaggio", "data"), ("Dai un numero a ogni ricevuta, in ordine di importo", "importo"),
+                   ("Rename the invoices with a number in front, cheapest first", "importo"), ("Numera i documenti in ordine alfabetico", "nome"), ("Numera le righe del foglio in ordine di data", None), ("Rinomina i file con la data davanti", None), ("Mettimi in fila le prenotazioni per data", None),
+                   ("Numera i capitoli in ordine di data", None)):
+    ver((N.vuole(detto) or {}).get("per") == per, f"{per or 'nessun numero da dare ai file'}: «{detto}»", N.vuole(detto))
 for storto in (None, 5, "numero in ordine di data " * 250, "1 " * 5000, "3 agosto " * 2000):
     t = time.time()
     N.vuole(storto), N.data_di(storto), N.importo_di(storto), N.serve({"file": None}, storto), N.sistema({}, {"file": None, "nomi": None}, {"per": "data", "giu": False}, [], storto)
