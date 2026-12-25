@@ -83,7 +83,11 @@ ver(via("Spesa\n- latte\n- pane\n- uova\n", "pane") == "Spesa\n- latte\n- uova\n
 ver(via("1. a uno\n2. b due\n3. c tre", "b due") == "1. a uno\n2. c tre", "e i numeri tornano in fila")
 ver(via("Verdi: Rosa, Ettore e Bianca\n", "Bianca") == "Verdi: Rosa e Ettore\n" and via("Verdi: Rosa, Ettore, Bianca\n", "Rosa") == "Verdi: Ettore, Bianca\n", "un nome in fila se ne va con la sua virgola")
 ver(via("Rosa porta il pane.\nIl pane di Rosa\n", "Rosa") is None, "parole in mezzo a una frase: non e' una riga")
-ver(via("Rosa\nIvo\nRosa\n", "Rosa") is None, "due righe uguali: non si sceglie")
+try:
+    x = via("Verdi:\nRosa\nIvo\n\nBlu:\nRosa\n", "Rosa")
+except I.Errore as exc:
+    x = str(exc)
+ver("c'e' in 2 righe" in str(x) and "sotto «Verdi:»" in str(x), "due righe uguali: non si sceglie, e lo si dice (prima restavano due righe vuote)", x)
 
 # ---------------------------------------------------------------- Word e LibreOffice
 def word(colori=True):
@@ -314,6 +318,8 @@ for nome, prima, cerca, dopo in (
         ("col prezzo", "- pane 1,20 €\n- latte 1,50 €\n", "latte", "- pane 1,20 €\n"), ("col telefono", "Rubrica:\nRosa 333 1234567\nIvo 334 7654321\n", "Rosa", "Rubrica:\nIvo 334 7654321\n"),
         ("«latte di soia» e' un'altra cosa", "- latte di soia\n- pane\n", "latte", "~e' solo una parte di quella riga"), ("due possibili", "- latte 2 litri\n- latte 1 litro\n- pane\n", "latte", "~quelle righe"),
         ("quella uguale vince", "- latte\n- latte di soia\n", "latte", "- latte di soia\n"), ("in fila, con la quantita'", "Spesa: latte 2 litri, pane, uova\n", "latte", "Spesa: pane, uova\n"),
+        ("in fila senza un titolo", "pane, latte, uova\n", "latte", "pane, uova\n"), ("«pane e salame» e' una cosa sola", "- pane e salame\n- uova\n", "pane", "~e' solo una parte di quella riga"), ("in due file", "Verdi: Rosa, Ettore\nGialli: Viola, Rosa\n", "Rosa", "~c'e' in 2 righe"),
+        ("«Rosa (capitana)» e' piu' di Rosa", "Squadra: Rosa (capitana), Ettore\n", "Rosa", '~ripeti con «cerca» = "Rosa (capitana)"'), ("e cosi' se ne va", "Squadra: Rosa (capitana), Ettore\n", "Rosa (capitana)", "Squadra: Ettore\n"),
         ("una parola di una lettera non e' una riga", "Gentile Rossi,\nil prezzo e' 480 euro\n", "Gentile", None), ("«Rosa porta il pane»", "Rosa porta il pane.\nIl pane di Rosa\n", "Rosa", None)):
     come("togli: " + nome, via(prima, cerca), dopo)
 
@@ -427,14 +433,17 @@ LETTO = "«Documenti/squadre.txt»\n" + BOCCE.replace("\r\n", "\n") + "\n(Testo 
 R_, B_ = {"riga": "Rosa", "sotto": "GIALLI"}, {"riga": "Bruno", "sotto": "BLU"}
 for frase in ("Non spostare Rosa dai Verdi ai Gialli.", "Sposta Bruno nei Blu ma non spostare Rosa ai Gialli.", "Sposta tutti nei Gialli tranne Rosa.", "Rosa non passa più ai Gialli.", "Avevo già spostato Rosa nei Gialli.",
               "È giusto spostare Rosa nei Gialli?", "Prima di spostare Rosa nei Gialli chiedimelo.", "Sposta Rosa e Bruno: lei nei Gialli, lui nei Blu.", "Sposta Rosa nei Gialli o nei Blu, decidi tu.",
-              "Vorrei capire se conviene spostare Rosa nei Gialli.", "Mario dice di spostare Rosa nei Gialli, tu che ne pensi?", "Se domani piove sposta Rosa nei Gialli.", "Rosa va nei Gialli?", "Perché Rosa va nei Gialli?",
+              "Vorrei capire se conviene spostare Rosa nei Gialli.", "Mario dice di spostare Rosa nei Gialli, tu che ne pensi?", "Se domani piove sposta Rosa nei Gialli.", "Domani sposta Rosa nei Gialli.", "Sposta Rosa nei Gialli. No, nei Blu!", "Sposta Rosa e Bruno nei Blu. Bruno però no.",
+              "Sposta Rosa nei Gialli. Metti Rosa nei Blu.", "Senza spostare Rosa nei Gialli, dimmi quanti sono.", "Rosa va nei Gialli?", "Perché Rosa va nei Gialli?",
               "Metti Rosa nei Gialli al posto di Viola.", "Metti Rosa nei Gialli dopo Bruno.", "Sposta Rosa ai Gialli. Anzi no, lasciala lì.", "Sposta Rosa, Ettore e tutti gli altri nei Gialli", "Dimmi se è giusto spostare Rosa nei Gialli",
               "Lascia Rosa nei Verdi e sposta Bruno nei Blu", "Rosa ha chiesto di passare ai Gialli", "Sposta Rosa nei Gialli e nei Blu.", "Don't move Rosa to Gialli.", "Move everyone to Gialli except Rosa.", "Should I move Rosa to Gialli?",
               "If it rains, move Rosa to Gialli.", "I already moved Rosa to Gialli.", "Tell Mario to move Rosa to Gialli", "Verschiebe Rosa nicht nach Gialli.", "Soll ich Rosa nach Gialli verschieben?", "Wenn es regnet, verschiebe Rosa nach Gialli.",
               "Ne déplace pas Rosa dans les Gialli.", "Rosa a été déplacée dans les Gialli.", "S'il pleut, déplace Rosa dans les Gialli", "No muevas a Rosa a Gialli.", "Si llueve, mueve a Rosa a Gialli", "Não mova Rosa para Gialli."):
     ver(D.mosse(frase, LETTO) == ([], False, []), f"tace: «{frase}»", D.mosse(frase, LETTO))
 for frase, vuole in (("Mi sposti Rosa dai Verdi ai Gialli?", [R_]), ("Rosa dai Verdi passa ai Gialli, Bruno ai Blu", [R_, B_]), ("Toglimi Rosa dai Verdi e mettila nei Gialli", [R_]), ("Rosa, che sta nei Verdi, va nei Gialli", [R_]),
-                     ("Sposta Rosa ai Gialli e il resto non toccarlo.", [R_]), ("Sposta Rosa ai Gialli e lascia il resto com'è.", [R_]), ("Sposta Rosa ai Gialli e dimmi se adesso sono pari.", [R_]), ("Se puoi, sposta Rosa nei Gialli", [R_]),
+                     ("Sposta Rosa ai Gialli e il resto non toccarlo.", [R_]), ("Sposta Rosa ai Gialli e lascia il resto com'è.", [R_]), ("Sposta Rosa ai Gialli senza toccare altro", [R_]),
+                     ("Per la partita di domani sposta Rosa nei Gialli", [R_]), ("Quando puoi, sposta Rosa nei Gialli", [R_]), ("Sposta Rosa nei Gialli, va bene?", [R_]),
+                     ("Sposta Rosa nei Gialli. Quanti restano nei Verdi?", [R_]), ("Sposta Rosa nei Gialli. Ettore resta dov'è.", [R_]), ("Sposta Rosa ai Gialli e dimmi se adesso sono pari.", [R_]), ("Se puoi, sposta Rosa nei Gialli", [R_]),
                      ("Ho un file squadre.txt nei Documenti: sposta Rosa dai Verdi ai Gialli", [R_]), ("Sposta Rosa in cima ai Gialli", [{**R_, "in_cima": True}]), ("Could you move Rosa to Gialli and Bruno to Blu?", [R_, B_]),
                      ("Move Rosa to Gialli and leave everything else as it is.", [R_]), ("Kannst du Rosa nach Gialli verschieben?", [R_]), ("Déplace Rosa dans les Gialli, s'il te plaît", [R_]), ("¿Puedes mover a Rosa a Gialli?", [R_]),
                      ("Mova Rosa para os Gialli", [R_])):

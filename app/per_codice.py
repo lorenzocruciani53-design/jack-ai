@@ -32,20 +32,29 @@ _FOGLI = (".xlsx", ".xlsm")
 _TAGLIATO = 5900   # di un documento piu' lungo resta solo l'inizio (dentro_i_documenti.py)
 # Le unita' attaccate al numero: quelle che dicono la stessa cosa stanno insieme.
 _UNITA = {u: k for k, uu in {
-    "pz": "pz pezzi pezzo n nr pcs pc piece pieces ea stk stck stuck st ud uds un und unita unidad unidades unite unites unidade pza pzas", "kg": "kg kgs chili chilo kilo kilos", "g": "g gr grammi", "l": "l lt litri litro liter litre litres litros",
-    "ml": "ml", "cl": "cl", "m": "m mt metri metro meter metre metres metros", "mq": "mq m2 m²", "mc": "mc m3 m³", "colli": "colli collo", "conf": "conf cf confezioni confezione pack packs paket pakete paquet paquets", "casse": "casse cassa cs case cases caisse caisses",
-    "bott": "bt bott bottiglie bottiglia bottle bottles fl flasche flaschen bouteille bouteilles botella botellas garrafa garrafas", "cart": "ct crt cartoni cartone carton cartons karton kartons", "sacchi": "sacchi sacco sac sacs sack sacke saco sacos bag bags",
-    "scat": "sc scatole scatola box boxes caja cajas cx caixa caixas boite boites kiste kisten", "rotoli": "rt rotoli rotolo roll rolls rolle rollen rollo rollos rolo rolos", "paia": "paia paio pair pairs paar paire paires"}.items() for u in uu.split()}
+    "pz": "pz pezzi pezzo n nr pcs pc piece pieces ea stk stck stuck st ud uds un und unita unidad unidades unite unites unidade pza pzas", "kg": "kg kgs chili chilo kilo "
+        "kilos", "g": "g gr grammi", "l": "l lt litri litro liter litre litres litros",
+    "ml": "ml", "cl": "cl", "m": "m mt metri metro meter metre metres metros", "mq": "mq m2 m²", "mc": "mc m3 m³", "colli": "colli collo", "conf": "conf cf confezioni confezione pack packs paket pakete "
+        "paquet paquets", "casse": "casse cassa cs case cases caisse caisses",
+    "bott": "bt bott bottiglie bottiglia bottle bottles fl flasche flaschen bouteille bouteilles botella botellas garrafa garrafas", "cart": "ct crt cartoni cartone carton cartons karton "
+        "kartons", "sacchi": "sacchi sacco sac sacs sack sacke saco sacos bag bags",
+    "scat": "sc scatole scatola box boxes caja cajas cx caixa caixas boite boites kiste kisten", "rotoli": "rt rotoli rotolo roll rolls rolle rollen rollo rollos rolo "
+        "rolos", "paia": "paia paio pair pairs paar paire paires"}.items() for u in uu.split()}
 _QUANTO = re.compile(r"([-−–+]?) ?(\d(?:[\d.,'’ ]{0,14}\d)?) ?((?:m[23²³]|[^\W\d_]{1,12})\.?)?")
 _PREZZO = re.compile(r"(?:[€$£] ?)?-?(?:\d{1,3}(?:\.\d{3})+(,)\d{1,2}|\d{1,3}(?:,\d{3})+(\.)\d{1,2}|\d{1,6}([.,])\d{1,2}|0([.,])\d{3})(?: ?(?:[€$£%]|eur|euro|kg|lt?))?", re.IGNORECASE)
 _MILLE = re.compile(r"[-−–+]? ?[1-9]\d{0,2}[.,]\d{3}(?!\d)")
-_CON_LA_VIRGOLA = re.compile(r"\b(?:quantita|q\.?ta|articol[oi]|prodott[oi]|descrizione|menge|anzahl|stuckzahl|beschreibung|bezeichnung|quantites?|designations?|produits?|quantidade|qtde?|descricao|artigos?|produtos?)\b")
+_CON_LA_VIRGOLA = re.compile(r"\b(?:quantita|q\.?ta|articol[oi]|prodott[oi]|descrizione|menge|anzahl|stuckzahl|beschreibung|bezeichnung|quantites?|designations?|produits?|quantidade|qtde?|descricao|"
+                             r"artigos?|produtos?)\b")
 _COL_PUNTO = re.compile(r"\b(?:qty|quantity|items?|products?|goods|description|price)\b")
-_IN_LETTERE = re.compile(r"(?:un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|dodici|venti|mezz[oa]|one|two|three|four|five|six|ten|twelve|half|eins?|eine|zwei|drei|vier|funf|sechs|zehn|une|deux|trois|quatre|cinq|dix|dos|tres|cuatro|cinco|diez|dois|duas|quatro|dez)\b")
+_IN_LETTERE = re.compile(r"(?:un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|dodici|venti|mezz[oa]|one|two|three|four|five|six|ten|twelve|half|eins?|eine|zwei|drei|vier|funf|sechs|zehn|une|deux|"
+                         r"trois|quatre|cinq|dix|dos|tres|cuatro|cinco|diez|dois|duas|quatro|dez)\b")
 _NON_QUANTI = re.compile(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\d{4}-\d{2}-\d{2}|\d{1,2}[:.]\d{2}(?::\d{2})?$|\+?\d{2,4}[ /.-]\d{4,}|\d{8,}")   # una data, un'ora, un telefono
 # Che documento e': una bolla e la sua fattura parlano della stessa merce, e un reso non si aggiunge.
 _GENERI = re.compile(r"\b(?:(?P<ordine>ordin[ei]\b|order\b|bestellung|auftrag|commande\b|pedidos?\b|encomenda)|(?P<preventivo>preventiv|offert|quot(?:e|ation)|angebot|devis\b|presupuest|orcament|pro ?forma)|"
-                     r"(?P<consegna>boll[ae]\b|ddt\b|d\.d\.t|consegn|trasport|delivery|packing|lieferschein|livraison|albaran|remito)|(?P<fattura>fattur|invoice|rechnung|factur|fatura)|(?P<ricevuta>ricevut|scontrin|receipt|quittung|kassenbon|recus?\b|recib|ticket))")
+                     r"(?P<consegna>boll[ae]\b|ddt\b|d\.d\.t|consegn|trasport|delivery|packing|lieferschein|livraison|albaran|remito)|(?P<fattura>fattur|invoice|rechnung|factur|fatura)|"
+                     r"(?P<ricevuta>ricevut|scontrin|receipt|quittung|kassenbon|recus?\b|recib|ticket))")
+_SUO_NUMERO = re.compile(r"\b(?:boll[ae]|ddt|document|fattur|ricevut|scontrin|deliver|invoice|receipt|lieferschein|rechnung|quittung|livraison|factur|recu|albaran|recib|fatura)[^\n]{0,40}?"
+                         r"(?:\b(?:n|nr|num|no|numero|number|nummer)[.°º:]{0,2}|#) ?(\d[\d/-]{0,14})")
 _RESO = re.compile(r"\b(?:res[oi]\b|nota (?:di |de )?(?:credito|reso)|restituzion|credit note|returns?\b|returned\b|refund|gutschrift|retoure|ruck(?:sendung|lieferung)|avoir\b|retours?\b|devoluc)")
 _DATATO = re.compile(r"\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}(?:\.|st|nd|rd|th)? (?:de )?[^\W\d_]{3,10}\.?,? (?:de )?(?:19|20)\d\d\b|\bn(?:r|um|o)?[.°º]{0,2} ?\d{2,}", re.IGNORECASE)
 _IN_PIU = re.compile(r"\(\d{1,3}\)|\b(?:copia|copy|kopie|copie)\b(?: (?:di|of|von|de)\b)?(?: ?\d{1,2}\b)?")   # «aprile (2)», «Copia di aprile»
@@ -333,7 +342,8 @@ def _gruppo(stato: dict) -> tuple[dict[str, list], list[tuple[str, str]], list[s
             break
     if len(uniche) < 2:
         return {}, copie, mancano
-    righe = _senza_dubbi(uniche, {d: letti[d] for d in uniche}, {d: letti[d] for d in letti_li.values() if d not in con and _corto(d).rpartition(".")[2].lower() in tipi and (not parole or parole & del_nome(_corto(d)))}, bool(parole))
+    righe = _senza_dubbi(uniche, {d: letti[d] for d in uniche},
+                         {d: letti[d] for d in letti_li.values() if d not in con and _corto(d).rpartition(".")[2].lower() in tipi and (not parole or parole & del_nome(_corto(d)))}, bool(parole))
     return (righe, copie, mancano) if righe else niente
 
 
@@ -343,6 +353,9 @@ def _senza_dubbi(lette: dict[str, dict], testi: dict[str, str], senza: dict[str,
         return None
     generi = {_che_documento(d, x) for d, x in lette.items()} - {""}
     if len(generi) > 1 or "reso" in generi:   # la bolla e la sua fattura, o la merce tornata indietro
+        return None
+    numeri = [m[1] for x in lette.values() if (m := _SUO_NUMERO.search(liscio(x["titolo"])))]
+    if len(numeri) != len(set(numeri)):   # la bolla 5512 e la bolla 5512 corretta
         return None
     if not (righe := _accorda({d: x["righe"] for d, x in lette.items()})):
         return None
@@ -422,7 +435,8 @@ def _foglio(stato: dict, voci: dict, chiesto: str) -> dict | None:
             dette = pronti_fogli._nominate([nomi[i] for i in vuote], chiesto)
             meta = next((i for i in vuote if nomi[i] in dette), vuote[0] if len(vuote) == 1 and _QTA.fullmatch(liscio(nomi[vuote[0]])) else None)
             attesi = next((i for i, n in enumerate(nomi) if _ATTESI.match(liscio(n)) and i != meta and any(_del_foglio_excel(r[i]) is not None for r in corpo)), None)
-            return {"dove": dove, "foglio": nome if testo.count("[Foglio: ") > 1 else "", "nomi": nomi, "corpo": corpo, "quali": [kk[0] if kk else None for kk in quali], "chi": chi, "des": des, "meta": meta, "attesi": attesi, "voci": voci}
+            return {"dove": dove, "foglio": nome if testo.count("[Foglio: ") > 1 else "", "nomi": nomi, "corpo": corpo, "quali": [kk[0] if kk else None for kk in quali],
+                    "chi": chi, "des": des, "meta": meta, "attesi": attesi, "voci": voci}
     return None
 
 
@@ -465,7 +479,8 @@ def _del_foglio(f: dict, chiesto: str) -> str:
         ordine = f["nomi"][f["attesi"]]
         no = [f"{c} {n if n != c else ''} ({_bello(o)} in «{ordine}», {q} nei documenti)".replace("  ", " ") for c, n, q, o in tutte if o is not None and abs(o - q) >= 0.0005]
         senza = [c for c, _n, _q, o in tutte if o is None]   # la casella dell'ordine e' vuota, o non e' un numero: non si puo' dire che torna
-        fuori += (f"\nCONFRONTO con la colonna «{ordine}» di «{_corto(f['dove'])}»: " + (f"non tornano {len(no)}: " + "; ".join(no[:30]) + f". Gli altri {len(tutte) - len(no) - len(senza)} tornano." if no else "tornano tutti." if not senza else "gli altri tornano.")
+        fuori += (f"\nCONFRONTO con la colonna «{ordine}» di «{_corto(f['dove'])}»: "
+                  + (f"non tornano {len(no)}: " + "; ".join(no[:30]) + f". Gli altri {len(tutte) - len(no) - len(senza)} tornano." if no else "tornano tutti." if not senza else "gli altri tornano.")
                   + (f" Senza un numero in «{ordine}»: {', '.join(senza[:10])}." if senza else ""))
     if f["meta"] is not None:
         righe = [{f["nomi"][f["chi"]]: c, f["nomi"][f["meta"]]: q} for c, _n, q, _o in tutte]
@@ -528,8 +543,10 @@ def sbagliati(stato: dict, a: dict, chiesto) -> str:
 
 
 # Un numero nella risposta, col segno di quello che conta: un prezzo, una data e «in 3 bolle» non sono pezzi arrivati.
-_DETTO = re.compile(r"(?<![\w.,/:€$£-])(?<![€$£] )(\d{1,6}(?:[.,]\d{1,3}){0,3})(?![\w/:]|[.,]\d| ?(?:€|\$|£|%|euro?s?\b|dollar|percent|per cento|prozent)| ?(?:documenti|boll[ae]|ddt|consegn[ae]|ricevut[ae]|fattur[ae]|scontrin[oi]|file|volt[ae]|giorn[oi]|"
-                    r"deliver(?:y|ies)|documents?|receipts?|invoices?|times?|days?|lieferung|lieferscheine?|belege?|mal\b|tage?\b|livraisons?|bons?\b|recus?|fois|jours?|entregas?|albaran|recib|facturas?|veces|dias?|vezes)|"
+_DETTO = re.compile(r"(?<![\w.,/:€$£-])(?<![€$£] )(\d{1,6}(?:[.,]\d{1,3}){0,3})(?![\w/:]|[.,]\d| ?(?:€|\$|£|%|euro?s?\b|dollar|percent|per cento|prozent)| ?(?:documenti|boll[ae]|ddt|"
+                    r"consegn[ae]|ricevut[ae]|fattur[ae]|scontrin[oi]|file|volt[ae]|giorn[oi]|"
+                    r"deliver(?:y|ies)|documents?|receipts?|invoices?|times?|days?|lieferung|lieferscheine?|belege?|mal\b|tage?\b|livraisons?|bons?\b|recus?|fois|jours?|entregas?|albaran|recib|facturas?|"
+                    r"veces|dias?|vezes)|"
                     r"\.? (?:de )?(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|okt|dec|dez|mai|juin|juil|aout|ene|abr|out)[a-z]{0,8}\b)")
 
 

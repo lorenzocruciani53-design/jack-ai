@@ -163,6 +163,8 @@ fanno("una bolla scritta in un altro modo", [UNA, ALTRA, "Sono arrivati anche 5 
 fanno("una bolla che e' solo una foto", [UNA, ALTRA, ""], None)
 fanno("un appunto che non c'entra", [UNA, ALTRA, "Ricordarsi di chiamare il fornitore per il listino nuovo entro la fine del mese."], {f"A1 {VR}": 8, f"A2 {BI}": 6}, nomi=["bolla 1.pdf", "bolla 2.pdf", "appunti.pdf"])
 fanno("la bolla e la sua fattura", [UNA, "Fattura 12\n" + UNA], None, nomi=["bolla 1.pdf", "fattura 1.pdf"])
+fanno("la bolla e la stessa bolla corretta", ["Bolla di consegna n. 5512\n" + UNA, "Bolla di consegna n. 5512\n" + ALTRA], None, nomi=["bolla 5512.pdf", "bolla 5512 corretta.pdf"])
+fanno("lo stesso indirizzo in cima a tutte non vuol dire niente", ["Via Carducci n. 3\nBolla n. 7\n" + UNA, "Via Carducci n. 3\nBolla n. 8\n" + ALTRA], {f"A1 {VR}": 8, f"A2 {BI}": 6})
 fanno("l'ordine in mezzo alle bolle", [UNA, ALTRA, tab(f"A1 | 8 | {VR}", f"A2 | 6 | {BI}")], None, nomi=["bolla 1.pdf", "bolla 2.pdf", "ordine.pdf"])
 fanno("una nota di reso", [UNA, ALTRA, tab(f"A1 | 1 | {VR}", capo="NOTA DI RESO n. 4\n")], None, nomi=["5512.pdf", "5530.pdf", "5531.pdf"])
 fanno("una bolla cosi' lunga che e' stata tagliata", [tab(*[f"K{i:03} | 2 | Cosa {i} con una descrizione bella lunga, da catalogo" for i in range(130)]), tab("K001 | 3 | Cosa 1 con una descrizione bella lunga, da catalogo", "K002 | 1 | Cosa 2 con una descrizione")], None)

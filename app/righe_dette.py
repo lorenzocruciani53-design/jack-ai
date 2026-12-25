@@ -32,36 +32,52 @@ _A = re.compile(rf"(?:\b(?:a|al|allo|alla|ai|agli|alle|all|in|nel|nello|nella|ne
 _NEGA = re.compile(r"\b(?:non|no|not|(?:do|does|did|must|should|ca|wo)n'?t|cannot|never|mai|nemmeno|neanche|neppure|senza|without|nicht|kein\w*|niemals|ohne|pas|jamais|sans|nunca|jamas|sin|nao|sem|evit\w+|avoid|"
                    r"lasci\w*|rest(?:a|ano|i|ino|are)|riman\w+|leave|keep|stays?|remains?|lass\w*|bleib\w*|laiss\w+|deja\w*|qued\w+|deix\w+|fica\w*)\b")
 # «e dimmi se sono pari», «se puoi»: non sono condizioni
-_E_DIMMI = re.compile(r"(?:(?<=[,;:])|\b(?:e|ed|and|und|et|y)\b|^)\s*(?:(?:poi|alla fine|then|dopo)\s+)?(?:dimmi|fammi (?:sapere|vedere)|controlla|verifica|vedi|guarda|tell me|let me know|check|show me|sag mir|dis[- ]moi|d[ií]me|diga-me|me diga)\b"
+_E_DIMMI = re.compile(r"(?:(?<=[,;:])|\b(?:e|ed|and|und|et|y)\b|^)\s*(?:(?:poi|alla fine|then|dopo)\s+)?(?:dimmi|fammi (?:sapere|vedere)|controlla|verifica|vedi|guarda|tell me|let me know|check|show me|"
+                      r"sag mir|dis[- ]moi|d[ií]me|diga-me|me diga)\b"
                       r".*?(?=\b(?:e|ed|and|und|et|y)\s+(?:poi\s+|then\s+|dann\s+)?(?:sposta|trasferisci|passa|metti|move|put|transfer|verschieb|setz|d[eé]place|mets|mueve|pasa|pon|mova|coloca)|$)", _I)
-_CORTESIA = re.compile(r"\b(?:se (?:puoi|riesci|possibile|ti va|non ti dispiace)|if (?:you can|possible)|wenn (?:möglich|du kannst)|si (?:possible|tu peux|puedes|es posible)|s['’]il (?:te|vous) pla[iî]t|se (?:puder|poss[ií]vel))\b", _I)
+_CORTESIA = re.compile(r"\b(?:(?:se|quando|appena) (?:puoi|riesci)|se (?:possibile|ti va|non ti dispiace)|(?:if|when) you can|if possible|wenn (?:möglich|du kannst)|si (?:possible|tu peux|puedes|es "
+                       r"posible)|s['’]il (?:te|vous) "
+                       r"pla[iî]t|se (?:puder|poss[ií]vel))\b", _I)
 _SI = re.compile(r"\bs(?:i\b|'il\b|'ils\b)")   # in francese e in spagnolo e' «se»; in italiano no («Rosa si sposta»)
 _FR_ES = re.compile(r"\b(?:deplac\w*|mets|mettez|mettre|passez|muev\w*|mover|pon(?:er|lo|la)?|pasa[rl]\w*|dans|chez|los|las)\b")
 _NIENTE_ALTRO = re.compile(r"\b(?:altr\w+|rest[oi]|nient\w*|nulla|else|anything|nothing|others?|rest|ander\w*|sonst|autres?|reste|rien|otr[oa]s?|demas|nada|outr[oa]s?)\b")
-_CLAUSOLE = re.compile(r"[,;:()]|\b(?:e|ed|ma|pero|and|but|und|aber|et|mais|y|mas)\b")
-_FERMA = re.compile(r"\b(?:anzi|ripensandoci|lascia (?:stare|perdere)|non far(?:lo|la|e)|aspetta\w*|chiedi(?:mi|melo|mela)|conferma\w* prima|scherz\w+|never ?mind|on second thought|don'?t do it|wait|ask me|actually|warte|frag mich|vergiss|attends|demandes?[- ]moi|"
+_CLAUSOLE = re.compile(r"[,;:()]|\b(?:e|ed|ma|pero|and|but|und|aber|et|mais|y|mas|senza|lasciando|without|leaving|ohne|sans|en laissant|sin|dejando|sem|deixando)\b")
+_FERMA = re.compile(r"\b(?:anzi|ripensandoci|lascia (?:stare|perdere)|non far(?:lo|la|e)|aspetta\w*|chiedi(?:mi|melo|mela)|conferma\w* prima|scherz\w+|never ?mind|on second thought|don'?t do it|wait|ask "
+                    r"me|actually|warte|frag mich|vergiss|attends|demandes?[- ]moi|"
                     r"espera|preguntame|pergunte?(?:-me)?)\b")
 _DUBBIO = re.compile(
     r"\b(?:tranne|eccett[oa]|a parte|fuorche|salvo|esclus[oaie]|meno che|except|excluding|apart from|other than|ausser|bis auf|sauf|hormis|excepte?|excepto|menos|exceto|"   # qualcuno resta fuori
     r"tutt[iae](?! e (?:due|tre|quattro|cinque|sei))|everyone|everybody|all(?!')|tous|toutes|todos|todas|"
     r"gia|already|schon|bereits|ya|ja|ieri|yesterday|gestern|hier|ayer|ontem|"   # e' una cosa fatta
     r"spostat\w+|trasferit[oaie]|passat[oaie]|mess[oaie]|moved|transferred|shifted|went|verschoben|gewechselt|versetzt|gesetzt|movid[oa]s?|movio|pasad[oa]s?|paso|passad[oa]s?|moveu|passou|"
-    r"se|if|unless|whether|wenn|falls|ob|sinon|caso|a meno|qualora|quando|appena|finche|when|once|until|sobald|bevor|bis|quand|des que|cuando|cuanto|antes de|prima d[ie']\w*|before|avant de|"   # vale solo a una condizione, o piu' tardi
-    r"doman[ie]|stasera|stanotte|dopodomani|piu tardi|poi ti|tomorrow|tonight|later|morgen|spater|demain|plus tard|manana|luego|amanha|depois|ricorda\w*|remind|erinner\w*|rappell\w+|recuerda\w*|lembr\w+|"
-    r"forse|magari|maybe|perhaps|vielleicht|peut-etre|quizas?|talvez|convien\w*|converrebbe|dovrei|dovremmo|devo|should|soll(?:te)?|sollen|devrai\w*|deberia\w*|deveria\w*|vorrei (?:capire|sapere|vedere)|voglio (?:capire|sapere|vedere)|secondo (?:te|me)|"
+    r"se|if|unless|whether|wenn|falls|ob|sinon|caso|a meno|qualora|quando|appena|finche|when|once|until|sobald|bevor|bis|quand|des que|cuando|cuanto|antes de|prima d[ie']\w*|before|avant "
+    r"de|"   # vale solo a una condizione, o piu' tardi
+    r"(?<!di )(?<!per )(?:domani|stasera|stanotte|dopodomani)|piu tardi|poi ti|tomorrow|tonight|later|morgen|spater|demain|plus tard|manana|luego|amanha|depois|ricorda\w*|remind|erinner\w*|rappell\w+|"
+    r"recuerda\w*|lembr\w+|"
+    r"forse|magari|maybe|perhaps|vielleicht|peut-etre|quizas?|talvez|convien\w*|converrebbe|dovrei|dovremmo|devo|should|soll(?:te)?|sollen|devrai\w*|deberia\w*|deveria\w*|vorrei (?:capire|sapere|vedere)|"
+    r"voglio (?:capire|sapere|vedere)|secondo (?:te|me)|"
     r"pens[iao]|pensavo|think|thinking|denk\w+|meinst|penses?|piensas?|acha[sr]?|che ne dici|cosa succede|come verrebbe|what if|what happens|proponi\w*|simula\w*|immagina\w*|suppon\w+|imagine|suppose|"
-    r"dice|dicono|diceva|detto|chiede|chiedono|chiest[oaie]|vuole|vogliono|vorrebbe\w*|says?|said|tells?|told|wants?|asks?|asked|sagt|sagte|meint|will|mochte|dit|veut|demande|dijo|quiere|pide|diz|disse|quer|(?:scriv\w+|avvis\w+|write|schreib\w*|ecri\w+|escrib\w+|escrev\w+) (?:a|al|alla|ai|agli|to|an|au|aux)\b|"   # lo dice un altro, o va detto a un altro
-    r"lei|lui|loro|(?:quest|quell)[oaie](?= (?:ai|al|alla|alle|nei|nel|nella|nelle|coi|va|vanno)\b)|she|he|they|her|him|them|this one|that one|sie|ihn|ihr|ihm|elle|eux|ella|ellos?|ellas|ela|ele|eles|elas|l'un[oa]?|l'altr[oa]|(?:il|la) (?:prim[oa]|second[oa]|terz[oa])|former|latter|"   # chi, non si sa
+    r"dice|dicono|diceva|detto|chiede|chiedono|chiest[oaie]|vuole|vogliono|vorrebbe\w*|says?|said|tells?|told|wants?|asks?|asked|sagt|sagte|meint|will|mochte|dit|veut|demande|dijo|quiere|pide|diz|disse|"
+    r"quer|(?:scriv\w+|avvis\w+|write|schreib\w*|ecri\w+|escrib\w+|escrev\w+) (?:a|al|alla|ai|agli|to|an|au|aux)\b|"   # lo dice un altro, o va detto a un altro
+    r"lei|lui|loro|(?:quest|quell)[oaie](?= (?:ai|al|alla|alle|nei|nel|nella|nelle|coi|va|vanno)\b)|she|he|they|her|him|them|this one|that one|sie|ihn|ihr|ihm|elle|eux|ella|ellos?|ellas|ela|ele|eles|elas|"
+    r"l'un[oa]?|l'altr[oa]|(?:il|la) (?:prim[oa]|second[oa]|terz[oa])|former|latter|"   # chi, non si sa
     r"rispettivamente|respectively|jeweils|beziehungsweise|respectivement|respectivamente|a turno|"
     r"scambi\w*|swap\w*|tausch\w*|echang\w+|intercambi\w*|troque|troca)\b")
-_DOMANDA = re.compile(r"\b(?:perche|come mai|chi|quale|quali|quant[oaie]|dove|cosa|che cosa|giusto|vero|possibile|why|who|which|where|how|what|right|is it|are|warum|wieso|wer|welche\w*|wo|wie|pourquoi|qui|quel\w*|ou|comment|est-ce|por que|quien|cual|donde|como|quem|qual|onde)\b")
-_MI_FAI = re.compile(r"\b(?:(?:mi|ci|me l[oaei]|ce l[oaei]) \w+|puoi|potresti|riesci|riusciresti|sposti|spostami|sposteresti|metti|metteresti|passi|passeresti|trasferisci|can you|could you|would you|will you|can we|please|kannst du|konntest du|konnen sie|bitte|peux[- ]tu|pourrais[- ]tu|"
+_DOMANDA = re.compile(r"\b(?:perche|come mai|chi|quale|quali|quant[oaie]|dove|cosa|che cosa|giusto|vero|possibile|why|who|which|where|how|what|right|is it|are|warum|wieso|wer|welche\w*|wo|wie|pourquoi|qui|"
+                      r"quel\w*|ou|comment|est-ce|por que|quien|cual|donde|como|quem|qual|onde)\b")
+_MI_FAI = re.compile(r"\b(?:(?:mi|ci|me l[oaei]|ce l[oaei]) \w+|puoi|potresti|riesci|riusciresti|sposti|spostami|sposteresti|metti|metteresti|passi|passeresti|trasferisci|can you|could you|would you|will "
+                     r"you|can we|please|kannst du|konntest du|konnen sie|bitte|peux[- ]tu|pourrais[- ]tu|"
                      r"pouvez[- ]vous|pourriez[- ]vous|tu peux|puedes|podrias|puede|mueves|pasas|podes|pode|poderia|voce pode|consegues)\b")
-_IN_CIMA = re.compile(r"\b(?:in cima|(?:all'|a l')?inizio|al primo posto|per prim[oaie]|come prim[oaie]|(?:at|to) the (?:top|beginning|start)|as (?:the )?first|ganz oben|an(?:s| den) (?:anfang|erste stelle)|en haut|au debut|en (?:tete|premier)|al (?:principio|inicio)|arriba|en primer lugar|"
+_IN_CIMA = re.compile(r"\b(?:in cima|(?:all'|a l')?inizio|al primo posto|per prim[oaie]|come prim[oaie]|(?:at|to) the (?:top|beginning|start)|as (?:the )?first|ganz oben|an(?:s| den) (?:anfang|erste "
+                      r"stelle)|en haut|au debut|en (?:tete|premier)|al (?:principio|inicio)|arriba|en primer lugar|"
                       r"no topo|no inicio|em primeiro)\b")
-_CIMA_DI = re.compile(r"\b(?:top|beginning|start|inizio|anfang|debut|tete|principio|inicio|topo)\s+(?:of|di|del|dei|degli|della|delle|von|der|des?|du|do|dos|das?|de (?:la|los|las))(?:\s+the)?\s*[«\"“']?$")   # «to the top of Gialli»
-_ACCANTO = re.compile(r"\b(?:prima|dopo|sopra|davanti|dietro|accanto|vicino|al posto|invece|before|after|above|below|behind|between|next|instead|in place|vor|hinter|neben|zwischen|statt|anstelle|avant|apres|devant|derriere|a cote|a la place|entre|antes|despues|encima|debajo|junto|"
+_CIMA_DI = re.compile(r"\b(?:top|beginning|start|inizio|anfang|debut|tete|principio|inicio|topo)\s+(?:of|di|del|dei|degli|della|delle|von|der|des?|du|do|dos|das?|de (?:la|los|"
+                      r"las))(?:\s+the)?\s*[«\"“']?$")   # «to the top of Gialli»
+_ACCANTO = re.compile(r"\b(?:prima|dopo|sopra|davanti|dietro|accanto|vicino|al posto|invece|before|after|above|below|behind|between|next|instead|in place|vor|hinter|neben|zwischen|statt|anstelle|avant|"
+                      r"apres|devant|derriere|a cote|a la place|entre|antes|despues|encima|debajo|junto|"
                       r"en lugar|depois|acima|abaixo|ao lado|no lugar|fra|tra)(?:\s+(?:a|al|alla|di|del|della|d[ieao]|to|of|von|de|du))?(?:\s+(?:il|la|lo|the))?\s*$")
+_COMANDA = re.compile(r"\W*(?:sposta|metti|passa|trasferisci|manda|move|put|transfer|shift|verschieb\w*|setz\w*|deplace|mets|mueve|pasa|pon|mova|coloca)\b")   # «Sposta Rosa nei Gialli, va bene?»
+_CORREGGE = re.compile(r"\W*(?:no|non|nein|not|nao|scusa\w*|sorry|pardon|ops|oops|meglio|invece|rather|instead|lieber|plutot|mejor|melhor|cioe|volevo dire|i mean)\b")   # «No, nei Blu!»
 _OPPURE = re.compile(r"(?<!\be )(?<!\by )\b(?:o|od|oppure|ovvero|or|oder|ou|u)\b")
 _TRA_NOMI = re.compile(r"^[\s,;]*(?:(?:e|ed|and|und|et|y|&|con|insieme a|anche)\s+)?(?:(?:il|lo|la|i|gli|le|the)\s+)?[\s«»\"“”']*$", _I)
 
@@ -138,7 +154,7 @@ def _in_dubbio(frase: str, viste: list[tuple[int, int, str, str]]) -> bool:
     t = liscio(frase)
     if _DUBBIO.search(t) or _SI.search(t) and _FR_ES.search(t) or re.search(r"d[eé]placée?s?\b", frase.lower()):
         return True
-    if t.rstrip(" \"'»)").endswith("?") and (_DOMANDA.search(t) or not _MI_FAI.search(t)):   # «Mi sposti Rosa?» lo chiede; «Rosa va nei Gialli?» se lo chiede
+    if viste and t.rstrip(" \"'»)").endswith("?") and not _COMANDA.match(t) and (_DOMANDA.search(t) or not _MI_FAI.search(t)):   # «Mi sposti Rosa?» lo chiede; «Rosa va nei Gialli?» se lo chiede
         return True
     da = 0
     for fine in [*(m.start() for m in _CLAUSOLE.finditer(t)), len(t)]:
@@ -162,16 +178,21 @@ def mosse(chiesto, testo) -> tuple[list[dict], bool, list[str]]:
     if not chiesto or len(chiesto) > 3000 or not _SPOSTA.search(chiesto):
         return niente
     fuori: list[dict] = []
-    sicure, mancano = True, []
+    sicure, mancano, ripensati = True, [], set()
     gruppi = _gruppi(_corpo(testo))
     if len(gruppi) < 2 or _FERMA.search(liscio(chiesto)):
         return niente
     for frase in re.split(r"(?<=[.!?;])\s+", chiesto):
         frase = _CORTESIA.sub(" ", _E_DIMMI.sub(" ", frase))
         viste = _menzioni(frase, gruppi)
-        if (viste or _SPOSTA.search(frase)) and _in_dubbio(frase, viste):
+        if not _SPOSTA.search(frase):   # «Bruno però no», «No, nei Blu!»; ma «Quanti restano nei Verdi?» non cambia niente
+            if viste and _CORREGGE.match(liscio(frase)):
+                return niente
+            ripensati |= {v[3] for v in viste if v[2] == "nome"} if _in_dubbio(frase, viste) else set()
+            continue
+        if _in_dubbio(frase, viste):
             return niente
-        if not _SPOSTA.search(frase) or _NON_SPOSTA.search(frase):
+        if _NON_SPOSTA.search(frase):
             continue
         if not any(v[2] == "nome" for v in viste) or not any(v[2] == "gruppo" for v in viste):
             continue
@@ -220,6 +241,8 @@ def mosse(chiesto, testo) -> tuple[list[dict], bool, list[str]]:
                 return niente
             fuori = [{**x, "in_cima": True} if x["sotto"] == squadre[0][2] else x for x in fuori]
         mancano += [m[0] for m in re.finditer(r"(?<![\w.])[A-ZÀ-Ý][a-zà-ÿ]{2,}(?!\w)", tra) if not any(x <= m.start() < y for x, y in coperti)]
+    if ripensati & {x["riga"] for x in fuori} or len({x["riga"] for x in fuori}) != len({(x["riga"], x["sotto"]) for x in fuori}):   # la stessa riga in due posti
+        return niente
     return (fuori, sicure, list(dict.fromkeys(mancano))[:5]) if fuori else niente
 
 

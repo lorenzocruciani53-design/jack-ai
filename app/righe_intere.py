@@ -30,19 +30,25 @@ _IN_FILA = re.compile(r"^(\s*+(?:[-–•·*]\s+)?\**[^:,;\n]{1,60}+:\**\s+)(\S.
 _E_ULTIMO = re.compile(r"\s+(e|ed|and|&|und|et|y)\s+(?=[^,;]+$)")
 _STACCA = re.compile(r"^\s*+[-=_*~#.·—–]{3,}\s*+$")   # una riga fatta solo di segni
 # Il seguito della riga di prima, anche quando non sta piu' in dentro: «(tel. 06 123)», un numero di telefono, un indirizzo di posta.
-_SEGUITO = re.compile(r"^\s*+(?:[(→↳]|->|=>|(?:tel|cell|cellulare|telefono|mob|mobile|phone|handy|fax|e-?mail|mail|t[eé]l[eé]phone|tel[eé]fono|m[oó]vil|telefone)\b\s?[.:]?\s|\+?\d[\d ./-]{6,}$|[^\s@]{1,60}@[^\s@]{1,60}$)", _I)
+_SEGUITO = re.compile(r"^\s*+(?:[(→↳]|->|=>|(?:tel|cell|cellulare|telefono|mob|mobile|phone|handy|fax|e-?mail|mail|t[eé]l[eé]phone|tel[eé]fono|m[oó]vil|telefone)\b\s?[.:]?\s|\+?\d[\d ./-]{6,}$|"
+                      r"[^\s@]{1,60}@[^\s@]{1,60}$)", _I)
 _SEGNO_DAVANTI = re.compile(rf"(\s*+(?:[-–•·*▪◦○●]\s++|\d{{1,3}}[.)]\s++{_NON_UN_MESE})?+)(.*)$", re.S | _I)
 _NUMERO_DAVANTI = re.compile(rf"(\s*+(?:\d{{1,3}}[.)]\s++{_NON_UN_MESE})?+)(.*)$", re.S | _I)
 _CIFRE = re.compile(r"\d{1,3}")
 _E_UN_ALTRO = re.compile(r"\s*+(?:[,;/&+]\s*+|(?:e|ed|and|und|et|y|o|oder|or|ou)\s++)([^\W\d_][^,;]*)")
 _INDIRIZZI = {"via", "viale", "piazza", "corso", "largo", "vicolo", "strada", "loc", "località", "rue", "calle", "avenida", "rua"}
 
-_UNITA = set("kg hg g gr mg grammi grammo etto etti chilo chili kilo kilos l lt lt. litro litri cl ml dl pz pezzo pezzi conf confezione confezioni pacco pacchi pacchetto pacchetti bottiglia bottiglie lattina lattine scatola scatole "
-             "scatoletta scatolette vasetto vasetti busta buste bustina bustine dozzina dozzine fetta fette mazzo mazzi rotolo rotoli cassa casse sacco sacchi barattolo barattoli euro eur € $ % x n nr no di d of de da circa ca a pcs pc piece "
-             "pieces bottle bottles can cans pack packs box boxes dozen liter liters litre litres pound pounds lb lbs oz stuck st flasche flaschen packung packungen dose dosen bouteille bouteilles paquet paquets boite boites botella botellas "
+_UNITA = set("kg hg g gr mg grammi grammo etto etti chilo chili kilo kilos l lt lt. litro litri cl ml dl pz pezzo pezzi conf confezione confezioni pacco pacchi pacchetto pacchetti bottiglia bottiglie "
+             "lattina lattine scatola scatole "
+             "scatoletta scatolette vasetto vasetti busta buste bustina bustine dozzina dozzine fetta fette mazzo mazzi rotolo rotoli cassa casse sacco sacchi barattolo barattoli euro eur € $ % x n nr no "
+             "di d of de da circa ca a pcs pc piece "
+             "pieces bottle bottles can cans pack packs box boxes dozen liter liters litre litres pound pounds lb lbs oz stuck st flasche flaschen packung packungen dose dosen bouteille bouteilles paquet "
+             "paquets boite boites botella botellas "
              "paquete paquetes caja cajas litros garrafa garrafas caixa caixas pacote pacotes gramos gramas cm mm m mt metri metro ore ora".split())
-_A_PAROLE = set("un uno una due tre quattro cinque sei sette otto nove dieci dodici mezzo mezza mezzi one two three four five six half ein eine zwei drei vier funf deux trois quatre cinq dos tres cuatro cinco dois quatro".split())
-_TITOLI_DI_CORTESIA = set("sig signor signora signorina dott dr dottor dottoressa dottssa ing avv geom rag arch prof professor professoressa don suor padre zio zia nonno nonna mr mrs ms miss herr frau mme sr sra senor senora".split())
+_A_PAROLE = set("un uno una due tre quattro cinque sei sette otto nove dieci dodici mezzo mezza mezzi one two three four five six half ein eine zwei drei vier funf deux trois quatre cinq dos tres cuatro "
+                "cinco dois quatro".split())
+_TITOLI_DI_CORTESIA = set("sig signor signora signorina dott dr dottor dottoressa dottssa ing avv geom rag arch prof professor professoressa don suor padre zio zia nonno nonna mr mrs ms miss herr frau mme "
+                          "sr sra senor senora".split())
 
 
 def _vuota(b) -> bool:
@@ -281,7 +287,8 @@ class _Carta:
             return bool(re.search(r'<w:pageBreakBefore(?:\s+w:val="(?:1|true|on)")?\s*/>', pezzo))
         for stile in set(re.findall(r'<text:[ph]\b[^<>]*\stext:style-name="([^"]*)"', pezzo)):
             come = re.search(rf'<style:style\b[^<>]*\sstyle:name="{re.escape(stile)}"[^<>]*>', self.x)
-            if come and (re.search(r'style:master-page-name="[^"]+"', come[0]) or not come[0].endswith("/>") and re.search(r'fo:break-(?:before|after)="(?:page|column)"', self.x[come.end():self.x.find("</style:style>", come.end())])):
+            if come and (re.search(r'style:master-page-name="[^"]+"', come[0]) or not come[0].endswith("/>") and re.search(r'fo:break-(?:before|after)="(?:page|'
+                r'column)"', self.x[come.end():self.x.find("</style:style>", come.end())])):
                 return True
         return False
 
@@ -578,9 +585,12 @@ def _a_cavallo(pezzo: str, tutto: str) -> str:
 
 
 # L'aspetto e le parole; tutto il resto sono cose che l'utente ci ha messo, e dopo devono esserci ancora tutte.
-_COMUNI = re.compile(r"(?:w:(?:p|r|t|tab|tabs|br|cr|pPr|rPr|proofErr|lastRenderedPageBreak|rStyle|rFonts|b|bCs|i|iCs|caps|smallCaps|strike|dstrike|outline|shadow|emboss|imprint|noProof|snapToGrid|vanish|webHidden|color|spacing|w|kern|position|sz|szCs|"
-                     r"highlight|u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath|pStyle|keepNext|keepLines|widowControl|numPr|numId|ilvl|suppressLineNumbers|pBdr|top|left|bottom|right|between|bar|suppressAutoHyphens|"
-                     r"kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpaceDE|autoSpaceDN|bidi|adjustRightInd|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle)|"
+_COMUNI = re.compile(r"(?:w:(?:p|r|t|tab|tabs|br|cr|pPr|rPr|proofErr|lastRenderedPageBreak|rStyle|rFonts|b|bCs|i|iCs|caps|smallCaps|strike|dstrike|outline|shadow|emboss|imprint|noProof|snapToGrid|vanish|"
+                     r"webHidden|color|spacing|w|kern|position|sz|szCs|"
+                     r"highlight|u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath|pStyle|keepNext|keepLines|widowControl|numPr|numId|ilvl|suppressLineNumbers|pBdr|top|"
+                     r"left|bottom|right|between|bar|suppressAutoHyphens|"
+                     r"kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpaceDE|autoSpaceDN|bidi|adjustRightInd|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|"
+                     r"textboxTightWrap|outlineLvl|divId|cnfStyle)|"
                      r"text:(?:p|h|span|s|tab|line-break|list|list-item|soft-page-break))$")
 
 
@@ -798,12 +808,17 @@ def _una(carta: _Carta, m: dict) -> str:
 
 # ------------------------------------------------------------------ in ordine
 
-_PER_DATA = re.compile(r"\b(?:dat[ae]|date[ns]?|datum|fechas?|cronologic\w*|chronolog\w*|cronolog\w*|giorn[oi]|days?|jours?|tage?|dias?|scadenz[ae]|calendario|recent\w*|recient\w*|vecchi\w*|antic[ao]|nuov\w*|old\w*|new\w*|latest|earliest|neu\w*|alt\w*(?=este)|plus ancien\w*)\b")
-_PER_NOME = re.compile(r"\b(?:nom[ei]|alfabet\w*|alphab\w*|names?|namen?|nombres?|noms?|az|za|a z|z a|dalla a alla z|dalla z alla a|lettera|letter|crescente|cresc|decresc\w*|asc\w*|desc\w*|contrari[oa]|rovescio|invers[oa]|reverse[d]?|si|true|1)\b")
-_AL_CONTRARIO = re.compile(r"\b(?:contrari[oa]|al_contr\w*|rovesci\w*|invers[oa]|invertit[oa]|decresc\w*|desc\w*|reverse[d]?|z a|za|z alla a|absteigend|umgekehrt|decroissant|ultim[ei] prima|(?<!meno )(?:recent[ei]|nuov[oaie]|recientes?|newest|latest|neueste\w*))\b")
+_PER_DATA = re.compile(r"\b(?:dat[ae]|date[ns]?|datum|fechas?|cronologic\w*|chronolog\w*|cronolog\w*|giorn[oi]|days?|jours?|tage?|dias?|scadenz[ae]|calendario|recent\w*|recient\w*|vecchi\w*|"
+                       r"antic[ao]|nuov\w*|old\w*|new\w*|latest|earliest|neu\w*|alt\w*(?=este)|plus ancien\w*)\b")
+_PER_NOME = re.compile(r"\b(?:nom[ei]|alfabet\w*|alphab\w*|names?|namen?|nombres?|noms?|az|za|a z|z a|dalla a alla z|dalla z alla a|lettera|letter|crescente|cresc|decresc\w*|asc\w*|desc\w*|"
+                       r"contrari[oa]|rovescio|invers[oa]|reverse[d]?|si|true|1)\b")
+_AL_CONTRARIO = re.compile(r"\b(?:contrari[oa]|al_contr\w*|rovesci\w*|invers[oa]|invertit[oa]|decresc\w*|desc\w*|reverse[d]?|z a|za|z alla a|absteigend|umgekehrt|decroissant|ultim[ei] prima|(?<!meno "
+                           r")(?:recent[ei]|nuov[oaie]|recientes?|newest|latest|neueste\w*))\b")
 _MESI = {n: k for k, nomi in enumerate((
-    "gennaio gen january jan januar janner janvier janv enero ene janeiro", "febbraio feb february februar fevrier fevr febrero fevereiro fev", "marzo mar march marz mrz mars marco", "aprile apr april avril avr abril abr",
-    "maggio mag may mai mayo maio", "giugno giu june jun juni juin junio junho", "luglio lug july jul juli juillet juil julio julho", "agosto ago august aug aout", "settembre sett set september sep sept septembre septiembre setembro",
+    "gennaio gen january jan januar janner janvier janv enero ene janeiro", "febbraio feb february februar fevrier fevr febrero fevereiro fev", "marzo mar march marz mrz mars "
+        "marco", "aprile apr april avril avr abril abr",
+    "maggio mag may mai mayo maio", "giugno giu june jun juni juin junio junho", "luglio lug july jul juli juillet juil julio julho", "agosto ago august aug aout", "settembre sett set september sep sept "
+        "septembre septiembre setembro",
     "ottobre ott october oct oktober okt octobre octubre outubro", "novembre nov november noviembre novembro", "dicembre dic december dec dezember dez decembre diciembre dezembro"), 1) for n in nomi.split()}
 _INGLESI = set("january february march april may june july august september october november december".split())
 _A_CIFRE = re.compile(r"(?<![\d/.,-])(?:(?P<aaaa>\d{4})[-/.](?P<mm>\d{1,2})[-/.](?P<gg>\d{1,2})|(?P<g>\d{1,2})(?P<s>[/.-])(?P<m>\d{1,2})(?:(?P=s)(?P<a>\d{4}|\d{2}))?)(?![\d/-]|[.,]\d)")
@@ -867,10 +882,13 @@ def _di_nome(testo: str) -> list[tuple]:
     return [(0, int(p), "") if k % 2 else (1, 0, p) for k, p in enumerate(re.split(r"(\d+)", _nudo(testo))) if p]
 
 
-_TESTATE = set("nome nomi cognome telefono cellulare email mail data ora articolo prodotto quantita prezzo importo descrizione note indirizzo citta voce totale name phone date item product quantity price amount description address "
+_TESTATE = set("nome nomi cognome telefono cellulare email mail data ora articolo prodotto quantita prezzo importo descrizione note indirizzo citta voce totale name phone date item product quantity price "
+               "amount description address "
                "datum telefon menge preis artikel nom prenom telephone prix quantite nombre fecha precio cantidad producto telefone preco quantidade".split())
-_PAROLE_DA_TITOLO = re.compile(r"\b(?:list[ae]|elenc[oh]i?|invitat[ie]|spesa|spese|cose|da fare|compiti|partecipanti|iscritt[ie]|present[ie]|assenti|squadr[ae]|grupp[oi]|rubrica|contatti|ingredienti|programma|turni|men[ue]|scadenze|appuntamenti|clienti|fornitori|"
-                               r"lists?|guests?|shopping|to ?do|tasks|team|contacts|ingredients|schedule|deadlines|liste|gaste|einkauf\w*|aufgaben|termine|zutaten|invites|courses|taches|rendez vous|invitados|compras?|tareas|citas|convidados|tarefas|ingredientes)\b")
+_PAROLE_DA_TITOLO = re.compile(r"\b(?:list[ae]|elenc[oh]i?|invitat[ie]|spesa|spese|cose|da fare|compiti|partecipanti|iscritt[ie]|present[ie]|assenti|squadr[ae]|grupp[oi]|rubrica|contatti|ingredienti|"
+                               r"programma|turni|men[ue]|scadenze|appuntamenti|clienti|fornitori|"
+                               r"lists?|guests?|shopping|to ?do|tasks|team|contacts|ingredients|schedule|deadlines|liste|gaste|einkauf\w*|aufgaben|termine|zutaten|invites|courses|taches|rendez vous|"
+                               r"invitados|compras?|tareas|citas|convidados|tarefas|ingredientes)\b")
 
 
 def _che_restano(carta: _Carta, voci: list[int], tutte: bool) -> list[int]:
@@ -1107,6 +1125,16 @@ def _in_un_elenco(carta: _Carta, i: int, sicuro: bool = False) -> bool:
     return corta(b.testo) and ((t := carta.di_chi(i)) >= 0 and carta.generi[t] != "capo" or not sicuro and bool(vicine) and all(corta(t) for t in vicine))
 
 
+def _in_riga(testo: str) -> tuple[str, list[str], str, str, str] | None:
+    """Come _fila, anche senza un titolo davanti: «pane, latte, uova». Non «pane e salame», e non «Rosa;333;via Po», che e' la riga di una tabella."""
+    if f := _fila(testo):
+        return f
+    davanti, resto = _SEGNO_DAVANTI.match(testo).groups()
+    if not re.search(r"[,;] ", resto) or re.search(r"[,;][^\s\d]", resto) or not (f := _fila("x: " + resto)) or any(len(n.split()) > 4 for n in f[1]):
+        return None
+    return (davanti, *f[1:])
+
+
 def togli(dati: bytes, nome: str, cerca: str) -> tuple[bytes, str] | None:
     """«Togli Rosa»: se e' una riga intera (o un nome in fila) se ne va la riga con le sue figlie, non resta il buco. -> (il file nuovo, la riga tolta), o None: sono parole in mezzo a una frase, e si tolgono e basta."""
     tipo = "." + nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
@@ -1116,13 +1144,21 @@ def togli(dati: bytes, nome: str, cerca: str) -> tuple[bytes, str] | None:
     carta, c = _apri(dati, nome, tipo), _nudo(cerca).split()
     righe = [i for i, b in enumerate(carta.b) if b.che != "riga" and not _vuota(b)]
     intere = [i for i in righe if _nudo(carta.b[i].testo).split() == c]
-    file = [(i, f, k) for i in righe if (f := _fila(carta.b[i].testo)) for k, n in enumerate(f[1]) if _nudo(n).split() == c]
+    in_fila = [(i, f, k, n) for i in righe if (f := _in_riga(carta.b[i].testo)) for k, n in enumerate(f[1])]
+    file = [(i, f, k) for i, f, k, n in in_fila if _nudo(n).split() == c]
+    if len(intere) + len({i for i, _f, _k in file}) > 1:   # togliendo le parole da tutte resterebbero dei trattini soli e delle virgole in fila
+        quali = sorted({*intere, *(i for i, _f, _k in file)})
+        raise Errore(f"«{cerca[:60]}» c'e' in {len(quali)} righe ({_elenca(carta, quali)}) e non so quale togliere: "
+                     + ("per una sola ripeti con «cerca» = tutta quella riga, insieme a quella sopra se sono uguali, scritte come sono li', e «testo» = come devono restare" if carta.tipo == "testo"
+                        else "chiedi all'utente quale, e toglila dal suo programma"))
+    if not intere and not file and (n := next((n for _i, _f, _k, n in in_fila if re.match(r"\s*[(–—-]", n[len(cerca):]) and _nudo(n[:len(cerca)]).split() == c), "")):   # «Rosa (capitana)»
+        raise Errore(f"«{cerca[:60]}» e' solo una parte di «{n}»: per toglierlo tutto ripeti con «cerca» = \"{n}\"")
     if not intere and not file and cerca[-1:] not in ":;,(":
         # «Togli il latte», e nella lista c'e' «- latte 2 litri»: se ne va la riga, non resta «- 2 litri».
         voci = {i: r for i in righe if (r := _resto(carta.b[i].testo, c)) and not _TOTALE.match(_spoglia(carta.b[i].testo)) and not _fila(carta.b[i].testo)}
         intere = [i for i, r in voci.items() if _e_quanto(r) and _in_un_elenco(carta, i)]
         voci = [i for i in voci if i not in intere and _in_un_elenco(carta, i, sicuro=True)]
-        file = [(i, f, k) for i in righe if (f := _fila(carta.b[i].testo)) for k, n in enumerate(f[1]) if (r := _resto(n, c)) and _e_quanto(r)]
+        file = [(i, f, k) for i, f, k, n in in_fila if (r := _resto(n, c)) and _e_quanto(r)]
         if len(intere) + len(file) > 1 or not intere and not file and voci:
             quali = [*intere, *(i for i, _f, _k in file)] or voci
             esempio = " ".join(_spoglia(carta.b[quali[0]].testo).split())[:80]
