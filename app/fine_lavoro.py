@@ -563,6 +563,12 @@ def _altro_posto(stato: dict, risposta: str) -> str:
     return per_ognuno.di_un_altro_posto(stato, estranei.intera(stato), risposta)
 
 
+def _nel_foglio(stato: dict, risposta: str) -> str:
+    """Sei curriculum letti, «un foglio con nome e telefono», e nel foglio due righe."""
+    from . import dentro_i_documenti, per_ognuno
+    return dentro_i_documenti.mancano(stato, estranei.intera(stato), per_ognuno.scritto(stato, dentro_i_documenti.E_UN_FOGLIO))
+
+
 def _cerca_ancora(stato: dict, risposta: str) -> str:
     """«Non l'ho trovato. Vuoi che cerchi nelle altre voci?»"""
     return non_trovato.cerca_ancora(stato, risposta, _dove_altro(stato))
@@ -573,7 +579,7 @@ def _non_detto(stato: dict, risposta: str) -> str:
     return non_trovato.non_detto(stato, estranei.chiesto(stato), risposta, _dove_altro(stato))
 
 
-_CONTROLLI = {"quella giusta": _quella_giusta, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"quella giusta": _quella_giusta, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
 
 
 _ANCHE_SE_CHIEDE = ("quella giusta", "in ordine", "era li'", "tutte", "cerca ancora")

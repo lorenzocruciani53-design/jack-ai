@@ -68,6 +68,7 @@ from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import ha_risposto  # che cosa hanno risposto davvero la pagina o il programma al pulsante finale
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
+from . import dentro_i_documenti  # «dai nomi non si capisce di chi sono»: la risposta sta scritta dentro ai file
 from . import che_colonna  # «Mezza pensione | 55 € | 63 €»: qual e' quella di alta stagione
 from . import quello_giusto  # «la bici 12»: mai la riga di un'altra, ne' un «Si'» a una finestra che parla di un'altra
 from . import quale_riga  # «la fattura 118»: il numero va cercato anche fra le righe che non si vedono, e mai scambiato con un'altra riga
@@ -5120,6 +5121,13 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             in_piu += altro
             if not altro and (no := nomi_da_esempio.contro_l_esempio(intera, a)):
                 return no
+        if azione == "rinomina" and (da_aprire := dentro_i_documenti.da_aprire_prima(stato, azione, a, estranei.intera(stato))):   # il nome nuovo sta scritto dentro, e quei file non li aveva aperti (25/12/2026)
+            letti = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "cartella": a.get("cartella"), "file": da_aprire}, attesa=60)
+            scritti = await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
+            if any(dentro_i_documenti.letto(stato, f) for f in da_aprire):
+                return "NON RINOMINATO ANCORA: il nome nuovo sta scritto dentro ai file, e questi non li avevi letti. Li ho aperti io:\n\n" + scritti + "\n\nAdesso rifai «rinomina» coi nomi giusti, per tutti."
+        if azione == "rinomina" and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato))):
+            return no
         firma = json.dumps([azione, a.get("file"), a.get("cartella"), a.get("in")], ensure_ascii=False, default=str)
         if firma not in stato.setdefault("file_riguardati", set()):  # rifatta uguale passa: ci ha pensato
             stato["file_riguardati"].add(firma)
@@ -5141,9 +5149,12 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if esito.get("documenti"):
             return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")})
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
-        if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or ""))):
+        if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or "")) or await _aperti_da_me(stato, pc, str(esito.get("testo") or ""))):
             return f"{pc['nome']}: {esito['testo']}{divisi}"
-        return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)) if esito.get("dati") else (
+        if esito.get("dati"):
+            dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
+            return uno
+        return (
             f"{pc['nome']}: {esito.get('testo') or 'niente.'}" + (f"\n({primo[:300]})" if primo.startswith("Sono ") else nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or da_un_file.tutti_insieme(str(esito.get("testo") or ""))))
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
@@ -5181,6 +5192,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
     fine_lavoro.messi(stato, azione, a, esito)
     in_ordine.segna(stato, azione, a, esito)
+    dentro_i_documenti.rinominati(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
@@ -5280,6 +5292,21 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     return in_ordine.sotto_l_elenco(stato, chiesto, testo, testi)
 
 
+async def _aperti_da_me(stato: dict, pc: dict, testo: str) -> str:
+    """Sotto l'elenco di una cartella, quando la risposta sta scritta dentro ai file: li apre l'app, tutti insieme. Un'AI ne apriva due su sei e si fermava (25/12/2026)."""
+    chiesto = estranei.intera(stato)
+    if in_ordine.vuole(chiesto) or not dentro_i_documenti.serve(chiesto):
+        return ""
+    cartella, file = nomi_da_esempio.nell_elenco(testo)
+    quali = dentro_i_documenti.quali(chiesto, cartella, file, da_un_file.di_tutti(cartella)) if cartella else []
+    if not quali or all(dentro_i_documenti.letto(stato, f) for f in quali):
+        return ""
+    esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": cartella, "file": quali}, attesa=60)
+    if not esito.get("documenti"):
+        return ""
+    return "\n\nLI HO GIA' APERTI IO, non rileggerli: ecco che cosa c'e' scritto dentro.\n" + await _leggi_documenti(stato, esito, {})
+
+
 async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
     """«Leggi le ricevute»: tutte in una volta sola. Uno per volta, cinque foglietti erano sei domande all'AI (25/12/2026)."""
     tutti = [d for d in esito["documenti"] if isinstance(d, dict) and d.get("dati")][:12]
@@ -5288,7 +5315,11 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
         pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), spazio)).replace(estranei.RICORDA, "").strip())
     no = [str(x)[:300] for x in esito.get("non_letti") or []]
-    return (f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + estranei.RICORDA
+    for pezzo in pezzi:
+        dentro_i_documenti.segna(stato, pezzo)
+    chiesto = estranei.intera(stato)
+    return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
+            + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti]))).rstrip("\n") + estranei.RICORDA
 
 
 async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insieme_agli_altri: int = 0) -> str:

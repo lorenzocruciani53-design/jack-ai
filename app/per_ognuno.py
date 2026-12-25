@@ -392,7 +392,7 @@ def _senza_chiave(nome: str) -> str:
     return corto if len(corto) >= 3 else piatto
 
 
-def scritto(stato: dict) -> str:
+def scritto(stato: dict, solo=None) -> str:
     """L'ultima cosa scritta coi suoi strumenti (un file, una tabella, un campo lungo): quello che vedra' l'utente sta li', piu' che nella risposta."""
     for m in reversed((stato.get("messages") or [])[-80:]):
         for c in reversed((m.get("tool_calls") if isinstance(m, dict) else None) or []):
@@ -404,7 +404,7 @@ def scritto(stato: dict) -> str:
             except (ValueError, RecursionError):
                 continue
             testo = "\n".join(_testi(a)) if isinstance(a, dict) else ""
-            if len(testo) >= 40:
+            if len(testo) >= 40 and (solo is None or solo(f["name"], a)):
                 return testo[:60_000]
     return ""
 

@@ -1,0 +1,217 @@
+"""«Dai nomi dei file non si capisce di chi sono: rinominali con cognome e nome, e fammi un foglio coi telefoni» (25/12/2026).
+
+Provando Jack con un'AI vera: sei curriculum, ne ha aperti due e si e' fermato li'. Gli altri quattro sono diventati «Curriculum_documento.pdf», nel foglio c'erano due righe su sei, e la lettera e'
+andata a chi non poteva cominciare per primo. Quando la risposta sta scritta DENTRO ai file:
+- i documenti di quella cartella li apre l'app, tutti insieme, appena Jack ne guarda l'elenco;
+- un file non prende un nome che dentro non c'e' scritto (o che sta scritto in un altro);
+- nel foglio ci devono essere tutti;
+- «chi puo' cominciare prima di tutti»: le date trovate dentro sono gia' in ordine.
+Solo regole, in sei lingue. Sta sul server: vale per ogni computer."""
+from __future__ import annotations
+
+import json
+import re
+
+from . import nomi_da_esempio
+from .quale_riga import liscio
+
+QUANTI, _TESTO, _SI = 12, 6000, re.IGNORECASE
+_CAMPI = (r"(?:cognom\w*|nom[ei]\b|nominativ\w*|telefon\w*|cellular\w*|numer[oi]\b|mail\b|e-mail\b|email\b|indirizz\w*|dat[ae]\b|scadenz\w*|import[oi]\b|prezz\w*|total[ei]\b|quant\w*|allergi\w*|intestatari\w*|fornitor\w*|mittent\w*|titol[oi]\b|"
+          r"surnames?\b|names?\b|phones?\b|numbers?\b|address\w*|dates?\b|amounts?\b|prices?\b|totals?\b|titles?\b|suppliers?\b|nachname\w*|namen?\b|datum\b|beträge?\b|betrag\b|preise?\b|summen?\b|lieferant\w*|"
+          r"noms?\b|prénoms?\b|adresses?\b|téléphone\w*|montants?\b|prix\b|titres?\b|apellid\w*|nombres?\b|teléfono\w*|direcci\w*|fechas?\b|importes?\b|precios?\b|títulos?\b|sobrenom\w*|endereç\w*|valor\w*|preços?\b)")
+_COL = r"(?:con|col|coi|with|by|mit|nach|avec|par|com|por)"
+_DA_DENTRO = re.compile(rf"\b(?:rinomin|dai loro nom|dagli un nome|rename|umbenenn|benenn|renomm|renombr|renome)\w*\b[^.\n]{{0,60}}\b{_COL}\b[^.\n]{{0,30}}\b{_CAMPI}", _SI)
+_NON_SI_CAPISCE = re.compile(r"\bnon (?:si )?(?:capisc|ved|cap)\w* (?:di chi|che cosa|cosa|cos['’]|niente|quale|a chi)|\bnom[ei]\b[^.\n]{0,40}\bnon (?:si capisce|dic\w+|vogliono dire)|\b(?:can['’]?t|cannot) tell\b|"
+                             r"\bnicht (?:zu )?(?:erkenn|seh|ersichtlich)\w*|\bon (?:ne )?(?:sait|comprend|voit) pas\b|\bno se (?:sabe|entiende|ve)\b|\bn[ãa]o (?:d[áa] para saber|se (?:sabe|entende|percebe))\b", _SI)
+_LEGGERE = re.compile(r"\b(?:legg(?:i|ili|ile|ere|erli|erle|imi|iti|ete)|guarda(?:ci)? dentro|c['’](?:è|e['’]?|era) scritt\w*|scritt[oiae] (?:dentro|nei|nelle|nel|nella)|riassum\w+|riassunt\w+|confront\w+|read\b|what (?:it|they) sa(?:ys|y)|"
+                      r"summari[sz]e|compare|lies\b|lesen|zusammenfass\w*|vergleich\w*|lire\b|lisez|résum\w+|comparez?|leer\b|léel\w+|resum\w+|compara\w*|ler\b|leia)", _SI)
+_TABELLA = re.compile(rf"\b(?:foglio|tabell\w*|elenco|lista|riepilog\w*|schema|spreadsheet|table|list|sheet|summary|tabelle|liste|übersicht|tableau|récapitulatif|hoja|tabla|lista|resumen|planilha|tabela)\b[^.\n]{{0,50}}\b{_COL}\b[^.\n]{{0,60}}\b{_CAMPI}", _SI)
+_QUANTO = re.compile(r"\b(?:quanto|quanti|quante|totale|somma\w*|how much|how many|total|sum|wie ?viel\w*|summe|combien|somme|cu[áa]nt\w*|suma|soma)\b", _SI)
+_CARTE = re.compile(r"\b(?:bollett\w*|fattur\w*|ricevut\w*|scontrin\w*|bust[ae] paga|preventiv\w*|boll[ae]\b|contratt\w*|modul[oi]\b|curricul\w*|cv\b|receipts?|invoices?|bills?|contracts?|forms?|rechnung\w*|quittung\w*|verträge?|factur\w*|reçus?|contrats?|"
+                    r"recib\w*|contrat\w*|fatur\w*)", _SI)
+_TUTTI = re.compile(r"\b(?:tutt[iae]|ognun[oa]|ogni|ciascun\w*|all|each|every(?:one)?|alle[nr]?|jede[nrms]?|tous|toutes|chaque|chacun\w*|todos|todas|cada)\b", _SI)
+_CIFRE = dict(zip("due tre quattro cinque sei sette otto nove dieci undici dodici".split(), range(2, 13))) | dict(zip("two three four five six seven eight nine ten eleven twelve".split(), range(2, 13))) | dict(
+    zip("zwei drei vier fünf sechs sieben acht neun zehn elf zwölf".split(), range(2, 13))) | dict(zip("deux trois quatre cinq six sept huit neuf dix onze douze".split(), range(2, 13))) | dict(
+    zip("dos tres cuatro cinco seis siete ocho nueve diez once doce".split(), range(2, 13)))
+_PRIMA_O_DOPO = re.compile(r"\b(?:prima di tutt[iae]|per prim[oaie]|prima possibile|al pi[uù] presto|pi[uù] (?:vicin|vecchi|recent|nuov|antic|lontan)\w*|scad\w+ (?:per )?prim[ao]|(?:l['’])?ultim[oaie]|soonest|earliest|latest|oldest|newest|most recent|first|"
+                           r"(?:am )?frühest\w*|spätest\w*|neuest\w*|ältest\w*|zuerst|l[ea] plus (?:tôt|récente?|ancienne?|proche)|en premier|cuanto antes|m[áa]s (?:reciente|antigu\w*|pronto|cercan\w*)|primero|mais (?:cedo|recente|antig\w*|próxim\w*)|primeiro)\b", _SI)
+_SUBITO = re.compile(r"\b(?:subito|immediata(?:mente)?|immediately|right away|sofort|immédiat\w*|tout de suite|inmediat\w*|imediat\w*)\b", _SI)
+_LEGGIBILI = ("txt", "md", "rtf", "doc", "docx", "docm", "odt", "pdf", "csv", "xls", "xlsx", "xlsm", "ods", "html", "htm", "eml")
+_UN_LETTO = re.compile(r"^«([^»\n]{1,300}\.\w{1,5})»(?: \[[^\n]{0,300}\])?\n", re.MULTILINE)
+_CODE = re.compile(r"\n\n(?:\(Testo scritto da altri|NON letti \d)")
+
+
+def serve(chiesto) -> bool:
+    """La risposta sta scritta dentro ai file: dai nomi non si puo' sapere."""
+    c = str(chiesto or "")[:6000]
+    return bool(rinomina_da_dentro(c) or _NON_SI_CAPISCE.search(c) or _LEGGERE.search(c) or _TABELLA.search(c) or _QUANTO.search(c) and _CARTE.search(c))
+
+
+def rinomina_da_dentro(chiesto) -> bool:
+    c = str(chiesto or "")[:6000]
+    return bool(_DA_DENTRO.search(c)) and not nomi_da_esempio.esempio(c)
+
+
+def quali(chiesto, cartella: str, file: list[str], di_tutti: bool) -> list[str]:
+    """I documenti da aprire. Sul Desktop o nei Download, dove c'e' di tutto, solo quelli che si chiamano come una parola della richiesta («le quattro bolle»)."""
+    doc = [f for f in file if f.rpartition(".")[2].lower() in _LEGGIBILI]
+    if di_tutti:
+        radici = {p[:5] if len(p) > 5 else p[:4] for p in re.findall(r"[^\W\d_]{4,}", liscio(str(chiesto or "")[:6000]))} - {"file", "deskt", "downl", "docum", "carte", "excel", "word", "fogli", "compu"}
+        doc = [f for f in doc if any(p.startswith(r) for p in re.findall(r"[^\W\d_]{4,}", liscio(f)) for r in radici)]
+    return doc if 2 <= len(doc) <= QUANTI else []
+
+
+# ---- quello che c'e' scritto dentro, tenuto a mente
+
+def segna(stato: dict, risultato) -> None:
+    """Ogni documento letto, col suo testo: «Desktop/Curriculum/io.txt» -> che cosa c'era scritto."""
+    if not isinstance(risultato, str) or "»" not in risultato[:60_000]:
+        return
+    trovati = list(_UN_LETTO.finditer(risultato[:400_000]))
+    letti = stato.setdefault("documenti_letti", {})
+    for n, m in enumerate(trovati):
+        testo = risultato[m.end():trovati[n + 1].start() if n + 1 < len(trovati) else len(risultato)]
+        letti[m[1]] = _CODE.split(testo)[0].strip()[:_TESTO]
+    while len(letti) > 60:
+        letti.pop(next(iter(letti)))
+
+
+def rinominati(stato: dict, azione: str, esito) -> None:
+    """«io.txt» adesso si chiama «Rossi Carla.txt»: e' lo stesso documento, non uno in piu'."""
+    letti = stato.get("documenti_letti")
+    if not letti or azione != "rinomina" or not isinstance(esito, dict) or not int(esito.get("quanti") or 0):
+        return
+    for prima, dopo in re.findall(r"«([^»\n]{1,200})» → «([^»\n]{1,200})»", str(esito.get("testo") or "")[:20_000]):
+        for dove in [d for d in letti if re.split(r"[\\/]", d)[-1] == prima]:
+            letti[dove[:len(dove) - len(prima)] + dopo] = letti.pop(dove)
+
+
+def letto(stato: dict, nome: str) -> bool:
+    return _di(stato, nome) is not None
+
+
+def di_questi(stato: dict, dove: list[str]) -> dict[str, str]:
+    return {d: t for d, t in (stato.get("documenti_letti") or {}).items() if d in dove}
+
+
+def E_UN_FOGLIO(nome: str, a: dict) -> bool:
+    """La chiamata che scrive un foglio, o un elenco in un file: non la lettera."""
+    return nome == "crea_file" and str(a.get("formato") or "").lower() in ("excel", "xlsx", "csv", "foglio") or nome == "pc_file_cambia" and bool(re.search(r"\.(?:csv|xlsx?|txt)\b", str(a.get("file") or ""), _SI))
+
+
+def _di(stato: dict, nome: str) -> str | None:
+    corto = re.split(r"[\\/]", str(nome))[-1].strip().lower()
+    return next((t for d, t in reversed((stato.get("documenti_letti") or {}).items()) if re.split(r"[\\/]", d)[-1].strip().lower() == corto), None)
+
+
+def in_ordine_di_data(chiesto, testi: dict[str, str]) -> str:
+    """«Chi puo' cominciare prima di tutti», «quella che scade prima»: le date trovate, dalla prima all'ultima, con la loro riga."""
+    if len(testi) < 2 or not _PRIMA_O_DOPO.search(str(chiesto or "")[:6000]):
+        return ""
+    trovate = []
+    for dove, testo in list(testi.items())[:QUANTI]:
+        nome = re.split(r"[\\/]", dove)[-1]
+        for riga in [r.strip() for r in testo.splitlines() if 0 < len(r.strip()) <= 200][:120]:
+            if data := nomi_da_esempio._data(riga):
+                if 1 <= data[2][1] <= 12 and data[2][2]:
+                    trovate.append((data[2], nome, riga))
+            elif _SUBITO.search(riga):
+                trovate.append(((0, 0, 0), nome, riga))
+    if len({n for _d, n, _r in trovate}) < 2 or len(trovate) > 40:
+        return ""
+    return "\nLe date scritte li' dentro, dalla prima all'ultima (guarda quale riguarda la domanda):" + "".join(
+        f"\n- {'subito' if not a else f'{g:02d}/{m:02d}/{a}'}: «{nome}», «{riga[:110]}»" for (a, m, g), nome, riga in sorted(trovate))
+
+
+# ---- il nome nuovo sta scritto dentro
+
+def _parole(nome: str) -> list[str]:
+    corto = re.split(r"[\\/]", str(nome))[-1]
+    return [p for p in re.findall(r"[^\W\d_]{3,}", liscio(re.sub(r"\.\w{1,5}$", "", corto))) if p not in ("curriculum", "vitae", "del", "della", "con", "the", "and")]
+
+
+def da_aprire_prima(stato: dict, azione: str, a: dict, chiesto) -> list[str]:
+    """I file a cui sta per dare un nome che sta scritto dentro, e che non ha ancora letto."""
+    if azione != "rinomina" or not isinstance(a.get("nomi"), list) or not rinomina_da_dentro(chiesto):
+        return []
+    file = [str(f) for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+    return [f for f in file if f.rpartition(".")[2].lower() in _LEGGIBILI and _di(stato, f) is None][:QUANTI]
+
+
+def nomi_non_suoi(stato: dict, azione: str, a: dict, chiesto) -> str:
+    """«io.txt» -> «Rossi Carla.txt», e dentro a io.txt Carla Rossi non c'e'. Rifatto uguale passa."""
+    if azione != "rinomina" or not isinstance(a.get("nomi"), list) or not rinomina_da_dentro(chiesto):
+        return ""
+    file = [str(f) for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+    if len(file) != len(a["nomi"]):
+        return ""
+    storti = []
+    for f, nuovo in zip(file, a["nomi"]):
+        testo, parole = _di(stato, f), [p for p in _parole(str(nuovo)) if p not in _parole(f)]
+        if not testo or not parole and _parole(f):
+            if testo and liscio(re.split(r"[\\/]", f)[-1]) != liscio(str(nuovo)) and _parole(str(nuovo)) and not any(p in liscio(testo) for p in _parole(str(nuovo))):
+                storti.append((f, str(nuovo), testo))
+            continue
+        dentro = liscio(testo)
+        if parole and sum(p in dentro for p in parole) * 2 <= len(parole) - (len(parole) == 1):
+            storti.append((f, str(nuovo), testo))
+    chiave = json.dumps([[f, n] for f, n, _t in storti], ensure_ascii=False)
+    if not storti or chiave in stato.setdefault("nomi_ripensati", set()):
+        return ""
+    stato["nomi_ripensati"].add(chiave)
+    return ("NON RINOMINATO: il nome nuovo sta scritto dentro al file, e questi li' dentro non ci sono.\n"
+            + "\n".join(f"- «{re.split(r'[\\/]', f)[-1]}» → «{n}»? Dentro c'e' scritto: «{' / '.join([r.strip() for r in t.splitlines() if r.strip()][:4])[:260]}»" for f, n, t in storti[:QUANTI])
+            + "\nRifai «rinomina» con i nomi giusti, uno per ogni file, nello stesso ordine.")
+
+
+# ---- nel foglio ci sono tutti?
+
+def _segni(testo: str, altri: list[str]) -> tuple[set[str], set[str]]:
+    """Quello che ha solo lui: i numeri lunghi (telefono, codice) e i nomi propri che negli altri non ci sono."""
+    numeri = {re.sub(r"\D", "", n) for n in re.findall(r"\d[\d ./-]{5,18}\d", testo)}
+    nomi = {liscio(p) for p in re.findall(r"\b[A-ZÀ-Ý][\wà-ÿ'’]{2,}\b", testo)}
+    tutti = " ".join(altri)
+    cifre = re.sub(r"\D", "", tutti)
+    return {n for n in numeri if len(n) >= 7 and n not in cifre}, {n for n in nomi if not re.search(rf"(?<!\w){re.escape(n)}(?!\w)", liscio(tutti))}
+
+
+def _senza_riassunti(insieme: list) -> list:
+    """L'elenco che nomina gia' tutti gli altri non e' uno di loro («elenco gita.xlsx» in mezzo ai moduli)."""
+    nomi = {d: {liscio(p) for p in re.findall(r"\b[A-ZÀ-Ý][\wà-ÿ'’]{2,}\b", "\n".join([r for r in t.splitlines() if r.strip()][:5]))} for d, t in insieme}
+    piatti = {d: liscio(t) for d, t in insieme}
+    comuni = {n for ns in nomi.values() for n in ns if sum(n in altri for altri in nomi.values()) > max(2, len(insieme) // 2)}   # «Alunno», «Telefono»: ci sono in tutti
+    nomi = {d: ns - comuni for d, ns in nomi.items()}
+    return [(d, t) for d, t in insieme if sum(d != e and len(nomi[e]) >= 2 and sum(n in piatti[d] for n in nomi[e]) >= max(2, len(nomi[e]) * 0.6) for e in nomi) < 2]
+
+
+def mancano(stato: dict, chiesto, scritto: str) -> str:
+    """Letti sei documenti, «fammi un foglio con tutti», e nel foglio ce ne sono due. "" = ci sono, o non si puo' sapere."""
+    letti = {}
+    for dove, testo in (stato.get("documenti_letti") or {}).items():
+        letti.setdefault(re.split(r"[\\/]", dove)[-1].lower(), (dove, testo))
+    per_cartella: dict[str, list] = {}
+    for dove, testo in letti.values():
+        if testo:
+            per_cartella.setdefault(re.sub(r"[\\/][^\\/]*$", "", dove), []).append((dove, testo))
+    c = str(chiesto or "")[:6000]
+    insieme = _senza_riassunti(list({t: (d, t) for d, t in max(per_cartella.values(), key=len, default=[])}.values()))   # lo stesso documento letto due volte conta una volta
+    if not 3 <= len(insieme) <= QUANTI or not isinstance(scritto, str) or len(scritto) < 20 or not _TABELLA.search(c):
+        return ""
+    if not _TUTTI.search(c) and not any(_CIFRE.get(p) == len(insieme) or p == str(len(insieme)) for p in re.findall(r"\w+", c.lower())):
+        return ""
+    piatto, cifre, fuori, visti = liscio(scritto), re.sub(r"\D", "", scritto), [], 0
+    for dove, testo in insieme:
+        numeri, nomi = _segni(testo, [t for d, t in insieme if d != dove])
+        if not numeri and not nomi:
+            continue
+        in_testa = liscio("\n".join([r for r in testo.splitlines() if r.strip()][:5]))
+        trovati = [n for n in sorted(nomi)[:80] if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", piatto)]
+        if any(n in cifre for n in numeri) or len(trovati) >= 2 or any(n in in_testa for n in trovati):
+            visti += 1
+        else:
+            fuori.append((dove, testo))
+    if not fuori or not visti:   # se non ce n'e' nessuno, il foglio parla d'altro
+        return ""
+    return (f"In quello che hai scritto {'mancano' if len(fuori) > 1 else 'manca'} {', '.join(f'«{re.split(chr(91) + chr(92) * 2 + chr(47) + chr(93), d)[-1]}»' for d, _t in fuori)}: i documenti letti sono {len(insieme)}, e ci vogliono tutti. "
+            "Rifai il foglio con una riga per ognuno. Dentro a quelli che mancano c'e' scritto:\n"
+            + "\n".join(f"- «{re.split(r'[\\/]', d)[-1]}»: {' / '.join([r.strip() for r in t.splitlines() if r.strip()][:7])[:420]}" for d, t in fuori[:8]) + "\nPoi rispondi.")

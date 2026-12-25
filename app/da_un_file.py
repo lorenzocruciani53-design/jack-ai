@@ -326,6 +326,11 @@ def trovato_uno(testo: str, detto: dict) -> str:
     return m[1] if m and _nome_di_file(m[1]) and "SCRITTO DENTRO" not in testo else ""
 
 
+def di_tutti(cartella) -> bool:
+    """Il Desktop, i Documenti, i Download: li' dentro c'e' di tutto."""
+    return bool(_DI_TUTTI.fullmatch(str(cartella or "").strip()[:300]))
+
+
 def tutti_insieme(testo: str) -> str:
     """Sotto l'elenco di una cartella con pochi documenti, la chiamata che li legge tutti: uno per volta erano nove domande, e a meta' si fermava (25/12/2026)."""
     dove, nomi_ = re.match(r"([^\n]+?) \([^\n]*\): ", testo), re.findall(r"(?m)^- ([^\n]+?) — ", testo)
