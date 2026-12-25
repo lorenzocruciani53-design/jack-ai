@@ -44,6 +44,7 @@ from . import progetti_soli  # il progetto di cui si parla si ricontrolla da sol
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
+from . import posta_pronta  # «manda una mail» senza la posta collegata: pronta, col tasto che la apre nella sua
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
 from . import tabelle_scritte  # la tabella di un Excel scritta come testo, o coi nomi sbagliati: si capisce lo stesso
 from . import documento_di_prima  # «Sì, riassumi i numeri»: il foglio appena fatto si rilegge, i numeri non si inventano
@@ -3018,7 +3019,9 @@ async def chat_completion(
         if nel_team.testo:   # dati del Team: solo a chi non addestra coi testi, come promette la privacy. Vale gia' dalla prima chiamata, non solo dopo uno strumento
             _RISERVATO.set(True)
     # Il bilancio o la busta paga allegati in chat da chi ha un Team: stessa promessa dei dati scritti nelle schede, anche per i messaggi dopo.
-    carte = domanda is not None and isinstance(user_message, str) and team_conti.carte_riservate(username, user_message)
+    # Una foto (o un PDF scansionato, che si guarda come foto) non si puo' leggere prima di mandarla: da chi e' in un Team vale sempre (25/12/2026).
+    carte = (domanda is not None and isinstance(user_message, str) and team_conti.carte_riservate(username, user_message)
+             or bool((image_data_url or video_frames) and username) and await asyncio.to_thread(team_conti.nel_team, username))
     if carte:
         _RISERVATO.set(True)
     puo_cercare = puo_cercare and not any(azienda)
@@ -3271,7 +3274,12 @@ async def chat_completion(
         # Chi ha un piano: la foto la guarda Claude (prima sempre il modello gratuito, anche per chi paga).
         data = await _chiama_claude(messages, None, veloce=True) if _claude_veloce_per_chi_paga() else None
         if data is None:
-            data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
+            try:
+                data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
+            except AIRouterError:
+                if not carte:
+                    raise
+                return {"reply": team_conti.FOTO_PIU_TARDI, "passi": [], "fonti": [], "azioni": [], "riservato": True}   # piuttosto che darla a chi conserva i dati
         msg = data["choices"][0]["message"]
         content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
         # Qui non ci sono strumenti: nessuna azione puo' essere stata fatta. Ma «ho pagato io la cena», letto nella foto di una chat,
@@ -3279,7 +3287,7 @@ async def chat_completion(
         content = correggi_identita(content if _solo_da_leggere(chiesto, chieste) else _togli_azioni_finte(
             {"fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima,
              "solo_testo": testo_in_chat.solo_testo(chiesto, history)}, content))
-        return {"reply": vicinanza.coi_numeri(content, vicino, prefs, chiesto), "passi": [], "fonti": [], "azioni": []}
+        return {"reply": vicinanza.coi_numeri(content, vicino, prefs, chiesto), "passi": [], "fonti": [], "azioni": [], **({"riservato": True} if carte else {})}
 
     model = scegli_modello(chiesto)
     # In chat solo le novita' della domanda; su un PC e in Jack Code anche quelle sui PC e su Code (le regole per
@@ -3481,6 +3489,12 @@ async def chat_completion(
         # senza chiederlo. Le azioni le fa Jack nella chat, con le conferme e le ricevute.
         tools = [t for t in tools if _SOLO_GUARDA.match(t["function"]["name"])
                  and t["function"]["name"] not in ("ripasso", "naviga") and not t["function"]["name"].startswith("mostra_")]
+    # «Manda una mail a…» senza la posta collegata: la trova pronta, col tasto che la apre nella sua (posta_pronta.py).
+    senza_posta = normale and in_chat and not (nel_team.suo and nel_team.scrive) and not any(t["function"]["name"] == "posta_scrivi" for t in tools) and posta_pronta.chiede(chiesto)
+    if senza_posta and (pronta := posta_pronta.dettata(chiesto)):
+        if sta_male:
+            sta_male.cancel()
+        return {"reply": pronta, "passi": [], "fonti": [], "azioni": []}
     history = compatta_storia(history)
     messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
                 {"role": "user", "content": user_message + certi if certi else user_message}]
@@ -3496,6 +3510,8 @@ async def chat_completion(
         if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
         if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
+            if senza_posta and not dillo:
+                stampo = posta_pronta.forma()
             _FORMA.set((messages[-1]["content"], stampo))
     elif vocale:
         _FORMA.set((messages[-1]["content"], formato.A_VOCE))

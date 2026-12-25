@@ -60,6 +60,14 @@ def senza_doppioni(gia: list[dict], nuove: list[dict]) -> list[dict]:
 _CARTE = re.compile(r"(?i)\bbilancio\b|\bconto economico\b|\bstato patrimoniale\b|\bestratto conto\b|\bbust[ae] paga\b|\bcedolin[oi]\b|\bfattur[ae]\b|\bF24\b|\bpartita iva\b|\bP\.? ?IVA\b|\bsaldo contabile\b|\bdichiarazione dei redditi\b|\bstipendi\w*\b")
 
 
+FOTO_PIU_TARDI = ("Questa foto adesso non riesco a guardarla. Sei in un Team, quindi le foto le mando solo a chi non conserva i dati, e in questo momento è tutto occupato. "
+                  "Riprova più tardi, oppure scrivimi qui i numeri: ci lavoro subito.")
+
+
+def nel_team(username: str) -> bool:
+    return bool(username) and bool(team.attivo(team.di(username)))
+
+
 def carte_riservate(username: str, testo: str) -> bool:
     """Un allegato coi conti dell'azienda, mandato da chi e' in un Team."""
     return bool(username and _CARTE.search(testo[:60_000]) and team.attivo(team.di(username)))
