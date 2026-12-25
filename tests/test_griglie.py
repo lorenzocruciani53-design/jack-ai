@@ -231,6 +231,11 @@ quasi = Tabella(3000, colonne=("Data", "Cliente"), scritto=lambda i, c: (giorni(
 e2, = apri(quasi)
 trovate, tutto = griglie.cerca(e2, giorni(1500))
 ok("una colonna quasi in ordine: si trovano anche le uguali che non stanno accanto", sorted(i for _t, i in trovate) == [1502, 1504], (trovate, tutto))
+for passo in (2, 3, 4, 10):      # la seconda fattura di quel giorno sta poche righe piu' in la' (a 40 righe non la trova ancora)
+    mossa = Tabella(3000, colonne=("Data", "Cliente"), scritto=lambda i, c: (giorni(1500 if i == 1500 + passo else i), f"Cliente {i}")[c])
+    e2, = apri(mossa)
+    trovate, tutto = griglie.cerca(e2, giorni(1500))
+    ok(f"la seconda uguale sta {passo} righe piu' in la': si dicono tutte e due", sorted(i for _t, i in trovate) == [1500, 1500 + passo], (trovate, tutto))
 fila = Tabella(3000, colonne=("Data", "Cliente"), scritto=lambda i, c: (giorni(i // 3), f"Cliente {i}")[c])
 e2, = apri(fila)
 fila.chieste = 0
