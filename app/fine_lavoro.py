@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, pc_pagina, pronti_documenti, pronti_file, quale_riga, quando_detto, requisiti, somme
+from . import azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, pronti_documenti, pronti_file, quale_riga, quando_detto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -91,6 +91,8 @@ def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
         stato.pop("premuto_e_non_letto", None)
     elif nome == "pc_browser_clicca" and not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
         stato["premuto_e_non_letto"] = voluto
+    if nome in _CLICCA and not testo.startswith(_NON_ANDATA):
+        non_trovato.premuto(stato, pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or ""))))
     if nome in _CLICCA and not testo.startswith(_NON_ANDATA) and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
         stato.pop("senza_conferma", None)
         if no := _rifiuto(testo):
@@ -411,7 +413,7 @@ def _dove_altro(stato: dict) -> str:
         return f"Nella finestra che hai davanti ci sono schede che non hai mai aperto: {', '.join(f'«{s}»' for s in schede[:10])}. " + chiudi.format("pc_clicca_elemento col suo nome")
     if len(stato.get("pagine_viste") or ()) == 1 and (altre := _non_guardate(stato)):
         return f"Del sito hai guardato solo la prima pagina, e ce ne sono altre: {', '.join(f'«{n}»' for n in altre[:10])}. " + chiudi.format("pc_browser_clicca col suo nome")
-    return ""
+    return non_trovato.mai_aperti(stato)
 
 
 def _quando(stato: dict, risposta: str) -> str:
@@ -425,8 +427,8 @@ def _quando(stato: dict, risposta: str) -> str:
 
 
 def _altra_scheda(stato: dict, risposta: str) -> str:
-    """«Non lo trovo», e della finestra ha guardato una scheda sola: quello che cerca l'utente puo' stare in un'altra (24/12/2026)."""
-    if not (_NON_LO_VEDE.search(risposta) or _mai_vista(stato)) or stato.get("programma_che_manca") or stato.get("concluso") or not elenco_visto.schede_chiuse(stato):
+    """«Non lo trovo», e della finestra ha guardato una scheda sola: quello che cerca l'utente puo' stare in un'altra (24/12/2026), o dietro un menu che non ha mai aperto (25/12/2026)."""
+    if not (_NON_LO_VEDE.search(risposta) or _mai_vista(stato)) or stato.get("programma_che_manca") or stato.get("concluso") or not (elenco_visto.schede_chiuse(stato) or non_trovato.mai_aperti(stato)):
         return ""
     return f"{_dove_altro(stato)} Di' che non c'e' solo dopo averci guardato."
 
@@ -528,15 +530,35 @@ def _bastano(stato: dict, risposta: str) -> str:
     return f"Hai risposto il contrario di quello che dicono i numeri. Il confronto esatto e': «{frase}» Rispondi quello, nella lingua dell'utente."
 
 
-_CONTROLLI = {"mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+def _era_li(stato: dict, risposta: str) -> str:
+    """«La bici 12 non compare nell'elenco», e ce l'ha davanti."""
+    return non_trovato.era_li(stato, estranei.chiesto(stato), risposta)
+
+
+def _cerca_ancora(stato: dict, risposta: str) -> str:
+    """«Non l'ho trovato. Vuoi che cerchi nelle altre voci?»"""
+    return non_trovato.cerca_ancora(stato, risposta, _dove_altro(stato))
+
+
+def _non_detto(stato: dict, risposta: str) -> str:
+    """Gli hanno chiesto per che ora, e nella risposta un'ora non c'e'."""
+    return non_trovato.non_detto(stato, estranei.chiesto(stato), risposta, _dove_altro(stato))
+
+
+_CONTROLLI = {"era li'": _era_li, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+
+
+_ANCHE_SE_CHIEDE = ("era li'", "cerca ancora")
 
 
 def manca(stato: dict, risposta) -> str:
     """Che cosa manca, detto a Jack, prima che risponda. "" = puo' rispondere."""
-    if not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or not isinstance(risposta, str) or azioni_pc.domanda_vera(risposta):
+    if not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or not isinstance(risposta, str):
         return ""
-    detti = stato.setdefault("rimandato", [])
+    detti, chiede = stato.setdefault("rimandato", []), azioni_pc.domanda_vera(risposta)
     for quale, controllo in _CONTROLLI.items():
+        if chiede and quale not in _ANCHE_SE_CHIEDE:   # «Quale Marco?»: aspetta lui. «La bici 12 non c'e': vuoi cercarne un'altra?», con la bici 12 li' davanti, no
+            continue
         if quale not in detti and len(detti) < MASSIMO and (nota := controllo(stato, risposta)):
             detti.append(quale)
             return _CONTROLLO + nota + " L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato."

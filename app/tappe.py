@@ -291,7 +291,7 @@ def etichetta(stato: dict) -> str:
 
 # Quello che in una tappa si e' visto, provato e rimandato indietro vale per quella: alla prossima si ricomincia. Restano i testi letti, la finestra davanti, le cose private, i permessi e quello che l'utente vede.
 _DELLA_TAPPA = ("rimandato", "spinta_annuncio", "spinta_mandato", "spinta_meta", "spinta_fatto", "spinta_guarda", "controllo_finale", "rinnegato", "da_premere", "mosso_dopo", "numeri_chiesti", "taglie_chieste", "prezzo_di",
-                "premuto_e_non_letto", "rifiutato", "senza_conferma", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "gia_visti", "riposa", "stessi_errori",
+                "premuto_e_non_letto", "rifiutato", "senza_conferma", "premuti", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "gia_visti", "riposa", "stessi_errori",
                 "righe_chieste", "quando_letti", "ricontrollati", "toccati_pc", "prima_questo", "ancora_uguale", "domanda_lecita", "programma_che_manca", "programma_che_manca_detto", "non_c_era", "salvalo_da_li", "nota_giri_finiti", "bastano", "parole_cambiate",
                 "taglia_manca", "manca", "cosa_manca", "ricerche_fatte", "rispondi_ora", "detto_no", "gia_cosi", "letture", "risulta_pagato", "tappa_a_vuoto", "tappa_lunga")
 _LEGGE_BENE = re.compile(r"^(?:pc_file_leggi|pc_leggi_schermo|pc_browser_leggi|pc_finestra_leggi|leggi_file|leggi_pagina_web|pc_comando|esegui_comando)$")   # questi danno il testo; un elenco di pulsanti invecchia subito
