@@ -98,7 +98,7 @@ CATALOGO: dict[str, dict] = {
     "dropbox": {"nome": "Dropbox", "tipo": "mcp", "url": "https://mcp.dropbox.com/mcp", "chiavi": "DROPBOX", "sigla": "Db", "colore": "#0061FE",
                 "parametri": {"token_access_type": "offline"},  # se no il collegamento dura 4 ore
                 "descr": "File e cartelle di Dropbox"},
-    "canva": {"nome": "Canva", "tipo": "mcp", "url": "https://mcp.canva.com/mcp", "chiavi": "CANVA", "sigla": "C", "colore": "#7D2AE8",
+    "canva": {"nome": "Canva", "tipo": "mcp", "url": "https://api.canva.com/connect/v1/mcp", "chiavi": "CANVA", "sigla": "C", "colore": "#7D2AE8",
               "descr": "I tuoi progetti grafici"},
     "airtable": {"nome": "Airtable", "tipo": "mcp", "url": "https://mcp.airtable.com/mcp", "sigla": "A", "colore": "#18BFFF",
                  "descr": "Basi di dati e tabelle"},
