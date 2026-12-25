@@ -19,9 +19,13 @@ def ver(vero, nome, extra=""):
     print("OK  " if vero else "FAIL", nome, "" if vero else f"  -> {extra}")
 
 
-def chiama(argomenti: dict) -> tuple[str, bytes]:
+def nuovo() -> dict:
+    return {"messages": [], "username": "prova.formule", "prefs": {}, "user_message": "fammi un file", "media": [], "passi": [], "fonti": [], "nomi_attivi": {"crea_file"}}
+
+
+def chiama(argomenti: dict, stato: dict | None = None) -> tuple[str, bytes]:
     """Lo strumento come lo chiama un'AI: (che cosa le risponde, il file)."""
-    stato = {"messages": [], "username": "prova.formule", "prefs": {}, "user_message": "fammi un file", "media": [], "passi": [], "fonti": [], "nomi_attivi": {"crea_file"}}
+    stato = stato or nuovo()
     asyncio.run(ai_router._esegui_chiamata(stato, {"id": "c1", "function": {"name": "crea_file", "arguments": json.dumps({"formato": "excel", "titolo": "Conti", **argomenti})}}))
     return stato["messages"][-1]["content"], media.ottieni_media(stato["media"][0].rsplit("/", 1)[-1])[1] if stato["media"] else b""
 
@@ -73,6 +77,18 @@ ver("Totale ===" not in risposta and "B5" not in risposta, "dei testi e di quell
 risposta, dati = chiama({"tabella": con("=B2*C2")})
 ver("ATTENZIONE" not in risposta and libro(dati, True).active["D2"].value == 7.5, "tutto giusto: niente da dire", risposta)
 
+s = nuovo()
+chiama({"tabella": con("=B2+*3")}, s)
+chiama({"tabella": con("=B2*3")}, s)
+ver(len(s["media"]) == 1 and libro(media.ottieni_media(s["media"][0].rsplit("/", 1)[-1])[1]).active["D2"].value == "=B2*3", "rifatto con la formula giusta: resta un file solo, quello buono", s["media"])
+s = nuovo()
+chiama({"tabella": con("=B2+*3")}, s)
+chiama({"titolo": "Altri conti", "tabella": con("=B2*3")}, s)
+ver(len(s["media"]) == 2, "un altro file non porta via il primo", s["media"])
+chiama({"tabella": con("=B2*3")}, s)
+chiama({"tabella": con("=B2*4")}, s)
+ver(len(s["media"]) == 3, "e quelli giusti restano tutti", s["media"])
+
 # ================================================================== testi che cominciano con «=»
 for v in ("= vedi sotto", "=== Totale ===", "=", "==", "=== fine", "=> da pagare", "== Entrate ==", "= da definire con il cliente", "=="):
     x, tipo, _v, guai = nel_file(con(v), "D2")
@@ -98,6 +114,11 @@ x, tipo, _v, guai = nel_file([["Cosa", "Prezzo netto", "Prezzo lordo", "x"], ["a
 ver(tipo == "s" and guai, "due colonne che si chiamano quasi cosi': non si tira a indovinare", (x, guai))
 x, _t, n, guai = nel_file(con('="Quantita\' di "&Prodotto'), "D2")
 ver(n == "Quantita' di Pane", "quello fra virgolette resta com'e'", (x, n, guai))
+
+TITOLO = [["Preventivo Verdolini"], [], ["Voce", "Prezzo", "Quantità", "Totale"], ["Vaso", 12, 2, "=Prezzo*Quantità"], ["Terra", 5, 3, "=Prezzo*Quantità"], ["Totale", "", "", "=SOMMA(Totale)"]]
+ver([nel_file(TITOLO, d)[0] for d in ("D4", "D5", "D6")] == ["=B4*C4", "=B5*C5", "=SUM(D4:D5)"] and nel_file(TITOLO, "D6")[2] == 39, "col titolo sopra ai nomi delle colonne", [nel_file(TITOLO, d) for d in ("D4", "D5", "D6")])
+x, _t, n, guai = nel_file([["Zona", "Q1", "Q2", "Q3", "Q4", "Anno"], ["Nord", 1, 2, 3, 4, "=Q1+Q2+Q3+Q4"], ["Sud", 1, 1, 1, 1, "=SOMMA(Q1:Q4)"]], "F2")
+ver(x == "=B2+C2+D2+E2" and n == 10, "«Q1» qui e' una colonna, non la casella Q1", (x, n, guai))
 
 # ---- i totali
 for v, giusta in (("=SOMMA(Totale)", "=SUM(D2:D4)"), ("=SOMMA([Totale])", "=SUM(D2:D4)"), ("=SOMMA(D2:D5)", "=SUM(D2:D4)"), ("=SOMMA(D2:D4", "=SUM(D2:D4)"), ("=SOMMA(D2:D4))", "=SUM(D2:D4)"), ("=SOMMA(D:D)", ""), ("=SUM(D2;D3;D4)", "=SUM(D2,D3,D4)"), ("=SOMMA(D2:D5", "=SUM(D2:D4)")):
@@ -130,6 +151,11 @@ for v, giusta in (("=OGGI()", "=TODAY()"), ("=B2*C2", "=B2*C2"), ("=SOMMA(B2:B4)
                   ("=CONTA.SE(A2:A4;\"Pane\")", '=COUNTIF(A2:A4,"Pane")'), ("=CERCA.VERT(A2;A2:C4;2;FALSO)", "=VLOOKUP(A2,A2:C4,2,FALSE)"), ("=B2>2", "=B2>2"), ("=DATA(2027;1;6)", "=DATE(2027,1,6)")):
     x, tipo, _v, guai = nel_file(con(v), "D2")
     ver((x, tipo) == (giusta, "f") and not guai, f"«{v}» come prima", (x, tipo, guai))
+
+x, tipo, n, guai = nel_file([[1, 2, "=A1+B1"], [3, 4, "=A2+B2"], [5, 6, "=C1+C2"]], "C1")
+ver((x, tipo, n) == ("=A1+B1", "f", 3) and not guai, "senza i nomi delle colonne, una formula nella prima riga", (x, n, guai))
+x, tipo, n, guai = nel_file([["Lista"], ["=A1&\" della spesa\""]], "A2")
+ver(n == "Lista della spesa", "una colonna sola", (x, n, guai))
 
 # ================================================================== piu' fogli
 FOGLI = [{"nome": "Gennaio", "righe": [["Voce", "Euro"], ["Luce", 80], ["Gas", 60], ["Totale", "=SOMMA(B2:B3)"]]}, {"nome": "Spese dell'auto", "righe": [["Voce", "Euro"], ["Benzina", 50]]},

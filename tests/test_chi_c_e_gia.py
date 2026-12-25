@@ -178,6 +178,18 @@ for nome, righe in (("coi numeri dell'AI", persone()), ("coi numeri vuoti", pers
     ver(g[:8] == SOCI and [x[:2] for x in g[8:]] == NUOVE and not domande, f"{nome}: solo le quattro nuove, con le tessere 46, 47, 48 e 49", (r, g[8:]))
     ver("Longo Fabio (riga 6)" in r.replace("Fabio Longo", "Longo Fabio") and "Riva Lucia (riga 7)" in r and "46, 47, 48, 49" in r and "rimaste com'erano" in r, "e lo dice: chi c'era gia', e che numeri ha messo", r)
 club()
+r = usa(stato(CHIESTO), file="Documenti/soci.xlsx", che="compila", righe=persone())
+g = griglia(soci)
+ver(g[:8] == SOCI and [x[:2] for x in g[8:]] == NUOVE, "l'AI dice «compila»: sono righe nuove lo stesso, e chi c'era resta com'era", (r, g))
+for testo in ("Compila la colonna Telefono di soci.xlsx nei Documenti, dove c'è già scritto lascialo com'è", "Aggiungi i telefoni che mancano a soci.xlsx nei Documenti; chi ce l'ha già lascialo com'è"):
+    club([*SOCI[:5], [40, "Longo Fabio", D(1977, 8, 5), None], *SOCI[6:]])
+    r = usa(stato(testo), file="Documenti/soci.xlsx", che="compila", righe=[{"Cognome e nome": "Longo Fabio", "Telefono": "333 5550399"}])
+    g = griglia(soci)
+    ver(len(g) == 8 and g[5][3] == "333 5550399", f"«{testo[:44]}»: qui si riempie, non si aggiunge", (r, g))
+club()
+r = usa(stato("Metti Testa Bruno in soci.xlsx nei Documenti"), file="Documenti/soci.xlsx", che="compila", righe=[{"Cognome e nome": "Testa Bruno", "Telefono": "333 5550320"}])
+ver(griglia(soci) == SOCI and "non trovo «Testa Bruno»" in r and "«che»: «aggiungi»" in r, "chi non c'e' non si puo' riempire: si dice come aggiungerlo", r)
+club()
 r = usa(stato("Aggiungi quelle persone al foglio soci.xlsx nei Documenti, chi c'è già saltalo"), file="Documenti/soci.xlsx", che="aggiungi", righe=persone())
 ver([x[:2] for x in griglia(soci)[8:]] == NUOVE, "anche senza dirlo: i numeri dell'AI erano in fila, e saltando chi c'era non restano buchi", (r, griglia(soci)[8:]))
 club()
@@ -224,6 +236,10 @@ VISITE = [["Paziente", "Giorno", "Ora"], ["Verdolini Marta", "lunedì", "9:00"],
 nuovo(DOC / "visite.xlsx", {"Foglio1": VISITE})
 r = usa(stato("Aggiungi a visite.xlsx nei Documenti Bassi Carla giovedì alle 12"), file="Documenti/visite.xlsx", che="aggiungi", righe=[{"Paziente": "Bassi Carla", "Giorno": "giovedì", "Ora": "12:00"}])
 ver(griglia(DOC / "visite.xlsx")[4:] == [["Bassi Carla", "giovedì", "12:00"]], "lo stesso paziente un altro giorno: e' un'altra visita", (r, griglia(DOC / "visite.xlsx")))
+for testo in ("Aggiungi Bassi Carla a visite.xlsx nei Documenti, viene giovedì, ora alle 12", "Da giovedì Bassi Carla viene alle 12, adesso è il giorno 3: aggiungila a visite.xlsx nei Documenti"):
+    nuovo(DOC / "visite.xlsx", {"Foglio1": VISITE})
+    r = usa(stato(testo), file="Documenti/visite.xlsx", che="aggiungi", righe=[{"Paziente": "Bassi Carla", "Giorno": "giovedì", "Ora": "12:00"}])
+    ver(griglia(DOC / "visite.xlsx") == [*VISITE, ["Bassi Carla", "giovedì", "12:00"]], f"«{testo[:50]}»: una riga in piu', e la visita di prima resta", (r, griglia(DOC / "visite.xlsx")))
 
 # ---- il codice al posto del nome
 nuovo(DOC / "ordine.xlsx", {"Ordine": [["Codice", "Articolo", "Prezzo"], ["A101", "Caffè in grani", 12], ["A115", "Zucchero", 1.2], ["B204", "Acqua naturale", 0.8]]})

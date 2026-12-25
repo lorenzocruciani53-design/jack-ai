@@ -3450,14 +3450,15 @@ def _formula_detta(v) -> bool:
 # ---- le formule di un file che nasce adesso (documenti._excel, 25/12/2026): «=B2+*3», «=SOMMA(B2:B5» o «=== Totale ===» scritte come formule, ed Excel all'apertura diceva «contenuto illeggibile»
 class _Nascente:
     """Un foglio che ancora non c'e': i nomi delle colonne, e fin dove arrivano i dati. Basta per mettere le caselle al posto dei nomi."""
-    oggetto, testa, prima, c1, totali = None, 1, 2, 1, {}
+    oggetto, c1, totali = None, 1, {}
 
-    def __init__(self, nomi, ultima: int, corto: bool = False):
+    def __init__(self, nomi, ultima: int, testa: int = 1, corto: bool = False):
+        self.testa, self.prima = testa, testa + 1
         self.nomi = {i: re.sub(r"(?<=[aeiouAEIOU])['’](?!\w)", "", str(n or "").strip()) for i, n in enumerate(nomi, 1)}
-        self.c2, self.fine, self.ultima, self.dati = max(1, len(self.nomi)), ultima, ultima, range(2, ultima + 1)
+        self.c2, self.fine, self.ultima, self.dati = max(1, len(self.nomi)), ultima, ultima, range(self.prima, ultima + 1)
         if not corto:   # «Prezzo unitario (€)» nella formula e' «Prezzo unitario»; «Prezzo (netto)» e «Prezzo (lordo)» restano quelli interi
             corti = [" ".join(re.sub(r"\([^()]*\)|[€$£%]", " ", n).split()) for n in self.nomi.values()]
-            self.corta = _Nascente([n if [q.lower() for q in corti].count(n.lower()) == 1 else "" for n in corti], ultima, True)
+            self.corta = _Nascente([n if [q.lower() for q in corti].count(n.lower()) == 1 else "" for n in corti], ultima, testa, True)
 
     def colonne(self) -> list[str]:
         return [n for n in self.nomi.values() if n]
@@ -3483,9 +3484,9 @@ def _con_la_parentesi(v: str) -> str:
     return v.rstrip() + ")" * len(aperte) if dentro.strip() and len(segni) <= (0 if funzione else 1) else ""
 
 
-def formula_nuova(detta: str, nomi, r: int, c: int, ultima: int, fogli=()) -> str:
+def formula_nuova(detta: str, nomi, r: int, c: int, ultima: int, fogli=(), testa: int = 1) -> str:
     """La formula com'e' giusta per la casella (r, c) di un foglio che nasce adesso: le caselle al posto dei nomi delle colonne («=Prezzo*Quantita'»), la parentesi che manca. Errore = perche' non sta in piedi."""
-    t, perche = _Nascente(nomi, ultima), ""
+    t, perche = _Nascente(nomi, ultima, testa), ""
 
     def fuori(v: str, che) -> str:   # quello che sta fra virgolette resta com'e'
         return '"'.join(che(x) if i % 2 == 0 else x for i, x in enumerate(v.split('"')))
@@ -3926,7 +3927,7 @@ def _compila(L: _Lavoro) -> None:
             volute[posto] = v
     nuove, gia = _da_compilare(L, volute, bool(a.get("solo_vuote")))
     if not nuove:
-        raise GiaCosi(_perche_niente(t, gia, non_trovate, ambigue))
+        raise GiaCosi(_perche_niente(t, gia, non_trovate, ambigue) + (". Se sono righe nuove da mettere, la stessa chiamata con «che»: «aggiungi»" if non_trovate and not ambigue and all("quale" not in v and len(v) > 1 for v in voci) else ""))
     righe = L.righe = sorted({r for r, _c in nuove})
     L.come_e = lambda: [_in_parole(f, t, r, list(nuove)) for r in righe[:_ELENCO]]
     L.prima, erano = L.come_e(), {(r, c): f.si_legge(r, c) for r, c in nuove}

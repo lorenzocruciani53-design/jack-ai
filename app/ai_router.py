@@ -7610,6 +7610,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
                 argomenti.get("fogli"), argomenti.get("tabella"), guai := [])
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
+            if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale := f"{tipo} {argomenti.get('titolo')}", None)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
+                stato["media"].remove(era)
+            if guai:
+                da_rifare[quale] = stato["media"][-1]
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
                      "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati) + tolto + documenti.formule_da_dire(guai))
         except ValueError as exc:

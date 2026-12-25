@@ -133,8 +133,16 @@ _LASCIALO = re.compile(r"\blasci(?:a|al[oaie]|are|arl[oaie]|ali)\b|\bsalt(?:a|al
                         r"\brest(?:a|ano|ino|i)\b|\brimang\w{1,4}\b|\b(?:skip|leave|ignore|keep)\b|\b(?:don't|do not|without|no|avoid)\s{1,3}(?:any\s)?(?:touch|chang|add|duplicat)|\bunchanged\b", _I)
 _SOLO_NUOVI = re.compile(r"\bsol(?:o|tanto)\s{1,3}(?:(?:chi|quell[eia]|i|gli|le|la|l[oa])\s{1,3})?(?:(?:che\s)?(?:manca\w{0,3}|non (?:c'|ci ))|nuov[ieao]\b)|\bonly\s{1,3}(?:the\s)?(?:missing|new)\b", _I)
 _AGGIORNA = re.compile(r"\b(?:aggiorn|corregg|modific|sostitu|rincar|ribass)\w{1,9}\b|\bcambi(?:a|al[oaie]|am[ei]|are|arl[oaie]|at[oaie]|o|ano)\b|\b(?:alza|abbassa|aumenta|sconta|porta|imposta)(?:l[oaie]|mi|re)?\b|\bl[oaie]\s{1,3}facci(?:o|amo)\b|\bpass(?:a|ano|iamo)\s{1,3}(?:a|da)\b|"
-                       r"\bcost(?:a|ano|er[aà]|eranno)\b|\b(?:adesso|ora|d'ora in poi|da (?:oggi|domani|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))\s[^.;!?\n]{0,80}\d|"
+                       r"\bcost(?:a|ano|er[aà]|eranno)\b|"
                        r"\bnuov[oaie]\s{1,3}(?:numer|telefon|prezz|indirizz|e?-?mail|import|recapit|cellular|tariff)|\b(?:updat|chang|correct|replac|rais|lower)(?:e|es|ed|ing)?\b|\bnow\s{1,3}costs?\b|\b(?:aktualisier|[äa]nder|actualiz|atualiz|modifi)\w{0,5}\b", _I)
+
+
+_DA_ADESSO = re.compile(r"\b(?:adesso|ora|d'ora in poi|da (?:oggi|domani|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))\s[^.;!?\n]{0,80}\d", _I)   # «adesso il taglio 19 euro»; ma «aggiungi Rossi, ora alle 15» e' una riga nuova
+_UNA_IN_PIU = re.compile(r"\b(?:aggiung|inseri|accod|prenot|add\b|insert|append)", _I)
+
+
+def _aggiorna(f: str) -> bool:
+    return bool(_AGGIORNA.search(f) or _DA_ADESSO.search(f) and not _UNA_IN_PIU.search(f))
 
 
 def _pezzi(chiesto) -> list[str]:
@@ -144,9 +152,18 @@ def _pezzi(chiesto) -> list[str]:
 def chi_c_e_gia(chiesto) -> str:
     """Che cosa vuole per chi nel foglio c'e' gia': «lascia» (resta com'e'), «aggiorna» (si cambiano le sue caselle), "" = non l'ha detto."""
     pezzi = _pezzi(chiesto)
-    if any(_SOLO_NUOVI.search(f) or _GIA_LI.search(f) and _LASCIALO.search(f) and not _AGGIORNA.search(re.sub(r"(?i)\b(?:non|senza|don't|do not|without)\s+(?:\w+\s+)?\w+", " ", f)) for f in pezzi):
+    if any(_SOLO_NUOVI.search(f) or _GIA_LI.search(f) and _LASCIALO.search(f) and not _aggiorna(re.sub(r"(?i)\b(?:non|senza|don't|do not|without)\s+(?:\w+\s+)?\w+", " ", f)) for f in pezzi):
         return "lascia"
-    return "aggiorna" if any(_AGGIORNA.search(f) for f in pezzi) else ""
+    return "aggiorna" if any(map(_aggiorna, pezzi)) else ""
+
+
+_RIGHE_NUOVE = re.compile(r"\b(?:aggiung|inseri|metti|registr|segna|annot|add|insert|append)\w{0,6}\s{1,3}(?:[^\W\d_]{1,12}\s{1,3}){0,4}?(?:person[ae]|client[ie]|soc[ie]\w?|iscritt[ioea]|contatt[oi]|nominativ[oi]|rig(?:a|he)|voc[ei]|prodott[oi]|articol[oi]|ospit[ei]|alunn[oiae]|student[ei]|pazient[ei]|"
+                          r"fornitor[ei]|dipendent[ei]|volontar[io]\w?|partecipant[ei]|invitat[oi]|people|persons?|clients?|customers?|members?|rows?|entries|contacts?|guests?|students?)\b", _I)
+
+
+def righe_nuove(chiesto) -> bool:
+    """«Aggiungi quelle persone al foglio», «chi c'e' gia' lascialo com'e'»: righe nuove, non caselle da riempire in quelle che ci sono."""
+    return chi_c_e_gia(chiesto) == "lascia" and any(_RIGHE_NUOVE.search(f) for f in _pezzi(chiesto))
 
 
 _COSA_IN_FILA = r"(?:numer[oi](?:\s(?:di|della|del)\s[^\W\d_]{3,20})?|n\.|tesser[ae]|codic[ei]|fattur[ae]|ricevut[ae]|protocoll[oi]|matricol[ae]|pratic[ah]e?|progressiv[oi]|numbers?|card numbers?|ids?|nummern?|num[ée]ros?|n[uú]meros?)"
@@ -233,6 +250,8 @@ def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     a["che"] = che_cosa({**argomenti, **a})
     if a["che"] in ("aggiungi", "compila") and "righe" in a:
         a["righe"] = _insieme(a["righe"])
+    if a["che"] == "compila" and isinstance(a.get("righe"), list) and all(isinstance(r, dict) and len(r) > 1 and not any(str(k).strip().lower() == "quale" for k in r) for r in a["righe"]) and righe_nuove(chiesto):   # «compila» cambierebbe chi c'e' gia', e i nuovi non ci entrerebbero
+        a["che"] = "aggiungi"
     if a["che"] == "aggiungi":
         a.update({k: v for k, v in (("chi_c_e", chi_c_e_gia(chiesto)), ("in_fila", in_fila(chiesto))) if v})
     if a["che"] == "scrivi" and "valore" not in a and isinstance(a.get("righe"), list):   # tante caselle insieme: e' l'altra
