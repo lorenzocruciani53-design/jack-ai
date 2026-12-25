@@ -41,6 +41,7 @@ from starlette.testclient import TestClient  # noqa: E402
 
 import pilota  # noqa: E402
 from app import auth, config, controllo_avvio, gestione, main, preferenze, push, users  # noqa: E402
+push._SENZA_ACCESSO_FINO_AL = time.time() + 86400   # il termine vero e' il 1/2/2027: da quel giorno la prova sarebbe caduta da sola
 
 assert not config.SUPABASE_URL and not config.DATI_LOCALI, "mai i dati veri"
 ko = fatti = 0

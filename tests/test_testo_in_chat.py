@@ -235,8 +235,13 @@ def col_sito(domanda, poi):
         return asyncio.run(ai_router.chat_completion([], domanda, username="siti", conv_id_corrente=cid))["reply"]
     finally:
         ai_router._chiama_con_riserve, opere.strumento = vera, vero
-post = "Sabato 9 gennaio apriamo la porta del nostro negozio di fiori: vi aspettiamo in via Roma 12, il primo mazzo lo regaliamo noi."
-r = col_sito("post instagram per l'apertura del mio negozio di fiori, sabato 9 gennaio in via Roma 12, primo mazzo in regalo", post)
+# Un sabato vero, fra una settimana o due: con una data scritta qui, passata quella Jack la correggeva e la prova cadeva.
+from datetime import date, timedelta  # noqa: E402
+from app.premesse import MESI  # noqa: E402
+_sabato = date.today() + timedelta(days=(5 - date.today().weekday()) % 7 + 7)
+_sabato = f"abato {_sabato.day} {MESI[_sabato.month - 1]}"
+post = f"S{_sabato} apriamo la porta del nostro negozio di fiori: vi aspettiamo in via Roma 12, il primo mazzo lo regaliamo noi."
+r = col_sito(f"post instagram per l'apertura del mio negozio di fiori, s{_sabato} in via Roma 12, primo mazzo in regalo", post)
 chk("se l'AI prepara un sito a chi voleva un post, non parte: scrive il post", not preparati and r.startswith(post) and "parole da copiare" in dette[0], (preparati, r, dette))
 r = col_sito("fammi il volantino per la sagra della castagna", "Ecco tre bozze, gratis. Quale ti piace?")
 chk("un volantino invece si prepara", len(preparati) == 1, (preparati, r))

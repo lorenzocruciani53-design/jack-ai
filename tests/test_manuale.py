@@ -120,6 +120,17 @@ with tempfile.TemporaryDirectory() as cartella:
 # --- Le voci vere sono scritte bene, e si trovano in fretta.
 giro = subprocess.run([sys.executable, str(RADICE / "scripts" / "manuale.py"), "controlla"], capture_output=True, text=True, encoding="utf-8")
 ok(giro.returncode == 0, "le voci vere sono a posto" + ("" if giro.returncode == 0 else ": " + giro.stdout[-400:]))
+# Fra tre anni quasi tutte le voci con una scadenza sono passate: Jack non le usa, e non e' un errore. Per chi ne sta scrivendo una si'.
+import contextlib  # noqa: E402
+import importlib.util  # noqa: E402
+import io  # noqa: E402
+_spec = importlib.util.spec_from_file_location("manuale_da_riga", RADICE / "scripts" / "manuale.py")
+riga = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(riga)
+riga.date = type("Fra3Anni", (riga.date,), {"today": classmethod(lambda c: c(2029, 12, 25))})
+with contextlib.redirect_stdout(io.StringIO()) as detto:
+    tutte, una = riga.controlla([]), riga.controlla(["uffici"])
+ok(tutte == 0 and "voci scadute" in detto.getvalue() and una == 1 and "«fino» e' gia' passato" in detto.getvalue(), "una voce scaduta non fa cadere le prove di tutti, ma chi la scrive lo sa")
 m._carica()
 for f in ("cos'è l'ISEE", "che cos'è il TFR?"):
     ok(any("ISEE" in v["nome"] or "TFR" in v["nome"] for _, v in m.scelte(f)[1]), f"«{f}»: ne parlano in tante, sceglie l'AI svelta")
