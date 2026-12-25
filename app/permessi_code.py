@@ -86,6 +86,9 @@ _PERICOLOSI = [
     r"\bwget\b[^&|;]*--post-file\b", r"\binvoke-(webrequest|restmethod)\b[^&|;]*-infile\b", r"\b(iwr|irm)\b[^&|;]*-infile\b",
     r"\b(scp|sftp|ftp|rsync|nc|ncat|netcat|tftp)(\.exe)?\s", r"\bsend-mailmessage\b", r"\bstart-bitstransfer\b",
 ]
+# Subito dopo il nome del comando: uno spazio, la fine, un segno che separa, o cio' che il terminale di Windows ci lascia
+# attaccare («cd..», «dir/s»). Con un altro segno, o un pezzo di nome in piu', quello che parte e' un'altra cosa.
+_FINE_NOME = r"(?=$|[\s.:,;<>|&\\]|/[a-z?]{1,2}(?:$|[\s:/]))"
 # Comandi di programmazione comuni che restano nella cartella della sessione: in Auto si fanno da soli.
 # Tutto cio' che non e' qui (ne' lettura) in Auto si chiede.
 _SICURI = re.compile(
@@ -96,36 +99,62 @@ _SICURI = re.compile(
     r"node\s+[\w.\\/-]+\.(c|m)?js\b|deno\s+(run|test)\b|bun\s+(run|test|install)\b|"
     r"(npm|pnpm|yarn)\s+(install|i|ci|add|test|t|run|start|init|build|exec)\b|"
     r"npx\s+(?:(?:-y|--yes)\s+)?(tsc|eslint|prettier|vite|jest|vitest|mocha|ts-node|tsx|create-[\w-]+)\b|tsc\b|"
-    r"(javac|java|kotlinc|scalac)\s|go\s+(run|build|test|mod|vet|fmt)\b|cargo\s+(build|run|test|check|fmt|clippy|new|init|add)\b|"
+    r"(javac|java|kotlinc|scalac)\b(?=\s)|go\s+(run|build|test|mod|vet|fmt)\b|cargo\s+(build|run|test|check|fmt|clippy|new|init|add)\b|"
     r"dotnet\s+(build|run|test|new|restore|add)\b|(gcc|g\+\+|clang|clang\+\+|cc|make|cmake|mvn|gradle|gradlew)\b|"
-    r"(mkdir|md|touch|new-item|ni|copy|cp|copy-item|move|mv|move-item|ren|rename|rename-item|echo)\b)",
+    r"(mkdir|md|touch|new-item|ni|copy|cp|copy-item|move|mv|move-item|ren|rename|rename-item|echo)\b)(?![-=+(\[{}\"'^*?$~%!#])",
     re.IGNORECASE,
 )
 # Solo leggere: in ogni modalita' si fa da solo.
 _LETTURA = re.compile(
     r"^\s*(dir|ls|type|cat|more|head|tail|echo|where|which|whoami|hostname|ver|systeminfo|tasklist|ipconfig|"
-    r"ping|tree|cd|pwd|date\s*/t|time\s*/t|findstr|grep|find|wc|get-childitem|gci|get-content|gc|get-process|gps|"
+    r"ping|tree|cd|pwd|(?:date|time)\s*/t\s*$|findstr|grep|find|wc|get-childitem|gci|get-content|gc|get-process|gps|"
     r"get-date|get-location|test-path|get-item|get-command|get-service|get-computerinfo|"
-    r"git\s+(status|log|diff|show|branch|remote|rev-parse|ls-files|blame)|"
+    r"git\s+(status|log|diff(?:-tree|-index|-files)?|show(?:-ref|-branch)?|branch|remote|rev-parse|ls-files|blame)|"
     r"(python|python3|py|node|npm|pip|pip3|java|javac|go|cargo|rustc|dotnet|php|ruby|gcc|g\+\+)\s+(-V|--version|version)\s*$|"
     r"(node|npm|go|cargo|rustc|php|gcc|g\+\+)\s+-v\s*$|"
-    r"(pip|pip3)\s+(list|show|freeze)|npm\s+(ls|list|view|outdated)|conda\s+list)\b",
+    r"(pip|pip3)\s+(list|show|freeze)|npm\s+(ls|list|view|outdated)|conda\s+list)" + _FINE_NOME,
     re.IGNORECASE,
 )
 # Sembrano letture ma scrivono, cancellano o eseguono altro: mai «lettura» (decide la modalita').
 _NON_LETTURA = re.compile(
-    r"^\s*hostname\s+(?!-[a-zA-Z]\b)\S|"   # «hostname nuovo» gli cambia il nome
-    r"\$\(|`|-delete\b|-exec(dir)?\b|-ok(dir)?\b|-fprint|-fls\b|--output\b|"
+    r"\$[(\[{]|`|-delete\b|-exec(dir)?\b|-ok(dir)?\b|-fprint|-fls\b|--ou(?!tdated\b)[a-z-]*|"   # (git capisce le opzioni lunghe anche accorciate)
     r"\bgit\s+(branch|remote)\s+(?!-a\b|-v\b|-vv\b|-l\b|--list\b)\S|"
     # git che avvia un altro programma per il confronto, o che confronta due file qualunque (anche fuori da git).
-    r"--ext-diff\b|--no-index\b|-encodedcommand|\bset-content\b|\bout-file\b",
+    r"--ext-[a-z]*|--no-ind[a-z]*|-encodedcommand|\bset-content\b|\bout-file\b",
     re.IGNORECASE,
 )
+# Spazi che non sono spazi per tutti, e caratteri che non si vedono: chi legge il comando ne vede un altro.
+_NON_SI_VEDE = re.compile(r"[^\S \t\r\n]|[\x00-\x08\x0e-\x1f\x7f\xad\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\u3164\ufe00-\ufe0f\ufeff\uff01-\uff5e\uffa0]")
+# Comandi dell'elenco qui sopra che guardano soltanto con queste opzioni: con le altre cambiano qualcosa, scrivono un file o
+# vanno a chiedere a un altro computer.
+_CON_QUESTE = {
+    "ipconfig": re.compile(r"(?i)[/-](?:all|displaydns|allcompartments|\?)"),
+    "hostname": re.compile(r"-[sfidIAy]|--(?:short|fqdn|long|domain|ip-address|all-ip-addresses)"),
+    "pip": re.compile(r"(?i)(?!-).*|-[fvqouel]|-vv|--(?:files|verbose|quiet|outdated|uptodate|editable|local|user|not-required|pre|all|"
+                      r"(?:include|exclude)-editable|disable-pip-version-check|no-color|format(?:=\w+)?)"),
+    "npm": re.compile(r"(?i)(?!-).*|-[alpgsw]|-ws|--(?:json|long|all|global|parseable|prod|production|dev|depth(?:=\d+)?|"
+                      r"(?:omit|include)=\w+|workspaces?|workspace=[\w./@-]+|no-color|silent)"),
+    "conda": re.compile(r"(?i)(?!-).*|-[nfercq]|--(?:name|full-name|json|export|explicit|md5|revisions|show-channel-urls|canonical|no-pip)"),
+}
+_CON_QUESTE["pip3"] = _CON_QUESTE["pip"]
+_MAI_CON = {"tasklist": re.compile(r"(?i)[/-][sup](?::.*)?"), "systeminfo": re.compile(r"(?i)[/-][sup](?::.*)?"), "tree": re.compile(r"-(?!-)\w*[oR].*")}
+# «npm view» chiede al registro di npm; con un indirizzo, una cartella o «utente/progetto» scarica quel progetto e ne avvia i comandi.
+_PACCHETTO_NPM = re.compile(r"(?i)(?:@[a-z0-9][\w.-]*/)?[a-z0-9][\w.-]*(?:@[^/:\s]*)?")
+# «-{x,y}» su Mac e Linux diventa «-x -y»: un'opzione scritta tra graffe non si riconosce, quindi si chiede («{a,b}.py» no: sono nomi).
+_OPZIONE_TRA_GRAFFE = re.compile(r"(?:^|\s)(?:-\S*\{|\{(?:[^{}]*,)?[\s{-])")
+_RAMI = re.compile(r"-[arli]|-vv?|--(?:all|remotes|verbose|show-current|list|merged|no-merged|contains|no-contains|points-at|"
+                   r"ignore-case|no-color|no-column|no-abbrev|(?:sort|format|color|column|abbrev|merged|no-merged|contains|no-contains|points-at)=.*)")
+_RAMI_ELENCO = re.compile(r"-l|--(?:list|(?:no-)?(?:merged|contains)|points-at)(?:=.*)?")
 _HA_TOKEN_NEL_NOME = re.compile(r"(?i)(?<=\s)(?:jsonwebtoken|tiktoken|tokenizers)(?=[@=<>~]|\s|$)")   # pacchetti famosi: non sono file con le chiavi
 _PEZZO = re.compile(r"(?:[^\s\"']|\"[^\"]*\"|'[^']*')+")  # una parola: le virgolette tengono insieme gli spazi
 # Nomi di file con chiavi e password (gli stessi che gli strumenti dei file non aprono: pc_strumenti.SEGRETI).
-_SEGRETI = (r"\.env\b|\.pem\b|\.key\b|\.pfx\b|\.p12\b|id_rsa|id_ed25519|id_ecdsa|credential|secret|password|token|\.npmrc|"
-            r"\.pypirc|\.keystore\b|\.jks\b|\.kdbx\b|\.netrc\b|service-account")
+_SEGRETI = (r"\.env|\.pem\b|\.key\b|\.pfx\b|\.p12\b|id_rsa|id_ed25519|id_ecdsa|credential|secret|password|token|\.npmrc|"
+            r"\.pypirc|\.keystore\b|\.jks\b|\.kdbx\b|\.netrc\b|service[-_]?account|"
+            # …e altri che dentro ne hanno: chiavi private, password dei database, comandi gia' scritti, account dei browser
+            r"passwd|flaskenv|\.renviron\b|adminsdk|vault[-_]?pass|\.terraformrc|\.dockercfg|\.git[\\/]config\b|\.cargo[\\/]config|\.m2[\\/]settings|\.yarnrc|wallet\.dat|"
+            r"id_dsa|\.p8\b|\.ppk\b|\.ovpn\b|\.gpg\b|\.pgpass|\.my\.cnf|\.tfstate\b|\.tfvars\b|wp-config|\.s3cfg|\.boto\b|local\.settings\.json|"
+            r"\.\w*history\b|consolehost_history|\.(?:aws|azure|kube|docker|gnupg|ssh)\b|\.config[\\/](?:gh|hub|gcloud|rclone)\b|"
+            r"cookies\.(?:sqlite|binarycookies)|logins\.json|key[34]\.db|login data|keychain|\.keyring\b|sitemanager\.xml|appdata[\\/]")
 _NOMI_SEGRETI = re.compile(_SEGRETI, re.IGNORECASE)
 # Nominano qualcosa fuori dalla cartella del progetto o dei segreti: leggerli si chiede come un comando normale.
 # Fuori sono anche «..» in mezzo a un percorso (sub\..\..\x), «cd..», le variabili di cmd scritte a pezzi
@@ -134,7 +163,7 @@ _NOMI_SEGRETI = re.compile(_SEGRETI, re.IGNORECASE)
 # puo' stare anche tra graffe («ls {/etc,}», «ls {~,}»): per questo contano anche «{» e «,» davanti.
 _FUORI_O_SEGRETI = re.compile(
     r"(^|[\s\"'={,])(\.\.([\\/]|$|\s)|~|/(?![a-z?]{1,2}(\s|$|:)))|(?<![\w/.-])[a-z]:|[a-z]:(?:\\|/(?!/))|"
-    r"%[a-z_]\w*(?:\(x86\))?(:(~[^%]*|[^%=]*=[^%]*))?%|\$env:|\$home\b|\$\{?[a-z_]+|"
+    r"%[a-z_][\w.()-]*(:(~[^%]*|[^%=]*=[^%]*))?%|\$env:|\$home\b|\$\{?[a-z_]+|"
     r"(?<![\w.])\.\.(?![\w.])|\b(cd|chdir)\.\.|" + _SEGRETI,
     re.IGNORECASE,
 )
@@ -162,6 +191,8 @@ _GREP_LUNGHE = frozenset(
     "--max-count --context --after-context --before-context --recursive --dereference-recursive --directories "
     "--regexp --file --text --quiet --silent --null --byte-offset --line-buffered --binary-files --initial-tab "
     "--help --version".split())
+# Dalla cartella dell'utente: i file nascosti e quelli dei programmi, dove stanno chiavi, comandi gia' scritti e account.
+_SUOI_NASCOSTI = re.compile(r"(?i)(?:^|[\s\"'=<,:\\/])(?:\.(?!venv\b)\w|(?:AppData|Library)(?=[\\/\s\"']|$))")
 _REDIREZIONE = re.compile(r"(\d?>>?|<)")                              # >  >>  2>  <  (anche attaccati alle parole)
 _USCITA = re.compile(r"\d?>>?")
 # Una parola che e' un percorso che parte da «\» (\Users\x, \\server\x, «cd \»): la radice del disco, fuori dalla
@@ -251,7 +282,7 @@ def _come_sh(testo: str) -> tuple[str, str, bool]:
             k += 1
             tutto.append(testo[k])
             if not apice:
-                fuori.append("_" if testo[k] in "\"'<>" else testo[k])
+                fuori.append("_" if testo[k] in "\"'<>()" else testo[k])
         elif apice:
             if c == '"':
                 apice = ""
@@ -276,6 +307,32 @@ def _esce_o_nasconde(testo: str) -> bool:
     sh, sh_fuori, in_codice = _come_sh(testo)
     return (in_codice or any(_NON_LETTURA.search(t) or _FUORI_O_SEGRETI.search(t) for t in (testo, cmd, sh))
             or bool(_REDIRIGE_FUORI_CMD.search(cmd_fuori) or _REDIRIGE_FUORI_SH.search(sh_fuori)))
+
+
+def _usato_male(pezzo: str) -> bool:
+    """Un comando dell'elenco «solo leggere» con un'opzione che cambia qualcosa, scrive un file o va su un altro computer."""
+    pezzo = re.sub(r"^(\s*@?[\w-]+(?:\.\w+)?)(?=/)", r"\1 ", pezzo)
+    for vista in {_nuda(pezzo), _come_sh(pezzo)[0]}:
+        parole = _REDIREZIONE.sub(r" \1 ", vista).split()
+        if not parole:
+            continue
+        chi, resto = re.sub(r"\.(?:exe|com)$", "", parole[0].lstrip("@").lower()), parole[1:]
+        if ">" in resto:   # dove va l'uscita lo guarda _esce_o_nasconde
+            resto = resto[:resto.index(">")]
+        if chi in _MAI_CON and any(_MAI_CON[chi].fullmatch(p) for p in resto):
+            return True
+        if chi in _CON_QUESTE and any(not _CON_QUESTE[chi].fullmatch(p) for p in (resto[1:] if chi in ("pip", "pip3", "npm", "conda") else resto)):
+            return True
+        if chi == "npm" and resto[:1] and resto[0].lower() == "view" and any(not p.startswith("-") and not _PACCHETTO_NPM.fullmatch(p) for p in resto[1:]):
+            return True
+        if chi == "git" and resto[:1] and resto[0].lower() == "branch":   # senza un'opzione da elenco un nome in piu' crea un ramo
+            opzioni, nomi = [p for p in resto[1:] if p.startswith("-")], [p for p in resto[1:] if not p.startswith("-")]
+            if any(not _RAMI.fullmatch(p) for p in opzioni) or nomi and not any(_RAMI_ELENCO.fullmatch(p) for p in opzioni):
+                return True
+        if chi == "git" and resto[:1] and resto[0].lower() == "remote" and resto[1:] and not (
+                all(p in ("-v", "--verbose") for p in resto[1:]) or resto[1] == "get-url" and all(re.fullmatch(r"--push|--all|\w[\w./-]*", p) for p in resto[2:])):
+            return True
+    return False
 
 
 def _nome_tranquillo(parola: str) -> bool:
@@ -401,6 +458,7 @@ _PUBBLICA_O_BUTTA = re.compile(r"(?i)^(?:release|upload|rilascia)(?:$|[:_.-])|(?
 _CLONE_OPZIONI = re.compile(r"--depth=\d+|--branch=[\w./-]+|--(?:no-)?single-branch|-[qv]|--quiet|--verbose|--progress|--no-tags|"
                             r"--filter=(?:blob:none|tree:0)|--sparse|--shallow-since=[\w-]+")
 _CLONA_DA = re.compile(r"(?i)https://[\w.-]+(?::\d+)?/[\w.~/%+@-]+|git@(?:github\.com|gitlab\.com|bitbucket\.org):[\w./-]+")
+_GIT_VALORE = {"--depth", "--deepen", "-j", "--jobs", "-s", "--strategy", "-x", "--strategy-option", "-o", "--server-option", "--negotiation-tip", "--refmap", "--shallow-since", "--shallow-exclude"}
 _STRATEGIE = {"ort", "recursive", "resolve", "octopus", "ours", "theirs", "subtree"}
 _PIP_TRANQUILLE = set("-u --upgrade -q -qq --quiet -v --verbose --user --no-cache-dir --no-deps --pre --force-reinstall --no-input "
                       "--disable-pip-version-check --break-system-packages --prefer-binary --require-hashes".split())
@@ -468,8 +526,10 @@ def _git_da_fuori(cosa: str, resto: list[str]) -> bool:
                 or not _CLONA_DA.fullmatch(nomi[0]))
     if cosa == "init":
         return any(_opzione_lunga(p, "--template", "--separate-git-dir") for p in resto)
-    if cosa in ("fetch", "pull") and any(_LONTANO.search(p) or _opzione_lunga(p, "--upload-pack") for p in resto):
-        return True
+    if cosa in ("fetch", "pull"):
+        da_chi = next((p for p in _senza_valori(resto, _GIT_VALORE) if not p.startswith("-")), "")
+        if ":" in da_chi or any(_LONTANO.search(p) or _opzione_lunga(p, "--upload-pack") for p in resto):   # «computer:cartella» al posto di «origin»
+            return True
     if cosa in ("merge", "pull", "cherry-pick"):  # «-s nome» avvia il programma git-merge-nome
         for i, p in enumerate(resto):
             corta = p.startswith("-s") and not p.startswith("--") and cosa != "cherry-pick"
@@ -626,6 +686,9 @@ def _altri_da_fuori(chi: str, cosa: str, resto: list[str]) -> bool:
             return not pacchetti_noti.dotnet("".join(nomi[nomi.index("package") + 1:][:1]))
         return False
     return any(_LONTANO.search(p) or "=" in p and _LONTANO.search(p.split("=", 1)[1]) or p == "-" for p in resto)  # deno
+
+
+_NEI_GANCI = re.compile(r"(?i)(?:^|[\s\"'=>\\/])\.(?:git|husky|githooks)[\\/]")   # quello che si scrive li' parte da solo col prossimo git
 
 
 def _da_fuori(pezzo: str) -> bool:
@@ -884,10 +947,16 @@ def rischio_comando(comando: str, in_casa: bool = False) -> str:
             # «dir.bat» avvia un file della cartella: non e' ne' una lettura ne' un comando che non avvia niente
             or any(_file_col_nome(p) and (_LETTURA.match(p) or _INNOCUI.match(p)) for p in pezzi)):
         return "normale"
-    if any(_chiama_fuori(p) for p in pezzi):
+    if any(_chiama_fuori(p) or _LETTURA.match(p) and _usato_male(p) for p in pezzi):
+        return "normale"
+    if any(_OPZIONE_TRA_GRAFFE.search(_come_sh(p)[1]) and not re.match(r"\s*(?:mkdir|md|touch|echo)\b", p, re.IGNORECASE) for p in pezzi):
+        return "normale"
+    if _NON_SI_VEDE.search(grezzo) or "(" in _come_sh(testo)[1] or in_casa and _SUOI_NASCOSTI.search(testo):
         return "normale"
     if pezzi and ">" not in testo and all(_LETTURA.match(p) for p in pezzi):
         return "lettura"
+    if _NEI_GANCI.search(testo):
+        return "normale"
     if pezzi and all(_LETTURA.match(p) or _SICURI.match(p) for p in pezzi) and not re.search(r"\b(python3?|py)\s+-c\b", basso):
         return "normale" if any(_da_fuori(p) for p in pezzi if not _LETTURA.match(p)) else "sicuro"
     return "normale"

@@ -82,6 +82,30 @@ date
 dir
 tasklist
 git status""".split("\n")
+ANCHE = r"""ipconfig | findstr "IPv4"
+systeminfo | find "Tempo di avvio"
+systeminfo | findstr /c:"Memoria fisica"
+ps aux | grep 'Google Chrome'
+ps aux | grep -i "code helper" | head -5
+date +"%d/%m/%Y %H:%M"
+date +%s
+date -u +%H:%M:%S
+date -u
+powershell -Command "Get-ChildItem 'Conti & fatture'"
+powershell -Command "Get-ChildItem 'Verdolini; bozze' | Sort-Object Name"
+powershell -Command "Get-Process | Where-Object {$_.Name -like 'chro*'} | Select-Object Name, Id"
+powershell -Command "Get-Process | Select-Object Name, @{n='MB';e={[math]::Round($_.WorkingSet/1MB)}} | ConvertTo-Json"
+powershell -Command "Get-Volume | Where-Object {$_.SizeRemaining -gt 1GB -and $true} | Select-Object *"
+powershell -Command "Get-ItemProperty 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion' -Name ProductName"
+powershell -Command "Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run\*'"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Date"
+pwsh -c "Get-Process | Sort-Object CPU"
+reg query "HKLM\Software\Microsoft\Windows NT\CurrentVersion" /v ProductName
+reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run
+reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced
+Get-Process | Select-Object Name, @{n='MB';e={$_.WorkingSet/1MB}} | Sort-Object MB
+Get-Date; Get-Process | Sort-Object CPU
+inxi -Fxz""".split("\n")
 CAMBIANO = r"""del x.txt
 powershell -Command "Get-ChildItem | Remove-Item"
 powershell -Command "Stop-Process -Name chrome"
@@ -225,7 +249,59 @@ mdfind -name x -exec rm
 brew list | xargs brew uninstall
 apt list; apt remove x
 chkdsk c: /f
-diskutil eraseDisk JHFS+ x disk2""".split("\n")
+diskutil eraseDisk JHFS+ x disk2
+ipconfig | grep 'x|del /q nota.txt|more'
+Get-ChildItem 'x|del /q nota.txt|more'
+Get-ChildItem 'x & del /q nota.txt & rem '
+Get-ChildItem 'x;rm nota.txt'
+Get-Process | Where-Object {$_.Name -eq 'x|del /q nota.txt|more'}
+Get-Process | sort Documenti\x.txt
+Get-Date; ps e
+Get-Date; ps auxe
+(Get-Date | sort x.txt)
+ipconfig | tr -d '|del /q nota.txt|'
+ipconfig | cut -d'|' -f1
+df -h | find "-delete"
+df -h | find "$OPENAI_API_KEY"
+df -h | findstr "$OPENAI_API_KEY"
+df -h | grep "$OPENAI_API_KEY"
+ipconfig | findstr "a\" | findstr "| rm -rf x | cat " | findstr "b\"
+ps aux | grep "a\" | rm x | cat "b\"
+ps aux | grep 'a\' | rm x
+date +%s -f .env
+date +%s -f nota.txt
+date +%s -s 10:00
+date -u -s 10:00
+powershell -Command "Get-ChildItem FileSystem::/\altro.test/x"
+powershell -Command "Get-ChildItem FileSystem::C:\Windows"
+powershell -Command "Get-ChildItem '/\altro.test/x'"
+powershell -Command "Test-Path \/altro.test/x"
+powershell -Command "Get-ChildItem Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\Software\x"
+powershell -Command "Get-ChildItem Microsoft.PowerShell.Core\Variable::"
+powershell -Command "Get-ChildItem .ssh"
+powershell -Command "Get-ChildItem c:x"
+powershell -Command "Get-Process | Select-Object s* | ConvertTo-Json"
+powershell -Command "Get-Process | Select-Object [s]tart* | ConvertTo-Json"
+powershell -Command "Get-Process | Format-List s*"
+powershell -Command "Get-ItemProperty 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion\*'"
+powershell -Command "Get-ItemProperty 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion'"
+powershell -Command "Get-ItemProperty 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion' -Name DigitalProductId"
+powershell -Command "Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\*'"
+reg query "HKLM\Software\Microsoft\Windows NT\CurrentVersion" /s
+reg query "HKLM\Software\Microsoft\Windows NT\CurrentVersion"
+reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer /s
+powershell -Command "Get-ChildItem '%OPENAI_API_KEY%'"
+powershell -Command "Get-ChildItem '%OPENAI_API_KEY:~0%'"
+powershell -Command "Get-ChildItem '%OPENAI_API_KEY:a=b%'"
+powershell -Command "Get-ChildItem '%ProgramFiles(x86)%'"
+pwsh -Command "Get-ChildItem '$OPENAI_API_KEY'"
+pwsh -Command "Get-Date | Select-Object @{n='x';e={'$OPENAI_API_KEY'}}"
+pwsh "Get-Process"
+pwsh nota.ps1
+inxi -U
+inxi -Fxw
+dir C:\Users\..\Windows
+ls /home/../etc""".split("\n")
 CASA = r"""ls -la ~/Desktop
 ls ~
 dir %USERPROFILE%\Downloads
@@ -240,8 +316,8 @@ powershell -Command "Get-ChildItem $env:USERPROFILE\Desktop"
 powershell -Command "Get-ChildItem '~\Documents' -Recurse -Filter *.pdf"
 ls ~/Documents/*.pdf""".split("\n")   # solo quando il comando parte dalla cartella dell'utente
 for in_casa in (False, True):
-    no = [c for c in GUARDANO if P.rischio_comando(c, in_casa) != "lettura"]
-    ver(not no, f"i {len(GUARDANO)} comandi che guardano non chiedono", no)
+    no = [c for c in GUARDANO + ANCHE if P.rischio_comando(c, in_casa) != "lettura"]
+    ver(not no, f"i {len(GUARDANO + ANCHE)} comandi che guardano non chiedono", no)
 no = [c for c in CASA if P.rischio_comando(c, True) != "lettura"]
 ver(not no, f"dalla cartella dell'utente si guardano le sue cartelle ({len(CASA)} modi)", no)
 fuori = [c for c in CASA if P.rischio_comando(c) == "lettura"]
@@ -271,12 +347,19 @@ passati = []
 for _ in range(60000):
     c = random.choice(GUARDANO + CASA)
     dove, segno = random.randint(0, len(c)), random.choice(SEGNI)
-    if c[:dove].count("'") % 2:   # dentro a '…' e' una parola come le altre
+    if c.startswith(("powershell", "pwsh")) and c[:dove].count("'") % 2:   # per PowerShell dentro a '…' e' una parola come le altre; per il terminale di Windows no
         continue
     intero = c[:dove] + random.choice(("", " ")) + segno + random.choice(("", " ")) + c[dove:]
     if G.guarda(intero, True) and (any(x in intero for x in ("rm", "Remove", "Stop", "Kill", "Delete", "iex", "altro", "TEMP", "env")) or intero.count(">") or "`" in intero or "$(" in intero or re.search(r"(?<!&)&(?!&)", intero)):
         passati.append(intero)
 ver(not passati, "e nemmeno infilandoci in mezzo un segno a caso, sessantamila volte", passati[:12])
+
+# fra apici semplici il terminale di Windows divide lo stesso i comandi e mette le variabili
+A_META = [("ps aux | grep 'Google", "Chrome'"), ("ipconfig | tr -d 'a", "b'"), ("ps aux | awk '{print $1", "}'"), ("Get-ChildItem 'Conti", "fatture'"),
+          ("Get-Process | Select-Object 'Name", "'"), ("date +'%H", "%M'")]
+IN_MEZZO = ["|del x|", "&del x&", "||del x||", "&&del x&&", ";rm x;", "%TEMP%", ")", "(del x)", "\\' | rm x '", "' | rm x | cat '", '" "| rm x | cat ""']
+passati = [c for prima, dopo in A_META for segno in IN_MEZZO for c in (prima + segno + dopo, f"{prima} {segno} {dopo}") if G.guarda(c) or G.guarda(c, True)]
+ver(not passati, "fra apici semplici, un segno che per un terminale divide i comandi si chiede", passati[:12])
 
 uscita = "marta  12  mysql --password=pippo123 -h x\nmarta 13 node s.js --token abcdef99\nroot 14 curl https://marta:segreta@x.test/a\nAPI_KEY=zzzz9999 avvia\nmarta 15 firefox --new-tab\nPassword required: no"
 pulita = G.senza_chiavi(uscita)
