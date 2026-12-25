@@ -17,6 +17,16 @@ class _Nomi(ctypes.Structure):
 @functools.lru_cache(maxsize=8)
 def mappa(lingua: str, variante: str = "", opzioni: str = "") -> dict[int, tuple[int, int]]:
     """{simbolo: (tasto, piano)}. Piano: 0 da solo, 1 col maiuscolo, 2 con AltGr, 3 con tutti e due. Vuoto = non si sa."""
+    return _leggi(lingua, variante, opzioni)
+
+
+@functools.lru_cache(maxsize=4)
+def mappa_scritta(testo: str, gruppo: int = 0) -> dict[int, tuple[int, int]]:
+    """Come «mappa», ma dalla tastiera com'e' davvero, scritta per intero (KDE la da' a chi la chiede). «gruppo»: quale delle sue lingue."""
+    return _leggi(testo=testo, gruppo=gruppo)
+
+
+def _leggi(lingua: str = "", variante: str = "", opzioni: str = "", testo: str = "", gruppo: int = 0) -> dict[int, tuple[int, int]]:
     try:
         x = ctypes.CDLL("libxkbcommon.so.0")
     except OSError:
@@ -24,6 +34,8 @@ def mappa(lingua: str, variante: str = "", opzioni: str = "") -> dict[int, tuple
     p, u = ctypes.c_void_p, ctypes.c_uint32
     x.xkb_context_new.restype, x.xkb_context_new.argtypes = p, [ctypes.c_int]
     x.xkb_keymap_new_from_names.restype, x.xkb_keymap_new_from_names.argtypes = p, [p, ctypes.POINTER(_Nomi), ctypes.c_int]
+    x.xkb_keymap_new_from_string.restype, x.xkb_keymap_new_from_string.argtypes = p, [p, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+    x.xkb_keymap_num_layouts_for_key.restype, x.xkb_keymap_num_layouts_for_key.argtypes = u, [p, u]
     for f in (x.xkb_keymap_min_keycode, x.xkb_keymap_max_keycode):
         f.restype, f.argtypes = u, [p]
     x.xkb_keymap_num_levels_for_key.restype, x.xkb_keymap_num_levels_for_key.argtypes = u, [p, u, u]
@@ -35,15 +47,17 @@ def mappa(lingua: str, variante: str = "", opzioni: str = "") -> dict[int, tuple
     if not contesto:
         return {}
     nomi = _Nomi(None, None, (lingua or "us").encode(), variante.encode(), opzioni.encode() or None)
-    tavola = x.xkb_keymap_new_from_names(contesto, ctypes.byref(nomi), 0)
+    tavola = x.xkb_keymap_new_from_string(contesto, testo.encode(), 1, 0) if testo else x.xkb_keymap_new_from_names(contesto, ctypes.byref(nomi), 0)
     if not tavola:
         x.xkb_context_unref(contesto)
         return {}
     simboli: dict[int, tuple[int, int]] = {}
     for codice in range(x.xkb_keymap_min_keycode(tavola), x.xkb_keymap_max_keycode(tavola) + 1):
-        for piano in range(min(4, x.xkb_keymap_num_levels_for_key(tavola, codice, 0))):
+        quante = x.xkb_keymap_num_layouts_for_key(tavola, codice)
+        g = gruppo % quante if quante else 0   # invio, frecce e ctrl sono uguali in tutte le lingue, e ce n'e' una sola
+        for piano in range(min(4, x.xkb_keymap_num_levels_for_key(tavola, codice, g))):
             quali = ctypes.POINTER(u)()
-            if x.xkb_keymap_key_get_syms_by_level(tavola, codice, 0, piano, ctypes.byref(quali)) != 1:
+            if x.xkb_keymap_key_get_syms_by_level(tavola, codice, g, piano, ctypes.byref(quali)) != 1:
                 continue
             s = quali[0]
             if (0xFE00 <= s <= 0xFFFF or s >= 0x10000000) and piano:   # invio, frecce, ctrl: solo da soli

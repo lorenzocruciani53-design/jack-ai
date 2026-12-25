@@ -4,7 +4,7 @@ Provando Jack con un'AI vera: «blocco note a sinistra e calcolatrice a destra»
 di una finestra guardando una foto e' difficile. Qui si fa come lo fa il sistema: si prende l'area libera dello schermo (senza la barra delle applicazioni), si mette ogni
 finestra dove va, e poi si rilegge dov'e' finita. Il mouse non si muove.
 
-Chi sposta davvero: Windows qui sotto; il Mac e Linux in mac.py, linux_x11.py e linux_gnome.py, con le stesse tre funzioni (area, disponi, stato_finestra).
+Chi sposta davvero: Windows qui sotto; il Mac e Linux in mac.py, linux_x11.py, linux_gnome.py e linux_kde.py, con le stesse tre funzioni (area, disponi, stato_finestra).
 Una finestra che non si lascia restringere resta piu' grande, e Jack lo dice: mai «fatto» senza averlo riletto."""
 from __future__ import annotations
 

@@ -312,7 +312,9 @@ def _scendi(radici: list[dict], misure: tuple, limite: int, nascosti: bool, fine
             if nascosti or _ha(v["stati"], _SI_VEDE) or len(v["via"]) < 2:
                 vivi.append(v)
         fuori += vivi
-        if cerca_cursore and (col := _col_cursore_fra(vivi)) and (len(col) == 1 or _tipo(col[0]) in _SI_SCRIVE_DENTRO):
+        # Uno solo: e' lui. Tanti insieme, la scheda di una fila, una tendina dove si scrive: lo prestano a qualcuno che sta piu' dentro.
+        if cerca_cursore and (col := _col_cursore_fra(fuori)) and col[0]["ruolo"] != _TENDINA and (_tipo(col[0]) in _SI_SCRIVE_DENTRO or len(col) == 1 and
+                                                                                                  RUOLI[col[0]["ruolo"]] != "TabItem"):
             return fuori
         genitori = [v for v in vivi if v["figli"] > 0 and v["ruolo"] not in (_TERMINALE,)]
         grandi = [v for v in genitori if v["figli"] > _GRANDE]
@@ -330,9 +332,10 @@ _SI_SCRIVE_DENTRO = ("Edit", "Document")
 
 
 def _col_cursore_fra(voci: list[dict]) -> list[dict]:
-    """Chi ha il cursore. Con Qt lo dice anche chi lo presta: in Kate e KWrite i pulsanti della barra in basso («7:14», «INSERT») e il testo, tutti insieme. E' di chi si lascia scrivere."""
+    """Chi ha il cursore. Con Qt lo dice anche chi lo presta: in Kate e KWrite i pulsanti della barra in basso («7:14», «INSERT»), la scheda del file e il testo, tutti insieme. E' di chi si
+    lascia scrivere."""
     col = [v for v in voci if _ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI]
-    return [v for v in col if _tipo(v) in _SI_SCRIVE_DENTRO] or col
+    return sorted((v for v in col if _tipo(v) in _SI_SCRIVE_DENTRO), key=lambda v: v["ruolo"] == _TENDINA) or col
 
 
 def _tendine_aperte(piano: list[dict], nascosti: bool) -> list[dict]:
@@ -445,6 +448,9 @@ def _dettagli(voci: list[dict]) -> None:
     for v in tendine:  # senza un'etichetta il nome che da' il programma e' quello che c'e' scelto
         if v["nome"] and v["nome"] == v.get("valore"):
             v["nome"] = ""
+    for v in campi:   # dove si puo' anche scrivere (Qt, KDE) il campo vero sta dentro, e la tendina si chiama come quello che c'e' scritto
+        if (fuori := v.get("padre")) and fuori["ruolo"] == _TENDINA and fuori.get("tipo") == "Edit":
+            fuori["campo"], fuori["nome"] = v, "" if fuori["nome"] == v.get("valore") else fuori["nome"]
     senza = [v for v in voci if not v["nome"] and v["tipo"] not in ("Text", "ListItem", "DataItem", "TreeItem")]
     r = _chiedi([d for v in senza for d in ((*v["chi"], _I + "Accessible", "GetRelationSet", "", ()), _prop(v["chi"], "Accessible", "Description"),
                                             (*v["chi"], _I + "Accessible", "GetAttributes", "", ()))])
@@ -457,10 +463,13 @@ def _dettagli(voci: list[dict]) -> None:
         v["nome"] = _pulito(_valore(descrizione)) or _pulito((attributi[0] if attributi else {}).get("placeholder-text"))
     for (v, _e), nome in zip(etichette, _chiedi([_prop(e, "Accessible", "Name") for _v, e in etichette])):
         v["nome"] = _pulito(_valore(nome)).rstrip(":") or v["nome"]
+    for v in voci:
+        if v.get("campo"):
+            v["campo"]["nome"] = v["campo"]["nome"] or v["nome"]
 
 
 def _scatole(voci: list[dict]) -> set[int]:
-    """Un pulsante dentro un altro con lo stesso nome (GTK), una riga di testo dentro il suo paragrafo (i browser): conta quello piu' dentro. Che e'
+    """Un pulsante dentro un altro con lo stesso nome (GTK), una riga di testo dentro il suo paragrafo (i browser), il campo di una tendina dove si scrive: conta quello piu' dentro. Che e'
     scelto, o che ha il cursore, a volte lo dice solo quello fuori (le righe di File di GNOME)."""
     fuori = set()
     for v in voci:
@@ -468,7 +477,7 @@ def _scatole(voci: list[dict]) -> set[int]:
         for _ in range(3):
             if p is None:
                 break
-            if v["nome"] and p.get("tipo") == v["tipo"] and p.get("nome") == v["nome"]:
+            if v["nome"] and p.get("tipo") == v["tipo"] and p.get("nome") == v["nome"] or p.get("campo") is v:
                 fuori.add(id(p))
                 v["stati"] |= p["stati"] & (1 << _SCELTO | 1 << _CURSORE)
             p = p.get("padre")
@@ -547,7 +556,7 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
     elementi, letti, scatole = [], {}, _scatole(in_vista)
     if any(v["tipo"] in _SI_SCRIVE_DENTRO and _ha(v["stati"], _CURSORE) for v in in_vista):
         for v in in_vista:   # i pulsanti che lo prestano al testo (vedi _col_cursore_fra)
-            v["stati"] &= ~(1 << _CURSORE) if v["tipo"] == "Button" else -1
+            v["stati"] &= ~(1 << _CURSORE) if v["tipo"] in ("Button", "TabItem") else -1
     for v in in_vista[:limite]:
         tipo, nome = v["tipo"], v["nome"]
         if id(v) in scatole or tipo == "Text" and (not nome or _gia_detto(v)) or (tipo, nome, v["x"], v["y"]) in letti:  # il menu di una tendina certi programmi lo dicono due volte
@@ -690,8 +699,10 @@ def chi_ha_il_cursore(f: dict) -> list[dict]:
     while v is not None and len(fuori) < 4:
         v["tipo"] = v.get("tipo") or _tipo(v)
         if not fuori:
-            v["valore"] = ""
-            _dettagli([v])
+            v["valore"], suo = "", [p for p in (v.get("padre"),) if p and p["ruolo"] == _TENDINA]   # il campo di una tendina: il nome ce l'ha lei
+            for p in suo:
+                p["tipo"] = _tipo(p)
+            _dettagli([v, *suo])
         # In un terminale «quello che c'e' scritto» e' tutto lo schermo, non la riga.
         fuori.append({"t": v["tipo"], "n": v["nome"], "p": v["ruolo"] == _PASSWORD, "v": "" if fuori or v["ruolo"] in (_PASSWORD, _TERMINALE) else v.get("valore") or ""})
         v = v.get("padre")

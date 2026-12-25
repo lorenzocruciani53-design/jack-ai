@@ -1,7 +1,7 @@
 """Jack usa un computer con Linux: mouse, tastiera, finestre, programmi e pulsanti veri, come su Windows e sul Mac (23/12/2026).
 
 Ha le stesse funzioni di app/mac.py, con le stesse risposte: chi usa lo schermo non deve sapere dove si trova (vedi app/strato.py).
-- mouse, tastiera, finestre e appunti: app/linux_x11.py, o app/linux_gnome.py con lo schermo nuovo (Wayland), dove li ha solo la scrivania;
+- mouse, tastiera, finestre e appunti: app/linux_x11.py; con lo schermo nuovo (Wayland) li ha solo la scrivania, e ci pensano app/linux_gnome.py e app/linux_kde.py;
 - pulsanti, campi e menu: app/linux_voci.py, l'accessibilita' di Linux;
 - quali programmi ci sono e come si aprono: app/linux_programmi.py;
 - le scritte dentro un'immagine: tesseract, se c'e'.
@@ -39,10 +39,14 @@ def _schermo():
     """Chi sa dove sono le finestre e muove mouse e tastiera, qui."""
     if not wayland():
         return linux_x11
-    if "GNOME" not in (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper():
-        raise ErroreMac(ALTRA_SCRIVANIA)
-    from . import linux_gnome
-    return linux_gnome
+    quale = (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper()
+    if "GNOME" in quale:
+        from . import linux_gnome
+        return linux_gnome
+    if "KDE" in quale:
+        from . import linux_kde
+        return linux_kde
+    raise ErroreMac(ALTRA_SCRIVANIA)
 
 
 def _fa(nome: str):

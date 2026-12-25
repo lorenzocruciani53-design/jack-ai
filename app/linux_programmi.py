@@ -317,6 +317,13 @@ def apri(cosa: str, app: str = "") -> None:
     raise ErroreMac(f"Non riesco ad aprire «{cosa}» su questo computer.")
 
 
+def nel_cestino(percorso) -> list[str]:
+    """Il comando che butta un file. «gio» c'e' quasi ovunque; dove hanno installato solo KDE lo fa il suo."""
+    if not shutil.which("gio") and (suo := next((c for c in ("kioclient", "kioclient6", "kioclient5") if shutil.which(c)), "")):
+        return [suo, "--noninteractive", "move", str(percorso), "trash:/"]
+    return ["gio", "trash", "--", str(percorso)]
+
+
 def lancia(app: str, argomenti: list[str]) -> None:
     """Un programma coi suoi argomenti (Chrome con un profilo): il percorso del programma o la sua scheda."""
     p = next((p for p in tutti() if p["id"] == app), None) if app.endswith(".desktop") else None

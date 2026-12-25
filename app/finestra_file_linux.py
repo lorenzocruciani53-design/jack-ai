@@ -3,11 +3,13 @@
 Ogni famiglia di programmi ha la sua, e si riconoscono da come sono fatte, non dal titolo: vale in ogni lingua.
 - GTK 3, e il suo portale: una «scelta di un file», con la cartella nella fila di pulsanti in alto;
 - GTK 4, e il portale di GNOME: un dialogo col riquadro dei file, che ha comandi tutti suoi («item.visit»);
-- Qt: un dialogo con una tendina che si chiama come la cartella («/home/marta/Documenti»).
+- Qt: un dialogo con una tendina che si chiama come la cartella («/home/marta/Documenti»), o che ha lei per valore;
+- KDE, nei suoi programmi, in quelli Qt e nel suo portale: le cartelle stanno in una fila di pulsanti, e accanto, nascosta, c'e' la casella dove si potrebbe scrivere la strada.
 In tutte, al posto del nome, si puo' scrivere il percorso intero. Per aprire un file quelle di GTK il campo non ce l'hanno: lo fanno comparire «Show location» (GTK 3) o ctrl+L (GTK 4),
 e finche' non c'e' Jack ne vede uno lo stesso, che si chiama «Nome file»."""
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
@@ -56,14 +58,39 @@ def _riquadro(sua: dict, voci: list[dict]) -> tuple[str, dict | None]:
         return "gtk3", next((v for v in scelte if v["padre"] is not None), None)
     if sua["ruolo"] != _DIALOGO:
         return "", None
+    if _campo_kde(voci) and (strada := _strada_kde(voci)):
+        return "kde", strada
     campi = [v for v in voci if v["ruolo"] in (61, 79) and V._ha(v["stati"], V._SI_SCRIVE)]
-    if campi and any(v["ruolo"] == _TENDINA and v["nome"].startswith("/") for v in voci):
+    if campi and any(_strada_qt(v) for v in voci):
         return "qt", None
     alti = [v for v in voci if v["ruolo"] in (39, 20, 99) and sum(1 for _ in _sopra(v)) <= 7][:24]
     for v, r in zip(alti, V._chiedi([(*v["chi"], V._I + "Action", "GetActions", "", ()) for v in alti])):
         if any(str(a[0]) == "item.visit" for a in (r[0] if r else [])):
             return "gtk4", v
     return "", None
+
+
+def _strada_qt(v: dict) -> str:
+    """La cartella che dice questa tendina; "" = parla d'altro. Se l'elenco le ha gia' dato il nome che ha accanto («Cerca in»), la cartella e' il valore."""
+    return next((t for t in (v["nome"], v.get("valore") or "") if t.startswith("/")), "") if v["ruolo"] == _TENDINA else ""
+
+
+def _campo_kde(voci: list[dict]) -> dict | None:
+    """Il campo del nome di KDE: sta dentro una tendina dove si puo' scrivere. Dopo c'e' il tipo di file, che e' fatto uguale, e la strada, quando la si vede, sta piu' in fondo."""
+    return next((v for v in voci if v["ruolo"] == 61 and V._ha(v["stati"], V._SI_SCRIVE) and (p := v["padre"]) and p["ruolo"] == _TENDINA and V._ha(p["stati"], V._SI_SCRIVE)), None)
+
+
+_INDIRIZZO = re.compile(r"/|[a-z][a-z0-9+.-]{0,30}:/")
+
+
+def _strada_kde(voci: list[dict]) -> dict | None:
+    """La casella con la strada della cartella: quasi sempre nascosta, insieme ai pulsanti delle cartelle."""
+    padri = list({v["padre"]["chi"]: v["padre"] for v in voci if v["ruolo"] in (7, 43) and v["padre"] and v["padre"]["ruolo"] != 63}.values())[:16]
+    figli = [f for tutti in _tutti([p["chi"] for p in padri]) for f in tutti]
+    r = V._chiedi([(*f, V._I + "Accessible", "GetRole", "", ()) for f in figli])
+    tendine = [f for f, x in zip(figli, r) if x and int(x[0]) == _TENDINA]
+    r = V._chiedi([d for f in tendine for d in (V._prop(f, "Accessible", "Name"), (*f, V._I + "Accessible", "GetState", "", ()))])
+    return next(({"chi": f, "nome": n} for i, f in enumerate(tendine) if _INDIRIZZO.match(n := V._pulito(V._valore(r[i * 2]))) and V._ha(V._stati(r[i * 2 + 1]), V._SI_SCRIVE)), None)
 
 
 def _nella_parte_divisa(v: dict, che: str) -> bool:
@@ -140,26 +167,26 @@ def dentro(numero: int, sua: dict, voci: list[dict]) -> dict | None:
     che, riquadro = _riquadro(sua, voci)
     if not che:
         return None
-    campi = [v for v in voci if v["ruolo"] in (61, 79) and V._ha(v["stati"], V._SI_SCRIVE)]
-    nomi = campi if che == "qt" else [v for v in campi if not _nella_parte_divisa(v, che)]
+    campi, di_qt = [v for v in voci if v["ruolo"] in (61, 79) and V._ha(v["stati"], V._SI_SCRIVE)], che in ("qt", "kde")
+    nomi = [_campo_kde(voci)] if che == "kde" else campi if di_qt else [v for v in campi if not _nella_parte_divisa(v, che)]
     # GTK 4 chiama «entry» (79) la casella della ricerca: li' un percorso si cercherebbe e basta.
     campo = next(iter(nomi or [v for v in campi if che == "gtk3" or v["ruolo"] == 61]), None)
     pulsanti = [v for v in voci if v["ruolo"] in _PULSANTI and v["nome"] and not _dentro_a(v, riquadro)]
     zone = {id(v): z for v, z in zip([*pulsanti, campo or {}], _zone([v["chi"] for v in pulsanti] + ([campo["chi"]] if campo else [])))}
-    if che == "qt":   # in alto ci sono «indietro», «avanti» e gli altri: quelli che contano stanno accanto al nome
-        pulsanti = [v for v in pulsanti if zone[id(v)][1] >= zone[id(campo)][1] - 6]
+    if di_qt:   # in alto ci sono «indietro», «avanti» e gli altri: quelli che contano stanno accanto al nome, o piu' giu'
+        pulsanti = [v for v in pulsanti if zone[id(v)][1] >= zone[id(campo)][1] - 6 and not _dentro_a(v, campo)]
     no = next((v for v in pulsanti if finestra_file.INDIETRO.match(v["nome"])), None)
     altri = [v for v in pulsanti if v is not no]
-    ok = next((v for v in altri if finestra_file.AVANTI.match(v["nome"])), None) or (altri[0] if che == "qt" else max(altri, key=lambda v: zone[id(v)][0])) if altri else None
-    if che == "qt":
-        strada = [next(v["nome"] for v in voci if v["ruolo"] == _TENDINA and v["nome"].startswith("/"))]
-        cartella, apre = _vera(strada[0]), bool(ok and finestra_file.APRE.match(ok["nome"]))
+    ok = next((v for v in altri if finestra_file.AVANTI.match(v["nome"])), None) or (altri[0] if di_qt else max(altri, key=lambda v: zone[id(v)][0])) if altri else None
+    if di_qt:
+        strada = [riquadro["nome"] if che == "kde" else next(filter(None, map(_strada_qt, voci)))]
+        cartella, apre = _vera(strada[0]) if strada[0].startswith("/") else "", bool(ok and finestra_file.APRE.match(ok["nome"]))
         salva = bool(ok and finestra_file.SALVA.match(ok["nome"]))
     else:
         strada, apre = _strada(voci, che), not nomi
         cartella, salva = _percorso(strada), not apre
     detta = file_pc.bella(Path(cartella)) if cartella else strada[-1] if strada else ""
-    return {"h": numero, "campo": {"numero": numero, "che": che, "chi": campo and campo["chi"], "riquadro": riquadro and riquadro["chi"], "strada": che != "qt" and apre}, "z": (0, 0, 0, 0),
+    return {"h": numero, "campo": {"numero": numero, "che": che, "chi": campo and campo["chi"], "riquadro": riquadro and riquadro["chi"], "strada": not di_qt and apre}, "z": (0, 0, 0, 0),
             "nome": _testo(campo["chi"]) if campo else "", "cartella": cartella, "detta": detta, "ok": ok["nome"] if ok else "", "no": no["nome"] if no else "", "apre": apre, "salva": salva,
             "domanda": False, "premi": ok and ok["chi"], "spento": bool(ok) and not V._ha(ok["stati"], V._ACCESO) and not V._ha(ok["stati"], V._SENSIBILE)}
 

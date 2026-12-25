@@ -1361,7 +1361,9 @@ def _nel_cestino(p: Path) -> str | None:
             raise OSError(esito, "il cestino non l'ha preso")
         return None
     from .strato import SU_LINUX
-    comando = ["gio", "trash", "--", str(p)] if SU_LINUX else ["osascript", *[x for r in (
+    if SU_LINUX:
+        from . import linux_programmi
+    comando = linux_programmi.nel_cestino(p) if SU_LINUX else ["osascript", *[x for r in (
         "on run a", 'tell application "Finder"', "set x to delete (POSIX file (item 1 of a) as alias)", "try", "return name of x", "end try", "end tell", 'return ""', "end run") for x in ("-e", r)], str(p)]
     fatto = subprocess.run(comando, capture_output=True, text=True, timeout=30)
     if fatto.returncode or os.path.lexists(p):

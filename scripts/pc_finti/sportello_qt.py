@@ -47,7 +47,7 @@ scritta("Reparto", 20, 180)
 reparto = QtWidgets.QComboBox(dentro); reparto.setAccessibleName("Reparto"); reparto.addItems(["Sala pesi", "Nuoto", "Danza"]); reparto.setGeometry(130, 178, 180, 28)
 newsletter = QtWidgets.QCheckBox("Newsletter", dentro); newsletter.setGeometry(20, 218, 200, 28)
 scritta("Festa", 380, 20)
-festa = QtWidgets.QCalendarWidget(dentro); festa.setSelectedDate(quando.date()); festa.setGeometry(380, 44, 280, 200)
+festa = QtWidgets.QCalendarWidget(dentro); festa.setSelectedDate(quando.date()); festa.setGeometry(380, 44, max(280, festa.sizeHint().width()), 230); w.resize(max(680, 400 + festa.width()), 540)
 TESSERE = ("Tessera 118", "Tessera 119", "Tessera 120")
 tessere = QtWidgets.QTableWidget(3, 2, dentro); tessere.setGeometry(380, 400, 280, 120)   # se ne possono scegliere tante insieme; la prima lo e' gia'
 tessere.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)

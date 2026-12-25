@@ -211,14 +211,21 @@ programma.figli.remove(righe_di_comandi)
 # Kate e KWrite (visto sul Plasma 6.8, 25/12/2026): i pulsanti in basso dicono di avere il cursore anche loro, e stanno prima del testo. «Il cursore non e' in un testo», e un «a capo» di troppo.
 testo_kde = Ogg(79, "invitati.txt", (100, 140, 600, 400), testo="Invitati\nMario Rossi\n", stati=[SI_SCRIVE, PIU_RIGHE, PRENDE, CURSORE])
 kwrite = Ogg(23, "invitati.txt — KWrite", (100, 100, 600, 500), stati=[ATTIVA], figli=[Ogg(43, "2:3", (500, 570, 40, 24), stati=[PRENDE, CURSORE]), Ogg(43, "INSERT", (540, 570, 60, 24), stati=[PRENDE, CURSORE]),
-                                                                                           Ogg(39, "", (100, 130, 600, 430), figli=[Ogg(39, "", (100, 130, 600, 430), figli=[testo_kde])])])
+                                                                                           Ogg(39, "", (100, 130, 600, 430), figli=[Ogg(37, "invitati.txt", (100, 130, 90, 20), stati=[PRENDE, CURSORE]),
+                                                                                                                                    Ogg(39, "", (100, 130, 600, 430), figli=[testo_kde])])])
 T8 = {**F, "numero": 8, "titolo": "invitati.txt — KWrite"}
 programma.figli.append(kwrite)
 APERTE[:] = [T8, F]
 V._V.update(finestre={}, cursore=None)
 chi = V.chi_ha_il_cursore(T8)
 ver(chi and chi[0]["t"] == "Document" and V.testo_col_cursore(T8, 5000) == testo_kde.testo, "il cursore e' nel testo, non nei pulsanti che glielo prestano", chi)
-ver([(e["n"], e["c"]) for e in V.interroga(T8)["elementi"]] == [("2:3", False), ("INSERT", False), ("invitati.txt", True)], "e nell'elenco «cursore qui» c'e' una volta sola", V.interroga(T8)["elementi"])
+ver([(e["n"], e["t"], e["c"]) for e in V.interroga(T8)["elementi"]] == [("2:3", "Button", False), ("INSERT", "Button", False), ("invitati.txt", "TabItem", False), ("invitati.txt", "Document", True)],
+    "e nell'elenco «cursore qui» c'e' una volta sola", V.interroga(T8)["elementi"])
+basso = kwrite.figli[:2]
+kwrite.figli = kwrite.figli[2:]
+V._V["cursore"] = None
+ver(V.chi_ha_il_cursore(T8)[0]["t"] == "Document", "nemmeno nella scheda del file, da sola", V.chi_ha_il_cursore(T8))
+kwrite.figli = basso + kwrite.figli
 testo_kde.stati.discard(CURSORE)
 ver(V.chi_ha_il_cursore(T8)[0]["n"] == "2:3", "se non c'e' nessun testo vale il primo che lo dice", V.chi_ha_il_cursore(T8))
 programma.figli.remove(kwrite)
@@ -369,6 +376,13 @@ prima = linux_x11._una(schermo_x, 7, 0)
 finestra_x.update(_NET_WM_PID=[200], WM_CLASS=b"firefox\0Firefox\0")
 dopo = linux_x11._una(schermo_x, 7, 0)
 ver((prima["pid"], prima["app"]) == (100, "Mousepad mio") and (dopo["pid"], dopo["app"]) == (200, "Firefox"), "stesso numero di finestra ma un altro programma: e' quello di adesso", (prima, dopo))
+
+# ------------------------------------------------------------------ il Cestino, dove «gio» non c'e' (chi ha installato solo KDE)
+from app import linux_programmi  # noqa: E402
+linux_programmi.shutil = types.SimpleNamespace(which=lambda n: f"/usr/bin/{n}" if n in ("kioclient5", "xdg-open") else None)
+ver(linux_programmi.nel_cestino("/home/marta/nota.txt") == ["kioclient5", "--noninteractive", "move", "/home/marta/nota.txt", "trash:/"], "senza «gio» un file lo butta KDE")
+linux_programmi.shutil = types.SimpleNamespace(which=lambda n: f"/usr/bin/{n}")
+ver(linux_programmi.nel_cestino("/home/marta/nota.txt")[0] == "gio", "se c'e' «gio» e' lui")
 
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

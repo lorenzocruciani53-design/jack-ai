@@ -12,10 +12,11 @@ from pathlib import Path
 
 SU_WINDOWS, SU_MAC = sys.platform == "win32", sys.platform == "darwin"
 SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
+SU_GNOME = "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper()   # le impostazioni di gsettings le guarda solo lui
 
 
 def prova(P):
-    for cosa in (letture, finestre, file, cestino, avvio, testo_aperto, *((appunti_di_ieri,) if SU_WINDOWS else ()), aggiunta, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
+    for cosa in (letture, finestre, file, cestino, avvio, testo_aperto, *((appunti_di_ieri,) if SU_WINDOWS else ()), aggiunta, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, di_kde, tema, sfondo, tempi, altre):
         inizio = time.time()
         try:
             cosa(P)
@@ -557,7 +558,7 @@ def testo_aperto(P):
     p, prima = doc / "invitati prova.txt", capo.join(["Invitati", "Mario Rossi", "Anna Rossi", "Gino Rossini, con Rossi", "Tavolo 4: così è 😀", ""])
     p.write_bytes(prima.encode("utf-8"))
     voluto = prima.replace("Mario Rossi", "Mario Russo").replace("Anna Rossi", "Anna Russo").replace("con Rossi", "con Russo")
-    chi = ["notepad"] if SU_WINDOWS else ["open", "-a", "TextEdit"] if SU_MAC else [next((x for x in ("mousepad", "gnome-text-editor", "gedit") if shutil.which(x)), "xdg-open")]
+    chi = ["notepad"] if SU_WINDOWS else ["open", "-a", "TextEdit"] if SU_MAC else [next((x for x in ("mousepad", "gnome-text-editor", "kwrite", "gedit") if shutil.which(x)), "xdg-open")]
     aperto = subprocess.Popen([*chi, str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     J("nuova")
     for _ in range(60):
@@ -1075,6 +1076,90 @@ def salva_con_nome(P):
     J("fine")
 
 
+def di_kde(P):
+    """I programmi di KDE usati come farebbe una persona: la calcolatrice, le cartelle, e l'editor con le sue «Salva con nome» e «Apri». A giudicare sono i file sul disco."""
+    J, ver, breve = P.J, P.ver, P.breve
+    if "KDE" not in os.environ.get("XDG_CURRENT_DESKTOP", "").upper() or not shutil.which("kcalc"):
+        return
+    from app import linux
+    casa, scrivania = Path.home() / "Prova KDE", _vere()["desktop"]
+    (casa / "Fatture Verdolini").mkdir(parents=True, exist_ok=True)
+    (casa / "nota prova.txt").write_text("ciao\n", encoding="utf-8")
+    c_e = lambda titolo: any(titolo.lower() in (f["titolo"] + " " + f["app"]).lower() for f in linux.finestre())  # noqa: E731
+
+    def aspetta(vero, secondi=8.0):
+        fine = time.time() + secondi
+        while not vero() and time.time() < fine:
+            time.sleep(0.1)
+        return vero()
+
+    def apri(titolo, *comando):
+        p = subprocess.Popen(comando, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        aspetta(lambda: c_e(titolo), 25)
+        J("nuova")
+        r = J("finestre", porta_davanti=titolo)
+        ver(r["ok"] and c_e(titolo), f"«{titolo}» si apre", breve(r))
+        time.sleep(0.8)
+        return p
+
+    p = apri("KCalc", "kcalc")
+    visto, premuti = _testo(J("elementi")), []
+    for nomi in (("Seven", "Sette", "7"), ("Multiply", "Moltiplica", "×"), ("Eight", "Otto", "8"), ("Equals", "Uguale", "=")):
+        nome = next((n for n in nomi if re.search(rf"(?m)pulsante: {re.escape(n)}(?: |$)", visto)), nomi[0])
+        r = J("clicca_elemento", nome=nome)
+        premuti.append((nome, r["ok"]))
+    ver(aspetta(lambda: "56" in _testo(J("elementi")), 3), "la calcolatrice: 7 x 8 premendo i pulsanti fa 56", (premuti, _testo(J("elementi"))[:600]))
+    J("premi_tasti", tasti="esc")
+    r = J("scrivi_testo", testo="12+30", invio=True)
+    ver(aspetta(lambda: "42" in _testo(J("elementi")), 3), "e scrivendo 12+30 fa 42", breve(r))
+    p.kill()
+
+    p = apri("Prova KDE", "dolphin", "--new-window", str(casa))
+    visto = _testo(J("elementi"))
+    ver("Fatture Verdolini" in visto and "nota prova" in visto, "Dolphin: si vedono la cartella e il file", visto[:900])
+    r = J("clicca_elemento", nome="Fatture Verdolini", doppio=True)
+    ver(aspetta(lambda: c_e("Fatture Verdolini")), "il doppio clic apre la cartella", breve(r))
+    J("premi_tasti", tasti="alt+up")
+    aspetta(lambda: not c_e("Fatture Verdolini"))
+    J("premi_tasti", tasti="ctrl+shift+n")
+    time.sleep(1)
+    r = J("scrivi_testo", testo="Ricette nuove", sostituisci=True, invio=True)
+    ver(aspetta((casa / "Ricette nuove").is_dir), "una cartella nuova da Dolphin", (breve(r), [x.name for x in casa.iterdir()]))
+    p.kill()
+
+    p = apri("KWrite", "kwrite")
+    J("premi_tasti", tasti="ctrl+n")
+    J("scrivi_testo", testo="latte, pane, uova")
+    for giro, altro in enumerate(({}, {"sostituiscilo": "prova kde.txt"})):
+        f = scrivania / "prova kde.txt"
+        if giro:
+            f.write_text("vecchio", encoding="utf-8")
+            os.utime(f, (1e9, 1e9))
+        else:
+            f.unlink(missing_ok=True)
+        J("premi_tasti", tasti="ctrl+shift+s")
+        time.sleep(1.5)
+        r = J("elementi")
+        campo = re.search(r"scrivi in «([^»]*)»", _testo(r))
+        ver(campo, "KWrite: riconosce la finestra dove si salva", _testo(r)[:1500])
+        r = J("scrivi_testo", nome=campo[1] if campo else "Name", testo="Desktop/prova kde.txt")
+        r = J("clicca_elemento", nome="Salva", **altro)
+        ver(aspetta(lambda: f.is_file() and "latte" in f.read_text(encoding="utf-8")), "c'era gia', e l'utente l'ha detto: lo sostituisce" if giro else "il file e' sul desktop, con dentro il testo",
+            (f.read_text(encoding="utf-8") if f.is_file() else None, breve(r)))
+        ver("SALVATO" in _testo(r), "  e Jack lo dice perche' l'ha visto sul disco", breve(r))
+        for _ in range(3):   # se una e' rimasta aperta
+            if len([w for w in linux.finestre() if "kwrite" in w["classe"].lower()]) < 2:
+                break
+            J("premi_tasti", tasti="esc")
+            time.sleep(0.5)
+    J("premi_tasti", tasti="ctrl+o")
+    time.sleep(1.5)
+    campo = re.search(r"scrivi in «([^»]*)»", _testo(J("elementi")))
+    r = J("scrivi_testo", nome=campo[1] if campo else "Name", testo=str(casa / "nota prova.txt"), invio=True)
+    ver(aspetta(lambda: c_e("nota prova")), "e «Apri» apre il file detto col percorso", (campo and campo[0], breve(r), [w["titolo"] for w in linux.finestre()]))
+    p.kill()
+
+
 def di_windows(P):
     """Le finestre di Windows con dentro una tabella: si leggono a righe e in fretta («Servizi» ci metteva piu' di un minuto)."""
     J, ver, breve = P.J, P.ver, P.breve
@@ -1141,7 +1226,7 @@ def _scuro():
 
 def tema(P):
     ver, breve = P.ver, P.breve
-    if not (SU_WINDOWS or SU_MAC or SU_WAYLAND):
+    if not (SU_WINDOWS or SU_MAC or SU_GNOME):
         return print("     (Xfce senza i suoi temi: qui non si prova)")
     r = _sistema(P, "tema", "scuro")
     ver(r["ok"] and _scuro()[0], "mette il tema scuro", (breve(r), _scuro()))
@@ -1152,7 +1237,7 @@ def tema(P):
 
 def sfondo(P):
     ver, breve, foto = P.ver, P.breve, _vere()["immagini"]
-    if not (SU_WINDOWS or SU_MAC or SU_WAYLAND):
+    if not (SU_WINDOWS or SU_MAC or SU_GNOME):
         return
     foto.mkdir(parents=True, exist_ok=True)
     from PIL import Image
@@ -1184,7 +1269,7 @@ def tempi(P):
         ver(r["ok"] and "caffeinate" in t and "finche' Jack resta aperto" in r["testo"], "lo schermo non si spegne finche' Jack e' aperto", (breve(r), t[-500:]))
         r = _sistema(P, "schermo_si_spegne", "10 minuti")
         ver(not r["ok"] and "Impostazioni di Sistema" in str(r), "un tempo preciso sul Mac lo cambia solo l'utente: lo dice", breve(r))
-    elif SU_WAYLAND:
+    elif SU_GNOME:
         r = _sistema(P, "schermo_si_spegne", "15 minuti")
         t = _riga("gsettings", "get", "org.gnome.desktop.session", "idle-delay")
         ver(r["ok"] and t.endswith("900"), "lo schermo si spegne dopo un quarto d'ora", (breve(r), t))
