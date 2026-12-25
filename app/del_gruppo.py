@@ -28,6 +28,7 @@ _CHIUSO = re.compile(r"\b(?:chius[oaie]\b(?! (?:il |la |di |lunedi|martedi|merco
 _APERTURA = re.compile(r"^(?:periodo di |periodi di |date di |opening |stagione di )?(?:apertura|aperture|apert[oaie]|open|opening|season|geoffnet|offnungszeit\w*|saison|ouvert\w*|abiert[oa]s?|abert[oa]s?|abertura|temporada|stagione)\b")
 _VUOLE_APERTI = re.compile(r"\b(?:apert[oaie]|chius[oaie]|aprono|open|closed|geoffnet|geschlossen|ouvert\w*|ferme\w*|abiert\w+|cerrad\w+|abert\w+|fechad\w+)\b")
 _NOME_PROPRIO = re.compile(r"(?<![\w.@/-])[A-ZÀ-Þ][\w'’-]{1,24}(?:\s(?:(?:di|del|della|dei|degli|delle|dello|dell['’]|da|d['’]|of|the|von|der|du|des|de|la|le|el|do|dos)\s?){0,2}[A-ZÀ-Þ0-9][\w'’-]{0,24}){0,4}(?![\w@]|\.\w)")
+_NON_UN_GRUPPO = frozenset("pdf excel word paint windows mac linux whatsapp gmail documenti documents download downloads scaricati immagini pictures desktop scrivania chrome edge firefox google jack internet wifi euro iva".split())
 _UNO_SOLO = re.compile(r"\b(?:quale|qual e|il piu|la piu|quello che costa meno|which|cheapest|the best|welche[rs]?|lequel|laquelle|cual|qual)\b")
 
 
@@ -156,9 +157,10 @@ def _frasi(chiesto: str, pagine: dict) -> list[str]:
     fuori, nomi = [], {liscio(n) for n in pagine}
     for m in _NOME_PROPRIO.finditer(chiesto[:6000]):
         f = m[0].strip(" '’-")
-        if m.start() == 0 or chiesto[:m.start()].rstrip().endswith((".", "!", "?", ":", "\n")):   # la prima parola della frase ha la maiuscola comunque
-            f = f.partition(" ")[2] if " " in f and not re.match(r"[A-ZÀ-Þ]", f.split()[1]) else f
-        if len(f) >= 3 and liscio(f) not in nomi and liscio(f) not in _MESE and f not in fuori:
+        if m.start() == 0 or chiesto[:m.start()].rstrip(" «\"'(").endswith((".", "!", "?", ":", "\n")):   # la prima parola della frase ha la maiuscola comunque
+            f = f.partition(" ")[2]
+            f = f if re.match(r"[A-ZÀ-Þ]", f) else ""
+        if len(f) >= 3 and liscio(f) not in nomi and liscio(f) not in _MESE and f.lower() not in _NON_UN_GRUPPO and f not in fuori:
             fuori.append(f)
     return fuori[:12]
 
