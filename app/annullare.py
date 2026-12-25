@@ -17,15 +17,25 @@ _INDIETRO = re.compile(
     r"\briport\w*\s{1,3}(?:[\w'’]{1,15}\s{1,3}){0,5}(?:al (?:suo|loro) posto|dov['’]?\s?er|allo stato|nella cartella di prima)|"
     r"\bundo\b|\brevert\b|\brestore\b|\broll\s?back\b|\b(?:put|change|move|bring|take|set)\s{1,3}(?:[\w'’]{1,15}\s{1,3}){0,5}back\b|\bback to (?:how|what|where|the way|normal)\b|\b(?:as|like) (?:it|they) (?:was|were)\b|"
     r"r[üu]ckg[äa]ngig|\bzur[üu]ck\b|\bwie vorher\b|\bannule[rz]?\b|\bremets\b|\bcomme avant\b|\bdeshac\w*|\bdeshaz\b|\bcomo (?:antes|estaba)|\bdesfa[zç]\w*|\bcomo estava", _I)
+# «Togli l'ultima modifica», «cancella quello che hai appena scritto», «Ctrl+Z»: e' «annulla» detto in un altro modo (non «cancella l'ultima riga»: quello e' un lavoro nel foglio).
+_L_ULTIMA = re.compile(
+    r"\b(?:togl|lev|cancell|elimin|remov|delet|cancel|drop|take|enl[eè]v|supprim|borr|quit|mach|nimm|l[öo]sch)\w{0,6}\s{1,3}(?:[\w'’]{1,15}\s{1,3}){0,4}"
+    r"(?:(?:l['’])?ultim[aoei]s?\s{1,3}(?:modific|cambi|cos[ae]\b|mess[ae]\b|aggiunt|operazion|azion|spostament)|hai\s{1,3}(?:appena\s{1,3})?(?:fatto|cambiato|aggiunto|messo|scritto|spostato|creato)\b|"
+    r"last\s{1,3}(?:change|edit|move|thing|action|addition)|you\s{1,3}(?:just\s{1,3})?(?:did|changed|added|moved|wrote|made)\b|derni[eè]re\s{1,3}(?:modif|chose|action)|[úu]ltim[ao]\s{1,3}(?:cambio|modificaci|acci)|letzten?\s{1,3}(?:[äa]nderung|aktion))|"
+    r"\bctrl\s?[+-]?\s?z\b|\btorn\w{1,4}\s{1,3}(?:alla|allo)\s{1,3}(?:versione|stato|situazione)\b|\bback\s{1,3}to\s{1,3}the\s{1,3}(?:previous|old|original)\b", _I)
+# Jack parla 49 lingue: chi lo chiede in una di queste non si sente dire che non l'ha chiesto.
+_ALTRE_LINGUE = re.compile(r"\banul(?:eaz|ez|a[țt]i|uj|o\b)|\bcofn|\bprzywr[óo]|\bongedaan|\bterug|отмен|верни|скасу|поверн|върн|врати|поништи|\bgeri\s?al|تراجع|ألغ|برگرد|撤[销銷]|恢[复復]|还原|還原|元に戻|取り消|되돌|취소|"
+                           r"\b[åa]ngra|\bfortryd|\bangre\b|\bkumoa|\bzp[ěe]t|\bvr[áa][ťt]|\bvissza|αναίρεσ|επαναφ|ακύρωσ|\bzhb[ëe]|वापस|पूर्ववत|בטל|החזר|\bho[àa]n t[áa]c|\bbatalkan|\bkembalikan|\bponi[sš]ti|\bvrati|\brazveljavi|เลิกทำ", _I)
 # Si lamenta, o parla di com'era prima: quando in questa richiesta non e' ancora cambiato niente puo' voler dire «torna indietro» anche con altre parole.
 _PROTESTA = re.compile(r"\bsbagliat\w*|\berror[ei]\b|\bnon\s{1,3}(?:dovevi|volevo|vogliamo|voglio|era|erano|[eè]|cos[iì]|andava|andavano|quell|quest|ti avevo|te l)|^\W*no\b|\bprima\b|\bdov['’]?\s?er|\bvecchi\w?\b|\boriginal\w*|\bdi nuovo\b|\brecuper\w*|\bperch[eé] hai\b|\briport\w*|"
-                       r"\bwrong\b|\bmistake|\bbefore\b|\bold\b|\bprevious|\bagain\b|\bshouldn['’]?t\b|\bnot what\b|\bfalsch|\bfehler|\bvorher|\berreur|\bavant\b|\bantes\b|\berrad|\bequivoc", _I)
+                       r"\bcambiato\s{1,3}idea\b|\bripens(?:ato|andoci)\b|\bcome\s{1,3}non\s{1,3}detto\b|\bprecedent[ei]\b|\bchanged\s{1,3}my\s{1,3}mind\b|\bnever\s?mind\b|\bwrong\b|\bmistake|\bbefore\b|\bold\b|\bprevious|\bagain\b|\bshouldn['’]?t\b|\bnot what\b|\bfalsch|\bfehler|\bvorher|\berreur|\bavant\b|\bantes\b|\berrad|\bequivoc", _I)
 _CAMBIANO = {"sposta", "copia", "rinomina", "cestina", "scrivi", "cambia_testo", "sposta_righe", "crea_cartella", "foglio", "converti", "unisci", "dividi", "comprimi", "estrai"}
 _AZIONE = re.compile(r'"(?:azione|che)"\s*:\s*"(\w+)"')
 
 
 def l_ha_chiesto(stato: dict) -> bool:
-    return bool(_INDIETRO.search(str(estranei.intera(stato) or "")[:6000]))
+    c = str(estranei.intera(stato) or "")[:6000]
+    return bool(_INDIETRO.search(c) or _L_ULTIMA.search(c) or _ALTRE_LINGUE.search(c))
 
 
 def _azione(fatto: tuple) -> str:

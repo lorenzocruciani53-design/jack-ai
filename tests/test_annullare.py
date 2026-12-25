@@ -104,6 +104,20 @@ ver((SC / "nota.txt").read_text("utf-8") == "Saldo: 100 euro\n" and "Era il cont
 for frase, si in (("Riporta nel foglio le ore di tutti", False), ("Ho annullato il viaggio: segna i soldi persi", False), ("Annulla l'ultima modifica", True), ("Rimetti i nomi com'erano", True), ("Riporta i file dov'erano", True), ("Prima crea la cartella, poi sposta i file", False), ("Take it back to how it was", True),
                   ("Write down the refund", False)):
     ver(bool(A._INDIETRO.search(frase)) is si, f"{'torna indietro' if si else 'non chiede di annullare'}: «{frase}»")
+# ---- «annulla» detto in un altro modo: e' chiesto, e si fa
+pulita()
+(SC / "gita.txt").write_text("Anna\n", encoding="utf-8")
+usa(stato("Metti gita.txt nei Documenti"), azione="sposta", file=["Desktop/gita.txt"], **{"in": "Documenti"})
+r = usa(stato("Togli l'ultima modifica"), azione="annulla")
+ver((SC / "gita.txt").exists() and not (DOC / "gita.txt").exists(), "«togli l'ultima modifica» annulla la richiesta di prima", r)
+FALLITA = [("pc_file_cambia", '{"azione": "crea_cartella"}', "PC1: Errore: manca il nome della cartella.")]
+for frase in ("Cancella l'ultima modifica che hai fatto", "Elimina quello che hai appena scritto", "Cancella le ultime modifiche", "Torna alla versione precedente del file", "Remove the last change", "Take out what you just wrote", "Ctrl+Z",
+              "Anulează ultima modificare", "Cofnij ostatnią zmianę", "Отмени последнее изменение", "撤销刚才的修改", "Maak de laatste wijziging ongedaan"):
+    ver(not A.a_sproposito({**stato(frase)}, "annulla") and not A.a_sproposito({**stato(frase), "fatti_pc": list(FALLITA)}, "annulla"), f"chiesto: «{frase}»")
+for frase in ("Ho cambiato idea, lascia stare quei nomi", "Ripensandoci stavano meglio divisi", "I changed my mind about the names"):
+    ver(not A.a_sproposito({**stato(frase)}, "annulla"), f"ci ripensa: «{frase}»")
+for frase in ("Ordina i file per data di ultima modifica", "Cancella l'ultima riga del foglio e crea la cartella Ricevute", "Togli dall'elenco le righe che ho aggiunto ieri", "Add the two expenses and create a folder"):
+    ver(A.a_sproposito({**stato(frase), "fatti_pc": list(FALLITA)}, "annulla").startswith("NON FATTO"), f"non chiede di annullare: «{frase}»")
 for storto in ({}, {"testo": None}, {"testo": "Tornato com'era: x", "quanti": "1"}):
     ver(isinstance(A.disfatto({"fatti_pc": []}, "annulla", {}, storto), str), f"dati storti: {storto}")
 fine()
