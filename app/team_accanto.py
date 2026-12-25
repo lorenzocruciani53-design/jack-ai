@@ -74,29 +74,29 @@ _MODULI = {m: re.compile(r) for m, r in {
     "personale": r"\bcandidat|\bcolloqui|\bcurricul|\bposizion[ei] apert|\bassun(?:t|zion)",
     "incassi": r"\bincass|\bchiusura (?:di )?cassa\b|\bcassa\b|\bcontanti\b|\bscontrin",
     "canoni": r"\bcanon[ei]\b|\bcontratt[oi]\b|\bdisdett",
-    "mezzi": r"\bfurgon|\bcamion|\bmezz[oi]\b|\brevision|\btachigraf|\bbollo\b|\btarg",
+    "mezzi": r"\bfurgon|\bcamion|\bmezz[oi]\b|\brevision|\btachigraf|\bbollo\b|\btarg|\bassicurazion",
     "noleggi": r"\bnolegg|\brientr|\bcauzion|\bfuori\b",
-    "servizi_ncc": r"\bserviz[io]\b|\bviagg|\baeroport|\btransfer|\bcors[ae]\b",
+    "servizi_ncc": r"\b(?:a che ora|quando) (?:part|torn|devo (?:part|esser))|\bserviz[io]\b|\bviagg|\baeroport|\btransfer|\bcors[ae]\b",
     "gomme": r"\bgomm[ae]\b|\bpneumatic|\binvernal|\bestiv[ei]\b|\bcambio gomme\b",
     "rifiuti": r"\brifiut|\bolio esaust|\bformular|\britir",
-    "ospiti": r"\bospit[ei]\b|\bquestura\b|\balloggiati\b|\bimposta di soggiorno\b|\barriv(?:a|ano|i)\b|\bcamer[ae]\b",
+    "ospiti": r"\bospit[ei]\b|\bquestura\b|\balloggiati\b|\bimposta di soggiorno\b|\barriv(?:a|ano|i)\b|\bcamer[ae]\b|\bchi parte\b|\btassa di soggiorno (?:devo|dobbiamo)\b",
     "antiriciclaggio": r"antiriciclagg|\bidentificat|\bverific(?:a|he)\b",
-    "verbali": r"\bverbal|\bassemblea|\bdirettivo\b|\babbiamo deciso\b",
+    "verbali": r"\bverbal|\bassemblea|\bdirettivo\b|\babbiamo deciso\b|\bdecis[oiae]\b.{0,30}\bconsiglio\b|\bultimo consiglio\b",
 }.items()}
 # Chiede dei suoi dati, o di scriverli: «abbiamo», «devo», «i nostri», «segnalo», «domani», «Quali… scadono».
-_SUE = re.compile(r"\b(?:ho|abbiamo|devo|dobbiamo|mi|ci|mio|mia|miei|mie|nostr[oaie]|nostro|avevo|avevamo|faccio|facciamo|resta(?:no)?|rimane|rimangono|manca(?:no)?)\b|\bchi\b|\bqual[ei]\b|"
+_SUE = re.compile(r"\bin che camera\b|\bche targa ha\b|\bfuori adesso\b|\bdecis[oiae]\b|\b(?:ho|abbiamo|devo|dobbiamo|mi|ci|mio|mia|miei|mie|nostr[oaie]|nostro|avevo|avevamo|faccio|facciamo|resta(?:no)?|rimane|rimangono|manca(?:no)?)\b|\bchi\b|\bqual[ei]\b|"
                   r"\bquant[oaie]\b|\ba che punto\b|\bancora\b|\bquando\b|\bsiamo messi\b|\bpo(?:sso|ssiamo) dare\b|sta(?:nno)? finendo|magazzino|\brecension|\bche (?:ordin|lavor|appuntament|consegn|auto|misur|impiant|numero ha|manutenzion|certificat)|\boggi\b|\bdomani\b|\bdopodomani\b|\bieri\b|\bquest[aoei]\b|\bprossim[aoei]\b|\b(?:luned|marted|mercoled|gioved|venerd)i\b|\bsabato\b|\bdomenica\b")
 _ORDINE = re.compile(r"\b(?:disdici|(?:mi|ci) (?:segni|aggiungi|registri|metti|prepari|crei|sposti|aggiorni)|aggiungi|segna|registra|metti|crea|apri|chiudi|annulla|sposta|cambia|modifica|aggiorna|iscrivi|prenota|prepara|aumenta|abbassa|alza|diminuisci|togli|cancella|elimina|scrivi|emetti|inserisci|carica|"
                      r"scarica|rinnova|conferma|manda|fai|fa'|fammi)(?:mi|lo|la|li|le|ne|gli|melo|mela|meli|mele|gliel[oa])?\b|\b(?:puoi|potresti|riesci a|vorrei|devi) (?:\w+ )?(?:aggiunger|segnar|registrar|metter|crear|aprir|chiuder|"
                      r"annullar|spostar|cambiar|modificar|aggiornar|iscriver|prenotar|aumentar|abbassar|toglier|cancellar|eliminar|inserir|preparar|far)\w*")
 # Una cosa successa, da segnare: «e' arrivato l'ordine», «ho venduto 5 pezzi», «oggi al cantiere: posato il manto». Con «?» e' una domanda.
-_SUCCESSO = re.compile(r"\b(?:ho|abbiamo) (?:\w+ )?(?:vendut|comprat|usat|spes|incassat|pagat|ricevut|consegnat|finit)\w*|\bha (?:pagat|disdett|confermat|chius)\w*|^(?:fatt[oa]|nuov[oa])\b|\b(?:oggi|ieri|stamattina)\b[^?]*:|"
+_SUCCESSO = re.compile(r"\bpassa(?:no)? a \d|\bho comunicato\b|\bho (?:fatto|passato) la revisione\b|\b(?:ho|abbiamo) (?:\w+ )?(?:vendut|comprat|usat|spes|incassat|pagat|ricevut|consegnat|finit)\w*|\bha (?:pagat|disdett|confermat|chius)\w*|^(?:fatt[oa]|nuov[oa])\b|\b(?:oggi|ieri|stamattina)\b[^?]*:|"
                        r"\b(?:e|sono) (?:\w+ ){0,3}?(?:arrivat|pront|chius|risolt|vint|pers|fatt|apert|consegnat|finit|terminat|annullat)[oaie]\b|\badesso ha\b|\boggi\b.*\b(?:eravamo|fatto|posat|montat|finit)\w*")
 # «Preventivo per Olmi: 4 pneumatici a 95 euro», senza «fammi»: e' un ordine lo stesso
 _COI_PREZZI = re.compile(r"^(?:un |una |nuov[oa] )?(?:preventivo|fattura)\b.*\d")
 _DOMANDA = re.compile(r"^(?:e |ma |jack,? )?(?:chi|ki|che|cosa|quant[oaie]|qual[ei]?|quando|come|dove|a che|perche)\b")
 # Cose di fuori che usano le stesse parole: il volo non si prenota nelle schede.
-_DI_FUORI = re.compile(r"\bvol[oi]\b|\btren[oi]\b|\baere[oi]\b|\btraghett|\bconsigliami un\b|\bquanto (?:costa|viene) (?:un|una|il|la|lo)?\b.*\bnuov[oa]\b")
+_DI_FUORI = re.compile(r"\bquant[oaie] \w+ (?:va|vanno|ci va|ci vuole|serve|servono) (?:in|per|su) un[oa]?\b|\bvol[oi]\b|\btren[oi]\b|\baere[oi]\b|\btraghett|\bconsigliami un\b|\bquanto (?:costa|viene) (?:un|una|il|la|lo)?\b.*\bnuov[oa]\b")
 # «Come va l'azienda?», «cosa devo fare oggi?»: uno sguardo a tutto quello che ha una data, ai soldi e alle scorte.
 _INSIEME = re.compile(r"\bcome (?:va|vanno|sta andando) (?:l'azienda|la ditta|il negozio|il lavoro|il locale|gli affari|le cose (?:in|al|nel))|\bil punto\b.*\b(?:settimana|giornata|situazione|mese|azienda|oggi)|\bcosa (?:devo|dobbiamo|c'e da) fare (?:oggi|domani|questa settimana)|"
                       r"\bche scadenze\b|\bcosa scade\b|\b(?:le|nostre|mie|prossime) scadenze\b|\briassunto (?:della settimana|della giornata|dell'azienda)|\bcome siamo messi\s*(?:\?|$)")
@@ -108,7 +108,7 @@ _SAPERE = re.compile(r"che differenza|differenza (?:c'e|tra|fra)|\bcos'e\b|\bche
 _DI_TUTTI = re.compile(r"\bcosta(?:no)?\b|\bprezz\w+|\bcosto\b|\bauto\b|\bmacchin\w+|\bkm\b|chilometr\w+|\bcas[ae]\b|\bore\b|\bposti\b|\bcors[oi]\b|\bpezz\w+|\bincontr\w+|\bpiatt[oi]\b|\bdolci\b|\bindirizzo\b|telefon\w+|\bsocial\b|\bpost\b|"
                        r"\blavora(?:no)?\b|temperatur\w+|\bgradi\b|\bpront[oaie]\b|\bcamer[ae]\b|\btavol\w+|\bspes[aeo]\b|\bcassa\b|\bsoldi\b|\blavor[oi]\b|\bguadagn\w+|\bmargin\w+|\bricett\w+|\bvisit[ae]\b|\bvint[ae]\b|\bpers[ae]\b|\bgir[oi]\b|"
                        r"\bpermess\w+|\bcaldai\w+|\bappartament\w+|\baffitt\w+|\bprodu\w+|\bpremi[o]?\b|\bcampo\b|\bmodell[oi]\b|\bcontratt\w+|\bres[oi]\b|\be-?mail\b|\bchiamar\w+|\bpaga(?:re)?\b|\bordin[ei]\b(?=.{0,20}\balfabetic)")
-_NOSTRO = re.compile(r"\b(?:che|quali|i) (?:contratt|canon)[ei] (?:\w+ ){0,3}(?:scad|rinnov|disd|fattur)\w*|\bchi lavora\b|\bche (?:\w+ ){1,2}ho\b|\bsu qual[ei]\b|\babbiamo\b|\bnostr|\bdobbiamo\b|\b(?:in|nel) (?:officina|negozio|laboratorio|magazzino|ditta|azienda)\b|\bpagato\b|\bdomani\b.*\?|\boggi\b.*\?|\bsoldi\b")
+_NOSTRO = re.compile(r"\bin che camera (?:sta|e|va|dorme|abbiamo)\b|\bchi (?:arriva|parte)\b|\btassa di soggiorno (?:devo|dobbiamo)\b|\bfuori adesso\b|\b(?:che|quali|i) (?:contratt|canon)[ei] (?:\w+ ){0,3}(?:scad|rinnov|disd|fattur)\w*|\bchi lavora\b|\bche (?:\w+ ){1,2}ho\b|\bsu qual[ei]\b|\babbiamo\b|\bnostr|\bdobbiamo\b|\b(?:in|nel) (?:officina|negozio|laboratorio|magazzino|ditta|azienda)\b|\bpagato\b|\bdomani\b.*\?|\boggi\b.*\?|\bsoldi\b")
 _COMUNI = frozenset((
     "condominio studio officina ristorante pizzeria trattoria albergo hotel negozio farmacia scuola comune impresa ditta societa azienda impianti servizi casa della delle degli dello dalla dalle nella nelle sulla sulle srls "
     "coop piazza viale largo corso strada cantiere progetto pratica contratto standard impianto controllo articolo cliente clienti fornitore forniture ordine lavoro lavori primo prima prossimo prossima nuovo nuova quanto quanti quanta quante quale quali "
@@ -388,7 +388,7 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     cercate = radici(piatta)
     usabili = [m for m in t["moduli"] if m in team_catalogo.MODULI and team.livello(t, username, m) != "niente"]
     chiamati = [m for m in _MODULI if _MODULI[m].search(piatta)]
-    testo_da_fare = bool(_TESTO_DA_FARE.search(piatta))
+    testo_da_fare = bool(_TESTO_DA_FARE.search(piatta)) and not ("verbali" in usabili and re.search(r"\bscrivi (?:il|un) verbale ?:.{15}", piatta))   # detto che cosa si e' deciso, e' una riga da scrivere
     scrive = not testo_da_fare and bool(_ORDINE.search(piatta) or "?" not in domanda and _COI_PREZZI.search(piatta) or "?" not in domanda and not _DOMANDA.search(piatta) and _SUCCESSO.search(piatta))
     sapere = bool(_SAPERE.search(piatta))
     try:
@@ -527,7 +527,7 @@ _QUANDO = re.compile(r"\d|\b(?:gennaio|febbraio|marzo|aprile|maggio|giugno|lugli
 _CARTA = re.compile(r"\b(?:durc|dvr|pos|patent(?:e|ino)|attestat[oi]|assicurazion[ei]|polizza|visit[ae] medic\w+|estintor[ei]|certificat[oi]|licenz[ae]|autorizzazion[ei]|haccp|cqc|scia|iscrizione all.albo|taratur[ae]|verifica del)\b")
 _UN_MEZZO = re.compile(r"\b(?:furgon[ei]|camion|autocarr\w+|auto|macchina|daily|ducato|motrice|rimorchi\w*|trattor[ei]|targa)\b|\b[a-z]{2} ?\d{3} ?[a-z]{2}\b")
 _CASSA = re.compile(r"\b(?:incassat\w+|incassi|incasso|chiusura (?:di |della )?cassa|in cassa)\b")
-_CHE_CARTE = re.compile(r"\b(?:qual[ei]|che|cosa|elenc\w+)\b.{0,40}\b(?:document[oi]|carte|attestat[oi]|autorizzazioni|permessi)\b.{0,60}\b(?:occhio|serv\w+|aver\w*|abbiamo|dobbiamo|deve|rinnovar\w*|scad\w+|obbligator\w+|tener\w*|necessari)\b")
+_CHE_CARTE = re.compile(r"\b(?:qual[ei]|che|cosa|elenc\w+)\b.{0,40}\b(?:document[oi]|carte|attestat[oi]|autorizzazioni|permessi)\b.{0,60}\b(?:occhio|serv\w+|aver\w*|abbiamo|dobbiamo|deve|rinnovar\w*|scad\w+|obbligator\w+|tener\w*|necessari)\b|\bcosa (?:c'e|abbiamo|devo|dobbiamo) (?:da )?rinnovare\b")
 
 
 def _da_segnare(t: dict, username: str, domanda: str, piatta: str, usabili: list[str]) -> tuple[str, bool] | None:
@@ -553,7 +553,7 @@ def _da_segnare(t: dict, username: str, domanda: str, piatta: str, usabili: list
 
 def _incassato(username: str, piatta: str, usabili: list[str], oggi: date) -> tuple[str, bool] | None:
     """«Quanto abbiamo incassato ieri?»: il totale lo fa il programma, dalle chiusure di cassa. Il mese intero resta al consigliere."""
-    if "incassi" not in usabili or not re.search(r"\bquanto\b.{0,40}\b(?:incassat\w*|incasso|cassa)\b", piatta) or not re.search(r"\bcassa\b|\boggi\b|\bieri\b|\bsettimana\b", piatta):
+    if "incassi" not in usabili or not re.search(r"\bquant[oi]\b.{0,40}\b(?:incassat\w*|incasso|cassa|soldi .{0,12}entrati|entrato)\b", piatta) or not re.search(r"\bcassa\b|\boggi\b|\bieri\b|\bsettimana\b", piatta):
         return None
     giorni: dict[str, list[float]] = {}
     for r in leggi(username, "incassi", "giorni")["righe"]:
@@ -576,7 +576,7 @@ def _incassato(username: str, piatta: str, usabili: list[str], oggi: date) -> tu
 
 def _carte(t: dict, username: str, piatta: str, usabili: list[str], oggi: date) -> tuple[str, bool] | None:
     """«Che documenti dobbiamo tenere d'occhio?»: quelli segnati, e quelli che il mestiere di solito ha."""
-    if "documenti_azienda" not in usabili or not _CHE_CARTE.search(piatta) or re.search(r"\bclient[ei]\b|\bpratic|\bcantier|\bassum", piatta):
+    if "documenti_azienda" not in usabili or not _CHE_CARTE.search(piatta) or re.search(r"\bclient[ei]\b|\bpratic|\bcantier|\bassum|\bper (?:aprire|avviare|diventare)\b", piatta):
         return None
     r = leggi(username, "documenti_azienda", "documenti")
     liv = team.livello(t, username, "documenti_azienda")

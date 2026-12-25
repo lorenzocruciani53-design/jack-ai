@@ -160,12 +160,14 @@ def solo_carta(settore: str, doc: dict) -> bool:
 
 # ------------------------------------------------------------------------------------------ assumere una persona
 _ASSUMERE = re.compile(r"\bassum(?:ere|iamo|o|i|ete|erl[oaie])\b|\bassunzion\w*|\bannunci[oa]? (?:di|per un lavoro|di lavoro|per (?:un|una|cercare|trovare|assumere))\b.{0,40}|\bcandidat[oiae]\b|\bcolloqui[oa]?\b|\bcurricul\w+|"
-                       r"\bcerc(?:o|hiamo|are) (?:del )?personale\b|\b(?:nuov[oa]|un altro|un'altra) (?:dipendente|collega|camerier[ea]|commess[oa]|operai[oa]|segretari[oa])\b|\bofferta di lavoro\b|\bcost\w*\b.{0,80}\blord[oi] al mese\b|\bcost\w*\b.{0,80}\bal mese lord[oi]\b|\bstipendio lordo\b")
+                       r"\bcerc(?:o|hiamo|are) (?:del )?personale\b|\b(?:nuov[oa]|un altro|un'altra) (?:dipendente|collega|camerier[ea]|commess[oa]|operai[oa]|segretari[oa])\b|\bofferta di lavoro\b|\bcost\w*\b.{0,80}\blord[oi] al mese\b|\bcost\w*\b.{0,80}\bal mese lord[oi]\b|\bcost\w*\b.{0,60}\b\d{3,5}\b.{0,12}\blord[oi]\b|\bstipendio lordo\b")
 _ANNUNCIO_VENDITA = re.compile(r"\bannunci[oa]?\b(?!.{0,60}\b(?:lavoro|personale|assum|cerc|camerier|commess|operai|autist|barist|cuoc|cuoch|segretari|tecnic|dipendent|collaborator|apprendist))")
 _SCRIVE_RIGA = re.compile(r"\b(?:segna|aggiungi|registra|inserisci|sposta|aggiorna|scarta|modifica|cancella)\b")
 
 
 def parla_di_assumere(piatta: str) -> bool:
+    if re.search(r"\b(?:mi serve|ci serve|cerco|cerchiamo) un[oa]?'?.{0,40}\b(?:barist|camerier|cuoc|cuoch|lavapiatt|commess|cassier|operai|muratore|idraulic|elettricist|meccanic|autist|magazzinier|segretari|impiegat|receptionist|estetist|parrucchier|tecnic|apprendist|dipendent|collaborator|aiutant|add?ett)", piatta) and re.search(r"\bannuncio\b", piatta):
+        return True
     return bool(_ASSUMERE.search(piatta)) and not (_ANNUNCIO_VENDITA.search(piatta) and not re.search(r"\bassum|\bcandidat|\bcolloqui", piatta))
 
 

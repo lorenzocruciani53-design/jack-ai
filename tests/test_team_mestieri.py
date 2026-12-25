@@ -157,6 +157,12 @@ g = AN.guarda("Ritirati oggi 80 chili di olio esausto", off)
 ver(g.scrive and "rifiuti" in g.testo and "Scarico" in g.testo, "il ritiro dell'olio si scrive", g)
 ver(AN.guarda("Che contratti scadono nel prossimo mese?", off).suo and not AN.guarda("Che cos'è un contratto a tempo determinato?", off).suo, "i contratti che scadono sono i suoi")
 
+for frase, scrive in (("Hanno portato via 60 kg di batterie", True), ("Quanto abbiamo fatto di cassa ieri?", False), ("Cosa c'è da rinnovare?", False), ("Mi serve un meccanico, scrivi l'annuncio", False), ("Quanto mi costa un meccanico a 1400 lordi?", False)):
+    g = AN.guarda(frase, off)
+    ver(bool(g.testo) and g.scrive is scrive, f"riconosciuta: «{frase}»", g)
+for frase in ("Quanto olio va in una Panda?", "Che documenti servono per aprire un'officina?", "Come si smaltisce l'olio esausto?"):
+    ver(not AN.guarda(frase, off).suo, f"non e' dei suoi dati: «{frase}»")
+
 # --- «Scrivilo nei Conti» dopo un bilancio letto da una foto
 letto = [{"role": "user", "content": "Leggi questo bilancio"}, {"role": "assistant", "content": "Il bilancio torna. Ricavi 183.450, merci 71.320, personale 52.600, imposte 8.900, utile 17.560"}]
 for frase, si in (("Scrivilo nei Conti", True), ("salvalo", True), ("aggiungi il bilancio, è del 2025", True), ("Scrivi una mail al cliente", False), ("Segna 50 euro di carburante", False), ("grazie", False)):
