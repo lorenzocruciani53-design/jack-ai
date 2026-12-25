@@ -136,7 +136,13 @@ def del_programma(stato: dict, nome: str, a: dict, esito: str) -> str:
         return esito
     parole = " ".join(dette)[:300]
     stato["rifiutato"] = (bottone, parole[:160])
-    return (f"NON ACCETTATO: hai premuto «{bottone[:60]}», ma il programma ha risposto «{parole}», e nella finestra non e' stato registrato niente. Correggi quello che chiede e premi di nuovo «{bottone[:60]}»: finche' non "
+    vuoti = [v[1] for v in dopo.values() if v[0] in elenco_visto.SI_SCRIVE and v[1] and not v[2]]
+    parlati = [c for c in vuoti if (pp := re.findall(r"\w{3,}", pc_pagina.piano(c))) and all(re.search(rf"\b{p[:max(3, len(p) - 1)]}", pc_pagina.piano(parole)) for p in pp)] or (vuoti if len(vuoti) == 1 else [])
+    if parlati and (come := elenco_visto.si_riempie(stato, nome, a, parlati)):
+        parole_sue = f" E' ancora vuoto «{'», «'.join(parlati[:3])}», e si riempie li', non cliccando altrove: {come}."
+    else:
+        parole_sue = ""
+    return (f"NON ACCETTATO: hai premuto «{bottone[:60]}», ma il programma ha risposto «{parole}», e nella finestra non e' stato registrato niente.{parole_sue} Correggi quello che chiede e premi di nuovo «{bottone[:60]}»: finche' non "
             f"lo accetta non e' salvato, e non dirlo.\n{esito}")
 
 

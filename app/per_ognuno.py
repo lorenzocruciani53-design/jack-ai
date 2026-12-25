@@ -261,6 +261,34 @@ def _record(a: dict) -> list[dict]:
     return fuori
 
 
+_TANTE = re.compile(r"\b(?:tutt[ei]|ognun[oa]|ciascun[oa]?|ogni|un[oa] per un[oa]|all|each|every|alle|jede[rsnm]?|tou(?:te)?s|chaque|tod[oa]s|cada)\b")
+_METTE = re.compile(r"\b(?:mett|inseri|registr|caric|aggiung|segn|riport|trascri|copi|ricopi|enter|add|insert|record|type|fill|put|eintrag|trag|eingeb|gib|saisi|ajout|introdu|anad|adicion)\w*")
+_REGISTRA = re.compile(r"(?:registr|salva|aggiung|inseri|crea\b|memorizz|conferm|save|add\b|insert|create|record|speicher|hinzuf|eintrag|enregistr|ajout|guard|anad|agreg|adicion)")
+_NON_DATI = re.compile(r"\b(?:cerca|ricerca|trova|filtr\w*|search|find|filter|such\w*|recherch\w*|busca\w*|password|captcha|coupon)\b")
+PUNTINI = "…"
+
+
+def pronta(stato: dict, chiesto, esito) -> str:
+    """Sotto a un modulo, quando le cose da metterci sono tante: la chiamata che le registra tutte, coi nomi veri dei campi. Una per una un'AI ha registrato solo quella da saltare, e si e' fermata li'
+    (25/12/2026). Una volta per modulo."""
+    detto, elenco = liscio(str(chiesto or ""))[:3000], (stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}
+    if not elenco or not _TANTE.search(detto) or not _METTE.search(detto) or str(esito).startswith(_NON_ANDATO):
+        return ""
+    campi = {v[1]: v[0] for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella") and 1 < len(v[1]) <= 60 and not _NON_DATI.search(liscio(v[1]))}
+    pulsanti = [v[1] for v in elenco.values() if v[0] == "pulsante" and _REGISTRA.match(liscio(v[1]))]
+    if len([1 for t in campi.values() if t != "casella"]) < 2 or len(campi) > 12 or len(pulsanti) != 1 or f"pulsante: {pulsanti[0]}" not in str(esito):
+        return ""
+    chi = (pulsanti[0], *campi)
+    if chi in stato.setdefault("moduli_detti", set()):
+        return ""
+    stato["moduli_detti"].add(chi)
+    riga = {n: "sì o no" if t == "casella" else "gg/mm/aaaa" if re.match(r"(?:data|date|datum|fecha)\b", liscio(n)) else PUNTINI for n, t in campi.items()}
+    dove = "browser" if stato["elenco_davanti"][0] == "browser" else "schermo"
+    return (f"\nTANTE VOLTE LO STESSO MODULO: non farle una per una. Una chiamata sola le registra tutte, coi nomi dei campi che vedi qui:\n{NOME} con "
+            + json.dumps({"dove": dove, "fai": "compila", "righe": [riga, PUNTINI], "pulsante": pulsanti[0]}, ensure_ascii=False)
+            + "\nUna riga per ognuna che ha il suo dato, com'e' scritto dove l'hai letto; chi quel dato non ce l'ha non si registra.")
+
+
 def _detta(r: dict) -> str:
     return " · ".join(str(v)[:40] for v in r.values() if v not in ("", None, False))[:120]
 
@@ -270,6 +298,13 @@ def _campo(elenco: dict, nome: str) -> dict | None:
     campi = [{"t": v[0], "n": v[1], "v": v[2]} for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella", "scelta", "cursore") and v[1]]
     trovati = pc_pagina.con_nome(campi, nome)
     return trovati[0] if trovati else None
+
+
+def _solo_il_nome(righe: list[dict]) -> list[dict]:
+    """Le righe dove c'e' soltanto di chi si parla, mentre nelle altre c'e' anche il dato: «interno 6: nessuno in casa» non si registra."""
+    pieni = lambda r: [k for k, v in r.items() if str(v).strip() not in ("", "-", "/", "None") and not isinstance(v, bool) and not re.fullmatch(r"(?i)s[iì]['’]?|no|true|false|yes|x|vero|falso|(?:non )?spuntata", str(v).strip()) and not re.fullmatch(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}", str(v).strip())]  # noqa: E731
+    quanti = [len(pieni(r)) for r in righe]
+    return [r for r, n in zip(righe, quanti) if n <= 1] if sum(n >= 2 for n in quanti) > len(quanti) / 2 else []
 
 
 def _gesti(elenco: dict, r: dict) -> list[dict]:
@@ -301,6 +336,10 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     righe, pulsante, apri = _record(a), pc_pagina.nome_pulito(str(a.get("pulsante") or "")), str(a.get("apri") or "").strip()
     if not righe or not pulsante:
         return ("Errore: per registrare servono «righe» (una per volta, coi nomi dei campi come si leggono: [{\"Nome\": \"Anna\", \"Metri\": \"12\"}, …]) e «pulsante» (quello che registra). Non ho fatto niente.")
+    if any(str(v).strip() in (PUNTINI, "...", "gg/mm/aaaa", "sì o no") for r in righe for v in r.values()):
+        return "Errore: al posto dei puntini ci vanno i dati veri, quelli che hai letto, una riga per ognuno. Non ho registrato niente."
+    senza = _solo_il_nome(righe)
+    righe = [r for r in righe if not any(r is x for x in senza)]
     if len(righe) > MASSIMO:
         return f"Errore: al massimo {MASSIMO} righe alla volta. Non ho fatto niente: dammi le prime {MASSIMO}."
     base = {**({"mano": a.get("mano") or 1} if dove == "browser" else {}), **({"pc": a["pc"]} if a.get("pc") else {})}
@@ -354,7 +393,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
             dubbi.append(_detta(r))
         elenco = elenco_visto._elenco(stato, clicca, base) or elenco
     saltate = len(righe) - len(da_fare)
-    return (f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare)}" + (f" (altre {saltate} le avevi gia' registrate prima, e non le ho rifatte)" if saltate else "") + ":\n" + "\n".join(f"{i}. ✓ {f}" for i, f in enumerate(fatte, 1))
+    return (f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare)}" + (f" (altre {saltate} le avevi gia' registrate prima, e non le ho rifatte)" if saltate else "") + (f" (non registrate, perche' senza il dato: {'; '.join(_detta(r) for r in senza)[:300]})" if senza else "") + ":\n" + "\n".join(f"{i}. ✓ {f}" for i, f in enumerate(fatte, 1))
             + ("\n(Il programma non ha detto niente dopo averle registrate: prima di dire «fatto» guarda qui sotto, o nell'elenco, che ci siano.)" if dubbi else "") + f"\n\n{ultimo[max(0, ultimo.rfind('Adesso')):][:6000]}")
 
 
@@ -397,7 +436,7 @@ def scritto(stato: dict, solo=None) -> str:
     for m in reversed((stato.get("messages") or [])[-80:]):
         for c in reversed((m.get("tool_calls") if isinstance(m, dict) else None) or []):
             f = c.get("function") or {}
-            if f.get("name") not in ("pc_file_cambia", "crea_file", "pc_scrivi_testo", "crea_presentazione", "scrivi_file"):
+            if f.get("name") not in ("pc_file_cambia", "pc_foglio", "crea_file", "pc_scrivi_testo", "crea_presentazione", "scrivi_file"):
                 continue
             try:
                 a = json.loads(str(f.get("arguments") or "{}"))

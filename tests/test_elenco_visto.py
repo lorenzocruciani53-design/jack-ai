@@ -110,6 +110,9 @@ ver(i("pc_browser_clicca", {"mano": 1, "nome": "Prenota", "testo": "Prenota"})[0
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}) == ("pc_browser_scrivi", {"mano": 1, "nome": "Persone", "testo": "4"}), "«clicca Persone, mi aspetto 4»: vuole il 4")
 r = i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}, dopo={"nome": "4"})
 ver(r[0] == "pc_browser_scrivi" and r[1]["testo"] == "4", "se il gesto dopo clicca il 4, lo sceglie gia' qui: una tendina di una pagina col clic non si apre", r)
+for detto in ("Persone 4", "Persone: 4", "menu a tendina: Persone 4"):   # 25/12/2026: «clicca Interno 6 - Testa Bruno», e non c'era
+    ver(i("pc_browser_clicca", {"mano": 1, "nome": detto}) == ("pc_browser_scrivi", {"mano": 1, "nome": "Persone", "testo": "4", "numero": 7}), f"il nome della tendina e la voce insieme: «{detto}»", i("pc_browser_clicca", {"mano": 1, "nome": detto}))
+ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone 9"})[0] == "pc_browser_clicca", "una voce che non c'e' non si inventa")
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "acceso": True, "voce": "4"}) == ("pc_browser_scrivi", {"mano": 1, "nome": "Persone", "testo": "4"}), "«scegli 4 in Persone»: la voce della tendina")
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "5. campo di testo: Nome e cognome (obbligatorio) [cursore qui]"})[1]["numero"] == 5, "ha copiato tutta la riga: il numero e' quello")
 ver(i("pc_browser_clicca", {"mano": 1, "numero": 12}) == ("pc_browser_clicca", {"mano": 1, "numero": 12, "nome": "Prenota"}) and i("pc_browser_clicca", {"mano": 1, "numero": 12, "nome": ""})[1]["nome"] == "Prenota",

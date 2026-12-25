@@ -247,14 +247,98 @@ def nota(testo: str, dati: bytes, nome: str, chiesto: str) -> str:
                     pezzi.append((foglio, conti))
         elif fine in ("csv", "tsv", "txt"):
             righe, inglese = _da_csv(testo)
+            if fine == "txt" and not (righe and len({len(r) for r in righe}) == 1) and (elenco := riga_per_riga(testo)):   # le virgole di «Roma, fiera, 126 km» non sono colonne
+                return elenco
             if conti := _di_tabella(righe, inglese, False, chiesto):
                 pezzi.append(("", conti))
     except Exception:  # noqa: BLE001 - i conti in piu' sono un aiuto: il testo del file si legge lo stesso
         return ""
     if not pezzi:
-        return ""
+        return riga_per_riga(testo)
     return ("\n\nCONTI GIA' FATTI da Jack su tutto il file, esatti (per un totale usa questi, senza rifarlo a mente; rispondi con una frase normale, solo col numero che ha chiesto):\n"
             + "\n".join(f"- {f'[{foglio}] ' if foglio else ''}{c}" for foglio, conti in pezzi for c in conti)[:3500])
+
+
+# ---- un elenco di righe, ognuna col suo numero: «4 dic - Roma, fiera con il capo, 126 km»
+
+_MISURE = {"km": "km", "chilometr": "km", "€": "€", "eur": "€", "or": "ore", "h": "ore", "kg": "kg", "chil": "kg", "l": "litri", "lt": "litri", "litr": "litri", "pz": "pezzi", "pezz": "pezzi", "min": "minuti", "minut": "minuti",
+           "kwh": "kWh", "mc": "metri cubi", "metri cub": "metri cubi", "mil": "miles", "mile": "miles", "hour": "ore", "stund": "ore", "heur": "ore", "hor": "ore", "$": "$", "£": "£", "pagin": "pagine", "page": "pagine"}
+_UNITA = r"(?:chilometr[io]|km|metri cubi|mc|kwh|kg|chili|litri|lt|l|pezzi|pz|minuti|min|ore|ora|h|hours?|stunden?|heures?|horas?|miles?|pagin[ae]|pages?|€|euro|eur|\$|£)"
+_CON_MISURA = re.compile(rf"(?<![\w.,/:-])(?:(?P<p>[€$£]) ?(?P<q>\d{{1,7}}(?:[.,]\d{{1,3}}){{0,2}})|(?P<n>\d{{1,7}}(?:[.,]\d{{1,3}}){{0,2}}) ?(?P<u>{_UNITA}))(?![\w/])", _I)
+_ALTRO_GIRO = re.compile(r"[^\d\n;|=]{0,40}?(?:\b(?:e|ed|più|piu'|and|plus|und|y|et)|\+) (?P<b>\d{1,6}(?:[.,]\d{1,3})?)(?= ?(?:al |di |il |per il |on the |way )?(?:ritorno|tornare|tornando|back|return|zurück|retour|vuelta|volta)\b|\s*(?:[.;)]|$))", _I)
+_ANDATA = re.compile(r"\b(?:andata|ritorno|there|back|return|hin|zurück|aller|retour|ida|vuelta|volta)\b", _I)
+
+
+def _misura(detta: str) -> str:
+    d = detta.lower()
+    return _MISURE.get(d) or next((v for k, v in sorted(_MISURE.items(), key=lambda x: -len(x[0])) if len(k) > 1 and d.startswith(k)), d)
+
+
+def _righe_con_misura(testo) -> tuple[str, list[tuple[str, list]]] | None:
+    """(la misura, [(la riga, i suoi numeri)]) di un elenco dove ogni riga ha la sua quantita'. None = non e' un elenco cosi', o in una riga i numeri sono di piu' e non si capisce quali contano."""
+    per, dubbie = {}, set()
+    for riga in str(testo or "")[:60_000].splitlines()[:400]:
+        r = " ".join(riga.split())
+        if not r or len(r) > 300 or _DI_TOTALE.match(r.lstrip("-•* ")):
+            continue
+        trovati = [(m, _misura(m["p"] or m["u"])) for m in _CON_MISURA.finditer(r)]
+        for misura in {u for _m, u in trovati}:
+            suoi = [m for m, u in trovati if u == misura]
+            try:
+                numeri = [conti_giusti.numero((m["q"] or m["n"]).rstrip(".,")) for m in suoi]
+                if len(suoi) == 1 and (altro := _ALTRO_GIRO.match(r, suoi[0].end())):
+                    numeri.append(conti_giusti.numero(altro["b"]))
+            except (ValueError, ArithmeticError):
+                continue
+            if len(suoi) > 1 and not _ANDATA.search(r):
+                dubbie.add(misura)
+            per.setdefault(misura, []).append((r, numeri))
+    buone = [(u, v) for u, v in per.items() if len(v) >= 3 and u not in dubbie]
+    return max(buone, key=lambda x: len(x[1])) if buone else None
+
+
+def _tondo(n) -> str:
+    return f"{n:f}".rstrip("0").rstrip(".").replace(".", ",") if "." in f"{n:f}" else f"{n:f}"
+
+
+def _dette(misura: str, righe: list) -> str:
+    return "\n".join(f"{i}) {r[:90]}: " + (f"{' + '.join(map(_tondo, nn))} = {_tondo(sum(nn))} {misura}" if len(nn) > 1 else f"{_tondo(nn[0])} {misura}") for i, (r, nn) in enumerate(righe[:40], 1))
+
+
+def riga_per_riga(testo) -> str:
+    """I numeri di un elenco, gia' letti riga per riga: «37 km all'andata e 37 al ritorno» sono 74, e un'AI ne contava uno, o inventava il totale (25/12/2026)."""
+    if not (trovate := _righe_con_misura(testo)) or len(trovate[1]) > 40:
+        return ""
+    misura, righe = trovate
+    return (f"\n\nI NUMERI DI OGNI RIGA, gia' letti da Jack:\n{_dette(misura, righe)}\nTutte insieme fanno {_tondo(sum(sum(nn) for _r, nn in righe))} {misura}. Se all'utente ne servono solo alcune, scegli quali e somma "
+            "quelle con calcola, scrivendole una per una; se c'e' un prezzo, moltiplica li'. Non farlo a mente.")
+
+
+def _non_viene_da_li(stato: dict, chiesto: str, risposta: str) -> str:
+    """«522 km in tutto, 456 di lavoro», e da quelle righe non puo' venire ne' l'uno ne' l'altro (25/12/2026). "" = le somme che dice si possono fare, o non c'e' un elenco cosi'."""
+    for testo in list(stato.get("letti_pc") or [])[-20:]:
+        if not (trovate := _righe_con_misura(testo)) or len(trovate[1]) > 30:
+            continue
+        misura, righe = trovate
+        somme_, singoli = [sum(nn) for _r, nn in righe], {n for _r, nn in righe for n in nn}
+        raggiunte = {0}
+        for s in somme_:
+            raggiunte |= {x + s for x in raggiunte}
+            if len(raggiunte) > 200_000:
+                return ""
+        for m in list(_CON_MISURA.finditer(risposta[:6000]))[:30]:
+            if _misura(m["p"] or m["u"]) != misura or re.search(r"(?i)\b(?:circa|quasi|about|around|approx\w*|ungef[aä]hr|environ|aproximad\w+)\W{1,4}$", risposta[max(0, m.start() - 16):m.start()]):
+                continue
+            detto = (m["q"] or m["n"]).rstrip(".,")
+            try:
+                n = conti_giusti.numero(detto)
+                if n in raggiunte or n in singoli or _c_era(detto, [chiesto, *(t for t in stato.get("letti_pc") or [] if t is not testo)]):
+                    continue
+            except (ValueError, ArithmeticError):
+                continue
+            return (f"«{detto} {misura}» non viene da nessuna somma delle righe che hai letto. I numeri veri, riga per riga:\n{_dette(misura, righe)}\nTutte insieme fanno {_tondo(sum(somme_))} {misura}. Scegli le righe che servono a "
+                    "quello che ha chiesto l'utente, sommale con calcola scrivendole una per una (e moltiplica li', se c'e' un prezzo), poi rispondi solo col risultato giusto.")
+    return ""
 
 
 # ---- quando sta per rispondere
@@ -310,10 +394,16 @@ def a_mente(stato: dict, chiesto: str, risposta: str) -> str:
     if s := _somma_sbagliata(risposta):
         return (f"Il conto «{s.conto[:300]} = {s.detto}» e' sbagliato: fa {s.giusto}. Riscrivi la risposta col numero giusto dappertutto, anche dove il totale e' detto da solo e nei numeri che "
                 "ne vengono fuori.")
+    if vuole(chiesto) and (no := _non_viene_da_li(stato, chiesto, risposta)):
+        return no
     if not vuole(chiesto) or "calcola" not in str(stato.get("nomi_attivi") or ""):
         return ""
-    m = _SOLDI.search(risposta)
-    detto = (m[1] or m[2] or m[3]) if m else ""
+    return next((no for m in list(_SOLDI.finditer(risposta[:8000]))[:8] if (no := _inventato(stato, chiesto, risposta, m))), "")
+
+
+def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
+    """Quella cifra non l'ha letta, non l'ha detta l'utente, e non e' il risultato di un conto. Prima si guardava solo la prima, e in «0,42 € al km fa 191,52 €» la prima l'aveva detta lui (25/12/2026)."""
+    detto = m[1] or m[2] or m[3]
     if not detto or re.search(r"(?i)\b(?:circa|quasi|about|around|approx\w*|ungef[aä]hr|environ|aproximad\w+)\W{1,4}$", risposta[max(0, m.start() - 16):m.start()]):
         return ""
     if any(conti_giusti.numero(c["risultato"]) == conti_giusti.numero(detto) for c in conti_giusti._UGUALE.finditer(risposta)):   # il conto e' scritto li', e torna

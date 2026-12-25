@@ -164,7 +164,7 @@ def _usati(adesso: list[dict]) -> set[str]:
 
 def senza_arnesi(testo: str, chiesto: str = "", usati=()) -> str:
     """Via i nomi degli strumenti e i giuramenti. Se l'AI ha segnato lei la «Risposta definitiva» e prima raccontava i suoi gesti, resta quella."""
-    if "pc_file_cambia" in usati and len(testo) < 200 and "/" in (file := testo.strip(" \n\t*_`«»\".✓✔☑✅")) and re.search(r"\.\w{2,5}$", file) and not re.search(r"[\n:;,?!]|\s[a-zàèéìòù]{1,3}\s", file):
+    if {"pc_file_cambia", "pc_foglio"} & set(usati) and len(testo) < 200 and "/" in (file := testo.strip(" \n\t*_`«»\".✓✔☑✅")) and re.search(r"\.\w{2,5}$", file) and not re.search(r"[\n:;,?!]|\s[a-zàèéìòù]{1,3}\s", file):
         return f"Fatto: **{file}**"   # ha risposto col nome del file e basta
     fuori = re.sub(r"[ \t]*\[cursore qui\]", "", testo)
     if "```" in fuori or re.search(r"(?i)\bpc_|strument", chiesto):
@@ -269,13 +269,62 @@ def senza_ordini(messages, testo: str, chiesto: str = "") -> str:
     return fuori if len(re.sub(r"\W", "", fuori)) > 5 else testo
 
 
+# Quello che dice a chi controlla, invece che all'utente: «Non manca nulla. Il file è già corretto.», e di quello che aveva fatto non resta niente (25/12/2026).
+_AL_CONTROLLO = re.compile(r"(?i)(?:(?:no,? )?non manca (?:pi[uù] )?(?:nulla|niente|altro)|(?:è|e'|era) (?:già |gia' )?tutto (?:a posto|corretto|giusto|in ordine|completo)|tutto (?:a posto|corretto|in ordine|completo)|confermo|"
+                           r"(?:il|la|lo) \w{3,20} (?:è|e') già (?:corrett|giust|a posto|complet)\w{0,3}|nothing (?:is |else is )?(?:missing|left)|everything is (?:already )?(?:done|correct|fine|complete)|es fehlt nichts|no falta nada|"
+                           r"il ne manque rien|n[aã]o falta nada)(?=\W|$)")
+# E quello che dice a se' stessa: «Non ho bisogno di altri strumenti. Rispondo con i numeri.», «Adesso rispondo all'utente con una frase sola, come da istruzione».
+_A_SE = re.compile(r"(?i)\b(?:rispondo|risponder[oò]|dico|scrivo|comunico|riferisco)\b[^.!?\n]{0,40}\ball['’]utente\b|\b(?:senza|non) parlare di (?:controll|tapp|strument)\w+|"
+                   r"\bnon (?:c['’](?:è|e')|ho|serv\w+|occorr\w+|mi serv\w+)\b[^.!?\n]{0,20}\baltr[aieo] (?:tapp|strument|chiamat|controll)\w+|\b(?:come|secondo) (?:da|le) istruzion\w\b|\bl['’]utente (?:mi )?(?:chiedeva|aveva chiesto)\b|"
+                   r"^\W*rispondo (?:adesso |ora |subito |quindi )?(?:con|solo|direttamente)\b|\bposso (?:dirtelo|dirglielo|rispondere) (?:adesso|ora|subito)\b|"
+                   r"\bl['’]obiettivo [\"«“][^\"»”\n]{3,90}[\"»”] (?:è|e') (?:stato )?(?:completat|raggiunt)|\(strumento richiesto\)")
+
+
+def _lettere(testo: str) -> int:
+    return len(re.sub(r"\W", "", testo))
+
+
+def senza_se(testo: str, chiesto: str = "") -> str:
+    """Via le frasi che l'AI dice a se' stessa. Se dividono due volte la stessa risposta, resta la seconda."""
+    if "```" in testo or not _A_SE.search(testo) or _A_SE.search(chiesto or ""):
+        return testo
+    righe = testo.split("\n")
+    sporche = [i for i, r in enumerate(righe) if _A_SE.search(r)]
+    pulite = ["".join(f for f in re.split(r"(?<=[.!?])(?=\s)", r) if not _A_SE.search(f)).strip() if i in set(sporche) else r for i, r in enumerate(righe)]
+    prima, dopo = "\n".join(righe[:sporche[0]]), "\n".join(pulite[sporche[-1] + 1:]).strip()
+    numeri = lambda t: set(re.findall(r"\d[\d.,]*\d|\d{2,}", t))  # noqa: E731
+    if _lettere(prima) > 40 and _lettere(dopo) > 40 and len(suoi := numeri(prima)) > 1 and len(suoi & numeri(dopo)) >= 0.6 * len(suoi):
+        return dopo
+    fuori = re.sub(r"\n{3,}", "\n\n", "\n".join(pulite)).strip()
+    return fuori if _lettere(fuori) > 5 else testo
+
+
+def _non_a_chi_controlla(messages, testo: str) -> str:
+    """Un controllo di Jack ha chiesto «manca qualcosa?», e l'ultima parola e' «Non manca nulla»: l'utente, che non ha visto la domanda, deve leggere la risposta di prima. Se intanto ha lavorato ancora,
+    resta quella nuova, senza quelle parole."""
+    if not _dopo_un_controllo(messages) or not (m := _AL_CONTROLLO.search(testo[:4000])):
+        return testo
+    ultimo = max(i for i, x in enumerate(messages) if isinstance(x, dict) and x.get("role") == "user" and str(x.get("content") or "").startswith(CONTROLLO))
+    lavorato = any(isinstance(x, dict) and (x.get("role") == "tool" or x.get("tool_calls")) for x in messages[ultimo + 1:])
+    if not lavorato and ultimo and isinstance(x := messages[ultimo - 1], dict) and x.get("role") == "assistant" and not x.get("tool_calls") and isinstance(x.get("content"), str):
+        prima = x["content"].strip()
+        if _lettere(prima) > max(40, 0.9 * _lettere(testo)) and not _AL_CONTROLLO.match(prima.lstrip("*_ \n✓✅")):
+            return prima
+    if not testo[:m.start()].strip("*_ \n✓✅"):   # «Non manca nulla: la bici 12 è in riparazione»
+        resto = testo[m.end():].lstrip(" *_:,;.!–—-\n")
+        return resto[:1].upper() + resto[1:] if _lettere(resto) > 15 else testo
+    righe = ["".join(f for f in re.split(r"(?<=[.!?])(?=\s)", r) if not _AL_CONTROLLO.match(f.strip(" *_"))).strip() if _AL_CONTROLLO.search(r) else r for r in testo.split("\n")]
+    fuori = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
+    return fuori if _lettere(fuori) > 15 else testo
+
+
 def da_mostrare(messages, testo):
     """La risposta finita, senza le scuse a un controllo di Jack, senza i suoi appunti, e detta a chi legge."""
     if not isinstance(testo, str):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "").split(_TAPPA, 1)[0]
-    testo = senza_scuse(testo) if _dopo_un_controllo(messages) else testo
+    testo = senza_se(_non_a_chi_controlla(messages, senza_scuse(testo) if _dopo_un_controllo(messages) else testo), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return del_tu(messages, senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto)
 

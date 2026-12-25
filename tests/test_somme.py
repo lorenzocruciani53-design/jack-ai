@@ -101,6 +101,27 @@ ver("37 e 37" in S.a_mente({**viaggi, "messages": [{"role": "assistant", "tool_c
 ver("due" not in S.a_mente(viaggi, RIMBORSO, "48 + 126 + 37 + 37 + 92 + 64 = 404 km."), "ci sono tutti: va bene")
 ver("due" not in S.a_mente({**stato, "letti_pc": ["1 dic - dalle 9 e 30, 48 km\n2 dic - 126 km\n3 dic - 64 km"]}, RIMBORSO, "48 + 126 + 64 = 238 km."), "«dalle 9 e 30» e' un orario")
 t0 = time.time()
+# i numeri di un elenco, gia' letti riga per riga, e un totale che da quelle righe non puo' venire (25/12/2026: «522 km, 456 di lavoro, 191,52 €»)
+SCRITTO = ("Chilometri di dicembre, macchina mia\n\n1 dic - Latina, consegna campioni, andata e ritorno 48 km\n2 dic - spesa, 22 km\n4 dic - Roma, fiera, 126 km\n6 dic - da mia madre, 58 km\n"
+           "9 dic - Fondi dal cliente nuovo, 37 km all'andata e 37 al ritorno\n11 dic - palestra e poi farmacia, 15 km\n15 dic - Terracina e Gaeta, 92 km\n18 dic - Aprilia, riunione in sede, 64 km\n")
+n = S.nota(SCRITTO, SCRITTO.encode(), "viaggi dicembre.txt", RIMBORSO)
+ver("37 + 37 = 74 km" in n and "Tutte insieme fanno 499 km" in n and "1) 1 dic - Latina" in n and "48 km" in n, "ogni riga col suo numero, i due viaggi sommati, e il totale", n)
+km = {**stato, "letti_pc": [SCRITTO]}
+ver("«522 km» non viene" in S.a_mente(km, RIMBORSO, "I km totali sono 522 km, di cui 95 km privati. Quindi 456 km di lavoro: 191,52 €."), "522 km da quelle righe non vengono", S.a_mente(km, RIMBORSO, "In tutto 522 km."))
+ver("«456 km»" in S.a_mente(km, RIMBORSO, "Di lavoro sono 456 km, i 95 km privati no."), "456 nemmeno")
+ver(S.a_mente(km, RIMBORSO, "In tutto 499 km, di cui 95 km tuoi: ne restano 404 km (48 + 126 + 37 + 37 + 92 + 64 = 404).") == "", "499, 95 e 404 si'", S.a_mente(km, RIMBORSO, "In tutto 499 km, di cui 95 km tuoi: ne restano 404 km (48 + 126 + 37 + 37 + 92 + 64 = 404)."))
+ver(S.a_mente(km, "Apri il file viaggi", "In tutto 522 km.") == "", "se non ha chiesto quanto, non si guarda")
+ver("191,52" in S.a_mente({**km, "nomi_attivi": "calcola", "letti_pc": []}, RIMBORSO + " Mi danno 0,42 euro a chilometro.", "A 0,42 € al km ti spettano 191,52 €."), "non solo la prima cifra: anche quella dopo",
+    S.a_mente({**km, "nomi_attivi": "calcola", "letti_pc": []}, RIMBORSO + " Mi danno 0,42 euro a chilometro.", "A 0,42 € al km ti spettano 191,52 €."))
+for testo, che in (("Lunedì 8 ore\nMartedì 7,5 ore\nMercoledì 6 ore\nTotale 21,5 ore", "21,5 ore"), ("- luce 71,35 €\n- gas 45 €\n- acqua € 38,50", "154,85 €"), ("Mon 3 hours\nTue 4 hours\nWed 5 hours", "12 ore")):
+    ver(f"Tutte insieme fanno {che}" in S.riga_per_riga(testo), f"anche {testo[:20]!r}", S.riga_per_riga(testo))
+for testo in ("Pane, prima 3 €, ora 2,50 €\nLatte, prima 2 €, ora 1,80 €\nUova, prima 4 €, ora 3,50 €", "Una riga da 48 km\nUn'altra da 30 km", "Alle 9 e 30 parto\nAlle 10 arrivo", ""):
+    ver(S.riga_per_riga(testo) == "", f"qui non si capisce quali sommare: {testo[:30]!r}", S.riga_per_riga(testo))
+ver(S._righe_con_misura("1 dic 48 km e 3 persone\n2 dic 20 km\n3 dic 30 km")[1][0][1] == [48], "«48 km e 3 persone» sono 48 km")
+for lungo in ("37 km e " * 4000, "1 km\n" * 6000, "€ 1,1 " * 5000, "9" * 20000, "1 km " + "e " * 9000, "a, 5 km + " * 3000):
+    da = time.perf_counter()
+    S.riga_per_riga(lungo), S._non_viene_da_li({"letti_pc": [lungo, SCRITTO]}, RIMBORSO, lungo)
+    ver(time.perf_counter() - da < 1, f"testi enormi, in fretta: {lungo[:12]!r}", time.perf_counter() - da)
 S.a_mente({**stato, "letti_pc": ["37 km e " * 4000, "1 " * 20000] * 2}, RIMBORSO, "1 + " * 5000 + "2")
 ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", time.time() - t0)
 

@@ -199,6 +199,34 @@ for a, manca in (({"righe": [{"Interno": "9", "Metri cubi": "1"}]}, "si sceglie 
     prog = Programma(); s = stato(prog, LETTURE)
     r = usa(s, "pc_ognuno", **{"dove": "schermo", "fai": "compila", "pulsante": "Registra lettura", **a})
     ver(r.startswith("Errore") and manca in r and not prog.righe and not any(f[0] != "schermo_elementi" for f in prog.fatti), f"prima di toccare qualcosa: {manca[:40]}", (r, prog.fatti))
+# chi non ha il dato non si registra: con un'AI vera era l'unico registrato (25/12/2026)
+prog = Programma(); s = stato(prog, LETTURE)
+r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=[RIGHE[0], {"Interno": "2", "Metri cubi": "", "Stimata": "no"}, RIGHE[2]], pulsante="Registra lettura")
+ver([x[:1] for x in prog.righe] == ["1", "3"] and "senza il dato: 2" in r and r.startswith("REGISTRATE 2 RIGHE SU 2"), "«interno 2: nessuno in casa» si salta, e si dice", (prog.righe, r[:400]))
+ver(O._solo_il_nome([{"Nome": "Anna"}, {"Nome": "Ugo"}]) == [] and O._solo_il_nome([{"Nome": "Anna", "Ore": 3}, {"Nome": "Ugo", "Ore": "", "Data": "3/12/2026"}, {"Nome": "Ida", "Ore": "4"}]) == [{"Nome": "Ugo", "Ore": "", "Data": "3/12/2026"}], "un elenco di soli nomi e' un elenco di nomi")
+prog = Programma(); s = stato(prog, LETTURE)
+r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=[{"Interno": "…", "Metri cubi": "…"}], pulsante="Registra lettura")
+ver(r.startswith("Errore: al posto dei puntini") and not prog.fatti, "i puntini della chiamata pronta non si registrano", r)
+
+# la chiamata pronta sotto al modulo
+TUTTE = "Il portiere ha fatto il giro dei contatori e il foglio con le letture è nei Documenti. Me le metti tutte nel programma del condominio? È già aperto. Chi non era in casa lascialo senza."
+prog = Programma(); s = stato(prog, TUTTE)
+r = usa(s, "pc_elementi")
+nota = r.partition("TANTE VOLTE LO STESSO MODULO")[2]
+detta = json.JSONDecoder().raw_decode(nota.split("pc_ognuno con ", 1)[1])[0] if nota else {}
+ver(detta.get("pulsante") == "Registra lettura" and list(detta["righe"][0]) == ["Interno", "Metri cubi", "Note", "Stimata"] and detta["dove"] == "schermo" and "non ce l'ha non si registra" in nota, "tante cose da mettere e un modulo davanti: la chiamata che le registra tutte", r[-900:])
+ver("TANTE VOLTE" not in usa(s, "pc_elementi"), "una volta sola per modulo")
+for frase in ("Metti nel programma la lettura dell'interno 1: 118", "Quante letture ci sono in tutto?"):
+    prog = Programma(); s = stato(prog, frase)
+    ver("TANTE VOLTE" not in usa(s, "pc_elementi"), f"una sola non e' tante: «{frase[:50]}»")
+detta["righe"] = [{"Interno": "1", "Metri cubi": "118", "Note": "", "Stimata": "no"}, {"Interno": "2", "Metri cubi": "96", "Stimata": "sì"}]
+prog = Programma(); s = stato(prog, TUTTE)
+r = usa(s, "pc_ognuno", **{k: v for k, v in detta.items()})
+ver(prog.righe == ["1 - Bassi Carla | 118 |  | ", "2 - Corda Ivo | 96 |  | stimata"], "e riempita coi dati funziona com'e'", (prog.righe, r[:300]))
+for lungo in ("tutti metti " * 500, "ogni " * 1200, "a" * 6000):
+    t0 = time.perf_counter(); O.pronta(s, lungo, r)
+    ver(time.perf_counter() - t0 < 0.5, "i testi enormi non rallentano")
+
 prog = Programma(); s = stato(prog, LETTURE)
 r = usa(s, "pc_ognuno", dove="schermo", fai="compila", campi=["Interno", "Metri cubi"], righe=json.dumps([["1", "118"], ["2", "96"]]), pulsante="Registra lettura")
 ver(prog.righe[:2] == ["1 - Bassi Carla | 118 |  | ", "2 - Corda Ivo | 96 |  | "], "anche con i nomi dei campi una volta sola, e le righe come testo", (prog.righe, r[:300]))

@@ -31,6 +31,7 @@ for chiesto, attesi in (
         ("Register Anna Rossi, customer since 3 November 2026, phone 555 0199", ["Anna Rossi", "555 0199"]),
         ("", []), (None, [])):
     ver(D.dati(chiesto) == attesi, f"i dati di: {str(chiesto)[:60]}", D.dati(chiesto))
+ver(D.dati("Il foglio con le letture è nei Documenti, mettile nel programma") == [] and D.dati("La lista sta sul Desktop, cliente Marta Verdolini") == ["Marta Verdolini"], "la cartella dove sta il foglio non e' un dato da scrivere", D.dati("Il foglio è nei Documenti"))
 
 # --- la scheda del gestionale, com'era quel giorno
 SCHEDA = ("Cliccato «Nuovo cliente».\n\nAdesso, finestra «Nuovo cliente» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Nome [cursore qui]\n2. campo di testo: Cognome\n"

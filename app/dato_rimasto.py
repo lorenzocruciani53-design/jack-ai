@@ -26,7 +26,7 @@ _NON_UN_MODULO = re.compile(r"(?i)\b(?:carrello|cart|basket|carrito|panier|waren
 _DI_SERVIZIO = re.compile(r"(?i)\b(?:cerca|ricerca|trova|filtr\w*|search|find|filter|busca\w*|such\w*|recherch\w*|procura\w*|address and|barra degli|url|captcha|password|coupon|sconto|promo\w*)\b")
 _DEI_FILE = re.compile(r"(?i)^(?:nome (?:del )?file|file name|salva come|save as|dateiname|nombre de archivo|nom du fichier)\b")
 _COLLEGA = frozenset("di del dello della dei degli delle dell da dal de la le el van von den der d al y du des do dos san".split())
-_NON_UN_DATO = frozenset("pdf pc windows mac macos linux word excel paint wifi internet google chrome edge firefox whatsapp email mail sms iva ok jack".split())
+_NON_UN_DATO = frozenset("pdf pc windows mac macos linux word excel paint wifi internet google chrome edge firefox whatsapp email mail sms iva ok jack documenti documents dokumente desktop scrivania download downloads scaricati immagini pictures bilder".split())
 # parole che stanno nel nome di tanti campi e non dicono di quale si parla
 _GENERICHE = frozenset("campo testo inserisci scrivi della dello delle degli tuoi tuo tua vostro your the enter type numero dati altro altra qui questo questa cliente".split())
 # voci di un menu che sono anche parole di tutte le frasi
@@ -335,6 +335,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     giorni = set().union(*map(_giorni, messi)) if ferme or vuoti else set()
     date = [d for d in _date(chiesto) if not _giorni(d) & giorni] if ferme or vuoti else []
     ferme = ([x for x in ferme if _ne_ha_parlato(x[0], detto)] or ferme) if date else []
+    tendine = [v[1] for v in elenco.values() if v[0] == "menu a tendina" and v[1] in vuoti[:6]]
     rimasti, altri = _menu_rimasti(stato, nome, a, elenco, chiesto, detto, toccati, (parole, cifre), nomi)
     mancano = [*dict.fromkeys([*mancano, *altri])]
     storti = [*_conta_rimasta(elenco, toccati, detto), *_fuori_posto(elenco, chiesto)]
@@ -350,4 +351,5 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
             + "".join(f" In «{n[:60]}» c'e' ancora «{v[:60]}»" + (f", e l'utente ha detto «{altra[:60]}», che e' fra le scelte." if altra else ".") for n, v, altra in rimasti[:4])
             + (f" Detto dall'utente e non scritto da nessuna parte: {fila([*mancano, *date][:6])}." if mancano or date else "")
             + (f" Non spuntate, e l'utente ne ha parlato: {fila(spunte[:4])}." if spunte else "")
+            + (f" Una tendina si riempie cosi': {elenco_visto.si_riempie(stato, nome, a, tendine[:2])}." if tendine else "")
             + f" Metti al suo posto quello che manca, tutto in una fila sola di pc_passi con «{bottone[:40]}» in fondo. Se invece va bene cosi', premi di nuovo «{bottone[:40]}»: questa volta parte.")

@@ -11,6 +11,7 @@ Sta sul server: vale per ogni computer, anche con un Jack di prima. I permessi, 
 from __future__ import annotations
 
 import difflib
+import json
 import re
 from urllib.parse import quote_plus, unquote
 
@@ -94,6 +95,17 @@ def obbligatori(stato: dict, nome: str, a: dict) -> set:
 def scelte(stato: dict, nome: str, a: dict) -> dict:
     """Le altre voci di ogni menu a tendina che ha davanti: {il nome del menu: [le voci]}."""
     return (stato.get("scelte_pc") or {}).get(_chiave(nome, str(stato.get("pc_id") or ""), a)) or {}
+
+
+def si_riempie(stato: dict, nome: str, a: dict, campi: list[str]) -> str:
+    """Come si riempiono quei campi, ancora vuoti: la chiamata gia' scritta, e le voci se e' una tendina. L'AI selezionava la riga della tabella e ripremeva «Registra» (25/12/2026)."""
+    tutte, pezzi, web = scelte(stato, nome, a), [], nome.startswith("pc_browser_")
+    for n, v in _elenco(stato, nome, a).items():
+        if v[1] in campi and v[0] in SI_SCRIVE and len(pezzi) < 3:
+            voci = [x for x in tutte.get(pc_pagina.piano(v[1])) or [] if x]
+            pezzi.append(f"{'pc_browser_scrivi' if web else 'pc_scrivi_testo'} con {json.dumps({'numero': n, 'nome': v[1], 'testo': '…'}, ensure_ascii=False)}"
+                         + (f" (si sceglie tra: {', '.join(x[:40] for x in voci[:14])}{', …' if len(voci) > 14 else ''})" if voci else ""))
+    return "; ".join(pezzi)
 
 
 # Le schede in alto di Word o di Excel sono pulsanti, non pagine: dietro «Inserisci» non c'e' niente da leggere.
@@ -396,6 +408,13 @@ def _voce_di(stato: dict, nome: str, elenco: dict, a: dict) -> dict:
     voci = scelte(stato, nome, a)
     tendine = [(n, v[1], next((x for x in [*(voci.get(pc_pagina.piano(v[1])) or []), v[2]] if pc_pagina.piano(x) == voce), "")) for n, v in elenco.items() if v[0] == "menu a tendina"]
     con_lei = [t for t in tendine if t[2]]
+    if not con_lei:   # «Interno 6 - Testa Bruno»: il nome della tendina, e poi la voce (25/12/2026: «non c'e' in questa finestra», quattro volte)
+        for n, suo, _v in tendine:
+            campo = pc_pagina.piano(suo)
+            resto = voce[len(campo):].strip(" :=«»\"'-") if campo and voce.startswith(campo) and voce[len(campo):len(campo) + 1] in (" ", ":") else ""
+            sue = voci.get(campo) or []
+            if resto and (sua := next((x for x in sue if pc_pagina.piano(x) == resto), "") or pc_pagina.voce_detta(sue, resto, suo)):
+                con_lei.append((n, suo, sua))
     if len(con_lei) > 1:
         con_lei = [t for t in con_lei if t[0] == _intero(a.get("numero"))]
     return {"numero": con_lei[0][0], "nome": con_lei[0][1], "testo": con_lei[0][2]} if len(con_lei) == 1 else {}

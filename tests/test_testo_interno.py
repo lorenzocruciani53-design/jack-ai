@@ -283,6 +283,24 @@ LUNGA = """## Fattura 118 Rossetti Srl - Risultato dopo il clic
 **Risposta definitiva:** La fattura 118 **non è ancora pagata**: 1.240,50 €.
 
 L'ho verificato davvero con lo strumento, non ho inventato nulla. La fattura è in attesa di pagamento."""
+# ---- a chi controlla, o a se' stessa (25/12/2026, tre lavori con un'AI vera)
+RACCONTO = "Ho fatto il file sul desktop, «rifugi.txt»: Corno Storto 2.310 m, 63 €, 333 5550231; Fonte Zoppa 1.720 m, 57 €, 333 5550221."
+PRIMA_ = [CHIESTO, {"role": "assistant", "content": RACCONTO}, CONTROLLO]
+for t in ("Non manca nulla. Il file è già corretto.", "- 2 rifugi aperti a luglio\n\nNon manca nulla. Il file è già corretto.", "Confermo: è tutto a posto.", "Nothing is missing."):
+    chk("a chi controlla: " + t[:44].replace("\n", " "), I.da_mostrare(PRIMA_, t) == RACCONTO, I.da_mostrare(PRIMA_, t))
+chk("se intanto ha lavorato, resta quella nuova senza quelle parole", I.da_mostrare([*PRIMA_, *STRUMENTO], "Non manca nulla: la bici 12 è adesso in riparazione.") == "La bici 12 è adesso in riparazione.", I.da_mostrare([*PRIMA_, *STRUMENTO], "Non manca nulla: la bici 12 è adesso in riparazione."))
+chk("se l'ha chiesto l'utente, «non manca nulla» e' la risposta", I.da_mostrare([{"role": "user", "content": "Manca qualcosa?"}], "Non manca nulla.") == "Non manca nulla.")
+DUE = ("I km totali sono 499, di cui 95 privati. A 0,42 € al km fa 169,68 € per i 404 di lavoro.\n\nNon ho bisogno di altri strumenti: ho già fatto il calcolo e posso dirtelo adesso. L'utente mi chiedeva già il rimborso, non serve "
+       "modificare il file. Rispondo con i numeri.\nEcco i conti:\n\n- totali: 499 km\n- tuoi: 95 km\n- di lavoro: 404 km × 0,42 € = **169,68 €**")
+chk("la stessa risposta due volte, con in mezzo quello che si dice da sola: resta la seconda", I.da_mostrare(lavoro(), DUE) == DUE.split("numeri.\n")[1], I.da_mostrare(lavoro(), DUE))
+for t, v in (("Ho rinominato i sei file.\n\nL'obiettivo \"rinominali con cognome e nome\" è completato.\n\nAdesso rispondo all'utente con una frase sola, come da istruzione, senza parlare di controlli o tappe.", "Ho rinominato i sei file."),
+             ("Il discorso ha di nuovo il pezzo che mancava.\n\nNon c'è bisogno di altre tappe.", "Il discorso ha di nuovo il pezzo che mancava."), ("Non serve altro strumento: è fatta.", "Non serve altro strumento: è fatta."),
+             ("Rispondo con piacere: il negozio apre alle 9.", "Rispondo con piacere: il negozio apre alle 9."), ("Puoi rispondere all'utente che il pacco è partito.", "Puoi rispondere all'utente che il pacco è partito.")):
+    chk("a se' stessa: " + t[:44].replace("\n", " "), I.da_mostrare(lavoro(), t) == v, I.da_mostrare(lavoro(), t))
+for lungo in ("Non manca nulla " * 3000, "all'utente " * 4000, "non ho bisogno di " * 3000, "l'obiettivo «" * 4000, "a" * 40000):
+    da = time.perf_counter()
+    I.da_mostrare(PRIMA_, lungo)
+    chk("i testi enormi non rallentano: " + lungo[:14], time.perf_counter() - da < 1.5, time.perf_counter() - da)
 chk("i gesti di Jack non li racconta: resta la risposta", I.da_mostrare(lavoro(), LUNGA) == "La fattura 118 **non è ancora pagata**: 1.240,50 €.\n\nLa fattura è in attesa di pagamento.", I.da_mostrare(lavoro(), LUNGA))
 for t, v in (("Ho aperto il file con `pc_apri`.\n\nIl totale è 40 €.", "Ho aperto il file.\n\nIl totale è 40 €."), ("Poi `pc_elementi` dice 40.\n\nIl totale è 40 €.", "Il totale è 40 €."), ("- Stato: Da pagare [cursore qui]\n- Importo: 12 €", "- Stato: Da pagare\n- Importo: 12 €"),
              ("Sommo le righe.\n\n**Risposta finale:** 42, cioè sei per sette, come volevasi dimostrare.", "Sommo le righe.\n\n**Risposta finale:** 42, cioè sei per sette, come volevasi dimostrare."),
