@@ -106,6 +106,26 @@ async def prova():
         ver(await ai_router._lavoro_sul_pc({**base, "chiesto": "correggi main.py"}, []) is None and not fatti, "per il codice niente")
         ver(await ai_router._lavoro_sul_pc({**base, "chiesto": "apri Paint", "pc_utente": [{"id": "a", "nome": "PC1", "acceso": False}]}, []) is None and not fatti, "col PC spento niente")
         ver((await ai_router._lavoro_sul_pc({**base, "luogo_pc": {"pc": "a", "tipo": "cartella"}, "chiesto": "apri Paint"}, []))["cartella_sua"], "una cartella scelta dall'utente si sa")
+        # «nella Rubrica Facile segna che…»: se e' un programma lo dice il PC
+        nomi_chiesti, suoi = [], ["Rubrica Facile"]
+
+        async def coi_nomi(utente, pc, azione, a=None, attesa=0):
+            nomi_chiesti.append((a or {}).get("nomi"))
+            return {"ok": True, "finestre": ["Rubrica Facile"], "suoi": [n for n in (a or {}).get("nomi") or [] if n in suoi]}
+        ai_router.collegamento_pc.chiedi = coi_nomi
+        s = {**base, "chiesto": "Nella Rubrica Facile segna che Mario Verdolini adesso abita a Terni."}
+        l = await ai_router._lavoro_sul_pc(s, [])
+        ver(l and l["finestre"] == ["Rubrica Facile"] and nomi_chiesti == [["Rubrica Facile"]] and ai_router._schermo_sottinteso(s, "auto") and not ai_router._schermo_sottinteso(s, "manuale"), "un programma col suo nome: lo sa il PC", (l, nomi_chiesti))
+        l = await ai_router._lavoro_sul_pc({**base, "chiesto": "e segna anche il numero nuovo"}, [{"role": "user", "content": "Nella Rubrica Facile segna che Mario abita a Terni"}])
+        ver(l, "e nel messaggio dopo, che non lo ripete", l)
+        nomi_chiesti.clear()
+        s = {**base, "chiesto": "Nella Divina Commedia chi è Beatrice?"}
+        ver(await ai_router._lavoro_sul_pc(s, []) is None and nomi_chiesti == [["Divina Commedia"]] and not ai_router._schermo_sottinteso(s, "auto"), "se non e' suo, resta una domanda come le altre", nomi_chiesti)
+        nomi_chiesti.clear()
+        ver(await ai_router._lavoro_sul_pc({**base, "modo": "manuale", "chiesto": "Nella Rubrica Facile segna che Mario abita a Terni"}, []) is None and not nomi_chiesti, "in Manuale non si chiede niente al PC")
+        for t in ("che tempo fa a Terni?", "nel testo aggiungi i saluti", "Dal 2019 quanto è cresciuta l'Italia?", "ciao", "correggi la funzione in Python"):
+            ver(await ai_router._lavoro_sul_pc({**base, "chiesto": t}, []) is None and not nomi_chiesti, f"niente al PC per «{t}»", nomi_chiesti)
+        ai_router.collegamento_pc.chiedi = chiedi_finto
     finally:
         ai_router.collegamento_pc.chiedi = vero
     # quello che parte davvero verso l'AI
@@ -141,6 +161,19 @@ for t in ("comprimi la cartella Foto", "fammi un file zip delle fatture", "spost
 ver(lavoro_pc.la_vuole_vedere("Apri Wikipedia nel browser e dimmi quanti abitanti ha Sabaudia") and not lavoro_pc.la_vuole_vedere("quanti abitanti ha Sabaudia?")
     and not lavoro_pc.la_vuole_vedere("apri il sito nel browser, prenota e poi chiudi"), "la pagina che ha chiesto di aprire resta aperta")
 stato = {}
+# lo stesso errore con una parola cambiata ogni volta: venticinque «sposta» senza la cartella d'arrivo (25/12/2026)
+s, E = {}, "Errore: Manca «in»: la cartella dove metterli."
+n = [giri_a_vuoto.identico(s, "pc_file_cambia", {"azione": "sposta", "file": ["m-035.pdf"], "cartella": c}, E) for c in ("Download", "Documenti", "Desktop", "Downloads")]
+ver(n[:2] == ["", ""] and "3a volta" in n[2] and "4a volta" in n[3] and s["riposa"] == "pc_file_cambia" and not giri_a_vuoto.basta(s), "lo stesso errore coi dati cambiati: alla terza glielo dice, alla quarta lo strumento riposa", (n, s))
+giri_a_vuoto.identico(s, "pc_file_leggi", {"azione": "elenca"}, "2 file")
+ver(s["riposa"] == "", "un'altra cosa, e torna a disposizione")
+for c in ("a", "b", "c"):
+    giri_a_vuoto.identico(s, "pc_file_cambia", {"azione": "sposta", "cartella": c}, E)
+ver(giri_a_vuoto.basta(s), "e se continua si chiude, dicendo che cosa manca")
+s = {}
+ver(not any(giri_a_vuoto.identico(s, "pc_file_leggi", {"cerca": f"{i}.pdf"}, f"Errore: Non trovo «{i}.pdf».") for i in range(6)) and not s.get("sempre_uguale"), "sei file diversi che non ci sono: sei errori diversi, va bene")
+s = {}
+ver(not any(giri_a_vuoto.identico(s, "pc_clicca_elemento", {"nome": f"Riga {i}"}, "Fatto.") for i in range(6)), "sei gesti riusciti che rispondono uguale: va bene")
 giri = [giri_a_vuoto.identico(stato, "pc_elementi", {"cerca": "fattura", "spiegazione": str(i)}, "niente") for i in range(4)]
 ver(not giri[0] and "Uguale a prima" in giri[1] and "3a volta" in giri[2] and stato["riposa"] == "pc_elementi", "la stessa domanda con la stessa risposta: prima un avviso, poi basta", giri)
 arnesi = [{"function": {"name": n}} for n in ("pc_elementi", "pc_clicca")]

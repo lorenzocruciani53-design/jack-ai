@@ -2154,7 +2154,7 @@ def esegui(azione: str, a: dict) -> dict:
             from . import dove_app
             dove_app.prepara()
             sistema.prepara(insieme.chat_adesso() or "")
-            return {"ok": True, "finestre": finestre_aperte()[:16]}
+            return {"ok": True, "finestre": finestre_aperte()[:16], **({"suoi": dove_app.suoi(a["nomi"])} if isinstance(a.get("nomi"), list) else {})}
         if nome.startswith("guardami_"):  # «Guardami e rifallo»: foto a ogni clic e Invio (pc_guardami.py)
             from . import pc_guardami
             return pc_guardami.esegui(nome)

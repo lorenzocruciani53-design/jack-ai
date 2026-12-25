@@ -254,5 +254,72 @@ fatti.clear()
 t = asyncio.run(passi_pc.esegui(s, {"dove": "schermo", "passi": [{"fai": "scrivi", "nome": "Telefono", "testo": ""}, {"fai": "scrivi", "nome": "Azienda"}, {"fai": "clicca", "nome": "Salva"}]}, uno))
 ver(("pc_clicca_elemento", "Telefono") not in fatti and ("pc_clicca_elemento", "Azienda") in fatti and "FERMO" in t and "«Telefono»" in t, "un campo di testo senza niente da scriverci non e' una scelta da cliccare", (fatti, t))
 
+# --- il corso di fotografia del 25/12/2026: mancava il nome, e Jack indicava l'altro orario e le offerte che non voleva
+CORSO = "Su corsi-verdolini.test iscrivi Giulia Verdolini al corso di fotografia del martedì mattina, telefono 333 5550188. Le offerte non le vuole."
+ISCRIZIONE = ("Browser di Jack, mano 1: «Corsi Verdolini» (https://corsi-verdolini.test/iscrizione). Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: Home\n5. menu a tendina: Corso (contiene «Fotografia») "
+              "(si sceglie tra: Scegli un corso, Inglese base, Yoga, Cucina, Ceramica)\n6. scelta: Martedì 10:00 (scelta) [cursore qui]\n7. scelta: Martedì 20:30 (non scelta)\n8. scelta: Giovedì 10:00 (non scelta)\n"
+              "9. scelta: Giovedì 20:30 (non scelta)\n10. campo di testo: Nome e cognome (obbligatorio)\n11. campo di testo: Telefono (contiene «333 5550188»)\n12. casella: Voglio ricevere le offerte (non spuntata)\n"
+              "13. pulsante: Iscriviti")
+
+
+def iscrizione(testo=ISCRIZIONE, chiesto=CORSO):
+    s = davanti(testo, "browser_clicca", {"mano": 1}, chiesto=chiesto)
+    s["scritti_pc"], s["toccati_pc"] = ["333 5550188"], {"telefono"}
+    return s
+
+
+ISCRIVI = {"mano": 1, "numero": 13, "nome": "pulsante: Iscriviti"}
+r = D.fermo(iscrizione(), "pc_browser_clicca", ISCRIVI, CORSO)
+ver("«Nome e cognome»" in r and "«Giulia Verdolini»" in r and "20:30" not in r and "offerte" not in r, "manca il nome, e solo quello: il sito che si chiama «Corsi Verdolini» non e' averlo scritto", r)
+r = D.fermo(iscrizione(ISCRIZIONE.replace("Martedì 10:00 (scelta)", "Martedì 10:00 (non scelta)").replace("Martedì 20:30 (non scelta)", "Martedì 20:30 (scelta)")), "pc_browser_clicca", ISCRIVI, CORSO)
+ver("Non spuntate" in r and "«Martedì 10:00»" in r and "Giovedì" not in r, "«martedì mattina» e aveva preso le 20:30: lo dice", r)
+SI_OFFERTE = CORSO.replace("Le offerte non le vuole.", "Vuole anche ricevere le offerte.")
+r = D.fermo(iscrizione(chiesto=SI_OFFERTE), "pc_browser_clicca", ISCRIVI, SI_OFFERTE)
+ver("«Voglio ricevere le offerte»" in r, "se le vuole, la casella manca", r)
+for no in ("Le offerte non le vuole", "offerte: no", "niente offerte", "senza offerte", "le offerte no grazie"):
+    ver(not D._la_vuole("Voglio ricevere le offerte", D._piano(no)), f"non le vuole: «{no}»")
+for si in ("iscrivila anche alle offerte", "vuole le offerte", "le offerte, non dimenticarle"):
+    ver(D._la_vuole("Voglio ricevere le offerte", D._piano(si)), f"le vuole: «{si}»")
+piena = ISCRIZIONE.replace("Nome e cognome (obbligatorio)", "Nome e cognome (contiene «Giulia Verdolini»)")
+ver(D.fermo(iscrizione(piena), "pc_browser_clicca", ISCRIVI, CORSO) == "", "tutto scritto: si preme", D.fermo(iscrizione(piena), "pc_browser_clicca", ISCRIVI, CORSO))
+SENZA = "Su corsi-verdolini.test iscrivimi al corso di fotografia del martedì mattina."
+r = D.fermo(iscrizione(chiesto=SENZA), "pc_browser_clicca", ISCRIVI, SENZA)
+ver("Obbligatori: «Nome e cognome»" in r and "non inventarlo" in r and "campo obbligatorio vuoto" in r, "un campo obbligatorio che l'utente non ha detto: si chiede, non s'inventa", r)
+# «manca il nome», e il nome gliel'aveva detto l'utente
+FERMA = "Il modulo non è stato ancora inviato: manca il nome e cognome di Giulia Verdolini."
+r = D.resta(iscrizione(), FERMA, CORSO)
+ver("«Giulia Verdolini»" in r and "«Nome e cognome»" in r and "«Iscriviti» in fondo" in r, "si ferma per un dato che ha gia': lo scrive e finisce", r)
+ver(D.resta(iscrizione(piena), FERMA, CORSO) == "" and D.resta(iscrizione(), "Fatto: iscrizione inviata.", CORSO) == "" and D.resta(iscrizione(chiesto=SENZA), "Manca il tuo nome: come ti chiami?", SENZA) == "",
+    "tace se c'e' gia', se ha finito, o se il dato non l'ha detto nessuno")
+# il testo da scrivere al posto del nome, o nella spiegazione
+s = iscrizione()
+ver(V.intendi(s, "pc_browser_clicca", {"mano": 1, "numero": 11, "nome": "333 5550188"})[0] == "pc_browser_scrivi", "il numero di telefono al posto del nome del campo: lo scrive", V.intendi(s, "pc_browser_clicca", {"mano": 1, "numero": 11, "nome": "333 5550188"}))
+ver(V.intendi(s, "pc_browser_clicca", {"mano": 1, "numero": 10, "nome": "Iscriviti"})[0] == "pc_browser_clicca" and V.intendi(s, "pc_browser_clicca", {"mano": 1, "numero": 10, "nome": "Una cosa mai detta"})[0] == "pc_browser_clicca",
+    "se e' il nome di un pulsante, o una cosa che l'utente non ha detto, resta un clic")
+nome, dati = V.intendi(s, "pc_browser_clicca", {"mano": 1, "numero": 10, "nome": "campo di testo: Nome e cognome (obbligatorio)", "spiegazione": "Scrivere il nome e cognome Giulia Verdolini nel campo obbligatorio"})
+ver(nome == "pc_browser_scrivi" and dati["testo"] == "Giulia Verdolini", "la spiegazione dice che cosa ci va", (nome, dati))
+for spiega, vuole in (("Inserisco il numero di telefono di Giulia Verdolini 333 5550188", "333 5550188"), ("Scrivere il telefono nel campo per Giulia Verdolini", ""), ("Clicco sul campo", "")):
+    ver(V.da_scrivere(spiega, CORSO) == vuole, f"spiegazione: {spiega}", V.da_scrivere(spiega, CORSO))
+
+# --- il telefono finito nel nome (25/12/2026): la rubrica l'ha salvato, e Jack ha detto fatto
+CAMBIA = "Nella Rubrica Facile, che è aperta, cambia il numero di Anna Verdolini: adesso è 333 5550142."
+CONTATTO = "Finestra «Modifica contatto». Per cliccare usa pc_clicca_elemento con numero e nome.\n1. campo di testo: Nome (contiene «{}»)\n2. campo di testo: Telefono (contiene «{}»)\n3. campo di testo: Città (contiene «Viterbo»)\n4. pulsante: Salva"
+
+
+def contatto(nome, telefono, chiesto=CAMBIA, t=CONTATTO):
+    s = davanti(t.format(nome, telefono), chiesto=chiesto)
+    s["scritti_pc"], s["toccati_pc"] = ["Anna Verdolini", "Modifica", "333 5550142"], {"telefono"}
+    return D.fermo(s, "pc_clicca_elemento", {"numero": 4, "nome": "Salva"}, chiesto)
+
+
+r = contatto("333 55501421", "333 5550101")
+ver("In «Nome» c'e' scritto «333 55501421», che e' un numero di telefono" in r and "In «Telefono» c'e' ancora «333 5550101», e l'utente ha detto «333 5550142»" in r, "il numero nel nome, e in «Telefono» quello vecchio: non si salva", r)
+for nome, tel, chiesto in (("Anna Verdolini", "333 5550142", CAMBIA), ("Anna Verdolini", "333 55501421", CAMBIA), ("Anna Verdolini", "+39 333 5550142", CAMBIA), ("Anna Verdolini", "3335550142", CAMBIA),
+                           ("Anna Verdolini", "333 5550101", "Nella rubrica cambia la città di Anna Verdolini"), ("Anna Verdolini", "333 5550101", "Segna che Anna Verdolini non ha più lo 333 5550109 ma lo 333 5550142")):
+    ver(contatto(nome, tel, chiesto) == "", f"questo va bene: {nome}, {tel} — {chiesto[:60]}", contatto(nome, tel, chiesto))
+MAIL = CONTATTO.replace("Telefono", "E-mail")
+ver("ancora «anna@vecchia.test»" in contatto("Anna Verdolini", "anna@vecchia.test", "Cambia la mail di Anna Verdolini: adesso è anna@verdolini.test", MAIL), "lo stesso con una mail")
+ver(contatto("Anna Verdolini", "anna@verdolini.test", "Cambia la mail di Anna Verdolini: adesso è anna@verdolini.test", MAIL) == "", "se e' quella nuova va bene")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

@@ -894,6 +894,8 @@ def sposta(a: dict, copia: bool = False) -> dict:
         _solo_i_nuovi(quali, a)
     # «Documenti/Contratto 2026.pdf» come posto: e' la cartella E il nome nuovo, non una cartella che si chiama cosi'.
     detto, col_nome = str(a.get("in") or "").strip().strip("\"'«»"), ""
+    if not detto:
+        raise Errore("Manca «in»: la cartella dove metterli («cartella» e' quella dove stanno adesso). Rifai la stessa chiamata con «in» in piu', per esempio «in»: «Documenti» o «in»: «Desktop/Fatture».")
     if detto.rsplit(".", 1)[-1].lower() in _ESTENSIONI and "." in detto and re.search(r"[\\/]", detto) and not ((_percorso(detto) or Path(detto)).is_dir()):
         if len(quali) != 1 or quali[0].is_dir():
             raise Errore(f"«{detto}» e' il nome di un file, e qui ce ne sono {len(quali)} da mettere: in «in» scrivi la cartella.")

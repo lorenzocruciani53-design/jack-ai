@@ -105,6 +105,40 @@ def e_uso(testo, prima: list[str] | tuple = ()) -> bool:
     return bool(detto)
 
 
+# «Nella Rubrica Facile segna che Mario abita a Terni», «sul registro segna 3 ore»: dalle parole non si capisce che e' un programma, ma il PC lo sa. Il 25/12/2026 Jack
+# rispondeva «Ok, ho salvato» senza aver toccato niente. Un nome con la maiuscola basta; uno minuscolo solo se c'e' da scriverci qualcosa.
+_LI = (r"(?:\b(?:ne[li]|negli|nell[aeo]|su[li]|sugli|sull[aeo]|da[li]|dagli|dall[aeo]|con|in|su|col|on|into|from|with|en|dans|sur|avec|im|auf|mit|aus|no|na|nos|nas|do|da|com)\s+|\b(?:nell|sull|dall)['’]\s?)"
+       r"(?:(?:il|la|lo|l['’]|un|una|the|my|el|le|der|die|das|dem|den|o|a|mi[ao]|tu[ao]|suo|sua|programma|programme?|programa|app|applicazione)\s+){0,3}")
+_NOME_PROPRIO = re.compile(rf"(?i:{_LI})[«\"“]?([A-ZÀ-Ý][\w&+’'-]*(?:\s+(?:[A-ZÀ-Ý][\w&+’'-]*|\d{{1,4}})){{0,3}})")
+_NOME_COMUNE = re.compile(rf"{_LI}([a-zà-ÿ]{{5,24}})\b", _I)
+_CI_SCRIVE = re.compile(r"\b(?:segna\w*|annota\w*|registra\w*|scriv\w+|inserisc\w+|aggiung\w+|mett\w+|cambia\w*|modific\w+|correggi\w*|aggiorna\w*|cancella\w*|togli\w*|elimina\w*|"
+                        r"add|write|enter|update|change|delete|note down|apunta|añade|escribe|cambia|ajoute|note|écris|modifie|trag|schreib|ändere|adiciona|anota|escreve)\b", _I)
+_NON_UN_POSTO = re.compile(r"(?i)^(?:testo|messaggi\w*|frase|frasi|rispost\w+|tabella|codice|mondo|mattin\w+|giorn\w+|mes[ei]|settiman\w+|passato|futuro|modo|maniera|caso|titolo|paragrafo|discorso|"
+                           r"riassunto|poesia|ricetta|lettera|storia|chat|conversazione|questo|questa|quello|quella|stesso|stessa|prossim\w+|scors\w+|italiano|inglese|generale|parole|punti)$")
+
+
+def forse_programmi(testo, prima: list[str] | tuple = ()) -> list[str]:
+    """I nomi, nella richiesta, che potrebbero essere un programma di quel PC: lo dice il PC (dove_app.suoi). [] se non ce n'e', o se si parla di file e codice."""
+    if not isinstance(testo, str) or not 0 < len(testo.strip()) <= 600 or _uso(testo) is not None:
+        return []
+    nomi = [m.group(1).strip(" '’-") for m in _NOME_PROPRIO.finditer(testo)]
+    if _CI_SCRIVE.search(testo):
+        nomi += [m.group(1) for m in _NOME_COMUNE.finditer(testo) if not _NON_UN_POSTO.match(m.group(1)) and not any(m.group(1).lower() in n.lower() for n in nomi)]
+    if not nomi and len(testo.strip()) <= _CORTO:   # «e segna anche il numero»: il posto l'aveva detto prima
+        return next((n for t in reversed(list(prima)[-3:]) if (n := forse_programmi(str(t)))), [])
+    return [n for n in dict.fromkeys(nomi) if len(n) > 2][:4]
+
+
+_SCRIVI_IN = re.compile(r"\b(?:nel|nello|nella|nell['’]|sul|sullo|sulla|sull['’])\s?(?:mi[oa] |programma |app |gestionale )?[«\"“]?(?-i:[A-ZÀ-Ý])[\w&+’'-]*", _I)
+
+
+def scrivi_in(testo) -> str:
+    """«Nella Rubrica Facile segna che…»: il posto dove scrivere, se ha un nome suo. "" = non lo dice, o e' una cosa da scrivere in chat."""
+    if not isinstance(testo, str) or not 0 < len(testo) <= 600 or not _CI_SCRIVE.search(testo):
+        return ""
+    return m[0] if (m := _SCRIVI_IN.search(testo)) else ""
+
+
 # Quello che si fa soltanto davanti al computer, comunque lo si dica.
 _SOLO_LI = re.compile(r"\b(?:stampa(?:mi|l[aoei])?|esporta(?:mi|l[aoei])?|importa(?:mi|l[aoei])?|installa|disinstalla|compila|prenota(?:mi)?|svuota|comprimi|rinomina(?:l[aoei])?|affianca|scansiona|"
                       r"print|export|import|install|uninstall|rename|book|imprime|imprimir|exporta|exporte|drucke|exportiere|imprima)\b", _I)

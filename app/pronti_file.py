@@ -63,7 +63,7 @@ _NON_FILE = re.compile(r"\b(?:righ[ea]|elenco|lista|tabella|foglio|contatt[oi]|r
 _CHE_PER = (r"(?P<per>ann[oi]|mes[ei]|giorn[oi]|tip[oi]|format[oi]|estension[ei]|iniziale|years?|months?|days?|types?|kinds?|formats?|extensions?|jahr|monat|tag|typ|dateityp|ann[ée]es?|mois|jours?|a[ñn]os?|mes(?:es)?|d[íi]as?|tipos?|m[êe]s|"
             r"meses)")
 _UNA_PER = re.compile(r"\b(?:una (?:cartella|sottocartella)(?: diversa| separata| nuova)?|cartelle(?: diverse| separate)?|(?:a|an|one|separate|different) (?:sub)?folders?|folders|(?:ein(?:en)? |je )?ordner|un dossier|dossiers|una carpeta|carpetas|"
-                      r"uma pasta|pastas)\s+(?:per|for|by|pro|f[üu]r|nach|par|pour|por|para)\s+(?:ogni|ciascun\w*|each|every|jede[sn]?|chaque|cada)?\s*" + _CHE_PER + r"\b", _I)
+                      r"uma pasta|pastas)\s+(?:per|for|by|pro|f[üu]r|nach|par|pour|por|para)\s+(?:(?:ogni|ciascun\w*|each|every|jede[sn]?|chaque|cada)\s+)?" + _CHE_PER + r"\b", _I)
 _DIVIDI = re.compile(r"\b(?:divid|separ|smist|raggrupp|riordin|organizz|sistem|suddivid|catalog|split|group|organi[sz]|sort|auf?teil|teil|sortier|ordne|tri[ea]|class|regroup|agrup|organiz|orden)(?!\w{0,6}(?:at[aeio]|is[aeio]|it[aeio])\b)\w{0,8}\b"
                      r"(?P<cosa>[^.;:!?\n]{0,80}?)\b(?:per|by|nach|par|por)\s+" + _CHE_PER + r"\b", _I)
 _IN_CARTELLE = re.compile(r"\bcartell|\bsottocartell|\bfolder|\bordner\b|\bdossier|\bcarpeta|\bpastas?\b", _I)

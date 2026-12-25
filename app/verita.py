@@ -1146,6 +1146,23 @@ def _frase_online(stato: dict, testo) -> str:
     return detto_fatto.dice_online(citazioni.senza_citazioni(_senza_codice(testo)), {x for t in veri for x in detto_fatto.LINK_APP.findall(str(t or ""))})
 
 
+# «Nella Rubrica Facile segna che…», e senza toccare niente: «Ok, ho salvato: Mario abita a Terni» (25/12/2026). Il posto ha un nome suo: non e' un testo da correggere qui in chat.
+_DICE_SEGNATO = re.compile(r"(?i)\b(?:l['’]ho|li\s+ho|le\s+ho|lo\s+ho|ho|abbiamo)\s+(?:(?:gi[aà]['’]?|appena|ora|adesso|anche|subito|correttamente)\s+)*"
+                           r"(?:salvat|segnat|annotat|registrat|aggiornat|aggiunt|inserit|cambiat|modificat|corrett|sostituit|mess|tolt|rimoss)[oaie]\b")
+
+
+def _segnato_a_parole(stato: dict, testo) -> str:
+    """Ha chiesto di segnare una cosa in un programma o in un registro col suo nome, nessuno strumento ha fatto niente, e la risposta dice «ho salvato»."""
+    if not isinstance(testo, str) or _usati_ora(stato) or stato.get("fatte_in_chat") or not (m := _DICE_SEGNATO.search(testo)) or _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
+        return ""
+    chiesto = _parole_sue(stato)
+    if not ordina(chiesto) or not lavoro_pc.scrivi_in(chiesto):
+        return ""
+    inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+    fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
+    return " ".join(testo[inizio:fine + 1].split())[:150]
+
+
 def _detta_fatta(stato: dict, testo) -> str:
     """La frase che da' per fatto quello che ha chiesto, quando nessuno l'ha fatto; "" se non c'e'."""
     if not isinstance(testo, str) or not testo.strip():
@@ -1468,7 +1485,8 @@ def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
                         usate=_usati_ora(stato) | set(stato.get("usate_prima") or ()),
                         pc=_pc_in_gioco(stato), lavoro=lavoro, paga_lui=bool(stato.get("paga_lui")),
                         domanda=bool(_usati_ora(stato)) and solo_una_domanda(_parole_sue(stato))) or (
-                            _frase_pc(stato, testo) or _frase_pagata(stato, testo) or _detta_fatta(stato, testo) or _frase_online(stato, testo))
+                            _frase_pc(stato, testo) or _frase_pagata(stato, testo) or _detta_fatta(stato, testo) or _frase_online(stato, testo)
+                            or not lavoro and _segnato_a_parole(stato, testo) or "")
 
 
 def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:

@@ -3,7 +3,8 @@
 Provando Jack con un'AI vera: per una fattura che stava nel gestionale dell'utente ha fatto piu' di trenta ricerche sul web, tutte con le stesse cinque
 parole mescolate, cinque minuti in tutto. Un'AI piccola non si accorge di ripetersi, il codice si':
 - gia_cercata(): la terza ricerca senza nemmeno una parola nuova non parte, e all'AI si dice che i risultati li ha gia';
-- identico(): chi rilegge la stessa cosa e la trova uguale se lo sente dire, e la terza volta gli si dice di cambiare strada o di fermarsi;
+- identico(): chi rilegge la stessa cosa e la trova uguale se lo sente dire, e la terza volta gli si dice di cambiare strada o di fermarsi; lo stesso per chi cambia una parola ogni
+  volta e riceve sempre lo stesso errore (25/12/2026: venticinque «sposta», e mancava la cartella d'arrivo);
 - per_il_passo(): dirlo a un'AI piccola non basta (cercando un comando ha riletto la stessa finestra otto volte): dalla terza volta quello strumento, per un passo, non c'e';
 - basta(): se continua lo stesso, si chiude con quello che si e' visto. E si chiude subito quando l'utente ha fermato Jack sul PC: un'AI piccola provava altri tredici gesti.
 
@@ -20,6 +21,7 @@ _VUOTE = frozenset("""di del della dello dei delle degli da dal dalla in nel nel
 o oppure e sono non piu the of for and in on to is are what how where de el los las en y por para le les des et pour un une du der die das und fur von zu""".split())
 _NON_CONTANO = ("spiegazione", "pensiero", "perche", "manda_a", "mi_aspetto")   # dette ogni volta con altre parole
 _ASPETTANO = re.compile(r"aspetta|data_ora|foto_schermo$")   # aspettare due volte e' normale
+_NON_RIUSCITO = re.compile(r"(?:PC\w*: )?(?:Errore|NON [A-Z]{4,})")
 TROPPE = 5   # risposte uguali per la terza volta o piu', in una risposta sola: poi si chiude
 
 
@@ -44,6 +46,22 @@ def segna_ricerca(stato: dict, query, esito: str) -> None:
         stato.setdefault("ricerche_fatte", []).append(nuove)
 
 
+def _sempre_quell_errore(stato: dict, nome: str, esito: str) -> str:
+    """Lo stesso strumento risponde lo stesso errore, parola per parola, con dati ogni volta un po' diversi. Tre file che non ci sono danno tre errori diversi: quelli non contano."""
+    errore = " ".join(str(esito).split("\n(")[0].split())
+    if not _NON_RIUSCITO.match(errore):
+        return ""
+    visti = stato.setdefault("stessi_errori", {})
+    quante = visti[nome, errore] = visti.get((nome, errore), 0) + 1
+    if quante < 3:
+        return ""
+    if quante > 3:
+        stato["riposa"] = nome
+    stato["sempre_uguale"] = stato.get("sempre_uguale", 0) + 1
+    return (f"\n(E' la {quante}a volta che {nome} risponde questo stesso errore, anche se cambi i dati. Rileggi che cosa chiede: da' proprio quello che manca, o prendi un'altra strada. Se "
+            "non ce n'e', fermati e di' all'utente in due frasi che cosa hai fatto e che cosa manca.)")
+
+
 def identico(stato: dict, nome: str, argomenti: dict, esito: str) -> str:
     """La nota da mettere in fondo quando lo stesso strumento, con gli stessi dati, risponde la stessa cosa. "" = e' la prima volta, o e' cambiata."""
     if _ASPETTANO.search(nome) or not isinstance(argomenti, dict):
@@ -56,6 +74,8 @@ def identico(stato: dict, nome: str, argomenti: dict, esito: str) -> str:
     volte = volte + 1 if prima == impronta else 1
     visti[chiave] = (impronta, volte)
     stato["riposa"] = nome if volte >= 3 else ""   # un'altra cosa, o la stessa che adesso risponde diverso: torna a disposizione
+    if volte < 3 and (nota := _sempre_quell_errore(stato, nome, esito)):
+        return nota
     if volte < 2:
         return ""
     if volte == 2:

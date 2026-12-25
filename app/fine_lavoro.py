@@ -370,6 +370,12 @@ def _a_meta(stato: dict, risposta: str) -> str:
     return "Quello che stai per chiedere l'utente te l'ha gia' chiesto lui, dall'inizio alla fine: non fargli domande, vai avanti adesso coi tuoi strumenti e finisci. " + in_mano(stato)
 
 
+def _ce_l_ha(stato: dict, risposta: str) -> str:
+    """«Manca il nome», e il nome gliel'ha detto l'utente."""
+    from . import dato_rimasto   # solo qui: si appoggia a questo
+    return "" if stato.get("concluso") or stato.get("domanda_lecita") else dato_rimasto.resta(stato, risposta, estranei.chiesto(stato))
+
+
 def _mai_aperto(stato: dict, risposta: str) -> str:
     """La traduzione di un file che non ha letto, o «l'ho salvata» senza averla scritta."""
     return da_un_file.manca(stato, risposta, estranei.chiesto(stato))
@@ -398,7 +404,7 @@ def _bastano(stato: dict, risposta: str) -> str:
     return f"Hai risposto il contrario di quello che dicono i numeri. Il confronto esatto e': «{frase}» Rispondi quello, nella lingua dell'utente."
 
 
-_CONTROLLI = {"mai aperto": _mai_aperto, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"mai aperto": _mai_aperto, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
 
 
 def manca(stato: dict, risposta) -> str:

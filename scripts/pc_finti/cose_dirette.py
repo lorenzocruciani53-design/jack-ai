@@ -397,7 +397,7 @@ def mestieri(P):
         (foto / n).write_bytes(che)
         time.sleep(0.02)
     r = _file(P, "cestina", cartella="Immagini/Prova doppie", file=["doppioni"])
-    ver(r["ok"] and sorted(p.name for p in foto.iterdir()) == ["lago.jpg", "mare.jpg", "monte (1).jpg"], "nel cestino vanno i doppioni veri, non i nomi che somigliano", (breve(r), sorted(p.name for p in foto.iterdir())))
+    ver(r["ok"] and sorted(p.name for p in foto.iterdir() if not p.name.startswith(".")) == ["lago.jpg", "mare.jpg", "monte (1).jpg"], "nel cestino vanno i doppioni veri, non i nomi che somigliano", (breve(r), sorted(p.name for p in foto.iterdir())))
     anni = vere["immagini"] / "Prova anni"
     anni.mkdir(parents=True, exist_ok=True)
     for n, anno in (("a.png", 2023), ("b.png", 2024), ("c.png", 2024), ("IMG-20250811-WA0003.jpg", 2026)):
@@ -634,10 +634,10 @@ def scheda_cliente(P, f):
     time.sleep(0.4)
     r = J("clicca_elemento", nome="Paese")
     ver("Sabaudia" in _testo(r), "aperta la tendina, si vedono le voci", breve(r))
-    J("premi_tasti", tasti="esc")
+    chiusa = J("premi_tasti", tasti="esc")
     time.sleep(0.4)
     r = J("clicca_elemento", nome="Sabaudia")
-    ver(r["ok"], "la tendina si era richiusa: la voce la sceglie lo stesso", breve(r))
+    ver(r["ok"], "la tendina si era richiusa: la voce la sceglie lo stesso", (breve(r), breve(chiusa)))
     J("scrivi_testo", nome="Nome", testo="Mario Verdolini")
     r = J("clicca_elemento", nome="Salva")
     ver(_ultimo(f, "cliente") == "Mario Verdolini|Sabaudia" and _ultimo(f, "scheda", "chiusa") == "chiusa", "salvato, col nome e il paese giusti", (f.eventi("cliente"), breve(r)))
@@ -733,7 +733,7 @@ def salva_con_nome(P):
     J("premi_tasti", tasti="ctrl+shift+s")
     time.sleep(1.5)
     J("elementi")
-    J("scrivi_testo", nome="File name", testo="Desktop/prova spesa due.txt")
+    scritto = breve(J("scrivi_testo", nome="File name", testo="Desktop/prova spesa due.txt"))
     vero, persi, g = pc_schermo._pg, [], scrivania / "prova spesa due.txt"
 
     def senza(*a, **k):
@@ -749,7 +749,7 @@ def salva_con_nome(P):
     finally:
         pc_schermo._pg = vero
     ver(len(persi) == 1 and g.is_file() and "caffe" in g.read_text("utf-8-sig", errors="replace") and "SALVATO" in str(r) and "da dentro" in str(r), "il clic su «Salva» si perde: lo preme da dentro, e il file c'e'",
-        (persi, breve(r), [x.name for x in scrivania.iterdir()][:20]))
+        (persi, breve(r), [x.name for x in scrivania.iterdir()][:20], scritto))
     g.unlink(missing_ok=True)
     r = J("premi_tasti", tasti="ctrl+o")
     time.sleep(1.5)

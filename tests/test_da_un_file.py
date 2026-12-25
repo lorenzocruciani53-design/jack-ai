@@ -79,6 +79,21 @@ ver(D.al_posto_giusto({"azione": "leggi", "cerca": "contratto affitto"}, "Quando
 ver(D.al_posto_giusto({"azione": "leggi", "file": "a.txt", "cerca": "caldaia"}, "x") == {"azione": "leggi", "file": "a.txt", "cerca": "caldaia"}, "se il file c'e', «cerca» resta quello che e'")
 ver(D.al_posto_giusto({"azione": "scrivi", "file": "Documenti/diario.txt", "in_fondo": "24 dicembre: chiamato l'idraulico"}, DIARIO) ==
     {"azione": "scrivi", "file": "Documenti/diario.txt", "in_fondo": True, "testo": "24 dicembre: chiamato l'idraulico"}, "la riga scritta in «in_fondo» e' il testo")
+# «sposta» con l'arrivo in «cartella»: rifatto uguale dodici volte (25/12/2026)
+ASILO = "Dal sito comune-verdolini.test scarica il modulo per l'asilo nido e mettilo nei Documenti."
+for a, chiesto, vuole in (
+        ({"file": ["Download/m-035.pdf"], "cartella": "Documenti"}, ASILO, {"file": ["Download/m-035.pdf"], "in": "Documenti"}),
+        ({"file": ["m-035.pdf"], "cartella": "Downloads"}, ASILO, {"file": ["m-035.pdf"], "cartella": "Downloads", "in": "Documenti"}),
+        ({"file": ["m-035.pdf"], "cartella": "Documenti"}, ASILO, {"file": ["m-035.pdf"], "in": "Documenti"}),
+        ({"file": "m-035.pdf"}, ASILO, {"file": "m-035.pdf", "in": "Documenti"}),
+        ({"file": ["*.jpg"], "cartella": "Desktop"}, "Sposta le foto dal desktop alle Immagini", {"file": ["*.jpg"], "cartella": "Desktop", "in": "Immagini"}),
+        ({"file": ["*.jpg"], "cartella": "Pictures"}, "Move my photos from Pictures to the desktop", {"file": ["*.jpg"], "cartella": "Pictures", "in": "Desktop"}),
+        ({"file": ["Desktop/a.pdf"], "cartella": "Lavoro"}, "metti a posto a.pdf", {"file": ["Desktop/a.pdf"], "in": "Lavoro"}),
+        ({"file": ["*.jpg"], "cartella": "Immagini"}, "Le foto nelle Immagini mettile nella cartella Mare", {"file": ["*.jpg"], "cartella": "Immagini"}),
+        ({"file": ["*.jpg"], "cartella": "Immagini", "per": "anno"}, "Dividi per anno le foto nelle Immagini", {"file": ["*.jpg"], "cartella": "Immagini", "per": "anno"}),
+        ({"file": ["a.pdf"], "cartella": "Download", "in": "Desktop"}, ASILO, {"file": ["a.pdf"], "cartella": "Download", "in": "Desktop"})):
+    r = D.al_posto_giusto({"azione": "sposta", **a}, chiesto)
+    ver(r == {"azione": "sposta", **vuole}, f"dove vanno: {a}", r)
 ver(D.al_posto_giusto({"azione": "scrivi", "file": "a.txt", "in_fondo": "true"}, "x") == {"azione": "scrivi", "file": "a.txt", "in_fondo": "true"}, "ma «true» resta «true»")
 
 

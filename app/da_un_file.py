@@ -187,6 +187,26 @@ def aggiunta(chiesto) -> str:
     return "si fa con una chiamata: pc_file_cambia con " + json.dumps({"azione": "scrivi", "file": [file], "in_fondo": True, "testo": righe[0]}, ensure_ascii=False) + ". Il resto del file non si tocca." if sicuro else ""
 
 
+_DI_PARTENZA = re.compile(r"(?i)\b(?:da|dal|dallo|dalla|dai|dagli|dalle|di|del|dei|della|delle|from|von|vom|aus|desde|de|du|des|do|dos|das)\s+(?:(?:la|il|lo|the|my|mi[oa]|tu[oa]|cartella|folder|ordner|carpeta|dossier|pasta)\s+)*$")
+
+
+def _dove_vanno(a: dict, chiesto) -> None:
+    """«sposta» con la cartella d'arrivo in «cartella», e niente in «in»: il 25/12/2026 un'AI l'ha rifatto uguale dodici volte. Dove vanno l'ha detto l'utente («mettilo nei Documenti»);
+    e coi file scritti col loro percorso («Download/m-035.pdf») «cartella» puo' essere solo l'arrivo."""
+    file, sua = a.get("file"), str(a.get("cartella") or "").strip()
+    file = [str(f) for f in ([file] if isinstance(file, str) else file or [])]
+    if lavoro_pc._ALTRA_CARTELLA.search(chiesto or ""):   # «nella cartella Mare»: quale, lo dice l'AI
+        dette = set()
+    else:
+        dette = {n for n, come in lavoro_pc._CARTELLE for m in re.finditer(rf"(?i)(?<!\w)(?:{come})(?!\w)", str(chiesto or "")[:3000]) if not _DI_PARTENZA.search(chiesto[max(0, m.start() - 40):m.start()])}
+    sua_e = next((n for n, come in lavoro_pc._CARTELLE if re.fullmatch(come, sua, re.I)), sua)
+    altre = dette - {sua_e}
+    if len(altre) == 1:
+        a["in"] = altre.pop()
+    elif sua and (lavoro_pc.cartella_chiesta(chiesto) == sua_e or file and all(re.search(r"[\\/]", f) for f in file)):
+        a["in"] = a.pop("cartella")
+
+
 def al_posto_giusto(a: dict, chiesto) -> dict:
     """«leggi» col nome del file in «cerca», o senza: e' quello che ha nominato l'utente. «scrivi» con la riga da aggiungere in «in_fondo»: quello e' il testo."""
     a, azione = dict(a), str(a.get("azione") or "").strip().lower()
@@ -203,6 +223,8 @@ def al_posto_giusto(a: dict, chiesto) -> dict:
             if isinstance(a.get(k), str) and str(a[k]).strip().lower() not in ("si", "sì", "si'", "true", "vero", "yes", "1", "no", "false", "falso", "0", ""):
                 a["testo"], a[k] = a[k], True
                 break
+    if azione in ("sposta", "copia") and not str(a.get("in") or "").strip() and not str(a.get("per") or "").strip():
+        _dove_vanno(a, chiesto)
     return a
 
 

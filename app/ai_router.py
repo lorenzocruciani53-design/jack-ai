@@ -5252,7 +5252,7 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
         stato["manda_a"] = manda_a
     if nome == "pc_scrivi_testo" and not argomenti.get("invio"):
         return None  # scrive soltanto: si manda dopo, con Invio o col pulsante
-    nel_campo = argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome")  # col solo nome il PC non clicca niente: si scrive dov'e' il cursore
+    nel_campo = argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome")  # di un nome che nell'elenco non c'era non ci si fida: la conferma si chiede
     if nome == "pc_scrivi_testo" and _CAMPO_NON_MESSAGGIO.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))) and nel_campo:
         return None  # Invio in una ricerca o nella barra degli indirizzi: non manda niente a nessuno
     if nome == "pc_premi_tasti" and not manda_a and _CAMPO_NON_MESSAGGIO.search(str(stato.get("campo_cliccato") or "")):
@@ -5266,9 +5266,7 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
     titolo = titolo or stato.get("finestra_vista") or ""
     if not manda_a and not _APP_MESSAGGI.search(titolo):
         return None
-    gia = "" if nome == "pc_scrivi_testo" and (argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome")
-                                               or argomenti.get("sostituisci")) else str(
-        stato.get("testo_scritto") or "")
+    gia = "" if nome == "pc_scrivi_testo" and (nel_campo or argomenti.get("sostituisci")) else str(stato.get("testo_scritto") or "")
     testo = gia + (str(argomenti.get("testo") or "") if nome == "pc_scrivi_testo" else "")
     bozza = stato.get("bozza_mail") or {}
     if bozza and not testo.strip():  # la mail aperta gia' scritta: l'utente vede a chi va davvero (anche in copia), oggetto e testo
@@ -5507,7 +5505,7 @@ def _schermo_sottinteso(stato: dict, modo: str) -> bool:
     cornice e il modo di fermarlo ci sono sempre."""
     # La domanda scritta dall'utente, mai il testo di un allegato: quello non da' permessi.
     chiesto = stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
-    return modo == "auto" and bool(stato.get("chieste_pc") or _PARLA_DEL_PC.search(str(chiesto or "")) or lavoro_pc.e_uso(chiesto))
+    return modo == "auto" and bool(stato.get("chieste_pc") or stato.get("programma_nominato") or _PARLA_DEL_PC.search(str(chiesto or "")) or lavoro_pc.e_uso(chiesto))
 
 
 async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
@@ -5516,23 +5514,34 @@ async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
     chiesto = stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
     if not isinstance(chiesto, str) or ultime_novita.di_jack(chiesto):
         return None
-    if not lavoro_pc.e_uso(chiesto, [str(m["content"]) for m in history[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str)]):
+    storia = [str(m["content"]) for m in history[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    usa = lavoro_pc.e_uso(chiesto, storia)
+    nomi = [] if usa else lavoro_pc.forse_programmi(chiesto, storia)   # «nella Rubrica Facile segna che…»: se e' un programma di quel PC lo sa il PC
+    if not usa and not nomi:
         return None
     luogo, accesi = stato.get("luogo_pc") or {}, [p for p in stato.get("pc_utente") or [] if p.get("acceso")]
     pc = next((p["id"] for p in accesi if p["id"] == luogo.get("pc")), "") if luogo else accesi[0]["id"] if len(accesi) == 1 else ""
     if not accesi or luogo and not pc:
         return None
-    if pc and _schermo_sottinteso(stato, stato.get("modo") or permessi_code.PREDEFINITO):
+    modo = stato.get("modo") or permessi_code.PREDEFINITO
+    if nomi:
+        if not pc or modo != "auto":
+            return None
+        await _al_via(stato, pc, attesa=5, nomi=nomi)
+        if not stato.get("programma_nominato"):
+            return None
+    elif pc and _schermo_sottinteso(stato, modo):
         await _al_via(stato, pc, attesa=4)
     return {"finestre": stato.pop("finestre_inizio", None) or [], "cartella_sua": bool(luogo) and luogo.get("tipo") not in ("sessione", "progetto")}
 
 
-async def _al_via(stato: dict, pc_id: str, attesa: float) -> None:
-    """Dice al PC che comincia una richiesta nuova, una volta sola, e si fa dire quali finestre sono aperte."""
+async def _al_via(stato: dict, pc_id: str, attesa: float, nomi: list[str] | None = None) -> None:
+    """Dice al PC che comincia una richiesta nuova, una volta sola, e si fa dire quali finestre sono aperte. nomi: se uno di questi e' un suo programma, resta in stato["programma_nominato"]."""
     if pc_id in stato.setdefault("pc_al_via", set()):
         return
     parole = await asyncio.to_thread(lingue.per_la_cornice, (stato.get("prefs") or {}).get("lingua_app"), cornice.FRASI)   # la scheda sullo schermo parla la lingua dell'app
-    inizio = await _chiedi_schermo(stato, pc_id, "schermo_nuova", {"parole": parole}, attesa=attesa)
+    inizio = await _chiedi_schermo(stato, pc_id, "schermo_nuova", {"parole": parole, **({"nomi": nomi} if nomi else {})}, attesa=attesa)
+    stato["programma_nominato"] = next((str(n)[:80] for n in inizio.get("suoi") or [] if n in (nomi or [])), "")
     if inizio.get("ok") or attesa >= 15:
         stato["pc_al_via"].add(pc_id)
     stato["finestre_inizio"] = [" ".join(str(f).split())[:90] for f in inizio.get("finestre") or [] if str(f).strip()][:16]
@@ -5627,6 +5636,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila)
     if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
+        argomenti = elenco_visto.dove_scrivere(stato, nome, argomenti)
     if gia := elenco_visto.gia_li(stato, nome, argomenti):
         return gia
     if no := non_chiesto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole Photoshop, che qui non c'e': non se ne prova un altro
@@ -5683,7 +5693,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     if nome in ("pc_clicca", "pc_trascina") and stato.get("comincia") and not stato.get("punti_visti") and not lavoro_pc.punto_detto(argomenti, estranei.chiesto(stato)):
         return lavoro_pc.ALLA_CIECA
     tasti = " ".join(str(argomenti.get("tasti") or "").lower().split())
-    # Il campo dove scrivere e' detto in questa chiamata: col numero, o in una fila di gesti anche col solo nome.
+    # Il campo dove scrivere e' detto in questa chiamata: col numero (col solo nome ce lo mette elenco_visto.dove_scrivere), o in una fila di gesti anche col solo nome.
     nel_campo = bool(argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome"))
     campo = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "" if nel_campo else stato.get("campo_cliccato") or ""))
     no, permesso = await permessi_pc.prima(stato, pc, nome, argomenti, _autorizza, stato["pc_adesso"], sito, campo,
@@ -5773,7 +5783,9 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         a["sostituisci"] = True
     versione = str(pc.get("versione") or "")
     da_solo = versione.isdigit() and int(versione) >= 15  # quel PC clicca nel campo e scrive da solo: un viaggio invece di due
-    if nome == "pc_scrivi_testo" and nel_campo and a.get("nome") and da_solo:
+    # Un nome che nell'elenco non c'era, in una finestra con piu' campi: lo cerca il PC, e se non lo trova non scrive niente. Prima il testo finiva dov'era il cursore.
+    lo_cerca = nome == "pc_scrivi_testo" and not nel_campo and bool(a.get("nome")) and da_solo and elenco_visto.tanti_campi(stato)
+    if nome == "pc_scrivi_testo" and (nel_campo or lo_cerca) and a.get("nome") and da_solo:
         a["nome"] = _TIPO_ELEMENTO.sub("", str(a["nome"]))
     elif nome == "pc_scrivi_testo" and nel_campo and a.get("nome"):
         # Prima il clic nel campo, poi si scrive: due azioni sul PC, un solo passaggio del modello.
@@ -5788,7 +5800,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
                 return str(clic.get("errore") or "FERMATO")
             return f"Errore: non ho potuto cliccare il campo «{nome_campo}», niente e' stato scritto: " + _senza_foto(
                 str(clic.get("errore") or "non riuscito"))
-    if nome == "pc_scrivi_testo" and not (da_solo and nel_campo and a.get("nome")):
+    perso = str(a.get("nome") or "") if nome == "pc_scrivi_testo" and not nel_campo and not lo_cerca else ""
+    if nome == "pc_scrivi_testo" and not (da_solo and (nel_campo or lo_cerca) and a.get("nome")):
         a.pop("numero", None)
         a.pop("nome", None)
     file_foto = lavoro_pc.foto_da_salvare(estranei.chiesto(stato), str(argomenti.get("salva_in") or "")) if nome == "pc_foto_schermo" else None
@@ -5857,16 +5870,18 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     finestra = re.search(r"[Ff]inestra «(.+?)»", testo)  # l'elenco di pc_elementi, o quello che torna dopo un'azione
     if finestra:
         stato["finestra_vista"] = finestra.group(1)
+    if perso and pc_pagina.corto(_TIPO_ELEMENTO.sub("", perso)) != pc_pagina.corto(str(stato.get("campo_cliccato") or "")) and not testo.startswith(("PAUSA", "SENZA EFFETTO")):
+        testo += f"\n(Fra i campi di questa finestra «{perso[:50]}» non c'era: ho scritto dov'era il cursore. Dove e' finito il testo si vede qui sopra.)"
     if nome == "pc_scrivi_testo" and not argomenti.get("invio"):
         # in un campo cliccato adesso (numero) quello scritto prima non c'e'
-        prima = "" if argomenti.get("sostituisci") or nel_campo else str(stato.get("testo_scritto") or "")
+        prima = "" if argomenti.get("sostituisci") or nel_campo or lo_cerca else str(stato.get("testo_scritto") or "")
         stato["testo_scritto"] = prima + str(argomenti.get("testo") or "")
     elif nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre") and not invio:
         stato.pop("testo_scritto", None)  # un clic altrove: quello scritto prima non e' piu' nella casella giusta
     if nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre"):
         stato["campo_cliccato"] = a.get("nome", "") if nome == "pc_clicca_elemento" else ""
-    elif nome == "pc_scrivi_testo" and nel_campo:
-        stato["campo_cliccato"] = campo
+    elif nome == "pc_scrivi_testo" and (nel_campo or lo_cerca):
+        stato["campo_cliccato"] = campo if nel_campo else ""
     if nome == "pc_apri":
         stato["bozza_mail"] = _bozza_mail(cosa)  # una mail aperta gia' scritta (link di Gmail/Outlook)
         if stato["bozza_mail"]:

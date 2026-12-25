@@ -493,5 +493,19 @@ ai_router._mostra_da_solo({"luogo_pc": {"pc": "x", "telefono": True}, "programmi
 chk("dal telefono niente editor", eventi == [], eventi)
 ai_router._EVENTI.set(None)
 
+# «Nella Rubrica Facile segna che…»: e' un programma di questo PC?
+import time as _time  # noqa: E402
+_veri = dove_app.finestre, dict(dove_app._APPS)
+dove_app.finestre = lambda ridotte=False: [{"hwnd": 1, "titolo": "Rubrica Facile", "exe": "rubrica.exe"}, {"hwnd": 2, "titolo": "Registro ore - Palestra", "exe": "palestra.exe"},
+                                           {"hwnd": 3, "titolo": "Marte - Wikipedia - Google Chrome", "exe": "chrome.exe"}]
+dove_app._APPS.update(t=_time.time(), v=[{"nome": "Danea Easyfatt", "id": "x"}, {"nome": "Registro di sistema", "id": "y"}])
+chk("una finestra aperta", dove_app.suoi(["Rubrica Facile"]) == ["Rubrica Facile"], dove_app.suoi(["Rubrica Facile"]))
+chk("con la minuscola, se e' aperta", dove_app.suoi(["registro"]) == ["registro"])
+chk("installato e chiuso, col nome giusto", dove_app.suoi(["Danea Easyfatt"]) == ["Danea Easyfatt"])
+chk("una parola comune non e' un programma installato", dove_app.suoi(["sistema"]) == [] and dove_app.suoi(["Registro"]) == ["Registro"])
+chk("la scheda di un browser no, e nemmeno un nome che non c'e'", dove_app.suoi(["Marte"]) == [] and dove_app.suoi(["Divina Commedia"]) == [] and dove_app.suoi([None, "", 3]) == [])
+dove_app.finestre = _veri[0]
+dove_app._APPS.update(_veri[1])
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

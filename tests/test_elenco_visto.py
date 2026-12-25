@@ -107,7 +107,8 @@ ver(i("pc_browser_clicca", {"mano": 1, "numero": 10, "nome": "Note", "testo": "c
     "in un campo gia' pieno si mette questo, non lo si aggiunge in fondo")
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "Prenota", "testo": "Prenota"})[0] == "pc_browser_clicca", "«clicca Prenota, testo Prenota» e' un clic")
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}) == ("pc_browser_scrivi", {"mano": 1, "nome": "Persone", "testo": "4"}), "«clicca Persone, mi aspetto 4»: vuole il 4")
-ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}, dopo={"nome": "4"})[0] == "pc_browser_clicca", "se il gesto dopo clicca il 4 si lascia com'e'")
+r = i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}, dopo={"nome": "4"})
+ver(r[0] == "pc_browser_scrivi" and r[1]["testo"] == "4", "se il gesto dopo clicca il 4, lo sceglie gia' qui: una tendina di una pagina col clic non si apre", r)
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "acceso": True, "voce": "4"}) == ("pc_browser_scrivi", {"mano": 1, "nome": "Persone", "testo": "4"}), "«scegli 4 in Persone»: la voce della tendina")
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "5. campo di testo: Nome e cognome (obbligatorio) [cursore qui]"})[1]["numero"] == 5, "ha copiato tutta la riga: il numero e' quello")
 ver(i("pc_browser_clicca", {"mano": 1, "numero": 12}) == ("pc_browser_clicca", {"mano": 1, "numero": 12, "nome": "Prenota"}) and i("pc_browser_clicca", {"mano": 1, "numero": 12, "nome": ""})[1]["nome"] == "Prenota",
@@ -254,6 +255,70 @@ try:
     elementi.elemento(None, "Salva"); ver(False, "due con lo stesso nome")
 except elementi.Tanti as exc:
     ver(num(str(exc))[0].startswith("2. pulsante: Salva") and num(str(exc))[1].startswith("5. pulsante: Salva"), "due con lo stesso nome: si dicono coi numeri che hanno gia'", exc)
+
+# --- «clicca Ceramica», e Ceramica sta nel menu a tendina «Corso» ancora chiuso (25/12/2026: rifatta uguale tre volte)
+CORSI = ("Browser di Jack, mano 1: «Corsi Verdolini» (https://corsi-verdolini.test/iscrizione). Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: Home\n3. link: Iscriviti\n"
+         "5. menu a tendina: Corso (obbligatorio) (contiene «Scegli un corso») (si sceglie tra: Inglese base, Yoga, Ceramica, Fotografia)\n9. scelta: Giovedì 20:30 (non scelta)\n13. pulsante: Iscriviti")
+SCELTA = ("pc_browser_scrivi", {"mano": 1, "numero": 5, "nome": "Corso", "testo": "Ceramica"})
+for a in ({"numero": 5, "nome": "Ceramica"}, {"nome": "Ceramica"}, {"nome": "ceramica", "acceso": True}, {"numero": 7, "nome": "Ceramica"}):
+    r = V.intendi(con(CORSI), "pc_browser_clicca", {"mano": 1, **a})
+    ver(r == SCELTA, f"una voce della tendina chiusa si sceglie: {a}", r)
+for a in ({"nome": "Iscriviti"}, {"nome": "Corso", "numero": 5}, {"nome": "Pittura"}, {"nome": "Ceramica", "acceso": False}, {"nome": "Ceramica", "doppio": True}):
+    r = V.intendi(con(CORSI), "pc_browser_clicca", {"mano": 1, **a})
+    ver(r[0] == "pc_browser_clicca", f"questo resta un clic: {a}", r)
+DUE = CORSI + "\n14. menu a tendina: Secondo corso (contiene «Nessuno») (si sceglie tra: Ceramica, Yoga)"
+ver(V.intendi(con(DUE), "pc_browser_clicca", {"mano": 1, "nome": "Ceramica"})[0] == "pc_browser_clicca", "due tendine con la stessa voce: non si tira a indovinare")
+ver(V.intendi(con(DUE), "pc_browser_clicca", {"mano": 1, "nome": "Ceramica", "numero": 14})[1].get("numero") == 14, "col numero, quella")
+ver(V.intendi(con(CORSI + "\n15. link: Ceramica"), "pc_browser_clicca", {"mano": 1, "nome": "Ceramica"})[0] == "pc_browser_clicca", "se c'e' un link con quel nome, e' quello")
+scelto = CORSI.replace("Scegli un corso»", "Ceramica»").replace("Yoga, Ceramica,", "Yoga, Scegli un corso,")
+ver(V.intendi(con(scelto), "pc_browser_clicca", {"mano": 1, "nome": "Ceramica"}) == SCELTA, "gia' scelta: sceglierla di nuovo non cambia niente")
+fatte.clear()
+asyncio.run(passi_pc.esegui(con(CORSI), {"dove": "browser", "mano": 1, "passi": [{"fai": "clicca", "nome": "Corso"}, {"fai": "clicca", "nome": "Ceramica"}, {"fai": "clicca", "nome": "Giovedì 20:30"}]}, uno))
+ver([(n, a.get("nome"), a.get("testo")) for n, a in fatte] == [("pc_browser_scrivi", "Corso", "Ceramica")] * 2 + [("pc_browser_clicca", "Giovedì 20:30", None)], "«clicca Corso» e poi «clicca Ceramica»: la sceglie", fatte)
+ver(V.intendi(con(CORSI), "pc_browser_clicca", {"mano": 1, "nome": "Corso"}, {"nome": "Iscriviti"})[0] == "pc_browser_clicca", "se dopo c'e' un'altra cosa, no")
+
+# --- «scrivi 333 5550142, nome Telefono», senza numero: il testo finiva dov'era il cursore, in «Nome» (25/12/2026)
+SCHEDA = "Finestra «Modifica contatto»:\n1. campo di testo: Nome (contiene «Anna Verdolinl»)\n2. campo di testo: Telefono (contiene «333 5550101»)\n3. campo di testo: Città (contiene «Viterbo»)\n4. pulsante: Salva"
+sc = lambda t=SCHEDA, **k: con(t, "schermo_elementi", {}, {"pc_id": "p1", "quaderno": ragionamento.Quaderno("x"), "messages": [], **k})  # noqa: E731
+d = lambda a, s=None: V.dove_scrivere(s or sc(), "pc_scrivi_testo", a)  # noqa: E731
+ver(d({"testo": "333 5550142", "nome": "Telefono"}) == {"testo": "333 5550142", "nome": "Telefono", "numero": 2}, "col solo nome: il campo dell'elenco", d({"testo": "333 5550142", "nome": "Telefono"}))
+ver(d({"testo": "Terni", "nome": "campo di testo: citta"})["numero"] == 3, "anche col tipo davanti e senza accento", d({"testo": "Terni", "nome": "campo di testo: citta"}))
+for a in ({"testo": "x"}, {"testo": "x", "nome": "Note"}, {"testo": "x", "nome": "Salva"}, {"testo": "x", "nome": "Telefono", "serie": "s1"}, {"testo": "x", "nome": "Telefono", "numero": 1}):
+    ver(d(dict(a)) == a, f"questo resta com'e': {a}", d(dict(a)))
+ver(V.dove_scrivere(sc(), "pc_clicca_elemento", {"nome": "Telefono"}) == {"nome": "Telefono"}, "un clic resta un clic")
+NOTE = "Finestra «Senza titolo - Blocco note»:\n1. area di testo: Editor di testo\n2. voce di menu: File"
+ver(V.tanti_campi(sc()) and not V.tanti_campi(sc(NOTE)) and not V.tanti_campi(sc(clic_nel_campo=("pc_clicca_elemento", "1", "nome"))) and not V.tanti_campi({}),
+    "con piu' campi il nome conta; con uno solo, o appena cliccato, basta il cursore")
+
+
+async def al_pc(versione, a, t=SCHEDA, **k):
+    """Dall'ordine dell'AI a quello che arriva al computer."""
+    from app import ai_router
+    arrivati, vero, elenco = [], ai_router.collegamento_pc.chiedi, ai_router.collegamento_pc.elenco
+
+    async def finto(utente, pc, azione, dati=None, attesa=0):
+        arrivati.append((azione, {x: y for x, y in (dati or {}).items() if x in ("numero", "nome", "testo", "sostituisci")}))
+        return {"ok": True, "testo": "Scritto (11 caratteri).\n\nAdesso, " + t[0].lower() + t[1:], "finestre": []}
+    ai_router.collegamento_pc.chiedi = finto
+    ai_router.collegamento_pc.elenco = lambda utente: [{"id": "p1", "nome": "PC1", "acceso": True, "versione": versione}]
+    s = sc(t, username="u", chiesto="Cambia il numero di Anna: adesso è 333 5550142", user_message="Cambia il numero di Anna: adesso è 333 5550142", luogo_pc={"pc": "p1", "pc_nome": "PC1"}, modo="auto",
+           schermo_ok={"p1"}, schermo_usato=True, pc_utente=[{"id": "p1", "nome": "PC1", "acceso": True, "versione": versione}], **k)
+    try:
+        return arrivati, await asyncio.wait_for(ai_router._esegui_schermo(s, "pc_scrivi_testo", a), 20)
+    finally:
+        ai_router.collegamento_pc.chiedi, ai_router.collegamento_pc.elenco = vero, elenco
+
+
+az, r = asyncio.run(al_pc("18", {"testo": "333 5550142", "nome": "Telefono"}))
+ver(az == [("schermo_scrivi_testo", {"testo": "333 5550142", "nome": "Telefono", "numero": 2, "sostituisci": True})], "al computer il nome del campo arriva, e il numero nuovo va al posto del vecchio", (az, r))
+az, r = asyncio.run(al_pc("18", {"testo": "333 5550142", "nome": "Cellulare"}))
+ver([x[1].get("nome") for x in az] == ["Cellulare"] and "ho scritto dov'era il cursore" not in r, "un nome che nell'elenco non c'e', con piu' campi: lo cerca il computer", (az, r))
+az, r = asyncio.run(al_pc("9", {"testo": "333 5550142", "nome": "Telefono"}))
+ver([x[0] for x in az] == ["schermo_clicca_elemento", "schermo_scrivi_testo"] and az[0][1]["numero"] == 2, "anche con un Jack di prima sul computer", az)
+az, r = asyncio.run(al_pc("18", {"testo": "latte", "nome": "Blocco note"}, NOTE))
+ver("nome" not in az[-1][1] and "«Blocco note» non c'era: ho scritto dov'era il cursore" in r, "un campo solo: scrive li', e lo dice", (az, r))
+az, r = asyncio.run(al_pc("18", {"testo": "latte"}, NOTE))
+ver("nome" not in az[-1][1] and "dov'era il cursore" not in r, "senza nome, come sempre", (az, r))
 
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

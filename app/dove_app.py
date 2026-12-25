@@ -373,6 +373,21 @@ def gia_aperta(nome: str) -> dict | None:
     return sue[0] if len({f["exe"] for f in sue}) == 1 else None
 
 
+def suoi(nomi, attesa: float = 2.0) -> list[str]:
+    """Quali di quei nomi sono un programma di questo computer: una finestra gia' aperta (non la scheda di un browser), o uno installato che si chiama proprio cosi'.
+    Con la minuscola («sul registro») solo una finestra aperta: tra i programmi installati una parola comune vuol dire qualunque cosa."""
+    nomi = [str(n) for n in nomi or [] if isinstance(n, str) and n.strip()][:4]
+    if trovati := [n for n in nomi if gia_aperta(n)]:
+        return trovati
+    propri = [n for n in nomi if n[:1].isupper() and len(_piatto(n)) > 3]
+    if propri:
+        prepara()
+        fine = time.monotonic() + attesa
+        while not _APPS["v"] and time.monotonic() < fine:
+            time.sleep(0.05)
+    return [n for n in propri if _APPS["v"] and trova_app(n, esatta=True)]
+
+
 # ------------------------------------------------------------------ profili del browser
 
 def _ultimo_uso(cartella: Path, siti) -> float:
