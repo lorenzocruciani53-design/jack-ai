@@ -28,7 +28,7 @@ _NON_L_HA_FATTO = re.compile(r"(?i)\b(?:non|nessun\w*)\b[^.!?\n]{0,60}\b(?:riesc
 _CERCA = re.compile(r"(?i)^(?:cerca|trova|vai|filtra|search|find|go|filter|suchen|finden|buscar|rechercher|chercher|pesquisar)\b")   # se la ricerca si fa in un altro modo va bene uguale
 MASSIMO = 3   # quante volte si rimanda indietro in una richiesta
 # Il pulsante che manda via il lavoro: premuto due volte lo fa due volte.
-_CHIUDE = re.compile(r"(?i)^(?:prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|envi|guard|solicit|pedir|"
+_CHIUDE = re.compile(r"(?i)^(?:prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|envi|guard(?!(?:a|i|o|are|iamo|ate)\b)|solicit|pedir|"
                      r"réserv|envoy|enregistr|valid|buch|bestät|absend|send|speicher|bestell|reservier)")
 _UN_PREZZO = re.compile(r"(?i)\d ?(?:€|euro\b|eur\b|\$|£)|(?:€|\$|£) ?\d|\b\d{1,6}[.,]\d\d\b")
 _INDIRIZZO = re.compile(r"\((https?://[^\s)]+)\)")

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from . import elenco_visto, fine_lavoro, pc_pagina, quando_detto, quanto_in_tutto
+from . import conti_detti, elenco_visto, fine_lavoro, pc_pagina, quando_detto, quanto_in_tutto
 
 PRIMA = "NON PREMUTO: prima controlla."   # ragionamento.Quaderno: la seconda volta lo stesso gesto e' quello giusto
 _PREME = ("pc_browser_clicca", "pc_clicca_elemento")
@@ -81,6 +81,21 @@ _UNA_DATA = re.compile(r"\s*(?:\d{1,2}[/. -]\d{1,2}[/. -]\d{2,4}|\d{4}[/. -]\d{1
 def _date(chiesto) -> list[str]:
     """Le date dette dall'utente: «3 novembre 2026», «9 gennaio», «12/05/2027». «4 persone» non lo e'."""
     return [d for d in dict.fromkeys(m[0] for m in _DATA_DETTA.finditer(str(chiesto or "")[:4000])) if _giorni(d)]
+
+
+_CAMPO_ORA = re.compile(r"(?i)\b(?:ora|ore|orari[oa]|quando|inizio|arrivo|ritiro|note|nota|messaggio|richiest[ae]|comunicazioni|time|hour|notes?|message|comments?|uhrzeit|zeit|anmerkung\w*|nachricht|heure|horaire|remarques?|hora|horario|notas|mensaje|mensagem|observa\w+)\b")
+_NON_E_L_ORA = re.compile(r"\b(?:entro|prima|dopo|fino|delle|dalle|before|after|by|until|from|bis|vor|nach|avant|apres|antes|despues|depois)\s+(?:di\s+|a\s+|al)?(?:le|alle|delle|dalle)?\s*$")
+
+
+def _ore_rimaste(elenco: dict, vuoti: list, messi: list, chiesto: str) -> list[str]:
+    """«Vengo alle 16», e il campo delle note o dell'orario e' vuoto: l'ora non c'e' scritta da nessuna parte, e il negozio non lo sa (25/12/2026)."""
+    if not any(_CAMPO_ORA.search(n) for n in vuoti):
+        return []
+    detto = conti_detti.cifre(chiesto[:4000])
+    dette = {k: come for k, come in quando_detto.ore(detto).items() if not _NON_E_L_ORA.search(_piano(detto[max(0, detto.find(come) - 14):detto.find(come)]))}
+    scelte = [v[1] for v in elenco.values() if v[0] in ("scelta", "casella") and v[2] in ("scelta", "spuntata")]
+    c_e = set().union(*(quando_detto.ore(str(x), True) for x in [*messi, *scelte]))
+    return list(dette.values())[:2] if dette and not set(dette) & c_e else []
 
 
 def _scritto(dato: str, parole: set, cifre: str) -> bool:
@@ -465,7 +480,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     ferme = ([x for x in ferme if _ne_ha_parlato(x[0], detto)] or ferme) if date else []
     tendine = [v[1] for v in elenco.values() if v[0] == "menu a tendina" and v[1] in vuoti[:6]]
     rimasti, altri = _menu_rimasti(stato, nome, a, elenco, chiesto, detto, toccati, (parole, cifre), nomi)
-    mancano = [*dict.fromkeys([*mancano, *altri])]
+    mancano = [*dict.fromkeys([*mancano, *altri, *_ore_rimaste(elenco, vuoti, messi, chiesto)])]
     storti = [*_conta_rimasta(elenco, toccati, detto), *_fuori_posto(elenco, chiesto)]
     if not (mancano or parlati or spunte or date or rimasti or storti):
         return ""

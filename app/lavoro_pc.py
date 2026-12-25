@@ -576,6 +576,11 @@ _PAINT = re.compile(r"(?<![\w.])(?:ms)?paint(?:\.exe)?(?![\w.]|\s*3d)", _I)
 _ALTROVE = re.compile(rf",?\s{{0,3}}{dove_disegnare.IN_UNO}", _I)   # «in GIMP», «sulla lavagna»
 
 
+# «Un tramonto come una foto», «che sembri una fotografia»: e' come lo vuole, non una foto da ricopiare (25/12/2026).
+_COME_UNA_FOTO = re.compile(r"\b(?:come|stile|tipo|quasi|like|wie|comme|como)\s{1,3}(?:(?:se\s{1,3}fosse|in|as\s{1,3}if\s{1,3}it\s{1,3}were)\s{1,3})?(?:una|a|ein|une|uma)?\s{0,3}(?:vera\s{1,3}|real\s{1,3})?(?:foto(?:grafia)?|photo(?:graph)?)\b"
+                            r"|\b(?:sembr\w{1,6}|pai[ao]|pare|looks?|look(?:ing)?)\s{1,3}(?:proprio\s{1,3}|quasi\s{1,3}|like\s{1,3})?(?:una|a)\s{1,3}(?:vera\s{1,3}|real\s{1,3})?(?:foto(?:grafia)?|photo(?:graph)?)\b", _I)
+
+
 def disegno_chiesto(chiesto, ovunque: bool = False) -> str:
     """Il soggetto di un disegno da inventare: «una casa con un albero e il sole». "" = non lo chiede, o non e' da dipingere (una foto da ricopiare, un cerchio, un altro programma).
     «ovunque»: il Jack di quel computer disegna anche fuori da Paint."""
@@ -587,7 +592,7 @@ def disegno_chiesto(chiesto, ovunque: bool = False) -> str:
         return ""
     resto = re.sub(rf"^[\s,:«\"“']*(?:{_IN_PAINT})?[\s,:«\"“]*", "", chiesto[m.end():], flags=_I)
     cosa = " ".join(_FINE_SOGGETTO.split(resto, 1)[0].split()).strip(" ,:»\"”'")[:300]
-    return "" if len(cosa) < 3 or _NON_UN_QUADRO.search(cosa) else cosa
+    return "" if len(cosa) < 3 or _NON_UN_QUADRO.search(_COME_UNA_FOTO.sub(" ", cosa)) else cosa
 
 
 def da_dipingere(stato: dict, nome: str, a: dict, chiesto, sistema: str, ovunque: bool = False):

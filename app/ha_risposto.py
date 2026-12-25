@@ -28,7 +28,7 @@ _SI_LAMENTA = re.compile(r"(?i)\b(?:non|niente|nessun\w?|nulla|nothing|not)\b[^.
 _CHIEDE_PRIMA = re.compile(r"(?i)^\W*(?:selezion(?:a|are|ate|i)|inserisc[ia]\w*|inserire|scegli\w*|compila\w*|indica(?:re)?|specifica(?:re)?|completa(?:re)? (?:il|la|i|le|tutt\w)|bisogna|occorre|prima (?:devi|bisogna|di)|nessun\w* .{1,40}selezionat\w*|"
                            r"please|select|enter|choose|fill|specify|you (?:must|need)|no .{1,40} selected|bitte|wählen|veuillez|sélectionnez|choisissez|seleccion\w+|elija|introduzca|selecione|escolha|informe)\b")
 _FINALE = re.compile(r"(?i)^(?:prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|inseris|aggiorn|applica|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|update|apply|envi|"
-                     r"guard|solicit|pedir|réserv|envoy|enregistr|valid|buch|bestät|absend|send|speicher|bestell|reservier)")
+                     r"guard(?!(?:a|i|o|are|iamo|ate)\b)|solicit|pedir|réserv|envoy|enregistr|valid|buch|bestät|absend|send|speicher|bestell|reservier)")
 _CERCA = re.compile(r"(?i)^(?:cerca|trova|vai|filtra|search|find|go|filter|suchen|finden|buscar|rechercher|chercher|pesquisar)\b")
 _CAMPI = ("campo di testo", "area di testo")
 _SI_SCEGLIE = ("casella", "scelta", "menu a tendina")
@@ -216,7 +216,7 @@ def lascia_il_modulo(stato: dict, nome: str, a: dict) -> str:
 
 # ---- «Salva», e non e' cambiato niente
 
-_SALVA = re.compile(r"(?i)^(?:salva|aggiorna|applica|conferma (?:le )?modific|registra (?:le )?modific|save|update|apply|speicher|[aä]nderungen? (?:speicher|übernehm)|aktualisier|enregistr|mettre [aà] jour|modifier|guard|actualiz|gravar|atualiz)")
+_SALVA = re.compile(r"(?i)^(?:salva|aggiorna|applica|conferma (?:le )?modific|registra (?:le )?modific|save|update|apply|speicher|[aä]nderungen? (?:speicher|übernehm)|aktualisier|enregistr|mettre [aà] jour|modifier|guard(?!(?:a|i|o|are|iamo|ate)\b)|actualiz|gravar|atualiz)")
 SENZA_CAMBIARE = "NON PREMUTO:"
 
 

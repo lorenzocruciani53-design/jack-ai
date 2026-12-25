@@ -396,5 +396,19 @@ t0 = time.time()
 D.numerata("Camera", VOCI, "camera la due no " * 400), D.numerata("Camera", VOCI, "la " * 3000), D._la_cosa("in " * 2000, {})
 ver(time.time() - t0 < 1, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
+# ---- «vengo alle 16», e il campo dell'orario o delle note e' vuoto (25/12/2026)
+RITIRO = ("Cliccato «Ritiro».\n\nAdesso, finestra «Ritiro» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Nome (contiene «Verdolini»)\n2. campo di testo: Quantità (contiene «3»)\n3. campo di testo: Note\n4. pulsante: Conferma il ritiro")
+DETTO = "Fissa il ritiro di 3 pacchi per Verdolini, passo alle sedici"
+salva = {"numero": 4, "nome": "Conferma il ritiro"}
+s = locanda(DETTO, RITIRO, toccati={"nome", "quantita"})
+r = D.fermo(s, "pc_clicca_elemento", salva, DETTO)
+ver(r.startswith(D.PRIMA) and "«alle 16»" in r and "«Note»" in r and D.fermo(s, "pc_clicca_elemento", salva, DETTO) == "", "l'ora detta e scritta da nessuna parte ferma il pulsante, una volta", r)
+for testo, chiesto, perche in ((RITIRO.replace("Note\n", "Note (contiene «passo alle 16:00»)\n"), DETTO, "c'e' nelle note"), (RITIRO.replace("3. campo di testo: Note", "3. scelta: 16:00 (scelta)\n5. campo di testo: Note"), DETTO, "l'ha scelta fra gli orari"),
+                               (RITIRO.replace("Note", "Colore"), DETTO, "non c'e' un campo dove metterla"), (RITIRO, "Fissa il ritiro di 3 pacchi per Verdolini, entro le 16 devo uscire", "«entro le 16» e' un'altra cosa")):
+    r = D.fermo(locanda(chiesto, testo, toccati={"nome", "quantita"}), "pc_clicca_elemento", salva, chiesto)
+    ver("alle 16" not in r and "le 16" not in r, f"l'ora non manca: {perche}", r)
+from app import fine_lavoro as FL, ha_risposto as HR  # noqa: E402
+ver(not any(x.search("Guarda o cambia il tuo ordine") for x in (FL._CHIUDE, HR._FINALE, HR._SALVA)) and all(x.search(b) for x in (FL._CHIUDE, HR._FINALE, HR._SALVA) for b in ("Guardar", "Guardar cambios", "Salva")), "«Guarda o cambia il tuo ordine» e' un link per guardare, «Guardar» salva")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

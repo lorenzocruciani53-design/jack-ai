@@ -186,7 +186,9 @@ for t, voluto in (
         ("Fammi un disegno di un drago verde su Paint, poi mandamelo", "un drago verde"), ("draw a house in Paint", "a house"), ("Usa Paint per disegnare un fiore rosso", "un fiore rosso"),
         ("disegna in Paint una barca al mare", "una barca al mare"), ("Zeichne mir ein Haus in Paint und speichere es", "ein Haus"), ("Open Paint and paint a sunset, then save it", "a sunset"),
         ("disegna un cerchio rosso in Paint", ""), ("ricopia questa foto in Paint", ""), ("disegna la foto che ti ho mandato", ""), ("disegna una casa a mano col mouse", ""), ("apri Krita e disegna un albero", ""),
-        ("disegna un grafico delle vendite", ""), ("aggiungi un albero al disegno", ""), ("apri Paint", ""), ("chi ha disegnato la Gioconda?", ""), ("stampa il disegno di Marco", ""), ("disegna questo", "")):
+        ("disegna un grafico delle vendite", ""), ("aggiungi un albero al disegno", ""), ("apri Paint", ""), ("chi ha disegnato la Gioconda?", ""), ("stampa il disegno di Marco", ""), ("disegna questo", ""),
+        ("disegna in Paint un tramonto come una foto", "un tramonto come una foto"), ("Disegnami in Paint un gatto che sembri una vera fotografia", "un gatto che sembri una vera fotografia"), ("disegnami in Paint la foto allegata", ""),
+        ("disegna in Paint questa casa come nella foto", "")):
     chk(f"soggetto di «{t[:60]}»", lavoro_pc.disegno_chiesto(t) == voluto, lavoro_pc.disegno_chiesto(t))
 
 CASA = "Apri Paint e disegna una casa con un albero e il sole."

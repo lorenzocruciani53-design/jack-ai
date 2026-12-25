@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -49,6 +50,11 @@ def _uno(nome: str) -> tuple[str, bool, float, str]:
     return nome, andato, time.monotonic() - inizio, uscita
 
 
+def _caduti(uscita: str) -> list[str]:
+    """Gli strumenti caduti per un errore di programma mentre la prova andava avanti."""
+    return list(dict.fromkeys(m[0][:200] for m in re.finditer(r"\[strumenti\] \S+ e' caduto: (?:Attribute|Name|UnboundLocal|Type|Key|Index|Import)Error[^\n]*", uscita)))[:4]
+
+
 def main(nomi: list[str]) -> int:
     if not nomi:
         fuori = A_PARTE | (SOLO_PC if sys.platform.startswith("linux") else set())
@@ -57,6 +63,8 @@ def main(nomi: list[str]) -> int:
     with ThreadPoolExecutor(max_workers=4) as gruppo:
         for nome, andato, secondi, uscita in gruppo.map(_uno, nomi):
             print(f"{'ok  ' if andato else 'FALLITO'} {nome} ({secondi:.0f} s)", flush=True)
+            if andato and (caduti := _caduti(uscita)):   # uno strumento che cade non ferma la prova: l'AI trova un'altra strada e nessuno se ne accorge (25/12/2026)
+                print("    attenzione, dentro qualcosa e' caduto: " + "; ".join(caduti), flush=True)
             if not andato:
                 falliti.append(nome)
                 rosse = [r for r in uscita.splitlines() if r.startswith(("FAIL", "NO  "))]   # «NO  » in cinque prove: senza, si leggeva solo «1 da guardare»
