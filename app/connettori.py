@@ -274,6 +274,11 @@ CATEGORIE = [
         "jam", "magicpatterns", "socket", "semgrep", "ngrok", "globalping", "cloudflare_docs", "aws_docs", "astro"]),
 ]
 CATALOGO.update(catalogo_app.ALTRE)
+# Tolte dalla vista il 25/12/2026, come ha deciso Lorenzo: niente «Presto» per quello che non si accende gratis. Restano scritte qui sopra: il giorno
+# che c'e' la loro chiave ricompaiono da sole. Vogliono una carta o un pagamento: Microsoft, X, Spotify. Un'approvazione: Figma, Slack, Intercom,
+# DocuSign, Gamma. Un'azienda verificata: WhatsApp Business e la pubblicita' di Meta.
+NASCOSTE = {"outlook", "onedrive", "onenote", "microsoft_todo", "x", "spotify", "figma", "slack", "intercom", "docusign", "gamma",
+            "whatsapp_business", "meta_ads"}
 PERSONALIZZATO = "mcp"  # un server MCP scritto a mano
 
 
@@ -502,8 +507,13 @@ def _scheda(s: str) -> dict:
             "fornitore": {"google": "Google", "microsoft": "Microsoft", "spotify": "Spotify"}.get(tipo, info["nome"])}
 
 
+def in_vista(servizio: str) -> bool:
+    """L'app si fa vedere nell'elenco, nei consigli e nei conti?"""
+    return servizio in CATALOGO and (servizio not in NASCOSTE or attivo(servizio))
+
+
 def catalogo() -> list[dict]:
-    return [{"titolo": titolo.replace("'", "’"), "breve": breve, "servizi": [_scheda(s) for s in ids]}
+    return [{"titolo": titolo.replace("'", "’"), "breve": breve, "servizi": [_scheda(s) for s in ids if in_vista(s)]}
             for titolo, breve, ids in CATEGORIE]
 
 

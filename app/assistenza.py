@@ -29,7 +29,7 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Voce: con che voce legge le risposte, «Interrompimi parlando», «Ehi Jack», conversazione a voce.
 - Chat: chat archiviate (Riprendi, Elimina) e link condivisi (Copia, Revoca, Revoca tutti).
 - Memoria: «Ricorda tra una chat e l'altra», «Rileggi le chat passate», ricordi divisi per categoria, da correggere o cancellare, «Aggiungi un ricordo».
-- Connettori: {connettori} (Gmail, Drive, Calendar, Spotify, Outlook, Notion, Trello...), anche più account; connettore personalizzato. Quelli con «Presto» non si possono ancora collegare.
+- Connettori: {connettori} (Gmail, Drive, Calendar, Dropbox, Asana, Notion, Trello...), anche più account; connettore personalizzato. Quelli con «Presto» non si possono ancora collegare.
 - Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
 - Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator) con i codici di riserva (quanti ne restano, «Nuovi codici»), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
 - Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite ogni 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno; finito il limite Jack si ferma finché non riparte), «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare. Qui c'è anche Jack Team, per lavorare con soci o dipendenti: «Scopri Jack Team», «Apri il Team» se ne fai già parte, «Vedi l'invito» se ti hanno invitato. È un abbonamento a parte, e due abbonamenti insieme non si possono avere: pagando il Team, il proprio Plus, Pro o Max non si rinnova più e resta fino alla fine del periodo pagato.
@@ -107,7 +107,7 @@ def _connettori_pronti() -> str:
     """Quante app si collegano davvero adesso (le altre in Impostazioni dicono «Presto»): prima diceva sempre 65."""
     from . import connettori
     pronti = sum(1 for s in connettori.CATALOGO if connettori.attivo(s))
-    return f"{pronti} app collegabili su {len(connettori.CATALOGO)}"
+    return f"{pronti} app collegabili su {sum(map(connettori.in_vista, connettori.CATALOGO))}"
 
 
 def _giorno(iso: str) -> str:

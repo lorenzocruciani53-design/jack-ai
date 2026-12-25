@@ -547,7 +547,7 @@ def _riempi_novita(testo: str) -> str:
     if "{{MODELLO_DEI_PIANI}}" in testo:
         testo = testo.replace("{{MODELLO_DEI_PIANI}}", _modello_dei_piani())
     if "{{N_CONNETTORI}}" in testo:
-        testo = testo.replace("{{N_CONNETTORI}}", str(len(connettori.CATALOGO)))
+        testo = testo.replace("{{N_CONNETTORI}}", str(sum(map(connettori.in_vista, connettori.CATALOGO))))
     if "{{CHIAMATA}}" in testo:
         testo = testo.replace("{{CHIAMATA}}", _come_chiama())
     if "{{FOTO_CREDITI}}" in testo:
