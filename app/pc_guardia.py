@@ -409,6 +409,14 @@ def _da_terminale(f: tuple, dentro: list[dict], *testi: str, invio: bool = False
     return ""
 
 
+def in_un_terminale(quale: int) -> bool:
+    """Quello che si scrive adesso in quella finestra e' una riga di comando: un «a capo» in piu' la farebbe partire."""
+    try:
+        return bool(_da_terminale(finestra(quale), puntato()))
+    except Exception:  # noqa: BLE001 - non si sa: chi scrive resta comunque sotto i controlli di «scrivi»
+        return False
+
+
 def _mostra_file(f: tuple) -> bool:
     return f[0].lower() == "finder" or f[1] == _FILE or f[0].lower() == "explorer.exe" and f[1].lower() in _ESPLORA or bool(_APRONO_FILE.match(f[0]) or _APRONO_FILE.match(f[1]))
 

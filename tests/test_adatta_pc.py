@@ -554,6 +554,32 @@ for sul_mac, incima, voluti in ((False, False, ["ctrl+end", "end"]), (True, Fals
     with finto(S.mac, SU_MAC=sul_mac), finto(mano, mio=lambda: None):
         S._in_fondo(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append), incima)
     ver(premuti == voluti, f"i tasti per andare {'in cima, sopra la firma,' if incima else 'in fondo'} {'sul Mac' if sul_mac else 'su Windows e Linux'}", premuti)
+
+
+def si_aggiunge(testo, c_e, tipo="Edit", alto=26, nome_="Note", seguito=False, detto=...):
+    """-> (che cosa si batte davvero, i tasti premuti prima). «detto»: quello che il programma dice di avere scritto (None = non lo dice)."""
+    premuti = []
+    with finto(S.mac, SU_MAC=False), finto(mano, mio=lambda: None), finto(elementi, testo_col_cursore=lambda *_a: c_e if detto is ... else detto):
+        return S._si_aggiunge(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append),
+                              {"t": tipo, "n": nome_, "v": " ".join(c_e.split()), "z": (170, 50, 470, 50 + alto)}, testo, seguito), premuti
+
+
+for nome_, dati, voluto in (
+        ("in un elenco va sulla sua riga", ("uova", "pane\nlatte", "Document", 400), ("\nuova", ["ctrl+end", "end"])),
+        ("se l'ultima riga e' gia' finita non ne lascia una vuota", ("uova", "pane\nlatte\n", "Document", 400), ("uova", ["ctrl+end", "end"])),
+        ("in una riga sola ci vuole uno spazio", ("Maria", "Anna"), (" Maria", ["ctrl+end", "end"])),
+        ("sopra la firma di una mail", ("Ciao Marta", "\n\n-- \nPiero", "Document", 400), ("Ciao Marta", ["ctrl+home"])),
+        ("sopra la firma, staccato se la riga vuota non c'e'", ("Ciao Marta", "-- \nPiero", "Document", 400), ("Ciao Marta\n\n", ["ctrl+home"])),
+        ("in un messaggio cominciato non va a capo", ("arrivo", "ciao", "Edit", 60, "Scrivi un messaggio"), (" arrivo", ["ctrl+end", "end"])),
+        ("un numero in piu' in un campo largo non tocca niente", ("5", "1"), ("5", [])),
+        ("il resto di una scritta interrotta va attaccato", ("namaria", "An", "Edit", 26, "Nome", True), ("namaria", []))):
+    ver(si_aggiunge(*dati) == voluto, nome_, si_aggiunge(*dati))
+ver(si_aggiunge("uova", "pane latte", "Document", 400, detto=None) == ("\nuova", ["ctrl+end", "end"]), "se il programma non dice come finisce il testo vale quello che si legge nell'elenco")
+ver(S._pieno({"t": "Edit", "v": "ciao"}) and not S._pieno({"t": "Edit", "v": "  /  /  "}) and not S._pieno({"t": "ComboBox", "v": "ciao"}) and not S._pieno({"t": "Edit", "v": "ciao", "data": 1}), "vale solo per i campi di testo che hanno gia' qualcosa")
+with finto(S.pc_guardia, finestra=lambda _q: ("windowsterminal.exe", "CASCADIA_HOSTING_WINDOW_CLASS", "PowerShell"), puntato=lambda *_a: [{"t": "Document", "n": "PowerShell", "p": False, "v": "PS C:\\> dir"}]):
+    ver(S.pc_guardia.in_un_terminale(1), "in un terminale non si aggiunge nessun «a capo»: farebbe partire il comando")
+with finto(S.pc_guardia, finestra=lambda _q: ("notepad.exe", "Notepad", "spesa - Blocco note"), puntato=lambda *_a: [{"t": "Document", "n": "Editor di testo", "p": False, "v": "pane"}]):
+    ver(not S.pc_guardia.in_un_terminale(1), "il Blocco note non e' un terminale")
 ver(77 not in S._NON_DICE, "e non decide per tutta la finestra", S._NON_DICE)
 scrive_in(nome, [nome], 0)
 clic, attese = scrive_in(nome, [nome], 0)

@@ -334,5 +334,14 @@ ver(F._a_meta(s, "Le ho messe nel carrello. Vuoi che proceda con l'acquisto?") =
 ver(F._a_meta(sul_sito("Quanto costano le scarpe Vento 2 su scarpe-verdolini.test?"), "Costano 39,90 €. Vuoi che proceda con l'acquisto?") == "", "chi voleva solo un prezzo non si ritrova un ordine")
 ver(F._a_meta(sul_sito(TROVA), "Quale modello preferisci, Vento 2 o Sprint 5?") == "", "una domanda vera resta una domanda")
 
+# --- un'azione sui file che non ha cambiato niente non e' riuscita, anche se davanti c'e' il nome del computer (25/12/2026)
+for testo, riuscita in (("PC1: Niente di fatto. NON riusciti 2: «a.txt»: non c'e'.", False), ("PC1: NON FATTO: nel Cestino «ricetta» puo' essere 2 cose diverse", False), ("Errore: non trovo quella cartella", False),
+                        ("PC di casa: Errore: la cartella non c'e'", False), ("PC1 non risponde", False), ("PC1: Spostati in Fatture: 3, controllato.", True), ("PC1: Nel cestino: 1, controllato. «a.txt».", True),
+                        ("PC1: NON ancora com'era (3 file spostati): rimessi 2, ne restano 1.", True)):
+    s = stato("butta i file vecchi")
+    F.file(s, {"azione": "cestina", "file": ["a.txt"]}, testo)
+    ver(s["file_provati"][0][0] is riuscita, f"«{testo[:46]}»: {'qualcosa e cambiato' if riuscita else 'i file sono com erano'}", s["file_provati"])
+    ver(bool(F._detto_dei_file(s, "Ho buttato i file vecchi nel cestino.")) != riuscita, "e «ho buttato i file» passa solo se e' vero", F._detto_dei_file(s, "Ho buttato i file vecchi nel cestino."))
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

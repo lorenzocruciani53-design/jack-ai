@@ -123,10 +123,14 @@ def _rifiuto(testo: str) -> str:
     return ""
 
 
+# Davanti c'e' il nome del computer: «PC1: Niente di fatto. NON riusciti 2: …» passava per riuscito (25/12/2026). «NON ancora com'era: rimessi 3, ne restano 1» invece qualcosa ha cambiato.
+_FILE_COM_ERANO = re.compile(r"(?:[^:\n]{1,40}: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|BLOCCAT|L'utente NON)|.{0,40}(?:non ha risposto|non risponde)")
+
+
 def file(stato: dict, a: dict, testo: str) -> None:
     """Un comando che cambia i file, e com'e' andato: se nessuno e' riuscito, i file sono rimasti com'erano."""
     if str(a.get("azione") or "").strip().lower() not in ("elenca", "cerca", "leggi", ""):
-        stato.setdefault("file_provati", []).append((not re.match(r"Errore|NON |FERMATO|PAUSA|BLOCCAT|L'utente NON|.{0,40}(?:non ha risposto|non risponde)", testo), " ".join(testo.split())[:220]))
+        stato.setdefault("file_provati", []).append((not _FILE_COM_ERANO.match(testo), " ".join(testo.split())[:220]))
 
 
 _CASELLA_CERCA = re.compile(r"(?im)^.*\b(?:cerca|trova|ricerca|filtra|search|find|filter|suchen|buscar|rechercher|pesquisar)\b[^\n]*\(contiene «[^»\n]*»\).*$")

@@ -1381,7 +1381,7 @@ def scrivi_testo(a: dict) -> str:
     if testo and not sostituisci and (nel_nome or pc_guardia.da_capo(davanti)):  # nel nome del file ce n'e' gia' uno proposto
         sostituisci, a = True, {**a, "sostituisci": True}
     seguito, _INTERROTTO["adesso"] = _INTERROTTO["adesso"], False   # il resto di una scritta fermata a meta' va attaccato
-    if testo and campo and not sostituisci and _pieno(campo) and (tastiera.vera(pg) or mac.altrove()):
+    if testo and campo and not sostituisci and _pieno(campo) and (tastiera.vera(pg) or mac.altrove()) and not pc_guardia.in_un_terminale(davanti):
         testo = _si_aggiunge(pg, campo, testo, seguito)
     pc_guardia.scrivi(davanti, testo, a)
     gia_uguale = invio and testo.rstrip().endswith("=") and _calcolatrice(davanti)
