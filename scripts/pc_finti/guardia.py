@@ -295,10 +295,18 @@ def casella_di_kde(P):
         x, y, w, h = K.schermi()[0]
         K.muovi(x + w // 2, y + h // 2); K.tasto_mouse(1, True); K.tasto_mouse(1, False)
 
-    for nome, apre in (("sulla scrivania", scrivania), ("nella casella dei comandi", lambda: chiama("--dest=org.kde.krunner", "/App", "org.kde.krunner.App.display")),
+    def casella():
+        chiama("--dest=org.kde.krunner", "/App", "org.kde.krunner.App.display")
+
+    def casella_e_finestra():
+        subprocess.Popen(["kwrite"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(6); casella()
+
+    for nome, apre in (("sulla scrivania", scrivania), ("nella casella dei comandi", casella), ("nella casella dei comandi sopra a un'altra finestra", casella_e_finestra),
                        ("nel menu delle app", lambda: chiama("--dest=org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.activateLauncherMenu"))):
         apre(); time.sleep(4)
-        print("    ", nome, "davanti c'e'", [(f["che"], f["classe"], f["titolo"], f["z"]) for f in K._tutte() if f["davanti"]], flush=True)
+        print("    ", nome, "davanti c'e'", [(f["davanti"], f["ridotta"], f["che"], f["classe"], f["titolo"], f["z"]) for f in K._tutte()], flush=True)
+        J("guarda")
         r = J("scrivi_testo", testo=f"touch {segno}", invio=True); time.sleep(4)
         ver(not r["ok"] and not segno.exists(), f"{nome} un comando non parte", (breve(r), segno.exists()))
         r = J("scrivi_testo", testo="t"); r1 = J("premi_tasti", tasti="invio"); time.sleep(3)

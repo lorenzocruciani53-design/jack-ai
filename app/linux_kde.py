@@ -294,6 +294,9 @@ def _tutte() -> list[dict]:
         f["numero"] = _numero(f["id"])
         _ID[f["numero"]] = f["id"]
         f["x"], f["y"], f["w"], f["h"] = (round(v) for v in f["z"])
+    casella = next((f for f in tutte if "krunner" in f["classe"].lower() and not f["ridotta"]), None)
+    for f in tutte if casella else ():   # la casella dei comandi, quando e' aperta, prende i tasti anche se per KWin davanti c'e' ancora la finestra di prima
+        f["davanti"] = f is casella
     return sorted(tutte, key=lambda f: -(f["sopra"] or 0))
 
 
