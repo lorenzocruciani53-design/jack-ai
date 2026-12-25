@@ -14,16 +14,18 @@ import re
 _I = re.IGNORECASE
 MASSIMO = 600
 
-_CASA_SCRITTA = re.compile(r"%USERPROFILE%(?=[\\/\s\"']|$)|\$(?:env:USERPROFILE|HOME)(?=[\\/\s\"']|$)|(?<![\w/\\.~:-])(?:[a-z]:[\\/]Users[\\/]|/Users/|/home/)(?!All Users\b)[\w.-]+(?=[\\/\s\"']|$)", _I)
+_CASA_SCRITTA = re.compile(r"%USERPROFILE%(?=[\\/\s\"']|$)|\$(?:env:USERPROFILE|HOME)(?=[\\/\s\"']|$)|(?<![\w/\\.~:-])(?:[a-z]:[\\/]Users[\\/]|/Users/|/home/)(?!All Users\b|\.)[\w.-]+(?=[\\/\s\"']|$)", _I)
 _PEZZO_SUO = r"(?!AppData\b|Library\b)\w[\w.+-]*"
 _SUA = rf"(?:~(?:[\\/]{_PEZZO_SUO})*[\\/]?(?:\*(?:\.\w{{1,5}})?)?|\"~(?:[\\/]{_PEZZO_SUO}(?: {_PEZZO_SUO})*)*[\\/]?\")"
 _QUI = r"(?:\.|\./|\*|\w[\w-]*/?)"
 _DISCO = r"(?:[A-Za-z]:\\?|/)"
 _NOME = r"\w[\w@.:-]*"
-_CHIAVI = (r"(?:Software\\(?:WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\(?:Run|RunOnce|Uninstall|Explorer(?:\\Advanced)?|Themes(?:\\Personalize)?)|Software\\Microsoft\\Windows NT\\CurrentVersion|"
-           r"Control Panel(?:\\(?:Desktop|Mouse|Keyboard|International|Accessibility))?)")
+_CHIAVI_INTERE = r"(?:Software\\(?:WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\(?:Run|RunOnce|Uninstall|Themes(?:\\Personalize)?)|Control Panel(?:\\(?:Desktop|Mouse|Keyboard|International|Accessibility))?)"
+# queste senza quello che c'e' sotto (i comandi scritti in «Esegui»), e la versione di Windows una voce per volta: li' vicino ci sono la password dell'accesso automatico e la chiave del prodotto
+_CHIAVI = r"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer(?:\\Advanced)?"
+_VERSIONE = r"Software\\Microsoft\\Windows NT\\CurrentVersion"
 # parole che non devono mai esserci: portano a chiavi, password, righe di comando intere, variabili
-_MAI = re.compile(r"commandline|startinfo|environ|passw|secret|token|credential|keyprotector|recovery|productkey|licens|history|clipboard|\bkey=", _I)
+_MAI = re.compile(r"-delete|-exec(?!utionpolicy)|-ok\b|-fprint|digitalproduct|commandline|startinfo|environ|passw|secret|token|credential|keyprotector|recovery|productkey|licens|history|clipboard|\bkey=", _I)
 _ALIAS_WMIC = r"(?:logicaldisk|diskdrive|volume|cpu|os|memorychip|memphysical|computersystem|bios|baseboard|service|printer|nic|nicconfig|startup|qfe|battery|desktopmonitor|sounddev)"
 _COLONNE = r"\w+(?: ?, ?\w+){0,20}"
 # ---- il comando intero: Windows (maiuscole e minuscole non contano)…
@@ -31,7 +33,8 @@ _COMANDI = [re.compile(rf"(?:{r})", _I) for r in (
     r"ipconfig(?: /all)?", r"netstat(?: -[abefnopqrsty]+)*", r"systeminfo(?: /fo (?:list|table|csv))?", r"driverquery(?: /v| /fo (?:list|table|csv))*", r"vol(?: [a-z]:)?", r"getmac(?: /v)?", r"arp -a", r"route print",
     r"quser|query (?:user|session)", r"gpresult /r", r"chkdsk(?: [a-z]:)?", r"ver|hostname", r"fsutil (?:volume diskfree [a-z]:\\?|fsinfo drives)", r"winget (?:list|--version)",
     rf"wmic {_ALIAS_WMIC}(?: where \"?[\w ='.]+\"?)? (?:get {_COLONNE}|list(?: brief| full)?)(?: /value)?", rf"wmic process(?: where \"?[\w ='.]+\"?)? (?:get {_COLONNE}|list brief)(?: /value)?",
-    rf"reg query (?P<v>\"?)(?:HKCU|HKLM|HKEY_CURRENT_USER|HKEY_LOCAL_MACHINE)\\{_CHIAVI}(?P=v)(?: /v [\w-]+| /s)?",
+    rf"reg query (?P<v>\"?)(?:HKCU|HKLM|HKEY_CURRENT_USER|HKEY_LOCAL_MACHINE)\\{_CHIAVI_INTERE}(?P=v)(?: /v [\w-]+| /s)?",
+    rf"reg query (?P<v>\"?)(?:HKCU|HKLM|HKEY_CURRENT_USER|HKEY_LOCAL_MACHINE)\\{_CHIAVI}(?P=v)(?: /v [\w-]+)?", rf"reg query (?P<v>\"?)(?:HKLM|HKEY_LOCAL_MACHINE)\\{_VERSIONE}(?P=v) /v [\w-]+",
     r"netsh wlan show (?:interfaces?|profiles|networks(?: mode=bssid)?|drivers?|all)", r"netsh interface (?:ip |ipv4 |ipv6 )?show (?:config|interfaces?|address(?:es)?|dnsservers)", r"netsh advfirewall show (?:allprofiles|currentprofile)",
     r"powercfg (?:/|-)(?:list|l|getactivescheme|a|availablesleepstates|lastwake|waketimers|requests)", rf"sc(?:\.exe)? (?:query|qc)(?: {_NOME})?", r"schtasks /query(?: /fo (?:list|table|csv)| /v)*",
     r"date /t|time /t", r"whoami(?: /(?:all|groups|user|priv))?",
@@ -41,7 +44,7 @@ _COMANDI = [re.compile(rf"(?:{r})", _I) for r in (
     r"lsblk(?: -[afmoSpd]+(?: [\w,]+)?)*", r"free(?: -[bkmghtl]+)*", r"uptime(?: -[ps])?", r"ifconfig(?: -a| lo| [a-z]{2,6}\d\w{0,8})?", r"ip(?: -[46]| -br| -brief| -c| -color)*(?: (?:a|addr|address|l|link|r|route|n|neigh)(?: show(?: [a-z][\w-]{1,14})?| list)?)",
     r"nmcli(?: (?:general|g)(?: status)?| (?:device|dev|d)(?: status| show(?: [a-z]\w{1,14})?| wifi(?: list)?)?| (?:connection|con|c)(?: show(?: --active)?)?| (?:radio|r)(?: (?:all|wifi|wwan))?)?", r"iwconfig|iwgetid(?: -r)?|rfkill(?: list)?",
     r"pmset -g(?: (?:batt|ps|therm|assertions|custom|cap|sched))?", r"defaults read (?:com\.apple\.(?:dock|finder|screencapture|menuextra\.clock|trackpad|driver\.\w+)|-g|NSGlobalDomain)(?: \w+)?",
-    r"who|w|id|groups|arch|nproc|locale|lscpu|lsusb|lspci|lsmod|sensors|acpi(?: -[bBatV]+)?|last(?: -n? ?\d{1,3})?", r"lsb_release(?: -[aidrcs]+)?", r"xrandr(?: --query| -q| --listmonitors| --current)?", r"inxi(?: -[A-Za-z]{1,6})?",
+    r"who|w|id|groups|arch|nproc|locale|lscpu|lsusb|lspci|lsmod|sensors|acpi(?: -[bBatV]+)?|last(?: -n? ?\d{1,3})?", r"lsb_release(?: -[aidrcs]+)?", r"xrandr(?: --query| -q| --listmonitors| --current)?", r"inxi(?: -(?!\w*[UWiwy])[A-Za-z]{1,6})?",
     r"hostnamectl(?: status)?|timedatectl(?: status| show)?|localectl(?: status)?|loginctl(?: list-sessions)?", rf"upower (?:-e|-d|-i /org/freedesktop/UPower/devices/{_NOME})",
     rf"systemctl(?: --user)? (?:status|is-active|is-enabled|list-units|list-unit-files|list-timers)(?: --(?:no-pager|all|failed|type=\w+|state=\w+))*(?: {_NOME}){{0,3}}(?: --no-pager)?",
     rf"journalctl(?: -n ?\d{{1,4}}| -u {_NOME}| -b| -k| -x?e| -p (?:\d|err|warning|crit|alert|emerg)| --no-pager)*", r"launchctl list", r"networksetup -(?:get|list)\w+(?: (?:\w+|\"\w[\w /.-]*\")){0,2}", r"scutil --(?:dns|proxy|nwi|get \w+)",
@@ -49,7 +52,7 @@ _COMANDI = [re.compile(rf"(?:{r})", _I) for r in (
     r"(?:brew|snap|flatpak) list|apt list(?: --installed| --upgradable)?|dpkg -l|rpm -qa", r"pactl (?:info|get-default-(?:sink|source)|list(?: short)?(?: (?:sinks|sources|cards|sink-inputs))?)|wpctl status",
     r"amixer (?:s?get) \w+", r"brightnessctl(?: get| info| max| -m)?", r"gsettings (?:get|range|describe) org\.[\w.-]+ \w[\w-]*|gsettings list-(?:schemas|keys org\.[\w.-]+)", r"xdg-settings get \w[\w-]*(?: \w+)?|xdg-mime query default [\w./+-]+",
     r"cat (?:/etc/(?:os-release|issue|hostname|lsb-release|timezone)|/proc/(?:cpuinfo|meminfo|version|uptime|loadavg|mounts)|/sys/class/(?:power_supply|thermal|backlight|net)/\w[\w-]*/\w+)",
-    r"date(?: -u| \+\"?[%\w:/. -]{1,40}\"?| -I(?:date|seconds|minutes)?)?", r"cal(?: \d{1,2})?(?: \d{4})?", r"stat(?: -[fLtx]+)* \w[\w-]*(?:\.\w{1,5})?", r"whoami|hostname",
+    r"date(?: -u)?(?: \+(?:[%\w:/.,-]{1,40}|\"[%\w:/., -]{1,40}\"|'[%\w:/., -]{1,40}')| -I(?:date|seconds|minutes)?)?", r"cal(?: \d{1,2})?(?: \d{4})?", r"stat(?: -[fLtx]+)* \w[\w-]*(?:\.\w{1,5})?", r"whoami|hostname",
 )]
 _IN_CASA = [re.compile(rf"(?:{r})", _I) for r in (
     rf"(?:ls|dir|tree)(?: -[lahtrSRF1]+| /[abosqf](?::[a-z-]+)?)* {_SUA}(?: -[lahtrSRF1]+| /[abosqf](?::[a-z-]+)?)*", rf"du(?: -[shckmax]+| -d ?\d| --max-depth=\d)* {_SUA}", rf"df(?: -[hHiTkmPl]+)* {_SUA}",
@@ -57,7 +60,7 @@ _IN_CASA = [re.compile(rf"(?:{r})", _I) for r in (
 )]
 # ---- quello che viene dopo «|»: riducono quello che hanno davanti, senza aprire file («grep -F» cerca, «grep -f» apre un file)
 _FILTRI = [re.compile(rf"(?:{r})") for r in (
-    r"(?:grep|egrep)(?: -[ivcEnowFxh]+| -[ABCm] ?\d{1,3})* (?:[\w.:%][\w.:%-]*|\"[^\"$`\\-][^\"$`\\]{0,80}\"|'[^'-][^']{0,80}')", r"(?i:findstr)(?: /[ibevnrxIBEVNRX])*(?: /[cC]:\"[^\"%]{1,80}\"| \"[^\"%/]{1,80}\"| \w[\w.:-]*)", r"(?i:find)(?: /[ivcnIVCN])* \"[^\"%]{1,80}\"",
+    r"(?:grep|egrep)(?: -[ivcEnowFxh]+| -[ABCm] ?\d{1,3})* (?:[\w.:%][\w.:%-]*|\"[^\"$`\\-][^\"$`\\]{0,80}\"|'[^'-][^']{0,80}')", r"(?i:findstr)(?: /[ibevnrxIBEVNRX])*(?: /[cC]:\"[\w .:][^\"%$\\]{0,79}\"| \"[\w .:][^\"%/$\\]{0,79}\"| \w[\w.:-]*)", r"(?i:find)(?: /[ivcnIVCN])* \"[\w .:][^\"%$\\]{0,79}\"",
     r"(?:head|tail)(?: -n ?\+?\d{1,4}| -\d{1,4})?", r"sort(?: -[bdfghinruVM]+| -k ?\d[\d,.]*[a-z]{0,3}| /[rR])*", r"uniq(?: -[cdiu]+)?", r"wc(?: -[lwcm]+)?", r"cut(?: -[dfc] ?(?:\"[^\"$`]{1,3}\"|'[^']{1,3}'|\w[\w,-]*))+", r"tr -[sd] '[^']{1,20}'",
     r"awk(?: -F ?(?:'[^']{1,3}'|[:,;]))? '\{ ?print [$\w, \"]{1,60}\}'", r"column(?: -t)?", r"more", r"nl|tac|rev",
 )]
@@ -72,7 +75,7 @@ _CLASSI = (r"(?:Win32_(?:OperatingSystem|ComputerSystem|ComputerSystemProduct|Pr
            r"NetworkAdapterConfiguration|Printer|PrintJob|QuickFixEngineering|StartupCommand|SoundDevice|DesktopMonitor|Volume|PnPEntity|Service|UserAccount|TimeZone|PageFileUsage|Keyboard|PointingDevice|USBHub|USBController|CDROMDrive|"
            r"TemperatureProbe|Fan|PerfFormattedData_\w+)|MSAcpi_ThermalZoneTemperature|WmiMonitor(?:Brightness|ID|BasicDisplayParams)|Battery(?:FullChargedCapacity|StaticData|Status|CycleCount))")
 _CIM = re.compile(rf"(?:Get-CimInstance|gcim|Get-WmiObject|gwmi)(?:\s+-Namespace\s+[\"']?root[\\/](?:WMI|cimv2)[\"']?)?(?:\s+-(?:ClassName|Class))?\s+(?P<v>[\"']?){_CLASSI}(?P=v)(?=\s|$)", _I)
-_REGISTRO = re.compile(rf"(?:Get-ItemProperty|gp)(?:\s+-(?:Path|LiteralPath))?\s+(?P<v>[\"']?)(?:HKCU|HKLM):\\{_CHIAVI}(?:\\\*)?(?P=v)(?:\s+-Name\s+[\w-]+)?", _I)
+_REGISTRO = re.compile(rf"(?:Get-ItemProperty|gp)(?:\s+-(?:Path|LiteralPath))?\s+(?P<v>[\"']?)(?:HKCU|HKLM):\\(?:(?:{_CHIAVI_INTERE}(?:\\\*)?|{_CHIAVI})(?P=v)(?:\s+-Name\s+[\w-]+)?|{_VERSIONE}(?P=v)\s+-Name\s+[\w-]+)", _I)
 _RIDUCE = r"(?:Sort-Object|sort|Select-Object|select|Where-Object|where|\?|Measure-Object|measure|Format-Table|ft|Format-List|fl|Format-Wide|fw|Group-Object|group|Out-String|ConvertTo-Json|ConvertTo-Csv|Get-Unique|Get-Member|Get-ScheduledTaskInfo)"
 _OPZIONI = frozenset(("recurse path literalpath filter include exclude file directory name force hidden depth first last skip property descending ascending id status sum average maximum minimum line word character autosize "
                       "wrap format uformat expandproperty excludeproperty unique erroraction ea object listavailable driveletter interfacealias addressfamily logname maxevents newest entrytype algorithm notypeinformation groupby noelement "
@@ -81,10 +84,10 @@ _VUOLE_SOLO = {"logname": re.compile(r"[\"']?(?:System|Application|Setup)[\"']?"
 _PAROLA = r"(?:\"[^\"$`]{0,160}\"|'[^']{0,160}'|[\w.*?\\/~][\w.*?:\\/+-]*)"
 _VALORE = re.compile(rf"{_PAROLA}(?: ?, ?{_PAROLA}){{0,20}}")
 # un altro computer, le «unita'» che non sono dischi (variabili, funzioni, certificati), i file con le chiavi
-_NON_VALE = re.compile(r"\\\\|//|^\W*(?:env|variable|function|alias|cert|wsman|hk\w\w|registry)\w*:|\.(?:env|pem|key|pfx|p12|kdbx)\b|[\\/]\.\w|[\\/](?:AppData|Library)\b", _I)
-_ESCE = re.compile(r"\.\.|^[\"']?(?:~|[\\/]|[a-z]:[\\/])", _I)
-_SU = re.compile(r"\.\.|^[\"']?(?:[\\/]|[a-z]:[\\/])", _I)
-_CONDIZIONE = re.compile(r"(?:\s|\$_(?:\.\w{1,40}){1,3}(?!\s?\()|\$(?:true|false|null)\b|\d+(?:\.\d+)?(?:[KMGT]B)?\b|'[^']{0,80}'|\"[^\"$`]{0,80}\"|-(?:not|and|or|eq|ne|gt|lt|ge|le|like|notlike|match|notmatch|in|notin|contains|notcontains|f)\b|"
+_NON_VALE = re.compile(r"[\\/]{2}|::|^\W*(?:env|variable|function|alias|cert|wsman|hk\w\w|registry)\w*:|\.(?:env|pem|key|pfx|p12|kdbx)\b|(?:^[\"']?|[\\/])(?:\.\w|(?:AppData|Library)\b)", _I)
+_ESCE = re.compile(r"\.\.|^[\"']?(?:~|[\\/]|[a-z]:)", _I)
+_SU = re.compile(r"\.\.|^[\"']?(?:[\\/]|[a-z]:)", _I)
+_CONDIZIONE = re.compile(r"(?:\s|\$_(?:\.\w{1,40}+){1,3}+(?!\s?\()|\$(?:true|false|null)\b|\d+(?:\.\d+)?(?:[KMGT]B)?\b|'[^']{0,80}'|\"[^\"$`]{0,80}\"|-(?:not|and|or|eq|ne|gt|lt|ge|le|like|notlike|match|notmatch|in|notin|contains|notcontains|f)\b|"
                          r"\[math\]::(?:Round|Floor|Ceiling|Truncate|Abs)(?=\()|\[(?:int|double|long|string|datetime)\]|[()+*/,!-])*", _I)
 _CALCOLATA = re.compile(r"@\{\s*(?:n|name|l|label)\s*=\s*(?:'[^']{0,60}'|\"[^\"$`]{0,60}\"|\w{1,40})\s*;\s*(?:e|expression)\s*=\s*\{(?P<dentro>[^{}]{1,200})\}\s*\}", _I)
 _CONTO_IN_FONDO = re.compile(r"(?:\.(?:Sum|Count|Length|Average|Maximum|Minimum|Name|Status|Free|Used|Size|SizeRemaining|LastBootUpTime|Caption|Version|TotalPhysicalMemory|FreePhysicalMemory|TotalVisibleMemorySize|EstimatedChargeRemaining|FullName|"
@@ -171,10 +174,20 @@ def _powershell(testo: str, in_casa: bool, livello: int = 0) -> bool:
                 return False
             # di un programma aperto, tutto insieme, si leggerebbero anche le variabili d'ambiente
             programmi = programmi or not n and nome in ("get-process", "gps", "ps")
-            if programmi and (re.search(r"(?:^|[\s,])\*", resto) or nome.startswith("convertto") and not scelte):
+            colonne = re.sub(r"\{[^{}]*\}", "", re.sub(r"\{[^{}]*\}", "", resto))   # un «*» dentro a «{$_.Name -like 'x*'}» sceglie le righe, non le colonne
+            if programmi and (re.search(r"[*?\[]" if n else r"(?:^|[\s,])\*", colonne) or nome.startswith("convertto") and not scelte):
                 return False
             scelte = scelte or nome in ("select-object", "select") and bool(resto.strip())
     return True
+
+
+def _come_li_divide_cmd(testo: str) -> bool:
+    """Il terminale di Windows conosce solo le virgolette doppie, quelli di Mac e Linux anche gli apici e «\\»: le barre «|» devono dividere il comando negli stessi pezzi per tutti, e in mezzo agli apici non ci
+    dev'essere niente che uno dei due prenda per un comando."""
+    if re.search(r"\\[\"']", testo):
+        return False
+    fuori = re.sub(r"\"[^\"]*\"", " ", testo)
+    return '"' not in fuori and not re.search(r"[|&;%()]", " ".join(re.findall(r"'([^']*)'?", fuori)))
 
 
 def _con_la_casa(comando) -> str:
@@ -185,13 +198,26 @@ def guarda(comando, in_casa: bool = False) -> bool:
     """Questo comando, tutto intero, legge com'e' messo il computer e non cambia niente. False = non si sa: si chiede come prima.
     `in_casa` = parte dalla cartella dell'utente, e non da quella di un progetto."""
     testo = _con_la_casa(comando)
-    if not testo or len(testo) > MASSIMO or _MAI.search(testo) or re.search(r"[\n\r`^<>\x00-\x08\u2018-\u201f]|\$\(|%\w+%", testo):
+    if not testo or len(testo) > MASSIMO or _MAI.search(testo) or re.search(r"[\n\r`^<>\x00-\x08\u2018-\u201f]|\$\(|%[\w().-]+%|%[^%]*:(?:~|[^%]*=)[^%]*%", testo):
         return False
     if re.match(r"\s*(?:powershell|pwsh)\b", testo, _I):
-        # fra apici semplici il «|» lo legge il terminale, non PowerShell
-        return bool(m := _LANCIA.fullmatch(testo)) and not (m["dentro"][0] == "'" and re.search(r"[|&;]", m["dentro"])) and _powershell(m["dentro"][1:-1], in_casa)
-    if _COME_SCRITTA.match(testo):
-        return _powershell(testo, in_casa)
+        if not (m := _LANCIA.fullmatch(testo)):
+            return False
+        dentro = m["dentro"]
+        if dentro[0] == "'" and re.search(r"[|&;]", dentro):   # fra apici semplici il «|» lo legge il terminale, non PowerShell
+            return False
+        if re.search(r"\$(?!_\b|(?:true|false|null)\b)", dentro, _I):   # fra virgolette doppie Mac e Linux mettono il valore di «$NOME» prima che PowerShell lo legga
+            return False
+        if testo.lstrip()[:4].lower() == "pwsh" and not re.search(r"\s-c(?:ommand)?\s", testo, _I):   # «pwsh x» avvia il file x
+            return False
+        return _powershell(dentro[1:-1], in_casa)
+    if not _come_li_divide_cmd(testo):
+        return False
+    if _COME_SCRITTA.match(testo):   # scritto cosi' lo legge il terminale di Windows, dove «sort x», «where x» e «ps e» sono altri programmi: dopo «|» e «;» solo i nomi interi
+        fuori = re.sub(r"\"[^\"]*\"", " ", testo)
+        for _ in range(2):   # «@{n='MB';e={$_.WS/1MB}}»: due graffe una dentro l'altra
+            fuori = re.sub(r"\{[^{}]*\}", " ", fuori)
+        return _powershell(testo, in_casa) and all(re.match(r"[\s(]*[A-Za-z]+-[A-Za-z]", p) for p in re.split(r"[;|]", fuori) if p.strip())
     for frase in re.split(r"\s*(?:&&|;)\s*", testo):
         if "&" in frase or (tubo := _taglia(frase, "|")) is None:
             return False

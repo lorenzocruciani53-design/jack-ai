@@ -38,7 +38,7 @@ class Fila(list):
 
 
 # nome in italiano e in inglese, il piu' piccolo e il piu' grande, quante cifre prima di passare avanti
-PEZZI = {"g": ("Giorno", "Day", 1, 31, 2), "m": ("Mese", "Month", 1, 12, 2), "a": ("Anno", "Year", 1, 275760, 6), "h": ("Ore", "Hours", 0, 23, 2), "n": ("Minuti", "Minutes", 0, 59, 2),
+PEZZI = {"g": ("Giorno", "Day", 1, 31, 2), "m": ("Mese", "Month", 1, 12, 2), "a": ("Anno", "Year", 1, 275760, 6), "h": ("Ore", "Hours", 0, 23, 2), "n": ("Minuti", "Minutes", 0, 59, 2), "s": ("Secondi", "Seconds", 0, 59, 2),
          "p": ("AM/PM", "AM/PM", 1, 2, 1), "w": ("Settimana", "Week", 1, 53, 2), "": ("Persone", "Persone", 1, 9, 1)}
 
 
@@ -236,6 +236,28 @@ r, dice = scrive(p, 0, "quando vuoi tu")
 ok("non e' una data", dice == "15/2/2027" and r.startswith("NO") and "25/12/2026" in r, (r, dice))
 r, dice = scrive(p, 1, "20/03/2027")
 ok("manca l'ora: la si chiede, non si mette mezza data", dice == "-/-/-/-/-" and "manca l’ora" in r, (r, dice))
+for testo in ("dal 15 al 20 gennaio", "dal 15/01/2027 al 20/01/2027", "15/01/2027 - 20/01/2027", "15 o 16 gennaio", "15-16 gennaio 2027", "il 15 e 16 gennaio", "from 15 to 20 January"):
+    r, dice = scrive(p, 0, testo)
+    ok(f"«{testo}» sono due giorni: non se ne sceglie uno a caso", dice == "15/2/2027" and "un giorno solo" in r and "Non ho scritto niente" in r, (r, dice))
+p.campi[1].metti(20, 3, 2027, 10, 30)
+for testo in ("29/02/2027 11:00", "29 febbraio 2027 alle 11:00", "31/04/2027 alle 11", "20/04/2027 25:00", "20/04/2027 14:60"):
+    r, dice = scrive(p, 1, testo)
+    ok(f"«{testo}» non esiste: non resta di nascosto il giorno o l'orario di prima", dice == "20/3/2027/10/30" and "non si capisce" in r and "Non ho scritto niente" in r, (r, dice))
+ok("un pezzo solo, che esiste, cambia solo quello", scrive(p, 1, "alle 14 e 30")[1] == "20/3/2027/14/30" and scrive(p, 1, "5 aprile 2027")[1] == "5/4/2027/14/30" and scrive(p, 1, "domani")[1] == "26/12/2026/14/30", p.campi[1].dice())
+q = apri(("Da oggi in poi", "gma", {"a": (2026, 275760)}), ("Settimana", "wa", {}), ("Sveglia", "hns", {}), ("Arrival", "mga", {}))
+r, dice = scrive(q, 0, "15/02/2020")
+ok("un anno prima del piu' piccolo", dice == "-/-/-" and "dal 2026 in poi" in r and "Non ho scritto niente" in r, (r, dice))
+r, dice = scrive(q, 1, "settimana 53 del 2027")
+ok("il 2027 ha 52 settimane: la 53 per la pagina sarebbe un campo vuoto", dice == "-/-" and "52 settimane" in r, (r, dice))
+ok("il 2026 ne ha 53", scrive(q, 1, "settimana 53 del 2026")[1] == "53/2026", q.campi[1].dice())
+q.campi[2].metti(10, 30)
+r, dice = scrive(q, 2, "10:30")
+ok("coi secondi vuoti per la pagina e' vuoto tutto: si mettono anche quelli", dice == "10/30/0" and r.startswith("Messo"), (r, dice))
+r, dice = scrive(q, 3, "01/02/2027")
+ok("un campo all'americana: si dice anche il mese in lettere, «01/02» si legge in due modi", dice == "2/1/2027" and "1 febbraio 2027" in r, (r, dice))
+ok("se non ci si puo' sbagliare non lo si ripete", "cioe'" not in scrive(q, 3, "15/02/2027")[0] and "cioe'" not in scrive(q, 3, "03/03/2027")[0])
+p = apri(("Partenza", "gma", {"a": (2026, 2027)}))
+p.campi[0].metti(15, 2, 2027)
 p.campi[0].contatori[1].tasto = lambda t: None   # il mese non si lascia cambiare
 r, dice = scrive(p, 0, "20/03/2027")
 ok("non e' entrata: lo si dice e il campo torna com'era", dice == "15/2/2027" and "non ha preso 20/03/2027" in r and "rimesso com'era" in r, (r, dice))

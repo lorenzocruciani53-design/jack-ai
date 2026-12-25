@@ -557,6 +557,10 @@ _FINE_SOGGETTO = re.compile(
 # A mano, su un altro programma, o su un disegno che c'e' gia': li' il pittore non c'entra.
 _NON_DA_PITTORE = re.compile(r"\ba mano\b|a matita|co[ln] (?:il )?mouse|by hand|with the mouse|ricopi|\baggiung|\bcomplet|\bmodific|\bcorregg|\bcancell|\bkrita|\bgimp\b|photoshop|illustrator|inkscape|\bcanva\b|figma|"
                              r"blender|autocad|\bexcel\b|\bword\b|power ?point|paint ?3d|paint\.net|whiteboard|lavagna|coordinat|\bpixel\b", _I)
+# Una domanda, o a disegnare e' l'utente: «come si disegna un gatto in Paint?», «voglio imparare a disegnare». Se Jack dipinge gli prende il mouse per minuti, e lui voleva una spiegazione.
+_NON_LO_CHIEDE = re.compile(r"\b(?:come|how)\s+(?:(?:si|posso|possiamo|potrei|faccio\s+a|fare\s+(?:a|per)|do\s+i|do\s+you|to|can\s+i)\s+)?(?:disegna(?:re)?|dipinge(?:re)?|draw|paint)\b"
+                            r"|\b(?:posso|possiamo|si\s+pu[oò]'?|riesco\s+a|impar\w{1,6}\s+a|insegn\w{1,8}\s+a|vuole|vorrebbe|vogliono|learn(?:ing)?\s+(?:how\s+)?to|teach\s+me\s+(?:how\s+)?to)\s+(?:disegnare|dipingere|draw|paint)\b"
+                            r"|\b(?:non|don'?t|do\s+not)\s+(?:mi\s+)?(?:disegn(?:are|armi)|dipinger(?:e|mi)|draw|paint)\b", _I)
 # Figure geometriche, schemi e scritte: precisi, si fanno con gli strumenti del programma.
 _NON_UN_QUADRO = re.compile(r"^(?:un'|(?:un|uno|una|il|lo|la|i|gli|le|dei|delle|a|an|the|some|altr[oaie]|due|tre|two|three|\d{1,4}|grande|piccol[oa]|semplice)\s+){0,5}(?:cerchi|quadrat|rettangol|triangol|line[ae]\b|frecc|punt[io]\b|croc[ei]|grigli|tabell|schem|"
                             r"grafic|diagramm|mapp|piantin|planimetri|logo\b|scritt|parol|testo|nome\b|letter|numer|circle|square|rectang|triang|lines?\b|arrow|dots?\b|grid|table\b|chart|graph|diagram|maps?\b|floor|text|word|"
@@ -572,7 +576,7 @@ def disegno_chiesto(chiesto, ovunque: bool = False) -> str:
     if ovunque and dove_disegnare.nominato(chiesto):
         chiesto = _ALTROVE.sub(lambda m: "" if m.end() == len(chiesto) else " in paint ", chiesto).strip()
     m = _DISEGNA.search(chiesto)
-    if not m or _NON_DA_PITTORE.search(chiesto):
+    if not m or _NON_DA_PITTORE.search(chiesto) or _NON_LO_CHIEDE.search(chiesto):
         return ""
     resto = re.sub(rf"^[\s,:«\"“']*(?:{_IN_PAINT})?[\s,:«\"“]*", "", chiesto[m.end():], flags=_I)
     cosa = " ".join(_FINE_SOGGETTO.split(resto, 1)[0].split()).strip(" ,:»\"”'")[:300]

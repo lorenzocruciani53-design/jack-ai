@@ -438,5 +438,36 @@ for c in ["rm -rf ~//", "rm -rf $HOME//", "rm -rf //", "rm -rf /home//mario", "r
 for c in ["rm -rf ~/proj//build", "rm -rf .//build", "rm -rf ~/Documents//", r"rd /s /q \\server\share\x", "rm -rf build/."]:
     ver(r(c) == "pericoloso", f"revisione: una sottocartella resta pericoloso: {c!r}", r(c))
 
+# ---------------------------------------------------------------- seconda revisione (25/12/2026): comandi dell'elenco «solo leggere» usati per altro
+for c in ["ipconfig /release", "ipconfig -release", "ipconfig/release", "ipconfig /flushdns", "ipconfig /renew", "tasklist /s altro.test", "tasklist/s altro.test", "tasklist /s altro.test /u x /p y",
+          "systeminfo /s altro.test", "tree -o a.py", "tree -R -L 1 -H x", "hostname nuovo", "hostname -F a.txt", "hostname -b x", "dir & hostname nuovo",
+          "git branch -v -D main", "git branch -v -f main HEAD~5", "git branch -v nuovo", "git branch -a -m vecchio nuovo", "git branch --list -D main", "git branch -v -u origin/main",
+          "git remote -v remove origin", "git remote -v set-url origin https://altro.test/x", "git remote -v add altro altro.test:x", "git remote -v prune origin",
+          "git diff --outp=a.py", "git log --ou=a.py", "git diff --ext-di", "git diff --no-ind a b", "pip list --log a.py", "pip list --proxy altro.test:80", "pip freeze -r a.txt",
+          "npm view altro/x", "npm view ./x", "npm view react@altro/x", "npm view react --registry altro.test", "npm ls --userconfig x",
+          "find . -{delete,print}", "find . {-delete,-print}", 'find . -{"delete","print"}', "find . -{exec,x} rm x", "ls() (rm a.py) && ls", "echo() (python x.py) && echo",
+          "ls=1 rm a.py", "echo=1 python x.py", "cd x && ls=1 rm y", 'gc"loud" compute instances delete x', 'ls"-x"', "tree-kill 1234", "echo-prepara", "git log-x", "get-process-x",
+          "echo %FOO-BAR%", "echo ${!API*}", "ls\u2028rm x", "ls\x0brm x", "type a\u200b.txt", "dir \u202eabc", "type nota\uff02.txt"]:
+    ver(r(c) not in ("lettura", "sicuro") and pm.rischio_comando(c, True) not in ("lettura", "sicuro"), f"seconda revisione: si chiede: {c!r}", r(c))
+for c in ["cat .bash_history", "cat .zsh_history", "cat id_dsa", "cat chiavi.ppk", "cat casa.ovpn", "cat .pgpass", "cat .htpasswd", "cat .envrc", "cat .env_prod", "cat .flaskenv", "cat .aws/config",
+          "cat .docker/config.json", "cat .config/gh/hosts.yml", "cat .git/config", "cat terraform.tfstate", "cat wp-config.php", "cat serviceAccountKey.json", "cat x-firebase-adminsdk-y.json",
+          r"type AppData\Roaming\FileZilla\sitemanager.xml", r'type "AppData\Local\Google\Chrome\User Data\Default\Cookies"', "cat Library/Cookies/Cookies.binarycookies",
+          r"type AppData\Roaming\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt", "git show HEAD:.envrc", "head -c 99 .netrc"]:
+    ver(r(c) == "normale", f"seconda revisione: qui dentro ci sono chiavi o comandi gia' scritti: {c!r}", r(c))
+for c in ["cat .bashrc", "cat .gitconfig", "type .profilo", "ls .ssh", "dir AppData", r"type AppData\Local\x.txt", "ls Library", "ls -la .config"]:
+    ver(pm.rischio_comando(c, True) == "normale", f"seconda revisione: dalla cartella dell'utente i file nascosti si chiedono: {c!r}", pm.rischio_comando(c, True))
+for c in [r"copy a.txt .git\hooks\pre-commit", "mv a.txt .git/hooks/post-commit", "echo x > .git/hooks/pre-commit", 'echo "x" >> .husky/pre-commit', "touch .githooks/x", "make() (rm x) && make", "make=1 rm x",
+          "git pull altro.test:x main", "git fetch altro.test:x", "git fetch {--upload-pack=x,.}", "git commit -{m,x}"]:
+    ver(r(c) not in ("lettura", "sicuro"), f"seconda revisione: non parte da solo nemmeno in Auto: {c!r}", r(c))
+for c, atteso in [("ipconfig", "lettura"), ("ipconfig /all", "lettura"), ("tasklist /v", "lettura"), ('tasklist /fi "imagename eq notepad.exe"', "lettura"), ("systeminfo", "lettura"), ("tree /f /a", "lettura"),
+                  ("tree -a -L 2 -I node_modules", "lettura"), ("hostname", "lettura"), ("git branch", "lettura"), ("git branch -a", "lettura"), ("git branch -vv", "lettura"), ('git branch --list "feat-*"', "lettura"),
+                  ("git remote", "lettura"), ("git remote -v", "lettura"), ("git diff --stat", "lettura"), ("git log --oneline -10", "lettura"), ("git diff-tree --name-only -r HEAD", "lettura"), ("git show-ref", "lettura"),
+                  ("pip list", "lettura"), ("pip list --outdated", "lettura"), ("pip show requests", "lettura"), ("pip freeze > requirements.txt", "sicuro"), ("npm ls --depth=0", "lettura"),
+                  ("npm view react version", "lettura"), ("npm view @types/node@20 version", "lettura"), ("npm outdated", "lettura"), ("conda list", "lettura"), ("cat .gitignore", "lettura"), ("ls -la .git/hooks", "lettura"),
+                  ("dir/s/b", "lettura"), ("echo.", "lettura"), ("echo a, b", "lettura"), ("ls {a,b}", "lettura"), ("java -version", "sicuro"), ("java Prova", "sicuro"), ("git pull origin main", "sicuro"),
+                  ("git fetch origin main:main", "sicuro"), ("git fetch --depth 1 origin main", "sicuro"), ("git stash show stash@{0}", "sicuro"), ("mkdir -p {src,prove}", "sicuro"), ("python -m venv .venv", "sicuro"),
+                  ('git commit -m "sistema (parte 2)"', "sicuro"), ("git commit -m 'sistema (parte 2)'", "sicuro"), ("cat src/history.py", "lettura"), ("cat keychain.py", "normale")]:
+    ver(r(c) == atteso, f"seconda revisione: resta {atteso}: {c!r}", r(c))
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

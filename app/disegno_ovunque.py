@@ -49,6 +49,13 @@ _SALVARE = re.compile(r"(?i)non salvare|don['’]?t save|\bdiscard\b|save (?:the
 _ALTRO = re.compile(r"(?i)^\W*(?:more|altro|altri|mehr|plus|m[áa]s|mais)\s*>>")   # il pannello dei colori ridotto di paint.net
 _NUOVO_COLORE = re.compile(r"(?i)^\W*(?:(?:create|add|new|pick|define|crea|aggiungi|nuovo|ajouter|créer|añadir|crear|neue)\W+(?:\w+\W+){0,2}(?:colou?r|colore|couleur|farbe)|custom|personalizzat[oi]|benutzerdefiniert|personnalisée?|personalizado)\W*$|^\s*+\+\s*+$")
 _GROSSI = re.compile(r"(?i)^\W*(?:extra (?:bold|thick|large)|molto (?:spess|gross|grand)[oaie]|thick|bold|spess[oa]|gross[oa])\W*$")
+# Qui non si dipinge: Ctrl+N e i trascinamenti farebbero altro (una mail nuova, un file spostato). Word e PowerPoint hanno una penna, ma un quadro non ci viene.
+_NON_DISEGNA = re.compile(r"(?i)\b(?:(?:win)?word|excel|power ?p(?:oi)?nt|outlook|access|publisher|teams|blocco note|note ?pad(?:\+\+)?|word ?pad|esplora (?:file|risorse)|explorer|finder|nautilus|dolphin|thunar|nemo|terminal\w*|prompt|"
+                          r"power ?shell|cmd|whats ?app|telegram|skype|zoom|discord|slack|spotify|steam|chrome(?! canvas)|chromium|(?:ms ?)?edge|firefox|safari|opera|brave|vivaldi|visual studio|vs ?code|acro(?:bat|rd32)|thunderbird|"
+                          r"mail|posta|calcolatrice|calculator|text ?edit|pages|numbers|keynote|(?:libre|open) ?office(?! draw)|writer|calc|impress)\b")
+# Nel titolo: un file gia' salvato, o il segno delle modifiche. Quel foglio e' il lavoro dell'utente.
+_SUO_FILE = re.compile(r"(?i)\.(?:png|jpe?g|bmp|gif|tiff?|webp|heic|xcf|kra|psd|pdn|ora|ase(?:prite)?|clip|mdp|afphoto|pxd|svg)\b")
+_MODIFICATO = re.compile(r"(?i)\*|•|\bmodifi(?:cat[oa]|ed|é)|\bedited\b|\bgeändert\b")
 _OK = re.compile(r"(?i)^\W*(?:[o0]k|okay|select|seleziona|applica|apply|done|fatto|fine|conferma|confirm|choose|scegli)\W*$")
 # La mano, dalla piu' svelta alla piu' lenta: secondi fermi a ogni angolo, secondi e pixel di ogni passo fra un angolo e l'altro, e quante volte ci trema sopra. Quale va bene per il programma
 # lo dice la serpentina. Il tremolio serve a chi ammorbidisce i tratti (Excalidraw, Drawing): il segno segue il mouse in ritardo, e se intanto si riparte taglia l'angolo.
@@ -328,6 +335,21 @@ def _bel_nome(nome: str) -> str:
     return re.sub(r"(?i)\s*+\((?:x64|x86|64.bit)\)|\s++v?\d[\d.]*+$", "", nome).strip() or nome
 
 
+def _chiave(nome: str) -> str:
+    """La parola che si ritrova nella sua finestra: «photoshop» per «Adobe Photoshop 2025», «gimp» per «GNU Image Manipulation Program»."""
+    parole = _piatto(_bel_nome(nome)).split() or [""]
+    return "gimp" if parole[:2] == ["gnu", "image"] else next((p for p in parole if p not in ("adobe", "autodesk", "corel", "microsoft", "the")), parole[0])
+
+
+def _e_sua(f: dict, nome: str) -> bool:
+    """Quella finestra e' del programma «nome»? Lo dice il suo file, o un pezzo del titolo fatto solo del nome («Senza nome - Krita»). Una pagina del browser o un documento che ne parla no: li' dentro Ctrl+N e i tratti farebbero danni."""
+    if _NON_SUA.search(f["app"]) or _NON_DISEGNA.search(f["app"]):
+        return False
+    tutto = _piatto(_bel_nome(nome))
+    pezzi = [_piatto(_bel_nome(p.strip())) for p in re.split(r"\s[-–—|]\s", " ".join(f["titolo"][:400].split()))]
+    return bool(tutto) and (_chiave(nome) in re.split(r"[\s.]+", _piatto(f["app"])) or any(p == tutto or " " in tutto and p.startswith(tutto + " ") for p in pezzi))
+
+
 def _installati(app: list[dict]) -> list[dict]:
     """I programmi da disegno di questo computer, dal piu' adatto."""
     def posto(nome: str) -> int:
@@ -356,6 +378,7 @@ class _Disegno:
         self.apre = None                   # dove si clicca per far comparire i quadratini, se stanno in una tendina
         self.in_mano, self.cambio = None, 1.0   # il colore messo per ultimo, e quanti secondi ci vogliono per cambiarlo
         self.usati: set = set()
+        self.dipinge = False               # da qui in poi una finestrella del programma davanti al foglio e' un avviso, non una cosa che ha aperto Jack
         self.abbozzato = False             # il foglio e' gia' tutto coperto: da qui in poi fermarsi non lascia un disegno a meta'
         self.andatura, self.alzata = 3, 0.014
         self.tratti = self.persi = 0
@@ -410,6 +433,32 @@ class _Disegno:
                 self.aspetta_utente()
             if not self._nostra(self.pc.finestra()):
                 self.torna_davanti()
+        if self.dipinge and self._avviso():
+            self._togli_avviso()
+
+    def _avviso(self) -> dict | None:
+        """Una finestrella dello stesso programma che copre il disegno («Aggiornamento disponibile», «Salvataggio non riuscito»): i tratti premerebbero i suoi pulsanti."""
+        f = self.pc.finestra()
+        if not f or not self._nostra(f) or f["numero"] in (self.finestra.get("numero"), *self.pannelli):
+            return None
+        (a, b, c, d), (x0, y0, x1, y1) = f["zona"], self.dove
+        return f if min(c, x1) - max(a, x0) > 4 and min(d, y1) - max(b, y0) > 4 else None
+
+    def _togli_avviso(self) -> None:
+        """Con Esc, che vuol dire «annulla»: niente viene scelto al posto dell'utente. Quello che non si e' visto sul foglio lo rifa' il ripasso."""
+        for _ in range(3):
+            self.ferma()
+            titolo = " ".join(str((self._avviso() or {}).get("titolo") or "").split())[:60]
+            self.pc.tasti("esc")
+            time.sleep(0.6)
+            if not self._avviso():
+                if (nota := "ho chiuso con Esc un avviso del programma") not in self.note:
+                    self.note.append(nota)
+                self.rimetti and self.rimetti()
+                self.in_mano = None
+                return
+        raise Errore(f"NON FINITO: {self.nome} ha aperto davanti al foglio una finestra{f' («{titolo}»)' if titolo else ''} che non si chiude: mi sono fermato per non premere i suoi pulsanti, e il disegno e' a meta'. "
+                     "Dillo all'utente: quando l'ha chiusa si puo' rifare.")
 
     # ---- occhi
     def tutta(self):
@@ -597,6 +646,7 @@ class _Disegno:
             else:
                 self.pc.lancia(app)
             self._aspetta_programma(prima, app)
+            self.era_aperto = self.era_aperto or self.finestra.get("numero") in prima     # la finestra c'era gia': dentro puo' esserci il lavoro dell'utente
         if not self.finestra:
             raise Errore(f"NON DISEGNATO: {self.nome} non si e' aperto.")
         self.vettori = bool(_VETTORI.search(f"{self.nome} {sito}"))
@@ -608,34 +658,38 @@ class _Disegno:
         ci_sono = ", ".join(_bel_nome(a["nome"]) for a in da_disegno[:8])
         qui = "questo Mac" if self.pc.del_mac else "questo computer"
         if programma.strip():
+            if _NON_DISEGNA.search(programma) and not disegno.DA_DISEGNO.search(programma):
+                raise Errore(f"NON DISEGNATO: «{programma.strip()[:60]}» non e' un programma da disegno, e non l'ho aperto. " + (f"Qui ci sono: {ci_sono}. Se l'utente non ha detto dove, richiama senza «programma»." if ci_sono
+                             else "Se l'utente non ha detto dove, richiama senza «programma»."))
             app = self.pc.trova(programma)
             if isinstance(app, list):
                 app = min(app, key=lambda a: len(a["nome"]))
-            aperta = next((n for n, t in self.pc.aperte().items() if all(p in _piatto(t).split() for p in _piatto(app["nome"] if app else programma).split()[:1])), 0)
+            aperta = next((f["numero"] for f in self.pc.finestre() if _e_sua(f, app["nome"] if app else programma)), 0)
             if app or aperta:
                 return {"nome": programma.strip(), **(app or {}), "numero": aperta}
             raise Errore(f"NON DISEGNATO: «{programma.strip()}» su {qui} non c'e'. " + (f"Programmi da disegno che ci sono: {ci_sono}. Dillo all'utente e proponigli uno di questi: senza il suo si' "
                          "non usarne un altro." if ci_sono else "Di programmi da disegno non ce n'e' nessuno: proponi all'utente la lavagna Excalidraw nel browser (programma «Excalidraw»), che non va installata."))
         davanti = self.pc.finestra()
-        if davanti and disegno.DA_DISEGNO.search(f"{davanti['app']} {davanti['titolo'].rsplit(' - ', 1)[-1]}"):
+        if davanti and not _NON_DISEGNA.search(davanti["app"]) and disegno.DA_DISEGNO.search(f"{davanti['app']} {davanti['titolo'].rsplit(' - ', 1)[-1]}"):
             return {"nome": davanti["app"].removesuffix(".exe") or davanti["titolo"], "numero": davanti["numero"]}
         if not da_disegno:
             raise Errore(f"NON DISEGNATO: su {qui} non c'e' un programma da disegno. Proponi all'utente la lavagna Excalidraw nel browser (programma «Excalidraw»), che non va installata.")
         app = da_disegno[0]
-        aperta = next((n for n, t in self.pc.aperte().items() if _piatto(app["nome"]).split()[0] in _piatto(t).split()), 0)
-        return {**app, "numero": aperta}
+        return {**app, "numero": next((f["numero"] for f in self.pc.finestre() if _e_sua(f, app["nome"])), 0)}
 
     def _aspetta_programma(self, prima: dict, app: dict) -> None:
         """La sua finestra vera: non la schermata col marchio che si vede mentre carica (GIMP e Krita, la prima volta, anche due minuti)."""
         from . import cornice
-        chiave, da, vista, detto, mai = _piatto(app["nome"]).split()[0], time.time(), (0, 0.0), False, time.time()
+        chiave, da, vista, detto, mai = _chiave(app["nome"]), time.time(), (0, 0.0), False, time.time()
         while time.time() < da + 200:
             self.ferma()
             time.sleep(0.4)
             if not detto and time.time() > da + 20:
                 detto = True
                 self.avanza(cornice.dice("Aspetto che {} finisca di aprirsi", self.nome))
-            sue = [f for f in self.pc.finestre() if (chiave in _piatto(f"{f['titolo']} {f['app']}") or f["numero"] == app.get("numero")) and not _NON_SUA.search(f["app"])]
+            # Una finestra che c'era gia' dev'essere proprio la sua; a una appena comparsa basta il nome da qualche parte.
+            sue = [f for f in self.pc.finestre() if f["numero"] == app.get("numero") or _e_sua(f, app["nome"])
+                   or f["numero"] not in prima and chiave in _piatto(f"{f['titolo']} {f['app']}").replace("gnu image", "gimp") and not _NON_SUA.search(f["app"]) and not _NON_DISEGNA.search(f["app"])]
             if sue:
                 mai = time.time()
             elif time.time() > max(da + 45, mai + 30):
@@ -698,6 +752,8 @@ class _Disegno:
         from . import cornice
         self.avanza(cornice.dice("Prendo un foglio nuovo"))
         chiesti, invii, tentati, fine, chiuse = 0, 0, [], time.time() + 100, {}
+        com_era, nuovo, suo = None, False, False
+        self.era_aperto = self.era_aperto or not self.lavagna and bool(_SUO_FILE.search(self._titolo()))    # sul Mac un programma riapre da solo i documenti di ieri
         while time.time() < fine:
             self.ferma()
             img = self.ferma_immagine()
@@ -712,10 +768,10 @@ class _Disegno:
                 parole = self._parole(f)
                 if _SALVARE.search(parole):
                     self.pc.tasti("esc")
-                    raise Errore(f"NON DISEGNATO: in {self.nome} c'e' un lavoro non salvato, e per avere un foglio nuovo chiede che cosa farne. Non ho toccato niente: chiedi all'utente di salvarlo, poi riprova.")
+                    raise Errore(f"NON DISEGNATO: in {self.nome} c'e' un lavoro non salvato, e per avere un foglio nuovo chiede che cosa farne. {self._com_era()} Chiedi all'utente di salvarlo, poi riprova.")
                 if chiesti and invii < 3:
                     self.pc.tasti("enter")
-                    invii += 1
+                    invii, nuovo = invii + 1, True
                 else:
                     self.pc.tasti("esc")
                 time.sleep(1.2)
@@ -726,6 +782,9 @@ class _Disegno:
             if chiesti or not self.era_aperto:
                 buoni = [c for c in occhi.fogli(img) if (min(c.colore) >= 238 or chiesti) and c.zona not in tentati and (c.vuoto or self.lavagna)]
                 for c in buoni[:2]:
+                    if not self.lavagna and not self._libero(c, img, None if nuovo else com_era):
+                        suo = True            # niente tratti di prova: si chiede un foglio nuovo, o ci si ferma
+                        continue
                     if self._e_un_foglio(c):
                         return self._pronto()
                     if chiesti or self.lavagna:
@@ -740,6 +799,7 @@ class _Disegno:
                 time.sleep(2.0)
             elif chiesti < 2:
                 self.guardia(subito=True)
+                com_era = com_era or self.era_aperto and (self.finestra["numero"], self._titolo(), img) or None
                 self.pc.tasti(self.pc.ctrl, "n")
                 chiesti += 1
                 time.sleep(1.5)
@@ -750,7 +810,37 @@ class _Disegno:
             else:
                 break
         self.foglio = None
-        raise Errore(f"NON DISEGNATO: in {self.nome} non ho trovato un foglio vuoto su cui il mouse lascia il segno. Ho lasciato tutto com'era: dillo all'utente, e proponi un altro programma.")
+        if suo:
+            raise Errore(f"NON DISEGNATO: in {self.nome} e' aperto un lavoro dell'utente, e un foglio nuovo non si e' aperto: sul suo non ci disegno. {self._com_era()} Chiedi all'utente di aprire li' un foglio vuoto, poi riprova.")
+        raise Errore(f"NON DISEGNATO: in {self.nome} non ho trovato un foglio vuoto su cui il mouse lascia il segno. {self._com_era()} Dillo all'utente, e proponi un altro programma.")
+
+    def _titolo(self) -> str:
+        return next((f["titolo"] for f in self.pc.finestre() if f["numero"] == self.finestra["numero"]), "")
+
+    def _libero(self, c: occhi.Foglio, img, com_era: tuple | None) -> bool:
+        """Quel foglio e' vuoto davvero? Si guarda ogni punto: le righe sottili, a guardarne uno ogni quattro, sfuggono. E se Ctrl+N non ha cambiato niente («com_era»: il tasto non e' arrivato,
+        o qui non esiste) il foglio e' ancora quello dell'utente: va bene solo se e' bianco per intero, non la parte libera di un suo disegno."""
+        self._metti_foglio(c)
+        self.parcheggia()
+        time.sleep(0.15)
+        ora = self.pc.foto(self.zona)
+        segnati = ora.width * ora.height - occhi.quanti(occhi.simile(ora, c.colore, 60))
+        if segnati > max(150, ora.width * ora.height // 1200):
+            return False
+        if not com_era:
+            return True
+        numero, titolo, prima = com_era
+        if numero != self.finestra["numero"] or titolo != self._titolo() or prima.size != img.size or occhi.quanti(occhi.cambiato(prima.crop(c.zona), img.crop(c.zona))) > 40:
+            return True
+        x0, y0, x1, y1 = c.zona
+        intorno = [img.crop(z).convert("RGB") for z in ((x0 - 12, y0, x0 - 6, y1), (x1 + 6, y0, x1 + 12, y1), (x0, y0 - 12, x1, y0 - 6), (x0, y1 + 6, x1, y1 + 12)) if z[0] >= 0 and z[1] >= 0 and z[2] <= img.width and z[3] <= img.height]
+        grigi = lambda q: sum(max(p) - min(p) <= 24 for p in (q.getpixel((i, j)) for i in range(0, q.width, 3) for j in range(0, q.height, 3)))   # noqa: E731
+        return segnati <= 40 and min(c.colore) >= 245 and not _SUO_FILE.search(titolo) and not _MODIFICATO.search(titolo) and all(grigi(q) >= 0.8 * len(range(0, q.width, 3)) * len(range(0, q.height, 3)) for q in intorno)
+
+    def _com_era(self, rimasto: bool = False) -> str:
+        """«Non ho toccato niente» si dice solo se i tratti di prova se ne sono andati davvero."""
+        return ("Sul foglio pero' e' rimasto un mio tratto di prova che non si e' annullato: dillo all'utente, si toglie con Ctrl+Z o chiudendo senza salvare." if rimasto or self.persi
+                else "Non ho toccato niente.")
 
     def _pronto(self) -> None:
         self._allarga()
@@ -766,9 +856,9 @@ class _Disegno:
         self.prova(1, True)
         resta, k = altro(), self.segno.spesso // 2 + 8
         resta.paste(255, (min(x for x, _ in punti) - dove[0] - k, min(y for _, y in punti) - dove[1] - k, max(x for x, _ in punti) - dove[0] + k, max(y for _, y in punti) - dove[1] + k))
-        self.annulla(prima, self.zona)
+        tolto = self.annulla(prima, self.zona)
         if occhi.quanti(resta) <= tanti:
-            raise Errore(f"NON DISEGNATO: sulla lavagna di {self.nome} c'e' gia' un disegno, e non ci disegno sopra. Non ho toccato niente: chiedi all'utente di svuotarla, poi riprova.")
+            raise Errore(f"NON DISEGNATO: sulla lavagna di {self.nome} c'e' gia' un disegno, e non ci disegno sopra. {self._com_era(not tolto)} Chiedi all'utente di svuotarla, poi riprova.")
 
     def _metti_foglio(self, c: occhi.Foglio) -> None:
         a, b = self.finestra["zona"][:2]
@@ -1249,6 +1339,7 @@ class _Disegno:
         from . import cornice, pittore
         im, self.dove = self._riquadro()
         self._mai_sopra(self.dove)
+        self.dipinge = True
         self.im, self.bianco = pittore.senza_grana(im), self.pc.foto(self.dove)
         self.cella = max(1, self.segno.spesso - (self.segno.spesso > 2))
         self.inizio = time.time() - self.fermo
@@ -1317,6 +1408,7 @@ class _Disegno:
             pittore.LIVELLI[livello] = vero
 
     def _foglio(self):
+        self.guardia(subito=True)
         self.parcheggia()
         return self.ferma_immagine(3.0, self.dove, 0.12)
 
