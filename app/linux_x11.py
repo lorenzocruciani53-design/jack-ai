@@ -179,6 +179,14 @@ def _con_la_domanda(numero: int, tutte: list[dict]) -> int:
     return numero
 
 
+def _alla_domanda(d) -> None:
+    """I tasti vanno alla finestra attiva. Chiusa una domanda, certi gestori di finestre ridanno la tastiera a quella principale del programma anche se ne ha ancora un'altra aperta
+    sopra che la blocca («Salva con nome», sotto a «Esiste gia'»): li' i tasti si perderebbero, e si danno a quella."""
+    attiva = _attiva(d)
+    if attiva and (sopra := _con_la_domanda(attiva, finestre())) != attiva:
+        metti_davanti(sopra)
+
+
 def sua_domanda(numero: int) -> int:
     return _con_la_domanda(int(numero), finestre())
 
@@ -439,6 +447,8 @@ def _batti_uno(d, simboli: dict, s: int, bloc: bool, lettera: bool) -> None:
 def batti(testo: str, intervallo: float = 0.0) -> None:
     """Batte il testo dove c'e' il cursore, qualunque carattere sia."""
     testo = testo.replace("\r\n", "\n")
+    with _schermo() as d:
+        _alla_domanda(d)
     while testo:
         with _schermo() as d:
             simboli, liberi, bloc = _tastiera(d)
@@ -489,6 +499,7 @@ def premi(tasti: list[str]) -> list[str]:
     if sconosciuti:
         raise ErroreMac(f"Tasto sconosciuto: {', '.join(sconosciuti)}.")
     with _schermo() as d:
+        _alla_domanda(d)
         simboli, liberi, _bloc = _tastiera(d)
         voluti = [NOMI.get(t) or _simbolo(t.lower()) for t in tasti]
         mancano = [s for s in voluti if s not in simboli]

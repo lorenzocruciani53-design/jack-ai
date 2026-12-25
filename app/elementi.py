@@ -458,7 +458,7 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
         from . import posto
         try:
             dati = {"hwnd": finestra or posto._davanti(), **mac.interroga(limite, nascosti, **({"finestra": finestra} if finestra else {}))}
-            dati = {**dati, "elementi": _etichette(dati["elementi"])}
+            dati = finestra_file.col_suo_nome({**dati, "elementi": _etichette(campi_data.col_loro_nome(dati["elementi"]))})
             return dati if finestra or nascosti else icone.nomina(a_vista.aggiungi(dati))
         except mac.ErroreMac as e:
             raise Errore(str(e)) from e
@@ -734,7 +734,12 @@ def avviso_col_cursore() -> dict | None:
     """Il cursore sta sul pulsante di un avviso («Non trovo quel file», OK; «Salvare?», Si' No)? Un testo battuto adesso finirebbe li': lo spazio preme il pulsante, una lettera ne sceglie un
     altro (25/12/2026: il Blocco note, riaperto, non trovava il file di ieri; «latte, pane, uova» ha premuto il suo «OK» ed e' sparito). {"testi", "pulsanti", "campi", "su", "dentro": disegnato
     dentro alla finestra del programma, "premi"}; None = no, o non si sa."""
-    if os.name != "nt" or mac.altrove():
+    if mac.altrove():
+        try:
+            return mac.le_finestre_dei_file().avviso()
+        except Exception:  # noqa: BLE001 - il programma non risponde: si va avanti come sempre
+            return None
+    if os.name != "nt":
         return None
     try:
         U, auto, u = _uia()
@@ -1619,10 +1624,6 @@ def metti(e: dict, testo: str) -> bool:
 def imposta(e: dict, testo: str) -> str | None:
     """Menu a tendina e cursori si regolano come fanno i lettori di schermo: niente elenco da aprire e scorrere, niente trascinamenti.
     Ritorna cosa ha fatto; None = qui non si puo', e allora si usano mouse e tastiera."""
-    if mac.altrove():
-        return mac.imposta(e, testo)
-    if os.name != "nt":
-        return None
     if e.get("data"):
         try:
             return campi_data.scrivi(e, testo)
@@ -1630,6 +1631,10 @@ def imposta(e: dict, testo: str) -> str | None:
             raise Errore(str(exc)) from exc
         except Exception:  # noqa: BLE001 - un campo fatto a modo suo: si prova coi tasti
             return None
+    if mac.altrove():
+        return mac.imposta(e, testo)
+    if os.name != "nt":
+        return None
     try:
         U, auto, menu = _vero(e)
         if e["t"] == "Slider":

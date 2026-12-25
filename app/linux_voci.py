@@ -34,7 +34,7 @@ RUOLI = {
     43: "Button", 129: "Button", 62: "Button", 10: "Button", 57: "Button", 7: "CheckBox", 130: "CheckBox", 44: "RadioButton", 11: "ComboBox", 79: "Edit",
     40: "Edit", 77: "Edit", 76: "Edit", 52: "Edit", 61: "Edit", 60: "Document", 88: "Hyperlink", 32: "ListItem", 26: "ListItem", 13: "ListItem", 91: "TreeItem",
     56: "DataItem", 37: "TabItem", 35: "MenuItem", 8: "MenuItem", 45: "MenuItem", 33: "MenuItem", 29: "Text", 116: "Text", 83: "Text", 73: "Text", 81: "Text",
-    101: "Text", 42: "ProgressBar", 51: "Slider", 15: "Slider",
+    101: "Text", 42: "ProgressBar", 5: "Edit", 51: "Slider", 15: "Slider",
 }
 _PASSWORD, _TERMINALE, _TESTO, _TOGLIE = 40, 60, 61, 62
 _GRANDE = 400   # figli: oltre, di un elenco si leggono solo le righe che si vedono
@@ -145,8 +145,9 @@ def _uno(c, programma: str, oggetto: str, interfaccia: str, cosa: str, firma: st
     return _manda(c, [(programma, oggetto, interfaccia, cosa, firma, argomenti)], secondi)[0]
 
 
-def _chiedi(domande: list[tuple], secondi: float = 1.5) -> list:
-    """Tante domande insieme: [(programma, oggetto, interfaccia, cosa, firma, argomenti)] -> le risposte nello stesso ordine; None = non risponde."""
+def _chiedi(domande: list[tuple], secondi: float = 1.5, una_volta: bool = False) -> list:
+    """Tante domande insieme: [(programma, oggetto, interfaccia, cosa, firma, argomenti)] -> le risposte nello stesso ordine; None = non risponde. «una_volta»: e' un comando, e se
+    la connessione cade mentre lo si da' non si sa se e' arrivato: non lo si ripete."""
     if not domande:
         return []
     with _CHIAVE:
@@ -156,7 +157,7 @@ def _chiedi(domande: list[tuple], secondi: float = 1.5) -> list:
             raise
         except Exception:  # noqa: BLE001 - la connessione e' caduta: se ne fa un'altra, una volta
             _V.clear()
-            return _manda(_collega(), domande, secondi)
+            return [None] * len(domande) if una_volta else _manda(_collega(), domande, secondi)
 
 
 def _prop(chi: tuple, interfaccia: str, nome: str) -> tuple:
@@ -218,21 +219,46 @@ def _la_finestra(f: dict) -> dict | None:
             return nota
     from . import linux
     programmi, titolo = _programmi(), _pulito(f["titolo"])
-    altre = {_pulito(w["titolo"]) for w in linux.finestre() if w["numero"] != f["numero"]} - {titolo, ""}
+    aperte = linux.finestre()
+    altre = {_pulito(w["titolo"]) for w in aperte if w["numero"] != f["numero"]} - {titolo, ""}
+    gia = {n["chi"] for w in aperte if w["numero"] != f["numero"] and (n := _V["finestre"].get(w["numero"]))}   # «Il file esiste gia'» di Qt ha lo stesso titolo della finestra che copre
     for suoi in (True, False):  # quelli chiusi in una scatola hanno un altro numero
         gruppo = [c for c in programmi if (c[1] == f["pid"]) == suoi]
         if gruppo and not suoi:  # GNOME disegna lui la barra dei programmi vecchi, e la presenta come se fosse la finestra: dentro ci sono solo «riduci» e «chiudi»
             nomi = _chiedi([_prop(c[0], "Accessible", "Name") for c in gruppo])
             gruppo = [c for c, n in zip(gruppo, nomi) if _valore(n) != "mutter-x11-frames"]
         sue = [c for c in cornici(gruppo) if c["ruolo"] in _FINESTRE and c["nome"] not in altre] if gruppo else []
-        voti = [((c["nome"] == titolo) * 4 + _ha(c["stati"], _ATTIVA) * 2 + _ha(c["stati"], _SI_VEDE), c) for c in sue]
-        buone = [v for v in voti if v[0] >= (1 if suoi else 4)] if titolo or f["pid"] else []
+        voti = [((c["nome"] == titolo) * 4 + _ha(c["stati"], _ATTIVA) * 2 + _ha(c["stati"], _SI_VEDE) - (c["chi"] in gia) * 0.5, c) for c in sue]
+        buone = [v for v in voti if v[0] >= (1 if suoi else 4)] if titolo or suoi and f["pid"] else []   # fra gli altri programmi una senza titolo puo' essere di chiunque: la barra di GNOME non ce l'ha
         if buone:
             voto, scelta = max(buone, key=lambda v: v[0])
+            if suoi and (voto < 4 or not titolo) and (vera := _di_chi_non_ne_ha(programmi, aperte, f)):
+                voto, scelta = 4, vera
             if voto > 1:  # una che «si vede» e basta puo' essere un'altra: la prossima volta si riguarda
                 _V["finestre"] = {**dict(list(_V["finestre"].items())[-40:]), f["numero"]: scelta}
             return scelta
-    return None
+    return None if titolo else _di_chi_non_ne_ha(programmi, aperte, f)
+
+
+def _di_chi_non_ne_ha(programmi: list[tuple], aperte: list[dict], f: dict) -> dict | None:
+    """«Salva con nome» di GNOME la disegna un programma a parte (il portale), e la scrivania la da' per sua: chi l'ha davvero e' uno che, per la scrivania, di finestre non ne ha.
+    «Il file esiste gia'», che non ha titolo, e' dello stesso programma della finestra che copre."""
+    titolo, coperta = _pulito(f["titolo"]), None
+    if titolo:
+        con_le_loro = {w["pid"] for w in aperte}
+        altri = [c for c in programmi if c[1] not in con_le_loro]
+    else:
+        sotto = next((w for w in aperte if w["numero"] == f.get("di") and _pulito(w["titolo"])), None)
+        coperta = _la_finestra(sotto) if sotto else None
+        altri = [c for c in programmi if c[0] == coperta["app"]] if coperta and coperta["pid"] != f["pid"] else []
+    sue = [c for c in cornici(altri) if c["ruolo"] in _FINESTRE and _ha(c["stati"], _SI_VEDE)] if altri else []
+    return next((c for c in sue if (c["nome"] == titolo if titolo else c["chi"] != coperta["chi"])), None)
+
+
+def famiglia(app: tuple, risposte: list | None = None) -> str:
+    """Con che cosa e' fatto un programma: «gtk3», «gtk4», «qt6»... «risposte»: quelle a queste due domande, se sono gia' state fatte."""
+    nome, versione = risposte or _chiedi([_prop(app, "Application", "ToolkitName"), _prop(app, "Application", "Version")])
+    return str(_valore(nome) or "").lower() + str(_valore(versione) or "")[:1]
 
 
 def _come_misura(chi: tuple, app: tuple, f: dict) -> tuple[int, float, float, float]:
@@ -261,8 +287,7 @@ def _come_misura(chi: tuple, app: tuple, f: dict) -> tuple[int, float, float, fl
         in_piu, in_su = bordo[2] - sua_w * k, bordo[3] - sua_h * k
         if 0 <= in_piu <= 40 * k and in_piu <= in_su <= 90 * k:
             ox, oy = bordo[0] + in_piu / 2 - sua_x * k, bordo[1] + in_su - in_piu / 2 - sua_y * k
-    gtk4 = str(_valore(nome) or "").lower().startswith("gtk") and str(_valore(versione) or "").startswith(("4", "5"))
-    if schermo and not gtk4 and any(abs(schermo[0] * k - a) <= 4 and abs(schermo[1] * k - b) <= 4 for a, b in ((x, y), (x + sinistra, y + sopra), (f["x"], f["y"]))):
+    if schermo and famiglia(app, [nome, versione]) not in ("gtk4", "gtk5") and any(abs(schermo[0] * k - a) <= 4 and abs(schermo[1] * k - b) <= 4 for a, b in ((x, y), (x + sinistra, y + sopra), (f["x"], f["y"]))):
         return 0, k, 0.0, 0.0
     return 1, k, float(ox), float(oy)
 
@@ -474,21 +499,22 @@ def _nomi_delle_righe(voci: list[dict], tutte: list[dict]) -> None:
             v["nome"] = " ".join(senza[id(v)])[:300]
 
 
-def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -> dict | None:
-    """I comandi della finestra «f» (vedi linux.finestre): {"finestra", "app", "elementi"}. None = quel programma non risponde."""
+def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float = 3.0, davanti: bool = False, solo: tuple | None = None) -> dict | None:
+    """I comandi della finestra «f» (vedi linux.finestre): {"finestra", "app", "elementi"}. None = quel programma non risponde. «davanti»: e' quella che si vede, e la si puo' anche
+    guardare; «solo»: di tutta la finestra soltanto questo pezzo."""
     fine = time.monotonic() + secondi
     sua = _la_finestra(f)
     if sua is None:
         return None
     misure = _come_misura(sua["chi"], sua["app"], f)
     # I menu del tasto destro e le tendine di certi programmi stanno accanto alla finestra, non dentro.
-    volanti = [] if nascosti else [c for c in cornici([(sua["app"], sua["pid"])]) if c["chi"] != sua["chi"] and _ha(c["stati"], _SI_VEDE)
+    volanti = [] if nascosti or solo else [c for c in cornici([(sua["app"], sua["pid"])]) if c["chi"] != sua["chi"] and _ha(c["stati"], _SI_VEDE)
                                    and (c["ruolo"] in (_MENU, _MENU_VOLANTE) or c["ruolo"] == 69 and not c["nome"])]
     radici = [{"chi": c["chi"], "via": (i,), "padre": None, "su": True} for i, c in enumerate(volanti)] + [
-        {"chi": sua["chi"], "via": (len(volanti),), "padre": None, "su": False}]
+        {"chi": solo or sua["chi"], "via": (len(volanti),), "padre": None, "su": False}]
     tutte = _scendi(radici, misure, limite, nascosti, fine)
     for v in tutte:
-        v["tipo"] = _tipo(v)
+        v["tipo"] = "" if v["ruolo"] == 26 and sua["ruolo"] == 2 else _tipo(v)   # la figura di un messaggio («Information») non e' una voce da scegliere
     voci = [v for v in tutte if v["tipo"]]
     r = _chiedi([(*v["chi"], _I + "Component", "GetExtents", "u", (misure[0],)) for v in voci], max(0.4, fine - time.monotonic()))
     _quali, k, ox, oy = misure
@@ -506,6 +532,8 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
         in_vista.append(v)
     _dettagli(in_vista)
     _nomi_delle_righe(in_vista, tutte)
+    from . import campi_data_linux
+    in_vista = campi_data_linux.segna(in_vista, f, davanti)
     in_vista.sort(key=lambda v: (not v["su"], v["via"]))  # prima quello che sta sopra, poi nell'ordine in cui lo si legge
     elementi, letti, scatole = [], {}, _scatole(in_vista)
     for v in in_vista[:limite]:
@@ -514,17 +542,23 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
             continue
         valore = v.get("valore") or ""
         e = {"n": nome, "t": tipo, "x": v["x"], "y": v["y"], "z": v["zona"], "p": v["ruolo"] == _PASSWORD,
-             "v": "" if valore == nome and tipo != "Slider" else valore, "c": _ha(v["stati"], _CURSORE), "s": _stato(tipo, v)}
+             "v": "" if valore == nome and tipo != "Slider" else valore, "c": _ha(v["stati"], _CURSORE), "s": ", ".join(filter(None, (v.get("specie"), _stato(tipo, v))))}
+        if v.get("data"):
+            e["data"] = v["data"]
         if v.get("legge"):
             e["l"] = True
         if v["su"]:
             e["su"] = True
+        if not davanti:
+            e["io"] = v["chi"]
         if tipo == "MenuItem" and (v.get("padre") or {}).get("ruolo") == _BARRA_MENU:
             e["b"] = True
         elementi.append(e)
         letti[(tipo, nome, v["x"], v["y"])] = v["chi"]
     _ricorda(letti)
-    return {"finestra": f["titolo"], "app": f["app"], "elementi": elementi}
+    from . import finestra_file_linux
+    dei_file = finestra_file_linux.segna(f, sua, tutte, elementi, letti) if davanti else None   # «Apri», «Salva con nome»: qual e' il campo del nome
+    return {"finestra": f["titolo"], "app": f["app"], "elementi": elementi, **({"di_file": dei_file} if dei_file else {})}
 
 
 def _ricorda(letti: dict) -> None:
@@ -537,6 +571,8 @@ def _ricorda(letti: dict) -> None:
 
 def _chi(e: dict) -> tuple | None:
     """Il comando vero di una voce letta poco fa, se c'e' ancora."""
+    if e.get("io"):   # letta in una finestra che sta dietro
+        return e["io"]
     ex, ey = e.get("detto") or (e["x"], e["y"])   # dove lo mette il programma, se poi lo si e' raddrizzato
     suoi = sorted((abs(x - ex) + abs(y - ey), chi) for (t, n, x, y), chi in _LETTI.items() if t == e["t"] and n == e.get("vero", e["n"]))
     if not suoi or suoi[0][0] > 6:
@@ -548,14 +584,45 @@ def _chi(e: dict) -> tuple | None:
 _PREME = ("click", "press", "activate", "toggle", "jump", "invoke", "select", "open", "do default")
 
 
-def _agisci(chi: tuple) -> bool:
+def preme(chi: tuple) -> bool | None:
+    """La sua azione, una volta. False = non ne ha, o ha detto di no; None = non ha risposto, ma puo' averla fatta: un pulsante che apre un messaggio a volte risponde solo quando lo si
+    chiude."""
     r = _chiedi([(*chi, _I + "Action", "GetActions", "", ())], 1.5)[0]
     azioni = [str(a[0]).lower() for a in (r[0] if r else [])]
     if not azioni:
         return False
     quale = next((i for p in _PREME for i, a in enumerate(azioni) if a == p), next((i for p in _PREME for i, a in enumerate(azioni) if p in a), 0))
-    r = _chiedi([(*chi, _I + "Action", "DoAction", "i", (quale,))], 2.0)[0]  # una voce che apre una finestra puo' rispondere solo quando la si chiude
-    return r is None or bool(r[0])
+    r = _chiedi([(*chi, _I + "Action", "DoAction", "i", (quale,))], 2.0, una_volta=True)[0]
+    return None if r is None else bool(r[0])
+
+
+def _agisci(chi: tuple) -> bool:
+    return preme(chi) is not False
+
+
+def _solo_lei(chi: tuple) -> bool:
+    """Sceglie quella riga, e solo lei, come un clic: dove se ne possono scegliere tante quella nuova si aggiunge a quelle di prima, e un «Elimina» premuto dopo le toglierebbe tutte
+    (visto con GTK 3 e 4 il 25/12/2026). False = non si puo', o ne sono rimaste scelte altre."""
+    app = _chiedi([(*chi, _I + "Accessible", "GetApplication", "", ())])[0]
+    if app and famiglia(tuple(app[0])).startswith("qt"):   # accende la riga, ma per il programma quella «corrente» resta l'altra: un «Elimina» toglierebbe quella
+        return False
+    for _ in range(3):   # una casella con dentro un'icona e una scritta: si sceglie la casella
+        padre, posto = _chiedi([_prop(chi, "Accessible", "Parent"), (*chi, _I + "Accessible", "GetIndexInParent", "", ())])
+        if not _valore(padre) or not posto:
+            return False
+        elenco = tuple(_valore(padre))
+        r = _chiedi([(*elenco, _I + "Accessible", "GetInterfaces", "", ())])[0]
+        if r and _I + "Selection" in r[0]:
+            break
+        chi = elenco
+    else:
+        return False
+    quante = lambda: _valore(_chiedi([_prop(elenco, "Selection", "NSelectedChildren")])[0]) or 0  # noqa: E731
+    _chiedi([(*elenco, _I + "Selection", "ClearSelection", "", ())])
+    rimaste = quante()   # dove una e' sempre scelta non si svuota, e quella nuova ne prende il posto
+    _chiedi([(*elenco, _I + "Selection", "SelectChild", "i", (posto[0],))])
+    scelta = _chiedi([(*elenco, _I + "Selection", "IsChildSelected", "i", (posto[0],))])[0]
+    return bool(scelta and scelta[0]) and (not rimaste or quante() == 1)
 
 
 def senza_clic(e: dict) -> bool:
@@ -564,13 +631,7 @@ def senza_clic(e: dict) -> bool:
         chi = _chi(e)
         if chi is None:
             return False
-        if e["t"] in ("ListItem", "TreeItem", "DataItem"):
-            padre, posto = _chiedi([_prop(chi, "Accessible", "Parent"), (*chi, _I + "Accessible", "GetIndexInParent", "", ())])
-            if not _valore(padre) or not posto:
-                return False
-            r = _chiedi([(*tuple(_valore(padre)), _I + "Selection", "SelectChild", "i", (posto[0],))])[0]
-            return bool(r and r[0])
-        return _agisci(chi)
+        return _solo_lei(chi) if e["t"] in ("ListItem", "TreeItem", "DataItem") else _agisci(chi)
     except Exception:  # noqa: BLE001
         return False
 

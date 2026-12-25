@@ -69,6 +69,11 @@ def controlla_accessibilita() -> None:
     """Uguale."""
 
 
+def clic_da() -> float | None:
+    """Da quanti secondi l'utente non clicca: qui si sa solo se sta premendo adesso. None = non si sa."""
+    return 0.0 if mouse_premuto() else None
+
+
 def su_uno_schermo(x: float, y: float) -> bool:
     try:
         return any(a <= x < a + w and b <= y < b + h for a, b, w, h in schermi())
@@ -234,7 +239,7 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
     if f is None:
         raise ErroreMac("Quella finestra non c'e' piu'.")
     try:
-        fuori = linux_voci.interroga(f, limite, nascosti, secondi)
+        fuori = linux_voci.interroga(f, limite, nascosti, secondi, davanti=not finestra and not nascosti)
     except ErroreMac:  # niente accessibilita': lo dice gia' sistema.racconta, e le scritte si leggono dall'immagine
         fuori = None
     fuori = {**(fuori or {"app": f["app"], "elementi": []}), "finestra": nome_finestra(f)}
@@ -340,6 +345,22 @@ def voci_menu(massimo: int = 600, secondi: float = 2.5) -> list[dict]:
         return linux_voci.voci_menu(_quella_davanti(), massimo, secondi)
     except ErroreMac:
         return []
+
+
+def le_date():
+    from . import campi_data_linux
+    return campi_data_linux
+
+
+def da_dentro():
+    """Chi usa un programma senza mouse, qui."""
+    from . import senza_mouse_linux
+    return senza_mouse_linux
+
+
+def le_finestre_dei_file():
+    from . import finestra_file_linux
+    return finestra_file_linux
 
 
 dai_il_cursore, senza_clic, metti, imposta = linux_voci.dai_il_cursore, linux_voci.senza_clic, linux_voci.metti, linux_voci.imposta

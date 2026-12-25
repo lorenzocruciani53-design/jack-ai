@@ -31,6 +31,7 @@ SU_WAYLAND = SU_LINUX and os.environ.get("XDG_SESSION_TYPE") == "wayland"   # li
 if sys.platform == "win32":
     import schermi_win
 import cose_dirette  # noqa: E402
+import cose_sportello  # noqa: E402
 import guardia  # noqa: E402
 import schermo_vivo  # noqa: E402
 import segnala  # noqa: E402
@@ -142,7 +143,7 @@ class Finestra:
             linux.sposta(x + 200, y + 200)
         self.titolo, self.colore = titolo, tuple(int(colore[i:i + 2], 16) for i in (1, 3, 5))
         self.registro = TMP / f"{titolo.replace(' ', '_')}_{time.time_ns()}.txt"
-        comando = (["/usr/bin/python3" if SU_LINUX else sys.executable, str(QUI / (f"{quale}.py" if quale.endswith("_qt") else f"{quale}_{'linux' if SU_LINUX else 'mac'}.py")),
+        comando = (["/usr/bin/python3" if SU_LINUX else sys.executable, str(QUI / (f"{quale}.py" if quale.endswith(("_qt", "_gtk4")) else f"{quale}_{'linux' if SU_LINUX else 'mac'}.py")),
                     titolo, str(x), str(y), colore, str(self.registro)] if SU_MAC or SU_LINUX else
                    [str(programma()), "-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(QUI / f"{quale}.ps1"), titolo,
                     colore, str(self.registro)])
@@ -704,6 +705,9 @@ def main():
     if QUALE == "dirette":
         parte("Senza mouse: finestre, file, impostazioni")
         return cose_dirette.prova(sys.modules[__name__])
+    if QUALE == "sportello":
+        parte("Allo sportello: date, finestre dei file, messaggi e lavoro senza mouse")
+        return cose_sportello.prova(sys.modules[__name__])
     if QUALE == "vivo":  # solo lo schermo dal vivo sul telefono
         parte("Lo schermo dal vivo sul telefono")
         if sys.platform == "win32":   # su un Windows appena nato la schermata di benvenuto copre tutto, e poi arriva «installa WSL»

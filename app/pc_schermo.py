@@ -798,14 +798,17 @@ DRITTO = 0.001
 
 def _porta(dove, durata, punto: tuple | None = None) -> tuple[int, int]:
     """Controlla che davanti ci sia la finestra giusta e porta il cursore sul punto (si vede andare). Se a meta' strada lo
-    prende l'utente si aspetta e si ricomincia dal controllo: «dove» ricalcola il punto, la finestra puo' essersi spostata."""
+    prende l'utente si aspetta e si ricomincia dal controllo: «dove» ricalcola il punto, la finestra puo' essersi spostata.
+    Durata None = si fara' da dentro: il mouse resta dov'e'."""
     for giro in range(20):
         x, y = dove(posto.pronto(punto=punto, preso=giro > 0))
-        if punto is None and not _su_uno_schermo(x, y) and _rientra():   # la finestra e' rimasta dove c'era un altro schermo: li' il mouse non ci arriva
+        quanto = durata(x, y) if callable(durata) else durata
+        if punto is None and quanto is not None and not _su_uno_schermo(x, y) and _rientra():   # la finestra e' rimasta dove c'era un altro schermo: li' il mouse non ci arriva
             dati = posto._rileggi()
             posto.letto(dati)
             x, y = dove(dati)
-        if mano.vai(x, y, durata(x, y) if callable(durata) else durata):
+            quanto = durata(x, y) if callable(durata) else durata
+        if quanto is None or mano.vai(x, y, quanto):
             posto.scoperto(x, y, foto=punto is not None)
             _si_lascia_usare(posto._sotto(x, y))
             return x, y
@@ -912,6 +915,17 @@ def _dove_si_scrive(e: dict, letti: list[dict]) -> dict:
 _APRE_LA_SCHEDA = re.compile(r"(?i)(modific|cambia|edit|apri\b|open\b|dettagl|details|scheda\b|propriet|bearbeiten|ändern|modifier|modificar|editar)")
 
 
+def _mouse_fermo(e: dict, a: dict, scrivere: bool) -> bool:
+    """Sul Mac un pulsante di un programma si preme da dentro (il comando vero resta in «io»), e anche in un campo ci si mette da dentro: il mouse resta all'utente."""
+    from . import elementi
+    if not mac.SU_MAC or a.get("doppio") or _bottone(a.get("tasto")) != "left":
+        return False
+    if scrivere:
+        return bool(a.get("testo")) and e["t"] in elementi._CAMPI and not e.get("img")
+    e["io"] = mac.da_dentro().da_premere(e)
+    return e["io"] is not None
+
+
 def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[dict, int, int]:
     """Il cursore sull'elemento detto per numero e nome (dentro una fila di gesti basta il nome): (elemento, x, y)."""
     from . import elementi
@@ -944,7 +958,7 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
             raise ErroreSchermo("Quello è un campo password: Jack non scrive password. Chiedi all'utente di scriverla lui e di dirti quando ha fatto.")
         return e["x"], e["y"]
     try:
-        x, y = _porta(dove, lambda _x, _y: DRITTO if e["t"] == "MenuItem" else durata)
+        x, y = _porta(dove, lambda _x, _y: None if _mouse_fermo(e, a, scrivere) else DRITTO if e["t"] == "MenuItem" else durata)
         if _coperto_da_una_tendina(e, x, y):
             _pg().press("esc")   # chiude lei, e lascia scelto quello che c'era
             mano.mio()
@@ -1131,10 +1145,17 @@ def clicca_elemento(a: dict) -> str:
     else:
         pc_guardia.clicca(x, y, a, _bottone(a.get("tasto")))
     era, dove, davanti = riscontro.ultimo_letto(), "", posto._davanti()
-    if a.get("cartella") and WINDOWS and not mac.altrove() and e["t"] in ("Button", "SplitButton") and finestra_file.il_pulsante({"ok": "si"}, e["n"]):
+    conferma = lambda: finestra_file.il_pulsante({"ok": "si"}, e["n"]) or e["n"] and e["n"] == ((era or {}).get("di_file") or {}).get("ok")   # «Salva», o come lo chiama il programma («Esporta»)  # noqa: E731
+    if a.get("cartella") and (WINDOWS or mac.altrove()) and e["t"] in ("Button", "SplitButton") and conferma():
         a["_nome_scritto"], dove = finestra_file.dove_chiesto(posto._davanti(), str(a["cartella"]))   # sta per confermare «Salva con nome»
+    suo = e.pop("io", None)
     riscontro.prima()
-    pg.click(x, y, clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
+    a["_da_dentro"] = suo is not None and mac.da_dentro().clic(suo)
+    if not a["_da_dentro"]:
+        if suo is not None:   # non l'ha presa: ci va il mouse, che era rimasto dov'era
+            _porta(lambda _dati: (x, y), 0.35)
+            riscontro.prima()
+        pg.click(x, y, clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
     mano.mio()
     a_vista.cliccato(posto._davanti(), e)
     riscontro.posa(0.4)
@@ -1183,7 +1204,19 @@ def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
         return ""
     if nome == "clicca_elemento":
         niente = giudizio.get("effetto") == "niente"
-        nel_messaggio = e["t"] == "Button" and (era or {}).get("hwnd") == davanti and not mac.altrove() and bool(finestra_file.nel_messaggio(davanti, e["n"]))
+        if a.get("_da_dentro"):   # sul Mac: il rimedio e' il mouse. Subito solo per una casella, che dice com'e'; un pulsante potrebbe aver gia' fatto qualcosa che non si vede
+            ferma = elementi.come_prima(e, ora, niente)
+            if ferma or niente:
+                mac.da_dentro().sordo(e)
+            if not ferma or not niente and _domanda(era):
+                return ""
+            _porta(lambda _dati: (ora["x"], ora["y"]), 0.35)
+            riscontro.prima()
+            _pg().click(ora["x"], ora["y"])
+            mano.mio()
+            riscontro.posa(0.4)
+            return f"Cliccato «{(e['n'] or '')[:50]}»." + _dopo(2.0)
+        nel_messaggio = e["t"] == "Button" and (era or {}).get("hwnd") == davanti and bool(finestra_file.nel_messaggio(davanti, e["n"]))
         if a.get("doppio") or _bottone(a.get("tasto")) != "left" or not nel_messaggio and (not elementi.come_prima(e, ora, niente) or not niente and _domanda(era)):
             return ""
         riscontro.prima()
@@ -1193,6 +1226,8 @@ def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
         riscontro.posa(0.4)
         return f"Cliccato «{(e['n'] or '')[:50]}» (il mouse qui non arrivava: fatto senza)." + _dopo(2.0)
     testo = str(a.get("testo") or "")
+    if mac.altrove() and ora.get("nome_file"):   # si e' gia' visto che c'e'; sul Mac pero' nel campo resta il nome senza la cartella
+        return ""
     if nome != "scrivi_testo" or a.get("invio") or not testo or not ora.get("l") or ora.get("v") != e.get("v") or _piatto(testo)[:40] in _piatto(ora.get("v")):
         return ""
     for modo in ("gli appunti", "il campo stesso"):
@@ -1269,14 +1304,14 @@ def _letto_e_chiuso(nome: str, a: dict, testo: str, era: dict | None) -> str:
     for _ in range(3):   # a volte ne arriva un altro subito dopo
         letto = riscontro.ultimo_letto() or {}
         quale = letto.get("hwnd")
-        if not quale or quale == era["hwnd"] or quale != posto._davanti() or (letto.get("app") or "") != (era.get("app") or "") or mano.toccato():
+        if not quale or quale == era["hwnd"] or quale != posto._davanti() or not _dello_stesso(letto, era) or mano.toccato():
             break
         if letto.get("caricando") or not (trovato := avvisi.solo_da_leggere(letto.get("elementi") or [])):
             break
         e, detto = trovato
-        # Solo i messaggi fatti da Windows, con dentro scritte e pulsanti e nient'altro: una finestra qualunque con un solo «Chiudi» puo' essere la scheda che l'utente voleva vedere, un
-        # elenco disegnato dal programma o un invio a meta', e da fuori non si distingue. Li' (e su Mac e Linux) decide l'AI.
-        if not WINDOWS or mac.altrove() or not finestra_file.nel_messaggio(quale, e["n"]):
+        # Solo i messaggi fatti dal sistema, con dentro scritte e pulsanti e nient'altro: una finestra qualunque con un solo «Chiudi» puo' essere la scheda che l'utente voleva vedere, un
+        # elenco disegnato dal programma o un invio a meta', e da fuori non si distingue. Li' decide l'AI.
+        if not (WINDOWS or mac.altrove()) or not finestra_file.nel_messaggio(quale, e["n"]):
             break
         cornice.muove(True)
         try:
@@ -1299,6 +1334,15 @@ def _letto_e_chiuso(nome: str, a: dict, testo: str, era: dict | None) -> str:
         return testo
     testa = _SENZA_NOTA.sub("", testo.partition("\n\nAdesso")[0])
     return (f"{testa} (CONTROLLO: {passi_del_programma(detti)}. Aveva solo «{pulsante[:20]}», e l'ho gia' chiuso.)" + elenco)
+
+
+def _dello_stesso(letto: dict, era: dict) -> bool:
+    """Le due finestre sono dello stesso programma? Di solito basta il nome; con Wayland il messaggio di un programma GTK 4 ne dice un altro, e si guarda il processo."""
+    if (letto.get("app") or "") == (era.get("app") or ""):
+        return True
+    di_chi = {w["numero"]: w["pid"] for w in mac.finestre()} if mac.altrove() else {}
+    suo = di_chi.get(era["hwnd"])
+    return bool(suo) and suo == di_chi.get(letto["hwnd"])
 
 
 def passi_del_programma(detti: list[str]) -> str:
@@ -1464,13 +1508,18 @@ def scrivi_testo(a: dict) -> str:
             riscontro.posa(0.35)
             return fatto + "." + _dopo(2.0)
         pc_guardia.premi(posto._davanti(), campo, a)
-        pg.click(x, y)
-        mano.mio()
+        da_dentro = bool(nel_nome and testo) and mac.altrove()   # sul Mac e su Linux il nome del file si scrive senza cliccare: per aprirne uno il campo puo' non esserci ancora
+        if not da_dentro:
+            if not (mac.SU_MAC and testo and mac.da_dentro().col_cursore(campo, sostituisci)):
+                if mac.SU_MAC and testo:   # il mouse e' rimasto dov'era
+                    _porta(lambda _dati: (x, y), 0.35)
+                pg.click(x, y)
+            mano.mio()
         if campo.get("img"):
             if not _ha_il_cursore(campo, vicino):
                 raise ErroreSchermo(f"ho cliccato nel riquadro accanto a «{campo['n'][:60]}», ma il cursore non è comparso: non ho scritto niente. "
                                     "Clicca il punto giusto con pc_clicca, poi scrivi con pc_scrivi_testo senza «nome».")
-        elif tastiera.vera(pg) or mac.altrove():
+        elif not da_dentro and (tastiera.vera(pg) or mac.altrove()):
             if campo["t"] == "ComboBox" and testo and not nel_nome:
                 try:
                     fatto = _dalla_tendina(pg, campo, testo)
@@ -1482,24 +1531,25 @@ def scrivi_testo(a: dict) -> str:
             _cursore_giusto(pg, campo, x, y)
     posto.pronto(tastiera=True)
     davanti = posto._davanti()
-    if testo and not campo and tastiera.vera(pg):
+    if testo and not campo and (tastiera.vera(pg) or mac.altrove()):
         dove += _prima_l_avviso(davanti)
     if campo:
         a_vista.cliccato(davanti, campo)
     if visto := campo if campo and campo.get("img") else None if campo else a_vista.col_cursore(davanti):   # un programma che si disegna da solo
         visto = _suo(visto) or visto
     _si_lascia_usare(davanti)
-    if testo and not campo and tastiera.vera(pg) and (sua := campi_data.sotto_il_cursore()):  # ha cliccato un campo data e adesso ci scrive
+    if testo and not campo and (tastiera.vera(pg) or mac.altrove()) and (sua := campi_data.sotto_il_cursore()):  # ha cliccato un campo data e adesso ci scrive
         riscontro.prima()
         pc_guardia.scrivi(davanti, testo, a)
         try:
             fatto = campi_data.scrivi({"data": sua, "n": "data"}, testo)
         except ValueError as exc:
             raise ErroreSchermo(str(exc)) from exc
-        mano.mio()
-        riscontro.posa(0.35)
-        return fatto + "." + _dopo(2.0)
-    if testo and not campo and WINDOWS and not mac.altrove() and tastiera.vera(pg) and (nel_nome := finestra_file.col_cursore(davanti)):
+        if fatto:
+            mano.mio()
+            riscontro.posa(0.35)
+            return fatto + "." + _dopo(2.0)
+    if testo and not campo and (mac.altrove() or WINDOWS and tastiera.vera(pg)) and (nel_nome := finestra_file.col_cursore(davanti)):
         testo, dove = _percorso_vero(testo, a)   # la finestra «Salva con nome» si apre col cursore gia' li'
     if testo and not sostituisci and (nel_nome or pc_guardia.da_capo(davanti) or campo and not _a_meta(davanti, testo) and parole_pc.di_ricerca(str(campo.get("n") or ""))):
         # nel nome del file ce n'e' gia' uno proposto; nella barra degli indirizzi c'e' la pagina di adesso: «repubblica.it» ci finiva attaccato in fondo (25/12/2026)
@@ -1516,7 +1566,7 @@ def scrivi_testo(a: dict) -> str:
         invio = False
     if not campo:
         riscontro.prima()
-    messo = bool(nel_nome and testo and "\n" not in testo and finestra_file.metti(nel_nome, testo))   # tutto insieme: battendolo si apre l'elenco dei suggerimenti
+    messo = bool(nel_nome and testo and "\n" not in testo and _metti_il_nome(nel_nome, testo))   # tutto insieme: battendolo si apre l'elenco dei suggerimenti
     if messo:
         mano.mio()
     elif sostituisci and visto:
@@ -1583,7 +1633,7 @@ def _foglio_nuovo(pg) -> str:
     (25/12/2026). Che l'utente non vuole continuare quelli lo sa il server (elenco_visto.foglio_nuovo); qui si vede se ci sono, e allora si scrive in un foglio nuovo. "" = era gia' bianco."""
     from . import elementi, parole_aperte
     posto.pronto(tastiera=True)
-    nota = _prima_l_avviso(posto._davanti()) if tastiera.vera(pg) else ""
+    nota = _prima_l_avviso(posto._davanti()) if tastiera.vera(pg) or mac.altrove() else ""
     c_era = " ".join(str(elementi.testo_col_cursore(2_000_000) or "").split())   # anche un appunto lunghissimo
     if not c_era or not parole_aperte.solo_testo(posto._davanti()):
         return nota
@@ -1701,6 +1751,16 @@ def _svuota_a_vista(pg, campo: dict) -> None:
     else:
         for _ in range(quante):
             pg.press("backspace")
+
+
+def _metti_il_nome(campo, testo: str) -> bool:
+    try:
+        messo = finestra_file.metti(campo, testo)
+    except finestra_file.Errore as exc:
+        raise ErroreSchermo(f"Non ho scritto niente: {exc}") from exc
+    if not messo and mac.altrove():   # battuto coi tasti, li' un percorso diventerebbe il nome del file, o una ricerca nell'elenco
+        raise ErroreSchermo("non sono riuscito a dire a questa finestra quale file, e non ho scritto niente. Rileggila con pc_elementi: puo' esserci sopra un messaggio.")
+    return messo
 
 
 def _percorso_vero(testo: str, a: dict) -> tuple[str, str]:
@@ -1833,7 +1893,7 @@ def premi_tasti(a: dict) -> str:
     _si_lascia_usare(posto._davanti())
     pc_guardia.tasti(posto._davanti(), reali, a)
     dove = ""
-    if a.get("cartella") and reali == ["enter"] and WINDOWS and not mac.altrove():
+    if a.get("cartella") and reali == ["enter"] and (WINDOWS or mac.altrove()):
         a["_nome_scritto"], dove = finestra_file.dove_chiesto(posto._davanti(), str(a["cartella"]))   # l'Invio conferma «Salva con nome»
     riscontro.prima()
     premuti = tastiera.insieme(pg, *reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
@@ -2331,7 +2391,7 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
     # («Il cursore è tuo») e nascondeva le sue frecce (prova del disegno, 21/12). Se l'utente prende davvero il
     # mouse lo dice mano.aspetta, con la pausa.
     cornice.muove(True)
-    dei_file = finestra_file.prima(posto._davanti(), anche_apri=True) if WINDOWS and not mac.altrove() and nome in _CHIUDONO else None
+    dei_file = finestra_file.prima(posto._davanti(), anche_apri=True) if (WINDOWS or mac.altrove()) and nome in _CHIUDONO else None
     salva = dei_file if dei_file and not dei_file["apre"] else None
     try:
         testo = _AZIONI_JACK[nome](a)
@@ -2362,10 +2422,12 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
     if dei_file and not testo.startswith("PAUSA") and not mano.toccato():
         scritto, confermato = _nome_e_conferma(nome, a, dei_file)
         # Non dopo un Invio da solo: poteva servire a chiudere un elenco («Tipo di file»), e la finestra e' ancora li' perche' non ha finito.
-        if confermato and (nome == "clicca_elemento" or nome == "scrivi_testo" and a.get("_nome_scritto")) and finestra_file.ripremi(dei_file, posto._davanti(), scritto):
-            mano.mio()
+        if confermato and (nome == "clicca_elemento" and not a.get("_da_dentro") or nome == "scrivi_testo" and a.get("_nome_scritto")) and \
+                (come := finestra_file.ripremi(dei_file, (davanti or {}).get("hwnd") if mac.altrove() else posto._davanti(), scritto)):
+            if come is True:
+                mano.mio()
             riscontro.posa(0.4)
-            testo = _SENZA_NOTA.sub("", testo.partition("\n\nAdesso")[0]) + f" (Il gesto si era perso: ho premuto «{dei_file['ok'] or 'OK'}» da dentro.)" + _dopo(4.0)
+            testo = _SENZA_NOTA.sub("", testo.partition("\n\nAdesso")[0]) + (f" (Il gesto si era perso: ho premuto «{dei_file['ok'] or 'OK'}» da dentro.)" if come is True else "") + _dopo(4.0)
             davanti, giudizio = riscontro.ultimo_letto(), {"effetto": "cambiato", "atteso": None, "a_vuoto": False}
     if salva and not testo.startswith("PAUSA"):   # «Salva con nome» si e' chiusa: il file c'e' davvero?
         scritto, confermato = _nome_e_conferma(nome, a, salva)

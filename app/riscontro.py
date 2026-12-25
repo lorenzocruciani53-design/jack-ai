@@ -345,8 +345,8 @@ def _gia_cosi(nome: str, a: dict, dati: dict | None) -> bool:
     """Gesti che possono essere riusciti senza cambiare niente: il cursore in un campo dov'era gia', la scheda gia' aperta, il testo
     che nel campo c'era gia'."""
     if nome == "scrivi_testo":
-        pezzo = _piano(a.get("testo"))[:30]
-        return not pezzo or any(pezzo in _piano(e.get("v")) for e in (dati or {}).get("elementi") or [])
+        pezzo, file = _piano(a.get("testo"))[:30], _piano(re.split(r"[\\/]", str(a.get("testo") or "").strip())[-1])[:30]   # nel nome del file puo' restare il nome senza la cartella
+        return not pezzo or any(pezzo in _piano(e.get("v")) or e.get("nome_file") and file and file in _piano(e.get("v")) for e in (dati or {}).get("elementi") or [])
     if nome == "clicca_elemento":
         voluto = _piano(a.get("nome"))
         suoi = [e for e in (dati or {}).get("elementi") or [] if voluto and _piano(e.get("n")) in (voluto, voluto[:80])]

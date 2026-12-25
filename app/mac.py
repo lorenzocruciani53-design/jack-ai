@@ -150,6 +150,15 @@ def fermo_da() -> float | None:
         return None
 
 
+def clic_da() -> float | None:
+    """Da quanti secondi l'utente non clicca. None = non si sa."""
+    Q = _quartz()
+    try:
+        return max(0.0, min(float(Q.CGEventSourceSecondsSinceLastEventType(Q.kCGEventSourceStateHIDSystemState, che)) for che in (Q.kCGEventLeftMouseDown, Q.kCGEventRightMouseDown)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def mouse_premuto() -> bool:
     Q = _quartz()
     try:
@@ -401,6 +410,16 @@ def premi(tasti) -> list[str]:
     return reali
 
 
+def premi_scritto(tasto: str) -> None:
+    """Un tasto che scrive proprio quel segno, qualunque tastiera ci sia: su quella francese le cifre vogliono il maiuscolo."""
+    Q = _quartz()
+    if Q is None or len(tasto) != 1:
+        premi([tasto])
+        return
+    for giu in (True, False):
+        _tasto(Q, CODICI.get(tasto, 0), giu, 0, tasto)
+
+
 def _premi_osascript(modificatori: list[str], normali: list[str]) -> None:
     usando = ", ".join({"command": "command down", "ctrl": "control down", "option": "option down",
                         "shift": "shift down"}[m] for m in modificatori if m != "fn")
@@ -560,18 +579,35 @@ def finestre(ridotte: bool = False) -> list[dict]:
     except Exception as exc:  # noqa: BLE001
         raise ErroreMac("Non riesco a leggere le finestre aperte del Mac.") from exc
     out = [f for w in elenco if (f := _una_finestra(w))]
+    if sopra := [f for f in out if f.pop("sopra", False)]:
+        attivo = _col_cursore()
+        out = [f for f in out if f not in sopra or f["pid"] == attivo]
     return out + _nel_dock(Q, {f["numero"] for f in out}) if ridotte else out
+
+
+_DEI_MESSAGGI = 8   # il piano di un messaggio che blocca il suo programma («Seleziona prima un iscritto», «Salva»), finche' quel programma e' davanti; se no torna giu' con le altre
+
+
+def _col_cursore() -> int:
+    """Il processo del programma davanti; 0 = non si sa. Certi programmi tengono sempre una finestra al piano dei messaggi: se non sono loro davanti, quella non conta."""
+    AS = _ax()
+    try:
+        errore, pid = AS.AXUIElementGetPid(_attributo(AS, AS.AXUIElementCreateSystemWide(), "AXFocusedApplication"), None)
+        return int(pid) if errore == 0 else 0
+    except Exception:  # noqa: BLE001
+        return 0
 
 
 def _una_finestra(w) -> dict | None:
     """Una voce dell'elenco del Mac. None = la barra dei menu, il Dock, le icone in alto: non sono finestre da usare."""
     try:
         app, b = str(w.get("kCGWindowOwnerName") or "").strip(), w.get("kCGWindowBounds") or {}
-        larga, alta = float(b.get("Width", 0)), float(b.get("Height", 0))
-        if int(w.get("kCGWindowLayer", 0)) != 0 or not app or app in _SALTA or larga < 60 or alta < 40:
+        larga, alta, piano = float(b.get("Width", 0)), float(b.get("Height", 0)), int(w.get("kCGWindowLayer", 0))
+        if piano not in (0, _DEI_MESSAGGI) or not app or app in _SALTA or larga < 60 or alta < 40:
             return None
         return {"numero": int(w.get("kCGWindowNumber", 0)), "app": app, "titolo": str(w.get("kCGWindowName") or "").strip(),
-                "pid": int(w.get("kCGWindowOwnerPID", 0)), "x": float(b.get("X", 0)), "y": float(b.get("Y", 0)), "w": larga, "h": alta}
+                "pid": int(w.get("kCGWindowOwnerPID", 0)), "x": float(b.get("X", 0)), "y": float(b.get("Y", 0)), "w": larga, "h": alta,
+                **({"sopra": True} if piano else {})}
     except (TypeError, ValueError):
         return None
 
@@ -586,7 +622,7 @@ def _nel_dock(Q, viste: set[int]) -> list[dict]:
         return []
     for w in tutte or []:
         f = _una_finestra(w)
-        if not f or f["numero"] in viste:
+        if not f or f.pop("sopra", False) or f["numero"] in viste:
             continue
         sue = loro[f["pid"]] if f["pid"] in loro else loro.setdefault(f["pid"], _sue_ridotte(AS, f["pid"]))
 
@@ -667,9 +703,24 @@ def _alza(f: dict) -> bool:
     while time.time() < fine:
         davanti = finestre()
         if davanti and davanti[0]["numero"] == f["numero"]:
+            attivo(f["pid"])
             return True
         time.sleep(0.05)
     return False
+
+
+def attivo(pid: int) -> bool:
+    """I tasti vanno al programma attivo, e una finestra puo' stare davanti a tutte senza che il suo lo sia (l'ha appena aperta un altro programma, o il suo pulsante e' stato premuto
+    da dentro): lo si rende attivo. False = i tasti andrebbero a un altro."""
+    AS = _ax()
+    for _ in range(2):
+        if AS is None or _col_cursore() == pid:
+            return True
+        AS.AXUIElementSetAttributeValue(AS.AXUIElementCreateApplication(pid), "AXFrontmost", True)
+        fine = time.monotonic() + 0.4   # appena partito, un programma la prima volta non da' retta
+        while _col_cursore() != pid and time.monotonic() < fine:
+            time.sleep(0.03)
+    return _col_cursore() in (pid, 0)
 
 
 def metti_davanti(numero: int) -> bool:
@@ -1247,13 +1298,28 @@ def premi_menu(voce: dict) -> None:
     AS.AXUIElementPerformAction(voce["chi"], "AXPress")
 
 
+def le_date():
+    from . import campi_data_mac
+    return campi_data_mac
+
+
+def da_dentro():
+    """Chi usa un programma senza mouse, qui."""
+    from . import senza_mouse_mac
+    return senza_mouse_mac
+
+
+def le_finestre_dei_file():
+    from . import finestra_file_mac
+    return finestra_file_mac
+
+
 def imposta(e: dict, testo: str) -> str | None:
     """Un menu a tendina o un cursore, regolati come fa VoiceOver (vedi elementi.imposta)."""
     from . import elementi
     AS = _ax()
     try:
-        app = _app_davanti(AS)[0]
-        errore, el = AS.AXUIElementCopyElementAtPosition(app, float(e["x"]), float(e["y"]), None)
+        errore, el = (0, e["io"]) if e.get("io") is not None else AS.AXUIElementCopyElementAtPosition(_app_davanti(AS)[0], float(e["x"]), float(e["y"]), None)
         ruolo = _testo(_attributo(AS, el, "AXRole")) if not errore and el is not None else ""
         if ruolo == "AXSlider":
             v = elementi.quanto(e, testo)
@@ -1303,12 +1369,33 @@ def _in_quel_punto(e: dict):
     raise ErroreMac("Quel comando non c'e' piu'.")
 
 
+def scegli(AS, el) -> bool:
+    """Sceglie quella riga di un elenco, e solo lei, come un clic: con altre rimaste scelte un «Elimina» premuto dopo le toglierebbe tutte. False = non si puo'."""
+    riga = el
+    for _ in range(3):   # la riga di una tabella tiene insieme le sue caselle: si sceglie lei
+        if riga is None or _testo(_attributo(AS, riga, "AXRole")) == "AXRow":
+            break
+        riga = _attributo(AS, riga, "AXParent")
+    for chi in (riga, el):
+        if chi is None or AS.AXUIElementSetAttributeValue(chi, "AXSelected", True) != 0:
+            continue
+        elenco, fine = _attributo(AS, chi, "AXParent"), time.monotonic() + 0.3
+        scelte = lambda: _attributo(AS, elenco, "AXSelectedRows") or []  # noqa: B023, E731
+        if len(scelte()) > 1:
+            AS.AXUIElementSetAttributeValue(elenco, "AXSelectedRows", [chi])
+        while time.monotonic() < fine:
+            if _attributo(AS, chi, "AXSelected") in (True, 1) and len(scelte()) <= 1:
+                return True
+            time.sleep(0.03)
+    return False
+
+
 def senza_clic(e: dict) -> bool:
     """Spunta, sceglie o apre come fa VoiceOver, senza mouse (vedi elementi.senza_clic)."""
     try:
         AS, el = _in_quel_punto(e)
         if e["t"] in ("ListItem", "TreeItem", "DataItem"):
-            return AS.AXUIElementSetAttributeValue(el, "AXSelected", True) == 0
+            return scegli(AS, el)
         return AS.AXUIElementPerformAction(el, "AXPress") == 0
     except Exception:  # noqa: BLE001
         return False
@@ -1332,12 +1419,14 @@ def _quella_finestra(AS, numero: int):
     f = next((w for w in finestre() if w["numero"] == numero), None)
     if f is None:
         raise ErroreMac("Quella finestra non c'e' piu'.")
+    if q := le_finestre_dei_file()._la_finestra(numero):
+        return q[1], f["pid"], f["app"], q[2]
     app = AS.AXUIElementCreateApplication(f["pid"])
     for w in _attributo(AS, app, "AXWindows") or []:
         x, y = _coppia(AS, _attributo(AS, w, "AXPosition"), "punto") or (-9999, -9999)
         if abs(x - f["x"]) < 4 and abs(y - f["y"]) < 4:
             return app, f["pid"], f["app"], w
-    sua = _attributo(AS, app, "AXFocusedWindow") or _attributo(AS, app, "AXMainWindow")  # un foglio attaccato alla finestra («vuoi salvare?») sta dentro la sua
+    sua = _attributo(AS, app, "AXFocusedWindow") or _attributo(AS, app, "AXMainWindow")
     if sua is None:
         raise ErroreMac("Quella finestra non si lascia leggere.")
     return app, f["pid"], f["app"], sua
@@ -1452,8 +1541,11 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
         cose = _tutti(AS, el, _COSE)
         ruolo = _testo(cose["AXRole"])
         sotto = _testo(cose["AXSubrole"])
-        tipo = "TabItem" if sotto == "AXTabButton" else RUOLI.get(sotto) or RUOLI.get(ruolo)
-        if ruolo in ("AXTable", "AXOutline", "AXList"):  # negli elenchi lunghi bastano le righe che si vedono
+        data = le_date().leggi(AS, el, cose) if ruolo.startswith(("AXDate", "AXTime")) else None
+        tipo = "Edit" if data else "TabItem" if sotto == "AXTabButton" else RUOLI.get(sotto) or RUOLI.get(ruolo)
+        if data:
+            figli = []   # le sue freccine
+        elif ruolo in ("AXTable", "AXOutline", "AXList"):  # negli elenchi lunghi bastano le righe che si vedono
             figli = _attributo(AS, el, "AXVisibleRows") or _attributo(AS, el, "AXVisibleChildren") \
                 or _attributo(AS, el, "AXChildren") or []
         else:
@@ -1466,6 +1558,8 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
         if not punto or not grande or grande[0] < 4 or grande[1] < 4:
             continue
         x, y = punto[0] + grande[0] / 2, punto[1] + grande[1] / 2
+        if ruolo == "AXStaticText" and titolo and y < fy0 + 40 and _testo(cose["AXValue"]) == titolo:
+            continue  # il titolo della finestra: «Salva» prendeva lui, e non il pulsante
         if not nascosti and tipo != "MenuItem" and not (fx0 <= x <= fx1 and fy0 <= y <= fy1):
             continue  # fuori dalla finestra (scorso via): non si vede. Un menu aperto invece puo' uscire dal bordo
         password = sotto == "AXSecureTextField" or ruolo == "AXSecureTextField"
@@ -1483,10 +1577,11 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
         elementi.append({"n": nome, "t": tipo, "x": round(x), "y": round(y), "p": password, "v": valore[:300],
                          "z": (round(punto[0]), round(punto[1]), round(punto[0] + grande[0]), round(punto[1] + grande[1])),
                          "c": bool(cose["AXFocused"]), "s": _stato(AS, el, tipo, ruolo, cose), **({"l": True} if legge else {}),
-                         **({"su": True} if tipo == "MenuItem" else {})})
+                         **({"su": True} if tipo == "MenuItem" else {}), **({"io": el} if dietro else {}), **(data or {})})
+    dei_file = None if nascosti or dietro else le_finestre_dei_file().segna(AS, finestra, elementi)   # «Apri», «Salva con nome»: qual e' il campo del nome
     elementi.sort(key=lambda e: not e.get("su"))  # prima quello che sta sopra
     if titolo and nome_app and nome_app.lower() not in titolo.lower():
         nome_finestra_ = f"{titolo} — {nome_app}"
     else:
         nome_finestra_ = titolo or nome_app
-    return {"finestra": nome_finestra_, "app": nome_app, "elementi": [*aperte, *elementi, *in_alto]}
+    return {"finestra": nome_finestra_, "app": nome_app, "elementi": [*aperte, *elementi, *in_alto], **({"di_file": dei_file} if dei_file else {})}

@@ -390,7 +390,7 @@ TOOLS_SCHERMO = [
                 "schermo": {"type": "integer", "description": "solo con piu' monitor: 1, 2..."},
                 "spiegazione": _SPIEGA}, []),
     _strumento("pc_finestra_leggi", "Legge pulsanti e campi di UNA finestra anche se sta dietro, senza portarla davanti e senza "
-               "toccare il mouse: l'utente continua a usare il PC. Solo Windows.",
+               "toccare il mouse: l'utente continua a usare il PC.",
                {"finestra": {"type": "string", "description": "parte del titolo, come lo da' pc_finestre"},
                 "cerca": {"type": "string", "description": "facoltativo: solo quelli che contengono questo testo"}}, ["finestra"]),
     _strumento("pc_finestra_usa", "Preme un pulsante di quella finestra, o riempie un campo (con «testo»), SENZA mouse e tastiera e "

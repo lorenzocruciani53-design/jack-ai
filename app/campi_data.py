@@ -4,6 +4,9 @@ Provando Jack con un'AI vera un cliente nuovo e' finito nel gestionale giusto in
 campo, Jack non lo vedeva nemmeno nell'elenco, e le lettere battute li' dentro si perdono. Qui si trova, si legge (anche se e' spento o senza la spunta) e si riempie
 una parte alla volta, giorno mese e anno, coi tasti mandati a lui soltanto: niente mouse, niente calendario da sfogliare. L'ordine delle parti lo dice il campo, e le parti che
 nessuno ha chiesto restano com'erano: «spostalo alle 14:30» non deve spostare anche il giorno (il controllo del 24/12/2026 l'ha visto succedere).
+
+Sul Mac e su Linux i campi data sono fatti in tutt'altro modo: campi_data_mac.py e campi_data_linux.py. Quello che si capisce da «12 gennaio alle 14:30», e che cosa si risponde,
+sta qui per tutti.
 """
 from __future__ import annotations
 
@@ -12,11 +15,13 @@ import os
 import re
 
 from . import date_campo
+from .strato import mac
 
 _CLASSE = re.compile(r"(?i)datetimepick|dtpicker")   # Windows e .NET, Delphi, Visual Basic
 _SU, _GIU, _DESTRA, _FINE = 0x26, 0x28, 0x27, 0x23
 _AM_PM = re.compile(r"(?i)^[ap]\.?m\.?$|^(?:vorm|nachm|dop|μμ|πμ|上午|下午|午前|午後|오전|오후|ص|م)$")
 _DOPO_PRANZO = re.compile(r"(?i)^(?:p|nachm|μμ|下午|午後|오후|م)")
+ALTO = 60   # piu' alto di cosi' non e' un campo di una riga: e' un calendario
 _POI = re.compile(r"(?i)scad|consegn|entro|prenot|arriv|parten|termin|fine\b|\bal\b|due|deadline|deliver|until|expir|book|check")
 
 
@@ -148,6 +153,28 @@ def al_loro_posto(elementi: list[dict], campi: list[dict]) -> list[dict]:
     return fuori
 
 
+def testata(z: tuple) -> tuple[int, int]:
+    """Dove cliccare un calendario senza scegliere un giorno: sul nome del mese, in alto."""
+    return round(z[0] + (z[2] - z[0]) * 0.2), z[1] + 12
+
+
+def col_loro_nome(elementi: list[dict]) -> list[dict]:
+    """Un calendario aperto e' alto come cinque campi: la scritta alla sua sinistra, a mezza altezza, di solito e' il nome di un altro. Il suo gli sta sopra, o accanto alla prima riga."""
+    scritte = [e for e in elementi if e["t"] == "Text" and e.get("z") and len(e["n"]) <= 60 and re.search(r"[^\W\d_]", e["n"])]
+    for c in elementi:
+        if not c.get("data") or c["z"][3] - c["z"][1] <= ALTO:
+            continue
+        c["x"], c["y"] = testata(c["z"])
+        if c["n"]:
+            continue
+        a, b, _d, _f = c["z"]
+        sopra = [(b - s["z"][3], s) for s in scritte if -4 <= b - s["z"][3] <= 40 and abs(s["z"][0] - a) <= 60]
+        accanto = [(a - s["z"][2], s) for s in scritte if -6 <= a - s["z"][2] <= 200 and b - 6 <= s["z"][1] <= b + 30]
+        sua = min(sopra or accanto, key=lambda t: t[0], default=(0, None))[1]
+        c["vero"], c["n"] = c["n"], sua["n"].strip(" :*") if sua else "calendario"
+    return elementi
+
+
 # ---- scrivere
 def _pezzi(testo: str) -> list[str]:
     return re.findall(r"\d+|[^\W\d_]+\.?", testo)
@@ -176,6 +203,8 @@ def _parti(testo: str) -> list[tuple[int, str]]:
         nomi = {i: "?" for i in corte}
     for posto, i in enumerate(numeri):
         fuori.append((i, "hns"[posto - prima] if prima <= posto < prima + quante else "a" if i == anno else nomi[i]))
+    if len(mesi) > 1 and anno is not None:   # «mar 12 gen 2027»: il martedi' si scrive come marzo, e il mese e' quello accanto all'anno
+        mesi = [min(mesi, key=lambda i: abs(i - anno))]
     fuori += [(i, "m") for i in mesi[:1]] + [(i, "p") for i, p in enumerate(pezzi) if ore and not p.isdigit() and i not in mesi and _AM_PM.match(p)]
     return sorted(fuori)
 
@@ -234,15 +263,35 @@ def _quando(testo: str, specie: str, nome: str, oggi: datetime.date) -> tuple[da
     return scelto, ora, f" (l'anno non era detto: ho messo {scelto.year})" if scelto else ""
 
 
-def riempi(campo, testo: str, nome: str = "", oggi: datetime.date | None = None) -> str:
-    """Mette quella data (e quell'ora) nel campo e dice com'e' rimasto. ValueError = non si puo', col perche'."""
-    oggi, era = oggi or datetime.date.today(), campo.testo()
-    if not campo.acceso():
-        raise ValueError(f"«{nome}» adesso e' spento (grigio): prima va scelto o riempito qualcos'altro.")
-    specie = _specie(era, campo.stile())
-    giorno, ora, nota = _quando(testo, specie, nome, oggi)
+def chiesto(testo: str, specie: str, nome: str, oggi: datetime.date | None = None) -> tuple[datetime.date | None, str | None, str]:
+    """(giorno, orario, nota) da mettere in un campo di quella specie; None = quella parte resta com'e'. ValueError = non si capisce."""
+    giorno, ora, nota = _quando(testo, specie, nome, oggi or datetime.date.today())
     if not giorno and not ora:
         raise ValueError(f"«{nome}» vuole {'un orario come 14:30' if specie == 'un orario' else 'una data come 25/12/2026'}: «{str(testo)[:40]}» non si capisce.")
+    return giorno, ora, nota
+
+
+def spento(nome: str) -> str:
+    return f"«{nome}» adesso e' spento (grigio): prima va scelto o riempito qualcos'altro."
+
+
+def non_preso(nome: str, giorno: datetime.date | None, ora: str | None, fermo_a: str, adesso: str) -> str:
+    detto = " ".join(filter(None, [date_campo.scritta(giorno) if giorno else "", ora or ""]))
+    return f"«{nome}» non ha preso {detto}: si e' fermato a «{fermo_a}», e adesso c'e' di nuovo «{adesso}». Puo' darsi che accetti solo certe date."
+
+
+def come_si_legge(quando: datetime.datetime, specie: str) -> str:
+    """Una data che il programma da' come data, e non come scritta (il Mac, i calendari). Dove si scrive prima il mese, «03/11/2026» vorrebbe dire due giorni diversi."""
+    giorno = f"{quando:%Y-%m-%d}" if _prima_il_mese() else date_campo.scritta(quando)
+    return f"{quando:%H:%M}" if specie == "un orario" else giorno if specie == "una data" else f"{giorno} {quando:%H:%M}"
+
+
+def riempi(campo, testo: str, nome: str = "", oggi: datetime.date | None = None) -> str:
+    """Mette quella data (e quell'ora) nel campo e dice com'e' rimasto. ValueError = non si puo', col perche'."""
+    era = campo.testo()
+    if not campo.acceso():
+        raise ValueError(spento(nome))
+    giorno, ora, nota = chiesto(testo, _specie(era, campo.stile()), nome, oggi)
     vero, aveva_la_spunta = campo.entra(), not campo.ha_la_spunta() or campo.spuntato()
     try:
         if not aveva_la_spunta:
@@ -263,8 +312,7 @@ def riempi(campo, testo: str, nome: str = "", oggi: datetime.date | None = None)
         if not vero:
             campo.esci()
     if not preso:
-        detto = " ".join(filter(None, [date_campo.scritta(giorno) if giorno else "", ora or ""]))
-        raise ValueError(f"«{nome}» non ha preso {detto}: si e' fermato a «{adesso}», e adesso c'e' di nuovo «{campo.testo()}». Puo' darsi che accetti solo certe date.")
+        raise ValueError(non_preso(nome, giorno, ora, adesso, campo.testo()))
     return f"Messo «{adesso}» in «{nome or 'data'}»{nota}"
 
 
@@ -352,12 +400,16 @@ def _metti(campo, parti: list, voluti: dict, quali: list) -> None:
         campo.batti(f"{n:04d}" if q == "a" and len(era) != 2 else f"{n % 100:02d}")
 
 
-def scrivi(e: dict, testo: str) -> str:
+def scrivi(e: dict, testo: str) -> str | None:
+    if mac.altrove():
+        return mac.le_date().scrivi(e, testo)
     return riempi(Campo(e["data"]), testo, e.get("n") or "data")
 
 
-def sotto_il_cursore() -> int | None:
+def sotto_il_cursore():
     """Il campo data che ha il cursore adesso, se ce n'e' uno: le lettere battute li' dentro («3 novembre 2026») si perderebbero."""
+    if mac.altrove():
+        return mac.le_date().sotto_il_cursore()
     if os.name != "nt":
         return None
     try:
@@ -378,6 +430,8 @@ _SOLO_DATA = re.compile(r"(?i)\b(?:il|lo|the|di|de|do|del|of|le|el|am|den|dem|al
 
 def _prima_il_mese() -> bool:
     """Come scrive le date questo computer: negli Stati Uniti prima il mese."""
+    if mac.altrove():
+        return mac.le_date().prima_il_mese()
     try:
         import ctypes
         t = ctypes.create_unicode_buffer(80)
