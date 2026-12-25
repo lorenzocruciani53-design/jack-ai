@@ -401,6 +401,29 @@ def a_mente(stato: dict, chiesto: str, risposta: str) -> str:
     return next((no for m in list(_SOLDI.finditer(risposta[:8000]))[:8] if (no := _inventato(stato, chiesto, risposta, m))), "")
 
 
+def _torna_a_parole(risposta: str, m: re.Match, detto: str, fonti: list) -> bool:
+    """«9 giorni a 8,50 € fanno 76,50 €»: il conto e' scritto li' accanto, a parole o in una riga di tabella, coi prezzi che ha letto, e torna. Rifarlo con uno strumento e' solo un'altra attesa."""
+    prima = [x.end() for x in re.finditer(r"[.!?;](?=\s)|\n", risposta[max(0, m.start() - 400):m.start()])]
+    inizio = max(0, m.start() - 400) + (prima[-1] if prima else 0)
+    dopo = re.search(r"[.!?;](?=\s|$)|\n", risposta[m.end():m.end() + 200])
+    frase = risposta[inizio:m.end() + (dopo.start() if dopo else 200)]
+    voluto, altri = conti_giusti.numero(detto), []
+    for x in conti_giusti._NUMERO.findall(frase)[:20]:
+        v = conti_giusti.numero(x)
+        if v != voluto and v > 0 and (v == int(v) and v <= 100 or _c_era(x, fonti)):
+            altri.append(v)
+    if not 2 <= len(altri) <= 8:
+        return False
+    uguale = lambda v: abs(v - voluto) < 0.006  # noqa: E731
+    due = [(a * b, {i, j}) for i, a in enumerate(altri) for j, b in enumerate(altri) if i < j]
+    tre = [(p * c, usati | {k}) for p, usati in due for k, c in enumerate(altri) if k not in usati]
+    if any(uguale(v) for v, _u in (*due, *tre)):
+        return True
+    if any(uguale(p + c) or uguale(p - c) for p, usati in due for k, c in enumerate(altri) if k not in usati) or any(uguale(p + q) for p, u in (*due, *tre) for q, w in (*due, *tre) if not u & w):
+        return True
+    return any(uguale(sum(v for i, v in enumerate(altri) if quali >> i & 1)) for quali in range(3, 1 << len(altri)) if quali & (quali - 1))
+
+
 def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
     """Quella cifra non l'ha letta, non l'ha detta l'utente, e non e' il risultato di un conto. Prima si guardava solo la prima, e in «0,42 € al km fa 191,52 €» la prima l'aveva detta lui (25/12/2026)."""
     detto = m[1] or m[2] or m[3]
@@ -409,7 +432,8 @@ def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
     if any(conti_giusti.numero(c["risultato"]) == conti_giusti.numero(detto) for c in conti_giusti._UGUALE.finditer(risposta)):   # il conto e' scritto li', e torna
         return ""
     try:
-        if _c_era(detto, [chiesto, *(stato.get("letti_pc") or []), *(str(t) for _chi, t in stato.get("detti_prima") or [])]):
+        fonti = [chiesto, *(stato.get("letti_pc") or []), *(str(t) for _chi, t in stato.get("detti_prima") or [])]
+        if _c_era(detto, fonti) or _torna_a_parole(risposta, m, detto, fonti):
             return ""
     except ValueError:
         return ""

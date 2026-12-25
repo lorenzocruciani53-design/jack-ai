@@ -79,8 +79,11 @@ from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa 
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
 from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra, il pezzo che nel file c'e' gia': in un documento non ci finiscono
+from . import al_posto_suo  # il passo che manca, quando l'app sa gia' qual e'
+from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' documenti: le somme le fa l'app
 from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
+from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
@@ -3555,8 +3558,9 @@ async def chat_completion(
     if ricerca:
         await _metti_la_ricerca(stato, cerca, ricerca)
 
+    guarda = al_posto_suo.primo_sguardo(stato) if tools else None   # «è nel programma del noleggio, quello aperto»: il primo sguardo lo da' l'app, e l'AI comincia con l'elenco davanti
     try:
-        data = await _chiama_con_riserve(messages, model, tools=tools)
+        data = {"choices": [{"message": al_posto_suo.messaggio(stato, guarda)}]} if guarda else await _chiama_con_riserve(messages, model, tools=tools)
         supporta_tool = True
     except AIRouterError as exc:
         # Ripiego senza strumenti SOLO se l'errore può dipendere dal function
@@ -3618,6 +3622,11 @@ async def chat_completion(
         if msg.get("content") and (spinte == 1 or not stato["sul_pc"]):
             messages.append({"role": "assistant", "content": msg["content"]})
         primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "", stato.get("fogli_visti")) if stato["sul_pc"] else ""   # gli si da' in mano la prima chiamata, gia' scritta
+        if primo and (fai := al_posto_suo.chiamata(stato, primo)):   # il primo passo e' uno sguardo, e si sa quale: invece di richiederglielo lo fa l'app
+            if messages[-1].get("role") == "assistant":
+                messages.pop()
+            msg, stato["nota_dopo"] = al_posto_suo.messaggio(stato, fai), al_posto_suo.FATTO_DALL_APP
+            break
         messages.append({"role": "user", "content": nota_prima + (f" {primo}" if primo else "")})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
@@ -4186,6 +4195,12 @@ async def _prosegui(stato: dict) -> dict:
                     problemi.append(f"{nome} non e' riuscito: {motivo}")
         _sopra_non_si_vede(stato)
         _aggiorna_quaderno(stato, problemi)
+        if dopo := stato.pop("nota_dopo", ""):   # l'ultimo passo l'ha fatto l'app al posto suo
+            messages.append({"role": "user", "content": dopo})
+        if fai := al_posto_suo.subito(stato):   # «i prezzi di tutti», e l'elenco e' li' davanti: le pagine si leggono adesso, tutte insieme
+            messages.append(al_posto_suo.messaggio(stato, fai))
+            stato["coda"] = list(messages[-1]["tool_calls"])
+            continue
         stato["giri"] += 1
         if (stato["giri"] >= stato["max_giri"] and stato["max_giri"] < MAX_GIRI_AZIONI and not _IN_LAVORO.get()
                 and _azioni_riuscite(stato) > azioni_prima_del_giro):
@@ -4218,6 +4233,13 @@ async def _prosegui(stato: dict) -> dict:
         if passo and tappe.attive(stato) and not stato["quaderno"].passi:   # una tappa non ancora cominciata: due spinte in tutto, e si dice da dove partire
             stato["tappa_a_vuoto"] = stato.get("tappa_a_vuoto", 0) + 1
             passo = "" if stato["tappa_a_vuoto"] > 2 else f"{passo} {_da_dove(stato)}".strip()
+        if usa_tools and (fai := al_posto_suo.chiamata(stato, passo, msg.get("content"))):   # il passo che manca l'app lo sa gia': lo fa lei, invece di richiederlo a un'AI che riscrive la stessa risposta (25/12/2026)
+            if passo and stato.get("rimandato") and stato["rimandato"][-1] == stato.get("ultimo_controllo"):
+                stato["rimandato"].pop()   # dopo aver guardato li', lo stesso controllo puo' servire per un altro posto
+            _evento("reset")
+            messages.append(al_posto_suo.messaggio(stato, fai, msg.get("content") or ""))
+            stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), al_posto_suo.FATTO_DALL_APP
+            continue
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             _evento("reset")   # quello che aveva gia' scritto non e' la risposta
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
@@ -4846,6 +4868,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         return await _accedi_pc(stato, argomenti)
     if nome == pronti_fogli.NOME:   # un foglio Excel che c'e' gia': dal PC in poi e' un'azione sui file come le altre
         argomenti = pronti_fogli.per_il_pc(argomenti, stato.get("fogli_visti") or ())
+        if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
+            argomenti["anche_doppie"] = True
     if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
         return no
     if nome in (*_NOMI_FILE_PC, pronti_fogli.NOME):
@@ -5080,6 +5104,18 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             a["dati"] = base64.b64encode(dati).decode()
     elif nome == "pc_file_cambia":
         chiesto = estranei.chiesto(stato)
+        da_dire = ""
+        if pezzo_che_manca.serve(azione, a, intero := estranei.intera(stato)):   # «rimettilo al suo posto»: si aggiunge, e la riga accanto non sparisce
+            com_e = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**{k: v for k, v in a.items() if k in ("file", "cartella", "parole_sue")}, "azione": "leggi"}, attesa=40)
+            scritto = ""
+            if com_e.get("dati"):
+                with contextlib.suppress(attachments.AttachmentError, ValueError):
+                    scritto = (await argini.in_corsia("documenti", attachments.parole_del_file, base64.b64decode(str(com_e["dati"])), str(com_e.get("nome") or "")))[0]
+            giusta = pezzo_che_manca.aggiusta(stato, a, intero, str(com_e.get("dove") or ""), scritto)
+            if isinstance(giusta, str):
+                return giusta
+            if giusta:
+                a, azione, da_dire = {**giusta[0], **(stato["chi"].argomenti if stato.get("chi") else {})}, "scrivi", giusta[1]
         if no := pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto) or (azione == "cambia_testo" and da_non_scrivere.ripete(stato, a)):
             return no
         if azione == "cambia_testo" and cambi_di_parole.al_contrario(stato, azione, a):   # rimesso con «annulla»: cambiando al contrario cambierebbero anche le parole che c'erano gia'
@@ -5090,6 +5126,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return no
         if azione in ("scrivi", "cambia_testo"):
             a, in_piu, no = da_non_scrivere.pulito(stato, a)
+            in_piu = da_dire + in_piu
             if no:
                 return no
         if azione == "rinomina" and isinstance(a.get("nomi"), list):
@@ -5164,18 +5201,25 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         if azione == "foglio":
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
-        if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or "")) or await _aperti_da_me(stato, pc, str(esito.get("testo") or ""))):
+        if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or ""))):
+            al_posto_suo.promessa(stato, divisi)
             return f"{pc['nome']}: {esito['testo']}{divisi}"
+        if azione == "elenca" and (letti := await _aperti_da_me(stato, pc, str(esito.get("testo") or ""))):
+            return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
             dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
-            return uno
+            return uno + per_codice.nota(stato, estranei.intera(stato))
+        if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")):
+            al_posto_suo.promessa(stato, coi_nomi)
         return (
-            f"{pc['nome']}: {esito.get('testo') or 'niente.'}" + (f"\n({primo[:300]})" if primo.startswith("Sono ") else nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or da_un_file.tutti_insieme(str(esito.get("testo") or ""))))
+            f"{pc['nome']}: {esito.get('testo') or 'niente.'}" + (f"\n({primo[:300]})" if primo.startswith("Sono ") else coi_nomi or da_un_file.tutti_insieme(str(esito.get("testo") or ""))))
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
     modo = stato.get("modo") or permessi_code.PREDEFINITO
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
+    if azione == "foglio" and (no := per_codice.sbagliati(stato, a, estranei.intera(stato))):   # il numero che sta per scrivere non e' la somma di quei documenti (25/12/2026)
+        return no
     stampa = azione == "stampa"   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
     if modo != "ignora" or stampa:
         delicata = azione == "cestina" or bool(a.get("sostituisci"))
@@ -5334,7 +5378,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
         dentro_i_documenti.segna(stato, pezzo)
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
-            + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti]))).rstrip("\n") + estranei.RICORDA
+            + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + per_codice.nota(stato, chiesto)).rstrip("\n") + estranei.RICORDA
 
 
 async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insieme_agli_altri: int = 0) -> str:
@@ -6166,7 +6210,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if isinstance(opera, str):
             return opera
         nome, argomenti = "pc_disegna_testo", opera
-    if no := ha_risposto.lascia_il_modulo(stato, nome, argomenti):   # il modulo riempito qui davanti non l'ha ancora mandato
+    if no := ha_risposto.lascia_il_modulo(stato, nome, argomenti) or ha_risposto.salva_senza_cambiare(stato, nome, argomenti):   # il modulo riempito qui davanti non l'ha ancora mandato; o salva una pagina com'era
         return no
     esito = ha_risposto.del_programma(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo))
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)
@@ -6181,7 +6225,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
-    return esito + elenco_visto.nota(stato, nome, argomenti, esito) + riga_aperta.nota(estranei.chiesto(stato), esito) + quello_giusto.segna(stato, esito, estranei.chiesto(stato), estranei.intera(stato)) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.chiesto(stato)) + per_ognuno.pronta(stato, estranei.intera(stato), esito)
+    return esito + elenco_visto.nota(stato, nome, argomenti, esito) + riga_aperta.nota(estranei.chiesto(stato), esito) + quello_giusto.segna(stato, esito, estranei.chiesto(stato), estranei.intera(stato)) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.chiesto(stato)) + per_ognuno.pronta(stato, estranei.intera(stato), esito) + cambi_di_parole.nel_campo(stato, nome, argomenti, estranei.intera(stato))
 
 
 async def _letto_senza_aprirlo(stato: dict, pc: dict, esito: str) -> str:
@@ -6635,11 +6679,17 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         if not argomenti.get("invio"):
             manda = False  # scrive soltanto: si manda dopo, con Invio o col pulsante
     if manda:
-        no = await _conferma_messaggio(stato, pc["nome"], modo, {"a": manda_a or "(vedi la pagina)",
-                                                                  "app": "browser di Jack", "testo": scritti.get(chi, "")},
-                                       argomenti)
-        if no:
-            return no
+        modulo = ha_risposto.da_mandare(stato, elenco_visto._elenco(stato, nome, argomenti), chi) if nome == "pc_browser_clicca" else {}
+        fila = ha_risposto.in_fila(stato, chi, elemento, modulo)   # tante righe una dopo l'altra: una conferma sola, con tutte dentro
+        if not (fila and fila["si"]) and not ha_risposto.gia_confermato(stato, chi, siti.get(chi, ""), elemento, modulo, estranei.intera(stato)):   # la pagina voleva solo un dato scritto in un altro modo: il «si'» c'e' gia'
+            no = await _conferma_messaggio(stato, pc["nome"], modo, {"a": manda_a or siti.get(chi) or "(vedi la pagina)",
+                                                                      "app": "browser di Jack", "testo": ha_risposto.tutta_la_fila(fila) if fila else ha_risposto.in_chiaro(modulo) or scritti.get(chi, "")},
+                                           argomenti)
+            if no:
+                return no
+            if fila:
+                ha_risposto.si_alla_fila(stato, fila)
+            ha_risposto.segna_conferma(stato, chi, siti.get(chi, ""), elemento, modulo)
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
                                                      "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima")}
@@ -6681,12 +6731,15 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         siti[chi] = dove[1].removeprefix("www.")[:80]
     a_vuoto = bool((esito.get("riscontro") or {}).get("a_vuoto"))
     if finale and not a_vuoto:
-        come, dette = ha_risposto.della_pagina(elemento, testo, prima, await pagina(), c_era, elenco_visto._elenco(stato, nome, argomenti))
+        lamenti, adesso = stato.setdefault("lamenti_pagina", {}), elenco_visto._elenco(stato, nome, argomenti)
+        come, dette = ha_risposto.della_pagina(elemento, testo, prima, await pagina(), c_era, adesso, lamenti.get(chi) or ())
+        lamenti[chi] = dette if come == "no" else []
         if come:   # «La richiesta non è stata inviata. Correggi…»: non e' partito niente, e non si dice partito (25/12/2026)
             if come == "no":
                 stato["rifiutato"] = (elemento, " ".join(dette)[:160])
-            return ha_risposto.racconta(come, elemento, dette, testo)
+            return ha_risposto.racconta(come, elemento, dette, testo, adesso, argomenti.get("mano") or 1)
     if manda:
+        ha_risposto.segna_conferma(stato, chi, "", "", None)
         stato["mandato_davvero"] = True  # confermato dall'utente e partito (prima mancava: «l'ho mandato» era «falso»)
         mandato = scritti.pop(chi, "")
         prima_riga = next((r for r in str(mandato).splitlines() if r.strip()), "")

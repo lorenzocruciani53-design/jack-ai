@@ -3,12 +3,14 @@
 Provando Jack con un'AI vera. «Le torte intere costano 2 euro in piu', tranne quelle senza glutine»: Jack ha cambiato «Torte intere» in «senza glutine», se n'e' accorto, e ha cambiato «senza glutine» in
 «Torte intere»: cosi' sono diventate «Torte intere» anche le scritte «senza glutine» che nel listino c'erano gia'. I prezzi erano rimasti quelli.
 - al_contrario: il cambio opposto all'ultimo fatto diventa «annulla», che rimette il file com'era byte per byte;
-- numeri: l'utente parla di prezzi, quantita', percentuali da cambiare, e la chiamata tocca solo parole: non si fa, e si dice la strada giusta."""
+- numeri: l'utente parla di prezzi, quantita', percentuali da cambiare, e la chiamata tocca solo parole: non si fa, e si dice la strada giusta;
+- nel_campo: «nel bigliettino metti Buon compleanno Pina invece di Auguri Pina», e davanti c'e' un campo con «Auguri Pina»: la chiamata gia' scritta. Senza, l'AI ha premuto «Salva» e basta."""
 from __future__ import annotations
 
 import json
 import re
 
+from . import elenco_visto, pc_pagina
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -64,3 +66,49 @@ def numeri(chiesto, a: dict) -> str:
                   "colonna": "<la colonna dei numeri>", "valore": "<+2, -1,50, +10%>"}
         return detto + "In un foglio Excel si fa in una volta: pc_foglio con " + json.dumps(giusta, ensure_ascii=False) + "."
     return detto + "Leggi il file, e cambia i numeri uno per uno: in «cerca» il pezzo di riga col numero vecchio, in «testo» lo stesso pezzo col numero nuovo."
+
+
+# ---- «metti X invece di Y», in un campo che si vede
+
+_FERMO = r"(?=\s*(?:[.,;:!?\n)]|$|\s(?:e|ed|and|und|et|y)\s(?:poi\s)?(?:salva|chiud|mand|invi|conferm|registr|stamp|save|close|send|confirm|print|speicher|schlie|enregistr|ferm|envo|guard|cierr|envi)|\s(?:e|ed|and|und|et|y|poi|then|dann|puis|luego|ma|but|aber|mais|pero|mas)\s(?!\w{1,12}\s?$)|\s(?:nel|nella|nello|nell['’]|sul|sulla|in the|on the|im|auf|dans|sur|en el|en la|no|na)\s))"
+_VAL = lambda k: r"[\s:]{1,3}[«\"“„'‘]?(?P<" + k + r">[^\n.;!?«»\"“”„]{1,90}?)[»\"”“'’]?"  # noqa: E731
+_METTE = r"\b(?:metti(?:ci|lo|la|mi)?|scriv(?:i|ici|imi|erci)|mettere|scrivere|put|write|say|schreib\w*|setz\w*|mets|[eé]cri[st]\w*|pon\w{0,4}|escrib\w*|p[oõ]e\w{0,3}|coloc\w*|escrev\w*)"
+_INVECE = r"(?:invece (?:di|del|della|dell['’])|al posto (?:di|del|della|dell['’])|anzich[eé]|instead of|in place of|rather than|statt|anstelle(?: von)?|au lieu d[eu']|[aà] la place d[eu']|en (?:lugar|vez) de|em vez de|no lugar de)"
+_CAMBIA_CON = r"\b(?:cambia\w{0,3}|sostitu\w{1,6}|corregg\w{1,3}|modific\w{1,3}|change|replace|correct|[aä]nder\w{0,3}|ersetz\w{0,3}|remplac\w{1,3}|chang\w{1,3}|reemplaz\w{1,3}|sustitu\w{1,4}|troc\w{1,3}|mud[ae]\w{0,2}|substitu\w{1,3})"
+_CON = r"(?:con|in|with|to|into|durch|zu|mit|par|avec|en|por|per|para)"
+_FORME = [re.compile(_METTE + _VAL("nuovo") + rf"\s{_INVECE}" + _VAL("vecchio") + _FERMO, _I), re.compile(rf"\b{_INVECE}" + _VAL("vecchio") + rf"[,\s]{{1,3}}{_METTE}" + _VAL("nuovo") + _FERMO, _I),
+          re.compile(_CAMBIA_CON + r"[\s:]{1,3}[«\"“„'‘](?P<vecchio>[^\n«»\"“”„]{1,90})[»\"”“'’]" + rf"\s{_CON}" + _VAL("nuovo") + _FERMO, _I)]
+
+
+def coppie(chiesto) -> list[tuple[str, str]]:
+    """[(quello che c'e' scritto adesso, quello che ci va)] detti dall'utente: «metti Buon compleanno Pina invece di Auguri Pina»."""
+    fuori, t = [], str(chiesto or "")[:4000]
+    for forma in _FORME:
+        for m in forma.finditer(t):
+            vecchio, nuovo = (" ".join(m[k].split()).strip(" ,'’\"") for k in ("vecchio", "nuovo"))
+            if len(vecchio) >= 2 and len(nuovo) >= 1 and liscio(vecchio) != liscio(nuovo):
+                fuori.append((vecchio, nuovo))
+    return list(dict.fromkeys(fuori))[:8]
+
+
+def nel_campo(stato: dict, nome: str, a: dict, chiesto) -> str:
+    """In un campo che ha davanti c'e' proprio quello che l'utente vuole cambiare: la chiamata pronta, una volta per campo."""
+    if not isinstance(chiesto, str) or not nome.startswith("pc_") or nome in ("pc_browser_scrivi", "pc_scrivi_testo") or not (cc := coppie(chiesto)):
+        return ""
+    from . import al_posto_suo   # solo qui: si appoggia a questo
+    note, fatte, dette = [], [], stato.setdefault("campi_da_cambiare", set())
+    web = nome.startswith("pc_browser_")
+    for n, v in list(elenco_visto._elenco(stato, nome, a).items())[:300]:
+        if v[0] not in ("campo di testo", "area di testo") or not v[2] or len(v[2]) >= 58 or len(note) >= 3:
+            continue
+        for vecchio, nuovo in cc:
+            dentro = re.compile(rf"(?<!\w){re.escape(vecchio)}(?!\w)", _I)
+            if (v[1], vecchio) in dette or not dentro.search(v[2]) or len(vecchio) < 4 and liscio(vecchio) != liscio(v[2]):
+                continue
+            dette.add((v[1], vecchio))
+            pronta = {**({"mano": a.get("mano") or 1} if web else {}), "numero": n, "nome": v[1], "testo": dentro.sub(lambda _m, x=nuovo: x, v[2]), "sostituisci": True}
+            fatte.append(("pc_browser_scrivi" if web else "pc_scrivi_testo", pronta))
+            note.append(f"In «{v[1][:50]}» c'e' «{v[2]}», che l'utente vuole cambiare: {'pc_browser_scrivi' if web else 'pc_scrivi_testo'} {json.dumps(pronta, ensure_ascii=False)}")
+            break
+    al_posto_suo.promessa(stato, fatte)
+    return ("\n(Dall'app, la chiamata pronta: " + "; ".join(note) + ". Poi salva.)") if note else ""

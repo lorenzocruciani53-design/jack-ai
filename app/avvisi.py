@@ -84,7 +84,36 @@ def benvenuto(elementi: list[dict]) -> dict | None:
     propri = [e for e in elementi if e.get("t") != "TabItem" and not e.get("b")]
     if len(propri) > 14 or any(e.get("t") in _ELENCHI for e in propri):
         return None
-    return next((e for e in propri if e.get("t") in _DOVE_SI_PREME and NO.match(str(e.get("n") or "").strip())), None)
+    return next((e for e in propri if e.get("t") in _DOVE_SI_PREME and NO.match(str(e.get("n") or "").strip())), None) or _non_consentire(propri)
+
+
+# Il secondo benvenuto di Edge (25/12/2026): due pallini, «Consenti» e «Non consentire», e «Conferma e continua» spento finche' non se ne sceglie uno.
+_NON_PERMETTO = re.compile(
+    r"(?i)^\W*(?:non (?:consent|permett|autorizz|condivid|invia)\w*|(?:don['’]t|do not) (?:allow|share|send|permit)|nicht (?:zulassen|erlauben|teilen|senden)|ne pas (?:autoriser|partager|envoyer|permettre)|"
+    r"no (?:permitir|compartir|enviar|autorizar)|n[ãa]o (?:permitir|partilhar|compartilhar|enviar|autorizar)|niet (?:toestaan|delen)|tillåt inte|tillad ikke|ikke till?at|älä salli|nie zezwalaj|nepovolit|nepovoliť|"
+    r"nem engedélyez\w*|ne engedélyez\w*|nu permite\w*|не разрешать|не дозволяти|не позволявай|να μην επιτρέπεται|izin verme|ne dopusti|ne dozvoli|ne dovoli|jangan izinkan|không cho phép|許可しない|不允许|不允許|"
+    r"허용 ?안 ?함|عدم السماح|אל תאפשר|ไม่อนุญาต)(?!\w).{0,60}$")
+_POI_AVANTI = re.compile(
+    r"(?i)^\W*(?:conferm|continu|avanti|prosegui|confirm|next|done|best[äa]tig|weiter|fortfahren|suivant|siguiente|seguinte|avançar|bevestig|doorgaan|volgende|bekräfta|fortsätt|nästa|bekræft|fortsæt|bekreft|fortsett|"
+    r"vahvista|jatka|potwierdź|kontynuuj|dalej|potvrdit|pokračovat|potvrdiť|pokračovať|megerősít|folytat|tovább|confirmă|подтвер|продолж|далее|підтверд|продовж|далі|потвър|επιβεβαί|συνέχ|onayla|devam|potvrdi|nastavi|"
+    r"potrdi|konfirmasi|lanjut|xác nhận|tiếp tục|確認|続行|次へ|确认|確認|继续|繼續|확인|계속|تأكيد|متابعة|אישור|המשך|ยืนยัน|ดำเนินการต่อ).{0,40}$")
+
+
+def _non_consentire(propri: list[dict]) -> dict | None:
+    """Il pallino del «no» e, quando e' scelto, il pulsante per andare avanti."""
+    detto = lambda e: str(e.get("n") or "").strip()  # noqa: E731
+    pallini = [e for e in propri if e.get("t") == "RadioButton"]
+    no = next((e for e in pallini if _NON_PERMETTO.match(detto(e))), None)
+    avanti = next((e for e in propri if e.get("t") in _DOVE_SI_PREME and _POI_AVANTI.match(detto(e))), None)
+    if len(pallini) != 2 or no is None or avanti is None or not all(_ACCETTA.search(detto(e)) or e is no for e in pallini):
+        return None
+    if not scelto(no):
+        return no
+    return None if "spent" in str(avanti.get("s") or "") else avanti
+
+
+def scelto(e: dict) -> bool:
+    return "scelta" in str(e.get("s") or "").split(", ")
 
 
 def parla_di_cookie(testo: str) -> bool:

@@ -573,7 +573,9 @@ def in_un_testo(vecchio: str, nuovo: str, dopo: str = "", inizio: bool = False) 
         return 0, nuovo.replace("\n", capo) + capo, ""
     _m, pezzi = _in_elenco_o_no(blocchi, i, False, _come_si_scrive(nuovo.split("\n"))) if not prima else (None, [("", r) for r in nuovo.split("\n")])
     testo = capo.join(("# " if come == "titolo" else "") + t for come, t in pezzi)
+    vuota = lambda k: not 0 <= k < len(blocchi) or not blocchi[k].testo.strip()  # noqa: E731
+    da_solo = _staccati(blocchi) and vuota(i - 1) and vuota(i + 1)   # i paragrafi sono staccati da una riga vuota: anche quello nuovo
     if prima:
-        return blocchi[i].da, testo + capo, blocchi[i].testo
+        return blocchi[i].da, testo + capo * (2 if da_solo else 1), blocchi[i].testo
     finisce = vecchio[:blocchi[i].a].endswith(("\n", "\r"))
-    return blocchi[i].a, ("" if finisce else capo) + testo + (capo if finisce else ""), blocchi[i].testo
+    return blocchi[i].a, ("" if finisce else capo) + (capo if da_solo else "") + testo + (capo if finisce else ""), blocchi[i].testo

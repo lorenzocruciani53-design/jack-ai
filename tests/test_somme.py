@@ -118,6 +118,17 @@ for testo, che in (("Lunedì 8 ore\nMartedì 7,5 ore\nMercoledì 6 ore\nTotale 2
 for testo in ("Pane, prima 3 €, ora 2,50 €\nLatte, prima 2 €, ora 1,80 €\nUova, prima 4 €, ora 3,50 €", "Una riga da 48 km\nUn'altra da 30 km", "Alle 9 e 30 parto\nAlle 10 arrivo", ""):
     ver(S.riga_per_riga(testo) == "", f"qui non si capisce quali sommare: {testo[:30]!r}", S.riga_per_riga(testo))
 ver(S._righe_con_misura("1 dic 48 km e 3 persone\n2 dic 20 km\n3 dic 30 km")[1][0][1] == [48], "«48 km e 3 persone» sono 48 km")
+# il conto scritto li' accanto, a parole: se torna e i prezzi li ha letti, non si rimanda a uno strumento (25/12/2026)
+SOSTA = "Nove giorni di parcheggio: dimmi con quale spendiamo meno in tutto e quanto viene."
+sosta = {"letti_pc": ["Cometa. Al giorno: 8,50 €. Navetta: gratuita.\nQuadrifoglio. Al giorno: 5,50 €. Navetta: 9 € a persona a corsa.\nSpese di pratica 3,20 €"], "nomi_attivi": "calcola", "sul_pc": True}
+for detta, bene in (("Con Cometa: 9 giorni a 8,50 € fanno 76,50 €.", True), ("| Cometa | 8,50 € | 9 | 76,50 € |", True), ("Con Cometa: 9 giorni a 8,50 € fanno 78,50 €.", False), ("Con Cometa spendete 76,50 €.", False),
+                    ("Con Quadrifoglio: 9 giorni a 5,50 € più la navetta, 9 € per 2 persone per 2 corse: 85,50 €.", True), ("Con Cometa: 9 giorni a 8,50 € più 3,20 € di pratica fanno 79,70 €.", True),
+                    ("Con Cometa: 9 giorni a 8,70 € fanno 78,30 €.", False), ("Con Cometa in 9 giorni. Il totale è 77,50 €.", False)):
+    ver((S.a_mente(sosta, SOSTA, detta) == "") is bene, f"«{detta[:80]}»: {'il conto torna' if bene else 'da rifare'}", S.a_mente(sosta, SOSTA, detta))
+da = time.perf_counter()
+for x in ("9 giorni a 8,50 € fanno 76,50 € " * 900, "1 " * 9000 + "77,10 €", "8,50 € 9 " * 3000):
+    S.a_mente(sosta, SOSTA, x)
+ver(time.perf_counter() - da < 1.5, "tanti conti in una riga: in fretta", time.perf_counter() - da)
 for lungo in ("37 km e " * 4000, "1 km\n" * 6000, "€ 1,1 " * 5000, "9" * 20000, "1 km " + "e " * 9000, "a, 5 km + " * 3000):
     da = time.perf_counter()
     S.riga_per_riga(lungo), S._non_viene_da_li({"letti_pc": [lungo, SCRITTO]}, RIMBORSO, lungo)

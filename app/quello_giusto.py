@@ -8,12 +8,15 @@ diventano tre, tutte con le regole e senza AI:
 - segna():     nella tabella e' cambiata una riga che non c'entra, e quella dell'utente e' rimasta com'era: glielo si dice subito;
 - rimasta():   sta per rispondere e la riga sbagliata e' ancora cambiata.
 
+E una quarta: in un campo c'e' gia' quello che ha detto l'utente («mercoledi' 13 gennaio»), la pagina rifiuta per un altro motivo, e l'AI prova a cambiare quello («lunedi' 11»): non si tocca (_gia_giusto).
+
 Se l'AI insiste con lo stesso gesto passa: puo' avere le sue ragioni («dagliene un'altra libera»)."""
 from __future__ import annotations
 
+import difflib
 import re
 
-from . import elenco_visto, pc_pagina
+from . import elenco_visto, parole_pc, pc_pagina
 from .quale_riga import liscio
 
 _NUMERO_SEGNO = r"(?:(?:numero|num\.?|n[.°ºr]\.?|nr\.?|no\.|number|nummer|n[uú]mero|num[eé]ro|#)\s{0,2})?"
@@ -151,12 +154,45 @@ def _una_conferma(stato: dict, nome: str, a: dict, chiesto: str, tutto: str) -> 
     return ""
 
 
+_SE_NO = re.compile(r"\b(?:se (?:non|no)\b|altrimenti|in alternativa|oppure|piuttosto|al limite|va bene anche|if (?:not|it|there)\b|otherwise|alternatively|or else|sonst|falls nicht|sinon|si no\b|si (?:non|pas)\b|caso contrario|de lo contrario|senao|se nao)")
+
+
+def _parole_e_numeri(t: str) -> list[str]:
+    return [str(int(p)) if p.isdigit() and len(p) < 16 else p for p in re.findall(r"[^\W\d_]{2,}|\d+", liscio(t))]
+
+
+def _tutto_detto(valore: str, detto: set, cifre: str) -> bool:
+    """Ogni parola e ogni numero di quel valore l'ha detto l'utente."""
+    pp = _parole_e_numeri(valore)
+    return bool(pp) and (all(p in detto for p in pp) or len(c := re.sub(r"\D", "", valore)) >= 5 and not re.search(r"[^\W\d_]", valore) and c.lstrip("0") in cifre)
+
+
+def _gia_giusto(stato: dict, nome: str, a: dict, chiesto: str, tutto: str) -> str:
+    """La pagina ha rifiutato, in quel campo c'e' gia' quello che ha detto lui, e il valore nuovo non l'ha detto nessuno. "" = va bene."""
+    nuovo = " ".join(str(a.get("testo") or "").split())
+    if not (stato.get("rifiutato") or (stato.get("lamenti_pagina") or {}).get(str(a.get("mano") or 1))):   # senza un rifiuto puo' essere la riga dopo, o il dato di un altro
+        return ""
+    if nome not in ("pc_browser_scrivi", "pc_scrivi_testo") or not nuovo or a.get("file") or _SE_NO.search(liscio(tutto[:6000])):
+        return ""
+    elenco = elenco_visto._elenco(stato, nome, a) or {}
+    _n, tipo, suo, dentro = elenco_visto._di_chi(elenco, a, True) if elenco else (0, "", "", "")
+    if tipo not in ("campo di testo", "menu a tendina") or not dentro or len(dentro) >= 58 or parole_pc.di_ricerca(suo) or (tipo == "campo di testo" and not a.get("sostituisci")):
+        return ""
+    detto, cifre = set(_parole_e_numeri(tutto[:8000])), re.sub(r"\D", "", tutto[:8000])
+    if not _tutto_detto(dentro, detto, cifre) or _tutto_detto(nuovo, detto, cifre):
+        return ""
+    if re.sub(r"\D", "", dentro).lstrip("0") == re.sub(r"\D", "", nuovo).lstrip("0") and re.search(r"\d", dentro) or difflib.SequenceMatcher(None, liscio(dentro), liscio(nuovo)).ratio() >= 0.8:
+        return ""   # lo stesso dato scritto in un altro modo, o una lettera corretta
+    return (f"NON CAMBIATO: in «{suo[:60]}» c'e' gia' «{dentro[:60]}», che e' quello che ha detto l'utente, e «{nuovo[:60]}» non l'ha detto. Se la pagina o il programma non accettano, il motivo e' un altro: rileggi che cosa dicono e correggi "
+            "solo quello; se e' proprio questo che non va, non scegliere tu: dillo all'utente.")
+
+
 def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
     """Il motivo per non fare questo gesto, o "". La seconda volta che l'AI chiede lo stesso gesto passa."""
     if nome not in _CHI_CLICCA or not isinstance(a, dict) or not isinstance(chiesto, str) or not chiesto.strip() or _UN_ALTRO.search(chiesto[:4000]):
         return ""
     tutto = tutto if isinstance(tutto, str) and tutto.strip() else chiesto
-    no = _una_voce(stato, nome, a, chiesto, tutto) or _una_conferma(stato, nome, a, chiesto, tutto)
+    no = _una_voce(stato, nome, a, chiesto, tutto) or _una_conferma(stato, nome, a, chiesto, tutto) or _gia_giusto(stato, nome, a, chiesto, tutto)
     if not no:
         return ""
     gia = stato.setdefault("quello_giusto", set())

@@ -98,8 +98,12 @@ ver([pc_pagina.si_o_no(t) for t in ("sì", "Yes", "attiva", "no", "non spuntata"
 
 # --- quello che manda qualcosa si fa da solo, e poi si puo' fare
 testo, fatte, st, _d = fila([MODULO[0], {"fai": "clicca", "nome": "Invia"}], {("pc_browser_clicca", "Invia"): passi_pc.DA_SOLO}, dove="browser")
-ver("NON MANDATO" in testo and testo.startswith("FERMO AL GESTO 2 DI 2"), "un invio in mezzo alla fila non parte", testo)
+ver([a.get("serie") is None for n, a in fatte if a.get("nome") == "Invia"] == [False, True] and testo.startswith("FERMO AL GESTO 2 DI 2"), "un invio in fondo alla fila si rifa' subito come da solo, fuori dalla fila", (fatte, testo))
+testo, fatte, st, _d = fila([MODULO[0], {"fai": "clicca", "nome": "Invia"}, MODULO[1]], {("pc_browser_clicca", "Invia"): passi_pc.DA_SOLO}, dove="browser")
+ver("NON MANDATO" in testo and testo.startswith("FERMO AL GESTO 2 DI 3") and len(fatte) == 2, "un invio in mezzo alla fila non parte", testo)
 ver(not st["quaderno"].gia_fallito("pc_browser_clicca", {"nome": "Invia", "mano": 1}), "da solo, con la conferma, si puo' fare subito dopo")
+testo, fatte, st, _d = fila([MODULO[0], {"fai": "clicca", "nome": "Invia"}], {("pc_clicca_elemento", "Invia"): passi_pc.DA_SOLO}, dove="schermo")
+ver("NON MANDATO" in testo and len(fatte) == 2, "in un programma, dove potrebbe essere una chat, l'ultimo resta da rifare da solo", testo)
 
 # --- richieste storte
 for passi, che in (([], "nessun gesto"), ("ciao", "un testo"), ([{"fai": "vola"}], "un gesto che non esiste"), ([{"fai": "clicca"}], "un clic senza dire dove"),
@@ -152,7 +156,21 @@ testo, st = dal_server([{"fai": "aspetta", "testo": "Installazione completata", 
 ver(mandate[0][0] == "schermo_aspetta" and mandate[0][1]["secondi"] == 300 and mandate[0][2] >= 340, "aspettare puo' durare minuti", mandate)
 testo, st = dal_server([{"fai": "aspetta", "testo": "Pagamento ricevuto", "secondi": 120, "sparisce": True}], dove="browser")
 ver(mandate[0][0] == "browser_aspetta" and mandate[0][1]["sparisce"] and mandate[0][2] >= 160, "anche nel browser", mandate)
-for dove, passo in (("browser", {"fai": "clicca", "nome": "Invia"}), ("browser", {"fai": "scrivi", "nome": "Messaggio", "testo": "ciao", "invio": True, "manda_a": "Verdolini"}),
+chieste, SI = [], [""]
+
+
+async def conferma(_stato, _pc, _modo, invio, _a):
+    chieste.append(invio)
+    return SI[0]
+R._conferma_messaggio = conferma
+testo, st = dal_server([MODULO[0], {"fai": "clicca", "nome": "Invia"}], dove="browser")
+ver([m[0] for m in mandate if m[0] in ("browser_scrivi", "browser_clicca")] == ["browser_scrivi", "browser_clicca"] and len(chieste) == 1 and not [m for m in mandate if m[0] == "browser_clicca"][0][1].get("serie"), "browser: «Invia» in fondo alla fila chiede all'utente, una volta, e parte", (testo[:300], mandate, chieste))
+SI[0] = "L'utente NON vuole che tu mandi questo messaggio: non mandarlo e non riprovare."
+testo, st = dal_server([MODULO[0], {"fai": "clicca", "nome": "Invia"}], dove="browser")
+ver(not any(m[0] == "browser_clicca" for m in mandate) and "NON vuole" in testo and len(chieste) == 2, "e se dice di no non parte", (testo[:300], mandate))
+testo, st = dal_server([{"fai": "clicca", "nome": "Invia"}, MODULO[0]], dove="browser")
+ver("NON MANDATO" in testo and not mandate and len(chieste) == 2, "in mezzo alla fila non parte, e non si chiede niente", (testo, mandate))
+for dove, passo in (("browser", {"fai": "scrivi", "nome": "Messaggio", "testo": "ciao", "invio": True, "manda_a": "Verdolini"}),
                     ("schermo", {"fai": "clicca", "nome": "Invia"}), ("schermo", {"fai": "clicca", "nome": "OK", "manda_a": "Verdolini"})):
     testo, st = dal_server([passo], dove=dove)
     ver("NON MANDATO" in testo and not any(m[0] in ("browser_clicca", "browser_scrivi", "schermo_clicca_elemento") for m in mandate) and not st.get("mandato_davvero"),

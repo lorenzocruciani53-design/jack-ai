@@ -32,7 +32,7 @@ _NON_CONTANO = frozenset("""che non per con una uno gli del dei suo sua suoi nel
 _PAROLA = re.compile(r"[^\W_]+")
 _DI_DATI = ("riga", "voce di elenco", "voce", "link", "testo")
 _RIGA_LETTA = re.compile(r"^\s*(?:\d{1,4}\. (?:riga|voce di elenco|voce|link|testo): |- |· )?(?P<t>.{2,300}?)\s*$")
-_SEGNI_DI_JACK = re.compile(r"«[^»\n]*$|CONTROLLO|Errore|pc_\w+|NON |FERMATO|\(si sceglie tra")
+_SEGNI_DI_JACK = re.compile(r"^\s*(?:Ora e' davanti|Adesso, finestra|Browser di Jack|Mano \d|QUESTO COMPUTER|(?:Cliccato|Scritto|Aperto) «)|«[^»\n]*$|CONTROLLO|Errore|pc_\w+|NON |FERMATO|\(si sceglie tra")
 
 
 def _frasi(testo: str, m: re.Match) -> str:
@@ -57,8 +57,10 @@ def _righe(stato: dict) -> list[str]:
     davanti = (stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}
     righe = [v[1] for v in davanti.values() if v[0] in _DI_DATI]
     for testo in reversed((stato.get("letti_pc") or [])[-12:]):
+        nei_menu = False   # «- Noleggi: Noleggi di oggi..., Nuovo noleggio...» sono voci da premere, non dati
         for riga in str(testo)[:60_000].splitlines()[:1500]:
-            if len(riga) <= 330 and not _SEGNI_DI_JACK.search(riga) and (m := _RIGA_LETTA.match(riga)) and re.search(r"\w{2}|\d", m["t"]):
+            nei_menu = riga.startswith(menu.I_SUOI_MENU) or nei_menu and riga.startswith("- ")
+            if not nei_menu and len(riga) <= 330 and not _SEGNI_DI_JACK.search(riga) and (m := _RIGA_LETTA.match(riga)) and re.search(r"\w{2}|\d", m["t"]):
                 righe.append(m["t"])
     return list(dict.fromkeys(righe))[:4000]
 
@@ -69,7 +71,10 @@ def _la_riga(stato: dict, frase: str, chiesto: str) -> str:
     if not codici and not nomi and not any(len(p) >= 5 for p in altre):
         return ""
     righe = [(r, set(_PAROLA.findall(liscio(r)))) for r in _righe(stato) if not _NEGA.search(r)]
-    ci_sono = {p for p in altre if any(p in parole for _r, parole in righe)}   # «la bici 12»: «bici» in quella tabella non sta in nessuna riga, e non serve a niente
+    ci_sono = {p for p in altre if any(p in parole for _r, parole in righe)}
+    if not codici and not nomi and len(ci_sono) * 2 < len(altre):   # «non c'e' un orario di restituzione, non e' in noleggio»: una parola su quattro non e' quella riga
+        return ""
+    # «la bici 12»: «bici» in quella tabella non sta in nessuna riga, e non serve a niente
     if not codici and not nomi and not any(len(p) >= 5 for p in ci_sono):
         return ""
     for r, parole in righe:
@@ -114,16 +119,25 @@ def premuto(stato: dict, nome) -> None:
     stato.setdefault("premuti", set()).update(pc_pagina.corto(p) for p in re.split(r"\s*(?:>|→|»)\s*", str(nome or "")[:300]) if p.strip())
 
 
+def _menu_letti(stato: dict) -> dict[str, tuple[str, str]]:
+    """{nome corto: (nome, le sue voci)} dei menu chiusi della finestra davanti, come li ha detti il PC."""
+    for testo in reversed((stato.get("letti_pc") or [])[-12:]):
+        if (qui := str(testo).find(menu.I_SUOI_MENU)) >= 0:
+            return {pc_pagina.corto(m[1]): (m[1], m[2]) for m in _VOCE_DI_MENU.finditer(str(testo)[qui:qui + 3000])}
+    return {}
+
+
+def dentro_ai_menu(stato: dict) -> dict[str, list[str]]:
+    """{menu: [le sue voci]}: «Noleggi» → «Noleggi di oggi...», «Nuovo noleggio...»."""
+    return {n: [v.strip() for v in voci.split(", ") if 2 < len(v.strip()) <= 60][:15] for n, voci in _menu_letti(stato).values()}
+
+
 def mai_aperti(stato: dict) -> str:
     """I menu e i pulsanti della finestra davanti che non ha mai premuto, con dentro che cosa c'e' se il PC l'ha detto. "" = nessuno."""
     chi = stato.get("elenco_davanti") or ("", "", "")
     if chi[0] != "schermo":
         return ""
-    gia, dentro = stato.get("premuti") or set(), {}
-    for testo in reversed((stato.get("letti_pc") or [])[-12:]):
-        if (qui := str(testo).find(menu.I_SUOI_MENU)) >= 0:
-            dentro = {pc_pagina.corto(m[1]): m[2] for m in _VOCE_DI_MENU.finditer(str(testo)[qui:qui + 3000])}
-            break
+    gia, dentro = stato.get("premuti") or set(), {n: voci for n, (_nome, voci) in _menu_letti(stato).items()}
     voci = list(((stato.get("elenchi_pc") or {}).get(chi) or {}).values())
     nomi = [v[1] for v in voci if v[1] and (v[0] == "voce di menu" and not menu._DI_TUTTI.match(v[1]) and not menu._DI_OGNUNO.match(v[1]) or v[0] in ("pulsante", "link") and len(v[1]) <= 40 and _FA_VEDERE.match(v[1].strip(" .…»>")))]
     nomi += [n for n in dentro if not any(pc_pagina.corto(x) == n for x in nomi)]

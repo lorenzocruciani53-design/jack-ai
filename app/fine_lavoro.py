@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, pronti_documenti, pronti_file, pronti_fogli, quale_riga, quando_detto, quello_giusto, requisiti, somme
+from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quale_riga, quando_detto, quello_giusto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -408,12 +408,18 @@ def _non_cercato(stato: dict, risposta: str) -> str:
 
 def _dove_altro(stato: dict) -> str:
     """Dove puo' stare quello che non ha trovato: le schede della finestra, o le pagine del sito, che non ha aperto."""
-    chiudi = "Apri quella dove puo' stare ({}) e guarda li'."
+    chiudi = lambda come: f"Apri quella dove puo' stare ({come}) e guarda li'." + _pronta_da_guardare(stato)  # noqa: E731
     if schede := elenco_visto.schede_chiuse(stato):
-        return f"Nella finestra che hai davanti ci sono schede che non hai mai aperto: {', '.join(f'«{s}»' for s in schede[:10])}. " + chiudi.format("pc_clicca_elemento col suo nome")
+        return f"Nella finestra che hai davanti ci sono schede che non hai mai aperto: {', '.join(f'«{s}»' for s in schede[:10])}. " + chiudi("pc_clicca_elemento col suo nome")
     if len(stato.get("pagine_viste") or ()) == 1 and (altre := _non_guardate(stato)):
-        return f"Del sito hai guardato solo la prima pagina, e ce ne sono altre: {', '.join(f'«{n}»' for n in altre[:10])}. " + chiudi.format("pc_browser_clicca col suo nome")
-    return non_trovato.mai_aperti(stato)
+        return f"Del sito hai guardato solo la prima pagina, e ce ne sono altre: {', '.join(f'«{n}»' for n in altre[:10])}. " + chiudi("pc_browser_clicca col suo nome")
+    return (altri + _pronta_da_guardare(stato)) if (altri := non_trovato.mai_aperti(stato)) else ""
+
+
+def _pronta_da_guardare(stato: dict) -> str:
+    """La chiamata che apre il posto che somiglia di piu' a quello che ha chiesto: se l'AI non la fa, la fa l'app (al_posto_suo.py)."""
+    stato["da_guardare"] = chi = al_posto_suo.dove_guardare(stato)
+    return f" Quello che somiglia di piu': {al_posto_suo.detta(chi)}" if chi else ""
 
 
 def _quando(stato: dict, risposta: str) -> str:
@@ -456,7 +462,12 @@ def _mai_aperto(stato: dict, risposta: str) -> str:
 
 def _non_cambiato(stato: dict, risposta: str) -> str:
     """«La lettera adesso dice 510 euro», e dentro al file non ha cambiato niente nessuno."""
-    return "" if _NON_C_E.search(risposta) or _a_mano(stato) else pronti_file.manca(stato, estranei.chiesto(stato)) or pronti_fogli.manca(stato, estranei.chiesto(stato)) or pronti_documenti.manca(stato, estranei.chiesto(stato))
+    if _NON_C_E.search(risposta) or _a_mano(stato):
+        return ""
+    nota = pronti_file.manca(stato, estranei.chiesto(stato)) or pronti_fogli.manca(stato, estranei.chiesto(stato)) or pronti_documenti.manca(stato, estranei.chiesto(stato))
+    if nota:
+        al_posto_suo.promessa(stato, nota)   # se risponde un'altra volta senza averlo fatto, lo fa l'app
+    return nota
 
 
 # Che cosa si dice di aver cambiato, anche senza «ho»: «Eliminata la voce da…», «Disattivato», «Fatto.».
@@ -465,7 +476,7 @@ _CAMBIATO = (r"(?:elimin|cancell|disattiv|disabilit|attiv|abilit|cambi|modific|a
 _DICE_CAMBIATO = re.compile(rf"(?i)\b(?:l['’]?\s*|li\s+|le\s+|ti\s+|gliel['’]?\s*)?ho\s+(?:(?:gi[aà]|appena|anche|ora|adesso|correttamente)\s+)?{_CAMBIATO}\b|(?:^|[.!:*✅✓\n])[*_✅✓\s]{{0,8}}{_CAMBIATO}\s+(?:l[ae']|il|lo|i|gli|le|un|una|«|[A-Z`*])|"
                             r"(?:^|[.!:*\n])[*_✅✓\s]{0,8}(?:fatto|a posto|completato|done)\b(?=\s{0,8}(?:[.!:*✅✓\n]|$))|\bi(?:['’]ve|\s+have)\s+(?:now\s+)?(?:deleted|removed|disabled|enabled|changed|updated|added|replaced|saved|moved|renamed|set|turned|"
                             r"created|booked|cancel+ed|sent)\b")
-_SOLO_SGUARDI = re.compile(r"pc_(?:elementi|schermo|finestre|apri|file_leggi|browser_(?:apri|leggi|foto|elementi|cerca)|guardami|aspetta|comando|installati)$|leggi_|mostra_|cerca|web_|ricorda")
+_SOLO_SGUARDI = re.compile(r"pc_(?:elementi|schermo|finestre(?:_sposta)?|apri|file_leggi|foglio|ognuno|browser_(?:apri|leggi|foto|elementi|cerca)|guardami|aspetta|comando|installati)$|leggi_|mostra_|cerca|web_|ricorda")
 
 
 def solo_guardato(stato: dict) -> bool:
@@ -473,6 +484,8 @@ def solo_guardato(stato: dict) -> bool:
     from . import controllo_finale, verita
     fatti = stato.get("fatti_pc") or ()
     if not fatti or stato.get("mandato_davvero") or stato.get("media") or stato.get("gia_cosi") or any(controllo_finale._ha_cambiato(*f) or f[0].startswith(("crea_", "scrivi_", "modifica_")) for f in fatti):
+        return False
+    if any(f[0] == "pc_finestre" and re.search(r'"(?!porta_davanti)\w+"\s*:', f[1]) for f in fatti):   # «mettile una accanto all'altra»: li' il lavoro e' spostare le finestre
         return False
     return all(_SOLO_SGUARDI.match(n) for n in verita._usati_ora(stato))
 
@@ -507,7 +520,7 @@ def _solo_guardato(stato: dict, risposta: str) -> str:
     from . import verita
     primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "", stato.get("fogli_visti"))
     if (m := re.search(r"\b(pc_\w+)(?: con |,)", primo)) and m[1] in ("pc_browser_apri", "pc_apri", "pc_finestre", "pc_elementi") and m[1] in verita._usati_ora(stato):
-        primo = in_mano(stato)   # l'ha gia' aperto: il primo passo e' quello dopo
+        primo = in_mano(stato) + _pronta_da_guardare(stato)   # l'ha gia' aperto: il primo passo e' quello dopo
     return (f"Hai scritto «{frase}», ma in questa richiesta hai solo letto e guardato: nessuno strumento ha cambiato niente sul computer. Fallo adesso davvero, poi di' com'e' andata. {primo} "
             "Se non si puo' fare, di' che non l'hai fatto, e perche'.")
 
@@ -520,7 +533,28 @@ def _mai_nato(stato: dict, risposta: str) -> str:
 
 def _a_mente(stato: dict, risposta: str) -> str:
     """«In tutto 341,35 €», e la somma fa 396,35."""
-    return somme.a_mente(stato, estranei.chiesto(stato), risposta)
+    return per_codice.a_mente(stato, estranei.intera(stato), risposta) or somme.a_mente(stato, estranei.chiesto(stato), risposta)
+
+
+# «Continua la lettura del verbale e segna le decisioni»: e' quello che resta da fare, scritto come se fosse la risposta (25/12/2026).
+_UN_ORDINE = re.compile(r"(?i)^[\W_]*(?:(?:ora|adesso|poi|quindi|now|then|jetzt|dann)[\s,:]+)?(?:continua(?:re)?|prosegui(?:re)?|procedi|procedere|completa(?:re)?|finisci|finire|riprendi|riprendere|continue|proceed|keep|go on|finish|complete|"
+                        r"weiter|fortfahren|contin[uú]a(?:r)?|sigue|seguir|termina(?:r)?|poursui\w+|continue[rz]|termine[rz]|prossiga|prosseguir)\s+(?:a\s+|con\s+|to\s+|with\s+|mit\s+|avec\s+|com\s+|de\s+|à\s+)?\w")
+_COME_SI_FA = re.compile(r"(?i)\b(?:come (?:si |posso |devo |faccio )|spiegami|istruzioni|passaggi|how (?:do|can|to)|steps|wie (?:kann|mache)|comment|c[oó]mo|como (?:posso|fa[cç]o))")
+
+
+def _un_ordine(stato: dict, risposta: str) -> str:
+    """La risposta e' un'istruzione invece di un resoconto: quello che resta lo fa adesso."""
+    if len(risposta) > 700 or not (m := _UN_ORDINE.match(risposta)) or _DICE_CAMBIATO.search(risposta) or _COME_SI_FA.search(estranei.intera(stato) or "") or not controllo_finale_da_fare(estranei.chiesto(stato)):
+        return ""
+    return (f"Hai scritto quello che resta da fare («{' '.join(risposta.split())[:100]}»), non quello che hai fatto. Fallo adesso coi tuoi strumenti, fino in fondo; poi rispondi dicendo che cosa hai fatto e che cosa hai trovato. " + in_mano(stato)).rstrip()
+
+
+def _mai_scritti(stato: dict, risposta: str) -> str:
+    """«Ho inserito tutte le letture», e quei numeri non li ha scritti da nessuna parte."""
+    if not (numeri := al_posto_suo.mai_scritti(stato, risposta)):
+        return ""
+    return (f"Hai scritto di aver messo {', '.join(numeri[:8])}, ma sul computer quei numeri non li ha scritti nessuno strumento: li hai solo letti. Mettili adesso davvero dove ha chiesto l'utente, poi di' com'e' andata. "
+            + in_mano(stato) + _pronta_da_guardare(stato))
 
 
 def _quella_giusta(stato: dict, risposta: str) -> str:
@@ -579,7 +613,7 @@ def _non_detto(stato: dict, risposta: str) -> str:
     return non_trovato.non_detto(stato, estranei.chiesto(stato), risposta, _dove_altro(stato))
 
 
-_CONTROLLI = {"quella giusta": _quella_giusta, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"mai scritti": _mai_scritti, "un ordine": _un_ordine, "quella giusta": _quella_giusta, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
 
 
 _ANCHE_SE_CHIEDE = ("quella giusta", "in ordine", "era li'", "tutte", "cerca ancora")
@@ -594,6 +628,7 @@ def manca(stato: dict, risposta) -> str:
         if chiede and quale not in _ANCHE_SE_CHIEDE:   # «Quale Marco?»: aspetta lui. «La bici 12 non c'e': vuoi cercarne un'altra?», con la bici 12 li' davanti, no
             continue
         if quale not in detti and len(detti) < MASSIMO and (nota := controllo(stato, risposta)):
+            stato["ultimo_controllo"] = quale
             detti.append(quale)
             return _CONTROLLO + nota + " L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato."
     return ""
@@ -646,6 +681,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         from . import in_ordine
         if vero := in_ordine.verita(stato):
             return risposta.rstrip() + "\n\n" + vero
+    if "mai scritti" in detti and al_posto_suo.mai_scritti(stato, risposta):
+        return risposta.rstrip() + "\n\nAttenzione: questi dati non li ho ancora inseriti, li ho solo letti."
     if "solo guardato" in detti and _racconta(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     return risposta

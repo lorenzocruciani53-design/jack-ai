@@ -7,7 +7,7 @@ from __future__ import annotations
 import errno
 import hashlib
 
-SUOI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote")
+SUOI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "anche_doppie")
 MASSIMO = 40 * 1024 ** 2   # un foglio cosi' grande si apre col suo programma
 _FATTO = {"aggiungi": ("Aggiunta", "Aggiunte"), "scrivi": ("Cambiata", "Cambiate"), "compila": ("Riempita", "Riempite"), "togli": ("Tolta", "Tolte")}
 _FAREI = {"aggiungi": "Aggiungere righe", "scrivi": "Cambiare le caselle", "compila": "Riempire le caselle", "togli": "Togliere righe", "colonna": "Aggiungere una colonna", "ordina": "Mettere in ordine"}

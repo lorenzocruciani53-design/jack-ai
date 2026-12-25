@@ -373,5 +373,19 @@ s = stato("crea una cartella")
 F.messi(s, "crea_cartella", {"in": "Desktop/A"}, {"quanti": 1, "in": "Desktop"}), F.messi(s, "sposta", {}, {"quanti": 0, "in": "Desktop"})
 ver("messi_in" not in s, "una cartella creata, o niente di spostato: nessun posto da ricordare", s.get("messi_in"))
 
+# ---- un'istruzione al posto del resoconto (25/12/2026)
+for chiesto, risposta, torna in (
+        ("Metti in fila i verbali e segna le decisioni nel file Decisioni", "Continua la lettura del verbale di marzo e aggiungi le decisioni al file.", True), ("Rinomina le foto con la data", "✓ Procedi con la rinomina delle altre foto.", True),
+        ("Add the invoices to the program", "Now continue with the remaining invoices.", True), ("Trag die Rechnungen in das Programm ein", "Weiter mit den restlichen Rechnungen.", True),
+        ("Metti in fila i verbali", "Ho messo in fila i verbali. Continua pure tu con le decisioni.", False), ("Come si fa a rinominare tante foto insieme?", "Continua a tenere premuto Ctrl e scegli le foto.", False),
+        ("Rinomina le foto con la data", "Completato: le foto hanno la data nel nome.", False), ("Rinomina le foto con la data", "Finito, sono 12.", False), ("Quanto pesa la cartella Foto?", "Continua a crescere: 12 GB.", False)):
+    s = stato(chiesto)
+    ver(bool(F._un_ordine(s, risposta)) is torna, f"«{risposta[:60]}»: {'fallo tu, adesso' if torna else 'va bene'}", F._un_ordine(s, risposta))
+import time  # noqa: E402
+inizio = time.time()
+for x in ("continua " * 9000, " " * 60000, "ora, " * 20000, "completa " * 90):
+    F._un_ordine(stato("Rinomina le foto"), x), F._UN_ORDINE.match(x)
+ver(time.time() - inizio < 1, "testi enormi: in un attimo", round(time.time() - inizio, 2))
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

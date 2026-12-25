@@ -108,6 +108,28 @@ for come, k in (("davanti c'e' un'altra finestra", {"davanti": 8}), ("l'utente s
         ver(S._via_gli_avvisi("apri", {}, APERTO) == APERTO and not s.cliccati, f"{come}: non si tocca niente")
 
 
+# ---- il secondo benvenuto di Edge: due pallini, e il pulsante spento finche' non se ne sceglie uno (25/12/2026)
+def due_pallini(si, no, avanti, scelta="", ferma=False):
+    return [el("Text", "Rendi tuo il browser: consentici di salvare la tua attività di esplorazione"), el("RadioButton", si, 100, 200, s="non scelta"), el("RadioButton", no, 100, 260, s=scelta or "non scelta"),
+            el("Button", avanti, 100, 400, s="" if scelta and not ferma else "spento")]
+
+
+for si, no, avanti in (("Allow", "Don't allow", "Confirm and continue"), ("Consenti", "Non consentire", "Conferma e continua"), ("Zulassen", "Nicht zulassen", "Bestätigen und fortfahren"),
+                       ("Autoriser", "Ne pas autoriser", "Confirmer et continuer"), ("Permitir", "No permitir", "Confirmar y continuar"), ("Permitir", "Não permitir", "Confirmar e continuar"),
+                       ("Toestaan", "Niet toestaan", "Bevestigen en doorgaan"), ("許可", "許可しない", "確認して続行"), ("Разрешить", "Не разрешать", "Подтвердить и продолжить")):
+    s = Schermo(due_pallini(si, no, avanti), due_pallini(si, no, avanti, "scelta"), pagina)
+    with finto(s):
+        t = S._via_gli_avvisi("apri", {"cosa": "edge"}, APERTO)
+    ver(s.cliccati == [no, avanti] and t.endswith("1. elenco 2") and t.count("l'ho tolto con") == 1, f"«{si}» o «{no}»: dice di no e va avanti", (s.cliccati, t))
+s = Schermo(due_pallini("Consenti", "Non consentire", "Conferma e continua"), due_pallini("Consenti", "Non consentire", "Conferma e continua", "scelta", ferma=True), pagina)
+with finto(s):
+    S._via_gli_avvisi("apri", {"cosa": "edge"}, APERTO)
+ver(s.cliccati == ["Non consentire"], "se il pulsante resta spento non insiste", s.cliccati)
+for scena in ([el("RadioButton", "Uomo", s="non scelta"), el("RadioButton", "Donna", s="non scelta"), el("Button", "Continua")], [el("RadioButton", "Non consentire", s="non scelta"), el("Button", "Continua")],
+              [*due_pallini("Consenti", "Non consentire", "Elimina tutto")], [el("ListItem", "Riga"), *due_pallini("Consenti", "Non consentire", "Conferma")]):
+    ver(avvisi.benvenuto(scena) is None, f"«{scena[0]['n'][:20]}» e «{scena[-1]['n']}»: non si tocca", avvisi.benvenuto(scena))
+
+
 def rifiuta(_a):
     raise pc_guardia.Vietato("no")
 

@@ -15,7 +15,7 @@ from .quale_riga import liscio
 NOME = "pc_foglio"
 TIPI = (".xlsx", ".xlsm")
 CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "ordina")
-DATI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota")
+DATI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie")
 _I = re.IGNORECASE
 _SI = ("true", "1", "si", "sì", "yes", "vero", "ja", "oui")
 
@@ -113,6 +113,18 @@ def l_ha_chiesto(che: str, chiesto) -> bool:
     return bool(_RIEMPIE.search(t) or _CAMBIA.search(t) or _AGGIUNGE.search(t) or _TOGLIE.search(t) or _di_quanto(t))
 
 
+_DI_NUOVO = re.compile(r"\bun['’ ]?altr[ao]\b|\baltr[ie] (?:due|tre|\d)|\bdi nuovo\b|\bancora un|\banche se (?:c['’ ]?[eè]|ci sono) gi[aà]|(?<!in )\b(?:due|tre) volte\b|\bdoppi[oae]\b|\banother\b|\bone more\b|\bagain\b|\btwice\b|\bnoch (?:ein|mal)|"
+                       r"\bencore un|\bune? autre\b|\botr[ao]\b|\boutr[ao]\b|\bde nuevo\b|\bde novo\b", _I)
+
+
+_RIGA = re.compile(r"\brig(?:a|he)\b|\brows?\b|\blines?\b|\bzeilen?\b|\blignes?\b|\bfilas?\b|\blinhas?\b", _I)
+
+
+def di_nuovo(chiesto) -> bool:
+    """«Segna un altro caffe' nella cassa»: una riga uguale a quella che c'e' e' proprio quello che vuole."""
+    return any(_DI_NUOVO.search(f) and (_AGGIUNGE.search(f) or _RIGA.search(f)) for f in re.split(r"[.;:!?](?:\s|$)", _testo(chiesto)))   # «me l'hanno consegnato in tre volte» non parla di righe
+
+
 # ------------------------------------------------------------------ gli argomenti, come li vuole il PC
 
 _DETTE = (("colonna", r"^colonna$|(?:aggiung|nuov|add|new|cre|calcol)\w*_?(?:una_?)?(?:colonn|column)|(?:colonn|column)\w*_?(?:nuov|new)"), ("compila", r"compil|riemp|complet|riport|fill|popul|popola|trascriv"),
@@ -152,7 +164,7 @@ def per_il_pc(argomenti: dict, visti=()) -> dict:
                 pass
     if isinstance(a.get("righe"), dict):
         a["righe"] = [a["righe"]]
-    for k in ("tutte", "al_contrario", "solo_vuote", "svuota"):
+    for k in ("tutte", "al_contrario", "solo_vuote", "svuota", "anche_doppie"):
         if k in a:
             a[k] = _vero(a[k])
     a["che"] = che_cosa({**argomenti, **a})
@@ -281,12 +293,21 @@ def chiamate(chiesto, file: str, com_e: str) -> list[str]:
     return fuori
 
 
+_DI_UN_FOGLIO = re.compile(r"\b(?:fogli[oa]?\b|excel|xls|colonn|rig(?:a|he)\b|casell|tabell|sheet|spreadsheet|columns?\b|rows?\b|cells?\b|tabelle|spalte|zeile|feuille|lignes?\b|hoja|columna|filas?\b|planilha|coluna|linhas?\b)", _I)
+
+
+def _ne_parla(chiesto: str, file: str) -> bool:
+    """Una tappa puo' essere tutta un'altra cosa: «guarda nel programma chi ha la bici 7» cominciava dal foglio della tappa di prima (25/12/2026)."""
+    sue = {p[:5] for p in re.findall(r"[^\W\d_]{4,}", re.split(r"[\\/]", file)[-1].rpartition(".")[0].lower())}
+    return bool(_DI_UN_FOGLIO.search(chiesto)) or dentro(chiesto) or any(p[:5] in sue for p in re.findall(r"[^\W\d_]{4,}", chiesto.lower()))
+
+
 def pronte(chiesto, fogli: dict | None) -> str:
     """In fondo alla sua richiesta: com'e' fatto il foglio di cui parla, e come si cambia. "" = non ne parla, o non c'e'."""
     if not fogli or not isinstance(chiesto, str):
         return ""
     pezzi = []
-    for file, com_e in list(fogli.items())[:3]:
+    for file, com_e in [x for x in fogli.items() if _ne_parla(chiesto[:6000], x[0])][:3]:
         pezzi.append(f"«{file}» c'e' gia', ed e' fatto cosi'. {com_e}")
         if dentro(chiesto) and (cc := chiamate(chiesto, file, com_e)):
             pezzi.append("Si cambia senza aprirlo e senza rifarlo:\n" + "\n".join(f"- {c}" for c in cc))

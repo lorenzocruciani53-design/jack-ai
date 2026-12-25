@@ -371,7 +371,8 @@ def di_testa_sua(azione: str, chiesto) -> bool:
 
 
 _CAMBIARE = re.compile(r"\b(?:cambi|modific|corregg|sostitu|rimpiazz|aggiorn|al posto di|invece di|togli|metti|port[ai]\b|aument|abbass|change|correct|updat|replac|instead of|fix\b|[äa]nder|ersetz|korrig|aktualis|modif|corrig|remplac|"
-                       r"reemplaz|sustitu|substitu|troc|mud[ae]|alter|actualiz|atualiz|mets\b|pon\b)", _I)
+                       r"reemplaz|sustitu|substitu|troc|mud[ae]|alter|actualiz|atualiz|mets\b|pon\b|"
+                       r"aggiung|inseris|rimett|ripristin|recuper|complet|compil|scriv|segna|annot|add\b|insert|restor|write|fill\b|hinzu|einf[üu]g|schreib|erg[äa]nz|ajout|ins[ée]r|remet|[ée]cri|a[ñn]ad|agreg|escrib|rellen|adicion|acrescent|insir|escrev|preench)", _I)
 
 
 # Ripescare dal Cestino, come si dice.

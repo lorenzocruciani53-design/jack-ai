@@ -92,6 +92,12 @@ ver(arrivate and arrivate[-1]["nomi"] == ["Anna Rossi.jpg", "Ugo Bianchi.jpg"], 
 r = usa("pc_file_cambia", {"azione": "rinomina", "cartella": "Foto", "file": ["a.jpg"], "nomi": ["mare.jpg"]}, "Nella cartella Foto rinomina a.jpg in mare.jpg")
 ver(arrivate and arrivate[-1]["file"] == ["a.jpg"] and arrivate[-1]["nomi"] == ["mare.jpg"], "«rinomina a.jpg in mare.jpg»: come prima", (arrivate, r))
 
+# ---------------------------------------------------------------- ha cercato «verbale» invece di guardare la cartella: vale come l'elenco (25/12/2026)
+CERCATI = "PC1: Trovati 4 con «verbale» in Documenti/Verbali:\n" + "\n".join(f"- Documenti/Verbali/{n} — 1 KB, 25/12/2026 13:06" for n in ("modello verbale.docx", "verbale 16 maggio 2026.pdf", "verbale 05-11-2025.pdf", "verbale 9 gennaio 2025.pdf"))
+ver(N.nell_elenco(CERCATI) == ("Documenti/Verbali", ["modello verbale.docx", "verbale 16 maggio 2026.pdf", "verbale 05-11-2025.pdf", "verbale 9 gennaio 2025.pdf"]), "trovati tutti in una cartella: e' il suo elenco", N.nell_elenco(CERCATI))
+ver("3 file" in N.pronta(VERBALI, CERCATI) and '"cartella": "Documenti/Verbali", "nomi": ["come nell\'esempio"]' in N.pronta(VERBALI, CERCATI), "e i nomi nuovi sono gia' pronti, senza aprirli uno per uno", N.pronta(VERBALI, CERCATI))
+ver(N.nell_elenco(CERCATI + "\n- Download/verbale vecchio.pdf — 1 KB, 1/1/2026 10:00")[0] == "" and N.nell_elenco(CERCATI + "\n… altri 12: aggiungi una parola.")[0] == "", "sparsi in due cartelle, o non tutti: niente")
+
 # ---------------------------------------------------------------- una domanda non cambia i file
 RIMBORSO = "Quanto devo farmi rimborsare per i viaggi di dicembre? Ho segnato tutto in viaggi dicembre.txt, sta nei Download. Mi danno 0,42 euro a chilometro, ma solo per i viaggi di lavoro."
 r = usa("pc_file_cambia", {"azione": "cambia_testo", "file": "Download/viaggi dicembre.txt", "cerca": "Chilometri", "testo": "Rimborso 169,68"}, RIMBORSO)

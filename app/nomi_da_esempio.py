@@ -160,8 +160,15 @@ def nuovo(fai, nome: str) -> str:
 _POSTO_NOTO = re.compile(r"(?:Desktop|Documenti|Download|Immagini|Musica|Video)(?:/[^\n]*)?$")
 
 
+_TROVATI = re.compile(r"(?:[^\n:]{1,40}: )?Trovati \d+ con «[^\n]{0,300}:\n")
+
+
 def nell_elenco(testo: str) -> tuple[str, list[str]]:
-    """(la cartella, i suoi file) dell'elenco che da' il PC."""
+    """(la cartella, i suoi file) dell'elenco che da' il PC. Anche di quello che ha cercato, se sta tutto in una cartella sola: con «cerca» l'AI leggeva i verbali uno per uno (25/12/2026)."""
+    if _TROVATI.match(str(testo or "")):
+        file = re.findall(r"(?m)^- ([^\n]+?) — ", str(testo))
+        posti = {f.replace("\\", "/").rpartition("/")[0] for f in file}
+        return (posti.pop(), [re.split(r"[\\/]", f)[-1] for f in file]) if len(posti) == 1 and "\n… altri " not in testo else ("", [])
     dove = re.match(r"(?:[^\n:]{1,40}: )?([^\n]+?) \(([^\n()]*(?:\([^\n()]*\)[^\n()]*)*)\): ", str(testo or ""))
     if dove and not _POSTO_NOTO.match(dove[1]) and re.search(r"[\\/]", dove[2]):   # le barre rovesciate, ricopiate da un'AI in una chiamata, si perdono
         return dove[2].replace("\\", "/"), re.findall(r"(?m)^- ([^\n]+?) — ", str(testo or ""))

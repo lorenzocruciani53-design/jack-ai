@@ -3976,6 +3976,8 @@ def _aggiungi(L: _Lavoro) -> None:
     modelli = _da_copiare(t, dopo or t.ultima, gruppo[0])
     # Prima i posti: le righe gia' pronte (bordate, col loro numero), poi quelle nuove in fondo.
     colonne = {c: _Colonna(t, c) for c in range(t.c1, t.c2 + 1)}
+    if a.get("anche_doppie") is not True:
+        _gia_ci_sono(t, righe, colonne)
     usate, posti = set(), []
     for q in righe:
         r = _riga_pronta(L, t, q, usate, colonne) if not dopo and t.dati else None
@@ -4013,6 +4015,67 @@ def _aggiungi(L: _Lavoro) -> None:
     if unite and any(r not in usate for r in posti):
         _uniscile(f, [(c1, r, c2, r) for r in posti if r not in usate for c1, _r1, c2, _r2 in unite])
     L.righe = posti
+
+
+# «Codice», «N. fattura», «Targa», «E-mail»: ne esiste uno solo per riga
+_DI_UNO_SOLO = re.compile(r"(?:cod|codice|code|codigo|id|sku|ean|isbn|iban|matricola|matricule|matricula|targa|plate|kennzeichen|immatriculation|e ?mail|mail|pec|partita iva|p ?iva|vat|nif|cif|referenza|reference|referencia|ref|rif|"
+                          r"seriale|serial|artikelnummer|art nr|kundennummer|rechnungsnummer|(?:codice|cod|code|codigo|numero|num|n|nr|no|number|id) (?:(?:di|del|della|dell|de|du|do|of|a) )?(?:articolo|prodotto|cliente|fornitore|socio|"
+                          r"fiscale|barre|interno|ean|art|fattura|ordine|tessera|pratica|telaio|serie|article|product|customer|client|supplier|invoice|order|serial|item|produit|facture|commande|producto|articulo|factura|pedido|"
+                          r"produto|artigo|fatura)|(?:item|product|customer|client|order|invoice|serial|article) (?:id|code|number|no|nr))")
+GUARDATE = 5000   # righe del foglio, dal fondo
+
+
+def _gia_ci_sono(t: _Tabella, righe: list[dict[int, object]], colonne: dict[int, _Colonna]) -> None:
+    """Da aggiungere ci sono righe che nel foglio stanno gia'. Un'AI che doveva riempire la colonna «Arrivati» ha aggiunto in fondo gli stessi articoli, coi loro codici: l'ordine finiva coi doppioni (25/12/2026)."""
+    f = t.foglio
+    dati = [r for r in t.dati if t.prima <= r <= t.ultima][-GUARDATE:]
+
+    def detto(c: int, v):
+        if isinstance(v, (datetime.date, datetime.datetime)) or isinstance(v, str) and colonne[c].che == "data":
+            m = _momento(v if isinstance(v, str) else v.isoformat())
+            return conti.in_numero(m[0], f.libro.dal_1904) + (m[1] or 0) if m else _nudo(str(v))
+        n = _numero_detto(v) if isinstance(v, str) else None
+        return n[0] if n else _nudo(v) if isinstance(v, str) else v
+
+    def scritto(r: int, c: int):
+        v = f.valore(r, c)
+        n = _numero_detto(v) if isinstance(v, str) else None
+        return n[0] if n else _nudo(v) if isinstance(v, str) else v
+
+    colonna, uno_solo = {}, {}   # {colonna: {valore: [righe]}}, letta una volta sola
+    def dove(c: int, v) -> list[int]:
+        if c not in colonna:
+            colonna[c] = {}
+            for r in dati:
+                if (x := scritto(r, c)) is not None and x != "" and not isinstance(x, Sbaglio):
+                    colonna[c].setdefault(round(x, 6) if type(x) in (int, float) else x, []).append(r)
+            uno_solo[c] = bool(_DI_UNO_SOLO.fullmatch(_nudo(t.nomi.get(c, "")))) and len(colonna[c]) > 1 and all(len(q) == 1 for q in colonna[c].values())
+        return colonna[c].get(round(v, 6) if type(v) in (int, float) else v, [])
+
+    doppie, uguali = [], 0
+    for q in righe:
+        piene = {c: detto(c, v) for c, v in q.items() if v is not None and str(v).strip() and not _formula_detta(v)}
+        if not piene:
+            continue
+        trovate = [dove(c, v) for c, v in piene.items()]
+        tutte = set(trovate[0]).intersection(*trovate[1:]) if len(piene) > 1 or t.c1 == t.c2 else set()
+        if tutte:
+            doppie.append((q, max(tutte)))
+            uguali += 1
+            continue
+        for c, v in piene.items():
+            r = next(iter(dove(c, v)), 0) if uno_solo.get(c) or c in colonna and uno_solo[c] else 0
+            altro_giorno = r and any(colonne[d].che == "data" and scritto(r, d) not in (None, "", w) for d, w in piene.items() if d != c)   # lo stesso articolo, consegnato un'altra volta
+            if r and not altro_giorno and not _solo_numerata(t, r, _costanti(t, r)):
+                doppie.append(({c: q[c]}, r))
+                break
+    if not doppie:
+        return
+    chi = _elenco(f"{' | '.join(str(v)[:40] for v in list(q.values())[:4] if v is not None and str(v).strip())} (riga {r})" for q, r in doppie[:12])
+    resta = len(righe) - len(doppie)
+    raise Errore((f"{len(doppie)} delle {len(righe)} righe da aggiungere ci sono gia'" if resta else "queste righe ci sono gia'" if len(doppie) > 1 else "questa riga c'e' gia'") + f" nel foglio: {chi}"
+                 + (". Per scrivere nelle loro caselle non si aggiungono: ripeti con «che»: «compila» e le stesse «righe»" if uguali < len(doppie) else "")
+                 + (f". Le altre {resta} sono nuove: aggiungi solo quelle" if resta else "") + ". Solo se l'utente le vuole davvero due volte, ripeti con «anche_doppie»: true")
 
 
 def _righe_in_piu(righe, quante: int) -> list:

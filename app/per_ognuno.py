@@ -153,11 +153,12 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
         return ("Errore: " + (f"in questa pagina non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}. " if mancano else "in questa pagina non c'e' un elenco di voci che si somigliano. ")
                 + (f"I link sono: {', '.join(f'«{n[:60]}»' for n in link)}. Rifai la chiamata con in «voci» quelli da aprire." if link else "Apri prima la pagina con l'elenco."))
     come, viste, lette, no, pagina, altre = _come_quelle(scelte), set(), [], [], 1, bool(a.get("voci") is None or len(dette) == 1)
+    limite = min(MASSIMO, a["al_massimo"]) if isinstance(a.get("al_massimo"), int) and a["al_massimo"] > 0 else MASSIMO   # quando lo fa l'app da sola ne legge meno (al_posto_suo.subito)
     casa = (stato.get("dove_pc") or {}).get(chi) or ""
     while True:
         stessi = len({v["n"] for v in scelte}) < len(scelte)
         for v in scelte:
-            if len(lette) + len(no) >= MASSIMO or stato.get("schermo_fermato"):
+            if len(lette) + len(no) >= limite or stato.get("schermo_fermato"):
                 break
             etichetta = f"{v['n']} di {v['g']}" if stessi and v["g"] else v["n"]
             if (etichetta if not stessi or v["g"] else (pagina, v["i"])) in viste:
@@ -180,7 +181,7 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
             righe = _righe_utili(pieno if not pieno.startswith(_NON_ANDATO) else r)
             stato.setdefault("pagine_voci", {})[v["n"]] = righe[:120]
             lette.append((etichetta if not stessi or v["g"] else f"{v['n']} (il {len(lette) + 1}°)", dove if dove != casa else "", righe))
-        if not (altre and come) or pagina >= PAGINE or len(lette) + len(no) >= MASSIMO or stato.get("schermo_fermato"):
+        if not (altre and come) or pagina >= PAGINE or len(lette) + len(no) >= limite or stato.get("schermo_fermato"):
             break
         testo = await fai("pc_browser_apri", {"url": casa}) if casa.startswith("http") else await fai("pc_browser_elementi", {})
         if not (dopo := next((v for v in dell_elenco(testo) if _AVANTI.match(v["n"])), None)):
@@ -196,10 +197,12 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
     if not lette:
         return "Errore: non sono riuscito ad aprirne nessuna. " + "; ".join(no[:4])
     stato["ognuno_letti"] = len(lette)
-    restano = [v["n"] for v in scelte if not any(n.startswith(v["n"]) for n, _u, _r in lette)][:20] if len(lette) + len(no) >= MASSIMO else []
+    restano = [v["n"] for v in scelte if not any(n.startswith(v["n"]) for n, _u, _r in lette)][:20] if len(lette) + len(no) >= limite else []
+    continua = len(lette) + len(no) >= limite and not restano and altre and bool(come) and pagina < PAGINE and any(_AVANTI.match(v["n"]) for v in dell_elenco(testo))
     return (f"LETTE {len(lette)} PAGINE, una per una" + (f" (l'elenco era su {pagina} pagine)" if pagina > 1 else "") + ". Di ognuna c'e' qui sotto quello che cambia dalle altre: usa questo, non riaprirle.\n"
             + _insieme(lette, str(a.get("cerca") or "")) + (f"\n\nNON APERTE: {'; '.join(no[:8])}" if no else "") + (f"\n\nNell'elenco non c'e': {', '.join(f'«{m[:60]}»' for m in mancano[:6])}." if mancano else "")
-            + (f"\n\nMI SONO FERMATO A {MASSIMO}: restano {', '.join(f'«{n[:50]}»' for n in restano)}. Per quelle un'altra chiamata, con i nomi in «voci»." if restano else ""))
+            + (f"\n\nMI SONO FERMATO A {limite}: restano {', '.join(f'«{n[:50]}»' for n in restano)}. Per quelle un'altra chiamata, con i nomi in «voci»." if restano else "")
+            + (f"\n\nMI SONO FERMATO A {limite}, e l'elenco va avanti in un'altra pagina: se servono anche quelle, torna all'elenco, apri la pagina successiva e rifai {NOME}." if continua else ""))
 
 
 async def _leggi_programma(stato: dict, a: dict, uno, dico) -> str:
@@ -375,6 +378,20 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
                     return f"Errore: non ho registrato niente. In «{campo['n'][:40]}» non c'e' «{str(v)[:60]}»: si sceglie tra {', '.join(f'«{x[:40]}»' for x in voci[:25] if x)}. Correggi quella riga e rifai la chiamata con tutte."
                 r[k] = vera
     stato.setdefault("ricontrollati", set()).add((str(base.get("mano") or ""), pc_pagina.piano(pulsante)))   # le altre righe dell'utente non sono «rimaste fuori»: arrivano dopo
+    if dove == "browser" and len(da_fare) > 1:   # se quel pulsante manda qualcosa a qualcuno, l'utente vede tutte le righe e risponde una volta (ha_risposto.in_fila)
+        stato["fila_da_mandare"] = {"mano": str(base["mano"]), "bottone": pc_pagina.corto(pulsante), "righe": [_nel_modulo(elenco, r) for r in da_fare], "si": None, "altro": {}}
+    try:
+        return await _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, senza, nomi, pulsante, apri, elenco, prima, gia, firme, firma)
+    finally:
+        stato.pop("fila_da_mandare", None)
+
+
+def _nel_modulo(elenco: dict, r: dict) -> dict[str, str]:
+    """La riga com'e' scritta nel modulo quando si preme: {nome vero del campo: valore}, «✓» per una spunta."""
+    return {g["nome"]: g["testo"] if g["fai"] == "scrivi" else "✓" for g in _gesti(elenco, {k: v for k, v in r.items() if k.lower() != "riga"}) if g["fai"] != "togli" and g.get("testo") != ""}
+
+
+async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, senza, nomi, pulsante, apri, elenco, prima, gia, firme, firma) -> str:
     fatte, dubbi, ultimo = [], [], prima
     for n, r in enumerate(da_fare):
         tutte = {**{k: False if (c := _campo(elenco, k)) and c["t"] in ("casella", "scelta") else "" for k in nomi}, **{k: v for k, v in r.items() if k.lower() != "riga"}}

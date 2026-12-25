@@ -1074,6 +1074,36 @@ def giro(W):
 v = openpyxl.load_workbook(io.BytesIO(F.riempi_conti(libro(giro))), data_only=True).worksheets[0]
 ver([v[k].value for k in ("A1", "B1", "A2", "A3")] == [None, None, 2, None], "un conto che gira su se stesso, e la data di oggi: nessun risultato inventato", [v[k].value for k in ("A1", "B1", "A2", "A3")])
 
+# ================================================================== righe che ci sono gia': un'AI che doveva riempire «Arrivati» le aggiungeva in fondo da capo (25/12/2026)
+
+ORDINE = foglio_di(("Codice", "Articolo", "Ordinati", "Arrivati"), ("A101", "Caffè in grani", 12, None), ("A115", "Zucchero", 8, None), ("B204", "Acqua naturale", 20, None))
+x = no(ORDINE, righe=[{"Codice": "A101", "Articolo": "Caffè in grani", "Arrivati": 12}, {"Codice": "b204", "Arrivati": 18}])
+ver("queste righe ci sono gia' nel foglio: A101 (riga 2), b204 (riga 4)." in x and "«che»: «compila» e le stesse «righe»" in x and "anche_doppie" in x, "stesso codice: e' la riga che c'e' gia', e si dice come riempirla", x)
+x = no(ORDINE, righe=[{"Codice": "A101", "Arrivati": 12}, {"Codice": "C044", "Articolo": "Cannucce", "Ordinati": 6}])
+ver("1 delle 2 righe da aggiungere ci sono gia'" in x and "Le altre 1 sono nuove" in x, "una c'e' e una no: non si aggiunge niente, e si dice quale", x)
+_n, r, _w, v = fai(ORDINE, righe=[{"Codice": "C044", "Articolo": "Cannucce", "Ordinati": 6}])
+ver(v.active["A5"].value == "C044", "un articolo nuovo entra", r)
+_n, r, _w, v = fai(ORDINE, righe=[{"Codice": "A101", "Arrivati": 12}], anche_doppie=True)
+ver(v.active["A5"].value == "A101", "e se la vuole davvero due volte, si'", r)
+CASSA = foglio_di(("Data", "Che cosa", "Importo"), (datetime.date(2026, 12, 1), "Pane", 3.5), (datetime.date(2026, 12, 2), "Latte", 1.8), (datetime.date(2026, 12, 3), "Pane", 3.5))
+x = no(CASSA, righe=[["2/12/2026", "latte", "1,80 €"]])
+ver("questa riga c'e' gia' nel foglio" in x and "(riga 3)" in x and "compila" not in x, "una spesa gia' segnata, uguale in tutto: non si segna due volte", x)
+for riga, perche in ((["3/12/2026", "Latte", 1.8], "un altro giorno"), (["2/12/2026", "Latte", 2.1], "un altro prezzo"), ({"Data": "2/12/2026", "Che cosa": "Uova", "Importo": 4}, "un'altra cosa")):
+    ver(not no(CASSA, righe=[riga]), f"{perche}: e' una riga nuova", no(CASSA, righe=[riga]))
+CARICHI = foglio_di(("Data", "Codice", "Pezzi"), (datetime.date(2026, 12, 1), "A101", 6), (datetime.date(2026, 12, 2), "A115", 8), (datetime.date(2026, 12, 3), "B204", 10))
+ver(not no(CARICHI, righe=[{"Data": "5/12/2026", "Codice": "A101", "Pezzi": 6}]), "lo stesso codice arrivato un altro giorno e' un altro carico", no(CARICHI, righe=[{"Data": "5/12/2026", "Codice": "A101", "Pezzi": 6}]))
+ver("questa riga c'e' gia'" in no(CARICHI, righe=[{"Data": "1/12/2026", "Codice": "A101", "Pezzi": 6}]), "ma lo stesso giorno, con gli stessi pezzi, no")
+MOVIMENTI = foglio_di(("Codice", "Pezzi"), ("A101", 6), ("A101", 4), ("B204", 10))
+ver(not no(MOVIMENTI, righe=[{"Codice": "A101", "Pezzi": 5}]), "dove i codici si ripetono non e' una riga per codice")
+SOCI = foglio_di(("Nome", "E-mail", "Quota"), ("Ada Verdolini", "ada@example.com", 30), ("Bice Mori", "bice@example.com", 30))
+ver("(riga 2)" in no(SOCI, righe=[["Ada V.", "ADA@example.com", 35]]) and not no(SOCI, righe=[["Carlo Neri", "carlo@example.com", 30]]), "la stessa e-mail e' la stessa persona")
+PRONTO = foglio_di(("N.", "Nome", "Ore"), (1, "Ada", 3), (2, "Bice", 4), (3, None, None), (4, None, None))
+ver(not no(PRONTO, righe=[{"N.": 3, "Nome": "Carlo", "Ore": 5}]), "una riga pronta, col solo numero, si riempie", no(PRONTO, righe=[{"N.": 3, "Nome": "Carlo", "Ore": 5}]))
+ver("c'e' gia'" in no(foglio_di(("Spesa",), ("Pane",), ("Latte",)), righe=[["pane"]]), "in un elenco di una colonna sola")
+t0 = time.process_time()
+x = no(foglio_di(("Codice", "Nome", "Pezzi"), *((f"A{i}", f"Articolo {i % 900}", i % 50) for i in range(6000))), righe=[{"Codice": f"A{i}", "Pezzi": 5} for i in range(5000, 5300)])
+ver("queste righe ci sono gia'" in x and len(x) < 1500 and time.process_time() - t0 < 6, "trecento righe contro seimila: svelto, e la frase resta corta", (len(x), time.process_time() - t0))
+
 # ================================================================== un foglio grande
 
 GRANDE = a_mano("".join([f'<worksheet xmlns="{CASA}"><sheetData><row r="1">', "".join(f'<c r="{conti.lettera(c)}1" t="s"><v>{c - 1}</v></c>' for c in range(1, 16)), "</row>",

@@ -112,6 +112,27 @@ Q.segna(s, tabella(RIGHE), "La bici 12 è rotta: a Verdolini dagliene un'altra")
 ver(Q.segna(s, tabella([*RIGHE[:4], "13 | Bambino 20 | gialla | Fuori"]), "La bici 12 è rotta: a Verdolini dagliene un'altra") == "", "«un'altra»: cambia la 13, e va bene")
 ver(Q.segna({}, None, CHIESTO) == "" and Q.segna({}, "niente tabelle", CHIESTO) == "" and Q.fermo({}, "pc_clicca_elemento", {"nome": "x"}, CHIESTO) == "" and Q.fermo({}, "pc_clicca_elemento", None, None) == "", "dati strani: niente")
 
+# ---- in quel campo c'e' gia' quello che ha detto lui
+RITIRO = "Prenota il ritiro del divano per mercoledì 13 gennaio, al terzo piano senza ascensore. Il numero di casa è 0773 555 0110."
+
+
+def modulo(*campi, rifiuta=True):
+    s = {"pc_id": "p1", "sul_pc": True, **({"rifiutato": ("Prenota", "Il ritiro non può essere prenotato")} if rifiuta else {})}
+    V.segna(s, "p1", "browser_apri", {"mano": 1}, {"ok": True, "testo": "Browser di Jack, mano 1: «Ritiro ingombranti» (https://comune.test/):\n" + "\n".join(f"{i}. {c}" for i, c in enumerate(campi, 1))})
+    return s
+
+
+GIORNO = "menu a tendina: Giorno del ritiro (contiene «mercoledì 13 gennaio») (si sceglie tra: lunedì 11 gennaio, mercoledì 13 gennaio, venerdì 15 gennaio)"
+altro = {"mano": 1, "nome": "Giorno del ritiro", "testo": "lunedì 11 gennaio"}
+r = Q.fermo(modulo(GIORNO), "pc_browser_scrivi", altro, RITIRO)
+ver(r.startswith("NON CAMBIATO") and "13 gennaio" in r and "il motivo e' un altro" in r, "la pagina rifiuta: il giorno detto dall'utente non si cambia da soli", r)
+ver(Q.fermo(modulo(GIORNO, rifiuta=False), "pc_browser_scrivi", altro, RITIRO) == "", "senza un rifiuto puo' essere un'altra riga: si scrive")
+ver(Q.fermo(modulo(GIORNO), "pc_browser_scrivi", altro, RITIRO + " Se non c'è posto va bene anche un altro giorno.") == "", "«va bene anche un altro giorno»: puo' scegliere")
+ver(Q.fermo(modulo(GIORNO), "pc_browser_scrivi", altro, RITIRO + " Anzi, lunedì 11 gennaio.") == "", "l'ha detto lui: si cambia")
+TEL = "campo di testo: Telefono (contiene «0773 555 0110»)"
+ver(Q.fermo(modulo(TEL), "pc_browser_scrivi", {"mano": 1, "nome": "Telefono", "testo": "07735550110", "sostituisci": True}, RITIRO) == "", "lo stesso numero senza spazi: si riscrive come lo vuole la pagina")
+ver(Q.fermo(modulo(TEL), "pc_browser_scrivi", {"mano": 1, "nome": "Telefono", "testo": "0773 123456", "sostituisci": True}, RITIRO).startswith("NON CAMBIATO"), "un numero inventato al posto di quello suo: no")
+
 # ---- nel giro vero
 for f, dentro in (("ai_router.py", ("quello_giusto.fermo(stato, nome, argomenti", "quello_giusto.segna(stato, esito")), ("fine_lavoro.py", ("quello_giusto.rimasta(", "quello_giusto.verita("))):
     testo = (pathlib.Path(__file__).resolve().parent.parent / "app" / f).read_text(encoding="utf-8")

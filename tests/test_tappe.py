@@ -231,7 +231,8 @@ LEGGI = ("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti", "file": [
 LAVORO = "Riassumi il file clienti.txt nei Documenti, poi conta nel gestionale quanti clienti ci sono, infine crea sul desktop la cartella Verifica"
 r = jack(LAVORO, [LEGGI], "Ho letto i 59 clienti.", *[[("pc_elementi", {})]] * 1, "Nel gestionale ci sono 412 clienti.", [("pc_file_cambia", {"azione": "crea_cartella", "in": "Desktop/Verifica"})], "Ho creato la cartella «Verifica».")
 strumenti = [m for m in LETTI[2] if m["role"] == "tool"]
-ver(len(strumenti) == 1 and "telefono 0773 555 0059" in strumenti[0]["content"] and strumenti[0]["tool_call_id"].startswith("tappa_"), "il testo letto arriva intero alla tappa dopo, come risposta di uno strumento", LETTI[2][-3:])
+ver(len(strumenti) == 2 and "porta_davanti" in str(LETTI[2][-2]) and "Gestionale" in strumenti[1]["content"], "la tappa nel gestionale comincia col gestionale gia' davanti: ce lo mette l'app (al_posto_suo.py)", LETTI[2][-3:])
+ver("telefono 0773 555 0059" in strumenti[0]["content"] and strumenti[0]["tool_call_id"].startswith("tappa_"), "il testo letto arriva intero alla tappa dopo, come risposta di uno strumento", LETTI[2][-3:])
 ver([m["tool_calls"][0]["function"]["name"] for m in LETTI[4] if m.get("tool_calls")] == ["pc_file_leggi", "pc_elementi"] and "Clienti: 412" in LETTI[4][-2]["content"], "e anche la finestra che ha davanti", LETTI[4][-4:])
 ver([a for a, _ in ARRIVATI].count("schermo_finestre") >= 1 and "adesso sono aperte queste finestre" not in LETTI[2][-1]["content"], "usato lo schermo, le finestre aperte si richiedono", [a for a, _ in ARRIVATI])
 lunghi = [{"role": "tool", "tool_call_id": "tappa_0", "content": "x" * 5000}, *({"role": "tool", "tool_call_id": f"t{n}", "content": "y" * 5000} for n in range(12))]

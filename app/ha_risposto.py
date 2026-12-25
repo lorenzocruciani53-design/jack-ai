@@ -7,13 +7,16 @@ Qui, senza AI e in qualunque lingua:
 - le righe che nella pagina prima del clic non c'erano sono la sua risposta, e si danno tutte;
 - «non è stata inviata» non e' «inviata»;
 - il modulo e' ancora li' coi suoi dati e nessuno dice che e' partito: non lo si da' per fatto;
-- un modulo riempito e mai salvato non si lascia: prima si preme il suo pulsante.
+- un modulo riempito e mai salvato non si lascia: prima si preme il suo pulsante;
+- «Salva» in una pagina dove non si e' cambiato niente non salva niente di nuovo: prima si scrive;
+- all'utente si mostra tutto quello che parte, e il suo «si'» vale anche quando si corregge solo come e' scritto un dato.
 Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
+import json
 import re
 
-from . import elenco_visto, pc_pagina
+from . import come_la_vuole, date_campo, elenco_visto, pc_pagina
 
 _NEGA = re.compile(r"(?i)\b(?:non|nessun\w?|no|not|never|cannot|nicht|kein\w{0,2}|nie|ne|pas|sin|n[aã]o|nunca|jamais|senza|impossibile|unable|failed|errore|error|fehler)\b|n['’]t\b|\bn['’]")
 _ACCETTATO = re.compile(r"(?i)\b(?:salvat|registrat|inviat|confermat|completat|ricevut|aggiunt|prenotat|spedit|inserit|aggiornat|modificat|grazie|a buon fine|riuscit|success|saved|sent|thank|received|confirmed|added|submitted|registered|"
@@ -77,8 +80,8 @@ def _ancora_li(bottone: str, prima: dict, dopo: dict) -> int:
     return sum(1 for n, v in p.items() if d.get(n) == v)
 
 
-def della_pagina(bottone: str, esito: str, prima: list[str], dopo: list[str], elenco_prima: dict, elenco_dopo: dict) -> tuple[str, list[str]]:
-    """("no" | "forse" | "", le parole della pagina). "" = niente da dire: e' andata, o non e' un modulo."""
+def della_pagina(bottone: str, esito: str, prima: list[str], dopo: list[str], elenco_prima: dict, elenco_dopo: dict, gia_dette: list[str] | tuple = ()) -> tuple[str, list[str]]:
+    """("no" | "forse" | "", le parole della pagina). "" = niente da dire: e' andata, o non e' un modulo. gia_dette: di che cosa si lamentava l'altra volta."""
     avvisi, c_era = [a for m in _AVVISA.finditer(esito) for a in re.findall(r"«([^«»\n]{1,400})»", m[1])], set(prima)
     nuove = [r for r in dopo if r not in c_era and len(r) > 2]
     restano = _ancora_li(bottone, elenco_prima, elenco_dopo)
@@ -86,10 +89,11 @@ def della_pagina(bottone: str, esito: str, prima: list[str], dopo: list[str], el
     lamenti = [r for r in dette if si_lamenta(r)]
     if any(accettato(r) for r in dette) and not (restano and lamenti):
         return "", []
+    ancora = [r for r in gia_dette if r in dopo and r not in dette]   # e' ancora scritto li': «il codice deve avere 8 cifre» non era piu' una riga nuova, e Jack non lo rileggeva (25/12/2026)
     if lamenti and (restano or not nuove or len(lamenti) * 2 >= len(nuove)):
-        return "no", dette
+        return "no", dette + ancora
     if restano and (vecchi := [r for r in dopo if len(r) < 200 and any(_NEGA.search(_frase(r, m.start())) for m in _ACCETTATO.finditer(r))]):
-        return "no", vecchi   # premuto un'altra volta senza correggere: la pagina dice ancora la stessa cosa
+        return "no", vecchi + [r for r in ancora if r not in vecchi]   # premuto un'altra volta senza correggere: la pagina dice ancora la stessa cosa
     return ("forse", dette) if restano >= 2 else ("", [])
 
 
@@ -103,11 +107,18 @@ def _taglia(dette: list[str]) -> str:
     return "\n".join(fuori)
 
 
-def racconta(come: str, bottone: str, dette: list[str], esito: str) -> str:
-    """Quello che ha risposto la pagina, davanti a tutto il resto."""
+def racconta(come: str, bottone: str, dette: list[str], esito: str, elenco: dict | None = None, mano=1) -> str:
+    """Quello che ha risposto la pagina, davanti a tutto il resto. Dove si capisce come lo vuole, il valore giusto e' gia' nella chiamata."""
     if come == "no":
-        return (f"NON ACCETTATO: hai premuto «{bottone[:60]}», ma la pagina non l'ha preso. Dice:\n{_taglia(dette)}\nCorreggi i campi di cui parla (tutti insieme: pc_passi con dove = browser, uno «scrivi» per campo, con "
-                f"«sostituisci») e premi di nuovo «{bottone[:60]}». Finche' non c'e' una conferma non e' fatto: non dirlo.\n{esito}")
+        da_fare, conti = come_la_vuole.correzioni(dette, elenco or {})
+        if da_fare:
+            passi = [{"fai": "scrivi", **d, "sostituisci": True} for d in da_fare] + [{"fai": "clicca", "nome": bottone[:60]}]
+            come_si_fa = ("Scritti come li vuole la pagina, contati dall'app: " + ", ".join(f"«{d['testo']}» in «{d['nome'][:50]}»" for d in da_fare) + (". Da correggere a mano: " + "; ".join(conti) if conti else "")
+                          + ". Gli altri dati lasciali come li ha detti l'utente. La chiamata pronta: pc_passi " + json.dumps({"dove": "browser", "mano": mano, "passi": passi}, ensure_ascii=False) + ".")
+        else:
+            come_si_fa = ("Correggi solo i campi di cui parla (tutti insieme: pc_passi con dove = browser, uno «scrivi» per campo, con "
+                          f"«sostituisci») e premi di nuovo «{bottone[:60]}»" + (f" ({'; '.join(conti)})" if conti else "") + ". Gli altri lasciali come li ha detti l'utente.")
+        return f"NON ACCETTATO: hai premuto «{bottone[:60]}», ma la pagina non l'ha preso. Dice:\n{_taglia(dette)}\n{come_si_fa} Finche' non c'e' una conferma non e' fatto: non dirlo.\n{esito}"
     return (f"PREMUTO «{bottone[:60]}», MA NON SI VEDE UNA CONFERMA: il modulo e' ancora li', coi campi pieni." + (f" Nella pagina adesso c'e' scritto:\n{_taglia(dette)}" if dette else " Nella pagina non e' cambiato niente.")
             + f"\nGuarda che cosa manca (pc_browser_leggi) prima di dire che e' fatto; se non c'e' una conferma, dillo.\n{esito}")
 
@@ -164,12 +175,18 @@ def segna_modulo(stato: dict, nome: str, a: dict, esito: str) -> None:
     """Dopo ogni gesto nel browser di Jack: che cosa ha messo in un modulo, finche' non lo manda."""
     if not nome.startswith("pc_browser_") or esito.startswith(_NON_ANDATA):
         return
-    tutti, mano = stato.setdefault("moduli_a_meta", {}), str(a.get("mano") or 1)
+    tutti, mano, intatte = stato.setdefault("moduli_a_meta", {}), str(a.get("mano") or 1), stato.setdefault("pagine_intatte", {})
     if nome in ("pc_browser_apri", "pc_browser_chiudi") or "adesso sei su «" in esito[:1200]:
         tutti.pop(mano, None)
+        (stato.get("scritto_nei_campi") or {}).pop(mano, None)
+        intatte[mano] = True
         return
     elenco = elenco_visto._elenco(stato, nome, a)
+    if nome in ("pc_browser_clicca", "pc_browser_scrivi", "pc_browser_tasti"):
+        intatte[mano] = False
     _n, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, nome == "pc_browser_scrivi")
+    if nome == "pc_browser_scrivi" and suo and a.get("testo"):
+        stato.setdefault("scritto_nei_campi", {}).setdefault(mano, {})[suo] = str(a["testo"])[:20_000]   # nell'elenco i testi lunghi sono tagliati
     if nome == "pc_browser_clicca" and finale(a.get("nome")) or a.get("invio"):
         tutti.pop(mano, None)
     elif (nome == "pc_browser_scrivi" and tipo in (*_CAMPI, "menu a tendina") or nome == "pc_browser_clicca" and tipo in _SI_SCEGLIE) and suo and not _e_un_filtro(suo) and (bottone := _bottone_finale(elenco)):
@@ -185,10 +202,109 @@ def lascia_il_modulo(stato: dict, nome: str, a: dict) -> str:
         return ""
     if nome == "pc_browser_clicca":
         elenco = elenco_visto._elenco(stato, nome, a)
-        tipo = elenco_visto._di_chi(elenco, a, False)[1]
-        if tipo not in ("link", "") or finale(a.get("nome")) or not str(a.get("nome") or "").strip():
+        tipo, detto = elenco_visto._di_chi(elenco, a, False)[1], pc_pagina.corto(elenco_visto._senza_tipo(a.get("nome")))
+        if tipo not in ("link", "") or finale(a.get("nome")) or not detto:
+            return ""
+        if not tipo and any(v[0] != "link" and detto in pc_pagina.corto(v[1]) for v in elenco.values()):   # «area di testo: Note», che li' si chiama «Note (facoltative)»: non porta via da nessuna parte
             return ""
     stato["moduli_a_meta"].pop(mano, None)   # la seconda volta va: l'ha voluto lui
     messi = ", ".join(f"«{v}» in «{n[:50]}»" for n, v in list(modulo["messi"].items())[-6:] if n)
     return (f"{NON_VIA} In questa pagina hai messo {messi or 'dei dati'}, e «{modulo['bottone'][:60]}» non l'hai premuto: andando via si perde tutto. Premi prima «{modulo['bottone'][:60]}»; se invece quello che hai "
             "messo non serve piu', rifai questa stessa chiamata: questa volta parte.")
+
+
+# ---- «Salva», e non e' cambiato niente
+
+_SALVA = re.compile(r"(?i)^(?:salva|aggiorna|applica|conferma (?:le )?modific|registra (?:le )?modific|save|update|apply|speicher|[aä]nderungen? (?:speicher|übernehm)|aktualisier|enregistr|mettre [aà] jour|modifier|guard|actualiz|gravar|atualiz)")
+SENZA_CAMBIARE = "NON PREMUTO:"
+
+
+def salva_senza_cambiare(stato: dict, nome: str, a: dict) -> str:
+    """«Salva il biglietto» premuto in una pagina appena aperta, col testo vecchio ancora dentro (25/12/2026: salvato com'era, e detto cambiato). "" = si preme. Una volta sola."""
+    mano, bottone = str(a.get("mano") or 1), pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
+    if nome != "pc_browser_clicca" or not (stato.get("pagine_intatte") or {}).get(mano) or not _SALVA.match(bottone):
+        return ""
+    elenco = elenco_visto._elenco(stato, nome, a)
+    campi = [(n, v) for n, v in elenco.items() if v[0] in (*_CAMPI, "menu a tendina") and v[1] and not _e_un_filtro(v[1])]
+    if not campi or not any(v[0] == "pulsante" and pc_pagina.corto(v[1]) == pc_pagina.corto(bottone) for v in elenco.values()):
+        return ""
+    stato["pagine_intatte"][mano] = False
+    dentro = "; ".join(f"«{v[1][:50]}» " + (f"contiene ancora «{v[2][:60]}»" if v[2] else "e' vuoto") for _n, v in campi[:6])
+    return (f"{SENZA_CAMBIARE} da quando questa pagina si e' aperta non ci hai cambiato niente, e «{bottone[:60]}» la salverebbe com'era. {dentro}. Prima scrivi quello che ha chiesto l'utente (pc_browser_scrivi con numero, nome, testo e "
+            f"«sostituisci»: true), poi premi «{bottone[:60]}». Se qui non c'e' davvero niente da cambiare, rifai questa stessa chiamata: questa volta parte.")
+
+
+# ---- che cosa parte, e il «si'» dell'utente
+
+def da_mandare(stato: dict, elenco: dict, mano) -> dict:
+    """{campo: valore} di quello che c'e' nel modulo, come lo vede chi lo manda: i campi pieni, le voci scelte, le caselle con la spunta."""
+    scritti, fuori = (stato.get("scritto_nei_campi") or {}).get(str(mano or 1)) or {}, {}
+    for tipo, nome, dentro in elenco.values():
+        if not nome or _e_un_filtro(nome):
+            continue
+        if tipo in _CAMPI and dentro:
+            intero = scritti.get(nome) or ""
+            fuori[nome] = intero if " ".join(intero.split())[:50] == " ".join(dentro.split())[:50] else dentro
+        elif tipo == "menu a tendina" and dentro and not re.match(r"(?i)\W*(?:scegli|selezion|select|choose|w[aä]hl|bitte|choisi|s[eé]lect|elig|elij|escolh|--)", dentro):
+            fuori[nome] = dentro
+        elif tipo in ("casella", "scelta") and dentro in ("spuntata", "scelta"):
+            fuori[nome] = "✓"
+    return fuori
+
+
+def in_chiaro(modulo: dict) -> str:
+    """Il modulo da far vedere all'utente prima che parta, una riga per dato. "" = un campo solo: si mostra quello che c'e' scritto, come sempre."""
+    if len(modulo) < 2:
+        return ""
+    return "\n".join(f"✓ {n}" if v == "✓" else f"{n}: {v}" for n, v in list(modulo.items())[:40])
+
+
+def _nudo(v: str) -> str:
+    """Lo stesso dato scritto in un altro modo e' lo stesso dato: 333 5550118 e 3335550118, 55120 e 00055120, 9/1/2027 e 2027-01-09."""
+    v = " ".join(str(v or "").split())
+    if re.search(r"\d", v) and len(v) < 40 and (iso := date_campo.nel_campo("date", v)[0]) and re.search(r"\d{4}|[^\W\d_]{3}", v):
+        return iso
+    cifre = re.sub(r"\D", "", v)
+    return cifre.lstrip("0") if len(cifre) >= 3 and not re.search(r"[^\W\d_]", v) else re.sub(r"[\W_]+", "", pc_pagina.piano(v))
+
+
+def gia_confermato(stato: dict, mano, sito: str, bottone: str, modulo: dict, chiesto) -> bool:
+    """L'utente ha gia' detto si' a questo modulo, la pagina non l'ha preso, e da allora e' cambiato solo come sono scritti i dati, o si e' riempito un campo con parole sue."""
+    prima = (stato.get("moduli_confermati") or {}).get(str(mano or 1))
+    if not prima or not modulo or prima[:2] != (sito, pc_pagina.corto(bottone)):
+        return False
+    detto = re.sub(r"[\W_]+", "", pc_pagina.piano(chiesto if isinstance(chiesto, str) else ""))
+    return all(_nudo(prima[2][n]) == _nudo(v) if n in prima[2] else v != "✓" and len(_nudo(v)) >= 3 and _nudo(v) in detto for n, v in modulo.items())
+
+
+def in_fila(stato: dict, mano, bottone: str, modulo: dict) -> dict | None:
+    """Tante righe da mandare una dopo l'altra (pc_ognuno): l'utente le vede tutte insieme, e il «si'» vale per quelle, com'erano scritte. None = questo modulo non e' una di quelle righe, e si chiede come sempre."""
+    fila = stato.get("fila_da_mandare")
+    if not fila or not modulo or fila["mano"] != str(mano or 1) or fila["bottone"] != pc_pagina.corto(bottone):
+        return None
+    campi = {n for r in fila["righe"] for n in r}
+    if not any(all(_nudo(modulo.get(n, "")) == _nudo(r.get(n, "")) for n in campi) for r in fila["righe"]):
+        return None
+    altro = {n: v for n, v in modulo.items() if n not in campi}   # quello che nel modulo c'e' gia', uguale per tutte: si fa vedere, e se poi cambia si richiede
+    if fila["si"] is not None and fila["altro"] != altro:
+        return None
+    return {**fila, "altro": altro}
+
+
+def tutta_la_fila(fila: dict) -> str:
+    """Una riga per ognuna, com'e' scritta nel modulo."""
+    una = lambda r: " · ".join(f"✓ {n}" if v == "✓" else f"{n}: {' '.join(str(v).split())[:120]}" for n, v in {**r, **fila["altro"]}.items() if v)  # noqa: E731
+    return "\n".join(f"{i}. {una(r)}" for i, r in enumerate(fila["righe"], 1))
+
+
+def si_alla_fila(stato: dict, fila: dict) -> None:
+    stato["fila_da_mandare"].update(si=True, altro=fila["altro"])
+
+
+def segna_conferma(stato: dict, mano, sito: str, bottone: str, modulo: dict | None) -> None:
+    """Dopo il «si'» dell'utente; None = e' partito, e il prossimo si chiede da capo."""
+    tutti = stato.setdefault("moduli_confermati", {})
+    if modulo:
+        tutti[str(mano or 1)] = (sito, pc_pagina.corto(bottone), dict(modulo))
+    else:
+        tutti.pop(str(mano or 1), None)

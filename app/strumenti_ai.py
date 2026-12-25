@@ -909,6 +909,7 @@ TOOLS_SISTEMA = [
                 "nome_colonna": {"type": "string"}, "valori": {"type": "string", "description": "colonna: la formula («=Quantità*Prezzo»), o un elenco di valori, uno per riga"},
                 "al_contrario": {"type": "boolean", "description": "ordina: dal piu' grande, o dalla Z"},
                 "solo_vuote": {"type": "boolean", "description": "compila: true per non toccare le caselle dove c'e' gia' scritto qualcosa"},
+                "anche_doppie": {"type": "boolean", "description": "aggiungi: true se la riga c'e' gia' e l'utente la vuole due volte"},
                 "spiegazione": _SPIEGA}, ["file", "che"]),
     _strumento("pc_accendi", "Accende da lontano un PC dell'utente che e' spento: i PC fissi collegati col cavo di rete "
                "(nell'elenco dei PC: «si puo' accendere da lontano»). Il segnale lo manda un altro PC acceso nella stessa "

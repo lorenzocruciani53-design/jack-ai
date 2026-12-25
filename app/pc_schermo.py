@@ -1232,7 +1232,11 @@ def _via_gli_avvisi(nome: str, a: dict, testo: str) -> str:
         finally:
             cornice.muove(False)
         testa, elenco = testo.partition("\n\nAdesso")[0], dopo.partition("\n\n")[2]
-        if (ora := riscontro.ultimo_letto()) and c_e(e, ora):
+        ora = riscontro.ultimo_letto()
+        if e["t"] == "RadioButton" and any(x["n"] == e["n"] and avvisi.scelto(x) for x in (ora or {}).get("elementi") or []):   # «Non consentire» adesso e' scelto: resta li', e il giro dopo si preme «Conferma e continua»
+            testo = testa + ("\n\n" + elenco if elenco else "")
+            continue
+        if ora and c_e(e, ora):
             return testa + "\n\n" + elenco if elenco else testo
         testo = testa + (f" (Ai cookie ho risposto «{e['n'][:40]}».)" if biscotti else f" (Davanti c'era un avviso: l'ho tolto con «{e['n'][:40]}».)") + ("\n\n" + elenco if elenco else "")
     return testo

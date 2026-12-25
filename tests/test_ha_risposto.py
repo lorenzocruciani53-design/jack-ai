@@ -10,6 +10,7 @@ os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_A
 os.environ.setdefault("SECRET_KEY", "prova")
 
 import asyncio  # noqa: E402
+import json  # noqa: E402
 
 from app import ai_router as R, collegamento_pc, elenco_visto as V, fine_lavoro as F, ha_risposto as H, passi_pc, ragionamento  # noqa: E402
 
@@ -128,6 +129,149 @@ ver(r.startswith("MANDATO") and s.get("mandato_davvero"), "il modulo resta, ma s
 sito = Sito("va"); s = stato(sito); riempi(s)
 usa(s, "pc_browser_clicca", mano=1, nome="Invia la richiesta", manda_a="Ritiri")
 ver(s.get("mandato_davvero") and sito.inviate == 1 and not s.get("rifiutato"), "una pagina di conferma: come prima")
+
+# ---------------------------------------------------------------- come lo vuole la pagina, il «si'» una volta sola, e l'ultimo della fila (25/12/2026: sei conferme, sei rifiuti, e nove cifre invece di otto)
+chieste = []
+
+
+async def conferma(stato, pc, modo, invio, argomenti):
+    chieste.append(dict(invio))
+    return ""
+
+
+R._conferma_messaggio = conferma
+OTTO = "Il codice utenza deve avere 8 cifre. Se il tuo è più corto, aggiungi degli zeri davanti fino ad arrivare a 8: per esempio 1234 diventa 00001234."
+SOLE = "Il telefono va scritto con le sole cifre, senza spazi, punti o trattini."
+
+
+class Severo(Sito):
+    """Come il sito vero: finche' il codice non ha otto cifre e il telefono ha spazi, ripete le stesse righe."""
+
+    async def chiedi(self, utente, pc, azione, a=None, attesa=0, **_):
+        a = dict(a or {})
+        if azione == "browser_clicca" and a["nome"] == "Invia la richiesta" and (len(self.campi.get("Codice utenza", "")) != 8 or " " in self.campi.get("Telefono", "")):
+            self.passi.append((azione, a))
+            self.righe = [INTERO[0], SBAGLI[0], *([OTTO] if len(self.campi.get("Codice utenza", "")) != 8 else []), *([SOLE] if " " in self.campi.get("Telefono", "") else []), *INTERO[1:]]
+            return {"ok": True, "testo": self.elenco(" (CONTROLLO: comparsi «Home», «Nome e cognome» e altri 3.)")}
+        return await super().chiedi(utente, pc, azione, a, attesa)
+
+
+sito = Severo("va"); s = stato(sito); riempi(s)
+r = usa(s, "pc_passi", dove="browser", mano=1, passi=[{"fai": "clicca", "nome": "pulsante: Invia la richiesta"}])
+ver(r.startswith("FERMO AL GESTO 1") and "NON ACCETTATO" in r and passi_pc.DA_SOLO not in r, "«Invia» dentro una fila, ultimo gesto: si preme come da solo", r[:600])
+ver(len(chieste) == 1 and chieste[0]["a"] == "ritiri.test" and chieste[0]["testo"] == "Nome e cognome: Olga Marini\nCodice utenza: 55120\nTelefono: 333 5550118", "all'utente si mostra il sito e tutto quello che parte", chieste)
+pronta = json.loads(r[r.index("pc_passi {") + 9:r.index("}]}") + 3]) if "pc_passi {" in r else {}
+ver([(p["nome"], p.get("testo")) for p in pronta.get("passi", [])] == [("Codice utenza", "00055120"), ("Telefono", "3335550118"), ("Invia la richiesta", None)], "la chiamata pronta: otto cifre contate dall'app, il telefono senza spazi, e di nuovo «Invia»", r[:1500])
+r = usa(s, "pc_browser_scrivi", mano=1, nome="Codice utenza", testo="000055120", sostituisci=True)
+r = usa(s, "pc_browser_clicca", mano=1, nome="Invia la richiesta")
+ver(OTTO in r and "«00055120» in «Codice utenza»" in r and len(chieste) == 1, "con nove cifre: la pagina lo dice ancora, e Jack lo rilegge; niente seconda conferma", (r[:900], len(chieste)))
+r = usa(s, "pc_passi", **pronta)
+ver("MANDATO" in r and sito.inviate == 1 and len(chieste) == 1 and s.get("mandato_davvero"), "con la chiamata pronta parte, e l'utente aveva gia' detto si'", (r[:600], len(chieste)))
+riempi(s)
+usa(s, "pc_browser_clicca", mano=1, nome="Invia la richiesta")
+ver(len(chieste) == 2, "partita quella, per un'altra si chiede di nuovo", len(chieste))
+r = usa(s, "pc_browser_scrivi", mano=1, nome="Nome e cognome", testo="Bruno Testa", sostituisci=True)
+ver(r.startswith("NON CAMBIATO") and "«Olga Marini», che e' quello che ha detto l'utente" in r and ragionamento.fallito("pc_browser_scrivi", r), "la pagina non accetta, e l'AI cambia il nome che ha detto l'utente: non si fa", r)
+sito.campi["Nome e cognome"] = "Bruno Testa"
+usa(s, "pc_browser_elementi", mano=1)
+usa(s, "pc_browser_clicca", mano=1, nome="Invia la richiesta")
+ver(len(chieste) == 3 and "Bruno Testa" in chieste[-1]["testo"], "cambiato il nome, che nessuno ha detto: la conferma si richiede", chieste[-1])
+sito = Severo("va"); s = stato(sito); riempi(s, {"Nome e cognome": "Olga Marini", "Codice utenza": "55120"})   # il telefono ancora vuoto
+n = len(chieste)
+usa(s, "pc_browser_clicca", mano=1, nome="Invia la richiesta")
+usa(s, "pc_browser_scrivi", mano=1, nome="Telefono", testo="3335550118")
+usa(s, "pc_browser_clicca", mano=1, nome="Invia la richiesta")
+ver(len(chieste) == n + 1, "il telefono che mancava, e l'ha detto l'utente: basta la conferma di prima", chieste[n:])
+
+
+# ---------------------------------------------------------------- tante righe da mandare: una conferma sola, con tutte dentro
+class Iscrizioni(Sito):
+    """Un modulo per ogni bambino: mandato, torna vuoto."""
+
+    async def chiedi(self, utente, pc, azione, a=None, attesa=0, **_):
+        a = dict(a or {})
+        if azione == "browser_clicca" and a["nome"] == "Invia la richiesta":
+            self.passi.append((azione, a))
+            self.inviate += 1
+            self.mandati.append(dict(self.campi))
+            self.campi, self.righe = {}, [f"Richiesta inviata: ne abbiamo ricevute {self.inviate}. Grazie!"]
+            return {"ok": True, "testo": self.elenco(" (CONTROLLO: comparsi nuovi elementi.)")}
+        return await super().chiedi(utente, pc, azione, a, attesa)
+
+
+TRE = [{"Nome e cognome": "Olga Marini", "Codice utenza": "00055120", "Telefono": "3335550118"}, {"Nome e cognome": "Bruno Testa", "Codice utenza": "00055121", "Telefono": "3335550119"},
+       {"Nome e cognome": "Ada Riva", "Codice utenza": "00055122", "Telefono": "3335550120"}]
+sito = Iscrizioni("va"); sito.mandati = []; s = stato(sito)
+s["user_message"] = s["chiesto"] = "Manda la richiesta per Olga Marini 00055120 3335550118, Bruno Testa 00055121 3335550119 e Ada Riva 00055122 3335550120"
+usa(s, "pc_browser_apri", url="https://ritiri.test/richiesta", mano=1)
+n = len(chieste)
+r = usa(s, "pc_ognuno", dove="browser", fai="compila", mano=1, righe=TRE, pulsante="Invia la richiesta")
+ver("REGISTRATE 3 RIGHE SU 3" in r and sito.inviate == 3 and [m["Nome e cognome"] for m in sito.mandati] == ["Olga Marini", "Bruno Testa", "Ada Riva"], "tre richieste, mandate tutte e tre", (r[:900], sito.inviate))
+ver(len(chieste) == n + 1 and chieste[-1]["a"] == "ritiri.test" and chieste[-1]["testo"].splitlines() == [f"{i}. " + " · ".join(f"{k}: {v}" for k, v in x.items()) for i, x in enumerate(TRE, 1)], "e una conferma sola, con tutte e tre in chiaro", chieste[n:])
+ver("fila_da_mandare" not in s, "finita la fila, il «si'» non vale piu'")
+riempi(s, TRE[0])
+usa(s, "pc_browser_clicca", mano=1, nome="Invia la richiesta")
+ver(len(chieste) == n + 2, "una uguale, chiesta dopo da sola: si chiede di nuovo", len(chieste) - n)
+fila = {"mano": "1", "bottone": "invia la richiesta", "righe": [dict(x) for x in TRE], "si": True, "altro": {}}
+from app import ha_risposto as H, pc_pagina  # noqa: E402
+fila["bottone"] = pc_pagina.corto("Invia la richiesta")
+ver(H.in_fila({"fila_da_mandare": fila}, 1, "Invia la richiesta", TRE[1]) and H.in_fila({"fila_da_mandare": fila}, 1, "Invia la richiesta", {**TRE[1], "Telefono": "333999"}) is None and H.in_fila({"fila_da_mandare": fila}, 1, "Invia la richiesta", {**TRE[1], "Note": "urgente"}) is None
+    and H.in_fila({"fila_da_mandare": fila}, 2, "Invia la richiesta", TRE[1]) is None and H.in_fila({"fila_da_mandare": fila}, 1, "Elimina", TRE[1]) is None and H.in_fila({}, 1, "Invia la richiesta", TRE[1]) is None,
+    "il «si'» vale solo per quelle righe, com'erano: un numero diverso, un campo in piu', un'altra pagina o un altro pulsante si richiedono")
+
+
+async def no(*a, **k):
+    return "L'utente NON vuole che tu mandi questo messaggio: non mandarlo e non riprovare."
+R._conferma_messaggio = no
+sito = Severo("va"); s = stato(sito); riempi(s)
+r = usa(s, "pc_passi", dove="browser", mano=1, passi=[{"fai": "clicca", "nome": "Invia la richiesta"}])
+ver("NON vuole" in r and sito.inviate == 0 and not any(p[0] == "browser_clicca" for p in sito.passi), "se dice di no non si preme niente", r[:300])
+R._conferma_messaggio = si
+s = {"pc_id": "p1"}
+s["scritto_nei_campi"] = {"1": {"Messaggio": "Buongiorno, " + "vorrei un preventivo per il tetto. " * 5}}
+m = H.da_mandare(s, {1: ("campo di testo", "Nome", "Olga"), 2: ("area di testo", "Messaggio", ("Buongiorno, " + "vorrei un preventivo per il tetto. " * 5)[:58] + "…"), 3: ("casella", "Privacy", "spuntata"), 4: ("casella", "Offerte", "non spuntata"),
+                     5: ("menu a tendina", "Giorno", "Scegli il giorno"), 6: ("campo di testo", "Cerca nel sito", "tetti"), 7: ("menu a tendina", "Provincia", "Latina")}, 1)
+ver(m == {"Nome": "Olga", "Messaggio": s["scritto_nei_campi"]["1"]["Messaggio"], "Privacy": "✓", "Provincia": "Latina"}, "che cosa parte: il messaggio intero, le voci scelte, le caselle con la spunta; la ricerca e «Scegli il giorno» no", m)
+
+# ---------------------------------------------------------------- «Salva», e non e' cambiato niente
+ORDINE = ("Browser di Jack, mano 1: «Ordine P-2318» (https://petali.test/ordine){}. Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: Home\n2. area di testo: Testo del biglietto (contiene «{}»)\n3. pulsante: Salva il biglietto\n"
+          "4. pulsante: Invia un messaggio al fiorista\n5. campo di testo: Cerca nel sito")
+METTI = "nel bigliettino metti Buon compleanno Pina invece di Auguri Pina. il resto lascialo così"
+
+
+class Petali:
+    def __init__(self):
+        self.testo, self.salvati = "Auguri Pina", []
+
+    async def chiedi(self, utente, pc, azione, a=None, attesa=0, **_):
+        a = dict(a or {})
+        if azione == "browser_scrivi":
+            self.testo = a["testo"] if a.get("sostituisci") else self.testo + a["testo"]
+        if azione == "browser_clicca" and a["nome"] == "Salva il biglietto":
+            self.salvati.append(self.testo)
+        if azione == "browser_leggi":
+            return {"ok": True, "testo": "Mano 1: «Ordine»\nOrdine P-2318"}
+        return {"ok": True, "testo": ORDINE.format(" (CONTROLLO: adesso sei su «Ordine P-2318» (https://petali.test/ordine).)" if azione in ("browser_apri",) else "", self.testo)}
+
+
+sito = Petali(); s = stato(sito, METTI)
+r = usa(s, "pc_browser_apri", url="https://petali.test/ordine", mano=1)
+ver('pc_browser_scrivi {"mano": 1, "numero": 2, "nome": "Testo del biglietto", "testo": "Buon compleanno Pina", "sostituisci": true}' in r, "davanti c'e' il testo da cambiare: la chiamata pronta", r[-500:])
+r = usa(s, "pc_browser_clicca", mano=1, nome="Salva il biglietto")
+ver(r.startswith(H.SENZA_CAMBIARE) and "contiene ancora «Auguri Pina»" in r and not sito.salvati and ragionamento.fallito("pc_browser_clicca", r), "«Salva» col testo vecchio dentro: non si preme", r)
+usa(s, "pc_browser_scrivi", mano=1, numero=2, nome="Testo del biglietto", testo="Buon compleanno Pina", sostituisci=True)
+usa(s, "pc_browser_clicca", mano=1, nome="Salva il biglietto")
+ver(sito.salvati == ["Buon compleanno Pina"], "scritto quello nuovo, si salva", sito.salvati)
+sito = Petali(); s = stato(sito, METTI)
+usa(s, "pc_browser_apri", url="https://petali.test/ordine", mano=1)
+usa(s, "pc_browser_clicca", mano=1, nome="Salva il biglietto"), usa(s, "pc_browser_clicca", mano=1, nome="Salva il biglietto")
+ver(sito.salvati == ["Auguri Pina"], "la seconda volta parte: forse non c'era niente da cambiare", sito.salvati)
+s = stato(Petali(), METTI)
+usa(s, "pc_browser_apri", url="https://petali.test/ordine", mano=1)
+ver(not usa(s, "pc_browser_clicca", mano=1, nome="Invia un messaggio al fiorista").startswith(H.SENZA_CAMBIARE), "un pulsante che non salva si preme subito")
+s = stato(Petali(), METTI)
+usa(s, "pc_browser_apri", url="https://petali.test/ordine", mano=1), usa(s, "pc_browser_scrivi", mano=1, numero=2, nome="Testo del biglietto", testo="x", sostituisci=True)
+ver(not usa(s, "pc_browser_clicca", mano=1, nome="area di testo: biglietto").startswith(H.NON_VIA), "«area di testo: biglietto», che li' si chiama «Testo del biglietto»: non e' un link che porta via")
 
 # ---------------------------------------------------------------- il modulo riempito e lasciato li'
 sito = Sito("va"); s = stato(sito); riempi(s, {"Telefono": "333 5550118"})

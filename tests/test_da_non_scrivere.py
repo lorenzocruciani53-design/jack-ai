@@ -90,7 +90,7 @@ ver(arrivate and arrivate[-1]["testo"].endswith("Cordiali saluti") and "[Nome az
 r = usa({"azione": "rinomina", "cartella": "Desktop/Curriculum", "file": ["documento.pdf"], "nomi": ["Walter Pozzo.pdf"]}, chiesto=CV["chiesto"], user_message=CV["chiesto"], letti_pc=CV["letti_pc"])
 ver(arrivate and arrivate[-1]["nomi"] == ["Walter Pozzi.pdf"] and "«Pozzi», non «Pozzo»" in r, "e il cognome giusto", (arrivate, r))
 r = usa({"azione": "cambia_testo", "file": "discorso 4.txt", "cerca": QUATTRO[1], "testo": "\n\n".join(TRE[1:])}, chiesto=s["chiesto"], user_message=s["chiesto"], letti_pc=s["letti_pc"])
-ver(r.startswith("NON CAMBIATO") and not arrivate, "e il discorso non viene doppio", (arrivate, r))
+ver(r.startswith("NON CAMBIATO") and not [x for x in arrivate if x["azione"] != "leggi"], "e il discorso non viene doppio", (arrivate, r))   # se il file si legge il pezzo lo aggiunge l'app: test_pezzo_che_manca
 
 t0 = time.time()
 for lungo in ("[nome " * 5000, "Aa Bb " * 9000, "a\n" * 20000, "Walter Pozzo " * 3000, "[" * 9000):

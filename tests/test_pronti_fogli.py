@@ -216,6 +216,14 @@ g = griglia(gita)
 ver(g[1][1] == "333 5550311" and g[2][1] == "333 5550301" and r.startswith("NON HO FATTO UN FILE NUOVO"), "anche se scrive la tabella come testo dentro all'.xlsx", (r, g))
 ver(P.al_suo_posto("Fammi un nuovo foglio Excel con nome e telefono presi da elenco gita.xlsx", nuovo["fogli"], s["fogli_visti"]) is None, "un foglio nuovo chiesto davvero resta un foglio nuovo")
 
+ver(P.pronte("Guarda nel programma del noleggio biciclette chi ha la numero 7", {"Documenti/ordine dicembre.xlsx": GITA}) == "" and P.pronte("Dimmi che cosa manca dell'ordine", {"Documenti/ordine dicembre.xlsx": GITA})
+    and P.pronte("Compila la colonna Arrivati", {"Documenti/ordine dicembre.xlsx": GITA}), "una tappa che col foglio non c'entra non comincia dal foglio")
+# un caffe' uguale a quello di prima: se dice «un altro», e' un altro (25/12/2026)
+for detta, vuole in (("Segna un altro caffè in cassa.xlsx", True), ("Aggiungi di nuovo la riga del pane in cassa.xlsx", True), ("Add one more coffee to cassa.xlsx", True), ("Aggiungi a cassa.xlsx il caffè di oggi, 1,20", False), ("Compila la colonna Arrivati", False),
+                    ("Me l'hanno consegnato in tre volte. Compila la colonna Arrivati", False), ("Sul desktop c'è un'altra cartella. Aggiungi a cassa.xlsx il pane, 3,50", False), ("Segna due volte il pane in cassa.xlsx", True)):
+    ver(P.di_nuovo(detta) is vuole, f"«{detta}»: {'la vuole due volte' if vuole else 'una volta'}")
+ver(P.per_il_pc({"file": "Desktop/cassa.xlsx", "che": "aggiungi", "righe": [{"Che cosa": "Caffè"}], "anche_doppie": "true"}).get("anche_doppie") is True, "e quel permesso arriva al PC")
+
 # un Jack di prima, un file che non e' un Excel
 r = usa(stato("Ordina listino.xlsx per prezzo", "18"), file="Desktop/listino.xlsx", che="ordina", colonna="Prezzo")
 ver(r.startswith("Errore: Jack su PC1 e' una versione vecchia"), "un Jack di prima non lo sa fare: si dice", r)
