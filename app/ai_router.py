@@ -6482,9 +6482,13 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         if fuori:
             a["programma"] = fuori
         attesa = 3 * 3600  # la qualita' puo' cambiare a meta' (fino a «massima»): il PC risponde quando ha finito
-        in_quale = f"Disegno in {fuori}" if fuori else "Ricopio in Paint" if dove_disegnare.windows(pc.get("sistema")) else "Disegno"
-        _evento("stato", f"{in_quale} alla massima qualità: ci vuole anche mezz'ora, non toccare il mouse…"
-                if a["dettaglio"] == "massimo" else f"{in_quale}: qualche minuto, non toccare il mouse…")
+        massima = a["dettaglio"] == "massimo"   # frasi intere: a pezzi non si traducono (lingua.js le riconosce dal modello)
+        if fuori:
+            _evento("stato", f"Disegno in {fuori} alla massima qualità: ci vuole anche mezz'ora, non toccare il mouse…" if massima else f"Disegno in {fuori}: qualche minuto, non toccare il mouse…")
+        elif dove_disegnare.windows(pc.get("sistema")):
+            _evento("stato", "Ricopio in Paint alla massima qualità: ci vuole anche mezz'ora, non toccare il mouse…" if massima else "Ricopio in Paint: qualche minuto, non toccare il mouse…")
+        else:
+            _evento("stato", "Disegno alla massima qualità: ci vuole anche mezz'ora, non toccare il mouse…" if massima else "Disegno: qualche minuto, non toccare il mouse…")
     if nome == "pc_clicca_elemento":
         # Il modello copia spesso anche il tipo («voce di elenco: Babbo»): il nome vero e' quello dopo.
         a["nome"] = _TIPO_ELEMENTO.sub("", str(a.get("nome") or ""))

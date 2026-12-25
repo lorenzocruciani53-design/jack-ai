@@ -180,6 +180,13 @@ def _pezzi(s: str) -> list[str]:
     return [_pulita(s)]
 
 
+# I loro errori non arrivano mai sullo schermo: dicono al server perche' si chiude un filo, all'AI che cosa non va in un file o in una finestra (e lei lo racconta nella lingua di chi scrive).
+DICONO_ALL_AI = ("argini.py", "file_pc.py", "stampa.py", "converti.py", "cambia_parole.py", "parole_aperte.py", "disegno_a_forme.py",
+                 "foglio.py", "conti_foglio.py", "nel_foglio.py", "nel_documento.py", "pagine_pdf.py", "righe_intere.py", "stesso_aspetto.py",
+                 "date_web.py", "campi_data_mac.py", "campi_data_linux.py", "finestra_file_mac.py", "finestra_file_linux.py", "senza_mouse.py", "senza_mouse_mac.py", "senza_mouse_linux.py",
+                 "disegno_ovunque.py", "foglio_da_disegno.py")
+
+
 def frasi() -> list[str]:
     trovate: set[str] = set()
 
@@ -213,7 +220,7 @@ def frasi() -> list[str]:
     for s in re.findall(r'\bTroppoGrande\("([^"]+)"', (RADICE / "app/argini.py").read_text(encoding="utf-8")):
         aggiungi(s)
     for f in sorted((RADICE / "app").glob("*.py")):
-        if f.name in ("argini.py", "file_pc.py", "stampa.py", "converti.py", "cambia_parole.py", "parole_aperte.py", "disegno_a_forme.py"):  # i loro errori non arrivano mai sullo schermo: dicono al server perche' si chiude un filo, all'AI che cosa non va in un file
+        if f.name in DICONO_ALL_AI:
             continue
         for s in srv.findall(f.read_text(encoding="utf-8")):
             aggiungi(re.sub(r"\{[^{}]*\}", "{}", s))

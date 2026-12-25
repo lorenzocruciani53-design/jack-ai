@@ -953,7 +953,7 @@ _SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", 
 _COSE_SISTEMA = {"luminosita": "Luminosità", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria", "tema": "Tema", "sfondo": "Sfondo",
                  "schermo_si_spegne": "Spegnimento dello schermo", "pc_si_sospende": "Sospensione", "avvio": "Avvio automatico",
-                 "doppio_clic": "Doppio clic", "velocita_mouse": "Velocità del mouse", "grandezza_freccia": "Grandezza della freccia", "mano_mouse": "Pulsanti del mouse",
+                 "doppio_clic": "Velocità del doppio clic", "velocita_mouse": "Velocità del mouse", "grandezza_freccia": "Grandezza della freccia", "mano_mouse": "Pulsanti del mouse",
                  "estensioni_file": "Estensioni dei file", "file_nascosti": "File nascosti"}
 # Gli schermi che Jack sta usando adesso: utente -> chat -> {pc: come dire al PC di che chat si tratta}. A fine risposta o
 # con Stop il PC lo sa, e lo Stop di una chat non ferma le altre.
