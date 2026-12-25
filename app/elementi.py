@@ -608,6 +608,26 @@ def campo_col_cursore() -> dict | None:
         return None
 
 
+def testo_col_cursore(massimo: int = 20_000) -> str | None:
+    """Tutto quello che c'e' nel campo dove sta il cursore, coi suoi «a capo» (nell'elenco sono spazi). None = non si sa, o e' troppo lungo per dire come finisce."""
+    try:
+        if mac.altrove():
+            t = mac.testo_col_cursore(massimo)
+        else:
+            U, auto, u = _uia()
+            if occupati.occupato(int(u.GetForegroundWindow() or 0)):
+                return None
+            e = auto.GetFocusedElement()
+            if e.CurrentIsPassword or e.CurrentControlType not in (U.UIA_EditControlTypeId, U.UIA_DocumentControlTypeId):
+                return None
+            t = e.GetCurrentPropertyValue(U.UIA_ValueValuePropertyId)
+            if not (isinstance(t, str) and t):
+                t = e.GetCurrentPattern(U.UIA_TextPatternId).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(massimo)
+        return re.sub(r"\r\n?|[\x0b\u2028\u2029]", "\n", t) if isinstance(t, str) and len(t) < massimo else None
+    except Exception:  # noqa: BLE001 - il programma e' occupato, o non lo dice
+        return None
+
+
 def altro_campo(campo: dict, x: int, y: int) -> str:
     """Dopo il clic in un campo: il cursore e' rimasto in un ALTRO campo, che c'era gia'? Il suo nome; "" = no, o non si sa. Una tendina
     aperta si mangia il primo clic fuori, e quello che si scrive finirebbe li' dentro."""

@@ -331,6 +331,10 @@ def campo_col_cursore() -> dict | None:
     return linux_voci.campo_col_cursore(_quella_davanti())
 
 
+def testo_col_cursore(massimo: int) -> str | None:
+    return linux_voci.testo_col_cursore(_quella_davanti(), massimo)
+
+
 def voci_menu(massimo: int = 600, secondi: float = 2.5) -> list[dict]:
     try:
         return linux_voci.voci_menu(_quella_davanti(), massimo, secondi)

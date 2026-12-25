@@ -28,6 +28,7 @@ WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
 QUANTE, TEMPO = 6000, 4.0   # le piu' recenti: un cestino mai svuotato puo' averne decine di migliaia
 _CESTINI: list | None = None   # solo per le prove: le cartelle da guardare al posto di quelle vere
 _RADICE = "/"            # sui Mac il Finder scrive «Users/anna/Desktop/», senza la barra davanti
+_DEL_DISCO = re.compile(r"^(?:System/Volumes/Data/)+(?=.)")   # o «System/Volumes/Data/Users/anna/Desktop/»: da macOS 10.15 il disco e' in due pezzi, e per tutti quello e' «/Users/…» (25/12/2026)
 
 
 # ------------------------------------------------------------------ Windows
@@ -173,7 +174,7 @@ def _voci_mac(cestino: Path, fine: float) -> tuple[list[dict], bool]:
             return fuori, True
         detto, st = posti.get(unicodedata.normalize("NFC", x.name)) or {}, x.stat(follow_symlinks=False)
         nome = detto.get("ptbN") or x.name
-        fuori.append({"n": nome, "p": Path(_RADICE + detto["ptbL"].strip("/")) / nome if detto.get("ptbL") else None, "qui": Path(x.path), "nota": None, "t": st.st_ctime, "b": st.st_size, "d": x.is_dir(follow_symlinks=False)})
+        fuori.append({"n": nome, "p": Path(_RADICE + _DEL_DISCO.sub("", detto["ptbL"].strip("/"))) / nome if detto.get("ptbL") else None, "qui": Path(x.path), "nota": None, "t": st.st_ctime, "b": st.st_size, "d": x.is_dir(follow_symlinks=False)})
     return fuori, False
 
 

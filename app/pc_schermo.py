@@ -1380,8 +1380,9 @@ def scrivi_testo(a: dict) -> str:
         testo, dove = _percorso_vero(testo, a)   # la finestra «Salva con nome» si apre col cursore gia' li'
     if testo and not sostituisci and (nel_nome or pc_guardia.da_capo(davanti)):  # nel nome del file ce n'e' gia' uno proposto
         sostituisci, a = True, {**a, "sostituisci": True}
-    if testo and campo and not sostituisci and _in_mezzo_al_testo(campo) and (tastiera.vera(pg) or mac.altrove()):
-        _in_fondo(pg)
+    seguito, _INTERROTTO["adesso"] = _INTERROTTO["adesso"], False   # il resto di una scritta fermata a meta' va attaccato
+    if testo and campo and not sostituisci and _pieno(campo) and (tastiera.vera(pg) or mac.altrove()):
+        testo = _si_aggiunge(pg, campo, testo, seguito)
     pc_guardia.scrivi(davanti, testo, a)
     gia_uguale = invio and testo.rstrip().endswith("=") and _calcolatrice(davanti)
     if gia_uguale:  # l'«=» ha gia' fatto il conto: con l'Invio lo rifa' sul risultato (347*28= e Invio dava 272.048)
@@ -1415,9 +1416,11 @@ def scrivi_testo(a: dict) -> str:
                 if mano.toccato():  # ha preso il mouse o la tastiera mentre scrivevo
                     mano.aspetta()
                     mano.mio()
+                    _INTERROTTO["adesso"] = i + pezzo < len(testo)
                     return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + pezzo]}». "
                             "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
                 if posto.altra_finestra(davanti):  # comparsa da sola: il resto finirebbe li' dentro
+                    _INTERROTTO["adesso"] = i + pezzo < len(testo)
                     return (f"PAUSA: mentre scrivevi e' comparsa davanti un'altra finestra. Hai scritto solo «{testo[:i + pezzo]}». "
                             "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
         else:  # piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
@@ -1439,6 +1442,27 @@ def scrivi_testo(a: dict) -> str:
     return esito + (_nel_campo(campo or visto, testo, sostituisci) if (campo or visto) and testo and not invio else "")
 
 
+_INTERROTTO = {"adesso": False}
+
+
+def _pieno(campo: dict) -> bool:
+    return campo["t"] in ("Edit", "Document") and not campo.get("img") and not campo.get("data") and bool(re.search(r"\w", str(campo.get("v") or "")))
+
+
+def _si_aggiunge(pg, campo: dict, testo: str, seguito: bool = False) -> str:
+    """In un campo che ha gia' qualcosa: porta il cursore in fondo (o in cima, se sotto c'e' solo la firma) e ritorna il testo staccato da quello che c'era."""
+    from . import elementi
+    c_e, (_x0, y0, _x1, y1) = elementi.testo_col_cursore(), campo.get("z") or (0, 0, 0, 0)
+    if c_e is not None and pc_pagina.sotto_c_e_la_firma(c_e):
+        _in_fondo(pg, True)
+        return testo if c_e[:1] == "\n" else testo.rstrip() + "\n\n"
+    piu_righe = campo["t"] == "Document" or "\n" in (c_e or "").strip() or y1 - y0 > 45
+    nuovo = testo if seguito else pc_pagina.staccato(testo, c_e if c_e is not None else str(campo["v"]), piu_righe and not parole_pc.MESSAGGIO.search(str(campo.get("n") or "")))
+    if nuovo != testo or _in_mezzo_al_testo(campo):
+        _in_fondo(pg)
+    return nuovo
+
+
 def _in_mezzo_al_testo(campo: dict) -> bool:
     """Il clic nel centro del campo e' caduto dentro a quello che c'era gia': un'aggiunta finirebbe in mezzo a una frase («Cliente dal prefe2019», 25/12/2026). Con un testo corto in un
     campo largo il cursore va gia' in fondo da solo."""
@@ -1446,10 +1470,12 @@ def _in_mezzo_al_testo(campo: dict) -> bool:
     return campo["t"] in ("Edit", "Document") and not campo.get("img") and not campo.get("data") and x1 > x0 and bool(re.search(r"\w", v)) and (y1 - y0 > 45 or len(v) * 5 >= (x1 - x0) / 2)
 
 
-def _in_fondo(pg) -> None:
-    """Il cursore alla fine del testo, in un campo di una riga o di tante."""
+def _in_fondo(pg, incima: bool = False) -> None:
+    """Il cursore alla fine del testo, in un campo di una riga o di tante. «incima»: in una mail che ha gia' sotto la firma, o il messaggio a cui si risponde."""
     if mac.SU_MAC:
-        pg.hotkey("ctrl", "down")   # diventa cmd+freccia giu'
+        pg.hotkey("ctrl", "up" if incima else "down")   # diventa cmd+freccia
+    elif incima:
+        pg.hotkey("ctrl", "home")
     else:
         pg.hotkey("ctrl", "end")
         pg.press("end")   # i campi di una riga di certi programmi (Qt) conoscono solo questo
@@ -1561,6 +1587,10 @@ def _nel_campo(campo: dict, testo: str, al_posto: bool = False) -> str:
         return f"\n(ATTENZIONE: in «{campo['n'][:40]}» c'era gia' «{str(campo['v'])[:60]}», e adesso c'e' scritto tutto attaccato «{ora[0]['v'][:80]}». Se volevi cambiarlo, riscrivilo con «sostituisci».)"
     if not voluto or not ora or any(voluto in solo(e["v"]) or solo(e["v"]) in solo(testo) for e in ora):
         return ""
+    if not al_posto and max(len(e["v"]) for e in ora) >= 290:   # di un testo lungo nell'elenco c'e' solo l'inizio: quello aggiunto sta in fondo
+        from . import elementi
+        if (tutto := elementi.testo_col_cursore()) is None or voluto in solo(tutto):
+            return ""
     vicino = min(ora, key=lambda e: abs(e["x"] - campo["x"]) + abs(e["y"] - campo["y"]))
     return f"\n(ATTENZIONE: il campo «{campo['n'][:40]}» adesso contiene «{vicino['v'][:80]}», non quello che hai scritto.)"
 

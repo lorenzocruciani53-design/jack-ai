@@ -1940,7 +1940,7 @@ def _scrivi(m: dict, a: dict) -> dict:
         return campo, (qui or {}).get("sessione") or m["sessione"]
 
     def gesto() -> dict:
-        nonlocal dove
+        nonlocal dove, testo
         if info.get("scelta"):
             r = _js(m, chiama("scegli", int(e["i"]), testo), 10, dove) or {}
             if not r.get("ok"):
@@ -1967,13 +1967,18 @@ def _scrivi(m: dict, a: dict) -> dict:
             messo = _js(m, chiama("imposta", valore), 10, dove)
             return {"note": [f"il campo ora contiene «{messo}»" + (f" ({detto})" if detto else "")] if messo else [], "niente": "" if messo else
                     "il campo non ha preso quel valore (forse e' fuori dai limiti permessi)"}
-        prima = str(campo.get("v") or "")
+        prima, sopra = str(campo.get("v") or ""), False
         if a.get("sostituisci"):
             _js(m, chiama("seleziona"), 10, dove)
             if not testo:
                 _tasto(m, "canc", sessione)
         elif e and prima:
-            if not _js(m, chiama("infondo"), 10, dove):
+            riquadro, nome_suo = campo.get("t") == "area di testo", str(campo.get("n") or "")
+            if sopra := riquadro and pc_pagina.sotto_c_e_la_firma(prima):
+                testo = testo if prima[:1] in "\r\n" else testo.rstrip() + "\n\n"
+            else:
+                testo = pc_pagina.staccato(testo, str(campo.get("coda") or ""), riquadro and not parole_pc.MESSAGGIO.search(nome_suo))
+            if not _js(m, chiama("infondo", sopra), 10, dove):
                 _tasto(m, "fine", sessione)  # i campi per le mail e i numeri: il cursore si sposta solo coi tasti
         if testo:
             _cdp("Input.insertText", {"text": testo}, sessione)
@@ -1993,6 +1998,8 @@ def _scrivi(m: dict, a: dict) -> dict:
                             "ATTENZIONE: il campo e' rimasto vuoto")
             else:
                 note.append(f"il campo contiene «{pieno[:80]}»" if pieno else "il campo e' vuoto")
+                if sopra:
+                    note.append("l'ho scritto in cima: sotto c'erano gia' la firma o il messaggio a cui si risponde, e sono rimasti")
             if dopo.get("errore") and not a.get("invio"):
                 note.append(f"il campo dice «{dopo['errore']}»")
         if a.get("invio"):

@@ -465,5 +465,25 @@ ver(pc_browser._numera(mia, pagina_(*rifatto), rifatto) == [1, 2, 4, 3], "il sit
 ver(pc_browser._mostrati(mia)[2]["i"] == 8 and pc_browser._mostrati(mia)[3]["n"] == "Salva", "e il numero porta alla cosa di adesso, non a quella sparita")
 ver(pc_browser._numera(mia, pagina_(tre_, url="https://x.example/altra"), [tre_]) == [1], "in un'altra pagina si ricomincia da 1")
 
+# --- una mail nuova ha gia' la firma in fondo, una risposta ha sotto il messaggio di prima: si scrive sopra (25/12/2026)
+for nome, c_e in (("la firma di una mail nuova", "\n\n-- \nPiero Serra"), ("la firma senza trattini", "\r\n\r\nPiero Serra\r\nUfficio acquisti\r\nTel. 06 555"), ("senza la riga vuota", "-- \nPiero Serra"),
+                  ("la risposta", "\n\nIl giorno 24 dic 2026 alle 10:00 Marta <m@x.example> ha scritto:\n> A che ora?\n" + "> riga\n" * 60), ("la risposta di Outlook", "\n\n\n" + "_" * 32 + "\nDa: Marta\nOggetto: cena\n" + "testo " * 300),
+                  ("dal telefono", "\n\nInviato da iPhone"), ("in inglese", "On Thu, 24 Dec 2026 at 10:00, Marta wrote:\n> hi"), ("in tedesco", "\n\nAm 24.12.2026 um 10:00 schrieb Marta <m@x.example>:\n> hallo"),
+                  ("in francese", "Le jeu. 24 déc. 2026 à 10:00, Marta a écrit :\n> salut"), ("in spagnolo", "El jue, 24 dic 2026 a las 10:00, Marta escribió:\n> hola")):
+    ver(pc_pagina.sotto_c_e_la_firma(c_e), f"si scrive sopra: {nome}", c_e[:80])
+for nome, c_e in (("una nota", "Cliente dal 2019.\nPaga sempre a fine mese."), ("vuoto", ""), ("solo righe vuote", "\n\n"), ("una riga", "Ciao Marta"), ("una mail gia' scritta, con la firma", "Ciao Marta,\narrivo alle otto.\n\n-- \nPiero Serra"),
+                  ("un elenco", "- pane\n- latte"), ("un elenco coi trattini", "--pane\n--latte"), ("un testo lungo", "\n" + "Capitolo primo. " * 200), ("«Dal 2019»", "Dal 2019 cliente"), ("niente", None), ("un numero", 12)):
+    ver(not pc_pagina.sotto_c_e_la_firma(c_e), f"si aggiunge in fondo: {nome}", str(c_e)[:80])
+
+# --- quello che si aggiunge non si attacca all'ultima parola
+for testo, c_e, righe, voluto in (("uova", "pane\nlatte", True, "\nuova"), ("uova", "pane\nlatte\n", True, "uova"), (" mondo", "ciao", True, " mondo"), ("Maria", "Anna", False, " Maria"), ("Serra", "Piero ", False, "Serra"),
+                                  ("o il sabato", "chiamare la sera", True, " o il sabato"), ("O il sabato", "chiamare la sera.", True, "\nO il sabato"), (", detta Nina", "Anna", False, ", detta Nina"), ("4790", "TV-", False, "4790"),
+                                  ("corsi", "https://x.example/", False, "corsi"), ("22", "0773 5550", False, "22"), ("Vuole la fattura", "Cliente dal 2019.", False, " Vuole la fattura"), ("ciao", "", True, "ciao"), ("ciao", "  \n", True, "ciao"),
+                                  ("«Rossi»", "il signor", False, " «Rossi»"), ("luca@posta.example", "anna@posta.example", False, "luca@posta.example"), ("", "ciao", True, "")):
+    ver(pc_pagina.staccato(testo, c_e, righe) == voluto, f"«{c_e[-12:]}» + «{testo}»", pc_pagina.staccato(testo, c_e, righe))
+for c_e, si in (("Da: Roma\nA: Milano\nData: 3 maggio", False), ("From: Marta\nSent: ieri\nSubject: cena\ntesto", True), ("Il mio amico Paolo ha scritto: vengo", False), ("Il 24/12/2026 alle 10 Marta ha scritto: vengo", True),
+                ("Inviato da Roma il 3", False), ("Inviato da iPhone", True), ("from:marta", False)):
+    ver(pc_pagina.sotto_c_e_la_firma(c_e) == si, f"«{c_e[:30]}» {'e il messaggio di prima' if si else 'e un testo suo'}".replace("\n", " "))
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

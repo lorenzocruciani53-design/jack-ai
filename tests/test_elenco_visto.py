@@ -103,8 +103,8 @@ ver(t.startswith("Fatto") and [n for n, _a in fatte] == ["pc_clicca_elemento"], 
 
 # --- da solo
 i = lambda nome, a, st=None, dopo=None: V.intendi(st or con(), nome, a, dopo)  # noqa: E731
-ver(i("pc_browser_clicca", {"mano": 1, "numero": 10, "nome": "Note", "testo": "compleanno"}) == ("pc_browser_scrivi", {"mano": 1, "numero": 10, "nome": "Note", "testo": "compleanno", "sostituisci": True}),
-    "in un campo gia' pieno si mette questo, non lo si aggiunge in fondo")
+ver(i("pc_browser_clicca", {"mano": 1, "numero": 10, "nome": "Note", "testo": "compleanno"}) == ("pc_browser_scrivi", {"mano": 1, "numero": 10, "nome": "Note", "testo": "compleanno"}),
+    "nelle note gia' scritte si aggiunge, non si cancella quello che c'era")
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "Prenota", "testo": "Prenota"})[0] == "pc_browser_clicca", "«clicca Prenota, testo Prenota» e' un clic")
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}) == ("pc_browser_scrivi", {"mano": 1, "nome": "Persone", "testo": "4"}), "«clicca Persone, mi aspetto 4»: vuole il 4")
 r = i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}, dopo={"nome": "4"})
@@ -289,6 +289,27 @@ ver(V.dove_scrivere(sc(), "pc_clicca_elemento", {"nome": "Telefono"}) == {"nome"
 NOTE = "Finestra «Senza titolo - Blocco note»:\n1. area di testo: Editor di testo\n2. voce di menu: File"
 ver(V.tanti_campi(sc()) and not V.tanti_campi(sc(NOTE)) and not V.tanti_campi(sc(clic_nel_campo=("pc_clicca_elemento", "1", "nome"))) and not V.tanti_campi({}),
     "con piu' campi il nome conta; con uno solo, o appena cliccato, basta il cursore")
+
+
+# --- quello che c'e' gia' scritto non si perde, e quello che si aggiunge va in coda (25/12/2026)
+PIENA = ("Finestra «Cliente»:\n1. campo di testo: Nome (contiene «Anna»)\n2. campo di testo: Note (contiene «chiamare la sera»)\n3. area di testo: Descrizione (contiene «un testo lungo»)\n"
+         "4. campo di testo: Indirizzo (contiene «via Roma 12, 04016 Sabaudia»)\n5. campo di testo: Telefono (contiene «333 5550101»)\n6. pulsante: Salva")
+clic = lambda numero, testo, chiesto="metti a posto la scheda": V.intendi(con(PIENA, "schermo_elementi", {}, {"pc_id": "p1", "quaderno": ragionamento.Quaderno(chiesto), "messages": [], "user_message": chiesto}),  # noqa: E731
+                                                                           "pc_clicca_elemento", {"numero": numero, "testo": testo})
+for numero, testo, chiesto, via in ((2, "vuole la fattura", "metti a posto la scheda", False), (3, "vuole la fattura", "metti a posto la scheda", False), (4, "via Verdi 3, 04016 Sabaudia", "ha cambiato casa", True),
+                                    (5, "333 5550142", "ha cambiato numero", True), (1, "Maria", "al nome aggiungi Maria", False), (5, "333 5550142", "aggiungi il numero nuovo, 333 5550142", True), (1, "Annamaria", "si chiama Annamaria", True)):
+    r = clic(numero, testo, chiesto)
+    ver(r[0] == "pc_scrivi_testo" and bool(r[1].get("sostituisci")) == via, f"un clic con un testo, campo {numero}: {'al posto di quello che c e' if via else 'quello che c e resta'}", r)
+LISTA = "Finestra «spesa.txt - Blocco note»:\n1. area di testo: Editor di testo (contiene «pane latte»)\n2. scheda: spesa.txt (aperta)\n3. voce di menu: File"
+in_coda = lambda chiesto, a=None, t=LISTA, **k: V.dove_scrivere(con(t, "schermo_elementi", {}, {"pc_id": "p1", "quaderno": ragionamento.Quaderno(chiesto), "messages": [], "user_message": chiesto, **k}),  # noqa: E731
+                                                                 "pc_scrivi_testo", a or {"testo": "uova"})
+for chiesto in ("Aggiungi uova alla lista che ho aperto nel blocco note", "nella lista aperta aggiungi anche le uova", "add eggs to the list I have open", "Füge Eier hinzu"):
+    ver(in_coda(chiesto) == {"testo": "uova", "numero": 1, "nome": "Editor di testo"}, f"«{chiesto}»: nel testo aperto, che va in fondo", in_coda(chiesto))
+for chiesto in ("aggiungi uova in cima alla lista", "aggiungi uova qui", "aggiungi uova dopo latte", "add eggs here", "aggiungi uova sotto a pane", "scrivi uova", "cosa c'è nella lista?"):
+    ver(in_coda(chiesto) == {"testo": "uova"}, f"«{chiesto}»: il posto lo sceglie lui, o l'AI", in_coda(chiesto))
+ver(in_coda("aggiungi uova", t=LISTA.replace(" (contiene «pane latte»)", "")) == {"testo": "uova"} and in_coda("aggiungi uova", t=PIENA) == {"testo": "uova"}, "un foglio vuoto, o piu' campi: com'era")
+ver(in_coda("aggiungi uova e burro", testo_scritto="uova") == {"testo": "uova"} and in_coda("aggiungi uova", {"testo": "uova", "sostituisci": True}) == {"testo": "uova", "sostituisci": True}, "se ha gia' cominciato a scrivere va avanti da li'")
+ver(in_coda("aggiungi uova", t=LISTA.replace("Editor di testo", "(senza nome)")).get("numero") == 1, "un testo senza nome si trova col numero", in_coda("aggiungi uova", t=LISTA.replace("Editor di testo", "(senza nome)")))
 
 
 async def al_pc(versione, a, t=SCHEDA, **k):

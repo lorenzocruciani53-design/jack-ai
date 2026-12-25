@@ -549,11 +549,11 @@ ver(not S._in_mezzo_al_testo({"t": "Edit", "v": "1", "z": (170, 50, 470, 76)}), 
 ver(S._in_mezzo_al_testo({"t": "Edit", "v": "Cliente dal 2019", "z": (170, 50, 470, 176)}), "un riquadro di tante righe: sempre in fondo")
 ver(not S._in_mezzo_al_testo({"t": "Edit", "v": "  /  /    ", "z": (170, 50, 200, 76)}) and not S._in_mezzo_al_testo({"t": "Edit", "v": "", "z": (170, 50, 470, 176)}), "vuoto, o con la sola maschera di una data: resta dov'e'")
 ver(not S._in_mezzo_al_testo({"t": "ComboBox", "v": frase, "z": (170, 50, 470, 76)}) and not S._in_mezzo_al_testo({"t": "Edit", "v": frase}), "in una tendina no: «Fine» sceglierebbe l'ultima voce")
-for sul_mac, voluti in ((False, ["ctrl+end", "end"]), (True, ["ctrl+down"])):
+for sul_mac, incima, voluti in ((False, False, ["ctrl+end", "end"]), (True, False, ["ctrl+down"]), (False, True, ["ctrl+home"]), (True, True, ["ctrl+up"])):
     premuti = []
     with finto(S.mac, SU_MAC=sul_mac), finto(mano, mio=lambda: None):
-        S._in_fondo(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append))
-    ver(premuti == voluti, f"i tasti per andare in fondo {'sul Mac' if sul_mac else 'su Windows e Linux'}", premuti)
+        S._in_fondo(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append), incima)
+    ver(premuti == voluti, f"i tasti per andare {'in cima, sopra la firma,' if incima else 'in fondo'} {'sul Mac' if sul_mac else 'su Windows e Linux'}", premuti)
 ver(77 not in S._NON_DICE, "e non decide per tutta la finestra", S._NON_DICE)
 scrive_in(nome, [nome], 0)
 clic, attese = scrive_in(nome, [nome], 0)

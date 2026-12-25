@@ -1112,6 +1112,17 @@ def campo_col_cursore() -> dict | None:
     return {"t": tipo, "n": _nome(AS, el, ruolo, cose), "zona": (round(x), round(y), round(x + w), round(y + h))}
 
 
+def testo_col_cursore(massimo: int) -> str | None:
+    """Quello che c'e' scritto nel campo col cursore, com'e' (vedi elementi.testo_col_cursore)."""
+    AS = _ax()
+    app, _pid, _nome_app = _app_davanti(AS)
+    el = _attributo(AS, app, "AXFocusedUIElement")
+    if el is None or "AXSecureTextField" in (_testo(_attributo(AS, el, "AXRole")), _testo(_attributo(AS, el, "AXSubrole"))):
+        return None
+    t = _attributo(AS, el, "AXValue")
+    return str(t) if isinstance(t, str) else None
+
+
 def dai_il_cursore(campo: dict) -> bool:
     try:
         AS, el = _in_quel_punto(campo)

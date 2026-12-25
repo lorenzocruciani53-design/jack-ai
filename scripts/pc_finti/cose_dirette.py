@@ -500,6 +500,19 @@ def testo_aperto(P):
     if SU_WINDOWS or SU_MAC:
         copiato = _riga("powershell", "-NoProfile", "-Command", "Get-Clipboard") if SU_WINDOWS else _riga("pbpaste")
         ver(copiato == "la mia nota copiata", "quello che l'utente aveva copiato c'e' ancora", copiato[:200])
+    # Due righe in piu' in fondo, anche se il file finisce senza «a capo», e il cursore di un file appena aperto e' in cima
+    J("finestre", porta_davanti="invitati prova")
+    for in_piu in ("Ada Verdolini", "Ugo Verdolini"):
+        visto = str(J("guarda").get("testo"))
+        m = re.search(r"(?m)^(\d+)\. (?:area|campo) di testo: (.*?) ?\(contiene «Invitati", visto)
+        r = J("scrivi_testo", testo=in_piu, **({"numero": int(m[1]), "nome": "" if "senza nome" in m[2] else m[2]} if m else {}))
+    J("premi_tasti", tasti="ctrl+s")
+    for _ in range(30):
+        if "Ugo" in p.read_text(encoding="utf-8-sig", errors="replace"):
+            break
+        time.sleep(0.1)
+    ora = p.read_bytes().decode("utf-8-sig")
+    ver(ora.replace("\r\n", "\n").rstrip("\n") == voluto.replace("\r\n", "\n").rstrip("\n") + "\nAda Verdolini\nUgo Verdolini", "quello che si aggiunge va in fondo, ognuno sulla sua riga", (breve(r), ora[-120:], visto[:400]))
     r = J("scrivi_testo", finestra="invitati prova", al_posto_di="Bianchi", testo="Neri", salva=True)
     ver(not r["ok"] and "non c'e'" in str(r) and p.read_bytes().decode("utf-8-sig") == ora, "una parola che non c'e': lo dice e non tocca niente", breve(r))
     r = J("scrivi_testo", finestra="una finestra mai aperta", al_posto_di="Russo", testo="Neri")
@@ -537,6 +550,9 @@ def aggiunta(P):
     ver(_ultimo(f, "testo", prima + dopo) == prima + dopo, "e quello che aggiunge va in fondo", (breve(r), _ultimo(f, "testo", prima + dopo, 0.1)))
     r = J("scrivi_testo", nome="Nome", testo="Piero Serra", sostituisci=True)
     ver(_ultimo(f, "testo", "Piero Serra") == "Piero Serra", "e quando va sostituito resta solo quello nuovo", (breve(r), _ultimo(f, "testo", "Piero Serra", 0.1)))
+    r = J("clicca_elemento", nome="Email")
+    r = J("scrivi_testo", nome="Nome", testo="Verdolini")
+    ver(_ultimo(f, "testo", "Piero Serra Verdolini") == "Piero Serra Verdolini", "una parola in piu' non si attacca a quella di prima", (breve(r), _ultimo(f, "testo", "Piero Serra Verdolini", 0.1)))
     f.chiudi()
 
 

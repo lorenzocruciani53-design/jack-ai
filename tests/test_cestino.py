@@ -90,7 +90,8 @@ class Mac:
     @staticmethod
     def butta(p, quando=None, formato=2):
         nome = p.name if not (Mac.dove / p.name).exists() else f"{p.stem} {datetime.now():%H.%M.%S}-{len(Mac.scritti)}{p.suffix}"
-        Mac.scritti[nome] = (str(p.parent).replace("\\", "/").lstrip("/") + "/", p.name)
+        davanti = "System/Volumes/Data/" if len(Mac.scritti) % 2 else ""   # il Finder di oggi lo scrive cosi', e la prova coi percorsi semplici non se n'era accorta (25/12/2026)
+        Mac.scritti[nome] = (davanti + str(p.parent).replace("\\", "/").lstrip("/") + "/", p.name)
         os.rename(p, Mac.dove / nome)
         testo = lambda t: struct.pack(">I", len(t)) + t.encode("utf-16-be")  # noqa: E731
         (Mac.dove / ".DS_Store").write_bytes(b"\0\0\0\x01Bud1" + b"\x07" * 40 + b"".join(testo(n) + b"ptbLustr" + testo(da) + testo(n) + b"ptbNustr" + testo(prima) for n, (da, prima) in Mac.scritti.items()) + b"\0" * 64)

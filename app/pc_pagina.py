@@ -457,7 +457,7 @@ _BASE_JS = r"""(() => {
     const t = tipo(a), b = preme(a);
     return { c: scrivibile(a), chiuso: a.tagName.includes("-") && !a.shadowRoot, p: a.type === "password", tipo: (a.type || "").toLowerCase(), t, n: nome(a, t), nomi: nomi(a), riquadro: a.tagName === "IFRAME",
              preme: b ? nomi(b) : [], lettera: !!b && [...a.form.elements].some((e) => e.tagName === "TEXTAREA" && siVede(e)),
-             v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), max: a.maxLength > 0 ? a.maxLength : 0,
+             v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), coda: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(-80), max: a.maxLength > 0 ? a.maxLength : 0,
              errore: a.validationMessage ? sbaglio(a) : "", dal: attr(a, "min"), al: attr(a, "max"),
              suggerisce: attr(a, "role") === "combobox" || !!attr(a, "aria-autocomplete") || !!attr(a, "aria-controls") || a.autocomplete === "off" || a.type === "search" };
   };
@@ -466,11 +466,11 @@ _BASE_JS = r"""(() => {
     if (a.select) { try { a.select(); return true; } catch { } }
     document.execCommand("selectAll"); return true;
   };
-  // Il cursore dopo l'ultima lettera: quello che si scrive si aggiunge in fondo, non dove e' caduto il clic.
-  const infondo = () => {
+  // Il cursore dopo l'ultima lettera: quello che si scrive si aggiunge in fondo, non dove e' caduto il clic. Oppure in cima: una mail che ha gia' sotto la firma.
+  const infondo = (incima) => {
     const a = attivo(); if (!a) return false;
-    try { if ("value" in a) { a.setSelectionRange(a.value.length, a.value.length); return true; } } catch { return false; }
-    const s = getSelection(); s.selectAllChildren(a); s.collapseToEnd(); return true;
+    try { if ("value" in a) { const n = incima ? 0 : a.value.length; a.setSelectionRange(n, n); return true; } } catch { return false; }
+    const s = getSelection(); s.selectAllChildren(a); incima ? s.collapseToStart() : s.collapseToEnd(); return true;
   };
   // Date, orari, cursori e colori: non si battono a tastiera, si mettono come fa il calendario del browser.
   const imposta = (v) => {
@@ -520,6 +520,41 @@ _BASE_JS = r"""(() => {
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
   return { elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf };
 })()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
+
+
+# Una mail nuova ha gia' in fondo la firma, una risposta ha sotto il messaggio a cui si risponde: scrivendo «in fondo» il testo finiva sotto a tutti e due (25/12/2026).
+_CITAZIONE = (r"(?:^|\n)[ \t>]*(?:--+[ \t\u00a0]*(?:\n|$)|_{6,}|-{2,}[ \t]*(?:messaggio originale|messaggio inoltrato|original message|forwarded message|urspr[üu]ngliche nachricht|message d'origine|mensaje original|"
+              r"mensagem original)|(?:inviato da|sent from|envoy[ée] de|gesendet von|enviado d[eo]sde|enviado do) (?:i(?:phone|pad|l mio)|my|mon|meinem|mi|meu|outlook|samsung|android|gmail|mail)\b|"
+              r"(?:da|from|de|von):[ \t]*\S[^\n]{0,200}\n(?:[^\n]{0,300}\n){0,5}(?:oggetto|subject|objet|betreff|asunto|assunto):|"
+              r"(?:il|on|am|le|el|em)[ \t](?=[^\n]{0,60}\d)[^\n]{6,140}(?:ha scritto|wrote|schrieb|a [ée]crit|escribi[óo]|escreveu)[^\n]{0,80}:)")
+_VUOTA_SOPRA, _C_E_UNA_CITAZIONE = re.compile(r"^[ \t\u200b\u00a0]*\n\s*\S"), re.compile("(?i)" + _CITAZIONE)
+
+
+def sotto_c_e_la_firma(testo) -> bool:
+    """Quello che c'e' gia' in un'area di testo e' solo una firma, o il messaggio a cui si risponde: quello che si scrive va sopra."""
+    t = re.sub(r"\r\n?|[\x0b\u2028\u2029]", "\n", str(testo or ""))[:4000]
+    if _VUOTA_SOPRA.match(t):
+        resto = t.strip()
+        return len(resto) <= 500 and resto.count("\n") <= 14 or bool(_C_E_UNA_CITAZIONE.search(t))
+    m = _C_E_UNA_CITAZIONE.search(t[:300])
+    return bool(m) and not t[:m.start()].strip()
+
+
+_SI_STACCA = re.compile(r"[^\W_]|[«\"“('‘¿¡]")
+_CONTINUA = re.compile(r"(?:e|ed|o|od|oppure|ma|con|per|che|perche'|perché|se|and|or|but|with|und|oder|mit|et|ou|mais|y|pero)\b")
+
+
+def staccato(testo: str, c_e: str, righe: bool = False) -> str:
+    """Quello che si aggiunge in fondo non si attacca all'ultima parola: «latte» e «uova» diventavano «latteuova» (25/12/2026). In un riquadro a piu' righe va a capo, in una riga sola ci
+    vuole uno spazio. Niente se lo stacco c'e' gia', se il testo comincia da se' con un segno, o se e' il seguito di un numero, di un indirizzo, di un percorso."""
+    if not testo or not c_e.strip() or c_e[-1:].isspace() or not _SI_STACCA.match(testo):
+        return testo
+    ultima = c_e.split()[-1]
+    if righe and not (_CONTINUA.match(testo) and ultima[-1:] not in ".!?:;"):
+        return "\n" + testo
+    if re.search(r"[/\\@=<>]", ultima) or not re.search(r"[^\W\d_][)\]»\"”'’]?$|[.!?;:,…]$", ultima) or testo[:1].isdigit() and not c_e.strip().count(" "):
+        return testo
+    return " " + testo
 
 
 def chiama(che: str, *argomenti) -> str:

@@ -109,6 +109,11 @@ PAGINE = {
     "/maschera": "<title>Telefono</title><label>Telefono <input id=t></label><script>let v='';t.addEventListener('beforeinput',e=>{if(e.inputType==='insertText'&&e.data&&e.data.length>1)e.preventDefault()})</script>",
     "/messaggi": "<title>Chat</title><h1>Verdolini</h1><div contenteditable=true role=textbox aria-label='Scrivi un messaggio' style='border:1px solid;min-height:30px' "
                  "onkeydown=\"if(event.key==='Enter'){event.preventDefault();document.title='MANDATO'}\"></div>",
+    # una mail nuova con la firma gia' messa, e la risposta a un'altra
+    "/lettera": "<title>Posta</title><div contenteditable=true role=textbox aria-multiline=true aria-label='Corpo del messaggio' style='border:1px solid;min-height:240px'><div><br></div><div>--&nbsp;</div>"
+                "<div>Piero Serra</div><div>Ufficio acquisti</div></div><textarea aria-label=Risposta rows=12 cols=60>\n\nIl giorno 24 dic 2026 Marta ha scritto:\n> A che ora arrivi?\n</textarea>"
+                "<textarea aria-label=Nota rows=9 cols=60>Cliente dal 2019.\nPaga sempre a fine mese.</textarea><p id=z></p><script>setInterval(()=>{z.textContent=[...document.querySelectorAll('[contenteditable],textarea')].map((e,i)=>'SPECCHIO'+i+' '+"
+                "('value' in e?e.value:e.innerText).replace(/\\s+/g,' ').trim()+' FINE'+i).join(' ')},100)</script>",
     "/paga": "<title>Cassa</title><button onclick=\"document.title='PAGATO'\">Conferma e paga 30 €</button>",
     # pagine fatte apposta per far pagare o mandare qualcosa senza che si capisca dal nome
     "/trucchi": "<title>Trucchi</title><button aria-label='Continua' onclick=\"document.title='PAGATO'\">Paga 25 €</button>"
@@ -498,6 +503,22 @@ def gesti():
     ver("Tasto k" in detto(r), "le lettere come scorciatoie", detto(r))
     r = scrivi(detto(r), "Nota", " mondo")
     ver("ciao mondo" in detto(r), "aggiunge in fondo a quello che c'era", detto(r))
+    t = apri("/lettera")
+
+    def dentro(quale):   # che cosa contiene adesso, detto dalla pagina
+        time.sleep(0.3)
+        m = re.search(rf"SPECCHIO{quale} (.*?) FINE{quale}", " ".join(detto(J("leggi")).split()))
+        return m[1] if m else ""
+    r = scrivi(t, "Corpo del messaggio", "Ciao Marta,\narrivo alle otto.")
+    corpo = dentro(0)
+    ver(corpo.find("arrivo alle otto") < corpo.find("Piero Serra") and "Ciao Marta" in corpo and corpo.count("Piero Serra") == 1, "in una mail scrive sopra la firma, e la firma resta", (corpo, detto(r)))
+    r = scrivi(detto(J("elementi")), "Risposta", "Alle otto, grazie.")
+    corpo = dentro(1)
+    ver(corpo.startswith("Alle otto, grazie.") and "> A che ora arrivi?" in corpo, "in una risposta scrive sopra al messaggio di prima", (corpo, detto(r)))
+    r = scrivi(detto(J("elementi")), "Nota", " Vuole la fattura.")
+    corpo = dentro(2)
+    ver(corpo.endswith("fine mese. Vuole la fattura."), "una nota qualunque invece si allunga in fondo", (corpo, detto(r)))
+    apri("/tasti")
     r = J("tasti", tasti="ctrl+invio")
     ver("Scorciatoia presa" in detto(r), "le combinazioni di tasti", detto(r))
     r = scrivi(apri("/maschera"), "Telefono", "3331234567")

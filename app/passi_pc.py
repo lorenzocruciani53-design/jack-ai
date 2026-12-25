@@ -45,6 +45,7 @@ _ALTRE_CHIAVI = {"text": "testo", "valore": "testo", "value": "testo", "contenut
                  "etichetta": "nome", "elemento": "nome", "element": "nome", "number": "numero", "keys": "tasti", "key": "tasti", "action": "fai", "gesto": "fai", "enter": "invio",
                  "submit": "invio"}
 _OVUNQUE = ("al_posto_di", "finestra", "salva")   # una parola cambiata in tutto il testo aperto (parole_aperte.py): valgono solo con «al_posto_di»
+_NON_IN_UNA_PAGINA = "«al_posto_di» vale solo per un testo aperto in un programma del computer (dove = schermo), non per una pagina"   # lo legge solo l'AI
 _NOTE = dict.fromkeys((*_CHIAVI, "fai", "azione", "cosa", "url", "al_posto_di"))
 # «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
 _NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha aperto una finestrella e aspetta una risposta|\(NON ANCORA:|^PAUSA|"
@@ -127,7 +128,7 @@ def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
         a["url" if dove == "browser" else "cosa"] = cosa
     elif fai == "scrivi" and str(passo.get("al_posto_di") or "").strip():   # senza, scriverebbe la parola nuova dov'e' il cursore (25/12/2026)
         if dove == "browser":
-            raise ValueError("«al_posto_di» vale solo per un testo aperto in un programma del computer (dove = schermo), non per una pagina")
+            raise ValueError(_NON_IN_UNA_PAGINA)
         a = {"testo": "", **{k: v for k, v in a.items() if k in ("testo", "spiegazione")}, **{k: passo[k] for k in _OVUNQUE if passo.get(k)}}
     elif fai == "scrivi":
         a.setdefault("testo", "")
