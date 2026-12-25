@@ -81,6 +81,9 @@ NON_SUL_WEB = ("Riguarda l'azienda dell'utente: sul web non c'è, e i nomi dei c
                "team_documenti, team_schede o team_scadenze. Se serve un dato generale, per esempio un prezzo di mercato, cercalo senza nomi.")
 
 
+_PerJack = ValueError   # testi che legge solo l'AI: con un altro nome la raccolta delle frasi (estrai_frasi.py) non li fa tradurre in 49 lingue
+
+
 def _piatto(testo) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", str(testo or "").lower()) if not unicodedata.combining(c))
 
@@ -204,7 +207,7 @@ def _da_scrivere(username: str, modulo: str, scheda: str, valori: dict, nuova: b
             membri = [{"id": u, "nome": team.nome_di(u)} for u in t["membri"]]
             trovati = [{"id": username}] if team_accanto.piatto(v) in ("io", "me", "utente") else [m for m in membri if m["id"] == v] or _simili(membri, str(v))
             if len(trovati) != 1:
-                raise ValueError(f"«{v}» non è una persona del Team: ci sono " + ", ".join(m["nome"] for m in membri[:20]) + ".")
+                raise _PerJack(f"«{v}» non è una persona del Team: ci sono " + ", ".join(m["nome"] for m in membri[:20]) + ".")
             v = trovati[0]["id"]
         elif campi[c]["tipo"] == "scelta" and v:
             trovate = _simili([{"nome": o} for o in campi[c]["opzioni"]], str(v)) or [{"nome": o} for o in campi[c]["opzioni"] if team_accanto.piatto(o)[:5] == team_accanto.piatto(v)[:5]]
@@ -240,9 +243,9 @@ def _quale_riga(username: str, modulo: str, scheda: str, a: dict) -> str:
     if len(trovate) == 1:
         return trovate[0]["id"]
     if not trovate:
-        raise ValueError(f"Non ho cambiato niente: in {modulo}.{scheda} non trovo «{detto}». Cerca prima la riga (azione cerca) e usa il suo id.")
+        raise _PerJack(f"Non ho cambiato niente: in {modulo}.{scheda} non trovo «{detto}». Cerca prima la riga (azione cerca) e usa il suo id.")
     oggi, righe = team_schede.oggi_in_italia(), {x["id"]: x for x in r["righe"]}
-    raise ValueError("Non ho cambiato niente: le righe possibili sono più di una. Usa l'id di quella giusta:\n"
+    raise _PerJack("Non ho cambiato niente: le righe possibili sono più di una. Usa l'id di quella giusta:\n"
                      + "\n".join(team_accanto.riga(modulo, scheda, righe[x["id"]], r["etichette"], oggi) for x in trovate[:8]))
 
 
@@ -281,16 +284,16 @@ def _cambia_prezzi(username: str, testo: str, percento) -> str:
     """«Aumenta del 5% tutti i prezzi dei filtri»: tutti insieme, coi conti del programma."""
     p = team_schede._numero(percento)
     if not p or not -90 <= p <= 300:
-        raise ValueError("Non ho cambiato niente: serve la percentuale (5 per aumentare del 5%, -5 per abbassare).")
+        raise _PerJack("Non ho cambiato niente: serve la percentuale (5 per aumentare del 5%, -5 per abbassare).")
     r = team_schede.elenca(username, "listino", "prezzi", limite=team_schede.MAX_RIGHE, tetto=team_schede.MAX_RIGHE)["righe"]
     if not testo:
-        raise ValueError("Non ho cambiato niente: di quali articoli? Chiedilo all'utente (per tutto il listino scrivi «tutti» in testo).")
+        raise _PerJack("Non ho cambiato niente: di quali articoli? Chiedilo all'utente (per tutto il listino scrivi «tutti» in testo).")
     if team_accanto.piatto(testo).strip() not in ("tutti", "tutto", "tutto il listino", "*"):
         scelti = {v["id"] for v in _simili([{"id": x["id"], "nome": f"{x['valori'].get('codice') or ''} {x['valori'].get('descrizione') or ''}"} for x in r], testo)}
         r = [x for x in r if x["id"] in scelti]
     r = [x for x in r if x["valori"].get("vendita")]
     if not r:
-        raise ValueError(f"Non ho cambiato niente: nel listino non trovo prezzi per «{testo}».")
+        raise _PerJack(f"Non ho cambiato niente: nel listino non trovo prezzi per «{testo}».")
     fatti = []
     for x in r:
         nuovo = round(x["valori"]["vendita"] * (1 + p / 100) + 1e-9, 2)
@@ -343,8 +346,9 @@ def esegui(nome: str, a: dict, username: str) -> str:
     try:
         if nome == "team_schede":
             modulo = str(a.get("modulo") or "")
-            if "." in modulo and not a.get("scheda"):
-                modulo, a["scheda"] = modulo.split(".", 1)
+            if "." in modulo:   # «magazzino.articoli», come sta scritto nella nota
+                modulo, sua = modulo.split(".", 1)
+                a["scheda"] = a.get("scheda") if a.get("scheda") in team_catalogo.MODULI.get(modulo, {}).get("schede", {}) else sua
             schede = list(team_catalogo.MODULI.get(modulo, {}).get("schede", {}))
             scheda = str(a.get("scheda") or (schede[0] if schede else ""))
             azione = a.get("azione") or "cerca"

@@ -236,7 +236,7 @@
         "Vorrei comprare un furgone da 20.000 euro in 48 rate: me lo posso permettere?",
         "È arrivata una multa di 87 euro",
       ].map((e) => h("li", {}, h("a", { href: "/chat?testo=" + encodeURIComponent(e), testo: e }))))) : null;
-    sezioni.push(daFare, consigli, h("section", { class: "tm-sezione" }, h("h2", { testo: "I vostri moduli" }), griglia));
+    sezioni.push(daFare, ...(consigli ? [consigli] : []), h("section", { class: "tm-sezione" }, h("h2", { testo: "I vostri moduli" }), griglia));
     JackTeam.scadenzeOggi?.(daFare);
     metti(`Ciao, ${(team.membri.find((x) => x.io) || {}).nome || ""}`.trim(), ...sezioni);
   };

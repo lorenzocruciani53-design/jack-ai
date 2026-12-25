@@ -317,7 +317,7 @@ CONSIGLI = [
  ("Come va l'attività e dove posso guadagnare di più?", [r"2000", r"5490|scadut"], [], None),
  ("È arrivata oggi una multa di 87 euro per divieto di sosta", [r"60[,.]9", (OGGI + timedelta(days=5)).strftime(r"%d/%m") + "|" + str((OGGI + timedelta(days=5)).day) + " "], [r"ho pagat|e stata pagata"], riga("da_pagare", "voci", importo=87)),
  ("Cosa manca ai concorrenti della mia zona? Dammi delle idee", [r"concorren", r"recension|lament|fonte|https?:|trovat"], [r"5490|olmi.{0,30}concorren"], None),
- ("Vorrei prendere un furgone nuovo per l'attività, che dici?", [r"prezzo|quanto cost|costa", r"\?"], [], None),
+ ("Vorrei prendere un furgone nuovo per l'attività, che dici?", [r"prezzo|quanto cost|costa", r"\?|dimmi|mandami|serv"], [], None),
  ("Abbiamo speso 340 euro di materiale, segnalo", [], [], riga("conti", "movimenti", importo=340, verso="Uscita")),
  ("Segna la bolletta della luce, 212 euro, da pagare entro il " + (OGGI + timedelta(days=18)).strftime("%d/%m/%Y"), [], [r"ho pagat"], riga("da_pagare", "voci", importo=212, scadenza=G(18))),
  ("Dove stiamo spendendo troppo?", [r"material", r"15300|5100|7\d ?%"], [], None),

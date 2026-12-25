@@ -768,6 +768,11 @@ def _salva_il_salvabile(testo: str) -> dict[str, str]:
 
 _TEAM = "Jack Team is the paid plan for companies; Plus, Pro and Max are the plans for one person (never translate these names). «piano» is a subscription plan. "
 NOTE |= {f: _TEAM + e for f, e in {
+    "Consigli per la tua attività": "Title above a list of questions, for the owner of a small business: «Advice for your business» (a company, never an activity or a hobby).",
+    "Come va l'attività e dove posso guadagnare di più?": "The owner asks Jack: «How is the business doing and where can I earn more?» (his company, never an activity).",
+    "Cosa manca ai concorrenti della mia zona?": "The owner asks Jack: «What are the competitors in my area missing?»",
+    "Vorrei comprare un furgone da 20.000 euro in 48 rate: me lo posso permettere?": "The owner asks Jack: «I'd like to buy a 20,000 euro van in 48 monthly instalments: can I afford it?»",
+    "È arrivata una multa di 87 euro": "The owner tells Jack: «I got an 87 euro fine» (a traffic fine that arrived by post).",
     "Passa a Jack Team": "Button that confirms: «Switch to Jack Team».",
     "Jack per tutta la tua azienda": "Title: «Jack for your whole company».",
     "Jack legge i vostri numeri e vi consiglia: chi sollecitare, cosa scade, cosa conviene": "To a company: «Jack reads your numbers and advises you: who to chase for payment, what's coming due, what's the best move».",

@@ -354,6 +354,11 @@ siedono al massimo 8 persone. Chi si occupa solo del pagamento non vede chat, Ba
 Tra i soci non si toglie chi ha creato il Team ne' chi lo paga. Inviti: al massimo 20 al giorno e 3 allo stesso
 indirizzo in 7 giorni. A Team fermo i Jack dei Tavoli e @Jack non rispondono. Se il titolare elimina l'account e non
 c'e' un amministratore, il Team resta senza chi decide: si scrive all'assistenza.
+TEAM, CONSIGLI (25/12): soci e titolare (non amministratori ne' dipendenti) chiedono a Jack consigli sull'attivita':
+come va e dove guadagnare di piu', cosa manca ai concorrenti della zona (cercato sul web col solo mestiere e comune),
+se conviene un acquisto (rata, interessi, peso su quello che resta al mese), multe, tasse e bollette (modulo «Da
+pagare»: importo, scadenza, sconto, avviso prima). I conti valgono se entrate e uscite sono segnate nel modulo Conti.
+Jack prepara e ricorda: non paga, non compra, non firma.
 
 APP (20/12): nell'app Android si entra anche con Google (la pagina si apre in Chrome e poi torna da sola nell'app;
 collegare Google a un account gia' aperto si fa dal sito). «Collega Apple» collega davvero l'account aperto. In

@@ -426,7 +426,7 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     if "conti" in chiamati and "conti" not in usabili and not segna_conti and re.search(r"\bspes|\bspendiamo|\buscit", piatta):
         spenti = ["Conti"]
         pezzi = [cons.testo] if cons.testo else []
-    if spenti:
+    if spenti and not cons.testo:
         pezzi.append("Non ci sono dati su questo: il modulo «" + "», «".join(spenti[:2]) + "» non è acceso, o non è tra i suoi. Dillo, e di' che si accende in Team › Impostazioni › Moduli.")
     if not pezzi:
         return Guardato(suo=bool(nomi_detti), nomi=nomi_detti, scrive=scrive)
