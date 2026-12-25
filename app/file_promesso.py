@@ -24,6 +24,8 @@ _MINIMO = 450
 # Parla del documento invece di scriverlo: «Conferma che vuoi che generi il file», «Scarica il file e consegnalo».
 _NE_PARLA = re.compile(r"\bconferma (?:che|se)\b[^.\n]{0,40}\b(?:file|word|pdf|excel|genero|generi)\b|\b(?:vuoi|confermi) che (?:generi|crei|prepari|scriva)\b|\bti (?:preparo|creo|genero) (?:il|la|un|una) (?:documento|file|word|pdf|lettera|guida|contratto)\b|"
                         r"\bnon ti scrivo\b|\b(?:scarica|apri) il file\b|\bprocedo (?:con|a) (?:la )?(?:crea|gener|scriv)", _I)
+_DICE_FATTO = re.compile(r"\bscaricarl[oa]\b|\b(?:ho (?:gi[aà] )?(?:preparat|creat|scritt|generat|compilat)[oa]|(?:e|è) pront[oa])\b[^.\n]{0,90}\b(?:pdf|word|excel|file)\b", _I)
+NON_FATTO = "Questa volta il file non sono riuscito a crearlo. Chiedimelo di nuovo: ci riprovo subito."
 RISCRIVI = ("Il documento non c'è ancora. Scrivilo adesso, qui, intero e pronto da usare: solo il testo del documento, dalla prima riga all'ultima, senza domande, senza dire cosa farai "
             "e senza spiegazioni. Usa i dati che hai; quello che manca lascialo tra parentesi quadre.")
 _COMINCIA = re.compile(rf"^[#* ]*(?:{_CARTE.upper()})\b[^\n.a-z]{{0,110}}$", re.M)
@@ -38,14 +40,34 @@ def formato_chiesto(chiesto) -> str:
     return detti[0] if len(detti) == 1 else ""
 
 
+_COLONNE = re.compile(r"\b(?:colonne|le colonne|con dentro)\s*(?:sono|per)?\s*:?\s*([^.!?\n:]{8,300})", _I)
+
+
+def foglio_vuoto(chiesto) -> tuple[str, bytes, str, str] | None:
+    """«Un Excel con le colonne data, campo, dose»: senza righe da metterci resta un foglio da riempire, con quelle colonne in cima."""
+    m = _COLONNE.search(chiesto) if formato_chiesto(chiesto) == "excel" else None
+    colonne = [c.strip(" .;«»\"'") for c in re.split(r",|;|\s+e\s+", m[1])] if m else []
+    colonne = [c[0].upper() + c[1:] for c in colonne if c]
+    if len(colonne) < 2 or any(len(c) > 40 for c in colonne):
+        return None
+    tipo, dati, che = documenti.crea("excel", "", fogli=[{"nome": "Foglio 1", "righe": [colonne] + [[""] * len(colonne)]}])
+    return tipo, dati, che, "Ecco il foglio, con le colonne già pronte da riempire: " + ", ".join(colonne) + "."
+
+
 def ne_parla_e_basta(chiesto, risposta) -> bool:
     """Ha chiesto un file e la risposta racconta che lo fara', senza scriverlo: si richiede una volta (RISCRIVI)."""
-    return bool(formato_chiesto(chiesto)) and isinstance(risposta, str) and bool(_NE_PARLA.search(risposta))
+    if not formato_chiesto(chiesto) or not isinstance(risposta, str):
+        return False
+    return bool(_NE_PARLA.search(risposta)) or bool(_DICE_FATTO.search(risposta)) and dal_testo(chiesto, risposta) is None
+
+
+def riscrivi(chiesto) -> str:
+    return RISCRIVI + (" Mettilo tutto in una tabella con le barre «|», la prima riga coi nomi delle colonne." if formato_chiesto(chiesto) == "excel" else "")
 
 
 def _il_documento(risposta: str) -> str:
     """Il documento dentro alla risposta: senza «Ecco la guida» sopra e «Vuoi che…» sotto."""
-    riquadri = [r for r in re.findall(r"```[a-z]*\n(.*?)```", risposta, re.S) if len(r) > _MINIMO]
+    riquadri = [r for r in re.findall(r"```[a-z]*\n(.*?)```", risposta, re.S) if len(r) > _MINIMO or len(r) > 150 and nella_cartella.e_una_lettera([r])]
     if riquadri:
         return max(riquadri, key=len).strip()
     parti = [p for p in re.split(r"\n\s*\n", re.sub(r"```.*?(?:```|\Z)", "", _NON_PUO.sub("", risposta), flags=re.S)) if p.strip() and not re.fullmatch(r"\s*[-*_]{3,}\s*", p)]
@@ -85,7 +107,7 @@ def dal_testo(chiesto, risposta) -> tuple[str, bytes, str, str] | None:
     if formato == "excel":
         if not tabelle:
             return None
-    elif len(testo) < _MINIMO and not (tabelle and len(tabelle[0]) > 2):
+    elif len(testo) < _MINIMO and not (len(testo) > 150 and nella_cartella.e_una_lettera([testo])) and not (tabelle and len(tabelle[0]) > 2):
         return None
     titolo, corpo = _titolo(testo, chiesto)
     if nella_cartella.e_una_lettera([testo]):   # in cima a una lettera non ci va «Lettera»

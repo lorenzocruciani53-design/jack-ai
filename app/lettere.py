@@ -192,6 +192,10 @@ LETTERE = (
        a="*", dillo="Va dato anche il preavviso: sotto le 25 ore a settimana 8 giorni fino a 2 anni di lavoro e 15 oltre, da 25 ore in su 15 giorni fino a 5 anni e 30 oltre."),
     _l("Contestare un licenziamento: 60 giorni di tempo", r"contest|impugn|" + _SI_OPPONE, r"licenziament|licenziat", mai=r"contestazione disciplinare",
        dillo="Va mandata entro 60 giorni da quando hai ricevuto la lettera di licenziamento, firmata, per raccomandata o PEC: dopo non si può più fare niente."),
+    # La scrive il titolare a un suo dipendente: la frase di sotto, «rispondi entro…», era per chi la riceve (25/12/2026).
+    _l("Lettera di contestazione: come rispondere", r"contestazion|richiamo\b|provvediment\w* disciplinar", r"dipendent|autist|operai|camerier|commess[oa]|impiegat|lavorator|magazzinier|barist|cuoc[oh]|apprendist|corrier|addett",
+       mai=r"rispond|rispost|giustific|(?:mi|ci) (?:ha|hanno|e|sono)\b|ho ricevut|ricevut[oa] (?:una|la)|bollett|fattur|mult[ae]\b|verbale", a="*",
+       dillo="Scrivi i fatti precisi, col giorno e l'ora, e dai almeno 5 giorni per rispondere: prima non si può dare nessuna sanzione, a parte il richiamo a voce. Falla vedere al consulente del lavoro prima di consegnarla."),
     _l("Lettera di contestazione: come rispondere", r"contestazion\w* disciplinar|lettera di (?:contestazion|richiam)|richiamo (?:scritt|disciplinar)|provvediment\w* disciplinar|giustificazion\w* .{0,25}(?:lavoro|azienda|datore|capo)",
        mai=r"scuola|preside|alunn|student",
        dillo="Rispondi entro i giorni scritti nella lettera, che sono almeno 5: conviene farlo sempre, con fatti, date e prove."),

@@ -64,8 +64,17 @@ ver(3360 in celle and 6960 in celle and "Totale" in celle, "la tabella diventa u
 r = F.dal_testo("Fammi in PDF il listino", TAB.replace("Ecco il computo:", "Ecco il listino:"))
 ver(r and "Massetto" in pdf(r[1]) and "|" not in pdf(r[1]), "una tabella sola va anche nel PDF", r and pdf(r[1]))
 
+r = F.foglio_vuoto("Fammi un Excel con i trattamenti: colonne data, campo, prodotto, dose, operatore, tempo di carenza")
+righe = list(openpyxl.load_workbook(io.BytesIO(r[1])).active.iter_rows(values_only=True)) if r else []
+ver(righe and righe[0] == ("Data", "Campo", "Prodotto", "Dose", "Operatore", "Tempo di carenza"), "un Excel da riempire ha le colonne chieste", righe[:1])
+ver(F.foglio_vuoto("Fammi un Excel con le spese") is None and F.foglio_vuoto("Che colonne metto: data, campo?") is None, "senza colonne dette, niente foglio vuoto")
+CORTA = "```testo\nOggetto: Proposta d'acquisto via Larga 3\n\nBuongiorno,\n\npropongo 185.000 euro per l'appartamento di via Larga 3, con caparra confirmatoria di 10.000 euro.\n\nResto in attesa di un gentile riscontro.\n\nCordiali saluti,\nPiero\n```"
+ver((r := F.dal_testo("Scrivi in Word una proposta d'acquisto", CORTA)) and "185.000" in "".join(p.text for p in docx.Document(io.BytesIO(r[1])).paragraphs), "anche una lettera corta diventa un file")
 PARLA = "Non ti scrivo io la lettera, ma ti preparo il documento Word.\n\n## Cosa fare\n\n1. Conferma che vuoi che generi il file Word.\n2. Scarica il file.\n\n" + "La scadenza è vicina, manda tutto per tempo. " * 15
 ver(F.ne_parla_e_basta("Lettera in Word ai clienti", PARLA) and not F.ne_parla_e_basta("Lettera in Word ai clienti", LETTERA) and not F.ne_parla_e_basta("Che lettera serve?", PARLA), "riconosce chi racconta il documento e non lo scrive")
+FINTO = "Ho preparato il manuale di pulizia in PDF. Puoi scaricarlo qui sotto.\n\nSe mi dici i nomi lo aggiorno."
+ver(F.ne_parla_e_basta("Fammi in PDF un manuale di pulizia", FINTO) and F.dal_testo("Fammi in PDF un manuale di pulizia", FINTO) is None, "«scaricalo qui sotto» senza file: si riscrive")
+ver("|" in F.riscrivi("Fammi un Excel con le spese") and "|" not in F.riscrivi("Fammi una guida in PDF"), "per l'Excel chiede una tabella")
 for chiesto, risposta, cosa in (("Lettera in Word ai clienti", PARLA, "e non ne fa un file"),
                                 ("Fammi un contratto in Word", "Per chi è il contratto, e di quanto?", "una domanda non diventa un file"),
                                 ("Fammi un Excel con le spese", GUIDA, "senza tabella niente Excel"),

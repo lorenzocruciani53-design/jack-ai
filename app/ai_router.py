@@ -7266,15 +7266,18 @@ async def _finale(stato: dict, msg: dict) -> dict:
         senza_file = stato.get("normale") and not stato["media"] and not _voce_filtrata() and "/team/pdf/" not in content
         if senza_file and file_promesso.ne_parla_e_basta(stato.get("chiesto"), content):
             try:
-                data = await _chiama_con_riserve([*messages, {"role": "assistant", "content": content}, {"role": "user", "content": file_promesso.RISCRIVI}], stato["model"], tools=None)
+                data = await _chiama_con_riserve([*messages, {"role": "assistant", "content": content}, {"role": "user", "content": file_promesso.riscrivi(stato.get("chiesto"))}], stato["model"], tools=None)
                 scritto = senza_nomi_strumenti(data["choices"][0]["message"].get("content") or "")
             except AIRouterError:
                 scritto = ""
-            if scritto and await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), scritto):
+            # «Puoi scaricarlo qui sotto», e sotto niente: o il documento c'e', o lo si dice.
+            if not (scritto and await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), scritto)):
+                scritto = file_promesso.NON_FATTO if not await asyncio.to_thread(file_promesso.foglio_vuoto, stato.get("chiesto")) else ""
+            if scritto:
                 content = scritto
                 _evento("reset")
                 _evento("testo", content)
-        if senza_file and (fatto := await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), content)):
+        if senza_file and (fatto := await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), content) or await asyncio.to_thread(file_promesso.foglio_vuoto, stato.get("chiesto"))):
             tipo, dati, _, pulita = fatto
             stato["media"].append(await asyncio.to_thread(media.salva_media, stato.get("username") or "anonimo", tipo, dati))
             await _sul_suo_pc(stato, {}, tipo, dati)

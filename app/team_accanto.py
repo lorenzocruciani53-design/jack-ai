@@ -80,6 +80,8 @@ _ORDINE = re.compile(r"\b(?:disdici|(?:mi|ci) (?:segni|aggiungi|registri|metti|p
 # Una cosa successa, da segnare: «e' arrivato l'ordine», «ho venduto 5 pezzi», «oggi al cantiere: posato il manto». Con «?» e' una domanda.
 _SUCCESSO = re.compile(r"\b(?:ho|abbiamo) (?:\w+ )?(?:vendut|comprat|usat|spes|incassat|pagat|ricevut|consegnat|finit)\w*|\bha (?:pagat|disdett|confermat|chius)\w*|^(?:fatt[oa]|nuov[oa])\b|\b(?:oggi|ieri|stamattina)\b[^?]*:|"
                        r"\b(?:e|sono) (?:\w+ ){0,3}?(?:arrivat|pront|chius|risolt|vint|pers|fatt|apert|consegnat|finit|terminat|annullat)[oaie]\b|\badesso ha\b|\boggi\b.*\b(?:eravamo|fatto|posat|montat|finit)\w*")
+# «Preventivo per Olmi: 4 pneumatici a 95 euro», senza «fammi»: e' un ordine lo stesso
+_COI_PREZZI = re.compile(r"^(?:un |una |nuov[oa] )?(?:preventivo|fattura)\b.*\d")
 _DOMANDA = re.compile(r"^(?:e |ma |jack,? )?(?:chi|ki|che|cosa|quant[oaie]|qual[ei]?|quando|come|dove|a che|perche)\b")
 # Cose di fuori che usano le stesse parole: il volo non si prenota nelle schede.
 _DI_FUORI = re.compile(r"\bvol[oi]\b|\btren[oi]\b|\baere[oi]\b|\btraghett|\bconsigliami un\b|\bquanto (?:costa|viene) (?:un|una|il|la|lo)?\b.*\bnuov[oa]\b")
@@ -375,7 +377,7 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     usabili = [m for m in t["moduli"] if m in team_catalogo.MODULI and team.livello(t, username, m) != "niente"]
     chiamati = [m for m in _MODULI if _MODULI[m].search(piatta)]
     testo_da_fare = bool(_TESTO_DA_FARE.search(piatta))
-    scrive = not testo_da_fare and bool(_ORDINE.search(piatta) or "?" not in domanda and not _DOMANDA.search(piatta) and _SUCCESSO.search(piatta))
+    scrive = not testo_da_fare and bool(_ORDINE.search(piatta) or "?" not in domanda and _COI_PREZZI.search(piatta) or "?" not in domanda and not _DOMANDA.search(piatta) and _SUCCESSO.search(piatta))
     sapere = bool(_SAPERE.search(piatta))
     try:
         clienti = {p for c in team_schede.scelte_rif(username, "clienti.clienti") for p in radici(c["nome"])}
