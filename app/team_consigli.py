@@ -180,8 +180,14 @@ def andamento(n: dict, oggi: date) -> str:
     righe = []
     for m in n["mesi"]:
         if m["fatturato"] or m["incassato"] or m["ci_sono"]:
-            righe.append(f"- {_MESI[m['mese'].month - 1]} {m['mese'].year}" + (" (fin qui)" if m["mese"] == _mese(oggi, 0) else "") + f": fatturato {_n(m['fatturato'])} € senza IVA, incassato dalle fatture {_n(m['incassato'])} €"
-                         + (f"; nei Conti entrate {_n(m['entrate'])} €, uscite {_n(m['uscite'])} €, {'sono rimasti' if m['entrate'] >= m['uscite'] else 'sono mancati'} {_n(abs(m['entrate'] - m['uscite']))} €" if m["ci_sono"] else ""))
+            pezzi = []
+            if m["ci_sono"]:
+                resta = m["entrate"] - m["uscite"]
+                pezzi.append(f"entrate {_n(m['entrate'])} €, uscite {_n(m['uscite'])} €, {'sono rimasti' if resta >= 0 else 'sono mancati'} {_n(abs(resta))} €")
+            # senza i Conti lo zero delle fatture e' un dato; coi Conti confonde («incassi zero» quando ne sono entrati 9.000)
+            if m["fatturato"] or m["incassato"] or not m["ci_sono"]:
+                pezzi.append(f"fatture emesse {_n(m['fatturato'])} € senza IVA, incassato da quelle fatture {_n(m['incassato'])} €")
+            righe.append(f"- {_MESI[m['mese'].month - 1]} {m['mese'].year}" + (" (fin qui)" if m["mese"] == _mese(oggi, 0) else "") + ": " + "; ".join(pezzi))
     testo = "COME VA L'ATTIVITÀ, numeri misurati negli ultimi sei mesi:\n" + "\n".join(righe or ["- ancora nessuna fattura e nessun movimento"])
     if n["margine"] is not None:
         testo += f"\n- quello che resta in media ogni mese (entrate meno uscite, su {n['su_mesi']} mesi): {_n(n['margine'])} €"

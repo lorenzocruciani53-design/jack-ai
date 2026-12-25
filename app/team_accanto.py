@@ -404,7 +404,7 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     blocchi.sort(key=lambda b: (b[0] not in chiamati, not b[5], b[0] == "clienti"))
     for m, s, liv, righe, nomi, simili in blocchi[:7]:
         d = team_catalogo.MODULI[m]
-        testa = f"{d['nome'].upper()}" + (f" / {d['schede'][s]['nome']}" if len(d["schede"]) > 1 else "") + f" (scheda {m}.{s}, {len(righe)} righe in tutto)"
+        testa = f"{d['nome'].upper()}" + (f" / {d['schede'][s]['nome']}" if len(d["schede"]) > 1 else "") + f" (scheda {m}.{s}, {len(righe)} righe finora)"
         if scrive:
             serve = [c["id"] for c in d["schede"][s]["campi"] if c.get("obbligatorio")]
             tutti = [c["id"] for c in team_schede.campi_visibili(m, s, liv) if c["id"] not in serve and c["tipo"] not in ("foto", "firma")]
