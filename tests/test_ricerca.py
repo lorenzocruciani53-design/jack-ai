@@ -43,8 +43,8 @@ assert not _rp._ufficiale("tripadvisor.it", "prezzo biglietto Colosseo Roma"), "
 # I siti dei Comuni: il nome sta dopo «comune», e «comune» non vuol dire che sia quello giusto (23/12/2026).
 assert _rp._ufficiale("comune.valfresca.bo.it", "quando si paga la tari a Valfresca 2026"), "il Comune di cui si parla e' ufficiale"
 assert not _rp._ufficiale("comune.altopoggio.bo.it", "orari del comune di Valfresca"), "un altro Comune no"
-from datetime import datetime as _dt  # noqa: E402
-_anno = _dt.now().year
+from datetime import datetime as _dt, timedelta as _td  # noqa: E402
+_anno = (_dt.now() - _td(days=60)).year   # come fa Jack: a gennaio e febbraio la pagina dell'anno appena finito vale ancora
 _pagine = [{"titolo": f"Mensa {_anno - 2}: tariffe", "url": f"https://www.comune.valfresca.bo.it/archivio/mensa-{_anno - 2}", "testo": ""},
            {"titolo": "La mensa di Valfresca costa troppo", "url": "https://www.giornalino.it/mensa", "testo": ""},
            {"titolo": f"Mensa {_anno - 1}: tariffe", "url": f"https://www.comune.valfresca.bo.it/archivio/mensa-{_anno - 1}", "testo": ""},

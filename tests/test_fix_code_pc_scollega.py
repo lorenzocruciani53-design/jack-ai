@@ -21,6 +21,7 @@ import threading
 import uuid
 
 from app import collegamento_pc as cp, preferenze, users
+cp.FINE_CODICI_VECCHI = 4_102_444_800   # il termine vero e' il 30/6/2027: da quel giorno la prova sarebbe caduta da sola
 
 ok = True
 

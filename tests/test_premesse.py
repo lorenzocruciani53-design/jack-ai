@@ -48,6 +48,21 @@ NO = ("scrivi un messaggio: ci vediamo martedì 29 dicembre alle 9", "sono nato 
 for f in NO:
     ver(f"niente da dire: {f}", not P.trova(f, OGGI), P.trova(f, OGGI))
 
+# Una data senza anno e' la piu' vicina: quella appena passata, se torna, non si corregge; quella che deve venire si'.
+FEBBRAIO = date(2027, 2, 28)
+for f, oggi, pezzo in (("scrivi un reclamo per il volo di sabato 9 gennaio", FEBBRAIO, ""), ("il corriere di lunedì 11 gennaio non si è visto, scrivi al negozio", FEBBRAIO, ""),
+                       ("una lettera al condominio sull'assemblea di martedì 19 gennaio", FEBBRAIO, ""), ("scrivi la disdetta del contratto di venerdì 6 novembre", FEBBRAIO, ""),
+                       ("chiedi il rimborso del volo di venerdì 9 gennaio", OGGI, ""), ("un biglietto di ringraziamento per la cena di sabato 9 maggio", OGGI, ""),
+                       ("scrivi un reclamo per il volo di lunedì 9 gennaio", FEBBRAIO, "Il 9 gennaio 2027 era sabato, non lunedì: lunedì era l'11 gennaio."),
+                       ("sabato 9 gennaio apriamo il negozio, scrivi un post", FEBBRAIO, "Il 9 gennaio 2028 è domenica, non sabato"),
+                       ("venerdì 9 gennaio riunione dei genitori, scrivi l'avviso", OGGI, "Il 9 gennaio 2027 è sabato, non venerdì"),
+                       ("scrivi l'invito per la festa di venerdì 14 agosto, grazie", OGGI, "Il 14 agosto 2027 è sabato, non venerdì"),
+                       ("un messaggio a Sara per la cena di sabato 9 gennaio", FEBBRAIO, ""),
+                       ("scrivi al medico della visita di martedì 29 febbraio", date(2028, 4, 10), ""),
+                       ("l'invito per il 29 febbraio alle 20", date(2028, 4, 10), "il prossimo è nel 2032")):
+    x = " ".join(p.frase for p in P.trova(f, oggi))
+    ver(f"{oggi:%d/%m/%Y}, {f}", (pezzo in x) if pezzo else not x, x)
+
 # ---------------------------------------------------------------- se l'AI non lo dice, lo mette il programma; e nel testo va la data giusta
 p = P.trova("scrivi un invito per la festa del 31 giugno alle 18", OGGI)
 nuda = "Ecco l'invito:\n\n```invito\nCiao! Il 31 giugno alle 18 festa da noi.\n```"

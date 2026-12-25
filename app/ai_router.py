@@ -3047,6 +3047,8 @@ async def chat_completion(
     su_di_lui = isinstance(user_message, str) and not sul_suo and (parla_di_jack.di_lui(chiesto) or novita_chieste in ("jack", "forse"))
     lettera = lettere.con_regole(chiesto) and not (sulle_chat or sul_suo or su_di_lui)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
     lettera_nota, dillo, giusto = lettere.quale(chiesto) if lettera else None, "", ""   # una delle piu' chieste: scheda e frase sono gia' scelte
+    if lettera_nota and not all(map(manuale.voce, lettera_nota.schede)):
+        lettera_nota = None   # una sua scheda e' scaduta: la frase dice gli stessi numeri, e non si dice piu'
     if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo or su_di_lui)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto) or conti_comuni.solo_il_conto(chiesto))):
         if lettera_nota:

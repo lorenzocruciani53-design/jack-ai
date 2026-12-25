@@ -238,13 +238,16 @@ def _prova_lavori(parte, quanti, gia_fatte, segna):
     async def gara(messaggi, campo, evita=()):
         return scritto[0], ""
     ai_router.testo_in_gara = gara
-    fonti = [{"titolo": f"Pagina {i}", "url": f"https://sito{i}.example/a", "passi": ["Costa 1.250 € al mese", "il 26% di tasse"]} for i in range(8)]
+    fonti = [{"titolo": f"Pagina {i}", "url": f"https://sito{i}.example/a", "passi": ["Costa 1.250 € al mese", "il 26% di tasse", "dal 12.05.2026, versione 3.5.1"]} for i in range(8)]
     lavoro = {"chiesto": "Conviene comprare o affittare casa a Pescara?", "nome": "Conviene comprare", "id": "a" * 12}
     materiale = "La domanda dell'utente: conviene comprare casa? " + " ".join(f"{n} euro" for n in range(2000, 3000))
 
     async def a_fondo_intero():
-        testo = await a_fondo._scrivi_e_controlla("Scrivi", "Controlla", materiale, fonti, materiale)
-        return a_fondo._pronta(testo, lavoro, fonti, testo)
+        try:
+            testo = await a_fondo._scrivi_e_controlla("Scrivi", "Controlla", materiale, fonti, materiale)
+            return a_fondo._pronta(testo, lavoro, fonti, testo)
+        except (ValueError, OverflowError) as exc:   # non e' una stesura da scartare: e' un controllo che si rompe, e tutto il lavoro va perso
+            raise AssertionError(f"un controllo si rompe: {type(exc).__name__}: {exc}") from exc
 
     def prova_tutto(testo):
         for f in (lambda: asyncio.run(a_fondo_intero()), lambda: a_fondo.merita(testo), lambda: opere._leggi_json(testo), lambda: opere._leggi_json('{"titolo": "' + testo),

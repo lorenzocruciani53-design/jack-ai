@@ -277,7 +277,7 @@ async def storti(web):
 PAGINE = {
     "incentivi pompe di calore 2026": [("Conto Termico 3.0", "https://www.gse.it/conto-termico", ["Il Conto Termico copre fino al 65% della spesa.", "Il contributo arriva in un'unica rata fino a 15.000 €."])],
     "prezzi pompe di calore 100 mq": [("Prezzi pompe di calore", "https://www.altroconsumo.it/prezzi", ["Per 100 metri quadri servono 8-10 kW: da 7.500 a 12.000 €.", "Il consumo annuo e' di circa 3.200 kWh."])],
-    "problemi pompe di calore": [("Forum del caldo", "https://forumcaldo.it/a(1)", ["Sotto i -5 gradi la resa cala del 30%."]), ("Prezzi pompe di calore", "https://www.altroconsumo.it/prezzi/", ["La garanzia e' di 5 anni."])],
+    "problemi pompe di calore": [("Forum del caldo", "https://forumcaldo.it/a(1)", ["Sotto i -5 gradi la resa cala del 30%.", "Aggiornato al 12.05.2026, versione 3.5.1, tel. 06.12.34.56."]), ("Prezzi pompe di calore", "https://www.altroconsumo.it/prezzi/", ["La garanzia e' di 5 anni."])],
 }
 CERCATE: list = []
 async def finte_fonti(q, consentiti=None):
@@ -298,7 +298,15 @@ Sotto i −5 gradi la resa cala del 30% [3]. La garanzia è di 5 anni [2]. Io pr
 async def la_ricerca(web):
     print("--- la ricerca")
     ricerca_profonda.fonti = finte_fonti
-    a_fondo.opere._oggi = lambda: "Oggi è venerdì 25/12/2026."   # il giorno in cui un «75%» inventato passava: 100 meno il 25 della data
+    # Sempre il 25: quel giorno «il 75%» inventato passava per quello che manca a cento, e questa prova cadeva una volta al mese (25/12/2026).
+    vero_oggi, opere._oggi = opere._oggi, lambda: "Oggi è venerdì 25/12/2026."
+    try:
+        await _la_ricerca(web)
+    finally:
+        opere._oggi = vero_oggi
+
+
+async def _la_ricerca(web):
     IN_GARA.clear()
     conv = storage.crea_conversazione("capo", None)["id"]
     id = await nuovo(conv, "ricerca", CERCA)
@@ -308,6 +316,8 @@ async def la_ricerca(web):
     await a_fondo.comincia("capo", id, conv)
     o = await fino_a("capo", id, "tenuto", "errore")
     m = storage.messaggi_per_ai(conv)[-1]["content"]
+    chk("una data coi punti, una versione o un telefono in una fonte non fermano la ricerca", o["stato"] == "tenuto", o)
+    chk("che giorno e' lo sanno tutti: chi prepara, chi scrive e chi controlla", all("Oggi è venerdì 25/12/2026." in g[2] for g in IN_GARA), [g[2][:60] for g in IN_GARA])
     chk("cerca in due giri, le ricerche del piano e quello che manca", o["stato"] == "tenuto" and CERCATE == ["incentivi pompe di calore 2026", "prezzi pompe di calore 100 mq", "problemi pompe di calore"], (o, CERCATE))
     chk("ogni dato col link al suo sito", "[gse.it](https://www.gse.it/conto-termico)" in m and "[altroconsumo.it](https://www.altroconsumo.it/prezzi)" in m, m)
     chk("parentesi negli indirizzi: il link non si rompe", "[forumcaldo.it](https://forumcaldo.it/a%281%29)" in m, m)
@@ -342,6 +352,7 @@ async def la_ricerca(web):
     lungo = "Il GSE paga il 65%: ricevi 6.500 euro, spesa netta 3.500 euro [1]. Poi si va avanti."
     chk("una correzione che taglia una frase a meta' non passa", c(lungo, ("Il GSE paga il 65%: ricevi 6.500 euro, spesa", "Il GSE rimborsa il 65% della spesa, il resto lo metti tu [1]")) == lungo)
     chk("un numero «corretto» che non ha nessuno non passa", c(lungo, ("il 65%", "il 61%")) == lungo)
+    chk("la fonte sbagliata si puo' cambiare", c(lungo, ("3.500 euro [1]", "3.500 euro [2]")).count("[2]") == 1, c(lungo, ("3.500 euro [1]", "3.500 euro [2]")))
     chk("quella piccola e precisa si'", c(lungo, ("il 65%", "il 60%")).startswith("Il GSE paga il 60%") and c(lungo, ("spesa netta 3.500 euro", "spesa netta 3.600 euro")).count("3.600") == 1)
     tab = "Ecco:\n\n| Modello | Potenza | Prezzo | Gas |\n|---|---|---|---|\n| Alfa | 8 kW | 9.000 € | non dichiarato |\n| Beta | 6 kW | 7.500 € | n.d. |\n| Gamma | non disponibile [2] | non indicato [1, 2] | — |\n\nFine."
     chk("tabelle: via le colonne e le righe vuote", a_fondo._tabelle_piene(tab) == "Ecco:\n\n| Modello | Potenza | Prezzo |\n| --- | --- | --- |\n| Alfa | 8 kW | 9.000 € |\n| Beta | 6 kW | 7.500 € |\n\nFine.", a_fondo._tabelle_piene(tab))
@@ -352,6 +363,22 @@ async def la_ricerca(web):
     chk("una tabella piena resta com'e'", a_fondo._tabelle_piene(piena).replace(" ", "").replace("---", "-") == piena.replace(" ", "").replace("---", "-"), a_fondo._tabelle_piene(piena))
     for frase, atteso in (("1.250,00 e 3,10", {"1250", "3.1"}), ("12.000 €", {"12000"}), ("il 2.5% di 1,250.75", {"2.5", "1250.75"})):
         chk(f"le cifre di «{frase}»", a_fondo._numeri(frase) == atteso, a_fondo._numeri(frase))
+    # Che cosa si puo' scrivere: solo le cifre che qualcuno ha detto. Con le pagine vere passava meta' delle percentuali a caso.
+    molte = [{"titolo": "Una guida", "url": f"https://www.{x}.it/a", "passi": ["Una pagina senza cifre."]} for x in ("ilsole24ore", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici")]
+    fonte = lambda *passi: [{"titolo": "Una guida", "url": "https://uno.it", "passi": list(passi)}]
+    di_nessuno = lambda frase, fonti, dati="La domanda dell'utente: conviene?": len(a_fondo._inventati(frase, a_fondo._si_possono_scrivere(dati, fonti, 2200)))
+    for nome, frase, attesi, fonti in (
+            ("il posto di una fonte nell'elenco non e' un dato", "Copre il 95% e rende il 91%.", 2, molte), ("ne' il numero nel nome di un sito", "Costa 24 euro.", 1, molte),
+            ("il giorno e il mese di una fonte non sono percentuali", "Copre il 25% o il 75%, forse il 12%.", 3, fonte("Aggiornato al 25/12/2026, prima del 25 dicembre.", "Vista il 25.12.2026 e il 2026-12-25.")),
+            ("un anno non e' un prezzo", "Costa 2.000 euro, o 2.030 euro.", 2, fonte("Le regole del 2026, valide dal gennaio 2026.")),
+            ("ma un prezzo senza il punto si'", "Costa 2.026 euro.", 0, fonte("Il prezzo: 2026 €.")), ("anche con l'euro davanti", "Costa 2.026 euro.", 0, fonte("Il prezzo: € 2026.")),
+            ("quello che manca a cento si fa da una percentuale", "Trattieni il 74%.", 0, fonte("La ritenuta e' del 26%.")), ("anche scritta a parole", "Trattieni il 74%.", 0, fonte("La ritenuta e' del 26 per cento.")),
+            ("non da un numero qualunque", "Risparmi il 74%.", 1, fonte("Servono 26 giorni.")), ("e non vale per i soldi", "Ti restano 74 euro.", 1, fonte("La ritenuta e' del 26%.")),
+            ("le cifre della fonte passano tutte", "Copre il 65%, fino a 15.000 €, cioè da 7.500 a 12.000 euro.", 0, fonte("Copre il 65% della spesa.", "Fino a 15.000 €.", "Da 7.500 a 12000 €."))):
+        chk(nome, di_nessuno(frase, fonti) == attesi, a_fondo._inventati(frase, a_fondo._si_possono_scrivere("", fonti, 2200)))
+    chk("quello che guadagna l'utente non e' un anno", di_nessuno("Con 2.030 euro al mese ci stai dentro.", [], "La domanda dell'utente: guadagno 2030 al mese, ci sto dentro?") == 0)
+    chk("la risposta con dentro una data coi punti non rompe niente", di_nessuno("Vale fino al 31.12.2026, versione 3.5.1, e costa 90 euro.", fonte("Costa 90 euro.")) == 0
+        and a_fondo._non_trovate("Vale fino al 31.12.2026 [1].", fonte("Niente."), "90") == ["«31.12.2026» in «Vale fino al 31.12.2026 [1].»"], a_fondo._non_trovate("Vale fino al 31.12.2026 [1].", fonte("Niente."), "90"))
 
 
 async def la_domanda():
@@ -382,7 +409,7 @@ async def la_domanda():
     m = await fai(DATI=[RuntimeError("giu'")], PIANI=[RuntimeError("giu'")], CONTROLLI=[RuntimeError("giu'")], STESURE=[FONDO.replace("3.600", "18.000") + "Fine."])
     chk("i passi di servizio che cadono non fermano niente", m.startswith("Estingui") and m.endswith("Fine."), m[:100])
     d = a_fondo._inventati
-    noti = a_fondo._numeri("tassi al 4% lordo, ritenuta 26%, bollo 0,20%, 20.000 euro, 1.998,40 al mese, 0.031")
+    noti = a_fondo._dati("tassi al 4% lordo, ritenuta 26%, bollo 0,20%, 20.000 euro, 1.998,40 al mese, 0.031")
     for frase, attesi in (("Guadagni 394 euro.", 1), ("Trattieni il 74% e paghi lo 0,2% su 20.000 €.", 0), ("Spendi circa 2.000 euro al mese, il 3,1%.", 0), ("Con 1.998 € al mese spendi 23.980 € l'anno.", 0), ("Il 100% di niente, nel 2026, per 12 mesi.", 0), ("Costa 35 € e rende il 12%.", 2),
                           ("Prendiamo 10.000 € di spesa.", 0), ("Costa tra 8.000 € e 15.000 €.", 2),
                           ("Per una pompa da 12.000 euro installata ne tornano 6.000.", 0), ("Per una casa grande la pompa costa 12.000 euro.", 1), ("Per una pompa da 12.345 euro ne tornano 6.000.", 1),

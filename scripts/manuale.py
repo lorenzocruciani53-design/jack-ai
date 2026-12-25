@@ -1,6 +1,7 @@
 """Il manuale di Jack da riga di comando (le voci stanno in app/manuale_dati, le regole nel suo LEGGIMI.md).
 
-  python scripts/manuale.py controlla [argomento …]   cosa non va nelle voci
+  python scripts/manuale.py controlla [argomento …]   cosa non va nelle voci (una voce scaduta e' un errore solo se si dice l'argomento: chi la sta scrivendo)
+  python scripts/manuale.py scadono [giorni]          le voci scadute o che scadono presto (45 giorni): Jack smette da solo di usarle, vanno rifatte o tolte
   python scripts/manuale.py cerca "domanda"           cosa troverebbe Jack (con le sole parole)
   python scripts/manuale.py significati               i significati delle voci nuove o cambiate (servono le chiavi di Cloudflare nel .env: costa quasi niente)
 """
@@ -15,6 +16,8 @@ from pathlib import Path
 RADICE = Path(__file__).resolve().parents[1]
 DATI = RADICE / "app" / "manuale_dati"
 CAMPI = {"nome", "chiede", "anche", "sapere", "mai", "fonte", "fino", "detto", "vuole"}
+
+SCADUTA = "«fino» e' gia' passato"
 
 
 def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
@@ -49,10 +52,29 @@ def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
     if "fino" in v:
         try:
             if date.fromisoformat(v["fino"]) <= date.today():
-                male.append("«fino» e' gia' passato")
+                male.append(SCADUTA)
         except (TypeError, ValueError):
             male.append("«fino»: AAAA-MM-GG")
     return male
+
+
+def _scadute(giorni: int = -1) -> list[tuple[str, str, int, str]]:
+    """(fino a quando, argomento, numero, nome) delle voci che scadono entro quei giorni; senza, solo quelle che Jack non usa gia' piu'."""
+    limite, fuori = date.fromordinal(date.today().toordinal() + giorni).isoformat(), []
+    for f in sorted(DATI.glob("*.json")):
+        try:
+            fuori += [(str(v["fino"]), f.stem, n, str(v.get("nome"))) for n, v in enumerate(json.loads(f.read_text("utf-8")), 1) if v.get("fino") and str(v["fino"]) <= limite]
+        except ValueError:
+            pass   # non si legge: lo dice «controlla»
+    return sorted(fuori)
+
+
+def scadono(giorni: int) -> int:
+    voci = _scadute(giorni)
+    for fino, argomento, n, nome in voci:
+        print(f"{fino}  {argomento} {n} «{nome}»")
+    print(f"{len(voci)} voci scadute o che scadono nei prossimi {giorni} giorni.")
+    return 0
 
 
 def _senza_significato(f: Path, voci: list[dict]) -> list[dict]:
@@ -111,12 +133,15 @@ def controlla(argomenti: list[str]) -> int:
             continue
         nomi: set[str] = set()
         for n, v in enumerate(voci, 1):
-            for m in _voce_storta(v, nomi):
+            # Una voce che scade non e' un errore di chi pubblica altro: dal 18/1/2027 le prove sarebbero diventate rosse per tutti.
+            for m in [m for m in _voce_storta(v, nomi) if argomenti or m != SCADUTA]:
                 print(f"{f.stem} {n} «{str(v.get('nome'))[:50]}»: {m}")
                 sbagli += 1
             nomi.add(str(v.get("nome")).lower())
         print(f"{f.stem}: {len(voci)} voci, {sum('fonte' in v for v in voci)} con la fonte, {sum('fino' in v for v in voci)} che scadono"
               + (f"; {n} senza il significato (python scripts/manuale.py significati)" if (n := len(_senza_significato(f, voci))) else ""))
+    if not argomenti and (scadute := _scadute()):
+        print(f"{len(scadute)} voci scadute, che Jack non usa più: da rifare o da togliere (python scripts/manuale.py scadono).")
     print("Tutto a posto." if not sbagli else f"{sbagli} cose da sistemare.")
     return 1 if sbagli else 0
 
@@ -134,6 +159,8 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) > 1 and sys.argv[1] == "controlla":
         sys.exit(controlla(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "scadono":
+        sys.exit(scadono(int(sys.argv[2]) if len(sys.argv) > 2 else 45))
     if len(sys.argv) > 1 and sys.argv[1] == "significati":
         sys.exit(significati())
     if len(sys.argv) > 2 and sys.argv[1] == "cerca":

@@ -23,7 +23,8 @@ import time
 from itertools import zip_longest
 from urllib.parse import urlparse
 
-from . import campi, credito, crediti, diretta, formato, opere, preferenze, provider_ai, ricerca_profonda, scelta_ai, schemi_conti, storage, strumenti
+from . import (campi, credito, crediti, diretta, formato, opere, preferenze, progetti_controllo, provider_ai, ricerca_profonda, scelta_ai, schemi_conti, storage,
+               strumenti)
 from .lingue import di, tr
 from .opere import ErroreOpera
 
@@ -413,20 +414,28 @@ Scrivi solo questo JSON: {"correzioni": [["il pezzo sbagliato, il più corto pos
 
 def _chiesto(o: dict, prima: list[dict]) -> str:
     contesto = "\n".join(f"{'Utente' if m['role'] == 'user' else 'Jack'}: {opere.per_il_modello(str(m['content']))[:600]}" for m in prima[-6:])
-    return f"{opere._oggi()}\n" + (f"La chat fin qui:\n{contesto}\n\n" if contesto else "") + f"La domanda dell'utente: {o['chiesto']}"
+    return (f"La chat fin qui:\n{contesto}\n\n" if contesto else "") + f"La domanda dell'utente: {o['chiesto']}"
+
+
+def _col_giorno(testo: str) -> str:
+    """Che giorno e' lo sa ogni AI, ma non sta tra i dati: il 25 del mese un «75%» inventato passava per quello che manca a cento (25/12/2026)."""
+    return f"{opere._oggi()}\n{testo}"
+
+
+def _quest_anno() -> str:
+    return re.search(r"\d{4}", opere._oggi())[0]
 
 
 async def _domanda(username: str, o: dict, prima: list[dict], veloce: str) -> tuple[str, dict]:
     prefs = await asyncio.to_thread(preferenze.ottieni, username)
     chiesto, fonti = _chiesto(o, prima), []
-    piano = await _json(PROMPT_PIANO_DOMANDA, chiesto, scelta_ai.BOZZE)
+    piano = await _json(PROMPT_PIANO_DOMANDA, _col_giorno(chiesto), scelta_ai.BOZZE)
     if isinstance(piano.get("domanda"), str) and piano["domanda"].strip():
         chiesto += f"\n(in breve: {piano['domanda'].strip()[:600]})"
     await _cerca(fonti, _ricerche(piano, 4), prefs["siti_consentiti"], 8)
-    conti = await _conti(chiesto + (f"\n\nLe fonti:\n{_elenco(fonti, 750)}" if fonti else ""))
-    materiale = (f"{chiesto}\n\nLa risposta veloce già data:\n{veloce[:2500]}" + (f"\n\n{conti}" if conti else "")
-                 + (f"\n\nLe fonti:\n{_elenco(fonti, 1500)}" if fonti else ""))
-    testo = await _scrivi_e_controlla(PROMPT_DOMANDA, PROMPT_CONTROLLA_DOMANDA, materiale, fonti, f"{chiesto}\n{conti}" if conti else "")
+    conti = await _conti(_col_giorno(chiesto + (f"\n\nLe fonti:\n{_elenco(fonti, 750)}" if fonti else "")))
+    dati = f"{chiesto}\n\nLa risposta veloce già data:\n{veloce[:2500]}" + (f"\n\n{conti}" if conti else "")
+    testo = await _scrivi_e_controlla(PROMPT_DOMANDA, PROMPT_CONTROLLA_DOMANDA, dati, fonti, f"{_quest_anno()}\n{chiesto}\n{conti}" if conti else "", lunghe=1500)
     return _pronta(testo, o, fonti, veloce)
 
 
@@ -472,28 +481,27 @@ _CIFRE = re.compile(r"\d+(?:[.,]\d+)*")
 async def _ricerca(username: str, o: dict, prima: list[dict], veloce: str) -> tuple[str, dict]:
     prefs = await asyncio.to_thread(preferenze.ottieni, username)
     chiesto, fonti = _chiesto(o, prima), []
-    piano = await _json(PROMPT_PIANO, chiesto, scelta_ai.BOZZE)
+    piano = await _json(PROMPT_PIANO, _col_giorno(chiesto), scelta_ai.BOZZE)
     domanda = piano["domanda"].strip()[:600] if isinstance(piano.get("domanda"), str) and piano["domanda"].strip() else o["chiesto"]
     await _cerca(fonti, _ricerche(piano, 5) or [o["chiesto"][:200]], prefs["siti_consentiti"], PRIMO_GIRO)
     if fonti:
-        manca = await _json(PROMPT_MANCA, f"{opere._oggi()}\nLa domanda: {domanda}\n\n{_elenco(fonti, 500)}", scelta_ai.PAGINE)
+        manca = await _json(PROMPT_MANCA, _col_giorno(f"La domanda: {domanda}\n\n{_elenco(fonti, 500)}"), scelta_ai.PAGINE)
         await _cerca(fonti, _ricerche(manca, 3), prefs["siti_consentiti"], FONTI_AL_MASSIMO)
     if len(fonti) < 2:
         raise NonRiuscita(f"solo {len(fonti)} fonti")
-    materiale = f"{chiesto}\n(in breve: {domanda})\n\nLe fonti:\n{_elenco(fonti)}"
-    testo = await _scrivi_e_controlla(PROMPT_SCRIVI, PROMPT_CONTROLLA, materiale, fonti, citate=2)
+    testo = await _scrivi_e_controlla(PROMPT_SCRIVI, PROMPT_CONTROLLA, f"{chiesto}\n(in breve: {domanda})", fonti, citate=2)
     return _pronta(testo, o, fonti, veloce, ("ricerca_approfondita",))
 
 
 # ---- scrivere e controllare
 
-_LA_DATA = re.compile(r"(?m)^Oggi è [^\n]*$")   # non e' una fonte: il 25 del mese un «75%» inventato sembrava quello che manca a cento (25/12/2026)
-
-
-async def _scrivi_e_controlla(istruzioni: str, controlla: str, materiale: str, fonti: list[dict], conti: str = "", citate: int = 0) -> str:
+async def _scrivi_e_controlla(istruzioni: str, controlla: str, dati: str, fonti: list[dict], conti: str = "", citate: int = 0, lunghe: int = 2200) -> str:
     """La stesura e il controllo di un altro cervello: le correzioni piccole si mettono, una conclusione sbagliata si riscrive da capo una
-    volta. Una stesura rotta (tagliata, senza fonti, con caratteri d'altro alfabeto) non passa: la rifa' un altro. conti: dove possono
-    stare i numeri oltre che nelle fonti; citate: quante fonti deve avere come minimo."""
+    volta. Una stesura rotta (tagliata, senza fonti, con caratteri d'altro alfabeto) non passa: la rifa' un altro. dati: la domanda e il
+    resto, senza la data e senza le fonti, che si aggiungono qui; conti: dove possono stare i numeri oltre che nelle fonti; citate: quante
+    fonti deve avere come minimo; lunghe: quanto si legge di ognuna."""
+    materiale = _col_giorno(dati) + (f"\n\nLe fonti:\n{_elenco(fonti, lunghe)}" if fonti else "")
+    scritti, detti = _si_possono_scrivere(dati, fonti, lunghe), _numeri(f"{_quest_anno()}\n{dati}\n{_parole(fonti, lunghe)}")
     ha_scritto: list[str] = []
     nota = ""
     for _ in range(3):
@@ -503,15 +511,14 @@ async def _scrivi_e_controlla(istruzioni: str, controlla: str, materiale: str, f
             print(f"[a fondo] stesura scartata: {guaio}", file=sys.stderr)
             continue
         calcolati = _numeri(" ".join(fatti.values()))
-        conosciuti = _numeri(materiale) | calcolati
-        di_qualcuno = _numeri(_LA_DATA.sub("", materiale)) | calcolati
-        inventati = _inventati(testo, di_qualcuno)
+        conosciuti = scritti | calcolati | _il_resto(calcolati)
+        inventati = _inventati(testo, conosciuti)
         if inventati and not nota and ha_scritto:
             print(f"[a fondo] da rifare, numeri che non ha nessuno: {', '.join(inventati)[:300]}", file=sys.stderr)
             nota = (f"\n\nIn una prima stesura c'erano questi numeri, che non sono né nelle fonti né nei conti: {', '.join(inventati)}. "
                     "Un conto si scrive come formula tra doppie graffe; quello che non si sa non si scrive.")
             continue
-        dubbi = inventati + _non_trovate(testo, fonti, conti, _numeri(" ".join(fatti.values())))
+        dubbi = inventati + _non_trovate(testo, fonti, conti, calcolati)
         controllo = await _json(controlla, (f"Da guardare per primi, perché non li ho trovati: {', '.join(dubbi)}\n\n" if dubbi else "") + materiale
                                 + ("\n\nLe formule della calcolatrice, da confrontare con le parole accanto al risultato (lordo o netto, al mese o all'anno, di che cosa):\n"
                                    + "\n".join(f"{f} = {r}" for f, r in fatti.items()) if fatti else "") + f"\n\nDa controllare:\n{testo}", scelta_ai.PAGINE, tuple(ha_scritto))
@@ -520,8 +527,8 @@ async def _scrivi_e_controlla(istruzioni: str, controlla: str, materiale: str, f
             print(f"[a fondo] da rifare: {rifare[:200]}", file=sys.stderr)
             nota = f"\n\nUna prima stesura aveva questo errore, non rifarlo: {rifare.strip()[:600]}"
             continue
-        testo = _correggi(testo, controllo.get("correzioni"), conosciuti)
-        return _senza_inventati(testo, di_qualcuno) if citate and ha_scritto else testo
+        testo = _correggi(testo, controllo.get("correzioni"), detti | calcolati)
+        return _senza_inventati(testo, conosciuti) if citate and ha_scritto else testo
     raise NonRiuscita("nessuna stesura buona")
 
 
@@ -628,8 +635,17 @@ def _sito(url: str) -> str:
     return (urlparse(url).hostname or "").removeprefix("www.")
 
 
+def _passi(f: dict, massimo: int) -> str:
+    return "\n".join(f"· {p}" for p in f["passi"])[:massimo]
+
+
 def _elenco(fonti: list[dict], massimo: int = 2200) -> str:
-    return "\n\n".join(f"[{i}] {f['titolo']} ({_sito(f['url'])})\n" + "\n".join(f"· {p}" for p in f["passi"])[:massimo] for i, f in enumerate(fonti, 1))
+    return "\n\n".join(f"[{i}] {f['titolo']} ({_sito(f['url'])})\n{_passi(f, massimo)}" for i, f in enumerate(fonti, 1))
+
+
+def _parole(fonti: list[dict], massimo: int) -> str:
+    """Quello che le fonti dicono, senza il loro posto nell'elenco («[5]») e senza il nome del sito («ilsole24ore.com»): non sono dati."""
+    return "\n".join(f"{f['titolo']}\n{_passi(f, massimo)}" for f in fonti)
 
 
 def _citate(testo: str) -> list[int]:
@@ -656,31 +672,63 @@ def _numeri(testo: str) -> set[str]:
     return fuori
 
 
+# Le date non sono ne' soldi ne' percentuali. Un anno da solo («nel 2026») faceva passare «2.000 €» e «2.030 €»; col simbolo accanto e' un prezzo.
+_DATE = re.compile(rf"\b\d{{1,2}}([/.-])\d{{1,2}}\1(?:\d{{4}}|\d{{2}})\b|\b\d{{4}}-\d{{1,2}}-\d{{1,2}}\b|\b\d{{1,2}}(?:°|º|\.|st|nd|rd|th|er)?\s{{1,3}}(?:de\s{{1,3}})?(?:{progetti_controllo._MESE})\b"
+                   rf"(?:\s{{1,3}}(?:de\s{{1,3}})?\d{{4}}\b)?|\b(?:{progetti_controllo._MESE})\s{{1,3}}(?:\d{{1,2}}(?:st|nd|rd|th)?,?\s{{1,3}})?\d{{4}}\b", re.I)
+_ANNO = re.compile(r"(?<![\d.,€$£])(?<![€$£]\s)(?<!euro\s)(?<!eur\s)20(?:0[1-9]|[1-4]\d|50)(?!\d|[.,]\d|\s?(?:€|euro?\b|\$|£|%|dollar))", re.I)
+_PERCENTO = re.compile(r"(\d++(?:[.,]\d++)*+)\s?(?:%|per ?cento\b|percent\b|prozent\b|por ciento\b|pour cent\b)", re.I)
+
+
+def _valori(numeri: set[str]) -> list[float]:
+    """Senza quelli che un numero non sono: una data coi punti, una versione («3.5.1»), un telefono. Uno solo in una fonte fermava tutta la ricerca."""
+    return [float(n) for n in numeri if n.count(".") < 2 and len(n) < 19 and "%" not in n]
+
+
+def _il_resto(percentuali: set[str]) -> set[str]:
+    """Quello che manca a cento, scritto «74%» perche' vale solo per una percentuale: con le tasse al 26% si puo' dire «trattieni il 74%»."""
+    return {f"{100 - v:.10g}%" for v in _valori(percentuali) if v < 100}
+
+
+def _dati(testo: str, anni: bool = True) -> set[str]:
+    """Le cifre di un testo che possono fare da soldi o da percentuale. Il resto a cento si fa solo da una percentuale: preso da ogni cifra
+    («5 anni», «12 rate»), con le pagine vere passava meta' delle percentuali a caso. anni: se un anno da solo puo' essere una cifra."""
+    testo = _DATE.sub(" ", testo)
+    testo = testo if anni else _ANNO.sub(" ", testo)
+    return _numeri(testo) | _il_resto(_numeri(" ".join(_PERCENTO.findall(testo))))
+
+
+def _si_possono_scrivere(dati: str, fonti: list[dict], lunghe: int) -> set[str]:
+    """Le cifre della domanda, dei conti e delle fonti. Un anno da solo non conta nelle fonti; se lo scrive l'utente («guadagno 2030 al mese») si'."""
+    return _dati(dati) | _dati(_parole(fonti, lunghe), anni=False)
+
+
 _SOLDI = re.compile(r"(?:[€$£]\s?(\d++(?:[.,]\d++)*+)|(?<!\d)(?<!\d[.,])(\d++(?:[.,]\d++)*+)\s?(?:€|\$|£|%|euro\b|dollar))", re.I)
 _ESEMPIO = re.compile(r"\b(?:esempio|prendiamo|mettiamo|ipotizz\w+|suppon\w+|se spendi|spesa (?:totale )?di|per un\w*['’ ](?:\w+ ){1,4}da (?=\d)|example|suppose|say|beispiel|ejemplo|exemple|exemplo)\b", re.I)
 _FRASI = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀ-Ý])")
 
 
-def _da_confrontare(conosciuti: set[str]) -> list[float]:
-    return [float(n) for n in conosciuti] + [50.0, 100.0]
+def _da_confrontare(conosciuti: set[str]) -> tuple[list[float], list[float]]:
+    """(le cifre conosciute, quelle che valgono solo per una percentuale)."""
+    return _valori(conosciuti) + [50.0, 100.0], _valori({n[:-1] for n in conosciuti if n.endswith("%")})
 
 
-def _di_nessuno(frase: str, noti: list[float], esempio: bool = False) -> list[re.Match]:
+def _di_nessuno(frase: str, noti: tuple[list[float], list[float]], esempio: bool = False) -> list[re.Match]:
     """Le cifre di soldi e le percentuali che non sono da nessuna parte: ne' nelle fonti, ne' nella domanda, ne' in un conto. Va bene un
     arrotondato, quello che manca a cento («trattieni il 74%», con le tasse al 26%), quello che si ricava dagli altri della frase e la cifra
     tonda di un esempio («prendiamo 10.000 € di spesa»). esempio: la frase sta sotto un titolo che lo dice («Esempio di conto»)."""
-    qui = [float(n) for n in _numeri(frase)]
+    qui = _valori(_numeri(_ANNO.sub(" ", _DATE.sub(" ", frase))))
     qui = qui if len(qui) <= 40 else []   # un elenco di cifre: a due a due sarebbero milioni di conti
     fuori, esempio = [], esempio or bool(_ESEMPIO.search(frase))
     for m in _SOLDI.finditer(frase):
-        n = float(next(iter(_numeri(m[1] or m[2]))))
+        n = next(iter(_valori(_numeri(m[1] or m[2]))), 0.0)
         if esempio and n >= 100 and n % 100 == 0:
             continue
         altri = [x for x in qui if x != n]
         ricavati = [x for a in altri for b in altri if a != b for x in (a + b, a - b, a * b / 100, a * (100 - b) / 100)] + [x for a in altri for x in (a * 12, a / 12)]
         zeri = 10 ** (len(str(int(n))) - len(str(int(n)).rstrip("0"))) if n == int(n) and n else 0.1
         if n > 10 and not any(abs(x - n) <= max(0.51, 0.006 * n) for x in ricavati) and not any(
-                abs(v - n) <= max(0.0051, min(zeri * 0.51, 0.02 * n)) or "%" in m[0] and (abs(100 - v - n) < 0.01 or abs(v * 100 - n) <= 0.051) for v in noti):
+                abs(v - n) <= max(0.0051, min(zeri * 0.51, 0.02 * n)) or "%" in m[0] and abs(v * 100 - n) <= 0.051 for v in noti[0]) and not (
+                "%" in m[0] and any(abs(v - n) < 0.01 for v in noti[1])):
             fuori.append(m)
     return fuori
 
@@ -718,14 +766,14 @@ def _non_trovate(testo: str, fonti: list[dict], altri: str = "", fatte: set[str]
     """Le cifre che nella fonte citata accanto non ci sono (coi conti: ne' li', ne' nei risultati): possono essere giuste, ma vanno
     guardate. altri: i conti e la domanda; un risultato arrotondato va bene. fatte: quelle calcolate dal codice."""
     dubbi: list[str] = []
-    conti = [float(n) for n in _numeri(altri)]
+    conti = _valori(_numeri(altri))
     for riga in re.split(r"\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ý])", testo):
         citate = _citate(riga)
         if not citate and not conti:
             continue
         nelle_fonti = _numeri(" ".join(" ".join(fonti[n - 1]["passi"]) + " " + fonti[n - 1]["titolo"] for n in citate))
         dubbi += [f"«{n}» in «{riga.strip()[:90]}»" for n in _numeri(_CITA.sub("", riga))
-                  if len(n) > 1 and n not in nelle_fonti and n not in fatte and not any(abs(v - float(n)) <= max(0.012 * abs(v), 0.05) or abs(v * 100 - float(n)) <= 0.05 for v in conti)]
+                  if len(n) > 1 and n not in nelle_fonti and n not in fatte and not any(abs(v - x) <= max(0.012 * abs(v), 0.05) or abs(v * 100 - x) <= 0.05 for x in _valori({n}) for v in conti)]
     return dubbi[:12]
 
 
@@ -737,7 +785,7 @@ def _correggi(testo: str, correzioni, numeri: set[str]) -> str:
             vecchio, nuovo = c[0].strip(), c[1].strip()
             if not (3 <= len(vecchio) <= 400 and vecchio != nuovo and len(nuovo) <= len(vecchio) * 1.4 + 60 and testo.count(vecchio) == 1):
                 continue
-            if _numeri(nuovo) - _numeri(vecchio) - numeri:
+            if _numeri(_CITA.sub("", nuovo)) - _numeri(vecchio) - numeri:  # la fonte si puo' cambiare: una che non esiste la toglie _coi_link
                 continue
             dopo = testo[testo.index(vecchio) + len(vecchio):][:2]
             if vecchio.split()[-1:] == nuovo.split()[-1:] or re.match(r"\s*(?:\n|$|[.,;:!?)\]|\[])", dopo) or len(vecchio) < 25:

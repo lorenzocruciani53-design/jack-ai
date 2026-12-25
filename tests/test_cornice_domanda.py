@@ -245,6 +245,8 @@ async def ponte():
     chk("e si risponde da li'", await asyncio.wait_for(lavoro, 4) is True)
     lavoro = await chiedi({"tipo": "file", "pc": "Jack online", "comando": "note.txt"})
     chk("quello che non riguarda un computer invece compare dove Jack sta lavorando", await fino(lambda: altro.arrivate == ["schermo_chiede"]), altro.arrivate)
+    await fino(lambda: cd.leggi())
+    await asyncio.sleep(0.2)   # i due PC finti hanno un thread per richiesta: su una macchina carica il «toglila» passava davanti al «mostrala»
     collegamento_pc.rispondi_consenso(U, next(iter(attese._APERTE)), "no")
     await lavoro
     await fino(lambda: not cd.leggi())

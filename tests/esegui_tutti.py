@@ -59,11 +59,12 @@ def main(nomi: list[str]) -> int:
             print(f"{'ok  ' if andato else 'FALLITO'} {nome} ({secondi:.0f} s)", flush=True)
             if not andato:
                 falliti.append(nome)
-                righe = [r for r in uscita.splitlines() if r.startswith("FAIL") or "Error" in r or "Traceback" in r]
+                rosse = [r for r in uscita.splitlines() if r.startswith(("FAIL", "NO  "))]   # «NO  » in cinque prove: senza, si leggeva solo «1 da guardare»
+                righe = [r for r in uscita.splitlines() if r in rosse or "Error" in r or "Traceback" in r]
                 print("    " + "\n    ".join((righe or uscita.splitlines())[-12:]), flush=True)
                 if os.environ.get("GITHUB_ACTIONS"):  # su GitHub: il motivo si legge anche dalle annotazioni del controllo
                     # Prima i controlli falliti (che possono stare in alto), poi la coda.
-                    coda = "\n".join([r for r in uscita.splitlines() if r.startswith("FAIL")][:15] + ["---"]
+                    coda = "\n".join(rosse[:15] + ["---"]
                                      + uscita.splitlines()[-20:])
                     coda = coda.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                     print(f"::error title=Test fallito: {nome}::{coda}", flush=True)

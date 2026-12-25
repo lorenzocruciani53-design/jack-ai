@@ -606,7 +606,8 @@ def testo(voci: list[dict], in_forse: list[dict] = ()) -> str:
 
 def voce(nome: str) -> dict | None:
     """La voce con questo titolo, se c'e' (e non e' scaduta)."""
-    return next((v for _, v in _carica().voci if v["nome"] == nome), None)
+    oggi = date.today().isoformat()
+    return next((v for _, v in _carica().voci if v["nome"] == nome and v.get("fino", "9999") >= oggi), None)
 
 
 @lru_cache(maxsize=1)

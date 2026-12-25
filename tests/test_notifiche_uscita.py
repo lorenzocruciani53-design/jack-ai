@@ -117,7 +117,8 @@ push.annulla_sottoscrizione(indirizzo("primo"), "nora", morta=True)
 ver(qui.get("/api/whoami").json()["notifiche_qui"] is False and riprendi(qui, "secondo") and accese("nora") == ["secondo"],
     "indirizzo cambiato dal browser: le notifiche continuano")
 
-# --- le iscrizioni di prima di questo aggiornamento (nessun accesso scritto)
+# --- le iscrizioni di prima di questo aggiornamento (nessun accesso scritto). Il termine vero e' il 1/2/2027: qui e' sempre domani
+push._SENZA_ACCESSO_FINO_AL = time.time() + 86400
 retro = push._ottieni_backend()
 retro.salva("vera", indirizzo("vecchia-1"), "a" * 87, "b" * 22)
 retro.salva("vera", indirizzo("vecchia-2"), "a" * 87, "b" * 22)

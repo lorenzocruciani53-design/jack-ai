@@ -106,9 +106,9 @@ with tempfile.TemporaryDirectory() as cartella:
     p = m._pesa(poco)[0][0]
     ok((nomi(poco) == []) == (p < m.RITROVATA) and (nomi(poco, [(0.6, vicina)]) == [vicina["nome"]]) == (p >= m.ABBASTANZA), f"a una che somigliava gia' alla domanda basta meno ({p:.2f})")
     lungo = "il rubinetto e la bolletta del cane " * 3000
-    da = time.perf_counter()
+    da = time.process_time()   # il tempo di lavoro, non l'orologio: su un computer pieno di altre prove l'orologio corre da solo
     m.nota(lungo)
-    ok(time.perf_counter() - da < 0.25, "un testo lunghissimo non lo rallenta")
+    ok(time.process_time() - da < 0.25, "un testo lunghissimo non lo rallenta")
     # All'avvio il manuale si legge in un thread: chi scrive intanto non aspetta.
     m._indice, m._in_lettura = None, True
     ok(m.scelte("come tolgo le macchie bianche dal rubinetto?") == ([], []) and m._indice is None, "mentre si legge, la domanda va avanti senza")
@@ -120,6 +120,17 @@ with tempfile.TemporaryDirectory() as cartella:
 # --- Le voci vere sono scritte bene, e si trovano in fretta.
 giro = subprocess.run([sys.executable, str(RADICE / "scripts" / "manuale.py"), "controlla"], capture_output=True, text=True, encoding="utf-8")
 ok(giro.returncode == 0, "le voci vere sono a posto" + ("" if giro.returncode == 0 else ": " + giro.stdout[-400:]))
+# Fra tre anni quasi tutte le voci con una scadenza sono passate: Jack non le usa, e non e' un errore. Per chi ne sta scrivendo una si'.
+import contextlib  # noqa: E402
+import importlib.util  # noqa: E402
+import io  # noqa: E402
+_spec = importlib.util.spec_from_file_location("manuale_da_riga", RADICE / "scripts" / "manuale.py")
+riga = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(riga)
+riga.date = type("Fra3Anni", (riga.date,), {"today": classmethod(lambda c: c(2029, 12, 25))})
+with contextlib.redirect_stdout(io.StringIO()) as detto:
+    tutte, una = riga.controlla([]), riga.controlla(["uffici"])
+ok(tutte == 0 and "voci scadute" in detto.getvalue() and una == 1 and "«fino» e' gia' passato" in detto.getvalue(), "una voce scaduta non fa cadere le prove di tutti, ma chi la scrive lo sa")
 m._carica()
 for f in ("cos'è l'ISEE", "che cos'è il TFR?"):
     ok(any("ISEE" in v["nome"] or "TFR" in v["nome"] for _, v in m.scelte(f)[1]), f"«{f}»: ne parlano in tante, sceglie l'AI svelta")
@@ -151,10 +162,10 @@ for f in ("come disdico la palestra?", "Jack, come disdico la palestra?", "come 
 _prima = lambda f: [{"role": "user", "content": f}, {"role": "assistant", "content": "Ecco come si fa."}]
 ok(_i.guida_jack("e se cambio idea?", _prima("come disdico l'abbonamento?")) != "" and _i.guida_jack("e se cambio idea?", _prima("come disdico la palestra?")) == "", "anche quando si continua il discorso")
 
-da = time.perf_counter()
+da = time.process_time()
 for _ in range(50):
     m.nota("mi si è rotta la caldaia e il padrone di casa non vuole pagare, che faccio?")
-ok((time.perf_counter() - da) / 50 < 0.02, f"trovare la voce prende {(time.perf_counter() - da) * 20:.1f} millesimi di secondo")
+ok((time.process_time() - da) / 50 < 0.02, f"trovare la voce prende {(time.process_time() - da) * 20:.1f} millesimi di secondo")
 
 print("\ntutto ok" if not falliti else f"\n{falliti} da guardare")
 sys.exit(1 if falliti else 0)

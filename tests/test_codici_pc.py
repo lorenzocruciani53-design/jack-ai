@@ -3,6 +3,7 @@ import os, pathlib, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="")
 from app import collegamento_pc as cp, users
+cp.FINE_CODICI_VECCHI = time.time() + 86400   # il termine vero e' il 30/6/2027: da quel giorno la prova sarebbe caduta da sola
 
 ok = True
 

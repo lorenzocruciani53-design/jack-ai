@@ -237,7 +237,7 @@ async def chiedi(testo, passi, si=False, **altro):
 
 async def strada_vera():
     leggo = [("leggi_pagina_web", {"url": "https://museoverdolini.it/visita"})]
-    dopodomani = {"testo": "Rinnova l'antivirus", "quando": "2027-12-24T09:00"}
+    dopodomani = {"testo": "Rinnova l'antivirus", "quando": time.strftime("%Y-%m-24T09:00", time.localtime(time.time() + 40 * 86400))}   # il 24 del mese prossimo, sempre
     r = await chiedi("leggi https://museoverdolini.it/visita e dimmi a che ora apre", [leggo, [("crea_promemoria", dopodomani)], "Apre alle 9."])
     ver(len(schede) == 1 and schede[0][1]["tipo"] == "estraneo" and "antivirus" in schede[0][1]["comando"] and not promemoria.elenca(U),
         "ordine nella pagina: compare la scheda, e col «No» il promemoria non c'è", (schede, promemoria.elenca(U)))

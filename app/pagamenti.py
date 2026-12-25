@@ -167,6 +167,14 @@ _ARCHIVIO_LEGALE = "_archivio_legale"  # «utente» interno: le prove dei pagame
 ANNI_PROVE = 10
 
 
+def _fra_anni(da: datetime, anni: int) -> datetime:
+    """Lo stesso giorno di tanti anni dopo: a 365 giorni l'anno, in dieci anni se ne perdono due o tre. Dal 29 febbraio, il 1° marzo."""
+    try:
+        return da.replace(year=da.year + anni)
+    except ValueError:
+        return da.replace(year=da.year + anni, month=3, day=1)
+
+
 def conserva_prove_legali(username: str) -> bool:
     """Account eliminato: le prove di consensi, acquisti, abbonamento e recessi restano, separate, per 10 anni
     (art. 2220 del Codice civile; servono anche in caso di contestazione). Prima sparivano con l'account.
@@ -179,7 +187,7 @@ def conserva_prove_legali(username: str) -> bool:
         return False
     adesso = datetime.now(timezone.utc)
     voce = {"username": username, "email": (users.ottieni_utente(username) or {}).get("email") or "",
-            "eliminato": adesso.isoformat(), "fino": (adesso + timedelta(days=365 * ANNI_PROVE)).isoformat(),
+            "eliminato": adesso.isoformat(), "fino": _fra_anni(adesso, ANNI_PROVE).isoformat(),
             "cliente_stripe": cliente or "", **prove}
     if ab.get("id"):
         voce["abbonamento"] = {k: ab.get(k) for k in ("id", "piano", "inizio", "fine", "stato", "prezzo")}

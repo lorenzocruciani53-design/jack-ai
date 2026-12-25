@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.stdout.reconfigure(encoding="utf-8")
 from app import ai_router as R, lettere as L, manuale  # noqa: E402
 
+manuale.date = type("QuelGiorno", (manuale.date,), {"today": classmethod(lambda c: c(2026, 12, 25))})   # le schede hanno una scadenza: qui si prova con quelle di oggi
+
 male = []
 
 
@@ -33,6 +35,17 @@ for f in ("scrivi un messaggio alla maestra: Luca domani esce prima", "scrivi un
           "manda una mail al mio capo: sono in ferie dal 3 agosto", "scrivi una lettera d'amore a mia moglie", "quanto costa una raccomandata?", "disdici l'abbonamento della palestra", "ho ricevuto una lettera dell'inps, cosa vuol dire?", "scrivi a Marco che arrivo tardi",
           "disdetta della palestra quanto tempo prima?", "devo dare le dimissioni, quando conviene?", "scrivi a mio padre che la caldaia è rotta", "cosa rischio se non pago la multa?", "", None, 3):
     ver(f"niente regole da guardare: «{f}»", not L.con_regole(f))
+# Quello che si racconta dopo non la fa diventare una domanda: «mi è arrivata», «che ho pagato», «dove non arriva», il cartello coperto (25/12/2026)
+for f in ("reclamo alla compagnia aerea, la valigia è arrivata senza una ruota", "reclamo al negozio online, mi è arrivata una lampada con il vetro crepato", "ricorso per una multa, il cartello era nascosto da un ramo", "disdetta della linea internet perché vado in un paese dove non prende",
+          "reclamo al gestore, hanno acceso un servizio che non ho mai chiesto", "richiesta di rimborso per il volo cancellato, ho dormito in aeroporto", "sollecito al falegname, l'armadio doveva essere finito a ottobre", "scrivi al negozio online: ho ordinato una valigia ed è arrivata rotta",
+          "mail al venditore: il divano è di un colore diverso", "chiedi al proprietario di ridarmi la cauzione", "scrivi a un cliente che non ha ancora pagato la fattura", "delega per mia sorella che deve ritirare un pacco", "scrivi alla compagnia aerea: la valigia non mi è mai stata consegnata",
+          "scrivi al proprietario: la invito a restituirmi la cauzione", "scrivi all'agenzia viaggi: rinuncio al viaggio in Grecia",
+          "il noleggio auto mi ha preso 300 euro per un graffio che c'era già, contesta", "il telefono comprato in negozio si spegne da solo, non vogliono ripararlo, scrivi tu", "fammi un sollecito per un cliente che non paga la fattura", "richiesta di rateizzare una cartella esattoriale",
+          "scrivi al sito di cancellare i miei dati personali", "infiltrazione dal bagno del vicino, lettera per chiedere i danni"):
+    ver(f"una lettera, anche se racconta: «{f}»", L.con_regole(f))
+for f in ("raccomandata mi è arrivata ieri, che faccio", "reclamo trenitalia entro quando", "ricorso al giudice di pace, quanto costa", "disdetta dell'affitto, devo farla con la ricevuta di ritorno", "disdetta palestra che documenti servono", "scrivi un cartello per il condominio: chiudere il portone",
+          "scrivi un invito per l'assemblea del condominio", "mi è arrivata una valigia rotta, che faccio?", "Reclamo n. 12: gentile cliente, la informiamo che la sua richiesta è stata chiusa", "manda un reclamo al corriere", "scrivi una mail per ringraziare il comune", "ho litigato con mia sorella per i soldi, scrivi tu", "la torta è venuta bruciata, reclamo", "contestazione studentesca del sessantotto riassunto"):
+    ver(f"non è una lettera da scrivere con le regole: «{f}»", not L.con_regole(f))
 ver("si cerca di cosa parla, non «scrivi una lettera»", L.di_cosa_parla("mi prepari la raccomandata per contestare la multa?") == "per contestare la multa?", L.di_cosa_parla("mi prepari la raccomandata per contestare la multa?"))
 
 # ---------------------------------------------------------------------------------- quale, e con che frase
@@ -115,6 +128,61 @@ CASI = {
     "scrivi al meccanico che la riparazione è sbagliata": "Meccanico",
     "preparami la diffida per la ditta che non finisce il bagno": "Lettera di diffida: come si scrive e che effetto ha + Ditta",
     "scrivi una lettera di diffida": "Lettera di diffida",
+    "scrivi la convocazione dell'assemblea di condominio": "Assemblea di condominio",
+    "scrivi all'inquilino che non paga l'affitto da due mesi": "Affitto non pagato",
+    "scrivi al padrone di casa che sono in ritardo con l'affitto e chiedo due settimane": "Affitto non pagato",
+    "scrivi alla banca di bloccare l'addebito dell'abbonamento della palestra": "Addebito automatico sul conto",
+    "scrivi al mobilificio: la cucina doveva arrivare a novembre": "Mobili, cucina o auto nuova",
+    "la tintoria mi ha rovinato una giacca, scrivi il reclamo": "Capo rovinato o perso",
+    "reclamo alla parrucchiera, la tinta mi ha bruciato la testa": "Danni da parrucchiere",
+    "scrivi al cliente, sollecito il pagamento della fattura di marzo": "Un cliente o un conoscente non paga",
+    "scrivi all'hotel: rivoglio l'acconto, il matrimonio è saltato": "Caparra o acconto per l'albergo",
+    "scrivi al noleggio auto: mi hanno addebitato un graffio che c'era già": "Addebito per danni dopo",
+    "scrivi al teatro: chiedo il rimborso dei biglietti dello spettacolo annullato": "Concerto, corso o evento annullato",
+    "scrivi al teatro: annullo i due biglietti comprati online e chiedo il rimborso": "Concerto, corso o evento annullato",
+    "richiesta all'ospedale della cartella clinica di mio padre, mi scrivi la mail?": "Cartella clinica",
+    "richiesta di voltura della luce per la casa nuova": "Voltura, subentro",
+    "reclamo all'officina, il conto è il doppio del preventivo": "Conto più alto del preventivo, o senza preventivo + Meccanico",
+    "scrivi all'idraulico: mi ha chiesto 300 euro in più del preventivo": "Conto più alto del preventivo",
+    "scrivi all'imbianchino: il muro è fatto male e la vernice si stacca": "Lavori in casa fatti male",
+    "scrivi al comune per il lampione spento in via Roma": "Segnalare al Comune",
+    "scrivi al fotografo: rivoglio la caparra, il matrimonio è rinviato": "Caparra o acconto: cosa si perde",
+    "scrivi al negozio online: nel pacco manca un pezzo": "Pacco arrivato rotto",
+    "scrivi al venditore: la valigia ordinata online è arrivata rotta": "Pacco arrivato rotto",
+    "lettera alle poste per una raccomandata mai arrivata": "Reclamo alle Poste",
+    "scrivi alla compagnia aerea: il bagaglio non è mai stato consegnato": "Valigia non arrivata",
+    "scrivi al capo che sono incinta": "Incinta",
+    "disdetta della polizza della macchina, l'ho venduta a novembre": "Auto venduta",
+    "pec al comune: la multa è di una macchina che avevo venduto": "Multa arrivata tardi",
+    "reclamo all'albergo, la camera era sporca e senza vista mare": "Camera diversa dalle foto",
+    "scrivi al b&b: siamo arrivati e la stanza non c'era": "L'albergo non ha la stanza",
+    "scrivi al garage: mi hanno graffiato la macchina nel parcheggio": "Auto rubata o graffiata",
+    "scrivi al mio datore di lavoro, lo stipendio di novembre non è ancora arrivato": "Stipendio in ritardo",
+    "scrivi alla piscina, hanno annullato quattro lezioni del corso e non le recuperano": "Concerto, corso o evento",
+    "mi hanno cambiato fornitore della luce senza che firmassi niente, fai il reclamo": "Contratto di luce o gas",
+    "lettera all'inquilina, a fine contratto non lo rinnovo": "Il proprietario vuole indietro",
+    "scrivi all'idraulico che il rubinetto gocciola di nuovo": "Lavori in casa fatti male",
+    "il telefono comprato in negozio si spegne da solo, non vogliono ripararlo, scrivi tu": "Garanzia di legge",
+    "scrivi all'assicurazione: mi hanno rubato il motorino, chiedo il rimborso": "Auto o moto rubata",
+    "disdetta della polizza, mi hanno rubato la macchina": "Auto venduta",
+    "mail all'assicurazione: ho avuto un incidente con la macchina, chiedo il risarcimento": "Incidente d'auto",
+    "scrivi all'assicurazione: è passato un mese dall'incidente con la macchina e non mi hanno risposto": "Assicurazione che non paga",
+    "scrivi all'agenzia viaggi: hanno annullato la crociera, rivoglio i soldi": "Non posso più fare il viaggio",
+    "scrivi al tour operator: la stanza era diversa dalle foto e senza piscina": "Vacanza rovinata",
+    "scrivi all'albergo: chiedo il rimborso della prenotazione, ho perso il volo": "Disdire l'albergo",
+    "mail all'ospedale per la cartella clinica di mio padre morto a marzo": "Cartella clinica",
+    "scrivi all'ospedale per avere la cartella clinica di mia madre": "Cartella clinica",
+    "scrivi all'ospedale: vorrei una copia della mia cartella clinica": "Cartella clinica",
+    "disdetta della pay tv intestata a mio marito": "Disdire l'abbonamento a una TV",
+    "scrivi un testamento: lascio la casa a mia nipote": "Testamento",
+    "scrivi all'assicurazione: l'offerta per l'incidente è troppo bassa": "Offerta dell'assicurazione",
+    "scrivi all'hotel: abbiamo perso il volo e annullato la prenotazione, chiedo il rimborso": "Disdire l'albergo",
+    "scrivi al fornitore: annullo l'ordine e rivoglio l'acconto": "Caparra o acconto",
+    "scrivi al mio cliente: la fattura di ottobre non è pagata": "Un cliente o un conoscente",
+    "scrivi all'elettricista: dopo una settimana la luce non funziona": "Lavori in casa",
+    "scrivi al notaio per cui lavoro le mie dimissioni": "Dimissioni",
+    "scrivi alla signora per cui faccio la badante che lascio il lavoro": "Dimissioni",
+    "scrivi una delega a mio fratello per l'assemblea di condominio": "Assemblea di condominio",
 }
 for f, titolo in CASI.items():
     x = L.quale(f)
@@ -122,6 +190,32 @@ for f, titolo in CASI.items():
     ver(f"la voce per «{f}»", trovato == titolo if not titolo else trovato is not None and all(any(s.startswith(p) for s in x.schede) for p in titolo.split(" + ")), trovato)
 for f in ("scrivi al comune per la residenza", "scrivi una lettera al sindaco per il parco", "scrivi alla scuola che siamo in ritardo", "scrivi alla banca per sapere gli orari", "scrivi al condominio che vendo una bicicletta", "", None):
     ver(f"nessuna di quelle: «{f}»", L.quale(f) is None, L.quale(f))
+# Le stesse parole in un'altra lettera: la frase in cima era quella sbagliata, per esempio «Paga il venditore» all'ospedale (25/12/2026)
+for f, non_questa in {
+    "scrivi al comune: la carta d'identità consegnata ha la data sbagliata": "Pacco", "scrivi all'ospedale: mi hanno consegnato gli esami di un'altra persona, sono sbagliati": "Pacco", "scrivi al costruttore: la casa consegnata ha le piastrelle rotte": "Pacco",
+    "reclamo alla compagnia aerea, mi hanno consegnato la valigia rotta": "Pacco", "scrivi al fotografo: le foto consegnate sono sbagliate": "Pacco", "scrivi alla scuola: chiedo un permesso per mia figlia durante le ferie": "Chi decide", "scrivi all'albergo: rivoglio la cauzione": "Deposito",
+    "scrivi al deposito bagagli: chiedo il rimborso": "Deposito", "scrivi al vicino: il padrone del cane deve ripararmi la rete": "Casa in affitto", "scrivi all'amministratore: manca l'acqua calda da ieri": "Infiltrazioni", "scrivi al ristorante: annullo la prenotazione fatta per telefono": "Disdire telefono",
+    "scrivi al circolo: annullo la prenotazione del campo da tennis": "Disdire l'albergo", "scrivi al parcheggio dell'aeroporto: chiedo il rimborso di un giorno": "Come chiedere", "scrivi all'albergo: chiedo il rimborso, ho perso il volo": "Come chiedere",
+    "scrivi alla scuola: chiedo il rimborso della mensa sospesa": "Sospensione", "scrivi al capo: chiedo il rimborso del treno per la trasferta": "Reclamo per treno", "scrivi al cliente: ho mandato la fattura due volte, annulla la seconda": "Bolletta pagata",
+    "scrivi alla banca: annullate il bonifico partito dal mio conto per errore": "Chiudere", "scrivi all'asl: chiedo il rimborso della prestazione pagata per mio figlio": "Prestito", "reclamo per 104 euro di spesa addebitati due volte": "Verbale di invalidità",
+    "scrivi al vicino: chi paga la rete? sollecito una risposta": "Stipendio", "scrivi un sollecito all'inquilino che non paga l'affitto": "Stipendio", "scrivi al padrone di casa: la bolletta che mi chiede è sbagliata": "Reclamo su una bolletta", "scrivi al notaio: chiedo la copia dell'atto e i dati del catasto": "Dati personali",
+    "scrivi al sito del corso: disdico le lezioni online": "Ripensarci", "reclamo ai trasporti: mi hanno rubato la carta d'identità sul bus": "Pagamento", "scrivi alla scuola che contesto il voto, non mi sembra opportuno": "Contestare", "mail alla banca: fermate l'addebito dell'abbonamento": "Palestra",
+    "scrivi al giornale: disdico l'abbonamento di mio padre, è morto": "Palestra", "reclamo alle poste: il mio libretto è bloccato": "Reclamo alle Poste", "scrivi a un cliente che la consegna dei mobili è in ritardo": "Mobili", "scrivi all'impresa: il preventivo è più alto degli altri": "Conto più alto",
+    "delega per ritirare la cartella clinica di mia madre": "Cartella clinica", "scrivi alla parrucchiera per annullare l'appuntamento": "Danni", "scrivi all'elettricista che mi serve la fattura con il codice fiscale giusto": "Lavori in casa",
+    "chiedi all'officina una fattura corretta, c'è la targa sbagliata": "Meccanico", "scrivi all'albergo: ho dimenticato un libro in camera, non funzionava il telefono": "Camera", "scrivi alla polizia locale: mi hanno rubato l'auto nel parcheggio, mi serve la denuncia": "Auto venduta",
+    # la stessa parola, ma chi scrive sta dall'altra parte, o la lettera va a chi non c'entra
+    "scrivi all'assicurazione: mi hanno rubato la macchina, chiedo il risarcimento": "Auto venduta", "scrivi all'assicurazione: ho avuto un incidente con la macchina, chiedo i danni": "Assicurazione che non paga",
+    "scrivi all'hotel: la colazione era fredda, voglio un rimborso": "Disdire l'albergo", "scrivi all'hotel: mi avete annullato la prenotazione, rivoglio i soldi": "Disdire l'albergo", "scrivi a un'amica che ho disdetto l'albergo e ne ho trovato un altro": "Disdire l'albergo",
+    "scrivi al mio capo: la mia collega è incinta e mi tocca fare tutto": "Incinta", "scrivi all'ufficio personale: rientro dalla gravidanza, chiedo il part time": "Incinta",
+    "scrivi all'idraulico per chiedere quando viene a cambiare il rubinetto che gocciola": "Lavori in casa", "scrivi al meccanico: la macchina non parte, può venire a prenderla?": "Meccanico", "scrivi al carrozziere: mi serve il preventivo per il paraurti rotto": "Meccanico",
+    "scrivi alla banca: non mi è arrivato lo stipendio sul conto": "Stipendio", "scrivi all'avvocato: il mio capo non mi paga lo stipendio": "Stipendio", "scrivi al sindacato: l'azienda non mi paga lo stipendio": "Stipendio",
+    "scrivi al corriere: ho sbagliato l'indirizzo di consegna, si può cambiare?": "Pacco", "scrivi al veterinario: voglio la cartella clinica del cane": "Cartella clinica", "scrivi a mia sorella che il concerto è annullato e rivoglio i soldi del biglietto": "Concerto",
+    "scrivi al cliente che il conto finale è più alto del preventivo": "Conto più alto", "scrivi a mio cugino: mi restituisci i soldi che ti ho prestato": "Prestito", "scrivi a chi ha affittato la mia casa vacanze: il vaso è rotto": "Casa in affitto",
+    "scrivi all'elettricista: vorrei un lavoro nel garage, la luce non funziona": "Lavori in casa", "scrivi al falegname: la porta è rotta, può passare dopo le feste?": "Lavori in casa", "scrivi al fabbro: vorrei una serratura nuova, questa è rotta": "Lavori in casa",
+    "scrivi all'inquilino che la cauzione gliela restituisco venerdì": "Deposito", "scrivi all'agenzia viaggi: hanno annullato il viaggio, rivoglio i soldi": "Vacanza rovinata", "scrivi alla polizia locale per la multa, guidava mio figlio e ho venduto l'auto dopo": "Multa arrivata tardi",
+}.items():
+    x = L.quale(f)
+    ver(f"non è «{non_questa}…»: «{f}»", not (x and any(s.startswith(non_questa) for s in x.schede)), x and x.schede)
 
 # Ogni voce esiste, e i numeri della frase sono quelli della voce
 A_PAROLE = {"due": "2", "tre": "3", "quattro": "4"}   # «sei» e' quasi sempre il verbo
@@ -139,6 +233,13 @@ for x in L.LETTERE:
     ver(f"i numeri della frase sono nella voce: {x.schede[:1]}", numeri(x.dillo) <= numeri(testo), sorted(numeri(x.dillo) - numeri(testo)))
     ver(f"una frase intera, non troppo lunga: {x.schede[:1]}", not x.dillo or x.dillo[0].isupper() and x.dillo[-1] == "." and len(x.dillo) <= 330, len(x.dillo))
     ver(f"senza voce non c'e' frase: {x.dillo[:40]}", bool(x.schede) or not x.dillo)
+# Una scheda ha una scadenza («fino»): dopo quel giorno non si usa piu', nemmeno chiamandola per nome, e la sua frase non si dice.
+CON_LA_SCADENZA = "Come chiedere il risarcimento di un volo"
+oggi_vero = manuale.date
+ver("prima della scadenza c'e'", manuale.voce(CON_LA_SCADENZA) is not None)
+manuale.date = type("DopoLaScadenza", (manuale.date,), {"today": classmethod(lambda c: c(2099, 1, 1))})
+ver("dopo la scadenza no", manuale.voce(CON_LA_SCADENZA) is None and manuale.voce("Dimissioni: come si danno e come si ritirano") is not None)
+manuale.date = oggi_vero
 ver("ogni voce della tabella ha una prova qui", not (senza := [x.schede[0] for x in L.LETTERE if x.schede and not any(L.quale(f) is x for f in CASI)]), senza)
 
 # ---------------------------------------------------------------------------------- la frase c'e' sempre
@@ -186,6 +287,13 @@ for f, scheda, chiede in (("scrivi una mail al padrone di casa: la caldaia è ro
     detto, x = str(viste[0][-1]["content"]) if viste else "", L.quale(f)
     ver(f"in chat: «{f[:60]}»", (scheda in detto and "chiede un testo da scrivere" in detto if scheda else "Dal manuale di Jack" not in detto) and any("scrivere una lettera" in y for y in chieste) == chiede, detto[-500:])
     ver(f"la frase in cima alla risposta: «{f[:40]}»", r["reply"].startswith(x.dillo) if x else r["reply"].startswith("```testo"), r["reply"][:200])
+
+VOLO = "scrivi la richiesta di rimborso per il volo cancellato"
+for quando, si in ((date(2026, 12, 25), True), (date(2099, 1, 1), False)):
+    manuale.date = type("UnAltroGiorno", (date,), {"today": classmethod(lambda c, g=quando: c(g.year, g.month, g.day))})
+    r = asyncio.run(R.chat_completion([], VOLO, username=""))
+    ver(f"la frase di una scheda, il {quando}: {'si dice' if si else 'è scaduta, non si dice'}", r["reply"].startswith(L.quale(VOLO).dillo) == si, r["reply"][:200])
+manuale.date = oggi_vero
 
 
 # Il giorno gia' contato (24/12/2026): Jack diceva «6 mesi» a chi voleva andarsene a fine giugno, e restavano sei giorni.
