@@ -80,6 +80,12 @@ ver("Dall'app" not in partita(WELCOME, [*TUTTI, {"type": "function", "function":
 ver(D.al_posto_giusto({"azione": "leggi", "cartella": "Download", "cerca": "welcome.txt"}, WELCOME) == {"azione": "leggi", "cartella": "Download", "file": ["welcome.txt"]}, "«leggi» col nome in «cerca»")
 ver(D.al_posto_giusto({"azione": "leggi", "cartella": "Documenti"}, DIARIO)["file"] == ["diario.txt"], "«leggi» senza dire quale: quello che ha nominato lui")
 ver(D.al_posto_giusto({"azione": "leggi", "cartella": "Documenti"}, "Che file ho nei Documenti?") == {"azione": "elenca", "cartella": "Documenti"}, "nessun file nominato: si guarda quali ci sono")
+for detto in ("leggi", "elenca", "cerca"):
+    ver(D.al_posto_giusto({"azione": detto, "cartella": "Documenti/ordine dicembre.xlsx"}, "Controlla l'ordine") == {"azione": "leggi", "file": ["Documenti/ordine dicembre.xlsx"]}, f"{detto}: il file scritto al posto della cartella")
+ver(D.al_posto_giusto({"azione": "leggi", "cartella": "Gita/Moduli"}, "Guarda i moduli") == {"azione": "leggi", "cartella": "Gita/Moduli"}, "una cartella sua: tutti i documenti insieme")
+for tutti in ("Documenti", "Desktop/", "C:\\Users\\Mario\\Documents", "C:\\Users\\Mario", "Scaricati"):
+    ver(D.al_posto_giusto({"azione": "leggi", "cartella": tutti}, "x")["azione"] == "elenca", f"di «{tutti}» prima si guarda che cosa c'e'")
+ver(D.al_posto_giusto({"azione": "elenca", "cartella": "Foto.2024"}, "x")["azione"] == "elenca", "una cartella col punto nel nome resta una cartella")
 ver(D.al_posto_giusto({"azione": "leggi", "cerca": "contratto affitto"}, "Quando scade l'affitto?") == {"azione": "cerca", "cerca": "contratto affitto"}, "parole al posto del nome: prima si cerca")
 ver(D.al_posto_giusto({"azione": "leggi", "file": "a.txt", "cerca": "caldaia"}, "x") == {"azione": "leggi", "file": "a.txt", "cerca": "caldaia"}, "se il file c'e', «cerca» resta quello che e'")
 ver(D.al_posto_giusto({"azione": "scrivi", "file": "Documenti/diario.txt", "in_fondo": "24 dicembre: chiamato l'idraulico"}, DIARIO) ==
@@ -183,6 +189,38 @@ async def giro():
         ver(r.startswith("NON FATTO") and UNA in r and len(fatti) == 1, "l'originale non si sposta", r)
         r = await R._esegui_file(s, "pc_file_cambia", {"azione": "scrivi", "file": ["Desktop/benvenuto.txt"], "testo": "Benvenuto! Le chiavi sono alla reception."})
         ver("Scritto" in r and D._scritto(s) and fine_lavoro.manca(s, "Fatto, è sul desktop: benvenuto.txt.") == "", "scritta la traduzione, puo' rispondere", r)
+        # la cartella intera in un colpo; se non si puo', l'elenco di quello che c'e'
+        chiesti = []
+
+        async def cartelle(utente, quale, azione, a=None, attesa=0):
+            chiesti.append(dict(a or {}))
+            doc = lambda n: {"nome": n, "dove": f"Documenti/Gita/Moduli/{n}", "dati": base64.b64encode(f"Alunno: {n}".encode()).decode()}  # noqa: E731
+            if a["azione"] == "leggi" and not a.get("file"):
+                return {"ok": False, "errore": "Sono 29 documenti: in un colpo se ne leggono al massimo 12."} if "tante" in a["cartella"] else {"ok": True, "documenti": [doc("Amato.txt"), doc("Bini.txt")], "non_letti": []}
+            if a["azione"] == "leggi":
+                return {"ok": True, **doc("ordine.txt")} if "ordine" in a["file"][0] else {"ok": False, "errore": "Non trovo quel file."}
+            if a["azione"] == "cerca":
+                return {"ok": True, "testo": "Trovati 1 con «ordine dicembre» in Documenti:\n- Documenti/ordine.txt — 5,1 KB, 25/12/2026 10:20\nPer aprirne uno: pc_apri con quel percorso."}
+            return {"ok": True, "testo": "Documenti/Gita (C:\\\\Users\\\\x\\\\Gita): 0 cartelle, 3 file.\n- a.pdf — 1 KB, x\n- b.docx — 1 KB, x\n- foto.jpg — 1 KB, x"}
+        R.collegamento_pc.chiedi = cartelle
+        r = await R._esegui_file(stato("Guarda i moduli della gita"), "pc_file_leggi", {"azione": "leggi", "cartella": "Gita/Moduli"})
+        ver("Alunno: Amato.txt" in r and "Alunno: Bini.txt" in r and len(chiesti) == 1, "la cartella intera, in una volta sola", (r, chiesti))
+        r = await R._esegui_file(stato("Leggi elenco gita.txt e i moduli nella cartella"), "pc_file_leggi", {"azione": "leggi", "cartella": "Gita/Moduli"})
+        ver("Alunno: Amato.txt" in r, "il file che ha nominato lui sta altrove: si legge la cartella detta", r)
+        r = await R._esegui_file(stato("Metti in ordine"), "pc_file_leggi", {"azione": "leggi", "cartella": "Desktop/tante"})
+        ver("0 cartelle, 3 file" in r and "Sono 29 documenti" in r, "troppi: l'elenco, e perche'", r)
+        chiesti.clear()
+        r = await R._esegui_file(stato("Controlla l'ordine"), "pc_file_leggi", {"azione": "leggi", "cartella": "Documenti", "cerca": "ordine dicembre"})
+        ver("Alunno: ordine.txt" in r and [c["azione"] for c in chiesti] == ["cerca", "leggi"], "voleva leggerlo e ce n'e' uno solo: letto subito", (r, chiesti))
+        r = await R._esegui_file(stato("Cerca l'ordine"), "pc_file_leggi", {"azione": "cerca", "cartella": "Documenti", "cerca": "ordine dicembre"})
+        ver("Trovati 1" in r and "Alunno" not in r, "se voleva solo cercarlo, no", r)
+        r = await R._esegui_file(stato("Che c'è nella cartella Gita?"), "pc_file_leggi", {"azione": "elenca", "cartella": "Gita"})
+        ver('Per leggerli tutti in una volta: pc_file_leggi {"azione": "leggi", "cartella": "Documenti/Gita"}' in r, "sotto l'elenco, la chiamata che li legge tutti", r)
+        R.collegamento_pc.chiedi = pc
+        r = await R._letto_senza_aprirlo(stato("Apri ordine.xlsx"), {"id": "a", "nome": "PC1"}, "NON APERTO: su questo computer non c'e' un programma che apre i file .xlsx (Windows chiedeva con quale app, e ho chiuso la domanda): «Documenti/ordine.xlsx». Che cosa")
+        ver("L'ho letto adesso:" in r and "GIRASOLE22" in r, "senza Excel si legge lo stesso", r)
+        r = await R._letto_senza_aprirlo(stato("Apri mare.jpg"), {"id": "a", "nome": "PC1"}, "NON APERTO: su questo computer non c'e' un programma che apre i file .heic (…): «Immagini/mare.heic». Che cosa")
+        ver("L'ho letto" not in r, "una foto no", r)
         s = stato(DIARIO)
         await R._esegui_file(s, "pc_file_cambia", {"azione": "scrivi", "file": "Documenti/diario.txt", "in_fondo": "24 dicembre: chiamato l'idraulico"})
         ver(fatti[-1]["testo"] == "24 dicembre: chiamato l'idraulico" and fatti[-1]["in_fondo"] is True, "la riga da aggiungere arriva al primo colpo", fatti[-1])

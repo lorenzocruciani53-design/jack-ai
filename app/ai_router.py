@@ -5089,13 +5089,22 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if nome == "pc_file_leggi":
         if azione == "cerca" and lavoro_pc.c_e_scritto(estranei.chiesto(stato)):   # «in quale documento c'è scritto…»: si cerca anche dentro
             a["dentro"] = True
-        esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=40)
+        primo = ""
+        for prova in da_un_file.tentativi(a, argomenti):
+            esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", prova, attesa=40)
+            if esito.get("ok"):
+                break
+            primo = primo or str(esito.get("errore") or "")
+        if esito.get("ok") and (uno := da_un_file.trovato_uno(str(esito.get("testo") or ""), argomenti)):
+            letto = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "file": [uno]}, attesa=40)
+            esito, a = (letto, {**a, "azione": "leggi", "cerca": ""}) if letto.get("ok") else (esito, a)
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
         if esito.get("documenti"):
             return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")})
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
-        return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)) if esito.get("dati") else f"{pc['nome']}: {esito.get('testo') or 'niente.'}"
+        return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)) if esito.get("dati") else (
+            f"{pc['nome']}: {esito.get('testo') or 'niente.'}" + (f"\n({primo[:300]})" if primo.startswith("Sono ") else da_un_file.tutti_insieme(str(esito.get("testo") or ""))))
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
     modo = stato.get("modo") or permessi_code.PREDEFINITO
@@ -6031,12 +6040,22 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
     if nome == "pc_apri":
+        esito = await _letto_senza_aprirlo(stato, pc, esito)
         non_chiesto.manca(stato, str(argomenti.get("cosa") or ""), esito, estranei.chiesto(stato))
     non_chiesto.aperto(stato, nome, argomenti, esito)
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
     return esito + elenco_visto.nota(stato, nome, argomenti, esito)
+
+
+async def _letto_senza_aprirlo(stato: dict, pc: dict, esito: str) -> str:
+    """Un Excel su un computer senza Excel: non si apre, ma quello che c'e' scritto si legge lo stesso. Prima Jack restava davanti a «Scegli un'app» e lo chiedeva all'utente (25/12/2026)."""
+    m = re.match(r"NON APERTO: su questo computer non c'e' un programma [^\n]*?«([^«»\n]+)»", esito)
+    if not m or not da_un_file.si_legge(m[1]):
+        return esito
+    letto = await _esegui_file(stato, "pc_file_leggi", {"azione": "leggi", "file": m[1], "pc": pc["nome"]})
+    return esito if letto.startswith(("Errore", "Jack su")) else f"{esito}\nL'ho letto adesso:\n\n{letto}"
 
 
 async def _parole_aperte(stato: dict, pc: dict, argomenti: dict) -> str:

@@ -1840,6 +1840,8 @@ def _aspetta_la_sua(cosa: str, c_erano: dict[int, str], era: tuple[int, str]) ->
     parola = programmi.piatto(re.split(r"[\\/]", cosa)[-1]).removesuffix(".exe").removesuffix(".lnk")
     while (passati := time.time() - inizio) < LENTO:
         ora = (posto._davanti(), finestra_davanti())
+        if ora[0] != era[0] and dove_app._exe(ora[0]) == _CON_QUALE:   # non ha un titolo: si aspettava per tredici secondi (25/12/2026)
+            return
         if ora[1] and ora[0] != era[0] and not posto._di_start(ora[0]) and not posto._di_jack(ora[0]):
             return
         if nuove := [h for h, t in _finestre_di_adesso().items() if h not in c_erano and t and not posto._di_start(h) and not posto._di_jack(h)]:
@@ -1981,6 +1983,25 @@ def _si_apre_senza_chiedere(cosa: str, percorso: str, comando_ok: bool) -> None:
         raise pc_guardia.Permesso(percorso, "programma")
 
 
+_CON_QUALE = "openwith.exe"   # «Scegli un'app per aprire questo file .xlsx»: il programma si chiama cosi' in tutte le lingue
+SENZA_PROGRAMMA = "NON APERTO: su questo computer non c'e' un programma che apre i file"
+
+
+def _chiede_con_quale(c_era: int) -> bool:
+    """Windows non sa con che cosa aprirlo, e lo chiede. Installare o scegliere un'app non tocca a Jack: la domanda si chiude, e il file si legge in un altro modo. Una che c'era gia' resta li'."""
+    from . import dove_app
+    h = posto._davanti() if WINDOWS else 0
+    if not h or h == c_era or dove_app._exe(h) != _CON_QUALE:
+        return False
+    import ctypes
+    mano.mio()
+    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)   # WM_CLOSE
+    fine = time.time() + 2.0
+    while time.time() < fine and posto._davanti() == h:
+        time.sleep(0.05)
+    return True
+
+
 def _apri_la_sua(percorso: str, a: dict) -> str:
     """Una cartella o un file dell'utente, il cestino, «Questo PC»: si apre e si aspetta la sua finestra."""
     _si_apre_senza_chiedere(percorso, percorso, bool(a.get("comando_ok")))
@@ -1995,6 +2016,9 @@ def _apri_la_sua(percorso: str, a: dict) -> str:
             _aspetta_la_sua(percorso, c_erano, (davanti, prima))
     except OSError as exc:
         raise ErroreSchermo(f"Non riesco ad aprire «{percorso}»: {exc.strerror or 'non si apre'}.") from exc
+    if _chiede_con_quale(davanti):
+        return (f"{SENZA_PROGRAMMA} {Path(percorso).suffix or 'come questo'} (Windows chiedeva con quale app, e ho chiuso la domanda): «{file_pc.bella(Path(percorso))}». Che cosa c'e' scritto si legge con "
+                "pc_file_leggi, e si cambia con pc_file_cambia: non serve aprirlo.")
     e_un_posto = percorso.startswith(("shell:", "trash:"))
     return f"Aperto {'quello che hai chiesto' if e_un_posto else file_pc.bella(Path(percorso)) + f' ({percorso})'}." + _dopo(6.0)
 

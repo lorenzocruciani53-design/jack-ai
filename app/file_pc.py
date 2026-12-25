@@ -260,6 +260,8 @@ def cartella(testo, creare: bool = False) -> Path:
         vicino = _giusto(p.parent, p.name)
         if vicino.is_dir():
             return vicino.resolve()
+        if vicino.is_file():
+            raise Errore(f"{bella(vicino)} e' un file, non una cartella: per leggerlo azione «leggi» con «file»: «{bella(vicino)}».")
         if not creare:
             raise Errore(f"{bella(p)} non c'e'{_dove_l_ho_messo(p)}." + (f" In {bella(p.parent)}{_che_c_e(p.parent)}." if p.parent.is_dir() else ""))
         if not p.parent.is_dir() and not (p.parent.parent.is_dir()):
@@ -547,7 +549,7 @@ def cerca(a: dict) -> dict:
     righe = [f"- {bella(v['p'])}{'/' if v['d'] else ''}" + ("" if v["d"] else f" — {_peso(v['b'])}, {_data(v['t'])}") for v in buoni[:TROVATI]]
     return {"testo": "\n".join([f"Trovati {len(buoni)} con «{filtro}» in {dove}:" if esatti else f"Con tutte le parole di «{filtro}» niente; con alcune:", *righe]
                                + ([f"… altri {len(buoni) - TROVATI}: aggiungi una parola."] if len(buoni) > TROVATI else [])
-                               + ["Per aprirne uno: pc_apri con quel percorso. Per sapere che cosa c'e' scritto: azione «leggi»."] + ([] if esatti else [x for x in (_anche_nel_cestino(filtro).strip(),) if x])
+                               + [f"Per aprirne uno: pc_apri con quel percorso. Per sapere che cosa c'e' scritto: azione «leggi», «file»: «{bella(buoni[0]['p'])}»."] + ([] if esatti else [x for x in (_anche_nel_cestino(filtro).strip(),) if x])
                                + (["", *trovati_dentro] if dentro else []))}
 
 
@@ -744,7 +746,19 @@ def _dappertutto(t: str, cambiare: bool) -> Path:
     return p
 
 
+def _a_meta_strada(t: str) -> Path | None:
+    """«Moduli/Amato.pdf», e «Moduli» sta dentro a «Documenti/Gita»: una strada detta da meta' (25/12/2026). Vale se ce n'e' una sola."""
+    pezzi = [x for x in re.split(r"[\\/]+", t) if x not in ("", ".")]
+    sopra = [piatto(x) for x in pezzi[:-1]]
+    if not sopra or any(c in t for c in "*?"):
+        return None
+    trovati, tagliato = _gira(cartelle().values(), lambda n, p: _si_chiama(n, pezzi[-1], p.is_dir()) and [piatto(x) for x in p.parent.parts[-len(sopra):]] == sopra)
+    return trovati[0]["p"] if len(trovati) == 1 and not tagliato else None
+
+
 def _ovunque_sia(t: str, a: dict, cambiare: bool) -> Path:
+    if vero := _a_meta_strada(t):
+        return vero
     try:
         return _dappertutto(t, cambiare)
     except Errore as exc:

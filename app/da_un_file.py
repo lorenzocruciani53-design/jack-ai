@@ -295,6 +295,46 @@ def _il_cestino(nome) -> bool:
 _UNA_CARTELLA_BIN = re.compile(r"(?i)\b(?:cartella|sottocartella|directory|folder|ordner|carpeta|dossier|pasta)\s+(?:(?:chiamata|di nome|called|named)\s+)?[«\"“']?bin\b|(?<!recycle )(?<!garbage )(?<!rubbish )\bbin (?:folder|directory)\b|[\\/]bin\b")
 
 
+_DI_TUTTI = re.compile(r"(?i)(?:[a-z]:)?[\\/]*(?:users[\\/][^\\/]+[\\/]*)?(?:desktop|scrivania|escritorio|bureau|schreibtisch|download|downloads|scaricati|t[ée]l[ée]chargements|descargas|documenti|documents|"
+                       r"documentos|dokumente|immagini|pictures|images|im[áa]genes|bilder|musica|music|video|videos|~|home)?[\\/]*")
+
+
+def _nome_di_file(t) -> bool:
+    ultimo = re.split(r"[\\/]", str(t or "").strip().rstrip("/\\"))[-1]
+    return "." in ultimo[1:] and ultimo.rsplit(".", 1)[-1].lower() in (*_TIPI, "docm", "xlsm", "pptm")
+
+
+def si_legge(t) -> bool:
+    """Un file di cui si sanno tirare fuori le parole, dal nome."""
+    return _nome_di_file(t)
+
+
+def tentativi(a: dict, detto: dict) -> list[dict]:
+    """Come si prova a leggere: prima come l'ha detto, poi le altre strade. «Leggi la cartella Moduli»: tutti i documenti insieme; se sono troppi, o sono foto, l'elenco di quelli che ci sono."""
+    if a.get("azione") != "leggi" or not a.get("cartella") or detto.get("file"):
+        return [a]
+    senza = {k: v for k, v in a.items() if k != "file"}
+    return [a, *([senza] if a.get("file") and not a.get("cerca") else []), {**{k: v for k, v in senza.items() if k != "cerca"}, "azione": "elenca"}]
+
+
+_TROVATO = re.compile(r"Trovati 1 con «[^»]*» in [^\n]*:\n- (.+?) — ")
+
+
+def trovato_uno(testo: str, detto: dict) -> str:
+    """Voleva leggerlo, sapeva solo qualche parola del nome, e quello che c'e' e' uno solo: si legge subito."""
+    m = _TROVATO.match(testo) if str(detto.get("azione") or "").strip().lower().startswith(("legg", "read", "apri")) else None
+    return m[1] if m and _nome_di_file(m[1]) and "SCRITTO DENTRO" not in testo else ""
+
+
+def tutti_insieme(testo: str) -> str:
+    """Sotto l'elenco di una cartella con pochi documenti, la chiamata che li legge tutti: uno per volta erano nove domande, e a meta' si fermava (25/12/2026)."""
+    dove, nomi_ = re.match(r"([^\n]+?) \([^\n]*\): ", testo), re.findall(r"(?m)^- ([^\n]+?) — ", testo)
+    quanti = sum(1 for n in nomi_ if _nome_di_file(n))
+    if not dove or _DI_TUTTI.fullmatch(dove[1]) or not 2 <= quanti <= 12:
+        return ""
+    return f"\nPer leggerli tutti in una volta: pc_file_leggi " + json.dumps({"azione": "leggi", "cartella": dove[1]}, ensure_ascii=False)
+
+
 def al_posto_giusto(a: dict, chiesto) -> dict:
     """«leggi» col nome del file in «cerca», o senza: e' quello che ha nominato l'utente. «scrivi» con la riga da aggiungere in «in_fondo»: quello e' il testo."""
     a, azione = dict(a), str(a.get("azione") or "").strip().lower()
@@ -307,14 +347,19 @@ def al_posto_giusto(a: dict, chiesto) -> dict:
             return {**{k: v for k, v in a.items() if k != "in"}, "azione": "cestina"}
         if _il_cestino(a.get("cartella")) or quali and all(_il_cestino(re.split(r"[\\/]", x)[0]) and re.search(r"[\\/]", x) for x in quali):
             return {**{k: v for k, v in a.items() if k != "cartella"}, "azione": "ripristina", "file": [re.split(r"[\\/]", x)[-1] for x in quali]}
+    if azione in ("leggi", "elenca", "cerca") and not a.get("file") and _nome_di_file(a.get("cartella")):   # «cartella»: «Documenti/ordine dicembre.xlsx» (25/12/2026: diceva «non c'e'»)
+        a["file"], a["azione"] = [str(a.pop("cartella")).strip().rstrip("/\\")], "leggi"
+        return a
     if azione == "leggi" and not a.get("file"):
         cerca, detti = str(a.get("cerca") or "").strip(), list(dict.fromkeys(x[0] for x in nomi(chiesto) if x[1]))
         if cerca.rsplit(".", 1)[-1].lower() in _TIPI and "." in cerca[1:]:
             a["file"] = [a.pop("cerca")]
         elif len(detti) == 1:
             a["file"] = detti
-        elif cerca or a.get("cartella"):   # parole, o solo la cartella: prima si vede quali file sono
-            a["azione"] = "cerca" if cerca else "elenca"
+        elif cerca:   # parole al posto del nome: prima si cerca
+            a["azione"] = "cerca"
+        elif a.get("cartella") and _DI_TUTTI.fullmatch(str(a["cartella"]).strip()[:300]):   # i Documenti, il Desktop: prima si vede quali file sono. Di una cartella sua si leggono tutti i documenti
+            a["azione"] = "elenca"
     if azione == "scrivi" and not str(a.get("testo") or "").strip():
         for k in ("in_fondo", "sostituisci"):
             if isinstance(a.get(k), str) and str(a[k]).strip().lower() not in ("si", "sì", "si'", "true", "vero", "yes", "1", "no", "false", "falso", "0", ""):

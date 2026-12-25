@@ -5,6 +5,7 @@
 import base64
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import time
@@ -322,6 +323,19 @@ ver(r.get("prova") and "altro" in r["testo"] and b"altro" not in (DOC / "diario.
 for n in ("diario.txt", "vuoto.txt", "pagina.html", "foto.txt"):
     (DOC / n).unlink()
 (S / "lista nuova.txt").unlink()
+(DOC / "Gita" / "Moduli").mkdir(parents=True, exist_ok=True)
+(DOC / "Gita" / "Moduli" / "Amato.txt").write_text("Leo Amato", encoding="utf-8")
+(DOC / "Gita" / "Amato.txt").write_text("un altro", encoding="utf-8")
+for come in ({"file": "Moduli/Amato.txt"}, {"file": "Moduli/amato"}, {"file": "Moduli/Amato.txt", "cartella": "Gita/Moduli"}, {"file": "Gita\\Moduli\\Amato.txt"}):
+    r = fai(azione="leggi", **come)
+    ver(r.get("dove") == "Documenti/Gita/Moduli/Amato.txt", f"una strada detta da meta': {come}", r)
+r = fai(azione="leggi", file="Altri/Amato.txt")
+ver(not r["ok"], "ma quella cartella deve esserci", r)
+r = fai(azione="elenca", cartella="Documenti/Gita/Amato.txt")
+ver("e' un file, non una cartella" in r.get("errore", ""), "un file al posto di una cartella: lo dice", r)
+r = fai(azione="cerca", cerca="amato", cartella="Gita/Moduli")
+ver("«file»: «Documenti/Gita/Moduli/Amato.txt»" in r.get("testo", ""), "cercando, dice come leggerlo", r)
+shutil.rmtree(DOC / "Gita")
 r = fai(azione="cestina", file=["da incassare (2).txt"], cartella="Desktop")
 ver(r["ok"] and not (S / "da incassare (2).txt").exists() and "Ripristina" in r["testo"], "si butta solo nel cestino", r)
 r = fai(azione="annulla")
@@ -468,7 +482,6 @@ for azione in ("cestina", "ripristina", "sposta", "copia", "rinomina", "leggi", 
         if "ok" not in r or r["ok"] and azione not in ("ripristina", "scrivi", "annulla"):
             ver(False, f"{azione} con «file»: {strano} risponde senza cadere", r)
 ver(True, "un numero, un vero/falso o un elenco vuoto al posto del nome: risponde, non cade")
-import shutil  # noqa: E402
 shutil.rmtree(BASE, ignore_errors=True)
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)
