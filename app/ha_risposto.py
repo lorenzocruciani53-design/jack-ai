@@ -18,10 +18,11 @@ import re
 
 from . import come_la_vuole, date_campo, elenco_visto, pc_pagina
 
-_NEGA = re.compile(r"(?i)\b(?:non|nessun\w?|no|not|never|cannot|nicht|kein\w{0,2}|nie|ne|pas|sin|n[aã]o|nunca|jamais|senza|impossibile|unable|failed|errore|error|fehler)\b|n['’]t\b|\bn['’]")
+_NEGA = re.compile(r"(?i)\b(?:non|nessun\w?|no|not|never|cannot|nicht|kein\w{0,2}|nie|ne|pas|sin|n[aã]o|nunca|jamais|senza|niente|nulla|nothing|nichts|impossibile|unable|failed|errore|error|fehler)\b|n['’]t\b|\bn['’]")
 _ACCETTATO = re.compile(r"(?i)\b(?:salvat|registrat|inviat|confermat|completat|ricevut|aggiunt|prenotat|spedit|inserit|aggiornat|modificat|grazie|a buon fine|riuscit|success|saved|sent|thank|received|confirmed|added|submitted|registered|"
                         r"booked|updated|completed|gespeichert|gesendet|danke|erhalten|erfolgreich|guardad|enviad|gracias|recibid|enregistr|envoy|merci|reçu|salv[ao]\b|obrigad|recebid)")
-_SI_LAMENTA = re.compile(r"(?i)obbligator|\bmancant|\bmanca(?:no)?\b|non (?:è |e' |sono )?(?:valid|corrett|riconosciut|trovat)|\berrore\b|\berrat[oaie]\b|dev(?:e|ono) (?:essere|avere|contenere|cominciare|iniziare)|"
+# «Non abbiamo cambiato niente: ne hai segnati 8» (25/12/2026): non l'ha preso, e Jack andava avanti.
+_SI_LAMENTA = re.compile(r"(?i)\b(?:non|niente|nessun\w?|nulla|nothing|not)\b[^.!?\n«»]{0,25}\b(?:cambiat|modificat|salvat|registrat|changed|saved)\w*|\b(?:hai|avete|è stato) superat|\bal massimo \d|\btropp[eiao]\b|\btoo (?:many|long|short)\b|obbligator|\bmancant|\bmanca(?:no)?\b|non (?:è |e' |sono )?(?:valid|corrett|riconosciut|trovat)|\berrore\b|\berrat[oaie]\b|dev(?:e|ono) (?:essere|avere|contenere|cominciare|iniziare)|"
                          r"\bdevi (?:inserire|scegliere|selezionare|compilare|accettare|scrivere)|\bcorregg|\bcontrolla (?:i|il|la|le|lo|che|di)\b|\briprova\b|\brequired\b|\bmissing\b|\binvalid\b|must (?:be|have|contain)|"
                          r"please (?:enter|select|fill|choose|accept|correct|check)|\berror\b|pflichtfeld|ungültig|\bfehlt\b|obligatori|inv[aá]lid|obligatoire|manquant|obrigat[oó]ri|corrig|korrigier")
 _CHIEDE_PRIMA = re.compile(r"(?i)^\W*(?:selezion(?:a|are|ate|i)|inserisc[ia]\w*|inserire|scegli\w*|compila\w*|indica(?:re)?|specifica(?:re)?|completa(?:re)? (?:il|la|i|le|tutt\w)|bisogna|occorre|prima (?:devi|bisogna|di)|nessun\w* .{1,40}selezionat\w*|"
@@ -187,7 +188,7 @@ def segna_modulo(stato: dict, nome: str, a: dict, esito: str) -> None:
     _n, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, nome == "pc_browser_scrivi")
     if nome == "pc_browser_scrivi" and suo and a.get("testo"):
         stato.setdefault("scritto_nei_campi", {}).setdefault(mano, {})[suo] = str(a["testo"])[:20_000]   # nell'elenco i testi lunghi sono tagliati
-    if nome == "pc_browser_clicca" and finale(a.get("nome")) or a.get("invio"):
+    if nome == "pc_browser_clicca" and finale(a.get("nome")) or a.get("invio") and "non e' cambiato niente" not in esito[:1500]:   # un Invio che non ha fatto niente non l'ha mandato
         tutti.pop(mano, None)
     elif (nome == "pc_browser_scrivi" and tipo in (*_CAMPI, "menu a tendina") or nome == "pc_browser_clicca" and tipo in _SI_SCEGLIE) and suo and not _e_un_filtro(suo) and (bottone := _bottone_finale(elenco)):
         messo = str(a.get("testo") or "")[:60] or ("la scelta" if tipo == "scelta" else "la spunta")

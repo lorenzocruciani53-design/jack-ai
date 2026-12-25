@@ -1,0 +1,200 @@
+"""Cambiato, e mai salvato.
+
+Provando con un'AI vera (25/12/2026): nella scheda di un bambino tre spunte cambiate, poi Invio («sullo schermo non e' cambiato niente») e all'utente «il cambio è stato salvato correttamente»: «Salva scheda» non
+l'aveva premuto nessuno. Nel sito della cassetta lo stesso: via i finocchi, dentro le arance, e «Salva i prodotti» lasciato li'.
+Qui si tiene a mente che cosa ha cambiato in una finestra o in una pagina che ha il suo pulsante per salvare, finche' non lo preme: lo si dice dopo un Invio che non ha fatto niente, prima di passare a un'altra riga,
+e prima di rispondere."""
+from __future__ import annotations
+
+import re
+
+from . import elenco_visto, ha_risposto, pc_pagina
+
+_SCRIVONO, _CLICCANO, _TASTI = ("pc_scrivi_testo", "pc_browser_scrivi"), ("pc_clicca_elemento", "pc_browser_clicca", "pc_clicca"), ("pc_premi_tasti", "pc_browser_tasti")
+_CAMPI, _SPUNTE = ("campo di testo", "area di testo"), ("casella", "scelta")
+_RIGHE = ("voce di elenco", "riga")
+_NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")
+_OK = re.compile(r"(?i)^(?:ok|va bene|fatto|done|fertig|accetta|aceptar|accepter)$")
+_LASCIA = re.compile(r"(?i)^(?:annull|cancel|abbrech|chiudi|close|esci|elimin|rimuov|delete|ripristin|reset|svuot|scart|discard|indietro|back)")
+_DA_SOLO = re.compile(r"(?i)^(?:salva|salvare|save|speichern|guardar|enregistrer|salvar)$")   # il dischetto di un programma di scrittura, non il pulsante di una scheda
+_SENZA_EFFETTO = re.compile(r"non e' cambiato niente|SENZA EFFETTO")
+_SALVA_TASTI = re.compile(r"(?i)\b(?:ctrl|cmd|control|command|meta)\s?\+\s?(?:(?:shift|maiusc)\s?\+\s?)?s\b")
+_INVIO = re.compile(r"(?i)\b(?:invio|enter|return)\b")
+_FINESTRA = re.compile(r"[Ff]inestra «([^«»\n]{1,160})»|Browser di Jack, mano \d+: «([^«»\n]{1,160})»")
+# «Compila il modulo ma non inviarlo», «lo mando io», «lascialo lì che lo guardo».
+_NON_ADESSO = re.compile(r"(?i)\b(?:non|senza)\b[^.!?;\n]{0,20}\b(?:salv|invi(?:a|o)|mandar|spedi|conferm|registrar|premer|pubblic)\w*|\b(?:lo|la|li|le|poi)\s+(?:mando|invio|salvo|confermo|spedisco|premo|controllo|guardo|rileggo)\b|"
+                         r"\b(?:mandar|inviar|salvar|confermar)[a-z]{1,3}\s+io\b|\bfermati\s+prima\b|\bfamm(?:el[oaie]|i)\s+(?:prima\s+)?(?:vedere|controllare|leggere|rileggere)\s+prima\b|\bprima\s+di\s+(?:inviar|mandar|salvar|confermar)\w*|\b(?:don'?t|do not|without)\s+(?:save|send|submit|saving|sending|submitting)")
+_AMMETTE = re.compile(r"(?i)\b(?:non|senza|manca|mancano|resta|ancora\s+da)\b[^.!?\n]{0,60}\b(?:premut|cliccat|registrat|salvat|salvar|inviat|inviar|mandat|mandar|confermat|confermar|riuscit|prenotat|potut|premere)")
+_PARTE = re.compile(r"(?i)^(?:invi|mand|ordin|prenot|pubblic|iscriv|richied|send|submit|book|reserv|order|request|envi|envoy|absend|bestell|buch)")   # non salva soltanto: fa partire qualcosa
+_SPENTO = re.compile(r"\((?:spento|disattivato|non attivo)\)\s*$")
+_VA_AVANTI = re.compile(r"(?i)^(?:procedi|vai|paga|acquist|compra|checkout|proceed|buy|pay)")   # porta alla cassa: non salva niente
+_CURSORE = re.compile(r"(?m)^\s*\d{1,4}\. (campo di testo|area di testo): ([^\n]*?)\s*\[cursore qui\]")
+_MASSIMO = 8
+
+
+def _dove(esito: str) -> str:
+    m = _FINESTRA.search(esito[:3000])
+    return (m[1] or m[2]) if m else ""
+
+
+def _chi(stato: dict, nome: str, a: dict, titolo: str) -> tuple:
+    """Di quale pagina, o di quale finestra: nel computer ce n'e' piu' d'una, e ognuna ha le sue cose da salvare. L'asterisco di «modificato» non conta."""
+    dove, pc, mano = elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)
+    return (dove, pc, mano or re.sub(r"^[\s*•●]+|[\s*•●]+$", "", titolo)[:120])
+
+
+def _togli(tutti: dict, chi: tuple, bottone: str = "") -> None:
+    """Salvato: quello di questa finestra, e quello che aspettava proprio quel pulsante (il titolo puo' essere cambiato nel frattempo)."""
+    for c in [c for c, m in tutti.items() if c == chi or bottone and c[:2] == chi[:2] and pc_pagina.corto(m["bottone"]) == pc_pagina.corto(bottone)]:
+        tutti.pop(c)
+
+
+def _bottone(elenco: dict) -> str:
+    """Il pulsante che salva questa scheda. "" = qui si salva da solo, o non c'e' niente da salvare."""
+    nomi = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1] and not _SPENTO.search(v[1])]
+    suoi = [n for n in nomi if ha_risposto.finale(n) and not _VA_AVANTI.match(n) and not ha_risposto._NON_UN_MODULO.search(n) and not re.search(r"(?i)\b(?:con nome|come|copia|as)\b", n)]
+    salva = [n for n in suoi if ha_risposto._SALVA.match(n)]
+    if salva or suoi:
+        return min(salva, key=lambda n: bool(_DA_SOLO.match(pc_pagina.piano(n)))) if salva else suoi[0]
+    return next((n for n in nomi if _OK.match(n.strip())), "") if any(re.match(r"(?i)(?:annulla|cancel|abbrechen|annuler|cancelar)$", n.strip()) for n in nomi) else ""
+
+
+def _un_modulo(elenco: dict, bottone: str, tipo: str, del_sito: bool) -> bool:
+    """Una scheda da salvare, e non un foglio di testo col dischetto in alto."""
+    if del_sito or not _DA_SOLO.match(pc_pagina.piano(bottone)) or tipo in _SPUNTE:
+        return True
+    return tipo != "area di testo" and sum(1 for v in elenco.values() if v[0] in (*_CAMPI, *_SPUNTE)) >= 2
+
+
+def _valore(elenco: dict, nome: str) -> str:
+    voluto = pc_pagina.piano(nome)
+    return next((v[2] for v in elenco.values() if v[0] in (*_CAMPI, *_SPUNTE, "menu a tendina") and pc_pagina.piano(v[1]) == voluto), None)
+
+
+def _toccato(prima: dict, dopo: dict, nome: str, a: dict, esito: str) -> tuple[str, str]:
+    """(tipo, nome) del campo o della casella che ha cambiato con questo gesto."""
+    scrive = nome in _SCRIVONO or bool(str(a.get("testo") or "").strip())
+    if nome in _SCRIVONO and not a.get("nome") and not a.get("numero"):   # scritto dov'era il cursore
+        m = _CURSORE.search(esito)
+        return (m[1], elenco_visto._nome(m[2])) if m else ("", "")
+    for elenco in (prima, dopo):
+        _n, tipo, suo, _d = elenco_visto._di_chi(elenco, a, scrive) if elenco and (a.get("nome") or a.get("numero")) else (0, "", "", "")
+        if tipo in (*_SPUNTE, "menu a tendina") or tipo in _CAMPI and scrive:
+            return tipo, suo
+    return "", ""
+
+
+def segna(stato: dict, nome: str, a: dict, esito) -> str:
+    """Dopo ogni gesto. Ritorna la nota da aggiungere: un Invio che non ha salvato niente."""
+    testo = str(esito or "")
+    if nome not in (*_SCRIVONO, *_CLICCANO, *_TASTI, "pc_browser_apri", "pc_browser_chiudi", "pc_finestre", "pc_finestra_usa") or testo.startswith(_NON_ANDATA) or not isinstance(a, dict):
+        return ""
+    chi, dell_elenco = _chi(stato, nome, a, _dove(testo)), elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)
+    tutti, del_sito = stato.setdefault("da_salvare", {}), chi[0] == "browser"
+    dopo = (stato.get("elenchi_pc") or {}).get(dell_elenco) or {}
+    if del_sito and (nome in ("pc_browser_apri", "pc_browser_chiudi") or "adesso sei su «" in testo[:1500]) or nome == "pc_finestra_usa":
+        _togli(tutti, chi)
+        return ""
+    detto = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome"))) if a.get("nome") else ""
+    if nome in _CLICCANO and not a.get("testo") and (ha_risposto.finale(detto) or _OK.match(detto) or _LASCIA.match(detto) if detto else nome == "pc_clicca"):   # un clic su un punto puo' essere proprio il pulsante
+        _togli(tutti, chi, detto)
+        return ""
+    if nome in _TASTI and _SALVA_TASTI.search(str(a.get("tasti") or "")):
+        _togli(tutti, chi)
+        return ""
+    prima = stato["elenco_prima"][1] if (stato.get("elenco_prima") or ("",))[0] == dell_elenco else {}
+    tipo, suo = _toccato(prima, dopo, nome, a, testo) if nome in (*_SCRIVONO, *_CLICCANO) else ("", "")
+    if suo and not ha_risposto._e_un_filtro(suo) and (bottone := _bottone(dopo)) and _un_modulo(dopo, bottone, tipo, del_sito):
+        era, ora = _valore(prima, suo), _valore(dopo, suo)
+        if tipo in _SPUNTE:
+            ora = ora or ("scelta" if tipo == "scelta" else "")
+        else:
+            ora = str(a.get("testo") or "") or ora or ""
+        if ora is not None and (era is None or ora != era):
+            mio = tutti.setdefault(chi, {"dove": "", "bottone": bottone, "cambi": {}})
+            mio["dove"], mio["bottone"] = _dove(testo) or mio["dove"], bottone
+            com_era = mio["cambi"][suo][0] if suo in mio["cambi"] else era
+            mio["cambi"].pop(suo, None)
+            if com_era is None or ora != com_era:   # tolta e rimessa: e' com'era
+                mio["cambi"][suo] = (com_era, ora, tipo)
+            if not mio["cambi"]:
+                tutti.pop(chi, None)
+    if not (a.get("invio") or nome in _TASTI and _INVIO.search(str(a.get("tasti") or ""))) or not (mio := tutti.get(chi)):
+        return ""
+    if _salvato_con_invio(mio, testo, dopo):
+        _togli(tutti, chi)
+        return ""
+    if mio.get("detto") or not _SENZA_EFFETTO.search(testo):
+        return ""
+    mio["detto"] = True
+    return f"\n(INVIO QUI NON HA SALVATO: {_in_parole(mio)} e' ancora da salvare. Per salvare premi «{mio['bottone'][:60]}».)"
+
+
+def _salvato_con_invio(mio: dict, esito: str, dopo: dict) -> bool:
+    """Nei moduli Invio vale come il pulsante, ma solo se si e' visto: una conferma, il pulsante sparito, i campi svuotati."""
+    nota = " ".join(re.findall(r"\(CONTROLLO: ([^\n]{0,900}?)\.\)", esito))
+    if ha_risposto.accettato(nota):
+        return True
+    if not dopo:
+        return False
+    if not any(v[0] == "pulsante" and pc_pagina.corto(v[1]) == pc_pagina.corto(mio["bottone"]) for v in dopo.values()):
+        return True
+    scritti = [n for n, (_e, _o, tipo) in mio["cambi"].items() if tipo not in _SPUNTE]
+    return bool(scritti) and all(not _valore(dopo, n) for n in scritti)
+
+
+def _in_parole(mio: dict) -> str:
+    fuori = []
+    for n, (_era, ora, tipo) in list(mio["cambi"].items())[-_MASSIMO:]:
+        fuori.append(f"«{n[:50]}» " + (("messa" if ora in ("spuntata", "scelta") else "tolta") if tipo in _SPUNTE else f"= «{' '.join(str(ora).split())[:50]}»"))
+    return ", ".join(fuori)
+
+
+def lascia(stato: dict, nome: str, a: dict) -> str:
+    """Sta per scegliere un'altra riga nel programma, con la scheda di prima cambiata e non salvata. "" = puo' andare. Una volta sola."""
+    if nome != "pc_clicca_elemento" or not isinstance(a, dict) or a.get("testo"):
+        return ""
+    elenco = elenco_visto._elenco(stato, nome, a)
+    pulsanti = {pc_pagina.corto(v[1]) for v in elenco.values() if v[0] == "pulsante"}
+    chi, mio = next(((c, m) for c, m in reversed(list((stato.get("da_salvare") or {}).items())) if c[0] != "browser" and m["cambi"] and pc_pagina.corto(m["bottone"]) in pulsanti), (None, None))
+    if not mio:
+        return ""
+    numero, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, False)
+    if tipo not in _RIGHE or not numero:
+        return ""
+    scelta = next((r for r in elenco_visto._RIGA.finditer((stato.get("letti_pc") or [""])[-1]) if r[0].rstrip().endswith("(scelta)") and r[1] == str(numero)), None)
+    if scelta:   # e' gia' quella: non cambia niente
+        return ""
+    stato["da_salvare"].pop(chi, None)   # la seconda volta va
+    return (f"NON CLICCATO: prima salva. In «{mio['dove'][:60]}» hai cambiato {_in_parole(mio)}, e «{mio['bottone'][:60]}» non l'hai premuto: scegliendo «{suo[:40]}» il cambio si perde. Premi prima "
+            f"«{mio['bottone'][:60]}»; se quello che hai cambiato non serve piu', rifai questa stessa chiamata: questa volta parte.")
+
+
+def _resta(stato: dict) -> tuple | None:
+    """(dove, che cosa) e' rimasto da salvare."""
+    return next(((chi, m) for chi, m in reversed(list((stato.get("da_salvare") or {}).items())) if m.get("cambi")), None)
+
+
+def _detta(risposta: str) -> str:
+    """La risposta senza i nomi fra virgolette: «tolto «Senza uova» e salvato» non ammette niente."""
+    return re.sub(r"«[^«»\n]{0,120}»|\"[^\"\n]{0,120}\"|“[^”\n]{0,120}”|\*\*[^*\n]{0,120}\*\*", " ", str(risposta or "")[:20_000])
+
+
+def manca(stato: dict, risposta, chiesto) -> str:
+    """Sta per rispondere, e la scheda che ha cambiato non e' salvata. "" = va bene."""
+    if stato.get("rifiutato") or stato.get("senza_conferma") or not (resta := _resta(stato)) or not isinstance(chiesto, str) or _NON_ADESSO.search(chiesto) or _AMMETTE.search(_detta(risposta)):
+        return ""
+    if stato.get("da_premere") and pc_pagina.corto(stato["da_premere"]) == pc_pagina.corto(resta[1]["bottone"]):   # e' gia' un altro controllo (fine_lavoro._pulsante)
+        return ""
+    chi, mio = resta
+    come = f"pc_browser_clicca con mano = {chi[2]} e nome = «{mio['bottone'][:60]}»" if chi[0] == "browser" else f"pc_clicca_elemento con nome = «{mio['bottone'][:60]}»"
+    fine = (f"Se l'utente voleva che partisse, premilo adesso ({come}; la conferma la chiede il programma); se no digli che e' tutto pronto e che manca solo «{mio['bottone'][:60]}»." if _PARTE.match(mio["bottone"]) else
+            f"Guarda che siano cambiate solo le cose chieste (una cambiata per sbaglio rimettila com'era), poi premilo ({come}) e rispondi con quello che dice il programma.")
+    return f"In «{mio['dove'][:80]}» hai cambiato {_in_parole(mio)}, ma «{mio['bottone'][:60]}» non l'hai premuto: finche' non lo premi non c'e' niente di salvato, e non si puo' dire fatto. {fine}"
+
+
+def verita(stato: dict, risposta, chiesto) -> str:
+    """Gliel'ha detto il controllo, e risponde come se fosse salvato."""
+    if not manca(stato, risposta, chiesto):
+        return ""
+    return f"Attenzione: «{_resta(stato)[1]['bottone'][:60]}» non l'ho premuto, quindi quello che ho cambiato non è ancora salvato."

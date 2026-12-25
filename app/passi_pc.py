@@ -216,6 +216,21 @@ def _breve(nome: str, a: dict) -> str:
     return ("togli la spunta a " if a.get("acceso") is False else "clicca ") + (f"«{str(a['nome'])[:50]}»" if a.get("nome") else f"il numero {a['numero']}" if a.get("numero") else f"il punto {a.get('x')}, {a.get('y')}")
 
 
+def _intese(stato: dict, chiamate: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+    """Ogni gesto come lo intendeva l'AI. «clicca Mostra la classe» e poi «scegli 2A» sono una scelta sola, e la fa tutta il primo: il secondo trovava quattro «2A» nella tabella, e la fila si fermava li' (25/12/2026)."""
+    fuori, gia = [], False
+    for i, (nome, a) in enumerate(chiamate):
+        if gia:
+            gia = False
+            continue
+        dopo = chiamate[i + 1] if i + 1 < len(chiamate) else ("", {})
+        fuori.append(elenco_visto.intendi(stato, nome, a, dopo[1] or None))
+        nuovo, dati = fuori[-1]
+        gia = (nome in elenco_visto._CLICCA and nuovo in elenco_visto._CLICCA.values() and dopo[0] in elenco_visto._CLICCA and not a.get("testo") and not a.get("mi_aspetto") and not dopo[1].get("testo")
+               and bool(dati.get("testo")) and pc_pagina.piano(dati["testo"]) == pc_pagina.piano(dopo[1].get("nome")))
+    return fuori
+
+
 async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     """Fa i gesti in ordine. uno(stato, strumento, argomenti) = ai_router._esegui_schermo, con i permessi e i controlli di sempre;
     etichetta(strumento, argomenti) dice all'utente che cosa sta facendo adesso. Ogni gesto finisce nel quaderno col suo nome."""
@@ -249,7 +264,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     except ValueError as exc:
         return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
     # «clicca, nome: 5, testo: Mario»: e' la riga 5 dell'elenco che ha davanti adesso, e vuole scriverci (elenco_visto.py).
-    chiamate = [elenco_visto.intendi(stato, nome, a, chiamate[i + 1][1] if i + 1 < len(chiamate) else None) for i, (nome, a) in enumerate(chiamate)]
+    chiamate = _intese(stato, chiamate)
     chiamate[0] = (chiamate[0][0], elenco_visto.dove_scrivere(stato, *chiamate[0]))   # il primo gesto trova proprio l'elenco che l'AI ha davanti: «aggiungi un titolo» va in cima anche da qui
     serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
     fine_lavoro.comincia_fila(stato, chiamate)

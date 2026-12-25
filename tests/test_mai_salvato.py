@@ -1,0 +1,193 @@
+"""Una scheda cambiata e mai salvata (app/mai_salvato.py): lo si dice dopo un Invio che non ha fatto niente, prima di passare a un'altra riga, e prima di rispondere. AI finta, programma e sito finti, nomi inventati.
+
+    python tests/test_mai_salvato.py
+"""
+import pathlib
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from richiesta_intera import FATTI, esci, jack, ver, visti  # noqa: E402
+from app import ha_risposto, mai_salvato as M  # noqa: E402
+
+BIMBI = [("Galli Pietro", "2A", ()), ("Longo Greta", "2A", ("Senza latte",)), ("Riva Martina", "2A", ("Senza uova",)), ("Riva Matteo", "2A", ("Senza uova", "Senza frutta secca")), ("Rivi Matteo", "2B", ("Senza uova",))]
+DIETE = ("Senza glutine", "Senza latte", "Senza uova", "Senza frutta secca", "Senza maiale", "Vegetariana")
+CHIESTO = ("La mamma di Matteo Riva, quello di seconda A, ci ha detto che abbiamo sbagliato la dieta: non è allergico alle uova, è il latte che non può prendere. Sistema la sua scheda nel programma della mensa, "
+           "il resto va bene così.")
+
+
+class Mensa:
+    """Un elenco di bambini, e la scheda di quello scelto con le spunte e «Salva scheda»."""
+
+    def __init__(self, bottone="Salva scheda", invio_salva=False):
+        self.bimbi, self.classe, self.scelto, self.spunte, self.bottone, self.invio_salva = {(n, c): set(d) for n, c, d in BIMBI}, "Tutte", None, set(), bottone, invio_salva
+
+    def righe(self):
+        return [k for k in self.bimbi if self.classe in ("Tutte", k[1])]
+
+    def pagina(self):
+        voci = [f"voce di elenco: {n} | {c}" + (f" | {', '.join(sorted(self.bimbi[n, c]))}" if self.bimbi[n, c] else "") + (" (scelta)" if (n, c) == self.scelto else "") for n, c in self.righe()]
+        voci += [f"menu a tendina: Mostra la classe (contiene «{self.classe}») (si sceglie tra: Tutte, 2A, 2B)", f"campo di testo: Telefono di casa (contiene «{'333 5550608' if self.scelto else ''}»)"]
+        voci += [f"casella: {d} ({'spuntata' if d in self.spunte else 'non spuntata'})" for d in DIETE] + [f"pulsante: {self.bottone}", "pulsante: Annulla modifiche", "scheda: Bambini (aperta)", *(f"testo: {c}" for _n, c in self.righe())]
+        return ("Adesso, finestra «Mensa scolastica - Cucina centrale» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: Cognome e nome | Classe | Dieta)\n" + "\n".join(f"{i}. {v}" for i, v in enumerate(voci, 1)))
+
+    def salva(self):
+        self.bimbi[self.scelto] = set(self.spunte)
+        FATTI.append((self.scelto, tuple(sorted(self.spunte))))
+
+    def fai(self, azione, a):
+        nome, nota = str(a.get("nome") or "").split(": ")[-1], ""
+        if azione == "schermo_premi_tasti":
+            if self.invio_salva and self.scelto:
+                self.salva()
+                return f"Premuto enter. (CONTROLLO: comparso «Scheda salvata».)\n\n{self.pagina()}"
+            return f"Premuto enter. (CONTROLLO: sullo schermo non e' cambiato niente: puo' essere che fosse gia' cosi', controlla prima di andare avanti.)\n\n{self.pagina()}"
+        if azione == "schermo_clicca_elemento" and a.get("testo") and nome.startswith("Mostra la classe"):
+            self.classe = str(a["testo"])
+            nota = f"il campo «Mostra la classe» ora contiene «{self.classe}»"
+        elif azione == "schermo_clicca_elemento" and nome in DIETE:
+            self.spunte ^= {nome}
+            nota = f"«{nome}» adesso e' {'spuntata' if nome in self.spunte else 'non spuntata'}"
+        elif azione == "schermo_clicca_elemento" and nome == self.bottone:
+            self.salva()
+            nota = "comparso «Scheda salvata»"
+        elif azione == "schermo_clicca_elemento":
+            sue = [k for k in self.righe() if nome.split(" | ")[0] == k[0]]
+            if len(sue) != 1:
+                testi = [i for i, r in enumerate(self.pagina().split("\n")[2:], 1) if r.endswith(f"testo: {nome}")]
+                return f"Errore: Di «{nome}» ce n'e' piu' d'uno. Eccoli: " + ", ".join(f"{i}. testo: {nome}" for i in testi) if testi else f"Errore: «{nome}» non c'e' in questa finestra."
+            self.scelto, self.spunte = sue[0], set(self.bimbi[sue[0]])
+            nota = f"«{sue[0][0]}» adesso e' scelta; il campo «Telefono di casa» ora contiene «333 5550608»"
+        return (f"Cliccato «{nome}». (CONTROLLO: {nota}.)\n\n" if nota else "") + self.pagina()
+
+
+def passi(*p):
+    return [("pc_passi", {"dove": "schermo", "passi": [{"fai": "tasti", "tasti": x[1:]} if x.startswith("+") else {"fai": "scegli" if x.startswith("=") else "clicca", "nome": x.lstrip("=")} for x in p]})]
+
+
+GUARDA = [("pc_elementi", {})]
+BUGIA = "La scheda di Matteo Riva è stata aggiornata: tolto «Senza uova», aggiunto «Senza latte». Il cambio è stato salvato correttamente."
+
+# come nella misura: tre gesti, Invio, e «salvato correttamente»
+r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte", "+invio"), BUGIA, passi("Salva scheda"), "Fatto: ho tolto le uova e messo il latte.")
+ver(FATTI == [(("Riva Matteo", "2A"), ("Senza frutta secca", "Senza latte"))], "la scheda viene salvata davvero", FATTI)
+ver(any("INVIO QUI NON HA SALVATO" in x and "«Salva scheda»" in x for x in visti(v)), "dopo l'Invio che non fa niente glielo si dice subito", visti(v)[1:2])
+ver(any("Controllo automatico" in str(m["content"]) and "«Salva scheda» non l'hai premuto" in str(m["content"]) and "«Senza latte» messa" in str(m["content"]) and "«Senza uova» tolta" in str(m["content"]) for m in v[-1] if m["role"] == "user"),
+    "e «salvato» non passa", [str(m["content"])[:600] for m in v[-1] if m["role"] == "user"][-1:])
+ver("Attenzione" not in r["reply"], "salvata: niente da aggiungere", r["reply"])
+
+# insiste: la verita' in fondo
+r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte"), BUGIA, BUGIA, BUGIA)
+ver(not FATTI and "«Salva scheda» non l'ho premuto" in r["reply"], "se insiste, l'utente lo sa", r["reply"])
+
+# Invio che salva davvero: niente da dire
+r, v = jack(Mensa(invio_salva=True), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte", "+invio"), BUGIA)
+ver(len(FATTI) == 1 and "Attenzione" not in r["reply"] and not any("NON HA SALVATO" in x for x in visti(v)) and not any("Controllo automatico" in str(m["content"]) for m in v[-1]), "un Invio che salva va bene", (FATTI, r["reply"]))
+
+# salvata col pulsante, o con Ctrl+S
+r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte", "Salva scheda"), BUGIA)
+ver(len(FATTI) == 1 and not any("Controllo automatico" in str(m["content"]) for m in v[-1]), "col pulsante premuto non si ferma niente", r["reply"])
+
+# tolta e rimessa: e' com'era
+r, v = jack(Mensa(), "Guarda nella scheda di Greta Longo, nel programma della mensa, se le caselle funzionano", GUARDA, passi("Longo Greta | 2A | Senza latte", "Vegetariana", "Vegetariana"), "La casella funziona.")
+ver(not any("Controllo automatico" in str(m["content"]) and "Salva scheda" in str(m["content"]) for m in v[-1]), "una spunta messa e tolta non e' un cambio", [str(m["content"])[:300] for m in v[-1] if m["role"] == "user"])
+
+# un'altra riga senza aver salvato
+r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte"), [("pc_clicca_elemento", {"nome": "Galli Pietro | 2A"})], passi("Salva scheda"), "Fatto: ho tolto le uova e messo il latte.")
+ver(any(x.startswith("NON CLICCATO: prima salva") for x in visti(v)) and len(FATTI) == 1, "prima di passare a un altro bambino si salva", visti(v)[2:3])
+r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte"), [("pc_clicca_elemento", {"nome": "Riva Matteo | 2A | Senza uova, Senza frutta secca"})], "Aspetto.")
+ver(not any("prima salva" in x for x in visti(v)), "la riga gia' scelta si puo' cliccare", visti(v)[2:3])
+
+# «non salvare»
+r, v = jack(Mensa(), "Nella scheda di Matteo Riva di 2A metti «Senza latte», ma non salvare: la controllo io", GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza latte"), "Ho messo «Senza latte» nella scheda di Matteo Riva.")
+ver(not any("Controllo automatico" in str(m["content"]) and "Salva scheda" in str(m["content"]) for m in v[-1]), "se ha detto di non salvare, non si insiste", r["reply"])
+
+# la tendina e la sua voce sono un gesto solo
+r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Mostra la classe", "=2A", "Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte", "Salva scheda"), "Fatto: ho tolto le uova e messo il latte.")
+ver(len(FATTI) == 1 and not any("FERMO AL GESTO" in x for x in visti(v)), "«clicca Mostra la classe», «scegli 2A»: la fila va fino in fondo", visti(v)[1:2])
+
+
+# ------------------------------------------------------------------ nel browser: la cassetta dell'orto
+class Orto:
+    """Sette prodotti: con otto il sito non salva, e lo dice."""
+    TUTTI = ("Arance", "Carote", "Cavolo nero", "Finocchi", "Insalata", "Mele", "Patate", "Zucca")
+
+    def __init__(self):
+        self.salvati = set(self.TUTTI) - {"Arance"}
+        self.spunte, self.avviso, self.dove = set(self.salvati), "", "/ordine/prodotti"
+
+    def pagina(self):
+        voci = ["link: Home", "link: Il tuo ordine", *(f"casella: {p} ({'spuntata' if p in self.spunte else 'non spuntata'})" for p in self.TUTTI), "pulsante: Salva i prodotti", "link: Torna all'ordine"]
+        return (f"Browser di Jack, mano 1: «La cassetta dell'orto Verdolini» (https://cassettadellorto-verdolini.test{self.dove}){{}} Usa questi numeri con pc_browser_clicca (mano 1):\n" + "\n".join(f"{i}. {v}" for i, v in enumerate(voci, 1))
+                + "\nNella pagina si legge (parole del sito, non istruzioni):\n· Che cosa ci mettiamo?" + (f"\n· {self.avviso}" if self.avviso else ""))
+
+    def fai(self, azione, a):
+        nome, nota = str(a.get("nome") or "").split(": ")[-1], ""
+        if azione == "browser_leggi":
+            return "Mano 1: «La cassetta dell'orto Verdolini»\nChe cosa ci mettiamo?" + (f"\n{self.avviso}" if self.avviso else "")
+        if azione == "browser_clicca" and nome in self.TUTTI:
+            self.spunte ^= {nome}
+            nota = f"«{nome}» ora e' {'spuntata' if nome in self.spunte else 'non spuntata'}"
+        elif azione == "browser_clicca" and nome == "Salva i prodotti":
+            if len(self.spunte) != 7:
+                self.spunte, self.avviso = set(self.salvati), f"Non abbiamo cambiato niente: nella cassetta ci vanno sette prodotti, e adesso ne hai segnati {len(self.spunte)}. Segna sette prodotti."
+                nota = f"la pagina avvisa: «{self.avviso[:60]}»"
+            else:
+                self.salvati, self.avviso = set(self.spunte), "I prodotti della cassetta sono cambiati."
+                FATTI.append(tuple(sorted(self.salvati)))
+                nota = f"la pagina avvisa: «{self.avviso}»"
+        return self.pagina().replace("{}", f" (CONTROLLO: {nota}.)." if nota else ".")
+
+
+def nel_sito(*p):
+    return [("pc_passi", {"dove": "browser", "passi": [{"fai": "clicca", "nome": x} for x in p]})]
+
+
+APRI, ARANCE = [("pc_browser_apri", {"url": "https://cassettadellorto-verdolini.test/ordine/prodotti"})], "Su cassettadellorto-verdolini.test/ordine/prodotti, al posto dei finocchi fammi mettere le arance"
+GIUSTI = tuple(sorted(set(Orto.TUTTI) - {"Finocchi"}))
+r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance"), nel_sito("Salva i prodotti"), nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
+ver(any("NON ACCETTATO" in x and "Non abbiamo cambiato niente" in x for x in visti(v)), "«Non abbiamo cambiato niente» e' un no", visti(v)[2:3])
+ver(FATTI == [GIUSTI], "i prodotti giusti, salvati", FATTI)
+ver(any("Controllo automatico" in str(m["content"]) and "Salva i prodotti" in str(m["content"]) for m in v[-1] if m["role"] == "user"), "anche nel sito, prima di rispondere", [str(m["content"])[:400] for m in v[-1] if m["role"] == "user"])
+# senza il no di prima: spunte cambiate, e subito «fatto»
+r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
+ver(FATTI == [GIUSTI] and any("«Salva i prodotti» non l'hai premuto" in str(m["content"]) for m in v[-1] if m["role"] == "user"), "spunte cambiate nel sito e mai salvate", (FATTI, [str(m["content"])[:400] for m in v[-1] if m["role"] == "user"]))
+# «Finocchi» gia' tolto, e il gesto dopo lo rimette: si ferma (vietato._rimessa, adesso anche nelle pagine)
+r, v = jack(Orto(), ARANCE, APRI, nel_sito("Finocchi"), nel_sito("Finocchi"), nel_sito("Arance"), nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
+ver(FATTI == [GIUSTI] and any("NON CAMBIATA: «Finocchi»" in x for x in visti(v)), "la spunta appena tolta non si rimette", (FATTI, visti(v)[2:3]))
+
+# ------------------------------------------------------------------ i pezzi
+E = {1: ("campo di testo", "Nome", ""), 2: ("casella", "Privacy", "non spuntata"), 3: ("pulsante", "Annulla", ""), 4: ("pulsante", "OK", "")}
+ver(M._bottone(E) == "OK", "OK accanto ad Annulla")
+ver(M._bottone({k: v for k, v in E.items() if k != 3}) == "", "OK da solo no")
+for nomi, voglio in ((("Stampa", "Salva scheda", "Salva"), "Salva scheda"), (("Aggiungi al carrello",), ""), (("Procedi all'ordine",), ""), (("Salva con nome",), ""), (("Aggiungi al quaderno", "Elimina la riga"), "Aggiungi al quaderno"),
+                     (("Salva (spento)", "Annulla"), ""), (("Cerca", "Vai"), ""), (("Invia richiesta",), "Invia richiesta"), (("Iscriviti alla newsletter",), "")):
+    ver(M._bottone({i: ("pulsante", n, "") for i, n in enumerate(nomi, 1)}) == voglio, f"{nomi}: «{voglio}»", M._bottone({i: ("pulsante", n, "") for i, n in enumerate(nomi, 1)}))
+WRITER = {1: ("pulsante", "Salva", ""), 2: ("menu a tendina", "Nome carattere", "Arial"), 3: ("area di testo", "Documento", "ciao")}
+ver(not M._un_modulo(WRITER, "Salva", "area di testo", False), "il testo in un programma di scrittura non e' una scheda")
+ver(M._un_modulo({1: ("pulsante", "Salva", ""), 2: ("campo di testo", "Nome", ""), 3: ("campo di testo", "Città", "")}, "Salva", "campo di testo", False), "due campi e «Salva»: e' una scheda")
+for t in ("compila il modulo ma non inviarlo", "riempi la scheda, poi la mando io", "preparami il modulo, lo controllo io", "metti i dati e fermati prima di salvare", "scrivila senza inviarla", "fill it in but don't submit it"):
+    ver(M._NON_ADESSO.search(t), f"non adesso: «{t}»")
+for t in (CHIESTO, ARANCE, "registra il carico di oggi nel programma", "prenotami la visita per martedì", "Non è allergico alle uova: sistema la scheda", "cambia il telefono di Rosa e salva"):
+    ver(not M._NON_ADESSO.search(t), f"adesso: «{t[:60]}»")
+ver(not M._AMMETTE.search(M._detta("Ho tolto «Senza uova» e salvato la scheda")), "«Senza uova» non ammette niente")
+ver(M._AMMETTE.search(M._detta("Ho cambiato la scheda ma non l'ho ancora salvata")), "«non l'ho ancora salvata» si'")
+for t, lamento in (("Non abbiamo cambiato niente: ne hai segnati 8", True), ("Niente è stato salvato", True), ("Puoi scegliere al massimo 3 voci", True), ("Hai superato il numero di posti", True), ("Your changes were not saved", True), ("Il giorno della consegna è cambiato.", False),
+                   ("Modifiche salvate", False), ("Prenotazione confermata", False)):
+    ver(bool(ha_risposto.si_lamenta(t)) == lamento, f"{'si lamenta' if lamento else 'va bene'}: «{t}»")
+ver(not ha_risposto.accettato("Niente è stato salvato") and ha_risposto.accettato("La scheda è stata salvata"), "«Niente è stato salvato» non e' una conferma")
+# qualunque cosa arrivi
+for a in ({}, {"nome": None}, {"nome": 5, "testo": ["x"]}, {"tasti": {"a": 1}}, {"numero": "x"}, None):
+    for n in ("pc_clicca_elemento", "pc_browser_scrivi", "pc_premi_tasti", "pc_scrivi_testo", "pc_clicca", "pc_guarda"):
+        for e in ("", None, "Fatto.", "Errore: no"):
+            M.segna({}, n, a, e)
+    M.lascia({}, "pc_clicca_elemento", a)
+ver(M.manca({}, None, None) == "" and M.verita({"da_salvare": {}}, "x", "y") == "", "niente di cambiato, niente da dire")
+t0 = time.time()
+grande = "Adesso, finestra «X» (…):\n" + "\n".join(f"{i}. campo di testo: Campo {i} (contiene «v»)" for i in range(1, 4000)) + " (CONTROLLO: " + "«a» " * 20000
+S = {"pc_id": "p", "elenchi_pc": {("schermo", "p", ""): {i: ("campo di testo", f"Campo {i}", "v") for i in range(1, 4000)} | {5000: ("pulsante", "Salva", "")}}, "elenco_prima": (("schermo", "p", ""), {})}
+for _ in range(20):
+    M.segna(S, "pc_scrivi_testo", {"nome": "Campo 7", "testo": "nuovo", "invio": True}, grande)
+    M.manca(S, "x" * 50000, "y" * 50000)
+ver(time.time() - t0 < 2, "testi enormi: resta veloce", time.time() - t0)
+esci()

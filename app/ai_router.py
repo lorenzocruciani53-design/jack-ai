@@ -78,6 +78,7 @@ from . import righe_dette  # «sposta Rosa dai Verdi ai Gialli»: le righe che c
 from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: si chiede, non si sceglie
 from . import ora_giusta  # «alle 16», e le 16 sono esaurite: le 10:30 non si prendono al posto suo
 from . import vietato  # «la scheda non cancellarla», e il programma chiede se cancellarla
+from . import mai_salvato  # la scheda cambiata, e «Salva» mai premuto
 from . import del_gruppo  # «i rifugi della Val Serena aperti a luglio»: quali sono, fra le schede lette, lo dice l'app
 from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
 from . import dentro_i_documenti  # «dai nomi non si capisce di chi sono»: la risposta sta scritta dentro ai file
@@ -6340,11 +6341,12 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if isinstance(opera, str):
             return opera
         nome, argomenti = "pc_disegna_testo", opera
-    if no := ha_risposto.lascia_il_modulo(stato, nome, argomenti) or ha_risposto.salva_senza_cambiare(stato, nome, argomenti):   # il modulo riempito qui davanti non l'ha ancora mandato; o salva una pagina com'era
+    if no := ha_risposto.lascia_il_modulo(stato, nome, argomenti) or ha_risposto.salva_senza_cambiare(stato, nome, argomenti) or mai_salvato.lascia(stato, nome, argomenti):   # il modulo riempito qui davanti non l'ha ancora mandato; o salva una pagina com'era
         return no
     esito = ha_risposto.del_programma(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo))
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
+    tornato += mai_salvato.segna(stato, nome, argomenti, esito)
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)

@@ -625,7 +625,13 @@ def _altre_righe(stato: dict, risposta: str) -> str:
     return dagli_appunti.restano(stato, risposta, estranei.intera(stato))
 
 
-_CONTROLLI = {"mai scritti": _mai_scritti, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
+def _mai_salvato(stato: dict, risposta: str) -> str:
+    """Tre spunte cambiate, «il cambio è stato salvato», e «Salva scheda» non l'ha premuto nessuno."""
+    from . import mai_salvato   # solo qui: si appoggia a questo
+    return mai_salvato.manca(stato, risposta, estranei.intera(stato))
+
+
+_CONTROLLI = {"mai salvato": _mai_salvato, "mai scritti": _mai_scritti, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
 
 
 _ANCHE_SE_CHIEDE = ("quella giusta", "in ordine", "era li'", "tutte", "cerca ancora")
@@ -668,6 +674,10 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\n" + vero
     if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not _AMMETTE.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."
+    if "mai salvato" in detti:
+        from . import mai_salvato
+        if vero := mai_salvato.verita(stato, risposta, estranei.intera(stato)):
+            return risposta.rstrip() + "\n\n" + vero
     if "disegno" in detti and _niente_disegno(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: il disegno non è venuto, il foglio è rimasto vuoto."
     if "file" in detti and _detto_dei_file(stato, risposta):

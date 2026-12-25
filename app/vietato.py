@@ -141,7 +141,7 @@ def segna(stato: dict, nome: str, a: dict, esito: str) -> None:
     """Le spunte messe o tolte da Jack in questa richiesta."""
     if nome not in _CLICCA or str(esito or "").startswith(("Errore", "NON ", "FERMATO", "PAUSA")):
         return
-    for m in re.finditer(r"«([^«»\n]{2,120})» adesso e' (non spuntata|spuntata)", str(esito or "")[:20_000]):
+    for m in re.finditer(r"«([^«»\n]{2,120})» (?:adesso|ora) e' (non spuntata|spuntata)", str(esito or "")[:20_000]):   # «adesso» nei programmi, «ora» nelle pagine
         chi = pc_pagina.piano(m[1])
         (stato.setdefault("spunte_mie", set()).add if m[2] == "spuntata" else stato.setdefault("spunte_tolte", set()).add)(chi)
 
