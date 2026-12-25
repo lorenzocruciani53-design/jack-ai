@@ -216,8 +216,8 @@ def controlla(t: dict, mesi: list[dict], oggi: date) -> list[dict]:
                 metti("mesi_vuoti", mesi=buchi)
             if x := [m["mese"].isoformat() for m in interi if m["ci_sono"] and not m["uscite"]]:
                 metti("senza_uscite", mesi=x)
-            if x := [m["mese"].isoformat() for m in interi if m["ci_sono"] and m["incassato"] > m["entrate"] + 1]:
-                metti("incassi_fuori", mesi=x, euro=round(sum(m["incassato"] - m["entrate"] for m in interi if m["ci_sono"] and m["incassato"] > m["entrate"] + 1), 2))
+            if x := [m["mese"].isoformat() for m in interi if m["ci_sono"] and not m.get("cassa") and m["incassato"] > m["entrate"] + 1]:
+                metti("incassi_fuori", mesi=x, euro=round(sum(m["incassato"] - m["entrate"] for m in interi if m["ci_sono"] and not m.get("cassa") and m["incassato"] > m["entrate"] + 1), 2))
         testi = [f"{v_(r).get('categoria') or ''} {v_(r).get('descrizione') or ''}".lower() for r in mov if v_(r).get("verso") == "Uscita"]
         fissi = [f"{r['valori'].get('categoria') or ''} {r['valori'].get('cosa') or ''}".lower() for r in _righe(t, "fissi")]
         if testi and len(pieni) >= 2 and not any(_TASSE.search(x) for x in testi + fissi):

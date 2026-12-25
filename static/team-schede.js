@@ -148,6 +148,8 @@
 
   function disegnaRighe(lista) {
     const cols = colonne(stato.scheda);
+    if (stato.modulo.id === "incassi") cols.splice(1, 0, { id: "_totale", nome: "Totale", tipo: "euro" });   // la chiusura di cassa: il totale del giorno accanto alla data
+    const valore = (r, c) => c.id === "_totale" ? ["contanti", "carte", "altro"].reduce((s, k) => s + (r.valori[k] || 0), 0) : r.valori[c.id];
     lista.replaceChildren();
     if (!stato.righe.length) {
       lista.append(h("p", { class: "tm-vuoto", testo: stato.cerca ? "Niente trovato." : `Ancora niente in «${stato.scheda.nome}». Tocca Aggiungi, o importa un Excel.` }));
@@ -157,7 +159,7 @@
       h("thead", {}, h("tr", {}, cols.map((c) => h("th", { testo: c.nome })))),
       h("tbody", {}, stato.righe.map((r) => h("tr", { tabindex: "0", onclick: () => apriRiga(r),
         onkeydown: (e) => { if (e.key === "Enter") apriRiga(r); } },
-        cols.map((c, i) => h("td", { "data-nome": c.nome, class: i ? "" : "tm-td-titolo", testo: valoreLeggibile(c, r.valori[c.id]) || (i ? "" : "(senza nome)") }))))));
+        cols.map((c, i) => h("td", { "data-nome": c.nome, class: i ? (["euro", "numero", "data", "data_ora"].includes(c.tipo) ? "tm-td-dato" : "") : "tm-td-titolo", testo: valoreLeggibile(c, valore(r, c)) || (i ? "" : "(senza nome)") }))))));
     lista.append(tabella);
     if (stato.totale > stato.righe.length) lista.append(h("p", { class: "tm-muto tm-piccolo", testo: `Le prime ${stato.righe.length}: cerca per trovare le altre.` }));
   }

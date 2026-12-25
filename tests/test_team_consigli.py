@@ -61,7 +61,7 @@ ver("18.075,99" in g and "commercialista" in g, "le tasse sull'auto", g)
 r = J.esegui("team_schede", {"azione": "aggiungi", "modulo": "conti", "scheda": "movimenti", "valori": {"descrizione": "affitto", "importo": 900, "verso": "Uscita", "categoria": "affitto"}}, "capo")
 ver(r.startswith("Aggiunta.") and "conti" in team.di("capo")["moduli"], "una spesa da segnare accende da sola i Conti", r)
 r = J.esegui("team_schede", {"azione": "aggiungi", "modulo": "da_pagare", "scheda": "voci", "valori": {"cosa": "x"}}, "dip")
-ver("da_pagare" not in team.di("dip")["moduli"] and not r.startswith("Aggiunta."), "un dipendente non accende niente", r)
+ver(team.livello(team.di("dip"), "dip", "da_pagare") == "niente" and not r.startswith("Aggiunta."), "un dipendente non accende niente", r)
 for k in (1, 2, 3):
     giorno = (C._mese(oggi, k) + timedelta(days=9)).isoformat()
     for d, i, v, c in (("incassi", 9000, "Entrata", "lavori"), ("affitto", 900, "Uscita", "affitto"), ("materiale", 5100, "Uscita", "materiale"), ("stipendio", 1000, "Uscita", "stipendi")):

@@ -36,7 +36,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from . import argini, email_limiti, media, preferenze, team_catalogo, users
+from . import argini, email_limiti, media, preferenze, team_catalogo, team_mestieri, users
 
 TIPI = ("soci", "azienda")
 RUOLI = {"soci": ("socio", "pagante"), "azienda": ("titolare", "amministratore", "dipendente")}
@@ -903,8 +903,8 @@ def vista(username: str) -> dict | None:
         m = team_catalogo.MODULI.get(mid)
         liv = livello(team, username, mid)
         if m and liv != "niente":
-            moduli.append({"id": mid, "nome": m["nome"], "descrizione": m["descrizione"], "livello": liv,
-                           "speciale": m.get("speciale", ""), "esempi": m.get("esempi", [])})
+            moduli.append({"id": mid, "nome": team_catalogo.nome_modulo(mid, team["settore"]), "descrizione": team_catalogo.descrizione_modulo(mid, team["settore"])[0], "livello": liv,
+                           "speciale": m.get("speciale", ""), "esempi": team_catalogo.descrizione_modulo(mid, team["settore"])[1]})
     membri = []
     for u, info in team["membri"].items():
         voce = {"id": u, "nome": nome_di(u), "ruolo": info["ruolo"], "nome_ruolo": NOMI_RUOLI[info["ruolo"]],
@@ -925,11 +925,15 @@ def vista(username: str) -> dict | None:
         "memoria": [{"id": m["id"], "testo": m["testo"]} for m in team.get("memoria", [])] if r != "pagante" else [],
         "ragione_sociale": azienda.get("ragione_sociale", ""), "ha_logo": bool(team.get("logo")),
         "regime": azienda.get("regime", "ordinario"),
+        "senza_preventivi": team["settore"] in team_mestieri.SENZA_PREVENTIVI,
+        "iva": dict(zip(("aliquota", "natura"), team_mestieri.iva_di_partenza(team["settore"], azienda.get("regime", "ordinario")))),
     }
     if gestisce or soldi:
         v["impostazioni"] = team["impostazioni"]
         v["azienda"] = azienda
         v["tutti_i_moduli"] = team["moduli"]
+        v["consigliati"] = [m for m in team_catalogo.moduli_del_settore(team["settore"]) if m not in team["moduli"]]
+        v["app"] = team_mestieri.app_consigliate(team["settore"])
         v["registro"] = team.get("registro", [])[-100:][::-1]
         for voce in v["registro"]:
             voce["nome"] = nome_di(voce["chi"])
@@ -952,7 +956,7 @@ def per_jack(username: str) -> str:
     if not team or not attivo(team):
         return ""
     r = ruolo(team, username)
-    usabili = [f"{team_catalogo.MODULI[m]['nome']} ({livello(team, username, m)})" for m in team["moduli"]
+    usabili = [f"{team_catalogo.nome_modulo(m, team['settore'])} ({livello(team, username, m)})" for m in team["moduli"]
                if m in team_catalogo.MODULI and livello(team, username, m) != "niente"]
     righe = [f"\nL'utente fa parte del Team «{team['nome']}» ({'soci' if team['tipo'] == 'soci' else 'azienda'}, "
              f"settore {team_catalogo.SETTORI.get(team['settore'], {}).get('nome', 'altro')}) "

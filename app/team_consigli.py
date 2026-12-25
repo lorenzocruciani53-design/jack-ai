@@ -124,6 +124,17 @@ def _mese(d: date, indietro: int) -> date:
     return date(m // 12, m % 12 + 1, 1)
 
 
+def entrato(m: dict) -> float:
+    """Quello che e' entrato nel mese: le entrate scritte, o fatture incassate piu' chiusure di cassa. Il maggiore dei due: sommarli conterebbe due volte gli stessi soldi."""
+    return max(m["entrate"], m["incassato"] + m.get("cassa", 0))
+
+
+def chiusure(t: dict) -> list[dict]:
+    if "incassi" not in t["moduli"]:
+        return []
+    return [{"data": str(v.get("data") or "")[:10], "tutto": sum(v.get(k) or 0 for k in ("contanti", "carte", "altro"))} for r in team_schede._leggi(t["id"], "incassi", "giorni")["righe"] if (v := r["valori"])]
+
+
 def numeri(t: dict, username: str, oggi: date) -> dict:
     """I numeri dell'attivita', solo quelli misurati. «margine»: entrate meno uscite al mese, None se le uscite non sono segnate."""
     regime = t.get("azienda", {}).get("regime", "ordinario")
@@ -132,25 +143,27 @@ def numeri(t: dict, username: str, oggi: date) -> dict:
     mov = []
     if "conti" in t["moduli"]:
         mov = [r["valori"] for r in team_schede.elenca(username, "conti", "movimenti", limite=team_schede.MAX_RIGHE, tetto=team_schede.MAX_RIGHE)["righe"] if r["valori"].get("importo")]
+    cassa = chiusure(t)
     for k in range(6):
         dal, al = _mese(oggi, k), _mese(oggi, k - 1) - timedelta(days=1)
         p = team_fatture.numeri_del_periodo(t, dal, min(al, oggi))
         suoi = [v for v in mov if dal.isoformat() <= str(v.get("data") or "")[:10] <= al.isoformat()]
         entrate, uscite = (sum(v["importo"] for v in suoi if v.get("verso") == x) for x in ("Entrata", "Uscita"))
-        n["mesi"].append({"mese": dal, "fatturato": p["fatturato"], "incassato": p["incassato"], "entrate": entrate, "uscite": uscite, "ci_sono": bool(suoi)})
+        n["mesi"].append({"mese": dal, "fatturato": p["fatturato"], "incassato": p["incassato"], "entrate": entrate, "uscite": uscite, "ci_sono": bool(suoi),
+                          "cassa": round(sum(x["tutto"] for x in cassa if dal.isoformat() <= x["data"] <= al.isoformat()), 2)})
     # il mese in corso e' a meta': la media si fa su quelli interi, se ci sono
     interi = [m for m in n["mesi"][1:] if m["ci_sono"]] or [m for m in n["mesi"][:1] if m["ci_sono"]]
     interi = [m for m in interi if m["uscite"]] or interi   # un mese senza nessuna spesa scritta alzerebbe la media: non e' un mese buono, e' un mese a meta'
     if interi and any(m["uscite"] for m in interi):
-        n["margine"] = sum(max(m["entrate"], m["incassato"]) - m["uscite"] for m in interi) / len(interi)
+        n["margine"] = sum(entrato(m) - m["uscite"] for m in interi) / len(interi)
         n["su_mesi"] = len(interi)
         n["uscite_mese"] = sum(m["uscite"] for m in interi) / len(interi)
     # Spese fisse e persone si sanno: se le uscite scritte sono meno, manca qualcosa e vale il conto piu' prudente.
     n["previste"] = attese = team_conti.previste(t, oggi)
-    con_soldi = [m for m in n["mesi"][1:] if m["entrate"] or m["incassato"]]
+    con_soldi = [m for m in n["mesi"][1:] if m["entrate"] or m["incassato"] or m["cassa"]]
     if attese["tutto"] and (interi or con_soldi) and attese["tutto"] > n.get("uscite_mese", 0) * 1.05:
         su = interi if n["margine"] is not None else con_soldi or interi
-        n["margine"], n["su_mesi"], n["prudente"] = sum(max(m["entrate"], m["incassato"]) for m in su) / len(su) - attese["tutto"], len(su), True
+        n["margine"], n["su_mesi"], n["prudente"] = sum(entrato(m) for m in su) / len(su) - attese["tutto"], len(su), True
     n["precisione"] = team_conti.controlla(t, n["mesi"], oggi)
     # Al mese, sugli stessi mesi della media: col totale di tre mesi un'AI faceva «il 10% in meno, 1.530 € al mese» (erano 510, 25/12/2026).
     voci: dict[str, float] = {}
@@ -191,13 +204,16 @@ def andamento(n: dict, oggi: date) -> str:
     from .team_accanto import _MESI
     righe = []
     for m in n["mesi"]:
-        if m["fatturato"] or m["incassato"] or m["ci_sono"]:
+        if m["fatturato"] or m["incassato"] or m["ci_sono"] or m.get("cassa"):
             pezzi = []
+            if m.get("cassa"):
+                pezzi.append(f"chiusure di cassa {_n(m['cassa'])} €")
             if m["ci_sono"]:
-                resta = m["entrate"] - m["uscite"]
-                pezzi.append(f"entrate {_n(m['entrate'])} €, uscite {_n(m['uscite'])} €, {'sono rimasti' if resta >= 0 else 'sono mancati'} {_n(abs(resta))} €")
+                dentro = entrato(m) if m.get("cassa") else m["entrate"]
+                resta = dentro - m["uscite"]
+                pezzi.append(f"entrate {_n(dentro)} €, uscite {_n(m['uscite'])} €, {'sono rimasti' if resta >= 0 else 'sono mancati'} {_n(abs(resta))} €")
             # senza i Conti lo zero delle fatture e' un dato; coi Conti confonde («incassi zero» quando ne sono entrati 9.000)
-            if m["fatturato"] or m["incassato"] or not m["ci_sono"]:
+            if m["fatturato"] or m["incassato"] or not m["ci_sono"] and not m.get("cassa"):
                 pezzi.append(f"fatture emesse {_n(m['fatturato'])} € senza IVA, incassato da quelle fatture {_n(m['incassato'])} €")
             righe.append(f"- {_MESI[m['mese'].month - 1]} {m['mese'].year}" + (" (fin qui)" if m["mese"] == _mese(oggi, 0) else "") + ": " + "; ".join(pezzi))
     testo = "COME VA L'ATTIVITÀ, numeri misurati negli ultimi sei mesi:\n" + "\n".join(righe or ["- ancora nessuna fattura e nessun movimento"])

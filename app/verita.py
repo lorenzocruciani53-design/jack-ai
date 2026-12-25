@@ -811,7 +811,7 @@ def _cambiano(stato: dict) -> set[str]:
 
 def _ha_fatto_azioni(stato: dict) -> bool:
     """In questa richiesta almeno uno strumento che cambia qualcosa (non solo guarda) e' riuscito."""
-    return bool(stato.get("mandato_davvero") or stato.get("media") or _cambiano(stato))
+    return bool(_azioni_fatte(stato))   # una scheda del Team solo cercata non e' un'azione: «ho gia' fatto una parte» era falso (25/12/2026)
 
 
 def _azioni_fatte(stato: dict) -> set[str]:

@@ -27,7 +27,7 @@ from . import argini, codice, config, documenti, immagini, media, modifica_foto,
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
-from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_accanto, team_conti, team_jack
+from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -3517,7 +3517,7 @@ async def chat_completion(
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
         if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
             if senza_posta and not dillo:
-                stampo = posta_pronta.forma()
+                stampo = posta_pronta.forma(*_chi_firma(prefs, username))
             _FORMA.set((messages[-1]["content"], stampo))
     elif vocale:
         _FORMA.set((messages[-1]["content"], formato.A_VOCE))
@@ -6533,6 +6533,13 @@ async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
     return f"Eliminate davvero {fatte} {etichetta}.{nota}"
 
 
+def _chi_firma(prefs, username: str) -> tuple[str, str]:
+    """(nome di chi scrive, riga dell'azienda se e' in un Team attivo) per firmare una mail."""
+    p = prefs or {}
+    t = team.di(username) if username else None
+    return str(p.get("nome_completo") or p.get("nome_preferito") or ""), team_stampe.chi_siamo(t) if t and team.attivo(t) else ""
+
+
 def _strumento_mancante(nome: str, stato: dict) -> str:
     """Perche' uno strumento non c'e' in questa risposta, col motivo vero (21/12/2026): prima era sempre «disattivata
     nelle impostazioni dell'utente», anche per il PC in una chat normale o per un'app non collegata, e Jack lo
@@ -6652,8 +6659,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome in connettori_strumenti.NOMI and username:
         stato["riservato"] = True
         if nome in ("posta_scrivi", "posta_a_tanti"):
-            suoi = stato.get("prefs") or {}
-            argomenti = posta_pronta.fedele(argomenti, stato.get("chiesto"), str(suoi.get("nome_completo") or suoi.get("nome_preferito") or ""))
+            argomenti = posta_pronta.fedele(argomenti, stato.get("chiesto"), *_chi_firma(stato.get("prefs"), username))
         non_sua = estranei.non_chiesta(stato, nome, argomenti)  # la scheda lo dice, e un «Sempre» dato prima non vale
         esito_azione = await connettori_strumenti.esegui(
             stato, nome, argomenti, lambda dettagli, sempre_ok: _consenso_connettore(
@@ -7163,6 +7169,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
         voce.fine()
     content = correggi_identita(senza_nomi_strumenti(coi_numeri))
     if stato.get("normale") and not voce:
+        content = posta_pronta.in_ordine(content)
         content = testo_interno.pulita(content, str(stato.get("chiesto") or ""))   # gli appunti in inglese prima della risposta, «secondo il manuale»
     if isinstance(stato.get("chiesto"), str) and formato.da_correggere(stato["chiesto"]):
         content = correzioni.sistema(content, stato["chiesto"])

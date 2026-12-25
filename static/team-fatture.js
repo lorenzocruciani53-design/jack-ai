@@ -27,7 +27,8 @@
   T.disegnaFatture = async (m) => {
     stato.m = m;
     const voluta = location.hash.split("/")[2];
-    if (voluta === "fattura" && m.livello === "gestisce") stato.tipo = "fattura";
+    // Ristoranti, bar, negozi: i preventivi non servono, si parte dalle fatture (la scheda compare appena ce n'e' uno)
+    if (m.livello === "gestisce" && (voluta === "fattura" || (!voluta && T.team.senza_preventivi))) stato.tipo = "fattura";
     else if (voluta === "preventivo" || m.livello !== "gestisce") stato.tipo = "preventivo";
     const doc = location.hash.split("/")[3];
     if (doc) return apri(doc);
@@ -44,8 +45,9 @@
     } catch (e) { return T.metti(m.nome, h("p", { class: "tm-muto", testo: e.message })); }
     const documenti = stato.tipo === "fattura" ? dati.documenti.filter((d) => d.tipo !== "preventivo") : dati.documenti;
     const parti = [];
+    const soloFatture = T.team.senza_preventivi && stato.tipo === "fattura" && !stato.cerca && !dati.documenti.some((d) => d.tipo === "preventivo");
     if (m.livello === "gestisce") {
-      parti.push(h("div", { class: "tm-schede", role: "tablist" }, [["preventivo", "Preventivi"], ["fattura", "Fatture"]].map(([id, nome]) => h("button", {
+      if (!soloFatture) parti.push(h("div", { class: "tm-schede", role: "tablist" }, [["preventivo", "Preventivi"], ["fattura", "Fatture"]].map(([id, nome]) => h("button", {
         type: "button", role: "tab", class: "tm-scheda" + (stato.tipo === id ? " attiva" : ""), "aria-selected": String(stato.tipo === id), testo: nome,
         onclick: () => { stato.tipo = id; stato.cerca = ""; history.replaceState(null, "", `#modulo/${m.id}/${id}`); elenco(); },
       }))));
@@ -76,7 +78,7 @@
     const lista = h("div", { class: "tm-righe" });
     if (!documenti.length) {
       lista.append(h("p", { class: "tm-vuoto", testo: stato.cerca ? "Niente trovato." : stato.tipo === "fattura"
-        ? "Ancora nessuna fattura. Falla da un preventivo accettato, o tocca Nuova fattura."
+        ? (soloFatture ? "Ancora nessuna fattura." : "Ancora nessuna fattura. Falla da un preventivo accettato, o tocca Nuova fattura.")
         : "Ancora nessun preventivo. Tocca Nuovo preventivo, o chiedilo a Jack." }));
     } else {
       lista.append(h("table", { class: "tm-tabella" },
@@ -146,7 +148,7 @@
 
     // Righe
     const righe = (d.righe || []).map((r) => ({ ...r }));
-    if (!righe.length && modificabile) righe.push({ descrizione: "", quantita: 1, unita: "", prezzo: "", sconto: 0, iva: regime === "forfettario" ? 0 : 22 });
+    if (!righe.length && modificabile) righe.push({ descrizione: "", quantita: 1, unita: "", prezzo: "", sconto: 0, iva: regime === "forfettario" ? 0 : T.team.iva?.aliquota ?? 22, natura: regime === "forfettario" ? "" : T.team.iva?.natura || "" });
     const corpoRighe = h("div", { class: "tm-doc-righe" });
     const conti = h("div", { class: "tm-doc-conti" });
     // Ritenuta d'acconto e cassa previdenziale: gli stessi casi del server (CASSE e CAUSALI_RITENUTA in team_fatture.py)
@@ -236,7 +238,7 @@
     aggiornaConti();
     parti.push(h("section", { class: "tm-sezione" }, h("h2", { testo: "Righe" }), corpoRighe,
       modificabile ? h("button", { type: "button", class: "tm-bottone-leggero", testo: "+ Aggiungi una riga", onclick: () => {
-        righe.push({ descrizione: "", quantita: 1, unita: "", prezzo: "", sconto: 0, iva: regime === "forfettario" ? 0 : (righe.at(-1)?.iva ?? 22) });
+        righe.push({ descrizione: "", quantita: 1, unita: "", prezzo: "", sconto: 0, iva: regime === "forfettario" ? 0 : (righe.at(-1)?.iva ?? T.team.iva?.aliquota ?? 22), natura: righe.at(-1)?.natura || "" });
         disegnaRighe(); aggiornaConti(); corpoRighe.querySelector(".tm-doc-riga:last-child input")?.focus();
       } }) : null, conti));
     ritenuta.addEventListener("change", aggiornaConti);
@@ -301,7 +303,8 @@
       }, "tm-bottone"));
     } else if (d.stato === "emessa") {
       if (d.tipo === "fattura" && d.totali.resta > 0) bottoni.unshift(b("Segna incassata", () => incasso(d), "tm-bottone"));
-      bottoni.push(h("a", { class: "tm-bottone-leggero", href: `/api/team/documenti/${d.id}/xml`, testo: "File per la fattura elettronica" }));
+      if (d.solo_carta) parti.push(h("p", { class: "tm-muto", testo: "Le prestazioni mediche a un privato non vanno in fattura elettronica: consegna il PDF e comunica la spesa al Sistema Tessera Sanitaria." }));
+      else bottoni.push(h("a", { class: "tm-bottone-leggero", href: `/api/team/documenti/${d.id}/xml`, testo: "File per la fattura elettronica" }));
       if (d.tipo === "fattura") bottoni.push(b("Nota di credito", async () => { if (await chiediConferma({ frase: "Fare una nota di credito che storna questa fattura?", ok: "Nota di credito" })) azione({ azione: "nota" }, "Nota di credito in bozza"); }));
       if (m.livello === "gestisce" && !d.numero_esterno) bottoni.push(b("Scartata dallo SDI", async () => {
         const motivo = await chiediTesto({ frase: "Lo SDI l'ha scartata? Scrivi il motivo della ricevuta di scarto (facoltativo). Poi la correggi e la rimandi con lo stesso numero e la stessa data.", ok: "Conferma", facoltativo: true, lungo: true });

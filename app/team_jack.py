@@ -13,7 +13,7 @@ import re
 import unicodedata
 from datetime import date
 
-from . import team, team_accanto, team_catalogo, team_chat, team_consigli, team_fatture, team_schede, team_stampe
+from . import team, team_accanto, team_catalogo, team_chat, team_consigli, team_fatture, team_mestieri, team_schede, team_stampe
 
 STRUMENTI = [
     {"type": "function", "function": {
@@ -428,13 +428,15 @@ def esegui(nome: str, a: dict, username: str) -> str:
                     return "Non ho creato niente: mancano le righe (che cosa, quantità, prezzo). Chiedile all'utente."
                 if manca := _prezzi_mancanti(username, a["righe"]):
                     return manca
-                dati = {"cliente_id": cliente_id, "righe": a.get("righe") or [],
+                aliquota, natura = team_mestieri.iva_di_partenza(t["settore"], (t.get("azienda") or {}).get("regime", "ordinario"))
+                righe = [{**r, "iva": aliquota, "natura": natura} if isinstance(r, dict) and r.get("iva") in (None, "") else r for r in a["righe"]]
+                dati = {"cliente_id": cliente_id, "righe": righe,
                         "oggetto": str(a.get("oggetto") or ""), "note": str(a.get("note") or "")}
                 d = team_fatture.crea(username, tipo, dati)
                 cosa = "Preventivo" if tipo == "preventivo" else "Fattura in bozza"
                 return (f"{cosa} {d['numero_leggibile']} creato per {d['cliente'].get('nome', '')}: totale "
                         f"{team_fatture.euro(d['totali']['totale'])}" + (f" (compresi {team_fatture.euro(d['totali']['bollo_al_cliente'])} di marca da bollo, che va aggiunta perché è senza IVA: dillo)" if d["totali"].get("bollo_al_cliente") else "") + ". "
-                        f"PDF: [Scarica il PDF](/team/pdf/documento/{d['id']}). Si apre in Team › Preventivi e fatture "
+                        f"PDF: [Scarica il PDF](/team/pdf/documento/{d['id']}). Si apre in Team › {team_catalogo.nome_modulo('fatture', t['settore'])} "
                         f"(/team#modulo/fatture/{'preventivo' if tipo == 'preventivo' else 'fattura'}/{d['id']}), da lì "
                         "il PDF, il link per il cliente" + ("" if tipo == "preventivo" else " e «Emetti»") + ".")
         if nome == "team_scadenze":
