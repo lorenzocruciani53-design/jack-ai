@@ -47,6 +47,7 @@ _NOME_CODICE = re.compile(r"(?i)\bhex|html|esadecimal|codice|colou?r (?:code|val
 _RGB = (r"(?i)^\W*(?:r|red|rosso|rouge|rot|rojo)\W*$", r"(?i)^\W*(?:g|green|verde|vert|gr[üu]n)\W*$", r"(?i)^\W*(?:b|blue|blu|bleu|blau|azul)\W*$")
 _SALVARE = re.compile(r"(?i)non salvare|don['’]?t save|\bdiscard\b|save (?:the )?changes|salvare le modifiche|vuoi salvare|do you want to save|unsaved|scarta|nicht speichern|ne pas enregistrer|no guardar")
 _ALTRO = re.compile(r"(?i)^\W*(?:more|altro|altri|mehr|plus|m[áa]s|mais)\s*>>")   # il pannello dei colori ridotto di paint.net
+_NUOVO_COLORE = re.compile(r"(?i)^\W*(?:(?:create|add|new|pick|define|crea|aggiungi|nuovo|ajouter|créer|añadir|crear|neue)\W+(?:\w+\W+){0,2}(?:colou?r|colore|couleur|farbe)|custom|personalizzat[oi]|benutzerdefiniert|personnalisée?|personalizado)\W*$|^\s*+\+\s*+$")
 _GROSSI = re.compile(r"(?i)^\W*(?:extra (?:bold|thick|large)|molto (?:spess|gross|grand)[oaie]|thick|bold|spess[oa]|gross[oa])\W*$")
 _OK = re.compile(r"(?i)^\W*(?:[o0]k|okay|select|seleziona|applica|apply|done|fatto|fine|conferma|confirm|choose|scegli)\W*$")
 # La mano, dalla piu' svelta alla piu' lenta: secondi fermi a ogni angolo, secondi e pixel di ogni passo fra un angolo e l'altro, e quante volte ci trema sopra. Quale va bene per il programma
@@ -937,14 +938,19 @@ class _Disegno:
             if posto:
                 self.pc.clic(*posto, volte)
                 time.sleep(0.9)
-            visti = self.pc.elementi()
+            visti, piu = self.pc.elementi(), None
             campo = self._campo(visti) or self._campo_a_vista()
             apre, sua = None if posto in altro else posto, self._domanda()
-            if campo and self._prova_codice({"apre": apre, "volte": volte, "tendina": bool(apre) and not sua, "angolo": sua and sua["zona"][:2], **campo}):
+            if not campo and posto:
+                voci = [] if tendina else self._quadratini_nuovi(prima)
+                tendina = tendina or voci and (posto, volte, voci, self._ok(visti) if sua else None, sua and sua["zona"][:2])
+                erano = {(e["x"], e["y"], e.get("n")) for e in el}
+                piu = self._nuovo_colore([e for e in visti if (e["x"], e["y"], e.get("n")) not in erano])
+                if piu and self._premi_nuovo(piu):
+                    visti = self.pc.elementi()
+                    campo = self._campo(visti) or self._campo_a_vista()
+            if campo and self._prova_codice({"apre": apre, "volte": volte, "tendina": bool(apre) and not sua, "angolo": sua and sua["zona"][:2], "piu": piu, **campo}):
                 return True
-            if not campo and posto and not tendina:
-                voci = self._quadratini_nuovi(prima)
-                tendina = voci and (posto, volte, voci, self._ok(visti) if sua else None, sua and sua["zona"][:2])
             self._chiudi_domande()
         a_vista = max(map(len, occhi.tavolozze(self.tutta(), self._foglio_in_foto())), default=0)
         if tendina and len(tendina[2]) > a_vista * 1.5:
@@ -953,6 +959,20 @@ class _Disegno:
                 return True
             self.apre, self.quadratini = None, []
         return False
+
+    def _nuovo_colore(self, visti: list[dict]) -> tuple | None:
+        """Una finestrella coi soli colori pronti ha quasi sempre un «+» (Colore nuovo, Personalizzato): il campo del codice sta li' dietro. (nome, spostamento)"""
+        for e in sorted(visti, key=lambda e: e.get("t") not in _TIPI):
+            if _NUOVO_COLORE.search(str(e.get("n") or "")):
+                return (e["n"], 0, 0) if e.get("t") in _TIPI else (e["n"], round((e["z"][0] - e["z"][2]) / 2) + 24, 37) if e.get("z") else None     # la scritta sola: il «+» e' la' sotto
+        return None
+
+    def _premi_nuovo(self, piu: tuple) -> bool:
+        e = next((e for e in self.pc.elementi() if e.get("n") == piu[0]), None)
+        if e:
+            self.pc.clic(e["x"] + piu[1], e["y"] + piu[2])
+            time.sleep(0.5)
+        return bool(e)
 
     def _foglio_in_foto(self) -> tuple:
         a, b = self.finestra["zona"][:2]
@@ -1098,6 +1118,8 @@ class _Disegno:
     def _aperta(self, come: dict) -> dict | None:
         """La finestrella (o la tendina) dei colori c'e', e dove sono adesso i suoi pezzi? None = non c'e': quelle cifre finirebbero sul foglio, dove sono comandi."""
         for _ in range(3):
+            if come.get("piu") and not self._campo(self.pc.elementi()):
+                self._premi_nuovo(come["piu"])
             if come["tendina"]:                    # quando ci sono i colori gia' usati il campo scende
                 if campo := self._campo(self.pc.elementi()) or self._campo_a_vista():
                     return {**come, **campo, "ok": campo.get("ok") or come.get("ok")}

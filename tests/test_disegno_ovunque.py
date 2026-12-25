@@ -375,6 +375,30 @@ pc = Sparisce(tavolozza=True)
 r, d, _ = prova(pc)
 chk("il programma si chiude a meta': si ferma subito, col tasto alzato, e lo dice", isinstance(r, disegno.ErroreDisegno) and "si è chiuso" in str(r) and pc.tratti <= 24 and not pc.premuto and not disegno.ULTIMA, (r, pc.tratti))
 
+# ---------------------------------------------------------------- il campo del codice dietro a un «+»
+class ConPiu(Finto):
+    """La finestra dei colori di tanti programmi su Linux: si apre sui colori pronti, e il codice si scrive solo dopo il «+»."""
+    editor = False
+
+    def elementi(self):
+        tutti = super().elementi()
+        if self.finestrella != "colori" or self.editor:
+            return tutti
+        return [e for e in tutti if e["t"] != "Edit"] + [{"t": "RadioButton", "n": "Create custom color", "v": "", "x": 300, "y": 340, "z": (290, 330, 310, 350)}]
+
+    def _premi(self, x, y):
+        aperta = self.finestrella == "colori"
+        super()._premi(x, y)
+        self.editor = aperta and (self.editor or 285 < x < 315 and 325 < y < 355)
+
+    def scrivi(self, testo):
+        if self.finestrella != "colori" or self.editor:
+            super().scrivi(testo)
+
+pc = ConPiu(codice=True)
+r, d, _ = prova(pc)
+chk("il campo del codice sta dietro a un «+»: Jack lo apre ogni volta, e ha tutti i colori", isinstance(r, str) and d.come_colore and disegno.ULTIMA.get("somiglia", 0) >= 70 and not pc.sul_foglio, (r, d and d.come_colore, pc.sul_foglio))
+
 # ---------------------------------------------------------------- la lavagna nel browser: si riapre com'era
 class Lavagna(Finto):
     """Vuota fa vedere le scritte di benvenuto, che se ne vanno col primo tratto."""
