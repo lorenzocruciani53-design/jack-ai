@@ -487,6 +487,19 @@ NON_SCRITTO = "Non l'ho ancora scritto nel Team: riprova, oppure aggiungilo tu d
 _CODICE = r"(?<![/\w#=-])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{12}(?![\w/])"
 
 
+RISPONDI = "(Controllo automatico di Jack, non dell'utente) Hai ricopiato la nota coi dati invece di rispondere. L'utente non deve vederla: scrivi solo la risposta alla sua domanda, in parole semplici."
+NIENTE_RISPOSTA = "Non sono riuscito a preparare la risposta: me lo chiedi di nuovo?"
+
+
+def senza_nota(testo: str) -> str:
+    """Via la nota coi dati, se un'AI l'ha ricopiata nella risposta (25/12/2026): finisce con «]» in fondo a una riga; troncata, va via tutta."""
+    i = testo.find(INIZIO)
+    if i < 0:
+        return testo
+    fine = max((m.end() for m in re.finditer(r"\][ \t]*(?=\n|$)", testo[i:])), default=len(testo))
+    return (testo[:i].rstrip() + "\n\n" + testo[i + fine:].lstrip()).strip()
+
+
 def senza_codici(testo: str) -> str:
     """I codici interni delle righe non si fanno vedere: «i rapportini (19f479221b3e e 5dd786b56be7)» -> «i rapportini»."""
     testo = re.sub(r"[`*]*\bteam_(?:schede|documenti|scadenze|chat|tavoli|persone)\b[`*]*", "il Team", testo)   # nemmeno i nomi degli strumenti

@@ -1563,6 +1563,9 @@ def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     if (nel_team := stato.get("nel_team")) and nel_team.scrive and not _scritto_nel_team(stato) and (team_accanto.dice_scritto(testo) or team_accanto.lascia_li(testo)):
         stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
         return team_accanto.SCRIVILO
+    if nel_team and isinstance(testo, str) and team_accanto.INIZIO in testo:
+        stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+        return team_accanto.SCRIVILO if nel_team.scrive and not _scritto_nel_team(stato) else team_accanto.RISPONDI
     if nel_team and nel_team.consiglio and not stato.get("cifre_viste") and (nuove := _cifre_del_consiglio(stato, testo)):
         stato["cifre_viste"] = True   # una volta sola: se restano, la risposta lo dice in fondo (_togli_azioni_finte)
         return team_conti.RIFALLO.format(cifre=", ".join(nuove[:6]))
@@ -1604,6 +1607,8 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     if not isinstance(testo, str) or stato.get("modo") == "piano":
         return testo
     if stato.get("nel_team") and stato["nel_team"].suo:
+        if team_accanto.INIZIO in testo and not (testo := team_accanto.senza_nota(testo)):
+            return team_accanto.NON_SCRITTO if stato["nel_team"].scrive and not _scritto_nel_team(stato) else team_accanto.NIENTE_RISPOSTA
         testo = team_accanto.senza_codici(testo)
     if stato.get("nel_team") and stato["nel_team"].consiglio and (nuove := _cifre_del_consiglio(stato, testo)) and "non esce dai tuoi conti" not in testo:
         testo = testo.rstrip() + "\n\n" + team_conti.E_STIMA.format(cifre=", ".join(nuove[:4]))

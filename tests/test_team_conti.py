@@ -181,6 +181,15 @@ for v in ({"cosa": "Luce", "tipo": "Utenza", "importo": "212 euro", "scadenza": 
     team.cambia_moduli(u, ["da_pagare"])
     ver(J.esegui("team_schede", {"azione": "aggiungi", "modulo": "da_pagare", "scheda": "voci", "valori": v}, u).startswith("Aggiunta"), "una bolletta scritta in altri modi entra lo stesso", v)
 
+# --- la nota coi dati ricopiata nella risposta non si vede mai
+nota = A.guarda("Segna che Marta costa 2.400 euro al mese tutto compreso", u)
+for testo, resta in ((nota.testo.strip(), A.NON_SCRITTO), (nota.testo.strip()[:300], A.NON_SCRITTO), ("Ecco.\n\n" + nota.testo.strip() + "\n\nQuanto costa Ugo?", "Ecco.\n\nQuanto costa Ugo?")):
+    st = {"nel_team": nota, "messages": [], "chiesto": "Segna che Marta costa 2.400 euro"}
+    fine = verita._togli_azioni_finte(st, testo)
+    ver(fine.startswith(resta) and "Nota dell'app" not in fine and verita._azione_inventata({**st}, testo) == A.SCRIVILO, "la nota interna non arriva all'utente", fine[:300])
+st = {"nel_team": A.Guardato(True, "x", False, set(), [], False), "messages": []}
+ver(verita._togli_azioni_finte(st, A.INIZIO + " dell'utente: dati") == A.NIENTE_RISPOSTA and verita._azione_inventata(st, A.INIZIO + " x") == A.RISPONDI, "e chi chiedeva qualcosa viene fatto rispondere")
+
 # --- «spostalo alle 11»: il giorno resta quello
 team.cambia_moduli(u, ["agenda"])
 x = TS.aggiungi(u, "agenda", "appuntamenti", {"quando": "2026-12-26T10:00", "cosa": "Primo incontro"})
