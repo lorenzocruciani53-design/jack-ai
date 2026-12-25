@@ -146,11 +146,12 @@
   // Trova i blocchi speciali (anche l'ultimo non chiuso). Torna [{tipo, contenuto, da, a}].
   function blocchi(testo) {
     const out = [];
-    const re = /^[ \t]*```[ \t]*([\w-]+)[ \t]*\n([\s\S]*?)(?:^[ \t]*```[ \t]*$|(?![\s\S]))/gm;
+    // La domanda della scelta puo' stare sulla prima riga: «```scelta: Vuoi i dettagli?».
+    const re = /^[ \t]*```[ \t]*(?:([\w-]+)[ \t]*|(scelta|scelte|opzioni)(?:[ \t]*:|[ \t])[ \t]*([^\n`]*))\n([\s\S]*?)(?:^[ \t]*```[ \t]*$|(?![\s\S]))/gim;
     let m;
     while ((m = re.exec(testo))) {
-      const tipo = tipoBlocco(m[1]);
-      if (tipo) out.push({ tipo, contenuto: m[2], da: m.index, a: m.index + m[0].length });
+      const tipo = tipoBlocco(m[1] || m[2]);
+      if (tipo) out.push({ tipo, contenuto: (m[3] ? m[3] + "\n" : "") + m[4], da: m.index, a: m.index + m[0].length });
       if (m[0].length === 0) re.lastIndex++;
     }
     return out;

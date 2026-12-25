@@ -915,11 +915,14 @@ def scelta_dal_codice(testo: str) -> str:
     if not isinstance(testo, str) or "scelta" not in testo:
         return testo
     if "```scelta:" in testo or "```scelta " in testo:   # tutto su una riga: «```scelta: Quale? - Sì, quella - No```» (24/12/2026)
-        testo = _RE_SCELTA_IN_RIGA.sub(_scelta_a_capo, testo)
+        testo = _RE_SCELTA_ATTACCATA.sub(r"\1```scelta\n\2\n", _RE_SCELTA_IN_RIGA.sub(_scelta_a_capo, testo))
     return _RE_BLOCCO_JSON.sub(pulsanti, testo) if '"scelta"' in testo else testo
 
 
 _RE_SCELTA_IN_RIGA = re.compile(r"^[ \t]{0,8}(?:[-*•][ \t]{1,3})?```scelta[: \t]{1,3}([^\n`]{4,600})```[ \t]*$", re.M)
+
+# «```scelta: Vuoi i dettagli?» con le risposte gia' sotto, una per riga: usciva come testo grezzo (25/12/2026).
+_RE_SCELTA_ATTACCATA = re.compile(r"^([ \t]{0,8})```scelta(?:[ \t]{0,3}:|[ \t])[ \t]{0,8}(?=\S)([^\n`]{3,600})\n(?=[ \t]{0,8}(?:[-*•]|\d{1,2}[.)])[ \t])", re.M)
 
 
 def _scelta_a_capo(m: re.Match) -> str:

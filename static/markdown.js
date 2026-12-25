@@ -489,6 +489,7 @@
   const NOMI_BLOCCHI = new Map([["suggerimenti", "suggerimenti"], ["suggerimento", "suggerimenti"], ["suggestioni", "suggerimenti"], ["suggestione", "suggerimenti"],
     ["suggestions", "suggerimenti"], ["seguito", "suggerimenti"], ["scelta", "scelta"], ["scelte", "scelta"], ["opzioni", "scelta"], ["quiz", "quiz"], ["questionario", "quiz"],
     ["testo", "testo"]]);
+  const RE_SCELTA_ATTACCATA = /^[ \t]*```[ \t]*(scelta|scelte|opzioni)(?:[ \t]*:|[ \t])[ \t]*([^\n`]*)$/gim; // «```scelta: Vuoi i dettagli?»: la domanda va a capo
   const RE_NOME_SOTTO = /^\s*[*_#]*\s*([A-Za-z]+)\s*:?\s*[*_]*\s*:?\s*$/;
   const RE_DENTRO = /^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«"“])/;
   const RE_APERTURA = /^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))/i;
@@ -533,7 +534,7 @@
   // memo (facoltativo): un oggetto vuoto da ripassare ogni volta, per chi la chiama di continuo con un testo che cresce
   // (la risposta mentre arriva): si riparte dall'ultima riga vuota gia' vista invece di rifare tutto a ogni fotogramma.
   window.normalizzaFormato = function (testo, memo) {
-    const tutto = String(testo || "").replace(/\r\n?/g, "\n");
+    const tutto = String(testo || "").replace(/\r\n?/g, "\n").replace(RE_SCELTA_ATTACCATA, (_, nome, domanda) => "```" + nome + (domanda ? "\n" + domanda : ""));
     let inizio = 0;
     let prima = ""; // il testo gia' messo in ordine fino all'ultima riga vuota (dal memo)
     let blocco = ""; // "codice" o "testo", dentro un blocco ```
