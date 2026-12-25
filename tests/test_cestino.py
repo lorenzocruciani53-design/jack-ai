@@ -93,6 +93,11 @@ class Mac:
         davanti = "System/Volumes/Data/" if len(Mac.scritti) % 2 else ""   # il Finder di oggi lo scrive cosi', e la prova coi percorsi semplici non se n'era accorta (25/12/2026)
         Mac.scritti[nome] = (davanti + str(p.parent).replace("\\", "/").lstrip("/") + "/", p.name)
         os.rename(p, Mac.dove / nome)
+        Mac.scrivi_ds()
+        return nome
+
+    @staticmethod
+    def scrivi_ds():
         testo = lambda t: struct.pack(">I", len(t)) + t.encode("utf-16-be")  # noqa: E731
         (Mac.dove / ".DS_Store").write_bytes(b"\0\0\0\x01Bud1" + b"\x07" * 40 + b"".join(testo(n) + b"ptbLustr" + testo(da) + testo(n) + b"ptbNustr" + testo(prima) for n, (da, prima) in Mac.scritti.items()) + b"\0" * 64)
 
@@ -212,6 +217,58 @@ for detto, ora in ((True, " 15.25.10"), (False, " 3.25.10\u202fPM"), (False, " 1
     ver(r["ok"] and (S / "Schermata alle 10.15.30.png").is_file() and "non si sa" in r["testo"], "una buttata dall'utente tiene il suo nome, e dice che il posto di prima non lo sa", r)
     (S / "Schermata alle 10.15.30.png").unlink()
 (D / "Casa").rmdir()
+
+# Un appunto vecchio del Finder parla di un altro file con lo stesso nome: per quello che ha buttato Jack vale il posto che sa Jack
+F._nel_cestino = lambda p: (os.rename(p, Mac.dove / p.name), p.name)[1]
+for x in sorted(Mac.dove.rglob("*"), key=lambda x: -len(str(x))):
+    x.rmdir() if x.is_dir() else x.unlink()
+Mac.scritti["nota spesa.txt"] = (str(S).replace("\\", "/").lstrip("/") + "/", "nota spesa.txt")
+Mac.scrivi_ds()
+file(D / "Casa" / "nota spesa.txt", "quella dei Download")
+fai(azione="cestina", file=["nota spesa.txt"], cartella="Download/Casa")
+r = fai(azione="annulla")
+ver(r["ok"] and (D / "Casa" / "nota spesa.txt").is_file() and not (S / "nota spesa.txt").exists(), "Mac: torna dov'era stavolta, non dov'era un altro con lo stesso nome", (r, list(S.iterdir())))
+(D / "Casa" / "nota spesa.txt").unlink()
+(D / "Casa").rmdir()
+
+print("---- riprendere proprio quello")
+C.WINDOWS, C.SU_MAC, C._CESTINI = True, False, Windows.cestini()
+F._nel_cestino = Windows.butta
+UN_MESE_FA = time.time() - 30 * 86400
+Windows.butta(file(S / "tesi.txt", "la tesi di un mese fa"), quando=UN_MESE_FA)
+file(S / "tesi.txt", "la tesi di oggi")
+fai(azione="cestina", file=["tesi.txt"], cartella="Desktop")
+suo = next(v for v in C.voci()[0] if v["n"] == "tesi.txt" and v["t"] > UN_MESE_FA + 1000)
+os.rename(suo["qui"], S / "tesi.txt")   # l'ha gia' ripresa l'utente
+suo["nota"].unlink()
+r = fai(azione="annulla")
+ver(not r["ok"] and (S / "tesi.txt").read_text("utf-8") == "la tesi di oggi" and len(list(S.iterdir())) == 1, "«annulla» non riprende un altro file, con lo stesso nome, buttato un mese fa", (r, list(S.iterdir())))
+Windows.butta(file(DOC / "fattura 2023.pdf", "x"))
+for detto in ("fattura 3", "il file", "documento", "la cartella", "mia", "x"):
+    r = fai(azione="ripristina", file=[detto])
+    ver(not (DOC / "fattura 2023.pdf").exists() and "fattura 2023.pdf" in (r.get("testo") or r.get("errore")), f"«{detto}» non e' il nome di niente: dice che cosa c'e'", r)
+r = fai(azione="ripristina", file=["la fattura del 2023"])
+ver(r["ok"] and (DOC / "fattura 2023.pdf").exists(), "«la fattura del 2023» si'", r)
+for c in ("a", "b"):
+    Windows.butta(file(S / c / "conti.txt", c))
+r = fai(azione="ripristina", file=["rossi", "conti.txt"])
+ver("2 cose diverse" in r.get("testo", "") and "nemmeno «rossi»" in r["testo"], "due con lo stesso nome: chiede quale, e dice che non ha rimesso nemmeno gli altri", r)
+r = fai(azione="ripristina", file=["Desktop/a/conti.txt"])
+ver(r["ok"] and (S / "a" / "conti.txt").read_text("utf-8") == "a", "col percorso si sa quale", r)
+# tanti insieme, e Jack riavviato: «annulla» li riprende tutti, e non disfa la cosa di prima
+file(D / "lista.txt")
+fai(azione="rinomina", file=["lista.txt"], cartella="Download", nomi=["lista della spesa.txt"])
+for i in range(2100):
+    file(D / "tanti" / f"f{i:04d}.tmp", "x")
+r = fai(azione="cestina", file=["*.tmp"], cartella="Download/tanti")
+ver(r["ok"] and r["quanti"] == 2100, "2.100 file buttati insieme", r)
+F._FATTI.clear(), F._LETTI.clear()   # Jack si aggiorna da solo e riparte
+t0 = time.time()
+r = fai(azione="annulla")
+ver(r["ok"] and r["quanti"] == 2100 and len(list((D / "tanti").iterdir())) == 2100 and (D / "lista della spesa.txt").exists(), f"dopo un riavvio «annulla» li riprende tutti, in {time.time() - t0:.1f} s", (r, len(list((D / "tanti").iterdir()))))
+for d in (S, D, DOC, Windows.dove):   # pulito, per le prove dopo
+    for x in sorted(d.rglob("*"), key=lambda x: -len(str(x))):
+        x.rmdir() if x.is_dir() else x.unlink()
 
 print("---- quello che nel Cestino non torna, o e' scritto male")
 C.WINDOWS, C.SU_MAC, C._CESTINI = True, False, Windows.cestini()

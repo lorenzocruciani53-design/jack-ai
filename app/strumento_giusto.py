@@ -25,6 +25,20 @@ def _pieno(v) -> bool:
     return v not in (None, "", [], {})
 
 
+_LA_NUOVA = ("testo", "nuovo", "nuova", "con", "sostituisci_con", "sostituisci", "sostituzione", "parola_nuova", "nuova_parola", "nuovo_testo", "diventa", "new", "new_text", "replacement", "replace_with", "with")
+
+
+def parola_nuova(a: dict) -> str | None:
+    """Con «al_posto_di»: la parola che ci va. "" = l'ha lasciata vuota apposta, None = non l'ha detta. «testo»: 0 e' «0», e «sostituisci»: "Russo" e' la parola, non un si' (25/12/2026:
+    senza, la parola vecchia spariva da tutto il testo, salvata e detta fatta)."""
+    for k in _LA_NUOVA:
+        v = a.get(k)
+        if v is None or isinstance(v, (bool, list, dict)) or not str(v).strip() or k == "sostituisci" and str(v).strip().lower() in ("true", "si", "sì", "1", "yes", "false", "no", "0"):
+            continue
+        return str(v)
+    return "" if isinstance(a.get("testo"), str) else None
+
+
 def _ci_sta(dato: dict, valore) -> bool:
     """Quel valore puo' stare in quel posto? Un titolo non e' un elenco, ne' una scelta tra quelle fissate, ne' un numero."""
     vuole = dato.get("type")
@@ -35,14 +49,19 @@ def _ci_sta(dato: dict, valore) -> bool:
     return isinstance(valore, list) if vuole == "array" else vuole == "string" and isinstance(valore, (str, int, float)) and not isinstance(valore, bool)
 
 
+_IL_SUO_NOME = re.compile(r"(?i)(?:campo|casella|field|elemento|element|pulsante|button)$")
+_PAROLE_SUE = {"testo", "tasto", "tasti", "testi", "nome", "nomi", "numero", "numeri", "file", "voce", "voci", "cosa", "cose", "dati", "data", "date", "giu", "su", "da", "a"}   # nomi giusti di altri strumenti: non sono scritti male
+
+
 def chiavi(a: dict, note) -> dict:
     """«testro» e' «testo»: il nome di un dato scritto male torna quello giusto, se quel posto e' vuoto. Una scheda cliente e' rimasta senza niente dentro per una lettera di troppo, e il
-    programma ha risposto che mancavano nome e telefono (24/12/2026)."""
+    programma ha risposto che mancavano nome e telefono (24/12/2026). Ma «testo» in un clic non e' «tasto» scritto male: quello che c'era da scrivere si perdeva, e la risposta era «Ho
+    cambiato» (25/12/2026)."""
     fuori = dict(a)
     for k in [k for k in a if k not in note]:
         liberi = [n for n in note if not _pieno(fuori.get(n))]
         chiave = str(k).strip().lower()
-        if giusta := chiave if chiave in liberi else next(iter(difflib.get_close_matches(chiave, liberi, 1, 0.8)), ""):
+        if giusta := chiave if chiave in liberi else "" if chiave in _PAROLE_SUE else next(iter(difflib.get_close_matches(chiave, liberi, 1, 0.8)), ""):
             fuori[giusta] = fuori.pop(k)
     return fuori
 
@@ -63,6 +82,8 @@ def argomenti(t: dict, a: dict) -> dict:
     # Un dato che non e' obbligatorio si indovina solo se la sua spiegazione parla di quello: «campo» e' «nome» («il nome del campo»), «finestra» li' no.
     c_entra = lambda k: estranei[0].lower()[:7] in f"{k} {suoi[k].get('description') or ''}".lower()  # noqa: E731
     posti = [k for k in mancano or [k for k in suoi if k not in _DI_TUTTI and not _pieno(a.get(k)) and c_entra(k)] if _ci_sta(suoi[k], valore)]
+    if len(posti) > 1 and _IL_SUO_NOME.match(estranei[0]) and "nome" in posti:   # di «campo» parlano anche le spiegazioni degli altri dati
+        posti = ["nome"]
     if len(posti) != 1:
         return a
     return {**{k: v for k, v in a.items() if k != estranei[0]}, posti[0]: str(valore) if suoi[posti[0]].get("type") == "string" else valore}

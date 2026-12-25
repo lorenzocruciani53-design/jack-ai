@@ -101,6 +101,11 @@ _PER = {"ann": "anno", "yea": "anno", "jah": "anno", "año": "anno", "ano": "ann
         "dia": "giorno", "tip": "tipo", "typ": "tipo", "dat": "tipo", "kin": "tipo", "for": "formato", "est": "formato", "ext": "formato", "ini": "iniziale"}
 
 
+def vuole_togliere(chiesto) -> bool:
+    """«Togli la parola urgente dappertutto»: li' la parola nuova e' vuota apposta."""
+    return any(not m["no"] for m in _BUTTA.finditer(_testo(chiesto)))
+
+
 def _testo(chiesto) -> str:
     return " ".join(chiesto[:3000].split()) if isinstance(chiesto, str) else ""
 
@@ -110,9 +115,56 @@ def _uno(m: re.Match, chi: str) -> tuple[str, bool]:
     return next(((m.group(chi + c).strip(" .'’"), c != "e") for c in "abcde" if chi + c in m.re.groupindex and m.group(chi + c)), ("", False))
 
 
-def cambio(chiesto) -> dict | None:
-    """{"file": dove, "nome", "cerca": com'e' adesso, "testo": come deve diventare, "resto": che altro ha chiesto}. «cerca» e «testo» vuoti = il file si sa, le parole le trova l'AI. None = non e' questo."""
+# «… tranne nella firma», «solo nella prima riga», «nel titolo cambia…», «e viceversa»: non dappertutto. Quelle parole finivano dentro al testo («Luca Russo tranne»), e la firma cambiava lo stesso (25/12/2026).
+_NON_OVUNQUE = re.compile(
+    r"(?i:\b(?:tranne|eccetto|fuorch[eé]|esclus[oaie]|a parte|una volta sola|viceversa|except(?:ing)?|apart from|vice ?versa|au[ßs]er|nur|sauf|seulement|uniquement|excepto|exceto|somente|apenas|solamente|ma non (?:ne[il]|nell\w*|in|dove|quell\w*|sul\w*|al|l)|"
+    r"lascia(?:re|ndo|te)?\s+(?:stare\s+|cos[iì]\s+)?(?!(?:stare|cos[iì]|tutto|tutt[ie]|il resto|gli altr|le altr|altro|com|la formattaz|l['’]altr)\b|(?:gli|le) altr)(?:[«\"“]|\w+)|but not (?:in|on|at|the|where)|(?:la |l['’])(?:prima|seconda|terza|ultima) volta|(?:the )?(?:first|second|last) (?:time|occurrence))\b)|\bsalvo\b(?= (?:che|ne[il]|nell|quell|dove|il|la|i|le|per)\b)|"
+    r"(?<!ambia )(?<!ostituisci )(?<!odifica )(?<!orreggi )(?<!etti )(?i:\b(?:solo|soltanto|solamente|unicamente|s[oó]lo|only)\b)(?! (?:la parola|quella parola|quelle parole|quello|questo|this|that|the word))|"
+    r"(?i:\b(?:ne[il]|nell[aoe]|nell['’]|in|in the|al|alla)\s*(?:(?:prim|second|terz|quart|quint|ultim)[oa]|stess[oa]|first|second|third|last)?\s*(?:rig[ao]|fras[ei]|paragraf[oi]|titolo|firma|intestazione|oggetto|articolo \d+|punto \d+|capitolo \d+|colonna|"
+    r"sezione|first line|line \d+|last line|title|heading|header|signature|subject|paragraph|section)\b)")
+_NEGATO = re.compile(r"\b(?:non|senza|don['’]?t|do not|never|nicht|no)\s+(?:(?:devi|dovevi|deve|voglio|volevo|vorrei|bisogna|serve|serviva|va|vanno|to|want|you)\s+){0,2}$", _I)   # «ho sbagliato: non devi mettere Russo al posto di Rossi»
+_COME_SI_FA = re.compile(r"\b(?:come (?:si fa|faccio|posso|potrei|devo fare)|che succede se|cosa succede se|how (?:do|can|would) i|what happens if)\b", _I)   # vuole sapere come, non che lo faccia Jack
+_SOLO_QUELLA = re.compile(r"\b(cambia(?:mi)?|modifica|correggi|sostituisci|rimpiazza|metti|change|replace)\s+(?:solo|soltanto|solamente|unicamente|only|just)\b", _I)   # «cambia solo Rossi in Russo»: solo quella parola, dappertutto
+_TRA_VIRGOLETTE = re.compile(r"«[^»\n]{0,200}»|\"[^\"\n]{0,200}\"|“[^”\n]{0,200}”|„[^“\n]{0,200}“")
+_PRIMA_DEL_LIMITE = re.compile(r"(?i)\s+(?:tranne|eccetto|salvo|fuorch[eé]|esclus[oaie]|solo|soltanto|solamente|a parte|except|only|au[ßs]er|nur|sauf|seulement|excepto|s[oó]lo|exceto|somente|apenas|(?:la |l['’])(?:prima|seconda|terza|ultima) volta|nella|nel|nell|in)\b.*$")
+_ANCHE = re.compile(r"^\s{0,3}(?:,\s{0,3}(?:e|ed|and)?|(?:e|ed|and|und|et|y|poi)\b)\s{0,3}(?:poi\s{1,3}|anche\s{1,3}|then\s{1,3}|also\s{1,3}|cambia\s{1,3}|sostituisci\s{1,3}|change\s{1,3}|replace\s{1,3})?(?!(?:salv|spost|mett|copi|stamp|mand|invi|crea|chiud|apr|fa[imt]|tog|lasci|aggiung|save|print|send|"
+                    r"close|open|move|copy|make|put|keep|leave|convert|trasform|traduc)\w*\s)" + _LA_PAROLA + _detto("x") + r"\s{1,3}(?:in|con|to|into|with|durch|zu|en|par|por|para|em)\s{1,3}" + _detto("y") + _STOP, _I)
+_ANCHE_AL_POSTO = re.compile(r"^\s{0,3}(?:,\s{0,3}(?:e|ed|and)?|(?:e|ed|and|und|et|y|poi)\b)\s{0,3}(?:poi\s{1,3}|anche\s{1,3}|then\s{1,3}|also\s{1,3}|metti\s{1,3}|put\s{1,3})?" + _LA_PAROLA + _detto("y") + r"\s{1,3}(?:al posto di|invece di|instead of|in place of|statt|[àa] la place de|au lieu de|en lugar de|"
+                             r"em vez de|no lugar de)\s{1,3}" + _LA_PAROLA + _detto("x") + _STOP, _I)
+
+
+def limite(testo: str) -> str:
+    """Le parole con cui dice che non va cambiata dappertutto: «tranne nella firma». "" = dappertutto. Fra virgolette non conta: li' e' testo da cambiare."""
+    m = _NON_OVUNQUE.search(_TRA_VIRGOLETTE.sub(lambda v: "·" * len(v[0]), testo))
+    return re.split(r"[.;!?\n·]|\s(?:cambia|sostituisci|modifica|correggi|metti|change|replace)\b|\sdi\s·", testo[m.start():])[0].strip()[:80] if m else ""
+
+
+def solo_li(stato: dict, chiesto, cerca) -> str:
+    """Sta per cambiare la parola dappertutto nel testo aperto, e l'utente ha detto «tranne nella firma». Una volta sola."""
     testo = _testo(chiesto)
+    if "limite" in stato.setdefault("pronti_file", []) or len(str(cerca or "").split()) > 1 or not (solo := limite(testo)) or not (_AL_POSTO.search(testo) or _METTI_AL_POSTO.search(testo) or _VERBO.search(testo)):
+        return ""
+    stato["pronti_file"].append("limite")
+    return (f"NON CAMBIATO: cosi' «{cerca}» cambia dappertutto, e l'utente ha detto «{solo}». Leggi il testo con pc_finestra_leggi (o pc_elementi), poi ripeti una volta per ogni punto da cambiare: in «al_posto_di» "
+            "la frase intera, in «testo» la stessa frase con la parola nuova.")
+
+
+def _altri_cambi(testo: str, da: re.Match) -> list[tuple[str, str]]:
+    """«cambia Rossi in Russo e Bianchi in Neri»: anche il secondo (e il terzo). Il primo da solo passava per tutto (25/12/2026)."""
+    fuori, resto = [], testo[da.end():]
+    while len(fuori) < 8 and (m := (_ANCHE_AL_POSTO if da.re in (_METTI_AL_POSTO, _AL_POSTO) else _ANCHE).match(resto)):
+        (cerca, fra), (nuovo, _f) = _uno(m, "x"), _uno(m, "y")
+        if not cerca or not nuovo or "·" in cerca + nuovo or not fra and (_NON_DENTRO.search(m[0]) or _UNA_LINGUA_O_UN_TIPO.fullmatch(nuovo) and not cerca[:1].isupper() or _come_la_chiama(cerca, nuovo)):
+            break
+        fuori.append((cerca, nuovo))
+        resto = resto[m.end():]
+    return fuori
+
+
+def cambio(chiesto) -> dict | None:
+    """{"file": dove, "nome", "cerca": com'e' adesso, "testo": come deve diventare, "resto": che altro ha chiesto, "limite": dove non va cambiata, "anche": gli altri cambi}. «cerca» e «testo»
+    vuoti = il file si sa, le parole le trova l'AI. None = non e' questo."""
+    testo = _SOLO_QUELLA.sub(r"\1 ", _testo(chiesto))
     if not testo or lavoro_pc.da_aggiungere(testo) or lavoro_pc._INDIRIZZO.search(testo):
         return None
     detti = {x[0].lower(): x for x in da_un_file.nomi(testo)}
@@ -128,20 +180,24 @@ def cambio(chiesto) -> dict | None:
         if numeri := _DA_A.search(senza):   # «cambia il canone da 480 a 510 euro»: i due numeri dicono di piu' di «il canone»
             prima = re.split(r"[.!?;,]\s", senza[:numeri.start()])[-1]
             trovato = None if _IN_FILA.search(prima) or _NON_DENTRO.search(prima) else numeri
-    if not trovato:
+    if not trovato or _NEGATO.search(senza[:trovato.start()]) or _COME_SI_FA.search(testo):
         return None
     (cerca, fra), (nuovo, _f) = _uno(trovato, "x"), _uno(trovato, "y")
     if not nuovo or "·" in nuovo or _in_una_lingua(trovato, cerca, nuovo) or not fra and _NON_DENTRO.search(trovato[0]):
         return None
     resto = senza[:trovato.start()] + " " + senza[trovato.end():]
-    if _UNA_COPIA.search(resto):   # «… e salvala sul desktop»: ne vuole un'altra, questa resta com'e'
+    if _UNA_COPIA.search(_E_SALVA.sub(" ", resto)):   # «… e salvala sul desktop»: ne vuole un'altra, questa resta com'e'
         return None
     if not cerca or "·" in cerca or not fra and _come_la_chiama(cerca, nuovo):
         cerca = ""
-    dove = "" if re.search(r"[\\/]", nome) else da_un_file._dove_sta(testo, inizio, fine)
-    return {"file": (f"{dove}/{nome}" if dove else nome) if sicuro else (f"{dove}/*{nome}" if dove else f"*{nome}"), "nome": re.split(r"[\\/]", nome)[-1], "cerca": cerca, "testo": nuovo if cerca or _UN_DATO.match(nuovo) else "", "resto": resto}
+    dove, solo = "" if re.search(r"[\\/]", nome) else da_un_file._dove_sta(testo, inizio, fine), limite(senza)
+    if solo:   # «Russo tranne»: la parola nuova e' «Russo»
+        cerca, nuovo = (_PRIMA_DEL_LIMITE.sub("", x) if limite(f" {x} ") or _PRIMA_DEL_LIMITE.search(x) and not fra else x for x in (cerca, nuovo))
+    return {"file": (f"{dove}/{nome}" if dove else nome) if sicuro else (f"{dove}/*{nome}" if dove else f"*{nome}"), "nome": re.split(r"[\\/]", nome)[-1], "cerca": cerca, "testo": nuovo if cerca or _UN_DATO.match(nuovo) else "", "resto": resto,
+            "limite": solo, "anche": [] if solo else _altri_cambi(senza, trovato)}
 
 
+_E_SALVA = re.compile(r"\bsalva(?:l[oaie]|re|ndol[oaie])?(?: (?:il file|tutto|le modifiche|cos[iì]))?(?=\s*(?:[.,;!?]|$))|\bsave(?: (?:it|the file|the changes))?(?=\s*(?:[.,;!?]|$))", _I)   # «… e salva», senza dire dove ne' come: e' quel file, non una copia
 VUOLE_SALVARE = re.compile(r"(?<!non )(?<!senza )(?<!not )\b(?:salva(?:l[oaie]|re|ndol[oaie])?|registra(?:l[oa])|save|speicher\w*|enregistr\w*|gu[áa]rdal[oa]|guarda los cambios|salve)\b", _I)
 _SUL_TESTO_APERTO = re.compile(r"\b(?:blocco note|blocco appunti|notepad\w*|text ?edit\w*|editor|gedit|kate|mousepad|testo aperto|testo che ho (?:aperto|davanti)|(?:ho|c['’]e'|c['’]è) (?:gi[aà] )?(?:aperto|davanti)|(?:finestra|file|testo|documento|"
                                r"lista|elenco|lettera|nota) apert[oa]|in quest[oa] (?:testo|finestra|lista|elenco|lettera|nota)|open (?:file|window|text|note)|have open|ge[öo]ffnet\w*|ouvert\w*|abiert\w*|abert\w*)\b", _I)
@@ -150,11 +206,11 @@ _SUL_TESTO_APERTO = re.compile(r"\b(?:blocco note|blocco appunti|notepad\w*|text
 def nel_testo_aperto(chiesto, aperte=()) -> str:
     """«Nel blocco note ho aperto la lista: metti Russo al posto di Rossi dappertutto e salva»: la chiamata gia' scritta, se quella finestra c'e' ed e' una sola. "" = non e' questo (25/12/2026)."""
     from . import programmi
-    testo = _testo(chiesto)
+    testo = _SOLO_QUELLA.sub(r"\1 ", _testo(chiesto))
     if not testo or not _SUL_TESTO_APERTO.search(testo) or da_un_file.nomi(testo) or lavoro_pc._INDIRIZZO.search(testo):
         return ""
     trovato = _AL_POSTO.search(testo) or _METTI_AL_POSTO.search(testo) or _VERBO.search(testo) and (_SOSTITUISCI_CON.search(testo) or _CAMBIA_IN.search(testo))
-    if not trovato:
+    if not trovato or _NEGATO.search(testo[:trovato.start()]) or _COME_SI_FA.search(testo):
         return ""
     (cerca, fra), (nuovo, _f) = _uno(trovato, "x"), _uno(trovato, "y")
     if not cerca or not nuovo or _in_una_lingua(trovato, cerca, nuovo) or not fra and (_NON_DENTRO.search(trovato[0]) or _come_la_chiama(cerca, nuovo)):
@@ -169,6 +225,16 @@ def nel_testo_aperto(chiesto, aperte=()) -> str:
     if len(note) != 1 or not cerca or not nuovo or cerca == nuovo:
         return ""
     a = {"finestra": note[0].lstrip("*• "), "al_posto_di": cerca, "testo": nuovo, **({"salva": True} if VUOLE_SALVARE.search(testo) else {})}
+    if solo := limite(testo):
+        cerca, nuovo = _PRIMA_DEL_LIMITE.sub("", cerca), _PRIMA_DEL_LIMITE.sub("", nuovo)
+        a |= {"al_posto_di": f"la frase intera dove c'e' {cerca}", "testo": f"la stessa frase con {nuovo}"}
+        return (f"l'utente ha detto «{solo}», quindi non dappertutto: 1. leggi il testo con pc_finestra_leggi (o pc_elementi); 2. pc_scrivi_testo con {json.dumps(a, ensure_ascii=False)}, una chiamata per ogni punto da "
+                "cambiare. Con la parola da sola in «al_posto_di» cambierebbe dappertutto.")
+    if altri := _altri_cambi(testo, trovato):
+        salva = a.pop("salva", False)
+        fila = [a, *({**a, "al_posto_di": x, "testo": y} for x, y in altri)]
+        fila[-1] = {**fila[-1], **({"salva": True} if salva else {})}
+        return "si fa con pc_scrivi_testo, una chiamata per ogni cambio: " + "; poi ".join(json.dumps(x, ensure_ascii=False) for x in fila) + ". Non usare i file: la finestra resterebbe com'era."
     return (f"si fa con una chiamata: pc_scrivi_testo con {json.dumps(a, ensure_ascii=False)}. Le cambia tutte lui nel testo aperto, solo la parola intera, e rilegge; non usare i file: la finestra "
             "resterebbe com'era.")
 
@@ -284,6 +350,11 @@ def _json(d: dict) -> str:
 
 
 def _chiama_cambio(c: dict) -> str:
+    if c["limite"]:
+        return ("1. pc_file_leggi con " + _json({"azione": "leggi", "file": [c["file"]]}) + "; 2. pc_file_cambia con " + _json({"azione": "cambia_testo", "file": [c["file"]], "cerca": f"la frase intera dove c'e' {c['cerca'] or 'la parola'}", "testo": f"la stessa frase con {c['testo'] or 'quella nuova'}"})
+                + f", una chiamata per ogni punto da cambiare. L'utente ha detto «{c['limite']}»: con la parola da sola in «cerca» cambierebbe dappertutto")
+    if c["anche"]:
+        return "pc_file_cambia, una chiamata per ogni cambio: " + "; poi ".join(_json({"azione": "cambia_testo", "file": [c["file"]], "cerca": x, "testo": y}) for x, y in [(c["cerca"] or "…", c["testo"] or "…"), *c["anche"]])
     return "pc_file_cambia con " + _json({"azione": "cambia_testo", "file": [c["file"]], "cerca": c["cerca"] or "…", "testo": c["testo"] or "…"}) + (
         "" if c["cerca"] else " («cerca» = " + ("quello che c'e' scritto adesso al suo posto, solo quello, e lo trovi con pc_file_leggi)" if c["testo"] else "le parole come sono scritte adesso, le trovi con pc_file_leggi; «testo» = come devono diventare)"))
 
@@ -327,7 +398,7 @@ def pronte(chiesto) -> str:
         chiama = json.dumps({"azione": "ripristina", "file": r}, ensure_ascii=False)
         return f"si fa con una chiamata: pc_file_cambia con {chiama}. Lo cerca lui nel Cestino e lo rimette dov'era, col suo nome; quello che nel Cestino non c'entra resta li'."
     if c := cambio(chiesto):
-        return f"si fa con una chiamata: {_chiama_cambio(c)}. Cambia solo quelle parole dentro al file, li' dove sta: niente copie, niente zip, il resto non si tocca."
+        return f"si fa {'cosi' + chr(39) if c['limite'] or c['anche'] else 'con una chiamata'}: {_chiama_cambio(c)}. Cambia solo quelle parole dentro al file, li' dove sta: niente copie, niente zip, il resto non si tocca."
     if g := gruppi(chiesto):
         return f"si fa con una chiamata: {_chiama_gruppi(g)}. Crea lui una cartella per ogni {g['per']}, con le date e i tipi veri dei file: non creare tu altre cartelle."
     if d := doppi(chiesto):
@@ -389,8 +460,11 @@ def sistema(stato: dict, azione: str, a: dict, chiesto) -> str:
     no = ""
     if g and azione == "crea_cartella" and not {"sposta", "copia"} & set(fatti):
         no = f"NON FATTO: le cartelle le crea da solo il comando che divide i file, una per ogni {g['per']}. Adesso: {_chiama_gruppi(g)}."
+    elif azione == "cambia_testo" and "limite" not in volte and (c := cambio(chiesto)) and c["limite"] and c["cerca"] and " ".join(str(a.get("cerca") or "").split()).lower() == c["cerca"].lower():
+        volte.append("limite")
+        return f"NON FATTO: cosi' «{c['cerca']}» cambia dappertutto, e l'utente ha detto «{c['limite']}». Si fa cosi': {_chiama_cambio(c)}."
     elif azione in _FERMA and "cambia_testo" not in fatti and (c := cambio(chiesto)):
-        if azione == "scrivi" and azione in volte or azione in ("sposta", "copia") and lavoro_pc._SPOSTA.search(c["resto"]) or azione == "rinomina" and lavoro_pc._RINOMINA.search(c["resto"]):
+        if azione == "scrivi" and (azione in volte or c["limite"]) or azione in ("sposta", "copia") and lavoro_pc._SPOSTA.search(c["resto"]) or azione == "rinomina" and lavoro_pc._RINOMINA.search(c["resto"]):
             return ""   # l'ha chiesto anche quello; o ci riprova, e allora si chiede all'utente come sempre
         no = f"NON FATTO: l'utente vuole prima di tutto che dentro «{c['nome']}» cambino solo quelle parole, e che il file resti dov'e'. Adesso: {_chiama_cambio(c)}."
     if not no or len(volte) >= 3:
@@ -411,6 +485,10 @@ def manca(stato: dict, chiesto) -> str:
         return ""
     if not {"cambia_testo", "scrivi"} & fatti and (c := cambio(chiesto)):
         return f"Dentro «{c['nome']}» non e' ancora cambiato niente. Adesso: {_chiama_cambio(c)}."
+    if "scrivi" not in fatti and (c := cambio(chiesto)) and c["anche"]:   # «Rossi in Russo e Bianchi in Neri»: il secondo l'ha fatto?
+        fatte = [str(x).lower() for x in stato.get("parole_cambiate") or ()]
+        if resta := [(x, y) for x, y in [(c["cerca"], c["testo"]), *c["anche"]] if x and not any(x.lower() in f for f in fatte)]:
+            return f"Dentro «{c['nome']}» manca ancora «{resta[0][0]}» → «{resta[0][1]}». Adesso: {_chiama_cambio({**c, 'cerca': resta[0][0], 'testo': resta[0][1], 'anche': resta[1:]})}."
     if not ({"sposta", "copia"} & fatti and "gruppi" in (stato.get("pronti_partiti") or ())) and (g := gruppi(chiesto)):
         return f"I file non sono ancora divisi per {g['per']}. Adesso: {_chiama_gruppi(g)}."
     if not ("cestina" in fatti and "doppi" in (stato.get("pronti_partiti") or ())) and (d := doppi(chiesto)):

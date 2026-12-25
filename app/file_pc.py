@@ -33,7 +33,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, parole_dentro
+from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, parole_dentro, programmi
 from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
@@ -753,8 +753,12 @@ def _riprendi() -> None:
 
 def _salva() -> None:
     recenti = sorted(((c.get("quando") or 0, chat, i) for chat, cose in _FATTI.items() for i, c in enumerate(cose)), reverse=True)[:60]
-    tenute = {(chat, i) for _q, chat, i in recenti}
-    da_tenere = {chat: [{k: v for k, v in c.items() if k != "vecchio"} for i, c in enumerate(cose) if (chat, i) in tenute and len(c["coppie"]) <= 2000] for chat, cose in list(_FATTI.items())}
+    tenute, quanti = {}, 0
+    for _q, chat, i in recenti:   # i piu' recenti interi; dei lavori enormi di prima resta il segno, se no «annulla» disfaceva quello prima ancora (25/12/2026)
+        quanti += len(_FATTI[chat][i]["coppie"])
+        tenute[(chat, i)] = quanti <= 4 * MASSIMO_FILE
+    da_tenere = {chat: [{**{k: v for k, v in c.items() if k != "vecchio"}, **({} if tenute[(chat, i)] else {"coppie": [], "troppi": len(c["coppie"])})} for i, c in enumerate(cose) if (chat, i) in tenute]
+                 for chat, cose in list(_FATTI.items())}
     f = _quaderno()
     try:
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -1320,7 +1324,7 @@ def cestina(a: dict) -> dict:
         _stona(quali, a)
     if a.get("prova"):
         return _anteprima("Mettere nel cestino", quali, altro=", ".join(f"«{_dove_sta_il_doppio(p, resta[p])}» (resta «{resta[p]}», identico)" for p in quali[:40]) + (f" e altri {len(quali) - 40}" if len(quali) > 40 else "") if resta else "")
-    fatti, buttati, no, collegati, diversi = [], [], [], [], {}
+    fatti, buttati, no, collegati, diversi, cominciato = [], [], [], [], {}, time.time()
     for p in quali:
         try:
             if WINDOWS and mani_file.collegamento(p):   # si toglie il collegamento; la cartella vera, che sta altrove, resta dov'e'
@@ -1338,7 +1342,7 @@ def cestina(a: dict) -> dict:
     if collegati and not fatti:
         return {"testo": " ".join([*collegati[:8], *(["NON riusciti: " + " ".join(no[:8])] if no else [])]), "quanti": len(collegati), "in": "Cestino", "file": [], "no": len(no)}
     if fatti:
-        _segna({"che": "cestino", "coppie": buttati, "nuove": [], "detto": f"{len(fatti)} file nel cestino", **({"nel_cestino": diversi} if diversi else {})})
+        _segna({"che": "cestino", "coppie": buttati, "nuove": [], "detto": f"{len(fatti)} file nel cestino", "da": cominciato, **({"nel_cestino": diversi} if diversi else {})})
     return {"testo": (f"Nel cestino: {len(fatti)}, controllato. {_elenco(fatti)}. Si possono riprendere: azione «annulla», o «Ripristina» nel Cestino." if fatti else "Niente di fatto.")
             + (f" Resta{'no' if len(set(resta.values())) > 1 else ''}: {_elenco(sorted(set(resta.values())))}." if resta and fatti else "") + nota
             + "".join(f" {c}" for c in collegati[:8]) + (f" NON riusciti {len(no)}: " + " ".join(no[:8]) if no else ""), "quanti": len(fatti), "in": "Cestino", "file": fatti, "no": len(no)}
@@ -1354,21 +1358,26 @@ _CON_L_ORA = r" \d{1,2}[.:]\d{2}[.:]\d{2}(?:[ \u202f\u00a0]?[AaPp]\.?[Mm]\.?)?" 
 
 def _da_dove_venivano(voci: list[dict]) -> None:
     """Sul Mac da dove veniva ogni cosa lo scrive il Finder, e a volte molto dopo. Quelle buttate da Jack le sa Jack: il posto di prima, e il nome vero (25/12/2026)."""
-    if all(v["p"] for v in voci):
+    if not cestino.SU_MAC and all(v["p"] for v in voci):
         return
     _riprendi()
-    piano = lambda t: unicodedata.normalize("NFC", str(t))  # noqa: E731
+    piano, per_nome, con_l_ora = lambda t: unicodedata.normalize("NFC", str(t)), {}, {}
+    for v in voci:
+        per_nome.setdefault(piano(v["n"]), []).append(v)
+        if m := re.fullmatch("(.+?)" + _CON_L_ORA + r"(\.[^.]{1,20})?", piano(v["n"])):
+            con_l_ora.setdefault(m[1] + (m[2] or ""), []).append(v)
     for c in sorted((c for cose in list(_FATTI.values()) for c in cose if c.get("che") == "cestino"), key=lambda c: -float(c.get("quando") or 0)):
         quando, altri = float(c.get("quando") or 0), c.get("nel_cestino") or {}
         for coppia in c.get("coppie") or []:
             p = Path(coppia[0])
-            suoi = [v for v in voci if v["p"] is None and v["t"] <= quando + 5]
-            v = next((v for v in suoi if piano(v["n"]) == piano(altri.get(coppia[0]) or p.name)), None)
+            # Sul Mac un appunto del Finder puo' essere di un altro file con lo stesso nome, ripreso da tempo: per quello buttato da Jack in quel momento vale il posto che sa Jack (25/12/2026).
+            da = float(c.get("da") or quando - 3600) - 120
+            suoi = lambda q, da=da: [v for v in q if v["t"] <= quando + 5 and (v["p"] is None or cestino.SU_MAC and not v.get("di_jack") and da <= v["t"])]  # noqa: B023, E731
+            v = next(iter(suoi(per_nome.get(piano(altri.get(coppia[0]) or p.name)) or [])), None)
             if v is None and str(p) not in altri:   # il Finder non ha detto come l'ha chiamato
-                con_l_ora = re.compile(re.escape(piano(p.stem)) + _CON_L_ORA + re.escape(piano(p.suffix)))
-                v = next((v for v in suoi if quando - 120 <= v["t"] and con_l_ora.fullmatch(piano(v["n"]))), None)
+                v = next((v for v in suoi(con_l_ora.get(piano(p.name)) or []) if quando - 120 <= v["t"]), None)
             if v is not None:
-                v.update(p=p, chi=v["n"], n=p.name)
+                v.update(p=p, chi=v["qui"].name if v["qui"] is not None else v["n"], n=p.name, di_jack=True)
 
 
 def _dal_cestino(**come) -> tuple[list[dict], bool]:
@@ -1397,6 +1406,19 @@ def _elenco_del_cestino(filtro: str = "", voci=None, a_meta: bool = False) -> di
                                 "Per rimetterne uno dov'era: pc_file_cambia con azione «ripristina» e in «file» il suo nome."])}
 
 
+_NON_DICE = frozenset(piatto(x) for x in ("file documento documenti cartella foto immagine immagini video cosa cose roba quello quella quelli quelle questo questa mio mia miei mie suo sua il lo la i gli le l un uno una del della dei delle di che ho "
+                                          "hai buttato buttata cancellato cancellata eliminato eliminata prima ieri oggi ultimo ultima the my that this it file files document folder photo picture image thing i deleted last").split())
+
+
+def _proprio_lui(detto: str, nome: str) -> bool:
+    """«fattura 3» non e' «fattura 2023»: i numeri devono essere quelli. E «il file», «mia», «x» non sono il nome di niente (25/12/2026: tornava la prima cosa che capitava)."""
+    parole, sue = re.findall(r"\w+", piatto(detto)), re.findall(r"\d+|[^\W\d_]+", piatto(nome))
+    senza_zeri = {x.lstrip("0") or "0" for x in sue if x.isdigit()}
+    if any((n.lstrip("0") or "0") not in senza_zeri for n in re.findall(r"\d+", piatto(Path(detto).stem))):
+        return False
+    return any(len(p) >= 2 and p not in _NON_DICE for p in parole)
+
+
 def _quelle_nel_cestino(nome: str, voci: list[dict]) -> list[dict]:
     """Le cose del Cestino che si chiamano cosi': quel percorso, quel nome, o tutte quelle parole. Dello stesso file buttato piu' volte, l'ultima."""
     try:
@@ -1410,7 +1432,9 @@ def _quelle_nel_cestino(nome: str, voci: list[dict]) -> list[dict]:
     if any(c in nome for c in "*?"):
         return [v for v in voci if _va_bene(v["n"], solo)]
     prese = ([v for v in voci if p is not None and v["p"] and (stesso(v["p"], p) or stesso(v["p"].parent, p.parent) and _si_chiama(v["n"], p.name, v["d"]))]
-             or [v for v in voci if _si_chiama(v["n"], solo, v["d"])] or [v for v in voci if voto(v["n"], v["p"] or Path(v["n"])) >= 0.99])
+             or [v for v in voci if _si_chiama(v["n"], solo, v["d"])] or [v for v in voci if _proprio_lui(solo, v["n"]) and voto(v["n"], v["p"] or Path(v["n"])) >= 0.99])
+    if p is not None and re.search(r"[\\/]", nome) and (li := [v for v in prese if v["p"] and p.parent in v["p"].parents]):   # «Desktop/conti.txt», e dei due «conti.txt» uno stava in Desktop/a
+        prese = li
     viste, fuori = set(), []
     for v in prese:   # dal piu' recente
         chiave = os.path.normcase(str(v["p"] or v["n"]))
@@ -1449,7 +1473,8 @@ def ripristina(a: dict) -> dict:
             no.append(f"«{nome}»: nel Cestino non c'e'.")
         elif len(quali) > 1 and not any(c in nome for c in "*?"):
             return {"testo": f"NON FATTO: nel Cestino «{nome}» puo' essere {len(quali)} cose diverse:\n" + "\n".join(f"- «{v['n']}»{' (cartella)' if v['d'] else ''} — {_stava(v)}" for v in quali[:TROVATI])
-                    + "\nRimetti quella che ha chiesto l'utente, col nome intero in «file»; se dalle sue parole non si capisce, chiediglielo.", "quanti": 0, "in": "", "file": [], "no": 0}
+                    + "\nRimetti quella che ha chiesto l'utente, col nome intero in «file»; se dalle sue parole non si capisce, chiediglielo."
+                    + (f" Non ho rimesso niente, nemmeno {_elenco([n for n in nomi if n != nome], 6)}: ripeti con tutti i nomi." if len(nomi) > 1 else ""), "quanti": 0, "in": "", "file": [], "no": 0}
         prese += [v for v in quali if v not in prese]
     if not prese:
         ci_sono = f" Ci sono: {_elenco([v['n'] for v in voci])}." if voci else " E' vuoto."
@@ -1489,15 +1514,20 @@ def ripristina(a: dict) -> dict:
 
 def _riprendi_i_buttati(u: dict, fatti: list) -> dict:
     """«Annulla» dopo un «cestina»: proprio quei file, dal Cestino a dov'erano. Quelli che non tornano restano da riprendere, e si riprova ripetendo «annulla»."""
-    voci, _a_meta = _dal_cestino()
-    tornati, restano, no, note = [], [], [], []
+    voci, a_meta = _dal_cestino(tempo=4 + 0.006 * len(u["coppie"]))
+    tornati, restano, no, note, quando = [], [], [], [], float(u.get("quando") or 0)
+    # Quelli buttati allora, non uno di un mese fa con lo stesso nome: se il suo l'ha gia' ripreso l'utente, tornava l'altro (25/12/2026).
+    sue = {}
+    for v in voci:
+        if not v["t"] or float(u.get("da") or quando - 3600) - 120 <= v["t"] <= quando + 5:
+            sue.setdefault(os.path.normcase(str(v["p"])) if v["p"] else (v["n"],), []).append(v)
     for coppia in u["coppie"]:
         p = Path(coppia[0])
-        v = next((v for v in voci if (os.path.normcase(str(v["p"])) == os.path.normcase(str(p)) if v["p"] else v["n"] == p.name) and v["t"] <= float(u.get("quando") or 0) + 5), None)
+        stesse = sue.get(os.path.normcase(str(p))) or sue.get((p.name,))
         try:
-            if v is None:
-                raise FileNotFoundError(errno.ENOENT, "nel Cestino non c'e' piu'")
-            voci.remove(v)
+            if not stesse:
+                raise FileNotFoundError(errno.ENOENT, "il Cestino e' grande, e non ho fatto in tempo a guardarlo tutto: ripeti «annulla»" if a_meta else "nel Cestino non c'e' piu'")
+            v = stesse.pop(0)
             _crea(p.parent)
             tornati.append(q := cestino.rimetti(v, p))
             if q.name != p.name:
@@ -1899,6 +1929,9 @@ def annulla(a: dict) -> dict:
     if not fatti:
         raise Errore("Non ho segnato niente da rimettere com'era in questa chat: non ci ho spostato, rinominato o creato file, o e' passata piu' di una settimana.")
     u = fatti[-1]
+    if u.get("troppi"):
+        raise Errore(f"L'ultima cosa fatta e' stata: {u['detto']}. Erano {u['troppi']}, troppi per ricordarseli dopo un riavvio di Jack"
+                     + (": quelli nel Cestino si riprendono da li', con azione «ripristina»." if u["che"] == "cestino" else ": da qui non si puo' piu' tornare indietro."))
     if u["che"] == "cestino" and not u["coppie"]:   # scritto da un Jack di prima
         raise Errore("L'ultima cosa e' stata mettere dei file nel cestino: per riprenderli usa azione «ripristina» coi loro nomi.")
     if a.get("prova"):
@@ -1958,7 +1991,7 @@ def esegui(a: dict) -> dict:
     if not fai:
         return {"ok": False, "errore": "Azione sconosciuta: " + ", ".join(AZIONI) + "."}
     try:
-        return {"ok": True, **fai(a)}
+        return {"ok": True, **fai(programmi.dati_puliti(a))}
     except (Errore, pc_strumenti.ErrorePC) as exc:
         return {"ok": False, "errore": str(exc)}
     except OSError as exc:

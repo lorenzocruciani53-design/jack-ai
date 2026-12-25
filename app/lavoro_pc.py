@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import dieta, programmi
+from . import dieta, programmi, testo_interno
 
 _I = re.IGNORECASE
 # I programmi che si nominano di piu' e non sono di serie (quelli di serie, in tante lingue, li conosce programmi.py).
@@ -387,12 +387,27 @@ _CARTELLE = (("Desktop", r"desktop|scrivania|escritorio|schreibtisch|bureau|[áa
              ("Download", r"downloads?|scaricati|descargas|t[ée]l[ée]chargements|transfer[êe]ncias"), ("Immagini", r"immagini|pictures|im[áa]genes|imagens|bilder|images"),
              ("Musica", r"musica|music|m[úu]sica|musik|musique"), ("Video", r"cartella video|videos"))
 _SALVA_LI = re.compile(r"\b(?:salv|esport|mett|scaric|cre[ao]|fa(?:mmi|i|lo)\b|registr|save|export|put\b|store\b|download|guardar|gu[áa]rdal|guarda(?=[^.!?\n;]{0,140}?\ben )|speicher|enregistr|exporter\b|exportier|leg(?:e|en)?\b)\w*"
-                       r"(?P<in_mezzo>[^.!?\n;]{0,140}?)\b(?:sul(?:la)?|nel(?:la|le)?|nei|negli|in|su|dentro|on|to|into|en|no|na|nos|nas|auf|im|sur|dans)\s+(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|"
+                       r"(?P<in_mezzo>[^.!?\n;]{0,140}?)\b(?P<prep>sul(?:la)?|nel(?:la|le)?|nei|negli|in|su|dentro|on|to|into|en|no|na|nos|nas|auf|im|sur|dans)\s+(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|"
                        r"le|les|mon|mes|meus?|cartella|folder|ordner|carpeta|dossier|pasta)\s+){0,3}(?P<dove>" + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
 _ALTRA_CARTELLA = re.compile(r"\b(?:cartella|sottocartella|folder|subfolder|ordner|carpeta|dossier|pasta)\s+(?!video\b)(?:«|\"|“|')?(?!" + "|".join(come for _n, come in _CARTELLE) + r")\w", _I)
 
 
 _UN_TIPO = re.compile(r"(?<=\w)\.(?=[a-z0-9]{2,5}\b)")
+# «Non metterla sul desktop», «ma non sul desktop», «senza salvarla nei documenti»: li' non la vuole, e ci finiva (25/12/2026).
+_VERBI_SALVA = re.compile(r"\b(?:salv|esport|mett|scaric|registr|save|export|put\b|store\b|download|guard|gu[áa]rd|speicher|enregistr|leg(?:e|en)?\b|lasci|leave)\w*", _I)
+_NON_LI = re.compile(r"(?:\b(?:non|senza|don['’]?t|do not|not|never|without|nicht|keinesfalls|no|não|nao|sin|sem|ne|pas)\s+|\bn['’])(?:(?:serve|occorre|bisogna|c['’]e'|c['’]è|bisogno|devi|dovresti|voglio|vorrei|need|want|have|to|you|che|di|la|lo|le|li|it|me|es|sie|ihn|que|lo|se)\s+){0,5}$", _I)
+_COME_ARGOMENTO = re.compile(r"(?:sul(?:la)?|su|on|auf|sur|in)$", _I)
+
+
+def _dove_salva(chiesto: str, m: re.Match) -> str:
+    """La cartella di un «salvala nei Documenti». "" = li' non la vuole («non metterla sul desktop»), o e' l'argomento («crea una ricerca sulla musica»)."""
+    dove = next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I))
+    if _NON_LI.search(chiesto[:m.start("prep")]) or re.match(r"[ -]?publishing\b", chiesto[m.end():], _I):
+        return ""
+    salva = [v for v in _VERBI_SALVA.finditer(chiesto, m.start(), m.start("prep"))]
+    if salva:
+        return "" if _NON_LI.search(chiesto[:salva[-1].start()]) else dove
+    return "" if dove != "Desktop" and _COME_ARGOMENTO.match(m["prep"]) else dove   # «fammi una presentazione su musica e arte», «un riassunto in immagini»
 
 
 def cartella_chiesta(chiesto) -> str:
@@ -400,7 +415,7 @@ def cartella_chiesta(chiesto) -> str:
     if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto):
         return ""
     chiesto = _UN_TIPO.sub("_", chiesto[:3000])   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
-    dette = {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _SALVA_LI.finditer(chiesto[:3000])}
+    dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""}
     return dette.pop() if len(dette) == 1 else ""
 
 
@@ -433,12 +448,17 @@ def foto_da_salvare(chiesto, salva_in="") -> dict | None:
     return {"in": cartella_chiesta(chiesto) or str(salva_in or "").strip() or ("" if sua else dette.pop() if len(dette) == 1 else "Immagini"), "nome": salva_come(chiesto)}
 
 
+_NEL_TESTO = re.compile(r"(?:\s{0,3},)?\s{0,3}(?:in (?:fondo|alto|cima|basso|testa|grassetto|corsivo|maiuscolo|stampatello|rosso|blu|bold|red|blue|the (?:header|footer|corner))|all'inizio|alla fine|a (?:destra|sinistra)|al centro|"
+                        r"at the (?:top|bottom|end|beginning)|on (?:top|the (?:left|right))|oben|unten|am ende|en (?:haut|bas)|[àa] la fin|arriba|abajo|al final|no (?:topo|fim))\b", _I)   # «una lettera col nome Mario Rossi in fondo»: e' la firma, non il file
+_DI_CHI_E = re.compile(r"(?:del|dell['a]?|dello|dei|degli|delle|di|of|de|des|du|do|da|dos|von|vom)(?:\s|'|$)", _I)   # «col nome del cliente in alto»
+
+
 def salva_come(chiesto) -> str:
     """Il nome che l'utente vuole dare al file da salvare. "" = non l'ha detto, o ne ha detti due."""
     if not isinstance(chiesto, str):
         return ""
     testo = chiesto[:3000].replace("’", "'")
-    nomi = {next(v for v in m.groups() if v).strip(" .'") for e in (_COL_NOME, _SALVA_COME) for m in e.finditer(testo)}
+    nomi = {next(v for v in m.groups() if v).strip(" .'") for e in (_COL_NOME, _SALVA_COME) for m in e.finditer(testo) if not _NEL_TESTO.match(testo[m.end():]) and not _DI_CHI_E.match(next(v for v in m.groups() if v))}
     nome = nomi.pop() if len(nomi) == 1 else ""
     return "" if re.search(r'[\\/:*?"<>|]', nome) else nome
 
@@ -612,7 +632,7 @@ def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = F
     elenco = "; ".join(f"«{f}»" for f in aperte)
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
-        if m.get("role") == "user" and isinstance(m.get("content"), str) and m["content"] and not m["content"].startswith(dieta._CONTROLLO):
+        if m.get("role") == "user" and isinstance(m.get("content"), str) and m["content"] and not m["content"].startswith(dieta._CONTROLLO) and not testo_interno.e_una_nota(m["content"]):
             nota = (f"\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
                     "pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)") if aperte else ""
             sue = dieta.solo_sue(m["content"])

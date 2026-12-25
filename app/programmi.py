@@ -141,3 +141,25 @@ def terminale(id_app: str) -> bool:
 
 def e_una_calcolatrice(titolo: str = "", programma: str = "") -> bool:
     return bool(_CALCOLATRICI.search(programma or "")) or genere(titolo) == "calcolatrice"
+
+
+# ------------------------------------------------------------------ i dati di una chiamata, scritti come capita
+def nomi_di(detti) -> list[str]:
+    """«file»: 5, {"nome": "a.txt"}, [["a.txt"]], [None]: sempre un elenco di nomi. Con un numero cadeva tutto, sul server e sul PC (25/12/2026)."""
+    if detti is None or isinstance(detti, bool):
+        return []
+    if isinstance(detti, dict):
+        detti = list(detti.values())
+    return [x for y in detti for x in nomi_di(y)] if isinstance(detti, (list, tuple, set)) else [str(detti)]
+
+
+def righe_di(testo) -> str:
+    """«testo»: ["pane", "latte"] sono due righe: nel file finiva scritto «['pane', 'latte']»."""
+    if isinstance(testo, dict):
+        return "\n".join(righe_di(v) if str(k).strip().isdigit() else f"{k}: {righe_di(v)}" for k, v in testo.items())
+    return "\n".join(righe_di(x) for x in testo) if isinstance(testo, (list, tuple)) else "" if testo is None else str(testo)
+
+
+def dati_puliti(a: dict) -> dict:
+    """Quelli di un'azione sui file: «file» e «nomi» sono elenchi, il resto e' testo."""
+    return {**a, **{k: nomi_di(a[k]) for k in ("file", "nomi") if k in a and not isinstance(a[k], str)}, **{k: righe_di(a[k]) for k in ("testo", "cerca", "cartella", "in") if k in a and not isinstance(a[k], (str, bool))}}

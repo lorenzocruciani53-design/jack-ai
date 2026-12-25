@@ -55,7 +55,7 @@ def _breve(t, n: int) -> str:
 
 
 def _ha_cambiato(nome: str, argomenti: str, esito: str) -> bool:
-    if re.match(r"\s*(?:Errore|NON |FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT)", esito):
+    if re.match(r"\s*(?:(?!FERMO|\d)[^:\n]{1,40}: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON)", esito):   # anche «PC1: NON FATTO: …»
         return False
     if nome == "pc_file_cambia" or nome == "pc_impostazioni" or nome == "pc_passi":
         return True

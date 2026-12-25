@@ -548,6 +548,7 @@ def sotto_c_e_la_firma(testo, posta: bool = True) -> bool:
 
 
 _VOCE_DI_ELENCO = re.compile(r"\s*(?:[-*•·–—>]|\d{1,3}[.)]|\[.?\])\s*\S")
+_VOCE_NUOVA = re.compile(r"(?:[-*•·–—>◦‣▪☐☑✓✔]|\d{1,3}[.)]|[a-z]\)|\[.?\])[ \t]+\S")   # «- uova», «[ ] uova», «3. uova»: una riga sua
 _SI_STACCA = re.compile(r"[^\W_]|[«\"“('‘¿¡]")
 _CONTINUA = re.compile(r"(?:e|ed|o|od|oppure|ma|con|per|che|perche'|perché|se|and|or|but|with|und|oder|mit|et|ou|mais|y|pero)\b")
 
@@ -555,16 +556,24 @@ _CONTINUA = re.compile(r"(?:e|ed|o|od|oppure|ma|con|per|che|perche'|perché|se|a
 def staccato(testo: str, c_e: str, righe: bool = False) -> str:
     """Quello che si aggiunge in fondo non si attacca all'ultima parola: «latte» e «uova» diventavano «latteuova» (25/12/2026). In un riquadro a piu' righe va a capo, in una riga sola ci
     vuole uno spazio. Niente se lo stacco c'e' gia', se il testo comincia da se' con un segno, o se e' il seguito di un numero, di un indirizzo, di un percorso."""
-    if not testo or not c_e.strip() or c_e[-1:].isspace() or not _SI_STACCA.match(testo):
+    if not testo or not c_e.strip() or c_e[-1:].isspace():
         return testo
     ultima, riga = c_e.split()[-1], c_e.rsplit("\n", 1)[-1]
+    voce = _VOCE_NUOVA.match(testo) or testo[:1] == riga.strip()[:1] and testo[:1] in "-*•·–—>◦‣▪☐☑" and _VOCE_DI_ELENCO.match(testo)   # «-uova» sotto a «-latte»
+    if voce and righe:   # «- latte» + «- uova» diventava «- latte- uova» (25/12/2026)
+        return "\n" + testo
+    if not voce and not _SI_STACCA.match(testo):
+        return testo
     # «…comunico a tutti gli effetti di legge» + «la disdetta dal 31 gennaio.»: una frase lunga lasciata a meta' va avanti sulla stessa riga. «latte» + «uova» e' un elenco.
     a_meta = _CONTINUA.match(testo) or testo[:1].islower() and len(riga) >= 60 and not _VOCE_DI_ELENCO.match(riga)
     if righe and not (a_meta and ultima[-1:] not in ".!?:;"):
         return "\n" + testo
-    if re.search(r"[/\\@=<>]", ultima) or not re.search(r"[^\W\d_][)\]»\"”'’]?$|[.!?;:,…]$", ultima) or testo[:1].isdigit() and not c_e.strip().count(" "):
+    if re.search(r"[/\\@=<>]", ultima) or testo[:1].isdigit() and not c_e.strip().count(" "):
         return testo
-    return " " + testo
+    if re.search(r"[^\W\d_][)\]»\"”'’]?$|[.!?;:,…]$", ultima):
+        return " " + testo
+    # «Cliente dal 2019» + «vuole la fattura», «120 €» + «consegna gratis»: dopo un numero una parola si stacca. «333» + «5550142», o un codice tutto attaccato, no.
+    return " " + testo if not testo[:1].isdigit() and (" " in c_e.strip() or " " in testo.strip()) and re.search(r"[\d%€$£°)\]»\"”'’]$", ultima) else testo
 
 
 def chiama(che: str, *argomenti) -> str:

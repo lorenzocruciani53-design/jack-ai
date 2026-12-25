@@ -160,7 +160,7 @@ def solo_sue(testo: str) -> str:
 
 
 def _di_utente(messages: list[dict]) -> list[str]:
-    return [t for m in messages if m.get("role") == "user" and (t := solo_sue(_testo(m))) and not t.startswith(_CONTROLLO)]
+    return [t for m in messages if m.get("role") == "user" and (t := solo_sue(_testo(m))) and not t.startswith(_CONTROLLO) and not testo_interno.e_una_nota(t)]
 
 
 def domanda(messages: list[dict]) -> str:

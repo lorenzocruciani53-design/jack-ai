@@ -223,10 +223,16 @@ def _il_cestino(nome) -> bool:
     return bool(_CESTINO.match(str(nome or "").strip().strip("\"'«»/\\").strip()))
 
 
+_UNA_CARTELLA_BIN = re.compile(r"(?i)\b(?:cartella|sottocartella|directory|folder|ordner|carpeta|dossier|pasta)\s+(?:(?:chiamata|di nome|called|named)\s+)?[«\"“']?bin\b|(?<!recycle )(?<!garbage )(?<!rubbish )\bbin (?:folder|directory)\b|[\\/]bin\b")
+
+
 def al_posto_giusto(a: dict, chiesto) -> dict:
     """«leggi» col nome del file in «cerca», o senza: e' quello che ha nominato l'utente. «scrivi» con la riga da aggiungere in «in_fondo»: quello e' il testo."""
     a, azione = dict(a), str(a.get("azione") or "").strip().lower()
-    if azione in ("sposta", "copia"):   # il Cestino non e' una cartella come le altre: ci si butta e ci si riprende
+    if azione in ("sposta", "copia") and _UNA_CARTELLA_BIN.search(str(chiesto or "")):   # «nella cartella bin sul desktop»: quella e' una cartella, e i file finivano buttati (25/12/2026)
+        if _il_cestino(a.get("in")) and str(a.get("cartella") or "").strip():
+            a["in"] = f"{str(a['cartella']).rstrip('/' + chr(92))}/{str(a['in']).strip()}"
+    elif azione in ("sposta", "copia"):   # il Cestino non e' una cartella come le altre: ci si butta e ci si riprende
         quali = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
         if _il_cestino(a.get("in")):
             return {**{k: v for k, v in a.items() if k != "in"}, "azione": "cestina"}

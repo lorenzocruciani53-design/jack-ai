@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
@@ -88,16 +89,21 @@ def _voci_windows(d: Path, fine: float) -> tuple[list[dict], bool]:
                 with contextlib.suppress(OSError):
                     note.append((x.stat().st_mtime, Path(x.path)))
     note.sort(key=lambda n: -n[0])
-    for _quando, i in note:
-        if len(fuori) >= QUANTE or time.monotonic() > fine:
-            return fuori, True
+
+    def leggi(i: Path) -> dict | None:
         r = i.with_name("$R" + i.name[2:])
         try:
             detto = _da_dove(i.read_bytes()[:90_000])
             if detto and os.path.lexists(r):
-                fuori.append({"n": re.split(r"[\\/]", detto[0])[-1], "p": Path(detto[0]), "qui": r, "nota": i, "t": detto[1], "b": detto[2], "d": r.is_dir()})
+                return {"n": re.split(r"[\\/]", detto[0])[-1], "p": Path(detto[0]), "qui": r, "nota": i, "t": detto[1], "b": detto[2], "d": r.is_dir()}
         except (OSError, struct.error):
-            continue
+            pass
+        return None
+    with ThreadPoolExecutor(8) as insieme:   # uno alla volta l'antivirus li controlla in 6 millesimi l'uno: duemila cose buttate non si leggevano in tempo (25/12/2026)
+        for k in range(0, len(note), 64):
+            if len(fuori) >= QUANTE or time.monotonic() > fine:
+                return fuori, True
+            fuori += [v for v in insieme.map(leggi, [i for _quando, i in note[k:k + 64]]) if v]
     return fuori, False
 
 

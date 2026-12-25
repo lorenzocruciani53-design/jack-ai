@@ -315,20 +315,35 @@ _COMANDO_APRE = re.compile(r"(?i)\b(?:start|start-process|open|explorer|invoke-i
 _AVVOLTO = re.compile(r"""(?i)^\s*(?:cmd(?:\.exe)?\s+/[ck]|(?:powershell|pwsh)(?:\.exe)?(?:\s+-(?:noprofile|noninteractive|nologo|(?:executionpolicy|ep)\s+\w+))*(?:\s+-(?:command|c))?)\s+(["']?)(?P<dentro>.*)\1\s*$""", re.S)
 _GUARDA_E_BASTA = re.compile(
     r"(?i)^[\s(]*(?:reg(?:\.exe)?\s+query|dir|ls|type|cat|more|findstr|find|where(?:\.exe)?|which|tree|tasklist|systeminfo|whoami|hostname|ver|vol|echo|schtasks(?:\.exe)?\s+/query|sc(?:\.exe)?\s+q\w+|netstat|ping|nslookup|tracert|"
-    r"ipconfig(?!\s+/(?:re|fl))|driverquery|powercfg\s+/(?:l|list|q|query|a)|wmic\b(?=[^|]*\b(?:get|list)\b)(?![^|]*\b(?:call|delete|create|set)\b)|(?:get|test|select|measure|compare|resolve|sort|where|format|group|convertto)-\w+|out-string|"
-    r"gci|gc|gi|gp|gwmi|gcim|pwd|ps|grep|head|tail|wc|stat|file|du|df|uname|uptime|free|lsblk|lscpu|printenv|git\s+(?:status|log|diff|show)|"
+    r"ipconfig(?!\s+/(?:re|fl))|driverquery|powercfg\s+/(?:l|list|q|query|a)|wmic\b(?=[^|]*\b(?:get|list)\b)(?![^|]*\b(?:call|delete|create|set)\b)|(?:get|test|select|measure|compare|resolve|sort|where|group|convertto)-\w+|format-(?:table|list|wide|custom|hex)|out-string|"
+    r"gci|gc|gi|gp|gwmi|gcim|pwd|ps|grep|head|tail|wc|stat|file|du|df|uname|uptime|free|lsblk|lscpu|lsusb|lspci|lsof|printenv|sort(?!-)|uniq|cut|nl|column|id|sw_vers|system_profiler|mdfind|mdls|fc-list|git\s+(?:status|log|diff|show)|"
     r"systemctl\s+(?:--user\s+)?(?:status|show|cat|is-\w+|list-\w+)|launchctl\s+(?:list|print)|crontab\s+-l|lpstat|defaults\s+read)\b")
-_SCRIVE_COMUNQUE = re.compile(r"(?i)(?<![0-9&])>{1,2}(?!\s*(?:nul\b|\$null\b|/dev/null\b|&))|\s-(?:delete|exec|ok)\b|\b(?:invoke|remove|set|new|start|stop|copy|move|rename|clear|add|out-file|tee)-\w+")
+_SCRIVE_COMUNQUE = re.compile(r"(?i)(?<![0-9&])>{1,2}(?!\s*(?:nul\b|\$null\b|/dev/null\b|&))|\s-(?:delete|exec|ok|fprint\w*)\b|\s(?:--output|-o)(?=[\s=])|\b(?:invoke|remove|set|new|start|stop|copy|move|rename|clear|add|out-file|tee)-\w+")
+
+
+# «(Get-Item vecchio.txt).Delete()», «(Get-WmiObject Win32_Printer …).SetDefaultPrinter()», «echo $(rm …)»: comincia guardando, e cambia (25/12/2026).
+_FA_ALTRO = re.compile(
+    r"(?i)(?<!:)\.\s{0,3}(?!(?:to\w{0,30}|add(?:days|hours|minutes|months|years|seconds)|contains|startswith|endswith|split|trim\w{0,5}|substring|replace|indexof|lastindexof|gettype|pad\w{4,5}|equals|subtract)\s{0,3}\()[a-z_]\w{0,60}\s{0,3}\(|"   # un metodo
+    r"::\s{0,3}(?!(?:getfolderpath|parse|round|join|format|max|min|isnullorempty)\s{0,3}\()[a-z_]\w{0,60}\s{0,3}\(|"
+    r"\$[\w:.]{1,80}\s{0,3}[+*/-]?=(?!=)|\)\s{0,2}(?:\.\w{1,60}){1,4}\s{0,3}[+*/-]?=(?!=)|"   # un valore cambiato
+    r"\$\(|`[^`\n]{2,300}`|<\(|\s-(?:install|download|acceptall)\b|"   # un comando dentro a un altro
+    r"[({]\s{0,3}(?:rm|rmdir|rd|del|erase|mv|move|cp|copy|ren|rename|ni|sp|si|kill|spps|saps|start|md|mkdir|iex|icm)\s|\bsort\b[^|\n]{0,200}\s-o\s")
+_FRA_APICI = re.compile(r"'[^'\n]{0,400}'")   # fra apici semplici e' solo testo
+_UN_VALORE = re.compile(r"\$\((?:\$\w{1,40}(?:\.\w{1,40}){0,4}|get-date[^()|;&]{0,60})\)", re.I)   # «$($_.Name)» dentro a una scritta
+_COLONNA = re.compile(r"@\{[^{}\n]{0,200}(?:\{[^{}\n]{0,200}\}[^{}\n]{0,200}){0,3}\}")   # Format-Table Name, @{n='MB'; e={…}}
 
 
 def comando_guarda(comando) -> bool:
     """Il comando legge e non cambia niente. Nel dubbio (uno che non si conosce, un pezzo tagliato) False."""
-    c = str(comando or "").strip()
+    c = str(comando or "").strip()[:20000]
     if m := _AVVOLTO.match(c):
         c = m["dentro"].strip()
     if not c or "…" in c or "[" in c[-4:] or _SCRIVE_COMUNQUE.search(c):
         return False
-    return all(_GUARDA_E_BASTA.match(p) for p in re.split(r"\|\||&&|[|;&\n]", c) if p.strip())
+    c = _UN_VALORE.sub("x", _FRA_APICI.sub("''", c))
+    if _FA_ALTRO.search(c):
+        return False
+    return all(_GUARDA_E_BASTA.match(p) for p in re.split(r"\|\||&&|[|;&\n]", _COLONNA.sub("x", c)) if p.strip())
 
 
 def famiglie(descrizione: str) -> frozenset:

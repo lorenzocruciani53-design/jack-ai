@@ -14,7 +14,7 @@ import difflib
 import re
 from urllib.parse import quote_plus, unquote
 
-from . import chi_paga, pc_pagina
+from . import chi_paga, lavoro_pc, parole_pc, pc_pagina
 
 SI_SCRIVE = ("campo di testo", "area di testo", "menu a tendina", "cursore")
 _CAMPI = ("campo di testo", "area di testo")
@@ -238,6 +238,14 @@ def _guarda_il_sito(stato: dict, a: dict) -> tuple[str, dict] | None:
 # Dove si va avanti a scrivere, o dove stanno piu' cose insieme: li' quello che c'e' resta.
 _SI_CONTINUA = re.compile(r"(?i)\bnot[ae]\b|\bnotes?\b|notiz|descri|beschreib|messag|nachricht|mensaje|mensagem|comment|komment|testo|\btext|editor|appunt|osserv|bemerk|memo|document|\bbody\b|corpo|chat|\bpost\b|"
                           r"^(?:a|to|an|cc|bcc|ccn|para|à)$|destinatar|recipient|empf[äa]nger|\btags?\b|etichett|keyword|parole chiave|hashtag|formula|riga di comando|command")
+_UN_VALORE_SOLO = re.compile(r"(?i)^\W*(?:titolo|title|titel|titre|t[íi]tulo|oggetto|subject|betreff|objet|asunto|assunto|nome|name|prezzo|price|preis|prix|precio|preço|data|date|datum|fecha|numero|number)\b")
+
+
+def _si_continua(campo) -> bool:
+    """In questo campo, scrivere di nuovo aggiunge? Nelle note e nei messaggi si'; in «Titolo del post», che ha un titolo solo, no."""
+    return bool(_SI_CONTINUA.search(str(campo or ""))) and not _UN_VALORE_SOLO.match(str(campo or ""))
+
+
 _AGGIUNTA = re.compile(r"^[\s,;.:/\\|+&)\]–-](?!\d)|^\s")
 _VUOLE_AGGIUNGERE = re.compile(r"(?i)\b(?:aggiung|aggiunt|accanto a|in coda|dopo il|in piu'|anche il|oltre a|add\b|append|also\b|hinzu|erg[äa]nz|ajout|a[ñn]ad|agreg|acrescent|adicion)")
 
@@ -288,13 +296,18 @@ _CAMBIA = re.compile(r"\b(?:cambi|sostitu|corregg|modific|riscriv|rimpiazz|al po
                      r"((?:[ \t'’\"«]{1,3}(?!(?:nel\w{0,3}|in|a|su|sul|sul[lt][aeo]|sui|al|ai|all[aeo]|agli|to|on|into|im|ins?|dans|en|com|con)\b)\w{1,20}){1,4})")
 
 
+# «Ha cambiato casa: l'indirizzo di spedizione adesso è via Verdi 3», «il nuovo indirizzo è…»: il valore di prima non vale piu'
+_ADESSO_E = re.compile(r"\b((?:\w{1,20}[ '’]{1,2}){1,5})(?:(?:adesso|ora|now|jetzt|maintenant|ahora|agora) (?:e|sono|is|are|ist|sind|est|sont|es|son|sara|diventa)|(?:e|is|ist|est|es) (?:adesso|ora|now|jetzt|maintenant|ahora|agora|diventat[oa]|cambiat[oa]))\b"
+                       r"|\b(?:nuov[oaie]|new|neue\w?|nouve\w{1,3}|nuev[oa]s?|nov[oa]s?) ((?:\w{2,20} ?){1,3})")
+
+
 def _da_cambiare(stato: dict, campo: str, dentro: str, testo: str) -> bool:
     """«Cambia la descrizione in Filtro olio»: quella di prima va via (25/12/2026: ci finiva attaccata). Non «cambia il telefono, e nelle note scrivi…», ne' se ha detto «aggiungi»; e una
-    nota lunga non sparisce per due parole."""
+    nota lunga non sparisce per due parole: nell'elenco ce n'e' solo l'inizio (60 lettere), il resto nessuno l'ha letto."""
     chiesto, suoi = pc_pagina.piano(_chiesto(stato)), [p[:max(3, min(6, len(p) - 1))] for p in re.findall(r"[^\W\d_]{3,}", pc_pagina.piano(campo))]
-    if not suoi or len(dentro) > 3 * len(testo.strip()) or _AGGIUNTA.match(testo) or _VUOLE_AGGIUNGERE.search(chiesto) or pc_pagina.corto(campo) == stato.get("scritto_nel"):
+    if not suoi or len(dentro) >= 58 or len(dentro) > 3 * len(testo.strip()) or _AGGIUNTA.match(testo) or _VUOLE_AGGIUNGERE.search(chiesto) or pc_pagina.corto(campo) == stato.get("scritto_nel"):
         return False
-    return any(p.startswith(tuple(suoi)) for m in _CAMBIA.finditer(chiesto) for p in re.findall(r"\w+", m[1]))
+    return any(p.startswith(tuple(suoi)) for come in (_CAMBIA, _ADESSO_E) for m in come.finditer(chiesto) for p in re.findall(r"\w+", " ".join(x for x in m.groups() if x)))
 
 
 def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
@@ -304,9 +317,9 @@ def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
     if a.get("sostituisci") or a.get("file") or not testo.strip() or _AGGIUNTA.match(testo) or stato.get("scrittura_a_meta"):
         return False
     tipo, suo, dentro = _campo_scelto(stato, nome, elenco, a)
-    if tipo in _CAMPI and dentro.strip() and _da_cambiare(stato, suo, dentro, testo):
+    if tipo in _CAMPI and dentro.strip() and (parole_pc.di_ricerca(suo) or _da_cambiare(stato, suo, dentro, testo)):   # una ricerca nuova non e' il seguito di quella di prima
         return True
-    if "\n" in testo or tipo != "campo di testo" or not dentro.strip() or _SI_CONTINUA.search(suo):
+    if "\n" in testo or tipo != "campo di testo" or not dentro.strip() or _si_continua(suo):
         return False
     if _specie(dentro) and _specie(dentro) == _specie(testo):
         return True
@@ -315,12 +328,30 @@ def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
     return pc_pagina.corto(suo) != stato.get("scritto_nel") or pc_pagina.piano(testo).startswith(pc_pagina.piano(dentro))
 
 
+_VIA_QUELLO_DI_PRIMA = re.compile(r"\b(?:cancell\w*|svuot\w*|elimin\w*|via tutto|da capo|da zero|al posto d\w*|invece d\w*|sostitu\w*|rimpiazz\w*|riscriv\w*|delete|clear|erase|replace|instead|overwrite|rewrite|losch\w*|ersetz\w*|statt|efface\w*|"
+                                  r"remplac\w*|borra\w*|reemplaz\w*|apag\w*|substitu\w*)\b")
+
+
+def _si_perderebbe(stato: dict, tipo: str, campo: str, dentro: str, testo: str) -> bool:
+    """«Aggiungi uova in fondo alla lista», e l'AI scrive «uova» con «sostituisci»: il resto della lista spariva, e la risposta era «Ho aggiunto uova» (25/12/2026). Se nel testo nuovo c'e'
+    anche quello di prima, lo ha riscritto tutto lei, e va bene."""
+    if tipo not in _CAMPI or parole_pc.di_ricerca(campo) or tipo != "area di testo" and not _si_continua(campo):
+        return False
+    di_prima, chiesto = re.findall(r"\w+", pc_pagina.piano(dentro))[:4], pc_pagina.piano(_chiesto(stato))
+    if not di_prima or " ".join(di_prima) in " ".join(re.findall(r"\w+", pc_pagina.piano(testo))) or _VIA_QUELLO_DI_PRIMA.search(chiesto):
+        return False
+    if lavoro_pc.da_aggiungere(chiesto):
+        return True
+    suoi = [p[:max(3, min(6, len(p) - 1))] for p in re.findall(r"[^\W\d_]{3,}", pc_pagina.piano(campo))]   # «alle note di Anna aggiungi…», e il campo e' «Note»
+    return bool(suoi) and bool(re.search(r"\b(?:aggiung|add\b|append|hinzu|ajout|anad|agreg|acrescent|adicion)", chiesto)) and any(p.startswith(tuple(suoi)) for p in re.findall(r"\w+", chiesto))
+
+
 def _resta(stato: dict, tipo: str, campo: str, dentro: str, testo: str) -> bool:
     """«clicca Note, testo: vuole la fattura», e nelle note c'e' gia' scritto altro: quello non si cancella, il testo nuovo gli va in coda (25/12/2026: un clic con un testo riscriveva
     tutto). Lo stesso se l'utente ha detto «aggiungi». Un numero o una mail nuovi invece vanno al posto di quelli vecchi."""
-    if _specie(dentro) and _specie(dentro) == _specie(testo) or _da_cambiare(stato, campo, dentro, testo):
+    if _specie(dentro) and _specie(dentro) == _specie(testo) or parole_pc.di_ricerca(campo) or _da_cambiare(stato, campo, dentro, testo):
         return False
-    return tipo == "area di testo" or bool(_SI_CONTINUA.search(campo) or _AGGIUNTA.match(testo) or _VUOLE_AGGIUNGERE.search(_chiesto(stato)))
+    return tipo == "area di testo" or bool(_si_continua(campo) or _AGGIUNTA.match(testo) or _VUOLE_AGGIUNGERE.search(_chiesto(stato)))
 
 
 def _il_testo_nel_nome(stato: dict, elenco: dict, nome) -> str:
@@ -375,6 +406,8 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
         tipo, suo, dentro = _campo_scelto(stato, nome, elenco, a)
         if tipo in _CAMPI and (insieme := _in_piu(stato, str(a.get("testo") or ""), suo, dentro)):
             a.update(testo=insieme, sostituisci=True)
+        elif a.get("sostituisci") and _si_perderebbe(stato, tipo, suo, dentro, str(a.get("testo") or "")):
+            a.pop("sostituisci")
         elif _al_posto(stato, nome, elenco, a):
             a["sostituisci"] = True
     if nome in _CLICCA and not testo and not a.get("doppio") and a.get("acceso") is not False and (sua := _voce_di(stato, nome, elenco, a)):
@@ -407,29 +440,56 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
 def dove_scrivere(stato: dict, nome: str, a: dict) -> dict:
     """«scrivi 333 5550142, nome Telefono», senza il numero: il nome si perdeva, il testo finiva dov'era il cursore («Nome»), e la rubrica l'ha salvato cosi' (25/12/2026). Qui diventa il
     campo dell'elenco che ha davanti."""
-    if nome not in _CLICCA.values() or not isinstance(a, dict) or a.get("serie") or _intero(a.get("numero")):
+    if nome not in _CLICCA.values() or not isinstance(a, dict) or a.get("serie"):
         return a
     elenco = _elenco(stato, nome, a)
-    if not str(a.get("nome") or "").strip():
-        return _in_coda(stato, elenco, a)
-    numero, tipo, suo, _dentro = _di_chi(elenco, a, True)
-    return {**a, "numero": numero, "nome": suo} if tipo in SI_SCRIVE else a
+    if not _intero(a.get("numero")) and not str(a.get("nome") or "").strip():
+        a = _in_coda(stato, elenco, a)
+    elif not _intero(a.get("numero")):
+        numero, tipo, suo, _dentro = _di_chi(elenco, a, True)
+        a = {**a, "numero": numero, "nome": suo} if tipo in SI_SCRIVE else a
+    return _in_cima(stato, nome, elenco, a)
 
 
 # «scrivi qui», «sotto a latte», «in cima»: il posto l'ha scelto lui, o lo cerca l'AI coi tasti.
 _UN_POSTO_SUO = re.compile(r"\b(?:qui|qua|dove (?:c'e'|ho|sta|e'|si trova)|cursore|in cima|all'inizio|in alto|per prim[oa]|come prim[oa]|sotto (?:a|il|la|lo|l'|i|gli|le)|sopra|prima d[ei]\w*(?! (?:chiud|salv|stamp|mand|invi)\w*)|dopo(?! (?:salv|chiud|stamp|mand|invi|apri|dimmi|fammi|legg|rilegg|controll|torna)\w*)|accanto|"
-                           r"tra |fra |in mezzo|al posto|here|cursor|at the (?:top|beginning|start)|on top|before(?! (?:closing|saving))|after(?! that)|below|above|under|between|next to|hier|oben|anfang|vor|nach|unter|uber|zwischen|ici|debut|"
+                           r"tra |fra |in mezzo|al posto|here|cursor|at the (?:top|beginning|start)|on top|before(?! (?:closing|saving))|after(?! that)|below|above|under|between|next to|dove sto|davanti a|(?:nell'|all')oggetto|(?:alla|nella|sulla) (?:prima|seconda|terza|quarta|quinta|sesta|ultima|penultima|stessa)?\s?riga|(?:to|in|on) the (?:\w+ )?line|hier|oben|anfang|vor|nach|unter|uber|zwischen|ici|debut|"
                            r"avant|apres|sous|dessus|entre|aqui|principio|arriba|antes|despues|debajo|encima|inicio|depois|embaixo|acima)\b")
+
+
+_VA_IN_CIMA = re.compile(r"\b(?:in cima|all'inizio|in testa|per prim[oa]|come prim[oa]|at the (?:very )?(?:top|beginning|start)|on top|(?:as the )?first line|ganz oben|oben|am anfang|en haut|au debut|en tete|arriba del todo|al principio|"
+                          r"al inicio|no topo|no inicio|no comeco)\b|\b(?:un|il|una|la|a|an|the|ein|eine|einen|die|une|le|el|um|o|l')\s?(?:titolo|intestazione|premessa|title|heading|header|uberschrift|titre|en-?tete|titulo|encabezado|cabecalho)\b"
+                          r"(?!\s+(?:d[aeio]l?l?[aeio]?|d[aeo]s?|du|of|from|von|vom|der|des)\b)(?!\s+d')")   # «il titolo della canzone» e' una voce come le altre
+
+
+def _in_cima(stato: dict, nome: str, elenco: dict, a: dict) -> dict:
+    """«Aggiungi un titolo alla lettera che ho aperto»: va in cima, e finiva in fondo; con «sostituisci» spariva tutta la lettera (25/12/2026). Il cursore ce lo porta il PC."""
+    testo = str(a.get("testo") or "")
+    if a.get("file") or a.get("al_posto_di") or not testo.strip() or stato.get("testo_scritto") or stato.get("scrittura_a_meta"):
+        return a
+    chiesto = pc_pagina.piano(_chiesto(stato))
+    if not _VA_IN_CIMA.search(chiesto) or not re.search(r"\b(?:aggiung|mett|inseri|scriv|add\b|put\b|insert|hinzu|ajout|mets|anad|agreg|pon|acrescent|adicion|coloc)", chiesto) or _VIA_QUELLO_DI_PRIMA.search(chiesto):
+        return a
+    tipo, _suo, dentro = _campo_scelto(stato, nome, elenco, a)
+    di_prima = re.findall(r"\w+", pc_pagina.piano(dentro))[:4]
+    if tipo != "area di testo" or not di_prima or " ".join(di_prima) in " ".join(re.findall(r"\w+", pc_pagina.piano(testo))):
+        return a
+    return {**{k: v for k, v in a.items() if k != "sostituisci"}, "in_cima": True}
 
 
 def _in_coda(stato: dict, elenco: dict, a: dict) -> dict:
     """«Aggiungi uova alla lista che ho aperto nel blocco note», e l'AI scrive senza dire dove: un file appena aperto ha il cursore in cima, e «uova» finiva davanti alla prima riga
     (25/12/2026). Se la finestra ha un testo solo, e ha gia' qualcosa, si scrive li': il PC porta il cursore in fondo."""
-    if a.get("sostituisci") or a.get("file") or a.get("al_posto_di") or not str(a.get("testo") or "").strip() or stato.get("clic_nel_campo") or stato.get("testo_scritto") or stato.get("scrittura_a_meta"):
+    if a.get("file") or a.get("al_posto_di") or not str(a.get("testo") or "").strip() or stato.get("clic_nel_campo") or stato.get("testo_scritto") or stato.get("scrittura_a_meta"):
         return a
     chiesto = pc_pagina.piano(_chiesto(stato))
     suoi = [(n, v) for n, v in elenco.items() if v[0] in SI_SCRIVE]
-    if len(suoi) != 1 or suoi[0][1][0] not in _CAMPI or not suoi[0][1][2].strip() or not _VUOLE_AGGIUNGERE.search(chiesto) or _UN_POSTO_SUO.search(chiesto):
+    cima = bool(_VA_IN_CIMA.search(chiesto))
+    if a.get("sostituisci") and not cima:
+        if len(suoi) != 1 or not _si_perderebbe(stato, *suoi[0][1][:3], str(a["testo"])):
+            return a
+        a = {k: v for k, v in a.items() if k != "sostituisci"}
+    if len(suoi) != 1 or suoi[0][1][0] not in _CAMPI or not suoi[0][1][2].strip() or not _VUOLE_AGGIUNGERE.search(chiesto) or _UN_POSTO_SUO.search(chiesto) and not cima:
         return a
     return {**a, "numero": suoi[0][0], **({"nome": suoi[0][1][1]} if suoi[0][1][1] and "senza nome" not in suoi[0][1][1] else {})}
 
@@ -454,6 +514,46 @@ _CURSORE_LI = re.compile(r"il cursore e' in «")   # lo dice pc_browser dopo il 
 def _come(nome: str, a: dict, numero: int, suo: str = "") -> str:
     chi = f"numero {numero} e «testo»" if numero else f"nome «{suo[:60]}» e «testo»"
     return (f"pc_browser_scrivi con mano {a.get('mano') or 1}, {chi}" if nome == "pc_browser_clicca" else f"pc_scrivi_testo con {chi}") + "; piu' campi insieme: pc_passi, uno «scrivi» per campo"
+
+
+_VICINO_A = re.compile(r"\b(?:dopo|sotto|sopra|prima|davanti|accanto|before|after|below|above|under|next to|nach|vor|unter|uber|apres|avant|sous|sur|despues|antes|debajo|encima|depois|embaixo|acima) "
+                       r"(?:(?:a|al|alla|allo|ad|il|la|lo|i|gli|le|di|del|della|dello|dei|degli|delle|the|to|der|die|das|dem|den|les|de|du|des|el|los|las|o|os|as|do|da|riga|line|parola|word|voce) |(?:all|dell|l)['’]){0,3}[«\"“']?(\w{2,30})")
+_ALLA_RIGA = re.compile(r"\b(?:alla|nella|sulla|dalla) (?:prima|seconda|terza|quarta|quinta|sesta|ultima|penultima|stessa) riga\b|\b(?:alla|nella) riga (?:\d|d[ei])|\b(?:to|in|on) the (?:first|second|third|fourth|last|same) line\b")
+
+
+def _in_mezzo(chiesto: str, dentro: str, testo: str) -> str:
+    """«dopo latte», «alla seconda riga»: il punto che ha detto, se vicino c'e' una parola di quel testo. Non «ha pagato dopo la fattura», che e' quello da scrivere."""
+    sue, scrive = set(re.findall(r"\w+", pc_pagina.piano(dentro))), pc_pagina.piano(testo)
+    m = next((m for m in _VICINO_A.finditer(chiesto) if m[1] in sue and m[0] not in scrive), None) or _ALLA_RIGA.search(chiesto)
+    return m[0].strip(" «\"“'") if m else ""
+
+
+def si_perde(stato: dict, nome: str, a: dict) -> str:
+    """«Aggiungi uova in cima alla lista», e l'AI scrive «uova» con «sostituisci»: spariva tutto il resto, detto aggiunto. «Aggiungi burro dopo latte»: finiva in fondo (25/12/2026). In cima e in
+    fondo ci pensa il PC; in un altro punto si riscrive la riga vicina. "" = si scrive."""
+    testo = str(a.get("testo") or "")
+    if nome not in _CLICCA.values() or a.get("in_cima") or a.get("file") or not testo.strip() or stato.get("scrittura_a_meta"):
+        return ""
+    elenco, chiesto, col_nome = _elenco(stato, nome, a), pc_pagina.piano(_chiesto(stato)), bool(a.get("numero") or str(a.get("nome") or "").strip())
+    if not a.get("sostituisci") and not col_nome or _VIA_QUELLO_DI_PRIMA.search(chiesto):   # senza dire dove, si scrive al cursore: ce l'ha portato lui coi tasti
+        return ""
+    if not re.search(r"\b(?:aggiung|inseri|add\b|insert|append|hinzu|ajout|anad|agreg|acrescent|adicion|(?:mett|scriv|put\b|write)(?=.{0,80}\b(?:dopo|sotto|sopra|prima|riga|after|before|under|above|below|line)\b))", chiesto):
+        return ""
+    if col_nome:
+        tipo, suo, dentro = _campo_scelto(stato, nome, elenco, a)
+    else:
+        suoi = [v for v in elenco.values() if v[0] in SI_SCRIVE]
+        tipo, suo, dentro = suoi[0][:3] if len(suoi) == 1 else ("", "", "")
+    di_prima = re.findall(r"\w+", pc_pagina.piano(dentro))[:4]
+    if tipo not in _CAMPI or tipo != "area di testo" and not _si_continua(suo) or parole_pc.di_ricerca(suo) or not di_prima or " ".join(di_prima) in " ".join(re.findall(r"\w+", pc_pagina.piano(a["testo"]))):
+        return ""
+    dove = _in_mezzo(chiesto, dentro, testo)
+    if not dove and not (a.get("sostituisci") and _UN_POSTO_SUO.search(chiesto)):
+        return ""
+    come = (f"NON SCRITTO: con «sostituisci» spariva quello che c'e' («{dentro[:50]}»), e l'utente vuole solo aggiungere" + (f" «{dove}»" if dove else "") if a.get("sostituisci") else
+            f"NON SCRITTO: cosi' finiva in fondo, e l'utente lo vuole «{dove}»")
+    return come + (". Riscrivi tutto con «sostituisci»: quello che c'era (leggilo con pc_browser_leggi), con la parte nuova al suo posto." if nome == "pc_browser_scrivi" else
+                   ". Usa pc_scrivi_testo con «al_posto_di» = la riga vicina, intera, com'e' adesso, e «testo» = quella riga e la parte nuova al suo posto (un a capo si scrive \\n): il resto non si tocca.")
 
 
 def gia_li(stato: dict, nome: str, a: dict) -> str:

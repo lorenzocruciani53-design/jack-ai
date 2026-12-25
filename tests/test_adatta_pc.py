@@ -612,6 +612,17 @@ for nome_, dati, voluto in (
         ("un numero in piu' in un campo largo non tocca niente", ("5", "1"), ("5", [])),
         ("il resto di una scritta interrotta va attaccato", ("namaria", "An", "Edit", 26, "Nome", True), ("namaria", []))):
     ver(si_aggiunge(*dati) == voluto, nome_, si_aggiunge(*dati))
+# una scritta fermata a meta' e' di quella chat, in quella finestra, e il resto e' il suo resto: la riga di un'altra chat ci finiva attaccata (25/12/2026)
+S._INTERROTTO.clear()
+S._INTERROTTO["chat A"] = (77, "ni sera alle otto")
+for chat, finestra, testo, si in (("chat A", 77, "ni sera alle otto", True), ("chat A", 77, " ni sera alle otto", True), ("chat A", 77, "uova", False), ("chat A", 78, "ni sera alle otto", False), ("chat B", 77, "ni sera alle otto", False)):
+    with finto(S.insieme, chat_adesso=lambda chat=chat: chat):
+        ver(S._a_meta(finestra, testo) is si, f"{chat}, finestra {finestra}, «{testo}»: {'e il resto' if si else 'e una riga nuova'}")
+S._INTERROTTO.clear()
+with finto(S.mac, SU_MAC=False), finto(mano, mio=lambda: None), finto(elementi, testo_col_cursore=lambda *_a: "Gentile signore,\nle scrivo"):
+    premuti = []
+    r = S._si_aggiunge(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append), {"t": "Document", "n": "Editor", "v": "Gentile signore, le scrivo", "z": (0, 0, 900, 600)}, "Reclamo", cima=True)
+ver(r == "Reclamo\n" and premuti == ["ctrl+home"], "un titolo va in cima, sulla sua riga", (r, premuti))
 ver(si_aggiunge("uova", "\npane\nlatte", "Document", 400, posta=False) == ("\nuova", ["ctrl+end", "end"]), "un elenco che comincia con una riga vuota non e' una mail con la firma: si va in fondo")
 ver(si_aggiunge("uova", "due litri di latte parzialmente scremato, pane di segale e altre cose", "Document", 400, detto=None)[0] == "\nuova", "senza sapere dove finisce la riga non si decide che la frase va avanti")
 ver(si_aggiunge("uova", "pane latte", "Document", 400, detto=None) == ("\nuova", ["ctrl+end", "end"]), "se il programma non dice come finisce il testo vale quello che si legge nell'elenco")

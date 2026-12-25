@@ -36,9 +36,43 @@ def da_creare(chiesto) -> bool:
 
 # ------------------------------------------------------------------ se, dove, con che nome
 
+_NON_SALVARLO = re.compile(r"\b(?:non|senza|don['’]?t|do not|without|no need to|nicht|sin|sem|não|nao|no)\s+(?:(?:serve|occorre|bisogna|c['’]e'|c['’]è|bisogno|devi|dovresti|voglio|vorrei|need|want|have|to|you|che|di|me)\s+){0,5}"
+                           r"(?:(?:salvar|metter|scaricar|registrar|lasciar)(?:mi|ti|ci|me|te|ce)?l[oaie]\b|(?:l[oaie]\s+|(?:il|la|un) (?:file|documento|copia)\s+|niente\s+|nulla\s+)(?:salv|mett|scaric|registr|lasc)\w*|"
+                           r"(?:sav|put|stor|leav|download)\w*\s+(?:it|them|this|that|anything|the file|the document)\b|(?:lo |la )?(?:guardes|pongas|salves|coloques|guardarl[oa]|speichern)\b)", _I)
+_QUI_E_BASTA = re.compile(r"\b(?:dammel[oaie]|mandamel[oaie]|passamel[oaie]|lasciamel[oaie]|mostramel[oaie]|give (?:it|them) to me|just give|send (?:it|them)|show (?:it|them)|leave (?:it|them))\b[^.!?\n]{0,25}\b(?:qui|qua|in chat|nella chat|here|in the chat)\b|"
+                          r"\bsolo (?:qui|qua|in chat|nella chat)\b|\bonly (?:here|in the chat)\b", _I)
+_UNA_SOLA_NO = re.compile(r"[^.!?\n]{0,40}\b(?:desktop|scrivania|downloads?|scaricati|immagini|pictures|musica|music|escritorio|schreibtisch|bureau)\b", _I)
+
+
+def resta_qui(chiesto) -> bool:
+    """«Non salvarla sul computer», «dammela qui»: il documento resta dietro al suo pulsante, sul PC non ci va (25/12/2026: ci andava lo stesso). «Non sul desktop», e basta: va nei Documenti."""
+    testo = str(chiesto or "")[:3000]
+    if lavoro_pc.cartella_chiesta(testo) or lavoro_pc._ALTRA_CARTELLA.search(testo):
+        return False
+    return bool(_QUI_E_BASTA.search(testo)) or any(not _UNA_SOLA_NO.match(testo[m.end():]) for m in _NON_SALVARLO.finditer(testo))
+
+
+_PRIMA_DI_LEI = re.compile(r"\b(?:nei|nelle|nella|nel|in|on|im|en|dans|nos|no|sul|dentro)\s+(?:(?:miei|mie|mia|mio|my|the|meinen?|mes|mis|meus|i|le)\s+){0,2}(?P<dove>" + "|".join(come for _n, come in lavoro_pc._CARTELLE)
+                           + r")\s*,?\s*(?:e\s+)?(?:(?:nella|dentro (?:alla|la|una)|in (?:una|the|a|der)|in|into|alla|sotto la|en la|dans le|im|na)\s+)?$", _I)
+_DOPO_DI_LEI = re.compile(r"\s{0,3}[»\"”]?(?:\s{0,3},)?\s{0,3}(?:(?:che|la quale) (?:sta|si trova|è|e')\s{1,3})?(?:dei|nei|delle|nelle|della|nella|del|nel|sul|in|on|of|im|auf dem|de|dos|des|dans|en)\s{1,3}(?:(?:miei|mie|mia|mio|my|the|los|las|le|les|mes|mis)\s{1,3}){0,2}(?P<dove>"
+                          + "|".join(come for _n, come in lavoro_pc._CARTELLE) + r")\b", _I)
+
+
+def _cartella_sua(chiesto: str) -> str:
+    """«Nella cartella Casa dei Documenti» → «Documenti/Casa». Conta solo dove dice «cartella»: «una ricerca sulla musica barocca» finiva nella Musica, «il cliente vuole la scrivania» sul
+    Desktop (25/12/2026). "" = non ne ha nominata una."""
+    m = pronti_file._CARTELLA_DETTA.search(chiesto) or pronti_file._CARTELLA_PRIMA.search(chiesto)
+    chi = next((g for g in m.groups() if g), "").strip() if m else ""
+    che = lambda parola: next((n for n, come in lavoro_pc._CARTELLE if re.fullmatch(come, parola, _I)), "")  # noqa: E731
+    if not chi or che(chi):
+        return che(chi) if chi else ""
+    vicino = _DOPO_DI_LEI.match(chiesto[m.end():]) or _PRIMA_DI_LEI.search(chiesto[max(0, m.start() - 80):m.start()])
+    return "/".join(x for x in (che(vicino["dove"]) if vicino else "", chi) if x)
+
+
 def serve(stato: dict, chiesto) -> bool:
     """In Jack Code, per un lavoro che riguarda il suo computer. «Fammi un PDF con la ricetta», e basta: quello si scarica dalla chat, come sempre."""
-    if not isinstance(chiesto, str) or not stato.get("pc_utente") or stato.get("progetto_codice") or stato.get("schermo_fermato") or (stato.get("modo") or permessi_code.PREDEFINITO) == "piano":
+    if not isinstance(chiesto, str) or resta_qui(chiesto) or not stato.get("pc_utente") or stato.get("progetto_codice") or stato.get("schermo_fermato") or (stato.get("modo") or permessi_code.PREDEFINITO) == "piano":
         return False
     return bool(stato.get("letti_dove") or stato.get("programma_nominato") or lavoro_pc.cartella_chiesta(chiesto) or lavoro_pc.e_uso(chiesto))
 
@@ -55,12 +89,33 @@ def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     if sua and not detta.lower().startswith(sua.lower() + "/"):   # «nei Documenti»: vale piu' di quella dell'AI, se non e' una li' dentro
         detta = sua
     scelta = str(luogo.get("cartella") or "") if luogo.get("tipo") not in (None, "", "sessione") else ""
-    return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else pronti_file._cartella(chiesto), "Documenti") if x))
+    return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else _cartella_sua(chiesto), "Documenti") if x))
 
 
-def nome(chiesto: str, titolo, est: str) -> str:
-    """Come si chiama il file: il nome che ha detto l'utente, se no il titolo che gli ha dato l'AI."""
-    come = lavoro_pc.salva_come(chiesto) or str(titolo or "")
+_COSE = r"(?:lettere|documenti|file|fogli|pdf|word|excel|presentazioni|versioni|copie|relazioni|contratti|moduli|preventivi|fatture|ricevute|verbali|testi|letters|documents|files|sheets|copies|versions)"
+_PIU_D_UNO = re.compile(rf"\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|\d{{1,2}}|two|three|four|five|both|entramb[ie]|tutt[ie] e due|le|i|dei|delle|the|alcun[ie]|tant[ie]|vari[ei]?)\s+(?:\w+\s+)?{_COSE}\b|"
+                        r"\b(?:e|ed|and|poi|più|plus)\s+(?:poi\s+|anche\s+|also\s+)?(?:una?|uno|a|an|another|l'altr[ao])\s+\w|"
+                        r"\b(?:e|ed|and)\s+(?:anche\s+|also\s+)?(?:il|la|lo|l'|the)\s*(?:letter[ae]?|verbale|riassunto|traduzione|relazione|preventivo|contratto|fattura|documento|foglio|tabella|presentazione|versione|copia|summary|translation|report)\b|"
+                        r"\bper (?:ogni|ognun[oa]|ciascun[oa]?)\b|\bfor each\b", _I)
+
+
+_DA_FARE = re.compile(rf"\b{_CREA}\b", _I)
+
+
+def piu_d_uno(chiesto) -> bool:
+    """Ha chiesto piu' di un documento («una lettera per Mario e una per Anna»): il secondo con lo stesso nome e' un altro, non il primo rifatto (25/12/2026: prendeva il suo posto, e la
+    lettera di Mario finiva nel cestino). Nel dubbio si': un file in piu' si butta, uno perso no."""
+    chiesto = str(chiesto or "")[:3000]
+    m = _DA_FARE.search(chiesto)   # «ci sono cinque ricevute: fammi un foglio Excel…»: conta quello che c'e' da fare
+    return bool(_PIU_D_UNO.search(chiesto[m.start():] if m else chiesto))
+
+
+def nome(chiesto: str, titolo, est: str, usati=()) -> str:
+    """Come si chiama il file: il nome che ha detto l'utente (per il primo, se ne ha chiesti due), se no il titolo che gli ha dato l'AI."""
+    detto, titolo = lavoro_pc.salva_come(chiesto), next(iter(titolo), "") if isinstance(titolo, (list, tuple)) else titolo
+    if detto and str(titolo or "").strip() and piu_d_uno(chiesto) and nome(f"salvala come «{detto}»", "", est).lower() in usati:
+        detto = ""
+    come = detto or str(titolo or "")
     come = re.sub(r"\s+", " ", re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", " ", come)).strip(" .")
     come = re.sub(r"(?i)\.(?:docx?|xlsx?|pptx?|pdf|txt)$", "", come).strip(" .")[:90].strip()
     return (come or {".xlsx": "Foglio", ".pptx": "Presentazione"}.get(est, "Documento")) + est

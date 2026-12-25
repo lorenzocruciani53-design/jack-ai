@@ -129,7 +129,8 @@ def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
     elif fai == "scrivi" and str(passo.get("al_posto_di") or "").strip():   # senza, scriverebbe la parola nuova dov'e' il cursore (25/12/2026)
         if dove == "browser":
             raise ValueError(_NON_IN_UNA_PAGINA)
-        a = {"testo": "", **{k: v for k, v in a.items() if k in ("testo", "spiegazione")}, **{k: passo[k] for k in _OVUNQUE if passo.get(k)}}
+        nuova = strumento_giusto.parola_nuova(passo)
+        a = {**({"testo": nuova} if nuova is not None else {}), **{k: v for k, v in a.items() if k == "spiegazione"}, **{k: passo[k] for k in _OVUNQUE if passo.get(k)}}
     elif fai == "scrivi":
         a.setdefault("testo", "")
         if not (a["testo"] or a.get("invio") or a.get("sostituisci") or a.get("file")):
@@ -237,6 +238,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
     # «clicca, nome: 5, testo: Mario»: e' la riga 5 dell'elenco che ha davanti adesso, e vuole scriverci (elenco_visto.py).
     chiamate = [elenco_visto.intendi(stato, nome, a, chiamate[i + 1][1] if i + 1 < len(chiamate) else None) for i, (nome, a) in enumerate(chiamate)]
+    chiamate[0] = (chiamate[0][0], elenco_visto.dove_scrivere(stato, *chiamate[0]))   # il primo gesto trova proprio l'elenco che l'AI ha davanti: «aggiungi un titolo» va in cima anche da qui
     serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
     fine_lavoro.comincia_fila(stato, chiamate)
     for i, (nome, a) in enumerate(chiamate, 1):

@@ -43,6 +43,7 @@ F._VERE.update(desktop=S, download=D, documenti=DOC)
 BIDONE = BASE / ".Trash"
 BIDONE.mkdir()
 cestino.WINDOWS, cestino.SU_MAC, cestino._CESTINI, cestino._RADICE = False, False, [], ""
+F._nel_cestino = lambda p: (p.rename(BIDONE / f"{time.time_ns()} {p.name}"), None)[1]   # mai nel Cestino vero di chi fa le prove (25/12/2026: ci finiva una lettera finta ogni volta)
 
 
 # ------------------------------------------------------------------ una conversazione intera
@@ -262,6 +263,28 @@ for detto, voglio in ((AVVIO, "togli Note Verdolini"), ("Non voglio più che Sky
                       ("Quando accendo il computer è lento, che faccio?", ""), ("quando accendo il pc apri Spotify?", None), ("che tempo fa?", "")):
     t = A.pronta(detto)
     ver(voglio is None or (voglio in t if voglio else not t), f"la chiamata pronta: «{detto[:70]}» → {voglio or 'niente'}", t)
+
+# proprio quel programma: per spegnere Teams aveva spento Steam (25/12/2026)
+FINTE[:] = [{"nome": n, "comando": f"{n}.exe", "accesa": True, "tutti": False} for n in ("Steam", "OneDrive", "1Password")]
+for valore in ("togli Teams", "togli Word", "togli Google Drive"):
+    t = pc_strumenti.sistema("avvio", valore)["testo"]
+    ver(all(v["accesa"] for v in FINTE) and "Fatto" not in t, f"«{valore}»: non c'e', e non ne spegne un altro", t)
+
+# ------------------------------------------------------------------ due documenti in una richiesta restano due
+DUE = "Scrivimi in Word una lettera di sollecito per Mario Rossi e una per Anna Bianchi, mettile nei Documenti"
+prima = {x.name for x in DOC.glob("*.docx")}
+r, ricevute, letto = parla(DUE, [[("crea_file", {"formato": "word", "titolo": f"Sollecito {chi}", "sezioni": [{"titolo": "", "testo": f"Gentile {chi},\nle ricordo la fattura."}]}) for chi in ("Mario Rossi", "Anna Bianchi")], "Ho messo le due lettere nei Documenti."])
+nuovi = {x.name for x in DOC.glob("*.docx")} - prima
+ver(len(nuovi) == 2, "due lettere, due file: la seconda prendeva il posto della prima", (nuovi, ricevute, r))
+for n in nuovi:
+    (DOC / n).unlink()
+
+# ------------------------------------------------------------------ rifiutato non e' fatto
+PC.risponde = {"schermo_scrivi_testo": "NON CAMBIATO: nel testo non c'e' «Rossi». Non ho toccato niente."}
+PC.finestre = ["invitati.txt - Notepad"]
+r, ricevute, letto = parla("Nel blocco note aperto metti Russo al posto di Rossi", [[("pc_scrivi_testo", {"finestra": "invitati.txt - Notepad", "al_posto_di": "Rossi", "testo": "Russo"})], "Fatto: adesso è Russo dappertutto.", "Fatto: adesso è Russo dappertutto."])
+ver(not r.startswith("Fatto") and not ricevute, "la parola non c'era: «Fatto» non passa", (r, ricevute))
+PC.finestre, PC.risponde = [], {}
 
 # ------------------------------------------------------------------ una parola cambiata nel testo aperto
 INVITATI = "Nel blocco note ho aperto la lista degli invitati: metti Russo al posto di Rossi dappertutto e salva."

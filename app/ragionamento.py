@@ -359,7 +359,9 @@ _RE_FALLITO = re.compile(
     r"Espressione non valida|Luogo non trovato|Simbolo non trovato|NON ESEGUITO|"
     # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
-    r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|NON SCRITTO|NON CERCATO|NON HO CHIUSO NIENTE|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
+    # Col nome del computer davanti («PC1: NON FATTO: fra i programmi che partono da soli non c'e' «Teams»») passava per riuscito, e «Fatto» pure (25/12/2026).
+    r"[^\n:]{1,40}: (?:NON (?:FATTO|CAMBIATO|SCRITTO|RIUSCIT[OAIE]|MANDATO|STAMPATO)|Niente di fatto|Errore)\b|"
+    r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|NON SCRITTO|NON CERCATO|NON HO CHIUSO NIENTE|NON CAMBIATO|NON DISEGNATO|NON CONFERMATO|NON RIFATT[OA]|NON RIUSCIT[OAIE]|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
     # Il PC non si puo' usare (collegamento_pc, ai_router._pc_scelto), anche con un nome di piu' parole («PC ufficio»).
@@ -376,7 +378,7 @@ _RE_FALLITO_DENTRO = re.compile(r"\b(traceback|exception|timed out|http (?:4|5)\
 # promemoria» o «La memoria e' piena» sono azioni non fatte, non risposte (21/12/2026).
 _SOLO_INFORMATIVI = {"piano", "elenca_promemoria", "elenca_informazioni_salvate", "lavori_in_sottofondo", "data_ora"}
 # Un controllo di Jack che dice gia' lui che cosa fare («quelli che mancano chiediglieli»): la guida qui sotto, col suo «non arrenderti», lo spingerebbe da un'altra parte.
-_DICE_CHE_FARE = re.compile(r"\s*NON (?:SCRITTO|CERCATO|PREMUTO|FATTO|RIFATT[OA]|CLICCATO|CONFERMATO|MANDATO|DISEGNATO)\b")
+_DICE_CHE_FARE = re.compile(r"\s*NON (?:SCRITTO|CAMBIATO|CERCATO|PREMUTO|FATTO|RIFATT[OA]|CLICCATO|CONFERMATO|MANDATO|DISEGNATO)\b")
 
 
 def dice_che_fare(risultato) -> bool:

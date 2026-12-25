@@ -4760,7 +4760,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     _cervello_grande(stato)
     if vecchio := _troppo_vecchio(pc):
         return vecchio + " Intanto prova con pc_comando."
-    a = da_un_file.al_posto_giusto({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [])}, estranei.chiesto(stato))
+    a = da_un_file.al_posto_giusto(programmi.dati_puliti({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [], {})}), estranei.chiesto(stato))
     a["azione"] = azione = str(a.get("azione") or "").strip().lower().replace(" ", "_")
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") else "pc_file_cambia"
@@ -4785,7 +4785,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         if azione == "scrivi" and (li := non_chiesto.al_suo_posto(a, chiesto)):   # «salvala sul desktop», e lo scriveva in una cartella sua
             a["file"] = [li]
             a.pop("cartella", None)
-        if azione == "scrivi" and str(a.get("in_fondo")).lower() not in ("true", "si", "sì", "1"):
+        if azione == "scrivi" and str(a.get("in_fondo")).lower() not in ("true", "si", "sì", "1") and not lavoro_pc.da_aggiungere(chiesto):
             quale = a["file"] if isinstance(a.get("file"), str) else next((str(x) for x in a.get("file") or []), "")
             if no := nella_cartella.non_e_un_testo(quale, a.get("testo")):
                 return no
@@ -4848,6 +4848,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     if azione in ("converti", "unisci") and int(esito.get("quanti") or 0):
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
+    if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
+        stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if int(esito.get("quanti") or 0) or azione == "annulla":
         _ricevuta(stato, _ricevuta_dei_file(azione, esito) + f" ({pc['nome']})", visto=not esito.get("no"))
     return f"{pc['nome']}: {esito.get('testo')}"
@@ -4862,10 +4864,10 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes) -> s
     if isinstance(pc, str) or _troppo_vecchio(pc):
         return ""
     modo, utente = stato.get("modo") or permessi_code.PREDEFINITO, stato["username"]
-    nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo])
     messi, suo = stato.setdefault("messi_sul_pc", {}), {**(stato["chi"].argomenti if stato.get("chi") else {})}
+    nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo], messi)
     a = {"azione": "scrivi", "file": [nome], "dati": base64.b64encode(dati).decode(), **suo}
-    if messi.get(nome.lower()):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
+    if messi.get(nome.lower()) and not nella_cartella.piu_d_uno(chiesto):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
         a.update(file=[messi[nome.lower()]], sostituisci=True)
         posti = [""]
     else:
@@ -5707,7 +5709,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
         argomenti = elenco_visto.dove_scrivere(stato, nome, argomenti)
-    if gia := elenco_visto.gia_li(stato, nome, argomenti):
+    if gia := elenco_visto.gia_li(stato, nome, argomenti) or elenco_visto.si_perde(stato, nome, argomenti):
         return gia
     if no := non_chiesto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole Photoshop, che qui non c'e': non se ne prova un altro
         return no
@@ -5744,7 +5746,13 @@ async def _parole_aperte(stato: dict, pc: dict, argomenti: dict) -> str:
     no, permesso = await permessi_pc.prima(stato, pc, nome, argomenti, _autorizza, stato["pc_adesso"], False, "", False)
     if no:
         return no
-    a = {k: argomenti[k] for k in ("al_posto_di", "testo", "finestra", "salva", "spiegazione") if argomenti.get(k)}
+    nuova = strumento_giusto.parola_nuova(argomenti)
+    if not (nuova or "").strip() and not pronti_file.vuole_togliere(chiesto):
+        return (f"NON CAMBIATO: in «testo» manca la parola nuova, e cosi' «{str(argomenti['al_posto_di'])[:60]}» sparirebbe da tutto il testo. Rifai la stessa chiamata con in «testo» la parola "
+                "che l'utente vuole al suo posto.")
+    if no := pronti_file.solo_li(stato, chiesto, argomenti["al_posto_di"]):
+        return no
+    a = {"testo": nuova or "", **{k: argomenti[k] for k in ("al_posto_di", "finestra", "salva", "spiegazione") if argomenti.get(k)}}
     a |= {k: v for k, v in (("comando_ok", bool(permesso)), ("cartella", lavoro_pc.cartella_chiesta(chiesto)), ("sostituiscilo", lavoro_pc.da_sostituire(chiesto))) if v}
     if not a.get("salva") and pronti_file.VUOLE_SALVARE.search(chiesto):
         a["salva"] = True
@@ -5806,7 +5814,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     a = {k: v for k, v in argomenti.items() if k in ("x", "y", "tasto", "doppio", "testo", "invio", "tasti", "direzione",
                                                      "quantita", "cerca", "numero", "nome", "cosa", "spiegazione",
                                                      "porta_davanti", "profilo", "browser", "sostituisci", "punti",
-                                                     "dettaglio", "schermo", "zona", "mi_aspetto", "serie", "sparisce", "secondi", "affianca", "metti", "acceso", "voce")}
+                                                     "dettaglio", "schermo", "zona", "mi_aspetto", "serie", "sparisce", "secondi", "affianca", "metti", "acceso", "voce", "in_cima")}
     if permesso:
         a["comando_ok"] = True  # l'utente ha gia' detto di si' a questo gesto: il PC non si ferma a richiederlo
     if nome in ("pc_scrivi_testo", "pc_clicca_elemento", "pc_premi_tasti") and (dove := lavoro_pc.cartella_chiesta(estranei.chiesto(stato))):

@@ -194,8 +194,8 @@ def _righe(prima: str, dopo: str) -> str:
 def cambia(a: dict) -> str:
     """«al_posto_di»: la parola o la frase di adesso; «testo»: quella nuova (vuota = si toglie); «finestra»: il titolo, se non e' gia' davanti; «salva»: alla fine salva."""
     from . import pc_schermo as S
-    cerca, nuovo = (" ".join(str(a.get(k) or "").split()).strip("«»“”\"") for k in ("al_posto_di", "testo"))
-    if not cerca:
+    cerca, nuovo = (" ".join(str("" if a.get(k) is None else a[k]).split()).strip("«»“”\"") for k in ("al_posto_di", "testo"))
+    if not cerca or a.get("testo") is None:   # senza la parola nuova quella vecchia sparirebbe da tutto il testo: si toglie solo se «testo» c'e', ed e' vuoto
         raise S.ErroreSchermo("Di' in «al_posto_di» la parola da cambiare, e in «testo» quella nuova.")
     if a.get("finestra"):
         detto = S.finestre({"porta_davanti": str(a["finestra"]).lstrip("*•» ").strip()})

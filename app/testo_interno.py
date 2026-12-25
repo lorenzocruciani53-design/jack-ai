@@ -212,6 +212,11 @@ def del_tu(messages, testo: str, chiesto: str = "") -> str:
 _NOTA = re.compile(r"(?i)^\W*(?:controllo automatico|[\w' ]{0,30}\(nota automatica)")
 
 
+def e_una_nota(testo) -> bool:
+    """L'ha scritto l'app, non l'utente: il quaderno, un problema da risolvere."""
+    return bool(_NOTA.match(testo)) if isinstance(testo, str) else False
+
+
 # «(Era scritto 19:15 invece che 18:30 come dicevi prima, ma il risultato è questo.)»: quella risposta l'ha fermata un controllo, e l'utente non l'ha mai vista (24/12/2026).
 _COME_PRIMA = (r"(?:come|che|di quanto|da quanto|quanto|rispetto a quanto) (?:(?:ti|vi|mi|le|gli) )?(?:dicevi|dicevo|diceva|avevi detto|(?:avevo|ho) (?:gi[aà] )?(?:detto|scritto|indicato|risposto|riportato)|"
                r"scritto|detto|indicato|riportato) (?:prima|in precedenza|precedentemente|poco fa)|(?:nella |la )?(?:mia )?risposta (?:precedente|di prima)|"

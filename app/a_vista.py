@@ -126,7 +126,9 @@ def _senza_titolo(scritte: list[tuple], titolo: str) -> list[tuple]:
         return scritte
     u, mezzo = max(9.0, sorted(s[4] for s in scritte)[len(scritte) // 2]), lambda s: s[2] + s[4] / 2
     barra = [mezzo(s) for s in scritte if mezzo(s) < 2.6 * u and any(p in netto(s[0]) and len(netto(s[0])) <= len(p) + 6 for p in pezzi)]
-    return [s for s in scritte if not any(abs(mezzo(s) - b) <= 0.7 * u for b in barra)]
+    # Il titolo, o la X e gli altri segni della finestra («nn OX a»); «Apri» e «Salva» accanto al titolo sono pulsanti veri.
+    suo = lambda t: not re.search(r"[^\W\d_]{3,}", str(t)) or any(p in netto(t) or netto(t) in p for p in pezzi)  # noqa: E731
+    return [s for s in scritte if not (suo(s[0]) and any(abs(mezzo(s) - b) <= 0.7 * u for b in barra))]
 
 
 def _rileggi_le_saltate(g, scritte: list[tuple], t: dict) -> None:

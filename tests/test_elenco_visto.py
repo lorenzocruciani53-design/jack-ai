@@ -307,7 +307,8 @@ for chiesto in ("Aggiungi uova alla lista che ho aperto nel blocco note", "nella
                 "aggiungi uova e, prima di chiudere, salva", "add eggs and after that save"):
     ver(in_coda(chiesto) == {"testo": "uova", "numero": 1, "nome": "Editor di testo"}, f"«{chiesto}»: nel testo aperto, che va in fondo", in_coda(chiesto))
 for chiesto in ("aggiungi uova in cima alla lista", "aggiungi uova qui", "aggiungi uova dopo latte", "add eggs here", "aggiungi uova sotto a pane", "scrivi uova", "cosa c'è nella lista?"):
-    ver(in_coda(chiesto) == {"testo": "uova"}, f"«{chiesto}»: il posto lo sceglie lui, o l'AI", in_coda(chiesto))
+    r = in_coda(chiesto)
+    ver(r == {"testo": "uova"} or "in cima" in chiesto and r == {"testo": "uova", "numero": 1, "nome": "Editor di testo", "in_cima": True}, f"«{chiesto}»: il posto lo sceglie lui, o l'AI (in cima ci pensa il PC)", r)
 ver(in_coda("aggiungi uova", t=LISTA.replace(" (contiene «pane latte»)", "")) == {"testo": "uova"} and in_coda("aggiungi uova", t=PIENA) == {"testo": "uova"}, "un foglio vuoto, o piu' campi: com'era")
 ver(in_coda("aggiungi uova e burro", testo_scritto="uova") == {"testo": "uova"} and in_coda("aggiungi uova", {"testo": "uova", "sostituisci": True}) == {"testo": "uova", "sostituisci": True}, "se ha gia' cominciato a scrivere va avanti da li'")
 ver(in_coda("aggiungi uova", t=LISTA.replace("Editor di testo", "(senza nome)")).get("numero") == 1, "un testo senza nome si trova col numero", in_coda("aggiungi uova", t=LISTA.replace("Editor di testo", "(senza nome)")))

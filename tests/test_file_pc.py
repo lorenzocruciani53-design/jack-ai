@@ -337,6 +337,17 @@ if F.WINDOWS:
     cestino.clear()
     r = fai(azione="cestina", file=["doppioni"], cartella="Immagini/Nuvola", doppioni=True)
     ver(r["ok"] and not cestino and "OneDrive" in r["testo"], "i file che stanno solo su OneDrive: dice che non li ha confrontati", (r, cestino))
+# i dati di una chiamata, scritti come capita (25/12/2026): con un numero al posto di un nome cadeva tutto, e un elenco finiva nel file come «['pane', 'latte']»
+for testo, voluto in ((["pane", "latte"], "pane\nlatte"), ({"1": "pane", "2": "latte"}, "pane\nlatte"), ({"Nome": "Anna", "Tel": 333}, "Nome: Anna\nTel: 333"), ([["pane"], ["latte", 2]], "pane\nlatte\n2")):
+    r = fai(azione="scrivi", file=["lista strana.txt"], cartella="Documenti", testo=testo)
+    ver(r["ok"] and (DOC / "lista strana.txt").read_text("utf-8").splitlines() == voluto.splitlines(), f"il testo {testo} sono righe", r)
+    (DOC / "lista strana.txt").unlink(missing_ok=True)
+for azione in ("cestina", "ripristina", "sposta", "copia", "rinomina", "leggi", "scrivi", "cambia_testo", "comprimi"):
+    for strano in (5, True, {"nome": 7}, [None], [[]], [{"a": 1}]):
+        r = fai(azione=azione, file=strano, testo="x", cerca="y", nomi=5, **{"in": 9})
+        if "ok" not in r or r["ok"] and azione not in ("ripristina", "scrivi", "annulla"):
+            ver(False, f"{azione} con «file»: {strano} risponde senza cadere", r)
+ver(True, "un numero, un vero/falso o un elenco vuoto al posto del nome: risponde, non cade")
 import shutil  # noqa: E402
 shutil.rmtree(BASE, ignore_errors=True)
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")

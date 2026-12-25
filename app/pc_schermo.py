@@ -1416,11 +1416,13 @@ def scrivi_testo(a: dict) -> str:
         return fatto + "." + _dopo(2.0)
     if testo and not campo and WINDOWS and not mac.altrove() and tastiera.vera(pg) and (nel_nome := finestra_file.col_cursore(davanti)):
         testo, dove = _percorso_vero(testo, a)   # la finestra «Salva con nome» si apre col cursore gia' li'
-    if testo and not sostituisci and (nel_nome or pc_guardia.da_capo(davanti)):  # nel nome del file ce n'e' gia' uno proposto
+    if testo and not sostituisci and (nel_nome or pc_guardia.da_capo(davanti) or campo and not _a_meta(davanti, testo) and parole_pc.di_ricerca(str(campo.get("n") or ""))):
+        # nel nome del file ce n'e' gia' uno proposto; nella barra degli indirizzi c'e' la pagina di adesso: «repubblica.it» ci finiva attaccato in fondo (25/12/2026)
         sostituisci, a = True, {**a, "sostituisci": True}
-    seguito, _INTERROTTO["adesso"] = _INTERROTTO["adesso"], False   # il resto di una scritta fermata a meta' va attaccato
+    seguito = _a_meta(davanti, testo)   # il resto di una scritta fermata a meta' va attaccato
+    _INTERROTTO.pop(insieme.chat_adesso() or "", None)
     if testo and campo and not sostituisci and _pieno(campo) and (tastiera.vera(pg) or mac.altrove()) and not pc_guardia.in_un_terminale(davanti):
-        testo = _si_aggiunge(pg, campo, testo, seguito, pc_pagina.e_una_mail(campo.get("n"), *pc_guardia.finestra(davanti)))
+        testo = _si_aggiunge(pg, campo, testo, seguito, pc_pagina.e_una_mail(campo.get("n"), *pc_guardia.finestra(davanti)), bool(a.get("in_cima")))
     pc_guardia.scrivi(davanti, testo, a)
     gia_uguale = invio and testo.rstrip().endswith("=") and _calcolatrice(davanti)
     if gia_uguale:  # l'«=» ha gia' fatto il conto: con l'Invio lo rifa' sul risultato (347*28= e Invio dava 272.048)
@@ -1454,11 +1456,13 @@ def scrivi_testo(a: dict) -> str:
                 if mano.toccato():  # ha preso il mouse o la tastiera mentre scrivevo
                     mano.aspetta()
                     mano.mio()
-                    _INTERROTTO["adesso"] = i + pezzo < len(testo)
+                    if i + pezzo < len(testo):
+                        _INTERROTTO[insieme.chat_adesso() or ""] = (davanti, testo[i + pezzo:])
                     return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + pezzo]}». "
                             "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
                 if posto.altra_finestra(davanti):  # comparsa da sola: il resto finirebbe li' dentro
-                    _INTERROTTO["adesso"] = i + pezzo < len(testo)
+                    if i + pezzo < len(testo):
+                        _INTERROTTO[insieme.chat_adesso() or ""] = (davanti, testo[i + pezzo:])
                     return (f"PAUSA: mentre scrivevi e' comparsa davanti un'altra finestra. Hai scritto solo «{testo[:i + pezzo]}». "
                             "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
         else:  # piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
@@ -1480,17 +1484,27 @@ def scrivi_testo(a: dict) -> str:
     return esito + (_nel_campo(campo or visto, testo, sostituisci) if (campo or visto) and testo and not invio else "")
 
 
-_INTERROTTO = {"adesso": False}
+_INTERROTTO: dict[str, tuple] = {}   # per chat: (la finestra dove una scritta si e' fermata a meta', che cosa mancava). Era un si' o no per tutte, e la riga di un'altra chat finiva attaccata (25/12/2026)
+
+
+def _a_meta(davanti, testo) -> bool:
+    """Questo e' il resto di quello che si era fermato a meta'? Una riga nuova no: va a capo come sempre."""
+    dove, resto = _INTERROTTO.get(insieme.chat_adesso() or "") or (None, "")
+    uno, altro = ("".join(str(t).split()).lower() for t in (testo, resto))
+    return dove == davanti and bool(uno and altro) and (uno.startswith(altro[:12]) or altro.startswith(uno[:12]))
 
 
 def _pieno(campo: dict) -> bool:
     return campo["t"] in ("Edit", "Document") and not campo.get("img") and not campo.get("data") and bool(re.search(r"\w", str(campo.get("v") or "")))
 
 
-def _si_aggiunge(pg, campo: dict, testo: str, seguito: bool = False, posta: bool = True) -> str:
+def _si_aggiunge(pg, campo: dict, testo: str, seguito: bool = False, posta: bool = True, cima: bool = False) -> str:
     """In un campo che ha gia' qualcosa: porta il cursore in fondo (o in cima, se sotto c'e' solo la firma) e ritorna il testo staccato da quello che c'era."""
     from . import elementi
     c_e, (_x0, y0, _x1, y1) = elementi.testo_col_cursore(), campo.get("z") or (0, 0, 0, 0)
+    if cima and not seguito and (campo["t"] == "Document" or "\n" in (c_e or "").strip() or y1 - y0 > 45):   # «aggiungi un titolo alla lettera»
+        _in_fondo(pg, True)
+        return testo.rstrip("\r\n") + "\n"
     if c_e is not None and pc_pagina.sotto_c_e_la_firma(c_e, posta):
         _in_fondo(pg, True)
         return testo if c_e[:1] == "\n" else testo.rstrip() + "\n\n"
@@ -1622,7 +1636,7 @@ def _nel_campo(campo: dict, testo: str, al_posto: bool = False) -> str:
     if al_posto and voluto and len(ora) == 1 and solo(campo.get("v")) and solo(ora[0]["v"]) == solo(campo["v"]) + solo(testo):
         return f"\n(ATTENZIONE: in «{campo['n'][:40]}» c'e' ancora anche quello di prima: adesso contiene «{ora[0]['v'][:80]}». Va cancellato.)"
     if not al_posto and voluto and len(ora) == 1 and 0 < len(solo(campo.get("v"))) <= 40 and solo(ora[0]["v"]) == solo(campo["v"]) + solo(testo) and not re.match(r"[\s,;.:/-]", testo):
-        return f"\n(ATTENZIONE: in «{campo['n'][:40]}» c'era gia' «{str(campo['v'])[:60]}», e adesso c'e' scritto tutto attaccato «{ora[0]['v'][:80]}». Se volevi cambiarlo, riscrivilo con «sostituisci».)"
+        return f"\n(ATTENZIONE: in «{campo['n'][:40]}» c'era gia' «{str(campo['v'])[:60]}», e adesso c'e' scritto tutto attaccato «{ora[0]['v'][:80]}». Se non e' giusto, riscrivi con «sostituisci» TUTTO quello che il campo deve contenere: quello che c'era e quello nuovo.)"
     if not voluto or not ora or any(voluto in solo(e["v"]) or solo(e["v"]) in solo(testo) for e in ora):
         return ""
     if not al_posto and max(len(e["v"]) for e in ora) >= 290:   # di un testo lungo nell'elenco c'e' solo l'inizio: quello aggiunto sta in fondo

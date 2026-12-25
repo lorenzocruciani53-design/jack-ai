@@ -458,10 +458,38 @@ def avvio(P):
     r = _sistema(P, "avvio", f"metti {nome}")
     ver(r["ok"] and parte(), "e si riaccende", (breve(r), parte()))
     ver("NON FATTO" in str(_sistema(P, "avvio", "togli Programma Mai Visto")), "uno che non c'e' non passa per spento")
+    ver("NON FATTO" in str(r := _sistema(P, "avvio", "togli Notes Verdoline")) and parte(), "e un nome che gli somiglia soltanto non lo spegne", breve(r))
     if SU_WINDOWS:
         _riga("reg", "delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", nome, "/f")
     else:
         f.unlink(missing_ok=True)
+    # «Fai partire l'agenda quando accendo il computer»: fra quelli che partono da soli non c'e', e ci va la sua icona. A giudicare e' il posto dove la guarda il sistema.
+    nuovo = "Dictionary" if SU_MAC else "Agenda Prova Verdolini"
+    if SU_WINDOWS:
+        menu, solo = (Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs" / x for x in (f"{nuovo}.lnk", f"Startup/{nuovo}.lnk"))
+        _riga("powershell", "-NoProfile", "-Command", f"$l = (New-Object -ComObject WScript.Shell).CreateShortcut('{menu}'); $l.TargetPath = \"$env:windir\\notepad.exe\"; $l.Save()")
+
+        def aggiunto():
+            t = _riga("reg", "query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder", "/v", solo.name)
+            m = re.search(r"REG_BINARY\s+([0-9A-Fa-f]{2})", t)
+            return solo.is_file() and (not m or int(m[1], 16) % 2 == 0)
+    elif SU_MAC:
+        def aggiunto():
+            return nuovo in _riga("osascript", "-e", 'tell application "System Events" to get the name of every login item')
+    else:
+        menu, solo = (Path.home() / x / "agenda-prova-verdolini.desktop" for x in (".local/share/applications", ".config/autostart"))
+        menu.parent.mkdir(parents=True, exist_ok=True)
+        menu.write_text(f"[Desktop Entry]\nType=Application\nName={nuovo}\nExec=xterm\n", encoding="utf-8")
+
+        def aggiunto():
+            return solo.is_file() and not re.search(r"(?m)^(?:Hidden=true|X-GNOME-Autostart-enabled=false)", solo.read_text(encoding="utf-8"))
+    ver(not aggiunto(), "prima non parte da solo")
+    r = _sistema(P, "avvio", f"metti {nuovo}")
+    ver(r["ok"] and aggiunto() and nuovo in str(r), "«fai partire l'agenda all'accensione»: la aggiunge, con la sua icona", (breve(r), aggiunto()))
+    r = _sistema(P, "avvio", f"togli {nuovo}")
+    ver(r["ok"] and not aggiunto(), "e si toglie", (breve(r), aggiunto()))
+    if not SU_MAC:
+        menu.unlink(missing_ok=True), solo.unlink(missing_ok=True)
 
 
 def testo_aperto(P):

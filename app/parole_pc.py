@@ -210,6 +210,15 @@ NON_MESSAGGIO = re.compile(rf"(?i)^\W*(?:{CERCA}|{INDIRIZZO})")
 BARRA = re.compile(rf"(?i)^\W*(?:{CERCA})|barra degli indirizzi|barra di ricerca|address and search|address bar|adress-? ?(?:und|leiste|och)|barre d['’]adresse|barra de (?:direcciones|endereço)|"
                    r"barra d['’]adreces|pasek adresu|adres(?:balk|- en)|адресная строка|рядок адреси|адресна (?:лента|трака)|adres ve arama|bar[ăa] de adres|adresse- og|osoite- ja|adresní|panel s adresou|"
                    r"cím- és|γραμμή διευθύνσεων|adresna traka|naslovna vrstica|アドレス|地址和|網址|주소창|شريط العن|نوار نشانی|שורת|पता और|แถบที่อยู่|thanh địa chỉ|bilah (?:alamat|penelusuran)|bar alamat")
+_ALTRE_RICERCHE = re.compile(r"(?i)\bda (?:cercare|trovare)\b|\bcosa (?:cerchi|vuoi cercare|stai cercando)\b|\b(?:find what|search (?:text|terms?|for|box|field|string)|looking for)\b|"
+                             r"\bsuch(?:begriff|text|feld|wort)|\bà (?:rechercher|chercher)\b|\b(?:a|para) (?:buscar|localizar|procurar|pesquisar)\b")
+
+
+def di_ricerca(nome) -> bool:
+    """La barra degli indirizzi o una casella di ricerca, anche «Testo da cercare»: quello che si scrive prende il posto di quello di prima. (Dove si paga vale solo BARRA: li' il dubbio e' un no.)"""
+    return bool(BARRA.search(str(nome or "")) or _ALTRE_RICERCHE.search(str(nome or "")))
+
+
 # La casella dove si scrive il messaggio: cliccarla non manda niente.
 CASELLA = re.compile(rf"(?i)^\W*(?:scrivi un messaggio|digita un messaggio|type a message|write a message|messag|nachricht|(?:gib|schreib|verfass)\w* |écri|entrez|saisi|escrib|escrev|digite|mensa|"
                      rf"typ(?:e|en)? een|bericht|skriv|napisz|wpisz|wiadomo|введите|напиши|сообщен|напишіть|введіть|повідомл|mesaj|bir mesaj|kirjoita|napište|napíšte|zpráv|írj|üzenet|scrie|"

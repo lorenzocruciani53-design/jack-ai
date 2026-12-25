@@ -1968,13 +1968,17 @@ def _scrivi(m: dict, a: dict) -> dict:
             return {"note": [f"il campo ora contiene «{messo}»" + (f" ({detto})" if detto else "")] if messo else [], "niente": "" if messo else
                     "il campo non ha preso quel valore (forse e' fuori dai limiti permessi)"}
         prima, sopra = str(campo.get("v") or ""), False
-        if a.get("sostituisci"):
+        # Una ricerca nuova non e' il seguito di quella di prima.
+        al_posto = a.get("sostituisci") or e and testo and campo.get("t") != "area di testo" and parole_pc.di_ricerca(str(campo.get("n") or ""))
+        if al_posto:
             _js(m, chiama("seleziona"), 10, dove)
             if not testo:
                 _tasto(m, "canc", sessione)
         elif e and prima:
             riquadro, nome_suo, vista = campo.get("t") == "area di testo", str(campo.get("n") or ""), m.get("vista") or {}
-            if sopra := riquadro and pc_pagina.sotto_c_e_la_firma(prima, pc_pagina.e_una_mail(nome_suo, vista.get("url"), vista.get("titolo"))):
+            if a.get("in_cima") and riquadro:   # «aggiungi un titolo»
+                testo, sopra = testo.rstrip("\r\n") + "\n", True
+            elif sopra := riquadro and pc_pagina.sotto_c_e_la_firma(prima, pc_pagina.e_una_mail(nome_suo, vista.get("url"), vista.get("titolo"))):
                 testo = testo if prima[:1] in "\r\n" else testo.rstrip() + "\n\n"
             else:
                 testo = pc_pagina.staccato(testo, str(campo.get("coda") or ""), riquadro and not parole_pc.MESSAGGIO.search(nome_suo))
@@ -1984,7 +1988,7 @@ def _scrivi(m: dict, a: dict) -> dict:
             _cdp("Input.insertText", {"text": testo}, sessione)
         dopo, _s = nel_campo()
         voluto, ora = piano(testo), piano(dopo.get("v"))
-        if testo and dopo.get("c") and voluto[:60] not in ora and ora == piano("" if a.get("sostituisci") else prima):
+        if testo and dopo.get("c") and voluto[:60] not in ora and ora == piano("" if al_posto else prima):
             # Certi campi ascoltano solo la tastiera: si riprova battendo un tasto alla volta.
             for c in testo[:300]:
                 _tasto(m, "invio" if c == "\n" else c, sessione) if pc_pagina.tasto(c) else _cdp("Input.insertText", {"text": c}, sessione)
@@ -1999,7 +2003,7 @@ def _scrivi(m: dict, a: dict) -> dict:
             else:
                 note.append(f"il campo contiene «{pieno[:80]}»" if pieno else "il campo e' vuoto")
                 if sopra:
-                    note.append("l'ho scritto in cima: sotto c'erano gia' la firma o il messaggio a cui si risponde, e sono rimasti")
+                    note.append("l'ho scritto in cima, e il resto e' rimasto sotto" if a.get("in_cima") else "l'ho scritto in cima: sotto c'erano gia' la firma o il messaggio a cui si risponde, e sono rimasti")
             if dopo.get("errore") and not a.get("invio"):
                 note.append(f"il campo dice «{dopo['errore']}»")
         if a.get("invio"):
