@@ -28,7 +28,7 @@ def pdf(b):
 
 for frase, atteso in (("Preparami in PDF una guida per il cliente sulla caldaia", "pdf"), ("Scrivimi in Word un contratto d'appalto", "word"), ("Fammi un Excel con le spese", "excel"),
                       ("fai il regolamento in pdf", "pdf"), ("Mi serve una lettera di diffida, in formato Word", "word"),
-                      ("Riassumi questo PDF", ""), ("Come si fa un PDF?", ""), ("Scrivimi la formula di Excel per sommare", ""), ("Fammi un riassunto del PDF", ""), ("Scrivi una lettera al sindaco", ""),
+                      ("Lettera in Word ai clienti con i documenti da portare", "word"), ("Verbale di assemblea in Word: 31 presenti", "word"), ("Riassumi questo PDF", ""), ("Come si fa un PDF?", ""), ("Scrivimi la formula di Excel per sommare", ""), ("Fammi un riassunto del PDF", ""), ("Scrivi una lettera al sindaco", ""),
                       ("Traduci il file word in inglese", ""), ("Apri Word e scrivi una lettera", ""), ("Fammelo in Word e in PDF", ""), (None, "")):
     ver(F.formato_chiesto(frase) == atteso, f"{frase!r} -> {atteso or 'niente'}", F.formato_chiesto(frase))
 
@@ -47,6 +47,15 @@ LETTERA = "Certo, ecco la lettera.\n\n```\nSpett.le Verdolini Srl\n\nOggetto: so
 r = F.dal_testo("Scrivimi in Word una lettera di sollecito", LETTERA)
 testo = "\n".join(p.text for p in docx.Document(io.BytesIO(r[1])).paragraphs) if r else ""
 ver("Verdolini" in testo and "Distinti saluti" in testo and "Copiala" not in testo and "```" not in testo, "la lettera nel riquadro diventa un Word", testo[:300])
+ver(testo.strip().startswith("Spett.le"), "in cima c'e' il destinatario, non «Lettera»", testo[:80])
+r = F.dal_testo("Lettera in Word ai clienti con i documenti", "Creo il file Word con la lettera.\n\nScrivi la lettera in Word?\n\n## Oggetto: documenti per la dichiarazione\n\nGentile Cliente,\n\n" + "porti la Certificazione Unica e le spese mediche. " * 10 + "\n\nCordiali saluti")
+testo = "\n".join(p.text for p in docx.Document(io.BytesIO(r[1])).paragraphs) if r else ""
+ver(testo.strip().startswith("Oggetto") and "Creo il file" not in testo and "Scrivi la lettera" not in testo, "quello che dice prima del titolo resta fuori", testo[:200])
+
+CONTRATTO = "Ho scritto il contratto.\n\n- Importo: 18.500 €\n- Inizio: 1 marzo\n\nQui sotto trovi il testo completo.\n\nCONTRATTO D'APPALTO PER IL RIFACIMENTO DEL TETTO\n\nTra Rossi e Verdolini.\n\n" + "Le parti convengono quanto segue, per ogni lavoro. " * 12
+r = F.dal_testo("Scrivimi in Word un contratto d'appalto", CONTRATTO)
+testo = "\n".join(p.text for p in docx.Document(io.BytesIO(r[1])).paragraphs) if r else ""
+ver(testo.strip().startswith("CONTRATTO D'APPALTO") and "Qui sotto" not in testo, "il contratto comincia dal contratto", testo[:200])
 
 TAB = "Ecco il computo:\n\n| Voce | Quantità | Prezzo | Totale |\n|---|---|---|---|\n| Massetto | 120 | 28,00 | 3.360,00 |\n| Piastrelle | 80 | 45,00 | 3.600,00 |\n| **Totale** | | | **6.960,00** |\n\nVuoi l'IVA?"
 r = F.dal_testo("Fai un Excel con il computo", TAB)
@@ -55,7 +64,10 @@ ver(3360 in celle and 6960 in celle and "Totale" in celle, "la tabella diventa u
 r = F.dal_testo("Fammi in PDF il listino", TAB.replace("Ecco il computo:", "Ecco il listino:"))
 ver(r and "Massetto" in pdf(r[1]) and "|" not in pdf(r[1]), "una tabella sola va anche nel PDF", r and pdf(r[1]))
 
-for chiesto, risposta, cosa in (("Fammi un contratto in Word", "Per chi è il contratto, e di quanto?", "una domanda non diventa un file"),
+PARLA = "Non ti scrivo io la lettera, ma ti preparo il documento Word.\n\n## Cosa fare\n\n1. Conferma che vuoi che generi il file Word.\n2. Scarica il file.\n\n" + "La scadenza è vicina, manda tutto per tempo. " * 15
+ver(F.ne_parla_e_basta("Lettera in Word ai clienti", PARLA) and not F.ne_parla_e_basta("Lettera in Word ai clienti", LETTERA) and not F.ne_parla_e_basta("Che lettera serve?", PARLA), "riconosce chi racconta il documento e non lo scrive")
+for chiesto, risposta, cosa in (("Lettera in Word ai clienti", PARLA, "e non ne fa un file"),
+                                ("Fammi un contratto in Word", "Per chi è il contratto, e di quanto?", "una domanda non diventa un file"),
                                 ("Fammi un Excel con le spese", GUIDA, "senza tabella niente Excel"),
                                 ("Fammi una guida in PDF", "Non posso creare il PDF: riprova più tardi.", "un rifiuto non diventa un file"),
                                 ("Scrivi una lettera", LETTERA, "chi non chiede un file non lo riceve"),

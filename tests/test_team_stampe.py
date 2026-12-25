@@ -128,6 +128,15 @@ ver(link and link[1] in P.pronta("mi dai il pdf del preventivo di Verdolini?", "
 for frase in ("Fammi il PDF del rapportino di Bianchi", "Scrivi un modello di rapportino in PDF", "Come si stampa il registro HACCP?", "Preparami in PDF una guida per la caldaia", "Fammi il preventivo per Verdolini, 3 filtri a 40 €, in PDF",
               "Che turni ci sono domani?", "Fammi un rapportino vuoto in PDF", "Manda il rapportino di Verdolini per mail in pdf"):
     ver(P.pronta(frase, "capo") == "", f"ci pensa Jack: {frase}", P.pronta(frase, "capo"))
+ver("Rossi Impianti srl" in J.per_jack("capo") and "P.IVA 01234567897" in J.per_jack("capo") and "IBAN" not in P.chi_siamo(t), "Jack sa i dati dell'azienda da mettere nei contratti")
+turno = {"azione": "aggiungi", "modulo": "turni", "scheda": "turni", "valori": {"persona": "capo"}}
+ver(P.non_chiesto("team_schede", turno, "Fammi in PDF un manuale di pulizia con i turni di ogni giorno"), "un manuale coi turni non scrive un turno vero")
+ver(not P.non_chiesto("team_schede", turno, "Segna il turno di Piero domani e fammi il PDF"), "se lo chiede si scrive")
+ver(not P.non_chiesto("team_schede", turno, "Metti Piero di turno sabato"), "senza documento si scrive come sempre")
+dic = {"azione": "aggiungi", "modulo": "certificati", "valori": {"tipo": "Dichiarazione di conformità", "rilasciato": "2026-12-20"}}
+ver(not P.non_chiesto("team_schede", dic, "Preparami la dichiarazione di conformità di Verdolini in PDF") and "rilasciato" not in dic["valori"], "la data che nessuno ha detto resta in bianco")
+dic["valori"]["rilasciato"] = "2026-12-25"
+ver(not P.non_chiesto("team_schede", dic, "Prepara la dichiarazione di Verdolini con la data di oggi") and dic["valori"]["rilasciato"] == "2026-12-25", "quella che ha detto resta")
 ver(P.pronta("Stampami il rapportino di Verdolini", "nessuno") == "", "chi non e' in un Team non riceve niente")
 
 print(conti)

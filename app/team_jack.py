@@ -13,7 +13,7 @@ import re
 import unicodedata
 from datetime import date
 
-from . import team, team_accanto, team_catalogo, team_chat, team_consigli, team_fatture, team_schede
+from . import team, team_accanto, team_catalogo, team_chat, team_consigli, team_fatture, team_schede, team_stampe
 
 STRUMENTI = [
     {"type": "function", "function": {
@@ -126,6 +126,8 @@ def per_jack(username: str) -> str:
     if not testo:
         return ""
     t = team.di(username)
+    if azienda := team_stampe.chi_siamo(t):   # il contratto usciva con «[nome della ditta]», e la ditta era scritta qui
+        testo += f"L'azienda, da scrivere al suo posto in contratti, lettere e documenti (mai «[nome della ditta]»): {azienda}.\n"
     schede = []
     for m in t["moduli"]:
         if m not in team_catalogo.MODULI or team.livello(t, username, m) == "niente":

@@ -86,7 +86,7 @@ _DI_FUORI = re.compile(r"\bvol[oi]\b|\btren[oi]\b|\baere[oi]\b|\btraghett|\bcons
 # «Come va l'azienda?», «cosa devo fare oggi?»: uno sguardo a tutto quello che ha una data, ai soldi e alle scorte.
 _INSIEME = re.compile(r"\bcome (?:va|vanno|sta andando) (?:l'azienda|la ditta|il negozio|il lavoro|il locale|gli affari|le cose (?:in|al|nel))|\bil punto\b.*\b(?:settimana|giornata|situazione|mese|azienda|oggi)|\bcosa (?:devo|dobbiamo|c'e da) fare (?:oggi|domani|questa settimana)|"
                       r"\bche scadenze\b|\bcosa scade\b|\b(?:le|nostre|mie|prossime) scadenze\b|\briassunto (?:della settimana|della giornata|dell'azienda)|\bcome siamo messi\s*(?:\?|$)")
-_TESTO_DA_FARE = re.compile(r"\b(?:prepara|scrivi|fai|fammi|rispondi)\w*\b.{0,30}\b(?:contratt|lettera|recension|messaggi|post|testo|mail|modell)")
+_TESTO_DA_FARE = re.compile(r"\b(?:prepara|scrivi|fai|fammi|rispondi)\w*\b.{0,30}\b(?:contratt|lettera|recension|messaggi|post|testo|mail|modell|guida|manuale|regolament|verbal|diffid|informativ|procedur)")
 # «Che differenza c'e'», «ogni quanto si cambiano in genere»: vuole sapere una cosa del mestiere, non che cosa c'e' nelle schede.
 _SAPERE = re.compile(r"che differenza|differenza (?:c'e|tra|fra)|\bcos'e\b|\bche cos'e\b|\bcosa (?:vuol dire|significa)|\bche vuol dire|\bin genere\b|\bdi solito\b|\bper legge\b|\bobbligator|\bse (?:installo|compro|rifaccio|voglio|un|una|il|la|lo)\b|"
                      r"\bche (?:documento|patentino|pratica|permesso|dati|tassello)\b|\bposso applicare\b|\bcome si (?!chiama)|\bquanti giorni (?:ha|spettano)|\bentro (?:quando|quanti|quanto)\b|\bogni quant[io] (?:ann|mes|si|va)|"

@@ -139,6 +139,13 @@ def _posto(a: dict) -> str:
     return ", ".join(x for x in (a.get("indirizzo"), comune) if x)
 
 
+def chi_siamo(t: dict | None) -> str:
+    """I dati dell'azienda che stanno su ogni sua carta, in una riga. Le coordinate bancarie no: quelle le mette il programma nei preventivi."""
+    a = _azienda(t or {})
+    voci = (a.get("ragione_sociale"), _posto(a), a.get("piva") and f"P.IVA {a['piva']}", a.get("telefono") and f"tel. {a['telefono']}", a.get("email"), a.get("pec") and f"PEC {a['pec']}")
+    return ", ".join(str(v) for v in voci if v)
+
+
 def _testata(f: Foglio, t: dict, titolo: str, sotto: str = ""):
     a, alto = _azienda(t), f.y
     immagine = team.logo(t)
@@ -395,3 +402,21 @@ def _coi_link(voci: list[tuple[str, str]]) -> str:
     if len(link) == 1:
         return f"È pronto, coi dati di adesso.\n\n{link[0]}"
     return "Ce ne sono più di uno, dal più recente:\n\n" + "\n".join(f"- {x}" for x in link) if link else ""
+
+
+_SEGNALO = re.compile(r"\b(?:segn\w+|aggiung\w+|registr(?:a|ami|alo|ala|are)|inserisc\w+|mett\w+|salva\w*|annota\w*|aggiorna\w*|cambia\w*|modifica\w*|archivia\w*)\b")
+_UN_GIORNO = re.compile(r"\d|\b(?:oggi|ieri|stamattina|domani|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)\b")
+
+
+def non_chiesto(nome: str, a: dict, chiesto) -> str:
+    """«Fammi in PDF un manuale di pulizia coi turni»: il manuale si', ma un turno vero scritto nella scheda dei turni no (25/12/2026).
+    E la data di una dichiarazione che nessuno ha detto non si mette: e' un foglio che si firma. "" = va bene."""
+    from . import file_promesso, team_accanto
+    if nome != "team_schede" or a.get("azione") not in ("aggiungi", "modifica") or not isinstance(chiesto, str):
+        return ""
+    piatta, modulo = team_accanto.piatto(chiesto), str(a.get("modulo") or "").split(".")[0]
+    if modulo == "certificati" and isinstance(a.get("valori"), dict) and not _UN_GIORNO.search(piatta):
+        a["valori"] = {k: v for k, v in a["valori"].items() if k not in ("rilasciato", "scade")}
+    if modulo not in _UNA_SOLA and file_promesso.formato_chiesto(chiesto) and not _SEGNALO.search(piatta):
+        return "Non ho scritto niente: ha chiesto un documento, non di segnare qualcosa nelle schede. Fai il documento con crea_file."
+    return ""

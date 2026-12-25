@@ -6644,7 +6644,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in team_jack.NOMI and username:
         stato["riservato"] = True
-        esito_azione = await asyncio.to_thread(team_jack.esegui, nome, argomenti, username)
+        esito_azione = team_stampe.non_chiesto(nome, argomenti, stato.get("chiesto")) or await asyncio.to_thread(team_jack.esegui, nome, argomenti, username)
         if team_jack.HA_SCRITTO.match(esito_azione):   # cercare e leggere non coprono «ho aggiunto il cliente» (25/12/2026)
             stato["scritto_team"] = True
         risposta(esito_azione)
@@ -7263,7 +7263,18 @@ async def _finale(stato: dict, msg: dict) -> dict:
                 _evento("testo", onesta)
             content = onesta
         # «Fammi una guida in PDF»: scritta tutta nella chat, e il file no. Lo fa il programma, con quelle parole (file_promesso.py).
-        if stato.get("normale") and not stato["media"] and not _voce_filtrata() and "/team/pdf/" not in content and (fatto := await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), content)):
+        senza_file = stato.get("normale") and not stato["media"] and not _voce_filtrata() and "/team/pdf/" not in content
+        if senza_file and file_promesso.ne_parla_e_basta(stato.get("chiesto"), content):
+            try:
+                data = await _chiama_con_riserve([*messages, {"role": "assistant", "content": content}, {"role": "user", "content": file_promesso.RISCRIVI}], stato["model"], tools=None)
+                scritto = senza_nomi_strumenti(data["choices"][0]["message"].get("content") or "")
+            except AIRouterError:
+                scritto = ""
+            if scritto and await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), scritto):
+                content = scritto
+                _evento("reset")
+                _evento("testo", content)
+        if senza_file and (fatto := await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), content)):
             tipo, dati, _, pulita = fatto
             stato["media"].append(await asyncio.to_thread(media.salva_media, stato.get("username") or "anonimo", tipo, dati))
             await _sul_suo_pc(stato, {}, tipo, dati)
