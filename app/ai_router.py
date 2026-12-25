@@ -36,6 +36,8 @@ from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
+from . import si_corregge  # «dal quattro al dieci, anzi no, all'undici»: vale l'ultima cosa che ha detto
+from . import medie  # la media, il piu' alto, «quante volte sopra 140», le battute di un copione: i conti li fa il codice
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
 from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
@@ -65,7 +67,6 @@ from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI r
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
 from . import detto_fatto, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
 from . import estranei  # pagine, mail e documenti sono informazioni, non ordini: quello che non ha chiesto l'utente non parte da solo
-from . import somme  # «quanto ho speso a novembre?»: le somme di una tabella le fa il codice
 from . import requisiti  # «servono 16 GB di RAM: ce li ho?»: il confronto lo fa il codice
 from . import sono_io  # chi e' entrato con la sola password da un dispositivo mai visto
 from . import gesti_delicati, permessi_pc  # terminali, programmi da avviare e pulsanti che pagano: prima il si' dell'utente, o mai
@@ -1756,13 +1757,14 @@ def _con_la_forma(messages: list[dict]) -> list[dict]:
 
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
+    corretto = "" if _DI_SERVIZIO.get() else si_corregge.dei_messaggi(messages)
     if tools and (lavoro := _LAVORO_PC.get()):
         # A tutte le AI, anche a quella a pagamento: qui strumenti e istruzioni restano uguali per tutto il lavoro, e sono un terzo di prima.
         messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"], lavoro.get("fogli"))
     elif tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
         messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get())
-    messages = _con_la_forma(messages)
+    messages = si_corregge.in_fondo(_con_la_forma(messages), corretto)
     try:
         return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
     except TempoScaduto:
@@ -5012,7 +5014,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         esito = await permessi_pc.comando(stato, _autorizza, dove, pc["id"], "comando_pc",
                                           {"comando": comando, "secondi": argomenti.get("secondi") or 60})
         if rischio == "lettura" and comandi_che_guardano.guarda(comando, True):   # e' partito senza chiedere: le chiavi degli altri programmi non si leggono
-            esito = comandi_che_guardano.senza_chiavi(esito)
+            esito = {**esito, **{k: comandi_che_guardano.senza_chiavi(esito[k]) for k in ("testo", "errore") if isinstance(esito.get(k), str)}}
     else:
         cosa = str(argomenti.get("cosa") or "").strip().lower().replace("à", "a").replace("'", "")
         valore = "" if argomenti.get("valore") is None else str(argomenti.get("valore")).strip()
@@ -5091,6 +5093,17 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
+def _da_scrivere(stato: dict, a: dict) -> tuple[dict, str, str]:
+    """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
+    note = ""
+    for passa in (da_non_scrivere.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento):
+        a, nota, no = passa(stato, a)
+        if no:
+            return a, "", no
+        note += nota
+    return a, note, ""
+
+
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", "sotto", *pronti_fogli.DATI)
 _FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]] + ["foglio"]
 FOGLI_SENZA_CHIEDERE = 40
@@ -5241,7 +5254,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "cambia_testo" and (no := cambi_di_parole.numeri(estranei.intera(stato), a)):
             return no
         if azione in ("scrivi", "cambia_testo"):
-            a, in_piu, no = da_non_scrivere.pulito(stato, a)
+            a, in_piu, no = _da_scrivere(stato, a)
             in_piu = da_dire + in_piu
             if no:
                 return no
@@ -5365,6 +5378,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if esito.get("dati"):
             dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
+            medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
             return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]})
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
@@ -5558,6 +5572,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
         pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), spazio)).replace(estranei.RICORDA, "").strip())
         quale_versione.segna(stato, str(d.get("dove") or ""), d.pop("parole", ""), d.get("quando"))
+        medie.segna(stato, estranei.chiesto(stato), d.pop("servono", []))
     no = [str(x)[:300] for x in esito.get("non_letti") or []]
     for pezzo in pezzi:
         dentro_i_documenti.segna(stato, pezzo)
@@ -5574,8 +5589,8 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insi
         dati = base64.b64decode(str(esito["dati"]))
         testo, nota = await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome)
         esito["parole"] = testo   # tutte, per confrontare le versioni (quale_versione.py)
-        if somme.vuole(chiesto):
-            conti = await argini.in_corsia("documenti", somme.nota, testo, dati, nome, chiesto)
+        if medie.servono_i_conti(chiesto):
+            conti, esito["servono"] = await argini.in_corsia("documenti", medie.tutti, testo, dati, nome, chiesto)
     except (attachments.AttachmentError, ValueError) as exc:
         return f"{dove}: {exc}. Aprilo con pc_apri («{dove}») e leggilo sullo schermo con pc_leggi_schermo."
     if not testo.strip():
@@ -5585,6 +5600,8 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insi
             com_e = await argini.in_corsia("documenti", foglio_excel.racconta, dati, nome)
             if cc := pronti_fogli.chiamate(chiesto, dove, com_e):
                 conti += "\n\n(Dall'app: questo foglio si cambia senza aprirlo e senza rifarlo, con una chiamata:\n" + "\n".join(f"- {c}" for c in cc) + "\n)"
+    if sua := da_non_scrivere.nota_per_se(testo, chiesto):   # «PER ME: … ma NON scriverlo nel foglio!!», e il foglio e' da appendere nell'androne (25/12/2026)
+        conti += "\n\n" + sua
     if insieme_agli_altri and not str(argomenti.get("cerca") or "").strip():
         return f"«{dove}»" + (f" [{nota}]" if nota else "") + "\n" + testo[:insieme_agli_altri].rstrip() + (
             "\n… (continua: per leggerlo tutto rifai «leggi» solo con questo file)" if len(testo) > insieme_agli_altri else "") + conti
@@ -7295,6 +7312,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome == dieta.ALTRI:  # chiede strumenti che a questo messaggio non erano arrivati: al passo dopo ci sono
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dieta.dai_altri(argomenti, stato["tools"])})
         return
+    if nome in stato["nomi_attivi"] and (no := si_corregge.fermo(stato, nome, argomenti, estranei.chiesto_da_lui(stato))):   # «dal quattro al dieci, anzi no, all'undici» (25/12/2026)
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
+        return
     if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and da_cercare.non_esce(
             argomenti.get("query") or argomenti.get("url"), stato.get("richiesta_intera") or stato.get("chiesto"), stato.get("privata")):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": conoscenti.NON_SI_CERCA})
@@ -7682,17 +7702,20 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "crea_presentazione" and (no := estranei.mai_chiesto(stato, non_chiesto.presentazione)):
         risposta(no)
     elif nome == "crea_presentazione":
+        argomenti, tolto, no = _da_scrivere(stato, argomenti)
+        if no:
+            return risposta(no)
         try:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
                                            argomenti.get("diapositive"), argomenti.get("sottotitolo", ""))
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", presentazioni.TIPO, dati))
-            risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, presentazioni.TIPO, dati, "a"))
+            risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, presentazioni.TIPO, dati, "a") + tolto)
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
     elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
-        argomenti, tolto, no = da_non_scrivere.pulito(stato, argomenti)
+        argomenti, tolto, no = _da_scrivere(stato, argomenti)
         if no:
             return risposta(no)
         argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel")

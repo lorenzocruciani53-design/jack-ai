@@ -351,6 +351,7 @@ FINTE[0]["accesa"] = True
 for detto in ("Eliminata la voce Note Verdolini: non si aprirà più all'avvio.", "Ho disattivato Note Verdolini dall'avvio automatico."):
     r, ricevute, letto = parla(AVVIO, [LEGGE, detto, detto])
     ver("togli Note Verdolini" in letto[-1] and len(letto) == 3 and "ho solo guardato. Sul computer non ho cambiato niente" in r, f"ha solo letto e dice «{detto[:32]}…»: rimandato una volta, poi l'utente lo sa", (r, letto[-1][-400:]))
+ver("Note Verdolini    REG_SZ" in letto[1], "quello che risponde un comando che guarda arriva all'AI (il 25/12/2026 si perdeva per strada)", letto[1][-600:])
 r, ricevute, letto = parla(AVVIO, [LEGGE, "Note Verdolini parte dal registro di sistema. Vuoi che lo tolga?", "Note Verdolini parte dal registro di sistema. Vuoi che lo tolga?"])
 ver("Attenzione" not in r, "chi racconta che cosa ha visto non ha detto una bugia", r)
 r, ricevute, letto = parla(AVVIO, [[("pc_comando", {"comando": 'reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "Note Verdolini" /f', "perche": "toglie"})], "Ho tolto Note Verdolini dall'avvio."])

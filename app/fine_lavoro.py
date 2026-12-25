@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, somme
+from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, medie, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -24,6 +24,7 @@ _SCRIVE = ("pc_scrivi_testo", "pc_browser_scrivi")
 _NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "SENZA EFFETTO")
 _AMMETTE = re.compile(r"(?i)\b(?:non|senza)\b[^.!?\n]{0,60}\b(?:premut|cliccat|registrat|salvat|inviat|mandat|confermat|complet|finit|riuscit|fatt[oa]|prenotat|andat|potut|posso|risult)")
 _NON_C_E = re.compile(r"(?i)\bnon\b[^.!?\n]{0,60}\b(?:trov|vist|vedo|compar|c'[eè]|risult|present|esist|legg|lett)|\bnessun")
+_NON_L_HA_FATTO = re.compile(r"(?i)\b(?:non|nessun\w*)\b[^.!?\n]{0,60}\b(?:riesc|riuscit|poss[oa]\b|si pu[oò]|potut|cambiat|toccat|fatt[oa]\b|trovat|c'[eè])|\b(?:can(?:no|')t|couldn't|didn't|unable|not able)\b")
 _CERCA = re.compile(r"(?i)^(?:cerca|trova|vai|filtra|search|find|go|filter|suchen|finden|buscar|rechercher|chercher|pesquisar)\b")   # se la ricerca si fa in un altro modo va bene uguale
 MASSIMO = 3   # quante volte si rimanda indietro in una richiesta
 # Il pulsante che manda via il lavoro: premuto due volte lo fa due volte.
@@ -533,7 +534,7 @@ def _mai_nato(stato: dict, risposta: str) -> str:
 
 def _a_mente(stato: dict, risposta: str) -> str:
     """«In tutto 341,35 €», e la somma fa 396,35."""
-    return per_codice.a_mente(stato, estranei.intera(stato), risposta) or quanto_in_tutto.non_torna(estranei.intera(stato), stato.get("prezzi_letti") or {}, risposta) or somme.a_mente(stato, estranei.chiesto(stato), risposta)
+    return per_codice.a_mente(stato, estranei.intera(stato), risposta) or medie.a_mente(stato, estranei.chiesto(stato), risposta) or quanto_in_tutto.non_torna(estranei.intera(stato), stato.get("prezzi_letti") or {}, risposta) or somme.a_mente(stato, estranei.chiesto(stato), risposta)
 
 
 # «Continua la lettura del verbale e segna le decisioni»: e' quello che resta da fare, scritto come se fosse la risposta (25/12/2026).
@@ -637,8 +638,8 @@ def _del_computer(stato: dict, risposta: str) -> str:
 
 
 def _impostazione(stato: dict, risposta: str) -> str:
-    """Ha chiesto di accendere una cosa di Windows: «e' attiva», e nessuno l'ha accesa."""
-    return questo_computer.mai_toccata(stato, estranei.chiesto(stato))
+    """Ha chiesto di accendere una cosa di Windows: «e' attiva», e nessuno l'ha accesa. «Eliminata la voce», dopo aver solo letto il registro, lo dice gia' «solo guardato»."""
+    return "" if _racconta(stato, risposta) else questo_computer.mai_toccata(stato, estranei.chiesto(stato))
 
 
 def _la_sua_riga(stato: dict, risposta: str) -> str:
@@ -698,9 +699,11 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta
     if stato.get("sul_pc"):
         risposta = requisiti.dritta(stato, somme.corretta(stato, risposta))
+    if "somma" in detti and (vero := medie.verita(stato, estranei.chiesto(stato), risposta)):
+        return risposta.rstrip() + "\n\n" + vero
     if "quella giusta" in detti and (vero := quello_giusto.verita(stato, estranei.chiesto(stato), estranei.intera(stato))):
         return risposta.rstrip() + "\n\n" + vero
-    if "impostazione" in detti and questo_computer.mai_toccata(stato, estranei.chiesto(stato)):
+    if "impostazione" in detti and not _racconta(stato, risposta) and not risposta.rstrip(" \n»”\")*_").endswith("?") and not _NON_L_HA_FATTO.search(risposta) and questo_computer.mai_toccata(stato, estranei.chiesto(stato)):
         return risposta.rstrip() + "\n\nAttenzione: sul computer non l'ho ancora cambiato, è rimasto com'era."
     if "del computer" in detti and (vero := questo_computer.verita(stato, risposta, estranei.chiesto(stato))):
         return risposta.rstrip() + "\n\n" + vero

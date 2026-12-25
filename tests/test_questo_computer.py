@@ -8,7 +8,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from richiesta_intera import ARRIVATI, P, collegamento_pc, esci, jack, ver, visti  # noqa: E402
-from app import azioni_pc, impostazioni_pc as I, lavoro_pc, mouse_tastiera as M, non_chiesto, questo_computer as Q  # noqa: E402
+from app import azioni_pc, fine_lavoro, impostazioni_pc as I, lavoro_pc, mouse_tastiera as M, non_chiesto, questo_computer as Q  # noqa: E402
 
 TECNICO = "Ho il tecnico al telefono, vuole sapere come si chiama questo computer e che versione di Windows c'è sopra. Che cosa gli dico?"
 COPIATI = "Quando copio una cosa e poi ne copio un'altra, la prima la perdo. Mio nipote dice che Windows può tenersi in memoria anche le cose copiate prima: me lo attivi?"
@@ -111,6 +111,9 @@ for t, voglio in ((COPIATI, "accendi"), ("Attivami la cronologia degli appunti",
                   ("Come si cancella la cronologia degli appunti?", ""), ("Copia questo testo", ""), ("Prendi appunti sulla riunione", "")):
     detto = M.pronta(t)
     ver((f'"valore": "{voglio}"' in detto and "cronologia_appunti" in detto) if voglio else "cronologia_appunti" not in detto, f"«{t[:50]}»: {voglio or 'non e questo'}", detto)
+for detto, aggiunge in (("La cronologia delle copie è attiva: premi Windows e V.", True), ("Vuoi che la accenda adesso?", False), ("Non sono riuscito ad accenderla.", False), ("Su questo computer non si può accendere.", False)):
+    s = {"chiesto": COPIATI, "user_message": COPIATI, "nomi_attivi": {"pc_impostazioni"}, "sul_pc": True, "rimandato": ["impostazione"], "fatti_pc": [], "letti_pc": []}
+    ver(("Attenzione" in fine_lavoro.la_verita(s, detto)) is aggiunge, f"la verità in fondo solo a chi dice che è fatto: «{detto[:40]}»", fine_lavoro.la_verita(s, detto))
 ver(non_chiesto.impostazione("cronologia_appunti", COPIATI) == "" and non_chiesto.impostazione("cronologia_appunti", "Alza il volume al 30") != "", "si cambia solo se ne ha parlato")
 t0 = time.time()
 for lungo in ("copio una cosa altra " * 700, "come si chiama il " * 700, "nome del " * 1500, "versione di " * 1000, "x " * 6000):
