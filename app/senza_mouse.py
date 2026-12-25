@@ -14,7 +14,7 @@ import re
 import threading
 import time
 
-from . import campi_data, dove_app, elementi, elenchi_grandi, gesti_delicati, insieme, mano, occupati, pc_chiudi, pc_guardia, pc_pagina, posto, tabelle, turno_schermo
+from . import campi_data, dove_app, elementi, elenchi_grandi, finestra_file, gesti_delicati, insieme, mano, occupati, pc_chiudi, pc_guardia, pc_pagina, posto, tabelle, turno_schermo
 from .strato import mac
 
 ASPETTA_PRESSIONE = 4.0   # secondi: certi programmi rispondono solo quando si chiude la finestrella che hanno aperto
@@ -25,7 +25,9 @@ MASSIMO = 60
 _TERMINALI = re.compile(r"^(windowsterminal|cmd|powershell(_ise)?|pwsh|wt|conhost|regedit|mmc|bash|wsl|ubuntu)\.exe$")
 # Chiedono password, permessi e conferme per tutto il computer: le usa l'utente.
 _DI_SISTEMA = re.compile(r"(?i)^(?:securityagent|coreservicesuiagent|universalaccessauthwarn|usernotificationcenter|loginwindow|keychain access|accesso portachiavi|passwords?|gcr-prompter|"
-                         r"(?:org\.gnome\.)?seahorse[\w.]*|(?:ca\.desrt\.)?dconf-editor|[\w.-]{0,40}polkit[\w.-]{0,60})$")
+                         r"(?:org\.gnome\.)?seahorse[\w.]*|(?:ca\.desrt\.)?dconf-editor|[\w.-]{0,40}polkit[\w.-]{0,60}|(?:org\.kde\.)?(?:kwallet|ksecretd|kdesu)[\w.-]{0,30})$")
+# Su Linux e' lui che chiede all'utente se un programma puo' usare mouse e tastiera, o guardare lo schermo: Jack il permesso non se lo da' da solo. Mostra anche «Apri» e «Salva con nome».
+_PORTALE = re.compile(r"(?i)^(?:org\.freedesktop\.impl\.portal\.|xdg-desktop-portal)[\w.-]{0,60}$")
 # Cosa ha letto ogni chat, finestra per finestra: i numeri valgono per l'ultimo elenco di quella.
 _LETTI: dict[tuple[str, int], tuple[tuple, list[dict]]] = {}
 _CHIAVE = threading.Lock()
@@ -284,7 +286,8 @@ def _trova(quale: str) -> dict:
         chi = pc_guardia.finestra(f["hwnd"])
         if gesti_delicati.e_un_terminale(*chi):
             raise Errore("Quello e' un terminale: usa esegui_comando.")
-        if any(_DI_SISTEMA.match(n) for n in (*chi[:2], f.get("exe") or "")):
+        nomi = (*chi[:2], f.get("exe") or "")
+        if any(_DI_SISTEMA.match(n) for n in nomi) or any(_PORTALE.match(n) for n in nomi) and not finestra_file.guarda(f["hwnd"]):
             raise Errore("Quella e' una finestra di sistema: la usa l'utente.")
     if dove_app.da_amministratore(f["hwnd"]):
         raise Errore(dove_app.SOLO_UTENTE.format(titolo=f["titolo"][:60]))

@@ -281,7 +281,8 @@ def rispondi_si(era: dict | None, davanti: int, chiesto: str, scritto: str = "")
     if not era or not chiesto or not davanti or davanti == era["h"]:
         return False
     domanda = prima(davanti)
-    p = _il_file({**era, "nome": scritto or (domanda or {}).get("nome") or era["nome"]})
+    # La cartella e' quella di adesso: la finestra di KDE, col percorso intero scritto nel nome, prima ci si sposta dentro e poi chiede.
+    p = _il_file({**era, "nome": scritto or (domanda or {}).get("nome") or era["nome"], "cartella": (domanda or {}).get("cartella") or era["cartella"]})
     if not domanda or not domanda.get("domanda") or domanda["h"] != era["h"] or not p or not (_stesso_nome(p, chiesto) or any(_stesso_nome(q, chiesto) for q in _con_l_estensione(p))):
         return False
     if mac.altrove():

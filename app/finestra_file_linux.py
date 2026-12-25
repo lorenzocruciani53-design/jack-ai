@@ -58,7 +58,7 @@ def _riquadro(sua: dict, voci: list[dict]) -> tuple[str, dict | None]:
         return "gtk3", next((v for v in scelte if v["padre"] is not None), None)
     if sua["ruolo"] != _DIALOGO:
         return "", None
-    if _campo_kde(voci) and (strada := _strada_kde(voci)):
+    if (nome := _campo_kde(voci)) and (strada := _strada_kde(voci, nome["padre"]["chi"])):
         return "kde", strada
     campi = [v for v in voci if v["ruolo"] in (61, 79) and V._ha(v["stati"], V._SI_SCRIVE)]
     if campi and any(_strada_qt(v) for v in voci):
@@ -83,12 +83,12 @@ def _campo_kde(voci: list[dict]) -> dict | None:
 _INDIRIZZO = re.compile(r"/|[a-z][a-z0-9+.-]{0,30}:/")
 
 
-def _strada_kde(voci: list[dict]) -> dict | None:
-    """La casella con la strada della cartella: quasi sempre nascosta, insieme ai pulsanti delle cartelle."""
+def _strada_kde(voci: list[dict], nome: tuple) -> dict | None:
+    """La casella con la strada della cartella: quasi sempre nascosta, insieme ai pulsanti delle cartelle. Non quella del nome, che col percorso intero scritto dentro le somiglia."""
     padri = list({v["padre"]["chi"]: v["padre"] for v in voci if v["ruolo"] in (7, 43) and v["padre"] and v["padre"]["ruolo"] != 63}.values())[:16]
     figli = [f for tutti in _tutti([p["chi"] for p in padri]) for f in tutti]
     r = V._chiedi([(*f, V._I + "Accessible", "GetRole", "", ()) for f in figli])
-    tendine = [f for f, x in zip(figli, r) if x and int(x[0]) == _TENDINA]
+    tendine = [f for f, x in zip(figli, r) if x and int(x[0]) == _TENDINA and f != nome]
     r = V._chiedi([d for f in tendine for d in (V._prop(f, "Accessible", "Name"), (*f, V._I + "Accessible", "GetState", "", ()))])
     return next(({"chi": f, "nome": n} for i, f in enumerate(tendine) if _INDIRIZZO.match(n := V._pulito(V._valore(r[i * 2]))) and V._ha(V._stati(r[i * 2 + 1]), V._SI_SCRIVE)), None)
 

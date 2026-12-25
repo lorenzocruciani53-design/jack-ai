@@ -236,13 +236,18 @@ p.chiudi()
 
 print("--- quelle che non si toccano")
 for i, (app, titolo, detto) in enumerate((("xfce4-terminal", "marta@casa: ~", "terminale"), ("gcr-prompter", "Sblocca il portachiavi", "di sistema"), ("seahorse", "Password e chiavi", "di sistema"),
-                                          ("polkit-gnome-authentication-agent-1", "Autenticazione", "di sistema"))):
+                                          ("polkit-gnome-authentication-agent-1", "Autenticazione", "di sistema"), ("kwalletd6", "KDE Wallet Service", "di sistema"),
+                                          ("org.freedesktop.impl.portal.desktop.kde", "Controllo remoto", "di sistema"), ("xdg-desktop-portal-gnome", "Condividi lo schermo", "di sistema"))):
     p = Palestra()
     sua = Ogg(23, titolo, (100, 100, 500, 400), [Ogg(43, "Consenti", (120, 120, 90, 24), su={"Click": lambda: p.fatti.append("CONSENTI")}, stati=[PRENDE])])
     L.programma(app, sua, processo=101 + i)
     L.APERTE.append(L.finestra(next(NUMERI), sua, app=app, processo=101 + i))
     ok, r = J("finestra_leggi", finestra=titolo)
     ver(not ok and detto in r, f"«{app}» no", r)
+guarda, S.finestra_file.guarda = S.finestra_file.guarda, lambda numero: {"h": numero}
+ok, r = J("finestra_leggi", finestra="Condividi lo schermo")
+ver(ok and "Consenti" in r, "ma «Apri» e «Salva con nome», che le mostra lo stesso programma, si'", r)
+S.finestra_file.guarda = guarda
 p = Palestra()
 for come, detto in (("ridotta", "ridotta a icona"), ("altrove", "su un'altra scrivania")):
     L.APERTE[1] = {**L.finestra(p.numero, p.sua, app="Palestra"), come: True}

@@ -105,6 +105,7 @@ class Programma:
             scritte = [Ogg(29, t, (500, y, 80, 30)) for t, y in (("Name:", 700), ("File type:", 735))]
             self.campo.zona, self.ok.zona, no.zona = (592, 703, 640, 24), (1100, 800, 80, 32), (1190, 800, 80, 32)
             self.campo.metti(self._pulsante("Undo filename change", (1200, 705, 20, 20), lambda: None))
+            self.nascosta = nascosta
             self.tendina = Ogg(11, self.campo.testo, (590, 700, 690, 30), [self.campo], stati=[*scrive, CURSORE], etichetta=scritte[0])
             tipo = Ogg(11, "All Files", (590, 735, 690, 30), [Ogg(61, "", (592, 737, 640, 26), testo="All Files", stati=scrive)], stati=scrive, etichetta=scritte[1])
             sue = Ogg(20, "", (500, 150, 780, 700), [fila, Ogg(20, "", (500, 240, 780, 440), [self._file((500, 240, 780, 440))]), barra, scritte[0], self.tendina, scritte[1], tipo,
@@ -180,6 +181,9 @@ class Programma:
         self.dialogo = None
 
     def chiedi(self, p, frase="A file named “{}” already exists.  Do you want to replace it?"):
+        if self.famiglia == "kde":   # il percorso intero lo divide: si sposta nella cartella, e nel campo lascia solo il nome
+            self.scritto(p.name)
+            self.cartella, self.nascosta.nome = p.parent, f"/{'/'.join(p.parent.parts[1:])}/"
         si, no = {"qt": ("Yes", "No"), "kde": ("Overwrite", "Cancel")}.get(self.famiglia, ("Replace", "Cancel"))
 
         def risponde(va):
@@ -263,6 +267,14 @@ for famiglia, parole in (("gtk3", ("Salva", "Apri", "Annulla")), ("gnome", ("Sav
     r = fa("clicca_elemento", nome="Salva", sostituiscilo="fatture dicembre.csv")
     ver(p.fatti == [("domanda", True), ("salvato", voluto)] and "l'ho sostituito" in r and "SALVATO" in r, f"{famiglia}: «se c'e' gia', sostituiscilo» risponde da solo", (p.fatti, r))
     p.fatti.clear()
+    p.cartella = CASA / "Documents"
+    p.apri_dialogo()
+    pc_schermo.leggi_elementi({})
+    fa("scrivi_testo", nome=nome_campo, testo="Desktop/fatture dicembre.csv")
+    r = fa("clicca_elemento", nome="Salva", sostituiscilo="fatture dicembre.csv")
+    ver(p.fatti == [("domanda", True), ("salvato", voluto)] and "l'ho sostituito" in r and "SALVATO" in r, f"{famiglia}: anche subito dopo aver scritto il percorso intero", (p.fatti, r))
+    p.fatti.clear()
+    p.cartella = CASA / "Documents"
     p.apri_dialogo()
     pc_schermo.leggi_elementi({})
     fa("scrivi_testo", nome=nome_campo, testo="Desktop/fatture dicembre.csv")
@@ -271,6 +283,7 @@ for famiglia, parole in (("gtk3", ("Salva", "Apri", "Annulla")), ("gnome", ("Sav
     p.domanda.via()
     L.APERTE.pop(0)
     p.chiudi()
+    p.cartella = CASA / "Documents"
 
     # annullare non e' salvare
     p.fatti.clear()
@@ -332,6 +345,9 @@ ver(r.count("elenco.txt») [cursore qui]") == 1 and "campo di testo: Name (conti
     "la tendina dove si scrive e' un campo solo, col nome della sua scritta", r)
 ver(V.testo_col_cursore(L.APERTE[0], 4000) == "elenco.txt" and V.chi_ha_il_cursore(L.APERTE[0])[0] == {"t": "Edit", "n": "Name", "p": False, "v": "elenco.txt"},
     "e il cursore e' nel campo, non nella tendina che glielo presta", V.chi_ha_il_cursore(L.APERTE[0]))
+F.metti(finestra_file.guarda(davanti())["campo"], str(CASA / "Desktop" / "elenco.txt"))
+d = finestra_file.guarda(davanti())
+ver(Path(d["cartella"]) == CASA / "Documents" and Path(d["nome"]) == CASA / "Desktop" / "elenco.txt", "con un percorso intero nel nome, la cartella resta quella che si vede", d)
 p.chiudi()
 fuori = Ogg(16, "Estrai", (300, 150, 800, 500), [Ogg(11, "zip", (320, 200, 300, 30), [Ogg(61, "", (322, 202, 280, 26), testo="zip", stati=[SI_SCRIVE, PRENDE])], stati=[SI_SCRIVE, PRENDE]),
                                                  Ogg(43, "Annulla", (500, 550, 100, 30)), Ogg(43, "OK", (620, 550, 100, 30))], stati=[ATTIVA])

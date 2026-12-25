@@ -402,7 +402,7 @@ def cestino(P):
     elif SU_MAC:
         _riga("osascript", "-e", f'tell application "Finder" to delete (POSIX file "{q}" as alias)')
     else:
-        _riga("gio", "trash", str(q))
+        _riga(*(("gio", "trash", str(q)) if shutil.which("gio") else ("kioclient", "--noninteractive", "move", str(q), "trash:/")))
     ver(not q.exists(), "(buttata a mano)", q)
     from app import cestino as C
     inizio, v = time.time(), None
