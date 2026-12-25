@@ -83,21 +83,21 @@
   }
 
   // Una richiesta alla volta per indirizzo; l'ultima risposta buona resta pronta per la prossima apertura.
-  const inCorso = new Map();
+  const richieste = new Map();
   const ultime = new Map();
   function leggi(url) {
-    if (!inCorso.has(url)) {
+    if (!richieste.has(url)) {
       const questa = chiama(url).then((r) => {
-        if (inCorso.get(url) === questa) { inCorso.delete(url); if (r.ok) ultime.set(url, r); }
+        if (richieste.get(url) === questa) { richieste.delete(url); if (r.ok) ultime.set(url, r); }
         return r;
       });
-      inCorso.set(url, questa);
+      richieste.set(url, questa);
     }
-    return inCorso.get(url);
+    return richieste.get(url);
   }
   // Dopo aver cambiato qualcosa: una richiesta nuova, mai la risposta di una partita prima del cambio.
   function rileggi(url) {
-    inCorso.delete(url);
+    richieste.delete(url);
     return leggi(url);
   }
   function leggiSubito(url) {
@@ -2512,7 +2512,7 @@
         // Prima i dati freschi dell'account: dicono se l'abbonamento appena fatto si paga ogni anno o ogni mese
         // (prima il messaggio diceva sempre «ogni mese», anche a chi aveva appena scelto l'anno). Una lettura
         // partita prima della conferma direbbe ancora il piano di prima: la si lascia finire e si rilegge.
-        await inCorso.get("/api/whoami");
+        await richieste.get("/api/whoami");
         const prima = account;
         await annunciaAccount();
         // Se la lettura fresca non riesce («account» resta quello di prima, magari col vecchio abbonamento) o non
