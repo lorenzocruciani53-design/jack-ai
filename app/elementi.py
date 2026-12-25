@@ -410,25 +410,28 @@ def _a_occhio(finestra: int, dietro: bool) -> dict:
                     "e poi riguarda, oppure guardala con pc_guarda_schermo.")
 
 
-def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False) -> dict:
+def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False, entro: float = 0.0) -> dict:
     """Che cosa c'e' in una finestra, con un tempo massimo. Con un elenco che si riempiva proprio mentre Jack lo leggeva («Servizi» appena aperta, 25/12/2026), o con la tabella enorme di
     un programma che non si conosce, la domanda durava anche 97 secondi e Jack restava appeso. Se intanto compare un elenco lungo si riparte dalla strada che gli gira intorno; se la
-    risposta non arriva si legge quello che si vede, e finche' quella domanda e' ancora aperta non se ne fanno altre."""
+    risposta non arriva si legge quello che si vede, e finche' quella domanda e' ancora aperta non se ne fanno altre. «entro»: una seconda lettura, per vedere se la finestra sta ferma;
+    se non arriva in quei secondi resta buona la prima ({"scaduta": True})."""
     fai = lambda: _chiedi(altri, limite, finestra, nascosti)  # noqa: E731
     if os.name != "nt" or mac.altrove():
         return fai()
     from . import posto
     quale, dietro = int(finestra or posto._davanti() or 0), bool(finestra or nascosti)
     if (vecchia := _APPESE.get(quale)) is not None and not vecchia.is_set():
-        return _a_occhio(quale, dietro)
+        return {"scaduta": True} if entro else _a_occhio(quale, dietro)
     _APPESE.pop(quale, None)
-    inizio, rifatta = time.time(), False
+    inizio, rifatta, massimo = time.time(), False, entro or TEMPO_LETTURA
     esito, fatto = _da_parte(fai)
-    while not fatto.wait(max(0.05, min(1.2, inizio + TEMPO_LETTURA - time.time()))):
-        if time.time() - inizio >= TEMPO_LETTURA:
+    while not fatto.wait(max(0.05, min(1.2, inizio + massimo - time.time()))):
+        if time.time() - inizio >= massimo:
             if len(_APPESE) > 50:
                 _APPESE.clear()
             _APPESE[quale] = fatto
+            if entro:
+                return {"scaduta": True}
             print(f"[elementi] «{posto._titolo(quale)[:60]}» non ha risposto in {TEMPO_LETTURA:g} secondi: letta guardandola")
             return _a_occhio(quale, dietro)
         if not rifatta and _ascolta(quale, 0) and elenchi_grandi.comparsi(quale, inizio):
@@ -799,6 +802,11 @@ def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
     che cosa e' cambiato e lo schermo e' fermo, una lettura basta. Una finestra con poche cose dentro, o con una barra che non si muove, non si
     aspetta fino in fondo: se resta ferma un po' e' fatta cosi', e la volta dopo si sa gia'."""
     from . import riscontro
+
+    def ancora() -> dict:
+        """Un'altra lettura. Se la prima e' stata lenta, questa ha solo il tempo che resta: due da 5 secondi una dopo l'altra erano 12 secondi fermi («Servizi» che si riempie, 25/12/2026)."""
+        passati = time.time() - inizio
+        return _interroga(entro=max(1.0, TEMPO_LETTURA - passati)) if passati > TEMPO_LETTURA / 3 else _interroga()
     try:
         foto, inizio = riscontro.scatto() if subito else None, time.time()
         dati = _interroga()
@@ -807,7 +815,8 @@ def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
         muta = lambda: bool(dati.get("a_vista")) and not dati.get("lenta") and dati.get("hwnd") not in _MUTE  # noqa: E731
         if len(dati["elementi"]) < 3 and _poco(dati) or muta():  # i browser preparano l'elenco solo alla prima richiesta
             time.sleep(0.6)
-            dati = _interroga()
+            nuovi = ancora()
+            dati = dati if nuovi.get("scaduta") else nuovi
             if muta():
                 _MUTE.add(dati.get("hwnd"))
         dati = _al_modo_vecchio(dati)
@@ -821,9 +830,9 @@ def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
         while time.time() < fine:
             caricando = sta_caricando(dati)
             time.sleep(0.5 if caricando else 0.3)
-            nuovi = _interroga()
-            if nuovi.get("lenta"):
-                return {**nuovi, "caricando": True}
+            nuovi = ancora()
+            if nuovi.get("scaduta") or nuovi.get("lenta"):
+                return {**(dati if nuovi.get("scaduta") else nuovi), "caricando": True}
             nuovi = _al_modo_vecchio(nuovi)
             stabile = _firma(nuovi) == _firma(dati)
             dati = nuovi

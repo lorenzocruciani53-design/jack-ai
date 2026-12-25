@@ -975,8 +975,8 @@ def salva_con_nome(P):
     J("nuova")
     r = J("apri", cosa="blocco note")
     ver(r["ok"], "apre il Blocco note", breve(r))
-    r = J("scrivi_testo", testo="latte, pane, uova")
-    ver(r["ok"], "ci scrive", breve(r))
+    r = _se_non_c_e_linux(P, "Notepad", "scrivi_testo", testo="latte, pane, uova")
+    ver(r["ok"] and "latte, pane" in _testo(r), "ci scrive, e il testo si vede", breve(r))
     r = J("premi_tasti", tasti="ctrl+shift+s")
     time.sleep(1.5)
     r = J("elementi")
@@ -987,7 +987,7 @@ def salva_con_nome(P):
     fine = time.time() + 6
     while not f.is_file() and time.time() < fine:
         time.sleep(0.2)
-    ver(f.is_file() and "latte" in f.read_text("utf-8-sig", errors="replace"), "il file e' sul desktop, con dentro il testo", (breve(r), [x.name for x in scrivania.iterdir()][:20]))
+    ver(f.is_file() and "latte" in f.read_text("utf-8-sig", errors="replace"), "il file e' sul desktop, con dentro il testo", (f.read_bytes()[:60] if f.is_file() else None, breve(r), [x.name for x in scrivania.iterdir()][:20]))
     ver("SALVATO" in str(r), "e Jack lo dice perche' l'ha visto sul disco", breve(r))
     # il clic su «Save» si perde (sul Windows ARM delle prove e' successo davvero, 24/12/2026): la finestra e' ancora li' com'era, e lo preme da dentro
     from app import pc_schermo
@@ -1017,7 +1017,7 @@ def salva_con_nome(P):
     time.sleep(1.5)
     r = J("elementi", cerca="prova che non esiste")
     ver("non c'e'" in str(r) and "Desktop" in str(r), "in «Apri» un file che non c'e' lo dice subito, con la cartella", breve(r))
-    r = J("elementi", cerca="spesa")
+    r = _se_non_c_e_linux(P, "Notepad", "elementi", cerca="spesa")
     ver("prova spesa" in str(r), "e uno che c'e' lo trova", breve(r))
     J("premi_tasti", tasti="esc")
     J("chiudi", cosa="Blocco note", senza_salvare=True)

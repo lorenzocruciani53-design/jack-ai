@@ -844,10 +844,12 @@ def _gia_scelto(nome, letti: list[dict]) -> str:
 
 
 def _di_un_altro(scritta: dict, nome, letti: list[dict]) -> bool:
-    """«File» letto dentro «File name:», che e' il nome di un campo: non e' il menu File (24/12/2026: Jack ci cliccava, e non succedeva niente)."""
+    """«File» letto dentro «File name:», che e' il nome di un campo: non e' il menu File (24/12/2026: Jack ci cliccava, e non succedeva niente). Lo stesso per «Salva» letto nel titolo della
+    finestra, «Conferma salvataggio con nome»: i pulsanti sono «Si'» e «No» (25/12/2026)."""
     from . import elementi, tabelle
     voluto, frase = tabelle.piatto(elementi._nome_pulito(nome)), tabelle.piatto(scritta.get("frase"))
-    return bool(frase) and frase != voluto and any(tabelle.piatto(e["n"]) == frase for e in letti)
+    titolo = tabelle.piatto((riscontro.ultimo_letto() or {}).get("finestra"))
+    return bool(frase) and frase != voluto and (frase == titolo or any(tabelle.piatto(e["n"]) == frase for e in letti))
 
 
 ACCANTO_NIENTE = ("questa finestra non dice quali campi ha, e accanto a quella scritta non ne vedo uno chiaro. Clicca il punto del campo con pc_clicca, poi scrivi "
@@ -1028,6 +1030,16 @@ def _segna_aperto(e: dict, prima: dict | None) -> None:
         _APERTI[insieme.chat_adesso() or ""] = {"da": e["n"], "tendina": e.get("t") == "ComboBox", "voci": nuove, "hwnd": ora.get("hwnd"), "quando": time.time()}
 
 
+def _scelta_di(a: dict) -> str:
+    """«Clicca Sabaudia», che e' una delle scelte del menu a tendina chiuso «Paese» (l'elenco le dice): il nome di quel menu. "" = di nessuno, o di piu' d'uno."""
+    from . import elementi
+    voluto = pc_pagina.piano(elementi._nome_pulito(a.get("nome")))
+    if not voluto or a.get("doppio") or _bottone(a.get("tasto")) != "left":
+        return ""
+    sue = [e for e in (riscontro.ultimo_letto() or {}).get("elementi") or [] if e["t"] == "ComboBox" and e.get("n") and any(pc_pagina.piano(v) == voluto for v in e.get("o") or [])]
+    return sue[0]["n"] if len(sue) == 1 else ""
+
+
 def _riapri(a: dict) -> bool:
     """La voce chiesta stava in un menu aperto un attimo fa, e il menu si e' chiuso (24/12/2026: in Paint fra «File» e «Stampa»): lo si riapre."""
     from . import elementi
@@ -1056,6 +1068,8 @@ def clicca_elemento(a: dict) -> str:
         return str(gia) + _dopo(1.0)
     except ErroreSchermo as exc:
         from . import elementi
+        if not isinstance(exc.__cause__, (elementi.Spento, elementi.Tanti)) and (sua := _scelta_di(a)):
+            return scrivi_testo({**{k: v for k, v in a.items() if k not in ("numero", "voce", "acceso", "doppio", "tasto", "invio")}, "nome": sua, "testo": elementi._nome_pulito(a["nome"])})
         if isinstance(exc.__cause__, (elementi.Spento, elementi.Tanti)) or not _riapri(a):   # grigia, o ce n'e' piu' d'una: il menu e' aperto
             raise
         if (aperto := _APERTI.get(insieme.chat_adesso() or "") or {}).get("tendina"):

@@ -837,6 +837,19 @@ with (finto(S, _pg=lambda: Dito(), _porta_su=porta_su, _dopo=lambda _s: ""), fin
         detto = S.clicca_elemento({"numero": 13, "nome": ""})
     ver(scritti == [("Città", "Sabaudia", None)] and detto == "Scelto." and SCENA["clic"] == [], "«clicca il 13», ma la tendina si era richiusa: sceglie Sabaudia in Città", (scritti, detto, SCENA["clic"]))
     S._APERTI.clear()
+    # la tendina non si e' mai aperta (o il clic si e' perso), ma l'elenco dice le sue scelte: «clicca Sabaudia» vuol dire sceglierla (25/12/2026)
+    PAESE = {"t": "ComboBox", "n": "Paese", "x": 5, "y": 5, "o": ["Latina", "Sabaudia", "Terracina"]}
+    scritti.clear()
+    with finto(S, scrivi_testo=lambda a: scritti.append((a.get("nome"), a.get("testo"))) or "Scelto."):
+        with finto(riscontro, ultimo_letto=lambda: {"hwnd": 7, "elementi": [*CHIUSO, PAESE]}):
+            detto = S.clicca_elemento({"nome": "sabaudia"})
+        ver(scritti == [("Paese", "sabaudia")] and detto == "Scelto." and SCENA["clic"] == [], "«clicca Sabaudia», e la tendina «Paese» e' chiusa: la sceglie li'", (scritti, detto, SCENA["clic"]))
+        with finto(riscontro, ultimo_letto=lambda: {"hwnd": 7, "elementi": [*CHIUSO, PAESE, {**PAESE, "n": "Paese di nascita", "y": 60}]}):
+            try:
+                S.clicca_elemento({"nome": "Sabaudia"})
+                ver(False, "due tendine con la stessa scelta")
+            except S.ErroreSchermo:
+                ver(len(scritti) == 1, "due tendine con la stessa scelta: non ne indovina una", scritti)
     SCENA.update(aperto=False, clic=[])
     try:
         S.clicca_elemento({"nome": "Esporta"})

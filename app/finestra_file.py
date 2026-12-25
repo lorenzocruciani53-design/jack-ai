@@ -319,13 +319,15 @@ def dopo(era: dict | None, scritto: str = "", confermato: bool = False) -> str:
     p = _il_file({**era, "nome": scritto or era["nome"]})
     if not p or p.is_dir():
         return ""
-    fine = time.time() + (ATTESA if confermato or era.get("domanda") else 0.4)
+    inizio, fine = time.time(), time.time() + (ATTESA if confermato or era.get("domanda") else 0.4)
     while True:
-        for q in (p, *_con_l_estensione(p)):
-            com_e = _quando(q)
-            if com_e and com_e[0] >= era["quando"] - 2:
-                return f"\n(SALVATO: «{q.name}» c'e', in {file_pc.bella(q.parent)}, {file_pc._peso(com_e[1])}. Controllato sul disco.)"
-        if time.time() >= fine:
+        nati = [(q, com_e[1]) for q in (p, *_con_l_estensione(p)) if (com_e := _quando(q)) and com_e[0] >= era["quando"] - 2]
+        if pieno := next((n for n in nati if n[1]), None):
+            return f"\n(SALVATO: «{pieno[0].name}» c'e', in {file_pc.bella(pieno[0].parent)}, {file_pc._peso(pieno[1])}. Controllato sul disco.)"
+        if nati and time.time() >= inizio + 1.5:   # prima lo creano e poi lo riempiono: se resta a zero quello che c'era da salvare non c'e' (25/12/2026)
+            return (f"\n(ATTENZIONE: «{nati[0][0].name}» c'e', in {file_pc.bella(nati[0][0].parent)}, ma e' VUOTO, 0 byte. Se doveva esserci del testo guarda la finestra: se manca riscrivilo, poi salva "
+                    "di nuovo e controlla.)")
+        if not nati and time.time() >= fine:
             break
         time.sleep(0.15)
     if not confermato:   # si e' annullato, o la finestra l'ha chiusa qualcos'altro

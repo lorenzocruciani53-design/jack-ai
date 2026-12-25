@@ -8,6 +8,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace as N
 
@@ -196,6 +197,14 @@ if os.name == "nt":
     (cartella / "nuovo.csv").write_text("a;b")
     ver("SALVATO: «nuovo.csv» c'e', in Desktop" in finestra_file.dopo(era, str(cartella / "nuovo.csv"), True), "il file c'e': si dice, col posto")
     ver("SALVATO: «nuovo.csv»" in finestra_file.dopo(era, str(cartella / "nuovo"), True), "anche se l'estensione l'ha messa il programma")
+    (cartella / "vuoto.txt").touch()
+    detto = finestra_file.dopo(era, str(cartella / "vuoto.txt"), True)
+    ver("SALVATO" not in detto and "e' VUOTO, 0 byte" in detto, "il file c'e' ma e' vuoto: non dice salvato", detto)
+    threading.Timer(0.5, lambda: (cartella / "vuoto.txt").write_text("latte", encoding="utf-8")).start()
+    (cartella / "vuoto.txt").touch()
+    detto = finestra_file.dopo(era, str(cartella / "vuoto.txt"), True)
+    ver("SALVATO: «vuoto.txt»" in detto and "5 byte" in detto, "creato vuoto e riempito un attimo dopo: lo aspetta", detto)
+    (cartella / "vuoto.txt").unlink()
     altrove = pathlib.Path(tempfile.mkdtemp()).resolve()
     file_pc._VERE = {"desktop": cartella, "documenti": altrove}
     (cartella / "fatture dicembre.csv").write_text("di ieri")
@@ -318,6 +327,10 @@ from app import pc_schermo
 STAMPA = [voce("Printer", "ComboBox", v="Microsoft Print to PDF"), voce("Print"), voce("File name:", "Edit")]
 ver("gia' scelto in «Printer»" in pc_schermo._gia_scelto("Microsoft Print to PDF", STAMPA) and pc_schermo._gia_scelto("HP LaserJet", STAMPA) == "", "una stampante gia' scelta non si riclicca")
 ver(pc_schermo._di_un_altro({"frase": "File name:"}, "File", STAMPA) and not pc_schermo._di_un_altro({"frase": "File"}, "File", STAMPA), "«File» dentro «File name:» non e' il menu File")
+_vero_letto, pc_schermo.riscontro.ultimo_letto = pc_schermo.riscontro.ultimo_letto, lambda: {"finestra": "Confirm Save As"}
+ver(pc_schermo._di_un_altro({"frase": "Confirm Save As"}, "Save", [voce("Yes"), voce("No")]) and not pc_schermo._di_un_altro({"frase": "Save"}, "Save", [voce("Yes")]),
+    "«Save» letto nel titolo «Confirm Save As» non e' un pulsante")
+pc_schermo.riscontro.ultimo_letto = _vero_letto
 ver([pc_schermo.acceso(voce("x", t, s=s)) for t, s in (("CheckBox", "spuntata"), ("CheckBox", "non spuntata"), ("RadioButton", "scelta"), ("RadioButton", "non scelta, spento"), ("Button", ""), ("CheckBox", ""))]
     == [True, False, True, False, None, None], "una casella: spuntata, no, o non lo dice")
 
@@ -719,6 +732,19 @@ if os.name == "nt":
         elementi._chiedi, elementi.TEMPO_LETTURA, elementi._ascolta, elenchi_grandi.comparsi = corsa, 8.0, (lambda *_a: True), (lambda *_a: True)
         r, q = dura(elementi._interroga)
         ver(r.get("finestra") == "lettura 2" and q < 3 and not r.get("lenta"), f"un elenco che si riempie intanto: si riparte dalla strada giusta ({q:.1f} s)", (r, q))
+        # una finestra che risponde, ma ci mette quasi tutto il tempo: la seconda lettura (per vedere se sta ferma) ha solo quello che resta
+        elementi._APPESE.clear()
+        piano_, voci = [], [{"t": "Button", "n": f"Voce {i}", "x": i, "y": i, "s": "", "p": False} for i in range(9)]
+
+        def adagio(*_a):
+            piano_.append(1)
+            time.sleep(1.2)
+            return {"finestra": "Servizi", "hwnd": 4321, "elementi": [dict(v) for v in voci]}
+        elementi._chiedi, elementi.TEMPO_LETTURA, elementi._ascolta, elenchi_grandi.comparsi = adagio, 1.5, (lambda *_a: True), (lambda *_a: False)
+        r, q = dura(lambda: elementi._leggi_dati(4.0))
+        ver(q < 2.9 and len(piano_) == 2 and len(r.get("elementi") or []) == 9 and r.get("caricando") and not r.get("lenta") and not r.get("scaduta"), f"una finestra lenta: due letture stanno nel tempo di una ({q:.1f} s), e resta buona la prima", (q, len(piano_), r))
+        time.sleep(1.3)
+        elementi._APPESE.clear()
     finally:
         libera.set()
         elementi._chiedi, elementi.mac.altrove, posto._davanti, a_vista.aggiungi, elementi._ascolta, elenchi_grandi.comparsi, elementi.TEMPO_LETTURA = veri
