@@ -19,7 +19,7 @@ import threading
 import time
 import unicodedata
 
-from . import elenchi_grandi
+from . import elenchi_grandi, griglie
 
 _RIGHE = ("ListItem", "DataItem")
 _LUNGA = 300   # lettere: piu' lunga di cosi' e' un pezzo di pagina, non la riga di una tabella
@@ -363,11 +363,13 @@ def nascoste(finestra: int, cercato: str, quante: int = 8, scorri: bool = True) 
         return [], False, True
     lunghi = _in_disparte(lambda: [elenchi_grandi.cerca(e, cercato, quante) for e in elenchi_grandi.trova(finestra)], elenchi_grandi.TEMPO_CERCA + 10)
     if trovate := [t for quelle, _tutto in lunghi or [] for t, _i in quelle]:
-        return trovate[:quante], False, True
+        return trovate[:quante], False, all(tutto for _quelle, tutto in lunghi)
     if lunghi is None or any(not tutto for _quelle, tutto in lunghi):   # un elenco lungo non si rilegge anche nell'altro modo: ci metterebbe minuti
         return [], False, False
     if lunghi:
         return [], False, True
+    if griglie.di_qt(finestra):   # un elenco a una colonna: le voci che non si vedono non le dice nessuno
+        return [], *(_in_disparte(lambda: griglie.sfoglia(finestra, lambda t: parole_in(cercato, t)), 14.0) or (False, False) if scorri else (False, True))
     righe = _in_disparte(lambda: [t for t, _e in _fuori_vista(finestra, cercato, quante)], 4.0)
     if righe or not scorri:
         return righe or [], False, righe is not None
@@ -385,6 +387,8 @@ def porta_in_vista(finestra: int, nome: str) -> bool:
         from . import elementi
         if any(elenchi_grandi.porta(e, nome) for e in elenchi_grandi.trova(finestra)):
             return True
+        if griglie.di_qt(finestra):
+            return griglie.sfoglia(finestra, lambda t: si_chiama({"riga": t}, nome), 3.0)[0]
         trovate = _fuori_vista(finestra, voluto, 3)
         giuste = [(t, e) for t, e in trovate if si_chiama({"riga": t}, nome)]
         if len(giuste) != 1:

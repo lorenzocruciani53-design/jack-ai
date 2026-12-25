@@ -9,14 +9,16 @@ con altrettante righe piu' di un minuto. Intanto il programma e' occupato a risp
 - porta(): fa scorrere l'elenco fino a una riga, senza mouse;
 - tutti(): la stessa domanda di prima a tutto il resto della finestra, girando intorno agli elenchi lunghi.
 
-Vale per gli elenchi di Windows (SysListView32, ListBox, alberi) e per le griglie dei programmi .NET. Gli altri (WPF, le app dello Store, Esplora file) danno gia'
-soltanto le righe in vista."""
+Vale per gli elenchi di Windows (SysListView32, ListBox, alberi), per le griglie dei programmi .NET e per le tabelle dei programmi Qt (griglie.py). Gli altri (WPF, le app dello
+Store, Esplora file) danno gia' soltanto le righe in vista."""
 from __future__ import annotations
 
 import ctypes
 import os
 import re
 import time
+
+from . import griglie
 
 SOGLIA = 80          # righe: sotto si legge come sempre
 TEMPO_CERCA = 6.0    # secondi per scorrere un elenco cercando delle parole
@@ -170,7 +172,7 @@ def trova(finestra: int) -> list[dict]:
             continue
         if tipo:
             fuori.append({"h": h, "tipo": tipo, "quante": quante, "z": z})
-    return fuori
+    return fuori + griglie.trova(int(finestra))
 
 
 # ------------------------------------------------------------------ le righe che si vedono
@@ -257,7 +259,7 @@ def _con_le_caselle(voce: dict, caselle: list[str], colonne: list[dict], z: tupl
 
 def righe(e: dict, massimo: int = 70) -> list[dict]:
     """Quello che si vede di un elenco lungo, gia' messo a righe (gli stessi campi di elementi._interroga). Vuoto = quel controllo non le sa dire una per una."""
-    fuori = {"lista": _righe_lista, "griglia": _righe_griglia, "caselle": _righe_caselle, "albero": _righe_albero}[e["tipo"]](e, massimo)
+    fuori = {"lista": _righe_lista, "griglia": _righe_griglia, "caselle": _righe_caselle, "albero": _righe_albero, "tabella": griglie.righe}[e["tipo"]](e, massimo)
     vere = [v for v in fuori if "cella" not in v]
     if vere:
         primo, ultimo = vere[0]["quale"], vere[-1]["quale"]
@@ -395,6 +397,8 @@ def scegli(voce: dict) -> bool:
     """Sceglie una riga di quelle lette, come fa un lettore di schermo: senza mouse. Cambiato = quella riga non c'e' piu'."""
     try:
         h = voce["lungo"]
+        if voce.get("tipo_lungo") == "tabella":
+            return griglie.scegli(voce)
         a = _antico(h)
         if _GRIGLIA.search(_classe(h)):
             riga, era = _la_riga(a.accHitTest(*_metro(h, a)[1](voce["x"], voce["y"]))), voce.get("sua") or voce.get("riga") or voce["n"]
@@ -426,6 +430,8 @@ def cerca(e: dict, cercato: str, quante: int = 8, secondi: float = TEMPO_CERCA) 
     """([(la riga, quale)], True se l'elenco e' stato guardato tutto)."""
     from .tabelle import parole_in
     out: list = []
+    if e["tipo"] == "tabella":
+        return griglie.cerca(e, cercato, quante, secondi)
     if e["tipo"] == "griglia":
         return [(t, i) for t, i, _r in _nella_griglia(e, cercato, quante)], True
     if e["tipo"] == "albero":
@@ -476,6 +482,8 @@ def porta(e: dict, nome: str) -> bool:
     """Fa scorrere l'elenco fino alla riga che si chiama cosi'. True = adesso si vede (e la finestra va riletta)."""
     from .tabelle import si_chiama
     voluto = nome.split(" | ")[0] if " | " in nome else nome
+    if e["tipo"] == "tabella":
+        return griglie.porta(e, nome)
     if e["tipo"] == "griglia":
         giuste = [r for t, _i, r in _nella_griglia(e, voluto, 4) if si_chiama({"riga": t}, nome)]
         if len(giuste) != 1:
@@ -502,7 +510,9 @@ _VISTI: dict[int, tuple[float, frozenset]] = {}   # finestra -> quando la si e' 
 def comparsi(finestra: int, da: float) -> bool:
     """Chi la sta leggendo da quel momento e' partito quando l'elenco era ancora vuoto, e adesso e' lungo: ci sta entrando riga per riga."""
     quando, prima = _VISTI.get(finestra) or (0.0, frozenset())
-    return quando >= da and bool({e["h"] for e in trova(finestra)} - prima)
+    if quando < da or griglie.di_qt(finestra):   # un programma Qt non risponde a due domande insieme: chiederglielo adesso terrebbe fermo anche chi aspetta
+        return False
+    return bool({e["h"] for e in trova(finestra)} - prima)
 
 
 def tutti(U, auto, finestra: int, condizione, cache=None, grandi: list[dict] | None = None, segnaposto: bool = False) -> list:
@@ -519,7 +529,9 @@ def tutti(U, auto, finestra: int, condizione, cache=None, grandi: list[dict] | N
         return [t.GetElement(i) for i in range(t.Length)]
     if not grandi:
         return da(radice, U.TreeScope_Descendants)
-    per_maniglia, strada = {e["h"]: e for e in grandi}, set()
+    # Le tabelle Qt non hanno una maniglia loro: si riconoscono dal numero che hanno per Windows, e la strada e' gia' stata fatta per trovarle.
+    per_maniglia, per_numero = {e["h"]: e for e in grandi if "chi" not in e}, {e["chi"]: e for e in grandi if "chi" in e}
+    strada = {passo for e in per_numero.values() for passo in e["strada"]}
     if finestra in per_maniglia:
         return [per_maniglia[finestra]] if segnaposto else []
     chi_e = lambda x: tuple(x.GetRuntimeId() or ())  # noqa: E731
@@ -540,9 +552,10 @@ def tutti(U, auto, finestra: int, condizione, cache=None, grandi: list[dict] | N
         for i in range(figli.Length):
             f = figli.GetElement(i)
             h = int(f.CachedNativeWindowHandle or 0)
-            if h in per_maniglia:
+            sua = per_maniglia.get(h) or per_numero and per_numero.get(chi_e(f))
+            if sua:
                 if segnaposto:
-                    out.append(per_maniglia[h])
+                    out.append(sua)
             elif chi_e(f) in strada and profondo < 40:
                 out.extend(da(f, U.TreeScope_Element))
                 scendi(f, profondo + 1)

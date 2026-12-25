@@ -13,7 +13,7 @@ import re
 import threading
 import time
 
-from . import a_vista, avvisi, campi_data, elenchi_grandi, finestra_file, icone, insieme, occupati, parole_pc, pc_pagina, quale_riga, tabelle
+from . import a_vista, avvisi, campi_data, date_web, elenchi_grandi, finestra_file, griglie, icone, insieme, occupati, parole_pc, pc_pagina, quale_riga, tabelle
 from .strato import mac
 
 MASSIMO = 120
@@ -410,12 +410,23 @@ def _a_occhio(finestra: int, dietro: bool) -> dict:
                     "e poi riguarda, oppure guardala con pc_guarda_schermo.")
 
 
+def _se_cambia(fai):
+    """Una cosa sparita proprio mentre si leggeva la finestra (0x80040201) faceva fallire tutta la lettura, e una pagina si leggeva nell'immagine, senza piu' i suoi campi: si rilegge."""
+    for volta in range(3):
+        try:
+            return fai()
+        except Exception as e:  # noqa: BLE001
+            if getattr(e, "hresult", 0) != -2147220991 or volta == 2:
+                raise
+            time.sleep(0.05)
+
+
 def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False, entro: float = 0.0) -> dict:
     """Che cosa c'e' in una finestra, con un tempo massimo. Con un elenco che si riempiva proprio mentre Jack lo leggeva («Servizi» appena aperta, 25/12/2026), o con la tabella enorme di
     un programma che non si conosce, la domanda durava anche 97 secondi e Jack restava appeso. Se intanto compare un elenco lungo si riparte dalla strada che gli gira intorno; se la
     risposta non arriva si legge quello che si vede, e finche' quella domanda e' ancora aperta non se ne fanno altre. «entro»: una seconda lettura, per vedere se la finestra sta ferma;
     se non arriva in quei secondi resta buona la prima ({"scaduta": True})."""
-    fai = lambda: _chiedi(altri, limite, finestra, nascosti)  # noqa: E731
+    fai = lambda: _se_cambia(lambda: _chiedi(altri, limite, finestra, nascosti))  # noqa: E731
     if os.name != "nt" or mac.altrove():
         return fai()
     from . import posto
@@ -471,7 +482,7 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
                       U.UIA_IsEnabledPropertyId, U.UIA_HelpTextPropertyId, U.UIA_AutomationIdPropertyId, U.UIA_IsOffscreenPropertyId,
                       U.UIA_ValueIsReadOnlyPropertyId, U.UIA_NativeWindowHandlePropertyId, _SI_PREME, _PREMUTO, _SCELTO, _APERTO, _VALE, _DA, _A):
         cache.AddProperty(proprieta)
-    tutti = (*TIPI, *_SEGNI, *_INTESTAZIONI, *_PEZZI, *altri)
+    tutti = (*TIPI, *_SEGNI, *_INTESTAZIONI, *_PEZZI, *altri, *(("Spinner",) if date_web.di_un_browser(finestra) else ()))
     condizione = None
     for nome in tutti:
         c = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{nome}ControlTypeId"))
@@ -485,7 +496,7 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
         # Gli elenchi lunghi (migliaia di righe) non si leggono tutti: al loro posto c'e' un segno, e le righe in vista le dicono loro (elenchi_grandi.py).
         trovati = elenchi_grandi.tutti(U, auto, quale, condizione if nascosti else auto.CreateAndCondition(condizione, visibili), cache, segnaposto=True)
         return _senza_affogare(trovati[:limite * 5], limite, lambda e: not isinstance(e, dict) and tipi.get(e.CachedControlType) in _TANTE)
-    trovati, sopra, in_tondo, antichi, colonne = [], 0, False, [], []
+    trovati, sopra, in_tondo, antichi, colonne, contatori = [], 0, False, [], [], []
     pezzi, cima = {"ScrollBar": [], "TitleBar": [], "tendina": []}, radice.CurrentBoundingRectangle.top
     if davanti and not nascosti:  # prima quello che sta sopra: e' quello che l'utente ha davanti agli occhi
         fine = time.time() + 1.0
@@ -516,6 +527,11 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
             continue
         # quello che si preme e non e' di un tipo solito vale come un pulsante
         tipo, password = tipi.get(e.CachedControlType, "Button"), bool(e.CachedIsPassword)
+        if tipo == "Spinner":   # giorno, mese, anno di un campo data (date_web.py)
+            contatori.append((len(elementi), e))
+            continue
+        if e.CachedControlType not in tipi and not (e.CachedName or "").strip():   # i programmi Qt 6 dicono che si preme anche il fondo della finestra
+            continue
         valore, cursore, nome, legge, fisso, z, segni = "", False, e.CachedName or "", False, False, (r.left, r.top, r.right, r.bottom), {}
         chi_e = str(e.CachedAutomationId or "")
         if tipo in _PEZZI:
@@ -575,6 +591,11 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
                          **({"l": True} if legge else {}), **({"f": True} if fisso else {})})
     _chi_e_chi(elementi, radice.CurrentBoundingRectangle)
     from . import dove_app
+    if contatori:
+        try:
+            elementi = date_web.al_loro_posto(U, auto, finestra, elementi, contatori)
+        except Exception as exc:  # noqa: BLE001 - la pagina e' cambiata proprio adesso: il resto si legge lo stesso
+            print(f"[date_web] {type(exc).__name__}: {exc}")
     try:  # i campi data di Windows non dicono di essere campi: si cercano a parte
         elementi = campi_data.al_loro_posto(elementi, campi_data.trova(finestra))
     except Exception:  # noqa: BLE001
@@ -1144,8 +1165,12 @@ def _anche_piu_giu(dati: dict, filtro: str) -> str:
     if not in_vista or dati.get("di_file") or dati.get("antica"):
         return ""
     viste = {tabelle.piatto(r) for r in in_vista}
-    altre = [r for r in tabelle.nascoste(dati.get("hwnd") or 0, filtro, 12, scorri=False)[0] if tabelle.piatto(r) not in viste]
+    righe, _scorsa, tutto = tabelle.nascoste(dati.get("hwnd") or 0, filtro, 12, scorri=False)
+    altre = [r for r in righe if tabelle.piatto(r) not in viste]
+    if not altre and not tutto:
+        return f"\n(Fra le righe che adesso non si vedono non ho finito di cercare: ce ne possono essere altre con «{filtro.strip()[:60]}».)"
     return ("\n(Altre righe con «" + filtro.strip()[:60] + "», piu' giu', che adesso non si vedono:\n" + "\n".join(f"- {r[:300]}" for r in altre)
+            + ("" if tutto else "\nCe ne possono essere ancora: non ho guardato tutta la tabella.")
             + "\nPer usarne una: pc_clicca_elemento con «nome» = la sua prima casella.)") if altre else ""
 
 
@@ -1169,7 +1194,7 @@ def _piu_giu(dati: dict, filtro: str) -> str:
     """La parola cercata sta in una riga della tabella che adesso non si vede. "" = non c'e' nemmeno li'."""
     if dati.get("di_file"):   # e' una cartella: si guarda sul disco, non si fa scorrere
         return finestra_file.ci_sono(dati["di_file"], filtro)
-    if not any(e.get("riga") for e in dati["elementi"]):
+    if not any(e.get("riga") for e in dati["elementi"]) and not griglie.a_meta(dati):
         return ""
     righe, scorsa, dati["cercata_tutta"] = tabelle.nascoste(dati.get("hwnd") or 0, filtro)
     if scorsa:
@@ -1181,7 +1206,8 @@ def _piu_giu(dati: dict, filtro: str) -> str:
         return ""
     colonne = next((e["colonne"] for e in dati["elementi"] if e.get("colonne")), "")
     return (f"In «{dati['finestra']}» c'e', in una parte della tabella che adesso non si vede" + (f" (colonne: {colonne})" if colonne else "") + ":\n"
-            + "\n".join(f"- {r[:300]}" for r in righe) + "\nPer usarne una: pc_clicca_elemento con «nome» = la sua prima casella, e la tabella ci va da sola.")
+            + "\n".join(f"- {r[:300]}" for r in righe) + ("" if dati["cercata_tutta"] else "\nCe ne possono essere altre: non ho guardato tutta la tabella.")
+            + "\nPer usarne una: pc_clicca_elemento con «nome» = la sua prima casella, e la tabella ci va da sola.")
 
 
 def leggi(filtro: str = "", pronto: float = 0.0, dopo: bool = False) -> tuple[str, str]:
@@ -1195,6 +1221,8 @@ def leggi(filtro: str = "", pronto: float = 0.0, dopo: bool = False) -> tuple[st
     except Errore:
         piu_giu = _piu_giu(dati, filtro)
         if not nei_menu and not piu_giu:
+            if dati.get("cercata_tutta") is False:   # adesso si sa che la tabella non e' stata guardata tutta: «non c'e'» sarebbe falso
+                formatta(dati, filtro, dopo)
             raise
         testo = piu_giu or f"In «{dati['finestra']}» non si vede niente con «{filtro}»."
     return testo + (nei_menu if filtro.strip() else menu.in_vista(dati, insieme.chat_adesso() or "")), f"Letti i pulsanti di «{dati['finestra'][:60]}»"
@@ -1373,7 +1401,7 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
         return _acceso(trovati[0], letto)
     if nome and not trovati and letto and letto.get("di_file"):
         raise Altrove(finestra_file.non_c_e(letto["di_file"], nome))
-    if nome and not trovati and letto and any(e.get("riga") for e in letto["elementi"]) and tabelle.porta_in_vista(letto.get("hwnd") or 0, nome):
+    if nome and not trovati and letto and (any(e.get("riga") for e in letto["elementi"]) or griglie.a_meta(letto)) and tabelle.porta_in_vista(letto.get("hwnd") or 0, nome):
         letto = _ora()   # la riga c'era, piu' giu': adesso si vede
         trovati = _per_nome(letto, nome, fila, scrivere)
         if len(trovati) == 1:
@@ -1542,7 +1570,7 @@ def _vero(e: dict) -> tuple:
     U, auto, u = _uia()
     if occupati.occupato(int(u.GetForegroundWindow() or 0)):
         raise Errore(occupati.ASPETTA_LUI)
-    finestra, tipo = int(u.GetForegroundWindow() or 0), auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e['t']}ControlTypeId"))
+    finestra, tipo = int(u.GetForegroundWindow() or 0), auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e.get('tipo_vero', e['t'])}ControlTypeId"))
     vero = e.get("vero", e["n"])
     col_nome = auto.CreateAndCondition(tipo, auto.CreatePropertyCondition(U.UIA_NamePropertyId, vero))
     if e.get("lungo"):
