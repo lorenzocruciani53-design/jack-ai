@@ -303,7 +303,8 @@ for numero, testo, chiesto, via in ((2, "vuole la fattura", "metti a posto la sc
 LISTA = "Finestra «spesa.txt - Blocco note»:\n1. area di testo: Editor di testo (contiene «pane latte»)\n2. scheda: spesa.txt (aperta)\n3. voce di menu: File"
 in_coda = lambda chiesto, a=None, t=LISTA, **k: V.dove_scrivere(con(t, "schermo_elementi", {}, {"pc_id": "p1", "quaderno": ragionamento.Quaderno(chiesto), "messages": [], "user_message": chiesto, **k}),  # noqa: E731
                                                                  "pc_scrivi_testo", a or {"testo": "uova"})
-for chiesto in ("Aggiungi uova alla lista che ho aperto nel blocco note", "nella lista aperta aggiungi anche le uova", "add eggs to the list I have open", "Füge Eier hinzu"):
+for chiesto in ("Aggiungi uova alla lista che ho aperto nel blocco note", "nella lista aperta aggiungi anche le uova", "add eggs to the list I have open", "Füge Eier hinzu", "aggiungi uova in fondo alla lista e dopo salva",
+                "aggiungi uova e, prima di chiudere, salva", "add eggs and after that save"):
     ver(in_coda(chiesto) == {"testo": "uova", "numero": 1, "nome": "Editor di testo"}, f"«{chiesto}»: nel testo aperto, che va in fondo", in_coda(chiesto))
 for chiesto in ("aggiungi uova in cima alla lista", "aggiungi uova qui", "aggiungi uova dopo latte", "add eggs here", "aggiungi uova sotto a pane", "scrivi uova", "cosa c'è nella lista?"):
     ver(in_coda(chiesto) == {"testo": "uova"}, f"«{chiesto}»: il posto lo sceglie lui, o l'AI", in_coda(chiesto))
@@ -322,7 +323,8 @@ async def al_pc(versione, a, t=SCHEDA, **k):
         return {"ok": True, "testo": "Scritto (11 caratteri).\n\nAdesso, " + t[0].lower() + t[1:], "finestre": []}
     ai_router.collegamento_pc.chiedi = finto
     ai_router.collegamento_pc.elenco = lambda utente: [{"id": "p1", "nome": "PC1", "acceso": True, "versione": versione}]
-    s = sc(t, username="u", chiesto="Cambia il numero di Anna: adesso è 333 5550142", user_message="Cambia il numero di Anna: adesso è 333 5550142", luogo_pc={"pc": "p1", "pc_nome": "PC1"}, modo="auto",
+    k = {"chiesto": "Cambia il numero di Anna: adesso è 333 5550142", "user_message": "Cambia il numero di Anna: adesso è 333 5550142", **k}
+    s = sc(t, username="u", luogo_pc={"pc": "p1", "pc_nome": "PC1"}, modo="auto",
            schermo_ok={"p1"}, schermo_usato=True, pc_utente=[{"id": "p1", "nome": "PC1", "acceso": True, "versione": versione}], **k)
     try:
         return arrivati, await asyncio.wait_for(ai_router._esegui_schermo(s, "pc_scrivi_testo", a), 20)
@@ -343,6 +345,9 @@ az, r = asyncio.run(al_pc("18", {"testo": "12,50", "nome": "B7"}, FOGLIO))
 ver([x[1].get("nome") for x in az] == ["B7"], "in un foglio «B7» arriva al computer: prima il testo finiva nella casella dov'era il cursore", (az, r))
 az, r = asyncio.run(al_pc("18", {"testo": "latte"}, NOTE))
 ver("nome" not in az[-1][1] and "dov'era il cursore" not in r, "senza nome, come sempre", (az, r))
+UOVA = "Aggiungi uova alla lista che ho aperto nel blocco note"
+az, r = asyncio.run(al_pc("18", {"testo": "uova"}, LISTA, chiesto=UOVA, user_message=UOVA))
+ver(az == [("schermo_scrivi_testo", {"testo": "uova", "nome": "Editor di testo", "numero": 1})], "«aggiungi uova alla lista aperta»: al computer arriva in quale testo, e che si aggiunge", (az, r))
 
 # ---- «aggiungi luca@… ai partecipanti»: quello che c'e' resta (25/12/2026: il campo pieno si svuotava)
 for chiesto, campo, dentro, testo, voluto in (

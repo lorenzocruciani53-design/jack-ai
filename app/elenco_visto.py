@@ -402,8 +402,8 @@ def dove_scrivere(stato: dict, nome: str, a: dict) -> dict:
 
 
 # «scrivi qui», «sotto a latte», «in cima»: il posto l'ha scelto lui, o lo cerca l'AI coi tasti.
-_UN_POSTO_SUO = re.compile(r"\b(?:qui|qua|dove (?:c'e'|ho|sta|e'|si trova)|cursore|in cima|all'inizio|in alto|per prim[oa]|come prim[oa]|sotto (?:a|il|la|lo|l'|i|gli|le)|sopra|prima d[ei]\w*|dopo|accanto|"
-                           r"tra |fra |in mezzo|al posto|here|cursor|at the (?:top|beginning|start)|on top|before|after|below|above|under|between|next to|hier|oben|anfang|vor|nach|unter|uber|zwischen|ici|debut|"
+_UN_POSTO_SUO = re.compile(r"\b(?:qui|qua|dove (?:c'e'|ho|sta|e'|si trova)|cursore|in cima|all'inizio|in alto|per prim[oa]|come prim[oa]|sotto (?:a|il|la|lo|l'|i|gli|le)|sopra|prima d[ei]\w*(?! (?:chiud|salv|stamp|mand|invi)\w*)|dopo(?! (?:salv|chiud|stamp|mand|invi|apri|dimmi|fammi|legg|rilegg|controll|torna)\w*)|accanto|"
+                           r"tra |fra |in mezzo|al posto|here|cursor|at the (?:top|beginning|start)|on top|before(?! (?:closing|saving))|after(?! that)|below|above|under|between|next to|hier|oben|anfang|vor|nach|unter|uber|zwischen|ici|debut|"
                            r"avant|apres|sous|dessus|entre|aqui|principio|arriba|antes|despues|debajo|encima|inicio|depois|embaixo|acima)\b")
 
 
