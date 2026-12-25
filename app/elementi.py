@@ -726,7 +726,12 @@ def avviso_col_cursore() -> dict | None:
     """Il cursore sta sul pulsante di un avviso («Non trovo quel file», OK; «Salvare?», Si' No)? Un testo battuto adesso finirebbe li': lo spazio preme il pulsante, una lettera ne sceglie un
     altro (25/12/2026: il Blocco note, riaperto, non trovava il file di ieri; «latte, pane, uova» ha premuto il suo «OK» ed e' sparito). {"testi", "pulsanti", "campi", "su", "dentro": disegnato
     dentro alla finestra del programma, "premi"}; None = no, o non si sa."""
-    if os.name != "nt" or mac.altrove():
+    if mac.altrove():
+        try:
+            return mac.le_finestre_dei_file().avviso()
+        except Exception:  # noqa: BLE001 - il programma non risponde: si va avanti come sempre
+            return None
+    if os.name != "nt":
         return None
     try:
         U, auto, u = _uia()

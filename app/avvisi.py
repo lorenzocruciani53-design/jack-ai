@@ -107,7 +107,7 @@ def cookie(elementi: list[dict]) -> dict | None:
     return None
 
 
-# Il pulsante che vuol dire «ho letto», come si chiama nelle finestre di Windows in ogni lingua. Non «Continua» o «Accetta»: quelli mandano avanti qualcosa.
+# Il pulsante che vuol dire «ho letto», come si chiama nelle finestre del sistema in ogni lingua. Non «Continua» o «Accetta»: quelli mandano avanti qualcosa.
 _HO_LETTO = re.compile(r"(?i)^\W*(?:ok(?:ay|ej|é)?|va bene|d['’]accordo|(?:ho )?capito|chiudi|got it|dismiss|close|verstanden|schließen|compris|d['’]accord|fermer|aceptar|entendido|cerrar|entendi|aceitar|fechar|"
                        r"d['’]acord|ados|begrepen|sluiten|uppfattat|stäng|luk|lukk|selvä|sulje|rozumiem|zamknij|zavřít|zavrieť|u redu|v redu|zatvori|zapri|értem|bezárás|închide|am înțeles|tamam|kapat|labi|gerai|sulge|"
                        r"ок|понятно|закрыть|зрозуміло|закрити|добре|затваряне|у реду|затвори|κλείσιμο|tutup|đóng|閉じる|了解|确定|確定|知道了|关闭|關閉|확인|닫기|موافق|حسن[ًا]{1,2}|إغلاق|אישור|סגור|הבנתי|ตกลง|ปิด|ठीक(?: है)?|تأیید)\W*$")

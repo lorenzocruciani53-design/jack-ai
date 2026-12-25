@@ -312,6 +312,56 @@ def rispondi_si(numero: int, file: Path) -> bool:
     return bool(_aspetta(lambda: not ancora_li(numero), 2.0))
 
 
+# ------------------------------------------------------------------ i messaggi («Seleziona prima un iscritto.», OK)
+
+_SUO = "action-button-"   # i pulsanti dei messaggi che fa il Mac si chiamano cosi' in ogni lingua; quello che conferma e' il numero 1
+
+
+def messaggio(numero: int) -> dict | None:
+    """Un messaggio fatto dal Mac: scritte e i suoi pulsanti, nient'altro. {"testi", "pulsanti": [(nome, il pulsante, acceso)], il primo e' quello che conferma}; None = non lo e'."""
+    q = _la_finestra(numero)
+    if not q:
+        return None
+    AS, _app, el = q
+    testi, pulsanti = [], []
+    for f in list(mac._attributo(AS, el, "AXChildren") or [])[:20]:
+        c = mac._tutti(AS, f, ("AXRole", "AXIdentifier", "AXTitle", "AXValue", "AXEnabled"))
+        if c["AXRole"] == "AXButton" and str(c["AXIdentifier"] or "").startswith(_SUO):
+            pulsanti.append((str(c["AXIdentifier"]), " ".join(str(c["AXTitle"] or "").split()), f, c["AXEnabled"] not in (False, 0)))
+        elif c["AXRole"] == "AXStaticText":
+            testi.append(" ".join(str(c["AXValue"] or "").split()))
+        elif c["AXRole"] != "AXImage":
+            return None
+    return {"testi": [t for t in testi if t], "pulsanti": [p[1:] for p in sorted(pulsanti, key=lambda p: p[0])]} if pulsanti else None
+
+
+def nel_messaggio(numero: int, nome: str):
+    """Il pulsante con quel nome in un messaggio, se si puo' premere. None = no, o non e' un messaggio fatto dal Mac: una finestra del programma con un solo «Chiudi» puo' essere la scheda
+    che l'utente voleva vedere."""
+    suoi = [el for n, el, acceso in (messaggio(numero) or {}).get("pulsanti", ()) if acceso and n and _uguali(n).casefold() == _uguali(" ".join(str(nome or "").split())).casefold()]
+    return suoi[0] if len(suoi) == 1 else None
+
+
+def premi_nel_messaggio(numero: int, nome: str) -> bool:
+    """Da dentro, una volta: un messaggio del Mac si chiude con qualunque suo pulsante. True = premuto; se e' ancora li' lo dice l'elenco che si rilegge dopo."""
+    el = nel_messaggio(numero, nome)
+    if el is None or not _premi(mac._ax(), el):
+        return False
+    _aspetta(lambda: not ancora_li(numero), 2.0)
+    return True
+
+
+def avviso() -> dict | None:
+    """Davanti c'e' un messaggio: quello che si battesse adesso andrebbe a lui (vedi elementi.avviso_col_cursore)."""
+    numero = (mac.finestre() or [{}])[0].get("numero") or 0
+    if not (m := messaggio(numero)):
+        return None
+    nome, el, _acceso = m["pulsanti"][0]
+    a, b, c, d = _zona(mac._ax(), el) or (0, 0, 0, 0)
+    return {"testi": m["testi"], "pulsanti": [p[0] for p in m["pulsanti"]], "campi": [], "su": nome, "x": round((a + c) / 2), "y": round((b + d) / 2), "dentro": False,
+            "premi": lambda: premi_nel_messaggio(numero, nome)}
+
+
 def segna(AS, el, elementi: list[dict]) -> dict | None:
     """Nell'elenco appena letto: qual e' il campo del nome (aprendo un file se ne aggiunge uno, che non c'e'), e i file, che per il Mac sono caselle di testo. Ritorna il pannello."""
     if _id(AS, el) not in _PANNELLI or not (f := _del_sistema(AS, el)):

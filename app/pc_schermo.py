@@ -1143,7 +1143,7 @@ def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
         return ""
     if nome == "clicca_elemento":
         niente = giudizio.get("effetto") == "niente"
-        nel_messaggio = e["t"] == "Button" and (era or {}).get("hwnd") == davanti and not mac.altrove() and bool(finestra_file.nel_messaggio(davanti, e["n"]))
+        nel_messaggio = e["t"] == "Button" and (era or {}).get("hwnd") == davanti and bool(finestra_file.nel_messaggio(davanti, e["n"]))
         if a.get("doppio") or _bottone(a.get("tasto")) != "left" or not nel_messaggio and (not elementi.come_prima(e, ora, niente) or not niente and _domanda(era)):
             return ""
         riscontro.prima()
@@ -1227,14 +1227,14 @@ def _letto_e_chiuso(nome: str, a: dict, testo: str, era: dict | None) -> str:
     for _ in range(3):   # a volte ne arriva un altro subito dopo
         letto = riscontro.ultimo_letto() or {}
         quale = letto.get("hwnd")
-        if not quale or quale == era["hwnd"] or quale != posto._davanti() or (letto.get("app") or "") != (era.get("app") or "") or mano.toccato():
+        if not quale or quale == era["hwnd"] or quale != posto._davanti() or not _dello_stesso(letto, era) or mano.toccato():
             break
         if letto.get("caricando") or not (trovato := avvisi.solo_da_leggere(letto.get("elementi") or [])):
             break
         e, detto = trovato
-        # Solo i messaggi fatti da Windows, con dentro scritte e pulsanti e nient'altro: una finestra qualunque con un solo «Chiudi» puo' essere la scheda che l'utente voleva vedere, un
-        # elenco disegnato dal programma o un invio a meta', e da fuori non si distingue. Li' (e su Mac e Linux) decide l'AI.
-        if not WINDOWS or mac.altrove() or not finestra_file.nel_messaggio(quale, e["n"]):
+        # Solo i messaggi fatti dal sistema, con dentro scritte e pulsanti e nient'altro: una finestra qualunque con un solo «Chiudi» puo' essere la scheda che l'utente voleva vedere, un
+        # elenco disegnato dal programma o un invio a meta', e da fuori non si distingue. Li' decide l'AI.
+        if not (WINDOWS or mac.altrove()) or not finestra_file.nel_messaggio(quale, e["n"]):
             break
         cornice.muove(True)
         try:
@@ -1257,6 +1257,15 @@ def _letto_e_chiuso(nome: str, a: dict, testo: str, era: dict | None) -> str:
         return testo
     testa = _SENZA_NOTA.sub("", testo.partition("\n\nAdesso")[0])
     return (f"{testa} (CONTROLLO: {passi_del_programma(detti)}. Aveva solo «{pulsante[:20]}», e l'ho gia' chiuso.)" + elenco)
+
+
+def _dello_stesso(letto: dict, era: dict) -> bool:
+    """Le due finestre sono dello stesso programma? Di solito basta il nome; con Wayland il messaggio di un programma GTK 4 ne dice un altro, e si guarda il processo."""
+    if (letto.get("app") or "") == (era.get("app") or ""):
+        return True
+    di_chi = {w["numero"]: w["pid"] for w in mac.finestre()} if mac.altrove() else {}
+    suo = di_chi.get(era["hwnd"])
+    return bool(suo) and suo == di_chi.get(letto["hwnd"])
 
 
 def passi_del_programma(detti: list[str]) -> str:
@@ -1438,7 +1447,7 @@ def scrivi_testo(a: dict) -> str:
             _cursore_giusto(pg, campo, x, y)
     posto.pronto(tastiera=True)
     davanti = posto._davanti()
-    if testo and not campo and tastiera.vera(pg):
+    if testo and not campo and (tastiera.vera(pg) or mac.altrove()):
         dove += _prima_l_avviso(davanti)
     if campo:
         a_vista.cliccato(davanti, campo)
@@ -1538,7 +1547,7 @@ def _foglio_nuovo(pg) -> str:
     (25/12/2026). Che l'utente non vuole continuare quelli lo sa il server (elenco_visto.foglio_nuovo); qui si vede se ci sono, e allora si scrive in un foglio nuovo. "" = era gia' bianco."""
     from . import elementi, parole_aperte
     posto.pronto(tastiera=True)
-    nota = _prima_l_avviso(posto._davanti()) if tastiera.vera(pg) else ""
+    nota = _prima_l_avviso(posto._davanti()) if tastiera.vera(pg) or mac.altrove() else ""
     c_era = " ".join(str(elementi.testo_col_cursore(2_000_000) or "").split())   # anche un appunto lunghissimo
     if not c_era or not parole_aperte.solo_testo(posto._davanti()):
         return nota

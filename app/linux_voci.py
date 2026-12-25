@@ -254,6 +254,12 @@ def _di_chi_non_ne_ha(programmi: list[tuple], aperte: list[dict], f: dict) -> di
     return next((c for c in sue if (c["nome"] == titolo if titolo else c["chi"] != coperta["chi"])), None)
 
 
+def famiglia(app: tuple, risposte: list | None = None) -> str:
+    """Con che cosa e' fatto un programma: «gtk3», «gtk4», «qt6»... «risposte»: quelle a queste due domande, se sono gia' state fatte."""
+    nome, versione = risposte or _chiedi([_prop(app, "Application", "ToolkitName"), _prop(app, "Application", "Version")])
+    return str(_valore(nome) or "").lower() + str(_valore(versione) or "")[:1]
+
+
 def _come_misura(chi: tuple, app: tuple, f: dict) -> tuple[int, float, float, float]:
     """Come si passa dalle misure del programma ai punti dello schermo: (quali misure chiedere, ingrandimento, x, y). Ogni famiglia di programmi conta a modo suo:
     dallo schermo, dall'ombra (GTK 3), dal bordo (GTK 4), da un punto che dice lei (Firefox), da sotto la barra del titolo (Qt su Wayland), in punti ingranditi
@@ -280,8 +286,7 @@ def _come_misura(chi: tuple, app: tuple, f: dict) -> tuple[int, float, float, fl
         in_piu, in_su = bordo[2] - sua_w * k, bordo[3] - sua_h * k
         if 0 <= in_piu <= 40 * k and in_piu <= in_su <= 90 * k:
             ox, oy = bordo[0] + in_piu / 2 - sua_x * k, bordo[1] + in_su - in_piu / 2 - sua_y * k
-    gtk4 = str(_valore(nome) or "").lower().startswith("gtk") and str(_valore(versione) or "").startswith(("4", "5"))
-    if schermo and not gtk4 and any(abs(schermo[0] * k - a) <= 4 and abs(schermo[1] * k - b) <= 4 for a, b in ((x, y), (x + sinistra, y + sopra), (f["x"], f["y"]))):
+    if schermo and famiglia(app, [nome, versione]) not in ("gtk4", "gtk5") and any(abs(schermo[0] * k - a) <= 4 and abs(schermo[1] * k - b) <= 4 for a, b in ((x, y), (x + sinistra, y + sopra), (f["x"], f["y"]))):
         return 0, k, 0.0, 0.0
     return 1, k, float(ox), float(oy)
 
@@ -508,7 +513,7 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
         {"chi": solo or sua["chi"], "via": (len(volanti),), "padre": None, "su": False}]
     tutte = _scendi(radici, misure, limite, nascosti, fine)
     for v in tutte:
-        v["tipo"] = _tipo(v)
+        v["tipo"] = "" if v["ruolo"] == 26 and sua["ruolo"] == 2 else _tipo(v)   # la figura di un messaggio («Information») non e' una voce da scegliere
     voci = [v for v in tutte if v["tipo"]]
     r = _chiedi([(*v["chi"], _I + "Component", "GetExtents", "u", (misure[0],)) for v in voci], max(0.4, fine - time.monotonic()))
     _quali, k, ox, oy = misure

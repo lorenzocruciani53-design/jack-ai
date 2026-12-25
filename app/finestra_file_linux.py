@@ -13,9 +13,9 @@ from pathlib import Path
 
 from . import linux_voci as V
 
-_DOMANDA, _DIALOGO, _SCELTA, _DIVISO, _TENDINA = 2, 16, 19, 53, 11
+_DOMANDA, _DIALOGO, _SCELTA, _FINESTRA, _DIVISO, _TENDINA = 2, 16, 19, 23, 53, 11
 _ELENCHI = (31, 34, 48, 55, 65, 66, 98)   # dentro ci sono i file, uno per uno
-_PULSANTI, _SCRITTE = (43, 129), (29, 116, 61, 73, 81, 83)
+_PULSANTI, _SCRITTE, _ICONA = (43, 129), (29, 116, 61, 73, 81, 83), 26
 
 
 def _tutti(genitori: list[tuple]) -> list[list[tuple]]:
@@ -260,6 +260,63 @@ def rispondi_si(numero: int, file: Path) -> bool:
             return True
         time.sleep(0.05)
     return False
+
+
+# ------------------------------------------------------------------ i messaggi («Seleziona prima un iscritto.», OK)
+
+def messaggio(numero: int) -> dict | None:
+    """Un messaggio fatto da GTK o da Qt: scritte e pulsanti, nient'altro. {"testi", "pulsanti": [(nome, chi e', acceso, ha il cursore)]}; None = non lo e'."""
+    f, sua = _vista(numero)
+    if sua is None:
+        return None
+    lo_dice = sua["ruolo"] == _DOMANDA   # le finestre fatte dal programma dicono d'essere dialoghi, i messaggi d'essere avvisi; con GTK 4 dicono tutti la stessa cosa
+    if not lo_dice and not (sua["ruolo"] in (_DIALOGO, _FINESTRA) and f.get("di") and f.get("blocca") and V.famiglia(sua["app"]) in ("gtk4", "gtk5")):
+        return None
+    voci = _pezzi(sua["chi"])[1:]
+    if any(v["ruolo"] in _ELENCHI or v["ruolo"] != _ICONA and V._tipo(v) not in ("", "Text", "Button") for v in voci):
+        return None
+    pulsanti = [v for v in voci if v["ruolo"] in _PULSANTI]
+    for v, nome in zip(pulsanti, _nomi([v["chi"] for v in pulsanti])):
+        v["nome"] = nome
+    testi = [v["nome"] for v in voci if v["ruolo"] in _SCRITTE and v["nome"] and not any(p["ruolo"] in _PULSANTI for p in _sopra(v))]
+    # Un messaggio di GTK 4 non ha titolo (a una finestra del programma che non ce l'ha GTK mette il nome del programma); quelli nuovi di GNOME per titolo hanno la loro prima riga.
+    if not lo_dice and (not testi or V._pulito(f["titolo"]) not in ("", testi[0])):
+        return None
+    return {"testi": list(dict.fromkeys(testi)), "pulsanti": [(v["nome"], v["chi"], V._ha(v["stati"], V._ACCESO) or V._ha(v["stati"], V._SENSIBILE), V._ha(v["stati"], V._CURSORE)) for v in pulsanti]} \
+        if pulsanti else None
+
+
+def nel_messaggio(numero: int, nome: str):
+    """Il pulsante di un messaggio che ne ha uno solo, se si chiama cosi' e si puo' premere (None = no). Con piu' d'uno niente: di un «Mostra dettagli», da fuori, non si sa che non lo chiude."""
+    m = messaggio(numero)
+    if not m or len(m["pulsanti"]) != 1:
+        return None
+    suo, chi, acceso, _cursore = m["pulsanti"][0]
+    return chi if acceso and suo and suo.casefold() == V._pulito(nome).casefold() else None
+
+
+def premi_nel_messaggio(numero: int, nome: str) -> bool:
+    """Da dentro, una volta. True = premuto; se e' ancora li' lo dice l'elenco che si rilegge dopo."""
+    chi = nel_messaggio(numero, nome)
+    if not chi or not V._agisci(chi):
+        return False
+    fine = time.monotonic() + 2.0
+    while ancora_li(numero) and time.monotonic() < fine:
+        time.sleep(0.05)
+    return True
+
+
+def avviso() -> dict | None:
+    """Davanti c'e' un messaggio col cursore sul suo pulsante: li' lo spazio lo preme (vedi elementi.avviso_col_cursore)."""
+    from . import linux
+    numero = (linux.finestre() or [{}])[0].get("numero") or 0
+    m = messaggio(numero)
+    suo = next((p for p in m["pulsanti"] if p[3]), None) if m else None
+    if not suo:
+        return None
+    x, y, w, h = _zone([suo[1]])[0]
+    return {"testi": m["testi"], "pulsanti": [p[0] for p in m["pulsanti"]], "campi": [], "su": suo[0], "x": round(x + w / 2), "y": round(y + h / 2), "dentro": False,
+            "premi": lambda: V._agisci(suo[1])}
 
 
 def segna(f: dict, sua: dict, tutte: list[dict], elementi: list[dict], letti: dict) -> dict | None:

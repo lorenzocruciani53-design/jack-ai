@@ -305,6 +305,8 @@ _DEL_MESSAGGIO = {1, 2, 3, 4, 5, 6, 7, 8, 10, 11}   # OK, Annulla, Interrompi, R
 
 def nel_messaggio(davanti: int, nome: str) -> int:
     """Il pulsante con quel nome in un messaggio di Windows (scritte e i suoi pulsanti, nient'altro), se e' ancora li' e si puo' premere. 0 = no, o non e' un messaggio."""
+    if mac.altrove():
+        return _suo().nel_messaggio(davanti, nome)
     if os.name != "nt" or not davanti or elenchi_grandi._classe(davanti) != "#32770" or not _si_vede(davanti):
         return 0
     figlie = [(h, elenchi_grandi._classe(h)) for h in elenchi_grandi._figlie(davanti) if _si_vede(h)]
@@ -318,6 +320,8 @@ def nel_messaggio(davanti: int, nome: str) -> int:
 def premi_nel_messaggio(davanti: int, nome: str) -> bool:
     """Un messaggio di Windows si chiude con qualunque suo pulsante: se dopo il clic e' ancora li', il clic non e' arrivato (su un PC lento succede, 24/12/2026). Si preme da
     dentro, e due volte non puo' succedere: la prima lo chiude. True = adesso non c'e' piu'."""
+    if mac.altrove():
+        return _suo().premi_nel_messaggio(davanti, nome)
     if not (h := nel_messaggio(davanti, nome)):
         return False
     ctypes.windll.user32.PostMessageW(ctypes.c_void_p(davanti), 0x0111, _numero(h) & 0xFFFF, ctypes.c_void_p(h))   # WM_COMMAND
