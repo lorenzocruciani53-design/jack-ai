@@ -227,7 +227,7 @@ def _conta_detta(nome: str, detto: str) -> tuple[int | None, str]:
     return None, ""
 
 
-_QUANTE_PERSONE = re.compile(r"(?i)^\W*(?:n\.?|numero|number of)?\s*(?:di\s+)?(?:persone|ospiti|coperti|partecipanti|posti|people|guests|persons|personen|g[äa]ste|personnes|personas|pessoas|h[óo]spedes)\W*$")
+_QUANTE_PERSONE = re.compile(r"(?i)^\W*+(?:(?:n\.?|numero|number of)\s*+)?(?:di\s++)?(?:persone|ospiti|coperti|partecipanti|posti|people|guests|persons|personen|g[äa]ste|personnes|personas|pessoas|h[óo]spedes)\W*+$")
 
 
 def _conta_rimasta(elenco: dict, toccati: set, detto: str) -> list[str]:

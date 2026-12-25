@@ -260,7 +260,7 @@ def pulito(testo) -> tuple[str, str]:
     if not righe:
         return "", ""
     nome, tasti = righe[0], ""
-    if m := re.fullmatch(r"([^()\[\]]{2,90}?)\s*[(\[]([^()\[\]]{1,30})[)\]]\s*:?", nome):
+    if m := re.fullmatch(r"([^()\[\]]{2,90}+)[(\[]([^()\[\]]{1,30}+)[)\]]\s*+:?", nome):
         nome, tasti = m[1], m[2]
     nome = nome.strip(" .:;-–—…")
     if len(nome) > 70:

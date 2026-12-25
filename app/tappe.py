@@ -296,7 +296,7 @@ _DELLA_TAPPA = ("rimandato", "spinta_annuncio", "spinta_mandato", "spinta_meta",
                 "taglia_manca", "manca", "cosa_manca", "ricerche_fatte", "rispondi_ora", "detto_no", "gia_cosi", "letture", "risulta_pagato", "tappa_a_vuoto", "tappa_lunga", "tabelle_viste", "quello_giusto",
                 "dall_app", "da_guardare", "ultimo_controllo", "contati", "conti_detti", "fila_da_mandare")
 _LEGGE_BENE = re.compile(r"^(?:pc_file_leggi|pc_leggi_schermo|pc_browser_leggi|pc_finestra_leggi|leggi_file|leggi_pagina_web|pc_comando|esegui_comando)$")   # questi danno il testo; un elenco di pulsanti invecchia subito
-_NON_RIUSCITO = re.compile(r"\s*(?:(?!FERMO|\d)[^:\n]{1,40}: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON)")
+_NON_RIUSCITO = re.compile(r"\s*+(?:(?!FERMO|\d)[^:\n]{1,40}+: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON)")
 _ELENCO = re.compile(r"(?:(?<=\n)|\A)(?:Adesso[,.] )?(?P<qui>(?:[Ff]inestra «|SCRITTE SULLO SCHERMO, finestra «).*)|(?P<sito>Browser di Jack, mano (?P<mano>\d+): «.*)", re.S)
 _CHIUDE_LA_VISTA = re.compile(r"^pc_(?:browser_)?(?:chiudi|apri|impostazioni)$")
 
