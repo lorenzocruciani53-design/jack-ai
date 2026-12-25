@@ -34,7 +34,7 @@ RUOLI = {
     43: "Button", 129: "Button", 62: "Button", 10: "Button", 57: "Button", 7: "CheckBox", 130: "CheckBox", 44: "RadioButton", 11: "ComboBox", 79: "Edit",
     40: "Edit", 77: "Edit", 76: "Edit", 52: "Edit", 61: "Edit", 60: "Document", 88: "Hyperlink", 32: "ListItem", 26: "ListItem", 13: "ListItem", 91: "TreeItem",
     56: "DataItem", 37: "TabItem", 35: "MenuItem", 8: "MenuItem", 45: "MenuItem", 33: "MenuItem", 29: "Text", 116: "Text", 83: "Text", 73: "Text", 81: "Text",
-    101: "Text", 42: "ProgressBar", 51: "Slider", 15: "Slider",
+    101: "Text", 42: "ProgressBar", 5: "Edit", 51: "Slider", 15: "Slider",
 }
 _PASSWORD, _TERMINALE, _TESTO, _TOGLIE = 40, 60, 61, 62
 _GRANDE = 400   # figli: oltre, di un elenco si leggono solo le righe che si vedono
@@ -474,18 +474,19 @@ def _nomi_delle_righe(voci: list[dict], tutte: list[dict]) -> None:
             v["nome"] = " ".join(senza[id(v)])[:300]
 
 
-def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -> dict | None:
-    """I comandi della finestra «f» (vedi linux.finestre): {"finestra", "app", "elementi"}. None = quel programma non risponde."""
+def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float = 3.0, davanti: bool = False, solo: tuple | None = None) -> dict | None:
+    """I comandi della finestra «f» (vedi linux.finestre): {"finestra", "app", "elementi"}. None = quel programma non risponde. «davanti»: e' quella che si vede, e la si puo' anche
+    guardare; «solo»: di tutta la finestra soltanto questo pezzo."""
     fine = time.monotonic() + secondi
     sua = _la_finestra(f)
     if sua is None:
         return None
     misure = _come_misura(sua["chi"], sua["app"], f)
     # I menu del tasto destro e le tendine di certi programmi stanno accanto alla finestra, non dentro.
-    volanti = [] if nascosti else [c for c in cornici([(sua["app"], sua["pid"])]) if c["chi"] != sua["chi"] and _ha(c["stati"], _SI_VEDE)
+    volanti = [] if nascosti or solo else [c for c in cornici([(sua["app"], sua["pid"])]) if c["chi"] != sua["chi"] and _ha(c["stati"], _SI_VEDE)
                                    and (c["ruolo"] in (_MENU, _MENU_VOLANTE) or c["ruolo"] == 69 and not c["nome"])]
     radici = [{"chi": c["chi"], "via": (i,), "padre": None, "su": True} for i, c in enumerate(volanti)] + [
-        {"chi": sua["chi"], "via": (len(volanti),), "padre": None, "su": False}]
+        {"chi": solo or sua["chi"], "via": (len(volanti),), "padre": None, "su": False}]
     tutte = _scendi(radici, misure, limite, nascosti, fine)
     for v in tutte:
         v["tipo"] = _tipo(v)
@@ -506,6 +507,8 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
         in_vista.append(v)
     _dettagli(in_vista)
     _nomi_delle_righe(in_vista, tutte)
+    from . import campi_data_linux
+    in_vista = campi_data_linux.segna(in_vista, f, davanti)
     in_vista.sort(key=lambda v: (not v["su"], v["via"]))  # prima quello che sta sopra, poi nell'ordine in cui lo si legge
     elementi, letti, scatole = [], {}, _scatole(in_vista)
     for v in in_vista[:limite]:
@@ -514,7 +517,9 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
             continue
         valore = v.get("valore") or ""
         e = {"n": nome, "t": tipo, "x": v["x"], "y": v["y"], "z": v["zona"], "p": v["ruolo"] == _PASSWORD,
-             "v": "" if valore == nome and tipo != "Slider" else valore, "c": _ha(v["stati"], _CURSORE), "s": _stato(tipo, v)}
+             "v": "" if valore == nome and tipo != "Slider" else valore, "c": _ha(v["stati"], _CURSORE), "s": ", ".join(filter(None, (v.get("specie"), _stato(tipo, v))))}
+        if v.get("data"):
+            e["data"] = v["data"]
         if v.get("legge"):
             e["l"] = True
         if v["su"]:

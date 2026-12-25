@@ -450,7 +450,7 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
         from . import posto
         try:
             dati = {"hwnd": finestra or posto._davanti(), **mac.interroga(limite, nascosti, **({"finestra": finestra} if finestra else {}))}
-            dati = {**dati, "elementi": _etichette(dati["elementi"])}
+            dati = {**dati, "elementi": _etichette(campi_data.col_loro_nome(dati["elementi"]))}
             return dati if finestra or nascosti else a_vista.aggiungi(dati)
         except mac.ErroreMac as e:
             raise Errore(str(e)) from e
@@ -1610,10 +1610,6 @@ def metti(e: dict, testo: str) -> bool:
 def imposta(e: dict, testo: str) -> str | None:
     """Menu a tendina e cursori si regolano come fanno i lettori di schermo: niente elenco da aprire e scorrere, niente trascinamenti.
     Ritorna cosa ha fatto; None = qui non si puo', e allora si usano mouse e tastiera."""
-    if mac.altrove():
-        return mac.imposta(e, testo)
-    if os.name != "nt":
-        return None
     if e.get("data"):
         try:
             return campi_data.scrivi(e, testo)
@@ -1621,6 +1617,10 @@ def imposta(e: dict, testo: str) -> str | None:
             raise Errore(str(exc)) from exc
         except Exception:  # noqa: BLE001 - un campo fatto a modo suo: si prova coi tasti
             return None
+    if mac.altrove():
+        return mac.imposta(e, testo)
+    if os.name != "nt":
+        return None
     try:
         U, auto, menu = _vero(e)
         if e["t"] == "Slider":

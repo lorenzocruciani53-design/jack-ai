@@ -1440,16 +1440,17 @@ def scrivi_testo(a: dict) -> str:
     if visto := campo if campo and campo.get("img") else None if campo else a_vista.col_cursore(davanti):   # un programma che si disegna da solo
         visto = _suo(visto) or visto
     _si_lascia_usare(davanti)
-    if testo and not campo and tastiera.vera(pg) and (sua := campi_data.sotto_il_cursore()):  # ha cliccato un campo data e adesso ci scrive
+    if testo and not campo and (tastiera.vera(pg) or mac.altrove()) and (sua := campi_data.sotto_il_cursore()):  # ha cliccato un campo data e adesso ci scrive
         riscontro.prima()
         pc_guardia.scrivi(davanti, testo, a)
         try:
             fatto = campi_data.scrivi({"data": sua, "n": "data"}, testo)
         except ValueError as exc:
             raise ErroreSchermo(str(exc)) from exc
-        mano.mio()
-        riscontro.posa(0.35)
-        return fatto + "." + _dopo(2.0)
+        if fatto:
+            mano.mio()
+            riscontro.posa(0.35)
+            return fatto + "." + _dopo(2.0)
     if testo and not campo and WINDOWS and not mac.altrove() and tastiera.vera(pg) and (nel_nome := finestra_file.col_cursore(davanti)):
         testo, dove = _percorso_vero(testo, a)   # la finestra «Salva con nome» si apre col cursore gia' li'
     if testo and not sostituisci and (nel_nome or pc_guardia.da_capo(davanti) or campo and not _a_meta(davanti, testo) and parole_pc.di_ricerca(str(campo.get("n") or ""))):

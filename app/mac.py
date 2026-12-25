@@ -401,6 +401,16 @@ def premi(tasti) -> list[str]:
     return reali
 
 
+def premi_scritto(tasto: str) -> None:
+    """Un tasto che scrive proprio quel segno, qualunque tastiera ci sia: su quella francese le cifre vogliono il maiuscolo."""
+    Q = _quartz()
+    if Q is None or len(tasto) != 1:
+        premi([tasto])
+        return
+    for giu in (True, False):
+        _tasto(Q, CODICI.get(tasto, 0), giu, 0, tasto)
+
+
 def _premi_osascript(modificatori: list[str], normali: list[str]) -> None:
     usando = ", ".join({"command": "command down", "ctrl": "control down", "option": "option down",
                         "shift": "shift down"}[m] for m in modificatori if m != "fn")
@@ -563,6 +573,16 @@ def finestre(ridotte: bool = False) -> list[dict]:
     return out + _nel_dock(Q, {f["numero"] for f in out}) if ridotte else out
 
 
+def _col_cursore() -> int:
+    """Il processo del programma davanti; 0 = non si sa. Certi programmi tengono sempre una finestra al piano dei messaggi: se non sono loro davanti, quella non conta."""
+    AS = _ax()
+    try:
+        errore, pid = AS.AXUIElementGetPid(_attributo(AS, AS.AXUIElementCreateSystemWide(), "AXFocusedApplication"), None)
+        return int(pid) if errore == 0 else 0
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def _una_finestra(w) -> dict | None:
     """Una voce dell'elenco del Mac. None = la barra dei menu, il Dock, le icone in alto: non sono finestre da usare."""
     try:
@@ -670,6 +690,20 @@ def _alza(f: dict) -> bool:
             return True
         time.sleep(0.05)
     return False
+
+
+def attivo(pid: int) -> bool:
+    """I tasti vanno al programma attivo, e una finestra puo' stare davanti a tutte senza che il suo lo sia (l'ha appena aperta un altro programma, o il suo pulsante e' stato premuto
+    da dentro): lo si rende attivo. False = i tasti andrebbero a un altro."""
+    AS = _ax()
+    for _ in range(2):
+        if AS is None or _col_cursore() == pid:
+            return True
+        AS.AXUIElementSetAttributeValue(AS.AXUIElementCreateApplication(pid), "AXFrontmost", True)
+        fine = time.monotonic() + 0.4   # appena partito, un programma la prima volta non da' retta
+        while _col_cursore() != pid and time.monotonic() < fine:
+            time.sleep(0.03)
+    return _col_cursore() in (pid, 0)
 
 
 def metti_davanti(numero: int) -> bool:
@@ -1247,6 +1281,11 @@ def premi_menu(voce: dict) -> None:
     AS.AXUIElementPerformAction(voce["chi"], "AXPress")
 
 
+def le_date():
+    from . import campi_data_mac
+    return campi_data_mac
+
+
 def imposta(e: dict, testo: str) -> str | None:
     """Un menu a tendina o un cursore, regolati come fa VoiceOver (vedi elementi.imposta)."""
     from . import elementi
@@ -1452,8 +1491,11 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
         cose = _tutti(AS, el, _COSE)
         ruolo = _testo(cose["AXRole"])
         sotto = _testo(cose["AXSubrole"])
-        tipo = "TabItem" if sotto == "AXTabButton" else RUOLI.get(sotto) or RUOLI.get(ruolo)
-        if ruolo in ("AXTable", "AXOutline", "AXList"):  # negli elenchi lunghi bastano le righe che si vedono
+        data = le_date().leggi(AS, el, cose) if ruolo.startswith(("AXDate", "AXTime")) else None
+        tipo = "Edit" if data else "TabItem" if sotto == "AXTabButton" else RUOLI.get(sotto) or RUOLI.get(ruolo)
+        if data:
+            figli = []   # le sue freccine
+        elif ruolo in ("AXTable", "AXOutline", "AXList"):  # negli elenchi lunghi bastano le righe che si vedono
             figli = _attributo(AS, el, "AXVisibleRows") or _attributo(AS, el, "AXVisibleChildren") \
                 or _attributo(AS, el, "AXChildren") or []
         else:
@@ -1483,7 +1525,7 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
         elementi.append({"n": nome, "t": tipo, "x": round(x), "y": round(y), "p": password, "v": valore[:300],
                          "z": (round(punto[0]), round(punto[1]), round(punto[0] + grande[0]), round(punto[1] + grande[1])),
                          "c": bool(cose["AXFocused"]), "s": _stato(AS, el, tipo, ruolo, cose), **({"l": True} if legge else {}),
-                         **({"su": True} if tipo == "MenuItem" else {})})
+                         **({"su": True} if tipo == "MenuItem" else {}), **(data or {})})
     elementi.sort(key=lambda e: not e.get("su"))  # prima quello che sta sopra
     if titolo and nome_app and nome_app.lower() not in titolo.lower():
         nome_finestra_ = f"{titolo} — {nome_app}"
