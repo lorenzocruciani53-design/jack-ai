@@ -33,7 +33,7 @@ def errore(fai, *a, **k):
 
 # ------------------------------------------------------------------ chi comanda lo schermo, qui
 ver(linux._schermo() is G, "GNOME con Wayland: ci pensa il pezzo di Jack dentro GNOME")
-os.environ["XDG_CURRENT_DESKTOP"] = "KDE"
+os.environ["XDG_CURRENT_DESKTOP"] = "sway"
 ver("X11" in errore(linux._schermo), "un'altra scrivania con Wayland: lo dice, e dice come si fa")
 os.environ.update(XDG_SESSION_TYPE="x11"); os.environ.pop("WAYLAND_DISPLAY", None)
 ver(linux._schermo() is linux_x11, "con X11 si va come sempre")

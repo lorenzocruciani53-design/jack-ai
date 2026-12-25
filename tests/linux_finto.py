@@ -26,7 +26,8 @@ STATO = {"mouse": (500, 400), "a_chi": None, "fermo_da": 1e5}
 
 class Ogg:
     """Un oggetto dell'accessibilita'. «zona» (x, y, larga, alta) sullo schermo; «su»: {nome dell'azione: funzione}; «valore»: [da, a, adesso]; «scritto»: chi riceve un testo
-    messo da dentro (di suo lo prende e basta); «chiesto»: chi sa che gli stanno chiedendo il nome; «cursore»: chi sa che il cursore si e' spostato; «cambiato»: chi riceve il valore nuovo."""
+    messo da dentro (di suo lo prende e basta); «chiesto»: chi sa che gli stanno chiedendo il nome; «cursore»: chi sa che il cursore si e' spostato; «cambiato»: chi riceve il valore nuovo; «etichetta»: la scritta che gli
+    da' il nome."""
 
     def __init__(self, ruolo, nome="", zona=(0, 0, 0, 0), figli=(), stati=(), testo=None, su=None, valore=None, scritto=None, cursore=None, cambiato=None, **altro):
         self.chi, self.ruolo, self.nome, self.zona, self.testo = (":1.9", f"/o/{len(ALBERO) + 1}"), ruolo, nome, zona, testo
@@ -159,7 +160,7 @@ def _chiesto(o, interfaccia, cosa, arg):
         scelti = [f.chi for f in o.figli if SCELTO in f.stati]
         return (scelti[arg[0]] if arg[0] < len(scelti) else NIENTE,)
     if cosa == "GetRelationSet":
-        return ([],)
+        return ([(2, [o.altro["etichetta"].chi])] if o.altro.get("etichetta") else [],)
     if cosa == "GetAttributes":
         return (o.altro.get("attributi", {}),)
     if cosa == "GetInterfaces":

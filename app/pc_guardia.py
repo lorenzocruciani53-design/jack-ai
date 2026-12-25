@@ -215,6 +215,14 @@ def _scelti() -> list[str]:
         return []
 
 
+def _basta_un_clic(f: tuple) -> bool:
+    """In quel gestore dei file un clic solo vale gia' come un doppio clic? Succede con KDE."""
+    if f[1] != _FILE:
+        return False
+    from . import linux_programmi
+    return linux_programmi.un_clic_apre()
+
+
 def _apre_tutti(quale: int, chi: str) -> bool:
     """Il doppio clic su uno dei file scelti li apre tutti? Il Finder si'; Esplora file e File di GNOME aprono solo quello cliccato (visto coi programmi
     veri il 24/12/2026). Degli altri di Linux non si sa, e vale come un si'."""
@@ -537,7 +545,8 @@ def _dalla_tastiera(quale: int, f: tuple, dentro: list[dict], a: dict) -> None:
 
 def _non_paga(f: tuple, e: dict) -> None:
     nome, tipo = str(e.get("frase") or e.get("n") or ""), e.get("t")  # letto nell'immagine: conta tutta la frase, non solo la parola cercata
-    if tipo in _PULSANTI and gesti_delicati.paga(nome, f[2], tipo, f[0] or None) or (
+    visto = e.get("img") and tipo == "Text"   # nell'immagine un pulsante col bordo leggero sembra una scritta qualunque
+    if (tipo in _PULSANTI or visto) and gesti_delicati.paga(nome, f[2], "Button" if visto else tipo, f[0] or None) or (
             tipo not in (*_PULSANTI, *_CAMPI, "TabItem", "TreeItem") and gesti_delicati.e_un_browser(f[0]) and gesti_delicati.dice_di_pagare(nome)):
         raise Vietato(gesti_delicati.NON_PAGO.format(nome=nome[:60]))
 
@@ -584,6 +593,7 @@ def non_paga(e: dict) -> None:
 def premi(quale: int, e: dict, a: dict, doppio: bool = False) -> None:
     """Prima di premere un elemento di cui si sa gia' nome e tipo."""
     f, doppio = finestra(quale), doppio or "x" in e and _di_fila(e["x"], e["y"])
+    doppio = doppio or e.get("t") not in _CAMPI and _basta_un_clic(f)
     if f[0].lower() == "finder" and "x" in e:  # quello che si legge «Fattura» puo' essere Fattura.app: il nome vero sta li' sotto
         li = sorted((v for v in puntato(e["x"], e["y"]) if v.get("file")), key=lambda v: v["file"] != "vero")
         e = {**e, "n": li[0]["n"], "file": li[0]["file"]} if li else e
@@ -615,7 +625,7 @@ def clicca(x: int, y: int, a: dict, bottone: str = "left", doppio: bool = False)
     """Prima di un clic alle coordinate: di quel punto Jack ha visto solo una foto."""
     quale, sotto = _li(x, y)
     f, riga = finestra(quale), next((e for e in sotto if e.get("file") == "vero"), None) or next((e for e in sotto if e["t"] in _RIGHE), (sotto or [{}])[0])
-    doppio = bottone == "left" and (_di_fila(x, y) or doppio)
+    doppio = bottone == "left" and (_di_fila(x, y) or doppio or riga.get("t") not in _CAMPI and _basta_un_clic(f))
     if bottone != "left":  # nel terminale il tasto destro (su Linux quello in mezzo) incolla gli appunti, e con un «a capo» partono
         dove = "" if a.get("comando_ok") else _da_terminale(f, sotto)
         if dove:

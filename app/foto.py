@@ -67,13 +67,15 @@ def _modi() -> list[tuple]:
     if not SU_LINUX:
         return [("mss", _mss)]
     from . import linux
+    if linux.su_kde():   # Spectacle lo prova gia' lui; chiedere la foto a un altro, quando KDE non la puo' fare, fa cadere la scrivania
+        return [("scrivania", linux.foto_della_scrivania)]
     intero = [(c[0], _con(*c, ritaglia=True)) for c in (("gnome-screenshot", "-f", "@"), ("spectacle", "-b", "-n", "-f", "-o", "@"), ("grim", "@"),
                                                         ("scrot", "-o", "@"), ("import", "-window", "root", "@"))]
     return [("scrivania", linux.foto_della_scrivania) if linux.wayland() else ("mss", _mss), *intero]
 
 
 def prendi(x: int, y: int, w: int, h: int):
-    """Quel pezzo di schermo, come immagine a colori (sul Mac Retina ha il doppio dei punti)."""
+    """Quel pezzo di schermo, come immagine a colori (sul Mac Retina, e su Linux con lo schermo ingrandito, ha piu' punti)."""
     z, errore, nera = (int(x), int(y), int(w), int(h)), None, None
     for nome, fai in sorted(_modi(), key=lambda m: m[0] != _BUONA["modo"]):
         try:
@@ -90,6 +92,9 @@ def prendi(x: int, y: int, w: int, h: int):
     if nera is not None:
         _BUONA["nera_fino"] = time.monotonic() + 30
         return nera
+    from .strato import mac
+    if isinstance(errore, mac.ErroreMac):   # la scrivania ha detto perche'
+        raise errore
     raise NonSiFotografa(str(errore)) from errore
 
 

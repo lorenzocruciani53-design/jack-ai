@@ -18,6 +18,7 @@ from .mac import ErroreMac
 
 _V: dict = {}                 # la connessione, i processi dei programmi, le finestre gia' riconosciute
 _CHIAVE = threading.RLock()
+GESTO = {"quando": 0.0}       # l'ultima volta che Jack ha premuto o scritto qualcosa da dentro un programma
 _LETTI: dict = {}             # (tipo, nome, x, y) -> (programma, oggetto): per premere senza mouse proprio quello che si e' letto
 _REGISTRO = ("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
 _I = "org.a11y.atspi."
@@ -26,7 +27,7 @@ NIENTE = ("i nomi dei pulsanti non si leggono su questo computer: manca l'access
 
 # Gli stati (AtspiStateType), per posto nel numero.
 _ATTIVA, _SPUNTATO, _MORTO, _SI_SCRIVE, _ACCESO, _SI_APRE, _APERTO, _PRENDE_CURSORE, _CURSORE = 1, 4, 6, 7, 8, 9, 10, 11, 12
-_ICONA, _PIU_RIGHE, _PREMUTO, _SCELTO, _SENSIBILE, _SI_VEDE, _VISIBILE, _FIGLI_A_RICHIESTA, _A_META = 15, 17, 20, 23, 24, 25, 30, 31, 32
+_ICONA, _MODALE, _PIU_RIGHE, _PREMUTO, _SCELTO, _SENSIBILE, _SI_VEDE, _VISIBILE, _FIGLI_A_RICHIESTA, _A_META = 15, 16, 17, 20, 23, 24, 25, 30, 31, 32
 # I ruoli (AtspiRole) che contano -> il tipo di Windows, cosi' il resto di Jack non cambia.
 _FINESTRE = (2, 9, 16, 19, 22, 23, 69)      # domanda («vuoi salvare?»), scelta di un colore, dialogo, scelta di un file, di un carattere, finestra
 _MENU, _BARRA_MENU, _MENU_VOLANTE, _TENDINA, _CELLA, _IMMAGINE = 33, 34, 41, 11, 56, 27
@@ -158,6 +159,9 @@ def _chiedi(domande: list[tuple], secondi: float = 1.5, una_volta: bool = False)
         except Exception:  # noqa: BLE001 - la connessione e' caduta: se ne fa un'altra, una volta
             _V.clear()
             return [None] * len(domande) if una_volta else _manda(_collega(), domande, secondi)
+        finally:
+            if any(not d[3].startswith("Get") for d in domande):
+                GESTO["quando"] = time.monotonic()
 
 
 def _prop(chi: tuple, interfaccia: str, nome: str) -> tuple:
@@ -208,6 +212,15 @@ def cornici(solo: list[tuple] | None = None) -> list[dict]:
         nome, ruolo, stati = risposte[i * 3:i * 3 + 3]
         f.update(nome=_pulito(_valore(nome)), ruolo=int(ruolo[0]) if ruolo else 0, stati=_stati(stati))
     return [f for f in fuori if f["ruolo"]]
+
+
+def tiene_ferma(pid: int, titolo: str) -> bool | None:
+    """Questa finestrella blocca quella che ha sotto? Per quando la scrivania non lo sa. None = il programma non risponde a nessuno: quasi sempre e' proprio lei che lo tiene fermo."""
+    suoi = [c for c in _programmi() if c[1] == pid]
+    if suoi and not any(_chiedi([(*c, _I + "Accessible", "GetChildren", "", ()) for c, _p in suoi], 0.7)):
+        return None
+    titolo = _pulito(titolo)
+    return any((c["ruolo"] == 2 or _ha(c["stati"], _MODALE)) and _ha(c["stati"], _SI_VEDE) and (c["nome"] == titolo or not c["nome"] or not titolo) for c in cornici(suoi))
 
 
 def _la_finestra(f: dict) -> dict | None:
@@ -312,7 +325,9 @@ def _scendi(radici: list[dict], misure: tuple, limite: int, nascosti: bool, fine
             if nascosti or _ha(v["stati"], _SI_VEDE) or len(v["via"]) < 2:
                 vivi.append(v)
         fuori += vivi
-        if cerca_cursore and any(_ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI for v in vivi):
+        # Uno solo: e' lui. Tanti insieme, la scheda di una fila, una tendina dove si scrive: lo prestano a qualcuno che sta piu' dentro.
+        if cerca_cursore and (col := _col_cursore_fra(fuori)) and col[0]["ruolo"] != _TENDINA and (_tipo(col[0]) in _SI_SCRIVE_DENTRO or len(col) == 1 and
+                                                                                                  RUOLI[col[0]["ruolo"]] != "TabItem"):
             return fuori
         genitori = [v for v in vivi if v["figli"] > 0 and v["ruolo"] not in (_TERMINALE,)]
         grandi = [v for v in genitori if v["figli"] > _GRANDE]
@@ -324,6 +339,16 @@ def _scendi(radici: list[dict], misure: tuple, limite: int, nascosti: bool, fine
             piano += [{"chi": f, "via": (*v["via"], i), "padre": v, "su": sopra} for i, f in enumerate(figli) if f[1] != "/org/a11y/atspi/null"]
         piano = _tendine_aperte(piano, nascosti)
     return fuori
+
+
+_SI_SCRIVE_DENTRO = ("Edit", "Document")
+
+
+def _col_cursore_fra(voci: list[dict]) -> list[dict]:
+    """Chi ha il cursore. Con Qt lo dice anche chi lo presta: in Kate e KWrite i pulsanti della barra in basso («7:14», «INSERT»), la scheda del file e il testo, tutti insieme. E' di chi si
+    lascia scrivere."""
+    col = [v for v in voci if _ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI]
+    return sorted((v for v in col if _tipo(v) in _SI_SCRIVE_DENTRO), key=lambda v: v["ruolo"] == _TENDINA) or col
 
 
 def _tendine_aperte(piano: list[dict], nascosti: bool) -> list[dict]:
@@ -436,6 +461,9 @@ def _dettagli(voci: list[dict]) -> None:
     for v in tendine:  # senza un'etichetta il nome che da' il programma e' quello che c'e' scelto
         if v["nome"] and v["nome"] == v.get("valore"):
             v["nome"] = ""
+    for v in campi:   # dove si puo' anche scrivere (Qt, KDE) il campo vero sta dentro, e la tendina si chiama come quello che c'e' scritto
+        if (fuori := v.get("padre")) and fuori["ruolo"] == _TENDINA and fuori.get("tipo") == "Edit":
+            fuori["campo"], fuori["nome"] = v, "" if fuori["nome"] == v.get("valore") else fuori["nome"]
     senza = [v for v in voci if not v["nome"] and v["tipo"] not in ("Text", "ListItem", "DataItem", "TreeItem")]
     r = _chiedi([d for v in senza for d in ((*v["chi"], _I + "Accessible", "GetRelationSet", "", ()), _prop(v["chi"], "Accessible", "Description"),
                                             (*v["chi"], _I + "Accessible", "GetAttributes", "", ()))])
@@ -448,10 +476,13 @@ def _dettagli(voci: list[dict]) -> None:
         v["nome"] = _pulito(_valore(descrizione)) or _pulito((attributi[0] if attributi else {}).get("placeholder-text"))
     for (v, _e), nome in zip(etichette, _chiedi([_prop(e, "Accessible", "Name") for _v, e in etichette])):
         v["nome"] = _pulito(_valore(nome)).rstrip(":") or v["nome"]
+    for v in voci:
+        if v.get("campo"):
+            v["campo"]["nome"] = v["campo"]["nome"] or v["nome"]
 
 
 def _scatole(voci: list[dict]) -> set[int]:
-    """Un pulsante dentro un altro con lo stesso nome (GTK), una riga di testo dentro il suo paragrafo (i browser): conta quello piu' dentro. Che e'
+    """Un pulsante dentro un altro con lo stesso nome (GTK), una riga di testo dentro il suo paragrafo (i browser), il campo di una tendina dove si scrive: conta quello piu' dentro. Che e'
     scelto, o che ha il cursore, a volte lo dice solo quello fuori (le righe di File di GNOME)."""
     fuori = set()
     for v in voci:
@@ -459,7 +490,7 @@ def _scatole(voci: list[dict]) -> set[int]:
         for _ in range(3):
             if p is None:
                 break
-            if v["nome"] and p.get("tipo") == v["tipo"] and p.get("nome") == v["nome"]:
+            if v["nome"] and p.get("tipo") == v["tipo"] and p.get("nome") == v["nome"] or p.get("campo") is v:
                 fuori.add(id(p))
                 v["stati"] |= p["stati"] & (1 << _SCELTO | 1 << _CURSORE)
             p = p.get("padre")
@@ -536,6 +567,9 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
     in_vista = campi_data_linux.segna(in_vista, f, davanti)
     in_vista.sort(key=lambda v: (not v["su"], v["via"]))  # prima quello che sta sopra, poi nell'ordine in cui lo si legge
     elementi, letti, scatole = [], {}, _scatole(in_vista)
+    if any(v["tipo"] in _SI_SCRIVE_DENTRO and _ha(v["stati"], _CURSORE) for v in in_vista):
+        for v in in_vista:   # i pulsanti che lo prestano al testo (vedi _col_cursore_fra)
+            v["stati"] &= ~(1 << _CURSORE) if v["tipo"] in ("Button", "TabItem") else -1
     for v in in_vista[:limite]:
         tipo, nome = v["tipo"], v["nome"]
         if id(v) in scatole or tipo == "Text" and (not nome or _gia_detto(v)) or (tipo, nome, v["x"], v["y"]) in letti:  # il menu di una tendina certi programmi lo dicono due volte
@@ -664,7 +698,7 @@ def _col_cursore(f: dict) -> tuple[dict | None, dict | None]:
     r = _chiedi([(*v["chi"], _I + "Accessible", "GetState", "", ())], 0.6)[0] if v and v["finestra"] == sua["chi"] else None
     if not r or not _ha(_stati(r), _CURSORE) or not _ha(_stati(r), _SI_VEDE):
         tutte = _scendi([{"chi": sua["chi"], "via": (0,), "padre": None, "su": False}], (1, 1.0, 0, 0), 2000, False, time.monotonic() + 0.8, cerca_cursore=True)
-        v = next((v for v in tutte if _ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI), None)
+        v = next(iter(_col_cursore_fra(tutte)), None)
         if v is None:
             return sua, None
         v["finestra"], _V["cursore"] = sua["chi"], v
@@ -678,8 +712,10 @@ def chi_ha_il_cursore(f: dict) -> list[dict]:
     while v is not None and len(fuori) < 4:
         v["tipo"] = v.get("tipo") or _tipo(v)
         if not fuori:
-            v["valore"] = ""
-            _dettagli([v])
+            v["valore"], suo = "", [p for p in (v.get("padre"),) if p and p["ruolo"] == _TENDINA]   # il campo di una tendina: il nome ce l'ha lei
+            for p in suo:
+                p["tipo"] = _tipo(p)
+            _dettagli([v, *suo])
         # In un terminale «quello che c'e' scritto» e' tutto lo schermo, non la riga.
         fuori.append({"t": v["tipo"], "n": v["nome"], "p": v["ruolo"] == _PASSWORD, "v": "" if fuori or v["ruolo"] in (_PASSWORD, _TERMINALE) else v.get("valore") or ""})
         v = v.get("padre")

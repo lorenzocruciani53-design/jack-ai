@@ -141,14 +141,26 @@ def _del_genere(classe: str, genere: str) -> bool:
 
 
 def fa_partire(classe: str) -> bool:
-    """La casella che si apre con alt+f2 o alt+spazio (KDE, Xfce, MATE...): quello che ci si scrive parte come un comando."""
-    return bool(re.search(r"(?i)krunner|appfinder|xfrun|gmrun|run-?dialog|ulauncher|\balbert\b|\b[rw]ofi\b|\bd?menu\b|synapse|kupfer|bemenu", classe))
+    """La casella che si apre con alt+f2 o alt+spazio (KDE, Xfce, MATE...): quello che ci si scrive parte come un comando. Anche dal menu delle app di KDE (plasmashell)."""
+    return bool(re.search(r"(?i)krunner|plasmashell|appfinder|xfrun|gmrun|run-?dialog|ulauncher|\balbert\b|\b[rw]ofi\b|\bd?menu\b|synapse|kupfer|bemenu", classe))
 
 
 def mostra_file(classe: str) -> bool:
     """La finestra e' un gestore di file (File, Dolphin, Nemo, Thunar...)? Li' un doppio clic puo' far partire un programma."""
     return bool(re.search(r"(?i)nautilus|\bdolphin\b(?!-emu)|\bnemo\b|thunar|\bcaja\b|pcmanfm|spacefm|doublecmd|krusader|konqueror|elementary\.files|cosmic-?files|dde-file|peony", classe)) or (
         _del_genere(classe, "FileManager"))
+
+
+def un_clic_apre() -> bool:
+    """Nel gestore dei file di KDE un clic solo puo' gia' aprire: nel Plasma 5 e' cosi' se l'utente non ha cambiato, dal 6 solo se l'ha scelto."""
+    if "KDE" not in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
+        return False
+    try:
+        scelte = (Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "kdeglobals").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        scelte = ""
+    detto = re.search(r"(?m)^SingleClick=(\w+)", scelte)
+    return detto.group(1).lower() == "true" if detto else os.environ.get("KDE_SESSION_VERSION") == "5"
 
 
 # ------------------------------------------------------------------ aprire
@@ -315,6 +327,13 @@ def apri(cosa: str, app: str = "") -> None:
         except subprocess.TimeoutExpired:  # e' rimasto acceso: e' il programma che si e' aperto
             return
     raise ErroreMac(f"Non riesco ad aprire «{cosa}» su questo computer.")
+
+
+def nel_cestino(percorso) -> list[str]:
+    """Il comando che butta un file. «gio» c'e' quasi ovunque; dove hanno installato solo KDE lo fa il suo."""
+    if not shutil.which("gio") and (suo := next((c for c in ("kioclient", "kioclient6", "kioclient5") if shutil.which(c)), "")):
+        return [suo, "--noninteractive", "move", str(percorso), "trash:/"]
+    return ["gio", "trash", "--", str(percorso)]
 
 
 def lancia(app: str, argomenti: list[str]) -> None:

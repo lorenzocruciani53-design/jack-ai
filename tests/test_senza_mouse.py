@@ -1,5 +1,5 @@
 """Usare una finestra senza mouse, e quelle da amministratore (22/12/2026). Le finestre sono finte."""
-import asyncio, os, pathlib, sys, time
+import asyncio, os, pathlib, sys, time, types
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", GOOGLE_API_KEY="",
                   SECRET_KEY="t", JACK_PERSONALE="")
@@ -30,6 +30,7 @@ def agisci(hwnd, e, zona, testo):
     if stato["come"] == "rotto": raise OSError("no")
     if stato["come"] == "col mouse": raise M.Errore("si preme solo col mouse")
     return "Scritto" if testo is not None else "Premuto"
+scritto_vero, M._scritto = M._scritto, lambda hwnd, e, zona: e["v"]
 mac.SU_MAC, posto.WINDOWS = False, True
 M._finestre, M._ridotta, M._fermo_da, M._agisci = lambda: F, lambda h: h == 6, lambda: stato["fermo"], agisci
 elementi._interroga = lambda **k: {"finestra": "x", "elementi": [dict(e) for e in E], "hwnd": k["finestra"]}
@@ -59,6 +60,19 @@ r = J("a", "finestra_usa", finestra="Fatture 2026", numero=2, nome="Cliente", te
 ver(fatte == [(1, "Cliente", "Rossi Mario")], "scrive in aggiunta", fatte); fatte.clear()
 J("a", "finestra_usa", finestra="Fatture 2026", numero=2, nome="Cliente", testo="Verdi", sostituisci=True)
 ver(fatte == [(1, "Cliente", "Verdi")], "o al posto di quello che c'era", fatte); fatte.clear()
+# una nota di piu' righe: nell'elenco gli «a capo» sono spazi, e aggiungendo una parola andavano persi (25/12/2026)
+E.append({"n": "Note", "t": "Edit", "x": 50, "y": 170, "p": False, "v": "uova burro", "c": False})
+J("a", "finestra_leggi", finestra="Fatture 2026")
+campo = {"v": "uova\r\nburro"}
+M._scritto, M._ritrova, U_vera = scritto_vero, lambda h, e, z: (types.SimpleNamespace(UIA_ValuePatternId=1, IUIAutomationValuePattern=2), types.SimpleNamespace(
+    GetCurrentPattern=lambda n: types.SimpleNamespace(QueryInterface=lambda i: types.SimpleNamespace(CurrentValue=campo["v"])) if campo["v"] is not None else None)), M._ritrova
+r = J("a", "finestra_usa", finestra="Fatture 2026", numero=4, nome="Note", testo="\r\nlatte")
+ver(fatte == [(1, "Note", "uova\r\nburro\r\nlatte")], "aggiungendo a una nota di due righe, le due righe restano due", (fatte, r)); fatte.clear()
+campo["v"] = None
+r = J("a", "finestra_usa", finestra="Fatture 2026", numero=4, nome="Note", testo=" latte")
+ver(not r["ok"] and not fatte and "non si legge" in r["errore"], "se quello che c'e' non si legge non lo cancella", (fatte, r)); fatte.clear()
+M._scritto, M._ritrova = lambda hwnd, e, zona: e["v"], U_vera
+E.pop(); J("a", "finestra_leggi", finestra="Fatture 2026")
 r = J("a", "finestra_usa", finestra="Fatture 2026", numero=3, nome="Parola segreta", testo="x")
 ver(not r["ok"] and not fatte and "password" in r["errore"], "le password no", r)
 r = J("a", "finestra_usa", finestra="Fatture 2026", numero=1, nome="Elimina")

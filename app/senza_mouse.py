@@ -14,7 +14,7 @@ import re
 import threading
 import time
 
-from . import campi_data, dove_app, elementi, elenchi_grandi, gesti_delicati, insieme, mano, occupati, pc_chiudi, pc_guardia, pc_pagina, posto, tabelle, turno_schermo
+from . import campi_data, dove_app, elementi, elenchi_grandi, finestra_file, gesti_delicati, insieme, mano, occupati, pc_chiudi, pc_guardia, pc_pagina, posto, tabelle, turno_schermo
 from .strato import mac
 
 ASPETTA_PRESSIONE = 4.0   # secondi: certi programmi rispondono solo quando si chiude la finestrella che hanno aperto
@@ -25,7 +25,9 @@ MASSIMO = 60
 _TERMINALI = re.compile(r"^(windowsterminal|cmd|powershell(_ise)?|pwsh|wt|conhost|regedit|mmc|bash|wsl|ubuntu)\.exe$")
 # Chiedono password, permessi e conferme per tutto il computer: le usa l'utente.
 _DI_SISTEMA = re.compile(r"(?i)^(?:securityagent|coreservicesuiagent|universalaccessauthwarn|usernotificationcenter|loginwindow|keychain access|accesso portachiavi|passwords?|gcr-prompter|"
-                         r"(?:org\.gnome\.)?seahorse[\w.]*|(?:ca\.desrt\.)?dconf-editor|[\w.-]{0,40}polkit[\w.-]{0,60})$")
+                         r"(?:org\.gnome\.)?seahorse[\w.]*|(?:ca\.desrt\.)?dconf-editor|[\w.-]{0,40}polkit[\w.-]{0,60}|(?:org\.kde\.)?(?:kwallet|ksecretd|kdesu)[\w.-]{0,30})$")
+# Su Linux e' lui che chiede all'utente se un programma puo' usare mouse e tastiera, o guardare lo schermo: Jack il permesso non se lo da' da solo. Mostra anche «Apri» e «Salva con nome».
+_PORTALE = re.compile(r"(?i)^(?:org\.freedesktop\.impl\.portal\.|xdg-desktop-portal)[\w.-]{0,60}$")
 # Cosa ha letto ogni chat, finestra per finestra: i numeri valgono per l'ultimo elenco di quella.
 _LETTI: dict[tuple[str, int], tuple[tuple, list[dict]]] = {}
 _CHIAVE = threading.Lock()
@@ -79,6 +81,38 @@ def _la_riga(hwnd: int, scelta: dict, voci: list[dict]) -> dict:
     return min(stesse, key=lambda e: abs(e["x"] - scelta["x"]) + abs(e["y"] - scelta["y"]))
 
 
+def _ritrova(hwnd: int, e: dict, zona: tuple):
+    """(le costanti di Windows, l'elemento letto prima): lo stesso tipo, lo stesso nome e lo stesso posto nella finestra."""
+    U, auto, _u = elementi._uia()
+    tipo = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e.get('tipo_vero', e['t'])}ControlTypeId"))
+    nome = auto.CreatePropertyCondition(U.UIA_NamePropertyId, e.get("vero", e["n"]))
+    trovati = elenchi_grandi.tutti(U, auto, hwnd, auto.CreateAndCondition(tipo, nome))
+    ora = posto._zona(hwnd) or zona
+    candidati = []
+    for i, x in enumerate(trovati[:200]):
+        r = x.CurrentBoundingRectangle
+        lontano = (abs((r.left + r.right) // 2 - ora[0] - (e["x"] - zona[0])) + abs((r.top + r.bottom) // 2 - ora[1] - (e["y"] - zona[1])))
+        candidati.append((lontano, i, x))
+    if not candidati:
+        raise Errore("Quel comando non c'e' piu': rileggi la finestra con pc_finestra_leggi.")
+    candidati.sort(key=lambda c: c[:2])
+    if len(candidati) > 1 and candidati[0][0] > 60:  # piu' uguali e nessuno al posto di prima: non si sceglie a caso
+        raise Errore("La finestra e' cambiata: rileggila con pc_finestra_leggi.")
+    return U, candidati[0][2]
+
+
+def _scritto(hwnd: int, e: dict, zona: tuple) -> str | None:
+    """Quello che c'e' adesso in quel campo, per intero e coi suoi «a capo»: nell'elenco sono spazi, e riscrivendolo da li' una nota di tre righe
+    diventerebbe una riga sola. None = non si legge."""
+    if mac.altrove():
+        return mac.da_dentro().scritto(e)
+    if occupati.occupato(hwnd):
+        raise Errore(occupati.ASPETTA_LUI)
+    U, x = _ritrova(hwnd, e, zona)
+    p = x.GetCurrentPattern(U.UIA_ValuePatternId)
+    return str(p.QueryInterface(U.IUIAutomationValuePattern).CurrentValue or "") if p else None
+
+
 def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
     """Trova di nuovo l'elemento (stesso tipo, stesso nome, stesso posto nella finestra) e lo preme, o ci scrive. Ritorna cosa
     ha fatto. Tutto nello stesso filo: gli oggetti di Windows non si passano da un filo all'altro."""
@@ -104,22 +138,7 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
         if testo is None and occupati.col_messaggio(occupati.pulsante(hwnd, e, zona)):
             return "Premuto"
         raise Errore(occupati.ASPETTA_LUI)
-    U, auto, _u = elementi._uia()
-    tipo = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e.get('tipo_vero', e['t'])}ControlTypeId"))
-    nome = auto.CreatePropertyCondition(U.UIA_NamePropertyId, e.get("vero", e["n"]))
-    trovati = elenchi_grandi.tutti(U, auto, hwnd, auto.CreateAndCondition(tipo, nome))
-    ora = posto._zona(hwnd) or zona
-    candidati = []
-    for i, x in enumerate(trovati[:200]):
-        r = x.CurrentBoundingRectangle
-        lontano = (abs((r.left + r.right) // 2 - ora[0] - (e["x"] - zona[0])) + abs((r.top + r.bottom) // 2 - ora[1] - (e["y"] - zona[1])))
-        candidati.append((lontano, i, x))
-    if not candidati:
-        raise Errore("Quel comando non c'e' piu': rileggi la finestra con pc_finestra_leggi.")
-    candidati.sort(key=lambda c: c[:2])
-    if len(candidati) > 1 and candidati[0][0] > 60:  # piu' uguali e nessuno al posto di prima: non si sceglie a caso
-        raise Errore("La finestra e' cambiata: rileggila con pc_finestra_leggi.")
-    x = candidati[0][2]
+    U, x = _ritrova(hwnd, e, zona)
     if not x.CurrentIsEnabled:
         raise Errore(f"«{e['n'][:50]}» adesso e' spento (grigio): non si puo' usare.")
     if occupati.dietro_a_una_domanda(int(x.CurrentNativeWindowHandle or 0) or (0 if e.get("su") else hwnd)):
@@ -268,7 +287,8 @@ def _trova(quale: str) -> dict:
         chi = pc_guardia.finestra(f["hwnd"])
         if gesti_delicati.e_un_terminale(*chi):
             raise Errore("Quello e' un terminale: usa esegui_comando.")
-        if any(_DI_SISTEMA.match(n) for n in (*chi[:2], f.get("exe") or "")):
+        nomi = (*chi[:2], f.get("exe") or "")
+        if any(_DI_SISTEMA.match(n) for n in nomi) or any(_PORTALE.match(n) for n in nomi) and not finestra_file.guarda(f["hwnd"]):
             raise Errore("Quella e' una finestra di sistema: la usa l'utente.")
     if dove_app.da_amministratore(f["hwnd"]):
         raise Errore(dove_app.SOLO_UTENTE.format(titolo=f["titolo"][:60]))
@@ -349,8 +369,8 @@ def usa(a: dict) -> str:
         nuovo = campi_data.come_nel_campo(scelto["v"], testo)
         if nuovo != testo or a.get("sostituisci") or mac.altrove() and scelto["t"] in ("ComboBox", "Slider"):
             testo = nuovo
-        else:   # sul Mac e su Linux quello letto nell'elenco e' accorciato, e senza gli a capo
-            prima = mac.da_dentro().scritto(scelto) if mac.altrove() else scelto["v"]
+        else:
+            prima = _scritto(f["hwnd"], scelto, zona)
             if prima is None:
                 raise Errore("Quello che c'e' gia' in quel campo adesso non si legge, e scrivendoci andrebbe perso: rileggi la finestra con pc_finestra_leggi.")
             testo = prima + testo

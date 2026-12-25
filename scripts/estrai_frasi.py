@@ -184,7 +184,7 @@ def _pezzi(s: str) -> list[str]:
 DICONO_ALL_AI = ("argini.py", "file_pc.py", "stampa.py", "converti.py", "cambia_parole.py", "parole_aperte.py", "disegno_a_forme.py",
                  "foglio.py", "conti_foglio.py", "nel_foglio.py", "nel_documento.py", "pagine_pdf.py", "righe_intere.py", "stesso_aspetto.py",
                  "date_web.py", "campi_data_mac.py", "campi_data_linux.py", "finestra_file_mac.py", "finestra_file_linux.py", "senza_mouse.py", "senza_mouse_mac.py", "senza_mouse_linux.py",
-                 "disegno_ovunque.py", "foglio_da_disegno.py")
+                 "disegno_ovunque.py", "foglio_da_disegno.py", "linux_kde.py")
 
 
 def frasi() -> list[str]:

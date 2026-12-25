@@ -1432,7 +1432,7 @@ def prova() -> int:
                    "cryptography.hazmat.primitives.asymmetric.ed25519"]
     if LINUX:  # la finestra, lo schermo, il mouse, i pulsanti e la firma degli aggiornamenti
         moduli += ["PyQt6.QtWebEngineWidgets", "webview.platforms.qt", "PIL.Image", "mss", "Xlib.display", "Xlib.ext.xtest", "Xlib.ext.randr", "jeepney.io.blocking",
-                   "app.linux", "app.linux_gnome", "app.pc_schermo", "app.pc_browser", "cryptography.hazmat.primitives.asymmetric.ed25519"]
+                   "app.linux", "app.linux_gnome", "app.linux_kde", "app.pc_schermo", "app.pc_browser", "cryptography.hazmat.primitives.asymmetric.ed25519"]
     for modulo in moduli:
         try:
             importlib.import_module(modulo)

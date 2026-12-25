@@ -236,13 +236,18 @@ p.chiudi()
 
 print("--- quelle che non si toccano")
 for i, (app, titolo, detto) in enumerate((("xfce4-terminal", "marta@casa: ~", "terminale"), ("gcr-prompter", "Sblocca il portachiavi", "di sistema"), ("seahorse", "Password e chiavi", "di sistema"),
-                                          ("polkit-gnome-authentication-agent-1", "Autenticazione", "di sistema"))):
+                                          ("polkit-gnome-authentication-agent-1", "Autenticazione", "di sistema"), ("kwalletd6", "KDE Wallet Service", "di sistema"),
+                                          ("org.freedesktop.impl.portal.desktop.kde", "Controllo remoto", "di sistema"), ("xdg-desktop-portal-gnome", "Condividi lo schermo", "di sistema"))):
     p = Palestra()
     sua = Ogg(23, titolo, (100, 100, 500, 400), [Ogg(43, "Consenti", (120, 120, 90, 24), su={"Click": lambda: p.fatti.append("CONSENTI")}, stati=[PRENDE])])
     L.programma(app, sua, processo=101 + i)
     L.APERTE.append(L.finestra(next(NUMERI), sua, app=app, processo=101 + i))
     ok, r = J("finestra_leggi", finestra=titolo)
     ver(not ok and detto in r, f"«{app}» no", r)
+guarda, S.finestra_file.guarda = S.finestra_file.guarda, lambda numero: {"h": numero}
+ok, r = J("finestra_leggi", finestra="Condividi lo schermo")
+ver(ok and "Consenti" in r, "ma «Apri» e «Salva con nome», che le mostra lo stesso programma, si'", r)
+S.finestra_file.guarda = guarda
 p = Palestra()
 for come, detto in (("ridotta", "ridotta a icona"), ("altrove", "su un'altra scrivania")):
     L.APERTE[1] = {**L.finestra(p.numero, p.sua, app="Palestra"), come: True}
@@ -267,8 +272,12 @@ def cade(_c, domande, _secondi):
 
 
 V._manda, V._collega = cade, lambda: None
-ver(L.CHIEDI_VERO(["x"], 1.0, una_volta=True) == [None] and len(mandati) == 1, "un comando non si ripete: non si sa se era arrivato", mandati)
-mandati.clear()
-ver(L.CHIEDI_VERO(["x"], 1.0) == ["risposta"] and len(mandati) == 2, "una domanda si'", mandati)
+COMANDO = (":1.9", "/x", "org.a11y.atspi.Action", "DoAction", "i", (0,))
+DOMANDA = (":1.9", "/x", "org.a11y.atspi.Accessible", "GetState", "", ())
+V.GESTO["quando"] = 0.0
+ver(L.CHIEDI_VERO([COMANDO], 1.0, una_volta=True) == [None] and len(mandati) == 1, "un comando non si ripete: non si sa se era arrivato", mandati)
+ver(V.GESTO["quando"] > 0, "e resta segnato che Jack ha toccato qualcosa: la foto dello schermo di prima non vale piu'")
+mandati.clear(); V.GESTO["quando"] = 0.0
+ver(L.CHIEDI_VERO([DOMANDA], 1.0) == ["risposta"] and len(mandati) == 2 and not V.GESTO["quando"], "una domanda si', e non e' un gesto", mandati)
 V._manda, V._collega = manda, collega
 L.fine()

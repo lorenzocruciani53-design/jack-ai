@@ -407,7 +407,11 @@ def tastiere(f):
 
 def lingua_dei_tasti(quali):
     """«us,ru»: due lingue, si usa la prima."""
-    if SU_WAYLAND:
+    if SU_WAYLAND and "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():   # come dalle impostazioni di KDE
+        (pathlib.Path.home() / ".config" / "kxkbrc").write_text(f"[Layout]\nLayoutList={quali}\nUse=true\n", encoding="utf-8")
+        subprocess.run(["dbus-send", "--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"], check=False)
+        time.sleep(0.5)
+    elif SU_WAYLAND:
         subprocess.run(["gsettings", "set", "org.gnome.desktop.input-sources", "sources", str([("xkb", q) for q in quali.split(",")])], check=False)
         time.sleep(0.5)
     else:

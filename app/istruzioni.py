@@ -482,9 +482,11 @@ JACK PER LINUX (23/12): un programma anche per i computer con Linux (pagina /sca
 Fedora, Arch, openSUSE e simili, anche con processore ARM. Tasto destro sul file > Proprieta' > si permette di eseguirlo come programma,
 poi si apre: si mette da solo fra i programmi, si collega al PC come su Windows e si aggiorna da solo. Usa programmi, menu, finestre e
 scritte sullo schermo, anche con due monitor. Con GNOME su Wayland (Ubuntu e Fedora di adesso) aggiunge a GNOME un suo pezzo
-(l'estensione «Jack») e la prima volta serve uscire e rientrare una volta; con KDE e le altre scrivanie su Wayland per ora lavora su
-file, comandi e nel suo browser, e per lo schermo si sceglie X11 all'accesso. Si ferma con lo Stop in chat o portando il mouse
-nell'angolo in alto a sinistra.
+(l'estensione «Jack») e la prima volta serve uscire e rientrare una volta. Con KDE Plasma 6 su Wayland la prima volta che gli servono
+mouse e tastiera KDE chiede il permesso in una sua finestra, sul computer: si risponde di si' una volta sola e se lo ricorda; finche'
+Jack li usa c'e' un'icona nella barra, e da li' glieli si toglie quando si vuole. Con le altre scrivanie su Wayland (e col Plasma 5) per
+lo schermo e' meglio scegliere X11 all'accesso: se no lavora su file, comandi e nel suo browser. Si ferma con lo Stop in chat o portando
+il mouse nell'angolo in alto a sinistra.
 
 JACK CODE PIU' SICURO (19/12): «Stop» in chat ferma davvero il comando che gira sul PC (e i programmi che ha avviato);
 un comando che non finisce si chiude allo scadere del tempo anche su Windows. Leggere file di chiavi (.env) o fuori
