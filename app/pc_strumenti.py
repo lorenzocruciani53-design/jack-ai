@@ -1041,6 +1041,77 @@ def _programmi_di_git(radice: Path, testo: str) -> None:
                        + "). Chiedi all'utente se li conosce.", git_avvia=trovati)
 
 
+# Un comando scritto per PowerShell («Get-ChildItem», «$x = …»): in cmd.exe, dove partono gli altri, non esiste.
+_PER_POWERSHELL = re.compile(r"\s{0,20}+\(?\s{0,9}+(?:(?:Get|Test|Set|New|Remove|Copy|Move|Rename|Clear|Add|Select|Sort|Where|ForEach|Measure|Group|Start|Stop|Restart|Resume|Suspend|Wait|Invoke|Import|Export|Out|Write|"
+                             r"Read|Convert|ConvertTo|ConvertFrom|Compare|Compress|Expand|Resolve|Join|Split|Format|Update|Find|Install|Uninstall|Enable|Disable|Register|Unregister|Mount|Dismount|Unblock|Show|Search|"
+                             r"Send|Receive|Connect|Disconnect|Push|Pop|Save|Restore|Repair|Reset|Resize|Checkpoint|Tee|Optimize)-[A-Z][A-Za-z]{2,}\b(?![.\\/])|\$\w{1,40}+\s{0,9}+=|\[[A-Z][\w.]{2,60}+\]::)")
+
+
+def _per_il_terminale(testo: str):
+    """Come si lancia: (il comando, con la shell?)."""
+    if os.name != "nt" or not _PER_POWERSHELL.match(testo):
+        return testo, True
+    return ["powershell", "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + testo], False
+
+
+def _solo_da_fuori(testo: str) -> dict:
+    """Un comando che guarda e basta parte senza domande: dev'essere proprio quello del computer, e non un file della cartella con lo stesso nome."""
+    from . import permessi_code
+    guarda = os.name == "nt" and "lettura" in (permessi_code.rischio_comando(testo), permessi_code.rischio_comando(testo, True))
+    return {"NoDefaultCurrentDirectoryInExePath": "1"} if guarda else {}
+
+
+_DI_WINDOWS = {"ls": "dir", "cat": "type", "pwd": "cd", "grep": "findstr", "which": "where", "cp": "copy", "mv": "move (o ren per cambiare il nome)", "rm": "del", "ps": "tasklist", "kill": "taskkill", "ifconfig": "ipconfig",
+               "clear": "cls", "uname": "ver", "open": "start", "xdg-open": "start", "touch": "type nul > file", "head": "powershell -Command \"Get-Content file -TotalCount 20\"",
+               "tail": "powershell -Command \"Get-Content file -Tail 20\"", "df": "powershell -Command \"Get-PSDrive -PSProvider FileSystem\"", "wc": "powershell -Command \"(Get-Content file).Count\""}
+
+
+def _come_si_dice_qui(testo: str, errori: str) -> str:
+    """«ls» in cmd.exe non c'e': chi l'ha chiesto riceve subito quello giusto, e non prova a caso."""
+    parola = (re.match(r"\s*+([\w-]+)", testo) or [""] * 2)[1].lower()
+    return f"\n(Qui «{parola}» non c'e': su Windows si usa {_DI_WINDOWS[parola]}.)" if os.name == "nt" and parola in _DI_WINDOWS and f'"{parola}"' in errori.lower().replace("'", '"') else ""
+
+
+def _ha_senso(testo: str) -> int:
+    """Quanto le lettere accentate stanno dove possono stare: «città» si', «cittÓ» e «cittþ» no."""
+    conto = 0
+    for i, c in enumerate(testo):
+        if c > "\x7f":
+            prima, dopo = testo[i - 1:i], testo[i + 1:i + 2]
+            conto += 1 if c.isalpha() and not (c.isupper() and (prima.islower() or dopo.islower() and prima.isalpha())) else -1
+    return conto
+
+
+def _in_chiaro(dati: bytes | None) -> str:
+    """Le parole di un comando. I programmi di oggi scrivono in UTF-8; «dir», «echo» e gli avvisi di Windows con le lettere vecchie del terminale, e un file di anni fa con quelle di
+    Windows: lette tutte come UTF-8, di «perché.txt» resta «perch\ufffd.txt», e quel file poi non si trova (26/12/2026)."""
+    dati = (dati or b"")[-MAX_USCITA * 4:]
+    try:
+        return dati.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    righe = []
+    for riga in dati.split(b"\n"):
+        try:
+            righe.append(riga.decode("utf-8"))
+            continue
+        except UnicodeDecodeError:
+            prove = []
+        for n in _lettere_vecchie():
+            with contextlib.suppress(LookupError):
+                prove.append(riga.decode(f"cp{n}", "replace"))
+        righe.append(max(prove, key=_ha_senso) if prove else riga.decode("utf-8", "replace"))
+    return "\n".join(righe)
+
+
+def _lettere_vecchie() -> tuple[int, ...]:
+    """Le tabelle delle lettere di questo Windows: quella del terminale e quella dei programmi."""
+    if os.name != "nt":
+        return ()
+    k = ctypes.windll.kernel32
+    return int(k.GetOEMCP()), int(k.GetACP())
+
+
 def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", segno: str = "", git_ok: bool = False) -> str:
     """segno: chi lo chiede lo riconosce cosi', per fermare solo questo (ferma_comandi). git_ok: l'utente ha gia' detto di si' ai
     programmi che questo progetto fa partire da git."""
@@ -1054,7 +1125,7 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", seg
     opzioni: dict = {}
     if os.name == "nt":
         opzioni["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "NO_COLOR": "1", "CI": "1", **pc_git.ambiente(testo, radice)}
+    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "NO_COLOR": "1", "CI": "1", **pc_git.ambiente(testo, radice), **_solo_da_fuori(testo)}
     inizio = time.time()
     try:
         # «ingresso»: le risposte che l'utente scriverebbe (per provare davvero un programma che chiede input).
@@ -1063,7 +1134,8 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", seg
             opzioni["creationflags"] |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200) | _PARTE_FERMO
         else:
             opzioni["start_new_session"] = True
-        p = subprocess.Popen(testo, shell=True, cwd=str(radice), env=ambiente, stdout=subprocess.PIPE,
+        da_lanciare, nella_shell = _per_il_terminale(testo)
+        p = subprocess.Popen(da_lanciare, shell=nella_shell, cwd=str(radice), env=ambiente, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, stdin=subprocess.PIPE if dati else subprocess.DEVNULL, **opzioni)
         _PROCESSI[p] = (_in_gruppo(p) if os.name == "nt" else 0, segno)
         if segno and segno in _FERMATI:  # «Stop» arrivato mentre il comando stava partendo
@@ -1078,7 +1150,7 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", seg
                 out, err = p.communicate(timeout=5)
             except subprocess.TimeoutExpired:
                 out, err = b"", b""
-            uscita = ((out or b"") + (err or b"")).decode("utf-8", "replace")
+            uscita = _in_chiaro(out) + _in_chiaro(err)
             return f"Fermato dopo {secondi} secondi (non finiva). Ultima uscita:\n{uscita[-MAX_USCITA:]}"
         finally:
             if gruppo := _PROCESSI.pop(p, (0, ""))[0]:
@@ -1086,9 +1158,8 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", seg
     except OSError as exc:
         raise ErrorePC(f"Il comando non parte: {exc}") from None
     r = subprocess.CompletedProcess(testo, p.returncode, out, err)
-    uscita = r.stdout.decode("utf-8", "replace")
-    errori = r.stderr.decode("utf-8", "replace")
-    tutto = uscita + (("\n[errori]\n" + errori) if errori.strip() else "")
+    uscita, errori = _in_chiaro(r.stdout), _in_chiaro(r.stderr)
+    tutto = uscita + (("\n[errori]\n" + errori.rstrip() + (_come_si_dice_qui(testo, errori) if p.returncode else "")) if errori.strip() else "")
     if len(tutto) > MAX_USCITA:
         tutto = "… (inizio tagliato)\n" + tutto[-MAX_USCITA:]
     return f"Codice di uscita {r.returncode} ({time.time() - inizio:.1f} s).\n{tutto.strip() or '(nessuna uscita)'}"
