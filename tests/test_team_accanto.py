@@ -70,6 +70,11 @@ for sid in scelti:
             elif not dopo and len(deve) == 1 and "{" not in deve[0] and not re.search(r"\\bsi|\\bno|attes|30 \?%|mesi", deve[0]) and not re.search(deve[0], re.sub(r"\.(?=\d{3})", "", nota)):
                 sbagliate.append((sid, testo, deve))
 ver(viste > 80 and not sbagliate, f"{viste} domande su tutti i moduli: riconosciute, con la risposta gia' nella nota", sbagliate[:6])
+menu = [{"valori": {"nome": n, "ingredienti": i, "allergeni": a}} for n, i, a in (("Carbonara", "spaghetti, uova", "glutine, uova, latte"), ("Tagliata", "manzo, olio", "nessuno"),
+        ("Panna cotta", "panna", "latte"), ("Arancino", "riso, pangrattato", "nessuno"), ("Zuppa", "ceci", ""), ("Pancake", "farina di riso", "senza glutine, uova"))]
+r = A.allergeni(A.piatto("Ho un cliente celiaco e allergico al latte, cosa gli do?"), menu)
+ver(len(r) == 2 and "senza: Tagliata, Panna cotta, Pancake; con: Carbonara;" in r[0] and "«pangrattato»" in r[0] and "Zuppa (allergeni non scritti)" in r[0]
+    and "con: Carbonara, Panna cotta" in r[1] and not A.allergeni("che dolci abbiamo", menu), "gli allergeni li dice il programma, e quello che non torna va controllato", r)
 mestiere = [(s, B.S[s][2]) for s in scelti if A.guarda(B.S[s][2], capi[s]).suo]
 ver(not mestiere, "le domande di mestiere restano libere di cercare", mestiere)
 for d in ("Ciao, come stai?", "Quanto costa un volo per Parigi?", "Che tempo fa domani a Pisa?", "Scrivimi una poesia sul mare", "Chi ha vinto ieri?", "Quanti chilometri ci sono da Roma a Bari?", "Quanto costa una casa al mare?", "Che temperatura fa sulla Luna?", None, "", "x" * 9000):

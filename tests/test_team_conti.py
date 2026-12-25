@@ -151,6 +151,52 @@ ver("2.400" not in A.guarda("Quanto costano le persone all'azienda?", u + "d").t
 users.registra("solo", "solo@esempio.it", "UnaPasswordLunga5", confermata=True)
 ver(K.carte_riservate(u, "[bilancio.pdf] STATO PATRIMONIALE al 31/12") and not K.carte_riservate(u, "[ricetta.pdf] farina e uova") and not K.carte_riservate("solo", "bilancio"), "un bilancio allegato in chat va solo a chi non lo usa per addestrarsi")
 
+# --- la foto di un bilancio: solo a chi non conserva i dati, e se sono tutti occupati lo si dice
+import asyncio
+
+from app import ai_router as R
+
+FOTO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+visto, vera_chiamata = [], R._chiama_con_riserve
+
+
+async def finta(messages, model, tools=None, **k):
+    visto.append(R._dati_riservati(messages))
+    if visto[0] == "piene":
+        raise R.AIRouterError("piene")
+    return {"choices": [{"message": {"content": "Ricavi 183.450 €."}}]}
+
+
+R._chiama_con_riserve = finta
+r = asyncio.run(R.chat_completion([], "Che c'è scritto?", username=u, image_data_url=FOTO))
+ver(visto == [True] and r.get("riservato") is True, "la foto mandata da chi è in un Team è riservata, anche per i messaggi dopo", (visto, r))
+visto.clear()
+r = asyncio.run(R.chat_completion([], "Che c'è scritto?", username="solo", image_data_url=FOTO))
+ver(visto == [False] and not r.get("riservato"), "per chi non è in un Team non cambia niente", (visto, r))
+visto[:] = ["piene"]
+r = asyncio.run(R.chat_completion([], "Che c'è scritto?", username=u, image_data_url=FOTO))
+ver(r["reply"] == K.FOTO_PIU_TARDI, "se chi non conserva i dati è occupato lo dice, e non la dà ad altri", r)
+R._chiama_con_riserve = vera_chiamata
+
+# --- dopo una seconda ricerca o un controllo la richiesta resta leggera: Groq rifiuta quelle grandi
+from app import dieta
+
+nota = A.guarda("Cosa manca ai concorrenti della mia zona? Dammi delle idee", u).testo
+sistema = {"role": "system", "content": R.SYSTEM_PROMPT}
+dopo = [sistema, {"role": "user", "content": "Cosa manca ai concorrenti della mia zona?" + nota}, {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": "ricerca_web", "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "1", "content": "risultati"}]
+for coda in ([], [{"role": "user", "content": "(Controllo automatico di Jack, non dell'utente) Riscrivi la risposta di Jack."}], [{"role": "user", "content": "Hai finito i giri: rispondi adesso."}]):
+    for su_jack in (False, True) if coda else (False,):
+        for strumenti in (R.TOOLS, None):
+            m, _ = dieta.richiesta([*dopo, *coda], strumenti, su_jack)
+            ver(len(m[0]["content"]) < 4000 < len(R.SYSTEM_PROMPT), "la richiesta resta leggera", (len(m[0]["content"]), coda, su_jack))
+
+lette = [*dopo[:3], {"role": "tool", "tool_call_id": "1", "content": "riga del risultato\n" * 700}, {"role": "assistant", "content": "", "tool_calls": [{"id": "2", "function": {"name": "leggi_pagina_web", "arguments": "{}"}}]},
+         {"role": "tool", "tool_call_id": "2", "content": "pagina intera\n" * 900}]
+m, s_ = dieta.richiesta(lette, R.TOOLS)
+ver(sum(len(x["content"]) for x in m if x["role"] == "tool") < 6500 and not {"ricerca_web", "leggi_pagina_web"} & {t["function"]["name"] for t in s_} and len(lette[3]["content"]) > 10000,
+    "le pagine lette si accorciano e dopo due ricerche si risponde", [len(x["content"]) for x in m])
+
 # --- le cifre nella risposta
 fonti = "restano 2.000 € al mese, scadute 5.490 €, rata 469,70 €, prezzo 25.000 €, anticipo 5.000 €"
 for frase, giusto in (("Ti restano 2.000 € e la rata è 469,70 €: ne avanzano 1.530,30 €.", []), ("In un anno sono 24.000 €.", []), ("Finanzi 20.000 euro.", []), ("Circa 5.500 € da incassare.", []),

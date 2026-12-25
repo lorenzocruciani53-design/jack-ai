@@ -250,6 +250,28 @@
       lav.addEventListener("click", () => window.apriLavagna?.({ testo: codice, codice: !daCopiare(linguaggio), linguaggio }));
       testa.append(lav);
     }
+    // Una mail pronta («A: …», «Oggetto: …»): si apre gia' compilata nella posta di chi legge, e la manda lui.
+    const mail = daCopiare(linguaggio) && /^(?:A: *([^\n]*)\n)?(?:Cc: *([^\n]*)\n)?Oggetto: *([^\n]+)\n+([\s\S]+)$/i.exec(codice.trim());
+    if (mail) {
+      const apri = document.createElement("button");
+      apri.type = "button";
+      apri.className = "btn-copia-codice btn-apri-posta";
+      apri.textContent = tr("Apri nella posta");
+      const indirizzi = (t) => (String(t || "").match(/[^\s<>,;:"«»()[\]]+@[^\s<>,;:"«»()[\]]+\.[^\s<>,;:"«»()[\]]+/g) || []).map((x) => encodeURIComponent(x).replace("%40", "@")).join(",");
+      apri.addEventListener("click", () => {
+        const cc = indirizzi(mail[2]);
+        const base = `mailto:${indirizzi(mail[1])}?subject=${encodeURIComponent(mail[3].trim())}${cc ? `&cc=${cc}` : ""}`;
+        const testo = encodeURIComponent(mail[4].trim().replace(/\r?\n/g, "\r\n"));
+        const lunga = base.length + testo.length > 1900; // Windows taglia gli indirizzi lunghi: allora il testo si incolla
+        if (lunga) {
+          copiaTesto(mail[4].trim());
+          segnaTasto(apri, tr("Copiato ✓"));
+          setTimeout(() => (apri.textContent = tr("Apri nella posta")), 2500);
+        }
+        location.href = lunga ? base : `${base}&body=${testo}`;
+      });
+      testa.append(apri);
+    }
     testa.append(btn);
     const pre = document.createElement("pre");
     const c = document.createElement("code");
