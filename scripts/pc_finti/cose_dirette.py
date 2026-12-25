@@ -503,9 +503,10 @@ def testo_aperto(P):
     # Due righe in piu' in fondo, anche se il file finisce senza «a capo», e il cursore di un file appena aperto e' in cima
     J("finestre", porta_davanti="invitati prova")
     for in_piu in ("Ada Verdolini", "Ugo Verdolini"):
-        visto = str(J("guarda").get("testo"))
-        m = re.search(r"(?m)^(\d+)\. (?:area|campo) di testo: (.*?) ?\(contiene «Invitati", visto)
+        visto = str(J("elementi").get("testo"))
+        m = re.search(r"(?m)^(\d+)\. [^:\n]{3,40}: (.*?) ?\(contiene «Invitati", visto)
         r = J("scrivi_testo", testo=in_piu, **({"numero": int(m[1]), "nome": "" if "senza nome" in m[2] else m[2]} if m else {}))
+        print(f"     in quale campo: {m[0][:120] if m else 'non trovato: ' + visto[:400]}".replace("\n", " "), flush=True)
     J("premi_tasti", tasti="ctrl+s")
     for _ in range(30):
         if "Ugo" in p.read_text(encoding="utf-8-sig", errors="replace"):
