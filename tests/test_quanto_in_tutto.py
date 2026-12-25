@@ -76,6 +76,71 @@ ver("36,00 €" in t and "non c'entra, i giorni sono 2" in t, "un prezzo che com
 t = Q.nota("Quanto spendo per 10 giorni in tutto?", {"Campeggio": ["Piazzola | 18 € al giorno", "Da 1 a 6 giorni | 20 € al giorno", "Da 7 a 14 giorni | 16 € al giorno"]})
 ver("160,00 €" in t and "non c'entra" in t, "le fasce: vale quella dei suoi giorni", t)
 
+# ------------------------------------------------------------------ quantita' in due pezzi, o non precise (25/12/2026): «2 settimane e 3 giorni» faceva 3 giorni, e il totale giusto veniva contestato
+for frase, atteso in (
+        ("due settimane e tre giorni", {"giorno": 17}), ("una settimana e due notti in due", {"notte": 9, "giorno": 9, "persona": 2}), ("two weeks and three days", {"giorno": 17}),
+                ("zwei Wochen und drei Tage", {"giorno": 17}),
+        ("deux semaines et trois jours", {"giorno": 17}), ("dos semanas y tres días", {"giorno": 17}), ("un anno e tre mesi", {"mese": 15}), ("un mese e 10 giorni", {}), ("3 ore e mezza", {}),
+                ("2 ore e 30 minuti", {}), ("3 and a half hours", {}),
+        ("tre ore", {"ora": 3}), ("per 2 o 3 notti", {}), ("in due per 2-3 notti", {"persona": 2}), ("da 2 a 3 notti in quattro", {"persona": 4}), ("two or three nights", {}), ("zwei bis drei Nächte",
+                {}), ("due notti, forse tre", {}), ("più di 5 giorni", {}),
+        ("3 giorni e 2 notti", {"giorno": 3, "notte": 2}), ("per 10 giorni e 9 notti", {"giorno": 10, "notte": 9}), ("una settimana, 6 notti", {"settimana": 1, "notte": 6, "giorno": 6}),
+                ("una settimana al mare e 5 giorni di ombrellone", {}),
+        ("tra una settimana partiamo per 3 notti", {"notte": 3, "giorno": 3}), ("quanto spendo in una settimana", {"settimana": 1, "giorno": 7, "notte": 7}), ("4 giorni, a 5 km dall'aeroporto",
+                {"giorno": 4}), ("per fare 300 km", {"km": 300}),
+        ("due adulti e due ragazzi per 3 notti", {"notte": 3, "giorno": 3}), ("siamo in tre persone per 2 notti", {"persona": 3, "notte": 2, "giorno": 2}), ("siamo in due e tre notti ci bastano",
+                {"persona": 2, "notte": 3, "giorno": 3})):
+    ver(Q.quantita(frase) == atteso, f"«{frase}»", Q.quantita(frase))
+
+# ------------------------------------------------------------------ il totale solo quando non c'e' niente da scegliere ne' da indovinare
+PENSIONE = {"Pensione Verdolini": ["Pernottamento | 25,00 € a persona a notte", "Mezza pensione | 55,00 € a persona a notte", "Pensione completa | 70,00 € a persona a notte",
+                                   "Tassa di soggiorno | 1,50 € a persona a notte"]}
+BARCA, DOPPIA = {"Barca Verdolini": ["Giro breve 20 € a persona", "Giro lungo 35 € a persona", "Giro al tramonto 40 € a persona"]}, {"Hotel Verdolini": ["Camera doppia 80 € a notte"]}
+CENTO, FURGONI = {"Hotel Verdolini": ["Camera 100 € a notte"]}, {"Noleggio": ["Furgone piccolo | 60 € al giorno", "Furgone grande | 85 € al giorno"]}
+TASSA = {"Hotel Verdolini": ["Camera doppia 80,00 € a notte", "Tassa di soggiorno 2,00 € a persona a notte, massimo 5 notti"]}
+for nome, quanto, chiesto, pagine, giusta in (
+        ("tre trattamenti si escludono", "", "Quanto spendiamo in due per tre notti alla Pensione Verdolini?", PENSIONE, "Alla Pensione Verdolini spendete 339,00 € in mezza pensione."),
+        ("quello che ha nominato lui", "339,00", "Quanto spendiamo in due per tre notti in mezza pensione alla Pensione Verdolini?", PENSIONE, "Alla Pensione Verdolini spendete 339,00 €."),
+        ("due nominati", "", "Meglio mezza pensione o pensione completa? Quanto spendiamo in due per tre notti", PENSIONE, ""), ("tre giri in barca", "", "Quanto costa il giro in barca in due?",
+                BARCA, "Il giro lungo da Verdolini vi costa 70,00 €."),
+        ("il giro lungo", "70,00", "Quanto costa il giro lungo in due?", BARCA, "Da Verdolini 70,00 €."), ("il furgone grande", "255,00", "Quanto costa il furgone grande per 3 giorni?", FURGONI, ""),
+        ("pernottamento e colazione e' un posto, non un'aggiunta", "", "Quanto spendiamo in due per tre notti?", {"B&B": ["Pernottamento e colazione 35 € a persona a notte",
+                "Mezza pensione 50 € a persona a notte"]}, ""),
+        ("adulti e bambini si pagano tutti", "", "Quanto spendiamo, due adulti e un bambino, per due notti?", {"Hotel Verdolini": ["Adulti | 30,00 € a notte", "Bambini | 15,00 € a notte"]},
+         "All'hotel Verdolini 150,00 €."),
+        ("anche al campeggio", "", "Quanto spendiamo in due con la tenda per tre notti?", {"Campeggio Verdolini": ["Adulti | 10,00 € a persona a notte", "Tenda | 8,00 € a notte",
+                "Auto | 4,00 € a notte"]}, "Al campeggio Verdolini 96,00 €, auto compresa."),
+        ("e coi posti", "", "Quanto spendiamo in due con la tenda per tre notti?", {"Campeggio Verdolini": ["Posto tenda | 8,00 € a notte", "Posto auto | 4,00 € a notte"]}, "Al campeggio Verdolini 36,00 €."),
+        ("due cose diverse, non si sa se si sommano", "", "Quanto costa il giro lungo in due?", {"Barca Verdolini": ["Giro lungo | 35 € a persona", "Pranzo a bordo | 20 € a persona"]},
+         "Da Verdolini 110,00 € col pranzo."),
+        ("la stessa riga due volte", "240,00", "Quanto spendiamo in due per tre notti?", {"Hotel": ["Camera doppia | 80 € a notte", "Camera doppia | 80 € a notte"]}, ""),
+        ("tre camere", "", "Quanto spendiamo per tre camere doppie per due notti?", DOPPIA, "All'hotel Verdolini tre camere fanno 480,00 €."), ("three rooms", "",
+                "How much are three double rooms for 2 nights?", DOPPIA, "Hotel Verdolini: 480 € in total."),
+        ("in quattro in una doppia non ci stanno", "", "Quanto spendiamo in quattro per due notti?", DOPPIA, "All'hotel Verdolini servono due doppie: 320,00 €."),
+        ("lo sconto che ha detto", "", "Quanto spendiamo in due per tre notti con lo sconto del 10%?", CENTO, "All'hotel Verdolini spendete 270,00 €."),
+        ("lo sconto scritto sulla pagina", "", "Quanto spendiamo in due per tre notti?", {"Hotel Verdolini": ["Camera 100 € a notte", "Sconto del 10% da tre notti in su"]},
+         "All'hotel Verdolini spendete 270,00 €."),
+        ("la settima notte gratis", "", "Quanto spendiamo in due per 7 notti?", {"Hotel Verdolini": ["Camera 100 € a notte", "La settima notte è gratis"]}, "All'hotel Verdolini spendete 600,00 €."),
+        ("il suo budget", "300,00", "Quanto spendiamo in due per tre notti? Il nostro budget è 400 euro", CENTO, "All'hotel Verdolini spendete 300,00 €: dei vostri 400,00 € ve ne restano 100,00 €."),
+        ("la tassa di soggiorno si paga per 5 notti", "740,00", "Quanto spendiamo in due per nove notti?", TASSA, "All'hotel Verdolini spendete 740,00 €: 720 di camera e 20 di tassa."),
+        ("la stessa, per due notti", "168,00", "Quanto spendiamo in due per due notti?", TASSA, "All'hotel Verdolini spendete 168,00 €."),
+        ("il tetto scritto nel nome", "740,00", "Quanto spendiamo in due per nove notti?", {"Hotel Verdolini": ["Camera doppia | 80,00 € a notte",
+                "Tassa di soggiorno (massimo 5 notti) | 2,00 € a persona a notte"]}, ""),
+        ("il tetto scritto altrove", "", "Quanto spendiamo in due per nove notti?", {"Hotel Verdolini": ["Camera doppia | 80,00 € a notte", "Tassa di soggiorno | 2,00 € a persona a notte",
+                "La tassa si paga al massimo per 5 notti"]}, "All'hotel Verdolini 740,00 €."),
+        ("un prezzo che vale fino a 5 giorni", "", "Quanto costa la bici per 9 giorni?", {"Bici Verdolini": ["Bici 12 € al giorno, massimo 5 giorni"]}, "Da Verdolini 90,00 €."),
+        ("una riga che parla di 5 notti", "240,00", "Quanto spendiamo in due per tre notti?", DOPPIA, "Hotel Verdolini: 240,00 €.\nSe restate 5 notti all'hotel Verdolini spendete 400,00 €."),
+        ("a testa a notte", "240,00", "Quanto spendiamo in due per tre notti?", DOPPIA, "Hotel Verdolini: 240,00 €, cioè 40,00 € a testa a notte."),
+        ("dieci lezioni a 30 euro", "", "Quanto spendo per 10 lezioni in 2 mesi?", {"Scuola Verdolini": ["Lezione | 30 €", "Iscrizione | 20 € al mese"]}, "Alla scuola Verdolini spendi 340,00 €."),
+        ("due settimane e tre giorni", "680,00", "Quanto costa il noleggio per due settimane e tre giorni?", {"Noleggio Verdolini": ["Auto 40 € al giorno"]}, "Da Verdolini fa 680,00 €."),
+        ("tre ore e mezza", "", "Quanto costa la sala per 3 ore e mezza in due?", {"Sala Verdolini": ["Sala 20 € all'ora", "Caffè 2 € a persona"]}, "La sala Verdolini vi costa 74,00 €.")):
+    t = Q.nota(chiesto, pagine)
+    ver((f"IN TUTTO {quanto} €" in t if quanto else "IN TUTTO" not in t) and Q.non_torna(chiesto, pagine, giusta) == "", f"{nome}: {quanto or 'niente totale'}, e la risposta giusta passa",
+        t + Q.non_torna(chiesto, pagine, giusta))
+ver("3 camere" in Q.nota("Quanto spendiamo per tre camere doppie per due notti?", DOPPIA) and "sconto" in Q.nota("Quanto spendiamo in due per tre notti con lo sconto del 10%?", CENTO),
+    "le tre camere e lo sconto glieli dice")
+ver("700,00" in Q.non_torna("Quanto spendiamo in due per tre notti?", CENTO, "All'hotel Verdolini spendete 700,00 €."), "un totale che non viene da nessun conto si contesta ancora")
+
 # ------------------------------------------------------------------ dentro una richiesta
 stato = {"richiesta_intera": SOSTA, "chiesto": SOSTA, "sul_pc": True, "luogo_pc": {"pc": "p"}}
 una = Q.aggiungi(stato, SOSTA, PARCHEGGI)
@@ -91,6 +156,9 @@ ver(Q.della_pagina({"chiesto": SOSTA}, "pc_clicca_elemento", PAGINA) == "" and Q
 t0 = time.process_time()
 Q.nota(SOSTA, {"x": ["1 € a persona al giorno " * 200] * 400})
 Q.quantita("in due " * 20_000)
+for x in ("2 settimane e " * 400, "2 o 3 " * 900, "3 ore e mezza e " * 300, "da 2 a " * 900, "2" * 4_000):
+    Q.quantita(x)
+    Q.nota(SOSTA, {"x": [x[:600] + " 7,00 € al giorno " + x[:300]] * 200})
 Q.quantita(" " * 40_000 + "due" + " " * 40_000 + "giorni")
 Q.non_torna(SOSTA, PARCHEGGI, "Cometa 5 € " * 3_000)
 Q.nota(SOSTA, {"x": ["|" * 5_000, "9" * 5_000 + " €", "€" * 5_000, " € " * 3_000]})

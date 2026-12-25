@@ -175,6 +175,36 @@ ver("pc_apri" in lavoro_pc.sta_da_lui(PRENOTA, 'biblioteca-verdolini.test "La lu
 ver(not lavoro_pc.sta_da_lui("Quanto dura il volo per Lisbona?", "durata volo Lisbona", True) and not lavoro_pc.sta_da_lui(PRENOTA, "La luna e i falò trama", True), "il resto si cerca")
 ver(not lavoro_pc.sta_da_lui(PRENOTA, "biblioteca-verdolini.test", False), "senza un PC collegato si cerca")
 
+# ---- detto a voce, o scritto in un altro modo: e' suo lo stesso (25/12/2026). Prima si fermavano, anche la seconda volta, e Jack gli richiedeva un dato che aveva appena dato
+NATO, POSTA, TEL, CASA, TESSERA = "Data di nascita", "Email", "Telefono", "Indirizzo", "Numero di tessera"
+for detto, campo, valore in (
+        ("nato il 3/5/80", NATO, "03/05/1980"), ("nato il 3 maggio 80", NATO, "03/05/1980"), ("nato il 3 maggio dell'80", NATO, "03/05/1980"), ("nato il tre maggio millenovecentottanta", NATO, "03/05/1980"),
+        ("nata il sette luglio duemilacinque", NATO, "07/07/2005"), ("nato il tre maggio del mille novecento ottanta", NATO, "1980-05-03"), ("nato il 3 maggio 1980", NATO, "03/05/80"),
+                ("born May third nineteen eighty", NATO, "03/05/1980"),
+        ("nací el tres de mayo de mil novecientos ochenta", NATO, "03/05/1980"), ("né le trois mai mille neuf cent quatre-vingt-dix", NATO, "03/05/1990"), ("compie 46 anni il 3 maggio", NATO,
+                f"03/05/{time.localtime().tm_year - 46}"),
+        ("mail mario.verdolini chiocciola posta.test", POSTA, "mario.verdolini@posta.test"), ("la mail è mario punto verdolini chiocciola gmail punto com", POSTA, "mario.verdolini@gmail.com"),
+        ("la mail è mario.verdolini@gmail", POSTA, "mario.verdolini@gmail.com"), ("la mia gmail è mario.verdolini", POSTA, "mario.verdolini@gmail.com"),
+                ("my email is mario dot verdolini at gmail dot com", POSTA, "mario.verdolini@gmail.com"),
+        ("mail mario verdolini tutto attaccato chiocciola libero punto it", POSTA, "marioverdolini@libero.it"), ("mail mario trattino basso verdolini ottanta chiocciola libero punto it", POSTA,
+                "mario_verdolini80@libero.it"),
+        ("il telefono è tre tre tre dodici trentaquattro cinquantasei sette", TEL, "3331234567"), ("chiamo dal trecentotrentatré, dodici, trentaquattro, nove, otto, sette", TEL, "+39 333 1234987"),
+        ("my phone is three three three double five oh one seven seven", TEL, "333550177"), ("telefono 333 dodici 34 987", TEL, "3331234987"), ("tessera quattro zero sette uno due", TESSERA, "40712"),
+        ("tessera quarantamila settecento dodici", TESSERA, "40712"), ("la tessera è a b quattro zero sette", TESSERA, "AB407"), ("abito in via garibaldi 3 a latina", CASA,
+                "Via Giuseppe Garibaldi 3, Latina"),
+        ("abito in via garibaldi 3 a latina", CASA, "Via Giuseppe Garibaldi 3, 04100 Latina (LT)"), ("sto in corso vittorio 10, Roma", CASA, "Corso Vittorio Emanuele II 10, Roma")):
+    s = stato("Iscrivimi alla biblioteca, " + detto)
+    ver(not scrive(s, campo, valore) and not scrive(s, campo, valore), f"«{detto}» → «{valore}»", scrive(s, campo, valore))
+ISCRIVI = "Iscrivimi alla biblioteca: Mario Verdolini, tessera 40712, abito a Latina"
+for detto, campo, valore in ((", nato il 3 maggio", NATO, "03/05/1980"), (", nato il tre maggio, interno 80", NATO, "03/05/1980"), (", nato nel 1980", NATO, "03/05/1981"), (", ho 40 anni", NATO,
+        f"01/01/{time.localtime().tm_year - 40}"), (", telefono tre tre tre dodici", TEL, "3331234567"),
+                             (" e ho due figli e tre gatti", TESSERA, "23145"), ("", CASA, "Via Giuseppe Garibaldi 3, Latina"), ("", CASA, "Latina, Via Roma 1"), (", scrivi dalla mia gmail", POSTA,
+                                     "mario.verdolini@gmail.com"),
+                             (", mail mario.verdolini@hotmail", POSTA, "mario.verdolini@hotmail.com"), (", mail mario.verdolini@gmail", POSTA, "mario.verdolini@libero.it")):
+    ver(scrive(stato(ISCRIVI + detto), campo, valore), f"questo non l'ha detto: «{valore}» da «{ISCRIVI + detto}»")
+s = stato(ISCRIVI)
+ver(scrive(s, NATO, "03/05/1980") and not scrive(s, NATO, "03/05/1980", ISCRIVI + ". Sono nato il 3/5/80"), "fermato, poi l'utente lo dice: si scrive")
+
 # ---- e ci mettono un attimo, anche con pagine enormi
 grande = ["\n".join(f"{i}. riga: Cliente {i} | 33{i:08d} | cliente{i}@posta.test | {i % 28 + 1}/{i % 12 + 1}/2026 | 1{i % 10}:{i % 60:02d}" for i in range(4000))] * 4
 s = stato("Quando scade, a che ora chiude? Inserisci Anna Verdolini", grande)
@@ -183,6 +213,10 @@ scrive(s, "Telefono", "3990001112")
 primo = time.perf_counter() - t
 t = time.perf_counter()
 fine_lavoro.letto(s, grande[0])
+poi = time.perf_counter()
+scrive(stato("Iscrivi Anna Verdolini. " + "tre tre tre dodici punto " * 3000, grande), "Data di nascita", "03/05/1980")
+ver(time.perf_counter() - poi < 1.5, "e nemmeno una data, con mille numeri dettati", round(time.perf_counter() - poi, 2))
+t += time.perf_counter() - poi
 ver(primo < 1.0 and time.perf_counter() - t < 1.0, "un secondo al massimo, con quattro elenchi da 4.000 righe", (round(primo, 2), round(time.perf_counter() - t, 2)))
 
 print(f"{fatte - guai} su {fatte}" + (" TUTTO OK" if not guai else ""))

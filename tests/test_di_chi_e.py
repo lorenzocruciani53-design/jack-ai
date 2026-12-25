@@ -49,6 +49,33 @@ ver(D.nel_file(stato(), {"righe": [{"Nome": "Teresa Molinari", "Telefono": "333 
 ver(D.nel_file(stato(), {"sezioni": [{"titolo": "Lettera", "testo": "Gentile Sonia Ferri,\nla aspettiamo martedì 12 gennaio 2027 alle 15."}]}, CHIESTO) == "", "la lettera col giorno del colloquio va bene")
 ver("Hai scambiato i dati" in F.manca(stato(), "Fatto. La lettera è per Sonia Ferri, che può cominciare il 7 gennaio 2027."), "prima di rispondere glielo si dice", F.manca(stato(), "Fatto. La lettera è per Sonia Ferri, che può cominciare il 7 gennaio 2027."))
 
+# ---- fratelli, e due con lo stesso nome (25/12/2026): prima lo scambio non si vedeva, perche' il cognome stava in due documenti
+FERRI = {"Schede/sonia.docx": "SCHEDA PERSONALE\nSonia Ferri\nTelefono 333 5550147\nDisponibile dal 07/01/2027",
+         "Schede/luca.docx": "SCHEDA PERSONALE\nLuca Ferri\nTelefono 333 5550162\nDisponibile dal 18/01/2027",
+         "Schede/ugo.docx": "SCHEDA PERSONALE\nUgo Marini\nTelefono 333 5550199\nDisponibile dal 01/02/2027"}
+SONIE = {"a.docx": "Sonia Ferri\nTelefono 333 5550147\nDisponibile dal 07/01/2027", "b.docx": "Sonia Caruso\nTelefono 333 5550162\nDisponibile dal 18/01/2027",
+         "c.docx": "Ugo Marini\nTelefono 333 5550199\nDisponibile dal 01/02/2027"}
+FATTURE = {"rossi.pdf": "FATTURA 118\nVerdolini Marmi Srl\nCliente: Rossi Edilizia Srl\nImponibile 1.000,00 euro\nIVA 220,00 euro\nTotale 1.220,00 euro\nScadenza 31/01/2027",
+           "bianchi.pdf": "FATTURA 119\nVerdolini Marmi Srl\nCliente: Bianchi Marmisti Srl\nImponibile 500,00 euro\nIVA 110,00 euro\nTotale 610,00 euro\nScadenza 28/02/2027"}
+dice = lambda carte, detto: D.nella_risposta({"documenti_letti": dict(carte)}, detto, "Dimmi chi comincia prima e quanto devono i clienti")  # noqa: E731
+for carte, detto in ((FERRI, "Sonia Ferri: telefono 333 5550162."), (FERRI, "Sonia Ferri è disponibile dal 18/01/2027."), (FERRI, "| Luca Ferri | 333 5550147 | 18/01/2027 |"), (FERRI,
+        "- **Luca Ferri**\n  - telefono: 333 5550199"), (FERRI, "Sonia: 333 5550162"),
+                     (SONIE, "Sonia Ferri: telefono 333 5550162"), (SONIE, "Caruso comincia il 7 gennaio 2027"), (CARTE, "Teresa Molinari, 333 5550162"), (FATTURE,
+                             "Rossi Edilizia deve pagare entro il 28/02/2027"), (FATTURE, "Bianchi Marmisti: totale 1.220,00 euro"),
+                     (FATTURE, "| Rossi Edilizia | 1.000,00 | 220,00 | 1.220,00 | 28/02/2027 |")):
+    ver(dice(carte, detto), f"lo scambio si vede: {detto[:70]!r}")
+# un paragone, un conto, o un nome che non dice chi: la frase e' giusta, e «correggi» gliela farebbe rovinare
+for carte, detto in ((FERRI, "Sonia Ferri è la prima, il 7 gennaio: undici giorni prima del 18 gennaio."), (FERRI, "Sonia Ferri può cominciare prima del 18 gennaio."), (FERRI,
+        "Rispetto a chi comincia il 18 gennaio, Sonia Ferri è libera prima."),
+                     (FERRI, "Sonia Ferri comincia il 7 gennaio, gli altri il 18 gennaio e il 1 febbraio."), (FERRI, "Sonia Ferri can start before 18 January 2027."), (FERRI, "Ferri: 333 5550162"),
+                             (FERRI, "I due Ferri cominciano il 7 e il 18 gennaio."),
+                     (FERRI, "Sonia Ferri 333 5550147, Luca Ferri 333 5550162"), (CARTE, "Nei quattro curriculum il primo telefono è 333 5550147."), (FATTURE,
+                             "Rossi Edilizia: totale 1.220,00 euro, metà subito 610,00 euro."), (FATTURE, "Con un acconto del 50% Rossi Edilizia paga 610,00 euro."),
+                     (FATTURE, "| Rossi Edilizia | 1.220,00 | 610,00 |"), (FATTURE, "- Rossi Edilizia: 1.220,00 euro\n  - acconto: 610,00 euro\n  - saldo: 610,00 euro"), (FATTURE,
+                             "Rossi Edilizia costa di più: 1.220,00 euro contro 610,00 di chi segue."),
+                     (FATTURE, "Rossi Edilizia: 28 giorni dopo la scadenza si arriva al 28/02/2027."), (FATTURE, "Verdolini Marmi aspetta 1.220,00 euro e 610,00 euro.")):
+    ver(dice(carte, detto) == "", f"questa e' giusta: {detto[:70]!r}", dice(carte, detto))
+
 # ---- alla fine di ogni tappa ricomincia da capo a raccontare: restano solo le cose nuove
 FAI = ("Rinomina i sei curriculum della cartella Curriculum, sul desktop, con cognome e nome.", "Poi fammi un foglio Excel con nome, telefono, che lavoro vuole fare e da quando può cominciare.",
        "E fra quelli che si propongono per il banco prendi chi può cominciare prima di tutti e scrivi in Word la lettera per il colloquio: martedì 12 gennaio alle 15.", "Metti tutto in quella cartella.")
