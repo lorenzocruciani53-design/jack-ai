@@ -694,14 +694,20 @@ TOOLS_PC = [
     _strumento("esegui_comando", "Esegue un comando nella cartella del progetto sul PC (test, build, git, installare "
                "pacchetti, avviare uno script che finisce). Parte SEMPRE dalla cartella principale (un cd di un comando "
                "prima non vale): per lavorare in una sottocartella usa «cd sottocartella && ...» o i suoi percorsi. Se serve il permesso lo decide la modalita': spiega in "
-               "«perche'» a cosa serve. Niente comandi che non finiscono (server, watcher): si fermano dopo 2 minuti. "
+               "«perche'» a cosa serve. Un comando che non finisce (un server, npm run dev, un watcher) va con «sottofondo»: resta "
+               "acceso mentre tu continui, e ti dice il suo numero e l'indirizzo da aprire con pc_browser_apri; senza, si ferma dopo 2 minuti. "
                "Un programma che chiede di scrivere (input) provalo passandogli le risposte in «ingresso».",
                {"comando": {"type": "string", "description": "il comando, es. npm test o python main.py"},
                 "ingresso": {"type": "string", "description": "facoltativo: cio' che l'utente scriverebbe al programma, "
                              "una risposta per riga (es. per un gioco le mosse: «5\\n1\\n9\\nn»)"},
                 "perche": {"type": "string", "description": "in poche parole, a cosa serve (lo legge l'utente)"},
-                "secondi": {"type": "integer", "description": "tempo massimo, da 5 a 120 (predefinito 60)"}},
+                "secondi": {"type": "integer", "description": "tempo massimo, da 5 a 120 (predefinito 60)"},
+                "sottofondo": {"type": "boolean", "description": "true = resta acceso (server, watcher, lavori lunghi)"}},
                ["comando", "perche"]),
+    _strumento("programma_acceso", "I programmi accesi in sottofondo da esegui_comando in questa sessione: leggi le ultime scritte (gli "
+               "errori di un server si vedono li'), rispondi a uno che fa una domanda, o fermalo. Senza numero: l'elenco.",
+               {"azione": {"type": "string", "enum": ["elenco", "leggi", "scrivi", "ferma"]}, "numero": {"type": "integer"},
+                "testo": {"type": "string", "description": "solo per scrivi"}}, ["azione"]),
     _strumento("mostra_anteprima", "Apre una pagina HTML della cartella nel pannello «Anteprima» accanto alla chat "
                "(l'utente la vede subito, si aggiorna da sola quando cambi i file).",
                {"percorso": {"type": "string", "description": "pagina da mostrare, relativa alla cartella (es. index.html)"}},
@@ -740,9 +746,12 @@ TOOLS_BROWSER = [
                "anche piu' siti insieme (una mano per sito, finestre affiancate). Ti risponde con l'elenco numerato di "
                "link, pulsanti e campi della pagina; all'avviso dei cookie ha gia' detto di no. Gli accessi (Gmail, Amazon...) li fa l'utente la prima volta in "
                "quella finestra, poi restano; per le app e i siti dove l'utente e' gia' dentro nel suo browser (WhatsApp "
-               "Web...) usa pc_apri.",
+               "Web...) usa pc_apri. Va bene anche per provare il programma che stai scrivendo (localhost:3000): ti dice anche i suoi "
+               "errori nascosti.",
                {"url": {"type": "string", "description": "indirizzo del sito, oppure parole da cercare"},
                 "mano": _MANO_BROWSER,
+                "misura": {"type": "string", "enum": ["computer", "telefono", "tablet"], "description": "facoltativo: per vedere come viene la "
+                           "pagina che stai scrivendo su un telefono"},
                 "etichetta": {"type": "string", "description": "facoltativo: il nome breve sulla freccia (es. «Ryanair»)"},
                 "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["url"]),
     _strumento("pc_browser_elementi", "Rilegge link, pulsanti e campi della pagina di una mano (numerati, col loro stato: spuntata, "
@@ -771,6 +780,12 @@ TOOLS_BROWSER = [
     _strumento("pc_browser_tasti", "Preme un tasto nella pagina di una mano: invio, esc, tab, giu, su, sinistra, destra, "
                "backspace, spazio, pagina giu, ctrl+a... e «indietro», «avanti», «ricarica» come i pulsanti del browser.",
                {"mano": _MANO_BROWSER, "tasti": {"type": "string"}, "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["tasti"]),
+    _strumento("pc_browser_copia", "Copia una CHIAVE, un codice o un token dalla pagina di una mano: il pulsante «Copia» accanto, o il campo che lo contiene. Resta "
+               "sul PC: tu non lo vedi e non lo devi mai scrivere. Poi pc_browser_incolla.",
+               {"mano": _MANO_BROWSER, "numero": {"type": "integer"}, "nome": {"type": "string"}}, ["nome"]),
+    _strumento("pc_browser_incolla", "Incolla quello preso con pc_browser_copia in un campo della pagina di una mano, anche di un altro sito (l'app chiede la "
+               "conferma all'utente).",
+               {"mano": _MANO_BROWSER, "numero": {"type": "integer"}, "nome": {"type": "string"}, "spiegazione": _SPIEGA}, ["nome"]),
     _strumento("pc_browser_scorri", "Scorre la pagina di una mano. Per trovare una cosa precisa e' piu' veloce pc_browser_elementi (o "
                "pc_browser_leggi) con «cerca», che guarda in tutta la pagina.",
                {"mano": _MANO_BROWSER, "direzione": {"type": "string", "description": "su, giu, cima o fondo"},

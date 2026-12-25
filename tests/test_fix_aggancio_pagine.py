@@ -143,7 +143,7 @@ ver("if (r.status === 0) {" in consenso and "x.disabled = false" in consenso and
 togli = jc.split("async function togliPerSempre(p, qui) {", 1)[1].split("\n  }\n", 1)[0]
 ver(togli.count("if (!r.ok) { avviso(await erroreDa(r)); return false; }") == 2, "togliere un PC senza rete: lo si dice e non sembra tolto")
 ver("else if (!(await togliPerSempre(p, qui))) { await caricaPc(); return false; }" in jc, "e chi lo chiama non prosegue")
-ver('if (!r || r.status === 0) { scriviUscita("errore", "Connessione persa."); return; }' in jc
+ver('if (!r || r.status === 0) { scriviT(t, "errore", "Connessione assente: riprova."); return; }' in leggi("pannello-browser.js")
     and 'r && r.status !== 0 ? await erroreDa(r) : "Connessione persa: riprovo"' in jc, "editor e schermo: «Connessione persa» come prima")
 ver("prima di ogni comando chiede il permesso" not in jc and "la modalità che scegli" in jc, "«I tuoi PC»: i permessi dipendono dalla modalità")
 ver("Bloccato: potrebbe distruggere il sistema o cancellare tutti i tuoi file" in jc

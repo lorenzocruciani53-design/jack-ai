@@ -48,7 +48,7 @@ MENU = word("Il menu della festa", "Pasta al forno 12 euro")
 
 
 def stato(chiesto, **altro):
-    return {"username": "prova", "conv_id": "c1", "modo": "auto", "messages": [{"role": "user", "content": chiesto}], "chiesto": chiesto, "user_message": chiesto, "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "19"}],
+    return {"username": "prova", "conv_id": "c1", "modo": "auto", "messages": [{"role": "user", "content": chiesto}], "chiesto": chiesto, "user_message": chiesto, "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "21"}],
             "luogo_pc": {"pc": "pc1", "tipo": "sessione", "pc_nome": "PC1"}, "progetto_codice": "p", "sul_pc": True, "prefs": {}, "media": [], **altro}
 
 

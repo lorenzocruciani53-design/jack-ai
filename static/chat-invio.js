@@ -1284,6 +1284,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-anteprima", { detail: e.d })); // apri una pagina nell'anteprima
     } else if (e.t === "editor") {
       window.dispatchEvent(new CustomEvent("jack-editor", { detail: e.d })); // apri un file nell'editor di Jack Code
+    } else if (e.t === "attivita") {
+      window.dispatchEvent(new CustomEvent("jack-attivita", { detail: e.d })); // Jack Code: un programma acceso in background
     } else if (e.t === "consenso") {
       window.dispatchEvent(new CustomEvent("jack-consenso", { detail: e.d })); // «Posso eseguire questo comando?»
     } else if (e.t === "scelta") {

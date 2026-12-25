@@ -1,0 +1,136 @@
+"""Il pannello di Jack Code nella pagina vera (static/pannello-browser.js + jackcode.js), con un programma per Windows finto dietro:
+sezioni, schede del browser, indirizzo, posto del riquadro, menu sopra, terminale e attivita' in background."""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import pagina_vera  # noqa: E402
+
+SCENARI = r'''
+const J = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
+S.su["/api/code/pc"] = () => J({ pc: [{ id: "p1", nome: "PC", acceso: true, versione: "20" }] });
+S.su["/api/code/file"] = () => J({ file: [], cartelle: [] });
+S.su["/api/code/modifiche"] = () => J({ file: [] });
+const prog = {}; let nP = 0;
+S.su["/api/code/editor"] = async (init) => {
+  const b = JSON.parse(init.body);
+  if (b.azione === "attivita_avvia") { prog[++nP] = { n: nP, comando: b.comando, accesa: true, codice: null, fermata: false, secondi: 1, ultima: "", indirizzo: b.comando.includes("server") ? "http://localhost:4567/" : "", testo: "ciao\n" }; return J({ ok: true, ...prog[nP], da: 0, a: 5 }); }
+  if (b.azione === "attivita_elenco") return J({ ok: true, attivita: Object.values(prog) });
+  const p = prog[b.numero];
+  if (!p) return J({ ok: true, voci: [], file: [], testo: "" });
+  if (b.azione === "attivita_ferma") { p.accesa = false; p.fermata = true; return J({ ok: true, ...p }); }
+  if (b.azione === "attivita_scrivi") { p.testo += "letto " + b.testo + "\n"; return J({ ok: true }); }
+  await pausa(30);
+  if (p.comando === "echo ciao") { p.accesa = false; p.codice = 0; }
+  return J({ ok: true, ...p, testo: p.testo.slice(b.da), da: b.da, a: p.testo.length });
+};
+// il programma per Windows
+const W = window.W = { chiesti: [], schede: {}, n: 0 };
+const manda = (n, x = {}) => { Object.assign(W.schede[n], x); window.jackBrowser({ che: "scheda", ...W.schede[n] }); };
+let chatW = "";
+const ponte = { browser: async (c) => {
+  W.chiesti.push(c);
+  if (c.fai === "sessione") { chatW = c.chat; const s = Object.values(W.schede).filter((x) => x.chat === c.chat); return { ok: true, davanti: s.at(-1)?.n || 0 }; }
+  if (c.fai === "nuova") { const n = ++W.n; for (const x of Object.values(W.schede)) x.davanti = false;
+    W.schede[n] = { n, chat: chatW, titolo: "", url: "", icona: "", carica: false, errore: "", indietro: false, avanti: false, davanti: true, jack: false };
+    manda(n, { url: c.url || "" }); return { ok: true, n }; }
+  if (c.fai === "vai") manda(c.n, { url: "https://www.google.com/search?q=" + encodeURIComponent(c.url), titolo: c.url + " - Cerca", indietro: true });
+  if (c.fai === "scegli") { for (const x of Object.values(W.schede)) x.davanti = x.n === c.n; manda(c.n); }
+  if (c.fai === "chiudi") { const s = W.schede[c.n]; delete W.schede[c.n]; window.jackBrowser({ che: "chiusa", n: c.n, chat: s.chat, davanti: Object.values(W.schede).at(-1)?.n || 0 }); }
+  if (c.fai === "foto") return { ok: true, foto: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" };
+  return { ok: true };
+} };
+const ultimo = (fai) => W.chiesti.filter((c) => c.fai === fai).at(-1);
+
+await finche(() => document.body.classList.contains("code-home") && S.mandate !== null, 5000);
+await pausa(1500);  // la pagina ha finito di aprirsi: adesso si entra in una sessione
+conversazioneAttivaId = "A";
+window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id: "s1", nome: "Prova", luogo: { pc: "p1", pc_nome: "PC", cartella: "C:\\prova", tipo: "cartella" } } }));
+await pausa(300);
+document.documentElement.dataset.animazioni = "off";
+uno("#novita")?.remove();  // il giro delle novita' starebbe davanti a tutto (e il browser, giustamente, si toglierebbe)
+const pan = uno("#pannello-pc"), vista = (v) => pan.querySelector(`[data-vista="${v}"]`);
+if (pan.hidden) uno("#btn-pannello-pc").click();
+ver(await finche(() => !pan.hidden), "il pannello si apre");
+ver([...pan.querySelectorAll("[data-vista]")].map((b) => b.textContent.trim()).join() === "Browser,Modifiche,File,Terminale", "le sezioni", [...pan.querySelectorAll("[data-vista]")].map((b) => b.textContent));
+ver(!pan.classList.contains("browser-vero") && getComputedStyle(pan.querySelector(".pp-foglio")).display !== "none", "senza il programma: l'anteprima di prima");
+
+vista("anteprima").click();
+window.pywebview = { api: ponte };
+window.dispatchEvent(new Event("pywebviewready"));
+ver(await finche(() => pan.classList.contains("browser-vero")), "col programma: il browser vero");
+ver(await finche(() => !pan.querySelector(".pb-casa").hidden), "nessuna scheda: si puo' subito cercare");
+const campo = pan.querySelector(".pb-barra input");
+campo.value = "meteo domani";
+pan.querySelector(".pb-barra").requestSubmit();
+ver(await finche(() => W.schede[1]), "scrivo e parte una scheda", W.chiesti);
+ver(ultimo("nuova").url === "meteo domani", "con quello che ho scritto", ultimo("nuova"));
+manda(1, { url: "https://www.google.com/search?q=meteo", titolo: "meteo domani", indietro: true });
+ver(await finche(() => campo.value.includes("google.com") && pan.querySelector(".pb-scheda .pb-nome").textContent === "meteo domani"), "titolo e indirizzo", campo.value);
+ver(!pan.querySelector('[data-fai="indietro"]').disabled && pan.querySelector('[data-fai="avanti"]').disabled, "frecce giuste");
+await pausa(400);
+const r = pan.querySelector(".pb-area").getBoundingClientRect(), p = ultimo("posto");
+ver(p && Math.abs(p.x - r.left) < 1 && Math.abs(p.w - r.width) < 1 && Math.abs(p.h - r.height) < 1 && !p.coperto && r.height > 200, "il motore sta esattamente nel riquadro", [p, r.toJSON()]);
+await finche(() => ultimo("foto"));
+await pausa(50);
+
+pan.querySelector('[data-fai="altro"]').click();
+ver(await finche(() => ultimo("posto").coperto === true), "menu aperto sopra: il motore si toglie", ultimo("posto"));
+ver(pan.querySelector(".pb-area").classList.contains("coperta"), "e al suo posto c'e' la foto");
+document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); document.body.click(); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+ver(await finche(() => ultimo("posto").coperto === false), "chiuso il menu: torna", ultimo("posto"));
+
+pan.querySelector(".pb-piu").click();
+ver(await finche(() => tutti(".pb-scheda").length === 2), "una seconda scheda");
+tutti(".pb-scheda")[0].click();
+ver(await finche(() => ultimo("scegli")?.n === 1), "si torna alla prima");
+tutti(".pb-scheda")[1].querySelector(".pb-x").click();
+ver(await finche(() => tutti(".pb-scheda").length === 1), "e l'altra si chiude");
+window.jackBrowser({ che: "scheda", n: 9, chat: "B", titolo: "altra chat", url: "https://a.it", davanti: true });
+await pausa(100);
+ver(tutti(".pb-scheda").length === 1, "le schede di un'altra chat non si vedono");
+
+vista("terminale").click();
+ver(await finche(() => ultimo("posto").w === 0), "in un'altra sezione il motore sparisce", ultimo("posto"));
+const comando = async (t) => { pan.querySelector(".pt-riga input").value = t; pan.querySelector(".pt-riga").requestSubmit(); };
+const scritto = () => pan.querySelector(".pt-uscita").textContent;
+comando("echo ciao");
+ver(await finche(() => scritto().includes("ciao\n") && pan.querySelector(".pt-stop").hidden), "un comando nel terminale", scritto());
+comando("python server.py");
+ver(await finche(() => !pan.querySelector(".pt-stop").hidden), "un programma che resta acceso si puo' fermare");
+comando("si");
+ver(await finche(() => scritto().includes("letto si")), "e gli si risponde", scritto());
+
+pan.querySelector(".pp-piu-viste").click();
+const voce = await (async () => { await finche(() => tutti("button").some((b) => b.textContent.trim() === "Attività in background")); return tutti("button").find((b) => b.textContent.trim() === "Attività in background"); })();
+voce?.click();
+ver(await finche(() => tutti(".pa-voce").length === 2), "attivita' in background", pan.querySelector(".pa").textContent);
+ver(vista("attivita").querySelector(".pp-conta")?.textContent === "1", "quante sono accese");
+uno(".pa-voce.accesa .pa-azioni button").click();
+ver(await finche(() => ultimo("nuova").url === "http://localhost:4567/"), "un server si apre nel browser", ultimo("nuova"));
+ver(await finche(() => vista("anteprima").closest(".selezionato")), "e il browser viene davanti");
+vista("attivita").click();
+await pausa(50);
+pan.querySelector('[data-togli="attivita"]').click();
+ver(await finche(() => !vista("attivita")), "una sezione si toglie");
+
+vista("modifiche").click();
+window.jackBrowser({ che: "apri", chat: "A" });
+ver(await finche(() => vista("anteprima").closest(".selezionato")), "Jack naviga: si vede");
+W.chiesti.length = 0;
+conversazioneAttivaId = "B";
+window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id: "s2", nome: "Altra", luogo: { pc: "p1", pc_nome: "PC", cartella: "C:\\altra", tipo: "cartella" } } }));
+ver(await finche(() => ultimo("sessione")?.chat === "B"), "altra sessione: le sue schede", W.chiesti);
+ver(!scritto().includes("ciao"), "e un terminale pulito", scritto());
+const prima = W.chiesti.length; await pausa(1500);
+ver(W.chiesti.slice(prima).filter((c) => c.fai === "posto").length <= 1, "fermo non chiede niente", W.chiesti.slice(prima));
+'''
+
+righe = pagina_vera.prova(SCENARI, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)
+if righe is None:
+    print("SALTATA  nessun browser utilizzabile")
+    sys.exit(0)
+print("\n".join(righe))
+ok = not any(r.startswith("FAIL") for r in righe) and any(r.endswith("arrivato in fondo") for r in righe)
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

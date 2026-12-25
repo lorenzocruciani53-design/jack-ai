@@ -781,9 +781,30 @@ async def api_code_editor(request: Request):
             return JSONResponse({"error": "Questo comando cancellerebbe il disco o il sistema: Jack non lo avvia."}, status_code=400)
         # git_ok: l'ha scritto l'utente, come nel suo terminale (permessi_pc.comando)
         a = {**base, "comando": comando[:2000], "secondi": max(5, min(_intero(body.get("secondi"), 60), 120)), "git_ok": True}
+    elif azione in ("attivita_avvia", "attivita_leggi", "attivita_elenco", "attivita_scrivi", "attivita_ferma"):
+        chat = _chat_della_pagina(body)
+        if not chat:
+            return JSONResponse({"error": "Azione non valida."}, status_code=400)
+        a = {**base, "chat": chat, "numero": _intero(body.get("numero"), 0), "da": max(0, _intero(body.get("da"), 0)),
+             "attesa": max(0, min(_intero(body.get("attesa"), 0), 8)), "testo": str(body.get("testo") or "")[:4000]}
+        if azione == "attivita_avvia":
+            comando = str(body.get("comando") or "").strip()[:2000]
+            from . import permessi_code
+            if not comando:
+                return JSONResponse({"error": "Comando vuoto."}, status_code=400)
+            if permessi_code.rischio_comando(comando) == "vietato":
+                return JSONResponse({"error": "Questo comando cancellerebbe il disco o il sistema: Jack non lo avvia."}, status_code=400)
+            a |= {"comando": comando, "di": "utente", "git_ok": True, "attesa": 0}
+            if not collegamento_pc.sa_attivita(user, luogo["pc"]):   # Jack di prima su quel PC: come una volta, tutto alla fine
+                esito = await collegamento_pc.chiedi(user, luogo["pc"], "comando", {**base, "comando": comando, "secondi": 120, "git_ok": True}, attesa=140)
+                if not esito.get("ok"):
+                    return _esito_pc(esito, _VECCHIO)
+                testa, _, resto = str(esito.get("testo") or "").partition("\n")
+                com_e_finito = re.match(r"Codice di uscita (-?\d+)", testa)
+                return {"ok": True, "n": 0, "accesa": False, "codice": int(com_e_finito[1]) if com_e_finito else 1, "testo": resto if com_e_finito else f"{testa}\n{resto}"}
     else:
         return JSONResponse({"error": "Azione non valida."}, status_code=400)
-    esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, a, attesa=140)
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, a, attesa=30 if azione.startswith("attivita_") else 140)
     return _esito_pc(esito, _VECCHIO)
 
 

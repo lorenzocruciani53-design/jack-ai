@@ -148,7 +148,7 @@ async def niente_riga(*_a, **_k):
 
 collegamento_pc.chiedi, collegamento_pc.chiedi_consenso = chiedi, consenso
 R._una_riga = niente_riga
-R._pc_dell_utente = lambda u: [{"id": "p", "nome": "PC1", "acceso": True, "versione": "19", "sistema": "Windows"}]
+R._pc_dell_utente = lambda u: [{"id": "p", "nome": "PC1", "acceso": True, "versione": "21", "sistema": "Windows"}]
 
 
 def jack(testo, programma, *mosse, altre=()):

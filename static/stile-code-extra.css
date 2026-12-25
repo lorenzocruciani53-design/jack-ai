@@ -269,8 +269,6 @@
 .ec-vuoto-azioni button:active { transform: scale(0.96); }
 .ec-vuoto-azioni .icona { width: 15px; height: 15px; }
 .ec-vuoto .ec-nuovo { margin-top: 0; }
-.ec-term-testa .icona-azione, .ec-btn-term { transition: background 0.15s, color 0.15s, transform 0.12s; }
-.ec-term-testa .icona-azione:active, .ec-btn-term:active { transform: scale(0.92); }
 .ec-riga > span { color: var(--accento); font-weight: 700; }
 .ec-out { animation: riga-esce 0.18s ease-out; }
 @keyframes riga-esce { from { opacity: 0; transform: translateY(3px); } }

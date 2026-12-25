@@ -459,7 +459,7 @@ class Quaderno:
                               r"Non ho toccato niente\b)")
     _MUOVONO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri",
                 "pc_finestre", "pc_chiudi", "pc_messaggio", "pc_finestra_usa", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi",
-                "pc_browser_tasti", "pc_browser_scorri", "pc_browser_chiudi"}
+                "pc_browser_tasti", "pc_browser_scorri", "pc_browser_chiudi", "pc_browser_copia", "pc_browser_incolla"}
     _INTERI = ("a", "cc", "destinatari", "dove", "cosa", "quando", "inizio", "scadenza")
     # Il mouse serve a un'altra chat, o ce l'ha in mano l'utente: passa da solo, la stessa chiamata dopo e' giusta.
     _PASSA_DA_SOLO = re.compile(r"Errore: [^\n]*(altro lavoro di Jack|L'utente sta usando il PC)")

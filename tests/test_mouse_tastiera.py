@@ -125,7 +125,7 @@ async def niente(*a, **k):
 collegamento_pc.chiedi, R._autorizza, R._conferma_messaggio, R._al_via, collegamento_pc.consenti = chiedi, si, si, niente, niente
 
 
-def stato(chiesto, versione="19", sistema="Windows 11"):
+def stato(chiesto, versione="21", sistema="Windows 11"):
     MANDATI.clear()
     return {"username": "marta", "conv_id": "c1", "chi": None, "modo": "auto", "messages": [], "media": [], "passi": [], "prefs": {}, "chiesto": chiesto, "user_message": chiesto, "sul_pc": True,
             "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": versione, "sistema": sistema}], "luogo_pc": {"pc": "pc1", "tipo": "sessione"},

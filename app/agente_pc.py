@@ -372,7 +372,15 @@ _LAVORO: dict = {"in_corso": 0, "ultimo": 0.0}
 
 def al_lavoro(riposo: float = 120) -> bool:
     """Jack sta facendo qualcosa su questo PC adesso, o l'ha fatto negli ultimi `riposo` secondi?"""
-    return _LAVORO["in_corso"] > 0 or time.time() - _LAVORO["ultimo"] < riposo
+    return _LAVORO["in_corso"] > 0 or time.time() - _LAVORO["ultimo"] < riposo or bool(riposo and _accese(True))
+
+
+def _accese(conta: bool = False) -> int:
+    """I programmi in sottofondo (attivita.py): quanti sono, o (senza «conta») si fermano tutti."""
+    modulo = sys.modules.get(f"{__package__}.attivita")
+    if not modulo:
+        return 0
+    return modulo.accese() if conta else modulo.ferma_tutte() or 0
 
 
 # Rifiuti definitivi di fila (codice scaduto, account senza Jack Code): piu' sono, piu' si aspetta prima di riprovare.
@@ -430,14 +438,16 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
         if in_pausa():
             esito = {"ok": False, "pausa": True, "errore": "Questo PC è scollegato per ora."}
         else:
-            _LAVORO["in_corso"] += 1
+            guarda = str(dati.get("azione") or "") in ("attivita_leggi", "attivita_elenco")   # il Terminale aperto non e' un lavoro in corso
+            _LAVORO["in_corso"] += not guarda
             try:
                 esito = await asyncio.to_thread(pc_strumenti.esegui, str(dati.get("azione") or ""), dati.get("argomenti") or {})
             except Exception as exc:  # noqa: BLE001 - qualunque guaio: senza una risposta il server la aspettava cinque minuti
                 esito = {"ok": False, "errore": f"Sul computer qualcosa e' andato storto ({type(exc).__name__}: {str(exc)[:200]}). Guarda com'e' adesso prima di riprovare."}
             finally:
-                _LAVORO["in_corso"] -= 1
-                _LAVORO["ultimo"] = time.time()
+                _LAVORO["in_corso"] -= not guarda
+                if not guarda:
+                    _LAVORO["ultimo"] = time.time()
         async with serratura:
             await ws.send(json.dumps({"tipo": "esito", "id": dati.get("id"), "esito": esito}, ensure_ascii=False))
 
@@ -537,6 +547,7 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                                                     str(dati.get("codice") or ""), pc_id())
                         elif tipo == "scollega":
                             segna_rifiuto(True)  # tolto dall'elenco dei PC: non si ricollega da solo (prima di tutto)
+                            await asyncio.to_thread(_accese)
                             _ferma_schermo()
                             dimentica_conferma(utente_del_codice(codice))  # per ricollegarlo servira' il si' dato qui
                             togli_config()

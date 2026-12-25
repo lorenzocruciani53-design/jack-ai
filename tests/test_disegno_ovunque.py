@@ -582,7 +582,7 @@ for frase in ("disegna un uomo con una pinta di birra", "disegna una donna con l
 for frase, nome in (("disegna una casa con Pinta", "Pinta"), ("disegna un gatto sulla lavagna", "Excalidraw"), ("disegna su una lavagna un gatto", "Excalidraw"), ("disegna un gatto con la lavagna di Excalidraw", "Excalidraw"), ("draw a cat on the whiteboard", "Excalidraw"),
                     ("disegna una pinta di birra in GIMP", "GIMP"), ("disegna un maestro che scrive sulla lavagna in Krita", "Krita"), ("disegnami un gatto nella lavagna online", "Excalidraw"), ("disegna un fiore in Sketchbook", "Sketchbook")):
     chk(f"«{frase}»: {nome}", dove_disegnare.nominato(frase) == nome, dove_disegnare.nominato(frase))
-chk("una versione scritta male non fa cadere la richiesta", not dove_disegnare.sa({"versione": "²"}) and not dove_disegnare.sa({"versione": "19b"}) and dove_disegnare.sa({"versione": 19}))
+chk("una versione scritta male non fa cadere la richiesta", not dove_disegnare.sa({"versione": "²"}) and not dove_disegnare.sa({"versione": "19b"}) and dove_disegnare.sa({"versione": 21}))
 chk("un PC con Jack vecchio lo dice", dove_disegnare.manca({"versione": "18"}) if not dove_disegnare.sa({"versione": "18"}) else False)
 
 # ---------------------------------------------------------------- la richiesta arriva al PC giusto, col nome del programma
@@ -600,7 +600,7 @@ def opera(prompt, formato="orizzontale"):
     buf = io.BytesIO(); casa().save(buf, "PNG")
     return "image/png", buf.getvalue()
 
-def chiede(frase, sistema, versione="19", argomenti=None):
+def chiede(frase, sistema, versione="21", argomenti=None):
     chiamate.clear()
     stato = {"luogo_pc": {"pc": "p", "pc_nome": "PC2", "cartella": str(RADICE)}, "username": "pittore", "conv_id": "c" + frase[:9], "modo": "auto", "schermo_ok": {"p"}, "model": ai_router.MODELLO_GENERICO,
              "pc_utente": [{"id": "p", "nome": "PC2", "acceso": True, "versione": versione, "sistema": sistema}], "chiesto": frase, "media": [], "prefs": {}, "pulsanti": True}
