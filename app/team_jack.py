@@ -24,21 +24,21 @@ STRUMENTI = [
                         "i prezzi del listino che contengono il testo. I nomi di modulo, scheda e campi sono quelli elencati "
                         "nelle istruzioni. Per clienti, veicoli, cantieri e persone si scrive il nome."),
         "parameters": {"type": "object", "properties": {
-            "azione": {"type": "string", "enum": ["cerca", "leggi", "aggiungi", "modifica", "cambia_prezzi"]},
+            "azione": {"type": "string", "enum": ["cerca", "leggi", "aggiungi", "modifica", "cambia_prezzi", "pdf"]},
             "modulo": {"type": "string"}, "scheda": {"type": "string"},
             "testo": {"type": "string", "description": "per cerca e cambia_prezzi"},
             "percento": {"type": "number", "description": "per cambia_prezzi: 5 aumenta del 5%, -5 abbassa"},
-            "id": {"type": "string", "description": "per leggi e modifica: l'id della riga, o il suo nome"},
+            "id": {"type": "string", "description": "per leggi, modifica e pdf: l'id della riga, o il suo nome (pdf senza id: tutto l'elenco)"},
             "valori": {"type": "object", "description": "id del campo → valore (date AAAA-MM-GG, euro come numero)"}},
             "required": ["azione", "modulo"]}}},
     {"type": "function", "function": {
         "name": "team_documenti",
         "description": ("Preventivi e fatture del Team. elenco: i documenti (filtra per tipo, stato, testo); "
                         "da_incassare: chi deve ancora pagare e quanto; crea: un preventivo (o una fattura in bozza) "
-                        "per un cliente della scheda Clienti con le righe; leggi: un documento per id. "
+                        "per un cliente della scheda Clienti con le righe; leggi: un documento per id; pdf: il link per scaricarlo. "
                         "Non emette fatture e non manda niente al cliente: lo fa la persona dall'app."),
         "parameters": {"type": "object", "properties": {
-            "azione": {"type": "string", "enum": ["elenco", "da_incassare", "crea", "leggi"]},
+            "azione": {"type": "string", "enum": ["elenco", "da_incassare", "crea", "leggi", "pdf"]},
             "tipo": {"type": "string", "enum": ["preventivo", "fattura"]},
             "stato": {"type": "string", "enum": list(team_fatture.NOMI_STATI)}, "testo": {"type": "string"}, "id": {"type": "string"},
             "cliente": {"type": "string", "description": "nome del cliente come nella scheda Clienti"},
@@ -136,6 +136,8 @@ def per_jack(username: str) -> str:
             schede.append(f"{m}.{sid}: " + ", ".join(_campo(c) for c in campi))
     if schede:
         testo += ("Schede del Team (strumento team_schede; modulo.scheda: campi):\n" + "\n".join(schede[:40]) + "\n")
+    testo += ("Se vuole stampare o avere in PDF una riga (rapportino, dichiarazione di conformità…) o un elenco (registro HACCP, turni…) usa "
+              "team_schede con azione pdf; per un preventivo o una fattura team_documenti con azione pdf.\n")
     testo += ("Per preventivi e fatture usa team_documenti; per le scadenze team_scadenze; per scrivere ai colleghi "
               "team_scrivi, solo se l'utente lo chiede.\n")
     if schede:
@@ -291,6 +293,17 @@ def _cerca(username: str, modulo: str, scheda: str, testo: str) -> str:
     return uscita.strip()
 
 
+PDF_PRONTO = "PDF pronto, coi dati di adesso. Dagli questo link, uguale: "
+
+
+def _pdf_documento(username: str, quale: str, tipo: str) -> str:
+    voci = team_fatture.elenco(username, tipo)["documenti"]
+    trovati = [d for d in voci if quale in (d["id"], d["numero_leggibile"])] or [d for d in voci if quale and team_accanto.piatto(quale) in team_accanto.piatto(str(d["cliente"]))]
+    if len(trovati) != 1:
+        return ("Di quale documento? " + "; ".join(f"{d['numero_leggibile']} {d['cliente']} (id {d['id']})" for d in (trovati or voci)[:10])) if voci else "Non ci sono ancora documenti."
+    return f"{PDF_PRONTO}[Scarica il PDF](/team/pdf/documento/{trovati[0]['id']})"
+
+
 def _cambia_prezzi(username: str, testo: str, percento) -> str:
     """«Aumenta del 5% tutti i prezzi dei filtri»: tutti insieme, coi conti del programma."""
     p = team_schede._numero(percento)
@@ -372,7 +385,8 @@ def esegui(nome: str, a: dict, username: str) -> str:
                 return _ecco(username, modulo, scheda, team_schede.leggi_riga(username, modulo, scheda, _quale_riga(username, modulo, scheda, a))).split("\n" + IN_PAROLE)[0]
             if azione == "aggiungi":
                 riga = team_schede.aggiungi(username, modulo, scheda, _da_scrivere(username, modulo, scheda, valori, True))
-                return "Aggiunta. " + _ecco(username, modulo, scheda, riga)
+                foglio = f"\nPer stamparlo dagli questo link, uguale: [Scarica il PDF](/team/pdf/{modulo}/{scheda}/{riga['id']})" if modulo in ("certificati", "rapportini", "sopralluoghi") else ""
+                return "Aggiunta. " + _ecco(username, modulo, scheda, riga) + foglio
             if azione == "modifica":
                 rid = _quale_riga(username, modulo, scheda, a)
                 nuovi = _da_scrivere(username, modulo, scheda, valori, False, team_schede.leggi_riga(username, modulo, scheda, rid)["valori"])
@@ -381,6 +395,12 @@ def esegui(nome: str, a: dict, username: str) -> str:
                     nuovi.pop("prossima", None)
                 riga = team_schede.modifica(username, modulo, scheda, rid, nuovi)
                 return "Modificata. " + _ecco(username, modulo, scheda, riga)
+            if azione == "pdf":
+                team_schede._permesso(username, modulo)
+                quale = str(a.get("id") or "").strip()
+                if not quale:
+                    return f"{PDF_PRONTO}[Scarica il PDF](/team/pdf/{modulo}/{scheda})"
+                return f"{PDF_PRONTO}[Scarica il PDF](/team/pdf/{modulo}/{scheda}/{_quale_riga(username, modulo, scheda, {"id": quale})})"
             if azione == "cambia_prezzi":
                 return _cambia_prezzi(username, str(a.get("testo") or ""), a.get("percento"))
         if nome == "team_documenti":
@@ -394,6 +414,8 @@ def esegui(nome: str, a: dict, username: str) -> str:
                 return _corto({"totale_da_incassare": r["riassunto"].get("da_incassare", 0), "di_cui_scadute": r["riassunto"].get("scadute", 0),
                                "fatture": [{**{k: d[k] for k in ("numero_leggibile", "cliente", "resta", "scadenza", "nome_stato")},
                                             **_ritardo(d)} for d in aperte[:40]]})
+            if azione == "pdf":
+                return _pdf_documento(username, str(a.get("id") or a.get("testo") or a.get("cliente") or ""), str(a.get("tipo") or ""))
             if azione == "leggi":
                 d = team_fatture.leggi(username, str(a.get("id") or ""))
                 return _corto({k: d[k] for k in ("numero_leggibile", "tipo", "nome_stato", "data", "cliente", "righe", "totali", "link_cliente") if k in d})
@@ -410,7 +432,7 @@ def esegui(nome: str, a: dict, username: str) -> str:
                 cosa = "Preventivo" if tipo == "preventivo" else "Fattura in bozza"
                 return (f"{cosa} {d['numero_leggibile']} creato per {d['cliente'].get('nome', '')}: totale "
                         f"{team_fatture.euro(d['totali']['totale'])}" + (f" (compresi {team_fatture.euro(d['totali']['bollo_al_cliente'])} di marca da bollo, che va aggiunta perché è senza IVA: dillo)" if d["totali"].get("bollo_al_cliente") else "") + ". "
-                        f"Si apre in Team › Preventivi e fatture "
+                        f"PDF: [Scarica il PDF](/team/pdf/documento/{d['id']}). Si apre in Team › Preventivi e fatture "
                         f"(/team#modulo/fatture/{'preventivo' if tipo == 'preventivo' else 'fattura'}/{d['id']}), da lì "
                         "il PDF, il link per il cliente" + ("" if tipo == "preventivo" else " e «Emetti»") + ".")
         if nome == "team_scadenze":

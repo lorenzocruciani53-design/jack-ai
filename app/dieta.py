@@ -71,7 +71,8 @@ _INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
      ("registra_nel_registro", "leggi_registro", "elimina_dal_registro")),
     (r"\bchat\b|\bconversazion|\bsessioni\b", ("elimina_chat", "archivia_chat")),
     (r"presentazion|\bslide|diapositiv|powerpoint|\bpptx?\b", ("crea_presentazione", "crea_file")),
-    (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocument|\bfoglio\b|\bcsv\b|\bscaric|\bstamp|\bcurricul|\bcv\b|\bcontratto\b|\bmodulo\b",
+    (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocument|\bfoglio\b|\bcsv\b|\bscaric|\bstamp|\bcurricul|\bcv\b|\bcontratto\b|\bmodul[oi]\b|"
+     r"\bletter[ae]\b|\bverbal[ei]\b|\bguida\b|\bmanuale\b|\bmodell[oi]\b|\bdiffid|\bregolament|\bdelega\b|\bdisdett|\bcontratti\b",
      ("crea_file",)),
     (r"\bapp\b|\bsito\b|pagina web|\bgioc|\bquiz\b|\bonline\b|\blanding\b|\bhtml\b|\bsondaggi|\binvito\b",
      ("fai_un_sito", "pubblica_app", "app_online")),
@@ -97,7 +98,8 @@ _INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bnot[ae]\b|\bappunt[oi]\b|onenote", ("note_*",)),
     (r"notion|dropbox|canva\b|\bslack\b|trello|asana\b|hubspot|github|airtable|figma|todoist|evernote|\bconnettor", ("connettore_*",)),
     (r"\bteam\b|\bclient[ei]\b|\bpreventiv|\bfattur|\bmagazzin|\bmanutenzion|\bimpiant|\bintervent|\bcolleg(?:a|hi)\b|\bscadenz|"
-     r"\bincass|\bsollecit|\bgruppo\b|\bsched[ae]\b|\bmodul[oi]\b|\bscriv|\bdi'? a\b|\bavvis|\bragazz[ie]\b|\bpagat[oa]\b",
+     r"\bincass|\bsollecit|\bgruppo\b|\bsched[ae]\b|\bmodul[oi]\b|\bscriv|\bdi'? a\b|\bavvis|\bragazz[ie]\b|\bpagat[oa]\b|"
+     r"\brapportin|\bhaccp\b|\bturn[io]\b|\bdichiarazion|\bcertificat|\bsopralluog|\bregistr[oi]\b|\bcantier|\bpdf\b|\bstamp",
      ("team_*",)),
     (r"\bpc\b|\bcomputer\b|\bsblocca|\baccedi", ("pc_accedi",)),
 )]

@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import argini, team, team_catalogo, team_chat, team_conti, team_fatture, team_pagamenti, team_resoconto, team_schede, team_tavoli
+from . import argini, team, team_catalogo, team_chat, team_conti, team_fatture, team_pagamenti, team_resoconto, team_schede, team_stampe, team_tavoli
 from .web_comune import _corpo_json, _pagina, _require_user, pagina_che_non_ce
 
 router = APIRouter()
@@ -271,6 +271,25 @@ async def api_esporta(request: Request, modulo: str, scheda: str):
     nome = re.sub(r"[^A-Za-z0-9_-]", "_", f"{modulo}_{scheda}") + ".xlsx"
     return Response(dati, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
+@router.get("/team/pdf/{modulo}/{scheda}")
+@router.get("/team/pdf/{modulo}/{scheda}/{rid}")
+async def pdf_scheda(request: Request, modulo: str, scheda: str, rid: str = "", cerca: str = ""):
+    """Una riga, un elenco (o un preventivo: /team/pdf/documento/<id>) in PDF. Fuori da /api/ perche' Jack ne mette il link nelle risposte."""
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        if modulo == "documento":
+            nome, dati = await argini.in_corsia("documenti", team_fatture.pdf, user, scheda)
+        elif rid:
+            nome, dati = await argini.in_corsia("documenti", team_stampe.riga, user, modulo, scheda, rid)
+        else:
+            nome, dati = await argini.in_corsia("documenti", team_stampe.elenco, user, modulo, scheda, cerca)
+    except ValueError as exc:
+        return _errore(exc)
+    return Response(dati, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "private, no-store"})
 
 
 @router.post("/api/team/file")

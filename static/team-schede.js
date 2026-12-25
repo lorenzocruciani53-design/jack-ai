@@ -88,7 +88,9 @@
       azioni.append(h("details", { class: "tm-altro" }, h("summary", { class: "tm-bottone-leggero", testo: "Altro", "aria-label": "Altre azioni" }),
         h("div", { class: "tm-altro-menu" },
           h("button", { type: "button", testo: "Importa da Excel o CSV", onclick: (e) => { e.target.closest("details").open = false; importa(); } }),
-          h("a", { href: `/api/team/esporta/${m.id}/${scheda.id}`, testo: "Scarica in Excel" }))));
+          h("a", { href: `/api/team/esporta/${m.id}/${scheda.id}`, testo: "Scarica in Excel" }),
+          h("a", { href: `/team/pdf/${m.id}/${scheda.id}`, testo: "Scarica in PDF",
+            onclick: (e) => { e.currentTarget.href = `/team/pdf/${m.id}/${scheda.id}${stato.cerca ? "?cerca=" + encodeURIComponent(stato.cerca) : ""}`; } }))));
     }
     const contaTesto = () => (stato.totale === 1 ? "1 riga" : `${stato.totale} righe`);
     const conta = h("div", { class: "tm-muto tm-piccolo tm-conta", testo: contaTesto() });
@@ -190,6 +192,7 @@
         catch (e) { avviso(e.message, true); }
       } }));
     }
+    if (!nuova) bottoni.unshift(h("a", { class: "tm-bottone-leggero", href: `/team/pdf/${m.id}/${scheda.id}/${riga.id}`, testo: "PDF", title: "Scarica in PDF" }));
     if (!nuova && scheda.ripeti.length) {
       bottoni.unshift(h("button", { type: "button", class: "tm-bottone-leggero", testo: "Fatto oggi", onclick: async () => {
         try {

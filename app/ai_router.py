@@ -44,6 +44,7 @@ from . import progetti_soli  # il progetto di cui si parla si ricontrolla da sol
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
+from . import file_promesso, team_stampe  # il file promesso e non fatto; le schede del Team in PDF
 from . import posta_pronta  # «manda una mail» senza la posta collegata: pronta, col tasto che la apre nella sua
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
 from . import tabelle_scritte  # la tabella di un Excel scritta come testo, o coi nomi sbagliati: si capisce lo stesso
@@ -3489,6 +3490,11 @@ async def chat_completion(
         # senza chiederlo. Le azioni le fa Jack nella chat, con le conferme e le ricevute.
         tools = [t for t in tools if _SOLO_GUARDA.match(t["function"]["name"])
                  and t["function"]["name"] not in ("ripasso", "naviga") and not t["function"]["name"].startswith("mostra_")]
+    # «Stampami il rapportino di Olmi»: il foglio c'e' gia', lo fa il programma in un attimo (team_stampe.py).
+    if normale and in_chat and username and (foglio := await asyncio.to_thread(team_stampe.pronta, chiesto, username)):
+        if sta_male:
+            sta_male.cancel()
+        return {"reply": foglio, "passi": [], "fonti": [], "azioni": [], "riservato": True}
     # «Manda una mail a…» senza la posta collegata: la trova pronta, col tasto che la apre nella sua (posta_pronta.py).
     senza_posta = normale and in_chat and not (nel_team.suo and nel_team.scrive) and not any(t["function"]["name"] == "posta_scrivi" for t in tools) and posta_pronta.chiede(chiesto)
     if senza_posta and (pronta := posta_pronta.dettata(chiesto)):
@@ -7256,6 +7262,15 @@ async def _finale(stato: dict, msg: dict) -> dict:
                 _evento("reset")
                 _evento("testo", onesta)
             content = onesta
+        # «Fammi una guida in PDF»: scritta tutta nella chat, e il file no. Lo fa il programma, con quelle parole (file_promesso.py).
+        if stato.get("normale") and not stato["media"] and not _voce_filtrata() and "/team/pdf/" not in content and (fatto := await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), content)):
+            tipo, dati, _, pulita = fatto
+            stato["media"].append(await asyncio.to_thread(media.salva_media, stato.get("username") or "anonimo", tipo, dati))
+            await _sul_suo_pc(stato, {}, tipo, dati)
+            if pulita != content:
+                _evento("reset")
+                _evento("testo", pulita)
+                content = pulita
     return _chiudi(stato, content)
 
 
