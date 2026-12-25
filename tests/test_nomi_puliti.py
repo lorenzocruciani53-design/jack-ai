@@ -84,6 +84,27 @@ ver(r.startswith("NON RINOMINATO") and "«_»" in r and "il numero 02 davanti" i
 r = usa(s, azione="rinomina", cartella="Desktop/Canti", file=VECCHI[:2], nomi=["la sera sul lago DEF Verdolini.mp3", "stella del nord DEF Verdolini.mp3"])
 ver(nomi(d) == {"la sera sul lago DEF Verdolini.mp3", "stella del nord DEF Verdolini.mp3"}, "coi nomi giusti passa", r)
 
+d = cartella(["1_sera.txt", "2_alba.txt"])
+r = usa(stato("Nella cartella Canti sul desktop togli dai nomi il numero vecchio davanti e le lineette basse, e rinumerali come ti sembra meglio per il concerto"), azione="rinomina", cartella="Desktop/Canti", file=["1_sera.txt", "2_alba.txt"], nomi=["1 sera.txt", "2 alba.txt"])
+ver(nomi(d) == {"1 sera.txt", "2 alba.txt"}, "rinumerati: il primo e' ancora l'1, e non e' uno sbaglio", r)
+
+# ---- le cartelle, e non i file che ci sono in mezzo
+CLIENTI = "Nella cartella Clienti sul desktop togli la scritta OLD e le lineette basse dai nomi delle cartelle"
+for giro in ("i nomi li fa l'app", "l'AI ne lascia dentro un pezzo"):
+    d = cartella(["OLD_elenco.txt"], "Clienti")
+    for n in ("OLD_Verdolini_srl", "OLD_Bar_Aurora", "Nuovi"):
+        (d / n).mkdir()
+        (d / n / "x.txt").write_bytes(b"x")
+    s = stato(CLIENTI)
+    r = leggi(s, azione="elenca", cartella="Desktop/Clienti")
+    ver('"OLD_Verdolini_srl"' in r and "2 nomi" in r and "elenco.txt" not in r.partition("I NOMI NUOVI")[2], f"cartelle, {giro}: la chiamata pronta", r)
+    r = usa(s, azione="rinomina", cartella="Desktop/Clienti", **({"file": ["OLD_Verdolini_srl", "OLD_Bar_Aurora"], "nomi": ["Verdolini srl", "Bar Aurora"]} if giro.startswith("i nomi") else {"file": ["OLD_Verdolini_srl", "OLD_Bar_Aurora"], "nomi": ["Verdolini_srl", "Bar_Aurora"]}))
+    ver(nomi(d) == {"Verdolini srl", "Bar Aurora", "Nuovi", "OLD_elenco.txt"} and N.manca(s, "Fatto.", CLIENTI) == "", f"cartelle, {giro}: cambiano solo quelle", (r, nomi(d)))
+for detto in ("Rename the folders in Clienti: remove the word OLD", "Le cartelle di Clienti hanno tutte davanti OLD_: toglilo", "Rinomina tutte le cartelle togliendo la scritta OLD"):
+    ver(N._CARTELLE.search(detto), f"parla delle cartelle: «{detto}»")
+for detto in (CANTI, "Nelle cartelle Canti e Prove togli il numero dai nomi dei file", "Rinomina i file della cartella Canti senza il numero", "Rename the files in the folder Songs"):
+    ver(not N._CARTELLE.search(detto), f"parla dei file: «{detto}»")
+
 # ---- non c'entra
 for chiesto, a in (("Rinomina le foto della cartella Canti in Sardegna 1, Sardegna 2 e così via", {"file": VECCHI[:2], "nomi": ["Sardegna 1.mp3", "Sardegna 2.mp3"]}),
                    ("Rinomina 01_la_sera_sul_lago_DEF.mp3 in canto_della_sera.mp3", {"file": VECCHI[:1], "nomi": ["canto_della_sera.mp3"]})):

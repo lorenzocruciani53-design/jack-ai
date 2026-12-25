@@ -45,7 +45,7 @@ _UNA_COSA = re.compile(r"\b(?:il|lo|la|i|gli|le|un[oa]?|quel\w{0,3}|quest\w|the|
 
 
 # «…ma lascia il numero davanti», «tranne la data»: quello resta. «con la data davanti», «metti l'autore»: e' una cosa in piu', la fa l'AI.
-_RESTA = re.compile(r"(?:(?:senza|without)\s{1,3}(?:tocc|cambi|perd|modific|rovin|touch|chang|los)\w*|lasci\w*|tien\w*|manten\w*|mantien\w*|non|keep|leave|tranne|eccetto|salvo|except|don['’]?t|behalt\w*|lass\w*|gard\w*|laiss\w*|dej\w*|deix\w*)\b|[^\n]{0,60}\b(?:lascial\w|tienil\w|tienil\w|mantienil\w|va bene|vanno bene)\b", _I)
+_RESTA = re.compile(r"(?:(?:senza|without)\s{1,3}(?:tocc|cambi|perd|modific|rovin|touch|chang|los)\w*|lasci\w*|tien\w*|manten\w*|mantien\w*|non|keep|leave|tranne|eccetto|salvo|except|don['’]?t|behalt\w*|lass\w*|gard\w*|laiss\w*|dej\w*|deix\w*)\b|[^\n]{0,60}\b(?:lascial\w|tienil\w|mantienil\w|va bene|vanno bene)\b", _I)
 _IN_PIU = re.compile(r"(?:con|with|mit|avec|mett\w*|aggiung\w*|add|put|insert|inseri\w*|scriv\w*)\b", _I)
 
 
@@ -215,17 +215,30 @@ _DENTRO_A_UNO = re.compile(r"\b(?:nel(?:la|l['’])?|dal(?:la|l['’])?|dentro(?
 _NOMI_DI_FILE = re.compile(r"\bnom[ei]\b|\brinomin|\brenam|\bnames?\b|\bfile ?names?\b|\bumbenenn|\brenomm|\brenombr|\brenome|\btitol[oi]\b(?=[^.!?\n]{0,40}\b(?:file|foto|canzon|registrazion|mp3|brani|video|pdf))", _I)
 
 
+# «Togli OLD_ dai nomi delle cartelle», «rinomina le cartelle dei clienti»: i file che ci sono in mezzo restano come sono.
+_CARTELLE = re.compile(r"\bnom[ei]\s{1,3}(?:a |di )?(?:delle|alle|tutte le|di tutte le)\s{1,3}(?:sotto)?cartelle\b|(?<!elle )\b(?:sotto)?cartelle\b[^.!?\n:]{0,40}\b(?:si chiam|hanno (?:tutte )?(?:davanti|in fondo)|(?:nel nome|dal nome|dai nomi)\b(?!\s{1,3}d))|\brinomin\w{0,4}\s{1,3}(?:tutte\s)?le\s{1,3}(?:sotto)?cartelle\b|"
+                       r"\b(?:sub)?folders?['’]? names?\b|\bnames? of (?:the|all|all the|my) (?:sub)?folders\b|\brename (?:all )?(?:the |my )?(?:sub)?folders\b|\bordnernamen\b|\bnoms? des dossiers\b|\bnombres? de las carpetas\b|\bnomes? das pastas\b", _I)
+
+
+def _dell_elenco(testo_elenco: str, chiesto) -> tuple[str, list[str]]:
+    """(la cartella, i nomi di cui parla la richiesta): i file, o le cartelle se parla di quelle."""
+    cartella, file = nell_elenco(testo_elenco)
+    if not _CARTELLE.search(str(chiesto or "")[:6000]):
+        return cartella, file
+    return cartella, re.findall(r"(?m)^- ([^\n/]{1,200})/(?: \(|$)", str(testo_elenco or ""))
+
+
 def pronta(stato: dict, chiesto, testo_elenco: str) -> str:
     """Sotto l'elenco della cartella: la chiamata coi nomi nuovi gia' fatti. "" = non e' questo il caso."""
     r = regole(chiesto) if _NOMI_DI_FILE.search(str(chiesto or "")[:6000]) and not _DENTRO_A_UNO.search(str(chiesto or "")[:6000]) else None
-    cartella, file = nell_elenco(testo_elenco)
+    cartella, file = _dell_elenco(testo_elenco, chiesto)
     if not r or not cartella or not file:
         return ""
     stato["nomi_visti"] = {"cartella": cartella, "file": list(file)}
     coppie, scontri = _nuovi(file, r, stato.get("nomi_fatti") or ())
     if not coppie or not r["tutto"]:
         return ""
-    return (f"\nI NOMI NUOVI li ha gia' fatti l'app, come li vuole l'utente ({in_breve(r)}): {len(coppie)} file, gli altri {len(file) - len(coppie)} restano come sono. Una chiamata sola: pc_file_cambia "
+    return (f"\nI NOMI NUOVI li ha gia' fatti l'app, come li vuole l'utente ({in_breve(r)}): {len(coppie)} nomi, gli altri {len(file) - len(coppie)} restano come sono. Una chiamata sola: pc_file_cambia "
             + json.dumps({"azione": "rinomina", "cartella": cartella, "file": [f for f, _ in coppie], "nomi": [n for _, n in coppie]}, ensure_ascii=False)
             + (f"\nPiu' file finirebbero col nome {', '.join(f'«{n}»' for n in scontri[:4])}: per quelli chiedi all'utente come li vuole." if scontri else ""))
 
@@ -235,6 +248,10 @@ def _solo(f) -> str:
 
 
 _TUTTI = re.compile(r"\bnomi\b|\btutt[ie]\b|\bogni\b|\b(?:i|gli|le|dei|delle|ai) (?:file|foto|canzoni|registrazioni|documenti|brani|titoli|video|pdf)\b|\bnames\b|\ball\b|\bevery\b|\bthe (?:files|songs|photos|titles)\b|\bnamen\b|\bnoms\b|\bnombres\b|\bnomes\b", _I)
+
+
+# «Togli i numeri vecchi e rinumerali 1, 2, 3»: il primo e' ancora l'1, e va bene cosi'.
+_NUMERI_NUOVI = re.compile(r"\b(?:ri)?numera\w*|\bnuov\w{1,2}\s{1,3}numer|\bnumer\w{1,2}\s{1,3}nuov|\b0?1\s?,\s?0?2\s?,\s?0?3|\bin ordine\b|\b(?:re)?number (?:them|the)\b|\bnew numbers?\b|\bin order\b", _I)
 
 
 def vuole_l_elenco(a: dict, chiesto) -> bool:
@@ -251,11 +268,11 @@ def sistema(stato: dict, chiesto, a: dict, elenco: str = "") -> tuple[dict, str,
     nomi = [a["nomi"]] if isinstance(a.get("nomi"), str) else [str(x) for x in a.get("nomi") or []]
     if not r:
         return a, "", ""
-    cartella, qui = nell_elenco(elenco)
+    cartella, qui = _dell_elenco(elenco, chiesto)
     gia, jolly = stato.get("nomi_fatti") or set(), not file or any(re.search(r"[*?]", f) for f in file)
     detti = {_solo(f).lower(): n for f, n in zip(file, nomi)} if len(file) == len(nomi) and not jolly else {}
     if r["tutto"]:
-        tutti = qui if qui and (jolly or _TUTTI.search(str(chiesto))) else [] if jolly else [_solo(f) for f in file]
+        tutti = qui if qui and (jolly or _TUTTI.search(str(chiesto)) and {_solo(f).lower() for f in file} & {f.lower() for f in qui}) else [] if jolly else [_solo(f) for f in file]
         coppie, scontri = _nuovi(tutti, r, gia)
         if not tutti or not coppie:
             return a, "", ""
@@ -273,7 +290,7 @@ def sistema(stato: dict, chiesto, a: dict, elenco: str = "") -> tuple[dict, str,
         base = pulito(next((x for x in (_solo(y) for y in file) if x.lower() == f), f), r, segno)
         ancora = [s for s in r["segni"] if s in _gambo(n) and s not in r["segni"].values() and not (s == "." and re.search(r"\d\.\d", n))]
         ancora += [p for p, _d in r["parole"] if re.search(rf"(?<![^\W_]){re.escape(p)}(?![^\W_])", _gambo(n), _I)]
-        if segno and r["numero"] == "davanti" and (vecchio := _SERIE.match(f)) and (nuovo := _SERIE.match(n)) and vecchio["n"] == nuovo["n"]:
+        if segno and r["numero"] == "davanti" and not _NUMERI_NUOVI.search(str(chiesto)) and (vecchio := _SERIE.match(f)) and (nuovo := _SERIE.match(n)) and vecchio["n"] == nuovo["n"]:
             ancora.append(f"il numero {nuovo['n']} davanti")
         if ancora:
             restano.append(f"«{n}» ha ancora {', '.join(x if x.startswith('il ') else f'«{x}»' for x in dict.fromkeys(ancora))} (senza: «{base}»)")

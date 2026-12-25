@@ -59,8 +59,10 @@ CANTI = "Sul dekstop c'è la cartella Canti con le registrazioni per il coro, ma
 BELLI = {"la sera sul lago.mp3", "7 note per anna.mp3", "99 lanterne.mp3", "scaletta concerto.txt"}
 r, v = jack(CANTI, [guarda(azione="elenca", cartella="Desktop/Canti")], [cambia(azione="rinomina", cartella="Desktop/Canti", file=VECCHI, nomi=["la_sera_sul_lago.mp3", "7_note_per_anna.mp3", "99_lanterne.mp3"])], "Ho rinominato i tre canti: via numeri, DEF e lineette basse.")
 ver(nomi(d) == BELLI, "canti: i nomi giusti sul disco", (nomi(d), r["reply"]))
-for f, n in zip(VECCHI, ("la sera sul lago.mp3", "7 note per anna.mp3", "99 lanterne.mp3")):
-    (d / n).rename(d / f)
+pulita()
+d.mkdir(parents=True)
+for n in (*VECCHI, "scaletta concerto.txt"):
+    (d / n).write_bytes(b"x")
 r, v = jack(CANTI, [guarda(azione="elenca", cartella="Desktop/Canti")], "Ho rinominato i tre canti: via numeri, DEF e lineette basse.")
 ver(nomi(d) == BELLI, "canti: l'AI dice fatto senza farlo, lo fa l'app", (nomi(d), r["reply"]))
 

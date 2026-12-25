@@ -48,7 +48,7 @@ def a_sproposito(stato: dict, azione: str) -> str:
     if azione != "annulla" or l_ha_chiesto(stato):
         return ""
     ultimo = next(iter([f for f in stato.get("fatti_pc") or () if f[0] in ("pc_file_cambia", "pc_foglio", "crea_file")][-1:]), None)
-    if ultimo and re.match(r"\s*(?:[^:\n]{1,40}: )?NON ancora com'era", ultimo[2]):   # a meta': va ripetuto
+    if ultimo and "NON ancora com'era" in ultimo[2][:80]:   # a meta': va ripetuto
         return ""
     mosse = _mosse(stato)
     if mosse and controllo_finale._ha_cambiato(*mosse[-1]):   # l'ultima cosa e' riuscita, e ci ripensa: disfa quella

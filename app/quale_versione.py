@@ -13,7 +13,7 @@ import datetime
 import json
 import re
 
-from . import date_campo, nomi_da_esempio
+from . import date_campo, nomi_da_esempio, numeri_in_ordine
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -42,11 +42,38 @@ _INTERA = re.compile(r"\b(?:tutt[iaeo]|complet[aoei]|inter[aoi]|non (?:gli |le |
                      r"all|complete|full|whole|entire|nothing missing|before I|alle[ns]?|vollständig\w*|ganz\w*|komplett\w*|tous|toutes|entière?|complète?|tod[oa]s|enter[oa]|inteir[oa])\b", _I)
 
 
+# «le versioni dei giorni scorsi», «l'ultima copia», «quella con tutti i capitoli»: non «rimetti tutto a posto» e non «copia tutto li'».
+_VERSIONI = re.compile(r"\bversion[ei]?s?\b|\b(?:la|una|le|alla|alle|dalla|dalle|nella|nelle|delle|della|cartella|ultim[ae]|di)\s{1,3}copi[ae]\b|\b(?:the|a|my|latest|last|old|older|earlier|folder)\s{1,3}cop(?:y|ies)\b|\bbackups?\b|\bsalvataggi[o]?\b|\bversi[oó]n(?:es)?\b|\bvers[ãa]o\b|"
+                       r"\bvers[õo]es\b|\bfassung(?:en)?\b|\bsicherung(?:en)?\b|\bsicherungskopie\w*|\bsauvegardes?\b|\bcopias? de seguridad\b|\bgiorni (?:scorsi|prima|fa)\b|"
+                       r"\b(?:l['’]\s?ultim[ao]|quell[ao])\s{1,3}(?:che\s{1,3}(?:ha|aveva|contiene)|con|complet[ao]|inter[ao]|buon[ao])\b", _I)
+
+
+# «Rimettimi il capitolo 7, prendilo dalla versione completa»: vuole quel pezzo, non tutto il documento.
+_UN_PEZZO = re.compile(r"\b(?:rimett\w*|recuper\w*|riport\w*|ripristin\w*|restore|(?:bring|put|get) back)\s{1,3}(?:(?:solo|soltanto|only|just)\s{1,3})?(?:il|i|la|le|lo|gli|quel|quell[ao]|quei|un|una|dei|the|that|those)\s{1,3}"
+                       r"(?:capitol\w|paragraf\w|part[ei]|pezz\w|fras[ei]|righ[ae]|sezion\w|tabell\w|chapters?|paragraphs?|parts?|sections?|lines?|tables?)\b", _I)
+_QUELLA_DI = re.compile(r"\bquell[ao]\s{1,3}(?:di|del|della|dell['’]|dello)\s{0,3}(?:ieri|altro|settimana|prima|scors|\d{1,2}|luned|marted|mercoled|gioved|venerd|sabato|domenica|mattin|stamattin)", _I)
+_ACCANTO = re.compile(r"\b(?:accanto|di fianco|a fianco|insieme a|senza (?:tocc|sostitu|cancell|perd)\w*|anche quell[ao]|tutt[ei] e due|entramb[ei]|con un altro nome|next to|alongside|keep both|without (?:touch|replac)\w*|another name|daneben|al lado)\b", _I)
+
+
 def vuole(chiesto) -> bool:
     """«Rimettimi l'ultima versione che ha ancora tutti i capitoli»."""
     c = str(chiesto or "")[:6000]
-    return bool(_RIMETTI.search(c) and _INTERA.search(c) and re.search(r"\b(?:version[ei]?s?|copi[ae]|copies|cop(?:y|ies)|backup|salvataggi[o]?|versi[oó]n(?:es)?|vers[ãa]o|vers[õo]es|fassung(?:en)?|sicherung(?:en)?|kopien?|sauvegardes?|quell[ao] (?:di|del|dei|che)|"
-                                                                         r"giorni (?:scorsi|prima|fa)|l['’]ultim[ao])\b", c, _I))
+    return bool(_RIMETTI.search(c) and _INTERA.search(c) and _VERSIONI.search(c) and not _UN_PEZZO.search(c))
+
+
+def una(chiesto) -> bool:
+    """«Rimettimi la versione di ieri», «torna alla copia di lunedi'»: anche senza dire che cosa deve avere va al posto del file di adesso."""
+    c = str(chiesto or "")[:6000]
+    return bool(_RIMETTI.search(c) and (_VERSIONI.search(c) or _QUELLA_DI.search(c)) and not _UN_PEZZO.search(c) and not _ACCANTO.search(c))
+
+
+def _nominata(dove: str, chiesto) -> bool:
+    """L'ha scelta l'utente: «rimettimi quella del 20 dicembre», «rimetti ricordi v2»."""
+    c, d = str(chiesto or "")[:6000], _giorno(_corto(dove))
+    if d and any((g.month, g.day) == d[1:] for riga in c.splitlines()[:40] for _da, g, _f in numeri_in_ordine._date(riga, datetime.date.today())):
+        return True
+    detto = " ".join(re.findall(r"\w+", liscio(_gambo(dove)[0])))
+    return _segnata(_corto(dove)) and len(detto) > 5 and detto in " ".join(re.findall(r"\w+", liscio(c)))
 
 
 def _corto(dove: str) -> str:
@@ -68,14 +95,20 @@ def _quanto(parola: str) -> int:
 
 def titoli(testo: str) -> dict[str, dict[int, tuple[str, int]]]:
     """{"capitolo": {1: ("La casa al mare", 1840), …}}: il titolo e quanto testo c'e' sotto. Solo le serie vere: almeno tre numeri, quasi di fila."""
-    testo, serie, trovati = str(testo or "")[:600_000], {}, []
+    testo, serie, trovati, quanti, prossimo = str(testo or "")[:600_000], {}, [], {}, {}
     for m in _TITOLO.finditer(testo):
         parola, n = liscio(m["p"]) or m["p"], _quanto(m["n"])
         if 0 < n <= 500 and parola not in _NON_E_UN_TITOLO:
-            trovati.append((m.start(), m.end(), {"cap": "capitolo", "art": "articolo", "ch": "chapter"}.get(parola, parola), n, m["r"].strip(" \t.:-–—)|;#*")))
-    for i, (_da, fine, parola, n, resto) in enumerate(trovati):
-        dopo = next((d for d, _f, p, _n, _r in trovati[i + 1:] if p == parola), len(testo))
-        lungo = len(" ".join(testo[fine:min(dopo, fine + 60_000)].split()))
+            parola = {"cap": "capitolo", "art": "articolo", "ch": "chapter"}.get(parola, parola)
+            quanti.setdefault(parola, set()).add(n)
+            trovati.append((m.start(), m.end(), parola, n, m["r"].strip(" \t.:-–—)|;#*")))
+    trovati = [t for t in trovati if t[2] in _DI_TITOLO or len(quanti[t[2]]) >= 3][:4000]   # le mille righe di un estratto conto non sono titoli
+    fino = []
+    for da, _fine, parola, _n, _r in reversed(trovati):
+        fino.append(prossimo.get(parola, len(testo)))
+        prossimo[parola] = da
+    for (_da, fine, parola, n, resto), dopo in zip(trovati, reversed(fino)):
+        lungo = len(" ".join(testo[fine:min(dopo, fine + 20_000)].split()))
         prima = serie.setdefault(parola, {}).get(n)
         if prima is None or lungo > prima[1]:   # c'e' anche l'indice in cima: conta dove c'e' il testo
             serie[parola][n] = (resto or (prima or ("",))[0], lungo)
@@ -130,11 +163,17 @@ def segna(stato: dict, dove: str, testo, quando=None) -> None:
         lette.pop(next(iter(lette)))
 
 
-def visto(stato: dict, testo_elenco) -> None:
-    """I nomi di un elenco: il file di adesso sta spesso nella cartella sopra a quella delle copie, e nessuno lo legge."""
+def visto(stato: dict, testo_elenco, detta: str = "") -> None:
+    """I nomi di un elenco: il file di adesso sta spesso nella cartella sopra a quella delle copie, e nessuno lo legge. detta: come l'ha scritta l'AI."""
     cartella, file = nomi_da_esempio.nell_elenco(str(testo_elenco or ""))
     if cartella:
         stato.setdefault("versioni_viste", {})[cartella] = file[:400]
+        if detta and _piano(detta) != _piano(cartella):
+            stato.setdefault("versioni_dette", {})[_piano(detta)] = cartella
+
+
+def _piano(cartella: str) -> str:
+    return liscio(str(cartella).replace("\\", "/").rstrip("/"))
 
 
 def _sorelle(uno: str, altri: dict, rimette: bool) -> list[str]:
@@ -230,6 +269,9 @@ def _il_file_di_adesso(stato: dict, insieme: list[str]) -> str:
         return ""
     radice, tipo = _radice(insieme[0]), _gambo(insieme[0])[1]
     visti = [f"{c}/{f}" for c, file in (stato.get("versioni_viste") or {}).items() for f in file if not _segnata(f) and _radice(f) == radice and _gambo(f)[1] == tipo]
+    if not visti:   # «tesi v3.docx», con le copie «tesi v3 17-12.docx»: e' quello che sta nella cartella sopra
+        sopra = _cartella(_cartella(insieme[0]))
+        visti = [f"{sopra}/{f}" for f in (stato.get("versioni_viste") or {}).get(sopra) or [] if _radice(f) == radice and _gambo(f)[1] == tipo]
     return visti[0] if len(set(visti)) == 1 else ""
 
 
@@ -264,6 +306,8 @@ def nota(stato: dict, chiesto, uno: str = "") -> str:
         fine = "\nIl file di adesso ha gia' tutto."
     elif c["buona"] and vuole(chiesto):
         fine = f"\nPer rimetterla al posto del file di adesso, senza riscrivere niente a mano (quello di prima resta da parte): {chiamata(c)}"
+    elif not vuole(chiesto):
+        fine = ""   # voleva solo sapere che differenza c'e'
     elif c["intere"] and not c["buona"]:
         fine = "\nPiu' d'una ha tutto, e dai nomi non si capisce qual e' la piu' nuova: chiedi all'utente."
     elif not c["intere"]:
@@ -318,10 +362,57 @@ def da_aprire(stato: dict, chiesto, testo_elenco) -> dict | None:
     return {"azione": "leggi", "cartella": cartella, "file": quali}
 
 
+def _dove_va(azione: str, a: dict) -> str:
+    """La cartella dove dovrebbe esserci il file di adesso."""
+    messa, uno = "" if azione == "rinomina" else str(a.get("in") or "").replace("\\", "/").strip().rstrip("/"), _intero(a)
+    if not messa:
+        return _cartella(_cartella(uno))
+    return _cartella(messa) if _gambo(messa)[1] and _gambo(messa)[1] == _gambo(uno)[1] else messa
+
+
+def _sembra_una_versione(nome: str) -> bool:
+    """«ricordi 17 dicembre.txt», «ricordi (2).txt». «fattura 12 copia.pdf» no: quel 12 e' il numero della fattura, e «fattura.pdf» e' un'altra."""
+    return _segnata(nome) and bool(_radice(nome)) and (bool(_giorno(nome)) or not re.search(r"\d", _VERSIONE.sub(" ", _gambo(nome)[0])))
+
+
+def da_guardare(stato: dict, azione: str, a: dict, chiesto) -> str:
+    """«Rimettimi la versione di ieri», e la sta copiando in una cartella che non si e' vista: li' c'e' il file di adesso? "" = gia' vista, o e' un'altra cosa."""
+    if azione not in ("copia", "sposta", "rinomina") or len(_file(a)) != 1 or a.get("sostituisci") or vuole(chiesto) or not una(chiesto) or not _sembra_una_versione(_corto(_intero(a))):
+        return ""
+    dove = _dove_va(azione, a)
+    return dove if dove and _piano(dove) not in {*map(_piano, stato.get("versioni_viste") or {}), *(stato.get("versioni_dette") or {})} else ""
+
+
+def _al_suo_posto(stato: dict, azione: str, a: dict, chiesto) -> tuple[dict, str, str]:
+    """Il cugino piu' semplice: «rimettimi la versione di ieri». Non accanto con un altro nome, e non riscritta a mano. Una volta sola: se l'utente ha detto di no, la seconda si fa come dice l'AI."""
+    uno, girate = _intero(a), stato.setdefault("versioni_girate", set())
+    if not una(chiesto) or a.get("in_fondo") or a.get("in_cima"):
+        return a, "", ""
+    if azione == "scrivi":
+        lette = [d for d in stato.get("versioni") or {} if _sembra_una_versione(_corto(d)) and _radice(d) == _radice(uno) and _gambo(d)[1] == _gambo(uno)[1]]
+        quella = [d for d in lette if _nominata(d, chiesto)] or lette
+        if not a.get("sostituisci") or _segnata(_corto(uno)) or len(quella) != 1 or quella[0] in girate or not str(a.get("testo") or "").strip():
+            return a, "", ""
+        girate.add(quella[0])
+        return a, "", f"NON SCRITTO: il testo non si riscrive a mano, si perderebbero dei pezzi. «{_corto(quella[0])}» si mette al suo posto cosi': {chiamata({'buona': quella[0], 'adesso': uno})}"
+    if a.get("sostituisci") or not _sembra_una_versione(_corto(uno)) or uno in girate:
+        return a, "", ""
+    viste, dove = stato.get("versioni_viste") or {}, _piano(_dove_va(azione, a))
+    cartella = next((c for c in viste if _piano(c) == dove), (stato.get("versioni_dette") or {}).get(dove, ""))
+    stessi = [f for f in viste.get(cartella) or [] if not _segnata(f) and _radice(f) == _radice(uno) and _gambo(f)[1] == _gambo(uno)[1]]
+    if len(stessi) != 1:
+        return a, "", ""
+    girate.add(uno)
+    nuova = {**{k: v for k, v in a.items() if k not in ("nomi", "cartella", "in")}, "azione": "copia", "file": [uno], "in": f"{cartella}/{stessi[0]}", "sostituisci": True}
+    return nuova, f" (Va al posto di «{stessi[0]}», non accanto: l'ho messa li'.)", ""
+
+
 def sistema(stato: dict, azione: str, a: dict, chiesto) -> tuple[dict, str, str]:
     """(la chiamata, che cosa si e' cambiato, il rifiuto). La versione giusta va al posto del file di adesso, non accanto; quella sbagliata no; e il testo non si riscrive a mano."""
-    if azione not in ("copia", "sposta", "rinomina", "scrivi") or len(_file(a)) != 1 or not vuole(chiesto):
+    if azione not in ("copia", "sposta", "rinomina", "scrivi") or len(_file(a)) != 1:
         return a, "", ""
+    if not vuole(chiesto):
+        return _al_suo_posto(stato, azione, a, chiesto)
     uno = _fra_le_lette(stato, a)
     c = confronto(stato, chiesto, uno)
     if not c or not c["parola"] or c["di_adesso_intero"]:
@@ -339,15 +430,19 @@ def sistema(stato: dict, azione: str, a: dict, chiesto) -> tuple[dict, str, str]
                                                                    or any(liscio(_corto(str(n))) in (liscio(_corto(adesso)), liscio(_gambo(adesso)[0])) for n in nomi))
     if not al_suo_posto:   # la vuole altrove: e' un'altra cosa
         return a, "", ""
-    if c["buona"] and uno != c["buona"]:
+    if c["buona"] and uno != c["buona"] and not _nominata(uno, chiesto):
         manca, vuoti = next((m, v) for d, m, v in c["righe"] if d == uno)
         che = _come_mancano(c["parola"], manca, vuoti).replace("MANCA", "manca " + c["parola"].capitalize())
         perche = f"a «{_corto(uno)}» {che}" if manca or vuoti else f"«{_corto(uno)}» ha tutto, ma ce n'e' una piu' nuova"
         return a, "", f"NON FATTO: {perche}. L'ultima che ha tutto e' «{_corto(c['buona'])}»: {chiamata(c)}"
-    if not c["buona"]:
+    if not c["buona"] or uno != c["buona"]:
         return a, "", ""
     if azione == "rinomina":   # la copia deve restare anche fra le copie
         return a, "", f"NON RINOMINATO: la versione giusta e' questa, ma va messa al posto del file di adesso, e la copia deve restare dov'e': {chiamata(c)}"
+    if not a.get("sostituisci"):
+        if uno in stato.setdefault("versioni_girate", set()):   # l'utente ha detto di no al posto di quella di adesso: si fa come dice l'AI
+            return a, "", ""
+        stato["versioni_girate"].add(uno)
     nuova = {**{k: v for k, v in a.items() if k not in ("nomi", "cartella", "in")}, "azione": "copia", "file": [uno], "in": adesso or json.loads(chiamata(c).partition(" ")[2])["in"], "sostituisci": True}
     return nuova, "" if a.get("sostituisci") else f" (Va al posto di «{_corto(nuova['in'])}», non accanto: l'ho messa li'.)", ""
 

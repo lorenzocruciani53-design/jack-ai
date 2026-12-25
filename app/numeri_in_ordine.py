@@ -27,6 +27,8 @@ _PER = (
 _ALL_INDIETRO = re.compile(r"\bdal(?:la|le|l['’])? ?(?:\w{3,14} )?(?:più |piu['’] )(?:recent|nuov|car|costos|alt|lontan)\w*|\bdal(?:la|le)? meno (?:vecchi|econom)\w*|\bdecrescent|\bdescending\b|\b(?:newest|latest|most recent|most expensive|dearest) (?:first|to)|absteigend|décroissant|descendente|\bal contrario\b", _I)
 _IMMAGINI = frozenset("jpg jpeg png heic heif gif bmp tif tiff webp raw cr2 nef arw dng mp4 mov avi mkv wmv webm m4v 3gp mp3 wav m4a flac ogg aac".split())
 
+_FOTO = frozenset("jpg jpeg png heic heif tif tiff webp".split())
+
 _MESE = r"[^\W\d_]{3,12}"
 _UNA_DATA = re.compile(rf"(?<![\d./:-])(?:(?P<a1>20\d\d)[-/.](?P<m1>\d{{1,2}})[-/.](?P<g1>\d{{1,2}})(?!\d)|(?P<g2>[0-3]?\d)[/.-](?P<m2>[01]?\d)[/.-](?P<a2>20\d\d|\d\d)(?![\d])|"
                        rf"(?P<g3>[0-3]?\d)(?:°|º|er|st|nd|rd|th|\.)?(?:\s?(?:-|–|—|al|to|bis|au|e)\s?(?P<fino>[0-3]?\d)(?:°|º|st|nd|rd|th|\.)?)?\s{{1,2}}(?:di |de |of )?(?P<n3>{_MESE})\.?,?(?:\s{{1,2}}(?:del |de |di )?(?P<a3>20\d\d)(?!\d))?)", _I)
@@ -164,6 +166,9 @@ def di_questi(testo_elenco: str, a: dict) -> list[str]:
     detti = [_corto(f) for f in _file(a) if not any(c in f for c in "*?")]
     documenti = [f for f in file if _tipo(f) in dentro_i_documenti._LEGGIBILI or f in detti]
     di_tutto = liscio(str(_cartella)) in ("desktop", "download", "documenti", "immagini", "documents", "downloads")
+    foto = [f for f in file if _tipo(f) in _FOTO and f not in detti]
+    if documenti and len(foto) <= max(2, len(documenti) // 2):   # la prenotazione fotografata, in mezzo alle altre: se l'AI se la dimentica i numeri sono sbagliati
+        documenti += foto
     return detti if detti and (di_tutto or not documenti) else list(dict.fromkeys([*detti, *documenti]))
 
 
@@ -184,8 +189,9 @@ def sistema(stato: dict, a: dict, v: dict, file: list[str], chiesto="") -> tuple
         return a, "", ""
     if suoi and not any(_DAVANTI.match(n) and _DAVANTI.match(n)["n"] != (_DAVANTI.match(f) or {"n": ""})["n"] for f, n in suoi.items()):   # non sta mettendo numeri: rinomina e basta
         return a, "", ""
+    vecchia = len(file) > 1 and all(_DAVANTI.match(f) for f in file)   # «1 volo», «2 casa»: li aveva gia' numerati, e quei numeri non sono dei nomi
     if v["per"] == "nome":
-        chiari, dubbi = {f: _naturale(_senza(f)) for f in file}, {}
+        chiari, dubbi = {f: _naturale(_senza(f, vecchia)) for f in file if _tipo(f) not in _FOTO or f in detti}, {}
     else:
         chiari, dubbi, senza = {}, {}, []
         for f in file:
@@ -203,14 +209,14 @@ def sistema(stato: dict, a: dict, v: dict, file: list[str], chiesto="") -> tuple
         numeri = {f: int(m["n"]) for f, n in suoi.items() if (m := _DAVANTI.match(n)) and f in chiari}
         ordine = sorted(numeri, key=numeri.get)
         storti = [f"«{x}» ({_bella(chiari[x])}) prima di «{y}» ({_bella(chiari[y])})" for x, y in zip(ordine, ordine[1:]) if (chiari[x] > chiari[y]) != v["giu"] and chiari[x] != chiari[y]]
-        if _gia(stato, a) and not storti:   # gliel'abbiamo detto, e adesso ha deciso: l'ordine di quelli chiari torna
+        if (_gia(stato, a) or all(x is None and _guardata(stato, f) for f, x in dubbi.items())) and not storti:   # gliel'abbiamo detto (o la foto l'ha gia' guardata), e adesso ha deciso: l'ordine di quelli chiari torna
             return {k: x for k, x in a.items() if k != "ordina"}, "", ""
         return a, "", _non_si_capisce(v, chiari, dubbi) + (f" Nei tuoi numeri e' sbagliato: {'; '.join(storti[:4])}." if storti else "")
-    fila = sorted(chiari, key=lambda f: (chiari[f], _naturale(_senza(f))), reverse=v["giu"])
+    fila = sorted(chiari, key=lambda f: (chiari[f], _naturale(_senza(f, vecchia))), reverse=v["giu"])
     if len(fila) < 2:
         return a, "", ""
     come = _come(suoi, chiesto, len(fila))
-    nuovi = [modello.replace("{n}", str(n)) if modello and modello.strip() != "{n}" else come.format(n=n) + _resto(f, suoi.get(f, "")) for n, f in enumerate(fila, 1)]
+    nuovi = [modello.replace("{n}", str(n)) if modello and modello.strip() != "{n}" else come.format(n=n) + _resto(f, suoi.get(f, ""), vecchia) for n, f in enumerate(fila, 1)]
     if suoi and [suoi.get(f) for f in fila] == nuovi or suoi and len(suoi) == len(fila) and all(_uguali(suoi.get(f, ""), n, f) for f, n in zip(fila, nuovi)):
         return {k: x for k, x in a.items() if k != "ordina"}, "", ""
     nuova = {**{k: x for k, x in a.items() if k != "ordina"}, "cartella": nomi_da_esempio.cartella(a) or a.get("cartella"), "file": fila, "nomi": nuovi}
@@ -229,16 +235,16 @@ def _modello(proposti: list[str], detti: list[str]) -> str:
     return f"{fatti[0][1]}{{n}}{fatti[0][3]}"
 
 
-def _senza(f: str) -> str:
-    """Il nome senza il numero d'ordine che aveva gia'."""
-    return _DAVANTI.sub("", _corto(f), count=1) if _DAVANTI.match(_corto(f)) and not re.match(r"\s*\d{1,3}\s\D", _corto(f)) else _corto(f)
+def _senza(f: str, vecchia: bool = False) -> str:
+    """Il nome senza il numero d'ordine che aveva gia'; «7 note per anna» il suo 7 lo tiene."""
+    return _DAVANTI.sub("", _corto(f), count=1) if _DAVANTI.match(_corto(f)) and (vecchia or not re.match(r"\s*\d{1,3}\s\D", _corto(f))) else _corto(f)
 
 
-def _resto(f: str, suo: str) -> str:
+def _resto(f: str, suo: str, vecchia: bool = False) -> str:
     """Il nome dopo il numero: quello proposto dall'AI se ne ha dato uno, se no quello che aveva."""
     resto = _DAVANTI.sub("", suo, count=1).strip() if suo and _DAVANTI.match(suo) else suo.strip()
     if not resto:
-        return _senza(f)
+        return _senza(f, vecchia)
     return resto if _tipo(resto) == _tipo(f) else f"{resto}.{_corto(f).rpartition('.')[2]}" if "." in _corto(f) else resto
 
 
@@ -253,6 +259,11 @@ def _come(suoi: dict, chiesto, quanti: int) -> str:
 def _uguali(suo: str, nostro: str, f: str) -> bool:
     togli = lambda x: re.sub(r"\.\w{1,5}$", "", x) if _tipo(x) == _tipo(f) else x  # noqa: E731
     return liscio(togli(suo)) == liscio(togli(nostro))
+
+
+def _guardata(stato: dict, f: str) -> bool:
+    """La foto l'ha aperta sullo schermo: che data c'e' scritto lo sa lui."""
+    return any(nome == "pc_apri" and liscio(_corto(f)) in liscio(detti) for nome, detti, _esito in stato.get("fatti_pc") or ())
 
 
 def _gia(stato: dict, a: dict) -> bool:

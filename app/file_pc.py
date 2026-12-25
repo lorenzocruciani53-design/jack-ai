@@ -1083,6 +1083,8 @@ def _al_posto_di(p: Path, q: Path, a: dict) -> dict:
     if p.suffix.lower() != q.suffix.lower():
         raise Errore(f"NON SOSTITUITO: «{p.name}» e «{q.name}» sono di due tipi diversi, e il documento non si aprirebbe piu'.")
     _si_puo(q, True)
+    if q.is_symlink():   # dietro a un collegamento c'e' il file vero: conta quello
+        _si_puo(q.resolve(), True)
     if max(p.stat().st_size, q.stat().st_size) > MASSIMO_AL_POSTO:
         raise Errore(f"NON SOSTITUITO: sono troppo grandi per tenerne da parte la versione di prima ({_peso(max(p.stat().st_size, q.stat().st_size))}). Rinomina quello di adesso, poi copia l'altro col suo nome.")
     prima, dopo = q.read_bytes(), p.read_bytes()

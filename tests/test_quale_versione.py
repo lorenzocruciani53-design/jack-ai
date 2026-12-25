@@ -114,6 +114,47 @@ ver((SC / "ricordi 20 dicembre.txt").exists() and not DOMANDE, "una copia qualun
 d = nonno()
 r = usa(stato("Rimettimi la versione del 20 dicembre dei ricordi, al posto di quella di adesso"), azione="copia", file=["Documenti/Nonno/Copie/ricordi 20 dicembre.txt"], sostituisci=True, **{"in": "Documenti/Nonno/ricordi.txt"})
 ver("salvato: ricordi 20 dicembre" in contenuto(d), "ha detto lui quale: quella, anche se le manca un capitolo", r)
+# ---- il cugino: «rimettimi la versione di ieri», senza dire che cosa deve avere
+SEMPLICE = "Ho rovinato il file dei ricordi: rimettimi la versione del 17 dicembre, sta nella cartella Copie dentro Documenti/Nonno"
+for detto, a in ((SEMPLICE, {"azione": "copia", "file": ["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], "in": "Documenti/Nonno"}),
+                 ("Torna alla copia del 17 dicembre di ricordi.txt, è in Documenti/Nonno/Copie", {"azione": "copia", "file": ["ricordi 17 dicembre.txt"], "cartella": "Documenti/Nonno/Copie", "in": "Documenti/Nonno/ricordi.txt"}),
+                 ("Restore yesterday's version of ricordi.txt, it is in Documenti/Nonno/Copie", {"azione": "rinomina", "file": ["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], "nomi": ["ricordi.txt"]}),
+                 (SEMPLICE, {"azione": "sposta", "file": [str(DOC / "Nonno" / "Copie" / "ricordi 17 dicembre.txt")], "in": str(DOC / "Nonno")})):
+    d = nonno()
+    r = usa(stato(detto), **a)
+    ver("salvato: ricordi 17 dicembre" in contenuto(d) and (d / "Copie" / "ricordi 17 dicembre.txt").exists() and {p.name for p in d.iterdir()} == {"ricordi.txt", "Copie"} and len(DOMANDE) == 1, f"al posto di quello di adesso: {a['azione']} «{detto[:44]}»", (r, [p.name for p in d.iterdir()]))
+d = nonno()
+s = stato(SEMPLICE)
+RISPOSTA[0] = "L'utente ha detto di no."
+r = usa(s, azione="copia", file=["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], **{"in": "Documenti/Nonno"})
+ver(contenuto(d) == testo((1, 2, 3, 4, 5, 6)) and len(DOMANDE) == 1, "l'utente dice di no: non si tocca niente", r)
+RISPOSTA[0] = ""
+r = usa(s, azione="copia", file=["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], **{"in": "Documenti/Nonno"})
+ver(contenuto(d) == testo((1, 2, 3, 4, 5, 6)) and (d / "ricordi 17 dicembre.txt").exists(), "e la seconda volta va accanto, senza richiedere la stessa cosa", (r, DOMANDE))
+d = nonno()
+s = stato(SEMPLICE)
+leggi(s, azione="leggi", file=["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"])
+r = usa(s, azione="scrivi", file=["Documenti/Nonno/ricordi.txt"], testo=testo(range(1, 8)), sostituisci=True)
+ver(r.startswith("NON SCRITTO") and GIUSTA in r and contenuto(d) == testo((1, 2, 3, 4, 5, 6)), "riscritta a mano no: c'e' la chiamata", r)
+for detto in ("Rimetti nella cartella Nonno la versione del 17 dicembre, accanto a quella di adesso", "Nel file dei ricordi rimettimi il capitolo 7, prendilo dalla versione completa del 17 dicembre", "Copia in Documenti/Nonno il file ricordi 17 dicembre.txt"):
+    d = nonno()
+    r = usa(stato(detto), azione="copia", file=["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], **{"in": "Documenti/Nonno"})
+    ver(contenuto(d) == testo((1, 2, 3, 4, 5, 6)) and (d / "ricordi 17 dicembre.txt").exists(), f"qui la vuole accanto, o ne vuole un pezzo: «{detto[:60]}»", r)
+pulita()
+(DOC / "Copie").mkdir(), (DOC / "Conti").mkdir()
+(DOC / "Copie" / "fattura 12 copia.txt").write_text("n. 12"), (DOC / "Conti" / "fattura.txt").write_text("un'altra")
+r = usa(stato("Recupera le copie delle fatture e mettile in Documenti/Conti"), azione="copia", file=["Documenti/Copie/fattura 12 copia.txt"], **{"in": "Documenti/Conti"})
+ver((DOC / "Conti" / "fattura.txt").read_text() == "un'altra" and (DOC / "Conti" / "fattura 12 copia.txt").exists(), "«fattura 12 copia» non e' una versione di «fattura»", r)
+
+d = nonno()
+r = usa(stato("Rimettimi al posto di ricordi.txt la versione completa del 20 dicembre, quella che sta nelle Copie"), azione="copia", file=["Documenti/Nonno/Copie/ricordi 20 dicembre.txt"], sostituisci=True, **{"in": "Documenti/Nonno/ricordi.txt"})
+ver("salvato: ricordi 20 dicembre" in contenuto(d), "dice «completa», ma il giorno l'ha scelto lui: quella", r)
+for detto in ("Rimetti a posto tutta la cartella Fatture come l'ultima volta", "Recupera tutte le foto e copia tutto sul Desktop", "Riporta tutti i totali nel foglio", "Restore all the files I deleted and copy everything to the desktop", "Sostituisci tutte le virgole"):
+    ver(not V.vuole(detto), f"non parla di versioni: «{detto}»")
+d = nonno(copie={"ricordi v3 12-12": range(1, 11), "ricordi v3 15-12": range(1, 9)})
+(d / "ricordi.txt").rename(d / "ricordi v3.txt")
+r = leggi(stato(RICORDI), azione="elenca", cartella="Documenti/Nonno/Copie")
+ver('"in": "Documenti/Nonno/ricordi v3.txt"' in r and "«ricordi v3 12-12.txt»: Capitolo 1-10, c'e' tutto <- L'ULTIMA COMPLETA" in r, "il file di adesso si chiama «v3»: e' quello nella cartella sopra", r[-900:])
 r = leggi(stato("Leggimi la ricetta e la lettera"), azione="leggi", cartella="Documenti/Nonno/Copie", file=["ricordi 12 dicembre.txt"])
 ver("Confronto" not in r, "un documento solo: niente confronto", r[-300:])
 pulita()
@@ -148,6 +189,9 @@ ver(r["ok"] and (d / "lettera.txt").exists() and not r.get("sostituito"), "li' n
 (d / "foglio.docx").write_bytes(b"PK")
 r = F.esegui({"azione": "copia", "file": ["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], "in": "Documenti/Nonno/foglio.docx", "sostituisci": True})
 ver(not r["ok"] and "tipi diversi" in r["errore"] and (d / "foglio.docx").read_bytes() == b"PK", "un testo al posto di un Word: no", r)
+t = time.time()
+V.titoli("\n".join(f"{''.join(chr(97 + (i // 26 ** k) % 26) for k in range(4))} {i % 90} pagamento 12,50 euro" for i in range(20000))), V.titoli("\n".join(f"Voce {i % 400} pagamento 12,50 euro" for i in range(20000)))
+ver(time.time() - t < 2, "un estratto conto lunghissimo non rallenta", time.time() - t)
 for storto in (None, 5, "rimettimi tutto " * 500, "Capitolo " * 4000):
     t = time.time()
     V.vuole(storto), V.titoli(storto), V.manca({}, storto, storto), V.nota({"versioni": {"a.txt": {"titoli": {}, "parole": 1, "quando": 0}}}, storto), V.sistema({}, "copia", {"file": None}, storto)

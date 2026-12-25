@@ -5311,6 +5311,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return no
         if leggere := quale_versione.da_leggere(stato, azione, a, estranei.intera(stato)):   # ne rimette una senza aver guardato le altre
             await _le_versioni(stato, pc, leggere)
+        if li := quale_versione.da_guardare(stato, azione, a, estranei.intera(stato)):   # «rimettimi la versione di ieri»: c'e' li' il file di adesso?
+            quale_versione.visto(stato, (await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40)).get("testo"), li)
         a, altro, no = quale_versione.sistema(stato, azione, a, estranei.intera(stato))
         if no:
             return no
