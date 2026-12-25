@@ -142,10 +142,12 @@ def scrivi_in(testo) -> str:
 # Quello che si fa soltanto davanti al computer, comunque lo si dica.
 _SOLO_LI = re.compile(r"\b(?:stampa(?:mi|l[aoei])?|esporta(?:mi|l[aoei])?|importa(?:mi|l[aoei])?|installa|disinstalla|compila|prenota(?:mi)?|svuota|comprimi|rinomina(?:l[aoei])?|affianca|scansiona|"
                       r"print|export|import|install|uninstall|rename|book|imprime|imprimir|exporta|exporte|drucke|exportiere|imprima)\b", _I)
-# «Come si stampa in PDF?», «meglio Word o LibreOffice?», «dove l'hai salvato?», «grazie»: si risponde senza toccare niente.
+# «Come si stampa in PDF?», «meglio Word o LibreOffice?», «dove l'hai salvato?»: si risponde senza toccare niente. Non sono domande «nella Rubrica, che è aperta, cambia…», «esporta l'elenco
+# perché mi serve», «apri il file che hai scaricato», «stampa la foto, grazie»: spegnevano i controlli, e un «Fatto» inventato passava (25/12/2026).
 _BASTA_RISPONDERE = re.compile(
-    r"\b(?:come (?:si|faccio|facciamo|posso|potrei|fai|mai|funziona\w*)|perch[eé]|cos ?['’] ?[eè]|(?:cosa|che) (?:è|e'|sono|significa|vuol dire|ne pensi)|differenz\w+|spieg\w+|insegna\w*|consigl\w+|conviene|meglio|"
-    r"hai|avevi|grazie|how (?:do|can|to|does)|why|what (?:is|does)|explain|better|did you|have you|thanks?|cómo|por qué|mejor|comment|pourquoi|mieux|wie (?:kann|mache|geht)|warum|besser|hast du|"
+    r"^\W*(?:(?:e|ma|allora|scusa|ok)\b\W*){0,3}(?:perch[eé]\b|che (?:è|e'|sono)\b)|"
+    r"\b(?:come (?:si|faccio|facciamo|posso|potrei|fai|mai|funziona\w*)|cos ?['’] ?[eè]|cosa (?:è|e'|sono)|(?:cosa|che) (?:significa|vuol dire|ne pensi)|differenz\w+|spieg\w+|insegna\w*|consigl\w+|conviene|meglio|"
+    r"(?<!che )hai|(?<!che )avevi|how (?:do|can|to|does)|why|what (?:is|does)|explain|better|did you|have you|cómo|por qué|mejor|comment|pourquoi|mieux|wie (?:kann|mache|geht)|warum|besser|hast du|"
     r"como (?:faço|posso|se)|por que|melhor)\b", _I)
 
 
@@ -164,13 +166,14 @@ def _chiede(t: str) -> bool:
     return "?" in t or any(not _ARTICOLO.search(t[max(0, m.start() - 12):m.start()]) for r in (_CHIEDE, _SOLO_LI) for m in r.finditer(t))
 
 
-def va_fatto_li(chiesto, sicuro: bool = False) -> bool:
+def va_fatto_li(chiesto, sicuro: bool = False, nominato: str = "") -> bool:
     """Senza guardare o usare il computer una risposta a questa richiesta non puo' essere vera: «dal gestionale esporta l'elenco», «guarda nel file dei conti quanto manca», «stampa la foto».
-    sicuro: solo se dice proprio dove (nel gestionale, sul desktop, un indirizzo) o e' una cosa che si fa soltanto li'; altrimenti basta che nomini un programma."""
+    sicuro: solo se dice proprio dove (nel gestionale, sul desktop, un indirizzo) o e' una cosa che si fa soltanto li'; altrimenti basta che nomini un programma.
+    nominato: il nome che il PC ha riconosciuto come un suo programma. «Nella Rubrica Facile cambia il numero di Anna» → «Fatto.» in tre secondi, senza averla toccata (25/12/2026)."""
     t = " ".join(chiesto.split()) if isinstance(chiesto, str) else ""
     if not 0 < len(t) <= 600 or _CODICE.search(t) or _BASTA_RISPONDERE.search(t[:70]) or not _chiede(t):
         return False
-    return bool(_DA_LUI.search(t) or _INDIRIZZO.search(t) or _SOLO_LI.search(t) or (not sicuro and re.search(_PROGRAMMI, t, _I)))
+    return bool(nominato or _DA_LUI.search(t) or _INDIRIZZO.search(t) or _SOLO_LI.search(t) or (not sicuro and re.search(_PROGRAMMI, t, _I)))
 
 
 # ---- le istruzioni

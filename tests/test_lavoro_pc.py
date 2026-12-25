@@ -259,6 +259,12 @@ SI = ("Dal gestionale esporta l'elenco delle fatture e salvalo sul desktop col n
 NO = ("Come si stampa in PDF?", "Meglio Word o LibreOffice?", "Dove l'hai salvato?", "Hai esportato l'elenco sul desktop?", "Grazie, il file sul desktop c'è", "Scrivimi una poesia sulla finestra", "Che cos'è un gestionale?", "Perché il gestionale è lento?",
       "Spiegami come si esporta da Excel", "Qual è un buon monitor per lavorare?", "Word o LibreOffice, quale mi consigli?", "Crea una pagina html con le mie foto", "Perfetto, il file sul desktop è giusto", "La copia sul desktop va bene",
       "La stampa è venuta bene", "Il file nella cartella non mi piace", "How do I print to PDF?", "", None)
+# «che è aperta», «perché mi serve», «grazie» in fondo: sembravano domande, e un «Fatto.» senza aver toccato niente passava (25/12/2026)
+SI += ("Nel gestionale che è aperto guarda quanto ci deve Verdolini", "Stampa la foto sul desktop, grazie", "Esporta l'elenco dei clienti perché mi serve domani", "Apri il file che hai scaricato nella cartella Documenti e dimmi il totale",
+       "Grazie! Adesso stampa la foto")
+NO += ("Perché la stampa in PDF viene male?", "Che è il PDF sul desktop?", "E perché non stampa?", "Grazie mille, il file sul desktop è perfetto", "Hai stampato la foto?", "Che significa «errore» nel gestionale?")
+ver(lavoro_pc.va_fatto_li("Nella Rubrica Facile, che è aperta, cambia il numero di Anna Verdolini: adesso è 333 5550142.", nominato="Rubrica Facile")
+    and not lavoro_pc.va_fatto_li("Come si aggiunge un contatto nella Rubrica Facile?", nominato="Rubrica Facile"), "un programma che il PC riconosce dal nome: va fatto li', ma chi chiede come si fa vuole la spiegazione")
 for t in SI:
     ver(lavoro_pc.va_fatto_li(t, sicuro=True), f"va fatto li': {t[:60]}")
 for t in NO:

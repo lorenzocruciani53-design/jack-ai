@@ -565,6 +565,24 @@ r, giri, note = un_messaggio("Sì, procedi.", PC(), A_META, [STORIA, [("pc_eleme
 chk("…e se dopo la nota guarda davvero, la sua risposta passa", giri == 3 and "quale programma" in r["reply"] and any("nessuno strumento" in n for n in note), (giri, r["reply"], note[1:2]))
 r, giri, _ = un_messaggio("Che cosa hai fatto finora?", PC(), A_META, ["Ho cliccato su Anna Verdolini, ma il numero non l'ho cambiato."] * 2)
 chk("…chi chiede che cosa ha fatto si sente raccontare i gesti di prima", "Ho cliccato su Anna" in r["reply"], (giri, r["reply"]))
+# «Cambio il numero… Fatto.» in tre secondi, senza aver toccato la rubrica: «che è aperta» sembrava una domanda, e i controlli si spegnevano (25/12/2026)
+ALTRA = "Nella Rubrica Facile, che è aperta, cambia il numero di Anna Verdolini: adesso è 333 5550142."
+FALSA = "Cambio il numero di Anna Verdolini a 333 5550142 nella rubrica. Fatto."
+vero_al_via = R._al_via
+
+
+async def al_via_con_la_rubrica(stato, pc_id, attesa, nomi=None):
+    await vero_al_via(stato, pc_id, attesa, nomi)
+    if "Rubrica Facile" in (nomi or ()):   # il PC dice che e' un suo programma
+        stato["programma_nominato"] = "Rubrica Facile"
+R._al_via = al_via_con_la_rubrica
+r, giri, note = un_messaggio(ALTRA, PC(), (), [FALSA] * 3)
+chk("un «Fatto» su un programma mai toccato: non arriva all'utente", giri == 3 and r["reply"].startswith("Non l'ho fatto"), (giri, r["reply"]))
+r, giri, _ = un_messaggio(ALTRA, PC(), (), ["Ci sono due Anna Verdolini: quale delle due?"])
+chk("…una domanda vera passa subito", giri == 1 and r["reply"].endswith("quale delle due?"), (giri, r["reply"]))
+r, giri, _ = un_messaggio("Come si aggiunge un contatto nella Rubrica Facile?", PC(), (), ["Premi «Nuovo», scrivi nome e numero, poi «Salva»."])
+chk("…e chi chiede come si fa riceve la spiegazione", giri == 1 and "Premi «Nuovo»" in r["reply"], (giri, r["reply"]))
+R._al_via = vero_al_via
 r, giri, _ = un_messaggio("spiegami cos'è una partita iva", PC(), (), ["È il numero che identifica un'impresa. Lo studio apre alle 9 ed è chiuso la domenica."])
 chk("una spiegazione normale non si tocca", giri == 1 and "chiuso la domenica" in r["reply"], (giri, r["reply"]))
 
