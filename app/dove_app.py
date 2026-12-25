@@ -192,6 +192,26 @@ def da_amministratore(hwnd: int) -> bool:
         return False
 
 
+def doppie(tutte: list[tuple[int, str]]) -> set[int]:
+    """Di queste finestre (quale, titolo), le finestrelle senza cornice che hanno lo stesso titolo della finestra vera del loro programma: il suggerimento di un'icona nei programmi in
+    Python, l'ombra di certi menu. Non sono finestre da nominare o da mettere davanti (25/12/2026: davanti ci andava il suggerimento, e il programma non ascoltava piu')."""
+    if mac.altrove() or os.name != "nt" or len({t for _h, t in tutte}) == len(tutte):
+        return set()
+    import ctypes
+    from ctypes import wintypes
+    u, fuori = ctypes.windll.user32, set()
+
+    def com_e(h: int) -> tuple[int, bool, int]:
+        di, r = wintypes.DWORD(), wintypes.RECT()
+        u.GetWindowThreadProcessId(wintypes.HWND(h), ctypes.byref(di))
+        u.GetWindowRect(wintypes.HWND(h), ctypes.byref(r))
+        return di.value, u.GetWindowLongW(wintypes.HWND(h), -16) & 0xC00000 == 0xC00000, max(0, r.right - r.left) * max(0, r.bottom - r.top)
+    for titolo in {t for i, (_h, t) in enumerate(tutte) if any(t == q for _g, q in tutte[:i])}:
+        sue = [(h, *com_e(h)) for h, t in tutte if t == titolo]
+        fuori |= {h for h, di, cornice, grande in sue if not cornice and any(g != h and altro == di and (c or q > 3 * grande) for g, altro, c, q in sue)}
+    return fuori
+
+
 def finestre(ridotte: bool = False) -> list[dict]:
     """Le finestre aperte: maniglia, titolo e programma (sul Mac: numero, titolo o app, nome dell'app). «ridotte»: anche quelle ridotte
     a icona (su Windows ci sono sempre) e quelle su un'altra scrivania («altrove»)."""
@@ -207,7 +227,8 @@ def finestre(ridotte: bool = False) -> list[dict]:
                  and w.title.strip() not in ("Program Manager", "PopupHost")]
     except Exception:  # noqa: BLE001
         return []
-    return [{"hwnd": int(w._hWnd), "titolo": w.title.strip(), "exe": _exe(int(w._hWnd))} for w in tutte]
+    in_piu = doppie([(int(w._hWnd), w.title.strip()) for w in tutte])
+    return [{"hwnd": int(w._hWnd), "titolo": w.title.strip(), "exe": _exe(int(w._hWnd))} for w in tutte if int(w._hWnd) not in in_piu]
 
 
 def schede(hwnd: int) -> list[dict]:

@@ -299,8 +299,11 @@ def finestre(a: dict) -> str:
         raise ErroreSchermo("Qui non c'e' uno schermo con le finestre da leggere.")
     try:
         import pygetwindow
+        from . import dove_app
         tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip()
                  and w.title.strip() not in _FINTE and w.visible]
+        in_piu = dove_app.doppie([(int(w._hWnd), w.title.strip()) for w in tutte])
+        tutte = [w for w in tutte if int(w._hWnd) not in in_piu]
     except Exception as exc:  # noqa: BLE001
         raise ErroreSchermo("Non riesco a leggere le finestre aperte: usa pc_guarda_schermo.") from exc
     if cerca:

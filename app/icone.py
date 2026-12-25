@@ -110,10 +110,23 @@ def _ritaglio(img, z: tuple, da: tuple):
     return img.crop((max(0, q[0]), max(0, q[1]), min(img.width, q[2]), min(img.height, q[3]))) if q[2] > 0 and q[3] > 0 and q[0] < img.width and q[1] < img.height else None
 
 
-def _pezzi(img, raggio: int) -> list[tuple]:
-    """Le macchie staccate di un'immagine: ogni disegno, ogni scritta, col suo riquadro."""
+def _senza_righe(netto, lunghe: int):
+    """I bordi senza le righe dritte e lunghe: la cornice che certi programmi (quelli in Java) mettono attorno a ogni pulsante, e che li attacca tutti in un pezzo solo."""
+    from PIL import Image, ImageChops
+    riga = re.compile(rb"\xff{%d,}+" % lunghe)
+
+    def via(img):
+        return Image.frombytes("L", img.size, b"".join(riga.sub(lambda m: bytes(len(m[0])), img.crop((0, y, img.width, y + 1)).tobytes()) for y in range(img.height)))
+    in_piedi = via(netto.transpose(Image.Transpose.TRANSPOSE)).transpose(Image.Transpose.TRANSPOSE)
+    return ImageChops.darker(via(netto), in_piedi)
+
+
+def _pezzi(img, raggio: int, lunghe: int = 0) -> list[tuple]:
+    """Le macchie staccate di un'immagine: ogni disegno, ogni scritta, col suo riquadro. «lunghe»: le righe dritte lunghe almeno cosi' non contano."""
     from PIL import ImageFilter
     netto = img.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v > 34 else 0)
+    if lunghe:
+        netto = _senza_righe(netto, lunghe)
     netto.paste(0, (0, 0, netto.width, 1))
     netto.paste(0, (0, 0, 1, netto.height))
     netto.paste(0, (netto.width - 1, 0, netto.width, netto.height))
@@ -166,10 +179,14 @@ def disegnate(img, coperte=(), scritte=(), f: float = 1.0) -> list[tuple]:
     """Le icone che si vedono nella barra in alto, o in quella di fianco, e che il programma non dice: i loro riquadri, in punti dell'immagine. Una barra sono almeno tre disegni della
     stessa taglia, in fila: un disegno da solo, una foto o una scritta no. «coperte»: quello di cui si sa gia' il nome; «scritte»: dove il lettore di testo ha letto qualcosa."""
     g, u = img if img.mode == "L" else img.convert("L"), max(1.0, f)
+    return _in_barra(g, u, coperte, scritte, 0) or _in_barra(g, u, coperte, scritte, round(30 * u))   # la seconda volta senza le cornici dei pulsanti
+
+
+def _in_barra(g, u: float, coperte, scritte, lunghe: int) -> list[tuple]:
     fuori: list[tuple] = []
     for zona, di_fianco in (((0, 0, g.width, min(g.height, round(240 * u))), False), ((0, 0, min(g.width, round(110 * u)), g.height), True)):
         trovate = []
-        for z in _pezzi(g.crop(zona), max(2, round(2 * u))):
+        for z in _pezzi(g.crop(zona), max(2, round(2 * u)), lunghe):
             w, h = z[2] - z[0], z[3] - z[1]
             if 9 * u <= w <= 70 * u and 9 * u <= h <= 70 * u and 0.35 <= w / h <= 2.8 and not any(_tocca(z, c) > 0.45 for c in (*coperte, *scritte, *fuori)):
                 trovate.append(z)
@@ -238,11 +255,50 @@ def _dice(h: int, classe: str, zona: tuple) -> str:
 
 
 def _scritto(img) -> str:
+    """Quello che c'e' scritto in un'immagine piccola. Attaccata al bordo una lettera si legge male o per niente («alva tuto»): intorno ci va un po' di vuoto del suo colore."""
+    from PIL import Image
+
     from . import pc_testo
     try:
-        return "\n".join(r[0] for r in pc_testo.righe(img, 3.0) if re.search(r"[^\W_]", r[0]))
+        img = img.convert("RGB")
+        largo = Image.new("RGB", (img.width + 24, img.height + 24), img.getpixel((0, 0)))
+        largo.paste(img, (12, 12))
+        for quanto in (3.0, 2.0, 4.0):
+            if testo := "\n".join(r[0] for r in pc_testo.righe(largo, quanto) if re.search(r"[^\W\d_]", r[0])):
+                return testo
     except Exception:  # noqa: BLE001 - senza lettore di scritte
+        pass
+    return ""
+
+
+def _detto_li(x: int, y: int) -> str:
+    """La scritta che sta in quel punto, detta dal programma: quando la dice lui non c'e' da leggerla nell'immagine."""
+    if not WINDOWS or mac.altrove():
         return ""
+    try:
+        from ctypes import wintypes
+
+        from . import elementi, posto
+        if not elementi._ascolta(posto._sotto(x, y), 0.3):
+            return ""
+        U, auto, _u = elementi._uia()
+        e = auto.ElementFromPoint(wintypes.POINT(int(x), int(y)))
+        r = e.CurrentBoundingRectangle
+        if e.CurrentControlType in (U.UIA_TextControlTypeId, U.UIA_EditControlTypeId, U.UIA_ToolTipControlTypeId) and r.bottom - r.top <= 60 and r.left <= x <= r.right and r.top <= y <= r.bottom:
+            return (e.CurrentName or "").strip()[:200]
+    except Exception:  # noqa: BLE001 - non risponde, o li' non c'e' niente: si guarda l'immagine
+        pass
+    return ""
+
+
+def _riga_intera(img, q: tuple, f: float) -> tuple:
+    """La scritta di cui e' cambiato un pezzo, tutta: dove prima c'era «Pronto» e adesso c'e' «Salva tutto», le lettere uguali non sono cambiate."""
+    alto, basso = max(0, q[1] - round(3 * f)), min(img.height, q[3] + round(3 * f))
+    a, b = q[0], q[2]
+    pezzi = _pezzi(img.convert("L").crop((0, alto, img.width, basso)), max(2, round(5 * f)))
+    for z in [p for p in pezzi if p[2] >= a - 2 and p[0] <= b + 2]:
+        a, b = min(a, z[0]), max(b, z[2])
+    return max(0, a - 2), alto, min(img.width, b + 2), basso
 
 
 def _cambiato(prima, dopo, z: tuple, da: tuple) -> str:
@@ -262,7 +318,9 @@ def _cambiato(prima, dopo, z: tuple, da: tuple) -> str:
         dove = diverso.crop(zona).getbbox()
         if dove and 16 * f <= dove[2] - dove[0] and 7 * f <= dove[3] - dove[1] <= massimo:
             q = (max(0, zona[0] + dove[0] - 4), max(0, zona[1] + dove[1] - 4), min(dopo.width, zona[0] + dove[2] + 4), min(dopo.height, zona[1] + dove[3] + 4))
-            if testo := _scritto(dopo.crop(q)):
+            if testo := _detto_li(da[0] + round((q[0] + q[2]) / 2 / f), da[1] + round((q[1] + q[3]) / 2 / f)):
+                return testo
+            if testo := _scritto(dopo.crop(_riga_intera(dopo, q, f) if massimo <= 46 * f else q)):
                 return testo
     return ""
 
@@ -318,6 +376,16 @@ def e_quella(nome, voluto) -> bool:
     return a == b or f" {b} " in f" {a} " or parole_pc.netto(nome) in parole_pc.altre_lingue(str(voluto))
 
 
+def _quasi(nome, voluto) -> bool:
+    """«Salva tuto» letto nell'immagine e' «Salva tutto»: le stesse parole, e in una sola manca (o avanza) una lettera in mezzo. «Cliente» e «Clienti» sono due cose."""
+    a, b = _liscio(nome).split(), _liscio(voluto).split()
+    diverse = [(p, q) if len(p) < len(q) else (q, p) for p, q in zip(a, b) if p != q]
+    if not a or len(a) != len(b) or len(diverse) != 1:
+        return False
+    corta, lunga = diverse[0]
+    return len(corta) >= 4 and len(lunga) == len(corta) + 1 and corta[0] == lunga[0] and corta[-1] == lunga[-1] and any(lunga[:i] + lunga[i + 1:] == corta for i in range(1, len(corta)))
+
+
 # Sotto questi nomi girano programmi che non c'entrano niente fra loro: chi e' lo dice il titolo. (25/12/2026: due programmi in Python, e i nomi delle icone del primo finivano sul secondo)
 _OSPITI = re.compile(r"(?:python|java|powershell|pwsh|electron|node|mshta|applicationframehost|[wc]script|msaccess|dotnet|wine|rundll32|autohotkey|msedgewebview2|jp2launcher|chrome|msedge|firefox|opera|brave|vivaldi|"
                      r"iexplore|wish|tclsh|ruby|perl|unity|love)[\w.\-]*")
@@ -370,12 +438,12 @@ def _segna(chi: str, nota: dict) -> None:
             _NOTE.popitem(last=False)
 
 
-def _giro(chi: str, quali: list[tuple[tuple, bool]], finestra: tuple, voluto: str, fine: float) -> bool:
+def _giro(chi: str, quali: list[tuple[tuple, bool, int]], finestra: tuple, voluto: str, fine: float) -> bool:
     """Passa sopra a ognuna e si segna che cosa dice. True = trovata quella voluta: ci si ferma li'."""
     from . import elementi
     base, fisse, ultima, mute = _foto(finestra), _finestrelle(), None, 0
     fatte: list[tuple] = []
-    for z, img in quali:
+    for z, img, volte in quali:
         if time.time() > fine or elementi._fermato() or mano.toccato():
             break
         pezzo = _ritaglio(base, z, finestra)
@@ -387,7 +455,9 @@ def _giro(chi: str, quali: list[tuple[tuple, bool]], finestra: tuple, voluto: st
         testo, ultima = _suggerimento(z, base, finestra, fisse, ultima, PRIMA_VOLTA if not fatte else DOPO)
         fatte.append((f, z))
         nome, altro = pulito(testo)
-        _segna(chi, {"w": z[2] - z[0], "h": z[3] - z[1], "f": f, "dove": (z[0] - finestra[0], z[1] - finestra[1]), "fin": (finestra[2] - finestra[0], finestra[3] - finestra[1]),
+        if voluto and _quasi(nome, voluto):
+            nome = str(voluto)[:1].upper() + str(voluto)[1:]
+        _segna(chi, {"volte": volte, "w": z[2] - z[0], "h": z[3] - z[1], "f": f, "dove": (z[0] - finestra[0], z[1] - finestra[1]), "fin": (finestra[2] - finestra[0], finestra[3] - finestra[1]),
                      "n": nome, "a": altro, "img": img})
         if voluto and e_quella(nome, voluto):
             return True
@@ -423,8 +493,9 @@ def scopri(voluto: str = "", dati: dict | None = None) -> tuple[bool, list[str]]
             for z in zone:
                 pezzo = _ritaglio(base, z, finestra)
                 f = impronta(pezzo) if pezzo and pezzo.width > 3 and pezzo.height > 3 else ()
-                if f and not _nota(note, z, f, finestra):   # dove non c'e' disegnato niente non c'e' un'icona
-                    nuove.append((z, passo == "disegnate"))
+                gia = _nota(note, z, f, finestra) if f else None
+                if f and (not gia or voluto and not gia["n"] and gia.get("volte", 2) < 2):   # dove non c'e' disegnato niente non c'e' un'icona; una rimasta muta fra le altre si riguarda una volta
+                    nuove.append((z, passo == "disegnate", 2 if gia else 1))
             if nuove and _giro(chi, nuove[:MASSIMO], finestra, voluto, fine):
                 trovata = True
             if trovata or voluto and any(e_quella(n["n"], voluto) for n in _NOTE.get(chi) or []):
@@ -447,7 +518,8 @@ def _da_vedere(base, dati: dict, finestra: tuple) -> list[tuple]:
                and e.get("t") in (*_TIPI, "Edit", "ComboBox", "ListItem", "DataItem", "TreeItem", "Hyperlink")]
     alto = base.crop((0, 0, base.width, min(base.height, round(260 * f))))
     try:
-        scritte = [(x, y, x + w, y + h) for t, x, y, w, h in pc_testo.righe(alto) if len(re.findall(r"[^\W_]", t)) >= 3]
+        # una fila di icone il lettore la prende per lettere molto larghe («R O E m»): non e' una scritta
+        scritte = [(x, y, x + w, y + h) for t, x, y, w, h in pc_testo.righe(alto) if (n := len(re.findall(r"[^\W_]", t))) >= 3 and w <= 1.3 * n * h]
     except Exception:  # noqa: BLE001 - senza lettore di scritte non c'e' nemmeno chi legge i suggerimenti
         return []
     cima = _barra_del_titolo(dati, finestra) * f

@@ -113,7 +113,8 @@ def vai(x, y, _durata):
 
 
 foto.prendi, icone._finestrelle, icone._dice, mano.vai = prendi, finestrelle, dice, vai
-icone._scritto = lambda img: NOMI[SOPRA[0]] if SOPRA else ""
+LEGGE = icone._scritto
+icone._scritto, icone._detto_li = (lambda img: NOMI[SOPRA[0]] if SOPRA else ""), (lambda x, y: "")
 mano.toccato, mano.mio, mano._cursore = (lambda: False), (lambda *a, **k: None), (lambda: POS[0])
 
 
@@ -328,6 +329,81 @@ viste = icone.disegnate(img)
 ver(len(viste) == icone.MASSIMO and time.process_time() - t0 < 1.5, "uno schermo intero pieno di icone: veloce", (len(viste), time.process_time() - t0))
 viste = icone.disegnate(img, coperte=[(0, 30, 1920, 70)])
 ver(viste and all(v[1] >= 90 for v in viste), "quelle che hanno gia' un nome non si contano", viste[:4])
+
+# --- i programmi in Java: una cornice attorno a ogni pulsante, attaccate una all'altra, e un rettangolo dentro a quello scelto
+img = Image.new("RGB", (760, 460), (238, 238, 238))
+d = ImageDraw.Draw(img)
+d.rectangle((0, 0, 759, 30), fill=(255, 255, 255)), d.line((0, 82, 759, 82), fill=(120, 130, 150))
+for i in range(6):
+    d.rectangle((2 + i * 44, 33, 45 + i * 44, 77), outline=(122, 138, 153)), d.rectangle((3 + i * 44, 34, 46 + i * 44, 78), outline=(255, 255, 255))
+    disegno(d, i, 14 + i * 44, 45)
+d.rectangle((8, 39, 40, 71), outline=(170, 180, 200))
+viste = icone.disegnate(img)
+ver(len(viste) == 6 and all(any(q[0] <= 24 + i * 44 <= q[2] and q[1] <= 55 <= q[3] for q in viste) for i in range(6)), "le icone dentro a una cornice si trovano una per una", viste)
+
+# --- la riga in fondo cambia solo in parte: si legge tutta la scritta, non le lettere cambiate
+prima, dopo = (Image.new("RGB", (760, 460), (240, 240, 240)) for _ in range(2))
+ImageDraw.Draw(prima).rectangle((6, 440, 46, 450), fill=(20, 20, 20))
+d = ImageDraw.Draw(dopo)
+for x in range(6, 106, 10):
+    d.rectangle((x, 440, x + 6, 450), fill=(20, 20, 20))
+lette = []
+icone._scritto, tieni = (lambda img: lette.append(img.size) or "Salva tutto"), icone._scritto
+ver(icone._cambiato(prima, dopo, (100, 32, 130, 58), (0, 0, 760, 460)) == "Salva tutto" and lette and lette[0][0] >= 100, "la scritta in fondo si legge dall'inizio", lette)
+icone._detto_li = lambda x, y: "Apri scheda"
+ver(icone._cambiato(prima, dopo, (100, 32, 130, 58), (0, 0, 760, 460)) == "Apri scheda" and len(lette) == 1, "se la dice il programma non si guarda l'immagine", lette)
+icone._scritto, icone._detto_li = tieni, lambda x, y: ""
+fatte = []
+pc_testo.righe, tieni = (lambda img, quanto=2.0: fatte.append((img.size, quanto)) or ([("Salva tutto", 0, 0, 60, 12)] if quanto == 2.0 else [])), pc_testo.righe
+ver(LEGGE(Image.new("RGB", (70, 14), (240, 240, 240))) == "Salva tutto" and [q for _s, q in fatte] == [3.0, 2.0] and fatte[0][0] == (94, 38), "una scritta che non si legge si riprova a un'altra grandezza, con un po' di vuoto intorno", fatte)
+pc_testo.righe = tieni
+
+# --- una lettera persa dal lettore non e' un altro pulsante; una finale diversa si'
+ver(icone._quasi("Salva tuto", "salva tutto") and icone._quasi("Anulla", "Annulla") and icone._quasi("Stampa  elennco", "stampa elenco"), "«Salva tuto» e' «Salva tutto»")
+ver(not any(icone._quasi(a, b) for a, b in (("Cliente", "Clienti"), ("Order", "Orders"), ("Carico", "Scarico"), ("Salva", "Salva"), ("Nuovo", "Nuova"), ("Apri", "Aprile"), ("Salva tutto", "Salva"), ("", "Salva"), ("Conto 1", "Conto 12"))),
+    "«Cliente» e «Clienti», «Carico» e «Scarico» restano due cose")
+
+# --- una rimasta muta fra le altre si riguarda una volta sola
+da_capo()
+SENZA[:] = [3]
+icone.scopri("", finestra())
+ver("Stampa scheda" not in icone.nomi(icone._chi(finestra())) and len(icone.nomi(icone._chi(finestra()))) >= 6, "una non ha detto niente", icone.nomi(icone._chi(finestra())))
+SENZA.clear(), MOSSE.clear()
+trovata, letti = icone.scopri("Stampa scheda", finestra())
+ver(trovata and "Stampa scheda" in letti, "quando serve la si riguarda", letti)
+da_capo()
+SENZA[:] = [3]
+icone.scopri("", finestra()), icone.scopri("Stampa scheda", finestra())
+MOSSE.clear()
+icone.scopri("Stampa scheda", finestra())
+ver(not any(posto_di(3)[0] <= x <= posto_di(3)[2] and posto_di(3)[1] <= y <= posto_di(3)[3] for x, y in MOSSE), "ma non all'infinito", MOSSE)
+SENZA.clear()
+
+# --- il suggerimento con lo stesso titolo della finestra non e' una finestra
+from app import dove_app  # noqa: E402
+if os.name == "nt":
+    import ctypes
+    vero = ctypes.windll
+    COME = {1: (9, True, 760, 460), 2: (9, False, 90, 20), 3: (8, True, 500, 400), 4: (7, False, 300, 200), 5: (9, True, 600, 400), 6: (3, False, 900, 700), 7: (3, False, 120, 30)}
+    quale = lambda h: COME[int(getattr(h, "value", h))]  # noqa: E731
+
+    class User:
+        def GetWindowThreadProcessId(self, h, di):
+            di._obj.value = quale(h)[0]
+
+        def GetWindowRect(self, h, r):
+            r._obj.left, r._obj.top, r._obj.right, r._obj.bottom = 10, 10, 10 + quale(h)[2], 10 + quale(h)[3]
+
+        def GetWindowLongW(self, h, _che):
+            return 0x10C00000 if quale(h)[1] else 0x10000000
+    ctypes.windll = N(user32=User())
+    try:
+        ver(dove_app.doppie([(2, "Clienti"), (1, "Clienti"), (3, "Note"), (4, "Clienti")]) == {2}, "il suggerimento si salta, la finestra vera e quella di un altro programma no", dove_app.doppie([(2, "Clienti"), (1, "Clienti"), (3, "Note"), (4, "Clienti")]))
+        ver(dove_app.doppie([(1, "Clienti"), (5, "Clienti")]) == set(), "due finestre vere con lo stesso titolo restano due")
+        ver(dove_app.doppie([(6, "Cassa"), (7, "Cassa")]) == {7}, "anche se il programma non ha la cornice di Windows")
+    finally:
+        ctypes.windll = vero
+    ver(dove_app.doppie([(1, "Uno"), (2, "Due")]) == set(), "titoli tutti diversi: non si chiede niente a Windows")
 
 # --- l'utente prende il mouse: ci si ferma, e nessun clic
 da_capo()
