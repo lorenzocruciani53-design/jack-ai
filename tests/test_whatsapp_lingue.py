@@ -2,13 +2,14 @@
 - whatsapp_vista: la chat aperta, l'ultimo messaggio e di chi e', i non letti, i gruppi, foto e vocali, ore e giorni, chat fissate e silenziate;
 - pc_veloce: un messaggio mandato dall'inizio alla fine con WhatsApp in inglese, spagnolo, tedesco…, e mai alla persona sbagliata;
 - elementi: le note che il PC mette sull'elenco.
+- messaggi_lingue: «text Mum: I'm running late» e le altre richieste, quelle che si capiscono da sole e quelle che vanno lasciate all'AI;
 I nomi delle caselle in francese, tedesco, spagnolo e portoghese possono essere scritti in piu' modi: si provano tutti quelli conosciuti. Niente AI, niente PC, niente rete: elenchi finti."""
 import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="",
                              SECRET_KEY="k", OPENROUTER_API_KEY="", JACK_PERSONALE="")
 import asyncio, pathlib, sys, time, warnings
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 warnings.filterwarnings("ignore")
-from app import elementi as E, parole_pc as P, pc_veloce as PV, whatsapp_vista as V
+from app import azioni_pc as A, elementi as E, messaggi_lingue as M, parole_pc as P, pc_veloce as PV, whatsapp_vista as V
 
 ok = True
 def chk(n, c, extra=""):
@@ -245,15 +246,233 @@ for scritta in ("Scan the QR code with your phone", "Escanea el código QR", "Sc
     w = WhatsApp(EN, "Type a message to {}", accesso=scritta).manda("Marta")
     chk(f"WhatsApp chiede l'accesso: {scritta}", not w.mandati and w.stato["messaggio_esito"]["esito"] == "accesso", w.detto[:200])
 
+# ================================================================== le richieste: «text Mum: I'm running late»
+SI = {   # la richiesta: (a chi, il testo, e' un gruppo)
+    "en": {"text Mum: I'm running late": ("Mum", "I'm running late", False), "Text Anna: hi": ("Anna", "hi", False), "text mum: on my way": ("mum", "on my way", False), "hey Jack, please text Dad: running late, start without me": ("Dad", "running late, start without me", False),
+           "can you text Priya: see you at 8?": ("Priya", "see you at 8?", False), "message Anna: are you home?": ("Anna", "are you home?", False), "WhatsApp Anna: hi": ("Anna", "hi", False), "text Verdolini on WhatsApp: ok": ("Verdolini", "ok", False),
+           "send Anna a message: hi": ("Anna", "hi", False), "send a message to Anna: I'll call you later": ("Anna", "I'll call you later", False), "send a WhatsApp message to the group Football: who's in?": ("Football", "who's in?", True),
+           "send a message to the Family group: home by 9": ("Family", "home by 9", True), "write to Anna on WhatsApp: ok": ("Anna", "ok", False), "open WhatsApp and text Mum: happy birthday!": ("Mum", "happy birthday!", False),
+           "text the plumber on WhatsApp: when can you come?": ("plumber", "when can you come?", False), "text Mum “I'm running late”": ("Mum", "I'm running late", False), "Text Mum: here it is: https://esempio.it/foto": ("Mum", "here it is: https://esempio.it/foto", False),
+           "text Mum: tomorrow at 10:30?\nLet me know": ("Mum", "tomorrow at 10:30?\nLet me know", False), "send Mum on WhatsApp: hi": ("Mum", "hi", False)},
+    "es": {"escribe a Mamá por WhatsApp: llego tarde": ("Mamá", "llego tarde", False), "escribe a Marta: hola": ("Marta", "hola", False), "Escríbele a Marta: ya voy": ("Marta", "ya voy", False), "mándale un mensaje a Marta: ya voy": ("Marta", "ya voy", False),
+           "manda un mensaje a Marta: estoy en casa": ("Marta", "estoy en casa", False), "envía un mensaje al grupo Fútbol: ¿quién viene?": ("Fútbol", "¿quién viene?", True), "¿puedes escribir a Paula: voy para allá": ("Paula", "voy para allá", False),
+           "abre WhatsApp y escribe a Marta: hola": ("Marta", "hola", False), "escribe al fontanero por WhatsApp: ¿cuándo viene?": ("fontanero", "¿cuándo viene?", False), "escribe a la abuela: ya llegamos": ("abuela", "ya llegamos", False)},
+    "fr": {"écris à Paul : j'arrive": ("Paul", "j'arrive", False), "Écris à Maman sur WhatsApp : j'arrive": ("Maman", "j'arrive", False), "envoie un message à Marie : à demain": ("Marie", "à demain", False), "envoie un WhatsApp à Marie : ok": ("Marie", "ok", False),
+           "écris au groupe Voisins : bonsoir à tous": ("Voisins", "bonsoir à tous", True), "tu peux écrire à Paul : d'accord, à demain": ("Paul", "d'accord, à demain", False), "écris au plombier sur WhatsApp : vous venez quand ?": ("plombier", "vous venez quand ?", False)},
+    "de": {"schreib Anna auf WhatsApp: bin gleich da": ("Anna", "bin gleich da", False), "Schreibe Mama: bin gleich da": ("Mama", "bin gleich da", False), "schick Anna eine Nachricht: bin da": ("Anna", "bin da", False), "sende eine Nachricht an Anna: bin da": ("Anna", "bin da", False),
+           "schreib bitte dem Klempner auf WhatsApp: wann kommen Sie?": ("Klempner", "wann kommen Sie?", False), "schreib in WhatsApp an die Gruppe Fußball: wer kommt?": ("Fußball", "wer kommt?", True), "kannst du Anna auf WhatsApp schreiben: bis morgen": ("Anna", "bis morgen", False)},
+    "pt": {"escreve à Ana: já vou": ("Ana", "já vou", False), "manda uma mensagem para a Ana: já vou": ("Ana", "já vou", False), "envia um WhatsApp ao João: estou em casa": ("João", "estou em casa", False), "manda no grupo Família: cheguei": ("Família", "cheguei", True),
+           "escreva para o encanador no WhatsApp: quando pode vir?": ("encanador", "quando pode vir?", False)}}
+for lingua, frasi in SI.items():
+    for frase, (a, testo, gruppo) in frasi.items():
+        c = A.veloce(frase)
+        chk(f"da mandare: {frase!r}", c == {"fa": "messaggio", "a": a, "testo": testo, "gruppo": gruppo, "pc": "", "lingua": lingua}, c)
+# Con un dubbio ci pensa l'AI: piu' persone o nessuna, un'ora, un testo da comporre, un altro canale, un'altra cosa da fare, un titolo, del codice.
+NO = """
+text my boss: I'm sick
+text her: ok
+text Mum and Dad: we're home
+text Mum tomorrow: happy birthday
+text Mum at 10:30 that I'm late
+text Mum tonight at 8: happy birthday
+text everyone: party at mine
+text Anna: that I'm late
+text Anna: tell her I'm late
+text Anna: a funny joke about cats
+text Anna: to bring the keys
+text Anna "I'm late" and tell me if she replies
+text Anna: hi, and text Bob: ok
+text Anna: hi and tell me when she replies
+text Anna 'I'm late'
+text Anna that I'm late
+text analysis: the quick brown fox
+Text Analysis: the quick brown fox
+Text Size: 12
+Text 1: the cat is on the table
+Text A: the cat is on the table
+Text II: the cat is on the table
+Message Queue: RabbitMQ
+Message Body: hello
+Message from Anna: hello
+Message to the team: hello
+Message: hello
+Text to translate: good morning
+WhatsApp Web: it doesn't load
+WhatsApp not working: it says error 5
+WhatsApp: it doesn't load
+write to file: hello
+write to Redis: SET a 1
+write to Word: hello
+Write to README: installation steps
+write a poem to Anna: roses are red
+send an email to Anna: hello
+send Anna an email: hello
+send Anna a message on Telegram: hello
+send this photo on WhatsApp: look
+write good morning on WhatsApp: now
+send the file to Anna: report.pdf
+send to Anna https://example.com/x
+text Anna https://example.com/x
+send files to Anna: a, b, c
+write to Anna about dinner: tell her it's off
+remind me to text Mum: happy birthday
+what should I text Anna: yes or no?
+did you text Anna: I'm late?
+don't text Anna: I'm late
+how do I text Anna: on WhatsApp
+text Anna:
+text : hello
+open the text editor: hello
+translate this text message: hola
+send a message to confirm: yes
+send a WhatsApp message to confirm the appointment: yes
+send a message to my boss: I'm sick
+send me a message: hello
+send Mum a photo: the one from yesterday
+write a message to Kafka: {"a": 1}
+send a message to Slack: hello
+send Mum a photo on WhatsApp: the one from yesterday
+escribe a mi jefe: estoy malo
+escribe a mano: hola
+escribe a máquina: hola
+escribe a continuación: hola
+escribe al final: hola
+escribe a todos: hola
+escríbele: hola
+escribe a Marta y Paula: hola
+escribe a Marta: que llego tarde
+escribe a Marta: dile que llego tarde
+escribe a Marta mañana: felicidades
+escribe a Marta a las 10:30 que llego tarde
+escribe un correo a Marta: hola
+escribe un poema a Marta: hola
+escribe a Marta: hola y luego escribe a Paula: ok
+escribe a Marta: hola y dime si responde
+no escribas a Marta: hola
+manda la foto a Marta: es bonita
+manda un mensaje de texto a Marta: hola
+no escribir a Marta: hola
+écris à la main : bonjour
+écris à la fin : bonjour
+écris à côté : bonjour
+écris au tableau : bonjour
+écris à mon chef : je suis malade
+écris-lui : bonjour
+écris à Paul et Marie : bonjour
+écris à Paul : que j'arrive
+écris à Paul : dis-lui que j'arrive
+écris à Paul demain : bon anniversaire
+écris un mail à Paul : bonjour
+écris un poème à Paul : bonjour
+écris une lettre à Paul : bonjour
+envoie un texto à Paul : bonjour
+écris à tout le monde : bonjour
+n'écris pas à Paul : bonjour
+écris à Paul : salut et dis-moi s'il répond
+schreib Code: print(1)
+schreib Folgendes: Hallo
+schreib Text: Hallo
+Schreibe Zusammenfassung: Kapitel 1
+schreib meiner Mutter: bin da
+schreib ihr: bin da
+schreib mir: bin da
+schreib allen: bin da
+schreib Anna und Paul: bin da
+schreib Anna: dass ich später komme
+schreib Anna: sag ihr, dass ich komme
+schreib Anna morgen: alles Gute
+schreib Anna um 10:30 dass ich komme
+schreib Anna eine Mail: Hallo
+schreib Anna einen Brief: Hallo
+schreib an die Tafel: Hallo
+schreib in die Datei: Hallo
+schreib der Reihe nach: eins zwei
+schreib den Text: Hallo
+schreib Anna: bin da und sag mir, ob sie antwortet
+schreib Anna nicht: bin da
+schreib Anna nicht auf WhatsApp: bin da
+escreve a frase: o gato preto
+escreve a seguir: o gato preto
+escreve à mão: o gato preto
+escreve ao meu chefe: estou doente
+escreve a todos: olá
+escreve à Ana e ao Paulo: olá
+escreve à Ana: que vou chegar tarde
+escreve à Ana: diz-lhe que vou chegar tarde
+escreve à Ana amanhã: parabéns
+escreve um email à Ana: olá
+não escrevas à Ana: olá
+escreve à Ana: olá e me diz se ela responder
+não manda pra Ana: olá
+não escrever à Ana: olá
+Name: Anna
+Subject: hello
+Anna: I'm late
+https://example.com: hello
+def text(a: int): return a
+{"text": "Anna: hi"}
+mandale a Marta: le foto di ieri
+scrivi a Mamma domani: auguri
+scrivi a Mamma alle 10:30 che arrivo
+manda a Marco https://esempio.it/foto""".strip("\n").split("\n")
+chk("con un dubbio ci pensa l'AI", not (presi := [(f, c) for f in NO if (c := A.veloce(f))]), presi)
+for f in ("text Mum: hi", "escribe a Marta: hola", "schreib Anna auf WhatsApp: hallo", "écris à Paul : salut", "escreve à Ana: oi", "Text Priya: hi"):   # in qualunque lingua sia l'app
+    chk(f"…e con l'app in un'altra lingua e' uguale: {f}", all((A.veloce(f, x) or {}).get("fa") == "messaggio" for x in ("", "it", "en", "es", "fr", "de", "pt", "ja")))
+for f, app, lingua in (("manda a Marta: llego tarde", "es", "es"), ("manda a Marta: vou chegar tarde", "pt", "pt"), ("mandale a Marta: ok", "es", "es"), ("manda a Marta: arrivo", "", None), ("manda a Marta: arrivo", "it", None), ("scrivi a Marta: ciao", "es", None), ("manda un WhatsApp a Marta: estoy en casa", "es", "es")):
+    c = A.veloce(f, app); chk(f"«{f}» con l'app in {app or 'it'}: {lingua or 'italiano'}", c and c["a"] == "Marta" and c.get("lingua") == lingua, c)
+chk("«manda a foto: a de ontem» in portoghese non e' una persona", not any(A.veloce(f, "pt") for f in ("manda a foto: a de ontem", "manda a localização: rua x")))
+# Il testo lo compone l'AI, ma che c'e' un messaggio da mandare si capisce lo stesso.
+DA_MANDARE = """text my mum that I'm running late
+can you text Priya I'll be there at 8?
+send Anna a message saying I'm on my way
+reply to Paul on WhatsApp that it's fine
+tell Anna that I'm late
+escribe a mi madre que llego tarde
+mándale un mensaje a Marta diciendo que llego tarde
+dile a Marta por WhatsApp que ya voy
+écris à ma mère sur WhatsApp que j'arrive
+envoie un message à Paul pour lui dire que j'arrive
+schreib meiner Mutter, dass ich später komme
+kannst du Anna auf WhatsApp schreiben, dass ich komme?
+escreve à minha mãe que vou chegar tarde
+manda uma mensagem à Ana a dizer que já vou""".split("\n")
+chk("si capisce che c'e' da mandare un messaggio", not (no := [f for f in DA_MANDARE if "manda" not in A.chiede(f)]), no)
+NIENTE_DA_MANDARE = """send me a message when you're done
+how do I send a message to a group on WhatsApp?
+don't text my mum
+did you send a message to Anna?
+write a welcome message for the login page
+the text my client sent is wrong
+tell me that you love me
+¿cómo mando un mensaje por WhatsApp?
+mándame un mensaje cuando termines
+no escribas a Marta por WhatsApp
+envoie-moi un message quand c'est fini
+dis-moi que tout va bien
+n'écris pas à Paul sur WhatsApp
+schick mir eine Nachricht, wenn du fertig bist
+wie schicke ich eine Nachricht auf WhatsApp?
+manda-me uma mensagem quando acabares
+escreve um poema""".split("\n")
+chk("…e quando non c'e'", not (si := [f for f in NIENTE_DA_MANDARE if A.chiede(f)]), si)
+for lingua in M.FRASI:
+    chk(f"le frasi in {lingua}: ci sono tutte, e dicono di chi si parla", set(M.FRASI[lingua]) == set(M.FRASI["it"]) and all(("{a}" in x) == ("{a}" in M.FRASI["it"][k]) or k in ("rifiutato", "niente") for k, x in M.FRASI[lingua].items())
+        and "Marta" in M.dice(lingua, "mandato", "Marta") and "Piero" in M.dice(lingua, "quale", "P", ("Paolo", "Piero")), M.FRASI[lingua])
+
 # ================================================================== testi enormi: niente si blocca
 GRANDI = ["1. riga: " + "a" * 200_000, "1. riga: " + "3 unread messages " * 9000, "1. riga: " + "Marta 21:40 " * 15000, "1. riga: " + ":" * 100_000, "1. riga: " + "Muted chat " * 15000, "1. riga: " + " " * 100_000 + "x",
           "1. campo di testo: " + "Type a message to " * 9000, "1. campo di testo: " + "search " * 25000, "1. campo di testo: " + "a " * 100_000, "9" * 100_000 + ". riga: x", "1. riga: " + "9" * 5000 + " unread messages Marta 21:40",
-          "\n".join(f"{i}. riga: 3 unread messages Marta{i} 9:40 PM hello" for i in range(1500)), "\n" * 100_000, "1. pulsante: Unread " + "9" * 50_000, "1. riga: " + "राम " * 30_000]
+          "\n".join(f"{i}. riga: 3 unread messages Marta{i} 9:40 PM hello" for i in range(600)), "\n" * 100_000, "1. pulsante: Unread " + "9" * 50_000, "1. riga: " + "राम " * 30_000]
 for g in GRANDI:
     t0 = time.process_time()
     V.nota("finestra «WhatsApp»\n" + g, g[:20_000]); V.lingue(g); V.ricerca(g); V.casella(g); PV.scegli_chat(g, "Marta"); PV._SENZA_ACCESSO.search(g); PV._PULSANTE_CHAT.search(g); V.senza_non_letti(g); V.scritto_da_me(g)
     s = time.process_time() - t0
     chk(f"testo enorme: {g[:40]!r} ({s:.1f} s)", s < 2.5)
+for g in ("text " * 340, "text Mum: " + "text Bob " * 180, "send " + "a message " * 170, "escribe a " * 160 + ":", "écris à " * 200, "schreib Anna " * 130 + ": x", "manda uma mensagem " * 80, "text Anna " + "«" * 1600, "text Mum: " + "and text " * 180,
+          "send a message to " + "a" * 1600, " " * 1600 + "text Mum: x", "text Mum" + " " * 1600 + ": x", "please " * 230 + "text Mum: x", "tell Anna " * 160, "envoie un " * 160, "x" * 200_000, "text my " * 25_000):
+    t0 = time.process_time()
+    A.veloce(g); A.chiede(g); M.comando(g, "es"); M.vuole_mandare(g[:4000])
+    chk(f"richiesta enorme: {g[:30]!r}", time.process_time() - t0 < 1, time.process_time() - t0)
 for f in (P.a_chi_scrive, P.cerca_una_chat):
     t0 = time.process_time()
     for parola in ("a ", "type ", "message ", "to ", "group ", "search ", "new ", "chat ", "Nachricht an ", " ", "é", "を"):

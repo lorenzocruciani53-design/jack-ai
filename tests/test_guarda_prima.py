@@ -82,10 +82,17 @@ for chiesto, detto in (("ha risposto? leggimelo", "L'ultimo messaggio nella chat
                        ("Verdolini mi ha scritto qualcosa? cosa dice?", "Non trovo nessun messaggio da Verdolini."),
                        ("ho messaggi non letti?", "Non ci sono nuovi messaggi.")):
     chk("a memoria: si va a guardare: " + chiesto, "Guarda adesso" in R._senza_guardare(stato(chiesto), detto))
+for chiesto, detto in (("has Anna replied?", "No, Anna hasn't replied yet."), ("has Anna replied?", "No, Anna hasn’t replied yet."), ("Paul m’a écrit ?", "Il n’a pas répondu."), ("any new messages?", "You have no new messages."), ("what did Paul write to me on WhatsApp?", "The last message from Paul says «ok»."),
+                       ("¿ha contestado Marta?", "Marta todavía no ha contestado."), ("¿tengo mensajes?", "No hay mensajes nuevos."), ("Paul a répondu ?", "Non, Paul n'a pas encore répondu."),
+                       ("que m'a écrit Paul ?", "Son dernier message est «à demain»."), ("hat Anna geantwortet?", "Nein, Anna hat noch nicht geantwortet."), ("habe ich neue Nachrichten?", "Du hast keine neuen Nachrichten."),
+                       ("a Ana já respondeu?", "A Ana ainda não respondeu."), ("tenho mensagens?", "Não há novas mensagens.")):
+    chk("a memoria, in un'altra lingua: " + chiesto, "Guarda adesso" in R._senza_guardare(stato(chiesto), detto), detto)
 for chiesto, detto in (("chi ha scritto I promessi sposi?", "Li ha scritti Alessandro Manzoni."), ("rispondi in inglese: chi ha scritto 1984?", "George Orwell wrote it."),
                        ("cosa gli rispondo a questo messaggio?", "L'ultimo messaggio è gentile: rispondi così."),
                        ("qual è l'ultimo messaggio che ti ho scritto?", "L'ultimo messaggio è questo."), ("ciao", "Non ci sono messaggi."),
-                       ("scrivimi un messaggio di auguri", "Tanti auguri di buon compleanno!")):
+                       ("scrivimi un messaggio di auguri", "Tanti auguri di buon compleanno!"), ("fix the error message in login.py", "Done: the page now says what went wrong."), ("who wrote Hamlet?", "Shakespeare wrote it."),
+                       ("how should I reply to this message?", "The last message is kind: thank them."), ("write me a birthday message", "Happy birthday, have a wonderful day!"), ("qui a écrit Les Misérables ?", "Victor Hugo."),
+                       ("was hast du mir geschrieben?", "Die letzte Nachricht war eine Frage."), ("escribe un mensaje de cumpleaños", "¡Feliz cumpleaños!")):
     chk("domanda normale: niente giri: " + chiesto, R._senza_guardare(stato(chiesto), detto) == "", R._senza_guardare(stato(chiesto), detto))
 spento = {**stato("ha risposto?"), "pc_utente": [{"acceso": False}]}
 chk("PC spento: niente da guardare", R._senza_guardare(spento, "Non ha risposto.") == "")

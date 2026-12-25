@@ -9,11 +9,13 @@ Due livelli, perche' sbagliare non costa uguale:
   dove si guarda davvero. Solo senza dubbi: «mi ha scritto l'INPS, cosa vuol dire?» si deve poter cercare.
 
 Le frasi arrivano gia' semplificate da da_cercare._piatto: minuscole, senza accenti, con gli apostrofi dritti. Per un caso nuovo:
-prima la frase in tests/test_conoscenti.py, poi la regola.
+prima la frase in tests/test_conoscenti.py, poi la regola. Le altre lingue stanno in conoscenti_lingue.py.
 """
 from __future__ import annotations
 
 import re
+
+from . import conoscenti_lingue
 
 # ------------------------------------------------------------------------------------------------ di chi si parla
 NOMI = frozenset("""marco luca giulia anna andrea matteo francesco francesca alessandro alessandra davide simone sara laura chiara martina paolo giovanni giuseppe
@@ -123,12 +125,12 @@ def senza_chi_lo_dice(testo: str) -> str:
 
 def parla_di_loro(piatto: str) -> bool:
     """Riguarda persone che conosce lui, o cose fra loro: l'app non la cerca da sola."""
-    return _PARLA.search(_segna(senza_chi_lo_dice(piatto))) is not None
+    return _PARLA.search(_segna(senza_chi_lo_dice(piatto))) is not None or conoscenti_lingue.parla(piatto)
 
 
 def chiede_di_loro(piatto: str) -> bool:
     """Chiede proprio chi l'ha cercato, o cosa gli hanno scritto o detto: sul web non si cerca."""
-    return not _SERVE_ALTRO.search(piatto) and _CHIEDE.search(_segna(senza_chi_lo_dice(piatto))) is not None
+    return not _SERVE_ALTRO.search(piatto) and (_CHIEDE.search(_segna(senza_chi_lo_dice(piatto))) is not None or conoscenti_lingue.chiede(piatto))
 
 
 # Accanto alla domanda. Senza, a «cosa mi ha risposto Marco?» l'AI non sapeva dove si guarda: le istruzioni su WhatsApp non c'erano.

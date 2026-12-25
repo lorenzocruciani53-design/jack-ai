@@ -18,7 +18,7 @@ import asyncio
 import re
 import unicodedata
 
-from . import parole_pc, prima_di_scrivere, ragionamento, whatsapp_vista
+from . import messaggi_lingue, parole_pc, prima_di_scrivere, ragionamento, whatsapp_vista
 
 # ------------------------------------------------------------------ nomi e parole
 
@@ -233,7 +233,8 @@ async def messaggio(stato: dict, argomenti: dict, esegui) -> str:
 async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, pc: dict, guardata: bool) -> str:
     fine = lambda come, frase, **k: stato.__setitem__("messaggio_esito", {"esito": come, "a": a, "testo": testo, **k}) or frase  # noqa: E731
 
-    t = await esegui(stato, "pc_apri", {"cosa": "whatsapp", "spiegazione": f"Apro WhatsApp per scrivere a {a}", **pc})
+    di = lambda cosa, chi=a: messaggi_lingue.dice(messaggi_lingue.dell_utente(stato), cosa, chi)  # noqa: E731 - quello che l'utente legge mentre si lavora
+    t = await esegui(stato, "pc_apri", {"cosa": "whatsapp", "spiegazione": di("apro"), **pc})
     if _storto(t):
         return fine("errore", t)
     for _ in range(RIPROVE):  # la pagina puo' essere ancora in caricamento
@@ -250,13 +251,13 @@ async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, p
     if not nome:
         campo = whatsapp_vista.ricerca(t)
         if not campo and (m := _PULSANTE_CHAT.search(t)):  # e' in un'altra sezione (Stato, Canali, il profilo): si torna alle chat
-            t = await esegui(stato, "pc_clicca_elemento", {"numero": int(m.group(1)), "nome": m.group(2), "spiegazione": "Torno alle chat", **pc})
+            t = await esegui(stato, "pc_clicca_elemento", {"numero": int(m.group(1)), "nome": m.group(2), "spiegazione": di("torno"), **pc})
             campo = whatsapp_vista.ricerca(t)
         if not campo:
             return fine("errore", "NON MANDATO: non trovo la casella «Cerca» di WhatsApp" + (f": {t[:200]}" if _storto(t) else
                         ". Guarda con pc_elementi cosa c'e' davanti e continua tu."))
         t = await esegui(stato, "pc_scrivi_testo", {"numero": campo[0], "nome": campo[1], "testo": a,
-                                                    "sostituisci": True, "spiegazione": f"Cerco {a}", **pc})
+                                                    "sostituisci": True, "spiegazione": di("cerco"), **pc})
         scelta, altre = None, []
         for giro in range(RIPROVE):
             if _storto(t):
@@ -273,7 +274,7 @@ async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, p
             return fine("non_trovata", f"NON MANDATO: su WhatsApp non c'e' nessuna chat o contatto che si chiama «{a}». Chiedi "
                                        "all'utente come si chiama li' (non provare a indovinare).")
         t = await esegui(stato, "pc_clicca_elemento", {"numero": scelta["numero"], "nome": scelta["riga"],
-                                                       "spiegazione": f"Apro la chat con {scelta['nome']}", **pc})
+                                                       "spiegazione": di("chat", scelta["nome"]), **pc})
         for _ in range(RIPROVE):
             if _storto(t):
                 return fine("errore", t)
@@ -300,7 +301,7 @@ async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, p
     try:
         esito = await esegui(stato, "pc_scrivi_testo", {
             "numero": campo[0], "nome": campo[1], "testo": testo, "invio": True, "sostituisci": True,
-            "manda_a": f"{nome} su WhatsApp", "spiegazione": str(argomenti.get("spiegazione") or f"Scrivo a {nome}")[:200], **pc})
+            "manda_a": f"{nome} su WhatsApp", "spiegazione": str(argomenti.get("spiegazione") or di("scrivo", nome))[:200], **pc})
     finally:
         stato.pop("chat_verificata", None)
         partito = bool(stato.get("mandato_davvero"))
@@ -478,19 +479,13 @@ async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, regist
 
     if fa == "messaggio":
         t = await usa(schermo, "pc_messaggio", {"a": comando["a"], "testo": comando["testo"]})
-        e = stato.get("messaggio_esito") or {}
+        e, lingua = stato.get("messaggio_esito") or {}, comando.get("lingua") or "it"
         come = e.get("esito")
         if come == "mandato":
-            return f"Mandato a {e['a']} su WhatsApp." if e.get("visto") else (
-                f"L'ho mandato a {e['a']}, ma non l'ho visto comparire nella chat: dai un'occhiata tu.")
-        if come == "rifiutato":
-            return "Va bene, non l'ho mandato."
-        if come == "quale":
-            return f"Ci sono più chat con «{comando['a']}»: {_elenco(e['quali'])}. A quale lo mando?"
-        if come == "non_trovata":
-            return f"Non trovo «{comando['a']}» su WhatsApp, quindi non ho mandato niente. Come si chiama lì?"
-        if come == "accesso":
-            return ("Non l'ho mandato: WhatsApp sul PC chiede l'accesso. Inquadra il codice QR col telefono (WhatsApp › Dispositivi "
-                    "collegati), poi riscrivimi.")
-        return "Va bene, non tocco niente." if t.startswith("L'utente NON ha dato") else in_uso(t) or None
+            return messaggi_lingue.dice(lingua, "mandato" if e.get("visto") else "non_visto", e["a"])
+        if come in ("rifiutato", "quale", "non_trovata", "accesso"):
+            return messaggi_lingue.dice(lingua, come, comando["a"], e.get("quali") or ())
+        if t.startswith("L'utente NON ha dato"):
+            return messaggi_lingue.dice(lingua, "niente")
+        return (in_uso(t) if lingua == "it" else "") or None
     return None

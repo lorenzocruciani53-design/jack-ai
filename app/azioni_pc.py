@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from . import citazioni, requisiti
+from . import citazioni, messaggi_lingue, requisiti
 
 # ------------------------------------------------------------------ cosa chiede l'utente
 
@@ -108,7 +108,7 @@ def chiede(messaggio, prima: str = "") -> frozenset:
     trovate = frozenset(f for f, r in _CHIEDE_RE.items() if r.search(testo)) | ({"regola"} if _LIVELLO_A.match(testo) else set())
     if not trovate and prima and _SI.match(testo):
         return chiede(prima)
-    return trovate
+    return trovate or frozenset({"manda"} if messaggi_lingue.vuole_mandare(testo) else ())
 
 
 # ------------------------------------------------------------------ chiede se e' gia' fatto
@@ -681,6 +681,8 @@ _VELOCE_MESSAGGIO = re.compile(
 _NON_ALLA_LETTERA = re.compile(r"(?i)^(?:di(?:gli|lle|'|)\s|che\s|di\s+\w+(?:re|rmi|rlo|rla)\b|chiedi(?:gli|le)?\b|saluta|ringrazia|avvisa|se\s+pu|un\s+messaggio|una\s+"
                                r"(?:frase|risposta|scusa)|qualcosa|auguri\s+di|gli\s+auguri)")
 _ALTRO_CANALE = re.compile(r"(?i)\b(?:mail|e-?mail|telegram|sms|messenger|instagram|teams|outlook|gmail|slack|discord|linkedin)\b")
+# «Scrivi a Mamma domani: auguri», «… alle 10:30 che arrivo», «manda a Marco https://…»: una chat «Mamma domani», «Mamma alle 10» o «Marco https» non c'e' (25/12/2026). Ci pensa il modello.
+_NON_NEL_NOME = re.compile(r"(?i)\b(?:domani|dopodomani|stasera|stamattina|oggi|adesso|ora|subito|pi[uù]\s+tardi|alle|verso\s+le|quando|appena|https?)\b")
 
 
 _NOMI_NOTI = APRIBILI | {"opera", "brave", "browser", "photoshop", "acrobat", "obs", "terminale", "vs code", "visual studio code", "foto",
@@ -701,11 +703,17 @@ def _valore(n: str) -> int:
     return {"zero": 0, "meta": 50, "massimo": 100, "minimo": 0}.get(n) if not n.isdigit() else int(n)
 
 
-def veloce(messaggio) -> dict | None:
+def veloce(messaggio, lingua_app: str = "") -> dict | None:
     """Un comando semplice e chiaro («chiudi WhatsApp», «volume al 30», «scrivi a Mamma: arrivo»), da fare subito senza passare
-    dal modello; None se c'e' anche solo un dubbio: allora ci pensa il modello come sempre."""
+    dal modello; None se c'e' anche solo un dubbio: allora ci pensa il modello come sempre. Un messaggio da mandare si capisce anche
+    in altre lingue (messaggi_lingue), e allora c'e' anche «lingua»."""
     if not isinstance(messaggio, str):
         return None
+    if lingua_app in ("es", "pt"):   # «manda a Marta: …» si scrive come in italiano, e «manda a foto: …» in portoghese non e' una persona
+        if altrove := messaggi_lingue.comando(messaggio, lingua_app):
+            return altrove
+        if re.match(r"(?i)\W{0,3}manda", messaggio):
+            return None
     t = " ".join(messaggio.replace("’", "'").split())
     m = _VELOCE_MESSAGGIO.match(messaggio.replace("’", "'").strip()) if len(messaggio) < 1700 else None
     if m and not _ALTRO_CANALE.search(messaggio[:m.start("testo")]):
@@ -717,9 +725,11 @@ def veloce(messaggio) -> dict | None:
         gruppo = bool(re.match(r"(?i)^(?:il\s+)?gruppo\s+", a))
         a = re.sub(r"(?i)^(?:(?:il|la|lo)\s+)?(?:gruppo|contatto|chat(?:\s+di)?)\s+", "", a).strip()
         if a and testo and len(a.split()) <= 4 and not _NON_ALLA_LETTERA.match(testo) and not re.search(
-                r"(?i)\b(?:mi[oa]|tu[oa]|su[oa]|tutti|chi|quell[oaie]|questo|mano|macchina|voce|parte|e|o)\b", a):
+                r"(?i)\b(?:mi[oa]|tu[oa]|su[oa]|tutti|chi|quell[oaie]|questo|mano|macchina|voce|parte|e|o)\b", a) and not _NON_NEL_NOME.search(a):
             return {"fa": "messaggio", "a": a, "testo": testo, "gruppo": gruppo, "pc": ""}
         return None
+    if altrove := messaggi_lingue.comando(messaggio, lingua_app):
+        return altrove
     if not t or len(t) > 110:
         return None
     pc = lambda m: re.sub(r"\s+", "", (m.groupdict().get("pc") or "")).upper() if re.search(r"\d", m.groupdict().get("pc") or "") else ""  # noqa: E731

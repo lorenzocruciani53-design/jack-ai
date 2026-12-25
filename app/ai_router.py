@@ -73,6 +73,7 @@ from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha det
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
+from . import messaggi_lingue  # «text Mum: I'm running late»: un messaggio da mandare chiesto in un'altra lingua, e le frasi per dire com'e' andata
 from . import tappe  # un lavoro lungo sul computer, una tappa alla volta: niente si perde per strada, e «continua» riparte da li'
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
@@ -2541,17 +2542,22 @@ async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: 
     """Un comando semplice sul PC («chiudi WhatsApp», «volume al 30», «scrivi a Mamma: arrivo»; azioni_pc.veloce) fatto subito,
     senza modello: niente attese, e la risposta la scrive il codice guardando com'e' andata (22/12/2026). Ritorna la risposta
     pronta, oppure None e quello che si e' gia' provato, da dire al modello. Permessi, conferme e ricevute sono quelli di
-    sempre. Solo in italiano: nelle altre lingue ci pensa il modello."""
-    comando = azioni_pc.veloce(chiesto)
-    if (not comando or modo == "piano" or prefs.get("lingua") not in (None, "", "it")
-            or prefs.get("lingua_app") not in (None, "", "it")):
+    sempre. In italiano; i messaggi da mandare anche nelle lingue di messaggi_lingue. Nelle altre ci pensa il modello."""
+    comando = azioni_pc.veloce(chiesto, prefs.get("lingua_app") or "")
+    if not comando or modo == "piano":
         return None, ""
-    if vocale and (comando["fa"] == "messaggio" or modo not in ("auto", "ignora")):
+    messaggio = comando["fa"] == "messaggio"
+    lingua = prefs.get("lingua") or comando.get("lingua") or "it"   # quella che ha scelto per le risposte, o quella in cui scrive
+    if lingua not in messaggi_lingue.FRASI if messaggio else any(prefs.get(k) not in (None, "", "it") for k in ("lingua", "lingua_app")):
+        return None, ""
+    if vocale and (messaggio or modo not in ("auto", "ignora")):
         return None, ""  # a voce la scheda da confermare non si vede: Jack resterebbe ad aspettare un tocco
+    comando["lingua"] = lingua
     stato = {"messages": [], "media": [], "username": username, "conv_id": conv_id, "chi": chi, "user_message": chiesto, "prefs": prefs,
              "luogo_pc": luogo_pc, "modo": modo, "pc_utente": await asyncio.to_thread(_pc_dell_utente, username),
              "nomi_attivi": _NOMI_PC_TUTTI, "quaderno": ragionamento.Quaderno(chiesto), "vocale": vocale,
-             "chieste": cose_chieste(chiesto), "chieste_pc": chieste_pc or azioni_pc.chiede(chiesto)}
+             "chieste": cose_chieste(chiesto) or frozenset({_MESSAGGI} if messaggio else ()), "chieste_pc": chieste_pc or azioni_pc.chiede(chiesto) or frozenset({"manda"} if messaggio else ()),
+             "lingua_detta": lingua}
     pc = _pc_scelto(stato, comando.get("pc"))
     if isinstance(pc, str):  # spento, in pausa, quale dei due: lo spiega il modello
         return None, ""
@@ -5628,7 +5634,9 @@ def _omonimi(stato: dict, finestra: str, invio: dict) -> str:
 
 
 _CON_CONDIZIONI = re.compile(r"(?i)\b(?:se|solo se|a meno che|tranne|altrimenti|senn[oò]|prima (?:controlla|guarda|verifica|leggi)|"
-                             r"account|profilo|di lavoro|del lavoro|personale)\b")
+                             r"account|profilo|di lavoro|del lavoro|personale|"
+                             r"if|unless|otherwise|first (?:check|look|read)|profile|(?:work|business|personal) (?:number|phone|chat)|s[oó]lo si|a menos que|salvo que|excepto|cuenta|perfil|primero (?:mira|lee|comprueba)|"
+                             r"seulement si|à moins que|sauf|sinon|compte|profil|d'abord (?:regarde|lis|vérifie)|wenn|falls|außer|sonst|konto|zuerst|só se|exceto|caso contr[aá]rio|primeiro (?:vê|lê|olha))\b")
 
 
 async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
@@ -5792,7 +5800,8 @@ def _sezione_per_chat(stato: dict, cliccato: str) -> str:
 _PARLA_DEL_PC = re.compile(
     r"(?i)whatsapp|telegram|\bchrome\b|\bedge\b|browser|youtube|spotify|\bschermo\b|desktop|finestr|\bpaint\b|disegn|\bmouse\b|"
     r"tastiera|clicc|gmail|outlook|\bposta\b|\be?-?mail\b|messagg|rispost|rispond|notific|\bsit[oi]\b|instagram|facebook|"
-    r"\bpc\s?\d*\b|computer|calcolatrice|blocco note|\bword\b|\bexcel\b|impostazion")
+    r"\bpc\s?\d*\b|computer|calcolatrice|blocco note|\bword\b|\bexcel\b|impostazion|"
+    r"\bmessages?\b|\brepl(?:y|ied)\b|\bmensajes?\b|\bcontesta(?:do)?\b|\brespond(?:e|ed|eu|ido)\b|\brépond(?:s|u)\b|\bnachricht(?:en)?\b|\b(?:geantwortet|antworte)\b|\bmensage(?:m|ns)\b")
 
 
 def _schermo_sottinteso(stato: dict, modo: str) -> bool:

@@ -55,7 +55,8 @@ _FAMIGLIE = (
     (SITI, re.compile(rf"{_INDIRIZZO.pattern[4:]}|\b(?:sit[oi]|online|internet|web|carrello|prenot\w*|compra\w*|acquist\w*|vol[oi]|tren[oi]|hotel|albergh?i?|ristorant\w*|biglietti?|offert[ae]|prezz[oi]|recension\w*|"
                       rf"cerca|cercami|trova|trovami|confronta|notizi[ae]|ricett[ae]|abitanti|orar[io]+|website|search|book|buy|flight|news|busca|reserva|cherche|réserve|suche|buche)\b|{_SITI}", _I)),
     (("pc_disegna_foto", "pc_disegna_testo", "pc_salva_disegni"), re.compile(r"disegn|dipin|ritra|schizz|\bpaint\b|ricopi|\bdraw|\bpaint|dibuj|dessin|zeichn|desenh", _I)),
-    (("pc_messaggio",), re.compile(r"whatsapp|messagg|\bscriv\w* a\b|\bmand[aoi]\w*|\binvia\w*|rispond|\bdigli|\bdille|\bdi'? a\b|avvis[ao]|inoltr|\bmessage|\btext (?:him|her|my)|\bsend\b|mensaje|nachricht|mensagem", _I)),
+    (("pc_messaggio",), re.compile(r"whatsapp|messagg|\bscriv\w* a\b|\bmand[aoi]\w*|\binvia\w*|rispond|\bdigli|\bdille|\bdi'? a\b|avvis[ao]|inoltr|\bmessage|\btext (?:him|her|my)|\bsend\b|mensaje|nachricht|mensagem|"
+                                 r"^\W*(?:(?:jack|please|can you|could you)\W+){0,3}text \w|\brepl(?:y|ied)\b|\bescr[ií]b\w* al?\b|\bécri\w* (?:à|au)\b|\bschreib\w*|\bescrev\w* (?:à|ao?|para)\b|\bresp[oó]nde|\brépond|\bantwort", _I)),
     (("pc_foto_schermo",), re.compile(r"foto (?:dello|allo|del mio) schermo|schermat|screenshot|fammi vedere|fammel[oa] vedere|mostra(?:mi|mel[oa])|mandamel|com['’]?è venut|show me|enséñame|montre|zeig", _I)),
     (("pc_finestra_leggi", "pc_finestra_usa"), re.compile(r"senza (?:muovere |toccare |usare )?(?:il )?mouse|mentre (?:io )?(?:lavoro|uso|scrivo|gioco)|in sottofondo|senza disturb|in background|while i", _I)),
     (("pc_accendi", "pc_accedi"), re.compile(r"\baccend|\bsblocc|\baccedi|\bpin\b|\bspento|\bwake|turn on|unlock", _I)),
@@ -189,7 +190,8 @@ _VIA = ("Rispondi a domande,", "RICERCA SUL WEB", "CONTI, ORA, METEO", "FINANZA"
 _CODE_SUL_PC, _I_PC = ("JACK CODE SUL PC.", "JACK CODE. Questa chat"), "I PC DELL'UTENTE"
 _DEI_MESSAGGI = ("- scorciatoie: una mail", "- il destinatario deve essere", "- per aprire una chat o un gruppo", "- per dire cosa ha scritto qualcuno", "- per mandare una mail, un post")
 _MESSAGGI = re.compile(r"whatsapp|telegram|messagg|\bmail\b|e-mail|\bposta\b|gmail|outlook|\bchat\b|\bgrupp|\bscriv\w* a\b|\bmand[aoi]\w*|\binvi|inoltr|rispo(?:nd|st)|\bdigli|\bdille|avvis[ao]|instagram|"
-                       r"facebook|linkedin|contatt|\bsms\b|\bsend\b|message|mensaj|nachricht|mensagem", _I)
+                       r"facebook|linkedin|contatt|\bsms\b|\bsend\b|message|mensaj|nachricht|mensagem|"
+                       r"\btext(?:ed)? (?:me|him|her|my|mum|mom|dad)\b|\brepl(?:y|ied)\b|\bescri[bt]\w*|\bm'(?:a|ont) écrit|\bécri\w* (?:à|au)\b|répond|\bschreib\w*|geschrieben|antwort|\bescrev\w*|\brespond", _I)
 
 
 _DENTRO_IL_PROGRAMMA = ("- Se nomina un programma (blocco note, calcolatrice, Excel...) il lavoro si fa DENTRO quel programma, e si salva da li', dove dice lui: non fare tu un file al suo posto.\n")
