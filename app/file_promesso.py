@@ -61,7 +61,7 @@ def ne_parla_e_basta(chiesto, risposta) -> bool:
     if not formato_chiesto(chiesto) or not isinstance(risposta, str):
         return False
     # «L'offerta è di 420 euro al mese», e basta: niente file e niente domande. Se invece gli chiede un dato che manca, si aspetta la sua risposta.
-    return bool(_NE_PARLA.search(risposta)) or (bool(_DICE_FATTO.search(risposta)) or "?" not in risposta and not _NON_PUO.search(risposta)) and dal_testo(chiesto, risposta) is None
+    return bool(_NE_PARLA.search(risposta)) or (bool(_DICE_FATTO.search(risposta)) or "?" not in risposta) and dal_testo(chiesto, risposta) is None
 
 
 def bugia(risposta) -> bool:

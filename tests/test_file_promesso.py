@@ -75,6 +75,13 @@ r = F.dal_testo("Guida di benvenuto per gli ospiti in PDF", CODICE)
 ver(r and "Arrivo dalle 14" in pdf(r[1]) and "Guida di benvenuto" in pdf(r[1]) and "crea_file" not in r[3] and "Buon lavoro" in r[3], "la chiamata scritta come codice diventa il file, e il codice sparisce", r and (pdf(r[1]), r[3]))
 r = F.dal_testo("Fammi in PDF un manuale di pulizia", "Non ho i turni: la scheda è vuota, quindi non metto le persone.\n\nEcco il testo completo del manuale, pronto per essere copiato:\n\nManuale di pulizia della cucina\n\nOgni giorno:\n\n" + "- Pulire i piani di lavoro con prodotti adatti e sciacquare bene\n" * 9)
 ver(r and "Non ho i turni" not in pdf(r[1]) and "Ecco il testo" not in pdf(r[1]) and "Manuale di pulizia" in pdf(r[1]) and "Ogni giorno" in pdf(r[1]), "quello che Jack dice prima non finisce nel PDF", r and pdf(r[1])[:200])
+from app import documenti  # noqa: E402
+x = "\n".join(p.text for p in docx.Document(io.BytesIO(documenti.crea("word", "Contratto", '[{"titolo": "Oggetto", "testo": "Tra Rossi e Verdolini.\\n\\n1. Prezzo: 7.200 €"}]')[1])).paragraphs)
+ver("Prezzo: 7.200 €" in x and "{" not in x and "\\n" not in x and "titolo" not in x, "le parti spedite come testo si aprono: niente codici nel contratto", x)
+b = documenti.crea("excel", "Conti", fogli='[{"nome": "Foglio 1", "righe": [["Voce", "Euro"], ["Filtri", 12.5]]}]')[1]
+ver(openpyxl.load_workbook(io.BytesIO(b)).active["B2"].value == 12.5, "anche i fogli di Excel")
+ver("[nome]" in "\n".join(p.text for p in docx.Document(io.BytesIO(documenti.crea("word", "x", "[nome] e [cognome]")[1])).paragraphs), "le parentesi quadre da riempire restano")
+ver(F.ne_parla_e_basta("Contratto di assistenza in PDF per Olmi", "Non posso creare il contratto in PDF perché manca il CAP del cliente."), "manca il CAP: il contratto si scrive lo stesso, col posto da riempire")
 PARLA = "Non ti scrivo io la lettera, ma ti preparo il documento Word.\n\n## Cosa fare\n\n1. Conferma che vuoi che generi il file Word.\n2. Scarica il file.\n\n" + "La scadenza è vicina, manda tutto per tempo. " * 15
 ver(F.ne_parla_e_basta("Lettera in Word ai clienti", PARLA) and not F.ne_parla_e_basta("Lettera in Word ai clienti", LETTERA) and not F.ne_parla_e_basta("Che lettera serve?", PARLA), "riconosce chi racconta il documento e non lo scrive")
 FINTO = "Ho preparato il manuale di pulizia in PDF. Puoi scaricarlo qui sotto.\n\nSe mi dici i nomi lo aggiorno."
