@@ -243,6 +243,31 @@ ver((DOC / "Gita" / "da richiamare.txt").exists() and not (DOC / "Gita" / "richi
 r = usa(s, "pc_file_cambia", azione="scrivi", file=["Documenti/Gita/altro.txt"], testo="un altro foglietto di appunti")
 ver((DOC / "Gita" / "altro.txt").exists() and "Leoni" in (DOC / "Gita" / "da richiamare.txt").read_text("utf-8"), "un secondo file non prende il posto del primo", (r, os.listdir(DOC / "Gita")))
 
+# «gia'» che parla d'altro non ferma niente: «segna che Rosa ha gia' pagato, gli altri lasciali cosi'» non metteva il segno (revisione del 25/12/2026)
+from app import lascia_scritte  # noqa: E402
+
+RESTANO = ["Dove nell'elenco c'è già scritto qualcosa non toccare, l'ho controllato io a voce.", "Riporta i telefoni nell'elenco. Dove c'è già scritto qualcosa non toccare.", "Compila la colonna Telefono; quelli già scritti lasciali così.", "Riempi le allergie, chi ha già un'allergia segnata lascialo com'è",
+      "Compila gli arrivi senza toccare le caselle già piene", "Completa la rubrica: non toccare quello che c'è già", "Metti i telefoni che mancano, solo le caselle vuote", "Compila tutto senza sovrascrivere", "Fill in the phones. If there is already something there, leave it.", "Fill the column but don't change the cells that already have a value",
+      "Complete the list, only the empty cells", "Trag die Nummern ein, und wo schon etwas steht, nicht ändern.", "Remplis les numéros. S'il y a déjà quelque chose, ne touche pas.", "Rellena los teléfonos; donde ya hay algo escrito no toques nada.", "Preenche os telefones, onde já tem algo escrito não mexa.",
+      "Dove ci sono già dei numeri lascia stare", "Nelle righe già compilate non cambiare niente", "Aggiungi i telefoni, salta le righe già compilate"]
+CAMBIANO = ["In quote.xlsx, nei Documenti, segna che Rosa ha già pagato, gli altri lasciali così.", "Aggiorna in rubrica.xlsx, nei Documenti, i telefoni già scritti con quelli nuovi, lascia stare le note: Rosa 340 999, Bruno 340 888.", "Aggiorna i telefoni già scritti, gli altri lasciali vuoti",
+      "In elenco gita.xlsx correggi il telefono di Carlotta Bini: è già scritto ma è sbagliato, metti 333 5550399", "Segna in quote.xlsx che Rosa ha già pagato", "Segna che Bruno è già arrivato e lascia stare gli altri", "Compila la colonna Arrivati", "Aggiorna i prezzi senza sovrascrivere il file originale: fanne una copia",
+      "Mark that Rosa has already paid, leave the others as they are", "Non lasciare vuote le caselle: dove manca metti zero", "Lascia stare le note, e aggiungi il telefono a chi ha già il nome", "Rosa ha già il telefono nuovo: 340 999. Cambialo.", "Ho già scritto a Marta, lascia perdere", "", "già", "non toccare niente",
+      "Rosa hat schon bezahlt, die anderen lass so", "Rosa a déjà payé, laisse les autres", "Rosa ya pagó, deja a los demás igual"]
+for t in RESTANO:
+    ver(lascia_scritte.resta_com_e(t), f"quelle scritte restano: «{t[:70]}»")
+for t in CAMBIANO:
+    ver(not lascia_scritte.resta_com_e(t), f"si puo' cambiare: «{t[:70]}»")
+QUOTE = "Foglio «Sheet»: 3 righe, colonne A = Nome, B = Quota, C = Pagato"
+for detta, vuole in (("In quote.xlsx segna che Rosa ha già pagato, gli altri lasciali così", None), ("In quote.xlsx segna chi ha pagato; dove c'è già scritto non toccare", True)):
+    for come in ({}, {"solo_vuote": False}, {"solo_vuote": "false"}):
+        a = P.per_il_pc({"file": ["quote.xlsx"], "che": "compila", "righe": [{"Nome": "Rosa", "Pagato": "sì"}], **come}, (), detta)
+        ver(bool(a.get("solo_vuote")) is bool(vuole), f"«{detta[:60]}» con {come}", a)
+ROBA = DOC / "quote casa.xlsx"
+crea(ROBA, [["Nome", "Quota", "Pagato"], ["Rosa", 20, "no"], ["Bruno", 20, "no"]])
+r = usa(stato("In quote casa.xlsx, nei Documenti, segna che Rosa ha già pagato, gli altri lasciali così"), file="Documenti/quote casa.xlsx", che="compila", righe=[{"Nome": "Rosa", "Pagato": "sì"}])
+ver([x[2] for x in griglia(ROBA)[1:]] == ["sì", "no"], "il segno si mette, e solo a lei", (r, griglia(ROBA)))
+
 # un Jack di prima, un file che non e' un Excel
 r = usa(stato("Ordina listino.xlsx per prezzo", "18"), file="Desktop/listino.xlsx", che="ordina", colonna="Prezzo")
 ver(r.startswith("Errore: Jack su PC1 e' una versione vecchia"), "un Jack di prima non lo sa fare: si dice", r)

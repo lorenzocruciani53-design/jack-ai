@@ -221,7 +221,7 @@ def trova(via: list[str]) -> dict | None:
     if not pc_pagina.con_nome(rimaste, via[0], anche_dentro=False):
         return None
     for i, pezzo in enumerate(via):
-        livello = [{"n": r["v"]["via"][i], "v": r["v"]} for r in rimaste if len(r["v"]["via"]) > i]
+        livello = [{"n": r["v"]["via"][i], "v": r["v"], "t": "voce di menu"} for r in rimaste if len(r["v"]["via"]) > i]
         rimaste = pc_pagina.con_nome(livello, pezzo)
         if not rimaste:
             raise Errore(f"Nel menu «{' > '.join(via[:i])}» non c'e' «{pezzo[:60]}». Ci sono: "

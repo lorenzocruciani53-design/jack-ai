@@ -335,7 +335,7 @@ def di_tutti(cartella) -> bool:
 
 def tutti_insieme(testo: str) -> str:
     """Sotto l'elenco di una cartella con pochi documenti, la chiamata che li legge tutti: uno per volta erano nove domande, e a meta' si fermava (25/12/2026)."""
-    dove, nomi_ = re.match(r"([^\n]+?) \([^\n]*\): ", testo), re.findall(r"(?m)^- ([^\n]+?) — ", testo)
+    dove, nomi_ = re.match(r"([^\n]{1,400}?) \([^\n]{0,200}\): ", testo), re.findall(r"(?m)^- ([^\n]+?) — ", testo)
     quanti = sum(1 for n in nomi_ if _nome_di_file(n))
     if not dove or _DI_TUTTI.fullmatch(dove[1]) or not 2 <= quanti <= 12:
         return ""

@@ -126,7 +126,7 @@ _NEGATO = re.compile(r"\b(?:non|senza|don['’]?t|do not|never|nicht|no)\s+(?:(?
 _COME_SI_FA = re.compile(r"\b(?:come (?:si fa|faccio|posso|potrei|devo fare)|che succede se|cosa succede se|how (?:do|can|would) i|what happens if)\b", _I)   # vuole sapere come, non che lo faccia Jack
 _SOLO_QUELLA = re.compile(r"\b(cambia(?:mi)?|modifica|correggi|sostituisci|rimpiazza|metti|change|replace)\s+(?:solo|soltanto|solamente|unicamente|only|just)\b", _I)   # «cambia solo Rossi in Russo»: solo quella parola, dappertutto
 _TRA_VIRGOLETTE = re.compile(r"«[^»\n]{0,200}»|\"[^\"\n]{0,200}\"|“[^”\n]{0,200}”|„[^“\n]{0,200}“")
-_PRIMA_DEL_LIMITE = re.compile(r"(?i)\s+(?:tranne|eccetto|salvo|fuorch[eé]|esclus[oaie]|solo|soltanto|solamente|a parte|except|only|au[ßs]er|nur|sauf|seulement|excepto|s[oó]lo|exceto|somente|apenas|(?:la |l['’])(?:prima|seconda|terza|ultima) volta|nella|nel|nell|in)\b.*$")
+_PRIMA_DEL_LIMITE = re.compile(r"(?i)(?<!\s)\s{1,4}+(?:tranne|eccetto|salvo|fuorch[eé]|esclus[oaie]|solo|soltanto|solamente|a parte|except|only|au[ßs]er|nur|sauf|seulement|excepto|s[oó]lo|exceto|somente|apenas|(?:la |l['’])(?:prima|seconda|terza|ultima) volta|nella|nel|nell|in)\b.*$")
 _ANCHE = re.compile(r"^\s{0,3}(?:,\s{0,3}(?:e|ed|and)?|(?:e|ed|and|und|et|y|poi)\b)\s{0,3}(?:poi\s{1,3}|anche\s{1,3}|then\s{1,3}|also\s{1,3}|cambia\s{1,3}|sostituisci\s{1,3}|change\s{1,3}|replace\s{1,3})?(?!(?:salv|spost|mett|copi|stamp|mand|invi|crea|chiud|apr|fa[imt]|tog|lasci|aggiung|save|print|send|"
                     r"close|open|move|copy|make|put|keep|leave|convert|trasform|traduc)\w*\s)" + _LA_PAROLA + _detto("x") + r"\s{1,3}(?:in|con|to|into|with|durch|zu|en|par|por|para|em)\s{1,3}" + _detto("y") + _STOP, _I)
 _ANCHE_AL_POSTO = re.compile(r"^\s{0,3}(?:,\s{0,3}(?:e|ed|and)?|(?:e|ed|and|und|et|y|poi)\b)\s{0,3}(?:poi\s{1,3}|anche\s{1,3}|then\s{1,3}|also\s{1,3}|metti\s{1,3}|put\s{1,3})?" + _LA_PAROLA + _detto("y") + r"\s{1,3}(?:al posto di|invece di|instead of|in place of|statt|[àa] la place de|au lieu de|en lugar de|"
@@ -270,7 +270,7 @@ def _dove_i_gruppi(testo: str) -> re.Match | None:
     return _UNA_PER.search(testo) or _DIVIDI.search(testo)
 
 
-_POI = re.compile(r"[.;!?]\s+|,?\s+(?:e(?:d)?\s+)?(?:poi|dopo|quindi|infine|inoltre|anche|then|after that|also|danach|dann|auch|puis|ensuite|aussi|luego|despu[ée]s|tambi[ée]n|depois|tamb[ée]m)\s+(?:anche\s+)?|,?\s+(?:ed?|and|und|et|y)\s+"
+_POI = re.compile(r"[.;!?]\s{1,4}|,?(?<!\s)\s{1,4}+(?:e(?:d)?\s+)?(?:poi|dopo|quindi|infine|inoltre|anche|then|after that|also|danach|dann|auch|puis|ensuite|aussi|luego|despu[ée]s|tambi[ée]n|depois|tamb[ée]m)\s+(?:anche\s+)?|,?(?<!\s)\s{1,4}+(?:ed?|and|und|et|y)\s+"
                   r"(?=(?:copi|spost|mett|butt|cestin|elimin|cancell|togli|rinomin|stamp|comprim|salv|copy|move|put|delet|remov|renam|print|zip|save|kopier|verschieb|l[öo]sch|supprim|d[ée]plac|muev|borr|apag)\w*)", _I)
 _COME_SI_DICE = (("jpg jpeg png heic heif gif webp bmp tif tiff raw cr2 nef dng", _FOTO), ("mp4 mov avi mkv m4v wmv 3gp webm", _VIDEO), ("mp3 wav flac m4a aac ogg wma", _MUSICA), ("pdf", "pdf"),
                  ("doc docx odt rtf", r"word|documenti|documents?|dokumente|documentos|lettere"), ("xls xlsx ods csv", r"excel|fogli\w*|tabelle|spreadsheets?"), ("ppt pptx odp", r"powerpoint|presentazion\w+|presentations?"),

@@ -15,7 +15,7 @@ import threading
 import time
 from collections import OrderedDict
 
-from . import mano, parole_pc
+from . import mano, parole_pc, pc_pagina
 from .strato import mac
 
 WINDOWS = os.name == "nt"
@@ -380,12 +380,16 @@ def _liscio(t) -> str:
     return " ".join(re.findall(r"[^\W_]+", str(t or "").lower()))
 
 
-def e_quella(nome, voluto) -> bool:
+def proprio_quella(nome, voluto) -> bool:
     """«Salva» e' quello che cerca chi vuole «salva»: le stesse parole, o la stessa cosa in un'altra lingua."""
     a, b = _liscio(nome), _liscio(voluto)
-    if not a or not b:
-        return False
-    return a == b or f" {b} " in f" {a} " or parole_pc.netto(nome) in parole_pc.altre_lingue(str(voluto))
+    return bool(a and b) and (a == b or parole_pc.netto(nome) in parole_pc.altre_lingue(str(voluto)))
+
+
+def e_quella(nome, voluto) -> bool:
+    """Lei, o una che ha dentro le stesse parole («Nuovo cliente» per chi vuole «cliente»): vale solo quando le icone si sono guardate tutte, perche' accanto a «Elimina tutto» c'e' «Elimina»."""
+    a, b = _liscio(nome), _liscio(voluto)
+    return proprio_quella(nome, voluto) or bool(a and b) and f" {b} " in f" {a} " and not pc_pagina.un_altra_azione(nome, voluto, "button")
 
 
 def _quasi(nome, voluto) -> bool:
@@ -471,7 +475,7 @@ def _giro(chi: str, quali: list[tuple[tuple, bool, int]], finestra: tuple, volut
             nome = str(voluto)[:1].upper() + str(voluto)[1:]
         _segna(chi, {"volte": volte, "w": z[2] - z[0], "h": z[3] - z[1], "f": f, "dove": (z[0] - finestra[0], z[1] - finestra[1]), "fin": (finestra[2] - finestra[0], finestra[3] - finestra[1]),
                      "n": nome, "a": altro, "img": img})
-        if voluto and e_quella(nome, voluto):
+        if voluto and proprio_quella(nome, voluto):
             return True
         mute = 0 if nome else mute + 1
         if mute >= MUTE and mute == len(fatte):
@@ -513,9 +517,9 @@ def scopri(voluto: str = "", dati: dict | None = None) -> tuple[bool, list[str]]
                     break
                 if _giro(chi, nuove[:MASSIMO], finestra, voluto, fine):
                     trovata = True
-                if trovata or not voluto or any(e_quella(n["n"], voluto) for n in _NOTE.get(chi) or []):
+                if trovata or not voluto or any(proprio_quella(n["n"], voluto) for n in _NOTE.get(chi) or []):
                     break
-            if trovata or voluto and any(e_quella(n["n"], voluto) for n in _NOTE.get(chi) or []):
+            if trovata or voluto and any(proprio_quella(n["n"], voluto) for n in _NOTE.get(chi) or []):
                 trovata = True
                 break
             if chi in _MUTI or not voluto and passo == "dette" and zone:   # chi ha detto le sue icone non ne ha altre disegnate
@@ -523,7 +527,7 @@ def scopri(voluto: str = "", dati: dict | None = None) -> tuple[bool, list[str]]
         _via_di_li(dati, finestra)
     except Exception as exc:  # noqa: BLE001 - schermo bloccato, niente foto: si va avanti senza
         print(f"[icone] giro interrotto: {type(exc).__name__}: {exc}")
-    return trovata, nomi(chi)
+    return trovata or bool(voluto) and any(e_quella(n["n"], voluto) for n in _NOTE.get(chi) or []), nomi(chi)
 
 
 def _da_vedere(base, dati: dict, finestra: tuple) -> list[tuple]:

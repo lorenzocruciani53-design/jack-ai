@@ -1053,15 +1053,36 @@ def corto(nome) -> str:
     return _CODA.sub("", intero) or intero
 
 
+# «Elimina» non e' «Elimina tutto», «Salva» non e' «Non salvare», «Stampa» non e' «Anteprima di stampa»: un nome piu' lungo, su un pulsante, puo' essere un'altra azione (25/12/2026).
+_SI_PREME = {"button", "splitbutton", "menuitem", "pulsante", "voce di menu", "voce", "link", "hyperlink"}
+_DISTRUGGE = re.compile(r"\b(?:elimin|cancell|rimuov|svuot|azzer|disdi|disiscriv|resett?|formatt|disinstall|delet|remov|clear|empty|eras|wip|discard|unsubscrib|uninstall|losch|entfern|leeren|zurucksetz|verwerf|supprim|effac|vider|"
+                        r"borr|vaci|desinstal|exclu|apag|limp|descart|esvazi)\w*")
+_ALTRO = re.compile(r"\b(?:tutt[oaie]|ogni|chiunque|all|every\w*|alles?|allen|jeden|tous|toutes?|tout|todos?|todas?|tudo|non|senza|not|don.?t|dont|without|never|nicht|ohne|kein\w*|pas|sans|sin|sem|nao|anteprima|preview|vorschau|apercu|vista previa|"
+                    r"annull\w*|disattiv\w*|sospend\w*|cancel\w*|undo|abort|disable|stop|abbrech\w*|ruckgangig|desactiv\w*|desativ\w*|anula\w*)\b")
+_SALVA = re.compile(r"(?:salva|save|speichern|enregistrer|guardar|salvar)")
+_CON_NOME = re.compile(r"\b(?:nome|copia|modello|as|copy|template|unter|kopie|sous|copie|como)\b")
+
+
+def un_altra_azione(nome, voluto, tipo="") -> bool:
+    """Il pulsante «nome» fa un'altra cosa (o molto di piu') di quello che si chiama «voluto». Si sceglie solo col suo nome intero."""
+    n, v, t = corto(nome), corto(voluto), str(tipo or "").lower()
+    if t not in _SI_PREME or n == v or not v:
+        return False
+    resto = " ".join(p for p in re.findall(r"[^\W_]+(?:['’][^\W_]+)?", n) if p not in set(re.findall(r"[^\W_]+(?:['’][^\W_]+)?", v)))
+    if t in ("link", "hyperlink") and not _DISTRUGGE.search(n):   # un link di solito porta a una pagina
+        return False
+    return bool(resto) and bool(_ALTRO.search(resto) or n.startswith("no ") and not v.startswith("no ") or _DISTRUGGE.search(n) or _SALVA.fullmatch(v) and _CON_NOME.search(resto))
+
+
 def con_nome(elementi: list[dict], voluto: str, anche_dentro: bool = True) -> list[dict]:
     """Quelli che si chiamano cosi': prima il nome uguale, poi uguale a meno di puntini, due punti e asterischi («Salva con nome…»,
-    «Email *»), poi quelli che cominciano cosi', e solo alla fine quelli che lo contengono («anche_dentro»)."""
+    «Email *»), poi quelli che cominciano cosi', e solo alla fine quelli che lo contengono («anche_dentro»), se non sono un'altra azione."""
     voluto, breve, nomi = piano(voluto), corto(voluto), [(piano(e.get("n")), e) for e in elementi]
     prove = [lambda n: n == voluto, lambda n: corto(n) == breve]
     if len(breve) >= 3:
         prove += [lambda n: n.startswith(breve), lambda n: breve in n][:2 if anche_dentro else 0]
-    for prova in prove if voluto else ():
-        trovati = [e for n, e in nomi if prova(n)]
+    for i, prova in enumerate(prove if voluto else ()):
+        trovati = [e for n, e in nomi if prova(n) and (i < 2 or not un_altra_azione(e.get("n"), voluto, e.get("t")))]
         if trovati:
             return trovati
     return []

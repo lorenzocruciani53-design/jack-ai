@@ -165,13 +165,27 @@ _DI_FABBRICA = re.compile(r"(?:Q[A-Z][a-z]\w*|wx[A-Z]\w*|T[A-Z][a-z]\w*(?:Button
                           r"(?:command|cmd)[ _-]?\d+))")
 
 
+# Le marche di pulsanti piu' usate, e le parole di chi disegna le finestre: «barButtonItem4», «guna2Button4», «ID_FILE_SAVE», «tsbElimina» (revisione del 25/12/2026).
+_DI_CASA = re.compile(r"(?i)(?:btns?|buttons?|cmd|command|tool|tools|toolbar|tb|tsb|tsmi|tsddb|sbtn|bbi|lnk|link|img|image|ico|icon|pic|picture|pb|rb|chk|check|cb|cbx|radio|txt|text|lbl|label|frm|form|uc|ctl|ctrl|control|user|part|item|items|bar|strip|split|drop|down|dropdown|nav|menu|mnu|"
+                      r"group|box|panel|pnl|pane|page|tab|grid|list|combo|edit|widget|container|element|div|span|push|speed|bit|toggle|simple|standard|default|base|custom|my|round|rounded|circular|circle|flat|large|small|big|ex|adv|x|ui|wx|gtk|qt|afx|mfc|vcl|"
+                      r"rad|ultra|krypton|guna|gunaui|material|metro|bunifu|siticone|xam|dx|dev|sf|c|janus|fluent|ribbon|poison|cyber|elegant|telerik|infragistics|syncfusion|component|comp|mat|react|mui|ant|el|ember|sc|id|idc|idm|idr|idb|\d+)")
+
+
+def _di_fabbrica(nome: str) -> bool:
+    """Tolte le parole di chi disegna le finestre e i numeri non resta niente: «krypton Button 4»."""
+    parole = re.findall(r"[^\W\d_]+|\d+", re.sub(r"(?<=[a-z\d])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", nome))
+    return bool(parole) and all(_DI_CASA.fullmatch(p) for p in parole) and (any(p.isdigit() for p in parole) or "menu" not in nome.lower())   # «menuButton» dice che cos'e', «menuButton3» no
+
+
 def _nome_nascosto(aiuto, codice) -> str:
     """Un pulsante fatto solo di un'icona: come lo chiama la spiegazione che compare col mouse, o il programma («btnSalvaTutto»)."""
     if str(aiuto or "").strip():
         return " ".join(str(aiuto).split())[:80]
-    if _DI_FABBRICA.fullmatch(str(codice or "").rsplit(".", 1)[-1].strip()):
+    codice = str(codice or "").rsplit(".", 1)[-1].strip()
+    if _DI_FABBRICA.fullmatch(codice) or _di_fabbrica(codice):
         return ""
-    nome = re.sub(r"(?i)^(btn|button|cmd|tool|img|ico|icon)_?(?=[A-Z_])|_?(btn|button|icon|btn\d+)$", "", str(codice or "").rsplit(".", 1)[-1])
+    codice = re.sub(r"^(?:ctl\d+|IDC?|ID[MRB]|PART)_(?=\w)", "", codice)
+    nome = re.sub(r"(?i)^(btn|button|cmd|tool|img|ico|icon|tsb|tsmi|tsddb|sbtn|bbi|lnk|pb|pic|mnu)(?:_|(?-i:(?=[A-Z])))|_?(btn|button|icon)\d*$", "", codice)
     nome = " ".join(re.sub(r"(?<=[a-z])(?=[A-Z])|[_\-]+", " ", nome).split())
     return nome[:60] if len(re.findall(r"[^\W\d_]", nome)) >= 3 and not re.search(r"\d{3}", nome) else ""
 
@@ -1384,7 +1398,7 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
         # Numero sbagliato (o le coordinate al posto del numero) ma nome chiaro: si usa l'unico con quel nome.
         uguali = [e for e in ultimi if nome and piano(e["n"])[:80] == nome] or [e for e in ultimi if tabelle.si_chiama(e, nome)]
         if not uguali and len(nome) >= 3:
-            uguali = [e for e in ultimi if piano(e["n"]).lower().startswith(nome.lower())]
+            uguali = [e for e in ultimi if piano(e["n"]).lower().startswith(nome.lower()) and not pc_pagina.un_altra_azione(e["n"], nome, e["t"])]
         scelto = uguali[0] if len(uguali) == 1 else None
     letto = dati
     if scelto:

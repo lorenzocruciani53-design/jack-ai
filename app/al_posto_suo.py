@@ -16,7 +16,7 @@ import random
 import re
 import string
 
-from . import azioni_pc, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, pc_pagina, pronti_fogli, quello_giusto
+from . import azioni_pc, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, pc_pagina, pronti_fogli, quello_giusto, voci_che_mostrano
 from .quale_riga import liscio
 
 MASSIMO = 6   # passi fatti dall'app in una richiesta (o in una tappa)
@@ -104,7 +104,8 @@ def dove_guardare(stato: dict, chiesto=None) -> tuple[str, dict] | None:
     chiesto = str(chiesto if chiesto is not None else estranei.chiesto(stato))
     radici, da_mettere = _radici(chiesto), bool(_METTERCI.search(chiesto))
     posti = _posti(stato)
-    vedono = [p for p in posti if not _FA_QUALCOSA.match(p[2].strip())]
+    # Una scheda fa vedere e basta; una voce di menu solo se lo dice il nome («Azzera tutti i contatori» no); un link di un sito se non dice di fare qualcosa.
+    vedono = [p for p in posti if not _FA_QUALCOSA.match(p[2].strip()) and (voci_che_mostrano.mostra(p[2], p[3], chiesto) if p[3] else p[0] == "pc_clicca_elemento" or voci_che_mostrano.innocuo(p[2]))]
     punti = lambda p: len(_radici(p[2]) & radici) + len(_radici(p[3]) & radici) / 10  # noqa: E731
     if vedono and punti(migliore := max(vedono, key=punti)) >= 1:
         return migliore[:2]

@@ -329,6 +329,31 @@ ver(A.mai_scritti(s, "Non ho ancora inserito 1284 e 873: il programma non rispon
 s = {"letti_pc": ["Ora e' davanti «Ruote di Lago - Noleggio biciclette».\n1. riga: 7 | Elettrica | rossa | Fuori"]}
 ver("Ora e' davanti" not in non_trovato.era_li(s, BICI7, A_VUOTO), "la riga che cita e' una riga del programma, non una frase di Jack", non_trovato.era_li(s, BICI7, A_VUOTO)[:300])
 
+# ---- l'app apre da sola solo quello che fa vedere (25/12/2026): a «quanto ha consumato l'interno 4?» premeva «Azzera tutti i contatori»
+from app import voci_che_mostrano as VM  # noqa: E402
+
+SI_VEDE = [("Noleggi di oggi...", "Noleggi", ""), ("Prenotazioni", "Camere", "Quante prenotazioni ho?"), ("Registro", "Cassa", ""), ("Elenco clienti", "Clienti", ""), ("Fatture da inviare", "Fatture", ""), ("Abbonamenti scaduti", "Abbonamenti", ""), ("Movimenti di cassa", "Cassa", ""), ("Situazione cassa", "Cassa", ""),
+      ("Incasso di oggi", "Cassa", "Quanto incasso ho fatto oggi?"), ("Biciclette", "Noleggi", "Chi ha la bicicletta 7?"), ("Rientri previsti", "Noleggi", ""), ("Posti liberi", "Corsi", ""), ("View invoices", "Invoices", ""), ("Invoices to send", "Invoices", ""), ("Unpaid invoices", "Reports", "unpaid"),
+      ("Liste der Kunden", "Kunden", ""), ("Historial de ventas", "Ventas", ""), ("Letture", "Contatori", "Le letture di novembre"), ("Tutte le prenotazioni", "Prenotazioni", ""), ("Scadenze", "Abbonamenti", ""), ("Vedi scadenze...", "Abbonamenti", ""), ("Ordini da spedire", "Ordini", ""), ("L'elenco soci", "Soci", ""), ("Report vendite", "Vendite", "")]
+FA = [("Azzera tutti i contatori", "Contatori", "Quanto ha consumato? contatori"), ("Trasmetti fatture allo SDI", "Fatture", "Quali fatture sono da mandare?"), ("Rinnova tutti gli abbonamenti", "Abbonamenti", "Chi non ha pagato l'abbonamento?"), ("Termina noleggio", "Noleggi", "Quando finisce il noleggio?"),
+      ("Chiusura di cassa", "Cassa", "Quanto c'è in cassa?"), ("Sospendi chi non ha pagato", "Abbonamenti", "Chi non ha pagato?"), ("Void unpaid invoices", "Invoices", "How many unpaid invoices?"), ("Nuovo noleggio...", "Noleggi", ""), ("Riepilogo e azzeramento", "Cassa", ""), ("Fattura tutto", "Vendite", "Le fatture di oggi"),
+      ("Sincronizza", "Dati", ""), ("Contabilizza movimenti", "Cassa", "I movimenti di oggi"), ("Ritira bici", "Noleggi", "la bici 7"), ("Invia solleciti", "Fatture", ""), ("Archivia", "Fatture", ""), ("Approva ore", "Turni", "Le ore di Marta"), ("Storna", "Cassa", ""), ("Reset", "Cassa", ""), ("Alle Rechnungen löschen", "Rechnungen", ""),
+      ("Relancer les clients", "Clients", ""), ("Close day", "Till", ""), ("Send all invoices", "Invoices", "invoices"), ("Pulizia dati", "Dati", ""), ("Qualcosa", "Altro", ""), ("", "", ""), (None, None, None)]
+for v, m, c in SI_VEDE:
+    ver(VM.mostra(v, m, c), f"«{v}» fa vedere")
+for v, m, c in FA:
+    ver(not VM.mostra(v, m, c), f"«{v}» no: non la preme l'app")
+for v, si in (("Prezzi", True), ("Altaquota", True), ("Disdici l'abbonamento", False), ("Esci", False), ("Acquista ora", False), ("Vai al carrello", False), ("Le nostre camere", True), ("Elimina account", False), ("Unsubscribe", False), ("Prenota", False), ("Prenotazioni", True)):
+    ver(VM.innocuo(v) is si, f"il link «{v}» {'si apre' if si else 'no'}")
+for voci, chiesto, giusta in (("Nuovo contatore..., Azzera tutti i contatori", "Quanto ha consumato l'interno 4 a novembre? Guarda i contatori nel programma", ""), ("Nuovo contatore..., Azzera tutti i contatori, Letture di novembre...", "Quanto ha consumato l'interno 4 a novembre?", "Contatori > Letture di novembre..."),
+                              ("Azzera tutti i contatori, Elenco interni", "Quanto ha consumato l'interno 4?", "Contatori > Elenco interni")):
+    T = ("Adesso, finestra «Condominio» (usa questi numeri con pc_clicca_elemento):\n1. testo: 12 interni\n6. voce di menu: File\n7. voce di menu: Contatori\n"
+         f"Nei menu di questo programma, anche se adesso sono chiusi, ci sono (si scelgono con pc_clicca_elemento, solo «nome» con tutta la strada, per esempio «Contatori > Letture»):\n- File: Esci\n- Contatori: {voci}")
+    s = {"pc_id": "p", "chiesto": chiesto, "user_message": chiesto, "messages": [], "letti_pc": [T]}
+    V.segna(s, "p", "schermo_elementi", {}, {"ok": True, "testo": T})
+    chi = A.dove_guardare(s, chiesto)
+    ver((chi[1]["nome"] if chi else "") == giusta, f"«{chiesto}» con {voci}: {giusta or 'niente, lo decide l AI'}", chi)
+
 t0 = time.time()
 for lungo in ("pc_foglio {" * 9000, "a" * 60000, "«" * 30000, "nuovo " * 9000, "1284 " * 9000):
     A.pronte(lungo), A._FA_QUALCOSA.match(lungo), A._APERTO.search(lungo[:4000]), A.mai_scritti({"user_message": METTI, "chiesto": METTI, "letti_pc": [lungo] * 40}, "ho inserito " + lungo)

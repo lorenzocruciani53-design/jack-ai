@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import da_un_file
+from . import da_un_file, lascia_scritte
 from .quale_riga import liscio
 
 NOME = "pc_foglio"
@@ -51,8 +51,6 @@ _PER_OGNI = re.compile(r"\b(?:per|di|a|ad|accanto a|vicino a|for|to|of|next to) 
 _LA_COLONNA = re.compile(r"\b(?:colonn[ae]|columns?|spalte|columnas?|colunas?)\s+(?:delle?\s+|dei\s+|del\s+)?[«\"“']?(?P<che>[^\W\d_][^.;:,!?\n]{1,60})", _I)
 _GENERICO = re.compile(r"(?:tutt[eio]?|tutto quanto|prezz[oi]|cost[oi]|import[oi]|listino|foglio|file|\s|[ei]l|le|i|gli|di|del|in|mio|miei)+", _I)
 _PREZZI = re.compile(r"prezz|cost|import|euro|tariff|canon|quot|listin|valor|spes|pric|amount|preis|betrag|prix|montant|preci|pre[çc]o", _I)
-_NON_TOCCARE = re.compile(r"\bnon (?:toccar|modificar|cambiar|sovrascriv|cancellar)\w*|\b(?:gi[aà]|già) (?:scritt|compilat|mess|riempit)\w|\blasci\w* (?:com|cos[iì]|stare)|\bsolo (?:quell\w|le|i|dove|nelle|le caselle)\b[^.;\n]{0,30}\b(?:vuot|manc)|"
-                          r"\bdove manca|\bdon['’]?t (?:touch|change|overwrite)|\bonly (?:the )?(?:empty|missing|blank)", _I)
 _NUOVO = re.compile(r"\b(?:crea|fa(?:i|mmi|nne|mmene)?|prepara|genera|costruisci|voglio|vorrei|mi serve|make|create|build|prepare)\w*\s+(?:mi\s+)?(?:un|uno|una|un['’]|a|an|another|new)\s*(?:\w+\s+){0,3}?(?:fogli[oa]|excel|tabella|file|elenco|copia|sheet|"
                     r"spreadsheet|table|list|copy)\b", _I)
 
@@ -154,16 +152,6 @@ def _vero(v) -> bool:
     return v is True or str(v).strip().lower() in _SI
 
 
-# «Dove c'e' gia' scritto qualcosa non toccare»: la chiamata pronta diceva «solo_vuote», l'AI l'ha rifatta senza, e un'allergia alle noci e' diventata «nessuna» (25/12/2026). Lo mette il codice.
-_GIA = r"\b(?:gi[aà]|già|already|schon|bereits|d[ée]j[aà]|já)\b"
-_NON_SI_TOCCA = (r"(?:\bnon (?:l[oaie] |li |le |me l[oaie] |gliel[oaie] )?(?:tocc|cambi|modific|sovrascriv|cancell|riscriv|sostitu|scriv)\w*|(?<!non )\blasci\w*|\bsalta\w*|\b(?:don['’]?t|do not|never) (?:touch|change|overwrite|replace|modify|edit)|"
-                 r"\b(?:leave|skip|keep)\b|\bnicht (?:[aä]nder|[uü]berschreib|anfass|ersetz)\w*|\blass\w*|\bne (?:touche|change|modifie|remplace|l['’][ée]crase)\w*|\blaisse\w*|\bno (?:l[oa]s? )?(?:toques|cambies|modifiques|sobrescribas|reemplaces)|"
-                 r"\bdeja\w*|\bn[aã]o (?:toque|mexa|mude|altere|substitua|sobrescreva)|\bdeixe\w*)")
-_RESTA_COM_E = re.compile(rf"{_GIA}[^.;:!?\n]{{0,60}}{_NON_SI_TOCCA}|{_NON_SI_TOCCA}[^.;:!?\n]{{0,60}}{_GIA}|\b(?:non|senza) sovrascriver\w*|\bwithout overwriting|\bohne [^.;\n]{{0,30}}[uü]berschreiben|\bsans [ée]craser|\bsin sobrescribir|"
-                          r"\bsem sobrescrever|\bsol(?:o|tanto|amente) (?:(?:quell[eaio]|l[eao]|i|gli|dove|nelle|nei|alle|ai|a chi) )?(?:caselle |celle |righe |campi |posti )?(?:vuot|(?:ci |gli |le )?manc|bianc)|\bonly (?:the |fill )?(?:the )?(?:empty|blank|missing)|"
-                          r"\bnur (?:die )?leere|\bseulement les (?:cases |cellules )?vides|\bsol[oa]mente las (?:celdas |casillas )?vac[ií]as|\bsolo las (?:celdas |casillas )?vac[ií]as|\bs[oó] as (?:c[ée]lulas )?vazias", _I)
-
-
 def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     """Gli argomenti di pc_foglio come li vuole l'azione «foglio» del PC."""
     a = {k: v for k, v in argomenti.items() if k in DATI and v not in (None, [], {})}
@@ -184,7 +172,7 @@ def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     if a["che"] == "scrivi" and a.get("valore") == "":   # una casella da svuotare: il vuoto per strada si perde
         a.pop("valore")
         a["svuota"] = True
-    if a["che"] == "compila" and isinstance(chiesto, str) and _RESTA_COM_E.search(chiesto[:6000]):
+    if a["che"] == "compila" and lascia_scritte.resta_com_e(chiesto):   # la chiamata pronta lo diceva, l'AI l'ha rifatta senza, e un'allergia alle noci e' diventata «nessuna» (25/12/2026): lo mette il codice
         a["solo_vuote"] = True
     if a["che"] == "colonna" and not a.get("nome_colonna") and a.get("colonna"):
         a["nome_colonna"] = a.pop("colonna")
@@ -291,7 +279,7 @@ def chiamate(chiesto, file: str, com_e: str) -> list[str]:
     elif _RIEMPIE.search(t) or _COLONNA.search(t) and re.search(r"\baggiorn|\binseri|\bmetti|\bscriv|\bsegna|\bupdat", t, _I) or _PER_OGNI.search(t) and _AGGIUNGE.search(t) and _nominate(scritte, t):
         chi = next((n for n in scritte if _CHI_E.search(n)), scritte[0] if scritte else nomi[0])
         quali = [n for n in _nominate(scritte, t) if n != chi] or [n for n in scritte if n != chi]
-        fuori.append(_json({"file": [file], **quello, "che": "compila", "righe": [{chi: "…", **{n: "…" for n in quali[:6]}}], **({} if re.search(r"\baggiorn|\bcorregg|\bcambi|\bsostitu", t, _I) and not _NON_TOCCARE.search(t) else {"solo_vuote": True})})
+        fuori.append(_json({"file": [file], **quello, "che": "compila", "righe": [{chi: "…", **{n: "…" for n in quali[:6]}}], **({"solo_vuote": True} if lascia_scritte.solo_vuote(chiesto) else {})})
                      + f" («righe» = tutte insieme, una per ognuna da riempire: «{chi}» com'e' scritto nel foglio, e solo le colonne che sai)")
     elif _AGGIUNGE.search(t) and not _di_quanto(t):
         fuori.append(_json({"file": [file], **quello, "che": "aggiungi", "righe": [{n: "…" for n in scritte[:12]}]}) + " (una riga nuova per ogni cosa da aggiungere, tutte in una chiamata; i totali si aggiornano da soli)")
@@ -358,7 +346,7 @@ def al_suo_posto(chiesto, fogli_nuovi, visti: dict | None) -> dict | None:
                     continue
                 nuove = [{n: v for n, v in zip(testa, r) if n and str(v if v is not None else "").strip()} for r in righe[1:]]
                 if nuove := [r for r in nuove if len(r) > 1]:
-                    return {"file": [dove], "foglio": foglio, "che": "compila", "righe": nuove, "solo_vuote": not re.search(r"\baggiorn|\bcorregg|\bcambi|\bsostitu", _testo(chiesto), _I) or bool(_NON_TOCCARE.search(_testo(chiesto)))}
+                    return {"file": [dove], "foglio": foglio, "che": "compila", "righe": nuove, "solo_vuote": lascia_scritte.solo_vuote(chiesto)}
     return None
 
 

@@ -289,7 +289,11 @@ ver(no and len(giri) == 1 and not CLIC, "trovata e poi sparita: non ci riprova a
 icone.scopri = scopri
 
 # i nomi messi dalla fabbrica non sono nomi
-for codice, atteso in (("QApplication.MainWindow.QToolBar.QToolButton", ""), ("toolStripButton3", ""), ("TSpeedButton", ""), ("pictureBox2", ""), ("btnSalvaTutto", "Salva Tutto"), ("SaveButton", "Save"), ("Quit", "Quit"), ("menuButton", "menu")):
+for codice, atteso in (("QApplication.MainWindow.QToolBar.QToolButton", ""), ("toolStripButton3", ""), ("TSpeedButton", ""), ("pictureBox2", ""), ("btnSalvaTutto", "Salva Tutto"), ("SaveButton", "Save"), ("Quit", "Quit"), ("menuButton", "menu"), ("menuButton3", ""),
+                       *((c, "") for c in ("simpleButton3", "barButtonItem7", "metroButton2", "guna2Button4", "kryptonButton1", "materialButton2", "radButton5", "ultraButton1", "gunaImageButton1", "bunifuButton2", "xamButton1", "roundedButton2", "navBarItem4", "ribbonButton2", "UserControl3",
+                                           "toolbarButton_5", "mat-button-7", "IDC_BUTTON5", "PART_Button", "buttonEx1", "ucToolbar1")),
+                       ("tsbElimina", "Elimina"), ("tsb_Stampa", "Stampa"), ("sbtnSave", "Save"), ("lnkAiuto", "Aiuto"), ("ctl00_btnSalva", "Salva"), ("ID_FILE_SAVE", "FILE SAVE"), ("PART_CloseButton", "Close"), ("Btn_New", "New"), ("eliminaButton2", "elimina"), ("btnStampaElenco", "Stampa Elenco"),
+                       ("Buttonhole", "Buttonhole"), ("Iconografia", "Iconografia"), ("toolbox_apri", "toolbox apri"), ("Cmdr", "Cmdr"), ("picnic", "picnic")):
     ver(elementi._nome_nascosto("", codice) == atteso, f"«{codice}»: {atteso or 'senza nome'}", elementi._nome_nascosto("", codice))
 
 # disegni sottili, tutti dello stesso colore: si distinguono, e col mouse sopra (o in negativo) sono ancora loro
@@ -414,6 +418,49 @@ if os.name == "nt":
     finally:
         ctypes.windll = vero
     ver(dove_app.doppie([(1, "Uno"), (2, "Due")]) == set(), "titoli tutti diversi: non si chiede niente a Windows")
+
+# --- «Elimina» non e' «Elimina tutto» (25/12/2026): il giro si ferma solo sul nome giusto, e un nome piu' lungo che fa un'altra cosa non si preme
+from app import pc_pagina  # noqa: E402
+_nomi, _tempi = list(NOMI), (icone.PRIMA_VOLTA, icone.DOPO)
+icone.PRIMA_VOLTA, icone.DOPO = 0.3, 0.25
+
+
+def premuta():
+    return [next((NOMI[i].split("\n")[0] for i in range(8) if posto_di(i)[0] <= x <= posto_di(i)[2]), (x, y)) for x, y in CLIC]
+
+
+for voluto, prime, dette, in_fila in (("Elimina", ["Elimina tutto", "Elimina"], True, False), ("Elimina", ["Elimina tutto", "Elimina"], True, True), ("Invia", ["Invia a tutti", "Invia"], False, False),
+                                      ("Invia", ["Invia a tutti", "Invia"], False, True), ("Stampa", ["Anteprima di stampa", "Stampa"], True, True)):
+    NOMI[:], DICE[0] = (prime + ["Agenda", "Impostazioni", "Guida", "Esci", "Filtro", "Colori"])[:8], dette
+    icone._NOTE.clear(), icone._MUTI.clear(), da_capo(), elementi._FILE.clear()
+    if in_fila:
+        elementi.in_fila("s9")
+    no, si = errore(S.clicca_elemento, {"nome": voluto, **({"serie": "s9"} if in_fila else {})})
+    ver(premuta() == [voluto], f"«{voluto}» con {prime} ({'dette' if dette else 'disegnate'}{', in fila' if in_fila else ''})", (premuta(), str(no or si)[:200]))
+for voluto, prime in (("Elimina", ["Elimina tutto", "Esporta"]), ("Salva", ["Non salvare", "Salva con nome..."])):
+    for in_fila in (False, True):
+        NOMI[:], DICE[0] = (prime + ["Agenda", "Impostazioni", "Guida", "Esci", "Filtro", "Colori"])[:8], True
+        icone._NOTE.clear(), icone._MUTI.clear(), da_capo(), elementi._FILE.clear()
+        if in_fila:
+            elementi.in_fila("s9")
+        no, si = errore(S.clicca_elemento, {"nome": voluto, **({"serie": "s9"} if in_fila else {})})
+        ver(no and not CLIC and prime[0] in str(no), f"«{voluto}» che non c'e': niente «{prime[0]}»{' in fila' if in_fila else ''}, lo dice", (premuta(), str(no or si)[-300:]))
+NOMI[:], DICE[0] = _nomi, True
+icone.PRIMA_VOLTA, icone.DOPO = _tempi
+icone._NOTE.clear(), icone._MUTI.clear(), da_capo(), elementi._FILE.clear()
+
+ALTRE = [("Elimina tutto", "Elimina", "Button"), ("Elimina account", "Elimina", "pulsante"), ("Non salvare", "salva", "Button"), ("Anteprima di stampa", "Stampa", "MenuItem"), ("Annulla invio", "Invio", "Button"), ("Salva con nome…", "Salva", "voce di menu"),
+         ("Salva tutto", "Salva", "Button"), ("Invia a tutti", "Invia", "pulsante"), ("Delete all", "Delete", "Button"), ("Don't save", "Save", "Button"), ("Save as...", "Save", "MenuItem"), ("Alle löschen", "Löschen", "Button"), ("Nicht speichern", "Speichern", "Button"),
+         ("Tout supprimer", "Supprimer", "Button"), ("No guardar", "Guardar", "Button"), ("Disdici prenotazione", "prenotazione", "pulsante"), ("Elimina tutto", "Elimina", "link"), ("Disattiva avvisi", "avvisi", "Button"), ("Cancella iscrizione", "iscrizione", "link")]
+LEI = [("Elimina", "elimina", "Button"), ("Salva e chiudi", "Salva", "Button"), ("Nuovo cliente (Ins)", "Nuovo cliente", "Button"), ("Nuovo cliente", "cliente", "Button"), ("Invia richiesta", "Invia", "pulsante"), ("Cerca o avvia una nuova chat", "Cerca", "Edit"),
+       ("Verdolini Marta ci vediamo tutti alle 5", "Verdolini", "DataItem"), ("Tutte le offerte", "offerte", "link"), ("Apri menu", "menu", "pulsante"), ("Salva (Ctrl+S)", "Salva", "Button"), ("Elimina tutto", "Elimina tutto", "Button"), ("Elimina tutto…", "elimina tutto", "Button"),
+       ("Avanti >", "Avanti", "Button"), ("Vai alla pagina 2", "pagina 2", "link"), ("Tutti", "Tutti", "ListItem"), ("Aggiungi riga", "Aggiungi", "Button")]
+for nome, voluto, tipo in ALTRE:
+    ver(pc_pagina.un_altra_azione(nome, voluto, tipo) and not pc_pagina.con_nome([{"n": nome, "t": tipo}], voluto), f"«{voluto}» non preme «{nome}» ({tipo})")
+for nome, voluto, tipo in LEI:
+    ver(not pc_pagina.un_altra_azione(nome, voluto, tipo) and pc_pagina.con_nome([{"n": nome, "t": tipo}], voluto), f"«{voluto}» trova «{nome}» ({tipo})")
+for nome, voluto in (("Elimina tutto", "elimina tutto"), ("Anteprima di stampa", "anteprima di stampa")):
+    ver(len(pc_pagina.con_nome([{"n": nome, "t": "Button"}, {"n": nome.split()[0], "t": "Button"}], voluto)) == 1, f"«{nome}» detto per intero si preme")
 
 # --- l'utente prende il mouse: ci si ferma, e nessun clic
 da_capo()

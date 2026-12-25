@@ -458,10 +458,10 @@ def cartella_chiesta(chiesto) -> str:
 # «…salvalo sul desktop col nome «fatture dicembre». Se c'e' gia', sostituiscilo.»: il nome e il permesso stanno gia' nella richiesta. Davanti a «Salva con nome» un'AI piccola
 # girava fra le cartelle, e alla domanda «lo sostituisco?» rispondeva di no (24/12/2026).
 _FRA_VIRGOLETTE = r"(?:«(?P<{0}a>[^»\n]{{1,120}})»|\"(?P<{0}b>[^\"\n]{{1,120}})\"|“(?P<{0}c>[^”\n]{{1,120}})”|„(?P<{0}d>[^“\n]{{1,120}})“)"
-_NUDO = r"(?P<{0}e>(?!(?:e|ed|o|and|und|et|y)\b)[^\s,;:!?«»\"“”]+(?:\s+(?!(?:e|ed|poi|se|sul|sulla|nel|nella|nei|in|su|dentro|and|then|if|on|to|und|dann|wenn|auf|im|et|puis|si|sur|dans|y|luego|en|depois|em|no|na)\b)[^\s,;:!?«»\"“”]+){{0,5}})"
+_NUDO = r"(?P<{0}e>(?!(?:e|ed|o|and|und|et|y)\b)[^\s,;:!?«»\"“”]+(?:(?<!\.)\s{{1,3}}(?!(?:e|ed|poi|se|sul|sulla|nel|nella|nei|in|su|dentro|and|then|if|on|to|und|dann|wenn|auf|im|et|puis|si|sur|dans|y|luego|en|depois|em|no|na)\b)[^\s,;:!?«»\"“”]+){{0,5}})"
 _COL_NOME = re.compile(r"\b(?:(?:col|con il|con|dandogli il|dagli il|d[aà]gli come|with the|with|mit dem|mit|unter dem|sous le|avec le|avec|con el|com o|com)\s+(?:nome|titolo|name|filename|title|namen|dateinamen|nom|nombre|t[íi]tulo)\b"
                        r"(?:\s+(?:di|del|do|de|of)\s+(?:file|arquivo|archivo|fichier))?|chiama(?:lo|la)|intitola(?:lo|la)|(?:call|name) it|save it as|nenn\w*\s+(?:es|sie|ihn)|appelle-l[ea]|ll[áa]mal[oa]|chama-[oa])"
-                       r"\s*:?\s*(?:" + _FRA_VIRGOLETTE.format("x") + "|" + _NUDO.format("x") + ")", _I)
+                       r"\s{0,3}+:?\s{0,3}+(?:" + _FRA_VIRGOLETTE.format("x") + "|" + _NUDO.format("x") + ")", _I)
 # «Salvala come «Disdetta 2026»»: solo fra virgolette, perche' «salvalo come PDF» e «come l'altra volta» non sono nomi.
 _SALVA_COME = re.compile(r"\b(?:salva(?:l[oaie]|ndol[oaie])?|save (?:it|this|that)|speicher\w*(?: (?:es|sie|ihn))?|enregistre(?:-l[ea])?|gu[aá]rdal[oa]|salve)\s+(?:come|as|als|sous|como)\s+" + _FRA_VIRGOLETTE.format("x"), _I)
 _SOSTITUISCI = re.compile(r"(?<!non )(?<!not )(?<!don't )\b(?:sostituisci(?:l[oa])?|sovrascrivi(?:l[oa])?|rimpiazza(?:l[oa])?|overwrite|replace (?:it|the (?:old|existing)|that)|[üu]berschreib\w*|ersetz\w*|"
@@ -486,6 +486,12 @@ def foto_da_salvare(chiesto, salva_in="") -> dict | None:
 
 _NEL_TESTO = re.compile(r"(?:\s{0,3},)?\s{0,3}(?:in (?:fondo|alto|cima|basso|testa|grassetto|corsivo|maiuscolo|stampatello|rosso|blu|bold|red|blue|the (?:header|footer|corner))|all'inizio|alla fine|a (?:destra|sinistra)|al centro|"
                         r"at the (?:top|bottom|end|beginning)|on (?:top|the (?:left|right))|oben|unten|am ende|en (?:haut|bas)|[àa] la fin|arriba|abajo|al final|no (?:topo|fim))\b", _I)   # «una lettera col nome Mario Rossi in fondo»: e' la firma, non il file
+# «Domani visita della nonna, chiamala alle 5»: si telefona a una persona, e il file si e' chiamato «alle 5» (revisione del 25/12/2026). «Call it a day» e' un modo di dire.
+_SI_TELEFONA = re.compile(r"(?:a|ad|al|allo|alla|alle|ai|agli|all'\S*|verso|entro|dopo|prima|domani|dopodomani|oggi|sta(?:sera|mattina|mani|notte)|subito|ora|adesso|appena|quando|se|poi|pure|tu|te|io|lui|lei|noi|voi|loro|anche|ogni|spesso|pi[uù]|presto|tardi|"
+                          r"luned\S*|marted\S*|mercoled\S*|gioved\S*|venerd\S*|sabato|domenica|in (?:ufficio|giornata|mattinata|serata|settimana|pausa|vivavoce)|sul|con calma|di (?:sera|mattina|nuovo|persona|pomeriggio)|come|per (?:favore|piacere|sapere|chiedere|dire|confermare|avvis\w+|gli auguri)|"
+                          r"at|on|in the|tomorrow|today|tonight|now|later|soon|back|when|if|before|after|every|again|again|mon|tues|wednes|thurs|fri|satur|sun(?:day)?|a day|quits|off|you|yourself|please|"
+                          r"um|am|morgen|heute|sp[aä]ter|wenn|bitte|demain|ce soir|aujourd'hui|quand|si|vers|ma[nñ]ana|hoy|luego|cuando|amanh[aã]|hoje|depois|quando|\+?\d{5,}\S*)(?:day)?(?=\s|$|[.,;:!?)])", _I)
+_CHIAMALO = re.compile(r"(?:chiama|call|nenn|appelle|ll[áa]ma|chama)", _I)
 _DA_FARE_CHE = re.compile(r"da \w+[aei]r(?:e|l[oaie]|si|ci|ne|gli)\b", _I)   # «chiamalo da richiamare»: quello si' che e' il nome
 _DI_CHI_E = re.compile(r"(?:del|dell['a]?|dello|dei|degli|delle|di|of|de|des|du|do|da|dos|von|vom)(?:\s|'|$)", _I)   # «col nome del cliente in alto»
 
@@ -494,9 +500,12 @@ def salva_come(chiesto) -> str:
     """Il nome che l'utente vuole dare al file da salvare. "" = non l'ha detto, o ne ha detti due."""
     if not isinstance(chiesto, str):
         return ""
-    testo = chiesto[:3000].replace("’", "'")
-    nomi = {next(v for v in m.groups() if v).strip(" .'") for e in (_COL_NOME, _SALVA_COME) for m in e.finditer(testo) if not _NEL_TESTO.match(testo[m.end():]) 
-            and (_DA_FARE_CHE.match(next(v for v in m.groups() if v)) or not _DI_CHI_E.match(next(v for v in m.groups() if v)))}
+    testo, nomi = chiesto[:3000].replace("’", "'"), set()
+    for m in (m for e in (_COL_NOME, _SALVA_COME) for m in e.finditer(testo)):
+        nome, nudo = next(v for v in m.groups() if v), m.groupdict().get("xe")
+        if _NEL_TESTO.match(testo[m.end():]) or not _DA_FARE_CHE.match(nome) and _DI_CHI_E.match(nome) or nudo and (_NEL_TESTO.match(nome) or _CHIAMALO.match(m[0]) and _SI_TELEFONA.match(nome)):
+            continue
+        nomi.add(nome.strip(" .'"))
     nome = nomi.pop() if len(nomi) == 1 else ""
     return "" if re.search(r'[\\/:*?"<>|]', nome) else nome
 
