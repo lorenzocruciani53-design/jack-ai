@@ -56,7 +56,10 @@ for f, oggi, pezzo in (("scrivi un reclamo per il volo di sabato 9 gennaio", FEB
                        ("scrivi un reclamo per il volo di lunedì 9 gennaio", FEBBRAIO, "Il 9 gennaio 2027 era sabato, non lunedì: lunedì era l'11 gennaio."),
                        ("sabato 9 gennaio apriamo il negozio, scrivi un post", FEBBRAIO, "Il 9 gennaio 2028 è domenica, non sabato"),
                        ("venerdì 9 gennaio riunione dei genitori, scrivi l'avviso", OGGI, "Il 9 gennaio 2027 è sabato, non venerdì"),
-                       ("scrivi l'invito per la festa di venerdì 14 agosto", OGGI, "Il 14 agosto 2027 è sabato, non venerdì")):
+                       ("scrivi l'invito per la festa di venerdì 14 agosto, grazie", OGGI, "Il 14 agosto 2027 è sabato, non venerdì"),
+                       ("un messaggio a Sara per la cena di sabato 9 gennaio", FEBBRAIO, ""),
+                       ("scrivi al medico della visita di martedì 29 febbraio", date(2028, 4, 10), ""),
+                       ("l'invito per il 29 febbraio alle 20", date(2028, 4, 10), "il prossimo è nel 2032")):
     x = " ".join(p.frase for p in P.trova(f, oggi))
     ver(f"{oggi:%d/%m/%Y}, {f}", (pezzo in x) if pezzo else not x, x)
 

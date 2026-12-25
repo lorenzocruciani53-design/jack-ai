@@ -35,8 +35,8 @@ _DATA_CORTA = re.compile(rf"(?:\b({_G}),? (?:il )?|\b(?:il|al|dal|del|entro il|p
 _PASSATO = re.compile(r"\b(?:era|eravamo|erano|scors[oaie]|ieri|ho|hai|ha|abbiamo|hanno|e stat\w+|e arrivat\w+|e success\w+|e nat\w+|nat[oa]|mort[oa]|fu|sono (?:stat|arrivat|andat|partit|nat)\w+)\b")
 
 # «Un reclamo per il volo di sabato 9 gennaio»: il volo c'e' gia' stato, anche se nessun verbo lo dice.
-_GIA_SUCCESSO = re.compile(r"\b(?:reclam\w+|rimbors\w+|risarciment\w+|ringrazi\w+|grazie|mult[ae]|verbal[ei]|scontrin\w+|contesta\w+|sollecit\w+|ricorso|denunci\w+|giustificazion\w+)\b")
-_AVANTI = re.compile(r"\b(?:apriamo|inaugur\w+|invit[oai]\w*|partiamo|ci vediamo|[vt]i aspett\w+|prossim[oaie]|ricordami|promemoria|convoc\w+|organizz\w+|sara|verra|iniziera|comincera|\w{2,20}(?:remo|rete|ranno))\b")
+_GIA_SUCCESSO = re.compile(r"\b(?:reclam\w+|rimbors\w+|risarciment\w+|ringrazi\w+|mult[ae]|verbal[ei]|scontrin\w+|contesta\w+|sollecit\w+|ricorso|denunci\w+|giustificazion\w+)\b")
+_AVANTI = re.compile(r"\b(?:apriamo|inaugur\w+|invit[oai]\w*|partiamo|ci vediamo|[vt]i aspett\w+|prossim[oaie]|ricordami|promemoria|convoc\w+|organizz\w+|ci sara|si terra|verra|iniziera|comincera|aprira|partira|\w{2,20}(?:remo|rete|ranno))\b")
 
 
 def _il(n: int, mese: str) -> str:
@@ -70,7 +70,8 @@ def _date(t: str, oggi: date) -> list[Premessa]:
             continue
         if mese == 2 and n == 29 and not detto_anno:
             prossimo = oggi.year + (1 if (oggi.month, oggi.day) > (2, 29) else 0)
-            if not (prossimo % 4 == 0 and (prossimo % 100 or not prossimo % 400)) and not re.search(r"\bnat[oaie]\b|\bcompleann\w+|\bbisestil\w+|\bcompi\w+", t) and not _PASSATO.search(t):
+            appena = monthrange(oggi.year, 2)[1] == 29 and 2 < oggi.month < 9 and not _AVANTI.search(t)   # quello di quest'anno, da poco passato
+            if not appena and not _GIA_SUCCESSO.search(t) and not (prossimo % 4 == 0 and (prossimo % 100 or not prossimo % 400)) and not re.search(r"\bnat[oaie]\b|\bcompleann\w+|\bbisestil\w+|\bcompi\w+", t) and not _PASSATO.search(t):
                 bis = next(a for a in range(prossimo, prossimo + 9) if monthrange(a, 2)[1] == 29)
                 fuori.append(Premessa(f"Nel {prossimo} il 29 febbraio non c'è: il prossimo è nel {bis}.", "al posto di quella data scrivi 28 febbraio", re.compile(rf"(?i)non c'è|non esist|{bis}"),
                                       "Nel testo ho messo il 28 febbraio: cambialo se la data giusta è un'altra.", "29 febbraio", "28 febbraio"))
