@@ -165,5 +165,11 @@ s = {}
 FL.gesto(s, "pc_scrivi_testo", {"testo": LISTA}, "Errore: non c'e' un campo.")
 ver(not s.get("scritto_li"), "se non e' riuscito a scriverla non c'e' niente da salvare")
 
+# ---- le diapositive che nessuno ha chiesto (25/12/2026)
+for f_, no_ in (("Prepara la lettera per chiamare Verdolini al colloquio di martedì 12", "word"), ("Fammi un foglio Excel coi telefoni", "excel"), ("mettimi tutto in un PDF", "pdf"), ("Write a letter to my landlord", "word")):
+    ver(f"«{no_}»" in N.presentazione(f_), f"«{f_[:50]}»: non sono diapositive", N.presentazione(f_))
+for f_ in ("Fammi una presentazione sulla lettera di Dante", "prepara le slide per la riunione", "Aiutami con la gita", "fammi vedere il documento in PowerPoint", "", None):
+    ver(N.presentazione(f_) == "", f"«{str(f_)[:50]}»: si puo'", N.presentazione(f_))
+
 print("TUTTO OK" if tutto else "QUALCOSA NON VA")
 sys.exit(0 if tutto else 1)

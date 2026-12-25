@@ -298,6 +298,22 @@ _COME_SI_DICE = {"tema": "del tema", "sfondo": "dello sfondo", "volume": "del vo
 _COM_E_MESSO = re.compile(r"\bimpostazion|\bconfigur|\bsetting|\beinstell|\bajuste|\br[ée]glage|\bcontroll|\bcheck\b|\bdiagnos|\bproblem|\blent[oaie]\b|\bprestazion|\bcom(?:e|['’]) ?[èe]['’]? mess|\bstato del\b|\bstatus\b|\bpreferenz", _I)
 
 
+# «Preparami la lettera per chiamarlo al colloquio»: Jack ha fatto delle diapositive (25/12/2026, con un'AI vera).
+_PRESENTAZIONE = re.compile(r"presenta(?:zion|tion|ci[oó]n|[cç][aã]o)|pr[äa]sentation|pr[ée]sentation|\bslides?\b|diapositiv|power ?point|\bpptx?\b|keynote|impress\b|folien|\bprojektor|proiett|\bdeck\b|esporre|discorso|\blezione\b|conferenza|relatore", _I)
+_UN_ALTRO = (("word", "una lettera", re.compile(r"\bletter[ae]\b|\bletters?\b|\bbrief\b|\blettre|\bcarta\b|\bcomunicazion\w+|\bcontratt|\bverbal[ei]\b|\brelazion[ei]\b|\bcurriculum\b|\bword\b|\bdocx\b|\bdocumento\b|\bdisdetta\b|\bricors[oi]\b", _I)),
+             ("excel", "un foglio Excel", re.compile(r"\bexcel\b|\bxlsx\b|\bfoglio di calcolo\b|\bspreadsheet\b|\btabella\b", _I)),
+             ("pdf", "un PDF", re.compile(r"\bpdf\b", _I)))
+
+
+def presentazione(chiesto) -> str:
+    """Il rifiuto per delle diapositive che nessuno ha chiesto, quando voleva un documento preciso. "" = si possono fare."""
+    if not si_capisce(chiesto) or _PRESENTAZIONE.search(chiesto):
+        return ""
+    altro = next(((f, d) for f, d, come in _UN_ALTRO if come.search(chiesto)), None)
+    return (f"NON CREATA: l'utente non ha chiesto una presentazione, ha chiesto {altro[1]}. Si fa con crea_file, «formato»: «{altro[0]}», con dentro tutto il testo com'e' da leggere (niente punti elenco al posto delle frasi)."
+            if altro else "")
+
+
 def impostazione(cosa: str, chiesto, legge: bool = False) -> str:
     """Il rifiuto per un'impostazione del computer di cui l'utente non ha parlato. "" = si puo' cambiare. Se la propone Jack e lui dice «sì», «chiesto» contiene anche la proposta.
     legge: vuole solo leggerla. Uniti due PDF, Jack ha letto quando si spegne lo schermo, e nella risposta l'ha raccontato all'utente (24/12/2026)."""

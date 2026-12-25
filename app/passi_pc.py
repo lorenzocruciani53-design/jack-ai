@@ -32,6 +32,8 @@ _GESTI = {
 _ALTRI_NOMI = {"click": "clicca", "premi": "tasti", "tasto": "tasti", "type": "scrivi", "digita": "scrivi", "riempi": "scrivi",
                "vai": "apri", "naviga": "apri", "attendi": "aspetta", "scroll": "scorri",
                "disegna": "trascina", "drag": "trascina", "draw": "trascina", "linea": "trascina"}
+# «cambia_testo» nel campo Note, col testo intero nuovo: e' scrivere al posto di quello che c'e'. Prima si buttava via tutta la fila (25/12/2026, con un'AI vera).
+_RISCRIVE = {"cambia_testo", "cambia testo", "modifica_testo", "modifica testo", "modifica", "cambia", "sostituisci", "aggiorna", "correggi", "riscrivi", "edit", "replace", "change", "update", "set", "set_value", "fill", "clear_and_type"}
 # «Scegli Sabaudia in Citta'» e' una tendina. «Scegli Azienda», «spunta la newsletter», senza altro, sono un clic su quella voce: prima passavano per campi
 # senza niente da scrivere, e la fila andava avanti senza farli e senza dirlo (24/12/2026: un cliente salvato come privato, e Jack diceva «fatti tutti»).
 _SCEGLIE = {"scegli", "seleziona", "spunta", "attiva", "marca", "segna", "select", "choose", "tick", "pick", "togli", "togli la spunta", "disattiva", "deseleziona", "untick", "uncheck"}
@@ -96,6 +98,8 @@ def _dove(argomenti: dict) -> str:
 def _che_fa(passo: dict) -> tuple[str, dict]:
     """(il gesto con la parola giusta, il passo). «Scegli» e «spunta» diventano un clic o una tendina, a seconda di quello che dicono."""
     fai = str(passo.get("fai") or passo.get("azione") or "").strip().lower()
+    if fai in _RISCRIVE and passo.get("testo") not in (None, ""):
+        return "scrivi", passo if passo.get("al_posto_di") else {**passo, "sostituisci": True}
     if fai not in _SCEGLIE:
         return _ALTRI_NOMI.get(fai, fai), passo
     testo, nome = str(passo.get("testo") or "").strip(), str(passo.get("nome") or "").strip()

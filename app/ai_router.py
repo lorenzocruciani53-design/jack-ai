@@ -4954,6 +4954,8 @@ def _azione_dei_file(detta: str, a: dict) -> str:
     """«comprimere», «spostare», «cartella»: si capisce quale voleva."""
     if re.match(r"(?:separa|split|estrai_pag|togli_pag|elimina_pag|gira|ruota|rotate|raddrizza)", detta):
         return "dividi"
+    if re.fullmatch(r"(?:modifica|cambia|sostituisci|aggiorna|edit|replace|change|update|modify)(?:_(?:il_)?(?:testo|text|parol[ae]|file|contenuto|riga|content|word))?", detta) and detta not in _FILE_AZIONI:
+        return "cambia_testo" if a.get("cerca") else "scrivi" if a.get("testo") else detta   # «modifica_testo» (25/12/2026)
     if detta in ("aggiungi", "append", "aggiungi_testo", "aggiungi_riga"):
         a.setdefault("in_fondo", True)
         return "scrivi"
@@ -7292,6 +7294,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 # sentiva «la foto modificata e' gia' mostrata» e diceva «ecco la foto» senza foto (21/12/2026).
                 stato["foto_modificate"] = stato.get("foto_modificate", 0) + 1
             risposta(esito_foto)
+    elif nome == "crea_presentazione" and (no := estranei.mai_chiesto(stato, non_chiesto.presentazione)):
+        risposta(no)
     elif nome == "crea_presentazione":
         try:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),

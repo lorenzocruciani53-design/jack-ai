@@ -230,5 +230,14 @@ ver("ATTENZIONE: il campo «Data»" in pc_schermo._nel_campo(el("Data", "Edit"),
 riscontro.visto(fin(el("Telefono", "Edit", v="+39 333-1234567")))
 ver(pc_schermo._nel_campo(el("Telefono", "Edit"), "333 1234567") == "", "un numero riscritto col suo formato va bene")
 
+# ---- «cambia_testo» nel campo Note, col testo nuovo intero: e' scrivere al posto di quello che c'e' (25/12/2026, con un'AI vera)
+from app import ai_router as _R, passi_pc as _P  # noqa: E402
+
+for fai_ in ("cambia_testo", "modifica", "sostituisci", "replace"):
+    chi_, con_ = _P.chiamata({"fai": fai_, "testo": "piano alto; culla", "nome": "Note"}, "schermo", None)
+    ver(chi_ == "pc_scrivi_testo" and con_.get("sostituisci") is True and con_.get("testo") == "piano alto; culla", f"«{fai_}» con un testo: scrive al posto di quello che c'e'", (chi_, con_))
+for detta_, con_, vale_ in (("modifica_testo", {"cerca": "a", "testo": "b"}, "cambia_testo"), ("modifica", {"testo": "b"}, "scrivi"), ("cambia_testo", {}, "cambia_testo"), ("aggiorna_file", {"cerca": "a"}, "cambia_testo"), ("sposta", {}, "sposta")):
+    ver(_R._azione_dei_file(detta_, con_) == vale_, f"nei file «{detta_}» vuol dire «{vale_}»", _R._azione_dei_file(detta_, con_))
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)
