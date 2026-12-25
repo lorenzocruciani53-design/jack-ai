@@ -79,6 +79,7 @@ from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: s
 from . import ora_giusta  # «alle 16», e le 16 sono esaurite: le 10:30 non si prendono al posto suo
 from . import vietato  # «la scheda non cancellarla», e il programma chiede se cancellarla
 from . import mai_salvato  # la scheda cambiata, e «Salva» mai premuto
+from . import la_sua_riga  # «la signora Conti, quella con la Panda»: qual e' la riga
 from . import del_gruppo  # «i rifugi della Val Serena aperti a luglio»: quali sono, fra le schede lette, lo dice l'app
 from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
 from . import dentro_i_documenti  # «dai nomi non si capisce di chi sono»: la risposta sta scritta dentro ai file
@@ -6302,7 +6303,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return await per_ognuno.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
     if nome == passi_pc.NOME:
         fila = await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
-        return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila)
+        return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila) + la_sua_riga.nota(stato, "pc_browser_clicca" if argomenti.get("dove") == "browser" else "pc_clicca_elemento", argomenti, fila, la_sua_riga.parole(stato))
     if nome == "pc_scrivi_testo" and str(argomenti.get("al_posto_di") or "").strip():
         return await _parole_aperte(stato, pc, argomenti)
     if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
@@ -6317,7 +6318,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return gia
     if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
         return no
-    if not stato.get("nel_giro") and (no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato))):   # vuole la bici 12, e sta per scegliere la 1
+    if not stato.get("nel_giro") and (no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or la_sua_riga.fermo(stato, nome, argomenti, la_sua_riga.parole(stato))):   # vuole la bici 12, e sta per scegliere la 1
         return no
     if not stato.get("nel_giro") and (no := quale_dei_due.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato))):   # «Conti ha pagato», e ci sono Conti Sara e Conti Paolo
         return no
@@ -6343,10 +6344,11 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         nome, argomenti = "pc_disegna_testo", opera
     if no := ha_risposto.lascia_il_modulo(stato, nome, argomenti) or ha_risposto.salva_senza_cambiare(stato, nome, argomenti) or mai_salvato.lascia(stato, nome, argomenti):   # il modulo riempito qui davanti non l'ha ancora mandato; o salva una pagina com'era
         return no
-    esito = ha_risposto.del_programma(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo))
+    esito = await la_sua_riga.riprova(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo), la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
+    esito = ha_risposto.del_programma(stato, nome, argomenti, esito)
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
-    tornato += mai_salvato.segna(stato, nome, argomenti, esito)
+    tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato))
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
@@ -6362,6 +6364,9 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
+    if not argomenti.get("serie"):   # di una fila la dice pc_passi, in fondo
+        tornato = la_sua_riga.nota(stato, nome, argomenti, esito, la_sua_riga.parole(stato))
+        esito += tornato
     return esito + elenco_visto.nota(stato, nome, argomenti, esito) + riga_aperta.nota(estranei.chiesto(stato), esito) + quello_giusto.segna(stato, esito, estranei.chiesto(stato), estranei.intera(stato)) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.chiesto(stato)) + per_ognuno.pronta(stato, estranei.intera(stato), esito) + cambi_di_parole.nel_campo(stato, nome, argomenti, estranei.intera(stato))
 
 

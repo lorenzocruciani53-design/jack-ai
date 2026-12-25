@@ -278,7 +278,7 @@ scelto = CORSI.replace("Scegli un corso»", "Ceramica»").replace("Yoga, Ceramic
 ver(V.intendi(con(scelto), "pc_browser_clicca", {"mano": 1, "nome": "Ceramica"}) == SCELTA, "gia' scelta: sceglierla di nuovo non cambia niente")
 fatte.clear()
 asyncio.run(passi_pc.esegui(con(CORSI), {"dove": "browser", "mano": 1, "passi": [{"fai": "clicca", "nome": "Corso"}, {"fai": "clicca", "nome": "Ceramica"}, {"fai": "clicca", "nome": "Giovedì 20:30"}]}, uno))
-ver([(n, a.get("nome"), a.get("testo")) for n, a in fatte] == [("pc_browser_scrivi", "Corso", "Ceramica")] * 2 + [("pc_browser_clicca", "Giovedì 20:30", None)], "«clicca Corso» e poi «clicca Ceramica»: la sceglie", fatte)
+ver([(n, a.get("nome"), a.get("testo")) for n, a in fatte] == [("pc_browser_scrivi", "Corso", "Ceramica"), ("pc_browser_clicca", "Giovedì 20:30", None)], "«clicca Corso» e poi «clicca Ceramica»: la sceglie, con un gesto solo", fatte)
 ver(V.intendi(con(CORSI), "pc_browser_clicca", {"mano": 1, "nome": "Corso"}, {"nome": "Iscriviti"})[0] == "pc_browser_clicca", "se dopo c'e' un'altra cosa, no")
 
 # --- «scrivi 333 5550142, nome Telefono», senza numero: il testo finiva dov'era il cursore, in «Nome» (25/12/2026)

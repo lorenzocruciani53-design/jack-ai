@@ -8,7 +8,8 @@ l'ha accettato, e il cliente e' rimasto senza citta'. Il campo vuoto si vede, e 
 - un menu a tendina rimasto su un'altra voce: «ritiro nella sede di Latina», nel modulo c'era gia' «Sabaudia», e il libro andava li' (all'utente poi diceva «a Latina»);
 - una casella da spuntare, o una scelta, di cui ha parlato («è un'azienda», «iscrivilo alla newsletter»);
 - un numero di telefono nel campo «Nome», e in «Telefono» ancora quello di prima (25/12/2026: una rubrica salvata cosi', e detto fatto);
-- «tre notti, non due», e in «Notti» c'e' ancora 2 (25/12/2026: finiva nelle note, e la prenotazione restava di due).
+- «tre notti, non due», e in «Notti» c'e' ancora 2 (25/12/2026: finiva nelle note, e la prenotazione restava di due);
+- «Mostra l'ordine» col codice scritto e «Cognome» vuoto, quando «a nome Grassi» l'aveva detto (25/12/2026: «non troviamo questo ordine», e venti gesti a vuoto).
 Quando una scheda si apre, queste cose si dicono subito: cosi' si sa dove mettere le mani, invece di scoprirlo al momento di salvare.
 
 Ferma una volta sola: se lo si ripreme parte, perche' puo' aver ragione lei. Solo regole, niente AI. Sta sul server: vale per ogni computer e per ogni programma."""
@@ -354,17 +355,100 @@ def appena_aperta(stato: dict, nome: str, a: dict, esito: str, chiesto) -> str:
     return ("\nDA SISTEMARE QUI, da quello che ha detto l'utente: " + " ".join(note)) if note else ""
 
 
+# Un pulsante che non registra niente, ma vuole i campi che ha sopra.
+_GUARDA = re.compile(r"(?i)^\W*(?:mostra|cerca|trova|vedi|visualizza|accedi|entra|verifica|controlla|continua|avanti|prosegui|vai|ok|consulta|traccia|segui|recupera|search|find|show|look ?up|view|check|next|continue|go|track|log ?in|sign in|"
+                     r"retrieve|anzeigen|suchen|finden|weiter|prüfen|anmelden|rechercher|afficher|voir|suivant|continuer|suivre|consulter|buscar|ver|mostrar|siguiente|continuar|consultar|pesquisar|procurar|exibir|avançar|próximo)\b")
+_CAMPO_PERSONA = re.compile(r"(?i)\b(?:nome|cognome|nominativo|intestatari[oa]|titolare|(?:sur|first |last |full )?name|vorname|nachname|nombre|apellidos?|nom|pr[ée]nom|sobrenome)\b")
+_CAMPO_GIORNO = re.compile(r"(?i)\b(?:data|giorno|nascita|date|day|birth|datum|geburt\w*|naissance|fecha|nacimiento|nascimento)\b")
+_CAMPO_CODICE = re.compile(r"(?i)\b(?:codice|cod|numero|n|nr|pratica|ordine|prenotazione|spedizione|tessera|matricola|riferimento|pnr|polizza|contratto|targa|cliente|code|number|order|booking|reference|ticket|policy|account|nummer|bestellung|"
+                           r"buchung|num[ée]ro|commande|n[úu]mero|pedido|reserva|factura|fatura|fattura|bolletta)\b")
+_A_NOME = re.compile(r"(?i)\b(?:a nome(?: di| del(?:la)?)?|intestat\w{1,3} a(?:lla)?|(?:mio |il |suo )?cognome(?: è| e'| di)?|in the name of|under the name|surname(?: is)?|auf den namen|au nom de|a nombre de|em nome de)\s++([^\W\d_][\w'’-]{1,30})")
+
+
+def _per_questo_campo(campo: str, chiesto: str) -> list[str]:
+    """Quello che l'utente ha detto e che in un campo con questo nome ci sta: «Grassi» in «Cognome», «OR-2318» in «Codice dell'ordine». [] = non si sa."""
+    detti = dati(chiesto)
+    if _CAMPO_MAIL.search(campo):
+        return [d for d in detti if "@" in d]
+    if _CAMPO_TELEFONO.search(campo):
+        return [d for d in detti if _un_telefono(d) and _detto_come_telefono(d, chiesto)]
+    if _CAMPO_PERSONA.search(campo):
+        if sua := _A_NOME.search(chiesto):
+            return [next((d for d in detti if sua[1] in d.split()), sua[1])]
+        return [d for d in detti if not re.search(r"[\d@]", d)]
+    if _CAMPO_GIORNO.search(campo):
+        return _date(chiesto)
+    if _CAMPO_CODICE.search(campo):
+        return [d for d in detti if re.search(r"\d", d) and "@" not in d and not (_un_telefono(d) and _detto_come_telefono(d, chiesto))]
+    return []
+
+
+def _i_suoi_campi(elenco: dict, n: int) -> list[tuple]:
+    """I campi che stanno subito sopra a quel pulsante."""
+    fuori = []
+    for k in sorted((k for k in elenco if k < n), reverse=True):
+        if elenco[k][0] in ("pulsante", "link") and fuori:
+            break
+        if elenco[k][0] in _CAMPI and elenco[k][1]:
+            fuori.insert(0, elenco[k])
+    return fuori
+
+
+def _senza_pulsanti(stato: dict, chiesto: str) -> str:
+    """Fra le parole a cui l'utente risponde «sì» ci sono anche i nomi dei pulsanti che ha detto Jack: «Come funziona» non e' un dato suo (25/12/2026: «detto dall'utente e non scritto: «Come»»)."""
+    letti = [t for t in stato.get("letti_pc") or () if isinstance(t, str)]
+    visto = lambda q: any(re.search(rf"\d\. [^:\n]{{1,30}}: {re.escape(q)}(?!\w)", t) for t in letti)   # noqa: E731
+    return re.sub(r"«([^«»\n]{2,60})»", lambda m: " " if visto(m[1].strip()) else m[0], chiesto, count=40) if letti else chiesto
+
+
+def _prima_di_guardare(stato: dict, nome: str, a: dict, bottone: str, chiesto: str) -> str:
+    """«Mostra l'ordine», «Trova la prenotazione», «Avanti»: un campo l'ha riempito, quello accanto e' vuoto, e che cosa ci va l'ha detto l'utente."""
+    elenco, chi = elenco_visto._elenco(stato, nome, a), (str(a.get("mano") or ""), _piano(bottone))
+    n, tipo, *_resto = elenco_visto._di_chi(elenco, a, False)
+    if tipo != "pulsante" or chi in stato.setdefault("ricontrollati", set()):
+        return ""
+    campi, suoi = _i_suoi_campi(elenco, n), {_piano(x) for x in stato.get("scritti_pc") or []}
+    if len(campi) < 2 or not any(v[2] and (_piano(v[1]) in (stato.get("toccati_pc") or ()) or _piano(v[2]) in suoi) for v in campi):
+        return ""
+    scritte, cifre = _parole_di(v[2] for v in campi), re.sub(r"\D", "", " ".join(v[2] for v in campi))
+    chiesto = _senza_pulsanti(stato, chiesto)
+    mancano = [(v[1], quali) for v in campi if not v[2] and not _DI_SERVIZIO.search(v[1])
+               and (quali := [d for d in _per_questo_campo(v[1], chiesto) if not _scritto(d, scritte, cifre) and not _giorni(d) & set().union(*(_giorni(x[2]) for x in campi))][:3])]
+    if not mancano:
+        return ""
+    stato["ricontrollati"].add(chi)
+    return (f"{PRIMA} «{bottone[:40]}» non e' ancora partito: " + "; ".join(f"«{campo[:60]}» e' vuoto, e l'utente ha detto {fila(quali)}" for campo, quali in mancano[:4])
+            + f". Scrivilo li' e poi «{bottone[:40]}», tutto in una fila sola di pc_passi. Se invece va bene cosi', premi di nuovo «{bottone[:40]}»: questa volta parte.")
+
+
+_RISPOSTA = re.compile(r"(?:la pagina avvisa: |il programma ha risposto )((?:«[^«»\n]{1,400}»(?:, )?)+)")
+
+
+def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto) -> str:
+    """«Non troviamo questo ordine: controlla il codice e il cognome», e i campi sono tornati vuoti: che cosa va in ognuno, con le parole dell'utente."""
+    if nome not in _PREME or not isinstance(chiesto, str) or not (m := _RISPOSTA.search(esito[:4000])):
+        return ""
+    risposta, chiesto = _piano(m[1]), _senza_pulsanti(stato, chiesto)
+    vuoti = [(v[1], quali[:2]) for v in elenco_visto._elenco(stato, nome, a).values() if v[0] in _CAMPI and v[1] and not v[2] and not _DI_SERVIZIO.search(v[1])
+             and any(p[:-1] in risposta for p in re.findall(r"[a-z]{4,}", _piano(v[1])) if p not in _GENERICHE) and (quali := _per_questo_campo(v[1], chiesto))]
+    bottone = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
+    return (f"\n(Adesso vuoti: " + "; ".join(f"«{campo[:60]}», e l'utente ha detto {fila(quali)}" for campo, quali in vuoti[:4])
+            + f". Scrivili tutti e ripremi «{bottone[:40]}», in una fila sola di pc_passi.)") if vuoti and bottone else ""
+
+
 def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     """Si sta per premere «Salva», «Prenota», «Invia»…: che cosa resta fuori. "" = si preme."""
     if nome not in _PREME or not isinstance(chiesto, str) or not chiesto.strip():
         return ""
     bottone = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
+    if _GUARDA.match(bottone) and not _NON_UN_MODULO.search(bottone):
+        return _prima_di_guardare(stato, nome, a, bottone, chiesto)
     if not fine_lavoro._CHIUDE.search(bottone) or _NON_UN_MODULO.search(bottone):
         return ""
     elenco, chi = elenco_visto._elenco(stato, nome, a), (str(a.get("mano") or ""), _piano(bottone))
     if not elenco or chi in stato.setdefault("ricontrollati", set()) or any(_DEI_FILE.match(v[1]) for v in elenco.values()):
         return ""
-    toccati, detto = stato.get("toccati_pc") or set(), _piano(chiesto)
+    toccati, detto, chiesto = stato.get("toccati_pc") or set(), _piano(chiesto), _senza_pulsanti(stato, chiesto)
     vuoti = [v[1] for v in elenco.values() if v[0] in _CAMPI and v[1] and not v[2] and _piano(v[1]) not in toccati and not _DI_SERVIZIO.search(v[1])]
     messi, fuori_da_qui = _messi(stato, elenco)
     scritte, titoli, cifre = _parole_di(messi), _parole_di(fuori_da_qui), re.sub(r"\D", "", " \n ".join(map(str, [*messi, *fuori_da_qui])))

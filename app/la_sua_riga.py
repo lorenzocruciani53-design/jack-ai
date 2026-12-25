@@ -1,0 +1,259 @@
+"""«Le gomme della signora Conti, quella con la Panda»: la riga di cui parla l'utente (25/12/2026).
+
+Provando Jack con un'AI vera: nel deposito delle gomme c'erano «Contini Adele | Panda», «Conti Ugo | Panda», «Conti Adele | Panda». L'AI ha scelto «Scheda del deposito», il programma ha risposto «Seleziona prima
+una riga dell'elenco.», ha cliccato Contini, non ha piu' riaperto la scheda, e ha risposto con uno scaffale inventato. La riga giusta si trova con le parole dell'utente, senza AI:
+
+- nota():      l'elenco e' davanti: qual e' la riga di cui parla (o quali, se possono essere due);
+- fermo():     sta per cliccare una riga che di quello che ha detto l'utente ha meno di un'altra;
+- riprova():   il programma vuole prima una riga: se e' una sola la clicca l'app, e se il comando fa solo vedere lo rifa'; se la riga l'ha appena scelta l'AI, idem;
+- risposta():  racconta i dati di un'altra riga.
+
+Solo regole. Sta sul server: vale per ogni computer, ogni programma, e per le tabelle dei siti."""
+from __future__ import annotations
+
+import re
+
+from . import elenco_visto, estranei, ha_risposto, quale_dei_due, quello_giusto, voci_che_mostrano
+from .quale_riga import liscio
+
+_UN_NOME = re.compile(r"(?<=[^\W_][ ,'’])[A-ZÀ-Ý][^\W\d_]{2,30}(?:[ '’][A-ZÀ-Ý][^\W\d_]{1,30}){0,3}")
+# «Fabbri ha venduto la Golf»: apre la frase, ma e' un nome. «Stampa la fattura» no.
+_APRE = re.compile(r"(?:^|[.!?\n:;]\s{0,3})([A-ZÀ-Ý][^\W\d_]{2,30}(?: [A-ZÀ-Ý][^\W\d_]{1,30}){0,2})(?:,| (?:ha|hanno|è|e'|sono|era|vuole|vorrebbe|deve|devono|non|si|ci|mi ha|arriva|passa|viene|chiede|dice|ritira|paga|porta|torna|cambia|has|is|was|"
+                   r"wants|needs|hat|ist|will|m[oö]chte|a|est|veut|tiene|quiere|es|tem|quer|é)\b| (?:e|ed|and|und|et|y) [A-ZÀ-Ý])")
+_TANTE = re.compile(r"(?i)\bquant[ie]\b|\bhow many\b|\bwie viele\b|\bcombien\b|\bcu[aá]nt[oa]s\b|\bquant[oa]s\b|\b(?:elenco|lista) d(?:i|ei|egli|elle)\b")
+# «Aggiungi il cliente Conti»: la riga non c'e' ancora.
+_UNA_NUOVA = re.compile(r"(?i)\b(?:aggiung\w*|inserisc\w*|inserir\w*|iscriv\w*|registra(?:mi|re)? (?:il |la |un |una )?(?:nuov\w*|client\w*|soci\w*|pazient\w*)|nuov[oa] (?:client|soci|pazient|schede?|rig|prenotazion|appuntament|contatt)\w*|crea\w*|add|new|insert|"
+                        r"hinzuf\w*|neue[nrs]?|ajout\w*|nouve\w*|a[nñ]ad\w*|agreg\w*|nuev[oa]|adicion\w*|nov[oa])\b")
+_CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
+_NON_ANDATO = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")
+_COSA = r"(?:righ?[ae]|voc[ei]|element[oi]|client[ei]|elenco|lista|tabella|sched[ae]|person[ae]|nom[ei]|appuntament[oi]|document[oi]|record|row|item|line|list|entry|table|customer|zeile|eintrag|liste|tabelle|ligne|[ée]l[ée]ment|fila|elemento|linha)"
+_VUOLE_UNA_RIGA = re.compile(rf"(?i)\b(?:selezion\w*|scegli\w*|evidenzi\w*|clicc\w*|indic\w*|select\w*|choose|pick|highlight|w[aä]hle\w*|markier\w*|s[ée]lectionne\w*|choisi\w*|seleccion\w*|elij\w*|selecion\w*|escolh\w*)\b[^.!?\n«»]{{0,40}}?\b{_COSA}\b|"
+                             rf"\bnessun\w* (?:{_COSA} )?(?:selezionat|scelt|evidenziat)\w*|\bno (?:{_COSA} )?(?:is )?selected\b|\bnothing (?:is )?selected\b")
+MASSIMO = 3   # piu' di tre righe che vanno bene uguale: con quello che ha detto non si capisce
+
+
+def parole(stato: dict) -> str:
+    """Quello che ha detto l'utente di questa cosa: in un lavoro lungo la tappa in corso; dopo un «sì» la sua richiesta di prima, senza le parole di Jack."""
+    return estranei.chiesto(stato) if stato.get("richiesta_intera") else estranei.chiesto_da_lui(stato)
+
+
+def _nomi(chiesto: str) -> list[set[str]]:
+    """«la signora Conti, quella con la Panda» -> [{conti}, {panda}]; «Mario Conti» -> [{mario, conti}]: un nome intero o c'e' tutto o e' un altro."""
+    testo = str(chiesto or "")[:4000]
+    fuori = [{p for p in quale_dei_due._parole(n) if p not in quale_dei_due._COMUNI} for n in (*(m[0] for m in _UN_NOME.finditer(testo)), *(m[1] for m in _APRE.finditer(testo)))]
+    return [x for x in fuori if x][:20]
+
+
+def _a_voce(chiesto: str) -> bool:
+    """Dettato: neanche una maiuscola dopo la prima lettera. I nomi non si vedono."""
+    return not re.search(r"[A-ZÀ-Ý]", chiesto.strip()[1:4000])
+
+
+def _guarda(righe: dict[int, list[str]], chiesto: str) -> tuple[list[int], dict[int, set[str]]]:
+    """(le righe che hanno piu' di tutte quello che ha detto l'utente, che cosa ha ogni riga)."""
+    if not 2 <= len(righe) <= 2000 or not chiesto.strip():
+        return [], {}
+    dette, nomi = {p for p in quale_dei_due._in_fila(chiesto[:4000]) if p not in quale_dei_due._COMUNI and (len(p) >= 3 or p.isdigit())}, _nomi(chiesto)
+    di_chi = {n: set().union(*(quale_dei_due._parole(c) for c in celle if c), set()) for n, celle in righe.items()}
+    quante: dict[str, int] = {}
+    for pp in di_chi.values():
+        for p in pp & dette:
+            quante[p] = quante.get(p, 0) + 1
+    tanti = {p for p, q in quante.items() if q > max(3, len(righe) * 0.34)}   # «Milano» in mezza tabella da solo non dice chi e', ma fra due Conti si'
+    testo = liscio(chiesto[:4000])
+    codici = {p for p in quante if re.search(r"\d", p) and len(p) >= 3}
+    if not nomi and _a_voce(chiesto):
+        nomi = [{p} for p, q in quante.items() if p.isalpha() and len(p) >= 4 and q <= MASSIMO]
+    ha = {}
+    for n, pp in di_chi.items():
+        interi = [x for x in nomi if x & set(quante) and (x <= pp or len(x) > 1 and _quasi(x, pp))]
+        spezzati = set().union(*(x for x in nomi if len(x) > 1 and x & pp and not (x <= pp or _quasi(x, pp))), set()) - set().union(*interi, set())
+        ha[n] = {p for p in pp & set(quante) if (any(p in x for x in interi) or p in codici) and p not in spezzati}
+        ha[n] |= {c for c in map(liscio, righe[n]) if " " in c and len(c) >= 5 and re.search(r"\d", c) and c in testo and re.search(rf"(?<!\w){re.escape(c)}(?!\w)", testo)}   # «targata ZD 340 RT»: tutta, non solo «340»
+    ha = {n: x if x - tanti else set() for n, x in ha.items()}
+    meglio = max((len(x) for x in ha.values()), default=0)
+    return ([n for n, x in ha.items() if len(x) == meglio] if meglio else []), ha
+
+
+def _quasi(nome: set[str], sue: set[str]) -> bool:
+    """«Bar Sole» e «Bar Sole srl», «De Luca Anna» e «Luca Anna»: le parole corte non contano."""
+    lunghe = {p for p in nome if len(p) > 3}
+    return bool(lunghe) and lunghe <= sue
+
+
+def quali(righe: dict[int, list[str]], chiesto) -> list[int]:
+    """Le righe di cui parla l'utente. [] = non si capisce, o sono troppe."""
+    if not isinstance(chiesto, str):
+        return []
+    sue, ha = _guarda(righe, chiesto)
+    if not 1 < len(sue) <= 12:
+        return sue if len(sue) == 1 else []
+    nome = {p for p in set.intersection(*(ha[n] for n in sue)) if not p.isdigit()}
+    nome = {p for p in nome if any(quale_dei_due._parole(quale_dei_due._la_cella(righe[n], p)[1]) - nome for n in sue)}   # «Panda», da sola nella sua casella, non e' una persona: «la Panda» non dice «lei»
+    if nome:   # «la signora Conti», «Conti P.»: fra Ugo e Adele e' Adele
+        solo = {n: set().union(*(quale_dei_due._parole(quale_dei_due._la_cella(righe[n], p)[1]) for p in nome)) - nome for n in sue}
+        if vanno := [n for n in sue if quale_dei_due._va_bene(chiesto, nome, solo[n])]:
+            sue = vanno
+        elif (lei := _lui_o_lei(chiesto, nome)) and (restano := [n for n in sue if quale_dei_due._sesso(solo[n]) in (lei, "")]):   # di un nome straniero non si sa: resta
+            sue = restano
+    return sue if len(sue) <= MASSIMO else []
+
+
+def _lui_o_lei(chiesto: str, nome: set[str]) -> str:
+    """«La signora Conti»: f. «Il signor Conti»: m. "" = non l'ha detto."""
+    testo = re.sub(r"\s+", " ", liscio(chiesto[:3000]))
+    detti = {"f" if quale_dei_due._DONNA.search(p) else "m" if quale_dei_due._UOMO.search(p) else ""
+             for m in list(re.finditer(rf"(?<!\w)(?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})(?!\w)", testo))[:8] for p in (testo[max(0, m.start() - 40):m.start()],) if re.search(r"[^\W\d_]\.? ?$", p)}
+    detti -= {""}
+    return detti.pop() if len(detti) == 1 else ""
+
+
+def _tabella(elenco: dict) -> dict[int, list[str]]:
+    return {n: quello_giusto._celle(v[1]) for n, v in (elenco or {}).items() if v[0] in quello_giusto._RIGHE and "|" in v[1]}
+
+
+def _bella(celle: list[str]) -> str:
+    return " | ".join(c for c in celle if c)[:140]
+
+
+def _davanti(stato: dict, nome: str, a: dict) -> tuple[dict, dict[int, list[str]]]:
+    elenco = elenco_visto._elenco(stato, nome, a) or {}
+    return elenco, _tabella(elenco)
+
+
+def nota(stato: dict, nome: str, a: dict, esito, chiesto) -> str:
+    """Da aggiungere a un elenco appena letto. Di ogni riga una volta sola. "" = non si capisce, o e' gia' scelta."""
+    if not isinstance(esito, str) or not isinstance(chiesto, str) or " | " not in esito or not isinstance(a, dict) or esito.startswith(_NON_ANDATO) or _UNA_NUOVA.search(chiesto[:3000]):
+        return ""
+    elenco, righe = _davanti(stato, nome, a)
+    sue = quali(righe, chiesto) if len(righe) >= 3 else []
+    chiave = tuple(_bella(righe[n]) for n in sue)
+    if not sue or any(elenco[n][2].startswith("scelt") for n in sue) or chiave in stato.setdefault("riga_detta", set()):
+        return ""
+    stato["riga_detta"].add(chiave)
+    if len(sue) == 1:
+        return f"\n(Dall'app: la riga di cui parla l'utente e' la {sue[0]}, «{_bella(righe[sue[0]])}».)"
+    if _TANTE.search(chiesto[:3000]) or quale_dei_due._TUTTI.search(chiesto[:3000]) or quale_dei_due._vuole_cambiare(chiesto):   # quale delle due lo chiede quale_dei_due, prima del gesto
+        return ""
+    return "\n(Dall'app: l'utente puo' parlare di queste righe: " + "; ".join(f"la {n}, «{_bella(righe[n])}»" for n in sue) + ". Guardale tutte, e di' di quale parli.)"
+
+
+def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
+    """Sta per cliccare «Contini Adele | Panda», e di «Conti» con la Panda ce n'e' un'altra. La seconda volta passa."""
+    if nome not in _CLICCA or not isinstance(a, dict) or a.get("testo") or not isinstance(chiesto, str) or _a_voce(chiesto) or quello_giusto._UN_ALTRO.search(chiesto[:4000]) or _UNA_NUOVA.search(chiesto[:3000]):
+        return ""
+    elenco, righe = _davanti(stato, nome, a)
+    numero = elenco_visto._di_chi(elenco, a, False)[0] if len(righe) >= 3 else 0
+    if numero not in righe:
+        return ""
+    sue = quali(righe, chiesto)
+    if not sue or numero in sue:
+        return ""
+    ha = _guarda(righe, chiesto)[1]
+    mancano = [p for p in ha[sue[0]] - ha[numero] if not p.isdigit()]
+    if not ha[numero] or not ha[numero] < ha[sue[0]] or not mancano or not _vicini(chiesto, ha[sue[0]]):   # con niente in comune ci pensa quello_giusto
+        return ""
+    chiave = ("riga", _bella(righe[numero]))
+    if chiave in stato.setdefault("riga_fermata", set()):
+        return ""
+    stato["riga_fermata"].add(chiave)
+    giusta = " o ".join(f"la {n}, «{_bella(righe[n])}»" for n in sue)
+    return f"NON CLICCATO: la riga {numero} e' «{_bella(righe[numero])}», e l'utente ha detto «{mancano[0].capitalize()}»: e' {giusta}."
+
+
+def _vicini(chiesto: str, parole: set[str]) -> bool:
+    """Le parole stanno nella stessa frase: «la signora Conti, quella con la Panda». «Conti ha pagato. Avvisa Rossi» sono due cose."""
+    return any(all(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", frase) for p in parole) for frase in re.split(r"[.!?\n;]+(?=\s|$)", liscio(chiesto[:4000])))
+
+
+def _comando(a: dict) -> tuple[str, str]:
+    """«Deposito > Scheda del deposito...» -> («Scheda del deposito...», «Deposito»)."""
+    pezzi = [p.strip() for p in elenco_visto._senza_tipo(a.get("nome")).split(" > ")]
+    return pezzi[-1], " ".join(pezzi[:-1])
+
+
+def _chiede_una_riga(esito: str) -> str:
+    """Il messaggio del programma, se vuole che prima si scelga una riga."""
+    return next((r for r in ha_risposto._risposte(esito[:6000]) if _VUOLE_UNA_RIGA.search(r)), "")
+
+
+async def riprova(stato: dict, nome: str, a: dict, esito: str, chiesto, gesto) -> str:
+    """«Seleziona prima una riga dell'elenco.»: la riga la sa l'app, e il comando che fa solo vedere lo rifa' lei. gesto(strumento, dati) = lo stesso gesto di sempre. Torna l'esito da dare all'AI."""
+    if nome not in _CLICCA or not isinstance(esito, str) or esito.startswith(_NON_ANDATO) or not isinstance(chiesto, str):
+        return esito
+    voleva = stato.get("voleva_una_riga")
+    if not (detto := _chiede_una_riga(esito)):
+        elenco, righe = _davanti(stato, nome, a)
+        numero = elenco_visto._di_chi(elenco, a, False)[0] if righe else 0
+        if not voleva or numero not in righe or "non e' cambiato niente" in esito[:1500]:
+            return esito
+        stato.pop("voleva_una_riga", None)   # la riga adesso c'e'
+        if not voleva["mostra"]:
+            return esito + f"\n(Dall'app: adesso che la riga e' scelta, rifai «{voleva['a'].get('nome')}»: prima non era partito.)"
+        dopo = await gesto(voleva["strumento"], voleva["a"])
+        return esito if dopo.startswith(_NON_ANDATO) or _chiede_una_riga(dopo) else f"{_corto(esito)}\n(Dall'app: scelta la riga, ho rifatto io «{voleva['a'].get('nome')}», che prima non era partito.)\n\n{dopo}"
+    voce, menu = _comando(a)
+    comando = {k: v for k, v in a.items() if k in ("nome", "mano", "pc", "spiegazione")} if " > " in str(a.get("nome") or "") else {k: v for k, v in a.items() if k != "serie"}
+    mostra = voci_che_mostrano.mostra(voce, menu, chiesto)
+    _elenco, righe = _davanti(stato, nome, a)
+    sue = quali(righe, chiesto) if len(righe) >= 2 and not _UNA_NUOVA.search(chiesto[:3000]) else []
+    sue = [] if len(sue) == 1 and _elenco[sue[0]][0] not in ("riga", "voce di elenco", "voce") else sue   # una scelta tonda, un collegamento: li' il clic fa altro
+    if len(sue) != 1 or not a.get("nome"):
+        stato["voleva_una_riga"] = {"strumento": nome, "a": comando, "mostra": mostra}
+        quale = " Possono essere: " + "; ".join(f"la {n}, «{_bella(righe[n])}»" for n in sue) + "." if sue else ""
+        return esito + f"\n(Dall'app: «{voce[:60]}» vuole prima una riga dell'elenco.{quale} Clicca quella giusta" + (f": «{voce[:60]}» poi lo rifaccio io.)" if mostra else f" e rifai «{voce[:60]}», in una fila sola di pc_passi.)")
+    n, suo = sue[0], _bella(righe[sue[0]])
+    if not mostra:
+        stato["voleva_una_riga"] = {"strumento": nome, "a": comando, "mostra": False}
+        return esito + f"\n(Dall'app: la riga di cui parla l'utente e' la {n}, «{suo}»: clicca quella e rifai «{voce[:60]}», in una fila sola di pc_passi.)"
+    dato = {k: v for k, v in a.items() if k in ("mano", "pc")} | {"numero": n, "nome": _elenco[n][1]}
+    scelta = await gesto(nome, dato)
+    if scelta.startswith(_NON_ANDATO) or "non e' cambiato niente" in scelta[:1500] and "scelt" not in scelta[:1500]:
+        return esito + f"\n(Dall'app: la riga di cui parla l'utente e' la {n}, «{suo}»: clicca quella e rifai «{voce[:60]}».)"
+    dopo = await gesto(nome, comando)
+    if dopo.startswith(_NON_ANDATO) or _chiede_una_riga(dopo):
+        return f"{dopo}\n(Dall'app: ho gia' cliccato la riga {n}, «{suo}», ma «{voce[:60]}» non e' partito lo stesso: prova con un doppio clic sulla riga.)"
+    stato.setdefault("riga_detta", set()).add((suo,))
+    return f"(Dall'app: il programma voleva prima una riga («{detto[:120]}»). Ho scelto io quella di cui parla l'utente, «{suo}», e ho rifatto «{voce[:60]}».)\n{dopo}"
+
+
+def _corto(esito: str) -> str:
+    """Quello che e' successo, senza l'elenco: subito dopo c'e' quello nuovo."""
+    return re.split(r"\n+(?:Adesso, )?[Ff]inestra «|\n+Browser di Jack", esito, maxsplit=1)[0][:600]
+
+
+_UN_SEGNO = re.compile(r"[^\W_]*\d[^\W_]*(?:[ ./-][^\W_]{1,6}){0,3}")
+
+
+def _nominata(celle: list[str], testo: str) -> set[str]:
+    """Le caselle di una riga che dicono chi e', e che stanno nella risposta: «Contini Adele», «ZF 340 RL»."""
+    fuori = set()
+    for c in celle:
+        x = liscio(c)
+        if (len(x.split()) >= 2 and len(x) >= 7 or _UN_SEGNO.fullmatch(c.strip()) and len(re.sub(r"\W", "", c)) >= 5) and not re.fullmatch(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?: \d{1,2}[:.]\d\d)?", c.strip()) \
+                and re.search(rf"(?<!\w){re.escape(x)}(?!\w)", testo):
+            fuori.add(x)
+    return fuori
+
+
+def risposta(stato: dict, detta, chiesto) -> str:
+    """«Le gomme della signora Conti sono nello scaffale Z (Contini Adele | Panda | ZF 340 RL)». "" = parla della riga giusta, o di nessuna."""
+    if not isinstance(detta, str) or not isinstance(chiesto, str) or _a_voce(chiesto) or quello_giusto._UN_ALTRO.search(chiesto[:4000]) or _UNA_NUOVA.search(chiesto[:3000]):
+        return ""
+    testo = liscio(re.sub(r"[*_`]+", "", detta[:20_000]))
+    for t in list((stato.get("tabelle_viste") or {}).values())[:12]:
+        righe = dict(enumerate(map(list, t["adesso"].values()), 1))
+        sue = quali(righe, chiesto) if len(righe) >= 3 else []
+        if not sue or any(_nominata(righe[n], testo) for n in sue):
+            continue
+        ha = _guarda(righe, chiesto)[1]
+        delle_sue = {liscio(c) for n in sue for c in righe[n]}
+        altre = {n: x for n, c in righe.items() if n not in sue and (x := _nominata(c, testo) - delle_sue)}
+        if len(altre) != 1:   # tante righe: e' un elenco, non uno scambio
+            continue
+        n = next(iter(altre))
+        mancano = [p for p in ha[sue[0]] - ha[n] if not p.isdigit()]
+        if mancano and _vicini(chiesto, ha[sue[0]]) and not altre[n] & {liscio(c) for c in righe[n] if liscio(c) in liscio(chiesto[:4000])}:
+            return (f"Hai risposto con i dati di «{_bella(righe[n])}», ma l'utente ha detto «{mancano[0].capitalize()}»: e' " + " o ".join(f"«{_bella(righe[k])}»" for k in sue)
+                    + ". Clicca quella riga, apri la sua scheda (doppio clic, o il comando del menu), leggi li' quello che ti ha chiesto e rispondi con i suoi dati. Quello che non hai letto non dirlo.")
+    return ""

@@ -41,7 +41,9 @@ _TITOLO = r"(?:signor[aei]?|sig\.?(?:ra|na|ri)?|dott\.?(?:or|oressa|ssa)?|avv\.?
 # «La signora Conti», «il signor Conti»: dei nomi in -a e in -o si sa chi e'.
 _DONNA = re.compile(r"\b(?:signora|signorina|sig\.? ?(?:ra|na)\b|dottoressa|dott\.? ?ssa|avvocata|professoressa|mrs|ms|miss|frau|madame|mademoiselle|senora|senhora)\.? ?$|\bla $", _I)
 _UOMO = re.compile(r"\b(?:signore?|sig|dottore?|dott|avvocato|avv|professore?|mr|herrn?|monsieur|senor|senhor)\.? ?$|\bil $", _I)
-_UOMINI_IN_A = frozenset("andrea luca nicola mattia elia tobia enea gianluca battista giambattista zaccaria isaia geremia barnaba gianmaria joshua noa sasha".split())
+_UOMINI_IN_A = frozenset("""andrea luca nicola mattia elia tobia enea gianluca battista giambattista zaccaria isaia geremia barnaba gianmaria joshua noa sasha simone davide giuseppe michele gabriele raffaele daniele samuele emanuele
+                         pasquale cesare ettore salvatore achille ercole oreste clemente felice carmine giovanni luigi gianni gigi nanni dionigi ivan christian cristian kevin thomas manuel samuel gabriel daniel david michael omar""".split())
+_DONNE = frozenset("adele irene beatrice alice matilde rachele clotilde cloe zoe noemi ester esther miriam carmen ines iris nives agnese dafne penelope celeste selene edith judith ingrid sarah deborah rachel nicole michelle maribel mercedes consuelo rosario".split())
 MASSIMO = 6   # oltre, un nome cosi' non dice quasi niente: e' una parola qualunque della tabella
 
 
@@ -124,7 +126,7 @@ def _senza_messaggio(righe: dict[int, list[str]]) -> dict[int, list[str]]:
 
 def _sesso(parole: set[str]) -> str:
     """Dai nomi di persona italiani: «Sara» f, «Paolo» e «Andrea» m. "" se non si capisce."""
-    detti = {"m" if p in _UOMINI_IN_A or p.endswith("o") else "f" if p.endswith("a") else "" for p in parole if p.isalpha() and len(p) >= 3 and p not in _COMUNI}
+    detti = {"f" if p in _DONNE else "m" if p in _UOMINI_IN_A or p.endswith("o") else "f" if p.endswith("a") else "" for p in parole if p.isalpha() and len(p) >= 3 and p not in _COMUNI}
     return detti.pop() if len(detti) == 1 else ""
 
 
