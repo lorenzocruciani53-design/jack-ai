@@ -132,8 +132,11 @@ def _scritto(stato: dict) -> bool:
 
 
 def sul_computer(stato: dict) -> bool:
-    """I file di cui parla sono i suoi, sul computer. In un progetto di codice, o in una cartella scelta per la sessione, «README.md» e' quello di li', e si legge in un altro modo."""
-    return not stato.get("progetto_codice") and (stato.get("luogo_pc") or {}).get("tipo") in (None, "", "sessione")
+    """I file di cui parla sono i suoi, sul computer. In un progetto di codice, o in una cartella scelta per la sessione, «README.md» e' quello di li', e si legge in un altro modo.
+    Ogni sessione di Jack Code su un PC ha ANCHE un «progetto_codice» (rotte_chat._dove_lavora): conta il tipo del luogo, e senza tipo e' una cartella scelta (collegamento_pc.tipo_code).
+    Guardando solo il progetto, nel Jack vero questo non scattava mai (25/12/2026)."""
+    luogo = stato.get("luogo_pc")
+    return luogo.get("tipo") == "sessione" if luogo else not stato.get("progetto_codice")
 
 
 def segna(stato: dict, azione: str, riuscito: bool, dove: str = "") -> None:

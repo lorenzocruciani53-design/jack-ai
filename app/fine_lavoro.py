@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, pronti_file, quale_riga, quando_detto, requisiti, somme
+from . import azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, pronti_file, quale_riga, quando_detto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -371,6 +371,8 @@ def _a_meta(stato: dict, risposta: str) -> str:
     chiesto = estranei.chiesto(stato)
     if stato.get("concluso") or stato.get("domanda_lecita") or stato.get("programma_che_manca") or not stato.get("elenco_davanti") or not azioni_pc.chiede_permesso(risposta) or not _DA_FINIRE.search(chiesto):
         return ""
+    if controllo_finale.confermato(stato) and not azioni_pc.chiede_quello(risposta, chiesto):
+        return ""   # «Ho cambiato i nomi e salvato. Vuoi che chiuda la finestra?»: e' finito, e offre altro
     return "Quello che stai per chiedere l'utente te l'ha gia' chiesto lui, dall'inizio alla fine: non fargli domande, vai avanti adesso coi tuoi strumenti e finisci. " + in_mano(stato)
 
 

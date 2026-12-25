@@ -510,9 +510,36 @@ _NON_POSSO = re.compile(r"(?i)\bnon\s+(?:posso|riesco|ho\s+(?:modo|potuto|access
                         r"mandat|inviat)|è\s+possibile|e'\s+possibile|lo\s+(?:faccio|trovo|vedo)|trovo|vedo)\b|\bmi\s+dispiace\b|\bpurtroppo\b")
 
 
+# «Vuoi che faccia altro?», «Ti serve altro?»: cortesia a lavoro finito, non un permesso e non una domanda. Rimandata indietro («non fargli domande, vai avanti») una risposta giusta e' diventata
+# l'elenco dei pulsanti della finestra (25/12/2026, con un'AI vera). «Vuoi che cerchi in un'altra cartella?» invece e' il lavoro a meta'.
+_OFFRE_ALTRO = re.compile(
+    r"(?i)(?:(?<!\bchi )\b(?:altro|qualcos['’]\s?altro|qualcosa\s+d['’]altro|altre\s+(?:cose|modifiche)|un['’]altra\s+cosa)\b(?!\s+(?:file|document|cartell|sit[oi]|pagin|programm|modo|nome|giorn|orari|post))|"
+    r"\b(?:any|some)thing\s+else\b|\balgo\s+m[aá]s\b|\botra\s+cosa\b|\bautre\s+chose\b|\b(?:noch|sonst)\s+(?:etwas|was|noch)\b|\betwas\s+anderes\b|\b(?:algo\s+mais|mais\s+alguma\s+coisa|outra\s+coisa)\b)[^?\n]{0,120}\?\W*$")
+
+
+def offre_altro(testo) -> bool:
+    return isinstance(testo, str) and bool(_OFFRE_ALTRO.search(testo.strip()[-260:]))
+
+
+# «A chi la mando?», «Quale delle tre vuoi che metta nel carrello?»: manca una cosa che sa solo lui, non e' un permesso.
+_CHIEDE_QUALE = re.compile(r"(?i)(?:^|[.!?:;\n,]\s*|\*\*)(?:(?:e|ma|allora|però|quindi)\s+)?(?:(?:a|di|con|da|per|in|su)\s+)?(?:chi|qual[ei]?|dove|quando|cosa|che\s+(?:ora|giorno|nome|cosa)|come|quant[oaie])\b[^.!?\n]{0,200}\?\W*$")
+
+
 def chiede_permesso(testo) -> bool:
     """Jack finisce chiedendo il permesso di fare una cosa («vuoi che lo chiuda?», «procedo?»)."""
-    return isinstance(testo, str) and bool(_CHIEDE_PERMESSO.search(testo.strip()[-260:]))
+    return isinstance(testo, str) and bool(_CHIEDE_PERMESSO.search(testo.strip()[-260:])) and not offre_altro(testo) and not _CHIEDE_QUALE.search(testo.strip()[-260:])
+
+
+_IL_VERBO = re.compile(r"(?i)\b(?:vuoi\s+(?:davvero\s+)?che|posso|devo|se\s+(?:vuoi\s+che|devo|posso))\s+(?:(?:te|me|ce|ve|glie|l[oaie]|ti|mi|ci|gli|le|io|anche|adesso|ora|subito|già|l['’])\s*)*([^\W\d_]{3,})")
+
+
+def chiede_quello(testo, chiesto) -> bool:
+    """La domanda in fondo e' proprio su quello che l'utente ha gia' chiesto («Vuoi che salvi?» a chi ha detto «e salva»)? «Vuoi che lo chiuda?», se di chiudere non ha parlato, e' un'offerta."""
+    m = _CHIEDE_PERMESSO.search(str(testo or "").strip()[-260:])
+    if not m:
+        return False
+    v = _IL_VERBO.search(m[0])
+    return bool(_VAI_AVANTI.search(m[0])) or not v or bool(re.search(rf"(?i)\b{re.escape(v[1][:4])}", str(chiesto or "")[:3000]))
 
 
 _VERBI_FAMIGLIA = {"chiudi": r"chiud", "apri": r"apr|avvi|lanci", "clicca": r"clicc|prem", "scrivi": r"scriv|digit", "manda": r"mand|invi|scriv|"
@@ -535,7 +562,7 @@ def chiede_permesso_per(testo, famiglie_chieste) -> bool:
 def domanda_vera(testo) -> bool:
     """La risposta finisce con una domanda che serve per andare avanti («Quale Marco?»), non con una richiesta di permesso."""
     t = (testo or "").strip() if isinstance(testo, str) else ""
-    return t.rstrip("»”\")*_ ").endswith("?") and not chiede_permesso(t)
+    return t.rstrip("»”\")*_ ").endswith("?") and not chiede_permesso(t) and not offre_altro(t)
 
 
 def dice_di_non_poter(testo) -> bool:

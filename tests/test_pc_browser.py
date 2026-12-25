@@ -360,6 +360,9 @@ r = srv("pc_browser_clicca", {"mano": 2, "numero": 5, "nome": "pulsante: Procedi
 ver(r.startswith("NON CLICCATO") and not chieste, "il pulsante che paga non si clicca mai", r)
 r = srv("pc_browser_clicca", {"numero": 3, "nome": "Acquista ora"})
 ver(r.startswith("NON CLICCATO") and not chieste, "neanche «Acquista ora»")
+srv("pc_browser_scrivi", {"mano": 1, "numero": 4, "nome": "Il testo della pagina", "testo": "Titolo", "in_cima": True})
+ver(chieste and chieste[-1][0] == "browser_scrivi" and chieste[-1][1].get("in_cima") is True, "«aggiungi un titolo»: che va in cima arriva fino al browser (25/12/2026)", chieste)
+chieste.clear()
 srv("pc_browser_scrivi", {"mano": 1, "numero": 4, "nome": "area di testo: Messaggio", "testo": "Ciao Marco"})
 ver(chieste[-1][0] == "browser_scrivi" and chieste[-1][1]["nome"] == "Messaggio" and not consensi,
     "scrivere soltanto non chiede conferma (e toglie «area di testo:»)", chieste[-1])

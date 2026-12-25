@@ -61,6 +61,11 @@ STACCATI = [('- uova', '- pane\n- latte', True, '\n- uova'), ('• uova', '• p
             (' ciao', 'a tutti', False, ' ciao'), ('12', 'Interno', False, '12'), ('12', 'via Roma interno', False, ' 12'), ('uova', '', True, 'uova'), ('«Ciao»', 'Ha detto', False, ' «Ciao»')]
 tutti(STACCATI, pc_pagina.staccato, "aggiunto, non attaccato")
 
+# In una mail il testo va sopra la firma; ma una bozza gia' cominciata, anche con una riga vuota davanti, non e' una firma
+tutti([(t, si) for si, testi in ((True, ("\n\n-- \nPiero", "\n\nPiero Serra\nVia Roma 12\nTel. 333", "\n\nCordiali saluti\nPiero", "\n\n\nInviato da iPhone", "\n\nMario Verdolini\nVerdolini Srl\nwww.verdolini.test", "\n\nBest regards,\nAnn")),
+                                 (False, ("\n\nCiao Marta, ti scrivo per la cena di sabato", "\nCiao Marta", "\nok", "\n\n- pane\n- latte", "\n\nBuongiorno,\nle confermo l'appuntamento.\n\nPiero", "\n\nTi aspetto alle 8", "\n\nDear Ann,\nsee you")))
+       for t in testi], pc_pagina.sotto_c_e_la_firma, "una firma, o una mail cominciata")
+
 # ------------------------------------------------------------------ cambiare una parola: dove, quante, e quali
 _c = lambda t: (c := P.cambio(t)) and (c["cerca"], c["testo"], c["limite"], c["anche"])  # noqa: E731
 tutti([("In lettera.txt cambia Rossi in Russo tranne nella firma", ("Rossi", "Russo", "tranne nella firma", [])), ("In lettera.txt sostituisci Rossi con Russo solo nella prima riga", ("Rossi", "Russo", "solo nella prima riga", [])),

@@ -72,7 +72,8 @@ def _cartella_sua(chiesto: str) -> str:
 
 def serve(stato: dict, chiesto) -> bool:
     """In Jack Code, per un lavoro che riguarda il suo computer. «Fammi un PDF con la ricetta», e basta: quello si scarica dalla chat, come sempre."""
-    if not isinstance(chiesto, str) or resta_qui(chiesto) or not stato.get("pc_utente") or stato.get("progetto_codice") or stato.get("schermo_fermato") or (stato.get("modo") or permessi_code.PREDEFINITO) == "piano":
+    in_linea = bool(stato.get("progetto_codice")) and not stato.get("luogo_pc")   # un progetto coi file su Jack; le sessioni su un PC hanno tutte e due le cose
+    if not isinstance(chiesto, str) or resta_qui(chiesto) or not stato.get("pc_utente") or in_linea or stato.get("schermo_fermato") or (stato.get("modo") or permessi_code.PREDEFINITO) == "piano":
         return False
     return bool(stato.get("letti_dove") or stato.get("programma_nominato") or lavoro_pc.cartella_chiesta(chiesto) or lavoro_pc.e_uso(chiesto))
 
@@ -88,7 +89,7 @@ def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     luogo, sua, detta = stato.get("luogo_pc") or {}, lavoro_pc.cartella_chiesta(chiesto), str(detta or "").strip().strip("\"'«»").rstrip("\\/")
     if sua and not detta.lower().startswith(sua.lower() + "/"):   # «nei Documenti»: vale piu' di quella dell'AI, se non e' una li' dentro
         detta = sua
-    scelta = str(luogo.get("cartella") or "") if luogo.get("tipo") not in (None, "", "sessione") else ""
+    scelta = str(luogo.get("cartella") or "") if luogo.get("tipo") != "sessione" else ""   # senza tipo: una cartella scelta da lui
     return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else _cartella_sua(chiesto), "Documenti") if x))
 
 

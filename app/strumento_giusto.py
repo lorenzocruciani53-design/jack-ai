@@ -7,6 +7,7 @@ che gli somigliano e riprova. Cambia solo il nome: permessi, conferme e controll
 from __future__ import annotations
 
 import difflib
+import json
 import re
 
 _DI_TUTTI = {"spiegazione", "pensiero", "pc", "mi_aspetto", "manda_a"}   # ci sono ovunque: non dicono cosa vuole
@@ -66,12 +67,28 @@ def chiavi(a: dict, note) -> dict:
     return fuori
 
 
+def _aperto(dato: dict, valore):
+    """Un elenco scritto come testo («"[{\\"titolo\\": …}]"») torna un elenco, e un testo solo dove ci vogliono le parti di un documento e' una parte. Un'AI piccola lo fa spesso, e la lettera
+    risultava vuota (25/12/2026)."""
+    vuole = dato.get("type")
+    if vuole not in ("array", "object") or not isinstance(valore, str) or not valore.strip():
+        return valore
+    if valore.strip()[0] in "[{":
+        try:
+            v = json.loads(valore, strict=False)
+        except ValueError:
+            return valore
+        return v if isinstance(v, list if vuole == "array" else dict) else [v] if vuole == "array" and isinstance(v, dict) else valore
+    return [{"testo": valore}] if vuole == "array" and "testo" in ((dato.get("items") or {}).get("properties") or {}) else valore
+
+
 def argomenti(t: dict, a: dict) -> dict:
     """Gli stessi dati, con i nomi che lo strumento conosce: «nome» invece di «cosa» in pc_apri, «finestra» invece di «porta_davanti». Si tocca solo quando
     c'e' un dato solo che lo strumento non conosce e un posto solo dove puo' andare."""
     suoi = _dati(t)
     if not isinstance(a, dict) or not suoi:
         return a
+    a = {k: _aperto(suoi[k], v) if k in suoi else v for k, v in a.items()}
     if any(k not in suoi and k not in _DI_TUTTI for k in a):
         a = chiavi(a, {**suoi, **dict.fromkeys(_DI_TUTTI)})
     estranei = [k for k, v in a.items() if k not in suoi and k not in _DI_TUTTI and _pieno(v)]

@@ -28,7 +28,7 @@ from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_
 from . import collegamento_pc, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
-from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, rime, whatsapp_vista
+from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
@@ -45,6 +45,7 @@ from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui 
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
+from . import documento_di_prima  # «Sì, riassumi i numeri»: il foglio appena fatto si rilegge, i numeri non si inventano
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
 from . import detto_fatto, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
@@ -3293,7 +3294,7 @@ async def chat_completion(
                                + (" e' acceso" if len(pc_utente) == 1 else " sono accesi")
                                + " ma alla schermata di accesso di Windows. Se l'utente vuole usarlo (o entrarci), chiama "
                                "pc_accedi: lui scrive il PIN in una casella sicura (tu non lo vedi: non chiederlo mai).")
-    prompt_sistema += registro_azioni + gia_provato
+    prompt_sistema += registro_azioni + gia_provato + await documento_di_prima.nota(history, chiesto, username)
     if contestato and not vocale:
         # «Non l'hai mandato», «dici bugie» in qualsiasi chat (prima solo in Jack Code col PC acceso): il modello
         # grande, l'ordine di credergli e il registro di cosa ha fatto davvero.
@@ -4016,7 +4017,7 @@ async def _prosegui(stato: dict) -> dict:
             continue
         passo = (_chiamata_rotta(stato, msg)
                  or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
-                 or _mandato_a_parole(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
+                 or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             _evento("reset")   # quello che aveva gia' scritto non e' la risposta
@@ -6048,7 +6049,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         if inizio and not bozza and not posta and not visto_subito:
             testo = (f"ATTENZIONE: nell'elenco qui sotto «{inizio}» non compare: forse il messaggio non e' partito. "
                      "Controlla con pc_elementi «cerca» prima di dire qualcosa all'utente.\n" + testo)
-        testo = ("MESSAGGIO MANDATO (l'utente l'aveva confermato). Ora controlla che compaia nella chat giusta: "
+        testo = ("MESSAGGIO MANDATO (l'utente l'aveva confermato), e nella finestra si vede: di' che e' partito, non che non hai potuto controllarlo.\n" + testo) if visto_subito and not posta and not bozza else (
+                 "MESSAGGIO MANDATO (l'utente l'aveva confermato). Ora controlla che compaia nella chat giusta: "
                  "nell'elenco qui sotto (accanto al nome della chat c'e' l'ultimo messaggio, es. «Tu: ...»; per una mail, "
                  "la bozza chiusa o «Messaggio inviato») o con pc_elementi «cerca». Se lo vedi di' che e' arrivato; se non "
                  "riesci a vederlo di' che l'hai mandato ma non sei riuscito a controllarlo: non dire «fatto» o «arrivato» "
@@ -6062,6 +6064,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         # Un Invio (o «Invia») in un programma che non riconosciamo come messaggi: puo' aver mandato qualcosa. Dire che e'
         # falso farebbe rimandare lo stesso messaggio a Jack.
         stato["fatte_qui"] = {*(stato.get("fatte_qui") or ()), "_forse_mandato"}
+    prima_di_scrivere.segna(stato, testo)
     if "ADESSO SU WHATSAPP" not in testo:
         testo += whatsapp_vista.nota(testo, stato.get("user_message"))  # chi ha scritto per ultimo, i non letti
     return testo
@@ -6179,7 +6182,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             return no
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
-                                                     "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce")}
+                                                     "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima")}
     if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
         if vuole := lavoro_pc.cosa_vuole(estranei.chiesto_da_lui(stato)):
             a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito

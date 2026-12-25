@@ -536,19 +536,35 @@ def e_una_mail(*dove) -> bool:
     return any(_POSTA.search(str(d or "")) for d in dove)
 
 
+_VOCE_NUOVA = re.compile(r"(?:[-*•·–—>◦‣▪☐☑✓✔]|\d{1,3}[.)]|[a-z]\)|\[.?\])[ \t]+\S")   # «- uova», «[ ] uova», «3. uova»: una riga sua
+_APRE_LA_FIRMA = re.compile(r"(?i)[-_–—=*]{2,}|(?:cordial|distint|un cordiale|un caro|cari |tanti |i miei |i più |saluti|a presto|a dopo|un abbraccio|un saluto|grazie|in fede|con stima|(?:best|kind|warm|many)\b|regards|sincerely|yours|thank|cheers|"
+                            r"(?:mit )?(?:freundlich|beste|viele|herzlich|liebe) |cordialement|bien |merci|saludos|un saludo|atentamente|gracias|atenciosamente|abraço|obrigad|inviat[oa] da|scarica |sent from|get outlook|von meinem|gesendet|envoyé|"
+                            r"enviado|obtener|télécharge)")
+_CHIAMA_QUALCUNO = re.compile(r"(?i)(?:ciao|gentil|egregi|spett|buon ?(?:giorno|di|sera|pomeriggio)|salve|car[oaie] |dear|hi\b|hello|hey|good (?:morning|afternoon|evening)|hallo|guten|sehr geehrt|lieber? \w+,|bonjour|bonsoir|salut\b|cher|hola|buen[oa]s|"
+                              r"estimad|querid|ol[áa]\b|bom dia|boa |prezad)")
+
+
+def _comincia_una_firma(riga: str) -> bool:
+    """La prima riga scritta dopo quella vuota: «Piero Serra», «Cordiali saluti», «Inviato da iPhone» si'; «Ciao Marta», «Ti aspetto alle 8», «- pane» e' gia' il messaggio (25/12/2026)."""
+    riga = riga.strip()
+    if _APRE_LA_FIRMA.match(riga):
+        return True
+    parole = re.findall(r"[^\W\d_][\w.'’&-]*", riga[:120])
+    return bool(parole) and len(parole) <= 7 and not _CHIAMA_QUALCUNO.match(riga) and not _VOCE_NUOVA.match(riga) and parole[0][0].isupper() and all(p[0].isupper() or len(p) < 4 for p in parole)
+
+
 def sotto_c_e_la_firma(testo, posta: bool = True) -> bool:
     """Quello che c'e' gia' in un'area di testo e' solo una firma, o il messaggio a cui si risponde: quello che si scrive va sopra. Fuori dalla posta deve essere scritto chiaro («Inviato
     da…», «ha scritto:»): anche un elenco puo' cominciare con una riga vuota."""
     t = re.sub(r"\r\n?|[\x0b\u2028\u2029]", "\n", str(testo or ""))[:4000]
     if posta and _VUOTA_SOPRA.match(t):
         resto = t.strip()
-        return len(resto) <= 500 and resto.count("\n") <= 14 or bool(_C_E_UNA_CITAZIONE.search(t))
+        return _comincia_una_firma(resto.split("\n", 1)[0]) and len(resto) <= 500 and resto.count("\n") <= 14 or bool(_C_E_UNA_CITAZIONE.search(t))
     m = _C_E_UNA_CITAZIONE.search(t[:300])
     return bool(m) and not t[:m.start()].strip()
 
 
 _VOCE_DI_ELENCO = re.compile(r"\s*(?:[-*•·–—>]|\d{1,3}[.)]|\[.?\])\s*\S")
-_VOCE_NUOVA = re.compile(r"(?:[-*•·–—>◦‣▪☐☑✓✔]|\d{1,3}[.)]|[a-z]\)|\[.?\])[ \t]+\S")   # «- uova», «[ ] uova», «3. uova»: una riga sua
 _SI_STACCA = re.compile(r"[^\W_]|[«\"“('‘¿¡]")
 _CONTINUA = re.compile(r"(?:e|ed|o|od|oppure|ma|con|per|che|perche'|perché|se|and|or|but|with|und|oder|mit|et|ou|mais|y|pero)\b")
 

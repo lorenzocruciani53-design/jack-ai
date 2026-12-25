@@ -69,7 +69,7 @@ class PC:
 schede, eventi = [], []
 
 
-def parla(testo, risposte, modo="auto", scelta="si", storia=(), luogo=None):
+def parla(testo, risposte, modo="auto", scelta="si", storia=(), luogo=None, progetto="prj1"):   # ogni sessione di Jack Code su un PC ha anche il suo progetto (rotte_chat._dove_lavora)
     """-> (la risposta all'utente, le ricevute, quello che ha letto l'AI a ogni giro)"""
     coda, letto, offerti = list(risposte), [], []
 
@@ -101,7 +101,7 @@ def parla(testo, risposte, modo="auto", scelta="si", storia=(), luogo=None):
     R._EVENTI.set(lambda t, d="": eventi.append((t, d)))
     luogo = luogo or {"pc": "p", "pc_nome": "PC1", "cartella": str(BASE / "sessione"), "tipo": "sessione"}
     try:
-        esito = asyncio.run(R.chat_completion(list(storia), testo, username="mario", conv_id_corrente="c1", luogo_pc=luogo, modo_code=modo))
+        esito = asyncio.run(R.chat_completion(list(storia), testo, username="mario", conv_id_corrente="c1", luogo_pc=luogo, modo_code=modo, progetto_codice=progetto))
     finally:
         R._chiama_con_riserve, R._pc_dell_utente, R._prompt_pc, collegamento_pc.chiedi, collegamento_pc.chiedi_consenso = veri
     parla.offerti = offerti

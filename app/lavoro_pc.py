@@ -71,7 +71,7 @@ _FAMIGLIE = (
 # Cercare sul web dal server: solo se non dice gia' dove. «Su scarpe-verdolini.test trova le scarpe» finiva su Zalando; «trova il contratto» e' un file suo.
 _SUL_WEB = re.compile(r"\b(?:cerca|cercami|trova|trovami|informati|ricett[ae]|notizi[ae]|online|internet|sul web|search|look up|news|busca|cherche|suche)\b", _I)
 # Con una cartella scelta dall'utente «rinomina le foto» parla di quella: ci vogliono anche i suoi strumenti.
-_FILE = re.compile(r"\bfile\b|\bcartell|rinomin|\bzip\b|\bsposta|\bcopia\b|\bdocument|\bpdf\b|\bfoto\b|\bfatture?\b|\bfiles?\b|\bfolder|\brename", _I)
+_FILE = re.compile(r"\bfile\b|\b[\w-]{1,60}\.(?:txt|docx?|xlsx?|csv|pdf|md|rtf|odt|ods|pptx?|jpe?g|png)\b|\bcartell|rinomin|\bzip\b|\bsposta|\bcopia\b|\bdocument|\bpdf\b|\bfoto\b|\bfatture?\b|\bfiles?\b|\bfolder|\brename", _I)
 # Il posto da cui si prende un dato: «la fattura che c'e' nel gestionale», «nella cartella Clienti», «nel file dei conti».
 _DA_LUI = re.compile(r"\b(?:ne[li]|nell[aeo']?|da[li]|dall[aeo']?|sul|sull[aeo']?|del|dell[aeo']?|in|on|from|en|dans|im|mio|mia|miei|mie|my) ?(?:mi[oa] |tu[oa] |suo |my |the )?"
                      r"(?:gestional\w*|programma\b|cartell\w+|file\b|foglio\b|excel\b|word\b|document\w+|desktop\b|scrivania\b|computer\b|pc\b|archivio\b|rubrica\b|agenda\b|posta\b|"

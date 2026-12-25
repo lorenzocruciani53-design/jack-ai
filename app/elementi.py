@@ -6,8 +6,11 @@ Sul Mac la stessa cosa la fa l'accessibilita' del Mac (app/mac.py, mac.interroga
 """
 from __future__ import annotations
 
+import contextvars
 import os
+import queue
 import re
+import threading
 import time
 
 from . import a_vista, avvisi, campi_data, elenchi_grandi, finestra_file, insieme, occupati, parole_pc, pc_pagina, quale_riga, tabelle
@@ -356,7 +359,88 @@ def _ascolta(finestra: int, secondi: float = 5.0) -> bool:
     return True
 
 
+TEMPO_LETTURA = 8.0                # secondi per una finestra: di solito bastano pochi decimi
+_LETTORI: list = []                # i fili liberi, pronti a leggere
+_APPESE: dict[int, object] = {}    # finestra -> il segnale che la sua risposta, chiesta da troppo, e' arrivata
+
+
+class _Lettore:
+    """Un filo che fa le domande alle finestre. Una domanda a Windows non si puo' interrompere: la fa lui, e se non torna in tempo si va avanti senza. Finche' risponde resta sempre lo
+    stesso: presentarsi a Windows a ogni lettura consumerebbe memoria."""
+
+    def __init__(self):
+        self.fila = queue.SimpleQueue()
+        threading.Thread(target=self._gira, daemon=True, name="jack-lettore").start()
+
+    def _gira(self) -> None:
+        while True:
+            contesto, fai, esito, fatto = self.fila.get()
+            try:
+                esito.append((contesto.run(fai), None))
+            except BaseException as e:  # noqa: BLE001 - lo riceve chi ha chiesto
+                esito.append((None, e.with_traceback(None)))
+            basta = len(_LETTORI) >= 4
+            if not basta:
+                _LETTORI.append(self)
+            fatto.set()
+            if basta:
+                return
+            contesto = fai = esito = fatto = None
+
+
+def _da_parte(fai) -> tuple[list, threading.Event]:
+    """Una lettura in un altro filo: (dove arriva l'esito, il segnale che e' arrivato)."""
+    try:
+        chi = _LETTORI.pop()
+    except IndexError:
+        chi = _Lettore()
+    esito, fatto = [], threading.Event()
+    chi.fila.put((contextvars.copy_context(), fai, esito, fatto))
+    return esito, fatto
+
+
+def _a_occhio(finestra: int, dietro: bool) -> dict:
+    """La finestra non ha ancora finito di dire che cosa c'e' dentro: quello che si vede, letto nell'immagine (a_vista.py)."""
+    from . import dove_app, mano, posto
+    if not dietro:
+        dati = a_vista.aggiungi({"finestra": posto._titolo(finestra), "elementi": [], "hwnd": finestra, "tick": mano.adesso(), "app": dove_app._exe(finestra)})
+        if dati.get("a_vista"):
+            return {**dati, "lenta": True}
+    raise Impegnato(f"«{posto._titolo(finestra)[:80]}» ci mette troppo a dire che cosa c'e' dentro: sta ancora caricando, o e' troppo grande. Aspetta con pc_aspetta quello che deve comparire "
+                    "e poi riguarda, oppure guardala con pc_guarda_schermo.")
+
+
 def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False) -> dict:
+    """Che cosa c'e' in una finestra, con un tempo massimo. Con un elenco che si riempiva proprio mentre Jack lo leggeva («Servizi» appena aperta, 25/12/2026), o con la tabella enorme di
+    un programma che non si conosce, la domanda durava anche 97 secondi e Jack restava appeso. Se intanto compare un elenco lungo si riparte dalla strada che gli gira intorno; se la
+    risposta non arriva si legge quello che si vede, e finche' quella domanda e' ancora aperta non se ne fanno altre."""
+    fai = lambda: _chiedi(altri, limite, finestra, nascosti)  # noqa: E731
+    if os.name != "nt" or mac.altrove():
+        return fai()
+    from . import posto
+    quale, dietro = int(finestra or posto._davanti() or 0), bool(finestra or nascosti)
+    if (vecchia := _APPESE.get(quale)) is not None and not vecchia.is_set():
+        return _a_occhio(quale, dietro)
+    _APPESE.pop(quale, None)
+    inizio, rifatta = time.time(), False
+    esito, fatto = _da_parte(fai)
+    while not fatto.wait(max(0.05, min(1.2, inizio + TEMPO_LETTURA - time.time()))):
+        if time.time() - inizio >= TEMPO_LETTURA:
+            if len(_APPESE) > 50:
+                _APPESE.clear()
+            _APPESE[quale] = fatto
+            print(f"[elementi] «{posto._titolo(quale)[:60]}» non ha risposto in {TEMPO_LETTURA:g} secondi: letta guardandola")
+            return _a_occhio(quale, dietro)
+        if not rifatta and _ascolta(quale, 0) and elenchi_grandi.comparsi(quale, inizio):
+            rifatta = True
+            esito, fatto = _da_parte(fai)
+    dati, errore = esito[0]
+    if errore is not None:
+        raise errore
+    return dati
+
+
+def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False) -> dict:
     """Separata per le prove: qui si parla davvero con Windows. «finestra» = una finestra precisa (hwnd),
     se no quella in primo piano; «nascosti» = anche cio' che non si vede (le schede di un browser ridotto a icona)."""
     if mac.altrove():
@@ -718,7 +802,7 @@ def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
     try:
         foto, inizio = riscontro.scatto() if subito else None, time.time()
         dati = _interroga()
-        muta = lambda: bool(dati.get("a_vista")) and dati.get("hwnd") not in _MUTE  # noqa: E731
+        muta = lambda: bool(dati.get("a_vista")) and not dati.get("lenta") and dati.get("hwnd") not in _MUTE  # noqa: E731
         if len(dati["elementi"]) < 3 and _poco(dati) or muta():  # i browser preparano l'elenco solo alla prima richiesta
             time.sleep(0.6)
             dati = _interroga()

@@ -12,7 +12,7 @@ import unicodedata
 from . import argini, codice, strumenti
 from . import azioni_pc, citazioni
 from . import testo_in_chat
-from . import detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
+from . import controllo_finale, detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
 from . import quale_fatto
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
@@ -700,6 +700,7 @@ _FATTO_PC = re.compile(r"(?i)\b(?:chius|spent|riavviat)[oaie]\b")  # con un PC i
 
 _HA_MANDATO = re.compile(r"(?i)(?:mandat|inviat|inoltrat|spedit|scritt|rispost)[oaie]")
 _SPEDITO = re.compile(r"(?i)(?:mandat|inviat|inoltrat|spedit)[oaie]")
+_MAI_UN_NOME = frozenset({_MAIL, _MESSAGGI, _PAGAMENTI})   # «ho mandato la mail» resta da provare anche se c'e' un programma che si chiama «Mail»
 _SOLO_PAROLE = frozenset({_PROMEMORIA, _PROMEMORIA + 1, 7, 8})   # promemoria, appuntamenti, appunti, cose da fare
 _QUELLO_CHE_HA_SCRITTO = re.compile(r"[:«\"“]|\bche\b|\bdi\s+\w+(?:[aei]re|[aei]r\w{2,4})\b")
 
@@ -722,7 +723,7 @@ def solo_una_domanda(messaggio) -> bool:
 
 
 def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=frozenset(),
-                 promesse: bool = True, usate=None, pc: bool = False, lavoro=None, paga_lui: bool = False, domanda: bool = False) -> str:
+                 promesse: bool = True, usate=None, pc: bool = False, lavoro=None, paga_lui: bool = False, domanda: bool = False, nomi=()) -> str:
     """La frase in cui Jack dice di aver fatto un'azione fuori dalla chat («Ho mandato il messaggio a Marco», «ho
     scritto a Giulia», «ho pagato la bolletta») o promette di farsi vivo piu' tardi («ti avviso domani»), e nessuno
     strumento riuscito la copre; "" se non c'e'.
@@ -735,12 +736,15 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
     lavoro: l'utente voleva un testo e nella risposta c'e' (testo_in_chat.consegna): «ho modificato la mail cosi'» e' vero.
     paga_lui: ha pagato l'utente e l'ha detto lui: «ho pagato la cena» e' il messaggio per Marco (pagamenti_detti.lo_dice_lui).
     domanda: l'utente vuole solo sapere una cosa, e uno strumento ha guardato: «fatto: è il più grande» e' la risposta.
+    nomi: i nomi propri delle cose su cui ha lavorato («Note Verdolini», «promemoria.txt»): dentro a un nome non si parla di appunti ne' di promemoria.
     Non contano le negazioni («non l'ho mandato»), le offerte («se vuoi, appena l'ho salvato...»), le domande e il
     codice."""
     if not isinstance(testo, str):
         return ""
     # «Mamma ha scritto: «ho comprato i biglietti»»: l'ha fatto Mamma, non Jack (citazioni.py, 22/12/2026).
-    testo = citazioni.senza_citazioni(_senza_codice(testo))
+    testo = senza_nomi = citazioni.senza_citazioni(_senza_codice(testo))
+    for n in nomi:   # stessa lunghezza: i posti restano quelli
+        senza_nomi = re.sub(re.escape(n), lambda x: "·" * len(x[0]), senza_nomi, flags=re.I)
     fatte_ora, fatte_prima = set(fatte_ora or ()), set(fatte_prima or ())
     trovate = ([(m, "fatto") for m in _DICE_FATTO.finditer(testo)]
                + [(m, "contatto") for m in _DICE_CONTATTATO.finditer(testo)]
@@ -782,6 +786,8 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
             # davvero, usciva «ho fatto solo una parte di quello che avevo scritto» (visto il 22/12/2026).
             cose = {_PAGAMENTI} if tipo == "pagato" else {_MESSAGGI} if tipo == "contatto" else (
                 set() if _E_POI_COM_E.match(testo, m.start()) else _cose_nominate(testo, m.start(), m.end(), dopo))
+            if nomi and cose - _MAI_UN_NOME:
+                cose &= _MAI_UN_NOME | _cose_nominate(senza_nomi, m.start(), m.end(), dopo)
             if cose and cose <= _SOLO_PAROLE and _SPEDITO.search(m.group(0)):   # «Ho mandato a Sofia le tre cose da fare»: sono il messaggio
                 cose = {_MESSAGGI}
             if tipo != "pagato" and not _OGGETTI_AZIONI[_PAGAMENTI][0].search(m.group(0)):
@@ -1517,7 +1523,7 @@ def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
                         promesse=not (_IN_LAVORO.get() or _MANO.get()),
                         usate=_usati_ora(stato) | set(stato.get("usate_prima") or ()),
                         pc=_pc_in_gioco(stato), lavoro=lavoro, paga_lui=bool(stato.get("paga_lui")),
-                        domanda=bool(_usati_ora(stato)) and solo_una_domanda(_parole_sue(stato))) or (
+                        domanda=bool(_usati_ora(stato)) and solo_una_domanda(_parole_sue(stato)), nomi=controllo_finale.nomi(stato)) or (
                             _frase_pc(stato, testo) or _frase_pagata(stato, testo) or _detta_fatta(stato, testo) or _frase_online(stato, testo)
                             or not lavoro and _segnato_a_parole(stato, testo) or "")
 

@@ -496,9 +496,22 @@ def porta(e: dict, nome: str) -> bool:
 
 # ------------------------------------------------------------------ tutto il resto della finestra
 
+_VISTI: dict[int, tuple[float, frozenset]] = {}   # finestra -> quando la si e' letta l'ultima volta, e gli elenchi lunghi che aveva in quel momento
+
+
+def comparsi(finestra: int, da: float) -> bool:
+    """Chi la sta leggendo da quel momento e' partito quando l'elenco era ancora vuoto, e adesso e' lungo: ci sta entrando riga per riga."""
+    quando, prima = _VISTI.get(finestra) or (0.0, frozenset())
+    return quando >= da and bool({e["h"] for e in trova(finestra)} - prima)
+
+
 def tutti(U, auto, finestra: int, condizione, cache=None, grandi: list[dict] | None = None, segnaposto: bool = False) -> list:
     """Come FindAll su tutta la finestra, ma senza entrare negli elenchi lunghi. Con «segnaposto» al posto di ognuno torna il suo dizionario."""
-    grandi = trova(finestra) if grandi is None else grandi
+    if grandi is None:
+        quando, grandi = time.time(), trova(finestra)
+        if len(_VISTI) > 200:
+            _VISTI.clear()
+        _VISTI[finestra] = quando, frozenset(e["h"] for e in grandi)
     radice = auto.ElementFromHandle(finestra)
 
     def da(chi, quanto) -> list:

@@ -30,6 +30,20 @@ def _chi_la_apre(nome: str) -> str:
         return type(exc).__name__
 
 
+def _chiudi_le_sue():
+    """Spento il programma, la finestra nera che lo conteneva resta li' («processo terminato») e copre le prove: si chiude quella sola, le altre sono della macchina (25/12/2026)."""
+    u = ctypes.windll.user32
+    titolo = ctypes.create_unicode_buffer(300)
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def ogni(h, _l):
+        u.GetWindowTextW(ctypes.c_void_p(h), titolo, 300)
+        if titolo.value.lower().endswith("wsl.exe"):
+            u.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)
+        return True
+    u.EnumWindows(ogni, 0)
+
+
 def _linux():
     """Quella di Linux si apre da sola, quando capita: si resta a guardia."""
     gia = ""
@@ -38,6 +52,7 @@ def _linux():
             gia = chi
             print("si e' aperta da sola:", chi, flush=True)
         _via("wsl.exe", "SystemPropertiesPerformance.exe", "SystemPropertiesAdvanced.exe")
+        _chiudi_le_sue()
         time.sleep(1.5)
 
 

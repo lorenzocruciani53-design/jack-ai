@@ -67,6 +67,52 @@ def _ha_cambiato(nome: str, argomenti: str, esito: str) -> bool:
     return bool(azioni_pc.famiglie(f"{nome}({argomenti})") & _CAMBIANO)
 
 
+_VERBO_DAVANTI = re.compile(r"(?i)^\s*(?:togli|metti|spegni|accendi|disattiva|attiva|rimuovi|aggiungi|apri|chiudi|remove|add|disable|enable)\s+")
+
+
+def nomi(stato: dict) -> tuple[str, ...]:
+    """I nomi propri delle cose su cui ha appena lavorato. «Fatto: Note Verdolini non si apre più da solo»: li' «note» e' il nome di un programma, non sono gli appunti; e la risposta giusta,
+    rimandata indietro come inventata, e' diventata «non ho eseguito nessuna azione» (25/12/2026, con un'AI vera). Una parola sola conta quando e' il nome di un file o di un programma."""
+    trovati = set()
+    for nome, argomenti, _esito in stato.get("fatti_pc") or ():
+        try:
+            detti = json.loads(argomenti)
+        except ValueError:
+            continue
+        for k in ("cosa", "valore", "nome", "file", "in", "finestra", "percorso", "per") if isinstance(detti, dict) else ():
+            for riga in str(detti.get(k) or "").splitlines()[:40]:
+                n = _VERBO_DAVANTI.sub("", re.split(r"[\\/]", riga.strip())[-1]).strip(" «»\"'")
+                if 3 <= len(n) <= 80 and (" " in n or "." in n or nome == "pc_impostazioni"):
+                    trovati.add(n)
+    return tuple(sorted(trovati, key=len, reverse=True))
+
+
+_RINNEGA = re.compile(
+    r"(?i)\bnon ho (?:(?:ancora|davvero|mai|in realt[aà]) )?(?:eseguito|fatto|compiuto|usato|chiamato|toccato|cambiato|modificato|svolto|effettuato) (?:niente|nulla|(?:nessun\w*|alcun\w*) (?:azione|strumento|modifica|operazione|cosa|cambiamento))\b(?! (?:altro|d['’]altro|di pi[uù]|altr|oltre|a parte))|"
+    r"\bho solo (?:scritto|preparato) (?:la|una) risposta\b|\bnon (?:è|e'|è mai|è ancora) stat[oa] (?:chiamat|usat|eseguit|fatt)[oa] (?:nessun|alcun)\w*|\bnessun(?:a azione|o strumento|a operazione) (?:è|e') stat|"
+    r"\b(?:haven['’]t|have not|didn['’]t|did not) (?:actually )?(?:done|do|perform|performed|taken|take|execute|executed|run|change|changed) (?:anything|any (?:action|change|tool))\b(?! else)|\bno actions? (?:was|were|has been|have been) (?:taken|performed|executed)|"
+    r"\bno he (?:hecho|cambiado|tocado) nada\b(?! m[aá]s)|\bno he (?:realizado|ejecutado) ninguna\b|\bje n['’]ai (?:rien (?:fait|changé|touché)\b(?! d['’]autre)|(?:effectué|exécuté) aucune)|\bich habe (?:nichts (?:gemacht|getan|geändert)|keine (?:aktion|änderung))|"
+    r"\bn[aã]o (?:fiz|mudei|toquei em) nada\b(?! mais)|\bnenhuma a[cç][aã]o foi\b")
+_CONFERMATO = re.compile(r"(?i)\b(?:fatto|riletto|mandato|rimess|spostat|copiat|rinominat|creat|scritt|salvat|aggiunt|cambiat|corrett|convertit|unit[eio]\b|estratt|compress|partit|buttat|cestin|tolt|mess[aeio]\b)")
+
+
+def confermato(stato: dict) -> str:
+    """Quello che ha risposto il computer all'ultima cosa cambiata e riletta da lui. "" = nessuna: un clic da solo non prova niente."""
+    return next((e for n, a, e in reversed(stato.get("fatti_pc") or ()) if n in ("pc_file_cambia", "pc_impostazioni", "pc_messaggio") and _ha_cambiato("pc_file_cambia", a, e) and _CONFERMATO.search(e[:400])
+                 or n == "pc_scrivi_testo" and re.search(r"\bCAMBIATO e riletto\b|\bSALVATO\b", e)), "")
+
+
+def rinnega(stato: dict, risposta) -> str:
+    """Sta per dire «non ho fatto niente» dopo averlo fatto davvero, con la conferma del computer. Una nota sola per richiesta; "" = va bene."""
+    if stato.get("rinnegato") or not isinstance(risposta, str) or not _RINNEGA.search(risposta):
+        return ""
+    if not (fatto := confermato(stato)):
+        return ""
+    stato["rinnegato"] = True
+    return ("(Controllo automatico di Jack, non dell'utente) Non e' vero che non hai fatto niente: l'hai fatto davvero, in questa richiesta, e il computer ha risposto cosi':\n" + _breve(fatto, 600)
+            + "\nLa risposta di prima non l'ha vista nessuno. Rispondi da capo all'utente, nella sua lingua, in una o due frasi: racconta questo. Niente scuse, e non nominare questi controlli.")
+
+
 def serve(stato: dict, risposta) -> bool:
     """C'era da fare qualcosa sul computer, qualcosa e' cambiato, e sta per dire che e' andata bene."""
     if stato.get("controllo_finale") or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or stato.get("programma_che_manca"):

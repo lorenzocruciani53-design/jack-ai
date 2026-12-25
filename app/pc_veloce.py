@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import re
 
-from . import ragionamento, whatsapp_vista
+from . import prima_di_scrivere, ragionamento, whatsapp_vista
 
 # ------------------------------------------------------------------ nomi e parole
 
@@ -217,6 +217,15 @@ async def messaggio(stato: dict, argomenti: dict, esegui) -> str:
     if not a or not testo:
         return "Errore: servono «a» (il nome della chat o del gruppo) e «testo» (il messaggio)."
     pc = {"pc": argomenti["pc"]} if argomenti.get("pc") else {}
+    guardata = prima_di_scrivere.gia_guardata(stato, a)
+    stato["wa_da_solo"] = True   # da qui in poi le finestre le legge il codice, non l'AI
+    try:
+        return await _messaggio(stato, argomenti, esegui, a, testo, pc, guardata)
+    finally:
+        stato.pop("wa_da_solo", None)
+
+
+async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, pc: dict, guardata: bool) -> str:
     fine = lambda come, frase, **k: stato.__setitem__("messaggio_esito", {"esito": come, "a": a, "testo": testo, **k}) or frase  # noqa: E731
 
     t = await esegui(stato, "pc_apri", {"cosa": "whatsapp", "spiegazione": f"Apro WhatsApp per scrivere a {a}", **pc})
@@ -278,6 +287,8 @@ async def messaggio(stato: dict, argomenti: dict, esegui) -> str:
     if not campo:
         return fine("errore", f"NON MANDATO: nella chat con «{nome}» non trovo la casella per scrivere. Guarda con pc_elementi e "
                               "continua tu.")
+    if no := prima_di_scrivere.fermo(stato, nome, t, guardata):   # «se mi ha chiesto…», «a chi ha messaggi non letti»
+        return fine("da_decidere", no, a=nome)
     gia_mandato = stato.pop("mandato_davvero", None)  # un altro messaggio della stessa richiesta: qui conta solo questo
     # Il nome controllato vale per questo invio e basta: un «Sempre a Ennio» non deve coprire quello che Jack scrivesse dopo a
     # mano a un'altra persona.
@@ -294,13 +305,16 @@ async def messaggio(stato: dict, argomenti: dict, esegui) -> str:
     if not partito:
         no = esito.startswith("L'utente NON vuole")
         return fine("rifiutato" if no else "errore", esito, a=nome)
+    adesso = ""
     for _ in range(3):  # compare nella chat? (la ricevuta diventa ✓ appena si vede)
         if not stato.get("invio_da_vedere"):
             break
         await asyncio.sleep(PAUSA)
-        await esegui(stato, "pc_elementi", {**pc})
+        adesso = await esegui(stato, "pc_elementi", {**pc})
     fine("mandato", "", a=nome, visto=not stato.get("invio_da_vedere"))
-    return esito
+    if stato.get("invio_da_vedere"):
+        return esito
+    return prima_di_scrivere.visto(esito, nome, "" if whatsapp_vista.vuole_la_risposta(stato.get("user_message")) else adesso)
 
 
 # ------------------------------------------------------------------ la risposta, scritta dal codice

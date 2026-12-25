@@ -1034,6 +1034,25 @@ def di_windows(P):
         J("premi_tasti", tasti="alt+f4")
         time.sleep(1)
         J("fine")
+    # Letta mentre si sta riempiendo: una volta su sei ci restava 97 secondi (25/12/2026).
+    tempi, righe = [], ""
+    for _ in range(4):
+        J("nuova")
+        os.startfile("services.msc")
+        fine = time.time() + 10
+        while time.time() < fine:
+            inizio = time.time()
+            r = J("elementi")
+            if "Services" in _testo(r)[:200]:
+                tempi.append(time.time() - inizio)
+                righe = _testo(r)
+            time.sleep(0.1)
+        J("premi_tasti", tasti="alt+f4")
+        time.sleep(1)
+        J("fine")
+    print(f"     letta {len(tempi)} volte: le piu' lente {[round(t, 1) for t in sorted(tempi)[-6:]]}", flush=True)
+    ver(tempi and max(tempi) < 11, f"Servizi mentre si riempie: al massimo {max(tempi or [0]):.1f} s", tempi[-8:])
+    ver(re.search(r" \| .+ \| (?:Running|Automatic|Manual|–)", righe), "e alla fine le righe ci sono", righe[:900])
 
 
 def _sistema(P, cosa, valore=None):

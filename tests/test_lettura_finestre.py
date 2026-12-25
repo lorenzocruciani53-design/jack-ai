@@ -646,5 +646,81 @@ try:
 except elementi.Tanti:
     ver(True, "due campi diversi con lo stesso nome restano due")
 
+# ------------------------------------------------------------------ una lettura che non torna: mai piu' di qualche secondo (25/12/2026: «Servizi» che si riempiva, 97 secondi)
+import os  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+
+elenchi_grandi._VISTI[7] = (100.0, frozenset({1}))
+vera_trova = elenchi_grandi.trova
+elenchi_grandi.trova = lambda h: [{"h": 1}, {"h": 2}]
+ver(elenchi_grandi.comparsi(7, 99.0), "un elenco diventato lungo dopo l'inizio della lettura si nota")
+ver(not elenchi_grandi.comparsi(7, 101.0), "ma non se quella lettura non e' ancora arrivata agli elenchi")
+elenchi_grandi._VISTI[7] = (100.0, frozenset({1, 2}))
+ver(not elenchi_grandi.comparsi(7, 99.0) and not elenchi_grandi.comparsi(8, 5.0), "ne' se li conosceva gia'")
+elenchi_grandi.trova = vera_trova
+if os.name == "nt":
+    from app import posto
+    veri = elementi._chiedi, elementi.mac.altrove, posto._davanti, a_vista.aggiungi, elementi._ascolta, elenchi_grandi.comparsi, elementi.TEMPO_LETTURA
+    chieste, libera, vede = [], threading.Event(), [True]
+    elementi.mac.altrove, posto._davanti = (lambda: False), (lambda: 4321)
+    a_vista.aggiungi = lambda d: {**d, "elementi": [{"n": "visto", "t": "Text"}], "a_vista": True} if vede[0] else d
+
+    def lenta(*_a):
+        chieste.append(1)
+        libera.wait(20)
+        return {"finestra": "x", "elementi": []}
+
+    def dura(fai):
+        inizio = time.time()
+        try:
+            r = fai()
+        except elementi.Errore as e:
+            r = e
+        return r, time.time() - inizio
+    try:
+        elementi._chiedi = lambda *a: {"finestra": "x", "elementi": list(a)}
+        ver(elementi._interroga(("Text",), 5)["elementi"] == [("Text",), 5, None, False], "una lettura normale arriva com'era, con quello che si e' chiesto")
+        quanti = threading.active_count()
+        for _ in range(40):
+            elementi._interroga()
+        ver(threading.active_count() <= quanti + 1, "quaranta letture non lasciano quaranta fili", (quanti, threading.active_count()))
+
+        def no(*_a):
+            raise elementi.Impegnato("sta lavorando")
+        elementi._chiedi = no
+        r, _q = dura(elementi._interroga)
+        ver(isinstance(r, elementi.Impegnato) and str(r) == "sta lavorando", "un errore arriva a chi ha chiesto", r)
+        elementi._chiedi, elementi.TEMPO_LETTURA = lenta, 0.5
+        r, q = dura(elementi._interroga)
+        ver(q < 1.5 and r.get("lenta") and r["elementi"][0]["n"] == "visto" and r["hwnd"] == 4321, f"se non risponde si legge quello che si vede ({q:.1f} s)", r)
+        r, q = dura(elementi._interroga)
+        ver(q < 0.4 and r.get("lenta") and len(chieste) == 1, "e finche' quella domanda e' aperta non se ne fa un'altra", (q, len(chieste)))
+        r, q = dura(lambda: elementi._interroga(finestra=4321))
+        ver(isinstance(r, elementi.Impegnato) and "ci mette troppo" in str(r), "una finestra dietro non si puo' guardare: lo dice", r)
+        vede[0] = False
+        r, q = dura(elementi._interroga)
+        ver(isinstance(r, elementi.Impegnato) and "pc_guarda_schermo" in str(r), "se non si vede niente lo dice, con la strada", r)
+        libera.set()
+        time.sleep(0.2)
+        elementi._chiedi = lambda *a: {"finestra": "tornata", "elementi": []}
+        ver(elementi._interroga()["finestra"] == "tornata", "quando ha finito si torna a leggerla come sempre")
+        # l'elenco si riempie mentre lo legge: si riparte, e la seconda volta gli gira intorno
+        libera.clear()
+        giri = []
+
+        def corsa(*_a):
+            giri.append(1)
+            if len(giri) == 1:
+                libera.wait(20)
+            return {"finestra": f"lettura {len(giri)}", "elementi": []}
+        elementi._chiedi, elementi.TEMPO_LETTURA, elementi._ascolta, elenchi_grandi.comparsi = corsa, 8.0, (lambda *_a: True), (lambda *_a: True)
+        r, q = dura(elementi._interroga)
+        ver(r.get("finestra") == "lettura 2" and q < 3 and not r.get("lenta"), f"un elenco che si riempie intanto: si riparte dalla strada giusta ({q:.1f} s)", (r, q))
+    finally:
+        libera.set()
+        elementi._chiedi, elementi.mac.altrove, posto._davanti, a_vista.aggiungi, elementi._ascolta, elenchi_grandi.comparsi, elementi.TEMPO_LETTURA = veri
+        elementi._APPESE.clear()
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)
