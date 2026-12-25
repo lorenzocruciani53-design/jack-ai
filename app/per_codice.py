@@ -214,6 +214,32 @@ def tabella(testo) -> list[tuple[str, str, float]]:
     return [(c, d, q) for c, d, quanto, _um in letta["righe"] if (q := _numero(quanto, dec)) is not None]
 
 
+# «Quante viti sono arrivate il 12 dicembre?», «che cosa c'e' nella prima bolla?»: non e' il totale di tutte.
+_UN_DOCUMENTO = (r"(?:boll[ae]|ddt|consegn[ae]|ricevut[ae]|fattur[ae]|scontrin[oi]|deliver(?:y|ies)(?: notes?)?|receipts?|invoices?|lieferschein\w*|lieferung|belege?|rechnung|livraisons?|recus?|factures?|albaran\w*|recibos?|"
+                 r"entregas?|facturas?|faturas?)")
+_MESE = r"(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|okt|dec|dez|mai|juin|juil|aout|ene|abr|out)[a-z]{0,8}"
+_UN_GIORNO = (rf"(?:\d{{1,2}}[/.-]\d{{1,2}}\b|\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}(?:\.|st|nd|rd|th|er|o)? (?:de |of |di )?{_MESE}\b|{_MESE} \d{{1,2}}(?:st|nd|rd|th)?\b|oggi|ieri|stamattina|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|"
+              r"domenica|today|yesterday|heute|gestern|hier\b|aujourd'hui|hoy|ayer|hoje|ontem|(?:mon|tues|wednes|thurs|fri|satur|sun)day)")
+_UNA_PARTE = re.compile(rf"\b(?:prim[ao]|second[ao]|terz[ao]|quart[ao]|ultim[ao]|first|second|third|last|erste[nr]?|zweite[nr]?|letzte[nr]?|premiere?|deuxieme|derniere?|primer[ao]?|segund[ao]|primeir[ao]) {_UN_DOCUMENTO}\b"
+                        rf"|\b(?:arrivat|consegnat|ricevut|arrived|delivered|received|geliefert|erhalten|arrive|livre|recu|llega|recibi|entrega|chega|recebi)\w*(?:(?!\b(?:ordin|order|bestell|command|pedid|encomend|fogli|file))[^.?!;:]){{0,30}}? {_UN_GIORNO}"
+                        rf"|\bam {_UN_GIORNO} (?:geliefert|erhalten|angekommen|eingegangen)|^\W*(?:il |on |am |le |el |em )?{_UN_GIORNO}[ ,]")
+_NUMERATI = re.compile(rf"\b{_UN_DOCUMENTO}\b((?:[^\d.?!;:]{{0,25}}\d[\d/-]{{0,14}}){{1,12}})")
+
+
+_SOLDI = re.compile(r"[€$£]|\b(?:spes[oaie]|spend\w*|spent|cost[aoi]\w*|pagat\w*|pagare|prezz\w+|euro|ausgegeben|kost\w+|bezahl\w*|depens\w+|cout\w*|prix|paye\w*|gast\w+|cuest\w+|precio\w*|custa\w*|preco\w*)\b")
+_PEZZI = re.compile(r"\b(?:quant[iea]|quantit\w+|pezzi|arrivat\w*|how many|quantit(?:y|ies)|pieces|wie viele|stuck|menge|combien de|quantites?|cuant[oa]s|cantidad\w*|quant[oa]s|quantidade\w*)\b")
+
+
+def _solo_una_parte(chiesto: str, documenti) -> bool:
+    """Chiede di qualcuno di quei documenti, e non di tutti insieme; o dei soldi, e non dei pezzi."""
+    t = liscio(chiesto)
+    if _UNA_PARTE.search(t) or _SOLDI.search(t) and not _PEZZI.search(t):
+        return True
+    detti = {n for m in _NUMERATI.finditer(t) for n in re.findall(r"\d+", m[1])}
+    suoi = [bool(detti & set(re.findall(r"\d+", _corto(d)))) for d in documenti]
+    return any(suoi) and not all(suoi)
+
+
 def _cartella(dove: str) -> str:
     return re.sub(r"[\\/][^\\/]*$", "", str(dove)).replace("\\", "/")
 
@@ -472,7 +498,7 @@ def nota(stato: dict, chiesto) -> str:
     if not somme.vuole(chiesto):
         return ""
     uniche, copie, mancano = _gruppo(stato)
-    if len(uniche) < 2:
+    if len(uniche) < 2 or _solo_una_parte(chiesto, [*uniche, *mancano]):
         return ""
     chiave = (frozenset(uniche), frozenset(copie), tuple(mancano), any(d.lower().endswith(_FOGLI) for d in stato.get("documenti_letti") or {}))
     if stato.get("contati") == chiave:
@@ -518,7 +544,7 @@ def _conti(stato: dict, chiesto: str) -> dict | None:
     if not somme.vuole(chiesto):
         return None
     uniche, _copie, mancano = _gruppo(stato)
-    f = _foglio(stato, _somme(uniche), chiesto) if len(uniche) >= 2 and not mancano else None
+    f = _foglio(stato, _somme(uniche), chiesto) if len(uniche) >= 2 and not mancano and not _solo_una_parte(chiesto, uniche) else None
     return {**f, "numeri": {n for d in uniche for n in re.findall(r"\d+", _corto(d))}} if f else None   # «bolla 5512»: un numero che dice quale documento
 
 
@@ -556,7 +582,7 @@ def sbagliati(stato: dict, a: dict, chiesto) -> str:
         if trovato and not _stesso(scritto, trovato[1]):
             no.append(f"{suo.get(liscio(chi)) or trovato[0]}: hai messo {scritto}, e fa {trovato[1]}")
     mancano = len(tutte) - detti
-    if not no and mancano <= 0 or stato.get("conti_detti") == (firma := json.dumps(righe, ensure_ascii=False, sort_keys=True, default=str)[:20_000]):
+    if not detti or not no and mancano <= 0 or stato.get("conti_detti") == (firma := json.dumps(righe, ensure_ascii=False, sort_keys=True, default=str)[:20_000]):
         return ""
     stato["conti_detti"] = firma
     return ("NON SCRITTO: " + ("i numeri non sono quelli dei documenti. " + "; ".join(no[:12]) + "." if no else f"ne mancano {mancano}: vanno riempite tutte, e quello che nei documenti non c'e' e' 0.")
