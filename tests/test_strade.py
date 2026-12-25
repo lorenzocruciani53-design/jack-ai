@@ -211,7 +211,7 @@ class Programma:
         if e:
             e["v"] += testo
 
-    def hotkey(self, *tasti):
+    def hotkey(self, *tasti, **_k):
         if "a" in tasti and "tasti" not in self.sordo:
             next(e for e in self.cose if e["c"])["v"] = ""
 
@@ -370,7 +370,7 @@ class Disegnato(Programma):
     def scrivi(self, testo):
         self.dentro[self.preso] += testo
 
-    def hotkey(self, *tasti):
+    def hotkey(self, *tasti, **_k):
         self.dentro[self.preso] = ""
 
 

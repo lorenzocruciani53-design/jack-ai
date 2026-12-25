@@ -587,7 +587,7 @@ ver(not S._in_mezzo_al_testo({"t": "Edit", "v": "1", "z": (170, 50, 470, 76)}), 
 ver(S._in_mezzo_al_testo({"t": "Edit", "v": "Cliente dal 2019", "z": (170, 50, 470, 176)}), "un riquadro di tante righe: sempre in fondo")
 ver(not S._in_mezzo_al_testo({"t": "Edit", "v": "  /  /    ", "z": (170, 50, 200, 76)}) and not S._in_mezzo_al_testo({"t": "Edit", "v": "", "z": (170, 50, 470, 176)}), "vuoto, o con la sola maschera di una data: resta dov'e'")
 ver(not S._in_mezzo_al_testo({"t": "ComboBox", "v": frase, "z": (170, 50, 470, 76)}) and not S._in_mezzo_al_testo({"t": "Edit", "v": frase}), "in una tendina no: «Fine» sceglierebbe l'ultima voce")
-for sul_mac, incima, voluti in ((False, False, ["ctrl+end", "end"]), (True, False, ["ctrl+down"]), (False, True, ["ctrl+home"]), (True, True, ["ctrl+up"])):
+for sul_mac, incima, voluti in ((False, False, ["end", "ctrl+end"]), (True, False, ["ctrl+down"]), (False, True, ["ctrl+home"]), (True, True, ["ctrl+up"])):
     premuti = []
     with finto(S.mac, SU_MAC=sul_mac), finto(mano, mio=lambda: None):
         S._in_fondo(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append), incima)
@@ -603,12 +603,12 @@ def si_aggiunge(testo, c_e, tipo="Edit", alto=26, nome_="Note", seguito=False, d
 
 
 for nome_, dati, voluto in (
-        ("in un elenco va sulla sua riga", ("uova", "pane\nlatte", "Document", 400), ("\nuova", ["ctrl+end", "end"])),
-        ("se l'ultima riga e' gia' finita non ne lascia una vuota", ("uova", "pane\nlatte\n", "Document", 400), ("uova", ["ctrl+end", "end"])),
-        ("in una riga sola ci vuole uno spazio", ("Maria", "Anna"), (" Maria", ["ctrl+end", "end"])),
+        ("in un elenco va sulla sua riga", ("uova", "pane\nlatte", "Document", 400), ("\nuova", ["end", "ctrl+end"])),
+        ("se l'ultima riga e' gia' finita non ne lascia una vuota", ("uova", "pane\nlatte\n", "Document", 400), ("uova", ["end", "ctrl+end"])),
+        ("in una riga sola ci vuole uno spazio", ("Maria", "Anna"), (" Maria", ["end", "ctrl+end"])),
         ("sopra la firma di una mail", ("Ciao Marta", "\n\n-- \nPiero", "Document", 400), ("Ciao Marta", ["ctrl+home"])),
         ("sopra la firma, staccato se la riga vuota non c'e'", ("Ciao Marta", "-- \nPiero", "Document", 400), ("Ciao Marta\n\n", ["ctrl+home"])),
-        ("in un messaggio cominciato non va a capo", ("arrivo", "ciao", "Edit", 60, "Scrivi un messaggio"), (" arrivo", ["ctrl+end", "end"])),
+        ("in un messaggio cominciato non va a capo", ("arrivo", "ciao", "Edit", 60, "Scrivi un messaggio"), (" arrivo", ["end", "ctrl+end"])),
         ("un numero in piu' in un campo largo non tocca niente", ("5", "1"), ("5", [])),
         ("il resto di una scritta interrotta va attaccato", ("namaria", "An", "Edit", 26, "Nome", True), ("namaria", []))):
     ver(si_aggiunge(*dati) == voluto, nome_, si_aggiunge(*dati))
@@ -623,9 +623,16 @@ with finto(S.mac, SU_MAC=False), finto(mano, mio=lambda: None), finto(elementi, 
     premuti = []
     r = S._si_aggiunge(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append), {"t": "Document", "n": "Editor", "v": "Gentile signore, le scrivo", "z": (0, 0, 900, 600)}, "Reclamo", cima=True)
 ver(r == "Reclamo\n" and premuti == ["ctrl+home"], "un titolo va in cima, sulla sua riga", (r, premuti))
-ver(si_aggiunge("uova", "\npane\nlatte", "Document", 400, posta=False) == ("\nuova", ["ctrl+end", "end"]), "un elenco che comincia con una riga vuota non e' una mail con la firma: si va in fondo")
+ver(si_aggiunge("uova", "\npane\nlatte", "Document", 400, posta=False) == ("\nuova", ["end", "ctrl+end"]), "un elenco che comincia con una riga vuota non e' una mail con la firma: si va in fondo")
 ver(si_aggiunge("uova", "due litri di latte parzialmente scremato, pane di segale e altre cose", "Document", 400, detto=None)[0] == "\nuova", "senza sapere dove finisce la riga non si decide che la frase va avanti")
-ver(si_aggiunge("uova", "pane latte", "Document", 400, detto=None) == ("\nuova", ["ctrl+end", "end"]), "se il programma non dice come finisce il testo vale quello che si legge nell'elenco")
+ver(si_aggiunge("uova", "pane latte", "Document", 400, detto=None) == ("\nuova", ["end", "ctrl+end"]), "se il programma non dice come finisce il testo vale quello che si legge nell'elenco")
+for nome_, visti, quanto, volte in (("il testo battuto si aspetta finche' non e' arrivato tutto", ["", "Ada V", "Ada Verdo", "Ada Verdolini"], (0.0, 0.4), 4), ("se c'e' gia' tutto non si aspetta", ["Ada  verdolini"], (0.0, 0.1), 1),
+                                    ("se il programma non lo dice non si aspetta", [None], (0.0, 0.1), 1), ("un campo che resta com'era si aspetta poco", ["altro"], (0.25, 0.6), None), ("uno che resta vuoto ancora meno", [""], (0.1, 0.35), None)):
+    letti, resto, inizio = [], list(visti), time.monotonic()
+    with finto(elementi, testo_col_cursore=lambda *_a: letti.append(resto[0]) or (resto.pop(0) if len(resto) > 1 else resto[0])):
+        S._arrivato("Ada Verdolini")
+    ci = time.monotonic() - inizio
+    ver(quanto[0] <= ci <= quanto[1] and volte in (None, len(letti)), nome_, (round(ci, 2), len(letti)))
 ver(S._pieno({"t": "Edit", "v": "ciao"}) and not S._pieno({"t": "Edit", "v": "  /  /  "}) and not S._pieno({"t": "ComboBox", "v": "ciao"}) and not S._pieno({"t": "Edit", "v": "ciao", "data": 1}), "vale solo per i campi di testo che hanno gia' qualcosa")
 with finto(S.pc_guardia, finestra=lambda _q: ("windowsterminal.exe", "CASCADIA_HOSTING_WINDOW_CLASS", "PowerShell"), puntato=lambda *_a: [{"t": "Document", "n": "PowerShell", "p": False, "v": "PS C:\\> dir"}]):
     ver(S.pc_guardia.in_un_terminale(1), "in un terminale non si aggiunge nessun «a capo»: farebbe partire il comando")

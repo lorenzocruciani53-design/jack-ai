@@ -986,7 +986,7 @@ def _dal_menu(a: dict, via: list[str]) -> str:
             raise ErroreSchermo(str(exc)) from exc
         tasti = [_NOMI_TASTI.get(t, t) for t in voce["tasti"].split("+")]
         if not fatto and all(t in _pg().KEY_NAMES for t in tasti):
-            _pg().hotkey(*tasti)
+            tastiera.insieme(_pg(), *tasti)
             fatto = True
         if fatto:
             mano.mio()
@@ -1292,8 +1292,26 @@ def _incolla(pg, testo: str) -> dict | None:
         return None
     com_erano = _negli_appunti(testo) if tastiera.vera(pg) else None
     posto.pronto(tastiera=True)  # preparare gli appunti richiede un attimo: davanti c'e' ancora la finestra giusta?
-    pg.hotkey("ctrl", "v")
+    if not tastiera.incolla_da_dentro(pg):
+        tastiera.insieme(pg, "ctrl", "v")
     return com_erano
+
+
+def _arrivato(testo: str, massimo: float = 2.5) -> None:
+    """I tasti stanno in fila finche' il programma non li prende, e certi ci mettono anche un secondo (il Blocco note di Windows 11): un ctrl+s premuto subito dopo salvava meta' del
+    testo, e gli appunti si rimettevano a posto prima che avesse incollato (25/12/2026). Si va avanti appena si legge tutto, o quando il campo non cambia piu'."""
+    from . import elementi
+    solo = lambda t: re.sub(r"\W", "", str(t or "")).lower()  # noqa: E731
+    voluto, fine, era, ferma = solo(testo)[-24:], time.monotonic() + massimo, None, 0.0
+    while voluto and time.monotonic() < fine:
+        c_e = elementi.testo_col_cursore()
+        if c_e is None or voluto in solo(c_e):
+            return
+        if c_e != era:
+            era, ferma = c_e, time.monotonic()
+        elif time.monotonic() - ferma > (0.3 if c_e else 0.15):   # vuoto e resta vuoto: e' un campo che non lo dice (Documenti Google)
+            return
+        time.sleep(0.04)
 
 
 def _tutto_scelto() -> None:
@@ -1436,7 +1454,7 @@ def scrivi_testo(a: dict) -> str:
         _svuota_a_vista(pg, visto)
         mano.mio()
     elif sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
-        pg.hotkey("ctrl", "a")  # sul Mac diventa cmd+a (vedi mac.combinazione)
+        tastiera.insieme(pg, "ctrl", "a")  # sul Mac diventa cmd+a (vedi mac.combinazione)
         _tutto_scelto()
         if not testo:
             pg.press("backspace")
@@ -1444,7 +1462,7 @@ def scrivi_testo(a: dict) -> str:
     if testo and not messo:
         # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio; un Tab passa al campo dopo: quei testi si incollano.
         pezzo = 8 if mac.SU_MAC else tastiera.PEZZO
-        if len(testo) <= tastiera.MASSIMO_BATTUTO and "\n" not in testo and "\t" not in testo and (not SU_LINUX or mac.si_batte(testo)):
+        if len(testo) <= tastiera.MASSIMO_BATTUTO and "\n" not in testo and "\t" not in testo and (not SU_LINUX or mac.si_batte(testo)) and not tastiera.si_incolla(pg):
             for i in range(0, len(testo), pezzo):
                 try:
                     tastiera.scrivi(pg, testo[i:i + pezzo])
@@ -1465,9 +1483,11 @@ def scrivi_testo(a: dict) -> str:
                         _INTERROTTO[insieme.chat_adesso() or ""] = (davanti, testo[i + pezzo:])
                     return (f"PAUSA: mentre scrivevi e' comparsa davanti un'altra finestra. Hai scritto solo «{testo[:i + pezzo]}». "
                             "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
-        else:  # piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
+        else:  # piu' righe, testi lunghi e il Blocco note di Windows 11: si incolla, che e' anche piu' veloce
             com_erano = _incolla(pg, testo)
             mano.mio()
+        if tastiera.vera(pg) and not (visto and visto.get("img")):
+            _arrivato(testo)
     if visto and (testo or sostituisci):
         a_vista.scritto(davanti, visto, testo if sostituisci else str(visto.get("v") or "") + testo, testo)
     if invio:
@@ -1526,11 +1546,13 @@ def _in_fondo(pg, incima: bool = False) -> None:
     """Il cursore alla fine del testo, in un campo di una riga o di tante. «incima»: in una mail che ha gia' sotto la firma, o il messaggio a cui si risponde."""
     if mac.SU_MAC:
         pg.hotkey("ctrl", "up" if incima else "down")   # diventa cmd+freccia
+    elif tastiera.cursore_da_dentro(pg, incima):
+        pass
     elif incima:
-        pg.hotkey("ctrl", "home")
+        tastiera.insieme(pg, "ctrl", "home")
     else:
-        pg.hotkey("ctrl", "end")
         pg.press("end")   # i campi di una riga di certi programmi (Qt) conoscono solo questo
+        tastiera.insieme(pg, "ctrl", "end")   # per ultimo: nel Blocco note di Windows 11 «Fine», dalla riga vuota in fondo, torna in quella prima, e «Ada» finiva attaccata a «Tavolo 4» (25/12/2026)
     mano.mio()
 
 
@@ -1541,7 +1563,7 @@ def _svuota_a_vista(pg, campo: dict) -> None:
     if not (c_e or campo.get("s") or campo.get("ignoto")):   # e' vuoto, e si vede
         return
     quante = min(len(c_e) + 2 if c_e else 30, 200)
-    pg.hotkey("ctrl", "a")
+    tastiera.insieme(pg, "ctrl", "a")
     pg.press("backspace")
     pg.press("end")
     if tastiera.vera(pg):
@@ -1684,7 +1706,7 @@ def premi_tasti(a: dict) -> str:
     if a.get("cartella") and reali == ["enter"] and WINDOWS and not mac.altrove():
         a["_nome_scritto"], dove = finestra_file.dove_chiesto(posto._davanti(), str(a["cartella"]))   # l'Invio conferma «Salva con nome»
     riscontro.prima()
-    premuti = pg.hotkey(*reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
+    premuti = tastiera.insieme(pg, *reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
     if set(reali) == {"ctrl", "a"}:
         _tutto_scelto()
     if set(reali) & {"tab", "enter", "esc", "up", "down", "pageup", "pagedown", "alt", "f6"}:   # il cursore puo' essere passato altrove

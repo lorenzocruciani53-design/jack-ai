@@ -95,6 +95,36 @@ def _manda(colpi: list[tuple], quale=None) -> None:
 
 # ------------------------------------------------------------------ battere
 
+# Il riquadro di testo del Blocco note di Windows 11 i tasti li guarda in ritardo, quando Jack li ha gia' lasciati (misurato su un Windows 11 vero il 25/12/2026): battendo si perdeva
+# il Maiusc («Ada Verdolini: 15%?» diventava «ada verdolini; 155/»), mandando caratteri uscivano tutti uguali all'ultimo («!!!!!!»). Incollato arriva giusto, e subito.
+SI_INCOLLA = ("RichEditD2DPT",)
+TENUTO = 0.025   # secondi fra un tasto e l'altro di una scorciatoia
+
+
+def _riquadro() -> tuple:
+    """Il riquadro dove sta il cursore nella finestra davanti, e la sua classe."""
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [("quanto", wintypes.DWORD), ("segni", wintypes.DWORD), *((n, wintypes.HWND) for n in ("attivo", "cursore", "cattura", "menu", "sposta", "lineetta")), ("zona", wintypes.RECT)]
+    try:
+        u, info, nome = _u(), Info(), ctypes.create_unicode_buffer(120)
+        info.quanto = ctypes.sizeof(Info)
+        u.GetGUIThreadInfo.argtypes, u.GetClassNameW.argtypes = [wintypes.DWORD, ctypes.POINTER(Info)], [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        if u.GetGUIThreadInfo(u.GetWindowThreadProcessId(u.GetForegroundWindow(), None), ctypes.byref(info)) and info.cursore:
+            u.GetClassNameW(info.cursore, nome, 120)
+        return info.cursore, nome.value
+    except (AttributeError, OSError):
+        return None, ""
+
+
+def _messaggio(riquadro, cosa: int, a: int, b: int) -> None:
+    from ctypes import wintypes
+    u, esito = _u(), ctypes.c_size_t()
+    u.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t, wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
+    u.SendMessageTimeoutW(riquadro, cosa, a, b, 2, 3000, ctypes.byref(esito))
+
+
 def colpi(testo: str, quale=None, bloc: bool = False) -> list[tuple]:
     """Come si batte quel testo: («t», tasto, giu'/su) o («c», carattere, giu'/su)."""
     fatti: list[tuple] = []
@@ -120,6 +150,32 @@ def vera(pg) -> bool:
     """«pg» e' davvero il mouse e la tastiera di questo Windows? Nelle prove e' finto, e allora qui non si tocca niente: il 23/12/2026
     una prova ha battuto per davvero nella finestra che l'utente aveva davanti."""
     return WINDOWS and not mac.altrove() and getattr(pg, "__name__", "") == "pyautogui"
+
+
+def si_incolla(pg) -> bool:
+    """Il cursore sta in un riquadro dove i tasti battuti in fretta arrivano sbagliati?"""
+    return vera(pg) and _riquadro()[1] in SI_INCOLLA
+
+
+def incolla_da_dentro(pg) -> bool:
+    """Li' si incolla col messaggio di Windows, senza ctrl+v: una volta su dieci il Ctrl si perdeva e nel testo finiva una «v» (cosi' 50 giuste su 50). False = non e' uno di quei riquadri."""
+    if fatto := si_incolla(pg):
+        _messaggio(_riquadro()[0], 0x0302, 0, 0)   # WM_PASTE
+    return fatto
+
+
+def cursore_da_dentro(pg, in_cima: bool) -> bool:
+    """Li' anche il cursore si sposta senza tasti: con «ctrl+Fine» senza Ctrl resterebbe sulla prima riga. False = non e' uno di quei riquadri."""
+    if fatto := si_incolla(pg):
+        dove = 0 if in_cima else 0x7FFFFFFF
+        _messaggio(_riquadro()[0], 0x00B1, dove, dove)   # EM_SETSEL
+    return fatto
+
+
+def insieme(pg, *tasti):
+    """Una scorciatoia, coi tasti tenuti giu' un attimo come fa una persona. Nel Blocco note di Windows 11 un ctrl+s premuto di scatto una volta su quindici scriveva una «s» e non
+    salvava; tenuto 5 centesimi di secondo, 30 salvati su 30 (25/12/2026)."""
+    return pg.hotkey(*tasti, interval=TENUTO) if vera(pg) and len(tasti) > 1 else pg.hotkey(*tasti)
 
 
 def scrivi(pg, testo: str) -> None:

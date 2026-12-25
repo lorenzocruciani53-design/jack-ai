@@ -39,7 +39,7 @@ def _all_inizio(pg) -> None:
 def _premi(pg, *tasti) -> None:
     """Li preme Jack, e lo dice subito: se no un attimo dopo li prende per una mossa dell'utente, si ferma ad aspettarlo e trova «cambiato» il testo che ha cambiato lui (25/12/2026,
     sul Blocco note e su TextEdit veri: il testo cambiato, mai salvato, e «non ho toccato niente»)."""
-    pg.hotkey(*tasti)
+    tastiera.insieme(pg, *tasti)
     mano.mio()
 
 
