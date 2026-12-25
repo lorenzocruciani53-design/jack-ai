@@ -184,6 +184,34 @@ for che in (Windows, Linux, Mac):
         for x in sorted(d.rglob("*"), key=lambda x: -len(str(x))):
             x.rmdir() if x.is_dir() else x.unlink()
 
+# Sul Mac il Finder scrive da dove veniva una cosa solo dopo un po', e a chi trova gia' il suo nome nel Cestino aggiunge l'ora: visto sui Mac veri, «annulla» non lo ritrovava (25/12/2026)
+print("---- Mac, appena buttati")
+C.WINDOWS, C.SU_MAC, C._CESTINI = False, True, Mac.cestini()
+for detto, ora in ((True, " 15.25.10"), (False, " 3.25.10\u202fPM"), (False, " 15.25.10")):   # il Finder dice come l'ha chiamato, o non lo dice
+    for x in sorted(Mac.dove.rglob("*"), key=lambda x: -len(str(x))):
+        x.rmdir() if x.is_dir() else x.unlink()
+
+    def butta(p, detto=detto, ora=ora):
+        nome = p.name if not (Mac.dove / p.name).exists() else p.stem + ora.replace(":", ".") + p.suffix
+        os.rename(p, Mac.dove / nome)
+        return nome if detto else ""
+    F._nel_cestino = butta
+    for testo in ("la prima", "la seconda"):
+        file(D / "Casa" / "nota spesa.txt", testo)
+        r = fai(azione="cestina", file=["nota spesa.txt"], cartella="Download/Casa")
+    ver(r["ok"] and len(list(Mac.dove.iterdir())) == 2, "due volte lo stesso nome nel Cestino", (r, list(Mac.dove.iterdir())))
+    r = fai(azione="annulla")
+    ver(r["ok"] and (D / "Casa" / "nota spesa.txt").is_file() and (D / "Casa" / "nota spesa.txt").read_text("utf-8") == "la seconda", f"«annulla» riprende proprio quella, col suo nome ({'detto' if detto else 'capito'}{ora})", r)
+    (D / "Casa" / "nota spesa.txt").unlink()
+    r = fai(azione="ripristina", file=["nota spesa"])
+    ver(r["ok"] and (D / "Casa" / "nota spesa.txt").is_file() and (D / "Casa" / "nota spesa.txt").read_text("utf-8") == "la prima" and "non si sa" not in r["testo"], "e l'altra torna dov'era: l'aveva buttata Jack, lo sa lui", r)
+    (D / "Casa" / "nota spesa.txt").unlink()
+    (Mac.dove / "Schermata alle 10.15.30.png").write_text("x")   # l'ora qui e' proprio nel nome, e l'ha buttata l'utente
+    r = fai(azione="ripristina", file=["schermata"])
+    ver(r["ok"] and (S / "Schermata alle 10.15.30.png").is_file() and "non si sa" in r["testo"], "una buttata dall'utente tiene il suo nome, e dice che il posto di prima non lo sa", r)
+    (S / "Schermata alle 10.15.30.png").unlink()
+(D / "Casa").rmdir()
+
 print("---- quello che nel Cestino non torna, o e' scritto male")
 C.WINDOWS, C.SU_MAC, C._CESTINI = True, False, Windows.cestini()
 F._nel_cestino = Windows.butta

@@ -241,5 +241,13 @@ chk("se l'AI prepara un sito a chi voleva un post, non parte: scrive il post", n
 r = col_sito("fammi il volantino per la sagra della castagna", "Ecco tre bozze, gratis. Quale ti piace?")
 chk("un volantino invece si prepara", len(preparati) == 1, (preparati, r))
 
+# Quello che il testo deve dire non e' una richiesta (25/12/2026): «due righe per dire a Marta che ho spostato la riunione» le cancellava, e lasciava solo un avviso
+for q in ("Preparami due righe per dire a Marta che ho spostato la riunione a giovedì.", "Fammi due righe per avvisare Marta che ho spostato la riunione.", "Preparami la mail per Marta: ho spostato la riunione a giovedì.",
+          "Dammi una frase per dire a Marta che ho spostato la riunione", "Scrivimi un avviso: è stata spostata la riunione di condominio a lunedì"):
+    chk(f"e' un testo da scrivere qui: «{q}»", testo_in_chat.solo_testo(q))
+for q in ("Sposta la riunione a giovedì e scrivimi due righe per Marta", "Ho spostato la riunione: avvisa Marta", "Preparami due righe per dire a Marta che ho spostato la riunione e mandagliele.",
+          "Prepara la mail per dire a Marta che ho finito e spediscila", "Scrivi a Marta che ho spostato la riunione", "Fammi un promemoria: ho spostato la riunione", "Avvisa Marta che ho spostato la riunione"):
+    chk(f"qui invece vuole anche altro: «{q}»", not testo_in_chat.solo_testo(q))
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

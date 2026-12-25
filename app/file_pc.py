@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 import zipfile
 from collections import OrderedDict
 from datetime import datetime
@@ -1213,7 +1214,8 @@ def estrai(a: dict) -> dict:
     return {"testo": f"Estratti {len(voci)} file in {bella(dove)}: {_pochi(dove)}. Lo zip e' ancora al suo posto.", "quanti": len(voci), "in": bella(dove), "file": [dove.name], "no": 0}
 
 
-def _nel_cestino(p: Path) -> None:
+def _nel_cestino(p: Path) -> str | None:
+    """Lo butta, e sul Mac dice come si chiama adesso nel Cestino: a chi trova gia' il suo nome il Finder aggiunge l'ora («nota 15.25.10.txt»)."""
     if mani_file.senza_cestino(p):
         raise OSError(errno.ENOTSUP, "su una chiavetta o una cartella di rete il cestino non c'e', e li' sparirebbe per sempre: lo toglie l'utente, se vuole")
     if WINDOWS:
@@ -1228,12 +1230,14 @@ def _nel_cestino(p: Path) -> None:
         esito = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
         if esito or op.fAnyOperationsAborted or os.path.lexists(p):
             raise OSError(esito, "il cestino non l'ha preso")
-        return
+        return None
     from .strato import SU_LINUX
-    comando = ["gio", "trash", "--", str(p)] if SU_LINUX else ["osascript", "-e", "on run a", "-e", "tell application \"Finder\" to delete (POSIX file (item 1 of a) as alias)", "-e", "end run", str(p)]
+    comando = ["gio", "trash", "--", str(p)] if SU_LINUX else ["osascript", *[x for r in (
+        "on run a", 'tell application "Finder"', "set x to delete (POSIX file (item 1 of a) as alias)", "try", "return name of x", "end try", "end tell", 'return ""', "end run") for x in ("-e", r)], str(p)]
     fatto = subprocess.run(comando, capture_output=True, text=True, timeout=30)
     if fatto.returncode or os.path.lexists(p):
         raise OSError(fatto.returncode or 1, (fatto.stderr or "il cestino non l'ha preso").strip()[:160])
+    return "" if SU_LINUX else (fatto.stdout or "").strip()
 
 
 _DOPPI = re.compile(r"(?i)^(?:(?:i|le|gli|tutti|tutte|the|all) ){0,2}(?:(?:file|files|foto|immagini|photos?|images?) )?(?:doppi[aeo]?|doppion[ei]|duplicat[ieao]|duplicates?|copie|doublons?|duplikate|duplicados?)(?: files?| photos?)?$")
@@ -1316,7 +1320,7 @@ def cestina(a: dict) -> dict:
         _stona(quali, a)
     if a.get("prova"):
         return _anteprima("Mettere nel cestino", quali, altro=", ".join(f"«{_dove_sta_il_doppio(p, resta[p])}» (resta «{resta[p]}», identico)" for p in quali[:40]) + (f" e altri {len(quali) - 40}" if len(quali) > 40 else "") if resta else "")
-    fatti, buttati, no, collegati = [], [], [], []
+    fatti, buttati, no, collegati, diversi = [], [], [], [], {}
     for p in quali:
         try:
             if WINDOWS and mani_file.collegamento(p):   # si toglie il collegamento; la cartella vera, che sta altrove, resta dov'e'
@@ -1324,7 +1328,9 @@ def cestina(a: dict) -> dict:
                 mani_file.butta(p)
                 collegati.append(f"«{p.name}» era solo un collegamento: l'ho tolto, e la cartella vera e' ancora in {bella(vera)}.")
                 continue
-            _nel_cestino(p)
+            nome = _nel_cestino(p)
+            if nome and isinstance(nome, str) and nome != p.name:
+                diversi[str(p)] = nome
             fatti.append(_dove_sta_il_doppio(p, resta[p]) if p in resta else p.name)
             buttati.append((str(p), ""))
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -1332,7 +1338,7 @@ def cestina(a: dict) -> dict:
     if collegati and not fatti:
         return {"testo": " ".join([*collegati[:8], *(["NON riusciti: " + " ".join(no[:8])] if no else [])]), "quanti": len(collegati), "in": "Cestino", "file": [], "no": len(no)}
     if fatti:
-        _segna({"che": "cestino", "coppie": buttati, "nuove": [], "detto": f"{len(fatti)} file nel cestino"})
+        _segna({"che": "cestino", "coppie": buttati, "nuove": [], "detto": f"{len(fatti)} file nel cestino", **({"nel_cestino": diversi} if diversi else {})})
     return {"testo": (f"Nel cestino: {len(fatti)}, controllato. {_elenco(fatti)}. Si possono riprendere: azione «annulla», o «Ripristina» nel Cestino." if fatti else "Niente di fatto.")
             + (f" Resta{'no' if len(set(resta.values())) > 1 else ''}: {_elenco(sorted(set(resta.values())))}." if resta and fatti else "") + nota
             + "".join(f" {c}" for c in collegati[:8]) + (f" NON riusciti {len(no)}: " + " ".join(no[:8]) if no else ""), "quanti": len(fatti), "in": "Cestino", "file": fatti, "no": len(no)}
@@ -1343,9 +1349,33 @@ def _e_il_cestino(t) -> bool:
     return bool(n) and (n in CESTINO or _SENZA_CARTELLA.sub("", n) in CESTINO)
 
 
-def _dal_cestino() -> tuple[list[dict], bool]:
+_CON_L_ORA = r" \d{1,2}[.:]\d{2}[.:]\d{2}(?:[ \u202f\u00a0]?[AaPp]\.?[Mm]\.?)?"   # quello che il Finder aggiunge al nome
+
+
+def _da_dove_venivano(voci: list[dict]) -> None:
+    """Sul Mac da dove veniva ogni cosa lo scrive il Finder, e a volte molto dopo. Quelle buttate da Jack le sa Jack: il posto di prima, e il nome vero (25/12/2026)."""
+    if all(v["p"] for v in voci):
+        return
+    _riprendi()
+    piano = lambda t: unicodedata.normalize("NFC", str(t))  # noqa: E731
+    for c in sorted((c for cose in list(_FATTI.values()) for c in cose if c.get("che") == "cestino"), key=lambda c: -float(c.get("quando") or 0)):
+        quando, altri = float(c.get("quando") or 0), c.get("nel_cestino") or {}
+        for coppia in c.get("coppie") or []:
+            p = Path(coppia[0])
+            suoi = [v for v in voci if v["p"] is None and v["t"] <= quando + 5]
+            v = next((v for v in suoi if piano(v["n"]) == piano(altri.get(coppia[0]) or p.name)), None)
+            if v is None and str(p) not in altri:   # il Finder non ha detto come l'ha chiamato
+                con_l_ora = re.compile(re.escape(piano(p.stem)) + _CON_L_ORA + re.escape(piano(p.suffix)))
+                v = next((v for v in suoi if quando - 120 <= v["t"] and con_l_ora.fullmatch(piano(v["n"]))), None)
+            if v is not None:
+                v.update(p=p, chi=v["n"], n=p.name)
+
+
+def _dal_cestino(**come) -> tuple[list[dict], bool]:
     try:
-        return cestino.voci()
+        voci, a_meta = cestino.voci(**come)
+        _da_dove_venivano(voci)
+        return voci, a_meta
     except (OSError, subprocess.SubprocessError) as exc:
         raise Errore(f"Il Cestino non si lascia leggere ({getattr(exc, 'strerror', '') or exc}): aprilo con pc_apri «Cestino», e da li' «Ripristina».") from exc
 
@@ -1491,7 +1521,7 @@ def _anche_nel_cestino(filtro: str) -> str:
     if any(c in filtro for c in "*?"):
         return ""
     try:
-        buone = _quelle_nel_cestino(filtro, cestino.voci(chiedi=False, tempo=1.5)[0])[:5]
+        buone = _quelle_nel_cestino(filtro, _dal_cestino(chiedi=False, tempo=1.5)[0])[:5]
     except Exception:  # noqa: BLE001 - e' un aiuto in piu'
         return ""
     if not buone:

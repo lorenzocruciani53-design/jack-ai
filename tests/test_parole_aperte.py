@@ -29,6 +29,14 @@ class Programma:
         self.segno, self.come_salva, self.capo, self.aspetto, self.sordo = segno, salva, capo, aspetto, sordo
         self.scelto, self.prima, self.tasti, self.clic, self.appunti, self.numero, self.sporco = False, None, [], [], "la mia nota copiata", 77, False
         self.cursore = True
+        self.tocco, self.pause, self.visto, self.afferra = False, 0, testo, False
+
+    def pronto(self, **_k):
+        """La guardia di Jack: un tasto di cui nessuno ha detto «l'ho premuto io» e' dell'utente; e se intanto il testo e' cambiato, si ferma."""
+        if self.tocco or self.afferra and "ctrl+v" in self.tasti:
+            self.pause += 1
+            if self.afferra or self.testo != self.visto:
+                raise mano.Cambiato("Non ho toccato niente: l'utente ha usato il PC e la finestra non e' piu' come l'avevi vista.")
 
     @property
     def nome(self):
@@ -36,10 +44,11 @@ class Programma:
 
     def click(self, x, y):
         self.clic.append((x, y))
-        self.cursore = True
+        self.cursore = self.tocco = True
 
     def hotkey(self, *t):
         self.tasti.append("+".join(t))
+        self.tocco = True
         if t == ("ctrl", "a"):
             self.scelto = True
         elif t == ("ctrl", "c") and self.scelto and not self.sordo:
@@ -50,7 +59,7 @@ class Programma:
             self.scelto, self.sporco = False, True
         elif t == ("ctrl", "z") and self.prima is not None:
             self.testo, self.prima = self.prima, None
-        elif t == ("ctrl", "home"):
+        elif t == ("ctrl", "up" if P.mac.SU_MAC else "home"):   # sul Mac «Inizio» scorre e basta: il testo resta scelto
             self.scelto = False
         elif t == ("ctrl", "s"):
             if self.come_salva == "fatto":
@@ -75,8 +84,9 @@ def prova(p: Programma, a: dict, sistema="windows"):
     S._pg, S.finestra_davanti, S._dopo, S._si_lascia_usare, S._incolla, S._negli_appunti = lambda: p, lambda: p.nome, lambda _s: " (DOPO)", lambda _f: None, incolla, in_appunti
     S._tutto_scelto = lambda: None
     S.finestre = lambda q: (p.__setattr__("davanti", q["porta_davanti"]), f"Ora e' davanti «{p.nome}»." if q["porta_davanti"].lower() in p.nome.lower() else "Nessuna finestra aperta con quel nome.")[1]
-    posto.pronto, posto._davanti = lambda **_k: None, lambda: p.numero
-    mano.mio, mano.aspetta = lambda *_a: None, lambda *_a: None
+    posto.pronto, posto._davanti = p.pronto, lambda: p.numero
+    posto._rileggi, posto.letto = dict, lambda _d: p.__setattr__("visto", p.testo)
+    mano.mio, mano.aspetta = lambda *_a: p.__setattr__("tocco", False), lambda *_a: None
     pc_guardia.scrivi, pc_guardia.tasti, pc_guardia.puntato = lambda *_a: None, lambda *_a: None, lambda *_a: [{"t": p.tipo}] if p.tipo else []
     P._riquadro = lambda _f: {"h": 5, "classe": "Edit", "z": (0, 0, 400, 300), "cursore": p.cursore} if p.riquadro else None
     P._testo_di, P._appunti, P._ha_un_aspetto = lambda _h: p.testo, lambda: p.appunti, lambda: p.aspetto
@@ -177,9 +187,35 @@ for sistema, titolo in (("mac", "invitati.txt — TextEdit"), ("linux", "*invita
     r, e = prova(p, {**VOGLIO, "salva": True}, sistema)
     ver(f"{sistema}, «{titolo}»", p.testo == LISTA.replace("\r\n", "\n").replace("Mario Rossi\n", "Mario Russo\n").replace("Anna Rossi\n", "Anna Russo\n") and r.startswith("CAMBIATO"))
     ver(f"{sistema}: gli appunti tornano com'erano", p.appunti == "la mia nota copiata")
+    p = Programma(LISTA.replace("\r\n", "\n"), titolo=titolo, riquadro=False, capo="\n")
+    r, e = prova(p, {"al_posto_di": "Bianchi", "testo": "Neri"}, sistema)
+    ver(f"{sistema}: la parola non c'e', e il testo non resta tutto scelto (un tasto dopo lo cancellerebbe)", not r and "non c'e'" in e and not p.scelto and "ctrl+v" not in p.tasti)
 p = Programma(LISTA, titolo="Terminale", riquadro=False, tipo="Document")
 r, e = prova(p, VOGLIO, "linux")
 ver("linux: in un programma che non si conosce non si tocca", not r and not p.tasti)
+
+# Sul Blocco note vero e su TextEdit vero (25/12/2026): i tasti premuti da Jack passavano per una mossa dell'utente, e il testo cambiato non veniva mai salvato
+for sistema, titolo, riquadro in (("windows", "invitati.txt - Notepad", True), ("windows", "appunti - Notepad++", False), ("mac", "invitati.txt — TextEdit", False), ("linux", "invitati.txt - Mousepad", False)):
+    p = Programma(LISTA, titolo=titolo, riquadro=riquadro, tipo="Edit")
+    r, e = prova(p, {**VOGLIO, "salva": True}, sistema)
+    ver(f"{sistema}, «{titolo}»: non si ferma ad aspettare se stesso, e salva", r.startswith("CAMBIATO") and p.tasti[-1] == "ctrl+s" and not p.pause)
+p = Programma(LISTA)
+p.afferra = True
+r, e = prova(p, {**VOGLIO, "salva": True})
+ver("se l'utente prende il PC prima del salvataggio, dice che il testo e' cambiato e che non e' ancora salvato", r.startswith("CAMBIATO") and "NON ancora salvato: l'utente ha usato il PC" in r and "Non ho toccato niente" not in r and "ctrl+s" not in p.tasti)
+
+# In una fila di gesti: senza «al_posto_di» la parola nuova finirebbe scritta dov'e' il cursore
+from app import passi_pc   # noqa: E402
+n, a = passi_pc.chiamata(passi_pc._chiavi({"fai": "scrivi", "al_posto_di": "Rossi", "text": "Russo", "finestra": "invitati", "salva": True}), "schermo", 1)
+ver("in una fila di gesti la richiesta arriva intera", n == "pc_scrivi_testo" and a == {"testo": "Russo", "al_posto_di": "Rossi", "finestra": "invitati", "salva": True})
+ver("e si racconta per quello che e'", passi_pc._breve(n, a) == "metti «Russo» al posto di «Rossi» dappertutto")
+try:
+    passi_pc.chiamata({"fai": "scrivi", "al_posto_di": "Rossi", "testo": "Russo"}, "browser", 1)
+    ver("in una pagina web lo rifiuta", False)
+except ValueError as exc:
+    ver("in una pagina web lo rifiuta", "solo per un testo aperto" in str(exc))
+n, a = passi_pc.chiamata({"fai": "scrivi", "nome": "Cognome", "testo": "Russo", "finestra": "invitati"}, "schermo", 1)
+ver("gli altri gesti restano com'erano", a == {"nome": "Cognome", "testo": "Russo"})
 
 grande = "".join(f"Riga {i} di Mario Rossi, tavolo {i % 9}\r\n" for i in range(9000))
 p = Programma(grande)

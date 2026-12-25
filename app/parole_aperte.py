@@ -31,6 +31,26 @@ def _col_programma() -> str:
             "e guarda quante ne ha cambiate.")
 
 
+def _all_inizio(pg) -> None:
+    """Il cursore in cima al testo, e niente piu' di scelto. Sul Mac «Inizio» scorre soltanto: e' cmd+freccia su."""
+    _premi(pg, "ctrl", "up" if mac.SU_MAC else "home")
+
+
+def _premi(pg, *tasti) -> None:
+    """Li preme Jack, e lo dice subito: se no un attimo dopo li prende per una mossa dell'utente, si ferma ad aspettarlo e trova «cambiato» il testo che ha cambiato lui (25/12/2026,
+    sul Blocco note e su TextEdit veri: il testo cambiato, mai salvato, e «non ho toccato niente»)."""
+    pg.hotkey(*tasti)
+    mano.mio()
+
+
+def _da_qui() -> None:
+    """Il testo l'ha cambiato Jack: d'ora in poi la finestra «com'era» e' questa."""
+    try:
+        posto.letto(posto._rileggi())
+    except Exception:  # noqa: BLE001 - non si lascia leggere: basta sapere che finestra e'
+        posto.illeggibile()
+
+
 def _liscio(t) -> str:
     return re.sub(r"\r\n|\r|\x0b|\u2028|\u2029", "\n", str(t or ""))
 
@@ -120,11 +140,10 @@ def _copia_tutto(pg) -> str | None:
     from . import pc_schermo as S
     segno = f"jack-{uuid.uuid4().hex}"
     S._negli_appunti(segno)   # se la copia non arriva si trova ancora questo, e non quello che aveva copiato l'utente
-    pg.hotkey("ctrl", "a")
+    _premi(pg, "ctrl", "a")
     S._tutto_scelto()
     time.sleep(0.08)
-    pg.hotkey("ctrl", "c")
-    mano.mio()
+    _premi(pg, "ctrl", "c")
     fine = time.monotonic() + 1.6
     while time.monotonic() < fine:
         time.sleep(0.06)
@@ -150,8 +169,7 @@ def _salva(pg, finestra: int, a: dict) -> str:
     era = S.finestra_davanti()
     posto.pronto(tastiera=True)
     pc_guardia.tasti(finestra, ["ctrl", "s"], a)
-    pg.hotkey("ctrl", "s")
-    mano.mio()
+    _premi(pg, "ctrl", "s")
     fine = time.monotonic() + 2.5
     while time.monotonic() < fine:
         time.sleep(0.12)
@@ -228,7 +246,7 @@ def cambia(a: dict) -> str:
     dopo = _liscio(dati.decode("utf-8-sig"))
     mano.aspetta()
     posto.pronto(tastiera=True)
-    pg.hotkey("ctrl", "a")
+    _premi(pg, "ctrl", "a")
     S._tutto_scelto()
     appunti = S._incolla(pg, dopo)
     mano.mio()
@@ -242,12 +260,11 @@ def cambia(a: dict) -> str:
     if ora is None or _liscio(ora).rstrip("\n") != dopo.rstrip("\n"):
         cambiato = ora is not None and _liscio(ora).rstrip("\n") != prima.rstrip("\n")
         if cambiato:   # ne e' entrato solo un pezzo: si torna indietro
-            pg.hotkey("ctrl", "z")
-            mano.mio()
+            _premi(pg, "ctrl", "z")
         _lascia(pg, com_erano)
         perche = "Il testo nuovo non e' entrato giusto, e ho premuto ctrl+z per rimettere quello di prima" if cambiato else "Il programma non ha preso il testo nuovo"
         raise S.ErroreSchermo(f"{perche}: guarda con pc_elementi che cosa c'e' scritto adesso. {_col_programma()}")
-    pg.hotkey("ctrl", "home")   # tutto il testo e' ancora scelto: un tasto premuto dopo lo cancellerebbe
+    _all_inizio(pg)   # tutto il testo e' ancora scelto: un tasto premuto dopo lo cancellerebbe
     _lascia(pg, com_erano, scelto=False)
     detto = (f"CAMBIATO e riletto in «{titolo.lstrip('*')[:70]}»: «{cerca[:60]}» " + (f"adesso e' «{nuovo[:60]}»" if nuovo else "tolto") + f", {'una volta' if quante == 1 else f'{quante} volte'}: "
              + _righe(prima, dopo) + ". Solo la parola intera: il resto e' com'era. ctrl+z riporta tutto a prima.")
@@ -255,7 +272,11 @@ def cambia(a: dict) -> str:
         detto += f" C'e' ancora {', '.join(f'«{x[:60]}»' for x in altre)}, scritto in un altro modo, e non l'ho toccato: se va cambiato anche quello, ripeti con «al_posto_di» scritto cosi'; se no dillo all'utente."
     if not a.get("salva"):
         return detto + " Non l'ho salvato: se l'utente lo vuole, pc_premi_tasti ctrl+s." + S._dopo(1.0)
-    return detto + _salva(pg, finestra, a) + S._dopo(1.0)
+    _da_qui()
+    try:
+        return detto + _salva(pg, finestra, a) + S._dopo(1.0)
+    except mano.Cambiato as exc:   # l'utente ha preso il PC proprio adesso: il testo pero' e' gia' cambiato, e «non ho toccato niente» sarebbe una bugia
+        return detto + " NON ancora salvato: " + str(exc).removeprefix("Non ho toccato niente: ")
 
 
 def _lascia(pg, com_erano: dict | None, scelto: bool = True) -> None:
@@ -263,8 +284,7 @@ def _lascia(pg, com_erano: dict | None, scelto: bool = True) -> None:
     if not com_erano:
         return
     if scelto:
-        pg.hotkey("ctrl", "home")
-        mano.mio()
+        _all_inizio(pg)
     if vecchio := com_erano.get("testo"):
         try:
             mac.scrivi_appunti(vecchio) if mac.altrove() else tastiera.negli_appunti(vecchio)

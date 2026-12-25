@@ -1380,6 +1380,8 @@ def scrivi_testo(a: dict) -> str:
         testo, dove = _percorso_vero(testo, a)   # la finestra «Salva con nome» si apre col cursore gia' li'
     if testo and not sostituisci and (nel_nome or pc_guardia.da_capo(davanti)):  # nel nome del file ce n'e' gia' uno proposto
         sostituisci, a = True, {**a, "sostituisci": True}
+    if testo and campo and not sostituisci and _in_mezzo_al_testo(campo) and (tastiera.vera(pg) or mac.altrove()):
+        _in_fondo(pg)
     pc_guardia.scrivi(davanti, testo, a)
     gia_uguale = invio and testo.rstrip().endswith("=") and _calcolatrice(davanti)
     if gia_uguale:  # l'«=» ha gia' fatto il conto: con l'Invio lo rifa' sul risultato (347*28= e Invio dava 272.048)
@@ -1435,6 +1437,23 @@ def scrivi_testo(a: dict) -> str:
              + elementi.dopo_azione(1.0, scritto=testo))
     tastiera.rimetti(com_erano)
     return esito + (_nel_campo(campo or visto, testo, sostituisci) if (campo or visto) and testo and not invio else "")
+
+
+def _in_mezzo_al_testo(campo: dict) -> bool:
+    """Il clic nel centro del campo e' caduto dentro a quello che c'era gia': un'aggiunta finirebbe in mezzo a una frase («Cliente dal prefe2019», 25/12/2026). Con un testo corto in un
+    campo largo il cursore va gia' in fondo da solo."""
+    v, (x0, y0, x1, y1) = str(campo.get("v") or ""), campo.get("z") or (0, 0, 0, 0)
+    return campo["t"] in ("Edit", "Document") and not campo.get("img") and not campo.get("data") and x1 > x0 and bool(re.search(r"\w", v)) and (y1 - y0 > 45 or len(v) * 5 >= (x1 - x0) / 2)
+
+
+def _in_fondo(pg) -> None:
+    """Il cursore alla fine del testo, in un campo di una riga o di tante."""
+    if mac.SU_MAC:
+        pg.hotkey("ctrl", "down")   # diventa cmd+freccia giu'
+    else:
+        pg.hotkey("ctrl", "end")
+        pg.press("end")   # i campi di una riga di certi programmi (Qt) conoscono solo questo
+    mano.mio()
 
 
 def _svuota_a_vista(pg, campo: dict) -> None:

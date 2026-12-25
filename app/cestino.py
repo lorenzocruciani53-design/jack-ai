@@ -223,11 +223,11 @@ def rimetti(v: dict, dove: Path) -> Path:
     if v["qui"] is None:
         if os.path.lexists(dove):
             raise OSError(errno.EEXIST, f"in {dove.parent} c'e' gia' un altro file con quel nome", str(dove))
-        _finder("set c to (POSIX file (item 2 of a)) as alias", "move (first item of trash whose name is (item 1 of a)) to c", dati=(v["n"], str(dove.parent)))
-        q = dove.parent / v["n"]
+        _finder("set c to (POSIX file (item 2 of a)) as alias", "move (first item of trash whose name is (item 1 of a)) to c", dati=(v.get("chi") or v["n"], str(dove.parent)))
+        q = dove.parent / (v.get("chi") or v["n"])   # «chi»: come si chiama nel Cestino, se non e' il suo nome
         if not os.path.lexists(q):
             raise OSError(errno.EIO, "il Finder dice di averlo spostato, ma li' non c'e'", str(q))
-        return q
+        return mani_file.sposta(q, dove)[0] if q.name != dove.name else q
     q = mani_file.sposta(v["qui"], dove)[0]
     if v["nota"]:
         with contextlib.suppress(OSError):

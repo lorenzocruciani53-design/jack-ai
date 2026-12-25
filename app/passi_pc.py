@@ -44,7 +44,8 @@ _CHIAVI = ("numero", "punti", "nome", "testo", "invio", "sostituisci", "tasti", 
 _ALTRE_CHIAVI = {"text": "testo", "valore": "testo", "value": "testo", "contenuto": "testo", "content": "testo", "name": "nome", "campo": "nome", "field": "nome", "label": "nome",
                  "etichetta": "nome", "elemento": "nome", "element": "nome", "number": "numero", "keys": "tasti", "key": "tasti", "action": "fai", "gesto": "fai", "enter": "invio",
                  "submit": "invio"}
-_NOTE = dict.fromkeys((*_CHIAVI, "fai", "azione", "cosa", "url"))
+_OVUNQUE = ("al_posto_di", "finestra", "salva")   # una parola cambiata in tutto il testo aperto (parole_aperte.py): valgono solo con «al_posto_di»
+_NOTE = dict.fromkeys((*_CHIAVI, "fai", "azione", "cosa", "url", "al_posto_di"))
 # «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
 _NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha aperto una finestrella e aspetta una risposta|\(NON ANCORA:|^PAUSA|"
                         r"ATTENZIONE: il campo|forse non e' finito in un campo")
@@ -124,6 +125,10 @@ def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
             raise ValueError("per aprire serve in «testo» il sito o l'app")
         a = {k: v for k, v in a.items() if k not in ("testo", "nome", "numero")}
         a["url" if dove == "browser" else "cosa"] = cosa
+    elif fai == "scrivi" and str(passo.get("al_posto_di") or "").strip():   # senza, scriverebbe la parola nuova dov'e' il cursore (25/12/2026)
+        if dove == "browser":
+            raise ValueError("«al_posto_di» vale solo per un testo aperto in un programma del computer (dove = schermo), non per una pagina")
+        a = {"testo": "", **{k: v for k, v in a.items() if k in ("testo", "spiegazione")}, **{k: passo[k] for k in _OVUNQUE if passo.get(k)}}
     elif fai == "scrivi":
         a.setdefault("testo", "")
         if not (a["testo"] or a.get("invio") or a.get("sostituisci") or a.get("file")):
@@ -165,7 +170,7 @@ def _apre_una_tendina(stato: dict, dove: str, mano, passo: dict) -> bool:
 
 
 def _niente_da_scrivere(passo: dict) -> bool:
-    return _che_fa(passo)[0] == "scrivi" and not any(passo.get(k) for k in ("testo", "invio", "sostituisci", "file"))
+    return _che_fa(passo)[0] == "scrivi" and not any(passo.get(k) for k in ("testo", "invio", "sostituisci", "file", "al_posto_di"))
 
 
 def _gia_lo_fa(passo: dict) -> bool:
@@ -181,6 +186,8 @@ def _breve(nome: str, a: dict) -> str:
     """Il gesto in poche parole, per l'elenco di quello che e' stato fatto."""
     if nome.endswith("_apri"):
         return f"apri {str(a.get('url') or a.get('cosa'))[:60]}"
+    if a.get("al_posto_di"):
+        return f"metti «{str(a.get('testo') or '')[:40]}» al posto di «{str(a['al_posto_di'])[:40]}» dappertutto"
     if nome in ("pc_browser_scrivi", "pc_scrivi_testo"):
         return (f"scrivi «{str(a.get('testo') or '')[:40]}»" + (f" in «{str(a['nome'])[:40]}»" if a.get("nome") else "")
                 + (" e Invio" if a.get("invio") else ""))

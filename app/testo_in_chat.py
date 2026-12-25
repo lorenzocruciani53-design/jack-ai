@@ -108,6 +108,20 @@ _CHIEDE = re.compile(
 _RIGA_ELENCO = re.compile(r"(?m)^[^\S\n]*(?:[-*•–]|\d+[.)]|- \[.\])\s+\S")
 
 
+# «Due righe per dire a Marta che ho spostato la riunione»: spostare e' gia' successo, ed e' quello che il testo deve dire. Presa per una richiesta, al posto delle due righe restava solo
+# «Attenzione: non ho fatto nessuna azione» (25/12/2026).
+_DA_DIRE = re.compile(r"(?i)\b(righe|riga|messaggi(?:o|no)|e-?mail|mail|frase|lettera|risposta|testo|avviso|sms|biglietto|bigliettino)\b([^.!?:\n]{0,40}?)\bper\s+"
+                      r"(?:dir|avvis|avvert|inform|comunic|spieg|annunci|ricord|far\s+sapere)\w*[^.!?:\n]{0,300}")
+_GIA_SUCCESSO = re.compile(r"(?i)\b(?:ho|abbiamo|ha|hanno|[eè]\s+stat[oa]|sono\s+stat[ie])\s+(?:(?:gi[aà]|appena|dovuto|sempre)\s+)?\w{2,14}(?:at|it|ut|st|tt|rt|ss)[oaie]\b")
+
+
+def _senza_il_contenuto(richiesta: str) -> str:
+    """La richiesta, senza le cose che il testo deve dire e quelle gia' successe. «… e mandagliele» in fondo resta un ordine."""
+    if not _CHIEDE.search(richiesta):
+        return richiesta
+    return _GIA_SUCCESSO.sub(" … ", _DA_DIRE.sub(r"\1\2 … ", richiesta)) + " . " + " . ".join(_ORDINE_COL_PRONOME.findall(richiesta))
+
+
 def _richiesta(chiesto: str) -> tuple[str, bool]:
     """(la parte del messaggio che chiede qualcosa, se nel messaggio c'e' anche un testo incollato). In «accorcia questo
     messaggio: ciao Marco, mandami i soldi» l'ordine e' «accorcia questo messaggio», non «mandami i soldi»."""
@@ -144,7 +158,7 @@ def solo_testo(chiesto, storia=()) -> int:
         domande = re.findall(r"[^.!?\n]+\?", _VIRGOLETTE.sub(" … ", risposte[-1])) if risposte else []
         return SOLO_TESTO if domande and not _CHIEDE_FUORI.search(domande[-1]) else NO
     richiesta, incollato = _richiesta(chiesto)
-    if _CHIEDE_FUORI.search(richiesta) or (not incollato and _IL_DOCUMENTO.search(richiesta)):
+    if _CHIEDE_FUORI.search(_senza_il_contenuto(richiesta)) or (not incollato and _IL_DOCUMENTO.search(richiesta)):
         return NO
     if not (_CHIEDE.search(richiesta) or _SU_UN_TESTO.search(richiesta)):
         return NO

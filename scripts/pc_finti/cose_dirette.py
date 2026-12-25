@@ -1,5 +1,5 @@
 """Quello che Jack fa senza mouse, sul computer vero: finestre affiancate (app/finestre_pc.py), file e cestino (app/file_pc.py), tema, sfondo e tempi dello schermo
-(app/impostazioni_pc.py), cartelle aperte per nome. La chiama prova.py, sulle macchine usa e getta di GitHub; da sola con PARTE=dirette.
+(app/impostazioni_pc.py), chi parte da solo all'accensione (app/da_soli.py), una parola cambiata nel testo aperto (app/parole_aperte.py), cartelle aperte per nome. La chiama prova.py, sulle macchine usa e getta di GitHub; da sola con PARTE=dirette.
 A giudicare non e' mai Jack: le misure delle finestre, i file sul disco e le impostazioni si rileggono qui, per un'altra strada."""
 import os
 import re
@@ -15,7 +15,7 @@ SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
 
 def prova(P):
-    for cosa in (letture, finestre, file, cestino, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
+    for cosa in (letture, finestre, file, cestino, avvio, testo_aperto, aggiunta, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
         inizio = time.time()
         try:
             cosa(P)
@@ -371,6 +371,173 @@ def cestino(P):
     quanti, t = _nel_cestino(p.name)
     ver(r["ok"] and not p.exists(), "lo toglie dal desktop", breve(r))
     ver(quanti >= 1, "e sta davvero nel cestino, da cui si recupera", (breve(r), quanti, t))
+    # E si riprende (25/12/2026): «ho buttato per sbaglio la ricetta, rimettila al suo posto»
+    inizio = time.time()
+    r = _file(P, "elenca", cartella="Cestino")
+    ver(r["ok"] and "prova da buttare" in str(r), f"dice che cosa c'e' nel Cestino ({time.time() - inizio:.1f} s)", breve(r))
+    r = _file(P, "cerca", cerca="prova da buttare")
+    ver("NEL CESTINO" in str(r) and "ripristina" in str(r), "chi la cerca nelle cartelle si sente dire che e' nel Cestino", breve(r))
+    r = _file(P, "ripristina", file=["prova da buttare"])
+    ver(r["ok"] and p.is_file() and p.read_text(encoding="utf-8") == "ciao", "la riprende, e torna sul desktop", (breve(r), p.exists()))
+    ver(_nel_cestino(p.name)[0] < quanti, "e nel Cestino non c'e' piu'", _nel_cestino(p.name))
+    print("     dice:", str(r.get("testo") or r.get("errore"))[:260], flush=True)
+    r = _file(P, "cestina", file=["Desktop/prova da buttare.txt"]), _file(P, "annulla")
+    ver(r[1]["ok"] and p.is_file(), "buttata e «annulla»: torna", [breve(x) for x in r])
+    _file(P, "cestina", file=["Desktop/prova da buttare.txt"])
+    p.write_text("quella nuova", encoding="utf-8")
+    r = _file(P, "ripristina", file=["prova da buttare.txt"])
+    ver(p.read_text(encoding="utf-8") == "quella nuova", "se li' intanto ce n'e' un'altra non la copre", breve(r))
+    r = _file(P, "ripristina", file=["una cosa mai buttata"])
+    ver(not r["ok"], "quella che non c'e' non passa per ripresa", breve(r))
+    for x in scrivania.glob("prova da buttare*"):
+        x.unlink()
+    # Buttata dall'utente, non da Jack, da una cartella dentro alla scrivania: torna li' (sul Mac da dove veniva lo scrive il Finder, e non subito)
+    d = scrivania / "Ricette prova"
+    d.mkdir(exist_ok=True)
+    q = d / "lasagne prova.txt"
+    q.write_text("ragu'", encoding="utf-8")
+    if SU_WINDOWS:
+        _riga("powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('" + str(q) + "', 'OnlyErrorDialogs', 'SendToRecycleBin')")
+    elif SU_MAC:
+        _riga("osascript", "-e", f'tell application "Finder" to delete (POSIX file "{q}" as alias)')
+    else:
+        _riga("gio", "trash", str(q))
+    ver(not q.exists(), "(buttata a mano)", q)
+    from app import cestino as C
+    inizio, v = time.time(), None
+    while time.time() - inizio < (40 if SU_MAC else 1):
+        v = next((v for v in C.voci()[0] if "lasagne prova" in v["n"]), None)
+        if v and v["p"]:
+            break
+        time.sleep(1)
+    print(f"     da dove veniva: {v and v['p']} (si sa dopo {time.time() - inizio:.0f} s; nel Cestino si chiama {v and v['qui']})", flush=True)
+    r = _file(P, "ripristina", file=["ricetta delle lasagne prova"]) if not v else _file(P, "ripristina", file=["lasagne prova"])
+    print("     dice:", str(r.get("testo") or r.get("errore"))[:260], flush=True)
+    ver(r["ok"] and (q.is_file() or bool(v) and not v["p"] and (scrivania / q.name).is_file() and "non si sa" in str(r)), "quella buttata dall'utente torna dov'era, o dice che non si sa", (breve(r), v))
+    (scrivania / q.name).unlink(missing_ok=True)
+    shutil.rmtree(d, ignore_errors=True)
+
+
+def avvio(P):
+    """«Quando accendo il computer si apre sempre Note Verdolini, non voglio piu'»: il programma resta, non parte da solo. A giudicare e' il sistema (25/12/2026)."""
+    ver, breve, nome = P.ver, P.breve, "Note Verdolini Prova"
+    if SU_WINDOWS:
+        _riga("reg", "add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", nome, "/t", "REG_SZ", "/d", "notepad.exe /avvio", "/f")
+
+        def parte():   # e' qui che lo guarda Gestione attivita': pari parte, dispari no
+            t = _riga("reg", "query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "/v", nome)
+            m = re.search(r"REG_BINARY\s+([0-9A-Fa-f]{2})", t)
+            return not m or int(m[1], 16) % 2 == 0
+
+        def c_e():
+            return "notepad.exe /avvio" in _riga("reg", "query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", nome)
+    elif SU_MAC:
+        import plistlib
+        f = Path.home() / "Library/LaunchAgents/it.verdolini.noteprova.plist"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(plistlib.dumps({"Label": "it.verdolini.noteprova", "ProgramArguments": [f"/Applications/{nome}.app/Contents/MacOS/note"], "RunAtLoad": True}))
+
+        def parte():
+            return not re.search(r'"it\.verdolini\.noteprova" => (?:true|disabled)', _riga("launchctl", "print-disabled", f"gui/{os.getuid()}"))
+        c_e = f.is_file
+    else:
+        f = Path.home() / ".config/autostart/note-verdolini-prova.desktop"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f"[Desktop Entry]\nType=Application\nName={nome}\nExec=xterm\n", encoding="utf-8")
+
+        def parte():
+            return not re.search(r"(?m)^(?:Hidden=true|X-GNOME-Autostart-enabled=false)", f.read_text(encoding="utf-8"))
+        c_e = f.is_file
+    inizio = time.time()
+    r = _sistema(P, "avvio")
+    ver(r["ok"] and nome in str(r), f"dice chi parte da solo ({time.time() - inizio:.1f} s)", breve(r))
+    print("     dice:", str(r.get("testo") or r.get("errore"))[:300], flush=True)
+    r = _sistema(P, "avvio", f"togli {nome}")
+    ver(r["ok"] and not parte() and c_e() and "non parte da solo" in str(r), "spento: non parte piu', e il programma resta", (breve(r), parte(), c_e()))
+    ver("gia'" in str(_sistema(P, "avvio", f"togli {nome}")).lower(), "e se e' gia' spento lo dice")
+    r = _sistema(P, "avvio", f"metti {nome}")
+    ver(r["ok"] and parte(), "e si riaccende", (breve(r), parte()))
+    ver("NON FATTO" in str(_sistema(P, "avvio", "togli Programma Mai Visto")), "uno che non c'e' non passa per spento")
+    if SU_WINDOWS:
+        _riga("reg", "delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", nome, "/f")
+    else:
+        f.unlink(missing_ok=True)
+
+
+def testo_aperto(P):
+    """«Nel blocco note ho aperto la lista: metti Russo al posto di Rossi dappertutto e salva». A giudicare e' il file riletto dal disco (25/12/2026)."""
+    ver, breve, J, doc, capo = P.ver, P.breve, P.J, _vere()["documenti"], "\r\n" if SU_WINDOWS else "\n"
+    doc.mkdir(parents=True, exist_ok=True)
+    p, prima = doc / "invitati prova.txt", capo.join(["Invitati", "Mario Rossi", "Anna Rossi", "Gino Rossini, con Rossi", "Tavolo 4: così è 😀", ""])
+    p.write_bytes(prima.encode("utf-8"))
+    voluto = prima.replace("Mario Rossi", "Mario Russo").replace("Anna Rossi", "Anna Russo").replace("con Rossi", "con Russo")
+    chi = ["notepad"] if SU_WINDOWS else ["open", "-a", "TextEdit"] if SU_MAC else [next((x for x in ("mousepad", "gnome-text-editor", "gedit") if shutil.which(x)), "xdg-open")]
+    aperto = subprocess.Popen([*chi, str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    J("nuova")
+    for _ in range(60):
+        time.sleep(0.25)
+        if "invitati prova" in str(J("finestre")):
+            break
+    time.sleep(1.0)
+    altra = P.Finestra("Prova Davanti", 300, 200, P.VERDE)   # davanti ce n'e' un'altra: la sua la trova da solo
+    time.sleep(0.5)
+    print("     finestre:", str(J("finestre").get("testo"))[:300].replace("\n", " "), flush=True)
+    if SU_WINDOWS:
+        subprocess.run(["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value 'la mia nota copiata'"], capture_output=True, timeout=30)
+    elif SU_MAC:
+        subprocess.run(["pbcopy"], input="la mia nota copiata", text=True, timeout=10)
+    inizio = time.time()
+    r = J("scrivi_testo", finestra="invitati prova", al_posto_di="Rossi", testo="Russo", salva=True)
+    quanto = time.time() - inizio
+    for _ in range(20):
+        if p.read_bytes() != prima.encode("utf-8"):
+            break
+        time.sleep(0.1)
+    ora = p.read_bytes().decode("utf-8-sig")
+    print(f"     dice ({quanto:.1f} s):", str(r.get("testo") or r.get("errore"))[:520], flush=True)
+    ver(r["ok"] and ora == voluto, f"cambiata dappertutto, solo la parola intera, e salvata ({quanto:.1f} s)", (breve(r), ora))
+    ver("CAMBIATO" in str(r) and "3 volte" in str(r), "e dice quante volte", breve(r))
+    if SU_WINDOWS or SU_MAC:
+        copiato = _riga("powershell", "-NoProfile", "-Command", "Get-Clipboard") if SU_WINDOWS else _riga("pbpaste")
+        ver(copiato == "la mia nota copiata", "quello che l'utente aveva copiato c'e' ancora", copiato[:200])
+    r = J("scrivi_testo", finestra="invitati prova", al_posto_di="Bianchi", testo="Neri", salva=True)
+    ver(not r["ok"] and "non c'e'" in str(r) and p.read_bytes().decode("utf-8-sig") == ora, "una parola che non c'e': lo dice e non tocca niente", breve(r))
+    r = J("scrivi_testo", finestra="una finestra mai aperta", al_posto_di="Russo", testo="Neri")
+    ver("CAMBIATO" not in str(r).replace("NON CAMBIATO", ""), "una finestra che non c'e': non scrive altrove", breve(r))
+    altra.chiudi()
+    if SU_MAC:   # un testo coi grassetti non si rimette: li perderebbe
+        q = doc / "relazione prova.rtf"
+        q.write_text(r"{\rtf1\ansi Il signor {\b Rossi} arriva domani.}", encoding="ascii")
+        com_era = q.read_bytes()
+        subprocess.run(["open", "-a", "TextEdit", str(q)], timeout=20)
+        time.sleep(2.5)
+        r = J("scrivi_testo", finestra="relazione prova", al_posto_di="Rossi", testo="Russo", salva=True)
+        ver(not r["ok"] and "Trova e sostituisci" in str(r) and q.read_bytes() == com_era, "un testo coi grassetti non lo tocca, e dice come si fa", breve(r))
+        subprocess.run(["pkill", "-x", "TextEdit"], capture_output=True)
+        q.unlink(missing_ok=True)
+    elif SU_WINDOWS:
+        subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
+    else:
+        subprocess.run(["pkill", "-f", chi[0]], capture_output=True)
+    aperto.poll()
+    p.unlink(missing_ok=True)
+
+
+def aggiunta(P):
+    """Due parole in piu' in un campo gia' pieno vanno in fondo, non in mezzo alla frase dov'e' caduto il clic (25/12/2026). A giudicare e' il programma."""
+    ver, breve, J = P.ver, P.breve, P.J
+    f = P.Finestra("Prova Aggiunta", 90, 90, P.VERDE, "modulo")
+    J("nuova")
+    J("guarda")
+    prima, dopo = "Cliente dal 2019, preferisce essere chiamato la mattina presto", " oppure la sera dopo cena"
+    r = J("scrivi_testo", nome="Nome", testo=prima)
+    ver(_ultimo(f, "testo", prima) == prima, "scrive una frase lunga in un campo", (breve(r), _ultimo(f, "testo", prima, 0.1)))
+    r = J("clicca_elemento", nome="Email")
+    r = J("scrivi_testo", nome="Nome", testo=dopo)
+    ver(_ultimo(f, "testo", prima + dopo) == prima + dopo, "e quello che aggiunge va in fondo", (breve(r), _ultimo(f, "testo", prima + dopo, 0.1)))
+    r = J("scrivi_testo", nome="Nome", testo="Piero Serra", sostituisci=True)
+    ver(_ultimo(f, "testo", "Piero Serra") == "Piero Serra", "e quando va sostituito resta solo quello nuovo", (breve(r), _ultimo(f, "testo", "Piero Serra", 0.1)))
+    f.chiudi()
 
 
 def mestieri(P):
