@@ -417,4 +417,6 @@ def consiglia(t: dict | None, username: str, piatta: str, oggi: date) -> Consigl
         a = t.get("azienda", {})
         chi = f"L'ATTIVITÀ: {team_catalogo.SETTORI.get(t['settore'], {}).get('nome', '')}" + (f", {a['comune']}" if a.get("comune") else "") + f", {len(t['membri'])} persone. {t.get('descrizione') or ''}"
         pezzi = [chi.strip(), *pezzi, _COME_CONCORRENTI if altri else _COME_IDEE]
+    if {"andamento", "idee"} <= che and n["margine"] is not None:   # «come va e dove posso guadagnare?»: partiva con le idee e non diceva come va
+        pezzi.append(f"Ha chiesto anche come va: la prima frase è quella, con quanto resta in media al mese ({_n(n['margine'])} €). Poi le idee.")
     return Consiglio("\n".join(pezzi), ricerche(t, che), che)

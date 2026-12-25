@@ -102,6 +102,7 @@ ver("lodi" in " ".join(A.guarda("Cosa manca ai concorrenti della mia zona?", "ca
 
 g = A.guarda("Cosa manca ai concorrenti della mia zona? Dammi delle idee", "capo")
 ver("Ha chiesto dei CONCORRENTI" in g.testo and "COME VA" not in g.testo, "chi chiede dei concorrenti non riceve i suoi conti", g.testo)
+ver("resta in media al mese (2.000 €)" in A.guarda("Come va l'attività e dove posso guadagnare di più?", "capo").testo, "come va si dice per primo")
 ver("materiale 5.100 € al mese" in A.guarda("Dove stiamo spendendo troppo?", "capo").testo and "510 € al mese, 6.120 € in un anno" in A.guarda("Come va l'attività?", "capo").testo and "15.300" not in A.guarda("Come va l'attività?", "capo").testo, "dove si spende troppo")
 
 ver("non li può vedere" in A.guarda("Cosa c'è da pagare in azienda?", "dip").testo, "a un dipendente si dice che non può, senza cercare sul web")
