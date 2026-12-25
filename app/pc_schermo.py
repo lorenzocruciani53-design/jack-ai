@@ -1457,6 +1457,8 @@ def scrivi_testo(a: dict) -> str:
         sostituisci, a = True, {**a, "sostituisci": True}
     seguito = _a_meta(davanti, testo)   # il resto di una scritta fermata a meta' va attaccato
     _INTERROTTO.pop(insieme.chat_adesso() or "", None)
+    if testo and campo and not sostituisci and not seguito and _pieno(campo) and not pc_guardia.in_un_terminale(davanti) and _tutto_intero(campo, testo):
+        sostituisci, a = True, {**a, "sostituisci": True}
     if testo and campo and not sostituisci and _pieno(campo) and (tastiera.vera(pg) or mac.altrove()) and not pc_guardia.in_un_terminale(davanti):
         testo = _si_aggiunge(pg, campo, testo, seguito, pc_pagina.e_una_mail(campo.get("n"), *pc_guardia.finestra(davanti)), bool(a.get("in_cima")))
     pc_guardia.scrivi(davanti, testo, a)
@@ -1588,6 +1590,13 @@ def _a_meta(davanti, testo) -> bool:
 
 def _pieno(campo: dict) -> bool:
     return campo["t"] in ("Edit", "Document") and not campo.get("img") and not campo.get("data") and bool(re.search(r"\w", str(campo.get("v") or "")))
+
+
+def _tutto_intero(campo: dict, testo: str) -> bool:
+    """Il testo nuovo ha gia' dentro quello che nel campo c'e' adesso: ne prende il posto. Nell'elenco di un testo lungo c'e' solo l'inizio: allora si legge tutto, o si aggiunge come sempre."""
+    from . import elementi
+    c_e = elementi.testo_col_cursore()
+    return pc_pagina.tutto_intero(testo, c_e if c_e is not None else campo["v"] if len(str(campo["v"])) < 280 else "")
 
 
 def _si_aggiunge(pg, campo: dict, testo: str, seguito: bool = False, posta: bool = True, cima: bool = False) -> str:

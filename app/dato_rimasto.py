@@ -7,7 +7,9 @@ l'ha accettato, e il cliente e' rimasto senza citta'. Il campo vuoto si vede, e 
 - una data detta e mai scritta, con un campo che ha ancora la sua («cliente dal 3 novembre», e nella scheda e' rimasto oggi);
 - un menu a tendina rimasto su un'altra voce: «ritiro nella sede di Latina», nel modulo c'era gia' «Sabaudia», e il libro andava li' (all'utente poi diceva «a Latina»);
 - una casella da spuntare, o una scelta, di cui ha parlato («è un'azienda», «iscrivilo alla newsletter»);
-- un numero di telefono nel campo «Nome», e in «Telefono» ancora quello di prima (25/12/2026: una rubrica salvata cosi', e detto fatto).
+- un numero di telefono nel campo «Nome», e in «Telefono» ancora quello di prima (25/12/2026: una rubrica salvata cosi', e detto fatto);
+- «tre notti, non due», e in «Notti» c'e' ancora 2 (25/12/2026: finiva nelle note, e la prenotazione restava di due).
+Quando una scheda si apre, queste cose si dicono subito: cosi' si sa dove mettere le mani, invece di scoprirlo al momento di salvare.
 
 Ferma una volta sola: se lo si ripreme parte, perche' puo' aver ragione lei. Solo regole, niente AI. Sta sul server: vale per ogni computer e per ogni programma."""
 from __future__ import annotations
@@ -30,7 +32,16 @@ _GENERICHE = frozenset("campo testo inserisci scrivi della dello delle degli tuo
 # voci di un menu che sono anche parole di tutte le frasi
 _NON_UNA_SCELTA = frozenset("si no non altro altra altri altre tutti tutte tutto nessuno nessuna niente scegli seleziona uno una select choose other none all any yes und oder".split())
 _DELLA_PAGINA = re.compile(r"(?i)\b(?:ordina\w*|ordine per|sort\w*|mostra\w*|per pagina|per page|lingua|language|sprache|langue|idioma|valuta|currency|tema|theme|zoom|vista|view)\b")
-_NEGATO = r"\b(?:non|senza|niente|nessun[ao]?|no|not|without|don't|sin|sans|pas|kein\w{0,3}|ohne|nicht|sem|nao)\b[^.;\n]{0,24}"
+_LETTERE = {p: n for n, tutte in enumerate((
+    "due two zwei deux dos dois duas", "tre three drei trois tres", "quattro four vier quatre cuatro quatro", "cinque five funf cinq cinco", "sei six sechs seis", "sette seven sieben sept siete sete",
+    "otto eight acht huit ocho oito", "nove nine neun neuf nueve", "dieci ten zehn dix diez dez", "undici eleven elf onze once", "dodici twelve zwolf douze doce doze", "tredici thirteen dreizehn treize trece treze",
+    "quattordici fourteen vierzehn quatorze catorce", "quindici fifteen funfzehn quinze quince", "sedici sixteen sechzehn seize", "diciassette seventeen", "diciotto eighteen", "diciannove nineteen", "venti twenty zwanzig vingt veinte vinte"), 2)
+    for p in tutte.split()}
+_NUMERO = r"(?:\d{1,3}|" + "|".join(sorted(_LETTERE, key=len, reverse=True)) + ")"
+# «Tre notti, non due, e le serve la culla»: quel «non» e' di «due», e la culla la vuole (25/12/2026: il controllo stava zitto). Dopo «, e», «ma» la frase riparte.
+_RIPARTE = r",\s*(?:e|ed|et|y|and|und|pero|invece|anzi|mais|mas|sino|sondern)\b(?!\s+(?:nemmeno|neanche|neppure|nor|ni|non|not)\b)|\b(?:ma|but|aber)\b"
+_NEGATO = (rf"\b(?:non|senza|niente|nessun[ao]?|nemmeno|neanche|neppure|no|not|nor|without|don't|sin|sans|pas|kein\w{{0,3}}|ohne|nicht|weder|sem|nao)\b(?!\s+(?:in\s+)?{_NUMERO}\s*[,:;)])"
+           rf"(?:(?!{_RIPARTE})[^.;\n]){{0,24}}")
 
 
 def _piano(testo) -> str:
@@ -181,6 +192,40 @@ def _fuori_posto(elenco: dict, chiesto: str) -> list[str]:
     return fuori
 
 
+_IN_PIU = r"(?:in piu|in meno|di piu|di meno|more|extra|less|fewer|additional|longer|mehr|weniger|de plus|de moins|mas|menos|a mais)"
+_ANCORA = r"(?:altr[aeio]|un'altra|un altro|ancora|another|other|weitere\w?|autres?|otr[ao]s?|outr[ao]s?|piu di|almeno|circa|massimo|at least|about)"
+
+
+def _conta_detta(nome: str, detto: str) -> tuple[int | None, str]:
+    """(quanti, con le sue parole) del campo che si chiama cosi': «Notti» in «si ferma tre notti, non due» e' 3. (None, «una notte in piu'»): quanti lo sa chi legge il campo. (None, ""): non l'ha detto."""
+    for p in re.findall(r"[a-z]{4,}", _piano(nome)):
+        if p in _GENERICHE:
+            continue
+        sua = rf"{re.escape(p[:-1] if len(p) > 4 else p)}[a-z]{{0,2}}"
+        if m := re.search(rf"(?<![\w.,:/-])(?:un[ao']?|one|ein\w{{0,2}}|une|{_NUMERO})\s?{sua}\s+{_IN_PIU}\b|(?<!\w)(?:un'altra|un altro|another|un autre|une autre|otr[ao]|outr[ao])\s+{sua}\b", detto):
+            return None, m[0]
+        dette = {}
+        for m in re.finditer(rf"(?<![\w.,:/-])({_NUMERO})\s+{sua}\b|(?<!\w){sua}\s*(?::|=|\b(?:a|sono|to|auf|sur)\b)\s*({_NUMERO})\b(?![.,:/-]\d|\s*(?:euro|€|%))", detto):
+            if not re.search(rf"(?<!\w){_ANCORA}\s+$", detto[max(0, m.start() - 14):m.start()]):
+                n = m[1] or m[2]
+                dette[int(n) if n.isdigit() else _LETTERE[n]] = m[0]
+        if len(dette) == 1:
+            return next(iter(dette.items()))
+    return None, ""
+
+
+def _conta_rimasta(elenco: dict, toccati: set, detto: str) -> list[str]:
+    """I campi con un numero che non e' quello detto da lui, e che nessuno ha toccato."""
+    fuori = []
+    for tipo, nome, dentro in elenco.values():
+        if tipo not in _CAMPI or not re.fullmatch(r"\d{1,3}", dentro.strip()) or _piano(nome) in toccati or _DI_SERVIZIO.search(nome):
+            continue
+        quanti, parole = _conta_detta(nome, detto)
+        if parole and quanti != int(dentro):
+            fuori.append(f"In «{nome[:40]}» c'e' ancora «{dentro.strip()}», e l'utente ha detto «{parole[:40]}».")
+    return fuori
+
+
 def _parole_di(voci) -> set:
     return set(re.findall(r"[a-z]{3,}", _piano(" \n ".join(map(str, voci)))))
 
@@ -225,6 +270,46 @@ def resta(stato: dict, risposta: str, chiesto) -> str:
             f"uno «scrivi» per ogni campo e «{bottone[:40]}» in fondo.")
 
 
+def _menu_rimasti(stato: dict, nome: str, a: dict, elenco: dict, chiesto: str, detto: str, toccati: set, gia: tuple, nomi: set) -> tuple[list, list]:
+    """(i menu rimasti su un'altra voce: nome, voce di adesso, quella detta; i dati detti che non si trovano). Un menu ha sempre gia' dentro una voce: il modulo parte lo stesso, con quella."""
+    parole, cifre = gia
+    # Se l'ha scelta l'AI, o e' quella detta dall'utente, va bene cosi'.
+    senza_date = _ora_uguale(_piano(_DATA_DETTA.sub(lambda m: "," if _giorni(m[0]) else m[0], chiesto[:4000])))
+    voci, suoi = elenco_visto.scelte(stato, nome, a), {_piano(x) for x in stato.get("scritti_pc") or []}
+    rimasti, mancano = [], []
+    for tipo, chi_e, dentro in elenco.values():
+        if tipo != "menu a tendina" or not dentro or _DI_SERVIZIO.search(chi_e) or _DELLA_PAGINA.search(chi_e) or _piano(dentro) in suoi or _ha_detto(dentro, senza_date):
+            continue
+        if altra := next((v for v in voci.get(pc_pagina.piano(chi_e)) or [] if _ha_detto(v, senza_date) and (not _scritto(v, parole, cifre) or _ne_ha_parlato(chi_e, detto))), ""):
+            rimasti.append((chi_e, dentro, altra))
+        elif _piano(chi_e) not in toccati and _ne_ha_parlato(chi_e, detto) and (fuori := [d for d in dati(chiesto) if _piano(d) not in nomi and not _scritto(d, parole, cifre)]):
+            rimasti.append((chi_e, dentro, ""))
+            mancano = [*dict.fromkeys([*mancano, *fuori])]
+    return rimasti, mancano
+
+
+def appena_aperta(stato: dict, nome: str, a: dict, esito: str, chiesto) -> str:
+    """Si e' appena aperta una scheda gia' piena: di che cosa ha parlato l'utente, e com'e' adesso. Senza, «le serve la culla» finiva nelle note, con la casella «Culla» li' accanto (25/12/2026)."""
+    m = re.search(r"Adesso, finestra «([^»\n]*)»", esito)
+    if not m or not isinstance(chiesto, str) or not chiesto.strip() or nome not in (*_PREME, "pc_finestre", "pc_apri", "pc_premi_tasti", "pc_browser_apri"):
+        return ""
+    elenco = elenco_visto._elenco(stato, nome if nome in _PREME else "pc_clicca_elemento", a)
+    campi = [v for v in elenco.values() if v[0] in (*_CAMPI, "casella", "scelta") and v[1]]
+    if len(campi) < 3 or not any(v[0] == "pulsante" and fine_lavoro._CHIUDE.search(v[1]) for v in elenco.values()) or any(_DEI_FILE.match(v[1]) for v in elenco.values()):
+        return ""
+    if m[1] in stato.setdefault("schede_viste", set()):
+        return ""
+    stato["schede_viste"].add(m[1])
+    detto, toccati = _piano(chiesto), set()
+    messi, titoli = _messi(stato, elenco)
+    gia = (_parole_di(messi) | _parole_di(titoli), re.sub(r"\D", "", " \n ".join(map(str, [*messi, *titoli]))))
+    rimasti, _m = _menu_rimasti(stato, "pc_clicca_elemento", a, elenco, chiesto, detto, toccati, gia, set())
+    note = [*_conta_rimasta(elenco, toccati, detto), *_fuori_posto(elenco, chiesto)[:2], *(f"In «{n[:60]}» c'e' «{v[:60]}», e l'utente ha detto «{altra[:60]}», che e' fra le scelte." for n, v, altra in rimasti[:4] if altra)]
+    if spunte := _da_spuntare(elenco, toccati, detto):
+        note.append(f"Non spuntate, e l'utente ne ha parlato: {fila(spunte[:4])}.")
+    return ("\nDA SISTEMARE QUI, da quello che ha detto l'utente: " + " ".join(note)) if note else ""
+
+
 def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     """Si sta per premere «Salva», «Prenota», «Invia»…: che cosa resta fuori. "" = si preme."""
     if nome not in _PREME or not isinstance(chiesto, str) or not chiesto.strip():
@@ -250,19 +335,9 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     giorni = set().union(*map(_giorni, messi)) if ferme or vuoti else set()
     date = [d for d in _date(chiesto) if not _giorni(d) & giorni] if ferme or vuoti else []
     ferme = ([x for x in ferme if _ne_ha_parlato(x[0], detto)] or ferme) if date else []
-    # Un menu ha sempre gia' dentro una voce: il modulo parte lo stesso, con quella. Se l'ha scelta l'AI, o e' quella detta dall'utente, va bene cosi'.
-    senza_date = _ora_uguale(_piano(_DATA_DETTA.sub(lambda m: "," if _giorni(m[0]) else m[0], chiesto[:4000])))
-    voci, suoi = elenco_visto.scelte(stato, nome, a), {_piano(x) for x in stato.get("scritti_pc") or []}
-    rimasti = []
-    for tipo, chi_e, dentro in elenco.values():
-        if tipo != "menu a tendina" or not dentro or _DI_SERVIZIO.search(chi_e) or _DELLA_PAGINA.search(chi_e) or _piano(dentro) in suoi or _ha_detto(dentro, senza_date):
-            continue
-        if altra := next((v for v in voci.get(pc_pagina.piano(chi_e)) or [] if _ha_detto(v, senza_date) and (not _scritto(v, parole, cifre) or _ne_ha_parlato(chi_e, detto))), ""):
-            rimasti.append((chi_e, dentro, altra))
-        elif _piano(chi_e) not in toccati and _ne_ha_parlato(chi_e, detto) and (fuori := [d for d in dati(chiesto) if _piano(d) not in nomi and not _scritto(d, parole, cifre)]):
-            rimasti.append((chi_e, dentro, ""))
-            mancano = [*dict.fromkeys([*mancano, *fuori])]
-    storti = _fuori_posto(elenco, chiesto)
+    rimasti, altri = _menu_rimasti(stato, nome, a, elenco, chiesto, detto, toccati, (parole, cifre), nomi)
+    mancano = [*dict.fromkeys([*mancano, *altri])]
+    storti = [*_conta_rimasta(elenco, toccati, detto), *_fuori_posto(elenco, chiesto)]
     if not (mancano or parlati or spunte or date or rimasti or storti):
         return ""
     stato["ricontrollati"].add(chi)

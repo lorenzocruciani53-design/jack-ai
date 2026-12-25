@@ -413,6 +413,8 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
         tipo, suo, dentro = _campo_scelto(stato, nome, elenco, a)
         if tipo in _CAMPI and (insieme := _in_piu(stato, str(a.get("testo") or ""), suo, dentro)):
             a.update(testo=insieme, sostituisci=True)
+        elif tipo in _CAMPI and len(dentro) < 58 and pc_pagina.tutto_intero(a.get("testo"), dentro):   # di quello piu' lungo qui c'e' solo l'inizio
+            a["sostituisci"] = True
         elif a.get("sostituisci") and _si_perderebbe(stato, tipo, suo, dentro, str(a.get("testo") or "")):
             a.pop("sostituisci")
         elif _al_posto(stato, nome, elenco, a):

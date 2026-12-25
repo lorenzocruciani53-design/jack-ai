@@ -612,6 +612,10 @@ for nome_, dati, voluto in (
         ("un numero in piu' in un campo largo non tocca niente", ("5", "1"), ("5", [])),
         ("il resto di una scritta interrotta va attaccato", ("namaria", "An", "Edit", 26, "Nome", True), ("namaria", []))):
     ver(si_aggiunge(*dati) == voluto, nome_, si_aggiunge(*dati))
+for v, c_e, testo, si in (("preferisce il piano alto", "preferisce il piano alto", "preferisce il piano alto; culla", True), ("pane latte", "pane\nlatte", "pane\nlatte\nuova", True), ("a" * 285, None, "a" * 285 + " fine", False),
+                          ("a" * 285, "a" * 285 + " il resto della lettera", "a" * 285 + " fine", False), ("pane", None, "pane e latte", True), ("pane", None, "uova", False)):
+    with finto(elementi, testo_col_cursore=lambda *_a, c_e=c_e: c_e):
+        ver(S._tutto_intero({"t": "Edit", "v": v}, testo) is si, f"«{v[:24]}» → «{testo[-24:]}»: {'il valore nuovo, tutto intero' if si else 'si aggiunge: di quello che non si vede non si butta niente'}")
 # una scritta fermata a meta' e' di quella chat, in quella finestra, e il resto e' il suo resto: la riga di un'altra chat ci finiva attaccata (25/12/2026)
 S._INTERROTTO.clear()
 S._INTERROTTO["chat A"] = (77, "ni sera alle otto")

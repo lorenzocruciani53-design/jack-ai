@@ -6,6 +6,7 @@ import asyncio
 import os
 import pathlib
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -378,6 +379,18 @@ for chiesto, campo, dentro, testo, voluto in (
         V.segna(s, "PC1", "schermo_clicca_elemento", {}, {"ok": True, "testo": f"Cliccato.\n\nAdesso, finestra «Prova»:\n1. campo di testo: {campo} (contiene «{dentro}»)\n2. campo di testo: Altro\n3. pulsante: Salva"})
         nome, r = V.intendi(s, "pc_scrivi_testo", a)
         ver(r["testo"] == voluto and r.get("sostituisci") is True, f"«{chiesto[:52]}» dove c'e' «{dentro}»: «{voluto}»", r)
+# ---- il testo nuovo ha gia' dentro quello che c'e': e' il valore intero, non un'aggiunta (25/12/2026: «preferisce il piano alto preferisce il piano alto; culla»)
+for dentro, testo, si in (("preferisce il piano alto", "preferisce il piano alto; culla necessaria", True), ("Preferisce  il piano alto", "preferisce il piano alto, culla", True), ("2", "3", True), ("08/01/2027", "09/01/2027", True),
+                          ("12,50 €", "13,00 €", True), ("21:00", "20:30", True), ("piano alto", "Culla. Preferisce il piano alto", True), ("latte", "latte", True), ("333 5550101", "333 5550142", False), ("latte", "uova", False),
+                          ("", "uova", False), ("al", "altro", False), ("piano alto", "culla", False), ("333", "5550142", False), ("pane e latte", "latte", False)):
+    ver(V.pc_pagina.tutto_intero(testo, dentro) is si, f"«{dentro}» → «{testo}»: {'prende il suo posto' if si else 'non si decide da qui'}")
+CULLA = "La signora Grassi si ferma una notte in più e vuole la culla: sistema la sua prenotazione"
+az, r = asyncio.run(al_pc("18", {"testo": "preferisce il piano alto; culla", "nome": "Note"}, PRODOTTO.replace("Cliente dal 2019", "preferisce il piano alto"), chiesto=CULLA, user_message=CULLA))
+ver(az[0][1].get("sostituisci") is True, "e al computer arriva cosi', anche con un Jack di prima", (az, r))
+t0 = time.time()
+for a, b in (("a" * 20000, "a" * 20000), ("1" * 9000, "1." * 4000), ("ciao " * 4000, "ciao " * 3999)):
+    V.pc_pagina.tutto_intero(a, b)
+ver(time.time() - t0 < 0.5, "con testi enormi resta svelto", time.time() - t0)
 # ---- un menu col nome accentato: «Città» si sceglie come «Provincia»
 for menu in ("Città", "Provincia"):
     s = {"pc_id": "PC1", "chiesto": "scegli Latina", "user_message": "scegli Latina"}

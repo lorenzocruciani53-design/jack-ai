@@ -3,6 +3,7 @@ import asyncio
 import os
 import pathlib
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")
@@ -329,6 +330,41 @@ for chiesto, righe in (
     V.segna(s, "PC1", "schermo_clicca_elemento", {}, {"ok": True, "testo": "Cliccato.\n\nAdesso, finestra «Prova»:\n" + "\n".join(f"{i}. {r}" for i, r in enumerate(righe, 1))})
     r = D.fermo(s, "pc_clicca_elemento", {"nome": righe[-1].split(": ")[1]}, chiesto)
     ver(r == "", f"questo parte: «{chiesto}»", r)
+
+# ---- «tre notti, non due, e le serve la culla» (25/12/2026: finiva tutto nelle note, e la prenotazione restava di due notti e senza culla)
+LOCANDA = ("Cliccato «Apri la scheda».\n\nAdesso, finestra «Prenotazione n. 44» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Nome (contiene «Grassi Elena»)\n2. campo di testo: Telefono (contiene «333 5550244»)\n"
+           "3. menu a tendina: Camera (contiene «3 - Doppia con balcone») (si sceglie tra: 1 - Singola, 2 - Doppia, 4 - Tripla con balcone)\n4. campo di testo: Arrivo (una data) (contiene «08/01/2027»)\n5. campo di testo: Notti (contiene «2»)\n"
+           "6. campo di testo: Persone (contiene «2»)\n7. casella: Colazione (spuntata)\n8. casella: Culla in camera (non spuntata)\n9. campo di testo: Note (contiene «preferisce il piano alto»)\n10. pulsante: Salva\n11. pulsante: Annulla")
+NOTTI = "Ho fatto un pasticcio nel programma della locanda: la signora Grassi si ferma tre notti, non due, e le serve la culla. Sistema la sua prenotazione."
+
+
+def locanda(chiesto, t=LOCANDA, toccati=()):
+    s = {"pc_id": "PC1", "chiesto": chiesto, "user_message": chiesto, "toccati_pc": set(toccati)}
+    V.segna(s, "PC1", "schermo_clicca_elemento", {}, {"ok": True, "testo": t})
+    return s
+
+
+s = locanda(NOTTI)
+r = D.appena_aperta(s, "pc_clicca_elemento", {"nome": "Apri la scheda"}, LOCANDA, NOTTI)
+ver("DA SISTEMARE QUI" in r and "In «Notti» c'e' ancora «2», e l'utente ha detto «tre notti»" in r and "«Culla in camera»" in r and "Colazione" not in r and "Persone" not in r, "appena si apre la scheda, che cosa va cambiato e dove", r)
+ver(D.appena_aperta(s, "pc_clicca_elemento", {"nome": "Note"}, LOCANDA, NOTTI) == "", "una volta sola")
+r = D.fermo(locanda(NOTTI, toccati={"note"}), "pc_clicca_elemento", {"numero": 10, "nome": "Salva"}, NOTTI)
+ver(r.startswith(D.PRIMA) and "tre notti" in r and "«Culla in camera»" in r, "e se le ha scritte nelle note, «Salva» non parte", r)
+FATTA = LOCANDA.replace("Notti (contiene «2»)", "Notti (contiene «3»)").replace("camera (non spuntata)", "camera (spuntata)")
+ver(D.fermo(locanda(NOTTI, FATTA), "pc_clicca_elemento", {"numero": 10, "nome": "Salva"}, NOTTI) == "", "sistemata, si salva")
+for chiesto, si in (("La signora Grassi resta una notte in più", "una notte in piu"), ("Mrs Grassi stays 4 nights", ""), ("La Grassi porta le notti a 5", "notti a 5"), ("Aggiungi un'altra notte alla Grassi", "un'altra notte"), ("Grassi: 2 notti", ""),
+                    ("Cambia il telefono della Grassi in 333 5550199", ""), ("Grassi viene per tre notti e Leone per cinque notti", ""), ("La Grassi e le sue due notti: togli la colazione", ""), ("Alla Grassi servono altre 3 notti", ""),
+                    ("La Grassi adesso viene in quattro persone", "quattro persone"), ("Grassi, notti: 7", "notti: 7")):
+    r = D.fermo(locanda(chiesto), "pc_clicca_elemento", {"numero": 10, "nome": "Salva"}, chiesto)
+    ver((f"e l'utente ha detto «{si}»" in r) if si else "e l'utente ha detto «" not in r.replace("«333 5550199»", "").replace("e l'utente ha detto .", ""), f"«{chiesto}»: {si or 'niente da dire sui numeri'}", r)
+for detto, voce, vuole in (("tre notti, non due, e le serve la culla", "Culla in camera", True), ("non voglio la newsletter", "Newsletter", False), ("senza newsletter e offerte", "Offerte", False), ("non due ma tre, con la culla", "Culla", True),
+                           ("non vuole la culla", "Culla", False), ("niente culla, e nemmeno la colazione", "Colazione", False), ("non fuma, e vuole la colazione", "Colazione", True), ("non la culla ma la colazione", "Colazione", True),
+                           ("without breakfast, and a crib please", "Crib", True), ("not two but three, and breakfast", "Breakfast", True)):
+    ver(D._la_vuole(voce, D._piano(detto)) is vuole, f"«{detto}»: {voce} {'si' if vuole else 'no'}")
+t0 = time.time()
+for lungo in ("non " * 2000 + "culla", "tre " * 2500 + "notti", "notti " * 1500, "non due, e " * 900 + "culla", "a, e " * 2000):
+    D._la_vuole("Culla in camera", lungo[:8000]), D._conta_detta("Notti", lungo[:8000])
+ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

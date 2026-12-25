@@ -569,6 +569,19 @@ _SI_STACCA = re.compile(r"[^\W_]|[«\"“('‘¿¡]")
 _CONTINUA = re.compile(r"(?:e|ed|o|od|oppure|ma|con|per|che|perche'|perché|se|and|or|but|with|und|oder|mit|et|ou|mais|y|pero)\b")
 
 
+_UN_VALORE = re.compile(r"[€$£]?\s?\d{1,4}(?:[.,:/-]\d{1,4}){0,3}\s?(?:€|\$|£|%|euro|eur)?")   # 2, 12,50 €, 08/01/2027, 14:30. Non un telefono: a quello se ne puo' aggiungere un altro
+
+
+def tutto_intero(testo, dentro) -> bool:
+    """Quello che si scrive e' gia' il valore nuovo tutto intero, e non un'aggiunta: contiene quello che nel campo c'e' adesso, o sono due numeri (2 → 3, una data, un prezzo). «preferisce
+    il piano alto; culla» dove c'era «preferisce il piano alto» finiva scritto due volte (25/12/2026). «dentro» dev'essere tutto quello che c'e', non solo l'inizio."""
+    t, d = piano(testo), piano(dentro)
+    if not t or not d or len(d) > 20_000:
+        return False
+    lettere = len(re.sub(r"\W", "", d))
+    return bool(_UN_VALORE.fullmatch(t) and _UN_VALORE.fullmatch(d)) or lettere >= 3 and t.startswith(d) or lettere >= 8 and d in t
+
+
 def staccato(testo: str, c_e: str, righe: bool = False) -> str:
     """Quello che si aggiunge in fondo non si attacca all'ultima parola: «latte» e «uova» diventavano «latteuova» (25/12/2026). In un riquadro a piu' righe va a capo, in una riga sola ci
     vuole uno spazio. Niente se lo stacco c'e' gia', se il testo comincia da se' con un segno, o se e' il seguito di un numero, di un indirizzo, di un percorso."""

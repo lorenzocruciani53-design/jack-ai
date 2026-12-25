@@ -1970,6 +1970,7 @@ def _scrivi(m: dict, a: dict) -> dict:
         prima, sopra = str(campo.get("v") or ""), False
         # Una ricerca nuova non e' il seguito di quella di prima.
         al_posto = a.get("sostituisci") or e and testo and campo.get("t") != "area di testo" and parole_pc.di_ricerca(str(campo.get("n") or ""))
+        al_posto = al_posto or bool(e and len(prima) < 2000 and not a.get("in_cima") and pc_pagina.tutto_intero(testo, prima))
         if al_posto:
             _js(m, chiama("seleziona"), 10, dove)
             if not testo:

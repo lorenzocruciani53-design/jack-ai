@@ -6046,7 +6046,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
-    return esito + elenco_visto.nota(stato, nome, argomenti, esito)
+    return esito + elenco_visto.nota(stato, nome, argomenti, esito) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.chiesto(stato))
 
 
 async def _letto_senza_aprirlo(stato: dict, pc: dict, esito: str) -> str:
