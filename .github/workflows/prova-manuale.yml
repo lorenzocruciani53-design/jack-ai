@@ -1,0 +1,57 @@
+name: Prova manuale
+on:
+  push:
+    branches: [prova-manuale]
+permissions:
+  contents: write
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Il lavoro di prova non fa parte di Jack
+        run: rm -f .github/workflows/prova-manuale.yml
+      - name: Dipendenze
+        run: python -m pip install --quiet -r requirements.txt
+      - name: Test
+        env:
+          SECRET_KEY: prova-ci
+          TZ: Europe/Rome
+        run: |
+          python -c "import sys, pathlib; sys.path.insert(0, 'tests'); import esegui_tutti as e; n = sorted(p.stem for p in pathlib.Path('tests').glob('test_*.py') if p.stem not in e.A_PARTE | e.SOLO_PC); print(' '.join(n[${{ matrix.parte }}::6]))" > nomi.txt
+          python tests/esegui_tutti.py $(cat nomi.txt) > esito-${{ matrix.parte }}.txt 2>&1 || true
+          tail -5 esito-${{ matrix.parte }}.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: esito-${{ matrix.parte }}
+          path: esito-*.txt
+  esiti:
+    needs: prove
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: esiti
+          merge-multiple: true
+      - name: Metti gli esiti in un ramo a parte
+        run: |
+          git config user.name "prova"
+          git config user.email "prova@users.noreply.github.com"
+          git checkout --orphan prova-manuale-esiti
+          git rm -rfq --cached .
+          echo "${{ github.sha }}" > esiti/commit.txt
+          git add -f esiti
+          git commit -qm "Esiti delle prove [skip render]"
+          git push -f origin prova-manuale-esiti
