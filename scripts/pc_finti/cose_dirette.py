@@ -492,6 +492,18 @@ def avvio(P):
         menu.unlink(missing_ok=True), solo.unlink(missing_ok=True)
 
 
+def _se_non_c_e_linux(P, davanti, azione, **a):
+    """Su certi PC di GitHub la finestra di Linux (wsl.exe) si apre da sola: se compare proprio li' davanti Jack si rifiuta, ed e' giusto. Si aspetta che la prova l'abbia chiusa e si riprova una volta."""
+    r = P.J(azione, **a)
+    if SU_WINDOWS and not r["ok"] and "wsl.exe" in str(r):
+        print("     davanti c'era la finestra di Linux, si riprova:", str(P.breve(r))[:200], flush=True)
+        time.sleep(3)
+        P.J("finestre", porta_davanti=davanti)
+        P.J("elementi")
+        r = P.J(azione, **a)
+    return r
+
+
 def testo_aperto(P):
     """«Nel blocco note ho aperto la lista: metti Russo al posto di Rossi dappertutto e salva». A giudicare e' il file riletto dal disco (25/12/2026)."""
     ver, breve, J, doc, capo = P.ver, P.breve, P.J, _vere()["documenti"], "\r\n" if SU_WINDOWS else "\n"
@@ -533,9 +545,10 @@ def testo_aperto(P):
     for in_piu in ("Ada Verdolini", "Ugo Verdolini"):
         visto = str(J("elementi").get("testo"))
         m = re.search(r"(?m)^(\d+)\. [^:\n]{3,40}: (.*?) ?\(contiene «Invitati", visto)
-        r = J("scrivi_testo", testo=in_piu, **({"numero": int(m[1]), "nome": "" if "senza nome" in m[2] else m[2]} if m else {}))
+        r = _se_non_c_e_linux(P, "invitati prova", "scrivi_testo", testo=in_piu, **({"numero": int(m[1]), "nome": "" if "senza nome" in m[2] else m[2]} if m else {}))
         print(f"     in quale campo: {m[0][:120] if m else 'non trovato: ' + visto[:400]}".replace("\n", " "), flush=True)
-    J("premi_tasti", tasti="ctrl+s")
+    salvato = _se_non_c_e_linux(P, "invitati prova", "premi_tasti", tasti="ctrl+s")
+    print("     ctrl+s:", str(breve(salvato))[:300].replace("\n", " "), flush=True)
     for _ in range(30):
         if "Ugo" in p.read_text(encoding="utf-8-sig", errors="replace"):
             break
@@ -579,8 +592,8 @@ def aggiunta(P):
     ver(_ultimo(f, "testo", prima + dopo) == prima + dopo, "e quello che aggiunge va in fondo", (breve(r), _ultimo(f, "testo", prima + dopo, 0.1)))
     r = J("scrivi_testo", nome="Nome", testo="Piero Serra", sostituisci=True)
     ver(_ultimo(f, "testo", "Piero Serra") == "Piero Serra", "e quando va sostituito resta solo quello nuovo", (breve(r), _ultimo(f, "testo", "Piero Serra", 0.1)))
-    r = J("clicca_elemento", nome="Email")
-    r = J("scrivi_testo", nome="Nome", testo="Verdolini")
+    r = _se_non_c_e_linux(P, "Prova Aggiunta", "clicca_elemento", nome="Email")
+    r = _se_non_c_e_linux(P, "Prova Aggiunta", "scrivi_testo", nome="Nome", testo="Verdolini")
     ver(_ultimo(f, "testo", "Piero Serra Verdolini") == "Piero Serra Verdolini", "una parola in piu' non si attacca a quella di prima", (breve(r), _ultimo(f, "testo", "Piero Serra Verdolini", 0.1)))
     f.chiudi()
 

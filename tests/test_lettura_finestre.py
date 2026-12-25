@@ -696,6 +696,8 @@ if os.name == "nt":
         ver(q < 1.5 and r.get("lenta") and r["elementi"][0]["n"] == "visto" and r["hwnd"] == 4321, f"se non risponde si legge quello che si vede ({q:.1f} s)", r)
         r, q = dura(elementi._interroga)
         ver(q < 0.4 and r.get("lenta") and len(chieste) == 1, "e finche' quella domanda e' aperta non se ne fa un'altra", (q, len(chieste)))
+        r, q = dura(lambda: elementi._leggi_dati(4.0))
+        ver(q < 0.4 and r.get("lenta") and r.get("caricando") and len(chieste) == 1, "letta guardandola non si resta ad aspettare che stia ferma: si dice che sta ancora caricando", (q, r, len(chieste)))
         r, q = dura(lambda: elementi._interroga(finestra=4321))
         ver(isinstance(r, elementi.Impegnato) and "ci mette troppo" in str(r), "una finestra dietro non si puo' guardare: lo dice", r)
         vede[0] = False

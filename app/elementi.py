@@ -802,6 +802,8 @@ def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
     try:
         foto, inizio = riscontro.scatto() if subito else None, time.time()
         dati = _interroga()
+        if dati.get("lenta"):   # il tempo massimo e' gia' passato: aspettare che stia ferma, rileggendola a occhio, costava altri 5 secondi senza dire di piu' («Servizi» che si riempie, 25/12/2026)
+            return {**dati, "caricando": True}
         muta = lambda: bool(dati.get("a_vista")) and not dati.get("lenta") and dati.get("hwnd") not in _MUTE  # noqa: E731
         if len(dati["elementi"]) < 3 and _poco(dati) or muta():  # i browser preparano l'elenco solo alla prima richiesta
             time.sleep(0.6)
@@ -819,7 +821,10 @@ def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
         while time.time() < fine:
             caricando = sta_caricando(dati)
             time.sleep(0.5 if caricando else 0.3)
-            nuovi = _al_modo_vecchio(_interroga())
+            nuovi = _interroga()
+            if nuovi.get("lenta"):
+                return {**nuovi, "caricando": True}
+            nuovi = _al_modo_vecchio(nuovi)
             stabile = _firma(nuovi) == _firma(dati)
             dati = nuovi
             ora = riscontro.scatto() if strana() else None
