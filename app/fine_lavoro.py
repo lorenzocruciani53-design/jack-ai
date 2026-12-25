@@ -585,6 +585,18 @@ def _in_ordine(stato: dict, risposta: str) -> str:
     return "" if _a_mano(stato) else in_ordine.manca(stato, risposta)
 
 
+def _nomi_puliti(stato: dict, risposta: str) -> str:
+    """«Via il numero davanti e le lineette basse»: in quella cartella ci sono ancora nomi da pulire."""
+    from . import nomi_puliti
+    return "" if _a_mano(stato) else nomi_puliti.manca(stato, risposta, estranei.intera(stato))
+
+
+def _versione(stato: dict, risposta: str) -> str:
+    """«Ho rimesso la versione del 17», e il file e' ancora quello di prima."""
+    from . import quale_versione
+    return "" if _a_mano(stato) else quale_versione.manca(stato, risposta, estranei.intera(stato))
+
+
 def _tutte(stato: dict, risposta: str) -> str:
     """«Il meno caro e' il Quadrifoglio», e delle quattro pagine non ne ha aperta nessuna."""
     from . import per_ognuno   # solo qui: si appoggia a questo
@@ -647,7 +659,7 @@ def _mai_salvato(stato: dict, risposta: str) -> str:
     return mai_salvato.manca(stato, risposta, estranei.intera(stato))
 
 
-_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "mai scritti": _mai_scritti, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "mai scritti": _mai_scritti, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "nomi puliti": _nomi_puliti, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
 
 
 _ANCHE_SE_CHIEDE = ("del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora")

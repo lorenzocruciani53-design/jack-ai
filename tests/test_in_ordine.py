@@ -138,7 +138,8 @@ prepara(); s = stato()
 usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
 for file, dove in ((["certificato Bassi.pdf", "cert. medico Longo.pdf"], "Certificati"), (["ricevuta 114.pdf", "ricevuta pullman torneo Fondi.pdf"], "Ricevute"), (["IMG_2044.jpg", "squadra 2026.png", "foto torneo Fondi 1.jpg", "2027 foto tessere.jpg"], "Foto"),
                    (["verbale 12 ottobre.txt", "verbale riunione torneo Fondi.txt"], "Verbali")):
-    usa(s, "pc_file_cambia", azione="sposta", cartella="Desktop/Segreteria", file=file, **{"in": f"Desktop/Segreteria/{dove}"})
+    for _volta in range(2):   # la prima volta quelle sbagliate si fermano (in_ordine.prima, 25/12/2026 sera); rifatte uguali passano, e ci pensa il controllo alla fine
+        usa(s, "pc_file_cambia", azione="sposta", cartella="Desktop/Segreteria", file=file, **{"in": f"Desktop/Segreteria/{dove}"})
 n = fine_lavoro.manca(s, "Ho messo tutto in ordine. Non c'è altro da spostare.")
 ver("Non e' ancora in ordine" in n and "scan0031.pdf" in n and "nella cartella sbagliata" in n and "non li voleva toccati" in n and "in ordine" in s["rimandato"], "«tutto in ordine» non passa: chi resta fuori, chi e' nel posto sbagliato, chi non andava toccato", n[:1500])
 for a in pronte(n):

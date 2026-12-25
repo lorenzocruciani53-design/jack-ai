@@ -394,7 +394,7 @@ r = fai(azione="sposta", cartella="Desktop", file=["Foto del lago"], **{"in": "D
 r = fai(azione="elenca", cartella="Desktop/Garda")
 ver("- Foto del lago/ (5 file)" in r["testo"] and "Dentro c'e': " in r["testo"] and "IMG_3.jpg" in r["testo"], "se dentro c'e' solo una cartella, si vede subito anche quella", r)
 r = fai(azione="elenca", cartella="Desktop/Foto del lago")
-ver(not r["ok"] and "l'hai spostata tu" in r["errore"] and "Garda" in r["errore"] and "annulla" in r["errore"], "quella che ha spostato Jack: dice dov'e' finita", r)
+ver(r["ok"] and "IMG_3.jpg" in r["testo"] and "l'avevi gia' spostato tu in Desktop/Garda" in r["testo"], "quella che ha spostato Jack: ci va da solo, e dice dov'e' (dal 25/12/2026; prima diceva solo dov'era finita)", r)
 r = fai(azione="rinomina", cartella="Desktop/Cartella vuota", file=["x.jpg"], nomi=["y"])
 ver(not r["ok"] and "li' non c'e' niente" in r["errore"], "in una cartella vuota: «non c'e' niente»", r)
 r = fai(azione="copia", cartella="Desktop/Garda", file=["Foto del lago"], **{"in": "Documenti"})

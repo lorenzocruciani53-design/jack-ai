@@ -26,6 +26,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 import zipfile
@@ -262,6 +263,8 @@ def cartella(testo, creare: bool = False) -> Path:
             return vicino.resolve()
         if vicino.is_file():
             raise Errore(f"{bella(vicino)} e' un file, non una cartella: per leggerlo azione «leggi» con «file»: «{bella(vicino)}».")
+        if not creare and (li := _seguito(p)) is not None and li.is_dir():
+            return _si_puo(li.resolve())
         if not creare:
             raise Errore(f"{bella(p)} non c'e'{_dove_l_ho_messo(p)}." + (f" In {bella(p.parent)}{_che_c_e(p.parent)}." if p.parent.is_dir() else ""))
         if not p.parent.is_dir() and not (p.parent.parent.is_dir()):
@@ -274,15 +277,46 @@ def _che_c_e(d: Path) -> str:
     return " non c'e' niente" if dentro == "niente" else f" ci sono: {dentro}"
 
 
+def _finito(p: Path) -> Path | None:
+    """Dov'e' adesso quello che stava li', se in questa chat l'ha spostato o rinominato Jack. None = non l'ha toccato lui, non c'e' piu', o non si sa quale (nello stesso posto ce ne sono stati due)."""
+    _riprendi()
+    pari = lambda x: os.path.normcase(str(x))  # noqa: E731 - su Windows «NOCERA» e «Nocera» sono lo stesso file
+    coppie = [(str(da), str(a)) for c in _FATTI.get(insieme.chat_adesso() or "", []) if c.get("che") in ("sposta", "rinomina") for da, a in c.get("coppie") or [] if da]   # dalla piu' vecchia: una cosa puo' essere stata spostata due volte
+    if not any(pari(p) == pari(da) or pari(p).startswith(pari(da) + os.sep) for da, _a in coppie):   # «contratto Nocera» senza .pdf
+        nomi = {da for da, _a in coppie if pari(Path(da).parent) == pari(p.parent) and _si_chiama(Path(da).name, p.name, False)}
+        if len(nomi) != 1:
+            return None
+        p = Path(nomi.pop())
+    qui, partito = str(p), False
+    for da, a in coppie:
+        if pari(qui) == pari(da) or pari(qui).startswith(pari(da) + os.sep):
+            qui, partito = a + qui[len(da):], True
+        elif partito and pari(p) == pari(da):
+            return None
+    return Path(qui) if partito and pari(qui) != pari(p) and os.path.lexists(qui) else None
+
+
+_SEGUITI = threading.local()   # in questa chiamata: quello che Jack ha cercato dove stava prima che lo spostasse
+
+
+def _seguito(p: Path, a: dict | None = None) -> Path | None:
+    """«contratto NOCERA.pdf» in Cantieri, che Jack ha appena messo in Carte: ci si va da soli, e il risultato lo dice (25/12/2026). Non per buttarlo: quello lo chiede di nuovo, sapendo dov'e'."""
+    q = None if (a or {}).get("azione") == "cestina" else _finito(p)
+    if q is not None:
+        _SEGUITI.note = [*getattr(_SEGUITI, "note", []), (p.name, q)]
+    return q
+
+
+def _nota_seguiti() -> str:
+    note = list(dict.fromkeys(getattr(_SEGUITI, "note", [])))
+    detti = [f"«{q.name}» l'avevi gia' spostato tu in {bella(q.parent)}" if _si_chiama(q.name, nome, False) else f"«{nome}» adesso e' {bella(q)}, l'avevi cambiato tu" for nome, q in note[:3]]
+    return "; ".join(detti) + (f"; e cosi' altri {len(note) - 3}" if len(note) > 3 else "") + (": sono andato li'." if len(note) == 1 else ": sono andato dove stanno adesso.") if note else ""
+
+
 def _dove_l_ho_messo(p: Path) -> str:
     """Non c'e' piu' perche' l'ha spostata Jack in questa chat: lo si dice, con dove sta adesso."""
-    _riprendi()
-    qui, spostato = str(p), False
-    for c in _FATTI.get(insieme.chat_adesso() or "", []):   # dalla piu' vecchia: una cosa puo' essere stata spostata due volte
-        for da, a in (c.get("coppie") or []) if c.get("che") in ("sposta", "rinomina") else []:
-            if da and (qui == da or qui.startswith(da + os.sep)):
-                qui, spostato = a + qui[len(da):], True
-    return f" piu': l'hai spostata tu, adesso e' {bella(Path(qui))} (per rimetterla com'era: azione «annulla»)" if spostato and qui != str(p) and os.path.lexists(qui) else ""
+    qui = _finito(p)
+    return f" piu': l'hai spostata tu, adesso e' {bella(qui)} (per rimetterla com'era: azione «annulla»)" if qui is not None else ""
 
 
 def _pochi(d: Path, quanti: int = 12) -> str:
@@ -591,7 +625,7 @@ def leggi(a: dict) -> dict:
 
 
 def _da_mandare(p: Path, dati: bytes) -> dict:
-    return {"nome": p.name, "dove": bella(p), "peso": p.stat().st_size, "dati": base64.b64encode(dati).decode()}
+    return {"nome": p.name, "dove": bella(p), "peso": p.stat().st_size, "quando": p.stat().st_mtime, "dati": base64.b64encode(dati).decode()}
 
 
 def _da_leggere(a: dict, detti: list[str]) -> tuple[list[Path], list[str]]:
@@ -706,6 +740,9 @@ def _gruppo(t: str, base: Path | None, a: dict) -> list[Path]:
         raise Errore(f"«{t}»: di' anche in quale «cartella».")
     voci = [v for v in _dentro(dove, foto=True) if _va_bene(v["n"], nome) and (not v["d"] or nome == "*" and not a.get("solo_file"))]
     if not voci:
+        andati = {x[1] for c in _FATTI.get(insieme.chat_adesso() or "", []) if c.get("che") in ("sposta", "rinomina") for x in c.get("coppie") or [] if x[0] and Path(x[0]).parent == dove and _va_bene(Path(x[0]).name, nome) and os.path.lexists(x[1])}
+        if andati:   # «*.pdf» in Cantieri, che Jack ha gia' messo in Carte: dirgli solo «non c'e' niente» gli fa credere che non ci fossero (25/12/2026)
+            raise Errore(f"In {bella(dove)} non c'e' piu' niente come «{nome}»: {_quanti(len(andati), 'file', 'file')} l'hai gia' messo tu in {', '.join(sorted({bella(Path(x).parent) for x in andati})[:4])}. Li'{_che_c_e(dove)}.")
         raise Errore(f"In {bella(dove)} non c'e' niente come «{nome}»: li'{_che_c_e(dove)}.")
     return [v["p"] for v in _in_ordine(voci, str(a.get("ordina") or ""))]
 
@@ -801,12 +838,12 @@ def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list
             if tipo := _TIPO_DETTO.get(piatto(t)):
                 scelti += _gruppo(";".join(f"*.{x}" for x in sorted(_TIPI[tipo])), base, a)
                 continue
-            if (p := _voleva_dire(base, t, a)) is None:
+            if (p := _seguito(base / t, a) or _voleva_dire(base, t, a)) is None:
                 raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(base / t)} in {bella(base)}: li'{_che_c_e(base)}.")
         if p is None:
             p = _percorso(t)
             p = _giusto(p.parent, p.name) if p is not None else _ovunque_sia(t, a, cambiare)
-        if not os.path.lexists(p) and (vero := _voleva_dire(p.parent, t, a)):
+        if not os.path.lexists(p) and (vero := _seguito(p, a) or _voleva_dire(p.parent, t, a)):
             p = vero
         if not os.path.lexists(p):
             raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(p)} in {bella(p.parent)}" + (f": li'{_che_c_e(p.parent)}." if p.parent.is_dir() else ", e nemmeno quella cartella."))
@@ -1017,9 +1054,54 @@ def _smista(a: dict, copia: bool) -> dict:
             + (" Per tornare com'era: azione «annulla»." if fatti else ""), "quanti": len(fatti), "in": bella(dove), "file": [q.name for _p, q in fatti], "no": len(no)}
 
 
+MASSIMO_AL_POSTO = 100 * 1024 ** 2
+
+
+def _da_sostituire(a: dict, quali: list[Path]) -> Path | None:
+    """«copia» con «sostituisci»: il file che c'e' gia', e che deve prendere il contenuto di quello scelto. None = li' non c'e' ancora niente con quel nome: si copia e basta."""
+    detto, nomi = str(a.get("in") or "").strip().strip("\"'«»"), _elenco_di(a.get("nomi"))
+    if len(quali) != 1 or quali[0].is_dir() or not detto:
+        return None
+    p = _percorso(detto)
+    if p is None and re.search(r"\.\w{1,8}$", detto):   # solo il nome, «ricordi.txt»: accanto a quello scelto, o dovunque sia
+        p = next((q for d in (quali[0].parent, quali[0].parent.parent) if (q := _giusto(d, detto)).is_file() and q != quali[0]), None) or _ovunque_sia(detto, {}, True)
+    if p is None:
+        p = cartella(detto, creare=True)
+    p = _giusto(p.parent, p.name)
+    if not os.path.lexists(p):
+        p = _seguito(p) or p
+    if p.is_dir():
+        p = _giusto(p, nomi[0] if len(nomi) == 1 else quali[0].name)
+    return p if p.is_file() else None
+
+
+def _al_posto_di(p: Path, q: Path, a: dict) -> dict:
+    """«Rimettimi quella»: il contenuto di una versione di prima va nel file di adesso, che tiene il suo nome e il suo posto. Quello che c'era resta da parte («annulla») e la versione scelta resta
+    anche dov'era. Prima «copia» la metteva accanto, «ricordi 20 dicembre (2).txt», e l'AI poi riscriveva il testo a mano, male (25/12/2026)."""
+    if mani_file._stesso(p, q):
+        raise Errore(f"{bella(q)} e' gia' quel file: in «file» va la versione da rimettere, in «in» quello da sostituire.")
+    if p.suffix.lower() != q.suffix.lower():
+        raise Errore(f"NON SOSTITUITO: «{p.name}» e «{q.name}» sono di due tipi diversi, e il documento non si aprirebbe piu'.")
+    _si_puo(q, True)
+    if q.is_symlink():   # dietro a un collegamento c'e' il file vero: conta quello
+        _si_puo(q.resolve(), True)
+    if max(p.stat().st_size, q.stat().st_size) > MASSIMO_AL_POSTO:
+        raise Errore(f"NON SOSTITUITO: sono troppo grandi per tenerne da parte la versione di prima ({_peso(max(p.stat().st_size, q.stat().st_size))}). Rinomina quello di adesso, poi copia l'altro col suo nome.")
+    prima, dopo = q.read_bytes(), p.read_bytes()
+    if prima == dopo:
+        return {"testo": f"{bella(q)} e' gia' uguale a «{p.name}»: non c'era niente da cambiare.", "quanti": 0, "gia": 1, "in": bella(q.parent), "file": [], "sostituito": bella(q)}
+    if a.get("prova"):
+        return {**_anteprima("Mettere", [p]), "testo": f"Mettere quello che c'è in {bella(p)} al posto di quello che c'è adesso in {bella(q)} (si può tornare indietro)"}
+    _rimetti_al_suo_posto(q, prima, dopo, f"«{p.name}» al posto di {bella(q)}", "")
+    return {"testo": f"In {bella(q)} adesso c'e' quello che c'era in «{p.name}» ({_peso(len(dopo))}), controllato. «{p.name}» resta anche dov'era, e la versione che c'era prima e' da parte: per rimetterla azione «annulla».",
+            "quanti": 1, "in": bella(q.parent), "file": [q.name], "sostituito": bella(q), "da": p.name, "no": 0}
+
+
 def sposta(a: dict, copia: bool = False) -> dict:
     if str(a.get("per") or "").strip():
         return _smista(a, copia)
+    if str(a.get("sostituisci")).lower() in _SI and (al_posto := _da_sostituire(a, quali := _quali(a, cambiare=False))) is not None:
+        return _al_posto_di(quali[0], al_posto, a)
     quali = _quali(a, cambiare=not copia)
     if not copia:
         _solo_i_nuovi(quali, a)
@@ -1180,6 +1262,8 @@ def rinomina(a: dict) -> dict:
     if occupati:
         raise Errore(f"In {bella(nuovi[0].parent)} c'e' gia' {_elenco(occupati, 5)}, che non e' fra quelli da rinominare: scegli un altro nome.")
     coppie = [(p, q) for p, q in zip(quali, nuovi) if p.name != q.name]
+    if not coppie:   # ripetuta uguale: non si segna un lavoro vuoto, se no «annulla» non troverebbe piu' quello vero
+        return {"testo": f"Si {'chiamano' if len(quali) > 1 else 'chiama'} gia' cosi', in {bella(quali[0].parent)}: {_elenco([p.name for p in quali])}.", "quanti": 0, "gia": len(quali), "file": [], "in": bella(quali[0].parent)}
     if a.get("prova"):
         return _anteprima("Rinominare", quali, altro=", ".join(f"«{p.name}» → «{q.name}»" for p, q in coppie[:20]) + (f" e altri {len(coppie) - 20}" if len(coppie) > 20 else ""))
     quando = {p: _data(_quando(p, p.stat())) for p in quali[:30]} if "vecchi" in come else {}   # la data accanto al nome: chi legge vede che l'ordine e' giusto
@@ -1780,7 +1864,7 @@ def _rimetti_al_suo_posto(p: Path, prima: bytes, dopo: bytes, detto: str, nuovo:
             raise OSError(errno.EIO, "rileggendolo non torna")
     except OSError as exc:
         raise Errore(_spiega(exc, p) + " Quel file e' rimasto com'era.") from exc
-    _segna({"che": "parole", "coppie": [], "nuove": [], "detto": detto, "cambiati": [[str(p), tenuto, hashlib.sha256(dopo).hexdigest()]], "aggiunto": [str(p), nuovo]})
+    _segna({"che": "parole", "coppie": [], "nuove": [], "detto": detto, "cambiati": [[str(p), tenuto, hashlib.sha256(dopo).hexdigest()]], **({"aggiunto": [str(p), nuovo]} if nuovo else {})})
 
 
 def _in_mezzo(p: Path, prima: bytes, vecchio: str, come: str, nuovo: str, a: dict) -> dict:
@@ -1905,6 +1989,8 @@ def scrivi(a: dict) -> dict:
     if not p.parent.is_dir() and not p.parent.parent.is_dir():
         raise Errore(f"{bella(p.parent)} non c'e'.")
     c_era, sostituisci = p.exists(), str(a.get("sostituisci")).lower() in _SI
+    if sostituisci and not c_era and (li := _seguito(p)) is not None and li.is_file():   # al posto di un file che intanto Jack ha messo altrove: e' quello, non un altro nel posto vecchio
+        p, c_era = _si_puo(li), True
     if a.get("prova"):
         return _anteprima("Scrivere", [p], altro=f"«{p.name}» in {bella(p.parent)}" + (" al posto di quello che c'e' (va nel cestino)" if c_era and sostituisci else ""))
     nuove, vecchio = _crea(p.parent), b""
@@ -1969,7 +2055,7 @@ def cambia_testo(a: dict) -> dict:
         try:
             prima = p.read_bytes()
             if not nuovo.strip() and (tolta := righe_intere.togli(prima, p.name, cerca)):   # una riga intera se ne va tutta: non resta il buco, ne' il trattino da solo
-                pronti.append((p, prima, tolta[0], 1, [(tolta[1], "(tolta la riga)")]))
+                pronti.append((p, prima, tolta[0], 1, [(tolta[1], f"(via tutto questo: «{tolta[1].strip(chr(0xfeff) + ' ')[:400]}»)")]))   # quello che se n'e' andato con lei l'utente lo deve sapere
                 continue
             pronti.append((p, prima, *cambia_parole.cambia(prima, p.name, cerca, nuovo, len(quali) > 1)))
         except OSError as exc:
@@ -2010,7 +2096,7 @@ def cambia_testo(a: dict) -> dict:
         raise Errore(" ".join(no[:4]))
     _segna({"che": "parole", "coppie": [], "nuove": [], "detto": f"cambiato {che} in {', '.join(bella(x[0]) for x in fatti[:4])}", "cambiati": [[str(p), t, h] for p, t, h, _n in fatti]})
     buoni = {x[0]: x[3] for x in fatti}
-    adesso = "\n".join(f"- {dopo}" for p, _prima, dopo in righe if p in buoni)
+    adesso = "\n".join(f"- {str(dopo).replace(chr(0xfeff), '')}" for p, _prima, dopo in righe if p in buoni)
     quanti = sum(buoni.values())
     altre = list(dict.fromkeys(x for p, _b, dopo, _n, _rr in pronti if p in buoni for x in cambia_parole.rimaste(dopo, p.name, cerca, nuovo)))[:5]
     return {"testo": f"Cambiato {che} in {', '.join(bella(x[0]) for x in fatti[:8])}, controllato: {_quanti(quanti, 'punto', 'punti')}{', tutti quelli che c’erano' if quanti > 1 and not altre else ''}, e il resto e' rimasto com'era. "
@@ -2276,8 +2362,12 @@ def esegui(a: dict) -> dict:
     fai = AZIONI.get(str(a.get("azione") or ""))
     if not fai:
         return {"ok": False, "errore": "Azione sconosciuta: " + ", ".join(AZIONI) + "."}
+    _SEGUITI.note = []
     try:
-        return {"ok": True, **fai(_arrivo(programmi.dati_puliti(a)))}
+        esito = {"ok": True, **fai(_arrivo(programmi.dati_puliti(a)))}
+        if (nota := _nota_seguiti()) and not esito.get("prova"):
+            esito.update({"testo": f"{esito['testo']}\n({nota})"} if esito.get("testo") else {"seguito": nota})
+        return esito
     except (Errore, pc_strumenti.ErrorePC) as exc:
         return {"ok": False, "errore": str(exc)}
     except OSError as exc:
@@ -2310,6 +2400,8 @@ def da_aprire(cosa: str) -> str:
             return str(cartella(t)) if e_cartella else ""
         p = _giusto(p.parent, p.name)
         scritto_intero = os.path.isabs(os.path.expandvars(os.path.expanduser(t)))
+        if not p.exists():   # l'ha spostato Jack in questa chat: si apre dov'e' adesso
+            p = _seguito(p) or p
         if not p.exists() and not scritto_intero:
             raise Errore(f"{bella(p)} non c'e'{_dove_l_ho_messo(p)}." + (f" In {bella(p.parent)}{_che_c_e(p.parent)}." if p.parent.is_dir() else ""))
         return str(_si_puo(p)) if p.exists() else ""
