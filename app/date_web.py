@@ -22,6 +22,11 @@ _NOMI = [(q, re.compile(rf"(?i)(?:{nomi})(?![^\W\d_])")) for q, nomi in (
     ("p", r"am/pm|a\.?m\.?/p\.?m\.?|mattina/pomeriggio"), ("k", "milli[^\\W\\d_]*+"), ("g", "giorno|day|jour|tag|d[ií]a|dag"), ("m", "mese|month|mois|monat|m[eê]s|maand"),
     ("a", "anno|year|ann[ée]e|jahr|a[ñn]o|jaar"), ("h", "orario|or[ae]|hours?|heures?|stunden?|horas?|uur|uren"), ("n", "minut[^\\W\\d_]*+"), ("s", "se[cgk][ou]nd[^\\W\\d_]*+"),
     ("w", "settimana|week|semaine|woche|semana"))]
+# «dal 15 al 20 gennaio», «15/01/2027 - 20/01/2027»: sono due giorni, e nel campo ce ne sta uno. Quale, lo sa chi scrive.
+_DUE_GIORNI = re.compile(r"(?i)\b(?:dal|from)\s?\d{1,2}\b.{0,25}?\b(?:al|to)\s?\d|\d[/.]\d{1,2}[/.]\d{2,4}(?!\d)[^\d:]{1,6}\d{1,2}[/.]\d{1,2}[/.]\d{2,4}")
+_DUE_DELLO_STESSO_MESE = re.compile(r"(?i)(?<!\d)\d{1,2}\s?(?:[-–]|o|e|oppure|or|and)\s?\d{1,2}\s+(?:di\s+)?([^\W\d_]{3,})")
+_UN_GIORNO = re.compile(r"\d{1,4}\s?[/.-]\s?\d{1,2}\s?[/.-]\s?\d{1,4}")
+_MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
 _CAMPO = {"date": "una data", "time": "un orario", "datetime-local": "data e ora", "month": "un mese", "week": "una settimana"}
 _ESEMPIO = {"date": "una data come 25/12/2026", "time": "un orario come 14:30", "datetime-local": "data e ora insieme, come 25/12/2026 14:30", "month": "un mese come 01/2027",
             "week": "una settimana come «settimana 3 del 2027»"}
@@ -222,19 +227,28 @@ def _voluti(specie: str, testo: str, nome: str, adesso: dict, oggi: datetime.dat
     from . import campi_data, date_campo
     capito = ValueError(f"«{nome}» vuole {_ESEMPIO[specie]}: «{str(testo)[:40]}» non si capisce. Non ho scritto niente.")
     if specie == "week":
-        if not (v := _settimana(testo, oggi)) or not 1 <= v["w"] <= 53:
+        if not (v := _settimana(testo, oggi)) or not 1 <= v["w"] <= 99:
             raise capito
+        ultima = datetime.date(min(max(v["a"], 1), 9999), 12, 28).isocalendar()[1]
+        if v["w"] > ultima:   # il campo la prende lo stesso, ma per la pagina resta vuoto
+            raise ValueError(f"Il {v['a']} ha {ultima} settimane, la {v['w']} non c'e'. Non ho scritto niente.")
         return v, ""
     if specie == "month":
         iso, _perche = date_campo.nel_campo("month", testo, "", "", oggi)
         if not iso:
             raise capito
         return _da_iso(iso), ""
+    if specie != "time" and (_DUE_GIORNI.search(str(testo)) or (m := _DUE_DELLO_STESSO_MESE.search(str(testo))) and date_campo._che_mese(date_campo._piano(m[1]))):
+        raise ValueError(f"In «{nome}» ci sta un giorno solo, e «{str(testo)[:40]}» ne dice due: scrivi quello di questo campo. Non ho scritto niente.")
     giorno, ora, nota = campi_data._quando(testo, _CAMPO[specie] if specie != "datetime-local" else "", nome, oggi)
     if not giorno and not ora:
         raise capito
     v = {**({"a": giorno.year, "m": giorno.month, "g": giorno.day} if giorno else {}), **({"h": int(ora[:2]), "n": int(ora[3:])} if ora else {})}
-    if specie == "datetime-local":   # un pezzo solo cambia quello, l'altro resta; ma con l'altro vuoto il campo per la pagina e' ancora vuoto
+    if specie == "datetime-local":
+        # un giorno o un orario che non esiste (il 29 febbraio, le 25:00) non e' «non detto»: tenere quello di prima metterebbe la data sbagliata
+        if not giorno and (_UN_GIORNO.search(str(testo)) or any(date_campo._che_mese(p) for p in re.findall(r"[^\W\d_]{3,}", date_campo._piano(testo)))) or not ora and re.search(r"\d:\d\d", str(testo)):
+            raise capito
+        # un pezzo solo cambia quello, l'altro resta; ma con l'altro vuoto il campo per la pagina e' ancora vuoto
         v = {**{q: n for q, n in adesso.items() if q in "amghn"}, **v}
         if not _iso(specie, v):
             raise ValueError(f"«{nome}» vuole {_ESEMPIO[specie]}: qui manca {'l’ora' if giorno else 'il giorno'}. Chiedilo all'utente se non l'ha detto. Non ho scritto niente.")
@@ -312,9 +326,12 @@ def _riempi(campo, testo: str, nome: str, oggi: datetime.date) -> str:
     voluti, nota = _voluti(campo.specie, testo, nome, prima, oggi)
     if "a" in voluti:
         da, a = campo.limiti("a")
-        if a and not (da or 0) <= voluti["a"] <= a and a < 9999:
-            raise ValueError(f"«{nome}» accetta solo gli anni dal {da:.0f} al {a:.0f}: {voluti['a']} no. Non ho scritto niente.")
+        if a and not (da or 0) <= voluti["a"] <= a:
+            raise ValueError(f"«{nome}» accetta solo gli anni dal {da or 1:.0f}" + (f" al {a:.0f}" if a < 9999 else " in poi") + f": {voluti['a']} no. Non ho scritto niente.")
+    voluti.update({q: 0 for q in campo.pezzi if q in "sk"})   # coi secondi vuoti per la pagina e' vuoto tutto il campo
     if _porta(campo, voluti):
+        if campo.pezzi[0] == "m" and "g" in campo.pezzi and voluti["g"] <= 12 and voluti["g"] != voluti["m"]:   # campo all'americana: «01/02» si puo' leggere in due modi
+            nota = f", cioe' il {voluti['g']} {_MESI[voluti['m'] - 1]} {voluti['a']}" + nota
         return f"Messo «{_leggibile(campo.specie, voluti)}» in «{nome}»{nota}"
     adesso = _leggibile(campo.specie, campo.valori()) or "a meta'"
     tornato = _porta(campo, prima, 1)   # non resta li' una data a meta'
@@ -327,12 +344,12 @@ def _porta(campo, voluti: dict, giri: int = 3) -> bool:
     dodici = "p" in campo.pezzi
     for giro in range(giri + 1):
         adesso = campo.valori()
-        if all(adesso.get(q) == voluti.get(q) for q in campo.pezzi if q not in "psk"):
+        if all(adesso.get(q) == voluti.get(q) for q in campo.pezzi if q != "p"):
             return True
         if giro == giri:
             break
         for q in campo.pezzi:
-            n = voluti.get(q, 0 if q in "sk" and voluti else None) if q != "p" else 1 + (voluti["h"] >= 12) if "h" in voluti else None
+            n = voluti.get(q) if q != "p" else 1 + (voluti["h"] >= 12) if "h" in voluti else None
             if n is None:
                 if q in adesso or dodici and q in "ph":   # prima era vuoto: torna vuoto
                     campo.batti(q, "", None, True)
