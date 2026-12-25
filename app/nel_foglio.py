@@ -7,7 +7,7 @@ from __future__ import annotations
 import errno
 import hashlib
 
-SUOI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "anche_doppie")
+SUOI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "anche_doppie", "chi_c_e", "in_fila")
 MASSIMO = 40 * 1024 ** 2   # un foglio cosi' grande si apre col suo programma
 _FATTO = {"aggiungi": ("Aggiunta", "Aggiunte"), "scrivi": ("Cambiata", "Cambiate"), "compila": ("Riempita", "Riempite"), "togli": ("Tolta", "Tolte")}
 _FAREI = {"aggiungi": "Aggiungere righe", "scrivi": "Cambiare le caselle", "compila": "Riempire le caselle", "togli": "Togliere righe", "colonna": "Aggiungere una colonna", "ordina": "Mettere in ordine"}
@@ -64,6 +64,20 @@ def _cambiate(r: dict) -> list[str]:
     return [f"- riga {n}: {str(b)[:300]}" for n, b in zip(righe, dopo or prima)]
 
 
+def _c_erano(r: dict) -> str:
+    """Con «aggiungi»: chi c'era gia', e i numeri messi in fila. L'utente li deve sapere."""
+    fuori = []
+    if fila := r.get("in_fila"):
+        fuori.append(f"{fila['colonna']}: {', '.join(fila['numeri'][:12])}, in fila dopo {fila['ultimo']}" + (" (i numeri li ho messi io: quelli della chiamata non erano quelli dopo)" if fila.get("cambiati") else "") + ".")
+    if r.get("invece") == "compila":
+        fuori.append("Nel foglio c'erano gia': ho cambiato quelle righe, non ne ho aggiunte altre.")
+    if corrette := r.get("corrette"):
+        fuori.append("Queste c'erano gia', e ho cambiato solo le loro caselle:\n" + "\n".join(f"- riga {n}, {c}: " + (f"da «{str(era)[:80]}» a " if str(era or "").strip() else "") + f"«{str(e)[:120]}»" for n, c, era, e in corrette[:40]))
+    if chi := r.get("c_erano"):
+        fuori.append("Queste c'erano gia', e sono rimaste com'erano: " + "; ".join(f"{str(x)[:60]} (riga {n})" for x, n in chi[:20]) + ".")
+    return "".join("\n" + x for x in fuori)
+
+
 def _rimaste(r: dict) -> str:
     """Con «compila»: quello che non si e' potuto scrivere, e quello che resta vuoto. E' la parte che l'utente deve sapere, e che un'AI di fretta non diceva."""
     fuori = []
@@ -81,6 +95,7 @@ def _rimaste(r: dict) -> str:
 
 def racconto(che: str, r: dict, dove: str, farei: bool = False) -> str:
     """Che cosa e' cambiato, o cambierebbe, con le parole con cui lo si puo' dire all'utente."""
+    che = r.get("invece") or che
     n, quali = len(r.get("righe") or []), _righe(r.get("righe") or [])
     nel = f"{dove}, foglio «{r.get('foglio')}»"
     if che == "colonna":
@@ -95,7 +110,7 @@ def racconto(che: str, r: dict, dove: str, farei: bool = False) -> str:
     if che == "ordina" and r.get("dopo"):   # qui la riga di prima e quella di adesso sono due cose diverse: si dice solo come viene
         righe = [f"- {str(x)[:200]}" for x in r["dopo"][:8]]
     in_piu = f"\n(e altre {n - len(righe)} righe)" if che != "compila" and n > len(righe) else ""
-    return f"{testa}:\n" + "\n".join(righe) + in_piu + _rimaste(r) + _lasciate(r.get("lasciate")) + _conti(r)
+    return f"{testa}:\n" + "\n".join(righe) + in_piu + _c_erano(r) + _rimaste(r) + _lasciate(r.get("lasciate")) + _conti(r)
 
 
 def fai(a: dict) -> dict:
@@ -139,7 +154,7 @@ def fai(a: dict) -> dict:
                 pass
         raise file_pc.Errore(f"{dove}: {str(exc).rstrip('.')}. Non ho cambiato niente." + (f"\nIl file e' fatto cosi'. {com_e}" if com_e else "")) from exc
     if a.get("prova"):
-        return {**file_pc._anteprima("Cambiare", [p]), "testo": f"{_FAREI[che]} in {racconto(che, r, dove, farei=True)}"}
+        return {**file_pc._anteprima("Cambiare", [p]), "testo": f"{_FAREI[r.get('invece') or che]} in {racconto(che, r, dove, farei=True)}"}
     try:
         tenuto = file_pc._metti_da_parte(prima)
         mani_file.riscrivi(p, dopo, era=prima)

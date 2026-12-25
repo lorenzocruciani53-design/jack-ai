@@ -81,6 +81,7 @@ from . import vietato  # «la scheda non cancellarla», e il programma chiede se
 from . import mai_salvato  # la scheda cambiata, e «Salva» mai premuto
 from . import questo_computer  # «come si chiama questo computer, e che Windows c'è?»: lo legge il computer
 from . import la_sua_riga  # «la signora Conti, quella con la Panda»: qual e' la riga
+from . import riga_nominata  # «togli Marco Grassi, quello delle cinque»: se ne va quella riga, e nessun'altra
 from . import del_gruppo  # «i rifugi della Val Serena aperti a luglio»: quali sono, fra le schede lette, lo dice l'app
 from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
 from . import dentro_i_documenti  # «dai nomi non si capisce di chi sono»: la risposta sta scritta dentro ai file
@@ -5336,10 +5337,15 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if azione in ("foglio", "scrivi") and (no := di_chi_e.nel_file(stato, a, estranei.intera(stato)) or del_gruppo.nel_file(stato, a, estranei.intera(stato))):   # il telefono di uno sulla riga di un altro, o uno che non c'entra
         return no
+    da_vedere = False
+    if azione == "foglio" and a.get("che") == "togli":   # se ne va solo la riga che ha detto lui: «Marco Grassi, quello delle cinque», e poi nessun'altra (25/12/2026)
+        no, da_vedere = await riga_nominata.prima(stato, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))
+        if no:
+            return no
     stampa = azione == "stampa"   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
     if modo != "ignora" or stampa:
         delicata = azione == "cestina" or bool(a.get("sostituisci"))
-        libera = modo == "ignora" or not delicata and (bool(a.get("nati_da")) or (pronti_fogli.l_ha_chiesto(a.get("che"), estranei.intera(stato)) if azione == "foglio" else lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato)))) and await _file_sottinteso(stato, modo, azione)
+        libera = modo == "ignora" or not delicata and not da_vedere and (bool(a.get("nati_da")) or (pronti_fogli.l_ha_chiesto(a.get("che"), estranei.intera(stato)) if azione == "foglio" else lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato)))) and await _file_sottinteso(stato, modo, azione)
         if stampa or not libera:
             prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa or azione == "cestina" else 40)
             if not prova.get("ok"):
@@ -5369,6 +5375,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     in_ordine.segna(stato, azione, a, esito)
     dentro_i_documenti.rinominati(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
+    riga_nominata.segna(stato, azione, a, esito)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if int(esito.get("quanti") or 0) or azione == "annulla":
@@ -7635,10 +7642,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
-                argomenti.get("fogli"), argomenti.get("tabella"))
+                argomenti.get("fogli"), argomenti.get("tabella"), guai := [])
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
+            if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale := f"{tipo} {argomenti.get('titolo')}", None)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
+                stato["media"].remove(era)
+            if guai:
+                da_rifare[quale] = stato["media"][-1]
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
-                     "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati) + tolto)
+                     "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati) + tolto + documenti.formule_da_dire(guai))
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il file: {exc}")
     elif nome == "registra_nel_registro":

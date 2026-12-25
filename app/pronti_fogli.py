@@ -15,7 +15,7 @@ from .quale_riga import liscio
 NOME = "pc_foglio"
 TIPI = (".xlsx", ".xlsm")
 CHE = ("guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "ordina")
-DATI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie")
+DATI = ("che", "foglio", "righe", "quale", "tranne", "colonna", "valore", "casella", "tutte", "nome_colonna", "valori", "al_contrario", "solo_vuote", "svuota", "anche_doppie", "chi_c_e", "in_fila")
 _I = re.IGNORECASE
 _SI = ("true", "1", "si", "sì", "yes", "vero", "ja", "oui")
 
@@ -124,6 +124,98 @@ def di_nuovo(chiesto) -> bool:
     return any(_DI_NUOVO.search(f) and (_AGGIUNGE.search(f) or _RIGA.search(f)) for f in re.split(r"[.;:!?](?:\s|$)", _testo(chiesto)))   # «me l'hanno consegnato in tre volte» non parla di righe
 
 
+# ------------------------------------------------------------------ chi c'e' gia', e i numeri in fila (25/12/2026)
+
+# «Da gennaio la piega la faccio pagare 22 euro, aggiornami il listino»: l'AI ha detto «aggiungi», e «Piega» nel listino c'era. «Chi nel foglio c'e' gia' lascialo com'e'»: ne ha aggiunti due che c'erano. Che cosa vuole l'utente si legge
+# qui; quali righe ci sono gia' lo sa il PC (foglio._chi_c_e_gia).
+_GIA_LI = re.compile(r"\bgi[aà]\b|\besist\w{1,6}\b|\bpresent[ei]\b|\bdoppi\w{1,5}\b|\bduplicat\w{0,3}\b|\balready\b|\bexisting\b|\bschon\b|\bd[ée]j[aà]\b|\bya est|\bj[aá] est", _I)
+_LASCIALO = re.compile(r"\blasci(?:a|al[oaie]|are|arl[oaie]|ali)\b|\bsalt(?:a|al[oaie]|are|arl[oaie])\b|\bignor\w{1,6}\b|\b(?:non|senza|evit\w{1,5}|niente)\s{1,3}(?:l[oaie]\s|i\s|dei\s|far\w?\s|me l[oaie]\s)?(?:tocc|cambi|modific|aggiun|metter|mettere|riscriv|ripet|inseri|doppi|duplic)|"
+                        r"\brest(?:a|ano|ino|i)\b|\brimang\w{1,4}\b|\b(?:skip|leave|ignore|keep)\b|\b(?:don't|do not|without|no|avoid)\s{1,3}(?:any\s)?(?:touch|chang|add|duplicat)|\bunchanged\b", _I)
+_SOLO_NUOVI = re.compile(r"\bsol(?:o|tanto)\s{1,3}(?:(?:chi|quell[eia]|i|gli|le|la|l[oa])\s{1,3})?(?:(?:che\s)?(?:manca\w{0,3}|non (?:c'|ci ))|nuov[ieao]\b)|\bonly\s{1,3}(?:the\s)?(?:missing|new)\b", _I)
+_AGGIORNA = re.compile(r"\b(?:aggiorn|corregg|modific|sostitu|rincar|ribass)\w{1,9}\b|\bcambi(?:a|al[oaie]|am[ei]|are|arl[oaie]|at[oaie]|o|ano)\b|\b(?:alza|abbassa|aumenta|sconta|porta|imposta)(?:l[oaie]|mi|re)?\b|\bl[oaie]\s{1,3}facci(?:o|amo)\b|\bpass(?:a|ano|iamo)\s{1,3}(?:a|da)\b|"
+                       r"\bcost(?:a|ano|er[aà]|eranno)\b|"
+                       r"\bnuov[oaie]\s{1,3}(?:numer|telefon|prezz|indirizz|e?-?mail|import|recapit|cellular|tariff)|\b(?:updat|chang|correct|replac|rais|lower)(?:e|es|ed|ing)?\b|\bnow\s{1,3}costs?\b|\b(?:aktualisier|[äa]nder|actualiz|atualiz|modifi)\w{0,5}\b", _I)
+
+
+_DA_ADESSO = re.compile(r"\b(?:adesso|ora|d'ora in poi|da (?:oggi|domani|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))\s[^.;!?\n]{0,80}\d", _I)   # «adesso il taglio 19 euro»; ma «aggiungi Rossi, ora alle 15» e' una riga nuova
+_UNA_IN_PIU = re.compile(r"\b(?:aggiung|inseri|accod|prenot|add\b|insert|append)", _I)
+
+
+def _aggiorna(f: str) -> bool:
+    return bool(_AGGIORNA.search(f) or _DA_ADESSO.search(f) and not _UNA_IN_PIU.search(f))
+
+
+def _pezzi(chiesto) -> list[str]:
+    return [f for f in re.split(r"(?<=[.;!?])\s|\n", str(chiesto or "")[:6000].replace("’", "'")) if f.strip()] if isinstance(chiesto, str) else []
+
+
+def chi_c_e_gia(chiesto) -> str:
+    """Che cosa vuole per chi nel foglio c'e' gia': «lascia» (resta com'e'), «aggiorna» (si cambiano le sue caselle), "" = non l'ha detto."""
+    pezzi = _pezzi(chiesto)
+    if any(_SOLO_NUOVI.search(f) or _GIA_LI.search(f) and _LASCIALO.search(f) and not _aggiorna(re.sub(r"(?i)\b(?:non|senza|don't|do not|without)\s+(?:\w+\s+)?\w+", " ", f)) for f in pezzi):
+        return "lascia"
+    return "aggiorna" if any(map(_aggiorna, pezzi)) else ""
+
+
+_RIGHE_NUOVE = re.compile(r"\b(?:aggiung|inseri|metti|registr|segna|annot|add|insert|append)\w{0,6}\s{1,3}(?:[^\W\d_]{1,12}\s{1,3}){0,4}?(?:person[ae]|client[ie]|soc[ie]\w?|iscritt[ioea]|contatt[oi]|nominativ[oi]|rig(?:a|he)|voc[ei]|prodott[oi]|articol[oi]|ospit[ei]|alunn[oiae]|student[ei]|pazient[ei]|"
+                          r"fornitor[ei]|dipendent[ei]|volontar[io]\w?|partecipant[ei]|invitat[oi]|people|persons?|clients?|customers?|members?|rows?|entries|contacts?|guests?|students?)\b", _I)
+
+
+def righe_nuove(chiesto) -> bool:
+    """«Aggiungi quelle persone al foglio», «chi c'e' gia' lascialo com'e'»: righe nuove, non caselle da riempire in quelle che ci sono."""
+    return chi_c_e_gia(chiesto) == "lascia" and any(_RIGHE_NUOVE.search(f) for f in _pezzi(chiesto))
+
+
+_COSA_IN_FILA = r"(?:numer[oi](?:\s(?:di|della|del)\s[^\W\d_]{3,20})?|n\.|tesser[ae]|codic[ei]|fattur[ae]|ricevut[ae]|protocoll[oi]|matricol[ae]|pratic[ah]e?|progressiv[oi]|numbers?|card numbers?|ids?|nummern?|num[ée]ros?|n[uú]meros?)"
+_VIENE_DOPO = r"(?:success\w{1,5}|seguent[ei]|progressiv[oaie]|prossim[oaie]|consecutiv[oaie]|dopo\b|(?:che\s)?(?:viene|vengono|segue|seguono)(?:\ssubito)?(?:\sdopo)?\b|in fila|di seguito|a seguire|following|next|in sequence|consecutive|n[äa]chste\w?|suivante?s?|siguientes?|seguintes?)"
+_IN_FILA = re.compile(rf"\b(?P<a>{_COSA_IN_FILA})\s{{1,3}}(?:[^\W\d_]{{2,12}}\s{{1,3}}){{0,2}}?{_VIENE_DOPO}|\b(?:prossim[oaie]|success\w{{1,5}}|next|following|n[äa]chste\w?|siguientes?|pr[oó]xim[oa]s?)\s{{1,3}}(?:available\s|free\s|liber[oaie]\s)?(?P<b>{_COSA_IN_FILA})\b|"
+                      rf"\b(?:continua|prosegu|segu)\w{{0,5}}\s{{1,3}}(?:con\s)?(?:la\s|i\s|nella\s)?(?P<c>numerazione|numeri)\b|\bnumera(?:l[ei]|ndol[ei])\b(?P<d>)", _I)
+_DA_UN_NUMERO = re.compile(r"\b(?:a partire da|partendo da|part(?:i|endo) dal|starting (?:at|from))\s{1,3}\w{0,12}\s{0,3}\d", _I)
+
+
+def in_fila(chiesto) -> dict:
+    """«Dando a ognuna il numero di tessera che viene dopo»: {"nome": «numero di tessera», "dette": [i numeri che ha scritto lui]}. Il numero giusto lo sa il foglio (foglio._in_fila)."""
+    for f in _pezzi(chiesto):
+        if (m := _IN_FILA.search(f)) and not _DA_UN_NUMERO.search(f):
+            return {"nome": " ".join((m["a"] or m["b"] or m["c"] or "numero").split())[:40], "dette": sorted({int(n) for n in re.findall(r"(?<![\w/.,-])\d{1,9}(?![\w/]|[.,]\d)", str(chiesto)[:6000])})[:60]}
+    return {}
+
+
+def _di_numeri(v) -> bool:
+    return bool(re.fullmatch(r"[\s€$£+-]*\d[\d.,'\s]*(?:€|euro|eur|%)?\s*", str(v if v is not None else "")[:200], _I))
+
+
+def _insieme(righe):
+    """Una riga scritta come tanti oggetti, uno per colonna: [{"Servizio": "Piega"}, {"Prezzo": "22,00 €"}] e' una riga sola. Due colonne tutte di numeri («Entrate», «Uscite») restano due righe, e due nomi due persone."""
+    if isinstance(righe, list) and len(righe) > 1 and all(isinstance(r, list) and len(r) == 1 for r in righe):   # [["Piega"], ["22,00 €"]]
+        gruppi = []
+        for v in (r[0] for r in righe):
+            if str(v if v is not None else "").strip() and not _di_numeri(v):
+                gruppi.append([v])
+            elif not gruppi:
+                return righe
+            else:
+                gruppi[-1].append(v)
+        return gruppi if all(any(_di_numeri(v) for v in g) for g in gruppi) else righe
+    if not isinstance(righe, list) or len(righe) < 2 or not all(isinstance(r, dict) and r for r in righe):
+        return righe
+    if all(set(map(str, r)) <= {"colonna", "valore"} and len(r) == 2 for r in righe):   # {"colonna": "Prezzo", "valore": "22"}
+        righe = [{str(r["colonna"]): r["valore"]} for r in righe]
+    prima, gruppi = next(iter(righe[0])), []
+    if any(len(r) != 1 for r in righe if prima in r) or all(prima in r for r in righe):
+        return righe
+    for r in righe:
+        if prima in r:
+            gruppi.append({})
+        elif set(r) & set(gruppi[-1]):   # una colonna che torna, e non e' la prima: non si capisce dove finisce la riga
+            return righe
+        gruppi[-1].update(r)
+    piu_d_una = any(len(r) != 1 for r in righe)   # {"Servizio": "Piega"}, {"Prezzo": "22", "Con la tessera": ""}
+    if any(not str(g[prima] if g[prima] is not None else "").strip() or _di_numeri(g[prima]) and (piu_d_una or not any(str(v or "").strip() and not _di_numeri(v) for v in g.values())) for g in gruppi):
+        return righe
+    return gruppi
+
+
 # ------------------------------------------------------------------ gli argomenti, come li vuole il PC
 
 _DETTE = (("colonna", r"^colonna$|(?:aggiung|nuov|add|new|cre|calcol)\w*_?(?:una_?)?(?:colonn|column)|(?:colonn|column)\w*_?(?:nuov|new)"), ("compila", r"compil|riemp|complet|riport|fill|popul|popola|trascriv"),
@@ -152,6 +244,13 @@ def _vero(v) -> bool:
     return v is True or str(v).strip().lower() in _SI
 
 
+def _a_parole(quale):
+    """{"Giocatore": "Marco Grassi", "Ora": "17:00"} → «Giocatore: Marco Grassi | Ora: 17:00»; {"riga": 7} → «riga 7»."""
+    if isinstance(quale, dict):
+        return " | ".join(f"riga {v}" if str(n).strip().lower() in ("riga", "row", "numero di riga") else f"{n}: {v}" for n, v in quale.items() if str(v if v is not None else "").strip())
+    return [_a_parole(q) for q in quale] if isinstance(quale, list) else quale
+
+
 def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     """Gli argomenti di pc_foglio come li vuole l'azione «foglio» del PC."""
     a = {k: v for k, v in argomenti.items() if k in DATI and v not in (None, [], {})}
@@ -163,10 +262,21 @@ def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
                 pass
     if isinstance(a.get("righe"), dict):
         a["righe"] = [a["righe"]]
+    for k in ("quale", "tranne"):
+        if k in a:
+            a[k] = _a_parole(a[k])
     for k in ("tutte", "al_contrario", "solo_vuote", "svuota", "anche_doppie"):
         if k in a:
             a[k] = _vero(a[k])
+    for k in ("chi_c_e", "in_fila"):   # li decide la richiesta dell'utente, non l'AI
+        a.pop(k, None)
     a["che"] = che_cosa({**argomenti, **a})
+    if a["che"] in ("aggiungi", "compila") and "righe" in a:
+        a["righe"] = _insieme(a["righe"])
+    nuove = a["che"] == "aggiungi" or (a["che"] == "compila" and isinstance(a.get("righe"), list) and all(isinstance(r, dict) and len(r) > 1 and not any(str(k).strip().lower() == "quale" for k in r) for r in a["righe"])
+                                       and righe_nuove(chiesto))   # «compila» cambierebbe chi c'e' gia', e i nuovi non ci entrerebbero: ci pensa foglio.fai
+    if nuove:
+        a.update({k: v for k, v in (("chi_c_e", chi_c_e_gia(chiesto)), ("in_fila", in_fila(chiesto))) if v})
     if a["che"] == "scrivi" and "valore" not in a and isinstance(a.get("righe"), list):   # tante caselle insieme: e' l'altra
         a["che"] = "compila"
     if a["che"] == "scrivi" and a.get("valore") == "":   # una casella da svuotare: il vuoto per strada si perde

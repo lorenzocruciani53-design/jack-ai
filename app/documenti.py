@@ -195,17 +195,43 @@ def solo_i_nomi(argomenti: dict) -> bool:
     return bool(fogli) and all(len([r for r in righe if any(str(c if c is not None else "").strip() for c in r)]) <= 1 for _n, righe in fogli)
 
 
-def formula_giusta(valore):
-    """«=SOMMA(B2:B5)» → «=SUM(B2:B5)»: nel file le formule vanno scritte coi nomi inglesi, altrimenti Excel mostra #NOME?."""
-    if not isinstance(valore, str) or not valore.startswith("=") or len(valore) < 3:
-        return valore
+_TOTALE = re.compile(r"\s{0,9}(?:(?:sub|gran|grand|parziale)?[ -]?tot(?:al|\b)|somma\b|complessiv|saldo\b|media\b|sum\b|average\b|gesamt|summe\b|imponibile\b|iva\b)", re.I)
+
+
+def _un_testo(v: str, nomi=()) -> bool:
+    """«=== Totale ===», «= vedi sotto», «=> da pagare»: comincia con «=», ma e' un testo. «=Prezzo» e' un conto, se una colonna si chiama cosi'."""
+    dentro = v.strip("= \t\r\n")
+    if not dentro or v.startswith(("=>", "=<")) or v.startswith("==") and v.rstrip().endswith("="):
+        return True
+    return " " in dentro and not re.search(r"[\d()\[\]*/+^&<>:;,\"=!]", dentro) and " ".join(dentro.split()).lower() not in {" ".join(str(n or "").split()).lower() for n in nomi}
+
+
+def formula_giusta(valore, nomi=(), r: int = 0, c: int = 0, ultima: int = 0, fogli=(), testa: int = 1) -> tuple[object, str]:
+    """(che cosa va scritto nella casella, perche' non e' una formula). «=SOMMA(B2:B5)» → «=SUM(B2:B5)»: nel file le formule vanno scritte coi nomi inglesi, altrimenti Excel mostra #NOME?. Una che non sta in piedi («=B2+*3») e' un
+    testo e basta: scritta come formula, Excel all'apertura dice che il file e' rovinato (25/12/2026)."""
+    if not isinstance(valore, str) or not valore.startswith("="):
+        return valore, ""
+    if _un_testo(valore, nomi):
+        return valore, "e' un testo"
+    from . import foglio
     try:
-        return "=" + conti_foglio.in_inglese(valore).lstrip("=")
-    except Exception:  # noqa: BLE001 - scritta in un modo che non si capisce: resta com'e'
-        return valore
+        return "=" + foglio.formula_nuova(valore, nomi, r, c, ultima, fogli, testa), ""
+    except foglio.Errore as exc:
+        return valore, str(exc)
+    except Exception as exc:  # noqa: BLE001 - scritta in un modo che non si capisce: meglio un testo che un file che non si apre
+        print(f"[documenti] formula non capita: {type(exc).__name__}: {exc}")
+        return valore, "non si capisce"
 
 
-def _excel(titolo: str, fogli, tabella, sezioni=None) -> bytes:
+def formule_da_dire(guai) -> str:
+    """Le formule rimaste come testo: l'AI le corregge, o lo dice."""
+    if not guai:
+        return ""
+    return (" ATTENZIONE: " + "; ".join(f"in {dove} «{str(v)[:80]}» non e' una formula che sta in piedi ({perche})" for dove, v, perche in guai[:8]) + (f"; e altre {len(guai) - 8}" if len(guai) > 8 else "")
+            + (". Le ho lasciate scritte come testo, e li' i conti non ci sono: rifai il file con le formule giuste, o dillo all'utente." if len(guai) > 1 else ". L'ho lasciata scritta come testo, e li' il conto non c'e': rifai il file con la formula giusta, o dillo all'utente."))
+
+
+def _excel(titolo: str, fogli, tabella, sezioni=None, guai: list | None = None) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -218,13 +244,23 @@ def _excel(titolo: str, fogli, tabella, sezioni=None) -> bytes:
     for nome, righe in elenco:
         ws = wb.create_sheet(nome)
         testa = [str(c or "") for c in righe[0]]
+        piene = [[str(c) for c in r if str(c if c is not None else "").strip()] for r in righe]
+        cima = next((i for i, r in enumerate(piene, 1) if len(r) > 1), 1)   # sopra ai nomi delle colonne ci puo' essere il titolo, da solo
+        totali = {i for i, r in enumerate(piene, 1) if i > cima and r and _TOTALE.match(r[0])}
+        ultima = max((i for i in range(cima + 1, len(righe) + 1) if i not in totali), default=cima + 1)   # l'ultima riga di dati: «=SOMMA(Prezzo)» arriva fin li'
+        colonne = ["" if str(q or "").startswith("=") else str(q or "") for q in righe[cima - 1]]
         nomi = not any(isinstance(c, str) and (_SOLDI.fullmatch(c.strip()) or _GIORNO.fullmatch(c.strip())) for c in righe[0])   # senza la riga dei nomi, anche la prima e' di dati
         for i, r in enumerate(righe, 1):
             for j, c in enumerate(r, 1):
                 valore, come = (c, "") if i == 1 and isinstance(c, str) and nomi else casella(c, testa[j - 1] if j <= len(testa) else "")
                 if valore is None or valore == "":
                     continue
-                posto = ws.cell(i, j, formula_giusta(valore))
+                giusta, perche = formula_giusta(valore, colonne if nomi else (), i, j, min(ultima, i - 1) if i in totali and i > cima + 1 else ultima, [n for n, _righe in elenco], cima)
+                posto = ws.cell(i, j, giusta)
+                if perche:   # un testo che comincia con «=»
+                    posto.data_type, posto.quotePrefix = "s", True
+                    if guai is not None and perche != "e' un testo":
+                        guai.append((f"{get_column_letter(j)}{i}" + (f" del foglio «{nome}»" if len(elenco) > 1 else ""), valore, perche))
                 if come:
                     posto.number_format = come
         for c in ws[1]:
@@ -473,12 +509,12 @@ def _pdf(titolo: str, sezioni, tabella) -> bytes:
     return bytes(out)
 
 
-def crea(formato: str, titolo: str = "", sezioni=None, fogli=None, tabella=None) -> tuple[str, bytes, str]:
-    """(content_type, dati, descrizione). ValueError se manca il contenuto."""
+def crea(formato: str, titolo: str = "", sezioni=None, fogli=None, tabella=None, guai: list | None = None) -> tuple[str, bytes, str]:
+    """(content_type, dati, descrizione). ValueError se manca il contenuto. In «guai» le formule che non stavano in piedi (formule_da_dire)."""
     f = formato_di(formato)
     titolo = str(titolo or "").strip()[:200]
     if f == "excel":
-        dati = _excel(titolo, fogli, tabella, sezioni)
+        dati = _excel(titolo, fogli, tabella, sezioni, guai)
     else:
         if not _sezioni(sezioni) and not _fogli([{"righe": tabella}]):
             raise ValueError("Il file è vuoto: scrivi tu il contenuto completo (sezioni con titolo e testo).")

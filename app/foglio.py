@@ -20,11 +20,13 @@ import copy
 import datetime
 import difflib
 import io
+import json
 import math
 import posixpath
 import re
 import struct
 import time
+import types
 import urllib.parse
 import zipfile
 import zlib
@@ -1578,24 +1580,31 @@ def _quale_colonna(t: _Tabella, detto) -> int:
     raise Errore(f"la colonna «{detto}» non c'e'. Le colonne sono: {_elenco(f'{lettera(c)} «{n}»' if n else lettera(c) for c, n in t.nomi.items())}")
 
 
+_UN_ORA = re.compile(r"(?<![\w:.,/-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:/])")
+
+
 class _Parole:
     """Le parole che stanno in una riga: «Rossi», «118», «Rossi 118», «Conad 25/12/2026»."""
 
     def __init__(self, detto):
         self.detto = " ".join((_generale(detto) if isinstance(detto, (int, float)) and not isinstance(detto, bool) else str(detto)).split())
         self.liscio = cambia_parole._liscio(self.detto)
-        self.numeri, self.date = [], []
+        self.numeri, self.date, self.date_dette, self.ore = [], [], [], []
         resto = f" {self.liscio} "
         for m in list(re.finditer(r"(?<![\w/.-])(?:\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2} (?:di )?[a-z]{3,9} \d{4}|\d{1,2} (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))(?![\w/])", resto)):
             if g := _data_o_niente(m[0]):
                 self.date.append(g)
+                self.date_dette.append(_come_parola(" ".join(m[0].split())))
                 resto = resto.replace(m[0], " ", 1)
+        for m in list(_UN_ORA.finditer(resto)):   # «17:00»: in una colonna di ore vere e' un numero
+            self.ore.append((int(m[1]) * 60 + int(m[2])) / 1440)
+            resto = resto.replace(m[0], " ", 1)
         for m in list(re.finditer(r"(?<![\w.,/-])(?:€\s?)?-?\d{1,3}(?:\.\d{3})*(?:,\d{1,4})?(?:\s?(?:€|euro\b))?(?![\w,/]|\.\d)|(?<![\w.,/-])-?\d{1,12}(?:[.,]\d{1,4})?(?![\w,/]|\.\d)", resto)):
             if n := _numero_detto(m[0]):
                 self.numeri.append((n[0], re.sub(r"[€\s]|euro", "", m[0])))
                 resto = resto.replace(m[0], " ", 1)
         parole = re.findall(r"[^\s,;|«»\"]+", resto)
-        self.parole = [w for w in parole if w not in _VUOTE and re.search(r"\w", w)] or ([] if self.numeri or self.date else parole)
+        self.parole = [w for w in parole if w not in _VUOTE and re.search(r"\w", w)] or ([] if self.numeri or self.date or self.ore else parole)
         self.intera = _come_parola(self.liscio)
         self.singole = [_come_parola(w) for w in self.parole]
         self._gia = {}
@@ -1605,8 +1614,13 @@ class _Parole:
         if t not in self._gia:
             g = " ".join(cambia_parole._liscio(t).split())
             quali = {("p", i) for i, w in enumerate(self.singole) if w.search(g)} | {("n", i) for i, (_n, d) in enumerate(self.numeri) if _come_parola(d).search(g)}
-            if self.date and (g2 := _data_o_niente(t)):
-                quali |= {("d", i) for i, x in enumerate(self.date) if x == g2}
+            if self.ore:
+                scritte = [(int(m[1]) * 60 + int(m[2])) / 1440 for m in _UN_ORA.finditer(g)]
+                quali |= {("o", i) for i, o in enumerate(self.ore) if o in scritte}
+            if self.date:   # «sabato 9 gennaio» scritto come testo, e la data vera
+                quali |= {("d", i) for i, x in enumerate(self.date_dette) if x.search(g)}
+                if g2 := _data_o_niente(t):
+                    quali |= {("d", i) for i, x in enumerate(self.date) if x == g2}
             self._gia[t] = (3 if g == self.liscio else 2 if self.intera.search(g) else 0), frozenset(quali)
         return self._gia[t]
 
@@ -1619,17 +1633,19 @@ class _Parole:
             if k[1] in ("s", "str", "inlineStr"):
                 v, quali = self.nel_testo(f.leggi_valore(k))
                 viste |= quali
-            elif k[1] == "n" and (self.numeri or self.date):
+            elif k[1] == "n" and (self.numeri or self.date or self.ore):
                 n, v = f.leggi_valore(k), 0
                 uguali = {("n", i) for i, (x, _d) in enumerate(self.numeri) if abs(x - n) < 1e-9}
+                if self.ore and n % 1 and _genere(f.libro.stili.codice(k[0])) in ("ora", "data e ora", "durata"):
+                    uguali |= {("o", i) for i, o in enumerate(self.ore) if abs(n % 1 - o) < 1e-5}
                 uguali |= {("d", i) for i, x in enumerate(self.date) if math.floor(n) == conti.in_numero(x, f.libro.dal_1904)}
-                v = 3 if uguali and len(self.numeri) + len(self.date) == 1 and not self.parole else 0
+                v = 3 if uguali and len(self.numeri) + len(self.date) + len(self.ore) + len(self.parole) == 1 else 0
                 viste |= uguali
             else:
                 continue
             if v > voto:
                 voto, dove = v, c
-        tutte = len(self.numeri) + len(self.date) + len(self.parole)
+        tutte = len(self.numeri) + len(self.date) + len(self.ore) + len(self.parole)
         return (voto, dove) if voto else (1 if tutte and len(viste) == tutte else 0, 0)
 
 
@@ -1693,7 +1709,7 @@ def _votate(t: _Tabella, p: _Parole, indice: _Indice | None = None) -> tuple[lis
     voti[2] = [q for q in voti.get(2, ()) if q not in contrarie]
     alto = max((v for v, qui in voti.items() if qui), default=0)
     righe = [r for r, _c in voti.get(alto, ())]
-    if alto == 3 and len(p.parole) == 1 and not p.numeri and not p.date:   # «Rossi», e nella stessa colonna c'e' anche «Rossi Mario»: quale dei due? Con «tutte», tutti e due
+    if alto == 3 and len(p.parole) == 1 and not p.numeri and not p.date and not p.ore:   # «Rossi», e nella stessa colonna c'e' anche «Rossi Mario»: quale dei due? Con «tutte», tutti e due
         sue = {c for _r, c in voti[3]}
         righe += [r for r, c in voti[2] if c in sue]
     return sorted(righe), sorted(contrarie)
@@ -1716,6 +1732,8 @@ def _righe_dette(t: _Tabella, quale, tutte: bool, solo_dati: bool, indice: _Indi
         return [_riga_vera(t, int(m[1]))]
     p = _Parole(quale)
     righe, contrarie = _votate(t, p, indice)
+    if (not righe or _RIGA_DENTRO.search(detto) and not any(p.nella_riga(f, f.celle.get(r, {}), t.c1, t.c2)[0] > 1 for r in righe)) and (a_pezzi := _a_pezzi(t, detto)):
+        righe = a_pezzi
     if len(righe) > 1 and not tutte:
         _quale_di_queste(t, detto, righe)
     if righe:
@@ -1734,6 +1752,56 @@ def _righe_dette(t: _Tabella, quale, tutte: bool, solo_dati: bool, indice: _Indi
         che = "quella dei nomi delle colonne" if r == t.testa else "quella dei totali" if r in t.totali else "fuori dai dati"
         raise Errore(f"«{detto}» c'e' solo nella riga {r}, che e' {che} ({t.in_parole(r)[:160]}): se e' proprio quella, dimmi «riga {r}»")
     raise Errore(f"nessuna riga dice «{detto}». " + _somigliano(t, p) + f"Le colonne sono: {_elenco(t.colonne())}. I dati vanno dalla riga {t.prima} alla {t.ultima}")
+
+
+# «Marco Grassi riga 7», «Giocatore: Marco Grassi», «sabato 9 gennaio | 17:00 | Campo: 2 | Giocatore: Marco Grassi»: cosi' l'AI ripete la riga che ha letto nell'elenco, e «nessuna riga dice…» le e' costato venti giri (25/12/2026).
+_RIGA_DENTRO = re.compile(r"(?:^|(?<=[\s,;:(\[|.-]))(?:(?:alla|nella|della|dalla|in|at|on)\s)?(?:la\s)?(?:riga|row)\s?(?:n\.?\s?|numero\s|number\s)?(\d{1,7})(?![\w/]|[.,:]\d)", _I)
+_NOME_E_VALORE = re.compile(r"([^\W\d_][^:=|]{0,59}?)\s?(?::(?=\s|[^\d\s])|=)\s{0,3}(.*)", re.S)
+
+
+def _i_pezzi(detto: str) -> tuple[int, list[str]]:
+    """(il numero di riga detto, 0 se non c'e'; gli altri pezzi, uno per casella)."""
+    numeri = list(_RIGA_DENTRO.finditer(detto))
+    if len(numeri) != 1:
+        n, resto = 0, detto
+    else:
+        n, resto = int(numeri[0][1]), detto[:numeri[0].start()] + " " + detto[numeri[0].end():]
+    pezzi = [x.strip(" .…,:;()[]-–") for x in re.split(r"\s?\|\s?|\s?;\s|,\s(?=[^\W\d_][^,:=|]{0,40}[:=])", resto)]
+    return n, [x for x in pezzi if x]
+
+
+def _a_pezzi(t: _Tabella, detto: str) -> list[int]:
+    """Le righe dette col numero e le parole insieme, coi nomi delle colonne, o copiate dall'elenco. [] = non e' scritto cosi', o non c'e'. Se il numero e le parole non vanno d'accordo, Errore."""
+    f, (n, pezzi) = t.foglio, _i_pezzi(detto)
+    nomi = sorted(((_nudo(x), c) for c, x in t.nomi.items() if _nudo(x)), key=lambda q: -len(q[0]))
+    voci: list[tuple[int, str]] = []
+    for x in pezzi:
+        c, v = 0, x
+        if m := _NOME_E_VALORE.fullmatch(x):
+            try:
+                c, v = _quale_colonna(t, m[1]), m[2].strip()
+            except Errore:
+                c = 0
+        elif sua := next((c for nome, c in nomi if _nudo(x).startswith(nome + " ") and len(_nudo(x)) > len(nome) + 1), 0):   # «Giocatore Marco Grassi»
+            quante = len(_nudo(t.nomi[sua]).split())
+            c, v = sua, " ".join(x.split()[quante:])
+        if v:
+            voci.append((c, v))
+    if not n and (not voci or len(voci) < 2 and not voci[0][0]):
+        return []
+    cercate = [(c, _Parole(v), " ".join(cambia_parole._liscio(v).split())) for c, v in voci]
+
+    def dice(r: int) -> bool:
+        cc = f.celle.get(r, {})
+        return all(p.nella_riga(f, cc, c or t.c1, c or t.c2)[0] or any(" ".join(cambia_parole._liscio(f.si_legge(r, q)).split()) == liscio for q in ([c] if c else [q for q in cc if t.c1 <= q <= t.c2])) for c, p, liscio in cercate)
+    if n and dice(_riga_vera(t, n)):
+        return [n]
+    trovate = [r for r in t.dati if dice(r)] if voci else []
+    if n:
+        parole = " | ".join(v for _c, v in voci)[:120]
+        dove = f"«{parole}» sta {'alla riga' if len(trovate) == 1 else 'nelle righe'} {_elenco(map(str, trovate), 8)}" if trovate else f"e nessun'altra riga dice «{parole}»"
+        raise Errore(f"la riga {n} non dice «{parole}»: dice «{t.in_parole(n)[:200]}», {dove}. Dimmi solo il numero giusto: «riga {trovate[0] if len(trovate) == 1 else n}»")
+    return trovate
 
 
 def _quale_di_queste(t: _Tabella, detto: str, righe: list[int]) -> None:
@@ -1935,7 +2003,11 @@ def _indizi(a: dict) -> tuple[list[str], list]:
     parole = [] if quale in (None, "") else [q for q in quale if q not in (None, "")] if isinstance(quale, (list, tuple)) else [quale]
     tranne = a.get("tranne") if not parole else None
     parole += [] if tranne in (None, "") else list(tranne) if isinstance(tranne, (list, tuple, set)) else [tranne]
-    return [str(n) for n in dict.fromkeys(nomi)], [q for q in parole if not re.fullmatch(r"(?:la\s)?riga\s?\d+", str(q).strip(), _I)]
+    dette = []
+    for q in parole:   # «Marco Grassi riga 7», «Giocatore: Marco Grassi»: conta Marco Grassi
+        pezzi = _i_pezzi(q)[1] if isinstance(q, str) and (_RIGA_DENTRO.search(q) or "|" in q or _NOME_E_VALORE.fullmatch(q)) else [q]
+        dette += [m[2].strip() if isinstance(x, str) and (m := _NOME_E_VALORE.fullmatch(x)) and m[2].strip() else x for x in pezzi]
+    return [str(n) for n in dict.fromkeys(nomi)], dette
 
 
 def _va_bene(t: _Tabella, nomi: list[str], parole: list) -> float:
@@ -3375,6 +3447,85 @@ def _formula_detta(v) -> bool:
     return si
 
 
+# ---- le formule di un file che nasce adesso (documenti._excel, 25/12/2026): «=B2+*3», «=SOMMA(B2:B5» o «=== Totale ===» scritte come formule, ed Excel all'apertura diceva «contenuto illeggibile»
+class _Nascente:
+    """Un foglio che ancora non c'e': i nomi delle colonne, e fin dove arrivano i dati. Basta per mettere le caselle al posto dei nomi."""
+    oggetto, c1, totali = None, 1, {}
+
+    def __init__(self, nomi, ultima: int, testa: int = 1, corto: bool = False):
+        self.testa, self.prima = testa, testa + 1
+        self.nomi = {i: re.sub(r"(?<=[aeiouAEIOU])['’](?!\w)", "", str(n or "").strip()) for i, n in enumerate(nomi, 1)}
+        self.c2, self.fine, self.ultima, self.dati = max(1, len(self.nomi)), ultima, ultima, range(self.prima, ultima + 1)
+        if not corto:   # «Prezzo unitario (€)» nella formula e' «Prezzo unitario»; «Prezzo (netto)» e «Prezzo (lordo)» restano quelli interi
+            corti = [" ".join(re.sub(r"\([^()]*\)|[€$£%]", " ", n).split()) for n in self.nomi.values()]
+            self.corta = _Nascente([n if [q.lower() for q in corti].count(n.lower()) == 1 else "" for n in corti], ultima, testa, True)
+
+    def colonne(self) -> list[str]:
+        return [n for n in self.nomi.values() if n]
+
+
+def _con_la_parentesi(v: str) -> str:
+    """«=SOMMA(B2:B5» → «=SOMMA(B2:B5)», «=SOMMA(B2:B5))» senza quella in piu'. "" = non si capisce dove va: «=(B2+B3*2» sono due conti diversi."""
+    aperte, fuori = [], re.sub(r'"[^"]*"', lambda m: '"' + "x" * (len(m[0]) - 2) + '"', v)
+    if fuori.count('"') % 2:
+        return ""
+    for i, x in enumerate(fuori):
+        if x == "(":
+            aperte.append(i)
+        elif x == ")":
+            if not aperte:
+                return v[:i] + v[i + 1:] if not fuori[i + 1:].strip(" )") else ""
+            aperte.pop()
+    if not aperte or len(aperte) > 6:
+        return ""
+    dentro = re.sub(r"\([^()]*\)", "", fuori[aperte[-1] + 1:])
+    segni = re.findall(r"[+\-*/^&]", re.split(r";|,(?!\d)|(?<!\d),", dentro)[-1])
+    funzione = aperte[-1] > 0 and re.match(r"[\w.]", fuori[aperte[-1] - 1])
+    return v.rstrip() + ")" * len(aperte) if dentro.strip() and len(segni) <= (0 if funzione else 1) else ""
+
+
+def formula_nuova(detta: str, nomi, r: int, c: int, ultima: int, fogli=(), testa: int = 1) -> str:
+    """La formula com'e' giusta per la casella (r, c) di un foglio che nasce adesso: le caselle al posto dei nomi delle colonne («=Prezzo*Quantita'»), la parentesi che manca. Errore = perche' non sta in piedi."""
+    t, perche = _Nascente(nomi, ultima, testa), ""
+
+    def fuori(v: str, che) -> str:   # quello che sta fra virgolette resta com'e'
+        return '"'.join(che(x) if i % 2 == 0 else x for i, x in enumerate(v.split('"')))
+    v = "=" + fuori(detta.strip().lstrip("= "), lambda x: x.replace("’", "'"))
+    if "!" not in v:
+        v = fuori(v, lambda x: re.sub(r"(?<=[aeiouAEIOU])'(?!\w)", "", x))   # «Quantita'»
+    segni = fuori(v, lambda x: x.translate({ord("×"): "*", ord("÷"): "/", ord("−"): "-", ord("·"): "*"}))
+    for prova in dict.fromkeys((v, segni, _con_la_parentesi(segni))):
+        if not prova:
+            continue
+        try:
+            return _nata(t, prova, r, c, frozenset(str(x).lower() for x in fogli))
+        except (Malscritta, Errore) as exc:
+            perche = perche or str(exc)
+    raise Errore(perche or "non e' una formula")
+
+
+def _nata(t: _Nascente, v: str, r: int, c: int, fogli: frozenset[str], volte: int = 0) -> str:
+    amb = types.SimpleNamespace(_nomi={})
+    testo = conti.in_inglese(_con_le_quadre(t.corta, _con_le_quadre(t, v, amb), amb))
+    testo = conti.da_scrivere(_coi_posti(t, testo, lambda d: f"{lettera(d)}{r}", lambda d: f"{lettera(d)}{t.prima}:{lettera(d)}{r - 1 if d == c and r > t.prima else t.fine}"))   # «=SOMMA(Prezzo)» sotto ai prezzi: quelli sopra
+    m, rif = conti.leggi(testo)
+    for dove, n in m.nomi:
+        if not dove and len(n) > 2 and volte < 20 and (d := _somiglia_a(t, n)):   # «=Prezzo*2», e la colonna e' «Prezzo (€)»
+            return _nata(t, re.sub(rf"(?<![\w.\[\"']){re.escape(n)}(?![\w.(\]\"'])", lambda _m: f"[{t.nomi[d]}]", v), r, c, fogli, volte + 1)
+        raise Errore(f"non so che cos'e' «{n}»")
+    if m.tabelle:
+        raise Errore(f"non trovo «{next(iter(m.tabelle))}»")
+    for q in rif:
+        if q.dove and q.foglio("") not in fogli:
+            raise Errore(f"guarda il foglio «{q.dove[:-1]}», che in questo file non c'e'")
+        if not q.dove and min(q.c1, q.c2) <= c <= max(q.c1, q.c2) and min(q.r1, q.r2) <= r <= max(q.r1, q.r2):   # il totale di «B2:B6» scritto in B6: girerebbe in tondo
+            if q.tipo != "zona" or not (q.r1 < r == q.r2 or q.r1 == r == q.r2 and q.c1 < c == q.c2):
+                raise Errore(f"guarda la sua stessa casella ({lettera(c)}{r})")
+            c2, r2 = (q.c2, r - 1) if q.r1 < r else (c - 1, r)
+            testo = re.sub(rf"(?<![\w$!])(\$?{lettera(q.c1)}\$?{q.r1}:)\$?{lettera(q.c2)}\$?{q.r2}(?!\d)", lambda x: f"{x[1]}{lettera(c2)}{r2}", testo)
+    return testo
+
+
 # ------------------------------------------------------------------ le convalide: «in questa colonna ci va solo Si' o No»
 
 def _ammessa(L: _Lavoro, r: int, c: int, k: tuple | None) -> tuple | None:
@@ -3776,7 +3927,7 @@ def _compila(L: _Lavoro) -> None:
             volute[posto] = v
     nuove, gia = _da_compilare(L, volute, bool(a.get("solo_vuote")))
     if not nuove:
-        raise GiaCosi(_perche_niente(t, gia, non_trovate, ambigue))
+        raise GiaCosi(_perche_niente(t, gia, non_trovate, ambigue) + (". Se sono righe nuove da mettere, la stessa chiamata con «che»: «aggiungi»" if non_trovate and not ambigue and all("quale" not in v and len(v) > 1 for v in voci) else ""))
     righe = L.righe = sorted({r for r, _c in nuove})
     L.come_e = lambda: [_in_parole(f, t, r, list(nuove)) for r in righe[:_ELENCO]]
     L.prima, erano = L.come_e(), {(r, c): f.si_legge(r, c) for r, c in nuove}
@@ -3831,6 +3982,8 @@ def _righe_delle_voci(t: _Tabella, voci: list[dict], colonne: dict[str, int]) ->
             posti[c,] += 1
         elif m := _RIGA_N.fullmatch(detto):
             esiti.append([r] if t.prima <= (r := int(m[1])) <= t.fine and r not in t.totali else [])
+        elif (_RIGA_DENTRO.search(detto) or "|" in detto or _NOME_E_VALORE.fullmatch(detto)) and (qui := _a_pezzi_se(t, detto)):
+            esiti.append(qui)
         else:
             indice, p, qui = indice or _Indice(t), _Parole(v), collections.defaultdict(list)
             for r in indice.da_guardare(p):
@@ -3849,7 +4002,7 @@ def _righe_delle_voci(t: _Tabella, voci: list[dict], colonne: dict[str, int]) ->
             p, detto, qui = esito
             sue = [q for posto, rr in qui.items() if li(posto) for q in rr]
             voto = max((v for v, _r in sue), default=0)
-            solo = len(p.parole) == 1 and not p.numeri and not p.date   # «Rossi», e c'e' anche «Rossi Mario»: quale dei due?
+            solo = len(p.parole) == 1 and not p.numeri and not p.date and not p.ore   # «Rossi», e c'e' anche «Rossi Mario»: quale dei due?
             esito = sorted({r for v, r in sue if v == voto or voto == 3 and solo and v == 2})
             if not posti and re.fullmatch(r"\d{1,7}", detto) and t.prima <= int(detto) <= t.fine:   # solo se sono tutti numeri di riga: fra dei codici, un «12» che non c'e' non e' la riga 12
                 esito = [int(detto)]
@@ -3857,6 +4010,13 @@ def _righe_delle_voci(t: _Tabella, voci: list[dict], colonne: dict[str, int]) ->
                 altrove = f" (c'e' solo in {_elenco((f'«{t.nomi.get(c) or lettera(c)}»' for c in sorted({c for posto in qui for c in posto})), 3)}, riga {_elenco((str(r) for r in sorted({r for rr in qui.values() for _v, r in rr})), 5)})"
         fuori.append((esito, altrove))
     return fuori, max((q for q in posti if set(pari[0]) <= set(q)), key=len) if pari else ()   # il cognome da solo, o col nome accanto
+
+
+def _a_pezzi_se(t: _Tabella, detto: str) -> list[int]:
+    try:
+        return _a_pezzi(t, detto)
+    except Errore:
+        return []
 
 
 def _dove_lo_dice(f: _Foglio, p: _Parole, cc: dict[int, tuple], c1: int, c2: int) -> list[tuple[int, tuple[int, ...]]]:
@@ -3976,6 +4136,13 @@ def _aggiungi(L: _Lavoro) -> None:
     modelli = _da_copiare(t, dopo or t.ultima, gruppo[0])
     # Prima i posti: le righe gia' pronte (bordate, col loro numero), poi quelle nuove in fondo.
     colonne = {c: _Colonna(t, c) for c in range(t.c1, t.c2 + 1)}
+    tutte_dette, c_erano = righe, _CeGia()
+    if a.get("anche_doppie") is not True:
+        righe, c_erano = _chi_c_e_gia(L, t, righe, colonne)
+    fila = _in_fila(t, colonne, a.get("in_fila"), tutte_dette, righe)
+    if not righe:
+        _solo_quelle(L, c_erano)
+        return
     if a.get("anche_doppie") is not True:
         _gia_ci_sono(t, righe, colonne)
     usate, posti = set(), []
@@ -4015,6 +4182,224 @@ def _aggiungi(L: _Lavoro) -> None:
     if unite and any(r not in usate for r in posti):
         _uniscile(f, [(c1, r, c2, r) for r in posti if r not in usate for c1, _r1, c2, _r2 in unite])
     L.righe = posti
+    if fila or c_erano:
+        giu = lambda r: r + (nuove if spinta and r >= primo else 0)  # noqa: E731
+        erano = {(giu(r), c): f.si_legge(giu(r), c) for r, c in c_erano.nuove}
+        for (r, c), k in c_erano.nuove.items():
+            L.metti(giu(r), c, k)
+        L.altro = lambda: {**({"in_fila": fila} if fila else {}), **c_erano.racconto(t, giu, erano)}
+
+
+# ---- chi nel foglio c'e' gia' (25/12/2026)
+# «Da gennaio la piega la faccio pagare 22 euro, aggiornami il listino»: l'AI ha aggiunto una seconda «Piega», e il prezzo di prima e' rimasto. «Aggiungi quelle persone, chi c'e' gia' lascialo com'e'»: «Longo Fabio» e' finito nel foglio
+# due volte, con un'altra tessera. Una riga col nome di una che c'e' gia' non e' nuova. Che cosa farne lo dice la richiesta («chi_c_e»: «aggiorna» o «lascia», lo mette il server); se non lo dice, ci si ferma.
+_CHI = re.compile(r"(?:cognome|nome|nominativ|name|full name|surname|first name|last name|client|soci[oa]?|alliev|alunn|bambin|pazient|dipendent|collaborator|giocat|atlet|iscritt|person|contatt|contact|fornitor|aziend|ditta|ragione social|prodott|articol|servizi|"
+                  r"trattament|piatt|titol|libr|modell|material|attrezz|product|item|service|customer|member|employee|student|patient|supplier|company|title)\w{0,4}\b")
+_NATO = re.compile(r"\bnasc|\bnat[oaie]\b|birth|\bdob\b|complean|geburt|naissance|nacim")
+_NON_E_UN_FATTO = re.compile(r"iscri|tesser|aggiorn|modific|updat|regist|creat|assun|scad|rinnov|expir|joined|since|visita|certificat|\bdal\b")   # una data della persona, non di quello che e' successo quel giorno
+_QUANDO = re.compile(r"\b(?:giorno|data|ora|ore|orario|quando|turno|mese|settimana|periodo|date|day|time|month|week|shift)\b")
+_RESTA_SUO = re.compile(r"(?:n|nr|num|numero|id|no|number)|(?:(?:numero|num|n|nr|id|codice|cod|no|number) (?:(?:di|del|della|de|of) )?)?(?:tessera|socio|cliente|matricola|protocollo|pratica|card|member|badge)|cod(?:ice)?|code|codice fiscale|matricola")
+
+
+class _CeGia:
+    """Le righe dette che nel foglio c'erano gia': quali caselle cambiano, quali restano, e chi si lascia com'e'."""
+
+    def __init__(self):
+        self.nuove, self.gia, self.lasciate, self.nomi = {}, [], [], {}
+
+    def __bool__(self) -> bool:
+        return bool(self.nuove or self.gia or self.lasciate)
+
+    def racconto(self, t: _Tabella, giu, erano: dict) -> dict:
+        nome = lambda c: t.nomi.get(c) or lettera(c)  # noqa: E731
+        return {"c_erano": [[chi, giu(r)] for chi, r in self.lasciate[:_DELLE_ALTRE]], "corrette": [[giu(r), nome(c), erano[giu(r), c][:200], t.foglio.si_legge(giu(r), c)[:200]] for r, c in list(self.nuove)[:_COMPILATE]],
+                "gia_scritte": [[giu(q[0]), *q[1:4]] for q in self.gia[:_DELLE_ALTRE]]}
+
+
+def _parole_in_fila(v) -> tuple[str, ...]:
+    """«Fabio Longo» e «Longo Fabio» sono la stessa persona."""
+    return tuple(sorted(_nudo(str(v if v is not None else "")).split()))
+
+
+class _ChiE:
+    """La colonna che dice chi o che cosa e' ogni riga (o le due, cognome e nome), e in che riga sta ognuno. posto = () se nessuna lo dice: una data, dei negozi che tornano."""
+
+    def __init__(self, t: _Tabella, colonne: dict[int, _Colonna]):
+        f, self.posto, self.righe, self.per_nome = t.foglio, (), {}, False
+        nomi = {c: _nudo(t.nomi.get(c, "")) for c in range(t.c1, t.c2 + 1)}
+        testi = [c for c in nomi if colonne[c].che == "testo" and not _DI_UNO_SOLO.fullmatch(nomi[c])]
+        chi = [c for c in testi if _CHI.match(nomi[c])]
+        due = [next((c for c in chi if re.fullmatch(come, nomi[c])), 0) for come in (r"cognome|surname|last name", r"nome|name|first name")]
+        prove = ([tuple(due)] if all(due) else []) + [(c,) for c in chi if not all(due) or c not in due] + [(c,) for c in testi[:1] if c not in chi]
+        dati = [r for r in t.dati if t.prima <= r <= t.ultima]
+        for posto in prove:
+            righe, quante = collections.defaultdict(list), 0
+            for r in dati:
+                cc = f.celle.get(r, {})
+                if v := _parole_in_fila(" ".join(str(f.leggi_valore(k)) for c in posto if (k := cc.get(c)) and k[2] is not None)):
+                    righe[v].append(r)
+                    quante += 1
+            if quante >= (1 if posto[0] in chi else 3) and len(righe) >= 0.9 * quante and quante >= 0.5 * len(dati):
+                self.posto, self.righe, self.per_nome = posto, righe, posto[0] in chi
+                return
+
+    def chi(self, q: dict[int, object]) -> str:
+        return " ".join(" ".join(str(q[c]).split()) for c in self.posto if q.get(c) is not None and str(q[c]).strip()) if self.posto and all(str(q.get(c) if q.get(c) is not None else "").strip() for c in self.posto) else ""
+
+
+def _chi_c_e_gia(L: _Lavoro, t: _Tabella, righe: list[dict[int, object]], colonne: dict[int, _Colonna]) -> tuple[list[dict[int, object]], _CeGia]:
+    """(le righe nuove davvero, quelle che c'erano gia'). Stesso nome e un'altra data di nascita: e' un'altra persona. Lo stesso cliente in un altro giorno: e' un'altra visita."""
+    f, a, chi_e, esito = t.foglio, L.a, _ChiE(t, colonne), _CeGia()
+    nomi = {c: _nudo(t.nomi.get(c, "")) for c in range(t.c1, t.c2 + 1)}
+    codici = [c for c in nomi if _DI_UNO_SOLO.fullmatch(nomi[c])]
+    if not chi_e.posto and not codici:
+        return righe, esito
+    come = a.get("chi_c_e") if a.get("chi_c_e") in ("aggiorna", "lascia") else ""
+    nascita = [c for c in nomi if _NATO.search(nomi[c])]
+    quando = [c for c in nomi if c not in nascita and c not in chi_e.posto and (colonne[c].che in ("data", "ora") or _QUANDO.search(nomi[c])) and not _NON_E_UN_FATTO.search(nomi[c])]
+
+    def vale(c: int, v):
+        """Un valore detto o scritto, da mettere a confronto."""
+        if v is None or not str(v).strip():
+            return None
+        if colonne[c].che in ("data", "ora") or c in nascita:
+            m = _momento(v if isinstance(v, str) else v.isoformat()) if isinstance(v, (str, datetime.date)) else None
+            o = _ora_detta(v) if isinstance(v, str) and not m else None
+            return conti.in_numero(m[0], f.libro.dal_1904) + (m[1] or 0) if m else round(o, 6) if o is not None else round(v, 6) if isinstance(v, (int, float)) else _nudo(str(v))
+        n = _numero_detto(v) if isinstance(v, str) else (v, "") if isinstance(v, (int, float)) else None
+        return n[0] if n else re.sub(r"\s", "", _nudo(str(v)))
+    ancora, dubbi, volute, viste, del_codice = [], [], {}, {}, {}
+
+    def dal_codice(q: dict[int, object]) -> tuple[str, list[int]]:
+        """Senza il nome, la riga la dice il codice: «A101»."""
+        for c in codici:
+            if (v := vale(c, q.get(c))) is None:
+                continue
+            if c not in del_codice:
+                del_codice[c] = collections.defaultdict(list)
+                for r in t.dati:
+                    if (x := vale(c, f.valore(r, c))) is not None:
+                        del_codice[c][x].append(r)
+            if len(del_codice[c]) > 1 and len(rr := del_codice[c].get(v, [])) == 1:
+                return str(q[c]).strip(), rr
+        return "", []
+    for q in righe:
+        chi = chi_e.chi(q)
+        chi, rr = (chi, chi_e.righe.get(_parole_in_fila(chi), [])) if chi else dal_codice(q)
+        stesso = lambda r, c: vale(c, f.valore(r, c)) == vale(c, q.get(c))  # noqa: B023, E731
+        incerto = ""
+        if rr and (n := next((c for c in nascita if vale(c, q.get(c)) is not None), 0)):
+            uguali, mute = [r for r in rr if stesso(r, n)], [r for r in rr if vale(n, f.valore(r, n)) is None]
+            sicure = uguali or [r for r in mute if any(c not in chi_e.posto and c != n and vale(c, q.get(c)) is not None and stesso(r, c) for c in q)]
+            incerto = "" if sicure or not mute else f"senza data di nascita (riga {mute[0]}), e potrebbe essere un'altra persona con lo stesso nome: chiedilo all'utente"
+            rr = sicure or mute
+        altra_volta = rr and any(vale(c, q.get(c)) is not None and vale(c, f.valore(rr[0], c)) is not None and not stesso(rr[0], c) for c in quando)
+        if not rr or quando and (altra_volta and not (come == "aggiorna" and chi_e.per_nome) or not come):   # un appuntamento, una spesa: la stessa persona un'altra volta
+            ancora.append(q)
+            continue
+        cambiano = {c: v for c, v in q.items() if c not in chi_e.posto and v is not None and str(v).strip() and not stesso(rr[0], c)}
+        if incerto:
+            dubbi.append((chi, rr, {}, f"c'e' gia' {incerto}"))
+        elif come == "lascia":
+            esito.lasciate.append((chi, rr[0]))
+        elif not come and (not cambiano or any(vale(c, q.get(c)) is not None and stesso(rr[0], c) for c in codici)):
+            ancora.append(q)   # proprio uguale, o con lo stesso codice: lo dice _gia_ci_sono
+        elif len(rr) > 1 or altra_volta or not come:
+            dubbi.append((chi, rr, cambiano, "c'e' gia'" if len(rr) == 1 else f"c'e' gia' in {len(rr)} righe"))
+        else:
+            for c, v in cambiano.items():
+                if _RESTA_SUO.fullmatch(nomi[c]) and vale(c, f.valore(rr[0], c)) is not None:   # la tessera di chi c'e' gia' resta la sua
+                    esito.gia.append([rr[0], t.nomi.get(c) or lettera(c), f.si_legge(rr[0], c)[:200], str(v)[:200]])
+                elif volute.setdefault((rr[0], c), v) is not v and str(volute[rr[0], c]).strip() != str(v).strip():
+                    raise Errore(f"per «{chi}» (riga {rr[0]}), nella colonna «{t.nomi.get(c) or lettera(c)}», ci sono due valori diversi: «{str(volute[rr[0], c])[:60]}» e «{str(v)[:60]}». Dimmi quale")
+            viste[chi] = rr[0]
+            if not cambiano:
+                esito.lasciate.append((chi, rr[0]))
+    if dubbi:
+        _di_chi_parla(t, chi_e, dubbi, len(righe) - len(dubbi))
+    if volute:
+        esito.nuove, gia = _da_compilare(L, volute, False)
+        esito.gia += [q[:4] for q in gia]
+    esito.nomi = viste
+    return ancora, esito
+
+
+def _di_chi_parla(t: _Tabella, chi_e: _ChiE, dubbi: list[tuple], altre: int) -> None:
+    """C'e' gia', e non si sa se l'utente voleva cambiarla o metterne un'altra uguale: si dicono le due chiamate."""
+    una = t.nomi.get(chi_e.posto[0]) if len(chi_e.posto) == 1 else ""   # «Servizio»: «Piega», che con «quale» e' anche «Taglio e piega»
+    voci = [{**({una: chi} if una and len(rr) == 1 else {"quale": f"riga {rr[0]}"}), **{t.nomi.get(c) or lettera(c): str(v) for c, v in cambiano.items()}} for chi, rr, cambiano, _come in dubbi[:12] if cambiano]
+    raise Errore(_elenco((f"«{chi[:80]}» {come}: riga {rr[0]}, {t.in_parole(rr[0])[:200]}" for chi, rr, _c, come in dubbi), 8) + ". Una riga col suo nome c'e' gia', e una in piu' sarebbe un doppione"
+                 + (f". Se l'utente vuole cambiare quella che c'e': {json.dumps({'che': 'compila', 'righe': voci}, ensure_ascii=False)}, con lo stesso «file»" if voci else "")
+                 + ". Se e' davvero un'altra, con lo stesso nome: la stessa chiamata con «anche_doppie»: true" + (f". Le altre {altre} sono nuove: aggiungile con una chiamata a parte" if altre else ""))
+
+
+def _solo_quelle(L: _Lavoro, c_erano: _CeGia) -> None:
+    """Tutte quelle da aggiungere c'erano gia': si scrivono solo le caselle cambiate, o niente."""
+    f, t, nuove = L.f, L.t, c_erano.nuove
+    if not nuove:
+        chi = _elenco((f"«{chi[:60]}» (riga {r})" for chi, r in c_erano.lasciate or c_erano.nomi.items()), 12)
+        restano = "; ".join(f"riga {q[0]}, «{q[1]}»: {q[2][:80]}" for q in c_erano.gia[:_ELENCO])
+        raise GiaCosi(f"nel foglio c'e' gia' {chi}, e non ho aggiunto doppioni" + (f". Restano com'erano {restano}" if restano else ""))
+    righe = L.righe = sorted({r for r, _c in nuove})
+    L.come_e = lambda: [_in_parole(f, t, r, list(nuove)) for r in righe[:_ELENCO]]
+    L.prima, erano = L.come_e(), {(r, c): f.si_legge(r, c) for r, c in nuove}
+    for (r, c), k in nuove.items():
+        L.metti(r, c, k)
+    _indirizzi_nuovi(L, erano)
+    L.altro = lambda: {**(d := c_erano.racconto(t, lambda r: r, erano)), "corrette": [], "compilate": d["corrette"], "quante": len(nuove), "invece": "compila"}
+
+
+# ---- «il numero che viene dopo» (25/12/2026): lo sa il foglio. L'AI contava anche le persone da saltare, e le tessere nuove erano 46, 48, 50 e 51.
+_CON_NUMERO = re.compile(r"(\D{0,12}?)(\d{1,9})(\D.{0,12})?")
+
+
+def _serie(t: _Tabella, c: int) -> tuple[str, str, int, int, bool] | None:
+    """La numerazione di quella colonna: (che cosa c'e' prima del numero, dopo, quante cifre, l'ultimo, e' un testo). «A-045» → ("A-", "", 3, 45, True)."""
+    f, letti = t.foglio, []
+    for r in t.dati:
+        k = f.celle.get(r, {}).get(c)
+        if r > t.ultima or not k or k[2] is None:
+            continue
+        v = f.leggi_valore(k)
+        m = _CON_NUMERO.fullmatch(v.strip()) if type(v) is str else None
+        if k[3] is not None or not m and type(v) is not int:
+            return None
+        letti.append((m[1], m[3] or "", len(m[2]) if m[2][0] == "0" else 0, int(m[2]), True) if m else ("", "", 0, v, False))
+    if len(letti) < 2 or len(set(letti)) < 0.9 * len(letti):
+        return None
+    ultima = letti[-1]
+    simili = [q for q in letti if q[0] == ultima[0] and q[1] == ultima[1] and q[4] == ultima[4]]
+    return (ultima[0], ultima[1], max(q[2] for q in simili), max(q[3] for q in simili), ultima[4]) if len(simili) * 2 > len(letti) or len(simili) > 2 else None
+
+
+def _in_fila(t: _Tabella, colonne: dict[int, _Colonna], detta, tutte: list[dict[int, object]], nuove: list[dict[int, object]]) -> dict | None:
+    """Mette i numeri alle righe nuove, se l'utente li ha chiesti in fila (detta = {"nome": «tessera», "dette": [i numeri che ha detto lui]}), o se l'AI li aveva messi in fila contando anche chi c'era gia'."""
+    if not nuove or not t.testa:
+        return None
+    nomi = {c: _nudo(t.nomi.get(c, "")) for c in range(t.c1, t.c2 + 1)}
+    buone = [c for c in nomi if (nomi[c] in _PROGRESSIVI or _DI_UNO_SOLO.fullmatch(nomi[c]) or re.match(r"(?:tessera|protocollo|fattura|ricevuta|numero|n|nr|num|card|badge)\b", nomi[c])) and not re.search(r"mail|\bpec\b|iban|iva\b|fiscale", nomi[c])
+             and colonne[c].che in ("numero", "testo")]
+    detta = detta if isinstance(detta, dict) else {"nome": detta} if isinstance(detta, str) else None
+    if detta and (sue := [c for c in buone if set(_radici(str(detta.get("nome") or ""))) & set(_radici(nomi[c]))]):
+        buone = sue
+    serie = {c: s for c in buone if (s := _serie(t, c))}
+    if not serie:
+        return None
+    c = next(iter(serie))
+    pre, post, cifre, ultimo, testo = serie[c]
+
+    def numero(q: dict) -> int | None:
+        m = _CON_NUMERO.fullmatch(str(q.get(c) if q.get(c) is not None else "").strip())
+        return int(m[2]) if m else None
+    dati = [numero(q) for q in tutte]
+    if not detta and not (len(nuove) < len(tutte) and all(n is not None for n in dati) and dati == list(range(ultimo + 1, ultimo + 1 + len(dati)))):
+        return None
+    if detta and any(n in (detta.get("dette") or ()) for n in dati if n is not None):   # «a Verdolini la 60»: quello l'ha detto lui
+        return None
+    erano = [numero(q) for q in nuove]
+    for i, q in enumerate(nuove, ultimo + 1):
+        q[c] = f"{pre}{str(i).zfill(cifre)}{post}" if testo else i
+    return {"colonna": t.nomi.get(c) or lettera(c), "numeri": [str(q[c]) for q in nuove[:40]], "ultimo": f"{pre}{str(ultimo).zfill(cifre)}{post}", "cambiati": any(n is not None and n != i for i, n in enumerate(erano, ultimo + 1))}
 
 
 # «Codice», «N. fattura», «Targa», «E-mail»: ne esiste uno solo per riga
@@ -4771,6 +5156,8 @@ def fai(dati: bytes, nome: str, a: dict) -> tuple[bytes, dict]:
     if not nome.lower().endswith(TIPI):
         raise Errore("so cambiare solo i fogli .xlsx e .xlsm: un altro tipo aprilo col suo programma e salvalo come .xlsx")
     a = {**a, "che": str(a.get("che") or "").strip().lower()}
+    if nuove := a["che"] == "compila" and a.get("chi_c_e") == "lascia":   # «aggiungi quelle persone, chi c'e' gia' lascialo com'e'», e l'AI ha detto «compila»: sono righe nuove (25/12/2026)
+        a = {**a, "che": "aggiungi", "solo_vuote": None}
     che = _CHE.get(a["che"])
     if not che:
         raise Errore(f"«che» dev'essere uno di questi: {', '.join(_CHE)}")
@@ -4789,7 +5176,8 @@ def fai(dati: bytes, nome: str, a: dict) -> tuple[bytes, dict]:
     def fatto() -> tuple[bytes, dict]:
         L = _Lavoro(_Libro(dati), a)
         che(L)
-        return L.finito()
+        dopo, r = L.finito()
+        return dopo, {"invece": "aggiungi", **r} if nuove else r
     return _al_sicuro(fatto)
 
 

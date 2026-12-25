@@ -33,7 +33,7 @@ from app import conti_foglio as conti  # noqa: E402
 from app import foglio as F  # noqa: E402
 
 warnings.filterwarnings("ignore", message="Workbook contains no default style")
-INIZIO = time.time()
+INIZIO = time.process_time()   # non l'orologio: insieme girano altre prove
 esiti = []
 G = datetime.date
 OGGI = datetime.date.today()
@@ -1104,6 +1104,41 @@ t0 = time.process_time()
 x = no(foglio_di(("Codice", "Nome", "Pezzi"), *((f"A{i}", f"Articolo {i % 900}", i % 50) for i in range(6000))), righe=[{"Codice": f"A{i}", "Pezzi": 5} for i in range(5000, 5300)])
 ver("queste righe ci sono gia'" in x and len(x) < 1500 and time.process_time() - t0 < 6, "trecento righe contro seimila: svelto, e la frase resta corta", (len(x), time.process_time() - t0))
 
+# ================================================================== «quale» come lo riscrive un'AI: il numero con le parole, il nome della colonna, la riga copiata dall'elenco (25/12/2026)
+
+TENNIS = foglio_di(("Giorno", "Ora", "Campo", "Giocatore", "Telefono"), ("venerdì 8 gennaio", "18:00", 1, "Paolo Neri", "333 5550401"), ("sabato 9 gennaio", "9:00", 1, "Giulia Orsini", "333 5550402"), ("sabato 9 gennaio", "10:00", 2, "Marco Testa", "333 5550403"),
+                   ("sabato 9 gennaio", "17:00", 2, "Marco Grassi", "333 5550406"), ("lunedì 11 gennaio", "19:00", 1, "Marco Grassi", "333 5550406"))
+for quale in ("Marco Grassi riga 5", "riga 5 Marco Grassi", "riga 5: Marco Grassi", "Marco Grassi (riga 5)", "Marco Grassi, sabato, alla riga 5", "Giocatore: Marco Grassi | Ora: 17:00", "Giorno: sabato 9 gennaio, Giocatore: Marco Grassi", "sabato 9 gennaio | 17:00 | Campo: 2 | Giocatore: Marco Grassi | Telefono: 333 5550406",
+              "- riga 5: Giorno: sabato 9 gennaio | Ora: 17:00 | Campo: 2 | Giocatore: Marco Grassi | Telefono: 333 5550406", "sabato 9 gennaio 17:00 Marco Grassi", "Marco Grassi sabato 9 gennaio", "Ora: 17:00", "ora = 17:00", "sabato 9 gennaio | 17:00 | 2 | Marco Grassi | 333 5550406", "row 5, Marco Grassi",
+              "riga n. 5 | Marco Grassi", "Marco Grassi 17:00", ["Giocatore: Marco Grassi | Giorno: sabato 9 gennaio"]):
+    try:
+        _n, r, w, _v = fai(TENNIS, "togli", quale=quale)
+        ver(r["righe"] == [5] and w.active.max_row == 5, f"«{quale}» e' la riga 5", r["righe"])
+    except F.Errore as exc:
+        ver(False, f"«{quale}» e' la riga 5", exc)
+_n, r, _w, _v = fai(TENNIS, "togli", quale="Giocatore: Marco Grassi", tutte=True)
+ver(r["righe"] == [5, 6], "«Giocatore: Marco Grassi», tutte: le sue due", r["righe"])
+x = no(TENNIS, "togli", quale="Giocatore: Marco Grassi")
+ver("in 2 righe" in x and "riga 5" in x and "riga 6" in x, "senza «tutte» si dice quali sono", x)
+x = no(TENNIS, "togli", quale="Marco Grassi riga 4")
+ver("la riga 4 non dice «Marco Grassi»" in x and "Marco Testa" in x and "nelle righe 5, 6" in x, "il numero e il nome non vanno d'accordo: si dice, e non si tocca niente", x)
+x = no(TENNIS, "togli", quale="riga 4, Paolo Neri")
+ver("alla riga 2" in x and "«riga 2»" in x, "con la riga giusta, se e' una", x)
+x = no(TENNIS, "togli", quale="Giocatore: Bice Mori")
+ver("nessuna riga dice" in x, "chi non c'e' non c'e'", x)
+x = no(TENNIS, "togli", quale="Ora: 5:00 | Giocatore: Marco Grassi")
+ver("nessuna riga dice" in x, "un'altra ora non e' la sua", x)
+_n, r, w, _v = fai(TENNIS, "scrivi", quale="Giocatore: Marco Grassi | Ora: 19:00", colonna="Campo", valore=2)
+ver(w.active["C6"].value == 2 and w.active["C5"].value == 2 and r["righe"] == [6], "vale anche per scrivere", r)
+_n, r, w, _v = fai(TENNIS, "compila", righe=[{"quale": "Marco Grassi riga 6", "Campo": 2}, {"quale": "Giocatore: Paolo Neri | Ora: 18:00", "Campo": 2}])
+ver(w.active["C6"].value == 2 and w.active["C2"].value == 2, "e per riempire", r)
+VERE = foglio_di(("Quando", "Ora", "Chi", "Quota"), (datetime.date(2027, 1, 8), datetime.time(18, 0), "Paolo Neri", 12.5), (datetime.date(2027, 1, 9), datetime.time(17, 0), "Marco Grassi", 22), (datetime.date(2027, 1, 11), datetime.time(17, 30), "Marco Grassi", 22),
+                 poi=lambda s: [setattr(s[f"{c}{r}"], "number_format", q) for r in (2, 3, 4) for c, q in (("A", "DD/MM/YYYY"), ("B", "HH:MM"), ("D", '#,##0.00\\ "€"'))])
+for quale in ("Marco Grassi 17:00", "Ora: 17:00", "Quando: 09/01/2027 | Ora: 17:00 | Chi: Marco Grassi | Quota: 22,00 €", "09/01/2027 | Marco Grassi", "Chi: Marco Grassi, Quando: 9 gennaio 2027"):
+    ver(not (x := no(VERE, "togli", quale=quale)) and fai(VERE, "togli", quale=quale)[1]["righe"] == [3], f"con date e ore vere: «{quale}»", x)
+STRANI = foglio_di(("Cosa", "Note"), ("Maglia riga 3", "blu"), ("Gonna", "a righe"), ("Sciarpa", "riga 2: finita"), ("Nota: 3", "x: y"))
+ver(fai(STRANI, "togli", quale="Maglia riga 3")[1]["righe"] == [2] and fai(STRANI, "togli", quale="Nota: 3")[1]["righe"] == [5], "se il foglio dice proprio quelle parole, valgono come parole")
+
 # ================================================================== un foglio grande
 
 GRANDE = a_mano("".join([f'<worksheet xmlns="{CASA}"><sheetData><row r="1">', "".join(f'<c r="{conti.lettera(c)}1" t="s"><v>{c - 1}</v></c>' for c in range(1, 16)), "</row>",
@@ -1117,6 +1152,6 @@ for a in ({"che": "aggiungi", "righe": [{"Data": "25/12/2026", "Chi": "Verdolini
     ver([k[0] for k in r["conti"]] == [["C20003"], ["D20002"]][a["che"] == "scrivi"] and r["da_rifare"] == 0, f"ventimila righe e quindici colonne: {a['che']}", (r["conti"], r["da_rifare"]))
 ver(max(quanto_ci_mette.values()) < 8, "in pochi secondi", quanto_ci_mette)
 
-ver(time.time() - INIZIO < 40, "tutta la prova in meno di quaranta secondi", f"{time.time() - INIZIO:.1f} s")
+ver(time.process_time() - INIZIO < 40, "tutta la prova in meno di quaranta secondi di processore", f"{time.process_time() - INIZIO:.1f} s")
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)
