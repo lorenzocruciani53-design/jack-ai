@@ -10,7 +10,7 @@ os.environ.update(DATI_LOCALI="0", DATI_LOCALI_DIR=tempfile.mkdtemp(prefix="team
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RADICE), str(RADICE / "scripts")]
 import banco_team as B
-from app import config, dieta, preferenze, push, team, team_accanto as A, team_catalogo, team_jack as J, team_schede as TS, users, verita
+from app import config, dieta, preferenze, push, team, team_accanto as A, team_catalogo, team_fatture as F, team_jack as J, team_schede as TS, users, verita
 
 assert not config.SUPABASE_URL
 conti = {"ok": 0, "fail": 0}
@@ -40,6 +40,10 @@ def azienda(sid):
             r = J.esegui("team_schede", {"azione": "aggiungi", "modulo": m, "scheda": s, "valori": v}, capo)
             if not r.startswith("Aggiunta."):
                 ver(False, f"{sid}: aggiunge a {m}.{s}", r)
+    if "fatture" in t["moduli"]:
+        for nome, prezzo in (("Condominio Olmi", 4200), ("Studio Tigli", 900)):
+            f = F.crea(capo, "fattura", {"cliente_id": next(c["id"] for c in TS.scelte_rif(capo, "clienti.clienti") if c["nome"] == nome), "righe": [{"descrizione": "lavoro", "quantita": 1, "prezzo": prezzo, "iva": 22}]})
+            F.emetti(capo, f["id"])
     return capo
 
 
@@ -71,6 +75,77 @@ ver(not mestiere, "le domande di mestiere restano libere di cercare", mestiere)
 for d in ("Ciao, come stai?", "Quanto costa un volo per Parigi?", "Che tempo fa domani a Pisa?", "Scrivimi una poesia sul mare", "Chi ha vinto ieri?", "Quanti chilometri ci sono da Roma a Bari?", "Quanto costa una casa al mare?", "Che temperatura fa sulla Luna?", None, "", "x" * 9000):
     ver(not A.guarda(d, capi[scelti[0]]).suo, f"non c'entra col Team: {str(d)[:30]}")
 ver(not A.guarda("Chi mi deve pagare?", "nessuno").suo, "chi non è in un Team non cambia niente")
+
+# --- come le scrive chi lavora: abbreviate, senza punto interrogativo, di seguito alla domanda di prima.
+# Settore, domanda, quella di prima, e' del Team, chiede di scrivere (None: non importa), cosa ci deve essere nella nota.
+PARLATE = [ # settore, domanda, prima, suo, scrive, deve esserci
+("caldaie","ki mi deve ancora dei soldi","",1,0,"olmi"),
+("caldaie","quando devo andare dalla bianchini x i filtri","",1,0,"cambio filtri"),
+("caldaie","e lo studio tigli?","Il Condominio Olmi mi ha pagato?",1,0,"1098"),
+("caldaie","e alla bianchini?","Che caldaia ha il condominio Olmi?",1,0,"boreale"),
+("caldaie","matricola caldaia olmi","",1,0,"mx4471"),
+("caldaie","segnami che ho fatto 2 ore dal verdolini x la perdita","",1,1,"verdolini"),
+("caldaie","mi segni un intervento da olmi, sostituita valvola, 1 ora","",1,1,"olmi"),
+("caldaie","fammi il preventivo x olmi: 1 caldaia nuova 1800 euro","",1,1,"olmi"),
+("caldaie","quanti soldi devo ancora prendere","",1,0,"6222"),
+("caldaie","sollecita olmi","",1,None,"5124"),
+("caldaie","scrivi un messaggio a olmi per ricordargli la fattura","",1,0,"5124"),
+("bar","che scadenze abbiamo","",1,0,"in scadenza"),
+("caldaie","dammi il numero del verdolini","",1,0,"06 5550202"),
+("bar","cosa devo ricomprare","",1,0,"scorta"),
+("bar","abbiamo finito il latte, segnalo","",1,1,"latte"),
+("bar","chi c'e di turno domani","",1,0,""),
+("bar","chi lavora sabato mattina?","",1,0,""),
+("bar","quanto latte ho?","",1,0,"latte"),
+("ristoranti","quanti siamo sabato sera?","",1,0,"coperti"),
+("ristoranti","disdici la prenotazione di ferretti","",1,1,"ferretti"),
+("ristoranti","togli dal menu la carbonara","",1,1,"carbonara"),
+("ristoranti","cosa posso dare a un celiaco","",1,0,"glutine"),
+("ristoranti","il frigo oggi segnava 4 gradi, segnalo","",1,1,"haccp"),
+("officine","a che punto e la golf","",1,0,"golf"),
+("officine","la golf e pronta","",1,1,"golf"),
+("officine","quando scade la revisione della golf?","",1,0,"revisione"),
+("edilizia","come siamo messi col cantiere di via roma","",1,0,"via roma"),
+("edilizia","oggi in via roma eravamo in 4, fatto il massetto","",1,1,"via roma"),
+("palestre","chi non ha pagato","",1,0,""),
+("palestre","iscrivi anche mario rossi al corso base","",1,1,"corso base"),
+("immobiliari","che case ho sotto i 200mila","",1,0,"prezzo"),
+("avvocati","che scadenze ho questa settimana","",1,0,""),
+("ferramenta","quanto lo faccio pagare il tassello da 8","",1,0,"tassello"),
+("ferramenta","aumenta del 5% i tasselli","",1,1,"tassello"),
+("caldaie","come va l'azienda?","",1,0,""),
+("caldaie","fammi il punto della settimana","",1,0,""),
+("caldaie","cosa devo fare oggi?","",1,0,""),
+("caldaie","sì","Vuoi che aggiunga il cliente?",0,None,""),
+("caldaie","grazie mille","",0,0,""),
+("caldaie","fammi un'immagine di un gatto","",0,None,""),
+("caldaie","scrivi una mail al comune per le buche","",0,None,""),
+("caldaie","quanto costa una caldaia a condensazione?","",0,0,""),
+("caldaie","come si pulisce il filtro del condizionatore?","",0,0,""),
+("bar","ricetta del tiramisu","",0,0,""),
+("bar","che film danno domani al cinema?","",0,0,""),
+("bar","a che ora chiude la farmacia oggi?","",0,0,""),
+("ristoranti","prenotami un volo per Londra","",0,None,""),
+("ristoranti","consigliami un ristorante a Napoli per sabato","",0,0,""),
+("officine","quanto costa una Golf nuova?","",0,0,""),
+("officine","ricordami di chiamare mia madre domani alle 9","",0,None,""),
+("avvocati","entro quando si paga l'IMU?","",0,0,""),
+("edilizia","che ore sono a Tokyo?","",0,0,""),
+("palestre","quante calorie ha una mela?","",0,0,""),
+("caldaie","chi ha scritto i promessi sposi?","",0,0,""),
+("caldaie","metti la sveglia alle 7","",0,None,""),
+("bar","metti una canzone di Vasco","",0,None,""),
+("bar","apri YouTube","",0,None,""),
+("edilizia","cambia lo sfondo del mio PC","",0,None,""),
+]
+male = []
+for sid, q, prima, suo, scrive, deve in PARLATE:
+    capi.setdefault(sid, None)
+    capi[sid] = capi[sid] or azienda(sid)
+    g = A.guarda(q, capi[sid], prima=prima)
+    if g.suo != bool(suo) or suo and (scrive is not None and g.scrive != bool(scrive) or deve not in A.piatto(g.testo)):
+        male.append((sid, q, g.suo, g.scrive))
+ver(not male, f"{len(PARLATE)} domande scritte come capita", male)
 
 # --- i conti fatti dal programma
 b = azienda("bar") if "bar" not in capi else capi["bar"]
@@ -128,6 +203,10 @@ for frase in ("Non ho aggiunto il cliente.", "Se vuoi, dopo che ho aggiunto il c
     ver(not A.dice_scritto(frase), "non è una bugia: " + frase)
 ver(verita._azione_inventata(dict(stato), "Ho aggiunto il cliente Trattoria Ginepro.") == A.SCRIVILO, "rimandato a farlo davvero")
 ver(verita._togli_azioni_finte(dict(stato), "Ho aggiunto il cliente Trattoria Ginepro.") == A.NON_SCRITTO, "e se insiste, la verità")
+
+fatto = {"nel_team": A.guarda("Sposta l'appuntamento di domani di Maria Bianchini alle 11", b), "scritto_team": True, "chiesto": "Sposta l'appuntamento di domani di Maria Bianchini alle 11"}
+ver(verita._togli_azioni_finte(dict(fatto), "Ho spostato l'appuntamento alle 11.") == "Ho spostato l'appuntamento alle 11.", "se è scritto davvero, non diventa «non ho cambiato niente»")
+ver(not verita._era_nel_team({**fatto, "chiesto": "Sposta l'appuntamento alle 11 e mandale una mail"}), "ma se c'è anche una mail da mandare, si controlla")
 
 # --- gli strumenti che riceve
 tutti = [*J.STRUMENTI, *({"type": "function", "function": {"name": f"finto_{i}", "description": "x"}} for i in range(30))]

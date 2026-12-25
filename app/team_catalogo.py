@@ -69,6 +69,23 @@ MODULI: dict[str, dict] = {
             {"id": "categoria", "nome": "Categoria", "tipo": "testo"}, _NOTE]}},
         "esempi": ["Quanto abbiamo speso di carburante quest'anno?", "Quanti soldi devono entrare questo mese?"],
     },
+    "da_pagare": {
+        "nome": "Da pagare", "dipendenti": "niente",
+        "descrizione": "Multe, tasse, bollette e rate: quanto, entro quando, e l'avviso prima che scada.",
+        "schede": {"voci": {"nome": "Da pagare", "titolo": "cosa", "campi": [
+            {"id": "cosa", "nome": "Cosa", "tipo": "testo", "obbligatorio": True},
+            {"id": "tipo", "nome": "Tipo", "tipo": "scelta", "opzioni": ["Multa", "Tassa", "Bolletta", "Fornitore", "Rata", "Altro"]},
+            {"id": "importo", "nome": "Importo", "tipo": "euro"},
+            {"id": "scadenza", "nome": "Da pagare entro", "tipo": "data"},
+            {"id": "importo_ridotto", "nome": "Importo con lo sconto", "tipo": "euro"},
+            {"id": "sconto_entro", "nome": "Sconto fino al", "tipo": "data"},
+            {"id": "a_chi", "nome": "A chi", "tipo": "testo"},
+            {"id": "codice", "nome": "Codice avviso o IBAN", "tipo": "testo"},
+            {"id": "pagato", "nome": "Pagato", "tipo": "spunta"}, _FOTO, _NOTE]}},
+        "scadenze": [{"scheda": "voci", "campo": "scadenza", "preavviso": 7, "testo": "Da pagare", "salta_se": "pagato"},
+                     {"scheda": "voci", "campo": "sconto_entro", "preavviso": 5, "testo": "Finisce lo sconto", "salta_se": "pagato", "solo_prima": True}],
+        "esempi": ["È arrivata una multa di 87 euro", "Cosa abbiamo da pagare questo mese?"],
+    },
     "code": {
         "nome": "Jack Code", "speciale": "code", "dipendenti": "usa",
         "descrizione": "Programmazione: scrive, corregge e prova codice, anche sul tuo computer.",

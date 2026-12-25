@@ -67,6 +67,7 @@
   // Un disegno per ogni modulo, cosi' nel menu si trovano a colpo d'occhio (prima avevano tutti lo stesso).
   const DISEGNI_MODULI = {
     clienti: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-3.8 4-5.5 7.5-5.5s6.5 1.7 7.5 5.5"/>',
+    da_pagare: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h4"/>',
     conti: '<path d="M4 4v16h16"/><path d="M7.5 14.5l3.5-4 3 2.5 5-6"/>',
     code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/>',
     impianti: '<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/>',
@@ -226,7 +227,16 @@
         m.livello === "usa" ? h("span", { class: "tm-etichetta", testo: "Lo usi" }) : null));
     }
     const daFare = h("div");
-    sezioni.push(daFare, h("section", { class: "tm-sezione" }, h("h2", { testo: "I vostri moduli" }), griglia));
+    // I consigli sull'attività: solo per chi ne è il padrone
+    const padrone = team.io.ruolo === "socio" || team.io.ruolo === "titolare";
+    const consigli = padrone && team.attivo ? h("section", { class: "tm-sezione" }, h("h2", { testo: "Consigli per la tua attività" }),
+      h("ul", { class: "tm-esempi" }, [
+        "Come va l'attività e dove posso guadagnare di più?",
+        "Cosa manca ai concorrenti della mia zona?",
+        "Vorrei comprare un furgone da 20.000 euro in 48 rate: me lo posso permettere?",
+        "È arrivata una multa di 87 euro",
+      ].map((e) => h("li", {}, h("a", { href: "/chat?testo=" + encodeURIComponent(e), testo: e }))))) : null;
+    sezioni.push(daFare, consigli, h("section", { class: "tm-sezione" }, h("h2", { testo: "I vostri moduli" }), griglia));
     JackTeam.scadenzeOggi?.(daFare);
     metti(`Ciao, ${(team.membri.find((x) => x.io) || {}).nome || ""}`.trim(), ...sezioni);
   };

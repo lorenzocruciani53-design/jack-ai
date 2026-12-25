@@ -13,7 +13,7 @@ import re
 import unicodedata
 from datetime import date
 
-from . import team, team_accanto, team_catalogo, team_chat, team_fatture, team_schede
+from . import team, team_accanto, team_catalogo, team_chat, team_consigli, team_fatture, team_schede
 
 STRUMENTI = [
     {"type": "function", "function": {
@@ -348,6 +348,8 @@ def esegui(nome: str, a: dict, username: str) -> str:
             schede = list(team_catalogo.MODULI.get(modulo, {}).get("schede", {}))
             scheda = str(a.get("scheda") or (schede[0] if schede else ""))
             azione = a.get("azione") or "cerca"
+            if azione == "aggiungi" and modulo in ("conti", "da_pagare") and modulo not in t["moduli"] and team_consigli.puo(t, username):
+                t = team.cambia_moduli(username, [modulo])   # una multa o una spesa da segnare: il padrone non deve andare ad accendere un modulo
             valori = a.get("valori") if isinstance(a.get("valori"), dict) else {}
             if azione == "cerca":
                 return _cerca(username, modulo, scheda, str(a.get("testo") or ""))

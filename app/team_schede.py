@@ -428,13 +428,15 @@ def scadenze(t: dict, oggi: date | None = None, giorni: int = 0, username: str |
             for r in _leggi(t["id"], modulo, regola["scheda"])["righe"]:
                 if username and liv != "gestisce" and not _sua(r, modulo, username):
                     continue
+                if regola.get("salta_se") and r["valori"].get(regola["salta_se"]):
+                    continue
                 valore = str(r["valori"].get(regola["campo"]) or "")[:10]
                 try:
                     giorno = date.fromisoformat(valore)
                 except ValueError:
                     continue
                 mancano = (giorno - oggi).days
-                if -30 <= mancano <= max(regola.get("preavviso", 0), giorni):
+                if (0 if regola.get("solo_prima") else -30) <= mancano <= max(regola.get("preavviso", 0), giorni):
                     chi = next((r["valori"].get(c["id"]) for c in definizione(modulo, regola["scheda"])["campi"]
                                 if c["tipo"] == "persona" and r["valori"].get(c["id"])), "")
                     uscita.append({"modulo": modulo, "scheda": regola["scheda"], "riga": r["id"],

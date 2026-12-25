@@ -2894,6 +2894,12 @@ def _con_le_bozze(stato: dict, content: str) -> str:
     return chiesto or " "
 
 
+async def _le_prime_righe(cerca: da_cercare.Ricerca, prefs: dict, quante: int = 3500) -> str:
+    """Una ricerca corta: accanto ai conti dell'azienda, le AI che possono leggerli (_RISERVATO) non reggono pagine intere."""
+    testo = await _parti_a_cercare(cerca, prefs) or ""
+    return testo if len(testo) <= quante else testo[:quante].rsplit("\n", 1)[0]
+
+
 async def _metti_la_ricerca(stato: dict, cerca: da_cercare.Ricerca, compito: asyncio.Task) -> bool:
     """I risultati davanti all'AI, come quelli di ricerca_web. Falso se in tempo non si e' trovato niente: si va avanti
     come se non si fosse cercato, e l'AI puo' farlo da se'."""
@@ -3008,7 +3014,7 @@ async def chat_completion(
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or da_cercare.lo_chiede_lui(chiesto))):
         sua_prima = next((m["content"] for m in reversed(history) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
         nel_team = await asyncio.to_thread(team_accanto.guarda, chiesto, username, None, sua_prima)
-        azienda = (azienda[0] or nel_team.suo, azienda[1] | nel_team.nomi)
+        azienda = ((azienda[0] or nel_team.suo) and not nel_team.cerca, azienda[1] | nel_team.nomi)
         if nel_team.testo:   # dati del Team: solo a chi non addestra coi testi, come promette la privacy. Vale gia' dalla prima chiamata, non solo dopo uno strumento
             _RISERVATO.set(True)
     puo_cercare = puo_cercare and not any(azienda)
@@ -3040,6 +3046,8 @@ async def chat_completion(
         certi += _verita_accanto(sul_fatto, usate_prima)
     # «Cosa mi ha scritto Marco?»: sul web non c'e', e non ci va nemmeno se lo chiede l'AI (_esegui_chiamata). Si dice dove si guarda.
     certi += nel_team.testo
+    # Le idee per l'attivita': concorrenti e lamentele dei loro clienti si cercano adesso. Le ricerche le scrive il programma, col solo mestiere e il comune.
+    sul_mercato = [(r := da_cercare.Ricerca(q, False, False), asyncio.create_task(_le_prime_righe(r, prefs))) for q in nel_team.cerca[:2]] if prefs["ricerca_web"] and not vocale else []
     if nel_team.testo:
         _evento("stato", "Guardo le schede del Team")
     privata = da_cercare.privata(chiesto, history) and not nel_team.suo
@@ -3480,7 +3488,7 @@ async def chat_completion(
         if (campo == campi.CHIACCHIERA or sicuro < 2 and not sicure) and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
             stampo = vicinanza.FORMA_RACCONTO
         if nel_team.testo:
-            stampo = team_accanto.FORMA
+            stampo = team_accanto.FORMA_CONSIGLIO if nel_team.consiglio else team_accanto.FORMA
         if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
         if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
@@ -3538,6 +3546,8 @@ async def chat_completion(
             _metti_accanto(stato, dal_manuale + tempo.scadenze(chiesto, dal_manuale, adesso_da_lui))
     if ricerca:
         await _metti_la_ricerca(stato, cerca, ricerca)
+    for q, trovato in sul_mercato:
+        await _metti_la_ricerca(stato, q, trovato)
 
     try:
         data = await _chiama_con_riserve(messages, model, tools=tools)

@@ -1533,7 +1533,15 @@ def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
 
 def _scritto_nel_team(stato: dict) -> bool:
     """In questa richiesta uno strumento ha scritto davvero nel Team, o ha fatto un'altra cosa vera (un promemoria, un file)."""
-    return bool(_azioni_fatte(stato))
+    return bool(stato.get("scritto_team") or _azioni_fatte(stato))
+
+
+def _era_nel_team(stato: dict) -> bool:
+    """Ha chiesto solo di scrivere nelle schede del Team, ed e' stato scritto: «ho spostato l'appuntamento» e' vero anche senza il
+    calendario. Il 25/12/2026 la riga era cambiata e la risposta diventava «Non ho cambiato niente». Se c'e' anche altro da fare
+    (mandare, pagare, chiamare) valgono i controlli di sempre."""
+    return bool(stato.get("scritto_team") and (t := stato.get("nel_team")) and t.scrive and not team_accanto.ANCHE_ALTRO.search(
+        team_accanto.piatto(stato.get("chiesto") or stato.get("user_message"))))
 
 
 def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
@@ -1542,9 +1550,11 @@ def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     nella prima risposta)."""
     if stato.get("modo") == "piano" or (stato.get("spinta_fatto") and not di_nuovo):
         return ""
-    if (nel_team := stato.get("nel_team")) and nel_team.scrive and team_accanto.dice_scritto(testo) and not _scritto_nel_team(stato):
+    if (nel_team := stato.get("nel_team")) and nel_team.scrive and not _scritto_nel_team(stato) and (team_accanto.dice_scritto(testo) or team_accanto.lascia_li(testo)):
         stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
         return team_accanto.SCRIVILO
+    if _era_nel_team(stato):
+        return ""
     frase = _frase_a_vuoto(stato, testo) or _sospetta(stato, testo)
     if not frase:
         if di_nuovo or stato.get("vocale"):
@@ -1580,8 +1590,12 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     solo la verita'). Le altre frasi, anche quelle sulle azioni vere, restano."""
     if not isinstance(testo, str) or stato.get("modo") == "piano":
         return testo
+    if stato.get("nel_team") and stato["nel_team"].suo:
+        testo = team_accanto.senza_codici(testo)
     if (nel_team := stato.get("nel_team")) and nel_team.scrive and team_accanto.dice_scritto(testo) and not _scritto_nel_team(stato):
         return team_accanto.NON_SCRITTO
+    if _era_nel_team(stato):
+        return testo
     if not _frase_a_vuoto(stato, testo):
         if not (frase := _sospetta(stato, testo)):
             vera = _la_verita(stato, "pagamento") if _tace(stato, testo) else _taciuta(stato, testo) or (_NOTA_ONESTA if _di_suo(_gesti_mai_fatti, stato, testo) else "")

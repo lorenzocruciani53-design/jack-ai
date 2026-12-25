@@ -16,7 +16,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
-from . import team, team_catalogo, team_fatture, team_schede
+from . import team, team_catalogo, team_consigli, team_fatture, team_schede
 
 INIZIO = "[Nota dell'app, dal Team"
 _MASSIMO = 6500       # caratteri in tutto
@@ -41,7 +41,7 @@ _MODULI = {m: re.compile(r) for m, r in {
     "cantieri": r"\bcantier|\blavori aperti\b|\bponteggi",
     "sal": r"\bsal\b|avanzament",
     "computo": r"\bcomputo\b",
-    "magazzino": r"magazzin|\bce l'ho\b|\bce l'abbiamo\b|\bscort[ae]\b|sta(?:nno)? finendo|\bgiacenz|\bscaffal|\barticol|\bpezz[oi]\b|\bfinit[oaie]\b|\besaurit",
+    "magazzino": r"magazzin|\bce l'ho\b|\bce l'abbiamo\b|\bscort[ae]\b|sta(?:nno)? finendo|\bgiacenz|\bscaffal|\barticol|\bpezz[oi]\b|\bfinit[oaie]\b|\besaurit|ricompra|riordina|\bda (?:ri)?(?:comprare|ordinare)\b",
     "listino": r"\blistin|\bprezz[oi]\b|\bcosta\b|\bcostano\b|\bguadagn|\bricaric|\bmargin",
     "ordini_fornitori": r"\bfornitor|\bordin[ei]\b|\barrivat|\barrivar",
     "garanzie": r"\bgaranzi|\bres[oi]\b",
@@ -51,7 +51,7 @@ _MODULI = {m: re.compile(r) for m, r in {
     "veicoli": r"\bveicol|\btarg|\brevision|\btagliand|\bauto\b|\bmacchin[ae]\b|\bkm\b|chilometr|\bfurgon",
     "lavori_officina": r"\blavor[oi]\b|\bin officina\b|\bpront[aeio]\b|\bauto\b|\bmacchin[ae]\b|\briparazion|\bconsegn",
     "agenda": r"appuntament|\bagenda\b|\bimpegn|\bincontr",
-    "prenotazioni": r"prenota|\bcopert|\btavol|\bcamer[ae]\b|disdett|\bospit",
+    "prenotazioni": r"prenota|\bquanti siamo\b|\bcopert|\btavol|\bcamer[ae]\b|disdett|\bospit",
     "menu": r"\bmenu\b|\bpiatt[oi]\b|allerg|celiac|\bglutine\b|\blattosio\b|intolleran|\bantipast|\bdolci\b|\bvegan|\bvegetarian",
     "food_cost": r"\bcosta\b|\bcosto\b|\bguadagn|\bmargin|\bricett|food cost",
     "haccp": r"haccp|\bfrigo|congelator|temperatur|\bgradi\b|\bdisinfesta|\bsanifica",
@@ -73,13 +73,19 @@ _MODULI = {m: re.compile(r) for m, r in {
 }.items()}
 # Chiede dei suoi dati, o di scriverli: «abbiamo», «devo», «i nostri», «segnalo», «domani», «Quali… scadono».
 _SUE = re.compile(r"\b(?:ho|abbiamo|devo|dobbiamo|mi|ci|mio|mia|miei|mie|nostr[oaie]|nostro|avevo|avevamo|faccio|facciamo|resta(?:no)?|rimane|rimangono|manca(?:no)?)\b|\bchi\b|\bqual[ei]\b|"
-                  r"\bquant[oaie]\b|\ba che punto\b|\bancora\b|sta(?:nno)? finendo|magazzino|\brecension|\bche (?:ordin|lavor|appuntament|consegn|auto|misur|impiant|numero ha|manutenzion|certificat)|\boggi\b|\bdomani\b|\bdopodomani\b|\bieri\b|\bquest[aoei]\b|\bprossim[aoei]\b|\b(?:luned|marted|mercoled|gioved|venerd)i\b|\bsabato\b|\bdomenica\b")
-_ORDINE = re.compile(r"\b(?:aggiungi|segna|registra|metti|crea|apri|chiudi|annulla|sposta|cambia|modifica|aggiorna|iscrivi|prenota|prepara|aumenta|abbassa|alza|diminuisci|togli|cancella|elimina|scrivi|emetti|inserisci|carica|"
+                  r"\bquant[oaie]\b|\ba che punto\b|\bancora\b|\bquando\b|\bsiamo messi\b|\bpo(?:sso|ssiamo) dare\b|sta(?:nno)? finendo|magazzino|\brecension|\bche (?:ordin|lavor|appuntament|consegn|auto|misur|impiant|numero ha|manutenzion|certificat)|\boggi\b|\bdomani\b|\bdopodomani\b|\bieri\b|\bquest[aoei]\b|\bprossim[aoei]\b|\b(?:luned|marted|mercoled|gioved|venerd)i\b|\bsabato\b|\bdomenica\b")
+_ORDINE = re.compile(r"\b(?:disdici|(?:mi|ci) (?:segni|aggiungi|registri|metti|prepari|crei|sposti|aggiorni)|aggiungi|segna|registra|metti|crea|apri|chiudi|annulla|sposta|cambia|modifica|aggiorna|iscrivi|prenota|prepara|aumenta|abbassa|alza|diminuisci|togli|cancella|elimina|scrivi|emetti|inserisci|carica|"
                      r"scarica|rinnova|conferma|manda|fai|fa'|fammi)(?:mi|lo|la|li|le|ne|gli|melo|mela|meli|mele|gliel[oa])?\b|\b(?:puoi|potresti|riesci a|vorrei|devi) (?:\w+ )?(?:aggiunger|segnar|registrar|metter|crear|aprir|chiuder|"
                      r"annullar|spostar|cambiar|modificar|aggiornar|iscriver|prenotar|aumentar|abbassar|toglier|cancellar|eliminar|inserir|preparar|far)\w*")
 # Una cosa successa, da segnare: «e' arrivato l'ordine», «ho venduto 5 pezzi», «oggi al cantiere: posato il manto». Con «?» e' una domanda.
-_SUCCESSO = re.compile(r"\b(?:ho|abbiamo) (?:\w+ )?(?:vendut|comprat|usat|ricevut|consegnat|finit)\w*|\bha (?:pagat|disdett|confermat|chius)\w*|^(?:fatt[oa]|nuov[oa])\b|\b(?:oggi|ieri|stamattina)\b[^?]*:|"
-                       r"\b(?:e|sono) (?:\w+ ){0,3}?(?:arrivat|pront|chius|risolt|vint|pers|fatt|apert|consegnat|finit|terminat|annullat)[oaie]\b|\badesso ha\b")
+_SUCCESSO = re.compile(r"\b(?:ho|abbiamo) (?:\w+ )?(?:vendut|comprat|usat|spes|incassat|pagat|ricevut|consegnat|finit)\w*|\bha (?:pagat|disdett|confermat|chius)\w*|^(?:fatt[oa]|nuov[oa])\b|\b(?:oggi|ieri|stamattina)\b[^?]*:|"
+                       r"\b(?:e|sono) (?:\w+ ){0,3}?(?:arrivat|pront|chius|risolt|vint|pers|fatt|apert|consegnat|finit|terminat|annullat)[oaie]\b|\badesso ha\b|\boggi\b.*\b(?:eravamo|fatto|posat|montat|finit)\w*")
+_DOMANDA = re.compile(r"^(?:e |ma |jack,? )?(?:chi|ki|che|cosa|quant[oaie]|qual[ei]?|quando|come|dove|a che|perche)\b")
+# Cose di fuori che usano le stesse parole: il volo non si prenota nelle schede.
+_DI_FUORI = re.compile(r"\bvol[oi]\b|\btren[oi]\b|\baere[oi]\b|\btraghett|\bconsigliami un\b|\bquanto (?:costa|viene) (?:un|una|il|la|lo)?\b.*\bnuov[oa]\b")
+# «Come va l'azienda?», «cosa devo fare oggi?»: uno sguardo a tutto quello che ha una data, ai soldi e alle scorte.
+_INSIEME = re.compile(r"\bcome (?:va|vanno|sta andando) (?:l'azienda|la ditta|il negozio|il lavoro|il locale|gli affari|le cose (?:in|al|nel))|\bil punto\b.*\b(?:settimana|giornata|situazione|mese|azienda|oggi)|\bcosa (?:devo|dobbiamo|c'e da) fare (?:oggi|domani|questa settimana)|"
+                      r"\bche scadenze\b|\bcosa scade\b|\b(?:le|nostre|mie|prossime) scadenze\b|\briassunto (?:della settimana|della giornata|dell'azienda)|\bcome siamo messi\s*(?:\?|$)")
 _TESTO_DA_FARE = re.compile(r"\b(?:prepara|scrivi|fai|fammi|rispondi)\w*\b.{0,30}\b(?:contratt|lettera|recension|messaggi|post|testo|mail|modell)")
 # «Che differenza c'e'», «ogni quanto si cambiano in genere»: vuole sapere una cosa del mestiere, non che cosa c'e' nelle schede.
 _SAPERE = re.compile(r"che differenza|differenza (?:c'e|tra|fra)|\bcos'e\b|\bche cos'e\b|\bcosa (?:vuol dire|significa)|\bche vuol dire|\bin genere\b|\bdi solito\b|\bper legge\b|\bobbligator|\bse (?:installo|compro|rifaccio|voglio|un|una|il|la|lo)\b|"
@@ -88,7 +94,7 @@ _SAPERE = re.compile(r"che differenza|differenza (?:c'e|tra|fra)|\bcos'e\b|\bche
 _DI_TUTTI = re.compile(r"\bcosta(?:no)?\b|\bprezz\w+|\bcosto\b|\bauto\b|\bmacchin\w+|\bkm\b|chilometr\w+|\bcas[ae]\b|\bore\b|\bposti\b|\bcors[oi]\b|\bpezz\w+|\bincontr\w+|\bpiatt[oi]\b|\bdolci\b|\bindirizzo\b|telefon\w+|\bsocial\b|\bpost\b|"
                        r"\blavora(?:no)?\b|temperatur\w+|\bgradi\b|\bpront[oaie]\b|\bcamer[ae]\b|\btavol\w+|\bspes[aeo]\b|\bcassa\b|\bsoldi\b|\blavor[oi]\b|\bguadagn\w+|\bmargin\w+|\bricett\w+|\bvisit[ae]\b|\bvint[ae]\b|\bpers[ae]\b|\bgir[oi]\b|"
                        r"\bpermess\w+|\bcaldai\w+|\bappartament\w+|\baffitt\w+|\bprodu\w+|\bpremi[o]?\b|\bcampo\b|\bmodell[oi]\b|\bcontratt\w+|\bres[oi]\b|\be-?mail\b|\bchiamar\w+|\bpaga(?:re)?\b|\bordin[ei]\b(?=.{0,20}\balfabetic)")
-_NOSTRO = re.compile(r"\bsu qual[ei]\b|\babbiamo\b|\bnostr|\bdobbiamo\b|\b(?:in|nel) (?:officina|negozio|laboratorio|magazzino|ditta|azienda)\b|\bpagato\b|\bdomani\b.*\?|\boggi\b.*\?|\bsoldi\b")
+_NOSTRO = re.compile(r"\bchi lavora\b|\bche (?:\w+ ){1,2}ho\b|\bsu qual[ei]\b|\babbiamo\b|\bnostr|\bdobbiamo\b|\b(?:in|nel) (?:officina|negozio|laboratorio|magazzino|ditta|azienda)\b|\bpagato\b|\bdomani\b.*\?|\boggi\b.*\?|\bsoldi\b")
 _COMUNI = frozenset((
     "condominio studio officina ristorante pizzeria trattoria albergo hotel negozio farmacia scuola comune impresa ditta societa azienda impianti servizi casa della delle degli dello dalla dalle nella nelle sulla sulle srls "
     "coop piazza viale largo corso strada cantiere progetto pratica contratto standard impianto controllo articolo cliente clienti fornitore forniture ordine lavoro lavori primo prima prossimo prossima nuovo nuova quanto quanti quanta quante quale quali "
@@ -116,6 +122,8 @@ class Guardato:
     testo: str = ""
     scrive: bool = False
     nomi: set[str] = field(default_factory=set)
+    cerca: list[str] = field(default_factory=list)   # ricerche sul web gia' scritte, senza niente di privato (team_consigli.py)
+    consiglio: bool = False
 
 
 # --------------------------------------------------------------------------------------------- come si scrive una riga
@@ -252,6 +260,22 @@ def _fatture(username: str, parole: set[str], piatta: str, oggi: date) -> str:
     return testa + ":\n" + "\n".join(righe or ["- nessuno"]) + (f"\n(altri {len(scelti) - _RIGHE})" if len(scelti) > _RIGHE else "")
 
 
+def _sguardo(username: str, usabili: list[str], oggi: date) -> list[str]:
+    """Quello che ha una data vicina, in tutte le schede, e quello che sta finendo."""
+    t = team.di(username)
+    righe = [f"- {x['nome_modulo']}: {x['titolo']}, {x['testo']}: {_giorno(x['data'], oggi, True)}" for x in team_schede.scadenze(t, oggi, 14, username)[:40]]
+    for m in usabili:   # appuntamenti, prenotazioni e consegne della settimana: hanno un giorno, ma non una scadenza
+        for s in team_catalogo.MODULI[m].get("schede", {}) if m in ("agenda", "prenotazioni", "consegne", "turni") else ():
+            r = leggi(username, m, s)
+            vicine = sorted((x for x in r["righe"] if _piu_vicina(m, s, x, oggi) <= 7), key=lambda x: _piu_vicina(m, s, x, oggi))
+            righe += [f"- {team_catalogo.MODULI[m]['nome']}: " + riga(m, s, x, r["etichette"], oggi, False, r["livello"])[2:] for x in vicine[:12]]
+    pezzi = ["DA FARE E IN SCADENZA, nei prossimi 14 giorni o già passato:\n" + "\n".join(righe or ["- niente"])]
+    if "magazzino" in usabili:
+        r = leggi(username, "magazzino", "articoli")
+        pezzi += ["MAGAZZINO, " + x for x in conti(username, "magazzino", "articoli", r["righe"], r["livello"], r["etichette"], oggi)]
+    return pezzi
+
+
 # --------------------------------------------------------------------------------------------- cosa c'entra con la domanda
 def _piu_vicina(modulo: str, scheda: str, r: dict, oggi: date) -> int:
     """Prima quello che sta per succedere, poi il passato piu' recente."""
@@ -310,7 +334,7 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     usabili = [m for m in t["moduli"] if m in team_catalogo.MODULI and team.livello(t, username, m) != "niente"]
     chiamati = [m for m in _MODULI if _MODULI[m].search(piatta)]
     testo_da_fare = bool(_TESTO_DA_FARE.search(piatta))
-    scrive = not testo_da_fare and bool(_ORDINE.search(piatta) or "?" not in domanda and _SUCCESSO.search(piatta))
+    scrive = not testo_da_fare and bool(_ORDINE.search(piatta) or "?" not in domanda and not _DOMANDA.search(piatta) and _SUCCESSO.search(piatta))
     sapere = bool(_SAPERE.search(piatta))
     try:
         clienti = {p for c in team_schede.scelte_rif(username, "clienti.clienti") for p in radici(c["nome"])}
@@ -346,9 +370,34 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     del_team = any(_MODULI[m].search(chiari) for m in chiesti) or _NOSTRO.search(piatta)
     suo = bool(not sapere and (chiesti and del_team and (scrive or _SUE.search(piatta)) or nomi_detti or testo_da_fare and chiesti or trovato and (scrive or _SUE.search(piatta))
                                or chiamati and re.search(r"\babbiamo\b|\bnostr|\bdobbiamo\b", piatta)) or sapere and nomi_detti)
-    if not suo:
+    cons = team_consigli.Consiglio() if sapere and not nomi_detti and not re.search(r"\d.*(?:euro|€|mila)", piatta) else team_consigli.consiglia(t, username, piatta, oggi)
+    if _DI_FUORI.search(piatta) and not nomi_detti and not cons.testo:
+        return Guardato()
+    if insieme := not sapere and bool(_INSIEME.search(piatta)):   # «fammi il punto» non e' un ordine di scrivere
+        scrive = False
+    padrone = team_consigli.puo(t, username)
+    if not padrone and not nomi_detti and (_DA_PAGARE_LORO.search(piatta) or not suo and _CONTI_DELL_AZIENDA.search(piatta)):
+        return Guardato(True, f"\n\n{INIZIO}: i conti dell'azienda (fatturato, entrate, uscite, cose da pagare) chi scrive non li può vedere col suo ruolo. Dillo in una frase gentile: li vede chi gestisce il Team. Niente numeri.]", False, nomi_detti)
+    segna_conti = padrone and not cons.testo and "?" not in domanda and bool(_MOVIMENTO.search(piatta))
+    if not suo and not insieme and not cons.testo and not segna_conti:
         return Guardato(nomi=nomi_detti)
-    pezzi = [_fatture(username, nomi_detti, piatta, oggi)] if fatture else []
+    if cons.testo:
+        nuova = "pagare" in cons.che and "?" not in domanda and not _DOMANDA.search(piatta)
+        scrive = nuova or scrive and not cons.che & {"idee", "concorrenti", "acquisto"}
+        blocchi = [b for b in blocchi if (b[0] in chiamati and b[0] not in ("conti", "da_pagare") or b[5] and b[0] == "conti") and not cons.che & {"idee", "concorrenti", "acquisto"}][:2]
+        fatture = fatture and not cons.che & {"idee", "concorrenti", "acquisto", "pagare"}
+    if segna_conti:
+        scrive = True
+    if scrive and re.search(r"\bpreventiv|\bfattur", piatta):   # per un preventivo servono il cliente, i prezzi e il lavoro fatto: appuntamenti e consegne distraggono
+        blocchi = [b for b in blocchi if b[0] in ("clienti", "listino", "rapportini", "sopralluoghi", "computo")]
+    pezzi = [_fatture(username, nomi_detti, piatta, oggi)] if fatture or insieme and "fatture" in usabili else []
+    if cons.testo:
+        pezzi = [cons.testo, *pezzi]
+    if segna_conti:
+        pezzi = ["ENTRATE E USCITE: segna questo movimento SUBITO nella scheda conti.movimenti (c'è, si può scrivere): strumento team_schede con azione aggiungi, modulo conti, scheda movimenti, valori (descrizione, importo, verso Entrata o Uscita, categoria in una parola, data se non è oggi).", *pezzi]
+    if insieme:
+        pezzi = [*_sguardo(username, usabili, oggi), *pezzi]
+        blocchi = [b for b in blocchi if b[5]]
     # prima i moduli chiamati per nome con una riga che c'entra, poi gli altri chiamati, poi le somiglianze
     blocchi.sort(key=lambda b: (b[0] not in chiamati, not b[5], b[0] == "clienti"))
     for m, s, liv, righe, nomi, simili in blocchi[:7]:
@@ -374,9 +423,9 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
                      + "\n".join([*(f"  Conto già fatto: {x}." for x in fatti), *(riga(m, s, x, nomi, oggi, scrive, liv) for x in mostrate[:tante])])
                      + (f"\n(ce ne sono altre {len(mostrate) - tante})" if len(mostrate) > tante else ""))
     spenti = [team_catalogo.MODULI[m]["nome"] for m in chiamati if m not in usabili and m not in ("conti", "lavori_officina", "food_cost", "garanzie", "produzione", "listino")] if not chiesti else []
-    if "conti" in chiamati and "conti" not in usabili and re.search(r"\bspes|\bspendiamo|\buscit", piatta):
+    if "conti" in chiamati and "conti" not in usabili and not segna_conti and re.search(r"\bspes|\bspendiamo|\buscit", piatta):
         spenti = ["Conti"]
-        pezzi = []
+        pezzi = [cons.testo] if cons.testo else []
     if spenti:
         pezzi.append("Non ci sono dati su questo: il modulo «" + "», «".join(spenti[:2]) + "» non è acceso, o non è tra i suoi. Dillo, e di' che si accende in Team › Impostazioni › Moduli.")
     if not pezzi:
@@ -389,27 +438,54 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
         corpo += "\n" + (p if len(p) <= spazio else p[:spazio].rsplit("\n", 1)[0] + "\n(altre righe non mostrate: usa team_schede)")
     conosciuti = [c["nome"] for c in team_schede.scelte_rif(username, "clienti.clienti") if nomi_detti & radici(c["nome"])][:5] if nomi_detti else []
     noto = f"\nNella scheda Clienti ci sono già: {', '.join(conosciuti)}." if conosciuti else ""
-    fine = (_SCRIVE if scrive else _TESTO if testo_da_fare else _LEGGE) + "]"
-    return Guardato(True, f"\n\n{INIZIO} dell'utente: dati veri, letti adesso dalle sue schede. Oggi è {_GIORNI[oggi.weekday()]} {oggi.isoformat()}.{noto}{corpo}\n{fine}", scrive, nomi_detti)
+    fine = (_SCRIVE if scrive else _CONSIGLIA if cons.testo else _TESTO if testo_da_fare else _LEGGE) + "]"
+    return Guardato(True, f"\n\n{INIZIO} dell'utente: dati veri, letti adesso dalle sue schede. Oggi è {_GIORNI[oggi.weekday()]} {oggi.isoformat()}.{noto}{corpo}\n{fine}", scrive, nomi_detti, cons.cerca, bool(cons.testo) and not scrive)
 
 
 _LEGGE = ("Rispondi con questi dati: i conti e i giorni sono già fatti, non rifarli. Se quello che chiede qui non c'è, dillo chiaro in una frase: non cercarlo sul web, non inventare nomi, "
           "numeri o date. Di' solo quello che ha chiesto: le schede qui sopra che non c'entrano lasciale fuori. Non chiedere quale cliente o quale scheda: è qui sopra.")
+_CONTI_DELL_AZIENDA = re.compile(r"\b(?:fatturat\w*|incassat\w*|guadagn\w+|entrate|uscite|bilancio|utile)\b.{0,40}\b(?:abbiamo|azienda|ditta|negozio|capo|attivita|societa|titolare)\b|\b(?:abbiamo|azienda|ditta|negozio|attivita|societa|titolare)\b.{0,40}\b(?:fatturat\w*|incassat\w*|guadagn\w+|entrate|uscite|bilancio|utile)\b")
+_DA_PAGARE_LORO = re.compile(r"\b(?:cosa|cose|quanto|quali|bollette|tasse|multe)\b.{0,30}\bda pagare\b.{0,30}\b(?:azienda|ditta|negozio|attivita|societa)\b|\bcosa abbiamo da pagare\b")
+_MOVIMENTO = re.compile(r"\b(?:ho|abbiamo) (?:speso|pagato|incassato)\b.*\d|\bsegna\w*\b.*\b(?:spesa|uscita|entrata|incasso)\b|\b(?:spesa|uscita|entrata|incasso) (?:di|da)\b.*\d")
+_CONSIGLIA = ("Chi scrive è il padrone dell'attività e vuole un consiglio. I conti qui sopra sono già fatti: usali così come sono, non rifarli e non inventarne altri. Se manca un dato che cambia il parere dillo e chiedilo. "
+              "Su tasse, contratti e debiti l'ultima parola è del commercialista: dillo una volta sola, in poche parole.")
 _TESTO = ("Vuole un testo: scrivilo qui, intero e pronto da usare, coi dati veri qui sopra al posto degli spazi vuoti. Quello che manca lascialo tra parentesi quadre e dillo in fondo in una riga.")
 _SCRIVE = ("L'utente lavora in questa azienda: prenotazioni, appuntamenti, ordini e iscritti sono i suoi, da scrivere nelle sue schede («Prenota per Rossi» = una prenotazione nuova a nome Rossi). Chiede di scrivere o cambiare qualcosa: fallo SUBITO con lo strumento (team_schede aggiungi o modifica, team_documenti crea per un preventivo). Per cambiare una riga usa il suo id; per i clienti e le "
-           "persone basta il nome. Non chiedere conferma né dettagli facoltativi: chiedi solo un dato obbligatorio che manca davvero, come il prezzo di un preventivo. Dopo, di' in una frase che cosa hai scritto. "
+           "persone basta il nome. Non chiedere conferma né dettagli facoltativi: chiedi solo un dato tra quelli che «bastano», se manca davvero. Il prezzo serve solo nei preventivi: per un ordine, un impianto o una pratica scrivi senza. «Aggiunta» o «Modificata» nell'esito vuol dire che è già fatto: non chiedere se farlo. Dopo, di' in una frase che cosa hai scritto. "
            "Se lo strumento non è stato usato, non dire mai di averlo fatto. I codici «id» non si mostrano. Emettere una fattura, mandarla al cliente e cancellare una riga non puoi: lo fa l'utente dalla pagina del Team, dillo.")
 FORMA = ("\n\n[COME SCRIVERE LA RISPOSTA (nota dell'app: seguila senza citarla). Prima la risposta, in una frase, coi numeri e i nomi veri. Se sono più cose, un elenco breve, una riga ciascuna. Se chiede un "
          "consiglio: cosa conviene fare e perché, coi suoi numeri. Niente titoli, niente premesse, niente codici interni.]")
 
+FORMA_CONSIGLIO = ("\n\n[COME SCRIVERE LA RISPOSTA (nota dell'app: seguila senza citarla). Prima il parere o l'idea che conta di più, in una frase chiara. Poi i numeri veri che lo spiegano, pochi. Poi i passi, in ordine, uno per riga. "
+                   "Parole semplici, da persona del mestiere, niente frasi fatte e niente codici interni. Lunghezza giusta: si legge in un minuto.]")
+
 # «Ho aggiunto il cliente», «pratica segnata come chiusa» senza che niente sia stato scritto.
 _DICE_SCRITTO = re.compile(r"(?i)\b(?:ho|abbiamo)\s+(?:già\s+|appena\s+|anche\s+)?(?:aggiunt|segnat|registrat|aggiornat|creat|modificat|spostat|cambiat|iscritt|prenotat|annullat|chius|mess|inserit|salvat|emess|cancellat|eliminat|rimoss|"
-                           r"aumentat|impostat|programmat|fissat|apert)[oaie]\b|\b(?:è|sono|e')\s+(?:stat[oaie]\s+|ora\s+|adesso\s+)?(?:aggiunt|segnat|registrat|aggiornat|creat|modificat|spostat|cambiat|iscritt|annullat|inserit|salvat|cancellat|eliminat)[oaie]\b|"
+                           r"aumentat|impostat|programmat|fissat|apert|preparat|scritt)[oaie]\b|\b(?:è|sono|e')\s+(?:stat[oaie]\s+|ora\s+|adesso\s+)?(?:aggiunt|segnat|registrat|aggiornat|creat|modificat|spostat|cambiat|iscritt|annullat|inserit|salvat|cancellat|eliminat)[oaie]\b|"
                            r"^\W*(?:fatto|aggiunt[oa]|segnat[oa]|registrat[oa]|aggiornat[oa]|creat[oa]|spostat[oa]|iscritt[oa]|annullat[oa])\b|\b(?:aggiornat|registrat|spostat|segnat|aggiunt|modificat|creat)[oaie]\s+(?:a|con|come|al|alle|correttamente|per)\b", re.M)
+ANCHE_ALTRO = re.compile(r"\b(?:mand|invi|spedi|avvis|scrivi(?:gli|le| a)|chiama|telefon|paga(?:re|la|lo|gli)?\b|compra|ricordami|mail\b|whatsapp|messaggi|calendario|promemoria|stamp)")
 _NEGA = re.compile(r"(?i)\b(?:non|né|se|quando|dopo che|appena|vuoi che|posso)\b[^.!?\n]{0,40}$")
 SCRIVILO = ("(Controllo automatico di Jack, non dell'utente) Hai detto che è scritto nel Team, ma nessuno strumento ha scritto niente: adesso non c'è. Fallo davvero ora con team_schede (aggiungi, o modifica con l'id della riga) "
             "o team_documenti, poi conferma in una frase. Se manca un dato obbligatorio chiedi quello. Se è una cosa che non puoi fare, dillo.")
 NON_SCRITTO = "Non l'ho ancora scritto nel Team: riprova, oppure aggiungilo tu dalla pagina del Team."
+
+
+_CODICE = r"(?<![/\w#=-])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{12}(?![\w/])"
+
+
+def senza_codici(testo: str) -> str:
+    """I codici interni delle righe non si fanno vedere: «i rapportini (19f479221b3e e 5dd786b56be7)» -> «i rapportini»."""
+    if not re.search(_CODICE, testo):
+        return testo
+    uno = rf"[`*]*{_CODICE}[`*]*"
+    testo = re.sub(rf" ?\((?:id|codic[ei]|ID)?:? ?{uno}(?:(?:, | e |; ){uno})*\)", "", testo)
+    return re.sub(rf"(?:,? ?\b(?:id|ID|[Cc]odice)(?: interno)?:? ?)?[ ]?{uno}", "", testo)
+
+
+def lascia_li(testo: str) -> bool:
+    """Gli hanno chiesto di scrivere, non ha scritto e non dice perche': ne' una domanda, ne' un «non», ne' quello che manca."""
+    t = re.sub(r"```.*?(?:```|$)", "", testo, flags=re.S)
+    return bool(t.strip()) and "?" not in t and not re.search(r"\bnon\b|\bmanca\w*|\bserv(?:e|ono)\b|\bdimmi\b|\bnessun", piatto(t))
 
 
 def dice_scritto(testo) -> str:

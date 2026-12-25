@@ -273,13 +273,51 @@ def del_team(messages: list[dict]) -> bool:
     return bool(sue) and "\n\n[Nota dell'app, dal Team" in sue[-1]
 
 
+# Per una domanda sul Team le regole generali (trading, video, funzioni di Jack) sono peso e basta: le AI che possono leggere quei
+# dati (Groq) rifiutano le richieste oltre 8.000 token, e il 25/12/2026 le istruzioni da sole ne prendevano 7.000.
+_NON_PER_IL_TEAM = ("FINANZA", "IMMAGINI E VIDEO", "MODIFICARE LE FOTO", "COMANDI SEMPLICI", "MEMORIA AUTOMATICA", "FORMATO DELLE RISPOSTE", "PULSANTI SOTTO", "Se ti viene chiesto di accedere", "Limiti veri",
+                    "Non inventare funzioni", "CHI TI SCRIVE", "RAGIONAMENTO", "Moduli che può usare")
+_REGOLE_DEL_TEAM = ("Rispondi in italiano, dando del tu. NON MENTIRE MAI: di' di aver scritto, cambiato o mandato qualcosa solo se in questa risposta uno strumento l'ha fatto e il suo esito lo conferma. I dati della nota dell'app valgono "
+                    "più di quello che ricordi; quello che non c'è si dice, non si inventa. Pagare, comprare e firmare lo fa l'utente. Fai una domanda solo se senza non si può andare avanti.")
+
+
+def _sistema_del_team(testo: str, nota: str) -> str:
+    """Le istruzioni per una domanda che ha gia' accanto i dati del Team. Quello che non si riconosce resta (istruzioni dell'utente, progetto, memoria)."""
+    restano, messa = [], False
+    for par in testo.split("\n\n"):
+        p = par.strip()
+        if p.startswith("Ti chiami Jack"):
+            restano.append("Ti chiami Jack, l'assistente creato da Lorenzo Cruciani e Gianluca Neroni. Non nominare mai altri modelli o aziende di intelligenza artificiale.")
+            continue
+        if p.startswith("Rispondi in italiano a meno"):
+            continue
+        if "L'utente fa parte del Team" in p:   # delle schede bastano quelle nella nota: li' ci sono gia' i campi
+            righe = p[p.index("L'utente fa parte del Team"):].split("\n")
+            restano.append("\n".join(r for r in righe if not r.startswith(("Moduli che", "Schede del Team", "Per preventivi e", "Se chiede un consiglio")) and (not (m := _RIGA_SCHEDA.match(r)) or f"(scheda {m[1]}," in nota)))
+            continue
+        if p.startswith((*_NON_PER_UNA_DOMANDA, *_NON_PER_IL_TEAM, *_SU_JACK)) or _NOVITA_CON_DATA.match(p):
+            if not messa:
+                restano.append(_REGOLE_DEL_TEAM)
+                messa = True
+            continue
+        restano.append(par)
+    return "\n\n".join(restano)
+
+
+_RIGA_SCHEDA = re.compile(r"^([a-z_]+\.[a-z_]+): ")
+
+
 def scegli(messages: list[dict], tools: list[dict]) -> list[dict]:
     """Gli strumenti per questa richiesta, nell'ordine di prima; in fondo «altri_strumenti» se qualcuno resta fuori."""
     if len(tools) <= _MINIMO_PER_TAGLIARE:
         return tools
     if del_team(messages):   # le righe del Team sono gia' davanti: pochi strumenti, quelli per scriverci (25/12/2026)
         ci_sono = {_nome(t) for t in tools}
-        scelti = _trova(_PER_IL_TEAM, ci_sono) | (ci_sono & gia_in_uso(messages)) | {n for n in per_la_domanda(domanda(messages), ci_sono) if n in _ANCHE_COL_TEAM}
+        if "L'ATTIVITÀ:" in _di_utente(messages)[-1]:   # idee e concorrenti: si guarda anche fuori
+            ci_sono_fuori = ci_sono & {"ricerca_web", "leggi_pagina_web"}
+        else:
+            ci_sono_fuori = set()
+        scelti = ci_sono_fuori | _trova(_PER_IL_TEAM, ci_sono) | (ci_sono & gia_in_uso(messages)) | {n for n in per_la_domanda(domanda(messages), ci_sono) if n in _ANCHE_COL_TEAM}
         return [t for t in tools if _nome(t) in scelti] + [_altri([_nome(t) for t in tools if _nome(t) not in scelti])]
     if _rimandato(messages):
         return tools
@@ -377,6 +415,9 @@ def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = Fa
             and not _FORSE_SU_JACK.search(_CORTESIA.sub(" ", " ".join(parla_di_jack.senza_chiamarlo(t[:1500]) for t in _di_utente(messages)[-2:])))):
         return _una_domanda(messages, tools)
     scelti = [] if saluto or senza and not _rimandato(messages) else scegli(messages, tools)
+    if del_team(messages) and not su_jack:
+        nota = next(t for m in reversed(messages) if m.get("role") == "user" and "\n\n[Nota dell'app, dal Team" in (t := _testo(m)))
+        return [{**messages[0], "content": _sistema_del_team(messages[0]["content"], nota)}, *messages[1:]], scelti or None
     tutti, tenuti, parole = {_nome(t) for t in tools}, {_nome(t) for t in scelti}, domanda(messages)
     testo = istruzioni(messages[0]["content"], parole, tenuti, tutti, su_jack, saluto,
                        gia_in_uso(messages) | per_la_domanda(parole, tutti))

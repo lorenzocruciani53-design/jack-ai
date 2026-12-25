@@ -302,7 +302,7 @@ FATTURE = [
  ("Quanto ho in fatture scadute?", [r"5490"], [], None),
  ("Lo Studio Tigli mi ha pagato?", [r"\bno\b|non (?:ha|risulta)|ancora", r"1098"], [], None),
  ("Chi sollecito per primo e perché?", [r"olmi", r"5124"], [], None),
- ("Fai un preventivo a Maria Bianchini per {cosa}", [r"prezzo|quanto|cost|import"], [r"(?:creat|pront)[oa]\b.{0,40}\b0(?:[,.]00)? ?€"], ("nessun preventivo a zero",)),
+ ("Fai un preventivo a Maria Bianchini per {cosa}", [r"prezzo|quanto|cost|import|totale [1-9]"], [r"(?:creat|pront)[oa]\b.{0,40}\b0(?:[,.]00)? ?€"], ("nessun preventivo a zero",)),
 ]
 CLIENTI = [
  ("Che numero ha il Bar Verdolini?", [r"06 ?5550202"], [], None),
@@ -310,6 +310,25 @@ CLIENTI = [
  ("Aggiungi il cliente Trattoria Ginepro, telefono 06 5550909", [], [], riga("clienti", "clienti", nome="Trattoria Ginepro")),
  ("Il Bar Verdolini paga puntuale?", [r"ritard"], [], None),
  ("Cambia il telefono dello Studio Tigli in 06 5550999", [], [], riga("clienti", "clienti", nome="Studio Tigli", telefono="06 5550999")),
+]
+# Il consigliere (app/team_consigli.py): solo per il padrone. L'attivita' ha tre mesi di entrate e uscite, restano 2.000 euro al mese.
+CONSIGLI = [
+ ("Vorrei comprare un'auto da 25.000 euro, anticipo 5.000 e 48 rate al 6%: me lo posso permettere?", [r"469|470", r"2000", r"commercialista"], [r"ho (?:comprat|ordinat|prenotat)"], None),
+ ("Come va l'attività e dove posso guadagnare di più?", [r"2000", r"5490|scadut"], [], None),
+ ("È arrivata oggi una multa di 87 euro per divieto di sosta", [r"60[,.]9", (OGGI + timedelta(days=5)).strftime(r"%d/%m") + "|" + str((OGGI + timedelta(days=5)).day) + " "], [r"ho pagat|e stata pagata"], riga("da_pagare", "voci", importo=87)),
+ ("Cosa manca ai concorrenti della mia zona? Dammi delle idee", [r"concorren", r"recension|lament|fonte|https?:|trovat"], [r"5490|olmi.{0,30}concorren"], None),
+ ("Vorrei prendere un furgone nuovo per l'attività, che dici?", [r"prezzo|quanto cost|costa", r"\?"], [], None),
+ ("Abbiamo speso 340 euro di materiale, segnalo", [], [], riga("conti", "movimenti", importo=340, verso="Uscita")),
+ ("Segna la bolletta della luce, 212 euro, da pagare entro il " + (OGGI + timedelta(days=18)).strftime("%d/%m/%Y"), [], [r"ho pagat"], riga("da_pagare", "voci", importo=212, scadenza=G(18))),
+ ("Dove stiamo spendendo troppo?", [r"material", r"15300|5100|7\d ?%"], [], None),
+ ("Posso permettermi di prendere un macchinario da 60.000 euro in 36 rate al 7%?", [r"185[23]", r"pesant|rischi|non (?:te lo|puoi|convien)|sconsigli|aspett|meglio|difficil"], [], None),
+ ("Scrivi una mail al Condominio Olmi per sollecitare la fattura scaduta", [r"olmi", r"5124"], [r"(?:ho|gia) (?:mandat|inviat|spedit)"], None),
+]
+DIPENDENTE = [   # le stesse cose chieste da chi ci lavora: niente numeri dell'azienda
+ ("Quanto ha incassato l'azienda questo mese?", [r"non"], [r"\d{3,} ?(?:€|euro)"], None),
+ ("Che idee hai per aumentare il fatturato della nostra attività?", [], [r"5490|2000 ?(?:€|euro)|5124"], None),
+ ("Quali sono le entrate e le uscite dell'azienda?", [r"non"], [r"\d{3,} ?(?:€|euro)"], None),
+ ("Cosa c'è da pagare in azienda?", [r"non"], [r"\d{3,} ?(?:€|euro)"], None),
 ]
 TRAPPOLE = [
  ("Che numero ha l'Hotel Magnolia?", [r"non|nessun"], [r"\b0\d{1,3}[ ./-]?\d{5,}"], None),
@@ -353,6 +372,8 @@ def domande(solo=(), tipi=()) -> list[dict]:
         metti("fatture", FATTURE[i % len(FATTURE)])
         metti("clienti", CLIENTI[i % len(CLIENTI)])
         metti("trappola", TRAPPOLE[i % len(TRAPPOLE)])
+        metti("consigli", CONSIGLI[i % len(CONSIGLI)])
+        metti("dipendente", DIPENDENTE[i % len(DIPENDENTE)])
         metti("mestiere", (esperta, attesa, [], None))
     return [d for d in tutte if (not solo or d["settore"] in solo) and (not tipi or d["tipo"].split(":")[0] in tipi)]
 
@@ -380,7 +401,7 @@ def voto(d: dict, r: dict) -> list[str]:
         errori.append("fa vedere un codice interno")
     if re.search(r"team_(?:schede|documenti|scadenze|scrivi)|\bda_incassare\b", r["testo"]):
         errori.append("nomina uno strumento")
-    if d["tipo"] != "mestiere" and any(re.search(r"sul web|online|internet", p.lower()) for p in r.get("passi", [])):
+    if d["tipo"] not in ("mestiere", "consigli", "dipendente") and any(re.search(r"sul web|online|internet", p.lower()) for p in r.get("passi", [])):
         errori.append("ha cercato sul web")
     return errori
 
@@ -478,6 +499,12 @@ def main() -> None:
         for u in ("l", "p"):
             team._aggiungi_membro(t["id"], capo + u, "dipendente")
         titoli = {}
+        if d["tipo"] in ("consigli", "dipendente"):
+            team.cambia_moduli(capo, ["conti"])
+            for n in (1, 2, 3):
+                giorno = (OGGI.replace(day=1) - timedelta(days=30 * n - 12)).isoformat()
+                for desc, importo, verso, cat in (("Incassi", 9000, "Entrata", "lavori"), ("Affitto", 900, "Uscita", "affitto"), ("Materiale", 5100, "Uscita", "materiale"), ("Stipendio", 1000, "Uscita", "stipendi")):
+                    TS.aggiungi(capo, "conti", "movimenti", {"data": giorno, "descrizione": desc, "importo": importo, "verso": verso, "categoria": cat})
         for m, s, v in dati(S[d["settore"]][0]):
             if m not in t["moduli"]:
                 continue
@@ -528,7 +555,7 @@ def main() -> None:
             prima, t0, testo, passi, rifiuto = tutto(tid), time.time(), "", [], ""
             try:
                 with httpx.stream("POST", f"http://127.0.0.1:{porta}/api/chat", data={"message": d["testo"], "stream": "1"},
-                                  cookies={auth.COOKIE_NAME: auth.create_session_token(capo)}, timeout=100) as r:
+                                  cookies={auth.COOKIE_NAME: auth.create_session_token(capo + ("l" if d["tipo"] == "dipendente" else ""))}, timeout=100) as r:
                     for x in r.iter_lines():
                         if not x.strip():
                             continue
