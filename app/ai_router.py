@@ -38,6 +38,7 @@ from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
+from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
 from . import cambi_di_parole  # il cambio contrario all'ultimo e' «annulla»; prezzi da aumentare
 from . import da_soli  # i programmi che si aprono da soli all'accensione
 from . import mouse_tastiera  # doppio clic, freccia del mouse, estensioni e file nascosti
@@ -5215,7 +5216,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return giusta
             if giusta:
                 a, azione, da_dire = {**giusta[0], **(stato["chi"].argomenti if stato.get("chi") else {})}, "scrivi", giusta[1]
-        if no := righe_dette.prima(stato, azione, a) or pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto) or (azione == "cambia_testo" and da_non_scrivere.ripete(stato, a)):
+        if no := documenti_suoi.fermo(stato, azione, a) or righe_dette.prima(stato, azione, a) or pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto) or (azione == "cambia_testo" and da_non_scrivere.ripete(stato, a)):
             return no
         if azione == "cambia_testo" and cambi_di_parole.al_contrario(stato, azione, a):   # rimesso con «annulla»: cambiando al contrario cambierebbero anche le parole che c'erano gia'
             a = {"azione": "annulla", **(stato["chi"].argomenti if stato.get("chi") else {})}
@@ -5356,6 +5357,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
     fine_lavoro.messi(stato, azione, a, esito)
     in_ordine.segna(stato, azione, a, esito)
+    documenti_suoi.nato(stato, azione, esito)
     dentro_i_documenti.rinominati(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
