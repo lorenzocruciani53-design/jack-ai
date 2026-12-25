@@ -7,6 +7,7 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import time
@@ -252,6 +253,34 @@ ver(not mancano() and "Quale intendi?" in r["reply"] and "Marco Testa" in r["rep
 nuovo()
 r, v = jack("Marco Grassi, quello delle cinque.", [{"quale": "Marco Grassi"}], [{"quale": "riga 7"}], [{"quale": "riga 9"}], [{"quale": "Marco Grassi"}], [{"quale": "venerdì 8 gennaio"}], prima=(("user", MARCO), ("assistant", r["reply"])))
 ver(mancano() == [7] and "Marco Grassi" in r["reply"] and "Quale intendi" not in r["reply"], "e alla risposta se ne va solo quella", (r["reply"], mancano()))
+
+# ---- «togli il telefono di Rossi»: si svuota una casella, e la riga resta
+RUBRICA = [["Nome", "Telefono", "Email", "Note", "Quota"], ["Paolo Neri", "333 5550401", "paolo@esempio.it", None, 30], ["Marco Grassi", "333 5550406", "marco@esempio.it", "chiama la sera", 30], ["Bice Mori", "333 5550409", "bice@esempio.it", None, 25]]
+rubrica = DOC / "rubrica.xlsx"
+for testo, colonna in (("Togli il telefono di Marco Grassi da rubrica.xlsx nei Documenti", "Telefono"), ("Nella rubrica.xlsx cancella il numero di telefono a Marco Grassi", "Telefono"), ("Marco Grassi ha cambiato casa: leva la mail dalla rubrica.xlsx", "Email"), ("Elimina la nota su Marco Grassi in rubrica.xlsx", "Note"),
+                       ("Remove Grassi's phone number from rubrica.xlsx", "Telefono"), ("Delete the phone of Marco Grassi in rubrica.xlsx", "Telefono"), ("A Marco Grassi togli l'email, è vecchia. rubrica.xlsx", "Email"), ("togli il vecchio cellulare di Marco Grassi da rubrica.xlsx", "Telefono"),
+                       ("cancella mail di Marco Grassi, rubrica.xlsx nei Documenti", "Email"), ("Remove the email address of Marco Grassi from rubrica.xlsx", "Email"), ("Togli il numero di Marco Grassi da rubrica.xlsx", "Telefono")):
+    nuovo(RUBRICA, rubrica, "Foglio1")
+    s = stato(testo)
+    r = usa(s, file="Documenti/rubrica.xlsx", che="togli", quale="Marco Grassi")
+    ver(r.startswith("NON FATTO") and f"solo «{colonna}»" in r and '"che": "scrivi"' in r and not mancano(RUBRICA, rubrica), f"«{testo[:60]}»: la riga resta", r)
+    pronta = json.loads(re.search(r"pc_foglio con (\{.*?\})(?:$|, poi)", r)[1]) if r.startswith("NON FATTO") else {}
+    r = usa(s, **pronta) if pronta else r
+    g = griglia(rubrica)
+    ver(len(g) == 4 and not g[2][RUBRICA[0].index(colonna)] and g[2][0] == "Marco Grassi" and [x for x in g if x[0] != "Marco Grassi"] == [x for x in RUBRICA if x[0] != "Marco Grassi"], "e la chiamata pronta svuota solo quella casella", (r, g))
+nuovo(RUBRICA, rubrica, "Foglio1")
+r = usa(stato("Togli la mail e il telefono di Marco Grassi da rubrica.xlsx nei Documenti"), file="Documenti/rubrica.xlsx", che="togli", quale="Marco Grassi")
+ver("«Email» e «Telefono»" in r and "poi lo stesso con «Telefono»" in r and not mancano(RUBRICA, rubrica), "due caselle insieme", r)
+for testo in ("Togli Marco Grassi da rubrica.xlsx nei Documenti", "Togli Marco Grassi e il suo telefono da rubrica.xlsx nei Documenti", "Cancella i dati di Marco Grassi da rubrica.xlsx nei Documenti", "Togli il nome di Marco Grassi da rubrica.xlsx nei Documenti", "Togli il numero 333 5550406 da rubrica.xlsx nei Documenti",
+              "Togli la riga col telefono di Marco Grassi, rubrica.xlsx nei Documenti", "Marco Grassi non risponde al telefono: toglilo da rubrica.xlsx nei Documenti", "Togli chi ha il telefono 333 5550406, rubrica.xlsx nei Documenti", "Togli la nota spese di Marco Grassi da rubrica.xlsx nei Documenti",
+              "Remove Marco Grassi's row from rubrica.xlsx"):
+    nuovo(RUBRICA, rubrica, "Foglio1")
+    r = usa(stato(testo), file="Documenti/rubrica.xlsx", che="togli", quale="Marco Grassi")
+    ver(mancano(RUBRICA, rubrica) == [3], f"«{testo[:60]}»: la riga se ne va", r)
+OGGETTI = [["Oggetto", "Dove", "Telefono"], ["Telefono di Marco Grassi", "cassetto", None], ["Chiavi", "ingresso", "333 5550411"]]
+nuovo(OGGETTI, rubrica, "Foglio1")
+r = usa(stato("Togli il telefono di Marco Grassi da rubrica.xlsx nei Documenti, l'ha ripreso"), file="Documenti/rubrica.xlsx", che="togli", quale="Telefono di Marco Grassi")
+ver(mancano(OGGETTI, rubrica) == [2], "se «il telefono di Marco» e' la voce della riga, si toglie la riga", r)
 
 # ---- in fretta anche su un foglio grande, e dati storti
 grande = [["Giorno", "Ora", "Campo", "Giocatore", "Telefono"]] + [[datetime.date(2026, 1, 1) + datetime.timedelta(i % 700), f"{8 + i % 12}:00", i % 4 + 1, f"{('Marco', 'Paolo', 'Giulia', 'Elena', 'Ivan')[i % 5]} Verdolini{i // 5}", f"333 {i:07d}"] for i in range(20000)]

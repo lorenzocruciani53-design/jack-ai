@@ -9,6 +9,8 @@ i numeri. Quattro casi:
 - due righe vanno bene uguale, e non ha detto quale: si chiede (la domanda la scrive l'app: quale_dei_due.py);
 - la riga non dice niente di quello che ha detto lui: la vede nella domanda di permesso, prima che sparisca.
 
+E se voleva togliere una casella sola («togli il telefono di Rossi»), la riga di Rossi resta.
+
 «Tutte le prenotazioni di Marco Grassi», «chi non ha pagato», «svuota la settimana» restano permesse. Gira sul server, con ogni versione del PC."""
 from __future__ import annotations
 
@@ -66,6 +68,36 @@ _GENERICHE = frozenset("""righe foglio fogli file excel tabella prenotazione pre
                        una sei due tre quattro cinque sette otto nove dieci undici dodici venti trenta cento mille mezza mezzo quarto stasera tutto tutta tutti tutte entrambi entrambe ogni settimana mese anno
                        one two three four five six seven eight nine ten eleven twelve all everyone tomorrow today sheet domattina dopodomani resto lascia lasciare uguale com""".split())
 _AFFERMA = re.compile(r"^\W*(?:s[iì]+|ok(?:ay)?|va bene|certo|esatto|giusto|vai|procedi|perfetto|d'accordo|entramb[ie]|tutt[ie] e (?:due|tre)|yes|yep|sure|both|ja|oui|sim|claro)\b", _I)
+
+
+# «Togli il telefono di Rossi»: una casella, non la riga. Come si chiama la cosa → come si puo' chiamare la sua colonna.
+_CASELLE = {n: tuple(v.split()) for k, v in {"telefono telefoni cellulare cell tel telefonino recapito phone mobile": "telefon tel cell recapit contatt phone mobile numero", "mail email e-mail pec posta": "mail email pec posta",
+                                              "indirizzo residenza domicilio address": "indirizz residenz domicil address via", "nota note commento commenti osservazione osservazioni notes note comment comments": "not comment osservazion annotazion",
+                                              "sconto discount": "scont discount", "acconto caparra anticipo deposit": "accont caparr anticip deposit", "iban": "iban", "prezzo costo price": "prezz cost price", "importo cifra amount": "import cifr amount euro",
+                                              "numero number": "telefon tel cell phone mobile", "allergia allergie intolleranza intolleranze": "allerg intolleran", "taglia misura size": "tagli misur size", "nascita birthday": "nascit nat birth", "fiscale": "fiscal cf"}.items() for n in k.split()}
+_SOLO_COL_DI = frozenset("numero number prezzo costo price importo cifra amount taglia misura size posta cell tel".split())   # «togli il prezzo della piega» si'; «togli la taglia 42» sono le righe
+_LO_STESSO = re.compile(r"\b(?:(?:numero|n\.)\s{1,3}di\s{1,3}(?=tel|cell)|indirizzo\s{1,3}(?=(?:e-?)?mail|di posta)|(?:data|codice)\s{1,3}(?:di\s{1,3})?(?=nascita|fiscale))|(?<=mail)\s{1,3}address\b|(?<=phone)\s{1,3}number\b")   # «numero di telefono» e' il telefono
+_CASELLA = re.compile(rf"\b{_VERBO}\w*\s{{1,3}}(?:(?:via|pure|anche|solo|soltanto|only|just)\s{{1,3}})?(?:(?:il|lo|la|le|i|gli|the)\s{{1,3}}|l')?(?:(?:suo|sua|sue|suoi|vecchio|vecchia|solo|sola|old)\s{{1,3}})?(?!not[ae]\s{{1,3}}(?:spes|di (?:cred|deb)))([a-z-]{{3,20}})"
+                      r"((?:(?:\s{0,3},|\s{1,3}(?:e|and))\s{1,3}(?:(?:il|lo|la|le|i|gli|the)\s{1,3}|l')?[a-z-]{3,20}\b(?!'s)){0,4})(?:\s{1,3}(di|del|dello|della|dell'|dei|a|al|allo|alla|all'|da|dal|dalla|of|from|for)\b)?")
+_CASELLA_DI_LUI = re.compile(rf"\b{_VERBO}\w*\s{{1,3}}[^\W\d_]{{2,30}}(?:\s[^\W\d_]{{2,30}})?'s\s{{1,3}}(?:old\s{{1,3}})?([a-z-]{{3,20}})")   # «remove Rossi's phone number»
+
+
+def _solo_caselle(q: Chiesto, via: list[Riga]) -> list[str]:
+    """Le colonne da svuotare, se l'utente ha chiesto di togliere quelle e non la riga: «togli il telefono di Rossi», «cancella la mail e l'indirizzo a Bianchi»."""
+    t = _LO_STESSO.sub("", q.testo)
+    if (m := _CASELLA.search(t)) and m[1] in _CASELLE:
+        dette = [(x, bool(m[3])) for x in [m[1], *(x for x in re.findall(r"[a-z-]{3,20}", m[2]) if x in _CASELLE)]]
+    else:
+        dette = [(m[1], True)] if (m := _CASELLA_DI_LUI.search(t)) else []
+    fuori = []
+    for nome, col_di in dette:
+        radici = _CASELLE.get(nome)
+        if not radici or nome in _SOLO_COL_DI and not col_di or any(nome in r.parole for r in via):   # «Telefono di Rossi» e' una voce dell'inventario
+            return []
+        titolo = next((n for radice in radici for n, _v in via[0].celle if any(p.startswith(radice) for p in _PAROLA.findall(liscio(n)))), "")
+        if titolo and titolo not in fuori:
+            fuori.append(titolo)
+    return fuori
 
 
 def _numero(x: str) -> float | None:
@@ -355,6 +387,11 @@ async def prima(stato: dict, a: dict, chiedi) -> tuple[str, bool]:
     oggi = datetime.datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})).date()
     titoli = {n for r in via for n, _v in r.celle if n}
     q, u = Chiesto(tutto, titoli, oggi, dove=dove), Chiesto(risposta, titoli, oggi, dove=dove)
+    if vuote := _solo_caselle(q, via):
+        quale = [f"riga {r.n}" for r in via]
+        pronta = pronti_fogli._json({**{k: v for k, v in a.items() if k in ("file", "cartella", "foglio") and v}, "che": "scrivi", "quale": quale[0] if len(quale) == 1 else quale, "colonna": vuote[0], "valore": ""})
+        return (f"NON FATTO: l'utente vuole togliere solo {' e '.join(f'«{c}»' for c in vuote)}, non la riga («{via[0].corta()}»), che deve restare. Svuota la casella: pc_foglio con {pronta}" +
+                (f", poi lo stesso con {' e '.join(f'«{c}»' for c in vuote[1:])}" if vuote[1:] else "")), False
     if risposta and u:
         q.tante, q.a_occhio = u.tante or q.tante and not (u.nomi or u.ore or u.giorni or u.date), u.a_occhio or q.a_occhio
     tolte = [t for t in stato.get("righe_tolte") or [] if t.dove == dove]
@@ -401,10 +438,10 @@ async def prima(stato: dict, a: dict, chiedi) -> tuple[str, bool]:
             return no, False
     if q.a_occhio or q.righe and {_originale(r.n, numeri) for r in via} <= q.righe:
         return "", False
-    vuote = [g.niente(r) for r in via]
+    mute = [g.niente(r) for r in via]
     if q.tante:   # «chi non ha pagato», «svuota la settimana»: chi sono lo sa il foglio. Ma se due le ha nominate e una no, la terza la vede lui
-        return "", any(vuote) and not all(vuote)
-    return "", any(vuote) and not _nominate_prima(stato, via, titoli) or any(_contro(r, q, g) for r in via)
+        return "", any(mute) and not all(mute)
+    return "", any(mute) and not _nominate_prima(stato, via, titoli) or any(_contro(r, q, g) for r in via)
 
 
 def _e_quella(r: Riga, no: Chiesto) -> bool:
