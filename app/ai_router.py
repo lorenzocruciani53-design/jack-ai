@@ -42,6 +42,7 @@ from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto r
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
 from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
 from . import numeri_in_ordine  # «un numero davanti, in ordine di data»: la data sta scritta dentro, e l'ordine lo fa il codice
+from . import nessuno_fuori  # ogni documento letto e finito da qualche parte, e il documento chiesto per nome esiste davvero
 from . import quale_versione  # «rimettimi l'ultima che ha ancora tutti e dieci i capitoli»: quale versione ha tutto lo dice il codice
 from . import annullare  # «annulla» dopo un tentativo andato male disfaceva il lavoro buono di prima
 from . import cambi_di_parole  # il cambio contrario all'ultimo e' «annulla»; prezzi da aumentare
@@ -4089,6 +4090,7 @@ async def _esegui_mani(stato: dict, gruppo: list[dict]) -> None:
             esito = next((m.get("content") or "" for m in messages[gia:] if m.get("tool_call_id") == c["id"]), "")
             quaderno.registra(c["function"]["name"], _json_argomenti(c), esito, "")
             controllo_finale.segna(stato, c["function"]["name"], _json_argomenti(c), esito)
+            nessuno_fuori.segna(stato, c["function"]["name"], _json_argomenti(c), esito)
             if tappe.letto(stato, c, _json_argomenti(c), esito):
                 _segna_le_tappe(stato)
 
@@ -4290,6 +4292,7 @@ async def _prosegui(stato: dict) -> dict:
                 motivo = quaderno.registra(nome, argomenti, esito, "")
                 fine_lavoro.letto(stato, esito)
                 controllo_finale.segna(stato, nome, argomenti, esito)
+                nessuno_fuori.segna(stato, nome, argomenti, esito)
                 if tappe.letto(stato, call, argomenti, esito):
                     _segna_le_tappe(stato)
                 if motivo and not estranei.fermata(esito) and not ragionamento.dice_che_fare(esito):
@@ -6458,6 +6461,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
         argomenti = elenco_visto.dove_scrivere(stato, nome, argomenti)
     tornato = ""
+    if gia := elenco_di_prima.gia_letta(stato, nome, argomenti):   # l'ha letta l'app nel giro di tutte
+        return gia
     if prima := elenco_di_prima.dove(stato, nome, argomenti):   # il numero, o l'indirizzo, e' quello di un link di una pagina gia' vista: ci si torna
         if prima[0] and (vista := await _un_gesto(stato, pc, "pc_browser_apri", {"url": prima[0], "mano": prima[1]["mano"], **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})}, modo)).startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             return vista

@@ -233,6 +233,7 @@ async def _tutte(stato: dict, a: dict, uno, dico) -> str:
     if not lette:
         return "Errore: non sono riuscito ad aprirne nessuna. " + "; ".join(no[:4])
     stato["ognuno_letti"] = len(lette)
+    stato.setdefault("ognuno_pagine", {}).update({u: (n, "\n".join(righe)[:3000]) for n, u, righe in lette})
     restano = [etichetta(v) for v in scelte if not any(n.startswith(etichetta(v)) for n, _u, _r in lette) and etichetta(v) not in altri][:20] if len(lette) + len(no) >= limite else []
     continua = len(lette) + len(no) >= limite and not restano and altre and bool(come) and pagina < PAGINE and any(_AVANTI.match(v["n"]) for v in dell_elenco(testo))
     return (f"LETTE {len(lette)} PAGINE, una per una" + (f" (l'elenco era su {pagina} pagine)" if pagina > 1 else "") + ". Di ognuna c'e' qui sotto quello che cambia dalle altre: usa questo, non riaprirle.\n"

@@ -195,7 +195,10 @@ for t, v in (("Dal gestionale esporta l'elenco delle fatture e salvalo sul deskt
              ("Stampa la foto del gatto che è nei download con la stampante «Microsoft Print to PDF» e salva il PDF sul desktop col nome «gatto».", "Desktop"), ("Esporta l'elenco nei documenti", "Documenti"),
              ("Export the list and save it to my documents", "Documenti"), ("speichere die Liste auf dem Schreibtisch", "Desktop"), ("enregistre la liste sur le bureau", "Desktop"), ("guárdalo en el escritorio", "Desktop"),
              ("salva il file nella cartella Lavoro sul desktop", ""), ("Apri il file che è sul desktop", ""), ("guarda sul desktop quante foto ci sono", ""), ("salva la password", ""), (None, ""),
-             ("scarica il pdf nei download e poi mettilo sul desktop", ""), ("Crea sul desktop una cartella «Fatture» e mettici le fatture", "")):
+             ("scarica il pdf nei download e poi mettilo sul desktop", ""), ("Crea sul desktop una cartella «Fatture» e mettici le fatture", ""),
+             ("mi prepari una tabella Excel, sul desktop, con un liceo per riga e di ognuno il paese", "Desktop"), ("Prepara una lettera di disdetta sul desktop", "Desktop"), ("make me a spreadsheet, on the desktop, with one row per school", "Desktop"),
+             ("Vorrei un documento Word nei Documenti con la ricetta", "Documenti"), ("Scrivimi un elenco dei file sul desktop", ""), ("Scrivimi che cosa c'è sul desktop", ""), ("Scrivi una lettera sulla musica", ""), ("Prepara un file con le foto sul desktop", ""),
+             ("vorrei il documento nei download aperto in Word", ""), ("Non voglio un file sul desktop", "")):
     ver(lavoro_pc.cartella_chiesta(t) == v, f"dove salvare: {v or 'non detto'} — {t}", lavoro_pc.cartella_chiesta(t))
 for azione, t, v in (("sposta", "Stampa la foto del gatto che è nei download con la stampante", True), ("sposta", "Dal gestionale esporta l'elenco e salvalo sul desktop", True), ("rinomina", "Apri la foto del gatto", True),
                      ("sposta", "stampa la foto nella cartella download", True), ("sposta", "open the cat picture", True), ("sposta", "Metti le fatture in una cartella", False), ("sposta", "Sistema i download", False),

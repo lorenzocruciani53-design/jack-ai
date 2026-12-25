@@ -227,6 +227,7 @@ for x in (S / "Nonna", D / "foto-nonna"):   # tutto finto, dentro a BASE: le pro
 for percorso, testo, che in (("a.txt", "x", ""), ("Documenti/Scontrini.xlsx", "a;b\n1;2", "excel"), ("tema.docx", "Un testo", "compone"), ("tema.docx", "", "word"), ("tema.pdf", "Un testo", "compone"), ("tema.pdf", "<!doctype html><p>x", "pdf"),
                              ("lezione.pptx", "a", "crea_presentazione"), ("server.key", "abc", ""), ("pagina.html", "<p>", ""), ("dati.csv", "a;b", "")):
     no = N.non_e_un_testo(percorso, testo)
+    ver(not no or "/" not in percorso or f'"cartella": "{percorso.rpartition("/")[0]}"' in no or "«cartella»" in no, f"e il posto che aveva scelto resta: {percorso}", no)
     ver((che == "" and not no and not N.si_compone(percorso, testo)) or che == "compone" and not no and N.si_compone(percorso, testo) or che not in ("", "compone") and che in no and no.startswith("NON SCRITTO"),
         f"{percorso}: {che or 'si scrive com e'}", no)
 ver(N.sezioni("# Uno\nciao\n\n## Due\n- a\n- b\n") == [{"titolo": "Uno", "testo": "ciao"}, {"titolo": "Due", "testo": "- a\n- b"}], "i titoli segnati con # diventano le parti", N.sezioni("# Uno\nciao\n\n## Due\n- a\n- b\n"))

@@ -458,8 +458,19 @@ def cartella_chiesta(chiesto) -> str:
     if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto):
         return ""
     chiesto = _UN_TIPO.sub("_", chiesto[:3000])   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
-    dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""}
+    dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""} or {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PREPARA_LI.finditer(chiesto[:3000])
+                                                                                       if not _NON_LI.search(chiesto[:m.start()]) and (re.fullmatch(_CARTELLE[0][1], m["dove"], _I) or not _COME_ARGOMENTO.match(m["prep"]))}
     return dette.pop() if len(dette) == 1 else ""
+
+
+# «Mi prepari una tabella Excel, sul desktop, con un liceo per riga?»: la cartella viene subito dopo il documento, e la tabella e' finita nei Documenti (26/12/2026). «Scrivimi un elenco dei file sul desktop» no: li' ci stanno i file.
+_PREPARA_LI = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|vorrei|voglio|(?:mi|ci) serv|butt|make|creat|write|draft|i need|i want|erstell|mach|schreib|brauche|fais|pr[ée]par|[ée]cri|haz|escrib|necesito|faz|escrev|preciso)\w{0,8}"
+                         r"(?:\s{1,3}(?:mi|ci|me|gi[uù]|anche|un[aoe']?|an?|ein(?:e|en)?|une|uma?|nuov[oa]|new|bell[oa]|piccol[oa]|breve|semplice|neue[ns]?|nouve\w{1,3})){0,5}\s{1,3}"
+                         r"(?:fogli[oa]|tabell[ae]|document[oi]|letter[ae]|file|testo|elenc[oh]i?|list[ae]|presentazion[ei]|relazion[ei]|riassunt[oi]|nota|volantin[oi]|cartell[oi]|programm[ai]|calendari[oi]|pdf|word|excel|spreadsheet|sheet|document|letter|table|list|"
+                         r"presentation|report|note|flyer|tabelle|liste|brief|dokument|tableau|lettre|hoja|tabla|carta|documento|planilha|tabela)"
+                         r"(?:\s{1,3}(?:excel|word|pdf|nuov[oa]|powerpoint|di (?:testo|calcolo|disdetta|presentazione|scuse|reclamo|dimissioni|auguri|ringraziamento)))?\s{0,3}[,(]?\s{0,3}"
+                         r"(?P<prep>sul(?:la)?|nel(?:la)?|nei|su|on|in|to|into|auf|im|sur|dans|en|no|na|nos)\s{1,3}(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|les|mon|mes|meus?)\s{1,3}){0,2}(?P<dove>"
+                         + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
 
 
 # «…salvalo sul desktop col nome «fatture dicembre». Se c'e' gia', sostituiscilo.»: il nome e il permesso stanno gia' nella richiesta. Davanti a «Salva con nome» un'AI piccola

@@ -180,15 +180,17 @@ def non_e_un_testo(percorso, testo="") -> str:
     if not che or si_compone(percorso, testo):
         return ""
     titolo = re.sub(r"\.[A-Za-z]{2,7}[\"'»\s]*$", "", re.split(r"[\\/]", str(percorso))[-1]).strip() or "Documento"
+    li = re.sub(r"[\\/][^\\/]*$", "", str(percorso).strip()) if re.search(r"[\\/]", str(percorso)) else ""   # «Desktop/licei.xlsx»: il posto era giusto, e rifacendola si perdeva (26/12/2026)
+    qui = {"cartella": li} if li else {}
     if che == "excel":
         prima = next((r for r in str(testo or "").splitlines() if r.strip()), "")
         colonne = [c.strip().strip('"') for c in re.split(r"[;\t,|]", prima) if c.strip()][:8]
         colonne = colonne if 1 < len(colonne) and not any(re.search(r"\d", c) for c in colonne) else ["Data", "Negozio", "Importo"]
-        chiama = "crea_file con " + json.dumps({"formato": "excel", "titolo": titolo, "fogli": [{"nome": titolo[:31], "righe": [colonne, ["…"] * len(colonne)]}]}, ensure_ascii=False) + ": una lista per ogni riga, i numeri scritti come numeri (132.75)"
+        chiama = "crea_file con " + json.dumps({"formato": "excel", "titolo": titolo, **qui, "fogli": [{"nome": titolo[:31], "righe": [colonne, ["…"] * len(colonne)]}]}, ensure_ascii=False) + ": una lista per ogni riga, i numeri scritti come numeri (132.75)"
     elif che == "presentazione":
-        chiama = "crea_presentazione, con «titolo» e «diapositive»"
+        chiama = "crea_presentazione, con «titolo» e «diapositive»" + (f" e «cartella»: «{li}»" if li else "")
     else:
-        chiama = "crea_file con " + json.dumps({"formato": che, "titolo": titolo, "sezioni": [{"titolo": "", "testo": "…"}]}, ensure_ascii=False)
+        chiama = "crea_file con " + json.dumps({"formato": che, "titolo": titolo, **qui, "sezioni": [{"titolo": "", "testo": "…"}]}, ensure_ascii=False)
     return (f"NON SCRITTO: {'un foglio Excel' if che == 'excel' else 'una presentazione' if che == 'presentazione' else 'un documento Word' if che == 'word' else 'un PDF'} non e' un file di testo: "
             f"scritto cosi' non si apre. Usa {chiama}. Il file vero lo fa l'app, e lo mette da sola nella cartella dell'utente."
             + (" Se invece quel foglio c'e' gia' e va cambiato, non rifarlo: pc_foglio." if che == "excel" else ""))

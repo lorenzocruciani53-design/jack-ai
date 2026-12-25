@@ -68,6 +68,16 @@ ver(all(x in tutto for x in ("sabato 16 gennaio 2027, ore 15:00", "domenica 17 g
 ver("NON APERTE perche' l'utente non le ha chieste" in tutto and "Istituto agrario I Tigli" in tutto and "=== Liceo classico Torre Vecchia" in tutto, "le altre scuole sono nominate, e ogni scheda ha il suo nome sopra", tutto[-1500:])
 ver("ce ne sono tre" not in tutto and "quale" not in tutto.split("LETTE")[-1][:400], "e nessuno chiede «quale liceo?»")
 
+# «Vai alla scheda (di: Liceo classico…)» dato a pc_browser_apri: finiva su un motore di ricerca, una scheda dopo l'altra, e le aveva gia' lette l'app (26/12/2026)
+scheda = lambda n, dove: ("pc_browser_apri", {"cosa": f"Vai alla scheda (di: {n} {dove})"})  # noqa: E731
+r, v = jack(Scuole(), LICEI, [("pc_browser_apri", {"cosa": "dopolamedia-verdolini.test"})], [("pc_browser_clicca", {"mano": 1, "numero": 5})], [scheda("Liceo classico Torre Vecchia", "Castel Fiorito")], [scheda("Istituto agrario I Tigli", "San Martino")],
+            [scheda("Liceo classico Torre Vecchia", "Castel Fiorito")], "Ecco i cinque licei.")
+tutto, dove = "\n".join(visti(v)), [d for _a, d in FATTI]
+ver("NON RIAPERTA: «Liceo classico Torre Vecchia" in tutto and "domenica 17 gennaio 2027, ore 10:00" in tutto.split("NON RIAPERTA")[1][:900], "la scheda che l'app ha gia' letto non si riapre: ecco che cosa c'e' scritto", tutto[-2500:])
+ver("/scuole/istituto-agrario-i-tigli" in dove and "e' un link di «" in tutto, "quella non letta si apre dal suo link, tornando all'elenco", dove)
+ver(dove[-1] == "/scuole/liceo-classico-torre-vecchia", "chiesta di nuovo, si apre davvero", dove)
+ver(not any("duckduckgo" in str(d) or "google" in str(d) for d in dove), "e su un motore di ricerca non ci va", dove)
+
 # ------------------------------------------------------------------ i numeri e gli indirizzi
 DUE = "Su dopolamedia-verdolini.test, quando fanno l'open day all'istituto tecnico Ponte Nuovo e al liceo artistico La Fornace?"
 r, v = jack(Scuole(), DUE, [("pc_browser_apri", {"cosa": "dopolamedia-verdolini.test/scuole"})], [("pc_browser_clicca", {"mano": 1, "numero": 5})], [("pc_browser_clicca", {"mano": 1, "numero": 9})], "Il 9 e il 23 gennaio.")

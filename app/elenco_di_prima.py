@@ -78,7 +78,7 @@ def dove(stato: dict, nome: str, a: dict) -> tuple[str, dict, str] | None:
     if not isinstance(a, dict) or a.get("serie") or nome not in ("pc_browser_clicca", "pc_browser_apri") or not stato.get("pagine_link"):
         return None
     chi = _chi(stato, a)
-    trovato = _dal_numero(stato, chi, a) if nome == "pc_browser_clicca" else _dall_indirizzo(stato, chi, a)
+    trovato = _dal_numero(stato, chi, a) if nome == "pc_browser_clicca" else _dall_etichetta(stato, chi, a) or _dall_indirizzo(stato, chi, a)
     if not trovato or trovato[0] and _modulo_scritto(stato, chi):
         return None
     pagina, voce, perche = trovato
@@ -96,6 +96,42 @@ def _dal_numero(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | Non
         if (voce := p["voci"].get(numero)) and (not detto or detto in (pc_pagina.corto(voce["n"]), pc_pagina.corto(voce["g"]), pc_pagina.corto(f"{voce['n']} {voce['g']}"))):
             return pagina, voce, f"il numero {numero} era nell'elenco di «{p['titolo'] or pagina}», la pagina di prima: ci sono tornato"
     return None
+
+
+_ETICHETTA = re.compile(r"(?P<n>.{1,160}?)\s?\(di: (?P<g>.{1,160})\)\s?")
+
+
+def _dall_etichetta(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | None:
+    """Apri «Vai alla scheda (di: Liceo del Colle)»: e' il nome di un link com'e' scritto nell'elenco, non una cosa da cercare su internet. Cercate cinque schede, una per una (26/12/2026)."""
+    m = _ETICHETTA.fullmatch(" ".join(str(a.get("cosa") or a.get("url") or "").split()))
+    if not m:
+        return None
+    n, g, qui = pc_pagina.corto(m["n"]), pc_pagina.corto(m["g"]), (stato.get("dove_pc") or {}).get(chi) or ""
+    pagine = (((stato.get("pagine_link") or {}).get(chi)) or {}).items()
+    for pagina, p in [*((u, p) for u, p in pagine if u == qui), *_altre(stato, chi)]:
+        if suoi := [v for v in p["voci"].values() if pc_pagina.corto(v["n"]) == n and v["g"] and pc_pagina.corto(v["g"]) == g]:
+            return ("" if pagina == qui else pagina), suoi[0], f"«{m['g'][:80]}» e' un link di «{p['titolo'] or pagina}»: ho cliccato quello"
+    return None
+
+
+def gia_letta(stato: dict, nome: str, a: dict) -> str:
+    """Quella pagina l'ha letta l'app un attimo fa, nel giro di tutte: ecco che cosa c'e' scritto, senza riaprirla. "" = non l'aveva letta, o la vuole proprio aprire (la seconda volta passa)."""
+    lette = stato.get("ognuno_pagine") or {}
+    if not lette or nome != "pc_browser_apri" or not isinstance(a, dict) or a.get("serie"):
+        return ""
+    cosa = " ".join(str(a.get("cosa") or a.get("url") or "").split())
+    nudo = lambda u: re.sub(r"(?i)^https?://(?:www\.)?", "", u).rstrip("/").lower()  # noqa: E731
+    m = _ETICHETTA.fullmatch(cosa)
+    nomi = {liscio(x) for x in ((m["g"], m["n"], f"{m['n']} {m['g']}") if m else (cosa,))}
+    url = next((u for u, (n, _t) in lette.items() if nudo(u) == nudo(cosa) or liscio(n) in nomi), "")
+    dette = stato.setdefault("ognuno_ridette", set())
+    if not url or url in dette:
+        return ""
+    dette.add(url)
+    altre = [n for u, (n, _t) in lette.items() if u != url][:12]
+    return (f"NON RIAPERTA: «{lette[url][0]}» l'ho gia' letta un attimo fa, nel giro di tutte. C'e' scritto:\n{lette[url][1]}"
+            + (f"\n(Ho gia' letto anche {', '.join(f'«{n}»' for n in altre)}: quello che c'e' scritto l'hai sopra.)" if altre else "")
+            + "\nVai avanti col lavoro con questi dati. Se li' devi premere o compilare qualcosa, rifai la stessa chiamata e la apro.")
 
 
 def _dall_indirizzo(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | None:
