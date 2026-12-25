@@ -7,11 +7,12 @@ Due famiglie:
 - MCP (Notion, Dropbox, Canva, Todoist... e qualsiasi indirizzo MCP scritto a mano): Jack si
   registra da solo presso il servizio (registrazione dinamica OAuth) e usa gli strumenti che il
   servizio offre. Niente chiavi da configurare. Vedi mcp_client.py. Alcuni (Slack, GitHub, Asana,
-  Box, HubSpot) non accettano registrazioni automatiche: usano la chiave di Jack per quel servizio
+  Box, HubSpot, Zoom...) non accettano registrazioni automatiche: usano la chiave di Jack per quel servizio
   («chiavi» nel catalogo, variabili <NOME>_CLIENT_ID e _CLIENT_SECRET). Quelli pubblici (Kiwi.com,
   trivago...) non chiedono nessun accesso e si collegano subito.
 - Alexa non e' un'app che Jack usa ma il contrario: dagli Echo si parla con Jack (alexa.py). Sta nel
-  catalogo per farsi trovare, ma si collega dall'app Alexa.
+  catalogo per farsi trovare, ma si collega dall'app Alexa. WhatsApp (tipo «pc») lo usa Jack Code sul PC della persona.
+- La maggior parte delle app sta in catalogo_app.py.
 
 Sicurezza:
 - I gettoni (access/refresh token) stanno cifrati (Fernet, chiave derivata da SECRET_KEY) nei dati
@@ -40,7 +41,7 @@ from urllib.parse import urlencode, urlparse
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import argini, config, mcp_client, preferenze
+from . import argini, catalogo_app, config, mcp_client, preferenze
 
 MAX_COLLEGAMENTI = 40
 DURATA_FLUSSO = 15 * 60       # secondi per finire l'accesso sulla pagina del servizio
@@ -94,9 +95,10 @@ CATALOGO: dict[str, dict] = {
                "descr": "Pagine, note e database"},
     "todoist": {"nome": "Todoist", "tipo": "mcp", "url": "https://ai.todoist.net/mcp", "sigla": "T", "colore": "#E44332",
                 "descr": "Le tue cose da fare"},
-    "dropbox": {"nome": "Dropbox", "tipo": "mcp", "url": "https://mcp.dropbox.com/mcp", "sigla": "Db", "colore": "#0061FE",
+    "dropbox": {"nome": "Dropbox", "tipo": "mcp", "url": "https://mcp.dropbox.com/mcp", "chiavi": "DROPBOX", "sigla": "Db", "colore": "#0061FE",
+                "parametri": {"token_access_type": "offline"},  # se no il collegamento dura 4 ore
                 "descr": "File e cartelle di Dropbox"},
-    "canva": {"nome": "Canva", "tipo": "mcp", "url": "https://mcp.canva.com/mcp", "sigla": "C", "colore": "#7D2AE8",
+    "canva": {"nome": "Canva", "tipo": "mcp", "url": "https://mcp.canva.com/mcp", "chiavi": "CANVA", "sigla": "C", "colore": "#7D2AE8",
               "descr": "I tuoi progetti grafici"},
     "airtable": {"nome": "Airtable", "tipo": "mcp", "url": "https://mcp.airtable.com/mcp", "sigla": "A", "colore": "#18BFFF",
                  "descr": "Basi di dati e tabelle"},
@@ -114,7 +116,7 @@ CATALOGO: dict[str, dict] = {
                   "colore": "#0C66E4", "descr": "Ticket di Jira e pagine di Confluence"},
     "linear": {"nome": "Linear", "tipo": "mcp", "url": "https://mcp.linear.app/mcp", "sigla": "L", "colore": "#5E6AD2",
                "descr": "Segnalazioni e progetti"},
-    "figma": {"nome": "Figma", "tipo": "mcp", "url": "https://mcp.figma.com/mcp", "sigla": "F", "colore": "#A259FF",
+    "figma": {"nome": "Figma", "tipo": "mcp", "url": "https://mcp.figma.com/mcp", "chiavi": "FIGMA", "sigla": "F", "colore": "#A259FF",
               "descr": "I file di design"},
     "jotform": {"nome": "Jotform", "tipo": "mcp", "url": "https://mcp.jotform.com/", "sigla": "Jf", "colore": "#FF6100",
                 "descr": "Moduli e risposte raccolte"},
@@ -165,7 +167,7 @@ CATALOGO: dict[str, dict] = {
     # MCP che si collegano da soli.
     "evernote": {"nome": "Evernote", "tipo": "mcp", "url": "https://mcp.evernote.com/mcp", "sigla": "E", "colore": "#00A82D",
                  "descr": "Note e taccuini"},
-    "gamma": {"nome": "Gamma", "tipo": "mcp", "url": "https://mcp.gamma.app/mcp", "sigla": "G", "colore": "#3B5BDB",
+    "gamma": {"nome": "Gamma", "tipo": "mcp", "url": "https://mcp.gamma.app/mcp", "chiavi": "GAMMA", "sigla": "G", "colore": "#3B5BDB",
               "descr": "Presentazioni, documenti e pagine web in un attimo"},
     "granola": {"nome": "Granola", "tipo": "mcp", "url": "https://mcp.granola.ai/mcp", "sigla": "G", "colore": "#5B8C2A",
                 "descr": "Gli appunti delle tue riunioni"},
@@ -181,7 +183,7 @@ CATALOGO: dict[str, dict] = {
               "descr": "Diagrammi di Lucidchart e lavagne di Lucidspark"},
     "mermaid": {"nome": "Mermaid Chart", "tipo": "mcp", "url": "https://mcp.mermaidchart.com/mcp", "sigla": "M",
                 "colore": "#FF3670", "descr": "Diagrammi e schemi scritti come testo"},
-    "intercom": {"nome": "Intercom", "tipo": "mcp", "url": "https://mcp.intercom.com/mcp", "sigla": "I", "colore": "#1F8DED",
+    "intercom": {"nome": "Intercom", "tipo": "mcp", "url": "https://mcp.intercom.com/mcp", "chiavi": "INTERCOM", "sigla": "I", "colore": "#1F8DED",
                  "descr": "Conversazioni con i clienti e assistenza"},
     "attio": {"nome": "Attio", "tipo": "mcp", "url": "https://mcp.attio.com/mcp", "sigla": "A", "colore": "#111111",
               "descr": "Il CRM: contatti, aziende e trattative"},
@@ -224,27 +226,65 @@ CATALOGO: dict[str, dict] = {
 }
 # Gruppi dell'elenco nelle Impostazioni, nell'ordine in cui si vedono: titolo, nome corto della linguetta, app.
 CATEGORIE = [
-    ("Posta, calendario e contatti", "Posta", ["gmail", "outlook", "google_calendar", "google_contacts", "calendly", "cal_com"]),
-    ("File e note", "File", ["google_drive", "onedrive", "dropbox", "box", "notion", "evernote", "onenote", "coda"]),
-    ("Cose da fare e progetti", "Da fare", ["google_tasks", "microsoft_todo", "todoist", "asana", "clickup", "monday",
-                                            "airtable", "atlassian", "linear"]),
-    ("Musica, video e casa", "Musica", ["spotify", "youtube", "alexa"]),
-    ("Viaggi", "Viaggi", ["kiwi", "trivago"]),
-    ("Presentazioni, grafica e schemi", "Grafica", ["canva", "gamma", "figma", "miro", "lucid", "excalidraw", "mermaid",
-                                                    "jotform"]),
-    ("Squadra e riunioni", "Squadra", ["slack", "granola", "fireflies"]),
-    ("Clienti e vendite", "Clienti", ["hubspot", "attio", "close", "intercom", "klaviyo"]),
-    ("Automazioni", "Automazioni", ["zapier", "apify"]),
-    ("Siti", "Siti", ["wordpress", "wix", "webflow", "sanity"]),
-    ("Sviluppo e dati", "Sviluppo", ["github", "vercel", "netlify", "supabase", "neon", "sentry", "cloudflare", "postman",
-                                     "posthog", "amplitude", "mixpanel", "huggingface", "context7", "deepwiki", "mslearn"]),
+    ("Posta, calendario e contatti", "Posta", [
+        "gmail", "outlook", "google_calendar", "google_contacts", "calendly", "cal_com"]),
+    ("Social e pubblicità", "Social", [
+        "whatsapp", "metricool", "hootsuite", "publer", "blotato", "upload_post", "typefully", "tiktok", "manychat",
+        "respondio", "windsor", "supermetrics", "linktree", "bitly", "whatsapp_business", "meta_ads", "x", "discord"]),
+    ("File, note e firme", "File", [
+        "google_drive", "onedrive", "dropbox", "box", "notion", "evernote", "onenote", "coda", "craft", "readwise",
+        "mem", "tana", "slite", "nuclino", "guru", "gitbook", "ilovepdf", "pcloud", "egnyte", "pandadoc", "signnow",
+        "docusign"]),
+    ("Cose da fare e progetti", "Da fare", [
+        "google_tasks", "microsoft_todo", "todoist", "asana", "clickup", "monday", "airtable", "atlassian", "linear",
+        "trello", "ticktick", "basecamp", "hive", "sunsama", "akiflow", "toggl", "harvest", "shortcut"]),
+    ("Musica, video e casa", "Musica", [
+        "spotify", "youtube", "alexa", "suno", "sonos", "viberate", "elevenlabs", "heygen", "synthesia", "descript",
+        "veed", "invideo", "runway", "opus", "tella"]),
+    ("Viaggi e tempo libero", "Viaggi", [
+        "kiwi", "trivago", "turkish", "navan", "ottotravel", "peek", "alltrails", "meetup", "luma", "withings",
+        "peloton", "instacart"]),
+    ("Grafica, foto e moduli", "Grafica", [
+        "canva", "gamma", "figma", "miro", "lucid", "excalidraw", "mermaid", "jotform", "picsart", "unsplash",
+        "whimsical", "eraser", "tldraw", "cloudinary", "typeform", "tally", "fillout"]),
+    ("Squadra, riunioni e personale", "Squadra", [
+        "slack", "granola", "fireflies", "zoom", "otter", "fathom", "tldv", "circleback", "krisp", "dialpad", "aircall",
+        "factorial", "workable", "greenhouse", "dice_tech"]),
+    ("Clienti e vendite", "Clienti", [
+        "hubspot", "attio", "close", "intercom", "klaviyo", "pipedrive", "folk", "apollo", "hunter", "clay", "lemlist",
+        "outreach", "gong", "gorgias", "crisp", "mailchimp", "mailerlite", "convertkit", "beehiiv", "substack",
+        "customerio"]),
+    ("Pagamenti, conti e negozi", "Soldi", [
+        "stripe", "paypal", "mollie", "gocardless", "paddle", "recurly", "revenuecat", "wise", "qonto", "mercury",
+        "brex", "ramp", "pleo", "holded", "pennylane", "carta", "shopify", "bigcommerce", "subbly", "gumroad",
+        "morningstar", "coingecko", "cryptocom"]),
+    ("Studio e ricerca", "Studiare", [
+        "deepl", "udemy", "wolfram", "consensus", "scite", "semanticscholar", "exa", "tavily", "firecrawl",
+        "brightdata", "simplescraper"]),
+    ("Automazioni", "Automazioni", [
+        "zapier", "apify", "make", "workato"]),
+    ("Siti", "Siti", [
+        "wordpress", "wix", "webflow", "sanity", "hostinger", "godaddy", "framer", "bubble", "bolt", "contentful",
+        "elfsight", "similarweb", "ahrefs", "plausible", "fullstory"]),
+    ("Sviluppo e dati", "Sviluppo", [
+        "github", "vercel", "netlify", "supabase", "neon", "sentry", "cloudflare", "postman", "posthog", "amplitude",
+        "mixpanel", "huggingface", "context7", "deepwiki", "mslearn", "gitlab", "railway", "digitalocean", "heroku",
+        "expo", "bitrise", "buildkite", "mongodb", "planetscale", "prisma", "convex", "hex", "grafana", "datadog",
+        "honeycomb", "launchdarkly", "statsig", "clerk", "workos", "stytch", "resend", "knock", "plaid", "mapbox",
+        "jam", "magicpatterns", "socket", "semgrep", "ngrok", "globalping", "cloudflare_docs", "aws_docs", "astro"]),
 ]
+CATALOGO.update(catalogo_app.ALTRE)
+# Tolte dalla vista il 25/12/2026, come ha deciso Lorenzo: niente «Presto» per quello che non si accende gratis. Restano scritte qui sopra: il giorno
+# che c'e' la loro chiave ricompaiono da sole. Vogliono una carta o un pagamento: Microsoft, X, Spotify. Un'approvazione: Figma, Slack, Intercom,
+# DocuSign, Gamma. Un'azienda verificata: WhatsApp Business e la pubblicita' di Meta.
+NASCOSTE = {"outlook", "onedrive", "onenote", "microsoft_todo", "x", "spotify", "figma", "slack", "intercom", "docusign", "gamma",
+            "whatsapp_business", "meta_ads"}
 PERSONALIZZATO = "mcp"  # un server MCP scritto a mano
 
 
 # Le icone vere delle app (static/connettori/<id>.svg o .png). «Piene» = gia' a forma di icona d'app, col loro sfondo.
 _CARTELLA_ICONE = Path(__file__).resolve().parent.parent / "static" / "connettori"
-ICONE_PIENE = {"attio", "cal_com", "context7", "deepwiki", "kiwi", "granola", "zapier", "trivago", "jotform"}
+ICONE_PIENE = {"attio", "cal_com", "context7", "deepwiki", "kiwi", "granola", "zapier", "trivago", "jotform"} | catalogo_app.PIENE
 
 
 def _carica_icone() -> dict[str, str]:
@@ -294,6 +334,8 @@ def attivo(servizio: str) -> bool:
         return bool(config.MICROSOFT_CLIENT_ID and config.MICROSOFT_CLIENT_SECRET)
     if tipo == "alexa":
         return bool(config.ALEXA_SKILL_ID and config.ALEXA_CLIENT_SECRET)
+    if tipo == "pc":  # niente da collegare: Jack la usa sul PC della persona
+        return True
     if voce.get("chiavi"):
         return all(chiavi_servizio(servizio))
     return tipo == "mcp"
@@ -465,8 +507,13 @@ def _scheda(s: str) -> dict:
             "fornitore": {"google": "Google", "microsoft": "Microsoft", "spotify": "Spotify"}.get(tipo, info["nome"])}
 
 
+def in_vista(servizio: str) -> bool:
+    """L'app si fa vedere nell'elenco, nei consigli e nei conti?"""
+    return servizio in CATALOGO and (servizio not in NASCOSTE or attivo(servizio))
+
+
 def catalogo() -> list[dict]:
-    return [{"titolo": titolo.replace("'", "’"), "breve": breve, "servizi": [_scheda(s) for s in ids]}
+    return [{"titolo": titolo.replace("'", "’"), "breve": breve, "servizi": [_scheda(s) for s in ids if in_vista(s)]}
             for titolo, breve, ids in CATEGORIE]
 
 
@@ -567,6 +614,8 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
     _pulisci()
     if CATALOGO.get(servizio, {}).get("tipo") == "alexa":
         raise ErroreConnettore("Alexa si collega dall'app Alexa: cerca la skill «Jack» e premi «Abilita».")
+    if CATALOGO.get(servizio, {}).get("tipo") == "pc":
+        raise ErroreConnettore("Non serve collegarla: chiedi a Jack Code, sul PC dove la usi.")
     if len(_FLUSSI) > 5000:
         raise ErroreConnettore("Troppi collegamenti in corso: riprova tra qualche minuto.")
     if not attivo(servizio):
@@ -602,7 +651,10 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
                                            registrazione=not voce.get("chiavi"))
             if voce.get("chiavi"):  # niente registrazione automatica: la chiave di Jack per questo servizio
                 cid, segreto_cliente = chiavi_servizio(servizio)
-                cliente = {"client_id": cid, "client_secret": segreto_cliente, "auth_method": "client_secret_post"}
+                metodi = meta.get("metodi_auth") or []  # Zoom accetta la chiave solo nell'intestazione
+                solo_basic = "client_secret_basic" in metodi and "client_secret_post" not in metodi
+                cliente = {"client_id": cid, "client_secret": segreto_cliente,
+                           "auth_method": "client_secret_basic" if solo_basic else "client_secret_post"}
             else:
                 cliente = await mcp_client.registra(meta, ritorno)
         except mcp_client.SenzaAccesso:
@@ -610,13 +662,17 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
             return ""
         except mcp_client.ErroreMCP as exc:
             raise ErroreConnettore(str(exc)) from exc
-        flusso["mcp"] = {"url": indirizzo, **meta, **cliente}
         parametri = {"client_id": cliente["client_id"], "redirect_uri": ritorno, "response_type": "code",
                      "state": stato, "code_challenge": sfida, "code_challenge_method": "S256",
                      "resource": meta["resource"]}
+        if voce.get("senza_risorsa"):
+            del parametri["resource"]
+            meta = {**meta, "resource": ""}
         if meta.get("scope"):
             parametri["scope"] = meta["scope"]
+        parametri.update(voce.get("parametri") or {})
         url = meta["authorization_endpoint"] + ("&" if "?" in meta["authorization_endpoint"] else "?") + urlencode(parametri)
+        flusso["mcp"] = {"url": indirizzo, **meta, **cliente}
     _FLUSSI[stato] = flusso
     return url
 
@@ -658,7 +714,7 @@ async def _gettoni(flusso: dict, codice: str) -> dict:
     else:
         m = flusso["mcp"]
         url = m["token_endpoint"]
-        dati.update(client_id=m["client_id"], resource=m["resource"])
+        dati.update(client_id=m["client_id"], **({"resource": m["resource"]} if m["resource"] else {}))
         auth = mcp_client.autenticazione_cliente(m, dati)
     try:
         r = await http().post(url, data=dati, auth=auth, headers={"Accept": "application/json"},
@@ -865,11 +921,13 @@ async def gettone(username: str, voce: dict, forza: bool = False) -> str:
                         scope=" ".join(CATALOGO[voce["servizio"]]["scope"]))
         else:
             m = segreto.get("mcp") or {}
-            if CATALOGO.get(voce["servizio"], {}).get("chiavi"):
+            # Chi si era collegato quando il servizio registrava ancora Jack da solo (Canva, Dropbox...) tiene il suo cliente.
+            if CATALOGO.get(voce["servizio"], {}).get("chiavi") and not m.get("client_secret") and m.get("auth_method") != "none":
                 cid, segreto_cliente = chiavi_servizio(voce["servizio"])
-                m = {**m, "client_id": cid, "client_secret": segreto_cliente, "auth_method": "client_secret_post"}
+                m = {**m, "client_id": cid, "client_secret": segreto_cliente,
+                     "auth_method": m.get("auth_method") or "client_secret_post"}
             url = m.get("token_endpoint", "")
-            dati.update(client_id=m.get("client_id", ""), resource=m.get("resource", ""))
+            dati.update(client_id=m.get("client_id", ""), **({"resource": m["resource"]} if m.get("resource") else {}))
             auth = mcp_client.autenticazione_cliente(m, dati)
         try:
             r = await http().post(url, data=dati, auth=auth, headers={"Accept": "application/json"},

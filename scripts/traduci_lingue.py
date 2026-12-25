@@ -22,6 +22,7 @@ import unicodedata
 import httpx
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from estrai_frasi import catalogo_app  # noqa: E402
 from gemini import chiave  # noqa: E402
 
 RADICE = pathlib.Path(__file__).resolve().parent.parent
@@ -592,6 +593,22 @@ ALFABETI = {
     "kn": "KANNADA", "ml": "MALAYALAM", "th": "THAI",
 }
 _LATINO = {"LATIN", "FEMININE", "MASCULINE", "MODIFIER", "SUPERSCRIPT", "FULLWIDTH", "HALFWIDTH", "IDEOGRAPHIC"}
+
+
+def _app_da_collegare() -> dict[str, str]:
+    """Le righe corte dell'elenco dei Connettori: da sole («Conto e movimenti», «Da fare») si capiscono male."""
+    app, categorie = catalogo_app()
+    note = {}
+    for nome, (descr, *sa) in app:
+        note[descr] = f"Short line under the app «{nome}» in a list of apps: what it holds or does. Keep it short."
+        note |= {s: f"What the assistant Jack can do with the app «{nome}» once connected (Jack does it, third person)." for s in sa}
+    for titolo, breve in categorie:
+        note[breve] = f"Very short tab name (one or two words) for the group of apps «{titolo}»."
+        note[titolo] = "Heading of a group of apps."
+    return note
+
+
+NOTE = _app_da_collegare() | NOTE
 
 
 def lettere_estranee(codice: str, testo: str, originale: str) -> str:

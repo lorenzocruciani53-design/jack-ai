@@ -76,6 +76,9 @@ ver(formato.scelta_dal_codice(f"Ecco.\n\n```json\n{SCELTA}\n```\n\nFine.") == "E
 ver(formato.scelta_dal_codice("Se vuoi:\n- ```scelta: Proviamo la versione italiana? - Sì, apriamola - No, va bene così```\n- cercare altrove") ==
     "Se vuoi:\n```scelta\nProviamo la versione italiana?\n- Sì, apriamola\n- No, va bene così\n```\n- cercare altrove", "i pulsanti scritti tutti su una riga",
     formato.scelta_dal_codice("Se vuoi:\n- ```scelta: Proviamo la versione italiana? - Sì, apriamola - No, va bene così```\n- cercare altrove"))
+ATTACCATA = "Solo consultato.\n\n```scelta: Vuoi i dettagli (scadenze)?\n- Sì, dimmeli\n- No, va bene così\n```"
+ver(formato.scelta_dal_codice(ATTACCATA) == ATTACCATA.replace("scelta: ", "scelta\n"), "la domanda sulla riga dei pulsanti va a capo", formato.scelta_dal_codice(ATTACCATA))
+ver(formato.scelta_dal_codice("```scelta: x\nciao\n```") == "```scelta: x\nciao\n```", "senza risposte sotto non si tocca")
 ver(formato.scelta_dal_codice("Scrivi ```scelta: x``` nel file") == "Scrivi ```scelta: x``` nel file" and formato.scelta_dal_codice("```scelta\nQuale?\n- Roma\n- Bari\n```") == "```scelta\nQuale?\n- Roma\n- Bari\n```", "quelli gia' giusti restano com'erano")
 ver(formato.scelta_dal_codice('```json\n{"scelta": "Quale?", "opzioni": ["Roma", "Bari"]}\n```') == "```scelta\nQuale?\n- Roma\n- Bari\n```", "anche con l'elenco delle opzioni")
 for t in ('```json\n{"domanda": "Quale?", "opzioni": ["Roma", "Bari"]}\n```', '```json\n{"scelta": 1, "opzioni": ["a", "b"]}\n```', '```json\n{"scelta": "x", "altro": {"a": "b"}}\n```', '```scelta\nQuale?\n- a\n- b\n```', "", None):

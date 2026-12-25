@@ -283,10 +283,10 @@ fine, _ = s._data("2026-12-20", fine_giornata=True)
 ok(giornata and (fine - inizio).days == 1 and inizio.utcoffset().total_seconds() == 3600, "giornata intera, fuso italiano")
 ok(s._data("2026-07-01T15:30")[0].utcoffset().total_seconds() == 7200, "ora legale d'estate")
 
-# --- Catalogo: 65 app, ognuna con la sua icona vera e una categoria
+# --- Catalogo: 245 app, ognuna con la sua icona vera e una categoria
 import re, secrets
 ids = [x for _, _, gruppo in c.CATEGORIE for x in gruppo]
-ok(len(c.CATALOGO) == 65 and len(ids) == len(set(ids)) and set(ids) == set(c.CATALOGO), "65 app, ognuna in una sola categoria")
+ok(len(c.CATALOGO) == 245 and len(ids) == len(set(ids)) and set(ids) == set(c.CATALOGO), "245 app, ognuna in una sola categoria")
 cartella = pathlib.Path(c.__file__).resolve().parent.parent / "static" / "connettori"
 ok(all(re.fullmatch(rf"/static/connettori/{x}\.(svg|png)\?v=[0-9a-f]{{10}}", c.icona(x)) for x in c.CATALOGO),
    "ogni app ha la sua icona, con l'impronta per la cache")
@@ -296,7 +296,9 @@ sporche = [f.name for f in cartella.glob("*.svg") if re.search(r"<script|javascr
                                                                 f.read_text(encoding="utf-8"), re.I)]
 ok(not sporche and all(f.stat().st_size < 64_000 for f in cartella.iterdir()), f"icone pulite e leggere {sporche}")
 schede = [x for g in c.catalogo() for x in g["servizi"]]
-ok(len(schede) == 65 and all({"icona", "piena", "sa", "tipo", "pubblico", "fornitore"} <= set(x) for x in schede),
+nascoste = {x for x in c.NASCOSTE if not c.attivo(x)}
+ok(c.NASCOSTE <= set(c.CATALOGO) and {x["id"] for x in schede} == set(c.CATALOGO) - nascoste and not {"canva", "box", "discord", "alexa"} & c.NASCOSTE, "le app che non si accendono non si vedono; Canva, Box, Discord e Alexa sì")
+ok(len(schede) == 245 - len(nascoste) and all({"icona", "piena", "sa", "tipo", "pubblico", "fornitore"} <= set(x) for x in schede),
    "il catalogo per il browser ha icona, cosa sa fare, tipo e fornitore")
 ok(next(x for x in schede if x["id"] == "kiwi")["pubblico"] and next(x for x in schede if x["id"] == "youtube")["fornitore"] == "Google"
    and next(x for x in schede if x["id"] == "alexa")["tipo"] == "alexa", "pubblici, fornitore e Alexa riconoscibili")
@@ -389,9 +391,9 @@ def collega_finto(utente, servizio, account, access):
 
 # --- MCP con la chiave di Jack (Slack, GitHub...): niente registrazione, la chiave non resta nei dati della persona
 config.SLACK_CLIENT_ID = config.SLACK_CLIENT_SECRET = ""
-ok(not c.attivo("slack") and not next(x for x in c.catalogo()[6]["servizi"] if x["id"] == "slack")["attivo"], "Slack senza la chiave di Jack: «Presto»")
+ok(not c.attivo("slack") and not any(x["id"] == "slack" for g in c.catalogo() for x in g["servizi"]), "Slack senza la chiave di Jack: non si vede")
 config.SLACK_CLIENT_ID, config.SLACK_CLIENT_SECRET = "id-slack", "segreto-slack"
-ok(c.attivo("slack"), "con la chiave di Jack si accende")
+ok(c.attivo("slack") and any(x["id"] == "slack" for g in c.catalogo() for x in g["servizi"]), "con la chiave di Jack si accende e ricompare")
 url_vero = c.CATALOGO["slack"]["url"]
 c.CATALOGO["slack"]["url"] = "https://mcp.chiave.it/mcp"
 prima = VISTO["registrazioni"]

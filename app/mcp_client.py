@@ -145,8 +145,7 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
                                headers={"Accept": "application/json, text/event-stream"}, extensions={"massimo": MASSIMO_SCHEDA})
         www = r.headers.get("www-authenticate", "")
         pubblico = r.status_code < 400
-        if r.status_code >= 400 and r.status_code not in (401, 403):
-            raise ErroreMCP("A questo indirizzo non c'è un connettore MCP: controlla che sia giusto.")
+        strano = r.status_code >= 400 and r.status_code not in (401, 403)
     except httpx.HTTPError:
         raise ErroreMCP("Il servizio non risponde: controlla l'indirizzo o riprova tra poco.")
     m = re.search(r'resource_metadata="([^"]+)"', www)
@@ -157,6 +156,8 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
         if risorsa_meta and risorsa_meta.get("authorization_servers"):
             break
         risorsa_meta = None
+    if strano and not risorsa_meta:  # chi pubblica la sua carta d'accesso e' un connettore, qualunque cosa risponda alla prima domanda
+        raise ErroreMCP("A questo indirizzo non c'è un connettore MCP: controlla che sia giusto.")
     if pubblico and not risorsa_meta:
         raise SenzaAccesso("")
     emittente = next(filter(_indirizzo, _elenco((risorsa_meta or {}).get("authorization_servers"))), _origine(url))
@@ -170,7 +171,10 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
         base = _origine(emittente)
         meta = {"authorization_endpoint": f"{base}/authorize", "token_endpoint": f"{base}/token",
                 "registration_endpoint": f"{base}/register"}
-    if registrazione and not meta.get("registration_endpoint"):
+    con_scheda = meta.get("client_id_metadata_document_supported") is True
+    if registrazione and not meta.get("registration_endpoint") and not con_scheda:
+        if pubblico:  # si usa anche senza account (trivago): l'accesso che dichiara e' in piu'
+            raise SenzaAccesso("")
         raise ErroreMCP("Questo servizio non permette ancora a Jack di collegarsi da solo.")
     for chiave in ("authorization_endpoint", "token_endpoint", "registration_endpoint"):
         if meta.get(chiave) and not _indirizzo(meta[chiave]):
@@ -191,6 +195,7 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
         "registration_endpoint": meta.get("registration_endpoint") or "",
         "resource": breve((risorsa_meta or {}).get("resource"), MASSIMO_INDIRIZZO) or url,
         "scope": breve(scope, 2 * MASSIMO_INDIRIZZO),
+        "con_scheda": con_scheda,
         "metodi_auth": [m for m in _elenco(meta.get("token_endpoint_auth_methods_supported"))[:20] if breve(m, 60)],
     }
 
@@ -198,8 +203,26 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
 _REGISTRATI: dict[tuple[str, str], dict] = {}
 
 
+SCHEDA = "/connettori/jack.json"  # rotte_connettori.py la pubblica: il suo indirizzo e' il client_id
+
+
+def scheda_cliente(ritorno: str) -> dict:
+    """Chi e' Jack, per i servizi che invece di registrarlo leggono una pagina pubblica. Niente segreti: solo il ritorno giusto."""
+    base = _origine(ritorno)
+    return {"client_id": base + SCHEDA, "client_name": "Jack", "client_uri": base, "redirect_uris": [ritorno],
+            "logo_uri": base + "/static/icons/jack-favicon.png", "policy_uri": base + "/privacy", "tos_uri": base + "/termini",
+            "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "token_endpoint_auth_method": "none"}
+
+
+def _con_la_scheda(ritorno: str) -> dict:
+    return {"client_id": scheda_cliente(ritorno)["client_id"], "client_secret": "", "auth_method": "none"}
+
+
 async def registra(meta: dict, ritorno: str) -> dict:
-    """Jack si registra presso il servizio (una volta per indirizzo di ritorno, poi si ricorda)."""
+    """Jack si registra presso il servizio (una volta per indirizzo di ritorno, poi si ricorda). Chi non registra Jack da solo
+    ma legge le schede pubbliche (Client ID Metadata Document) riceve l'indirizzo di quella di Jack: scheda_cliente()."""
+    if not meta["registration_endpoint"]:
+        return _con_la_scheda(ritorno)
     chiave = (meta["registration_endpoint"], ritorno)
     if chiave in _REGISTRATI:
         return _REGISTRATI[chiave]
@@ -207,10 +230,11 @@ async def registra(meta: dict, ritorno: str) -> dict:
     prove = ["none"] if (not metodi or "none" in metodi) else []
     prove += [m for m in ("client_secret_post", "client_secret_basic") if m in metodi or not metodi]
     ultimo = None
-    for metodo in prove or ["none"]:
+    prove = prove or ["none"]
+    for metodo, coi_permessi in [(m, True) for m in prove] + ([(prove[0], False)] if meta.get("scope") else []):
         corpo = {"client_name": "Jack", "redirect_uris": [ritorno], "grant_types": ["authorization_code", "refresh_token"],
                  "response_types": ["code"], "token_endpoint_auth_method": metodo}
-        if meta.get("scope"):
+        if meta.get("scope") and coi_permessi:
             corpo["scope"] = meta["scope"]
         try:
             r = await _http().post(meta["registration_endpoint"], json=corpo, headers={"Accept": "application/json"},
@@ -231,6 +255,8 @@ async def registra(meta: dict, ritorno: str) -> dict:
                 _REGISTRATI.clear()
             _REGISTRATI[chiave] = cliente
             return cliente
+    if meta.get("con_scheda"):
+        return _con_la_scheda(ritorno)
     stato = ultimo.status_code if ultimo is not None else 0
     raise ErroreMCP("Questo servizio non accetta ancora Jack" + (" (registrazione rifiutata)" if stato else "") +
                     ": riprova più avanti o scegline un altro.")
@@ -374,6 +400,35 @@ async def _chiedi(url: str, gettone: str, cid: str, metodo: str, parametri: dict
     return _diz(risposta.get("result"))
 
 
+def _forma(p, radice: dict, conto: list[int], livello: int = 0) -> str:
+    """Che cosa vuole un parametro, in breve: «string», «uno tra contacts|companies», «elenco di {filters*: …}». Senza i valori ammessi e i campi annidati l'AI tirava a indovinare
+    e sprecava un giro per ogni errore (HubSpot, 25/12/2026)."""
+    conto[0] -= 1   # quanti pezzi si guardano ancora: uno schema fatto apposta non deve costare tempo
+    if conto[0] < 0:
+        return ""
+    p = _diz(p)
+    rif = p.get("$ref")
+    if isinstance(rif, str) and rif.startswith("#/") and rif.count("/") == 2 and len(rif) < 200:
+        _, gruppo, nome = rif.split("/")
+        p = _diz(_diz(radice.get(gruppo)).get(nome))
+    ammessi = [str(v)[:40] for v in _elenco(p.get("enum"))[:16] if isinstance(v, (str, int, float))]
+    if ammessi:
+        return ("uno tra " + "|".join(ammessi) + ("|…" if len(p["enum"]) > 16 else ""))[:260]
+    tipo = p.get("type")
+    tipo = "/".join(x for x in tipo[:4] if isinstance(x, str) and x != "null") if isinstance(tipo, list) else str(tipo or "")
+    if livello < 4:
+        scelte = _elenco(p.get("anyOf")) or _elenco(p.get("oneOf"))
+        if scelte:
+            forme = [f for f in (_forma(x, radice, conto, livello + 1) for x in scelte[:4]) if f and f != "null"]
+            return " o ".join(dict.fromkeys(forme))[:260]
+        if tipo == "array" and isinstance(p.get("items"), dict) and (dentro := _forma(p["items"], radice, conto, livello + 1)):
+            return f"elenco di {dentro}"[:260]
+        if campi := _diz(p.get("properties")):
+            servono = {r for r in _elenco(p.get("required")) if isinstance(r, str)}
+            return ("{" + ", ".join(f"{str(n)[:40]}{'*' if n in servono else ''}: {_forma(c, radice, conto, livello + 1) or '?'}" for n, c in islice(campi.items(), 8)) + "}")[:260]
+    return tipo[:60]
+
+
 def _magro(t) -> dict | None:
     """Di uno strumento, quello che Jack usa: il nome, a che cosa serve, i primi parametri, se legge o cancella."""
     nome = breve(_diz(t).get("name"), 200)
@@ -382,9 +437,10 @@ def _magro(t) -> dict | None:
     schema = _diz(t.get("inputSchema"))
     parametri = [(str(n), _diz(p)) for n, p in islice(_diz(schema.get("properties")).items(), 15)]
     richiesti = {r for r in _elenco(schema.get("required")) if isinstance(r, str)}
+    conto = [300]
     note = _diz(t.get("annotations"))
     return {"name": nome, "description": str(t.get("description") or "").strip()[:300],
-            "inputSchema": {"properties": {n[:100]: {"type": str(p.get("type") or "")[:60], "description": str(p.get("description") or "")[:80]}
+            "inputSchema": {"properties": {n[:100]: {"type": _forma(p, schema, conto), "description": str(p.get("description") or "")[:80]}
                                            for n, p in parametri},
                             "required": [n[:100] for n, _ in parametri if n in richiesti]},
             "annotations": {k: bool(note[k]) for k in ("readOnlyHint", "destructiveHint") if k in note}}

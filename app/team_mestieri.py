@@ -141,7 +141,7 @@ def app_consigliate(settore: str) -> list[dict]:
     from . import connettori
     suoi = scheda(settore)["app"]
     ordine = [*suoi[:3], *suoi[len(_UFFICIO):], *suoi[3:len(_UFFICIO)]]
-    return [{"id": s, "nome": connettori.CATALOGO[s]["nome"], "perche": PERCHE[s], "attivo": connettori.attivo(s)} for s in ordine if s in connettori.CATALOGO]
+    return [{"id": s, "nome": connettori.CATALOGO[s]["nome"], "perche": PERCHE[s], "attivo": connettori.attivo(s)} for s in ordine if connettori.in_vista(s)]
 
 
 def iva_di_partenza(settore: str, regime: str = "ordinario") -> tuple[int, str]:

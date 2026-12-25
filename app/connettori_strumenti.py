@@ -130,9 +130,10 @@ STRUMENTI = {
            {"titolo": {"type": "string"}, "testo": {"type": "string"}, "account": _ACCOUNT}, ["titolo", "testo"]),
     ],
     "mcp": [
-        _s("connettore_strumenti", "Elenca gli strumenti di un'app collegata via connettore (Notion, Dropbox, Canva...) "
+        _s("connettore_strumenti", "Elenca gli strumenti di un'app collegata via connettore (Notion, Trello, PayPal...) "
            "con i loro parametri. Usalo prima di connettore_usa se non sai i parametri.",
-           {"connettore": {"type": "string", "description": "id del connettore o nome dell'app"}}, ["connettore"]),
+           {"connettore": {"type": "string", "description": "id del connettore o nome dell'app"},
+            "cerca": {"type": "string", "description": "una parola del nome, per le app con molti strumenti (facoltativo)"}}, ["connettore"]),
         _s("connettore_usa", "Usa uno strumento di un'app collegata via connettore. Se cambia qualcosa l'utente conferma "
            "col pulsante.",
            {"connettore": {"type": "string"}, "strumento": {"type": "string"},
@@ -1174,11 +1175,34 @@ def _schema_corto(schema: dict) -> str:
     return "; ".join(pezzi) or "nessuno"
 
 
+_TETTO_STRUMENTI = 7000   # caratteri: oltre, solo i nomi. Un elenco enorme non entra nelle AI gratuite e la domanda restava in coda (HubSpot, 25/12/2026)
+
+
+def _riga_strumento(t: dict) -> str:
+    return f"- {t['name']}: {(t.get('description') or '').strip()[:220]}\n  parametri (* = obbligatorio): {_schema_corto(t.get('inputSchema'))}"
+
+
+def _simili(elenco: list[dict], nome: str) -> list[dict]:
+    """Gli strumenti che somigliano di piu' a un nome sbagliato."""
+    parole = {p[:6] for p in re.split(r"[^a-z0-9]+", nome.lower()) if len(p) > 2}
+    punti = [(len(parole & {p[:6] for p in re.split(r"[^a-z0-9]+", t["name"].lower())}), t) for t in elenco]
+    return [t for n, t in sorted(punti, key=lambda x: -x[0])[:3] if n]
+
+
 async def connettore_strumenti(stato, argomenti) -> str:
     voce = _connettore(stato, argomenti.get("connettore"))
     elenco = await _mcp(stato, voce, mcp_client.strumenti)
-    righe = [f"- {t['name']}: {(t.get('description') or '').strip()[:220]}\n  parametri (* = obbligatorio): "
-             f"{_schema_corto(t.get('inputSchema'))}" for t in elenco[:40]]
+    cerca = str(argomenti.get("cerca") or "").strip().lower()
+    scelti = [t for t in elenco if cerca in (t["name"] + " " + (t.get("description") or "")).lower()] or elenco
+    righe, spazio = [], _TETTO_STRUMENTI
+    for t in scelti[:40]:
+        riga = _riga_strumento(t)
+        if righe and len(riga) > spazio:
+            break
+        righe.append(riga)
+        spazio -= len(riga)
+    if altri := scelti[len(righe):]:
+        righe.append("Altri (per i parametri richiama con `cerca`): " + ", ".join(t["name"] for t in altri))
     return f"Strumenti di {connettori.etichetta(voce)}:\n" + ("\n".join(righe) or "nessuno")
 
 
@@ -1194,21 +1218,33 @@ async def connettore_usa(stato, argomenti, consenso) -> str:
     elenco = await _mcp(stato, voce, mcp_client.strumenti)
     strumento = next((t for t in elenco if t["name"] == nome), None)
     if not strumento:
-        return (f"{connettori.etichetta(voce)} non ha lo strumento «{nome}». Disponibili: " +
-                ", ".join(t["name"] for t in elenco[:40]))
+        simili = _simili(elenco, nome)
+        return (f"{connettori.etichetta(voce)} non ha lo strumento «{nome}». Disponibili: " + ", ".join(t["name"] for t in elenco[:150])
+                + ("\nI piu' vicini:\n" + "\n".join(map(_riga_strumento, simili)) if simili else ""))
     # «Sola lettura» lo dichiara il servizio stesso: ci si fida solo di quelli del catalogo di Jack. Per un server
     # aggiunto a mano dall'utente il pulsante compare sempre (puo' scegliere «Sempre in questa chat»).
     del_catalogo = voce["servizio"] != connettori.PERSONALIZZATO and voce["servizio"] in connettori.CATALOGO
-    if not (del_catalogo and mcp_client.solo_lettura(strumento)):
+    guarda = del_catalogo and mcp_client.solo_lettura(strumento)
+    if not guarda:
         pericoloso = mcp_client.distruttivo(strumento)
+        soldi = bool(connettori.CATALOGO.get(voce["servizio"], {}).get("soldi"))  # conti e pagamenti: mai «Sempre»
         # Quello che non si vede si scrive col suo codice, e «Sempre» non vale per cio' che arriva ad altre persone.
         visto = _INVISIBILI.sub(lambda m: f"\\u{ord(m.group()):04x}", json.dumps(dati, ensure_ascii=False, indent=1))
         if not await consenso({"tipo": "connettore", "azione": f"usare «{nome}»", "dove": connettori.etichetta(voce), "icona": connettori.icona(voce["servizio"]),
                                "comando": _mostra(visto),
                                "rischio": "pericoloso" if pericoloso else "normale"},
-                              not pericoloso and not mcp_client.verso_altri(strumento)):
+                              not pericoloso and not mcp_client.verso_altri(strumento) and not soldi):
             return "L'utente NON ha dato il permesso: non e' stato fatto. Non riprovare senza chiederglielo."
-    return await _mcp(stato, voce, mcp_client.usa, nome, dati)
+    come = f"\nParametri di {nome} (* = obbligatorio): {_schema_corto(strumento.get('inputSchema'))}"   # cosi' l'AI si corregge subito, senza un altro giro
+    try:
+        esito = await _mcp(stato, voce, mcp_client.usa, nome, dati)
+    except ErroreConnettore as exc:
+        if "Il servizio dice:" in str(exc):
+            raise ErroreConnettore(str(exc) + come) from exc
+        raise
+    if not esito.startswith("ERRORE dallo strumento"):
+        stato["connettore_guardato" if guarda else "connettore_cambiato"] = True   # verita.py: chi ha solo letto non ha «fatto» niente
+    return esito + come if esito.startswith("ERRORE dallo strumento") else esito
 
 
 # ------------------------------------------------------------------ cose da fare (Google Attività, Microsoft To Do)

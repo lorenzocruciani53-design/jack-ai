@@ -6,7 +6,7 @@ import html
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from . import accesso_esterno, alexa, config, connettori, sono_io
+from . import accesso_esterno, alexa, config, connettori, mcp_client, sono_io
 from .web_comune import _corpo_json, _require_user, pagina_piccola
 
 router = APIRouter()
@@ -50,6 +50,13 @@ async def api_connettori_inizia(request: Request):
     except connettori.ErroreConnettore as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return {"vai": vai, "fatto": not vai}
+
+
+@router.get(mcp_client.SCHEDA)
+def connettori_scheda(request: Request):
+    """La scheda pubblica di Jack, per i servizi che la leggono invece di registrarlo (vedi mcp_client.registra)."""
+    return JSONResponse(mcp_client.scheda_cliente(f"{accesso_esterno.indirizzo_base(request)}/connettori/ritorno"),
+                        headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.get("/connettori/ritorno")

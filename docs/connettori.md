@@ -25,13 +25,15 @@ Le autorizzazioni (mai le password) stanno **cifrate** nell'account, con una chi
 
 ## Quelli che funzionano subito (MCP)
 
-Notion, Todoist, Dropbox, Canva, Airtable, ClickUp, monday.com, Miro, Calendly, Zapier, Jira e Confluence,
-Linear, Figma, Jotform, Wix, Webflow, Hugging Face, Netlify, Vercel, Supabase, Sentry, Cloudflare, Evernote,
-Gamma, Granola, Fireflies, Cal.com, Coda, WordPress.com, Lucid, Mermaid Chart, Intercom, Attio, Close,
-Klaviyo, PostHog, Amplitude, Mixpanel, Neon, Postman, Sanity, Apify, Context7, più qualsiasi indirizzo MCP
-scritto a mano («Connettore personalizzato»).
+L'elenco completo è nel codice: `CATALOGO` in `app/connettori.py` e `ALTRE` in `app/catalogo_app.py`. In più, qualsiasi
+indirizzo MCP scritto a mano («Connettore personalizzato»).
+
+I servizi cambiano idea: il 25/12/2026 Canva, Dropbox, Figma, Gamma e Intercom non accettavano più Jack, e nell'app
+risultavano pronti. **Ogni tanto lanciare `python scripts/prova_connettori.py`** (circa un minuto): dice quali accettano
+ancora Jack e aprono la loro pagina d'accesso.
 
 Non serve configurare niente: Jack si registra da solo presso il servizio (registrazione dinamica OAuth)
+o, dove si può, mostrando la sua scheda pubblica (`/connettori/jack.json`, Client ID Metadata Document),
 e la persona dà il permesso sulla pagina del servizio. Gli strumenti sono quelli che offre il servizio.
 
 **Pubblici, senza account**: Kiwi.com (voli), trivago (hotel), Excalidraw (disegni), DeepWiki (progetti
@@ -105,6 +107,13 @@ i permessi li chiede Jack stesso al momento del collegamento (quelli che dichiar
   Client Secret.
 - **HubSpot** (`HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`): [developers.hubspot.com](https://developers.hubspot.com)
   › crea un'app per il server MCP di HubSpot con il Redirect URL sopra e copia Client ID e Client secret.
+
+- **Canva, Dropbox, Figma, Gamma, Intercom** (`CANVA_`, `DROPBOX_`, `FIGMA_`, `GAMMA_`, `INTERCOM_`…): accettano solo
+  programmi approvati da loro. Va chiesto al servizio di accettare Jack, poi si mettono le chiavi che danno.
+- **WhatsApp Business e pubblicità di Instagram e Facebook** (`META_CLIENT_ID`, `META_CLIENT_SECRET`):
+  [developers.facebook.com](https://developers.facebook.com), app di tipo azienda. Meta chiede la verifica dell'azienda.
+- **X, Discord, Zoom, DocuSign** (`X_`, `DISCORD_`, `ZOOM_`, `DOCUSIGN_`…): un'app nel loro sito per sviluppatori.
+  Mai provati con una chiave vera.
 
 Finché le due chiavi di un servizio non ci sono, quel servizio resta «Presto». La chiave di Jack non
 finisce mai nei dati delle persone: si rilegge dalla configurazione a ogni rinnovo dell'accesso.
