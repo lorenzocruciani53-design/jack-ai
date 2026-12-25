@@ -623,10 +623,21 @@ def messe(nota: str) -> list[dict]:
     return [v for _, v in sorted(trovate, key=lambda x: x[0])]
 
 
-def per_lui(nota: str, vocale: bool = False) -> str:
+_CHIEDE_LE_PAROLE = re.compile(r"\b(?:differenza (?:c'e |passa )?(?:tra|fra)|cosa (?:significa|vuol dire)|che (?:significa|vuol dire)|cos'e|cosa e) (?P<cosa>[^?.!]{3,80})")
+
+
+def ne_parla(voce: dict, domanda: str) -> bool:
+    """Chi chiede che cosa vuol dire una parola, o la differenza fra due, vuole quelle: la scheda deve nominarle. «Che differenza c'e' tra franchigia
+    e scoperto?» riceveva quella sull'assicurazione di viaggio (25/12/2026): accanto a un'AI non fa danno, da sola e' una risposta fuori tema."""
+    m = _CHIEDE_LE_PAROLE.search(_senza_accenti(domanda or ""))
+    detto = _senza_accenti(f"{voce['nome']} {voce['sapere']}")
+    return not m or all(p.rstrip("aeiou")[:6] in detto for p in re.findall(r"[a-z]{4,}", m["cosa"])[:3])
+
+
+def per_lui(nota: str, vocale: bool = False, domanda: str = "") -> str:
     """Le voci di una nota (testo) scritte per chi ha chiesto: quando nessuna AI risponde, quello che Jack sa di sicuro e' meglio di «riprova tra qualche
     minuto». "" se non ce ne sono."""
-    voci = messe(nota.partition(_FORSE_NO)[0])   # quelle in forse no: le dice «di sicuro»
+    voci = [v for v in messe(nota.partition(_FORSE_NO)[0]) if ne_parla(v, domanda)]   # quelle in forse no: le dice «di sicuro»
     if not voci:
         return ""
     if vocale:

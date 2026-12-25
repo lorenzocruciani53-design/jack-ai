@@ -267,10 +267,38 @@ _PER_IL_TEAM = ("team_*", "calcola")
 _ANCHE_COL_TEAM = frozenset({"crea_file", "crea_promemoria", "chiamami", "posta_scrivi", "calendario_crea", "documento_crea", "crea_presentazione"})
 
 
+def _nota_del_team(messages: list[dict]) -> str:
+    """Il messaggio dell'utente con accanto i dati del suo Team (team_accanto.py). La nota c'e' solo nella richiesta di adesso, mai nella
+    storia: vale anche se dopo Jack ha avuto un controllo o una nota. Guardando solo l'ultimo messaggio, dalla seconda ricerca in poi le
+    istruzioni tornavano intere e Groq rifiutava tutto (25/12/2026)."""
+    return next((t for m in reversed(messages) if m.get("role") == "user" and "\n\n[Nota dell'app, dal Team" in (t := _testo(m))), "")
+
+
+_DA_FUORI = frozenset({"ricerca_web", "leggi_pagina_web", "ricerca_approfondita", "approfondisci", "altri_strumenti"})
+_UNA_LETTURA, _TUTTE_LE_LETTURE = 3_500, 6_000
+
+
+def _letti_fuori(messages: list[dict]) -> list[int]:
+    """I posti dei risultati presi dal web in questa richiesta."""
+    nomi = {c.get("id"): (c.get("function") or {}).get("name") for m in messages for c in m.get("tool_calls") or []}
+    return [i for i, m in enumerate(messages) if m.get("role") == "tool" and (nomi.get(m.get("tool_call_id")) in _DA_FUORI or len(str(m.get("content") or "")) > 2 * _TUTTE_LE_LETTURE)]
+
+
+def _letture_corte(messages: list[dict]) -> list[dict]:
+    """Accanto ai dati del Team ci sono solo AI con richieste corte: una pagina web intera (12.000 caratteri) le faceva rifiutare tutte.
+    La piu' recente resta piu' lunga; si taglia a fine riga."""
+    fuori, spazio = list(messages), _TUTTE_LE_LETTURE
+    for i in reversed(_letti_fuori(messages)):
+        testo, tetto = messages[i].get("content"), min(_UNA_LETTURA, max(spazio, 600))
+        if isinstance(testo, str) and len(testo) > tetto:
+            fuori[i] = {**messages[i], "content": testo[:tetto].rsplit("\n", 1)[0] + "\n(il resto è tolto: basta questo per rispondere)"}
+            testo = fuori[i]["content"]
+        spazio -= len(testo or "")
+    return fuori
+
+
 def del_team(messages: list[dict]) -> bool:
-    """L'ultima domanda dell'utente ha accanto i dati del suo Team (team_accanto.py)."""
-    sue = [t for m in messages if m.get("role") == "user" and not (t := _testo(m)).startswith(_CONTROLLO) and not testo_interno.e_una_nota(t)]
-    return bool(sue) and "\n\n[Nota dell'app, dal Team" in sue[-1]
+    return bool(_nota_del_team(messages))
 
 
 # Per una domanda sul Team le regole generali (trading, video, funzioni di Jack) sono peso e basta: le AI che possono leggere quei
@@ -313,11 +341,13 @@ def scegli(messages: list[dict], tools: list[dict]) -> list[dict]:
         return tools
     if del_team(messages):   # le righe del Team sono gia' davanti: pochi strumenti, quelli per scriverci (25/12/2026)
         ci_sono = {_nome(t) for t in tools}
-        if "L'ATTIVITÀ:" in _di_utente(messages)[-1]:   # idee e concorrenti: si guarda anche fuori
+        if "L'ATTIVITÀ:" in _nota_del_team(messages) and len(_letti_fuori(messages)) < 2:   # idee e concorrenti: si guarda anche fuori
             ci_sono_fuori = ci_sono & {"ricerca_web", "leggi_pagina_web"}
         else:
             ci_sono_fuori = set()
         scelti = ci_sono_fuori | _trova(_PER_IL_TEAM, ci_sono) | (ci_sono & gia_in_uso(messages)) | {n for n in per_la_domanda(domanda(messages), ci_sono) if n in _ANCHE_COL_TEAM}
+        if len(_letti_fuori(messages)) >= 2:   # ha gia' letto abbastanza: adesso risponde
+            scelti -= _DA_FUORI
         return [t for t in tools if _nome(t) in scelti] + [_altri([_nome(t) for t in tools if _nome(t) not in scelti])]
     if _rimandato(messages):
         return tools
@@ -408,17 +438,19 @@ def _una_domanda(messages: list[dict], tools: list[dict]) -> tuple[list[dict], l
 
 def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = False, senza: bool = False, una_domanda: bool = False) -> tuple[list[dict], list[dict] | None]:
     """La stessa richiesta, a dieta. I messaggi e gli strumenti dati non si toccano: torna una copia leggera. senza: basta scrivere (formato.senza_strumenti)."""
-    if not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str) or not tools and (su_jack or not del_team(messages)):
+    if not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str) or not tools and not del_team(messages):
         return messages, tools
     tools = tools or []
+    if su_jack and (nota := _nota_del_team(messages)):   # «Jack» scritto in un controllo dell'app non e' una domanda su di lui
+        su_jack = nota == next((_testo(m) for m in reversed(messages) if m.get("role") == "user"), "")
     saluto = e_un_saluto(messages)
     if (una_domanda and not (su_jack or senza or saluto or del_team(messages) or _rimandato(messages)) and len(tools) > _MINIMO_PER_TAGLIARE
             and not _FORSE_SU_JACK.search(_CORTESIA.sub(" ", " ".join(parla_di_jack.senza_chiamarlo(t[:1500]) for t in _di_utente(messages)[-2:])))):
         return _una_domanda(messages, tools)
     scelti = [] if saluto or senza and not _rimandato(messages) else scegli(messages, tools)
     if del_team(messages) and not su_jack:
-        nota = next(t for m in reversed(messages) if m.get("role") == "user" and "\n\n[Nota dell'app, dal Team" in (t := _testo(m)))
-        return [{**messages[0], "content": _sistema_del_team(messages[0]["content"], nota)}, *messages[1:]], scelti or None
+        nota = _nota_del_team(messages)
+        return [{**messages[0], "content": _sistema_del_team(messages[0]["content"], nota)}, *_letture_corte(messages)[1:]], scelti or None
     tutti, tenuti, parole = {_nome(t) for t in tools}, {_nome(t) for t in scelti}, domanda(messages)
     testo = istruzioni(messages[0]["content"], parole, tenuti, tutti, su_jack, saluto,
                        gia_in_uso(messages) | per_la_domanda(parole, tutti))

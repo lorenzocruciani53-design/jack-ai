@@ -16,7 +16,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
-from . import team, team_catalogo, team_consigli, team_conti, team_fatture, team_schede
+from . import posta_pronta, team, team_catalogo, team_consigli, team_conti, team_fatture, team_schede
 
 INIZIO = "[Nota dell'app, dal Team"
 _MASSIMO = 6500       # caratteri in tutto
@@ -240,6 +240,45 @@ def conti(username: str, modulo: str, scheda: str, righe: list[dict], liv: str, 
     return uscita
 
 
+# Un piatto saltato o di troppo qui fa male a qualcuno: chi e' senza e chi no lo dice il programma, non l'AI (25/12/2026). Per ogni
+# allergene: come lo si chiama nella domanda, e le parole che lo tradiscono fra gli ingredienti.
+_ALLERGENI = {
+    "glutine": (r"glutine|celiac", r"glutin|frument|\bgrano\b(?! saraceno)|farin\w*+(?! di (?:riso|mais|ceci|castagn))|semol|spaghett|\bpasta\b|tagliatell|lasagn|gnocch|ravioli|tortell|pane\b|pangrattat|\borzo\b|\bfarro\b|segale|cous ?cous|seitan|\bbirra\b|cereali"),
+    "latte": (r"\blatte\b|lattosio|latticin", r"\blatte\b|lattosio|latticin|\bpanna\b|burro|formagg|mozzarell|parmigian|\bgrana\b|pecorino|ricott|mascarpon|yogurt|besciamell|gorgonzol|stracciatell|burrat|provol|scamorz"),
+    "uova": (r"\buov[ao]\b", r"\buov[ao]\b|maiones|tuorl|album[ei]"),
+    "pesce": (r"\bpesce\b", r"\bpesc[ei]\b(?! noc)|tonno|salmon|acciug|alici|baccal|merluzz|branzin|\borata\b|sgombr"),
+    "crostacei": (r"crostace", r"crostace|gamber|scamp[io]|aragost|granch|astic[ei]"),
+    "molluschi": (r"mollusch", r"mollusc|cozz[ae]|vongol|calamar|\bpolpo\b|seppi|totan|capesant"),
+    "frutta a guscio": (r"frutta (?:a guscio|secca)|\bnoc[ie]\b|nocciol|mandorl|pistacch", r"frutta (?:a guscio|secca)|\bnoc[ie]\b(?! moscata)|nocciol|mandorl|pistacch|anacard|pecan|macadamia"),
+    "arachidi": (r"arachid", r"arachid"), "soia": (r"\bsoia\b", r"\bsoia\b|tofu|edamame|\bmiso\b"), "sesamo": (r"sesamo", r"sesamo|tahin"),
+    "sedano": (r"sedano", r"sedano"), "senape": (r"senape", r"senape"), "lupini": (r"lupin[io]", r"lupin[io]"), "solfiti": (r"solfit", r"solfit|\bvino\b"),
+}
+
+
+def allergeni(piatta: str, righe: list[dict]) -> list[str]:
+    """Per ogni allergene nominato nella domanda: i piatti senza, quelli con, e quelli di cui non si puo' dire."""
+    fuori = []
+    for nome, (chiesto, spie) in _ALLERGENI.items():
+        if not re.search(chiesto, piatta):
+            continue
+        senza, con, dubbi = [], [], []
+        for r in righe:
+            v = r["valori"]
+            piatto_, scritti = str(v.get("nome") or "?"), re.sub(r"\b(?:senza|no|privo di|non contiene)\s+\w+", " ", piatto(v.get("allergeni") or ""))
+            spia = re.search(rf"(?:{spie})\w*", piatto(v.get("ingredienti") or ""))
+            if re.search(spie, scritti):
+                con.append(piatto_)
+            elif spia:
+                dubbi.append(f"{piatto_} (fra gli ingredienti c'è «{spia[0]}», ma fra gli allergeni {nome} non è scritto)")
+            elif not piatto(v.get("allergeni") or "").strip():
+                dubbi.append(f"{piatto_} (allergeni non scritti)")
+            else:
+                senza.append(piatto_)
+        fuori.append(f"{nome.upper()}, dilli tutti: senza: {', '.join(senza) or 'nessuno'}; con: {', '.join(con) or 'nessuno'}"
+                     + (f"; da controllare in cucina, non dire che sono senza: {', '.join(dubbi)}" if dubbi else ""))
+    return fuori
+
+
 def _fatture(username: str, parole: set[str], piatta: str, oggi: date) -> str:
     try:
         r = team_fatture.elenco(username)
@@ -432,6 +471,8 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
             mostrate = [x for x in righe if m == "magazzino" and isinstance(x["valori"].get("minimo"), (int, float)) and (x["valori"].get("quantita") or 0) < x["valori"]["minimo"]] or righe[:12]
         mostrate = sorted(mostrate, key=lambda x: _piu_vicina(m, s, x, oggi))
         fatti = conti(username, m, s, mostrate if simili and m != "magazzino" else righe, liv, nomi, oggi)
+        if m == "menu":
+            fatti = [*fatti, *allergeni(piatta, righe)]
         tante = _RIGHE if m in chiamati else 6
         pezzi.append(testa + (", solo quelle che c'entrano" if len(mostrate) < len(righe) else "") + ":\n"
                      + "\n".join([*(f"  Conto già fatto: {x}." for x in fatti), *(riga(m, s, x, nomi, oggi, scrive, liv) for x in mostrate[:tante])])
@@ -452,7 +493,11 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
         corpo += "\n" + (p if len(p) <= spazio else p[:spazio].rsplit("\n", 1)[0] + "\n(altre righe non mostrate: usa team_schede)")
     conosciuti = [c["nome"] for c in team_schede.scelte_rif(username, "clienti.clienti") if nomi_detti & radici(c["nome"])][:5] if nomi_detti else []
     noto = f"\nNella scheda Clienti ci sono già: {', '.join(conosciuti)}." if conosciuti else ""
-    fine = (_SCRIVE if scrive else _CONSIGLIA if cons.testo else _TESTO if testo_da_fare else _LEGGE) + "]"
+    if scrive and posta_pronta.solo_mail(domanda):   # «scrivi al Bar Olmi per email che passo giovedì»: non e' una riga da scrivere nelle schede
+        scrive, posta = False, True
+    else:
+        posta = False
+    fine = (_POSTA if posta else _SCRIVE if scrive else _CONSIGLIA if cons.testo else _TESTO if testo_da_fare else _LEGGE) + "]"
     return Guardato(True, f"\n\n{INIZIO} dell'utente: dati veri, letti adesso dalle sue schede. Oggi è {_GIORNI[oggi.weekday()]} {oggi.isoformat()}.{noto}{corpo}\n{fine}", scrive, nomi_detti, cons.cerca, bool(cons.testo) and not scrive)
 
 
@@ -463,6 +508,7 @@ _DA_PAGARE_LORO = re.compile(r"\b(?:cosa|cose|quanto|quali|bollette|tasse|multe)
 _MOVIMENTO = re.compile(r"\b(?:ho|abbiamo) (?:speso|pagato|incassato)\b.*\d|\bsegna\w*\b.*\b(?:spesa|uscita|entrata|incasso)\b|\b(?:spesa|uscita|entrata|incasso) (?:di|da)\b.*\d")
 _CONSIGLIA = ("Chi scrive è il padrone dell'attività e vuole un consiglio. I conti qui sopra sono già fatti: usali così come sono, non rifarli e non inventarne altri. Se manca un dato che cambia il parere dillo e chiedilo. "
               "Su tasse, contratti e debiti l'ultima parola è del commercialista: dillo una volta sola, in poche parole.")
+_POSTA = ("Vuole mandare una mail: l'indirizzo e i fatti veri sono qui sopra. Nelle schede non c'è niente da scrivere. Se l'indirizzo non c'è, dillo.")
 _TESTO = ("Vuole un testo: scrivilo qui, intero e pronto da usare, coi dati veri qui sopra al posto degli spazi vuoti. Quello che manca lascialo tra parentesi quadre e dillo in fondo in una riga.")
 _SCRIVE = ("L'utente lavora in questa azienda: prenotazioni, appuntamenti, ordini e iscritti sono i suoi, da scrivere nelle sue schede («Prenota per Rossi» = una prenotazione nuova a nome Rossi). Chiede di scrivere o cambiare qualcosa: fallo SUBITO con lo strumento (team_schede aggiungi o modifica, team_documenti crea per un preventivo). Per cambiare una riga usa il suo id; per i clienti e le "
            "persone basta il nome. Non chiedere conferma né dettagli facoltativi: chiedi solo un dato tra quelli che «bastano», se manca davvero. Una fattura o un preventivo che c'è già non si rifà: «emetti» e «manda» parlano di quello, non crearne un altro. Il prezzo serve solo nei preventivi: per un ordine, un impianto o una pratica scrivi senza. «Aggiunta» o «Modificata» nell'esito vuol dire che è già fatto: non chiedere se farlo. Dopo, di' in una frase che cosa hai scritto. "

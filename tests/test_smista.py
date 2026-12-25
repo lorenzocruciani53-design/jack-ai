@@ -234,6 +234,8 @@ try:
 except ai_router.AIRouterError as exc:
     chk("(con la frase di sempre)", "qualche minuto" in str(exc), exc)
 ai_router._chiama_con_riserve = con_riserve
+chk("chi chiede che cosa vuol dire una parola non riceve una scheda che non la nomina", not manuale.ne_parla(VOCI[0], "Che differenza c'è tra franchigia e scoperto?") and manuale.ne_parla(VOCI[0], "cosa sono le trappole?")
+    and manuale.ne_parla(VOCI[1], "cos'è la candeggina?") and manuale.ne_parla(VOCI[0], TOPI) and manuale.per_lui(manuale.testo(VOCI[:1]), domanda="che vuol dire franchigia?") == "")
 chk("senza schede non c'e' niente da dire", manuale.per_lui("") == "" and manuale.per_lui("[Dal manuale di Jack: niente]") == "")
 # Una chat col PIN, o con un documento dentro: nessun'altra AI la legge prima.
 chiedi(FRASE, (0, "CERCA: non deve servire"), conv_protetta=True)
