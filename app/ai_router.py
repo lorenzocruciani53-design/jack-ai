@@ -5094,7 +5094,7 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
-def _da_scrivere(stato: dict, a: dict) -> tuple[dict, str, str]:
+def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note = ""
     for passa in (da_non_scrivere.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento):
@@ -5255,7 +5255,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "cambia_testo" and (no := cambi_di_parole.numeri(estranei.intera(stato), a)):
             return no
         if azione in ("scrivi", "cambia_testo"):
-            a, in_piu, no = _da_scrivere(stato, a)
+            a, in_piu, no = _ripulito_prima(stato, a)
             in_piu = da_dire + in_piu
             if no:
                 return no
@@ -7760,7 +7760,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "crea_presentazione" and (no := estranei.mai_chiesto(stato, non_chiesto.presentazione)):
         risposta(no)
     elif nome == "crea_presentazione":
-        argomenti, tolto, no = _da_scrivere(stato, argomenti)
+        argomenti, tolto, no = _ripulito_prima(stato, argomenti)
         if no:
             return risposta(no)
         try:
@@ -7773,7 +7773,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
-        argomenti, tolto, no = _da_scrivere(stato, argomenti)
+        argomenti, tolto, no = _ripulito_prima(stato, argomenti)
         if no:
             return risposta(no)
         argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel")
