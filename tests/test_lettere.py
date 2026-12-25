@@ -163,6 +163,21 @@ CASI = {
     "lettera all'inquilina, a fine contratto non lo rinnovo": "Il proprietario vuole indietro",
     "scrivi all'idraulico che il rubinetto gocciola di nuovo": "Lavori in casa fatti male",
     "il telefono comprato in negozio si spegne da solo, non vogliono ripararlo, scrivi tu": "Garanzia di legge",
+    "scrivi all'assicurazione: mi hanno rubato il motorino, chiedo il rimborso": "Auto o moto rubata",
+    "disdetta della polizza, mi hanno rubato la macchina": "Auto venduta",
+    "mail all'assicurazione: ho avuto un incidente con la macchina, chiedo il risarcimento": "Incidente d'auto",
+    "scrivi all'assicurazione: è passato un mese dall'incidente con la macchina e non mi hanno risposto": "Assicurazione che non paga",
+    "scrivi all'agenzia viaggi: hanno annullato la crociera, rivoglio i soldi": "Non posso più fare il viaggio",
+    "scrivi al tour operator: la stanza era diversa dalle foto e senza piscina": "Vacanza rovinata",
+    "scrivi all'albergo: chiedo il rimborso della prenotazione, ho perso il volo": "Disdire l'albergo",
+    "mail all'ospedale per la cartella clinica di mio padre morto a marzo": "Cartella clinica",
+    "scrivi all'ospedale per avere la cartella clinica di mia madre": "Cartella clinica",
+    "scrivi all'ospedale: vorrei una copia della mia cartella clinica": "Cartella clinica",
+    "disdetta della pay tv intestata a mio marito": "Disdire l'abbonamento a una TV",
+    "scrivi un testamento: lascio la casa a mia nipote": "Testamento",
+    "scrivi al notaio per cui lavoro le mie dimissioni": "Dimissioni",
+    "scrivi alla signora per cui faccio la badante che lascio il lavoro": "Dimissioni",
+    "scrivi una delega a mio fratello per l'assemblea di condominio": "Assemblea di condominio",
 }
 for f, titolo in CASI.items():
     x = L.quale(f)
@@ -183,6 +198,15 @@ for f, non_questa in {
     "scrivi al giornale: disdico l'abbonamento di mio padre, è morto": "Palestra", "reclamo alle poste: il mio libretto è bloccato": "Reclamo alle Poste", "scrivi a un cliente che la consegna dei mobili è in ritardo": "Mobili", "scrivi all'impresa: il preventivo è più alto degli altri": "Conto più alto",
     "delega per ritirare la cartella clinica di mia madre": "Cartella clinica", "scrivi alla parrucchiera per annullare l'appuntamento": "Danni", "scrivi all'elettricista che mi serve la fattura con il codice fiscale giusto": "Lavori in casa",
     "chiedi all'officina una fattura corretta, c'è la targa sbagliata": "Meccanico", "scrivi all'albergo: ho dimenticato un libro in camera, non funzionava il telefono": "Camera", "scrivi alla polizia locale: mi hanno rubato l'auto nel parcheggio, mi serve la denuncia": "Auto venduta",
+    # la stessa parola, ma chi scrive sta dall'altra parte, o la lettera va a chi non c'entra
+    "scrivi all'assicurazione: mi hanno rubato la macchina, chiedo il risarcimento": "Auto venduta", "scrivi all'assicurazione: ho avuto un incidente con la macchina, chiedo i danni": "Assicurazione che non paga",
+    "scrivi all'hotel: la colazione era fredda, voglio un rimborso": "Disdire l'albergo", "scrivi all'hotel: mi avete annullato la prenotazione, rivoglio i soldi": "Disdire l'albergo", "scrivi a un'amica che ho disdetto l'albergo e ne ho trovato un altro": "Disdire l'albergo",
+    "scrivi al mio capo: la mia collega è incinta e mi tocca fare tutto": "Incinta", "scrivi all'ufficio personale: rientro dalla gravidanza, chiedo il part time": "Incinta",
+    "scrivi all'idraulico per chiedere quando viene a cambiare il rubinetto che gocciola": "Lavori in casa", "scrivi al meccanico: la macchina non parte, può venire a prenderla?": "Meccanico", "scrivi al carrozziere: mi serve il preventivo per il paraurti rotto": "Meccanico",
+    "scrivi alla banca: non mi è arrivato lo stipendio sul conto": "Stipendio", "scrivi all'avvocato: il mio capo non mi paga lo stipendio": "Stipendio", "scrivi al sindacato: l'azienda non mi paga lo stipendio": "Stipendio",
+    "scrivi al corriere: ho sbagliato l'indirizzo di consegna, si può cambiare?": "Pacco", "scrivi al veterinario: voglio la cartella clinica del cane": "Cartella clinica", "scrivi a mia sorella che il concerto è annullato e rivoglio i soldi del biglietto": "Concerto",
+    "scrivi al cliente che il conto finale è più alto del preventivo": "Conto più alto", "scrivi a mio cugino: mi restituisci i soldi che ti ho prestato": "Prestito", "scrivi a chi ha affittato la mia casa vacanze: il vaso è rotto": "Casa in affitto",
+    "scrivi all'inquilino che la cauzione gliela restituisco venerdì": "Deposito", "scrivi all'agenzia viaggi: hanno annullato il viaggio, rivoglio i soldi": "Vacanza rovinata", "scrivi alla polizia locale per la multa, guidava mio figlio e ho venduto l'auto dopo": "Multa arrivata tardi",
 }.items():
     x = L.quale(f)
     ver(f"non è «{non_questa}…»: «{f}»", not (x and any(s.startswith(non_questa) for s in x.schede)), x and x.schede)

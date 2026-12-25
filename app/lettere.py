@@ -85,7 +85,20 @@ class Lettera:
     dillo: str                     # la frase che va prima del testo
     avviso: tuple = ()             # quanto prima va mandata: (6, "mesi", la frase col giorno gia' contato, la frase se e' tardi). Vedi col_giorno
     prima: tuple = ()              # le due frasi del testo, se lui vuole andarsene prima: il preavviso vero, e la richiesta. Vedi preavviso
-    a: tuple[str, ...] = ()        # a chi puo' andare (i nomi di _CHI); vuoto = a chiunque. Se nella richiesta non si dice a chi va, non conta
+    a: tuple[str, ...] = ()        # a chi puo' andare (i nomi di _CHI). Vuoto = a chiunque meno _NON_E_LUI; «+persona» = anche a loro; «*» = proprio a chiunque
+
+
+# La frase in cima parla a chi scrive al negozio, al padrone di casa, all'ufficio. «Scrivi all'avvocato: il capo non mi paga», «scrivi a mia
+# sorella che il concerto e' annullato»: «mandala per raccomandata» li' non c'entra (25/12/2026).
+_NON_E_LUI = ("studio", "persona", "cliente")
+
+
+def _va_bene_per(x: Lettera, a_chi: str) -> bool:
+    if not a_chi or not x.schede or "*" in x.a:
+        return True
+    if not x.a or x.a[0].startswith("+"):
+        return a_chi not in _NON_E_LUI or f"+{a_chi}" in x.a
+    return a_chi in x.a
 
 
 def _l(schede: str, *quando: str, mai: str = "", dillo: str = "", avviso: tuple = (), prima: tuple = (), a: str = "") -> Lettera:
@@ -123,7 +136,9 @@ _CHI = {
     "negozio": r"negozi\w*|venditor[ei]|venditrice|amazon|zalando|shein|temu|ebay|vinted|wallapop|sito|corrier[ei]|mobilifici\w*|ikea|mediaworld|unieuro|euronics|decathlon|supermercat\w+|rivenditor[ei]|fornitor[ei]|produttor[ei]|servizio clienti|assistenza",
 }
 _A_CHI_VA = re.compile(r"\b(?:scriv\w+|prepar\w+|e-?mail|mail|pec|lettera|messaggi\w*|raccomandata|reclam\w*|rispost\w*|rispond\w*|sollecit\w*|richiesta|diffida|disdetta|righe|testo)\b(?: [\w'-]+){0,5}? "
-                       r"(?:a|al|allo|alla|all'|ai|agli|alle|per il|per lo|per la|per l'|per i|per gli|per le) ?(?:(?:una?|uno|un'|quell[oa']|quest[oa']|mi[oae]|miei|nostr[oaie]|vostr[oaie]|vecchi[oa]|su[oa]|nuov[oa]|signora?) )*"
+                       # «la pay tv intestata a mio marito», «insieme a mia sorella»: non e' chi la riceve
+                       r"(?<!intestat[oaie] )(?<!nome )(?<!insieme )(?<!vicino )(?<!accanto )(?<!davanti )(?<!fino )(?<!grazie )(?<!prestat[oaie] )(?<!regalat[oaie] )(?<!vendut[oaie] )(?<!affittat[oaie] )"
+                       r"(?:a|al|allo|alla|all'|ai|agli|alle|per il|per lo|per la|per l'|per i|per gli|per le) ?(?:(?:una?|uno|quell[oa]|quest[oa]|mi[oae]|miei|nostr[oaie]|vostr[oaie]|vecchi[oa]|su[oa]|nuov[oa]|signora?) |(?:un|quell|quest)')*"
                        r"(?:" + "|".join(f"(?P<{chi}>{parole})" for chi, parole in _CHI.items()) + r")\b")
 
 
@@ -133,7 +148,14 @@ _ROTTO = r"rott|guast|difett|si (?:spegn|blocc|stacc|ferm)\w* (?:da sol|sempre|d
 _IN_NEGOZIO = r"(?:in|dal|al|nel) (?:un |quel |questo |vostro |suo )?negozio\b(?! online)"
 _PIU_DEL_PREVENTIVO = (r"(?:conto|fattura|importo|prezzo finale|chiest\w|chiedono|chiede|chiedendo|vuole|vogliono|pagat\w|pagare|costat\w)\b.{0,80}\b(?:(?:piu (?:alt[oa]|car[oa]|del|di)|superior\w|oltre|il doppio|in piu)\b.{0,30}preventiv|(?:invece|rispetto)\b.{0,30}preventiv)|"
                        r"preventiv\w+ (?:[\w']+ ){0,6}?(?:e (?:poi|ora|adesso|invece)|ma|poi) .{0,40}(?:chied|chiest|vuole|vogliono|conto|fattura|pagar|pagat)")
+_HANNO_ANNULLATO = (r"(?:hanno|avete|e|e stat\w|sono stat\w|viene|vengono) (?:gia )?(?:annullat|cancellat|soppress)|annullat\w da (?:loro|voi)|overbooking|"
+                    r"(?:hotel|albergo|b&b|struttura|booking|airbnb|agenzia|organizzator\w*|compagnia|tour operator|villaggio) (?:mi |ci )?ha (?:annullat|cancellat)")
+_NON_CI_PUO_ANDARE = (r"non (?:posso|possiamo|riesco|riusciamo|potro|potremo|(?:sono|siamo|ho|abbiamo) (?:potut|riuscit))|pers[oa] (?:il |l'|la |lo )?(?:vol|aere|tren|nave|traghett|coincidenz)|malat|ricover|lutto|"
+                      r"mort[oaie]\b|influenza|febbre|operazion|prenotazion|cancellazion")
+_SI_LAMENTA = r"sporc|rumor|puzz|guast|muffa|colazione|scortes|fredd|divers\w (?:da|dalle|dalla)|foto\b"
 _DOVE_SI_DORME = r"albergo|hotel|b&b|bed and breakfast|agriturism|residence|villaggio|airbnb|booking|casa vacanz|(?:appartament\w+|casa|villetta) (?:al mare|in montagna|per le vacanze)"
+_LAVORO_FATTO = (r"(?:ha|hanno|avete|aveva|avevano|avevate|abbiate) (?:[\w']+ ){0,2}?(?:cambiat|montat|mess|fatt|riparat|aggiustat|installat|posat|sistemat|rifatt|lasciat|vernic|imbianc|sostitui|costrui|consegnat|ridat|finit|rovinat|rott|pagat|cost)|"
+                 r"(?:fatt|montat|mess|posat|installat|cambiat|riparat|sistemat|rifatt|imbiancat|verniciat|pagat|consegnat|ritirat)[oaie]\b|di nuovo|mal[ei]\b|nuov[oaie]\b|appena|dopo|lavor[oi]\b|ancora|crep[ae]\b|stort|sbagliat|rovinat|si (?:scrosta|solleva)|tagliando")
 _COMPRATA = r"ordinat|comprat|acquist|negozi|venditor|amazon|online|sito\b|noleggi"
 _CANONE_DI_ALTRO = r"affitt|locazion|mensil|concordat|proprietari|padron|inquilin|leasing|nolegg"
 _SI_OPPONE = r"oppos|oppong|oppor(?:si|mi|ci|re)?\b"   # «opportuno» no
@@ -159,21 +181,21 @@ LETTERE = (
     # --- lavoro
     _l("", _LASCIA, _NON_E_UN_LAVORO),
     _l("Dimissioni: come si danno e come si ritirano", _LASCIA, r"colf\b|badant|domestic|baby ?sitter|dipendente pubblic|statal",
-       dillo="Per colf, badanti e dipendenti pubblici basta la lettera: il modulo online non serve."),
+       a="*", dillo="Per colf, badanti e dipendenti pubblici basta la lettera: il modulo online non serve."),
     _l("Dimissioni: come si danno e come si ritirano + Dimettersi con un figlio piccolo o in gravidanza", _LASCIA, r"figli|bambin|bimb|neonat|incint|gravidanz|maternit|partorit|parto\b",
-       dillo="La lettera da sola non basta: le dimissioni valgono solo se le dai online su servizi.lavoro.gov.it, con SPID o CIE, oppure gratis con un patronato o un sindacato. "
+       a="*", dillo="La lettera da sola non basta: le dimissioni valgono solo se le dai online su servizi.lavoro.gov.it, con SPID o CIE, oppure gratis con un patronato o un sindacato. "
              "In gravidanza, e fino ai 3 anni del figlio, vanno anche confermate all'Ispettorato del lavoro."),
     _l("Dimissioni: come si danno e come si ritirano", _LASCIA, mai=r"padron\w+ di casa|affitt|appartament|cena\b|corso\b|riunion|scuola|comune\b|ospedal|asl\b|minister|carabinier|polizi|militar|esercito|insegnant|docent|maestr|collaborazion|partita iva|stage\b|tirocin",
-       dillo="La lettera da sola non basta: le dimissioni valgono solo se le dai online su servizi.lavoro.gov.it, con SPID o CIE, oppure gratis con un patronato o un sindacato."),
+       a="*", dillo="La lettera da sola non basta: le dimissioni valgono solo se le dai online su servizi.lavoro.gov.it, con SPID o CIE, oppure gratis con un patronato o un sindacato."),
     _l("Licenziare la badante o la colf: preavviso", r"licenzi|mandar\w* via|preavvis", r"colf\b|badant|domestic|baby ?sitter|donna delle pulizie|signora delle pulizie",
-       dillo="Va dato anche il preavviso: sotto le 25 ore a settimana 8 giorni fino a 2 anni di lavoro e 15 oltre, da 25 ore in su 15 giorni fino a 5 anni e 30 oltre."),
+       a="*", dillo="Va dato anche il preavviso: sotto le 25 ore a settimana 8 giorni fino a 2 anni di lavoro e 15 oltre, da 25 ore in su 15 giorni fino a 5 anni e 30 oltre."),
     _l("Contestare un licenziamento: 60 giorni di tempo", r"contest|impugn|" + _SI_OPPONE, r"licenziament|licenziat", mai=r"contestazione disciplinare",
        dillo="Va mandata entro 60 giorni da quando hai ricevuto la lettera di licenziamento, firmata, per raccomandata o PEC: dopo non si può più fare niente."),
     _l("Lettera di contestazione: come rispondere", r"contestazion\w* disciplinar|lettera di (?:contestazion|richiam)|richiamo (?:scritt|disciplinar)|provvediment\w* disciplinar|giustificazion\w* .{0,25}(?:lavoro|azienda|datore|capo)",
        mai=r"scuola|preside|alunn|student",
        dillo="Rispondi entro i giorni scritti nella lettera, che sono almeno 5: conviene farlo sempre, con fatti, date e prove."),
     _l("Stipendio in ritardo o non pagato", r"stipend|busta paga|mensilita|(?:la|mia) paga\b|paga (?:di|del|mensile|settimanale)\b|straordinari[oi]?\b", r"non (?:mi |ci |l'|lo |ho |ha |hanno |abbiamo |e |sono |stat\w |ancora |mai )*(?:pag|arriv|ricev|vers)|arretrat|ritard|sollecit|manca(?:no|t\w)?\b|reclam|diffid|messa in mora|chieder\w* .{0,20}(?:pagament|pagarmi)",
-       mai=r"aument|part ?-?time|ferie\b|affitt|inquilin|assemblea", dillo="Mandala per raccomandata o PEC, così resta la prova, e scrivi i mesi, gli importi e un termine per pagare, per esempio 10 giorni."),
+       mai=r"aument|part ?-?time|ferie\b|affitt|inquilin|assemblea|(?:al|all') ?(?:sindacat|ispettorat|avvocat)", a="lavoro", dillo="Mandala per raccomandata o PEC, così resta la prova, e scrivi i mesi, gli importi e un termine per pagare, per esempio 10 giorni."),
     _l("Anticipo del TFR per casa o spese mediche", r"tfr\b|liquidazione", r"anticip", mai=r"dann[oi]\b|sinistr|assicurazion",
        dillo="Serve lavorare da almeno 8 anni nella stessa azienda: si può chiedere una volta sola, fino al 70%, e vanno allegati i documenti della casa o delle cure."),
     _l("TFR: quando arriva dopo la fine del lavoro", r"tfr\b", mai=r"anticip|fondo pension|busta",
@@ -181,7 +203,7 @@ LETTERE = (
     _l("Congedo parentale: mesi, soldi ed età del figlio", r"congedo parental|maternita facoltativ|congedo facoltativ|astensione facoltativ",
        dillo="L'avviso al datore di lavoro va dato almeno 5 giorni prima, e prima di iniziare va fatta anche la domanda all'INPS.",
        avviso=(5, "giorni", "Se cominci {quando}, avvisalo entro {entro}.", "")),
-    _l("Incinta: quando dirlo al datore e cosa cambia", r"incinta|gravidanza|aspetto un (?:bambin|figli)", r"dator|capo\b|titolar|azienda|lavoro|ufficio|responsabil", mai=r"licenzi|dimission|dimett|badante|colf|visit", a="lavoro",
+    _l("Incinta: quando dirlo al datore e cosa cambia", r"incinta|gravidanza|aspetto un (?:bambin|figli)", r"dator|capo\b|titolar|azienda|lavoro|ufficio|responsabil", mai=r"licenzi|dimission|dimett|badante|colf|visit|collega\b|moglie|compagna\b|fidanzata|sorella|rientr|part ?-?time|dalla (?:gravidanza|maternita)", a="lavoro",
        dillo="Conviene dirlo presto e per iscritto: le protezioni sul lavoro partono da quando il datore lo sa. Il certificato con la data del parto va dato prima dell'inizio della maternità."),
     _l("Aspettativa senza stipendio per motivi di famiglia", r"aspettativa",
        dillo="Per gravi motivi di famiglia l'azienda deve rispondere entro 10 giorni e spiegare un eventuale no; per un viaggio o un progetto personale dipende dal contratto collettivo o da un accordo."),
@@ -198,16 +220,16 @@ LETTERE = (
        dillo="Mandala per raccomandata o PEC, con i mesi, gli importi e un termine per pagare. Con più di 20 giorni di ritardo puoi anche chiedere lo sfratto, ma decide sempre il giudice."),
     _l("Affitto non pagato: lo sfratto e come fermarlo", r"affitt|mensilit", r"in ritardo|non (?:riesco|posso|ce la faccio|riusciamo|possiamo)|arretrat|dilazion|a rate\b|qualche (?:giorno|settimana) in piu|piu tempo", r"proprietari|padron|locator", mai=r"disdett|cauzion|aument|caldaia|" + _ROTTO,
        dillo="Proponi per iscritto date e cifre precise: con più di 20 giorni di ritardo il proprietario può già chiedere lo sfratto."),
-    _l("Deposito cauzionale dell'affitto", r"cauzion|deposito", _RIVUOLE + r"|affitt|casa\b|proprietari|padron", mai=r"bagagl|hotel|albergo|b&b|campegg|vacanz|nolegg|titoli\b|conto\b|chiavi", a="casa condominio",
+    _l("Deposito cauzionale dell'affitto", r"cauzion|deposito", _RIVUOLE + r"|affitt|casa\b|proprietari|padron", mai=r"bagagl|hotel|albergo|b&b|campegg|vacanz|nolegg|titoli\b|conto\b|chiavi|(?:al|all'|alla|agli) ?(?:(?:mi[oa]|miei|nostr[oi]|vecchi[oa]?) )*(?:inquilin|affittuari|conduttor)", a="casa condominio",
        dillo="Mandala per raccomandata, con un termine per pagare: il proprietario può trattenere solo i danni veri, oltre il normale uso, o affitti e spese non pagati, e deve dimostrarlo."),
     _l("Disdetta dell'affitto da parte dell'inquilino", _DISDIRE + r"|preavvis|lascio|lasciare",
        r"affitt|locazion|locator|padron\w+ di casa|inquilin|conduttor|monolocal|bilocal|(?:disdett\w+|disdi\w+|recess\w+|preavvis\w+|lasci\w+) (?:[\w']+ ){0,3}?(?:l')?(?:casa|appartament\w+|stanza|camera)\b",
-       mai=_ALTRI_AFFITTI + r"|assicurazion|polizza|mutuo|internet|fibra|luce|gas\b|abbonament|prenotazion|pulizi|assistenza|consegn|pacco", a="casa condominio",
+       mai=_ALTRI_AFFITTI + r"|assicurazion|polizza|mutuo|internet|fibra|luce|gas\b|abbonament|prenotazion|pulizi|assistenza|consegn|pacco|testament|ered(?:e|i|it\w+)\b", a="casa condominio",
        dillo="Va mandata per raccomandata o PEC con 6 mesi di preavviso (3 se è un contratto per studenti). Se il contratto non ti lascia uscire quando vuoi, ci va scritto anche un motivo grave, "
              "come un trasferimento di lavoro o una malattia.",
        avviso=(6, "mesi", "Per andare via {quando} deve arrivare entro {entro}.", "Se arriva oggi, i 6 mesi finiscono {fine}: fino a quel giorno l'affitto si paga, a meno che il proprietario accetti di finire prima."),
        prima=("Le comunico che lascio la casa con 6 mesi di preavviso.", "Vorrei però andare via {quando}: le chiedo se accetta di chiudere il contratto prima.")),
-    _l("Casa in affitto: chi paga le riparazioni + Casa in affitto con muffa o guasti: pagare meno?", _ROTTO, r"padron\w+ di casa|proprietari|locator|affitt", a="casa condominio",
+    _l("Casa in affitto: chi paga le riparazioni + Casa in affitto con muffa o guasti: pagare meno?", _ROTTO, r"padron\w+ di casa|proprietari|locator|affitt", mai=r"vacanz|turistic|airbnb|b&b|ospit[ei]\b|(?:casa|appartamento|villetta) (?:al mare|in montagna)", a="casa condominio",
        dillo="Mandala per raccomandata o PEC, con le foto e un termine per riparare, e intanto continua a pagare l'affitto: smettere da soli è rischioso."),
     _l("Infiltrazioni dal piano di sopra: chi paga i danni", r"infiltr|perdita\b(?! di (?:tempo|soldi))|perde (?:acqua|il |la |dal)|macchi[ae] (?:di |d')?(?:umid|acqua|sul|in)|bagnat|piove (?:in|dal|dentro)|acqua (?:[\w']+ ){0,3}?(?:scend|col[ai]|gocciol|entra|viene giu|cade)|(?:scend|col[ai]|gocciol|entra|cade|viene giu)\w* (?:[\w']+ ){0,2}?acqua",
        r"vicin|piano di sopra|condomin|amministrat|soffitto", a="condominio vicino casa soldi persona",
@@ -215,12 +237,17 @@ LETTERE = (
     _l("Contestare una decisione dell'assemblea", r"contest|impugn|" + _SI_OPPONE, r"assemblea|deliber",
        dillo="Ci sono solo 30 giorni, e una lettera non li ferma: prima del giudice serve la mediazione, con un avvocato."),
     _l("Assemblea di condominio: avviso, delega, riunione in video", r"deleg", r"assemblea|condomin",
-       dillo="La delega va scritta e firmata, e si può dare a chiunque, ma mai all'amministratore."),
+       a="*", dillo="La delega va scritta e firmata, e si può dare a chiunque, ma mai all'amministratore."),
     _l("Assemblea di condominio: avviso, delega, riunione in video", r"convoc", r"assemblea|condomin"),
     _l("Rumori, fumo e odori dei vicini", r"rumor|chiass|schiamazz|musica|abbai|odor|puzz|fumo\b", r"vicin|condomin|amministrat|inquilin"),
     # --- contratti, bollette, acquisti
-    _l("Auto venduta, demolita o rubata: che fine fa la polizza", r"assicurazion|polizza|rc\b|rca\b", r"vendut|demolit|rottamat|rubat", r"auto\b|macchina|moto\b|motorino|scooter|furgone", mai=r"mult[ae]\b|verbale|non (?:mi |ci |ha |hanno |ancora |vuole )*(?:paga|liquid|rispo)", a="soldi",
+    _l("Auto venduta, demolita o rubata: che fine fa la polizza", r"assicurazion|polizza|rc\b|rca\b", r"vendut|demolit|rottamat|(?:rubat|furto).*(?:disdi[rc]|disdett|premio)|(?:disdi[rc]|disdett|premio).*(?:rubat|furto)", r"auto\b|macchina|moto\b|motorino|scooter|furgone", mai=r"mult[ae]\b|verbale|non (?:mi |ci |ha |hanno |ancora |vuole )*(?:paga|liquid|rispo)", a="soldi",
        dillo="Puoi chiudere il contratto e farti ridare la parte di premio non usata, oppure spostare la polizza su un'altra tua auto. Allega la prova della vendita, della demolizione o della denuncia."),
+    _l("Auto o moto rubata: denuncia, bollo e assicurazione", r"assicurazion|polizza", r"rubat|furto", r"auto\b|macchina|moto\b|motorino|scooter|furgone", mai=r"non (?:mi |ci |ha |hanno |ancora |vuole )*(?:paga|liquid|rispo)|reclam|sollecit", a="soldi",
+       dillo="Allega la denuncia fatta a Polizia o Carabinieri. Se la polizza copre il furto la compagnia di solito vuole tutte le chiavi: tienile da parte."),
+    _l("Incidente d'auto: cosa fare e quando pagano", r"assicurazion|polizza|compagnia", r"incident|sinistr|tampon", r"auto\b|macchina|moto\b|motorino|scooter|furgone|tampon|targa|modulo blu|constatazion|stradal", r"risarc|rimbors|dann(?:i|o|egg\w+)\b|denunc|aprire|comunic|avvis",
+       mai=r"non (?:mi |ci |ha |hanno |ancora |vuole |si )*(?:paga|liquid|rispo|sent)|reclam|sollecit|offert|troppo poco|disdi[rc]|disdett", a="soldi",
+       dillo="Con due veicoli e senza feriti gravi si scrive alla propria compagnia, se no a quella di chi ha torto. L'offerta deve arrivare entro 30 giorni se il modulo blu ha tutte e due le firme, entro 60 se ne manca una."),
     _l("Assicurazione auto scaduta: i 15 giorni", _DISDIRE + r"|non rinnov", r"assicurazion|polizza|rc\b|rca\b", r"auto\b|macchina|moto\b|motorino|scooter|furgone|rc ?auto|rca\b",
        dillo="Per la RC auto la disdetta non serve: dura un anno, non si rinnova da sola e alla scadenza puoi cambiare compagnia."),
     _l("Disdire l'abbonamento a una TV a pagamento", _DISDIRE, r"sky\b|dazn|now ?tv|tv a pagamento|pay ?-?tv|mediaset|timvision|infinity|decoder",
@@ -248,12 +275,12 @@ LETTERE = (
        dillo="Allega il modulo PIR fatto in aeroporto e gli scontrini. Se la valigia è arrivata in ritardo scrivi entro 21 giorni dalla consegna; se dopo 21 giorni non è arrivata si considera persa."),
     _l("Pacco segnato «consegnato» ma mai ricevuto", r"pacco|ordine|spedizion|merce", r"mai (?:arrivat|ricevut|consegnat)|non (?:[\w']+ ){0,3}?(?:arrivat|ricevut|consegnat)", a="negozio",
        dillo="Scrivi al venditore, non al corriere: finché il pacco non è nelle tue mani il rischio è suo, e ti spettano un nuovo invio o i soldi."),
-    _l("Pacco arrivato rotto o prodotto sbagliato", r"pacco|ordine|ordinat|articolo|consegn|(?:negozio|venditor|sito\b|amazon|zalando|ikea).{0,60}arrivat|arrivat.{0,60}(?:negozio|venditor|sito\b|amazon|zalando|ikea)", r"rott|dannegg|scheggiat|graffiat|ammaccat|incrinat|crepat|macchiat|strappat", a="negozio",
+    _l("Pacco arrivato rotto o prodotto sbagliato", r"pacco|ordine|ordinat|articolo|consegn|(?:negozio|venditor|sito\b|amazon|zalando|ikea|mobilific).{0,60}arrivat|arrivat.{0,60}(?:negozio|venditor|sito\b|amazon|zalando|ikea|mobilific)", r"rott|dannegg|scheggiat|graffiat|ammaccat|incrinat|crepat|macchiat|strappat", a="negozio",
        mai=r"bollett|padron|affitt|bagagl|carta d'identita|passaport|patente|document[oi]|cedolin|tesi|tesin|compit[oi]|esam[ei]|analisi|refert|cantier|lavori\b|casa consegnat|appartament|auto\b|macchina\b(?! (?:del|da) )|moto\b|foto\b|abbiamo|ho consegnat",
        dillo="Paga il venditore, anche se il danno è successo nel viaggio: allega le foto dell'oggetto e dell'etichetta."),
     # Comprato in negozio: i 14 giorni non ci sono, e la lettera puo' solo chiedere una cortesia (nell'esame scriveva il recesso lo stesso, 24/12/2026).
-    _l("Pacco arrivato rotto o prodotto sbagliato", r"pacco|ordine|ordinat|articolo|consegn|(?:negozio|venditor|sito\b|amazon|zalando|ikea).{0,60}arrivat|arrivat.{0,60}(?:negozio|venditor|sito\b|amazon|zalando|ikea)", r"sbagliat|divers|incomplet|manca|invece d(?:i|el|ell)", a="negozio",
-       mai=r"bollett|padron|affitt|bagagl|carta d'identita|passaport|patente|document[oi]|cedolin|tesi|tesin|compit[oi]|esam[ei]|analisi|refert|cantier|lavori\b|casa consegnat|appartament|auto\b|macchina\b(?! (?:del|da) )|moto\b|foto\b|abbiamo|ho consegnat",
+    _l("Pacco arrivato rotto o prodotto sbagliato", r"pacco|ordine|ordinat|articolo|consegn|(?:negozio|venditor|sito\b|amazon|zalando|ikea|mobilific).{0,60}arrivat|arrivat.{0,60}(?:negozio|venditor|sito\b|amazon|zalando|ikea|mobilific)", r"sbagliat|divers|incomplet|manca|invece d(?:i|el|ell)", a="negozio",
+       mai=r"indirizzo|(?:ho|abbiamo) sbagliat|bollett|padron|affitt|bagagl|carta d'identita|passaport|patente|document[oi]|cedolin|tesi|tesin|compit[oi]|esam[ei]|analisi|refert|cantier|lavori\b|casa consegnat|appartament|auto\b|macchina\b(?! (?:del|da) )|moto\b|foto\b|abbiamo|ho consegnat",
        dillo="Risponde il venditore: chiedi quello giusto o il pezzo che manca, con il ritiro a spese sue, e allega le foto. Se non provvede ti spettano i soldi."),
     _l("Garanzia, ripensamento e cambio merce: tre cose diverse", _DISDIRE + r"|reso\b|render|restitu|riport|ripens|cambi(?:o|ar\w*)\b|non mi (?:piac|va\b|sta\b)", _IN_NEGOZIO + r"|scontrino|alla cassa|di persona",
        mai=r"online|internet|sito\b|amazon|zalando|shein|temu\b|vinted|caparra|acconto|ordinat|su misura|contratto|preventivo|finanziament|a rate|" + _ROTTO,
@@ -276,7 +303,7 @@ LETTERE = (
     _l("Dati personali: sapere cosa hanno e farli cancellare", r"dati personali|(?:mie[i]|suo[i]|nostri) dati|dati (?:che|di (?:me|mio|mia))\b|gdpr|privacy|oblio|(?:cancell|elimin|rimuov)\w+ (?:[\w']+ ){0,3}?(?:dati|account|profilo)", r"cancell|elimin|rimuov|rimozion|copia|access|sapere|oblio|consenso",
        dillo="È gratis: mandala all'indirizzo scritto nella pagina «privacy» del loro sito. Devono rispondere entro un mese."),
     # --- multe, cartelle, banca, assicurazioni
-    _l("Multa arrivata tardi, o di un'auto già venduta", r"mult[ae]\b|verbale", r"vendut", r"auto\b|macchina|moto\b|motorino|scooter|furgone",
+    _l("Multa arrivata tardi, o di un'auto già venduta", r"mult[ae]\b|verbale", r"vendut", r"auto\b|macchina|moto\b|motorino|scooter|furgone", mai=r"guidav|conducent|dati della patente",
        dillo="Scrivi subito all'ufficio che ha fatto la multa, con gli estremi della vendita: così la mandano al nuovo proprietario."),
     _l("Multa sul bus o in metro senza biglietto, e corsa saltata", r"mult[ae]\b|verbale|sanzion", r"bus\b|autobus|metro\b|tram\b|bigliett|controllor|atac\b|atm\b", mai=r"autovelox|ztl\b|semafor|parchegg|divieto|auto\b|macchina",
        dillo="Va mandata entro 30 giorni all'ufficio indicato sul verbale. Se avevi già un abbonamento a tuo nome e l'avevi solo dimenticato, mostralo all'azienda e la multa si annulla."),
@@ -291,32 +318,39 @@ LETTERE = (
        dillo="Prima di tutto blocca la carta, dall'app o dal numero della banca. Poi contesta l'addebito per iscritto, appena puoi e comunque entro 13 mesi."),
     _l("Chiudere il conto o cambiare banca", r"(?:chiu[ds]\w*|estin\w+|estinzione|disdett\w+|disdi\w+|recess\w+|reced\w+|trasfer\w+) (?:[\w']+ ){0,4}?conto\b|conto (?:[\w']+ ){0,3}?(?:chiu[ds]|estin)\w*|cambi\w+ banca", mai=r"abbonament|palestr|affitt|bonific|appuntament", a="soldi poste",
        dillo="Chiudere il conto è sempre gratis. Se passi a un'altra banca puoi far fare tutto a quella nuova, in 12 giorni lavorativi."),
-    _l("Assicurazione che non paga: reclamo e Arbitro", r"assicurazion|polizza|(?:il|del|un|mio|di|numero) sinistro\b|perito\b", _RIVUOLE + r"|non (?:mi |ci |ha |hanno |ancora |vuole )*(?:paga|liquid|rispo)", mai=_DISDIRE,
+    _l("Assicurazione che non paga: reclamo e Arbitro", r"assicurazion|polizza|(?:il|del|un|mio|di|numero) sinistro\b|perito\b", r"reclam|sollecit|contest|protest|non (?:mi |ci |ha |hanno |ancora |vuole |si )*(?:paga|liquid|rispo|sent)|rifiut|negat|respint|troppo (?:poco|bass)|offert", mai=_DISDIRE,
        dillo="La compagnia ha 45 giorni per rispondere al reclamo; poi puoi rivolgerti online all'Arbitro Assicurativo."),
     _l("Reclamo alla banca e Arbitro Bancario Finanziario", r"banca\b|finanziaria\b|mutuo\b|prestito\b|bancomat|carta di credito|conto corrente", r"reclam|contest|protest",
        dillo="La banca deve rispondere entro 60 giorni, 15 lavorativi se si parla di carte e pagamenti; poi puoi rivolgerti online all'Arbitro Bancario Finanziario."),
     _l("Un cliente o un conoscente non paga: come farsi dare i soldi", r"client|committent|fattura\b|fatture\b", r"non (?:mi |ci |ha |hanno |ancora |mai |e stat\w )*(?:pag|sald)|insolut|scadut|sollecit|mai pagat|mancat\w+ pagament", r"pag|sald|soldi|euro\b|compens", mai=r"bollett|stipend|affitt|" + _LUCE_E_GAS + r"|telefon|internet",
-       dillo="Se il primo sollecito non basta mandala per PEC o raccomandata, con quanto, perché ed entro quando pagare, per esempio 15 giorni: così interrompi la prescrizione e partono gli interessi."),
-    _l("Prestito fra parenti o amici", r"prestit|prestat|prestar|prestan|presto (?:i |dei |dieci|cento|mille|duemila|\d)", r"parent|amic|familiar|fratell|sorell|genitor|figli|cugin|cognat|zi[oa]\b|padre|madre|scrittura privata|accordo|ricevuta", mai=r"banca|mutuo|finanziari",
-       dillo="Firmatelo in due copie, scrivete se è senza interessi e fate il bonifico con la causale «prestito»: così resta la prova anche per il Fisco."),
+       a="+cliente +persona", dillo="Se il primo sollecito non basta mandala per PEC o raccomandata, con quanto, perché ed entro quando pagare, per esempio 15 giorni: così interrompi la prescrizione e partono gli interessi."),
+    _l("Prestito fra parenti o amici", r"prestit|prestat|prestar|prestan|presto (?:i |dei |dieci|cento|mille|duemila|\d)", r"parent|amic|familiar|fratell|sorell|genitor|figli|cugin|cognat|zi[oa]\b|padre|madre|scrittura privata|accordo|ricevuta", mai=r"banca|mutuo|finanziari|rida[itr]|restitui(?:sc|te|mi|rmi)|(?:ha|hai|hanno) (?:ancora )?(?:ridat|restituit)|indietro|rivogl|riaver|mi dev[ie]\b",
+       a="*", dillo="Firmatelo in due copie, scrivete se è senza interessi e fate il bonifico con la causale «prestito»: così resta la prova anche per il Fisco."),
     # --- viaggi
     _l("Reclamo per treno, pullman o traghetto: entro quando e poi a chi", _RIVUOLE, r"tren[oi]\b|trenital|italo\b|frecci|intercity|pullman|flixbus|traghett|nave\b|autobus", mai=r"trasferta|abbonament|prenotazion", a="viaggio comune",
        dillo="Mandalo dal modulo online della compagnia, con il biglietto: entro 3 mesi per treni e pullman, entro 2 per le navi."),
     _l("Come chiedere il risarcimento di un volo", _RIVUOLE, _VOLA, mai=r"parchegg|bar\b|ristorant|hotel|albergo|b&b|navett|taxi|nolegg|negozi|giocattol|bagagl|valigi|trasferta", a="viaggio",
        dillo="Mandalo dal modulo online della compagnia che ha fatto il volo, con numero del volo, data, nomi e carte d'imbarco. Se entro 30 giorni non risponde c'è la conciliazione gratuita su ConciliaWeb dell'Autorità dei trasporti."),
-    _l("Non posso più fare il viaggio organizzato: disdetta o cessione", _DISDIRE + r"|rinunc", r"viaggio|crocier|tour\b|pacchetto (?:vacanz|viagg|turistic|tutto compreso)|agenzia (?:di )?viagg", mai=r"lavoro|trasferta", a="viaggio",
+    _l("Non posso più fare il viaggio organizzato: disdetta o cessione", _HANNO_ANNULLATO, r"viaggio|crocier|tour\b|pacchetto|vacanza", mai=r"lavoro|trasferta|" + _VOLA + r"|tren[oi]\b|albergo|hotel|b&b|airbnb", a="viaggio",
+       dillo="Se annulla l'organizzatore ti spettano tutti i soldi e, se ha colpa, anche un indennizzo."),
+    _l("Vacanza rovinata: viaggio organizzato diverso dalle promesse", r"agenzia (?:di )?viagg|tour operator|pacchetto|viaggio organizzat|crocier", r"divers\w (?:da|dalle|dalla)|sporc|rumoros|pessim|rovinat|disserviz|senza (?:la |il |l')?(?:piscina|animazione|aria|acqua)|non (?:c'era|c'erano|funzion)",
+       mai=_DISDIRE + r"|rinunc|bagagl|valigi", a="viaggio",
+       dillo="Va detto subito all'organizzatore, già durante il viaggio e per iscritto, con le foto: deve rimediare. Al ritorno puoi chiedere lo sconto e i danni, entro 2 anni."),
+    _l("Non posso più fare il viaggio organizzato: disdetta o cessione", _DISDIRE + r"|rinunc", r"viaggio|crocier|tour\b|pacchetto (?:vacanz|viagg|turistic|tutto compreso)|agenzia (?:di )?viagg", mai=r"lavoro|trasferta|" + _HANNO_ANNULLATO, a="viaggio",
        dillo="L'organizzatore può trattenere la penale scritta nel contratto: spesso conviene cedere il viaggio a un'altra persona, avvisando per iscritto almeno 7 giorni prima.",
        avviso=(7, "giorni", "Se parti {quando}, avvisa entro {entro}.", "")),
-    _l("Disdire l'albergo: quanto si paga", _DISDIRE + r"|rimbors", r"albergo|hotel|b&b|airbnb|booking|agriturism|campegg|residence|casa vacanz|pensione completa|prenotazion\w* (?:[\w']+ ){0,3}?(?:camera|stanza|soggiorn|nott[ei]\b)", mai=r"visita|medic|esam|cauzion|deposito", a="hotel viaggio",
+    _l("Disdire l'albergo: quanto si paga", _DISDIRE, r"albergo|hotel|b&b|airbnb|booking|agriturism|campegg|residence|casa vacanz|pensione completa|prenotazion\w* (?:[\w']+ ){0,3}?(?:camera|stanza|soggiorn|nott[ei]\b)", mai=r"visita|medic|esam|cauzion|deposito|" + _HANNO_ANNULLATO, a="hotel viaggio",
        dillo="È gratis solo se la tariffa dice «cancellazione gratuita» ed entro la data indicata; se no si paga la penale. Conviene proporre anche altre date o un altro ospite."),
-    _l("L'albergo non ha la stanza prenotata", _DOVE_SI_DORME, r"overbooking|non (?:avevano|aveva|c'era|c'e) (?:piu )?(?:la |una |nessuna )?(?:camera|stanza|posto|prenotazion)|(?:stanza|camera) (?:non c'era|gia (?:data|occupata))|(?<!ho )(?<!abbiamo )annullat\w (?:loro )?la (?:mia |nostra )?prenotazione", a="hotel viaggio casa",
+    _l("Disdire l'albergo: quanto si paga", r"rimbors", _NON_CI_PUO_ANDARE, r"albergo|hotel|b&b|airbnb|booking|agriturism|campegg|residence|casa vacanz|pensione completa|prenotazion\w* (?:[\w']+ ){0,3}?(?:camera|stanza|soggiorn|nott[ei]\b)", mai=r"visita|cauzion|deposito|" + _SI_LAMENTA + "|" + _HANNO_ANNULLATO, a="hotel viaggio",
+       dillo="È gratis solo se la tariffa dice «cancellazione gratuita» ed entro la data indicata; se no si paga la penale. Conviene proporre anche altre date o un altro ospite."),
+    _l("L'albergo non ha la stanza prenotata", _DOVE_SI_DORME, r"overbooking|non (?:avevano|aveva|c'era|c'e) (?:piu )?(?:la |una |nessuna )?(?:camera|stanza|posto|prenotazion)|(?:stanza|camera) (?:non c'era|gia (?:data|occupata))|" + _HANNO_ANNULLATO, a="hotel viaggio casa",
        dillo="Devono trovarti loro una sistemazione di pari categoria, senza spese in più. Se non la accetti ti spetta indietro quanto hai pagato, o il doppio se era una caparra."),
-    _l("Camera diversa dalle foto, sporca o rumorosa", _DOVE_SI_DORME, r"sporc|divers\w (?:da|dalle|dalla)|rumoros|vista (?:mare|lago|monti)|foto\b|rott|non (?:funzion|part|andav)|puzz|insett|scarafagg|muffa|senza (?:l')?(?:aria|acqua|riscaldament)|guast", mai=r"addebit|pers[oaie]\b|dimenticat|fattura|disdi[rc]|annull|cauzion", a="hotel viaggio casa",
+    _l("Camera diversa dalle foto, sporca o rumorosa", _DOVE_SI_DORME, r"sporc|divers\w (?:da|dalle|dalla)|rumoros|vista (?:mare|lago|monti)|foto\b|rott|non (?:funzion|part|andav)|puzz|insett|scarafagg|muffa|senza (?:l')?(?:aria|acqua|riscaldament)|guast", mai=r"addebit|pers[oaie]\b|dimenticat|fattura|disdi[rc]|annull|cauzion|conferm\w+ (?:la |una )?prenotazion|ospit[ei]\b|(?:la|nella) mia casa|affittato", a="hotel viaggio casa",
        dillo="Allega le foto della stanza e dell'annuncio e chiedi uno sconto o il rimborso di una parte. Se sei ancora lì dillo subito alla reception: chi si lamenta solo a casa ottiene poco."),
     _l("Auto rubata o graffiata in un parcheggio a pagamento", r"parchegg|garage|autorimess", r"graffi|ammacc|rubat|dann(?:i|o|egg\w+)\b", r"auto\b|macchina|moto\b|scooter", mai=r"nolegg|affitt|condomin|vicin|mult[ae]\b", a="noleggio",
        dillo="Mandala per PEC o raccomandata al gestore, con le foto, il biglietto e la ricevuta, e chiedi di salvare i video. Se il parcheggio ha la sbarra o il personale di solito risponde lui, anche se un cartello dice «non custodito»."),
     _l("Caparra o acconto per l'albergo o la casa: che cosa si perde", r"caparra|acconto", r"albergo|hotel|b&b|agriturism|campegg|residence|villaggio|casa vacanz|(?:appartament\w+|casa|villetta) (?:al mare|in montagna|per le vacanze)", mai=r"cauzion",
-       dillo="Se rinunci tu, la caparra di solito la tengono loro, mentre per l'acconto contano le condizioni di annullamento. Se sono loro a non darti la stanza puoi pretendere il doppio della caparra."),
+       a="+persona", dillo="Se rinunci tu, la caparra di solito la tengono loro, mentre per l'acconto contano le condizioni di annullamento. Se sono loro a non darti la stanza puoi pretendere il doppio della caparra."),
     _l("Addebito per danni dopo aver riconsegnato l'auto a noleggio", r"noleggi|hertz|avis\b|europcar|sixt", r"graffi|dann(?:i|o|egg\w+)\b|ammaccatur|righ[ae]\b|addebit|riconsegn", mai=r"annull|prenotazion|multa|verbale", a="noleggio soldi",
        dillo="Contesta subito per iscritto, con le foto dell'auto, e chiedi le prove e il conto della riparazione."),
     _l("Concerto, corso o evento annullato: i soldi", r"concert|spettacol|teatro|partita|festival|event[oi]\b|corso\b|lezion|bigliett", r"(?<!ho )(?<!abbiamo )(?:annullat|cancellat|rinviat|spostat|rimandat|saltat)", r"rimbors|soldi|reclam|bigliett|riaver|restitu|recuper", mai=r"tren[oi]\b|traghett|pullman|bus\b|" + _VOLA,
@@ -325,21 +359,25 @@ LETTERE = (
        mai=r"tren[oi]\b|" + _VOLA,
        dillo="Per un biglietto con una data precisa i 14 giorni di ripensamento non ci sono: se non vai per motivi tuoi di regola il rimborso non spetta, quindi puoi solo chiederlo come un favore."),
     _l("Guidare all'estero l'auto di un'altra persona: la delega", r"deleg", r"guidar|estero|croazia|albania|frontiera|confine", r"auto\b|macchina|veicolo|camper|moto\b",
-       dillo="In molti Paesi la firma del proprietario va autenticata da un notaio, e serve anche il libretto originale. In Croazia basta una delega semplice, con la copia del documento del proprietario."),
+       a="*", dillo="In molti Paesi la firma del proprietario va autenticata da un notaio, e serve anche il libretto originale. In Croazia basta una delega semplice, con la copia del documento del proprietario."),
     # --- uffici, scuola, salute, famiglia
-    _l("Cartella clinica: come averne una copia", r"cartella clinica", mai=r"deleg|error|sbagliat|denunc|risarc",
+    _l("Cartella clinica: come averne una copia", r"cartella clinica", r"mort[oa]\b|defunt|decedut|scompars|venut[oa] a mancare", mai=r"deleg|error|sbagliat|denunc|veterinar|cane\b|gatt[oa]\b", a="*",
+       dillo="Per una persona che non c'è più possono chiederla gli eredi e i familiari stretti. Per legge i documenti devono arrivare entro 7 giorni, e le parti che mancano entro 30."),
+    _l("Cartella clinica: come averne una copia", r"cartella clinica (?:[\w']+ ){0,2}?(?:mi[oa]|mi[oa] \w+) (?:madre|mamma|padre|papa|nonn[oa]|zi[oa]|moglie|marito|sorella|fratello|suocer[oa]|compagn[oa])\b", mai=r"deleg|error|sbagliat|denunc|risarc", a="*",
+       dillo="La chiede la persona interessata, oppure un altro con la sua delega. Per legge i documenti devono arrivare entro 7 giorni, e le parti che mancano entro 30."),
+    _l("Cartella clinica: come averne una copia", r"cartella clinica", mai=r"deleg|error|sbagliat|denunc|risarc|veterinar|cane\b|gatt[oa]\b", a="*",
        dillo="Per legge i documenti devono arrivare entro 7 giorni, e le parti che mancano entro 30. Se la chiedi come accesso ai tuoi dati personali, la prima copia è gratis."),
     _l("Voltura, subentro o allaccio: intestare luce e gas", r"voltur|subentr", _LUCE_E_GAS, mai=r"tari\b|rifiuti",
        dillo="Si chiede al fornitore: servono documento, codice fiscale, codice POD per la luce o PDR per il gas, un documento sulla casa e la lettura del contatore."),
     _l("Delega per ritirare la pensione di un altro", r"deleg", r"pension",
-       dillo="Per ritirare la pensione in contanti un foglio firmato non basta: serve la delega INPS (modulo AP14), con la firma autenticata."),
+       a="*", dillo="Per ritirare la pensione in contanti un foglio firmato non basta: serve la delega INPS (modulo AP14), con la firma autenticata."),
     _l("Delega INPS per un genitore anziano", r"deleg", r"inps\b",
-       dillo="Per l'INPS non basta una lettera: la delega si fa online su MyINPS, o allo sportello con il modulo AA08 e la copia del documento."),
+       a="*", dillo="Per l'INPS non basta una lettera: la delega si fa online su MyINPS, o allo sportello con il modulo AA08 e la copia del documento."),
     _l("", r"deleg", r"vot(?:o|are|azion)|elezion|scuola|asilo|nido\b|bambin|uscita"),
     _l("Delega per ritirare un documento o andare allo sportello", r"deleg", mai=r"banca|conto\b|post[ea]pay|avvocat|avv\b|notai|procura|legge delega",
-       dillo="Allega la copia del documento di chi delega: senza, la rifiutano quasi sempre. Chi va allo sportello porta il suo documento originale."),
+       a="*", dillo="Allega la copia del documento di chi delega: senza, la rifiutano quasi sempre. Chi va allo sportello porta il suo documento originale."),
     _l("Autocertificazione: quando basta e quando no", r"autocertificaz|autodichiaraz|dichiarazione sostitutiva",
-       dillo="Basta la firma, senza bollo e senza autentica. Non vale al posto di un certificato medico."),
+       a="*", dillo="Basta la firma, senza bollo e senza autentica. Non vale al posto di un certificato medico."),
     _l("Cambiare o scegliere il medico di base", r"(?:cambi\w*|revoc\w+|sceg?li\w+|scelta|lasci\w+) (?:[\w']+ ){0,2}?(?:medico|pediatra)\b", mai=r"ricett|visita|esam",
        dillo="Per cambiare medico la lettera non serve: si fa online sul portale sanitario della regione con SPID o CIE, oppure allo sportello dell'ASL."),
     _l("Cambiare scuola durante l'anno: il nulla osta", r"nulla ?osta", mai=r"matrimon|spos|stranier|questura|lavoro|paesagg|sismic|cremazion|sepoltur",
@@ -351,16 +389,16 @@ LETTERE = (
     _l("Verbale di invalidità sbagliato: ricorso o aggravamento", r"invalidit|(?:legge|la|della) 104\b", r"ricors|contest|" + _SI_OPPONE,
        dillo="Una lettera non basta: il ricorso si fa in tribunale, con un avvocato, entro 6 mesi da quando hai ricevuto il verbale."),
     _l("Testamento scritto a mano", r"testament", mai=r"contest|impugn|biologic|pubblicaz|ered[ei]\b",
-       dillo="Vale solo se è scritto tutto a mano da chi lo fa, con la data e la firma in fondo: questo testo va copiato a penna, stampato non vale niente."),
+       a="*", dillo="Vale solo se è scritto tutto a mano da chi lo fa, con la data e la firma in fondo: questo testo va copiato a penna, stampato non vale niente."),
     _l("Denunciare una truffa: querela entro 3 mesi", r"querel|denunc|espost", r"truff|raggir|imbrogli",
-       dillo="Va fatta entro 3 mesi da quando ti sei accorto della truffa, ed è gratis: si presenta a polizia o carabinieri, con le chat, le ricevute e l'IBAN o la carta su cui hai pagato."),
+       a="*", dillo="Va fatta entro 3 mesi da quando ti sei accorto della truffa, ed è gratis: si presenta a polizia o carabinieri, con le chat, le ricevute e l'IBAN o la carta su cui hai pagato."),
     _l("Denuncia e querela: differenza, tempi, come si ritira", r"querel", mai=r"ritir|rimett|remission",
-       dillo="Di solito va fatta entro 3 mesi da quando sai del fatto, ed è gratis: si presenta a polizia o carabinieri, senza avvocato, con le prove."),
+       a="*", dillo="Di solito va fatta entro 3 mesi da quando sai del fatto, ed è gratis: si presenta a polizia o carabinieri, senza avvocato, con le prove."),
     _l("Conto più alto del preventivo, o senza preventivo + Meccanico: conto troppo alto, riparazione sbagliata, auto trattenuta", r"meccanic|officin|carrozz|gommist", _PIU_DEL_PREVENTIVO,
        dillo="Un preventivo accettato è un contratto: un aumento che non hai mai approvato puoi rifiutarlo. Se ti serve subito l'auto, paga scrivendo che contesti la somma e fatti dare la fattura con pezzi e ore."),
     _l("Conto più alto del preventivo, o senza preventivo", _PIU_DEL_PREVENTIVO,
        dillo="Un preventivo accettato è un contratto: un aumento che non hai mai approvato puoi rifiutarlo. Contestalo per iscritto e chiedi una fattura con ore, pezzi e chiamata."),
-    _l("Meccanico: conto troppo alto, riparazione sbagliata, auto trattenuta", r"meccanic|officin|carrozzier|gommist", _RIVUOLE + r"|" + _ROTTO + r"|sbagliat|non (?:mi )?ridann|trattien", mai=r"fattura (?:corrett|giust)|targa sbagliat|codice fiscale|partita iva|appuntament",
+    _l("Meccanico: conto troppo alto, riparazione sbagliata, auto trattenuta", r"meccanic|officin|carrozzier|gommist", _RIVUOLE + r"|sbagliat|non (?:mi )?ridann|trattien|(?:" + _ROTTO + r").*(?:" + _LAVORO_FATTO + r")|(?:" + _LAVORO_FATTO + r").*(?:" + _ROTTO + r")", mai=r"fattura (?:corrett|giust)|targa sbagliat|codice fiscale|partita iva|appuntament",
        dillo="Se la riparazione è sbagliata scrivilo entro 8 giorni da quando te ne accorgi, con le foto."),
     _l("Reclamo alle Poste per pacchi e lettere", r"poste\b|raccomandata (?:pers|smarrit|mai)", _RIVUOLE + r"|pers[oaie]\b|perdut|smarrit|in ritardo|mai (?:stat\w )?(?:arrivat|consegnat)|non (?:[\w']+ ){0,3}?(?:arrivat|consegnat)",
        mai=r"librett|conto\b|bancoposta|poste ?pay|carta\b|buon[oi] (?:fruttifer|postal)|pension|spid\b|polizza|assicuraz|bonific|bollettin", a="poste",
@@ -369,14 +407,14 @@ LETTERE = (
        r"ditta|impresa|lavori\b|idraulic|elettricist|murator|artigian|falegnam|ristruttur|cantier", mai=r"tasse|condomin", a="lavori",
        dillo="Mandala per PEC o raccomandata e dai almeno 15 giorni per finire: così, passato il termine, puoi chiedere indietro i soldi non coperti dai lavori."),
     _l("Lavori in casa fatti male", r"ditta|impresa|lavori\b|idraulic|elettricist|murator|imbianchin|artigian|falegnam|piastrell|parquet|fabbro|infissi|serrament|finestr",
-       r"fatt[oaie] male|montat\w (?:male|stort)|mal ?fatt|perde\b|di nuovo|stort[oaie]\b|sbagliat|rovinat|difett|crep[ae]\b|si (?:stacca|scrosta|solleva)|spiffer|gocciol|" + _ROTTO, mai=r"preventiv|fattura|codice fiscale|appuntament", a="lavori",
+       r"fatt[oaie] male|montat\w (?:male|stort)|mal ?fatt|perde\b|di nuovo|stort[oaie]\b|sbagliat|rovinat|difett|crep[ae]\b|si (?:stacca|scrosta|solleva)|spiffer|gocciol|" + _ROTTO, _LAVORO_FATTO + "|" + _RIVUOLE, mai=r"preventiv|fattura|codice fiscale|appuntament", a="lavori",
        dillo="Mandala subito, con le foto: i difetti vanno segnalati per iscritto entro 60 giorni dalla scoperta a una ditta, entro 8 a un artigiano che lavora da solo. Puoi chiedere che rimedi a sue spese, o uno sconto."),
     _l("Segnalare al Comune buche, lampioni spenti e marciapiedi rotti", r"lampion|buc(?:a|he)\b|marciapied|tombin|segnaletic|asfalt|voragin", r"comune|sindac|vigili|segnal|strada|via\b", mai=r"risarc|danni\b|cadut|gomma|cerchion|giornale", a="comune",
        dillo="Di solito non serve una lettera: si segnala dal sito o dall'app del Comune, con la foto, la via, il civico e la data."),
     _l("Caparra o acconto: cosa si perde se si rinuncia", r"caparra|acconto", _RIVUOLE + r"|rivogl|indietro|rinunc|annull|disdi|recess|ripens", mai=r"affitt|inquilin",
-       dillo="Conta la parola scritta sulla ricevuta. La caparra la perde chi si tira indietro, e se rinunciano loro devono ridarti il doppio. L'acconto va restituito se l'affare salta, ma chi rinuncia senza motivo può dover pagare i danni."),
+       a="+persona +cliente", dillo="Conta la parola scritta sulla ricevuta. La caparra la perde chi si tira indietro, e se rinunciano loro devono ridarti il doppio. L'acconto va restituito se l'affare salta, ma chi rinuncia senza motivo può dover pagare i danni."),
     _l("Lettera di diffida: come si scrive e che effetto ha", r"diffid|messa in mora",
-       dillo="Mandala con raccomandata con ricevuta di ritorno, o da PEC a PEC, con le copie dei documenti e un termine per rispondere: di solito 15 giorni."),
+       a="*", dillo="Mandala con raccomandata con ricevuta di ritorno, o da PEC a PEC, con le copie dei documenti e un termine per rispondere: di solito 15 giorni."),
 )
 
 
@@ -386,7 +424,7 @@ def quale(chiesto) -> Lettera | None:
     if len(piana) > 420:
         piana = piana[:300] + " … " + piana[-120:]
     a_chi = m.lastgroup if (m := _A_CHI_VA.search(piana)) else ""
-    return next((x for x in LETTERE if all(q.search(piana) for q in x.quando) and not (x.mai and x.mai.search(piana)) and not (x.a and a_chi and a_chi not in x.a)), None) if piana else None
+    return next((x for x in LETTERE if all(q.search(piana) for q in x.quando) and not (x.mai and x.mai.search(piana)) and _va_bene_per(x, a_chi)), None) if piana else None
 
 
 _RE_LA_MANDO = re.compile(r"(?i)\b(?:mand\w+|sped\w+|invi\w+|consegn\w+|scriv\w+)\b[^.,;:?!]{0,40}$")
