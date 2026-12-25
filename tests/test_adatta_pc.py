@@ -518,6 +518,44 @@ t = veloce("Aperto Firefox.\n\nAdesso, finestra «Pagina iniziale — Mozilla Fi
 ver(t == "Ho aperto Firefox su PC1.", "si vede: «ho aperto»", t)
 
 
+# ---- «Esporta elenco...»: i puntini aprono una finestra, e su un PC lento arriva dopo: non se ne aprono due (25/12/2026)
+VECCHIO = {"elementi": [{"t": "Button", "n": "Salva"}, {"t": "MenuItem", "n": "Esporta elenco..."}]}
+PROGRAMMI_FINTI = {10: ("gestionale.exe", "", "Fatture"), 11: ("gestionale.exe", "#32770", "Salva con nome"), 12: ("wsl.exe", "", "finestra nera"), 20: ("chrome.exe", "", "Notizie")}
+
+
+def in_arrivo(e, davanti=10, adesso=10, ora=VECCHIO, windows=True):
+    S._IN_ARRIVO.clear()
+    with finto(S, WINDOWS=windows), finto(S.mac, altrove=lambda: not windows), finto(posto, _davanti=lambda: adesso), finto(S.pc_guardia, finestra=lambda h: PROGRAMMI_FINTI.get(h, ("", "", ""))), \
+            finto(riscontro, ultimo_letto=lambda: ora):
+        return S._non_ancora(e, davanti, VECCHIO), dict(S._IN_ARRIVO)
+
+
+detto, segnata = in_arrivo({"t": "MenuItem", "n": "Esporta elenco..."})
+ver("non si vede ancora" in detto and "prima di sceglierla di nuovo" in detto and segnata, "la finestra promessa dai puntini non c'e' ancora: lo dice", (detto, segnata))
+for nome_, chiamata in (("se e' gia' comparsa no", dict(e={"t": "MenuItem", "n": "Esporta elenco..."}, adesso=11)), ("senza puntini no", dict(e={"t": "MenuItem", "n": "Salva"})), ("su Mac no: si apre dentro", dict(e={"t": "MenuItem", "n": "Stampa…"}, windows=False)),
+                        ("se si e' aperta dentro alla stessa finestra no", dict(e={"t": "MenuItem", "n": "Trova..."}, ora={"elementi": [*VECCHIO["elementi"], {"t": "Edit", "n": "Cerca"}, {"t": "Button", "n": "Avanti"}]})),
+                        ("«Continua a leggere...» in una pagina no", dict(e={"t": "Button", "n": "Continua a leggere..."}, davanti=20, adesso=20)), ("una riga che finisce coi puntini no", dict(e={"t": "ListItem", "n": "Verbale della riun..."}))):
+    ver(in_arrivo(**chiamata) == ("", {}), nome_, in_arrivo(**chiamata))
+ver(in_arrivo({"t": "Button", "n": "Sfoglia…"})[1], "vale anche per il pulsante «Sfoglia…» di un programma")
+
+
+def la_risceglie(nome, arriva, dopo_quanti=2, vecchia=0.0):
+    S._IN_ARRIVO.clear()
+    S._IN_ARRIVO[S.insieme.chat_adesso() or ""] = {"nome": S._piatto("Esporta elenco..."), "hwnd": 10, "quando": S.time.time() - vecchia}
+    giri, orologio = [], [1000.0]
+    ferma = types.SimpleNamespace(time=lambda: orologio[0], sleep=lambda s: orologio.__setitem__(0, orologio[0] + s))
+    S._IN_ARRIVO[S.insieme.chat_adesso() or ""]["quando"] = 1000.0 - vecchia
+    with finto(S, time=ferma, _dopo=lambda _p: "\n\nAdesso, finestra «Salva con nome»"), finto(posto, _davanti=lambda: giri.append(1) or (arriva if len(giri) > dopo_quanti else 10)), \
+            finto(S.pc_guardia, finestra=lambda h: PROGRAMMI_FINTI.get(h, ("", "", ""))):
+        return S._era_in_arrivo(nome), orologio[0] - 1000.0
+
+
+detto, quanto = la_risceglie("Esporta elenco...", 11)
+ver("non l'ho scelto un'altra volta" in detto and "Salva con nome" in detto and quanto < 1, "la sceglie di nuovo, e intanto la finestra arriva: basta quella", (detto, quanto))
+ver(la_risceglie("Esporta elenco...", 12) == ("", la_risceglie("Esporta elenco...", 12)[1]) and la_risceglie("Esporta elenco...", 12)[1] < 7, "una finestra di un altro programma non e' la sua, e dopo sei secondi la risceglie", la_risceglie("Esporta elenco...", 12))
+ver(la_risceglie("Nuovo cliente...", 11) == ("", 0.0) and la_risceglie("Esporta elenco...", 11, vecchia=60) == ("", 0.0), "un'altra voce, o un minuto dopo: nessuna attesa")
+S._IN_ARRIVO.clear()
+
 # ---- scrivere con una tendina aperta sopra: il primo clic la chiude e basta
 def scrive_in(campo, prima, sente, dice=True):
     """I clic fatti, e quanto ha aspettato: «sente» = dopo quale clic il cursore arriva davvero (0 = mai)."""

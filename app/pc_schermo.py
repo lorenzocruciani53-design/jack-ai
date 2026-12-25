@@ -932,11 +932,45 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
     return e, x, y
 
 
+_COI_PUNTINI = re.compile(r"(?:\.\.\.|…)\s*$")
+_IN_ARRIVO: dict[str, dict] = {}   # chat -> la voce coi puntini scelta da poco, di cui non si e' ancora vista la finestra
+
+
+def _non_ancora(e: dict, davanti: int, prima: dict | None) -> str:
+    """«Esporta elenco...»: i puntini vogliono dire che si apre una finestra. Se ancora non si vede (su un PC lento anche sei secondi) lo si dice: rifatto subito, se ne aprono due e la
+    seconda resta li' a bloccare il programma (25/12/2026)."""
+    _IN_ARRIVO.pop(insieme.chat_adesso() or "", None)
+    nome = str(e.get("n") or "")
+    if not WINDOWS or mac.altrove() or not _COI_PUNTINI.search(nome) or e.get("t") not in ("MenuItem", "Button", "SplitButton") or posto._davanti() != davanti:
+        return ""
+    if e["t"] != "MenuItem" and gesti_delicati.e_un_browser(pc_guardia.finestra(davanti)[0]):   # «Continua a leggere...» in una pagina si apre sul posto
+        return ""
+    usabili = lambda d: {(x["t"], x["n"]) for x in (d or {}).get("elementi") or [] if x["t"] in ("Edit", "ComboBox", "Button", "CheckBox", "RadioButton")}  # noqa: E731
+    if len(usabili(riscontro.ultimo_letto()) - usabili(prima)) > 1:   # si e' aperta dentro alla stessa finestra
+        return ""
+    _IN_ARRIVO[insieme.chat_adesso() or ""] = {"nome": _piatto(nome), "hwnd": davanti, "quando": time.time()}
+    return f" La finestra di «{nome[:50]}» non si vede ancora: su un PC lento ci mette qualche secondo. Rileggi con pc_elementi prima di sceglierla di nuovo."
+
+
+def _era_in_arrivo(nome: str) -> str:
+    """La sta scegliendo di nuovo, e la finestra della prima volta puo' ancora arrivare: la si aspetta un po', e se arriva basta quella."""
+    attesa = _IN_ARRIVO.pop(insieme.chat_adesso() or "", None)
+    if not attesa or _piatto(nome) != attesa["nome"] or time.time() - attesa["quando"] > 40:
+        return ""
+    sua, fine = pc_guardia.finestra(attesa["hwnd"])[0], time.time() + 6.0
+    while time.time() < fine:
+        ora = posto._davanti()
+        if ora and ora != attesa["hwnd"] and pc_guardia.finestra(ora)[0] == sua:
+            return f"«{nome[:50]}» l'avevi gia' scelto, e la sua finestra e' comparsa adesso: non l'ho scelto un'altra volta." + _dopo(4.0)
+        time.sleep(0.2)
+    return ""
+
+
 def _dal_menu(a: dict, via: list[str]) -> str:
     """«File > Salva con nome»: la voce si sceglie senza aprire il menu, o se il programma non lo permette aprendolo col mouse."""
     from . import elementi
     posto.pronto(tastiera=True)
-    davanti = posto._davanti()
+    davanti, letto = posto._davanti(), riscontro.ultimo_letto()
     _si_lascia_usare(davanti)
     try:
         voce = menu.trova(via)
@@ -958,7 +992,8 @@ def _dal_menu(a: dict, via: list[str]) -> str:
             mano.mio()
             a["_elemento"] = {"via": voce["via"]}
             riscontro.posa(0.5)
-            return f"Scelto «{' > '.join(voce['via'])}» nei menu." + _dopo(4.0)
+            dopo = _dopo(4.0)
+            return f"Scelto «{' > '.join(voce['via'])}» nei menu." + _non_ancora({"n": voce["via"][-1], "t": "MenuItem"}, davanti, letto) + dopo
         via = voce["via"]
     serie = str(a.get("serie") or f"menu {time.time()}")
     elementi.in_fila(serie)
@@ -975,7 +1010,8 @@ def _dal_menu(a: dict, via: list[str]) -> str:
             if isinstance(exc, pc_guardia.Permesso):
                 raise
             raise ErroreSchermo((f"Nel menu «{' > '.join(via[:i])}» no: " if i else "") + str(exc)) from exc
-    return f"Scelto «{' > '.join(via)}»." + _dopo(4.0)
+    dopo = _dopo(4.0)
+    return f"Scelto «{' > '.join(via)}»." + _non_ancora({"n": via[-1], "t": "MenuItem"}, davanti, letto) + dopo
 
 
 _APERTI: dict[str, dict] = {}   # chat -> quale clic ha fatto comparire quali voci: un menu che intanto si e' chiuso si riapre da li'
@@ -1010,6 +1046,8 @@ def _riapri(a: dict) -> bool:
 
 def clicca_elemento(a: dict) -> str:
     pg, via = _pg(), menu.strada(a.get("nome")) if not a.get("numero") else []
+    if not a.get("serie") and (arrivata := _era_in_arrivo(via[-1] if via else str(a.get("nome") or ""))):
+        return arrivata
     if via:
         return _dal_menu(a, via)
     try:
@@ -1037,7 +1075,7 @@ def clicca_elemento(a: dict) -> str:
         pc_guardia.premi(posto._davanti(), e, a, bool(a.get("doppio")))
     else:
         pc_guardia.clicca(x, y, a, _bottone(a.get("tasto")))
-    era, dove = riscontro.ultimo_letto(), ""
+    era, dove, davanti = riscontro.ultimo_letto(), "", posto._davanti()
     if a.get("cartella") and WINDOWS and not mac.altrove() and e["t"] in ("Button", "SplitButton") and finestra_file.il_pulsante({"ok": "si"}, e["n"]):
         a["_nome_scritto"], dove = finestra_file.dove_chiesto(posto._davanti(), str(a["cartella"]))   # sta per confermare «Salva con nome»
     riscontro.prima()
@@ -1048,7 +1086,7 @@ def clicca_elemento(a: dict) -> str:
     dopo = _dopo(4.0)
     _segna_aperto(e, era)
     return (f"Cliccato «{(e['n'] or 'campo senza nome')[:50]}»" + (", letto nell'immagine: qui i pulsanti non dicono il loro nome" if e.get("img") else "")
-            + "." + dove + dopo)
+            + "." + dove + _non_ancora(e, davanti, era) + dopo)
 
 
 def acceso(e: dict) -> bool | None:
