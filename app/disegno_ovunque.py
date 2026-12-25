@@ -54,6 +54,7 @@ _OK = re.compile(r"(?i)^\W*(?:[o0]k|okay|select|seleziona|applica|apply|done|fat
 # lo dice la serpentina. Il tremolio serve a chi ammorbidisce i tratti (Excalidraw, Drawing): il segno segue il mouse in ritardo, e se intanto si riparte taglia l'angolo.
 _ANDATURE = ((0.003, 0.0012, 70, 0), (0.009, 0.0015, 40, 0), (0.021, 0.002, 30, 0), (0.012, 0.003, 16, 3), (0.012, 0.003, 14, 6), (0.03, 0.005, 9, 6))
 TREMITO = 0.017
+_ALZATE = (0.014, 0.022, 0.04, 0.03, 0.04, 0.09)       # e quanto resta alzata fra una linea e l'altra: Pinta, se torna giu' troppo presto, le unisce
 _NON_SUA = re.compile(r"(?i)terminal|conhost|\bcmd|powershell|console")   # GIMP per Windows, la prima volta, apre anche una finestra di comandi col suo nome
 _TIPI = ("Button", "SplitButton", "RadioButton", "CheckBox", "ListItem", "TabItem")
 
@@ -491,27 +492,50 @@ class _Disegno:
         self.avanza(cornice.dice("Provo la mano"))
         x0, y0, x1, y1 = self.zona
         passo, largo = max(2, self.segno.spesso - (self.segno.spesso > 2)), min(260, (x1 - x0) // 2)
-        punti = occhi.serpentina(x0 + (x1 - x0 - largo) // 2, y0 + (y1 - y0) // 3, largo, passo)
+        x, y = x0 + (x1 - x0 - largo) // 2, y0 + (y1 - y0) // 3
+        linee = [occhi.serpentina(x, y, largo, passo), *occhi.trattini(x, y + 7 * passo + 6, largo, passo)]
+        linee = linee if linee[-1][0][1] < y1 - 6 else linee[:1]
         prima_di, voti = self.andatura, [0.0, 0.0] if self.lavagna else []      # nel browser il mouse si legge a ogni fotogramma: sotto i 20 millesimi un angolo ogni tanto salta
         for quale in range(len(voti), len(_ANDATURE)):
             self.ferma()
             self.guardia(subito=True)
-            self.andatura = quale
+            self.andatura, self.alzata = quale, _ALZATE[quale]
             self.parcheggia()
             time.sleep(0.1)
             prima = self.pc.foto(self.zona)
-            self.linea(punti)
-            self.tratti -= 1
+            for una in linee:
+                self.linea(una)
+            self.tratti -= len(linee)
             self.parcheggia()
-            voti.append(occhi.come_doveva(prima, self.ferma_immagine(1.5, self.zona, 0.2), punti, self.segno.spesso, self.zona))
-            if not self.annulla(prima, self.zona):
+            voti.append(occhi.come_doveva(prima, self.ferma_immagine(1.5, self.zona, 0.2), linee, self.segno.spesso, self.zona))
+            if not self.annulla(prima, self.zona, len(linee)):
                 self.persi += 1
             if voti[-1] >= 0.985 or len(voti) > 2 and max(voti) >= 0.95 and max(voti[-2:]) < max(voti[:-2]) + 0.004 or len(voti) > 3 and max(voti[-2:]) < max(voti) - 0.01:
                 break
         self.andatura = next(i for i, v in enumerate(voti) if v >= max(voti) - 0.012) if max(voti) > 0.4 else prima_di
+        self.alzata = _ALZATE[self.andatura]
 
-    def annulla(self, prima, z: tuple) -> bool:
-        """Il tratto di prova se ne va, e il foglio torna com'era."""
+    def _punta_piu_grossa(self) -> None:
+        """Con questa mano e questa punta non si farebbe in tempo a coprire il foglio? Una punta piu' grossa, e non righe rade col bianco in mezzo."""
+        from . import pittore
+        if self.vettori or not self.come_colore and not self.quadratini:
+            return
+        self.im = pittore.senza_grana(self._riquadro()[0])
+        pronte, cambio = [[c for c, _, _ in self.quadratini]] if self.quadratini else None, max(0.2, self.cambio)
+        for _ in range(2):
+            era = self.segno.spesso
+            piano = pittore.abbozzo(self.im, max(1, era - (era > 2)) + 1, self._tavole(pronte, cambio, 24))
+            if self._tempo([li for s in piano["strati"] for li in s["linee"]]) + len(piano["strati"]) * cambio < self.minuti * 60 * 0.6 or era > 8:
+                return
+            self.spessore(min(12, era * 2))
+            if self.segno.spesso <= era:
+                return
+
+    def annulla(self, prima, z: tuple, tratti: int = 1) -> bool:
+        """I tratti di prova se ne vanno, e il foglio torna com'era."""
+        for _ in range(tratti - 1):
+            self.pc.tasti(self.pc.ctrl, "z")
+            time.sleep(0.12)
         for volta in range(3):
             if occhi.quanti(occhi.cambiato(prima, self.pc.foto(z))) < 12:
                 return True
@@ -1337,7 +1361,7 @@ class _Disegno:
             elif not rifare or not rifai or self.vettori:             # su una lavagna ogni tratto in piu' la rallenta
                 return
             if persi > tutti * 0.04:
-                self.andatura, self.alzata = min(len(_ANDATURE) - 1, self.andatura + 1), min(0.05, self.alzata * 1.5)
+                self.andatura, self.alzata = min(len(_ANDATURE) - 1, self.andatura + 1), min(0.1, self.alzata * 1.5)
             era, self.andatura = self.andatura, max(self.andatura, 2)
             for n, pezzi in rifare:
                 self.ferma()
@@ -1412,6 +1436,7 @@ class _Disegno:
         self.spessore(max(3, min(9, round(min(x1 - x0, y1 - y0) / 150))) if not self.vettori else 9)
         self.colori()
         self.taratura()
+        self._punta_piu_grossa()
         self.dipingi()
         return self.giudizio(inizio)
 

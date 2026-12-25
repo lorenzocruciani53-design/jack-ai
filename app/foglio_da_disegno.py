@@ -181,11 +181,18 @@ def serpentina(x: int, y: int, largo: int, passo: int) -> list[tuple[int, int]]:
     return punti
 
 
-def come_doveva(prima, dopo, punti: list, spesso: int, z: tuple) -> float:
-    """Quanto la serpentina e' venuta come doveva, da 0 a 1: contano i pezzi che mancano e quelli finiti fuori."""
+def trattini(x: int, y: int, largo: int, passo: int) -> list[list]:
+    """Quattro trattini, uno di qua e uno di la': un programma che non si accorge della mano alzata li unisce, e si vede."""
+    corto, alto = max(6, largo // 8), max(6, 2 * passo)
+    return [[(a, y + i * alto), (a + corto, y + i * alto)] for i, a in enumerate((x, x + largo - corto) * 2)]
+
+
+def come_doveva(prima, dopo, linee: list, spesso: int, z: tuple) -> float:
+    """Quanto le linee sono venute come dovevano, da 0 a 1: contano i pezzi che mancano e quelli finiti fuori."""
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
     giusta = Image.new("L", prima.size, 0)
-    ImageDraw.Draw(giusta).line([(x - z[0], y - z[1]) for x, y in punti], fill=255, width=max(1, spesso), joint="curve")
+    for punti in linee:
+        ImageDraw.Draw(giusta).line([(x - z[0], y - z[1]) for x, y in punti], fill=255, width=max(1, spesso), joint="curve")
     visto = cambiato(prima, dopo)
     larga = giusta.filter(ImageFilter.MaxFilter(7))
     vicino = visto.filter(ImageFilter.MaxFilter(3))
