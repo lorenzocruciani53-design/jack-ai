@@ -487,6 +487,9 @@ async def _ricerca(username: str, o: dict, prima: list[dict], veloce: str) -> tu
 
 # ---- scrivere e controllare
 
+_LA_DATA = re.compile(r"(?m)^Oggi è [^\n]*$")   # non e' una fonte: il 25 del mese un «75%» inventato sembrava quello che manca a cento (25/12/2026)
+
+
 async def _scrivi_e_controlla(istruzioni: str, controlla: str, materiale: str, fonti: list[dict], conti: str = "", citate: int = 0) -> str:
     """La stesura e il controllo di un altro cervello: le correzioni piccole si mettono, una conclusione sbagliata si riscrive da capo una
     volta. Una stesura rotta (tagliata, senza fonti, con caratteri d'altro alfabeto) non passa: la rifa' un altro. conti: dove possono
@@ -499,8 +502,10 @@ async def _scrivi_e_controlla(istruzioni: str, controlla: str, materiale: str, f
         if guaio := _rotta(testo, materiale) or ("senza le fonti accanto ai dati" if len(_citate(testo)) < citate else ""):
             print(f"[a fondo] stesura scartata: {guaio}", file=sys.stderr)
             continue
-        conosciuti = _numeri(materiale) | _numeri(" ".join(fatti.values()))
-        inventati = _inventati(testo, conosciuti)
+        calcolati = _numeri(" ".join(fatti.values()))
+        conosciuti = _numeri(materiale) | calcolati
+        di_qualcuno = _numeri(_LA_DATA.sub("", materiale)) | calcolati
+        inventati = _inventati(testo, di_qualcuno)
         if inventati and not nota and ha_scritto:
             print(f"[a fondo] da rifare, numeri che non ha nessuno: {', '.join(inventati)[:300]}", file=sys.stderr)
             nota = (f"\n\nIn una prima stesura c'erano questi numeri, che non sono né nelle fonti né nei conti: {', '.join(inventati)}. "
@@ -516,7 +521,7 @@ async def _scrivi_e_controlla(istruzioni: str, controlla: str, materiale: str, f
             nota = f"\n\nUna prima stesura aveva questo errore, non rifarlo: {rifare.strip()[:600]}"
             continue
         testo = _correggi(testo, controllo.get("correzioni"), conosciuti)
-        return _senza_inventati(testo, conosciuti) if citate and ha_scritto else testo
+        return _senza_inventati(testo, di_qualcuno) if citate and ha_scritto else testo
     raise NonRiuscita("nessuna stesura buona")
 
 

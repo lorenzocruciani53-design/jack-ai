@@ -298,6 +298,7 @@ Sotto i −5 gradi la resa cala del 30% [3]. La garanzia è di 5 anni [2]. Io pr
 async def la_ricerca(web):
     print("--- la ricerca")
     ricerca_profonda.fonti = finte_fonti
+    a_fondo.opere._oggi = lambda: "Oggi è venerdì 25/12/2026."   # il giorno in cui un «75%» inventato passava: 100 meno il 25 della data
     IN_GARA.clear()
     conv = storage.crea_conversazione("capo", None)["id"]
     id = await nuovo(conv, "ricerca", CERCA)
