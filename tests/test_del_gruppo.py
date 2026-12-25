@@ -109,13 +109,15 @@ for nome, pagine, si, no, forse in (
         ("con un altro nome nella casella", rifugi(Corno=["Zona | Passo Lungo, Val Serena", APRE], Lago=["Zona | Val Bruna e Val Serena", APRE], Pian=["Val Serena. Si arriva a piedi.", APRE], Gigli=["Zona | Val Bruna", APRE]), "Corno Lago Pian", "Gigli", ""),
         ("come arrivare e dintorni", rifugi(Corno=["Zona | Val Serena", APRE], Lago=["Zona | Val Serena", APRE], Gigli=["Zona | Val Bruna", "Come arrivare | Val Serena, Passo Lungo", APRE], Bocca=["Val Bruna, vicino alla Val Serena.", APRE]), "Corno Lago", "Bocca Gigli", ""),
         ("in mezzo a una frase", rifugi(Corno=["Zona | Val Serena", APRE], Lago=["Zona | Val Serena", APRE], Gigli=["Si trova nella splendida Val Serena, a due passi dal lago.", APRE], Bocca=["Zona | Val Bruna", APRE]), "Corno Lago", "Bocca", "Gigli"),
+        ("nella casella ma con altre parole: non si sa", rifugi(Corno=["Zona | Val Serena", APRE], Lago=["Zona | Passo Lungo (Val Serena)", APRE], Gigli=["Zona | alta Val Serena", APRE], Bocca=["Zona | Val Bruna", "Panorama su tutta la Val Serena.", APRE]),
+         "Corno Lago", "Bocca", "Gigli"),
         ("la sauna e il deposito non chiudono il rifugio", rifugi(Corno=["Zona | Val Serena", "Deposito bici al chiuso"], Lago=["Zona | Val Serena", "Sauna chiusa per lavori"], Pian=["Zona | Val Serena", APRE], Gigli=["Zona | Val Bruna", APRE]), "Pian", "Gigli", "Corno Lago"),
         ("weekend, giugno/settembre, tranne agosto", rifugi(Corno=["Zona | Val Serena", "Apertura | da giugno a settembre; a maggio e ottobre solo nel weekend"], Lago=["Zona | Val Serena", "Apertura | giugno/settembre"], Pian=["Zona | Val Serena", "Apertura | tutto l'anno tranne agosto"],
                                                            Gigli=["Zona | Val Bruna", APRE]), "Corno", "Gigli Pian", "Lago")):
     s = {}
     n, g = G.aggiungi(s, VALLE, pagine), s.get("gruppo_letto") or {"si": [], "no": {}}
     ver([" ".join(sorted(x.replace("Rifugio ", "") for x in l)) for l in (g["si"], g["no"], g.get("forse", []))] == [si, no, forse], nome, (g, n))
-    ver(("Gli altri no." in n) != ("in mezzo a una frase" in n), "«Gli altri no» solo quando e' vero", n)
+    ver(("Gli altri no." in n) != ("guarda tu se e' li'" in n), "«Gli altri no» solo quando e' vero", n)
 for nome, chiesto, si, no, scritte, atteso in (
         ("«Alpe Nera» non e' «Alpe»", VALLE, "Alpe Nera,Bosco,Corno", "Alpe", "- Rifugio Alpe Nera,- Rifugio Bosco,- Rifugio Corno", ""), ("e se c'e' anche «Alpe» si vede", VALLE, "Alpe Nera,Bosco,Corno", "Alpe", "- Alpe Nera,- Bosco,- Corno,- Alpe", "non c'entrano «Rifugio Alpe» "),
         ("una nota sulla riga non lo toglie dall'elenco", VALLE, "Corno,Lago,Pian", "Vetta", "| Corno | 63 € | non accetta carte |,| Lago | 58 € | chiuso il lunedì |,| Pian | 51 € |", ""), ("raccontare l'escluso va bene", VALLE, "Corno,Lago,Pian", "Vetta", "Corno,Lago,Pian,Vetta: un'altra valle; escluso", ""),

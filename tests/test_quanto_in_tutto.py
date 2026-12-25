@@ -88,7 +88,7 @@ for frase, atteso in (
 
 # ------------------------------------------------------------------ il totale solo quando non c'e' niente da scegliere ne' da indovinare
 PENSIONE = {"Pensione Verdolini": ["Pernottamento | 25,00 € a persona a notte", "Mezza pensione | 55,00 € a persona a notte", "Pensione completa | 70,00 € a persona a notte", "Tassa di soggiorno | 1,50 € a persona a notte"]}
-BARCA, DOPPIA = {"Barca Verdolini": ["Giro breve 20 € a persona", "Giro lungo 35 € a persona", "Tramonto 40 € a persona"]}, {"Hotel Verdolini": ["Camera doppia 80 € a notte"]}
+BARCA, DOPPIA = {"Barca Verdolini": ["Giro breve 20 € a persona", "Giro lungo 35 € a persona", "Giro al tramonto 40 € a persona"]}, {"Hotel Verdolini": ["Camera doppia 80 € a notte"]}
 CENTO, FURGONI = {"Hotel Verdolini": ["Camera 100 € a notte"]}, {"Noleggio": ["Furgone piccolo | 60 € al giorno", "Furgone grande | 85 € al giorno"]}
 TASSA = {"Hotel Verdolini": ["Camera doppia 80,00 € a notte", "Tassa di soggiorno 2,00 € a persona a notte, massimo 5 notti"]}
 for nome, quanto, chiesto, pagine, giusta in (
@@ -97,6 +97,10 @@ for nome, quanto, chiesto, pagine, giusta in (
         ("due nominati", "", "Meglio mezza pensione o pensione completa? Quanto spendiamo in due per tre notti", PENSIONE, ""), ("tre giri in barca", "", "Quanto costa il giro in barca in due?", BARCA, "Il giro lungo da Verdolini vi costa 70,00 €."),
         ("il giro lungo", "70,00", "Quanto costa il giro lungo in due?", BARCA, "Da Verdolini 70,00 €."), ("il furgone grande", "255,00", "Quanto costa il furgone grande per 3 giorni?", FURGONI, ""),
         ("pernottamento e colazione e' un posto, non un'aggiunta", "", "Quanto spendiamo in due per tre notti?", {"B&B": ["Pernottamento e colazione 35 € a persona a notte", "Mezza pensione 50 € a persona a notte"]}, ""),
+        ("adulti e bambini si pagano tutti", "", "Quanto spendiamo, due adulti e un bambino, per due notti?", {"Hotel Verdolini": ["Adulti | 30,00 € a notte", "Bambini | 15,00 € a notte"]}, "All'hotel Verdolini 150,00 €."),
+        ("anche al campeggio", "", "Quanto spendiamo in due con la tenda per tre notti?", {"Campeggio Verdolini": ["Adulti | 10,00 € a persona a notte", "Tenda | 8,00 € a notte", "Auto | 4,00 € a notte"]}, "Al campeggio Verdolini 96,00 €, auto compresa."),
+        ("e coi posti", "", "Quanto spendiamo in due con la tenda per tre notti?", {"Campeggio Verdolini": ["Posto tenda | 8,00 € a notte", "Posto auto | 4,00 € a notte"]}, "Al campeggio Verdolini 36,00 €."),
+        ("due cose diverse, non si sa se si sommano", "", "Quanto costa il giro lungo in due?", {"Barca Verdolini": ["Giro lungo | 35 € a persona", "Pranzo a bordo | 20 € a persona"]}, "Da Verdolini 110,00 € col pranzo."),
         ("la stessa riga due volte", "240,00", "Quanto spendiamo in due per tre notti?", {"Hotel": ["Camera doppia | 80 € a notte", "Camera doppia | 80 € a notte"]}, ""),
         ("tre camere", "", "Quanto spendiamo per tre camere doppie per due notti?", DOPPIA, "All'hotel Verdolini tre camere fanno 480,00 €."), ("three rooms", "", "How much are three double rooms for 2 nights?", DOPPIA, "Hotel Verdolini: 480 € in total."),
         ("in quattro in una doppia non ci stanno", "", "Quanto spendiamo in quattro per due notti?", DOPPIA, "All'hotel Verdolini servono due doppie: 320,00 €."),

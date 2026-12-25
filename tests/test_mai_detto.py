@@ -191,7 +191,7 @@ for detto, campo, valore in (
     s = stato("Iscrivimi alla biblioteca, " + detto)
     ver(not scrive(s, campo, valore) and not scrive(s, campo, valore), f"«{detto}» → «{valore}»", scrive(s, campo, valore))
 ISCRIVI = "Iscrivimi alla biblioteca: Mario Verdolini, tessera 40712, abito a Latina"
-for detto, campo, valore in ((", nato il 3 maggio", NATO, "03/05/1980"), (", nato il tre maggio, interno 80", NATO, "03/05/1980"), (", nato nel 1980", NATO, "03/05/1981"), (", telefono tre tre tre dodici", TEL, "3331234567"),
+for detto, campo, valore in ((", nato il 3 maggio", NATO, "03/05/1980"), (", nato il tre maggio, interno 80", NATO, "03/05/1980"), (", nato nel 1980", NATO, "03/05/1981"), (", ho 40 anni", NATO, f"01/01/{time.localtime().tm_year - 40}"), (", telefono tre tre tre dodici", TEL, "3331234567"),
                              (" e ho due figli e tre gatti", TESSERA, "23145"), ("", CASA, "Via Giuseppe Garibaldi 3, Latina"), ("", CASA, "Latina, Via Roma 1"), (", scrivi dalla mia gmail", POSTA, "mario.verdolini@gmail.com"),
                              (", mail mario.verdolini@hotmail", POSTA, "mario.verdolini@hotmail.com"), (", mail mario.verdolini@gmail", POSTA, "mario.verdolini@libero.it")):
     ver(scrive(stato(ISCRIVI + detto), campo, valore), f"questo non l'ha detto: «{valore}» da «{ISCRIVI + detto}»")

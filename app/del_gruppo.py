@@ -327,7 +327,7 @@ def _dove_sta(f: str, riga: str) -> str:
     if not trovati:
         return ""
     if not _DINTORNI.search(_etichetta(riga)):
-        caselle = [v for c in riga.split("|")[1:] for v in re.split(r"\s?[,;/&]\s?|\s(?:e|ed|and|und|et|y|-|–)\s", c.strip(" .")) if len(c) <= 120]
+        caselle = [v for c in riga.split("|")[1:] for v in re.split(r"\s?[,;/&()]\s?|\s(?:e|ed|and|und|et|y|-|–)\s", c.strip(" .")) if len(c) <= 120]
         if re.search(rf"(?:^|\| ?|— ?|: ?){f}(?!\w)", riga) or any(re.fullmatch(f, v.strip()) for v in caselle):
             return "testa"
     return "altrove" if all(_NON_LI.search(riga[max(0, m.start() - 24):m.start()]) for m in trovati) else "mezzo"
@@ -343,7 +343,8 @@ def _chi_lo_dice(frase: str, pagine: dict[str, list[str]]) -> tuple[list[str], l
     if not testa:
         return [n for n, d in dove.items() if any(d.values())], [], False
     etichette = {_etichetta(r) for n in testa for r, come in dove[n].items() if come == "testa" and re.search(r"[|:]", r) and not re.search(f, _etichetta(r))}
-    chissa = [n for n, d in dove.items() if n not in testa and "mezzo" in d.values() and not any(_etichetta(r) in etichette for r in d)]
+    sue = {n: [come for r, come in d.items() if _etichetta(r) in etichette] for n, d in dove.items()}   # la sua casella «Zona»: con «alta Val Serena» non si sa, con «Val Bruna» no
+    chissa = [n for n, d in dove.items() if n not in testa and "mezzo" in (sue[n] or d.values())]
     return testa, chissa, len(testa) >= 2
 
 
@@ -360,7 +361,7 @@ def aggiungi(stato: dict, chiesto, pagine: dict[str, list[str]]) -> str:
         dicono, chissa, casella = _chi_lo_dice(f, pagine)
         if not 0 < len(dicono) < len(pagine) or si is not None and not set(dicono) & set(si):
             continue
-        righe.append(f"Con scritto proprio «{f}» ce ne sono {len(dicono)} su {len(pagine)}: {', '.join(dicono)}." + (f" Ne parla{'no' if len(chissa) > 1 else ''} anche {', '.join(chissa[:8])}, in mezzo a una frase: guarda tu se e' li'." if chissa else " Gli altri no."))
+        righe.append(f"Con scritto proprio «{f}» ce ne sono {len(dicono)} su {len(pagine)}: {', '.join(dicono)}." + (f" Ne parla{'no' if len(chissa) > 1 else ''} anche {', '.join(chissa[:8])}, in mezzo ad altre parole: guarda tu se e' li'." if chissa else " Gli altri no."))
         si = [n for n in pagine if n in dicono and (si is None or n in si)]
         no |= {n: f"non e' di «{f}»" for n in pagine if n not in dicono and n not in chissa}
         forse += chissa

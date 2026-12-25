@@ -168,11 +168,14 @@ def _data_nota(valore: str, tutto: str, suoi: str, dette: str) -> bool:
     numeri = set(re.findall(r"\d+", f"{tutto}\n{dette}"))
     numeri |= {a + n for testo in (_piano(tutto[:400_000]), dette) for n in _ANNO_CORTO.findall(testo) for a in ("19", "20")} | {n[2:] for n in numeri if len(n) == 4}
     numeri |= {a + n for a, n in re.findall(r"\b(19|20) (\d\d)\b", dette)}   # «nineteen eighty»
-    numeri |= {str(m) for p in set(re.findall(r"[^\W\d_]{3,12}", _piano(suoi[-20_000:]))) if (m := date_campo._che_mese(p))}
-    oggi = datetime.date.today().year
-    numeri |= {str(oggi - int(n) - x) for n in re.findall(r"(?<!\d)(\d{1,2}) (?:ann[io]|years?|anos|ans|jahre)\b", f"{_piano(suoi[-20_000:])}\n{dette}") for x in (0, 1)}
+    mesi = {str(m) for p in set(re.findall(r"[^\W\d_]{3,12}", _piano(suoi[-20_000:]))) if (m := date_campo._che_mese(p))}
+    numeri |= mesi
     numeri |= {n.lstrip("0") for n in numeri}
     parti = [n.lstrip("0") for n in re.findall(r"\d+", valore)]
+    oggi = datetime.date.today().year
+    eta = {str(oggi - int(n) - x) for n in re.findall(r"(?<!\d)(\d{1,2}) (?:ann[io]|years?|anos|ans|jahre)\b", f"{_piano(suoi[-20_000:])}\n{dette}") for x in (0, 1)}
+    if any(len(n) == 4 and n not in numeri and n in eta for n in parti):   # l'anno viene solo dall'eta': giorno e mese li deve aver detti lui, «ho 40 anni» non e' il primo gennaio
+        return len(parti) == 3 and all(n in mesi | eta | {x.lstrip("0") for x in re.findall(r"\d+", f"{suoi}\n{dette}")} for n in parti)
     return bool(parti) and all(n in numeri for n in parti if len(n) == 4) and (len(parti) < 3 or sum(n in numeri for n in parti) >= 2)
 
 

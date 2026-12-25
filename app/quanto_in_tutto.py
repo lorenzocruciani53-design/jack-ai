@@ -325,10 +325,18 @@ def _non_ci_stanno(v: Voce, q: dict) -> bool:
     return bool(m) and "persona" not in v.unita and q.get("persona", 1) > (_quanto(m["n"]) if m["n"] else {"uno": 1, "due": 2, "tre": 3, "quattro": 4}[m.lastgroup])
 
 
+_ALLOGGIO = re.compile(r"\b(?:pernottament\w*|camer[ae]|stanz[ae]|pension[ei]?|mezza|b&b|bed and breakfast|rooms?|suite|zimmer|ubernachtung\w*|halbpension|vollpension|chambres?|nuitee|habitacion\w*|quartos?|alloggi\w*|appartament\w*|all inclusive)\b")
+# «Adulti» e «Bambini», «Tenda» e «Auto»: si pagano tutti e due, nominarne uno non vuol dire scegliere quello
+_SI_AGGIUNGE = re.compile(r"\b(?:adult\w*|bambin\w*|bimb\w*|ragazz\w*|neonat\w*|figli\w*|infant\w*|child\w*|kids?|erwachsene\w*|kind\w*|enfant\w*|nin[oa]s?|crianca\w*|person\w*|ospit\w*|guests?|resident\w*|tend[ae]|tents?|zelt\w*|tente\w*|piazzol\w*|pitch|auto|"
+                          r"macchin\w*|cars?|voiture\w*|coche\w*|carro\w*|moto\w*|camper|roulotte|caravan|wohnmobil|bici\w*|can[ei]|dogs?|hund\w*|chien\w*|perro\w*|animal\w*|elettric\w*|corrente|parchegg\w*|garage|lettin\w*|ombrellon\w*|sdraio|cabin[ae]|casc\w*|guid[ae])\b")
+
+
 def _scelto(posti: list[Voce], detto: str, dove: str) -> Voce | None:
-    """Fra «Pernottamento», «Mezza pensione» e «Pensione completa», quella che ha nominato lui. None = nessuna, o piu' di una."""
+    """Fra «Pernottamento», «Mezza pensione» e «Pensione completa», quella che ha nominato lui. None = nessuna, piu' di una, o voci che forse si sommano."""
     parole = [{p for p in re.findall(r"[a-z]{4,}", _piano(v.nome)) if p not in _PAROLE_VUOTE} for v in posti]
     sue = [p - set().union(*(x for j, x in enumerate(parole) if j != i)) for i, p in enumerate(parole)]
+    if not (set.intersection(*parole) or all(_ALLOGGIO.search(_piano(v.nome)) for v in posti)) or any(_SI_AGGIUNGE.fullmatch(p) for s in sue for p in s):
+        return None
     dette = set(re.findall(r"[a-z]{4,}", detto)) - set(re.findall(r"[a-z]{4,}", _piano(dove)))
     nominate = [v for v, s in zip(posti, sue) if s and s <= dette]
     return nominate[0] if len(nominate) == 1 else None
@@ -390,7 +398,7 @@ def _tipo_di_prezzo(v: Voce) -> str:
     if re.search(r"\b(?:tass[ae]|imposta|assicurazion\w*|pulizi\w*|navett\w*|lenzuol\w*|biancheria|asciugaman\w*|servizi\w*|commission\w*|tax\w*|fees?|insurance|cleaning|shuttle|linen|service|kurtaxe|steuer|versicherung|reinigung|"
                  r"taxe|assurance|menage|impuesto|seguro|limpieza|imposto|limpeza)\b", nome):
         return "in piu'"
-    if re.search(r"\b(?:pernottament\w*|camer[ae]|stanz[ae]|pension[ei]?|mezza|b&b|bed and breakfast|rooms?|suite|zimmer|ubernachtung\w*|halbpension|vollpension|chambres?|nuitee|habitacion\w*|quartos?|alloggi\w*|appartament\w*|all inclusive)\b", nome):
+    if _ALLOGGIO.search(nome):
         return "posto"
     return "in piu'" if re.search(r"\b(?:colazion\w*|breakfast|fruhstuck|petit|desayuno)\b", nome) else "posto"
 
