@@ -145,8 +145,7 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
                                headers={"Accept": "application/json, text/event-stream"}, extensions={"massimo": MASSIMO_SCHEDA})
         www = r.headers.get("www-authenticate", "")
         pubblico = r.status_code < 400
-        if r.status_code >= 400 and r.status_code not in (401, 403):
-            raise ErroreMCP("A questo indirizzo non c'è un connettore MCP: controlla che sia giusto.")
+        strano = r.status_code >= 400 and r.status_code not in (401, 403)
     except httpx.HTTPError:
         raise ErroreMCP("Il servizio non risponde: controlla l'indirizzo o riprova tra poco.")
     m = re.search(r'resource_metadata="([^"]+)"', www)
@@ -157,6 +156,8 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
         if risorsa_meta and risorsa_meta.get("authorization_servers"):
             break
         risorsa_meta = None
+    if strano and not risorsa_meta:  # chi pubblica la sua carta d'accesso e' un connettore, qualunque cosa risponda alla prima domanda
+        raise ErroreMCP("A questo indirizzo non c'è un connettore MCP: controlla che sia giusto.")
     if pubblico and not risorsa_meta:
         raise SenzaAccesso("")
     emittente = next(filter(_indirizzo, _elenco((risorsa_meta or {}).get("authorization_servers"))), _origine(url))
@@ -170,7 +171,8 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
         base = _origine(emittente)
         meta = {"authorization_endpoint": f"{base}/authorize", "token_endpoint": f"{base}/token",
                 "registration_endpoint": f"{base}/register"}
-    if registrazione and not meta.get("registration_endpoint"):
+    con_scheda = meta.get("client_id_metadata_document_supported") is True
+    if registrazione and not meta.get("registration_endpoint") and not con_scheda:
         raise ErroreMCP("Questo servizio non permette ancora a Jack di collegarsi da solo.")
     for chiave in ("authorization_endpoint", "token_endpoint", "registration_endpoint"):
         if meta.get(chiave) and not _indirizzo(meta[chiave]):
@@ -191,6 +193,7 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
         "registration_endpoint": meta.get("registration_endpoint") or "",
         "resource": breve((risorsa_meta or {}).get("resource"), MASSIMO_INDIRIZZO) or url,
         "scope": breve(scope, 2 * MASSIMO_INDIRIZZO),
+        "con_scheda": con_scheda,
         "metodi_auth": [m for m in _elenco(meta.get("token_endpoint_auth_methods_supported"))[:20] if breve(m, 60)],
     }
 
@@ -198,8 +201,26 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
 _REGISTRATI: dict[tuple[str, str], dict] = {}
 
 
+SCHEDA = "/connettori/jack.json"  # rotte_connettori.py la pubblica: il suo indirizzo e' il client_id
+
+
+def scheda_cliente(ritorno: str) -> dict:
+    """Chi e' Jack, per i servizi che invece di registrarlo leggono una pagina pubblica. Niente segreti: solo il ritorno giusto."""
+    base = _origine(ritorno)
+    return {"client_id": base + SCHEDA, "client_name": "Jack", "client_uri": base, "redirect_uris": [ritorno],
+            "logo_uri": base + "/static/icons/jack-favicon.png", "policy_uri": base + "/privacy", "tos_uri": base + "/termini",
+            "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "token_endpoint_auth_method": "none"}
+
+
+def _con_la_scheda(ritorno: str) -> dict:
+    return {"client_id": scheda_cliente(ritorno)["client_id"], "client_secret": "", "auth_method": "none"}
+
+
 async def registra(meta: dict, ritorno: str) -> dict:
-    """Jack si registra presso il servizio (una volta per indirizzo di ritorno, poi si ricorda)."""
+    """Jack si registra presso il servizio (una volta per indirizzo di ritorno, poi si ricorda). Chi non registra Jack da solo
+    ma legge le schede pubbliche (Client ID Metadata Document) riceve l'indirizzo di quella di Jack: scheda_cliente()."""
+    if not meta["registration_endpoint"]:
+        return _con_la_scheda(ritorno)
     chiave = (meta["registration_endpoint"], ritorno)
     if chiave in _REGISTRATI:
         return _REGISTRATI[chiave]
@@ -207,10 +228,11 @@ async def registra(meta: dict, ritorno: str) -> dict:
     prove = ["none"] if (not metodi or "none" in metodi) else []
     prove += [m for m in ("client_secret_post", "client_secret_basic") if m in metodi or not metodi]
     ultimo = None
-    for metodo in prove or ["none"]:
+    prove = prove or ["none"]
+    for metodo, coi_permessi in [(m, True) for m in prove] + ([(prove[0], False)] if meta.get("scope") else []):
         corpo = {"client_name": "Jack", "redirect_uris": [ritorno], "grant_types": ["authorization_code", "refresh_token"],
                  "response_types": ["code"], "token_endpoint_auth_method": metodo}
-        if meta.get("scope"):
+        if meta.get("scope") and coi_permessi:
             corpo["scope"] = meta["scope"]
         try:
             r = await _http().post(meta["registration_endpoint"], json=corpo, headers={"Accept": "application/json"},
@@ -231,6 +253,8 @@ async def registra(meta: dict, ritorno: str) -> dict:
                 _REGISTRATI.clear()
             _REGISTRATI[chiave] = cliente
             return cliente
+    if meta.get("con_scheda"):
+        return _con_la_scheda(ritorno)
     stato = ultimo.status_code if ultimo is not None else 0
     raise ErroreMCP("Questo servizio non accetta ancora Jack" + (" (registrazione rifiutata)" if stato else "") +
                     ": riprova più avanti o scegline un altro.")
