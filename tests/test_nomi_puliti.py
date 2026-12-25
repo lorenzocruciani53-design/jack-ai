@@ -107,6 +107,12 @@ ver(r.startswith("NON RINOMINATO") and "degli spazi" in r and "bolletta_luce.pdf
 r = usa(stato(SENZA), azione="rinomina", cartella="Desktop/Bollette", file=["Bolletta Luce.pdf", "Bolletta Gas.pdf"], nomi=["bollettaluce.pdf", "bollettagas.pdf"])
 ver(nomi(d) == {"bollettaluce.pdf", "bollettagas.pdf"}, "che cosa ci va al loro posto lo decide l'AI", (r, nomi(d)))
 
+ver(N.regole("I nomi dei file sono in un ordine che non si capisce niente, perché cominciano con «verbale» e la data è scritta in fondo") is None, "«non si capisce niente» non toglie niente")
+d = cartella(["01_sera_DEF.mp3", "02_alba_DEF.mp3"])
+s = stato("Nella cartella Canti sul desktop togli dai nomi la scritta DEF e aggiungi il nome del coro")
+r = [usa(s, azione="rinomina", cartella="Desktop/Canti", file=["01_sera_DEF.mp3", "02_alba_DEF.mp3"], nomi=["01_sera_DEF Coro.mp3", "02_alba_DEF Coro.mp3"]) for _ in range(3)]
+ver([x.startswith("NON RINOMINATO") for x in r] == [True, True, False], "due volte si ferma, poi decide l'AI: mai un blocco per sempre", r)
+
 # ---- le cartelle, e non i file che ci sono in mezzo
 CLIENTI = "Nella cartella Clienti sul desktop togli la scritta OLD e le lineette basse dai nomi delle cartelle"
 for giro in ("i nomi li fa l'app", "l'AI ne lascia dentro un pezzo"):

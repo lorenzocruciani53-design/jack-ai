@@ -51,14 +51,21 @@ _VERSIONI = re.compile(r"\bversion[ei]?s?\b|\b(?:la|una|le|alla|alle|dalla|dalle
 # «Rimettimi il capitolo 7, prendilo dalla versione completa»: vuole quel pezzo, non tutto il documento.
 _UN_PEZZO = re.compile(r"\b(?:rimett\w*|recuper\w*|riport\w*|ripristin\w*|restore|(?:bring|put|get) back)\s{1,3}(?:(?:solo|soltanto|only|just)\s{1,3})?(?:il|i|la|le|lo|gli|quel|quell[ao]|quei|un|una|dei|the|that|those)\s{1,3}"
                        r"(?:capitol\w|paragraf\w|part[ei]|pezz\w|fras[ei]|righ[ae]|sezion\w|tabell\w|chapters?|paragraphs?|parts?|sections?|lines?|tables?)\b", _I)
+# «Mi e' sparito il pezzo su come si sono conosciuti: recuperalo dall'ultima versione».
+_LO_RIMETTI = re.compile(r"\b(?:recuper|rimett|riport|ripristin)\w{0,5}(?:l[oaie]|mel[oaie]|cel[oaie])\b|\b(?:put|bring|get)\s{1,3}(?:it|them|that)\s{1,3}back\b", _I)
+_IL_PEZZO = re.compile(r"\b(?:il|un|quel|quella|la|una|lo|dei|i|le|delle|alcun[ie]|the|a|that|some)\s{1,3}(?:\w{1,12}\s{1,3})?(?:pezz[oi]|paragraf[oi]|part[ei]|capitol[oi]|fras[ei]|bran[oi]|passaggi[o]?|sezion[ei]|righ?[ae]|tabell[ae]|piece|paragraphs?|parts?|chapters?|sentences?|section|passage|lines?)\b", _I)
 _QUELLA_DI = re.compile(r"\bquell[ao]\s{1,3}(?:di|del|della|dell['’]|dello)\s{0,3}(?:ieri|altro|settimana|prima|scors|\d{1,2}|luned|marted|mercoled|gioved|venerd|sabato|domenica|mattin|stamattin)", _I)
 _ACCANTO = re.compile(r"\b(?:accanto|di fianco|a fianco|insieme a|senza (?:tocc|sostitu|cancell|perd)\w*|anche quell[ao]|tutt[ei] e due|entramb[ei]|con un altro nome|next to|alongside|keep both|without (?:touch|replac)\w*|another name|daneben|al lado)\b", _I)
+
+
+def _vuole_un_pezzo(c: str) -> bool:
+    return bool(_UN_PEZZO.search(c) or _LO_RIMETTI.search(c) and _IL_PEZZO.search(c))
 
 
 def vuole(chiesto) -> bool:
     """«Rimettimi l'ultima versione che ha ancora tutti i capitoli»."""
     c = str(chiesto or "")[:6000]
-    return bool(_RIMETTI.search(c) and _INTERA.search(c) and _VERSIONI.search(c) and not _UN_PEZZO.search(c))
+    return bool(_RIMETTI.search(c) and _INTERA.search(c) and _VERSIONI.search(c) and not _vuole_un_pezzo(c))
 
 
 # Una sola, e del documento: «rimetti a posto le copie che ho spostato» e «rimetti la copia nella cartella Contratti» parlano di dove stanno i file.
@@ -72,7 +79,7 @@ def una(chiesto) -> bool:
     via = _SPOSTA_E_BASTA.search(c)
     if via and not (via["x"] and re.search(r"\b(?:sta|stanno|è|sono|che|trovi|is|are|that)\b", via["x"], _I)):
         return False
-    return bool(_RIMETTI.search(c) and (_UNA_VERSIONE.search(c) or _QUELLA_DI.search(c)) and not _UN_PEZZO.search(c) and not _ACCANTO.search(c))
+    return bool(_RIMETTI.search(c) and (_UNA_VERSIONE.search(c) or _QUELLA_DI.search(c)) and not _vuole_un_pezzo(c) and not _ACCANTO.search(c))
 
 
 def _nominata(dove: str, chiesto) -> bool:

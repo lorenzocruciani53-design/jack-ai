@@ -153,6 +153,9 @@ for detto in ("Rimetti a posto tutta la cartella Fatture come l'ultima volta", "
     ver(not V.vuole(detto), f"non parla di versioni: «{detto}»")
 for detto in ("Ho rovinato la tesi, torna all'ultima versione completa", "Sostituisci ricordi.txt con la copia più recente che contiene tutti i capitoli", "Bring back the last version that still has all ten chapters"):
     ver(V.vuole(detto), f"l'ultima completa: «{detto}»")
+for detto in ("Nella cartella Discorso ci sono le varie versioni. Dall'ultima mi è sparito il pezzo su come si sono conosciuti: recuperalo dalla versione di prima", "Ho cancellato dei capitoli: rimettimeli, sono nella copia di ieri",
+              "The part about the war is gone: put it back from yesterday's version"):
+    ver(not V.vuole(detto) and not V.una(detto), f"vuole un pezzo, non tutto il documento: «{detto[:80]}»")
 for detto in ("Rimetti tutte le copie dei contratti nella cartella Contratti", "Rimetti a posto le copie che ho spostato", "Rimetti la copia del contratto nella cartella Contratti", "Put the old copy into the folder Contracts"):
     ver(not V.vuole(detto) and not V.una(detto), f"parla di dove stanno i file: «{detto}»")
 for detto in ("Restore the previous version of notes.txt", "Vorrei tornare alla versione del 12 marzo", "Rimettimi la copia di lunedì del listino", "Ho rovinato relazione.docx, rimettimi quella di ieri"):

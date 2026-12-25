@@ -39,8 +39,11 @@ _IN_FONDO = re.compile(rf"\b(?:scriv\w{{0,4}}|mett\w{{0,6}}|metti|write|put|note
 
 
 # «Dovresti riportare nell'elenco, per ogni bambino, il telefono… e se a uno manca scrivimelo in un file a parte»: l'elenco si riempie, il file nuovo e' un altro.
-_PORTA_DENTRO = re.compile(r"\b(?:riport|trascriv|ricopi|copi|mett|scriv|inser|segn|aggiung|port|compil|riemp|registr|put|writ|enter|copy|fill|transfer|eintrag|report|mets|pon|coloc)\w{0,8}\b[^.!?\n]{0,60}?\b(?:nel(?:la|lo|l['’])?|nei|nelle|negli|all['’]|al|alla|into|in the|to the|in die|ins|dans|en el|en la)"
+_PORTA_DENTRO = re.compile(r"\b(?:riport|trascriv|ricopi|copi|mett|scriv|inser|segn|aggiung|port|compil|riemp|registr|put|writ|enter|copy|fill|transfer|eintrag|report|mets|pon|coloc)\w{0,8}\b[^.!?\n]{0,60}?\b(?:(?:nel|nella|nello|nei|nelle|negli|al|alla|into|in the|to the|in die|ins|dans|en el|en la)\b|nell['’]|all['’])"
                            r"(?!\s{0,2}(?:\w{1,12}\s{1,3})?(?:cartell|sottocartell|folder|desktop|documenti\b|documents\b))\s{0,2}(?P<x>\w{2,30}(?:\s{1,3}\w{1,30}){0,3})", _I)
+
+
+_LA_CARTELLA = re.compile(r"\b(?:sotto)?cartell[ae]\s{1,3}(?:[«\"“][^»\"”\n]{1,60}[»\"”]|\w{1,40})|\b\w{1,40}\s{1,3}folder\b|\bfolder\s{1,3}\w{1,40}", _I)   # «mettili nella cartella Casa» non parla di «casa.docx»
 
 
 def _frasi(testo: str) -> list[str]:
@@ -66,7 +69,7 @@ def l_ha_chiesto(chiesto: str, nome) -> bool:
         for m in (*_CAMBIA.finditer(frase), *_IN_FONDO.finditer(frase)):
             if dove + m.start() < da or not _ANCHE_NEL_NUOVO.match(m[0]):   # «segna che Conti ha pagato e fammi una lettera per gli altri»
                 return True
-            if _ADDOSSO.search(frase) or sue & _radici(frase) or any(dove + q.start() < da for q in _QUELLO.finditer(frase)):   # «fammi un documento, e nel documento metti anche gli orari»: e' quello nuovo
+            if _ADDOSSO.search(frase) or sue & _radici(_LA_CARTELLA.sub(" ", frase)) or any(dove + q.start() < da for q in _QUELLO.finditer(frase)):   # «fammi un documento, e nel documento metti anche gli orari»: e' quello nuovo
                 return True
     return False
 

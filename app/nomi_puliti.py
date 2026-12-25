@@ -77,7 +77,8 @@ def regole(chiesto) -> dict | None:
     gridato = sum(x.isupper() for x in lettere) * 2 > len(lettere)   # tutta la richiesta in maiuscolo: «NUMERO» non e' una scritta da togliere
     r = {"numero": None, "data": False, "parole": [], "segni": {}, "copia": False, "parentesi": False, "lettere": "", "tutto": True}
     for frase in re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-Ý«\"])|\n+", testo):
-        m = _TOGLI.search(frase)
+        # «i file sono in un ordine che non si capisce niente»: quello non toglie niente
+        m = next((x for x in _TOGLI.finditer(frase) if not (x[0].lower() in ("niente", "no", "via") and re.search(r"\b(?:non|andat\w|butt\w{1,5}|mand\w{1,4})\b[^.,;:]{0,40}$", frase[:x.start()], _I))), None)
         if not m and not (_MAIUSCOLO.search(frase) or _MINUSCOLO.search(frase)) or not m and not _DEI_NOMI.search(frase):
             continue
         # «gli spazi al posto delle lineette basse», «sostituisci gli underscore con uno spazio»: due segni, uno va via e l'altro prende il suo posto
@@ -324,7 +325,8 @@ def sistema(stato: dict, chiesto, a: dict, elenco: str = "") -> tuple[dict, str,
             ancora.append(f"il numero {nuovo['n']} davanti")
         if ancora:
             restano.append(f"«{n}» ha ancora {', '.join('degli spazi' if x == ' ' else x if x.startswith('il ') else f'«{x}»' for x in dict.fromkeys(ancora))} (senza: «{base}»)")
-    if not restano:
+    stato["nomi_fermati"] = stato.get("nomi_fermati", 0) + bool(restano)
+    if not restano or stato["nomi_fermati"] > 2:   # gliel'abbiamo detto due volte: forse ha capito male il programma
         return a, "", ""
     return a, "", (f"NON RINOMINATO: nei nomi nuovi e' rimasto quello che l'utente vuole togliere ({in_breve(r)}): {'; '.join(restano[:8])}. Rifai la stessa chiamata coi nomi giusti: parti da quelli senza, e aggiungi il resto che ha chiesto.")
 
