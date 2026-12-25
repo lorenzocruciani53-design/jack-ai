@@ -106,9 +106,9 @@ with tempfile.TemporaryDirectory() as cartella:
     p = m._pesa(poco)[0][0]
     ok((nomi(poco) == []) == (p < m.RITROVATA) and (nomi(poco, [(0.6, vicina)]) == [vicina["nome"]]) == (p >= m.ABBASTANZA), f"a una che somigliava gia' alla domanda basta meno ({p:.2f})")
     lungo = "il rubinetto e la bolletta del cane " * 3000
-    da = time.perf_counter()
+    da = time.process_time()   # il tempo di lavoro, non l'orologio: su un computer pieno di altre prove l'orologio corre da solo
     m.nota(lungo)
-    ok(time.perf_counter() - da < 0.25, "un testo lunghissimo non lo rallenta")
+    ok(time.process_time() - da < 0.25, "un testo lunghissimo non lo rallenta")
     # All'avvio il manuale si legge in un thread: chi scrive intanto non aspetta.
     m._indice, m._in_lettura = None, True
     ok(m.scelte("come tolgo le macchie bianche dal rubinetto?") == ([], []) and m._indice is None, "mentre si legge, la domanda va avanti senza")
@@ -151,10 +151,10 @@ for f in ("come disdico la palestra?", "Jack, come disdico la palestra?", "come 
 _prima = lambda f: [{"role": "user", "content": f}, {"role": "assistant", "content": "Ecco come si fa."}]
 ok(_i.guida_jack("e se cambio idea?", _prima("come disdico l'abbonamento?")) != "" and _i.guida_jack("e se cambio idea?", _prima("come disdico la palestra?")) == "", "anche quando si continua il discorso")
 
-da = time.perf_counter()
+da = time.process_time()
 for _ in range(50):
     m.nota("mi si è rotta la caldaia e il padrone di casa non vuole pagare, che faccio?")
-ok((time.perf_counter() - da) / 50 < 0.02, f"trovare la voce prende {(time.perf_counter() - da) * 20:.1f} millesimi di secondo")
+ok((time.process_time() - da) / 50 < 0.02, f"trovare la voce prende {(time.process_time() - da) * 20:.1f} millesimi di secondo")
 
 print("\ntutto ok" if not falliti else f"\n{falliti} da guardare")
 sys.exit(1 if falliti else 0)
