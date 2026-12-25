@@ -153,8 +153,42 @@ ELENCO = PAGINA.replace("· Un giorno | 7,00 €", "· Il più vicino. Da 7,00 �
 ver(Q.della_pagina({"chiesto": SOSTA, "sul_pc": True}, "pc_browser_apri", ELENCO) == "", "in un elenco i prezzi «da…» non si contano: quelli veri stanno nella pagina di ognuno", Q.della_pagina({"chiesto": SOSTA, "sul_pc": True}, "pc_browser_apri", ELENCO))
 ver(Q.della_pagina({"chiesto": SOSTA}, "pc_clicca_elemento", PAGINA) == "" and Q.della_pagina({"chiesto": SOSTA}, "pc_browser_leggi", None) == "", "altri strumenti, o niente: zitto")
 
+# ------------------------------------------------------------------ i giorni coi loro nomi, i chilometri compresi, quello che non basta (25/12/2026: il furgone)
+for frase, atteso in (("Sabato e domenica facciamo il trasloco", {"giorno": 2}), ("da venerdì a domenica", {"giorno": 3}), ("dal lunedì al venerdì", {"giorno": 5}), ("nel weekend", {"giorno": 2}), ("sabato, domenica e lunedì", {"giorno": 3}),
+                      ("sabato 9 e domenica 10 gennaio", {"giorno": 2}), ("Saturday and Sunday", {"giorno": 2}), ("von Freitag bis Sonntag", {"giorno": 3}), ("tre giorni, sabato e domenica compresi", {"giorno": 3}), ("sabato o domenica", {}),
+                      ("aperto il sabato e la domenica", {}), ("lunedì e giovedì", {}), ("ogni sabato e domenica", {}), ("sabato", {})):
+    ver(Q.quantita(frase) == atteso, f"«{frase}»", Q.quantita(frase))
+for riga, atteso in (("300 km inclusi, poi 0,18 € al km", (300, "")), ("Km illimitati", (-1, "")), ("Chilometri compresi | 150 al giorno", (150, "giorno")), ("150 km al giorno compresi nel prezzo", (150, "giorno")),
+                     ("Kilometer inklusive | 200 pro Tag", (200, "giorno")), ("A 5 km dal centro, colazione compresa", None), ("Noleggio | 45 euro al giorno", None)):
+    ver(Q._km_compresi([riga]) == atteso, f"«{riga}»: chilometri compresi {atteso}", Q._km_compresi([riga]))
+TRASLOCO = "Sabato e domenica facciamo il trasloco e mi serve un furgone da almeno 12 metri cubi. Faremo sui 300 chilometri in tutto. Dimmi quale ci viene a costare meno, contando proprio tutto, e quanto."
+FURGONI = {k: [k, f"Spazio per il carico | {v[0]} metri cubi", f"Noleggio | {v[1]} euro al giorno", f"Chilometri compresi | {v[2]} al giorno", f"Ogni chilometro in più | {v[3]} euro", f"Assicurazione | {v[4]} euro al giorno, obbligatoria"]
+           for k, v in {"Formica": (8, 39, 150, "0,20", 8), "Mulo": (13, 45, 50, "0,30", 10), "Elefantino": (12, 52, 100, "0,25", 9), "Bue": (15, 58, 200, "0,20", 8), "Balena": (20, 79, 200, "0,35", 12)}.items()}
+t = Q.nota(TRASLOCO, FURGONI)
+for nome, quanto in (("Mulo", "170,00"), ("Elefantino", "147,00"), ("Bue", "132,00"), ("Balena", "182,00")):
+    ver(any(r.startswith(f"- {nome}:") and f"IN TUTTO {quanto} €" in r for r in t.splitlines()), f"{nome}: in tutto {quanto}, coi soli chilometri oltre quelli compresi", t)
+ver("- Formica: NON VA BENE (8 metri cubi" in t and "DAL MENO CARO, contando tutto: Bue 132,00 €, Elefantino 147,00 €" in t and "Fuori, perche' non vanno bene: Formica" in t, "il piu' piccolo e' fuori, e la fila e' pronta", t)
+ver("Formica" in Q.nota(TRASLOCO.replace(" da almeno 12 metri cubi", ""), FURGONI).split("DAL MENO CARO")[1][:60], "senza la misura vince lui", Q.nota(TRASLOCO.replace(" da almeno 12 metri cubi", ""), FURGONI)[-600:])
+senza = {n: [r for r in rr if "compresi" not in r] for n, rr in FURGONI.items()}
+ver("IN TUTTO" not in Q.nota(TRASLOCO, senza) and "solo per quelli in piu' dei compresi" in Q.nota(TRASLOCO, senza), "se i chilometri compresi non sono scritti, non inventa il totale", Q.nota(TRASLOCO, senza)[:900])
+ver("60,00 €" in Q.nota("300 chilometri per due giorni: quanto spendo in tutto?", {"Auto Verdolini": ["Al giorno | 40,00 €", "0,20 € al km"]}), "«0,20 al km» e basta: si pagano tutti", Q.nota("300 chilometri per due giorni: quanto spendo in tutto?", {"Auto Verdolini": ["Al giorno | 40,00 €", "0,20 € al km"]}))
+ver(Q.non_torna(TRASLOCO, FURGONI, "Il Bue costa 132,00 € in tutto.") == "" and "Balena" in Q.non_torna(TRASLOCO, FURGONI, "Il furgone Balena viene 999,00 € in tutto."), "un totale che non viene da nessuna somma si riconosce", Q.non_torna(TRASLOCO, FURGONI, "Il furgone Balena viene 999,00 € in tutto."))
+CASA_F = {"Trasloca con Verdolini": ["I nostri furgoni", *(x for n in FURGONI for x in (n, "39 euro al giorno"))], **FURGONI}
+for risposta, giusta in (("Vi conviene il Bue: 132,00 € in tutto.", True), ("Vi conviene il Mulo: 170,00 € in tutto.", False), ("Il più economico è la Formica, 94,00 €.", False), ("Quello che costa meno è Elefantino.", False), ("Costa meno di tutti il Mulo.", False),
+                         ("La Formica costerebbe meno, ma è troppo piccola: conviene il Bue, 132,00 €.", True), ("Il Mulo non conviene.", True), ("Al giorno il più economico è il Mulo, ma coi chilometri vince il Bue.", True),
+                         ("Conviene il Bue: costa meno del Mulo e di Elefantino.", True), ("The cheapest is Mulo.", False), ("Am günstigsten ist Mulo.", False), ("Le moins cher est le Mulo.", False), ("El más barato es Mulo.", False), ("", True), (None, True)):
+    for pp in (FURGONI, CASA_F):
+        no = Q.non_torna(TRASLOCO, pp, risposta)
+        ver((no == "") == giusta and (giusta or "«Bue», 132,00 €" in no), f"«{str(risposta)[:60]}»: {'va bene' if giusta else 'non è lui che costa meno'}", no)
+for sua, pagina, non_va in (("almeno 12 metri cubi", ["15 metri cubi"], False), ("almeno 12 metri cubi", ["12 mc"], False), ("almeno 12 metri cubi", ["8 m³"], True), ("al massimo 60 cm", ["Larghezza | 70 cm"], True), ("almeno 5 posti", ["7 posti"], False),
+                            ("almeno 5 posti", ["4 posti", "7 posti"], False), ("almeno 5 posti", ["Bella macchina"], False), ("almeno 8 GB", ["4 GB"], True), ("un furgone grande", ["8 m³"], False)):
+    ver(bool(Q.non_basta(Q._piano(sua), pagina)) == non_va, f"«{sua}» e «{pagina[0]}»: {'non va' if non_va else 'va, o non si sa'}", Q.non_basta(Q._piano(sua), pagina))
+
 t0 = time.process_time()
 Q.nota(SOSTA, {"x": ["1 € a persona al giorno " * 200] * 400})
+Q.quantita("sabato e domenica e " * 9_000)
+Q.nota(TRASLOCO, {"x": ["300 km " * 90 + "compresi 150 al giorno " * 40] * 300, "y": ["chilometri compresi " * 60 + "9" * 400] * 300})
+Q.non_basta("almeno 12 metri cubi " * 900, ["8 metri cubi " * 60] * 200)
 Q.quantita("in due " * 20_000)
 for x in ("2 settimane e " * 400, "2 o 3 " * 900, "3 ore e mezza e " * 300, "da 2 a " * 900, "2" * 4_000):
     Q.quantita(x)

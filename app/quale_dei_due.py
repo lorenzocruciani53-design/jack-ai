@@ -219,6 +219,10 @@ def _dice_quale(chiesto: str, tutto: str, nome: set[str], stessa: bool) -> bool:
         return bool(_TUTTI.search(liscio(chiesto[:4000])) or _QUALE_LO_DICE.search(liscio(chiesto[:4000])) or
                     re.search(r"\b(?:gli|i|le|dei|degli|delle|the|die|les|los|las|os|as)\s{1,3}\w{3,20}(?:\s{1,3}\w{3,20}){0,2}\s{1,3}(?:di|del|della|dei|of|von|vom|de|do|da)\b", chiesto, _I))   # «segna consegnati gli ordini di Rossi»: tutti
     testo = re.sub(r"\s+", " ", liscio(tutto[:4000]))
+    # «Tutti i licei della zona», e nell'elenco c'e' scritto «Liceo»: li vuole tutti (25/12/2026)
+    forme = "|".join(re.escape(p[:-1]) + r"\w{1,2}" for p in sorted(nome) if len(p) >= 5)
+    if forme and re.search(rf"\b(?:tutt[ie]|ogni|ciascun\w?|all|every|each|alle|jede\w?|tous|toutes|chaque|todos|todas|cada)(?: (?:i|gli|le|the|die|les|los|las|os|as))? (?:\w{{2,14}} )?(?:{forme})\b", testo):
+        return True
     n = rf"(?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})(?!\w)"
     di_lui = r"(?:di |del |dello |della |dell'|dei |degli |delle |of |the |de |von |do |da )?"
     return any(re.search(r, testo) for r in (

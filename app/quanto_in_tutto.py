@@ -142,6 +142,33 @@ def _sciogli(t: str) -> tuple[str, set[str]]:
     return " ".join(t.split()), ignote
 
 
+# «Sabato e domenica facciamo il trasloco»: sono due giorni, anche se non ha detto «due» (25/12/2026).
+_SETTIMANA = {p: n for n, pp in enumerate(("lunedi monday montag lundi lunes segunda", "martedi tuesday dienstag mardi martes terca", "mercoledi wednesday mittwoch mercredi miercoles quarta", "giovedi thursday donnerstag jeudi jueves quinta",
+                                           "venerdi friday freitag vendredi viernes sexta", "sabato saturday samstag sonnabend samedi sabado", "domenica sunday sonntag dimanche domingo")) for p in pp.split()}
+_G = r"(?:" + "|".join(sorted(_SETTIMANA, key=len, reverse=True)) + r")(?:-feira)?"
+_QUALE_G = r"(?:\s(?:mattina|pomeriggio|sera|prossim[oa]|scors[oa]|\d{1,2}))?"
+_DA_A = re.compile(rf"\b(?:da|dal|dalla|from|von|vom|du|de|desde|do)\s(?P<a>{_G}){_QUALE_G}\s(?:a|al|alla|to|till|until|through|bis|zum|au|hasta|ate|ao)\s(?:il\s|the\s)?(?P<b>{_G})\b")
+_E_POI = re.compile(rf"(?<![a-z'])(?P<tutti>{_G}{_QUALE_G}(?:(?:,\s|\s(?:e|ed|and|und|et|y)\s){_G}{_QUALE_G}){{1,5}})\b")
+_NON_QUEI_DUE = re.compile(r"\b(?:il|la|i|le|gli|ogni|tutt[ei]|the|every|jeden|am|le|les|chaque|los|el|cada|os|o|oppure|or|oder|ou|solo|chius[oaie]|apert[oaie])\s$")
+_WEEKEND = re.compile(r"\b(?:nel|per il|questo|il prossimo|for the|this|next|am|dieses|ce|este|no|neste)\s(?:prossimo\s)?(?:week[- ]?end|fine settimana|wochenende|fin de semana|fim de semana)\b")
+
+
+def _giorni_nominati(t: str) -> int:
+    """Quanti giorni sono, detti coi loro nomi. 0 = non lo dice, o lo dice in due modi."""
+    fuori = set()
+    for m in _DA_A.finditer(t):
+        a, b = _SETTIMANA[m["a"].split("-")[0]], _SETTIMANA[m["b"].split("-")[0]]
+        fuori.add((b - a) % 7 + 1 if a != b else 0)
+    if not fuori:
+        for m in _E_POI.finditer(t):
+            giorni = [_SETTIMANA[g] for g in re.findall(_G.replace("(?:-feira)?", ""), m["tutti"])]
+            if not _NON_QUEI_DUE.search(t[:m.start()][-12:]) and all((b - a) % 7 == 1 for a, b in zip(giorni, giorni[1:])):
+                fuori.add(len(giorni))
+    if not fuori and _WEEKEND.search(t):
+        fuori.add(2)
+    return fuori.pop() if len(fuori) == 1 else 0
+
+
 def quantita(chiesto) -> dict[str, int]:
     """«In due, nove giorni, andata e ritorno» -> {"persona": 2, "giorno": 9, "viaggio": 2}. Una quantita' detta in due modi diversi, o non precisa, non si sa: resta fuori."""
     t, ignote = _sciogli(" ".join(_piano(str(chiesto or "")[:4000]).split()))
@@ -179,6 +206,8 @@ def quantita(chiesto) -> dict[str, int]:
         fuori.setdefault("notte", s * 7) if "giorno" not in viste else None
     if a := fuori.get("anno"):
         fuori.setdefault("mese", a * 12)
+    if not (set(viste) | ignote) & set(_TEMPO) and (n := _giorni_nominati(t)):
+        fuori["giorno"] = n
     if "giorno" not in viste and "giorno" not in ignote and "notte" in fuori:   # la colazione, il parcheggio dell'albergo: uno per ogni notte
         fuori.setdefault("giorno", fuori["notte"])
     return fuori
@@ -233,6 +262,27 @@ def _voce(nome: str, prezzo: float, dopo: str) -> Voce:
     return Voce(nudo, prezzo, unita, "")
 
 
+# «150 km al giorno compresi, poi 0,20 € al km»: si pagano solo quelli in piu'. Moltiplicati tutti, il furgone che conveniva sembrava il piu' caro (25/12/2026).
+_KM = r"(?:km|chilometr[oi]|kilomet(?:er|re)s?|kilometern?|kilometros?|quilometros?)"
+_SI_PAGA_IN_PIU = re.compile(r"\b(?:in piu|extra|ecceden\w+|oltre|aggiuntiv\w+|supplementar\w+|ulterior\w+|success?iv\w+|additional|excess|further|zusatzlich\w*|mehr|weitere\w?|supplementaires?|adicional\w*|excedente\w*|mais)\b")
+_SONO_COMPRESI = r"(?:compres[oaie]|inclus[oaie]|gratis|gratuit[oaie]|included|free|inklusive|inbegriffen|frei|compris(?:es)?|incluid[oa]s|libres?|livres?)"
+_COMPRESI = re.compile(rf"\b{_KM}\s(?:gia\s)?{_SONO_COMPRESI}\b[^|\d]{{0,20}}\|?\s?(?P<n>\d{{1,3}}(?:[.\s]\d{{3}})*)\b(?P<dopo>[^|;]{{0,30}})|(?<![\d.,])(?P<n2>\d{{1,3}}(?:[.\s]\d{{3}})*)\s{_KM}(?P<dopo2>(?:\s?/\s?[a-z]{{1,9}}|\s(?:al|per|pro|par|por|a|ao|ogni|je)\s[a-z]{{2,9}})?)\s?[(,]?\s?(?:sono |gia |are |sind |sont |estan )?{_SONO_COMPRESI}\b(?P<dopo3>[^|;.]{{0,20}})")
+_SENZA_LIMITE = re.compile(rf"\b{_KM}\s(?:illimitat\w+|unlimited|unbegrenzt|illimites?|ilimitad\w+)|\b(?:unlimited|unbegrenzte?)\s(?:mileage|{_KM})")
+
+
+def _km_compresi(righe) -> tuple[int, str] | None:
+    """(quanti chilometri sono compresi, ogni quanto): (150, "giorno"), (300, "") per tutto il noleggio, (-1, "") senza limite. None = non lo dice, o lo dice in due modi."""
+    trovati = set()
+    for r in list(righe)[:400]:
+        p = _piano(str(r)[:600])
+        if _SENZA_LIMITE.search(p):
+            trovati.add((-1, ""))
+        for m in _COMPRESI.finditer(p):
+            dopo = f"{m['dopo'] or ''} {m['dopo2'] or ''} {m['dopo3'] or ''}"
+            trovati.add((int(re.sub(r"\D", "", m["n"] or m["n2"])), next((k for k in ("giorno", "notte", "settimana", "mese") if _AL[k].search(dopo)), "")))
+    return trovati.pop() if len(trovati) == 1 else None
+
+
 def _euro(x: float) -> str:
     intero, dec = f"{x:,.2f}".split(".")
     return intero.replace(",", ".") + "," + dec + " €"
@@ -265,6 +315,16 @@ def conta(v: Voce, q: dict, tutte: list[Voce]) -> tuple[float | None, str]:
     nome = f"{v.nome}: " if v.nome else ""
     if v.genere == "dubbio":
         return None, f"attento: «{v.nome}»"
+    if v.genere == "km in piu":
+        ha, quanti = q.get("km"), q.get(v.base, 0) if v.base else 1
+        if v.n == -1:
+            return 0.0, f"{nome}niente, i km sono senza limite"
+        if v.n < 0 or ha is None or not quanti:
+            return None, f"{nome}{_euro(v.prezzo)} al km, solo per quelli in piu' dei compresi" + (f" ({v.n} {_AL_[v.base] if v.base else 'in tutto'})" if v.n > 0 else "")
+        dentro, come = v.n * quanti, f"{v.n} × {quanti} {_PIU[v.base] if quanti != 1 else v.base} = {v.n * quanti} compresi" if v.base else f"{v.n} compresi"
+        if ha <= dentro:
+            return 0.0, f"{nome}niente ({ha} km, e {come})"
+        return round((ha - dentro) * v.prezzo, 2), f"{nome}{_euro(v.prezzo)} × {ha - dentro} km ({ha} meno i {come}) = {_euro(round((ha - dentro) * v.prezzo, 2))}"
     if v.tetto and q.get(v.tetto[1], 0) > v.tetto[0]:
         quanti, base = v.tetto
         if not _TASSA.search(_piano(v.nome)):
@@ -440,6 +500,8 @@ def _posti(pagine: dict) -> dict[str, list[Voce]]:
                                                                                                               or not _SOLDI.search(str(r)[:600]) and _TASSA.search(p) and _TETTO.search(p))][:2]
         for chi, rr in (per_riga or {str(nome): righe}).items():
             if vv := [v for v in voci(rr) if v.prezzo > 0]:
+                compresi = _km_compresi(righe)
+                vv = [v._replace(genere="km in piu", n=compresi[0] if compresi else -2, base=compresi[1] if compresi else "") if v.unita == ("km",) and v.genere in ("", "oltre") and (compresi or _SI_PAGA_IN_PIU.search(_piano(v.nome))) else v for v in vv]
                 fuori[chi] = vv[:MASSIMO_VOCI] + dubbi
     return dict(list(fuori.items())[:MASSIMO_POSTI])
 
@@ -451,22 +513,68 @@ def _serve(chiesto, q: dict, posti: dict[str, list[Voce]]) -> bool:
     return any(q.get(u, 1) > 1 for uu in usate for u in uu)
 
 
+_MISURE = {"metri cubi": r"metri cubi|mc|m3|m³|cubic met(?:er|re)s|kubikmeter|metres? cubes?|metros cubicos", "metri quadri": r"metri quadr(?:i|ati)|mq|m2|m²|square met(?:er|re)s|quadratmeter|qm|metres? carres?|metros cuadrados|metros quadrados",
+           "posti": r"posti(?: a sedere| letto)?|seats|sitze|sitzplatze|places|plazas|lugares|asientos", "litri": r"litri|lt|liters?|litres?|litros", "kg": r"kg|chil[io]|kilos?", "GB": r"gb|giga(?:byte)?s?|go",
+           "pollici": r"pollici|inch(?:es)?|zoll|pouces|pulgadas|polegadas", "camere": r"camere(?: da letto)?|bedrooms|schlafzimmer|chambres|habitaciones|dormitorios|quartos", "cm": r"cm|centimetr[oi]|centimet(?:er|re)s?|zentimeter|centimetros?",
+           "metri": r"metr[oi]|met(?:er|re)s?"}
+_LIMITE = r"(?P<{0}>\d{{1,5}}(?:[.,]\d{{1,2}})?)\s?(?:{1})(?![\w²³])"
+_ALMENO = r"\b(?:almeno|minimo|non meno di|at least|minimum|mindestens|au moins|al menos|pelo menos|como minimo)\s(?:di\s|da\s|of\s|de\s)?"
+_AL_MASSIMO = r"\b(?:al massimo|massimo|non piu di|at most|no more than|hochstens|maximal|au maximum|au plus|como maximo|no maximo)\s(?:di\s|da\s|of\s|de\s)?"
+
+
+def _vuole_misure(sua: str) -> list[tuple[str, str, float]]:
+    """«Un furgone da almeno 12 metri cubi» -> [("metri cubi", "almeno", 12.0)]."""
+    fuori = []
+    for che, forme in _MISURE.items():
+        for come, davanti in (("almeno", _ALMENO), ("al massimo", _AL_MASSIMO)):
+            trovati = {m["n"] for m in re.finditer(davanti + _LIMITE.format("n", forme), sua)}
+            if len(trovati) == 1:
+                fuori.append((che, come, conti_giusti.numero(trovati.pop())))
+    return fuori
+
+
+def non_basta(sua: str, righe) -> str:
+    """«8 metri cubi, e ne vuole almeno 12». "" = va bene, o la pagina non lo dice chiaro."""
+    testo = " \n ".join(_piano(str(r)[:300]) for r in list(righe)[:200])
+    for che, come, quanto in _vuole_misure(sua):
+        detti = {conti_giusti.numero(m["n"]) for m in re.finditer(r"(?<![\w.,/-])" + _LIMITE.format("n", _MISURE[che]), testo)}
+        suo = next(iter(detti)) if len(detti) == 1 else None
+        if suo is not None and (suo < quanto if come == "almeno" else suo > quanto):
+            return f"{suo:g} {che}, e l'utente ne vuole {come} {quanto:g}"
+    return ""
+
+
+_MENO_CARO = re.compile(r"\bmeno\b|\bpiu (?:economic|convenient|bass)\w*|\bconvien\w*|\brisparmi\w*|\bcheap\w*|\bless\b|\blowest\b|\bbest price\b|\bgunstig\w*|\bbillig\w*|\bmoins\b|\bmenos\b|\bmas barat\w*|\bmais barat\w*")
+
+
+def _classifica(sua: str, totali: dict[str, float | None], fuori: dict[str, str]) -> str:
+    """Si sa il totale di tutti quelli che vanno bene: qual e' il meno caro lo dice il programma."""
+    buoni = {n: t for n, t in totali.items() if n not in fuori}
+    if not _MENO_CARO.search(sua) or len(buoni) + len(fuori) < 2 or not buoni or None in buoni.values():
+        return ""
+    fila = sorted(buoni.items(), key=lambda x: x[1])
+    return ("\nDAL MENO CARO, contando tutto: " + ", ".join(f"{n} {_euro(t)}" for n, t in fila[:12]) + "." + (" Fuori, perche' non vanno bene: " + "; ".join(f"{n} ({p})" for n, p in list(fuori.items())[:8]) + "." if fuori else ""))
+
+
 def nota(chiesto, pagine: dict) -> str:
     """I prezzi gia' moltiplicati per quello che ha detto l'utente, pagina per pagina. "" = non serve."""
     q = quantita(chiesto)
     posti = _posti(pagine) if q else {}
     if not _serve(chiesto, q, posti):
         return ""
-    righe, sua = [], _piano(str(chiesto or "")[:4000])
+    righe, sua, totali = [], _piano(str(chiesto or "")[:4000]), {}
+    scarsi = {n: p for n in posti if n in (pagine or {}) and (p := non_basta(sua, pagine[n]))}
     for nome, vv in posti.items():
         dette = [d for v in vv for _fa, d in [conta(v, q, vv)]]
         if due := _insieme(vv, q):
             dette.append(due[1])
         fa, scelte = totale(vv, q, sua, nome), _da_scegliere(vv)
-        righe.append(f"- {nome}: " + "; ".join(dette) + (f" → IN TUTTO {_euro(fa)}" + (f" con «{suo.nome}»" if len(scelte) > 1 and (suo := _scelto(scelte, sua, nome)) else "")
+        totali[nome] = fa
+        righe.append(f"- {nome}: " + (f"NON VA BENE ({scarsi[nome]}). " if nome in scarsi else "") + "; ".join(dette) + (f" → IN TUTTO {_euro(fa)}" + (f" con «{suo.nome}»" if len(scelte) > 1 and (suo := _scelto(scelte, sua, nome)) else "")
                                                          + (" senza quello che e' a scelta" if any(v.genere == "scelta" for v in vv) else "") if fa is not None else ""))
     detto = ", ".join(f"{n} {_PIU[k] if n != 1 else k}" for k, n in q.items() if any(k in v.unita or k == v.base for vv in posti.values() for v in vv))
     return (f"\n\n(CONTI GIA' FATTI, coi prezzi letti e quello che ha detto l'utente ({detto}). Ogni prezzo ha la sua unita': quello a viaggio o una volta sola non si moltiplica per i giorni.\n" + "\n".join(righe)[:6000]
+            + _classifica(sua, totali, scarsi)
             + "\nPer ognuno somma soltanto le voci che servono, una sola fra quelle che si escludono, e di' il totale." + (f" L'utente parla di {cose}: un prezzo a pezzo va moltiplicato anche per quelle." if (cose := _pezzi(sua)) else "")
             + (" C'e' di mezzo uno sconto: qui i prezzi sono pieni." if _SCONTI.search(sua) else "") + ")")
 
@@ -516,12 +624,40 @@ def _non_si_sa(vv: list[Voce], q: dict) -> bool:
     return any(v.genere == "dubbio" or v.genere == "" and (not v.unita or conta(v, q, vv)[0] is None) or _non_ci_stanno(v, q) for v in vv)
 
 
+def _non_e_il_meno_caro(sua: str, q: dict, posti: dict[str, list[Voce]], pagine: dict, risposta) -> str:
+    """«Quello che costa meno e' il Mulo», e il programma sa che e' il Bue. "" = e' lui, o non lo dice chiaro."""
+    # la pagina con l'elenco di tutti non e' uno di loro
+    elenchi = {n for n in posti if n in pagine and len({a for a in posti if a != n and _chiave(a, posti)} & {a for r in list(pagine[n])[:400] for a in posti if _piano(str(r)[:120]) in (_piano(a), _chiave(a, posti))}) >= 2}
+    posti = {n: vv for n, vv in posti.items() if n not in elenchi}
+    scarsi = {n for n in posti if n in pagine and non_basta(sua, pagine[n])}
+    totali = {n: totale(vv, q, sua, n) for n, vv in posti.items() if n not in scarsi}
+    if not _MENO_CARO.search(sua) or len(posti) < 2 or not totali or None in totali.values():
+        return ""
+    minimo = min(totali.values())
+    vince, chiavi = {n for n, t in totali.items() if abs(t - minimo) < 0.01}, {n: _chiave(n, posti) for n in posti}
+    for frase in re.split(r"(?<=[.!?;])\s|\n", str(risposta or "")[:12_000]):
+        piatta = _piano(frase)
+        qui = [n for n, c in chiavi.items() if c and re.search(rf"(?<!\w){re.escape(c)}(?!\w)", piatta)]
+        if len(qui) == 1 and qui[0] not in vince and _E_LUI.search(piatta) and not _MA_NON_E_LUI.search(piatta):
+            chi = " o ".join(f"«{n[:60]}»" for n in vince)
+            return (f"Hai scritto che costa meno «{qui[0][:60]}», e non e' cosi': " + (f"non va bene ({non_basta(sua, pagine[qui[0]])}). " if qui[0] in scarsi else f"li' viene {_euro(totali[qui[0]])}. ")
+                    + f"Contando tutto, quello che costa meno e' {chi}, {_euro(minimo)}. Correggi la risposta.")
+    return ""
+
+
+_E_LUI = re.compile(r"\b(?:il|la|quello|quella|lo|e il|e la)\s(?:che (?:vi |ti |le |gli )?(?:cost|vien|spend)\w* (?:di )?meno|(?:piu |meno )(?:economic|convenient|car)\w*)|\bconvien\w*\b|\b(?:cost\w*|spend\w*|vien\w*) (?:\w+ ){0,3}meno (?:di tutt\w|degli altri|delle altre)|\bcheapest\b|\bbest (?:deal|price)\b|\bam (?:gunstigsten|billigsten)\b"
+                    r"|\bgunstigste\w*|\bbilligste\w*|\ble (?:moins cher|plus economique)\b|\b(?:el|la|o|a) mas (?:barat|economic)\w*|\b(?:o|a) mais (?:barat|economic)\w*")
+_MA_NON_E_LUI = re.compile(r"\bnon\b|\bnot\b|\bno\b|\bnicht\b|\bpas\b|\bnao\b|\bse\b|\bif\b|\bwenn\b|\bsi\b|\bsembra\w*|\bal giorno\b|\bper day\b|\bpro tag\b|\bdopo\b|\bsecond\w*|\bpero\b|\bma\b|\bbut\b|\baber\b|\bmais\b|\bpiccol\w*|\besclus\w*|\btranne\b|\brispetto\b|\bcontro\b")
+
+
 def non_torna(chiesto, pagine: dict, risposta) -> str:
     """Il totale detto per uno di quei posti non viene da nessuna somma dei suoi prezzi: i conti giusti, detti a Jack. "" = torna, o non si puo' dire."""
     q, sua = quantita(chiesto), _piano(str(chiesto or "")[:4000])
     posti = _posti(pagine) if q else {}
     if len(posti) < 1 or not _serve(chiesto, q, posti) or _pezzi(sua) or _SCONTI.search(sua):
         return ""
+    if no := _non_e_il_meno_caro(sua, q, posti, pagine, risposta):
+        return no
     ammessi = {n: _ammessi(vv, q) for n, vv in posti.items()}
     tutti = set().union(*ammessi.values())
     detti = {round(conti_giusti.numero(m["a"] or m["b"]), 2) for m in _SOLDI.finditer(str(chiesto or "")[:4000])}   # «il budget e' 400 euro»: li ha detti lui, e «ve ne avanzano 100» e' un conto giusto

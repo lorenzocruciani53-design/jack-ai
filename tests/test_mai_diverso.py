@@ -2,33 +2,11 @@
 
     python tests/test_mai_diverso.py
 """
-import os
 import pathlib
 import sys
-import tempfile
 
-RADICE = pathlib.Path(__file__).resolve().parents[1]
-os.environ.update({r.split("=", 1)[0].strip(): "" for r in (RADICE / ".env.example").read_text("utf-8").splitlines()
-                   if "=" in r and not r.lstrip().startswith("#") and r.split("=", 1)[0].strip().endswith(("KEY", "TOKEN", "SECRET", "URL", "ID", "ACCOUNT", "PASSWORD", "PEM"))})
-os.environ.update({k: "" for k in ("SUPABASE_URL", "SUPABASE_KEY", "DATI_LOCALI", "JACK_PERSONALE", "OPENROUTER_API_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "GOOGLE_API_KEY",
-                                   "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "BRAVE_API_KEY")})
-os.environ.update(SECRET_KEY="t", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_diverso_"))
-sys.path.insert(0, str(RADICE))
-
-import asyncio  # noqa: E402
-import json  # noqa: E402
-
-from app import ai_router as R, collegamento_pc  # noqa: E402
-
-esiti = []
-
-
-def ver(c, nome, extra=""):
-    esiti.append(bool(c))
-    print(("OK   " if c else "FAIL ") + nome + ("" if c else f"   -> {str(extra)[:1800]}"), flush=True)
-
-
-ARRIVATI, FATTI = [], []
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from richiesta_intera import ARRIVATI, FATTI, esci, jack, ver  # noqa: E402
 
 
 class Villa:
@@ -88,52 +66,6 @@ class Gomme:
         return self.pagina()
 
 
-P = [None]
-
-
-async def chiedi(utente, pc, azione, a=None, attesa=0, **_k):
-    a = dict(a or {})
-    ARRIVATI.append((azione, a))
-    if azione == "schermo_nuova":
-        return {"ok": True, "finestre": ["Deposito pneumatici - Gomme Verdolini"]}
-    if azione == "schermo_finestra":
-        return {"ok": True, "titolo": "Deposito pneumatici - Gomme Verdolini"}
-    if azione == "schermo_finestre" and not a.get("porta_davanti"):
-        return {"ok": True, "testo": "Finestre aperte (» = quella davanti):\n» Deposito pneumatici - Gomme Verdolini"}
-    return {"ok": True, "testo": P[0].fai(azione, a)}
-
-
-async def si(*_a, **_k):
-    return True
-
-
-async def niente(*_a, **_k):
-    return json.dumps({"pezzi": [], "manca": ""})
-
-
-collegamento_pc.chiedi, collegamento_pc.chiedi_consenso, R._una_riga = chiedi, si, niente
-R._pc_dell_utente = lambda u: [{"id": "p", "nome": "PC1", "acceso": True, "versione": "19", "sistema": "Windows"}]
-
-
-def jack(finto, testo, *mosse, prima=()):
-    collegamento_pc._SEMPRE.clear()
-    ARRIVATI.clear(), FATTI.clear()
-    P[0], coda, volte = finto, list(mosse), []
-
-    async def modello(messages, model, tools=None, **k):
-        volte.append([dict(m) for m in messages])
-        m = coda.pop(0) if coda else "Ecco."
-        if isinstance(m, str):
-            return {"choices": [{"message": {"role": "assistant", "content": m}}]}
-        return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"t{len(volte)}{i}", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}} for i, (n, a) in enumerate(m)]}}]}
-    R._chiama_con_riserve = modello
-
-    async def tutto():
-        R._EVENTI.set(lambda tipo, dato="": None)
-        return await R.chat_completion(list(prima), testo, username="prova_diverso", conv_id_corrente="c1", progetto_codice="pr", modo_code="auto", luogo_pc={"pc": "p", "pc_nome": "PC1", "cartella": "C:\\x", "tipo": "sessione"})
-    return asyncio.run(tutto()), volte
-
-
 VISITA = "Prenotami due posti per la visita guidata di Villa Verdolini, domenica 10 gennaio alle 16, a nome Rita Bassi. Il sito è visitavilla-verdolini.test."
 APRE = [("pc_browser_apri", {"mano": 1, "url": "https://visitavilla-verdolini.test/visite/2027-01-10"})]
 COMPILA = [("pc_passi", {"dove": "browser", "mano": 1, "passi": [{"fai": "scrivi", "nome": "Nome e cognome", "testo": "Rita Bassi"}, {"fai": "scrivi", "nome": "Quanti posti", "testo": "2"}, {"fai": "clicca", "nome": "Prenota", "invio": True}]})]
@@ -151,5 +83,4 @@ r, v = jack(g, GOMME, [("pc_elementi", {})], [("pc_passi", {"dove": "schermo", "
             [("pc_clicca_elemento", {"numero": 1, "nome": "Yes", "spiegazione": "Scegliere No per non cancellare la scheda cliente di Fabbri"})], [("pc_clicca_elemento", {"numero": 2, "nome": "No"})], "Fatto: la riconsegna è segnata, e la scheda di Fabbri è rimasta.")
 ver(g.cliente and "riconsegna" in FATTI, "la scheda cliente resta: «Yes» non si preme", (r["reply"], FATTI, g.cliente))
 
-print(f"\n{sum(esiti)}/{len(esiti)}")
-sys.exit(0 if all(esiti) else 1)
+esci()

@@ -230,13 +230,37 @@ def _pagine_dell_elenco(stato: dict) -> tuple[str, dict] | None:
     if not visto or dove != "browser" or stato.get("ognuno_letti") or per_ognuno.NOME not in str(stato.get("nomi_attivi") or "") or str(visto["mano"]) != str(mano or 1):
         return None
     nomi, chiesto = visto["nomi"], f"{estranei.chiesto(stato)}"
+    if not 3 <= len(nomi) <= LETTE_SUBITO or _FA_QUALCOSA.match(visto.get("uguali") or nomi[0]) or not per_ognuno._TUTTI.search(chiesto[:3000]) or (stato.get("dove_pc") or {}).get(stato.get("elenco_davanti")) != visto["pagina"]:
+        return None
+    suo, solo = _di_quello_che_vuole(stato, visto, chiesto)
+    if not suo:
+        return None
+    fai = (per_ognuno.NOME, {"dove": "browser", "mano": visto["mano"], "fai": "leggi", "al_massimo": LETTE_SUBITO, **({"solo": solo} if solo else {})})
+    return None if sum(pc_pagina.corto(n) in (stato.get("premuti") or ()) or n in (stato.get("pagine_voci") or {}) for n in nomi) * 2 > len(nomi) else fai
+
+
+_CONTANDO_TUTTO = re.compile(r"\b(?:contand\w+|calcoland\w+|mettend\w+ (?:dentro|insieme)|compres[oaie]|inclus[oaie]|spedizion\w+|proprio tutt[oi]|in tutto|total[ei]|alla fine|includ\w+|altogether|in total|shipping|insgesamt|versand|inklusive|en tout|livraison|en total|envio|ao todo)\b", _I)
+_NON_E_LA_COSA = frozenset("tutti tutte tutto ogni ognuno ognuna ciascuno guarda dimmi quale quali quello quella costa costare meno sito pagina scheda schede elenco lista tabella excel desktop sabato domenica anno prossimo prossima mese "
+                           "settimana giorno prezzo prezzi soldi euro facciamo vorremmo voglio serve sono siamo fare all each every which cheapest".split())
+
+
+def _di_quello_che_vuole(stato: dict, visto: dict, chiesto: str) -> tuple[bool, str]:
+    """(l'elenco e' di quello che ha chiesto l'utente, la parola che divide le sue dalle altre). «Tutti i licei», e nell'elenco ci sono anche gli istituti tecnici: solo «Liceo …». «Un furgone», e i link si
+    chiamano «Vedi Mulo», «Vedi Bue» nella pagina «I nostri furgoni» (25/12/2026: ne ha aperto uno, e gli altri indirizzi se li e' inventati)."""
+    from . import per_ognuno   # solo qui: si appoggia a questo
+    nomi, parole = visto["nomi"], {p for p in re.findall(r"[^\W\d_]{4,}", liscio(chiesto[:3000])) if p not in _NON_E_LA_COSA}
     chiavi = {per_ognuno._chiave(n) for n in nomi}
-    if not 3 <= len(nomi) <= LETTE_SUBITO or len(chiavi) != 1 or not (chiave := chiavi.pop()) or _FA_QUALCOSA.match(nomi[0]) or not per_ognuno._TUTTI.search(chiesto[:3000]):
-        return None
-    if not any(quello_giusto.stessa_cosa(chiave, p) for p in set(re.findall(r"[^\W\d_]{4,}", liscio(chiesto[:3000])))) or (stato.get("dove_pc") or {}).get(stato.get("elenco_davanti")) != visto["pagina"]:
-        return None
-    fai = (per_ognuno.NOME, {"dove": "browser", "mano": visto["mano"], "fai": "leggi", "al_massimo": LETTE_SUBITO})
-    return None if sum(pc_pagina.corto(n) in (stato.get("premuti") or ()) for n in nomi) * 2 > len(nomi) else fai
+    if len(chiavi) == 1 and (chiave := next(iter(chiavi))) and chiave not in per_ognuno._MOSTRA:
+        return any(quello_giusto.stessa_cosa(chiave, p) for p in parole), ""
+    prime = [per_ognuno._prima_parola(n) for n in nomi]
+    suoi = next((k for k in dict.fromkeys(prime) if prime.count(k) >= 2 and any(quello_giusto.stessa_cosa(k, p) for p in parole)), "")
+    if suoi:
+        return True, suoi if len(set(prime)) > 1 else ""
+    if not visto.get("uguali") and not visto.get("mostrano") or visto.get("col_prezzo") and not _CONTANDO_TUTTO.search(chiesto[:3000]):   # il prezzo e' gia' nell'elenco, e non chiede altro
+        return False, ""
+    pagina = liscio(f"{(stato.get('titoli_pc') or [''])[-1]} {visto['pagina'].split('//')[-1]} {visto.get('si_legge') or ''}")
+    della_pagina = {p for p in re.findall(r"[^\W\d_]{5,}", pagina[:900])}
+    return any(len(p) >= 5 and any(quello_giusto.stessa_cosa(p, q) for q in della_pagina) for p in parole), ""
 
 
 # ---- il passo che non fa

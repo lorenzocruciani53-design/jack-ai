@@ -44,6 +44,23 @@ def _chiave(nome: str) -> str:
     return parole[0] if parole and liscio(nome).startswith(parole[0]) else ""
 
 
+# Il link che apre una scheda, e non dice quale: «Vai alla scheda», «Dettagli», «Scopri di piu'».
+_GENERICO = re.compile(r"(?:(?:vedi|guarda|apri|leggi|scopri|vai a|visualizza|mostra)(?:lla|l)?(?: (?:la|il|i|lo|gli|le|tutt[aoi]|di|la sua))? ?)?(?:scheda(?: completa)?|dettagl(?:i|io)|info(?:rmazioni)?|maggiori informazioni|piu informazioni|di piu|piu|tutto|descrizione|pagina|"
+                       r"prezz[oi]|disponibilita|continua(?: a leggere)?|vedi|guarda|apri|leggi|scopri)|(?:(?:view|see|show|read|learn|get|open)(?: the| all| full)? ?)?(?:details?|more(?: info(?:rmation)?)?|info|page|view|open)|"
+                       r"(?:(?:zum|zur|zu den) )?(?:angebot|details?|seite|mehr(?: erfahren| infos?| lesen)?|weitere informationen|ansehen|anzeigen)(?: ansehen| anzeigen)?|"
+                       r"(?:(?:voir|lire|en savoir)(?: la| le| les)? ?)?(?:fiche|details?|plus|la suite|voir)|(?:(?:ver|leer|mas|saiba|ler)(?: la| el| a| o)? ?)?(?:ficha|detalles?|detalhes?|mas(?: informacion)?|mais(?: informacoes)?|informacion|ver)")
+# Il link che fa vedere una cosa, e dice quale: «Vedi Mulo», «Scheda di Anna».
+_MOSTRA = frozenset("vedi guarda scopri apri leggi scheda dettagli visualizza view details discover ansehen voir decouvrir fiche ficha detalles detalhes".split())
+
+
+def etichetta(v: dict) -> str:
+    """Di quale si parla: «Liceo artistico La Fornace» e non «Vai alla scheda», «Mulo» e non «Vedi Mulo»."""
+    if v["g"] and _GENERICO.fullmatch(" ".join(liscio(v["n"]).split())):
+        return v["g"]
+    nudo = re.sub(r"^(?:[Vv]edi|[Gg]uarda|[Ss]copri|[Aa]pri|[Vv]isualizza|[Vv]iew|[Ss]ee|[Dd]iscover|[Vv]oir|[Dd]écouvrir|[Vv]er)\s{1,3}(?=[A-ZÀ-Þ0-9«\"])", "", v["n"])
+    return nudo if len(nudo) >= 2 else v["n"]
+
+
 def gruppo(voci: list[dict], tipi=("link",)) -> list[dict]:
     """Le voci che si somigliano, almeno tre: lo stesso nome tante volte («Dettagli»), o la stessa parola davanti («Rifugio …»). Il gruppo piu' grande."""
     buone = [v for v in voci if v["t"] in tipi and not fine_lavoro._CONTORNO.match(v["n"]) and not _AVANTI.match(v["n"]) and not re.fullmatch(r"\W*\d{1,4}\W*", v["n"])]
@@ -137,6 +154,14 @@ def _titolo(testo: str) -> str:
 # ---- leggi
 
 async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
+    stato["nel_giro"] = True   # le apre tutte: «quale delle due?» non si chiede (ai_router._esegui_schermo)
+    try:
+        return await _tutte(stato, a, uno, dico)
+    finally:
+        stato.pop("nel_giro", None)
+
+
+async def _tutte(stato: dict, a: dict, uno, dico) -> str:
     mano = {"mano": a.get("mano") or 1, **({"pc": a["pc"]} if a.get("pc") else {})}
 
     async def fai(nome: str, argomenti: dict) -> str:
@@ -149,11 +174,18 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
     chi = stato.get("elenco_davanti") or chi
     voci, dette = dell_elenco(testo), [str(v) for v in _lista(a.get("voci")) if str(v).strip()]
     scelte, mancano = _dette(voci, dette, ("link", "pulsante")) if dette else (gruppo(voci), [])
+    visto = stato.get("elenco_di_voci") or {}
+    if (not scelte or len(mancano) * 2 > len(dette)) and visto.get("pagina") and str(visto["mano"]) == str(mano["mano"]) and (stato.get("dove_pc") or {}).get(chi) != visto["pagina"]:
+        torna = await fai("pc_browser_apri", {"url": visto["pagina"]})   # l'elenco e' quello di una pagina fa: ne ha aperta una, e adesso le vuole tutte
+        if not torna.startswith(_NON_ANDATO):
+            voci = dell_elenco(testo if (testo := await fai("pc_browser_elementi", {})).startswith("Browser") else torna)
+            scelte, mancano = _dette(voci, dette, ("link", "pulsante")) if dette else (gruppo(voci), [])
     if not scelte:
         link = [v["n"] for v in voci if v["t"] == "link"][:30]
         return ("Errore: " + (f"in questa pagina non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}. " if mancano else "in questa pagina non c'e' un elenco di voci che si somigliano. ")
                 + (f"I link sono: {', '.join(f'«{n[:60]}»' for n in link)}. Rifai la chiamata con in «voci» quelli da aprire." if link else "Apri prima la pagina con l'elenco."))
     come, viste, lette, no, pagina, altre = _come_quelle(scelte), set(), [], [], 1, bool(a.get("voci") is None or len(dette) == 1)
+    solo, altri = str(a.get("solo") or ""), []   # «tutti i licei»: gli istituti tecnici dello stesso elenco non si aprono
     limite = min(MASSIMO, a["al_massimo"]) if isinstance(a.get("al_massimo"), int) and a["al_massimo"] > 0 else MASSIMO   # quando lo fa l'app da sola ne legge meno (al_posto_suo.subito)
     casa = (stato.get("dove_pc") or {}).get(chi) or ""
     while True:
@@ -161,10 +193,13 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
         for v in scelte:
             if len(lette) + len(no) >= limite or stato.get("schermo_fermato"):
                 break
-            etichetta = f"{v['n']} di {v['g']}" if stessi and v["g"] else v["n"]
-            if (etichetta if not stessi or v["g"] else (pagina, v["i"])) in viste:
+            suo = etichetta(v) if etichetta(v) != v["n"] else f"{v['n']} di {v['g']}" if stessi and v["g"] else v["n"]
+            if (suo if not stessi or v["g"] else (pagina, v["i"])) in viste:
                 continue
-            viste.add(etichetta if not stessi or v["g"] else (pagina, v["i"]))
+            viste.add(suo if not stessi or v["g"] else (pagina, v["i"]))
+            if solo and _prima_parola(suo) != solo:
+                altri.append(suo)
+                continue
             if lette or no:   # si riparte ogni volta dall'elenco: da una pagina all'altra i numeri cambiano, e i nomi si ripetono
                 if casa.startswith("http"):
                     await fai("pc_browser_apri", {"url": casa})
@@ -175,13 +210,13 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
                 return r
             dove = (stato.get("dove_pc") or {}).get(chi) or ""
             if r.startswith(_NON_ANDATO):
-                no.append(f"«{etichetta[:60]}»: {r[:160]}")
+                no.append(f"«{suo[:60]}»: {r[:160]}")
                 continue
             pieno = await fai("pc_browser_leggi", {})
             fine_lavoro.letto(stato, pieno)
             righe = _righe_utili(pieno if not pieno.startswith(_NON_ANDATO) else r)
-            stato.setdefault("pagine_voci", {})[v["n"]] = righe[:120]
-            lette.append((etichetta if not stessi or v["g"] else f"{v['n']} (il {len(lette) + 1}°)", dove if dove != casa else "", righe))
+            stato.setdefault("pagine_voci", {})[etichetta(v)] = righe[:120]
+            lette.append((suo if not stessi or v["g"] else f"{v['n']} (il {len(lette) + 1}°)", dove if dove != casa else "", righe))
         if not (altre and come) or pagina >= PAGINE or len(lette) + len(no) >= limite or stato.get("schermo_fermato"):
             break
         testo = await fai("pc_browser_apri", {"url": casa}) if casa.startswith("http") else await fai("pc_browser_elementi", {})
@@ -198,11 +233,12 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
     if not lette:
         return "Errore: non sono riuscito ad aprirne nessuna. " + "; ".join(no[:4])
     stato["ognuno_letti"] = len(lette)
-    restano = [v["n"] for v in scelte if not any(n.startswith(v["n"]) for n, _u, _r in lette)][:20] if len(lette) + len(no) >= limite else []
+    restano = [etichetta(v) for v in scelte if not any(n.startswith(etichetta(v)) for n, _u, _r in lette) and etichetta(v) not in altri][:20] if len(lette) + len(no) >= limite else []
     continua = len(lette) + len(no) >= limite and not restano and altre and bool(come) and pagina < PAGINE and any(_AVANTI.match(v["n"]) for v in dell_elenco(testo))
     return (f"LETTE {len(lette)} PAGINE, una per una" + (f" (l'elenco era su {pagina} pagine)" if pagina > 1 else "") + ". Di ognuna c'e' qui sotto quello che cambia dalle altre: usa questo, non riaprirle.\n"
             + _insieme(lette, str(a.get("cerca") or "")) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {n: righe for n, _u, righe in lette})
             + del_gruppo.aggiungi(stato, estranei.intera(stato), {n: righe for n, _u, righe in lette}) + (f"\n\nNON APERTE: {'; '.join(no[:8])}" if no else "") + (f"\n\nNell'elenco non c'e': {', '.join(f'«{m[:60]}»' for m in mancano[:6])}." if mancano else "")
+            + (f"\n\nNON APERTE perche' l'utente non le ha chieste: {', '.join(f'«{n[:60]}»' for n in altri[:20])}." if altri else "")
             + (f"\n\nMI SONO FERMATO A {limite}: restano {', '.join(f'«{n[:50]}»' for n in restano)}. Per quelle un'altra chiamata, con i nomi in «voci»." if restano else "")
             + (f"\n\nMI SONO FERMATO A {limite}, e l'elenco va avanti in un'altra pagina: se servono anche quelle, torna all'elenco, apri la pagina successiva e rifai {NOME}." if continua else ""))
 
@@ -435,13 +471,31 @@ _TUTTI = re.compile(r"(?i)\btutt[ei]\b|\bciascun\w*|\bognun\w*|\bogni\b|\bconfro
                    r"\bmeno car\w*|\bcompare\b|\beach\b|\bevery\b|\ball (?:the|of)\b|\bcheapest\b|\bbest\b|\blowest\b|\bhighest\b|\bwhich (?:one|of)\b|\balle\b|\bjede[rsnm]?\b|\bvergleich\w*|\bg[uü]nstigste\w*|\btous\b|\btoutes\b|\bchaque\b|\bcompar\w+|\bmoins ch\w+|\btod[oa]s\b|\bcada\b|\bm[aá]s barat\w*|\bmais barat\w*")
 
 
-def segna(stato: dict, chi: tuple, elenco: dict) -> None:
+def segna(stato: dict, chi: tuple, elenco: dict, testo: str = "") -> None:
     """L'elenco di voci che si somigliano visto in una pagina: serve anche quando nella mano c'e' gia' un'altra pagina."""
-    voci = [{"i": n, "t": v[0], "n": v[1], "g": ""} for n, v in elenco.items()]
-    nomi = list(dict.fromkeys(v["n"] for v in gruppo(voci)))
+    voci = dell_elenco(testo) or [{"i": n, "t": v[0], "n": v[1], "g": ""} for n, v in elenco.items()]
+    schede = gruppo(voci)
+    nomi = list(dict.fromkeys(etichetta(v) for v in schede))
     if len(nomi) >= 3:
         stato.setdefault("voci_viste", {}).update(dict.fromkeys(nomi[:MASSIMO]))
-        stato["elenco_di_voci"] = {"mano": int(chi[2]) if str(chi[2]).isdigit() else 1, "pagina": (stato.get("dove_pc") or {}).get(chi) or "", "nomi": nomi[:MASSIMO], "avanti": next((v["n"] for v in voci if _AVANTI.match(v["n"])), "")}
+        stato["elenco_di_voci"] = {
+            "mano": int(chi[2]) if str(chi[2]).isdigit() else 1, "pagina": (stato.get("dove_pc") or {}).get(chi) or "", "nomi": nomi[:MASSIMO], "avanti": next((v["n"] for v in voci if _AVANTI.match(v["n"])), ""),
+            "numeri": {v["i"]: etichetta(v) for v in schede}, "uguali": schede[0]["n"] if len({v["n"] for v in schede}) == 1 else "", "mostrano": {_chiave(v["n"]) for v in schede} <= _MOSTRA, "si_legge": testo[testo.find("Nella pagina si legge"):][:700] if "Nella pagina si legge" in testo else "",
+            "col_prezzo": all(re.search(rf"(?m)^[ \t]*{v['i']}\. link: [^\n]*\(costa ", testo) for v in schede)}
+
+
+def _prima_parola(nome: str) -> str:
+    """Che tipo di cosa e': «liceo» per «Liceo artistico La Fornace»."""
+    return next(iter(re.findall(r"[^\W\d_]{4,}", liscio(nome))), "")
+
+
+def _nominata(nome: str, detto: str) -> bool:
+    """Nella risposta c'e' questa voce? Nell'elenco il nome puo' avere in coda il paese («Liceo artistico La Fornace San Martino»): bastano le sue prime parole."""
+    corto = _senza_chiave(nome)
+    if corto in detto:
+        return True
+    parole = corto.split()
+    return len(parole) >= 4 and " ".join(parole[:max(2, len(parole) - 2)]) in detto
 
 
 def _senza_chiave(nome: str) -> str:
@@ -484,9 +538,9 @@ def non_aperte(stato: dict, chiesto: str, risposta: str) -> str:
     if not visto or stato.get("concluso") or stato.get("ognuno_letti") or not _TUTTI.search(str(chiesto or "")[:3000]):
         return ""
     nomi, premuti = visto["nomi"], stato.get("premuti") or ()
-    aperte, avanti = [n for n in nomi if pc_pagina.corto(n) in premuti], visto["avanti"] if pc_pagina.corto(visto["avanti"]) not in premuti else ""
+    aperte, avanti = [n for n in nomi if pc_pagina.corto(n) in premuti or n in (stato.get("pagine_voci") or {})], visto["avanti"] if pc_pagina.corto(visto["avanti"]) not in premuti else ""
     detto = " ".join(liscio(f"{risposta}\n{scritto(stato)}").split())
-    if not avanti and len(aperte) >= len(nomi) * 0.6 or not any(_senza_chiave(n) in detto for n in nomi):
+    if not avanti and len(aperte) >= len(nomi) * 0.6 or not any(_nominata(n, detto) for n in nomi):
         return ""
     qui = (stato.get("dove_pc") or {}).get(("browser", str(stato.get("pc_id") or ""), str(visto["mano"]))) or ""
     torna = f"Torna prima all'elenco (pc_browser_apri con «url» = «{visto['pagina']}»), poi l" if visto["pagina"] and qui != visto["pagina"] else "L"
@@ -494,7 +548,7 @@ def non_aperte(stato: dict, chiesto: str, risposta: str) -> str:
     parola = next((p for p in re.findall(r"[^\W\d_]+", nomi[0]) if liscio(p) == chiave), "") if chiave else ""
     return (f"Per rispondere bisogna guardarle tutte, e di {', '.join(f'«{n[:50]}»' for n in nomi[:8])}{'…' if len(nomi) > 8 else ''} ne hai aperte {len(aperte)} su {len(nomi)}" + (f", e l'elenco va avanti («{avanti}»)" if avanti else "")
             + f": in un elenco ci sono i prezzi «da…» e le frasi che servono a vendere, i dati veri stanno nella pagina di ognuna. {torna}eggile con una chiamata sola: {NOME} "
-            + json.dumps({"dove": "browser", "mano": visto["mano"], "fai": "leggi", "voci": [parola] if parola else nomi}, ensure_ascii=False) + ". Poi rifai il conto con tutto quello che ha detto l'utente, e rispondi.")
+            + json.dumps({"dove": "browser", "mano": visto["mano"], "fai": "leggi", "voci": [visto["uguali"]] if visto.get("uguali") else [parola] if parola else nomi}, ensure_ascii=False) + ". Poi rifai il conto con tutto quello che ha detto l'utente, e rispondi.")
 
 
 # ---- «i rifugi della Val Serena», e ci ha messo quelli della Val Bruna (25/12/2026)
@@ -510,8 +564,9 @@ def pagina(stato: dict, nome: str, argomenti: dict, esito) -> None:
     voci = stato.get("voci_viste") or {}
     if nome != "pc_browser_clicca" or not voci or not isinstance(esito, str) or "Nella pagina si legge" not in esito or not isinstance(argomenti, dict):
         return
-    voluto = pc_pagina.corto(pc_pagina.nome_pulito(str(argomenti.get("nome") or "")))
-    if quale := next((v for v in voci if voluto and pc_pagina.corto(v) == voluto), ""):
+    voluto, visto = pc_pagina.corto(pc_pagina.nome_pulito(str(argomenti.get("nome") or ""))), stato.get("elenco_di_voci") or {}
+    di = d[1] if (d := _DI.search(str(argomenti.get("nome") or ""))) else visto.get("numeri", {}).get(elenco_visto._intero(argomenti.get("numero")), "") if visto.get("uguali") and voluto in ("", pc_pagina.corto(visto["uguali"])) else ""
+    if quale := next((v for v in voci if di and v == di or voluto and pc_pagina.corto(v) == voluto), ""):
         stato.setdefault("pagine_voci", {})[quale] = _righe_utili(esito[esito.index("Nella pagina si legge"):])[:120]
 
 

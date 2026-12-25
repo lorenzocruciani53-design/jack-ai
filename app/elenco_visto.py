@@ -81,7 +81,9 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     tutti[chi] = {**prima, **nuovo} if insieme else nuovo
     if chi[0] == "browser" and not a_meta:
         from . import per_ognuno   # solo qui: si appoggia a questo
-        per_ognuno.segna(stato, chi, nuovo)
+        per_ognuno.segna(stato, chi, nuovo, testo)
+        from . import elenco_di_prima
+        elenco_di_prima.segna(stato, chi, (stato.get("dove_pc") or {}).get(chi) or "", (stato.get("titoli_pc") or [""])[-1], testo)
     s_pc, v_pc = stato.setdefault("scelte_pc", {}), stato.setdefault("servono_pc", {})   # prima: il primo elenco di tutti puo' arrivare con un gesto non riuscito, e qui si fermava tutto
     s_pc[chi] = {**((s_pc.get(chi) or {}) if insieme else {}), **scelte}
     v_pc[chi] = {*((v_pc.get(chi) or ()) if insieme else ()), *servono}

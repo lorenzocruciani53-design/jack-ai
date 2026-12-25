@@ -98,6 +98,7 @@ from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
+from . import elenco_di_prima  # «clicca il 6», e il 6 era nella pagina di prima; l'indirizzo inventato di una scheda gia' vista
 from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha detto lui, mai un «Mario Rossi» inventato
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
@@ -6305,13 +6306,18 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
         argomenti = elenco_visto.dove_scrivere(stato, nome, argomenti)
+    tornato = ""
+    if prima := elenco_di_prima.dove(stato, nome, argomenti):   # il numero, o l'indirizzo, e' quello di un link di una pagina gia' vista: ci si torna
+        if prima[0] and (vista := await _un_gesto(stato, pc, "pc_browser_apri", {"url": prima[0], "mano": prima[1]["mano"], **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})}, modo)).startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            return vista
+        nome, argomenti, tornato = "pc_browser_clicca", prima[1], f"\n({prima[2][0].upper()}{prima[2][1:]}.)"
     if gia := elenco_visto.gia_li(stato, nome, argomenti) or elenco_visto.si_perde(stato, nome, argomenti):
         return gia
     if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
         return no
-    if no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # vuole la bici 12, e sta per scegliere la 1
+    if not stato.get("nel_giro") and (no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato))):   # vuole la bici 12, e sta per scegliere la 1
         return no
-    if no := quale_dei_due.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # «Conti ha pagato», e ci sono Conti Sara e Conti Paolo
+    if not stato.get("nel_giro") and (no := quale_dei_due.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato))):   # «Conti ha pagato», e ci sono Conti Sara e Conti Paolo
         return no
     if no := non_chiesto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole Photoshop, che qui non c'e': non se ne prova un altro
         return no
@@ -6339,6 +6345,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == "pc_apri":
         esito = await _letto_senza_aprirlo(stato, pc, esito)
         non_chiesto.manca(stato, str(argomenti.get("cosa") or ""), esito, estranei.chiesto(stato))
+    esito += tornato + elenco_di_prima.nota(stato, nome, argomenti, esito)
     non_chiesto.aperto(stato, nome, argomenti, esito)
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
