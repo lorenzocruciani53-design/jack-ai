@@ -535,6 +535,12 @@ def _era_li(stato: dict, risposta: str) -> str:
     return non_trovato.era_li(stato, estranei.chiesto(stato), risposta)
 
 
+def _in_ordine(stato: dict, risposta: str) -> str:
+    """Una cartella da mettere in ordine: quello che e' rimasto fuori, o e' finito nella cartella sbagliata."""
+    from . import in_ordine
+    return "" if _a_mano(stato) else in_ordine.manca(stato, risposta)
+
+
 def _tutte(stato: dict, risposta: str) -> str:
     """«Il meno caro e' il Quadrifoglio», e delle quattro pagine non ne ha aperta nessuna."""
     from . import per_ognuno   # solo qui: si appoggia a questo
@@ -551,10 +557,10 @@ def _non_detto(stato: dict, risposta: str) -> str:
     return non_trovato.non_detto(stato, estranei.chiesto(stato), risposta, _dove_altro(stato))
 
 
-_CONTROLLI = {"era li'": _era_li, "tutte": _tutte, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
 
 
-_ANCHE_SE_CHIEDE = ("era li'", "tutte", "cerca ancora")
+_ANCHE_SE_CHIEDE = ("in ordine", "era li'", "tutte", "cerca ancora")
 
 
 def manca(stato: dict, risposta) -> str:
@@ -612,6 +618,10 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + f"\n\nAttenzione: «{detto}» non l'ho visto scritto in quello che ho letto. Controlla che sia giusto."
     if "numero" in detti and (mai := _mai_visti(stato)) and not _NON_C_E.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."
+    if "in ordine" in detti and not _a_mano(stato):
+        from . import in_ordine
+        if vero := in_ordine.verita(stato):
+            return risposta.rstrip() + "\n\n" + vero
     if "solo guardato" in detti and _racconta(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     return risposta

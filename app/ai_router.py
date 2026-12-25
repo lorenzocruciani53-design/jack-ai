@@ -70,6 +70,7 @@ from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa 
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
 from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra, il pezzo che nel file c'e' gia': in un documento non ci finiscono
+from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
@@ -5122,6 +5123,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if esito.get("documenti"):
             return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")})
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
+        if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or ""))):
+            return f"{pc['nome']}: {esito['testo']}{divisi}"
         return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)) if esito.get("dati") else (
             f"{pc['nome']}: {esito.get('testo') or 'niente.'}" + (f"\n({primo[:300]})" if primo.startswith("Sono ") else nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or da_un_file.tutti_insieme(str(esito.get("testo") or ""))))
     if stato.get("schermo_fermato"):
@@ -5159,6 +5162,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
     fine_lavoro.messi(stato, azione, a, esito)
+    in_ordine.segna(stato, azione, a, esito)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if int(esito.get("quanti") or 0) or azione == "annulla":
@@ -5238,6 +5242,23 @@ def _ricevuta_dei_file(azione: str, esito: dict) -> str:
 
 
 LETTERE_INSIEME = 16_000   # di tutti i documenti letti in un colpo
+
+
+async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
+    """Sotto l'elenco di una cartella da mettere in ordine: i file gia' divisi con le regole dell'utente. Quelli che dal nome non dicono niente si leggono (25/12/2026)."""
+    chiesto = estranei.intera(stato)
+    if not in_ordine.vuole(chiesto):
+        return ""
+    cartella, file = nomi_da_esempio.nell_elenco(testo)
+    quali, testi = in_ordine.da_leggere(chiesto, file), {}
+    for i in range(0, len(quali), 12):
+        esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": cartella, "file": quali[i:i + 12]}, attesa=40)
+        for d in esito.get("documenti") or ([esito] if esito.get("dati") else []):
+            try:
+                testi[str(d.get("nome"))] = (await argini.in_corsia("documenti", attachments.parole_del_file, base64.b64decode(str(d["dati"])), str(d["nome"])))[0][:2000].strip()
+            except (attachments.AttachmentError, ValueError, KeyError):
+                testi[str(d.get("nome"))] = ""
+    return in_ordine.sotto_l_elenco(stato, chiesto, testo, testi)
 
 
 async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:

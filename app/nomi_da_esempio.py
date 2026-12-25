@@ -157,10 +157,15 @@ def nuovo(fai, nome: str) -> str:
     return "" if not fatto or fatto == nome[:len(nome) - len(finale)] else fatto + finale
 
 
+_POSTO_NOTO = re.compile(r"(?:Desktop|Documenti|Download|Immagini|Musica|Video)(?:/[^\n]*)?$")
+
+
 def nell_elenco(testo: str) -> tuple[str, list[str]]:
     """(la cartella, i suoi file) dell'elenco che da' il PC."""
     dove = re.match(r"(?:[^\n:]{1,40}: )?([^\n]+?) \(([^\n()]*(?:\([^\n()]*\)[^\n()]*)*)\): ", str(testo or ""))
-    return (dove[2] if dove and re.search(r"[\\/]", dove[2]) else dove[1] if dove else ""), re.findall(r"(?m)^- ([^\n]+?) — ", str(testo or ""))
+    if dove and not _POSTO_NOTO.match(dove[1]) and re.search(r"[\\/]", dove[2]):   # le barre rovesciate, ricopiate da un'AI in una chiamata, si perdono
+        return dove[2].replace("\\", "/"), re.findall(r"(?m)^- ([^\n]+?) — ", str(testo or ""))
+    return (dove[1] if dove else ""), re.findall(r"(?m)^- ([^\n]+?) — ", str(testo or ""))
 
 
 def pronta(chiesto, testo_elenco: str) -> str:

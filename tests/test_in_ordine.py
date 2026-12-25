@@ -1,0 +1,174 @@
+"""«Mettimi in ordine la cartella» (app/in_ordine.py, 25/12/2026): le regole dalle parole dell'utente, i file col nome che non dice niente letti dentro, nessuno dimenticato.
+Con le cartelle vere (finte) di file_pc.py, senza AI."""
+import os
+import pathlib
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="",
+                  CLOUDFLARE_API_KEY="", ANTHROPIC_API_KEY="", R2_ACCOUNT_ID="", JACK_PC_DATI=tempfile.mkdtemp(), JACK_SENZA_CORNICE="1")
+os.environ.setdefault("SECRET_KEY", "prova")
+
+import asyncio  # noqa: E402
+import json  # noqa: E402
+import re  # noqa: E402
+
+from app import ai_router as R, cestino, collegamento_pc, documenti, file_pc as F, fine_lavoro, in_ordine as O, pc_strumenti, ragionamento  # noqa: E402
+
+esiti = []
+
+
+def ver(ok, nome, extra=""):
+    esiti.append(bool(ok))
+    print("OK  " if ok else "FAIL", nome, "" if ok else f"-> {str(extra)[:1800]}")
+
+
+# ---------------------------------------------------------------- le regole
+S = ("La cartella Segreteria che ho sul desktop è un macello, me la metti in ordine? I certificati medici in una cartella Certificati, le ricevute in Ricevute, le foto in Foto e i verbali in Verbali. "
+     "Però tutto quello che riguarda il torneo di Fondi, di qualsiasi tipo sia, lo voglio insieme in Torneo Fondi. E i file che cominciano con 2027 non spostarli, ci sto lavorando. "
+     "Se c'è qualcosa che non è niente di tutto questo lascialo lì dov'è.")
+ver([r["in"] for r in O.regole(S)] == ["Certificati", "Ricevute", "Foto", "Verbali", "Torneo Fondi"] and [r["tutto"] for r in O.regole(S)] == [False] * 4 + [True] and O._non_toccare(S) == [("comincia", "2027")] and O.vuole(S), "le regole, l'eccezione e quello che non va toccato", O.regole(S))
+for frase, cartelle in (
+        ("Sort my Downloads folder: put the invoices in a folder called Invoices, the photos in Pictures 2026 and everything else in Other", ["Invoices", "Pictures 2026", "Other"]),
+        ("Räum meinen Desktop auf: die Rechnungen in den Ordner Rechnungen, die Fotos in Fotos", ["Rechnungen", "Fotos"]),
+        ("Range le dossier Bureau : les factures dans Factures et les photos dans «Photos de famille»", ["Factures", "Photos de famille"]),
+        ("Ordena la carpeta Descargas: las facturas en Facturas y las fotos en una carpeta llamada Fotos", ["Facturas", "Fotos"]),
+        ("Metti le bollette in \"Casa\", i referti in Salute e il resto in Vario", ["Casa", "Salute", "Vario"]),
+        ("dividi i download: i pdf nella cartella PDF Vari, i programmi in Installatori", ["PDF Vari", "Installatori"])):
+    ver([r["in"] for r in O.regole(frase)] == cartelle and O.vuole(frase), f"«{frase[:60]}»", [(r["in"], r["parole"], len(r["tipo"]), r["resto"]) for r in O.regole(frase)])
+for frase in ("Apri Paint e disegna una casa in mezzo", "Quanto ho speso in Italia?", "Scrivi a Verdolini che arrivo in Piazza Garibaldi", "Metti il volume al 20", "converti relazione.docx in PDF", "sposta contratto.pdf in Documenti", "", None):
+    ver(not O.vuole(frase), f"non e' un riordino: «{frase}»", O.regole(frase))
+d = O.dividi("Metti in ordine: le fatture in Fatture, le foto della gita in Gita e il resto in Altro", ["fattura 12.pdf", "IMG_1.jpg", "gita al lago.jpg", "nota.txt", "fatture 2025.xlsx"])
+ver(d["piano"] == {"Fatture": ["fattura 12.pdf", "fatture 2025.xlsx"], "Gita": ["gita al lago.jpg"], "Altro": ["IMG_1.jpg", "nota.txt"]}, "«le foto della gita» non sono tutte le foto; il resto in Altro", d)
+d = O.dividi("Dividi i file: le fatture in Fatture e le foto in Foto", ["foto fattura Rossetti.jpg", "contratto.pdf"])
+ver(d["dubbi"] == {} and d["piano"] == {"Fatture": ["foto fattura Rossetti.jpg"]} and d["fuori"] == ["contratto.pdf"] or d["dubbi"], "il nome conta piu' del tipo", d)
+d = O.dividi("Metti in ordine: le ricevute in Ricevute e i verbali in Verbali, tranne «verbale 3.docx»", ["verbale 3.docx", "verbale 4.docx", "ricevuta verbale.pdf"])
+ver(d["fermi"] == ["verbale 3.docx"] and d["piano"] == {"Verbali": ["verbale 4.docx"]} and d["dubbi"] == {"ricevuta verbale.pdf": ["Ricevute", "Verbali"]}, "tranne uno, e quello che puo' stare in due posti si dice", d)
+ver(O._posto("metti le fatture in una cartella Fatture nei Documenti", "Fatture") == "Documenti" and O._posto("le fatture in Fatture e le foto in Foto", "Fatture") == "", "la cartella nuova dove l'ha detto lui")
+
+# ---------------------------------------------------------------- sul computer
+BASE = pathlib.Path(tempfile.mkdtemp())
+CASA = BASE / "Marta"
+SC, DOC = CASA / "Desktop", CASA / "Documenti"
+for x in (SC, DOC, CASA / "Download"):
+    x.mkdir(parents=True)
+F.Path.home = staticmethod(lambda: CASA)
+pc_strumenti.Path.home = F.Path.home
+vere = pc_strumenti._di_sistema
+pc_strumenti._di_sistema = lambda p: p != BASE and BASE not in p.parents and vere(p)
+F._VERE.update(desktop=SC, download=CASA / "Download", documenti=DOC)
+cestino.WINDOWS, cestino.SU_MAC, cestino._CESTINI = False, False, []
+F._nel_cestino = lambda p: p.unlink()   # mai nel Cestino vero
+
+
+def pdf(*righe):
+    return documenti.crea("pdf", righe[0], [{"titolo": "", "testo": "\n".join(righe[1:])}])[1]
+
+
+VOLUTI = {
+    "Certificati": {"certificato Bassi.pdf": None, "cert. medico Longo.pdf": None, "idoneità Marini.pdf": pdf("CERTIFICATO MEDICO", "di idoneità sportiva"), "scan0031.pdf": pdf("CERTIFICATO MEDICO", "Atleta: Testa Bruno")},
+    "Ricevute": {"ricevuta 114.pdf": None, "ric. 118 Leone.pdf": None, "scan0032.pdf": pdf("ASSOCIAZIONE SPORTIVA VERDOLINI", "Ricevuta n. 112: quota annuale, 60 euro")},
+    "Foto": {"IMG_2044.jpg": None, "squadra 2026.png": None, "cena di Natale.jpg": None}, "Verbali": {"verbale 12 ottobre.txt": b"Si decide di rinnovare le maglie."},
+    "Torneo Fondi": {"foto torneo Fondi 1.jpg": None, "ricevuta pullman torneo Fondi.pdf": None, "verbale riunione torneo Fondi.txt": b"Si parte alle 7.", "alberghi.txt": "Alberghi per il torneo di Fondi, 10 e 11 aprile".encode()},
+    "": {"2027 certificati da rifare.txt": b"Bassi", "2027 foto tessere.jpg": None, "orari custode.txt": "Il custode c'è dalle 15 alle 21.".encode(), "playlist.txt": b"1. qualcosa di allegro"}}
+
+
+def prepara():
+    import shutil
+    shutil.rmtree(SC, ignore_errors=True)
+    (SC / "Segreteria").mkdir(parents=True)
+    for dentro in VOLUTI.values():
+        for n, che in dentro.items():
+            (SC / "Segreteria" / n).write_bytes(che or b"x" + n.encode())
+
+
+chiamate = []
+
+
+async def chiedi(utente, pc, azione, a=None, attesa=0, **_):
+    chiamate.append((azione, dict(a or {})))
+    return await asyncio.to_thread(F.esegui, dict(a or {})) if azione == "file_pc" else {"ok": True, "testo": ""}
+
+
+async def niente(*a, **k):
+    return None
+
+
+collegamento_pc.chiedi, collegamento_pc.consenti, R._al_via = chiedi, niente, niente
+
+
+def stato(chiesto=S):
+    return {"username": "marta", "conv_id": "c1", "chi": None, "modo": "auto", "messages": [], "media": [], "passi": [], "prefs": {}, "chiesto": chiesto, "user_message": chiesto, "sul_pc": True, "ricevute": [],
+            "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "18", "sistema": "Windows"}], "luogo_pc": {"pc": "pc1", "tipo": "sessione"}, "progetto_codice": "prj1",
+            "chieste": frozenset(), "chieste_pc": frozenset(), "nomi_attivi": set(), "schermo_ok": set()}
+
+
+def usa(s, strumento, **a):
+    r = asyncio.run(R._esegui_file(s, strumento, a))
+    s["quaderno"].registra(strumento, a, r)
+    fine_lavoro.file(s, a, r)
+    return r
+
+
+def pronte(testo):
+    return [json.loads(x) for x in re.findall(r"(?m)^pc_file_cambia (\{.*\})$", testo)]
+
+
+def com_e():
+    fuori = {}
+    for p in (SC / "Segreteria").rglob("*"):
+        if p.is_file():
+            q = p.relative_to(SC / "Segreteria").parts
+            fuori.setdefault(q[0] if len(q) > 1 else "", set()).add(q[-1])
+    return fuori
+
+
+prepara(); s = stato()
+r = usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
+ver("DIVISI DALL'APP" in r and len(pronte(r)) == 5 and "«orari custode.txt» (dentro: «Il custode" in r and "Non si toccano, l'ha detto l'utente: «2027 certificati" in r, "sotto l'elenco ci sono le chiamate gia' pronte", r[-2500:])
+for a in pronte(r):
+    usa(s, "pc_file_cambia", **a)
+ver(com_e() == {c: set(ff) for c, ff in VOLUTI.items()}, "fatte cosi' come sono, ogni file e' al posto suo", com_e())
+ver(not O.manca(s, "Fatto: tutto in ordine.") and not fine_lavoro._in_ordine(s, "Fatto."), "e il controllo finale non dice niente", O.manca(s, "Fatto."))
+
+# l'AI fa di testa sua, come nella prova vera: le cose del torneo nelle altre cartelle, e sei file dimenticati
+prepara(); s = stato()
+usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
+for file, dove in ((["certificato Bassi.pdf", "cert. medico Longo.pdf"], "Certificati"), (["ricevuta 114.pdf", "ricevuta pullman torneo Fondi.pdf"], "Ricevute"), (["IMG_2044.jpg", "squadra 2026.png", "foto torneo Fondi 1.jpg", "2027 foto tessere.jpg"], "Foto"),
+                   (["verbale 12 ottobre.txt", "verbale riunione torneo Fondi.txt"], "Verbali")):
+    usa(s, "pc_file_cambia", azione="sposta", cartella="Desktop/Segreteria", file=file, **{"in": f"Desktop/Segreteria/{dove}"})
+n = fine_lavoro.manca(s, "Ho messo tutto in ordine. Non c'è altro da spostare.")
+ver("Non e' ancora in ordine" in n and "scan0031.pdf" in n and "nella cartella sbagliata" in n and "non li voleva toccati" in n and "in ordine" in s["rimandato"], "«tutto in ordine» non passa: chi resta fuori, chi e' nel posto sbagliato, chi non andava toccato", n[:1500])
+for a in pronte(n):
+    usa(s, "pc_file_cambia", **a)
+ver(com_e() == {c: set(ff) for c, ff in VOLUTI.items()}, "fatte le chiamate del richiamo, e' tutto al posto suo", com_e())
+prepara(); s = stato()
+usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
+usa(s, "pc_file_cambia", azione="sposta", cartella="Desktop/Segreteria", file=["certificato Bassi.pdf"], **{"in": "Desktop/Segreteria/Certificati"})
+ver("Non e' ancora in ordine" in fine_lavoro.manca(s, "Ho spostato i certificati. Vuoi che continui con le ricevute?"), "si ferma a chiedere «vuoi che continui?»: l'ha gia' chiesto")
+v = fine_lavoro.la_verita(s, "Tutto in ordine.")
+ver("Attenzione: restano da spostare" in v and "«scan0031.pdf»" in v, "se insiste, la verita' la dice il codice", v)
+
+# senza regole le cartelle le decide lei: basta che dica che cosa resta fuori
+prepara(); s = stato("Mettimi in ordine la cartella Segreteria che ho sul desktop")
+r = usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
+ver("DIVISI" not in r, "senza regole l'app non divide niente", r[-300:])
+usa(s, "pc_file_cambia", azione="sposta", cartella="Desktop/Segreteria", file=["IMG_2044.jpg", "squadra 2026.png", "cena di Natale.jpg", "foto torneo Fondi 1.jpg"], **{"in": "Desktop/Segreteria/Foto"})
+ver("restano fuori" in O.manca(s, "Ho messo in ordine la cartella.") and not O.manca(s, "Ho messo le foto in Foto; gli altri sono rimasti dov'erano."), "quello che resta fuori va detto", O.manca(s, "Ho messo in ordine la cartella."))
+s = stato("Dimmi che cosa c'è nella cartella Segreteria sul desktop")
+n = len(chiamate)
+r = usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
+ver("in_ordine" not in s and len(chiamate) == n + 1, "un elenco e basta resta un elenco", r[:200])
+
+t0 = time.time()
+for lungo in ("in Aaa " * 4000, "in una cartella " * 4000, "A" * 60000, "metti " * 9000, "«" * 9000, "non " * 9000 + "spostare", "le foto in Foto " * 2000, "ha a che fare con " * 3000):
+    O.regole(lungo), O._non_toccare(lungo), O.vuole(lungo), O._posto(lungo, "Foto")
+ver(time.time() - t0 < 6, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+t0 = time.time()
+O.dividi(S, [f"documento {i} torneo.pdf" for i in range(3000)], {})
+ver(time.time() - t0 < 3, "tremila file si dividono in un attimo", f"{time.time() - t0:.1f} s")
+
+print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
+sys.exit(0 if all(esiti) else 1)
