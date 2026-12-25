@@ -75,7 +75,7 @@ except ValueError as e:
     ver("Tessera Sanitaria" in str(e), "e dice che cosa fare", e)
 ver(F.pdf(u, d["id"])[1][:4] == b"%PDF", "il PDF si'")
 base = {"tipo": "fattura", "cliente": {}, "righe": [{"iva": 0}]}
-ver(not M.solo_carta("studi_medici", {**base, "cliente": {"piva": "12345678903"}}) and not M.solo_carta("studi_medici", {**base, "righe": [{"iva": 22}]}) and not M.solo_carta("bar", base), "a un'azienda, o con l'IVA, resta elettronica")
+ver(not M.solo_carta("studi_medici", {**base, "cliente": {"piva": "12345678903"}}) and not M.solo_carta("studi_medici", {**base, "cliente": {"cf": "80012345676"}}) and M.solo_carta("studi_medici", base) and not M.solo_carta("studi_medici", {**base, "righe": [{"iva": 22}]}) and not M.solo_carta("bar", base), "a un'azienda, o con l'IVA, resta elettronica")
 ver(M.iva_di_partenza("bar", "forfettario") == (0, "N2.2"), "chi e' forfettario resta senza IVA")
 
 # --- gli incassi del giorno entrano nei conti, e una volta sola

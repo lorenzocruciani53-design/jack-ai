@@ -153,6 +153,8 @@ def solo_carta(settore: str, doc: dict) -> bool:
     c = doc.get("cliente") or {}
     if settore != "studi_medici" or c.get("piva") or doc.get("tipo") == "preventivo" or (c.get("nazione") or "IT") != "IT":
         return False
+    if re.fullmatch(r"\d{11}", str(c.get("cf") or "").strip()):   # un codice fiscale di 11 cifre e' di un ente (condominio, associazione), non di una persona
+        return False
     return any(int(r.get("iva") or 0) == 0 for r in doc.get("righe") or [])
 
 
