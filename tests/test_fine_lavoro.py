@@ -353,6 +353,8 @@ for in_, args, risposta, sbagliato in (
         ("Documenti/Fatture", {"file": ["*.pdf"], "cartella": "Download"}, "Ho spostato le 12 fatture nella cartella Fatture sul desktop.", False),   # la cartella giusta la nomina: basta quella
         ("Desktop/Lavoro", {"file": ["a.txt"], "cartella": "Documents"}, "Done: I moved it to your Documents folder.", False),
         ("Documenti", {"file": ["Desktop/a.txt"]}, "Done: a.txt is now in your Pictures folder.", True),
+        ("Documenti/Ricette", {"file": ["Download/torta.pdf"]}, "Fatto. Se vuoi, di questa ricetta c'è anche una spiegazione in video.", False),
+        ("Documenti/Ricette", {"file": ["Download/torta.mp4"]}, "Fatto: torta.mp4 è nei Video.", True),
         ("Immagini/Mare", {"file": ["*.jpg"], "cartella": "Immagini"}, "Fatto.", False)):
     s = stato("sistema i file")
     F.messi(s, "sposta", args, {"quanti": 4, "in": in_})

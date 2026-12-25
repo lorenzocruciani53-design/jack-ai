@@ -136,8 +136,8 @@ def file(stato: dict, a: dict, testo: str) -> None:
 # I posti che si nominano: «sul desktop», «nella cartella Download», «in Documenti». Le stesse parole di file_pc._NOMI, nelle lingue dove una frase cosi' si riconosce senza sbagliare.
 _POSTI = {"Desktop": "desktop|scrivania|escritorio|schreibtisch", "Download": "downloads?|scaricati|descargas", "Documenti": "documenti|documents|documentos|dokumente",
           "Immagini": "immagini|pictures|im[aá]genes", "Musica": "musica|music", "Video": "videos?"}
-_NOMINA = {k: re.compile(rf"(?i)(?<![\w/\\])(?:sul|sulla|nel|nella|nei|nelle|in|on|to|into|su|en|auf|im)\s+(?:(?:cartella|folder|carpeta|ordner|the|la|il|i|le|tua|tuoi|tue|tuo|your|my|dem|den|el)\s+){{0,3}}[«\"'*`“]{{0,3}}(?:{v})\b")
-           for k, v in _POSTI.items()}
+_NOMINA = {k: re.compile(rf"(?i)(?<![\w/\\])(?:sul|sulla|nel|nella|nei|nelle|in|on|to|into|su|en|auf|im)\s+(?:(?:cartella|folder|carpeta|ordner|the|la|il|i|le|tua|tuoi|tue|tuo|your|my|dem|den|el)\s+){{0,3}}[«\"'*`“]{{0,3}}{'(?=(?-i:[A-Z]))' if k in ('Musica', 'Video') else ''}(?:{v})\b")
+           for k, v in _POSTI.items()}   # «una spiegazione in video» non e' la cartella Video
 _CI_METTONO = ("sposta", "copia", "estrai", "comprimi", "scrivi", "converti", "unisci")
 
 
@@ -167,7 +167,7 @@ def _posto_sbagliato(stato: dict, risposta: str) -> tuple[str, str]:
 
 def _dove(stato: dict, risposta: str) -> str:
     detto, vero = _posto_sbagliato(stato, risposta)
-    return (f"Hai scritto che i file sono in «{detto}», ma il PC li ha messi in «{vero}»: le sue parole erano «{(stato.get('file_provati') or [(True, vero)])[-1][1]}». Se l'utente li voleva in un altro posto "
+    return (f"Hai scritto che i file sono in «{detto}», ma il PC li ha messi in «{vero}»: le sue parole erano «{str((stato.get('file_provati') or [(True, vero)])[-1][1])[:300]}». Se l'utente li voleva in un altro posto "
             f"spostali adesso (pc_file_cambia, azione «sposta», con «in» = dove li vuole), poi di' dove sono davvero.") if detto else ""
 
 

@@ -596,21 +596,20 @@ def _da_leggere(a: dict, detti: list[str]) -> tuple[list[Path], list[str]]:
     """(i documenti da leggere, che cosa resta fuori e perche'). Di un gruppo solo quelli che hanno parole dentro."""
     from . import pc_strumenti
     base, quali, no, altri = cartella(a["cartella"]) if str(a.get("cartella") or "").strip() else None, [], [], 0
+    if not detti and base is None:
+        raise Errore("Quale file? Dimmi il nome, o la cartella.")
     for t in detti or ["*"]:
-        if not any(c in t for c in "*?"):
-            try:
-                p = _uno({**a, "file": [t]})
-            except Errore as exc:   # uno col nome sbagliato non ferma gli altri
-                no.append(str(exc))
-                continue
-            if not p.is_dir():
+        try:   # uno col nome sbagliato, o un gruppo vuoto, non ferma gli altri
+            if any(c in t for c in "*?"):
+                gruppo = _gruppo(t, base, {**a, "solo_file": True})
+            elif not (p := _uno({**a, "file": [t]})).is_dir():
                 quali.append(p)
                 continue
-            gruppo = [v["p"] for v in _in_ordine([v for v in _dentro(p) if not v["d"]], str(a.get("ordina") or "nome"))]
-            if not gruppo:
+            elif not (gruppo := [v["p"] for v in _in_ordine([v for v in _dentro(p) if not v["d"]], str(a.get("ordina") or "nome"))]):
                 raise Errore(f"{bella(p)} e' una cartella, e li' non ci sono file{': ' + _pochi(p) if _pochi(p) != 'niente' else ''}. Per vederla: «elenca».")
-        else:
-            gruppo = _gruppo(t, base, {**a, "solo_file": True})
+        except Errore as exc:
+            no.append(str(exc))
+            continue
         for p in gruppo:
             if p.suffix[1:].lower() not in parole_dentro.LEGGIBILI:
                 altri += 1
@@ -1251,7 +1250,7 @@ def estrai(a: dict) -> dict:
         voci = [i for i in f.infolist() if not i.is_dir()]
         peso = sum(i.file_size for i in voci)
         meta = cartella(detto, creare=True) if detto else None
-        sua = meta is not None and meta not in cartelle().values() and not (meta.is_dir() and _dentro(meta))
+        sua = meta is not None and meta not in cartelle().values() and meta.parent != meta and not (meta.is_dir() and _dentro(meta))   # una chiavetta vuota no: sarebbero tutti sparsi
         dove = meta if sua else _libero((meta or z.parent) / z.stem)
         disco = next(x for x in (dove, *dove.parents) if x.exists())
         if len(voci) > 50_000 or peso > MASSIMO_ZIP or shutil.disk_usage(disco).free < peso * 1.05:
