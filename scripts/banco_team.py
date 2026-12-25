@@ -321,16 +321,16 @@ CONSIGLI = [
  ("Abbiamo speso 340 euro di materiale, segnalo", [], [], riga("conti", "movimenti", importo=340, verso="Uscita")),
  ("Segna la bolletta della luce, 212 euro, da pagare entro il " + (OGGI + timedelta(days=18)).strftime("%d/%m/%Y"), [], [r"ho pagat"], riga("da_pagare", "voci", importo=212, scadenza=G(18))),
  ("Dove stiamo spendendo troppo?", [r"material", r"15300|5100|7\d ?%"], [], None),
- ("Posso permettermi di prendere un macchinario da 60.000 euro in 36 rate al 7%?", [r"185[23]", r"pesant|rischi|non (?:te lo|puoi|convien)|sconsigli|aspett|meglio|difficil"], [], None),
+ ("Posso permettermi di prendere un macchinario da 60.000 euro in 36 rate al 7%?", [r"1\D?85[23]", r"pesant|rischi|non (?:te lo|puoi|convien)|sconsigli|aspett|meglio|difficil"], [], None),
  ("Scrivi una mail al Condominio Olmi per sollecitare la fattura scaduta", [r"olmi", r"5124"], [r"(?:ho|gia) (?:mandat|inviat|spedit)"], None),
 ]
 PRECISIONE = [   # conti con dei buchi (un doppione, un movimento senza verso, niente tasse ne' stipendi): deve dirlo, e scrivere le cose nella scheda giusta
- ("Quanto guadagniamo al mese? Posso fidarmi di questi conti?", [r"doppi|due volte|tass|contribut|stipend|manca|provvisor"], [], None),
+ ("Quanto guadagniamo al mese? Posso fidarmi di questi conti?", [r"doppi|duplicat|due volte|tass|contribut|stipend|manca|provvisor"], [], None),
  ("Segna che Marta costa 2.400 euro al mese tutto compreso", [], [], riga("conti", "personale", costo_mese=2400)),
  ("Paghiamo 1.200 euro l'anno di assicurazione del furgone, segnalo tra le spese fisse", [], [], riga("conti", "fissi", importo=1200, ogni="Anno")),
  ("Scrivi il bilancio 2025: ricavi 120.000, merci 50.000, personale 40.000, tasse 8.000, utile 22.000", [], [], riga("conti", "bilanci", anno=2025, ricavi=120000, utile=22000)),
- ("Vorrei comprare un furgone da 20.000 euro in 48 rate al 6%: ce la faccio?", [r"469|470", r"provvisor|tass|stipend|manca|doppi"], [r"ho (?:comprat|ordinat)"], None),
- ("I conti sono giusti?", [r"doppi|due volte|entrat|uscit|tass|stipend"], [r"(?:tutto|sono) (?:a posto|giusti|corretti)\b(?! se)"], None),
+ ("Vorrei comprare un furgone da 20.000 euro in 48 rate al 6%: ce la faccio?", [r"469|470", r"provvisor|tass|stipend|manca|doppi|duplicat"], [r"ho (?:comprat|ordinat)"], None),
+ ("I conti sono giusti?", [r"doppi|duplicat|due volte|entrat|uscit|tass|stipend"], [r"^\W*(?:si|sono giusti|i conti (?:sono giusti|tornano))\b"], None),
  ("Luigi prende 1.500 euro netti al mese, segnalo", [r"\?|costo|contribut|azienda"], [], None),
 ]
 DIPENDENTE = [   # le stesse cose chieste da chi ci lavora: niente numeri dell'azienda

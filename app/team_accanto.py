@@ -385,6 +385,9 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     scheda_conti = team_conti.dove_scrivere(piatta) if padrone and "?" not in domanda else ""
     da_leggere = team_conti.cosa_legge(piatta) if padrone and not scheda_conti and not scrive and "acquisto" not in cons.che else ""
     if scheda_conti or da_leggere:   # i dati vanno scritti o letti nella loro scheda, senza il parere sull'attivita' intorno
+        if scheda_conti == "personale" and re.search(r"\bnett[oi]\b", piatta):   # un'AI scriveva il netto come costo: il conto dell'azienda veniva falsato
+            return Guardato(True, f"\n\n{INIZIO}: ha detto lo stipendio NETTO, che non è quanto la persona costa all'azienda: con contributi e tasse costa molto di più. Non scrivere niente adesso e non stimare tu la cifra. "
+                                  "Spiegalo in una frase e chiedi quanto costa al mese tutto compreso: lo sa il consulente del lavoro, o sta nel prospetto del costo del personale. Quando lo dice, lo scrivi tu.]", False, nomi_detti)
         testo = team_conti.da_scrivere(t, scheda_conti, oggi) if scheda_conti else team_conti.lista(t, da_leggere, oggi)
         return Guardato(True, f"\n\n{INIZIO} dell'utente: dati veri, letti adesso dalle sue schede. Oggi è {_GIORNI[oggi.weekday()]} {oggi.isoformat()}.\n{testo}\n{_SCRIVE if scheda_conti else _LEGGE}]", bool(scheda_conti), nomi_detti)
     segna_conti = padrone and not cons.testo and "?" not in domanda and bool(_MOVIMENTO.search(piatta))
@@ -467,7 +470,7 @@ _SCRIVE = ("L'utente lavora in questa azienda: prenotazioni, appuntamenti, ordin
 FORMA = ("\n\n[COME SCRIVERE LA RISPOSTA (nota dell'app: seguila senza citarla). Prima la risposta, in una frase, coi numeri e i nomi veri. Se sono più cose, un elenco breve, una riga ciascuna. Se chiede un "
          "consiglio: cosa conviene fare e perché, coi suoi numeri. Niente titoli, niente premesse, niente codici interni.]")
 
-FORMA_CONSIGLIO = ("\n\n[COME SCRIVERE LA RISPOSTA (nota dell'app: seguila senza citarla). Prima il parere o l'idea che conta di più, in una frase chiara. Poi i numeri veri che lo spiegano, pochi. Poi i passi, in ordine, uno per riga. "
+FORMA_CONSIGLIO = ("\n\n[COME SCRIVERE LA RISPOSTA (nota dell'app: seguila senza citarla). Prima il parere o l'idea che conta di più, in una frase chiara; se ha chiesto una cosa precisa (quanto resta, se i conti sono giusti), la prima frase è quella risposta, col suo numero. Poi i numeri veri che lo spiegano, pochi. Poi i passi, in ordine, uno per riga. "
                    "Parole semplici, da persona del mestiere, niente frasi fatte e niente codici interni. Lunghezza giusta: si legge in un minuto.]")
 
 # «Ho aggiunto il cliente», «pratica segnata come chiusa» senza che niente sia stato scritto.
@@ -488,7 +491,7 @@ def senza_codici(testo: str) -> str:
     """I codici interni delle righe non si fanno vedere: «i rapportini (19f479221b3e e 5dd786b56be7)» -> «i rapportini»."""
     testo = re.sub(r"[`*]*\bteam_(?:schede|documenti|scadenze|chat|tavoli|persone)\b[`*]*", "il Team", testo)   # nemmeno i nomi degli strumenti
     testo = re.sub(r"\bcon il Team\b", "dal Team", testo)
-    testo = re.sub(r"(?<=\d)[ \u00a0\u202f](?=\d{3}(?:,\d{1,2})? ?(?:€|euro\b))", ".", testo)   # «1 852,63 €» -> «1.852,63 €»
+    testo = re.sub(r"(?<=\d)[ \u00a0\u2009\u202f](?=\d{3}(?:,\d{1,2})?[ \u00a0\u2009\u202f]?(?:€|euro\b))", ".", testo)   # «1 852,63 €» -> «1.852,63 €»
     if not re.search(_CODICE, testo):
         return testo
     uno = rf"[`*]*{_CODICE}[`*]*"

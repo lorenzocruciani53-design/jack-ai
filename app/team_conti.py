@@ -271,11 +271,11 @@ def pagina(username: str, oggi: date | None = None) -> dict:
 
 
 # ------------------------------------------------------------------------------------------ le cifre nella risposta
-_EURO = re.compile(r"(?<![\d.,])(\d{1,3}(?:[. \u00a0\u202f]\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(?:€|euro\b)")
+_EURO = re.compile(r"(?<![\d.,])(\d{1,3}(?:[. \u00a0\u2009\u202f]\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(?:€|euro\b)")
 
 
 def _cifre(testo: str) -> list[float]:
-    return [float(re.sub(r"[. \u00a0\u202f]", "", x).replace(",", ".")) for x in _EURO.findall(testo)]
+    return [float(re.sub(r"[. \u00a0\u2009\u202f]", "", x).replace(",", ".")) for x in _EURO.findall(testo)]
 
 
 def cifre_nuove(risposta: str, fonti: str) -> list[str]:

@@ -29,6 +29,7 @@ _CONCORRENTI = re.compile(r"\bconcorren\w+|\bcompetitor\w*|\b(?:gli altri|le alt
 _ANDAMENTO = re.compile(r"\b(?:i )?(?:nostri |miei )?conti (?:sono|tornano|vanno) (?:giusti|bene|a posto|precisi|corretti|sbagliati)\b|\b(?:i )?conti tornano\b|\bcontrolla(?:mi)? i (?:nostri |miei )?conti\b|\bmanca qualcosa nei conti\b|\bfidar\w* (?:di|dei) (?:questi |nostri |miei )?conti\b|"
                         r"\bcome (?:va|vanno|sta andando|stanno andando|procede)\b.{0,20}\b(?:attivita|azienda|ditta|negozio|locale|ristorante|bar|officina|studio|societa|affari|conti|vendite|lavoro|incassi)\b|\bcome (?:stiamo andando|siamo messi|andiamo)\b|\b(?:sto|stiamo) (?:guadagnando|perdendo)\b|"
                         r"\bquanto (?:mi|ci) (?:resta|rimane|avanza)\b|\banalisi\b.{0,20}\b(?:attivita|azienda|ditta|conti|spese)\b|\bentrate e (?:le )?uscite\b|\bbilancio\b(?!.{0,20}\b(?:stato|italia\w*|comune|europe\w*|regione)\b)|\bquanto (?:ho|abbiamo) (?:guadagnat|fatturat|incassat|spes)\w*|\bquanto (?:guadagno|guadagniamo|spendo|spendiamo|incasso|incassiamo|fatturo|fatturiamo)\b|\butile\b|\bin perdita\b|\bspend(?:iamo|o|endo) (?:troppo|di piu|tanto)\b|\bdove (?:\w+ )?(?:spend|van|finisc)\w+\b.{0,20}(?:sold|troppo|di piu)\w*|\bspese (?:piu alte|troppo alte|maggiori)|\bassumer\w*")
+_GIUSTI = re.compile(r"^(?!.*\bquanto\b).*(?:\bconti (?:sono|tornano|vanno) (?:giusti|bene|a posto|precisi|corretti|sbagliati)\b|\bconti tornano\b|\bcontrolla(?:mi)? i\b|\bmanca qualcosa nei conti\b|\bfidar\w* )")
 # Non parla dell'attivita': il regalo per la moglie, l'idea per una poesia.
 _ALTRO = re.compile(r"\bregal\w+|\bcompleann\w+|\bpoesi\w+|\bracconto\b|\bcena\b|\bviaggi\w*|\bvacanz\w+|\btatuaggi\w*|\bricett\w+|\bcompit[oi]\b|\bper (?:mia|mio) (?:moglie|marito|figli\w|madre|padre|mamma|papa|nipot\w|fidanzat\w)|\bdi casa mia\b|\bcasa nuova\b|\bazioni\b|\bbitcoin\b|\bcripto\w*|\betf\b")
 
@@ -389,6 +390,9 @@ def consiglia(t: dict | None, username: str, piatta: str, oggi: date) -> Consigl
     if not puo(t, username) or not (che := che_chiede(piatta)):
         return Consiglio()
     pezzi, n = [], numeri(t, username, oggi)
+    if che == {"andamento"} and _GIUSTI.search(piatta):   # vuole sapere solo se tornano: coi numeri dell'attivita' intorno parlava d'altro
+        return Consiglio(team_conti.a_parole(n["precisione"]) + "\nHa chiesto se i conti sono giusti: la prima frase dice sì o no, poi una riga per ogni cosa trovata qui sopra, con quello che deve fare per sistemarla. "
+                         "Nient'altro: niente consigli sull'attività. La pagina Team › Conti mostra le righe da sistemare.", [], che)
     if "acquisto" in che:
         pezzi.append(acquisto(leggi_acquisto(piatta), piatta, n))
     if "pagare" in che:

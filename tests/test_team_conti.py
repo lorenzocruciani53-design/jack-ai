@@ -168,6 +168,11 @@ ver("2.400 € al mese" in g.testo and not g.scrive, "il totale delle persone è
 ver("2.400" not in A.guarda("Quanto ci costano i dipendenti?", u + "d").testo, "un dipendente non lo sa nemmeno così")
 st = {"nel_team": A.Guardato(True, "x", False, set(), [], False), "chiesto": "Quanto valgono gli ordini non ancora consegnati?", "messages": []}
 ver(verita._taciute(st, "Valgono 1.100 €.") == [], "leggere gli ordini non è ordinare")
+g = A.guarda("Luigi prende 1.500 euro netti al mese, segnalo", u)
+ver("NETTO" in g.testo and not g.scrive, "il netto in busta non diventa il costo per l'azienda", g.testo)
+g = A.guarda("I conti sono giusti?", u).testo
+ver("QUANTO SONO PRECISI" in g and "COME VA L" not in g and "COME VA L" in A.guarda("Quanto guadagniamo al mese? Posso fidarmi di questi conti?", u).testo, "chi chiede se i conti tornano riceve quello", g)
+
 # --- «spostalo alle 11»: il giorno resta quello
 team.cambia_moduli(u, ["agenda"])
 x = TS.aggiungi(u, "agenda", "appuntamenti", {"quando": "2026-12-26T10:00", "cosa": "Primo incontro"})
