@@ -30,7 +30,7 @@ _FORTI = (r"metti|mett[ie]|rimetti|sposta|rinomina|crea|scrivi|riscrivi|aggiungi
           r"svuota|prenota|iscrivi|inserisci|rinnova|annota|manda|rimanda|invia|inoltra|rispondi|disegna|colora|traduci|esporta|importa|attiva|disattiva|accendi|spegni|chiudi|affianca|riempi|apri|riapri|"
           r"trova|leggi|prendi|evidenzia|incolla|ripristina|recupera|disinstalla|avvia|abbassa|clicca|premi|scegli|torna|dimmi|dammi|mostrami|fammi|preparami|calcola|confronta|raggruppa|riassumi|salva|compila|"
           r"applica|rimuovi|nascondi|proteggi|disdici|annulla|completa|trascina|trascrivi|riordina|assegna|abbina|allinea|sottolinea|accorcia|allunga|capovolgi|raddrizza|individua|intitola|spedisci|fissa|verifica|"
-          r"riproduci|genera|configura|scambia|inverti|sottrai|moltiplica|arrotonda|fan(?=ne)|falle?|fallo|fagli")
+          r"riproduci|genera|configura|scambia|inverti|sottrai|moltiplica|arrotonda|fan(?=ne)|falle?|fallo|fagli|usa(?=l[oaie]\b)")
 _DEBOLI = (r"copia|stampa|registra|segna|carica|scarica|ritaglia|ridimensiona|imposta|fai|f[aà]['’]?|ordina|organizza|sistema|cerca|guarda|controlla|conta|somma|vai|seleziona|centra|gira|ruota|taglia|aggiorna|installa|"
            r"lancia|ferma|alza|spunta|accedi|entra|esci|blocca|programma|ricorda|avvisa|chiedi|chiama|telefona|condividi|pubblica|allega|duplica|archivia|filtra|elenca|prepara|firma|collega|di['’]|dig[lL]i|dille|numera|riduci|ingrandisci")
 _ALTRE = (r"open|close|put|move|copy|rename|create|make|write|add|change|replace|save|print|convert|zip|extract|merge|split|delete|remove|book|register|fill|enter|send|upload|download|draw|export|turn|set|sort|find|look|read|check|"
@@ -39,16 +39,17 @@ _ALTRE = (r"open|close|put|move|copy|rename|create|make|write|add|change|replace
           r"ouvre|ferme|mets|déplace|copie|renomme|crée|écris|ajoute|change|enregistre|imprime|convertis|fusionne|supprime|réserve|remplis|envoie|dessine|cherche|lis|dis[- ]moi|compte|calcule|"
           r"öffne|schließe|lege|leg|verschiebe|kopiere|benenne|erstelle|schreibe?|füge|ändere|speichere?|drucke?|lösche|buche|trage?|schicke?|sende|zeichne|suche|lies|sag(?:e)? mir|zähle|berechne|sortiere|"
           r"feche|coloque|mova|copie|renomeie|crie|escreva|adicione|mude|salve|imprima|apague|reserve|envie|desenhe|procure|leia|diga[- ]me|conte|calcule|abra")
-_COMANDO = re.compile(rf"(?<![\w'’«-])(?:(?P<forte>{_FORTI}){_CLITICI}|(?P<debole>{_DEBOLI}){_CLITICI}|(?P<altra>{_ALTRE}))(?![\w-]|['’]\w)", _I)
+_COMANDO = re.compile(rf"(?<![\w'’«-])(?<!\w\.)(?:(?P<forte>{_FORTI}){_CLITICI}|(?P<debole>{_DEBOLI}){_CLITICI}|(?P<altra>{_ALTRE}))(?![\w-]|['’]\w)", _I)
 # «…; in Invitati scrivi un file»: dove, quando e a che condizione stanno col comando che viene dopo, non con quello di prima.
-_DOVE_QUANDO = re.compile(r"(?:^|(?<=[;:\n!?])|(?<=\.)(?=\s))[ \t]*(?P<frase>[^,;.:!?\n]{1,70})\Z|(?:(?<=,)|(?<![^\W_])(?=(?:e|ed|poi|and|then|und|dann|et|puis|y|luego)\s))[ \t]*(?P<posto>(?:(?:e|ed|poi|and|then|und|dann|et|puis|y|luego)[ \t]+)*"
+_DOVE_QUANDO = re.compile(r"(?:^|(?<=[;:\n!?])|(?<=\.)(?=\s))[ \t]*(?P<frase>[^,;.:!?\n]{1,70}|(?:se|quando|appena|dopo|prima|una\s+volta|if|when|once|after|wenn|falls|quand|si|cuando)\b[^,;.:!?\n]{1,70},)\Z|(?:(?<=,)|(?<![^\W_])(?=(?:e|ed|poi|and|then|und|dann|et|puis|y|luego)\s))[ \t]*(?P<posto>(?:(?:e|ed|poi|and|then|und|dann|et|puis|y|luego)[ \t]+)*"
                           r"(?:in|nel|nell[oae']|negli|nei|nelle|su|sul|sull[oae']|sui|sugli|a|al|all[oae']|ai|agli|per|con|col|da|dal|dall[oae']|dentro|sotto|sopra|accanto|se|quando|appena|prima|dopo|una\s+volta|"
                           r"on|at|for|with|from|if|when|after|before|once|auf|im|nach|wenn|mit|en|dans|sur|si|quand|avec|cuando|com|no|na|quando)(?![\w-])[^,;.:!?\n]{0,70})\Z", _I)
+_CON_QUALCOSA = re.compile(r"\s+(?!(?:e|ed|o|poi|che|di|del\w*|and|or|of|then)\b)[^\W_]", _I)   # «nella cartella stampa e…» invece e' un nome
 # Quello che ci puo' stare in mezzo fra la fine di una cosa e il comando dopo.
 _LEGA = (r"(?:e|ed|poi|quindi|infine|dopo|allora|ora|adesso|intanto|inoltre|anche|per\s+favore|alla\s+fine|dopodich[eé]|subito|prima|ne|mi|me|ci|ti|puoi|devi|"
          r"and|then|finally|also|after\s+that|please|now|y|luego|después|también|por\s+último|et|puis|ensuite|enfin|und|dann|danach|bitte|e\s+depois|depois)")
 _DOPO_UN_TAGLIO = re.compile(rf"(?:^|[.,;:!?\n)»”\"]|(?<![^\W_]){_LEGA})\s*(?:{_LEGA}[\s,]+)*$", _I)
-_NON_COMANDA = re.compile(r"(?:(?<![^\W_])(?:il|lo|la|i|gli|le|un|uno|una|del|dello|della|dei|degli|delle|al|alla|di|da|in|per|con|su|si|che|chi|cui|non|se|quando|the|a|an|of|to|not|el|los|las|der|die|das|les|des|os|as|um|uma|due|tre|\d+)|['’])\s*$", _I)
+_NON_COMANDA = re.compile(r"(?:(?<![^\W_])(?:il|lo|la|i|gli|le|un|uno|una|(?:de|a|da|ne|su)(?:l|llo|lla|i|gli|lle)|col|coi|quest[oaei]|quell[oaei]|quel|quei|ogni|qualche|(?:mi|tu|su)[oae]|nostr[oaie]|di|da|in|per|con|su|si|che|chi|cui|non|se|quando|the|a|an|of|to|not|my|your|this|that|every|el|los|las|der|die|das|les|des|os|as|um|uma|due|tre|\d+)|['’])\s*$", _I)
 _VOCE = re.compile(r"(?m)^[ \t]*(?:[-•*–]|\d{1,2}[.)])[ \t]+(?=\S)")
 # «Scrivi in lista.txt: compra il latte, chiama Anna»: dopo i due punti c'e' che cosa scrivere, non altre cose da fare.
 _DETTA = re.compile(r"(?i)\b(?:scriv\w+|riscriv\w+|annota\w*|segna\w*|mand\w+|invia\w*|rispond\w+|aggiung\w+|dett[ao]|write|send|reply|add|type|escrib\w+|env[ií]\w+|écri\w+|envoi\w+|schreib\w*|schick\w*|escrev\w+)\b[^.;:\n]{0,120}:|\b(?:testo|messaggio|frase|text|message|texto|mensaje|texte|nachricht|mensagem)\s{0,2}:")
@@ -96,7 +97,7 @@ def pezzi(chiesto: str) -> list[str]:
     tagli = {m.start() for m in _VOCE.finditer(testo)} | set(_numeri_in_riga(testo))
     for m in _comandi(testo):
         prima = testo[:m.start()]
-        if m["forte"] and not re.search(r"[^\s\x01]\x01*\s*$", prima) or _DOPO_UN_TAGLIO.search(prima) or m["forte"]:
+        if m["forte"] or _DOPO_UN_TAGLIO.search(prima) or _CON_QUALCOSA.match(testo, m.end()) and (dove := _DOVE_QUANDO.search(prima.rstrip(" \t"))) and dove["posto"]:   # «…, nel gestionale segna pagata la 118»
             dove = _INIZIO_LEGA.search(prima)
             inizio = dove.start() if dove else m.start()
             davanti = _DOVE_QUANDO.search(prima.rstrip(" \t")) if inizio and not dove else None
@@ -161,14 +162,33 @@ _IN_UNO = re.compile(r"(?i)\b(?:scriv|document|list[ae]\b|elenc|fogli|file\b|tab
 _VALE_SEMPRE = re.compile(r"(?i)^\W*(?:non|senza|niente|mi\s+raccomando|attent[oa]|attenzione|ricorda(?:ti)?\s+(?:che|di)|importante|(?:gli\s+)?originali|do\s+not|don['’]t|never|without|make\s+sure|no\s+|sin\s+|ne\s+|sans\s+|nicht|kein\w*|ohne|não|sem)\b")
 
 
+# «Scarica il modulo e mettilo nei Documenti», «convertila e metti il risultato sul desktop», «se c'è già, sostituiscilo»: dove va quello che ha appena fatto, e a che condizione.
+_FA_USCIRE = re.compile(r"(?i)^(?:crea|convert|scaric|unisc|estra|scompatta|esport|fan?(?:i|ne|mmi|lo|la)\b|prepara|disegn|traduc|riassum|copi|stamp|download|make|create|export|merge|extract|descarg|convier|erstell|télécharg|baix|cr[ée])")
+_DOVE_LO_METTE = re.compile(r"(?i)^(?:(?:mett|salv|port|lasci|spost|copi)[ai]?(?:l[oaie]|mel[oaie])\b|(?:metti|salva|sposta|lascia)\s+(?:tutto|(?:il|la|i|le)\s+(?:risultat|file|foto|cop|pdf|zip|documento)\w*)\b|(?:put|save)\s+(?:it|them|the\s+result)\b|gu[aá]rdal[oa]|ponl[oa])")
+_A_CONDIZIONE = re.compile(r"(?i)^(?:se|ma\s+se)\s+(?:(?:non\s+)?(?:c['’]|ce\s+n['’])[eè]['’]?|(?:non\s+)?(?:ci\s+sono|ce\s+ne\s+sono|esist\w+|serve|bast\w+|riesc\w+|trov\w+)|gi[aà]|no\b|manca)|^(?:altrimenti|se\s+no|sennò|otherwise|if\s+(?:it|there|they|not|you\s+can['’]t)|falls|sonst|sinon|s['’]il|si\s+(?:ya|no)\b|se\s+(?:já|não))")
+
+
+_IL_PRONOME = re.compile(r"(?i)(?!salva|chiudi)\w{3,}(?<!g)l[oaie]\b")
+
+
+def _dal_comando(fetta: str) -> str:
+    """«Su scarpe.test trova le più economiche»: il pezzo letto dal suo comando. Davanti c'e' solo dove."""
+    primo = next(iter(_comandi(_coperto(fetta))), None)
+    return fetta[primo.start():] if primo and primo.start() <= 120 else fetta
+
+
 def raggruppa(fette: list[str]) -> list[list[int]]:
     """Quali pezzi fanno una tappa sola."""
     gruppi: list[list[int]] = []
     aperto = documento = in_uno = False   # aperto: l'ultimo gruppo aspetta quello che si fa dopo («apri il file…»); documento: ci si puo' ancora ritoccare; in_uno: le righe dell'elenco vanno insieme
     for k, fetta in enumerate(fette):
         voce = bool(_VOCE.match(fetta.lstrip("\n")))
-        con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta)
+        comando, detta = _dal_comando(fetta), _a_posto(fetta)
+        con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta) or bool(k and not voce and (
+            _A_CONDIZIONE.match(detta) or _DOVE_LO_METTE.match(detta) and (_FA_USCIRE.match(_dal_comando(fette[k - 1])) or _VUOLE.search(fette[k - 1]))))
         ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta)
+        if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]])) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):
+            gruppi[-2:] = [[*gruppi[-2], *gruppi[-1]]]   # «inserisci il cliente…, iscrivilo alla newsletter, e salva»: e' lo stesso modulo
         if gruppi and (in_uno if voce else aperto or con_prima or ritocco):
             gruppi[-1].append(k)
         else:
@@ -177,7 +197,7 @@ def raggruppa(fette: list[str]) -> list[list[int]]:
         prossima_voce = k + 1 < len(fette) and bool(_VOCE.match(fette[k + 1].lstrip("\n")))
         if prossima_voce and not voce:
             in_uno = bool(_IN_UNO.search(fetta))
-        aperto = not voce and (bool(_CON_DOPO.match(fetta)) and not con_prima or aperto and con_prima and not _RISPOSTA.match(fetta) or fetta.rstrip().endswith(":") and not prossima_voce)
+        aperto = not voce and (bool(_CON_DOPO.match(fetta) or _CON_DOPO.match(comando)) and not con_prima or aperto and con_prima and not _RISPOSTA.match(fetta) or fetta.rstrip().endswith(":") and not prossima_voce)
         documento = (documento or bool(_UN_DOCUMENTO.search(fetta))) and not _SALVA.match(fetta)
     return gruppi
 
