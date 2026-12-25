@@ -137,6 +137,15 @@ _INDIRIZZI = re.compile(r"(wordprocessing|presentation|drawing|spreadsheet)ml(?:
 _SIGLE = {"wordprocessing": "w:", "presentation": "p:", "drawing": "a:", "spreadsheet": "s:"}
 
 
+VUOTA = "(vuota)"
+
+
+def _riga_di_documento(celle: list[str]) -> str:
+    """Le caselle vuote si dicono se e' una tabella coi dati; dove sono quasi tutte vuote la tabella serve solo a mettere in ordine la pagina."""
+    piene = sum(1 for c in celle if c)
+    return " | ".join(c or VUOTA for c in celle if c or piene * 3 >= len(celle)) if piene else ""
+
+
 def _sigla(lungo: str) -> str:
     """«http://…/wordprocessingml/2006/main p» diventa «w:p»."""
     indirizzo, _, nome = lungo.rpartition(" ")
@@ -268,13 +277,10 @@ class _Word(_Testo):
                 if colonna < 100:
                     sopra[colonna] = testo
                 self.colonna[-1] += larga
-                if testo:
-                    self.righe[-1].append(testo)
+                self.righe[-1].append(testo)
         elif nome == "w:tr" and self.righe:
             self.colonna.pop()
-            celle = self.righe.pop()
-            if celle:
-                self.metti(" | ".join(celle))
+            self.metti(_riga_di_documento(self.righe.pop()))
             if self.scritti > self.massimo:
                 raise _Basta
         elif nome == "w:tbl" and self.sopra:
@@ -347,16 +353,14 @@ class _Diapositiva(_Testo):
             self.metti("".join(self.paragrafi.pop()))
         elif nome in ("p:txBody", "a:tc") and len(self.aperti) > 1:
             testo = "\n".join(self.aperti.pop())
-            if not testo.strip() or self.note and self.riquadro != "body":
+            if self.note and self.riquadro != "body":
                 return
             if nome == "a:tc" and self.righe:
                 self.righe[-1].append(testo.strip())
-            else:
+            elif testo.strip():
                 self.metti(testo)
         elif nome == "a:tr" and self.righe:
-            celle = self.righe.pop()
-            if celle:
-                self.metti(" | ".join(celle))
+            self.metti(_riga_di_documento(self.righe.pop()))
 
 
 def testo_powerpoint(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
@@ -598,14 +602,33 @@ def _righe(pacco: _Pacco, pezzo: str, foglio: _Foglio, tagliato):
         tagliato()
 
 
+def _con_le_vuote(riga: list, testata: list | None) -> str:
+    """Una riga di una tabella coi buchi al loro posto. «Amato Leo | sì» non dice se «sì» e' l'allergia o la quota pagata: le caselle vuote sparivano, e le ultime della riga anche
+    (25/12/2026). Fuori dalle tabelle, e nei fogli larghissimi, si leggono solo quelle piene."""
+    if testata is None or len(testata) > 40 or not any(v is not None for v in riga[:len(testata)]):
+        return " | ".join(str(v) for v in riga if v is not None)
+    intera = [*riga, *([None] * (len(testata) - len(riga)))]
+    da = next(i for i, v in enumerate(testata) if v is not None)
+    return " | ".join(VUOTA if v is None else str(v) for i, v in enumerate(intera) if v is not None or i >= da and i < len(testata) and testata[i] is not None)
+
+
+def _e_una_testata(riga: list) -> bool:
+    """Almeno due parole di fila, corte, una per colonna: i nomi delle colonne."""
+    piene = [v for v in riga if v is not None]
+    return len(piene) > 1 and all(isinstance(v, str) and v.strip() and len(v) <= 60 and not v.rstrip().endswith(":") for v in piene) and len({v.strip().lower() for v in piene}) == len(piene)
+
+
 def testo_excel(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
     """(testo, letto tutto?) di un .xlsx: ogni foglio, una riga di testo per riga («cella | cella»)."""
     pezzi, scritti, tagli = [], 0, []
     for nome, righe in fogli_excel(sorgente, secondi=secondi, tagliato=lambda: tagli.append(nome)):
         pezzi.append(f"[Foglio: {nome}]")
         scritti += len(pezzi[-1]) + 1
+        testata = None
         for riga in righe:
-            pezzi.append(" | ".join(str(v) for v in riga if v is not None))
+            pezzi.append(_con_le_vuote(riga, testata))
+            if testata is None and _e_una_testata(riga):
+                testata = riga
             scritti += len(pezzi[-1]) + 1
             if scritti > massimo:
                 return "\n".join(pezzi).strip()[:massimo], False
