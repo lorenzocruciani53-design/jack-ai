@@ -248,11 +248,33 @@ def frasi() -> list[str]:
     # Chi deve ancora toccare «Sì, sono io» nell'email (sono_io.py), e il codice via email per i cambi importanti (conferme.py).
     for s in [*_tabella("sono_io.py", "FRASI").values(), *_tabella("conferme.py", "MESSAGGI").values(), _tabella("conferme.py", "TROPPO_PRESTO")]:
         aggiungi(s)
+    # L'elenco delle app da collegare: fino al 25/12/2026 descrizioni e categorie restavano in italiano in tutte le lingue.
+    app, categorie = catalogo_app()
+    for s in [*(x for _, frasi in app for x in frasi), *(x for c in categorie for x in c[:2])]:
+        aggiungi(s)
     # I nomi delle due chat che ogni Team ha da subito: li scrive il server (app/team_chat.py).
     for s in ("Tutto il Team", "Bacheca"):
         aggiungi(s)
     # Le risposte del PC che nominano uno strumento («usa pc_finestre») le legge solo il modello, mai l'utente.
     return sorted(s for s in trovate if not re.search(r"\bpc_[a-z]+|\besegui_comando\b", s))
+
+
+def catalogo_app() -> tuple[list[tuple[str, list[str]]], list[tuple[str, str]]]:
+    """L'elenco dei Connettori: [(app, [descrizione, cosa sa fare...])] e [(titolo, linguetta)], scritti come li manda connettori.catalogo()."""
+    import ast
+    app, categorie = [], []
+    for f in ("connettori.py", "catalogo_app.py"):
+        for n in ast.walk(ast.parse((RADICE / "app" / f).read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "CATEGORIE":
+                categorie = [(t.replace("'", "’"), b) for t, b, _ in ast.literal_eval(n.value)]
+            if isinstance(n, ast.Dict):
+                d = {k.value: v for k, v in zip(n.keys, n.values) if isinstance(k, ast.Constant) and k.value in ("nome", "descr", "sa")}
+                if "nome" in d and isinstance(d.get("descr"), ast.Constant):
+                    frasi = [ast.literal_eval(d["descr"]), *(ast.literal_eval(d["sa"]) if "sa" in d else [])]
+                    app.append((ast.literal_eval(d["nome"]), [x.replace("'", "’") for x in frasi]))
+    if len(app) < 200 or not categorie:
+        raise SystemExit("L'elenco dei Connettori non si legge piu': aggiorna catalogo_app() in scripts/estrai_frasi.py")
+    return app, categorie
 
 
 def _accesso(codice: str) -> set[str]:

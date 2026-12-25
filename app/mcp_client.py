@@ -173,6 +173,8 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
                 "registration_endpoint": f"{base}/register"}
     con_scheda = meta.get("client_id_metadata_document_supported") is True
     if registrazione and not meta.get("registration_endpoint") and not con_scheda:
+        if pubblico:  # si usa anche senza account (trivago): l'accesso che dichiara e' in piu'
+            raise SenzaAccesso("")
         raise ErroreMCP("Questo servizio non permette ancora a Jack di collegarsi da solo.")
     for chiave in ("authorization_endpoint", "token_endpoint", "registration_endpoint"):
         if meta.get(chiave) and not _indirizzo(meta[chiave]):

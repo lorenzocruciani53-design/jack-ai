@@ -132,7 +132,7 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .conn-linguetta:hover { border-color: var(--muto); }
 .conn-linguetta[aria-pressed="true"] { border-color: var(--testo); background: var(--testo); color: var(--bg); }
 /* Le app, a riquadri */
-.conn-categoria { margin: 0 0 22px; }
+.conn-categoria { margin: 0 0 22px; content-visibility: auto; contain-intrinsic-size: auto 620px; }
 .conn-categoria[hidden], .conn-riquadro[hidden] { display: none; }
 .conn-griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
 .conn-riquadro {

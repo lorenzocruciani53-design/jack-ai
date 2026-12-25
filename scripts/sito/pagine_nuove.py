@@ -173,7 +173,7 @@ aiu += sezione("", "Ogni giorno", "", None, domande(
   ("Come faccio le foto?", "Scrivi «fammi una foto di…»: Jack la crea, gratis, fino al numero al giorno del tuo piano.<!--TOP--><span> Da Plus in su, le foto top col modello migliore consumano l'uso del piano.</span><!--/TOP-->")), id_="ogni-giorno")
 aiu += sezione("", "App collegate", "", None, domande(
   se("posta", domanda("Come collego posta, Drive o calendario?", "In Impostazioni › Connettori scegli l'app e approvi i permessi sulla sua pagina. Puoi collegare anche più account.")),
-  no("posta", domanda("Come collego le mie app?", "In Impostazioni › Connettori scegli l'app, per esempio Notion, Todoist, Dropbox o Canva, e approvi i permessi sulla sua pagina. Puoi collegare anche più account.")),
+  no("posta", domanda("Come collego le mie app?", "In Impostazioni › Connettori scegli l'app, per esempio Notion, Todoist, pCloud o Trello, e approvi i permessi sulla sua pagina. Puoi collegare anche più account.")),
   ("Jack cambia cose nelle mie app da solo?", "No: prima di cambiare, mandare o cancellare qualcosa ti chiede l'OK, con un pulsante in chat."),
   ("Come scollego un'app?", "In Impostazioni › Connettori tocca «Scollega»: l'autorizzazione si cancella. Puoi ritirarla anche dalle impostazioni del servizio.")), id_="app")
 aiu += sezione("", "Piano e pagamenti", "", None, domande(
@@ -240,7 +240,7 @@ _NOV_TESTI = {
     "jack-usa-il-pc": "Chiedigli cose da fare sullo schermo («apri Excel e…»): guarda, clicca e scrive. Una scheda in alto a destra ti dice cosa sta facendo, e lo fermi quando vuoi: col suo pulsante o con Esc.",
     "lavori-in-sottofondo": "Chiedi qualcosa di grosso, per esempio una ricerca completa sulle auto elettriche: Jack ci lavora da solo, e intanto puoi scrivergli d'altro. Quando finisce ti arriva una notifica.",
     "voce-mani-libere": "In Impostazioni › Voce puoi accendere «Interrompimi parlando» e, sul computer, «Ehi Jack». Sono spenti finché non li accendi.",
-    "connettori-app-collegate": "In Impostazioni › Connettori colleghi Notion, Todoist, Dropbox, Canva e tante altre app, anche con più account. Poi chiedi «cosa ho da fare oggi?» o «cerca il contratto su Dropbox». Prima di cambiare qualcosa Jack ti chiede l'OK.",
+    "connettori-app-collegate": "In Impostazioni › Connettori colleghi Notion, Todoist, pCloud, Trello e tante altre app, anche con più account. Poi chiedi «cosa ho da fare oggi?» o «cerca il contratto su pCloud». Prima di cambiare qualcosa Jack ti chiede l'OK.",
     "scarica-app": "Dal menu del tuo account, «Scarica l'app»: per Windows, Mac e Linux c'è un programma vero, per Android l'app da installare, per iPhone e iPad i passi per averlo come app. La pagina capisce da sola che dispositivo usi.",
 }
 

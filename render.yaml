@@ -37,7 +37,7 @@ services:
         sync: false
       - key: MICROSOFT_CLIENT_SECRET
         sync: false
-      # Connettori con chiave propria (Slack, GitHub, Asana, Box, HubSpot) e skill di Alexa: vedi docs/.
+      # Connettori con chiave propria (Slack, GitHub, Asana, Box, HubSpot, Meta, X, Discord, Zoom, DocuSign) e skill di Alexa: vedi docs/.
       - key: SLACK_CLIENT_ID
         sync: false
       - key: SLACK_CLIENT_SECRET
@@ -57,6 +57,46 @@ services:
       - key: HUBSPOT_CLIENT_ID
         sync: false
       - key: HUBSPOT_CLIENT_SECRET
+        sync: false
+      - key: CANVA_CLIENT_ID
+        sync: false
+      - key: CANVA_CLIENT_SECRET
+        sync: false
+      - key: DROPBOX_CLIENT_ID
+        sync: false
+      - key: DROPBOX_CLIENT_SECRET
+        sync: false
+      - key: FIGMA_CLIENT_ID
+        sync: false
+      - key: FIGMA_CLIENT_SECRET
+        sync: false
+      - key: GAMMA_CLIENT_ID
+        sync: false
+      - key: GAMMA_CLIENT_SECRET
+        sync: false
+      - key: INTERCOM_CLIENT_ID
+        sync: false
+      - key: INTERCOM_CLIENT_SECRET
+        sync: false
+      - key: META_CLIENT_ID
+        sync: false
+      - key: META_CLIENT_SECRET
+        sync: false
+      - key: X_CLIENT_ID
+        sync: false
+      - key: X_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: ZOOM_CLIENT_ID
+        sync: false
+      - key: ZOOM_CLIENT_SECRET
+        sync: false
+      - key: DOCUSIGN_CLIENT_ID
+        sync: false
+      - key: DOCUSIGN_CLIENT_SECRET
         sync: false
       - key: ALEXA_SKILL_ID
         sync: false
