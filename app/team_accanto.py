@@ -504,6 +504,8 @@ def lascia_li(testo: str) -> bool:
     t = re.sub(r"```.*?(?:```|$)", "", testo, flags=re.S)
     if re.search(r"\b(?:la |lo |li |le )?(?:scrivero|segnero|aggiungero|registrero|inseriro)\b(?! (?:appena|quando|solo))", piatto(t)):   # «scriverò subito la multa: a chi è intestata?»
         return True
+    if re.search(r"\{\s*[\"']?\w+[\"']?\s*:", t):   # ha scritto i valori dello strumento nella risposta invece di usarlo
+        return True
     return bool(t.strip()) and "?" not in t and not re.search(r"\bnon\b|\bmanca\w*|\bserv(?:e|ono)\b|\bdimmi\b|\bnessun", piatto(t))
 
 

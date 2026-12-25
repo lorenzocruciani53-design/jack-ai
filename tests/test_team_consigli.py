@@ -67,7 +67,7 @@ for k in (1, 2, 3):
     for d, i, v, c in (("incassi", 9000, "Entrata", "lavori"), ("affitto", 900, "Uscita", "affitto"), ("materiale", 5100, "Uscita", "materiale"), ("stipendio", 1000, "Uscita", "stipendi")):
         TS.aggiungi("capo", "conti", "movimenti", {"data": giorno, "descrizione": d, "importo": i, "verso": v, "categoria": c})
 n = C.numeri(team.di("capo"), "capo", oggi)
-ver(n["margine"] == 2000 and n["su_mesi"] == 3 and n["voci"][0] == ("materiale", 15300), "quanto resta al mese, solo sui mesi interi", n)
+ver(n["margine"] == 2000 and n["su_mesi"] == 3 and n["voci"][0] == ("materiale", 5100), "quanto resta al mese, solo sui mesi interi", n)
 g = A.guarda(AUTO, "capo").testo
 ver("il 23% di quello che resta → è al limite" in g and "1.530,30 €" in g, "il parere viene dai numeri", g)
 ver("il 98% di quello che resta → è pesante" in A.guarda("Vorrei comprare un furgone da 80.000 euro in 48 rate al 8%", "capo").testo, "una rata troppo grande", A.guarda("Vorrei comprare un furgone da 80.000 euro in 48 rate al 8%", "capo").testo)
@@ -102,7 +102,7 @@ ver("lodi" in " ".join(A.guarda("Cosa manca ai concorrenti della mia zona?", "ca
 
 g = A.guarda("Cosa manca ai concorrenti della mia zona? Dammi delle idee", "capo")
 ver("Ha chiesto dei CONCORRENTI" in g.testo and "COME VA" not in g.testo, "chi chiede dei concorrenti non riceve i suoi conti", g.testo)
-ver("dove vanno i soldi" in A.guarda("Dove stiamo spendendo troppo?", "capo").testo, "dove si spende troppo")
+ver("materiale 5.100 € al mese" in A.guarda("Dove stiamo spendendo troppo?", "capo").testo and "510 € al mese, 6.120 € in un anno" in A.guarda("Come va l'attività?", "capo").testo and "15.300" not in A.guarda("Come va l'attività?", "capo").testo, "dove si spende troppo")
 
 ver("non li può vedere" in A.guarda("Cosa c'è da pagare in azienda?", "dip").testo, "a un dipendente si dice che non può, senza cercare sul web")
 ver(A.senza_codici("Ho visto i rapportini di Olmi da fatturare (19f479221b3e e 5dd786b56be7): servono le righe") == "Ho visto i rapportini di Olmi da fatturare: servono le righe" and

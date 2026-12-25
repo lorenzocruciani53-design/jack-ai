@@ -152,12 +152,14 @@ def numeri(t: dict, username: str, oggi: date) -> dict:
         su = interi if n["margine"] is not None else con_soldi or interi
         n["margine"], n["su_mesi"], n["prudente"] = sum(max(m["entrate"], m["incassato"]) for m in su) / len(su) - attese["tutto"], len(su), True
     n["precisione"] = team_conti.controlla(t, n["mesi"], oggi)
+    # Al mese, sugli stessi mesi della media: col totale di tre mesi un'AI faceva «il 10% in meno, 1.530 € al mese» (erano 510, 25/12/2026).
     voci: dict[str, float] = {}
+    mesi_buoni = {m["mese"].isoformat()[:7] for m in interi}
     for v in mov:
-        if v.get("verso") == "Uscita" and str(v.get("data") or "") >= _mese(oggi, 5).isoformat():
+        if v.get("verso") == "Uscita" and str(v.get("data") or "")[:7] in mesi_buoni:
             c = str(v.get("categoria") or v.get("descrizione") or "altro").strip().lower()
             voci[c] = voci.get(c, 0) + v["importo"]
-    n["voci"] = sorted(voci.items(), key=lambda x: -x[1])[:6]
+    n["voci"] = [(k, round(x / len(interi), 2)) for k, x in sorted(voci.items(), key=lambda x: -x[1])[:6]]
     per_cliente: dict[str, float] = {}
     scadute, resta, aperti, vecchi = 0.0, 0.0, [], []
     for d in documenti:
@@ -210,7 +212,7 @@ def andamento(n: dict, oggi: date) -> str:
     if n["margine"] is not None and n["regime"] != "forfettario":
         testo += "\n- attenzione: sono soldi entrati e usciti, con l'IVA dentro. NON è l'utile: una parte andrà in IVA e tasse"
     if n["voci"]:
-        testo += "\n- dove vanno i soldi (se chiede dove si spende troppo si parte da qui, dalla voce più grossa): " + ", ".join(f"{c} {_n(x)} €" for c, x in n["voci"])
+        testo += "\n- dove vanno i soldi (se chiede dove si spende troppo si parte da qui, dalla voce più grossa), in media OGNI MESE: " + ", ".join(f"{c} {_n(x)} € al mese" for c, x in n["voci"])
     testo += f"\n- ancora da incassare {_n(n['resta'])} €, di cui già scaduti {_n(n['scadute'])} €"
     if n["da_pagare"]:
         testo += f"\n- da pagare {_n(sum(v.get('importo') or 0 for v in n['da_pagare']))} € in {len(n['da_pagare'])} voci"
@@ -240,8 +242,8 @@ def segnali(t: dict, username: str, n: dict) -> list[str]:
         s.append(f"un cliente solo ({n['clienti'][0][0]}) fa il {round(100 * n['clienti'][0][1] / totale)}% del fatturato: se se ne va è un problema, servono altri clienti")
     if n["margine"] is not None and n["margine"] < 0:
         s.append(f"esce più di quello che entra: {_n(-n['margine'])} € al mese")
-    if n["voci"] and (tot := sum(x for _, x in n["voci"])) and n["voci"][0][1] / tot >= 0.35 and len(n["voci"]) > 1:
-        s.append(f"la spesa più grossa è «{n['voci'][0][0]}», {round(100 * n['voci'][0][1] / tot)}% delle uscite: è la prima da ricontrattare")
+    if n["voci"] and (tot := n.get("uscite_mese")) and n["voci"][0][1] / tot >= 0.35 and len(n["voci"]) > 1:
+        s.append(f"la spesa più grossa è «{n['voci'][0][0]}», {round(100 * n['voci'][0][1] / tot)}% delle uscite ({_n(n['voci'][0][1])} € al mese): è la prima da ricontrattare. Pagarla il 10% in meno vuol dire {_n(n['voci'][0][1] * 0.1)} € al mese, {_n(n['voci'][0][1] * 1.2)} € in un anno")
     leggi = lambda m, sch: team_schede.elenca(username, m, sch, limite=2000, tetto=2000)["righe"] if m in t["moduli"] else []  # noqa: E731
     bassi = [v for r in leggi("listino", "prezzi") if (v := r["valori"]).get("vendita") and v.get("acquisto") is not None and (v["vendita"] - v["acquisto"]) / v["vendita"] < 0.2]
     if bassi:

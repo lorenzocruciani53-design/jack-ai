@@ -173,6 +173,7 @@ ver("NETTO" in g.testo and not g.scrive, "il netto in busta non diventa il costo
 g = A.guarda("I conti sono giusti?", u).testo
 ver("QUANTO SONO PRECISI" in g and "COME VA L" not in g and "COME VA L" in A.guarda("Quanto guadagniamo al mese? Posso fidarmi di questi conti?", u).testo, "chi chiede se i conti tornano riceve quello", g)
 
+ver(A.lascia_li('Scrivi subito: {cosa: "Multa", importo: 87}. Non hai pagato.'), "i valori scritti nella risposta non sono una riga scritta")
 ver(A.lascia_li("Scriverò subito la multa in Da pagare. A chi è intestata?") and not A.lascia_li("Quanto costa al mese?") and not A.lascia_li("La scriverò appena mi dici l'importo: quanto è?"), "«la scriverò» non basta: va scritta adesso")
 
 # --- «spostalo alle 11»: il giorno resta quello
