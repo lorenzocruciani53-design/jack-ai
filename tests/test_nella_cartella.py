@@ -211,6 +211,12 @@ r, ricevute, letto = parla(ESTRAI, [[("pc_file_cambia", {"azione": "estrai", "fi
 ver(sorted(x.name for x in (S / "Nonna").glob("*")) == ["giardino.jpg", "natale.jpg"] and r.startswith("Fatto") and "Attenzione" not in r, "estratto in Desktop/Nonna con una chiamata sola", (letto[-1][-500:], r))
 r, ricevute, letto = parla(ESTRAI, [[("pc_file_cambia", {"azione": "estrai", "file": ["foto-nonna.zip"], "cartella": "Download"})], "Fatto: ho estratto le foto sul desktop.", "Fatto: le foto sono in Download/foto-nonna."])
 ver("il PC li ha messi in «Download/foto-nonna»" in letto[-1] and r.startswith("Fatto: le foto sono in Download/foto-nonna"), "dice un posto, e sono in un altro: glielo si dice prima che risponda", (letto[-1][-500:], r))
+for x in (S / "Nonna", D / "foto-nonna"):
+    for y in x.glob("*"):
+        y.unlink()
+    x.is_dir() and x.rmdir()
+r, ricevute, letto = parla(ESTRAI, [[("pc_file_cambia", {"azione": "estrai", "file": ["photo-nonna.zip"], "cartella": "Download", "in": "Desktop/Nonna"})], "Fatto: le due foto sono in Nonna, sul desktop."])
+ver(sorted(x.name for x in (S / "Nonna").glob("*")) == ["giardino.jpg", "natale.jpg"] and "«photo-nonna.zip»" not in letto[-1] and "Estratti 2 file in Desktop/Nonna" in letto[-1], "il nome dello zip tradotto dall'AI: si apre quello che ha scritto l'utente", letto[-1][-400:])
 for x in (S / "Nonna", D / "foto-nonna"):   # tutto finto, dentro a BASE: le prove dopo guardano che cosa c'e' sul desktop
     for y in x.glob("*"):
         y.unlink()

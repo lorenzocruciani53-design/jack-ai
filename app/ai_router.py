@@ -4772,6 +4772,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     if stato.get("chi"):
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
     utente = stato["username"]
+    if a.get("file"):   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente
+        a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.chiesto(stato)[:3000].lower())))[:120]
     if nome == "pc_file_cambia":
         chiesto = estranei.chiesto(stato)
         if no := pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto):

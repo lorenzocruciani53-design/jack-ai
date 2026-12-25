@@ -175,6 +175,22 @@ r = fai(azione="estrai", file="Download/nonna.zip", **{"in": "Desktop/Nonna"})
 ver(r["ok"] and dentro(NONNA) == FOTO, "uno zip con dentro «Nonna»: una cartella sola", (r, dentro(NONNA)))
 r = fai(azione="estrai", file="Download/nonna.zip")
 ver(r["ok"] and dentro(D / "nonna") == FOTO, "e senza dire dove, accanto allo zip", r)
+# «photo-nonna.zip»: l'AI ha tradotto il nome che l'utente aveva scritto giusto (25/12/2026)
+SUE = ["nei", "download", "c", "è", "foto", "nonna", "zip", "estrailo", "in", "una", "cartella", "sul", "desktop"]
+for x in [*S.glob("Nonna/**/*"), *S.glob("Nonna")][::-1]:
+    x.is_file() and x.unlink()
+for x in sorted([S / "Nonna", *S.glob("Nonna/**/*")], key=lambda x: -len(str(x))):
+    x.is_dir() and x.rmdir()
+for come, a in {"nella sua cartella": {"file": ["photo-nonna.zip"], "cartella": "Download", "in": "Desktop/Nonna"}, "col percorso": {"file": ["Download/photo-nonna.zip"], "cartella": "Desktop/Nonna"},
+                "senza dire dove": {"file": ["photo-nonna.zip"], "in": "Desktop/Nonna"}}.items():
+    r = fai(azione="estrai", parole_sue=SUE, **a)
+    ver(r["ok"] and dentro(NONNA) == FOTO, f"un nome tradotto dall'AI, {come}: vale quello scritto dall'utente", r)
+    fai(azione="annulla")
+file(D / "fattura 118.txt", "118"), file(D / "contratto Bianchi.txt", "b")
+for nome, sue, si in (("fattura 119.txt", ["fattura", "118"], False), ("contratto Bianco.txt", ["contratto", "Bianco"], False), ("contratto Bianco.txt", ["contratto", "bianchi"], True),
+                      ("contract Bianchi.txt", ["contratto", "bianchi"], True), ("contract Bianchi.txt", ["il", "contratto"], False), ("contract Bianchi.pdf", ["contratto", "bianchi"], False)):
+    r = fai(azione="leggi", file=nome, cartella="Download", parole_sue=sue)
+    ver(r["ok"] is si, f"«{nome}», e l'utente ha detto «{' '.join(sue)}»: {'e quello' if si else 'non si indovina'}", r)
 buono = (D / "foto-nonna.zip").read_bytes()
 (D / "rotto.zip").write_bytes(buono.replace(b"a", b"z", 1) if buono.count(b"a") else buono)
 with zipfile.ZipFile(D / "rotto.zip", "w", zipfile.ZIP_STORED) as f:

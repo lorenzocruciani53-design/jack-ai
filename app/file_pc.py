@@ -709,6 +709,28 @@ def _gruppo(t: str, base: Path | None, a: dict) -> list[Path]:
     return [v["p"] for v in _in_ordine(voci, str(a.get("ordina") or ""))]
 
 
+def _voleva_dire(dove: Path | None, detto: str, a: dict) -> Path | None:
+    """«photo-nonna.zip» non c'e', ma l'utente ha scritto «foto-nonna.zip», ed e' li': un'AI piccola i nomi li traduce, o ci sbaglia una lettera (25/12/2026). Solo se le parole del nome
+    vero le ha dette tutte l'utente e quelle dell'AI no, i numeri sono gli stessi, il tipo pure, ed e' uno solo. dove=None: in tutte le cartelle dell'utente."""
+    sue = {piatto(x) for x in a.get("parole_sue") or [] if isinstance(x, str)}
+    ceppo, tipo = Path(re.split(r"[\\/]", detto)[-1]).stem, Path(detto).suffix.lower()
+    pezzi = lambda n: re.findall(r"[^\W\d_]+|\d+", piatto(n))  # noqa: E731
+    numeri = lambda n: [x for x in pezzi(n) if x.isdigit()]  # noqa: E731
+    if not sue or not tipo or not any(len(x) > 2 for x in pezzi(ceppo)) or all(x in sue for x in pezzi(ceppo)):
+        return None
+
+    def e_quello(n: str, p: Path) -> bool:
+        vero, suo = Path(n).stem, Path(n).suffix.lower()
+        return suo == tipo and any(len(x) > 2 for x in pezzi(vero)) and all(x in sue for x in pezzi(vero)) and numeri(vero) == numeri(ceppo) and (
+            difflib.SequenceMatcher(None, piatto(vero), piatto(ceppo)).ratio() >= 0.7)
+    try:
+        trovati = ([v["p"] for v in _dentro(dove) if not v["d"] and e_quello(v["n"], v["p"])] if dove is not None
+                   else [v["p"] for v in _gira(cartelle().values(), lambda n, p: e_quello(n, p) and not p.is_dir())[0]])
+    except (Errore, OSError):
+        return None
+    return trovati[0] if len(trovati) == 1 else None
+
+
 def _dappertutto(t: str, cambiare: bool) -> Path:
     """Un nome solo, senza dire dove: vale se in tutte le cartelle dell'utente ce n'e' uno. «*affitto.txt»: un nome che finisce cosi' («lettera affitto.txt»)."""
     come = (lambda n, p: fnmatch.fnmatchcase(piatto(n), piatto(t)) and not p.is_dir()) if "*" in t else (lambda n, p: piatto(n) == piatto(t) or _si_chiama(n, t, p.is_dir()))
@@ -721,6 +743,15 @@ def _dappertutto(t: str, cambiare: bool) -> Path:
     if tagliato and cambiare:
         raise Errore(f"Ho trovato {bella(p)}, ma non ho fatto in tempo a guardare dappertutto e potrebbero essercene altri con quel nome. Se e' quello, ripeti col percorso «{bella(p)}».")
     return p
+
+
+def _ovunque_sia(t: str, a: dict, cambiare: bool) -> Path:
+    try:
+        return _dappertutto(t, cambiare)
+    except Errore as exc:
+        if str(exc).startswith("Non trovo") and (vero := _voleva_dire(None, t, a)):
+            return vero
+        raise
 
 
 def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list[Path]:
@@ -757,10 +788,13 @@ def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list
             if tipo := _TIPO_DETTO.get(piatto(t)):
                 scelti += _gruppo(";".join(f"*.{x}" for x in sorted(_TIPI[tipo])), base, a)
                 continue
-            raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(base / t)} in {bella(base)}: li'{_che_c_e(base)}.")
+            if (p := _voleva_dire(base, t, a)) is None:
+                raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(base / t)} in {bella(base)}: li'{_che_c_e(base)}.")
         if p is None:
             p = _percorso(t)
-            p = _giusto(p.parent, p.name) if p is not None else _dappertutto(t, cambiare)
+            p = _giusto(p.parent, p.name) if p is not None else _ovunque_sia(t, a, cambiare)
+        if not os.path.lexists(p) and (vero := _voleva_dire(p.parent, t, a)):
+            p = vero
         if not os.path.lexists(p):
             raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(p)} in {bella(p.parent)}" + (f": li'{_che_c_e(p.parent)}." if p.parent.is_dir() else ", e nemmeno quella cartella."))
         scelti.append(p)
@@ -2080,7 +2114,8 @@ def _arrivo(a: dict) -> dict:
             gruppo = any(c in nome for c in "*?")
             if meta.is_dir() and (p is None and a["azione"] != "estrai" or not gruppo and not os.path.isabs(t) and _dentro_a(meta, t)) or p is None and gruppo:
                 return a   # sta li' dentro, o potrebbe
-            p = _dappertutto(t, False) if p is None else p if gruppo else _giusto(p.parent, p.name)
+            p = _ovunque_sia(t, a, False) if p is None else p if gruppo else _giusto(p.parent, p.name)
+            p = p if gruppo or os.path.lexists(p) else _voleva_dire(p.parent, t, a) or p
             if not (p.parent.is_dir() if gruppo else os.path.lexists(p)) or p == meta or p.parent == meta or meta in p.parents:
                 return a
             veri.append(t if gruppo else str(p))
