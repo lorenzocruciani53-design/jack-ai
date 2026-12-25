@@ -112,6 +112,17 @@ async def regole() -> None:
             raise c.ErroreConnettore("Trello: Il servizio dice: Invalid params")
         return "ERRORE dallo strumento: manca p0" if not a[1] else "ecco"
     s._mcp = sbaglia
+    # Chi ha solo letto non ha «già fatto una parte»; chi ha cambiato qualcosa sì (HubSpot, 25/12/2026).
+    from types import SimpleNamespace
+    from app import ricevute
+    async def si(scheda, sempre):
+        return True
+    strumenti.append({"name": "crea_scheda", "inputSchema": {}})
+    st = {"username": "ada", "quaderno": SimpleNamespace(passi=[("connettore_usa(cerca_1)", True, "ecco")])}
+    await s.connettore_usa(st, {"connettore": "c1", "strumento": "cerca_1", "argomenti": {"p0": "x"}}, si)
+    assert ricevute._fatto_ma_interrotto(st) == "", ricevute._fatto_ma_interrotto(st)
+    await s.connettore_usa(st, {"connettore": "c1", "strumento": "crea_scheda", "argomenti": {"p0": "x"}}, si)
+    assert "già fatto una parte" in ricevute._fatto_ma_interrotto(st)
     usa = lambda dati: s.connettore_usa({"username": "ada"}, {"connettore": "c1", "strumento": "cerca_1", "argomenti": dati}, consenso)
     assert "p0* (string)" in await usa({}) and await usa({"p0": "x"}) == "ecco"
     try:

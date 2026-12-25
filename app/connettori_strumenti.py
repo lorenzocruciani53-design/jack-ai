@@ -1224,7 +1224,8 @@ async def connettore_usa(stato, argomenti, consenso) -> str:
     # «Sola lettura» lo dichiara il servizio stesso: ci si fida solo di quelli del catalogo di Jack. Per un server
     # aggiunto a mano dall'utente il pulsante compare sempre (puo' scegliere «Sempre in questa chat»).
     del_catalogo = voce["servizio"] != connettori.PERSONALIZZATO and voce["servizio"] in connettori.CATALOGO
-    if not (del_catalogo and mcp_client.solo_lettura(strumento)):
+    guarda = del_catalogo and mcp_client.solo_lettura(strumento)
+    if not guarda:
         pericoloso = mcp_client.distruttivo(strumento)
         soldi = bool(connettori.CATALOGO.get(voce["servizio"], {}).get("soldi"))  # conti e pagamenti: mai «Sempre»
         # Quello che non si vede si scrive col suo codice, e «Sempre» non vale per cio' che arriva ad altre persone.
@@ -1241,6 +1242,8 @@ async def connettore_usa(stato, argomenti, consenso) -> str:
         if "Il servizio dice:" in str(exc):
             raise ErroreConnettore(str(exc) + come) from exc
         raise
+    if not esito.startswith("ERRORE dallo strumento"):
+        stato["connettore_guardato" if guarda else "connettore_cambiato"] = True   # verita.py: chi ha solo letto non ha «fatto» niente
     return esito + come if esito.startswith("ERRORE dallo strumento") else esito
 
 

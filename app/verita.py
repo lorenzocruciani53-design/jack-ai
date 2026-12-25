@@ -820,6 +820,8 @@ def _azioni_fatte(stato: dict) -> set[str]:
     fatte = _cambiano(stato)
     if not stato.get("scritto_team"):   # lo stesso strumento cerca e scrive: conta solo se ha scritto
         fatte -= {"team_schede", "team_documenti"}
+    if stato.get("connettore_guardato") and not stato.get("connettore_cambiato"):   # un'app collegata solo letta (HubSpot, 25/12/2026)
+        fatte -= {"connettore_usa"}
     if stato.get("mandato_davvero"):
         fatte.add("_mandato")
     if stato.get("media"):
