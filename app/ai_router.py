@@ -34,6 +34,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
+from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
@@ -121,7 +122,7 @@ from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voc
 # I pezzi grandi stanno in file loro (22/12/2026): qui si importano, cosi' chi usa ai_router.X li trova come prima.
 from .strumenti_ai import (  # noqa: F401
     ATTESA_SCHERMO, DURATA_FOTO_CHAT, MAX_GIRI_CODICE, MAX_GIRI_PC, SCHERMI_IN_USO, TOOLS, TOOLS_BROWSER,
-    TOOLS_CODICE, TOOLS_PASSI, TOOLS_PC, TOOLS_SISTEMA, _AZIONI_SCHERMO, _COSE_SISTEMA, _DETTAGLIO_DISEGNO, _DIRE_CHI_CE,
+    TOOLS_CODICE, TOOLS_PASSI, TOOLS_PC, TOOLS_SISTEMA, _AZIONI_SCHERMO, _COSE_SISTEMA, _DETTAGLIO_DISEGNO, _DIRE_CHI_CE, _DOVE_DISEGNO,
     _FOTO_CHAT, _MANDA_A, _MANO_BROWSER, _MI_ASPETTO, _NOMI_BROWSER, _NOMI_CODICE, _NOMI_PC, _NOMI_SISTEMA, _PC_SCELTA, _PERCORSO,
     _PERCORSO_PC, _PER_IL_GESTO, _QUALE_SCHERMO, _SCHERMO_LEGGE, _SCRIVONO_CODICE, _SCRIVONO_PC, _SPIEGA,
     _TITOLO_DISEGNO, _categoria_richiesta, _strumento,
@@ -332,7 +333,7 @@ TOOLS_SCHERMO = [
                "un foglio nuovo di Paint (non tocca quelli aperti) con le proporzioni della foto. Alla fine la foto del disegno "
                "arriva da sola in chat e l'app propone di salvarlo. Non rifarlo mai per «mandarlo» o «mostrarlo».",
                {"foto": {"type": "integer", "description": "quale foto (1 = la prima del messaggio); senza = l'ultima"},
-                "titolo": _TITOLO_DISEGNO,
+                "titolo": _TITOLO_DISEGNO, "programma": _DOVE_DISEGNO,
                 "dettaglio": _DETTAGLIO_DISEGNO,
                 "spiegazione": _SPIEGA}, []),
     _strumento("pc_disegna_testo", "Dipinge in Paint, col mouse, un'OPERA D'ARTE inventata da una descrizione: per "
@@ -350,7 +351,7 @@ TOOLS_SCHERMO = [
                           "description": "quello che chiede l'utente; se non dice niente: automatico (quadro d'artista)"},
                 "formato": {"type": "string", "enum": ["orizzontale", "verticale", "quadrato"],
                             "description": "orizzontale per paesaggi e scene, verticale per ritratti e figure in piedi"},
-                "titolo": _TITOLO_DISEGNO,
+                "titolo": _TITOLO_DISEGNO, "programma": _DOVE_DISEGNO,
                 "dettaglio": _DETTAGLIO_DISEGNO,
                 "spiegazione": _SPIEGA}, ["descrizione"]),
     _strumento("pc_salva_disegni", "Salva sul PC, come file PNG, i disegni finiti in Paint in questa chat: nella cartella Immagini, "
@@ -450,7 +451,7 @@ def _foto_da_disegnare(stato: dict, quale=None) -> str:
 
 async def _opera_a_forme(stato: dict, argomenti: dict, formato: str) -> tuple[str, bytes]:
     """L'opera fatta di forme (app/disegno_a_forme.py), per quando il generatore di immagini non risponde."""
-    soggetto = lavoro_pc.disegno_chiesto(estranei.chiesto(stato)) or str(argomenti.get("titolo") or "")
+    soggetto = lavoro_pc.disegno_chiesto(estranei.chiesto(stato), True) or str(argomenti.get("titolo") or "")
 
     async def chiedi(m: list[dict]) -> str:
         return (await testo_in_gara(m, scelta_ai.PAGINE))[0]
@@ -6316,7 +6317,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return no
     if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
         return no
-    if opera := lavoro_pc.da_dipingere(stato, nome, argomenti, estranei.chiesto(stato), str(pc.get("sistema") or "")):   # «disegna una casa»: a mano non viene, la dipinge pc_disegna_testo
+    if opera := lavoro_pc.da_dipingere(stato, nome, argomenti, estranei.chiesto(stato), str(pc.get("sistema") or ""), dove_disegnare.sa(pc)):   # «disegna una casa»: a mano non viene, la dipinge pc_disegna_testo
         if isinstance(opera, str):
             return opera
         nome, argomenti = "pc_disegna_testo", opera
@@ -6459,6 +6460,9 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     if numeri := quale_riga.codici(estranei.chiesto(stato)):
         a["cercati"] = numeri   # «la fattura 118»: se non e' fra le righe in vista, il PC la cerca anche fra le altre
     attesa = ATTESA_SCHERMO if nome != "pc_aspetta" else passi_pc.secondi(argomenti) + 40
+    fuori = nome in ("pc_disegna_foto", "pc_disegna_testo") and dove_disegnare.programma(argomenti, estranei.chiesto(stato), pc.get("sistema"))
+    if (fuori or nome in ("pc_disegna_foto", "pc_disegna_testo") and not dove_disegnare.windows(pc.get("sistema"))) and not dove_disegnare.sa(pc):
+        return dove_disegnare.manca(pc)
     if nome == "pc_disegna_foto":
         foto = await argini.in_corsia("foto", _foto_da_disegnare, stato, argomenti.get("foto"))
         if not foto:
@@ -6473,10 +6477,14 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     if nome in ("pc_disegna_foto", "pc_disegna_testo"):
         quante = len((_FOTO_CHAT.get((utente, chat)) or (0, []))[1]) if nome == "pc_disegna_foto" else 1
         a["dettaglio"] = disegni_chat.qualita(stato, pc.get("versione"), quante, lambda d: _evento("scelta", d),
-                                              lambda livello: qualita_schermo(utente, chat, livello))
+                                              lambda livello: qualita_schermo(utente, chat, livello)) if not fuori and dove_disegnare.windows(pc.get("sistema")) else \
+            disegni_chat.detta(estranei.chiesto(stato)) or "basso"   # fuori da Paint: qualche minuto, di piu' solo se lo chiede
+        if fuori:
+            a["programma"] = fuori
         attesa = 3 * 3600  # la qualita' puo' cambiare a meta' (fino a «massima»): il PC risponde quando ha finito
-        _evento("stato", "Ricopio in Paint alla massima qualità: ci vuole anche mezz'ora, non toccare il mouse…"
-                if a["dettaglio"] == "massimo" else "Ricopio in Paint: qualche minuto, non toccare il mouse…")
+        in_quale = f"Disegno in {fuori}" if fuori else "Ricopio in Paint" if dove_disegnare.windows(pc.get("sistema")) else "Disegno"
+        _evento("stato", f"{in_quale} alla massima qualità: ci vuole anche mezz'ora, non toccare il mouse…"
+                if a["dettaglio"] == "massimo" else f"{in_quale}: qualche minuto, non toccare il mouse…")
     if nome == "pc_clicca_elemento":
         # Il modello copia spesso anche il tipo («voce di elenco: Babbo»): il nome vero e' quello dopo.
         a["nome"] = _TIPO_ELEMENTO.sub("", str(a.get("nome") or ""))

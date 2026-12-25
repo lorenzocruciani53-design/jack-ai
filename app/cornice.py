@@ -164,6 +164,7 @@ FRASI = (
     "Guardo lo schermo", "Leggo i pulsanti", "Leggo lo schermo", "Disegno in Paint", "Salvo i disegni", "Trascino il mouse", "Lavoro sul PC",
     "Apro un foglio nuovo in Paint", "Faccio l'abbozzo", "Guardo i particolari della foto", "Dipingo i particolari", "manca meno di un minuto",
     "manca circa un minuto", "manca circa {} minuti", "Cambio la qualità", "Ultimi ritocchi",
+    "Disegno in {}", "Aspetto che {} finisca di aprirsi", "Prendo un foglio nuovo", "Cerco la matita", "Provo la mano", "Guardo quali colori ci sono", "Disegno con un colore solo", "Disegno",
 )
 
 
@@ -281,6 +282,8 @@ def frase(nome: str, a: dict) -> str:
         return dice("Chiudo {}", corto("cosa"))
     if nome == "finestre":
         return dice("Porto davanti {}", corto("porta_davanti")) if a.get("porta_davanti") else dice("Guardo le finestre aperte")
+    if nome == "disegna" and a.get("programma"):
+        return dice("Disegno in {}", corto("programma"))
     if nome == "clicca_elemento" and a.get("nome"):
         return dice("Clicco {}", str(a["nome"])[:40])
     fisse = {"guarda": "Guardo lo schermo", "clicca": "Clicco", "elementi": "Leggo i pulsanti", "testo": "Leggo lo schermo",

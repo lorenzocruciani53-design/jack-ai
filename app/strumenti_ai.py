@@ -564,7 +564,7 @@ TOOLS = [
                 "inquadratura e obiettivo (es. '35mm lens, low angle'), atmosfera. Se l'utente "
                 "non chiede un disegno/cartone/illustrazione, descrivi una FOTOGRAFIA realistica. Se chiede "
                 "di disegnarla o dipingerla IN PAINT sul suo PC, usa SEMPRE pc_disegna_testo (crea lui l'opera e la "
-                "dipinge fedele in Paint), anche se chiede un risultato da artista."
+                "dipinge fedele in Paint, o nel programma da disegno che nomina), anche se chiede un risultato da artista."
             ),
             "parameters": {
                 "type": "object",
@@ -720,6 +720,8 @@ _DETTAGLIO_DISEGNO = {"type": "string", "enum": ["alto", "medio", "basso", "mass
                       "description": "lascialo VUOTO, a meno che l'utente l'abbia detto con parole sue (identica = alto, veloce = "
                                      "basso, massimo dettaglio = massimo). Non sceglierlo mai tu e non chiederlo: si parte "
                                      "con «identica alla foto» e intanto l'app glielo chiede coi pulsanti."}
+_DOVE_DISEGNO = {"type": "string", "description": "il programma, SOLO se l'utente ne nomina uno diverso da Paint: GIMP, Krita, Photoshop, paint.net, Excalidraw (la lavagna nel browser)… Jack lo apre da solo, "
+                 "sceglie pennello e colori e ci disegna. Vuoto = Paint su Windows; su Mac e Linux un programma da disegno che c'e'"}
 _TITOLO_DISEGNO = {"type": "string", "description": "cosa si vede, in 2-5 parole precise (es. «Vespa 50 Special bianca», «Tramonto "
                    "sul mare»): diventa il nome del file se l'utente lo salva"}
 _MI_ASPETTO = {"type": "string", "description": "la parola o la scritta ESATTA che comparira' se il gesto riesce (es. «Salva con nome»): "

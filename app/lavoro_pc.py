@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import dieta, programmi, testo_interno
+from . import dieta, dove_disegnare, programmi, testo_interno
 
 _I = re.IGNORECASE
 # I programmi che si nominano di piu' e non sono di serie (quelli di serie, in tante lingue, li conosce programmi.py).
@@ -562,11 +562,15 @@ _NON_UN_QUADRO = re.compile(r"^(?:un'|(?:un|uno|una|il|lo|la|i|gli|le|dei|delle|
                             r"grafic|diagramm|mapp|piantin|planimetri|logo\b|scritt|parol|testo|nome\b|letter|numer|circle|square|rectang|triang|lines?\b|arrow|dots?\b|grid|table\b|chart|graph|diagram|maps?\b|floor|text|word|"
                             r"number)|\b(?:foto|fotografia|photo|allegat[oa])\b|\bquest[oaie]\b|\bthis\b", _I)
 _PAINT = re.compile(r"(?<![\w.])(?:ms)?paint(?:\.exe)?(?![\w.]|\s*3d)", _I)
+_ALTROVE = re.compile(rf",?\s{{0,3}}{dove_disegnare.IN_UNO}", _I)   # «in GIMP», «sulla lavagna»
 
 
-def disegno_chiesto(chiesto) -> str:
-    """Il soggetto di un disegno da inventare: «una casa con un albero e il sole». "" = non lo chiede, o non e' da dipingere (una foto da ricopiare, un cerchio, un altro programma)."""
+def disegno_chiesto(chiesto, ovunque: bool = False) -> str:
+    """Il soggetto di un disegno da inventare: «una casa con un albero e il sole». "" = non lo chiede, o non e' da dipingere (una foto da ricopiare, un cerchio, un altro programma).
+    «ovunque»: il Jack di quel computer disegna anche fuori da Paint."""
     chiesto = " ".join(str(chiesto or "").replace("’", "'").split(" "))
+    if ovunque and dove_disegnare.nominato(chiesto):
+        chiesto = _ALTROVE.sub(lambda m: "" if m.end() == len(chiesto) else " in paint ", chiesto).strip()
     m = _DISEGNA.search(chiesto)
     if not m or _NON_DA_PITTORE.search(chiesto):
         return ""
@@ -575,11 +579,12 @@ def disegno_chiesto(chiesto) -> str:
     return "" if len(cosa) < 3 or _NON_UN_QUADRO.search(cosa) else cosa
 
 
-def da_dipingere(stato: dict, nome: str, a: dict, chiesto, sistema: str):
+def da_dipingere(stato: dict, nome: str, a: dict, chiesto, sistema: str, ovunque: bool = False):
     """Il disegno chiesto a parole lo dipinge pc_disegna_testo: a matita, coi trascinamenti, un'AI ci ha messo dodici minuti e il foglio e' rimasto vuoto (24/12/2026).
     Ritorna che cosa dire a Jack, oppure (la seconda volta) gli argomenti con cui dipingerlo subito. "" = vai avanti."""
-    cosa = disegno_chiesto(chiesto) if str(sistema or "win").lower().startswith("win") else ""
-    nel_paint = nome == "pc_apri" and _PAINT.search(str(a.get("cosa") or "")) or nome in ("pc_trascina", "pc_clicca", "pc_clicca_elemento", "pc_premi_tasti") and _PAINT.search(str(stato.get("finestra_vista") or ""))
+    cosa = disegno_chiesto(chiesto, ovunque) if ovunque or dove_disegnare.windows(sistema) else ""
+    qui = lambda t: _PAINT.search(str(t or "")) or ovunque and dove_disegnare.da_disegno(t)   # noqa: E731
+    nel_paint = nome == "pc_apri" and qui(a.get("cosa")) or nome in ("pc_trascina", "pc_clicca", "pc_clicca_elemento", "pc_premi_tasti") and qui(stato.get("finestra_vista"))
     if not cosa or not nel_paint:
         return ""
     if stato.get("disegni_fatti"):
@@ -591,7 +596,8 @@ def da_dipingere(stato: dict, nome: str, a: dict, chiesto, sistema: str):
     titolo = re.sub(r"[\\/:*?\"<>|]", "", cosa)[:60]
     if volte > 1 and not a.get("serie"):   # gliel'ho gia' detto: lo dipingo e basta
         return {"descrizione": cosa, "titolo": titolo, "formato": "orizzontale", "spiegazione": str(a.get("spiegazione") or "")}
-    return (f"NON FATTO: «{cosa}» lo dipinge Jack da solo: apre lui Paint, prende un foglio nuovo e lo riempie, senza matita ne' trascinamenti. Chiama ADESSO pc_disegna_testo con "
+    dove = (dove_disegnare.nominato(chiesto) if ovunque else "") or ("Paint" if dove_disegnare.windows(sistema) else "il programma da disegno")
+    return (f"NON FATTO: «{cosa}» lo dipinge Jack da solo: apre lui {dove}, prende un foglio nuovo e lo riempie, senza matita ne' trascinamenti. Chiama ADESSO pc_disegna_testo con "
             f"{{\"descrizione\": \"<che cosa si vede, in inglese, coi particolari, i colori e la luce>\", \"titolo\": \"{titolo}\", \"formato\": \"orizzontale\"}}.")
 
 
