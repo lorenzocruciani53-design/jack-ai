@@ -13,6 +13,7 @@ import re
 from . import attachments, media
 
 TESTO = 12_000        # lettere di un documento messe davanti all'AI: una decina di pagine
+A_VOCE = 2_500        # le AI rapide della voce reggono poche istruzioni
 PESO = 6_000_000      # byte: quelli che fa Jack pesano molto meno
 ATTESA = 4.0          # secondi per riprenderlo dall'archivio
 _CHE = {"xlsx": "il foglio Excel", "docx": "il documento Word", "pptx": "la presentazione", "pdf": "il PDF", "txt": "il file di testo"}
@@ -51,14 +52,14 @@ def _leggi(indirizzo: str, username: str) -> str:
     return re.sub(r"\n[^\S\n]*(?:\n[^\S\n]*){1,50}", "\n", testo)   # senza righe vuote: chi accorcia le istruzioni le taglia paragrafo per paragrafo
 
 
-async def nota(history, chiesto, username: str) -> str:
+async def nota(history, chiesto, username: str, quanto: int = TESTO) -> str:
     """Da aggiungere alle istruzioni: il contenuto vero del documento. "" = non serve, o non si riesce a rileggerlo."""
     indirizzi = ultimi(history)
     subito = bool(indirizzi) and indirizzi[-1] != ""
     indirizzi = [u for u in indirizzi if u]
     if not indirizzi or not riguarda(chiesto, subito):
         return ""
-    pezzi, resta = [], TESTO
+    pezzi, resta = [], quanto
     for u in reversed(indirizzi):   # l'ultimo e' quello di cui si parla: prima lui
         try:
             testo = await asyncio.wait_for(asyncio.to_thread(_leggi, u, username), ATTESA)

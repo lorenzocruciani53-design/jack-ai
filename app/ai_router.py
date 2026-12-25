@@ -3294,7 +3294,8 @@ async def chat_completion(
                                + (" e' acceso" if len(pc_utente) == 1 else " sono accesi")
                                + " ma alla schermata di accesso di Windows. Se l'utente vuole usarlo (o entrarci), chiama "
                                "pc_accedi: lui scrive il PIN in una casella sicura (tu non lo vedi: non chiederlo mai).")
-    prompt_sistema += registro_azioni + gia_provato + await documento_di_prima.nota(history, chiesto, username)
+    dal_documento = await documento_di_prima.nota(history, chiesto, username, documento_di_prima.A_VOCE if vocale else documento_di_prima.TESTO)
+    prompt_sistema += registro_azioni + gia_provato + dal_documento
     if contestato and not vocale:
         # «Non l'hai mandato», «dici bugie» in qualsiasi chat (prima solo in Jack Code col PC acceso): il modello
         # grande, l'ordine di credergli e il registro di cosa ha fatto davvero.
@@ -3412,7 +3413,7 @@ async def chat_completion(
         # a voce si perdevano: «non l'hai fatto!» trovava Jack senza prove, e «cosa sai fare?» inventato).
         prompt_sistema = (voce_veloce.ISTRUZIONI_STRUMENTI + voce_veloce.adesso(promemoria.fuso_da_preferenze(prefs))
                           + prompt_memoria[:2500] + situazione_per_jack() + _conoscenza_a_voce(chiesto, history)
-                          + registro_azioni + (_CREDIGLI_SEMPRE if contestato else "")
+                          + registro_azioni + dal_documento + (_CREDIGLI_SEMPRE if contestato else "")
                           + PROMPT_VOCALE)
     if _IN_LAVORO.get() or _MANO.get() or vocale or not conv_id_corrente:
         # elimina_chat vuole il pulsante di conferma: c'e' solo nella chat scritta.

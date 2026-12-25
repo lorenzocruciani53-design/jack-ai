@@ -34,7 +34,7 @@ piani.ammette = lambda _u, _c: True
 piani._senza_limiti = lambda _u: True
 
 
-def parla(testo, risposte, storia=()):
+def parla(testo, risposte, storia=(), vocale=False):
     """-> (la risposta di Jack, le istruzioni che ha letto l'AI a ogni giro)"""
     coda, lette = list(risposte), []
 
@@ -47,7 +47,7 @@ def parla(testo, risposte, storia=()):
             {"id": f"t{len(lette)}{i}", "type": "function", "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}} for i, (n, a) in enumerate(r)]}}]}
     vero, R._chiama_con_riserve = R._chiama_con_riserve, modello
     try:
-        esito = asyncio.run(R.chat_completion(list(storia), testo, username="mario", conv_id_corrente="c1"))
+        esito = asyncio.run(R.chat_completion(list(storia), testo, username="mario", conv_id_corrente="c1", vocale=vocale))
     finally:
         R._chiama_con_riserve = vero
     return esito["reply"], lette
@@ -65,6 +65,8 @@ r2, lette = parla("Sì, procedi.", ["Tre spese."], STORIA)
 ver("Vivaio Pontino" in lette[0].split("QUELLO CHE C'E' SCRITTO")[-1] and "QUELLO CHE C'E' SCRITTO NEL DOCUMENTO" in lette[0], "anche con un «sì» e basta")
 r2, lette = parla("che tempo fa domani a Latina?", ["Domani sereno."], STORIA)
 ver(all("QUELLO CHE C'E' SCRITTO NEL DOCUMENTO" not in x for x in lette), "se parla d'altro non c'entra")
+_, lette = parla("sì, riassumi i numeri", ["Tre spese."], STORIA, vocale=True)
+ver(lette and "Vivaio Pontino | 132.75" in lette[0], "anche a voce", lette[:1] and lette[0][-900:])
 for detto in proposte:
     ver(P.riguarda(detto), f"la proposta «{detto}» riguarda il documento")
 for detto, si in (("togli la seconda riga", True), ("fammelo in pdf", True), ("traducilo in inglese", True), ("rendila più formale", True), ("mandala a Marta", True), ("quanto fa il totale?", True), ("ok", True), ("make it shorter", True),
