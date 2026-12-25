@@ -30,7 +30,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import a_vista, avvisi, campi_data, cornice, file_pc, finestra_file, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, pc_pagina, posto, programmi, ricordo, riscontro, sistema, stampa, tastiera, turno_schermo
+from . import a_vista, avvisi, campi_data, cornice, file_pc, finestra_file, foto, gesti_delicati, icone, insieme, mano, menu, parole_pc, pc_guardia, pc_pagina, posto, programmi, ricordo, riscontro, sistema, stampa, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -1091,6 +1091,13 @@ def clicca_elemento(a: dict) -> str:
         return str(gia) + _dopo(1.0)
     except ErroreSchermo as exc:
         from . import elementi
+        if a.get("nome") and isinstance(exc.__cause__, elementi.Errore) and not isinstance(exc.__cause__, (elementi.Spento, elementi.Tanti, elementi.Altrove)):
+            trovata, letti = icone.scopri(elementi._nome_pulito(a["nome"]))   # forse e' un pulsante fatto solo di un disegno: ci si passa sopra e si legge che cosa dice
+            if trovata:
+                a.update(numero=None)
+                return clicca_elemento(a)
+            if letti:
+                raise ErroreSchermo(str(exc) + icone.racconta(a["nome"], letti)) from exc.__cause__
         if not isinstance(exc.__cause__, (elementi.Spento, elementi.Tanti)) and (sua := _scelta_di(a)):
             return scrivi_testo({**{k: v for k, v in a.items() if k not in ("numero", "voce", "acceso", "doppio", "tasto", "invio")}, "nome": sua, "testo": elementi._nome_pulito(a["nome"])})
         if isinstance(exc.__cause__, (elementi.Spento, elementi.Tanti)) or not _riapri(a):   # grigia, o ce n'e' piu' d'una: il menu e' aperto
@@ -1304,7 +1311,10 @@ def leggi_elementi(a: dict) -> str:
                     "pc_scrivi_testo con «nome» = la scritta che ha accanto.\n" + scritte + nota)
         raise ErroreSchermo(str(exc) + nota) from exc
     except elementi.Errore as exc:
-        raise ErroreSchermo(str(exc) + nota) from exc
+        trovata, letti = icone.scopri(str(a["cerca"])) if str(a.get("cerca") or "").strip() and not isinstance(exc, elementi.Impegnato) else (False, [])
+        if trovata:
+            return elementi.leggi(str(a["cerca"]))[0] + nota
+        raise ErroreSchermo(str(exc) + icone.racconta(str(a.get("cerca") or ""), letti) + nota) from exc
 
 
 def _negli_appunti(testo: str) -> dict | None:
@@ -2422,6 +2432,7 @@ def esegui(azione: str, a: dict) -> dict:
             cornice.parole(a.get("parole"))
             mano.nuova_richiesta()
             menu.da_capo(insieme.chat_adesso() or "")
+            icone.da_capo(insieme.chat_adesso() or "")
             from . import dove_app
             dove_app.prepara()
             sistema.prepara(insieme.chat_adesso() or "")

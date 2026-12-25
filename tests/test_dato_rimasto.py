@@ -367,5 +367,34 @@ for lungo in ("non " * 2000 + "culla", "tre " * 2500 + "notti", "notti " * 1500,
     D._la_vuole("Culla in camera", lungo[:8000]), D._conta_detta("Notti", lungo[:8000])
 ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
+# ---- detto a voce, coi ripensamenti: «la camera diciamo la quattro, no, la quattro l'ho promessa, mettili nella sei» (25/12/2026: ha messo la 7, e una culla che non voleva nessuno)
+NUOVA = ("Cliccato «Nuova prenotazione».\n\nAdesso, finestra «Nuova prenotazione» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Nome [cursore qui]\n2. campo di testo: Telefono\n"
+         "3. menu a tendina: Camera (si sceglie tra: 1 - Singola, 2 - Doppia, 3 - Doppia con balcone, 4 - Tripla con balcone, 5 - Doppia, 6 - Tripla, 7 - Familiare)\n4. campo di testo: Arrivo (una data) (contiene «25/12/2026»)\n"
+         "5. campo di testo: Notti (contiene «1»)\n6. campo di testo: Persone (contiene «2»)\n7. casella: Colazione (non spuntata)\n8. casella: Culla in camera (non spuntata)\n9. campo di testo: Note\n10. pulsante: Salva\n11. pulsante: Annulla")
+VOCE = ("allora mettimi una prenotazione nuova a nome verdolini telefono 333 5550163 arrivano giovedì quattordici gennaio anzi no aspetta venerdì quindici sì venerdì e si fermano due notti sono in tre e la camera diciamo "
+        "la quattro no la quattro l'ho promessa mettili nella sei ah e vogliono la colazione ecco tutto")
+r = D.appena_aperta(locanda(VOCE, NUOVA), "pc_clicca_elemento", {"nome": "Nuova prenotazione"}, NUOVA, VOCE)
+ver("In «Camera» c'e' «niente», e l'utente ha detto «6 - Tripla»" in r and "«Colazione»" in r and "Culla" not in r and "due notti" in r and "In «Persone» c'e' ancora «2», e l'utente ha detto «in 3»" in r, "la camera col suo numero, la colazione si', la culla no", r)
+SETTE = NUOVA.replace("Camera (si sceglie tra: 1 - Singola, 2 - Doppia, 3 - Doppia con balcone, 4 - Tripla con balcone, 5 - Doppia, 6 - Tripla, 7 - Familiare)", "Camera (contiene «7 - Familiare») (si sceglie tra: 1 - Singola, 2 - Doppia, "
+                       "3 - Doppia con balcone, 4 - Tripla con balcone, 5 - Doppia, 6 - Tripla)").replace("Notti (contiene «1»)", "Notti (contiene «2»)").replace("Persone (contiene «2»)", "Persone (contiene «3»)").replace(
+    "Nome [cursore qui]", "Nome (contiene «Verdolini»)").replace("Telefono\n", "Telefono (contiene «333 5550163»)\n").replace("Arrivo (una data) (contiene «25/12/2026»)", "Arrivo (una data) (contiene «15/01/2027»)").replace("Colazione (non spuntata)", "Colazione (spuntata)")
+s = locanda(VOCE, SETTE, toccati={"nome", "telefono", "notti", "persone", "arrivo", "colazione"})
+s["scritti_pc"] = ["Verdolini", "333 5550163", "7 - Familiare", "15/01/2027", "2", "3"]
+r = D.fermo(s, "pc_clicca_elemento", {"numero": 10, "nome": "Salva"}, VOCE)
+ver(r.startswith(D.PRIMA) and "In «Camera» c'e' ancora «7 - Familiare», e l'utente ha detto «6 - Tripla»" in r and "Culla" not in r, "l'ha scelta l'AI, ma non e' quella che ha detto lui: «Salva» non parte", r)
+SEI = SETTE.replace("(contiene «7 - Familiare»)", "(contiene «6 - Tripla»)").replace("5 - Doppia, 6 - Tripla)", "5 - Doppia, 7 - Familiare)")
+s = locanda(VOCE, SEI, toccati={"nome", "telefono", "notti", "persone", "arrivo", "colazione"})
+s["scritti_pc"] = ["Verdolini", "333 5550163", "6 - Tripla", "15/01/2027", "2", "3"]
+ver(D.fermo(s, "pc_clicca_elemento", {"numero": 10, "nome": "Salva"}, VOCE) == "", "con la sei parte", D.fermo(s, "pc_clicca_elemento", {"numero": 10, "nome": "Salva"}, VOCE))
+VOCI = [f"{i} - {n}" for i, n in enumerate(("Singola", "Doppia", "Doppia con balcone", "Tripla con balcone", "Doppia", "Tripla", "Familiare"), 1)]
+for detto, giusta, quante in (("mettili nella camera 5", "5 - Doppia", 1), ("la camera numero due va bene", "2 - Doppia", 1), ("camera tre o camera quattro, vedi tu", "", 2), ("una camera per tre persone", "", 0), ("la camera costa 7 euro in meno", "", 0),
+                              ("una camera qualsiasi", "", 0), ("prenota per la famiglia", "", 0), ("room 4 please, the room with a view", "", 0), ("camera 9", "", 0), ("la camera la prendono alle 6", "", 0)):
+    g, tutte = D.numerata("Camera", VOCI, D._piano(detto))
+    ver(g == giusta and len(tutte) == quante, f"«{detto}»: {giusta or 'non si sa'}", (g, tutte))
+ver(D.numerata("Room", VOCI, "room 4 please")[0] == VOCI[3] and D.numerata("Camera", ["Singola", "Doppia", "Tripla"], "la camera due") == ("", []) and D.numerata("Camera", [], "") == ("", []), "in inglese; senza numeri nelle voci no")
+t0 = time.time()
+D.numerata("Camera", VOCI, "camera la due no " * 400), D.numerata("Camera", VOCI, "la " * 3000), D._la_cosa("in " * 2000, {})
+ver(time.time() - t0 < 1, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

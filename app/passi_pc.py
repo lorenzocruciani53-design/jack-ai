@@ -37,6 +37,7 @@ _RISCRIVE = {"cambia_testo", "cambia testo", "modifica_testo", "modifica testo",
 # «Scegli Sabaudia in Citta'» e' una tendina. «Scegli Azienda», «spunta la newsletter», senza altro, sono un clic su quella voce: prima passavano per campi
 # senza niente da scrivere, e la fila andava avanti senza farli e senza dirlo (24/12/2026: un cliente salvato come privato, e Jack diceva «fatti tutti»).
 _SCEGLIE = {"scegli", "seleziona", "spunta", "attiva", "marca", "segna", "select", "choose", "tick", "pick", "togli", "togli la spunta", "disattiva", "deseleziona", "untick", "uncheck"}
+_SI_CLICCA = re.compile(r"pulsant|botton|button|\blink\b|sched|\btab\b|casell|check|spunt|\bvoce\b|\briga\b|icon|\bmenu\b|scelta|radio|opzion|option|collegament|press|\btap\b")
 _TOGLIE = {"togli", "togli la spunta", "disattiva", "deseleziona", "untick", "uncheck"}
 # «leggi» in mezzo a una fila: dopo ogni gesto la finestra e' gia' riletta, e in fondo arriva com'e'. Prima una parola cosi' buttava via tutta la fila.
 _GIA_LO_FA = {"leggi", "guarda", "controlla", "verifica", "elenca", "elementi", "rileggi", "read", "look", "check", "verify", "see", "list", "screenshot", "foto", "pc_elementi", "pc_leggi_schermo",
@@ -100,10 +101,17 @@ def _che_fa(passo: dict) -> tuple[str, dict]:
     fai = str(passo.get("fai") or passo.get("azione") or "").strip().lower()
     if fai in _RISCRIVE and passo.get("testo") not in (None, ""):
         return "scrivi", passo if passo.get("al_posto_di") else {**passo, "sostituisci": True}
-    if fai not in _SCEGLIE:
-        return _ALTRI_NOMI.get(fai, fai), passo
     testo, nome = str(passo.get("testo") or "").strip(), str(passo.get("nome") or "").strip()
     detto = pc_pagina.si_o_no(testo)
+    if fai not in _SCEGLIE:
+        gesto = _ALTRI_NOMI.get(fai, fai)
+        if not fai or gesto in _GESTI or gesto in _GIA_LO_FA or not (nome or passo.get("numero")):
+            return gesto, passo
+        # Al posto del gesto ha messo che cos'e': «menu a tendina», «campo di testo», «pulsante». Si capisce lo stesso; prima si buttava via tutta la fila, e l'AI ripartiva a tentoni (25/12/2026).
+        if testo and detto is None:
+            return "scrivi", passo
+        if not testo:
+            return ("clicca", passo) if _SI_CLICCA.search(fai) else (gesto, passo)
     acceso = fai not in _TOGLIE and detto is not False
     if testo and (nome or passo.get("numero")) and detto is None:
         return "scrivi", passo

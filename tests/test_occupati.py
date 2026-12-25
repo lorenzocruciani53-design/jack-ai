@@ -67,7 +67,7 @@ elenchi_grandi.tutti = lambda U, auto, h, *a, **k: (CHIESTE.append(f"cerca dentr
 elenchi_grandi.trova = lambda h: []
 menu._voci_windows = lambda *a: []
 if os.name != "nt":   # le stesse prove anche su Linux e Mac: li' i menu di Windows non si chiedono
-    menu.voci = lambda *a, **k: menu._voci_windows()
+    menu.voci, menu.os = (lambda *a, **k: menu._voci_windows()), N(name="nt")
 VOCI = [voce("Stampa elenco", "Button", (0, 0, 90, 20), su=True), voce("File", "MenuItem", (0, 30, 40, 50))]
 elementi._interroga = lambda **k: {"finestra": "Gestionale", "hwnd": GESTIONALE, "elementi": [dict(v) for v in VOCI], "antica": True, "tick": 0, "app": "gest.exe"}
 FERMO = [True]

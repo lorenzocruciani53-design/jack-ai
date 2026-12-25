@@ -368,6 +368,73 @@ def _riga(testo) -> str:
     return testo[:1].upper() + testo[1:] if testo else ""
 
 
+_VOCE_NUMERATA = re.compile(r"\d{1,2}[.)]\s+\S|[-•*]\s+\*\*")
+_UN_FILE = re.compile(r"(?i)[\w()\[\]&+'’., -]{1,80}?\.(?:docx?|xlsx?|xlsm|csv|pdf|pptx?|odt|ods|txt|rtf|jpe?g|png|zip|html?)\b")
+
+
+def _i_pezzi(testo: str) -> list[str]:
+    """I pezzi di una risposta: i paragrafi, e ogni voce numerata coi suoi sottopunti. Un elenco semplice sta col titolo che ha sopra."""
+    pezzi, vuota = [], True
+    for riga in testo.split("\n"):
+        if not riga.strip():
+            vuota = True
+            continue
+        nuovo = _VOCE_NUMERATA.match(riga) or vuota and not riga[:1].isspace() and not (re.match(r"[-•*]\s", riga) and pezzi and not pezzi[-1].rstrip().endswith((".", "!")))
+        if nuovo or not pezzi:
+            pezzi.append(riga.rstrip())
+        else:
+            pezzi[-1] += ("\n\n" if vuota else "\n") + riga.rstrip()
+        vuota = False
+    return pezzi
+
+
+def _parole_di(testo: str) -> set[str]:
+    return set(re.findall(r"\d[\d/.:,]*\d|\d+|[^\W\d_]{4,}", testo.lower()))
+
+
+def _file_di(testo: str) -> set[str]:
+    return {re.split(r"[«»\"“”*]", m[0])[-1].strip().split("/")[-1].lower() for m in _UN_FILE.finditer(testo)}
+
+
+def di_questa(stato: dict, testo: str) -> str:
+    """Alla fine di ogni tappa l'AI ricomincia da capo: «Operazione completata. Ho: 1. rinominato i sei file… 2. creato il foglio…». L'utente leggeva tre volte le stesse cose, e la terza era sbagliata
+    (25/12/2026: la lettera era per Sonia, e l'ultima riga diceva per Ines). Qui restano solo i pezzi che parlano di questa tappa; se non ne resta nessuno, resta tutto."""
+    t = stato.get("tappe") or {}
+    prima = "\n".join(f"{x['fai']}\n{x['riga']}" for x in (t.get("tutte") or [])[:t.get("ora", 0)] if x["stato"] == FATTA)
+    pezzi = _i_pezzi(testo) if prima else []
+    if len(pezzi) < 2:
+        return testo
+    gia, file_di_prima = _parole_di(prima), _file_di(prima)
+    toccati = " ".join(f"{a} {e}" for _n, a, e in stato.get("fatti_pc") or []).lower()
+    lavoro = controllo_finale.da_fare(t["tutte"][t["ora"]]["fai"])
+
+    def ripetuto(p: str) -> bool:
+        parole, suoi = _parole_di(p), _file_di(p)
+        if suoi and any(f in toccati for f in suoi - file_di_prima):
+            return False
+        if lavoro and suoi and suoi <= file_di_prima and not any(f in toccati for f in suoi):
+            return True   # racconta un file fatto in un'altra tappa, e in questa nessuno l'ha toccato
+        return len(parole) >= 5 and len(parole & gia) >= len(parole) * 0.8 and not (suoi and any(f in toccati for f in suoi))
+
+    restano = [p for p in pezzi if not ripetuto(p)]
+    # un titolo («Operazione completata. Ho:») rimasto senza le sue voci non dice piu' niente
+    restano = [p for k, p in enumerate(restano) if not (p.rstrip().endswith(":") and "\n" not in p and (k + 1 == len(restano) or not _VOCE_NUMERATA.match(restano[k + 1])))]
+    if len(restano) == len(pezzi) or not restano or not any(len(_parole_di(p)) > 2 for p in restano):
+        return testo
+    voci = [k for k, p in enumerate(restano) if re.match(r"\d{1,2}[.)]\s", p)]
+    if len(voci) == 1:   # di due voci ne resta una: non e' piu' un elenco
+        k = voci[0]
+        sola = re.sub(r"^\d{1,2}[.)]\s+", "", restano[k]).replace("**", "")
+        restano[k] = "\n".join(r.strip() if i == 0 else re.sub(r"^\s{2,}", "", r) for i, r in enumerate(sola.split("\n")))
+        restano[k] = restano[k][:1].upper() + restano[k][1:]
+        if k and restano[k - 1].rstrip().endswith(":") and "\n" not in restano[k - 1]:
+            del restano[k - 1]
+    else:
+        for n, k in enumerate(voci, 1):
+            restano[k] = re.sub(r"^\d{1,2}", str(n), restano[k])
+    return "\n\n".join(restano)
+
+
 _SMENTITA = re.compile(r"\n\nAttenzione: (?![^\n]*\bControlla che\b)")   # l'ha aggiunta fine_lavoro.la_verita: non e' fatto. «Controlla che sia giusto» e' solo un dubbio
 
 
@@ -375,7 +442,7 @@ def chiudi(stato: dict, risposta, da_finire: bool = False) -> None:
     """La tappa di adesso e' finita. da_finire: si e' fermato prima di lei, e «continua» la riprende. «risposta»: la riga dell'AI, gia' passata dai controlli."""
     t = stato["tappe"]
     questa = t["tutte"][t["ora"]]
-    questa["riga"] = _riga(risposta) or questa["fai"]
+    questa["riga"] = _riga(di_questa(stato, str(risposta or ""))) or questa["fai"]
     questa["stato"] = NO if da_finire or _SMENTITA.search(str(risposta or "")) or controllo_finale.da_fare(questa["fai"]) and controllo_finale.ammette(questa["riga"]) else FATTA
     if da_finire:
         questa["da_finire"] = True

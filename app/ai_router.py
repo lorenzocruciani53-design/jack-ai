@@ -71,6 +71,7 @@ from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import ha_risposto  # che cosa hanno risposto davvero la pagina o il programma al pulsante finale
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
+from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
 from . import dentro_i_documenti  # «dai nomi non si capisce di chi sono»: la risposta sta scritta dentro ai file
 from . import che_colonna  # «Mezza pensione | 55 € | 63 €»: qual e' quella di alta stagione
 from . import quello_giusto  # «la bici 12»: mai la riga di un'altra, ne' un «Si'» a una finestra che parla di un'altra
@@ -5231,6 +5232,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return permessi_code.motivo_blocco(modo, "normale")
     if azione == "foglio" and (no := per_codice.sbagliati(stato, a, estranei.intera(stato))):   # il numero che sta per scrivere non e' la somma di quei documenti (25/12/2026)
         return no
+    if azione in ("foglio", "scrivi") and (no := di_chi_e.nel_file(stato, a, estranei.intera(stato))):   # il telefono di uno sulla riga di un altro
+        return no
     stampa = azione == "stampa"   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
     if modo != "ignora" or stampa:
         delicata = azione == "cestina" or bool(a.get("sostituisci"))
@@ -7478,6 +7481,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return risposta(pronti_fogli.E_IL_SUO + await _esegui_sistema(stato, pronti_fogli.NOME, suo))
         if documenti.SINONIMI.get(che, che) == "excel" and documenti.solo_i_nomi(argomenti) and estranei.mai_chiesto(stato, lambda sue: "" if non_chiesto.foglio_vuoto(sue) else "si"):
             return risposta("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
+        if no := di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)):
+            return risposta(no)
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),

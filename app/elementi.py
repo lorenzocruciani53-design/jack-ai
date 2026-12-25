@@ -13,7 +13,7 @@ import re
 import threading
 import time
 
-from . import a_vista, avvisi, campi_data, elenchi_grandi, finestra_file, insieme, occupati, parole_pc, pc_pagina, quale_riga, tabelle
+from . import a_vista, avvisi, campi_data, elenchi_grandi, finestra_file, icone, insieme, occupati, parole_pc, pc_pagina, quale_riga, tabelle
 from .strato import mac
 
 MASSIMO = 120
@@ -451,7 +451,7 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
         try:
             dati = {"hwnd": finestra or posto._davanti(), **mac.interroga(limite, nascosti, **({"finestra": finestra} if finestra else {}))}
             dati = {**dati, "elementi": _etichette(dati["elementi"])}
-            return dati if finestra or nascosti else a_vista.aggiungi(dati)
+            return dati if finestra or nascosti else icone.nomina(a_vista.aggiungi(dati))
         except mac.ErroreMac as e:
             raise Errore(str(e)) from e
     from . import mano
@@ -582,7 +582,7 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
     dati = {"finestra": radice.CurrentName or "", "elementi": tabelle.componi(_etichette(_senza_doppioni(elementi)), _colonne_vere(colonne)), "hwnd": finestra,
             "tick": tick, "app": dove_app._exe(finestra)}
     if not davanti or nascosti:
-        return dati
+        return dati if nascosti else icone.nomina(dati, dietro=True)
     di_file = finestra_file.guarda(finestra)   # «Apri», «Salva con nome»: qual e' il campo del nome
     if not di_file:
         _con_le_scelte(dati["elementi"])
@@ -591,7 +591,7 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
         for e in dati["elementi"]:
             if e["t"] in ("Edit", "ComboBox") and e.get("z") and tabelle._dentro(di_file["z"], e["z"], 6) and e["z"][3] - e["z"][1] < 80:
                 e["nome_file"], di_file["detto"] = di_file["campo"], e["n"]
-    return a_vista.aggiungi(_al_modo_vecchio(dati))
+    return icone.nomina(a_vista.aggiungi(_al_modo_vecchio(dati)))
 
 
 def _nella_barra(z: tuple, barra: tuple) -> bool:
@@ -1066,6 +1066,8 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     if in_alto and not filtro:
         righe.append("Menu in alto: " + ", ".join(in_alto) + ". Una voce si sceglie con pc_clicca_elemento, solo «nome» («" + in_alto[min(1, len(in_alto) - 1)]
                      + " > …»); per trovare un comando, pc_elementi con «cerca».")
+    if not filtro.strip() and (mute := icone.spiega(dati, insieme.chat_adesso() or "")):
+        righe.append(mute)
     if dati.get("caricando"):
         righe.append("(sta ancora caricando: se manca qualcosa, rileggi tra poco con pc_elementi)")
     avviso = _avviso_davanti(scelti)

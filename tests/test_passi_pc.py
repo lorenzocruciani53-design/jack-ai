@@ -257,5 +257,19 @@ for fai_ in ("cambia_testo", "modifica", "sostituisci", "replace"):
 for detta_, con_, vale_ in (("modifica_testo", {"cerca": "a", "testo": "b"}, "cambia_testo"), ("modifica", {"testo": "b"}, "scrivi"), ("cambia_testo", {}, "cambia_testo"), ("aggiorna_file", {"cerca": "a"}, "cambia_testo"), ("sposta", {}, "sposta")):
     ver(_R._azione_dei_file(detta_, con_) == vale_, f"nei file «{detta_}» vuol dire «{vale_}»", _R._azione_dei_file(detta_, con_))
 
+# Al posto del gesto ha scritto che cos'e' («menu a tendina», «pulsante»): si capisce lo stesso. Prima si buttava via tutta la fila (25/12/2026, con un'AI vera)
+from app import passi_pc as _P  # noqa: E402
+
+for passo_, vale_ in (({"fai": "menu a tendina", "nome": "Camera", "testo": "6 - Tripla"}, ("pc_scrivi_testo", {"nome": "Camera", "testo": "6 - Tripla"})), ({"fai": "campo di testo", "nome": "Nome", "testo": "Verdolini"}, ("pc_scrivi_testo", {"nome": "Nome"})),
+                      ({"fai": "pulsante", "nome": "Salva"}, ("pc_clicca_elemento", {"nome": "Salva"})), ({"fai": "casella", "nome": "Colazione", "testo": "sì"}, ("pc_clicca_elemento", {"nome": "Colazione", "acceso": True})),
+                      ({"fai": "checkbox", "nome": "Culla", "testo": "no"}, ("pc_clicca_elemento", {"nome": "Culla", "acceso": False})), ({"fai": "tendina", "numero": 3, "testo": "Doppia"}, ("pc_scrivi_testo", {"numero": 3, "testo": "Doppia"}))):
+    nome_, con_ = _P.chiamata(passo_, "schermo", None)
+    ver(nome_ == vale_[0] and all(con_.get(k) == v for k, v in vale_[1].items()), f"«{passo_['fai']}» si capisce", (nome_, con_))
+for passo_ in ({"fai": "vola", "nome": "Salva"}, {"fai": "menu a tendina"}, {"fai": ""}, {"nome": "Salva"}, {"fai": "campo di testo", "nome": "Nome"}):
+    try:
+        ver(False, f"{passo_}: che cosa fare non si sa", _P.chiamata(passo_, "schermo", None))
+    except ValueError as exc:
+        ver("non capisco" in str(exc) or "manca" in str(exc).lower(), f"{passo_}: che cosa fare non si sa, e si dice", exc)
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

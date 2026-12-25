@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import elenco_visto, fine_lavoro, pc_pagina, quando_detto
+from . import elenco_visto, fine_lavoro, pc_pagina, quando_detto, quanto_in_tutto
 
 PRIMA = "NON PREMUTO: prima controlla."   # ragionamento.Quaderno: la seconda volta lo stesso gesto e' quello giusto
 _PREME = ("pc_browser_clicca", "pc_clicca_elemento")
@@ -139,11 +139,24 @@ def _all_ora_giusta(nome: str, detto: str) -> bool:
     return not ora or not parti or any(da <= int(ora[1]) < a for da, a in parti)
 
 
+_DOVE_STA = re.compile(r"(?i)\s+(?:in|nel|nell[oae']|sul|sull[oae']|on|at|im|am|en|dans|sur|no|na|em)\b")
+
+
+def _la_cosa(nome: str, elenco: dict) -> str:
+    """Di che cosa parla davvero una casella: «Culla in camera» parla della culla, e «la camera, mettili nella sei» non la chiede (25/12/2026: una culla che nessuno voleva). Le parole che sono il
+    nome di un altro campo della stessa finestra non contano."""
+    capo = _DOVE_STA.split(nome, maxsplit=1)[0]
+    capo = capo if any(p not in _GENERICHE for p in re.findall(r"[a-z]{4,}", _piano(capo))) else nome
+    altri = {_piano(v[1]) for v in elenco.values() if v[0] in _CAMPI}
+    suo = " ".join(p for p in capo.split() if _piano(p) not in altri)
+    return suo if re.search(r"[a-z]{4,}", _piano(suo)) else capo
+
+
 def _da_spuntare(elenco: dict, toccati: set, detto: str) -> list[str]:
     """Le caselle e le scelte di cui ha parlato e che non sono spuntate. In un gruppo se ne sceglie una sola: se quella presa va bene, le altre non mancano."""
     fuori = []
     for n, v in elenco.items():
-        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _la_vuole(v[1], detto) or not _all_ora_giusta(v[1], detto):
+        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _la_vuole(_la_cosa(v[1], elenco) if v[0] == "casella" else v[1], detto) or not _all_ora_giusta(v[1], detto):
             continue
         gruppo = []
         for passo in (-1, 1) if v[0] == "scelta" else ():
@@ -214,6 +227,9 @@ def _conta_detta(nome: str, detto: str) -> tuple[int | None, str]:
     return None, ""
 
 
+_QUANTE_PERSONE = re.compile(r"(?i)^\W*(?:n\.?|numero|number of)?\s*(?:di\s+)?(?:persone|ospiti|coperti|partecipanti|posti|people|guests|persons|personen|g[äa]ste|personnes|personas|pessoas|h[óo]spedes)\W*$")
+
+
 def _conta_rimasta(elenco: dict, toccati: set, detto: str) -> list[str]:
     """I campi con un numero che non e' quello detto da lui, e che nessuno ha toccato."""
     fuori = []
@@ -221,6 +237,8 @@ def _conta_rimasta(elenco: dict, toccati: set, detto: str) -> list[str]:
         if tipo not in _CAMPI or not re.fullmatch(r"\d{1,3}", dentro.strip()) or _piano(nome) in toccati or _DI_SERVIZIO.search(nome):
             continue
         quanti, parole = _conta_detta(nome, detto)
+        if not parole and _QUANTE_PERSONE.match(nome) and (n := quanto_in_tutto.quantita(detto).get("persona")):   # «sono in tre»
+            quanti, parole = n, f"in {n}"
         if parole and quanti != int(dentro):
             fuori.append(f"In «{nome[:40]}» c'e' ancora «{dentro.strip()}», e l'utente ha detto «{parole[:40]}».")
     return fuori
@@ -270,6 +288,26 @@ def resta(stato: dict, risposta: str, chiesto) -> str:
             f"uno «scrivi» per ogni campo e «{bottone[:40]}» in fondo.")
 
 
+_COL_NUMERO = re.compile(r"\s*(\d{1,3})(?!\d|[.,:/]\d)\b")
+_CI_RIPENSA = re.compile(r"\b(?:no|anzi|aspetta|meglio|invece|scusa|pardon|wait|actually|rather|sorry|nein|doch|lieber|non|plutot|mejor|perdona|melhor|alias)\b")
+
+
+def numerata(nome: str, voci: list[str], detto: str) -> tuple[str, list[str]]:
+    """Le voci di un menu cominciano col loro numero («6 - Tripla»), e lui l'ha detto a voce: «la camera diciamo la quattro, no, la quattro l'ho promessa, mettili nella sei». (quella giusta, tutte
+    quelle nominate). Ha messo la 7, che non aveva detto nessuno (25/12/2026). «detto»: senza le date, gia' piano."""
+    quali = {int(m[1]): v for v in voci if (m := _COL_NUMERO.match(v))}
+    if len(quali) < 3 or len(quali) != len(voci) or not _ne_ha_parlato(nome, detto):
+        return "", []
+    sua = "|".join(re.escape(p[:-1] if len(p) > 4 else p) + r"[a-z]{0,2}" for p in re.findall(r"[a-z]{4,}", _piano(nome)) if p not in _GENERICHE)
+    dette = [(m.start(), n) for m in re.finditer(
+        rf"(?<![\w.,:/-])(?:(?:{sua})(?:\s+(?:numero|number|nummer|n\.|nr\.?|la|the|die))?|la|alla|nella|dalla|sulla|quella|numero|number|nummer|the|die)\s+({_NUMERO})(?!\w|[.,:/-]\d|\s*(?:euro|€|%|person\w*|notti|giorni|ospiti))", detto)
+        if (n := int(m[1]) if m[1].isdigit() else _LETTERE[m[1]]) in quali]
+    tutte = list(dict.fromkeys(quali[n] for _k, n in dette))
+    if len(tutte) == 1:
+        return tutte[0], tutte
+    return (quali[dette[-1][1]] if len(tutte) > 1 and _CI_RIPENSA.search(detto[dette[0][0]:dette[-1][0]]) else ""), tutte
+
+
 def _menu_rimasti(stato: dict, nome: str, a: dict, elenco: dict, chiesto: str, detto: str, toccati: set, gia: tuple, nomi: set) -> tuple[list, list]:
     """(i menu rimasti su un'altra voce: nome, voce di adesso, quella detta; i dati detti che non si trovano). Un menu ha sempre gia' dentro una voce: il modulo parte lo stesso, con quella."""
     parole, cifre = gia
@@ -278,6 +316,12 @@ def _menu_rimasti(stato: dict, nome: str, a: dict, elenco: dict, chiesto: str, d
     voci, suoi = elenco_visto.scelte(stato, nome, a), {_piano(x) for x in stato.get("scritti_pc") or []}
     rimasti, mancano = [], []
     for tipo, chi_e, dentro in elenco.values():
+        altre = voci.get(pc_pagina.piano(chi_e)) or [] if tipo == "menu a tendina" else []
+        giusta, dette = numerata(chi_e, [*altre, *([dentro] if dentro and dentro not in altre else [])], senza_date) if altre else ("", [])
+        if dette:   # l'ha detta lui, col numero: vale anche se quella di adesso l'ha scelta l'AI
+            if dentro != giusta and dentro not in ([] if giusta else dette) and (dentro or toccati or giusta):
+                rimasti.append((chi_e, dentro or "niente", giusta or dette[-1]))
+            continue
         if tipo != "menu a tendina" or not dentro or _DI_SERVIZIO.search(chi_e) or _DELLA_PAGINA.search(chi_e) or _piano(dentro) in suoi or _ha_detto(dentro, senza_date):
             continue
         if altra := next((v for v in voci.get(pc_pagina.piano(chi_e)) or [] if _ha_detto(v, senza_date) and (not _scritto(v, parole, cifre) or _ne_ha_parlato(chi_e, detto))), ""):

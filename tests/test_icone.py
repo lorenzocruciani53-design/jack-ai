@@ -1,0 +1,271 @@
+"""I pulsanti fatti solo di un disegno (app/icone.py): ci si passa sopra col mouse, si legge il suggerimento, e da li' in poi hanno un nome. Schermo, mouse e suggerimenti sono finti."""
+import os
+import pathlib
+import random
+import sys
+import tempfile
+import time
+from types import SimpleNamespace as N
+
+RADICE = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RADICE))
+for nome in list(os.environ):
+    if "SUPABASE" in nome or nome.endswith(("_KEY", "_TOKEN")):
+        os.environ[nome] = ""
+os.environ.update(SECRET_KEY="prova", DATI_LOCALI="", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp())
+from PIL import Image, ImageDraw  # noqa: E402
+
+from app import a_vista, elementi, foto, icone, insieme, mano, menu, pc_guardia, pc_schermo as S, pc_testo, posto, riscontro  # noqa: E402
+
+ok = True
+
+
+def ver(c, n, extra=""):
+    global ok
+    print("OK  " if c else "FAIL", n, "" if c else f"  -> {str(extra)[:900]}")
+    ok &= bool(c)
+
+
+def errore(che, *a, **k):
+    try:
+        return "", che(*a, **k)
+    except Exception as exc:  # noqa: BLE001
+        return str(exc), None
+
+
+# ------------------------------------------------------------------ un programma finto: la barra fatta di icone, una tabella sotto
+FINESTRA = (100, 50, 1000, 650)
+NOMI = ["Nuovo cliente (Ins)", "Modifica cliente", "Elimina cliente\nToglie il cliente scelto", "Stampa scheda", "Esporta in Excel...", "Agenda", "Impostazioni", "Guida (F1)"]
+POS, CLIC, MOSSE, MODO = [(0, 0)], [], [], ["finestrella"]
+
+
+def disegno(d, i, x, y, l=20, colore=None):
+    """Otto disegni diversi, come quelli di una barra vera."""
+    c = colore or [(20, 90, 200), (40, 140, 60), (200, 40, 40), (90, 90, 90), (20, 130, 60), (200, 120, 10), (110, 60, 160), (0, 120, 160)][i % 8]
+    if i % 8 == 0:
+        d.rectangle((x + 8, y + 2, x + 12, y + 18), fill=c), d.rectangle((x + 2, y + 8, x + 18, y + 12), fill=c)
+    elif i % 8 == 1:
+        d.line((x + 3, y + 17, x + 17, y + 3), fill=c, width=4)
+    elif i % 8 == 2:
+        d.line((x + 3, y + 3, x + 17, y + 17), fill=c, width=3), d.line((x + 3, y + 17, x + 17, y + 3), fill=c, width=3)
+    elif i % 8 == 3:
+        d.rectangle((x + 2, y + 7, x + 18, y + 15), fill=c), d.rectangle((x + 5, y + 2, x + 15, y + 6), outline=c)
+    elif i % 8 == 4:
+        d.rectangle((x + 2, y + 2, x + 18, y + 18), outline=c, width=2), d.line((x + 2, y + 10, x + 18, y + 10), fill=c, width=2), d.line((x + 10, y + 2, x + 10, y + 18), fill=c, width=2)
+    elif i % 8 == 5:
+        d.rectangle((x + 2, y + 4, x + 18, y + 18), outline=c, width=2), d.rectangle((x + 2, y + 4, x + 18, y + 8), fill=c)
+    elif i % 8 == 6:
+        d.ellipse((x + 2, y + 2, x + 18, y + 18), outline=c, width=5)
+    else:
+        d.ellipse((x + 2, y + 2, x + 18, y + 18), fill=c), d.rectangle((x + 9, y + 5, x + 11, y + 14), fill=(255, 255, 255))
+
+
+def posto_di(i, sposta=0):
+    x = FINESTRA[0] + 14 + i * 34 + sposta
+    return (x, FINESTRA[1] + 44, x + 28, FINESTRA[1] + 72)
+
+
+SPOSTA, SENZA, SOPRA = [0], [], []
+
+
+def schermo():
+    img = Image.new("RGB", (1200, 760), (60, 90, 120))
+    d = ImageDraw.Draw(img)
+    d.rectangle(FINESTRA, fill=(240, 240, 240))
+    d.rectangle((FINESTRA[0], FINESTRA[1], FINESTRA[2], FINESTRA[1] + 30), fill=(255, 255, 255))
+    for i in range(8):
+        z = posto_di(i, SPOSTA[0])
+        if z[0] <= POS[0][0] <= z[2] and z[1] <= POS[0][1] <= z[3]:
+            d.rectangle(z, fill=(205, 228, 247), outline=(120, 170, 220))
+            if MODO[0] == "disegnato" and i not in SENZA:
+                d.rectangle((POS[0][0] + 8, POS[0][1] + 22, POS[0][0] + 170, POS[0][1] + 42), fill=(255, 255, 225), outline=(0, 0, 0))
+                SOPRA[:] = [i]
+            if MODO[0] == "in fondo" and i not in SENZA:
+                d.rectangle((FINESTRA[0] + 6, FINESTRA[3] - 20, FINESTRA[0] + 180, FINESTRA[3] - 8), fill=(30, 30, 30))
+                SOPRA[:] = [i]
+        disegno(d, i, z[0] + 4, z[1] + 4)
+    return img
+
+
+def prendi(x, y, w, h):
+    return schermo().crop((x, y, x + w, y + h))
+
+
+def finestrelle():
+    fisse = {77: ("Orologio", 1100, 700, 1180, 740)}
+    if MODO[0] != "finestrella":
+        return fisse
+    for i in range(8):
+        z = posto_di(i, SPOSTA[0])
+        if z[0] <= POS[0][0] <= z[2] and z[1] <= POS[0][1] <= z[3] and i not in SENZA:
+            return {**fisse, 500: ("tooltips_class32", POS[0][0] + 6, POS[0][1] + 20, POS[0][0] + 146, POS[0][1] + 40)}
+    return fisse
+
+
+def dice(h, _classe, _zona):
+    return next((NOMI[i] for i in range(8) if posto_di(i, SPOSTA[0])[0] <= POS[0][0] <= posto_di(i, SPOSTA[0])[2]), "") if h == 500 else "12:40"
+
+
+def vai(x, y, _durata):
+    POS[0] = (x, y)
+    MOSSE.append((x, y))
+    return True
+
+
+foto.prendi, icone._finestrelle, icone._dice, mano.vai = prendi, finestrelle, dice, vai
+icone._scritto = lambda img: NOMI[SOPRA[0]] if SOPRA else ""
+mano.toccato, mano.mio, mano._cursore = (lambda: False), (lambda *a, **k: None), (lambda: POS[0])
+
+
+def da_capo():
+    """Un programma mai visto: niente icone gia' guardate, mouse lontano."""
+    icone._NOTE.clear(), icone._MUTI.clear(), CLIC.clear(), MOSSE.clear(), SOPRA.clear()
+    POS[0] = (0, 0)
+    riscontro.visto(finestra())
+
+
+elementi._fermato = lambda: False
+posto._zona, posto._davanti = (lambda h: FINESTRA), (lambda: 100)
+icone.PRIMA_VOLTA, icone.DOPO = 0.9, 0.6
+
+
+def voce(nome, tipo, z, **altro):
+    return {"n": nome, "t": tipo, "x": (z[0] + z[2]) // 2, "y": (z[1] + z[3]) // 2, "z": z, "p": False, "v": "", "c": False, "s": "", **altro}
+
+
+DICE = [True]
+
+
+def finestra(dietro=False):
+    voci = [voce("Cerca", "Edit", (700, 90, 900, 112)), voce("Rossi Anna", "DataItem", (110, 200, 900, 220)), voce("", "Button", (980, 52, 998, 70), cornice="chiudi")]
+    if DICE[0]:
+        voci += [voce("", "Button", posto_di(i, SPOSTA[0])) for i in range(8)]
+    return icone.nomina({"finestra": "Clienti", "hwnd": 100, "elementi": voci, "tick": 0, "app": "gestione.exe"}, dietro)
+
+
+elementi._interroga = lambda **k: finestra()
+menu._voci_windows = lambda *a: []
+menu.voci = lambda *a, **k: []
+a_vista.aggiungi = lambda dati: dati
+pc_testo.righe = lambda img, ingrandisci=2.0: []
+
+# ------------------------------------------------------------------ quali sono, e i loro nomi
+dati = finestra()
+ver(len(icone.senza_nome(dati)) == 8, "le otto icone si', la x della finestra no", len(icone.senza_nome(dati)))
+for testo, atteso in (("Salva (Ctrl+S)\nSalva il documento", ("Salva", "Ctrl+S, Salva il documento")), ("Elimina cliente", ("Elimina cliente", "")), ("Esporta in Excel...", ("Esporta in Excel", "")),
+                      ("", ("", "")), (None, ("", "")), ("12", ("", "")), ("Nuovo [Ins]:", ("Nuovo", "Ins"))):
+    ver(icone.pulito(testo) == atteso, f"nome pulito di {str(testo)[:30]!r}", icone.pulito(testo))
+for nome, voluto, si in (("Salva", "salva", True), ("Nuovo cliente", "cliente", True), ("Save", "Salva", True), ("Nuovo cliente", "Nuovo fornitore", False), ("", "Salva", False), ("Salva", "", False), ("Stampa scheda", "Stampa", True),
+                         ("Risalvataggio", "salva", False)):
+    ver(icone.e_quella(nome, voluto) is si, f"«{nome}» per chi cerca «{voluto}»: {'si' if si else 'no'}")
+forme = [icone.impronta(schermo().crop(posto_di(i))) for i in range(8)]
+ver(all(icone._uguali(a, b) == (i == j) for i, a in enumerate(forme) for j, b in enumerate(forme)), "otto disegni diversi si distinguono", [(i, j) for i, a in enumerate(forme) for j, b in enumerate(forme) if icone._uguali(a, b) != (i == j)])
+
+# ------------------------------------------------------------------ l'elenco lo dice, e il clic per nome ci arriva
+testo, _ = elementi.leggi()
+ver("Ci sono 8 pulsanti fatti solo di un disegno" in testo and "pc_clicca_elemento" in testo, "nell'elenco c'e' scritto che ci sono icone senza nome", testo)
+ver("solo di un disegno" not in elementi.leggi()[0], "una volta per richiesta")
+icone.da_capo(insieme.chat_adesso() or "")
+ver("solo di un disegno" in elementi.leggi()[0], "a una richiesta nuova si ridice")
+
+S._pg = lambda failsafe=True: N(click=lambda x, y, **k: CLIC.append((x, y)), press=lambda *a: None)
+S._dopo, S._si_lascia_usare, S._scritta = (lambda p: ""), (lambda h: None), (lambda *a, **k: None)
+posto.pronto, posto.scoperto, posto._sotto = (lambda *a, **k: None), (lambda *a, **k: None), (lambda x, y: 100)
+S._su_uno_schermo = lambda x, y: True
+S._coperto_da_una_tendina = lambda e, x, y: False
+pc_guardia.clicca = pc_guardia.premi = lambda *a, **k: None
+riscontro.prima, riscontro.posa = (lambda *a, **k: None), (lambda *a, **k: None)
+centro = lambda i: ((posto_di(i, SPOSTA[0])[0] + posto_di(i, SPOSTA[0])[2]) // 2, (posto_di(i, SPOSTA[0])[1] + posto_di(i, SPOSTA[0])[3]) // 2)  # noqa: E731
+riscontro.visto(finestra())
+t0 = time.time()
+no, si = errore(S.clicca_elemento, {"nome": "Stampa scheda"})
+ver(not no and CLIC == [centro(3)] and len(MOSSE) <= 6, "«Stampa scheda» non era in elenco: ci passa sopra, la trova e la clicca, senza guardare le altre", (no, CLIC, MOSSE))
+print(f"     {time.time() - t0:.1f} secondi")
+CLIC.clear(), MOSSE.clear()
+no, si = errore(S.clicca_elemento, {"nome": "Stampa scheda"})
+ver(not no and CLIC == [centro(3)] and len(MOSSE) == 1, "la seconda volta ci va dritto", (no, CLIC, MOSSE))
+CLIC.clear(), MOSSE.clear()
+no, si = errore(S.clicca_elemento, {"nome": "Nuovo fornitore"})
+ver(not CLIC and all(f"«{icone.pulito(n)[0]}»" in no for n in NOMI) and "se no «Nuovo fornitore» qui non c'e'" in no, "quello che non c'e' non si clicca: dice che cosa ha letto su tutte", (no, CLIC))
+n = len(MOSSE)
+MOSSE.clear()
+no, si = errore(S.clicca_elemento, {"nome": "Nuovo fornitore"})
+ver(not MOSSE and "Nuovo cliente" in no and 4 <= n <= 8, "e richiesto un'altra volta non rifa' il giro", (n, MOSSE))
+testo, _ = elementi.leggi()
+ver("pulsante: Nuovo cliente [= Ins]" in testo and "pulsante: Elimina cliente [= Toglie il cliente scelto]" in testo and "solo di un disegno" not in testo, "da adesso sono in elenco col loro nome", testo)
+ver("pulsante: Guida" in elementi.leggi("guida")[0], "e si trovano anche cercandole")
+
+# ------------------------------------------------------------------ la barra si sposta, la finestra sta dietro, un'altra icona uguale
+SPOSTA[0] = 90
+ver({e["n"] for e in finestra()["elementi"]} >= {"Nuovo cliente", "Agenda", "Guida"}, "spostate piu' in la' si riconoscono dal disegno", [e["n"] for e in finestra()["elementi"]])
+SPOSTA[0] = 0
+ver({e["n"] for e in finestra(dietro=True)["elementi"]} >= {"Nuovo cliente", "Agenda"}, "con la finestra dietro, dal posto")
+prima = FINESTRA
+FINESTRA = (100, 50, 1100, 700)
+ver("Agenda" not in {e["n"] for e in finestra(dietro=True)["elementi"]} and "Agenda" in {e["n"] for e in finestra()["elementi"]}, "dietro e di un'altra misura: non si indovina; davanti si'")
+FINESTRA = prima
+
+# ------------------------------------------------------------------ gli altri due modi di dirlo, e i programmi che non dicono niente
+for modo, nome in (("disegnato", "il suggerimento disegnato dentro alla finestra"), ("in fondo", "la spiegazione nella riga in fondo")):
+    MODO[0] = modo
+    da_capo()
+    no, si = errore(S.clicca_elemento, {"nome": "Modifica cliente"})
+    ver(not no and CLIC == [centro(1)], nome, (no, CLIC, MOSSE))
+MODO[0] = "finestrella"
+da_capo()
+SENZA[:] = range(8)
+t0 = time.time()
+no, si = errore(S.clicca_elemento, {"nome": "Agenda"})
+ver(not CLIC and len(MOSSE) == icone.MUTE and "Ho passato il mouse" not in no and time.time() - t0 < 6, "un programma senza suggerimenti: dopo quattro smette", (no, MOSSE))
+MOSSE.clear()
+errore(S.clicca_elemento, {"nome": "Agenda"})
+ver(not MOSSE, "e per un po' non ci riprova", MOSSE)
+SENZA[:] = (1, 2, 5)
+da_capo()
+no, si = errore(S.clicca_elemento, {"nome": "Impostazioni"})
+ver(not no and CLIC == [centro(6)], "qualcuna muta in mezzo alle altre: va avanti", (no, MOSSE))
+SENZA.clear()
+
+# --- le icone che il programma disegna da solo: non le dice, si vedono
+DICE[0] = False
+da_capo()
+viste = icone.disegnate(schermo().crop(FINESTRA))
+ver(len(viste) == 8 and all(any(abs(v[0] + FINESTRA[0] - posto_di(i)[0] - 4) <= 6 for v in viste) for i in range(8)), "le otto icone si trovano nell'immagine", viste)
+no, si = errore(S.clicca_elemento, {"nome": "Esporta in Excel"})
+ver(not no and len(CLIC) == 1 and max(abs(a - b) for a, b in zip(CLIC[0], centro(4))) <= 4, "e si cliccano per nome", (no, CLIC, MOSSE))
+ver("pulsante: Esporta in Excel" in elementi.leggi()[0], "da adesso sono in elenco anche loro", elementi.leggi()[0])
+DICE[0] = True
+
+# --- foto, testo, righe di una tabella: non sono icone
+random.seed(4)
+img = Image.new("RGB", (900, 600), (255, 255, 255))
+d = ImageDraw.Draw(img)
+for _ in range(400):
+    x, y = random.randrange(100, 800), random.randrange(60, 560)
+    d.ellipse((x, y, x + 60, y + 60), fill=tuple(random.randrange(256) for _ in range(3)))
+ver(len(icone.disegnate(img)) <= 3, "una foto non e' una barra di icone", icone.disegnate(img))
+ver(icone.disegnate(Image.new("RGB", (900, 600), (240, 240, 240))) == [], "una finestra vuota")
+img = Image.new("RGB", (900, 600), (255, 255, 255))
+d = ImageDraw.Draw(img)
+disegno(d, 0, 20, 20), disegno(d, 1, 700, 300)
+ver(icone.disegnate(img) == [], "due disegni sparsi", icone.disegnate(img))
+img = Image.new("RGB", (1920, 1080), (245, 245, 245))
+d = ImageDraw.Draw(img)
+for i in range(30):
+    disegno(d, i, 12 + i * 32, 40), disegno(d, i, 14, 100 + i * 32)
+t0 = time.process_time()
+viste = icone.disegnate(img)
+ver(len(viste) == icone.MASSIMO and time.process_time() - t0 < 1.5, "uno schermo intero pieno di icone: veloce", (len(viste), time.process_time() - t0))
+viste = icone.disegnate(img, coperte=[(0, 30, 1920, 70)])
+ver(viste and all(v[1] >= 90 for v in viste), "quelle che hanno gia' un nome non si contano", viste[:4])
+
+# --- l'utente prende il mouse: ci si ferma, e nessun clic
+da_capo()
+mano.vai = lambda x, y, d: False
+trovata, letti = icone.scopri("Agenda", finestra())
+ver(not trovata and not letti and not CLIC, "se il mouse lo prende l'utente il giro finisce li'")
+mano.vai = vai
+riscontro.visto(None)
+ver(icone.scopri("Agenda", {}) == (False, []) and icone.nomina({"finestra": "", "elementi": []})["elementi"] == [], "senza niente davanti non succede niente")
+print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
+sys.exit(0 if ok else 1)

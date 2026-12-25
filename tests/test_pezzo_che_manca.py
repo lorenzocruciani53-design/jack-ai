@@ -23,7 +23,7 @@ def ver(ok, nome, extra=""):
     print("OK  " if ok else "FAIL", nome, "" if ok else f"-> {str(extra)[:1500]}")
 
 
-BASE = pathlib.Path(tempfile.mkdtemp())
+BASE = pathlib.Path(tempfile.mkdtemp()).resolve()
 CASA = BASE / "Marta"
 SC, DOC = CASA / "Desktop", CASA / "Documenti"
 for x in (SC, DOC / "Discorso", CASA / "Download"):

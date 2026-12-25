@@ -159,6 +159,20 @@ chk("la tabella ha solo i nomi, i dati stanno sotto: valgono i dati", celle(dati
 from app import non_chiesto   # noqa: E402
 chk("un foglio vuoto, se lo vuole vuoto", non_chiesto.foglio_vuoto("Fammi un foglio Excel vuoto con le colonne data e ore") and non_chiesto.foglio_vuoto("a blank timesheet") and non_chiesto.foglio_vuoto("le colonne nome e firma, lo compilo io") and not non_chiesto.foglio_vuoto("fammi un foglio coi telefoni"))
 
+# una sezione per ogni casella: «Nome» Sonia, «Telefono» 333…, «Nome» Ines, «Telefono»… (25/12/2026: sei curriculum in una colonna sola)
+def _sezioni(*coppie):
+    return [{"titolo": a, "testo": b} for a, b in coppie]
+GIRI = _sezioni(("Nome", "Sonia Ferri"), ("Telefono", "333 5550147"), ("Lavoro", "banco"), ("Nome", "Ines Caruso"), ("Telefono", "333 5550162"), ("Lavoro", "banco"), ("Nome", "Ugo Bellini"), ("Telefono", "333 5550155"), ("Lavoro", "forno"))
+chk("i titoli che ricominciano sono le colonne", T.dalle_parti(GIRI)[0]["righe"] == [["Nome", "Telefono", "Lavoro"], ["Sonia Ferri", "333 5550147", "banco"], ["Ines Caruso", "333 5550162", "banco"], ["Ugo Bellini", "333 5550155", "forno"]], T.dalle_parti(GIRI))
+chk("se a uno manca il telefono la casella resta vuota", T.dalle_parti(GIRI[:4] + GIRI[5:])[0]["righe"][2] == ["Ines Caruso", "", "banco"], T.dalle_parti(GIRI[:4] + GIRI[5:]))
+chk("una sezione per persona: il titolo e' il suo nome", T.dalle_parti(_sezioni(("Sonia Ferri", "Telefono: 333 5550147\nLavoro: banco"), ("Ines Caruso", "Telefono: 333 5550162\nLavoro: banco")))[0]["righe"] ==
+    [["Nome", "Telefono", "Lavoro"], ["Sonia Ferri", "333 5550147", "banco"], ["Ines Caruso", "333 5550162", "banco"]])
+chk("una sezione per negozio, con le virgole dei centesimi", T.dalle_parti(_sezioni(("Vivaio", "Data: 14/12/2026\nImporto: 132,75"), ("Ferramenta", "Data: 15/12/2026\nImporto: 20,00")))[0]["righe"] ==
+    [["Voce", "Data", "Importo"], ["Vivaio", "14/12/2026", "132,75"], ["Ferramenta", "15/12/2026", "20,00"]])
+chk("se il titolo c'e' gia' fra i dati non si ripete", T.dalle_parti(_sezioni(("Sonia", "Nome: Sonia\nLavoro: banco"), ("Ines", "Nome: Ines\nLavoro: forno")))[0]["righe"] == [["Nome", "Lavoro"], ["Sonia", "banco"], ["Ines", "forno"]])
+detto, dati = chiama({"formato": "excel", "titolo": "Candidati", "sezioni": GIRI})
+chk("e il foglio esce con le sue colonne", celle(dati)[:2] == [["Nome", "Telefono", "Lavoro"], ["Sonia Ferri", "333 5550147", "banco"]] and len(celle(dati)) == 4, celle(dati))
+
 # ------------------------------------------------------------------ niente si rompe, qualunque cosa arrivi
 for strano in (None, "", 0, 7, True, [], [[]], [None], [1, 2], {}, {"a": None}, [{}], [{"righe": None}], [{"righe": [None, [], ["a"]]}], {"righe": {"a": [1], "b": 2}}, "a" * 50_000, ",\n" * 3000, "|" * 4000, {"x": {"y": [{"z": [1]}]}}):
     try:

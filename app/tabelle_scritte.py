@@ -172,9 +172,42 @@ def _schede(testo: str) -> dict:
     return {k.strip(): v.strip().strip("*") for k, v in trovate} if len(trovate) > 1 and len(trovate) >= len(voci) - 1 else {}
 
 
+_UNA_PERSONA = re.compile(r"[A-ZÀ-Þ][\w'’.-]*(?:\s[A-ZÀ-Þ][\w'’.-]*){1,3}")
+
+
+def _a_giri(pezzi: list[dict]) -> list[dict]:
+    """Una sezione per ogni casella: «Nome» Sonia, «Telefono» 333…, e poi «Nome» Ines, «Telefono»… I titoli che ricominciano sono le colonne, ogni giro e' una riga. [] = non e' cosi'.
+    Sei curriculum erano finiti in un foglio con una colonna sola (25/12/2026)."""
+    nomi, testi = [p["titolo"].strip().rstrip(":") for p in pezzi], [p["testo"].strip() for p in pezzi]
+    if len(pezzi) < 4 or not all(nomi) or nomi.count(nomi[0]) < 2 or any("\n" in t or len(t) > 400 for t in testi):
+        return []
+    giri = []
+    for n, t in zip(nomi, testi):
+        if n == nomi[0]:
+            giri.append({})
+        if n in giri[-1]:
+            return []
+        giri[-1][n] = t
+    return giri if all(len(g) > 1 for g in giri) or len(giri) > 2 and sum(len(g) > 1 for g in giri) >= len(giri) - 1 else []
+
+
+def _col_titolo(pezzi: list[dict]) -> list[dict]:
+    """Una sezione per ogni persona o cosa: «Sonia Ferri», e sotto «Telefono: …», «Lavoro: …». Il titolo e' un dato anche lui, e va nella prima colonna: senza, non si sapeva di chi erano i telefoni."""
+    schede = [_schede(p["testo"]) for p in pezzi]
+    titoli = [p["titolo"].strip().rstrip(":") for p in pezzi]
+    if len(pezzi) < 2 or not all(schede) or not all(titoli) or len({t.lower() for t in titoli}) < len(titoli) or any(t.lower() in (v.lower() for v in s.values()) for t, s in zip(titoli, schede)):
+        return []
+    if len({re.sub(r"[\d\W]+", "", t).lower() for t in titoli}) == 1:   # «Ricevuta 1», «Ricevuta 2»: li ha solo contati
+        return []
+    colonna = "Nome" if all(_UNA_PERSONA.fullmatch(t) for t in titoli) else "Voce"
+    return [{colonna if colonna not in s else f"{colonna} ": t, **s} for t, s in zip(titoli, schede)] if len(set(schede[0]).intersection(*schede)) > 0 else []
+
+
 def dalle_parti(dato, titolo: str = "") -> list[dict]:
     """I fogli di un Excel il cui contenuto e' arrivato come parti di un testo: le tabelle che ci sono, o una scheda per riga, o una voce per riga."""
     pezzi = parti(dato)
+    if una := _a_giri(pezzi) or _col_titolo(pezzi):   # prima di cercare le tabelle scritte: in «Importo: 132,75» la virgola non divide due colonne
+        return [{"nome": titolo, "righe": righe(una)}]
     lette = [(p, dal_testo(p["testo"])) for p in pezzi]
     if any(r is None for _p, r in lette):
         return []   # una tabella con le virgole dei centesimi mescolate a quelle delle colonne: la rifa' chi sa che cosa c'e' dentro
