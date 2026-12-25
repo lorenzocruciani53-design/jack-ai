@@ -5308,8 +5308,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             esito, a = (letto, {**a, "azione": "leggi", "cerca": ""}) if letto.get("ok") else (esito, a)
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
+        seguito = f"\n({esito['seguito']})" if esito.get("seguito") else ""   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
         if esito.get("documenti"):
-            return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")})
+            return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")}) + seguito
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         if azione == "foglio":
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
@@ -5320,7 +5321,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
             dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
-            return uno + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]})
+            return uno + seguito + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]})
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
