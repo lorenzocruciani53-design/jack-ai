@@ -175,6 +175,11 @@ CASI = {
     "scrivi all'ospedale: vorrei una copia della mia cartella clinica": "Cartella clinica",
     "disdetta della pay tv intestata a mio marito": "Disdire l'abbonamento a una TV",
     "scrivi un testamento: lascio la casa a mia nipote": "Testamento",
+    "scrivi all'assicurazione: l'offerta per l'incidente è troppo bassa": "Offerta dell'assicurazione",
+    "scrivi all'hotel: abbiamo perso il volo e annullato la prenotazione, chiedo il rimborso": "Disdire l'albergo",
+    "scrivi al fornitore: annullo l'ordine e rivoglio l'acconto": "Caparra o acconto",
+    "scrivi al mio cliente: la fattura di ottobre non è pagata": "Un cliente o un conoscente",
+    "scrivi all'elettricista: dopo una settimana la luce non funziona": "Lavori in casa",
     "scrivi al notaio per cui lavoro le mie dimissioni": "Dimissioni",
     "scrivi alla signora per cui faccio la badante che lascio il lavoro": "Dimissioni",
     "scrivi una delega a mio fratello per l'assemblea di condominio": "Assemblea di condominio",
@@ -206,6 +211,7 @@ for f, non_questa in {
     "scrivi alla banca: non mi è arrivato lo stipendio sul conto": "Stipendio", "scrivi all'avvocato: il mio capo non mi paga lo stipendio": "Stipendio", "scrivi al sindacato: l'azienda non mi paga lo stipendio": "Stipendio",
     "scrivi al corriere: ho sbagliato l'indirizzo di consegna, si può cambiare?": "Pacco", "scrivi al veterinario: voglio la cartella clinica del cane": "Cartella clinica", "scrivi a mia sorella che il concerto è annullato e rivoglio i soldi del biglietto": "Concerto",
     "scrivi al cliente che il conto finale è più alto del preventivo": "Conto più alto", "scrivi a mio cugino: mi restituisci i soldi che ti ho prestato": "Prestito", "scrivi a chi ha affittato la mia casa vacanze: il vaso è rotto": "Casa in affitto",
+    "scrivi all'elettricista: vorrei un lavoro nel garage, la luce non funziona": "Lavori in casa", "scrivi al falegname: la porta è rotta, può passare dopo le feste?": "Lavori in casa", "scrivi al fabbro: vorrei una serratura nuova, questa è rotta": "Lavori in casa",
     "scrivi all'inquilino che la cauzione gliela restituisco venerdì": "Deposito", "scrivi all'agenzia viaggi: hanno annullato il viaggio, rivoglio i soldi": "Vacanza rovinata", "scrivi alla polizia locale per la multa, guidava mio figlio e ho venduto l'auto dopo": "Multa arrivata tardi",
 }.items():
     x = L.quale(f)
