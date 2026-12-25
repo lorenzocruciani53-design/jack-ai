@@ -457,7 +457,7 @@ _BASE_JS = r"""(() => {
     const t = tipo(a), b = preme(a);
     return { c: scrivibile(a), chiuso: a.tagName.includes("-") && !a.shadowRoot, p: a.type === "password", tipo: (a.type || "").toLowerCase(), t, n: nome(a, t), nomi: nomi(a), riquadro: a.tagName === "IFRAME",
              preme: b ? nomi(b) : [], lettera: !!b && [...a.form.elements].some((e) => e.tagName === "TEXTAREA" && siVede(e)),
-             v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), coda: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(-80), max: a.maxLength > 0 ? a.maxLength : 0,
+             v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), coda: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(-300), max: a.maxLength > 0 ? a.maxLength : 0,
              errore: a.validationMessage ? sbaglio(a) : "", dal: attr(a, "min"), al: attr(a, "max"),
              suggerisce: attr(a, "role") === "combobox" || !!attr(a, "aria-autocomplete") || !!attr(a, "aria-controls") || a.autocomplete === "off" || a.type === "search" };
   };
@@ -528,18 +528,26 @@ _CITAZIONE = (r"(?:^|\n)[ \t>]*(?:--+[ \t\u00a0]*(?:\n|$)|_{6,}|-{2,}[ \t]*(?:me
               r"(?:da|from|de|von):[ \t]*\S[^\n]{0,200}\n(?:[^\n]{0,300}\n){0,5}(?:oggetto|subject|objet|betreff|asunto|assunto):|"
               r"(?:il|on|am|le|el|em)[ \t](?=[^\n]{0,60}\d)[^\n]{6,140}(?:ha scritto|wrote|schrieb|a [ée]crit|escribi[óo]|escreveu)[^\n]{0,80}:)")
 _VUOTA_SOPRA, _C_E_UNA_CITAZIONE = re.compile(r"^[ \t\u200b\u00a0]*\n\s*\S"), re.compile("(?i)" + _CITAZIONE)
+_POSTA = re.compile(r"(?i)e?-?mail|\bpost[ae]\b|outlook|\bolk\b|thunderbird|betterbird|evolution|geary|messag|nachricht|mensaje|mensagem|\bcorpo\b|\bbody\b|rispost|rispond|\brepl(?:y|ies)\b|antwort|r[ée]pon[ds]")
 
 
-def sotto_c_e_la_firma(testo) -> bool:
-    """Quello che c'e' gia' in un'area di testo e' solo una firma, o il messaggio a cui si risponde: quello che si scrive va sopra."""
+def e_una_mail(*dove) -> bool:
+    """Il programma, la finestra, l'indirizzo della pagina o il nome del campo parlano di posta."""
+    return any(_POSTA.search(str(d or "")) for d in dove)
+
+
+def sotto_c_e_la_firma(testo, posta: bool = True) -> bool:
+    """Quello che c'e' gia' in un'area di testo e' solo una firma, o il messaggio a cui si risponde: quello che si scrive va sopra. Fuori dalla posta deve essere scritto chiaro («Inviato
+    da…», «ha scritto:»): anche un elenco puo' cominciare con una riga vuota."""
     t = re.sub(r"\r\n?|[\x0b\u2028\u2029]", "\n", str(testo or ""))[:4000]
-    if _VUOTA_SOPRA.match(t):
+    if posta and _VUOTA_SOPRA.match(t):
         resto = t.strip()
         return len(resto) <= 500 and resto.count("\n") <= 14 or bool(_C_E_UNA_CITAZIONE.search(t))
     m = _C_E_UNA_CITAZIONE.search(t[:300])
     return bool(m) and not t[:m.start()].strip()
 
 
+_VOCE_DI_ELENCO = re.compile(r"\s*(?:[-*•·–—>]|\d{1,3}[.)]|\[.?\])\s*\S")
 _SI_STACCA = re.compile(r"[^\W_]|[«\"“('‘¿¡]")
 _CONTINUA = re.compile(r"(?:e|ed|o|od|oppure|ma|con|per|che|perche'|perché|se|and|or|but|with|und|oder|mit|et|ou|mais|y|pero)\b")
 
@@ -549,8 +557,10 @@ def staccato(testo: str, c_e: str, righe: bool = False) -> str:
     vuole uno spazio. Niente se lo stacco c'e' gia', se il testo comincia da se' con un segno, o se e' il seguito di un numero, di un indirizzo, di un percorso."""
     if not testo or not c_e.strip() or c_e[-1:].isspace() or not _SI_STACCA.match(testo):
         return testo
-    ultima = c_e.split()[-1]
-    if righe and not (_CONTINUA.match(testo) and ultima[-1:] not in ".!?:;"):
+    ultima, riga = c_e.split()[-1], c_e.rsplit("\n", 1)[-1]
+    # «…comunico a tutti gli effetti di legge» + «la disdetta dal 31 gennaio.»: una frase lunga lasciata a meta' va avanti sulla stessa riga. «latte» + «uova» e' un elenco.
+    a_meta = _CONTINUA.match(testo) or testo[:1].islower() and len(riga) >= 60 and not _VOCE_DI_ELENCO.match(riga)
+    if righe and not (a_meta and ultima[-1:] not in ".!?:;"):
         return "\n" + testo
     if re.search(r"[/\\@=<>]", ultima) or not re.search(r"[^\W\d_][)\]»\"”'’]?$|[.!?;:,…]$", ultima) or testo[:1].isdigit() and not c_e.strip().count(" "):
         return testo

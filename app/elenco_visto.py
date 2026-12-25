@@ -284,14 +284,29 @@ def _in_piu(stato: dict, testo: str, campo: str, dentro: str) -> str:
     return ""
 
 
+_CAMBIA = re.compile(r"\b(?:cambi|sostitu|corregg|modific|riscriv|rimpiazz|al posto d|replac|chang|correct|rewrit|ersetz|korrig|uberschreib|remplac|corrig|reemplaz|reescrib|substitu)\w{0,10}"
+                     r"((?:[ \t'’\"«]{1,3}(?!(?:nel\w{0,3}|in|a|su|sul|sul[lt][aeo]|sui|al|ai|all[aeo]|agli|to|on|into|im|ins?|dans|en|com|con)\b)\w{1,20}){1,4})")
+
+
+def _da_cambiare(stato: dict, campo: str, dentro: str, testo: str) -> bool:
+    """«Cambia la descrizione in Filtro olio»: quella di prima va via (25/12/2026: ci finiva attaccata). Non «cambia il telefono, e nelle note scrivi…», ne' se ha detto «aggiungi»; e una
+    nota lunga non sparisce per due parole."""
+    chiesto, suoi = pc_pagina.piano(_chiesto(stato)), [p[:max(3, min(6, len(p) - 1))] for p in re.findall(r"[^\W\d_]{3,}", pc_pagina.piano(campo))]
+    if not suoi or len(dentro) > 3 * len(testo.strip()) or _AGGIUNTA.match(testo) or _VUOLE_AGGIUNGERE.search(chiesto) or pc_pagina.corto(campo) == stato.get("scritto_nel"):
+        return False
+    return any(p.startswith(tuple(suoi)) for m in _CAMBIA.finditer(chiesto) for p in re.findall(r"\w+", m[1]))
+
+
 def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
     """«cambia il numero di Anna: adesso e' 333 5550142»: nel campo c'era gia' quello vecchio, e con «scrivi» e' diventato «333 5550101333 5550142», salvato e detto fatto (24/12/2026).
     In un campo di una riga che ha gia' un valore, scrivere vuol dire metterci questo al suo posto."""
     testo = str(a.get("testo") or "")
-    if a.get("sostituisci") or a.get("file") or not testo.strip() or "\n" in testo or _AGGIUNTA.match(testo) or stato.get("scrittura_a_meta"):
+    if a.get("sostituisci") or a.get("file") or not testo.strip() or _AGGIUNTA.match(testo) or stato.get("scrittura_a_meta"):
         return False
     tipo, suo, dentro = _campo_scelto(stato, nome, elenco, a)
-    if tipo != "campo di testo" or not dentro.strip() or _SI_CONTINUA.search(suo):
+    if tipo in _CAMPI and dentro.strip() and _da_cambiare(stato, suo, dentro, testo):
+        return True
+    if "\n" in testo or tipo != "campo di testo" or not dentro.strip() or _SI_CONTINUA.search(suo):
         return False
     if _specie(dentro) and _specie(dentro) == _specie(testo):
         return True
@@ -303,7 +318,7 @@ def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
 def _resta(stato: dict, tipo: str, campo: str, dentro: str, testo: str) -> bool:
     """«clicca Note, testo: vuole la fattura», e nelle note c'e' gia' scritto altro: quello non si cancella, il testo nuovo gli va in coda (25/12/2026: un clic con un testo riscriveva
     tutto). Lo stesso se l'utente ha detto «aggiungi». Un numero o una mail nuovi invece vanno al posto di quelli vecchi."""
-    if _specie(dentro) and _specie(dentro) == _specie(testo):
+    if _specie(dentro) and _specie(dentro) == _specie(testo) or _da_cambiare(stato, campo, dentro, testo):
         return False
     return tipo == "area di testo" or bool(_SI_CONTINUA.search(campo) or _AGGIUNTA.match(testo) or _VUOLE_AGGIUNGERE.search(_chiesto(stato)))
 

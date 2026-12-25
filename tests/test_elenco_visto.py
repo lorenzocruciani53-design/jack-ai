@@ -349,6 +349,20 @@ UOVA = "Aggiungi uova alla lista che ho aperto nel blocco note"
 az, r = asyncio.run(al_pc("18", {"testo": "uova"}, LISTA, chiesto=UOVA, user_message=UOVA))
 ver(az == [("schermo_scrivi_testo", {"testo": "uova", "nome": "Editor di testo", "numero": 1})], "«aggiungi uova alla lista aperta»: al computer arriva in quale testo, e che si aggiunge", (az, r))
 
+# ---- «cambia la descrizione in Filtro olio»: quella di prima va via, anche se e' un campo dove di solito si aggiunge
+PRODOTTO = "Finestra «Magazzino»:\n1. campo di testo: Codice (contiene «FLT-2040»)\n2. area di testo: Descrizione (contiene «Filtro aria»)\n3. campo di testo: Note (contiene «Cliente dal 2019»)\n4. pulsante: Salva"
+LUNGA = PRODOTTO.replace("Cliente dal 2019", "Cliente dal 2019, preferisce essere chiamato la mattina presto e non il sabato")
+for chiesto, campo, testo, si, t in (
+        ("Cambia la descrizione del prodotto in Filtro olio", "Descrizione", "Filtro olio", True, PRODOTTO), ("Correggi le note di Anna: vuole la fattura", "Note", "Vuole la fattura", True, PRODOTTO),
+        ("Al posto della nota di prima metti: vuole la fattura", "Note", "Vuole la fattura", True, PRODOTTO), ("Replace the description with Oil filter", "Descrizione", "Oil filter", True, PRODOTTO),
+        ("Cambia il telefono di Anna e nelle note scrivi che vuole la fattura", "Note", "Vuole la fattura", False, PRODOTTO), ("Cambia il telefono, note: vuole la fattura", "Note", "Vuole la fattura", False, PRODOTTO),
+        ("Nelle note di Anna scrivi che vuole la fattura", "Note", "Vuole la fattura", False, PRODOTTO), ("Modifica le note di Anna aggiungendo che vuole la fattura", "Note", "Vuole la fattura", False, PRODOTTO),
+        ("Correggi le note di Anna: vuole la fattura", "Note", "Vuole la fattura", False, LUNGA)):
+    az, r = asyncio.run(al_pc("18", {"testo": testo, "nome": campo}, t, chiesto=chiesto, user_message=chiesto))
+    ver(len(az) == 1 and bool(az[0][1].get("sostituisci")) is si, f"«{chiesto[:52]}»: {'prende il posto di quello di prima' if si else 'quello di prima resta'}", (az, r))
+    nome_, a_ = V.intendi(sc(t, chiesto=chiesto, user_message=chiesto), "pc_clicca_elemento", {"nome": campo, "testo": testo})
+    ver(nome_ == "pc_scrivi_testo" and bool(a_.get("sostituisci")) is si, "e lo stesso se arriva come un clic con un testo", (nome_, a_))
+
 # ---- «aggiungi luca@… ai partecipanti»: quello che c'e' resta (25/12/2026: il campo pieno si svuotava)
 for chiesto, campo, dentro, testo, voluto in (
         ("Aggiungi luca@verdolini.test ai partecipanti della riunione", "Partecipanti", "anna@verdolini.test", "luca@verdolini.test", "anna@verdolini.test, luca@verdolini.test"),

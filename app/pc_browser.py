@@ -1973,8 +1973,8 @@ def _scrivi(m: dict, a: dict) -> dict:
             if not testo:
                 _tasto(m, "canc", sessione)
         elif e and prima:
-            riquadro, nome_suo = campo.get("t") == "area di testo", str(campo.get("n") or "")
-            if sopra := riquadro and pc_pagina.sotto_c_e_la_firma(prima):
+            riquadro, nome_suo, vista = campo.get("t") == "area di testo", str(campo.get("n") or ""), m.get("vista") or {}
+            if sopra := riquadro and pc_pagina.sotto_c_e_la_firma(prima, pc_pagina.e_una_mail(nome_suo, vista.get("url"), vista.get("titolo"))):
                 testo = testo if prima[:1] in "\r\n" else testo.rstrip() + "\n\n"
             else:
                 testo = pc_pagina.staccato(testo, str(campo.get("coda") or ""), riquadro and not parole_pc.MESSAGGIO.search(nome_suo))

@@ -1382,7 +1382,7 @@ def scrivi_testo(a: dict) -> str:
         sostituisci, a = True, {**a, "sostituisci": True}
     seguito, _INTERROTTO["adesso"] = _INTERROTTO["adesso"], False   # il resto di una scritta fermata a meta' va attaccato
     if testo and campo and not sostituisci and _pieno(campo) and (tastiera.vera(pg) or mac.altrove()) and not pc_guardia.in_un_terminale(davanti):
-        testo = _si_aggiunge(pg, campo, testo, seguito)
+        testo = _si_aggiunge(pg, campo, testo, seguito, pc_pagina.e_una_mail(campo.get("n"), *pc_guardia.finestra(davanti)))
     pc_guardia.scrivi(davanti, testo, a)
     gia_uguale = invio and testo.rstrip().endswith("=") and _calcolatrice(davanti)
     if gia_uguale:  # l'«=» ha gia' fatto il conto: con l'Invio lo rifa' sul risultato (347*28= e Invio dava 272.048)
@@ -1449,15 +1449,15 @@ def _pieno(campo: dict) -> bool:
     return campo["t"] in ("Edit", "Document") and not campo.get("img") and not campo.get("data") and bool(re.search(r"\w", str(campo.get("v") or "")))
 
 
-def _si_aggiunge(pg, campo: dict, testo: str, seguito: bool = False) -> str:
+def _si_aggiunge(pg, campo: dict, testo: str, seguito: bool = False, posta: bool = True) -> str:
     """In un campo che ha gia' qualcosa: porta il cursore in fondo (o in cima, se sotto c'e' solo la firma) e ritorna il testo staccato da quello che c'era."""
     from . import elementi
     c_e, (_x0, y0, _x1, y1) = elementi.testo_col_cursore(), campo.get("z") or (0, 0, 0, 0)
-    if c_e is not None and pc_pagina.sotto_c_e_la_firma(c_e):
+    if c_e is not None and pc_pagina.sotto_c_e_la_firma(c_e, posta):
         _in_fondo(pg, True)
         return testo if c_e[:1] == "\n" else testo.rstrip() + "\n\n"
     piu_righe = campo["t"] == "Document" or "\n" in (c_e or "").strip() or y1 - y0 > 45
-    nuovo = testo if seguito else pc_pagina.staccato(testo, c_e if c_e is not None else str(campo["v"]), piu_righe and not parole_pc.MESSAGGIO.search(str(campo.get("n") or "")))
+    nuovo = testo if seguito else pc_pagina.staccato(testo, c_e if c_e is not None else (str(campo["v"]).split() or [""])[-1], piu_righe and not parole_pc.MESSAGGIO.search(str(campo.get("n") or "")))
     if nuovo != testo or _in_mezzo_al_testo(campo):
         _in_fondo(pg)
     return nuovo

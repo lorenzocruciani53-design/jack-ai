@@ -556,12 +556,12 @@ for sul_mac, incima, voluti in ((False, False, ["ctrl+end", "end"]), (True, Fals
     ver(premuti == voluti, f"i tasti per andare {'in cima, sopra la firma,' if incima else 'in fondo'} {'sul Mac' if sul_mac else 'su Windows e Linux'}", premuti)
 
 
-def si_aggiunge(testo, c_e, tipo="Edit", alto=26, nome_="Note", seguito=False, detto=...):
+def si_aggiunge(testo, c_e, tipo="Edit", alto=26, nome_="Note", seguito=False, detto=..., posta=True):
     """-> (che cosa si batte davvero, i tasti premuti prima). «detto»: quello che il programma dice di avere scritto (None = non lo dice)."""
     premuti = []
     with finto(S.mac, SU_MAC=False), finto(mano, mio=lambda: None), finto(elementi, testo_col_cursore=lambda *_a: c_e if detto is ... else detto):
         return S._si_aggiunge(types.SimpleNamespace(hotkey=lambda *t: premuti.append("+".join(t)), press=premuti.append),
-                              {"t": tipo, "n": nome_, "v": " ".join(c_e.split()), "z": (170, 50, 470, 50 + alto)}, testo, seguito), premuti
+                              {"t": tipo, "n": nome_, "v": " ".join(c_e.split()), "z": (170, 50, 470, 50 + alto)}, testo, seguito, posta), premuti
 
 
 for nome_, dati, voluto in (
@@ -574,6 +574,8 @@ for nome_, dati, voluto in (
         ("un numero in piu' in un campo largo non tocca niente", ("5", "1"), ("5", [])),
         ("il resto di una scritta interrotta va attaccato", ("namaria", "An", "Edit", 26, "Nome", True), ("namaria", []))):
     ver(si_aggiunge(*dati) == voluto, nome_, si_aggiunge(*dati))
+ver(si_aggiunge("uova", "\npane\nlatte", "Document", 400, posta=False) == ("\nuova", ["ctrl+end", "end"]), "un elenco che comincia con una riga vuota non e' una mail con la firma: si va in fondo")
+ver(si_aggiunge("uova", "due litri di latte parzialmente scremato, pane di segale e altre cose", "Document", 400, detto=None)[0] == "\nuova", "senza sapere dove finisce la riga non si decide che la frase va avanti")
 ver(si_aggiunge("uova", "pane latte", "Document", 400, detto=None) == ("\nuova", ["ctrl+end", "end"]), "se il programma non dice come finisce il testo vale quello che si legge nell'elenco")
 ver(S._pieno({"t": "Edit", "v": "ciao"}) and not S._pieno({"t": "Edit", "v": "  /  /  "}) and not S._pieno({"t": "ComboBox", "v": "ciao"}) and not S._pieno({"t": "Edit", "v": "ciao", "data": 1}), "vale solo per i campi di testo che hanno gia' qualcosa")
 with finto(S.pc_guardia, finestra=lambda _q: ("windowsterminal.exe", "CASCADIA_HOSTING_WINDOW_CLASS", "PowerShell"), puntato=lambda *_a: [{"t": "Document", "n": "PowerShell", "p": False, "v": "PS C:\\> dir"}]):

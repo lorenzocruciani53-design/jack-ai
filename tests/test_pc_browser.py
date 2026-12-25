@@ -475,7 +475,18 @@ for nome, c_e in (("una nota", "Cliente dal 2019.\nPaga sempre a fine mese."), (
                   ("un elenco", "- pane\n- latte"), ("un elenco coi trattini", "--pane\n--latte"), ("un testo lungo", "\n" + "Capitolo primo. " * 200), ("«Dal 2019»", "Dal 2019 cliente"), ("niente", None), ("un numero", 12)):
     ver(not pc_pagina.sotto_c_e_la_firma(c_e), f"si aggiunge in fondo: {nome}", str(c_e)[:80])
 
+# Fuori dalla posta una riga vuota in cima non e' una firma: un elenco puo' cominciare cosi'
+for c_e, si in (("\nlatte\npane", False), ("\n\nSpesa di sabato\n--\nlatte", False), ("\n\nPiero Serra", False), ("\n\nInviato da iPhone", True), ("\n\nIl 24/12/2026 alle 10 Marta ha scritto:\n> vengo", True)):
+    ver(pc_pagina.sotto_c_e_la_firma(c_e, False) == si, f"fuori dalla posta «{c_e.strip()[:24]}»: {'si scrive sopra' if si else 'si aggiunge in fondo'}".replace("\n", " "))
+for dove, si in ((("Corpo del messaggio", ""), True), (("", "https://mail.example/compose"), True), (("outlook.exe", "rctrl_renwnd32", "Senza titolo"), True), (("notepad.exe", "Notepad", "spesa.txt - Blocco note"), False),
+                 (("Note", "https://gestionale.example/clienti/12", "Anna Verdolini"), False), ((None, None), False)):
+    ver(pc_pagina.e_una_mail(*dove) == si, f"{dove}: {'posta' if si else 'non e posta'}")
+
 # --- quello che si aggiunge non si attacca all'ultima parola
+MEZZA = "Gentile Direzione,\n\ncon la presente comunico a tutti gli effetti di legge e di contratto"
+for testo, c_e, voluto in (("la disdetta dal 31 gennaio.", MEZZA, " la disdetta dal 31 gennaio."), ("La disdetta parte dal 31 gennaio.", MEZZA + ".", "\nLa disdetta parte dal 31 gennaio."), ("pane", "- " + "due litri di latte parzialmente scremato, " * 2 + "quello fresco", "\npane"),
+                           ("Piero Serra", MEZZA, "\nPiero Serra")):
+    ver(pc_pagina.staccato(testo, c_e, True) == voluto, f"«…{c_e[-14:]}» + «{testo[:24]}»: {'la frase va avanti' if voluto[0] == ' ' else 'su una riga sua'}", pc_pagina.staccato(testo, c_e, True))
 for testo, c_e, righe, voluto in (("uova", "pane\nlatte", True, "\nuova"), ("uova", "pane\nlatte\n", True, "uova"), (" mondo", "ciao", True, " mondo"), ("Maria", "Anna", False, " Maria"), ("Serra", "Piero ", False, "Serra"),
                                   ("o il sabato", "chiamare la sera", True, " o il sabato"), ("O il sabato", "chiamare la sera.", True, "\nO il sabato"), (", detta Nina", "Anna", False, ", detta Nina"), ("4790", "TV-", False, "4790"),
                                   ("corsi", "https://x.example/", False, "corsi"), ("22", "0773 5550", False, "22"), ("Vuole la fattura", "Cliente dal 2019.", False, " Vuole la fattura"), ("ciao", "", True, "ciao"), ("ciao", "  \n", True, "ciao"),
