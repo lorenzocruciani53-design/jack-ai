@@ -176,6 +176,12 @@ ok(r.status_code == 400 and r.json()["error"] == "invalid_grant", "lo stesso cod
 ok(alexa.chi_e(g["access_token"]) == "ada" and alexa.stato("ada")["collegata"] and not alexa.stato("bruno")["collegata"], "il gettone porta ad Ada")
 ok(web.get("/api/connettori").json()["alexa"] == {"attiva": True, "collegata": True, "dal": alexa.stato("ada")["dal"]},
    "Impostazioni › Connettori sanno che Alexa e' collegata")
+# In prova (Amazon non l'ha ancora approvata): «Presto» per chi non e' invitato, che nell'app Alexa non la troverebbe.
+from app import connettori
+ok(not alexa.stato("bruno")["attiva"] and not connettori.attivo("alexa"), "skill in prova: agli altri Jack dice «Presto»")
+config.ALEXA_PUBBLICA = True
+ok(alexa.stato("bruno") == {"attiva": True, "collegata": False, "dal": ""} and connettori.attivo("alexa"), "skill approvata: i passi li vedono tutti")
+config.ALEXA_PUBBLICA = False
 r = web.post("/alexa/token", data={"grant_type": "refresh_token", "refresh_token": g["refresh_token"],
                                    "client_id": "jack-alexa", "client_secret": "segreto-alexa"})
 g2 = r.json()

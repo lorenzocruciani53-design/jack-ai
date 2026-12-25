@@ -126,6 +126,8 @@ DOCUSIGN_CLIENT_SECRET = os.environ.get("DOCUSIGN_CLIENT_SECRET", "")
 ALEXA_SKILL_ID = os.environ.get("ALEXA_SKILL_ID", "")
 ALEXA_CLIENT_ID = os.environ.get("ALEXA_CLIENT_ID", "jack-alexa")
 ALEXA_CLIENT_SECRET = os.environ.get("ALEXA_CLIENT_SECRET", "")
+# Finché Amazon non approva la skill la trova solo chi è invitato alla prova: agli altri Jack dice «Presto». «1» dopo l'approvazione.
+ALEXA_PUBBLICA = os.environ.get("ALEXA_PUBBLICA", "").strip().lower() in ("1", "si", "sì", "true", "on")
 # Accesso con Apple (developer.apple.com, serve l'Apple Developer Program): Services ID,
 # Team ID, Key ID e il testo della chiave .p8 (gli a capo si possono scrivere come \n).
 APPLE_CLIENT_ID = os.environ.get("APPLE_CLIENT_ID", "")

@@ -25,7 +25,7 @@ async def api_connettori(request: Request):
     try:
         stato_alexa = await asyncio.to_thread(alexa.stato, user)
     except Exception:
-        stato_alexa = {"attiva": alexa.attivo(), "collegata": False, "dal": ""}
+        stato_alexa = {"attiva": alexa.attivo() and config.ALEXA_PUBBLICA, "collegata": False, "dal": ""}
     return JSONResponse({"catalogo": connettori.catalogo(), "collegati": collegati,
                          "in_attesa": connettori.in_attesa(user), "esito": connettori.prendi_esito(user),
                          "alexa": stato_alexa},

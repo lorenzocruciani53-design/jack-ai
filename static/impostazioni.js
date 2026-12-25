@@ -1509,7 +1509,7 @@
       const riquadro = (s, g) => {
         const si = collegata(s);
         return h("button", {
-          type: "button", class: "conn-riquadro" + (s.attivo ? "" : " spento"),
+          type: "button", class: "conn-riquadro" + (s.attivo || si ? "" : " spento"),
           dataset: { cerca: [s.nome, s.descr, g.breve, g.titolo, ...(s.sa || [])].join(" ").toLowerCase() },
           "aria-label": `${s.nome}: ${s.descr}${si ? " (collegata)" : s.attivo ? "" : " (presto)"}`,
           onclick: () => apriScheda(s),

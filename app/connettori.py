@@ -333,7 +333,7 @@ def attivo(servizio: str) -> bool:
     if tipo == "microsoft":
         return bool(config.MICROSOFT_CLIENT_ID and config.MICROSOFT_CLIENT_SECRET)
     if tipo == "alexa":
-        return bool(config.ALEXA_SKILL_ID and config.ALEXA_CLIENT_SECRET)
+        return bool(config.ALEXA_SKILL_ID and config.ALEXA_CLIENT_SECRET and config.ALEXA_PUBBLICA)
     if tipo == "pc":  # niente da collegare: Jack la usa sul PC della persona
         return True
     if voce.get("chiavi"):
