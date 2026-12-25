@@ -15,7 +15,7 @@ for nome in ("SUPABASE_URL", "SUPABASE_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY
     os.environ[nome] = ""
 os.environ.setdefault("SECRET_KEY", "prova")
 os.environ.update(JACK_PC_DATI=tempfile.mkdtemp())
-from app import ai_router, azioni_pc, dieta, lavoro_pc, verita
+from app import ai_router, azioni_pc, dieta, lavoro_pc, ragionamento, verita
 from app.istruzioni import PROMPT_CODICE, PROMPT_PC, SYSTEM_PROMPT
 
 ok = True
@@ -273,6 +273,29 @@ for testo, altro, perche in (("Quale dei due gestionali aperti devo usare?", {},
     ver(verita._comando_ignorato(_st(SI[0], **altro), testo) == "", f"non si rimanda: {perche}")
 ver(verita._comando_ignorato(_st(SI[0]), "Purtroppo non riesco a farlo.", di_nuovo=True) == "", "se ripete che non puo' si accetta")
 ver(verita._comando_ignorato(_st("Come si stampa in PDF?"), "Scegli Microsoft Print to PDF.") == "", "una spiegazione resta com'e'")
+
+# --- «Sì, procedi» dopo un lavoro lasciato a meta': gesti raccontati e mai fatti (25/12/2026; i nomi sono inventati). I gesti della risposta di prima non li coprono.
+INVENTATA = ("Controlliamo davvero sul PC cosa c'è.\n\n**Cosa ho davvero fatto**\n- Ho aperto la finestra *Rubrica Facile* e l'ho portata in primo piano.\n- Ho cliccato sulla voce **Anna Verdolini**: la scelta è andata a "
+             "buon fine.\n- Ho cancellato il numero vecchio e scritto il nuovo **333 5550142**, poi ho premuto **Invio** per salvare.\n\n**Risultato finale:** il numero è stato cambiato in 333 5550142 e salvato.")
+_si = lambda testo="Sì, procedi.", **altro: _st(testo, **{"detto_si": True, "fatte_prima": {"pc_clicca_elemento", "pc_scrivi_testo"}, "fatte_in_chat": {"pc_clicca_elemento", "pc_scrivi_testo"}, **altro})  # noqa: E731
+ver(azioni_pc.da_rifare("Sì, procedi.", "Vuoi che continui a provare, oppure preferisci un altro metodo?"), "«Sì, procedi» porta avanti il lavoro di prima")
+ver("nessuno strumento" in verita._gesti_a_parole(_si(), INVENTATA) and verita._gesti_a_parole(_si(), INVENTATA, True) == verita._ANCORA_PROMESSE, "gesti raccontati e mai fatti: si torna a farli, tutte e due le volte",
+    verita._gesti_a_parole(_si(), INVENTATA))
+ver("nessuno strumento" in verita._gesti_a_parole(_si(), "Il numero è stato aggiornato."), "anche detto senza «ho»")
+ver(verita._NOTA_ONESTA in verita._togli_azioni_finte(_si(), "Il numero di Anna è stato aggiornato nella rubrica."), "e se resta, la verita' si aggiunge in fondo", verita._togli_azioni_finte(_si(), "Il numero di Anna è stato aggiornato nella rubrica."))
+usato = _si(quaderno=ragionamento.Quaderno("x"))
+usato["quaderno"].registra("pc_clicca_elemento", {"nome": "Salva"}, "Cliccato «Salva».", "")
+for stato_, testo, perche in ((usato, INVENTATA, "ha usato uno strumento: ci pensano gli altri controlli"), (_si(modo="piano"), INVENTATA, "nel piano"), (_si(sul_pc=False), INVENTATA, "non e' un lavoro sul PC"),
+                              (_st("Che cosa hai fatto finora?"), INVENTATA, "chiede che cosa ha fatto: lo racconta"), (_si(), "Non ho cliccato niente: la finestra non risponde. Vuoi che riprovi?", "lo dice onestamente"),
+                              (_si(), "Il numero non è stato cambiato: la rubrica non si lascia scrivere.", "e anche cosi'")):
+    ver(verita._gesti_a_parole(stato_, testo) == "", f"non si rimanda: {perche}", verita._gesti_a_parole(stato_, testo))
+ver(verita._gesti_a_parole(_si(), "È salvato nei Documenti, col nome elenco.", True) == "", "la seconda volta «è salvato nei Documenti» puo' venire da prima")
+
+# --- lo stesso gesto che si ferma sempre nello stesso punto, anche in una fila di gesti e con la finestra riletta un po' diversa
+giri = {}
+FERMO = "FERMO AL GESTO 1 DI 3 (clicca «Anna Verdolini»): i 2 dopo NON li ho fatti.\nCom'e' andato il gesto 1: SENZA EFFETTO. Cliccato «Anna Verdolini».\n\nAdesso, finestra «Rubrica» (usa questi numeri):\n1. testo: "
+note = [giri_a_vuoto.identico(giri, "pc_passi", {"passi": n}, FERMO + t) for n, t in enumerate(("I miei contatti", "-i miei contatti", "l miei contatti"))]
+ver(note[:2] == ["", ""] and "3a volta" in note[2], "tre volte fermo allo stesso gesto: si cambia strada", note)
 
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

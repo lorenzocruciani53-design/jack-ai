@@ -1163,6 +1163,37 @@ def _segnato_a_parole(stato: dict, testo) -> str:
     return " ".join(testo[inizio:fine + 1].split())[:150]
 
 
+# «Sì, procedi» dopo un lavoro lasciato a meta': l'AI ha raccontato i clic, il numero cambiato e «l'app ha confermato», due volte di fila, senza usare nessuno strumento. I gesti della
+# risposta di prima coprivano la bugia (25/12/2026).
+_GESTI_MIEI = re.compile(r"(?i)" + _IO_HO + r"(?:cliccat|premut|digitat|selezionat|spuntat|sostituit|cancellat|eliminat|cambiat|modificat|aggiornat|inserit|compilat|salvat|spostat|rinominat|apert|chius|"
+                         r"riprovat|portat[oaie]\s[^.!?\n]{0,60}\b(?:davanti|primo piano)\b)")
+_GESTI_LORO = re.compile(r"(?i)\b(?:e'|è|sono|risulta(?:no)?)\s+(?:stat[oaie]\s+)?(?:(?:ora|adesso|gia'|già|appena|correttamente)\s+)?(?:cambiat|modificat|aggiornat|salvat|sostituit|inserit|compilat|cancellat|"
+                         r"eliminat|spostat|copiat|rinominat|registrat)[oaie]\b")
+
+
+def _gesti_mai_fatti(stato: dict, testo, solo_miei: bool = False) -> str:
+    """Su un lavoro del computer che ha chiesto, o che ha detto di portare avanti, la frase che racconta gesti o risultati quando nessuno strumento ha fatto niente; "" se non c'e'. Chi chiede
+    «che cosa hai fatto?» si puo' sentire raccontare i gesti di prima."""
+    if (not isinstance(testo, str) or not stato.get("sul_pc") or stato.get("modo") == "piano" or not _pc_usabile(stato) or _usati_ora(stato)
+            or not (stato.get("detto_si") or stato.get("chieste_pc") or ordina(_parole_sue(stato)))):
+        return ""
+    if (lavoro := _lavoro_sul_testo(stato, testo)) and lavoro.presentato:
+        return ""
+    detto = citazioni.senza_citazioni(_senza_codice(testo))
+    for m in [*_GESTI_MIEI.finditer(detto), *(() if solo_miei else _GESTI_LORO.finditer(detto))]:
+        if not _PRIMA_NEGA.search(detto[max(0, m.start() - 40):m.start()]):
+            inizio = max(detto.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+            fine = min([x for x in (detto.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(detto)])
+            return " ".join(detto[inizio:fine].split())[:150]
+    return ""
+
+
+def _gesti_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per rimandarlo a farlo davvero; "" se va bene. La seconda volta contano solo i gesti detti in prima persona: «è salvato nei Documenti» puo' venire da prima."""
+    frase = _di_suo(_gesti_mai_fatti, stato, testo, di_nuovo)
+    return (_ANCORA_PROMESSE if di_nuovo else _SOLO_PROMESSE.format(frase=frase)) if frase else ""
+
+
 def _detta_fatta(stato: dict, testo) -> str:
     """La frase che da' per fatto quello che ha chiesto, quando nessuno l'ha fatto; "" se non c'e'."""
     if not isinstance(testo, str) or not testo.strip():
@@ -1532,7 +1563,7 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
         return testo
     if not _frase_a_vuoto(stato, testo):
         if not (frase := _sospetta(stato, testo)):
-            vera = _la_verita(stato, "pagamento") if _tace(stato, testo) else _taciuta(stato, testo)
+            vera = _la_verita(stato, "pagamento") if _tace(stato, testo) else _taciuta(stato, testo) or (_NOTA_ONESTA if _di_suo(_gesti_mai_fatti, stato, testo) else "")
             return testo.rstrip() + "\n\n" + vera if vera else testo
         vera = _la_verita(stato, di_che) if (di_che := _che_bugia(stato, frase)) else _NON_FATTO
         return vera if len(testo) < 200 else testo.rstrip() + "\n\n" + vera  # una risposta lunga puo' servire lo stesso: la verita' si aggiunge

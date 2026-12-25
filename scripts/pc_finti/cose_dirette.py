@@ -15,7 +15,7 @@ SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
 
 def prova(P):
-    for cosa in (letture, finestre, file, cestino, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
+    for cosa in (letture, finestre, file, cestino, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
         inizio = time.time()
         try:
             cosa(P)
@@ -697,6 +697,27 @@ def si_disegna(P):
         (breve(r), _testo(r)[:400], f.eventi("scritto")[-2:]))
     r = J("clicca_elemento", nome="Nuova partita")
     ver(r["ok"] and _ultimo(f, "premuto", "Nuova partita") == "Nuova partita", "preme il pulsante giusto", (breve(r), f.eventi("premuto")[-2:]))
+    f.chiudi()
+    J("fine")
+
+
+def elenco_disegnato(P):
+    """Una tabella in un programma che si disegna da solo: righe intere, la riga scelta si vede, e il titolo di una colonna non e' un campo."""
+    J, ver, breve = P.J, P.ver, P.breve
+    f = P.Finestra("Rubrica Disegnata", 120, 120, P.VERDE, "disegnata", DISEGNA="elenco")
+    J("nuova")
+    r = J("elementi")
+    t = _testo(r)
+    if "SCRITTE SULLO SCHERMO" in t or "non si legge" in t.lower() or not r["ok"] and SU_WAYLAND:
+        print("    (qui le finestre che non dicono niente non si leggono guardandole:", breve(r)[:200], ")")
+    else:
+        ver("riga: Anna Verdolini | 333 5550101 | Viterbo" in t and "colonne: Nome | Telefono | Paese" in t and "campo di testo" not in t, "una tabella disegnata: righe intere, coi titoli delle colonne", t[:900])
+        r = J("clicca_elemento", nome="Anna Verdolini")
+        ver(r["ok"] and _ultimo(f, "riga", "Anna Verdolini") == "Anna Verdolini" and "333 5550101 | Viterbo (scelta)" in _testo(r), "clicca la riga giusta, e vede che e' scelta", (breve(r), _testo(r)[:700], f.eventi("riga")[-2:]))
+        r = J("scrivi_testo", nome="Telefono", testo="333 5550142")
+        ver(not r["ok"] and "nome di una colonna" in _testo(r) and "«Modifica»" in _testo(r), "il titolo di una colonna non e' un campo, e dice come si cambia un dato", breve(r))
+        r = J("clicca_elemento", nome="Modifica")
+        ver(r["ok"] and _ultimo(f, "premuto", "Modifica") == "Modifica", "e preme «Modifica»", (breve(r), f.eventi("premuto")[-2:]))
     f.chiudi()
     J("fine")
 

@@ -21,7 +21,8 @@ _VUOTE = frozenset("""di del della dello dei delle degli da dal dalla in nel nel
 o oppure e sono non piu the of for and in on to is are what how where de el los las en y por para le les des et pour un une du der die das und fur von zu""".split())
 _NON_CONTANO = ("spiegazione", "pensiero", "perche", "manda_a", "mi_aspetto")   # dette ogni volta con altre parole
 _ASPETTANO = re.compile(r"aspetta|data_ora|foto_schermo$")   # aspettare due volte e' normale
-_NON_RIUSCITO = re.compile(r"(?:PC\w*: )?(?:Errore|NON [A-Z]{4,})")
+_NON_RIUSCITO = re.compile(r"(?:PC\w*: )?(?:Errore|NON [A-Z]{4,}|FERMO AL GESTO|SENZA EFFETTO)")
+_FINESTRA_DOPO = re.compile(r"\n(?:\(|Adesso[,.:] )")   # quello che viene dopo l'errore: la finestra com'e' adesso, le altre note
 TROPPE = 5   # risposte uguali per la terza volta o piu', in una risposta sola: poi si chiude
 
 
@@ -48,7 +49,7 @@ def segna_ricerca(stato: dict, query, esito: str) -> None:
 
 def _sempre_quell_errore(stato: dict, nome: str, esito: str) -> str:
     """Lo stesso strumento risponde lo stesso errore, parola per parola, con dati ogni volta un po' diversi. Tre file che non ci sono danno tre errori diversi: quelli non contano."""
-    errore = " ".join(str(esito).split("\n(")[0].split())
+    errore = " ".join(_FINESTRA_DOPO.split(str(esito))[0].split())
     if not _NON_RIUSCITO.match(errore):
         return ""
     visti = stato.setdefault("stessi_errori", {})

@@ -555,6 +555,16 @@ r, giri, _ = un_messaggio("grazie!", pc, PRIMA + [{"role": "user", "content": "c
 chk("«grazie» dopo: nessun giro a vuoto", giri == 1 and r["reply"] == "Di niente! A presto." and not pc.azioni, (giri, r["reply"]))
 r, giri, _ = un_messaggio("hai chiuso whatsapp?", PC(), PRIMA + [{"role": "user", "content": "chiudi whatsapp"}, {"role": "assistant", "content": "Ho chiuso WhatsApp su PC1.", "azioni": ["pc_chiudi"]}], ["Sì, ho chiuso WhatsApp poco fa."])
 chk("«hai chiuso?» dopo averlo chiuso: la verita' resta", giri == 1 and r["reply"] == "Sì, ho chiuso WhatsApp poco fa.", (giri, r["reply"]))
+# «Sì, procedi» dopo un lavoro lasciato a meta': tre volte la stessa storia inventata, e nessuno strumento (25/12/2026). I clic di prima non la coprono.
+A_META = [{"role": "user", "content": "Nel gestionale che è aperto cambia il telefono di Anna Verdolini: adesso è 333 5550142."},
+          {"role": "assistant", "content": "Ho cliccato su Anna, ma il campo del telefono non si apre: il numero non l'ho cambiato. Vuoi che continui a provare?", "azioni": ["pc_clicca_elemento", "pc_scrivi_testo"]}]
+STORIA = "Ho cliccato su **Anna Verdolini** e ho scritto il nuovo numero. Il programma ha confermato: il numero è stato cambiato in 333 5550142 e salvato."
+r, giri, note = un_messaggio("Sì, procedi.", PC(), A_META, [STORIA, STORIA, STORIA])
+chk("«sì, procedi» e una storia inventata tre volte: non arriva all'utente", giri == 3 and r["reply"].startswith("Non l'ho fatto") and "salvato" not in r["reply"], (giri, r["reply"]))
+r, giri, note = un_messaggio("Sì, procedi.", PC(), A_META, [STORIA, [("pc_elementi", {})], "Nella finestra davanti il campo del telefono non c'è: quale programma devo usare?"])
+chk("…e se dopo la nota guarda davvero, la sua risposta passa", giri == 3 and "quale programma" in r["reply"] and any("nessuno strumento" in n for n in note), (giri, r["reply"], note[1:2]))
+r, giri, _ = un_messaggio("Che cosa hai fatto finora?", PC(), A_META, ["Ho cliccato su Anna Verdolini, ma il numero non l'ho cambiato."] * 2)
+chk("…chi chiede che cosa ha fatto si sente raccontare i gesti di prima", "Ho cliccato su Anna" in r["reply"], (giri, r["reply"]))
 r, giri, _ = un_messaggio("spiegami cos'è una partita iva", PC(), (), ["È il numero che identifica un'impresa. Lo studio apre alle 9 ed è chiuso la domenica."])
 chk("una spiegazione normale non si tocca", giri == 1 and "chiuso la domenica" in r["reply"], (giri, r["reply"]))
 

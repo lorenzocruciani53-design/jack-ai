@@ -128,7 +128,7 @@ from .verita import (  # noqa: F401
     _a_rischio, _altro_lavoro, _annuncia_e_si_ferma, _azione_inventata, _azioni_fatte, _cerca_la_prova, _che_bugia,
     _chiamata_rotta, _chiedeva_se_mandato, _chieste_del_pc, _comando_ignorato, _coperta, _cose_nominate, _detta_fatta,
     _famiglie_ora, _fatte_in, _fatte_sul_pc, _fatto_a_parole, _file_a_memoria, _frase_a_vuoto, _frase_fatta,
-    _frase_pagata, _frase_pc, _frase_promessa, _ha_fatto_azioni, _ha_guardato, _ha_letto, _inviato_davvero,
+    _frase_pagata, _frase_pc, _frase_promessa, _gesti_a_parole, _ha_fatto_azioni, _ha_guardato, _ha_letto, _inviato_davvero,
     _la_verita, _lasciato_a_meta, _lavoro_sul_testo, _mandato_a_parole, _nota_sul_fatto, _partito_senza_basi,
     _pc_in_gioco, _pc_usabile, _puo_aver_mandato, _puo_aver_prenotato, _risulta_pagato, _senza_codice,
     _senza_guardare, _solo_a_parole, _solo_da_leggere, _solo_una, _sospetta, _sul_fatto, _sull_invio, _tace, _togli_azioni_finte,
@@ -3105,7 +3105,7 @@ async def chat_completion(
     chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
     # Per quelle conta solo cio' che gli strumenti fanno in questa risposta; i comandi semplici si fanno subito, qui.
-    chieste_pc, gia_provato = frozenset(), ""
+    chieste_pc, gia_provato, detto_si = frozenset(), "", False
     # «Chiudi le chat di code» parla delle chat di Jack: non e' un programma da chiudere sul PC.
     if (luogo_pc or progetto_codice) and not image_data_url and not video_frames and not sulle_chat:
         detti = [m for m in history if isinstance(m.get("content"), str)]
@@ -3114,7 +3114,8 @@ async def chat_completion(
         pronta = await _sui_disegni(chiesto, history, username, conv_id_corrente, luogo_pc, prefs, permessi_code.valido(modo_code), chi)
         if pronta:
             return pronta
-        chieste_pc = azioni_pc.chiede(chiesto, sua if azioni_pc.da_rifare(chiesto, mia) else "")
+        detto_si = azioni_pc.da_rifare(chiesto, mia)
+        chieste_pc = azioni_pc.chiede(chiesto, sua if detto_si else "")
         pronta, gia_provato = await _comando_diretto(chiesto, username, conv_id_corrente, luogo_pc, prefs,
                                                      permessi_code.valido(modo_code), vocale, chieste_pc, chi)
         if pronta:
@@ -3474,7 +3475,7 @@ async def chat_completion(
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
-        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "chiesto": chiesto, "delicata": bool(delicata),
+        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "detto_si": detto_si, "chiesto": chiesto, "delicata": bool(delicata),
         "fatte_in_chat": fatte_in_chat, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto,
         # Sul PC, in Jack Code e per un'azione sul PC no: li' i testi stanno nei file e nelle app vere.
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc or sul_fatto.get("pagamento") in pagamenti_detti.ORDINI else
@@ -3561,7 +3562,7 @@ async def chat_completion(
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       _senza_guardare(stato, msg.get("content")) or
                       passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content"))
-                      or _comando_ignorato(stato, msg.get("content")) or non_sa)
+                      or _comando_ignorato(stato, msg.get("content")) or _gesti_a_parole(stato, msg.get("content")) or non_sa)
     spinte, prima_delle_spinte = 0, len(messages)
     while nota_prima and spinte < 2:
         # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o promette di farlo e si ferma: si
@@ -3582,6 +3583,7 @@ async def chat_completion(
                                                        or _solo_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        or _azione_inventata(stato, msg.get("content"), di_nuovo=True)
                                                        or _comando_ignorato(stato, msg.get("content"), di_nuovo=True)
+                                                       or _gesti_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        # «Hai ragione, non l'avevo fatto. Vuoi che proceda?»: l'ha gia' chiesto (24/12/2026)
                                                        or (_mandato_a_parole(stato, msg.get("content")) if spinte < 2 else ""))
     # Dice ancora di aver fatto un'azione che non c'e': il resto della risposta puo' essere giusto (la mail riscritta, la
