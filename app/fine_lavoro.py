@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quale_riga, quando_detto, quanto_in_tutto, quello_giusto, requisiti, somme
+from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
