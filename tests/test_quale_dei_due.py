@@ -183,6 +183,86 @@ detto = [{"role": "user", "content": CONTI}, {"role": "assistant", "content": r[
 r, v = jack("Paolo, quello dell'interno 11.", [("pc_clicca_elemento", {"numero": 9})], [("pc_clicca_elemento", {"numero": 11, "nome": "Segna come pagata"})], "Fatto: la quota di dicembre di Conti Paolo, interno 11, adesso è pagata.", prima=detto)
 ver(PAGATE == [QUOTE[8]] and "Conti Paolo" in r["reply"] and "Quale intendi" not in r["reply"], "e alla risposta segna quello giusto", (r["reply"], PAGATE))
 
+# ---- quello che non dice quale dei due (25/12/2026, trovato da una revisione): «la prima rata», «tutta la quota», «Prima apri il programma…» bastavano a non chiedere
+for detto in ("Prima apri il programma del condominio, poi segna che Conti ha pagato la quota", "Segna che Conti ha pagato la prima rata", "Segna che Conti ha pagato l'ultima rata", "Conti ha pagato tutta la quota di dicembre, segnala come pagata",
+              "Segna che Conti ha pagato tutte le rate", "Segna che Conti ha pagato tutte e due le rate", "Puoi segnare che Conti ha pagato la quota di dicembre?", "Mi segni che Conti ha pagato?", "Potresti per favore segnare Conti come pagato?",
+              "Segna nel nuovo programma che Conti ha pagato", "Conti ha pagato la quota di dicembre", "Segna che conti ha pagato, come la volta precedente", "Segna pagata la seconda rata di Conti", "Segna che Conti ha pagato la quota del prossimo mese",
+              "Segna che Conti ha pagato la quota, quella di dicembre", "Segna che Conti ha pagato la quota, quella del mese scorso", "Segna che Contti ha pagato la quota di dicembre", "Segna che Conti ha pagato quello che doveva", "Apri il programma e segna pagato Conti"):
+    ver(prova(QUOTE, detto, {"numero": 3})[0].startswith("NON FATTO"), f"si chiede quale: «{detto}»", "passa")
+for detto, n in (("Segna che Conti dell'interno undici ha pagato", 9), ("Segna pagati i settanta euro di Conti", 9), ("Segna che ha pagato la signora Conti", 3), ("Segna che il signor Conti ha pagato", 9), ("Segna che Conti P. ha pagato", 9),
+                 ("Segna che P. Conti ha pagato", 9), ("Segna che Conti Paulo ha pagato", 9), ("Segna che Paolino Conti ha pagato", 9), ("Segna che Conti, quello che deve di più, ha pagato", 9), ("Segna che Conti ha pagato, quello dell'ultimo piano", 9),
+                 ("Segna che i Conti hanno pagato", 3), ("Segna pagate le quote dei due Conti", 3), ("Segna tutti i Conti come pagati", 3), ("Segna che il primo Conti ha pagato", 3), ("Segna che entrambi i Conti hanno pagato", 9), ("Segna Conti come pagato, uno a caso", 3),
+                 ("Segna che il più giovane dei Conti ha pagato", 9), ("Conti ha pagato? Dimmelo", 3), ("Vedi se Conti ha pagato la quota", 3), ("Segna che il Conti del terzo piano ha pagato", 9)):
+    ver(prova(QUOTE, detto, {"numero": n})[0] == "", f"si sa quale, o non cambia niente: «{detto}»", prova(QUOTE, detto, {"numero": n})[0])
+no, s = prova(QUOTE, "Segna che ha pagato la signora Conti", {"numero": 9})
+ver("proprio" in no and "Conti Sara" in no and "numero 3" in no and not s.get("domanda_pronta"), "la signora e' Sara: se prende Paolo si dice all'AI, senza disturbare l'utente", no)
+ver(Q.fermo(s, "pc_clicca_elemento", {"numero": 9, "nome": QUOTE[8]}, "Segna che ha pagato la signora Conti", "Segna che ha pagato la signora Conti") == "", "se insiste decide lei")
+for letto in ("Nella pagina si legge:\nInterno | Nome | Quota | Stato\n3 | Conti Sara | 64,00 euro | Da pagare\n11 | Conti Paolo | 70,00 euro | Da pagare", "3\nConti Sara\n64,00 euro\n11\nConti Paolo\n70,00 euro", "- [420,240] Conti Paolo\n- [420,200] Conti Sara"):
+    s = stato(finestra(QUOTE), CONTI)
+    s["letti_pc"].insert(0, letto)
+    ver(Q.fermo(s, "pc_clicca_elemento", {"numero": 3, "nome": QUOTE[2]}, CONTI, CONTI) != "", "la tabella stessa, letta come testo, non dice chi e'")
+
+# ---- il nome intero di uno, e un altro con una parola in piu'
+for righe, colonne, detto, giusto, sbagliato in ((["Fatture", "Lavoro", "Fatture 2025"], "", "Metti il file nella cartella Fatture", 1, 3), (["Bar Sole | Latina", "Bar Sole Mio | Roma", "Verdolini | Sabaudia"], "Cliente | Città", "Elimina il cliente Bar Sole", 1, 2),
+                                                 (["Marta | Ok a dopo | 12:30", "Calcetto | Marta: ci sono io | 11:20", "Marta Lavoro | Grazie | Ieri"], "", "Manda un messaggio a Marta: arrivo tardi", 1, 3),
+                                                 (["Marta 12:30 ok a dopo", "Calcetto 11:20 Marta: ci sono io", "Marta Lavoro 10:05 esco dal lavoro con Marta"], "", "Manda un messaggio a Marta: arrivo tardi", 1, 3),
+                                                 (["Margherita | 6,00 €", "Margherita con bufala | 8,00 €", "Diavola | 7,50 €"], "Pizza | Prezzo", "Aggiungi una margherita al carrello", 1, 2)):
+    ver(prova(righe, detto, {"numero": giusto}, colonne=colonne)[0] == "", f"il nome intero vince: «{detto}»", prova(righe, detto, {"numero": giusto}, colonne=colonne)[0])
+    no, s = prova(righe, detto, {"numero": sbagliato}, colonne=colonne)
+    ver("proprio" in no and f"numero {giusto}" in no and not s.get("domanda_pronta"), f"e se prende «{righe[sbagliato - 1]}» glielo si dice", no)
+ver(prova(["Verdolini Luca | Ok a dopo | 12:30", "Calcetto | Luca: ci sono io | 11:20", "Mamma | ti ha cercato Luca | Ieri"], "Manda un messaggio a Luca: arrivo tardi", {"numero": 1}, colonne="")[0] == "", "nei messaggi degli altri Luca non e' una chat")
+ver(prova(["12 | Rossi | Conti", "13 | Conti | Rossi", "14 | Bassi | Verdi"], "Elimina la fattura di Rossi", {"numero": 1}, colonne="Numero | Cliente | Agente")[0] == "", "in un'altra colonna e' l'agente, non il cliente")
+for voci, detto, giusta, sbagliata in (("Latina, Latina Scalo, Sabaudia", "Compila il modulo: ritiro nella sede di Latina, a nome Verdolini", "Latina", "Latina Scalo"), ("Bonifico, Bonifico istantaneo, Contanti", "Registra il pagamento di 50 euro con bonifico", "Bonifico", "Bonifico istantaneo"),
+                                       ("Camera singola, Camera doppia, Camera doppia uso singola", "Prenota una camera doppia per il 3 gennaio", "Camera doppia", "Camera doppia uso singola")):
+    T = f"Adesso, finestra «Modulo» (usa questi numeri con pc_clicca_elemento):\n1. menu a tendina: Scelta (si sceglie tra: {voci})\n2. campo di testo: Importo\n3. pulsante: Registra"
+    ver(Q.fermo(stato(T, detto), "pc_scrivi_testo", {"numero": 1, "nome": "Scelta", "testo": giusta}, detto, None) == "", f"nella tendina «{giusta}» e' proprio quella")
+    no = Q.fermo(stato(T, detto), "pc_scrivi_testo", {"numero": 1, "nome": "Scelta", "testo": sbagliata}, detto, None)
+    ver(f"proprio «{giusta}»" in no and "numero" not in no, f"e «{sbagliata}» no", no)
+
+# ---- il nome intero lo scrive l'AI: in un campo, o nella riga di un foglio
+TAB = "Interno | Nome | Quota\n3 | Conti Sara | 64,00 euro\n11 | Conti Paolo | 70,00 euro\n2 | Bassi Carla | 61,50 euro"
+CAMPI = "Adesso, finestra «Registra» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Condomino\n2. campo di testo: Importo\n3. pulsante: Registra"
+
+
+def scrive(testo, detto, *letti):
+    s = stato(CAMPI, detto)
+    s["letti_pc"][:0] = letti
+    return Q.fermo(s, "pc_scrivi_testo", {"numero": 1, "nome": "Condomino", "testo": testo}, detto, detto)
+
+
+ver("«Conti Sara»; «Conti Paolo»" in scrive("Conti Sara", "Registra che Conti ha versato 70 euro", TAB), "scrive «Conti Sara», e l'utente ha detto Conti: si chiede")
+for testo, detto, letti in (("Conti Paolo", "Registra che Conti ha versato 70 euro", (TAB, "Bonifico del 22/12: 70,00 euro da Conti Paolo, quota dicembre")), ("Conti", "Registra che Conti ha versato 70 euro", (TAB,)), ("Conti Paolo", "Registra che Paolo Conti ha versato 70 euro", (TAB,)),
+                            ("Bassi Carla", "Registra che Bassi ha versato 70 euro", (TAB,)), ("Conti Sara", "Registra che la signora Conti ha versato 70 euro", (TAB,)), ("Conti Sara", "Registra che tutti i Conti hanno versato", (TAB,)),
+                            ("Quota di dicembre", "Registra che Conti ha versato la quota", (TAB + "\nQuota di dicembre\nQuota di gennaio",)), ("Verdolini Marta", "Iscrivi mia figlia Marta al corso di nuoto", ("Marta Bianchi, istruttrice\nMarta Rossi, segreteria",))):
+    ver(scrive(testo, detto, *letti) == "", f"«{testo}» si scrive: «{detto}»", scrive(testo, detto, *letti))
+FOGLIO = "Nel foglio soci.xlsx segna che Conti ha pagato"
+for a, detto, ferma in (({"che": "scrivi", "quale": "Conti Sara", "colonna": "Pagato", "valore": "sì"}, FOGLIO, True), ({"che": "compila", "righe": [{"Nome": "Conti Sara", "Pagato": "sì"}]}, FOGLIO, True), ({"cerca": "Conti Sara", "testo": "Conti Sara (pagato)"}, FOGLIO, True),
+                        ({"che": "scrivi", "quale": "Conti", "colonna": "Pagato", "valore": "sì"}, FOGLIO, False), ({"che": "togli", "quale": "Conti Paolo"}, "Nel foglio soci.xlsx togli la riga di Conti Paolo", False),
+                        ({"che": "compila", "righe": [{"Nome": n, "Pagato": "sì"} for n in ("Conti Sara", "Conti Paolo", "Bassi Carla")]}, FOGLIO, False), ({"che": "compila", "righe": [{"Nome": "Conti Sara"}, {"Nome": "Conti Paolo"}]}, "Nel foglio soci.xlsx segna che i Conti hanno pagato", False)):
+    s = stato("Documenti/soci.xlsx", detto)
+    s["letti_pc"].insert(0, TAB)
+    ver(bool(no := Q.nel_file(s, a, detto, detto)) is ferma, f"nel foglio {'si chiede' if ferma else 'si fa'}: {json.dumps(a, ensure_ascii=False)[:90]}", no)
+for storto in (None, [], {"righe": [1, None]}, {"righe": "x"}, {"quale": ["a"]}, {"quale": 7}):
+    ver(Q.nel_file(stato(CAMPI, FOGLIO), storto, FOGLIO, FOGLIO) == "", f"dati storti: {storto}")
+
+# ---- due gesti nello stesso messaggio: il primo si ferma per chiedere, e il secondo segnava pagata la riga che era gia' scelta
+RIGA, SEGNA = ("pc_clicca_elemento", {"numero": 3}), ("pc_clicca_elemento", {"numero": 11, "nome": "Segna come pagata"})
+
+
+class GiaScelta(Condominio):
+    def __init__(self):
+        super().__init__()
+        self.scelta = 2
+
+
+Condominio, prima_di = GiaScelta, Condominio
+r, v = jack(CONTI, [RIGA, SEGNA], "✓ La quota di Conti Sara adesso è pagata.")
+ver(not PAGATE and "Quale intendi?" in r["reply"], "chiesto quale: il gesto dopo, nello stesso messaggio, non parte", (r["reply"], PAGATE))
+r, v = jack("Nel programma del condominio segna che Bassi ha pagato la quota di dicembre.", [("pc_clicca_elemento", {"numero": 44, "nome": "Bassi Rosa"}), SEGNA], [("pc_clicca_elemento", {"numero": 2}), SEGNA], "Fatto: Bassi Carla adesso è pagata.")
+esiti_ai = [str(m.get("content")) for m in v[1] if m["role"] == "tool"]
+ver(PAGATE == [QUOTE[1]] and any("il gesto prima di questo" in x for x in esiti_ai) or not any("NON" in x or "Errore" in x for x in esiti_ai), "un clic non riuscito ferma quello dopo, e l'AI lo rifa'", (PAGATE, esiti_ai))
+Condominio = prima_di
+
 t0 = time.time()
 for x in ("Conti " * 8000, "a | " * 9000, "1" * 40000, "gli " * 9000, "x di " * 8000, "A" * 40000):
     s = stato(finestra([x[:900]] * 60 + ["b | Conti Sara", "c | Conti Paolo"]), x[:40000])

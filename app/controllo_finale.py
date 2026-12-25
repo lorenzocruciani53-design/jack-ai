@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import azioni_pc, estranei
+from . import azioni_pc, estranei, per_favore
 
 ISTRUZIONI = """Sei il controllore di un assistente che lavora sul computer di una persona. Ricevi la RICHIESTA della persona, i FATTI (i gesti dell'assistente e che cosa ha risposto davvero il computer: sono sicuri) e la RISPOSTA che l'assistente sta per dare. Devi dire se quello che la persona ha chiesto e' successo davvero, tutto e alla lettera.
 
@@ -140,7 +140,7 @@ def da_fare(chiesto) -> bool:
     """«Metti le foto in una cartella per ogni anno» si'; «quanto ho speso a novembre?» no."""
     if not isinstance(chiesto, str):
         return False
-    return any(_DA_FARE.search(f) and not f.rstrip().endswith("?") for f in re.split(r"(?<=[.!?;:])\s+|\n", chiesto[:3000]))
+    return any(per_favore.chiede_di_fare(f) if f.rstrip().endswith("?") else _DA_FARE.search(f) for f in re.split(r"(?<=[.!?;:])\s+|\n", chiesto[:3000]))   # «Mi segni che Conti ha pagato?» e' una richiesta
 
 
 def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: list | tuple = ()) -> list[dict]:

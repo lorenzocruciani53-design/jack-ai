@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import lavoro_pc, quale_fatto, voce
+from . import lavoro_pc, per_favore, quale_fatto, voce
 
 _I = re.IGNORECASE
 
@@ -26,9 +26,12 @@ _ITALIANO = re.compile(r"\b(?:nell[aeo]|negli|nei|sull[aeo]|sugli|sul|dall[aeo]|
 
 # Quando uno zip puo' servire anche senza dirlo: per mandare, scaricare, tenere da parte o far pesare meno.
 _PER_LO_ZIP = re.compile(r"\bmand|\binvi[aoi]|\binoltr|\bspedi|\bconsegn|\bcondivid|\bscaric|\bbackup|\bback ?up|\bcopia di sicurezza|\barchivi|\brimpicciol|\bridu[cr]|\balleger|\bpes[aoi]\b|\bpesant|\btroppo grand|\b\d+ ?[mg]b\b|\bspazio\b|"
-                         r"\bsend|\bshare|\bupload|\bdownload|\bschick|\bteil|\bhochlad|\benv[ií][ao]|\benvo[iy]|\bcompart|\bpartag|\bsicher|\brespaldo|\bsauvegard|\bc[oó]pia de seguran", _I)
+                         r"\bimpacchett|\bpacchett|\bpi[uù]\s+(?:piccol|legger)|\bda\s+(?:dare|portare)\b|\bcommercialist|\bbundle|\bpack\b|\bpack(?:age|e|en)\b|\bempaquet|\bsend|\bshare|\bupload|\bdownload|\bschick|\bteil|\bhochlad|\benv[ií][ao]|\benvo[iy]|\bcompart|\bpartag|\bsicher|\brespaldo|\bsauvegard|\bc[oó]pia de seguran", _I)
+# «Mettimi le foto in un file solo»: e' uno zip anche senza dirlo. «Unisci i PDF in un file solo» no.
+_IN_UN_FILE = re.compile(r"\b(?:unico|solo|singolo|one|single)\s+(?:file|archivi|archive|pacchett)|\bfile\s+(?:unico|solo)\b|\btutt[ieo]\s+(?:\w+\s+){0,4}?in\s+un\s+file\b|\bin\s+eine\s+datei|\bun\s+(?:solo|[uú]nico)\s+arch|\bun\s+seul\s+fichier|\bs[oó]\s+arquivo", _I)
+_FA_UN_DOCUMENTO = re.compile(r"\bunis|\bunir|\bunit[aeio]\b|\bfond[ie]|\battacc|\bcombin|\bmerg|\bjoin|\bpdf\b|\bzusammenf|\bfusion|\bjunt|\bword\b|\bexcel\b|\bfogli[oa]?\b", _I)
 # Una cartella nuova: «crea una cartella», «in una cartella a parte», «una cartella per ogni anno». «Nella cartella Gita ci sono…» parla di quella che c'e'.
-_CARTELLE_NUOVE = re.compile(r"\bsotto-?cartell|\bsub-?(?:folder|director)|\bunterordner|\bsubcarpet|\bsous-dossier|\b(?:un['’]?a?|delle|altr[ae]|nuov[ae]|pi[uù]|due|tre|quattro|cinque|sei|\d+|ogni|ciascuna|a|an|another|new|separate|ein(?:en?|em)?|neuen?|un|une|nouveau|una|nueva|uma|nova) "
+_CARTELLE_NUOVE = re.compile(r"\b(?:il|un)\s+posto\s+(?:per|dove)\b|\buno\s+spazio\s+(?:per|dove)\b|\bset\s+up\s+(?:\w+\s+){0,3}folders?\b|\bfolders?\s+(?:for|by|per)\s|\bsotto-?cartell|\bsub-?(?:folder|director)|\bunterordner|\bsubcarpet|\bsous-dossier|\b(?:un['’]?a?|delle|altr[ae]|nuov[ae]|pi[uù]|due|tre|quattro|cinque|sei|\d+|ogni|ciascuna|a|an|another|new|separate|ein(?:en?|em)?|neuen?|un|une|nouveau|una|nueva|uma|nova) "
                              r"(?:\w+ )?(?:cartell|director|folder|ordner|verzeichnis|dossier|r[ée]pertoire|carpet|pasta)|\b(?:cartell|director|folder|ordner|dossier|carpet|pasta)\w* (?:nuov|a parte|separat|apposta|divers|che si chiam|chiamat|di nome|dedicat|distint|per |called|named|namens|nomm|llamad|chamad)|"
                              r"\b(?:crea|fa(?:i|mmi|nne|rmi)?|prepara|make|create|erstell|anleg|cr[ée]e|cria)\w* [^.!?\n]{0,30}(?:cartell|director|folder|ordner|verzeichnis|dossier|carpet|pasta)", _I)
 
@@ -167,7 +170,7 @@ _TOCCA_I_SUOI = ("foglio", "cambia_testo", "sposta_righe", "scrivi", "cestina", 
 def solo_una_domanda(chiesto) -> bool:
     """Ha chiesto soltanto di sapere qualcosa: niente di scritto, spostato o cambiato."""
     testo = str(chiesto or "")[:4000]
-    return bool(_UNA_DOMANDA.search(testo)) and not _DA_FARE.search(testo)
+    return bool(_UNA_DOMANDA.search(testo)) and not _DA_FARE.search(testo) and not per_favore.in_una_frase(testo)
 
 
 def sui_file(azione: str, argomenti: dict, chiesto) -> str:
@@ -187,7 +190,7 @@ def sui_file(azione: str, argomenti: dict, chiesto) -> str:
     if azione == "crea_cartella" and not _PARLA_DI_FILE.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
         return ("NON FATTO: l'utente non ha parlato di cartelle ne' di file, e questa cartella non gli serve. Quello che ha chiesto si fa nel programma o nella pagina che ha davanti: "
                 "leggila (pc_elementi, o pc_browser_elementi) e vai avanti da li'.")
-    if azione == "comprimi" and not lavoro_pc._ZIP.search(chiesto) and not _PER_LO_ZIP.search(chiesto):
+    if azione == "comprimi" and not lavoro_pc._ZIP.search(chiesto) and not _PER_LO_ZIP.search(chiesto) and not (_IN_UN_FILE.search(chiesto) and not _FA_UN_DOCUMENTO.search(chiesto)):
         return ("NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. Per sapere che cosa c'e' scritto in un file: pc_file_leggi, azione «leggi», col suo percorso; per un foglio Excel: "
                 "pc_foglio con «che»: «guarda». Se e' gia' tutto fatto, rispondigli.")
     if azione == "crea_cartella" and (nuova := _cartella_mai_detta(argomenti, chiesto)):

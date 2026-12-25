@@ -4036,7 +4036,7 @@ def _mani_insieme(stato: dict, call: dict) -> list[dict]:
     gruppo, mani = [call], {prima}
     while stato["coda"] and len(gruppo) < 20:
         mano_dopo = _mano_libera(stato["coda"][0])
-        if not mano_dopo or mano_dopo in mani:
+        if not mano_dopo or mano_dopo in mani or passi_pc.saltato(stato, stato["coda"][0]["function"]["name"], _json_argomenti(stato["coda"][0])):
             break
         mani.add(mano_dopo)
         gruppo.append(stato["coda"].pop(0))
@@ -4064,6 +4064,8 @@ async def _esegui_mani(stato: dict, gruppo: list[dict]) -> None:
     ordine = {c["id"]: i for i, c in enumerate(gruppo)}
     messages[gia:] = sorted(messages[gia:], key=lambda m: ordine.get(m.get("tool_call_id"), len(ordine)))
     quaderno = stato.get("quaderno")
+    for c in gruppo:
+        passi_pc.segna_fila(stato, c["function"]["name"], _json_argomenti(c), next((m.get("content") or "" for m in messages[gia:] if m.get("tool_call_id") == c["id"]), ""))
     if quaderno:
         for c in gruppo:
             esito = next((m.get("content") or "" for m in messages[gia:] if m.get("tool_call_id") == c["id"]), "")
@@ -4237,17 +4239,21 @@ async def _prosegui(stato: dict) -> dict:
         while stato["coda"]:
             call = stato["coda"].pop(0)
             quaderno = stato.get("quaderno")
+            argomenti = _json_argomenti(call)
+            nome = call["function"]["name"]
+            if no := passi_pc.saltato(stato, nome, argomenti):   # il gesto prima, nello stesso messaggio, non e' riuscito: «Segna come pagata» segnerebbe un altro
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
+                continue
             gruppo = _mani_insieme(stato, call)
             if gruppo:
                 await _esegui_mani(stato, gruppo)
                 continue
-            argomenti = _json_argomenti(call)
-            nome = call["function"]["name"]
             if quaderno and quaderno.gia_fallito(nome, argomenti):
                 # Lo stesso identico tentativo gia' fallito: non si rifa', si chiede un'altra strada.
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": ragionamento.NON_RIPETERE})
                 quaderno.errori_di_fila += 1
                 problemi.append(f"stava per ripetere {nome} identico a un tentativo gia' fallito")
+                passi_pc.segna_fila(stato, nome, argomenti, ragionamento.NON_RIPETERE)
                 continue
             gia = len(messages)
             try:
@@ -4260,9 +4266,9 @@ async def _prosegui(stato: dict) -> dict:
                     messages.append({"role": "tool", "tool_call_id": call["id"],
                                      "content": f"Errore: lo strumento non e' riuscito ({type(exc).__name__}). "
                                                 "Controlla gli argomenti (testi e numeri semplici) o prova un'altra strada."})
+            esito = next((m.get("content") or "" for m in messages[gia:] if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), "")
+            passi_pc.segna_fila(stato, nome, argomenti, esito)
             if quaderno and nome != dieta.ALTRI:  # non e' un'azione: non finisce nel registro di cosa ha fatto Jack
-                esito = next((m.get("content") or "" for m in messages[gia:]
-                              if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), "")
                 motivo = quaderno.registra(nome, argomenti, esito, "")
                 fine_lavoro.letto(stato, esito)
                 controllo_finale.segna(stato, nome, argomenti, esito)
@@ -4270,6 +4276,7 @@ async def _prosegui(stato: dict) -> dict:
                     _segna_le_tappe(stato)
                 if motivo and not estranei.fermata(esito) and not ragionamento.dice_che_fare(esito):
                     problemi.append(f"{nome} non e' riuscito: {motivo}")
+        passi_pc.fine_fila(stato)
         _sopra_non_si_vede(stato)
         _aggiorna_quaderno(stato, problemi)
         if dopo := stato.pop("nota_dopo", ""):   # l'ultimo passo l'ha fatto l'app al posto suo
@@ -5312,6 +5319,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
     if azione == "foglio" and (no := per_codice.sbagliati(stato, a, estranei.intera(stato))):   # il numero che sta per scrivere non e' la somma di quei documenti (25/12/2026)
+        return no
+    if azione in ("foglio", "cambia_testo", "sposta_righe") and (no := quale_dei_due.nel_file(stato, a, estranei.chiesto(stato), estranei.intera(stato))):   # «segna che Conti ha pagato», e nel foglio ci sono Conti Sara e Conti Paolo
         return no
     if azione in ("foglio", "scrivi") and (no := di_chi_e.nel_file(stato, a, estranei.intera(stato)) or del_gruppo.nel_file(stato, a, estranei.intera(stato))):   # il telefono di uno sulla riga di un altro, o uno che non c'entra
         return no

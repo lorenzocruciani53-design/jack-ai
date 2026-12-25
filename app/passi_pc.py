@@ -292,3 +292,50 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     testa = f"FATTI {len(chiamate)} GESTI SU {len(chiamate)}" + (
         ", MA DOPO L'ULTIMO QUALCOSA NON TORNA: guarda qui sotto prima di dirlo fatto." if _NON_TORNA.search(ultimo) else ".")
     return f"{testa}\n{elenco}{salto}\n\nAdesso: {ultimo}{coda}"
+
+
+# ------------------------------------------------ piu' chiamate nello stesso messaggio dell'AI
+# «Clicca Conti Sara» e subito dopo «Segna come pagata»: il primo clic veniva fermato per chiedere quale Conti, il secondo partiva lo stesso, sulla riga che era gia' scelta, e risultava pagata Bassi Carla
+# mentre Jack scriveva «per ora non ho toccato niente» (25/12/2026). Come in una fila: se un gesto non riesce, quelli dopo che partivano da li' non si fanno.
+_APRONO = ("pc_apri", "pc_finestre", "pc_finestra_usa", "pc_browser_apri")
+_SCRIVONO = ("pc_scrivi_testo", "pc_browser_scrivi")
+_TOCCANO = ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_trascina", "pc_browser_clicca", "pc_browser_tasti", NOME)
+ASPETTA_LUI = "NON FATTO: prima serve la risposta dell'utente, che sta per leggere la domanda."
+
+
+def _posto(nome: str, a: dict) -> str:
+    return f"mano {a.get('mano') or 1}" if nome.startswith("pc_browser_") or nome == NOME and _dove(a) == "browser" else "schermo"
+
+
+def saltato(stato: dict, nome: str, a) -> str:
+    """Perche' questa chiamata non si fa, o "". Leggere e cercare si puo' sempre, e anche scrivere in un altro campo quando non e' riuscito solo quello prima."""
+    if stato.get("domanda_pronta"):
+        return ASPETTA_LUI
+    if nome not in (*_TOCCANO, *_SCRIVONO) or not isinstance(a, dict):
+        return ""
+    prima = (stato.get("fermi_di_fila") or {}).get(_posto(nome, a))
+    if not prima or prima[0] == "campo" and nome in _SCRIVONO and (a.get("nome") or a.get("numero")) and not a.get("invio"):
+        return ""
+    return f"NON FATTO: il gesto prima di questo ({prima[1]}) non e' andato come doveva, e questo partiva da li'. Guarda com'e' adesso, sistema quello, poi rifai questo."
+
+
+def segna_fila(stato: dict, nome: str, a, esito) -> None:
+    """Com'e' andata una chiamata, per quelle dopo dello stesso messaggio (saltato). La lista si svuota a ogni messaggio (fine_fila)."""
+    if nome not in (*_TOCCANO, *_SCRIVONO, *_APRONO) or not isinstance(a, dict):
+        return
+    fermi, posto, esito = stato.setdefault("fermi_di_fila", {}), _posto(nome, a), str(esito or "")
+    if not (ragionamento.fallito(nome, esito) or _NO_DELL_UTENTE.match(esito) or _NON_TORNA.search(esito) or _HA_RISPOSTO.search(esito)):
+        if nome in _APRONO:   # «apri Word», riuscito: quello che viene dopo parla di Word
+            fermi.pop(posto, None)
+        return
+    try:
+        quale = "la fila di gesti" if nome == NOME else _breve(nome, a)
+    except (KeyError, IndexError, TypeError):
+        quale = nome
+    solo_il_campo = nome in _SCRIVONO and bool(a.get("nome") or a.get("numero")) and not _NO_DELL_UTENTE.match(esito)
+    if not (solo_il_campo and posto in fermi):
+        fermi[posto] = ("campo" if solo_il_campo else "tutto", quale)
+
+
+def fine_fila(stato: dict) -> None:
+    stato.pop("fermi_di_fila", None)
