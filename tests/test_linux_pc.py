@@ -208,6 +208,20 @@ V._V["finestre"] = {}
 chi = V.chi_ha_il_cursore(T7)
 ver(chi and chi[0]["n"] == "Terminale" and not chi[0]["v"], "in un terminale non si ripete tutto lo schermo", chi)
 programma.figli.remove(righe_di_comandi)
+# Kate e KWrite (visto sul Plasma 6.8, 25/12/2026): i pulsanti in basso dicono di avere il cursore anche loro, e stanno prima del testo. «Il cursore non e' in un testo», e un «a capo» di troppo.
+testo_kde = Ogg(79, "invitati.txt", (100, 140, 600, 400), testo="Invitati\nMario Rossi\n", stati=[SI_SCRIVE, PIU_RIGHE, PRENDE, CURSORE])
+kwrite = Ogg(23, "invitati.txt — KWrite", (100, 100, 600, 500), stati=[ATTIVA], figli=[Ogg(43, "2:3", (500, 570, 40, 24), stati=[PRENDE, CURSORE]), Ogg(43, "INSERT", (540, 570, 60, 24), stati=[PRENDE, CURSORE]),
+                                                                                           Ogg(39, "", (100, 130, 600, 430), figli=[Ogg(39, "", (100, 130, 600, 430), figli=[testo_kde])])])
+T8 = {**F, "numero": 8, "titolo": "invitati.txt — KWrite"}
+programma.figli.append(kwrite)
+APERTE[:] = [T8, F]
+V._V.update(finestre={}, cursore=None)
+chi = V.chi_ha_il_cursore(T8)
+ver(chi and chi[0]["t"] == "Document" and V.testo_col_cursore(T8, 5000) == testo_kde.testo, "il cursore e' nel testo, non nei pulsanti che glielo prestano", chi)
+ver([(e["n"], e["c"]) for e in V.interroga(T8)["elementi"]] == [("2:3", False), ("INSERT", False), ("invitati.txt", True)], "e nell'elenco «cursore qui» c'e' una volta sola", V.interroga(T8)["elementi"])
+testo_kde.stati.discard(CURSORE)
+ver(V.chi_ha_il_cursore(T8)[0]["n"] == "2:3", "se non c'e' nessun testo vale il primo che lo dice", V.chi_ha_il_cursore(T8))
+programma.figli.remove(kwrite)
 APERTE[:] = [F]
 V._V["finestre"] = {}
 ver(V.chi_ha_il_cursore(F) == [], "nessuno ha il cursore: non si sa", V.chi_ha_il_cursore(F))
@@ -343,6 +357,18 @@ try:
     linux.parole(bytes(100), 10, 10); ver(False, "senza lettore di scritte lo dice")
 except ErroreMac as exc:
     ver("tesseract" in str(exc), "senza lettore di scritte lo dice", exc)
+
+# ------------------------------------------------------------------ un programma chiuso e riaperto subito prende lo stesso numero di finestra di prima (25/12/2026)
+sys.modules.setdefault("Xlib", types.SimpleNamespace(error=types.SimpleNamespace(XError=RuntimeError)))
+finestra_x = {"WM_CLASS": b"mousepad\0Mousepad\0", "_NET_WM_PID": [100], "_NET_WM_NAME": "Lista".encode(), "_NET_WM_DESKTOP": [0]}
+linux_x11._X["fisse"] = {}
+linux_x11._prop, linux_x11._atomo = lambda d, w, nome: finestra_x.get(nome), lambda d, nome: nome
+linux_x11._radice = lambda d: types.SimpleNamespace(translate_coords=lambda w, x, y: types.SimpleNamespace(x=10, y=20))
+schermo_x = types.SimpleNamespace(create_resource_object=lambda che, n: types.SimpleNamespace(get_geometry=lambda: types.SimpleNamespace(width=400, height=300)))
+prima = linux_x11._una(schermo_x, 7, 0)
+finestra_x.update(_NET_WM_PID=[200], WM_CLASS=b"firefox\0Firefox\0")
+dopo = linux_x11._una(schermo_x, 7, 0)
+ver((prima["pid"], prima["app"]) == (100, "Mousepad mio") and (dopo["pid"], dopo["app"]) == (200, "Firefox"), "stesso numero di finestra ma un altro programma: e' quello di adesso", (prima, dopo))
 
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

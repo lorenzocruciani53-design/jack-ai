@@ -312,7 +312,7 @@ def _scendi(radici: list[dict], misure: tuple, limite: int, nascosti: bool, fine
             if nascosti or _ha(v["stati"], _SI_VEDE) or len(v["via"]) < 2:
                 vivi.append(v)
         fuori += vivi
-        if cerca_cursore and any(_ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI for v in vivi):
+        if cerca_cursore and (col := _col_cursore_fra(vivi)) and (len(col) == 1 or _tipo(col[0]) in _SI_SCRIVE_DENTRO):
             return fuori
         genitori = [v for v in vivi if v["figli"] > 0 and v["ruolo"] not in (_TERMINALE,)]
         grandi = [v for v in genitori if v["figli"] > _GRANDE]
@@ -324,6 +324,15 @@ def _scendi(radici: list[dict], misure: tuple, limite: int, nascosti: bool, fine
             piano += [{"chi": f, "via": (*v["via"], i), "padre": v, "su": sopra} for i, f in enumerate(figli) if f[1] != "/org/a11y/atspi/null"]
         piano = _tendine_aperte(piano, nascosti)
     return fuori
+
+
+_SI_SCRIVE_DENTRO = ("Edit", "Document")
+
+
+def _col_cursore_fra(voci: list[dict]) -> list[dict]:
+    """Chi ha il cursore. Con Qt lo dice anche chi lo presta: in Kate e KWrite i pulsanti della barra in basso («7:14», «INSERT») e il testo, tutti insieme. E' di chi si lascia scrivere."""
+    col = [v for v in voci if _ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI]
+    return [v for v in col if _tipo(v) in _SI_SCRIVE_DENTRO] or col
 
 
 def _tendine_aperte(piano: list[dict], nascosti: bool) -> list[dict]:
@@ -536,6 +545,9 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
     in_vista = campi_data_linux.segna(in_vista, f, davanti)
     in_vista.sort(key=lambda v: (not v["su"], v["via"]))  # prima quello che sta sopra, poi nell'ordine in cui lo si legge
     elementi, letti, scatole = [], {}, _scatole(in_vista)
+    if any(v["tipo"] in _SI_SCRIVE_DENTRO and _ha(v["stati"], _CURSORE) for v in in_vista):
+        for v in in_vista:   # i pulsanti che lo prestano al testo (vedi _col_cursore_fra)
+            v["stati"] &= ~(1 << _CURSORE) if v["tipo"] == "Button" else -1
     for v in in_vista[:limite]:
         tipo, nome = v["tipo"], v["nome"]
         if id(v) in scatole or tipo == "Text" and (not nome or _gia_detto(v)) or (tipo, nome, v["x"], v["y"]) in letti:  # il menu di una tendina certi programmi lo dicono due volte
@@ -664,7 +676,7 @@ def _col_cursore(f: dict) -> tuple[dict | None, dict | None]:
     r = _chiedi([(*v["chi"], _I + "Accessible", "GetState", "", ())], 0.6)[0] if v and v["finestra"] == sua["chi"] else None
     if not r or not _ha(_stati(r), _CURSORE) or not _ha(_stati(r), _SI_VEDE):
         tutte = _scendi([{"chi": sua["chi"], "via": (0,), "padre": None, "su": False}], (1, 1.0, 0, 0), 2000, False, time.monotonic() + 0.8, cerca_cursore=True)
-        v = next((v for v in tutte if _ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI), None)
+        v = next(iter(_col_cursore_fra(tutte)), None)
         if v is None:
             return sua, None
         v["finestra"], _V["cursore"] = sua["chi"], v

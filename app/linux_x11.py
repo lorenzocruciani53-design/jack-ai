@@ -116,13 +116,13 @@ def _una(d, numero: int, qui: int) -> dict | None:
 
     from . import linux_programmi
     w = d.create_resource_object("window", numero)
-    fisse = _X["fisse"].get(numero)
-    if not fisse or not fisse["classe"]:
+    fisse, pid = _X["fisse"].get(numero), int((_prop(d, w, "_NET_WM_PID") or [0])[0])
+    if not fisse or not fisse["classe"] or fisse["pid"] != pid:   # un programma chiuso e riaperto subito prende lo stesso numero di finestra di prima
         classe = (_prop(d, w, "WM_CLASS") or b"")
         pezzi = [p.decode("utf-8", "replace") for p in (classe if isinstance(classe, bytes) else b"").split(b"\0") if p]
         tipi = {_atomo(d, f"_NET_WM_WINDOW_TYPE_{t}") for t in _NON_FINESTRE}
         fisse = {"salta": bool(tipi & set(_prop(d, w, "_NET_WM_WINDOW_TYPE") or ())), "classe": pezzi[-1] if pezzi else "",
-                 "pid": int((_prop(d, w, "_NET_WM_PID") or [0])[0])}
+                 "pid": pid}
         fisse["app"] = linux_programmi.nome_di(fisse["classe"], pezzi[0] if pezzi else "")
         _X["fisse"][numero] = fisse
     if fisse["salta"]:
