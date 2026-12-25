@@ -76,6 +76,7 @@ from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a que
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
 from . import righe_dette  # «sposta Rosa dai Verdi ai Gialli»: le righe che cambiano posto
 from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: si chiede, non si sceglie
+from . import riga_nominata  # «togli Marco Grassi, quello delle cinque»: se ne va quella riga, e nessun'altra
 from . import del_gruppo  # «i rifugi della Val Serena aperti a luglio»: quali sono, fra le schede lette, lo dice l'app
 from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
 from . import dentro_i_documenti  # «dai nomi non si capisce di chi sono»: la risposta sta scritta dentro ai file
@@ -5325,10 +5326,15 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if azione in ("foglio", "scrivi") and (no := di_chi_e.nel_file(stato, a, estranei.intera(stato)) or del_gruppo.nel_file(stato, a, estranei.intera(stato))):   # il telefono di uno sulla riga di un altro, o uno che non c'entra
         return no
+    da_vedere = False
+    if azione == "foglio" and a.get("che") == "togli":   # se ne va solo la riga che ha detto lui: «Marco Grassi, quello delle cinque», e poi nessun'altra (25/12/2026)
+        no, da_vedere = await riga_nominata.prima(stato, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))
+        if no:
+            return no
     stampa = azione == "stampa"   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
     if modo != "ignora" or stampa:
         delicata = azione == "cestina" or bool(a.get("sostituisci"))
-        libera = modo == "ignora" or not delicata and (bool(a.get("nati_da")) or (pronti_fogli.l_ha_chiesto(a.get("che"), estranei.intera(stato)) if azione == "foglio" else lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato)))) and await _file_sottinteso(stato, modo, azione)
+        libera = modo == "ignora" or not delicata and not da_vedere and (bool(a.get("nati_da")) or (pronti_fogli.l_ha_chiesto(a.get("che"), estranei.intera(stato)) if azione == "foglio" else lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato)))) and await _file_sottinteso(stato, modo, azione)
         if stampa or not libera:
             prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa or azione == "cestina" else 40)
             if not prova.get("ok"):
@@ -5358,6 +5364,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     in_ordine.segna(stato, azione, a, esito)
     dentro_i_documenti.rinominati(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
+    riga_nominata.segna(stato, azione, a, esito)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if int(esito.get("quanti") or 0) or azione == "annulla":
