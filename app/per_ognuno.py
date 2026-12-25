@@ -178,6 +178,7 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
             pieno = await fai("pc_browser_leggi", {})
             fine_lavoro.letto(stato, pieno)
             righe = _righe_utili(pieno if not pieno.startswith(_NON_ANDATO) else r)
+            stato.setdefault("pagine_voci", {})[v["n"]] = righe[:120]
             lette.append((etichetta if not stessi or v["g"] else f"{v['n']} (il {len(lette) + 1}°)", dove if dove != casa else "", righe))
         if not (altre and come) or pagina >= PAGINE or len(lette) + len(no) >= MASSIMO or stato.get("schermo_fermato"):
             break
@@ -380,7 +381,42 @@ def segna(stato: dict, chi: tuple, elenco: dict) -> None:
     voci = [{"i": n, "t": v[0], "n": v[1], "g": ""} for n, v in elenco.items()]
     nomi = list(dict.fromkeys(v["n"] for v in gruppo(voci)))
     if len(nomi) >= 3:
+        stato.setdefault("voci_viste", {}).update(dict.fromkeys(nomi[:MASSIMO]))
         stato["elenco_di_voci"] = {"mano": int(chi[2]) if str(chi[2]).isdigit() else 1, "pagina": (stato.get("dove_pc") or {}).get(chi) or "", "nomi": nomi[:MASSIMO], "avanti": next((v["n"] for v in voci if _AVANTI.match(v["n"])), "")}
+
+
+def _senza_chiave(nome: str) -> str:
+    """«Rifugio Corno Storto» -> «corno storto»: nella risposta «Rifugio» spesso non c'e'."""
+    chiave, piatto = _chiave(nome), " ".join(liscio(nome).split())
+    corto = piatto.removeprefix(chiave).strip(" -:·") if chiave else piatto
+    return corto if len(corto) >= 3 else piatto
+
+
+def scritto(stato: dict) -> str:
+    """L'ultima cosa scritta coi suoi strumenti (un file, una tabella, un campo lungo): quello che vedra' l'utente sta li', piu' che nella risposta."""
+    for m in reversed((stato.get("messages") or [])[-80:]):
+        for c in reversed((m.get("tool_calls") if isinstance(m, dict) else None) or []):
+            f = c.get("function") or {}
+            if f.get("name") not in ("pc_file_cambia", "crea_file", "pc_scrivi_testo", "crea_presentazione", "scrivi_file"):
+                continue
+            try:
+                a = json.loads(str(f.get("arguments") or "{}"))
+            except (ValueError, RecursionError):
+                continue
+            testo = "\n".join(_testi(a)) if isinstance(a, dict) else ""
+            if len(testo) >= 40:
+                return testo[:60_000]
+    return ""
+
+
+def _testi(x, dentro: int = 0) -> list[str]:
+    if dentro > 6:
+        return []
+    if isinstance(x, dict):
+        return [t for k, v in x.items() if k not in ("spiegazione", "azione", "pc", "cartella", "file") for t in _testi(v, dentro + 1)]
+    if isinstance(x, list):
+        return [" | ".join(str(c) for c in x)] if x and not any(isinstance(c, (list, dict)) for c in x) else [t for v in x[:2000] for t in _testi(v, dentro + 1)]
+    return [str(x)] if isinstance(x, (str, int, float)) and str(x).strip() else []
 
 
 def non_aperte(stato: dict, chiesto: str, risposta: str) -> str:
@@ -390,7 +426,8 @@ def non_aperte(stato: dict, chiesto: str, risposta: str) -> str:
         return ""
     nomi, premuti = visto["nomi"], stato.get("premuti") or ()
     aperte, avanti = [n for n in nomi if pc_pagina.corto(n) in premuti], visto["avanti"] if pc_pagina.corto(visto["avanti"]) not in premuti else ""
-    if not avanti and len(aperte) >= len(nomi) * 0.6 or not any(liscio(n) in liscio(risposta) for n in nomi):
+    detto = " ".join(liscio(f"{risposta}\n{scritto(stato)}").split())
+    if not avanti and len(aperte) >= len(nomi) * 0.6 or not any(_senza_chiave(n) in detto for n in nomi):
         return ""
     qui = (stato.get("dove_pc") or {}).get(("browser", str(stato.get("pc_id") or ""), str(visto["mano"]))) or ""
     torna = f"Torna prima all'elenco (pc_browser_apri con «url» = «{visto['pagina']}»), poi l" if visto["pagina"] and qui != visto["pagina"] else "L"
@@ -399,3 +436,45 @@ def non_aperte(stato: dict, chiesto: str, risposta: str) -> str:
     return (f"Per rispondere bisogna guardarle tutte, e di {', '.join(f'«{n[:50]}»' for n in nomi[:8])}{'…' if len(nomi) > 8 else ''} ne hai aperte {len(aperte)} su {len(nomi)}" + (f", e l'elenco va avanti («{avanti}»)" if avanti else "")
             + f": in un elenco ci sono i prezzi «da…» e le frasi che servono a vendere, i dati veri stanno nella pagina di ognuna. {torna}eggile con una chiamata sola: {NOME} "
             + json.dumps({"dove": "browser", "mano": visto["mano"], "fai": "leggi", "voci": [parola] if parola else nomi}, ensure_ascii=False) + ". Poi rifai il conto con tutto quello che ha detto l'utente, e rispondi.")
+
+
+# ---- «i rifugi della Val Serena», e ci ha messo quelli della Val Bruna (25/12/2026)
+
+_DI_DOVE = re.compile(r"\b(?:di|della|dello|del|dell['’]|dei|delle|degli|d['’]|in|nel|nella|nello|nell['’]|nei|nelle|a|ad|al|alla|all['’]|of|at|near|im|aus|von|vom|de|du|des|en|à|au|do|da|em|no|na)\s?"
+                      r"(?P<nome>[A-ZÀ-Ý][\w'’]{1,30}(?:\s(?:(?:di|de|del|della|dei|d['’]|du|da|do|la|le|san|von)\s)?[A-ZÀ-Ý][\w'’]{1,30}){0,3})")
+_NON_POSTI = frozenset("natale capodanno pasqua pasquetta ferragosto epifania carnevale excel word pdf desktop documenti download immagini jack internet google chrome windows easter christmas ostern weihnachten".split())
+_LASCIATI_FUORI = re.compile(r"\b(?:fuori|esclus\w*|escludo|tolt[oaie]|non (?:e|sono|sta|stanno|fa|fanno)|altr[ae] (?:valle|zona|citta|parte)|invece|tranne|except|not in|excluded|nicht|ausser)\b")
+
+
+def pagina(stato: dict, nome: str, argomenti: dict, esito) -> None:
+    """La pagina di una voce dell'elenco («Rifugio Corno Storto»), aperta da sola: che cosa c'era scritto."""
+    voci = stato.get("voci_viste") or {}
+    if nome != "pc_browser_clicca" or not voci or not isinstance(esito, str) or "Nella pagina si legge" not in esito or not isinstance(argomenti, dict):
+        return
+    voluto = pc_pagina.corto(pc_pagina.nome_pulito(str(argomenti.get("nome") or "")))
+    if quale := next((v for v in voci if voluto and pc_pagina.corto(v) == voluto), ""):
+        stato.setdefault("pagine_voci", {})[quale] = _righe_utili(esito[esito.index("Nella pagina si legge"):])[:120]
+
+
+def di_un_altro_posto(stato: dict, chiesto, risposta: str) -> str:
+    """«I rifugi della Val Serena», e in quello che ha scritto ce n'e' uno che nella sua pagina dice «Val Bruna». "" = vanno bene, o da qui non si sa."""
+    pagine = stato.get("pagine_voci") or {}
+    if len(pagine) < 2 or not isinstance(chiesto, str):
+        return ""
+    testi = {n: " ".join(liscio("\n".join(r)).split()) for n, r in pagine.items()}
+    nomi = [n for n in dict.fromkeys(" ".join(liscio(m["nome"]).split()) for m in list(_DI_DOVE.finditer(chiesto[:3000]))[:20]) if len(n) >= 4 and n not in _NON_POSTI]
+    come = {n: re.compile(rf"(?<!\w){re.escape(n)}(?!\w)") for n in nomi}
+    nomi = [n for n in nomi if 1 <= sum(bool(come[n].search(t)) for t in testi.values()) < len(testi) and not any(come[n].search(liscio(v)) for v in pagine)]
+    if not nomi:
+        return ""
+    fuori = [v for v, t in testi.items() if not any(come[n].search(t) for n in nomi)]
+    righe = [r for r in (liscio(x) for x in (scritto(stato) or risposta).splitlines()) if not _LASCIATI_FUORI.search(r)]
+    messi = [v for v in fuori if any(re.search(rf"(?<!\w){re.escape(_senza_chiave(v))}(?!\w)", r) for r in righe)]
+    if not messi:
+        return ""
+    suo = next(m["nome"] for m in _DI_DOVE.finditer(chiesto) if " ".join(liscio(m["nome"]).split()) in nomi)
+    prima = nomi[0].split()[0]
+    perche = next((r for r in pagine[messi[0]] if re.search(rf"(?<!\w){re.escape(prima)}(?!\w)", liscio(r))), "") if " " in nomi[0] else ""
+    return (f"L'utente vuole «{suo}», e {', '.join(f'«{v}»' for v in messi[:8])} non {'lo sono' if len(messi) > 1 else 'lo e' + chr(39)}: nella {'loro' if len(messi) > 1 else 'sua'} pagina «{suo}» non c'e' scritto"
+            + (f" (c'e' «{perche[:80]}»)" if perche else "") + f". Togli{'li' if len(messi) > 1 else 'lo'} da quello che hai scritto, lascia solo quelli di «{suo}», e rispondi di nuovo. Se invece c'entra{'no' if len(messi) > 1 else ''} "
+            "davvero, di' perche'.")

@@ -239,5 +239,40 @@ O._insieme([(f"voce {i}", "", [f"riga {j} di {i}" for j in range(400)]) for i in
 ver(time.time() - t0 < 4, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 ver(len(O._insieme([(f"voce {i}", "", [f"riga {j} di {i} " + "x" * 80 for j in range(400)]) for i in range(40)], "")) < O.LETTERE * 1.6, "e non riempie la memoria dell'AI")
 
+# ---------------------------------------------------------------- i nomi stanno nel file, non nella risposta; e quelli di un'altra valle (25/12/2026, con un'AI vera)
+CHIESTO = "A inizio luglio vogliamo farci il giro della Val Serena, dormendo nei rifugi. Fammi un file sul desktop con i rifugi di quella valle: per ognuno a che altezza sta e il telefono."
+NOMI = ["Rifugio Bocca di Lupo", "Rifugio Campo dei Gigli", "Rifugio Corno Storto", "Rifugio Dente Largo", "Rifugio Fonte Zoppa"]
+SCRITTO = "Rifugi di Val Serena:\n- Rifugio Corno Storto, 2.310 m\n- Rifugio Fonte Zoppa, 1.720 m\n- Rifugio Bocca di Lupo, 1.780 m"
+
+
+def con(testo, **altro):
+    messaggi = [{"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": "pc_file_cambia", "arguments": json.dumps({"azione": "scrivi", "file": "Desktop/rifugi.txt", "testo": testo})}}]}] if testo else []
+    return {"messages": messaggi, "elenco_di_voci": {"mano": 1, "pagina": "https://alta.test/rifugi", "nomi": NOMI, "avanti": "Pagina successiva"}, "premuti": {O.pc_pagina.corto(n) for n in NOMI[2:]}, "voci_viste": dict.fromkeys(NOMI), "sul_pc": True,
+            "chiesto": CHIESTO, "pagine_voci": {"Rifugio Corno Storto": ["Rifugio Corno Storto", "Val Serena. Sotto la cima.", "Quota | 2.310 metri"], "Rifugio Fonte Zoppa": ["Rifugio Fonte Zoppa", "Val Serenella. Piccolo.", "Quota | 1.720 metri"],
+                                                "Rifugio Bocca di Lupo": ["Rifugio Bocca di Lupo", "Val Bruna. In mezzo al bosco."]}, **altro}
+
+
+r = O.non_aperte(con(SCRITTO), CHIESTO, "Il file è pronto, non manca nulla.")
+ver("l'elenco va avanti («Pagina successiva»)" in r and "pc_ognuno" in r, "i nomi sono solo nel file: l'elenco va avanti, e lo dice lo stesso", r)
+ver("va avanti" in O.non_aperte(con(""), CHIESTO, "Ce ne sono due: Corno Storto e Fonte Zoppa."), "e anche se nella risposta «Rifugio» non lo ripete")
+ver(O.non_aperte(con(""), CHIESTO, "Ho aperto il sito.") == "", "se di quelle voci non parla non si dice niente")
+r = O.di_un_altro_posto(con(SCRITTO), CHIESTO, "Fatto.")
+ver("«Rifugio Fonte Zoppa», «Rifugio Bocca di Lupo»" in r.replace("«Rifugio Bocca di Lupo», «Rifugio Fonte Zoppa»", "«Rifugio Fonte Zoppa», «Rifugio Bocca di Lupo»") and "Val Serena" in r and "Corno" not in r and "Val Serenella" in r,
+    "nel file ci sono due rifugi di un'altra valle", r)
+ver(F._CONTROLLI["altro posto"](con(SCRITTO), "Fatto.") == r, "e' fra i controlli della risposta")
+ver(O.di_un_altro_posto(con("Rifugi di Val Serena:\n- Rifugio Corno Storto, 2.310 m\nLasciati fuori: Fonte Zoppa e Bocca di Lupo, che non sono in Val Serena."), CHIESTO, "Fatto.") == "", "quelli lasciati fuori si possono nominare")
+ver(O.di_un_altro_posto(con("Rifugio Corno Storto, 2.310 m, telefono 333 5550231, aperto"), CHIESTO, "Fatto.") == "", "solo quello giusto: va bene")
+ver(O.di_un_altro_posto(con(SCRITTO), "Fammi un file coi rifugi del sito", "Fatto.") == "" and O.di_un_altro_posto(con(SCRITTO), "I rifugi della Val Gardena", "Fatto.") == "" and O.di_un_altro_posto({}, CHIESTO, "x") == "", "senza un posto, o un posto che non c'e' in nessuna pagina: niente")
+s_ = {"voci_viste": dict.fromkeys(NOMI)}
+O.pagina(s_, "pc_browser_clicca", {"nome": "Rifugio Fonte Zoppa"}, "Browser di Jack, mano 1: «Alta» (https://alta.test/x).\n1. link: Home\nNella pagina si legge (parole del sito):\n· Rifugio Fonte Zoppa\n· Val Serenella. Piccolo.")
+O.pagina(s_, "pc_browser_clicca", {"nome": "Contatti"}, "Nella pagina si legge:\n· Telefono"), O.pagina(s_, "pc_browser_scrivi", {"nome": NOMI[0]}, "Nella pagina si legge:\n· x"), O.pagina(s_, "pc_browser_clicca", None, None)
+ver(s_.get("pagine_voci") == {"Rifugio Fonte Zoppa": ["Rifugio Fonte Zoppa", "Val Serenella. Piccolo."]}, "la pagina di una voce si tiene a mente, le altre no", s_)
+for a_, vale_ in (({"file": "Desktop/rifugi.txt"}, "leggi"), ({"cartella": "Desktop"}, "elenca"), ({"cerca": "bolletta"}, "cerca"), ({"file": "a.txt", "testo": "x"}, ""), ({"file": "a", "in": "b"}, "")):
+    ver(R._azione_dei_file("", a_) == vale_, f"senza dire l'azione, {a_}: {vale_ or 'non si indovina'}", R._azione_dei_file("", a_))
+t0 = time.time()
+for lungo in ("della Val Serena " * 4000, "a A" * 30000, "di " * 30000, "D'" * 30000, "della " + "Aa " * 30000):
+    O.di_un_altro_posto(con(lungo), lungo, lungo), O.non_aperte(con(lungo), lungo, lungo)
+ver(time.time() - t0 < 3, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

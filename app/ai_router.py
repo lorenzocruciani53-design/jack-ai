@@ -4953,6 +4953,8 @@ _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put
 
 def _azione_dei_file(detta: str, a: dict) -> str:
     """«comprimere», «spostare», «cartella»: si capisce quale voleva."""
+    if not detta and not any(a.get(k) for k in ("testo", "in", "nomi", "dati", "sostituisci", "pagine")):   # {"file": "rifugi.txt"} e basta: lo vuole leggere (25/12/2026)
+        return "cerca" if a.get("cerca") and not a.get("file") else "leggi" if a.get("file") else "elenca" if a.get("cartella") else detta
     if re.match(r"(?:separa|split|estrai_pag|togli_pag|elimina_pag|gira|ruota|rotate|raddrizza)", detta):
         return "dividi"
     if re.fullmatch(r"(?:modifica|cambia|sostituisci|aggiorna|edit|replace|change|update|modify)(?:_(?:il_)?(?:testo|text|parol[ae]|file|contenuto|riga|content|word))?", detta) and detta not in _FILE_AZIONI:
@@ -6102,6 +6104,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
+    per_ognuno.pagina(stato, nome, argomenti, esito)
     if nome == "pc_apri":
         esito = await _letto_senza_aprirlo(stato, pc, esito)
         non_chiesto.manca(stato, str(argomenti.get("cosa") or ""), esito, estranei.chiesto(stato))
