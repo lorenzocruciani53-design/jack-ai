@@ -96,7 +96,7 @@ def _numero(v) -> float | None:
         return None
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return float(v)
-    testo = str(v).strip().replace("€", "").replace(" ", "")
+    testo = re.sub(r"(?i)\s+eur[oi]?$", "", str(v).strip()).replace("€", "").replace(" ", "")   # «212 euro»
     if re.fullmatch(r"-?\d{1,3}(\.\d{3})+(,\d+)?", testo):  # 1.234,56
         testo = testo.replace(".", "").replace(",", ".")
     else:
@@ -196,6 +196,9 @@ def _valori(t: dict, modulo: str, scheda: str, liv: str, entrata: dict, vecchi: 
             errori.append(f"{c['nome']}: manca")
     if errori:
         raise ValueError("Controlla: " + "; ".join(errori[:4]) + ".")
+    if (modulo, scheda) == ("conti", "movimenti"):
+        from . import team_conti  # qui dentro: team_conti usa questo file
+        team_conti.col_verso(risultato)
     return risultato
 
 
@@ -238,12 +241,14 @@ def elenca(username: str, modulo: str, scheda: str, cerca: str = "", filtri: dic
     dati = _leggi(t["id"], modulo, scheda)
     parole = [p for p in (cerca or "").lower().split() if p]
     righe = []
+    # anche il nome del cliente o della persona collegata: nella riga c'e' solo il codice, e cercando «Olmi» non usciva niente
+    nomi = _etichette(t, username, modulo, scheda, dati["righe"]) if parole else {}
     for r in dati["righe"]:
         if liv != "gestisce" and not _sua(r, modulo, username):
             continue
         v = _visibile(r, modulo, scheda, liv, username)
         if parole:
-            testo = " ".join(str(x) for x in v["valori"].values() if not isinstance(x, list)).lower()
+            testo = " ".join(f"{x} {nomi.get(x, '')}" if isinstance(x, str) else str(x) for x in v["valori"].values() if not isinstance(x, list)).lower()
             if not all(p in testo for p in parole):
                 continue
         if filtri and any(str(v["valori"].get(k, "")) != str(val) for k, val in filtri.items()):
@@ -252,7 +257,7 @@ def elenca(username: str, modulo: str, scheda: str, cerca: str = "", filtri: dic
     righe.sort(key=lambda r: r.get("modificato") or r.get("creato") or "", reverse=True)
     totale = len(righe)
     pagina = righe[max(0, da):max(0, da) + max(1, min(limite, tetto))]
-    return {"righe": pagina, "totale": totale, "etichette": _etichette(t, username, modulo, scheda, pagina)}
+    return {"righe": pagina, "totale": totale, "etichette": _etichette(t, username, modulo, scheda, pagina), "livello": liv}
 
 
 def _etichette(t: dict, username: str, modulo: str, scheda: str, righe: list[dict]) -> dict:
@@ -426,13 +431,15 @@ def scadenze(t: dict, oggi: date | None = None, giorni: int = 0, username: str |
             for r in _leggi(t["id"], modulo, regola["scheda"])["righe"]:
                 if username and liv != "gestisce" and not _sua(r, modulo, username):
                     continue
+                if regola.get("salta_se") and r["valori"].get(regola["salta_se"]):
+                    continue
                 valore = str(r["valori"].get(regola["campo"]) or "")[:10]
                 try:
                     giorno = date.fromisoformat(valore)
                 except ValueError:
                     continue
                 mancano = (giorno - oggi).days
-                if -30 <= mancano <= max(regola.get("preavviso", 0), giorni):
+                if (0 if regola.get("solo_prima") else -30) <= mancano <= max(regola.get("preavviso", 0), giorni):
                     chi = next((r["valori"].get(c["id"]) for c in definizione(modulo, regola["scheda"])["campi"]
                                 if c["tipo"] == "persona" and r["valori"].get(c["id"])), "")
                     uscita.append({"modulo": modulo, "scheda": regola["scheda"], "riga": r["id"],
@@ -557,7 +564,7 @@ SINONIMI = {"telefono": ["tel", "cellulare", "cell", "telefono", "phone", "mobil
             "nome": ["nome", "ragionesociale", "cliente", "denominazione", "nominativo", "name"],
             "descrizione": ["descrizione", "articolo", "prodotto", "desc"], "quantita": ["quantita", "qta", "qt", "pezzi", "giacenza"],
             "codice": ["codice", "cod", "sku", "articolo"], "note": ["note", "annotazioni", "commenti"],
-            "targa": ["targa"], "vendita": ["prezzo", "prezzovendita", "listino"], "acquisto": ["costo", "prezzoacquisto"]}
+            "targa": ["targa"], "data": ["datacontabile", "dataoperazione", "datavaluta"], "in_uscita": ["dare", "addebiti", "addebito", "uscite"], "in_entrata": ["avere", "accrediti", "accredito", "entrate"], "vendita": ["prezzo", "prezzovendita", "listino"], "acquisto": ["costo", "prezzoacquisto"]}
 
 
 def proponi_abbinamento(intestazione: list, campi: list[dict]) -> dict:
@@ -592,6 +599,9 @@ def anteprima_import(username: str, modulo: str, scheda: str, dati: bytes, nome:
             if quante < 6:
                 prime.append(["" if c is None else str(c)[:200] for c in r])
     campi = campi_visibili(modulo, scheda, liv)
+    if (modulo, scheda) == ("conti", "movimenti"):
+        from . import team_conti
+        campi = [*campi, *({**c, "tipo": "euro"} for c in team_conti.DUE_COLONNE)]
     return {"colonne": prime[0], "esempi": prime[1:], "righe": quante, "abbinamento": proponi_abbinamento(prime[0], campi),
             "campi": [{"id": c["id"], "nome": c["nome"]} for c in campi if c["tipo"] not in ("foto", "firma")]}
 
@@ -602,11 +612,16 @@ def importa(username: str, modulo: str, scheda: str, dati: bytes, abbinamento: d
     if not team.attivo(t):
         raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     campi = {c["id"]: c for c in definizione(modulo, scheda)["campi"]}
+    from . import team_conti
+    movimenti = (modulo, scheda) == ("conti", "movimenti")
+    if movimenti:
+        campi |= {c["id"]: c for c in team_conti.DUE_COLONNE}
     if not isinstance(abbinamento, dict):
         abbinamento = {}
     abbinamento = {int(k): v for k, v in abbinamento.items() if isinstance(v, str) and v in campi and str(k).isdigit()}
     if not abbinamento:
         raise ValueError("Scegli almeno una colonna da importare.")
+    col_segno, gia = False, 0
     spazio, saltate, motivi = MAX_RIGHE - len(_leggi(t["id"], modulo, scheda)["righe"]), 0, []
     nuove = media.Raccolta(_mid(t["id"], modulo, scheda))
     ora = _adesso().isoformat(timespec="seconds")
@@ -617,6 +632,10 @@ def importa(username: str, modulo: str, scheda: str, dati: bytes, abbinamento: d
             if not entrata:
                 continue
             try:
+                if movimenti:
+                    entrata = team_conti.due_colonne(entrata)
+                    if "importo" in abbinamento.values() and "verso" not in abbinamento.values() and str(entrata.get("importo") or "").strip().startswith("-"):
+                        col_segno = True
                 pulite = _valori(t, modulo, scheda, liv, entrata)
             except ValueError as exc:
                 saltate += 1
@@ -631,13 +650,21 @@ def importa(username: str, modulo: str, scheda: str, dati: bytes, abbinamento: d
     with team.serratura(t["id"]):
         archivio = _leggi(t["id"], modulo, scheda)
         spazio = MAX_RIGHE - len(archivio["righe"])
+        if movimenti:
+            nuove = list(nuove)
+            for r in nuove:   # nell'estratto conto le spese hanno il meno: quelle senza sono entrate
+                if col_segno and r["valori"].get("importo") and not r["valori"].get("verso"):
+                    r["valori"]["verso"] = "Entrata"
+            tutte = len(nuove)
+            nuove = team_conti.senza_doppioni(archivio["righe"], nuove)   # lo stesso estratto conto due volte
+            gia = tutte - len(nuove)
         if len(nuove) > spazio:
             saltate += len(nuove) - spazio
             nuove = nuove[:spazio]
         archivio["righe"].extend(nuove)
         _annota(archivio, username, f"ha importato {len(nuove)} righe da un file")
         _scrivi(t["id"], modulo, scheda, archivio)
-    return {"aggiunte": len(nuove), "saltate": saltate, "motivi": motivi}
+    return {"aggiunte": len(nuove), "saltate": saltate, "motivi": motivi, "gia": gia}
 
 
 _CONTROLLO = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")

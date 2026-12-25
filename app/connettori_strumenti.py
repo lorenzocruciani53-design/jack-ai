@@ -27,7 +27,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import argini, attachments, connettori, email_sender, mcp_client, sono_io, webpage
+from . import argini, attachments, connettori, email_sender, mcp_client, posta_pronta, sono_io, webpage
 from .connettori import ErroreConnettore
 from .promemoria import FUSO
 
@@ -58,7 +58,7 @@ STRUMENTI = {
         _s("posta_leggi", "Legge una mail intera dato l'id avuto da posta_cerca, compreso il testo degli allegati (PDF, "
            "Word, Excel, PowerPoint, file di testo; fino a 3 per mail).", {"id": {"type": "string"}}, ["id"]),
         _s("posta_scrivi", "Manda una mail (o una risposta) dall'account dell'utente: l'utente conferma col pulsante "
-           "prima dell'invio. Con solo_bozza=true la lascia nelle bozze senza mandarla.",
+           "prima dell'invio. Con solo_bozza=true la lascia nelle bozze senza mandarla. " + posta_pronta.TONO,
            {"a": {"type": "string", "description": "indirizzi separati da virgola"}, "oggetto": {"type": "string"},
             "testo": {"type": "string"}, "cc": {"type": "string"}, "account": _ACCOUNT,
             "rispondi_a": {"type": "string", "description": "id della mail a cui rispondere"},

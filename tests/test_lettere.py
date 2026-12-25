@@ -50,6 +50,7 @@ ver("si cerca di cosa parla, non «scrivi una lettera»", L.di_cosa_parla("mi pr
 
 # ---------------------------------------------------------------------------------- quale, e con che frase
 CASI = {
+    "Scrivi in Word una lettera di contestazione all'autista Verdolini per 3 ore di ritardo": "Lettera di contestazione: come rispondere",
     "scrivi al comune che vorrei l'esenzione dalla tassa sui rifiuti per la casa vuota di mio nonno": "TARI, la tassa sui rifiuti", "lettera per la riduzione della TARI, in quella casa non ci abita nessuno": "TARI, la tassa sui rifiuti",
     "scrivimi una lettera di dimissioni": "Dimissioni: come si danno",
     "mi licenzio, mi prepari la lettera per il capo?": "Dimissioni: come si danno",

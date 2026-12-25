@@ -108,6 +108,8 @@ select.tm-campo option { background: var(--bg-card); color: var(--testo); }
 /* ---------------------------------------------------------------- moduli, memoria, registro */
 .tm-moduli-scelta { display: flex; flex-direction: column; border: 1px solid var(--bordo); border-radius: var(--raggio); overflow: hidden; }
 .tm-modulo-scelta { display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--bordo); cursor: pointer; }
+.tm-app { color: var(--testo); text-decoration: none; }
+.tm-consigliati { margin-bottom: 16px; }
 .tm-modulo-scelta:last-child { border-bottom: 0; }
 .tm-modulo-scelta:hover { background: var(--bg-tenue); }
 .tm-modulo-scelta input { margin-top: 3px; flex: none; }
@@ -181,6 +183,9 @@ select.tm-campo option { background: var(--bg-card); color: var(--testo); }
 .tm-scadenza { display: flex; gap: 12px; align-items: baseline; padding: 10px 14px; border-bottom: 1px solid var(--bordo); color: var(--testo); text-decoration: none; font-size: 0.92em; }
 .tm-scadenza:last-child { border-bottom: 0; }
 .tm-scadenza:hover { background: var(--bg-tenue); }
+.tm-conto { flex-direction: column; gap: 2px; width: 100%; border-width: 0 0 1px; background: none; font-family: inherit; line-height: 1.5; text-align: start; }
+button.tm-conto { cursor: pointer; }
+.tm-sezione p.tm-chi-vede { margin: 12px 0 0; }
 .tm-scadenza-quando { flex: none; width: 112px; color: var(--muto); font-size: 0.9em; }
 .tm-scadenza.passata .tm-scadenza-quando { color: var(--pericolo); }
 button.tm-indietro { border: 0; background: none; font: inherit; cursor: pointer; padding: 0; }
@@ -216,6 +221,7 @@ button.tm-indietro { border: 0; background: none; font: inherit; cursor: pointer
   .tm-tabella td.tm-num:not(td.tm-num ~ td.tm-num) { grid-column: 2; grid-row: 1; color: var(--testo); font-weight: 600; }
   .tm-tabella td { padding: 1px 0; border: 0; max-width: none; color: var(--muto); font-size: 0.92em; }
   .tm-tabella td:empty { display: none; }
+  .tm-tabella td.tm-td-dato::before { content: attr(data-nome) ": "; }   /* sul telefono la riga dei titoli non c'e': un numero da solo non dice niente */
   .tm-tabella td.tm-td-titolo { color: var(--testo); font-size: 1em; }
   .tm-scadenza-quando { width: 86px; }
 }

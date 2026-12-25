@@ -220,7 +220,12 @@
   window.nomeBlocco = (linguaggio) => (daCopiare(linguaggio) ? tr("Testo") : linguaggio || tr("Codice").toLowerCase()); // in italiano «codice», come prima
   window.codiceSiScorre = (linguaggio) => !!linguaggio && !/^(text|txt|testo|plain|plaintext|markdown|md|email|mail)$/i.test(linguaggio);
 
+  const RE_MAIL = /^(?:A: *([^\n]*)\n)?(?:Cc: *([^\n]*)\n)?Oggetto: *([^\n]+)\n+([\s\S]+)$/i;
+
   function bloccoCodice(linguaggio, codice) {
+    // Una mail pronta («A: …», «Oggetto: …»): si apre gia' compilata nella posta di chi legge, e la manda lui. Le AI la segnano in piu' modi.
+    const mail = /^(?:|testo|text|txt|e?-?mail)$/i.test(linguaggio || "") && RE_MAIL.exec(codice.trim());
+    if (mail) linguaggio = "testo";
     const box = document.createElement("div");
     box.className = "blocco-codice" + window.classeBlocco(linguaggio);
     const testa = document.createElement("div");
@@ -249,6 +254,26 @@
       lav.title = (window.LINGUA_APP || "it") === "it" ? "Apri nella lavagna: modificalo, chiedi a Jack di cambiarne un pezzo, scaricalo" : tr("Apri nella lavagna");
       lav.addEventListener("click", () => window.apriLavagna?.({ testo: codice, codice: !daCopiare(linguaggio), linguaggio }));
       testa.append(lav);
+    }
+    if (mail) {
+      const apri = document.createElement("button");
+      apri.type = "button";
+      apri.className = "btn-copia-codice btn-apri-posta";
+      apri.textContent = tr("Apri nella posta");
+      const indirizzi = (t) => (String(t || "").match(/[^\s<>,;:"«»()[\]]+@[^\s<>,;:"«»()[\]]+\.[^\s<>,;:"«»()[\]]+/g) || []).map((x) => encodeURIComponent(x).replace("%40", "@")).join(",");
+      apri.addEventListener("click", () => {
+        const cc = indirizzi(mail[2]);
+        const base = `mailto:${indirizzi(mail[1])}?subject=${encodeURIComponent(mail[3].trim())}${cc ? `&cc=${cc}` : ""}`;
+        const testo = encodeURIComponent(mail[4].trim().replace(/\r?\n/g, "\r\n"));
+        const lunga = base.length + testo.length > 1900; // Windows taglia gli indirizzi lunghi: allora il testo si incolla
+        if (lunga) {
+          copiaTesto(mail[4].trim());
+          segnaTasto(apri, tr("Copiato ✓"));
+          setTimeout(() => (apri.textContent = tr("Apri nella posta")), 2500);
+        }
+        location.href = lunga ? base : `${base}&body=${testo}`;
+      });
+      testa.append(apri);
     }
     testa.append(btn);
     const pre = document.createElement("pre");

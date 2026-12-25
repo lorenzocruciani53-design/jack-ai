@@ -40,7 +40,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from xml.etree import ElementTree as ET
 
-from . import argini, media, team, team_schede, ufficio
+from . import argini, media, team, team_mestieri, team_schede, ufficio
 
 MODULO, ARCHIVIO = "fatture", "documenti"
 TIPI = {"preventivo": "Preventivo", "fattura": "Fattura", "nota": "Nota di credito"}
@@ -794,6 +794,7 @@ def vista(t: dict, doc: dict, liv: str = "gestisce") -> dict:
     v["numero_leggibile"] = numero_leggibile(doc)
     v["stato_attuale"] = stato_attuale(doc, regime)
     v["nome_stato"] = NOMI_STATI.get(v["stato_attuale"], v["stato_attuale"])
+    v["solo_carta"] = team_mestieri.solo_carta(t.get("settore", ""), doc)
     v["totali"] = totali(doc, regime)
     v["link_cliente"] = f"/p/{doc['token']}" if doc.get("token") else ""
     v["puo_modificare"] = (doc["tipo"] == "preventivo" and doc["stato"] not in ("accettato", "fatturato")) or doc["stato"] in ("bozza", "scartata")
@@ -1276,6 +1277,8 @@ def xml(username: str, did: str) -> tuple[str, bytes]:
         raise ValueError("Il file per la fattura elettronica si fa dalle fatture emesse.")
     if doc["stato"] == "scartata":
         raise ValueError("Questa fattura è stata scartata dallo SDI: correggila e premi «Rimanda», poi scarica il file nuovo.")
+    if team_mestieri.solo_carta(t.get("settore", ""), doc):
+        raise ValueError("Le prestazioni mediche a un privato non vanno in fattura elettronica: consegna il PDF e comunica la spesa al Sistema Tessera Sanitaria.")
     return crea_xml(t, doc)
 
 

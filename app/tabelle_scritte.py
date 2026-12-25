@@ -4,6 +4,7 @@ righe coi nomi delle colonne, intestazioni a parte, una scheda per ogni riga, da
 from __future__ import annotations
 
 import csv
+import json
 import re
 from itertools import combinations
 
@@ -93,8 +94,20 @@ def _per_colonna(d: dict) -> bool:
     return len(d) > 1 and not any(k in d for k in (*_COLONNE, *_SOLO_RIGHE)) and all(isinstance(v, list) and v and not any(isinstance(x, (list, dict)) for x in v) for v in d.values())
 
 
+def _aperto(dato):
+    """Un elenco spedito come testo («[{\"titolo\": …}]»): torna l'elenco. Il 25/12/2026 un contratto in Word e' uscito con dentro le parentesi e i «\\n»."""
+    if isinstance(dato, str) and dato.lstrip()[:1] in ("[", "{") and dato.rstrip()[-1:] in ("]", "}"):
+        try:
+            letto = json.loads(dato, strict=False)
+        except ValueError:
+            return dato
+        return letto if isinstance(letto, (list, dict)) and letto and (isinstance(letto, dict) or any(isinstance(x, (list, dict)) for x in letto)) else dato
+    return dato
+
+
 def righe(dato) -> list[list]:
     """Le righe di una tabella: liste, testo coi separatori, o un oggetto per ogni riga («{"Data": …, "Negozio": …}»)."""
+    dato = _aperto(dato)
     if isinstance(dato, str):
         return dal_testo(dato) or []
     if isinstance(dato, dict):
@@ -118,6 +131,7 @@ def righe(dato) -> list[list]:
 
 def fogli(dato) -> list[dict]:
     """[{"nome", "righe"}], qualunque cosa ci sia al posto di «fogli»."""
+    dato = _aperto(dato)
     if isinstance(dato, str):
         dato = [{"righe": dato}]
     elif isinstance(dato, dict):
@@ -152,6 +166,7 @@ def _a_parole(valore, punti: bool = False) -> str:
 
 def parti(dato) -> list[dict]:
     """[{"titolo", "testo"}]: le parti di un documento, anche se sono un testo solo o hanno i nomi di un'altra lingua."""
+    dato = _aperto(dato)
     fuori = []
     for s in dato if isinstance(dato, list) else [dato] if isinstance(dato, (str, dict)) and dato else []:
         if isinstance(s, dict):

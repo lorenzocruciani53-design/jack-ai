@@ -14,6 +14,7 @@ from . import azioni_pc, citazioni
 from . import testo_in_chat
 from . import controllo_finale, detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
 from . import quale_fatto
+from . import team_accanto, team_conti
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
 )
@@ -837,13 +838,15 @@ def _cambiano(stato: dict) -> set[str]:
 
 def _ha_fatto_azioni(stato: dict) -> bool:
     """In questa richiesta almeno uno strumento che cambia qualcosa (non solo guarda) e' riuscito."""
-    return bool(stato.get("mandato_davvero") or stato.get("media") or _cambiano(stato))
+    return bool(_azioni_fatte(stato))   # una scheda del Team solo cercata non e' un'azione: «ho gia' fatto una parte» era falso (25/12/2026)
 
 
 def _azioni_fatte(stato: dict) -> set[str]:
     """Gli strumenti che hanno cambiato qualcosa davvero in questa richiesta (non quelli che guardano soltanto), piu'
     «_mandato» per un messaggio mandato dal PC e confermato e «_media» per foto, video e file creati."""
     fatte = _cambiano(stato)
+    if not stato.get("scritto_team"):   # lo stesso strumento cerca e scrive: conta solo se ha scritto
+        fatte -= {"team_schede", "team_documenti"}
     if stato.get("mandato_davvero"):
         fatte.add("_mandato")
     if stato.get("media"):
@@ -1015,6 +1018,8 @@ def _manca(stato: dict, testo) -> str:
 def _taciute(stato: dict, testo) -> list:
     """Quello che manca di sicuro e che la risposta non ammette."""
     if not isinstance(testo, str) or stato.get("modo") == "piano":
+        return []
+    if (n := stato.get("nel_team")) and n.suo and not n.scrive:   # «quanto valgono gli ordini?» si legge: non ha chiesto di ordinare niente
         return []
     return _se_regge(quale_fatto.taciute, citazioni.senza_citazioni(_senza_codice(testo)), _cosa_manca(stato)[1], stato.get("chiesto"))
 
@@ -1555,11 +1560,43 @@ def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
                             or not lavoro and _segnato_a_parole(stato, testo) or "")
 
 
+def _scritto_nel_team(stato: dict) -> bool:
+    """In questa richiesta uno strumento ha scritto davvero nel Team, o ha fatto un'altra cosa vera (un promemoria, un file)."""
+    return bool(stato.get("scritto_team") or _azioni_fatte(stato))
+
+
+def _era_nel_team(stato: dict) -> bool:
+    """Ha chiesto solo di scrivere nelle schede del Team, ed e' stato scritto: «ho spostato l'appuntamento» e' vero anche senza il
+    calendario. Il 25/12/2026 la riga era cambiata e la risposta diventava «Non ho cambiato niente». Se c'e' anche altro da fare
+    (mandare, pagare, chiamare) valgono i controlli di sempre."""
+    return bool(stato.get("scritto_team") and (t := stato.get("nel_team")) and t.scrive and not team_accanto.ANCHE_ALTRO.search(
+        team_accanto.piatto(stato.get("chiesto") or stato.get("user_message"))))
+
+
+def _cifre_del_consiglio(stato: dict, testo) -> list[str]:
+    """Gli importi che l'AI ha messo di suo in un consiglio sui soldi dell'azienda. Quello letto sul web o dato da uno strumento vale."""
+    if not isinstance(testo, str) or not testo.strip():
+        return []
+    fonti = " ".join(m["content"] for m in stato.get("messages") or [] if m.get("role") in ("user", "tool") and isinstance(m.get("content"), str))
+    return team_conti.cifre_nuove(testo, fonti)
+
+
 def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     """La nota per rimandare Jack a fare (o a dire la verita') quando dice di aver fatto un'azione che nessuno
     strumento ha fatto, o promette di farsi vivo senza un promemoria; "" se va bene. Una spinta per richiesta (due
     nella prima risposta)."""
     if stato.get("modo") == "piano" or (stato.get("spinta_fatto") and not di_nuovo):
+        return ""
+    if (nel_team := stato.get("nel_team")) and nel_team.scrive and not _scritto_nel_team(stato) and (team_accanto.dice_scritto(testo) or team_accanto.lascia_li(testo)):
+        stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+        return team_accanto.SCRIVILO
+    if nel_team and isinstance(testo, str) and team_accanto.INIZIO in testo:
+        stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+        return team_accanto.SCRIVILO if nel_team.scrive and not _scritto_nel_team(stato) else team_accanto.RISPONDI
+    if nel_team and nel_team.consiglio and not stato.get("cifre_viste") and (nuove := _cifre_del_consiglio(stato, testo)):
+        stato["cifre_viste"] = True   # una volta sola: se restano, la risposta lo dice in fondo (_togli_azioni_finte)
+        return team_conti.RIFALLO.format(cifre=", ".join(nuove[:6]))
+    if _era_nel_team(stato):
         return ""
     frase = _frase_a_vuoto(stato, testo) or _sospetta(stato, testo)
     if not frase:
@@ -1595,6 +1632,16 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     (o promette di farsi vivo senza promemoria), quelle frasi spariscono e resta una nota onesta (se non resta niente,
     solo la verita'). Le altre frasi, anche quelle sulle azioni vere, restano."""
     if not isinstance(testo, str) or stato.get("modo") == "piano":
+        return testo
+    if stato.get("nel_team") and stato["nel_team"].suo:
+        if team_accanto.INIZIO in testo and not (testo := team_accanto.senza_nota(testo)):
+            return team_accanto.NON_SCRITTO if stato["nel_team"].scrive and not _scritto_nel_team(stato) else team_accanto.NIENTE_RISPOSTA
+        testo = team_accanto.senza_codici(testo)
+    if stato.get("nel_team") and stato["nel_team"].consiglio and (nuove := _cifre_del_consiglio(stato, testo)) and "non esce dai tuoi conti" not in testo:
+        testo = testo.rstrip() + "\n\n" + team_conti.E_STIMA.format(cifre=", ".join(nuove[:4]))
+    if (nel_team := stato.get("nel_team")) and nel_team.scrive and team_accanto.dice_scritto(testo) and not _scritto_nel_team(stato):
+        return team_accanto.NON_SCRITTO
+    if _era_nel_team(stato):
         return testo
     if not _frase_a_vuoto(stato, testo):
         if not (frase := _sospetta(stato, testo)):

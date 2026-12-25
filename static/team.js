@@ -67,6 +67,7 @@
   // Un disegno per ogni modulo, cosi' nel menu si trovano a colpo d'occhio (prima avevano tutti lo stesso).
   const DISEGNI_MODULI = {
     clienti: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-3.8 4-5.5 7.5-5.5s6.5 1.7 7.5 5.5"/>',
+    da_pagare: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h4"/>',
     conti: '<path d="M4 4v16h16"/><path d="M7.5 14.5l3.5-4 3 2.5 5-6"/>',
     code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/>',
     impianti: '<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/>',
@@ -106,9 +107,13 @@
     pazienti_agenda: '<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   };
   DISEGNI_MODULI.lavori_officina = DISEGNI_MODULI.manutenzioni;
+  for (const [nuovo, come] of [["documenti_azienda", "documenti_modelli"], ["incassi", "parcelle"], ["canoni", "abbonamenti"], ["mezzi", "consegne"], ["noleggi", "veicoli"],
+    ["servizi_ncc", "veicoli"], ["ospiti", "immobili"], ["antiriciclaggio", "garanzie"], ["verbali", "ordini_clienti"]]) DISEGNI_MODULI[nuovo] = DISEGNI_MODULI[come];
+  DISEGNI_MODULI.gomme = '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>';
+  DISEGNI_MODULI.rifiuti = '<path d="M4.5 6.5h15M9 6.5V4h6v2.5M6.5 6.5l1 14h9l1-14"/><path d="M10 10.5v6M14 10.5v6"/>';
   for (const [id, disegno] of Object.entries(DISEGNI_MODULI)) ICONE["modulo-" + id] = `<svg viewBox="0 0 24 24">${disegno}</svg>`;
   ICONE["modulo-fatture"] = ICONE.fatture;
-  ICONE["modulo-soci_quote"] = ICONE.persone;
+  ICONE["modulo-soci_quote"] = ICONE["modulo-personale"] = ICONE.persone;
 
   // ------------------------------------------------------------------ menu a sinistra (telefono: si apre col bottone)
   const apriMenu = (si) => { lato.classList.toggle("aperto", si); velo.hidden = !si; };
@@ -226,7 +231,18 @@
         m.livello === "usa" ? h("span", { class: "tm-etichetta", testo: "Lo usi" }) : null));
     }
     const daFare = h("div");
-    sezioni.push(daFare, h("section", { class: "tm-sezione" }, h("h2", { testo: "I vostri moduli" }), griglia));
+    // I consigli sull'attività: solo per chi ne è il padrone
+    const padrone = team.io.ruolo === "socio" || team.io.ruolo === "titolare";
+    const consigli = padrone && team.attivo ? h("section", { class: "tm-sezione" }, h("h2", { testo: "Consigli per la tua attività" }),
+      h("ul", { class: "tm-esempi" }, [
+        "Come va l'attività e dove posso guadagnare di più?",
+        "Cosa manca ai concorrenti della mia zona?",
+        "Vorrei comprare un furgone da 20.000 euro in 48 rate: me lo posso permettere?",
+        "È arrivata una multa di 87 euro",
+      ].map((e) => h("li", {}, h("a", { href: "/chat?testo=" + encodeURIComponent(e), testo: e }))))) : null;
+    const altri = team.attivo && team.io.gestisce && team.consigliati?.length ? consigliatiOggi() : null;
+    if (altri) sezioni.push(altri);
+    sezioni.push(daFare, ...(consigli ? [consigli] : []), h("section", { class: "tm-sezione" }, h("h2", { testo: "I vostri moduli" }), griglia));
     JackTeam.scadenzeOggi?.(daFare);
     metti(`Ciao, ${(team.membri.find((x) => x.io) || {}).nome || ""}`.trim(), ...sezioni);
   };
@@ -406,6 +422,8 @@
       } })));
       sezioni.push(h("section", { class: "tm-sezione" }, ...parti));
       sezioni.push(sezioneModuli());
+      const app = sezioneApp();
+      if (app) sezioni.push(app);
       sezioni.push(sezioneMemoria());
     }
     if (team.io.soldi && JackTeam.sezionePagamento) sezioni.unshift(JackTeam.sezionePagamento());
@@ -431,6 +449,7 @@
     const s = h("section", { class: "tm-sezione" }, h("h2", { testo: "Moduli" }),
       h("p", { class: "tm-muto", testo: "Spegnendo un modulo i suoi dati restano: riaccendendolo li ritrovi." }));
     const elenco = h("div", { class: "tm-moduli-scelta" });
+    if (team.consigliati?.length) s.append(riquadroConsigliati());
     s.append(elenco);
     caricaCatalogo().then(() => {
       for (const m of catalogo.moduli) {
@@ -448,6 +467,33 @@
       }
     });
     return s;
+  }
+  // Quello che serve al loro mestiere e non hanno ancora: chi ha creato il Team prima non lo saprebbe mai. Un tocco e c'e'.
+  function riquadroConsigliati(chiudi) {
+    const nomi = h("p", { testo: "" });
+    caricaCatalogo().then(() => { const tutti = catalogoModuli(); nomi.textContent = team.consigliati.map((id) => tutti[id]?.nome).filter(Boolean).join(", "); });
+    return h("div", { class: "tm-carta tm-consigliati" }, h("div", { class: "tm-carta-titolo", testo: "Servono anche al vostro mestiere" }), nomi,
+      h("div", { class: "tm-azioni" },
+        chiudi ? h("button", { type: "button", class: "tm-bottone-leggero", testo: "Non ora", onclick: chiudi }) : null,
+        h("button", { type: "button", class: "tm-bottone", testo: "Aggiungili", onclick: async (e) => {
+          e.target.disabled = true;
+          try { aggiorna((await api("/api/team", { azione: "moduli", accendi: team.consigliati })).team); avviso("Fatto"); }
+          catch (er) { e.target.disabled = false; avviso(er.message, true); }
+        } })));
+  }
+  function consigliatiOggi() {
+    const chiave = `jack_team_consigliati_${team.id}`;
+    try { if (localStorage.getItem(chiave) === team.consigliati.join()) return null; } catch { /* senza memoria si mostra */ }
+    const r = riquadroConsigliati(() => { try { localStorage.setItem(chiave, team.consigliati.join()); } catch { /* si richiude e basta */ } r.remove(); });
+    return r;
+  }
+  // Le app piu' utili a questo mestiere, solo quelle che si possono collegare adesso
+  function sezioneApp() {
+    const app = (team.app || []).filter((a) => a.attivo);
+    if (!app.length) return null;
+    return h("section", { class: "tm-sezione" }, h("h2", { testo: "App utili al vostro lavoro" }),
+      h("div", { class: "tm-moduli-scelta" }, app.map((a) => h("a", { class: "tm-modulo-scelta tm-app", href: "/chat?connettori=1" },
+        h("span", {}, h("strong", { testo: a.nome }), h("span", { class: "tm-muto", testo: a.perche }))))));
   }
   function sezioneMemoria() {
     const campo = h("input", { class: "tm-campo", maxlength: "300", placeholder: "Per esempio: il sabato chiudiamo alle 13" });
