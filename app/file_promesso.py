@@ -28,7 +28,7 @@ _NE_PARLA = re.compile(r"\bconferma (?:che|se)\b[^.\n]{0,40}\b(?:file|word|pdf|e
 _DICE_FATTO = re.compile(r"\bscaricarl[oa]\b|\b(?:ho (?:gi[aà] )?(?:preparat|creat|scritt|generat|compilat)[oa]|(?:e|è) pront[oa])\b[^.\n]{0,90}\b(?:pdf|word|excel|file)\b", _I)
 NON_FATTO = "Questa volta il file non sono riuscito a crearlo. Chiedimelo di nuovo: ci riprovo subito."
 RISCRIVI = ("Il documento non c'è ancora. Scrivilo adesso, qui, intero e pronto da usare: solo il testo del documento, dalla prima riga all'ultima, senza domande, senza dire cosa farai "
-            "e senza spiegazioni. Usa i dati che hai; quello che manca lascialo tra parentesi quadre.")
+            "e senza spiegazioni. Usa i dati che hai; quello che manca lascialo tra parentesi quadre, senza inventarlo: ore, nomi, voti, luoghi.")
 _COMINCIA = re.compile(rf"^[#* ]*(?:{_CARTE.upper()})\b[^\n.a-z]{{0,110}}$", re.M)
 
 
@@ -59,7 +59,13 @@ def ne_parla_e_basta(chiesto, risposta) -> bool:
     """Ha chiesto un file e la risposta racconta che lo fara', senza scriverlo: si richiede una volta (RISCRIVI)."""
     if not formato_chiesto(chiesto) or not isinstance(risposta, str):
         return False
-    return bool(_NE_PARLA.search(risposta)) or bool(_DICE_FATTO.search(risposta)) and dal_testo(chiesto, risposta) is None
+    # «L'offerta è di 420 euro al mese», e basta: niente file e niente domande. Se invece gli chiede un dato che manca, si aspetta la sua risposta.
+    return bool(_NE_PARLA.search(risposta)) or (bool(_DICE_FATTO.search(risposta)) or "?" not in risposta and not _NON_PUO.search(risposta)) and dal_testo(chiesto, risposta) is None
+
+
+def bugia(risposta) -> bool:
+    """Dice che il file c'e'."""
+    return bool(_DICE_FATTO.search(str(risposta)))
 
 
 def riscrivi(chiesto) -> str:

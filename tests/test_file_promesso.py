@@ -77,6 +77,8 @@ PARLA = "Non ti scrivo io la lettera, ma ti preparo il documento Word.\n\n## Cos
 ver(F.ne_parla_e_basta("Lettera in Word ai clienti", PARLA) and not F.ne_parla_e_basta("Lettera in Word ai clienti", LETTERA) and not F.ne_parla_e_basta("Che lettera serve?", PARLA), "riconosce chi racconta il documento e non lo scrive")
 FINTO = "Ho preparato il manuale di pulizia in PDF. Puoi scaricarlo qui sotto.\n\nSe mi dici i nomi lo aggiorno."
 ver(F.ne_parla_e_basta("Fammi in PDF un manuale di pulizia", FINTO) and F.dal_testo("Fammi in PDF un manuale di pulizia", FINTO) is None, "«scaricalo qui sotto» senza file: si riscrive")
+ver(F.ne_parla_e_basta("Offerta in PDF per gli uffici di Olmi", "L'offerta è di 420 euro al mese più IVA.") and not F.bugia("L'offerta è di 420 euro."), "due righe al posto del documento: si riscrive")
+ver(not F.ne_parla_e_basta("Fammi un contratto in Word", "Per chi è il contratto, e di quanto?"), "se chiede un dato che manca si aspetta")
 ver("|" in F.riscrivi("Fammi un Excel con le spese") and "|" not in F.riscrivi("Fammi una guida in PDF"), "per l'Excel chiede una tabella")
 for chiesto, risposta, cosa in (("Lettera in Word ai clienti", PARLA, "e non ne fa un file"),
                                 ("Fammi un contratto in Word", "Per chi è il contratto, e di quanto?", "una domanda non diventa un file"),

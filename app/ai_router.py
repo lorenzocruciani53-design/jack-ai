@@ -7272,7 +7272,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
                 scritto = ""
             # «Puoi scaricarlo qui sotto», e sotto niente: o il documento c'e', o lo si dice.
             if not (scritto and await asyncio.to_thread(file_promesso.dal_testo, stato.get("chiesto"), scritto)):
-                scritto = file_promesso.NON_FATTO if not await asyncio.to_thread(file_promesso.foglio_vuoto, stato.get("chiesto")) else ""
+                scritto = file_promesso.NON_FATTO if file_promesso.bugia(content) and not await asyncio.to_thread(file_promesso.foglio_vuoto, stato.get("chiesto")) else ""
             if scritto:
                 content = scritto
                 _evento("reset")
