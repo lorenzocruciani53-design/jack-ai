@@ -18,6 +18,7 @@ _FALLO = re.compile(r"\b(?:fa(?:i|mmi|cci|mmelo|mmela|re|rmi)|crea\w*|scriv(?:i|
 _ALTRO = re.compile(r"\b(?:riassum|traduc|legg|apri|analizz|spiegam|controll|convert|trasform|cerca|trova|un[ie]sc|firm)\w*\b[^.!?\n]{0,40}\b(?:pdf|word|excel|file)\b|\bcome (?:si|posso|faccio|fa)\b|\b(?:questo|quel|nel|dal|del|sul) (?:file |foglio |documento )?"
                     r"(?:pdf|word|excel)\b|\bformul[ae]\b|\bmacro\b", _I)
 _ANTEFATTO = re.compile(r"^(?:ecco|certo|va bene|perfetto|d'accordo|volentieri|ho (?:preparato|scritto|creato)|creo|preparo|qui sotto|di seguito|here)\b[^\n]*$", _I)
+_ECCO_IL_TESTO = re.compile(r"\b(?:ecco|di seguito|qui sotto|sotto trovi)\b[^\n]{0,120}:$", _I)
 _CODA = re.compile(r"^(?:\*\*)?(?:se vuoi|vuoi|posso|fammi sapere|dimmi|ti serve|se ti serve|quando vuoi|puoi copiar\w*|copia)\b", _I)
 _NON_PUO = re.compile(r"[^.!?\n]*\bnon (?:posso|riesco|sono in grado|ho modo)\b[^.!?\n]{0,60}\b(?:pdf|word|excel|file|allegat\w+|document\w+)\b[^.!?\n]*[.!?]?\s*", _I)
 _TABELLA = re.compile(r"(?:^[ \t]*\|.+\|[ \t]*\n){2,}(?:^[ \t]*\|.+\|[ \t]*$)?", re.M)
@@ -78,6 +79,9 @@ def _il_documento(risposta: str) -> str:
     if riquadri:
         return max(riquadri, key=len).strip()
     parti = [p for p in re.split(r"\n\s*\n", re.sub(r"```.*?(?:```|\Z)", "", _NON_PUO.sub("", risposta), flags=re.S)) if p.strip() and not re.fullmatch(r"\s*[-*_]{3,}\s*", p)]
+    ecco = next((i for i, p in enumerate(parti[:4]) if _ECCO_IL_TESTO.search(p.strip()) and sum(map(len, parti[:i + 1])) < 700), -1)
+    if ecco >= 0:   # «Non ho i turni… Ecco il testo completo:»: il documento comincia dopo
+        parti = parti[ecco + 1:]
     if (primo := next((i for i, p in enumerate(parti) if p.lstrip().startswith(("#", "**"))), 0)) and sum(map(len, parti[:primo])) < 350:
         parti = parti[primo:]   # quello che dice prima del primo titolo non e' nel documento
     while parti and (_ANTEFATTO.match(parti[0].strip()) or parti[0].strip().endswith(":") and "\n" not in parti[0].strip() and not parti[0].lstrip().startswith(("#", "*"))):

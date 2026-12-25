@@ -434,7 +434,7 @@ TOOLS = [
                 "l'utente chiede un file, un documento, un PDF, un Word, un foglio di calcolo, una tabella da "
                 "scaricare, un curriculum, una lettera, un modulo, un elenco spese ecc. (per le slide usa "
                 "crea_presentazione). Scrivi tu tutto il contenuto, completo e curato. I fatti che "
-                "l'utente non ha detto (ore, nomi, voti, luoghi, numeri di documenti) non inventarli: lasciali tra parentesi quadre. Word, PDF "
+                "l'utente non ha detto (orari, nomi, voti, luoghi, numeri di documenti, servizi e prezzi dell'azienda) non inventarli: lasciali tra parentesi quadre. Word, PDF "
                 "e testo: «sezioni» (titolo e testo; righe che iniziano con «- » diventano elenchi) e, se serve, "
                 "una «tabella». Excel: «fogli», ognuno con le «righe» (la prima riga sono i nomi delle colonne; "
                 "i numeri scrivili come numeri, cosi' si possono sommare). Il PDF scrive solo le lettere dell'Europa "

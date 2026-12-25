@@ -73,6 +73,8 @@ ver((r := F.dal_testo("Scrivi in Word una proposta d'acquisto", CORTA)) and "185
 CODICE = 'Ecco il tuo PDF, pronto da stampare.\n\n```crea_file\n{"formato": "pdf", "titolo": "Guida di benvenuto", "sezioni": [{"titolo": "Orari", "texto": "Arrivo dalle 14, partenza entro le 10."}]}\n```\n\nBuon lavoro!'
 r = F.dal_testo("Guida di benvenuto per gli ospiti in PDF", CODICE)
 ver(r and "Arrivo dalle 14" in pdf(r[1]) and "Guida di benvenuto" in pdf(r[1]) and "crea_file" not in r[3] and "Buon lavoro" in r[3], "la chiamata scritta come codice diventa il file, e il codice sparisce", r and (pdf(r[1]), r[3]))
+r = F.dal_testo("Fammi in PDF un manuale di pulizia", "Non ho i turni: la scheda è vuota, quindi non metto le persone.\n\nEcco il testo completo del manuale, pronto per essere copiato:\n\nManuale di pulizia della cucina\n\nOgni giorno:\n\n" + "- Pulire i piani di lavoro con prodotti adatti e sciacquare bene\n" * 9)
+ver(r and "Non ho i turni" not in pdf(r[1]) and "Ecco il testo" not in pdf(r[1]) and "Manuale di pulizia" in pdf(r[1]) and "Ogni giorno" in pdf(r[1]), "quello che Jack dice prima non finisce nel PDF", r and pdf(r[1])[:200])
 PARLA = "Non ti scrivo io la lettera, ma ti preparo il documento Word.\n\n## Cosa fare\n\n1. Conferma che vuoi che generi il file Word.\n2. Scarica il file.\n\n" + "La scadenza è vicina, manda tutto per tempo. " * 15
 ver(F.ne_parla_e_basta("Lettera in Word ai clienti", PARLA) and not F.ne_parla_e_basta("Lettera in Word ai clienti", LETTERA) and not F.ne_parla_e_basta("Che lettera serve?", PARLA), "riconosce chi racconta il documento e non lo scrive")
 FINTO = "Ho preparato il manuale di pulizia in PDF. Puoi scaricarlo qui sotto.\n\nSe mi dici i nomi lo aggiorno."
