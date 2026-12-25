@@ -88,6 +88,25 @@ d = cartella(["1_sera.txt", "2_alba.txt"])
 r = usa(stato("Nella cartella Canti sul desktop togli dai nomi il numero vecchio davanti e le lineette basse, e rinumerali come ti sembra meglio per il concerto"), azione="rinomina", cartella="Desktop/Canti", file=["1_sera.txt", "2_alba.txt"], nomi=["1 sera.txt", "2 alba.txt"])
 ver(nomi(d) == {"1 sera.txt", "2 alba.txt"}, "rinumerati: il primo e' ancora l'1, e non e' uno sbaglio", r)
 
+# ---- come lo dicono gli altri: (richiesta, nome di adesso, nome giusto, lo fa tutto l'app)
+for detto, vecchio, giusto, tutto in (
+        ("Puoi ripulire i nomi degli mp3 in Canti? Non voglio più né il numero né gli underscore né DEF", "05_7_note_per_anna_DEF.mp3", "7 note per anna.mp3", True),
+        ("Quando rinomini i file non togliere il numero davanti, togli solo DEF", "01_sera_DEF.mp3", "01_sera.mp3", True), ("Rinomina i file: togli DEF ma non toccare il numero", "01_sera_DEF.mp3", "01_sera.mp3", True),
+        ("Rinomina le bollette, non voglio perdere la data ma togli la parola scansione", "2026-01-03 scansione luce.pdf", "2026-01-03 luce.pdf", True), ("I don't want the numbers in the file names", "01 sera.mp3", "sera.mp3", True),
+        ("Nella cartella Musica i nomi dei file hanno i punti al posto degli spazi: sistemali", "la.sera.sul.lago.mp3", "la sera sul lago.mp3", True), ("Rename the files: they have underscores instead of spaces, fix them", "la_sera.mp3", "la sera.mp3", True),
+        ("Nei nomi dei file metti i trattini bassi al posto degli spazi", "la sera.mp3", "la_sera.mp3", True), ("Rinomina tutto senza spazi, con i trattini bassi", "bolletta luce.pdf", "bolletta_luce.pdf", True),
+        ("Cambia i nomi dei file: tutto minuscolo e senza spazi", "Bolletta Luce.pdf", "bolletta_luce.pdf", False), ("Rinomina tutti i file in minuscolo", "VERBALE.docx", "verbale.docx", True),
+        ("Dai titoli delle canzoni togli quello che c'è tra parentesi", "Azzurra (live).mp3", "Azzurra.mp3", True), ("Remove everything in brackets from the file names", "Other [demo].mp3", "Other.mp3", True),
+        ("I nomi dei file finiscono tutti con _finale_v2: toglilo", "tesi_finale_v2.docx", "tesi.docx", True), ("I nomi dei file hanno tutti davanti la scritta old: levala", "old_note.txt", "note.txt", True)):
+    g = N.regole(detto)
+    ver(g and N.pulito(vecchio, g, N.serie([vecchio], g)) == giusto and g["tutto"] is tutto, f"«{detto[:70]}»: {giusto}", g and (N.pulito(vecchio, g, N.serie([vecchio], g)), N.in_breve(g), g["tutto"]))
+d = cartella(["Bolletta Luce.pdf", "Bolletta Gas.pdf"], "Bollette")
+SENZA = "Nella cartella Bollette sul desktop cambia i nomi dei file: tutto minuscolo e senza spazi"
+r = usa(stato(SENZA), azione="rinomina", cartella="Desktop/Bollette", file=["Bolletta Luce.pdf", "Bolletta Gas.pdf"], nomi=["bolletta luce.pdf", "bolletta gas.pdf"])
+ver(r.startswith("NON RINOMINATO") and "degli spazi" in r and "bolletta_luce.pdf" in r, "senza spazi: se ci sono ancora si ferma", r)
+r = usa(stato(SENZA), azione="rinomina", cartella="Desktop/Bollette", file=["Bolletta Luce.pdf", "Bolletta Gas.pdf"], nomi=["bollettaluce.pdf", "bollettagas.pdf"])
+ver(nomi(d) == {"bollettaluce.pdf", "bollettagas.pdf"}, "che cosa ci va al loro posto lo decide l'AI", (r, nomi(d)))
+
 # ---- le cartelle, e non i file che ci sono in mezzo
 CLIENTI = "Nella cartella Clienti sul desktop togli la scritta OLD e le lineette basse dai nomi delle cartelle"
 for giro in ("i nomi li fa l'app", "l'AI ne lascia dentro un pezzo"):

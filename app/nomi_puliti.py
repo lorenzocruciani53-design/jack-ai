@@ -17,7 +17,9 @@ from .nomi_da_esempio import _data, nell_elenco
 
 _I = re.IGNORECASE
 _DEI_NOMI = re.compile(r"\bnom[ei]\b|\brinomin|\btitol[oi]\b|\bsi chiam|\bfile ?names?\b|\bnames?\b|\brenam|\btitles?\b|\bnamen\b|\bumbenenn|\bnoms?\b|\brenomm|\bnombres?\b|\brenombr|\bnomes\b|\brenome", _I)
-_TOGLI = re.compile(r"\b(?:togli\w*|toglier\w*|toglien\w*|leva(?:re|mi|ndo|l[oaie])?|elimin\w*|cancell\w*|rimuov\w*|via|senza(?!\s{1,3}(?:tocc|cambi|perd|modific|rovin|togli|elimin|cancell|spost))|niente|ripuli\w*|puli(?:sci|scimi|re|scil[ie]|ti)|sostitui\w*|rimpiazz\w*|al posto|invece|cambia(?:re|mi|ndo)?|"
+# «Non voglio piu' ne' il numero ne' DEF» toglie; «non voglio perdere la data» no.
+_NON_VOGLIO = (r"(?:non\s{1,3}(?:voglio|vogliamo|vorrei|ci\s{1,3}dev\w{1,5}|mi\s{1,3}serv\w{1,3}|serv\w{1,3})\b(?!\s{1,3}(?:che\s{1,3})?(?:perd|tocc|cambi|modific|rovin|togl|tolg|tu\b|si\b|altro))|(?:don['’]?t|do\s{1,3}not)\s{1,3}(?:want|need)\b(?!\s{1,3}(?:to|you)\b))")
+_TOGLI = re.compile(r"\b(?:" + _NON_VOGLIO + r"|togli\w*|toglier\w*|toglien\w*|leva(?:re|mi|ndo|l[oaie])?|elimin\w*|cancell\w*|rimuov\w*|via|senza(?!\s{1,3}(?:tocc|cambi|perd|modific|rovin|togli|elimin|cancell|spost))|niente|ripuli\w*|puli(?:sci|scimi|re|scil[ie]|ti)|sostitui\w*|rimpiazz\w*|al posto|invece|cambia(?:re|mi|ndo)?|"
                     r"remov\w*|strip\w*|delet\w*|drop|get(?:ting)? rid of|without(?!\s{1,3}(?:touch|chang|los|remov|mov))|no|take (?:out|off|away)|replac\w*|instead|clean\w*|entfern\w*|ohne|weg|ersetz\w*|enl[eè]v\w*|sans|remplac\w*|quit[ae]\w*|sin|reemplaz\w*|tir[ae]\w*|sem|retir\w*)\b", _I)
 _BASSA = r"(?:(?:lineett|line|trattin|tratt|stanghett|barrett)\w{0,3}\s{1,3}(?:in\s)?bass\w{0,2}|under ?scores?|unterstrich\w*|sottolineatur\w|sottotratt\w*|tirets? bas|guion(?:es)? bajos?|guiones bajos|subrayados?|sublinhados?|[«\"“'’(]_+[»\"”'’)]|(?<!\w)_(?!\w))"
 _SEGNI = (("_", re.compile(_BASSA, _I)), ("-", re.compile(r"\b(?:trattin\w|lineett\w|stanghett\w|dash(?:es)?|hyphens?|bindestrich\w*|tirets?|guion(?:es)?|h[ií]fen\w*)\b(?!\s{1,3}(?:in\s)?bass|\s{1,3}ba[sj])|[«\"“'’(]-[»\"”'’)]", _I)),
@@ -40,12 +42,21 @@ _INIZIALE = re.compile(r"\b(?:inizial\w|prima lettera|first letter)\s{1,3}(?:in\
 # Il resto della frase che non chiede niente di piu'.
 _NON_CHIEDE = re.compile(r"\b(?:dev[eo]no?|devono|dovrebbe\w*|vorrei|voglio)\s{1,3}(?:che\s)?(?:resta\w*|rimane\w*|rimanga\w*|resti\w*|solo|soltanto)|\brest[ai]\w*\s{1,3}(?:solo|soltanto|il)|\bsolo (?:il|i|con il|col) (?:titol|nom)|\b(?:il|i|gli) (?:rest[oi]|altr[ie])\b|\bgrazie\b|\bper favore\b|\bpuliti?\b|"
                          r"\bleggibil\w*|\bin ordine\b|\bd(?:ai|al|ei|el) nom[ei]\b|\borrend\w*|\bbrutt\w*|\bonly the (?:title|name)|\bjust the (?:title|name)|\bplease\b|\bthanks\b|\bfrom the (?:file)?\s?names?\b|\bnot? touch|\bnon toccar\w*|\b(?:lascia|lasciali|lasciale)\b", _I)
-_ALTRO_DA_FARE = re.compile(r"\b(?:aggiung\w*|mett\w*|scriv\w*|numera\w*|inseri\w*|chiama\w*|rinomin\w*\b[^.;,\n]{0,60}?\b(?:in(?!\s{1,3}modo)|come|con)|add|put|insert|append|prepend|call|name them|number them|f[üu]g\w*|ajout\w*|mets|a[ñn]ad\w*|pon\w*|adicion\w*)\b", _I)
+_ALTRO_DA_FARE = re.compile(r"\b(?:aggiung\w*|mett\w*|scriv\w*|numera\w*|inseri\w*|chiama\w*|rinomin\w*\b[^.;,\n]{0,60}?\b(?:in(?!\s{1,3}(?:modo|(?:tutto\s{1,3})?minuscol|(?:tutto\s{1,3})?maiuscol))|come|con)|add|put|insert|append|prepend|call|name them|number them|f[üu]g\w*|ajout\w*|mets|a[ñn]ad\w*|pon\w*|adicion\w*)\b", _I)
 _UNA_COSA = re.compile(r"\b(?:il|lo|la|i|gli|le|un[oa]?|quel\w{0,3}|quest\w|the|that|those|das|den|die|les?|el|los|las|os?|as)\s{1,3}(?!(?:nom[ei]\b(?!\s{1,3}(?:d[ei]l|dell|di)\b)|(?:file|titol[oi]|canzon\w|foto|names?|files?|titles?)\b))[^\W\d_]{3,}|\bl['’]\s?[^\W\d_]{3,}", _I)
 
 
 # «…ma lascia il numero davanti», «tranne la data»: quello resta. «con la data davanti», «metti l'autore»: e' una cosa in piu', la fa l'AI.
-_RESTA = re.compile(r"(?:(?:senza|without)\s{1,3}(?:tocc|cambi|perd|modific|rovin|touch|chang|los)\w*|lasci\w*|tien\w*|manten\w*|mantien\w*|non|keep|leave|tranne|eccetto|salvo|except|don['’]?t|behalt\w*|lass\w*|gard\w*|laiss\w*|dej\w*|deix\w*)\b|[^\n]{0,60}\b(?:lascial\w|tienil\w|mantienil\w|va bene|vanno bene)\b", _I)
+_RESTA = re.compile(r"(?!" + _NON_VOGLIO + r")(?:(?:senza|without)\s{1,3}(?:tocc|cambi|perd|modific|rovin|touch|chang|los)\w*|lasci\w*|tien\w*|manten\w*|mantien\w*|non|keep|leave|tranne|eccetto|salvo|except|don['’]?t|behalt\w*|lass\w*|gard\w*|laiss\w*|dej\w*|deix\w*)\b|[^\n]{0,60}\b(?:lascial\w|tienil\w|mantienil\w|va bene|vanno bene)\b", _I)
+_NON_TOGLIERE = re.compile(r"\b(?:non|don['’]?t|do not|never|nicht)\s{1,3}(?:(?:mi|gli|le|li|ci|va|vanno|devi|deve)\s{1,3}){0,2}(?:togl|tolt|lev|elimin|cancell|rimuov|tocc|cambi|perd|modific|remov|delet|strip|drop|touch|chang|entfern)\w*", _I)
+# «i nomi hanno i punti al posto degli spazi: sistemali»: cosi' sono adesso, e li vuole al contrario.
+_COM_E_ADESSO = re.compile(r"\b(?:hanno|ha|ci sono|c['’]\s?(?:è|e['’])|sono scritt[ie]|have|has|there (?:are|is))\b[^.!?\n]{0,60}$", _I)
+_SENZA_SPAZI = re.compile(r"\b(?:senza|niente|no|via|togli\w*|lev\w*|without|remove|strip)\s{1,3}(?:gli\s{1,3}|the\s{1,3}|any\s{1,3}|all\s{1,3})?(?:spazi|spaces)\b(?!\s{1,3}(?:doppi|di troppo|in pi|inutil|davanti|in fondo))", _I)
+_TUTTA_LA_PARENTESI = re.compile(r"\b(?:quello|quel che|tutto|ciò|everything|whatever|anything|text|testo)\b[^.!?\n]{0,30}\b(?:parentesi|brackets?|parenthes\w{1,3})\b|\bparentesi\b[^.!?\n]{0,30}\b(?:dentro|contenuto|tutto)\b", _I)
+# «Finiscono tutti con _finale_v2: toglilo», «hanno davanti la scritta old: levala».
+_FINISCONO = re.compile(r"\b(?:(?P<fine>finisc\w{1,4}|termin\w{1,4}|end)|cominci\w{1,4}|inizi\w{1,4}|start|begin|(?:hanno|have)\s{1,3}(?:tutt[ei]\s{1,3}|all\s{1,3})?(?:davanti|all['’]\s?inizio|(?P<fondo>in fondo|alla fine)))\s{1,3}(?:tutt[ei]\s{1,3}|all\s{1,3})?(?:(?:con|per|with)\s{1,3})?"
+                        r"(?:(?:la|il|the)\s{1,3}(?:scritta|parola|prefisso|suffisso|word)\s{1,3})?[«\"“]?(?P<x>[^\s«»\"“”:;,]{2,40})", _I)
+_TOGLILO = re.compile(r"(?:toglil|leval|eliminal|cancellal|rimuovil|remove (?:it|them|that)|delete (?:it|them|that)|drop (?:it|that))", _I)
 _IN_PIU = re.compile(r"(?:con|with|mit|avec|mett\w*|aggiung\w*|add|put|insert|inseri\w*|scriv\w*)\b", _I)
 
 
@@ -73,6 +84,8 @@ def regole(chiesto) -> dict | None:
         al_posto = re.search(r"\b(?:al posto|invece|instead|in place|statt|au lieu|en lugar|em vez)\b\s{0,3}(?:d\w{1,4}|of|the)?", frase, _I)
         con = re.search(r"\b(?:sostitui\w*|rimpiazz\w*|replac\w*|cambia\w*|ersetz\w*|remplac\w*|reemplaz\w*)\b(?P<a>[^.!?\n]{1,80}?)\b(?:con|in|with|by|to|durch|mit|par|por)\b(?P<b>[^,.;!?\n]{1,40})", frase, _I)
         via, resta = (frase[al_posto.end():al_posto.end() + 60], frase[:al_posto.start()] + " " + frase[al_posto.end() + 60:]) if al_posto else (con["a"], con["b"]) if con else ("", "")
+        if al_posto and _COM_E_ADESSO.search(frase[:al_posto.start()]) and not _TOGLI.search(frase[:al_posto.start()]):
+            via, resta = frase[:al_posto.start()][-80:], frase[al_posto.end():al_posto.end() + 60]
         cambio = {}
         if via:
             for segno, come in _SEGNI:
@@ -81,9 +94,18 @@ def regole(chiesto) -> dict | None:
                     cambio[segno] = " " if altro is None else altro
                     break
         r["segni"].update(cambio)
-        spiegati, resta_com_e = 0, False
-        for pezzo in _pezzi(frase[m.start():] if m else frase):
+        spiegati, resta_com_e, da = 0, False, m.start() if m else 0
+        if (x := _NON_TOGLIERE.search(frase)) and x.start() < da < x.end():   # «non togliere il numero davanti, togli solo DEF»
+            da = x.start()
+        if m and _TOGLILO.match(frase, m.start()) and (x := _FINISCONO.search(frase[:m.start()][-160:])):
+            r["parole"].append((x["x"].strip("_-. "), "fondo" if x["fine"] or x["fondo"] else "davanti"))
+            spiegati += 1
+        for pezzo in _pezzi(frase[da:]):
             capito = False
+            if " " in r["segni"] and re.match(r"(?:con|with)\b", pezzo, _I) and (segno := next((s for s, c in _SEGNI[:2] if c.search(pezzo)), "")):   # «senza spazi, con i trattini bassi»
+                r["segni"][" "] = segno
+                r["tutto"] = r["tutto"] or r.pop("senza_segno", False)
+                continue
             if _RESTA.match(pezzo) or resta_com_e and not _TOGLI.search(pezzo):
                 resta_com_e = True
                 continue
@@ -93,12 +115,17 @@ def regole(chiesto) -> dict | None:
                 continue
             if _DOPPI.search(pezzo):
                 capito = True
+            elif _SENZA_SPAZI.search(pezzo) and " " not in r["segni"] and not cambio:   # che cosa ci va al loro posto non l'ha detto: lo decide l'AI
+                r["segni"][" "], capito = "_", True
+                r["senza_segno"], r["tutto"] = r["tutto"], False
             for segno, come in _SEGNI[:3]:
                 if come.search(pezzo):
                     capito = True
                     if segno not in r["segni"] and not (cambio and segno in cambio.values()):
                         r["segni"][segno] = " "
-            if _FRA_PARENTESI.search(pezzo):
+            if _TUTTA_LA_PARENTESI.search(pezzo):
+                r["parentesi"], capito = "tutto", True
+            elif _FRA_PARENTESI.search(pezzo):
                 r["parentesi"] = capito = True
             elif _NUMERO.search(pezzo):
                 r["numero"], capito = _dove(pezzo) or "davanti", True
@@ -128,6 +155,7 @@ def regole(chiesto) -> dict | None:
     for frase in re.split(r"(?<=[.!?])\s+|\n+", testo) if c_e else ():   # un'altra frase, un altro cambio: «Poi mettici davanti l'anno»
         if not _TOGLI.search(frase) and _ALTRO_DA_FARE.search(frase) and re.search(r"\b(?:davanti|in fondo|nel nome|nei nomi|in front|at the (?:start|end))\b", frase, _I):
             r["tutto"] = False
+    r.pop("senza_segno", None)
     return r if c_e else None
 
 
@@ -140,6 +168,8 @@ def _gambo(nome: str) -> str:
 
 
 def _senza_copia(gambo: str, r: dict) -> str:
+    if r["parentesi"] == "tutto":
+        gambo = re.sub(r"\s?[(\[][^()\[\]]{0,80}[)\]]", "", gambo)
     if r["copia"]:
         gambo = re.sub(r"(?i)^(?:(?:copia|copy|kopie|copie|c[oó]pia)(?:\s\(\d{1,3}\))?\s(?:di|of|von|de)\s){1,5}", "", gambo)
         gambo = re.sub(r"(?i)[\s_-]{0,4}(?<![^\W_])(?:copia|copy|kopie|copie|c[oó]pia)(?:\s?\(\d{1,3}\))?$", "", gambo)
@@ -195,7 +225,7 @@ def _uguali(a: str, b: str) -> bool:
 def in_breve(r: dict) -> str:
     """«via il numero davanti, via «DEF» in fondo, uno spazio al posto di «_»»."""
     dove = {"davanti": " davanti", "fondo": " in fondo", "": ""}
-    pezzi = [f"via il numero{dove[r['numero']]}" if r["numero"] else "", "via la data" if r["data"] else "", *(f"via «{p}»{dove[d]}" for p, d in r["parole"]), "via «copia di»" if r["copia"] else "", "via «(1)»" if r["parentesi"] else "",
+    pezzi = [f"via il numero{dove[r['numero']]}" if r["numero"] else "", "via la data" if r["data"] else "", *(f"via «{p}»{dove[d]}" for p, d in r["parole"]), "via «copia di»" if r["copia"] else "", "via quello fra parentesi" if r["parentesi"] == "tutto" else "via «(1)»" if r["parentesi"] else "",
              *(f"{ {' ': 'uno spazio', '': 'niente'}.get(b, f'«{b}»') } al posto di «{a}»" for a, b in r["segni"].items()), {"frase": "non piu' tutto maiuscolo", "basso": "tutto minuscolo", "iniziale": "l'iniziale maiuscola", "": ""}[r["lettere"]]]
     return ", ".join(p for p in pezzi if p)
 
@@ -293,7 +323,7 @@ def sistema(stato: dict, chiesto, a: dict, elenco: str = "") -> tuple[dict, str,
         if segno and r["numero"] == "davanti" and not _NUMERI_NUOVI.search(str(chiesto)) and (vecchio := _SERIE.match(f)) and (nuovo := _SERIE.match(n)) and vecchio["n"] == nuovo["n"]:
             ancora.append(f"il numero {nuovo['n']} davanti")
         if ancora:
-            restano.append(f"«{n}» ha ancora {', '.join(x if x.startswith('il ') else f'«{x}»' for x in dict.fromkeys(ancora))} (senza: «{base}»)")
+            restano.append(f"«{n}» ha ancora {', '.join('degli spazi' if x == ' ' else x if x.startswith('il ') else f'«{x}»' for x in dict.fromkeys(ancora))} (senza: «{base}»)")
     if not restano:
         return a, "", ""
     return a, "", (f"NON RINOMINATO: nei nomi nuovi e' rimasto quello che l'utente vuole togliere ({in_breve(r)}): {'; '.join(restano[:8])}. Rifai la stessa chiamata coi nomi giusti: parti da quelli senza, e aggiungi il resto che ha chiesto.")
