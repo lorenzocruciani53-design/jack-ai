@@ -114,6 +114,71 @@ for d in ("Un'idea per il regalo di mia moglie", "Quanto costa una multa per div
           "Conviene comprare azioni adesso?", "Che tempo fa domani a Roma?", "Come faccio a dormire meglio?"):
     ver(not A.guarda(d, "capo").consiglio and not A.guarda(d, "capo").scrive, f"non c'entra: «{d}»", A.guarda(d, "capo").testo[:200])
 
+# --- come parla la gente
+SI = """jack vorrei prendermi una macchina nuova costa 32mila euro che ne pensi
+mi voglio comprare un auto da 18000 euro faccio bene?
+devo cambiare il furgone, ne ho visto uno a 22.500 euro iva esclusa
+conviene il leasing o comprare l'auto?
+meglio noleggiare o comprare un furgone?
+sto valutando un forno nuovo da 9.800 euro
+posso assumere un ragazzo a 1.400 euro al mese?
+ci possiamo permettere un altro dipendente?
+mi è arrivata una multa
+abbiamo preso una multa col furgone ieri 173 euro
+è arrivato un f24 da 1.250 euro scadenza 16 gennaio
+devo pagare l'inps entro il 16
+che tasse ho da pagare questo mese?
+è arrivata una cartella esattoriale
+quali bollette devo pagare?
+dammi idee per far crescere l'attività
+come posso avere più clienti?
+come faccio a fatturare di più?
+cosa posso migliorare nella mia attività?
+hai qualche consiglio per la mia attività?
+cosa fanno gli altri che io non faccio?
+chi sono i miei concorrenti?
+cosa offrono gli altri idraulici in zona?
+cosa potrei offrire che gli altri non hanno?
+stiamo guadagnando o perdendo?
+quanto mi resta alla fine del mese?
+come siamo messi coi soldi?
+dove posso risparmiare?
+spendiamo troppo?
+quanto abbiamo speso questo mese?
+fammi un'analisi dell'attività
+conviene alzare i prezzi?
+come aumento gli incassi?
+vale la pena aprire un secondo negozio?"""
+NO = """che macchina ha Fernando Alonso?
+quanto costa una fiat panda nuova?
+vorrei prendere un treno per Milano
+voglio comprare un regalo da 50 euro
+devo prendere le medicine alle 8
+come va?
+come va oggi?
+quanto guadagna un medico?
+idee per la cena
+idee per il compleanno di mio figlio
+vorrei cambiare lavoro
+posso prendere la tachipirina?
+come si paga una multa in generale?
+qual è il bilancio dello stato italiano?
+devo comprare il latte
+vorrei prendere la patente
+meglio iphone o samsung?
+quanto guadagna Amazon?
+come posso dormire di più?
+scrivi una mail a Rossi
+il preventivo Rossi è stato accettato?
+come faccio a guadagnare muscoli?
+voglio cambiare la mia foto profilo
+aumenta i prezzi del listino del 5%"""
+perse, troppe = [f for f in SI.splitlines() if not C.che_chiede(A.piatto(f))], [f for f in NO.splitlines() if C.che_chiede(A.piatto(f))]
+ver(not perse, "le domande sull'attività si riconoscono", perse)
+ver(not troppe, "quelle che non c'entrano restano fuori", troppe)
+ver(C.leggi_acquisto("sto valutando un forno nuovo da 9.800 euro").get("prezzo") == 9800, "«sto valutando» non è una permuta")
+ver("consulente del lavoro" in A.guarda("Posso assumere un ragazzo a 1.400 euro al mese?", "capo").testo, "una persona costa più dello stipendio")
+
 # --- peso della richiesta: le AI che possono leggere i dati del Team rifiutano oltre 8.000 token
 nota = A.guarda("Dammi delle idee per aumentare il fatturato", "capo").testo
 ver(len(nota) < 6000, "la nota resta corta", len(nota))

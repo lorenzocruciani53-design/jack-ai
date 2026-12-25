@@ -16,17 +16,18 @@ from datetime import date, timedelta
 from . import team, team_catalogo, team_fatture, team_schede
 
 _ACQUISTO = re.compile(r"\b(?:vorrei|voglio|vogliamo|vorremmo|pensavo di|pensiamo di|penso di|stavo pensando di|sto pensando di|devo|dobbiamo|mi conviene|ci conviene|conviene|posso permettermi(?: di)?|possiamo permetterci(?: di)?|ha senso|valutiamo|"
-                       r"posso|possiamo|e il momento di|meglio)\b.{0,25}\b(?:comprar\w*|prender\w*|acquistar\w*|cambiar\w*|noleggiar\w*|finanziar\w*|investir\w*|permetter\w*)\b|\bposso permettermi\b|\bpossiamo permetterci\b|\b(?:mi|ci) posso permettere\b")
+                       r"posso|possiamo|e il momento di|meglio)\b.{0,25}\b(?:comprar\w*|prender\w*|acquistar\w*|cambiar\w*|noleggiar\w*|finanziar\w*|investir\w*|permetter\w*|assum\w*|aprir\w*)\b|\bpermetterci (?:un|una|altr\w+)\b|\bvale la pena (?:comprar|prender|aprir|assum|cambiar)\w*|\b(?:sto|stiamo) valutando (?:un|una|di)\b|\bposso permettermi\b|\bpossiamo permetterci\b|\b(?:mi|ci) posso permettere\b")
 _BENI = re.compile(r"\b(?:auto|automobile|autovettura|macchina|macchinari\w*|furgon\w+|camion\w*|moto|scooter|mezzo|veicol\w+|attrezzatur\w+|capannon\w+|local[ei]|negozio|forno|frigo\w*|computer|gestionale|insegna|arred\w+|tornio|muletto|"
-                   r"escavator\w+|trattor\w+|stampante|vetrin\w+|mutuo|prestito|finanziamento|leasing|pannelli|fotovoltaico|bancone|impianto nuovo)\b")
+                   r"escavator\w+|trattor\w+|stampante|vetrin\w+|mutuo|prestito|finanziamento|leasing|pannelli|fotovoltaico|bancone|impianto nuovo|dipendent[ei]|ragazz[oa]|operai[oa]|apprendist[ae]|commess[oa]|camerier[ei]|collaborator[ei]|second[oa] (?:sede|punto vendita|negozio|locale))\b")
 _ARRIVATA = re.compile(r"\barrivat\w+|\bpres[oa]\b|\bricevut\w+|\bdevo\b|\bdobbiamo\b|\babbiamo\b|\bho\b|\bsegna\w*|\baggiung\w+|\bc'e\b|\bhanno (?:fatto|mandato|dato)|\bnostr\w+|\bmi[ae]\b|\bmio\b|\bcosa c'e da pagare")
 _PAGARE = re.compile(r"\bmult[ae]\b|\bverbal[ei]\b|\bf24\b|\bcartell[ae] (?:esattorial\w+|di pagamento|dell'agenzia)|\bbollett[ae]\b|\bavvis[oi] (?:di pagamento|bonari\w+|pagopa)|\bpagopa\b|\bimu\b|\btari\b|\bcontributi\b|\binps\b|\binail\b|\bacconto (?:irpef|ires|iva|irap)|"
                      r"\brata (?:del|della) (?:mutuo|leasing|finanziamento)|\bda pagare\b|\bdobbiamo pagare\b|\bdevo pagare\b|\bcosa (?:c'e|abbiamo|ho) da pagare\b")
-_IDEE = re.compile(r"\bide[ae]\b|\b(?:aument|migliorar|far crescere|cresc|alzar)\w*\b.{0,40}\b(?:fatturat\w*|incass\w*|guadagn\w*|vendite|clienti|clientela|attivit\w*|aziend\w*|negozi\w*|ristorant\w*|margin\w*|affari)\b|\bguadagnare di piu\b|\bpiu (?:clienti|lavoro|incassi|vendite|soldi)\b|"
-                   r"\bconsigli\w*\b.{0,40}\b(?:attivit|aziend|ditt|negozi|local|lavor|fatturat|spes|cost|clienti)\w*|\bcome (?:posso|possiamo|faccio a|facciamo a) (?:migliorar|cresc|guadagn|risparmi|spender)\w*|\bdove (?:perdo|perdiamo|sto perdendo|stiamo perdendo|posso tagliare|possiamo tagliare|spendo|spendiamo)\b|"
+_IDEE = re.compile(r"\bide[ae]\b|\b(?:aument|migliorar|far crescere|cresc|alzar)\w*\b.{0,40}\b(?:fatturat\w*|incass\w*|guadagn\w*|vendite|clienti|clientela|attivit\w*|aziend\w*|negozi\w*|ristorant\w*|margin\w*|affari)\b|\b(?:guadagnare|fatturare|incassare|vendere) di piu\b|\b(?:alzare|aumentare|abbassare|ritoccare) (?:i|gli|le) (?:prezzi|tariffe)\b(?!.*\d)|\bpiu (?:clienti|lavoro|incassi|vendite|soldi)\b|"
+                   r"\bconsigli\w*\b.{0,40}\b(?:attivit|aziend|ditt|negozi|local|lavor|fatturat|spes|cost|clienti)\w*|\bcome (?:posso|possiamo|faccio a|facciamo a) (?:migliorar|cresc|risparmi)\w*|\bdove (?:posso risparmiare|possiamo risparmiare|perdo|perdiamo|sto perdendo|stiamo perdendo|posso tagliare|possiamo tagliare|spendo|spendiamo)\b|"
                    r"\bcosa (?:posso|possiamo|potrei|potremmo) (?:migliorar|tagliar|far\w* di piu|offrir|vendere)\w*|\bnuovi servizi\b|\btagliare (?:i costi|le spese)\b")
-_CONCORRENTI = re.compile(r"\bconcorren\w+|\bcompetitor\w*|\b(?:gli altri|le altre) (?:\w+ )?(?:della zona|in zona|del settore|fanno|offrono|non hanno|hanno)|\bcosa (?:manca|non c'e) (?:in zona|sul mercato|agli altri|qui in giro)|\bmi distinguo\b|\bdistinguer(?:ci|mi)\b")
-_ANDAMENTO = re.compile(r"\bcome (?:va|vanno|sta andando|stiamo andando|siamo messi|andiamo)\b|\bentrate e (?:le )?uscite\b|\bbilancio\b|\bquanto (?:ho|abbiamo) (?:guadagnat|fatturat|incassat|spes)\w*|\bquanto (?:guadagno|guadagniamo|spendo|spendiamo|incasso|incassiamo|fatturo|fatturiamo)\b|\butile\b|\bin perdita\b|\bspend(?:iamo|o|endo) (?:troppo|di piu|tanto)\b|\bdove (?:\w+ )?(?:spend|van|finisc)\w+\b.{0,20}(?:sold|troppo|di piu)\w*|\bspese (?:piu alte|troppo alte|maggiori)|\bassumer\w*")
+_CONCORRENTI = re.compile(r"\bconcorren\w+|\bcompetitor\w*|\b(?:gli altri|le altre) (?:\w+ )?(?:della zona|in zona|del settore|fanno|offrono|non hanno|hanno)|\bcosa (?:manca|non c'e) (?:in zona|sul mercato|agli altri|qui in giro)|\bmi distinguo\b|\b(?:fanno|offrono|hanno) gli altri che (?:io|noi)\b|\bdistinguer(?:ci|mi)\b")
+_ANDAMENTO = re.compile(r"\bcome (?:va|vanno|sta andando|stanno andando|procede)\b.{0,20}\b(?:attivita|azienda|ditta|negozio|locale|ristorante|bar|officina|studio|societa|affari|conti|vendite|lavoro|incassi)\b|\bcome (?:stiamo andando|siamo messi|andiamo)\b|\b(?:sto|stiamo) (?:guadagnando|perdendo)\b|"
+                        r"\bquanto (?:mi|ci) (?:resta|rimane|avanza)\b|\banalisi\b.{0,20}\b(?:attivita|azienda|ditta|conti|spese)\b|\bentrate e (?:le )?uscite\b|\bbilancio\b(?!.{0,20}\b(?:stato|italia\w*|comune|europe\w*|regione)\b)|\bquanto (?:ho|abbiamo) (?:guadagnat|fatturat|incassat|spes)\w*|\bquanto (?:guadagno|guadagniamo|spendo|spendiamo|incasso|incassiamo|fatturo|fatturiamo)\b|\butile\b|\bin perdita\b|\bspend(?:iamo|o|endo) (?:troppo|di piu|tanto)\b|\bdove (?:\w+ )?(?:spend|van|finisc)\w+\b.{0,20}(?:sold|troppo|di piu)\w*|\bspese (?:piu alte|troppo alte|maggiori)|\bassumer\w*")
 # Non parla dell'attivita': il regalo per la moglie, l'idea per una poesia.
 _ALTRO = re.compile(r"\bregal\w+|\bcompleann\w+|\bpoesi\w+|\bracconto\b|\bcena\b|\bviaggi\w*|\bvacanz\w+|\btatuaggi\w*|\bricett\w+|\bcompit[oi]\b|\bper (?:mia|mio) (?:moglie|marito|figli\w|madre|padre|mamma|papa|nipot\w|fidanzat\w)|\bdi casa mia\b|\bcasa nuova\b|\bazioni\b|\bbitcoin\b|\bcripto\w*|\betf\b")
 
@@ -87,7 +88,7 @@ def leggi_acquisto(piatta: str) -> dict:
         vicino = re.split(r"[,;.]\s|\be\b", prima)[-1]
         if re.search(r"anticip|accont|subito", vicino) or re.match(r"[\d.,\s]*(?:mila|k)?\s*(?:€|euro)?\s*(?:di |d'|in )?(?:anticip|accont|subito)", dopo):
             a["anticipo"] = valore
-        elif re.search(r"permut|ritir|valut", vicino):
+        elif re.search(r"permut|ritir|valutat|valutano", vicino):
             a["permuta"] = valore
         elif re.search(r"maxi ?rata|riscatt|finale", vicino):
             a["finale"] = valore
@@ -233,7 +234,7 @@ _TASSO_DI_PROVA = 7.0
 
 def acquisto(a: dict, piatta: str, n: dict) -> str:
     if not a.get("prezzo") and not a.get("rata"):
-        return ("ACQUISTO: non ha detto il prezzo. Chiedi prezzo, anticipo, numero di rate e tasso (o il canone, se è un noleggio), in una domanda sola; intanto di' quanto può spendere al mese"
+        return ("ACQUISTO: non ha detto il prezzo. Chiedi prezzo, anticipo, numero di rate e tasso (o il canone, se è un noleggio; o quanto costa al mese, se è una persona da assumere), in una domanda sola; intanto di' quanto può spendere al mese"
                 + (f": con {_n(n['margine'])} € che restano in media ogni mese, una rata tranquilla sta sotto i {_n(max(0, n['margine']) * 0.2)} €." if n["margine"] is not None and n["margine"] > 0 else "."))
     righe, prezzo = [], a.get("prezzo") or 0
     lordo = prezzo * 1.22 if a["iva_esclusa"] else prezzo
@@ -270,6 +271,8 @@ def acquisto(a: dict, piatta: str, n: dict) -> str:
                 righe.append(f"- pagata tutta subito si mangia {_n(round(lordo / m, 1))} mesi di quello che resta")
     elif rate:
         righe.append("- le uscite dell'attività non sono segnate: NON si può dire se se la può permettere. Chiedi quanto resta di solito ogni mese, tolte le spese, e quanto c'è sul conto")
+    if re.search(r"\bassum\w*|\bdipendent[ei]\b", piatta):
+        righe.append("- una persona assunta costa ben più dello stipendio che prende: ci sono contributi, INAIL, tredicesima e TFR. Il costo vero lo dà il consulente del lavoro: chiederlo prima di decidere, il conto qui sopra è il minimo")
     if a.get("cassa"):
         subito = lordo if not rate or not a.get("mesi") else a.get("anticipo") or 0
         righe.append(f"- sul conto ha {_n(a['cassa'])} €: dopo {'averla pagata tutta' if subito == lordo else 'l’anticipo'} ne restano {_n(a['cassa'] - subito)}")
