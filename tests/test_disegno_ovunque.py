@@ -454,6 +454,121 @@ pc = Finto(programmi=("Blocco note", "Krita", "GNU Image Manipulation Program"),
 chk("senza nome ne sceglie uno da disegno", ovunque._Disegno(pc, casa(), "basso", None)._quale("")["nome"] == "Krita")
 chk("i nomi come li dice la gente", ovunque._bel_nome("GNU Image Manipulation Program") == "GIMP" and ovunque._bel_nome("Krita (x64) 5.3.0") == "Krita")
 
+# ---------------------------------------------------------------- di chi e' la finestra (25/12/2026)
+def quale(programma, *finestre, programmi=("Krita",), davanti=False):
+    """Il numero della finestra scelta (10 = la prima, 11 = la seconda, 0 = il programma va aperto), o quello che dice."""
+    pc = Finto(programmi=programmi)
+    tutte = [{"numero": 10 + i, "titolo": t, "app": a, "pid": 10 + i, "schermo": (0, 0, *SCHERMO), "zona": (0, 0, *SCHERMO)} for i, (t, a) in enumerate(finestre)]
+    pc.finestre, pc.finestra = lambda: tutte, lambda: tutte[0] if davanti else None
+    try:
+        return ovunque._Disegno(pc, casa(), "basso", None)._quale(programma)["numero"]
+    except disegno.ErroreDisegno as e:
+        return str(e)
+
+VERA = ("Senza nome [modificato] — Krita", "krita.exe")
+for che, avuto, giusto in (("una pagina del browser che ne parla", quale("Krita", ("Krita - Download - Google Chrome", "chrome.exe")), 0), ("la pagina che si chiama proprio cosi', sul Mac", quale("Krita", ("Krita", "Safari")), 0),
+                           ("un documento di Word", quale("Krita", ("Come usare krita.docx - Word", "winword.exe")), 0), ("un filmato", quale("Krita", ("Krita lezione 1.mp4 - VLC", "vlc.exe")), 0), ("la cartella Krita", quale("Krita", ("Krita", "explorer.exe")), 0),
+                           ("la pagina e poi il programma vero", quale("Krita", ("Krita - Firefox", "firefox.exe"), VERA), 11), ("il programma vero", quale("Krita", VERA), 10), ("senza nome, con la pagina aperta", quale("", ("Krita - Chrome", "chrome.exe")), 0),
+                           ("davanti una pagina su come si disegna", quale("", ("Disegnare con GIMP", "Safari"), davanti=True), 0), ("davanti il programma vero", quale("", ("lista - Krita", "krita.exe"), davanti=True), 10),
+                           ("paint.net", quale("paint.net", ("Senza titolo - paint.net 5.0.13", "paintdotnet.exe"), programmi=("paint.net",)), 10), ("Paint 3D non e' Paint", quale("Paint 3D", ("Senza nome - Paint", "mspaint.exe"), programmi=("Paint 3D",)), 0),
+                           ("CorelDRAW col nome davanti", quale("CorelDRAW 2024", ("CorelDRAW 2024 - Senza titolo-1", "coreldrw.exe"), programmi=("CorelDRAW 2024",)), 10),
+                           ("Photoshop senza nome nel titolo", quale("Adobe Photoshop 2025", ("casa.psd @ 66,7% (RGB/8)", "photoshop.exe"), programmi=("Adobe Photoshop 2025",)), 10),
+                           ("e non un altro programma di Adobe", quale("Adobe Photoshop 2025", ("Adobe Acrobat", "acrobat.exe"), programmi=("Adobe Photoshop 2025",)), 0),
+                           ("GIMP col nome lungo", quale("GNU Image Manipulation Program", ("*[Senza nome]-1.0 – GIMP", "gimp-3.0.exe"), programmi=("GNU Image Manipulation Program",)), 10)):
+    chk(f"la finestra giusta: {che}", avuto == giusto, avuto)
+for nome in ("Blocco note", "Word", "Microsoft PowerPoint", "Esplora file", "WhatsApp", "Google Chrome", "Outlook"):
+    pc = Finto(programmi=("Krita", nome))
+    r, d, _ = prova(pc, nome)
+    chk(f"in {nome} non si dipinge: non lo apre, e lo dice", isinstance(r, disegno.ErroreDisegno) and "non e' un programma da disegno" in str(r) and "Krita" in str(r) and not pc.lanciati, (r, pc.lanciati))
+chk("LibreOffice Draw e Chrome Canvas invece disegnano", all(quale(n, programmi=(n,)) == 0 for n in ("LibreOffice Draw", "Chrome Canvas")))
+
+class ColBrowser(Finto):
+    """Aperta c'e' gia' una pagina che parla di Colorella; il programma ancora no."""
+    messe = ()
+
+    def finestre(self):
+        return [*super().finestre(), {"app": "chrome.exe", "pid": 99, "numero": 50, "titolo": "Colorella - Download - Google Chrome", "zona": (0, 0, *SCHERMO), "schermo": (0, 0, *SCHERMO)}]
+
+    def finestra(self):
+        return self.finestre()[0]
+
+    def davanti(self, numero):
+        self.messe = (*self.messe, numero)
+        return True
+
+pc = ColBrowser(tavolozza=True)
+r, d, _ = prova(pc)
+chk("con la pagina del programma aperta nel browser: apre il programma, e nel browser non tocca niente", isinstance(r, str) and pc.lanciati == ["Colorella"] and 50 not in pc.messe, (r, pc.lanciati, pc.messe))
+
+# ---------------------------------------------------------------- il lavoro dell'utente, quando il foglio nuovo non arriva
+class SenzaNuovo(Finto):
+    """Ctrl+N qui non fa niente: il foglio davanti resta quello dell'utente."""
+    segno, sua = "", "Senza nome"
+
+    def finestre(self):
+        return [{**f, "titolo": f"{self.segno}{self.sua if len(self.fogli) == 1 else 'Senza nome 2'} - Colorella"} if f["numero"] == 1 else f for f in super().finestre()]
+
+    def tasti(self, *quali):
+        if quali != ("ctrl", "n"):
+            super().tasti(*quali)
+
+class Riaperto(SenzaNuovo):
+    """Si riapre da solo sul disegno di ieri; Ctrl+N funziona."""
+    sua = "gatto.png"
+    tasti = Finto.tasti
+
+SUOI = (("la meta' sinistra dipinta", lambda d: d.rectangle((0, 0, 290, 450), fill=(90, 140, 200)), ""), ("righe sottili", lambda d: [d.line((20, y, 580, y), fill=(60, 60, 60)) for y in range(30, 440, 32)], ""),
+        ("un fondo colorato", lambda d: d.rectangle((0, 0, 600, 450), fill=(250, 245, 238)), ""), ("una cornice", lambda d: d.rectangle((0, 0, 599, 449), outline=(20, 20, 20), width=12), "*"), ("una riga sola", lambda d: d.line((30, 31, 95, 31), fill=(60, 60, 60)), ""))
+for che, fai, segno in SUOI:
+    pc = SenzaNuovo(tavolozza=True, aperto=True)
+    pc.segno = segno
+    fai(ImageDraw.Draw(pc.fogli[0]))
+    prima = pc.fogli[0].tobytes()
+    r, d, _ = prova(pc)
+    chk(f"il foglio nuovo non si apre, e sul suo c'e' {che}: nemmeno un tratto, e lo dice", isinstance(r, disegno.ErroreDisegno) and "lavoro dell'utente" in str(r) and "Non ho toccato niente" in str(r) and pc.fogli[0].tobytes() == prima and not pc.tratti, (r, pc.tratti))
+pc = SenzaNuovo(tavolozza=True, aperto=True)
+r, d, _ = prova(pc)
+chk("se il suo foglio e' tutto bianco invece ci disegna", isinstance(r, str) and r.startswith("Disegno finito"), r)
+for aperto in (False, True):
+    pc = Riaperto(tavolozza=True, aperto=aperto)
+    SUOI[0][1](ImageDraw.Draw(pc.fogli[0]))
+    prima = pc.fogli[0].tobytes()
+    r, d, _ = prova(pc)
+    chk(f"il programma si riapre sul disegno di ieri ({'gia' if aperto else 'non'} aperto): ne prende uno nuovo", isinstance(r, str) and len(pc.fogli) == 2 and pc.fogli[0].tobytes() == prima, (r, len(pc.fogli)))
+
+class SenzaAnnulla(Finto):
+    def tasti(self, *quali):
+        if quali != ("ctrl", "z"):
+            super().tasti(*quali)
+
+pc = SenzaAnnulla(attrezzo="selezione", nomi=False, tavolozza=True)
+r, d, _ = prova(pc)
+chk("il tratto di prova e' rimasto sul foglio: non dice «non ho toccato niente»", isinstance(r, disegno.ErroreDisegno) and "Non ho toccato" not in str(r) and "e' rimasto un mio tratto" in str(r), r)
+
+# ---------------------------------------------------------------- un avviso del programma a meta' disegno
+class Avviso(Finto):
+    """«Aggiornamento disponibile», davanti al foglio: i trascinamenti premerebbero i suoi pulsanti."""
+    testardo, colpi, esc, arrivato = False, 0, 0, False
+
+    def giu(self):
+        if self.tratti == 12 and not self.arrivato and self._dentro(*self.qui):
+            self.finestrella, self.arrivato = "avviso", True
+        self.colpi += self.finestrella == "avviso" and 250 <= self.qui[0] < 600 and 200 <= self.qui[1] < 400
+        super().giu()
+
+    def tasti(self, *quali):
+        self.esc += quali == ("esc",) and self.finestrella == "avviso"
+        if not (self.testardo and self.finestrella == "avviso"):
+            super().tasti(*quali)
+
+pc = Avviso(tavolozza=True)
+r, d, _ = prova(pc)
+chk("un avviso a meta': lo chiude con Esc, finisce il disegno e lo racconta", isinstance(r, str) and pc.esc == 1 and pc.colpi <= 1 and "ho chiuso con Esc un avviso" in r and disegno.ULTIMA.get("somiglia", 0) >= 80, (r, pc.colpi, pc.esc))
+pc = Avviso(tavolozza=True)
+pc.testardo = True
+r, d, _ = prova(pc)
+chk("un avviso che non si chiude: si ferma, e non dice che il disegno e' finito", isinstance(r, disegno.ErroreDisegno) and "NON FINITO" in str(r) and pc.colpi <= 1 and not disegno.ULTIMA and not pc.premuto, (r, pc.colpi))
+
 # ---------------------------------------------------------------- dal lato del server
 W, M, L = "Windows", "macOS", "Linux"
 for frase, nome in (("disegna una casa in GIMP", "GIMP"), ("dipingi un tramonto su Krita", "Krita"), ("draw a cat in Photoshop", "Photoshop"), ("disegna un gatto sulla lavagna di Excalidraw", "Excalidraw")):
@@ -461,6 +576,13 @@ for frase, nome in (("disegna una casa in GIMP", "GIMP"), ("dipingi un tramonto 
 chk("«disegna una casa» su Windows resta di Paint", not dove_disegnare.programma({}, "disegna una casa", W))
 chk("Paint per nome resta Paint", not dove_disegnare.programma({"programma": "Paint"}, "disegna una casa in Paint", W))
 chk("una pinta di birra non e' Pinta", not dove_disegnare.nominato("disegna una pinta di birra"))
+for frase in ("disegna un uomo con una pinta di birra", "disegna una donna con la pinta in mano", "disegna un uomo che beve in una pinta", "disegna un maestro che scrive sulla lavagna", "disegna una classe con la lavagna", "disegna un'aula con una lavagna e dei banchi",
+              "disegna una maestra che spiega alla lavagna", "disegna una ragazza con lo sketchbook in mano", "disegna un pittore con un paintbrush", "draw a teacher writing on the whiteboard", "draw a girl with a sketchbook", "disegna dei fiori disegnati sulla lavagna"):
+    chk(f"«{frase}»: e' il soggetto, non il programma", not dove_disegnare.nominato(frase), dove_disegnare.nominato(frase))
+for frase, nome in (("disegna una casa con Pinta", "Pinta"), ("disegna un gatto sulla lavagna", "Excalidraw"), ("disegna su una lavagna un gatto", "Excalidraw"), ("disegna un gatto con la lavagna di Excalidraw", "Excalidraw"), ("draw a cat on the whiteboard", "Excalidraw"),
+                    ("disegna una pinta di birra in GIMP", "GIMP"), ("disegna un maestro che scrive sulla lavagna in Krita", "Krita"), ("disegnami un gatto nella lavagna online", "Excalidraw"), ("disegna un fiore in Sketchbook", "Sketchbook")):
+    chk(f"«{frase}»: {nome}", dove_disegnare.nominato(frase) == nome, dove_disegnare.nominato(frase))
+chk("una versione scritta male non fa cadere la richiesta", not dove_disegnare.sa({"versione": "²"}) and not dove_disegnare.sa({"versione": "19b"}) and dove_disegnare.sa({"versione": 19}))
 chk("un PC con Jack vecchio lo dice", dove_disegnare.manca({"versione": "18"}) if not dove_disegnare.sa({"versione": "18"}) else False)
 
 # ---------------------------------------------------------------- la richiesta arriva al PC giusto, col nome del programma
