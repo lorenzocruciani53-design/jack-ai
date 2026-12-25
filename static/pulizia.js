@@ -7,7 +7,7 @@
   "use strict";
   const RESTA = new Set([
     "jack_aspetto_v2", "jack_icona_app", "jack-lingua-app", "jack_sidebar", "jack_misure",
-    "jack_code_pannello", "jack_code_terminale", "jack_code_modo",
+    "jack_code_pannello", "jack_code_viste", "jack_code_modo",
     // Non «jack_voce_chiama»: il microfono sempre in ascolto lo decide chi entra, non chi c'era prima.
     "jack_mic", "jack_voce_interrompi", "jack_voce_suggerito", "jack_voce_colori", "jack-interprete-lingue",
     "jack_notifiche", "jack_promemoria_telefono", "jack_notifiche_chieste", "jack_pausa",

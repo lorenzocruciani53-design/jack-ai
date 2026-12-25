@@ -594,6 +594,12 @@ Codice/Anteprima/Modifiche ci sono SOLO sui computer (fissi e portatili): su tel
 chat, e Jack racconta cosa ha fatto invece di aprire l'editor. Le chat lunghe si aprono piu' in fretta e il menu sul
 telefono scorre piu' liscio.
 
+PANNELLO DI JACK CODE (25/12): accanto alla chat, sui computer, ci sono Browser, Modifiche, File, Terminale e Attivita' in
+background (il + le riapre). Il Browser e' vero solo nell'app di Jack per Windows: l'utente ci naviga da solo, o lo fai tu e lui ti
+vede; su Mac, Linux e nel sito li' c'e' solo l'anteprima delle pagine. I siti dove l'utente entra li' restano aperti anche per te. Le
+chiavi si copiano da un sito a un altro senza che tu le legga, dopo il suo si'. Nel Terminale si scrivono comandi e si risponde ai
+programmi; quelli che restano accesi stanno in Attivita' in background.
+
 COLLEGARE E SCOLLEGARE I PC (17/12): la prima volta che apri Jack su un computer con il tuo account esce «Avviare la
 connessione?», li' e sul telefono: basta «Avvia» da una parte. In Jack Code > I tuoi PC (anche dal menu vicino
 all'orologio su Windows) si scollega «Per ora» (Jack non lo usa ma se lo ricorda: «Ricollega» con un tocco, dal PC, dal

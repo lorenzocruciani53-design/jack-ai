@@ -41,7 +41,7 @@ from pathlib import Path
 
 from . import gesti_delicati, insieme, pc_git
 
-VERSIONE = "18"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "20"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -79,6 +79,7 @@ SEGRETI = [".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "id_rsa*", "id_
            "*.keystore", "*.jks", "credentials*.json", "service-account*.json", ".npmrc", ".pypirc",
            ".netrc", ".git-credentials", "secrets.*", "*.kdbx"]
 ESEMPI_PERMESSI = (".env.example", ".env.sample", ".env.template", ".env.dist")
+#                 20: il browser nel pannello di Jack Code (pannello.py) e i programmi in sottofondo col terminale (attivita.py)
 
 
 class ErrorePC(Exception):
@@ -1410,6 +1411,9 @@ def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
             return pc_schermo.esegui(azione, a)
         radice = radice_valida(str(a.get("cartella") or ""))
         percorso = str(a.get("percorso") or "")
+        if azione.startswith("attivita_"):
+            from . import attivita  # programmi che restano accesi, e il terminale del pannello
+            return attivita.esegui(azione, a, radice)
         _presente(radice, chi)
         if azione == "schema":
             return {"ok": True, "testo": schema(radice), "altri": altri(radice, chi)}

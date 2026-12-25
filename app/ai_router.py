@@ -1006,6 +1006,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_browser_elementi": "Leggo la pagina", "pc_browser_leggi": "Leggo la pagina",
                     "pc_browser_clicca": f"Clicco «{corto(argomenti.get('nome'), 40)}»",
                     "pc_browser_scrivi": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
+                    "pc_browser_copia": "Copio la chiave", "pc_browser_incolla": "Incollo la chiave",
                     "pc_browser_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_browser_scorri": "Scorro",
                     "pc_browser_chiudi": "Chiudo la finestra", "pc_browser_guarda": "Guardo la pagina",
                     "pc_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»", "pc_browser_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»",
@@ -5135,11 +5136,19 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         stato["editor_aperto"] = True
         _evento("editor", json.dumps({"percorso": file}, ensure_ascii=False))
         return f"{file} aperto nell'editor accanto alla chat."
+    if nome == "programma_acceso":
+        return await _programma_acceso(stato, luogo, base, argomenti)
     if nome not in azioni:
         return "Strumento sconosciuto."
     if nome == "scrivi_file" and (no := nella_cartella.non_e_un_testo(percorso)):
         return no
     azione, a = azioni[nome]
+    if nome == "esegui_comando" and argomenti.get("sottofondo") in (True, "true") and stato.get("conv_id"):
+        if not collegamento_pc.sa_attivita(utente, luogo["pc"]):
+            return ("Errore: su quel PC c'e' ancora il Jack di prima, che non sa tenere acceso un programma in sottofondo (si aggiorna da solo, o riaprendolo). "
+                    "Intanto di' all'utente il comando da lanciare lui.")
+        azione, a = "attivita_avvia", {"comando": a["comando"], "attesa": 12}
+        base["chat"] = base.get("chat") or str(stato["conv_id"])
     dove = {"pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"]}
     if nome in _SCRIVONO_PC:
         no = await _autorizza(stato, "file", "normale", {**dove, "tipo": "file", "perche": "",
@@ -5166,6 +5175,9 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     esito = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], azione, {**base, **a})
     if not esito.get("ok"):
         return _errore_file(esito, esito.get("errore"))
+    if azione == "attivita_avvia":
+        _evento("attivita", json.dumps({"numero": esito.get("n")}))
+        return _detto_acceso(esito)
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
         _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
     if nome in ("scrivi_file", "modifica_file", "ripristina_file"):
@@ -5191,6 +5203,38 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         di = f" Era una modifica fatta da {esito['di']}, non da questa chat: dillo all'utente." if esito.get("di") else ""
         return f"{esito['percorso']}: {esito.get('esito')}.{di}"
     return str(esito.get("testo") or "")
+
+
+def _detto_acceso(e: dict) -> str:
+    """Com'e' un programma in sottofondo, per Jack."""
+    come = "acceso" if e.get("accesa") else "fermato" if e.get("fermata") else f"finito con codice {e.get('codice')}"
+    righe = [f"Programma {e.get('n')} ({str(e.get('comando') or '')[:120]}): {come}, da {e.get('secondi')} secondi."]
+    if e.get("accesa") and e.get("indirizzo"):
+        righe.append(f"Risponde su {e['indirizzo']}: per provarlo aprilo con pc_browser_apri.")
+    if testo := str(e.get("testo") or "").strip():
+        righe.append(f"Ultime scritte:\n{testo[-6000:]}")
+    return "\n".join(righe)
+
+
+async def _programma_acceso(stato: dict, luogo: dict, base: dict, argomenti: dict) -> str:
+    utente = stato["username"]
+    base = {**base, "chat": base.get("chat") or str(stato.get("conv_id") or ""), "di": "jack"}
+    azione, numero = str(argomenti.get("azione") or "elenco"), argomenti.get("numero") or 0
+    if azione not in ("elenco", "leggi", "scrivi", "ferma"):
+        return "Errore: azione non valida (elenco, leggi, scrivi, ferma)."
+    if azione == "scrivi":   # dentro un terminale acceso una riga e' un comando: stesso permesso, e mai «di sola lettura»
+        testo = str(argomenti.get("testo") or "")
+        rischio = permessi_code.rischio_con_registro(_chiave_registro(stato), testo)
+        no = await _autorizza(stato, "comando", rischio if rischio in ("vietato", "pericoloso") else "normale",
+                              {"pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"], "comando": testo, "perche": f"Lo scrivo al programma {numero} in sottofondo."})
+        if no:
+            return no
+    esito = await collegamento_pc.chiedi(utente, luogo["pc"], f"attivita_{azione}", {**base, "numero": numero, "testo": str(argomenti.get("testo") or "")})
+    if not esito.get("ok"):
+        return f"Errore: {esito.get('errore')}"
+    if azione == "elenco":
+        return "\n".join(_detto_acceso(x) for x in esito.get("attivita") or []) or "Nessun programma in sottofondo."
+    return "Scritto: leggi che cosa risponde." if azione == "scrivi" else _detto_acceso(esito)
 
 
 _PROGRAMMI = (".py", ".js", ".mjs", ".ts", ".java", ".c", ".cpp", ".cs", ".go", ".rb", ".php", ".rs", ".kt", ".lua")
@@ -6254,6 +6298,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     manda_a = " ".join(str(argomenti.get("manda_a") or "").split())[:120]
     manda = bool(manda_a) or (nome == "pc_browser_clicca" and bool(_PULSANTE_INVIO.search(elemento)))
     file = str(argomenti.get("file") or "").strip().strip('"') if nome == "pc_browser_scrivi" else ""
+    if argomenti.get("serie") and nome in ("pc_browser_copia", "pc_browser_incolla"):
+        return passi_pc.DA_SOLO
     if argomenti.get("serie") and (file or manda and (nome != "pc_browser_scrivi" or argomenti.get("invio"))):
         return passi_pc.DA_SOLO
     if file:
@@ -6263,6 +6309,14 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                                                                "testo": f"File: {file}"}, argomenti):
             return ("L'utente NON vuole dare quel file al sito: non caricarlo e non riprovare. Chiedigli in chat come vuole "
                     "procedere.")
+    elif nome == "pc_browser_incolla":
+        # Una chiave passa da un sito a un altro: l'utente vede da dove e verso dove, sempre, anche in «Ignora».
+        manda, copiata = False, stato.get("chiave_copiata")
+        if not copiata or not siti.get(chi):
+            return "Errore: prima copia la chiave con pc_browser_copia, e apri con pc_browser_apri la pagina dove va messa."
+        if await _conferma_messaggio(stato, pc["nome"], "", {"a": siti[chi], "app": "browser di Jack",
+                                                              "testo": f"La chiave copiata da {copiata['da']} ({copiata['lungo']} caratteri)"}, argomenti):
+            return "L'utente NON vuole dare quella chiave a questo sito: non incollarla e non riprovare. Chiedigli in chat come vuole procedere."
     elif nome == "pc_browser_scrivi":
         scritti[chi] = str(argomenti.get("testo") or "")
         if not argomenti.get("invio"):
@@ -6280,8 +6334,10 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         if vuole := lavoro_pc.cosa_vuole(estranei.chiesto_da_lui(stato)):
             a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito
         a["parole"] = lavoro_pc.parole(estranei.chiesto(stato))   # (vanno solo al suo computer); dopo un «si', procedi» vale quello che aveva chiesto prima
-    if nome in ("pc_browser_clicca", "pc_browser_scrivi") and elemento:
+    if nome in ("pc_browser_clicca", "pc_browser_scrivi", "pc_browser_copia", "pc_browser_incolla") and elemento:
         a["nome"] = elemento
+    if nome == "pc_browser_incolla":
+        a |= {"confermato": True, "destinazione": siti[chi].lower()}
     if file:
         a["file"] = file
     if manda or file:  # lo dice il codice, dopo il si' dell'utente: mai il modello
@@ -6297,6 +6353,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             errore = (f"Jack su {pc['nome']} e' una versione vecchia, che questo non lo sa fare: prova con gli altri strumenti, e di' "
                       "all'utente che riaprendo Jack su quel PC si aggiorna.")
         return errore if errore.startswith("FERMATO") else f"Errore: {errore}"
+    if nome == "pc_browser_copia" and isinstance(esito.get("copiato"), dict):
+        stato["chiave_copiata"] = {"da": str(esito["copiato"].get("da") or "")[:80], "lungo": int(esito["copiato"].get("lungo") or 0)}
     if nome == "pc_browser_guarda":
         return await _descrivi_schermo(esito, str(argomenti.get("domanda") or ""), pagina=chi, stato=stato)
     testo = str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla.")

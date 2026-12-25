@@ -38,10 +38,11 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar, copy_context
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import avvisi, cornice, gesti_delicati, insieme, mano, parole_pc, pc_pagina, ricordo, turno_schermo
+from . import avvisi, cornice, gesti_delicati, insieme, mano, pannello, parole_pc, pc_pagina, ricordo, turno_schermo
 from .pc_pagina import chiama, piano
 from .pc_strumenti import _segreto, cartella_dati
 
@@ -58,7 +59,23 @@ PER_MONITOR = 6           # finestre affiancate sullo schermo: oltre, le altre m
 VIVE = 120                # secondi: una mano ferma da piu' di cosi' non ha piu' la freccia sullo schermo
 
 _LOCK = threading.RLock()
-_STATO: dict = {"loop": None, "cdp": None, "processo": None, "controllo": None}
+
+# Dove si sta lavorando adesso: "" = il browser a parte (Chrome o Edge); "pannello" = quello dentro la finestra di Jack
+# (pannello.py), quando la chat e' una sessione di Jack Code aperta li'. Sono due motori accesi insieme: ognuno ha il suo filo.
+_DOVE: ContextVar[str] = ContextVar("jack_browser_dove", default="")
+
+
+class _Stato(dict):
+    """«cdp» e' il filo col motore di _DOVE: chi lavora nel pannello e chi nel browser a parte non se li scambiano."""
+
+    def __getitem__(self, k):
+        return super().__getitem__("cdp_pannello" if k == "cdp" and _DOVE.get() else k)
+
+    def __setitem__(self, k, v) -> None:
+        super().__setitem__("cdp_pannello" if k == "cdp" and _DOVE.get() else k, v)
+
+
+_STATO: dict = _Stato({"loop": None, "cdp": None, "cdp_pannello": None, "processo": None, "controllo": None})
 _MANI: dict[str, dict] = {}  # di tutte le chat: la chiave la fa _chiave
 
 
@@ -136,6 +153,7 @@ class _Cdp:
 
     def __init__(self, ws) -> None:
         self.ws, self.n, self.attese, self.chiuso = ws, 0, {}, False
+        self.nel_pannello = False
         self.chiuse: set[str] = set()        # finestre chiuse, da Jack o dall'utente
         self.pagine: dict[str, dict] = {}    # per ogni sessione, che cosa sta succedendo in quella pagina
         self.padri: dict[str, str] = {}      # la sessione di un riquadro -> quella della pagina che lo contiene
@@ -145,7 +163,7 @@ class _Cdp:
         self.lettore = asyncio.ensure_future(self._leggi())
 
     def pagina(self, sessione: str) -> dict:
-        return self.pagine.setdefault(sessione, {"in_volo": {}, "partite": 0, "domanda": None, "detti": [], "riquadri": {}, "http": 0,
+        return self.pagine.setdefault(sessione, {"in_volo": {}, "partite": 0, "domanda": None, "detti": [], "riquadri": {}, "http": 0, "errori": [], "ascolta": False,
                                                  "target": "", "al_lavoro": 0, "file": None})
 
     async def _leggi(self) -> None:
@@ -187,8 +205,9 @@ class _Cdp:
             self.pagine.pop(sua, None)
         elif metodo == "Target.targetCreated":
             info = p.get("targetInfo") or {}
-            if info.get("type") == "page" and info.get("openerId"):
-                self.nate.append({"target": info["targetId"], "di": info["openerId"]})
+            if info.get("type") == "page":
+                if info.get("openerId"):
+                    self.nate.append({"target": info["targetId"], "di": info["openerId"]})
         elif metodo == "Target.attachedToTarget":
             info, sua = p.get("targetInfo") or {}, str(p.get("sessionId") or "")
             if info.get("type") == "iframe" and sessione:  # un riquadro di un altro sito: ha una sessione sua
@@ -220,6 +239,14 @@ class _Cdp:
             if p.get("type") == "Document" and p.get("frameId") in (pag["target"], None):
                 pag["http"] = int((p.get("response") or {}).get("status") or 0)
                 pag["ripassa"] = next((str(v) for k, v in ((p.get("response") or {}).get("headers") or {}).items() if k.lower() == "retry-after"), "")
+            if int((p.get("response") or {}).get("status") or 0) >= 400 and pag["ascolta"]:
+                self._errore(sessione, f"{(p['response'].get('status'))} su {str(p['response'].get('url'))[:200]}")
+        elif metodo == "Runtime.exceptionThrown":
+            d = p.get("exceptionDetails") or {}
+            detto = str((d.get("exception") or {}).get("description") or d.get("text") or "")
+            self._errore(sessione, f"{detto[:400]} (riga {int(d.get('lineNumber') or 0) + 1} di {str(d.get('url') or 'pagina')[-120:]})")
+        elif metodo == "Runtime.consoleAPICalled" and p.get("type") in ("error", "assert"):
+            self._errore(sessione, " ".join(str(x.get("value") or x.get("description") or "") for x in p.get("args") or [])[:400])
         elif metodo == "Browser.downloadWillBegin":
             self.scaricati[p["guid"]] = {"nome": str(p.get("suggestedFilename") or "file"), "di": p.get("frameId"), "stato": "inProgress",
                                          "parte": 0, "file": "", "quando": time.time()}
@@ -227,6 +254,11 @@ class _Cdp:
             tutto = float(p.get("totalBytes") or 0)
             self.scaricati[p["guid"]].update(stato=p.get("state"), file=str(p.get("filePath") or ""),
                                              parte=round(100 * float(p.get("receivedBytes") or 0) / tutto) if tutto else 0)
+
+    def _errore(self, sessione: str, detto: str) -> None:
+        errori = self.pagina(sessione)["errori"]
+        if detto.strip() and detto not in errori and len(errori) < 12:
+            errori.append(detto)
 
     def _domanda(self, p: dict, sessione: str) -> None:
         """La pagina ha aperto una finestrella. Un avviso con solo «OK» si chiude subito e si riferisce; una domanda vera la decide
@@ -313,17 +345,25 @@ def _da_soli(secondi: float = 30):
         lucchetto.lascia()
 
 
+def _scorda_mani() -> None:
+    """Le mani del motore di adesso non ci sono piu' (si e' spento): quelle dell'altro restano."""
+    for k in [k for k, m in _MANI.items() if m.get("dove", "") == _DOVE.get()]:
+        _MANI.pop(k, None)
+
+
 def _collegati_a_quello_acceso() -> _Cdp | None:
     """Il collegamento col browser di Jack gia' acceso (da questo Jack, da un altro o da uno di prima); None = e' spento."""
     cdp = _STATO["cdp"]
     if cdp and not cdp.chiuso:
         return cdp
-    _MANI.clear()
-    indirizzo = os.environ.get("JACK_BROWSER_WS", "") or _indirizzo_attivo(_profilo())  # le prove: un browser finto
+    _scorda_mani()
+    indirizzo = pannello.indirizzo_motore() if _DOVE.get() else (
+        os.environ.get("JACK_BROWSER_WS", "") or _indirizzo_attivo(_profilo()))  # le prove: un browser finto
     if not indirizzo:
         return None
     try:
         _STATO["cdp"] = _sincrono(_collega(indirizzo), 15)
+        _STATO["cdp"].nel_pannello = bool(_DOVE.get())
     except Exception:  # noqa: BLE001 - era rimasto il file di un browser chiuso
         return None
     return _STATO["cdp"]
@@ -464,7 +504,7 @@ def _colore(numero: int) -> str:
 
 
 def _viva(m: dict) -> bool:
-    cdp = _STATO["cdp"]
+    cdp = _STATO.get("cdp_pannello" if m.get("dove") else "cdp")
     if not cdp or cdp.chiuso:
         return False
 
@@ -517,10 +557,52 @@ class _Coprirebbe(ErroreBrowser):
         self.chi = chi
 
 
+def _mano_nuova(nome: str, numero: int, bersaglio: str, sessione: str, etichetta: str) -> dict:
+    return {"nome": nome, "chat": insieme.chat_adesso(), "numero": numero, "target": bersaglio, "sessione": sessione, "dove": _DOVE.get(),
+            "quadro": bersaglio, "mondi": {}, "dietro": [],  # le pagine di prima, se se n'e' aperta un'altra
+            "elementi": [], "vista": None, "sospeso": None, "al_lavoro": [], "scala": 1, "misura": None, "colore": _colore(numero), "etichetta": (etichetta or f"Mano {numero}")[:24],
+            "punta": None, "ultimo": time.time(), "fermo": threading.Lock()}
+
+
+def _nel_pannello(nome: str, numero: int, crea: bool, etichetta: str) -> dict | None:
+    """Una mano nel pannello di Jack Code. Per aprire un sito una scheda nuova; per guardare o cliccare senza averne ancora una,
+    la scheda che l'utente ha davanti («guarda questa pagina»). None = il pannello non puo': si va nel browser a parte."""
+    with _LOCK:
+        if m := _aperta(nome, etichetta):
+            return m
+        chat = insieme.chat_adesso()
+        bersaglio = pannello.scheda_nuova(chat) if crea else pannello.scheda_davanti(chat)
+        if bersaglio and not any(m["target"] == bersaglio and _viva(m) for m in _MANI.values()):
+            try:
+                if _collegati_a_quello_acceso():
+                    m = _MANI[_chiave(nome)] = _mano_nuova(nome, numero, bersaglio, _attacca(bersaglio), etichetta)
+                    m["dell_utente"] = not crea   # la sua pagina: Jack la guarda e ci lavora, ma non la chiude e non la porta altrove
+                    return m
+            except ErroreBrowser:
+                pass
+            if crea:
+                pannello.chiudi_scheda(bersaglio)
+        if crea:
+            _DOVE.set("")
+        return None
+
+
+def _lascia(m: dict) -> None:
+    """La mano smette di lavorare in una scheda dell'utente, che resta com'e'."""
+    with _LOCK:
+        _MANI.pop(next((k for k, v in _MANI.items() if v is m), ""), None)
+    try:
+        _cdp("Target.detachFromTarget", {"sessionId": m["sessione"]}, attesa=5)
+    except ErroreBrowser:
+        pass
+
+
 def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30) -> dict:
     numero = int(nome[1:])
     m = _aperta(nome, etichetta)
     if m:
+        return m
+    if _DOVE.get() and (m := _nel_pannello(nome, numero, crea, etichetta)):
         return m
     if not crea:
         raise ErroreBrowser(f"La finestra della mano {numero} non è aperta (o l'utente l'ha chiusa): aprila con "
@@ -538,11 +620,7 @@ def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30
             # «background»: si apre senza prendere la tastiera a chi sta scrivendo (l'utente, o un'altra chat).
             bersaglio = _cdp("Target.createTarget", {"url": "about:blank", "newWindow": True, "background": True})["targetId"]
             sessione = _attacca(bersaglio)
-            m = {"nome": nome, "chat": insieme.chat_adesso(), "numero": numero, "target": bersaglio, "sessione": sessione,
-                 "quadro": bersaglio, "mondi": {}, "dietro": [],  # le pagine di prima, se se n'e' aperta un'altra
-                 "elementi": [], "vista": None, "sospeso": None, "al_lavoro": [], "scala": 1, "misura": None, "colore": _colore(numero), "etichetta": (etichetta or f"Mano {numero}")[:24],
-                 "punta": None, "ultimo": time.time(), "fermo": threading.Lock()}
-            _MANI[_chiave(nome)] = m
+            m = _MANI[_chiave(nome)] = _mano_nuova(nome, numero, bersaglio, sessione, etichetta)
             _disponi()
             turno_schermo.comparsa()
             return m
@@ -560,7 +638,10 @@ def _a_misura(m: dict) -> None:
     pagina si crede in una finestra da computer e si vede rimpicciolita. Se l'utente la allarga (deve entrare, pagare) torna
     normale: si riguarda a ogni gesto e ogni secondo.
 
-    Quale scheda e' rimpicciolita si ricorda scheda per scheda: tornando a quella di prima Jack la credeva grande, e ogni clic cadeva di fianco (24/12/2026)."""
+    Quale scheda e' rimpicciolita si ricorda scheda per scheda: tornando a quella di prima Jack la credeva grande, e ogni clic cadeva di fianco (24/12/2026).
+    Nel pannello la pagina resta grande come l'ha messa l'utente: la sta usando anche lui."""
+    if m.get("dove"):
+        return
     try:
         f = _cdp("Browser.getWindowForTarget", {"targetId": m["target"]}, attesa=10).get("bounds") or {}
         misura = (f.get("width"), f.get("height"), m["sessione"])
@@ -592,7 +673,9 @@ def _a_misura(m: dict) -> None:
 
 def _all_utente(m: dict) -> None:
     """Adesso in quella finestra tocca all'utente (entrare, pagare, «non sono un robot»): grande abbastanza da leggerla. Non gli si
-    prende la tastiera: sta solo pronta."""
+    prende la tastiera: sta solo pronta. Nel pannello ce l'ha gia' davanti."""
+    if m.get("dove"):
+        return
     try:
         finestra = _cdp("Browser.getWindowForTarget", {"targetId": m["target"]}, attesa=10)
         f = finestra.get("bounds") or {}
@@ -614,7 +697,7 @@ def _disponi() -> None:
     vede lavorare. Con una mano sola la finestra resta dove la mette il browser. Quelle di un'altra chat ci stanno accanto
     se sta lavorando adesso; se no restano dove sono."""
     chat, adesso, ordine = insieme.chat_adesso(), time.time(), list(dict.fromkeys(m["chat"] for m in _MANI.values()))
-    mani = sorted((m for m in _MANI.values() if _viva(m) and (m["chat"] == chat or adesso - m["ultimo"] < VIVE)),
+    mani = sorted((m for m in _MANI.values() if not m.get("dove") and _viva(m) and (m["chat"] == chat or adesso - m["ultimo"] < VIVE)),
                   key=lambda m: (ordine.index(m["chat"]), m["numero"]))
     if len(mani) < 2:
         return
@@ -662,7 +745,7 @@ def _tieni_frecce() -> None:
     while any(time.time() - m["ultimo"] < VIVE or m["scala"] != 1 for m in list(_MANI.values())):
         _aggiorna_frecce()
         for m in list(_MANI.values()):
-            if m["scala"] != 1 and _viva(m) and not _STATO["cdp"].pagina(m["sessione"])["al_lavoro"]:
+            if not m.get("dove") and m["scala"] != 1 and _viva(m) and not _STATO["cdp"].pagina(m["sessione"])["al_lavoro"]:
                 _a_misura(m)  # l'utente ha allargato la finestra: la pagina torna grande
         time.sleep(1)
     cornice.frecce(None, di="mani")
@@ -671,6 +754,13 @@ def _tieni_frecce() -> None:
 
 def _punta(m: dict, x: float, y: float) -> None:
     """La freccia della mano sul punto (x, y) della pagina: da coordinate della pagina a quelle dello schermo."""
+    if m.get("dove"):  # dove sta il pannello lo sa la finestra di Jack; se non si vede, niente freccia
+        qui = pannello.posto(m["target"])
+        m["punta"] = (int(qui["x"] + x * qui["dpr"]), int(qui["y"] + y * qui["dpr"])) if qui else None
+        m["ultimo"] = time.time()
+        _aggiorna_frecce()
+        _accendi_frecce()
+        return
     try:
         g = _js(m, "/*jack:finestra*/({sx: screenX, sy: screenY, ow: outerWidth, oh: outerHeight, iw: innerWidth, "
                    "ih: innerHeight, dpr: devicePixelRatio})")
@@ -682,6 +772,10 @@ def _punta(m: dict, x: float, y: float) -> None:
         return
     m["ultimo"] = time.time()
     _aggiorna_frecce()
+    _accendi_frecce()
+
+
+def _accendi_frecce() -> None:
     with _LOCK:
         if _FRECCE_ACCESE["filo"] is None:
             _FRECCE_ACCESE["filo"] = threading.Thread(target=_tieni_frecce, daemon=True, name="jack-frecce")
@@ -1073,6 +1167,8 @@ def _segue_scheda(m: dict, gia: int) -> str:
     """Il clic ha aperto una scheda nuova: si lavora in quella, e si ricorda da dove si veniva."""
     cdp, mie = _STATO["cdp"], {m["target"], *(d[0] for d in m["dietro"])}
     nuove = [n for n in cdp.nate[gia:] if n["di"] in mie and n["target"] not in cdp.chiuse]
+    if not nuove and m.get("dove") and (nata := pannello.figlia(m["target"])):  # nel pannello lo sa la finestra
+        nuove = [{"target": nata}]
     if not nuove:
         return ""
     try:
@@ -1525,6 +1621,49 @@ def _indirizzo(cosa: str) -> str:
     return _RICERCHE[0] + quote_plus(cosa)
 
 
+_MIA = re.compile(r"(?i)^https?://(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(/|\?|#|$)")
+_MISURE = {"telefono": (375, 812), "tablet": (768, 1024)}
+
+
+def _ascolta_errori(m: dict, indirizzo: str) -> None:
+    """Un programma in prova su questo PC (localhost): Jack ne sente anche gli errori nascosti, come chi lo sta scrivendo. Sugli
+    altri siti no: non servono, e qualcuno si accorge di essere ascoltato e chiude la porta."""
+    pag = _STATO["cdp"].pagina(m["sessione"])
+    pag["errori"].clear()
+    if pag["ascolta"] == bool(_MIA.match(indirizzo)):
+        return
+    try:
+        _cdp("Runtime.disable" if pag["ascolta"] else "Runtime.enable", {}, m["sessione"], 10)
+        pag["ascolta"] = not pag["ascolta"]
+        pag["errori"].clear()
+    except ErroreBrowser:
+        pass
+
+
+def _detti_errori(m: dict) -> str:
+    """Gli errori usciti dall'ultima volta, da aggiungere a qualunque risposta."""
+    cdp = _STATO["cdp"]
+    errori = cdp.pagina(m["sessione"])["errori"] if cdp else []
+    detto = "\n".join(f"- {e}" for e in errori)
+    errori.clear()
+    return f"\nERRORI del programma in questa pagina (la persona non li vede: correggili nel codice):\n{detto}" if detto else ""
+
+
+def _misura(m: dict, quale: str) -> str:
+    """La pagina come su un telefono o un tablet; «computer» la rimette com'era."""
+    quale = quale.strip().lower()
+    if quale not in (*_MISURE, "computer"):
+        return ""
+    if quale == "computer":
+        _cdp("Emulation.clearDeviceMetricsOverride", {}, m["sessione"], 10)
+        m["misura"] = None
+        return ""
+    w, h = _MISURE[quale]
+    _cdp("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 0, "mobile": True}, m["sessione"], 10)
+    m["scala"] = 1
+    return f"la pagina e' larga come su un {quale}"
+
+
 # Non Google: a un browser comandato da dentro risponde subito con «verifica che non sei un robot» (prova del 21/12). Se lo chiede
 # anche il primo, si passa al secondo: cercare non deve fermarsi li'.
 _RICERCHE = ("https://duckduckgo.com/?q=", "https://www.bing.com/search?q=", "https://www.ecosia.org/search?q=")
@@ -1566,6 +1705,9 @@ def _apri(m: dict, a: dict) -> dict:
     segno = cornice.passo(cornice.dice("Apro la pagina"), dove=m["etichetta"])
     m["toccata"] = ""   # aperta adesso: qui non ci ha ancora fatto niente, anche se l'indirizzo e' quello di prima
     motori = [r + quote_plus(cosa.strip()) for r in _RICERCHE] if indirizzo.startswith(_RICERCHE[0]) and cosa.strip() else [indirizzo]
+    if misurata := _misura(m, str(a.get("misura") or "")):
+        note.append(misurata)
+    _ascolta_errori(m, indirizzo)
     for i, dove in enumerate(motori):
         scaricati = set(_STATO["cdp"].scaricati)
         pag["http"] = 0
@@ -2015,6 +2157,108 @@ def _scrivi(m: dict, a: dict) -> dict:
     return esito
 
 
+# ---- copiare una chiave da un sito e incollarla in un altro: il valore resta sul PC, in memoria. Ne' l'AI ne' il server lo vedono.
+_COPIATI: dict[str, dict] = {}   # chat -> {"testo", "da", "quando"}
+_COPIA_VALE = 15 * 60
+_COPIA_JS = """new Promise((fatto) => {
+  const n = navigator.clipboard, prima = n && { t: n.writeText, w: n.write };
+  const fine = (t) => { if (n) { n.writeText = prima.t; n.write = prima.w; } removeEventListener("copy", ascolta); fatto(String(t || "")); };
+  const ascolta = (e) => {
+    const a = document.activeElement, t = e.clipboardData?.getData("text/plain") || (a && "selectionStart" in a ? a.value.slice(a.selectionStart, a.selectionEnd) : "") || String(getSelection());
+    e.clipboardData?.clearData(); e.preventDefault(); e.stopImmediatePropagation(); fine(t);
+  };
+  if (n) { n.writeText = async (t) => fine(t); n.write = async (v) => { for (const x of v) if (x.types.includes("text/plain")) return fine(await (await x.getType("text/plain")).text()); }; }
+  addEventListener("copy", ascolta);
+  setTimeout(() => fine(""), 6000);
+})"""
+
+
+_COPIA_NOME = re.compile(r"(?i)\bcop[iy]|\bkopi|clipboard|appunti|másol|zkop|копир|копію|копию|αντιγρ|העתק|نسخ|कॉपी|复制|複製|コピー|복사|คัดลอก|sao chép|salin")
+_CHIAVE_NOTA = re.compile(r"(?<![/\w-])(?:(?:sk|pk|rk|whsec|ghp|gho|ghs|glpat|github_pat|xox[abprs]|npm|pypi|hf|gsk|nvapi|rnd|sbp|sb_secret)[-_]|re_)"
+                          r"(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bAIza[\w-]{30,}|\beyJ[\w-]{15,}\.[\w-]{15,}\.[\w-]{15,}")
+
+
+def _copia(m: dict, a: dict) -> dict:
+    e = _quale(m, a)
+    valore = ""
+    if e.get("t") in _SI_PREME and (not _COPIA_NOME.search(str(e.get("n") or "")) or pc_pagina.MANDA.search(str(e.get("n") or ""))):
+        raise ErroreBrowser(str(f"NON CLICCATO: «{str(e.get('n') or '')[:60]}» non è un pulsante «Copia». Scegli quello, o il campo che contiene la chiave."))
+    if e.get("t") in _SI_PREME:   # «Copia»: si prende quello che il pulsante metterebbe negli appunti, senza toccare quelli dell'utente
+        preso: dict = {}
+
+        def ascolta() -> None:
+            try:
+                preso.update(_cdp("Runtime.evaluate", {"expression": _COPIA_JS, "awaitPromise": True, "returnByValue": True}, (e.get("dove") or m)["sessione"], 12))
+            except ErroreBrowser:   # la pagina e' cambiata sotto: non e' uscito niente
+                pass
+        filo = threading.Thread(target=copy_context().run, args=(ascolta,), daemon=True)   # col motore di questa mano
+        filo.start()
+        time.sleep(0.15)
+        _clicca(m, a)
+        filo.join(8)
+        valore = str((preso.get("result") or {}).get("value") or "")
+    elif e.get("t") in _SI_SCRIVE:
+        info = _raggiungi(m, e, per_scrivere=True)
+        if info.get("p"):
+            raise ErroreBrowser(str("Quello è un campo password: Jack non lo copia. Se è una chiave, il sito ha quasi sempre un pulsante «Copia»: usa quello."))
+        _clic(m, info["x"], info["y"])
+        time.sleep(0.1)
+        valore = str(_js(m, "(document.activeElement && document.activeElement.value) || ''", 10, e.get("dove")) or "")
+    valore = valore.strip()
+    if not valore or len(valore) > 20_000:
+        raise ErroreBrowser(str(f"Da «{str(e.get('n') or '')[:60]}» non è uscito niente da copiare: scegli il pulsante «Copia» accanto alla chiave, o il campo che la contiene."))
+    da = _casa(m["vista"].get("url")) if m.get("vista") else ""
+    _COPIATI[insieme.chat_adesso()] = {"testo": valore, "da": da, "quando": time.time()}
+    return {"ok": True, "copiato": {"da": da, "lungo": len(valore)},
+            "testo": f"Copiato da {da}: {len(valore)} caratteri, tenuti sul PC (tu non li vedi, ed e' giusto cosi'). Mettili dove servono con pc_browser_incolla: l'app chiede il si' all'utente."}
+
+
+def _incolla(m: dict, a: dict) -> dict:
+    c = _COPIATI.get(insieme.chat_adesso())
+    if not c or time.time() - c["quando"] > _COPIA_VALE:
+        raise ErroreBrowser("Non c'è niente di copiato: prima pc_browser_copia.")
+    qui = _casa(_js(m, "location.href", 10))
+    if not a.get("confermato") or not qui or qui != str(a.get("destinazione") or ""):
+        raise ErroreBrowser(str(f"NON INCOLLATO: la pagina adesso è {qui or 'un altro sito'}, e l'utente non ha detto di sì per questo sito. Rileggi la pagina e rifallo."))
+    e = _quale(m, a)
+    if e.get("t") not in _SI_SCRIVE or e.get("t") == "menu a tendina":
+        raise ErroreBrowser(str(f"«{str(e.get('n') or '')[:60]}» non è un campo dove si scrive."))
+    if e.get("dove") and _casa(_js(m, "location.href", 10, e["dove"])) != qui:
+        raise ErroreBrowser(str("NON INCOLLATO: quel campo è di un altro sito, messo dentro questa pagina. L'utente ha detto di sì solo per questo."))
+    a["_elemento"] = e
+    info = _raggiungi(m, e, per_scrivere=True)
+    lungo = "(() => { const a = document.activeElement; return a ? (a.value ?? a.textContent ?? '').length : -1; })()"
+
+    def gesto() -> dict:
+        with m["fermo"]:
+            _punta(m, info["x"], info["y"])
+            _clic(m, info["x"], info["y"])
+        time.sleep(0.12)
+        dove = e.get("dove")
+        _js(m, chiama("seleziona"), 10, dove)
+        _cdp("Input.insertText", {"text": c["testo"]}, (dove or m)["sessione"])
+        ora = _js(m, lungo, 10, dove)
+        return {"note": [f"incollato: il campo adesso ha {ora} caratteri" if ora == len(c["testo"]) else f"ATTENZIONE: il campo ha {ora} caratteri e non {len(c['testo'])}: controlla"]}
+    return _fai(m, "scrivi", a, gesto)
+
+
+def _senza_copiati(testo: str) -> str:
+    """Quello che si dice a Jack di una pagina, senza la chiave copiata (nemmeno tagliata a meta') e senza quelle che si riconoscono."""
+    testo = _CHIAVE_NOTA.sub("(una chiave: si copia con pc_browser_copia)", testo)
+    for chat, c in list(_COPIATI.items()):
+        if time.time() - c["quando"] > _COPIA_VALE:
+            _COPIATI.pop(chat, None)
+            continue
+        v, seme, al_posto, i = c["testo"], c["testo"][:10], "(la chiave copiata)", 0
+        while len(seme) >= 8 and (i := testo.find(seme, i)) >= 0:
+            j = i + len(seme)
+            while j < len(testo) and j - i < len(v) and testo[j] == v[j - i]:
+                j += 1
+            testo = testo[:i] + al_posto + testo[j:]
+            i += len(al_posto)
+    return testo
+
+
 _PASSWORD = ("Quello è un campo password: Jack non scrive password. Chiedi all'utente di entrare lui nella finestra della mano {n} e di dirti "
              "quando ha fatto.")
 
@@ -2044,7 +2288,7 @@ def _vai_indietro(m: dict, passi: int) -> dict:
     if passi < 0 and m["dietro"] and (qui == 0 or all(str(v.get("url")) == "about:blank" for v in voci[:qui])):
         chiusa = m["target"]
         _guarda_pagina(m, *m["dietro"].pop())
-        _cdp("Target.closeTarget", {"targetId": chiusa}, attesa=10)
+        _chiudi_scheda(chiusa)
         _assesta(m, 4)
         return {"ok": True, "testo": _elenco(m, dopo=True, note="(CONTROLLO: ho chiuso la scheda e sei tornato a quella di prima.)")}
     if not 0 <= qui + passi < len(voci) or str(voci[qui + passi].get("url")) == "about:blank":
@@ -2141,7 +2385,36 @@ def _leggi_pdf(m: dict, testa: str, indirizzo: str) -> dict:
     return {"ok": True, "testo": testa, "pdf": str(r["dati"]).split(",", 1)[-1]}
 
 
+# Le chiavi scritte nella pagina si sfocano per il tempo della foto: la foto va a chi la descrive. Ritorna quante ne ha trovate.
+_SFOCA = """/*jack:sfoca*/((semi, noto) => {
+  const re = new RegExp(noto), ha = (t) => t && (re.test(t) || semi.some((x) => t.includes(x))), presi = [];
+  for (const e of document.querySelectorAll("input,textarea")) if (ha(e.value)) presi.push(e);
+  const w = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (ha(w.currentNode.data) && w.currentNode.parentElement) presi.push(w.currentNode.parentElement);
+  globalThis.__sfocati = presi.map((e) => [e, e.style.getPropertyValue("filter"), e.style.getPropertyPriority("filter")]);
+  for (const e of presi) e.style.setProperty("filter", "blur(12px)", "important");
+  return presi.length;
+})(%s, %s)"""
+_RIMETTI = "/*jack:rimetti*/(globalThis.__sfocati || []).forEach(([e, v, p]) => e.style.setProperty('filter', v, p)); globalThis.__sfocati = null; 0"
+
+
 def _guarda(m: dict) -> dict:
+    sfocati = []
+    codice = _SFOCA % (json.dumps([c["testo"][:10] for c in _COPIATI.values() if len(c["testo"]) >= 8]), json.dumps(_CHIAVE_NOTA.pattern))
+    try:
+        for r in _riquadri(m):
+            if _js(m, codice, 10, r):
+                sfocati.append(r)
+        return _fotografa(m)
+    finally:
+        for r in sfocati:
+            try:
+                _js(m, _RIMETTI, 10, r)
+            except ErroreBrowser:   # quel riquadro non c'e' piu'
+                pass
+
+
+def _fotografa(m: dict) -> dict:
     """La foto della pagina, anche se la finestra sta dietro le altre. I punti sono quelli da dare a pc_browser_clicca (x e y)."""
     g = _js(m, "/*jack:misure*/({w: innerWidth, h: innerHeight})") or {"w": 800, "h": 600}
     scala = min(1.0, 1400 / max(1, g["w"]))
@@ -2211,7 +2484,7 @@ def _attendi(m: dict, a: dict) -> dict:
     return {"ok": True, "testo": _elenco(m, dopo=True, note=nota)}
 
 
-_GESTI = {"clicca": _clicca, "scrivi": _scrivi, "tasti": _tasti, "scorri": _scorri, "leggi": _leggi, "aspetta": _attendi}
+_GESTI = {"clicca": _clicca, "scrivi": _scrivi, "tasti": _tasti, "scorri": _scorri, "leggi": _leggi, "aspetta": _attendi, "copia": _copia, "incolla": _incolla}
 
 
 def _azione(nome: str, m: dict, a: dict) -> dict:
@@ -2240,7 +2513,30 @@ def _azione(nome: str, m: dict, a: dict) -> dict:
 
 
 def esegui(azione: str, a: dict) -> dict:
-    """Azioni «browser_*» (vedi pc_strumenti.esegui): ritorna {"ok": ...}."""
+    r = _col_motore(azione, a)
+    for k in ("testo", "errore"):
+        if r.get(k):
+            r[k] = _senza_copiati(str(r[k]))
+    return r
+
+
+def _col_motore(azione: str, a: dict) -> dict:
+    """Azioni «browser_*» (vedi pc_strumenti.esegui): ritorna {"ok": ...}. Prima sceglie il motore: quello dove c'e' gia' la mano,
+    o il pannello di Jack Code se la finestra di Jack ha aperta questa sessione."""
+    nome, chat = azione.removeprefix("browser_"), insieme.chat_adesso()
+    gia = _MANI.get(_chiave(nome_mano(a.get("mano"))))
+    if gia and _viva(gia):
+        dove = gia.get("dove", "")
+    else:
+        dove = "pannello" if nome not in ("fine", "stato") and pannello.ospita(chat) else ""
+    segno = _DOVE.set(dove)
+    try:
+        return _esegui(azione, a)
+    finally:
+        _DOVE.reset(segno)
+
+
+def _esegui(azione: str, a: dict) -> dict:
     nome, m = azione.removeprefix("browser_"), None
     turno_schermo.comincia_entro(a.get("entro"))
     try:
@@ -2248,17 +2544,22 @@ def esegui(azione: str, a: dict) -> dict:
             chiudi_tutto()
             return {"ok": True, "testo": "Browser di Jack chiuso."}
         if nome == "stato":
-            return {"ok": True, "browser": bool(trova_browser() or os.environ.get("JACK_BROWSER_WS")),
+            return {"ok": True, "browser": bool(trova_browser() or os.environ.get("JACK_BROWSER_WS") or pannello.ospita(insieme.chat_adesso())),
                     "mani": [m["nome"] for m in _di_questa_chat() if _viva(m)]}
         chi = nome_mano(a.get("mano"))
         cornice.azione("browser")
         if nome == "apri":
             _prima()
+            if (sua := _MANI.get(_chiave(chi))) and sua.get("dell_utente") and _viva(sua):
+                _lascia(sua)
             m = _mano(chi, crea=True, etichetta=" ".join(str(a.get("etichetta") or "").split()),
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
         else:
             m = _mano(chi)
             _prima(m)
+        if nome == "chiudi" and m.get("dell_utente"):
+            _lascia(m)
+            return {"ok": True, "testo": "Quella scheda l'ha aperta l'utente: l'ho lasciata aperta."}
         if nome == "chiudi":
             chiudi([m])
             return {"ok": True, "testo": f"Finestra della mano {m['numero']} chiusa."}
@@ -2272,6 +2573,8 @@ def esegui(azione: str, a: dict) -> dict:
             r = _apri(m, a) if nome == "apri" else _azione(nome, m, a)
             if r.get("ok") and r.get("testo") and nome != "leggi":
                 r["testo"] += ricordo.racconta(m["vista"])
+            if r.get("ok") and r.get("testo"):
+                r["testo"] += _detti_errori(m)
             return r
         except Domanda:
             return {"ok": True, "testo": _mostra_domanda(m), "riscontro": {"effetto": "cambiato", "atteso": None, "a_vuoto": False}}
@@ -2304,16 +2607,28 @@ def chiudi(mani: list[dict]) -> None:
             _MANI.pop(next((k for k, v in _MANI.items() if v is m), ""), None)
         for bersaglio in _con_le_figlie([t for m in mani if _viva(m) for t in (m["target"], *(d[0] for d in m["dietro"]))]):
             try:
-                _cdp("Target.closeTarget", {"targetId": bersaglio}, attesa=10)
+                _chiudi_scheda(bersaglio)
             except ErroreBrowser:
                 pass
         _aggiorna_frecce()
-    _spegni_se_vuoto()
+    if not _DOVE.get():
+        _spegni_se_vuoto()
+
+
+def _chiudi_scheda(bersaglio: str) -> None:
+    if _DOVE.get():  # le schede del pannello le tiene la finestra di Jack
+        pannello.chiudi_scheda(bersaglio)
+    else:
+        _cdp("Target.closeTarget", {"targetId": bersaglio}, attesa=10)
 
 
 def chiudi_tutto() -> None:
-    """La chat di adesso ha finito col browser: si chiudono le sue finestre, non quelle delle altre."""
-    chiudi(_di_questa_chat())
+    """La chat di adesso ha finito col browser: si chiudono le sue finestre, non quelle delle altre. Le schede del
+    pannello restano: le ha davanti l'utente, e alla prossima richiesta Jack riprende da li'."""
+    chiudi([m for m in _di_questa_chat() if not m.get("dove")])
+    for m in _di_questa_chat():
+        m["punta"] = None
+    _aggiorna_frecce()
 
 
 def _pagine() -> list[dict]:
@@ -2334,7 +2649,8 @@ def _con_le_figlie(bersagli: list[str]) -> list[str]:
 
 
 def _controlla_tra_poco() -> None:
-    """Si e' chiusa una pagina, magari l'ha chiusa l'utente: tra un attimo si guarda se il browser e' rimasto vuoto."""
+    """Si e' chiusa una pagina, magari l'ha chiusa l'utente: tra un attimo si guarda se il browser e' rimasto vuoto. (Il pannello
+    lo spegne la finestra di Jack: _spegni_se_vuoto gira in un filo suo, dove _DOVE e' sempre il browser a parte.)"""
     if _STATO["controllo"] is None:
         _STATO["controllo"] = threading.Timer(1.0, _spegni_se_vuoto)
         _STATO["controllo"].daemon = True
@@ -2349,7 +2665,7 @@ def _spegni_se_vuoto() -> None:
             cdp = _STATO["cdp"]
             if not cdp or cdp.chiuso or _pagine():
                 return
-            _MANI.clear()
+            _scorda_mani()
             try:
                 _sincrono(cdp.manda("Browser.close", {}, attesa=10), 15)
             except Exception:  # noqa: BLE001 - gia' chiuso

@@ -608,6 +608,21 @@ def _app_da_collegare() -> dict[str, str]:
     return note
 
 
+_PANNELLO = "The side panel of an app for programmers, with a web browser, the files and a terminal inside, like VS Code. "
+NOTE |= {f: _PANNELLO + e for f, e in {
+    "Browser": "Name of a section: the web browser.", "Attività in background": "Name of a section: «Background tasks», programs left running (never a business or a hobby).",
+    "Niente in background": "«Nothing running in the background».", "Comando": "Hint in the terminal's input: a command to type, like «dir».",
+    "Come nel pannello": "Menu: show the web page as wide as the panel: «Panel size».", "Come su un telefono": "Menu: show the web page as wide as on a phone: «Phone size».",
+    "Come su un computer": "Menu: show the web page as wide as on a computer: «Desktop size».", "Nuova scheda": "Button: a new tab of the web browser.",
+    "Chiudi la scheda": "Button: close this tab of the web browser.", "Vedi le scritte": "Button: see what a running program has printed: «View output».",
+    "Finito con un errore": "State of a program: «Finished with an error».", "Finito con codice {}.": "State of a program: «Finished with code {0}.» A number.",
+    "Scrivi al programma": "Hint in the terminal's input: type something for the running program, which will read it: «Type to the program».",
+    "Copio la chiave": "Jack says what he is doing now: «Copying the key», an access key of a website (API key), never a metal key.",
+    "Incollo la chiave": "Jack says what he is doing now: «Pasting the key», an access key of a website (API key), never a metal key.",
+    "I file della sessione": "Tooltip: the files of this work session.", "Pannello laterale": "Tooltip: «Side panel».",
+    "Naviga tu, o chiedi a Jack di farlo.": "Under an empty browser tab: «Browse yourself, or ask Jack to do it.»",
+    "Esci da tutti i siti": "Menu of the browser: «Sign out of all websites».", "Uscire da tutti i siti?": "Question: «Sign out of all websites?»",
+    "Nel browser di Jack dovrai rifare gli accessi. Il tuo browser non cambia.": "«You'll have to sign in again in Jack's browser. Your own browser doesn't change.»"}.items()}
 NOTE = _app_da_collegare() | NOTE
 
 

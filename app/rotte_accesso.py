@@ -772,7 +772,7 @@ _RE_SOLO_PAGINA = re.compile(
     r'[ \t]*<script src="/static/(?:apertura|riassunto|fianco|schermo|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|uso|'
     r'lavori)\.js[^"]*"[^>]*></script>\r?\n?')
 _RE_SOLO_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code)\.js[^"]*"[^>]*></script>\r?\n?')
-_RE_SCRIPT_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')
+_RE_SCRIPT_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code|pannello-browser|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')
 
 
 def _in_un_riquadro(request: Request) -> bool:

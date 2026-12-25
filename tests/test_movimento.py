@@ -32,7 +32,7 @@ serve = ["chat-base", "moto", "chat-menu", "chat-messaggi", "chat-invio", "passa
 chk("chat: i file della chat in ordine, prima del primo disegno", [n for n in prima if n in serve] == serve, prima)
 chk("chat: tutto il resto dopo, senza fermare la pagina", {"impostazioni", "voce", "novita", "jackcode"} <= {n for n, _ in dopo} and all("defer" in a for _, a in dopo), dopo)
 prima_c, dopo_c = ordine(code)
-chk("Code: la sua schermata e' pronta al primo disegno", prima_c[-3:] == ["editor", "code", "jackcode"] and [n for n in prima_c if n in serve] == serve, prima_c)
+chk("Code: la sua schermata e' pronta al primo disegno", prima_c[-4:] == ["editor", "code", "pannello-browser", "jackcode"] and [n for n in prima_c if n in serve] == serve, prima_c)
 chk("Code: nessuno script perso o doppio", sorted(prima_c + [n for n, _ in dopo_c]) == sorted(prima + [n for n, _ in dopo]))
 chk("Code: quelli spostati non aspettano la fine della pagina", not re.search(r'jackcode\.js[^"]*" defer', code))
 chk("lo stile del movimento viene dopo quello della chat", chat.index("stile-chat.css") < chat.index("moto.css"))

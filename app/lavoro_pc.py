@@ -49,7 +49,7 @@ _CODICE = re.compile(
 # ---- gli strumenti, a famiglie
 SCHERMO = ("pc_elementi", "pc_leggi_schermo", "pc_guarda_schermo", "pc_clicca_elemento", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri", "pc_chiudi",
            "pc_finestre", "pc_passi", "pc_impostazioni", "pc_file_leggi", "pc_file_cambia", "pc_comando")
-SITI = ("pc_browser_apri", "pc_browser_elementi", "pc_browser_leggi", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_tasti", "pc_browser_scorri", "pc_browser_guarda", "pc_browser_chiudi")
+SITI = ("pc_browser_apri", "pc_browser_elementi", "pc_browser_leggi", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_tasti", "pc_browser_scorri", "pc_browser_guarda", "pc_browser_chiudi", "pc_browser_copia", "pc_browser_incolla")
 CARTELLA = ("elenca_cartella", "leggi_file", "cerca_file", "scrivi_file", "modifica_file", "esegui_comando")
 _FAMIGLIE = (
     (SITI, re.compile(rf"{_INDIRIZZO.pattern[4:]}|\b(?:sit[oi]|online|internet|web|carrello|prenot\w*|compra\w*|acquist\w*|vol[oi]|tren[oi]|hotel|albergh?i?|ristorant\w*|biglietti?|offert[ae]|prezz[oi]|recension\w*|"

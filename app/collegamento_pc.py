@@ -50,7 +50,7 @@ VALIDITA_RICHIESTA_SOSPESA = 12 * 3600
 RITORNO_AVVIO = 90
 _AVVIO = time.monotonic()
 _SENZA_AVVISO = {"info", "schema", "ferma_comandi", "schermo_finestra", "schermo_fine", "schermo_ferma", "schermo_veloce",
-                 "schermo_qualita", "schermo_guardami_fine", "schermo_chiede", "schermo_chiede_via", "schermo_vivo"}  # domande che Jack fa da solo, non richieste di chi usa Jack
+                 "schermo_qualita", "schermo_guardami_fine", "schermo_chiede", "schermo_chiede_via", "schermo_vivo", "attivita_leggi", "attivita_elenco"}  # domande che Jack fa da solo, non richieste di chi usa Jack
 _USCITI: dict[tuple[str, str], float] = {}
 ATTESA_CONSENSO = 600  # secondi per il pulsante «Esegui» in chat: dal 23/12 chi non ce l'ha davanti riceve una notifica (attese.py)
 
@@ -766,7 +766,7 @@ def in_pausa(nome: str) -> str:
     return f"{nome} e' scollegato per ora: ricollegalo con un tocco da Jack Code, in «I tuoi PC»."
 
 
-_COMANDI = {"comando", "comando_pc"}
+_COMANDI = {"comando", "comando_pc", "attivita_avvia"}
 
 
 async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = None, attesa: float = ATTESA) -> dict:
@@ -832,6 +832,7 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
 ATTESA_SVEGLIA = 180       # secondi: un PC fisso si accende e collega Jack in 1-2 minuti
 ATTESA_DOPO_ACCESSO = 25   # acceso alla schermata di accesso: un attimo per chi entra da solo, poi lo si dice
 VERSIONE_SVEGLIA = 9       # da qui il programma sul PC sa mandare il segnale (pc_strumenti.VERSIONE)
+VERSIONE_ATTIVITA = 20     # da qui i programmi in sottofondo e il Terminale che si legge mentre lavora (app/attivita.py)
 VERSIONE_VIVO = 17         # e da qui lo schermo dal vivo, un pezzo alla volta (app/pc_vivo.py)
 RETE_DA_RISCRIVERE = 7 * 86400  # le schede di rete uguali a quelle salvate si riscrivono al massimo una volta a settimana
 
@@ -841,6 +842,12 @@ def _numero_versione(versione) -> int:
         return int(str(versione or "0").split(".")[0])
     except ValueError:
         return 0
+
+
+def sa_attivita(utente: str, pc_id: str) -> bool:
+    """Il programma su quel PC sa tenere acceso un comando in sottofondo? (Quello di prima si aggiorna da solo in qualche ora.)"""
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    return not agente or _numero_versione(agente.versione) >= VERSIONE_ATTIVITA
 
 
 def sa_mostrarsi(pc: dict) -> bool:

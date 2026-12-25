@@ -95,9 +95,10 @@ TELEFONO = ("--user-agent=Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/5
 COMPUTER = ("--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2",)
 
 
-def prova(scenari: str, coda: str = "", secondi: int = 120, miei: tuple = (), telefono: bool = False) -> list[str] | None:
+def prova(scenari: str, coda: str = "", secondi: int = 120, miei: tuple = (), telefono: bool = False, code: bool = False) -> list[str] | None:
     """Apre la pagina, fa girare gli scenari e ritorna le righe «OK   …» / «FAIL …». None: qui un browser non parte.
-    miei: i file in cui un errore non preso e' un difetto (gli altri si segnalano e basta)."""
+    miei: i file in cui un errore non preso e' un difetto (gli altri si segnalano e basta).
+    code: la pagina di Jack Code, coi suoi script davanti agli altri come fa rotte_accesso.py."""
     browser = trova_browser()
     if not browser:
         return None
@@ -119,6 +120,11 @@ def prova(scenari: str, coda: str = "", secondi: int = 120, miei: tuple = (), te
     rimandati: list[str] = []
     try:
         pagina = (RADICE / "static" / "chat.html").read_text(encoding="utf-8")
+        if code:
+            suoi = r'<script src="/static/(?:editor|code|pannello-browser|jackcode)\.js"[^>]*></script>'
+            davanti = "\n".join(x.replace(" defer", "") for x in re.findall(suoi, pagina))
+            pagina = re.sub(suoi, "", pagina).replace("<body>", '<body class="app-code">', 1)
+            pagina = pagina.replace('<i id="prima-vista"', davanti + '<i id="prima-vista"', 1)
         pagina = re.sub(r'<script src="/static/([^"?]+)"([^>]*)></script>', dentro, pagina)
         pagina = re.sub(r'(src|href)="/static/([^"]+)"', lambda m: f'{m.group(1)}="{statici}{m.group(2)}"', pagina)
         pagina = re.sub(r'<link rel="manifest"[^>]*>', "", pagina)

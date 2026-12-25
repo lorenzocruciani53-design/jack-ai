@@ -1,0 +1,406 @@
+"""Il browser dentro la finestra di Jack (25/12/2026): schede vere, sopra il pannello di Jack Code. Solo Windows (WebView2).
+
+La pagina di Jack (static/pannello-browser.js) disegna schede, frecce e indirizzo, e dice al programma DOVE sta il riquadro vuoto:
+qui ci si mette sopra il motore di Edge. Non e' una pagina dentro un'altra: Google, GitHub e tutti i siti si aprono, e la pagina
+di Jack non puo' leggere dentro di loro, ne' loro dentro Jack.
+
+Sicurezza:
+- un motore a parte, con un profilo suo (niente di Jack ne' del Chrome dell'utente) e una porta di controllo sua, solo su
+  127.0.0.1: chi la usa vede le schede del pannello e mai la pagina di Jack;
+- qui dentro non c'e' il ponte (window.pywebview): un sito non puo' chiedere niente al programma;
+- solo http e https: ne' file del PC, ne' pagine interne del motore;
+- i certificati sbagliati li ferma il motore; microfono, camera e posizione li chiede lui all'utente.
+
+Tutto quello che tocca le schede gira nel filo della finestra (_fa); la pagina e le mani di Jack chiamano da altri fili.
+"""
+from __future__ import annotations
+
+import itertools
+import json
+import re
+import threading
+import time
+from urllib.parse import quote_plus
+
+FUORI = -20000          # una scheda che non si vede ma lavora sta qui: nascosta davvero, il motore smetterebbe di disegnarla
+LAVORO = 120            # secondi: per tanto una scheda usata da Jack resta sveglia anche se non si vede
+MASSIMO = 20
+_SITO = re.compile(r"(?i)^https?://[^\s]+$")
+_CASA = re.compile(r"(?i)^(localhost|127\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(/|\?|$)")
+
+
+def indirizzo(scritto) -> str:
+    """Quello che si scrive nella barra: un indirizzo, o parole da cercare."""
+    t = str(scritto or "").strip()[:4000]
+    if not t or t == "about:blank":
+        return "about:blank"
+    if _SITO.match(t):
+        return t
+    if _CASA.match(t):
+        return "http://" + t
+    if " " not in t and re.match(r"(?i)^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?([/?#]|$)", t):
+        return "https://" + t
+    return "https://www.google.com/search?q=" + quote_plus(t)
+
+
+class Schede:
+    def __init__(self, finestra, cartella, dillo) -> None:
+        self.finestra, self.cartella, self.dillo = finestra, cartella, dillo   # dillo(dict): una notizia alla pagina di Jack
+        self.schede: dict[int, dict] = {}
+        self.numeri = itertools.count(1)
+        self.chat = ""                        # la sessione aperta adesso nella pagina
+        self.mostra = False                   # la pagina puo' far vedere il pannello di quella sessione (non sotto un menu: proprio aprirlo)
+        self.scelta: dict[str, int] = {}      # per ogni sessione, la scheda davanti
+        self.posto: tuple | None = None       # dove sta il riquadro (pixel veri); None = nascosto
+        self.coperto = False                  # un menu di Jack ci sta sopra: si vede la foto al posto della scheda
+        threading.Thread(target=self._riposa, daemon=True, name="jack-schede").start()
+
+    # ---- il filo della finestra
+    def _fa(self, cosa, attesa: float = 15):
+        from System import Action
+        esito: dict = {}
+        fatto = threading.Event()
+
+        def giro() -> None:
+            try:
+                esito["r"] = cosa()
+            except Exception as exc:  # noqa: BLE001
+                esito["e"] = exc
+            finally:
+                fatto.set()
+        self.finestra.native.BeginInvoke(Action(giro))
+        if not fatto.wait(attesa):
+            raise TimeoutError("La finestra di Jack non risponde.")
+        if "e" in esito:
+            raise esito["e"]
+        return esito.get("r")
+
+    def _dopo(self, cosa) -> None:
+        """Appena finito l'evento in corso: una scheda non si butta via mentre sta parlando lei."""
+        from System import Action
+        self.finestra.native.BeginInvoke(Action(cosa))
+
+    def pagina_nuova(self) -> None:
+        """Jack cambia pagina (Chat, accesso, ricarica): le schede spariscono finche' quella nuova non dice dove metterle."""
+        def via(_, __) -> None:
+            self.posto, self.chat, self.mostra = None, "", False
+            self._disponi()
+        m = getattr(self.finestra.native.webview, "CoreWebView2", None)
+        if m:
+            m.NavigationStarting += via
+
+    # ---- una scheda
+    def _nuova(self, chat: str, url: str = "", ospite=None, davanti: bool = True, jack: bool = False) -> dict:
+        """Nel filo della finestra. «ospite»: la richiesta di un sito che apre una scheda sua (target=_blank, accessi)."""
+        from Microsoft.Web.WebView2.WinForms import CoreWebView2CreationProperties, WebView2
+        if len(self.schede) >= MASSIMO:   # la piu' vecchia aperta da Jack che l'utente non ha mai guardato da vicino
+            davanti_adesso = self.scelta.get(self.chat)
+            if vecchia := next((k for k, x in self.schede.items() if x["sua"] and k != davanti_adesso and time.time() - x["jack"] > LAVORO), None):
+                self._chiudi(vecchia)
+        if len(self.schede) >= MASSIMO:
+            raise ValueError(f"Ci sono già {MASSIMO} schede aperte: chiudine qualcuna.")
+        v, p = WebView2(), CoreWebView2CreationProperties()
+        p.UserDataFolder = str(self.cartella)
+        p.AdditionalBrowserArguments = ("--remote-debugging-port=0 --remote-debugging-address=127.0.0.1 "
+                                        "--disable-features=Translate,ElasticOverscroll")
+        v.CreationProperties = p
+        s = {"n": next(self.numeri), "v": v, "chat": chat, "titolo": "", "url": url, "icona": "", "carica": bool(url), "pronta": threading.Event(),
+             "bersaglio": "", "sua": jack, "jack": time.time() if jack else 0.0, "errore": ""}
+        self.schede[s["n"]] = s
+        rinvio = ospite.GetDeferral() if ospite is not None else None
+
+        def finisci() -> None:   # la pagina che ha chiesto la scheda non resta ad aspettarla
+            nonlocal rinvio
+            if rinvio is not None:
+                r, rinvio = rinvio, None
+                r.Complete()
+
+        def n_chiusa() -> bool:
+            return s["n"] not in self.schede
+
+        s["finisci"] = finisci
+
+        def pronta(_, e) -> None:
+            if n_chiusa():
+                finisci()
+                return
+            if not e.IsSuccess:
+                finisci()
+                s["errore"] = "Il browser non parte: aggiorna Microsoft Edge WebView2."
+                s["pronta"].set()
+                self._stato(s)
+                return
+            m = v.CoreWebView2
+            m.Settings.AreHostObjectsAllowed = False
+            m.Settings.IsWebMessageEnabled = False
+            m.Settings.IsStatusBarEnabled = False
+            m.NewWindowRequested += lambda _, r: self._altra(s, r)
+            m.WindowCloseRequested += lambda _, __: self._dopo(lambda: self._chiudi(s["n"]))
+            m.DocumentTitleChanged += lambda _, __: self._segna(s, titolo=str(m.DocumentTitle or ""))
+            m.SourceChanged += lambda _, __: self._segna(s, url=str(m.Source or ""))
+            m.HistoryChanged += lambda _, __: self._stato(s)
+            m.FaviconChanged += lambda _, __: self._segna(s, icona=str(m.FaviconUri or ""))
+            m.NavigationStarting += lambda _, r: self._parte(s, r)
+            m.NavigationCompleted += lambda _, r: self._segna(s, carica=False, errore="" if r.IsSuccess else str(r.WebErrorStatus))
+            m.ProcessFailed += lambda _, r: self._segna(s, carica=False, errore="La pagina si è bloccata: ricaricala.")
+            if rinvio is not None:
+                ospite.NewWindow = m
+                ospite.Handled = True
+                finisci()
+            else:
+                v.CoreWebView2.Navigate(url or "about:blank")
+            self._bersaglio(s)
+        v.CoreWebView2InitializationCompleted += pronta
+        v.KeyDown += lambda _, t: self._tasto(s, t)
+        v.Bounds = self._fuori()
+        self.finestra.native.Controls.Add(v)
+        v.EnsureCoreWebView2Async(None)
+        if davanti or chat not in self.scelta:
+            self.scelta[chat] = s["n"]
+        self._disponi()
+        self._stato(s)
+        return s
+
+    def _bersaglio(self, s: dict) -> None:
+        """Il nome della scheda per il motore: con quello la trovano le mani di Jack."""
+        from System import Action, String
+        from System.Threading.Tasks import Task
+
+        def arrivato(t) -> None:
+            try:
+                s["bersaglio"] = json.loads(str(t.Result))["targetInfo"]["targetId"]
+            except Exception:  # noqa: BLE001 - quella scheda Jack non la usera'
+                pass
+            s["pronta"].set()
+        s["v"].CoreWebView2.CallDevToolsProtocolMethodAsync("Target.getTargetInfo", "{}").ContinueWith(Action[Task[String]](arrivato))
+
+    def _altra(self, s: dict, r) -> None:
+        """Un sito vuole una scheda sua: si apre accanto. Una finestrella di accesso (Google, GitHub) resta legata alla sua pagina."""
+        if not (str(r.Uri or "") in ("", "about:blank") or _SITO.match(str(r.Uri))):
+            r.Handled = True
+            return
+        try:
+            s["figlia"] = self._nuova(s["chat"], str(r.Uri or ""), ospite=r, jack=time.time() - s["jack"] < LAVORO)
+        except ValueError:
+            r.Handled = True
+
+    def _parte(self, s: dict, r) -> None:
+        u = str(r.Uri or "")
+        if not (_SITO.match(u) or u.startswith(("about:", "data:", "blob:"))):
+            r.Cancel = True
+            return
+        self._segna(s, carica=True, errore="")
+
+    def _segna(self, s: dict, **cosa) -> None:
+        s.update(cosa)
+        self._stato(s)
+
+    def _stato(self, s: dict) -> None:
+        if s["n"] not in self.schede:
+            return
+        m = s["v"].CoreWebView2
+        self.dillo({"che": "scheda", "n": s["n"], "chat": s["chat"], "titolo": s["titolo"][:200], "url": "" if s["url"] == "about:blank" else s["url"][:2000],
+                    "icona": s["icona"] if s["icona"].startswith("https://") else "", "carica": s["carica"], "errore": s["errore"],
+                    "indietro": bool(m and m.CanGoBack), "avanti": bool(m and m.CanGoForward),
+                    "davanti": self.scelta.get(s["chat"]) == s["n"], "jack": bool(s["jack"]) and time.time() - s["jack"] < LAVORO})
+
+    def _chiudi(self, n: int) -> None:
+        s = self.schede.pop(n, None)
+        if not s:
+            return
+        s["pronta"].set()
+        s["finisci"]()
+        self.finestra.native.Controls.Remove(s["v"])
+        s["v"].Dispose()
+        sue = [k for k, x in self.schede.items() if x["chat"] == s["chat"]]
+        if self.scelta.get(s["chat"]) == n:
+            if sue:
+                self.scelta[s["chat"]] = next((k for k in reversed(sue) if k < n), sue[0])
+            else:
+                self.scelta.pop(s["chat"], None)
+        self.dillo({"che": "chiusa", "n": n, "chat": s["chat"], "davanti": self.scelta.get(s["chat"], 0)})
+        self._disponi()
+
+    # ---- dove stanno
+    def _fuori(self):
+        from System.Drawing import Rectangle
+        _, _, w, h = self.posto or (0, 0, 1100, 760)
+        return Rectangle(FUORI, 0, max(w, 320), max(h, 240))
+
+    def _disponi(self) -> None:
+        from System.Drawing import Rectangle
+        qui = self.scelta.get(self.chat) if self.posto and not self.coperto else None
+        for n, s in list(self.schede.items()):
+            v = s["v"]
+            if n == qui:
+                dove = Rectangle(*self.posto)
+                if v.Bounds != dove:
+                    v.Bounds = dove
+                if not v.Visible:
+                    v.Visible = True
+                v.BringToFront()
+            else:
+                if v.Left > FUORI // 2:
+                    v.Bounds = self._fuori()
+                # coperta da un menu torna fra un attimo; usata da Jack deve continuare a disegnare
+                sveglia = not s["pronta"].is_set() or time.time() - s["jack"] < LAVORO or (n == self.scelta.get(self.chat) and self.posto)
+                if v.Visible != bool(sveglia):
+                    v.Visible = bool(sveglia)
+
+    def _dove(self, s: dict) -> dict:
+        """Dov'e' sullo schermo, per la freccia di Jack."""
+        from System.Drawing import Point
+        self._disponi()
+        self._stato(s)
+        v = s["v"]
+        if v.Left < 0 or not v.Visible or str(self.finestra.native.WindowState) == "Minimized":
+            return {"ok": True}
+        p = v.PointToScreen(Point(0, 0))
+        return {"ok": True, "x": p.X, "y": p.Y, "dpr": v.DeviceDpi / 96 * v.ZoomFactor}
+
+    def _riposa(self) -> None:
+        """Le schede che non servono piu' si addormentano: niente processore per pagine che nessuno guarda."""
+        while True:
+            time.sleep(20)
+            if self.schede:
+                try:
+                    self._fa(self._disponi)
+                except Exception:  # noqa: BLE001 - finestra occupata: al prossimo giro. Chiusa: basta
+                    if self.finestra.events.closed.is_set():
+                        return
+
+    def _tasto(self, s: dict, t) -> None:
+        """I tasti del browser, anche col cursore dentro la pagina. Gli altri sono del sito."""
+        tasto = str(t.KeyCode)
+        if t.Control and not t.Alt and tasto in ("T", "W", "L"):
+            t.Handled = True
+            if tasto == "W":
+                self._dopo(lambda: self._chiudi(s["n"]))
+            else:
+                self.finestra.native.webview.Focus()
+                self.dillo({"che": "tasto", "tasto": tasto.lower(), "chat": s["chat"]})
+
+    # ---- quello che chiede la pagina di Jack
+    def comando(self, c: dict) -> dict:
+        fai, n = str(c.get("fai") or ""), int(c.get("n") or 0)
+        if fai == "sessione":
+            return self._fa(lambda: self._sessione(str(c.get("chat") or "")[:200], str(c.get("da") or "")[:200], bool(c.get("mostra"))))
+        if fai == "posto":
+            return self._fa(lambda: self._posto(c))
+        if fai == "nuova":
+            if not self.chat:
+                return {"ok": False}
+            return {"ok": True, "n": self._fa(lambda: self._nuova(self.chat, indirizzo(c.get("url")))["n"])}
+        if fai == "foto":
+            return {"ok": True, "foto": self._foto(n)}
+        s = self.schede.get(n)
+        if not s or s["chat"] != self.chat:
+            return {"ok": False}
+        return self._fa(lambda: self._su(s, fai, c))
+
+    def _su(self, s: dict, fai: str, c: dict) -> dict:
+        m = s["v"].CoreWebView2
+        if fai == "chiudi":
+            self._chiudi(s["n"])
+        elif fai == "scegli":
+            s["sua"] = False
+            self.scelta[s["chat"]] = s["n"]
+            self._disponi()
+        elif not m:
+            return {"ok": False}
+        elif fai == "vai":
+            m.Navigate(indirizzo(c.get("url")))
+            s["v"].Focus()
+        elif fai == "indietro":
+            m.GoBack()
+        elif fai == "avanti":
+            m.GoForward()
+        elif fai == "ricarica":
+            m.Reload()
+        elif fai == "ferma":
+            m.Stop()
+        elif fai == "strumenti":
+            m.OpenDevToolsWindow()
+        elif fai == "misura":   # telefono, tablet, o quella del riquadro
+            w, h = int(c.get("w") or 0), int(c.get("h") or 0)
+            if w and h:
+                m.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride", json.dumps(
+                    {"width": min(max(w, 200), 4000), "height": min(max(h, 200), 4000), "deviceScaleFactor": 0, "mobile": w < 768}))
+            else:
+                m.CallDevToolsProtocolMethodAsync("Emulation.clearDeviceMetricsOverride", "{}")
+        elif fai == "svuota":   # esce da tutti i siti: cookie e memoria del browser del pannello
+            m.Profile.ClearBrowsingDataAsync()
+        else:
+            return {"ok": False}
+        return {"ok": True}
+
+    def _sessione(self, chat: str, da: str = "", mostra: bool = False) -> dict:
+        """La sessione aperta nella pagina. «da»: le schede aperte prima che avesse un nome passano a lei."""
+        if da and chat and da != chat and da in self.scelta:
+            for s in self.schede.values():
+                if s["chat"] == da:
+                    s["chat"] = chat
+            self.scelta[chat] = self.scelta.pop(da)
+        self.chat, self.mostra = chat, mostra
+        self._disponi()
+        for s in list(self.schede.values()):
+            if s["chat"] == chat:
+                self._stato(s)
+        return {"ok": True, "davanti": self.scelta.get(chat, 0)}
+
+    def _posto(self, c: dict) -> dict:
+        """Il riquadro nella pagina, in pixel suoi; «dpr» li fa diventare quelli dello schermo."""
+        dpr = min(max(float(c.get("dpr") or 1), 0.25), 8)
+        x, y, w, h = (round(float(c.get(k) or 0) * dpr) for k in ("x", "y", "w", "h"))
+        self.posto = (x, y, w, h) if w >= 60 and h >= 60 else None
+        self.coperto = bool(c.get("coperto"))
+        self._disponi()
+        return {"ok": True}
+
+    def _foto(self, n: int) -> str:
+        """La scheda com'e' adesso, per quando ci passa sopra un menu di Jack."""
+        import base64
+        from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat
+        from System.IO import MemoryStream
+        from System import Action
+        from System.Threading.Tasks import Task
+        s, fatto, flusso = self.schede.get(n), threading.Event(), MemoryStream()
+        if not s:
+            return ""
+
+        def scatta() -> None:
+            s["v"].CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, flusso).ContinueWith(
+                Action[Task](lambda t: fatto.set()))
+        try:
+            self._fa(scatta)
+            if not fatto.wait(2):
+                return ""
+            return "data:image/jpeg;base64," + base64.b64encode(bytes(flusso.ToArray())).decode()
+        except Exception:  # noqa: BLE001
+            return ""
+
+    # ---- quello che chiedono le mani di Jack (app/pannello.py)
+    def rispondi(self, c: dict) -> dict:
+        fai, chat = c.get("fai"), str(c.get("chat") or "")
+        if fai == "ospita":
+            return {"si": bool(chat) and chat == self.chat and self.mostra}
+        if fai == "nuova" and chat and chat == self.chat and self.mostra:
+            s = self._fa(lambda: self._nuova(chat, davanti=True, jack=True))
+            s["pronta"].wait(10)
+            self.dillo({"che": "apri", "chat": chat})   # il pannello si apre da solo sulla scheda dove lavora Jack
+            return {"bersaglio": s["bersaglio"]}
+        if fai == "davanti":
+            s = self.schede.get(self.scelta.get(chat, 0))
+            return {"bersaglio": s["bersaglio"]} if s and s["url"] not in ("", "about:blank") else {}
+        s = next((x for x in list(self.schede.values()) if x["bersaglio"] and x["bersaglio"] == c.get("bersaglio")), None)
+        if s and fai == "chiudi":
+            self._fa(lambda: self._chiudi(s["n"]))
+            return {"ok": True}
+        if s and fai == "figlia":   # il clic di Jack ha aperto una scheda? Si dice una volta sola
+            if nata := s.pop("figlia", None):
+                nata["pronta"].wait(8)
+            return {"bersaglio": nata["bersaglio"]} if nata and nata["n"] in self.schede else {}
+        if s and fai == "lavora":   # Jack la sta usando: resta sveglia
+            s["jack"] = time.time()
+            return self._fa(lambda: self._dove(s))
+        return {}

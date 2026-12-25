@@ -33,6 +33,7 @@ Sul Mac: i dati stanno in ~/Library/Application Support/Jack; «Jack in sottofon
 from __future__ import annotations
 
 import html
+import json
 import os
 import re
 import shutil
@@ -269,6 +270,45 @@ def consenso_qui(utente: str) -> bool:
         return True  # None: su questo sistema la finestrella non c'e'. Resta la domanda della pagina, come prima.
 
 
+_SCHEDE: dict = {"s": None}
+_UNA = threading.Lock()
+
+
+def _schede():
+    """Il browser del pannello: si prepara alla prima richiesta, non a ogni apertura di Jack."""
+    with _UNA:
+        if _SCHEDE["s"] is None:
+            import schede_browser
+            from app import pannello
+            finestra = _FINESTRA["f"]
+
+            def dillo(cosa: dict) -> None:
+                # In un filo a parte: chi lo dice sta nel filo della finestra, e aspettare la pagina la fermerebbe.
+                try:
+                    finestra.run_js(f"window.jackBrowser&&jackBrowser({json.dumps(cosa)})")
+                except Exception:  # noqa: BLE001 - la pagina sta cambiando
+                    pass
+            pannello.cartella().mkdir(parents=True, exist_ok=True)
+            s = schede_browser.Schede(finestra, pannello.cartella(), _in_fila(dillo))
+            pannello.ascolta(s.rispondi)
+            finestra.events.closed += pannello.smetti
+            s._fa(s.pagina_nuova)
+            _SCHEDE["s"] = s
+        return _SCHEDE["s"]
+
+
+def _in_fila(dillo):
+    """Le notizie alla pagina una dopo l'altra, senza far aspettare chi le da'."""
+    import queue
+    coda: queue.SimpleQueue = queue.SimpleQueue()
+
+    def giro() -> None:
+        while True:
+            dillo(coda.get())
+    threading.Thread(target=giro, daemon=True, name="jack-notizie").start()
+    return coda.put
+
+
 class Ponte:
     """Cio' che la pagina di Jack puo' chiedere all'app (window.pywebview.api.*). Accetta solo il server di
     Jack, da una pagina di Jack, con un codice nel formato giusto; e la prima volta per ogni account lo chiede
@@ -315,6 +355,19 @@ class Ponte:
         ci si apre gia' cosi'. Di quello che arriva si tengono solo due si'/no e un colore."""
         if not pagina_estranea():
             sigla.barra(_FINESTRA["f"], sigla.ricorda(profilo(), aspetto, INDIRIZZO))
+
+    def browser(self, comando: dict) -> dict:
+        """Le schede del browser nel pannello di Jack Code (static/pannello-browser.js -> desktop/schede_browser.py). Con
+        {"fai": "c_e"} la pagina sa se questo programma ce l'ha: i Jack.exe di prima e gli altri sistemi no."""
+        if not isinstance(comando, dict) or pagina_estranea() or os.name != "nt":
+            return {"ok": False}
+        try:
+            schede = _schede()
+            return {"ok": True} if comando.get("fai") == "c_e" else schede.comando(comando)
+        except ValueError as exc:
+            return {"ok": False, "errore": str(exc)}
+        except Exception:  # noqa: BLE001 - finestra che si chiude, o un Windows senza WebView2
+            return {"ok": False}
 
     def versione_app(self) -> dict:
         """C'e' (app nuova, che si aggiorna da sola) o manca (app vecchia): cosi' la pagina sa se
@@ -1137,6 +1190,7 @@ def sorveglia_aggiornamenti(fermo: threading.Event) -> None:
             cambiato_da = cambiato_da or time.monotonic()
             if da_far_ripartire(partenza, cambiato_da, time.monotonic()):
                 print(f"{time.strftime('%d/%m/%Y %H:%M:%S')} riparto col programma aggiornato", file=sys.stderr)
+                agente_pc._accese()  # i programmi in sottofondo: rimasti soli non li potrebbe piu' fermare nessuno
                 riparti_aggiornato()  # quello nuovo aspetta che questo gli lasci il posto (vedi _posto_unico)
                 fermo.set()
                 spegni_comunque()
@@ -1426,7 +1480,7 @@ def prova() -> int:
     moduli = ["webview", "websockets", "app.pc_strumenti", "app.permessi_code", "app.pc_rete", "app.pc_schermo", "app.pc_guardia", "app.pc_git"]
     if os.name == "nt":  # l'icona vicino all'orologio, lo schermo, la firma degli aggiornamenti, l'accesso da lontano
         moduli += ["pystray", "PIL.Image", "mss", "pyautogui", "cryptography.hazmat.primitives.asymmetric.ed25519",
-                   "app.pc_accesso", "app.cornice", "app.cornice_scheda", "app.cornice_domanda"]
+                   "app.pc_accesso", "app.cornice", "app.cornice_scheda", "app.cornice_domanda", "app.pc_browser", "app.pannello", "app.attivita", "schede_browser"]
     if MAC:  # lo schermo, il mouse, i pulsanti, le scritte e la firma degli aggiornamenti
         moduli += ["PIL.Image", "mss", "Quartz", "ApplicationServices", "Vision", "app.mac", "app.pc_schermo", "app.pc_browser",
                    "cryptography.hazmat.primitives.asymmetric.ed25519"]
