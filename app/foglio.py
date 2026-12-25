@@ -26,6 +26,7 @@ import posixpath
 import re
 import struct
 import time
+import types
 import urllib.parse
 import zipfile
 import zlib
@@ -3444,6 +3445,84 @@ def _formula_detta(v) -> bool:
     if si and len(v) > 8000:
         raise Errore("la formula e' troppo lunga: in una casella ne sta una fino a 8.000 caratteri")
     return si
+
+
+# ---- le formule di un file che nasce adesso (documenti._excel, 25/12/2026): «=B2+*3», «=SOMMA(B2:B5» o «=== Totale ===» scritte come formule, ed Excel all'apertura diceva «contenuto illeggibile»
+class _Nascente:
+    """Un foglio che ancora non c'e': i nomi delle colonne, e fin dove arrivano i dati. Basta per mettere le caselle al posto dei nomi."""
+    oggetto, testa, prima, c1, totali = None, 1, 2, 1, {}
+
+    def __init__(self, nomi, ultima: int, corto: bool = False):
+        self.nomi = {i: re.sub(r"(?<=[aeiouAEIOU])['’](?!\w)", "", str(n or "").strip()) for i, n in enumerate(nomi, 1)}
+        self.c2, self.fine, self.ultima, self.dati = max(1, len(self.nomi)), ultima, ultima, range(2, ultima + 1)
+        if not corto:   # «Prezzo unitario (€)» nella formula e' «Prezzo unitario»; «Prezzo (netto)» e «Prezzo (lordo)» restano quelli interi
+            corti = [" ".join(re.sub(r"\([^()]*\)|[€$£%]", " ", n).split()) for n in self.nomi.values()]
+            self.corta = _Nascente([n if [q.lower() for q in corti].count(n.lower()) == 1 else "" for n in corti], ultima, True)
+
+    def colonne(self) -> list[str]:
+        return [n for n in self.nomi.values() if n]
+
+
+def _con_la_parentesi(v: str) -> str:
+    """«=SOMMA(B2:B5» → «=SOMMA(B2:B5)», «=SOMMA(B2:B5))» senza quella in piu'. "" = non si capisce dove va: «=(B2+B3*2» sono due conti diversi."""
+    aperte, fuori = [], re.sub(r'"[^"]*"', lambda m: '"' + "x" * (len(m[0]) - 2) + '"', v)
+    if fuori.count('"') % 2:
+        return ""
+    for i, x in enumerate(fuori):
+        if x == "(":
+            aperte.append(i)
+        elif x == ")":
+            if not aperte:
+                return v[:i] + v[i + 1:] if not fuori[i + 1:].strip(" )") else ""
+            aperte.pop()
+    if not aperte or len(aperte) > 6:
+        return ""
+    dentro = re.sub(r"\([^()]*\)", "", fuori[aperte[-1] + 1:])
+    segni = re.findall(r"[+\-*/^&]", re.split(r";|,(?!\d)|(?<!\d),", dentro)[-1])
+    funzione = aperte[-1] > 0 and re.match(r"[\w.]", fuori[aperte[-1] - 1])
+    return v.rstrip() + ")" * len(aperte) if dentro.strip() and len(segni) <= (0 if funzione else 1) else ""
+
+
+def formula_nuova(detta: str, nomi, r: int, c: int, ultima: int, fogli=()) -> str:
+    """La formula com'e' giusta per la casella (r, c) di un foglio che nasce adesso: le caselle al posto dei nomi delle colonne («=Prezzo*Quantita'»), la parentesi che manca. Errore = perche' non sta in piedi."""
+    t, perche = _Nascente(nomi, ultima), ""
+
+    def fuori(v: str, che) -> str:   # quello che sta fra virgolette resta com'e'
+        return '"'.join(che(x) if i % 2 == 0 else x for i, x in enumerate(v.split('"')))
+    v = "=" + fuori(detta.strip().lstrip("= "), lambda x: x.replace("’", "'"))
+    if "!" not in v:
+        v = fuori(v, lambda x: re.sub(r"(?<=[aeiouAEIOU])'(?!\w)", "", x))   # «Quantita'»
+    segni = fuori(v, lambda x: x.translate({ord("×"): "*", ord("÷"): "/", ord("−"): "-", ord("·"): "*"}))
+    for prova in dict.fromkeys((v, segni, _con_la_parentesi(segni))):
+        if not prova:
+            continue
+        try:
+            return _nata(t, prova, r, c, frozenset(str(x).lower() for x in fogli))
+        except (Malscritta, Errore) as exc:
+            perche = perche or str(exc)
+    raise Errore(perche or "non e' una formula")
+
+
+def _nata(t: _Nascente, v: str, r: int, c: int, fogli: frozenset[str], volte: int = 0) -> str:
+    amb = types.SimpleNamespace(_nomi={})
+    testo = conti.in_inglese(_con_le_quadre(t.corta, _con_le_quadre(t, v, amb), amb))
+    testo = conti.da_scrivere(_coi_posti(t, testo, lambda d: f"{lettera(d)}{r}", lambda d: f"{lettera(d)}{t.prima}:{lettera(d)}{r - 1 if d == c and r > t.prima else t.fine}"))   # «=SOMMA(Prezzo)» sotto ai prezzi: quelli sopra
+    m, rif = conti.leggi(testo)
+    for dove, n in m.nomi:
+        if not dove and len(n) > 2 and volte < 20 and (d := _somiglia_a(t, n)):   # «=Prezzo*2», e la colonna e' «Prezzo (€)»
+            return _nata(t, re.sub(rf"(?<![\w.\[\"']){re.escape(n)}(?![\w.(\]\"'])", lambda _m: f"[{t.nomi[d]}]", v), r, c, fogli, volte + 1)
+        raise Errore(f"non so che cos'e' «{n}»")
+    if m.tabelle:
+        raise Errore(f"non trovo «{next(iter(m.tabelle))}»")
+    for q in rif:
+        if q.dove and q.foglio("") not in fogli:
+            raise Errore(f"guarda il foglio «{q.dove[:-1]}», che in questo file non c'e'")
+        if not q.dove and min(q.c1, q.c2) <= c <= max(q.c1, q.c2) and min(q.r1, q.r2) <= r <= max(q.r1, q.r2):   # il totale di «B2:B6» scritto in B6: girerebbe in tondo
+            if q.tipo != "zona" or not (q.r1 < r == q.r2 or q.r1 == r == q.r2 and q.c1 < c == q.c2):
+                raise Errore(f"guarda la sua stessa casella ({lettera(c)}{r})")
+            c2, r2 = (q.c2, r - 1) if q.r1 < r else (c - 1, r)
+            testo = re.sub(rf"(?<![\w$!])(\$?{lettera(q.c1)}\$?{q.r1}:)\$?{lettera(q.c2)}\$?{q.r2}(?!\d)", lambda x: f"{x[1]}{lettera(c2)}{r2}", testo)
+    return testo
 
 
 # ------------------------------------------------------------------ le convalide: «in questa colonna ci va solo Si' o No»
