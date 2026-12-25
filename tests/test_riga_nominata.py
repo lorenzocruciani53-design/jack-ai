@@ -254,6 +254,65 @@ nuovo()
 r, v = jack("Marco Grassi, quello delle cinque.", [{"quale": "Marco Grassi"}], [{"quale": "riga 7"}], [{"quale": "riga 9"}], [{"quale": "Marco Grassi"}], [{"quale": "venerdì 8 gennaio"}], prima=(("user", MARCO), ("assistant", r["reply"])))
 ver(mancano() == [7] and "Marco Grassi" in r["reply"] and "Quale intendi" not in r["reply"], "e alla risposta se ne va solo quella", (r["reply"], mancano()))
 
+# ---- codici, numeri e ore detti in altri modi
+ordini = DOC / "ordini.xlsx"
+CODICI = [["Ordine", "Cliente", "Totale"], ["A-101", "Verdolini", 120], ["A-102", "Bassi", 80], ["B-7", "Neri", 45]]
+FATTURE = [["Numero", "Cliente", "Importo"], ["44/2026", "Verdolini", 100], ["45/2026", "Bassi", 200], ["7/2026", "Neri", 50]]
+NUMERI = [["Numero", "Cliente", "Importo"], [44, "Verdolini", 100], [45, "Bassi", 200], [7, "Neri", 50]]
+for righe, testo, giusta, sbagliata in ((CODICI, "Togli l'ordine A-102 da ordini.xlsx nei Documenti", "A-102", 2), (CODICI, "Togli l'ordine a102 da ordini.xlsx nei Documenti", "riga 3", 4), (FATTURE, "Togli la fattura 45/2026 da ordini.xlsx nei Documenti", "45/2026", 2),
+                                        (NUMERI, "Togli la fattura quarantacinque da ordini.xlsx nei Documenti", "45", 4)):
+    nuovo(righe, ordini, "Foglio1")
+    r = usa(stato(testo), file="Documenti/ordini.xlsx", che="togli", quale=giusta)
+    ver(mancano(righe, ordini) == [3] and not domande, f"«{testo[:44]}»: se ne va lui, senza chiedere il permesso", (r, domande))
+    nuovo(righe, ordini, "Foglio1")
+    r = usa(stato(testo), file="Documenti/ordini.xlsx", che="togli", quale=f"riga {sbagliata}")
+    ver(r.startswith("NON FATTO") and "E' la riga 3" in r and not mancano(righe, ordini), "un'altra riga no, e si dice qual e'", r)
+nuovo(NUMERI, ordini, "Foglio1")
+r = usa(stato("Togli la fattura 7 da ordini.xlsx nei Documenti"), file="Documenti/ordini.xlsx", che="togli", quale="Neri")
+ver(mancano(NUMERI, ordini) == [4] and not domande, "la fattura 7 e' quella col numero 7", (r, domande))
+for testo in ("Remove the one at 5pm from prenotazioni tennis.xlsx on the desktop", "Togli quello delle cinque in punto da prenotazioni tennis.xlsx, sul desktop", "Togli la prenotazione delle 17,00 da prenotazioni tennis.xlsx, sul desktop"):
+    nuovo()
+    r = usa(stato(testo), **FOGLIO, quale="riga 7")
+    ver(mancano() == [7] and not domande, f"«{testo[:44]}»: la riga delle 17:00", (r, domande))
+    nuovo()
+    r = usa(stato(testo), **FOGLIO, quale="riga 2")
+    ver("E' la riga 7" in r and not mancano(), "e non un'altra", r)
+
+for quale in ({"Giocatore": "Marco Grassi", "Giorno": "sabato 9 gennaio"}, "Marco Grassi riga 7", "sabato 9 gennaio | 17:00 | 2 | Marco Grassi"):
+    nuovo()
+    r = usa(stato("Togli Marco Grassi di sabato da prenotazioni tennis.xlsx, sul desktop"), **FOGLIO, quale=quale)
+    ver(mancano() == [7] and not domande, f"la riga detta cosi': {str(quale)[:50]}", (r, domande))
+
+# ---- due mesi, due fogli
+FEBBRAIO = [TENNIS[0], ["lunedì 8 febbraio", "19:00", 1, "Marco Grassi", "333 5550406"], ["sabato 13 febbraio", "17:00", 2, "Sara Longo", "333 5550407"]]
+
+
+def due_mesi():
+    nuovo()
+    w = openpyxl.load_workbook(campo)
+    f = w.create_sheet("Febbraio")
+    for r in FEBBRAIO:
+        f.append(r)
+    w.save(campo)
+
+
+def febbraio():
+    return [[c.value for c in r] for r in openpyxl.load_workbook(campo)["Febbraio"].iter_rows()]
+
+
+due_mesi()
+s = stato("Togli Marco Grassi di sabato alle cinque da prenotazioni tennis.xlsx, sul desktop")
+r = usa(s, **FOGLIO, foglio="Gennaio", quale="riga 7")
+ver(mancano() == [7], "dal foglio di gennaio se ne va la sua", r)
+r = usa(s, **FOGLIO, foglio="Febbraio", quale="Marco Grassi")
+ver(r.startswith("NON FATTO") and "gia' fatto" in r and febbraio() == FEBBRAIO, "e da quello di febbraio, che non ha nominato, nessuna", r)
+due_mesi()
+s = stato("Togli Marco Grassi da prenotazioni tennis.xlsx, sul desktop: quello di lunedì 11 gennaio e quello di lunedì 8 febbraio")
+r = usa(s, **FOGLIO, foglio="Gennaio", quale="riga 10")
+ver(mancano() == [10], "due mesi detti: prima gennaio", r)
+r = usa(s, **FOGLIO, foglio="Febbraio", quale="Marco Grassi")
+ver(len(febbraio()) == 2 and febbraio()[1] == FEBBRAIO[2], "poi febbraio", r)
+
 # ---- «togli il telefono di Rossi»: si svuota una casella, e la riga resta
 RUBRICA = [["Nome", "Telefono", "Email", "Note", "Quota"], ["Paolo Neri", "333 5550401", "paolo@esempio.it", None, 30], ["Marco Grassi", "333 5550406", "marco@esempio.it", "chiama la sera", 30], ["Bice Mori", "333 5550409", "bice@esempio.it", None, 25]]
 rubrica = DOC / "rubrica.xlsx"
@@ -286,10 +345,14 @@ ver(mancano(OGGETTI, rubrica) == [2], "se «il telefono di Marco» e' la voce de
 grande = [["Giorno", "Ora", "Campo", "Giocatore", "Telefono"]] + [[datetime.date(2026, 1, 1) + datetime.timedelta(i % 700), f"{8 + i % 12}:00", i % 4 + 1, f"{('Marco', 'Paolo', 'Giulia', 'Elena', 'Ivan')[i % 5]} Verdolini{i // 5}", f"333 {i:07d}"] for i in range(20000)]
 nuovo(grande, DOC / "grande.xlsx", "Anno", {"A": "DD/MM/YYYY"})
 s = stato("Togli Giulia Verdolini1500 da grande.xlsx nei Documenti")
-via = time.time()
+via = time.process_time()   # non l'orologio: insieme girano altre prove
 r = usa(s, file="Documenti/grande.xlsx", che="togli", quale="Giulia Verdolini1500")
-quanto = time.time() - via
+quanto = time.process_time() - via
 ver("Tolta 1 riga" in r and quanto < 15, f"20.000 righe: {quanto:.1f} secondi", (r[:300], quanto))
+via = time.process_time()
+r = usa(stato("Giulia Verdolini1501 gioca sul campo 3, segnalo in grande.xlsx nei Documenti"), file="Documenti/grande.xlsx", che="scrivi", quale="Giocatore: Giulia Verdolini1501 | Ora: 15:00 | Telefono: 333 0007507", colonna="Campo", valore=3)
+quanto = time.process_time() - via
+ver("333 0007507" in r and not r.startswith("NON") and quanto < 10, f"e la riga copiata dall'elenco si trova in {quanto:.1f} secondi", (r[:300], quanto))
 for storto in ({}, {"quale": None}, {"quale": 7}, {"quale": ["riga 7", None]}, {"quale": {"a": 1}}, {"righe": "x"}):
     nuovo()
     r = usa(stato(MARCO), **FOGLIO, **storto)

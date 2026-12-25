@@ -59,14 +59,16 @@ _DATA_CORTA = re.compile(rf"(?<!\w)(\d{{1,2}})[ -]({'|'.join(_CORTI)})\b\.?(?:[ 
 _GIORNO_SOLO = re.compile(rf"\b(?:il|del|al|dell'|l'|giorno|the|on the|{'|'.join(_GIORNI)})\s{{0,3}}(\d{{1,2}})(?:°|º|st|nd|rd|th)?(?![\w/%€$]|[.,:]\d|\s{{1,3}}(?:euro|persone|volte|righe|ore))")
 _RIGHE_N = re.compile(r"\b(?:rig(?:a|he)|rows?|lines?)\s{1,3}(?:n\.?\s?|numero\s|dalla\s|da\s)?(\d{1,6})((?:\s{0,3}(?:,|e|ed|and)\s{0,3}(?:la\s|the\s)?\d{1,6}){0,20})(?:\s{1,3}(?:alla|fino alla|a|to|-)\s{1,3}(\d{1,6}))?")
 _NUMERO = re.compile(r"(?<![\w/:.,-])(\d{1,9}(?:[.,]\d{1,2})?)(?![\w/:]|[.,]\d)")
-_QUI_CONTA = re.compile(r"\b(?:numero|n\.?|nr\.?|num\.?|codice|cod\.?|no\.?|number|#)\s{0,2}$")
+_QUI_CONTA = re.compile(r"\b(?:numero|n\.?|nr\.?|num\.?|codice|cod\.?|no\.?|number|#|fattura|ordine|protocollo|tessera|pratica|ricevuta|preventivo|bolla|lotto|scontrino|stanza|camera|tavolo|campo|posto|interno|articolo|art\.?|invoice|order|room|card)\s{0,2}$")
+_CODICE = re.compile(r"(?<![\w/.,-])(?=[a-z/-]{0,15}\d)(?=[\d/-]{0,15}[a-z/-])[a-z0-9]{1,15}(?:[/-][a-z0-9]{1,15}){0,4}(?![\w/]|[.,-]\d)")   # «A-101», «45/2026», «AB123CD»
 _PAROLA = re.compile(r"[^\W\d_]{2,}")
 _GENERICHE = frozenset("""righe foglio fogli file excel tabella prenotazione prenotazioni appuntamento appuntamenti voce voci nomi colonna colonne casella caselle cella celle desktop documenti documento cartella download scrivania xlsx xls xlsm
                        persona persone viene vengono venire giocare gioca giorno giorni ore mattina mattino pomeriggio sera notte febbre malato malata dice detto chiamato chiamata telefonato disdice annulla annullare
                        lavoro lezione visita quota rata fattura fatture ordine ordini soci riguarda sheet spreadsheet row rows list table entry entries booking bookings please jack grazie ciao favore puoi potresti voglio vorrei
                        devo deve scusa ecco allora quindi quello quella quelli quelle questo questa subito cosi altro altra altri altre primo prima secondo seconda terzo terza ultimo ultima
                        una sei due tre quattro cinque sette otto nove dieci undici dodici venti trenta cento mille mezza mezzo quarto stasera tutto tutta tutti tutte entrambi entrambe ogni settimana mese anno
-                       one two three four five six seven eight nine ten eleven twelve all everyone tomorrow today sheet domattina dopodomani resto lascia lasciare uguale com""".split())
+                       one two three four five six seven eight nine ten eleven twelve all everyone tomorrow today sheet domattina dopodomani resto lascia lasciare uguale com
+                       mezzogiorno mezzanotte noon midnight half past quarter meno prossimo prossima prossimi scorso scorsa entrante next coming""".split())
 _AFFERMA = re.compile(r"^\W*(?:s[iì]+|ok(?:ay)?|va bene|certo|esatto|giusto|vai|procedi|perfetto|d'accordo|entramb[ie]|tutt[ie] e (?:due|tre)|yes|yep|sure|both|ja|oui|sim|claro)\b", _I)
 
 
@@ -100,6 +102,23 @@ def _solo_caselle(q: Chiesto, via: list[Riga]) -> list[str]:
     return fuori
 
 
+def _in_cifre(r: str) -> str:
+    """Le ore e i numeri detti a parole, in cifre: «le sei meno un quarto» → «5:45», «half past five» → «5:30», «the one at 5pm» non e' il giorno 1."""
+    r = re.sub(r"\b(the|this|that|which)\s{1,3}ones?\b", r"\1", r)
+    r = " ".join(conti_detti.cifre(re.sub(r"\b[a-z]{3,6}\b", lambda m: _INGLESI.get(m[0], m[0]), r)).split())
+    r = re.sub(r"\b(?:mezzanotte|midnight)\b", "alle 24", re.sub(r"\b(?:mezzogiorno|noon)\b", "alle 12", r))
+    r = re.sub(r"\b(half|(?:a )?quarter) (past|to) (\d{1,2})\b", lambda m: f"{m[3]}:{30 if m[1] == 'half' else 15}" if m[2] == "past" else f"{(int(m[3]) - 1) % 24}:45", r)
+    r = re.sub(r"\b(sei|\d{1,2}) meno (un quarto|[1-5]?\d)\b", lambda m: f"{(int(m[1].replace('sei', '6')) - 1) % 24}:{60 - (15 if m[2] == 'un quarto' else int(m[2]) or 60):02d}", r)
+    r = re.sub(r"\b((?:alle|delle|dalle|ore|per le|verso le) (?:[01]?\d|2[0-3])) e (2[5-9]|[3-5]\d)\b(?! ?(?:euro|€))", r"\1:\2", r)
+    r = re.sub(r"\b((?:alle|delle|dalle|ore|per le|verso le) (?:[01]?\d|2[0-3])),([0-5]\d)\b(?! ?(?:euro|€|%))", r"\1:\2", r)
+    return re.sub(rf"\bprimo (?=(?:di )?(?:{_NOMI_MESI})\b)", "1 ", r)
+
+
+def _codici(t: str) -> dict[str, str]:
+    """{«a101»: «a-101»}"""
+    return {re.sub(r"[/-]", "", m[0]): m[0] for m in _CODICE.finditer(t)}
+
+
 def _numero(x: str) -> float | None:
     try:
         return round(float(x.replace(",", ".")), 2)
@@ -129,7 +148,7 @@ class Chiesto:
             self.no = Chiesto(m[1] or m[2] or "", titoli, oggi, False)
             t = t[:m.start()] + " " + t[m.end():]
         self.testo = " ".join(t.split())
-        cc = "\n".join(" ".join(conti_detti.cifre(re.sub(r"[a-z]{3,6}", lambda m: _INGLESI.get(m[0], m[0]), r)).split()) for r in t.splitlines())
+        cc = "\n".join(map(_in_cifre, t.splitlines()))
         self.righe, self.ore, self.date, self.soli, self.giorni, self.mesi, self.numeri = set(), [], set(), set(), set(), set(), set()
         self.limiti = False
         colonne = {p for x in titoli for p in _PAROLA.findall(liscio(str(x)))}
@@ -139,6 +158,7 @@ class Chiesto:
                 self.date.add((g.day, g.month))
         for cerca, metti in ((_RIGHE_N, self._riga), (_ORA_DETTA, self._ora), (_ORA_SCRITTA, self._ora_scritta), (_DATA_SCRITTA, self._data), (_DATA_A_PAROLE, self._data_a_parole), (_GIORNO_SOLO, self._giorno)):
             cc = cerca.sub(metti, cc)
+        self.codici = _codici(cc)
         for m in re.finditer(r"[^\W\d_]{4,}", cc):
             if (g := _GIORNI.get(m[0])) is not None or m[0] in _MESI:
                 if _LIMITE.search(cc[max(0, m.start() - 30):m.start()]):
@@ -152,7 +172,8 @@ class Chiesto:
             if (n := _numero(m[1])) is not None and (n >= 10 or _QUI_CONTA.search(davanti) or (p := _PAROLA.findall(davanti)) and p[-1] in colonne):
                 self.numeri.add(n)
         negate = {m[1] for m in _NEGATE.finditer(t)}
-        self.nomi = {p for p in _PAROLA.findall(t) if len(p) >= 3 and p not in quale_dei_due._COMUNI and p not in _GENERICHE and p not in _GIORNI and p not in _MESI and p not in colonne and p not in negate and not _TOGLI.fullmatch(p)}
+        self.nomi = {p for p in _PAROLA.findall(t) if len(p) >= 3 and p not in quale_dei_due._COMUNI and p not in _GENERICHE and p not in _GIORNI and p not in _MESI and p not in colonne and p not in negate and not _TOGLI.fullmatch(p)
+                     and not any(p in c for c in self.codici.values()) and not conti_detti.cifre(p).strip().isdigit()}
         frasi = [f for f in re.split(r"[;!?\n]|\.(?!\d)", t) if _TOGLI.search(f)] or [t]
         self.tante = any(_TANTE.search(f) for f in frasi)
         self.a_occhio = self.limiti or any(_A_OCCHIO.search(f) for f in frasi)
@@ -209,7 +230,7 @@ class Chiesto:
         return m[0][:m.start(1) - m.start()]   # «sabato 9»: sabato resta
 
     def __bool__(self) -> bool:
-        return bool(self.nomi or self.giorni or self.date or self.soli or self.mesi or self.ore or self.numeri)
+        return bool(self.nomi or self.giorni or self.date or self.soli or self.mesi or self.ore or self.numeri or self.codici)
 
 
 def celle(riga: str) -> list[tuple[str, str]]:
@@ -227,10 +248,11 @@ class Riga:
     def __init__(self, n: int, testo: str, dove: str = ""):
         self.n, self.testo, self.dove = n, " ".join(str(testo or "").split()), dove
         self.celle = celle(self.testo)
-        self.date, self.giorni, self.ore, self.numeri, self.parole = set(), set(), set(), set(), set()
+        self.date, self.giorni, self.ore, self.numeri, self.parole, self.codici = set(), set(), set(), set(), set(), set()
         for nome, v in self.celle:
             t = liscio(v)
             self.parole |= set(_PAROLA.findall(t))
+            self.codici |= set(_codici(t))
             self.giorni |= {_GIORNI[p] for p in _PAROLA.findall(t) if p in _GIORNI}
             date = [(int(m[3]), int(m[2]), int(m[1])) if len(m[1]) == 4 and m[3] else (int(m[1]), int(m[2]), int(m[3] or 0)) for m in _DATA_SCRITTA.finditer(t) if len(m[1]) != 3]
             date += [(int(m[1] or m[5]), _MESI[m[2] or m[4]], int(m[3] or 0)) for m in _DATA_A_PAROLE.finditer(t)] + [(int(m[1]), _CORTI[m[2]], int(m[3] or 0)) for m in _DATA_CORTA.finditer(t)]
@@ -253,7 +275,7 @@ class Riga:
         """Quali delle cose dette dall'utente ci sono in questa riga."""
         fuori = {("nome", p) for p in q.nomi if p in self.parole} | {("circa", p) for p in q.nomi if p not in self.parole and len(p) >= 5 and any(_quasi(w, p) for w in self.parole)}
         fuori |= {("giorno", g) for g in q.giorni & self.giorni} | {("data", d) for d in q.date & self.date} | {("sola", n) for n in q.soli if any(g == n for g, _m in self.date)}
-        fuori |= {("mese", me) for me in q.mesi if any(m == me for _g, m in self.date)} | {("numero", n) for n in q.numeri & self.numeri}
+        fuori |= {("mese", me) for me in q.mesi if any(m == me for _g, m in self.date)} | {("numero", n) for n in q.numeri & self.numeri} | {("codice", x) for x in q.codici if x in self.codici}
         for i, (ore, minuti) in enumerate(q.ore):
             if any(h % 24 in {o % 24 for o in ore} and (minuti is None or m == minuti) for h, m in self.ore):
                 fuori.add(("ora", i))
@@ -368,11 +390,12 @@ async def _altre(a: dict, chiedi, r: Riga, dice: frozenset, q: Chiesto) -> list[
         if len(trovate) >= 8 and (giorno := next((n for n, g in _GIORNI.items() if g in q.giorni), "")):   # il PC ne racconta otto: si stringe col giorno
             trovate += await cerca(f"{giuste} {giorno}")
         return trovate
-    if any(che in ("giorno", "data", "sola", "mese", "ora", "in punto", "numero") for che, _x in dice):
+    if any(che in ("giorno", "data", "sola", "mese", "ora", "in punto", "numero", "codice") for che, _x in dice):
         cella = next((v for n, v in r.celle if Riga(0, f"{n}: {v}").dice(q)), "")
         return await cerca(cella[:200]) if cella else []
     numeri = [str(int(n)) if n == int(n) else f"{n:.2f}".replace(".", ",") for n in sorted(q.numeri)]
-    for p in (sorted(q.nomi, key=len, reverse=True) + numeri + [f"{h:02d}:{m or 0:02d}" for ore, m in q.ore for h in sorted(ore, reverse=True)])[:4]:
+    codici = [p for x, scritto in q.codici.items() for p in dict.fromkeys((scritto, re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", "-", x)))]   # «a102» nel foglio e' «A-102»
+    for p in (codici + sorted(q.nomi, key=len, reverse=True) + numeri + [f"{h:02d}:{m or 0:02d}" for ore, m in q.ore for h in sorted(ore, reverse=True)])[:4]:
         if trovate := await cerca(p):
             return trovate
     return []
@@ -394,8 +417,9 @@ async def prima(stato: dict, a: dict, chiedi) -> tuple[str, bool]:
                 (f", poi lo stesso con {' e '.join(f'«{c}»' for c in vuote[1:])}" if vuote[1:] else "")), False
     if risposta and u:
         q.tante, q.a_occhio = u.tante or q.tante and not (u.nomi or u.ore or u.giorni or u.date), u.a_occhio or q.a_occhio
-    tolte = [t for t in stato.get("righe_tolte") or [] if t.dove == dove]
-    numeri = [t.n for t in tolte]
+    file, _f, foglio = dove.partition(", foglio «")
+    tolte = [t for t in stato.get("righe_tolte") or [] if t.dove == dove or t.dove.partition(", foglio «")[0] == file and liscio(foglio.rstrip("»")).strip() not in liscio(tutto)]   # tolto da «Gennaio», e adesso da «Febbraio», che nessuno ha nominato
+    numeri = [t.n for t in tolte if t.dove == dove]
     if q.righe and not q.nomi:   # «la riga 12», «le righe 12 e 14»
         if {_originale(r.n, numeri) for r in via} <= q.righe or any(q.righe & r.numeri for r in via):
             return "", False

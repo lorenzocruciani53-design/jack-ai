@@ -223,6 +223,8 @@ for detta, vuole in (("Segna un altro caffè in cassa.xlsx", True), ("Aggiungi d
                     ("Me l'hanno consegnato in tre volte. Compila la colonna Arrivati", False), ("Sul desktop c'è un'altra cartella. Aggiungi a cassa.xlsx il pane, 3,50", False), ("Segna due volte il pane in cassa.xlsx", True)):
     ver(P.di_nuovo(detta) is vuole, f"«{detta}»: {'la vuole due volte' if vuole else 'una volta'}")
 ver(P.per_il_pc({"file": "Desktop/cassa.xlsx", "che": "aggiungi", "righe": [{"Che cosa": "Caffè"}], "anche_doppie": "true"}).get("anche_doppie") is True, "e quel permesso arriva al PC")
+for quale, giusto in (({"Giocatore": "Marco Grassi", "Ora": "17:00", "Note": ""}, "Giocatore: Marco Grassi | Ora: 17:00"), ({"riga": 7}, "riga 7"), ([{"Codice": "A101"}, "Rossi"], ["Codice: A101", "Rossi"]), ("Rossi", "Rossi"), (7, 7)):
+    ver(P.per_il_pc({"file": "x.xlsx", "che": "togli", "quale": quale})["quale"] == giusto, f"«quale» scritto {str(quale)[:40]}: arriva come parole", P.per_il_pc({"file": "x.xlsx", "che": "togli", "quale": quale}))
 
 # «Dove c'e' gia' scritto qualcosa non toccare»: l'AI ha rifatto la chiamata senza «solo_vuote», e un'allergia alle noci e' diventata «nessuna» (25/12/2026)
 MODULI = ("Nei Documenti, cartella Gita, ci sono l'elenco dei bambini (elenco gita.xlsx) e i moduli. Dovresti riportare nell'elenco, per ogni bambino, il telefono del genitore e le allergie che trovi nel suo modulo. "

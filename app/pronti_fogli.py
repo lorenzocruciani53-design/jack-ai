@@ -231,6 +231,13 @@ def _vero(v) -> bool:
     return v is True or str(v).strip().lower() in _SI
 
 
+def _a_parole(quale):
+    """{"Giocatore": "Marco Grassi", "Ora": "17:00"} → «Giocatore: Marco Grassi | Ora: 17:00»; {"riga": 7} → «riga 7»."""
+    if isinstance(quale, dict):
+        return " | ".join(f"riga {v}" if str(n).strip().lower() in ("riga", "row", "numero di riga") else f"{n}: {v}" for n, v in quale.items() if str(v if v is not None else "").strip())
+    return [_a_parole(q) for q in quale] if isinstance(quale, list) else quale
+
+
 def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     """Gli argomenti di pc_foglio come li vuole l'azione «foglio» del PC."""
     a = {k: v for k, v in argomenti.items() if k in DATI and v not in (None, [], {})}
@@ -242,6 +249,9 @@ def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
                 pass
     if isinstance(a.get("righe"), dict):
         a["righe"] = [a["righe"]]
+    for k in ("quale", "tranne"):
+        if k in a:
+            a[k] = _a_parole(a[k])
     for k in ("tutte", "al_contrario", "solo_vuote", "svuota", "anche_doppie"):
         if k in a:
             a[k] = _vero(a[k])
