@@ -82,6 +82,8 @@ def _fatto_ma_interrotto(stato: dict) -> str:
     pezzi = [elenco(fatte)] if fatte else []
     if dubbie:
         pezzi.append("Da controllare:" + (" " if len(dubbie) == 1 or stato.get("vocale") else "\n") + elenco(dubbie))
+    if fatte and not dubbie and all(t.startswith(("Scritto in ", "Preventivo ", "Fattura in bozza ")) for t in fatte):   # una riga del Team: e' gia' tutto detto
+        return (" " if stato.get("vocale") else "\n\n").join([*pezzi, "Se serviva altro, dimmelo."])
     pezzi.append("Poi non sono riuscito a finire la risposta. " + (
         "Prima di chiedermelo di nuovo controlla, così non parte due volte." if dubbie else
         "Se mancava altro, chiedimelo tra poco: quello che è già fatto non va rifatto."))

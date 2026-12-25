@@ -38,8 +38,8 @@ r = J.esegui("team_schede", {"azione": "aggiungi", "modulo": "magazzino", "sched
                              "valori": {"descrizione": "Filtro olio Fiat", "valore": 3.2, "fornitore": "Bosch", "quantita": 12}}, "capo")
 ver(r.startswith("Aggiunta"), "aggiunge un articolo", r)
 r = J.esegui("team_schede", {"azione": "cerca", "modulo": "magazzino.articoli", "testo": "filtro"}, "luca")
-ver('"Filtro olio Fiat"' in r and "3.2" not in r and "Bosch" not in r, "il dipendente lo trova, senza il prezzo d'acquisto", r)
-ver("3.2" in J.esegui("team_schede", {"azione": "cerca", "modulo": "magazzino", "testo": "filtro"}, "capo"), "il titolare vede il prezzo d'acquisto")
+ver("Filtro olio Fiat" in r and "3,2" not in r and "Bosch" not in r, "il dipendente lo trova, senza il prezzo d'acquisto", r)
+ver("3,2 €" in J.esegui("team_schede", {"azione": "cerca", "modulo": "magazzino", "testo": "filtro"}, "capo"), "il titolare vede il prezzo d'acquisto")
 ver("non" in J.esegui("team_schede", {"azione": "cerca", "modulo": "inventato"}, "capo").lower(), "modulo inventato: un messaggio, non un errore")
 
 # --- documenti
@@ -79,8 +79,8 @@ for filtro in ({"stato": "non pagata"}, {"testo": "sospeso"}, {"stato": "pagata"
     r = doc(azione="elenco", **filtro)
     ver("attenzione" in r and r["totale"] and r["riassunto_di_tutti"]["scadute"] == 1220, f"filtro che non trova: lo dice e li mostra {filtro}", r)
 ver("attenzione" not in doc(azione="elenco", stato="scaduta") and doc(azione="elenco", stato="scaduta")["totale"] == 1, "il filtro giusto resta un filtro")
-r = json.loads(J.esegui("team_schede", {"azione": "cerca", "modulo": "clienti", "testo": "zzz"}, "capo"))
-ver("attenzione" in r and r["nella_scheda"] >= 2, "schede: la ricerca vuota dice che le righe ci sono", r)
+r = J.esegui("team_schede", {"azione": "cerca", "modulo": "clienti", "testo": "zzz"}, "capo")
+ver("attenzione" in r and "Officina Bianchi" in r and "Bianchi Mario" in r, "schede: la ricerca vuota dice che le righe ci sono", r)
 
 # --- le domande sull'azienda restano nel Team, e i nomi dei clienti non vanno sul web
 for d in ("Come siamo messi coi soldi? Chi dovrei sollecitare per primo?", "Chi mi deve pagare?", "Come vanno le nostre fatture?", "Chi non ha ancora pagato?"):

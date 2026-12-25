@@ -13,19 +13,22 @@ import re
 import unicodedata
 from datetime import date
 
-from . import team, team_catalogo, team_chat, team_fatture, team_schede
+from . import team, team_accanto, team_catalogo, team_chat, team_fatture, team_schede
 
 STRUMENTI = [
     {"type": "function", "function": {
         "name": "team_schede",
         "description": ("Le schede dei moduli del Team (clienti, impianti, manutenzioni, magazzino...). cerca: trova righe "
                         "(testo libero); leggi: una riga per id; aggiungi: nuova riga con i valori; modifica: cambia "
-                        "solo i valori dati. I nomi di modulo, scheda e campi sono quelli elencati nelle istruzioni."),
+                        "solo i valori dati (id della riga, o il suo nome); cambia_prezzi: aumenta o abbassa di una percentuale "
+                        "i prezzi del listino che contengono il testo. I nomi di modulo, scheda e campi sono quelli elencati "
+                        "nelle istruzioni. Per clienti, veicoli, cantieri e persone si scrive il nome."),
         "parameters": {"type": "object", "properties": {
-            "azione": {"type": "string", "enum": ["cerca", "leggi", "aggiungi", "modifica"]},
+            "azione": {"type": "string", "enum": ["cerca", "leggi", "aggiungi", "modifica", "cambia_prezzi"]},
             "modulo": {"type": "string"}, "scheda": {"type": "string"},
-            "testo": {"type": "string", "description": "per cerca"},
-            "id": {"type": "string", "description": "per leggi e modifica"},
+            "testo": {"type": "string", "description": "per cerca e cambia_prezzi"},
+            "percento": {"type": "number", "description": "per cambia_prezzi: 5 aumenta del 5%, -5 abbassa"},
+            "id": {"type": "string", "description": "per leggi e modifica: l'id della riga, o il suo nome"},
             "valori": {"type": "object", "description": "id del campo → valore (date AAAA-MM-GG, euro come numero)"}},
             "required": ["azione", "modulo"]}}},
     {"type": "function", "function": {
@@ -61,6 +64,8 @@ STRUMENTI = [
             "required": ["dove", "testo"]}}},
 ]
 NOMI = {t["function"]["name"] for t in STRUMENTI}
+IN_PAROLE = "Scritto in "   # la riga che diventa la ricevuta: se l'AI si ferma dopo aver scritto, l'utente legge questa
+HA_SCRITTO = re.compile(r"(?:Aggiunta|Modificata|Scritto)\.|(?:Preventivo|Fattura in bozza) \S+ creat")
 
 # --- i conti dell'azienda non si cercano sul web (24/12/2026) ---------------------------------------------------
 # «Come siamo messi coi soldi?» partiva con una ricerca su internet, e «che prezzo faccio a Olmi?» ci mandava il nome del cliente.
@@ -105,6 +110,13 @@ def non_sul_web(ricerca, azienda) -> bool:
     return bool(conti or nomi and (not ricerca or nomi & _parole(ricerca)))
 
 
+def _campo(c: dict) -> str:
+    """Il campo nelle istruzioni, con le scelte possibili: senza, l'AI ne inventava una e la riga veniva rifiutata."""
+    if c["tipo"] == "scelta":
+        return f"{c['id']}({'|'.join(c['opzioni'])})"
+    return c["id"] + (f"({c['tipo'].replace('rif', 'nome').replace('testo_lungo', 'testo')})" if c["tipo"] != "testo" else "")
+
+
 def per_jack(username: str) -> str:
     """Le istruzioni sul Team (team.per_jack) piu' l'elenco di schede e campi che la persona puo' usare."""
     testo = team.per_jack(username)
@@ -118,7 +130,7 @@ def per_jack(username: str) -> str:
         liv = team.livello(t, username, m)
         for sid in team_catalogo.MODULI[m].get("schede", {}):
             campi = team_schede.campi_visibili(m, sid, liv)
-            schede.append(f"{m}.{sid}: " + ", ".join(f"{c['id']}" + (f"({c['tipo']})" if c["tipo"] not in ("testo",) else "") for c in campi))
+            schede.append(f"{m}.{sid}: " + ", ".join(_campo(c) for c in campi))
     if schede:
         testo += ("Schede del Team (strumento team_schede; modulo.scheda: campi):\n" + "\n".join(schede[:40]) + "\n")
     testo += ("Per preventivi e fatture usa team_documenti; per le scadenze team_scadenze; per scrivere ai colleghi "
@@ -139,14 +151,166 @@ def _cliente(t: dict, username: str, nome: str) -> str:
     nome = (nome or "").strip().lower()
     if not nome:
         raise ValueError("Per chi è? Dimmi il cliente.")
-    scelte = team_schede.scelte_rif(username, "clienti.clienti")
-    esatti = [c for c in scelte if c["nome"].lower() == nome]
-    simili = esatti or [c for c in scelte if nome in c["nome"].lower() or all(p in c["nome"].lower() for p in nome.split())]
+    return _collegata(username, "clienti.clienti", nome)
+
+
+def _simili(voci: list[dict], nome: str) -> list[dict]:
+    """Le voci (id, nome) che l'utente puo' aver inteso: uguale, contenuto, tutte le parole, o le stesse parole al plurale."""
+    n = team_accanto.piatto(nome).strip()
+    prove = (lambda x: x == n, lambda x: n in x, lambda x: all(p in x for p in n.split()),
+             lambda x: (r := team_accanto.radici(n)) and r <= team_accanto.radici(x), lambda x: (r := team_accanto.radici(x)) and r <= team_accanto.radici(n))
+    return next((s for p in prove if (s := [v for v in voci if p(team_accanto.piatto(v["nome"]))])), []) if n else []
+
+
+def _collegata(username: str, dove: str, valore: str) -> str:
+    """L'id della riga collegata, da un id o da un nome. Un nome salvato al posto dell'id era un collegamento rotto (25/12/2026)."""
+    scelte = team_schede.scelte_rif(username, dove)
+    if any(c["id"] == valore for c in scelte):
+        return valore
+    modulo, scheda = dove.split(".")
+    simili = _simili(scelte, valore)
+    if not simili and modulo != "clienti":   # «la Golf»: il nome della riga e' la targa, il modello sta in un altro campo
+        righe = team_accanto.leggi(username, modulo, scheda)
+        trovate = {r["id"] for r in team_accanto.somiglianti(modulo, scheda, righe["righe"], righe["etichette"], team_accanto.radici(valore))}
+        simili = [c for c in scelte if c["id"] in trovate]
     if len(simili) == 1:
         return simili[0]["id"]
+    cosa = team_schede.definizione(modulo, scheda)["nome"]
     if not simili:
-        raise ValueError(f"Nessun cliente «{nome}» nella scheda Clienti: aggiungilo prima (team_schede, clienti.clienti).")
-    raise ValueError("Più clienti possibili: " + ", ".join(c["nome"] for c in simili[:8]) + ". Quale?")
+        raise ValueError((f"Nessun cliente «{valore}» nella scheda Clienti: aggiungilo prima (team_schede, clienti.clienti)." if modulo == "clienti" else
+                          f"Nessuna riga «{valore}» in {cosa} ({dove}): aggiungila prima, o usa un nome che c'è: " + ", ".join(c["nome"] for c in scelte[:12]) + "."))
+    raise ValueError(("Più clienti possibili: " if modulo == "clienti" else f"Più righe possibili in {cosa}: ") + ", ".join(c["nome"] for c in simili[:8]) + ". Quale?")
+
+
+def _da_scrivere(username: str, modulo: str, scheda: str, valori: dict, nuova: bool) -> dict:
+    """I valori come li scrive un'AI, messi nei campi giusti: nomi al posto dei codici, campi chiamati col loro nome. Un campo che
+    non esiste ferma tutto: prima spariva in silenzio, e la risposta era «Aggiunta»."""
+    liv = team.livello(team.di(username), username, modulo)
+    campi = {c["id"]: c for c in team_schede.campi_visibili(modulo, scheda, liv)}
+    per_nome = {team_accanto.piatto(c["nome"]).replace(" ", "_"): c["id"] for c in campi.values()}
+    puliti, ignoti = {}, []
+    for k, v in (valori or {}).items():
+        c = k if k in campi else per_nome.get(team_accanto.piatto(k).replace(" ", "_"))
+        if not c:
+            if v not in (None, "", [], False):
+                ignoti.append(str(k))
+            continue
+        if nuova and v in (None, ""):
+            continue
+        if campi[c]["tipo"] == "rif" and v:
+            v = _collegata(username, campi[c]["a"], str(v))
+        elif campi[c]["tipo"] == "persona" and v:
+            t = team.di(username)
+            membri = [{"id": u, "nome": team.nome_di(u)} for u in t["membri"]]
+            trovati = [{"id": username}] if team_accanto.piatto(v) in ("io", "me", "utente") else [m for m in membri if m["id"] == v] or _simili(membri, str(v))
+            if len(trovati) != 1:
+                raise ValueError(f"«{v}» non è una persona del Team: ci sono " + ", ".join(m["nome"] for m in membri[:20]) + ".")
+            v = trovati[0]["id"]
+        elif campi[c]["tipo"] == "scelta" and v:
+            trovate = _simili([{"nome": o} for o in campi[c]["opzioni"]], str(v)) or [{"nome": o} for o in campi[c]["opzioni"] if team_accanto.piatto(o)[:5] == team_accanto.piatto(v)[:5]]
+            if len(trovate) != 1:
+                raise ValueError(f"{campi[c]['nome']}: «{v}» non c'è. Le scelte sono: " + ", ".join(campi[c]["opzioni"]) + ".")
+            v = trovate[0]["nome"]
+        puliti[c] = v
+    if ignoti:
+        raise ValueError(f"Non ho scritto niente: in {modulo}.{scheda} non c'è il campo " + ", ".join(ignoti[:5]) + ". I campi sono: " + ", ".join(_campo(c) for c in campi.values() if c["tipo"] not in ("foto", "firma")) + ".")
+    if nuova:
+        oggi = team_schede.oggi_in_italia()
+        if "data" in campi and "data" not in puliti:
+            puliti["data"] = oggi.isoformat()
+        if (modulo, scheda) == ("haccp", "registro") and "quando" not in puliti:
+            puliti["quando"] = team_schede._adesso().isoformat()[:16]
+        if campi.get("stato", {}).get("tipo") == "scelta" and "stato" not in puliti:
+            puliti["stato"] = campi["stato"]["opzioni"][0]
+    if not puliti:
+        raise ValueError("Non ho scritto niente: mancano i valori. I campi sono: " + ", ".join(_campo(c) for c in campi.values() if c["tipo"] not in ("foto", "firma")) + ".")
+    return puliti
+
+
+def _quale_riga(username: str, modulo: str, scheda: str, a: dict) -> str:
+    """L'id della riga da cambiare: quello dato, o quella che ha quel nome o quel cliente."""
+    rid = str(a.get("id") or "").strip()
+    r = team_accanto.leggi(username, modulo, scheda)
+    if any(x["id"] == rid for x in r["righe"]):
+        return rid
+    detto = " ".join(str(x) for x in (rid, a.get("testo")) if x)
+    titoli = [{"id": x["id"], "nome": team_schede.titolo_riga(modulo, scheda, x["valori"])} for x in r["righe"]]
+    trovate = _simili(titoli, detto) or [{"id": x["id"], "nome": team_schede.titolo_riga(modulo, scheda, x["valori"])}
+                                         for x in team_accanto.somiglianti(modulo, scheda, r["righe"], r["etichette"], team_accanto.radici(detto))]
+    if len(trovate) == 1:
+        return trovate[0]["id"]
+    if not trovate:
+        raise ValueError(f"Non ho cambiato niente: in {modulo}.{scheda} non trovo «{detto}». Cerca prima la riga (azione cerca) e usa il suo id.")
+    oggi, righe = team_schede.oggi_in_italia(), {x["id"]: x for x in r["righe"]}
+    raise ValueError("Non ho cambiato niente: le righe possibili sono più di una. Usa l'id di quella giusta:\n"
+                     + "\n".join(team_accanto.riga(modulo, scheda, righe[x["id"]], r["etichette"], oggi) for x in trovate[:8]))
+
+
+def _ecco(username: str, modulo: str, scheda: str, r: dict) -> str:
+    """La riga com'e' adesso, in parole: quello che Jack ripete all'utente e' quello che c'e' scritto."""
+    nomi = team_schede._etichette(team.di(username), username, modulo, scheda, [r])
+    liv = team.livello(team.di(username), username, modulo)
+    parole = team_accanto.riga(modulo, scheda, r, nomi, team_schede.oggi_in_italia(), False, liv)[2:]
+    return team_accanto.riga(modulo, scheda, r, nomi, team_schede.oggi_in_italia(), True, liv)[2:] + f"\n{IN_PAROLE}{team_schede.definizione(modulo, scheda)['nome']}: {parole}"
+
+
+def _cerca(username: str, modulo: str, scheda: str, testo: str) -> str:
+    r = team_accanto.leggi(username, modulo, scheda)
+    righe, nota, oggi, liv = r["righe"], "", team_schede.oggi_in_italia(), r["livello"]
+    if testo:
+        parole = team_accanto.piatto(testo).split()
+        trovate = [x for x in righe if all(p in team_accanto.piatto(team_accanto.testo_riga(modulo, scheda, x, r["etichette"])) for p in parole)]
+        simili = trovate or team_accanto.somiglianti(modulo, scheda, righe, r["etichette"], team_accanto.radici(testo))
+        if simili and not trovate:
+            nota = f"attenzione: niente con tutte le parole di «{testo}»; queste sono le righe più vicine.\n"
+        elif not simili and righe:
+            nota = f"attenzione: con «{testo}» non trovo niente, ma la scheda non è vuota: queste sono le righe.\n"
+        righe = simili or righe
+    righe = sorted(righe, key=lambda x: team_accanto._piu_vicina(modulo, scheda, x, oggi))
+    uscita = nota + f"{modulo}.{scheda}: {len(righe)} righe trovate, {r['totale']} in tutto. Oggi è {oggi.isoformat()}.\n"
+    uscita += "".join(f"Conto già fatto: {x}.\n" for x in team_accanto.conti(username, modulo, scheda, righe, liv, r["etichette"], oggi))
+    for i, x in enumerate(righe):
+        una = team_accanto.riga(modulo, scheda, x, r["etichette"], oggi, True, liv) + "\n"
+        if len(uscita) + len(una) > 7000 or i >= 60:
+            return uscita + f"(ce ne sono altre {len(righe) - i}: cerca con un testo più preciso)"
+        uscita += una
+    return uscita.strip()
+
+
+def _cambia_prezzi(username: str, testo: str, percento) -> str:
+    """«Aumenta del 5% tutti i prezzi dei filtri»: tutti insieme, coi conti del programma."""
+    p = team_schede._numero(percento)
+    if not p or not -90 <= p <= 300:
+        raise ValueError("Non ho cambiato niente: serve la percentuale (5 per aumentare del 5%, -5 per abbassare).")
+    r = team_schede.elenca(username, "listino", "prezzi", limite=team_schede.MAX_RIGHE, tetto=team_schede.MAX_RIGHE)["righe"]
+    if not testo:
+        raise ValueError("Non ho cambiato niente: di quali articoli? Chiedilo all'utente (per tutto il listino scrivi «tutti» in testo).")
+    if team_accanto.piatto(testo).strip() not in ("tutti", "tutto", "tutto il listino", "*"):
+        scelti = {v["id"] for v in _simili([{"id": x["id"], "nome": f"{x['valori'].get('codice') or ''} {x['valori'].get('descrizione') or ''}"} for x in r], testo)}
+        r = [x for x in r if x["id"] in scelti]
+    r = [x for x in r if x["valori"].get("vendita")]
+    if not r:
+        raise ValueError(f"Non ho cambiato niente: nel listino non trovo prezzi per «{testo}».")
+    fatti = []
+    for x in r:
+        nuovo = round(x["valori"]["vendita"] * (1 + p / 100) + 1e-9, 2)
+        team_schede.modifica(username, "listino", "prezzi", x["id"], {"vendita": nuovo})
+        fatti.append(f"{x['valori'].get('descrizione')}: da {team_accanto._num(x['valori']['vendita'])} a {team_accanto._num(nuovo)} €")
+    return f"Modificata. {len(fatti)} prezzi di vendita cambiati del {team_accanto._num(p)}%:\n" + "\n".join(fatti[:40])
+
+
+def _prezzi_mancanti(username: str, righe) -> str:
+    """Un preventivo a zero euro perche' il prezzo non l'aveva detto nessuno: si chiede, coi prezzi del listino se ci sono."""
+    senza = [str(r.get("descrizione") or "") for r in righe if isinstance(r, dict) and r.get("descrizione") and not team_schede._numero(r.get("prezzo"))]
+    if not senza or any(isinstance(r, dict) and r.get("prezzo") not in (None, "", 0) for r in righe):
+        return ""
+    try:
+        listino = [{"nome": x["valori"].get("descrizione") or "", "prezzo": x["valori"].get("vendita")} for x in team_schede.elenca(username, "listino", "prezzi", limite=2000, tetto=2000)["righe"]]
+    except ValueError:
+        listino = []
+    noti = [f"{v['nome']} {team_accanto._num(v['prezzo'])} €" for s in senza for v in _simili(listino, s)[:3] if v["prezzo"]]
+    return "Non ho creato niente: manca il prezzo di " + ", ".join(f"«{s}»" for s in senza[:5]) + ". " + (
+        "Nel listino c'è: " + ", ".join(noti) + ". Se è quello usalo." if noti else "Chiedilo all'utente.")
 
 
 def _ritardo(d: dict) -> dict:
@@ -186,19 +350,21 @@ def esegui(nome: str, a: dict, username: str) -> str:
             azione = a.get("azione") or "cerca"
             valori = a.get("valori") if isinstance(a.get("valori"), dict) else {}
             if azione == "cerca":
-                r = team_schede.elenca(username, modulo, scheda, str(a.get("testo") or ""), limite=30)
-                if not r["totale"] and a.get("testo") and (tutte := team_schede.elenca(username, modulo, scheda, "", limite=30))["totale"]:
-                    return _corto({"attenzione": f"Con «{a['testo']}» non trovo niente, ma la scheda non è vuota: queste sono le righe.",
-                                   "nella_scheda": tutte["totale"], "righe": tutte["righe"], "nomi": tutte.get("etichette", {})})
-                return _corto({"trovate": r["totale"], "righe": r["righe"], "nomi": r.get("etichette", {})})
+                return _cerca(username, modulo, scheda, str(a.get("testo") or ""))
             if azione == "leggi":
-                return _corto(team_schede.leggi_riga(username, modulo, scheda, str(a.get("id") or "")))
+                return _ecco(username, modulo, scheda, team_schede.leggi_riga(username, modulo, scheda, _quale_riga(username, modulo, scheda, a))).split("\n" + IN_PAROLE)[0]
             if azione == "aggiungi":
-                riga = team_schede.aggiungi(username, modulo, scheda, valori)
-                return "Aggiunta. " + _corto(riga, 1500)
+                riga = team_schede.aggiungi(username, modulo, scheda, _da_scrivere(username, modulo, scheda, valori, True))
+                return "Aggiunta. " + _ecco(username, modulo, scheda, riga)
             if azione == "modifica":
-                riga = team_schede.modifica(username, modulo, scheda, str(a.get("id") or ""), valori)
-                return "Modificata. " + _corto(riga, 1500)
+                rid, nuovi = _quale_riga(username, modulo, scheda, a), _da_scrivere(username, modulo, scheda, valori, False)
+                if "ultima" in nuovi and any(s["scheda"] == scheda and s.get("ripeti_mesi") for s in team_catalogo.MODULI[modulo].get("scadenze", [])):
+                    team_schede.segna_fatto(username, modulo, scheda, rid, str(nuovi.pop("ultima") or ""))   # la prossima la conta il programma
+                    nuovi.pop("prossima", None)
+                riga = team_schede.modifica(username, modulo, scheda, rid, nuovi)
+                return "Modificata. " + _ecco(username, modulo, scheda, riga)
+            if azione == "cambia_prezzi":
+                return _cambia_prezzi(username, str(a.get("testo") or ""), a.get("percento"))
         if nome == "team_documenti":
             azione = a.get("azione") or "elenco"
             if azione == "elenco":
@@ -215,7 +381,12 @@ def esegui(nome: str, a: dict, username: str) -> str:
                 return _corto({k: d[k] for k in ("numero_leggibile", "tipo", "nome_stato", "data", "cliente", "righe", "totali", "link_cliente") if k in d})
             if azione == "crea":
                 tipo = a.get("tipo") or "preventivo"
-                dati = {"cliente_id": _cliente(t, username, str(a.get("cliente") or "")), "righe": a.get("righe") or [],
+                cliente_id = _cliente(t, username, str(a.get("cliente") or ""))
+                if not a.get("righe"):
+                    return "Non ho creato niente: mancano le righe (che cosa, quantità, prezzo). Chiedile all'utente."
+                if manca := _prezzi_mancanti(username, a["righe"]):
+                    return manca
+                dati = {"cliente_id": cliente_id, "righe": a.get("righe") or [],
                         "oggetto": str(a.get("oggetto") or ""), "note": str(a.get("note") or "")}
                 d = team_fatture.crea(username, tipo, dati)
                 cosa = "Preventivo" if tipo == "preventivo" else "Fattura in bozza"

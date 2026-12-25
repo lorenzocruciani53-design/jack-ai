@@ -261,9 +261,25 @@ def con_anche(altri: dict, nomi: list[str]) -> dict:
     return {**altri, "function": {**f, "description": f["description"].replace(_ELENCO, _ELENCO + ", ".join(nomi) + ", ", 1)}} if nomi else altri
 
 
+_PER_IL_TEAM = ("team_*", "calcola")
+_ANCHE_COL_TEAM = frozenset({"crea_file", "crea_promemoria", "chiamami", "posta_scrivi", "calendario_crea", "documento_crea", "crea_presentazione"})
+
+
+def del_team(messages: list[dict]) -> bool:
+    """L'ultima domanda dell'utente ha accanto i dati del suo Team (team_accanto.py)."""
+    sue = [_testo(m) for m in messages if m.get("role") == "user" and not _testo(m).startswith(_CONTROLLO)]
+    return bool(sue) and "\n\n[Nota dell'app, dal Team" in sue[-1]
+
+
 def scegli(messages: list[dict], tools: list[dict]) -> list[dict]:
     """Gli strumenti per questa richiesta, nell'ordine di prima; in fondo «altri_strumenti» se qualcuno resta fuori."""
-    if len(tools) <= _MINIMO_PER_TAGLIARE or _rimandato(messages):
+    if len(tools) <= _MINIMO_PER_TAGLIARE:
+        return tools
+    if del_team(messages):   # le righe del Team sono gia' davanti: pochi strumenti, quelli per scriverci (25/12/2026)
+        ci_sono = {_nome(t) for t in tools}
+        scelti = _trova(_PER_IL_TEAM, ci_sono) | (ci_sono & gia_in_uso(messages)) | {n for n in per_la_domanda(domanda(messages), ci_sono) if n in _ANCHE_COL_TEAM}
+        return [t for t in tools if _nome(t) in scelti] + [_altri([_nome(t) for t in tools if _nome(t) not in scelti])]
+    if _rimandato(messages):
         return tools
     testo = domanda(messages)
     ci_sono = {_nome(t) for t in tools}
@@ -355,7 +371,7 @@ def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = Fa
     if not tools or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str):
         return messages, tools
     saluto = e_un_saluto(messages)
-    if (una_domanda and not (su_jack or senza or saluto or _rimandato(messages)) and len(tools) > _MINIMO_PER_TAGLIARE
+    if (una_domanda and not (su_jack or senza or saluto or del_team(messages) or _rimandato(messages)) and len(tools) > _MINIMO_PER_TAGLIARE
             and not _FORSE_SU_JACK.search(_CORTESIA.sub(" ", " ".join(parla_di_jack.senza_chiamarlo(t[:1500]) for t in _di_utente(messages)[-2:])))):
         return _una_domanda(messages, tools)
     scelti = [] if saluto or senza and not _rimandato(messages) else scegli(messages, tools)

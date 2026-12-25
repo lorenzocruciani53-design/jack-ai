@@ -238,12 +238,14 @@ def elenca(username: str, modulo: str, scheda: str, cerca: str = "", filtri: dic
     dati = _leggi(t["id"], modulo, scheda)
     parole = [p for p in (cerca or "").lower().split() if p]
     righe = []
+    # anche il nome del cliente o della persona collegata: nella riga c'e' solo il codice, e cercando «Olmi» non usciva niente
+    nomi = _etichette(t, username, modulo, scheda, dati["righe"]) if parole else {}
     for r in dati["righe"]:
         if liv != "gestisce" and not _sua(r, modulo, username):
             continue
         v = _visibile(r, modulo, scheda, liv, username)
         if parole:
-            testo = " ".join(str(x) for x in v["valori"].values() if not isinstance(x, list)).lower()
+            testo = " ".join(f"{x} {nomi.get(x, '')}" if isinstance(x, str) else str(x) for x in v["valori"].values() if not isinstance(x, list)).lower()
             if not all(p in testo for p in parole):
                 continue
         if filtri and any(str(v["valori"].get(k, "")) != str(val) for k, val in filtri.items()):
@@ -252,7 +254,7 @@ def elenca(username: str, modulo: str, scheda: str, cerca: str = "", filtri: dic
     righe.sort(key=lambda r: r.get("modificato") or r.get("creato") or "", reverse=True)
     totale = len(righe)
     pagina = righe[max(0, da):max(0, da) + max(1, min(limite, tetto))]
-    return {"righe": pagina, "totale": totale, "etichette": _etichette(t, username, modulo, scheda, pagina)}
+    return {"righe": pagina, "totale": totale, "etichette": _etichette(t, username, modulo, scheda, pagina), "livello": liv}
 
 
 def _etichette(t: dict, username: str, modulo: str, scheda: str, righe: list[dict]) -> dict:

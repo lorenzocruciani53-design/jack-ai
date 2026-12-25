@@ -27,7 +27,7 @@ from . import argini, codice, config, documenti, immagini, media, modifica_foto,
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
-from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
+from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_accanto, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -2930,6 +2930,15 @@ async def chat_completion(
     # «Chi mi deve pagare?», «che prezzo faccio a Olmi?» di chi e' in un Team: la risposta e' nei suoi dati (team_jack.py, 24/12/2026).
     azienda = (await asyncio.to_thread(team_jack.cose_dell_azienda, chiesto, username)
                if puo_cercare and username and not da_cercare.lo_chiede_lui(chiesto) else (False, set()))
+    # Le righe del Team che c'entrano, coi conti gia' fatti, arrivano accanto alla domanda (team_accanto.py, 25/12/2026).
+    nel_team = team_accanto.Guardato()
+    if (username and isinstance(user_message, str) and isinstance(chiesto, str) and domanda is None and not (image_data_url or video_frames or riservata or contestato)
+            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or da_cercare.lo_chiede_lui(chiesto))):
+        sua_prima = next((m["content"] for m in reversed(history) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
+        nel_team = await asyncio.to_thread(team_accanto.guarda, chiesto, username, None, sua_prima)
+        azienda = (azienda[0] or nel_team.suo, azienda[1] | nel_team.nomi)
+        if nel_team.testo:   # dati del Team: solo a chi non addestra coi testi, come promette la privacy. Vale gia' dalla prima chiamata, non solo dopo uno strumento
+            _RISERVATO.set(True)
     puo_cercare = puo_cercare and not any(azienda)
     cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
     # «Domenica grigliata a Pisa, si puo'?»: le previsioni si chiedono da qui. Al servizio va solo il nome del posto (cielo.py, 24/12/2026).
@@ -2958,7 +2967,10 @@ async def chat_completion(
     if isinstance(user_message, str) and modo_code != "piano":
         certi += _verita_accanto(sul_fatto, usate_prima)
     # «Cosa mi ha scritto Marco?»: sul web non c'e', e non ci va nemmeno se lo chiede l'AI (_esegui_chiamata). Si dice dove si guarda.
-    privata = da_cercare.privata(chiesto, history)
+    certi += nel_team.testo
+    if nel_team.testo:
+        _evento("stato", "Guardo le schede del Team")
+    privata = da_cercare.privata(chiesto, history) and not nel_team.suo
     if privata and isinstance(user_message, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += conoscenti.DOVE_SI_GUARDA
     # «Cosa c'e' di nuovo in Jack?»: le novita' vere, dalla piu' recente. Nelle istruzioni sono troppe, e alla domanda non ne arrivava nessuna (ultime_novita.py, 24/12/2026).
@@ -2977,7 +2989,7 @@ async def chat_completion(
     lettera_nota, dillo, giusto = lettere.quale(chiesto) if lettera else None, "", ""   # una delle piu' chieste: scheda e frase sono gia' scelte
     if lettera_nota and not all(map(manuale.voce, lettera_nota.schede)):
         lettera_nota = None   # una sua scheda e' scaduta: la frase dice gli stessi numeri, e non si dice piu'
-    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo or su_di_lui)
+    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or nel_team.suo or ordine and not lettera or sul_suo or su_di_lui)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto) or conti_comuni.solo_il_conto(chiesto))):
         if lettera_nota:
             sicure, dillo = [v for s in lettera_nota.schede if (v := manuale.voce(s))], lettere.col_giorno(lettera_nota, chiesto, adesso_da_lui.date())
@@ -3016,7 +3028,7 @@ async def chat_completion(
     delicata = conv_protetta or domanda is not None or _ha_allegati(history, user_message) or _dati_riservati(history)
     # Se le parole non bastano a capire quanto sta male lo dice un'AI svelta, mentre si prepara il resto: con una parola grave sempre, se no dove non si perde tempo.
     sta_male = None
-    if detto_cosi == vicinanza.FORSE or (detto_cosi not in ("", *vicinanza.CONTA_SOLO_LUI) and normale and not (vocale or delicata or ordine or sulle_chat or lettera or _da_scrivere(chiesto, history))):
+    if detto_cosi == vicinanza.FORSE or (detto_cosi not in ("", *vicinanza.CONTA_SOLO_LUI) and normale and not (nel_team.suo or vocale or delicata or ordine or sulle_chat or lettera or _da_scrivere(chiesto, history))):
         sta_male = asyncio.create_task(_una_riga(vicinanza.richiesta(chiesto, history), delicata))
     # E quando le parole non dicono niente («mi trasferisco in Belgio, a chi lo devo dire?») lo decide un'AI svelta, mentre si prepara il resto: guardare
     # sul web, o una delle voci del manuale che forse c'entrano. A voce no: li' conta la prima parola.
@@ -3393,6 +3405,8 @@ async def chat_completion(
             formato.da_riscrivere(chiesto, history), formato.speciale(chiesto))
         if (campo == campi.CHIACCHIERA or sicuro < 2 and not sicure) and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
             stampo = vicinanza.FORMA_RACCONTO
+        if nel_team.testo:
+            stampo = team_accanto.FORMA
         if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
         if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
@@ -3407,7 +3421,7 @@ async def chat_completion(
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
         "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
         "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
-        "conv_protetta": conv_protetta, "privata": privata, "azienda": azienda,
+        "conv_protetta": conv_protetta, "privata": privata, "azienda": azienda, "nel_team": nel_team, **({"riservato": True} if nel_team.testo else {}),
         "vocale": vocale,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
@@ -4425,7 +4439,8 @@ def _ricevuta_da_esito(stato: dict, nome: str, esito) -> None:
         return
     prima = esito.strip().split("\n", 1)[0]
     if nome == "team_schede" and prima.startswith(("Aggiunta.", "Modificata.")):
-        _ricevuta(stato, "Riga " + ("aggiunta" if prima.startswith("Aggiunta") else "modificata") + " nel modulo del Team")
+        parole = next((r for r in esito.split("\n") if r.startswith(team_jack.IN_PAROLE)), "")
+        _ricevuta(stato, parole[:400] if parole else "Riga " + ("aggiunta" if prima.startswith("Aggiunta") else "modificata") + " nel modulo del Team")
     elif _ESITO_RIUSCITO.match(prima):
         _ricevuta(stato, prima)
 
@@ -6010,6 +6025,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome in team_jack.NOMI and username:
         stato["riservato"] = True
         esito_azione = await asyncio.to_thread(team_jack.esegui, nome, argomenti, username)
+        if team_jack.HA_SCRITTO.match(esito_azione):   # cercare e leggere non coprono «ho aggiunto il cliente» (25/12/2026)
+            stato["scritto_team"] = True
         risposta(esito_azione)
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in connettori_strumenti.NOMI and username:

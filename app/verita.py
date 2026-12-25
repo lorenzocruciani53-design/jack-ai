@@ -14,6 +14,7 @@ from . import azioni_pc, citazioni
 from . import testo_in_chat
 from . import detto_fatto, pagamenti_detti
 from . import quale_fatto
+from . import team_accanto
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
 )
@@ -748,6 +749,8 @@ def _azioni_fatte(stato: dict) -> set[str]:
     """Gli strumenti che hanno cambiato qualcosa davvero in questa richiesta (non quelli che guardano soltanto), piu'
     «_mandato» per un messaggio mandato dal PC e confermato e «_media» per foto, video e file creati."""
     fatte = {nome for nome, ok in _strumenti_del_quaderno(stato) if ok and not _SOLO_GUARDA.match(nome)}
+    if not stato.get("scritto_team"):   # lo stesso strumento cerca e scrive: conta solo se ha scritto
+        fatte -= {"team_schede", "team_documenti"}
     if stato.get("mandato_davvero"):
         fatte.add("_mandato")
     if stato.get("media"):
@@ -1395,12 +1398,20 @@ def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
                             _frase_pc(stato, testo) or _frase_pagata(stato, testo) or _detta_fatta(stato, testo) or _frase_online(stato, testo))
 
 
+def _scritto_nel_team(stato: dict) -> bool:
+    """In questa richiesta uno strumento ha scritto davvero nel Team, o ha fatto un'altra cosa vera (un promemoria, un file)."""
+    return bool(_azioni_fatte(stato))
+
+
 def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     """La nota per rimandare Jack a fare (o a dire la verita') quando dice di aver fatto un'azione che nessuno
     strumento ha fatto, o promette di farsi vivo senza un promemoria; "" se va bene. Una spinta per richiesta (due
     nella prima risposta)."""
     if stato.get("modo") == "piano" or (stato.get("spinta_fatto") and not di_nuovo):
         return ""
+    if (nel_team := stato.get("nel_team")) and nel_team.scrive and team_accanto.dice_scritto(testo) and not _scritto_nel_team(stato):
+        stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+        return team_accanto.SCRIVILO
     frase = _frase_a_vuoto(stato, testo) or _sospetta(stato, testo)
     if not frase:
         if di_nuovo or stato.get("vocale"):
@@ -1434,6 +1445,8 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     solo la verita'). Le altre frasi, anche quelle sulle azioni vere, restano."""
     if not isinstance(testo, str) or stato.get("modo") == "piano":
         return testo
+    if (nel_team := stato.get("nel_team")) and nel_team.scrive and team_accanto.dice_scritto(testo) and not _scritto_nel_team(stato):
+        return team_accanto.NON_SCRITTO
     if not _frase_a_vuoto(stato, testo):
         if not (frase := _sospetta(stato, testo)):
             vera = _la_verita(stato, "pagamento") if _tace(stato, testo) else _taciuta(stato, testo)
