@@ -73,6 +73,7 @@ from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import ha_risposto  # che cosa hanno risposto davvero la pagina o il programma al pulsante finale
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
+from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: si chiede, non si sceglie
 from . import del_gruppo  # «i rifugi della Val Serena aperti a luglio»: quali sono, fra le schede lette, lo dice l'app
 from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
 from . import dentro_i_documenti  # «dai nomi non si capisce di chi sono»: la risposta sta scritta dentro ai file
@@ -4272,6 +4273,13 @@ async def _prosegui(stato: dict) -> dict:
         _aggiorna_quaderno(stato, problemi)
         if dopo := stato.pop("nota_dopo", ""):   # l'ultimo passo l'ha fatto l'app al posto suo
             messages.append({"role": "user", "content": dopo})
+        if domanda := quale_dei_due.domanda(stato, tappe.attive(stato)):   # la domanda e' gia' scritta: niente altri giri, e niente di cambiato
+            msg = {"role": "assistant", "content": domanda}
+            if not tappe.attive(stato):
+                return await _finale(stato, msg)
+            if await _chiudi_tappa(stato, msg):
+                continue
+            return _racconta_le_tappe(stato)
         if fai := al_posto_suo.subito(stato):   # «i prezzi di tutti», e l'elenco e' li' davanti: le pagine si leggono adesso, tutte insieme
             messages.append(al_posto_suo.messaggio(stato, fai))
             stato["coda"] = list(messages[-1]["tool_calls"])
@@ -6280,6 +6288,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if gia := elenco_visto.gia_li(stato, nome, argomenti) or elenco_visto.si_perde(stato, nome, argomenti):
         return gia
     if no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # vuole la bici 12, e sta per scegliere la 1
+        return no
+    if no := quale_dei_due.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # «Conti ha pagato», e ci sono Conti Sara e Conti Paolo
         return no
     if no := non_chiesto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole Photoshop, che qui non c'e': non se ne prova un altro
         return no

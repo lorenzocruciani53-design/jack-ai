@@ -31,8 +31,8 @@ TEMPO, GETTONI = 9, 800   # secondi che si aspettano, e quanto puo' scrivere: di
 # Che cosa vuol dire «fai»: se chiede soltanto di sapere una cosa non c'e' niente di fatto da ricontrollare, e la risposta la guarda fine_lavoro.
 _DA_FARE = re.compile(
     r"\b(?:mett|spost|copi[ao]|rinomin|cre[ao]\b|crea(?:mi|re)|scriv|aggiung|cambi|modific|correg|sostitu|salv|stamp|convert|comprim|estra[ei]|scompatt|unis|divid|separ|smist|butt|elimin|cancell|togli|svuot|prenot|iscriv|registr|inseri|rinnov|segna|"
-    r"compil|mand|invi|carica|scaric|disegn|color|schiar|ritagli|ridimension|traduci|esport|import|attiv|disattiv|accend|spegn|impost|chiudi|affianc|fa(?:mmi|i|cci)|ordin[ai]|organizz|sistem|riempi|"
-    r"put|move|copy|rename|create|make|write|add|change|replace|save|print|convert|zip|extract|merge|split|delete|remove|book|register|sign|enter|fill|send|upload|download|draw|export|turn|set|close|sort|"
+    r"compil|mand|invi|carica|scaric|disegn|color|schiar|ritagli|ridimension|traduci|esport|import(?!o\b|i\b|ant)|attiv|disattiv|accend|spegn|impost|chiudi|affianc|fa(?:mmi|i|cci)|ordin[ai]|organizz|sistem|riempi|"
+    r"put|mark(?!et|o\b|us\b)|move|copy|rename|create|make|write|add|change|replace|save|print|convert|zip|extract|merge|split|delete|remove|book|register|sign|enter|fill|send|upload|download|draw|export|turn|set|close|sort|"
     r"leg(?:e|en)?|verschieb|kopier|erstell|schreib|[äa]nder|speicher|druck|l[öo]sch|buch|trag|schick|zeichn|schlie(?:ß|ss)|mets|d[ée]plac|cr[ée]e|[ée]cri|ajout|chang|enregistr|imprim|supprim|r[ée]serv|envoi|dessin|ferm|"
     r"pon|muev|cop|escrib|a[ñn]ad|guard|borr|reserv|env[íi]|dibuj|cierr|coloc|mov|escrev|acrescent|mud|imprima|apag|desenh|fech)\w*", re.I)
 _CAMBIANO = {"clicca", "scrivi", "libero", "regola", "spegni", "chiudi", "finestra"}
