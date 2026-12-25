@@ -1839,7 +1839,7 @@ def _come_prima(p: Path, prima: bytes) -> bool:
         return False
 
 
-_COME_COMINCIA = {".docx": b"PK\x03\x04", ".xlsx": b"PK\x03\x04", ".pptx": b"PK\x03\x04", ".pdf": b"%PDF"}
+_COME_COMINCIA = {**dict.fromkeys((".docx", ".xlsx", ".pptx", ".docm", ".xlsm", ".odt", ".ods", ".odp"), b"PK\x03\x04"), ".pdf": b"%PDF"}
 
 
 def _documento_fatto(a: dict) -> bytes:
@@ -1847,9 +1847,20 @@ def _documento_fatto(a: dict) -> bytes:
     if not a.get("dati"):
         return b""
     try:
-        return base64.b64decode(str(a["dati"]), validate=True)
+        dati = base64.b64decode(str(a["dati"]), validate=True)
     except ValueError as exc:
         raise Errore("Il documento non e' arrivato intero: riprova.") from exc
+    return _con_le_sue_foto(dati, _uno({"file": [str(a["completa_da"])]})) if a.get("completa_da") and not a.get("prova") else dati
+
+
+def _con_le_sue_foto(dati: bytes, originale: Path) -> bytes:
+    """Un documento tradotto che pesava troppo per il filo: di la' sono andate solo le parole (_alleggerito), e le foto si riprendono dall'originale, che e' qui."""
+    fuori = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(dati)) as nuovo, zipfile.ZipFile(originale) as prima, zipfile.ZipFile(fuori, "w") as w:
+        nuovi = set(nuovo.namelist())
+        for v in prima.infolist():
+            w.writestr(v, nuovo.read(v.filename) if v.filename in nuovi else prima.read(v), compress_type=v.compress_type)
+    return fuori.getvalue()
 
 
 def scrivi(a: dict) -> dict:

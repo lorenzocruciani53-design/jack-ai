@@ -95,10 +95,36 @@ _NUMERO_SUO = re.compile(r"\bcodic[ei]\s+(?:(?:di|del|della|dell['’]|per(?: la
                          r"\bcodic[ei]\b(?:\s+[^\W\d_]{2,14}){0,2}\s{0,2}(?:è|e['’]|=|:|n[.°])?\s{0,2}[«\"“'(]?(?=[A-Za-z/-]{0,12}\d)[A-Za-z0-9/-]{4,40}(?![\w.])", _I)
 
 
+# «Dividi contratto.pdf», «traduci menu.docx in inglese», «ordina il foglio Excel delle spese»: un documento suo, e una cosa da farci. Senza «sul desktop» non passava per un lavoro sul
+# computer: niente chiamate pronte, niente controlli alla fine, e una conferma in piu' (25/12/2026).
+_UN_DOCUMENTO = re.compile(r"(?<![\w@/.])[\w()+&'’-]{1,80}\.(?:docx?|docm|odt|rtf|xlsx?|xlsm|ods|csv|pptx?|odp|pdf|txt|heic|zip)\b(?![/\w])", _I)
+_SUL_DOCUMENTO = re.compile(
+    r"\b(?:divid|separ|estra|unisc|aggiung|togli|elimin|corregg|traduc|riscriv|riassum|ordin|somm|riemp|cambi|sostitu|modific|aggiorn|convert|trasform|alleger|rimpicciol|ruot|gira|conta|controll|confront|legg|"
+    r"split|merge|extract|add|remove|delete|correct|translate|rewrite|summari[sz]e|sort|fill|change|replace|convert|compress|rotate|count|check|compare|read|"
+    r"divide|separa|une|a[ñn]ad|quit|corrig|traduc|resum|orden|sum|cambi|convi|gir|"
+    r"divis|s[ée]par|fusionn|ajout|enl[èe]v|supprim|tradui|r[ée][ée]cri|r[ée]sum|tri|rempl|converti|pivot|"
+    r"teil|trenn|f[üu]g|entfern|l[öo]sch|korrigier|[üu]bersetz|umschreib|zusammenfass|sortier|summier|f[üu]ll|[äa]nder|ersetz|konvertier|dreh)\w{0,10}\b"
+    r"[^.!?\n]{0,60}\b(?:il|lo|l['’]|nel|nell['’]|al|all['’]|del|dell['’]|dal|dall['’]|mi[oa]|quest[oa]|quest['’]|quel|quell['’]|the|my|this|that|el|mi|este|le|mon|ce|das|die|den|im|mein(?:en?)?|dies(?:e[nsr]?)?)\s?"
+    r"(?:file |documento |foglio |document |datei |fichier |archivo )?(?:pdf|word|excel|powerpoint|foglio (?:di calcolo|elettronico)|documento word|spreadsheet|tabellenblatt|tabelle|tableur|hoja de c[áa]lculo)\b", _I)
+
+
+def _suo_documento(testo: str) -> bool:
+    return bool(_UN_DOCUMENTO.search(testo) or _SUL_DOCUMENTO.search(testo[:600]))
+
+
+def solo_un_documento(testo) -> bool:
+    """E' un lavoro sul computer solo perche' nomina un documento: se quel documento l'ha allegato alla chat, si lavora su quello."""
+    return isinstance(testo, str) and _suo_documento(testo[:3000]) and not _uso_dei_programmi(testo[:3000])
+
+
 def _uso(testo: str) -> bool | None:
     """True: da fare col computer. False: file e codice. None: da queste parole non si capisce."""
     if _CODICE.search(_NUMERO_SUO.sub(" ", testo)):
         return False
+    return True if _uso_dei_programmi(testo) or _suo_documento(testo) else None
+
+
+def _uso_dei_programmi(testo: str) -> bool | None:
     return True if _USO.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
 
 

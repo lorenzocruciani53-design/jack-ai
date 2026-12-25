@@ -35,6 +35,7 @@ _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fa
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
+from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
 from . import da_soli  # i programmi che si aprono da soli all'accensione
 from . import pronti_file  # cambiare una parola dentro a un file, i doppioni, una cartella per ogni anno: le chiamate gia' pronte
@@ -2709,7 +2710,7 @@ async def _entro_o_niente(attesa, secondi: float) -> None:
         pass
 
 
-async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float = smista.TEMPO, gettoni: int = 80, calore: float = 0) -> str:
+async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float = smista.TEMPO, gettoni: int = 80, calore: float = 0, campo: str = scelta_ai.SMISTA) -> str:
     """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in `tempo`.
     riservati: solo chi non addestra coi testi. gettoni: quanto puo' scrivere (misura.py le chiede un testo intero). calore: 0 la risposta piu' probabile, 1 ogni volta diversa."""
     servizi = {p.id: p for p in _servizi_di_riserva()}
@@ -2721,7 +2722,7 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
             return False
         # Chi ha rifiutato un attimo fa si prova lo stesso: la richiesta e' piccola, e di solito risponde.
         return quote_ai.disponibile(p.servizio, p.modello, quote_ai.dimensione(messages)) or (quote_ai.torna_tra(p.servizio, p.modello) or 99) <= (tra_poco if con_calma else subito)
-    passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA, riservati=riservati) if libera(p)]
+    passi = [p for p in scelta_ai.scaletta(campo, riservati=riservati) if libera(p)]
 
     dopo = _SECONDA_SVELTA if gettoni <= 80 else tempo * 0.6   # un testo intero ci mette di piu': la seconda parte solo se la prima tace davvero
     # Se quella prima dice di no la prossima parte subito, senza aspettare il suo turno: il 24/12/2026 la prima rifiutava una richiesta su due, e chi stava male restava senza chi lo capisse.
@@ -4932,7 +4933,7 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
-_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero")
+_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero")
 _FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]]
 FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
@@ -4947,13 +4948,81 @@ def _azione_dei_file(detta: str, a: dict) -> str:
         return "scrivi"
     if detta in ("alleggerisci", "rimpicciolisci", "trasforma"):
         return "converti"
+    if rifa := next((v for v, come in (("traduci", r"tradu|transl|u?e?bersetz"), ("correggi", r"corre|proofread|korrig|corrig"), ("riscrivi", r"riscriv|rewrit|riformul|rephras|reescr|umschreib"))
+                     if re.match(come, detta)), ""):
+        return rifa
     if detta in _FILE_AZIONI or not re.fullmatch(r"[a-z]{4,20}", detta):
         return detta
     vicine = [v for v in _FILE_AZIONI if v[:4] == detta[:4] and (v[:5] == detta[:5] or not detta.startswith("comp")) or detta in v.split("_")]
     return ("scrivi" if vicine[0] == "crea_cartella" and a.get("testo") else vicine[0]) if len(vicine) == 1 else detta
 
 
-async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
+async def _rifai_documento(stato: dict, pc: dict, azione: str, a: dict, argomenti: dict) -> str:
+    """«Traducimi il menu.docx in inglese»: le parole nuove dentro allo stesso documento (stesso_aspetto.py). Arriva dal PC, si rifa' qui e torna li' come un file nuovo: l'originale resta."""
+    modo, chiesto = stato.get("modo") or permessi_code.PREDEFINITO, estranei.chiesto(stato)
+    if stato.get("schermo_fermato"):
+        return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
+    if modo == "piano":
+        return permessi_code.motivo_blocco(modo, "normale")
+    if not a.get("file") and (q := da_un_file.quale(chiesto)):
+        a["file"] = [q["file"]]
+    try:
+        come = da_un_file.come_rifarlo(azione, a, chiesto)
+        stesso_aspetto.ordine(come)
+    except stesso_aspetto.Errore as exc:
+        return f"NON FATTO: {exc}."
+    letto = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {k: a[k] for k in ("file", "cartella", "ordina", "parole_sue") if a.get(k)} | {"azione": "leggi"}, attesa=60)
+    if not letto.get("ok"):
+        return _errore_del_pc(pc, letto)
+    documenti_suoi = letto.get("documenti") or [letto]
+    campo = campi.TRADUZIONE if azione == "traduci" else campi.TESTO
+
+    async def chiedi(messaggi: list[dict], gettoni: int, secondi: float) -> str:
+        return await _una_riga(messaggi, _solo_riservate(stato), secondi, gettoni, 0, campo)
+    detti = [f"Non letto: {x}" for x in letto.get("non_letti") or []]
+    for d in documenti_suoi[:QUANTI_DOCUMENTI]:
+        if stato.get("schermo_fermato"):
+            detti.append("FERMATO dall'utente: gli altri non li ho toccati.")
+            break
+        detti.append(await _uno_rifatto(stato, pc, azione, a, d, come, chiedi, solo=len(documenti_suoi) == 1))
+    if len(documenti_suoi) > QUANTI_DOCUMENTI:
+        detti.append(f"NE MANCANO {len(documenti_suoi) - QUANTI_DOCUMENTI}: " + ", ".join(f"«{d.get('nome')}»" for d in documenti_suoi[QUANTI_DOCUMENTI:]) + ". Rifai la stessa azione con questi in «file».")
+    return "\n".join(detti)
+
+
+QUANTI_DOCUMENTI = 4   # in una chiamata: ognuno puo' volerci qualche minuto
+
+
+async def _uno_rifatto(stato: dict, pc: dict, azione: str, a: dict, d: dict, come: str, chiedi, solo: bool) -> str:
+    nome, dove = str(d.get("nome") or "documento"), str(d.get("dove") or "")
+    chiesto, dentro = estranei.chiesto(stato), "." + nome.rsplit(".", 1)[-1].lower() in stesso_aspetto.TIPI
+    try:
+        dati = base64.b64decode(str(d["dati"]))
+        if not dentro:   # un PDF non si riscrive dentro: le sue parole, tradotte, in un Word nuovo
+            testo, _nota = await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome)
+            dati, _x = testo.encode(), None
+        leggero = dentro and int(d.get("peso") or 0) > len(dati)   # piu' di 6 MB: le foto sono rimaste sul PC, e ce le rimette lui
+        if leggero and (vecchio := _troppo_vecchio(pc, 19)):
+            return f"«{nome}»: NON FATTO, con le sue foto e' troppo grande. " + vecchio
+        nuovo, detto = await stesso_aspetto.rifai(dati, nome if dentro else "parole.txt", come, chiedi)
+    except (attachments.AttachmentError, stesso_aspetto.Errore, ValueError, KeyError) as exc:
+        return f"«{nome}»: NON FATTO: {exc}."
+    da_un_file.segna(stato, "leggi", True, dove)
+    if not detto["cambiati"]:
+        return f"«{nome}»: riletto tutto, {detto['pezzi']} righe, e non c'era niente da cambiare. Non ho scritto nessun file nuovo."
+    proposto = stesso_aspetto.nome_nuovo(nome if dentro else nome.rsplit(".", 1)[0] + (".docx" if nome.lower().endswith((".pdf", ".doc", ".rtf", ".pages")) else ".txt"), detto)
+    messo = {"azione": "scrivi", **da_un_file.posto_del_rifatto(a if solo else {k: v for k, v in a.items() if k != "nomi"}, nome, dove, chiesto if solo else "", proposto)}
+    testo_puro = not dentro or proposto.lower().endswith(stesso_aspetto.DI_TESTO)
+    if testo_puro:
+        messo["testo"] = nuovo.decode("utf-8-sig", "replace") if not dentro else stesso_aspetto.cambia_parole._di_testo(nuovo, nome)[0]
+        fuori = await _esegui_file(stato, "pc_file_cambia", messo, pronto=True)
+    else:
+        fuori = await _esegui_file(stato, "pc_file_cambia", messo, pronto=True, suoi={"dati": base64.b64encode(nuovo).decode(), **({"completa_da": dove} if leggero else {})})
+    return f"«{nome}»: {stesso_aspetto.racconta(detto)}" + ("" if dentro else " (Le parole stanno in un documento nuovo: un PDF non si puo' riscrivere dentro.)") + f"\n{fuori}" + (
+        " L'originale e' rimasto com'era." if not messo.get("sostituisci") and "Scritto" in fuori else "")
+
+
+async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = False, suoi: dict | None = None) -> str:
     """Guardare tra i file e' libero, come i comandi che leggono. Metterli a posto: se l'ha chiesto lui si fa subito (non si sovrascrive e si torna indietro; anche una parola cambiata
     dentro a un file, che «annulla» rimette byte per byte), se no si chiede una volta, con davanti l'elenco vero dei file. Il cestino, e scrivere al posto di un file, si chiedono sempre."""
     pc = _pc_scelto(stato, argomenti.get("pc"))
@@ -4971,9 +5040,16 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     if stato.get("chi"):
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
     utente = stato["username"]
-    if a.get("file"):   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente
+    if a.get("file") and not pronto:   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente
         a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.intera(stato)[:3000].lower())))[:120]
-    if nome == "pc_file_cambia":
+    if azione in ("traduci", "correggi", "riscrivi"):
+        return await _rifai_documento(stato, pc, azione, a, argomenti)
+    if pronto:   # un documento che l'app ha gia' fatto: qui gli si trova solo il posto, coi permessi di sempre
+        a.update(suoi or {})
+        if "dati" not in a and nella_cartella.si_compone(str((a.get("file") or [""])[0]), a.get("testo")):
+            _tipo, dati, _che = await asyncio.to_thread(documenti.crea, nella_cartella.formato(str(a["file"][0])), "", nella_cartella.sezioni(a.pop("testo")))
+            a["dati"] = base64.b64encode(dati).decode()
+    elif nome == "pc_file_cambia":
         chiesto = estranei.chiesto(stato)
         if no := pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto):
             return no
@@ -5812,7 +5888,7 @@ async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
     if not isinstance(chiesto, str) or ultime_novita.di_jack(chiesto):
         return None
     storia = [str(m["content"]) for m in history[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
-    usa = lavoro_pc.e_uso(chiesto, storia)
+    usa = lavoro_pc.e_uso(chiesto, storia) and not (stato.get("con_allegati") and lavoro_pc.solo_un_documento(chiesto))
     nomi = [] if usa else lavoro_pc.forse_programmi(chiesto, storia)   # «nella Rubrica Facile segna che…»: se e' un programma di quel PC lo sa il PC
     if not usa and not nomi:
         return None

@@ -327,6 +327,70 @@ def si_puo_toccare(z: zipfile.ZipFile) -> None:
         raise Errore("e' protetto da una password: aprilo col suo programma")
 
 
+_UNA_VOCE = re.compile(r"<si\b[^<>]*/>|<si\b[^<>]*>.*?</si>", re.S)
+_COLONNA = re.compile(r"(<tableColumn\b(?:\s+(?!name=)[\w:]+=\"[^\"]*\")*\s+name=\")([^\"]*)(\")")
+
+
+def _in_lettere(n: int) -> str:
+    t = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        t = chr(65 + r) + t
+    return t
+
+
+def _nel_conto(nome: str) -> str:
+    """Come si scrive il nome di una colonna dentro a un conto: Tabella1[Prezzo]."""
+    return "[" + _chiudi(re.sub(r"([\[\]#'])", r"'\1", nome)) + "]"
+
+
+def tabelle_a_posto(z: zipfile.ZipFile, nuovi: dict[str, str]) -> dict[str, str]:
+    """Una tabella di Excel tiene i nomi delle sue colonne anche in un pezzo suo, e i conti le chiamano per nome: se la casella dice «Price» e li' c'e' ancora «Prezzo», Excel apre il
+    file dicendo che e' rovinato (25/12/2026). nuovi: {pezzo: testo gia' cambiato}. Torna i pezzi che vanno cambiati insieme a quelli."""
+    nomi, fuori = z.namelist(), {}
+    leggi = lambda n: fuori.get(n) or nuovi.get(n) or (_leggi_xml(z.read(n))[0] if n in nomi else "")  # noqa: E731
+    voci = None
+    for legami in [n for n in nomi if re.fullmatch(r"xl/worksheets/_rels/[^/]+\.rels", n)]:
+        foglio = "xl/worksheets/" + legami.rsplit("/", 1)[-1][:-5]
+        for tabella in re.findall(r"Target=\"(?:/xl/|\.\./)(tables/[^\"/]+\.xml)\"", leggi(legami)):
+            t = leggi(tabella := "xl/" + tabella)
+            dove = re.search(r"<table\b[^<>]*\sref=\"([A-Z]+)(\d+):", t)
+            if not dove or re.search(r"<table\b[^<>]*\sheaderRowCount=\"0\"", t):
+                continue
+            x, prima = leggi(foglio), 0
+            for c in dove[1]:
+                prima = prima * 26 + ord(c) - 64
+            if voci is None:
+                voci = [m[0] for m in _UNA_VOCE.finditer(leggi("xl/sharedStrings.xml"))]
+            scambi, usati = [], set()
+            for k, m in enumerate(_COLONNA.finditer(t)):
+                vecchio, casella = _apri(m[2]), re.search(rf'<c\b(?=[^<>]*\br="{_in_lettere(prima + k)}{dove[2]}")([^<>]*)(?:/>|>(.*?)</c>)', x, re.S)
+                dentro = (casella[2] or "") if casella else ""
+                if casella and re.search(r'\bt="s"', casella[1]) and (v := re.search(r"<v>(\d+)</v>", dentro)) and int(v[1]) < len(voci):
+                    dentro = re.sub(r"<rPh\b.*?</rPh>", "", voci[int(v[1])], flags=re.S)
+                detto = "".join(_apri(q) for q in re.findall(r"<t\b[^<>]*>([^<]*)</t>", dentro))
+                nuovo = detto.replace("\n", "_x000a_") if detto.strip() else vecchio
+                if nuovo.lower() in usati:   # due colonne con lo stesso nome: in una tabella non si puo', e il file risulterebbe rovinato
+                    raise Errore(f"nella tabella del foglio due colonne si chiamerebbero tutt'e due «{detto}»: aprilo col suo programma, o scegli un altro nome")
+                usati.add(nuovo.lower())
+                scambi.append((vecchio, nuovo))
+            if not (diversi := [(a, b) for a, b in scambi if a != b]):
+                continue
+            uno = iter([b for _a, b in scambi])
+            fuori[tabella] = _COLONNA.sub(lambda m: m[1] + _chiudi(next(uno)).replace('"', "&quot;") + m[3], t)  # noqa: B023
+            chiamata = re.search(r"<table\b[^<>]*\sdisplayName=\"([^\"]+)\"", t)
+            if not chiamata:
+                continue
+            suoi = {_nel_conto(a): _nel_conto(b) for a, b in diversi}
+            nel_conto = re.compile(rf"(?i)(?<![\w.])({re.escape(chiamata[1])}\[)((?:[^\[\]]|\[[^\[\]]*\])*)(\])")
+            col_nome = re.compile("|".join(re.escape(a) for a in sorted(suoi, key=len, reverse=True)))
+            rifa = lambda m: m[1] + (suoi["[" + m[2] + "]"][1:-1] if "[" + m[2] + "]" in suoi else col_nome.sub(lambda q: suoi[q[0]], m[2])) + m[3]  # noqa: E731, B023
+            for n in [n for n in nomi if re.fullmatch(r"xl/(?:worksheets/[^/]+|tables/[^/]+|workbook)\.xml", n)]:
+                if chiamata[1] + "[" in (y := leggi(n)) and (nuovo := nel_conto.sub(rifa, y)) != y:
+                    fuori[n] = nuovo
+    return fuori
+
+
 def _nel_documento(z: zipfile.ZipFile, famiglia: str, cerca: str, nuovo: str, tanti: bool):
     with z:
         si_puo_toccare(z)
@@ -356,6 +420,8 @@ def _nel_documento(z: zipfile.ZipFile, famiglia: str, cerca: str, nuovo: str, ta
                 raise Errore("quel numero c'e' sia in una casella sia dentro a delle parole: aprilo col suo programma e cambia quello giusto")
             fatti[nome] = (x[:a] + valore + x[b:]).encode(come)
             punti, righe = punti + 1, [*righe, riga]
+        if famiglia == "fogli" and any(v.filename.startswith("xl/tables/") for v in voci):
+            fatti.update({n: y.encode("utf-8") for n, y in tabelle_a_posto(z, {n: _leggi_xml(y)[0] for n, y in fatti.items()}).items()})
         fuori = io.BytesIO()
         with zipfile.ZipFile(fuori, "w") as w:   # tutto il resto cosi' com'e', nello stesso ordine
             for v in voci:

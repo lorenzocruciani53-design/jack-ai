@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import lavoro_pc
+from . import lavoro_pc, stesso_aspetto
 
 _TIPI = "txt text md rtf doc docx odt pdf csv tsv xls xlsx ods ppt pptx odp htm html srt log eml pages".split()
 _DI_TESTO = ("txt", "md", "csv", "tsv", "htm", "html", "srt", "log")   # quelli che «scrivi» sa fare
@@ -111,6 +111,70 @@ def _nuovo(chiesto: str, nome: str, chiamalo: str) -> str:
     return f"{dove or 'Desktop'}/{come}" + ("" if re.search(r"\.[A-Za-z0-9]{1,5}$", come) else f".{tipo}")
 
 
+# ------------------------------------------------------------------ rifarlo dentro allo stesso documento (stesso_aspetto.py)
+
+_RIASSUME = re.compile(r"\b(?:riassum|riassunt|sintetizz|sintesi|summar|r[ée]sum|zusammenfass|resum)\w{0,10}", re.I)
+_TRADURRE = re.compile(r"\b(?:tradu|translat|[üu]e?bersetz|tradui)\w{0,12}", re.I)
+_CORREGGERE = re.compile(r"\b(?:corre(?:gg|tt)|proofread|corrig|korrigier|corrij|fix\b)\w{0,10}", re.I)
+_CON_ASPETTO = ("docx", "docm", "pptx", "xlsx", "xlsm", "odt", "odp", "ods")
+_CHE_COSA_DIRE = re.compile(r"(?:^|\n)[^\n]{1,200}\n[^\n]*\S", re.S)
+
+
+def rifatto(chiesto, q: dict | None = None) -> dict | None:
+    """La chiamata sola che rifa' le parole dentro allo stesso documento: {"azione", "file", "testo"}. None = e' un riassunto, o il testo nuovo lo vuole nella risposta."""
+    q = q or quale(chiesto)
+    if not q or not q["cambia"] or _RIASSUME.search(chiesto):
+        return None
+    tipo = q["nome"].rsplit(".", 1)[-1].lower()
+    if tipo not in _CON_ASPETTO and not ((q["nuovo"] or q["sopra"]) and tipo in ("txt", "md", "srt", "pdf", "doc", "rtf")):
+        return None
+    if _TRADURRE.search(chiesto):
+        detta = stesso_aspetto.lingua(chiesto)[0]
+        return {"azione": "traduci", "file": [q["file"]], "testo": f"in {detta}" if detta else "in …"}
+    if _CORREGGERE.search(chiesto):
+        return {"azione": "correggi", "file": [q["file"]]}
+    return {"azione": "riscrivi", "file": [q["file"]], "testo": "…"}
+
+
+def _chiama_rifatto(r: dict) -> str:
+    return "pc_file_cambia con " + json.dumps(r, ensure_ascii=False) + (
+        " («testo» = come lo vuole l'utente, in poche parole)" if r.get("testo") == "…" else "") + ". Le parole nuove le mette l'app dentro al documento, che resta d'aspetto com'era; fa un file nuovo dove l'ha chiesto l'utente (se no accanto), e ti dice come si chiama"
+
+
+def come_rifarlo(azione: str, a: dict, chiesto) -> str:
+    """Quello che vuole, con poche parole. Un «testo» lungo o di piu' righe e' la traduzione fatta dall'AI: quella la rifa' l'app, sul documento vero."""
+    detto = " ".join(str(a.get(k) or "") for k in ("lingua", "testo")).strip()
+    detto = "" if len(detto) > 300 or _CHE_COSA_DIRE.search(detto) or detto in ("…", "...") else detto
+    chiesto = str(chiesto or "")
+    if azione == "traduci":
+        lingua = stesso_aspetto.lingua(detto)[0] or stesso_aspetto.lingua(chiesto)[0]
+        return f"traduci in {lingua}. {detto if len(detto.split()) > 4 else ''}".strip() if lingua else "traduci"
+    if azione == "correggi":
+        return f"correggi gli errori. {detto}".strip()
+    return detto or chiesto[:300]
+
+
+def posto_del_rifatto(a: dict, nome: str, dove: str, chiesto, proposto: str) -> dict:
+    """Dove va il documento nuovo: dove l'ha detto l'utente, se no accanto all'originale. Al posto dell'originale solo se l'ha detto lui."""
+    q, tipo = quale(chiesto) or {}, "." + proposto.rsplit(".", 1)[-1]
+    if lavoro_pc._SOSTITUISCI.search(str(chiesto or "")) and (not q or q["sopra"]) and nome.lower().endswith(tipo):
+        return {"file": [dove], "sostituisci": True}
+    li, suoi = str(a.get("in") or "").strip().strip("\"'«»").rstrip("/\\"), a.get("nomi") or ""
+    suo = str(suoi if isinstance(suoi, str) else suoi[0]).strip()
+    if re.search(r"\.[A-Za-z]\w{1,4}$", li):
+        *prima, ultimo = re.split(r"[\\/](?=[^\\/]*$)", li)
+        li, suo = prima[0] if prima else "", suo or ultimo
+    if q.get("nuovo"):
+        *prima, ultimo = re.split(r"[\\/](?=[^\\/]*$)", q["nuovo"])
+        if not re.search(r" \(nuovo\)\.\w+$", ultimo):
+            suo = ultimo if lavoro_pc.salva_come(chiesto) or not suo else suo
+        li = li or (prima[0] if prima else "")
+    li = li or lavoro_pc.cartella_chiesta(chiesto) or (re.split(r"[\\/](?=[^\\/]*$)", dove)[0] if re.search(r"[\\/]", dove) else "")
+    suo = re.sub(r"(?i)\.(?:docx?|docm|pdf|txt|md|rtf|odt|pptx?|xlsx?|xlsm|odp|ods)$", "", suo)
+    finale = suo + tipo if suo and suo.lower() + tipo.lower() != nome.lower() else proposto
+    return {"file": [f"{li}/{finale}" if li else finale]}
+
+
 # ------------------------------------------------------------------ a che punto e'
 
 def _passi(stato: dict) -> list:
@@ -170,6 +234,8 @@ def pronte(chiesto) -> str:
         return aggiunta(chiesto)
     if not q["cambia"]:
         return f"che cosa c'e' scritto lo dice {_leggilo(q)}."
+    if r := rifatto(chiesto, q):
+        return f"si fa con una chiamata: {_chiama_rifatto(r)}." + ("" if q["sopra"] else " L'originale resta dov'e'.")
     return f"si fa cosi': 1. {_leggilo(q)}; 2. " + (f"{_scrivilo(q)}." + ("" if q["sopra"] else " L'originale resta dov'e'.") if q["nuovo"] or q["sopra"] else "il testo nuovo lo fai tu.")
 
 
@@ -279,6 +345,8 @@ def prima_questo(stato: dict, azione: str, chiesto) -> str:
     if stato.get("prima_questo", 0) >= 3 or lavoro_pc._SPOSTA.search(chiesto) or lavoro_pc._ZIP.search(chiesto) or lavoro_pc.da_stampare(chiesto) or re.search(r"\brinomin|\brenam|\bcopi[ao]\b|\bcopy\b|\bcartell|\bfolder|\bcancell|\belimin|\bdelete", chiesto, re.I):
         return ""
     stato["prima_questo"] = stato.get("prima_questo", 0) + 1
+    if r := rifatto(chiesto, q):
+        return f"NON FATTO: l'utente vuole il testo nuovo di «{q['nome']}», e l'originale resta dov'e'. Adesso: {_chiama_rifatto(r)}."
     return f"NON FATTO: l'utente vuole il testo nuovo di «{q['nome']}», e l'originale resta dov'e'. " + (f"Adesso leggilo: {_leggilo(q)}." if not _aperto(stato, q) else f"Adesso scrivi quello nuovo: {_scrivilo(q)}." if q["nuovo"] or q["sopra"] else "L'hai gia' letto: rispondi col testo nuovo.")
 
 
@@ -289,6 +357,8 @@ def manca(stato: dict, risposta: str, chiesto) -> str:
     q = quale(chiesto) if sul_computer(stato) else None
     if not q or _NON_C_E.search(risposta):
         return ""
+    if (r := rifatto(chiesto, q)) and not _scritto(stato):
+        return f"L'utente vuole «{q['nome']}» con le parole nuove, in un file, e quel file non c'e' ancora. Adesso: {_chiama_rifatto(r)}."
     if not _aperto(stato, q):
         return (f"«{q['nome']}» non l'hai mai aperto: che cosa c'e' scritto non lo sai, e non si inventa. Aprilo adesso: {_leggilo(q)}."
                 + (f" Poi {_scrivilo(q)}." if q["nuovo"] or q["sopra"] else ""))

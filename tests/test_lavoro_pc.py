@@ -32,14 +32,19 @@ for t in ("Apri la calcolatrice e fai 347 per 28", "Guarda nel gestionale quanto
           "Vai su trattoria-verdolini.it e prenota un tavolo per 4", "Metti Windows in modalità scura", "Quali programmi ho aperti in questo momento?", "Chiudi tutte le finestre tranne il gestionale",
           "Stampa la foto del gatto", "Comprimi la cartella «Foto vacanze» in un file zip", "Nel programma del magazzino registra un carico", "Fai in modo che lo schermo non si spenga mai",
           "Su Amazon cerca un caricatore", "Quanto costa il tiramisù? Il sito è trattoria-verdolini.it", "alza il volume", "svuota il cestino", "scrivi in Excel i nomi di questa lista",
-          "open the calculator and add 3 and 4", "abre el bloc de notas y escribe hola", "öffne den Editor", "ouvre la calculatrice", "abra a calculadora", "Esporta l'elenco dei clienti", "compila il modulo dell'INPS"):
+          "open the calculator and add 3 and 4", "abre el bloc de notas y escribe hola", "öffne den Editor", "ouvre la calculatrice", "abra a calculadora", "Esporta l'elenco dei clienti", "compila il modulo dell'INPS",
+          # un documento suo e una cosa da farci, anche senza dire «sul desktop» (25/12/2026)
+          "Dividi contratto.pdf in pagine singole", "Traduci menu.docx in inglese", "Aggiungi al diario.docx «24 dicembre: neve»", "Ordina clienti.xlsx per cognome", "Quanto ho speso a novembre secondo spese.xlsx?",
+          "Converti menu.docx in PDF", "Che cosa c'è scritto in contratto.pdf?", "ordina il foglio Excel delle spese per data", "Dividi il PDF del contratto in due", "Split the PDF into single pages", "Übersetze menu.docx ins Englische"):
     ver(lavoro_pc.e_uso(t), f"col computer: {t}")
 for t in ("fammi un sito per la mia pizzeria", "crea un gioco del tris in HTML", "correggi il bug in main.py", "scrivi uno script python che rinomina i file di una cartella", "aggiungi una funzione al codice",
-          "ciao come stai", "che differenza c'è tra un'azione e un'obbligazione?", "sviluppa un programma per la fatturazione", "fai il commit e il push", "", None, "leggi index.html e dimmi cosa non va"):
+          "ciao come stai", "che differenza c'è tra un'azione e un'obbligazione?", "sviluppa un programma per la fatturazione", "fai il commit e il push", "", None, "leggi index.html e dimmi cosa non va",
+          "Traduci questa frase: il gatto dorme", "Leggi README.md e dimmi cosa fa", "scrivi uno script python che legge dati.csv", "Che differenza c'è tra .doc e .docx?", "Come si converte un PDF?", "Crea una presentazione sui delfini"):
     ver(not lavoro_pc.e_uso(t), f"come prima: {t}")
 ver(lavoro_pc.e_uso("sì, procedi", ["apri il gestionale e guarda la fattura 118"]) and not lavoro_pc.e_uso("sì, procedi", ["correggi main.py"]), "«sì, procedi» continua il discorso di prima")
 ver(not lavoro_pc.e_uso("e adesso raccontami una storia lunga su un cavaliere che parte per un viaggio in terre lontane", ["apri il gestionale"]), "un discorso nuovo e lungo no")
 ver(lavoro_pc.e_uso("ok", ["apri Paint", "bene", "grazie"]), "e si guarda un po' piu' indietro")
+ver(lavoro_pc.solo_un_documento("Traduci menu.docx in inglese") and not lavoro_pc.solo_un_documento("Stampa menu.docx") and not lavoro_pc.solo_un_documento("ciao"), "se quel documento l'ha allegato alla chat si lavora su quello")
 
 # ---- gli strumenti: quelli veri di Jack Code
 TUTTI = [*ai_router.TOOLS, *ai_router.TOOLS_PC, *ai_router.TOOLS_SCHERMO, *ai_router.TOOLS_SISTEMA]

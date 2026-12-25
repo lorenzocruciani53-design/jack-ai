@@ -847,6 +847,7 @@ TOOLS_SISTEMA = [
                "(zip), estrai, cestina, scrivi (un file di testo nuovo; con «in_fondo» aggiunge righe a uno che c'e' gia', anche un Word, con l'aspetto di quelle accanto), cambia_testo (dentro a un file che c'e' gia', anche Word, Excel, PowerPoint: «cerca» = le parole com'e' "
                "scritto adesso, «testo» = come devono diventare; il resto del file non si tocca), crea_cartella, stampa (foto, PDF, testi: su carta o in un PDF, senza aprire "
                "nessuna finestra), converti (foto e immagini in un altro formato, anche le HEIC dell'iPhone, o piu' piccole con «lato»; un Word, Excel o PowerPoint in PDF; un PDF in immagini, o in un PDF piu' leggero: l'originale resta), "
+               "traduci, correggi o riscrivi (le parole di un documento, che d'aspetto resta com'era: Word, PowerPoint, Excel, LibreOffice, testi; le fa l'app, in un file nuovo; «testo» = in che lingua, o come), "
                "unisci (piu' PDF, o foto e PDF, in un PDF solo, nell'ordine di «file»; «in» = «Desktop/nome.pdf»), "
                "dividi (un PDF in pagine singole, o solo certe «pagine»; con «togli» tutte tranne quelle; con «gira» le raddrizza; l'originale resta), "
                "annulla (rimette com'era l'ultima cosa fatta in questa chat), ripristina (riprende dal Cestino quello che l'utente ha buttato e lo rimette dov'era: «file» = le parole del suo nome; senza «file» "
@@ -854,7 +855,7 @@ TOOLS_SISTEMA = [
                "Una chiamata sola con tutti i file, mai uno per volta. Non sovrascrive niente e non cancella per sempre; risponde con quello che ha "
                "fatto davvero, gia' controllato.",
                {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["sposta", "copia", "rinomina", "comprimi", "estrai", "cestina", "scrivi", "cambia_testo",
-                                                                        "crea_cartella", "stampa", "converti", "unisci", "dividi", "annulla", "ripristina"]},
+                                                                        "crea_cartella", "stampa", "converti", "traduci", "correggi", "riscrivi", "unisci", "dividi", "annulla", "ripristina"]},
                 "file": {"type": "array", "items": {"type": "string"}, "description": "quali: i nomi, o un gruppo («*.pdf», «*.jpg»), o una cartella intera"},
                 "cartella": {"type": "string", "description": "dove stanno adesso (Desktop, Download, «Immagini/Mare»...)"},
                 "in": {"type": "string", "description": "dove metterli, o dove aprire lo zip («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
@@ -866,7 +867,7 @@ TOOLS_SISTEMA = [
                 "nomi": {"type": "array", "items": {"type": "string"}, "description": "rinomina: i nomi nuovi nello stesso ordine di «file», oppure uno "
                          "solo con {n} per numerarli tutti («Sardegna {n}»)"},
                 "ordina": {"type": "string", "enum": ["nome", "data", "recenti", "grandezza"], "description": "in che ordine numerarli (data = dal piu' vecchio)"},
-                "testo": {"type": "string", "description": "scrivi: il testo del file; cambia_testo: come devono diventare quelle parole"},
+                "testo": {"type": "string", "description": "scrivi: il testo del file; cambia_testo: come devono diventare quelle parole; traduci: «in inglese»; riscrivi: come («piu' formale»)"},
                 "togli": {"type": "boolean", "description": "cambia_testo: true per togliere quelle parole e basta; dividi: true per togliere quelle pagine"},
                 "in_fondo": {"type": "boolean", "description": "scrivi: true per aggiungere «testo» in fondo a un file che c'e' gia' (anche Word); il resto non si tocca"},
                 "in_cima": {"type": "boolean", "description": "scrivi: true per aggiungerlo in cima"},

@@ -57,15 +57,20 @@ for chiesto in ("Traduci a.txt e b.txt", "Traduci in inglese «Buongiorno a tutt
 
 # ---- le chiamate pronte, insieme alla richiesta
 r = D.pronte(WELCOME)
-ver('{"azione": "leggi", "file": ["Download/welcome.txt"]}' in r and '"file": ["Desktop/benvenuto.txt"]' in r and "L'originale resta" in r, "traduci e salva: le due chiamate, gia' scritte", r)
+UNA = '{"azione": "traduci", "file": ["Download/welcome.txt"], "testo": "in italiano"}'
+ver(UNA in r and "L'originale resta" in r, "traduci e salva: una chiamata sola, gia' scritta", r)
+r = D.pronte("Riassumi relazione.docx, che sta nei Documenti, e salvalo sul desktop come sintesi.txt")
+ver('{"azione": "leggi", "file": ["Documenti/relazione.docx"]}' in r and '"file": ["Desktop/sintesi.txt"]' in r and "L'originale resta" in r, "un riassunto e' un testo nuovo: si legge e si scrive", r)
+ver('{"azione": "traduci", "file": ["menu.docx"], "testo": "in tedesco"}' in D.pronte("Traduci menu.docx in tedesco") and '"correggi"' in D.pronte("Correggi gli errori in tesi.docx") and '"riscrivi"' in D.pronte("Riscrivi lettera.docx in modo più formale"), "un Word tradotto e' un Word, anche se non dice «salva»")
+ver("traduci" not in D.pronte("Traducimi avviso.txt") and '"leggi"' in D.pronte("Traducimi avviso.txt"), "un testo da capire e basta si traduce nella risposta", D.pronte("Traducimi avviso.txt"))
 ver('{"azione": "scrivi", "file": ["Documenti/diario.txt"], "in_fondo": true, "testo": "24 dicembre: chiamato l\'idraulico"}' in D.pronte(DIARIO), "la riga in fondo: una chiamata sola", D.pronte(DIARIO))
-ver("«sostituisci»: true" in D.pronte("Riscrivi meglio il testo di annuncio.txt e sostituiscilo") and "L'originale resta" not in D.pronte("Riscrivi meglio il testo di annuncio.txt e sostituiscilo"), "al posto di quello: lo dice")
+ver('"azione": "riscrivi"' in D.pronte("Riscrivi meglio il testo di annuncio.txt e sostituiscilo") and "L'originale resta" not in D.pronte("Riscrivi meglio il testo di annuncio.txt e sostituiscilo"), "al posto di quello: lo dice")
 ver(D.pronte("Nel file diario.txt, sotto «Dicembre», aggiungi la riga che ti ho detto") == "" and D.pronte("In diario.txt aggiungi dopo «Dicembre» una riga") == "", "«sotto «Dicembre»» non e' la riga da aggiungere")
 ver(D.pronte("Apri la calcolatrice") == "" and D.pronte("Aggiungi «latte» alla lista della spesa") == "", "per tutto il resto niente")
 TUTTI = [{"type": "function", "function": {"name": n, "description": n, "parameters": {"type": "object", "properties": {}}}} for n in
          ("pc_apri", "pc_elementi", "pc_file_leggi", "pc_file_cambia", "pc_scrivi_testo", "ricerca_web", "crea_file", "a", "b", "c", "d", "e", "f", "g", "h")]
 partita = lambda chiesto, tools=TUTTI, aperte=(): lavoro_pc.richiesta([{"role": "system", "content": "Sei Jack."}, {"role": "user", "content": chiesto}], tools, list(aperte))[0][-1]["content"]  # noqa: E731
-ver("(Dall'app, non dall'utente: si fa cosi'" in partita(WELCOME) and partita(WELCOME).startswith(WELCOME), "viaggiano in fondo alla domanda", partita(WELCOME))
+ver("(Dall'app, non dall'utente: si fa con una chiamata: pc_file_cambia con {" in partita(WELCOME) and partita(WELCOME).startswith(WELCOME), "viaggiano in fondo alla domanda", partita(WELCOME))
 ver("erano aperte" in partita(WELCOME, aperte=["Posta"]) and "Dall'app" in partita(WELCOME, aperte=["Posta"]) and "erano aperte" not in partita(WELCOME), "insieme alle finestre aperte, se ce ne sono")
 ver(partita("Apri la calcolatrice") == "Apri la calcolatrice", "le altre domande partono com'erano")
 ver("Dall'app" not in lavoro_pc.richiesta([{"role": "system", "content": "Sei Jack."}, {"role": "user", "content": WELCOME}], TUTTI, [], True)[0][-1]["content"], "in una cartella scelta per la sessione no: i file sono quelli")
@@ -118,7 +123,7 @@ def stato(chiesto, passi=(), **altro):
 s = stato(WELCOME)
 r = [D.prima_questo(s, a, WELCOME) for a in ("stampa", "comprimi", "sposta", "rinomina")]
 ver(all(x.startswith("NON FATTO") and "Download/welcome.txt" in x for x in r[:3]) and r[3] == "", "stampa, zip, sposta: prima si legge; dopo tre volte non insiste", r)
-ver(D.prima_questo(stato(WELCOME, fatto_ai_file={"leggi"}), "sposta", WELCOME).count("Adesso scrivi quello nuovo") == 1, "letto: adesso si scrive quello nuovo")
+ver(D.prima_questo(stato(WELCOME, fatto_ai_file={"leggi"}), "sposta", WELCOME).count(UNA) == 1, "letto: adesso si fa quello nuovo")
 ver(not D.prima_questo(stato(WELCOME, fatto_ai_file={"leggi", "scrivi"}), "sposta", WELCOME), "scritto: poi e' libero")
 for chiesto, azione in (("Traduci welcome.txt e poi spostalo nei Documenti", "sposta"), ("Traduci welcome.txt e stampalo", "stampa"), ("Riassumi nota.txt e poi cancella l'originale", "cestina"),
                         ("Riassumi nota.txt e metti tutto in una cartella nuova", "crea_cartella"), ("Sposta welcome.txt nei Documenti", "sposta")):
@@ -129,10 +134,10 @@ INVENTATA = "**Contenuto tradotto:**\nBenvenuto nella nuova installazione! Le ch
 mosso = ("pc_file_cambia", {"azione": "sposta", "file": ["welcome.txt"]}, "PC1: Spostati in Desktop: 1, controllato che ci siano. welcome.txt.")
 s = stato(WELCOME, [mosso], file_provati=[(True, "PC1: Spostati in Desktop: 1")])
 nota = fine_lavoro.manca(s, INVENTATA)
-ver("non l'hai mai aperto" in nota and '"file": ["Download/welcome.txt"]' in nota and "Desktop/benvenuto.txt" in nota, "la traduzione di un file mai aperto: lo rimanda a leggerlo", nota)
+ver("non c'e' ancora" in nota and UNA in nota, "la traduzione di un file mai aperto: lo rimanda a farla davvero", nota)
 s = stato(WELCOME, [mosso, ("pc_file_leggi", {"azione": "leggi", "file": "Desktop/welcome.txt"}, "«Desktop/welcome.txt»: Welcome! The keys are at the reception.")], file_provati=[(True, "x")])
 nota = fine_lavoro.manca(s, "Ecco la traduzione: Benvenuto! Le chiavi sono alla reception. L'ho salvata sul desktop.")
-ver("quel file non c'e' ancora" in nota and "Desktop/benvenuto.txt" in nota, "letto ma non scritto: lo rimanda a scriverlo", nota)
+ver("quel file non c'e' ancora" in nota and UNA in nota, "letto ma non scritto: lo rimanda a scriverlo", nota)
 ver("il file nuovo non l'ho ancora salvato" in fine_lavoro.la_verita(s, "L'ho salvata sul desktop."), "e se insiste, all'utente si dice la verita'", fine_lavoro.la_verita(s, "L'ho salvata sul desktop."))
 scritto = ("pc_file_cambia", {"azione": "scrivi", "file": ["Desktop/benvenuto.txt"], "testo": "Benvenuto!"}, "PC1: Scritto «benvenuto.txt» in Desktop, controllato: 1 riga.")
 s = stato(WELCOME, [("pc_file_leggi", {"azione": "leggi", "file": "Download/welcome.txt"}, "Welcome!"), scritto], file_provati=[(True, scritto[2])])
@@ -175,7 +180,7 @@ async def giro():
         r = await R._esegui_file(s, "pc_file_leggi", {"azione": "leggi", "cartella": "Download", "cerca": "welcome.txt"})
         ver("GIRASOLE22" in r and fatti[-1]["file"] == ["welcome.txt"] and D._aperto(s, D.quale(WELCOME)), "«leggi» col nome in «cerca»: arriva tutto il testo", (r, fatti))
         r = await R._esegui_file(s, "pc_file_cambia", {"azione": "sposta", "file": ["Download/welcome.txt"], "in": "Desktop", "nomi": ["benvenuto"]})
-        ver(r.startswith("NON FATTO") and "Desktop/benvenuto.txt" in r and len(fatti) == 1, "l'originale non si sposta", r)
+        ver(r.startswith("NON FATTO") and UNA in r and len(fatti) == 1, "l'originale non si sposta", r)
         r = await R._esegui_file(s, "pc_file_cambia", {"azione": "scrivi", "file": ["Desktop/benvenuto.txt"], "testo": "Benvenuto! Le chiavi sono alla reception."})
         ver("Scritto" in r and D._scritto(s) and fine_lavoro.manca(s, "Fatto, è sul desktop: benvenuto.txt.") == "", "scritta la traduzione, puo' rispondere", r)
         s = stato(DIARIO)
