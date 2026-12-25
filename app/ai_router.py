@@ -5291,6 +5291,12 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return "NON RINOMINATO ANCORA: il nome nuovo sta scritto dentro ai file, e questi non li avevi letti. Li ho aperti io:\n\n" + scritti + "\n\nAdesso rifai «rinomina» coi nomi giusti, per tutti."
         if azione == "rinomina" and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato))):
             return no
+        if azione == "sposta":   # divide una cartella con le sue regole: ognuno al posto suo, e quello che non voleva toccato resta li' (25/12/2026)
+            if li := in_ordine.da_elencare(stato, a, estranei.intera(stato)):
+                elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40)
+                al_posto_suo.promessa(stato, await _in_ordine(stato, pc, str(elenco.get("testo") or "")))
+            if no := in_ordine.prima(stato, a):
+                return no
         if leggere := quale_versione.da_leggere(stato, azione, a, estranei.intera(stato)):   # ne rimette una senza aver guardato le altre
             await _le_versioni(stato, pc, leggere)
         a, altro, no = quale_versione.sistema(stato, azione, a, estranei.intera(stato))

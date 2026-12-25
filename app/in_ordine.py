@@ -10,6 +10,7 @@ Qui, senza AI:
 Se l'utente non ha dato regole le decide l'AI: qui si guarda solo che alla fine non resti fuori niente senza dirlo. Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 
@@ -24,7 +25,7 @@ _IN = r"(?:in|nella|nel|nell['’]|dentro(?: (?:a|la|alla))?|into|inside|to|en|d
 _ART = r"(?:(?:una|un['’]?|la|l['’]|a|an|the|une?|le|eine[rnm]?|de[nrm]|die|das|el|uma|sua|its|own|their|propria|apposita|nuova|altra|new|separate|neue[nr]?|nouveau|nouvelle|nueva|nova)\s*)"
 _CARTELLA = r"(?:cartella|sottocartella|cartelletta|directory|folder|subfolder|ordner|unterordner|dossier|sous-dossier|carpeta|subcarpeta|pasta|subpasta)"
 _CHIAMATA = r"(?:chiamat[ao]|che si chiam[ai]|di nome|called|named|namens|appel[ée]e?|nomm[ée]e?|llamada|de nombre|chamada)"
-_NOME = r"(?-i:[A-ZÀ-Ý0-9][\w'’&.-]*[\w])(?:\s+(?:(?:di|del|della|dei|delle|e|of|the|de|du|des|do|da|and|und|y|et)\s+)?(?-i:[A-ZÀ-Ý0-9][\w'’&-]*)){0,4}"
+_NOME = r"(?-i:[A-ZÀ-Ý0-9][\w'’&.-]*[\w])(?:\s+(?:(?:di|del|della|dei|delle|e|of|the|de|du|des|do|da|and|und|y|et)\s+)?(?!(?:excel|pdfs?|word|powerpoint|zips?|dwg|csv|jpe?gs?|photos?|foto)\b)(?-i:[A-ZÀ-Ý0-9][\w'’&-]*)){0,4}"
 _DOVE = re.compile(rf"(?i)(?<![\w/\\]){_IN}\s+(?:{_ART}{{0,3}}(?:{_CARTELLA}\s+)?(?:{_CHIAMATA}\s+)?)(?:[«\"“„]\s*+(?P<a>[^\s»\"”“][^»\"”“\n]{{0,59}}?)\s*+[»\"”“]|(?P<b>{_NOME}))")
 _NON_CARTELLE = re.compile(r"(?i)^(?:desktop|scrivania|escritorio|bureau|schreibtisch|download|downloads|scaricati|documenti|documents|pdf|word|excel|powerpoint|jpe?g|png|zip|italia\w*|ingles\w*|english|gennaio|febbraio|marzo|aprile|maggio|"
                            r"giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|june|july|august|september|october|november|december|\d{1,4}|"
@@ -37,15 +38,19 @@ _VUOTE = frozenset(liscio("""
 il lo la i gli le un uno una dei degli delle del dello della al allo alla ai agli alle nel nella con per tra fra che chi cui non come anche invece pero poi mentre insieme tutto tutta tutti tutte quello quella quelli
 quelle questo questa questi queste ogni qualsiasi qualunque tipo cosa cose file files documento documenti roba li mettile mettili mettimi mettila mettilo metti mettere vanno va voglio vorrei sposta spostali spostale spostami spostare dividi
 dividili ordine posto cartella cartelle sono stanno sta sia sul sulla suo sua suoi sue mio mia miei mie nostro nostri era the my our all any that which into put move goes want them they please folder folders and everything anything type kind
-alle die der das den mir meine meinen alles leg verschiebe ordner und les des mes tous toutes mets deplace dossier los las mis todos todas pon mueve carpeta os as meus minhas todos coloca move pasta mi me ma ed solo proprio direttamente ci
+alle die der das den mir meine meinen alles leg verschiebe ordner und les des mes tous toutes mets deplace dossier los las mis todos todas pon mueve carpeta os as meus minhas todos coloca move pasta mi me ma ed solo proprio direttamente ci gia
 quanto riguarda relativi relative dentro ecco allora ok grazie favore piacere scarica scaricati desktop scrivania mettimeli mettimele sistema sistemami riordina riordinami organizza raccogli raccogliere vorrei fammi crea creami cui""").split())
 _TIPI = (
     (r"foto|fotograf|immagin|photo|pictur|imag|bild|screenshot|schermat|scatt", "jpg jpeg png heic heif gif bmp tif tiff webp raw cr2 nef dng"),
     (r"video|filmat|film|movie|clip", "mp4 mov avi mkv wmv webm m4v mpg mpeg 3gp"),
     (r"music|canzon|audio|bran|song|lied|chanson|cancion|registrazion", "mp3 wav m4a flac ogg aac wma opus"),
-    (r"pdf", "pdf"), (r"word", "doc docx docm odt rtf"), (r"excel|spreadsheet|fogl", "xls xlsx xlsm ods csv"), (r"powerpoint|presentazion|slide|diaposit|present", "ppt pptx pps ppsx odp key"),
+    (r"pdf", "pdf"), (r"word", "doc docx docm odt rtf"), (r"excel|spreadsheet|fogl|sheets?$|workbook", "xls xlsx xlsm ods csv"), (r"powerpoint|presentazion|slide|diaposit|present", "ppt pptx pps ppsx odp key"),
     (r"zip|compress", "zip rar 7z tar gz"), (r"programm|installat|installer|setup|eseguibil", "exe msi msix dmg pkg deb rpm appimage"),
+    (r"(?:dwg|dxf|cad|autocad)$", "dwg dxf dwt dgn"),
 )
+# Detti con la loro estensione: «i dwg», «gli stl», «i file .psd» (25/12/2026: i disegni di un geometra restavano fuori).
+_ESTENSIONI = frozenset("stl obj skp rvt ifc psd indd svg eps gcode epub mobi azw srt ics vcf eml msg xml json html htm mp3 mp4 wav avi mov mkv jpg jpeg png gif heic tif tiff raw txt rtf odt ods csv xls xlsx doc docx ppt pptx rar iso apk exe msi dmg torrent ttf otf p7m".split())
+_NOMI_DEI_DISEGNI = re.compile(r"(?:disegn|planimetr|tavol|piant|prospett|elaborat|progett|drawing|zeichnung|plan|dessin|dibuj|desenh)")
 _TENERE = re.compile(r"(?i)\b(?:non|senza|don['’]?t|do not|not|nicht|ne|no|n[ãa]o)\b[^.;\n]{0,60}?\b(?:spost\w*|tocc\w*|muov\w*|move|touch|verschieb\w*|anfass\w*|berühr\w*|d[ée]plac\w*|touch\w*|muev\w*|toc\w+|toques|mex\w+|mov\w+)|\blasci(?:a|ali|ale|ala|alo|arli|arle)\b|"
                      r"\btranne\b|\beccetto\b|\ba parte\b|\bescluso\b|\bexcept\b|\bleave\b|\baußer\b|\blass\w*\b|\bsauf\b|\blaisse\w*\b|\bexcepto\b|\bdeja\w*\b|\bexceto\b|\bdeixa\w*\b")
 _COMINCIA = re.compile(r"(?i)\b(?:cominci\w*|inizi\w*|start\w*|begin\w*|anfang\w*|beginn\w*|commenc\w*|empiez\w*|come[cç]\w*)\s++(?:(?:con|per|da|with|mit|par|por|com)\b\s*+)?(?:le parole |la parola |the word )?[«\"“]?(?P<x>[\w.-]{1,40})")
@@ -67,39 +72,120 @@ def _parole(testo: str) -> list[str]:
 
 
 def _tipo(parole) -> set[str]:
-    return {e for p in parole for come, quali in _TIPI if re.match(rf"(?:{come})", p) for e in quali.split()}
+    return {e for p in parole for come, quali in _TIPI if re.match(rf"(?:{come})", p) for e in quali.split()} | {p for p in parole if p in _ESTENSIONI}
 
 
 def _di_un_tipo(p: str) -> bool:
     return bool(_tipo([p]))
 
 
+# «in Foto, che c'è già,»: non e' una cosa da mettere da nessuna parte.
+_GIA_C_E = re.compile(r"(?i)[,(]?\s?\b(?:che (?:gi[aà] )?(?:c['’](?:è|e['’]?)|esiste|ho|abbiamo|trovi)(?: gi[aà])?|gi[aà] (?:esistente|pronta|fatta)|(?:that|which) (?:already )?(?:exists?|is there|I have)(?: already)?|(?:die )?(?:es )?schon gibt|qui existe déjà|que ya existe|que já existe)(?!\w)\)?,?")
+_CREA_CON = re.compile(rf"(?i)\b{_CARTELLA}\s{{1,3}}(?:{_CHIAMATA}\s{{1,3}})?(?:[«\"“„]\s*+(?P<a>[^\s»\"”“][^»\"”“\n]{{0,59}}?)\s*+[»\"”“]|(?P<b>{_NOME})),?\s{{1,3}}(?:con(?: dentro)?|per|dove (?:ci )?(?:mett\w+|va|vanno)|in cui (?:mett\w+|va|vanno)|ci (?:va|vanno|metti)|with|for|where)\s{{1,3}}(?P<che>[^\s.;:!?][^.;:!?\n]{{2,160}})")
+_DOCUMENTI = re.compile(r"(?i)\b(?:documenti|documents|dokumente|documentos)\b")
+
+
 def regole(chiesto) -> list[dict]:
     """[{in, parole, tutte, tipo, tutto, resto}] nell'ordine in cui le ha dette: «i verbali in Verbali», «tutto quello che riguarda il torneo di Fondi in Torneo Fondi»."""
-    testo, fuori, fine = str(chiesto or "")[:6000], [], 0
-    for m in _DOVE.finditer(testo):
+    testo, fuori, fine = _GIA_C_E.sub(lambda m: " " * len(m[0]), str(chiesto or "")[:6000]), [], 0
+    trovati = list(_DOVE.finditer(testo))
+    for i, m in enumerate(trovati):
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         prima = testo[fine:m.start()]
         che = re.split(r"[.;:!?\n]", prima)[-1]
-        if not nome or _NON_CARTELLE.match(nome) or not che.strip():
+        if not nome or _NON_CARTELLE.match(nome):
+            continue
+        if _al_contrario(testo, trovati, i):   # «in Foto le foto, in Disegni i dwg»: che cosa ci va sta dopo
+            che = prima = re.split(r"[.;:!?\n]", testo[m.end():trovati[i + 1].start() if i + 1 < len(trovati) else m.end() + 200])[0]
+        if not che.strip():
             continue
         fine = m.end()
-        tutto = bool(_TUTTO.search(che) and (r := _RIGUARDA.search(che)))
-        if tutto:
-            che = che[r.end():].split(",")[0]
-        parole, del_nome = _parole(che), _parole(nome)
-        if _IL_RESTO.search(che):
-            fuori.append({"in": nome, "parole": [], "tutte": False, "tipo": set(), "tutto": False, "resto": True, "detto": prima.strip(" ,")})
-            continue
-        if not parole and not del_nome:
-            continue
-        tipo, altre = _tipo(parole), [_radice(p) for p in parole if not _di_un_tipo(p)]
-        comuni = [p for p in altre if p in {_radice(x) for x in del_nome}]
-        scelte = altre if tutto else comuni or altre[:1]
-        if not scelte and not tipo:
-            scelte = [_radice(p) for p in del_nome if not _di_un_tipo(p)]
-        fuori.append({"in": nome, "parole": list(dict.fromkeys(scelte)), "nome": [_radice(p) for p in del_nome if not _di_un_tipo(p)], "tipo": tipo, "tutto": tutto, "resto": False, "detto": " ".join(prima.split()).strip(" ,.")[-160:]})
+        if r := _regola(nome, che, prima, testo[m.end():m.end() + 60].split(".")[0]):
+            fuori.append(r)
+    for m in _CREA_CON.finditer(testo):   # «crea una cartella Nocera con tutto quello che riguarda Nocera»
+        nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
+        che = m["che"][:d.start()] if (d := _DOVE.search(m["che"])) else m["che"]
+        if nome and not _NON_CARTELLE.match(nome) and nome not in [r["in"] for r in fuori] and (r := _regola(nome, che, che, "")):
+            fuori.append(r)
     return fuori
+
+
+def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
+    """Una regola: in quella cartella, che cosa ci va. None = non si capisce."""
+    tutto = bool(_TUTTO.search(che + " " + dopo) and (r := _RIGUARDA.search(che)))   # «quello che riguarda Nocera va in Nocera, di qualunque tipo sia»
+    if tutto:
+        che = che[r.end():].split(",")[0]
+    nomi_propri = {_radice(p) for p in re.findall(r"(?<=[^\W_]\s)[A-ZÀ-Ý][\w'’]{2,}|(?<=^\s)[A-ZÀ-Ý][\w'’]{2,}", " " + che) if liscio(p) not in _VUOTE}
+    parole, del_nome = _parole(che), _parole(nome)
+    if _IL_RESTO.search(che):
+        return {"in": nome, "parole": [], "tutte": False, "tipo": set(), "tutto": False, "resto": True, "detto": prima.strip(" ,")}
+    if not parole and not del_nome:
+        return None
+    tipo, altre = _tipo(parole), [_radice(p) for p in parole if not _di_un_tipo(p)]
+    if not parole and _DOCUMENTI.search(che):   # «i documenti in Carte»
+        tipo = set("pdf doc docx docm odt rtf txt md".split())
+    if tipo & {"dwg", "dxf"}:   # «i disegni dwg»: i dwg sono i disegni, e «pianta piano terra.dwg» la parola «disegni» nel nome non ce l'ha
+        altre = [p for p in altre if not _NOMI_DEI_DISEGNI.match(p)]
+    comuni = [p for p in altre if p in {_radice(x) for x in del_nome}]
+    scelte = altre if tutto else comuni or altre[:1]
+    if tutto and comuni and set(comuni) <= nomi_propri and len(comuni) == len(set(map(_radice, del_nome))):   # «la casa di Nocera» in «Nocera»: basta Nocera, «contratto NOCERA.pdf» la parola «casa» non ce l'ha
+        scelte = comuni
+    if not scelte and not tipo:
+        scelte = [_radice(p) for p in del_nome if not _di_un_tipo(p)]
+    return {"in": nome, "parole": list(dict.fromkeys(scelte)), "nome": [_radice(p) for p in del_nome if not _di_un_tipo(p)], "tipo": tipo, "tutto": tutto, "resto": False, "detto": " ".join(prima.split()).strip(" ,.")[-160:]}
+
+
+def _al_contrario(testo: str, trovati: list, i: int) -> bool:
+    """«In Foto le foto, in Disegni i dwg, in Carte i PDF»: nella frase, prima della prima cartella non c'e' niente da metterci."""
+    qui = max((testo.rfind(x, 0, trovati[i].start()) for x in ".;:!?\n"), default=-1) + 1
+    fine = re.search(r"[.;:!?\n]|$", testo[trovati[i].end():]).start() + trovati[i].end()
+    nella_frase = [t for t in trovati if qui <= t.start() < fine]
+    subito = re.split(r"[.;:!?\n]", testo[nella_frase[0].end():nella_frase[0].end() + 200])[0]
+    if _parole(_VERBI.sub(" ", testo[qui:nella_frase[0].start()])) or subito.lstrip()[:1] in ("", ",") or not (_parole(subito) or _DOCUMENTI.search(subito) or _IL_RESTO.search(subito)):
+        return False   # «Nella cartella Cantieri, sul desktop, ci butto di tutto»: quella e' la cartella da dividere
+    return len(nella_frase) > 1 or bool(_TUTTO.search(subito) and _RIGUARDA.search(subito))
+
+
+_VERBI = re.compile(r"(?i)\b(?:mett|spost|port|infil|va\b|vanno|finisc|raccogl|crea|fa(?:i|mmi)|put|move|goes?|leg|mets|pon|coloc)\w*")
+
+
+def capite(chiesto) -> bool:
+    """Le regole si sono capite tutte? «Tutto quello che riguarda…» senza sapere in che cartella: meglio nessuna chiamata pronta che una divisione sbagliata (25/12/2026)."""
+    testo = str(chiesto or "")[:6000]
+    frasi = [f for f in re.split(r"[.;!?\n]", testo) if _RIGUARDA.search(f) and _TUTTO.search(f) and not _TENERE.search(f)]
+    return len(frasi) <= sum(r["tutto"] for r in regole(testo))
+
+
+def _fermi_per_tipo(chiesto) -> list[tuple[frozenset, tuple]]:
+    """«Gli zip non toccarli», «lascia stare le foto del matrimonio»: [(estensioni, parole che deve avere nel nome)]."""
+    fuori = []
+    for frase in re.split(r"[;\n]|\.(?=\s|$)|(?<=[,)])\s+(?=(?:ma|però|pero'|mentre|but|und|aber|mais|pero|mas)\b)", str(chiesto or "")[:6000]):
+        if not _TENERE.search(frase):
+            continue
+        for pezzo in re.split(r",|\b(?:e|ed|né|ma|and|or|nor|but|und|et|y)\b", re.sub(r"[«\"“][^»\"”\n]{1,60}[»\"”]", " ", frase)):
+            if _DOVE.search(pezzo) and not _TENERE.search(pezzo):   # «i PDF in Carte»: questa e' una regola
+                continue
+            parole = [p for p in _parole(re.sub(_TENERE.pattern.replace("(?i)", "(?i:", 1) + ")", " ", _DOVE.sub(" ", pezzo))) if p not in _RESTANO]
+            if tipo := _tipo(parole):
+                fuori.append((frozenset(tipo), tuple(_radice(p) for p in parole if not _di_un_tipo(p))))
+    return fuori
+
+
+_RESTANO = frozenset("restano resta restare rimangono rimane rimanere stare dove com era erano fuori adesso sono vanno toccarli toccarle toccarlo toccarla spostarli spostarle toccare spostare stay alone where untouched touch move them they are".split())
+
+
+def _frasi_ferme(chiesto) -> str:
+    """Le frasi di «non toccare», senza virgolette: un file col nome detto cosi' com'e' («il file leggere prima lascialo dov'e'»)."""
+    return " | ".join(" ".join(re.findall(r"\w+", liscio(f))) for f in re.split(r"[;\n]|\.(?=\s|$)", str(chiesto or "")[:6000]) if _TENERE.search(f) and not _DOVE.search(f))
+
+
+def _fermo(nome: str, no: list, tipi: list, frasi: str) -> bool:
+    if _vietato(nome, no):
+        return True
+    gambo, _p, est = nome.rpartition(".")
+    intero, detto = liscio(gambo or nome), " ".join(re.findall(r"\w+", liscio(gambo or nome)))
+    pezzi = re.findall(r"[^\W\d_]+", intero)
+    return any(est.lower() in quali and (not parole or any(_ha(pezzi, intero, p) for p in parole)) for quali, parole in tipi) or len(detto) >= 6 and " " in detto and re.search(rf"(?<!\w){re.escape(detto)}(?!\w)", frasi) is not None
 
 
 def _non_toccare(chiesto) -> list[tuple[str, str]]:
@@ -131,6 +217,8 @@ def _livello(regola: dict, nome: str, testo: str) -> int:
     pezzi, scritte = re.findall(r"[^\W\d_]+", intero), re.findall(r"[^\W\d_]+", dentro[:900])
     parole, tipo_giusto = regola["parole"], est.lower() in regola["tipo"]
     if regola["tutto"]:
+        if est.lower() in ("xls", "xlsx", "xlsm", "ods", "csv"):   # le ore di tutti i cantieri, con una riga anche per Nocera, non sono «di Nocera»: conta come comincia
+            scritte = re.findall(r"[^\W\d_]+", dentro[:120])
         return 4 if parole and (all(_ha(pezzi, intero, p) for p in parole) or all(any(s.startswith(p) for s in scritte) for p in parole)) else 0
     if regola["tipo"]:
         if not tipo_giusto:
@@ -145,10 +233,11 @@ def _livello(regola: dict, nome: str, testo: str) -> int:
 def dividi(chiesto, file: list[str], testi: dict | None = None) -> dict:
     """{"piano": {cartella: [file]}, "fermi": quelli che non vuole toccati, "dubbi": {file: [cartelle]}, "fuori": che non c'entrano con niente}."""
     testi, no, regole_ = testi or {}, _non_toccare(chiesto), regole(chiesto)
+    tipi, frasi = _fermi_per_tipo(chiesto), _frasi_ferme(chiesto)
     piano, fermi, dubbi, fuori = {r["in"]: [] for r in regole_}, [], {}, []
     resto = next((r["in"] for r in regole_ if r["resto"]), "")
     for f in file:
-        if _vietato(f, no):
+        if _fermo(f, no, tipi, frasi):
             fermi.append(f)
             continue
         voti = {r["in"]: _livello(r, f, str(testi.get(f) or "")) for r in regole_ if not r["resto"]}
@@ -174,8 +263,11 @@ def vuole(chiesto) -> bool:
 
 def da_leggere(chiesto, file: list[str]) -> list[str]:
     """I documenti che dal nome non si capisce che cosa sono: quelli vanno aperti."""
-    d = dividi(chiesto, file)
-    return [f for f in [*d["fuori"], *d["dubbi"]] if f.rpartition(".")[2].lower() in _CON_PAROLE][:QUANTI_LEGGERE] if regole(chiesto) else []
+    d, tutto = dividi(chiesto, file), [r for r in regole(chiesto) if r["tutto"]]
+    quali = [*d["fuori"], *d["dubbi"]]
+    if tutto:   # «quello che riguarda la casa di Nocera, di qualunque tipo»: puo' starci scritto dentro, anche in un PDF che dal tipo andrebbe in Carte
+        quali += [f for c, ff in d["piano"].items() if c not in [r["in"] for r in tutto] for f in ff]
+    return [f for f in quali if f.rpartition(".")[2].lower() in _CON_PAROLE][:QUANTI_LEGGERE] if regole(chiesto) and capite(chiesto) else []
 
 
 # ---- quello che si dice a Jack
@@ -214,8 +306,8 @@ def sotto_l_elenco(stato: dict, chiesto, testo: str, testi: dict) -> str:
     prima = prima if prima.get("cartella") == cartella else {}
     d = dividi(chiesto, file, testi)
     stato["in_ordine"] = {"cartella": cartella, "chiesto": str(chiesto or ""), "file": file, "va_in": {**prima.get("va_in", {}), **{f: c for c, ff in d["piano"].items() for f in ff}}, "fermi": sorted({*prima.get("fermi", []), *d["fermi"]}),
-                          "dove": prima.get("dove", {}), "con_regole": bool(regole(chiesto))}
-    if not d["piano"]:
+                          "dove": prima.get("dove", {}), "con_regole": bool(regole(chiesto)) and capite(chiesto)}
+    if not d["piano"] or not capite(chiesto):
         return ""
     lette = [f for f in file if testi.get(f)]
     return ("\n\nDIVISI DALL'APP con le regole dell'utente" + (f" (di {_virgolette(lette, 6)} il nome non dice niente: ho guardato dentro)" if lette else "") + ". Se vanno bene falle tutte insieme, cosi' come sono:\n"
@@ -223,6 +315,55 @@ def sotto_l_elenco(stato: dict, chiesto, testo: str, testi: dict) -> str:
             + (f"\nNon si toccano, l'ha detto l'utente: {_virgolette(d['fermi'])}." if d["fermi"] else "")
             + (f"\nPossono andare in due posti, decidi tu da quello che ha detto: {'; '.join(f'«{f}» ({' o '.join(c)})' for f, c in list(d['dubbi'].items())[:10])}." if d["dubbi"] else "")
             + (f"\nNon sono niente di quello che ha detto: {'; '.join(f'«{f}»' + (f' (dentro: «{_inizio(testi[f])}»)' if testi.get(f) else ' (dentro non ci sono parole: e una scansione, per capirla guardala con pc_apri)' if f in testi else '') for f in d['fuori'][:15])}. Restano dove sono, e alla fine dillo." if d["fuori"] else ""))
+
+
+def da_elencare(stato: dict, a: dict, chiesto) -> str:
+    """Comincia a spostare senza aver guardato che cosa c'e' nella cartella: quella da elencare. "" = gia' vista, o non e' una divisione con le sue regole."""
+    if stato.get("in_ordine") or not vuole(chiesto) or len(regole(chiesto)) < 2 or not capite(chiesto):
+        return ""
+    posti = {re.sub(r"[\\/]?[^\\/]*$", "", f) for f in _file(a) if re.search(r"[\\/]", f)}
+    cartella = str(a.get("cartella") or "").strip() or (posti.pop() if len(posti) == 1 else "")
+    return "" if liscio(re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]) in {liscio(r["in"]) for r in regole(chiesto)} else cartella   # quella e' gia' una di arrivo
+
+
+def _file(a: dict) -> list[str]:
+    f = a.get("file")
+    return [str(x).strip() for x in ([f] if isinstance(f, str) else f or []) if str(x).strip()]
+
+
+def _mossi(o: dict, a: dict) -> list[str]:
+    """I file di quella cartella che questa chiamata sposterebbe, col loro nome vero: anche «*.pdf», «foto», o il nome senza estensione."""
+    fuori, altra = [], str(a.get("cartella") or "").strip()
+    if altra and _ultima(altra) != _ultima(o["cartella"]):
+        return []
+    for t in _file(a) or (["*"] if altra or a.get("per") else []):
+        posto, nome = re.sub(r"[\\/]?[^\\/]*$", "", t), re.split(r"[\\/]", t)[-1]
+        if posto and _ultima(posto) != _ultima(o["cartella"]):
+            continue
+        for pezzo in nome.split(";"):
+            n = liscio(pezzo.strip())
+            fuori += [f for f in o["file"] if (fnmatch.fnmatch(liscio(f), n) if any(c in n for c in "*?") else n in (liscio(f), liscio(f.rpartition(".")[0])))]
+    return list(dict.fromkeys(fuori))
+
+
+def prima(stato: dict, a: dict) -> str:
+    """Sta per metterne uno nella cartella sbagliata: «contratto NOCERA.pdf» fra i PDF, e l'utente voleva insieme tutto quello che riguarda Nocera. O sposta quello che non andava toccato (25/12/2026).
+    Rifatta uguale passa: ci ha pensato."""
+    o = stato.get("in_ordine")
+    if not o or not o.get("con_regole") or not o.get("va_in"):
+        return ""
+    mossi, arrivo = _mossi(o, a), _ultima(str(a.get("in") or ""))
+    storti = {f: o["va_in"][f] for f in mossi if f in o["va_in"] and (a.get("per") or _ultima(o["va_in"][f]) != arrivo)}
+    fermi, firma = [f for f in mossi if f in o["fermi"]], json.dumps([sorted(mossi), arrivo], ensure_ascii=False)
+    if not (storti or fermi) or firma in o.setdefault("ripensati", []):
+        return ""
+    o["ripensati"].append(firma)
+    mancano = fuori_posto(stato)[0]
+    dove: dict[str, list[str]] = {}
+    for f, c in storti.items():
+        dove.setdefault(c, []).append(f)
+    return ("NON SPOSTATO: " + (f"questi l'utente non li vuole toccati: {_virgolette(fermi, 8)}. " if fermi else "") + ("da quello che ha detto l'utente " + "; ".join(f"{_virgolette(ff, 8)} va in «{c}»" for c, ff in dove.items()) + ". " if dove else "")
+            + "Le chiamate giuste, tutte insieme:\n" + "\n".join(_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()))
 
 
 def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:
@@ -258,7 +399,7 @@ def fuori_posto(stato: dict) -> tuple[dict, dict, list[str]]:
 _LO_DICE = re.compile(r"(?i)\b(?:rest(?:a|ano|ati|ate|ato)|rimast\w*|rimang\w*|ho lasciat\w*|lasciat\w*|non ho (?:toccat|spostat)\w*|left|remain\w*|übrig|geblieben|rest(?:e|ent|és|ées)|quedan?|qued[oó]|ficaram|ficou)\b")
 
 
-def manca(stato: dict, risposta: str) -> str:
+def manca(stato: dict, risposta: str, chiesto="") -> str:
     """Sta per dire «fatto»: quelli rimasti fuori o finiti nella cartella sbagliata, con le chiamate per rimediare. "" = tutto a posto."""
     o = stato.get("in_ordine")
     if not o or not o["dove"]:
