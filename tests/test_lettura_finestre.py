@@ -492,6 +492,38 @@ except Exception as exc:  # noqa: BLE001 - questo computer non ha un lettore di 
     letta = None
 if letta is not None:
     ver(len(letta) == 5 and "Anna Verdolini | 333 5550101 | Viterbo (scelta)" in letta, "e col lettore vero di questo computer", letta)
+# una casella saltata dal lettore si rilegge da sola; una vuota davvero non si va nemmeno a guardare
+def a_pezzi(tolte, seconda):
+    """L'elenco senza alcune scritte: «seconda» = quello che dice il lettore quando gli si mostra solo la casella."""
+    img, dette = disegna("elenco")
+    vere, volte = pc_testo.righe, []
+
+    def finte(quale, *_a, **_k):
+        volte.append(quale.size)
+        return [s for s in dette if s[0] not in tolte] if len(volte) == 1 else [(seconda, 5, 5, 40, 12)] if seconda else []
+    pc_testo.righe = finte
+    try:
+        return [e["riga"] for e in a_vista.voci(img) if e.get("riga")], len(volte)
+    finally:
+        pc_testo.righe = vere
+
+
+ver(a_pezzi({"333 5550126"}, "333 5550126") == ([" | ".join(r) for r in RUBRICA], 2), "un numero saltato in mezzo agli altri: riletto da solo", a_pezzi({"333 5550126"}, "333 5550126"))
+ver(a_pezzi({"333 5550126"}, "")[0][1] == "Anna Verdi | – | Terni", "e se non si legge nemmeno cosi' si vede che manca", a_pezzi({"333 5550126"}, ""))
+RUBRICA[1] = ("Anna Verdi", " ", "Terni")
+ver(a_pezzi({" "}, "inventato") == (["Alba Serra | 333 5550118 | Orvieto", "Anna Verdi | – | Terni", *(" | ".join(r) for r in RUBRICA[2:])], 1), "una casella vuota resta vuota, senza chiedere al lettore", a_pezzi({" "}, "inventato"))
+RUBRICA[1] = ("Anna Verdi", "333 5550126", "Terni")
+# sul Mac il menu in alto c'e' sempre, anche quando la finestra non dice niente; e la foto prende anche la barra del titolo
+SOLO_MAC = [{"n": "Rubrica", "t": "Text"}, {"n": "Python", "t": "MenuItem", "b": True}]
+ver(a_vista.tace({"elementi": SOLO_MAC}) and not a_vista.tace({"elementi": [*SOLO_MAC, {"n": "Nuovo", "t": "Button"}]}), "sul Mac una finestra muta si guarda anche se il menu in alto parla")
+IN_CIMA = [("[n | Rubrica x", 10, 4, 120, 14), ("Rubrica dei clienti di Terni", 10, 6, 200, 14), ("Nome", 20, 60, 40, 14), ("Rubrica", 20, 90, 60, 14)]
+ver([s[0] for s in a_vista._senza_titolo(IN_CIMA, "Rubrica — Giochino")] == ["Rubrica dei clienti di Terni", "Nome", "Rubrica"] and a_vista._senza_titolo(IN_CIMA, "") == IN_CIMA and a_vista._senza_titolo([], "x") == [],
+    "il titolo della finestra non e' il nome di un campo", a_vista._senza_titolo(IN_CIMA, "Rubrica — Giochino"))
+# una parola spezzata dal lettore torna intera; due parole vicine restano due
+vere_parole, pc_testo._parole = pc_testo._parole, lambda _img: [[("Paes", 10, 10, 40, 20), ("e", 51.5, 14, 10, 14)], [("Via", 10, 50, 30, 20), ("a", 45, 54, 10, 14), ("12", 70, 50, 20, 20), ("B", 92, 50, 10, 20)], [("Salva", 10, 90, 50, 20), ("con", 64, 94, 30, 14)]]
+spezzate = [r[0] for r in pc_testo.righe(Image.new("L", (300, 120), 255))]
+pc_testo._parole = vere_parole
+ver(spezzate == ["Paese", "Via a 12 B", "Salva con"], "«Paes e» e' «Paese»; «Salva con» resta di due parole", spezzate)
 cercati = elementi._CERCATI.get(elementi.insieme.chat_adesso() or "", ())
 elementi._CERCATI[elementi.insieme.chat_adesso() or ""] = ("118",)
 detto = elementi._quella_chiesta({"finestra": "Rubrica", "elementi": viste, "a_vista": True, "hwnd": 1})[1]

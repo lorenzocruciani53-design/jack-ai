@@ -374,6 +374,10 @@ def su_bianco(img):
     return Image.composite(C.invert(C.difference(g, dietro)), g, dietro.point(_C_E))
 
 
+# Il lettore di Windows ogni tanto spezza una parola: «Paes e», «A ri». Fra due parole vere lo spazio piu' stretto, su 405 in tre caratteri e cinque misure, e' 0,20 dell'altezza (25/12/2026).
+_MAI_UNO_SPAZIO = 0.13
+
+
 def _gruppi(img, ingrandisci: float) -> tuple[list[list[tuple]], float]:
     """Le parole vicine sulla stessa riga, insieme, e di quanto era ingrandita l'immagine."""
     from PIL import Image
@@ -393,9 +397,14 @@ def _gruppi(img, ingrandisci: float) -> tuple[list[list[tuple]], float]:
     for parole in _parole(grande):
         gruppo: list = []
         for voce in sorted((v for v in parole if v[0].strip()), key=lambda v: v[1]):
-            if gruppo and voce[1] - (gruppo[-1][1] + gruppo[-1][3]) > 1.6 * max(voce[4], gruppo[-1][4]):
+            vuoto = (voce[1] - (gruppo[-1][1] + gruppo[-1][3])) / max(voce[4], gruppo[-1][4], 1) if gruppo else 0
+            if vuoto > 1.6:
                 fuori.append(gruppo)
                 gruppo = []
+            if gruppo and vuoto < _MAI_UNO_SPAZIO and gruppo[-1][0][-1:].isalpha() and voce[0][:1].islower():
+                p = gruppo.pop()
+                y0, y1 = min(p[2], voce[2]), max(p[2] + p[4], voce[2] + voce[4])
+                voce = (p[0] + voce[0], p[1], y0, voce[1] + voce[3] - p[1], y1 - y0)
             gruppo.append(voce)
         if gruppo:
             fuori.append(gruppo)

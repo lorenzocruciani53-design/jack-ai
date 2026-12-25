@@ -71,8 +71,8 @@ def _coi_miei(finestra: int, viste: list[dict]) -> list[dict]:
 
 
 def tace(dati: dict) -> bool:
-    """Di quella finestra si sa solo la cornice, o qualche scritta: ne' un campo, ne' un pulsante, ne' una riga."""
-    return not any(e["t"] not in ("Text", "ProgressBar") and not e.get("cornice") and (str(e.get("n") or "").strip() or e["t"] in _CAMPI) for e in dati.get("elementi") or [])
+    """Di quella finestra si sa solo la cornice, il menu in alto (sul Mac c'e' sempre) o qualche scritta: ne' un campo, ne' un pulsante, ne' una riga."""
+    return not any(e["t"] not in ("Text", "ProgressBar") and not e.get("cornice") and not e.get("b") and (str(e.get("n") or "").strip() or e["t"] in _CAMPI) for e in dati.get("elementi") or [])
 
 
 def _dentro(finestra: int, zona: tuple) -> tuple:
@@ -107,7 +107,7 @@ def aggiungi(dati: dict) -> dict:
         finestra, zona = int(dati.get("hwnd") or 0), pc_schermo._zona_davanti()
         if not zona or zona[2] - zona[0] < 100 or zona[3] - zona[1] < 60:
             return dati
-        viste = guarda(finestra, _dentro(finestra, tuple(int(v) for v in zona)))
+        viste = guarda(finestra, _dentro(finestra, tuple(int(v) for v in zona)), "" if os.name == "nt" else str(dati.get("finestra") or ""))
     except Exception as exc:  # noqa: BLE001 - PC bloccato, senza lettore di scritte: resta quello che la finestra dice
         print(f"[a vista] non letta: {type(exc).__name__}: {exc}")
         return dati
@@ -118,7 +118,42 @@ def aggiungi(dati: dict) -> dict:
     return {**dati, "elementi": [*dati["elementi"], *nuove], "a_vista": True} if nuove else dati
 
 
-def guarda(finestra: int, zona: tuple) -> list[dict]:
+def _senza_titolo(scritte: list[tuple], titolo: str) -> list[tuple]:
+    """Dove la foto prende anche la barra del titolo (Mac e Linux): il titolo sta gia' in cima all'elenco, e sembrava il nome di un campo («[n | Rubrica x»)."""
+    netto = lambda t: re.sub(r"[\W_]", "", str(t)).lower()  # noqa: E731
+    pezzi = [p for p in map(netto, re.split(r"\s[—–|-]\s", titolo)) if len(p) > 3]
+    in_alto = 2.6 * max(9.0, sorted(s[4] for s in scritte)[len(scritte) // 2]) if scritte else 0
+    return [s for s in scritte if not (s[2] + s[4] / 2 < in_alto and any(p in netto(s[0]) and len(netto(s[0])) <= len(p) + 6 for p in pezzi))]
+
+
+def _rileggi_le_saltate(g, scritte: list[tuple], t: dict) -> None:
+    """Le caselle di una tabella dove si vede dell'inchiostro e il lettore non ha detto niente (un numero di telefono in mezzo agli altri, 25/12/2026): lette da sole, ingrandite.
+    Vuote davvero, o ancora illeggibili: restano com'erano."""
+    file = [*([t["testata"]] if t["testata"] else []), *t["righe"]]
+    fatte = 0
+    for k in range(len(file[0])):
+        sue = [scritte[r[k]] for r in file if r[k] >= 0]
+        if len(sue) < 0.6 * len(file):
+            continue
+        x0, x1, alta = min(s[1] for s in sue), max(s[1] + s[3] for s in sue), max(s[4] for s in sue)
+        for r in file:
+            if r[k] >= 0 or fatte >= 4 or not (vicine := [scritte[i] for i in r if i >= 0]):
+                continue
+            mezzo = sum(s[2] + s[4] / 2 for s in vicine) / len(vicine)
+            z = tuple(round(v) for v in (max(0, x0 - 4), max(0, mezzo - 0.75 * alta), min(g.width, x1 + 0.2 * (x1 - x0) + 4), min(g.height, mezzo + 0.75 * alta)))
+            netto, dove = _pulita(g.crop(z)) if z[2] - z[0] > 8 and z[3] - z[1] > 6 else (None, None)
+            if not dove or dove[2] - dove[0] <= 3:
+                continue
+            from PIL import Image
+            foglio = Image.new("L", (netto.width + 2 * netto.height, 3 * netto.height), 255)
+            foglio.paste(netto, (netto.height, netto.height))
+            fatte += 1
+            if letto := " ".join(q[0] for q in pc_testo.righe(foglio, 3.0)).strip():
+                scritte.append((letto, z[0] + dove[0], z[1] + dove[1], dove[2] - dove[0], dove[3] - dove[1]))
+                r[k] = len(scritte) - 1
+
+
+def guarda(finestra: int, zona: tuple, titolo: str = "") -> list[dict]:
     """Le voci di quella parte di schermo. Se da prima non e' cambiato niente, le stesse di prima: leggere le scritte costa qualche decimo di secondo."""
     from . import foto
     img = foto.prendi(zona[0], zona[1], zona[2] - zona[0], zona[3] - zona[1])
@@ -128,7 +163,7 @@ def guarda(finestra: int, zona: tuple) -> list[dict]:
     if prima:
         return _coi_miei(finestra, prima[3])
     f = img.width / max(1, zona[2] - zona[0])   # sul Mac la foto puo' avere il doppio dei punti
-    trovate = voci(img, zona[0], zona[1], f)
+    trovate = voci(img, zona[0], zona[1], f, titolo)
     with _CHIAVE:
         _LETTE[:] = [(finestra, zona, grigia, trovate), *(x for x in _LETTE if x[0] != finestra)][:3]
     return _coi_miei(finestra, trovate)
@@ -260,11 +295,11 @@ def _stesso(a: tuple, b: tuple) -> bool:
     return all(abs(p - q) <= 6 for p, q in zip(a, b))
 
 
-def voci(img, dx: int = 0, dy: int = 0, f: float = 1.0) -> list[dict]:
+def voci(img, dx: int = 0, dy: int = 0, f: float = 1.0, titolo: str = "") -> list[dict]:
     """Dall'immagine di una finestra all'elenco di quello che c'e' dentro, dall'alto in basso: campi (col nome della scritta accanto e quello che contengono),
     pulsanti, scritte. (dx, dy) = dove comincia sullo schermo, «f» = quanti punti dell'immagine fanno un punto dello schermo."""
     g = img if img.mode == "L" else img.convert("L")
-    scritte = [s for s in pc_testo.righe(img) if re.search(r"\w", s[0])][:MASSIMO]
+    scritte = _senza_titolo([s for s in pc_testo.righe(img) if re.search(r"\w", s[0])][:MASSIMO], titolo)
     pulsanti: dict[int, tuple] = {}
     riquadri: list[dict] = []       # {"z", "nomi": [(distanza, quale)], "dentro": [quale]}
 
@@ -302,6 +337,7 @@ def voci(img, dx: int = 0, dy: int = 0, f: float = 1.0) -> list[dict]:
                 "v": valore, "c": False, "s": stato, "img": True, "frase": nome}
     colorata = functools.lru_cache(maxsize=None)(lambda i: bool(_colorato(img, g, scritte[i])))
     for n, t in enumerate(righe_a_vista.trova(scritte, riquadri, pulsanti, colorata), 1):   # una tabella: righe intere, e non campi e pulsanti finti
+        _rileggi_le_saltate(g, scritte, t)
         intorno = lambda s: (s[1], s[2], s[1] + s[3], s[2] + s[4])  # noqa: E731
         nomi = [scritte[i][0] if i >= 0 else "–" for i in t["testata"] or ()]
         while nomi and nomi[-1] == "–":
@@ -316,7 +352,7 @@ def voci(img, dx: int = 0, dy: int = 0, f: float = 1.0) -> list[dict]:
             if len(sue) > 1:
                 prima.update(riga=" | ".join(testi), id=n * 1000 + k + 1, **({"colonne": " | ".join(nomi)} if nomi else {}))
             fuori += [prima, *({**voce(scritte[i][0], "Text", intorno(scritte[i])), "cella": n * 1000 + k + 1} for i in sue[1:])]
-        usate |= t["sue"]
+        usate |= t["sue"] | {i for r in (*t["righe"], t["testata"] or ()) for i in r if i >= 0}
         riquadri[:] = [r for r in riquadri if not ({q for _d, q in r["nomi"]} | set(r["dentro"])) & t["sue"]]
     for r in riquadri:
         for i, s in enumerate(scritte):     # quello che c'e' scritto dentro, anche se da solo non sembrava stare in un riquadro

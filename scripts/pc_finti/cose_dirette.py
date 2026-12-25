@@ -701,6 +701,22 @@ def si_disegna(P):
     J("fine")
 
 
+def _spazi():
+    """Fra parola e parola, quanto e' largo lo spazio (parti dell'altezza) per il lettore di questo computer: si vede se ne spezza qualcuna."""
+    from app import foto, pc_schermo, pc_testo
+    try:
+        z, viste, vere = pc_schermo._zona_davanti(), [], pc_testo._parole
+        img = foto.prendi(z[0], z[1], z[2] - z[0], z[3] - z[1])
+        pc_testo._parole = lambda i: [viste.append(g) or g for g in vere(i)]
+        try:
+            pc_testo.righe(img)
+        finally:
+            pc_testo._parole = vere
+        return [(a[0], b[0], round((b[1] - a[1] - a[3]) / max(a[4], b[4], 1), 2)) for g in viste for a, b in zip(g, g[1:]) if b[1] - a[1] - a[3] < 0.5 * max(a[4], b[4])][:40]
+    except Exception as exc:  # noqa: BLE001 - serve solo a capire
+        return repr(exc)
+
+
 def elenco_disegnato(P):
     """Una tabella in un programma che si disegna da solo: righe intere, la riga scelta si vede, e il titolo di una colonna non e' un campo."""
     J, ver, breve = P.J, P.ver, P.breve
@@ -711,7 +727,7 @@ def elenco_disegnato(P):
     if "SCRITTE SULLO SCHERMO" in t or "non si legge" in t.lower() or not r["ok"] and SU_WAYLAND:
         print("    (qui le finestre che non dicono niente non si leggono guardandole:", breve(r)[:200], ")")
     else:
-        ver("riga: Anna Verdolini | 333 5550101 | Viterbo" in t and "colonne: Nome | Telefono | Paese" in t and "campo di testo" not in t, "una tabella disegnata: righe intere, coi titoli delle colonne", t[:900])
+        ver("riga: Anna Verdolini | 333 5550101 | Viterbo" in t and "colonne: Nome | Telefono | Paese" in t and "campo di testo" not in t, "una tabella disegnata: righe intere, coi titoli delle colonne", (t[:900], _spazi()))
         r = J("clicca_elemento", nome="Anna Verdolini")
         ver(r["ok"] and _ultimo(f, "riga", "Anna Verdolini") == "Anna Verdolini" and "333 5550101 | Viterbo (scelta)" in _testo(r), "clicca la riga giusta, e vede che e' scelta", (breve(r), _testo(r)[:700], f.eventi("riga")[-2:]))
         r = J("scrivi_testo", nome="Telefono", testo="333 5550142")
