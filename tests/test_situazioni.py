@@ -10,6 +10,8 @@ os.environ.update(SECRET_KEY="k", SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI=
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.stdout.reconfigure(encoding="utf-8")
 from app import manuale, situazioni as S  # noqa: E402
+# Le schede vere, come il giorno in cui si sono scritte: qui si prova quando una scheda c'entra, non se e' scaduta (quella del biglietto aereo in autunno).
+manuale.date = type("QuelGiorno", (manuale.date,), {"today": classmethod(lambda c: c(2026, 12, 25))})
 
 male = 0
 
