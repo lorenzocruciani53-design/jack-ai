@@ -13,13 +13,17 @@ mkdir -p ~/.config; printf '[Layout]\nLayoutList=it\nUse=true\n' > ~/.config/kxk
 kwin_wayland --version
 (pipewire & sleep 1; wireplumber) > uscita/pipewire.txt 2>&1 &
 X=--xwayland; [ $KDE_SESSION_VERSION = 5 ] && X=   # quello di Ubuntu 24.04 senza una scheda grafica cade, e KWin 5 resta fermo ad aspettarlo
-kwin_wayland --virtual --width 1920 --height 1080 --scale ${SCALA:-1} --output-count ${SCHERMI:-1} $X --no-lockscreen --socket wayland-0 > uscita/kwin.txt 2>&1 &
+kwin_wayland --virtual --width 1920 --height 1080 --output-count ${SCHERMI:-1} $X --no-lockscreen --socket wayland-0 > uscita/kwin.txt 2>&1 &
 for i in $(seq 60); do sleep 0.5; [ -S $XDG_RUNTIME_DIR/wayland-0 ] && break; done
 sleep 3
 export WAYLAND_DISPLAY=wayland-0; [ -n "$X" ] && export DISPLAY=:$(ls /tmp/.X11-unix 2>/dev/null | sed -n 's/^X//p' | head -1)
 XAUTHORITY=$(ls $XDG_RUNTIME_DIR/xauth_* 2>/dev/null | head -1); export XAUTHORITY
 dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE KDE_FULL_SESSION KDE_SESSION_VERSION QT_QPA_PLATFORM LANG LANGUAGE XDG_RUNTIME_DIR > /dev/null 2>&1
 pkill -f 'libexec/xdg-desktop-portal|lib/xdg-desktop-portal'   # chi si e' acceso prima dello schermo non lo vede: riparte da solo alla prima domanda
+if [ "${SCALA:-1}" != 1 ]; then   # come dalle impostazioni dello schermo: l'opzione di KWin da sola non basta
+  for i in $(seq ${SCHERMI:-1}); do kscreen-doctor output.$i.scale.$SCALA; done
+  sleep 1; kscreen-doctor -o | grep -i "scale\|geometry"
+fi
 plasmashell > uscita/plasmashell.txt 2>&1 &
 sleep 6
 [ -n "$SENZA_PERMESSO" ] || python3 -X utf8 -u scripts/pc_finti/kde_permesso.py

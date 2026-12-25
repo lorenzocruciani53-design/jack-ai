@@ -55,7 +55,7 @@ jeepney.new_method_return = lambda m, firma=None, dati=(): Messaggio(2, dati)
 sys.modules["jeepney"] = jeepney
 KWIN, fili = ":1.5", {}
 stato = {"finestre": [], "schermi": [[0, 0, 1920, 1080], [1920, 0, 1280, 1024]], "mouse": [500, 400], "attesa": None, "caricati": [], "file": None, "appunti": "quelli dell'utente",
-         "layout": 0, "foto": "si", "klipper": True, "kwin": True, "portale": "si", "sessione": None, "gettoni": [], "domande": 0, "registrato": None, "sordo": 0}
+         "layout": 0, "foto": "si", "disegna": "gl2", "klipper": True, "kwin": True, "portale": "si", "sessione": None, "gettoni": [], "domande": 0, "registrato": None, "sordo": 0}
 fatto, colpi, giu = [], [], set()
 
 
@@ -182,7 +182,12 @@ class Filo:
             return si(stato["appunti"])
         if che == "getLayout":
             return si(stato["layout"])
+        if che == "Get":
+            assert corpo == ("org.kde.kwin.Compositing", "compositingType"), corpo
+            return si(("s", stato["disegna"])) if stato["disegna"] else no("org.freedesktop.DBus.Error.UnknownObject")
         if che == "CaptureArea":
+            assert stato["disegna"] != "qpainter", "senza la scheda grafica KWin 6.8 qui cade"
+            stato["foto_chieste"] = stato.get("foto_chieste", 0) + 1
             if stato["foto"] != "si":
                 return no("org.kde.KWin.ScreenShot2.Error.NoAuthorized")
             x, y, w, h, _cose, manico = corpo
@@ -362,6 +367,14 @@ stato["klipper"] = True
 K.select = types.SimpleNamespace(select=lambda r, w, x, quanto: (r, [], []))   # su Windows non guarda dentro a un tubo
 img = K.foto((10, 20, 64, 48))
 ver(img.size == (64, 48) and img.mode == "RGB" and img.getpixel((5, 5)) == (0x33, 0x66, 0xCC), "la foto la da' KWin (Plasma 6.8)", (img.size, img.getpixel((5, 5))))
+stato["disegna"], lanciati = "qpainter", []
+K.subprocess = types.SimpleNamespace(run=lambda c, **k: lanciati.append(c), DEVNULL=-3, SubprocessError=RuntimeError)
+quante = stato["foto_chieste"]
+ver(errore(K.foto, (0, 0, 20, 20)) == K.SENZA_SCHEDA and stato["foto_chieste"] == quante and not lanciati, "se KDE disegna senza scheda grafica non chiede foto a nessuno: KWin cadrebbe", lanciati)
+stato["disegna"] = ""
+ver(K.foto((0, 0, 20, 20)).size == (20, 20), "un KWin che non dice come disegna si prova lo stesso")
+stato["disegna"] = "gles"
+ver(K.foto((0, 0, 20, 20)).size == (20, 20), "coi disegni dei telefoni («gles») si'")
 stato["foto"] = "no"; lanciati = []
 grande = Image.new("RGB", (6400, 2160), "#102030"); grande.paste("#aa2211", (3840, 0, 3850, 10))   # due schermi ingranditi al doppio
 

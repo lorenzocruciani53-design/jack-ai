@@ -717,6 +717,18 @@ def incolla(testo: str) -> None:
 # ------------------------------------------------------------------ foto
 
 SENZA_FOTO = ("Per vedere lo schermo su KDE mi serve Spectacle, il suo programma per le foto dello schermo, e qui non c'e': si installa dal programma per le app di KDE." + INTANTO)
+SENZA_SCHEDA = ("Le foto dello schermo qui non si possono fare: KDE sta disegnando senza la scheda grafica, come succede in certi computer virtuali. Finestre, pulsanti e campi li leggo e li uso "
+                "lo stesso.")
+
+
+def _senza_scheda() -> bool:
+    """KDE disegna senza la scheda grafica? Allora le foto non si chiedono a nessuno: il Plasma 6.8 invece di dire di no cade, con tutta la scrivania, e in quelli di prima Spectacle resta
+    li' ad aspettare (25/12/2026)."""
+    try:
+        r = _domanda("org.kde.KWin", "/Compositor", "org.freedesktop.DBus.Properties", "Get", "ss", ("org.kde.kwin.Compositing", "compositingType"))
+    except _No:
+        return False   # un KWin che non lo dice piu'
+    return not str(r[0][1]).startswith("gl")   # «gl2», «gles»
 
 
 def _da_kwin(z: tuple):
@@ -774,6 +786,11 @@ def _da_spectacle():
 def foto(z: tuple):
     """Quel pezzo di schermo, come immagine a colori."""
     with _CHIAVE:
+        try:
+            if _senza_scheda():
+                raise ErroreMac(SENZA_SCHEDA)
+        except (OSError, TimeoutError) as exc:
+            raise ErroreMac("La scrivania di questo computer non risponde.") from exc
         if _C.get("solo_spectacle") is not True:
             try:
                 img = _da_kwin(z)

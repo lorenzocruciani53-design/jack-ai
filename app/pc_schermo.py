@@ -173,6 +173,8 @@ def _cattura(numero=None):
         return foto.prendi(*schermi[quale]), schermi[quale]
     except ErroreSchermo:
         raise
+    except mac.ErroreMac as exc:   # la scrivania dice perche' non si puo'
+        raise ErroreSchermo(str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - PC bloccato, schermo spento
         raise ErroreSchermo("Non riesco a vedere lo schermo: forse il PC è bloccato o lo schermo è spento.") from exc
 

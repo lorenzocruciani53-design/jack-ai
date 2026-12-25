@@ -21,6 +21,13 @@ def _sotto(chi, piani=14):
         yield from _sotto(tuple(f), piani - 1)
 
 
+def ricordo():
+    try:
+        K.foto(K.schermi()[0]).save("uscita/domanda.jpg")
+    except K.ErroreMac as exc:
+        print("     senza foto:", exc, flush=True)
+
+
 def rispondi():
     da = time.monotonic()
     visto = []
@@ -34,12 +41,12 @@ def rispondi():
             if time.monotonic() > da + 15 and len(voci) > 1 and not visto:   # non si trova il pulsante: si racconta che cosa c'e'
                 visto.append(1)
                 print("     sullo schermo:", [(v[2], v[1][:60]) for v in voci if v[1]][:30], flush=True)
-                K.foto((0, 0, 1920, 1080)).save("uscita/domanda.jpg")
+                ricordo()
             si = next((v for v in voci if v[2] == 43 and v[1].replace("&", "").strip().lower() in SI), None)
             if si:
                 spunte = [bool(V._ha(V._stati(V._chiedi([(*v[0], V._I + "Accessible", "GetState", "", ())])[0]), V._SPUNTATO)) for v in voci if v[2] == 7]
                 print("KDE chiede:", " | ".join(v[1].replace("\n", " ") for v in voci if v[1] and v[2] != 75), "- spunte:", spunte, flush=True)
-                K.foto((0, 0, 1920, 1080)).save("uscita/domanda.jpg")
+                ricordo()
                 time.sleep(0.5)
                 V._chiedi([(*si[0], V._I + "Action", "DoAction", "i", (0,))])
                 return
