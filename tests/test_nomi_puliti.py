@@ -1,0 +1,106 @@
+"""«Togli il numero davanti, la scritta DEF in fondo e tutte quelle lineette basse»: l'AI faceva «la_sera_sul_lago.mp3» e diceva che le lineette erano sparite (app/nomi_puliti.py, 25/12/2026)."""
+from casa_finta import CHIESTE, SC, fine, leggi, pulita, stato, usa, ver  # noqa: I001 - per prima: vuota le chiavi
+
+import time
+
+from app import nomi_puliti as N
+
+CANTI = ("Sul dekstop c'è la cartella Canti con le registrazioni per il coro, ma i nomi sono orrendi. Togli il numero davanti, la scritta DEF in fondo e tutte quelle lineette basse: deve restare solo il titolo del canto.")
+VECCHI = ["01_la_sera_sul_lago_DEF.mp3", "02_stella_del_nord_DEF.mp3", "05_7_note_per_anna_DEF.mp3", "10_99_lanterne_DEF.mp3", "scaletta concerto.txt"]
+GIUSTI = {"la sera sul lago.mp3", "stella del nord.mp3", "7 note per anna.mp3", "99 lanterne.mp3", "scaletta concerto.txt"}
+
+
+def cartella(nomi=VECCHI, dove="Canti"):
+    pulita()
+    d = SC / dove
+    d.mkdir(parents=True)
+    for i, n in enumerate(nomi):
+        (d / n).write_bytes(b"x" * (i + 1))
+    return d
+
+
+def nomi(d):
+    return {p.name for p in d.iterdir()}
+
+
+# ---- i nomi come li faceva l'AI: con dentro ancora le lineette
+d = cartella()
+s = stato(CANTI)
+r = leggi(s, azione="elenca", cartella="Desktop/Canti")
+ver("I NOMI NUOVI li ha gia' fatti l'app" in r and '"7 note per anna.mp3"' in r and '"99 lanterne.mp3"' in r and "scaletta concerto.txt" not in r.split("I NOMI NUOVI")[1], "sotto l'elenco la chiamata coi nomi giusti", r)
+ver(s.get("da_fare_lei") and s["da_fare_lei"][0][1]["azione"] == "rinomina", "e se l'AI chiude senza farla la fa l'app", s.get("da_fare_lei"))
+r = usa(s, azione="rinomina", cartella="Desktop/Canti", file=VECCHI[:4], nomi=["la_sera_sul_lago.mp3", "stella_del_nord.mp3", "note_per_anna.mp3", "lanterne.mp3"])
+ver(nomi(d) == GIUSTI and "I nomi li ha fatti l'app" in r and "I tuoi non andavano bene" in r, "nella cartella ci sono i nomi giusti, coi titoli che hanno un numero loro", (r, nomi(d)))
+ver(N.manca(s, "Ho rinominato tutti i canti.", CANTI) == "", "e alla fine non manca niente")
+r = usa(s, azione="rinomina", cartella="Desktop/Canti", file=["*"], nomi=["{n}"]) if False else ""
+r = leggi(s, azione="elenca", cartella="Desktop/Canti")
+ver("I NOMI NUOVI" not in r, "guardati di nuovo, sono gia' a posto: «7 note per anna» tiene il suo 7", r)
+s2 = stato(CANTI)
+ver("I NOMI NUOVI" not in leggi(s2, azione="elenca", cartella="Desktop/Canti"), "anche in un'altra richiesta")
+
+# ---- solo alcuni, o col jolly, o senza nomi
+for a in ({"file": VECCHI[:1], "nomi": ["la_sera_sul_lago.mp3"]}, {"file": ["*"], "nomi": ["{n}"]}, {"file": ["*.mp3"]}, {"file": ["Desktop/Canti/" + VECCHI[1]], "nomi": ["Stella del nord.mp3"]}):
+    d = cartella()
+    s = stato(CANTI)
+    r = usa(s, azione="rinomina", **({"cartella": "Desktop/Canti"} if "/" not in a["file"][0] else {}), **a)
+    ver({x.lower() for x in nomi(d)} == GIUSTI, f"tutti in una volta: {a}", (r, nomi(d)))
+d = cartella()
+r = usa(stato(CANTI), azione="rinomina", cartella="Desktop/Canti", file=VECCHI[:4], nomi=["La sera sul lago.mp3", "Stella del nord.mp3", "7 note per Anna.mp3", "99 lanterne.mp3"])
+ver(nomi(d) == {"La sera sul lago.mp3", "Stella del nord.mp3", "7 note per Anna.mp3", "99 lanterne.mp3", "scaletta concerto.txt"} and "I tuoi non" not in r, "i suoi, giusti e con la maiuscola, vanno bene", (r, nomi(d)))
+
+# ---- ha finito lasciandone indietro
+d = cartella()
+s = stato(CANTI)
+leggi(s, azione="elenca", cartella="Desktop/Canti")
+no = N.manca(s, "Fatto: ho tolto numeri e lineette basse.", CANTI)
+ver("ci sono ancora 4 nomi" in no and '"99 lanterne.mp3"' in no and "pc_file_cambia {" in no, "sta per dire fatto, e non e' vero", no)
+
+# ---- altre cartelle, altre parole
+CASI = [
+    ("Ripulisci i nomi delle foto in Desktop/Gita: via IMG_, via la data e niente trattini", "Gita", ["IMG_2026-08-12_lago-grande.jpg", "IMG_2026-08-13_rifugio.jpg", "mappa.pdf"], {"lago grande.jpg", "rifugio.jpg", "mappa.pdf"}),
+    ("Nella cartella Scansioni sul desktop togli dai nomi «copia di» e il (1)", "Scansioni", ["Copia di contratto.pdf", "polizza (1).pdf", "Copia di referto (2).pdf", "1984.pdf"], {"contratto.pdf", "polizza.pdf", "referto.pdf", "1984.pdf"}),
+    ("Rename the songs in Desktop/Songs so that only the title is left: no track number, no \"LIVE\", spaces instead of underscores", "Songs", ["01 - blue_river LIVE.mp3", "02 - 4_seasons LIVE.mp3", "03 - home.mp3"], {"blue river.mp3", "4 seasons.mp3", "home.mp3"}),
+    ("I nomi dei file nella cartella Verbali sul desktop sono tutti in maiuscolo: togli il maiuscolo e metti gli spazi al posto degli underscore", "Verbali", ["VERBALE_DI_MARZO.docx", "VERBALE_DI_APRILE.docx", "nota.txt"], {"Verbale di marzo.docx", "Verbale di aprile.docx", "nota.txt"}),
+    ("Togli il numero davanti ai nomi dei file in Desktop/Ricette", "Ricette", ["1. torta.txt", "2. crostata.txt", "3. 4 quarti.txt"], {"torta.txt", "crostata.txt", "4 quarti.txt"}),
+    ("Togli il numero davanti ai nomi dei file in Desktop/Libri", "Libri", ["100 passi.pdf", "il lago.pdf", "la valle.pdf", "stelle.pdf"], {"100 passi.pdf", "il lago.pdf", "la valle.pdf", "stelle.pdf"}),
+    ("Togli dai nomi in Desktop/Moduli gli spazi doppi e la parola BOZZA", "Moduli", ["richiesta  ferie BOZZA.docx", "BOZZA permesso.docx", "bozzetto.png"], {"richiesta ferie.docx", "permesso.docx", "bozzetto.png"}),
+]
+for chiesto, dove, prima, dopo in CASI:
+    d = cartella(prima, dove)
+    s = stato(chiesto)
+    r = leggi(s, azione="elenca", cartella=f"Desktop/{dove}")
+    pronte = s.get("da_fare_lei") or []
+    if pronte:
+        r = usa(s, pronte[0][0], **pronte[0][1])
+    ver(nomi(d) == dopo, f"«{chiesto[:80]}»", (r, nomi(d)))
+
+# ---- c'e' anche altro da fare: i nomi li fa l'AI, e si guarda solo che non ci sia rimasto quello che andava tolto
+ANCHE = "Nella cartella Canti sul desktop togli dai nomi il numero davanti e le lineette basse, e metti in fondo il nome del coro, Verdolini"
+d = cartella(VECCHI[:2])
+s = stato(ANCHE)
+ver("I NOMI NUOVI" not in leggi(s, azione="elenca", cartella="Desktop/Canti"), "niente chiamata pronta: c'e' un pezzo che l'app non sa fare")
+r = usa(s, azione="rinomina", cartella="Desktop/Canti", file=VECCHI[:2], nomi=["la_sera_sul_lago_DEF Verdolini.mp3", "02 stella del nord DEF Verdolini.mp3"])
+ver(r.startswith("NON RINOMINATO") and "«_»" in r and "il numero 02 davanti" in r and nomi(d) == set(VECCHI[:2]), "le lineette e il numero sono rimasti: si dice", r)
+r = usa(s, azione="rinomina", cartella="Desktop/Canti", file=VECCHI[:2], nomi=["la sera sul lago DEF Verdolini.mp3", "stella del nord DEF Verdolini.mp3"])
+ver(nomi(d) == {"la sera sul lago DEF Verdolini.mp3", "stella del nord DEF Verdolini.mp3"}, "coi nomi giusti passa", r)
+
+# ---- non c'entra
+for chiesto, a in (("Rinomina le foto della cartella Canti in Sardegna 1, Sardegna 2 e così via", {"file": VECCHI[:2], "nomi": ["Sardegna 1.mp3", "Sardegna 2.mp3"]}),
+                   ("Rinomina 01_la_sera_sul_lago_DEF.mp3 in canto_della_sera.mp3", {"file": VECCHI[:1], "nomi": ["canto_della_sera.mp3"]})):
+    d = cartella(VECCHI[:2])
+    r = usa(stato(chiesto), azione="rinomina", cartella="Desktop/Canti", **a)
+    ver(set(a["nomi"]) <= nomi(d), f"passa com'e': «{chiesto[:70]}»", (r, nomi(d)))
+d = cartella(VECCHI[:2])
+r = leggi(stato("Nel foglio soci.xlsx togli i trattini dai nomi. È nella cartella Canti"), azione="elenca", cartella="Desktop/Canti")
+ver("I NOMI NUOVI" not in r, "i nomi dentro a un foglio non sono quelli dei file", r)
+d = cartella(["01_sera.mp3", "02_sera.mp3", "03_alba.mp3"])
+s = stato("Togli il numero davanti ai nomi in Desktop/Canti")
+r = leggi(s, azione="elenca", cartella="Desktop/Canti")
+ver('"_sera.mp3"' not in r and "«sera.mp3»" in r and "chiedi all'utente" in r and '"nomi": ["alba.mp3"]' in r, "due finirebbero con lo stesso nome: si chiede", r)
+r = usa(s, azione="rinomina", cartella="Desktop/Canti", file=["*"])
+ver(nomi(d) == {"01_sera.mp3", "02_sera.mp3", "alba.mp3"} and "chiedi" in r.lower(), "e intanto si fanno gli altri", (r, nomi(d)))
+for storto in (None, 5, "", "nomi " * 3000, "togli dai nomi " + "«" * 500):
+    t = time.time()
+    N.regole(storto), N.pronta({}, storto, "x"), N.manca({}, storto, storto), N.sistema({}, storto, {"file": [None], "nomi": None})
+    ver(time.time() - t < 1.5, f"dati storti: {str(storto)[:20]!r}", time.time() - t)
+fine()

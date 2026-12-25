@@ -39,7 +39,7 @@ def _mosse(stato: dict, dove: str = "fatti_pc") -> list[tuple]:
 
 def _detto(fatto: tuple, n: int = 170) -> str:
     """Le parole del computer, senza il suo nome davanti."""
-    testo = " ".join(re.sub(r"^\s*[^:\n]{1,40}: ", "", fatto[2], count=1).split())
+    testo = " ".join(re.sub(r"^[^:\n]{1,40}: ", "", fatto[2], count=1).split())
     return (testo if len(testo) <= n else testo[:n - 1] + "…").replace("«", "'").replace("»", "'")
 
 
