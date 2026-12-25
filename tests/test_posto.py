@@ -850,6 +850,20 @@ def _vera_da_sola(pid, nascosti):
 ver(cercato(70), "chi ha aperto chi: da un servizio di Windows, e' venuta da sola")
 ver(not cercato(60) and not cercato(99), "dal programma in cui si lavora, o non si sa da chi: no")
 ver(cercato(90, {91}) and not cercato(90, {92}) and not cercato(90) and not cercato(90, {91, 92}), "nel Terminale di Windows: conta chi ha fatto nascere la finestra")
+foto_ = []
+_un_attimo = posto._albero
+padri_veri, padri_dopo = dict(padri), {k: v for k, v in padri.items() if k != 91}   # il comando del programma (91) e' durato un attimo, la finestra nera di Windows (92) c'e' ancora
+
+
+class Passa(dict):
+    def items(self):
+        foto_.append(1)
+        return (padri_veri if len(foto_) == 1 else padri_dopo).items()
+
+
+padri = Passa(padri_veri)
+ver(cercato(90) and len(foto_) == 2, "un altro programma lancia un comando in quel momento: si riguarda un attimo dopo, e conta la finestra che e' ancora li'", foto_)
+padri = padri_veri
 
 # --- «apri il prompt dei comandi»: l'ha chiesta l'utente, resta davanti
 da_capo("a")

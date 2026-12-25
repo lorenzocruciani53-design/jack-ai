@@ -571,7 +571,12 @@ def _da_sola(davanti: int, p: Posto) -> bool:
         albero = _albero()
         chi, lavoro = _processo(davanti), {_processo(p.finestra), os.getpid()}
         if albero.get(chi, (0, ""))[1] == "windowsterminal.exe":   # il Terminale ospita la finestra di un altro: chi l'ha aperta ha appena fatto nascere un conhost
-            nuovi = [padre for pid, (padre, nome) in albero.items() if nome == "conhost.exe" and _nato(pid) >= p.quando - 2]
+            nati = {pid: padre for pid, (padre, nome) in albero.items() if nome == "conhost.exe" and _nato(pid) >= p.quando - 2}
+            if len(nati) > 1 and not all(_viene_da_windows(x, lavoro, albero) for x in nati.values()):   # un altro programma ha lanciato un comando in questo momento: quello dura un attimo, la finestra nera resta
+                time.sleep(0.4)
+                ancora = _albero()
+                nati = {pid: padre for pid, padre in nati.items() if pid in ancora}
+            nuovi = list(nati.values())
         else:
             nuovi = [chi]
         return bool(nuovi) and all(_viene_da_windows(x, lavoro, albero) for x in nuovi)

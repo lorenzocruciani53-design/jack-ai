@@ -1385,6 +1385,8 @@ def scrivi_testo(a: dict) -> str:
         raise ErroreSchermo("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per i file usa scrivi_file.")
     from . import elementi
     campo, com_erano, nel_nome, dove = None, None, 0, ""
+    if testo and a.get("foglio_nuovo") and (dove := _foglio_nuovo(pg)):
+        a, sostituisci = {k: v for k, v in a.items() if k not in ("numero", "nome", "sostituisci", "in_cima")}, False
     if a.get("numero") or str(a.get("nome") or "").strip():  # prima il clic nel campo: qui, senza un altro giro
         try:
             campo, x, y = _porta_su(a, scrivere=True)
@@ -1431,6 +1433,8 @@ def scrivi_testo(a: dict) -> str:
             _cursore_giusto(pg, campo, x, y)
     posto.pronto(tastiera=True)
     davanti = posto._davanti()
+    if testo and not campo and tastiera.vera(pg):
+        dove += _prima_l_avviso(davanti)
     if campo:
         a_vista.cliccato(davanti, campo)
     if visto := campo if campo and campo.get("img") else None if campo else a_vista.col_cursore(davanti):   # un programma che si disegna da solo
@@ -1473,6 +1477,7 @@ def scrivi_testo(a: dict) -> str:
         if not testo:
             pg.press("backspace")
         mano.mio()
+    suo_campo = tastiera.riquadro(pg) if testo.strip() and not messo else (None, "")
     if testo and not messo:
         # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio; un Tab passa al campo dopo: quei testi si incollano.
         pezzo = 8 if mac.SU_MAC else tastiera.PEZZO
@@ -1502,6 +1507,10 @@ def scrivi_testo(a: dict) -> str:
             mano.mio()
         if tastiera.vera(pg) and not (visto and visto.get("img")):
             _arrivato(testo)
+        if tastiera.vuoto(suo_campo):
+            tastiera.rimetti(com_erano)
+            raise ErroreSchermo("NON SCRITTO: ho battuto il testo, ma il campo dov'era il cursore e' rimasto vuoto" + (", e l'Invio non l'ho premuto" if invio else "")
+                                + ". Guarda che cosa c'e' davanti adesso, poi riscrivilo dicendo il campo con «nome»." + _dopo(1.0))
     if visto and (testo or sostituisci):
         a_vista.scritto(davanti, visto, testo if sostituisci else str(visto.get("v") or "") + testo, testo)
     if invio:
@@ -1516,6 +1525,55 @@ def scrivi_testo(a: dict) -> str:
              + elementi.dopo_azione(1.0, scritto=testo))
     tastiera.rimetti(com_erano)
     return esito + (_nel_campo(campo or visto, testo, sostituisci) if (campo or visto) and testo and not invio else "")
+
+
+def _foglio_nuovo(pg) -> str:
+    """«Apri il blocco note e scrivi la spesa»: quello di Windows 11 riapre da solo gli appunti dell'altra volta, col cursore dentro, e la spesa ci finiva attaccata in fondo, o al loro posto
+    (25/12/2026). Che l'utente non vuole continuare quelli lo sa il server (elenco_visto.foglio_nuovo); qui si vede se ci sono, e allora si scrive in un foglio nuovo. "" = era gia' bianco."""
+    from . import elementi, parole_aperte
+    posto.pronto(tastiera=True)
+    nota = _prima_l_avviso(posto._davanti()) if tastiera.vera(pg) else ""
+    c_era = " ".join(str(elementi.testo_col_cursore() or "").split())
+    if not c_era or not parole_aperte.solo_testo(posto._davanti()):
+        return nota
+    tastiera.insieme(pg, "ctrl", "n")
+    mano.mio()
+    fine = time.time() + 2.5
+    while (adesso := elementi.testo_col_cursore()) is None or adesso.strip():
+        if time.time() > fine:
+            raise ErroreSchermo(f"NON SCRITTO niente: qui c'e' un appunto dell'utente, «{c_era[:60]}», e il foglio nuovo non si e' aperto. Aprine uno (ctrl+n), poi scrivi." + _dopo(1.0))
+        time.sleep(0.04)
+    posto.letto(posto._rileggi())
+    return nota + f" Il programma aveva riaperto da solo un appunto dell'altra volta, «{c_era[:60]}»: quello non l'ho toccato, questo sta in un foglio nuovo."
+
+
+def _prima_l_avviso(davanti: int) -> str:
+    """Sta per scrivere senza dire in quale campo, e il cursore e' sul pulsante di un avviso. Se c'e' solo da leggere («Non trovo quel file», OK) lo si chiude e si scrive, dicendolo; se chiede
+    qualcosa non si scrive niente. "" = non c'era."""
+    from . import elementi, pc_chiudi
+    if not (avviso := elementi.avviso_col_cursore()):
+        return ""
+    dice, tra = " ".join(avviso["testi"])[:300], lambda nomi: ", ".join(f"«{n[:40]}»" for n in dict.fromkeys(nomi)) or "nessuno"
+    voci = [{"t": t, "n": n, "p": False, "s": "", "x": avviso["x"], "y": avviso["y"]} for t, quali in (("Text", "testi"), ("Button", "pulsanti"), ("Edit", "campi")) for n in avviso[quali]]
+    # In una pagina «OK» puo' voler dire «accetto i cookie»: li' decide l'AI.
+    if avviso["dentro"] and pc_guardia.finestra(davanti)[0].lower() not in pc_chiudi._NOMI_BROWSER and not avvisi.parla_di_cookie(dice) and (trovato := avvisi.solo_da_leggere(voci)):
+        pc_guardia.premi(davanti, trovato[0], {})
+        avviso["premi"]()
+        mano.mio()
+        fine = time.time() + 2.0
+        while (ancora := elementi.avviso_col_cursore()) and time.time() < fine:
+            time.sleep(0.1)
+        if not ancora and posto._davanti() == davanti:
+            posto.letto(posto._rileggi())
+            chiuso = f"rima davanti c'era un avviso, «{dice}», con solo «{trovato[0]['n'][:20]}»: l'ho chiuso"
+            if elementi.aspetta_cursore(1.0):
+                return f" P{chiuso}."
+            raise ErroreSchermo(f"NON SCRITTO niente: p{chiuso}, ma adesso il cursore non sta in nessun campo. Riscrivi dicendo il campo con «nome»." + _dopo(1.0))
+    if avviso["campi"]:
+        raise ErroreSchermo(f"NON SCRITTO niente: il cursore sta sul pulsante «{avviso['su'][:40]}», non in un campo, e il testo finirebbe li' (lo spazio lo preme). Riscrivi dicendo con «nome» in quale "
+                            f"campo: {tra(avviso['campi'][:12])}.")
+    raise ErroreSchermo(f"NON SCRITTO niente: davanti c'e' un avviso, e il cursore sta sul suo pulsante «{avviso['su'][:40]}»: il testo finirebbe li' (lo spazio lo preme). Dice: «{dice}». Pulsanti: "
+                        f"{tra(avviso['pulsanti'][:6])}. Prima rispondi a quello con pc_clicca_elemento, poi scrivi.")
 
 
 _INTERROTTO: dict[str, tuple] = {}   # per chat: (la finestra dove una scritta si e' fermata a meta', che cosa mancava). Era un si' o no per tutte, e la riga di un'altra chat finiva attaccata (25/12/2026)

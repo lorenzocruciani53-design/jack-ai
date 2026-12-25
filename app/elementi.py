@@ -715,6 +715,63 @@ def testo_col_cursore(massimo: int = 20_000) -> str | None:
         return None
 
 
+_E_UN_DIALOGO = 30174   # UIA_IsDialog: la finestrella disegnata dentro alla finestra di un programma, o l'avviso di una pagina
+_DELLA_CORNICE = {"Close", "Minimize", "Maximize", "Restore", "Minimize-Restore", "Maximize-Restore", "TitleBar", "SystemMenuBar"}
+
+
+def avviso_col_cursore() -> dict | None:
+    """Il cursore sta sul pulsante di un avviso («Non trovo quel file», OK; «Salvare?», Si' No)? Un testo battuto adesso finirebbe li': lo spazio preme il pulsante, una lettera ne sceglie un
+    altro (25/12/2026: il Blocco note, riaperto, non trovava il file di ieri; «latte, pane, uova» ha premuto il suo «OK» ed e' sparito). {"testi", "pulsanti", "campi", "su", "dentro": disegnato
+    dentro alla finestra del programma, "premi"}; None = no, o non si sa."""
+    if os.name != "nt" or mac.altrove():
+        return None
+    try:
+        U, auto, u = _uia()
+        davanti = int(u.GetForegroundWindow() or 0)
+        e = None if occupati.occupato(davanti) else auto.GetFocusedElement()
+        if not e or e.CurrentControlType != U.UIA_ButtonControlTypeId:
+            return None
+        sopra, giro = e, auto.ControlViewWalker
+        for _ in range(12):
+            sopra = giro.GetParentElement(sopra)
+            if not sopra:
+                return None
+            sua = int(sopra.CurrentNativeWindowHandle or 0)
+            if _dice_dialogo(sopra) or sua and elenchi_grandi._classe(sua) == "#32770":
+                break
+            if sua == davanti:
+                di_chi = u.GetWindow(davanti, 4)
+                if not di_chi or u.IsWindowEnabled(di_chi):   # una finestra principale, o che non ferma la sua: li' i pulsanti col cursore ci sono sempre stati (la Calcolatrice)
+                    return None
+                break
+        else:
+            return None
+        campi: list[str] = []
+        voci = {U.UIA_TextControlTypeId: [], U.UIA_ButtonControlTypeId: [], **dict.fromkeys(
+            (U.UIA_EditControlTypeId, U.UIA_DocumentControlTypeId, U.UIA_ComboBoxControlTypeId, U.UIA_CheckBoxControlTypeId, U.UIA_RadioButtonControlTypeId, U.UIA_ListItemControlTypeId), campi)}
+        tutte = sopra.FindAll(U.TreeScope_Descendants, auto.ControlViewCondition)
+        for i in range(min(tutte.Length, 80)):
+            x = tutte.GetElement(i)
+            quali, nome = voci.get(x.CurrentControlType), " ".join(str(x.CurrentName or "").split())
+            if quali is not None and nome and not x.CurrentIsOffscreen and str(x.CurrentAutomationId or "") not in _DELLA_CORNICE:
+                quali.append(nome[:300])
+        r = e.CurrentBoundingRectangle
+        pulsanti = voci[U.UIA_ButtonControlTypeId]
+        testi = [t for t in dict.fromkeys(voci[U.UIA_TextControlTypeId]) if t not in pulsanti]   # ogni pulsante ha dentro la sua scritta: «… Salva Non salvare Annulla» non lo dice l'avviso
+        return {"testi": testi, "pulsanti": pulsanti, "campi": campi, "su": " ".join(str(e.CurrentName or "").split()),
+                "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2, "dentro": int(sopra.CurrentNativeWindowHandle or 0) != davanti and elenchi_grandi._classe(davanti) != "#32770",
+                "premi": lambda: e.GetCurrentPattern(U.UIA_InvokePatternId).QueryInterface(U.IUIAutomationInvokePattern).Invoke()}
+    except Exception:  # noqa: BLE001 - il programma e' occupato, o non lo dice: si va avanti come sempre
+        return None
+
+
+def _dice_dialogo(e) -> bool:
+    try:
+        return e.GetCurrentPropertyValue(_E_UN_DIALOGO) is True
+    except Exception:  # noqa: BLE001 - un Windows 10 vecchio non conosce la domanda
+        return False
+
+
 def altro_campo(campo: dict, x: int, y: int) -> str:
     """Dopo il clic in un campo: il cursore e' rimasto in un ALTRO campo, che c'era gia'? Il suo nome; "" = no, o non si sa. Una tendina
     aperta si mangia il primo clic fuori, e quello che si scrive finirebbe li' dentro."""

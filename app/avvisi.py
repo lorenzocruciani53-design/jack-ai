@@ -87,6 +87,10 @@ def benvenuto(elementi: list[dict]) -> dict | None:
     return next((e for e in propri if e.get("t") in _DOVE_SI_PREME and NO.match(str(e.get("n") or "").strip())), None)
 
 
+def parla_di_cookie(testo: str) -> bool:
+    return bool(_COOKIE.search(testo))
+
+
 def cookie(elementi: list[dict]) -> dict | None:
     """Il «no» dell'avviso dei cookie. Una frase che ne parla, il pulsante per rifiutare li' vicino e, se quello dice solo «Rifiuta», accanto anche quello per
     accettare: un «Rifiuta» da solo in un programma d'ufficio e' un'altra cosa."""

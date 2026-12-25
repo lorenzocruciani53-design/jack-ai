@@ -385,5 +385,45 @@ for menu in ("Città", "Provincia"):
     nome, r = V.intendi(s, "pc_clicca_elemento", {"nome": "Latina"})
     ver(nome == "pc_scrivi_testo" and r.get("testo") == "Latina" and r.get("numero") == 2, f"«Latina» nel menu «{menu}»", (nome, r))
 
+# --- il blocco note di Windows 11 riapre da solo gli appunti di ieri: una cosa nuova va in un foglio nuovo, se l'utente non ha chiesto di continuare quelli (25/12/2026)
+BLOCCO = "Aperto blocco note.\n\nAdesso, finestra «*appunto di ieri - Blocco note» (usa questi numeri con pc_clicca_elemento):\n1. area di testo: Editor di testo (contiene «appunto di ieri: chiamare Anna») [cursore qui]\n" \
+         "2. scheda: appunto di ieri. Modificato. (aperta)\n3. scheda: conti\n4. pulsante: OK"
+
+
+def aperto(chiesto, cosa="blocco note", ok=True):
+    s = {"pc_id": "p1", "user_message": chiesto, "quaderno": ragionamento.Quaderno(chiesto), "messages": []}
+    V.segna(s, "p1", "schermo_apri", {"cosa": cosa}, {"ok": ok, ("testo" if ok else "errore"): BLOCCO})
+    return s
+
+
+s = aperto("Clicca Salva", ok=False)
+ver(s["elenchi_pc"][("schermo", "p1", "")][4] == ("pulsante", "OK", "") and s["blocco_aperto"] is False, "il primo elenco di tutti arriva con un gesto non riuscito: si tiene, e non si ferma niente", s)
+SPESA = {"testo": "Spesa:\n- latte\n- pane"}
+for frase in ("Apri il blocco note e scrivi la lista della spesa: latte, pane, uova", "apri blocco note, scrivi ciao e salvalo sul desktop come prova.txt", "Apri il Blocco note, scrivi la spesa e aggiungi anche il pane",
+              "apri il blocco note e scrivi gli appunti della riunione di oggi", "apri il blocco note e scrivi la mia lista della spesa: latte", "Open notepad and write my shopping list: milk, bread",
+              "Öffne den Editor und schreib eine Einkaufsliste", "ouvre le bloc-notes et écris une liste de courses", "abre el bloc de notas y escribe la lista de la compra", "abra o bloco de notas e escreva a lista de compras",
+              "apri il blocco note e scrivi una poesia sul mare, con in cima il titolo e in fondo la firma", "apri il blocco note e in un foglio nuovo scrivi ciao"):
+    ver(V.foglio_nuovo(aperto(frase), "pc_scrivi_testo", SPESA), f"«{frase[:70]}»: roba nuova, foglio nuovo")
+for frase in ("apri il blocco note e aggiungi uova alla lista", "Apri il blocco note e continua la lettera", "apri il blocco note e correggi il testo", "apri il blocco note, nella lista scrivi anche uova",
+              "apri il blocco note e scrivi nella nota di ieri: chiamare Anna", "open notepad and add milk to my list", "open notepad and continue the letter", "apri il blocco note, cancella tutto e scrivi ciao",
+              "Öffne den Editor und schreib in der Liste Eier", "ouvre le bloc-notes et ajoute des oeufs", "abre el bloc de notas y añade huevos a la lista", "apri il blocco note e scrivi qui il numero di Anna"):
+    ver(not V.foglio_nuovo(aperto(frase), "pc_scrivi_testo", SPESA), f"«{frase[:70]}»: vuole quello che c'e'")
+NUOVA = "Apri il blocco note e scrivi: aggiungi il sale alla lista"
+ver(V.foglio_nuovo(aperto(NUOVA), "pc_scrivi_testo", {"testo": "aggiungi il sale alla lista"}), "le parole da scrivere non sono ordini")
+s = aperto(NUOVA := "Apri il blocco note e scrivi ciao")
+for come, a in (("con «sostituisci», che cancellerebbe gli appunti", {"testo": "ciao", "sostituisci": True}), ("detto il campo", {"testo": "ciao", "numero": 1, "nome": "Editor di testo"})):
+    ver(V.foglio_nuovo(s, "pc_scrivi_testo", a), f"anche {come}")
+ver(not V.foglio_nuovo(s, "pc_scrivi_testo", {"testo": "", "invio": True}) and not V.foglio_nuovo(s, "pc_premi_tasti", {"tasti": "ctrl+n"}) and not V.foglio_nuovo({**s, "testo_scritto": "ciao"}, "pc_scrivi_testo", {"testo": "e poi"}),
+    "un Invio da solo, i tasti, o la seconda cosa che scrive: no")
+V.segna(s, "p1", "schermo_clicca_elemento", {"numero": 4, "nome": "OK"}, {"ok": True, "testo": BLOCCO})
+ver(V.foglio_nuovo(s, "pc_scrivi_testo", {"testo": "ciao"}), "chiuso l'avviso con «OK» vale ancora")
+V.segna(s, "p1", "schermo_clicca_elemento", {"numero": 3, "nome": "conti"}, {"ok": True, "testo": BLOCCO})
+ver(not V.foglio_nuovo(s, "pc_scrivi_testo", {"testo": "ciao"}), "e' andato lui in un'altra scheda: scrive li'")
+s = aperto(NUOVA)
+V.segna(s, "p1", "schermo_scrivi_testo", {"testo": "ciao"}, {"ok": True, "testo": "Scritto (4 caratteri)."})
+ver(not V.foglio_nuovo(s, "pc_scrivi_testo", {"testo": "e poi"}), "ha gia' scritto: il resto va li' di seguito")
+ver(not V.foglio_nuovo(aperto(NUOVA, "calcolatrice"), "pc_scrivi_testo", {"testo": "12*3="}) and not V.foglio_nuovo(aperto(NUOVA, "C:\\Documenti\\lista.txt"), "pc_scrivi_testo", {"testo": "uova"})
+    and not V.foglio_nuovo(aperto(NUOVA, ok=False), "pc_scrivi_testo", {"testo": "ciao"}), "un altro programma, un file suo, o non si e' aperto: no")
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

@@ -245,6 +245,7 @@ def programma(*cose):
 
 S.WINDOWS = mano.WINDOWS = posto.WINDOWS = False
 tastiera.vera = lambda _pg: True
+tastiera.riquadro = lambda _pg: (None, "")
 tastiera.rimetti = lambda *_a: None
 posto.pronto = lambda *_a, **_k: None
 posto._davanti = lambda: 7

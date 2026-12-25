@@ -46,6 +46,12 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     """L'elenco arrivato dal PC, con un gesto o da solo. Un elenco cercato aggiunge le sue righe a quello intero, se i numeri sono gli stessi."""
     if not azione.startswith(("browser_", "schermo_")):
         return
+    if azione == "schermo_apri":
+        from . import programmi
+        stato["blocco_aperto"] = bool(esito.get("ok")) and programmi.genere(str((a or {}).get("cosa") or "")) == "blocco note"
+    elif stato.get("blocco_aperto") and (azione == "schermo_scrivi_testo" and esito.get("ok") or azione == "schermo_finestre" and (a or {}).get("porta_davanti") or azione == "schermo_clicca_elemento"
+                                         and _di_chi((stato.get("elenchi_pc") or {}).get(_chiave(azione, pc, a)) or {}, a or {}, False)[1] == "scheda"):   # ha gia' scritto, o e' andato lui in un'altra scheda
+        stato["blocco_aperto"] = False
     if azione.endswith(("_scrivi", "_scrivi_testo")):   # interrotto a meta', il resto va in coda a quello che ha gia' scritto
         stato["scrittura_a_meta"] = str(esito.get("testo") or "").startswith("PAUSA")
         if esito.get("ok"):
@@ -71,8 +77,9 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     a_meta = bool((a or {}).get("cerca")) or not esito.get("ok")
     insieme = a_meta and all(prima[n][1] == v[1] for n, v in nuovo.items() if n in prima)
     tutti[chi] = {**prima, **nuovo} if insieme else nuovo
-    stato.setdefault("scelte_pc", {})[chi] = {**((stato["scelte_pc"].get(chi) or {}) if insieme else {}), **scelte}
-    stato.setdefault("servono_pc", {})[chi] = {*((stato["servono_pc"].get(chi) or ()) if insieme else ()), *servono}
+    s_pc, v_pc = stato.setdefault("scelte_pc", {}), stato.setdefault("servono_pc", {})   # prima: il primo elenco di tutti puo' arrivare con un gesto non riuscito, e qui si fermava tutto
+    s_pc[chi] = {**((s_pc.get(chi) or {}) if insieme else {}), **scelte}
+    v_pc[chi] = {*((v_pc.get(chi) or ()) if insieme else ()), *servono}
 
 
 def obbligatori(stato: dict, nome: str, a: dict) -> set:
@@ -506,6 +513,29 @@ def tipo(stato: dict, dove: str, mano, a: dict) -> str:
     """Che cos'e' quello di cui parla un passo («scelta», «campo di testo»…), secondo l'elenco che Jack ha davanti. "" = non si sa."""
     nome = "pc_browser_clicca" if dove == "browser" else "pc_clicca_elemento"
     return _di_chi(_elenco(stato, nome, {"mano": mano}), a, False)[1]
+
+
+# «Aggiungi uova», «continua la lettera», «correggi gli appunti», «nella lista», «scrivi qui»: vuole proprio il testo che c'e' gia'. «Scrivi la spesa e aggiungi il pane» no: e' tutta roba nuova.
+_PROPRIO_QUELLO = re.compile(
+    r"^(?:(?!\b(?:scriv|write|type|schreib|ecri|escrib|escrev)).)*\b(?:aggiung|aggiunt|accod|continu|prosegu|append|add\b|go on\b|hinzu|erganz|weiter|ajout|anad|agreg|sigue|acrescent|adicion)|"
+    r"\b(?:(?:li' sotto|qui|qua|here|hier|ici|aqui)|"
+    r"(?:corregg|modific|cambi|traduc|complet|finisc|continu|sistem|legg)\w* (?:(?:il|lo|la|l'|i|gli|le|quell\w+|quest\w+) ?)?(?:mi[aeo] |miei )?(?:testo|testi|nota|note|lista|liste|appunt[oi]|elenc[oh]\w*|lettera|foglio|scritt\w+)|"
+    r"(?:nell[ae']|nel|nei|negli|all[ae']|al|ai|agli|sull[ae']|sul|sui) ?(?:mi[aeo] |miei |stess[aoe] |solit[aoei] |vecchi[aoe]? )?(?:nota|note|lista|appunt[oi]|elenco|lettera|testo|foglio)(?! (?:nuov|bianc|vuot))|"
+    r"(?:nota|note|lista|appunt[oi]|elenco|testo|foglio) (?:di (?:ieri|prima)|dell'altr[ao]|che (?:ho|avevo|c'e'|c'era|stavo|sto))|quell[oa] (?:di (?:ieri|prima)|che (?:ho|avevo|c'e'|c'era))|"
+    r"(?:correct|fix|edit|change|translate|finish|complete|continue) (?:my|the|that|this) (?:text|note|notes|list|letter)|(?:to|in|on) (?:my|the|that) (?:note|notes|list|letter|text)|"
+    r"(?:zu|in) (?:meiner|der) (?:notiz|liste)|(?:a|dans) (?:ma|la) (?:note|liste)|(?:a|en) (?:mi|la) (?:nota|lista)|na (?:minha )?(?:nota|lista))\b")
+
+
+def foglio_nuovo(stato: dict, nome: str, a: dict) -> bool:
+    """Ha appena aperto il blocco note e ci sta per scrivere una cosa nuova. Quello di Windows 11 riapre da solo gli appunti dell'altra volta: se ci sono, il PC scrive in un foglio nuovo invece
+    di attaccarsi a quelli (pc_schermo._foglio_nuovo, 25/12/2026)."""
+    testo = str(a.get("testo") or "")
+    if nome != "pc_scrivi_testo" or not stato.get("blocco_aperto") or not testo.strip() or any(a.get(k) for k in ("file", "al_posto_di", "in_cima")) or stato.get("testo_scritto") or stato.get("scrittura_a_meta"):
+        return False
+    chiesto = pc_pagina.piano(_chiesto(stato))
+    for riga in sorted({pc_pagina.piano(r) for r in (testo, *testo.splitlines()[:200])}, key=len, reverse=True):   # le parole da scrivere non sono ordini
+        chiesto = chiesto.replace(riga, " ") if len(riga) > 2 else chiesto
+    return bool(chiesto.strip()) and not _VIA_QUELLO_DI_PRIMA.search(chiesto) and not _PROPRIO_QUELLO.search(chiesto)
 
 
 _CURSORE_LI = re.compile(r"il cursore e' in «")   # lo dice pc_browser dopo il clic in un campo

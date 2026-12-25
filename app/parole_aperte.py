@@ -25,6 +25,11 @@ _SOLO_TESTO = re.compile(r"(?i)\b(?:text ?editor|editor di testo|gedit|kate|kwri
 _NIENTE = "Non ho cambiato niente. "
 
 
+def solo_testo(finestra: int) -> bool:
+    """Il Blocco note e chi gli somiglia: li' ogni foglio e' solo testo, e con ctrl+n se ne ha uno bianco."""
+    return any(_SOLO_TESTO.search(x) for x in pc_guardia.finestra(finestra))
+
+
 def _col_programma() -> str:
     come = "cmd+alt+f" if mac.SU_MAC else "ctrl+h"
     return (f"Si fa col suo «Trova e sostituisci»: pc_premi_tasti {come}, la parola di prima nel primo campo e quella nuova nel secondo, spunta «Solo parole intere» se c'e', poi «Sostituisci tutto», "

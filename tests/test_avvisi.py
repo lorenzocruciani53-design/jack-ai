@@ -9,6 +9,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import types
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp())
@@ -205,6 +206,126 @@ with in_palestra(p):
 p = Palestra(messaggio("Seleziona prima un iscritto."), fermo=True)
 with in_palestra(p):
     ver("chiuso" not in S._letto_e_chiuso("clicca_elemento", NOME, CLIC, PRIMA), "se non se ne va non dice di averlo chiuso", p.premuti)
+
+
+# --- scrivere sopra un avviso: il cursore sta sul suo pulsante, e lo spazio lo preme (il Blocco note che non trova il file di ieri, 25/12/2026)
+class Sopra:
+    def __init__(self, testi, pulsanti, campi=(), dentro=True, app="notepad.exe", resta=False, cursore=True, no=None):
+        self.come, self.app, self.resta, self.cursore, self.no = {"testi": list(testi), "pulsanti": list(pulsanti), "campi": list(campi), "su": pulsanti[0], "x": 5, "y": 5, "dentro": dentro}, app, resta, cursore, no
+        self.aperto, self.premuti, self.riletta = True, [], False
+
+    def premi(self):
+        self.premuti.append(self.come["su"]); self.aperto = self.resta
+
+    def avviso(self):
+        return {**self.come, "premi": self.premi} if self.aperto else None
+
+    def guardia(self, *_):
+        if self.no:
+            raise self.no
+
+
+@contextlib.contextmanager
+def col_cursore_su(p):
+    da = ((elementi, "avviso_col_cursore", p.avviso), (elementi, "aspetta_cursore", lambda *_: p.cursore), (posto, "_davanti", lambda: 10), (posto, "_rileggi", lambda: {}), (posto, "letto", lambda _d: setattr(p, "riletta", True)),
+          (pc_guardia, "premi", p.guardia), (pc_guardia, "finestra", lambda _f: (p.app, "", "")), (mano, "mio", lambda: None), (S, "_dopo", lambda *_: ""), (S, "time", types.SimpleNamespace(time=Orologio(), sleep=lambda _s: None)))
+    veri = [getattr(m, n) for m, n, _v in da]
+    for m, n, v in da:
+        setattr(m, n, v)
+    try:
+        yield
+    finally:
+        for (m, n, _v), v in zip(da, veri):
+            setattr(m, n, v)
+
+
+class Orologio:
+    ora = 0.0
+
+    def __call__(self):
+        self.ora += 0.3; return self.ora
+
+
+def scrivendo(p):
+    with col_cursore_su(p):
+        try:
+            return S._prima_l_avviso(10)
+        except (S.ErroreSchermo, pc_guardia.Vietato) as exc:
+            return f"ERRORE {exc}"
+
+
+NON_LO_TROVO = "Impossibile trovare il file C:\\Documenti\\elenco di ieri.txt."
+p = Sopra([NON_LO_TROVO], ["OK"])
+t = scrivendo(p)
+ver(p.premuti == ["OK"] and p.riletta and t == f" Prima davanti c'era un avviso, «{NON_LO_TROVO}», con solo «OK»: l'ho chiuso.", "c'e' solo da leggere: si chiude, lo si racconta, poi si scrive", (p.premuti, t))
+for come, p, dice in (("una domanda", Sopra(["Vuoi salvare le modifiche a elenco?"], ["Salva", "Non salvare", "Annulla"]), "«Salva», «Non salvare», «Annulla»"),
+                      ("un avviso dei cookie in una pagina", Sopra(["Questo sito usa i cookie."], ["OK"], app="chrome.exe"), "Prima rispondi a quello"),
+                      ("un avviso dei cookie in un programma", Sopra(["Questa applicazione usa i cookie."], ["OK"]), "Prima rispondi a quello"),
+                      ("il messaggio di una pagina", Sopra(["Il tuo carrello e' pronto."], ["OK"], app="msedge.exe"), "Prima rispondi a quello"),
+                      ("un messaggio di Windows, una finestra a parte", Sopra(["File non trovato."], ["OK"], dentro=False), "Prima rispondi a quello"),
+                      ("qualcosa che succede premendo", Sopra(["Il computer verra' riavviato."], ["OK"]), "Prima rispondi a quello"),
+                      ("una scheda da riempire, col cursore su «Annulla»", Sopra(["Nuovo contatto"], ["Annulla", "Salva"], ["Nome", "Telefono"], dentro=False), "in quale campo: «Nome», «Telefono»")):
+    t = scrivendo(p)
+    ver(not p.premuti and t.startswith("ERRORE NON SCRITTO niente") and dice in t, f"{come}: non si preme e non si scrive", (p.premuti, t))
+p = Sopra([NON_LO_TROVO], ["OK"], resta=True)
+t = scrivendo(p)
+ver(len(p.premuti) == 1 and t.startswith("ERRORE NON SCRITTO niente") and "l'ho chiuso" not in t, "se non se ne va non dice di averlo chiuso, e non scrive", (p.premuti, t))
+p = Sopra([NON_LO_TROVO], ["OK"], cursore=False)
+t = scrivendo(p)
+ver(t.startswith("ERRORE NON SCRITTO niente: prima davanti c'era un avviso") and "dicendo il campo" in t, "chiuso l'avviso il cursore non e' in un campo: non si scrive nel vuoto", t)
+p = Sopra([NON_LO_TROVO], ["OK"], no=pc_guardia.Vietato("no"))
+ver(scrivendo(p) == "ERRORE no" and not p.premuti, "la guardia dice di no: non si preme")
+p = Sopra([NON_LO_TROVO], ["OK"]); p.aperto = False
+ver(scrivendo(p) == "" and not p.premuti, "nessun avviso: si scrive e basta")
+
+
+
+# --- il foglio nuovo, quando il blocco note ha riaperto da solo gli appunti dell'altra volta
+class Fogli:
+    def __init__(self, dentro, app="notepad.exe", si_apre=True, lento=0):
+        self.fogli, self.app, self.si_apre, self.lento, self.tasti = [dentro], app, si_apre, lento, []
+
+    def hotkey(self, *tasti, **_k):
+        self.tasti.append(tasti)
+        if self.si_apre and tasti == ("ctrl", "n"):
+            self.fogli.append("")
+
+    def leggi(self, *_):
+        if len(self.fogli) > 1 and self.lento:
+            self.lento -= 1
+            return None if self.lento % 2 else self.fogli[0]
+        return self.fogli[-1]
+
+
+def foglio(p, avviso=""):
+    from app import tastiera
+    da = ((elementi, "testo_col_cursore", p.leggi), (posto, "pronto", lambda **_k: None), (posto, "_davanti", lambda: 10), (posto, "_rileggi", lambda: {}), (posto, "letto", lambda _d: None), (tastiera, "vera", lambda _pg: bool(avviso)),
+          (tastiera, "insieme", lambda pg, *t: pg.hotkey(*t)), (S, "_prima_l_avviso", lambda _f: avviso), (pc_guardia, "finestra", lambda _f: (p.app, "", "")), (mano, "mio", lambda: None), (S, "_dopo", lambda *_: ""),
+          (S, "time", types.SimpleNamespace(time=Orologio(), sleep=lambda _s: None)))
+    veri = [getattr(m, n) for m, n, _v in da]
+    for m, n, v in da:
+        setattr(m, n, v)
+    try:
+        return S._foglio_nuovo(p)
+    except S.ErroreSchermo as exc:
+        return f"ERRORE {exc}"
+    finally:
+        for (m, n, _v), v in zip(da, veri):
+            setattr(m, n, v)
+
+
+p = Fogli("appunto di ieri:\nchiamare Anna")
+t = foglio(p)
+ver(p.tasti == [("ctrl", "n")] and p.fogli == ["appunto di ieri:\nchiamare Anna", ""] and "«appunto di ieri: chiamare Anna»: quello non l'ho toccato" in t, "c'e' un appunto di ieri: un foglio nuovo, e lo si dice", (p.tasti, t))
+for come, p in (("il foglio e' gia' bianco", Fogli("")), ("non si riesce a leggerlo", Fogli(None)), ("non e' un programma che scrive solo testo", Fogli("Gentile cliente", app="winword.exe"))):
+    ver(foglio(p) == "" and not p.tasti, f"{come}: si scrive li'", p.tasti)
+p = Fogli("")
+ver(foglio(p, " Prima davanti c'era un avviso.") == " Prima davanti c'era un avviso." and not p.tasti, "chiuso un avviso, e il foglio e' bianco: resta da dire solo quello")
+p = Fogli("appunto di ieri", lento=3)
+ver("foglio nuovo" in foglio(p) and p.tasti == [("ctrl", "n")], "il foglio nuovo ci mette un attimo: lo si aspetta", p.tasti)
+p = Fogli("appunto di ieri", si_apre=False)
+t = foglio(p)
+ver(t.startswith("ERRORE NON SCRITTO niente: qui c'e' un appunto dell'utente") and len(p.tasti) == 1, "se il foglio nuovo non si apre non si scrive sopra i suoi appunti", t)
 
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

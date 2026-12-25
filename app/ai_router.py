@@ -5843,6 +5843,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
                                                      "dettaglio", "schermo", "zona", "mi_aspetto", "serie", "sparisce", "secondi", "affianca", "metti", "acceso", "voce", "in_cima")}
     if permesso:
         a["comando_ok"] = True  # l'utente ha gia' detto di si' a questo gesto: il PC non si ferma a richiederlo
+    if elenco_visto.foglio_nuovo(stato, nome, argomenti):
+        a["foglio_nuovo"] = True   # se il blocco note ha riaperto da solo gli appunti di ieri, non ci si scrive in coda
     if nome in ("pc_scrivi_testo", "pc_clicca_elemento", "pc_premi_tasti") and (dove := lavoro_pc.cartella_chiesta(estranei.chiesto(stato))):
         a["cartella"] = dove   # se davanti c'e' «Salva con nome», il file va li'
     if nome in ("pc_scrivi_testo", "pc_clicca_elemento", "pc_premi_tasti") and (da_sostituire := lavoro_pc.da_sostituire(estranei.chiesto(stato))):

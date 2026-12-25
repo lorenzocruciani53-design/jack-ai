@@ -15,7 +15,7 @@ SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
 
 def prova(P):
-    for cosa in (letture, finestre, file, cestino, avvio, testo_aperto, aggiunta, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
+    for cosa in (letture, finestre, file, cestino, avvio, testo_aperto, *((appunti_di_ieri,) if SU_WINDOWS else ()), aggiunta, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
         inizio = time.time()
         try:
             cosa(P)
@@ -504,6 +504,52 @@ def _se_non_c_e_linux(P, davanti, azione, **a):
     return r
 
 
+def _nel_foglio() -> str:
+    from app import elementi
+    return " ".join(str(elementi.testo_col_cursore() or "").split())
+
+
+def appunti_di_ieri(P):
+    """Il Blocco note di Windows 11 riapre da solo gli appunti dell'altra volta, e se il file di ieri non c'e' piu' mette davanti un avviso (25/12/2026): la spesa finiva in coda agli appunti, o
+    premeva l'«OK» dell'avviso e si perdeva."""
+    ver, breve, J, doc = P.ver, P.breve, P.J, _vere()["documenti"]
+    from app import elementi
+    via = lambda *k: subprocess.run(["taskkill", *k, "/im", "notepad.exe"], capture_output=True)  # noqa: E731
+    via("/f")
+    J("nuova")
+    J("apri", cosa="blocco note")
+    _se_non_c_e_linux(P, "Notepad", "scrivi_testo", testo="appunto di ieri: chiamare Anna")
+    via()   # come la X
+    time.sleep(2.0)
+    J("nuova")
+    J("apri", cosa="blocco note")
+    di_ieri = "chiamare Anna" in _nel_foglio()
+    print("     riapre gli appunti di ieri:", di_ieri, flush=True)
+    r = _se_non_c_e_linux(P, "Notepad", "scrivi_testo", testo="latte, pane", sostituisci=True, foglio_nuovo=True)
+    ver(r["ok"] and _nel_foglio() == "latte, pane" and ("foglio nuovo" in str(r)) == di_ieri, "la spesa va in un foglio suo, e gli appunti di ieri restano", (breve(r), _nel_foglio()))
+    via("/f")
+    # il file di ieri non c'e' piu'
+    doc.mkdir(parents=True, exist_ok=True)
+    p = doc / "elenco di ieri.txt"
+    p.write_text("roba di ieri", encoding="utf-8")
+    subprocess.Popen(["notepad.exe", str(p)])
+    time.sleep(3.0)
+    via("/f")
+    time.sleep(0.7)
+    p.unlink()
+    J("nuova")
+    J("apri", cosa="blocco note")
+    avviso = elementi.avviso_col_cursore()
+    print("     avviso davanti:", (avviso or {}).get("testi"), flush=True)
+    r = _se_non_c_e_linux(P, "Notepad", "scrivi_testo", testo="uova, burro", foglio_nuovo=True)
+    ver(r["ok"] and _nel_foglio() == "uova, burro" and ("l'ho chiuso" in str(r)) == bool(avviso), "davanti c'e' l'avviso che il file non si trova: lo chiude, lo dice, e scrive", (breve(r), _nel_foglio()))
+    J("premi_tasti", tasti="ctrl+w" if avviso or di_ieri else "alt+f4")   # adesso chiede se salvare
+    time.sleep(0.5)
+    r = J("scrivi_testo", testo="si no")
+    ver(not r["ok"] and "NON SCRITTO niente" in str(r) and elementi.avviso_col_cursore(), "sulla domanda «Salvare?» non si scrive: lo spazio premerebbe il pulsante", breve(r))
+    via("/f")
+
+
 def testo_aperto(P):
     """«Nel blocco note ho aperto la lista: metti Russo al posto di Rossi dappertutto e salva». A giudicare e' il file riletto dal disco (25/12/2026)."""
     ver, breve, J, doc, capo = P.ver, P.breve, P.J, _vere()["documenti"], "\r\n" if SU_WINDOWS else "\n"
@@ -559,6 +605,11 @@ def testo_aperto(P):
     ver(not r["ok"] and "non c'e'" in str(r) and p.read_bytes().decode("utf-8-sig") == ora, "una parola che non c'e': lo dice e non tocca niente", breve(r))
     r = J("scrivi_testo", finestra="una finestra mai aperta", al_posto_di="Russo", testo="Neri")
     ver("CAMBIATO" not in str(r).replace("NON CAMBIATO", ""), "una finestra che non c'e': non scrive altrove", breve(r))
+    # Una cosa nuova, e nel programma c'e' gia' un testo suo: un foglio bianco (ctrl+n), e il suo resta com'e'
+    J("finestre", porta_davanti="invitati prova")
+    J("elementi")
+    r = _se_non_c_e_linux(P, "invitati prova", "scrivi_testo", testo="latte, pane", foglio_nuovo=True)
+    ver(r["ok"] and "foglio nuovo" in str(r) and _nel_foglio() == "latte, pane" and p.read_bytes().decode("utf-8-sig") == ora, "una cosa nuova va in un foglio nuovo, non in coda al testo che c'e'", (breve(r), _nel_foglio()))
     altra.chiudi()
     if SU_MAC:   # un testo coi grassetti non si rimette: li perderebbe
         q = doc / "relazione prova.rtf"

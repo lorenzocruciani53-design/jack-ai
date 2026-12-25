@@ -750,5 +750,70 @@ if os.name == "nt":
         elementi._chiedi, elementi.mac.altrove, posto._davanti, a_vista.aggiungi, elementi._ascolta, elenchi_grandi.comparsi, elementi.TEMPO_LETTURA = veri
         elementi._APPESE.clear()
 
+
+# ------------------------------------------------------------------ il cursore sta sul pulsante di un avviso?
+class Pezzo:
+    """Un pezzo di finestra: tipo, nome, finestra di Windows, «sono un dialogo», e chi c'e' sopra."""
+
+    def __init__(self, tipo, nome="", sopra=None, finestra=0, dialogo=False, dentro=(), chi="", fuori=False):
+        self.CurrentControlType, self.CurrentName, self.CurrentNativeWindowHandle, self.CurrentAutomationId, self.CurrentIsOffscreen = f"UIA_{tipo}ControlTypeId", nome, finestra, chi, fuori
+        self.sopra, self.dialogo, self.dentro, self.premuto = sopra, dialogo, list(dentro), 0
+        self.CurrentBoundingRectangle = N(left=100, top=200, right=180, bottom=230)
+
+    def GetCurrentPropertyValue(self, quale):
+        if self.dialogo is None:
+            raise OSError("un Windows vecchio non conosce la domanda")
+        return quale == elementi._E_UN_DIALOGO and self.dialogo
+
+    def FindAll(self, _come, _quali):
+        return N(Length=len(self.dentro), GetElement=lambda i: self.dentro[i])
+
+    def GetCurrentPattern(self, _quale):
+        return N(QueryInterface=lambda _i: N(Invoke=lambda: setattr(self, "premuto", self.premuto + 1)))
+
+
+def avviso(col_cursore, davanti=7, padrona=0, accesa=True, occupato=False, classi=None):
+    """padrona: la finestra da cui dipende quella davanti; accesa: ci si puo' ancora lavorare."""
+    from app import occupati
+    auto = N(GetFocusedElement=lambda: col_cursore, ControlViewWalker=N(GetParentElement=lambda e: e.sopra), ControlViewCondition=1)
+    veri = elementi._uia, elementi.mac.altrove, occupati.occupato, elenchi_grandi._classe
+    elementi._uia = lambda: (Costanti(), auto, N(GetForegroundWindow=lambda: davanti, GetWindow=lambda _f, _q: padrona, IsWindowEnabled=lambda _f: accesa))
+    elementi.mac.altrove, occupati.occupato, elenchi_grandi._classe = (lambda: False), (lambda _f: occupato), (lambda f: (classi or {}).get(f, "Finestra"))
+    try:
+        return elementi.avviso_col_cursore()
+    finally:
+        elementi._uia, elementi.mac.altrove, occupati.occupato, elenchi_grandi._classe = veri
+
+
+if os.name == "nt":
+    detto, bottone, chiusa = Pezzo("Text", "Impossibile trovare  il file\nelenco.txt"), Pezzo("Button", "OK"), Pezzo("Button", "Close", chi="Close")
+    finestra = Pezzo("Window", "Blocco note", finestra=7)
+    riquadro = Pezzo("Window", "", sopra=finestra, dialogo=True, dentro=[detto, bottone, Pezzo("Text", "OK"), chiusa, Pezzo("Button", "nascosto", fuori=True), Pezzo("Button", "")])   # la scritta dentro al pulsante non e' il messaggio
+    bottone.sopra = Pezzo("Pane", "", sopra=riquadro)
+    r = avviso(bottone)
+    ver(r and r["testi"] == ["Impossibile trovare il file elenco.txt"] and r["pulsanti"] == ["OK"] and r["campi"] == [] and r["su"] == "OK" and r["dentro"] is True and (r["x"], r["y"]) == (140, 215),
+        "l'avviso disegnato dentro alla finestra: che cosa dice e che pulsanti ha, senza quelli della cornice e quelli nascosti", r)
+    r["premi"]()
+    ver(bottone.premuto == 1, "e si puo' premere il suo pulsante, da dentro")
+    ver(avviso(Pezzo("Edit", "Nome", sopra=riquadro)) is None and avviso(None) is None, "il cursore e' in un campo, o da nessuna parte: nessun avviso")
+    ver(avviso(bottone, occupato=True) is None, "un programma occupato non lo si interroga")
+    tasto = Pezzo("Button", "Uguale", sopra=Pezzo("Pane", "", sopra=Pezzo("Window", "Calcolatrice", finestra=7)))
+    ver(avviso(tasto) is None, "la Calcolatrice: il cursore sta sempre su un pulsante, e li' si scrive")
+    ver(avviso(tasto, padrona=3, accesa=True) is None, "una finestra che non ferma la sua (un vecchio programma, una barra di strumenti): si scrive come sempre")
+    scheda = Pezzo("Window", "Nuovo contatto", finestra=7)
+    annulla = Pezzo("Button", "Annulla", sopra=scheda)
+    scheda.dentro = [Pezzo("Text", "Nuovo contatto"), Pezzo("Edit", "Telefono"), Pezzo("ComboBox", "Paese"), Pezzo("CheckBox", "Preferito"), annulla]
+    r = avviso(annulla, padrona=3, accesa=False)
+    ver(r and r["campi"] == ["Telefono", "Paese", "Preferito"] and r["pulsanti"] == ["Annulla"] and r["dentro"] is False, "una scheda da riempire che ferma la sua finestra: si dicono i campi", r)
+    messaggio = Pezzo("Window", "Rubrica", finestra=7, dialogo=None)
+    si = Pezzo("Button", "Sì", sopra=messaggio)
+    messaggio.dentro = [Pezzo("Text", "Eliminare Anna Verdolini?"), si, Pezzo("Button", "No")]
+    r = avviso(si, classi={7: "#32770"})
+    ver(r and r["pulsanti"] == ["Sì", "No"] and r["dentro"] is False, "un messaggio di Windows, anche dove «sei un dialogo?» non lo si puo' chiedere", r)
+    lontano = Pezzo("Button", "In fondo")
+    for _ in range(20):
+        lontano = Pezzo("Button", "In fondo", sopra=Pezzo("Pane", "", sopra=lontano))
+    ver(avviso(lontano) is None, "una pagina fatta a scatole cinesi: non si risale per sempre")
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import time
 
 from .strato import mac
@@ -118,11 +119,11 @@ def _riquadro() -> tuple:
         return None, ""
 
 
-def _messaggio(riquadro, cosa: int, a: int, b: int) -> None:
+def _messaggio(riquadro, cosa: int, a: int, b: int) -> int | None:
     from ctypes import wintypes
     u, esito = _u(), ctypes.c_size_t()
     u.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t, wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
-    u.SendMessageTimeoutW(riquadro, cosa, a, b, 2, 3000, ctypes.byref(esito))
+    return esito.value if u.SendMessageTimeoutW(riquadro, cosa, a, b, 2, 3000, ctypes.byref(esito)) else None
 
 
 def colpi(testo: str, quale=None, bloc: bool = False) -> list[tuple]:
@@ -170,6 +171,26 @@ def cursore_da_dentro(pg, in_cima: bool) -> bool:
         dove = 0 if in_cima else 0x7FFFFFFF
         _messaggio(_riquadro()[0], 0x00B1, dove, dove)   # EM_SETSEL
     return fatto
+
+
+_CAMPI_DI_WINDOWS = re.compile(r"(?i)(?:^|\.)(?:T?Edit|T?RichEdit\w*|TMemo|ThunderRT6TextBox)(?:\.|$)")   # «EditorDiCodice» no: quello alla domanda risponde sempre zero
+
+
+def riquadro(pg) -> tuple:
+    """Il campo di testo di Windows dove sta il cursore, e la sua classe. (None, "") = non e' uno di quelli, e non si puo' sapere che cosa ha dentro."""
+    quale = _riquadro() if vera(pg) else (None, "")
+    return quale if quale[0] and _CAMPI_DI_WINDOWS.search(quale[1]) else (None, "")
+
+
+def vuoto(quale: tuple, entro: float = 1.5) -> bool:
+    """Quel campo (tastiera.riquadro, preso prima di scrivere) resta senza neanche una lettera? Si chiede a lui: il cursore intanto puo' essere passato al campo dopo. Con pazienza: un programma
+    lento risponde alla domanda prima di aver preso i tasti."""
+    fine = time.monotonic() + entro
+    while quale[0] and _messaggio(quale[0], 0x000E, 0, 0) == 0:   # WM_GETTEXTLENGTH
+        if time.monotonic() > fine:
+            return True
+        time.sleep(0.05)
+    return False
 
 
 def insieme(pg, *tasti):
