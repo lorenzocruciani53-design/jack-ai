@@ -11,7 +11,7 @@ if not os.environ.get("GITHUB_ACTIONS"):
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from app import linux_kde as K, linux_voci as V  # noqa: E402
 
-SI = ("allow", "consenti", "permetti", "condividi", "share", "accetta", "approva")
+SI = ("allow", "consenti", "permetti", "condividi", "share", "accetta", "approva", "ok")   # «OK» fino al Plasma 6.7
 
 
 def _sotto(chi, piani=14):
@@ -28,19 +28,18 @@ def rispondi():
         time.sleep(0.5)
         r = V._chiedi([("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root", V._I + "Accessible", "GetChildren", "", ())])[0]
         for app in (tuple(a) for a in (r[0] if r else [])):
-            chi = str(V._valore(V._chiedi([V._prop(app, "Accessible", "Name")])[0]))
-            if chi == "plasmashell":
+            if V._valore(V._chiedi([V._prop(app, "Accessible", "Name")])[0]) != "xdg-desktop-portal-kde":
                 continue
             voci = list(_sotto(app))
-            if time.monotonic() > da + 15 and chi not in visto:   # non si trova: si racconta che cosa c'e'
-                visto.append(chi)
-                print("     sullo schermo:", chi, [(v[2], v[1][:40]) for v in voci if v[1]][:30], flush=True)
-                if len(visto) == 1:
-                    print("     finestre:", K._tutte(), flush=True)
-                    K.foto((0, 0, 1920, 1080)).save("uscita/domanda.jpg")
+            if time.monotonic() > da + 15 and len(voci) > 1 and not visto:   # non si trova il pulsante: si racconta che cosa c'e'
+                visto.append(1)
+                print("     sullo schermo:", [(v[2], v[1][:60]) for v in voci if v[1]][:30], flush=True)
+                K.foto((0, 0, 1920, 1080)).save("uscita/domanda.jpg")
             si = next((v for v in voci if v[2] == 43 and v[1].replace("&", "").strip().lower() in SI), None)
             if si:
-                print("KDE chiede:", " | ".join(v[1].replace("\n", " ") for v in voci if v[1] and v[2] != 75), flush=True)
+                spunte = [bool(V._ha(V._stati(V._chiedi([(*v[0], V._I + "Accessible", "GetState", "", ())])[0]), V._SPUNTATO)) for v in voci if v[2] == 7]
+                print("KDE chiede:", " | ".join(v[1].replace("\n", " ") for v in voci if v[1] and v[2] != 75), "- spunte:", spunte, flush=True)
+                K.foto((0, 0, 1920, 1080)).save("uscita/domanda.jpg")
                 time.sleep(0.5)
                 V._chiedi([(*si[0], V._I + "Action", "DoAction", "i", (0,))])
                 return

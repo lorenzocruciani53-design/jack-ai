@@ -298,6 +298,23 @@ def schermi() -> list[tuple[int, int, int, int]]:
     return [tuple(round(v) for v in z) for z in chiedi("schermi")["schermi"]]
 
 
+_FERME: dict[int, tuple[bool, float]] = {}   # finestrella -> (blocca quella che ha sotto, fino a quando vale la risposta)
+
+
+def _blocca(f: dict) -> bool:
+    """Una finestrella che KWin non dice se blocca la sua padrona: i programmi con GTK 3, e tutti col Plasma 5, non glielo fanno sapere. Lo si chiede al programma."""
+    ferma, fino = _FERME.get(f["numero"], (False, 0.0))
+    if time.monotonic() >= fino:
+        from . import linux_voci
+        try:
+            detto = linux_voci.tiene_ferma(f["pid"], f["titolo"])
+        except Exception:  # noqa: BLE001 - l'accessibilita' e' spenta: resta quello che dice KWin
+            detto = False
+        ferma = detto is not False
+        _FERME[f["numero"]] = (ferma, time.monotonic() + (10**6 if detto else 10.0 if ferma else 1.0))
+    return ferma
+
+
 def finestre(ridotte: bool = False) -> list[dict]:
     """Come linux_x11.finestre: prima quella dove vanno i tasti, poi le altre dalla piu' davanti."""
     from . import linux_programmi
@@ -318,6 +335,9 @@ def finestre(ridotte: bool = False) -> list[dict]:
     ci_sono = {f["numero"] for f in fuori}
     for f in fuori:
         f["di"] = f["di"] if f["di"] in ci_sono - {f["numero"]} else 0
+        f["blocca"] = f["blocca"] or bool(f["di"]) and _blocca(f)
+    for n in _FERME.keys() - ci_sono:
+        _FERME.pop(n, None)
     davanti = _con_la_domanda(davanti, fuori)
     fuori.sort(key=lambda f: (f["ridotta"], f["numero"] != davanti))
     return fuori if ridotte else [f for f in fuori if not f["ridotta"]]

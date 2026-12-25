@@ -290,7 +290,7 @@ def dietro(P, f):
             ver(r["ok"] and ora == voluto, f"{f.titolo}: anche una data si mette da dietro", (ora, _testo(r)[:900]))
         guarda("la data")
         if "Qt" in f.titolo:   # le tendine di Qt si cambiano solo a mano: lo si dice
-            r = J("finestra_usa", finestra=f.titolo, nome="Sala pesi", testo="nuoto")
+            r = J("finestra_usa", finestra=f.titolo, nome="Reparto" if "Reparto (contiene «Sala pesi»)" in t else "Sala pesi", testo="nuoto")   # il suo nome lo dice solo Qt nuovo
             ver(not r["ok"] and "solo con la finestra davanti" in _testo(r) and _ultimo(f, "Reparto") == "Sala pesi", f"{f.titolo}: la tendina da dietro non si cambia, e Jack lo dice", (_ultimo(f, "Reparto"), _testo(r)[:900]))
         elif "GTK4" not in f.titolo:
             for _ in range(20):   # sul Mac il menu si apre solo se nessuno tocca il PC da qualche secondo

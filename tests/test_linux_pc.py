@@ -377,6 +377,21 @@ finestra_x.update(_NET_WM_PID=[200], WM_CLASS=b"firefox\0Firefox\0")
 dopo = linux_x11._una(schermo_x, 7, 0)
 ver((prima["pid"], prima["app"]) == (100, "Mousepad mio") and (dopo["pid"], dopo["app"]) == (200, "Firefox"), "stesso numero di finestra ma un altro programma: e' quello di adesso", (prima, dopo))
 
+# ------------------------------------------------------------------ una finestrella blocca quella che ha sotto? (KDE non sempre lo sa)
+MODALE = 16
+sue = [Ogg(23, "Iscritti", (0, 0, 600, 400)), Ogg(16, "Trova", (50, 50, 200, 100))]
+V._programmi, veri = lambda: [((":1.9", app_finta.chi[1]), 41)], (V._programmi, V._chiedi)
+app_finta = Ogg(75, "iscritti", (0, 0, 0, 0), figli=sue)
+ver(V.tiene_ferma(41, "Trova") is False and V.tiene_ferma(99, "Trova") is False, "«Trova» non blocca nessuno")
+sue[1].stati.add(MODALE)
+ver(V.tiene_ferma(41, "Trova") is True and V.tiene_ferma(41, "Altra") is False, "una che blocca lo dice il suo programma")
+messaggio = Ogg(2, "", (50, 50, 200, 100))
+app_finta.figli.append(messaggio)
+ver(V.tiene_ferma(41, "") is True, "e un messaggio blocca sempre")
+V._chiedi = lambda domande, *a, **k: [None] * len(domande)
+ver(V.tiene_ferma(41, "") is None, "un programma che non risponde a nessuno: non si sa")
+V._programmi, V._chiedi = veri
+
 # ------------------------------------------------------------------ il Cestino, dove «gio» non c'e' (chi ha installato solo KDE)
 from app import linux_programmi  # noqa: E402
 linux_programmi.shutil = types.SimpleNamespace(which=lambda n: f"/usr/bin/{n}" if n in ("kioclient5", "xdg-open") else None)

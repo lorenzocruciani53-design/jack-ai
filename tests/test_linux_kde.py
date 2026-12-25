@@ -12,7 +12,7 @@ os.environ.pop("XDG_RUNTIME_DIR", None)
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from PIL import Image  # noqa: E402
 
-from app import linux, linux_gnome, linux_kde as K, linux_tasti as T, linux_x11, onde_wayland as O  # noqa: E402
+from app import linux, linux_gnome, linux_kde as K, linux_tasti as T, linux_voci, linux_x11, onde_wayland as O  # noqa: E402
 from app.mac import ErroreMac  # noqa: E402
 
 esiti = []
@@ -266,6 +266,20 @@ ver(K.finestre()[0]["numero"] == 6 and K.sua_domanda(1) == 6, "la domanda «vuoi
 ver(K.metti_davanti(1) and stato["finestre"][-1]["davanti"], "e quando si porta davanti la finestra, davanti ci va la domanda")
 ver(K.metti_davanti(77) is False, "una finestra che non c'e' piu' non si porta davanti")
 stato["finestre"].pop(); stato["finestre"][1]["davanti"] = True
+# un messaggio di GTK 3: KWin sa di chi e', ma non che lo blocca. Lo dice il programma, o il fatto che non risponda piu' a nessuno
+chieste = []
+for i, (detto, quante, che) in enumerate(((True, 1, "il programma dice che blocca"), (None, 1, "il programma non risponde a nessuno: e' lei che lo tiene fermo"), (False, 2, "una che non blocca («Trova») resta una finestra fra le altre"))):
+    linux_voci.tiene_ferma = lambda pid, titolo, detto=detto: chieste.append((pid, titolo)) or detto
+    stato["finestre"].append(fin(20 + i, "", di=stato["finestre"][1]["id"], x=250, y=200, w=300, h=150, sopra=6, pid=41))
+    chieste.clear()
+    prime = K.finestre()[0]["numero"], K.sua_domanda(1)
+    Tempo.adesso += 2
+    dopo = K.finestre()[0]["numero"]
+    suo = stato["finestre"].pop()
+    quale = K._numero(suo["id"]) if detto is not False else 1
+    ver(prime == (quale, quale) and dopo == quale and chieste == [(41, "")] * quante, che + ", e non lo si chiede a ogni gesto", (prime, dopo, chieste))
+K.finestre()
+ver(not K._FERME, "di quelle chiuse non resta niente")
 ver(K.area(1) == (0, 0, 1920, 1036) and K.area(1, 2) == (1920, 0, 1280, 1024), "lo spazio libero, senza la barra", K.area(1, 2))
 K.disponi(3, (0, 0, 960, 1036))
 ver([(f["x"], f["w"]) for f in fatto if f["fai"] == "disponi"] == [(0, 960)] * 2 and fatto[-1]["id"].startswith("{00000003"), "mette a posto la finestra giusta", fatto[-1])

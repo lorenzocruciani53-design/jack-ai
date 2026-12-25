@@ -26,7 +26,7 @@ NIENTE = ("i nomi dei pulsanti non si leggono su questo computer: manca l'access
 
 # Gli stati (AtspiStateType), per posto nel numero.
 _ATTIVA, _SPUNTATO, _MORTO, _SI_SCRIVE, _ACCESO, _SI_APRE, _APERTO, _PRENDE_CURSORE, _CURSORE = 1, 4, 6, 7, 8, 9, 10, 11, 12
-_ICONA, _PIU_RIGHE, _PREMUTO, _SCELTO, _SENSIBILE, _SI_VEDE, _VISIBILE, _FIGLI_A_RICHIESTA, _A_META = 15, 17, 20, 23, 24, 25, 30, 31, 32
+_ICONA, _MODALE, _PIU_RIGHE, _PREMUTO, _SCELTO, _SENSIBILE, _SI_VEDE, _VISIBILE, _FIGLI_A_RICHIESTA, _A_META = 15, 16, 17, 20, 23, 24, 25, 30, 31, 32
 # I ruoli (AtspiRole) che contano -> il tipo di Windows, cosi' il resto di Jack non cambia.
 _FINESTRE = (2, 9, 16, 19, 22, 23, 69)      # domanda («vuoi salvare?»), scelta di un colore, dialogo, scelta di un file, di un carattere, finestra
 _MENU, _BARRA_MENU, _MENU_VOLANTE, _TENDINA, _CELLA, _IMMAGINE = 33, 34, 41, 11, 56, 27
@@ -208,6 +208,15 @@ def cornici(solo: list[tuple] | None = None) -> list[dict]:
         nome, ruolo, stati = risposte[i * 3:i * 3 + 3]
         f.update(nome=_pulito(_valore(nome)), ruolo=int(ruolo[0]) if ruolo else 0, stati=_stati(stati))
     return [f for f in fuori if f["ruolo"]]
+
+
+def tiene_ferma(pid: int, titolo: str) -> bool | None:
+    """Questa finestrella blocca quella che ha sotto? Per quando la scrivania non lo sa. None = il programma non risponde a nessuno: quasi sempre e' proprio lei che lo tiene fermo."""
+    suoi = [c for c in _programmi() if c[1] == pid]
+    if suoi and not any(_chiedi([(*c, _I + "Accessible", "GetChildren", "", ()) for c, _p in suoi], 0.7)):
+        return None
+    titolo = _pulito(titolo)
+    return any((c["ruolo"] == 2 or _ha(c["stati"], _MODALE)) and _ha(c["stati"], _SI_VEDE) and (c["nome"] == titolo or not c["nome"] or not titolo) for c in cornici(suoi))
 
 
 def _la_finestra(f: dict) -> dict | None:
