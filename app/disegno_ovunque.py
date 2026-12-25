@@ -700,11 +700,11 @@ class _Disegno:
                 buoni = [c for c in occhi.fogli(img) if (min(c.colore) >= 238 or chiesti) and c.zona not in tentati and (c.vuoto or self.lavagna)]
                 for c in buoni[:2]:
                     if self._e_un_foglio(c):
-                        return self._allarga()
+                        return self._pronto()
                     if chiesti or self.lavagna:
                         tentati.append(c.zona)
                         if self.attrezzo():
-                            return self._allarga()
+                            return self._pronto()
             if self.lavagna:
                 if chiesti >= 5:
                     break
@@ -724,6 +724,24 @@ class _Disegno:
                 break
         self.foglio = None
         raise Errore(f"NON DISEGNATO: in {self.nome} non ho trovato un foglio vuoto su cui il mouse lascia il segno. Ho lasciato tutto com'era: dillo all'utente, e proponi un altro programma.")
+
+    def _pronto(self) -> None:
+        self._allarga()
+        self._mai_sopra(self._riquadro()[1])
+
+    def _mai_sopra(self, dove: tuple) -> None:
+        """Una lavagna si riapre com'era l'ultima volta: se li' c'e' un disegno dell'utente Jack si ferma. Le scritte di benvenuto invece se ne vanno col primo tratto."""
+        altro = lambda: occhi.simile(self.pc.foto(dove), self.foglio.colore, 60)   # noqa: E731
+        tanti = (dove[2] - dove[0]) * (dove[3] - dove[1]) - 40
+        if not self.lavagna or occhi.quanti(altro()) > tanti:
+            return
+        prima, punti = self.pc.foto(self.zona), occhi.percorso(self.zona, 1)
+        self.prova(1, True)
+        resta, k = altro(), self.segno.spesso // 2 + 8
+        resta.paste(255, (min(x for x, _ in punti) - dove[0] - k, min(y for _, y in punti) - dove[1] - k, max(x for x, _ in punti) - dove[0] + k, max(y for _, y in punti) - dove[1] + k))
+        self.annulla(prima, self.zona)
+        if occhi.quanti(resta) <= tanti:
+            raise Errore(f"NON DISEGNATO: sulla lavagna di {self.nome} c'e' gia' un disegno, e non ci disegno sopra. Non ho toccato niente: chiedi all'utente di svuotarla, poi riprova.")
 
     def _metti_foglio(self, c: occhi.Foglio) -> None:
         a, b = self.finestra["zona"][:2]
@@ -1165,15 +1183,20 @@ class _Disegno:
         return True
 
     # ---- 6. dipingere
-    def dipingi(self) -> None:
-        from . import cornice, pittore
+    def _riquadro(self) -> tuple:
+        """L'immagine a misura, e dove va a finire sullo schermo."""
         x0, y0, x1, y1 = self.zona
         if self.vettori:                   # pochi tratti: un disegno grande quanto basta, nel mezzo
             largo, alto = min(x1 - x0, max(640, 80 * self.segno.spesso)), min(y1 - y0, max(480, 60 * self.segno.spesso))
             x0, y0 = (x0 + x1 - largo) // 2, (y0 + y1 - alto) // 2
             x1, y1 = x0 + largo, y0 + alto
         im, (dx, dy, w, h) = disegno.adatta(self.originale, x1 - x0, y1 - y0)
-        self.dove = (x0 + dx, y0 + dy, x0 + dx + w, y0 + dy + h)
+        return im, (x0 + dx, y0 + dy, x0 + dx + w, y0 + dy + h)
+
+    def dipingi(self) -> None:
+        from . import cornice, pittore
+        im, self.dove = self._riquadro()
+        self._mai_sopra(self.dove)
         self.im, self.bianco = pittore.senza_grana(im), self.pc.foto(self.dove)
         self.cella = max(1, self.segno.spesso - (self.segno.spesso > 2))
         self.inizio = time.time() - self.fermo

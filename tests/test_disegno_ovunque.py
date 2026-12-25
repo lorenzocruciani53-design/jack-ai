@@ -375,6 +375,31 @@ pc = Sparisce(tavolozza=True)
 r, d, _ = prova(pc)
 chk("il programma si chiude a meta': si ferma subito, col tasto alzato, e lo dice", isinstance(r, disegno.ErroreDisegno) and "si è chiuso" in str(r) and pc.tratti <= 24 and not pc.premuto and not disegno.ULTIMA, (r, pc.tratti))
 
+# ---------------------------------------------------------------- la lavagna nel browser: si riapre com'era
+class Lavagna(Finto):
+    """Vuota fa vedere le scritte di benvenuto, che se ne vanno col primo tratto."""
+    def schermo(self):
+        img = super().schermo()
+        if self.su_davvero and self.foglio.getcolors(2) == [(600 * 450, (255, 255, 255))]:
+            for i in range(5):
+                ImageDraw.Draw(img).line((FOGLIO[0] + 220, FOGLIO[1] + 200 + 9 * i, FOGLIO[0] + 380, FOGLIO[1] + 200 + 9 * i), fill=(150, 150, 150))
+        return img
+
+pc = Lavagna(tavolozza=True)
+r, d, _ = prova(pc, "la lavagna di Excalidraw")
+chk("la lavagna: si apre nel browser, e le scritte di benvenuto non la fanno passare per piena", isinstance(r, str) and "Excalidraw" in r and pc.lanciati == ["https://excalidraw.com"], (r, pc.lanciati))
+pc = Lavagna(tavolozza=True)
+for y in range(FOGLIO[1] // 4 * 4 + 60, FOGLIO[3] - 40, 32):       # righe sottilissime, che a guardare un punto ogni quattro non si vedono
+    ImageDraw.Draw(pc.fogli[0]).line((90, y - FOGLIO[1], 520, y - FOGLIO[1]), fill=(20, 20, 20))
+prima = pc.fogli[0].copy()
+r, d, _ = prova(pc, "excalidraw")
+chk("sulla lavagna c'e' gia' un disegno dell'utente: non ci disegna sopra, e lo dice", isinstance(r, disegno.ErroreDisegno) and "c'e' gia' un disegno" in str(r) and pc.fogli[0].tobytes() == prima.tobytes(), r)
+pc = Lavagna(tavolozza=True)
+ImageDraw.Draw(pc.fogli[0]).ellipse((10, 10, 150, 120), fill=(200, 60, 160), outline=(0, 0, 0))
+prima = pc.fogli[0].crop((10, 10, 151, 121))
+r, d, _ = prova(pc, "excalidraw")
+chk("se il suo disegno sta in un angolo, Jack usa il posto libero e il suo non lo tocca", isinstance(r, str) and pc.fogli[0].crop((10, 10, 151, 121)).tobytes() == prima.tobytes(), r)
+
 # ---------------------------------------------------------------- il programma che non c'e'
 pc = Finto(programmi=("Colorella", "Krita", "Blocco note"))
 r, d, _ = prova(pc, "Photoshop")
