@@ -525,9 +525,9 @@ class _Disegno:
         for _ in range(2):
             era = self.segno.spesso
             piano = pittore.abbozzo(self.im, max(1, era - (era > 2)) + 1, self._tavole(pronte, cambio, 24))
-            if self._tempo([li for s in piano["strati"] for li in s["linee"]]) + len(piano["strati"]) * cambio < self.minuti * 60 * 0.6 or era > 8:
+            if self._tempo([li for s in piano["strati"] for li in s["linee"]]) + len(piano["strati"]) * cambio < self.minuti * 60 * 0.6 or era > 4:
                 return
-            self.spessore(min(12, era * 2))
+            self.spessore(era * 2)
             if self.segno.spesso <= era:
                 return
 
@@ -855,7 +855,11 @@ class _Disegno:
                 time.sleep(0.4)
                 self.rimetti and self.rimetti()
                 s = self.prova(2)
-                self.segno = s or self.segno
+                if self._domanda() or not s or max(abs(a - b) for a, b in zip(s.colore, self.segno.colore)) > 60:     # quel campo qui fa altro: si torna com'era
+                    self._chiudi_domande()
+                    self.segno = self.prova(2) or self.segno
+                    break
+                self.segno = s
                 if va_bene(s):
                     return
                 break
