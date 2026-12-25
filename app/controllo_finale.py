@@ -59,6 +59,8 @@ def _ha_cambiato(nome: str, argomenti: str, esito: str) -> bool:
         return False
     if nome == "pc_file_cambia" or nome == "pc_impostazioni" or nome == "pc_passi":
         return True
+    if nome == "pc_ognuno":   # leggerle tutte non cambia niente
+        return esito.startswith("REGISTRATE")
     if nome in ("pc_comando", "esegui_comando"):
         try:
             return not azioni_pc.comando_guarda(json.loads(argomenti).get("comando"))

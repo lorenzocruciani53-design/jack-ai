@@ -535,6 +535,12 @@ def _era_li(stato: dict, risposta: str) -> str:
     return non_trovato.era_li(stato, estranei.chiesto(stato), risposta)
 
 
+def _tutte(stato: dict, risposta: str) -> str:
+    """«Il meno caro e' il Quadrifoglio», e delle quattro pagine non ne ha aperta nessuna."""
+    from . import per_ognuno   # solo qui: si appoggia a questo
+    return per_ognuno.non_aperte(stato, estranei.chiesto(stato), risposta)
+
+
 def _cerca_ancora(stato: dict, risposta: str) -> str:
     """«Non l'ho trovato. Vuoi che cerchi nelle altre voci?»"""
     return non_trovato.cerca_ancora(stato, risposta, _dove_altro(stato))
@@ -545,10 +551,10 @@ def _non_detto(stato: dict, risposta: str) -> str:
     return non_trovato.non_detto(stato, estranei.chiesto(stato), risposta, _dove_altro(stato))
 
 
-_CONTROLLI = {"era li'": _era_li, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"era li'": _era_li, "tutte": _tutte, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
 
 
-_ANCHE_SE_CHIEDE = ("era li'", "cerca ancora")
+_ANCHE_SE_CHIEDE = ("era li'", "tutte", "cerca ancora")
 
 
 def manca(stato: dict, risposta) -> str:

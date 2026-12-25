@@ -70,6 +70,7 @@ from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa 
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
 from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra, il pezzo che nel file c'e' gia': in un documento non ci finiscono
+from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
@@ -1012,7 +1013,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_browser_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_browser_scorri": "Scorro",
                     "pc_browser_chiudi": "Chiudo la finestra", "pc_browser_guarda": "Guardo la pagina",
                     "pc_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»", "pc_browser_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»",
-                    "pc_passi": "Faccio più passaggi di fila",
+                    "pc_passi": "Faccio più passaggi di fila", "pc_ognuno": "Faccio più passaggi di fila",
                     "pc_chiudi": f"Chiudo {corto(argomenti.get('cosa'), 50)}",
                     "pc_messaggio": f"Scrivo a {corto(argomenti.get('a'), 40)} su WhatsApp",
                     "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}",
@@ -3918,10 +3919,10 @@ def _mano_libera(call: dict) -> str:
     """La mano di una chiamata al browser di Jack che puo' lavorare insieme alle altre ('' se no: gli invii, che
     chiedono conferma all'utente, vanno uno alla volta)."""
     nome = call["function"]["name"]
-    if nome not in (_NOMI_BROWSER | {passi_pc.NOME}) or not _argomenti_leggibili(call):
+    if nome not in (_NOMI_BROWSER | {passi_pc.NOME, per_ognuno.NOME}) or not _argomenti_leggibili(call):
         return ""
     a = _json_argomenti(call)
-    if nome == passi_pc.NOME:  # la' dentro niente parte per qualcuno: nessuna conferma da chiedere
+    if nome in (passi_pc.NOME, per_ognuno.NOME):  # la' dentro niente parte per qualcuno: nessuna conferma da chiedere
         return f"{a.get('pc') or ''}#{a.get('mano') or 1}" if passi_pc._dove(a) == "browser" else ""
     if a.get("manda_a") or a.get("file") or (nome == "pc_browser_clicca" and _PULSANTE_INVIO.search(_TIPO_ELEMENTO.sub("", str(a.get("nome") or "")))):
         return ""
@@ -4401,8 +4402,8 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "le scritte che non elenca (messaggi, PDF, giochi); pc_guarda_schermo (20 secondi) solo per icone e figure. "
                   "I punti di questi due si cliccano con pc_clicca;\n"
                   "- quando i prossimi gesti li sai gia' (i campi di un modulo, un menu e la sua voce, piu' caselle, scrivere e "
-                  "premere Invio, aspettare che finisca) falli TUTTI IN UNA VOLTA con pc_passi, non uno per risposta: l'utente "
-                  "aspetta molto meno. Il PC controlla dopo ognuno e si ferma da solo se qualcosa non torna;\n"
+                  "premere Invio, aspettare che finisca) falli TUTTI IN UNA VOLTA con pc_passi, non uno per risposta (tante voci "
+                  "uguali: pc_ognuno). Il PC controlla dopo ognuno e si ferma da solo se qualcosa non torna;\n"
                   "- in un programma che non conosci: leggi cosa c'e', fai UN gesto alla volta e metti in «mi_aspetto» la scritta che "
                   "deve comparire. L'app controlla e te lo dice (CONTROLLO, SENZA EFFETTO): se non e' andata non rifare lo stesso "
                   "gesto, prova la strada che ti suggerisce, poi i menu e le scorciatoie del programma;\n"
@@ -6031,6 +6032,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         _usa_schermo(stato, pc["id"])
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome, "c": chat,
                                           "vivo": collegamento_pc.sa_mostrarsi(pc)}, ensure_ascii=False))
+    if nome == per_ognuno.NOME:
+        return await per_ognuno.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
     if nome == passi_pc.NOME:
         fila = await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
         return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila)

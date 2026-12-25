@@ -297,9 +297,9 @@ def appena_aperta(stato: dict, nome: str, a: dict, esito: str, chiesto) -> str:
     campi = [v for v in elenco.values() if v[0] in (*_CAMPI, "casella", "scelta") and v[1]]
     if len(campi) < 3 or not any(v[0] == "pulsante" and fine_lavoro._CHIUDE.search(v[1]) for v in elenco.values()) or any(_DEI_FILE.match(v[1]) for v in elenco.values()):
         return ""
-    if m[1] in stato.setdefault("schede_viste", set()):
+    if m[1] in stato.setdefault("schede_dette", set()):
         return ""
-    stato["schede_viste"].add(m[1])
+    stato["schede_dette"].add(m[1])
     detto, toccati = _piano(chiesto), set()
     messi, titoli = _messi(stato, elenco)
     gia = (_parole_di(messi) | _parole_di(titoli), re.sub(r"\D", "", " \n ".join(map(str, [*messi, *titoli]))))

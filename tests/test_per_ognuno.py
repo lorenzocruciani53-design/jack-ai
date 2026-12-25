@@ -1,0 +1,243 @@
+"""La stessa cosa per tante voci, in una chiamata (app/per_ognuno.py, 25/12/2026): leggere tutte le pagine di un elenco, registrare tante righe nello stesso modulo.
+Senza AI, con un sito e un programma finti: i gesti passano dalle strade vere, coi permessi e i controlli di sempre."""
+import os
+import pathlib
+import re
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="",
+                  CLOUDFLARE_API_KEY="", ANTHROPIC_API_KEY="", R2_ACCOUNT_ID="")
+os.environ.setdefault("SECRET_KEY", "prova")
+
+import asyncio  # noqa: E402
+import json  # noqa: E402
+
+from app import ai_router as R, collegamento_pc, controllo_finale, fine_lavoro as F, per_ognuno as O, ragionamento  # noqa: E402
+
+esiti = []
+
+
+def ver(ok, nome, extra=""):
+    esiti.append(bool(ok))
+    print("OK  " if ok else "FAIL", nome, "" if ok else f"-> {str(extra)[:1500]}")
+
+
+async def si(*a, **k):
+    return ""
+
+
+async def niente(*a, **k):
+    return None
+
+
+R._conferma_messaggio, R._al_via, collegamento_pc.consenti = si, niente, niente
+
+
+def stato(finto, chiesto):
+    collegamento_pc.chiedi = finto.chiedi
+    return {"username": "marta", "conv_id": "c1", "chi": None, "modo": "auto", "messages": [], "media": [], "passi": [], "prefs": {}, "chiesto": chiesto, "user_message": chiesto, "sul_pc": True,
+            "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "18", "sistema": "Windows"}], "luogo_pc": {"pc": "pc1", "tipo": "sessione"},
+            "chieste": frozenset(), "chieste_pc": frozenset({"apri"}), "nomi_attivi": "pc_ognuno pc_browser_clicca", "schermo_ok": {"pc1"}}
+
+
+def usa(s, strumento, **a):
+    r = asyncio.run(R._esegui_schermo(s, strumento, a))
+    F.gesto(s, strumento, a, r)
+    F.letto(s, r)
+    return r
+
+
+# ---------------------------------------------------------------- un sito con un elenco su tre pagine
+RIFUGI = {n: (q, p) for n, q, p in (("Bocca di Lupo", 1940, 48), ("Campo dei Gigli", 1310, 44), ("Corno Storto", 2415, 55), ("Dente Largo", 2050, 51), ("Fonte Zoppa", 1720, 46), ("Lago Sghembo", 2230, 58), ("Nido del Gufo", 1985, 49))}
+
+
+class Sito:
+    """Ogni pagina: (titolo, righe del testo, link). I link uguali sono «Scheda (di: …)»."""
+
+    def __init__(self, uguali=False, avanti="Pagina successiva", rotto=""):
+        self.url, self.uguali, self.rotto, self.fatti = "https://alta.test/", uguali, rotto, []
+        nomi = list(RIFUGI)
+        self.pagine = {"https://alta.test/": ("Alta Quota", ["Dormire in alto"], [("Tutti i rifugi", "https://alta.test/r/1", "")])}
+        gruppi = [nomi[:3], nomi[3:6], nomi[6:]]
+        for i, g in enumerate(gruppi, 1):
+            link = [("Scheda" if uguali else f"Rifugio {n}", f"https://alta.test/s/{n.replace(' ', '-')}", n if uguali else "") for n in g]
+            altri = [("Home", "https://alta.test/", "")] + link + ([(avanti, f"https://alta.test/r/{i + 1}", "")] if i < len(gruppi) else [])
+            self.pagine[f"https://alta.test/r/{i}"] = (f"Tutti i rifugi, pagina {i}", ["Sette rifugi", *(f"Rifugio {n}: da 27 €" for n in g)], altri)
+        for n, (q, p) in RIFUGI.items():
+            self.pagine[f"https://alta.test/s/{n.replace(' ', '-')}"] = (f"Rifugio {n}", ["Alta Quota Home Rifugi", f"Rifugio {n}", f"Quota: {q} metri", f"Mezza pensione a luglio: {p} €", "Cani ammessi al guinzaglio"], [("Home", "https://alta.test/", ""), ("Torna all'elenco", "https://alta.test/r/1", "")])
+
+    def elenco(self, nota=""):
+        titolo, righe, link = self.pagine[self.url]
+        return f"Browser di Jack, mano 1: «{titolo}» ({self.url}){nota}:\n" + "\n".join(f"{i}. link: {n}" + (f" (di: {g})" if g else "") for i, (n, _u, g) in enumerate(link, 1)) + "\nNella pagina si legge:\n" + "\n".join(f"· {r}" for r in righe[:3])
+
+    async def chiedi(self, utente, pc, azione, a=None, attesa=0, **_):
+        a = a or {}
+        self.fatti.append((azione, a.get("nome") or a.get("url") or ""))
+        if azione == "browser_apri":
+            u = str(a.get("url") or "")
+            if u not in self.pagine:
+                return {"ok": False, "errore": "la pagina non c'e'"}
+            self.url = u
+        elif azione == "browser_clicca":
+            _t, _r, link = self.pagine[self.url]
+            voluto = str(a.get("nome") or "")
+            trovati = [l for i, l in enumerate(link, 1) if i == a.get("numero") and voluto.startswith(l[0])] or [l for l in link if l[0] == voluto]
+            if not trovati or self.rotto and self.rotto in trovati[0][1]:
+                return {"ok": False, "errore": f"«{voluto}» in questa pagina non c'e'"}
+            self.url = trovati[0][1]
+            return {"ok": True, "testo": self.elenco(f" (CONTROLLO: adesso sei su «{self.pagine[self.url][0]}» ({self.url}).)")}
+        elif azione == "browser_leggi":
+            t, righe, link = self.pagine[self.url]
+            return {"ok": True, "testo": f"Mano 1: «{t}» ({self.url})\n" + "\n".join([*righe, *(n for n, _u, _g in link)])}
+        return {"ok": True, "testo": self.elenco()}
+
+
+CONFRONTA = "Sul sito alta.test guarda quale rifugio costa meno a luglio con la mezza pensione, e dimmi la quota."
+for come, sito in (("coi nomi diversi", Sito()), ("coi link tutti uguali, «Scheda»", Sito(uguali=True)), ("col pulsante «Avanti»", Sito(avanti="Avanti"))):
+    s = stato(sito, CONFRONTA)
+    usa(s, "pc_browser_apri", url="https://alta.test/r/1", mano=1)
+    r = usa(s, "pc_ognuno", dove="browser", fai="leggi")
+    ver(r.startswith("LETTE 7 PAGINE") and "su 3 pagine" in r and all(f"Quota: {q} metri" in r and n in r for n, (q, _p) in RIFUGI.items()), f"tutti e sette, anche nelle altre pagine dell'elenco ({come})", r[:1500])
+    ver(r.count("Cani ammessi al guinzaglio") == 1 and "Scritto uguale in tutte" in r, "quello che e' uguale in tutte si dice una volta sola", r[-500:])
+    ver(not F._tutte(s, "Costa meno il Rifugio Campo dei Gigli, 44 €."), "dopo averle lette puo' rispondere")
+    ver(any("Quota: 2415 metri" in t for t in s["letti_pc"]) and not controllo_finale._ha_cambiato("pc_ognuno", "{}", r), "quello che ha letto se lo ricorda, e non ha cambiato niente")
+s = stato(Sito(), CONFRONTA)
+usa(s, "pc_browser_apri", url="https://alta.test/r/1", mano=1)
+n = F._tutte(s, "Il più economico è il Rifugio Bocca di Lupo, da 27 €.")
+ver("pc_ognuno" in n and '"voci": ["Rifugio"]' in n and "Pagina successiva" in n and "0 su 3" in n, "risponde guardando solo l'elenco: gli si dice di aprirle tutte, con la chiamata pronta", n)
+pronta = json.loads(n[n.index("{"):n.rindex("}") + 1])
+r = usa(s, "pc_ognuno", **pronta)
+ver(r.startswith("LETTE 7 PAGINE"), "la chiamata pronta funziona", r[:300])
+s = stato(Sito(), CONFRONTA)
+usa(s, "pc_browser_apri", url="https://alta.test/r/1", mano=1)
+usa(s, "pc_browser_clicca", nome="Rifugio Corno Storto", mano=1)
+ver("Torna prima all'elenco" in F._tutte(s, "Il Rifugio Corno Storto: 55 €."), "se intanto e' in un'altra pagina, gli si dice di tornare all'elenco", F._tutte(s, "Il Rifugio Corno Storto: 55 €."))
+for chiesto, risposta in (("che quota ha il Rifugio Corno Storto?", "Il Rifugio Corno Storto è a 2415 metri."), (CONFRONTA, "Il sito non si apre.")):
+    s = stato(Sito(), chiesto)
+    usa(s, "pc_browser_apri", url="https://alta.test/r/1", mano=1)
+    ver(not F._tutte(s, risposta), f"non serve: «{chiesto[:40]}» → «{risposta[:30]}»", F._tutte(s, risposta))
+s = stato(Sito(), CONFRONTA)
+usa(s, "pc_browser_apri", url="https://alta.test/r/1", mano=1)
+r = usa(s, "pc_ognuno", dove="browser", fai="leggi", voci=["Rifugio Corno Storto", "Bocca di Lupo", "Rifugio Che Non C'e'"])
+ver(r.startswith("LETTE 2 PAGINE") and "Quota: 2415" in r and "Quota: 1940" in r and "non c'e': «Rifugio Che Non C'e'»" in r, "solo quelle dette, e quella che non c'e' si dice", r[:900])
+s = stato(Sito(rotto="Dente"), CONFRONTA)
+usa(s, "pc_browser_apri", url="https://alta.test/r/1", mano=1)
+r = usa(s, "pc_ognuno", dove="browser", fai="leggi")
+ver(r.startswith("LETTE 6 PAGINE") and "NON APERTE" in r and "Dente Largo" in r[r.index("NON APERTE"):], "una che non si apre: le altre si leggono, e si dice quale manca", r[-400:])
+s = stato(Sito(), CONFRONTA)
+usa(s, "pc_browser_apri", url="https://alta.test/", mano=1)
+r = usa(s, "pc_ognuno", dove="browser", fai="leggi")
+ver(r.startswith("Errore") and "«Tutti i rifugi»" in r and ragionamento.fallito("pc_ognuno", r), "nessun elenco li' davanti: si dice che link ci sono", r)
+
+# ---------------------------------------------------------------- un programma: le letture dei contatori
+INTERNI = ["1 - Bassi Carla", "2 - Corda Ivo", "3 - Deiana Lia", "4 - Fois Ugo"]
+
+
+class Programma:
+    def __init__(self, modulo_a_parte=False, sbaglia=""):
+        self.righe, self.campi, self.a_parte, self.aperto, self.sbaglia, self.fatti = [], {"Interno": INTERNI[0], "Metri cubi": "", "Note": "", "Stimata": False}, modulo_a_parte, not modulo_a_parte, sbaglia, []
+
+    def elenco(self):
+        if self.a_parte and self.aperto:
+            titolo, voci = "Nuova lettura", []
+        else:
+            titolo, voci = "Condominio Le Querce", ["voce di menu: Letture", "pulsante: Nuova lettura...", *(f"riga: {r}" for r in self.righe)]
+        if self.aperto:
+            c = self.campi
+            voci += [f"menu a tendina: Interno (contiene «{c['Interno']}») (si sceglie tra: {', '.join(v for v in INTERNI if v != c['Interno'])})", "campo di testo: Metri cubi" + (f" (contiene «{c['Metri cubi']}»)" if c["Metri cubi"] else ""),
+                     "campo di testo: Note" + (f" (contiene «{c['Note']}»)" if c["Note"] else ""), f"casella: Stimata ({'' if c['Stimata'] else 'non '}spuntata)", "pulsante: Registra lettura", "pulsante: Chiudi"]
+        return f"inestra «{titolo}» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(f"{i}. {v}" for i, v in enumerate(voci, 1))
+
+    async def chiedi(self, utente, pc, azione, a=None, attesa=0, **_):
+        a = a or {}
+        nome, cosa = str(a.get("nome") or ""), ""
+        self.fatti.append((azione, nome, a.get("testo")))
+        if azione == "schermo_scrivi_testo":
+            if nome == "Interno" and a["testo"] not in INTERNI:
+                return {"ok": False, "errore": f"nel menu «Interno» non c'e' «{a['testo']}»"}
+            self.campi[nome] = a["testo"]
+            cosa = f"Scritto in «{nome}». (CONTROLLO: il campo contiene «{a['testo']}».)"
+        elif azione == "schermo_clicca_elemento":
+            cosa = f"Cliccato «{nome}»."
+            if nome == "Stimata":
+                self.campi["Stimata"] = a.get("acceso") is not False
+                cosa += " (CONTROLLO: spuntata.)"
+            elif nome.startswith("Nuova lettura"):
+                self.aperto, self.campi = True, {"Interno": INTERNI[0], "Metri cubi": "", "Note": "", "Stimata": False}
+                cosa += " (CONTROLLO: si e' aperta un'altra finestra: «Nuova lettura».)" if self.a_parte else ""
+            elif nome == "Registra lettura":
+                if not self.campi["Metri cubi"].isdigit():
+                    cosa += " (CONTROLLO: il programma ha risposto «I metri cubi si scrivono solo in cifre». Aveva solo «OK», e l'ho gia' chiuso.)"
+                else:
+                    self.righe.append(f"{self.campi['Interno']} | {self.campi['Metri cubi']} | {self.campi['Note']} | {'stimata' if self.campi['Stimata'] else ''}")
+                    cosa += " (CONTROLLO: il programma ha risposto «Lettura registrata». Aveva solo «OK», e l'ho gia' chiuso.)"
+                    self.aperto = not self.a_parte
+            elif nome == "Chiudi":
+                self.aperto = not self.a_parte
+        return {"ok": True, "testo": (cosa + "\n\nAdesso, f" if cosa else "F") + self.elenco()}
+
+
+LETTURE = "Nel programma del condominio metti le letture: interno 1 metri cubi 118, interno 2 metri cubi 96 stimata, interno 3 metri cubi 143 con la nota perde, interno 4 metri cubi 77."
+RIGHE = [{"Interno": "1", "Metri cubi": 118}, {"Interno": "2", "Metri cubi": "96", "Stimata": "sì"}, {"Interno": "3", "Metri cubi": "143", "Note": "perde"}, {"Interno": "4", "Metri cubi": "77"}]
+VOLUTE = ["1 - Bassi Carla | 118 |  | ", "2 - Corda Ivo | 96 |  | stimata", "3 - Deiana Lia | 143 | perde | ", "4 - Fois Ugo | 77 |  | "]
+for come, prog, apri in (("il modulo resta li'", Programma(), {}), ("il modulo si apre ogni volta", Programma(modulo_a_parte=True), {"apri": "Nuova lettura..."})):
+    s = stato(prog, LETTURE)
+    r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE, pulsante="Registra lettura", **apri)
+    ver(r.startswith("REGISTRATE 4 RIGHE SU 4") and prog.righe == VOLUTE, f"quattro letture, ognuna coi suoi dati e senza quelli di prima ({come})", (prog.righe, r[:900]))
+    ver(controllo_finale._ha_cambiato("pc_ognuno", "{}", r) and not s.get("rifiutato") and not s.get("da_premere"), "e il lavoro risulta fatto", (s.get("rifiutato"), s.get("da_premere")))
+    r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE, pulsante="Registra lettura", **apri)
+    ver(prog.righe == VOLUTE and "tutte e 4 le avevi gia' registrate" in r, "richiamato uguale non le registra due volte", (prog.righe, r[:300]))
+
+prog = Programma(); s = stato(prog, LETTURE)
+r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=[RIGHE[0], {"Interno": "2", "Metri cubi": "novantasei"}, RIGHE[2]], pulsante="Registra lettura")
+ver(r.startswith("REGISTRATE 1 RIGHE SU 3, POI FERMO") and "solo in cifre" in r and len(prog.righe) == 1 and "Restano 2" in r, "alla prima che il programma non prende ci si ferma, e si dice perche'", r[:700])
+r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=[RIGHE[0], {"Interno": "2", "Metri cubi": "96"}, RIGHE[2]], pulsante="Registra lettura")
+ver(len(prog.righe) == 3 and prog.righe[1].startswith("2 - Corda Ivo | 96") and r.startswith("REGISTRATE 2 RIGHE SU 2"), "corretta e richiamata, fa solo quelle che mancano", (prog.righe, r[:300]))
+for a, manca in (({"righe": [{"Interno": "9", "Metri cubi": "1"}]}, "si sceglie tra «2 - Corda Ivo»"), ({"righe": [{"Appartamento": "1"}]}, "I campi sono: «Interno», «Metri cubi»"), ({"righe": RIGHE, "pulsante": "Manda"}, "Non c'e' il pulsante «Manda»"), ({"righe": []}, "servono «righe»")):
+    prog = Programma(); s = stato(prog, LETTURE)
+    r = usa(s, "pc_ognuno", **{"dove": "schermo", "fai": "compila", "pulsante": "Registra lettura", **a})
+    ver(r.startswith("Errore") and manca in r and not prog.righe and not any(f[0] != "schermo_elementi" for f in prog.fatti), f"prima di toccare qualcosa: {manca[:40]}", (r, prog.fatti))
+prog = Programma(); s = stato(prog, LETTURE)
+r = usa(s, "pc_ognuno", dove="schermo", fai="compila", campi=["Interno", "Metri cubi"], righe=json.dumps([["1", "118"], ["2", "96"]]), pulsante="Registra lettura")
+ver(prog.righe[:2] == ["1 - Bassi Carla | 118 |  | ", "2 - Corda Ivo | 96 |  | "], "anche con i nomi dei campi una volta sola, e le righe come testo", (prog.righe, r[:300]))
+
+
+# ---------------------------------------------------------------- un programma: aprire ogni riga e leggerla
+class Schede:
+    SOCI = {"Bassi Carla": "0773 555 101", "Corda Ivo": "0773 555 102", "Deiana Lia": "0773 555 103"}
+
+    def __init__(self):
+        self.aperta, self.fatti = "", []
+
+    async def chiedi(self, utente, pc, azione, a=None, attesa=0, **_):
+        a = a or {}
+        nome = str(a.get("nome") or "")
+        self.fatti.append((azione, nome, a.get("doppio")))
+        if azione == "schermo_clicca_elemento" and nome in self.SOCI and a.get("doppio"):
+            self.aperta = nome
+        elif azione in ("schermo_premi_tasti",) or nome == "Chiudi":
+            self.aperta = ""
+        voci = [f"testo: Socio {self.aperta}", f"testo: Telefono {self.SOCI[self.aperta]}", "testo: Tessera valida", "pulsante: Chiudi"] if self.aperta else ["voce di menu: Soci", *(f"riga: {n} | attivo" for n in self.SOCI)]
+        titolo = f"Scheda di {self.aperta}" if self.aperta else "Soci"
+        return {"ok": True, "testo": ("Fatto.\n\nAdesso, f" if azione != "schermo_elementi" else "F") + f"inestra «{titolo}» (usa questi numeri):\n" + "\n".join(f"{i}. {v}" for i, v in enumerate(voci, 1))}
+
+
+prog = Schede(); s = stato(prog, "Nel programma dei soci dimmi i telefoni di tutti.")
+r = usa(s, "pc_ognuno", dove="schermo", fai="leggi")
+ver(r.startswith("LETTE 3 VOCI SU 3") and all(f"Telefono {t}" in r for t in Schede.SOCI.values()) and prog.aperta == "", "ogni riga aperta, letta e richiusa", (r[:900], prog.fatti))
+
+# ---------------------------------------------------------------- i conti a parte
+voci = O.dell_elenco("1. link: Home\n2. link: Parcheggio Cometa\n3. link: Parcheggio Girandola (costa 8,50 €)\n4. link: Parcheggio Tramontana\n5. pulsante: Cerca\n6. link: Dettagli (di: Lago 43)")
+ver([v["n"] for v in O.gruppo(voci)] == ["Parcheggio Cometa", "Parcheggio Girandola", "Parcheggio Tramontana"] and voci[5]["g"] == "Lago 43", "il gruppo delle voci che si somigliano, senza le note", O.gruppo(voci))
+ver(not O.gruppo(O.dell_elenco("1. link: Home\n2. link: Contatti\n3. link: Chi siamo\n4. link: Menu")), "il menu di un sito non e' un elenco")
+t0 = time.time()
+for lungo in ("1. link: a\n" * 9000, "tutti " * 9000, "«" * 9000, "1. link: " + "a" * 60000, "(di: " * 9000):
+    O.gruppo(O.dell_elenco(lungo)), O._righe_utili(lungo), O._TUTTI.search(lungo), O._titolo(lungo)
+O._insieme([(f"voce {i}", "", [f"riga {j} di {i}" for j in range(400)]) for i in range(40)], "riga")
+ver(time.time() - t0 < 4, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+ver(len(O._insieme([(f"voce {i}", "", [f"riga {j} di {i} " + "x" * 80 for j in range(400)]) for i in range(40)], "")) < O.LETTERE * 1.6, "e non riempie la memoria dell'AI")
+
+print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
+sys.exit(0 if all(esiti) else 1)

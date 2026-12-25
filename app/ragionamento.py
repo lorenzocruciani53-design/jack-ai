@@ -469,7 +469,7 @@ class Quaderno:
         if nome == "piano":
             return ""
         motivo = errore_extra or fallito(nome, risultato)
-        if nome == "pc_passi":  # ogni gesto della fila e' gia' qui, col suo nome (passi_pc.py)
+        if nome in ("pc_passi", "pc_ognuno"):  # ogni gesto della fila e' gia' qui, col suo nome (passi_pc.py)
             if motivo:
                 firma = _firma(nome, argomenti)
                 self.volte[firma] = self.volte.get(firma, 0) + 1

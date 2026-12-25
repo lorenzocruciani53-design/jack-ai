@@ -163,7 +163,7 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bcartell|\bfile\b|\bzip\b|\bdownload\b|\bscaricat|\bdesktop\b|scrivania|\bcestin|\brinomin|\bspost[aio]|\bdocument|\bfattur|\bcontratt|\bpdf\b|\bstamp|\bprint", ("pc_file_leggi", "pc_file_cambia")),
     (r"\bvolume\b|luminosit|\bmuto\b|\baudio\b|batteria|\bblocca\b|tema (?:scuro|chiaro)|modalit\S+ (?:scura|chiara)|\bsfondo\b|sospension|si spegn\w+|resta\w* acces", ("pc_impostazioni",)),
     (r"\bcompil|\briempi|\bmodul[oi]\b|\biscriv(?!ere a)|\bspunt[ai]|\bpreno|\bvol[oi]\b|\btren[oi]\b|\bconfront|\bsit[oi]\b",
-     ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi")),
+     ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi", "pc_ognuno")),
     (r"\bclicc|\bprem[ie]|\bschermo\b|finestr|\bschermata", ("pc_passi", "pc_elementi", "pc_clicca_elemento", "pc_scrivi_testo",
                                                             "pc_premi_tasti", "pc_foto_schermo", "pc_leggi_schermo")),
 )]
@@ -174,7 +174,7 @@ SEMPRE_IN_CODE = frozenset({"leggi_file_progetto", "scrivi_file_progetto", "modi
                             "elenca_file_progetto", "leggi_file", "scrivi_file", "modifica_file", "esegui_comando",
                             "mostra_nell_editor", "mostra_anteprima", "leggi_allegato"})
 _SCRIVONO = frozenset({"scrivi_file_progetto", "scrivi_file"})   # solo in Jack Code
-_BROWSER = ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi")
+_BROWSER = ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi", "pc_ognuno")
 # Questi solo se la richiesta li chiama (sul PC sono tanti e pesano: il posto serve al contenuto dei file).
 _INTENTI_IN_CODE = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\b(?:cancell|elimin|rimuov)|\btogli\b", ("elimina_file",)),

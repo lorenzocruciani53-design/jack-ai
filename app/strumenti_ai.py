@@ -788,6 +788,16 @@ TOOLS_PASSI = [
                          "schermo = i programmi e le finestre dell'utente"},
                 "mano": {"type": "integer", "description": "solo nel browser: quale mano (senza: 1)"},
                 "passi": passi_pc.GESTI, "spiegazione": _SPIEGA}, ["dove", "passi"]),
+    _strumento("pc_ognuno", "Fa LA STESSA COSA PER TANTE VOCI in una chiamata sola, senza saltarne nessuna. «leggi»: apre una per una le voci dell'elenco che hai davanti "
+               "(anche su piu' pagine) e ti da' quello che c'e' scritto in ognuna: usalo SEMPRE per confrontare, trovare quella giusta fra tante o raccogliere un dato da tutte. "
+               "«compila»: registra tante righe nello stesso modulo, una dopo l'altra (clienti, letture, spese, turni), e si ferma alla prima che non va.",
+               {"dove": {"type": "string", "enum": ["browser", "schermo"], "description": "browser = il browser di Jack; schermo = i programmi dell'utente"},
+                "fai": {"type": "string", "enum": ["leggi", "compila"]},
+                "voci": {"type": "array", "items": {"type": "string"}, "description": "leggi: i nomi da aprire, come nell'elenco; una parola sola (es. «Rifugio») li prende tutti; senza, li trova da solo"},
+                "righe": {"type": "array", "items": {"type": "object"}, "description": "compila: una per registrazione, coi nomi dei campi come si leggono, es. {\"Interno\": \"6\", \"Metri cubi\": \"118\"}"},
+                "pulsante": {"type": "string", "description": "compila: il pulsante che registra, es. «Registra lettura»"},
+                "apri": {"type": "string", "description": "facoltativo: il pulsante o la voce di menu che ogni volta apre il modulo, o la scheda della riga"},
+                "mano": {"type": "integer", "description": "solo nel browser: quale mano (senza: 1)"}, "spiegazione": _SPIEGA}, ["dove", "fai"]),
 ]
 _NOMI_BROWSER = {t["function"]["name"] for t in TOOLS_BROWSER} | {"pc_browser_aspetta"}  # «aspetta» si chiede solo dentro pc_passi
 

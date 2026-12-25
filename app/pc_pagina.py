@@ -227,8 +227,10 @@ _BASE_JS = r"""(() => {
   const SOLDI = /[€$£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[€$£]|(?:EUR|CHF|euro)\b)|\b(?:EUR|CHF)\s?\d[\d.,]*/gi;
   const soldi = (s) => (piano(s).match(SOLDI) || []).map((x) => x.replace(/[.,]+$/, ""));
   const barrato = (el) => { for (let x = el, i = 0; x && i < 3; x = su(x), i++) if (x.matches("del,s,strike") || /line-through/.test(getComputedStyle(x).textDecorationLine)) return true; return false; };
+  // «Torna all'elenco dei rifugi» non costa niente: nella pagina di un rifugio il link piu' vicino al prezzo era quello (25/12/2026).
+  const CONTORNO = /^\W*(?:torna|indietro|home|tutt[ei]\b|vedi tutt|elenco|men[uù]\b|condividi|stampa|preferit|accedi|registrati|carrello|contatt|successiv|precedent|pagina|back\b|all\b|view all|share|print|next\b|previous|login|sign|cart|zurück|alle\b|teilen|retour|tous\b|partager|volver|atrás|todos\b|voltar|todas\b)/i;
   const quantoCosta = (scelti) => {
-    const costa = new Map();
+    const costa = new Map(), diContorno = new Set(scelti.filter((e) => CONTORNO.test(e.n || "")).map((e) => e.el));
     if (!document.body) return costa;
     const suoi = new Set(scelti.filter((e) => (e.t === "link" || e.t === "pulsante") && e.n && !soldi(e.n).length).map((e) => e.el));
     const giro = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -242,8 +244,9 @@ _BASE_JS = r"""(() => {
       const a = p.closest("a,button");
       if (a && !suoi.has(a) && scelti.some((e) => e.el === a)) continue;   // e' gia' scritto nel nome del link
       for (let x = p, i = 0; x && i < 8; x = su(x), i++) {
-        const link = suoi.has(x) ? [x] : [...x.querySelectorAll(SEL)].filter((y) => suoi.has(y));
-        if (!link.length) continue;
+        const tutti = suoi.has(x) ? [x] : [...x.querySelectorAll(SEL)].filter((y) => suoi.has(y)), link = tutti.filter((y) => !diContorno.has(y));
+        if (!tutti.length) continue;
+        if (!link.length) break;   // qui vicino c'e' solo «Torna all'elenco»: il prezzo e' della pagina, non di un link
         if (link.length > 8 || new Set(link.map((y) => y.href || y)).size > 3 || x === document.body || x.getBoundingClientRect().height > innerHeight * 0.8) break;
         const chi = link.filter((y) => y.href).sort((b, c) => piano(c.innerText).length - piano(b.innerText).length)[0] || link[0];
         let c = costa.get(chi);
