@@ -90,6 +90,26 @@ def _area_win(numero: int, schermo: int = 0) -> tuple[int, int, int, int]:
     return info(u.MonitorFromWindow(numero, 2))[1]
 
 
+def _schermi_win() -> list[tuple[int, int, int, int]]:
+    """L'area libera di ogni schermo acceso adesso."""
+    ctypes, W, u, _d = _win()
+    trovati = []
+    uno = ctypes.WINFUNCTYPE(W.BOOL, ctypes.c_void_p, W.HDC, ctypes.c_void_p, W.LPARAM)
+
+    class Info(ctypes.Structure):
+        _fields_ = [("quanto", W.DWORD), ("tutto", W.RECT), ("libero", W.RECT), ("segni", W.DWORD)]
+
+    def prendi(m, *_a):
+        i = Info()
+        i.quanto = ctypes.sizeof(i)
+        if u.GetMonitorInfoW(m, ctypes.byref(i)):
+            r = i.libero
+            trovati.append((r.left, r.top, r.right - r.left, r.bottom - r.top))
+        return True
+    u.EnumDisplayMonitors(None, None, uno(prendi), 0)
+    return trovati
+
+
 def _risponde(f: dict) -> None:
     """Un programma bloccato non si sposta, e Windows aspetterebbe lui: intanto Jack terrebbe lo schermo occupato per tutte le chat. Si dice, e non si tocca niente."""
     from . import elementi
@@ -168,6 +188,33 @@ def _stato(numero: int, che: str) -> bool:
 def _davanti(numero: int) -> bool:
     from . import pc_schermo
     return pc_schermo._metti_davanti(numero)
+
+
+def _si_vede(riquadro: tuple[int, int, int, int], schermi: list[tuple[int, int, int, int]]) -> bool:
+    """Se ne vede almeno un terzo, e la barra in alto si lascia prendere."""
+    x, y, w, h = riquadro
+    dentro = lambda s, alta: (max(0, min(x + w, s[0] + s[2]) - max(x, s[0])), max(0, min(y + alta, s[1] + s[3]) - max(y, s[1])))  # noqa: E731
+    pezzi, testa = [dentro(s, h) for s in schermi], [dentro(s, min(h, 30)) for s in schermi]
+    return sum(a * b for a, b in pezzi) * 3 >= w * h and any(a >= min(80, w // 3) and b >= 10 for a, b in testa)
+
+
+def rientra(numero: int) -> str:
+    """Una finestra rimasta dove c'era un altro schermo (25/12/2026: «lo vedo nella barra in basso, ma non compare da nessuna parte»): torna dentro, grande com'era. "" = si vedeva gia'."""
+    try:
+        if not numero or (WINDOWS and not mac.altrove() and _win()[2].IsIconic(numero)):
+            return ""
+        x, y, w, h = _riquadro(numero)
+        schermi = mac.schermi() if mac.altrove() else _schermi_win()
+        if w < 60 or h < 30 or not schermi or _si_vede((x, y, w, h), schermi):
+            return ""
+        ax, ay, aw, ah = _area(numero, 1)
+        w, h = min(w, aw), min(h, ah)
+        _disponi(numero, (ax + (aw - w) // 2, ay + (ah - h) // 2, w, h))
+        mano.mio()
+        return ("La finestra era rimasta fuori dallo schermo (succede quando si stacca un monitor): l'ho riportata dentro, al centro." if _si_vede(_riquadro(numero), schermi) else
+                "La finestra e' fuori dallo schermo, e non si lascia spostare: dillo all'utente.")
+    except Exception:  # noqa: BLE001 - una finestra che non dice dov'e': si lavora come prima
+        return ""
 
 
 _FINE_NOME = re.compile(r"\s+[-–—|·]\s+")

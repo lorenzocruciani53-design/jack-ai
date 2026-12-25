@@ -52,5 +52,39 @@ ver(n == 6, "anche se si apre ridotta a icona", (n, s))
 n, s = prova("il programma dei preventivi")
 ver(n is None and 0.6 < s < 1.2, "non si e' aperto niente: lo dice, senza prendere quella che c'era", (n, s))
 
+# ---------------------------------------------------------------- una finestra rimasta dove c'era un altro schermo torna dentro (25/12/2026)
+from types import SimpleNamespace as N  # noqa: E402
+
+from app import pc_schermo as S  # noqa: E402
+
+UNO, DUE = [(0, 0, 1280, 720)], [(0, 0, 1280, 720), (1280, 0, 1920, 1040)]
+for riquadro, schermi, si, nome in (((100, 100, 600, 400), UNO, True, "in mezzo"), ((-2593, 160, 626, 463), UNO, False, "a sinistra, dove non c'e' piu' niente"), ((1400, 50, 600, 400), UNO, False, "a destra, staccato"),
+                                    ((1400, 50, 600, 400), DUE, True, "a destra, col secondo schermo acceso"), ((-8, -8, 1296, 736), UNO, True, "ingrandita, col suo bordo"), ((900, 100, 600, 400), UNO, True, "un po' di fuori, l'ha messa cosi' lui"),
+                                    ((1000, -380, 600, 400), UNO, False, "sopra: la barra non si prende piu'"), ((1100, 100, 400, 700), DUE, True, "a cavallo di due schermi")):
+    ver(F._si_vede(riquadro, schermi) is si, f"una finestra {nome}: {'si vede' if si else 'non si vede'}", riquadro)
+SUA, mosse = [(-2593, 160, 626, 463)], []
+finte = {"_riquadro": lambda n: SUA[0], "_schermi_win": lambda: UNO, "_area": lambda n, s: UNO[0], "_disponi": lambda n, z: (mosse.append(z), SUA.__setitem__(0, z)), "WINDOWS": True,
+         "_win": lambda: (None, None, N(IsIconic=lambda n: False), None)}
+vere = {k: getattr(F, k) for k in finte}
+altrove, F.mac.altrove = F.mac.altrove, lambda: False
+for k, v in finte.items():
+    setattr(F, k, v)
+r = F.rientra(7)
+ver("riportata dentro" in r and mosse == [(327, 128, 626, 463)], "torna al centro, grande com'era", (r, mosse))
+ver(F.rientra(7) == "" and len(mosse) == 1, "adesso si vede: non si tocca piu'")
+SUA[0], F._disponi = (5000, 100, 600, 400), lambda n, z: None
+ver("non si lascia spostare" in F.rientra(7), "un programma che non si lascia spostare: si dice, non «fatto»")
+F._riquadro = lambda n: (_ for _ in ()).throw(OSError("chiusa"))
+ver(F.rientra(7) == "" and F.rientra(0) == "", "una finestra che non dice dov'e': si lavora come prima")
+for k, v in vere.items():
+    setattr(F, k, v)
+APERTE = [{"numero": 5, "titolo": "Etichette in Dispensa 2.0 - foglio non salvato", "exe": "etichette.exe", "ridotta": False}, {"numero": 6, "titolo": "Posta", "exe": "posta.exe", "ridotta": False}]
+vera, F._aperte = F._aperte, lambda: APERTE
+W = [N(_hWnd=a["numero"], title=a["titolo"]) for a in APERTE]
+for detto, giusta in (('"etichette in dispensa 2.0 - foglio non salvato"', 5), ("«posta»", 6), ("etichette dispensa", 5), ("fatture", None), ('""', None)):
+    t = S._quella_che_dice(detto, W, lambda w: w._hWnd)
+    ver([w._hWnd for w in t] == ([giusta] if giusta else []), f"porta davanti {detto}: {'trovata' if giusta else 'non c e'}", t)
+F._aperte, F.mac.altrove = vera, altrove
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

@@ -278,6 +278,15 @@ def _aspetta_quella(titolo: str) -> str:
             "si lavora qui.")
 
 
+def _quella_che_dice(cerca: str, tutte: list, numero) -> list:
+    """Il titolo fra virgolette, o detto a parole sue («il gestionale»): la finestra e' quella (25/12/2026: per due virgolette «Nessuna finestra aperta»)."""
+    from . import finestre_pc
+    pulito = cerca.strip(" \"'«»“”‘’`.")
+    aperte = finestre_pc._aperte()
+    f = next((f for f in aperte if pulito and pulito in " ".join(f["titolo"].split()).lower()), None) or finestre_pc.quale(pulito, aperte)
+    return [t for t in tutte if f and numero(t) == f["numero"]][:1]
+
+
 def finestre(a: dict) -> str:
     """Le finestre aperte e, se richiesto, quella da mettere davanti (per usare cio' che e' gia' aperto) o al suo posto (finestre_pc.py)."""
     from . import finestre_pc
@@ -295,7 +304,7 @@ def finestre(a: dict) -> str:
     except Exception as exc:  # noqa: BLE001
         raise ErroreSchermo("Non riesco a leggere le finestre aperte: usa pc_guarda_schermo.") from exc
     if cerca:
-        trovate = [w for w in tutte if cerca in w.title.lower()]
+        trovate = [w for w in tutte if cerca in w.title.lower()] or _quella_che_dice(cerca, tutte, lambda w: int(w._hWnd))
         if not trovate:
             elenco = "\n".join(f"- {w.title.strip()[:90]}" for w in tutte[:25])
             return (f"Nessuna finestra aperta con «{cerca}» nel titolo (se e' una scheda di un browser, metti davanti "
@@ -321,7 +330,7 @@ def _finestre_mac(cerca: str) -> str:
     if not tutte:
         return "Non vedo finestre aperte: apri quella che ti serve con pc_apri."
     if cerca:
-        trovate = [(w, n) for w, n in tutte if cerca in n.lower()]
+        trovate = [(w, n) for w, n in tutte if cerca in n.lower()] or _quella_che_dice(cerca, tutte, lambda t: t[0]["numero"])
         if not trovate:
             elenco = "\n".join(f"- {n[:90]}" for _, n in tutte[:25])
             return (f"Nessuna finestra aperta con «{cerca}» nel nome (se e' una scheda di un browser, metti davanti il "
@@ -792,11 +801,20 @@ def _porta(dove, durata, punto: tuple | None = None) -> tuple[int, int]:
     prende l'utente si aspetta e si ricomincia dal controllo: «dove» ricalcola il punto, la finestra puo' essersi spostata."""
     for giro in range(20):
         x, y = dove(posto.pronto(punto=punto, preso=giro > 0))
+        if punto is None and not _su_uno_schermo(x, y) and _rientra():   # la finestra e' rimasta dove c'era un altro schermo: li' il mouse non ci arriva
+            dati = posto._rileggi()
+            posto.letto(dati)
+            x, y = dove(dati)
         if mano.vai(x, y, durata(x, y) if callable(durata) else durata):
             posto.scoperto(x, y, foto=punto is not None)
             _si_lascia_usare(posto._sotto(x, y))
             return x, y
     raise mano.Occupato()
+
+
+def _rientra() -> str:
+    from . import finestre_pc
+    return finestre_pc.rientra(posto._davanti())
 
 
 def clicca(a: dict) -> str:
@@ -1825,7 +1843,8 @@ def scorri(a: dict) -> str:
 def _dopo(pronto: float) -> str:
     """Dopo un'azione, cosa c'e' adesso nella finestra davanti: Jack non deve chiederlo con un passaggio in piu'."""
     from . import elementi
-    return elementi.dopo_azione(pronto)
+    fuori = _rientra()
+    return (f"\n({fuori})" if fuori else "") + elementi.dopo_azione(pronto)
 
 
 def _aspetta_davanti(prima: str, secondi: float = 6.0) -> None:
