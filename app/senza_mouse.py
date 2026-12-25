@@ -104,7 +104,7 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
             return "Premuto"
         raise Errore(occupati.ASPETTA_LUI)
     U, auto, _u = elementi._uia()
-    tipo = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e['t']}ControlTypeId"))
+    tipo = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e.get('tipo_vero', e['t'])}ControlTypeId"))
     nome = auto.CreatePropertyCondition(U.UIA_NamePropertyId, e.get("vero", e["n"]))
     trovati = elenchi_grandi.tutti(U, auto, hwnd, auto.CreateAndCondition(tipo, nome))
     ora = posto._zona(hwnd) or zona

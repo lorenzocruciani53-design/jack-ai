@@ -14,7 +14,7 @@ import datetime
 import os
 import re
 
-from . import date_campo
+from . import date_campo, date_web
 from .strato import mac
 
 _CLASSE = re.compile(r"(?i)datetimepick|dtpicker")   # Windows e .NET, Delphi, Visual Basic
@@ -403,10 +403,12 @@ def _metti(campo, parti: list, voluti: dict, quali: list) -> None:
 def scrivi(e: dict, testo: str) -> str | None:
     if mac.altrove():
         return mac.le_date().scrivi(e, testo)
+    if isinstance(e["data"], dict):   # il campo di una pagina, nel browser
+        return date_web.scrivi(e, testo)
     return riempi(Campo(e["data"]), testo, e.get("n") or "data")
 
 
-def sotto_il_cursore():
+def sotto_il_cursore() -> int | dict | None:
     """Il campo data che ha il cursore adesso, se ce n'e' uno: le lettere battute li' dentro («3 novembre 2026») si perderebbero."""
     if mac.altrove():
         return mac.le_date().sotto_il_cursore()
@@ -415,6 +417,8 @@ def sotto_il_cursore():
     try:
         c, _w, u = _finestre()
         davanti = u.GetForegroundWindow()
+        if date_web.di_un_browser(davanti):
+            return date_web.sotto_il_cursore(int(davanti))
         for e in trova(int(davanti or 0)):
             if e["c"]:
                 return e["data"]
