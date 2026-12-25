@@ -530,6 +530,11 @@ _CASSA = re.compile(r"\b(?:incassat\w+|incassi|incasso|chiusura (?:di |della )?c
 _CHE_CARTE = re.compile(r"\b(?:qual[ei]|che|cosa|elenc\w+)\b.{0,40}\b(?:document[oi]|carte|attestat[oi]|autorizzazioni|permessi)\b.{0,60}\b(?:occhio|serv\w+|aver\w*|abbiamo|dobbiamo|deve|rinnovar\w*|scad\w+|obbligator\w+|tener\w*|necessari)\b|\bcosa (?:c'e|abbiamo|devo|dobbiamo) (?:da )?rinnovare\b")
 
 
+def leggi_clienti_detti(username: str, usabili: list[str], piatta: str) -> bool:
+    """Nella frase c'e' il nome intero di un suo cliente: allora «ordine a…» parla di lui."""
+    return "clienti" in usabili and any(n and re.search(rf"\b{re.escape(n)}\b", piatta) for r in leggi(username, "clienti", "clienti")["righe"] if (n := piatto(r["valori"].get("nome") or "")))
+
+
 def _da_segnare(t: dict, username: str, domanda: str, piatta: str, usabili: list[str]) -> tuple[str, bool] | None:
     """L'incasso di oggi e la scadenza di un documento: vanno nella loro scheda. Le AI li mettevano nei Conti o in un promemoria (25/12/2026)."""
     if "?" in domanda or _DOMANDA.search(piatta) or team_mestieri.parla_di_assumere(piatta):
@@ -537,6 +542,9 @@ def _da_segnare(t: dict, username: str, domanda: str, piatta: str, usabili: list
     if "incassi" in usabili and _CASSA.search(piatta) and re.search(r"\d", piatta) and not re.search(r"\bfattur|\bpreventiv|\bda pagare\b", piatta):
         return ("È la chiusura di cassa di un giorno: scrivila SUBITO, una volta sola, con team_schede azione aggiungi, modulo incassi, scheda giorni, valori: data (oggi se non dice altro), contanti, carte, altro (buoni, app, consegne), scontrini. "
                 "Se dice una cifra sola senza dire come, mettila in contanti e dillo. Non scrivere niente in conti.movimenti: entra nei Conti da sola. Poi conferma in una riga col totale del giorno.", True)
+    if "ordini_fornitori" in usabili and re.search(r"\b(?:prepara|fai|fammi|crea|scrivi|segna|aggiungi)\w* (?:un |l')ordine (?:a|al|allo|alla|alle|ai|agli|all')\b(?! (?:nome|cura)\b)", piatta) and not leggi_clienti_detti(username, usabili, piatta):
+        return ("È un ordine da fare a un FORNITORE (non a un cliente: non cercarlo tra i clienti): scrivilo SUBITO con team_schede azione aggiungi, modulo ordini_fornitori, scheda ordini, col nome del fornitore e le cose come le ha dette lui, stato = Da mandare. "
+                "Prezzo, contatto e consegna sono facoltativi: non chiederli. L'ordine è solo preparato: non dire che è stato mandato.", True)
     if "rifiuti" in usabili and re.search(r"\d", piatta) and re.search(r"\b(?:ritirat[oiae]|portat[oiae] via|smaltit[oiae])\b.*\b(?:oli[oi]|filtr[oi]|batteri[ae]|rifiut[oi]|gomme|pneumatic[oi]|esaust[oiae]|chil[oi]|kg)\b", piatta):
         return ("Sono rifiuti portati via: scrivilo SUBITO con team_schede azione aggiungi, modulo rifiuti, scheda ritiri, valori: data (oggi se non dice altro), rifiuto, kg, verso = Scarico; ritirato_da e formulario solo se li dice. "
                 "Conferma in una riga e ricorda che il registro ufficiale resta quello del RENTRI.", True)

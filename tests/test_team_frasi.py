@@ -9,6 +9,7 @@ exec(compile(qui.read_text(encoding="utf-8").split("# --- ogni domanda dei mesti
 FRASI = [
 ("edilizia","quali assicurazioni scadono a breve",0,"daily"),("edilizia","il ducato quando fa la revisione?",0,"ducato"),("edilizia","che bollo devo pagare per i furgoni",0,""),
 ("officine","quando vengono a prendere l'olio?",0,"olio esausto"),("officine","hanno portato via 60 kg di batterie",1,"scarico"),("officine","quanto olio esausto abbiamo fermo",0,"120"),
+("falegnami","Prepara un ordine a Casa Betulla per 10 pezzi di rovere",1,"fornitore"),("falegnami","fai un ordine a Forniture Larici: 20 viti",1,"ordini_fornitori"),("falegnami","fai un ordine al Condominio Olmi per 2 porte",1,"olmi"),("falegnami","quali ordini dobbiamo ancora mandare?",0,""),
 ("bar","ieri quanto abbiamo fatto di cassa",0,"640"),("bar","cassa di oggi: 350 contanti e 900 bancomat",1,"giorni"),("bar","quanto abbiamo incassato questa settimana?",0,"chiusure di cassa"),("bar","incasso di oggi 1200",1,"giorni"),
 ("bar","quanti soldi sono entrati ieri con le carte?",0,"430"),
 ("bar","chi viene al colloquio?",0,"galassi"),("bar","quando ho il colloquio con serena galassi?",0,"15:00"),("bar","segna che dario ferretti non va bene",1,"ferretti"),("bar","sposta il colloquio di serena a lunedi",1,"galassi"),
