@@ -66,7 +66,24 @@ MODULI: dict[str, dict] = {
             _DATA, {"id": "descrizione", "nome": "Descrizione", "tipo": "testo", "obbligatorio": True},
             {"id": "importo", "nome": "Importo", "tipo": "euro"},
             {"id": "verso", "nome": "Entrata o uscita", "tipo": "scelta", "opzioni": ["Entrata", "Uscita"]},
-            {"id": "categoria", "nome": "Categoria", "tipo": "testo"}, _NOTE]}},
+            {"id": "categoria", "nome": "Categoria", "tipo": "testo"}, _NOTE]},
+            # riservati: un dipendente a cui il titolare apre i Conti non vede quanto costano i colleghi ne' i bilanci
+            "fissi": {"nome": "Spese fisse", "titolo": "cosa", "campi": [
+                {"id": "cosa", "nome": "Cosa", "tipo": "testo", "obbligatorio": True},
+                {"id": "importo", "nome": "Importo", "tipo": "euro"},
+                {"id": "ogni", "nome": "Ogni quanto", "tipo": "scelta", "opzioni": ["Mese", "2 mesi", "3 mesi", "6 mesi", "Anno"]},
+                {"id": "categoria", "nome": "Categoria", "tipo": "testo"},
+                {"id": "dal", "nome": "Dal", "tipo": "data"}, {"id": "fino_al", "nome": "Fino al", "tipo": "data"}, _NOTE]},
+            "personale": {"nome": "Costo delle persone", "titolo": "nome", "campi": [
+                _NOME, {"id": "costo_mese", "nome": "Costo al mese per l'azienda, tutto compreso", "tipo": "euro", "riservato": True},
+                {"id": "lordo_anno", "nome": "Stipendio lordo all'anno", "tipo": "euro", "riservato": True},
+                {"id": "dal", "nome": "Dal", "tipo": "data"}, {"id": "fino_al", "nome": "Fino al", "tipo": "data"}, {**_NOTE, "riservato": True}]},
+            "bilanci": {"nome": "Bilanci", "titolo": "anno", "campi": [
+                {"id": "anno", "nome": "Anno", "tipo": "numero", "obbligatorio": True},
+                *[{"id": i, "nome": n, "tipo": "euro", "riservato": True} for i, n in (
+                    ("ricavi", "Ricavi"), ("acquisti", "Merci e materiali"), ("servizi", "Servizi e utenze"), ("personale", "Personale"), ("affitti", "Affitti e noleggi"),
+                    ("altri", "Altri costi"), ("ammortamenti", "Ammortamenti"), ("interessi", "Interessi"), ("tasse", "Tasse"), ("utile", "Utile (o perdita, col meno)"),
+                    ("debiti", "Debiti a fine anno"), ("liquidita", "Soldi in cassa e in banca a fine anno"))], {**_NOTE, "riservato": True}]}},
         "esempi": ["Quanto abbiamo speso di carburante quest'anno?", "Quanti soldi devono entrare questo mese?"],
     },
     "da_pagare": {

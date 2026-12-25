@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from . import team, team_catalogo, team_fatture, team_schede
+from . import team, team_catalogo, team_conti, team_fatture, team_schede
 
 _ACQUISTO = re.compile(r"\b(?:vorrei|voglio|vogliamo|vorremmo|pensavo di|pensiamo di|penso di|stavo pensando di|sto pensando di|devo|dobbiamo|mi conviene|ci conviene|conviene|posso permettermi(?: di)?|possiamo permetterci(?: di)?|ha senso|valutiamo|"
                        r"posso|possiamo|e il momento di|meglio)\b.{0,25}\b(?:comprar\w*|prender\w*|acquistar\w*|cambiar\w*|noleggiar\w*|finanziar\w*|investir\w*|permetter\w*|assum\w*|aprir\w*)\b|\bpermetterci (?:un|una|altr\w+)\b|\bvale la pena (?:comprar|prender|aprir|assum|cambiar)\w*|\b(?:sto|stiamo) valutando (?:un|una|di)\b|\bposso permettermi\b|\bpossiamo permetterci\b|\b(?:mi|ci) posso permettere\b")
@@ -26,7 +26,8 @@ _IDEE = re.compile(r"\bide[ae]\b|\b(?:aument|migliorar|far crescere|cresc|alzar)
                    r"\bconsigli\w*\b.{0,40}\b(?:attivit|aziend|ditt|negozi|local|lavor|fatturat|spes|cost|clienti)\w*|\bcome (?:posso|possiamo|faccio a|facciamo a) (?:migliorar|cresc|risparmi)\w*|\bdove (?:posso risparmiare|possiamo risparmiare|perdo|perdiamo|sto perdendo|stiamo perdendo|posso tagliare|possiamo tagliare|spendo|spendiamo)\b|"
                    r"\bcosa (?:posso|possiamo|potrei|potremmo) (?:migliorar|tagliar|far\w* di piu|offrir|vendere)\w*|\bnuovi servizi\b|\btagliare (?:i costi|le spese)\b")
 _CONCORRENTI = re.compile(r"\bconcorren\w+|\bcompetitor\w*|\b(?:gli altri|le altre) (?:\w+ )?(?:della zona|in zona|del settore|fanno|offrono|non hanno|hanno)|\bcosa (?:manca|non c'e) (?:in zona|sul mercato|agli altri|qui in giro)|\bmi distinguo\b|\b(?:fanno|offrono|hanno) gli altri che (?:io|noi)\b|\bdistinguer(?:ci|mi)\b")
-_ANDAMENTO = re.compile(r"\bcome (?:va|vanno|sta andando|stanno andando|procede)\b.{0,20}\b(?:attivita|azienda|ditta|negozio|locale|ristorante|bar|officina|studio|societa|affari|conti|vendite|lavoro|incassi)\b|\bcome (?:stiamo andando|siamo messi|andiamo)\b|\b(?:sto|stiamo) (?:guadagnando|perdendo)\b|"
+_ANDAMENTO = re.compile(r"\b(?:i )?(?:nostri |miei )?conti (?:sono|tornano|vanno) (?:giusti|bene|a posto|precisi|corretti|sbagliati)\b|\b(?:i )?conti tornano\b|\bcontrolla(?:mi)? i (?:nostri |miei )?conti\b|\bmanca qualcosa nei conti\b|\bfidar\w* (?:di|dei) (?:questi |nostri |miei )?conti\b|"
+                        r"\bcome (?:va|vanno|sta andando|stanno andando|procede)\b.{0,20}\b(?:attivita|azienda|ditta|negozio|locale|ristorante|bar|officina|studio|societa|affari|conti|vendite|lavoro|incassi)\b|\bcome (?:stiamo andando|siamo messi|andiamo)\b|\b(?:sto|stiamo) (?:guadagnando|perdendo)\b|"
                         r"\bquanto (?:mi|ci) (?:resta|rimane|avanza)\b|\banalisi\b.{0,20}\b(?:attivita|azienda|ditta|conti|spese)\b|\bentrate e (?:le )?uscite\b|\bbilancio\b(?!.{0,20}\b(?:stato|italia\w*|comune|europe\w*|regione)\b)|\bquanto (?:ho|abbiamo) (?:guadagnat|fatturat|incassat|spes)\w*|\bquanto (?:guadagno|guadagniamo|spendo|spendiamo|incasso|incassiamo|fatturo|fatturiamo)\b|\butile\b|\bin perdita\b|\bspend(?:iamo|o|endo) (?:troppo|di piu|tanto)\b|\bdove (?:\w+ )?(?:spend|van|finisc)\w+\b.{0,20}(?:sold|troppo|di piu)\w*|\bspese (?:piu alte|troppo alte|maggiori)|\bassumer\w*")
 # Non parla dell'attivita': il regalo per la moglie, l'idea per una poesia.
 _ALTRO = re.compile(r"\bregal\w+|\bcompleann\w+|\bpoesi\w+|\bracconto\b|\bcena\b|\bviaggi\w*|\bvacanz\w+|\btatuaggi\w*|\bricett\w+|\bcompit[oi]\b|\bper (?:mia|mio) (?:moglie|marito|figli\w|madre|padre|mamma|papa|nipot\w|fidanzat\w)|\bdi casa mia\b|\bcasa nuova\b|\bazioni\b|\bbitcoin\b|\bcripto\w*|\betf\b")
@@ -86,13 +87,13 @@ def leggi_acquisto(piatta: str) -> dict:
     for valore, dove in euro_detti(piatta):
         prima, dopo = piatta[max(0, dove - 32):dove], piatta[dove:dove + 45]
         vicino = re.split(r"[,;.]\s|\be\b", prima)[-1]
-        if re.search(r"anticip|accont|subito", vicino) or re.match(r"[\d.,\s]*(?:mila|k)?\s*(?:€|euro)?\s*(?:di |d'|in )?(?:anticip|accont|subito)", dopo):
+        if re.search(r"anticip|accont|subito", vicino) or re.match(r"[\d.,\s]*+(?:mila|k)?\s*+(?:€|euro)?\s*+(?:di |d'|in )?(?:anticip|accont|subito)", dopo):
             a["anticipo"] = valore
         elif re.search(r"permut|ritir|valutat|valutano", vicino):
             a["permuta"] = valore
         elif re.search(r"maxi ?rata|riscatt|finale", vicino):
             a["finale"] = valore
-        elif re.search(r"rat[ae]|canone|al mese", vicino) or re.match(r"[\d.,\s]*(?:mila|k)?\s*(?:€|euro)?\s*(?:al mese|mensil|di rata|di canone)", dopo):
+        elif re.search(r"rat[ae]|canone|al mese", vicino) or re.match(r"[\d.,\s]*+(?:mila|k)?\s*+(?:€|euro)?\s*+(?:al mese|mensil|di rata|di canone)", dopo):
             a["rata"] = valore
         elif re.search(r"in cassa|in banca|sul conto", vicino + dopo[:30]):
             a["cassa"] = valore
@@ -138,10 +139,18 @@ def numeri(t: dict, username: str, oggi: date) -> dict:
         n["mesi"].append({"mese": dal, "fatturato": p["fatturato"], "incassato": p["incassato"], "entrate": entrate, "uscite": uscite, "ci_sono": bool(suoi)})
     # il mese in corso e' a meta': la media si fa su quelli interi, se ci sono
     interi = [m for m in n["mesi"][1:] if m["ci_sono"]] or [m for m in n["mesi"][:1] if m["ci_sono"]]
+    interi = [m for m in interi if m["uscite"]] or interi   # un mese senza nessuna spesa scritta alzerebbe la media: non e' un mese buono, e' un mese a meta'
     if interi and any(m["uscite"] for m in interi):
         n["margine"] = sum(max(m["entrate"], m["incassato"]) - m["uscite"] for m in interi) / len(interi)
         n["su_mesi"] = len(interi)
         n["uscite_mese"] = sum(m["uscite"] for m in interi) / len(interi)
+    # Spese fisse e persone si sanno: se le uscite scritte sono meno, manca qualcosa e vale il conto piu' prudente.
+    n["previste"] = attese = team_conti.previste(t, oggi)
+    con_soldi = [m for m in n["mesi"][1:] if m["entrate"] or m["incassato"]]
+    if attese["tutto"] and (interi or con_soldi) and attese["tutto"] > n.get("uscite_mese", 0) * 1.05:
+        su = interi if n["margine"] is not None else con_soldi or interi
+        n["margine"], n["su_mesi"], n["prudente"] = sum(max(m["entrate"], m["incassato"]) for m in su) / len(su) - attese["tutto"], len(su), True
+    n["precisione"] = team_conti.controlla(t, n["mesi"], oggi)
     voci: dict[str, float] = {}
     for v in mov:
         if v.get("verso") == "Uscita" and str(v.get("data") or "") >= _mese(oggi, 5).isoformat():
@@ -193,12 +202,27 @@ def andamento(n: dict, oggi: date) -> str:
         testo += f"\n- quello che resta in media ogni mese (entrate meno uscite, su {n['su_mesi']} mesi): {_n(n['margine'])} €"
     else:
         testo += "\n- le USCITE non sono segnate (Team › Conti): non si sa quanto resta ogni mese. Dillo, e chiedi quanto esce di solito al mese."
+    if n.get("prudente"):
+        testo += f". Le uscite scritte sono meno delle spese fisse e delle persone ({_n(n['previste']['tutto'])} € al mese): qui si sono contate quelle, e mancano comunque le altre spese"
+    if n["previste"]["tutto"]:
+        testo += f"\n- ogni mese escono di sicuro {_n(n['previste']['tutto'])} €: spese fisse {_n(n['previste']['fissi'])} €, persone {_n(n['previste']['persone'])} €"
+    if n["margine"] is not None and n["regime"] != "forfettario":
+        testo += "\n- attenzione: sono soldi entrati e usciti, con l'IVA dentro. NON è l'utile: una parte andrà in IVA e tasse"
     if n["voci"]:
-        testo += "\n- dove vanno i soldi: " + ", ".join(f"{c} {_n(x)} €" for c, x in n["voci"])
+        testo += "\n- dove vanno i soldi (se chiede dove si spende troppo si parte da qui, dalla voce più grossa): " + ", ".join(f"{c} {_n(x)} €" for c, x in n["voci"])
     testo += f"\n- ancora da incassare {_n(n['resta'])} €, di cui già scaduti {_n(n['scadute'])} €"
     if n["da_pagare"]:
         testo += f"\n- da pagare {_n(sum(v.get('importo') or 0 for v in n['da_pagare']))} € in {len(n['da_pagare'])} voci"
     return testo
+
+
+def bilanci(t: dict) -> str:
+    righe = sorted((r["valori"] for r in team_conti._righe(t, "bilanci")), key=lambda v: -(v.get("anno") or 0))[:3]
+    if not righe:
+        return ""
+    nomi = {c["id"]: c["nome"] for c in team_schede.definizione("conti", "bilanci")["campi"]}
+    return "BILANCI SCRITTI NEI CONTI:\n" + "\n".join(f"- {int(v.get('anno') or 0)}: " + ", ".join(f"{nomi[k]} {_n(x)} €" for k, x in v.items() if isinstance(x, (int, float)) and k != "anno")
+                                                      + (f"; utile {_n(100 * v['utile'] / v['ricavi'])}% dei ricavi" if v.get("ricavi") and v.get("utile") is not None else "") for v in righe)
 
 
 def segnali(t: dict, username: str, n: dict) -> list[str]:
@@ -377,6 +401,9 @@ def consiglia(t: dict | None, username: str, piatta: str, oggi: date) -> Consigl
     altri = che == {"concorrenti"} or che == {"concorrenti", "idee"} and not re.search(r"\bfatturat|\bguadagn|\bincass", piatta)   # vuole sapere degli altri, non dei suoi conti
     if che & {"idee", "concorrenti", "andamento", "acquisto"} and not altri:
         pezzi.append(andamento(n, oggi))
+        if b := bilanci(t):
+            pezzi.append(b)
+        pezzi.append(team_conti.a_parole(n["precisione"]))
     if che & {"idee", "concorrenti", "andamento"} and not altri:
         if s := segnali(t, username, n):
             pezzi.append("QUELLO CHE SI VEDE NEI SUOI NUMERI:\n" + "\n".join(f"- {x}" for x in s))

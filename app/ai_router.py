@@ -27,7 +27,7 @@ from . import argini, codice, config, documenti, immagini, media, modifica_foto,
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
-from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_accanto, team_jack
+from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_accanto, team_conti, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -3017,6 +3017,10 @@ async def chat_completion(
         azienda = ((azienda[0] or nel_team.suo) and not nel_team.cerca, azienda[1] | nel_team.nomi)
         if nel_team.testo:   # dati del Team: solo a chi non addestra coi testi, come promette la privacy. Vale gia' dalla prima chiamata, non solo dopo uno strumento
             _RISERVATO.set(True)
+    # Il bilancio o la busta paga allegati in chat da chi ha un Team: stessa promessa dei dati scritti nelle schede, anche per i messaggi dopo.
+    carte = domanda is not None and isinstance(user_message, str) and team_conti.carte_riservate(username, user_message)
+    if carte:
+        _RISERVATO.set(True)
     puo_cercare = puo_cercare and not any(azienda)
     cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
     # «Domenica grigliata a Pisa, si puo'?»: le previsioni si chiedono da qui. Al servizio va solo il nome del posto (cielo.py, 24/12/2026).
@@ -3503,7 +3507,7 @@ async def chat_completion(
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
         "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
         "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
-        "conv_protetta": conv_protetta, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo else {}),
+        "conv_protetta": conv_protetta, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo or carte else {}),
         "vocale": vocale,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,

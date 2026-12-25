@@ -14,7 +14,7 @@ from . import azioni_pc, citazioni
 from . import testo_in_chat
 from . import controllo_finale, detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
 from . import quale_fatto
-from . import team_accanto
+from . import team_accanto, team_conti
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
 )
@@ -992,6 +992,8 @@ def _taciute(stato: dict, testo) -> list:
     """Quello che manca di sicuro e che la risposta non ammette."""
     if not isinstance(testo, str) or stato.get("modo") == "piano":
         return []
+    if (n := stato.get("nel_team")) and n.suo and not n.scrive:   # «quanto valgono gli ordini?» si legge: non ha chiesto di ordinare niente
+        return []
     return _se_regge(quale_fatto.taciute, citazioni.senza_citazioni(_senza_codice(testo)), _cosa_manca(stato)[1], stato.get("chiesto"))
 
 
@@ -1544,6 +1546,14 @@ def _era_nel_team(stato: dict) -> bool:
         team_accanto.piatto(stato.get("chiesto") or stato.get("user_message"))))
 
 
+def _cifre_del_consiglio(stato: dict, testo) -> list[str]:
+    """Gli importi che l'AI ha messo di suo in un consiglio sui soldi dell'azienda. Quello letto sul web o dato da uno strumento vale."""
+    if not isinstance(testo, str) or not testo.strip():
+        return []
+    fonti = " ".join(m["content"] for m in stato.get("messages") or [] if m.get("role") in ("user", "tool") and isinstance(m.get("content"), str))
+    return team_conti.cifre_nuove(testo, fonti)
+
+
 def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     """La nota per rimandare Jack a fare (o a dire la verita') quando dice di aver fatto un'azione che nessuno
     strumento ha fatto, o promette di farsi vivo senza un promemoria; "" se va bene. Una spinta per richiesta (due
@@ -1553,6 +1563,9 @@ def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     if (nel_team := stato.get("nel_team")) and nel_team.scrive and not _scritto_nel_team(stato) and (team_accanto.dice_scritto(testo) or team_accanto.lascia_li(testo)):
         stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
         return team_accanto.SCRIVILO
+    if nel_team and nel_team.consiglio and not stato.get("cifre_viste") and (nuove := _cifre_del_consiglio(stato, testo)):
+        stato["cifre_viste"] = True   # una volta sola: se restano, la risposta lo dice in fondo (_togli_azioni_finte)
+        return team_conti.RIFALLO.format(cifre=", ".join(nuove[:6]))
     if _era_nel_team(stato):
         return ""
     frase = _frase_a_vuoto(stato, testo) or _sospetta(stato, testo)
@@ -1592,6 +1605,8 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
         return testo
     if stato.get("nel_team") and stato["nel_team"].suo:
         testo = team_accanto.senza_codici(testo)
+    if stato.get("nel_team") and stato["nel_team"].consiglio and (nuove := _cifre_del_consiglio(stato, testo)) and "non esce dai tuoi conti" not in testo:
+        testo = testo.rstrip() + "\n\n" + team_conti.E_STIMA.format(cifre=", ".join(nuove[:4]))
     if (nel_team := stato.get("nel_team")) and nel_team.scrive and team_accanto.dice_scritto(testo) and not _scritto_nel_team(stato):
         return team_accanto.NON_SCRITTO
     if _era_nel_team(stato):

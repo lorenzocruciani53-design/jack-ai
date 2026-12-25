@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import argini, team, team_catalogo, team_chat, team_fatture, team_pagamenti, team_resoconto, team_schede, team_tavoli
+from . import argini, team, team_catalogo, team_chat, team_conti, team_fatture, team_pagamenti, team_resoconto, team_schede, team_tavoli
 from .web_comune import _corpo_json, _pagina, _require_user, pagina_che_non_ce
 
 router = APIRouter()
@@ -296,6 +296,19 @@ def api_vedi_file(request: Request, mid: str):
     if not trovato:
         return Response(status_code=404)
     return Response(trovato[1], media_type=trovato[0], headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@router.get("/api/team/conti")
+async def api_conti(request: Request):
+    """Che cosa falsa i conti dell'azienda e chi li vede, per la pagina Conti."""
+    user = _require_user(request)
+    if not user:
+        return _non_autenticato()
+    try:
+        r = await asyncio.to_thread(team_conti.pagina, user)
+    except ValueError as exc:
+        return _errore(exc)
+    return {**r, "vedono": [team.nome_di(u) for u in r["vedono"]]}
 
 
 @router.get("/api/team/oggi")

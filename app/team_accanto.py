@@ -16,7 +16,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
-from . import team, team_catalogo, team_consigli, team_fatture, team_schede
+from . import team, team_catalogo, team_consigli, team_conti, team_fatture, team_schede
 
 INIZIO = "[Nota dell'app, dal Team"
 _MASSIMO = 6500       # caratteri in tutto
@@ -216,6 +216,8 @@ def conti(username: str, modulo: str, scheda: str, righe: list[dict], liv: str, 
         for v in vv:
             per_c[nomi.get(v.get("cantiere"), "")] = per_c.get(nomi.get(v.get("cantiere"), ""), 0) + (v.get("quantita") or 0) * (v.get("prezzo") or 0)
         return [f"totale del computo {c}: {_num(t)} €" for c, t in per_c.items()]
+    if modulo == "conti" and scheda != "movimenti":   # le persone e le spese fisse hanno il loro totale in team_conti.lista
+        return uscita
     if modulo == "conti":
         dentro, fuori = (sum(v.get("importo") or 0 for v in vv if v.get("verso") == x) for x in ("Entrata", "Uscita"))
         return [f"entrate {_num(dentro)} €, uscite {_num(fuori)} €, differenza {_num(dentro - fuori)} €"]
@@ -380,6 +382,11 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     padrone = team_consigli.puo(t, username)
     if not padrone and not nomi_detti and (_DA_PAGARE_LORO.search(piatta) or not suo and _CONTI_DELL_AZIENDA.search(piatta)):
         return Guardato(True, f"\n\n{INIZIO}: i conti dell'azienda (fatturato, entrate, uscite, cose da pagare) chi scrive non li può vedere col suo ruolo. Dillo in una frase gentile: li vede chi gestisce il Team. Niente numeri.]", False, nomi_detti)
+    scheda_conti = team_conti.dove_scrivere(piatta) if padrone and "?" not in domanda else ""
+    da_leggere = team_conti.cosa_legge(piatta) if padrone and not scheda_conti and not scrive and "acquisto" not in cons.che else ""
+    if scheda_conti or da_leggere:   # i dati vanno scritti o letti nella loro scheda, senza il parere sull'attivita' intorno
+        testo = team_conti.da_scrivere(t, scheda_conti, oggi) if scheda_conti else team_conti.lista(t, da_leggere, oggi)
+        return Guardato(True, f"\n\n{INIZIO} dell'utente: dati veri, letti adesso dalle sue schede. Oggi è {_GIORNI[oggi.weekday()]} {oggi.isoformat()}.\n{testo}\n{_SCRIVE if scheda_conti else _LEGGE}]", bool(scheda_conti), nomi_detti)
     segna_conti = padrone and not cons.testo and "?" not in domanda and bool(_MOVIMENTO.search(piatta))
     if not suo and not insieme and not cons.testo and not segna_conti:
         return Guardato(nomi=nomi_detti)
@@ -392,6 +399,8 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
         scrive = True
     if scrive and re.search(r"\bpreventiv|\bfattur", piatta):   # per un preventivo servono il cliente, i prezzi e il lavoro fatto: appuntamenti e consegne distraggono
         blocchi = [b for b in blocchi if b[0] in ("clienti", "listino", "rapportini", "sopralluoghi", "computo")]
+    # spese fisse, persone e bilanci arrivano con le loro domande (team_conti): accanto a un movimento distraggono
+    blocchi = [b for b in blocchi if b[0] != "conti" or b[1] == "movimenti" or b[5]]
     pezzi = [_fatture(username, nomi_detti, piatta, oggi)] if fatture or insieme and "fatture" in usabili else []
     if cons.testo:
         pezzi = [cons.testo, *pezzi]
@@ -453,7 +462,7 @@ _CONSIGLIA = ("Chi scrive è il padrone dell'attività e vuole un consiglio. I c
               "Su tasse, contratti e debiti l'ultima parola è del commercialista: dillo una volta sola, in poche parole.")
 _TESTO = ("Vuole un testo: scrivilo qui, intero e pronto da usare, coi dati veri qui sopra al posto degli spazi vuoti. Quello che manca lascialo tra parentesi quadre e dillo in fondo in una riga.")
 _SCRIVE = ("L'utente lavora in questa azienda: prenotazioni, appuntamenti, ordini e iscritti sono i suoi, da scrivere nelle sue schede («Prenota per Rossi» = una prenotazione nuova a nome Rossi). Chiede di scrivere o cambiare qualcosa: fallo SUBITO con lo strumento (team_schede aggiungi o modifica, team_documenti crea per un preventivo). Per cambiare una riga usa il suo id; per i clienti e le "
-           "persone basta il nome. Non chiedere conferma né dettagli facoltativi: chiedi solo un dato tra quelli che «bastano», se manca davvero. Il prezzo serve solo nei preventivi: per un ordine, un impianto o una pratica scrivi senza. «Aggiunta» o «Modificata» nell'esito vuol dire che è già fatto: non chiedere se farlo. Dopo, di' in una frase che cosa hai scritto. "
+           "persone basta il nome. Non chiedere conferma né dettagli facoltativi: chiedi solo un dato tra quelli che «bastano», se manca davvero. Una fattura o un preventivo che c'è già non si rifà: «emetti» e «manda» parlano di quello, non crearne un altro. Il prezzo serve solo nei preventivi: per un ordine, un impianto o una pratica scrivi senza. «Aggiunta» o «Modificata» nell'esito vuol dire che è già fatto: non chiedere se farlo. Dopo, di' in una frase che cosa hai scritto. "
            "Se lo strumento non è stato usato, non dire mai di averlo fatto. I codici «id» non si mostrano. Emettere una fattura, mandarla al cliente e cancellare una riga non puoi: lo fa l'utente dalla pagina del Team, dillo.")
 FORMA = ("\n\n[COME SCRIVERE LA RISPOSTA (nota dell'app: seguila senza citarla). Prima la risposta, in una frase, coi numeri e i nomi veri. Se sono più cose, un elenco breve, una riga ciascuna. Se chiede un "
          "consiglio: cosa conviene fare e perché, coi suoi numeri. Niente titoli, niente premesse, niente codici interni.]")
@@ -477,6 +486,9 @@ _CODICE = r"(?<![/\w#=-])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{12}(?![\w/])"
 
 def senza_codici(testo: str) -> str:
     """I codici interni delle righe non si fanno vedere: «i rapportini (19f479221b3e e 5dd786b56be7)» -> «i rapportini»."""
+    testo = re.sub(r"[`*]*\bteam_(?:schede|documenti|scadenze|chat|tavoli|persone)\b[`*]*", "il Team", testo)   # nemmeno i nomi degli strumenti
+    testo = re.sub(r"\bcon il Team\b", "dal Team", testo)
+    testo = re.sub(r"(?<=\d)[ \u00a0\u202f](?=\d{3}(?:,\d{1,2})? ?(?:€|euro\b))", ".", testo)   # «1 852,63 €» -> «1.852,63 €»
     if not re.search(_CODICE, testo):
         return testo
     uno = rf"[`*]*{_CODICE}[`*]*"

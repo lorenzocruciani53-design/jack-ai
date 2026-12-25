@@ -96,8 +96,52 @@
     disegnaRighe(lista);
     const inCoda = leggiCoda().filter((x) => mia(x) && x.modulo === m.id && x.scheda === scheda.id);
     if (inCoda.length) parti.push(h("div", { class: "tm-fascia", testo: `${inCoda.length} da mandare appena torna la rete.` }));
-    T.metti(m.nome, ...parti, azioni, conta, lista, T.esempi(m));
+    const controllo = h("div");
+    if (m.livello === "gestisce" && m.id === "conti") controllaConti(controllo, m, lista, conta);
+    T.metti(m.nome, ...parti, controllo, azioni, conta, lista, T.esempi(m));
     if (matchMedia("(hover: hover)").matches) cerca.focus({ preventScroll: true });
+  }
+
+  // I Conti: che cosa falsa i numeri (app/team_conti.py) e chi vede questi dati. Un tocco mostra le righe da sistemare.
+  const COSE_DEI_CONTI = {
+    vuoto: () => ["Da dove si comincia", "Importa l'estratto conto da Altro, poi scrivi le spese fisse e il costo delle persone."],
+    senza_verso: (c) => [`Movimenti senza entrata o uscita: ${c.n}`, "Non entrano nei conti finché non lo scrivi."],
+    senza_importo: (c) => [`Movimenti senza importo: ${c.n}`, "Non entrano nei conti finché non lo scrivi."],
+    senza_data: (c) => [`Movimenti senza data: ${c.n}`, "Non entrano nei conti finché non lo scrivi."],
+    doppioni: (c) => [`Movimenti che sembrano doppi: ${c.n}`, `Se sono doppi, i conti sbagliano di ${T.formatoEuro(c.euro)}.`],
+    strani: (c) => [`Importi molto più alti del solito: ${c.n}`, "Può essere una virgola persa: controllali."],
+    futuri: (c) => [`Movimenti con una data futura: ${c.n}`, "Controlla l'anno."],
+    mesi_vuoti: (c) => [`Mesi senza niente: ${c.mesi.map(mese).join(", ")}`, "Se in quei mesi avete lavorato, mancano dei movimenti."],
+    senza_uscite: (c) => [`Mesi senza nessuna spesa: ${c.mesi.map(mese).join(", ")}`, "Finché mancano le spese, quei mesi restano fuori dalla media."],
+    incassi_fuori: (c) => [`Incassi che mancano nei Conti: ${T.formatoEuro(c.euro)}`, "Le fatture risultano pagate, ma l'entrata non è scritta qui."],
+    senza_tasse: () => ["Mancano tasse e contributi", "Senza, sembra che resti più di quello che resta davvero."],
+    senza_stipendi: () => ["Mancano gli stipendi", "Scrivi quanto costa ogni persona in «Costo delle persone»."],
+    costo_persone: (c) => [`Persone di cui manca il costo vero: ${c.n}`, "Lo stipendio non basta: chiedi al consulente del lavoro quanto costano in tutto."],
+    bilancio: (c) => [`Il bilancio ${c.anno} non torna`, `Ricavi meno costi non fa l'utile scritto: ballano ${T.formatoEuro(Math.abs(c.euro))}.`],
+  };
+  const mese = (g) => new Date(g + "T12:00").toLocaleDateString(document.documentElement.lang || "it", { month: "long", year: "numeric" });
+  async function controllaConti(dove, m, lista, conta) {
+    let r;
+    try { r = await api("/api/team/conti"); } catch { return; }   // la pagina si usa lo stesso
+    const cose = r.cose.filter((c) => COSE_DEI_CONTI[c.tipo]);
+    const parti = [];
+    if (cose.length) {
+      parti.push(h("h2", { testo: "Per avere conti giusti" }), h("div", { class: "tm-scadenze" }, cose.map((c) => {
+        const [titolo, perche] = COSE_DEI_CONTI[c.tipo](c);
+        const testo = [h("strong", { testo: titolo }), h("span", { class: "tm-muto", testo: perche })];
+        if (!c.righe.length) return h("div", { class: "tm-scadenza tm-conto" }, testo);
+        return h("button", { type: "button", class: "tm-scadenza tm-conto", onclick: () => {
+          const s = stato.schede.find((x) => x.id === (c.tipo === "bilancio" ? "bilanci" : "movimenti"));
+          if (s !== stato.scheda) { stato.scheda = s; disegnaElenco(); lista = document.querySelector(".tm-righe"); conta = document.querySelector(".tm-conta"); }
+          stato.righe = c.righe; stato.totale = c.n; disegnaRighe(lista); conta.textContent = titolo; conta.scrollIntoView({ block: "start", behavior: "smooth" });
+        } }, testo);
+      })));
+    } else {
+      parti.push(h("h2", { testo: "I conti tornano" }), h("p", { class: "tm-muto", testo: "Nessun buco e nessun doppione nei movimenti." }));
+    }
+    parti.push(h("p", { class: "tm-muto tm-piccolo tm-chi-vede" }, h("span", { testo: "Questi dati li vedono solo:" }), " ", h("strong", { testo: r.vedono.join(", ") }), ". ",
+      h("span", { testo: "Le AI che li leggono non li conservano e non li usano per addestrarsi." })));
+    dove.append(h("section", { class: "tm-sezione" }, parti));
   }
 
   function disegnaRighe(lista) {
@@ -390,7 +434,7 @@
           const abbinamento = Object.fromEntries(scelte.filter((s) => s.sel.value).map((s) => [String(s.i), s.sel.value]));
           try {
             const r = await api(percorso + "&abbinamento=" + encodeURIComponent(JSON.stringify(abbinamento)), f, { headers: { "Content-Type": "application/octet-stream" } });
-            avviso(`Aggiunte ${r.aggiunte} righe` + (r.saltate ? `, ${r.saltate} saltate (${r.motivi.join("; ")})` : ""), !!r.saltate);
+            avviso(`Aggiunte ${r.aggiunte} righe` + (r.gia ? `, ${r.gia} c'erano già` : "") + (r.saltate ? `, ${r.saltate} saltate (${r.motivi.join("; ")})` : ""), !!r.saltate);
             await caricaRighe(); disegnaElenco();
           } catch (e) { vai.disabled = false; avviso(e.message, true); }
         } });

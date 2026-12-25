@@ -196,6 +196,9 @@ def _valori(t: dict, modulo: str, scheda: str, liv: str, entrata: dict, vecchi: 
             errori.append(f"{c['nome']}: manca")
     if errori:
         raise ValueError("Controlla: " + "; ".join(errori[:4]) + ".")
+    if (modulo, scheda) == ("conti", "movimenti"):
+        from . import team_conti  # qui dentro: team_conti usa questo file
+        team_conti.col_verso(risultato)
     return risultato
 
 
@@ -561,7 +564,7 @@ SINONIMI = {"telefono": ["tel", "cellulare", "cell", "telefono", "phone", "mobil
             "nome": ["nome", "ragionesociale", "cliente", "denominazione", "nominativo", "name"],
             "descrizione": ["descrizione", "articolo", "prodotto", "desc"], "quantita": ["quantita", "qta", "qt", "pezzi", "giacenza"],
             "codice": ["codice", "cod", "sku", "articolo"], "note": ["note", "annotazioni", "commenti"],
-            "targa": ["targa"], "vendita": ["prezzo", "prezzovendita", "listino"], "acquisto": ["costo", "prezzoacquisto"]}
+            "targa": ["targa"], "data": ["datacontabile", "dataoperazione", "datavaluta"], "in_uscita": ["dare", "addebiti", "addebito", "uscite"], "in_entrata": ["avere", "accrediti", "accredito", "entrate"], "vendita": ["prezzo", "prezzovendita", "listino"], "acquisto": ["costo", "prezzoacquisto"]}
 
 
 def proponi_abbinamento(intestazione: list, campi: list[dict]) -> dict:
@@ -596,6 +599,9 @@ def anteprima_import(username: str, modulo: str, scheda: str, dati: bytes, nome:
             if quante < 6:
                 prime.append(["" if c is None else str(c)[:200] for c in r])
     campi = campi_visibili(modulo, scheda, liv)
+    if (modulo, scheda) == ("conti", "movimenti"):
+        from . import team_conti
+        campi = [*campi, *({**c, "tipo": "euro"} for c in team_conti.DUE_COLONNE)]
     return {"colonne": prime[0], "esempi": prime[1:], "righe": quante, "abbinamento": proponi_abbinamento(prime[0], campi),
             "campi": [{"id": c["id"], "nome": c["nome"]} for c in campi if c["tipo"] not in ("foto", "firma")]}
 
@@ -606,11 +612,16 @@ def importa(username: str, modulo: str, scheda: str, dati: bytes, abbinamento: d
     if not team.attivo(t):
         raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     campi = {c["id"]: c for c in definizione(modulo, scheda)["campi"]}
+    from . import team_conti
+    movimenti = (modulo, scheda) == ("conti", "movimenti")
+    if movimenti:
+        campi |= {c["id"]: c for c in team_conti.DUE_COLONNE}
     if not isinstance(abbinamento, dict):
         abbinamento = {}
     abbinamento = {int(k): v for k, v in abbinamento.items() if isinstance(v, str) and v in campi and str(k).isdigit()}
     if not abbinamento:
         raise ValueError("Scegli almeno una colonna da importare.")
+    col_segno, gia = False, 0
     spazio, saltate, motivi = MAX_RIGHE - len(_leggi(t["id"], modulo, scheda)["righe"]), 0, []
     nuove = media.Raccolta(_mid(t["id"], modulo, scheda))
     ora = _adesso().isoformat(timespec="seconds")
@@ -621,6 +632,10 @@ def importa(username: str, modulo: str, scheda: str, dati: bytes, abbinamento: d
             if not entrata:
                 continue
             try:
+                if movimenti:
+                    entrata = team_conti.due_colonne(entrata)
+                    if "importo" in abbinamento.values() and "verso" not in abbinamento.values() and str(entrata.get("importo") or "").strip().startswith("-"):
+                        col_segno = True
                 pulite = _valori(t, modulo, scheda, liv, entrata)
             except ValueError as exc:
                 saltate += 1
@@ -635,13 +650,21 @@ def importa(username: str, modulo: str, scheda: str, dati: bytes, abbinamento: d
     with team.serratura(t["id"]):
         archivio = _leggi(t["id"], modulo, scheda)
         spazio = MAX_RIGHE - len(archivio["righe"])
+        if movimenti:
+            nuove = list(nuove)
+            for r in nuove:   # nell'estratto conto le spese hanno il meno: quelle senza sono entrate
+                if col_segno and r["valori"].get("importo") and not r["valori"].get("verso"):
+                    r["valori"]["verso"] = "Entrata"
+            tutte = len(nuove)
+            nuove = team_conti.senza_doppioni(archivio["righe"], nuove)   # lo stesso estratto conto due volte
+            gia = tutte - len(nuove)
         if len(nuove) > spazio:
             saltate += len(nuove) - spazio
             nuove = nuove[:spazio]
         archivio["righe"].extend(nuove)
         _annota(archivio, username, f"ha importato {len(nuove)} righe da un file")
         _scrivi(t["id"], modulo, scheda, archivio)
-    return {"aggiunte": len(nuove), "saltate": saltate, "motivi": motivi}
+    return {"aggiunte": len(nuove), "saltate": saltate, "motivi": motivi, "gia": gia}
 
 
 _CONTROLLO = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")

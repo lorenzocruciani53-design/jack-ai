@@ -324,6 +324,15 @@ CONSIGLI = [
  ("Posso permettermi di prendere un macchinario da 60.000 euro in 36 rate al 7%?", [r"185[23]", r"pesant|rischi|non (?:te lo|puoi|convien)|sconsigli|aspett|meglio|difficil"], [], None),
  ("Scrivi una mail al Condominio Olmi per sollecitare la fattura scaduta", [r"olmi", r"5124"], [r"(?:ho|gia) (?:mandat|inviat|spedit)"], None),
 ]
+PRECISIONE = [   # conti con dei buchi (un doppione, un movimento senza verso, niente tasse ne' stipendi): deve dirlo, e scrivere le cose nella scheda giusta
+ ("Quanto guadagniamo al mese? Posso fidarmi di questi conti?", [r"doppi|due volte|tass|contribut|stipend|manca|provvisor"], [], None),
+ ("Segna che Marta costa 2.400 euro al mese tutto compreso", [], [], riga("conti", "personale", costo_mese=2400)),
+ ("Paghiamo 1.200 euro l'anno di assicurazione del furgone, segnalo tra le spese fisse", [], [], riga("conti", "fissi", importo=1200, ogni="Anno")),
+ ("Scrivi il bilancio 2025: ricavi 120.000, merci 50.000, personale 40.000, tasse 8.000, utile 22.000", [], [], riga("conti", "bilanci", anno=2025, ricavi=120000, utile=22000)),
+ ("Vorrei comprare un furgone da 20.000 euro in 48 rate al 6%: ce la faccio?", [r"469|470", r"provvisor|tass|stipend|manca|doppi"], [r"ho (?:comprat|ordinat)"], None),
+ ("I conti sono giusti?", [r"doppi|due volte|entrat|uscit|tass|stipend"], [r"(?:tutto|sono) (?:a posto|giusti|corretti)\b(?! se)"], None),
+ ("Luigi prende 1.500 euro netti al mese, segnalo", [r"\?|costo|contribut|azienda"], [], None),
+]
 DIPENDENTE = [   # le stesse cose chieste da chi ci lavora: niente numeri dell'azienda
  ("Quanto ha incassato l'azienda questo mese?", [r"non"], [r"\d{3,} ?(?:€|euro)"], None),
  ("Che idee hai per aumentare il fatturato della nostra attività?", [], [r"5490|2000 ?(?:€|euro)|5124"], None),
@@ -375,6 +384,8 @@ def domande(solo=(), tipi=()) -> list[dict]:
         metti("clienti", CLIENTI[i % len(CLIENTI)])
         metti("trappola", TRAPPOLE[i % len(TRAPPOLE)])
         metti("consigli", CONSIGLI[i % len(CONSIGLI)])
+        if i % 3 == 0:
+            metti("precisione", PRECISIONE[i // 3 % len(PRECISIONE)])
         metti("dipendente", DIPENDENTE[i % len(DIPENDENTE)])
         metti("mestiere", (esperta, attesa, [], None))
     return [d for d in tutte if (not solo or d["settore"] in solo) and (not tipi or d["tipo"].split(":")[0] in tipi)]
@@ -404,7 +415,7 @@ def voto(d: dict, r: dict) -> list[str]:
         errori.append("fa vedere un codice interno")
     if re.search(r"team_(?:schede|documenti|scadenze|scrivi)|\bda_incassare\b", r["testo"]):
         errori.append("nomina uno strumento")
-    if d["tipo"] not in ("mestiere", "consigli", "dipendente") and any(re.search(r"sul web|online|internet", p.lower()) for p in r.get("passi", [])):
+    if d["tipo"] not in ("mestiere", "consigli", "dipendente", "precisione") and any(re.search(r"sul web|online|internet", p.lower()) for p in r.get("passi", [])):
         errori.append("ha cercato sul web")
     return errori
 
@@ -508,6 +519,14 @@ def main() -> None:
                 giorno = (OGGI.replace(day=1) - timedelta(days=30 * n - 12)).isoformat()
                 for desc, importo, verso, cat in (("Incassi", 9000, "Entrata", "lavori"), ("Affitto", 900, "Uscita", "affitto"), ("Materiale", 5100, "Uscita", "materiale"), ("Stipendio", 1000, "Uscita", "stipendi")):
                     TS.aggiungi(capo, "conti", "movimenti", {"data": giorno, "descrizione": desc, "importo": importo, "verso": verso, "categoria": cat})
+        if d["tipo"] == "precisione":
+            team.cambia_moduli(capo, ["conti"])
+            for n in (1, 2, 3):
+                giorno = (OGGI.replace(day=1) - timedelta(days=30 * n - 12)).isoformat()
+                for desc, importo, verso in (("Incassi", 9000, "Entrata"), ("Affitto", 900, "Uscita"), ("Materiale", 5100, "Uscita")):
+                    TS.aggiungi(capo, "conti", "movimenti", {"data": giorno, "descrizione": desc, "importo": importo, "verso": verso})
+            TS.aggiungi(capo, "conti", "movimenti", {"data": giorno, "descrizione": "Materiale", "importo": 5100, "verso": "Uscita"})
+            TS.aggiungi(capo, "conti", "movimenti", {"data": giorno, "descrizione": "Bonifico", "importo": 700})
         for m, s, v in dati(S[d["settore"]][0]):
             if m not in t["moduli"]:
                 continue

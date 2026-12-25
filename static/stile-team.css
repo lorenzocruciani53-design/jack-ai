@@ -181,6 +181,9 @@ select.tm-campo option { background: var(--bg-card); color: var(--testo); }
 .tm-scadenza { display: flex; gap: 12px; align-items: baseline; padding: 10px 14px; border-bottom: 1px solid var(--bordo); color: var(--testo); text-decoration: none; font-size: 0.92em; }
 .tm-scadenza:last-child { border-bottom: 0; }
 .tm-scadenza:hover { background: var(--bg-tenue); }
+.tm-conto { flex-direction: column; gap: 2px; width: 100%; border-width: 0 0 1px; background: none; font-family: inherit; line-height: 1.5; text-align: start; }
+button.tm-conto { cursor: pointer; }
+.tm-sezione p.tm-chi-vede { margin: 12px 0 0; }
 .tm-scadenza-quando { flex: none; width: 112px; color: var(--muto); font-size: 0.9em; }
 .tm-scadenza.passata .tm-scadenza-quando { color: var(--pericolo); }
 button.tm-indietro { border: 0; background: none; font: inherit; cursor: pointer; padding: 0; }

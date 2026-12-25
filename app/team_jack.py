@@ -185,13 +185,20 @@ def _collegata(username: str, dove: str, valore: str) -> str:
     raise ValueError(("Più clienti possibili: " if modulo == "clienti" else f"Più righe possibili in {cosa}: ") + ", ".join(c["nome"] for c in simili[:8]) + ". Quale?")
 
 
-def _da_scrivere(username: str, modulo: str, scheda: str, valori: dict, nuova: bool) -> dict:
+def _da_scrivere(username: str, modulo: str, scheda: str, valori: dict, nuova: bool, prima: dict | None = None) -> dict:
     """I valori come li scrive un'AI, messi nei campi giusti: nomi al posto dei codici, campi chiamati col loro nome. Un campo che
     non esiste ferma tutto: prima spariva in silenzio, e la risposta era «Aggiunta»."""
     liv = team.livello(team.di(username), username, modulo)
     campi = {c["id"]: c for c in team_schede.campi_visibili(modulo, scheda, liv)}
     per_nome = {team_accanto.piatto(c["nome"]).replace(" ", "_"): c["id"] for c in campi.values()}
     puliti, ignoti = {}, []
+    # «Spostalo alle 11»: l'AI scrive {"ora": "11:00"}, ma il giorno e l'ora stanno insieme in «quando»
+    quando = next((i for i, c in campi.items() if c["tipo"] == "data_ora"), "")
+    ora = next((k for k in valori or {} if k in ("ora", "orario", "alle") and k not in campi), "")
+    if quando and ora and (o := re.fullmatch(r"(?:alle )?(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})?", str(valori[ora]).strip())):
+        detto = next((k for k in (quando, "data", "giorno") if valori.get(k)), "")
+        if giorno := str(valori.get(detto) or (prima or {}).get(quando) or "")[:10]:
+            valori = {**{k: v for k, v in valori.items() if k != ora and (k in campi or k not in ("data", "giorno"))}, quando: f"{giorno}T{int(o[1]):02d}:{o[2] or '00'}"}
     for k, v in (valori or {}).items():
         c = k if k in campi else per_nome.get(team_accanto.piatto(k).replace(" ", "_"))
         if not c:
@@ -363,7 +370,8 @@ def esegui(nome: str, a: dict, username: str) -> str:
                 riga = team_schede.aggiungi(username, modulo, scheda, _da_scrivere(username, modulo, scheda, valori, True))
                 return "Aggiunta. " + _ecco(username, modulo, scheda, riga)
             if azione == "modifica":
-                rid, nuovi = _quale_riga(username, modulo, scheda, a), _da_scrivere(username, modulo, scheda, valori, False)
+                rid = _quale_riga(username, modulo, scheda, a)
+                nuovi = _da_scrivere(username, modulo, scheda, valori, False, team_schede.leggi_riga(username, modulo, scheda, rid)["valori"])
                 if "ultima" in nuovi and any(s["scheda"] == scheda and s.get("ripeti_mesi") for s in team_catalogo.MODULI[modulo].get("scadenze", [])):
                     team_schede.segna_fatto(username, modulo, scheda, rid, str(nuovi.pop("ultima") or ""))   # la prossima la conta il programma
                     nuovi.pop("prossima", None)
