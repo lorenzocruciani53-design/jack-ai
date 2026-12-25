@@ -356,6 +356,7 @@ class _Disegno:
         self.apre = None                   # dove si clicca per far comparire i quadratini, se stanno in una tendina
         self.in_mano, self.cambio = None, 1.0   # il colore messo per ultimo, e quanti secondi ci vogliono per cambiarlo
         self.usati: set = set()
+        self.abbozzato = False             # il foglio e' gia' tutto coperto: da qui in poi fermarsi non lascia un disegno a meta'
         self.andatura, self.alzata = 3, 0.014
         self.tratti = self.persi = 0
         self.fermo = 0.0                   # secondi passati ad aspettare l'utente
@@ -1266,6 +1267,7 @@ class _Disegno:
         linee = [li for s in grosso["strati"] for li in s["linee"]]
         self.velocita = max(1.0, self._tempo(linee) / max(0.1, pittore.durata(grosso, 0, 1.0, 0.0)))
         self._strati(grosso, "Faccio l'abbozzo", False)
+        self.abbozzato = True
         resta = self.minuti * 60 - self._passati()
         if resta > 25:
             self.avanza(cornice.dice("Guardo i particolari della foto"))
@@ -1329,6 +1331,10 @@ class _Disegno:
                 break
             c = tuple(int(s["colore"][k:k + 2], 16) for k in (1, 3, 5))
             if not self.prendi_colore(c):
+                self.guardia(subito=True)             # si e' chiuso il programma? Allora lo dice lui
+                if self.abbozzato:
+                    self.note.append("sui particolari mi sono fermato prima: la finestra dei colori non si apriva piu'")
+                    break
                 raise Errore(f"Ho cominciato a disegnare in {self.nome}, ma la finestra dei colori non si apre piu': mi sono fermato, e il disegno e' a meta'.")
             self.usati.add(c)
             for linea in s["linee"]:
@@ -1372,7 +1378,9 @@ class _Disegno:
             era, self.andatura = self.andatura, max(self.andatura, 2)
             for n, pezzi in rifare:
                 self.ferma()
-                self.prendi_colore(colori[n])
+                if not self.prendi_colore(colori[n]):
+                    self.guardia(subito=True)
+                    break
                 for linea in pezzi:
                     self.linea([(x + q, y + r) for q, r in linea])
             self.andatura = era
