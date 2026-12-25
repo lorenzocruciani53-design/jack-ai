@@ -148,10 +148,14 @@ def senza_eco(testo: str, chiesto: str) -> str:
     return resto.strip() if len(mia) >= 25 and mia == sua and len(resto.strip()) > 1 else testo
 
 
+_TAPPA = "\n\n[Nota dell'app: tappe."   # da qui in poi non sono parole dell'utente: e' la nota che apre una tappa (tappe.py), e parla di strumenti
+
+
 def _di_adesso(messages, chiesto: str) -> list[dict]:
     """Quello che e' successo dopo l'ultima richiesta."""
     messages = messages or []
-    return next((messages[i + 1:] for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user" and messages[i].get("content") == chiesto), [])
+    return next((messages[i + 1:] for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user" and isinstance(messages[i].get("content"), str)
+                 and messages[i]["content"].split(_TAPPA, 1)[0] == chiesto), [])
 
 
 def _usati(adesso: list[dict]) -> set[str]:
@@ -270,7 +274,7 @@ def da_mostrare(messages, testo):
     if not isinstance(testo, str):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
-                    and not _NOTA.match(m["content"])), "")
+                    and not _NOTA.match(m["content"])), "").split(_TAPPA, 1)[0]
     testo = senza_scuse(testo) if _dopo_un_controllo(messages) else testo
     testo = senza_ordini(messages, senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return del_tu(messages, senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto)

@@ -90,7 +90,8 @@ def _fatto_ma_interrotto(stato: dict) -> str:
 
 def azioni_per_registro(stato: dict) -> list[str]:
     """Gli strumenti usati in questa risposta, da salvare col messaggio: «posta_scrivi», «!pc_apri» (non riuscito)."""
-    azioni = [("" if ok else "!") + nome for nome, ok in _strumenti_del_quaderno(stato)][:20]
+    azioni = [("" if ok else "!") + nome for nome, ok in _strumenti_del_quaderno(stato)]
+    azioni = (list(dict.fromkeys(azioni)) if stato.get("tappe") else azioni)[:20]   # un lavoro a tappe ha cento passi: conta quali strumenti, una volta sola
     if stato.get("media") and not any(not a.startswith("!") and not _SOLO_GUARDA.match(a) for a in azioni):
         azioni.append("immagine_o_file_creato")  # foto modificata subito, senza passare dal quaderno
     if stato.get("mandato_davvero"):

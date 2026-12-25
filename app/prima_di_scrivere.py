@@ -33,7 +33,7 @@ _SCRIVE_A = re.compile(r"\b(?:scriv|mand|invi|rispond|inoltr|digli|dille|dirgli|
 
 
 def _chiesto(stato: dict) -> str:
-    t = stato.get("chiesto") or stato.get("user_message")
+    t = stato.get("richiesta_intera") or stato.get("chiesto") or stato.get("user_message")   # la condizione puo' stare in un'altra tappa (tappe.py)
     return t if isinstance(t, str) else ""
 
 

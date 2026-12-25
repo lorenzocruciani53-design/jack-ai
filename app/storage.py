@@ -177,7 +177,8 @@ class _BackendMemoria:
                  **({"riassunto": m["extra"]["riassunto"]} if (m.get("extra") or {}).get("riassunto") else {}),
                  **({"riservato": True} if (m.get("extra") or {}).get("riservato") else {}),
                  **({"azioni": m["extra"]["azioni"]} if isinstance((m.get("extra") or {}).get("azioni"), list) else {}),
-                 **({"ricevute": m["extra"]["ricevute"]} if isinstance((m.get("extra") or {}).get("ricevute"), list) else {})}
+                 **({"ricevute": m["extra"]["ricevute"]} if isinstance((m.get("extra") or {}).get("ricevute"), list) else {}),
+                 **({"tappe": m["extra"]["tappe"]} if isinstance((m.get("extra") or {}).get("tappe"), dict) else {})}
                 for m in self._messaggi.get(conv_id, [])]
 
     def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:
@@ -464,11 +465,12 @@ class _BackendSupabase:
         # di ogni risposta qui non servono.
         righe = self._a_pagine(lambda da, a: self._righe_in_ordine(
             conv_id, "role, content, riassunto:extra->riassunto, riservato:extra->riservato, azioni:extra->azioni, "
-                     "ricevute:extra->ricevute", da, a))
+                     "ricevute:extra->ricevute, tappe:extra->tappe", da, a))
         return [{"role": r["role"], "content": r["content"], **({"riassunto": r["riassunto"]} if r.get("riassunto") else {}),
                  **({"riservato": True} if r.get("riservato") else {}),
                  **({"azioni": r["azioni"]} if isinstance(r.get("azioni"), list) else {}),
-                 **({"ricevute": r["ricevute"]} if isinstance(r.get("ricevute"), list) else {})}
+                 **({"ricevute": r["ricevute"]} if isinstance(r.get("ricevute"), list) else {}),
+                 **({"tappe": r["tappe"]} if isinstance(r.get("tappe"), dict) else {})}
                 for r in righe]
 
     def metti_extra(self, conv_id: str, posizione: int, campi: dict) -> bool:
@@ -759,7 +761,7 @@ def correggi_risposta(conv_id: str, posizione: int, prima: str, dopo: str) -> bo
     return _ottieni_backend().correggi_risposta(conv_id, posizione, prima, dopo)
 
 
-_SOLO_PER_JACK = {"riassunto", "azioni", "scheda"}
+_SOLO_PER_JACK = {"riassunto", "azioni", "scheda", "tappe"}
 
 
 def _senza_riassunto(m: dict) -> dict:

@@ -491,7 +491,7 @@ def _solo_guardato(stato: dict, risposta: str) -> str:
     if not (frase := _racconta(stato, risposta)):
         return ""
     from . import verita
-    primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_prima") or (), stato.get("programma_nominato") or "")
+    primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "")
     if (m := re.search(r"\b(pc_\w+)(?: con |,)", primo)) and m[1] in ("pc_browser_apri", "pc_apri", "pc_finestre", "pc_elementi") and m[1] in verita._usati_ora(stato):
         primo = in_mano(stato)   # l'ha gia' aperto: il primo passo e' quello dopo
     return (f"Hai scritto «{frase}», ma in questa richiesta hai solo letto e guardato: nessuno strumento ha cambiato niente sul computer. Fallo adesso davvero, poi di' com'e' andata. {primo} "

@@ -11,7 +11,7 @@ from __future__ import annotations
 import difflib
 import re
 
-from . import dato_rimasto, elenco_visto, fine_lavoro, pc_pagina, verita
+from . import dato_rimasto, dieta, elenco_visto, fine_lavoro, pc_pagina, verita
 
 _I = re.IGNORECASE
 _PERSONALI = re.compile(
@@ -75,7 +75,7 @@ def _testi(stato: dict) -> tuple[str, str, str, bool]:
         if m["role"] == "tool":
             letti.append(_ECO.sub("", testo[:200_000]))
         else:
-            (app if m["role"] == "system" else suoi).append(testo[:200_000])
+            (app if m["role"] == "system" else suoi).append((testo if m["role"] == "system" else dieta.solo_sue(testo))[:200_000])
     return "\n".join(suoi), "\n".join(letti), "\n".join(app), foto
 
 

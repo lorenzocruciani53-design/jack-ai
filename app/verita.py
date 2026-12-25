@@ -1443,7 +1443,7 @@ def _testi_letti(stato: dict) -> list[str]:
             nomi[call.get("id")] = str((call.get("function") or {}).get("name") or "")
         if m.get("role") == "tool" and isinstance(m.get("content"), str) and not _PAROLE_SUE.match(nomi.get(m.get("tool_call_id")) or ""):
             testi.append(m["content"])
-    tutto, chiesto = stato.get("user_message"), stato.get("chiesto")
+    tutto, chiesto = stato.get("user_message"), stato.get("richiesta_intera") or stato.get("chiesto")
     if isinstance(tutto, str) and isinstance(chiesto, str) and chiesto.strip() and len(tutto) > len(chiesto):
         testi.append(tutto.replace(chiesto, "\n"))
     return testi

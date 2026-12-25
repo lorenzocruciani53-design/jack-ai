@@ -74,7 +74,7 @@ def nomi(stato: dict) -> tuple[str, ...]:
     """I nomi propri delle cose su cui ha appena lavorato. «Fatto: Note Verdolini non si apre più da solo»: li' «note» e' il nome di un programma, non sono gli appunti; e la risposta giusta,
     rimandata indietro come inventata, e' diventata «non ho eseguito nessuna azione» (25/12/2026, con un'AI vera). Una parola sola conta quando e' il nome di un file o di un programma."""
     trovati = set()
-    for nome, argomenti, _esito in stato.get("fatti_pc") or ():
+    for nome, argomenti, _esito in [*(stato.get("fatti_prima") or ()), *(stato.get("fatti_pc") or ())]:
         try:
             detti = json.loads(argomenti)
         except ValueError:
@@ -113,12 +113,22 @@ def rinnega(stato: dict, risposta) -> str:
             + "\nLa risposta di prima non l'ha vista nessuno. Rispondi da capo all'utente, nella sua lingua, in una o due frasi: racconta questo. Niente scuse, e non nominare questi controlli.")
 
 
+# «Non ho trovato doppioni», «la cartella c'era già»: non c'era niente da fare, e l'ha detto.
+_NON_SERVIVA = re.compile(r"(?i)\b(?:nessun\w*|non (?:ho trovato|c['’]erano?|ci sono|risultano)) (?:altr\w+ |file |foto |immagini |document\w+ )*(?:\w+ ){0,2}(?:doppi|duplicat|ugual|ripetut|da (?:buttare|spostare|cancellare|togliere|cambiare))|\b(?:era|erano|è|sono|c['’]era|c['’]erano)\b[^.!?]{0,40}\bgi[àa]\b")
+
+
+def ammette(risposta: str) -> bool:
+    """Lo dice da solo, all'inizio, che non ci e' riuscito."""
+    prima = re.split(r"(?<=[.!?:])\s|\n", risposta.strip())[0]
+    return bool(_NON_RIUSCITO.search(prima)) and not _NON_SERVIVA.search(prima)
+
+
 def serve(stato: dict, risposta) -> bool:
     """C'era da fare qualcosa sul computer, qualcosa e' cambiato, e sta per dire che e' andata bene."""
     if stato.get("controllo_finale") or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or stato.get("programma_che_manca"):
         return False
-    if not isinstance(risposta, str) or not risposta.strip() or azioni_pc.domanda_vera(risposta) or _NON_RIUSCITO.search(re.split(r"(?<=[.!?:])\s|\n", risposta.strip())[0]):
-        return False   # lo dice da solo che non ci e' riuscito
+    if not isinstance(risposta, str) or not risposta.strip() or azioni_pc.domanda_vera(risposta) or ammette(risposta):
+        return False
     return da_fare(estranei.chiesto(stato)) and any(_ha_cambiato(*f) for f in stato.get("fatti_pc") or ())
 
 
@@ -129,13 +139,20 @@ def da_fare(chiesto) -> bool:
     return any(_DA_FARE.search(f) and not f.rstrip().endswith("?") for f in re.split(r"(?<=[.!?;:])\s+|\n", chiesto[:3000]))
 
 
-def domanda(chiesto: str, fatti: list, risposta: str) -> list[dict]:
+def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: list | tuple = ()) -> list[dict]:
+    """intera, prima: quando «chiesto» e' una tappa sola di un lavoro piu' lungo (tappe.py), tutta la richiesta e quello che hanno gia' cambiato le altre tappe."""
     righe = [f"{k}. {nome} {a}\n   → {esito if k > len(fatti) - 2 else _breve(esito, 420)}" for k, (nome, a, esito) in enumerate(fatti, 1)]
     testo = "\n".join(righe)
     if len(testo) > _MASSIMO:
         testo = testo[:2500] + "\n[…]\n" + testo[-(_MASSIMO - 2700):]
+    parte = f"RICHIESTA:\n{_breve(chiesto, 2500)}"
+    if intera:
+        parte = (f"RICHIESTA (una parte sola di un lavoro piu' lungo: controlla questa):\n{_breve(chiesto, 2500)}\n\nIL LAVORO INTERO (solo per capire di che cosa si parla: le altre parti si fanno a parte, e se "
+                 f"mancano non e' un errore):\n{_breve(intera, 2000)}")
+        if prima:
+            parte += "\n\nGIA' SUCCESSO NELLE ALTRE PARTI:\n" + "\n".join(f"- {nome} {_breve(a, 200)} → {_breve(esito, 260)}" for nome, a, esito in prima[-10:])
     return [{"role": "system", "content": ISTRUZIONI},
-            {"role": "user", "content": f"RICHIESTA:\n{_breve(chiesto, 2500)}\n\nFATTI (che cosa ha fatto, e che cosa ha risposto il computer):\n{testo}\n\nRISPOSTA che sta per dare:\n{_breve(risposta, 1200)}"}]
+            {"role": "user", "content": f"{parte}\n\nFATTI (che cosa ha fatto, e che cosa ha risposto il computer):\n{testo}\n\nRISPOSTA che sta per dare:\n{_breve(risposta, 1200)}"}]
 
 
 _VA_BENE = re.compile(r"(?i)\b(?:richiesta|tutto|lavoro)\b[^.]{0,40}\b(?:soddisfatt|complet|fatt[oa]|rispettat|a posto|corrett)|^(?:nulla|niente|nessun\w*|no|ok|-|\.)\W*$|\b(?:va|vanno|tutto) bene\b|\bnon manca (?:nulla|niente)\b")
@@ -170,7 +187,7 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
         return ""
     stato["controllo_finale"] = True   # una volta sola per richiesta
     try:
-        detto = manca(await chiedi(domanda(estranei.chiesto(stato), stato["fatti_pc"], risposta)))
+        detto = manca(await chiedi(domanda(estranei.chiesto(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or ())))
     except Exception as exc:  # noqa: BLE001 - un controllo in piu' non deve mai far cadere un lavoro gia' fatto
         print(f"[controllo finale] saltato: {type(exc).__name__}")
         return ""
@@ -179,3 +196,36 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
     return (f"[Nota automatica, non dell'utente.] Prima di rispondere, un controllo ha riletto la richiesta e quello che ha risposto il computer, e dice: «{detto}» Guarda se e' vero. Se manca davvero qualcosa fallo "
             "adesso coi tuoi strumenti, solo quello: quello che e' gia' riuscito non si rifa'. Se lo sbaglio e' in una cosa gia' partita (una prenotazione, un modulo mandato, un messaggio) non mandarla un'altra volta: dillo "
             "chiaro all'utente. Se invece e' gia' tutto a posto, ripeti la tua risposta all'utente, senza parlare di questo controllo.")
+
+
+# Per dire «quello era gia' fatto», in quello che e' successo ci dev'essere una cosa di quel genere, e almeno uno dei nomi detti dall'utente.
+_DI_QUEL_GENERE = tuple((re.compile(a, re.I), re.compile(b, re.I)) for a, b in (
+    (r"\bcomprim|\bzip|\bcompress", r"comprim|\.zip|\.7z|compress"), (r"\bstamp[ai]|\bprint", r"stamp|print|ctrl\+p"), (r"\brinomin|\brename", r"rinomin|rename|\bf2\b"),
+    (r"\bconvert|\bin pdf\b", r"convert|\.pdf"), (r"\bmand[ai]|\binvi[ao]|\bsend\b|\brispond", r"mand|invi|send|whatsapp"), (r"\bdisegn|\bdraw", r"disegn|trascin|draw"),
+    (r"\bbutta|\bcestin|\belimin|\bcancell|\bdelete", r"cestin|elimin|cancell|delete|\bcanc\b|rimuov|remove"), (r"\bcrea\w*\b[^.]{0,30}\bcartell|\bnew folder", r"crea_cartella|cartella creata|nuova cartella|new folder|\bmd\b|mkdir")))
+_UN_NOME = re.compile(r"«([^«»]{2,80})»|“([^“”]{2,80})”|\"([^\"\n]{2,80})\"|(?<![\w.])([\w-]+\.[a-z][a-z0-9]{1,4})\b|(?<=[^\W_][ ,'’])([A-ZÀ-Ý][\w'’-]{2,})")
+
+
+def _ne_parla(chiesto: str, fatti: list) -> bool:
+    """«Crea nei Documenti una cartella Consegne», e fra quello che e' successo non c'e' nessuna «Consegne» e nessuna cartella nuova: non e' fatto, e non serve chiederlo a nessuno."""
+    detto = " \n ".join(f"{n} {a} {e}" for n, a, e in fatti)
+    if any(genere.search(chiesto) and not segno.search(detto) for genere, segno in _DI_QUEL_GENERE):
+        return False
+    nomi_detti = [next(g for g in m.groups() if g).lower() for m in _UN_NOME.finditer(chiesto)]
+    return not nomi_detti or any(n in detto.lower() for n in nomi_detti)
+
+
+async def gia_fatta(stato: dict, risposta, chiedi) -> bool:
+    """Una tappa chiusa senza toccare niente: «è già tutto nella cartella». Un'AI piccola a volte si porta avanti e fa due tappe insieme: qui si guarda se e' vero, nei fatti delle tappe di
+    prima. Se non risponde nessuno, no: la si fa."""
+    fatti = stato.get("fatti_prima") or []
+    if not fatti or not isinstance(risposta, str) or not risposta.strip() or not da_fare(estranei.chiesto(stato)) or azioni_pc.domanda_vera(risposta) or ammette(risposta):
+        return False
+    if not _ne_parla(estranei.chiesto(stato), fatti):
+        return False
+    try:
+        testo = await chiedi(domanda(estranei.chiesto(stato), list(fatti), risposta, stato.get("richiesta_intera") or ""))
+    except Exception as exc:  # noqa: BLE001
+        print(f"[controllo finale] saltato: {type(exc).__name__}")
+        return False
+    return bool(re.search(r"\{.*\}", str(testo or ""), re.S)) and not manca(testo)

@@ -94,7 +94,8 @@ def prepara(messaggi: list[dict]) -> tuple[list[dict], str, str]:
     # messaggio dopo quei dati potevano andare a servizi che li conservano.
     storia = [{"role": m["role"], "content": m["content"], **({"riservato": True} if m.get("riservato") else {}),
                **({"azioni": m["azioni"]} if isinstance(m.get("azioni"), list) else {}),  # cosa ha fatto davvero Jack
-               **({"ricevute": m["ricevute"]} if isinstance(m.get("ricevute"), list) else {})}
+               **({"ricevute": m["ricevute"]} if isinstance(m.get("ricevute"), list) else {}),
+               **({"tappe": m["tappe"]} if isinstance(m.get("tappe"), dict) else {})}   # un lavoro lungo fermato a meta' (tappe.py)
               for m in messaggi[inizio:]][-config.HISTORY_LIMIT:]
     if storia and riservata(messaggi) and not any(m.get("riservato") for m in storia):
         # Il messaggio riservato e' finito nel riassunto (o oltre il limite): il segno passa all'ultimo che resta.

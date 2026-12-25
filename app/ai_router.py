@@ -73,6 +73,7 @@ from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha det
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
+from . import tappe  # un lavoro lungo sul computer, una tappa alla volta: niente si perde per strada, e «continua» riparte da li'
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
@@ -2961,11 +2962,12 @@ async def chat_completion(
     registro_azioni, fatte_prima = _registro_azioni(history, contestato)
     fatte_in_chat = set().union(*(_fatte_in(m) for m in history if m.get("role") == "assistant" and isinstance(m.get("azioni"), list)))
     usate_prima = usate_nelle_risposte(history)
+    rimaste = tappe.rimaste(history) if luogo_pc or progetto_codice else None   # un lavoro a tappe che si era fermato
     sul_fatto = _sul_fatto(domanda if domanda is not None else user_message, history, bool(luogo_pc))
     # Le cose che l'utente chiede di fare adesso: per quelle, una frase «fatto» vuole uno strumento di questa richiesta.
     chieste = cose_chieste(domanda if domanda is not None else user_message)
     ordine = bool(chieste) and ordina(domanda if domanda is not None else user_message)   # «chi paga?», «come si registra?» hanno quei verbi ma sono domande
-    history = [{k: v for k, v in m.items() if k not in ("azioni", "ricevute")} if ("azioni" in m or "ricevute" in m)
+    history = [{k: v for k, v in m.items() if k not in ("azioni", "ricevute", "tappe")} if ("azioni" in m or "ricevute" in m or "tappe" in m)
                else m for m in history]
     fissa_modello()  # da qui alla risposta finale, lo stesso modello (vedi _MODELLO_FISSO)
     tetto = _TEMPO.get()
@@ -2983,6 +2985,7 @@ async def chat_completion(
     significato = asyncio.create_task(_significato(chiesto)) if normale and memoria_semantica.disponibile() else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
     prefs = await asyncio.to_thread(preferenze.ottieni, username)  # letture del database: mai sul ciclo principale
+    ripresa = tappe.riprende(rimaste, chiesto, {*tappe.PULSANTI, *(lingue.tr(prefs.get("lingua_app") or "it", p) for p in tappe.PULSANTI)})   # «continua»: da dove si era fermato
     # Siti, pagine, app e giochi: tre bozze da scegliere, e poi il lavoro con la sua scheda (opere.py). In una chat col PIN no: la
     # scheda si apre anche dagli avvisi e dalla pagina Credito, dove il PIN non c'e'.
     if normale and username and conv_id_corrente and not conv_protetta and domanda is None and not image_data_url and not video_frames:
@@ -3117,7 +3120,7 @@ async def chat_completion(
     # Per quelle conta solo cio' che gli strumenti fanno in questa risposta; i comandi semplici si fanno subito, qui.
     chieste_pc, gia_provato, detto_si = frozenset(), "", False
     # «Chiudi le chat di code» parla delle chat di Jack: non e' un programma da chiudere sul PC.
-    if (luogo_pc or progetto_codice) and not image_data_url and not video_frames and not sulle_chat:
+    if (luogo_pc or progetto_codice) and not image_data_url and not video_frames and not sulle_chat and not ripresa:
         detti = [m for m in history if isinstance(m.get("content"), str)]
         sua = next((m["content"] for m in reversed(detti) if m.get("role") == "user"), "")
         mia = next((m["content"] for m in reversed(detti) if m.get("role") == "assistant"), "")
@@ -3486,7 +3489,8 @@ async def chat_completion(
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
-        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "detto_si": detto_si, "chiesto": chiesto, "delicata": bool(delicata),
+        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "detto_si": detto_si, "delicata": bool(delicata),
+        "chiesto": f"{ripresa['chiesto']}\n{chiesto}" if ripresa else chiesto,
         "fatte_in_chat": fatte_in_chat, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto,
         # Sul PC, in Jack Code e per un'azione sul PC no: li' i testi stanno nei file e nelle app vere.
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc or sul_fatto.get("pagamento") in pagamenti_detti.ORDINI else
@@ -3505,6 +3509,15 @@ async def chat_completion(
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     _LAVORO_PC.set(await _lavoro_sul_pc(stato, history) if dieta.ACCESA and (luogo_pc or progetto_codice) and not (vocale or _IN_LAVORO.get() or _MANO.get()) else None)
     stato["sul_pc"] = _LAVORO_PC.get() is not None
+    if stato["sul_pc"] and stato["modo"] != "piano":   # un lavoro lungo si fa una tappa alla volta (tappe.py)
+        if ripresa:
+            tappe.riparti(stato, ripresa, chiesto)
+        elif quali := tappe.dividi(chiesto):
+            tappe.comincia(stato, chiesto, quali)
+        if tappe.attive(stato):
+            await _apri_tappa(stato)
+    elif ripresa:   # il PC adesso e' spento: le tappe restano li' per dopo
+        stato["tappe_ferme"] = rimaste
     _UNA_DOMANDA.set(bool(normale and in_chat and domanda is None and not (image_data_url or video_frames or chieste or contestato or progetto_codice or luogo_pc
                                                                           or _ha_allegati(history, user_message) or del_progetto.get("file"))
                           and campo in (campi.DOMANDA, campi.PROCEDURA, campi.DELICATO, campi.DECISIONE, campi.CONTI, campi.IDEE, campi.CHIACCHIERA)))
@@ -3587,7 +3600,7 @@ async def chat_completion(
         prima_delle_spinte = len(messages)
         if msg.get("content") and (spinte == 1 or not stato["sul_pc"]):
             messages.append({"role": "assistant", "content": msg["content"]})
-        primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_prima") or (), stato.get("programma_nominato") or "") if stato["sul_pc"] else ""   # gli si da' in mano la prima chiamata, gia' scritta
+        primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "") if stato["sul_pc"] else ""   # gli si da' in mano la prima chiamata, gia' scritta
         messages.append({"role": "user", "content": nota_prima + (f" {primo}" if primo else "")})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
@@ -3604,16 +3617,24 @@ async def chat_completion(
         # Due spinte e promette ancora («Lo faccio subito.» tre volte, 21/12): la promessa non resta come risposta.
         _evento("reset")
         msg = {"role": "assistant", "content": _NON_HO_GUARDATO if nota_prima == _GUARDA_ADESSO_ANCORA else _NON_FATTO}
-    if supporta_tool and msg.get("tool_calls"):
-        _commento(stato, msg)
-        messages.append(msg)
-        stato["coda"] = list(msg["tool_calls"])
+    if supporta_tool and (msg.get("tool_calls") or tappe.attive(stato)):
         try:
+            if msg.get("tool_calls"):
+                _commento(stato, msg)
+                messages.append(msg)
+                stato["coda"] = list(msg["tool_calls"])
+            else:   # la prima tappa chiusa senza toccare niente: le spinte le ha gia' avute qui sopra
+                stato["tappa_a_vuoto"] = 2
+                if not await _chiudi_tappa(stato, msg):
+                    return _racconta_le_tappe(stato)
             return await _prosegui(stato)
         except Exception as exc:  # noqa: BLE001 - anche un errore nostro: quello che e' gia' fatto va detto
-            if not (testo := _fatto_ma_interrotto(stato)):
+            testo = _fatto_ma_interrotto(stato)
+            if not testo and not tappe.chiuse(stato):
                 raise
             print(f"[ai] risposta interrotta dopo un'azione riuscita: {type(exc).__name__}: {exc}", file=sys.stderr)
+            if tappe.attive(stato):   # le tappe finite si raccontano, e con «Continua» si riparte da questa
+                return _racconta_le_tappe(stato)
             if stato.get("schermo_usato"):
                 asyncio.create_task(fine_schermo(stato["username"], stato.get("conv_id") or ""))
             _mostra_da_solo(stato)
@@ -3945,6 +3966,8 @@ async def _esegui_mani(stato: dict, gruppo: list[dict]) -> None:
             esito = next((m.get("content") or "" for m in messages[gia:] if m.get("tool_call_id") == c["id"]), "")
             quaderno.registra(c["function"]["name"], _json_argomenti(c), esito, "")
             controllo_finale.segna(stato, c["function"]["name"], _json_argomenti(c), esito)
+            if tappe.letto(stato, c, _json_argomenti(c), esito):
+                _segna_le_tappe(stato)
 
 
 async def _secondo_sguardo(stato: dict, risposta) -> str:
@@ -3953,6 +3976,152 @@ async def _secondo_sguardo(stato: dict, risposta) -> str:
         return ""
     _passo(stato, "Ricontrollo tutto")
     return await controllo_finale.guarda(stato, risposta, lambda m: _una_riga(m, _solo_riservate(stato), controllo_finale.TEMPO, controllo_finale.GETTONI))
+
+
+# ------------------------------------------------------------------ un lavoro lungo, una tappa alla volta (tappe.py)
+TEMPO_PER_TAPPA = 120   # quanto tempo perso ad aspettare le AI si concede in piu' a ogni tappa: un lavoro di dieci non deve finire alla quarta
+
+
+def _in_silenzio() -> None:
+    """Durante le tappe le frasi dell'AI non compaiono nella risposta per poi sparire: chi guarda vede i passi, e in fondo il racconto tutto insieme (_racconta_le_tappe)."""
+    mostra = _EVENTI.get()
+    if mostra is None or getattr(mostra, "a_tappe", None):
+        return
+
+    def evento(tipo: str, dato="") -> None:
+        if tipo not in ("testo", "reset"):
+            mostra(tipo, dato)
+    evento.a_tappe = mostra
+    _EVENTI.set(evento)
+
+
+def _segna_le_tappe(stato: dict) -> None:
+    """A che punto e': se l'utente preme Stop resta scritto quello che e' finito, e «Riprendi» riparte da li' (rotte_chat.py)."""
+    _evento("tappe", {"testo": tappe.fin_qui(stato), "resto": tappe.da_salvare(stato)})
+
+
+async def _finestre_di_adesso(stato: dict) -> None:
+    """Fra una tappa e l'altra le finestre aperte sono cambiate: all'AI si dicono quelle di adesso. Se il PC non risponde subito, nessun elenco: meglio di uno vecchio. Se lo schermo non l'ha
+    usato (solo file) sono quelle di prima, e la scheda sullo schermo non deve comparire per niente."""
+    lavoro, dove = _LAVORO_PC.get(), stato.get("pc_al_via") or ()
+    if not lavoro or len(dove) != 1 or not stato.get("schermo_usato"):
+        return
+    esito = await _chiedi_schermo(stato, next(iter(dove)), "schermo_finestre", {}, attesa=6)
+    righe = re.findall(r"(?m)^[»-] (.+)$", str(esito.get("testo") or "")) if esito.get("ok") else []
+    lavoro["finestre"] = stato["aperte_adesso"] = [r.strip()[:90] for r in righe][:16]
+
+
+async def _apri_tappa(stato: dict) -> None:
+    """Comincia la tappa che viene. I messaggi di quella di prima non servono piu': restano i fatti, i testi letti e la finestra che ha davanti. Da qui «che cosa ha chiesto» e' la tappa."""
+    t, prima = stato["tappe"], stato["quaderno"]
+    stato["passi_prima"] = [*(stato.get("passi_prima") or []), *prima.passi]
+    if t["ora"] > t.get("gia", 0):
+        await _finestre_di_adesso(stato)
+    tappe.apri(stato)
+    fai = stato["chiesto"]
+    stato.pop("nota_quaderno", None)   # era fra i messaggi tolti
+    stato["quaderno"] = ragionamento.Quaderno(fai, rinforzato=prima.rinforzato)
+    stato.update({**_sul_fatto(fai, [], True), "storia": stato.get("storia"), "chieste": cose_chieste(fai), "chieste_pc": azioni_pc.chiede(fai, ""), "detto_si": False,
+                  "max_giri": tappe.giri(stato)})
+    for m in stato["messages"][t["base"]:]:   # il numero o l'orario che cerca questa tappa puo' essere in quello che ha letto prima
+        if m.get("role") == "tool":
+            fine_lavoro.letto(stato, m["content"])
+    if (tempo := _TEMPO.get()) is not None and t["ora"] > t.get("gia", 0):
+        tempo.limite += TEMPO_PER_TAPPA
+    _in_silenzio()
+    _segna_le_tappe(stato)
+    _passo(stato, tappe.etichetta(stato))
+    stato["pensiero_schermo"] = tappe.etichetta(stato)[:160]
+
+
+def _da_dove(stato: dict) -> str:
+    """Da dove si comincia questa tappa, con la chiamata gia' scritta quando si capisce."""
+    return lavoro_pc.primo_passo(stato["chiesto"], stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "")
+
+
+def _tappa_a_vuoto(stato: dict, testo: str, di_nuovo: bool) -> str:
+    """La nota per una tappa chiusa senza aver usato nessuno strumento: gli stessi controlli della prima risposta di una richiesta (chat_completion). «Dimmi qual e' il piu' basso» invece si puo'
+    rispondere con quello che si e' letto nelle tappe di prima."""
+    sa = bool(stato["tappe"]["letti"] or stato["tappe"].get("vista")) and not controllo_finale.da_fare(stato["chiesto"])
+    return (_NON_L_HAI_FATTO if _fatto_a_parole(stato, testo) else _NON_L_HAI_LETTO if not sa and _file_a_memoria(stato, testo) else
+            "" if sa else _senza_guardare(stato, testo, di_nuovo)) or _solo_a_parole(stato, testo, di_nuovo) or _azione_inventata(stato, testo, di_nuovo) or (
+            "" if sa else _comando_ignorato(stato, testo, di_nuovo)) or _gesti_a_parole(stato, testo, di_nuovo)
+
+
+def _riga_onesta(stato: dict, testo: str) -> tuple[str, bool]:
+    """La frase che chiude la tappa, passata dagli stessi controlli di una risposta; e se diceva una cosa che non risulta."""
+    detta = formato.scelta_dal_codice(testo_interno.da_mostrare(stato["messages"], testo))
+    vera = _togli_azioni_finte(stato, detta)
+    return fine_lavoro.la_verita(stato, vera), vera != detta
+
+
+async def _chiudi_tappa(stato: dict, msg: dict, usa_tools: bool = True) -> bool:
+    """La risposta con cui l'AI chiude la tappa di adesso. True = si va avanti (con la stessa, se l'ha lasciata a vuoto, o con la prossima); False = adesso si risponde all'utente."""
+    t, messages, quaderno = stato["tappe"], stato["messages"], stato["quaderno"]
+    testo = "" if ragionamento.e_segnale(msg.get("content")) else str(msg.get("content") or "").strip()
+    if not testo:   # ha lavorato e non ha detto com'e' andata: una volta sola, e a un'altra
+        messages.append({"role": "user", "content": tappe.COM_E_ANDATA})
+        _tocca_a_un_altra(stato)
+        try:
+            testo = str((await _chiama_con_riserve(messages, stato["model"], tools=None))["choices"][0]["message"].get("content") or "").strip()
+        except AIRouterError:
+            testo = ""
+        testo = "" if ragionamento.e_segnale(testo) else testo
+    if stato.get("schermo_fermato") or usa_tools and azioni_pc.domanda_vera(testo):   # l'ha fermato l'utente, o serve una cosa che sa solo lui: la tappa resta aperta
+        t["chiede"] = not stato.get("schermo_fermato")
+        t["intanto"] = _riga_onesta(stato, testo)[0] if testo else ""
+        return False
+    a_vuoto, gia = testo in (_NON_FATTO, _NON_HO_GUARDATO), False   # la prima tappa: due spinte, e niente
+    if testo and usa_tools and not quaderno.passi and not a_vuoto:
+        gia = await controllo_finale.gia_fatta(stato, testo, lambda m: _una_riga(m, _solo_riservate(stato), controllo_finale.TEMPO, controllo_finale.GETTONI))
+        spinte = stato.get("tappa_a_vuoto", 0)
+        if not gia and (nota := _tappa_a_vuoto(stato, testo, spinte > 0)):
+            if spinte < 2:
+                stato["tappa_a_vuoto"] = spinte + 1
+                _cervello_grande(stato)
+                messages += [{"role": "assistant", "content": testo}, {"role": "user", "content": f"{nota} {_da_dove(stato)}".strip()}]
+                return True
+            a_vuoto = True
+    if gia:   # l'aveva gia' fatta con quella di prima: a dirlo vero sono i passi di quella
+        quaderno.passi = list(stato.get("passi_prima") or [])
+    riga, falsa = _riga_onesta(stato, testo) if testo and not a_vuoto else ("", a_vuoto)
+    fatte = _azioni_fatte(stato)
+    if gia:
+        quaderno.passi = []
+    da_fare = controllo_finale.da_fare(stato["chiesto"])
+    fallita = falsa or not testo and not (da_fare and controllo_finale.confermato(stato)) or not usa_tools and (controllo_finale.ammette(riga) or not _azioni_riuscite(stato)) or not da_fare and not tappe._riga(riga)
+    stato["fatte_prima"], stato["fatte_in_chat"] = set(stato.get("fatte_prima") or ()) | fatte, set(stato.get("fatte_in_chat") or ()) | fatte
+    stato["media_prima"], stato["media"] = [*(stato.get("media_prima") or []), *stato["media"]], []
+    if stato.pop("mandato_davvero", None):
+        stato["mandato_prima"] = True
+    tappe.chiudi(stato, riga, da_finire=fallita and not stato.get("detto_no") and (da_fare or a_vuoto or not tappe._riga(riga)))
+    _passo(stato, tappe.chiusa(stato))
+    _segna_le_tappe(stato)
+    if not tappe.attive(stato) or stato["giri"] >= tappe.GIRI_IN_TUTTO:
+        return False
+    await _apri_tappa(stato)
+    return True
+
+
+def _racconta_le_tappe(stato: dict) -> dict:
+    """La risposta di un lavoro a tappe. L'elenco lo scrive il codice, con le frasi che l'AI ha scritto appena finita ognuna, gia' passate dai controlli: a farlo riscrivere tutto in fondo si
+    perdevano i pezzi."""
+    if mostra := getattr(_EVENTI.get(), "a_tappe", None):
+        _EVENTI.set(mostra)
+    _ricorda_chi_ha_risposto(stato.get("conv_id") or "")
+    if stato.get("schermo_usato"):
+        asyncio.create_task(fine_schermo(stato["username"], stato.get("conv_id") or ""))
+    stato["quaderno"].passi = [*(stato.get("passi_prima") or []), *stato["quaderno"].passi]
+    stato["media"] = [*(stato.get("media_prima") or []), *stato["media"]]
+    if stato.get("mandato_prima"):
+        stato["mandato_davvero"] = True
+    stato["chiesto"] = stato["tappe"]["chiesto"]
+    _mostra_da_solo(stato)
+    lingua = (stato.get("prefs") or {}).get("lingua_app") or "it"
+    testo = tappe.risposta(stato, lambda frase: lingue.tr(lingua, frase))
+    _evento("reset")
+    _evento("testo", testo)
+    return _chiudi(stato, testo)
 
 
 async def _prosegui(stato: dict) -> dict:
@@ -3994,6 +4163,8 @@ async def _prosegui(stato: dict) -> dict:
                 motivo = quaderno.registra(nome, argomenti, esito, "")
                 fine_lavoro.letto(stato, esito)
                 controllo_finale.segna(stato, nome, argomenti, esito)
+                if tappe.letto(stato, call, argomenti, esito):
+                    _segna_le_tappe(stato)
                 if motivo and not estranei.fermata(esito) and not ragionamento.dice_che_fare(esito):
                     problemi.append(f"{nome} non e' riuscito: {motivo}")
         _sopra_non_si_vede(stato)
@@ -4003,10 +4174,12 @@ async def _prosegui(stato: dict) -> dict:
                 and _azioni_riuscite(stato) > azioni_prima_del_giro):
             # Sta facendo davvero (un'azione riuscita in questo giro): altri passi, invece di fermarlo a meta'.
             stato["max_giri"] = min(MAX_GIRI_AZIONI, stato["max_giri"] + GIRI_IN_PIU)
+        if tappe.attive(stato) and stato["giri"] >= stato["max_giri"] and not stato.get("tappa_lunga") and _azioni_riuscite(stato) > azioni_prima_del_giro:
+            stato["tappa_lunga"], stato["max_giri"] = True, tappe.giri(stato)   # una tappa con tanti pezzi uguali («inserisci i dodici clienti») che va avanti bene
         usa_tools = stato["giri"] < stato["max_giri"] and not giri_a_vuoto.basta(stato)
-        if not usa_tools and (_azioni_riuscite(stato) or giri_a_vuoto.basta(stato)) and not stato.get("nota_giri_finiti"):
+        if not usa_tools and (tappe.attive(stato) or _azioni_riuscite(stato) or giri_a_vuoto.basta(stato)) and not stato.get("nota_giri_finiti"):
             stato["nota_giri_finiti"] = True
-            messages.append({"role": "user", "content": NOTA_FERMATO if stato.get("schermo_fermato") else non_chiesto.per_chiudere(stato) or NOTA_GIRI_FINITI})
+            messages.append({"role": "user", "content": NOTA_FERMATO if stato.get("schermo_fermato") else non_chiesto.per_chiudere(stato) or (tappe.BASTA if tappe.attive(stato) else NOTA_GIRI_FINITI)})
         _alleggerisci(messages)
         data = await _chiama_con_riserve(messages, stato["model"], tools=giri_a_vuoto.per_il_passo(stato, stato["tools"]) if usa_tools else None)
         msg = data["choices"][0]["message"]
@@ -4019,15 +4192,24 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
+        if usa_tools and tappe.attive(stato) and controllo_finale.confermato(stato):
+            msg["content"] = tappe.senza_permesso(msg.get("content"), azioni_pc.chiede_permesso)
         passo = (_chiamata_rotta(stato, msg)
                  or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
+        if passo and tappe.attive(stato) and not stato["quaderno"].passi:   # una tappa non ancora cominciata: due spinte in tutto, e si dice da dove partire
+            stato["tappa_a_vuoto"] = stato.get("tappa_a_vuoto", 0) + 1
+            passo = "" if stato["tappa_a_vuoto"] > 2 else f"{passo} {_da_dove(stato)}".strip()
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             _evento("reset")   # quello che aveva gia' scritto non e' la risposta
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
             messages.append({"role": "user", "content": passo})
             continue
+        if tappe.attive(stato):
+            if await _chiudi_tappa(stato, msg, usa_tools):
+                continue
+            return _racconta_le_tappe(stato)
         return await _finale(stato, msg)
 
 
@@ -4686,7 +4868,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         if nuova and _troppo_vecchio(pc):
             return _troppo_vecchio(pc) + " Intanto si cambia da Impostazioni (pc_apri)."
         legge = cosa in ("batteria", "disco", "computer") or cosa == "avvio" and not da_soli.cambia(valore) or ((nuova or cosa in ("luminosita", "volume")) and not valore)
-        if no := non_chiesto.impostazione(cosa, estranei.chiesto(stato), legge):
+        if no := estranei.mai_chiesto(stato, lambda sue: non_chiesto.impostazione(cosa, sue, legge)):
             return no
         if not legge:
             no = await _autorizza(stato, "sistema", "normale", {
@@ -4756,6 +4938,14 @@ FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
 
 
+def _azione_dei_file(detta: str, a: dict) -> str:
+    """«comprimere», «spostare», «cartella»: si capisce quale voleva."""
+    if detta in _FILE_AZIONI or not re.fullmatch(r"[a-z]{4,20}", detta):
+        return detta
+    vicine = [v for v in _FILE_AZIONI if v[:4] == detta[:4] and (v[:5] == detta[:5] or not detta.startswith("comp")) or detta in v.split("_")]
+    return ("scrivi" if vicine[0] == "crea_cartella" and a.get("testo") else vicine[0]) if len(vicine) == 1 else detta
+
+
 async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     """Guardare tra i file e' libero, come i comandi che leggono. Metterli a posto: se l'ha chiesto lui si fa subito (non si sovrascrive e si torna indietro; anche una parola cambiata
     dentro a un file, che «annulla» rimette byte per byte), se no si chiede una volta, con davanti l'elenco vero dei file. Il cestino, e scrivere al posto di un file, si chiedono sempre."""
@@ -4766,7 +4956,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     if vecchio := _troppo_vecchio(pc):
         return vecchio + " Intanto prova con pc_comando."
     a = da_un_file.al_posto_giusto(programmi.dati_puliti({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [], {})}), estranei.chiesto(stato))
-    a["azione"] = azione = str(a.get("azione") or "").strip().lower().replace(" ", "_")
+    a["azione"] = azione = _azione_dei_file(str(a.get("azione") or "").strip().lower().replace(" ", "_"), a)
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") else "pc_file_cambia"
     if azione not in _FILE_AZIONI:
@@ -4775,16 +4965,16 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
     utente = stato["username"]
     if a.get("file"):   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente
-        a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.chiesto(stato)[:3000].lower())))[:120]
+        a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.intera(stato)[:3000].lower())))[:120]
     if nome == "pc_file_cambia":
         chiesto = estranei.chiesto(stato)
         if no := pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto):
             return no
         if azione == "scrivi":   # «lettera affitto.txt», letta nei Documenti: senza cartella il testo nuovo finiva sul Desktop, e la lettera restava com'era (24/12/2026)
             da_un_file.dov_era(stato, a)
-        if azione == "comprimi" and lavoro_pc.niente_zip(chiesto):
+        if azione == "comprimi" and estranei.mai_chiesto(stato, lavoro_pc.niente_zip):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto)
-        no = non_chiesto.sui_file(azione, a, chiesto) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
+        no = estranei.mai_chiesto(stato, lambda sue: non_chiesto.sui_file(azione, a, sue)) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
         if no := non_chiesto.dal_programma(stato, azione, a, no) or no:
             return no
         if azione == "stampa":
@@ -4831,7 +5021,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     stampa = azione == "stampa"   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
     if modo != "ignora" or stampa:
         delicata = azione == "cestina" or bool(a.get("sostituisci"))
-        libera = modo == "ignora" or not delicata and (bool(a.get("nati_da")) or lavoro_pc.l_ha_chiesto(azione, estranei.chiesto(stato))) and await _file_sottinteso(stato, modo, azione)
+        libera = modo == "ignora" or not delicata and (bool(a.get("nati_da")) or lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato))) and await _file_sottinteso(stato, modo, azione)
         if stampa or not libera:
             prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa or azione == "cestina" else 40)
             if not prova.get("ok"):
@@ -5438,7 +5628,7 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
     chiave = json.dumps([invio.get("a"), invio.get("testo"), argomenti.get("nome"), argomenti.get("tasti")], ensure_ascii=False)
     if stato.get("invio_controllato") == chiave:
         return ""
-    if stato.get("chat_verificata") and not _CON_CONDIZIONI.search(str(stato.get("chiesto") or stato.get("user_message") or "")):
+    if stato.get("chat_verificata") and not _CON_CONDIZIONI.search(str(stato.get("richiesta_intera") or stato.get("chiesto") or stato.get("user_message") or "")):
         # pc_messaggio ha gia' letto in cima alla chat che e' proprio lei, e l'utente non ha messo condizioni ne' account:
         # un altro parere farebbe solo aspettare (fino a 12 secondi) o dubitare a vuoto. La conferma la vede comunque lui.
         return ""
@@ -5602,7 +5792,7 @@ def _schermo_sottinteso(stato: dict, modo: str) -> bool:
     autorizzazioni»). Da li' vale per tutta la chat. Restano da confermare i messaggi, i comandi e le cose pericolose; la
     cornice e il modo di fermarlo ci sono sempre."""
     # La domanda scritta dall'utente, mai il testo di un allegato: quello non da' permessi.
-    chiesto = stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
+    chiesto = stato["richiesta_intera"] if stato.get("richiesta_intera") else stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
     return modo == "auto" and bool(stato.get("chieste_pc") or stato.get("programma_nominato") or _PARLA_DEL_PC.search(str(chiesto or "")) or lavoro_pc.e_uso(chiesto))
 
 
@@ -5659,9 +5849,9 @@ async def _chiudi_sul_pc(stato: dict, pc: dict, argomenti: dict) -> str:
     from . import pc_chiudi
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     # Quelle che ha detto di lasciare aperte le ricorda il codice: l'AI una volta ha chiuso proprio quella (24/12/2026).
-    lascia, nome = azioni_pc.da_lasciare(stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")), pc_chiudi.pulisci(cosa)
+    lascia, nome = azioni_pc.da_lasciare(stato.get("richiesta_intera") or (stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message"))), pc_chiudi.pulisci(cosa)
     # A lavoro finito un'AI «fa ordine» e chiude il programma dell'utente, che era aperto da prima (24/12/2026: il gestionale del magazzino).
-    if (sua := lavoro_pc.chiusura_non_chiesta(estranei.chiesto(stato), cosa, stato.get("aperte_prima") or [], stato.get("finestra_vista") or "")):
+    if (sua := estranei.mai_chiesto(stato, lambda sue: lavoro_pc.chiusura_non_chiesta(sue, cosa, stato.get("aperte_prima") or [], stato.get("finestra_vista") or ""))):
         return f"NON CHIUSO: {sua} era gia' aperto quando l'utente ha scritto, e non ha chiesto di chiuderlo: lascialo com'e'. Se il resto e' fatto, hai finito."
     if nome not in pc_chiudi._TUTTO and (sua := next((x for x in lascia if pc_chiudi.pulisci(x) == nome or pc_chiudi._somiglia(pc_chiudi.pulisci(x), cosa)), None)):
         return f"NON CHIUSO: l'utente ha detto di lasciare aperto {sua}. Non chiuderlo: se il resto e' fatto, hai finito."
@@ -5743,7 +5933,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return no
     if no := negozio.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole il 43, e l'AI stava prendendo il 42
         return no
-    if no := mai_detto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # «Mario Rossi» e una tessera inventata, in un modulo che nessuno ha chiesto
+    if no := mai_detto.fermo(stato, nome, argomenti, estranei.intera(stato)):   # «Mario Rossi» e una tessera inventata, in un modulo che nessuno ha chiesto
         return no
     if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
         return no
@@ -6179,8 +6369,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                 "strumenti dello schermo, e di' all'utente che riaprendo Jack per Windows si aggiorna.")
     elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
     if nome == "pc_browser_apri":
-        argomenti = {**argomenti, "url": elenco_visto.indirizzo(argomenti.get("url") or argomenti.get("cosa"), estranei.chiesto(stato))}
-    if nome == "pc_browser_chiudi" and lavoro_pc.la_vuole_vedere(stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")):
+        argomenti = {**argomenti, "url": elenco_visto.indirizzo(argomenti.get("url") or argomenti.get("cosa"), estranei.intera(stato))}
+    if nome == "pc_browser_chiudi" and lavoro_pc.la_vuole_vedere(stato.get("richiesta_intera") or (stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message"))):
         return "LASCIATA APERTA: l'utente ha chiesto di aprirla, e vuole vederla. Va bene cosi': se hai finito, rispondi."
     if nome == "pc_browser_clicca" and permessi_pc.non_paga(argomenti.get("nome"), chi=gesti_delicati.IL_BROWSER_DI_JACK):
         return (f"NON CLICCATO: «{elemento}» paga o compra, e Jack non lo fa mai. Di' all'utente che e' tutto pronto "
@@ -6213,7 +6403,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
                                                      "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima")}
     if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
-        if vuole := lavoro_pc.cosa_vuole(estranei.chiesto_da_lui(stato)):
+        if vuole := lavoro_pc.cosa_vuole(stato["chiesto"] if tappe.attive(stato) else estranei.chiesto_da_lui(stato)):
             a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito
         a["parole"] = lavoro_pc.parole(estranei.chiesto(stato))   # (vanno solo al suo computer); dopo un «si', procedi» vale quello che aveva chiesto prima
     if nome in ("pc_browser_clicca", "pc_browser_scrivi") and elemento:
@@ -6546,7 +6736,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dieta.dai_altri(argomenti, stato["tools"])})
         return
     if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and da_cercare.non_esce(
-            argomenti.get("query") or argomenti.get("url"), stato.get("chiesto"), stato.get("privata")):
+            argomenti.get("query") or argomenti.get("url"), stato.get("richiesta_intera") or stato.get("chiesto"), stato.get("privata")):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": conoscenti.NON_SI_CERCA})
         return
     if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and team_jack.non_sul_web(
@@ -6555,14 +6745,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         return
     if nome in giri_a_vuoto.RICERCHE:  # la fattura di un cliente sta nel suo gestionale: il nome del cliente non va in un motore di ricerca
         cercato = argomenti.get("query") or stato["user_message"]
-        if no := lavoro_pc.sta_da_lui(stato.get("chiesto"), cercato, bool(stato.get("luogo_pc"))) or giri_a_vuoto.gia_cercata(stato, cercato):
+        if no := lavoro_pc.sta_da_lui(stato.get("richiesta_intera") or stato.get("chiesto"), cercato, bool(stato.get("luogo_pc"))) or giri_a_vuoto.gia_cercata(stato, cercato):
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": no})
             return
     if nome in stato["nomi_attivi"] and nome not in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": fermo})
         return
     if nome in ("ricerca_web", "ricerca_approfondita"):   # la sua frase com'era e i nomi di chi conosce restano qui (24/12/2026)
-        argomenti["query"] = smista.al_motore(argomenti.get("query"), stato.get("chiesto") or stato["user_message"], messages)
+        argomenti["query"] = smista.al_motore(argomenti.get("query"), stato.get("richiesta_intera") or stato.get("chiesto") or stato["user_message"], messages)
         if not argomenti["query"]:
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": smista.SOLO_L_ARGOMENTO})
             return
@@ -6660,7 +6850,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 testo_pagina = await webpage.leggi_pagina(url_richiesto)
             except webpage.LetturaLinkError as exc:
                 testo_pagina = f"Non sono riuscito a leggere il link: {exc}"
-                if stato.get("luogo_pc") and host and host.lower().removeprefix("www.") in str(stato.get("chiesto") or "").lower():
+                if stato.get("luogo_pc") and host and host.lower().removeprefix("www.") in str(stato.get("richiesta_intera") or stato.get("chiesto") or "").lower():
                     # Il sito l'ha nominato lui: da qui non si apre, dal suo computer quasi sempre si' (24/12/2026: otto ricerche a vuoto, e il prezzo di un altro ristorante).
                     testo_pagina = await _esegui_schermo(stato, "pc_browser_apri", {"url": url_richiesto, "mano": 1, "spiegazione": "Leggo il sito dal tuo computer"})
         risposta(testo_pagina)
@@ -6751,13 +6941,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             else "Nessun risultato trovato nelle conversazioni passate."
         )
     elif nome == "squadra_avvia" and username:
-        estranei.DETTO.set(estranei.chiesto(stato))  # le mani ricevono una richiesta scritta da Jack: qui le parole dell'utente
+        estranei.DETTO.set(estranei.intera(stato))  # le mani ricevono una richiesta scritta da Jack: qui le parole dell'utente
         risposta(await squadra.lavora(str(argomenti.get("richiesta") or user_message), username,
                                       stato.get("conv_id", ""), argomenti.get("confermato") in (True, "true")))
     elif nome == "avvia_lavoro_in_sottofondo" and username:
         # Di solito il piano e' gia' letto (nessuna lettura); se manca lo si legge dal database: in un thread.
         gratis, pagato = await asyncio.to_thread(lavori.e_gratis, username), 0
-        estranei.DETTO.set(estranei.chiesto(stato))  # come per la squadra
+        estranei.DETTO.set(estranei.intera(stato))  # come per la squadra
         try:
             if gratis:  # su Gratis un lavoro costa qualche credito (fa molte chiamate)
                 await asyncio.to_thread(crediti.prenota_messaggio, username, "lavoro", lavori.COSTO_GRATIS)
@@ -7018,7 +7208,7 @@ def _ultima_immagine(stato: dict, cosa: str) -> str:
         trovata = _trova_allegato(stato, cosa)
         if "/media/" in trovata:
             return trovata
-    for percorso in reversed(stato.get("media") or []):
+    for percorso in reversed([*(stato.get("media_prima") or []), *(stato.get("media") or [])]):
         if _RE_IMMAGINE.search(f"({percorso})"):
             return percorso
     for m in reversed(stato.get("messages") or []):
@@ -7146,7 +7336,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])), "rileggi": None if voce else _da_rileggere(stato, content),
             "bozze": "" if voce else _con_le_bozze(stato, content),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),
-            **({"riservato": True} if stato.get("riservato") else {})}
+            **({"riservato": True} if stato.get("riservato") else {}), **({"tappe": resto} if (resto := tappe.da_salvare(stato) or stato.get("tappe_ferme")) else {})}
 
 
 def _tocca_a_un_altra(stato: dict, mai_lei: bool = False) -> None:

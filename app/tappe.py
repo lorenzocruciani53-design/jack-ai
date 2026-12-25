@@ -1,0 +1,517 @@
+"""Un lavoro lungo sul computer, una tappa alla volta (25/12/2026).
+
+«Metti le fatture in una cartella, rinominale, fanne un foglio, comprimile e preparami la mail»: un'AI piccola ne fa due, si dimentica le altre e dice «fatto». Oppure si ferma a meta' e, a
+«continua», ricomincia da capo. Qui la richiesta si divide prima di cominciare, e il conto di che cosa e' fatto e che cosa resta lo tiene il codice:
+- pezzi(): la richiesta si taglia dove comincia un'altra cosa da fare, con le parole esatte dell'utente. Niente si puo' perdere e niente si puo' aggiungere: nemmeno un permesso;
+- raggruppa(): quali pezzi vanno insieme («apri il file» e quello che ci si fa dentro). Provato anche a chiederlo a un'AI: metteva insieme cose diverse, e con le regole non si aspetta niente;
+- una tappa per volta: l'AI ha davanti la richiesta intera, quello che risulta gia' fatto, i dati gia' letti e la tappa di adesso. I messaggi delle tappe chiuse si tolgono;
+- durante una tappa «che cosa ha chiesto» (estranei.chiesto) e' la tappa: cosi' ogni aiuto che completa una chiamata guarda la frase giusta, e non la cartella di un'altra tappa;
+- in fondo l'elenco lo scrive il codice, con le righe che l'AI ha scritto appena finita ogni tappa. Se il lavoro si ferma, le tappe aperte restano salvate con la risposta: «continua» riparte da li'.
+
+Solo parole e conti: niente da chiamare. Le domande alle AI le fa ai_router.py."""
+from __future__ import annotations
+
+import json
+import re
+
+from . import controllo_finale
+
+_I = re.IGNORECASE
+MINIMO, MASSIMO = 3, 16   # tappe in una richiesta: con due si lavora come sempre
+GIRI = 26               # passi per ogni tappa; prima erano 50 per tutto il lavoro
+GIRI_IN_TUTTO = 220
+_LETTI, _VISTA = 12_000, 3_500         # caratteri di testi letti che si portano avanti
+APERTA, FATTA, NO = "da fare", "fatta", "non riuscita"
+
+# ------------------------------------------------------------------ tagliare la richiesta, senza cambiare una parola
+# Chiesto a un'AI piccola di riscriverla in tappe, spariva «senza comprare niente» e «Copia le fatture» prendeva il posto di «metti le fatture» (25/12/2026). Il taglio lo fa il codice.
+_CLITICI = r"(?:mel[oaie]|mene|tel[oaie]|cel[oaie]|cene|gliel[oaie]|gliene|mi|ti|ci|vi|l[oaie]|gli|ne)?"
+_FORTI = (r"metti|mett[ie]|rimetti|sposta|rinomina|crea|scrivi|riscrivi|aggiungi|cambia|modifica|correggi|sostituisci|converti|comprimi|estrai|scompatta|unisci|dividi|separa|smista|butta|elimina|cancella|togli|"
+          r"svuota|prenota|iscrivi|inserisci|rinnova|annota|manda|rimanda|invia|inoltra|rispondi|disegna|colora|traduci|esporta|importa|attiva|disattiva|accendi|spegni|chiudi|affianca|riempi|apri|riapri|"
+          r"trova|leggi|prendi|evidenzia|incolla|ripristina|recupera|disinstalla|avvia|abbassa|clicca|premi|scegli|torna|dimmi|dammi|mostrami|fammi|preparami|calcola|confronta|raggruppa|riassumi|salva|compila|"
+          r"applica|rimuovi|nascondi|proteggi|disdici|annulla|completa|trascina|trascrivi|riordina|assegna|abbina|allinea|sottolinea|accorcia|allunga|capovolgi|raddrizza|individua|intitola|spedisci|fissa|verifica|"
+          r"riproduci|genera|configura|scambia|inverti|sottrai|moltiplica|arrotonda|fan(?=ne)|falle?|fallo|fagli")
+_DEBOLI = (r"copia|stampa|registra|segna|carica|scarica|ritaglia|ridimensiona|imposta|fai|f[aà]['’]?|ordina|organizza|sistema|cerca|guarda|controlla|conta|somma|vai|seleziona|centra|gira|ruota|taglia|aggiorna|installa|"
+           r"lancia|ferma|alza|spunta|accedi|entra|esci|blocca|programma|ricorda|avvisa|chiedi|chiama|telefona|condividi|pubblica|allega|duplica|archivia|filtra|elenca|prepara|firma|collega|di['’]|dig[lL]i|dille|numera|riduci|ingrandisci")
+_ALTRE = (r"open|close|put|move|copy|rename|create|make|write|add|change|replace|save|print|convert|zip|extract|merge|split|delete|remove|book|register|fill|enter|send|upload|download|draw|export|turn|set|sort|find|look|read|check|"
+          r"tell me|count|compare|show me|go to|take|search|sum|calculate|reply|"
+          r"abre|cierra|pon|mueve|copia|renombra|crea|escribe|añade|cambia|guarda|imprime|convierte|comprime|une|borra|elimina|reserva|rellena|envía|manda|dibuja|busca|lee|dime|cuenta|calcula|"
+          r"ouvre|ferme|mets|déplace|copie|renomme|crée|écris|ajoute|change|enregistre|imprime|convertis|fusionne|supprime|réserve|remplis|envoie|dessine|cherche|lis|dis[- ]moi|compte|calcule|"
+          r"öffne|schließe|lege|leg|verschiebe|kopiere|benenne|erstelle|schreibe?|füge|ändere|speichere?|drucke?|lösche|buche|trage?|schicke?|sende|zeichne|suche|lies|sag(?:e)? mir|zähle|berechne|sortiere|"
+          r"feche|coloque|mova|copie|renomeie|crie|escreva|adicione|mude|salve|imprima|apague|reserve|envie|desenhe|procure|leia|diga[- ]me|conte|calcule|abra")
+_COMANDO = re.compile(rf"(?<![\w'’«-])(?:(?P<forte>{_FORTI}){_CLITICI}|(?P<debole>{_DEBOLI}){_CLITICI}|(?P<altra>{_ALTRE}))(?![\w-]|['’]\w)", _I)
+# «…; in Invitati scrivi un file»: dove, quando e a che condizione stanno col comando che viene dopo, non con quello di prima.
+_DOVE_QUANDO = re.compile(r"(?:^|(?<=[;:\n!?])|(?<=\.)(?=\s))[ \t]*(?P<frase>[^,;.:!?\n]{1,70})\Z|(?:(?<=,)|(?<![^\W_])(?=(?:e|ed|poi|and|then|und|dann|et|puis|y|luego)\s))[ \t]*(?P<posto>(?:(?:e|ed|poi|and|then|und|dann|et|puis|y|luego)[ \t]+)*"
+                          r"(?:in|nel|nell[oae']|negli|nei|nelle|su|sul|sull[oae']|sui|sugli|a|al|all[oae']|ai|agli|per|con|col|da|dal|dall[oae']|dentro|sotto|sopra|accanto|se|quando|appena|prima|dopo|una\s+volta|"
+                          r"on|at|for|with|from|if|when|after|before|once|auf|im|nach|wenn|mit|en|dans|sur|si|quand|avec|cuando|com|no|na|quando)(?![\w-])[^,;.:!?\n]{0,70})\Z", _I)
+# Quello che ci puo' stare in mezzo fra la fine di una cosa e il comando dopo.
+_LEGA = (r"(?:e|ed|poi|quindi|infine|dopo|allora|ora|adesso|intanto|inoltre|anche|per\s+favore|alla\s+fine|dopodich[eé]|subito|prima|ne|mi|me|ci|ti|puoi|devi|"
+         r"and|then|finally|also|after\s+that|please|now|y|luego|después|también|por\s+último|et|puis|ensuite|enfin|und|dann|danach|bitte|e\s+depois|depois)")
+_DOPO_UN_TAGLIO = re.compile(rf"(?:^|[.,;:!?\n)»”\"]|(?<![^\W_]){_LEGA})\s*(?:{_LEGA}[\s,]+)*$", _I)
+_NON_COMANDA = re.compile(r"(?:(?<![^\W_])(?:il|lo|la|i|gli|le|un|uno|una|del|dello|della|dei|degli|delle|al|alla|di|da|in|per|con|su|si|che|chi|cui|non|se|quando|the|a|an|of|to|not|el|los|las|der|die|das|les|des|os|as|um|uma|due|tre|\d+)|['’])\s*$", _I)
+_VOCE = re.compile(r"(?m)^[ \t]*(?:[-•*–]|\d{1,2}[.)])[ \t]+(?=\S)")
+# «Scrivi in lista.txt: compra il latte, chiama Anna»: dopo i due punti c'e' che cosa scrivere, non altre cose da fare.
+_DETTA = re.compile(r"(?i)\b(?:scriv\w+|riscriv\w+|annota\w*|segna\w*|mand\w+|invia\w*|rispond\w+|aggiung\w+|dett[ao]|write|send|reply|add|type|escrib\w+|env[ií]\w+|écri\w+|envoi\w+|schreib\w*|schick\w*|escrev\w+)\b[^.;:\n]{0,120}:|\b(?:testo|messaggio|frase|text|message|texto|mensaje|texte|nachricht|mensagem)\s{0,2}:")
+_PER_OGNUNO = re.compile(r"(?i)\bper\s+(?:ogni|ognun\w|ciascun\w)\b[^.;:\n]{0,120}:|\bfor\s+each\b[^.;:\n]{0,120}:|\bpara\s+cada\b[^.;:\n]{0,120}:|\bpour\s+chaque\b[^.;:\n]{0,120}:|\bfür\s+jede\w*\b[^.;:\n]{0,120}:")
+_MODIFICA = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:usa|lascia|tieni|evita|attent\w|attenzione|ricorda\w*\s+(?:che|di)|fai\s+(?:attenzione|in\s+modo|così|cosi)|use|keep|leave|make\s+sure|be\s+careful)\b")
+
+
+_IN_RIGA = re.compile(r"(?<![\w.,«“\"'’-])(\d{1,2})[.)][ \t]+(?=\S)")
+
+
+def _numeri_in_riga(testo: str) -> list[int]:
+    """«…: 1. rinomina le foto 2. mettile in un album 3. …», tutto di fila: contano solo se partono da 1 e vanno in ordine. «Nella cartella 2. Poi…» resta com'e'."""
+    trovati: list[int] = []
+    for m in _IN_RIGA.finditer(testo):
+        if int(m[1]) == len(trovati) + 1:
+            trovati.append(m.start())
+    return trovati if len(trovati) > 1 else []
+
+
+def _comandi(testo: str):
+    """Dove comincia ogni cosa da fare. «La stampa», «in download», «non cancellare» non lo sono."""
+    return (m for m in _COMANDO.finditer(testo) if not _NON_COMANDA.search(testo[max(0, m.start() - 14):m.start()]))
+
+
+def _coperto(testo: str) -> str:
+    """Il testo della stessa lunghezza, con al posto di quello che non comanda (le frasi tra virgolette, che cosa c'e' da scrivere, il giro di un «per ognuno: …») dei segni qualunque."""
+    def via(m) -> str:
+        return m[0][0] + "\x01" * (len(m[0]) - 2) + m[0][-1]
+    testo = re.sub(r"«[^«»]{1,2000}»|“[^“”]{1,2000}”|\"[^\"\n]{1,2000}\"|(?<!\w)'[^'\n]{2,300}'(?!\w)", via, testo)
+    for come in (_DETTA, _PER_OGNUNO):
+        inizio = 0
+        while m := come.search(testo, inizio):
+            fine = re.compile(r"\n\s*\n|[.;](?=\s|$)|\n(?!\s*(?:[-•*–]|\d{1,2}[.)])\s)|$").search(testo, m.end())
+            dentro = testo[m.end():fine.start()]
+            testo = testo[:m.end()] + re.sub(r"[^\n]", "\x01", dentro) + testo[fine.start():] if not _VOCE.search(dentro) or come is _DETTA else testo
+            inizio = max(fine.start(), m.end())
+            if inizio >= len(testo):
+                break
+    return testo
+
+
+def pezzi(chiesto: str) -> list[str]:
+    """La richiesta tagliata dove comincia un'altra cosa da fare. Rimessi in fila danno la richiesta com'era: niente si perde e niente si aggiunge."""
+    testo = _coperto(chiesto)
+    tagli = {m.start() for m in _VOCE.finditer(testo)} | set(_numeri_in_riga(testo))
+    for m in _comandi(testo):
+        prima = testo[:m.start()]
+        if m["forte"] and not re.search(r"[^\s\x01]\x01*\s*$", prima) or _DOPO_UN_TAGLIO.search(prima) or m["forte"]:
+            dove = _INIZIO_LEGA.search(prima)
+            inizio = dove.start() if dove else m.start()
+            davanti = _DOVE_QUANDO.search(prima.rstrip(" \t")) if inizio and not dove else None
+            if davanti and davanti[0].strip() and not any(_comandi(davanti[0])) and "\x01" not in davanti[0]:
+                inizio = davanti.start()
+            elif _COL_PRONOME.search(m[0]) and not re.search(r"[.,;:!?\n]\s*$", prima):
+                inizio = _dalla_cosa(prima, inizio)
+            tagli.add(inizio)
+    punti = sorted(t for t in tagli if chiesto[:t].strip())
+    fette = [chiesto[a:b] for a, b in zip([0, *punti], [*punti, len(chiesto)])]
+    uniti: list[str] = []
+    for fetta in fette:   # un pezzo senza niente da fare sta con quello di prima (o con quello dopo, se e' l'inizio)
+        if uniti and (_MODIFICA.match(fetta) or not _parla(uniti[-1])):
+            uniti[-1] += fetta
+        else:
+            uniti.append(fetta)
+    return uniti
+
+
+# Dettata a voce, senza virgole: «i pdf in download spostali in documenti quelli doppi buttali poi le foto dividile per mese». La cosa sta davanti al suo comando.
+_COL_PRONOME = re.compile(r"(?i)(?:(?<!g)l[oaie]|glieli|gliele|glielo|gliela)$")
+_LA_COSA = re.compile(r"(?i)(?<![\w'’])(?:tutt[ei]\s+)?(?:i|gli|le|il|lo|la|quell[oaie]|quest[oaie])\s+(?=\w)|(?<![\w'’])l['’](?=\w)")
+_CON_PREPOSIZIONE = re.compile(r"(?i)(?<![^\W_])(?:di|a|da|in|con|su|per|tra|fra|sopra|sotto|dentro|dopo|prima|verso|senza|e|ed|o|che|come)\s+$")
+
+
+def _dalla_cosa(prima: str, inizio: int) -> int:
+    ultimo = next(iter(list(_comandi(prima[:inizio]))[-1:]), None)
+    da = ultimo.end() if ultimo else 0
+    cose = [c for c in _LA_COSA.finditer(prima, da, inizio) if not _CON_PREPOSIZIONE.search(prima[da:c.start()])]
+    if not cose or ultimo and not _COL_PRONOME.search(ultimo[0]) and not prima[da:cose[-1].start()].strip():
+        return inizio   # «prendi le foto mettile…»: le foto sono quelle da prendere
+    qui = cose[-1].start()
+    lega = _INIZIO_LEGA.search(prima[:qui])
+    return lega.start() if lega else qui
+
+
+_INIZIO_LEGA = re.compile(rf"(?:(?<![^\W_]){_LEGA}[\s,]+)+$", _I)
+
+
+_VUOLE = re.compile(r"(?i)\b(?:ho\s+bisogno|mi\s+serv\w+|vorrei|voglio|dev[eio]\w*|dovresti|bisogna|va(?:nno)?\s+(?:in|nell?\w*|mess\w+|su\w*)|i\s+need|i\s+want|should|must|quiero|necesito|je\s+veux|j['’]ai\s+besoin|ich\s+(?:brauche|möchte|will)|soll\w*|preciso|quero)\b")
+
+
+def _parla(fetta: str) -> bool:
+    """Dentro c'e' almeno una cosa da fare, o una voce di un elenco."""
+    return bool(_VOCE.match(fetta.lstrip("\n")) or _PER_OGNUNO.search(fetta) or any(_comandi(_coperto(fetta))) or len(fetta) > 60 and _VUOLE.search(fetta))
+
+
+# Quello che non e' una tappa da solo. Aprire e prendere stanno con quello che si fa dopo; salvare, chiudere, dare il nome e dire com'e' andata stanno con quello che si e' fatto prima.
+_CON_DOPO = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:(?:ri)?apri|vai|entra|prendi|cerca|trova|accedi|avvia|lancia|leggi|guarda|open|go\s+to|take|find|look|read|abre|busca|lee|öffne|suche|lies|ouvre|cherche|lis|abra|procure|leia){_CLITICI}(?![\w-])")
+_CON_PRIMA = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:salva|chiudi|dimmi|dammi|mostrami|fammi\s+(?:sapere|vedere)|avvisa|notifica(?=mi)|conferma|premi|clicca|chiama|dille|digli|di['’]|(?:guarda|controlla|verifica)\s+(?:se|che)|save|close|tell\s+me|show\s+me|press|dime|cierra|speicher\w*|schließe|sag\w*\s+mir|enregistre|ferme|dis[- ]moi|salve|feche|diga[- ]me){_CLITICI}(?![\w-])")
+_RISPOSTA = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:dimmi|dammi|mostrami|fammi\s+(?:sapere|vedere)|tell\s+me|show\s+me|dime|sag\w*\s+mir|dis[- ]moi|diga[- ]me)(?![\w-])")
+_IN_FONDO = re.compile(r"(?i)\b(?:chiudi|close|ferme|schließe|cierra|feche)\s+(?:tutt|everything|all\b|tout|alles|todo|tudo)")
+
+
+# Ritoccare un documento appena aperto o appena scritto e' ancora lo stesso lavoro: «apri verbale.docx, cambia la data, togli il punto 4, salva come…».
+_UN_DOCUMENTO = re.compile(r"(?i)\.(?:docx?|xlsx?|pptx?|odt|ods|csv|txt|rtf)\b|\b(?:document|fogli[oa]\b|letter[ae]\b|contratt|modell[oi]\b|verbal|presentazion|tabell|preventiv|disegn|\bpaint\b|dipin|spreadsheet|\bsheet|\btable|drawing|dokument|tabelle|tableau|hoja|planilha)")
+_RITOCCA = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:cambia|modifica|correggi|sostituisci|togli|metti|mett[ie]|aggiungi|evidenzia|sottolinea|centra|colora|riempi|inserisci|cancella|allinea|riordina|ordina|numera|scrivi|"
+                      rf"fa(?:i|cci)?\s+(?:il|la|i|le|un)\s+(?:total|somm|cont|medi)\w*|change|replace|add|remove|fix|highlight|color|sort|ändere|ersetze|füge|ajoute|change|remplace|cambia|añade|quita|mude|adicione){_CLITICI}(?![\w-])")
+_DA_UN_ALTRA_PARTE = re.compile(r"(?i)\b(?:cartell|desktop|scrivania|calendari|carrell|sfond|gestional|programma\b|sito\b|promemori|posta\b|mail\b|whatsapp|messaggi|volume|luminosit|un(?:o|a)?\s+(?:altr[oa]|nuov[oa])|folder|calendar|cart\b|wallpaper|settings)")
+# «Crea una lista con: - latte - pane»: le righe sono un documento solo. «Nel gestionale inserisci questi clienti: - Anna - Ugo»: una per una.
+_IN_UNO = re.compile(r"(?i)\b(?:scriv|document|list[ae]\b|elenc|fogli|file\b|tabell|messaggi|e?-?mail\b|not[ae]\b|appunt|presentazion|letter|cartell|write|list\b|sheet|table|folder|message|schreib|liste\b|écri|escrib|escrev)")
+_VALE_SEMPRE = re.compile(r"(?i)^\W*(?:non|senza|niente|mi\s+raccomando|attent[oa]|attenzione|ricorda(?:ti)?\s+(?:che|di)|importante|(?:gli\s+)?originali|do\s+not|don['’]t|never|without|make\s+sure|no\s+|sin\s+|ne\s+|sans\s+|nicht|kein\w*|ohne|não|sem)\b")
+
+
+def raggruppa(fette: list[str]) -> list[list[int]]:
+    """Quali pezzi fanno una tappa sola."""
+    gruppi: list[list[int]] = []
+    aperto = documento = in_uno = False   # aperto: l'ultimo gruppo aspetta quello che si fa dopo («apri il file…»); documento: ci si puo' ancora ritoccare; in_uno: le righe dell'elenco vanno insieme
+    for k, fetta in enumerate(fette):
+        voce = bool(_VOCE.match(fetta.lstrip("\n")))
+        con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta)
+        ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta)
+        if gruppi and (in_uno if voce else aperto or con_prima or ritocco):
+            gruppi[-1].append(k)
+        else:
+            gruppi.append([k])
+            documento = False
+        prossima_voce = k + 1 < len(fette) and bool(_VOCE.match(fette[k + 1].lstrip("\n")))
+        if prossima_voce and not voce:
+            in_uno = bool(_IN_UNO.search(fetta))
+        aperto = not voce and (bool(_CON_DOPO.match(fetta)) and not con_prima or aperto and con_prima and not _RISPOSTA.match(fetta) or fetta.rstrip().endswith(":") and not prossima_voce)
+        documento = (documento or bool(_UN_DOCUMENTO.search(fetta))) and not _SALVA.match(fetta)
+    return gruppi
+
+
+_SALVA = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:salva|chiudi|save|close|speicher\w*|schließe|enregistre|ferme|guarda|cierra|salve|feche){_CLITICI}(?![\w-])")
+
+
+def dividi(chiesto) -> list[str]:
+    """Le tappe, con le parole dell'utente. [] = e' una richiesta corta, e si lavora come sempre. Una riga di un elenco da sola si porta davanti la frase che la introduce («Nel gestionale
+    inserisci questi clienti:»)."""
+    chiesto = re.split(r"\n\n\[(?=[A-ZÀ-Ý])", chiesto)[0] if isinstance(chiesto, str) else ""   # sotto ci sono le note dell'app: la foto descritta, il manuale
+    if not 40 <= len(chiesto.strip()) <= 6000:
+        return []
+    fette = pezzi(chiesto)
+    gruppi = raggruppa(fette)
+    if len(gruppi) < MINIMO:
+        return []
+    voci = [bool(_VOCE.match(fette[g[0]].lstrip("\n"))) for g in gruppi]
+    insieme = 1
+    while sum(voci) and len(gruppi) - sum(voci) + -(-sum(voci) // insieme) > MASSIMO:   # quaranta clienti: qualche riga per tappa
+        insieme += 1
+    if insieme > 1:
+        stretti: list[list[int]] = []
+        for g, voce, prima in zip(gruppi, voci, [False, *voci]):
+            if voce and prima and quante < insieme:
+                stretti[-1] = [*stretti[-1], *g]
+                quante += 1
+            else:
+                stretti.append(list(g))
+                quante = 1
+        gruppi = stretti
+    if len(gruppi) > MASSIMO:
+        return []
+    fatte, testa = [], ""
+    for n, g in enumerate(gruppi):
+        testo = "".join(fette[k] for k in g)
+        if not _VOCE.match(fette[g[0]].lstrip("\n")):
+            testa = testo if n + 1 < len(gruppi) and _VOCE.match(fette[gruppi[n + 1][0]].lstrip("\n")) else ""
+            if testa and testa.rstrip().endswith(":"):
+                continue   # «Nel gestionale inserisci questi clienti:» da sola non e' una cosa da fare: va davanti a ogni riga
+        elif testa and not _COMANDO.match(_VOCE.sub("", fette[g[0]].lstrip("\n"), count=1).lstrip()):
+            testo = testa.rstrip() + "\n" + testo.strip("\n")
+        fatte.append(_a_posto(testo))
+    return fatte if len(fatte) >= MINIMO else []
+
+
+def vale_sempre(chiesto: str) -> str:
+    """«Non toccare gli originali», «senza comprare niente»: detto in fondo, vale per tutte le tappe."""
+    frasi = [f.strip() for f in re.split(r"(?<=[.;!])\s+|\n", _senza_voci(chiesto)) if f.strip()]
+    return " ".join(f for f in frasi if len(f) <= 200 and _VALE_SEMPRE.match(f))[:400]
+
+
+def _senza_voci(testo: str) -> str:
+    return "\n".join(r for r in testo.split("\n") if not _VOCE.match(r))
+
+
+def _a_posto(testo: str) -> str:
+    """Senza la congiunzione davanti e la virgola in fondo: si legge come una richiesta."""
+    testo = re.sub(r"[ \t]+", " ", testo).strip().rstrip(",;: ").strip()
+    if (inizio := re.match(r"([^:\n]{1,80}):\s*(?=(?:[-•*–]|\d{1,2}[.)])[ \t]+\S)", testo)) and not any(_comandi(inizio[1])):   # «Ho tre cose da fare: 1. …»
+        testo = testo[inizio.end():]
+    testo = _VOCE.sub("", testo, count=1).strip() if len(_VOCE.findall(testo)) == 1 and _VOCE.match(testo) else testo
+    testo = re.sub(r"(?i)^(?:[\s,.;:]|(?:e|ed|poi|quindi|infine|dopo|allora|dopodich[eé]|alla\s+fine|and|then|finally|y|luego|et|puis|ensuite|und|dann|depois)(?=[\s,]))+", "", testo).strip()
+    return testo[:1].upper() + testo[1:] if testo else testo
+
+
+# ------------------------------------------------------------------ una tappa per volta
+# In una tappa stato["chiesto"] sono le parole di quella tappa: tutti i controlli guardano quello che c'e' da fare adesso. La richiesta com'era sta in stato["richiesta_intera"], e la legge
+# chi deve sapere se una cosa l'ha voluta l'utente (estranei.intera).
+def comincia(stato: dict, chiesto: str, quali: list[str]) -> None:
+    stato["tappe"] = {"chiesto": chiesto, "tutte": [{"fai": t, "stato": APERTA, "riga": ""} for t in quali], "ora": 0, "letti": [], "base": len(stato["messages"])}
+    stato["richiesta_intera"] = chiesto
+
+
+def attive(stato: dict) -> bool:
+    """C'e' una tappa in corso?"""
+    t = stato.get("tappe")
+    return bool(t) and t["ora"] < len(t["tutte"])
+
+
+def adesso(stato: dict) -> str:
+    """La tappa di adesso, con le parole dell'utente. "" = non si lavora a tappe."""
+    return stato["tappe"]["tutte"][stato["tappe"]["ora"]]["fai"] if attive(stato) else ""
+
+
+def etichetta(stato: dict) -> str:
+    """Quello che vede l'utente mentre Jack lavora: «2/5 · metti le fatture nella cartella…»."""
+    t, fai = stato["tappe"], " ".join(adesso(stato).split())
+    return f"{t['ora'] + 1}/{len(t['tutte'])} · {fai if len(fai) <= 90 else fai[:90].rstrip() + '…'}"
+
+
+# Quello che in una tappa si e' visto, provato e rimandato indietro vale per quella: alla prossima si ricomincia. Restano i testi letti, la finestra davanti, le cose private, i permessi e quello che l'utente vede.
+_DELLA_TAPPA = ("rimandato", "spinta_annuncio", "spinta_mandato", "spinta_meta", "spinta_fatto", "spinta_guarda", "controllo_finale", "rinnegato", "da_premere", "mosso_dopo", "numeri_chiesti", "taglie_chieste", "prezzo_di",
+                "premuto_e_non_letto", "rifiutato", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "gia_visti", "riposa", "stessi_errori",
+                "righe_chieste", "quando_letti", "ricontrollati", "toccati_pc", "prima_questo", "ancora_uguale", "domanda_lecita", "programma_che_manca", "programma_che_manca_detto", "non_c_era", "salvalo_da_li", "nota_giri_finiti", "bastano", "parole_cambiate",
+                "taglia_manca", "manca", "cosa_manca", "ricerche_fatte", "rispondi_ora", "detto_no", "gia_cosi", "letture", "risulta_pagato", "tappa_a_vuoto", "tappa_lunga")
+_LEGGE_BENE = re.compile(r"^(?:pc_file_leggi|pc_leggi_schermo|pc_browser_leggi|pc_finestra_leggi|leggi_file|leggi_pagina_web|pc_comando|esegui_comando)$")   # questi danno il testo; un elenco di pulsanti invecchia subito
+_NON_RIUSCITO = re.compile(r"\s*(?:(?!FERMO|\d)[^:\n]{1,40}: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON)")
+_ELENCO = re.compile(r"(?:(?<=\n)|\A)(?:Adesso[,.] )?(?P<qui>(?:[Ff]inestra «|SCRITTE SULLO SCHERMO, finestra «).*)|(?P<sito>Browser di Jack, mano (?P<mano>\d+): «.*)", re.S)
+_CHIUDE_LA_VISTA = re.compile(r"^pc_(?:browser_)?(?:chiudi|apri|impostazioni)$")
+
+
+def letto(stato: dict, call: dict, argomenti: dict, esito: str) -> bool:
+    """Quello che serve alle prossime tappe: i testi letti in questa («leggi i clienti dal foglio», e poi «inseriscili nel programma») e l'ultima finestra vista. Restano risposte di
+    strumenti: le parole di altri non diventano mai parole dell'utente. True = sul computer e' cambiato qualcosa."""
+    nome = str((call.get("function") or {}).get("name") or "")
+    if not attive(stato) or not isinstance(esito, str):
+        return False
+    t, ultimo = stato["tappe"], next(iter((stato.get("fatti_pc") or [])[-1:]), None)
+    cambiato = bool(ultimo and ultimo[0] == nome and controllo_finale._ha_cambiato(*ultimo))
+    if nome.startswith("pc_") and (viste := list(_ELENCO.finditer(esito))):
+        t["vista"] = (viste[-1]["mano"], (viste[-1]["qui"] or viste[-1]["sito"]).strip())
+    elif _CHIUDE_LA_VISTA.match(nome):
+        t.pop("vista", None)
+    if not _LEGGE_BENE.match(nome) or len(esito) < 40 or _NON_RIUSCITO.match(esito):
+        return cambiato
+    firma = nome + json.dumps(argomenti, sort_keys=True, ensure_ascii=False, default=str)
+    prima = [v for v in t["letti"] if v["firma"] != firma]   # riletto: vale l'ultimo
+    t["letti"] = [*prima, {"firma": firma, "nome": nome, "argomenti": argomenti, "testo": esito.strip()[:_LETTI // 2]}][-8:]
+    return cambiato
+
+
+def _come_messaggi(nome: str, argomenti: dict, testo: str, n: int) -> list[dict]:
+    chi = f"tappa_{n}"
+    return [{"role": "assistant", "content": "", "tool_calls": [{"id": chi, "type": "function", "function": {"name": nome, "arguments": json.dumps(argomenti, ensure_ascii=False, default=str)}}]},
+            {"role": "tool", "tool_call_id": chi, "content": testo}]
+
+
+def _da_portare(stato: dict) -> list[dict]:
+    """Le letture delle tappe chiuse, come messaggi: la chiamata e la sua risposta. Le ultime, finche' ci stanno. In fondo la finestra che ha davanti: non la deve riguardare."""
+    t, tenute, spazio = stato["tappe"], [], _LETTI
+    for v in reversed(t["letti"]):
+        if len(v["testo"]) > spazio:
+            break
+        spazio -= len(v["testo"])
+        tenute.append(v)
+    messaggi = [m for n, v in enumerate(reversed(tenute)) for m in _come_messaggi(v["nome"], v["argomenti"], v["testo"], n)]
+    if vista := t.get("vista"):
+        mano, testo = vista
+        testo = testo if len(testo) <= _VISTA else testo[:_VISTA].rsplit("\n", 1)[0] + "\n[… l'elenco continua: il resto con «cerca»]"
+        messaggi += _come_messaggi("pc_browser_elementi" if mano else "pc_elementi", {"mano": int(mano)} if mano else {}, testo, len(tenute))
+    return messaggi
+
+
+_NON_DICE_NIENTE = re.compile(r"(?i)\W*(?:ecco(?:\s+(?:qua|fatto))?|(?:tutto\s+)?(?:fatt|completat|finit)[oaie]|tutto\s+(?:a\s+posto|ok)|ok(?:ay)?|certo|perfetto|va\s+bene|(?:all\s+)?done|hecho|listo|fait|erledigt|feito|pronto)\W*")
+
+
+def senza_permesso(testo, chiede) -> str:
+    """«Ho compresso la cartella. Vuoi che continui?»: in un lavoro a tappe si continua da soli. chiede: riconosce una richiesta di permesso."""
+    testo = str(testo or "")
+    frasi = re.split(r"(?<=[.!?…])\s+(?=\S)", testo.strip())
+    while len(frasi) > 1 and frasi[-1].rstrip("»”\")*_ ").endswith("?") and chiede(frasi[-1]):
+        frasi.pop()
+        testo = testo.strip()[:testo.strip().rindex(frasi[-1]) + len(frasi[-1])]
+    return testo
+
+
+def _riga(testo) -> str:
+    """La frase con cui l'AI ha chiuso la tappa, senza «Fatto ✓» davanti e senza la domanda in fondo («Vuoi che continui?»). "" = non dice niente: «Ecco.», «Fatto.»."""
+    testo = re.sub(r"(?s)```.*?```", "", str(testo or "")).strip()
+    testo = re.sub(r"(?i)^\W*(?:(?:tappa|step|etapa|étape|schritt)\s*\d+(?:\s*(?:di|of|de|von|/)\s*\d+)?\s*(?:completat[ao]|finit[ao]|fatt[ao]|done|terminad[ao])?\s*[:.–-]*\s*)?(?:(?:fatto|done|hecho|fait|erledigt|feito)\s*[✓✔✅!:.]*\s*)?", "", testo)
+    frasi = re.split(r"(?<=[.!?])\s+(?=\S)", testo)
+    while len(frasi) > 1 and frasi[-1].rstrip().endswith("?"):
+        frasi.pop()
+    testo = testo[:testo.rindex(frasi[-1]) + len(frasi[-1])].strip() if frasi[-1] else testo.strip()
+    testo = "" if _NON_DICE_NIENTE.fullmatch(testo) else testo
+    return testo[:1].upper() + testo[1:] if testo else ""
+
+
+_SMENTITA = re.compile(r"\n\nAttenzione: (?![^\n]*\bControlla che\b)")   # l'ha aggiunta fine_lavoro.la_verita: non e' fatto. «Controlla che sia giusto» e' solo un dubbio
+
+
+def chiudi(stato: dict, risposta, da_finire: bool = False) -> None:
+    """La tappa di adesso e' finita. da_finire: si e' fermato prima di lei, e «continua» la riprende. «risposta»: la riga dell'AI, gia' passata dai controlli."""
+    t = stato["tappe"]
+    questa = t["tutte"][t["ora"]]
+    questa["riga"] = _riga(risposta) or questa["fai"]
+    questa["stato"] = NO if da_finire or _SMENTITA.search(str(risposta or "")) or controllo_finale.da_fare(questa["fai"]) and controllo_finale.ammette(questa["riga"]) else FATTA
+    if da_finire:
+        questa["da_finire"] = True
+    stato.setdefault("fatti_prima", []).extend(f for f in stato.pop("fatti_pc", None) or [] if controllo_finale._ha_cambiato(*f))
+    for k in _DELLA_TAPPA:
+        stato.pop(k, None)
+    t["ora"] += 1
+
+
+def cambiati(stato: dict) -> list[tuple]:
+    """Tutto quello che e' cambiato sul computer dall'inizio, con le parole del computer."""
+    return [*(stato.get("fatti_prima") or []), *(f for f in stato.get("fatti_pc") or [] if controllo_finale._ha_cambiato(*f))]
+
+
+def nota(stato: dict) -> dict:
+    """Il messaggio che apre la tappa: davanti le parole dell'utente (gli aiuti pronti le leggono da li'), dietro quello che serve sapere."""
+    t = stato["tappe"]
+    qui, quante = t["ora"], len(t["tutte"])
+    piano = []
+    for k, x in enumerate(t["tutte"]):
+        segno = "✓ fatta" if x["stato"] == FATTA else "✗ non riuscita" if x["stato"] == NO else "ADESSO" if k == qui else "dopo"
+        piano.append(f"{k + 1}. ({segno}) {x['fai'][:240]}" + (f" → {x['riga'][:400]}" if x["riga"] and x["stato"] != APERTA else ""))
+    righe = [f"[Nota dell'app: tappe. Questa e' la tappa {qui + 1} di {quante} della richiesta qui sopra. Fai SOLO questa, adesso, davvero sul computer: le altre te le do io, una alla volta.",
+             "Quando e' finita rispondi con una frase sola per l'utente: che cosa hai fatto, coi nomi e i numeri veri; se la tappa e' una domanda, la risposta completa. Niente saluti, niente sulle altre tappe.",
+             "Se risulta gia' fatta non rifarla. Se non si puo' fare, o dipende da una tappa non riuscita, di' in una frase perche'. Una domanda all'utente solo se ti manca una cosa che sa soltanto lui.", *piano]
+    if sempre := vale_sempre(t["chiesto"]):
+        righe.append(f"Vale per ogni tappa, l'ha detto l'utente: «{sempre}».")
+    if t.get("ripreso"):
+        righe.append(f"Il lavoro si era fermato qui, e adesso l'utente ha scritto: «{t['ripreso']}».")
+    if fatti := cambiati(stato):
+        righe += ["Gia' fatto sul computer, non si rifa':"] + [f"- {n} {a[:220]} → {' '.join(e.split())[:260]}" for n, a, e in fatti[-14:]]
+    if t.get("vista"):
+        righe.append("L'ultimo elenco qui sopra e' la finestra che hai davanti adesso: se la tappa si fa altrove, lasciala stare.")
+    return {"role": "user", "content": t["tutte"][qui]["fai"] + "\n\n" + re.sub(r"\n\s*\n", "\n", "\n".join(righe)) + "]"}
+
+
+def apri(stato: dict) -> None:
+    """I messaggi della tappa nuova: la richiesta, quello che si e' letto, e la tappa. Quelli della tappa di prima non servono piu'."""
+    messages = stato["messages"]
+    del messages[stato["tappe"]["base"]:]
+    messages += [*_da_portare(stato), nota(stato)]
+    stato["chiesto"] = adesso(stato)
+
+
+def giri(stato: dict) -> int:
+    """Fin dove puo' arrivare questa tappa."""
+    return min(stato.get("giri", 0) + GIRI, GIRI_IN_TUTTO)
+
+
+# Quello che l'app dice all'AI alla fine di una tappa. Cominciano come ogni suo controllo: non sono parole dell'utente.
+BASTA = ("(Controllo automatico di Jack, non dell'utente) Per questa tappa i passaggi sono finiti: rispondi adesso, senza strumenti, in una o due frasi: che cosa hai fatto davvero (solo quello che si legge nei "
+         "risultati qui sopra) e che cosa manca. Niente domande e niente promesse: le altre tappe vanno avanti lo stesso. Parole semplici: niente strumenti, errori interni o tentativi andati a vuoto.")
+COM_E_ANDATA = ("(Controllo automatico di Jack, non dell'utente) Non hai scritto niente. Rispondi adesso, senza strumenti, con una frase sola per l'utente: che cosa hai fatto davvero in questa tappa, coi nomi e i numeri "
+                "veri, oppure perche' non si puo' fare.")
+
+
+# ------------------------------------------------------------------ in fondo
+def chiuse(stato: dict) -> int:
+    """Quante ne ha chiuse in questa risposta."""
+    t = stato.get("tappe") or {}
+    return t["ora"] - t.get("gia", 0) if t else 0
+
+
+def chiusa(stato: dict) -> str:
+    """L'ultima chiusa, per chi guarda mentre lavora: «✓ Ho spostato 14 fatture in «Fatture 2026»»."""
+    x = stato["tappe"]["tutte"][stato["tappe"]["ora"] - 1]
+    riga = " ".join(x["riga"].split())
+    return f"{'✓' if x['stato'] == FATTA else '✗'} {riga if len(riga) <= 160 else riga[:160].rstrip() + '…'}"
+
+
+def fin_qui(stato: dict) -> str:
+    """Le righe delle tappe chiuse in questa risposta: quello che resta scritto se l'utente preme Stop."""
+    t = stato["tappe"]
+    return racconto(t["tutte"][t.get("gia", 0):])
+
+
+def racconto(tutte: list[dict]) -> str:
+    """Una riga per ogni tappa chiusa, con le parole scritte appena finita. Una che risponde a una domanda puo' avere piu' righe: quella sta per conto suo."""
+    righe = [f"{'✓' if x['stato'] == FATTA else '✗'} {x['riga'].strip()}" for x in tutte if x["stato"] != APERTA and not (x.get("da_finire") and x["riga"] == x["fai"])]   # senza un perche' basta «Da fare»
+    return ("\n\n" if any("\n" in r for r in righe) else "\n").join(righe)
+
+
+def restano(stato: dict) -> list[str]:
+    """Le tappe ancora da fare, o rimaste a meta'."""
+    return [x["fai"] for x in (stato.get("tappe") or {}).get("tutte") or [] if x["stato"] == APERTA or x.get("da_finire")]
+
+
+def risposta(stato: dict, tr) -> str:
+    """Tutto il lavoro, raccontato: le righe di ogni tappa, quello che Jack ha da chiedere e, se resta qualcosa, che cosa e il pulsante per continuare. tr: la frase nella lingua dell'app."""
+    t = stato["tappe"]
+    pezzi = [racconto(t["tutte"][t.get("gia", 0):]), t.get("intanto") or ""]
+    if (resta := restano(stato)) and not t.get("chiede"):   # se ha fatto una domanda si va avanti con la risposta: il pulsante confonde
+        voci = [" ".join(x.split()) for x in resta]
+        pezzi.append(f"**{tr('Da fare')}**\n" + "\n".join(f"- {x if len(x) <= 160 else x[:160].rstrip() + '…'}" for x in voci))
+        pezzi.append(f"```scelta\n- {tr('Continua')}\n- {tr('Non ora')}\n```")
+    return "\n\n".join(p for p in pezzi if p)
+
+
+def da_salvare(stato: dict) -> dict | None:
+    """Con la risposta si salva dove si e' arrivati, solo se non e' andato tutto. Di una tappa rimasta a meta' si salva anche che cosa ha gia' cambiato: riprendendo non si rifa'."""
+    t = stato.get("tappe")
+    if not t or all(x["stato"] == FATTA for x in t["tutte"]):
+        return None
+    fatti = [[n, a[:220], " ".join(e.split())[:260]] for n, a, e in cambiati(stato)[-8:]]
+    return {"chiesto": t["chiesto"][:6000], **({"chiede": True} if t.get("chiede") else {}), **({"fatti": fatti} if fatti else {}),
+            "tutte": [{"fai": x["fai"][:1500], "stato": APERTA if x.get("da_finire") else x["stato"], "riga": "" if x.get("da_finire") else x["riga"][:1500]} for x in t["tutte"]]}
+
+
+_CONTINUA = re.compile(
+    r"(?i)^\W*(?:(?:s[iì]+|ok(?:ay)?|va bene|certo|perfetto|dai|jack|per favore|adesso|ora|please|yes|sure|sí|oui|ja|sim)\W+)*(?:(?:puoi|potresti|can you|could you)\s+)?"
+    r"(?:continu\w*|vai(?: pure)?(?: avanti)?|va['’]? avanti|prosegu\w*|riprend\w*|riprov\w*|ritent\w*|try again|retry|finisci\w*|complet\w*|fai (?:il resto|le altre|quello che manca|anche)|procedi|fallo|falle|il resto|go on|keep going|carry on|resume|proceed|"
+    r"weiter\w*|mach weiter|sigue|sigu[ae]\w*|contin[uú]\w*|poursui\w*|reprend\w*|termin\w*|prossegu\w*)"
+    # e poi niente di nuovo: «vai su trattoria.it» e «completa il modulo» sono altre richieste
+    r"(?:\W+(?:con|da|dal|dalla|di|dove|il|lo|la|le|i|gli|quell[oaie]|ciò|che|resto|manca\w*|eri|ti|sei|eravamo|rimast\w+|fermat\w+|interrott\w+|lavor[oi]|tutt[oaie]|altr[oaie]|tapp[ae]|cose|pass[oi]|pure|avanti|fare|fatto|iniziato|"
+    r"cominciato|e|poi|fino|alla|fine|grazie|per|favore|piacere|jack|adesso|ora|subito|così|allora|the|rest|remaining|with|from|where|you|left|off|it|please|what|is|missing|work|job|next|steps?|and|el|los|las|que|falta|donde|"
+    r"quedaste|por|favor|reste|ce|qui|où|tu|mit|dem|den|wo|du|aufgehört|hast|bitte|o|os|as|onde|parou))*\W*$")
+_BASTA = re.compile(r"(?i)\b(?:no\b|non|basta|lascia (?:stare|perdere)|annulla|ferm[ao]|smetti|stop|cancel|never ?mind|forget it|don['’]?t|nein|nicht|abbrechen|cancela|déjalo|non merci|arrête|laisse tomber|não|nao|deixa)\b")
+_SOLO_SI = re.compile(r"(?i)^\W*(?:s[iì]+|ok(?:ay)?|va bene|certo|perfetto|yes|sure|sí|oui|ja|sim)\W*(?:continua)?\W*$")
+_RIPROVA = re.compile(r"(?i)\b(?:riprov|ritent|(?:try|tr[yi]) again|retry|reinténtal|intenta|réessa|tente|versuch|noch ?mal|ancora una volta|di nuovo)")
+# I pulsanti dell'app: «Continua» sotto la risposta e «Riprendi» dopo uno Stop mandano queste, nella lingua dell'app.
+PULSANTI = ("Continua", "Continua la tua risposta precedente esattamente da dove ti sei interrotto, senza ripetere quello che hai già scritto.")
+
+
+def rimaste(history: list[dict]) -> dict | None:
+    """Le tappe salvate con l'ultima risposta di Jack, se si era fermata a meta'. In mezzo ci possono stare un «Non ora» e una risposta andata male."""
+    viste = 0
+    for i in range(len(history or []) - 1, -1, -1):
+        m = history[i]
+        if m.get("role") != "assistant":
+            continue
+        t, viste = m.get("tappe"), viste + 1
+        if isinstance(t, dict) and isinstance(t.get("tutte"), list) and isinstance(t.get("chiesto"), str):
+            return t
+        sua = next((x.get("content") for x in reversed(history[:i]) if x.get("role") == "user"), "")
+        if viste == 3 or not isinstance(sua, str) or len(sua) > 30 and sua.strip() not in PULSANTI:
+            return None
+    return None
+
+
+def riprende(t: dict | None, chiesto, pulsanti=PULSANTI) -> dict | None:
+    """L'utente dice di andare avanti, o risponde alla domanda che aveva fermato il lavoro: le tappe da cui ripartire."""
+    if not t or not isinstance(chiesto, str) or not chiesto.strip() or len(chiesto) > 400:
+        return None
+    risponde = bool(t.get("chiede")) and len(chiesto) <= 200 and not _BASTA.search(chiesto) and not chiesto.rstrip().endswith("?") and not any(_comandi(chiesto))   # «Quale Mario Rossi?» «quello di Terni»
+    if not (chiesto.strip() in pulsanti or not _BASTA.search(chiesto) and len(chiesto) <= 200 and (_CONTINUA.match(chiesto) or _SOLO_SI.match(chiesto)) or risponde):
+        return None
+    tutte = [{"fai": x["fai"], "stato": x["stato"] if x.get("stato") in (FATTA, NO) else APERTA, "riga": str(x.get("riga") or "")} for x in t["tutte"] if isinstance(x, dict) and isinstance(x.get("fai"), str) and x["fai"]]
+    if _RIPROVA.search(chiesto):   # solo quelle non riuscite: le altre sono gia' fatte
+        tutte = [{**x, "stato": APERTA, "riga": ""} if x["stato"] == NO else x for x in tutte]
+    fatti = [(str(f[0]), str(f[1]), str(f[2])) for f in t.get("fatti") or [] if isinstance(f, list) and len(f) == 3]
+    return {"chiesto": t["chiesto"], "tutte": tutte[:MASSIMO + 4], "fatti": fatti[:8]} if any(x["stato"] == APERTA for x in tutte) else None
+
+
+def riparti(stato: dict, t: dict, adesso_dice: str) -> None:
+    """Le tappe di prima, dalla prima ancora aperta. Quelle gia' chiuse l'utente le ha gia' lette: contano solo per sapere a che punto si e'."""
+    chiuse, aperte = [x for x in t["tutte"] if x["stato"] != APERTA], [x for x in t["tutte"] if x["stato"] == APERTA]
+    stato["messages"][-1] = {"role": "user", "content": t["chiesto"]}   # nella chat la richiesta puo' essere lontana: si rimette davanti al posto di «continua», che sta nella nota
+    stato["tappe"] = {"chiesto": t["chiesto"], "tutte": [*chiuse, *aperte], "ora": len(chiuse), "letti": [], "base": len(stato["messages"]), "ripreso": " ".join(adesso_dice.split())[:300], "gia": len(chiuse)}
+    stato["richiesta_intera"] = f"{t['chiesto']}\n{adesso_dice}"
+    stato["fatti_prima"] = list(t["fatti"])

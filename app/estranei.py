@@ -187,17 +187,31 @@ def _richiesta(stato: dict) -> str:
     return ""
 
 
+def intera(stato: dict) -> str:
+    """Tutto quello che ha chiesto, anche quando un lavoro lungo si fa una tappa per volta (tappe.py): da qui si vede se una cosa l'ha voluta lui."""
+    return stato.get("richiesta_intera") or chiesto(stato)
+
+
 def chiesto(stato: dict) -> str:
-    """La sua richiesta; se e' un «sì, fallo», anche quello a cui risponde."""
+    """Che cosa c'e' da fare adesso: la sua richiesta (in un lavoro lungo la tappa in corso, con le sue parole); se e' un «sì, fallo», anche quello a cui risponde."""
     detto = _richiesta(stato)
-    if len(detto) < 90 and (_SEGUITO.match(detto) or len(detto.split()) <= 6) and not _VA_A_LEGGERE.search(detto):
+    if not stato.get("richiesta_intera") and len(detto) < 90 and (_SEGUITO.match(detto) or len(detto.split()) <= 6) and not _VA_A_LEGGERE.search(detto):
         detto += "\n" + "\n".join(testo[-1500:] for _chi, testo in (stato.get("detti_prima") or [])[-2:])
     return detto
+
+
+def mai_chiesto(stato: dict, rifiuto) -> str:
+    """Il rifiuto di una cosa che l'utente non ha chiesto. In un lavoro a tappe un'AI a volte si porta avanti: lo zip l'ha chiesto lui, solo per dopo, e non gli si puo' dire «non ha chiesto
+    uno zip». rifiuto: una funzione che riceve le sue parole."""
+    no = rifiuto(chiesto(stato))
+    return no and (rifiuto(intera(stato)) and no if stato.get("richiesta_intera") else no)
 
 
 def chiesto_da_lui(stato: dict) -> str:
     """Come «chiesto», ma con le sole parole sue. In un «sì, procedi» conta la sua richiesta di prima: «il sito non mostra il campo», che l'aveva scritto Jack, sembrava un «mostramelo
     nel mio browser» (24/12/2026)."""
+    if stato.get("richiesta_intera"):
+        return stato["richiesta_intera"]
     detto, sue = _richiesta(stato), [testo for chi, testo in stato.get("detti_prima") or [] if chi == "user"]
     return f"{detto}\n{sue[-1][-1500:]}" if sue and len(detto) < 90 and (_SEGUITO.match(detto) or len(detto.split()) <= 6) and not _VA_A_LEGGERE.search(detto) else detto
 
@@ -206,7 +220,7 @@ def non_chiesta(stato: dict, nome: str, argomenti: dict | None = None) -> bool:
     """Un'azione che lascia il segno, decisa dopo aver letto testi di altri, che nelle parole dell'utente non c'e'."""
     if not _letti_prima(stato):
         return False
-    detto = chiesto(stato)
+    detto = intera(stato)
     if nome == "team_scrivi":  # si sa a chi: il nome della persona o del gruppo, o i colleghi
         a = str((argomenti or {}).get("dove") or "").split()
         return not (re.search(rf"(?i){_MANDA}", detto) and (_AL_TEAM.search(detto) or a and a[0].lower() in detto.lower()))
@@ -216,7 +230,7 @@ def non_chiesta(stato: dict, nome: str, argomenti: dict | None = None) -> bool:
 
 def solo_leggere(stato: dict) -> bool:
     """Ha chiesto soltanto di leggere o spiegare, e dopo aver letto testi di altri Jack vuole avviare un programma o cambiare un file."""
-    detto = chiesto(stato)[:4000]
+    detto = intera(stato)[:4000]
     if not _letti_prima(stato) or _FAI.search(detto):
         return False
     pezzi = [_PRIMA_DEL_VERBO.sub("", p) for p in _PEZZI.split(detto)]
@@ -345,7 +359,7 @@ def indirizzo_composto(stato: dict, url: str, dentro: int = 0) -> bool:
         host = (pezzi.hostname or "").removeprefix("www.")
     except ValueError:
         return True
-    altri, sue, adesso = _liscio("\n".join(letti)), _liscio(_sue_parole(stato)), _liscio(chiesto(stato))
+    altri, sue, adesso = _liscio("\n".join(letti)), _liscio(_sue_parole(stato)), _liscio(intera(stato))
     chiave = _liscio(url).split("#")[0].rstrip("/")
     if not pezzi.fragment and (chiave in altri or chiave in sue or unquote_plus(chiave) in altri) or _liscio(url) in altri or _liscio(url) in sue:
         return False

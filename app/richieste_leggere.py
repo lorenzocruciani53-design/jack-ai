@@ -369,7 +369,8 @@ def richiesta_per_riserve(messages: list[dict], tools: list[dict] | None) -> tup
 
 
 def _alleggerisci(messages: list[dict]) -> None:
-    risultati = [m for m in messages if m.get("role") == "tool"]
+    # Quelli che arrivano da una tappa di prima (tappe.py) restano interi: sono i dati del lavoro, e rileggerli vorrebbe dire rifare la tappa.
+    risultati = [m for m in messages if m.get("role") == "tool" and not str(m.get("tool_call_id") or "").startswith("tappa_")]
     for m in risultati[:-RISULTATI_INTERI]:
         testo = m.get("content") or ""
         if len(testo) > RISULTATO_ACCORCIATO:

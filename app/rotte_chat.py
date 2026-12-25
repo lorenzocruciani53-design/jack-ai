@@ -179,6 +179,9 @@ _ASPETTANO = ("consenso", "accesso-pc", "scelta")  # gli eventi con cui Jack chi
 def _eventi(utente: str, ctx: dict):
     """Cosa succede mentre Jack risponde: alla pagina che ha scritto (ctx["coda"], se c'e') e a tutti gli altri dispositivi."""
     def evento(tipo: str, dato: str = "") -> None:
+        if tipo == "tappe":   # a che punto e' un lavoro lungo (tappe.py): resta qui, per quando si preme Stop
+            ctx["tappe"] = dato
+            return
         if tipo == "testo":
             ctx["parziale"].append(dato)
             ctx.setdefault("prima_parola", time.perf_counter())
@@ -344,14 +347,17 @@ def _salva_interrotta(ctx: dict) -> None:
     if not ctx.get("conv_id") or ctx.get("salvato") or ctx.get("testo_utente") is None:
         return
     # Anche il pezzo interrotto con l'identita' giusta: resta nella chat e Jack lo rilegge.
-    testo = ai_router.correggi_identita("".join(ctx.get("parziale", [])).strip())
+    # Di un lavoro a tappe quelle finite si raccontano, e le altre restano salvate: «Riprendi» riparte da li' (tappe.py).
+    gia = ctx.get("tappe") or {}
+    testo = ai_router.correggi_identita("\n\n".join(p for p in (gia.get("testo"), "".join(ctx.get("parziale", [])).strip()) if p))
+    extra = {**_conto_ragionamento(ctx), **({"tappe": gia["resto"]} if gia.get("resto") else {})}
     ctx["salvato"] = True  # una volta sola, anche se Stop arriva due volte
     try:
         if ctx.get("trunc") is not None:
             storage.tronca_messaggi(ctx["conv_id"], ctx["trunc"])
         if not ctx.get("utente_salvato"):
             storage.salva_messaggio(ctx["conv_id"], "user", ctx["testo_utente"])
-        storage.salva_messaggio(ctx["conv_id"], "assistant", testo + "\n\n_(risposta interrotta)_", None, _conto_ragionamento(ctx) or None)
+        storage.salva_messaggio(ctx["conv_id"], "assistant", testo + "\n\n_(risposta interrotta)_", None, extra or None)
     except Exception:  # noqa: BLE001
         pass
 
@@ -772,6 +778,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         extra = {**(extra or {}), "azioni": esito["azioni"]}
     if esito.get("ricevute"):  # le prove delle azioni fatte, scritte dal codice: si vedono sotto la risposta
         extra = {**(extra or {}), "ricevute": esito["ricevute"]}
+    if esito.get("tappe"):  # un lavoro lungo fermato a meta': «continua» riparte da qui (tappe.py)
+        extra = {**(extra or {}), "tappe": esito["tappe"]}
     await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", reply, durata, extra)
     # Solo adesso che e' salvata: chi chiede in questo momento se Jack risponde ancora (un telefono riaperto a meta' lavoro) rilegge la chat,
     # e la risposta deve esserci gia'. Tolto prima, una volta ogni tanto non compariva finche' non si riapriva la chat.

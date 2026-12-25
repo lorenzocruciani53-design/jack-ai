@@ -633,7 +633,8 @@ def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = F
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
         if m.get("role") == "user" and isinstance(m.get("content"), str) and m["content"] and not m["content"].startswith(dieta._CONTROLLO) and not testo_interno.e_una_nota(m["content"]):
-            nota = (f"\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
+            quando = "adesso sono aperte" if "[Nota dell'app: tappe." in m["content"] else "quando ha scritto erano aperte"
+            nota = (f"\n\n(Dal computer, non dall'utente: {quando} queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
                     "pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)") if aperte else ""
             sue = dieta.solo_sue(m["content"])
             if pronte := (pronti_file.nel_testo_aperto(sue, aperte) or coi_file and (pronti_file.pronte(sue) or da_un_file.pronte(sue)) or da_soli.pronta(sue)):
@@ -643,6 +644,21 @@ def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = F
 
 
 _PROGRAMMA_NOMINATO = re.compile(r"(?i)\b(?:nel|nello|nella|nell['’]|sul|sullo|sulla|sull['’]|dal|dallo|dalla|dall['’]|col|con|in|on|im|in the|on the|from the|en el|dans le)\s*(?:programma\s+)?(?:il\s+|lo\s+|la\s+|the\s+)?(?P<chi>[^\W\d_][\w'’ ]{2,40})")
+
+
+def coi_file(chiesto) -> str:
+    """L'azione di pc_file_cambia per una cosa che si fa ai file, detta senza nominare programmi. "" = non e' quello."""
+    if not isinstance(chiesto, str) or not re.search(r"(?i)\b(?:file|cartell|foto|immagin|pdf|fattur|document|scaricat|download|scansion|screenshot|folder|picture|photo|invoice)", chiesto):
+        return ""
+    if re.search(r"(?i)\bzip|\bcomprim|\bcompress", chiesto):
+        return "comprimi"
+    if re.search(r"(?i)\brinomin|\brenam|\bumbenenn|\brenomm|\brenombr", chiesto):
+        return "rinomina"
+    if re.search(r"(?i)\bcopia\w*\b|\bcopy\b|\bkopier|\bcopie[rz]?\b", chiesto):
+        return "copia"
+    if re.search(r"(?i)\b(?:mett|spost|raggrupp|smist|separ|divid)\w*|\bmove\b|\bput\b", chiesto) and re.search(r"(?i)\bcartell|\bfolder|\bdesktop|\bdocumenti\b", chiesto):
+        return "sposta"
+    return "crea_cartella" if re.search(r"(?i)\bcrea\w*\b[^.]{0,30}\bcartell|\bnew folder", chiesto) else ""
 
 
 def primo_passo(chiesto, aperte=(), nominato: str = "") -> str:
@@ -665,6 +681,9 @@ def primo_passo(chiesto, aperte=(), nominato: str = "") -> str:
         return (f'Quel programma e\' gia\' aperto: comincia con pc_finestre con {json.dumps({"porta_davanti": migliore}, ensure_ascii=False)}, e ricevi l\'elenco di quello che c\'e\' dentro, coi numeri da usare.')
     if nominato:
         return f'Comincia da qui: pc_apri con {json.dumps({"cosa": nominato}, ensure_ascii=False)}.'
+    if azione := coi_file(chiesto):   # davanti c'e' un programma qualunque, e il lavoro sta fra i file
+        return (f"Comincia da qui: pc_file_leggi con azione «elenca» e «cartella» = dove stanno i file, se i nomi non li sai gia'; poi pc_file_cambia con azione «{azione}»"
+                + (", «cartella» e «file» = quelli, «in» = dove li vuole." if azione in ("comprimi", "sposta", "copia") else ", «cartella», «file» = quelli e «nomi» = i nomi nuovi." if azione == "rinomina" else "."))
     return "Comincia da qui: pc_elementi, senza niente dentro, ti da' l'elenco di quello che c'e' nella finestra davanti, coi numeri da usare." if finestre else ""
 
 
