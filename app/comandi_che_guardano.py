@@ -90,7 +90,7 @@ _CALCOLATA = re.compile(r"@\{\s*(?:n|name|l|label)\s*=\s*(?:'[^']{0,60}'|\"[^\"$
 _CONTO_IN_FONDO = re.compile(r"(?:\.(?:Sum|Count|Length|Average|Maximum|Minimum|Name|Status|Free|Used|Size|SizeRemaining|LastBootUpTime|Caption|Version|TotalPhysicalMemory|FreePhysicalMemory|TotalVisibleMemorySize|EstimatedChargeRemaining|FullName|"
                              r"DisplayName|Days|Hours|StartTime|CurrentHorizontalResolution|CurrentVerticalResolution|CurrentBrightness)){0,2}(?: ?[/*] ?\d{1,6}(?:[KMGT]B)?){0,3}", _I)
 _LANCIA = re.compile(r"\s*(?:powershell|pwsh)(?:\.exe)?(?:\s+-(?:NoProfile|NonInteractive|NoLogo|nop)|\s+-(?:ExecutionPolicy|ep)\s+\w+)*\s+(?:-(?:Command|c)\s+)?(?P<dentro>\"[^\"]*\"|'[^']*')\s*", _I)
-_COME_SCRITTA = re.compile(r"\s*\(?\s*(?:Get|Test)-[A-Z]", _I)   # gia' dentro a PowerShell
+_COME_SCRITTA = re.compile(r"\s*+\(?\s*+(?:Get|Test)-[A-Z]", _I)   # gia' dentro a PowerShell
 
 
 def _taglia(testo: str, dove: str) -> list[str] | None:

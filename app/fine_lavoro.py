@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quale_riga, quando_detto, quello_giusto, requisiti, somme
+from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -476,7 +476,7 @@ _CAMBIATO = (r"(?:elimin|cancell|disattiv|disabilit|attiv|abilit|cambi|modific|a
 _DICE_CAMBIATO = re.compile(rf"(?i)\b(?:l['’]?\s*|li\s+|le\s+|ti\s+|gliel['’]?\s*)?ho\s+(?:(?:gi[aà]|appena|anche|ora|adesso|correttamente)\s+)?{_CAMBIATO}\b|(?:^|[.!:*✅✓\n])[*_✅✓\s]{{0,8}}{_CAMBIATO}\s+(?:l[ae']|il|lo|i|gli|le|un|una|«|[A-Z`*])|"
                             r"(?:^|[.!:*\n])[*_✅✓\s]{0,8}(?:fatto|a posto|completato|done)\b(?=\s{0,8}(?:[.!:*✅✓\n]|$))|\bi(?:['’]ve|\s+have)\s+(?:now\s+)?(?:deleted|removed|disabled|enabled|changed|updated|added|replaced|saved|moved|renamed|set|turned|"
                             r"created|booked|cancel+ed|sent)\b")
-_SOLO_SGUARDI = re.compile(r"pc_(?:elementi|schermo|finestre(?:_sposta)?|apri|file_leggi|foglio|ognuno|browser_(?:apri|leggi|foto|elementi|cerca)|guardami|aspetta|comando|installati)$|leggi_|mostra_|cerca|web_|ricorda")
+_SOLO_SGUARDI = re.compile(r"pc_(?:elementi|schermo|scorri|browser_scorri|leggi_schermo|guarda_schermo|finestre(?:_sposta)?|apri|file_leggi|foglio|ognuno|browser_(?:apri|leggi|foto|elementi|cerca)|guardami|aspetta|comando|installati)$|leggi_|mostra_|cerca|web_|ricorda")
 
 
 def solo_guardato(stato: dict) -> bool:
@@ -533,7 +533,7 @@ def _mai_nato(stato: dict, risposta: str) -> str:
 
 def _a_mente(stato: dict, risposta: str) -> str:
     """«In tutto 341,35 €», e la somma fa 396,35."""
-    return per_codice.a_mente(stato, estranei.intera(stato), risposta) or somme.a_mente(stato, estranei.chiesto(stato), risposta)
+    return per_codice.a_mente(stato, estranei.intera(stato), risposta) or quanto_in_tutto.non_torna(estranei.intera(stato), stato.get("prezzi_letti") or {}, risposta) or somme.a_mente(stato, estranei.chiesto(stato), risposta)
 
 
 # «Continua la lettura del verbale e segna le decisioni»: e' quello che resta da fare, scritto come se fosse la risposta (25/12/2026).

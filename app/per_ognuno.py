@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import elenco_visto, fine_lavoro, ha_risposto, passi_pc, pc_pagina
+from . import elenco_visto, estranei, fine_lavoro, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
 from .quale_riga import liscio
 
 NOME = "pc_ognuno"
@@ -200,7 +200,7 @@ async def _leggi_sito(stato: dict, a: dict, uno, dico) -> str:
     restano = [v["n"] for v in scelte if not any(n.startswith(v["n"]) for n, _u, _r in lette)][:20] if len(lette) + len(no) >= limite else []
     continua = len(lette) + len(no) >= limite and not restano and altre and bool(come) and pagina < PAGINE and any(_AVANTI.match(v["n"]) for v in dell_elenco(testo))
     return (f"LETTE {len(lette)} PAGINE, una per una" + (f" (l'elenco era su {pagina} pagine)" if pagina > 1 else "") + ". Di ognuna c'e' qui sotto quello che cambia dalle altre: usa questo, non riaprirle.\n"
-            + _insieme(lette, str(a.get("cerca") or "")) + (f"\n\nNON APERTE: {'; '.join(no[:8])}" if no else "") + (f"\n\nNell'elenco non c'e': {', '.join(f'«{m[:60]}»' for m in mancano[:6])}." if mancano else "")
+            + _insieme(lette, str(a.get("cerca") or "")) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {n: righe for n, _u, righe in lette}) + (f"\n\nNON APERTE: {'; '.join(no[:8])}" if no else "") + (f"\n\nNell'elenco non c'e': {', '.join(f'«{m[:60]}»' for m in mancano[:6])}." if mancano else "")
             + (f"\n\nMI SONO FERMATO A {limite}: restano {', '.join(f'«{n[:50]}»' for n in restano)}. Per quelle un'altra chiamata, con i nomi in «voci»." if restano else "")
             + (f"\n\nMI SONO FERMATO A {limite}, e l'elenco va avanti in un'altra pagina: se servono anche quelle, torna all'elenco, apri la pagina successiva e rifai {NOME}." if continua else ""))
 
@@ -245,6 +245,7 @@ async def _leggi_programma(stato: dict, a: dict, uno, dico) -> str:
     if not lette:
         return "Errore: non sono riuscito ad aprirne nessuna. " + "; ".join(no[:3]) + (" Se si aprono con un pulsante o da un menu, metti il suo nome in «apri»." if not apri else "")
     return (f"LETTE {len(lette)} VOCI SU {len(scelte)}, una per una. Di ognuna c'e' qui sotto quello che cambia dalle altre: usa questo, non riaprirle.\n" + _insieme(lette, str(a.get("cerca") or ""))
+            + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {n: righe for n, _u, righe in lette})
             + (f"\n\nNON APERTE: {'; '.join(no[:8])}" if no else "") + (f"\n\nNell'elenco non c'e': {', '.join(f'«{m[:60]}»' for m in mancano[:6])}." if mancano else "")
             + (f"\n\nMI SONO FERMATO A {MASSIMO} di {len(scelte)}: per le altre un'altra chiamata, coi nomi in «voci»." if len(scelte) > MASSIMO else ""))
 

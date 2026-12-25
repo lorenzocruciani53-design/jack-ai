@@ -23,7 +23,7 @@ def ver(ok, nome, extra=""):
     print("OK  " if ok else "FAIL", nome, "" if ok else f"-> {str(extra)[:1200]}")
 
 
-BASE = pathlib.Path(tempfile.mkdtemp())
+BASE = pathlib.Path(tempfile.mkdtemp()).resolve()   # su GitHub il percorso arriva scritto corto (RUNNER~1)
 CASA = BASE / "Marta"
 SC, DOC = CASA / "Desktop", CASA / "Documenti"
 for x in (SC, DOC, CASA / "Download"):

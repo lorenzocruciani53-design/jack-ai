@@ -27,7 +27,7 @@ _TRA = rf"(?:[{_V}])(?P<{{}}>[^{_V}\n]{{{{2,120}}}})(?:[»{_V}])"
 _DIVENTA = (r"(?:(?:deve|devono|dovrebbe|dovr[aà]|dev'essere|vorrei che)\s+(?:diventar?e?|chiamarsi|essere|diventasse)|diventa(?:no|sse|r[aà])?|diventi(?:no)?|diventer[àa]|(?:si\s+)?(?:deve\s+chiamare|chiami|chiama)|"
             r"becomes?|turns?\s+into|(?:should|must|has to)\s+(?:become|be(?:\s+(?:called|named|renamed(?:\s+to)?))?)|(?:soll|muss|wird)(?:\s+zu)?|(?:doit\s+)?(?:devenir|devient)|(?:debe|deber[ií]a|deve|tiene que)\s+(?:ser|quedar|ficar|virar|llamarse|chamar-se)|"
             r"→|->|=>|⇒|in|a|to|zu|en|em|par)")
-_ESEMPIO = re.compile(rf"(?i){_TRA.format('a')}\s*,?\s*{_DIVENTA}\s*:?\s*{_TRA.format('b')}(?:\s*(?:zu\s+)?(?:werden|heißen|heissen))?")
+_ESEMPIO = re.compile(rf"(?i){_TRA.format('a')}\s*+(?:,\s*+)?{_DIVENTA}\s*+(?::\s*+)?{_TRA.format('b')}(?:\s*+(?:zu\s++)?(?:werden|heißen|heissen))?")
 _COL_PUNTO = re.compile(rf"(?i)(?<![\w/\\])(?P<a>[^\s,;:«»\"“”]{{1,80}}\.[a-z]\w{{1,4}})\s+{_DIVENTA}\s+(?P<b>[^\n,;:«»\"“”]{{1,80}}?\.[a-z]\w{{1,4}})(?!\w)")
 _FINALE = re.compile(r"\.[A-Za-z]\w{1,4}$")
 _COME_L_ESEMPIO = re.compile(r"(?i)^\W*(?:come (?:nel)?l[' ]?esempio|esempio|as in the example|example)\W*$")

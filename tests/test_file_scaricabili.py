@@ -37,7 +37,7 @@ d = docx.Document(io.BytesIO(dati))
 testi = [p.text for p in d.paragraphs]
 chk("Word: creato e salvato", tipo.endswith("wordprocessingml.document") and "creato" in esito, esito)
 chk("Word: titolo, sezione ed elenco", "Riepilogo" in testi and "Spese di casa" in testi and "affitto" in testi, testi)
-chk("Word: tabella", d.tables and d.tables[0].cell(2, 1).text == "72.4", [[c.text for c in r.cells] for r in d.tables[0].rows])
+chk("Word: tabella, coi numeri scritti come in italiano", d.tables and d.tables[0].cell(2, 1).text == "72,40", [[c.text for c in r.cells] for r in d.tables[0].rows])
 
 stato, esito = chiama({"formato": "excel", "titolo": "Spese", "fogli": [{"nome": "Dicembre", "righe": TAB}]})
 tipo, dati = file_di(stato)

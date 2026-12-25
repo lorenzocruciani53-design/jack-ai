@@ -53,7 +53,7 @@ def resta_qui(chiesto) -> bool:
 
 
 _PRIMA_DI_LEI = re.compile(r"\b(?:nei|nelle|nella|nel|in|on|im|en|dans|nos|no|sul|dentro)\s+(?:(?:miei|mie|mia|mio|my|the|meinen?|mes|mis|meus|i|le)\s+){0,2}(?P<dove>" + "|".join(come for _n, come in lavoro_pc._CARTELLE)
-                           + r")\s*,?\s*(?:e\s+)?(?:(?:nella|dentro (?:alla|la|una)|in (?:una|the|a|der)|in|into|alla|sotto la|en la|dans le|im|na)\s+)?$", _I)
+                           + r")\s*+(?:,\s*+)?(?:e\s++)?(?:(?:nella|dentro (?:alla|la|una)|in (?:una|the|a|der)|in|into|alla|sotto la|en la|dans le|im|na)\s++)?$", _I)
 _DOPO_DI_LEI = re.compile(r"\s{0,3}[»\"”]?(?:\s{0,3},)?\s{0,3}(?:(?:che|la quale) (?:sta|si trova|è|e')\s{1,3})?(?:dei|nei|delle|nelle|della|nella|del|nel|sul|in|on|of|im|auf dem|de|dos|des|dans|en)\s{1,3}(?:(?:miei|mie|mia|mio|my|the|los|las|le|les|mes|mis)\s{1,3}){0,2}(?P<dove>"
                           + "|".join(come for _n, come in lavoro_pc._CARTELLE) + r")\b", _I)
 

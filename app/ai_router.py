@@ -84,6 +84,7 @@ from . import al_posto_suo  # il passo che manca, quando l'app sa gia' qual e'
 from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' documenti: le somme le fa l'app
 from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
+from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
 from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
@@ -5218,7 +5219,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
             dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
-            return uno + per_codice.nota(stato, estranei.intera(stato))
+            return uno + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]})
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5388,7 +5389,8 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
         dentro_i_documenti.segna(stato, pezzo)
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
-            + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + per_codice.nota(stato, chiesto)).rstrip("\n") + estranei.RICORDA
+            + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + per_codice.nota(stato, chiesto)
+             + quanto_in_tutto.aggiungi(stato, chiesto, {str(d.get("nome") or f"documento {i}"): pezzo.splitlines()[1:] for i, (d, pezzo) in enumerate(zip(tutti, pezzi), 1)})).rstrip("\n") + estranei.RICORDA
 
 
 async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insieme_agli_altri: int = 0) -> str:
@@ -6231,6 +6233,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
     per_ognuno.pagina(stato, nome, argomenti, esito)
+    if not argomenti.get("serie"):
+        esito += quanto_in_tutto.della_pagina(stato, nome, esito)
     if nome == "pc_apri":
         esito = await _letto_senza_aprirlo(stato, pc, esito)
         non_chiesto.manca(stato, str(argomenti.get("cosa") or ""), esito, estranei.chiesto(stato))

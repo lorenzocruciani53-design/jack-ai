@@ -44,8 +44,9 @@ _CHI_DOPO = re.compile(r"\b(?:aument|alza|rincar|abbass|ribass|ridu|scont|diminu
                        r"(?:(?:prezz|cost|import)[oi]\s+)?(?:(?:di|del|dello|della|dei|degli|delle|a|al|allo|alla|ai|agli|alle|su|sul|sullo|sulla|sui|sugli|sulle|per)\s+|(?:dell|all|sull)'\s*){0,2}(?:(?:prezz|cost|import)[oi]\s+(?:di|del|dello|della|dei|degli|delle)\s+)?(?:tutt[eio]\s+)?(?:(?:le|i|gli|il|la|lo)\s+|l')?(?P<chi>[^\W\d_][^.;:,!?\n]{2,60}?)"
                        r"(?=\s+(?:tranne|eccetto|esclus|a parte|salvo|ma non|nel|in|sul|adesso|ora)\b|\s*[.;:,!?\n(]|\s*$)", _I)
 _TUTTI = re.compile(r"\b(?:tutt[eio] (?:i|gli|le|il|la)|ogni prezzo|all (?:the |of the )?(?:prices|rows|items)|every (?:price|item|row)|alle preise|tous les|todos los|todas as|todos os)\b", _I)
-_CAMBIA_UNO = re.compile(r"\b(?:cambi|modific|corregg|aggiorn|metti|imposta)\w*\s+(?:il|la|lo|l'|i|le|gli)\s*(?P<che>[^.;:,!?\n]{2,30}?)\s+(?:di|del|dello|della|dell'|dei|degli|delle|a|al|alla|per)\s*(?P<chi>[^.;:,!?\n]{2,50}?)\s+"
-                         r"(?:da\s+[^.;:,!?\n]{1,30}?\s+a|in|a|con)\s+(?P<v>[^;!?\n]{1,60}?)\s*(?:[.;!?]?\s*$|[.;!?]\s)", _I)
+_P = r"[^\s.;:,!?]++"   # una parola: contate a parole e non a lettere, le strade da provare restano poche anche con un testo storto (test_testi_ostili.py)
+_CAMBIA_UNO = re.compile(rf"\b(?:cambi|modific|corregg|aggiorn|metti|imposta)\w*+\s++(?:(?:il|la|lo|i|le|gli)\s++|l'\s*+)(?P<che>{_P}(?: {_P}){{0,4}}?)\s++(?:(?:di|del|dello|della|dei|degli|delle|a|al|alla|per)\s++|dell'\s*+)(?P<chi>{_P}(?: {_P}){{0,7}}?)\s++"
+                         rf"(?:da\s++{_P}(?: {_P}){{0,4}}?\s++a|in|a|con)\s++(?P<v>[^;!?\s]++(?: [^;!?\s]++){{0,9}}?)(?:[.;!?]?\s*+$|[;!?]\s|(?<=\.)\s)", _I)
 _PER_OGNI = re.compile(r"\b(?:per|di|a|ad|accanto a|vicino a|for|to|of|next to) (?:ogni|ognun[oa]|ciascun\w*|tutt[ei]|each|every|all)\b", _I)
 _LA_COLONNA = re.compile(r"\b(?:colonn[ae]|columns?|spalte|columnas?|colunas?)\s+(?:delle?\s+|dei\s+|del\s+)?[«\"“']?(?P<che>[^\W\d_][^.;:,!?\n]{1,60})", _I)
 _GENERICO = re.compile(r"(?:tutt[eio]?|tutto quanto|prezz[oi]|cost[oi]|import[oi]|listino|foglio|file|\s|[ei]l|le|i|gli|di|del|in|mio|miei)+", _I)
@@ -79,13 +80,13 @@ def vuole(chiesto) -> bool:
     return bool(nominati(chiesto)) and any(r.search(t) for r in (_AGGIUNGE, _RIEMPIE, _TOGLIE, _ORDINA, _CAMBIA))
 
 
-_FILE = r"[^\s«»\"“”*?<>|]{0,60}\.xls[xm]\b"
+_FILE = r"(?<![^\s«»\"“”'’/\\(])[^\s«»\"“”*?<>|]{0,60}\.xls[xm]\b"   # il nome comincia dove comincia una parola
 _VERBI = (r"(?:aggiung|inseri|segna|annot|registr|riport|metti|scriv|compil|riemp|complet|aggiorn|cambi|modific|corregg|ordina|riordin|togli|elimin|cancell|rimuov|aument|alza|abbass|scont|rincar|calcol|trascriv|"
           r"add|insert|fill|updat|chang|delet|remov|sort)")
 _DENTRO = (  # il cambiamento va fatto li' dentro: «aggiungi a cassa.xlsx», «in soci.xlsx togli», «ordina elenco.xlsx», «compilami la colonna Arrivati», «riporta nell'elenco»
     re.compile(rf"\b(?:aggiung|inseri|segna|annot|registr|riport|metti|metter|scriv|compil|riemp|complet|aggiorn|cambi|modific|corregg|ordina|riordin|in ordine|togli|elimin|cancell|rimuov|aument|alza|abbass|scont|rincar|calcol|trascriv|"
                rf"add|insert|fill|updat|chang|delet|remov|sort|enter)\w*\b[^.;:!?\n]{{0,120}}?{_FILE}", _I),
-    re.compile(rf"\b(?:nel|nello|nella|nell'|sul|sullo|sulla|in|al|allo|alla|a|del|dal|on|to)\s*(?:mio |file |foglio |excel |the )*[«\"“']?[^.;:!?\n]{{0,60}}{_FILE}[»\"”']?[^.;!?\n]{{0,60}}[ ,:]\s*(?:\w+\s+){{0,6}}?"
+    re.compile(rf"\b(?:nel|nello|nella|nell'|sul|sullo|sulla|in|al|allo|alla|a|del|dal|on|to)\s*(?:mio |file |foglio |excel |the )*[«\"“']?[^.;:!?\n]{{0,60}}?{_FILE}[»\"”']?[^.;!?\n]{{0,100}}?(?<=[ ,:])"
                r"(?:aggiung|inseri|segna|annot|registr|riport|metti|scriv|compil|riemp|complet|aggiorn|cambi|modific|corregg|ordina|riordin|togli|elimin|cancell|rimuov|aument|alza|abbass|scont|calcol|add|insert|fill|updat|chang|delet|remov|sort)", _I),
     re.compile(rf"^\s*(?:(?:il|nel|the|in) )?(?:file |foglio )?{_FILE}[^;!?\n]{{0,60}}?[:,.\-–]\s+(?:\w+\s+){{0,6}}?{_VERBI}", _I),   # «listino.xlsx: togli i mignon»
     re.compile(r"\b(?:compil|riemp|complet|aggiorn|aggiung|inseri|cambi|modific|corregg|togli|elimin|cancell|ordina|fill|updat|add|sort)\w*\s+(?:\w+\s+){0,4}?(?:colonn[ae]|rig(?:a|he)\b|caselle?|celle?|column|rows?|cells?)\b", _I),

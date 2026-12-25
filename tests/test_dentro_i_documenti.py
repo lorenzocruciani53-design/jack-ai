@@ -35,7 +35,7 @@ for frase in ("Metti in ordine il desktop: le foto in Foto", "Fai uno zip della 
     ver(not D.serve(frase), f"bastano i nomi: «{frase[:70]}»")
 
 # ---------------------------------------------------------------- sul computer
-BASE = pathlib.Path(tempfile.mkdtemp())
+BASE = pathlib.Path(tempfile.mkdtemp()).resolve()   # su GitHub il percorso arriva scritto corto (RUNNER~1)
 CASA = BASE / "Marta"
 SC, DOC = CASA / "Desktop", CASA / "Documenti"
 for x in (SC / "Curriculum", DOC, CASA / "Download"):

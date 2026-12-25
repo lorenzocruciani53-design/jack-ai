@@ -49,7 +49,7 @@ ver(d["fermi"] == ["verbale 3.docx"] and d["piano"] == {"Verbali": ["verbale 4.d
 ver(O._posto("metti le fatture in una cartella Fatture nei Documenti", "Fatture") == "Documenti" and O._posto("le fatture in Fatture e le foto in Foto", "Fatture") == "", "la cartella nuova dove l'ha detto lui")
 
 # ---------------------------------------------------------------- sul computer
-BASE = pathlib.Path(tempfile.mkdtemp())
+BASE = pathlib.Path(tempfile.mkdtemp()).resolve()   # su GitHub il percorso arriva scritto corto (RUNNER~1)
 CASA = BASE / "Marta"
 SC, DOC = CASA / "Desktop", CASA / "Documenti"
 for x in (SC, DOC, CASA / "Download"):

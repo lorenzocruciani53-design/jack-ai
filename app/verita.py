@@ -819,9 +819,18 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
 _VUOLE_SCORRERE = re.compile(r"(?i)\b(?:scorr|scroll)\w*|\b(?:vai|va'|torna|portami|scendi|sali)\b[^.!?\n]{0,40}\b(?:in\s+(?:fondo|cima|basso|alto)|pi[uù]\s+(?:gi[uù]|su))\b")
 
 
+# «Porta davanti Word», «apri il gestionale», «mettile una accanto all'altra»: qui il lavoro e' proprio la finestra.
+_VUOLE_LA_FINESTRA = re.compile(r"(?i)finestr|davanti|primo piano|affianc|accanto|fianco|\bapr\w+|\bmostra\w*|fammi vedere|\b(?:passa|torna|vai|vammi|spostati) (?:a|al|alla|all|su|sul|sulla|in|nel|nella)\b|\bwindow|\bfront\b|foreground|side by side|\bopen\w*|\bshow\b|"
+                                r"\bswitch|\bgo to\b|\bbring\b|fenster|vordergrund|\böffne\w*|\bzeig\w*|\bwechs\w*|fenêtre|premier plan|\bouvr\w+|\bmontre\w*|ventana|primer plano|\babr\w+|\bmuestra\w*|janela|\bmostr\w+")
+
+
 def _cambiano(stato: dict) -> set[str]:
-    """Gli strumenti riusciti che cambiano qualcosa. Scorrere di solito e' solo guardare; se e' proprio quello che ha chiesto («vai in fondo alla pagina») e' fatto."""
+    """Gli strumenti riusciti che cambiano qualcosa. Scorrere di solito e' solo guardare; se e' proprio quello che ha chiesto («vai in fondo alla pagina») e' fatto. Lo stesso una finestra
+    portata davanti: per «registra il pagamento nel gestionale» e' il primo passo, e spesso lo fa l'app da sola (al_posto_suo.py), non il pagamento registrato (25/12/2026)."""
     riusciti = {nome for nome, ok in _strumenti_del_quaderno(stato) if ok}
+    if "pc_finestre_sposta" in riusciti and not _VUOLE_LA_FINESTRA.search(str(stato.get("richiesta_intera") or stato.get("chiesto") or "")) and not any(
+            str(d).startswith("pc_finestre(") and re.search(r"\b(?:affianca|metti)=(?!None\b|\[\]|[,)]|$)", str(d)) for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else []) if ok):
+        riusciti.discard("pc_finestre_sposta")
     scorso = {"pc_scorri_chiesto"} if riusciti & {"pc_scorri", "pc_browser_scorri"} and _VUOLE_SCORRERE.search(str(stato.get("chiesto") or "")) else set()
     return {nome for nome in riusciti if not _SOLO_GUARDA.match(nome)} | scorso
 

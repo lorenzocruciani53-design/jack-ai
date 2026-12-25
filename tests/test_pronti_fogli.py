@@ -72,7 +72,7 @@ for detta, voluta in (({"file": "x.xlsx", "che": "aggiungi_riga", "righe": '[{"D
     ver(v["azione"] == "foglio" and all(v.get(k) == x for k, x in voluta.items()), f"detta male, si capisce: {json.dumps(detta, ensure_ascii=False)[:90]}", v)
 
 # ---------------------------------------------------------------- sul computer
-BASE = pathlib.Path(tempfile.mkdtemp())
+BASE = pathlib.Path(tempfile.mkdtemp()).resolve()   # su GitHub il percorso arriva scritto corto (RUNNER~1)
 CASA = BASE / "Marta"
 SC, DOC = CASA / "Desktop", CASA / "Documenti"
 for x in (SC, DOC / "Gita", CASA / "Download"):

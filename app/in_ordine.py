@@ -25,7 +25,7 @@ _ART = r"(?:(?:una|un['’]?|la|l['’]|a|an|the|une?|le|eine[rnm]?|de[nrm]|die|
 _CARTELLA = r"(?:cartella|sottocartella|cartelletta|directory|folder|subfolder|ordner|unterordner|dossier|sous-dossier|carpeta|subcarpeta|pasta|subpasta)"
 _CHIAMATA = r"(?:chiamat[ao]|che si chiam[ai]|di nome|called|named|namens|appel[ée]e?|nomm[ée]e?|llamada|de nombre|chamada)"
 _NOME = r"(?-i:[A-ZÀ-Ý0-9][\w'’&.-]*[\w])(?:\s+(?:(?:di|del|della|dei|delle|e|of|the|de|du|des|do|da|and|und|y|et)\s+)?(?-i:[A-ZÀ-Ý0-9][\w'’&-]*)){0,4}"
-_DOVE = re.compile(rf"(?i)(?<![\w/\\]){_IN}\s+(?:{_ART}{{0,3}}(?:{_CARTELLA}\s+)?(?:{_CHIAMATA}\s+)?)(?:[«\"“„]\s*(?P<a>[^»\"”“\n]{{1,60}}?)\s*[»\"”“]|(?P<b>{_NOME}))")
+_DOVE = re.compile(rf"(?i)(?<![\w/\\]){_IN}\s+(?:{_ART}{{0,3}}(?:{_CARTELLA}\s+)?(?:{_CHIAMATA}\s+)?)(?:[«\"“„]\s*+(?P<a>[^\s»\"”“][^»\"”“\n]{{0,59}}?)\s*+[»\"”“]|(?P<b>{_NOME}))")
 _NON_CARTELLE = re.compile(r"(?i)^(?:desktop|scrivania|escritorio|bureau|schreibtisch|download|downloads|scaricati|documenti|documents|pdf|word|excel|powerpoint|jpe?g|png|zip|italia\w*|ingles\w*|english|gennaio|febbraio|marzo|aprile|maggio|"
                            r"giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|june|july|august|september|october|november|december|\d{1,4}|"
                            r"internet|whatsapp|google|chrome|ordine|posto)$")
@@ -48,7 +48,7 @@ _TIPI = (
 )
 _TENERE = re.compile(r"(?i)\b(?:non|senza|don['’]?t|do not|not|nicht|ne|no|n[ãa]o)\b[^.;\n]{0,60}?\b(?:spost\w*|tocc\w*|muov\w*|move|touch|verschieb\w*|anfass\w*|berühr\w*|d[ée]plac\w*|touch\w*|muev\w*|toc\w+|toques|mex\w+|mov\w+)|\blasci(?:a|ali|ale|ala|alo|arli|arle)\b|"
                      r"\btranne\b|\beccetto\b|\ba parte\b|\bescluso\b|\bexcept\b|\bleave\b|\baußer\b|\blass\w*\b|\bsauf\b|\blaisse\w*\b|\bexcepto\b|\bdeja\w*\b|\bexceto\b|\bdeixa\w*\b")
-_COMINCIA = re.compile(r"(?i)\b(?:cominci\w*|inizi\w*|start\w*|begin\w*|anfang\w*|beginn\w*|commenc\w*|empiez\w*|come[cç]\w*)\s+(?:con|per|da|with|mit|par|por|com)?\s*(?:le parole |la parola |the word )?[«\"“]?(?P<x>[\w.-]{1,40})")
+_COMINCIA = re.compile(r"(?i)\b(?:cominci\w*|inizi\w*|start\w*|begin\w*|anfang\w*|beginn\w*|commenc\w*|empiez\w*|come[cç]\w*)\s++(?:(?:con|per|da|with|mit|par|por|com)\b\s*+)?(?:le parole |la parola |the word )?[«\"“]?(?P<x>[\w.-]{1,40})")
 _CON_SCRITTO = re.compile(r"(?i)\b(?:con (?:scritto|dentro|nel nome)|che (?:hanno|contengono)|named|called|containing|with)\s+[«\"“](?P<x>[^»\"”\n]{1,40})")
 _CON_PAROLE = ("txt md rtf doc docx docm odt pdf csv xls xlsx xlsm ods ppt pptx odp htm html eml").split()
 QUANTI_LEGGERE = 24
