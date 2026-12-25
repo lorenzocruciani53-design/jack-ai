@@ -133,6 +133,46 @@ g = A.guarda("Quali documenti dobbiamo tenere d'occhio?", "capo_studi_medici_ord
 ver("DURC" in g.testo and "Rifiuti sanitari" in g.testo and not g.scrive, "i documenti segnati e quelli del mestiere", g.testo)
 ver("nessuna cifra" in M._costo("quanto costa assumere un barista") and "2.190-2.480" in M._costo("quanto mi costa con 1.500 euro lordi al mese"), "il costo solo da un lordo vero", M._costo("quanto mi costa con 1.500 euro lordi al mese"))
 
+# --- i concorrenti: anche se dice «cerca online», col mestiere e il comune e niente di suo
+for frase, si in (("Cerca online cosa offrono gli altri della zona e dimmi cosa potrei fare io", True), ("Cosa manca ai concorrenti della mia zona?", True), ("Cerca online il meteo di domani", False), ("Cerca online gli orari dei treni per Lodi", False)):
+    ver(A.sugli_altri(frase) == si, f"«{frase}»: {'concorrenti' if si else 'una ricerca qualsiasi'}")
+g = A.guarda("Cerca online cosa offrono gli altri della zona", "capo_officine_ord")
+ver(g.cerca and all("Lodi" in q and "Verdolini" not in q for q in g.cerca) and "Il comune non" not in g.testo, "le ricerche: mestiere e comune", (g.cerca, g.testo[:300]))
+
+# --- la foto non letta: «scrivilo» non inventa
+from app import ai_router as R, team_conti as K  # noqa: E402
+dopo = [{"role": "user", "content": "leggi"}, {"role": "assistant", "content": K.FOTO_PIU_TARDI}]
+ver(K.foto_mai_letta("Scrivilo nei Conti", dopo) and not K.foto_mai_letta("Scrivi ricavi 120.000", dopo) and not K.foto_mai_letta("Scrivilo nei Conti", dopo[:1]) and not K.foto_mai_letta("Va bene, grazie", dopo), "la foto non letta")
+
+# --- le frasi trovate dal banco del 25/12
+from app import team_accanto as AN, team_schede as TS  # noqa: E402
+off = "capo_officina_banco"
+users.registra(off, f"{off}@esempio.it", "UnaPasswordLunga5", confermata=True)
+team.crea(off, "Prova", "azienda", "officine", dict(AZIENDA)); team.cambia_moduli(off, ["rifiuti", "incassi", "documenti_azienda", "canoni"])
+ieri = (TS.oggi_in_italia() - AN.timedelta(days=1)).isoformat()
+TS.aggiungi(off, "incassi", "giorni", {"data": ieri, "contanti": 210, "carte": 430.5})
+g = AN.guarda("Quanto abbiamo incassato ieri?", off)
+ver(g.suo and not g.scrive and "ieri: 640,5" in g.testo and "oggi: nessuna chiusura" in g.testo, "l'incasso di ieri, gia' sommato", g)
+g = AN.guarda("Ritirati oggi 80 chili di olio esausto", off)
+ver(g.scrive and "rifiuti" in g.testo and "Scarico" in g.testo, "il ritiro dell'olio si scrive", g)
+ver(AN.guarda("Che contratti scadono nel prossimo mese?", off).suo and not AN.guarda("Che cos'è un contratto a tempo determinato?", off).suo, "i contratti che scadono sono i suoi")
+
+# --- «Scrivilo nei Conti» dopo un bilancio letto da una foto
+letto = [{"role": "user", "content": "Leggi questo bilancio"}, {"role": "assistant", "content": "Il bilancio torna. Ricavi 183.450, merci 71.320, personale 52.600, imposte 8.900, utile 17.560"}]
+for frase, si in (("Scrivilo nei Conti", True), ("salvalo", True), ("aggiungi il bilancio, è del 2025", True), ("Scrivi una mail al cliente", False), ("Segna 50 euro di carburante", False), ("grazie", False)):
+    ver(K.bilancio_di_prima(frase.lower(), letto) is si, f"il bilancio di prima: «{frase}»")
+letto_2025 = [letto[0], {"role": "assistant", "content": "Bilancio al 31/12/2025. " + letto[1]["content"]}]
+from app import team_accanto as AC  # noqa: E402
+capo_b = "capo_del_bilancio"
+for x in (capo_b, capo_b + "d"):
+    users.registra(x, f"{x}@esempio.it", "UnaPasswordLunga5", confermata=True)
+team.crea(capo_b, "Prova", "azienda", "bar", dict(AZIENDA))
+nota = AC.scrivi_il_bilancio(capo_b, "Scrivilo nei Conti", letto_2025)
+ver(nota and nota.scrive and "L'anno è il 2025" in nota.testo and "conti.bilanci" in nota.testo, "il bilancio va nella sua scheda", nota)
+ver(AC.scrivi_il_bilancio(capo_b + "d", "Scrivilo nei Conti", letto_2025) is None and AC.scrivi_il_bilancio("", "Scrivilo nei Conti", letto_2025) is None, "chi non e' il padrone non scrive il bilancio")
+ver(K.anno_del_bilancio("scrivilo", letto_2025) == "2025" and K.anno_del_bilancio("scrivilo, e' del 2024", letto) == "2024" and K.anno_del_bilancio("scrivilo", letto) == "", "l'anno del bilancio")
+ver(not K.bilancio_di_prima("scrivilo nei conti", dopo), "senza un bilancio letto non si scrive")
+
 # --- le AI cadono dopo una ricerca nelle schede: niente «ho gia' fatto una parte»
 from app import ricevute, verita  # noqa: E402
 verita_vera = verita._cambiano

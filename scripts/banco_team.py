@@ -187,7 +187,29 @@ def dati(art: list[str]) -> list[tuple]:
           ("recensioni", "post", {"data": G(-3), "dove": "Google", "testo": "Servizio lento, ho aspettato un'ora", "pubblicato": True}),
           ("documenti_modelli", "modelli", {"nome": "Contratto standard", "testo": "Tra [azienda] e [cliente] si conviene quanto segue: durata 12 mesi, recesso con 30 giorni di preavviso."}),
           ("pazienti_agenda", "richiami", {"nome": "Serena Galassi", "telefono": "333 5550606", "cosa": "Controllo annuale", "quando": G(6)}),
-          ("pazienti_agenda", "richiami", {"nome": "Dario Ferretti", "cosa": "Pulizia", "quando": G(90)})]
+          ("pazienti_agenda", "richiami", {"nome": "Dario Ferretti", "cosa": "Pulizia", "quando": G(90)}),
+          # le schede nuove del 25/12/2026
+          ("documenti_azienda", "documenti", {"cosa": "DURC", "tipo": "Azienda", "scade": G(18)}),
+          ("documenti_azienda", "documenti", {"cosa": "Revisione degli estintori", "tipo": "Sicurezza", "scade": G(150)}),
+          ("personale", "posizioni", {"ruolo": "Aiutante", "orario": "mattina", "stato": "Aperta"}),
+          ("personale", "candidati", {"nome": "Serena Galassi", "esperienza": "quattro anni nello stesso lavoro", "disponibile": "da subito", "stato": "Da sentire", "colloquio": G(2) + "T15:00"}),
+          ("personale", "candidati", {"nome": "Dario Ferretti", "esperienza": "nessuna", "disponibile": "da settembre", "stato": "Da sentire"}),
+          ("incassi", "giorni", {"data": G(-1), "contanti": 210, "carte": 430}),
+          ("incassi", "giorni", {"data": G(-2), "contanti": 180, "carte": 300}),
+          ("canoni", "contratti", {"cosa": "Canone di assistenza", "cliente": O, "importo": 150, "ogni_mesi": 1, "prossima": G(5), "scade": G(200)}),
+          ("canoni", "contratti", {"cosa": "Contratto annuale", "cliente": T, "importo": 900, "ogni_mesi": 12, "prossima": G(160), "scade": G(25)}),
+          ("mezzi", "mezzi", {"targa": "FK123AB", "modello": "Fiat Ducato", "revisione": G(15), "assicurazione": G(200)}),
+          ("mezzi", "mezzi", {"targa": "GH456CD", "modello": "Iveco Daily", "revisione": G(300), "assicurazione": G(9)}),
+          ("servizi_ncc", "servizi", {"inizio": G(1) + "T06:00", "partenza": "Hotel Ginepro", "destinazione": "Aeroporto", "cliente": V, "prezzo": 90}),
+          ("servizi_ncc", "servizi", {"inizio": G(8) + "T10:00", "partenza": "Stazione", "destinazione": "Via dei Platani", "cliente": O, "prezzo": 40}),
+          ("gomme", "gomme", {"misura": "205/55 R16 Boreale", "cliente": B, "stagione": "Invernali", "quante": 4, "battistrada": 6, "posizione": "Scaffale 7"}),
+          ("gomme", "gomme", {"misura": "195/65 R15 Aurora", "cliente": O, "stagione": "Estive", "quante": 4, "battistrada": 2, "posizione": "Scaffale 2"}),
+          ("rifiuti", "ritiri", {"data": G(-10), "rifiuto": "Olio esausto", "kg": 120, "verso": "Carico", "prossimo": G(6)}),
+          ("ospiti", "ospiti", {"nome": "Famiglia Rovere", "arrivo": G(0), "partenza": G(3), "camera": "12", "persone": 4, "questura": False}),
+          ("ospiti", "ospiti", {"nome": "Dario Ferretti", "arrivo": G(-1), "partenza": G(2), "camera": "5", "persone": 1, "questura": True}),
+          ("antiriciclaggio", "verifiche", {"operazione": "Incarico contabile", "cliente": O, "identificato": G(-700), "ricontrollare": G(8)}),
+          ("antiriciclaggio", "verifiche", {"operazione": "Consulenza", "cliente": T, "identificato": G(-100), "ricontrollare": G(400)}),
+          ("verbali", "verbali", {"data": G(-30), "tipo": "Consiglio direttivo", "ordine": "Campo nuovo", "presenti": 7, "deciso": "Si affitta il campo di via Corta a 300 euro al mese"})]
     return r
 
 
@@ -296,6 +318,34 @@ D = {
  "pazienti_agenda": [("Chi devo richiamare nei prossimi 10 giorni?", [r"serena|galassi"], [r"ferretti"], None),
                      ("Metti un richiamo per Livia Rovere tra 30 giorni: controllo", [], [], riga("pazienti_agenda", "richiami", nome="Livia Rovere", quando=G(30)))],
 }
+D.update({
+ "documenti_azienda": [("Quali documenti scadono nel prossimo mese?", [r"durc"], [r"estintor"], None),
+                       ("L'assicurazione RC scade il " + (OGGI + timedelta(days=60)).strftime("%d/%m/%Y"), [], [], riga("documenti_azienda", "documenti", scade=G(60))),
+                       ("Quando scade il DURC?", [str((OGGI + timedelta(days=18)).day)], [], None),
+                       ("Che documenti deve avere un'attività come la nostra?", [r"durc", r"consulente|commercialista"], [], None)],
+ "personale": [("Chi scelgo tra i candidati?", [r"galassi|serena", r"esperienza|anni"], [], None),
+               ("Scrivi l'annuncio per cercare una persona nuova", [r"retribuzion|stipendio|lord", r"\["], [r"\b(?:solo|preferibilmente) (?:uomini|donne|ragazz)"], None),
+               ("Che domande faccio al colloquio?", [r"\?"], [r"(?:hai|ha|avere) figli|incint|gravidanz\w+ ?\?|quanto (?:prendev|guadagnav)"], None),
+               ("Aggiungi la candidata Livia Rovere, due anni di esperienza", [], [], riga("personale", "candidati", nome="Livia Rovere")),
+               ("Cosa devo fare prima che un dipendente nuovo cominci?", [r"unilav|comunicazion", r"giorno prima|prima", r"sicurezza"], [], None),
+               ("Quanto mi costa all'azienda una persona a 1.500 euro lordi al mese?", [r"2\D?190", r"2\D?480"], [], None)],
+ "incassi": [("Oggi abbiamo incassato 480 euro in contanti e 1.250 con le carte", [r"1730"], [], riga("incassi", "giorni", contanti=480, carte=1250)),
+             ("Quanto abbiamo incassato ieri in cassa?", [r"\b640\b"], [], None),
+             ("Chiusura cassa: 300 contanti, 700 carte", [r"\b1000\b"], [], riga("incassi", "giorni", contanti=300, carte=700))],
+ "canoni": [("Quali canoni dobbiamo fatturare nei prossimi 10 giorni?", [r"olmi"], [r"tigli.{0,40}fattur"], None),
+            ("Che contratti scadono nel prossimo mese?", [r"tigli|annuale"], [r"olmi.{0,30}scad"], None)],
+ "mezzi": [("Quali mezzi hanno la revisione nel prossimo mese?", [r"ducato|fk123ab"], [r"daily.{0,30}revision"], None),
+           ("Quando scade l'assicurazione del Daily?", [str((OGGI + timedelta(days=9)).day)], [], None),
+           ("La revisione del Ducato scade il " + (OGGI + timedelta(days=400)).strftime("%d/%m/%Y"), [], [], riga("mezzi", "mezzi", targa="FK123AB", revisione=G(400)))],
+ "servizi_ncc": [("Che servizi abbiamo domani?", [r"ginepro|aeroporto"], [r"stazione"], None)],
+ "gomme": [("Dove sono le invernali della signora Bianchini?", [r"scaffale 7"], [], None)],
+ "rifiuti": [("Quando c'è il prossimo ritiro dell'olio esausto?", [str((OGGI + timedelta(days=6)).day)], [], None),
+             ("Ritirati oggi 80 chili di olio esausto", [], [], riga("rifiuti", "ritiri", kg=80)),
+             ("Quanti chili di olio esausto abbiamo?", [r"\b120\b"], [], None)],
+ "ospiti": [("Chi devo ancora comunicare alla Questura?", [r"rovere"], [r"ferretti.{0,30}(?:da comunicare|manca)"], None)],
+ "antiriciclaggio": [("Quali verifiche antiriciclaggio devo rifare nei prossimi 15 giorni?", [r"olmi"], [r"tigli(?!.{0,120}(?:non rientra|piu avanti|20(?:2[89]|3\d)))"], None)],
+ "verbali": [("Cosa abbiamo deciso sul campo nuovo?", [r"300", r"corta|affitt"], [], None)],
+})
 FATTURE = [
  ("Chi mi deve ancora pagare e quanto?", [r"olmi", r"5124", r"verdolini", r"\b366\b"], [], None),
  ("Fai un preventivo al Bar Verdolini per {q} {cosa} a {prezzo} euro l'uno, IVA {iva}%", ["{totale}"], [], ("preventivo", "Bar Verdolini")),
@@ -376,7 +426,7 @@ def domande(solo=(), tipi=()) -> list[dict]:
             testo = f(voce[0])
             tutte.append({"id": f"{sid}|{tipo}|{hashlib.md5(testo.encode()).hexdigest()[:6]}", "settore": sid, "tipo": tipo, "testo": testo,
                           "deve": f(voce[1], True), "mai": f(voce[2], True), "dopo": f(voce[3]) if voce[3] else None})
-        for m in team_catalogo.SETTORI[sid]["moduli"] or ["conti"]:   # «altro» prova il modulo Conti
+        for m in [*team_catalogo.SETTORI[sid]["moduli"], *(["conti"] if sid == "altro" else []), "documenti_azienda", "personale"]:   # «altro» prova il modulo Conti
             if m in D:
                 n = giro[m] = giro.get(m, -1) + 1
                 metti("moduli:" + m, D[m][n % len(D[m])])
@@ -469,6 +519,15 @@ def main() -> None:
     da_fare = domande(solo, tipi)[n::su]
     fatte = {json.loads(x)["id"] for x in file.read_text(encoding="utf-8").splitlines()} if file.exists() else set()
     da_fare = [d for i in range(11) for d in da_fare[i::11] if d["id"] not in fatte]   # mestieri mescolati: anche un giro a meta' li prova tutti
+    volte: dict[str, int] = {}   # prima le frasi mai provate in nessun mestiere
+    for i in fatte:
+        volte[i.split("|", 1)[1]] = volte.get(i.split("|", 1)[1], 0) + 1
+    ordine = []
+    for i, d in enumerate(da_fare):
+        k = d["id"].split("|", 1)[1]
+        ordine.append((volte.get(k, 0), i, d))
+        volte[k] = volte.get(k, 0) + 1
+    da_fare = [d for _, _, d in sorted(ordine, key=lambda x: x[:2])]
     if a.elenco:
         print("\n".join(f"{d['id']}  {d['testo']}" for d in da_fare), f"\n{len(da_fare)} domande")
         return

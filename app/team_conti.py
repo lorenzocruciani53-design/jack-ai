@@ -64,6 +64,35 @@ FOTO_PIU_TARDI = ("Questa foto adesso non riesco a guardarla. Sei in un Team, qu
                   "Riprova più tardi, oppure scrivimi qui i numeri: ci lavoro subito.")
 
 
+NIENTE_DA_SCRIVERE = "Non ho ancora scritto niente: la foto di prima non sono riuscito a leggerla. Rimandamela, oppure scrivimi qui i numeri e li metto subito."
+
+
+def foto_mai_letta(chiesto: str, history: list[dict]) -> bool:
+    """«Scrivilo nei Conti» dopo una foto non letta: non c'e' niente da scrivere, e un'AI rispondeva frasi senza senso (25/12/2026)."""
+    ultima = next((m.get("content") for m in reversed(history or []) if m.get("role") == "assistant"), "")
+    return (isinstance(ultima, str) and ultima.strip() == FOTO_PIU_TARDI and len(chiesto) <= 80 and not re.search(r"\d", chiesto)
+            and bool(re.search(r"(?i)\b(?:scriv|segn|mett|registr|salv|inser|aggiung)\w*", chiesto)))
+
+
+def bilancio_di_prima(piatta: str, history: list[dict]) -> bool:
+    """«Scrivilo nei Conti», dopo che Jack ha appena letto un bilancio (di solito da una foto): «lo» e' quel bilancio."""
+    ultima = next((m.get("content") for m in reversed(history or []) if m.get("role") == "assistant"), "")
+    if not isinstance(ultima, str) or len(piatta) > 120 or re.search(r"\b(?:e-?mail|lettera|messaggio|post)\b", piatta) or re.search(r"\d", re.sub(r"\b(?:19|20)\d\d\b", "", piatta)):
+        return False
+    ordine = _SCRIVI.search(piatta) and (re.search(r"\b(?:segna|scrivi|aggiungi|metti|registra|inserisci|salva)(?:l[oaie]|mel[oaie])\b|\bconti\b|\bbilancio\b", piatta))
+    return bool(ordine and re.search(r"(?i)\bbilancio\b", ultima) and re.search(r"(?i)\bricavi\b|\bfatturato\b", ultima) and len(re.findall(r"\d{1,3}(?:[.\s]\d{3})+|\d{4,}", ultima)) >= 4)
+
+
+def anno_del_bilancio(piatta: str, history: list[dict]) -> str:
+    """L'anno detto adesso, o l'unico scritto nella risposta di prima. '' se non si sa: allora si chiede."""
+    ultima = next((m.get("content") for m in reversed(history or []) if m.get("role") == "assistant"), "")
+    for testo in (piatta, ultima if isinstance(ultima, str) else ""):
+        anni = set(re.findall(r"(?<![\d.,])(?:19|20)\d\d(?![\d.,]\d|\d)", testo))
+        if anni:
+            return anni.pop() if len(anni) == 1 else ""
+    return ""
+
+
 def nel_team(username: str) -> bool:
     return bool(username) and bool(team.attivo(team.di(username)))
 

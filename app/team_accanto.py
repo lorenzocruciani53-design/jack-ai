@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from . import posta_pronta, team, team_catalogo, team_consigli, team_conti, team_fatture, team_mestieri, team_schede, team_stampe
 
@@ -108,7 +108,7 @@ _SAPERE = re.compile(r"che differenza|differenza (?:c'e|tra|fra)|\bcos'e\b|\bche
 _DI_TUTTI = re.compile(r"\bcosta(?:no)?\b|\bprezz\w+|\bcosto\b|\bauto\b|\bmacchin\w+|\bkm\b|chilometr\w+|\bcas[ae]\b|\bore\b|\bposti\b|\bcors[oi]\b|\bpezz\w+|\bincontr\w+|\bpiatt[oi]\b|\bdolci\b|\bindirizzo\b|telefon\w+|\bsocial\b|\bpost\b|"
                        r"\blavora(?:no)?\b|temperatur\w+|\bgradi\b|\bpront[oaie]\b|\bcamer[ae]\b|\btavol\w+|\bspes[aeo]\b|\bcassa\b|\bsoldi\b|\blavor[oi]\b|\bguadagn\w+|\bmargin\w+|\bricett\w+|\bvisit[ae]\b|\bvint[ae]\b|\bpers[ae]\b|\bgir[oi]\b|"
                        r"\bpermess\w+|\bcaldai\w+|\bappartament\w+|\baffitt\w+|\bprodu\w+|\bpremi[o]?\b|\bcampo\b|\bmodell[oi]\b|\bcontratt\w+|\bres[oi]\b|\be-?mail\b|\bchiamar\w+|\bpaga(?:re)?\b|\bordin[ei]\b(?=.{0,20}\balfabetic)")
-_NOSTRO = re.compile(r"\bchi lavora\b|\bche (?:\w+ ){1,2}ho\b|\bsu qual[ei]\b|\babbiamo\b|\bnostr|\bdobbiamo\b|\b(?:in|nel) (?:officina|negozio|laboratorio|magazzino|ditta|azienda)\b|\bpagato\b|\bdomani\b.*\?|\boggi\b.*\?|\bsoldi\b")
+_NOSTRO = re.compile(r"\b(?:che|quali|i) (?:contratt|canon)[ei] (?:\w+ ){0,3}(?:scad|rinnov|disd|fattur)\w*|\bchi lavora\b|\bche (?:\w+ ){1,2}ho\b|\bsu qual[ei]\b|\babbiamo\b|\bnostr|\bdobbiamo\b|\b(?:in|nel) (?:officina|negozio|laboratorio|magazzino|ditta|azienda)\b|\bpagato\b|\bdomani\b.*\?|\boggi\b.*\?|\bsoldi\b")
 _COMUNI = frozenset((
     "condominio studio officina ristorante pizzeria trattoria albergo hotel negozio farmacia scuola comune impresa ditta societa azienda impianti servizi casa della delle degli dello dalla dalle nella nelle sulla sulle srls "
     "coop piazza viale largo corso strada cantiere progetto pratica contratto standard impianto controllo articolo cliente clienti fornitore forniture ordine lavoro lavori primo prima prossimo prossima nuovo nuova quanto quanti quanta quante quale quali "
@@ -425,7 +425,7 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     assume = _assumere(t, username, piatta, usabili, oggi) if not (scrive and team_mestieri.ordine_di_scrivere(piatta)) else ""
     if assume:
         return Guardato(True, f"\n\n{INIZIO}. Oggi è {_GIORNI[oggi.weekday()]} {oggi.isoformat()}.\n{assume}\n{_ASSUME}]", False, nomi_detti)
-    if subito := _da_segnare(t, username, domanda, piatta, usabili) or _carte(t, username, piatta, usabili, oggi):
+    if subito := _da_segnare(t, username, domanda, piatta, usabili) or _incassato(username, piatta, usabili, oggi) or _carte(t, username, piatta, usabili, oggi):
         return Guardato(True, f"\n\n{INIZIO}. Oggi è {_GIORNI[oggi.weekday()]} {oggi.isoformat()}.\n{subito[0]}]", subito[1], nomi_detti)
     # «Quanto costa un volo per Parigi?»: una parola di tutti i giorni non basta, ci vuole una riga che c'entra o «i nostri»
     chiari = _DI_TUTTI.sub(" ", piatta)
@@ -537,15 +537,41 @@ def _da_segnare(t: dict, username: str, domanda: str, piatta: str, usabili: list
     if "incassi" in usabili and _CASSA.search(piatta) and re.search(r"\d", piatta) and not re.search(r"\bfattur|\bpreventiv|\bda pagare\b", piatta):
         return ("È la chiusura di cassa di un giorno: scrivila SUBITO, una volta sola, con team_schede azione aggiungi, modulo incassi, scheda giorni, valori: data (oggi se non dice altro), contanti, carte, altro (buoni, app, consegne), scontrini. "
                 "Se dice una cifra sola senza dire come, mettila in contanti e dillo. Non scrivere niente in conti.movimenti: entra nei Conti da sola. Poi conferma in una riga col totale del giorno.", True)
+    if "rifiuti" in usabili and re.search(r"\d", piatta) and re.search(r"\b(?:ritirat[oiae]|portat[oiae] via|smaltit[oiae])\b.*\b(?:oli[oi]|filtr[oi]|batteri[ae]|rifiut[oi]|gomme|pneumatic[oi]|esaust[oiae]|chil[oi]|kg)\b", piatta):
+        return ("Sono rifiuti portati via: scrivilo SUBITO con team_schede azione aggiungi, modulo rifiuti, scheda ritiri, valori: data (oggi se non dice altro), rifiuto, kg, verso = Scarico; ritirato_da e formulario solo se li dice. "
+                "Conferma in una riga e ricorda che il registro ufficiale resta quello del RENTRI.", True)
     if _SCADE_IL.search(piatta) and _QUANDO.search(piatta):
         if "mezzi" in usabili and _UN_MEZZO.search(piatta) and re.search(r"\b(?:revision|assicurazion|bollo|tagliand|tachigraf)", piatta):
             righe = "; ".join(f"{r['valori'].get('targa')} {r['valori'].get('modello') or ''}".strip() + f" (id {r['id']})" for r in leggi(username, "mezzi", "mezzi")["righe"][:30])
             return (f"È la scadenza di un mezzo dell'azienda: scrivila SUBITO nella scheda mezzi.mezzi con team_schede (campi: targa, modello, revisione, assicurazione, bollo, tagliando, tachigrafo). Mezzi che ci sono: {righe or 'nessuno'}. "
                     "Se c'è usa modifica col suo id; se non c'è usa aggiungi, e se non sai la targa chiedila. Il Team avvisa da solo prima della scadenza: niente promemoria.", True)
         if "documenti_azienda" in usabili and _CARTA.search(piatta):
-            return ("È un documento che scade: scrivilo SUBITO con team_schede azione aggiungi, modulo documenti_azienda, scheda documenti, valori: cosa, scade (AAAA-MM-GG), di_chi se è di una persona o di un mezzo. "
+            return ("È un documento che scade: scrivilo SUBITO con team_schede azione aggiungi, modulo documenti_azienda, scheda documenti, valori: cosa, scade (AAAA-MM-GG), di_chi solo se l'ha detto: non chiederlo, senza è dell'azienda. "
                     "Il Team avvisa da solo un mese prima: non creare promemoria, e dillo in una riga.", True)
     return None
+
+
+def _incassato(username: str, piatta: str, usabili: list[str], oggi: date) -> tuple[str, bool] | None:
+    """«Quanto abbiamo incassato ieri?»: il totale lo fa il programma, dalle chiusure di cassa. Il mese intero resta al consigliere."""
+    if "incassi" not in usabili or not re.search(r"\bquanto\b.{0,40}\b(?:incassat\w*|incasso|cassa)\b", piatta) or not re.search(r"\bcassa\b|\boggi\b|\bieri\b|\bsettimana\b", piatta):
+        return None
+    giorni: dict[str, list[float]] = {}
+    for r in leggi(username, "incassi", "giorni")["righe"]:
+        v = r["valori"]
+        g = giorni.setdefault(str(v.get("data") or "")[:10], [0, 0, 0])
+        for i, k in enumerate(("contanti", "carte", "altro")):
+            g[i] += v.get(k) or 0
+    def somma(dal: date, al: date) -> str:
+        dentro = [g for d, g in giorni.items() if dal.isoformat() <= d <= al.isoformat()]
+        if not dentro:
+            return "nessuna chiusura scritta (non è zero: manca)"
+        c, k, a = (round(sum(g[i] for g in dentro), 2) for i in range(3))
+        return f"{team_consigli._n(c + k + a)} € in tutto: contanti {team_consigli._n(c)} €, carte {team_consigli._n(k)} €" + (f", buoni, app e consegne {team_consigli._n(a)} €" if a else "") + (f" ({len(dentro)} giorni scritti)" if al != dal else "")
+    lunedi = oggi - timedelta(days=oggi.weekday())
+    return ("CHIUSURE DI CASSA, conti già fatti:\n" + "\n".join(f"- {nome}: {somma(dal, al)}" for nome, dal, al in (
+        ("oggi", oggi, oggi), ("ieri", oggi - timedelta(days=1), oggi - timedelta(days=1)), ("questa settimana, da lunedì", lunedi, oggi),
+        ("settimana scorsa", lunedi - timedelta(days=7), lunedi - timedelta(days=1)), ("questo mese", oggi.replace(day=1), oggi)))
+        + "\nDi' solo il periodo chiesto, col totale e come è diviso. Se quel giorno manca, dillo e offri di scriverlo.", False)
 
 
 def _carte(t: dict, username: str, piatta: str, usabili: list[str], oggi: date) -> tuple[str, bool] | None:
@@ -558,6 +584,25 @@ def _carte(t: dict, username: str, piatta: str, usabili: list[str], oggi: date) 
     return (f"DOCUMENTI E SCADENZE già segnati: {segnati or 'nessuno ancora'}.\nQuelli che un'attività come questa di solito deve tenere d'occhio: {team_mestieri.carte(t['settore'])}.\n"
             "Rispondi con quelli segnati (prima chi scade) e poi con l'elenco di quelli che di solito servono e non sono ancora segnati, uno per riga, senza aggiungerne altri. "
             "Chiudi dicendo che l'elenco preciso lo conferma il consulente, e che basta dirti le date perché tu le segni e il Team avvisi un mese prima.", False)
+
+
+def scrivi_il_bilancio(username: str, chiesto: str, history: list[dict]) -> Guardato | None:
+    """Il bilancio letto un attimo prima, da scrivere nella sua scheda. None se non e' quello che chiede."""
+    if not (username and team_conti.bilancio_di_prima(piatto(chiesto), history)):
+        return None
+    t = team.di(username)
+    if not t or not team_consigli.puo(t, username):
+        return None
+    oggi = team_schede.oggi_in_italia()
+    return Guardato(True, f"\n\n{INIZIO}. Oggi è {_GIORNI[oggi.weekday()]} {oggi.isoformat()}.\n«Lo» è il bilancio letto poco fa in questa chat: i numeri sono quelli del tuo messaggio di prima, uguali, comprese "
+                          "imposte (campo tasse), merci (acquisti), affitti e utile. "
+                          + (f"L'anno è il {anno}: scrivilo adesso, senza richiederlo.\n" if (anno := team_conti.anno_del_bilancio(piatto(chiesto), history)) else "L'anno non si sa: non scrivere, chiedi solo di che anno è.\n") +
+                          f"{team_conti.da_scrivere(t, 'bilanci', oggi)}\n{_SCRIVE}]", True, set())
+
+
+def sugli_altri(domanda: str) -> bool:
+    """«Cerca online cosa offrono gli altri della zona»: anche se chiede di cercare, il mestiere e il comune li sa il Team (25/12/2026)."""
+    return "concorrenti" in team_consigli.che_chiede(piatto(domanda))
 
 
 def _assumere(t: dict, username: str, piatta: str, usabili: list[str], oggi: date) -> str:
@@ -577,7 +622,7 @@ def _assumere(t: dict, username: str, piatta: str, usabili: list[str], oggi: dat
 
 
 _ASSUME = ("Rispondi solo a quello che ha chiesto. Se vuole un annuncio, una mail o una lettera scrivi il testo intero, pronto da usare, chiaro e formale: l'azienda, il ruolo, che cosa farà, che cosa deve avere, orario, contratto e retribuzione, come candidarsi. L'annuncio ha un titolo e una riga per ogni voce, non un blocco unico. "
-           "I dati che non sai restano tra [parentesi quadre], senza inventarli, e li elenchi in fondo in una riga. Se chiede le domande per il colloquio danne 8-10, pratiche, adatte a quel mestiere. Le regole usale, non ricopiarle: dinne una solo se serve.")
+           "I dati che non sai restano tra [parentesi quadre], senza inventarli, e li elenchi in fondo in una riga. Se chiede le domande per il colloquio danne 8-10, pratiche, adatte a quel mestiere, e nient'altro. Le regole usale in silenzio: non ricopiarle e non elencare quello che non si può chiedere, a meno che lo chieda lui.")
 _LEGGE = ("Rispondi con questi dati: i conti e i giorni sono già fatti, non rifarli. Se quello che chiede qui non c'è, dillo chiaro in una frase: non cercarlo sul web, non inventare nomi, "
           "numeri o date. Di' solo quello che ha chiesto: le schede qui sopra che non c'entrano lasciale fuori. Non chiedere quale cliente o quale scheda: è qui sopra.")
 _CONTI_DELL_AZIENDA = re.compile(r"\b(?:fatturat\w*|incassat\w*|guadagn\w+|entrate|uscite|bilancio|utile)\b.{0,40}\b(?:abbiamo|azienda|ditta|negozio|capo|attivita|societa|titolare)\b|\b(?:abbiamo|azienda|ditta|negozio|attivita|societa|titolare)\b.{0,40}\b(?:fatturat\w*|incassat\w*|guadagn\w+|entrate|uscite|bilancio|utile)\b")

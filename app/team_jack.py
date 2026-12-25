@@ -257,9 +257,10 @@ def _quale_riga(username: str, modulo: str, scheda: str, a: dict) -> str:
                                          for x in team_accanto.somiglianti(modulo, scheda, r["righe"], r["etichette"], team_accanto.radici(detto))]
     if len(trovate) == 1:
         return trovate[0]["id"]
-    if not trovate:
-        raise _PerJack(f"Non ho cambiato niente: in {modulo}.{scheda} non trovo «{detto}». Cerca prima la riga (azione cerca) e usa il suo id.")
     oggi, righe = team_schede.oggi_in_italia(), {x["id"]: x for x in r["righe"]}
+    if not trovate:   # un'AI che sbaglia a copiare l'id: le righe vere davanti, se no si arrendeva (25/12/2026)
+        ecco = "\nLe righe che ci sono, usa l'id di quella giusta:\n" + "\n".join(team_accanto.riga(modulo, scheda, x, r["etichette"], oggi) for x in r["righe"]) if 0 < len(r["righe"]) <= 12 else " Cerca prima la riga (azione cerca) e usa il suo id."
+        raise _PerJack(f"Non ho cambiato niente: in {modulo}.{scheda} non trovo «{detto}».{ecco}")
     raise _PerJack("Non ho cambiato niente: le righe possibili sono più di una. Usa l'id di quella giusta:\n"
                      + "\n".join(team_accanto.riga(modulo, scheda, righe[x["id"]], r["etichette"], oggi) for x in trovate[:8]))
 

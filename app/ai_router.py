@@ -1413,6 +1413,11 @@ _VISIONE_PROVATI = (
 )
 
 
+# Le foto di chi e' in un Team vanno solo a chi non conserva i dati, e li' con Cloudflare finito Jack diceva «riprova piu' tardi». Anche Qwen su Groq vede le immagini
+# (un bilancio storto trascritto senza un errore in 1,2 secondi, 25/12/2026): per ultimo, perche' ha poche risposte al giorno.
+_OCCHI_DI_RISERVA = "qwen3.8-27b"
+
+
 def _modelli_visione_ordinati(modelli: list[str]) -> list[str]:
     def rango(m: str) -> int:
         return next((i for i, p in enumerate(_VISIONE_PROVATI) if m.lower().endswith(p) or f"/{p}" in m.lower() or p in m.lower()), len(_VISIONE_PROVATI))
@@ -2165,6 +2170,8 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
                     *messages[1:]]
     categoria = _categoria_per_modello(model)
     leggera = richiesta_per_riserve(messages, tools) if any(p.id in _RISERVE_LEGGERE for p in altri) else None
+    if categoria == provider_ai.CAPACITA_VISIONE:
+        altri = sorted(altri, key=lambda p: p.id == "groq")   # vedi _OCCHI_DI_RISERVA
     for provider in altri:
         if provider.id == "nvidia_nim" and veloce and not solo:
             # A voce, finite le quote degli altri, rispondeva la piu' piccola, che ne sbaglia piu' di meta': prima la sorella grande, pronta quasi quanto lei.
@@ -2189,6 +2196,8 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
             candidati = _modelli_visione_ordinati(
                 [m for m in modelli if provider_ai.CAPACITA_VISIONE in provider_ai.capacita_modello(m)]
             )[:2]
+            if not candidati and provider.id == "groq" and _dati_riservati(messages):
+                candidati = [m for m in modelli if _nome_base(m) == _OCCHI_DI_RISERVA]
         else:
             tipo = _TIPO_RICHIESTA.get()
             candidati = (_modelli_per(provider.id, modelli, categoria, tipo=tipo) if tipo in RISERVE_PER_TIPO else
@@ -3013,9 +3022,9 @@ async def chat_completion(
     # Le righe del Team che c'entrano, coi conti gia' fatti, arrivano accanto alla domanda (team_accanto.py, 25/12/2026).
     nel_team = team_accanto.Guardato()
     if (username and isinstance(user_message, str) and isinstance(chiesto, str) and domanda is None and not (image_data_url or video_frames or riservata or contestato)
-            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or da_cercare.lo_chiede_lui(chiesto))):
+            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or da_cercare.lo_chiede_lui(chiesto) and not team_accanto.sugli_altri(chiesto))):
         sua_prima = next((m["content"] for m in reversed(history) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
-        nel_team = await asyncio.to_thread(team_accanto.guarda, chiesto, username, None, sua_prima)
+        nel_team = await asyncio.to_thread(team_accanto.scrivi_il_bilancio, username, chiesto, history) or await asyncio.to_thread(team_accanto.guarda, chiesto, username, None, sua_prima)
         azienda = ((azienda[0] or nel_team.suo) and not nel_team.cerca, azienda[1] | nel_team.nomi)
         if nel_team.testo:   # dati del Team: solo a chi non addestra coi testi, come promette la privacy. Vale gia' dalla prima chiamata, non solo dopo uno strumento
             _RISERVATO.set(True)
@@ -3025,7 +3034,7 @@ async def chat_completion(
              or bool((image_data_url or video_frames) and username) and await asyncio.to_thread(team_conti.nel_team, username))
     if carte:
         _RISERVATO.set(True)
-    puo_cercare = puo_cercare and not any(azienda)
+    puo_cercare = puo_cercare and not any(azienda) and not nel_team.cerca   # i concorrenti hanno gia' le loro ricerche, col mestiere e il comune: una terza generica le copriva
     cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
     # «Domenica grigliata a Pisa, si puo'?»: le previsioni si chiedono da qui. Al servizio va solo il nome del posto (cielo.py, 24/12/2026).
     guarda = cielo.cosa_guardare(chiesto, adesso_da_lui) if puo_cercare and isinstance(user_message, str) else None
@@ -3497,6 +3506,10 @@ async def chat_completion(
         return {"reply": foglio, "passi": [], "fonti": [], "azioni": [], "riservato": True}
     # «Manda una mail a…» senza la posta collegata: la trova pronta, col tasto che la apre nella sua (posta_pronta.py).
     senza_posta = normale and in_chat and not (nel_team.suo and nel_team.scrive) and not any(t["function"]["name"] == "posta_scrivi" for t in tools) and posta_pronta.chiede(chiesto)
+    if in_chat and isinstance(chiesto, str) and domanda is None and team_conti.foto_mai_letta(chiesto, history):
+        if sta_male:
+            sta_male.cancel()
+        return {"reply": team_conti.NIENTE_DA_SCRIVERE, "passi": [], "fonti": [], "azioni": [], "riservato": True}
     if senza_posta and (pronta := posta_pronta.dettata(chiesto)):
         if sta_male:
             sta_male.cancel()

@@ -206,7 +206,7 @@ def nota_assumere(settore: str, azienda: str, posizioni: list[str], candidati: l
                  "di ogni sesso, senza età, nazionalità o aspetto. Al colloquio non si chiede: quanto prendeva prima, figli, gravidanza o matrimonio, salute, religione, politica, sindacato. Si chiede solo quello che serve al lavoro. "
                  "I curriculum si tengono solo per il tempo della selezione")
     righe.append("- PRIMA CHE COMINCI: scegliere contratto collettivo e livello; avere dalla persona codice fiscale, documento e IBAN; comunicazione UNILAV entro il giorno prima; lettera di assunzione con le informazioni sul rapporto di lavoro; formazione sulla sicurezza; visita medica se il lavoro la richiede. "
-                 "Le pratiche le fa il consulente del lavoro: dillo in una frase")
+                 "Le pratiche le fa il consulente del lavoro")
     if re.search(r"\bchi\b|\bquale\b|\bconfront|\bmigliore\b", piatta) and candidati:
         righe.append("- confronta i candidati solo su esperienza, requisiti e disponibilità; la scelta è di chi assume")
     return "\n".join(righe)

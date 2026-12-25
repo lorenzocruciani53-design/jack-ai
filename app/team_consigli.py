@@ -382,11 +382,11 @@ def pagamenti(voci: list[dict], oggi: date) -> str:
 # ------------------------------------------------------------------------------------------ tutto insieme
 _COME_IDEE = ("Dai 3-5 idee concrete per QUESTA attività, in ordine di quanto rendono e di quanto costa provarle. Prima quelle che nascono dai suoi numeri qui sopra, poi quelle nate dal web: cosa ai concorrenti manca, o fanno male (le lamentele nelle "
               "recensioni), e che lui potrebbe offrire. Per ognuna: cosa fare, perché (il numero o la fonte), il primo passo da fare questa settimana. Una stima di guadagno solo se il conto parte dai suoi numeri, e dillo. Niente consigli buoni per tutti come "
-              "«sii presente sui social». Se nelle pagine lette non c'è niente della sua zona dillo. Chiudi offrendoti di preparare la prima (per esempio la mail da mandare).")
+              "«sii presente sui social». Una lamentela dei clienti degli altri si dice solo se è scritta nelle pagine lette, con la fonte: mai a intuito. Se nelle pagine lette non c'è niente della sua zona dillo. Chiudi offrendoti di preparare la prima (per esempio la mail da mandare).")
 
 
-_COME_CONCORRENTI = ("Ha chiesto dei CONCORRENTI: rispondi di loro, non delle sue fatture. Dalle pagine trovate sul web: chi c'è, che cosa manca o che cosa fanno male (le lamentele dei clienti), con la fonte. Poi 3 idee concrete che lui può offrire e gli altri no, "
-                     "ognuna col primo passo da fare questa settimana. Quello che è vero per il settore in generale e non per la sua zona dillo così; se della zona non si è trovato niente dillo in una frase. Niente nomi o lamentele inventati.")
+_COME_CONCORRENTI = ("Ha chiesto dei CONCORRENTI: rispondi di loro, non delle sue fatture. Dalle pagine trovate sul web: chi c'è (i nomi, i servizi, gli orari, i prezzi e i voti che si leggono, anche solo nelle anteprime), che cosa manca o che cosa fanno male (le lamentele dei clienti), con la fonte. Poi 3 idee concrete che lui può offrire e gli altri no, "
+                     "ognuna col primo passo da fare questa settimana. Quello che è vero per il settore in generale e non per la sua zona dillo così; se della zona non si è trovato niente dillo in una frase. Se nelle pagine le lamentele non si leggono dillo e chiedi di incollare qui le recensioni di due o tre concorrenti: poi le confronti tu. Niente nomi o lamentele inventati.")
 
 
 def ricerche(t: dict, che: set[str], piatta: str = "") -> list[str]:
@@ -395,9 +395,9 @@ def ricerche(t: dict, che: set[str], piatta: str = "") -> list[str]:
     comune = " ".join(re.findall(r"[^\W\d_]+", str(t.get("azienda", {}).get("comune") or "")))[:40]
     uscita = []
     if "concorrenti" in che or "idee" in che:
-        uscita.append(f"{mestiere} {comune} recensioni negative clienti lamentele".replace("  ", " "))
+        uscita.append(f"{mestiere} {comune} recensioni".replace("  ", " "))
     if "concorrenti" in che:
-        uscita.append(f"migliori {mestiere} {comune} servizi offerti prezzi".replace("  ", " "))
+        uscita.append(f"{mestiere} {comune} servizi orari prezzi".replace("  ", " "))
     elif "idee" in che:
         uscita.append(f"{mestiere} idee nuovi servizi per aumentare clienti e fatturato")
     return uscita
@@ -432,7 +432,8 @@ def consiglia(t: dict | None, username: str, piatta: str, oggi: date) -> Consigl
     if che & {"idee", "concorrenti"}:
         a = t.get("azienda", {})
         chi = f"L'ATTIVITÀ: {team_catalogo.SETTORI.get(t['settore'], {}).get('nome', '')}" + (f", {a['comune']}" if a.get("comune") else "") + f", {len(t['membri'])} persone. {t.get('descrizione') or ''}"
-        pezzi = [chi.strip(), *pezzi, _COME_CONCORRENTI if altri else _COME_IDEE]
+        chi = chi.strip() + ("" if a.get("comune") else "\nIl comune non è scritto nel Team: chiedilo, così cerchi nella sua zona (si salva in Impostazioni › Dati dell'azienda).")
+        pezzi = [chi, *pezzi, _COME_CONCORRENTI if altri else _COME_IDEE]
     if {"andamento", "idee"} <= che and n["margine"] is not None:   # «come va e dove posso guadagnare?»: partiva con le idee e non diceva come va
         pezzi.append(f"Ha chiesto anche come va: la prima frase è quella, con quanto resta in media al mese ({_n(n['margine'])} €). Poi le idee.")
     return Consiglio("\n".join(pezzi), ricerche(t, che), che)
