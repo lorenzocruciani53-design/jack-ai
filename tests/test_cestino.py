@@ -41,6 +41,14 @@ fai = lambda **a: F.esegui(a)  # noqa: E731
 ADESSO, conta = time.time(), [0]
 
 
+# Provato su Linux, il Cestino di Windows ha lo stesso i suoi percorsi: «C:\\tmp\\…» nella nota, che qui e' «/tmp/…»
+SU_NT = os.name == "nt"
+di_windows = lambda p: str(p) if SU_NT else "C:" + str(p).replace("/", "\\")  # noqa: E731
+if not SU_NT:
+    vera_da_dove = C._da_dove
+    C._da_dove = lambda dati: (lambda v: v and (v[0][2:].replace("\\", "/"), *v[1:]))(vera_da_dove(dati))
+
+
 # ---- i tre cestini, scritti come li scrive il sistema
 class Windows:
     nome, dove = "Windows", BASE / "$Recycle.Bin" / "S-1-5-21-1"
@@ -54,7 +62,7 @@ class Windows:
         conta[0] += 1
         codice = f"{conta[0]:06X}" + ("" if p.is_dir() else p.suffix)
         r, i = Windows.dove / f"$R{codice}", Windows.dove / f"$I{codice}"
-        t, peso, era = quando or time.time(), p.stat().st_size, str(p)
+        t, peso, era = quando or time.time(), p.stat().st_size, di_windows(p)
         os.rename(p, r)
         testa = struct.pack("<qqq", formato, peso, int((t + 11_644_473_600) * 1e7))
         i.write_bytes(testa + (struct.pack("<i", len(era) + 1) + (era + "\0").encode("utf-16-le") if formato == 2 else (era + "\0").encode("utf-16-le").ljust(520, b"\0")))
