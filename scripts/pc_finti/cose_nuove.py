@@ -39,6 +39,7 @@ _WINDOWS = {
     "grandezza_freccia": (("200", "normale"), lambda: _registro(r"HKCU\Control Panel\Cursors", "CursorBaseSize") or "32"),
     "estensioni_file": (("si", "no"), lambda: _registro(_ESPLORA, "HideFileExt")),
     "file_nascosti": (("si", "no"), lambda: _registro(_ESPLORA, "Hidden")),
+    "cronologia_appunti": (("si", "no"), lambda: _registro(r"HKCU\Software\Microsoft\Clipboard", "EnableClipboardHistory")),
 }
 _MAC = {
     "doppio_clic": (("800", "300"), lambda: _riga("defaults", "read", "-g", "com.apple.mouse.doubleClickThreshold")),
@@ -343,4 +344,32 @@ def senza_programma(P):
     J("premi_tasti", tasti="esc"), J("fine")
 
 
-TUTTE = (mouse_e_file, dentro_ai_file, pagine_dei_pdf, campo_pieno, tendine, fuori_vista, senza_programma, pagine)
+def notizie(P):
+    """Come si chiama, che versione ha, che indirizzo e che numero di serie: quello che dice Jack e' quello che dice il sistema. E un comando che guarda e basta torna con la sua risposta."""
+    import platform
+    import socket
+    from app import comandi_che_guardano, pc_strumenti
+    r = pc_strumenti.esegui("sistema", {"cosa": "computer", "valore": "nome, sistema"})
+    d = r.get("dati_pc") or {}
+    nomi = {x.split(".")[0].lower() for x in (platform.node(), socket.gethostname(), os.environ.get("COMPUTERNAME") or "", _riga("scutil", "--get", "ComputerName") if SU_MAC else "", _riga("scutil", "--get", "LocalHostName") if SU_MAC else "") if x}
+    P.ver(r["ok"] and str(d.get("nome") or "").split(".")[0].lower() in nomi, "il nome del computer e' quello vero", (r.get("testo"), nomi))
+    if SU_WINDOWS:
+        costruito = _riga("powershell", "-NoProfile", "-Command", "(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion').CurrentBuild")
+        P.ver(costruito and costruito in str(d.get("sistema")), "la versione di Windows ha il numero di build giusto", (d, costruito))
+    else:
+        vera = _riga("sw_vers", "-productVersion") if SU_MAC else re.search(r'(?m)^VERSION_ID="?([^"\n]+)', Path("/etc/os-release").read_text())[1]
+        P.ver(vera in str(d.get("sistema")), "la versione del sistema e' quella vera", (d, vera))
+    P.ver(not {"ip", "seriale"} & set(d) and "Indirizzo" not in r["testo"] and "serie" not in r["testo"], "l'indirizzo e il numero di serie non li dice da se'", r["testo"])
+    r = pc_strumenti.esegui("sistema", {"cosa": "computer", "valore": "ip"})
+    indirizzi = _riga("ipconfig") if SU_WINDOWS else _riga("ifconfig") if SU_MAC else _riga("ip", "addr")
+    ip = str((r.get("dati_pc") or {}).get("ip") or "")
+    P.ver(bool(re.fullmatch(r"\d+(?:\.\d+){3}", ip)) and ip in indirizzi, "l'indirizzo e' uno di quelli della scheda di rete", (r.get("testo"), indirizzi[:300]))
+    r = pc_strumenti.esegui("sistema", {"cosa": "computer", "valore": "seriale"})
+    print(f"     numero di serie: {'letto' if r['ok'] and (r.get('dati_pc') or {}).get('seriale') else 'qui non si legge'}", flush=True)
+    comando = "Get-Process | Select-Object -First 3 Name" if SU_WINDOWS else "ls -la ~"
+    r = pc_strumenti.esegui("comando_pc", {"comando": comando})
+    testo = comandi_che_guardano.senza_chiavi(str(r.get("testo") or ""))
+    P.ver(comandi_che_guardano.guarda(comando, True) and r["ok"] and len(testo) > 20, "un comando che guarda e basta: riconosciuto, e la risposta arriva intera", (r, testo[:200]))
+
+
+TUTTE = (mouse_e_file, notizie, dentro_ai_file, pagine_dei_pdf, campo_pieno, tendine, fuori_vista, senza_programma, pagine)
