@@ -119,11 +119,14 @@ def aggiungi(dati: dict) -> dict:
 
 
 def _senza_titolo(scritte: list[tuple], titolo: str) -> list[tuple]:
-    """Dove la foto prende anche la barra del titolo (Mac e Linux): il titolo sta gia' in cima all'elenco, e sembrava il nome di un campo («[n | Rubrica x»)."""
+    """Dove la foto prende anche la barra del titolo (Mac e Linux): il titolo sta gia' in cima all'elenco, e coi pulsanti che ha accanto sembrava un campo («[n | Rubrica x»)."""
     netto = lambda t: re.sub(r"[\W_]", "", str(t)).lower()  # noqa: E731
     pezzi = [p for p in map(netto, re.split(r"\s[—–|-]\s", titolo)) if len(p) > 3]
-    in_alto = 2.6 * max(9.0, sorted(s[4] for s in scritte)[len(scritte) // 2]) if scritte else 0
-    return [s for s in scritte if not (s[2] + s[4] / 2 < in_alto and any(p in netto(s[0]) and len(netto(s[0])) <= len(p) + 6 for p in pezzi))]
+    if not scritte or not pezzi:
+        return scritte
+    u, mezzo = max(9.0, sorted(s[4] for s in scritte)[len(scritte) // 2]), lambda s: s[2] + s[4] / 2
+    barra = [mezzo(s) for s in scritte if mezzo(s) < 2.6 * u and any(p in netto(s[0]) and len(netto(s[0])) <= len(p) + 6 for p in pezzi)]
+    return [s for s in scritte if not any(abs(mezzo(s) - b) <= 0.7 * u for b in barra)]
 
 
 def _rileggi_le_saltate(g, scritte: list[tuple], t: dict) -> None:

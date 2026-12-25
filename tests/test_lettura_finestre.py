@@ -516,7 +516,7 @@ RUBRICA[1] = ("Anna Verdi", "333 5550126", "Terni")
 # sul Mac il menu in alto c'e' sempre, anche quando la finestra non dice niente; e la foto prende anche la barra del titolo
 SOLO_MAC = [{"n": "Rubrica", "t": "Text"}, {"n": "Python", "t": "MenuItem", "b": True}]
 ver(a_vista.tace({"elementi": SOLO_MAC}) and not a_vista.tace({"elementi": [*SOLO_MAC, {"n": "Nuovo", "t": "Button"}]}), "sul Mac una finestra muta si guarda anche se il menu in alto parla")
-IN_CIMA = [("[n | Rubrica x", 10, 4, 120, 14), ("Rubrica dei clienti di Terni", 10, 6, 200, 14), ("Nome", 20, 60, 40, 14), ("Rubrica", 20, 90, 60, 14)]
+IN_CIMA = [("[n | Rubrica x", 10, 4, 120, 14), ("nn OX a", 400, 7, 60, 10), ("Rubrica dei clienti di Terni", 10, 20, 200, 14), ("Nome", 20, 60, 40, 14), ("Rubrica", 20, 90, 60, 14)]
 ver([s[0] for s in a_vista._senza_titolo(IN_CIMA, "Rubrica — Giochino")] == ["Rubrica dei clienti di Terni", "Nome", "Rubrica"] and a_vista._senza_titolo(IN_CIMA, "") == IN_CIMA and a_vista._senza_titolo([], "x") == [],
     "il titolo della finestra non e' il nome di un campo", a_vista._senza_titolo(IN_CIMA, "Rubrica — Giochino"))
 # una parola spezzata dal lettore torna intera; due parole vicine restano due
