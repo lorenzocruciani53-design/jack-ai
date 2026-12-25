@@ -389,7 +389,10 @@ def esegui(nome: str, a: dict, username: str) -> str:
             if azione == "aggiungi":
                 riga = team_schede.aggiungi(username, modulo, scheda, _da_scrivere(username, modulo, scheda, valori, True))
                 foglio = f"\nPer stamparlo dagli questo link, uguale: [Scarica il PDF](/team/pdf/{modulo}/{scheda}/{riga['id']})" if modulo in ("certificati", "rapportini", "sopralluoghi") else ""
-                return "Aggiunta. " + _ecco(username, modulo, scheda, riga) + foglio
+                # «Posato il manto, 3 persone» in un cantiere nuovo: un'AI creava il cantiere e diceva «ho aggiornato il giornale» (25/12/2026)
+                manca = ("\nATTENZIONE: hai scritto SOLO il cantiere. Se ha detto che cosa si è fatto, il giornale NON è ancora scritto: aggiungi adesso anche la riga in cantieri.giornale (cantiere, data, fatto, persone), e solo dopo di' di averlo fatto."
+                         if (modulo, scheda) == ("cantieri", "cantieri") else "")
+                return "Aggiunta. " + _ecco(username, modulo, scheda, riga) + foglio + manca
             if azione == "modifica":
                 rid = _quale_riga(username, modulo, scheda, a)
                 nuovi = _da_scrivere(username, modulo, scheda, valori, False, team_schede.leggi_riga(username, modulo, scheda, rid)["valori"])

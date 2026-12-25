@@ -542,6 +542,10 @@ def _da_segnare(t: dict, username: str, domanda: str, piatta: str, usabili: list
     if "incassi" in usabili and _CASSA.search(piatta) and re.search(r"\d", piatta) and not re.search(r"\bfattur|\bpreventiv|\bda pagare\b", piatta):
         return ("È la chiusura di cassa di un giorno: scrivila SUBITO, una volta sola, con team_schede azione aggiungi, modulo incassi, scheda giorni, valori: data (oggi se non dice altro), contanti, carte, altro (buoni, app, consegne), scontrini. "
                 "Se dice una cifra sola senza dire come, mettila in contanti e dillo. Non scrivere niente in conti.movimenti: entra nei Conti da sola. Poi conferma in una riga col totale del giorno.", True)
+    if "cantieri" in usabili and re.search(r"\bcantiere\b.{0,60}:.{4}", piatta) and not re.search(r"\bnuovo cantiere\b|\b(?:apri|crea|aggiungi|chiudi)\w* (?:il |un )?cantiere\b", piatta):
+        righe = "; ".join(f"{r['valori'].get('nome')} (id {r['id']})" for r in leggi(username, "cantieri", "cantieri")["righe"][:30])
+        return (f"È il lavoro di un giorno in un cantiere: scrivilo SUBITO con team_schede azione aggiungi, modulo cantieri, scheda giornale, valori: data (oggi se non dice altro), cantiere, fatto, persone. Cantieri che ci sono: {righe or 'nessuno'}. "
+                "Usa quello che c'entra. Se non c'è, servono DUE scritture: prima il cantiere in cantieri.cantieri, poi la riga in cantieri.giornale. Finché la seconda non c'è, il giornale non è aggiornato.", True)
     if "ordini_fornitori" in usabili and re.search(r"\b(?:prepara|fai|fammi|crea|scrivi|segna|aggiungi)\w* (?:un |l')ordine (?:a|al|allo|alla|alle|ai|agli|all')\b(?! (?:nome|cura)\b)", piatta) and not leggi_clienti_detti(username, usabili, piatta):
         return ("È un ordine da fare a un FORNITORE (non a un cliente: non cercarlo tra i clienti): scrivilo SUBITO con team_schede azione aggiungi, modulo ordini_fornitori, scheda ordini, col nome del fornitore e le cose come le ha dette lui, stato = Da mandare. "
                 "Prezzo, contatto e consegna sono facoltativi: non chiederli. L'ordine è solo preparato: non dire che è stato mandato.", True)
