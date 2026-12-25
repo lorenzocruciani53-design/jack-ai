@@ -78,6 +78,31 @@ CHIESTE.clear()
 ver(menu.cerca("esporta") == [] and not CHIESTE, "e nemmeno per i suoi menu", CHIESTE)
 ver(elementi.campo_col_cursore() is None and elementi.cursore_in("Edit", "Nome") is False and not CHIESTE, "ne' per sapere dov'e' il cursore, o per rimettercelo", CHIESTE)
 
+# --- la prima volta che si guarda un programma si dice che cosa c'e' nei suoi menu, anche chiusi (25/12/2026: «chi ha la bici 7?» stava in «Noleggi > Noleggi di oggi», e Jack diceva di non trovarlo)
+def nei_menu(*righe):
+    return [{"via": r.split(" > "), "tasti": "", "s": "spento" if r.endswith("(no)") else ""} for r in righe]
+
+
+BICI = nei_menu("File > Esci", "Noleggi > Noleggi di oggi...", "Noleggi > Nuovo noleggio...", "Biciclette > Metti in riparazione...", "Aiuto > Informazioni")
+vere, menu._voci_windows, FERMO[0] = menu._voci_windows, (lambda *a: BICI), False
+testo, r = errore(elementi.leggi)
+ver(r and menu.I_SUOI_MENU in r[0] and "- Noleggi: Noleggi di oggi..., Nuovo noleggio...\n- Biciclette: Metti in riparazione..." in r[0] and "«Noleggi > Noleggi di oggi...»" in r[0] and "Esci" not in r[0] and "Informazioni" not in r[0],
+    "i menu chiusi si raccontano, senza le voci che hanno tutti", testo or r)
+_, r = errore(elementi.leggi)
+ver(menu.I_SUOI_MENU not in r[0], "una volta sola")
+menu.da_capo("")
+_, r = errore(elementi.leggi, "stampa")
+ver(menu.I_SUOI_MENU not in r[0], "cercando una parola no: li' ci sono gia' le voci che la dicono", r)
+ver(menu.I_SUOI_MENU in elementi.dopo_azione(0.0), "a una richiesta nuova si dicono un'altra volta, anche dopo un gesto")
+for tutte, voluto, nome in ((nei_menu("File > Nuovo", "File > Esporta in CSV...", "Modifica > Copia"), "- File: Esporta in CSV...", "di «File» solo quello che non hanno tutti"),
+                            (nei_menu(*(f"Plugin > Voce {i}" for i in range(60))), "", "troppe voci: li' si cerca"),
+                            (nei_menu("Apple > Informazioni su questo Mac", "Bici > Preferenze…", "File > Apri recenti > lettera di Anna.pdf", "Noleggi > Di oggi"), "- Noleggi: Di oggi", "sul Mac: non il menu della mela, non quello del programma, non gli ultimi file aperti"),
+                            (nei_menu("Pratiche > Chiudi pratica(no)", "Pratiche > Nuova"), "- Pratiche: Chiudi pratica(no) (adesso spento), Nuova", "una voce spenta si dice spenta"), ([], "", "nessun menu")):
+    ver(menu.riassunto(tutte) == voluto, nome, menu.riassunto(tutte))
+ver(menu.in_vista({"hwnd": 9, "app": "chrome.exe", "elementi": []}, "") == "" and menu.in_vista({"elementi": []}, "") == "", "nei browser no: ci sono la cronologia e i preferiti")
+menu._voci_windows, FERMO[0] = vere, True
+menu.da_capo("")
+
 # --- la guardia dei pagamenti guarda la finestra che c'e' in quel punto, non quella davanti
 pc_guardia._sotto = lambda x, y: NEGOZIO
 pc_guardia.finestra = lambda h: ("chrome.exe", "Chrome_WidgetWin_1", "Cassa - Negozio Verdolini - Google Chrome")

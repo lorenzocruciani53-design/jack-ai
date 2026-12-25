@@ -2392,6 +2392,7 @@ def esegui(azione: str, a: dict) -> dict:
             cornice.nuova_richiesta()
             cornice.parole(a.get("parole"))
             mano.nuova_richiesta()
+            menu.da_capo(insieme.chat_adesso() or "")
             from . import dove_app
             dove_app.prepara()
             sistema.prepara(insieme.chat_adesso() or "")

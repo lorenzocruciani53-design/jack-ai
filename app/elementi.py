@@ -1198,19 +1198,19 @@ def leggi(filtro: str = "", pronto: float = 0.0, dopo: bool = False) -> tuple[st
         if not nei_menu and not piu_giu:
             raise
         testo = piu_giu or f"In «{dati['finestra']}» non si vede niente con «{filtro}»."
-    return testo + nei_menu, f"Letti i pulsanti di «{dati['finestra'][:60]}»"
+    return testo + (nei_menu if filtro.strip() else menu.in_vista(dati, insieme.chat_adesso() or "")), f"Letti i pulsanti di «{dati['finestra'][:60]}»"
 
 
 def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
     """Dopo un'azione: cosa c'e' adesso nella finestra davanti (aspettando che carichi), cosi' Jack non
     deve chiederlo con un passaggio in piu'. Se non si legge, niente: lo dira' pc_elementi.
     «scritto»: il testo appena battuto, per accorgersi se e' finito nel vuoto (nessun campo col cursore)."""
-    from . import posto
+    from . import menu, posto
     dati, intrusa = None, posto.scosta_intrusa()
     try:
         dati = _leggi_dati(pronto, subito=True)
         dati, chiesta = _quella_chiesta(dati)
-        testo = "\n\n" + _in_cima(formatta(dati, dopo=True), chiesta)
+        testo = "\n\n" + _in_cima(formatta(dati, dopo=True), chiesta) + menu.in_vista(dati, insieme.chat_adesso() or "")
         if intrusa:
             testo += f"\n(Intanto Windows ha aperto per conto suo la finestra nera «{intrusa}»: non viene da questo programma, l'ho lasciata dietro.)"
     except Exception as exc:  # noqa: BLE001

@@ -13,7 +13,7 @@ import os
 import re
 import time
 
-from . import elenchi_grandi, occupati, pc_pagina
+from . import chi_paga, elenchi_grandi, occupati, pc_pagina
 from .strato import mac
 
 MASSIMO = 12          # quante voci si raccontano dopo una ricerca
@@ -143,6 +143,75 @@ def cerca(parola: str, moderni: bool = True) -> list[dict]:
 def scritte(trovate: list[dict]) -> str:
     return ("\nNei menu del programma, anche chiusi (si scelgono con pc_clicca_elemento, solo «nome» con tutta la strada):\n" + "\n".join(
         "- " + " > ".join(v["via"]) + (f"   [{v['tasti']}]" if v["tasti"] else "") + (f" ({v['s']})" if v["s"] else "") for v in trovate)) if trovate else ""
+
+
+# I menu che ha ogni programma, e le voci che ci sono in tutti: non dicono niente di nuovo.
+_DI_TUTTI = re.compile(r"(?i)^(?:file|archivio|datei|fichier|archivo|arquivo|ficheiro|modifica|edit|bearbeiten|[eé]dit(?:er|ion|ar)|edici[oó]n|visualizza|vista|view|ansicht|affichage|ver|exibir|formato|format|"
+                       r"finestra|window|windows|fenster|fen[eê]tre|ventana|janela|aiuto|help|hilfe|aide|ayuda|ajuda|guida|\?|apple|servizi|services|vai|go)$")
+_DI_OGNUNO = re.compile(r"(?i)^(?:nuov[oa](?: finestra| documento| file)?|new(?: window| file)?|neu|nouveau|nuevo|novo|apri|open|[oö]ffnen|ouvrir|abrir|chiudi(?: tutto| finestra)?|close(?: all| window)?|schlie[sß]+en|fermer|cerrar|fechar|"
+                        r"salva(?: con nome| tutto)?|save(?: as| all)?|speichern(?: unter)?|enregistrer(?: sous)?|guardar(?: como)?|salvar(?: como)?|stampa|print|drucken|imprimer|imprimir|imposta(?:zione)? pagina|page setup|anteprima(?: di stampa)?|"
+                        r"esci|exit|quit|beenden|quitter|salir|sair|annulla|undo|ripristina|ripeti|redo|taglia|cut|copia|copy|incolla|paste|elimina|delete|cancella|seleziona tutto|select all|trova(?: successivo| precedente)?|find(?: next| previous)?|"
+                        r"sostituisci|replace|vai a|go to|carattere|font|a capo automatico|word wrap|zoom.*|ingrandisci|riduci|barra d.*|status bar|toolbar|schermo intero|full screen|preferenze|impostazioni|opzioni|preferences|settings|options|"
+                        r"informazioni\b.*|about\b.*|guida.*|help.*|manuale|contatti|aggiornamenti|check for updates)[. …]*$")
+_RECENTI = re.compile(r"(?i)recent|\brecien|zuletzt|k[uü]rzlich")   # i nomi degli ultimi file aperti non c'entrano, e sono suoi
+_DETTI: dict[tuple, float] = {}   # (chat, finestra) -> quando si sono raccontati i suoi menu
+
+
+def riassunto(tutte: list[dict]) -> str:
+    """Che cosa sa fare questo programma: le voci dei suoi menu, una riga per menu. "" = sono quelle di tutti, o sono troppe (li' si usa «cerca»)."""
+    if tutte and tutte[0]["via"][0] == "Apple":   # sul Mac il secondo menu e' quello col nome del programma
+        suo = next((v["via"][0] for v in tutte if v["via"][0] != "Apple"), "")
+        tutte = [v for v in tutte if v["via"][0] not in ("Apple", suo)]
+    tutte = [v for v in tutte if not any(_RECENTI.search(p) for p in v["via"])]
+    sue = [v for v in tutte if not _DI_TUTTI.match(v["via"][0])]
+    altre = [v for v in tutte if _DI_TUTTI.match(v["via"][0]) and not _DI_OGNUNO.match(v["via"][-1])]
+    if len(sue) > 45:
+        return ""
+    righe, quanto = [], 0
+    for quali in (sue, altre if len(altre) <= 15 else []):
+        gruppi: dict[str, list[str]] = {}
+        for v in quali:
+            gruppi.setdefault(" > ".join(v["via"][:-1]), []).append(v["via"][-1][:60] + (" (adesso spento)" if v["s"] == "spento" else ""))
+        for dove, nomi in gruppi.items():
+            riga = f"- {dove[:80]}: {', '.join(nomi)}"
+            if quanto + len(riga) > 1200:
+                break
+            righe.append(riga)
+            quanto += len(riga)
+    return "\n".join(righe)
+
+
+def in_vista(dati: dict, chat: str) -> str:
+    """La prima volta che in un lavoro si guarda un programma: che cosa c'e' nei suoi menu, anche chiusi (25/12/2026: chi aveva la bici 7 stava in «Noleggi > Noleggi di oggi», e Jack ha risposto
+    che non lo trovava; due lavori su 24 persi cosi'). Una volta per finestra: poi se lo ricorda."""
+    chi = (chat, dati.get("hwnd") or dati.get("finestra") or "")
+    if chi in _DETTI or not chi[1] or dati.get("di_file") or dati.get("a_vista") or chi_paga.e_un_browser(dati.get("app")):
+        return ""
+    if len(_DETTI) > 300:
+        _DETTI.clear()
+    _DETTI[chi] = time.time()
+    try:
+        if mac.altrove():
+            tutte = mac.voci_menu(160, 0.7)
+            tutte = tutte if len(tutte) < 160 else []
+        elif os.name == "nt":
+            tutte = _voci_windows() or (_voci_net() if any(e["t"] == "MenuItem" for e in dati["elementi"]) else [])
+        else:
+            tutte = []
+    except Exception:  # noqa: BLE001 - un programma che non risponde: i menu si aprono col mouse
+        return ""
+    voci = riassunto(tutte)
+    primo = next((" > ".join(v["via"]) for v in tutte if " > ".join(v["via"][:-1]) == voci[2:].partition(":")[0]), "")
+    return f"\n{I_SUOI_MENU} (si scelgono con pc_clicca_elemento, solo «nome» con tutta la strada, per esempio «{primo}»):\n{voci}" if voci else ""
+
+
+I_SUOI_MENU = "Nei menu di questo programma, anche se adesso sono chiusi, ci sono"
+
+
+def da_capo(chat: str) -> None:
+    """Una richiesta nuova: i menu si raccontano un'altra volta."""
+    for chi in [k for k in _DETTI if k[0] == chat]:
+        _DETTI.pop(chi, None)
 
 
 def trova(via: list[str]) -> dict | None:
