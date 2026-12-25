@@ -10,7 +10,9 @@ os.environ.update(SECRET_KEY="k", SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI=
                   MISTRAL_API_KEY="", GOOGLE_API_KEY="", ANTHROPIC_API_KEY="", BRAVE_API_KEY="", AMMINISTRATORI="", SITE_URL="", RENDER_EXTERNAL_URL="", JACK_PERSONALE="", SENZA_AI_DI_PROVA="")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.stdout.reconfigure(encoding="utf-8")
-from app import ai_router as R, verita  # noqa: E402
+from app import ai_router as R, manuale, verita  # noqa: E402
+
+manuale.date = type("QuelGiorno", (manuale.date,), {"today": classmethod(lambda c: c(2026, 12, 25))})   # le schede hanno una scadenza: qui si prova con quelle di oggi
 
 male = []
 
