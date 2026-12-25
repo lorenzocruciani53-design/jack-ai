@@ -161,12 +161,38 @@ def finestre(ridotte: bool = False) -> list[dict]:
         _X["fisse"] = {n: v for n, v in _X["fisse"].items() if n in set(numeri)}
         qui, davanti = int((_prop(d, radice, "_NET_CURRENT_DESKTOP") or [0])[0]), _attiva(d)
         fuori = [f for n in reversed(numeri) if (f := _una(d, n, qui))]
+        sopra = _casella(d, radice)
     ci_sono = {f["numero"] for f in fuori}
     for f in fuori:
         f["di"] = f["di"] if f["di"] in ci_sono - {f["numero"]} else 0
     davanti = _con_la_domanda(davanti, fuori)
     fuori.sort(key=lambda f: (f["ridotta"], f["numero"] != davanti))
+    if sopra and sopra["numero"] not in ci_sono:   # finche' c'e', i tasti vanno a lei
+        fuori.insert(0, sopra)
     return fuori if ridotte else [f for f in fuori if not f["ridotta"]]
+
+
+def _casella(d, radice) -> dict | None:
+    """La casella di dmenu, rofi e simili: si mette sopra a tutto da sola e non e' nell'elenco delle finestre, ma quello che si scrive arriva li' (26/12/2026)."""
+    from Xlib import error
+
+    from . import linux_programmi
+    for w in reversed(radice.query_tree().children[-12:]):
+        try:
+            come = w.get_attributes()
+            if come.map_state != 2 or not come.override_redirect:
+                continue
+            classe = _prop(d, w, "WM_CLASS") or b""
+            pezzi = [p.decode("utf-8", "replace") for p in (classe if isinstance(classe, bytes) else b"").split(b"\0") if p]
+            if not pezzi or not linux_programmi.fa_partire(" ".join(pezzi)):
+                continue
+            g = w.get_geometry()
+        except error.XError:   # si e' chiusa adesso
+            continue
+        app = linux_programmi.nome_di(pezzi[-1], pezzi[0]) or pezzi[-1]
+        return {"numero": int(w.id), "app": app, "titolo": _testo(_prop(d, w, "_NET_WM_NAME") or _prop(d, w, "WM_NAME")) or app, "pid": int((_prop(d, w, "_NET_WM_PID") or [0])[0]), "classe": pezzi[-1], "x": g.x, "y": g.y,
+                "w": g.width, "h": g.height, "ridotta": False, "altrove": False, "di": 0, "blocca": False, "dentro": (g.x, g.y, g.width, g.height), "ombra": [0, 0, 0, 0]}
+    return None
 
 
 def _con_la_domanda(numero: int, tutte: list[dict]) -> int:
