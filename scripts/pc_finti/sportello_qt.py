@@ -3,6 +3,7 @@ sportello_qt.py titolo x y colore registro   (DI_QT=1: le finestre dei file dise
 import json
 import os
 import sys
+import time
 
 try:
     if os.environ.get("QT5"):
@@ -16,7 +17,7 @@ titolo, x, y, registro = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.ar
 
 def segna(cosa, **dati):
     with open(registro, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"cosa": cosa, **dati}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"cosa": cosa, **dati, "quando": round(time.time(), 2)}, ensure_ascii=False) + "\n")
 
 
 app = QtWidgets.QApplication(sys.argv[:1])

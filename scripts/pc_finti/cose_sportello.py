@@ -5,6 +5,7 @@ stessi comandi del Jack online. La lancia prova.py con PARTE=sportello; con CHE=
 import os
 import re
 import time
+from pathlib import Path
 
 
 def _testo(r):
@@ -33,9 +34,11 @@ def _mouse():
 
 def _cartella(quale):
     from app import file_pc
-    d = file_pc.cartelle()[quale]
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    if os.name != "nt":   # Linux e i Mac Intel qui sono dei server: le cartelle di una persona non le hanno
+        for n in ("Desktop", "Downloads", "Documents"):
+            (Path.home() / n).mkdir(exist_ok=True)
+        file_pc._VERE.clear()
+    return file_pc.cartelle()[quale]
 
 
 # ------------------------------------------------------------------ 1. date e ore
@@ -301,6 +304,16 @@ def programmi(P):
 PARTI = {"date": (date, data_impossibile), "file": (salva, sostituisce, annulla, apri), "messaggi": (messaggi,), "dietro": (dietro, davanti_senza_mouse)}
 
 
+def _scalda(P):
+    inizio = time.time()
+    try:
+        f = P.Finestra("Prova Fredda", 60, 60, P.VERDE, "sportello", LINGUA="it", SCALDA="1")
+        print("le finestre dei file partono in", round(time.time() - inizio, 1), "secondi", f.eventi("guasto"), flush=True)
+        f.chiudi()
+    except SystemExit as e:
+        print("le finestre dei file non partono:", e, flush=True)
+
+
 def prova(P):
     che = [c for c in (os.environ.get("CHE") or ",".join(PARTI)).split(",") if c in PARTI]
     solo = os.environ.get("SOLO") or ""
@@ -311,6 +324,8 @@ def prova(P):
         except Exception:  # noqa: BLE001 - una parte che si rompe non ferma le altre
             import traceback
             P.ver(False, "Safari: arriva in fondo", traceback.format_exc()[-900:])
+    if P.SU_MAC and "file" in che:
+        _scalda(P)
     for titolo, quale, ambiente, solo_file in programmi(P):
         if solo and solo not in titolo or solo_file and "file" not in che:
             continue

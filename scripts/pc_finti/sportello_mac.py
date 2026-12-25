@@ -3,6 +3,7 @@ quello che gli succede DAVVERO.   sportello_mac.py titolo x y colore registro   
 import json
 import os
 import sys
+import time
 
 if os.environ.get("LINGUA") and "-AppleLocale" not in sys.argv:   # la lingua di un programma si decide prima che parta
     os.execv(sys.executable, [sys.executable, *sys.argv, "-AppleLanguages", f"({os.environ['LINGUA']})", "-AppleLocale", {"it": "it_IT", "de": "de_DE"}.get(os.environ["LINGUA"], "en_US")])
@@ -17,7 +18,7 @@ GIORNI, ORE, INSIEME = 0x00E0, 0x000C, 0x00EC   # anno mese giorno; ore e minuti
 
 def segna(cosa, **dati):
     with open(registro, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"cosa": cosa, **dati}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"cosa": cosa, **dati, "quando": round(time.time(), 2)}, ensure_ascii=False) + "\n")
 
 
 def qui(xx, yy, ww, hh):
@@ -52,7 +53,26 @@ class Capo(NSObject):
         w.makeKeyAndOrderFront_(None)
         NSApp.activateIgnoringOtherApps_(True)
         NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(0.1, self, "guarda:", None, True)
-        segna("pronta", x=x, y=y)
+        if os.environ.get("SCALDA"):
+            self.quante = 0
+            NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(0.5, self, "scalda:", None, False)
+        else:
+            segna("pronta", x=x, y=y)
+
+    def scalda_(self, _t):
+        """Le finestre dei file le fa un servizio del Mac: su un Mac appena nato la prima ci mette anche un minuto, e intanto il programma sta fermo. Se ne apre una e la si richiude."""
+        self.quante += 1
+        try:
+            p = NSOpenPanel.openPanel()
+            p.beginWithCompletionHandler_(lambda _r: segna("pronta", x=x, y=y, prove=self.quante))
+            NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(2.0, self, "raffredda:", p, False)
+        except Exception as e:  # noqa: BLE001
+            segna("guasto", v=repr(e)[:300])
+            if self.quante < 20:
+                NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(3.0, self, "scalda:", None, False)
+
+    def raffredda_(self, t):
+        t.userInfo().cancel_(None)
 
     @objc.python_method
     def scritta(self, testo, xx, yy, largo=140):
@@ -76,6 +96,13 @@ class Capo(NSObject):
         segna("azione", v=next((n for n, d in self.date.items() if d == chi), "?"))
 
     # ---- «Salva con nome» e «Apri», attaccate alla finestra o da sole
+    @objc.python_method
+    def prova(self, che, *cose):
+        try:
+            che(*cose)
+        except Exception as e:  # noqa: BLE001 - se no il Mac se lo tiene per se', e il pulsante sembra rotto
+            segna("guasto", v=repr(e)[:300])
+
     @objc.python_method
     def salva(self, foglio):
         p = NSSavePanel.savePanel(); p.setNameFieldStringValue_("elenco.txt")
@@ -106,10 +133,10 @@ class Capo(NSObject):
     def aperto(self, p, r):
         segna("aperto", v=str(p.URL().path())) if r == 1 else segna("annullato")
 
-    def salvaFoglio_(self, _s): self.salva(True)
-    def salvaSolo_(self, _s): self.salva(False)
-    def apriFoglio_(self, _s): self.apri(True)
-    def apriSolo_(self, _s): self.apri(False)
+    def salvaFoglio_(self, _s): self.prova(self.salva, True)
+    def salvaSolo_(self, _s): self.prova(self.salva, False)
+    def apriFoglio_(self, _s): self.prova(self.apri, True)
+    def apriSolo_(self, _s): self.prova(self.apri, False)
 
     # ---- i messaggi
     @objc.python_method

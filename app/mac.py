@@ -570,7 +570,13 @@ def finestre(ridotte: bool = False) -> list[dict]:
     except Exception as exc:  # noqa: BLE001
         raise ErroreMac("Non riesco a leggere le finestre aperte del Mac.") from exc
     out = [f for w in elenco if (f := _una_finestra(w))]
+    if sopra := [f for f in out if f.pop("sopra", False)]:
+        attivo = _col_cursore()
+        out = [f for f in out if f not in sopra or f["pid"] == attivo]
     return out + _nel_dock(Q, {f["numero"] for f in out}) if ridotte else out
+
+
+_DEI_MESSAGGI = 8   # il piano di un messaggio che blocca il suo programma («Seleziona prima un iscritto», «Salva»), finche' quel programma e' davanti; se no torna giu' con le altre
 
 
 def _col_cursore() -> int:
@@ -587,11 +593,12 @@ def _una_finestra(w) -> dict | None:
     """Una voce dell'elenco del Mac. None = la barra dei menu, il Dock, le icone in alto: non sono finestre da usare."""
     try:
         app, b = str(w.get("kCGWindowOwnerName") or "").strip(), w.get("kCGWindowBounds") or {}
-        larga, alta = float(b.get("Width", 0)), float(b.get("Height", 0))
-        if int(w.get("kCGWindowLayer", 0)) != 0 or not app or app in _SALTA or larga < 60 or alta < 40:
+        larga, alta, piano = float(b.get("Width", 0)), float(b.get("Height", 0)), int(w.get("kCGWindowLayer", 0))
+        if piano not in (0, _DEI_MESSAGGI) or not app or app in _SALTA or larga < 60 or alta < 40:
             return None
         return {"numero": int(w.get("kCGWindowNumber", 0)), "app": app, "titolo": str(w.get("kCGWindowName") or "").strip(),
-                "pid": int(w.get("kCGWindowOwnerPID", 0)), "x": float(b.get("X", 0)), "y": float(b.get("Y", 0)), "w": larga, "h": alta}
+                "pid": int(w.get("kCGWindowOwnerPID", 0)), "x": float(b.get("X", 0)), "y": float(b.get("Y", 0)), "w": larga, "h": alta,
+                **({"sopra": True} if piano else {})}
     except (TypeError, ValueError):
         return None
 
@@ -606,7 +613,7 @@ def _nel_dock(Q, viste: set[int]) -> list[dict]:
         return []
     for w in tutte or []:
         f = _una_finestra(w)
-        if not f or f["numero"] in viste:
+        if not f or f.pop("sopra", False) or f["numero"] in viste:
             continue
         sue = loro[f["pid"]] if f["pid"] in loro else loro.setdefault(f["pid"], _sue_ridotte(AS, f["pid"]))
 
@@ -687,6 +694,7 @@ def _alza(f: dict) -> bool:
     while time.time() < fine:
         davanti = finestre()
         if davanti and davanti[0]["numero"] == f["numero"]:
+            attivo(f["pid"])
             return True
         time.sleep(0.05)
     return False
@@ -1286,6 +1294,11 @@ def le_date():
     return campi_data_mac
 
 
+def le_finestre_dei_file():
+    from . import finestra_file_mac
+    return finestra_file_mac
+
+
 def imposta(e: dict, testo: str) -> str | None:
     """Un menu a tendina o un cursore, regolati come fa VoiceOver (vedi elementi.imposta)."""
     from . import elementi
@@ -1508,6 +1521,8 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
         if not punto or not grande or grande[0] < 4 or grande[1] < 4:
             continue
         x, y = punto[0] + grande[0] / 2, punto[1] + grande[1] / 2
+        if ruolo == "AXStaticText" and titolo and y < fy0 + 40 and _testo(cose["AXValue"]) == titolo:
+            continue  # il titolo della finestra: «Salva» prendeva lui, e non il pulsante
         if not nascosti and tipo != "MenuItem" and not (fx0 <= x <= fx1 and fy0 <= y <= fy1):
             continue  # fuori dalla finestra (scorso via): non si vede. Un menu aperto invece puo' uscire dal bordo
         password = sotto == "AXSecureTextField" or ruolo == "AXSecureTextField"
@@ -1526,9 +1541,10 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
                          "z": (round(punto[0]), round(punto[1]), round(punto[0] + grande[0]), round(punto[1] + grande[1])),
                          "c": bool(cose["AXFocused"]), "s": _stato(AS, el, tipo, ruolo, cose), **({"l": True} if legge else {}),
                          **({"su": True} if tipo == "MenuItem" else {}), **(data or {})})
+    dei_file = None if nascosti or dietro else le_finestre_dei_file().segna(AS, finestra, elementi)   # «Apri», «Salva con nome»: qual e' il campo del nome
     elementi.sort(key=lambda e: not e.get("su"))  # prima quello che sta sopra
     if titolo and nome_app and nome_app.lower() not in titolo.lower():
         nome_finestra_ = f"{titolo} — {nome_app}"
     else:
         nome_finestra_ = titolo or nome_app
-    return {"finestra": nome_finestra_, "app": nome_app, "elementi": [*aperte, *elementi, *in_alto]}
+    return {"finestra": nome_finestra_, "app": nome_app, "elementi": [*aperte, *elementi, *in_alto], **({"di_file": dei_file} if dei_file else {})}

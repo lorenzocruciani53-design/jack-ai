@@ -450,7 +450,7 @@ def _chiedi(altri: tuple = (), limite: int = 600, finestra: int | None = None, n
         from . import posto
         try:
             dati = {"hwnd": finestra or posto._davanti(), **mac.interroga(limite, nascosti, **({"finestra": finestra} if finestra else {}))}
-            dati = {**dati, "elementi": _etichette(campi_data.col_loro_nome(dati["elementi"]))}
+            dati = finestra_file.col_suo_nome({**dati, "elementi": _etichette(campi_data.col_loro_nome(dati["elementi"]))})
             return dati if finestra or nascosti else a_vista.aggiungi(dati)
         except mac.ErroreMac as e:
             raise Errore(str(e)) from e

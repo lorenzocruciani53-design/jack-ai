@@ -347,6 +347,11 @@ def le_date():
     return campi_data_linux
 
 
+def le_finestre_dei_file():
+    from . import finestra_file_linux
+    return finestra_file_linux
+
+
 dai_il_cursore, senza_clic, metti, imposta = linux_voci.dai_il_cursore, linux_voci.senza_clic, linux_voci.metti, linux_voci.imposta
 premi_menu, si_legge = linux_voci.premi_menu, linux_voci.si_legge
 

@@ -1,6 +1,7 @@
 """Lo stesso sportello di sportello_linux.py con GTK 4, quello dei programmi nuovi di GNOME.   sportello_gtk4.py titolo x y colore registro"""
 import json
 import sys
+import time
 
 import gi
 
@@ -12,7 +13,7 @@ titolo, registro = sys.argv[1], sys.argv[5]
 
 def segna(cosa, **dati):
     with open(registro, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"cosa": cosa, **dati}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"cosa": cosa, **dati, "quando": round(time.time(), 2)}, ensure_ascii=False) + "\n")
 
 
 def costruisci(app):

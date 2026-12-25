@@ -5,6 +5,7 @@ import pathlib
 import sys
 import tempfile
 import time
+import zlib
 
 DATI = pathlib.Path(tempfile.mkdtemp(prefix="jack_linux_"))
 os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", JACK_PERSONALE="", JACK_PC_DATI=str(DATI), JACK_SENZA_CORNICE="1",
@@ -19,7 +20,7 @@ ALBERO: dict = {}       # il nome di un oggetto -> l'oggetto
 EVENTI: list = []       # tasti e mouse mossi da Jack
 FATTI: list = []        # (oggetto, che cosa, con che cosa) chiesti al programma da dentro
 APERTE: list = []       # le finestre del sistema, dalla piu' davanti (vedi finestra())
-STATO = {"mouse": (500, 400), "a_chi": None, "fermo_da": 1e9}
+STATO = {"mouse": (500, 400), "a_chi": None, "fermo_da": 1e5}
 
 
 class Ogg:
@@ -37,8 +38,15 @@ class Ogg:
     def metti(self, *figli):
         for f in figli:
             f.padre = self
+            f.di(self.chi[0])
             self.figli.append(f)
         return self
+
+    def di(self, chi):
+        """Di quale programma e', lui e quello che ha dentro."""
+        self.chi = (chi, self.chi[1])
+        for f in self.figli:
+            f.di(chi)
 
     def via(self):
         self.padre.figli.remove(self)
@@ -121,6 +129,8 @@ def _chiesto(o, interfaccia, cosa, arg):
         return ([],)
     if cosa == "GetAttributes":
         return (o.altro.get("attributi", {}),)
+    if cosa == "GetInterfaces":
+        return (["org.a11y.atspi.Accessible"] + ["org.a11y.atspi.Value"] * bool(o.valore),)
     if cosa == "GetActions":
         return ([(n, "", "") for n in o.su],)
     if cosa == "DoAction":
@@ -139,7 +149,7 @@ def risponde(domande, _secondi=1.5):
     for _programma, oggetto, interfaccia, cosa, _firma, arg in domande:
         o = ALBERO.get(oggetto)
         if interfaccia.endswith("DBus") and cosa == "GetConnectionUnixProcessID":
-            fuori.append((77,))
+            fuori.append((int(arg[0].split(".")[1]) if arg[0] != ":1.9" else 77,))
         else:
             fuori.append(_chiesto(o, interfaccia, cosa, arg) if o is not None else None)
     return fuori
@@ -179,8 +189,23 @@ def _premi(tasti):
     return list(tasti)
 
 
-from app import linux, linux_voci as V, linux_x11, mano, posto, strato  # noqa: E402
+def _foto(x, y, w, h):
+    """Lo schermo finto: ogni oggetto e' un riquadro, e il suo grigio cambia con quello che c'e' scritto. Quello vero di chi lancia le prove non c'entra."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (max(1, w), max(1, h)), "#dddddd")
+    d = ImageDraw.Draw(img)
+    for f in reversed(APERTE):   # quella davanti per ultima: sopra alle altre
+        for o in f["sua"].tutti() if f.get("sua") else ():
+            a, b, c, e = o.zona
+            if c > 0 and e > 0 and SI_VEDE in o.stati:
+                detto = f"{o.nome} {o.testo} {o.valore} {sorted(o.stati - {CURSORE})}"
+                d.rectangle((a - x, b - y, a + c - x, b + e - y), fill=(30 + zlib.crc32(detto.encode()) % 190,) * 3, outline="black")
+    return img
 
+
+from app import foto, linux, linux_voci as V, linux_x11, mano, posto, strato  # noqa: E402
+
+foto.prendi = _foto
 strato.SU_LINUX = True
 mano.WINDOWS = posto.WINDOWS = False
 V._chiedi, V._collega = risponde, lambda: None
@@ -197,17 +222,19 @@ _dormi = time.sleep
 time.sleep = lambda s: _dormi(min(s, 0.004))
 
 
-def programma(nome, *finestre, **k):
-    """Un programma aperto, con le sue finestre."""
+def programma(nome, *finestre, processo=0, **k):
+    """Un programma aperto, con le sue finestre. «processo»: il suo numero (di solito 77)."""
     p = Ogg(75, nome, figli=finestre, **k)
     _radice.metti(p)
+    if processo:
+        p.di(f":1.{processo}")
     return p
 
 
-def finestra(numero, sua, titolo=None, app="Sportello", **altro):
+def finestra(numero, sua, titolo=None, app="Sportello", processo=77, **altro):
     """Quella che il sistema sa di una finestra: «sua» e' l'oggetto dell'accessibilita'."""
     x, y, w, h = sua.zona
-    return {"numero": numero, "app": app, "titolo": sua.nome if titolo is None else titolo, "pid": 77, "classe": app.lower(), "x": x, "y": y, "w": w, "h": h, "dentro": (x, y, w, h),
+    return {"numero": numero, "app": app, "titolo": sua.nome if titolo is None else titolo, "pid": processo, "classe": app.lower(), "x": x, "y": y, "w": w, "h": h, "dentro": (x, y, w, h),
             "ombra": [0, 0, 0, 0], "sua": sua, **altro}
 
 

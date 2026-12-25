@@ -7,7 +7,10 @@ cartella cliccando in giro. Qui:
 - al_suo_posto(): l'utente ha detto «sul Desktop» e la finestra mostra Documenti: col solo nome il file finirebbe li' (e' successo esportando e stampando);
 - metti(): il nome si mette nel campo tutto insieme: battendolo si apre l'elenco dei suggerimenti, che copre «Salva» e si mangia il clic;
 - il_pulsante(): «Salva» su un computer in inglese e' «Save»: quello che conferma e' sempre lo stesso pulsante;
-- prima() e dopo(): quando la finestra si chiude, il file c'e' davvero, e proprio dove doveva? Lo si guarda sul disco, e lo si dice."""
+- prima() e dopo(): quando la finestra si chiude, il file c'e' davvero, e proprio dove doveva? Lo si guarda sul disco, e lo si dice.
+
+Sul Mac e su Linux quelle finestre sono fatte in tutt'altro modo: come si riconoscono, si riempiono e si confermano sta in finestra_file_mac.py e finestra_file_linux.py. Quello che si
+decide (dove va il file, se c'e' davvero, che cosa dirne) sta qui per tutti."""
 from __future__ import annotations
 
 import ctypes
@@ -17,15 +20,20 @@ import time
 from pathlib import Path
 
 from . import elenchi_grandi
+from .strato import mac
 
 _IL_NOME = (1001, 1148, 1152)   # il campo del nome: in «Salva con nome», in «Apri», in «Scegli una cartella» e nelle finestre di una volta
 _DENTRO = ("DUIViewWndClassName", "SHELLDLL_DefView")
 _DELLA_STAMPA = (1056, 1058)    # «Tutto» e «Pagine»: anche «Stampa» ha un elenco (di stampanti) e un campo 1152 (quali pagine), e sembrava una finestra dei file (24/12/2026)
 # Come si dicono «vai avanti» e «lascia stare» in quelle finestre: Jack usa la lingua dell'utente, il pulsante quella del computer.
-_AVANTI = re.compile(r"(?i)^\W*(?:salva|save|speichern|sichern|enregistrer|guardar|salvar|desa|gem|spara|lagre|opslaan|tallenna|zapisz|uložit|uložiť|shrani|spremi|mentés|salvează|salvare|kaydet|сохранить|зберегти|"
-                     r"αποθήκευση|保存|저장|apri|open|öffnen|ouvrir|abrir|obre|åbn|öppna|åpne|openen|avaa|otwórz|otevřít|otvoriť|megnyitás|deschide(?:re)?|aç|открыть|відкрити|άνοιγμα|打开|開く|열기|"
-                     r"ok|conferma|confirm\w*|seleziona\w*|select\w*|scegli|choose|invio|enter)\W*$")
-_INDIETRO = re.compile(r"(?i)^\W*(?:annulla|cancel|abbrechen|annuler|cancelar|cancel·la|annuller|avbryt|annuleren|peruuta|anuluj|storno|zrušit|zrušiť|prekliči|odustani|mégse|anulare|iptal|отмена|скасувати|άκυρο|取消|キャンセル|취소)\W*$")
+_PER_SALVARE = (r"salva|registra|save|speichern|sichern|enregistrer|guardar|salvar|desa|gem|spara|lagre|opslaan|bewaar|tallenna|zapisz|uložit|uložiť|shrani|spremi|mentés|salvează|salvare|kaydet|сохранить|"
+                r"зберегти|αποθήκευση|保存|저장")
+_PER_APRIRE = r"apri|open|öffnen|ouvrir|abrir|obre|åbn|öppna|åpne|openen|avaa|otwórz|otevřít|otvoriť|megnyitás|deschide(?:re)?|aç|открыть|відкрити|άνοιγμα|打开|開く|열기"
+SALVA, APRE = re.compile(rf"(?i)^\W*(?:{_PER_SALVARE})\W*$"), re.compile(rf"(?i)^\W*(?:{_PER_APRIRE})\W*$")
+AVANTI = re.compile(rf"(?i)^\W*(?:{_PER_SALVARE}|{_PER_APRIRE}|ok|conferma|confirm\w*|seleziona\w*|select\w*|scegli|choose|invio|enter)\W*$")
+INDIETRO = re.compile(r"(?i)^\W*(?:annulla|cancel|abbrechen|annuler|cancelar|cancel·la|annuller|avbryt|annuleren|peruuta|anuluj|storno|zrušit|zrušiť|prekliči|odustani|mégse|anulare|iptal|отмена|скасувати|άκυρο|取消|キャンセル|취소)\W*$")
+NO = re.compile(r"(?i)^\W*(?:no|non|nein|não|nao|nej|nei|nee|ei|nie|ne|nem|nu|hayır|нет|ні|όχι|否|いいえ|아니(?:요|오)?)\W*$")
+_LENTO = 2.0                    # secondi: quanto si aspetta un gesto prima di dire che si e' perso
 ATTESA = 2.5                    # secondi: quanto un programma ci mette di solito a scrivere il file
 
 
@@ -33,11 +41,18 @@ class Errore(Exception):
     """Quel percorso non va: lo si dice prima di scriverlo."""
 
 
+def _suo():
+    """Come si parla con quelle finestre su questo sistema, che non e' Windows."""
+    return mac.le_finestre_dei_file()
+
+
 def _numero(h: int) -> int:
     return ctypes.windll.user32.GetDlgCtrlID(ctypes.c_void_p(h))
 
 
-def _si_vede(h: int) -> bool:
+def _si_vede(h) -> bool:
+    if mac.altrove():
+        return _suo().ancora_li(h)
     return bool(ctypes.windll.user32.IsWindowVisible(ctypes.c_void_p(h)))
 
 
@@ -64,6 +79,8 @@ def _dove(barra: str) -> tuple[str, str]:
 
 def guarda(finestra: int) -> dict | None:
     """{"h", "campo": il campo del nome, "z": dov'e', "nome": che cosa c'e' scritto, "cartella", "detta", "ok": il pulsante che conferma}. None = non e' una di quelle."""
+    if mac.altrove():
+        return _suo().guarda(finestra)
     if os.name != "nt" or not finestra or elenchi_grandi._classe(finestra) != "#32770":
         return None
     figlie = [(h, elenchi_grandi._classe(h)) for h in elenchi_grandi._figlie(finestra)]
@@ -81,11 +98,16 @@ def guarda(finestra: int) -> dict | None:
 
 def il_pulsante(d: dict, nome) -> str:
     """Il nome che ha su questo computer il pulsante che Jack chiama «Salva», «Apri» o «Annulla». "" = parla d'altro."""
-    return d.get("ok") or "" if _AVANTI.match(str(nome or "")) else d.get("no") or "" if _INDIETRO.match(str(nome or "")) else ""
+    return d.get("ok") or "" if AVANTI.match(str(nome or "")) else d.get("no") or "" if INDIETRO.match(str(nome or "")) else ""
 
 
-def col_cursore(finestra: int) -> int:
+def col_cursore(finestra: int):
     """Il campo del nome, se e' li' che si sta per scrivere (0 = no)."""
+    if mac.altrove():
+        try:
+            return _suo().col_cursore(finestra) or 0
+        except Exception:  # noqa: BLE001 - un programma che non si lascia leggere: si scrive dov'e' il cursore, come sempre
+            return 0
     d = guarda(finestra)
     if not d:
         return 0
@@ -137,9 +159,11 @@ def dove_chiesto(finestra: int, cartella: str) -> tuple[str, str]:
     return (giusto, detto) if detto and metti(d["campo"], giusto) else ("", "")
 
 
-def metti(campo: int, testo: str) -> bool:
+def metti(campo, testo: str) -> bool:
     """Il nome al posto di quello che c'e', come se lo si incollasse: cambiandolo in un altro modo si legge quello nuovo, ma certe finestre salvano col nome di prima
     (24/12/2026: «fatture dicembre» nel campo, «elenco.csv» sul disco)."""
+    if mac.altrove():
+        return _suo().metti(campo, testo)
     t = ctypes.create_unicode_buffer(testo)
     elenchi_grandi._manda(campo, 0x00B1, 0, -1)                      # tutto scelto
     elenchi_grandi._manda(campo, 0x00C2, 1, ctypes.addressof(t))     # e al suo posto questo
@@ -150,6 +174,16 @@ def metti(campo: int, testo: str) -> bool:
             return False
     elenchi_grandi._manda(campo, 0x00B1, len(testo), len(testo))   # il cursore in fondo
     return True
+
+
+def col_suo_nome(dati: dict) -> dict:
+    """Mac e Linux: il campo del nome si chiama come la scritta che ha accanto; se non ce l'ha, «Nome file»."""
+    for e in dati["elementi"] if dati.get("di_file") else ():
+        if e.get("nome_file"):
+            if not e["n"].strip():
+                e["vero"], e["n"] = e["n"], "Nome file"
+            dati["di_file"]["detto"] = e["n"]
+    return dati
 
 
 def riga(d: dict, campo: str) -> str:
@@ -202,11 +236,14 @@ def _quando(p: Path) -> tuple | None:
 
 def prima(finestra: int, anche_apri: bool = False) -> dict | None:
     """Com'e' la finestra un attimo prima del gesto. Anche quando sopra c'e' «Il file esiste gia': sostituirlo?», che e' una finestra sua. Quella di «Apri» solo se la si vuole."""
-    if os.name != "nt" or not finestra:
+    if not finestra or os.name != "nt" and not mac.altrove():
         return None
     try:
         d = guarda(finestra)
-        if not d and elenchi_grandi._classe(finestra) == "#32770":
+        if mac.altrove():
+            if not d and (d := _suo().sotto(finestra)):
+                d["domanda"] = True
+        elif not d and elenchi_grandi._classe(finestra) == "#32770":
             di_chi = ctypes.windll.user32.GetWindow(ctypes.c_void_p(finestra), 4) or 0
             d = guarda(int(di_chi))
             if d:
@@ -247,6 +284,8 @@ def rispondi_si(era: dict | None, davanti: int, chiesto: str, scritto: str = "")
     p = _il_file({**era, "nome": scritto or (domanda or {}).get("nome") or era["nome"]})
     if not domanda or not domanda.get("domanda") or domanda["h"] != era["h"] or not p or not (_stesso_nome(p, chiesto) or any(_stesso_nome(q, chiesto) for q in _con_l_estensione(p))):
         return False
+    if mac.altrove():
+        return _suo().rispondi_si(davanti, p)
     u = ctypes.windll.user32
     pulsante = u.GetDlgItem(ctypes.c_void_p(davanti), _SI)
     if pulsante:
@@ -293,6 +332,8 @@ def premi_nel_messaggio(davanti: int, nome: str) -> bool:
 def ripremi(era: dict | None, davanti: int, scritto: str = "") -> bool:
     """Ha premuto «Salva» (o «Apri»), e la finestra e' ancora li' com'era: stesso nome, stessa cartella, nessun messaggio sopra, e il programma risponde. Il clic si e' perso (su un
     Windows lento il file non nasceva e Jack diceva «cambiato», 24/12/2026): si preme da dentro, una volta. Se fosse arrivato si sarebbe chiusa, o avrebbe detto perche' no."""
+    if mac.altrove():
+        return _ripremi_altrove(era, davanti, (scritto or (era or {}).get("nome") or "").strip())
     if os.name != "nt" or not era or era.get("domanda") or not davanti or davanti != era["h"]:
         return False
     from . import elementi
@@ -311,13 +352,35 @@ def ripremi(era: dict | None, davanti: int, scritto: str = "") -> bool:
     return False
 
 
+def _ripremi_altrove(era: dict | None, davanti: int, voluto: str) -> bool | str:
+    """True = il gesto si era perso, e il pulsante l'ho premuto da dentro. "tardi" = era solo lento, e adesso e' arrivato: prima di rifarlo si aspetta, se no su Linux, dove la finestra
+    dei file ci mette anche mezzo secondo ad accettare un Invio, il file veniva salvato e subito dopo «sostituito» (25/12/2026)."""
+    from . import mano
+
+    def com_era() -> dict | None:
+        d, dove = guarda(davanti), os.path.dirname(voluto)
+        # Sul Mac nel campo resta solo il nome, e la cartella la dice il menu «Dove»: puo' essere quella di prima, o quella dove l'ha appena portata Jack.
+        li = d and (d["cartella"] == era["cartella"] or bool(dove and d["cartella"]) and Path(d["cartella"]) == Path(dove))
+        return d if li and not d["spento"] and d["nome"].strip() in (voluto, re.split(r"[\\/]", voluto)[-1]) else None
+    if not era or era.get("domanda") or not voluto or davanti != era["h"]:
+        return False
+    fine, uguale = time.time() + _LENTO, None
+    while time.time() < fine:
+        if (mac.finestre() or [{}])[0].get("numero") != davanti:
+            return "tardi"
+        if mano.toccato() or not (uguale or (uguale := com_era())) and _suo().ancora_li(davanti):
+            return False
+        time.sleep(0.05)
+    return bool((ora := com_era()) and _suo().ripremi(ora))
+
+
 def dopo(era: dict | None, scritto: str = "", confermato: bool = False) -> str:
     """Se la finestra si e' chiusa: il file e' nato (o cambiato) adesso? «scritto» = il nome messo con quest'ultimo gesto. "" = non c'e' niente da dire."""
     if not era or _si_vede(era["h"]):
         return ""
     from . import file_pc
     p = _il_file({**era, "nome": scritto or era["nome"]})
-    if not p or p.is_dir():
+    if not p or os.path.isdir(p):
         return ""
     inizio, fine = time.time(), time.time() + (ATTESA if confermato or era.get("domanda") else 0.4)
     while True:
@@ -332,6 +395,9 @@ def dopo(era: dict | None, scritto: str = "", confermato: bool = False) -> str:
         time.sleep(0.15)
     if not confermato:   # si e' annullato, o la finestra l'ha chiusa qualcos'altro
         return ""
+    if not _si_puo_guardare(p.parent):
+        return (f"\n(La finestra si e' chiusa, ma in {file_pc.bella(p.parent)} questo computer non mi lascia guardare: non so se «{p.name}» c'e'. Dillo cosi', e chiedi all'utente di controllare; per vederlo "
+                "da solo serve il permesso «File e cartelle», nelle impostazioni della privacy del computer.)")
     if nato := _nato_adesso(era, p):
         return (f"\n(ATTENZIONE: il programma ha salvato «{nato.name}» in {file_pc.bella(nato.parent)}, non «{p.name}» in {file_pc.bella(p.parent)}. Rimettilo a posto con "
                 "pc_file_cambia («sposta», «rinomina»), e controlla.)")
@@ -339,6 +405,17 @@ def dopo(era: dict | None, scritto: str = "", confermato: bool = False) -> str:
         return (f"\n(ATTENZIONE: la finestra si e' chiusa, ma «{p.name}» in {file_pc.bella(p.parent)} e' ancora quello di prima ({time.strftime('%d/%m/%Y %H:%M', time.localtime(com_e[0]))}): non risulta "
                 "salvato adesso. Aspetta un momento, controlla con pc_file_leggi e non dirlo fatto se non e' cambiato.)")
     return (f"\n(ATTENZIONE: la finestra si e' chiusa, ma «{p.name}» in {file_pc.bella(p.parent)} non c'e' ancora. Prima di dire che e' salvato aspetta un momento e controlla con pc_file_leggi.)")
+
+
+def _si_puo_guardare(cartella: Path) -> bool:
+    """Sul Mac l'utente puo' non aver aperto a Jack la Scrivania o i Documenti: li' un file appena salvato c'e', e a Jack sembrerebbe di no."""
+    try:
+        with os.scandir(cartella):
+            return True
+    except PermissionError:
+        return False
+    except OSError:
+        return True
 
 
 def _nato_adesso(era: dict, p: Path) -> Path | None:

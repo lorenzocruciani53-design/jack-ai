@@ -218,21 +218,40 @@ def _la_finestra(f: dict) -> dict | None:
             return nota
     from . import linux
     programmi, titolo = _programmi(), _pulito(f["titolo"])
-    altre = {_pulito(w["titolo"]) for w in linux.finestre() if w["numero"] != f["numero"]} - {titolo, ""}
+    aperte = linux.finestre()
+    altre = {_pulito(w["titolo"]) for w in aperte if w["numero"] != f["numero"]} - {titolo, ""}
+    gia = {n["chi"] for w in aperte if w["numero"] != f["numero"] and (n := _V["finestre"].get(w["numero"]))}   # «Il file esiste gia'» di Qt ha lo stesso titolo della finestra che copre
     for suoi in (True, False):  # quelli chiusi in una scatola hanno un altro numero
         gruppo = [c for c in programmi if (c[1] == f["pid"]) == suoi]
         if gruppo and not suoi:  # GNOME disegna lui la barra dei programmi vecchi, e la presenta come se fosse la finestra: dentro ci sono solo «riduci» e «chiudi»
             nomi = _chiedi([_prop(c[0], "Accessible", "Name") for c in gruppo])
             gruppo = [c for c, n in zip(gruppo, nomi) if _valore(n) != "mutter-x11-frames"]
         sue = [c for c in cornici(gruppo) if c["ruolo"] in _FINESTRE and c["nome"] not in altre] if gruppo else []
-        voti = [((c["nome"] == titolo) * 4 + _ha(c["stati"], _ATTIVA) * 2 + _ha(c["stati"], _SI_VEDE), c) for c in sue]
+        voti = [((c["nome"] == titolo) * 4 + _ha(c["stati"], _ATTIVA) * 2 + _ha(c["stati"], _SI_VEDE) - (c["chi"] in gia) * 0.5, c) for c in sue]
         buone = [v for v in voti if v[0] >= (1 if suoi else 4)] if titolo or f["pid"] else []
         if buone:
             voto, scelta = max(buone, key=lambda v: v[0])
+            if suoi and (voto < 4 or not titolo) and (vera := _di_chi_non_ne_ha(programmi, aperte, f)):
+                voto, scelta = 4, vera
             if voto > 1:  # una che «si vede» e basta puo' essere un'altra: la prossima volta si riguarda
                 _V["finestre"] = {**dict(list(_V["finestre"].items())[-40:]), f["numero"]: scelta}
             return scelta
     return None
+
+
+def _di_chi_non_ne_ha(programmi: list[tuple], aperte: list[dict], f: dict) -> dict | None:
+    """«Salva con nome» di GNOME la disegna un programma a parte (il portale), e la scrivania la da' per sua: chi l'ha davvero e' uno che, per la scrivania, di finestre non ne ha.
+    «Il file esiste gia'», che non ha titolo, e' dello stesso programma della finestra che copre."""
+    titolo, coperta = _pulito(f["titolo"]), None
+    if titolo:
+        con_le_loro = {w["pid"] for w in aperte}
+        altri = [c for c in programmi if c[1] not in con_le_loro]
+    else:
+        sotto = next((w for w in aperte if w["numero"] == f.get("di") and _pulito(w["titolo"])), None)
+        coperta = _la_finestra(sotto) if sotto else None
+        altri = [c for c in programmi if c[0] == coperta["app"]] if coperta and coperta["pid"] != f["pid"] else []
+    sue = [c for c in cornici(altri) if c["ruolo"] in _FINESTRE and _ha(c["stati"], _SI_VEDE)] if altri else []
+    return next((c for c in sue if (c["nome"] == titolo if titolo else c["chi"] != coperta["chi"])), None)
 
 
 def _come_misura(chi: tuple, app: tuple, f: dict) -> tuple[int, float, float, float]:
@@ -529,7 +548,9 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
         elementi.append(e)
         letti[(tipo, nome, v["x"], v["y"])] = v["chi"]
     _ricorda(letti)
-    return {"finestra": f["titolo"], "app": f["app"], "elementi": elementi}
+    from . import finestra_file_linux
+    dei_file = finestra_file_linux.segna(f, sua, tutte, elementi, letti) if davanti else None   # «Apri», «Salva con nome»: qual e' il campo del nome
+    return {"finestra": f["titolo"], "app": f["app"], "elementi": elementi, **({"di_file": dei_file} if dei_file else {})}
 
 
 def _ricorda(letti: dict) -> None:

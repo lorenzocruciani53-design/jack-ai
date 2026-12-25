@@ -2,6 +2,7 @@
 sportello_linux.py titolo x y colore registro"""
 import json
 import sys
+import time
 
 import gi
 
@@ -14,7 +15,7 @@ titolo, x, y, registro = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.ar
 
 def segna(cosa, **dati):
     with open(registro, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"cosa": cosa, **dati}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"cosa": cosa, **dati, "quando": round(time.time(), 2)}, ensure_ascii=False) + "\n")
 
 
 w = Gtk.Window(title=titolo)
