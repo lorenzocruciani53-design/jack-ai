@@ -96,6 +96,7 @@ CATALOGO: dict[str, dict] = {
     "todoist": {"nome": "Todoist", "tipo": "mcp", "url": "https://ai.todoist.net/mcp", "sigla": "T", "colore": "#E44332",
                 "descr": "Le tue cose da fare"},
     "dropbox": {"nome": "Dropbox", "tipo": "mcp", "url": "https://mcp.dropbox.com/mcp", "chiavi": "DROPBOX", "sigla": "Db", "colore": "#0061FE",
+                "parametri": {"token_access_type": "offline"},  # se no il collegamento dura 4 ore
                 "descr": "File e cartelle di Dropbox"},
     "canva": {"nome": "Canva", "tipo": "mcp", "url": "https://mcp.canva.com/mcp", "chiavi": "CANVA", "sigla": "C", "colore": "#7D2AE8",
               "descr": "I tuoi progetti grafici"},
@@ -640,7 +641,10 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
                                            registrazione=not voce.get("chiavi"))
             if voce.get("chiavi"):  # niente registrazione automatica: la chiave di Jack per questo servizio
                 cid, segreto_cliente = chiavi_servizio(servizio)
-                cliente = {"client_id": cid, "client_secret": segreto_cliente, "auth_method": "client_secret_post"}
+                metodi = meta.get("metodi_auth") or []  # Zoom accetta la chiave solo nell'intestazione
+                solo_basic = "client_secret_basic" in metodi and "client_secret_post" not in metodi
+                cliente = {"client_id": cid, "client_secret": segreto_cliente,
+                           "auth_method": "client_secret_basic" if solo_basic else "client_secret_post"}
             else:
                 cliente = await mcp_client.registra(meta, ritorno)
         except mcp_client.SenzaAccesso:
@@ -656,6 +660,7 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
             meta = {**meta, "resource": ""}
         if meta.get("scope"):
             parametri["scope"] = meta["scope"]
+        parametri.update(voce.get("parametri") or {})
         url = meta["authorization_endpoint"] + ("&" if "?" in meta["authorization_endpoint"] else "?") + urlencode(parametri)
         flusso["mcp"] = {"url": indirizzo, **meta, **cliente}
     _FLUSSI[stato] = flusso
@@ -909,7 +914,8 @@ async def gettone(username: str, voce: dict, forza: bool = False) -> str:
             # Chi si era collegato quando il servizio registrava ancora Jack da solo (Canva, Dropbox...) tiene il suo cliente.
             if CATALOGO.get(voce["servizio"], {}).get("chiavi") and not m.get("client_secret") and m.get("auth_method") != "none":
                 cid, segreto_cliente = chiavi_servizio(voce["servizio"])
-                m = {**m, "client_id": cid, "client_secret": segreto_cliente, "auth_method": "client_secret_post"}
+                m = {**m, "client_id": cid, "client_secret": segreto_cliente,
+                     "auth_method": m.get("auth_method") or "client_secret_post"}
             url = m.get("token_endpoint", "")
             dati.update(client_id=m.get("client_id", ""), **({"resource": m["resource"]} if m.get("resource") else {}))
             auth = mcp_client.autenticazione_cliente(m, dati)
