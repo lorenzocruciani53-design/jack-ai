@@ -375,6 +375,7 @@ def su_bianco(img):
 
 
 # Il lettore di Windows ogni tanto spezza una parola: «Paes e», «A ri». Fra due parole vere lo spazio piu' stretto, su 405 in tre caratteri e cinque misure, e' 0,20 dell'altezza (25/12/2026).
+# Solo li': il lettore del Mac le parole non le spezza, e quando non sa dove sta una le da' il posto di tutta la riga.
 _MAI_UNO_SPAZIO = 0.13
 
 
@@ -401,7 +402,7 @@ def _gruppi(img, ingrandisci: float) -> tuple[list[list[tuple]], float]:
             if vuoto > 1.6:
                 fuori.append(gruppo)
                 gruppo = []
-            if gruppo and vuoto < _MAI_UNO_SPAZIO and gruppo[-1][0][-1:].isalpha() and voce[0][:1].islower():
+            if gruppo and vuoto < _MAI_UNO_SPAZIO and gruppo[-1][0][-1:].isalpha() and voce[0][:1].islower() and not mac.altrove():
                 p = gruppo.pop()
                 y0, y1 = min(p[2], voce[2]), max(p[2] + p[4], voce[2] + voce[4])
                 voce = (p[0] + voce[0], p[1], y0, voce[1] + voce[3] - p[1], y1 - y0)

@@ -522,8 +522,12 @@ ver([s[0] for s in a_vista._senza_titolo(IN_CIMA, "Rubrica — Giochino")] == ["
 # una parola spezzata dal lettore torna intera; due parole vicine restano due
 vere_parole, pc_testo._parole = pc_testo._parole, lambda _img: [[("Paes", 10, 10, 40, 20), ("e", 51.5, 14, 10, 14)], [("Via", 10, 50, 30, 20), ("a", 45, 54, 10, 14), ("12", 70, 50, 20, 20), ("B", 92, 50, 10, 20)], [("Salva", 10, 90, 50, 20), ("con", 64, 94, 30, 14)]]
 spezzate = [r[0] for r in pc_testo.righe(Image.new("L", (300, 120), 255))]
-pc_testo._parole = vere_parole
+pc_testo._parole = lambda _img: [[("Salva", 10, 10, 90, 20), ("con", 10, 10, 90, 20), ("nome", 10, 10, 90, 20)]]
+altrove, pc_testo.mac.altrove = pc_testo.mac.altrove, lambda: True
+sul_mac = [r[0] for r in pc_testo.righe(Image.new("L", (300, 120), 255))]
+pc_testo.mac.altrove, pc_testo._parole = altrove, vere_parole
 ver(spezzate == ["Paese", "Via a 12 B", "Salva con"], "«Paes e» e' «Paese»; «Salva con» resta di due parole", spezzate)
+ver(sul_mac == ["Salva con nome"], "sul Mac le parole senza un posto loro non si attaccano", sul_mac)
 cercati = elementi._CERCATI.get(elementi.insieme.chat_adesso() or "", ())
 elementi._CERCATI[elementi.insieme.chat_adesso() or ""] = ("118",)
 detto = elementi._quella_chiesta({"finestra": "Rubrica", "elementi": viste, "a_vista": True, "hwnd": 1})[1]
