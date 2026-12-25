@@ -5605,8 +5605,8 @@ chiedere all'utente quale, non mandare niente). Se Jack ha gia' cercato e c'e' u
 def _omonimi(stato: dict, finestra: str, invio: dict) -> str:
     """«Scrivi a Marco» e la ricerca ha mostrato Marco Rossi E Marco Verdi: non si sceglie a caso, si chiede.
     Guarda le righe/voci di tutti gli elenchi visti in questa richiesta (anche la ricerca, non solo la chat aperta)."""
-    aperta = re.search(r"(?m)(?:Digita|Scrivi) un messaggio per (.+?)(?:\s*\(contiene|\s*\[|$)", finestra)
-    chat = " ".join((aperta.group(1) if aperta else str(invio.get("a") or "")).split())
+    vista = whatsapp_vista.vista(finestra)
+    chat = " ".join(((vista.aperta if vista else "") or str(invio.get("a") or "")).split())
     parole_chat = chat.split()
     if len(parole_chat) < 2:
         return ""
@@ -5617,9 +5617,9 @@ def _omonimi(stato: dict, finestra: str, invio: dict) -> str:
     primo = re.escape(detto[0])
     righe = "\n".join(str(m.get("content") or "") for m in stato.get("messages") or [] if m.get("role") == "tool")
     nomi = set()
-    for r in re.findall(r"(?m)^\s*\d+\.\s*(?:riga|voce di elenco):\s*(?:\d+ messaggi? non lett[io] )?(?:gruppo )?(.+)$", righe):
-        m = re.match(rf"({primo}\s+[A-ZÀ-Ý][\w'À-ÿ]*)", r.strip())
-        if m:
+    for r in re.findall(r"(?m)^\s*\d+\.\s*(?:riga|voce di elenco):\s*(.+)$", righe):
+        m = re.match(rf"({primo}\s+([^\W\d_])[\w'À-ÿ]*)", whatsapp_vista.senza_non_letti(r))
+        if m and m.group(2).isupper():
             nomi.add(" ".join(m.group(1).split()))
     if len(nomi) < 2 or chat not in nomi and not any(chat.startswith(n) for n in nomi):
         return ""
@@ -5655,7 +5655,7 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
     piatto = lambda t: " ".join(re.sub(r"[^\w\s]", " ", str(t).lower()).split())
     testo = piatto(invio.get("testo"))
     # solo i messaggi della chat aperta («testo: Tu: ...»), non l'anteprima di un'altra chat nell'elenco
-    gia = [r for r in re.findall(r"(?m)^\s*\d+\.\s*[^:\n]+:\s*Tu: (.+)$", finestra) if testo and piatto(r) == testo]
+    gia = [mio for r in re.findall(r"(?m)^\s*\d+\.\s*(?!riga|voce)[^:\n]+:\s*([^\n:]{1,20}: .+)$", finestra) if testo and (mio := whatsapp_vista.scritto_da_me(r)) and piatto(mio) == testo]
     if gia:  # lo stesso messaggio e' gia' nella chat: mandarlo di nuovo e' quasi sempre uno sbaglio
         return (f"nella chat c'e' gia' «Tu: {gia[0][:120]}», lo stesso messaggio: se l'utente non ti ha chiesto di "
                 "mandarlo di nuovo, non mandarlo e digli che c'era gia'")
@@ -6335,7 +6335,7 @@ async def _aspetta_risposta(stato: dict, pc_id: str, a_chi: str, testo: str) -> 
                         "risposto: di' che il messaggio e' partito e che la risposta non hai potuto aspettarla.")
             continue
         perso = 0
-        if not c.mio and (prima is None or prima.mio or (c.ora, c.testo) != (prima.ora, prima.testo)):
+        if not c.mio and not c.scrive and not c.bozza and (prima is None or prima.mio or (c.ora, c.testo) != (prima.ora, prima.testo)):
             return ("\n\nHO ASPETTATO E HA RISPOSTO. ADESSO SU WHATSAPP (letto in questo istante):\n- "
                     + whatsapp_vista.ultimo_messaggio(c) + ".\nRiferisci questa risposta all'utente.")
     return (f"\n\nHO ASPETTATO {ATTESA_RISPOSTA} SECONDI guardando la chat: {nome} non ha ancora risposto. Di' che il messaggio "

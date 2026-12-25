@@ -16,8 +16,9 @@ from __future__ import annotations
 
 import asyncio
 import re
+import unicodedata
 
-from . import prima_di_scrivere, ragionamento, whatsapp_vista
+from . import parole_pc, prima_di_scrivere, ragionamento, whatsapp_vista
 
 # ------------------------------------------------------------------ nomi e parole
 
@@ -175,11 +176,9 @@ async def _chiudi_vecchio(chiedi, a: dict) -> dict:
 
 # ------------------------------------------------------------------ un messaggio WhatsApp, dall'inizio alla fine
 
-_CERCA = re.compile(r"(?m)^\s*(\d+)\.\s+(?:campo|area) di testo: (Cerca o (?:avvia|inizia) una nuova chat)")
-_SCRIVI = re.compile(r"(?m)^\s*(\d+)\.\s+(?:campo|area) di testo: ((?:Digita|Scrivi) un messaggio(?: per [^\n]+?)?)(?: \(contiene «[^\n]*)?(?: \[[^\n]*)?$")
-_PULSANTE_CHAT = re.compile(r"(?m)^\s*(\d+)\.\s+pulsante: (Chat)\b")
-_RIGHE = re.compile(r"(?m)^\s*(\d+)\.\s+riga: (.+?)(?: \[cursore qui\])?$")
-_SENZA_ACCESSO = re.compile(r"(?i)chiede l'accesso|senza accesso|codice qr")
+# WhatsApp puo' essere in qualunque lingua: le sue caselle le riconosce whatsapp_vista (ricerca, casella), con le parole di parole_pc.
+_PULSANTE_CHAT = re.compile(rf"(?m)^[^\S\n]*(\d+)\.\s+pulsante: ({'|'.join(sorted(map(re.escape, parole_pc.WA_LE_CHAT), key=len, reverse=True))})(?= [\[(]|[^\S\n]*$)")   # «Conversas arquivadas» no
+_SENZA_ACCESSO = re.compile(r"(?i)chiede l'accesso|senza accesso|\bqr[- ]?(?:code|kod|код|コード|코드)|(?:codice|c[oó]digo|code|codi|codul|kod|kode|код\w?|κωδικ\w{1,3}|mã|رمز|קוד) qr\b|二维码|二維碼|行動條碼")
 RIPROVE = 5          # quante volte rilegge mentre WhatsApp carica o cerca
 PAUSA = 0.7
 
@@ -189,20 +188,26 @@ def _storto(testo: str) -> bool:
     return bool(ragionamento.fallito("pc_messaggio", testo)) or str(testo).startswith(("L'utente NON", "L'utente ha piu' PC"))
 
 
+def _liscio(nome: str) -> str:
+    """Senza accenti: chi scrive «mama» o «Nicolo» vuole «Mamá» e «Nicolò». I segni che cambiano la lettera (in giapponese か e が, nelle scritture indiane) restano."""
+    return unicodedata.normalize("NFC", "".join(c for c in unicodedata.normalize("NFD", nome) if unicodedata.combining(c) in (0, 7, 8, 9)))
+
+
 def scegli_chat(testo: str, a: str) -> tuple[dict | None, list[str]]:
     """La riga della chat col nome chiesto, nell'elenco letto dal PC: (scelta, []), (None, [nomi tra cui scegliere]) o
     (None, []). Il nome uguale vince; se no va bene chi ha tutte quelle parole nel nome, solo se e' uno."""
     piano = whatsapp_vista._piano
-    voluto = piano(a)
+    voluto, lingue = piano(a), whatsapp_vista.lingue(testo)
     viste: dict[str, dict] = {}
-    for numero, riga in _RIGHE.findall(testo or ""):
-        pezzi = whatsapp_vista.spezza(riga)
+    for numero, riga, _scelta in whatsapp_vista.righe(testo):
+        pezzi = whatsapp_vista.spezza(riga, lingue, (a,))
         nome = pezzi[2] if pezzi else " ".join(riga.split())  # senza ora: un contatto con cui non c'e' ancora una chat
         if piano(nome) and piano(nome) not in viste:
-            viste[piano(nome)] = {"numero": int(numero), "riga": riga, "nome": nome}
+            viste[piano(nome)] = {"numero": numero, "riga": riga, "nome": nome}
     if voluto in viste:
         return viste[voluto], []
-    simili = [v for k, v in viste.items() if voluto and set(voluto.split()) <= set(k.split()) and len(k.split()) <= 6]
+    simili = [v for k, v in viste.items() if voluto and _liscio(k) == _liscio(voluto)] or [
+        v for k, v in viste.items() if voluto and set(_liscio(voluto).split()) <= set(_liscio(k).split()) and len(k.split()) <= 6]
     if len(simili) == 1:
         return simili[0], []
     return None, [v["nome"] for v in simili]
@@ -232,26 +237,25 @@ async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, p
     if _storto(t):
         return fine("errore", t)
     for _ in range(RIPROVE):  # la pagina puo' essere ancora in caricamento
-        if whatsapp_vista.vista(t) or _CERCA.search(t) or _SENZA_ACCESSO.search(t):
+        if whatsapp_vista.vista(t) or whatsapp_vista.ricerca(t) or _SENZA_ACCESSO.search(t):
             break
         await asyncio.sleep(PAUSA)
         t = await esegui(stato, "pc_elementi", {**pc})
-    if _SENZA_ACCESSO.search(t) and not _CERCA.search(t):
+    if _SENZA_ACCESSO.search(t) and not whatsapp_vista.ricerca(t) and not whatsapp_vista.vista(t):   # se le chat si vedono e' dentro: «QR code» sta in un messaggio
         return fine("accesso", "NON MANDATO: WhatsApp su quel PC chiede l'accesso (codice QR). Di' all'utente di inquadrarlo col "
                                "telefono, da WhatsApp › Dispositivi collegati, e poi di riscriverti.")
     v = whatsapp_vista.vista(t)
-    nome = v.aperta if v and v.aperta and whatsapp_vista._piano(v.aperta) == whatsapp_vista._piano(a) else ""
+    nome = v.aperta if v and v.aperta and not v.dedotta and whatsapp_vista._piano(v.aperta) == whatsapp_vista._piano(a) else ""
     verificata = bool(nome)
     if not nome:
-        campo = _CERCA.search(t)
-        if not campo and _PULSANTE_CHAT.search(t):  # e' in un'altra sezione (Stato, Canali, il profilo): si torna alle chat
-            m = _PULSANTE_CHAT.search(t)
+        campo = whatsapp_vista.ricerca(t)
+        if not campo and (m := _PULSANTE_CHAT.search(t)):  # e' in un'altra sezione (Stato, Canali, il profilo): si torna alle chat
             t = await esegui(stato, "pc_clicca_elemento", {"numero": int(m.group(1)), "nome": m.group(2), "spiegazione": "Torno alle chat", **pc})
-            campo = _CERCA.search(t)
+            campo = whatsapp_vista.ricerca(t)
         if not campo:
             return fine("errore", "NON MANDATO: non trovo la casella «Cerca» di WhatsApp" + (f": {t[:200]}" if _storto(t) else
                         ". Guarda con pc_elementi cosa c'e' davanti e continua tu."))
-        t = await esegui(stato, "pc_scrivi_testo", {"numero": int(campo.group(1)), "nome": campo.group(2), "testo": a,
+        t = await esegui(stato, "pc_scrivi_testo", {"numero": campo[0], "nome": campo[1], "testo": a,
                                                     "sostituisci": True, "spiegazione": f"Cerco {a}", **pc})
         scelta, altre = None, []
         for giro in range(RIPROVE):
@@ -274,7 +278,7 @@ async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, p
             if _storto(t):
                 return fine("errore", t)
             v = whatsapp_vista.vista(t)
-            if _SCRIVI.search(t) and (not v or not v.aperta or whatsapp_vista._piano(v.aperta) == whatsapp_vista._piano(scelta["nome"])):
+            if (v.casella if v else whatsapp_vista.casella(t)) and (not v or not v.aperta or whatsapp_vista._piano(v.aperta) == whatsapp_vista._piano(scelta["nome"])):
                 break
             await asyncio.sleep(PAUSA)
             t = await esegui(stato, "pc_elementi", {**pc})
@@ -282,8 +286,8 @@ async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, p
         if v and v.aperta and whatsapp_vista._piano(v.aperta) != whatsapp_vista._piano(scelta["nome"]):
             return fine("errore", f"NON MANDATO: volevo aprire la chat con «{scelta['nome']}» ma davanti c'e' quella con «{v.aperta}»: non "
                                   "scrivo a un'altra persona. Riprova, o guarda con pc_elementi.")
-        nome, verificata = scelta["nome"], bool(v and v.aperta)  # letto in cima alla chat, non solo cliccato
-    campo = _SCRIVI.search(t)
+        nome, verificata = scelta["nome"], bool(v and v.aperta and not v.dedotta)  # letto in cima alla chat, non solo cliccato
+    campo = v.casella if v else whatsapp_vista.casella(t)
     if not campo:
         return fine("errore", f"NON MANDATO: nella chat con «{nome}» non trovo la casella per scrivere. Guarda con pc_elementi e "
                               "continua tu.")
@@ -295,7 +299,7 @@ async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, p
     stato["chat_verificata"] = nome if verificata else ""
     try:
         esito = await esegui(stato, "pc_scrivi_testo", {
-            "numero": int(campo.group(1)), "nome": campo.group(2), "testo": testo, "invio": True, "sostituisci": True,
+            "numero": campo[0], "nome": campo[1], "testo": testo, "invio": True, "sostituisci": True,
             "manda_a": f"{nome} su WhatsApp", "spiegazione": str(argomenti.get("spiegazione") or f"Scrivo a {nome}")[:200], **pc})
     finally:
         stato.pop("chat_verificata", None)
