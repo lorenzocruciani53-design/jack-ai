@@ -346,7 +346,7 @@ def _e_sua(f: dict, nome: str) -> bool:
     if _NON_SUA.search(f["app"]) or _NON_DISEGNA.search(f["app"]):
         return False
     tutto = _piatto(_bel_nome(nome))
-    pezzi = [_piatto(_bel_nome(p.strip())) for p in re.split(r"\s[-–—|]\s", f["titolo"])]
+    pezzi = [_piatto(_bel_nome(p.strip())) for p in re.split(r"\s[-–—|]\s", " ".join(f["titolo"][:400].split()))]
     return bool(tutto) and (_chiave(nome) in re.split(r"[\s.]+", _piatto(f["app"])) or any(p == tutto or " " in tutto and p.startswith(tutto + " ") for p in pezzi))
 
 
