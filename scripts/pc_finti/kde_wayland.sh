@@ -1,4 +1,4 @@
-# Una scrivania KDE Plasma vera su Wayland, senza monitor (li finge lei: SCHERMI=1 o 2); poi parte la prova (PROVA, se non e' prova.py).
+# Una scrivania KDE Plasma vera su Wayland, senza monitor (li finge lei: SCHERMI=1 o 2, SCALA=1.5 per tutto piu' grande, come sui portatili); poi parte la prova (PROVA, se non e' prova.py).
 # Dove si mettono le finestre, dov'e' il mouse e chi ha il permesso di muoverlo lo decide KDE, come sui PC veri.
 if [ "$1" != dentro ]; then   # prima l'ambiente, poi il suo D-Bus: quello che si accende da solo deve trovarlo gia' giusto
   mkdir -p uscita; unset DISPLAY WAYLAND_DISPLAY
@@ -13,7 +13,7 @@ mkdir -p ~/.config; printf '[Layout]\nLayoutList=it\nUse=true\n' > ~/.config/kxk
 kwin_wayland --version
 (pipewire & sleep 1; wireplumber) > uscita/pipewire.txt 2>&1 &
 X=--xwayland; [ $KDE_SESSION_VERSION = 5 ] && X=   # quello di Ubuntu 24.04 senza una scheda grafica cade, e KWin 5 resta fermo ad aspettarlo
-kwin_wayland --virtual --width 1920 --height 1080 --output-count ${SCHERMI:-1} $X --no-lockscreen --socket wayland-0 > uscita/kwin.txt 2>&1 &
+kwin_wayland --virtual --width 1920 --height 1080 --scale ${SCALA:-1} --output-count ${SCHERMI:-1} $X --no-lockscreen --socket wayland-0 > uscita/kwin.txt 2>&1 &
 for i in $(seq 60); do sleep 0.5; [ -S $XDG_RUNTIME_DIR/wayland-0 ] && break; done
 sleep 3
 export WAYLAND_DISPLAY=wayland-0; [ -n "$X" ] && export DISPLAY=:$(ls /tmp/.X11-unix 2>/dev/null | sed -n 's/^X//p' | head -1)

@@ -12,4 +12,4 @@ else
 fi
 python3 -m pip install --quiet --break-system-packages --root-user-action=ignore mss==10.2.0 pillow==13.0.0 python-xlib==0.33 jeepney==0.9.0 websockets==15.0.1 pypdf==7.4.2 cryptography
 useradd -m marta; mkdir -p uscita /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; chown -R marta .
-runuser -u marta -- env HOME=/home/marta PROVA="$PROVA" PARTE="$PARTE" CHE="$CHE" SOLO="$SOLO" SCHERMI="$SCHERMI" SENZA_PERMESSO="$SENZA_PERMESSO" GITHUB_ACTIONS="$GITHUB_ACTIONS" bash scripts/pc_finti/kde_wayland.sh
+runuser -u marta -- env HOME=/home/marta PROVA="$PROVA" PARTE="$PARTE" CHE="$CHE" SOLO="$SOLO" SCHERMI="$SCHERMI" SCALA="$SCALA" SENZA_PERMESSO="$SENZA_PERMESSO" GITHUB_ACTIONS="$GITHUB_ACTIONS" bash scripts/pc_finti/kde_wayland.sh

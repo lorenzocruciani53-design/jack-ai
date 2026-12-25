@@ -1130,8 +1130,8 @@ def di_kde(P):
     p = apri("KWrite", "kwrite")
     J("premi_tasti", tasti="ctrl+n")
     J("scrivi_testo", testo="latte, pane, uova")
-    for giro, altro in enumerate(({}, {"sostituiscilo": "prova kde.txt"})):
-        f = scrivania / "prova kde.txt"
+    for giro, (nome, altro) in enumerate((("prova kde.txt", {}), ("prova kde vecchia.txt", {"sostituiscilo": "prova kde vecchia.txt"}))):
+        f = scrivania / nome
         if giro:
             f.write_text("vecchio", encoding="utf-8")
             os.utime(f, (1e9, 1e9))
@@ -1142,7 +1142,7 @@ def di_kde(P):
         r = J("elementi")
         campo = re.search(r"scrivi in «([^»]*)»", _testo(r))
         ver(campo, "KWrite: riconosce la finestra dove si salva", _testo(r)[:1500])
-        r = J("scrivi_testo", nome=campo[1] if campo else "Name", testo="Desktop/prova kde.txt")
+        r = J("scrivi_testo", nome=campo[1] if campo else "Name", testo=f"Desktop/{nome}")
         r = J("clicca_elemento", nome="Salva", **altro)
         ver(aspetta(lambda: f.is_file() and "latte" in f.read_text(encoding="utf-8")), "c'era gia', e l'utente l'ha detto: lo sostituisce" if giro else "il file e' sul desktop, con dentro il testo",
             (f.read_text(encoding="utf-8") if f.is_file() else None, breve(r)))
