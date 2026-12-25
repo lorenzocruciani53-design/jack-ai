@@ -243,3 +243,60 @@ LAVORA = re.compile(CARICA.pattern + r"|\b(?:(?:invio|elaborazione|verifica|salv
 FORSE_LAVORA = re.compile(r"(?i)\b(?:un (?:attimo|istante|instant|moment)|st(?:o|iamo) \w+ndo|just a (?:moment|second|sec|minute)|one (?:moment|second)|hold on|hang on|processing|submitting|sending|saving|verifying|"
                           r"confirming|booking|checking|procesando|enviando|guardando|patientez|einen (?:moment|augenblick)|só um momento|processando|salvando|moment geduld|przetwarzanie|wysyłanie|ett ögonblick|"
                           r"et øjeblik|et øyeblikk)\b")
+
+# ------------------------------------------------------------------ WhatsApp
+
+# WhatsApp parla la lingua di chi lo usa, e i nomi delle sue caselle cambiano anche da una versione all'altra: qui si riconoscono dalla forma, «[scrivi] [un] messaggio [per] NOME» e «cerca … nuova chat».
+_WA_SCRIVI = (r"digita|scrivi|type|write|enter|escrib[eaí]|escribir|redacta|introduce|ingresa|écri(?:vez|re|s)|entre[zr]|saisi(?:ssez|r|s)|tape[zr]?|rédige[zr]|gib|geben sie|schreibe?|schreiben sie|"
+              r"verfassen? sie|verfasse|tippe|digit[ea]r?|escrev[ae]r?|insira|introduza|escriu(?:re|viu)?|scri(?:e|ere|eți|eţi)|taste(?:az[ăa]|ați)|introdu(?:ceți)?|typ|schrijf|voer|skriv|ange|indtast|"
+              r"kirjoita|kirjuta|sisesta|(?:ie)?rakstiet|raksti|ievadiet|(?:pa)?rašykite|įveskite|napisz|wpisz|napi[šs]te|napi[šs]|naps[aá][tť]|zadejte|zadajte|napíšte|napíš|vnesite|vtipkajte|upi[šs]ite|"
+              r"unesite|unesi|напишите|напиши|унесите|упишите|напишете|въведете|введите|написать|введіть|напишіть|γράψ(?:τε|ε)|πληκτρολογήστε|εισαγάγετε|írj(?:on|a be)?|ketik(?:kan)?|tulis|taip|nhập|soạn|"
+              r"mag-type ng|i-type(?: ang)?|andika|اكتب|أكتب|كتابة|أدخل|הקלד|הקלידו|כתוב|כתבו")
+_WA_UN = r"un|uno|una|a|an|the|your|new|votre|ton|tu|su|eine|deine|ihre|neue|uma|sua|een|je|ett|en|et|egy|ένα|το|satu|sebuah|một|ng|ya"
+_WA_MESSAGGIO = (r"messaggio|message|mensaje|nachricht|mensagem|missatge|mesaj(?:ul)?|bericht(?:je)?|meddelande|besked|melding|viesti|sõnumi?|ziņ(?:u|ojumu)|žinut[eę]|pranešim[aą]|wiadomość|zprávu|správu|"
+                 r"sporočilo|poruku|поруку|съобщение|сообщение|повідомлення|μήνυμα|üzenetet|pesan|mesej|tin nhắn|mensahe|ujumbe|رسالة|پیام|پیغام|הודעה")
+_WA_A = (r"per|ad?|al|alla|allo|agli|alle|to|for|in|para|pra|ao|às?|pour|aux?|dans|an|für|per a|către|pentru|lui|la|aan|naar|voor|till?|i|do|dla|pro|pre|za|за|до|для|в|у|προς|για|σε|στον?|στην?|"
+         r"ke|kepada|untuk|cho|đến|tới|kay|para kay|sa|kwa|إلى|אל")
+_WA_IN_FONDO = r"eingeben|schreiben|verfassen|tippen|senden|ein|typen|schrijven|sturen|invoeren"   # il verbo in fondo: «Nachricht an Anna schreiben»
+WA_GRUPPO = r"gruppo|group|grupo|groupe|gruppe|grup(?:ul)?|groep|grupp(?:en)?|gruppen|grupy|grupę|skupin[auy]|grup[ai]|grupu|групп[аеуы]|груп[аиіу]|ομάδας?|csoport|ryhmä|grupi|grupė|nhóm|kikundi|مجموعة|گروه|קבוצ[הת]"
+_WA_CASELLA = re.compile(rf"(?i)^(?:(?:{_WA_SCRIVI})\s)?(?:(?:qui|here|aquí|aqui|ici|hier)\s)?(?:(?:{_WA_UN})\s){{0,2}}(?:{_WA_MESSAGGIO})(?:\s(?:qui|here|aquí|aqui|ici|hier))?(?:\s(?:{_WA_A})\s(?P<chi>.+?))?"
+                         rf"(?:\s(?:{_WA_IN_FONDO}))?\s?(?:…|\.\.\.|:)?$")
+_WA_DEL_GRUPPO = re.compile(rf"(?i)^(?:(?:il|the|el|le|la|o|a|die|der|den|het|de)\s)?(?:{WA_GRUPPO})\s(?P<solo>.+)$")
+
+
+def a_chi_scrive(nome) -> tuple[str, ...] | None:
+    """La casella dei messaggi di WhatsApp dice a chi si scrive: «Digita un messaggio per Anna», «Nachricht an Anna schreiben» -> ("Anna",). Con «gruppo» davanti anche il nome senza, perche'
+    «gruppo» puo' essere una parola di WhatsApp o del nome. () = la casella non lo dice; None = non e' quella casella."""
+    m = _WA_CASELLA.match(" ".join(str(nome or "")[:300].split()))
+    if not m:
+        return None
+    chi = m["chi"] or ""
+    del_gruppo = _WA_DEL_GRUPPO.match(chi)
+    return (chi, del_gruppo["solo"]) if del_gruppo else (chi,) if chi else ()
+
+
+_WA_CHAT = (r"\bchats?\b|discussion|conversa|\bxats?\b|gesprek|\bchatt|keskustelu|vestlus|tērzē|\bpokalb|\bčat|\bczat|\bchat|\bklepet|razgovor|\bчат|\bћаск|\bразговор|συνομιλ|csevegés|sohbet|obrolan|\bsembang|"
+            r"trò chuyện|\bgumzo|\bsoga|محادث|دردش|گفتگو|چت|چیٹ|צ['׳]אט|שיחה|चैट|चॅट|চ্যাট|ચ[ેૅ]ટ|ਚੈਟ|சாட்|அரட்டை|చాట్|ಚಾಟ್|ചാറ്റ്|แช[ทต]|チャット|トーク|对话|聊天|對話|채팅|대화")
+# «Cerca o avvia una nuova chat»: chi cerca dentro a una chat sola («Cerca nella chat») non ha ne' «nuova» ne' «avvia».
+_WA_NUOVA = (r"nuov|avvi|inizi|\bnew\b|start|begin|nuev|inici|empe[zc]|comen[zcç]|come[cç]|nouve|démarr|commen|neue|nov[aáéoěý]|nou[ăa]?\b|încep|incepe|porn|nieuw|ny(?:tt)?\b|börja|begynd|uu[sd]|aloita|alusta|jaun|sākt|"
+             r"nauj|pradė|now[yaą]|rozpocz|za[čh]|započ|нов|запо|нач|поч|νέα|ξεκιν|έναρξη|új\b|kezd|indít|yeni|başla|bar[u]|mula|mới|bắt đầu|bago|simul|mpya|anz|جديد|ابدأ|بدء|جدید|شروع|نئ|חדש|התחל|नई|नया|शुरू|"
+             r"নতুন|শুরু|नवीन|सुरू|નવ|શરૂ|ਨਵ|ਸ਼ੁਰੂ|புதிய|தொடங்|కొత్త|ప్రారంభ|ಹೊಸ|ಪ್ರಾರಂಭ|പുതിയ|ആരംഭ|ใหม่|เริ่ม|新|開始|开始|새|시작")
+_WA_CERCA = re.compile(rf"(?i)^(?=.{{4,90}}$)(?=.*(?:{CERCA}|ricerca|busca|búsqueda|procure|\barat))(?:(?=.*(?:{_WA_CHAT}))(?=.*(?:{_WA_NUOVA}))|(?=.*\bmeta ai\b)|search input textbox$)")
+_WA_NON_CERCA = re.compile(rf"(?i)\b(?:{_WA_MESSAGGIO}|messaggi|messages|mensajes|nachrichten|mensagens|missatges|mesaje|berichten|meddelanden|beskeder|meldinger|viestejä|wiadomości|zprávy|správy|poruke|"
+                           r"сообщения|повідомлення|emojis?|gifs?|stickers?|stiker|figurinhas?|autocollants?|pegatinas?)\b")
+
+
+def cerca_una_chat(nome) -> bool:
+    """E' la casella di WhatsApp dove si cerca una chat o una persona: «Cerca o avvia una nuova chat», «Search or start a new chat», «Suchen oder neuen Chat beginnen»."""
+    n = " ".join(str(nome or "")[:300].split())
+    return bool(_WA_CERCA.match(n)) and not _WA_NON_CERCA.search(n)
+
+
+# La barra a sinistra: il pulsante che riporta alle chat, le altre sezioni, e «Tu», che e' il profilo.
+WA_LE_CHAT = frozenset("""Chat|Chats|Discussions|Conversas|Conversaciones|Xats|Conversații|Conversaţii|Chatter|Chattar|Chatit|Keskustelut|Vestlused|Tērzēšanas|Pokalbiai|Czaty|Chaty|Četi|Klepeti|Razgovori|
+    Ћаскања|Četovi|Чатове|Чаты|Чати|Συνομιλίες|Csevegések|Sohbetler|Obrolan|Sembang|Đoạn chat|Mga Chat|Gumzo|Soga|الدردشات|المحادثات|گفتگوها|چیٹس|צ'אטים|שיחות|चैट|चैट्स|চ্যাট|चॅट|ચૅટ|ਚੈਟ|சாட்கள்|அரட்டைகள்|
+    แชท|แชต|チャット|トーク|对话|聊天|對話|채팅|대화""".replace("\n    ", "").split("|"))
+WA_SEZIONI = WA_LE_CHAT | frozenset("""Chiamate|Stato|Aggiornamenti|Canali|Community|Meta AI|File multimediali|Impostazioni|Profilo|Archiviate|Calls|Status|Updates|Channels|Communities|Media|Settings|Profile|Archived|
+    Llamadas|Estado|Estados|Novedades|Canales|Comunidades|Multimedia|Ajustes|Configuración|Perfil|Archivados|Appels|Statut|Statuts|Actus|Mises à jour|Chaînes|Communautés|Médias|Paramètres|Réglages|Profil|
+    Archivées|Anrufe|Aktuelles|Kanäle|Communitys|Medien|Einstellungen|Archiviert|Ligações|Chamadas|Atualizações|Novidades|Canais|Mídia|Configurações|Definições|Arquivadas""".replace("\n    ", "").split("|"))
+WA_TU = frozenset({"Tu", "You", "Tú", "Vous", "Du", "Você"})

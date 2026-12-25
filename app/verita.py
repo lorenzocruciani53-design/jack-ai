@@ -280,15 +280,33 @@ _COM_E_ADESSO = re.compile(
     r"\bnessun[ao]? (?:nuov[ao] |altr[ao] )?(?:messaggio|risposta)\b|\bancora (?:nessuna|niente|nulla)\b|"
     r"\bl'ultimo messaggio\b|\bultimi messaggi\b|\b(?:messaggi|chat) non lett[ei]\b|"
     r"\bnon (?:trovo|vedo|risulta\w*|ci sono|c'e'|c'è)\b[^.!?\n]{0,50}\b(?:messagg|rispost|notific)\w*|"
-    r"\b(?:ti|vi) (?:ha|hanno) (?:gia' |già |appena )?(?:risposto|scritto)\b")
+    r"\b(?:ti|vi) (?:ha|hanno) (?:gia' |già |appena )?(?:risposto|scritto)\b|"
+    # Le stesse cose in inglese, spagnolo, francese, tedesco e portoghese (25/12/2026).
+    r"\bha(?:s|ve)(?:n['’]t| not)(?: yet)? (?:replied|answered|written|responded|texted|read|seen)\b|\bno (?:new |unread )?(?:messages?|repl(?:y|ies)|answers?|texts?)\b|\bunread (?:messages?|chats?)\b|"
+    r"\b(?:last|latest|most recent) messages?\b|\bha(?:s|ve) (?:already |just )?(?:replied|answered|responded|written|texted) (?:to )?(?:you|back)\b|\b(?:replied to|wrote to|wrote|texted|answered) you\b|"
+    r"\bno (?:te |le |les )?(?:ha|han) (?:respondido|contestado|escrito|leído|visto)\b|\b(?:ningún|no hay|no tienes|no tiene) (?:nuevos? |ningún )?(?:mensajes?|respuestas?)\b|\búltimos? mensajes?\b|"
+    r"\bmensajes? (?:sin leer|no leídos?)\b|\b(?:te|os) (?:ha|han) (?:ya )?(?:respondido|contestado|escrito)\b|"
+    r"\bn['’](?:a|ont) (?:toujours )?pas (?:encore )?(?:répondu|écrit|lu|vu)\b|\baucune? (?:nouveau |nouvelle )?(?:message|réponse)\b|\b(?:derniers? messages?|messages? non lus?)\b|"
+    r"\b(?:t['’]|vous )(?:a|ont) (?:déjà |bien )?(?:répondu|écrit)\b|"
+    r"\bnicht (?:geantwortet|geschrieben|gelesen|reagiert|zurückgeschrieben)\b|\bkeine (?:neuen? |ungelesenen? )?(?:nachricht(?:en)?|antwort(?:en)?)\b|\b(?:letzten?|ungelesenen?) (?:nachricht(?:en)?|chats?)\b|"
+    r"\bhat dir (?:bereits |schon |gerade )?(?:geantwortet|geschrieben)\b|"
+    r"\bnão (?:te |lhe |me )?(?:respondeu|escreveu|leu|viu)\b|\bnenhuma (?:nova )?(?:mensagem|resposta)\b|\bnão (?:há|tens|tem) (?:nenhuma |novas? )?(?:mensagem|mensagens|respostas?)\b|"
+    r"\b(?:últimas? mensage(?:m|ns)|mensage(?:m|ns) (?:não lida|por ler)s?)\b|\b(?:te respondeu|respondeu-te|te escreveu|escreveu-te)\b")
 _CHIEDE_COM_E = re.compile(
     r"(?i)\bha(?:nno)? (?:gia' |già |ancora |poi )?risposto\b|\bla (?:sua |loro )?risposta\b|\bmi risponde\b|"
     r"\bmessagg\w*|\bwhatsapp\b|\btelegram\b|\bmi ha(?:nno)? scritto\b|\b(?:e )?adesso cosa dice\b|\bnon lett[ei]\b|"
-    r"\bnotific\w*")
+    r"\bnotific\w*|"
+    r"\bmessages?\b|\bunread\b|\bha(?:s|ve) (?:\w+ ){1,2}?(?:replied|answered|responded|texted|written)\b|\bdid (?:\w+ ){1,2}?(?:reply|answer|respond|text|write)\b|\bmensajes?\b|\b(?:ha|han) (?:ya )?(?:respondido|contestado)\b|"
+    r"\bme (?:ha|han) escrito\b|\b(?:a|ont)(?:-t-(?:il|elle))? (?:déjà )?répondu\b|\bm['’](?:a|ont) (?:déjà )?écrit\b|\bnachricht(?:en)?\b|\bgeantwortet\b|\bmir (?:\w+ ){0,3}?geschrieben\b|"
+    r"\bmensage(?:m|ns)\b|\b(?:me |já )?(?:respondeu|escreveu)(?:-me)?\b")
 # Parla di questa chat, o ha incollato lui il testo di cui parla: qui non c'e' niente da guardare sul PC.
 _DI_QUESTA_CHAT = re.compile(r"(?i)\b(?:mi hai (?:scritto|risposto|detto)|hai (?:scritto|risposto|detto)|"
                              r"ti ho (?:scritto|detto|chiesto|mandato)|(?:cosa|come) (?:gli |le )?"
-                             r"rispondo|come (?:posso|potrei|dovrei) rispond)|[«“\"].{40,}[»”\"]")
+                             r"rispondo|come (?:posso|potrei|dovrei) rispond)|[«“\"].{40,}[»”\"]|"
+                             r"\b(?:(?:did|have) you (?:\w+ )?(?:sa(?:y|id)|wr(?:ite|itten)|tell|told|answer)|(?:how|what) (?:should|can|do|could) i (?:reply|answer|respond|write)|I (?:wrote|told|sent|asked) you|"
+                             r"me (?:has|habías) (?:escrito|dicho|respondido)|(?:cómo|qué) (?:le |les )?(?:respondo|contesto)|tu (?:m['’]as|as) (?:écrit|dit|répondu)|as-tu (?:écrit|dit|répondu)|"
+                             r"(?:comment|que) (?:dois-je |puis-je |je )?(?:lui )?répond\w*|(?:hast du|du hast)\b[^?.!]{0,40}(?:geschrieben|gesagt|geantwortet)|(?:was|wie) (?:soll|kann|könnte) ich\b[^?.!]{0,30}(?:antworten|schreiben)|"
+                             r"(?:você|tu) (?:me )?(?:escreveu|escreveste|disse|disseste|respondeu)|(?:como|o que) (?:lhe )?respondo)\b")
 _GUARDA_ADESSO = ("(Controllo automatico di Jack, non dell'utente) Dici com'e' adesso («{frase}») ma in questa risposta non "
                   "hai guardato niente: ripeti quello che avevi visto prima, e intanto puo' essere cambiato. Guarda adesso "
                   "sul PC (pc_apri con quell'app, o pc_elementi se e' gia' davanti) e rispondi solo con quello che leggi.")

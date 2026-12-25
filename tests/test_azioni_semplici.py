@@ -623,6 +623,39 @@ r, _, _ = un_messaggio("scrivi a pippo: ciao", pc)
 chk("contatto che non c'e': lo dice", not pc.inviati and "Non trovo «pippo»" in r["reply"], r["reply"])
 r, _, _ = un_messaggio("scrivi a mamma: ciao", PC(accesso=False))
 chk("WhatsApp senza accesso: dice cosa fare, non «mandato»", "codice QR" in r["reply"] and "Non l'ho mandato" in r["reply"], r["reply"])
+
+# ---- la stessa strada in altre lingue (messaggi_lingue.py): stessa persona, stessa conferma, e la risposta nella lingua di chi scrive
+for prefs, detto, testo, risposta in (
+        (None, "text Mamma: I'm running late", "I'm running late", "Sent to Mamma on WhatsApp."),
+        ({"lingua_app": "es"}, "manda a Mamma: llego tarde", "llego tarde", "Enviado a Mamma por WhatsApp."),
+        ({"lingua_app": "fr"}, "écris à Mamma : j'arrive", "j'arrive", "Envoyé à Mamma sur WhatsApp."),
+        ({"lingua_app": "de"}, "schreib Mamma auf WhatsApp: bin gleich da", "bin gleich da", "Auf WhatsApp an Mamma gesendet."),
+        ({"lingua_app": "pt"}, "manda uma mensagem para Mamma: já vou", "já vou", "Enviado para Mamma no WhatsApp."),
+        ({"lingua": "en"}, "scrivi a mamma: arrivo", "arrivo", "Sent to Mamma on WhatsApp.")):
+    pc = PC()
+    r, giri, _ = un_messaggio(detto, pc, prefs=prefs)
+    chk(f"«{detto}»: mandato, con una conferma e senza modello", giri == 0 and pc.inviati == [("Mamma", testo)] and r["reply"] == risposta and len(schede_viste) == 1 and schede_viste[0]["tipo"] == "messaggio"
+        and schede_viste[0].get("sempre_a") == "Mamma" and "messaggio_mandato" in r["azioni"], (r["reply"], pc.inviati, giri, schede_viste))
+scelta_utente[0] = "no"
+pc = PC()
+r, giri, _ = un_messaggio("text Mamma: I'm running late", pc)
+chk("…«No» sulla conferma: non parte", not pc.inviati and giri == 0 and r["reply"] == "Okay, I haven't sent it.", (r["reply"], pc.inviati))
+scelta_utente[0] = "si"
+pc = PC()
+r, giri, _ = un_messaggio("text Marco: hi", pc)
+chk("…due Marco: chiede quale", giri == 0 and not pc.inviati and not schede_viste and r["reply"] == "There's more than one chat with “Marco”: Marco Rossi and Marco Verdi. Which one should I send it to?", r["reply"])
+r, giri, _ = un_messaggio("schreib Peter: hallo", pc)
+chk("…Peter non c'e': lo dice", giri == 0 and not pc.inviati and r["reply"].startswith("Ich finde „Peter“ auf WhatsApp nicht"), r["reply"])
+r, _, _ = un_messaggio("text Mamma: hi", PC(accesso=False))
+chk("…manca l'accesso: dice come si fa", r["reply"].startswith("I haven't sent it") and "Linked devices" in r["reply"], r["reply"])
+for detto, prefs in (("text Mamma that I'm late", None), ("text my mum: I'm late", None), ("text Mamma: hi", {"lingua": "ja"}), ("write to file: hello", None), ("close WhatsApp", {"lingua_app": "en"})):
+    pc = PC()
+    r, giri, _ = un_messaggio(detto, pc, risposte=["Ok."] * 4, prefs=prefs)
+    chk(f"«{detto}»: ci pensa il modello", giri >= 1 and not pc.inviati, (giri, r["reply"]))
+for detto in ("text Mamma: hi", "text Mamma: hi"):   # chiesto due volte: due volte parte, come in italiano
+    pc = PC()
+    r, giri, _ = un_messaggio(detto, pc)
+    chk("…chiesto di nuovo, riparte", pc.inviati == [("Mamma", "hi")] and giri == 0, (r["reply"], pc.inviati))
 pc = PC()
 r, giri, _ = un_messaggio("rispondi a ennio verdolini che va bene", pc, PRIMA, [[("pc_messaggio", {"a": "Ennio verdolini", "testo": "Va bene!"})], "Ho risposto a Ennio verdolini: «Va bene!»"])
 chk("il modello manda in un passaggio solo", pc.inviati == [("Ennio verdolini", "Va bene!")] and giri == 2 and len(schede_viste) == 1 and "Ho risposto a Ennio" in r["reply"], (giri, r["reply"], schede_viste))

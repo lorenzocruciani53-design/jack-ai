@@ -976,12 +976,6 @@ def _avviso_davanti(elementi: list[dict]) -> dict | None:
     return next((e for parole in (avvisi.NO, parole_pc.AVVISO) for e in pulsanti if parole.match(e["n"].strip())), None)
 
 
-_WA_CERCA = re.compile(r"(?i)^cerca o (avvia|inizia) una nuova chat")
-_WA_SCRIVI = re.compile(r"(?i)^(digita|scrivi) un messaggio(?: per (.+))?$")
-_WA_BARRA = {"Chat", "Chiamate", "Stato", "Aggiornamenti", "Canali", "Community", "Meta AI", "File multimediali",
-             "Impostazioni", "Profilo", "Archiviate"}
-
-
 def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
     """WhatsApp (sito o app) ha due trappole vere: il pulsante «Tu» in basso a sinistra e' il PROFILO (apre le
     impostazioni, non la chat con se stessi), e dentro una chat aperta il testo dei messaggi non si legge con
@@ -989,31 +983,34 @@ def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
     tutti = dati.get("elementi") or []
     if "whatsapp" not in str(dati.get("finestra", "")).lower():
         return []
-    barra = any(e["t"] == "Button" and e["n"].strip() == "Chat" and e["x"] < 120 for e in tutti)
-    nelle_chat = any(e["t"] in _CAMPI and _WA_CERCA.match(e["n"]) for e in tutti)
-    if not nelle_chat and not any(e["t"] in _CAMPI and _WA_SCRIVI.match(e["n"]) for e in tutti) and not barra:
+    # I nomi sono nella lingua di WhatsApp: si riconoscono con parole_pc, e all'AI si dicono come sono scritti li'.
+    a_sinistra = [e["n"].strip() for e in tutti if e["t"] == "Button" and e["x"] < 120]
+    barra = next((n for n in a_sinistra if n in parole_pc.WA_LE_CHAT), "")
+    campi = [e["n"].strip() for e in tutti if e["t"] in _CAMPI]
+    nelle_chat = next((n for n in campi if parole_pc.cerca_una_chat(n)), "")
+    aperta = next((a for a in map(parole_pc.a_chi_scrive, campi) if a is not None), None)
+    if not nelle_chat and aperta is None and not barra:
         return []
     for e in scelti:
-        if e["t"] == "Button" and e["n"].strip() == "Tu" and e["x"] < 120:
+        if e["t"] == "Button" and e["n"].strip() in parole_pc.WA_TU and e["x"] < 120:
             e["nota"] = "il TUO profilo e le impostazioni, NON una chat"
-        elif e["t"] == "Button" and e["n"].strip() in _WA_BARRA and e["x"] < 120:
+        elif e["t"] == "Button" and e["n"].strip() in parole_pc.WA_SEZIONI and e["x"] < 120:
             e["nota"] = "sezione dell'app, non una chat"
     note = []
-    aperta = next((_WA_SCRIVI.match(e["n"]) for e in tutti if e["t"] in _CAMPI and _WA_SCRIVI.match(e["n"])), None)
-    if aperta:
-        chi = (aperta.group(2) or "").strip()
-        note.append(f"(Chat aperta{f': «{chi}»' if chi else ''}. Il testo dei messaggi qui dentro NON si legge da "
-                    "questo elenco: l'ULTIMO messaggio di ogni chat e' nella sua riga (senza «Tu:» davanti = l'ha scritto "
-                    "l'altro; con «Tu:» o «Tu :» = l'hai scritto tu, quindi non ha ancora risposto). Per i messaggi prima "
+    tu = next((n for n in a_sinistra if n in parole_pc.WA_TU), "Tu" if not campi or any(re.match(r"(?i)cerca o|digita|scrivi", n) for n in campi) else "You")
+    if aperta is not None:
+        note.append(f"(Chat aperta{f': «{aperta[0]}»' if aperta else ''}. Il testo dei messaggi qui dentro NON si legge da "
+                    f"questo elenco: l'ULTIMO messaggio di ogni chat e' nella sua riga (senza «{tu}:» davanti = l'ha scritto "
+                    f"l'altro; con «{tu}:» o «{tu} :» = l'hai scritto tu, quindi non ha ancora risposto). Per i messaggi prima "
                     f"dell'ultimo usa {'pc_guarda_schermo' if mac.SU_MAC else 'pc_leggi_schermo'} (a destra i tuoi, a sinistra i "
-                    "suoi). Riferisci solo parole lette adesso, mai a memoria.)")
+                    "suoi); per quelli vecchi pc_leggi_schermo con «indietro». Riferisci solo parole lette adesso, mai a memoria.)")
     if not nelle_chat and barra:
         note.append("(Sei in una SEZIONE di WhatsApp (profilo, stato, community...), non nell'elenco delle chat: chat e "
                     "gruppi, anche se il nome comincia come una sezione (es. «Stato di famiglia»), si trovano cliccando "
-                    "«Chat» nella barra a sinistra e cercando il nome nel campo «Cerca o avvia una nuova chat».)")
-    elif not aperta:
-        note.append("(WhatsApp: per aprire una chat o un gruppo scrivi il nome nel campo «Cerca o avvia una nuova chat» "
-                    "e clicca la sua riga. La chat con te stesso e' la riga col tuo nome e «(Tu)» o «Messaggi a te "
+                    f"«{barra}» nella barra a sinistra e cercando il nome nel campo {'«Cerca o avvia una nuova chat»' if barra == 'Chat' else 'della ricerca'}.)")
+    elif aperta is None:
+        note.append(f"(WhatsApp: per aprire una chat o un gruppo scrivi il nome nel campo «{nelle_chat}» "
+                    f"e clicca la sua riga. La chat con te stesso e' la riga col tuo nome e «({tu})» o «Messaggi a te "
                     "stesso».)")
     return note
 

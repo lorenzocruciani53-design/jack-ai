@@ -141,6 +141,67 @@ for f, ricerca in (("mi ha scritto l'INPS che devo restituire dei soldi, cosa vu
                    ("come faccio a sapere se uno mi ha bloccato?", "come sapere se ti hanno bloccato su whatsapp"), ("mi hanno mandato una multa, che faccio?", "ricorso multa come si fa"),
                    ("cosa mi ha scritto Marco? E a che ora chiude il museo egizio?", "orari museo egizio"), ("cerca su internet chi mi ha chiamato dal prefisso 0832", "prefisso 0832")):
     chk(f"«{f}»: l'AI puo' cercare «{ricerca}»", not D.privata(f) and not D.non_esce(ricerca, f, D.privata(f)))
+# Le stesse domande nelle altre lingue (conoscenti_lingue.py, 25/12/2026).
+ALTROVE = """que m'a écrit Paul ?
+Qu’est-ce que Marie m’a répondu ?
+qui m'a écrit aujourd'hui ?
+quand est-ce que Paul m'a envoyé l'adresse ?
+Paul m'a répondu ?
+est-ce que Marie m'a appelé ?
+qu'est-ce que le docteur m'a dit ?
+¿qué me ha escrito Marta?
+¿Quién me ha escrito hoy?
+¿cuándo me mandó Marta la dirección?
+¿me ha contestado Paula?
+¿qué me dijo Marta de la cena?
+was hat mir Anna geschrieben?
+Wer hat mir heute geschrieben?
+wann hat mir Anna die Adresse geschickt?
+hat mir jemand geschrieben?
+was hat Anna mir gestern gesagt?
+o que é que a Ana me escreveu?
+quem me escreveu hoje?
+quando é que a Ana me mandou o endereço?
+a Ana já me respondeu?
+o que me disse o João ontem?
+what did Anna write to me last week?
+when did Anna send me the address?
+did anyone text me?
+has Anna replied to me?""".splitlines()
+chk("nelle altre lingue: chi l'ha cercato e cosa gli hanno detto non escono", not (si := [(f, p) for f in ALTROVE if (p := esce(f))]), si)
+chk("... e l'AI non puo' cercarlo", not (no := [f for f in ALTROVE if not D.privata(f)]), no)
+SUE_ALTROVE = """hat Anna geantwortet?
+¿ha contestado Marta?
+Paul a-t-il répondu ?
+a Ana já respondeu?
+has Anna replied?
+any new messages from Anna?
+what's Anna's last message?
+¿algún mensaje nuevo de Marta?
+quel est le dernier message de Paul ?
+neue Nachrichten von Anna?
+qual é a última mensagem da Ana?
+o banco enviou-me uma SMS, é golpe?""".splitlines()
+chk("... se si sono fatti vivi e i loro messaggi: non partono da soli", not (si := [(f, p) for f in SUE_ALTROVE if (p := esce(f))]), si)
+MONDO_ALTROVE = """qui a écrit Les Misérables ?
+qu'a dit le président sur les retraites ?
+que nous a dit Darwin sur l'évolution ?
+on m'a dit que le métro est fermé demain, c'est vrai ?
+¿quién escribió Don Quijote?
+¿qué ha dicho el presidente sobre las pensiones?
+me han dicho que mañana hay huelga, ¿es verdad?
+was hat Goethe geschrieben?
+was hat uns Goethe heute noch zu sagen?
+man hat mir gesagt, dass morgen Streik ist, stimmt das?
+quem escreveu Os Lusíadas?
+o que disse o presidente sobre as pensões?
+disseram-me que amanhã há greve, é verdade?
+who wrote Hamlet?
+what did the Beatles tell us with Let It Be?""".splitlines()
+chk("... e il mondo si cerca ancora", not (no := [f for f in MONDO_ALTROVE if not esce(f) or D.privata(f)]), no)
+for f in ("l'Urssaf m'a écrit, qu'est-ce que ça veut dire ?", "me ha escrito Hacienda, ¿qué significa?", "¿por qué me ha enviado Hacienda una carta?", "das Finanzamt hat mir geschrieben, was bedeutet das?", "o banco enviou-me uma SMS, é golpe?",
+          "the bank texted me a link, is it a scam?"):
+    chk(f"«{f}»: l'AI puo' cercarlo, con parole sue", not D.privata(f) and not D.non_esce("official letter meaning", f, False))
 chk("... ma non la frase com'e', col nome dentro", D.non_esce("cosa vuole Brambilla da me", "cosa vuole da me Brambilla?", False) and D.non_esce("messaggi Brambilla", "cosa mi ha scritto Brambilla?", True))
 chk("il numero di chi ha chiamato lo cerca se glielo da' lui", not D.privata("chi mi ha chiamato? il numero è 0832 1234567") and not esce("chi mi ha chiamato? il numero è 0832 1234567"))
 

@@ -66,6 +66,7 @@ from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che s
 from . import parla_di_jack  # «non riesco a entrare in Jack» parla di lui, «Jack, come si toglie la ruggine?» lo chiama e basta
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import elenco_visto  # che cosa c'e' alla riga 5 dell'elenco che Jack ha davanti
+from . import chat_indietro  # i messaggi vecchi di una chat: si scorre e si legge tutto in una chiamata sola
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import ha_risposto  # che cosa hanno risposto davvero la pagina o il programma al pulsante finale
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
@@ -91,6 +92,7 @@ from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha det
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
+from . import messaggi_lingue  # «text Mum: I'm running late»: un messaggio da mandare chiesto in un'altra lingua, e le frasi per dire com'e' andata
 from . import tappe  # un lavoro lungo sul computer, una tappa alla volta: niente si perde per strada, e «continua» riparte da li'
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
@@ -253,6 +255,8 @@ TOOLS_SCHERMO = [
                "esatto [x,y] da usare con pc_clicca. Per cio' che pc_elementi non vede: i messaggi dentro una chat, PDF, "
                "immagini, giochi, video, programmi che non si lasciano leggere. Non vede icone e figure.",
                {"cerca": {"type": "string", "description": "facoltativo: solo le scritte che contengono questo testo"},
+                "indietro": {"type": "string", "description": "solo per una CHAT gia' aperta: legge anche i messaggi piu' vecchi, scorrendo da solo (fino a un minuto). Fin dove: «30» messaggi, "
+                                                              "un giorno «2026-12-15», «settimana scorsa», «tutto», o le parole da trovare («indirizzo, via»: ne basta una)"},
                 "schermo": _QUALE_SCHERMO, "spiegazione": _SPIEGA}, []),
     _strumento("pc_elementi", "VELOCE (meno di un secondo) ed esatto: legge pulsanti, campi (con quello che contengono), "
                "schede, link e testi VERI della finestra in primo piano, numerati, e dove sta il cursore. Le azioni ti "
@@ -2561,17 +2565,22 @@ async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: 
     """Un comando semplice sul PC («chiudi WhatsApp», «volume al 30», «scrivi a Mamma: arrivo»; azioni_pc.veloce) fatto subito,
     senza modello: niente attese, e la risposta la scrive il codice guardando com'e' andata (22/12/2026). Ritorna la risposta
     pronta, oppure None e quello che si e' gia' provato, da dire al modello. Permessi, conferme e ricevute sono quelli di
-    sempre. Solo in italiano: nelle altre lingue ci pensa il modello."""
-    comando = azioni_pc.veloce(chiesto)
-    if (not comando or modo == "piano" or prefs.get("lingua") not in (None, "", "it")
-            or prefs.get("lingua_app") not in (None, "", "it")):
+    sempre. In italiano; i messaggi da mandare anche nelle lingue di messaggi_lingue. Nelle altre ci pensa il modello."""
+    comando = azioni_pc.veloce(chiesto, prefs.get("lingua_app") or "")
+    if not comando or modo == "piano":
         return None, ""
-    if vocale and (comando["fa"] == "messaggio" or modo not in ("auto", "ignora")):
+    messaggio = comando["fa"] == "messaggio"
+    lingua = prefs.get("lingua") or comando.get("lingua") or "it"   # quella che ha scelto per le risposte, o quella in cui scrive
+    if lingua not in messaggi_lingue.FRASI if messaggio else any(prefs.get(k) not in (None, "", "it") for k in ("lingua", "lingua_app")):
+        return None, ""
+    if vocale and (messaggio or modo not in ("auto", "ignora")):
         return None, ""  # a voce la scheda da confermare non si vede: Jack resterebbe ad aspettare un tocco
+    comando["lingua"] = lingua
     stato = {"messages": [], "media": [], "username": username, "conv_id": conv_id, "chi": chi, "user_message": chiesto, "prefs": prefs,
              "luogo_pc": luogo_pc, "modo": modo, "pc_utente": await asyncio.to_thread(_pc_dell_utente, username),
              "nomi_attivi": _NOMI_PC_TUTTI, "quaderno": ragionamento.Quaderno(chiesto), "vocale": vocale,
-             "chieste": cose_chieste(chiesto), "chieste_pc": chieste_pc or azioni_pc.chiede(chiesto)}
+             "chieste": cose_chieste(chiesto) or frozenset({_MESSAGGI} if messaggio else ()), "chieste_pc": chieste_pc or azioni_pc.chiede(chiesto) or frozenset({"manda"} if messaggio else ()),
+             "lingua_detta": lingua}
     pc = _pc_scelto(stato, comando.get("pc"))
     if isinstance(pc, str):  # spento, in pausa, quale dei due: lo spiega il modello
         return None, ""
@@ -4475,7 +4484,8 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "sono chat (su WhatsApp «Tu» e' il tuo profilo). La chat dove l'utente si scrive da solo e' la riga "
                   "col suo nome e «(Tu)», o il gruppo dove c'e' solo lui se lo nomina;\n"
                   "- per dire cosa ha scritto qualcuno LEGGILO adesso: l'ultimo messaggio di ogni chat e' nella sua riga "
-                  "dell'elenco (cerca il nome), quelli prima aprendo la chat e con pc_leggi_schermo. Riporta le parole esatte tra "
+                  "dell'elenco (cerca il nome), quelli prima aprendo la chat e con pc_leggi_schermo: con «indietro» arriva ai messaggi vecchi (un giorno, gli ultimi 30, una "
+                  "parola) in una chiamata sola, senza scorrere tu. Riporta le parole esatte tra "
                   "virgolette e chi le ha scritte; se l'ultimo e' tuo («Tu: ...») non ha ancora risposto: dillo. Mai "
                   "inventare, indovinare o ripetere a memoria un messaggio: se non riesci a leggerlo dillo;\n"
                   "- per mandare una mail, un post o un messaggio che non sia di WhatsApp metti «manda_a» nell'azione che lo manda (Invio o "
@@ -5844,8 +5854,8 @@ chiedere all'utente quale, non mandare niente). Se Jack ha gia' cercato e c'e' u
 def _omonimi(stato: dict, finestra: str, invio: dict) -> str:
     """«Scrivi a Marco» e la ricerca ha mostrato Marco Rossi E Marco Verdi: non si sceglie a caso, si chiede.
     Guarda le righe/voci di tutti gli elenchi visti in questa richiesta (anche la ricerca, non solo la chat aperta)."""
-    aperta = re.search(r"(?m)(?:Digita|Scrivi) un messaggio per (.+?)(?:\s*\(contiene|\s*\[|$)", finestra)
-    chat = " ".join((aperta.group(1) if aperta else str(invio.get("a") or "")).split())
+    vista = whatsapp_vista.vista(finestra)
+    chat = " ".join(((vista.aperta if vista else "") or str(invio.get("a") or "")).split())
     parole_chat = chat.split()
     if len(parole_chat) < 2:
         return ""
@@ -5856,9 +5866,9 @@ def _omonimi(stato: dict, finestra: str, invio: dict) -> str:
     primo = re.escape(detto[0])
     righe = "\n".join(str(m.get("content") or "") for m in stato.get("messages") or [] if m.get("role") == "tool")
     nomi = set()
-    for r in re.findall(r"(?m)^\s*\d+\.\s*(?:riga|voce di elenco):\s*(?:\d+ messaggi? non lett[io] )?(?:gruppo )?(.+)$", righe):
-        m = re.match(rf"({primo}\s+[A-ZÀ-Ý][\w'À-ÿ]*)", r.strip())
-        if m:
+    for r in re.findall(r"(?m)^\s*\d+\.\s*(?:riga|voce di elenco):\s*(.+)$", righe):
+        m = re.match(rf"({primo}\s+([^\W\d_])[\w'À-ÿ]*)", whatsapp_vista.senza_non_letti(r))
+        if m and m.group(2).isupper():
             nomi.add(" ".join(m.group(1).split()))
     if len(nomi) < 2 or chat not in nomi and not any(chat.startswith(n) for n in nomi):
         return ""
@@ -5867,7 +5877,9 @@ def _omonimi(stato: dict, finestra: str, invio: dict) -> str:
 
 
 _CON_CONDIZIONI = re.compile(r"(?i)\b(?:se|solo se|a meno che|tranne|altrimenti|senn[oò]|prima (?:controlla|guarda|verifica|leggi)|"
-                             r"account|profilo|di lavoro|del lavoro|personale)\b")
+                             r"account|profilo|di lavoro|del lavoro|personale|"
+                             r"if|unless|otherwise|first (?:check|look|read)|profile|(?:work|business|personal) (?:number|phone|chat)|s[oó]lo si|a menos que|salvo que|excepto|cuenta|perfil|primero (?:mira|lee|comprueba)|"
+                             r"seulement si|à moins que|sauf|sinon|compte|profil|d'abord (?:regarde|lis|vérifie)|wenn|falls|außer|sonst|konto|zuerst|só se|exceto|caso contr[aá]rio|primeiro (?:vê|lê|olha))\b")
 
 
 async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
@@ -5894,7 +5906,7 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
     piatto = lambda t: " ".join(re.sub(r"[^\w\s]", " ", str(t).lower()).split())
     testo = piatto(invio.get("testo"))
     # solo i messaggi della chat aperta («testo: Tu: ...»), non l'anteprima di un'altra chat nell'elenco
-    gia = [r for r in re.findall(r"(?m)^\s*\d+\.\s*[^:\n]+:\s*Tu: (.+)$", finestra) if testo and piatto(r) == testo]
+    gia = [mio for r in re.findall(r"(?m)^\s*\d+\.\s*(?!riga|voce)[^:\n]+:\s*([^\n:]{1,20}: .+)$", finestra) if testo and (mio := whatsapp_vista.scritto_da_me(r)) and piatto(mio) == testo]
     if gia:  # lo stesso messaggio e' gia' nella chat: mandarlo di nuovo e' quasi sempre uno sbaglio
         return (f"nella chat c'e' gia' «Tu: {gia[0][:120]}», lo stesso messaggio: se l'utente non ti ha chiesto di "
                 "mandarlo di nuovo, non mandarlo e digli che c'era gia'")
@@ -6031,7 +6043,8 @@ def _sezione_per_chat(stato: dict, cliccato: str) -> str:
 _PARLA_DEL_PC = re.compile(
     r"(?i)whatsapp|telegram|\bchrome\b|\bedge\b|browser|youtube|spotify|\bschermo\b|desktop|finestr|\bpaint\b|disegn|\bmouse\b|"
     r"tastiera|clicc|gmail|outlook|\bposta\b|\be?-?mail\b|messagg|rispost|rispond|notific|\bsit[oi]\b|instagram|facebook|"
-    r"\bpc\s?\d*\b|computer|calcolatrice|blocco note|\bword\b|\bexcel\b|impostazion")
+    r"\bpc\s?\d*\b|computer|calcolatrice|blocco note|\bword\b|\bexcel\b|impostazion|"
+    r"\bmessages?\b|\brepl(?:y|ied)\b|\bmensajes?\b|\bcontesta(?:do)?\b|\brespond(?:e|ed|eu|ido)\b|\brépond(?:s|u)\b|\bnachricht(?:en)?\b|\b(?:geantwortet|antworte)\b|\bmensage(?:m|ns)\b")
 
 
 def _schermo_sottinteso(stato: dict, modo: str) -> bool:
@@ -6276,6 +6289,22 @@ async def _parole_aperte(stato: dict, pc: dict, argomenti: dict) -> str:
     return testo
 
 
+async def _chat_indietro(stato: dict, pc: dict, argomenti: dict, modo: str) -> str:
+    """La chat aperta su quel PC, letta all'indietro fino a dove serve (chat_indietro.py)."""
+    if modo == "piano":   # guardare si puo', girare la rotella no
+        return permessi_code.motivo_blocco(modo, "normale")
+    _usa_schermo(stato, pc["id"])
+
+    async def chiedi(azione: str, dati: dict) -> dict:
+        esito = await _chiedi_schermo(stato, pc["id"], azione, {**dati, "spiegazione": argomenti.get("spiegazione") or "", "pensiero": stato.pop("pensiero_schermo", "")})
+        if esito.get("fermato"):
+            stato["schermo_fermato"] = True
+        return esito
+    oggi = datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})).date()
+    a_voce = {"spazio": 2300, "secondi": 25} if stato.get("vocale") else {}   # a voce si aspetta in silenzio, e il testo piu' lungo si taglia
+    return await chat_indietro.leggi(chiedi, argomenti["indietro"], argomenti.get("cerca"), oggi, **a_voce)
+
+
 async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
     utente, chat, pc_nome = stato["username"], stato.get("conv_id") or "", pc["nome"]
     if nome in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):  # qui: vale anche in una fila di gesti
@@ -6286,6 +6315,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         return await _senza_mouse(stato, pc, nome, argomenti)
     if nome == "pc_messaggio":
         return await pc_veloce.messaggio(stato, argomenti, _esegui_schermo)
+    if nome == "pc_leggi_schermo" and argomenti.get("indietro"):
+        return await _chat_indietro(stato, pc, argomenti, modo)
     if nome == "pc_chiudi":
         return await _chiudi_sul_pc(stato, pc, argomenti)
     if nome == "pc_salva_disegni":
@@ -6611,7 +6642,7 @@ async def _aspetta_risposta(stato: dict, pc_id: str, a_chi: str, testo: str) -> 
                         "risposto: di' che il messaggio e' partito e che la risposta non hai potuto aspettarla.")
             continue
         perso = 0
-        if not c.mio and (prima is None or prima.mio or (c.ora, c.testo) != (prima.ora, prima.testo)):
+        if not c.mio and not c.scrive and not c.bozza and (prima is None or prima.mio or (c.ora, c.testo) != (prima.ora, prima.testo)):
             return ("\n\nHO ASPETTATO E HA RISPOSTO. ADESSO SU WHATSAPP (letto in questo istante):\n- "
                     + whatsapp_vista.ultimo_messaggio(c) + ".\nRiferisci questa risposta all'utente.")
     return (f"\n\nHO ASPETTATO {ATTESA_RISPOSTA} SECONDI guardando la chat: {nome} non ha ancora risposto. Di' che il messaggio "
