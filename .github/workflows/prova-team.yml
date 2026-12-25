@@ -1,0 +1,41 @@
+name: Prova Team
+on:
+  push:
+    branches: [prova-team-conti5]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install --quiet --require-hashes -r requirements.txt
+      - name: Prove
+        env:
+          SECRET_KEY: prova-ci
+          TZ: Europe/Rome
+          PARTE: ${{ matrix.parte }}
+        run: |
+          rm .github/workflows/prova-team.yml
+          NOMI=$(python - <<'PY'
+          import os, sys
+          sys.path.insert(0, "tests")
+          import esegui_tutti as e
+          tutti = sorted(p.stem for p in e.CARTELLA.glob("test_*.py") if p.stem not in e.A_PARTE | e.SOLO_PC)
+          print(" ".join(tutti[int(os.environ["PARTE"])::6]))
+          PY
+          )
+          python tests/esegui_tutti.py $NOMI | tee esito.txt; E=${PIPESTATUS[0]}
+          echo "::notice title=Esito parte $PARTE::$(tail -1 esito.txt)"
+          exit $E
