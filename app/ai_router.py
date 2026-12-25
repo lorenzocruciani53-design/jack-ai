@@ -69,6 +69,7 @@ from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: 
 from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
+from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra, il pezzo che nel file c'e' gia': in un documento non ci finiscono
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
@@ -5053,8 +5054,15 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             a["dati"] = base64.b64encode(dati).decode()
     elif nome == "pc_file_cambia":
         chiesto = estranei.chiesto(stato)
-        if no := pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto):
+        if no := pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto) or (azione == "cambia_testo" and da_non_scrivere.ripete(stato, a)):
             return no
+        if azione in ("scrivi", "cambia_testo"):
+            a, in_piu, no = da_non_scrivere.pulito(stato, a)
+            if no:
+                return no
+        if azione == "rinomina" and isinstance(a.get("nomi"), list):
+            coppie = [da_non_scrivere.nomi_giusti(stato, str(n)) for n in a["nomi"]]
+            a["nomi"], in_piu = [n for n, _ in coppie], "".join(dict.fromkeys(nota for _, nota in coppie))
         if azione == "scrivi":   # «lettera affitto.txt», letta nei Documenti: senza cartella il testo nuovo finiva sul Desktop, e la lettera restava com'era (24/12/2026)
             da_un_file.dov_era(stato, a)
         if azione == "comprimi" and estranei.mai_chiesto(stato, lavoro_pc.niente_zip):
@@ -5088,8 +5096,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             elenco = {}
             if nomi_da_esempio.li_vuole_tutti(a):
                 elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": a.get("cartella")}, attesa=40)
-            a, in_piu = nomi_da_esempio.sistema(intera, a, str(elenco.get("testo") or ""))
-            if not in_piu and (no := nomi_da_esempio.contro_l_esempio(intera, a)):
+            a, altro = nomi_da_esempio.sistema(intera, a, str(elenco.get("testo") or ""))
+            in_piu += altro
+            if not altro and (no := nomi_da_esempio.contro_l_esempio(intera, a)):
                 return no
         firma = json.dumps([azione, a.get("file"), a.get("cartella"), a.get("in")], ensure_ascii=False, default=str)
         if firma not in stato.setdefault("file_riguardati", set()):  # rifatta uguale passa: ci ha pensato
@@ -7255,6 +7264,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
+        argomenti, tolto, no = da_non_scrivere.pulito(stato, argomenti)
+        if no:
+            return risposta(no)
         argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel")
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
@@ -7262,7 +7274,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 argomenti.get("fogli"), argomenti.get("tabella"))
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
-                     "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati))
+                     "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati) + tolto)
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il file: {exc}")
     elif nome == "registra_nel_registro":
