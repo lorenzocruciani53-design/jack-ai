@@ -48,7 +48,7 @@ _RGB = (r"(?i)^\W*(?:r|red|rosso|rouge|rot|rojo)\W*$", r"(?i)^\W*(?:g|green|verd
 _SALVARE = re.compile(r"(?i)non salvare|don['’]?t save|\bdiscard\b|save (?:the )?changes|salvare le modifiche|vuoi salvare|do you want to save|unsaved|scarta|nicht speichern|ne pas enregistrer|no guardar")
 _ALTRO = re.compile(r"(?i)^\W*(?:more|altro|altri|mehr|plus|m[áa]s|mais)\s*>>")   # il pannello dei colori ridotto di paint.net
 _GROSSI = re.compile(r"(?i)^\W*(?:extra (?:bold|thick|large)|molto (?:spess|gross|grand)[oaie]|thick|bold|spess[oa]|gross[oa])\W*$")
-_OK = re.compile(r"(?i)^\W*(?:ok|okay|select|seleziona|applica|apply|done|fatto|fine|conferma|confirm|choose|scegli)\W*$")
+_OK = re.compile(r"(?i)^\W*(?:[o0]k|okay|select|seleziona|applica|apply|done|fatto|fine|conferma|confirm|choose|scegli)\W*$")
 # La mano, dalla piu' svelta alla piu' lenta: secondi fermi a ogni angolo, secondi e pixel di ogni passo fra un angolo e l'altro, e quante volte ci trema sopra. Quale va bene per il programma
 # lo dice la serpentina. Il tremolio serve a chi ammorbidisce i tratti (Excalidraw, Drawing): il segno segue il mouse in ritardo, e se intanto si riparte taglia l'angolo.
 _ANDATURE = ((0.003, 0.0012, 70, 0), (0.009, 0.0015, 40, 0), (0.021, 0.002, 30, 0), (0.012, 0.003, 16, 3), (0.012, 0.003, 14, 6), (0.03, 0.005, 9, 6))
@@ -1014,8 +1014,12 @@ class _Disegno:
         f = self._domanda()
         if not f:
             return None
+        a, b, c, d = f["zona"]
+        for z in (f["zona"], (a, (b + d) // 2, c, d), (a + 6, b + 6, c - 6, d - 6), (a, b + 3 * (d - b) // 4, c, d - 3), (a, b, c, b + (d - b) // 4)):    # due lettere sole: si leggono a seconda del ritaglio
+            if letto := next(((x, y) for t, x, y in self.pc.scritte(z) if _OK.search(t)), None):
+                return letto
         acceso = occhi.pulsante_acceso(self.pc.foto(f["zona"]))
-        return next(((x, y) for t, x, y in self.pc.scritte(f["zona"]) if _OK.search(t)), None) or acceso and (f["zona"][0] + acceso[0], f["zona"][1] + acceso[1])
+        return acceso and (a + acceso[0], b + acceso[1])
 
     def _campo_a_vista(self) -> dict | None:
         """Un programma che non dice i suoi campi: si legge la finestra, e il campo e' dove c'e' scritto un codice di colore."""
@@ -1049,8 +1053,12 @@ class _Disegno:
         if come.get("apre") and self._domanda():      # Invio ha preso il codice ma la finestra e' ancora li'
             if come.get("ok"):
                 self.pc.clic(*come["ok"])
-            else:
+            elif self.pc.del_mac:
                 self.pc.tasti("enter")
+            else:                                     # l'OK non si legge: la sua lettera sottolineata, e se no Invio
+                self.pc.tasti("alt", "o")
+                time.sleep(0.25)
+                self._domanda() and self.pc.tasti("enter")
             time.sleep(0.3)
             if f := self._domanda():
                 self.pc.tasti("esc")

@@ -385,5 +385,48 @@ chk("«disegna una casa» su Windows resta di Paint", not dove_disegnare.program
 chk("Paint per nome resta Paint", not dove_disegnare.programma({"programma": "Paint"}, "disegna una casa in Paint", W))
 chk("una pinta di birra non e' Pinta", not dove_disegnare.nominato("disegna una pinta di birra"))
 chk("un PC con Jack vecchio lo dice", dove_disegnare.manca({"versione": "19"}) if not dove_disegnare.sa({"versione": "19"}) else False)
+
+# ---------------------------------------------------------------- la richiesta arriva al PC giusto, col nome del programma
+import asyncio, base64, io   # noqa: E401
+from app import ai_router, collegamento_pc, generatore, media, piani, pc_schermo   # noqa: E402
+
+chiamate = []
+async def chiedi_finto(utente, pc, azione, args=None, attesa=60):
+    chiamate.append((azione, dict(args or {})))
+    buf = io.BytesIO(); Image.new("RGB", (30, 20), "orange").save(buf, "JPEG")
+    return {"ok": True, "testo": "Disegno finito in GIMP: 20 colori.", "foto": base64.b64encode(buf.getvalue()).decode(),
+            "disegno": {"id": f"d{len(chiamate)}", "qualita": args.get("dettaglio"), "secondi": 200, "colori": "arancione 60%", "dove": args.get("programma") or "Krita"}}
+
+def opera(prompt, formato="orizzontale"):
+    buf = io.BytesIO(); casa().save(buf, "PNG")
+    return "image/png", buf.getvalue()
+
+def chiede(frase, sistema, versione="20", argomenti=None):
+    chiamate.clear()
+    stato = {"luogo_pc": {"pc": "p", "pc_nome": "PC2", "cartella": str(RADICE)}, "username": "pittore", "conv_id": "c" + frase[:9], "modo": "auto", "schermo_ok": {"p"}, "model": ai_router.MODELLO_GENERICO,
+             "pc_utente": [{"id": "p", "nome": "PC2", "acceso": True, "versione": versione, "sistema": sistema}], "chiesto": frase, "media": [], "prefs": {}, "pulsanti": True}
+    return asyncio.run(ai_router._esegui_schermo(stato, "pc_disegna_testo", argomenti or {"descrizione": "a house with a red roof"})), stato
+
+veri = (collegamento_pc.chiedi, generatore.genera_opera, piani.prenota_foto, media.salva_media)
+collegamento_pc.chiedi, generatore.genera_opera = chiedi_finto, opera
+piani.prenota_foto, media.salva_media = lambda u, standard=False: {"modello": "", "nota": ""}, lambda u, t, d: "/media/opera.png"
+eventi = []
+ai_router._EVENTI.set(lambda tipo, dato="": eventi.append((tipo, dato)))
+try:
+    esito, st = chiede("disegna una casa in GIMP", "Windows")
+    chk("«in GIMP»: al PC arriva il disegno per GIMP, svelto", chiamate and chiamate[-1][0] == "schermo_disegna" and chiamate[-1][1].get("programma") == "GIMP" and chiamate[-1][1].get("dettaglio") == "basso", [(a, sorted(b)) for a, b in chiamate])
+    chk("senza chiedere la qualita' coi pulsanti", not any(t == "scelta" for t, _ in eventi))
+    chk("e quello che si dice in chat parla di GIMP", any("GIMP" in str(d) for t, d in eventi if t == "stato") and "Paint" not in esito.replace("paint.net", ""), (esito, eventi[-3:]))
+    esito, _ = chiede("disegna una casa in GIMP alla massima qualità", "Windows")
+    chk("la qualita' chiesta a parole vale anche li'", chiamate[-1][1].get("dettaglio") == "massimo", chiamate[-1][1].get("dettaglio"))
+    esito, _ = chiede("disegna una casa", "Windows")
+    chk("«disegna una casa» su Windows: Paint, come sempre", chiamate and "programma" not in chiamate[-1][1], chiamate and sorted(chiamate[-1][1]))
+    esito, _ = chiede("disegna una casa", "macOS")
+    chk("sul Mac: il programma lo sceglie il Mac", chiamate and chiamate[-1][0] == "schermo_disegna" and not chiamate[-1][1].get("programma"), esito)
+    esito, _ = chiede("disegna una casa in Krita", "Linux", "19")
+    chk("un Jack vecchio sul PC: lo dice, e non disegna in Paint al posto di Krita", not chiamate and "NON DISEGNATO" in esito, (esito, chiamate))
+finally:
+    collegamento_pc.chiedi, generatore.genera_opera, piani.prenota_foto, media.salva_media = veri
+chk("sul PC: Paint per nome, o senza nome, resta alla sua strada", not (os.name == "nt" and ovunque.tocca_a_me({"programma": "Paint"})) and ovunque.tocca_a_me({"programma": "GIMP"}))
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
