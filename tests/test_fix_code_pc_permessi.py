@@ -200,7 +200,7 @@ for c in [r"rd /s /q C:\Users\Utente\Documents", r"del /s /q C:\Users\Utente\Des
         f"  in Auto si chiede, in Ignora si fa (come prima): {c!r}")
 for c in [r"rd /s /q C:\Users\Utente\progetti\vecchio", "rm -rf ~/progetti/x/node_modules", r"del C:\Users\Utente\Desktop\nota.txt",
           "rm -rf ~/Documents/prova", "rm appunti~", "rm -rf node_modules", r"del /q %USERPROFILE%\Desktop\nota.txt",
-          "diskutil list", "rm -rf /home/mario/progetto",
+          "rm -rf /home/mario/progetto",   # «diskutil list» dal 25/12/2026 non si chiede: guarda e basta
           # comandi di tutti i giorni e frasi che contengono «del», «rd», «rm» senza essere comandi
           r"del /s /q *", "rd /s /q .", "rm -rf *", "rm -rf .", r"cd src && del /q *.*", "del ~WRL0001.tmp", "rm ~backup.txt",
           r'echo "rd /s /q %USERPROFILE%" > nota.txt', "rm -rf ~/.cache", r"rd /s /q %APPDATA%\x", "rm -rf /usr/local/x",

@@ -102,7 +102,7 @@ async def prova():
         base = {"username": "anna.prova", "conv_id": "c1", "luogo_pc": {"pc": "a", "tipo": "sessione"}, "pc_utente": [{"id": "a", "nome": "PC1", "acceso": True}], "modo": "auto"}
         s = {**base, "chiesto": "Guarda nel gestionale la fattura 118"}
         l = await ai_router._lavoro_sul_pc(s, [])
-        ver(l == {"finestre": ["Fatture - Gestionale", "Posta di Mario"], "cartella_sua": False} and fatti == ["schermo_nuova"], "le finestre arrivano prima", (l, fatti))
+        ver(l == {"finestre": ["Fatture - Gestionale", "Posta di Mario"], "cartella_sua": False, "fogli": None} and fatti == ["schermo_nuova"], "le finestre arrivano prima", (l, fatti))
         await ai_router._al_via(s, "a", 15)
         ver(fatti == ["schermo_nuova"], "e al primo gesto non si richiedono", fatti)
         fatti.clear()

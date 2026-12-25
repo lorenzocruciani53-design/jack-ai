@@ -25,7 +25,7 @@ import httpx
 
 from . import argini, codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
+from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, prima_di_scrivere, rime, whatsapp_vista
@@ -42,6 +42,8 @@ from . import da_soli  # i programmi che si aprono da soli all'accensione
 from . import mouse_tastiera  # doppio clic, freccia del mouse, estensioni e file nascosti
 from . import riga_aperta  # lo stesso numero in due righe: quella ancora aperta; e il nome di una riga che non e' un file
 from . import pagine_impostazioni  # «Impostazioni mouse»: la pagina giusta, aperta subito
+from . import foglio as foglio_excel  # com'e' fatto un foglio Excel (lo cambia il PC)
+from . import pronti_fogli  # un foglio Excel che c'e' gia': com'e' fatto, la chiamata pronta, e quello rifatto da capo che diventa il suo riempito
 from . import pronti_file  # cambiare una parola dentro a un file, i doppioni, una cartella per ogni anno: le chiamate gia' pronte
 from . import disegno_a_forme  # quando il generatore di immagini non risponde, il disegno da dipingere lo compone Jack
 from . import ultime_novita  # «cosa c'e' di nuovo in Jack?»: le novita' vere, dal giro guidato dell'app
@@ -1028,12 +1030,14 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_finestre": (f"Porto davanti «{corto(argomenti.get('porta_davanti'), 40)}»"
                                     if argomenti.get("porta_davanti") else "Uso il PC" if argomenti.get("affianca") or argomenti.get("metti")
                                     else "Guardo le finestre aperte")}.get(nome, "Uso il PC")
-        if nome in _NOMI_FILE_PC:
+        if nome in (*_NOMI_FILE_PC, pronti_fogli.NOME):
             if argomenti.get("spiegazione"):
                 detta = corto(argomenti["spiegazione"], 70)
                 return detta[:1].upper() + detta[1:]
             azione, quale = str(argomenti.get("azione") or ""), argomenti.get("file")
             quale = quale[0] if isinstance(quale, list) and quale else quale if isinstance(quale, str) else ""
+            if nome == pronti_fogli.NOME and quale:
+                return f"{'Guardo' if pronti_fogli.che_cosa(argomenti) == 'guarda' else 'Scrivo'} {corto(quale, 50)}"
             if azione == "cerca" and argomenti.get("cerca"):
                 return f"Cerco i file «{corto(argomenti['cerca'], 40)}»"
             if azione in ("leggi", "scrivi") and quale:
@@ -1721,7 +1725,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
     if tools and (lavoro := _LAVORO_PC.get()):
         # A tutte le AI, anche a quella a pagamento: qui strumenti e istruzioni restano uguali per tutto il lavoro, e sono un terzo di prima.
-        messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"])
+        messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"], lavoro.get("fogli"))
     elif tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
         messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get())
@@ -3613,7 +3617,7 @@ async def chat_completion(
         prima_delle_spinte = len(messages)
         if msg.get("content") and (spinte == 1 or not stato["sul_pc"]):
             messages.append({"role": "assistant", "content": msg["content"]})
-        primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "") if stato["sul_pc"] else ""   # gli si da' in mano la prima chiamata, gia' scritta
+        primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "", stato.get("fogli_visti")) if stato["sul_pc"] else ""   # gli si da' in mano la prima chiamata, gia' scritta
         messages.append({"role": "user", "content": nota_prima + (f" {primo}" if primo else "")})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
@@ -4049,7 +4053,7 @@ async def _apri_tappa(stato: dict) -> None:
 
 def _da_dove(stato: dict) -> str:
     """Da dove si comincia questa tappa, con la chiamata gia' scritta quando si capisce."""
-    return lavoro_pc.primo_passo(stato["chiesto"], stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "")
+    return lavoro_pc.primo_passo(stato["chiesto"], stato.get("aperte_adesso") or stato.get("aperte_prima") or (), stato.get("programma_nominato") or "", stato.get("fogli_visti"))
 
 
 def _tappa_a_vuoto(stato: dict, testo: str, di_nuovo: bool) -> str:
@@ -4840,9 +4844,11 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         return await _accendi_pc(stato, argomenti)
     if nome == "pc_accedi":
         return await _accedi_pc(stato, argomenti)
-    if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi") else nome, argomenti, estranei.chiesto(stato)):
+    if nome == pronti_fogli.NOME:   # un foglio Excel che c'e' gia': dal PC in poi e' un'azione sui file come le altre
+        argomenti = pronti_fogli.per_il_pc(argomenti, stato.get("fogli_visti") or ())
+    if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
         return no
-    if nome in _NOMI_FILE_PC:
+    if nome in (*_NOMI_FILE_PC, pronti_fogli.NOME):
         esito = await _esegui_file(stato, nome, argomenti)
         fine_lavoro.file(stato, argomenti, esito)
         return esito + riga_aperta.non_e_un_file(stato, argomenti, esito)
@@ -4863,7 +4869,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         chiave = _chiave_registro(stato)
         dove = {"pc": pc["nome"], "cartella": "cartella utente"}
         # in_casa: pc_comando parte dalla cartella utente, quindi «del /s /q *» li' e' vietato in ogni modalita'
-        no = await _autorizza(stato, "comando", permessi_code.rischio_con_registro(chiave, comando, in_casa=True), {
+        rischio = permessi_code.rischio_con_registro(chiave, comando, in_casa=True)
+        no = await _autorizza(stato, "comando", rischio, {
             **dove, "comando": comando, "perche": str(argomenti.get("perche") or "")[:300]})
         if no:
             return no
@@ -4872,6 +4879,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
             comando = f'start "" {comando}'   # con un file: si apre e non si aspetta che l'utente lo chiuda
         esito = await permessi_pc.comando(stato, _autorizza, dove, pc["id"], "comando_pc",
                                           {"comando": comando, "secondi": argomenti.get("secondi") or 60})
+        if rischio == "lettura" and comandi_che_guardano.guarda(comando, True):   # e' partito senza chiedere: le chiavi degli altri programmi non si leggono
+            esito = comandi_che_guardano.senza_chiavi(esito)
     else:
         cosa = str(argomenti.get("cosa") or "").strip().lower().replace("à", "a").replace("'", "")
         valore = "" if argomenti.get("valore") is None else str(argomenti.get("valore")).strip()
@@ -4947,8 +4956,8 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
-_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero")
-_FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]]
+_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "lingua", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero", *pronti_fogli.DATI)
+_FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]] + ["foglio"]
 FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
 
@@ -5052,7 +5061,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     a = da_un_file.al_posto_giusto(programmi.dati_puliti({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [], {})}), estranei.chiesto(stato))
     a["azione"] = azione = _azione_dei_file(str(a.get("azione") or "").strip().lower().replace(" ", "_"), a)
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
-    nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") else "pc_file_cambia"
+    nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") or azione == "foglio" and a.get("che") == "guarda" else "pc_file_cambia"
+    if azione == "foglio" and (vecchio := _troppo_vecchio(pc, 19)):
+        return vecchio + " Intanto aprilo con pc_apri e lavora nel programma."
     if azione not in _FILE_AZIONI:
         return f"Errore: l'azione «{azione[:40]}» qui non c'e'. Ci sono: {', '.join(_FILE_AZIONI)}. Per aprire un file: pc_apri, con «cosa» = il suo percorso."
     if stato.get("chi"):
@@ -5096,6 +5107,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "scrivi" and (li := non_chiesto.al_suo_posto(a, chiesto)):   # «salvala sul desktop», e lo scriveva in una cartella sua
             a["file"] = [li]
             a.pop("cartella", None)
+        if azione == "scrivi" and "dati" not in a and stato.get("fogli_visti") and (suo := pronti_fogli.al_suo_posto(estranei.intera(stato), [{"righe": tabelle_scritte.dal_testo(a.get("testo"))}], stato["fogli_visti"])):
+            return pronti_fogli.E_IL_SUO + await _esegui_file(stato, pronti_fogli.NOME, {**suo, "azione": "foglio"})   # la tabella intera scritta come testo dentro a un .xlsx
         if azione == "scrivi" and str(a.get("in_fondo")).lower() not in ("true", "si", "sì", "1") and not lavoro_pc.da_aggiungere(chiesto):
             quale = a["file"] if isinstance(a.get("file"), str) else next((str(x) for x in a.get("file") or []), "")
             if no := nella_cartella.non_e_un_testo(quale, a.get("testo")):
@@ -5115,8 +5128,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             a["ordina"] = ordine
         if azione == "rinomina" and nomi_da_esempio.esempio(intera := estranei.intera(stato)):   # «"verbale 7 marzo 2024" deve diventare "2024-03-07 verbale"»: i nomi li fa il codice (25/12/2026)
             elenco = {}
-            if nomi_da_esempio.li_vuole_tutti(a):
-                elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": a.get("cartella")}, attesa=40)
+            if nomi_da_esempio.li_vuole_tutti(a, intera):
+                elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": nomi_da_esempio.cartella(a) or None}, attesa=40)
             a, altro = nomi_da_esempio.sistema(intera, a, str(elenco.get("testo") or ""))
             in_piu += altro
             if not altro and (no := nomi_da_esempio.contro_l_esempio(intera, a)):
@@ -5149,6 +5162,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if esito.get("documenti"):
             return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")})
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
+        if azione == "foglio":
+            pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
         if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or "")) or await _aperti_da_me(stato, pc, str(esito.get("testo") or ""))):
             return f"{pc['nome']}: {esito['testo']}{divisi}"
         if esito.get("dati"):
@@ -5164,7 +5179,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     stampa = azione == "stampa"   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
     if modo != "ignora" or stampa:
         delicata = azione == "cestina" or bool(a.get("sostituisci"))
-        libera = modo == "ignora" or not delicata and (bool(a.get("nati_da")) or lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato))) and await _file_sottinteso(stato, modo, azione)
+        libera = modo == "ignora" or not delicata and (bool(a.get("nati_da")) or (pronti_fogli.l_ha_chiesto(a.get("che"), estranei.intera(stato)) if azione == "foglio" else lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato)))) and await _file_sottinteso(stato, modo, azione)
         if stampa or not libera:
             prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa or azione == "cestina" else 40)
             if not prova.get("ok"):
@@ -5268,7 +5283,7 @@ def _ricevuta_dei_file(azione: str, esito: dict) -> str:
             "rinomina": f"Rinominato in «{nomi[0]}», in {dove}" if quanti == 1 else f"{cosa} rinominati in {dove}",
             "converti": f"Creato «{nomi[0]}» in {dove}" if quanti == 1 else f"{quanti} foto convertite in {dove}",
             "stampa": f"{cosa} mandat{fine} alla stampante {dove}", "comprimi": f"Creato «{nomi[0]}» in {dove}", "estrai": f"{quanti} file estratti in {dove}", "scrivi": f"Scritto «{nomi[0]}» in {dove}",
-            "cambia_testo": f"Cambiato «{nomi[0]}», in {dove}" if quanti == 1 else f"{quanti} file cambiati in {dove}",
+            "cambia_testo": f"Cambiato «{nomi[0]}», in {dove}" if quanti == 1 else f"{quanti} file cambiati in {dove}", "foglio": f"Cambiato «{nomi[0]}», in {dove}",
             "crea_cartella": f"Creata la cartella «{nomi[0]}» in {dove}", "annulla": "File rimessi com'erano"}.get(azione, "File sistemati")
 
 
@@ -5334,6 +5349,11 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insi
         return f"{dove}: {exc}. Aprilo con pc_apri («{dove}») e leggilo sullo schermo con pc_leggi_schermo."
     if not testo.strip():
         return f"{dove}: e' vuoto."
+    if nome.lower().endswith(pronti_fogli.TIPI) and pronti_fogli.dentro(chiesto):   # ce l'ha davanti e deve cambiarlo: come si fa, coi nomi veri delle colonne
+        with contextlib.suppress(foglio_excel.Errore):
+            com_e = await argini.in_corsia("documenti", foglio_excel.racconta, dati, nome)
+            if cc := pronti_fogli.chiamate(chiesto, dove, com_e):
+                conti += "\n\n(Dall'app: questo foglio si cambia senza aprirlo e senza rifarlo, con una chiamata:\n" + "\n".join(f"- {c}" for c in cc) + "\n)"
     if insieme_agli_altri and not str(argomenti.get("cerca") or "").strip():
         return f"«{dove}»" + (f" [{nota}]" if nota else "") + "\n" + testo[:insieme_agli_altri].rstrip() + (
             "\n… (continua: per leggerlo tutto rifai «leggi» solo con questo file)" if len(testo) > insieme_agli_altri else "") + conti
@@ -6004,7 +6024,24 @@ async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
             return None
     elif pc and _schermo_sottinteso(stato, modo):
         await _al_via(stato, pc, attesa=4)
-    return {"finestre": stato.pop("finestre_inizio", None) or [], "cartella_sua": bool(luogo) and luogo.get("tipo") not in ("sessione", "progetto")}
+    if pc:
+        await _fogli_nominati(stato, pc, chiesto)
+    return {"finestre": stato.pop("finestre_inizio", None) or [], "cartella_sua": bool(luogo) and luogo.get("tipo") not in ("sessione", "progetto"), "fogli": stato.get("fogli_visti")}
+
+
+async def _fogli_nominati(stato: dict, pc_id: str, chiesto: str) -> None:
+    """«Nel listino.xlsx le torte costano 2 euro in piu'»: com'e' fatto quel foglio si guarda subito, prima che l'AI cominci. Cosi' la prima chiamata e' gia' quella giusta, coi nomi veri delle colonne (25/12/2026).
+    Guardare un file dell'utente non chiede permesso; se non si trova, o il PC non risponde in fretta, si va avanti senza."""
+    pc = next((p for p in stato.get("pc_utente") or [] if p.get("id") == pc_id), None)
+    if not pc or stato.get("fogli_visti") or not pronti_fogli.vuole(chiesto) or _troppo_vecchio(pc, 19):
+        return
+    for file in pronti_fogli.nominati(chiesto)[:2]:
+        for dove in dict.fromkeys((file, file.split("/")[-1])):   # sta in una cartella dentro a quella che ha detto
+            esito = await collegamento_pc.chiedi(stato["username"], pc_id, "file_pc", {"azione": "foglio", "che": "guarda", "file": [dove]}, attesa=6)
+            if esito.get("ok") or "non ha risposto" in str(esito.get("errore")):
+                break
+        if esito.get("ok"):
+            pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
 
 
 async def _al_via(stato: dict, pc_id: str, attesa: float, nomi: list[str] | None = None) -> None:
@@ -6144,7 +6181,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
-    return esito + elenco_visto.nota(stato, nome, argomenti, esito) + riga_aperta.nota(estranei.chiesto(stato), esito) + quello_giusto.segna(stato, esito, estranei.chiesto(stato), estranei.intera(stato)) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.chiesto(stato))
+    return esito + elenco_visto.nota(stato, nome, argomenti, esito) + riga_aperta.nota(estranei.chiesto(stato), esito) + quello_giusto.segna(stato, esito, estranei.chiesto(stato), estranei.intera(stato)) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.chiesto(stato)) + per_ognuno.pronta(stato, estranei.intera(stato), esito)
 
 
 async def _letto_senza_aprirlo(stato: dict, pc: dict, esito: str) -> str:
@@ -7349,6 +7386,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if no:
             return risposta(no)
         argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel")
+        if documenti.SINONIMI.get(che, che) == "excel" and stato.get("fogli_visti") and (suo := pronti_fogli.al_suo_posto(estranei.intera(stato), argomenti.get("fogli"), stato["fogli_visti"])):
+            return risposta(pronti_fogli.E_IL_SUO + await _esegui_sistema(stato, pronti_fogli.NOME, suo))
+        if documenti.SINONIMI.get(che, che) == "excel" and documenti.solo_i_nomi(argomenti) and estranei.mai_chiesto(stato, lambda sue: "" if non_chiesto.foglio_vuoto(sue) else "si"):
+            return risposta("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),

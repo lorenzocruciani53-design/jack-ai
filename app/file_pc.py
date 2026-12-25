@@ -33,7 +33,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, parole_dentro, programmi
+from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi
 from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
@@ -2203,7 +2203,7 @@ def dividi(a: dict) -> dict:
 
 
 AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "unisci": unisci, "dividi": dividi, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
-          "scrivi": scrivi, "cambia_testo": cambia_testo, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
+          "scrivi": scrivi, "cambia_testo": cambia_testo, "foglio": nel_foglio.fai, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
 
 
 _CON_ARRIVO = ("sposta", "copia", "estrai", "comprimi", "converti", "unisci")

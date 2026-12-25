@@ -3,7 +3,7 @@ con un'AI vera, «fammi un Excel con le ricevute» e' stato rifiutato quattro vo
 import os
 os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", JACK_PERSONALE="", JACK_SFONDO="", AMMINISTRATORI="")
 os.environ.setdefault("SECRET_KEY", "t")
-import asyncio, io, json, pathlib, sys
+import asyncio, datetime, io, json, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import docx
@@ -31,7 +31,7 @@ def celle(dati: bytes, quale: int = 0) -> list[list]:
     if not dati:
         return []
     libro = openpyxl.load_workbook(io.BytesIO(dati))
-    return [list(r) for r in libro[libro.sheetnames[quale]].iter_rows(values_only=True)]
+    return [[f"{c:%d/%m/%Y}" if isinstance(c, datetime.date) else c for c in r] for r in libro[libro.sheetnames[quale]].iter_rows(values_only=True)]
 
 
 GIUSTA = [["Data", "Negozio", "Importo"], ["14/12/2026", "Vivaio Verdi", 132.75], ["21/11/2026", "Libreria Anita", 57], ["03/11/2026", "Ferramenta Bassi", 23.9]]
@@ -132,6 +132,32 @@ chk("Word: titolo ed elenco coi nomi inglesi", {"Da fare", "chiamare Anna", "pag
 detto, dati = chiama({"formato": "word", "titolo": "Conto", "sezioni": [{"titolo": "", "testo": "Ecco."}], "tabella": CSV})
 chk("Word: la tabella scritta come testo e' una tabella vera", [[c.text for c in r.cells] for r in docx.Document(io.BytesIO(dati)).tables[0].rows][1] == ["14/12/2026", "Vivaio Verdi", "132.75"],
     [[[c.text for c in r.cells] for r in t.rows] for t in docx.Document(io.BytesIO(dati)).tables])
+
+# ------------------------------------------------------------------ numeri, soldi, percentuali e date veri: si sommano e si mettono in ordine (25/12/2026)
+detto, dati = chiama({"formato": "excel", "titolo": "Conti", "fogli": [{"nome": "Conti", "righe": [["Data", "Voce", "Importo", "Sconto", "Telefono", "Ora", "2026"], ["14/12/2026", "Vivaio", "1.132,75 €", "12,5%", "3335550147", "18:30", "1.234"],
+                                                                                                         ["2026-01-05", "Bar", "€ 4", "10%", "333 5550148", "9:05", "7,5"], ["31/02/2026", "Errore", "-20,00 euro", "n.d.", "0773 555012", "25:10", ""],
+                                                                                                         ["Totale", "", "=SOMMA(C2:C4)", "", "", "", ""]]}]})
+foglio = openpyxl.load_workbook(io.BytesIO(dati)).active if dati else None
+v = [[c.value for c in r] for r in foglio.iter_rows()] if dati else []
+chk("i soldi sono numeri col loro segno", v and [r[2] for r in v[1:4]] == [1132.75, 4, -20] and foglio["C2"].number_format == '#,##0.00\\ "€"', (v, detto))
+chk("le percentuali", v and [r[3] for r in v[1:4]] == [0.125, 0.1, "n.d."] and (foglio["D2"].number_format, foglio["D3"].number_format) == ("0.0%", "0%"), v)
+chk("le date sono date, quelle impossibili restano scritte", v and v[1][0] == datetime.datetime(2026, 12, 14) and v[2][0] == datetime.datetime(2026, 1, 5) and v[3][0] == "31/02/2026" and foglio["A2"].number_format == "dd/mm/yyyy", v)
+chk("i telefoni restano com'erano, l'ora e' un'ora", v and v[1][4] == "3335550147" and v[3][4] == "0773 555012" and v[1][5] == datetime.time(18, 30) and v[3][5] == "25:10", v)
+chk("la riga dei nomi resta di parole", v and v[0] == ["Data", "Voce", "Importo", "Sconto", "Telefono", "Ora", "2026"] and v[1][6] == 1234 and v[2][6] == 7.5, v)
+chk("la formula ha il nome giusto e il suo risultato", v and v[4][2] == "=SUM(C2:C4)" and openpyxl.load_workbook(io.BytesIO(dati), data_only=True).active["C5"].value == 1116.75, (v and v[4], dati and openpyxl.load_workbook(io.BytesIO(dati), data_only=True).active["C5"].value))
+detto, dati = chiama({"formato": "excel", "titolo": "Senza nomi", "fogli": [{"nome": "A", "righe": [["14/12/2026", "12,50 €"], ["15/12/2026", "3 €"]]}]})
+chk("senza la riga dei nomi, anche la prima e' di dati", dati and openpyxl.load_workbook(io.BytesIO(dati)).active["B1"].value == 12.5, celle(dati))
+detto, dati = chiama({"formato": "excel", "titolo": "Candidati", "sezioni": [{"titolo": "Candidati forno", "testo": "Nome;Telefono;Lavoro;Da quando\n"}, {"titolo": "", "testo": "Sonia Ferri;333 5550147;banco;18 gennaio 2027\n"},
+                                                                                {"titolo": "", "testo": "Ines Caruso;333 5550162;banco;25 gennaio 2027\n"}]})
+chk("ogni sezione e' una riga", celle(dati) == [["Nome", "Telefono", "Lavoro", "Da quando"], ["Sonia Ferri", "333 5550147", "banco", "18 gennaio 2027"], ["Ines Caruso", "333 5550162", "banco", "25 gennaio 2027"]], celle(dati))
+detto, dati = chiama({"formato": "excel", "titolo": "Candidati", "sezioni": [{"titolo": "Nome", "testo": "Ferri Sonia\nCaruso Ines\nPozzo Walter"}, {"titolo": "Telefono", "testo": "333 5550147\n333 5550162\n333 5550133"}, {"titolo": "Lavoro", "testo": "- banco\n- banco\n- forno"}]})
+chk("ogni sezione e' una colonna", celle(dati) == [["Nome", "Telefono", "Lavoro"], ["Ferri Sonia", "333 5550147", "banco"], ["Caruso Ines", "333 5550162", "banco"], ["Pozzo Walter", "333 5550133", "forno"]], celle(dati))
+detto, dati = chiama({"formato": "excel", "titolo": "Candidati", "sezioni": [{"titolo": "Candidati", "testo": "Elenco dei curriculum"}], "tabella": [["nome", "telefono", "lavoro"]]})
+chk("solo i nomi delle colonne: non e' un foglio fatto", not dati and detto.startswith("NON CREATO") and "«fogli»" in detto, detto[:200])
+detto, dati = chiama({"formato": "excel", "titolo": "Conto", "tabella": [["voce", "euro"]], "sezioni": [{"titolo": "Conto", "testo": "voce;euro\nluce;40\ngas;35"}]})
+chk("la tabella ha solo i nomi, i dati stanno sotto: valgono i dati", celle(dati) == [["voce", "euro"], ["luce", 40], ["gas", 35]], celle(dati))
+from app import non_chiesto   # noqa: E402
+chk("un foglio vuoto, se lo vuole vuoto", non_chiesto.foglio_vuoto("Fammi un foglio Excel vuoto con le colonne data e ore") and non_chiesto.foglio_vuoto("a blank timesheet") and non_chiesto.foglio_vuoto("le colonne nome e firma, lo compilo io") and not non_chiesto.foglio_vuoto("fammi un foglio coi telefoni"))
 
 # ------------------------------------------------------------------ niente si rompe, qualunque cosa arrivi
 for strano in (None, "", 0, 7, True, [], [[]], [None], [1, 2], {}, {"a": None}, [{}], [{"righe": None}], [{"righe": [None, [], ["a"]]}], {"righe": {"a": [1], "b": 2}}, "a" * 50_000, ",\n" * 3000, "|" * 4000, {"x": {"y": [{"z": [1]}]}}):

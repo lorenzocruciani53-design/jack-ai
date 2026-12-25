@@ -179,11 +179,35 @@ def pronta(chiesto, testo_elenco: str) -> str:
             "come sono. Una chiamata sola: pc_file_cambia " + json.dumps({"azione": "rinomina", "cartella": cartella, "nomi": ["come nell'esempio"]}, ensure_ascii=False)) if len(quali) > 1 else ""
 
 
-def li_vuole_tutti(a: dict) -> bool:
-    """«nomi»: «come nell'esempio», o nessun nome: i file si prendono dall'elenco della cartella."""
+# «i file», «quelli senza data», «tutte»: l'esempio vale per tutti, non solo per il file che nomina
+_TANTI = re.compile(r"(?i)\b(?:tutt[ie]|quell[ie]|altr[ie]|ognun[oa]|ogni|ciascun[oa]|così via|cosi via|eccetera|ecc|(?:i|gli|le|dei|delle|ai|alle)\s+(?:loro\s+)?(?:file|nomi|foto|immagini|documenti|pdf|scansioni|fatture|bollette|verbali|"
+                    r"ricevute|video|canzoni)|all|every|each|others?|(?:the|these|those|my)\s+(?:files|names|photos|documents|pictures)|alle|jede[rsnm]?|(?:die|meine)\s+(?:dateien|namen|fotos)|tous|toutes|chaque|les\s+(?:fichiers|noms|photos)|"
+                    r"todos|todas|cada|los\s+(?:archivos|nombres)|las\s+fotos|os\s+(?:arquivos|ficheiros|nomes))\b")
+
+
+def per_tanti(chiesto) -> bool:
+    """L'utente parla di piu' file, e l'esempio e' uno di loro."""
+    testo = str(chiesto or "")[:6000]
+    for x in esempio(testo) or ():
+        testo = testo.replace(x, " ")
+    return bool(_TANTI.search(testo))
+
+
+def cartella(a: dict) -> str:
+    """Dove stanno i file della chiamata: la cartella detta, o quella scritta davanti al nome."""
+    if a.get("cartella"):
+        return str(a["cartella"])
+    file = a.get("file")
+    dove = {re.split(r"[\\/](?=[^\\/]*$)", str(f))[0] for f in ([file] if isinstance(file, str) else file or []) if re.search(r"[\\/]", str(f))}
+    return dove.pop() if len(dove) == 1 else ""
+
+
+def li_vuole_tutti(a: dict, chiesto="") -> bool:
+    """I file si prendono dall'elenco della cartella: «nomi» dice «come nell'esempio», non c'e' nessun nome, o non dice di quali file; o l'AI ne passa qualcuno e l'utente parlava di tutti
+    (verbali-in-fila, 25/12/2026: sedici nomi fatti a mano e sbagliati, poi un file solo, e «continuo uno per uno»)."""
     nomi = a.get("nomi")
     nomi = [nomi] if isinstance(nomi, str) else [str(x) for x in nomi or []]
-    return not nomi or len(nomi) == 1 and bool(_COME_L_ESEMPIO.match(nomi[0]))
+    return not nomi or len(nomi) == 1 and bool(_COME_L_ESEMPIO.match(nomi[0])) or not a.get("file") or bool(cartella(a)) and per_tanti(chiesto) and bool(regola(*esempio(chiesto)))
 
 
 def sistema(chiesto, a: dict, elenco: str = "") -> tuple[dict, str]:
@@ -192,15 +216,17 @@ def sistema(chiesto, a: dict, elenco: str = "") -> tuple[dict, str]:
     fai = detto and regola(*detto)
     file = a.get("file")
     file = [file] if isinstance(file, str) else [str(x) for x in file or []]
-    if fai and li_vuole_tutti(a) and (not file or any(re.search(r"[*?]", f) for f in file)):
-        file = nell_elenco(elenco)[1]
+    detti, qui = file, nell_elenco(elenco)[1]
+    if fai and qui and li_vuole_tutti(a, chiesto) and (not file or any(re.search(r"[*?]", f) for f in file) or per_tanti(chiesto)):
+        file, a = qui, {**a, "cartella": cartella(a) or a.get("cartella")}
     if not fai or not file or any(re.search(r"[*?]", f) for f in file):
         return a, ""
     coppie = [(f, n) for f in file if (n := nuovo(fai, re.split(r"[\\/]", f)[-1]))]
     if not coppie:
         return a, ""
     fatta = {**{k: v for k, v in a.items() if k != "ordina"}, "file": [f for f, _ in coppie], "nomi": [n for _, n in coppie]}
-    return fatta, f"\n(I nomi nuovi li ha fatti l'app, tutti come nell'esempio dell'utente: «{detto[0]}» → «{detto[1]}».)"
+    altri = f" Li ha cambiati tutti e {len(coppie)}, non solo quelli della tua chiamata: il lavoro dei nomi e' finito, non rifarlo." if detti and file is qui and len(coppie) > len(detti) else ""
+    return fatta, f"\n(I nomi nuovi li ha fatti l'app, tutti come nell'esempio dell'utente: «{detto[0]}» → «{detto[1]}».{altri})"
 
 
 def contro_l_esempio(chiesto, a: dict) -> str:

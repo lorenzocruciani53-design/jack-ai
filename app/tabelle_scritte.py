@@ -180,11 +180,17 @@ def dalle_parti(dato, titolo: str = "") -> list[dict]:
         return []   # una tabella con le virgole dei centesimi mescolate a quelle delle colonne: la rifa' chi sa che cosa c'e' dentro
     if trovati := [{"nome": p["titolo"] or titolo, "righe": r} for p, r in lette if r]:
         return trovati
+    if len(pezzi) > 1 and (una := dal_testo("\n".join(p["testo"].strip() for p in pezzi if p["testo"].strip()))):   # ogni sezione e' una riga: la prima coi nomi, poi i dati (25/12/2026)
+        return [{"nome": next((p["titolo"] for p in pezzi if p["titolo"]), titolo), "righe": una}]
     schede = [s for p in pezzi for blocco in re.split(r"\n\s{0,20}\n", p["testo"]) if (s := _schede(blocco))]
     if len(schede) > 1 and len(set(schede[0]).intersection(*schede)) > 1:
         return [{"nome": titolo, "righe": righe(schede)}]
     if len(schede) == 1:
         return [{"nome": titolo, "righe": [["Voce", "Valore"], *map(list, schede[0].items())]}]
+    colonne = [[r.strip() for r in p["testo"].strip().splitlines()] for p in pezzi]
+    if len(pezzi) > 1 and all(p["titolo"].strip() for p in pezzi) and len({p["titolo"].strip().lower() for p in pezzi}) == len(pezzi) and len({len(c) for c in colonne}) == 1 and len(colonne[0]) > 1 and all(
+            len(r) <= 120 for c in colonne for r in c):   # ogni sezione e' una colonna: «Nome» con sotto i sei nomi, «Telefono» coi sei telefoni
+        return [{"nome": titolo, "righe": [[p["titolo"].strip() for p in pezzi], *[[re.sub(r"^[-•*]\s{1,5}", "", c[i]) for c in colonne] for i in range(len(colonne[0]))]]}]
     voci = [re.sub(r"^(?:[-•*]|\d{1,3}[.)])\s{1,5}", "", r.strip()) for p in pezzi for r in p["testo"].splitlines() if r.strip()]
     return [{"nome": titolo, "righe": [[titolo or "Voce"], *[[v] for v in voci]]}] if len(voci) > 1 and all(len(v) <= 80 for v in voci) else []
 

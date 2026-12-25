@@ -168,7 +168,8 @@ def non_e_un_testo(percorso, testo="") -> str:
     else:
         chiama = "crea_file con " + json.dumps({"formato": che, "titolo": titolo, "sezioni": [{"titolo": "", "testo": "…"}]}, ensure_ascii=False)
     return (f"NON SCRITTO: {'un foglio Excel' if che == 'excel' else 'una presentazione' if che == 'presentazione' else 'un documento Word' if che == 'word' else 'un PDF'} non e' un file di testo: "
-            f"scritto cosi' non si apre. Usa {chiama}. Il file vero lo fa l'app, e lo mette da sola nella cartella dell'utente.")
+            f"scritto cosi' non si apre. Usa {chiama}. Il file vero lo fa l'app, e lo mette da sola nella cartella dell'utente."
+            + (" Se invece quel foglio c'e' gia' e va cambiato, non rifarlo: pc_foglio." if che == "excel" else ""))
 
 
 # ------------------------------------------------------------------ una lettera non ha il titolo sopra

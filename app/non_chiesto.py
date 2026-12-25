@@ -141,7 +141,7 @@ _DA_FARE = re.compile(r"\b(?:metti\w*|metter\w*|inseri\w*|aggiung\w*|crea|crea(?
                       r"mets|ajout\w*|crée\w*|enregistr\w*|déplac\w*|supprim\w*|enlèv\w*|chang\w*|modifi\w*|écri\w*|renomm\w*|remplac\w*|fais|peux-tu|pouvez-vous|je veux|s'il|oui|"
                       r"setz\w*|füg\w*|erstell\w*|mach\w*|speicher\w*|kopier\w*|verschieb\w*|lösch\w*|änder\w*|schreib\w*|umbenenn\w*|korrigier\w*|ersetz\w*|trag\w*|kannst du|bitte|ich (?:möchte|will|brauche)|ja|"
                       r"põe\w*|coloc\w*|adicion\w*|cri[ae]\w*|mov[ea]\w*|apag\w*|tir[ae]\w*|mud[ae]\w*|escrev\w*|renome\w*|corrij\w*|faz\w*|faça\w*|podes?|quero|preciso|sim)\b", _I)
-_TOCCA_I_SUOI = ("cambia_testo", "scrivi", "cestina", "rinomina", "sposta", "traduci", "correggi", "riscrivi")
+_TOCCA_I_SUOI = ("foglio", "cambia_testo", "scrivi", "cestina", "rinomina", "sposta", "traduci", "correggi", "riscrivi")
 
 
 def solo_una_domanda(chiesto) -> bool:
@@ -383,3 +383,12 @@ def aperto(stato: dict, nome: str, argomenti: dict, esito: str) -> None:
     """Alla fine l'ha trovato (con un altro nome, o sul web): si lavora."""
     if stato.get("programma_che_manca") and nome in ("pc_apri", "pc_browser_apri") and not str(esito).startswith(("Errore", "NON ", "FERMATO", "BLOCCATO", "L'utente NON")):
         stato.pop("programma_che_manca", None)
+
+
+_VUOTO = re.compile(r"(?i)\b(?:vuot[oaie]|in bianco|da (?:compilare|riempire|completare)|modello|scheletro|solo le (?:colonne|intestazioni)|blank|empty|template|to fill(?: in)?|leer\w*|vorlage|zum ausfüllen|vierge|vide|modèle|à remplir|"
+                    r"vac[ií][oa]s?|plantilla|para rellenar|vazi[oa]s?|em branco|para preencher)\b|\b(?:lo|la|li|le) (?:compilo|riempio|completo) io\b")
+
+
+def foglio_vuoto(chiesto) -> bool:
+    """«Fammi un foglio vuoto con le colonne data e ore, lo riempio io»: solo allora i nomi delle colonne bastano."""
+    return bool(_VUOTO.search(str(chiesto or "")[:6000]))

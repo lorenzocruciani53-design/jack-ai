@@ -377,6 +377,8 @@ def famiglie(descrizione: str) -> frozenset:
         return frozenset({"spegni"}) if cosa in ("blocca", "spegni_schermo") else frozenset({"regola"})
     if nome in ("pc_accendi", "pc_accedi"):
         return frozenset({"spegni"})
+    if nome == "pc_foglio":
+        return frozenset() if arg("che") in ("", "guarda") else frozenset({"scrivi"})
     if nome == "pc_file_cambia":  # un file scritto direttamente; spostare e rinominare non e' aprire, chiudere o cliccare
         return frozenset({"scrivi"}) if arg("azione") == "scrivi" else frozenset()
     if nome in ("pc_comando", "esegui_comando"):

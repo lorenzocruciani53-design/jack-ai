@@ -73,6 +73,18 @@ r = usa("pc_file_cambia", {"azione": "rinomina", "cartella": "C:\\Users\\ada\\Do
 ver(dict(zip(arrivate[-1]["file"], arrivate[-1]["nomi"])) == GIUSTI and "come nell'esempio dell'utente" in r, "«come nell'esempio»: al PC arrivano i nomi giusti, e solo dei file con la data", (arrivate, r))
 r = usa("pc_file_cambia", {"azione": "rinomina", "cartella": "Verbali", "file": FILE[2:], "nomi": ["2024-06-04 verbale 4 giugno 2024.pdf", "2025-11-05 verbale 05-11-2025.pdf", "2024-03-07 verbale 7 marzo 2024.pdf"]})
 ver(dict(zip(arrivate[-1]["file"], arrivate[-1]["nomi"])) == GIUSTI, "i nomi sbagliati dell'AI diventano quelli dell'esempio", arrivate)
+r = usa("pc_file_cambia", {"azione": "rinomina", "cartella": "Documenti/Verbali", "nomi": ["2024-03-07 verbale 7 marzo 2024.pdf", "2024-10-12 verbale 12 ottobre 2023.pdf", "2024-03-07 verbale 7 marzo 2024.pdf"]})
+ver(dict(zip(arrivate[-1]["file"], arrivate[-1]["nomi"])) == GIUSTI, "nomi fatti a mano, sbagliati e doppi, senza dire di quali file: li fa l'app", (arrivate, r))
+r = usa("pc_file_cambia", {"azione": "rinomina", "cartella": "Documenti/Verbali", "file": ["verbale 7 marzo 2024.pdf"], "nomi": ["2024-03-07 verbale 7 marzo 2024.pdf"]})
+ver(dict(zip(arrivate[-1]["file"], arrivate[-1]["nomi"])) == GIUSTI and "Li ha cambiati tutti e 3" in r, "ne passa uno e l'utente parlava di tutti: si fanno tutti in una volta", (arrivate, r))
+r = usa("pc_file_cambia", {"azione": "rinomina", "file": ["Documenti/Verbali/verbale 4 giugno 2024.pdf"], "nomi": ["x.pdf"]})
+ver(dict(zip(arrivate[-1]["file"], arrivate[-1]["nomi"])) == GIUSTI and arrivate[-1]["cartella"] == "Documenti/Verbali" and arrivate[0]["cartella"] == "Documenti/Verbali", "anche se la cartella e' scritta davanti al nome", (arrivate, r))
+SOLO = "Nei Documenti, cartella Verbali: \"verbale 7 marzo 2024\" deve diventare \"2024-03-07 verbale\""
+r = usa("pc_file_cambia", {"azione": "rinomina", "cartella": "Verbali", "file": ["verbale 7 marzo 2024.pdf"], "nomi": ["2024-03-07 verbale.pdf"]}, SOLO)
+ver(arrivate[-1]["file"] == ["verbale 7 marzo 2024.pdf"] and "tutti e" not in r, "se parla di un file solo, uno solo", (arrivate, r))
+for frase, tanti in ((VERBALI, True), (SOLO, False), ("Il file «a 1.2.2024.pdf» deve diventare «2024-02-01 a.pdf»", False), ("«a_b.jpg» deve diventare «a b.jpg», e così via", True), ("rename them all: “report 1.5.2024” should become “2024-05-01 report”", True),
+                     ("«tutte le foto.zip» deve diventare «foto.zip»", False)):
+    ver(N.per_tanti(frase) is tanti, f"«{frase[-60:]}»: {'tutti' if tanti else 'uno'}")
 r = usa("pc_file_cambia", {"azione": "rinomina", "cartella": "Foto", "file": ["Rossi Anna.jpg", "Bianchi Ugo.jpg"], "nomi": ["Rossi Anna 1.jpg", "Bianchi Ugo 1.jpg"]}, "«Rossi Anna» deve diventare «Anna Rossi», e gli altri uguale")
 ver(r.startswith("NON FATTO") and "«Anna Rossi»" in r and not arrivate, "una regola che non si capisce: l'esempio vale lo stesso", r)
 r = usa("pc_file_cambia", {"azione": "rinomina", "cartella": "Foto", "file": ["Rossi Anna.jpg", "Bianchi Ugo.jpg"], "nomi": ["Anna Rossi.jpg", "Ugo Bianchi.jpg"]}, "«Rossi Anna» deve diventare «Anna Rossi», e gli altri uguale")
@@ -88,8 +100,8 @@ for t, si in ((RIMBORSO, True), ("Mi fai una lista della spesa? Mettila sul desk
               ("Quale di questi file è il più vecchio? Buttalo", False), ("sì, procedi", False), ("How much did I spend in November?", True), ("Can you rename these files?", False), ("Wie viel habe ich ausgegeben?", True)):
     ver(non_chiesto.solo_una_domanda(t) is si, f"«{t[:60]}»: {'solo una domanda' if si else 'vuole che si faccia'}")
 t0 = time.time()
-for lungo in ('"a" ' * 3000, "«" * 9000, '"verbale 7 marzo 2024" deve ' * 400, "deve diventare " * 900, "a.pdf " * 2000, "7 marzo 2024 " * 900):
-    N.esempio(lungo), N._data(lungo), N.nell_elenco(lungo), non_chiesto.solo_una_domanda(lungo)
+for lungo in ('"a" ' * 3000, "«" * 9000, '"verbale 7 marzo 2024" deve ' * 400, "deve diventare " * 900, "a.pdf " * 2000, "7 marzo 2024 " * 900, "i " * 9000, "tutti " * 3000, "les " * 4000):
+    N.esempio(lungo), N._data(lungo), N.per_tanti(lungo), N.cartella({'file': lungo}), N.nell_elenco(lungo), non_chiesto.solo_una_domanda(lungo)
 ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")

@@ -199,7 +199,7 @@ r, ricevute, letto = parla(CHIEDE, [[("pc_file_leggi", {"azione": "leggi", "cart
 ver("2 documenti" in letto[1] and all(x in letto[1] for x in ("Ferramenta Bassi", "Farmacia del Lago", "18,40", "23,15", "«Documenti/Scontrini/farmacia.pdf»")), "le ricevute si leggono tutte in un colpo", letto[1][-900:])
 fogli = list(CASA.rglob("*.xlsx"))
 righe = [[c.value for c in x] for x in openpyxl.load_workbook(io.BytesIO(fogli[0].read_bytes())).worksheets[0].iter_rows()] if fogli else []
-ver([str(x.relative_to(DOC)).replace("\\", "/") for x in fogli] == ["Scontrini/Scontrini.xlsx"] and righe[1] == ["12/12/2026", "Ferramenta Bassi", 18.4], "e l'Excel viene al primo colpo, anche con la tabella scritta come testo", (fogli, righe, letto[-1][-400:]))
+ver([str(x.relative_to(DOC)).replace("\\", "/") for x in fogli] == ["Scontrini/Scontrini.xlsx"] and str(righe[1][0])[:10] == "2026-12-12" and righe[1][1:] == ["Ferramenta Bassi", 18.4], "e l'Excel viene al primo colpo, anche con la tabella scritta come testo", (fogli, righe, letto[-1][-400:]))
 ver("Non scrivere" not in r and "Digli" not in r and "rifarlo" not in r and "«Scontrini.xlsx» in Documenti/Scontrini" in r, "e le note dell'app per Jack all'utente non arrivano", r)
 
 # lo zip aperto dove vuole l'utente, e il posto detto giusto

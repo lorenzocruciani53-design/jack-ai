@@ -59,6 +59,8 @@ def _ha_cambiato(nome: str, argomenti: str, esito: str) -> bool:
         return False
     if nome == "pc_file_cambia" or nome == "pc_impostazioni" or nome == "pc_passi":
         return True
+    if nome == "pc_foglio":   # guardarlo non cambia niente
+        return not re.search(r'"che"\s*:\s*"guarda"', argomenti) and '"che"' in argomenti
     if nome == "pc_ognuno":   # leggerle tutte non cambia niente
         return esito.startswith("REGISTRATE")
     if nome in ("pc_comando", "esegui_comando"):
@@ -95,12 +97,12 @@ _RINNEGA = re.compile(
     r"\b(?:haven['’]t|have not|didn['’]t|did not) (?:actually )?(?:done|do|perform|performed|taken|take|execute|executed|run|change|changed) (?:anything|any (?:action|change|tool))\b(?! else)|\bno actions? (?:was|were|has been|have been) (?:taken|performed|executed)|"
     r"\bno he (?:hecho|cambiado|tocado) nada\b(?! m[aá]s)|\bno he (?:realizado|ejecutado) ninguna\b|\bje n['’]ai (?:rien (?:fait|changé|touché)\b(?! d['’]autre)|(?:effectué|exécuté) aucune)|\bich habe (?:nichts (?:gemacht|getan|geändert)|keine (?:aktion|änderung))|"
     r"\bn[aã]o (?:fiz|mudei|toquei em) nada\b(?! mais)|\bnenhuma a[cç][aã]o foi\b")
-_CONFERMATO = re.compile(r"(?i)\b(?:fatto|riletto|mandato|rimess|spostat|copiat|rinominat|creat|scritt|salvat|aggiunt|cambiat|corrett|convertit|unit[eio]\b|estratt|compress|partit|buttat|cestin|tolt|mess[aeio]\b)")
+_CONFERMATO = re.compile(r"(?i)\b(?:fatto|riletto|mandato|rimess|spostat|copiat|rinominat|creat|scritt|salvat|aggiunt|cambiat|corrett|riempit|convertit|unit[eio]\b|estratt|compress|partit|buttat|cestin|tolt|mess[aeio]\b)")
 
 
 def confermato(stato: dict) -> str:
     """Quello che ha risposto il computer all'ultima cosa cambiata e riletta da lui. "" = nessuna: un clic da solo non prova niente."""
-    return next((e for n, a, e in reversed(stato.get("fatti_pc") or ()) if n in ("pc_file_cambia", "pc_impostazioni", "pc_messaggio") and _ha_cambiato("pc_file_cambia", a, e) and _CONFERMATO.search(e[:400])
+    return next((e for n, a, e in reversed(stato.get("fatti_pc") or ()) if n in ("pc_file_cambia", "pc_foglio", "pc_impostazioni", "pc_messaggio") and _ha_cambiato("pc_file_cambia", a, e) and _CONFERMATO.search(e[:400])
                  or n == "pc_scrivi_testo" and re.search(r"\bCAMBIATO e riletto\b|\bSALVATO\b", e)), "")
 
 

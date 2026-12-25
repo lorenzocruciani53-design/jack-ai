@@ -55,6 +55,8 @@ _FAMIGLIE = (
     (SITI, re.compile(rf"{_INDIRIZZO.pattern[4:]}|\b(?:sit[oi]|online|internet|web|carrello|prenot\w*|compra\w*|acquist\w*|vol[oi]|tren[oi]|hotel|albergh?i?|ristorant\w*|biglietti?|offert[ae]|prezz[oi]|recension\w*|"
                       rf"cerca|cercami|trova|trovami|confronta|notizi[ae]|ricett[ae]|abitanti|orar[io]+|website|search|book|buy|flight|news|busca|reserva|cherche|réserve|suche|buche)\b|{_SITI}", _I)),
     (("pc_disegna_foto", "pc_disegna_testo", "pc_salva_disegni"), re.compile(r"disegn|dipin|ritra|schizz|\bpaint\b|ricopi|\bdraw|\bpaint|dibuj|dessin|zeichn|desenh", _I)),
+    (("pc_foglio",), re.compile(r"\.xls[xm]\b|\bexcel\b|\bfogli\w*\b|\btabell|\bcolonn|\bcasell[ae]\b|\bcell[ae]\b|\belenco\b|\blistino\b|\bregistro\b|\bprima nota\b|\binventario\b|spreadsheet|\bsheet\b|\bcolumn|\bspalte|\btabelle|hoja de c|planilha|"
+                                r"feuille de calcul|\btableau\b", _I)),
     (("pc_messaggio",), re.compile(r"whatsapp|messagg|\bscriv\w* a\b|\bmand[aoi]\w*|\binvia\w*|rispond|\bdigli|\bdille|\bdi'? a\b|avvis[ao]|inoltr|\bmessage|\btext (?:him|her|my)|\bsend\b|mensaje|nachricht|mensagem", _I)),
     (("pc_foto_schermo",), re.compile(r"foto (?:dello|allo|del mio) schermo|schermat|screenshot|fammi vedere|fammel[oa] vedere|mostra(?:mi|mel[oa])|mandamel|com['’]?è venut|show me|enséñame|montre|zeig", _I)),
     (("pc_finestra_leggi", "pc_finestra_usa"), re.compile(r"senza (?:muovere |toccare |usare )?(?:il )?mouse|mentre (?:io )?(?:lavoro|uso|scrivo|gioco)|in sottofondo|senza disturb|in background|while i", _I)),
@@ -652,9 +654,9 @@ def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool 
     return [t for t in tools if dieta._nome(t) in scelti] + [dieta._altri(fuori)]
 
 
-def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = False) -> list[dict]:
+def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = False, fogli: dict | None = None) -> list[dict]:
     """In fondo alla domanda (nella copia che parte): le finestre gia' aperte e, per un lavoro sulle parole di un file, le chiamate gia' scritte. Li' anche un modello piccolo le legge."""
-    from . import da_soli, da_un_file, mouse_tastiera, pronti_documenti, pronti_file
+    from . import da_soli, da_un_file, mouse_tastiera, pronti_documenti, pronti_file, pronti_fogli
     elenco = "; ".join(f"«{f}»" for f in aperte)
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
@@ -663,7 +665,7 @@ def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = F
             nota = (f"\n\n(Dal computer, non dall'utente: {quando} queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
                     "pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)") if aperte else ""
             sue = dieta.solo_sue(m["content"])
-            if pronte := (pronti_file.nel_testo_aperto(sue, aperte) or coi_file and (pronti_file.pronte(sue) or pronti_documenti.pronte(sue) or da_un_file.pronte(sue)) or da_soli.pronta(sue) or mouse_tastiera.pronta(sue)):
+            if pronte := (pronti_file.nel_testo_aperto(sue, aperte) or coi_file and (pronti_file.pronte(sue) or pronti_fogli.pronte(sue, fogli) or pronti_documenti.pronte(sue) or da_un_file.pronte(sue)) or da_soli.pronta(sue) or mouse_tastiera.pronta(sue)):
                 nota += f"\n\n(Dall'app, non dall'utente: {pronte})"
             return [*messages[:i], {**m, "content": m["content"] + nota}, *messages[i + 1:]] if nota else messages
     return messages
@@ -687,13 +689,13 @@ def coi_file(chiesto) -> str:
     return "crea_cartella" if re.search(r"(?i)\bcrea\w*\b[^.]{0,30}\bcartell|\bnew folder", chiesto) else ""
 
 
-def primo_passo(chiesto, aperte=(), nominato: str = "") -> str:
+def primo_passo(chiesto, aperte=(), nominato: str = "", fogli: dict | None = None) -> str:
     """Da dove si comincia, con la chiamata gia' scritta. Un'AI piccola che ha risposto due volte a parole ha chiuso con «sono un modello IA e non ho accesso al tuo computer», e gli strumenti
     li aveva tutti (25/12/2026). "" = da qui non si capisce."""
-    from . import da_soli, da_un_file, mouse_tastiera, pc_chiudi, pronti_documenti, pronti_file
+    from . import da_soli, da_un_file, mouse_tastiera, pc_chiudi, pronti_documenti, pronti_file, pronti_fogli
     if not isinstance(chiesto, str) or not chiesto.strip():
         return ""
-    for pronte in (lambda t: pronti_file.nel_testo_aperto(t, aperte), pronti_file.pronte, pronti_documenti.pronte, da_un_file.pronte, da_soli.pronta, mouse_tastiera.pronta):
+    for pronte in (lambda t: pronti_file.nel_testo_aperto(t, aperte), pronti_file.pronte, lambda t: pronti_fogli.pronte(t, fogli), pronti_documenti.pronte, da_un_file.pronte, da_soli.pronta, mouse_tastiera.pronta):
         if gia := pronte(chiesto):
             return gia[0].upper() + gia[1:]
     if m := _INDIRIZZO.search(chiesto):
@@ -713,7 +715,7 @@ def primo_passo(chiesto, aperte=(), nominato: str = "") -> str:
     return "Comincia da qui: pc_elementi, senza niente dentro, ti da' l'elenco di quello che c'e' nella finestra davanti, coi numeri da usare." if finestre else ""
 
 
-def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] = (), cartella_sua: bool = False) -> tuple[list[dict], list[dict] | None]:
+def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] = (), cartella_sua: bool = False, fogli: dict | None = None) -> tuple[list[dict], list[dict] | None]:
     """La stessa richiesta con davanti solo quello che serve per usare il computer. I messaggi e gli strumenti dati non si toccano: torna una copia."""
     if not tools or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str):
         return messages, tools
@@ -721,7 +723,7 @@ def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] 
     scelti = scegli(domanda, tools, dieta.gia_in_uso(messages), cartella_sua)
     # Un allegato della chat non sta sul PC, e i file di un progetto si leggono li': quelli hanno il loro strumento.
     coi_file = not cartella_sua and not {"leggi_allegato", "leggi_file_progetto"} & {dieta._nome(t) for t in tools} and {"pc_file_leggi", "pc_file_cambia"} <= {dieta._nome(t) for t in scelti}
-    return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte), coi_file), scelti
+    return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte), coi_file, fogli), scelti
 
 
 # Parole di tutti i giorni: che ci siano anche nel titolo di una finestra non vuol dire che sia quella.

@@ -96,7 +96,7 @@ def di_questi(stato: dict, dove: list[str]) -> dict[str, str]:
 
 def E_UN_FOGLIO(nome: str, a: dict) -> bool:
     """La chiamata che scrive un foglio, o un elenco in un file: non la lettera."""
-    return nome == "crea_file" and str(a.get("formato") or "").lower() in ("excel", "xlsx", "csv", "foglio") or nome == "pc_file_cambia" and bool(re.search(r"\.(?:csv|xlsx?|txt)\b", str(a.get("file") or ""), _SI))
+    return nome == "crea_file" and str(a.get("formato") or "").lower() in ("excel", "xlsx", "csv", "foglio") or nome == "pc_foglio" and a.get("che") in ("aggiungi", "compila") or nome == "pc_file_cambia" and bool(re.search(r"\.(?:csv|xlsx?|txt)\b", str(a.get("file") or ""), _SI))
 
 
 def _di(stato: dict, nome: str) -> str | None:

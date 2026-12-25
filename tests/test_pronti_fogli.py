@@ -1,0 +1,234 @@
+"""Un foglio Excel che c'e' gia', dalla frase dell'utente al file (app/pronti_fogli.py, app/nel_foglio.py, 25/12/2026): «le torte costano 2 euro in piu', tranne quelle senza glutine»,
+«riporta nell'elenco il telefono di ogni bambino», «compilami la colonna Arrivati». Con le cartelle vere (finte) di file_pc.py, senza AI."""
+import datetime
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="",
+                  CLOUDFLARE_API_KEY="", ANTHROPIC_API_KEY="", R2_ACCOUNT_ID="", JACK_PC_DATI=tempfile.mkdtemp(), JACK_SENZA_CORNICE="1")
+os.environ.setdefault("SECRET_KEY", "prova")
+
+import asyncio  # noqa: E402
+
+import openpyxl  # noqa: E402
+
+from app import ai_router as R, cestino, collegamento_pc, file_pc as F, fine_lavoro, pc_strumenti, pronti_fogli as P, ragionamento  # noqa: E402
+
+esiti = []
+
+
+def ver(ok, nome, extra=""):
+    esiti.append(bool(ok))
+    print("OK  " if ok else "FAIL", nome, "" if ok else f"-> {str(extra)[:1800]}")
+
+
+# ---------------------------------------------------------------- dalle parole alla chiamata
+LISTINO = "Foglio «Listino»: nomi delle colonne alla riga 1: A «Reparto», B «Prodotto», C «Prezzo», D «Note»; 13 righe di dati, dalla 2 alla 14; l'ultima: Reparto: Biscotti | Prodotto: Cantucci, 300 g | Prezzo: 8."
+GITA = "Foglio «Foglio1»: nomi delle colonne alla riga 1: A «Nome», B «Telefono», C «Allergie», D «Pagato»; 9 righe di dati, dalla 2 alla 10; l'ultima: Nome: Zani Pietro."
+ORDINE = "Foglio «Ordine»: nomi delle colonne alla riga 1: A «Codice», B «Articolo», C «Ordinati», D «Arrivati»; 9 righe di dati, dalla 2 alla 10; l'ultima: Codice: D019 | Articolo: Panna da montare | Ordinati: 9."
+CASSA = "Foglio «Dicembre»: nomi delle colonne alla riga 3: A «Data», B «Negozio», C «Importo», D «Totale»; 9 righe di dati, dalla 4 alla 12; l'ultima: Data: 24/12/2026 | Negozio: Bar; si calcola da sola D (=D11+C12); totali alla riga 13: C «310»."
+
+
+def prima(chiesto, com_e, file="Documenti/x.xlsx"):
+    cc = P.chiamate(chiesto, file, com_e)
+    return json.JSONDecoder().raw_decode(cc[0].split(" con ", 1)[1])[0] if cc else {}
+
+
+for frase, com_e, voluta in (
+        ("listino.xlsx, sul desktop. Le torte intere costano 2 euro in più, tranne quelle senza glutine. Aggiorna i prezzi, il resto non cambia.", LISTINO,
+         {"che": "scrivi", "quale": "torte intere", "tutte": True, "tranne": "senza glutine", "colonna": "Prezzo", "valore": "+2"}),
+        ("Metti 2 euro in più alle torte intere in listino.xlsx, tranne la caprese e la millefoglie", LISTINO, {"che": "scrivi", "quale": "torte intere", "tutte": True, "tranne": ["caprese", "millefoglie"], "colonna": "Prezzo", "valore": "+2"}),
+        ("Nel listino.xlsx sul desktop fai uno sconto del 10% sui biscotti", LISTINO, {"che": "scrivi", "quale": "biscotti", "tutte": True, "colonna": "Prezzo", "valore": "-10%"}),
+        ("Aumenta di 50 centesimi tutti i prezzi di listino.xlsx", LISTINO, {"che": "scrivi", "tutte": True, "colonna": "Prezzo", "valore": "+0,50"}),
+        ("Aggiungi 1 euro al prezzo dei biscotti in listino.xlsx", LISTINO, {"che": "scrivi", "quale": "biscotti", "tutte": True, "colonna": "Prezzo", "valore": "+1"}),
+        ("Raise all the prices in listino.xlsx by 5%", LISTINO, {"che": "scrivi", "tutte": True, "colonna": "Prezzo", "valore": "+5%"}),
+        ("Nei Documenti, cartella Gita, c'è l'elenco dei bambini (elenco gita.xlsx). Dovresti riportare nell'elenco, per ogni bambino, il telefono del genitore e le allergie. Dove c'è già scritto qualcosa non toccare.", GITA,
+         {"che": "compila", "righe": [{"Nome": "…", "Telefono": "…", "Allergie": "…"}], "solo_vuote": True}),
+        ("Nei Documenti trovi ordine dicembre.xlsx e, nella cartella Consegne, le bolle in PDF. Compilami la colonna Arrivati con quanti pezzi sono arrivati di ogni articolo.", ORDINE,
+         {"che": "compila", "righe": [{"Codice": "…", "Arrivati": "…"}], "solo_vuote": True}),
+        ("Aggiungi a cassa.xlsx nei Documenti la spesa di oggi: supermercato 45,90", CASSA, {"che": "aggiungi", "righe": [{"Data": "…", "Negozio": "…", "Importo": "…"}]}),
+        ("Add a row to cassa.xlsx: 25/12/2026, Bakery, 12.50", CASSA, {"che": "aggiungi", "righe": [{"Data": "…", "Negozio": "…", "Importo": "…"}]}),
+        ("Ordina elenco gita.xlsx per nome", GITA, {"che": "ordina", "colonna": "Nome"}),
+        ("Nel file soci.xlsx cambia il telefono di Rossi in 333 5550100", GITA, {"che": "scrivi", "quale": "Rossi", "colonna": "Telefono", "valore": "333 5550100"}),
+        ("In elenco gita.xlsx metti il telefono di Amato Leo a 333 5550311", GITA, {"che": "scrivi", "quale": "Amato Leo", "colonna": "Telefono", "valore": "333 5550311"})):
+    c = prima(frase, com_e)
+    ver(c == {"file": ["Documenti/x.xlsx"], **voluta} and P.vuole(frase) and P.dentro(frase), f"la chiamata giusta: «{frase[:80]}»", (c, P.vuole(frase), P.dentro(frase)))
+c = prima("Increase the cake prices in listino.xlsx by 2 euro", LISTINO)
+ver(c.get("valore") == "+2" and c.get("quale", "").startswith("<"), "di chi si parla non si capisce: resta un vuoto, non tutto il listino", c)
+c = prima("In listino.xlsx aggiungi una colonna col prezzo scontato del 20%", LISTINO)
+ver(c.get("che") == "colonna", "una colonna nuova non e' uno sconto da fare", c)
+for frase in ("Con i prezzi di listino.xlsx compila il modulo del sito", "Quanto ho speso a dicembre? Il file è cassa.xlsx", "Crea un file presenze.xlsx sul desktop con le ore di questa settimana", "Leggimi cassa.xlsx", ""):
+    ver(not P.dentro(frase), f"li' dentro non c'e' niente da cambiare: «{frase[:70]}»")
+for detta, voluta in (({"file": "x.xlsx", "che": "aggiungi_riga", "righe": '[{"Data": "oggi"}]'}, {"che": "aggiungi", "righe": [{"Data": "oggi"}], "file": ["x.xlsx"]}),
+                      ({"file": ["x.xlsx"], "che": "modifica", "quale": "Rossi", "colonna": "Tel", "valore": ""}, {"che": "scrivi", "svuota": True}), ({"righe": {"Nome": "A"}}, {"che": "aggiungi", "file": ["Desktop/unico.xlsx"]}),
+                      ({"che": "aggiungi_colonna", "colonna": "Totale", "valori": "=A*B"}, {"che": "colonna", "nome_colonna": "Totale"}), ({"che": "ordina", "colonna": "Nome", "al_contrario": "false"}, {"che": "ordina", "al_contrario": False}),
+                      ({"che": "scrivi", "righe": [{"quale": "A", "Tel": "1"}]}, {"che": "compila"}), ({"azione": "leggi"}, {"che": "guarda"}), ({"valore": "+2", "tutte": "true", "colonna": "Prezzo"}, {"che": "scrivi", "tutte": True})):
+    v = P.per_il_pc(detta, ["Desktop/unico.xlsx"])
+    ver(v["azione"] == "foglio" and all(v.get(k) == x for k, x in voluta.items()), f"detta male, si capisce: {json.dumps(detta, ensure_ascii=False)[:90]}", v)
+
+# ---------------------------------------------------------------- sul computer
+BASE = pathlib.Path(tempfile.mkdtemp())
+CASA = BASE / "Marta"
+SC, DOC = CASA / "Desktop", CASA / "Documenti"
+for x in (SC, DOC / "Gita", CASA / "Download"):
+    x.mkdir(parents=True)
+F.Path.home = staticmethod(lambda: CASA)
+pc_strumenti.Path.home = F.Path.home
+vere = pc_strumenti._di_sistema
+pc_strumenti._di_sistema = lambda p: p != BASE and BASE not in p.parents and vere(p)
+F._VERE.update(desktop=SC, download=CASA / "Download", documenti=DOC)
+cestino.WINDOWS, cestino.SU_MAC, cestino._CESTINI = False, False, []
+F._nel_cestino = lambda p: p.unlink()   # mai nel Cestino vero
+
+
+def crea(p, righe, foglio="Foglio1", formati=None):
+    w = openpyxl.Workbook()
+    f = w.active
+    f.title = foglio
+    for r in righe:
+        f.append(r)
+    for c, codice in (formati or {}).items():
+        for casella in f[c][1:]:
+            casella.number_format = codice
+    w.save(p)
+
+
+def griglia(p):
+    return [[c.value for c in r] for r in openpyxl.load_workbook(p).active.iter_rows()]
+
+
+domande, chieste = [], []
+
+
+async def chiedi(utente, pc, azione, a=None, attesa=0, **_):
+    chieste.append(dict(a or {}))
+    return pc_strumenti.esegui(azione, dict(a or {}))
+
+
+async def si(stato, *a, **k):
+    domande.append(a)
+    return ""
+
+
+async def niente(*a, **k):
+    return None
+
+collegamento_pc.chiedi, R._autorizza, R._conferma_messaggio, R._al_via, collegamento_pc.consenti = chiedi, si, si, niente, niente
+
+
+def stato(chiesto, versione="19"):
+    return {"username": "marta", "conv_id": "c1", "chi": None, "modo": "auto", "messages": [{"role": "user", "content": chiesto}], "media": [], "passi": [], "prefs": {}, "chiesto": chiesto, "user_message": chiesto,
+            "sul_pc": True, "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": versione, "sistema": "Windows"}],
+            "luogo_pc": {"pc": "pc1", "tipo": "sessione"}, "progetto_codice": None, "chieste": frozenset(), "chieste_pc": frozenset({"file"}), "nomi_attivi": "pc_foglio", "ricevute": [], "comincia": time.time()}
+
+
+def usa(s, nome="pc_foglio", **a):
+    return asyncio.run(R._esegui_sistema(s, nome, a))
+
+
+T = [["Reparto", "Prodotto", "Prezzo", "Note"], ["Torte intere", "Torta di mele", 22, None], ["Torte intere", "Torta di carote (senza glutine)", 25, None], ["Torte intere", "Torta caprese", 26, "senza glutine"],
+     ["Torte intere", "Millefoglie", 28.5, "solo su ordinazione"], ["A fetta", "Fetta di torta di mele", 3.5, None], ["Biscotti", "Cantucci, 300 g", 8, None]]
+lis = SC / "listino.xlsx"
+crea(lis, T, "Listino", {"C": '#,##0.00\\ "€"'})
+CHIESTO = "listino.xlsx, sul desktop. Le torte intere costano 2 euro in più, tranne quelle senza glutine. Aggiorna i prezzi, il resto non cambia."
+s = stato(CHIESTO)
+asyncio.run(R._fogli_nominati(s, "pc1", CHIESTO))
+ver(list(s["fogli_visti"]) == ["Desktop/listino.xlsx"] and "«Prezzo»" in s["fogli_visti"]["Desktop/listino.xlsx"], "com'e' fatto il foglio si guarda prima di cominciare", s.get("fogli_visti"))
+nota = P.pronte(CHIESTO, s["fogli_visti"])
+ver('"tranne": "senza glutine"' in nota and "c'e' gia'" in nota, "e in fondo alla richiesta c'e' la chiamata gia' scritta", nota)
+chiamata = json.JSONDecoder().raw_decode(nota.split("pc_foglio con ", 1)[1])[0]
+prima_byte = lis.read_bytes()
+r = usa(s, **chiamata)
+ver([x[2] for x in griglia(lis)[1:]] == [24, 25, 26, 30.5, 3.5, 8] and not domande and "da 22" in r and "Lasciate com'erano 2 righe" in r, "i prezzi giusti sono cambiati, quelli senza glutine no, senza chiedere niente", (r, griglia(lis), domande))
+ver(not P.manca(s, CHIESTO), "e «fatto» adesso e' vero", s.get("fatto_ai_file"))
+r = usa(s, "pc_file_cambia", azione="annulla")
+ver(lis.read_bytes() == prima_byte, "«annulla» lo rimette com'era, byte per byte", r)
+s = stato(CHIESTO)
+asyncio.run(R._fogli_nominati(s, "pc1", CHIESTO))
+no = P.manca(s, CHIESTO)
+ver("non e' cambiato" in no and '"valore": "+2"' in no, "ha detto «fatto» e il foglio e' com'era: glielo si dice, con la chiamata pronta", no)
+ver("non e' cambiato" in fine_lavoro.manca(s, "Fatto! Ho aggiornato i prezzi delle torte intere nel listino.\n"), "e lo dice il controllo di fine lavoro", fine_lavoro.manca(stato(CHIESTO), "Fatto!"))
+r = usa(s, file="Desktop/listino.xlsx", che="scrivi", quale="torte intere", tutte=True, colonna="Costo", valore="+2")
+ver(r.startswith("Errore") and "«Prezzo»" in r and "Non ho cambiato niente" in r and lis.read_bytes() == prima_byte, "una colonna che non c'e': il foglio non si tocca, e gli si dice com'e' fatto", r)
+r = usa(s, che="guarda", file="Desktop/listino.xlsx")
+ver("Foglio «Listino»" in r and not s.get("file_provati", [])[1:], "guardare non e' cambiare", (r, s.get("file_provati")))
+
+# «Quanto costa…?» non e' un permesso di scrivere
+s = stato("Quanto costa la torta di mele nel listino.xlsx sul desktop?")
+r = usa(s, file="Desktop/listino.xlsx", che="scrivi", quale="Torta di mele", colonna="Prezzo", valore="23")
+ver(r.startswith("NON CAMBIATO") and lis.read_bytes() == prima_byte, "una domanda non cambia il file", r)
+
+# quello che non ha chiesto si chiede, con davanti che cosa cambierebbe
+domande.clear()
+s = stato("Ordina il listino.xlsx sul desktop per prodotto")
+r = usa(s, file="Desktop/listino.xlsx", che="togli", quale="Cantucci")
+ver(len(domande) == 1 and "Cantucci" in str(domande[0]), "togliere una riga che non ha nominato: si chiede, e si vede quale", domande)
+lis.write_bytes(prima_byte)
+domande.clear()
+r = usa(s, file="Desktop/listino.xlsx", che="ordina", colonna="Prodotto")
+ver([x[1] for x in griglia(lis)[1:]][:2] == ["Cantucci, 300 g", "Fetta di torta di mele"] and not domande, "metterlo in ordine l'ha chiesto: si fa", (r, griglia(lis)))
+
+# la prima nota: una riga nuova, i totali si aggiornano
+cassa = DOC / "cassa.xlsx"
+w = openpyxl.Workbook()
+f = w.active
+f.title = "Dicembre"
+for riga in (["Data", "Negozio", "Importo"], [datetime.date(2026, 12, 3), "Ferramenta", 12.5], [datetime.date(2026, 12, 9), "Farmacia", 8.4], ["Totale", None, "=SUM(C2:C3)"]):
+    f.append(riga)
+for q in ("A2", "A3"):
+    f[q].number_format = "dd/mm/yyyy"
+for q in ("C2", "C3", "C4"):
+    f[q].number_format = '#,##0.00\\ "€"'
+w.save(cassa)
+CHIESTO = "Aggiungi a cassa.xlsx nei Documenti la spesa di oggi, 25/12/2026: supermercato 45,90"
+s = stato(CHIESTO)
+r = usa(s, file="Documenti/cassa.xlsx", che="aggiungi", righe=[{"Data": "25/12/2026", "Negozio": "supermercato", "Importo": "45,90"}])
+g = griglia(cassa)
+ver(g[3][0] == datetime.datetime(2026, 12, 25) and g[3][2] == 45.9 and g[4][2] == "=SUM(C2:C4)" and "66,80" in r, "la riga nuova sta prima del totale, con data e importo veri, e il totale la conta", (g, r))
+
+# l'elenco della gita: rifatto da capo come file nuovo, diventa quello che c'e', riempito
+gita = DOC / "Gita" / "elenco gita.xlsx"
+crea(gita, [["Nome", "Telefono", "Allergie", "Pagato"], ["Amato Leo", None, None, "sì"], ["Bini Carlotta", "333 5550301", None, "sì"], ["Rinaldi Bea", None, None, "no"]])
+CHIESTO = ("Nei Documenti, cartella Gita, ci sono l'elenco dei bambini (elenco gita.xlsx) e i moduli. Dovresti riportare nell'elenco, per ogni bambino, il telefono del genitore e le allergie che trovi nel suo modulo. "
+           "Dove nell'elenco c'è già scritto qualcosa non toccare. Se a uno manca il modulo scrivimi il nome in un file a parte, chiamalo da richiamare.")
+s = stato(CHIESTO)
+asyncio.run(R._fogli_nominati(s, "pc1", CHIESTO))
+ver(list(s.get("fogli_visti") or {}) == ["Documenti/Gita/elenco gita.xlsx"], "il foglio si trova anche col nome capito a meta'", s.get("fogli_visti"))
+risposte = []
+nuovo = {"formato": "excel", "titolo": "elenco gita", "fogli": [{"nome": "Gita", "righe": [["Nome", "Telefono", "Allergie", "Pagato"], ["Amato Leo", "333 5550311", "nessuna", "sì"], ["Bini Carlotta", "333 5550399", "latte", "sì"], ["Rinaldi Bea", "", "", "no"]]}]}
+suo = P.al_suo_posto(CHIESTO, nuovo["fogli"], s["fogli_visti"])
+ver(suo and suo["file"] == ["Documenti/Gita/elenco gita.xlsx"] and suo["solo_vuote"], "un foglio nuovo con le stesse colonne: e' il suo da riempire", suo)
+r = usa(s, **suo)
+g = griglia(gita)
+ver(g[1][:3] == ["Amato Leo", "333 5550311", "nessuna"] and g[2][:3] == ["Bini Carlotta", "333 5550301", "latte"] and g[3][1:3] == [None, None], "riempito, senza toccare quello che c'era gia'", (g, r))
+ver("Rinaldi Bea" in r and "Restano vuote" in r and "333 5550301" in r, "e si dice chi resta senza, e che cosa non e' stato toccato", r)
+ver(sorted(x.name for x in gita.parent.iterdir()) == ["elenco gita.xlsx"], "nessun file in piu'")
+s = stato(CHIESTO)
+asyncio.run(R._fogli_nominati(s, "pc1", CHIESTO))
+crea(gita, [["Nome", "Telefono", "Allergie", "Pagato"], ["Amato Leo", None, None, "sì"], ["Bini Carlotta", "333 5550301", None, "sì"]])
+r = usa(s, "pc_file_cambia", azione="scrivi", file=["Documenti/Gita/elenco gita.xlsx"], testo="Nome;Telefono;Allergie\nAmato Leo;333 5550311;nessuna\nBini Carlotta;333 5550399;latte\n", sostituisci=True)
+g = griglia(gita)
+ver(g[1][1] == "333 5550311" and g[2][1] == "333 5550301" and r.startswith("NON HO FATTO UN FILE NUOVO"), "anche se scrive la tabella come testo dentro all'.xlsx", (r, g))
+ver(P.al_suo_posto("Fammi un nuovo foglio Excel con nome e telefono presi da elenco gita.xlsx", nuovo["fogli"], s["fogli_visti"]) is None, "un foglio nuovo chiesto davvero resta un foglio nuovo")
+
+# un Jack di prima, un file che non e' un Excel
+r = usa(stato("Ordina listino.xlsx per prezzo", "18"), file="Desktop/listino.xlsx", che="ordina", colonna="Prezzo")
+ver(r.startswith("Errore: Jack su PC1 e' una versione vecchia"), "un Jack di prima non lo sa fare: si dice", r)
+(SC / "spese.csv").write_text("Data;Importo\n1/12;3\n", encoding="utf-8")
+r = usa(stato("Aggiungi una riga a spese.csv"), file="Desktop/spese.csv", che="aggiungi", righe=[{"Data": "2/12", "Importo": "5"}])
+ver("in_fondo" in r and r.startswith("Errore"), "un CSV e' un testo: gli si dice come si fa", r)
+
+for lungo in ("aggiungi " * 700, "nel foglio " * 600, "a" * 6000, "x.xlsx " * 900, "le torte costano 2 euro " * 260, "(" * 6000, "metti la colonna " * 350, "«" * 6000, "2 euro 3% " * 600, "in " * 2000, "cambia il x di y in z " * 280, " " * 6000):
+    t0 = time.perf_counter()
+    P.vuole(lungo), P.dentro(lungo), P.chiamate(lungo, "x.xlsx", LISTINO), P.l_ha_chiesto("scrivi", lungo), P.al_suo_posto(lungo, nuovo["fogli"], {"x.xlsx": GITA}), P.colonne(lungo)
+    if (dt := time.perf_counter() - t0) > 0.6:
+        ver(False, f"i testi enormi non rallentano: {lungo[:16]!r}", round(dt, 2))
+ver(True, "i testi enormi non rallentano")
+
+print(f"\n{sum(esiti)}/{len(esiti)}")
+sys.exit(0 if all(esiti) else 1)

@@ -891,6 +891,25 @@ TOOLS_SISTEMA = [
                 "per_foglio": {"type": "integer", "description": "stampa: quante foto su un foglio (1, 2, 4, 6, 9)"},
                 "bianco_nero": {"type": "boolean"},
                 "spiegazione": _SPIEGA}, ["azione"]),
+    _strumento("pc_foglio", "Lavora DENTRO a un FOGLIO EXCEL dell'utente (.xlsx) che c'e' gia', senza aprirlo e senza rifarlo: colori, formule e grafici restano com'erano, e i totali si aggiornano da soli. Se il foglio "
+               "c'e' gia' usa questo, mai crea_file. «che»: aggiungi (righe nuove: «righe» = [{colonna: valore}], in fondo ai dati e prima dei totali); compila (tante caselle insieme: «righe» = [{la colonna che dice quale "
+               "riga: com'e' scritto li', colonna da riempire: valore}], TUTTE le righe in una chiamata sola); scrivi (una casella, o lo stesso cambio su piu' righe: «quale» = le parole della riga, «colonna», «valore»; "
+               "per alzare o abbassare dei numeri il valore e' «+2», «-1,50», «+10%», con «tutte»: true e, se serve, «tranne»); togli (le righe di «quale»); colonna (una nuova: «nome_colonna» e «valori», uno per riga o "
+               "una formula coi nomi delle colonne, =Quantità*Prezzo); ordina (per «colonna»); guarda (com'e' fatto: fogli, colonne, righe, totali).",
+               {"pc": _PC_SCELTA, "file": {"type": "string", "description": "quale foglio, col percorso («Documenti/cassa.xlsx»)"},
+                "che": {"type": "string", "enum": ["guarda", "aggiungi", "compila", "scrivi", "togli", "colonna", "ordina"]},
+                "foglio": {"type": "string", "description": "il nome della linguetta, se ce n'e' piu' d'una"},
+                "righe": {"type": "array", "items": {"type": "object"}, "description": "aggiungi, compila: una per riga, {nome della colonna: valore}"},
+                "quale": {"type": "string", "description": "scrivi, togli: le parole che stanno scritte nella riga («Rossi»), o in tutte quelle da cambiare («torte intere»)"},
+                "tranne": {"type": "string", "description": "le parole delle righe da lasciare com'erano («senza glutine»)"},
+                "colonna": {"type": "string", "description": "scrivi: quale cambiare; ordina: per quale"},
+                "valore": {"type": "string", "description": "scrivi: quello che ci va; «+2», «-10%» partono dal numero che c'e'"},
+                "casella": {"type": "string", "description": "scrivi: «B7», al posto di «quale» e «colonna»"},
+                "tutte": {"type": "boolean", "description": "scrivi, togli: true se le righe sono piu' d'una"},
+                "nome_colonna": {"type": "string"}, "valori": {"type": "string", "description": "colonna: la formula («=Quantità*Prezzo»), o un elenco di valori, uno per riga"},
+                "al_contrario": {"type": "boolean", "description": "ordina: dal piu' grande, o dalla Z"},
+                "solo_vuote": {"type": "boolean", "description": "compila: true per non toccare le caselle dove c'e' gia' scritto qualcosa"},
+                "spiegazione": _SPIEGA}, ["file", "che"]),
     _strumento("pc_accendi", "Accende da lontano un PC dell'utente che e' spento: i PC fissi collegati col cavo di rete "
                "(nell'elenco dei PC: «si puo' accendere da lontano»). Il segnale lo manda un altro PC acceso nella stessa "
                "casa; poi aspetta fino a 3 minuti che il PC si accenda e si colleghi, e tu continui il lavoro che l'utente "

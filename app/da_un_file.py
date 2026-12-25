@@ -57,6 +57,8 @@ def nomi(testo) -> list[tuple[str, bool, int, int]]:
         pezzo, fine, sicuro = _ATTACCATO.sub("", pezzo), inizio + len(pezzo), True
         prima = re.split(r"[«»\"“”„*?<>|,;:()`\n]|[.!?]\s", testo[max(0, inizio - 120):inizio])[-1]
         parole = prima.split()
+        if parole and len(parole) < 6 and testo[inizio - len(prima) - 1:inizio - len(prima)] == "(" and testo[fine:fine + 1] == ")" and not re.search(r"[\\/]", pezzo) and not any(w.lower().strip("'’") in _DAVANTI for w in parole):
+            pezzo, parole = f"{' '.join(parole)} {pezzo}", []   # «l'elenco dei bambini (elenco gita.xlsx)»: fra parentesi c'e' il nome, tutto
         while parole and not re.search(r"[\\/]", pezzo) and re.match(r"[A-ZÀ-Þ0-9]", parole[-1]) and parole[-1].lower() not in _DAVANTI and (len(parole) > 1 or not prima[:1].strip()):
             pezzo = f"{parole.pop()} {pezzo}"
         if parole and (parole[-1].lower().strip("'’") not in _DAVANTI or parole[-1].lower() == "lettera") and not re.search(r"['’]$", parole[-1]) and not re.search(r"[\\/]", pezzo) and not _VERBO.match(parole[-1]):

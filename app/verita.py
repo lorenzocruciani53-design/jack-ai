@@ -553,7 +553,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"evento|eventi|calendario|agenda|appuntamento|appuntamenti", r"calendario_crea"),
     (r"file|documento|documenti|pdf|word|excel|foglio|fogli|presentazione|presentazioni|powerpoint|slide",
      r"crea_file|crea_presentazione|documento_crea|(?:scrivi|modifica|elimina|ripristina)_file(?:_progetto)?|"
-     r"team_documenti|team_schede|pc_salva_disegni|pc_file_cambia|_media"),
+     r"team_documenti|team_schede|pc_salva_disegni|pc_file_cambia|pc_foglio|_media"),
     # «Ricordo» conta solo come cosa («il ricordo»), non come verbo: «Fatto, ti ricordo di chiamare...» dopo un
     # promemoria vero era «falso» (sembrava un ricordo salvato in memoria).
     (r"memoria|(?:il|un|i|dei|del|nei|ai|tuoi|miei|suoi|tuo|mio|suo|questo|quel|quei|nuovo|nuovi)\s+ricord[oi]",
@@ -564,7 +564,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"attivit[aà]|cose da fare|to-?do", r"attivita_aggiungi|attivita_fatta"),
     (r"immagine|immagini|foto|disegno|disegni|video",
      r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
-     r"crea_presentazione|documento_crea|pc_disegna_foto|pc_disegna_testo|pc_salva_disegni|pc_file_cambia|pc_impostazioni|_media"),
+     r"crea_presentazione|documento_crea|pc_disegna_foto|pc_disegna_testo|pc_salva_disegni|pc_file_cambia|pc_foglio|pc_impostazioni|_media"),
     (r"chat", r"elimina_chat|archivia_chat|team_scrivi"),
     (r"app|sito", r"fai_un_sito|pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
     (r"playlist|brano|brani|canzone|canzoni|musica", r"musica"),

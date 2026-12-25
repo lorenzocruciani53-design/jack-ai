@@ -23,6 +23,7 @@ import posixpath
 import re
 from collections import OrderedDict
 
+from . import comandi_che_guardano
 from . import pacchetti_noti
 
 MODI = ("auto", "manuale", "accetta", "piano", "ignora")
@@ -113,6 +114,7 @@ _LETTURA = re.compile(
 )
 # Sembrano letture ma scrivono, cancellano o eseguono altro: mai «lettura» (decide la modalita').
 _NON_LETTURA = re.compile(
+    r"^\s*hostname\s+(?!-[a-zA-Z]\b)\S|"   # «hostname nuovo» gli cambia il nome
     r"\$\(|`|-delete\b|-exec(dir)?\b|-ok(dir)?\b|-fprint|-fls\b|--output\b|"
     r"\bgit\s+(branch|remote)\s+(?!-a\b|-v\b|-vv\b|-l\b|--list\b)\S|"
     # git che avvia un altro programma per il confronto, o che confronta due file qualunque (anche fuori da git).
@@ -867,8 +869,12 @@ def rischio_comando(comando: str, in_casa: bool = False) -> str:
     basso = testo.lower()
     if any(re.search(r, basso) for r in _VIETATI) or cancella_tutto(grezzo, in_casa):
         return "vietato"
+    if comandi_che_guardano.guarda(grezzo, in_casa):   # «df -h», «Get-Process | sort CPU»: riconosciuto intero, non cambia niente
+        return "lettura"
     if any(re.search(r, basso) for r in _PERICOLOSI):
         return "pericoloso"
+    if (dentro := comandi_che_guardano.dentro_powershell(grezzo)) and rischio_comando(dentro, in_casa) == "lettura":
+        return "lettura"
     pezzi = [p for p in _SEPARA.split(testo) if p.strip()]
     viste = [_HA_TOKEN_NEL_NOME.sub("pacchetto", v) for v in [testo] + _staccati(testo)]  # com'e' scritto e, se serve, come lo legge il terminale di Windows
     if ("\n" in grezzo.strip() or "\r" in grezzo.strip()

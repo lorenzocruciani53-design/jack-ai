@@ -449,7 +449,7 @@ class Quaderno:
     # Dopo una modifica riuscita ai file lo stesso comando puo' dare un esito diverso (si corregge e si riprova):
     # i fallimenti ricordati non valgono piu'.
     _CAMBIANO = {"scrivi_file", "modifica_file", "elimina_file", "ripristina_file", "scrivi_file_progetto",
-                 "modifica_file_progetto", "elimina_file_progetto", "crea_file", "pc_file_cambia"}
+                 "modifica_file_progetto", "elimina_file_progetto", "crea_file", "pc_file_cambia", "pc_foglio"}
     # I comandi: un codice di uscita diverso da 0, un tempo scaduto o il PC che non risponde sono un risultato
     # (o un intoppo di rete), non un tentativo sbagliato da non rifare.
     _COMANDI = {"esegui_comando", "pc_comando"}

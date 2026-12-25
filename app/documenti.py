@@ -8,11 +8,12 @@ completo servirebbe un componente nuovo): un testo in russo, greco, arabo, cines
 di «?», ma un errore che dice a Jack di farlo in Word, che scrive tutti gli alfabeti."""
 from __future__ import annotations
 
+import datetime
 import io
 import re
 import unicodedata
 
-from . import tabelle_scritte
+from . import conti_foglio, tabelle_scritte
 
 TIPI = {
     "word": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "documento Word"),
@@ -62,11 +63,56 @@ def _numero(valore):
     return str(valore if valore is not None else "")[:2000]
 
 
-def _fogli(fogli) -> list[tuple[str, list[list]]]:
+# «132,75 €», «12%», «14/12/2026» in una casella di Excel: scritti come parole non si sommano e non si mettono in ordine. Diventano numeri e date veri, e si vedono come prima (25/12/2026).
+_QUANTI = r"-?(?:\d{1,3}(?:[.’' ]\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
+_SOLDI = re.compile(rf"(?i)(?:(?P<s1>€|\$|£|eur|usd|gbp|chf)\s?(?P<n1>{_QUANTI})|(?P<n2>{_QUANTI})\s?(?P<s2>€|\$|£|euro|eur|usd|gbp|chf))")
+_PERCENTO = re.compile(r"(?P<n>-?\d{1,4}(?:[.,]\d{1,3})?)\s?%")
+_GIORNO = re.compile(r"(?P<g>\d{1,2})(?P<s>[/.-])(?P<m>\d{1,2})(?P=s)(?P<a>(?:19|20)\d\d)|(?P<a2>(?:19|20)\d\d)-(?P<m2>\d{2})-(?P<g2>\d{2})")
+_ORA = re.compile(r"(?P<h>[01]?\d|2[0-3]):(?P<m>[0-5]\d)")
+_SENZA_CONTI = re.compile(r"(?i)telefon|cellular|\bcell\b|\btel\b|phone|mobile|handy|móvil|\bcap\b|\bzip\b|postal|\bplz\b|\biban\b|p\.? ?iva|partita iva|codice fiscale|\bvat\b|tesser|matricol")   # numeri che non si sommano: restano come sono
+_SEGNI = {"€": '#,##0.00\\ "€"', "eur": '#,##0.00\\ "€"', "euro": '#,##0.00\\ "€"', "$": '"$"#,##0.00', "usd": '"$"#,##0.00', "£": '"£"#,##0.00', "gbp": '"£"#,##0.00', "chf": '#,##0.00\\ "CHF"'}
+
+
+def _in_cifre(t: str) -> float:
+    t = re.sub(r"[’' ]", "", t)
+    if "," in t and "." in t:
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    elif re.fullmatch(r"-?\d{1,3}([.,]\d{3})+", t):
+        t = re.sub(r"[.,]", "", t)
+    return float(t.replace(",", "."))
+
+
+def casella(valore, colonna: str = ""):
+    """(il valore vero, come si vede in Excel). «» = come viene."""
+    if not isinstance(valore, str):
+        return _numero(valore), ""
+    t = " ".join(valore.replace("\u00a0", " ").split())
+    if len(t) > 40 or not re.search(r"\d", t):
+        return _numero(valore), ""
+    if _SENZA_CONTI.search(colonna):
+        return valore[:2000], "@" if re.fullmatch(r"\d+", t) else ""
+    if m := _SOLDI.fullmatch(t):
+        n = _in_cifre(m["n1"] or m["n2"])
+        return n, _SEGNI[(m["s1"] or m["s2"]).lower()]
+    if m := _PERCENTO.fullmatch(t):
+        n = m["n"].replace(",", ".")
+        return round(float(n) / 100, 8), "0%" if "." not in n else "0." + "0" * len(n.split(".")[1]) + "%"
+    if m := _GIORNO.fullmatch(t):
+        try:
+            return datetime.date(int(m["a"] or m["a2"]), int(m["m"] or m["m2"]), int(m["g"] or m["g2"])), "yyyy\\-mm\\-dd" if m["a2"] else {"/": "dd/mm/yyyy", ".": "dd\\.mm\\.yyyy", "-": "dd\\-mm\\-yyyy"}[m["s"]]
+        except ValueError:   # 12/31/2026: il mese non c'e', resta com'e' scritto
+            return valore, ""
+    if m := _ORA.fullmatch(t):
+        return datetime.time(int(m["h"]), int(m["m"])), "hh:mm"
+    return _numero(valore), ""
+
+
+def _fogli(fogli, com_e: bool = True) -> list[tuple[str, list[list]]]:
+    """[(nome, righe)]. «com_e»: per Word e PDF una casella resta scritta come l'ha scritta lui («132,75» diventava «132.75»)."""
     fuori = []
     for i, f in enumerate(tabelle_scritte.fogli(fogli)):
         righe = f["righe"][:MAX_RIGHE]
-        righe = [[_numero(c) for c in r[:MAX_COLONNE]] for r in righe]
+        righe = [[(c[:2000] if isinstance(c, str) else _numero(c)) if com_e else c for c in r[:MAX_COLONNE]] for r in righe]
         if righe:
             nome = re.sub(r"[\[\]:*?/\\]", " ", str(f.get("nome") or f"Foglio {i + 1}")).strip()[:31] or f"Foglio {i + 1}"
             fuori.append((nome, righe))
@@ -136,20 +182,51 @@ def _word(titolo: str, sezioni, tabella) -> bytes:
 
 
 # ------------------------------------------------------------------ Excel
+def _i_fogli(titolo: str, fogli, tabella, sezioni) -> list[tuple[str, list[list]]]:
+    """I fogli di un Excel. Una tabella con la sola riga dei nomi, e i dati nelle sezioni: valgono i dati (25/12/2026)."""
+    modi = [_fogli(fogli, False), _fogli([{"nome": titolo or "Foglio 1", "righe": tabella}], False), _fogli(tabelle_scritte.dalle_parti(sezioni, titolo), False)]
+    return next((m for m in modi if any(len(righe) > 1 for _n, righe in m)), None) or next((m for m in modi if m), [])
+
+
+def solo_i_nomi(argomenti: dict) -> bool:
+    """Un Excel con la riga delle colonne e sotto niente: non e' un lavoro finito."""
+    a = argomenti if isinstance(argomenti, dict) else {}
+    fogli = _i_fogli(str(a.get("titolo") or ""), a.get("fogli"), a.get("tabella"), a.get("sezioni"))
+    return bool(fogli) and all(len([r for r in righe if any(str(c if c is not None else "").strip() for c in r)]) <= 1 for _n, righe in fogli)
+
+
+def formula_giusta(valore):
+    """«=SOMMA(B2:B5)» → «=SUM(B2:B5)»: nel file le formule vanno scritte coi nomi inglesi, altrimenti Excel mostra #NOME?."""
+    if not isinstance(valore, str) or not valore.startswith("=") or len(valore) < 3:
+        return valore
+    try:
+        return "=" + conti_foglio.in_inglese(valore).lstrip("=")
+    except Exception:  # noqa: BLE001 - scritta in un modo che non si capisce: resta com'e'
+        return valore
+
+
 def _excel(titolo: str, fogli, tabella, sezioni=None) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
 
-    elenco = _fogli(fogli) or _fogli([{"nome": titolo or "Foglio 1", "righe": tabella}]) or _fogli(tabelle_scritte.dalle_parti(sezioni, titolo))
+    elenco = _i_fogli(titolo, fogli, tabella, sezioni)
     if not elenco:
         raise ValueError(tabelle_scritte.COME_SI_FA)
     wb = Workbook()
     wb.remove(wb.active)
     for nome, righe in elenco:
         ws = wb.create_sheet(nome)
-        for r in righe:
-            ws.append(r)
+        testa = [str(c or "") for c in righe[0]]
+        nomi = not any(isinstance(c, str) and (_SOLDI.fullmatch(c.strip()) or _GIORNO.fullmatch(c.strip())) for c in righe[0])   # senza la riga dei nomi, anche la prima e' di dati
+        for i, r in enumerate(righe, 1):
+            for j, c in enumerate(r, 1):
+                valore, come = (c, "") if i == 1 and isinstance(c, str) and nomi else casella(c, testa[j - 1] if j <= len(testa) else "")
+                if valore is None or valore == "":
+                    continue
+                posto = ws.cell(i, j, formula_giusta(valore))
+                if come:
+                    posto.number_format = come
         for c in ws[1]:
             c.font = Font(bold=True, color="FFFFFF")
             c.fill = PatternFill("solid", fgColor="2563EB")
@@ -159,7 +236,14 @@ def _excel(titolo: str, fogli, tabella, sezioni=None) -> bytes:
             ws.column_dimensions[get_column_letter(j)].width = min(max(10, larga + 2), 60)
     out = io.BytesIO()
     wb.save(out)
-    return out.getvalue()
+    dati = out.getvalue()
+    if any(isinstance(c, str) and c.startswith("=") for _n, righe in elenco for r in righe for c in r):
+        try:   # il risultato gia' scritto accanto alla formula: si vede anche nell'anteprima del telefono, dove Excel non c'e'
+            from . import foglio
+            dati = foglio.riempi_conti(dati)
+        except Exception as exc:  # noqa: BLE001 - senza risultati il file si apre lo stesso, e li fa Excel
+            print(f"[documenti] conti del foglio non scritti: {type(exc).__name__}: {exc}")
+    return dati
 
 
 # ------------------------------------------------------------------ testo
