@@ -145,12 +145,13 @@ async def regole() -> None:
                                          ("zoom", ["client_secret_basic"], "client_secret_basic"), ("github", [], "client_secret_post")):
             async def scopri(*a, m=metodi, **k):
                 return {"authorization_endpoint": "https://x.example/a", "token_endpoint": "https://x.example/t",
-                        "resource": "https://x.example", "scope": "", "metodi_auth": m}
+                        "resource": "https://x.example", "scope": "meeting:read:search workflow:write:definition", "metodi_auth": m}
             mcp_client.scopri = scopri
             nome = c.CATALOGO[servizio]["chiavi"]
             setattr(config, nome + "_CLIENT_ID", "io"), setattr(config, nome + "_CLIENT_SECRET", "s")
             url = await c.inizia("ada", servizio, RITORNO)
             assert ("token_access_type=offline" in url) == (servizio == "dropbox"), url
+            assert ("workflow" in url) == (servizio != "zoom") and url.count("scope=") == 1, url  # Zoom: solo i permessi accesi nell'app di Jack
             flusso = list(c._FLUSSI.values())[-1]
             assert flusso["mcp"]["auth_method"] == atteso, flusso["mcp"]
     finally:

@@ -157,7 +157,11 @@ ALTRE = {
         "descr": "Moduli e risposte"},
     # squadra
     "zoom": {"nome": "Zoom", "tipo": "mcp", "url": "https://mcp.zoom.us/mcp/zoom/streamable", "sigla": "Z", "colore": "#475569",
-        "descr": "Riunioni, registrazioni e riassunti", "chiavi": "ZOOM"},
+        "descr": "Riunioni, registrazioni e riassunti", "chiavi": "ZOOM",
+        # Solo i permessi accesi nell'app «Jack» su marketplace.zoom.us: chiederne altri fa rifiutare il collegamento.
+        "parametri": {"scope": "meeting:read:search meeting:read:assets meeting:write:meeting meeting:update:meeting meeting:delete:meeting "
+                               "cloud_recording:read:list_user_recordings cloud_recording:read:content my_notes:read:content "
+                               "docs:read:export docs:write:import agentic_search:read:search agentic_search:read:ask"}},
     "otter": {"nome": "Otter", "tipo": "mcp", "url": "https://mcp.otter.ai/mcp", "sigla": "O", "colore": "#475569",
         "descr": "Riunioni trascritte e riassunte"},
     "fathom": {"nome": "Fathom", "tipo": "mcp", "url": "https://api.fathom.ai/mcp", "sigla": "F", "colore": "#475569",
