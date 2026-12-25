@@ -366,6 +366,15 @@ finally:
     cornice.fermato = vero
 chk("«Ferma» o Esc: si ferma subito, col tasto del mouse alzato", isinstance(r, disegno._Fermato) and pc.tratti <= 24 and not pc.premuto, (r, pc.tratti))
 
+# ---------------------------------------------------------------- il programma si chiude da solo a meta'
+class Sparisce(Finto):
+    def finestre(self):
+        return super().finestre() if self.tratti < 20 else [{"app": "posta", "pid": 9, "numero": 5, "titolo": "Posta", "zona": (0, 0, *SCHERMO), "schermo": (0, 0, *SCHERMO)}]
+
+pc = Sparisce(tavolozza=True)
+r, d, _ = prova(pc)
+chk("il programma si chiude a meta': si ferma subito, col tasto alzato, e lo dice", isinstance(r, disegno.ErroreDisegno) and "si è chiuso" in str(r) and pc.tratti <= 24 and not pc.premuto and not disegno.ULTIMA, (r, pc.tratti))
+
 # ---------------------------------------------------------------- il programma che non c'e'
 pc = Finto(programmi=("Colorella", "Krita", "Blocco note"))
 r, d, _ = prova(pc, "Photoshop")

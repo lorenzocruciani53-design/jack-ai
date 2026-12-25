@@ -382,9 +382,13 @@ class _Disegno:
         return bool(f) and (f["numero"] == self.finestra.get("numero") or bool(f["pid"]) and f["pid"] == self.finestra.get("pid"))
 
     def torna_davanti(self) -> None:
-        fine = time.time() + 45
+        fine, sparita = time.time() + 45, 0
         while time.time() < fine:
             self.ferma()
+            aperte = self.pc.aperte()
+            sparita = sparita + 1 if aperte and self.finestra["numero"] not in aperte else 0
+            if sparita > 2:
+                raise Errore(f"{self.nome} si è chiuso mentre disegnavo: il disegno e' andato perso, e non per una scelta mia. Dillo all'utente e proponi di riprovare, o un altro programma.")
             self.pc.davanti(self.finestra["numero"])
             time.sleep(0.4)
             if self._nostra(self.pc.finestra()):
@@ -395,7 +399,7 @@ class _Disegno:
 
     def guardia(self, subito: bool = False) -> None:
         """Prima di premere: davanti c'e' ancora il programma dove si disegna?"""
-        if not subito and time.time() - self._guardato < (0.15 if self.pc.win else 0.6):
+        if not subito and time.time() - self._guardato < (0.15 if self.pc.win else 0.3):
             return
         self._guardato = time.time()
         if self.finestra and not self._nostra(self.pc.finestra()):
@@ -444,6 +448,7 @@ class _Disegno:
                 self.aspetta_utente()
             self.guardia()
             pc.muovi(*punti[i])
+            time.sleep(max(0.005, angolo / 2))          # senza, c'e' chi comincia la linea dov'era il mouse prima
             pc.giu()
             time.sleep(max(0.003, angolo))
             j, preso, mosse = i, False, 0
@@ -477,7 +482,7 @@ class _Disegno:
         """I secondi che ci vogliono per quelle linee con questa andatura."""
         angolo, pausa, passo, scosse = _ANDATURE[self.andatura]
         passi = sum(len(_passi(p, q, passo)) for li in linee for p, q in zip(li, li[1:]))
-        return sum(len(li) for li in linee) * (angolo + scosse * TREMITO) + passi * (pausa + (0.0004 if self.pc.win else 0.0002)) + len(linee) * (self.alzata + angolo + 0.004)
+        return sum(len(li) for li in linee) * (angolo + scosse * TREMITO) + passi * (pausa + (0.0004 if self.pc.win else 0.0002)) + len(linee) * (self.alzata + angolo * 1.5 + 0.007)
 
     def taratura(self) -> None:
         """La mano piu' svelta che questo programma segue senza saltare gli angoli: si prova una serpentina, e se non viene come doveva si rallenta."""
@@ -500,9 +505,9 @@ class _Disegno:
             voti.append(occhi.come_doveva(prima, self.ferma_immagine(1.5, self.zona, 0.2), punti, self.segno.spesso, self.zona))
             if not self.annulla(prima, self.zona):
                 self.persi += 1
-            if voti[-1] >= 0.96 or len(voti) > 3 and max(voti[-2:]) < max(voti) - 0.01:
+            if voti[-1] >= 0.985 or len(voti) > 2 and max(voti) >= 0.95 and max(voti[-2:]) < max(voti[:-2]) + 0.004 or len(voti) > 3 and max(voti[-2:]) < max(voti) - 0.01:
                 break
-        self.andatura = next(i for i, v in enumerate(voti) if v >= max(voti) - 0.03) if max(voti) > 0.4 else prima_di
+        self.andatura = next(i for i, v in enumerate(voti) if v >= max(voti) - 0.012) if max(voti) > 0.4 else prima_di
 
     def annulla(self, prima, z: tuple) -> bool:
         """Il tratto di prova se ne va, e il foglio torna com'era."""
@@ -861,7 +866,8 @@ class _Disegno:
 
     def _piu_grosso(self, voluto: int) -> None:
         """Gli altri attrezzi, se uno segna piu' grosso."""
-        migliore, come, prove = self.segno, self.rimetti, [(lambda x=x, y=y: self.pc.clic(x, y)) for x, y in self._per_nome((_PENNELLO, _PENNA))]
+        era, migliore, come, stesso = self.segno, self.segno, None, self.rimetti
+        prove = [(lambda x=x, y=y: self.pc.clic(x, y)) for x, y in self._per_nome((_PENNELLO, _PENNA))]
         for prendi in [*prove, lambda: self.pc.tasti("b")]:
             self.ferma()
             prendi()
@@ -876,6 +882,9 @@ class _Disegno:
                 migliore, come = s, prendi
                 if s.spesso * 2 >= voluto:
                     break
+            elif s and s.spesso == era.spesso:       # e' quello di prima: se nessuno e' meglio si torna a lui
+                stesso = stesso or prendi
+        come = come or stesso
         if come:
             come()
             time.sleep(0.3)
