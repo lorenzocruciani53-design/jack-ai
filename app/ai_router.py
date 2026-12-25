@@ -98,6 +98,7 @@ from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
+from . import dagli_appunti  # «riportali nel programma»: prima si leggono, e ogni riga con la sua data
 from . import elenco_di_prima  # «clicca il 6», e il 6 era nella pagina di prima; l'indirizzo inventato di una scheda gia' vista
 from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha detto lui, mai un «Mario Rossi» inventato
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
@@ -6325,8 +6326,16 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return no
     if no := mai_detto.fermo(stato, nome, argomenti, estranei.intera(stato)):   # «Mario Rossi» e una tessera inventata, in un modulo che nessuno ha chiesto
         return no
+    if fonte := dagli_appunti.da_leggere(stato, nome, argomenti, estranei.intera(stato)):   # quello che va nel modulo sta in «appunti novembre», e non l'ha ancora aperto
+        return dagli_appunti.letto(argomenti, fonte, await _esegui_file(stato, "pc_file_leggi", {**fonte, "pc": pc["nome"]}))
     if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
         return no
+    if prima := dagli_appunti.prima_di_premere(stato, nome, argomenti, estranei.intera(stato)):   # una riga che c'e' gia'; la data lasciata li' dal programma
+        if isinstance(prima, str):
+            return prima
+        if (vista := await _un_gesto(stato, pc, prima[0], prima[1], modo)).startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            return vista
+        tornato += prima[2]
     if opera := lavoro_pc.da_dipingere(stato, nome, argomenti, estranei.chiesto(stato), str(pc.get("sistema") or ""), dove_disegnare.sa(pc)):   # «disegna una casa»: a mano non viene, la dipinge pc_disegna_testo
         if isinstance(opera, str):
             return opera
@@ -6339,6 +6348,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
+    dagli_appunti.segna(stato, nome, argomenti, esito)
     per_ognuno.pagina(stato, nome, argomenti, esito)
     if not argomenti.get("serie"):
         esito += quanto_in_tutto.della_pagina(stato, nome, esito)

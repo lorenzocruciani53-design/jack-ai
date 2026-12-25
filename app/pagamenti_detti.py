@@ -198,6 +198,18 @@ _UN_PREZZO = re.compile(r"(?i)€|\beuro\b|\bprezz[oi]\b|\bcost(?:a|ano)\b|\b(?:
 _DISDIRE = re.compile(r"(?i)\b(?:disd\w+|annullare|rinnovare|attivare)\b")
 _DI_PAGARE = re.compile(rf"(?i)\bpag(?:a|are|hi|h[oi]|ar\w+)\b|\b{_COI_SOLDI}\b|\b(?:compr|acquist)\w+|\bordin(?:a|are|i)\b{_IN_FILA}|\b{_DA_PAGARE}\b")
 _DI_PRENOTARE = re.compile(r"(?i)\bprenot\w+")
+# Un «sì» risponde all'ultima domanda di Jack, ed e' un pagamento solo se li' proponeva di pagare, comprare, ordinare o disdire. Con «controllo l'importo della fattura?», «metto le bollette in una
+# cartella?», «mi dici il cognome dell'ordine?» la risposta vera veniva buttata via per «Non l'ho fatto: pagamenti, acquisti…» (25/12/2026).
+_QUALE = r"\s+(?:(?:subito|adesso|ora|anche|pure|io|gi[aà])\s+)?(?:(?:il|lo|la|i|gli|le|un|uno|una|quest[oaie]|quell?[oaie]?|quei|tu[oaei]|tuoi|su[oaei]|suoi|nuov[oaie]|tutt[oaie])\s+|l'|un'|quell'|quest'){0,3}"
+_ALTRO_ORDINE = r"(?!\s+(?:alfabet|cronolog|crescent|decrescent|(?:di|per)\s+(?:data|nome|arrivo|importanza|grandezza|prezzo|et[aà])|dell[ea]\s+(?:foto|righe|schede|cartelle|voci|pagine|colonne|lista)|dei\s+(?:file|nomi)))"
+_PROPONE_DI_PAGARE = re.compile(
+    r"(?i)\bpag(?:a|o|are|hi|h[oi]|ar[a-z]+)\b|\b(?:compr|acquist)(?:o|i|are|ar[a-z]+)\b(?!\s+(?:de[il]|dell))|\bdisdi(?:co|ca|re|r[a-z]+)\b|\b(?:bonific|vers|don)(?:o|i|are)\b(?=[^.!?\n]{0,40}(?:\d|euro|€|soldi|quota|rata))"
+    rf"|\b(?:(?:ordino|ordinar(?:e|l[oaie]|gliel[oaie]|ti))|(?:che|l[oaie]|ti|ne|e|li)\s+ordini)\b{_IN_FILA}"
+    rf"|\b(?:conferm|complet|conclud|effettu|finalizz|esegu|inoltr|rinnov|annull|ricaric|attiv|sottoscriv|sald|piazz)[a-z]{{1,5}}{_QUALE}(?:{_COI_SOLDI}|{_DA_PAGARE}){_ALTRO_ORDINE}\b"
+    rf"|\b(?:proced|vad|vai|and|pass)[a-z]{{1,5}}\s+(?:avanti\s+)?(?:con|col|coll'|all'|al|alla)\s*(?:il\s+|lo\s+|la\s+|l'|i\s+|le\s+)?(?:pagament|bonific|versament|transazion|acquist|ordin[ei]\b|ricaric|donazion|abbonament|checkout|cassa\b){_ALTRO_ORDINE}"
+    rf"|\bfa(?:re|ccio|ccia)(?:ti)?{_QUALE}(?:pagament|bonific|versament|acquist|ordin[ei]\b|ricaric|donazion|abbonament|checkout|spesa\b(?!\s+(?:del|di|tot))|rinnov){_ALTRO_ORDINE}"
+    rf"|\b(?:invi|mand|spedi)[a-z]{{1,5}}{_QUALE}(?:pagament|bonific|versament|ordin[ei]\b|donazion|soldi\b|denaro\b|rimbors){_ALTRO_ORDINE}"
+    rf"|\bprend(?:o|a|ere){_QUALE}(?:bigliett|abbonament|offert)")
 
 
 # Senza nessuna di queste parole non si guarda altro: quasi tutti i messaggi si fermano qui.
@@ -227,8 +239,8 @@ def genere(messaggio, prima=(), risposta: str = "") -> str:
         proposta = str(risposta or "").strip()[-300:]
         if che or not proposta.rstrip("»”\")*_ ").endswith("?"):
             return che
-        domanda = re.split(r"[.!\n]", proposta)[-1]
-        return PRENOTA if _DI_PRENOTARE.search(domanda) else PAGA if _DI_PAGARE.search(domanda) else ""
+        domanda = re.split(r"[.!\n]", proposta)[-1].replace("’", "'")
+        return PRENOTA if _DI_PRENOTARE.search(domanda) else PAGA if _PROPONE_DI_PAGARE.search(domanda) else ""
     if _PRENDILO.match(testo) and _UN_PREZZO.search(str(risposta or "")[:3000]):   # «ok allora prendilo», dopo «costa sui 70 euro»
         return PAGA
     return ""

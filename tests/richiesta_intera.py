@@ -36,6 +36,8 @@ P = [None]
 async def chiedi(utente, pc, azione, a=None, attesa=0, **_k):
     a = dict(a or {})
     ARRIVATI.append((azione, a))
+    if azione == "file_pc" and hasattr(P[0], "file"):
+        return P[0].file(a)
     if azione == "schermo_nuova":
         return {"ok": True, "finestre": ["Deposito pneumatici - Gomme Verdolini"]}
     if azione == "schermo_finestra":

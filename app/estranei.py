@@ -140,7 +140,9 @@ def inizio(stato: dict, immagini: bool = False, lavoro: bool = False) -> None:
     Il resto si aggiunge man mano (arriva). lavoro: in sottofondo o in una mano della squadra, dove tutta la richiesta l'ha scritta Jack."""
     detti = [(m["role"], m["content"]) for m in stato.get("messages") or [] if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
     messaggio, chiesto = stato.get("user_message"), stato.get("chiesto")
-    stato["detti_prima"] = (detti[:-1] if detti and detti[-1] == ("user", messaggio) else detti)[-16:]
+    # Il messaggio di adesso non e' «prima», nemmeno quando il codice gli ha attaccato una nota («non e' un saluto…»): dopo un «Sì, procedi» restavano le parole di Jack, e quelle dell'utente sparivano (25/12/2026).
+    adesso = bool(detti) and detti[-1][0] == "user" and isinstance(messaggio, str) and (detti[-1][1] == messaggio or bool(messaggio.strip()) and detti[-1][1].lstrip().startswith(messaggio.strip()))
+    stato["detti_prima"] = (detti[:-1] if adesso else detti)[-16:]
     con_testo = isinstance(messaggio, str) and isinstance(chiesto, str) and messaggio.strip() != chiesto.strip()
     if lavoro:
         stato["parole_sue"] = DETTO.get()
@@ -195,9 +197,23 @@ def intera(stato: dict) -> str:
 def chiesto(stato: dict) -> str:
     """Che cosa c'e' da fare adesso: la sua richiesta (in un lavoro lungo la tappa in corso, con le sue parole); se e' un «sì, fallo», anche quello a cui risponde."""
     detto = _richiesta(stato)
-    if not stato.get("richiesta_intera") and len(detto) < 90 and (_SEGUITO.match(detto) or len(detto.split()) <= 6) and not _VA_A_LEGGERE.search(detto):
-        detto += "\n" + "\n".join(testo[-1500:] for _chi, testo in (stato.get("detti_prima") or [])[-2:])
+    if not stato.get("richiesta_intera") and _un_seguito(detto):
+        prima = stato.get("detti_prima") or []
+        ultimi = [testo[-1500:] for _chi, testo in prima[-2:]]
+        if (vera := _richiesta_vera(prima)) and vera[-1500:] not in ultimi:   # «sì», «ok», «vai»: la richiesta sta piu' indietro
+            ultimi.insert(0, vera[-1500:])
+        detto += "\n" + "\n".join(ultimi)
     return detto
+
+
+def _un_seguito(detto: str) -> bool:
+    """«Sì, procedi», «ok», «la seconda»: da solo non dice che cosa c'e' da fare."""
+    return len(detto) < 90 and bool(_SEGUITO.match(detto) or len(detto.split()) <= 6) and not _VA_A_LEGGERE.search(detto)
+
+
+def _richiesta_vera(prima) -> str:
+    """L'ultima cosa che ha chiesto, saltando i suoi «sì» e «ok»."""
+    return next((testo for chi, testo in reversed(prima) if chi == "user" and not _un_seguito(testo.split("\n\n[Nota automatica")[0])), "")
 
 
 def mai_chiesto(stato: dict, rifiuto) -> str:
@@ -213,7 +229,10 @@ def chiesto_da_lui(stato: dict) -> str:
     if stato.get("richiesta_intera"):
         return stato["richiesta_intera"]
     detto, sue = _richiesta(stato), [testo for chi, testo in stato.get("detti_prima") or [] if chi == "user"]
-    return f"{detto}\n{sue[-1][-1500:]}" if sue and len(detto) < 90 and (_SEGUITO.match(detto) or len(detto.split()) <= 6) and not _VA_A_LEGGERE.search(detto) else detto
+    if not sue or not _un_seguito(detto):
+        return detto
+    vera = _richiesta_vera(stato.get("detti_prima") or [])
+    return "\n".join(dict.fromkeys([detto, *([vera[-1500:]] if vera else []), sue[-1][-1500:]]))
 
 
 def non_chiesta(stato: dict, nome: str, argomenti: dict | None = None) -> bool:
