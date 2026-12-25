@@ -118,7 +118,7 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
         return _da_aprire(a)
     if nome in per_nome:   # «pc_elementi» con «direzione»: vuole vedere piu' giu', e rileggeva sempre le stesse righe
         scorre = _SCORRE.get(nome)
-        if scorre in per_nome and str(a.get("direzione") or "").strip() and "direzione" not in _dati(per_nome[nome]) and not _pieno(a.get("cerca")):
+        if scorre in per_nome and str(a.get("direzione") or "").strip() and "direzione" not in _dati(per_nome[nome]) and not _pieno(a.get("cerca")) and not _pieno(a.get("indietro")):
             suoi = _dati(per_nome[scorre])
             return scorre, {k: v for k, v in a.items() if k in suoi or k in _DI_TUTTI}
         return None

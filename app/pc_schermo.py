@@ -529,9 +529,9 @@ def _scala(larghezza_reale: int) -> float:
 MASSIMO_SCRITTE = 140
 
 
-def _scritte(img, geo: tuple, cerca: str = "", tutto: bool = False) -> list[tuple[str, int, int]]:
+def _scritte(img, geo: tuple, cerca: str = "", tutto: bool = False, larghezze: bool = False) -> list[tuple]:
     """Le scritte dello schermo, ognuna col suo centro nelle coordinate di Jack (quelle di guarda). Solo quelle della finestra
-    davanti, se si sa dov'e'; «tutto»: anche il resto dello schermo."""
+    davanti, se si sa dov'e'; «tutto»: anche il resto dello schermo; «larghezze»: anche quanto e' larga ognuna."""
     from . import pc_testo
     sx, sy, sw, sh = geo
     f = img.width / max(1, sw)  # sul Mac Retina la foto ha il doppio dei punti
@@ -547,7 +547,7 @@ def _scritte(img, geo: tuple, cerca: str = "", tutto: bool = False) -> list[tupl
     # Una parola piccola che il lettore salta a una misura di solito la vede a un'altra: chi la cerca non deve sentirsi dire
     # che non c'e' (visto sul Windows di prova, 22/12/2026). Costa qualche decimo di secondo, solo quando non la trova.
     for ingrandisci in (2.0, 3.0, 1.5) if piano else (2.0,):
-        voci = [(testo, round((dx + (x + w / 2) / f) / s), round((dy + (y + h / 2) / f) / s))
+        voci = [(testo, round((dx + (x + w / 2) / f) / s), round((dy + (y + h / 2) / f) / s), *([round(w / f / s)] if larghezze else []))
                 for testo, x, y, w, h in pc_testo.righe(img, ingrandisci) if not piano or piano in testo.lower()]
         if voci:
             break
@@ -636,10 +636,10 @@ def _lineetta(img) -> bool:
     return False
 
 
-def _elenco_scritte(voci: list[tuple[str, int, int]]) -> str:
-    righe = [f"- [{x},{y}] {testo[:200]}" for testo, x, y in voci[:MASSIMO_SCRITTE]]
-    if len(voci) > MASSIMO_SCRITTE:
-        righe.append(f"… altre {len(voci) - MASSIMO_SCRITTE}: pc_leggi_schermo con «cerca» per trovarle.")
+def _elenco_scritte(voci: list[tuple], quante: int = MASSIMO_SCRITTE) -> str:
+    righe = [f"- [{','.join(map(str, dove))}] {testo[:200]}" for testo, *dove in voci[:quante]]
+    if len(voci) > quante:
+        righe.append(f"… altre {len(voci) - quante}: pc_leggi_schermo con «cerca» per trovarle.")
     return "\n".join(righe)
 
 
@@ -652,7 +652,7 @@ def leggi_testo(a: dict) -> str:
     nota = "\n".join(x for x in (nota.strip(), posto.fotografato(img, geo, tick)) if x)
     _FOTO_DI[insieme.chat_adesso()] = geo
     try:
-        voci = _scritte(img, geo, cerca, tutto=bool(a.get("schermo")))
+        voci = _scritte(img, geo, cerca, tutto=bool(a.get("schermo")), larghezze=bool(a.get("larghezze")))
     except pc_testo.NonLetto as exc:
         raise ErroreSchermo(f"Non riesco a leggere le scritte ({exc}): usa pc_guarda_schermo.") from exc
     if not voci:
@@ -662,7 +662,7 @@ def leggi_testo(a: dict) -> str:
                             + " Se cerchi un'icona o un'immagine usa pc_guarda_schermo.")
     davanti = finestra_davanti()
     return (f"SCRITTE SULLO SCHERMO, finestra «{davanti[:90]}» ([x,y] = il punto da usare con pc_clicca; lette dall'immagine: "
-            f"qualche lettera puo' essere sbagliata).\n{_elenco_scritte(voci)}" + (f"\n({nota})" if nota else ""))
+            f"qualche lettera puo' essere sbagliata).\n{_elenco_scritte(voci, 400 if a.get('larghezze') else MASSIMO_SCRITTE)}" + (f"\n({nota})" if nota else ""))
 
 
 def al_posto_dell_elenco() -> str:
@@ -1804,6 +1804,9 @@ def scorri(a: dict) -> str:
     riscontro.prima()
     pg.scroll(passi if str(a.get("direzione") or "").lower().startswith("s") else -passi)
     mano.mio()
+    if a.get("senza_elenco"):   # una chat letta all'indietro (chat_indietro.py, sul server): dopo si leggono le scritte, i pulsanti non servono
+        riscontro.posa(0.8)
+        return "Pagina scorsa."
     riscontro.posa(0.35)
     return "Pagina scorsa." + _dopo(1.0)
 

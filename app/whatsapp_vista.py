@@ -120,7 +120,6 @@ _MEDIA = {p: cosa for cosa, parole in {
     "una GIF": "gif", "un documento": "documento document dokument dokumentum документ έγγραφο belge dokumen مستند سند מסמך दस्तावेज़ เอกสาร ドキュメント 文件 문서",
     "un contatto": "contatto contact contacto kontakt contato контакт επαφή kişi kontak", "una posizione": "posizione location ubicación localisation position standort localização ubicació locatie lokalizacja местоположение "
     "геопозиция місцезнаходження τοποθεσία konum lokasi الموقع מיקום स्थान 位置情報 位置 위치", "un audio": "audio áudio аудио аудіо ήχος صوت שמע ऑडियो 音声 音频 오디오"}.items() for p in parole.split()}
-_CON_SCRITTO = ("una foto", "un video")
 _TAGLI = (80, 200)  # quante lettere di una riga manda il PC (elementi._riga): se sono tutte, il messaggio e' tagliato
 
 
@@ -141,7 +140,6 @@ _GIORNI = {k: _parole_di(k)[0] for k in _LINGUE}
 _TU = {k: _parole_di(k)[1] for k in _LINGUE}
 _SPIE = {k: re.compile(rf"(?i){x[0]}") for k, x in _LINGUE.items()}
 _TU_DI_TUTTE = frozenset().union(*_TU.values()) - _ANCHE_NOMI
-TU = "|".join(sorted((re.escape(x) for x in frozenset().union(*_TU.values())), key=len, reverse=True))
 
 
 def giorno(parola, lingue=frozenset()) -> int | None:
@@ -414,10 +412,19 @@ def ultimo_messaggio(c: Chat, si_sa_se_letto: bool = False, risposta: bool = Tru
 def _solo_l_ultimo(c: Chat, richiesta: str, aperta: bool) -> str:
     """Nell'elenco c'e' solo l'ultimo messaggio di ogni chat. Quando puo' servire altro Jack deve sapere dove guardare: a
     «cosa ha scritto Nico nel gruppo?» vedeva solo quello di Marco, e di tre messaggi non letti ne riferiva uno."""
+    if vecchi := _piu_vecchi(c, richiesta):
+        return (f" (l'utente chiede messaggi piu' vecchi, che qui non si vedono: {'' if aperta else 'apri la chat cliccando la sua riga, e poi '}pc_leggi_schermo con indietro = «{vecchi}» "
+                "li legge tutti in una volta)")
     if not _VUOLE_LEGGERE.search(richiesta) or not (c.gruppo or c.non_letti > 1 or _PIU_DI_UNO.search(richiesta)):
         return ""
     return (f" (qui si vede solo l'ultimo: se all'utente servono quelli prima{', anche di altre persone,' if c.gruppo else ''} "
-            f"{'' if aperta else 'apri la chat e '}guarda lo schermo con pc_guarda_schermo)")
+            f"{'' if aperta else 'apri la chat e '}guarda lo schermo con pc_guarda_schermo, o leggine di piu' con pc_leggi_schermo e indietro = «{c.non_letti if c.non_letti > 1 else 30}»)")
+
+
+def _piu_vecchi(c: Chat, richiesta: str) -> str:
+    """«Cosa mi ha scritto Marta la settimana scorsa?»: fin dove deve andare indietro Jack in quella chat. "" se l'ultimo messaggio basta."""
+    from . import chat_indietro
+    return chat_indietro.da_chiedere(richiesta, c.nome) if _VUOLE_LEGGERE.search(richiesta) or chat_indietro.CERCA_QUANDO.search(richiesta) else ""
 
 
 def _non_letti(v: Vista) -> str:
@@ -471,7 +478,7 @@ def nota(testo, richiesta="") -> str:
     risposte, chiede_letti = bool(_PARLA_DI_RISPOSTE.search(richiesta)), bool(_CHIEDE_I_NON_LETTI.search(richiesta))
 
     def riga(c: Chat, sicura: bool = True) -> str:
-        return (ultimo_messaggio(c, v.da_leggere is not None, sicura and (risposte or c is aperta), chiede_letti)
+        return (ultimo_messaggio(c, v.da_leggere is not None, sicura and (risposte or c is aperta) and not _piu_vecchi(c, richiesta), chiede_letti)
                 + _solo_l_ultimo(c, richiesta, c is aperta))
 
     for c in ([aperta] if aperta else []) + [c for c in nominate(v, richiesta) if c is not aperta][:4]:

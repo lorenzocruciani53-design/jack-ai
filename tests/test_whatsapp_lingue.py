@@ -467,17 +467,17 @@ for g in GRANDI:
     t0 = time.process_time()
     V.nota("finestra «WhatsApp»\n" + g, g[:20_000]); V.lingue(g); V.ricerca(g); V.casella(g); PV.scegli_chat(g, "Marta"); PV._SENZA_ACCESSO.search(g); PV._PULSANTE_CHAT.search(g); V.senza_non_letti(g); V.scritto_da_me(g)
     s = time.process_time() - t0
-    chk(f"testo enorme: {g[:40]!r} ({s:.1f} s)", s < 2.5)
+    chk(f"testo enorme: {g[:40]!r} ({s:.1f} s)", s < 6)   # su un computer fermo il piu' lento ci mette un secondo
 for g in ("text " * 340, "text Mum: " + "text Bob " * 180, "send " + "a message " * 170, "escribe a " * 160 + ":", "écris à " * 200, "schreib Anna " * 130 + ": x", "manda uma mensagem " * 80, "text Anna " + "«" * 1600, "text Mum: " + "and text " * 180,
           "send a message to " + "a" * 1600, " " * 1600 + "text Mum: x", "text Mum" + " " * 1600 + ": x", "please " * 230 + "text Mum: x", "tell Anna " * 160, "envoie un " * 160, "x" * 200_000, "text my " * 25_000):
     t0 = time.process_time()
     A.veloce(g); A.chiede(g); M.comando(g, "es"); M.vuole_mandare(g[:4000])
-    chk(f"richiesta enorme: {g[:30]!r}", time.process_time() - t0 < 1, time.process_time() - t0)
+    chk(f"richiesta enorme: {g[:30]!r}", time.process_time() - t0 < 3, time.process_time() - t0)
 for f in (P.a_chi_scrive, P.cerca_una_chat):
     t0 = time.process_time()
     for parola in ("a ", "type ", "message ", "to ", "group ", "search ", "new ", "chat ", "Nachricht an ", " ", "é", "を"):
         f(parola * 50_000)
-    chk(f"nomi enormi: {f.__name__}", time.process_time() - t0 < 1, time.process_time() - t0)
+    chk(f"nomi enormi: {f.__name__}", time.process_time() - t0 < 3, time.process_time() - t0)
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

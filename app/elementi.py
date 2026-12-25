@@ -1003,7 +1003,7 @@ def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
                     f"questo elenco: l'ULTIMO messaggio di ogni chat e' nella sua riga (senza «{tu}:» davanti = l'ha scritto "
                     f"l'altro; con «{tu}:» o «{tu} :» = l'hai scritto tu, quindi non ha ancora risposto). Per i messaggi prima "
                     f"dell'ultimo usa {'pc_guarda_schermo' if mac.SU_MAC else 'pc_leggi_schermo'} (a destra i tuoi, a sinistra i "
-                    "suoi). Riferisci solo parole lette adesso, mai a memoria.)")
+                    "suoi); per quelli vecchi pc_leggi_schermo con «indietro». Riferisci solo parole lette adesso, mai a memoria.)")
     if not nelle_chat and barra:
         note.append("(Sei in una SEZIONE di WhatsApp (profilo, stato, community...), non nell'elenco delle chat: chat e "
                     "gruppi, anche se il nome comincia come una sezione (es. «Stato di famiglia»), si trovano cliccando "

@@ -59,6 +59,7 @@ from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che s
 from . import parla_di_jack  # «non riesco a entrare in Jack» parla di lui, «Jack, come si toglie la ruggine?» lo chiama e basta
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import elenco_visto  # che cosa c'e' alla riga 5 dell'elenco che Jack ha davanti
+from . import chat_indietro  # i messaggi vecchi di una chat: si scorre e si legge tutto in una chiamata sola
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
@@ -236,6 +237,8 @@ TOOLS_SCHERMO = [
                "esatto [x,y] da usare con pc_clicca. Per cio' che pc_elementi non vede: i messaggi dentro una chat, PDF, "
                "immagini, giochi, video, programmi che non si lasciano leggere. Non vede icone e figure.",
                {"cerca": {"type": "string", "description": "facoltativo: solo le scritte che contengono questo testo"},
+                "indietro": {"type": "string", "description": "solo per una CHAT gia' aperta: legge anche i messaggi piu' vecchi, scorrendo da solo (fino a un minuto). Fin dove: «30» messaggi, "
+                                                              "un giorno «2026-12-15», «settimana scorsa», «tutto», o le parole da trovare («indirizzo, via»: ne basta una)"},
                 "schermo": _QUALE_SCHERMO, "spiegazione": _SPIEGA}, []),
     _strumento("pc_elementi", "VELOCE (meno di un secondo) ed esatto: legge pulsanti, campi (con quello che contengono), "
                "schede, link e testi VERI della finestra in primo piano, numerati, e dove sta il cursore. Le azioni ti "
@@ -4442,7 +4445,8 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "sono chat (su WhatsApp «Tu» e' il tuo profilo). La chat dove l'utente si scrive da solo e' la riga "
                   "col suo nome e «(Tu)», o il gruppo dove c'e' solo lui se lo nomina;\n"
                   "- per dire cosa ha scritto qualcuno LEGGILO adesso: l'ultimo messaggio di ogni chat e' nella sua riga "
-                  "dell'elenco (cerca il nome), quelli prima aprendo la chat e con pc_leggi_schermo. Riporta le parole esatte tra "
+                  "dell'elenco (cerca il nome), quelli prima aprendo la chat e con pc_leggi_schermo: con «indietro» arriva ai messaggi vecchi (un giorno, gli ultimi 30, una "
+                  "parola) in una chiamata sola, senza scorrere tu. Riporta le parole esatte tra "
                   "virgolette e chi le ha scritte; se l'ultimo e' tuo («Tu: ...») non ha ancora risposto: dillo. Mai "
                   "inventare, indovinare o ripetere a memoria un messaggio: se non riesci a leggerlo dillo;\n"
                   "- per mandare una mail, un post o un messaggio che non sia di WhatsApp metti «manda_a» nell'azione che lo manda (Invio o "
@@ -6011,6 +6015,22 @@ async def _parole_aperte(stato: dict, pc: dict, argomenti: dict) -> str:
     return testo
 
 
+async def _chat_indietro(stato: dict, pc: dict, argomenti: dict, modo: str) -> str:
+    """La chat aperta su quel PC, letta all'indietro fino a dove serve (chat_indietro.py)."""
+    if modo == "piano":   # guardare si puo', girare la rotella no
+        return permessi_code.motivo_blocco(modo, "normale")
+    _usa_schermo(stato, pc["id"])
+
+    async def chiedi(azione: str, dati: dict) -> dict:
+        esito = await _chiedi_schermo(stato, pc["id"], azione, {**dati, "spiegazione": argomenti.get("spiegazione") or "", "pensiero": stato.pop("pensiero_schermo", "")})
+        if esito.get("fermato"):
+            stato["schermo_fermato"] = True
+        return esito
+    oggi = datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})).date()
+    a_voce = {"spazio": 2300, "secondi": 25} if stato.get("vocale") else {}   # a voce si aspetta in silenzio, e il testo piu' lungo si taglia
+    return await chat_indietro.leggi(chiedi, argomenti["indietro"], argomenti.get("cerca"), oggi, **a_voce)
+
+
 async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
     utente, chat, pc_nome = stato["username"], stato.get("conv_id") or "", pc["nome"]
     if nome in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):  # qui: vale anche in una fila di gesti
@@ -6021,6 +6041,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         return await _senza_mouse(stato, pc, nome, argomenti)
     if nome == "pc_messaggio":
         return await pc_veloce.messaggio(stato, argomenti, _esegui_schermo)
+    if nome == "pc_leggi_schermo" and argomenti.get("indietro"):
+        return await _chat_indietro(stato, pc, argomenti, modo)
     if nome == "pc_chiudi":
         return await _chiudi_sul_pc(stato, pc, argomenti)
     if nome == "pc_salva_disegni":
