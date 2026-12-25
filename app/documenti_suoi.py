@@ -38,6 +38,11 @@ _QUELLO = re.compile(rf"(?<!\w){_GIA}\s{{0,2}}(?:(?!{_UN_DOC}\b)\w{{1,20}}\s{{1,
 _IN_FONDO = re.compile(rf"\b(?:scriv\w{{0,4}}|mett\w{{0,6}}|metti|write|put|note)\b[^.!?\n]{{0,80}}\b(?:in fondo|in cima|sotto|dentro|nel(?:la|lo)?|at the (?:end|bottom|top)|into|in(?:side)? the)\b", _I)
 
 
+# «Dovresti riportare nell'elenco, per ogni bambino, il telefono… e se a uno manca scrivimelo in un file a parte»: l'elenco si riempie, il file nuovo e' un altro.
+_PORTA_DENTRO = re.compile(r"\b(?:riport|trascriv|ricopi|copi|mett|scriv|inser|segn|aggiung|port|compil|riemp|registr|put|writ|enter|copy|fill|transfer|eintrag|report|mets|pon|coloc)\w{0,8}\b[^.!?\n]{0,60}?\b(?:nel(?:la|lo|l['’])?|nei|nelle|negli|all['’]|al|alla|into|in the|to the|in die|ins|dans|en el|en la)"
+                           r"(?!\s{0,2}(?:\w{1,12}\s{1,3})?(?:cartell|sottocartell|folder|desktop|documenti\b|documents\b))\s{0,2}(?P<x>\w{2,30}(?:\s{1,3}\w{1,30}){0,3})", _I)
+
+
 def _frasi(testo: str) -> list[str]:
     return [f for f in re.split(r"(?<=[.!?;])\s+|\n+|\bpoi\b|\bthen\b", testo) if f.strip()]
 
@@ -54,6 +59,8 @@ def l_ha_chiesto(chiesto: str, nome) -> bool:
     """Ha chiesto lui di cambiare quello che c'e' scritto in un file, e puo' essere questo? Nel dubbio si'."""
     sue, nuovo = _radici(_gambo(nome)), _FANNE.search(chiesto)
     da = nuovo.start() if nuovo else len(chiesto)
+    if any(sue & _radici(m["x"]) or m.start() < da and re.match(rf"{_UN_DOC}\b", m["x"], _I) for m in _PORTA_DENTRO.finditer(chiesto)):
+        return True
     for frase in _frasi(chiesto):
         dove = chiesto.find(frase)
         for m in (*_CAMBIA.finditer(frase), *_IN_FONDO.finditer(frase)):

@@ -79,6 +79,9 @@ def serve(a: dict, chiesto) -> dict | None:
     file = [f for f in _file(a) if not any(c in f for c in "*?")]
     if not v or file and all(_tipo(f) in _IMMAGINI for f in file):
         return None
+    nomi = [str(n) for n in (a["nomi"] if isinstance(a.get("nomi"), list) else [a["nomi"]] if a.get("nomi") else [])]
+    if nomi and not any(_DAVANTI.match(n) for n in nomi) and not _modello(nomi, [_corto(f) for f in file]):   # sta rinominando un'altra cosa: inutile leggere tutto
+        return None
     return v
 
 

@@ -68,6 +68,11 @@ for chiesto, si in (("Segna che Verdolini ha pagato e fammi una lettera di solle
                     ("Fammi un documento col programma e nel documento metti anche gli orari", False), ("Fammi un riassunto e aggiungi una riga nel file quote.xlsx", True), ("I need a complete list of the payments", False), ("Change the file names and write me a letter", False),
                     ("Aggiorna i prezzi e preparami un volantino, poi una lettera", True), ("Mi serve un documento col programma. Correggilo se ci sono errori", True)):
     ver(D.l_ha_chiesto(chiesto, "Documenti/quote.xlsx") is si, f"{'puo cambiare' if si else 'non ha chiesto di cambiare'} quel file: «{chiesto}»")
+for chiesto, file, si in (("Ci sono l'elenco dei bambini e i moduli. Dovresti riportare nell'elenco, per ogni bambino, il telefono. Se a uno manca il modulo scrivimi il nome in un file a parte", "Documenti/Gita/elenco gita.xlsx", True),
+                          ("Riporta nel registro le ore di ognuno e fammi un documento con quelli che mancano", "Documenti/ore 2027.xlsx", True), ("Copy the phone numbers into the members list, then write me a letter for the others", "Documenti/members.xlsx", True),
+                          ("Trascrivi i telefoni nella rubrica e preparami una lettera", "Documenti/rubrica.docx", True), ("Mi servono due documenti, mettili nella cartella Casa", "Documenti/casa.docx", False),
+                          ("Fammi un documento col programma e metti nel documento anche gli orari", "Documenti/casa.docx", False)):
+    ver(D.l_ha_chiesto(chiesto, file) is si, f"{'ci va scritto dentro' if si else 'quello resta com e'}: «{chiesto[:80]}»")
 s = stato("Fammi un foglio Excel con le spese di gennaio: 12 euro di pane e 30 di benzina")
 s["fogli_visti"] = {str(DOC / "cassa.xlsx"): "Foglio «Dicembre»"}
 r = D.fermo(s, "foglio", {"azione": "foglio", "che": "aggiungi", "file": ["Documenti/cassa.xlsx"], "righe": [{"Data": "x"}]})

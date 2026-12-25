@@ -20,6 +20,7 @@ _INDIETRO = re.compile(
 # Si lamenta, o parla di com'era prima: quando in questa richiesta non e' ancora cambiato niente puo' voler dire «torna indietro» anche con altre parole.
 _PROTESTA = re.compile(r"\bsbagliat\w*|\berror[ei]\b|\bnon\s{1,3}(?:dovevi|volevo|vogliamo|voglio|era|erano|[eè]|cos[iì]|andava|andavano|quell|quest|ti avevo|te l)|^\W*no\b|\bprima\b|\bdov['’]?\s?er|\bvecchi\w?\b|\boriginal\w*|\bdi nuovo\b|\brecuper\w*|\bperch[eé] hai\b|\briport\w*|"
                        r"\bwrong\b|\bmistake|\bbefore\b|\bold\b|\bprevious|\bagain\b|\bshouldn['’]?t\b|\bnot what\b|\bfalsch|\bfehler|\bvorher|\berreur|\bavant\b|\bantes\b|\berrad|\bequivoc", _I)
+_CAMBIANO = {"sposta", "copia", "rinomina", "cestina", "scrivi", "cambia_testo", "sposta_righe", "crea_cartella", "foglio", "converti", "unisci", "dividi", "comprimi", "estrai"}
 _AZIONE = re.compile(r'"(?:azione|che)"\s*:\s*"(\w+)"')
 
 
@@ -52,6 +53,8 @@ def a_sproposito(stato: dict, azione: str) -> str:
         return ""
     mosse = _mosse(stato)
     if mosse and controllo_finale._ha_cambiato(*mosse[-1]):   # l'ultima cosa e' riuscita, e ci ripensa: disfa quella
+        return ""
+    if not mosse and _CAMBIANO & set(stato.get("fatto_ai_file") or ()):   # qualcosa ha cambiato, e che cosa ha provato dopo non si sa
         return ""
     fatta = next((f for f in reversed([*_mosse(stato, "fatti_prima"), *mosse]) if controllo_finale._ha_cambiato(*f)), None)
     if not mosse and not fatta and _PROTESTA.search(str(estranei.intera(stato) or "")[:6000]):
