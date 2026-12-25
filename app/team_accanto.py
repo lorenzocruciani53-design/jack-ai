@@ -240,6 +240,45 @@ def conti(username: str, modulo: str, scheda: str, righe: list[dict], liv: str, 
     return uscita
 
 
+# Un piatto saltato o di troppo qui fa male a qualcuno: chi e' senza e chi no lo dice il programma, non l'AI (25/12/2026). Per ogni
+# allergene: come lo si chiama nella domanda, e le parole che lo tradiscono fra gli ingredienti.
+_ALLERGENI = {
+    "glutine": (r"glutine|celiac", r"glutin|frument|\bgrano\b(?! saraceno)|farin\w*+(?! di (?:riso|mais|ceci|castagn))|semol|spaghett|\bpasta\b|tagliatell|lasagn|gnocch|ravioli|tortell|pane\b|pangrattat|\borzo\b|\bfarro\b|segale|cous ?cous|seitan|\bbirra\b|cereali"),
+    "latte": (r"\blatte\b|lattosio|latticin", r"\blatte\b|lattosio|latticin|\bpanna\b|burro|formagg|mozzarell|parmigian|\bgrana\b|pecorino|ricott|mascarpon|yogurt|besciamell|gorgonzol|stracciatell|burrat|provol|scamorz"),
+    "uova": (r"\buov[ao]\b", r"\buov[ao]\b|maiones|tuorl|album[ei]"),
+    "pesce": (r"\bpesce\b", r"\bpesc[ei]\b(?! noc)|tonno|salmon|acciug|alici|baccal|merluzz|branzin|\borata\b|sgombr"),
+    "crostacei": (r"crostace", r"crostace|gamber|scamp[io]|aragost|granch|astic[ei]"),
+    "molluschi": (r"mollusch", r"mollusc|cozz[ae]|vongol|calamar|\bpolpo\b|seppi|totan|capesant"),
+    "frutta a guscio": (r"frutta (?:a guscio|secca)|\bnoc[ie]\b|nocciol|mandorl|pistacch", r"frutta (?:a guscio|secca)|\bnoc[ie]\b(?! moscata)|nocciol|mandorl|pistacch|anacard|pecan|macadamia"),
+    "arachidi": (r"arachid", r"arachid"), "soia": (r"\bsoia\b", r"\bsoia\b|tofu|edamame|\bmiso\b"), "sesamo": (r"sesamo", r"sesamo|tahin"),
+    "sedano": (r"sedano", r"sedano"), "senape": (r"senape", r"senape"), "lupini": (r"lupin[io]", r"lupin[io]"), "solfiti": (r"solfit", r"solfit|\bvino\b"),
+}
+
+
+def allergeni(piatta: str, righe: list[dict]) -> list[str]:
+    """Per ogni allergene nominato nella domanda: i piatti senza, quelli con, e quelli di cui non si puo' dire."""
+    fuori = []
+    for nome, (chiesto, spie) in _ALLERGENI.items():
+        if not re.search(chiesto, piatta):
+            continue
+        senza, con, dubbi = [], [], []
+        for r in righe:
+            v = r["valori"]
+            piatto_, scritti = str(v.get("nome") or "?"), re.sub(r"\b(?:senza|no|privo di|non contiene)\s+\w+", " ", piatto(v.get("allergeni") or ""))
+            spia = re.search(rf"(?:{spie})\w*", piatto(v.get("ingredienti") or ""))
+            if re.search(spie, scritti):
+                con.append(piatto_)
+            elif spia:
+                dubbi.append(f"{piatto_} (fra gli ingredienti c'è «{spia[0]}», ma fra gli allergeni {nome} non è scritto)")
+            elif not piatto(v.get("allergeni") or "").strip():
+                dubbi.append(f"{piatto_} (allergeni non scritti)")
+            else:
+                senza.append(piatto_)
+        fuori.append(f"{nome.upper()}, dilli tutti: senza: {', '.join(senza) or 'nessuno'}; con: {', '.join(con) or 'nessuno'}"
+                     + (f"; da controllare in cucina, non dire che sono senza: {', '.join(dubbi)}" if dubbi else ""))
+    return fuori
+
+
 def _fatture(username: str, parole: set[str], piatta: str, oggi: date) -> str:
     try:
         r = team_fatture.elenco(username)
@@ -432,6 +471,8 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
             mostrate = [x for x in righe if m == "magazzino" and isinstance(x["valori"].get("minimo"), (int, float)) and (x["valori"].get("quantita") or 0) < x["valori"]["minimo"]] or righe[:12]
         mostrate = sorted(mostrate, key=lambda x: _piu_vicina(m, s, x, oggi))
         fatti = conti(username, m, s, mostrate if simili and m != "magazzino" else righe, liv, nomi, oggi)
+        if m == "menu":
+            fatti = [*fatti, *allergeni(piatta, righe)]
         tante = _RIGHE if m in chiamati else 6
         pezzi.append(testa + (", solo quelle che c'entrano" if len(mostrate) < len(righe) else "") + ":\n"
                      + "\n".join([*(f"  Conto già fatto: {x}." for x in fatti), *(riga(m, s, x, nomi, oggi, scrive, liv) for x in mostrate[:tante])])

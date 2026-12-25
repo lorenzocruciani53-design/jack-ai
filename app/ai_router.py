@@ -3018,7 +3018,9 @@ async def chat_completion(
         if nel_team.testo:   # dati del Team: solo a chi non addestra coi testi, come promette la privacy. Vale gia' dalla prima chiamata, non solo dopo uno strumento
             _RISERVATO.set(True)
     # Il bilancio o la busta paga allegati in chat da chi ha un Team: stessa promessa dei dati scritti nelle schede, anche per i messaggi dopo.
-    carte = domanda is not None and isinstance(user_message, str) and team_conti.carte_riservate(username, user_message)
+    # Una foto (o un PDF scansionato, che si guarda come foto) non si puo' leggere prima di mandarla: da chi e' in un Team vale sempre (25/12/2026).
+    carte = (domanda is not None and isinstance(user_message, str) and team_conti.carte_riservate(username, user_message)
+             or bool((image_data_url or video_frames) and username) and await asyncio.to_thread(team_conti.nel_team, username))
     if carte:
         _RISERVATO.set(True)
     puo_cercare = puo_cercare and not any(azienda)
@@ -3271,7 +3273,12 @@ async def chat_completion(
         # Chi ha un piano: la foto la guarda Claude (prima sempre il modello gratuito, anche per chi paga).
         data = await _chiama_claude(messages, None, veloce=True) if _claude_veloce_per_chi_paga() else None
         if data is None:
-            data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
+            try:
+                data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
+            except AIRouterError:
+                if not carte:
+                    raise
+                return {"reply": team_conti.FOTO_PIU_TARDI, "passi": [], "fonti": [], "azioni": [], "riservato": True}   # piuttosto che darla a chi conserva i dati
         msg = data["choices"][0]["message"]
         content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
         # Qui non ci sono strumenti: nessuna azione puo' essere stata fatta. Ma «ho pagato io la cena», letto nella foto di una chat,
@@ -3279,7 +3286,7 @@ async def chat_completion(
         content = correggi_identita(content if _solo_da_leggere(chiesto, chieste) else _togli_azioni_finte(
             {"fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima,
              "solo_testo": testo_in_chat.solo_testo(chiesto, history)}, content))
-        return {"reply": vicinanza.coi_numeri(content, vicino, prefs, chiesto), "passi": [], "fonti": [], "azioni": []}
+        return {"reply": vicinanza.coi_numeri(content, vicino, prefs, chiesto), "passi": [], "fonti": [], "azioni": [], **({"riservato": True} if carte else {})}
 
     model = scegli_modello(chiesto)
     # In chat solo le novita' della domanda; su un PC e in Jack Code anche quelle sui PC e su Code (le regole per
