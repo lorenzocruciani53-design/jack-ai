@@ -22,6 +22,8 @@ def _sotto(chi, piani=14):
 
 
 def ricordo():
+    from app import onde_wayland
+    print("     scheda grafica:", onde_wayland.con_la_scheda(), flush=True)
     try:
         K.foto(K.schermi()[0]).save("uscita/domanda.jpg")
     except K.ErroreMac as exc:

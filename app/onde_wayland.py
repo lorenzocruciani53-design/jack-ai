@@ -24,7 +24,7 @@ class _Onde(threading.Thread):
     def __init__(self, filo):
         super().__init__(daemon=True, name="jack-onde")
         self.filo, self.dietro, self.manici = filo, b"", []
-        self.prossimo, self.globali, self.chi = 2, {}, {}   # chi: numero dell'oggetto -> che cos'e'
+        self.prossimo, self.globali, self.chi, self.detto = 2, {}, {}, False   # chi: numero dell'oggetto -> che cos'e'; detto: l'elenco di quello che sa fare e' arrivato tutto
         self.stato = (False, time.monotonic())              # (quiete?, da quando lo si sa)
         self.nuova, self.mappa, self.viva, self.dove, self.mosso = False, "", True, None, 0.0
         self.registro = self._nasce("registro")
@@ -66,7 +66,10 @@ class _Onde(threading.Thread):
         if da == "registro" and che == 0:
             nome, lungo = struct.unpack_from("<II", corpo)
             self.globali[corpo[8:8 + lungo - 1].decode()] = (nome, struct.unpack_from("<I", corpo, 8 + (lungo + 3 & ~3))[0])
+        elif da == "registro" and che == 1:
+            self.globali = {k: v for k, v in self.globali.items() if v[0] != struct.unpack("<I", corpo)[0]}
         elif da == "elenco finito":
+            self.detto = True
             self._si_presenta()
         elif da == "wl_seat" and che == 0 and struct.unpack("<I", corpo)[0] & _TASTIERA and "tastiera" not in self.chi.values():
             self._manda(self.posto, 1, struct.pack("<I", self._nasce("tastiera")))
@@ -155,6 +158,12 @@ def fermo_da(posizione) -> float | None:
             o.dove, o.mosso = dove, adesso
         return adesso - o.mosso
     return min(SOGLIA, adesso - da)
+
+
+def con_la_scheda() -> bool | None:
+    """Lo schermo lo disegna la scheda grafica? Chi la usa si lascia dare le immagini gia' pronte dalla memoria della scheda, e lo dice a tutti. None = non si sa."""
+    o = _collega()
+    return "zwp_linux_dmabuf_v1" in o.globali if o and o.detto else None
 
 
 def tastiera() -> str:

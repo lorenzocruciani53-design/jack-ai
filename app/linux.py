@@ -35,6 +35,11 @@ ALTRA_SCRIVANIA = ("Su questo Linux un programma vede solo se stesso, e con ques
                    "«Xorg» o «X11», li' faccio tutto. Intanto lavoro su file, comandi e nel browser di Jack.")
 
 
+def su_kde() -> bool:
+    """KDE con lo schermo nuovo: le foto dello schermo passano solo da lui (vedi foto.py)."""
+    return wayland() and "KDE" in (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper()
+
+
 def _schermo():
     """Chi sa dove sono le finestre e muove mouse e tastiera, qui."""
     if not wayland():

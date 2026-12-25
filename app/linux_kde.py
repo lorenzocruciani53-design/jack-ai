@@ -588,6 +588,7 @@ _BOTTONI = {1: 0x110, 2: 0x112, 3: 0x111}   # come li chiama Linux: sinistro, ro
 
 def tasto_mouse(quale: int, giu: bool) -> None:
     """1 sinistro, 2 rotella, 3 destro; 4 e 5 la rotella che gira (una tacca, quando si preme)."""
+    _P.pop("scelto_tutto", None)
     if quale in (4, 5):
         if giu:
             _mano("NotifyPointerAxisDiscrete", "ui", 0, -1 if quale == 4 else 1)
@@ -661,11 +662,14 @@ def batti(testo: str, intervallo: float = 0.0) -> None:
     if not simboli:
         incolla(testo)
         return
+    tutto = _P.pop("scelto_tutto", None)
     for si, pezzo in linux_tasti.pezzi(testo.replace("\r\n", "\n"), simboli):
         if si:
             _colpi([c for x in pezzo for c in linux_tasti.lettera(simboli, _simbolo(x), bloc and x.lower() != x.upper())], max(0.002, min(0.01, intervallo)))
         else:
+            _P["scelto_tutto"] = tutto
             incolla(pezzo)
+        tutto = None
 
 
 def premi(tasti: list[str]) -> list[str]:
@@ -677,6 +681,7 @@ def premi(tasti: list[str]) -> list[str]:
     if sconosciuti:
         raise ErroreMac(f"Tasto sconosciuto: {', '.join(sconosciuti)}.")
     _colpi(linux_tasti.insieme(simboli, tasti), 0.008)
+    _P["scelto_tutto"] = (time.monotonic(), (finestre() or [{}])[0].get("numero")) if [t.lower() for t in tasti] == ["ctrl", "a"] else None
     return tasti
 
 
@@ -702,13 +707,23 @@ def scrivi_appunti(testo: str) -> None:
     _appunti("setClipboardContents", "s", (testo,))
 
 
+def _tutto_scelto(finestra) -> bool:
+    """Jack ha appena premuto ctrl+a in questa finestra, e da allora nessuno ha toccato niente."""
+    quando, dove = _P.pop("scelto_tutto", None) or (0.0, None)
+    passato = time.monotonic() - quando
+    return bool(dove) and dove == finestra and (passato < 1 or (fermo_da() or 0) > passato - 0.5)
+
+
 def incolla(testo: str) -> None:
     """Incolla il testo e poi rimette negli appunti quello che c'era (se era testo)."""
     from . import linux_programmi
+    davanti = (finestre() or [{}])[0]
+    terminale, tutto = linux_programmi.terminale(davanti.get("classe") or ""), _tutto_scelto(davanti.get("numero"))
     prima = leggi_appunti()
     scrivi_appunti(testo)
-    davanti = (finestre() or [{}])[0]
-    premi(["ctrl", "shift", "v"] if linux_programmi.terminale(davanti.get("classe") or "") else ["ctrl", "v"])
+    if tutto and not terminale:   # Klipper con gli appunti si prende anche «il testo selezionato», e i programmi GTK lo lasciano andare: quello nuovo finiva davanti al vecchio invece di prenderne il posto
+        premi(["ctrl", "a"])
+    premi(["ctrl", "shift", "v"] if terminale else ["ctrl", "v"])
     time.sleep(0.35)  # il programma li chiede quando e' pronto: non glieli si cambia sotto i piedi
     if prima:
         scrivi_appunti(prima)
@@ -721,16 +736,6 @@ SENZA_SCHEDA = ("Le foto dello schermo qui non si possono fare: KDE sta disegnan
                 "lo stesso.")
 
 
-def _senza_scheda() -> bool:
-    """KDE disegna senza la scheda grafica? Allora le foto non si chiedono a nessuno: il Plasma 6.8 invece di dire di no cade, con tutta la scrivania, e in quelli di prima Spectacle resta
-    li' ad aspettare (25/12/2026)."""
-    try:
-        r = _domanda("org.kde.KWin", "/Compositor", "org.freedesktop.DBus.Properties", "Get", "ss", ("org.kde.kwin.Compositing", "compositingType"))
-    except _No:
-        return False   # un KWin che non lo dice piu'
-    return not str(r[0][1]).startswith("gl")   # «gl2», «gles»
-
-
 def _da_kwin(z: tuple):
     """La foto che KWin da' da solo: a tutti dal Plasma 6.8, prima solo ai suoi programmi (allora _No)."""
     from PIL import Image
@@ -740,7 +745,7 @@ def _da_kwin(z: tuple):
     try:
         try:
             r = _chiama(_C["foto"], "org.kde.KWin", "/org/kde/KWin/ScreenShot2", "org.kde.KWin.ScreenShot2", "CaptureArea", "iiuua{sv}h",
-                        (*(int(v) for v in z), {"include-cursor": ("b", False), "native-resolution": ("b", False)}, scrive), 5.0)[0]
+                        (*(int(v) for v in z), {"include-cursor": ("b", False), "native-resolution": ("b", True)}, scrive), 5.0)[0]
         finally:
             os.close(scrive)
         w, h, riga = (int(r[k][1]) for k in ("width", "height", "stride"))
@@ -759,42 +764,52 @@ def _da_kwin(z: tuple):
     return Image.frombytes("RGB", (w, h), bytes(dati), "raw", forma, riga, 1)
 
 
-def _da_spectacle():
-    """Tutta la scrivania, dal programma delle foto di KDE."""
-    from PIL import Image
+_UNO_SPECTACLE = threading.Lock()
 
+
+def _da_spectacle():
+    """Tutta la scrivania, dal programma delle foto di KDE. Uno alla volta: ne gira uno solo, e il secondo gli lascia la richiesta e se ne va a mani vuote (mentre il telefono
+    guardava lo schermo dal vivo, a Jack la foto mancava: 25/12/2026)."""
     from . import linux_programmi
     if not shutil.which("spectacle"):
         raise ErroreMac(SENZA_FOTO)
-    manico, file = tempfile.mkstemp(prefix="jack-", suffix=".png", dir=os.environ.get("XDG_RUNTIME_DIR") or None)
-    os.close(manico)
-    try:
-        subprocess.run(["spectacle", "-b", "-n", "-f", "-o", file], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
-                       env=linux_programmi.ambiente())
-        if not os.path.getsize(file):
-            raise ErroreMac("La foto dello schermo e' venuta vuota: Spectacle, il programma di KDE che le fa, non ci riesce.")
-        img = Image.open(file)
-        img.load()
-        return img.convert("RGB")
-    except subprocess.SubprocessError as exc:
-        raise ErroreMac("Spectacle, il programma di KDE che fa le foto dello schermo, non risponde.") from exc
-    finally:
-        with contextlib.suppress(OSError):
-            os.unlink(file)
+    with _UNO_SPECTACLE:
+        manico, file = tempfile.mkstemp(prefix="jack-", suffix=".png", dir=os.environ.get("XDG_RUNTIME_DIR") or None)
+        os.close(manico)
+        try:
+            subprocess.run(["spectacle", "-b", "-n", "-f", "-o", file], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
+                           env=linux_programmi.ambiente())
+            return _finita(file)
+        except subprocess.SubprocessError as exc:
+            raise ErroreMac("Spectacle, il programma di KDE che fa le foto dello schermo, non risponde.") from exc
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(file)
+
+
+def _finita(file: str):
+    """La foto, appena e' scritta tutta: se Spectacle ce l'ha gia' aperto l'utente la fa quello, e arriva un momento dopo."""
+    from PIL import Image
+    fine = time.monotonic() + 3
+    while True:
+        try:
+            with Image.open(file) as img:
+                return img.convert("RGB")
+        except Exception as exc:  # noqa: BLE001 - ancora vuota, o a meta'
+            if time.monotonic() > fine:
+                raise ErroreMac("La foto dello schermo e' venuta vuota: Spectacle, il programma di KDE che le fa, non ci riesce.") from exc
+        time.sleep(0.05)
 
 
 def foto(z: tuple):
-    """Quel pezzo di schermo, come immagine a colori."""
+    """Quel pezzo di schermo, come immagine a colori: con lo schermo ingrandito ha piu' punti della scrivania, e le scritte si leggono."""
+    from . import onde_wayland
+    if onde_wayland.con_la_scheda() is False:   # il Plasma 6.8 a chi gli chiede una foto non dice di no: cade, con tutta la scrivania. In quelli di prima Spectacle resta li' ad aspettare
+        raise ErroreMac(SENZA_SCHEDA)
     with _CHIAVE:
-        try:
-            if _senza_scheda():
-                raise ErroreMac(SENZA_SCHEDA)
-        except (OSError, TimeoutError) as exc:
-            raise ErroreMac("La scrivania di questo computer non risponde.") from exc
         if _C.get("solo_spectacle") is not True:
             try:
-                img = _da_kwin(z)
-                return img if img.size == (z[2], z[3]) else img.resize((int(z[2]), int(z[3])))
+                return _da_kwin(z)
             except _No:
                 _C["solo_spectacle"] = True
             except (OSError, TimeoutError, KeyError, ValueError):
@@ -803,6 +818,5 @@ def foto(z: tuple):
     tutta, quali = _da_spectacle(), schermi()
     x0, y0 = min(s[0] for s in quali), min(s[1] for s in quali)
     larga = max(s[0] + s[2] for s in quali) - x0
-    k = tutta.width / larga if larga else 1.0   # con lo schermo ingrandito la foto ha piu' punti della scrivania
-    pezzo = tutta.crop((round((z[0] - x0) * k), round((z[1] - y0) * k), round((z[0] - x0 + z[2]) * k), round((z[1] - y0 + z[3]) * k)))
-    return pezzo if pezzo.size == (z[2], z[3]) else pezzo.resize((int(z[2]), int(z[3])))
+    k = tutta.width / larga if larga else 1.0
+    return tutta.crop((round((z[0] - x0) * k), round((z[1] - y0) * k), round((z[0] - x0 + z[2]) * k), round((z[1] - y0 + z[3]) * k)))

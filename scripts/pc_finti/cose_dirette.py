@@ -1002,7 +1002,7 @@ def elenco_disegnato(P):
     r = J("elementi")
     t = _testo(r)
     if "SCRITTE SULLO SCHERMO" in t or "non si legge" in t.lower() or not r["ok"] and SU_WAYLAND:
-        print("    (qui le finestre che non dicono niente non si leggono guardandole:", breve(r)[:200], ")")
+        print("    (qui le finestre che non dicono niente non si leggono guardandole:", _testo(r)[:200], ")")
     else:
         ver("riga: Anna Verdolini | 333 5550101 | Viterbo" in t and "colonne: Nome | Telefono | Paese" in t and "campo di testo" not in t, "una tabella disegnata: righe intere, coi titoli delle colonne", (t[:900], _spazi()))
         r = J("clicca_elemento", nome="Anna Verdolini")

@@ -55,7 +55,7 @@ jeepney.new_method_return = lambda m, firma=None, dati=(): Messaggio(2, dati)
 sys.modules["jeepney"] = jeepney
 KWIN, fili = ":1.5", {}
 stato = {"finestre": [], "schermi": [[0, 0, 1920, 1080], [1920, 0, 1280, 1024]], "mouse": [500, 400], "attesa": None, "caricati": [], "file": None, "appunti": "quelli dell'utente",
-         "layout": 0, "foto": "si", "disegna": "gl2", "klipper": True, "kwin": True, "portale": "si", "sessione": None, "gettoni": [], "domande": 0, "registrato": None, "sordo": 0}
+         "layout": 0, "foto": "si", "scheda": True, "grande": 1.0, "klipper": True, "kwin": True, "portale": "si", "sessione": None, "gettoni": [], "domande": 0, "registrato": None, "sordo": 0}
 fatto, colpi, giu = [], [], set()
 
 
@@ -182,15 +182,14 @@ class Filo:
             return si(stato["appunti"])
         if che == "getLayout":
             return si(stato["layout"])
-        if che == "Get":
-            assert corpo == ("org.kde.kwin.Compositing", "compositingType"), corpo
-            return si(("s", stato["disegna"])) if stato["disegna"] else no("org.freedesktop.DBus.Error.UnknownObject")
         if che == "CaptureArea":
-            assert stato["disegna"] != "qpainter", "senza la scheda grafica KWin 6.8 qui cade"
+            assert stato["scheda"], "senza la scheda grafica KWin 6.8 qui cade"
             stato["foto_chieste"] = stato.get("foto_chieste", 0) + 1
             if stato["foto"] != "si":
                 return no("org.kde.KWin.ScreenShot2.Error.NoAuthorized")
-            x, y, w, h, _cose, manico = corpo
+            x, y, w, h, cose, manico = corpo
+            if cose["native-resolution"] == ("b", True):
+                w, h = round(w * stato["grande"]), round(h * stato["grande"])
             suo, dati = os.dup(manico), bytes((0x33, 0x66, 0xCC, 255)) * (w * h)
 
             def scrive():   # come KWin: prima risponde, poi manda la foto un pezzo alla volta
@@ -359,6 +358,31 @@ ver("non risponde" in errore(K.premi, ["ctrl", "a"]), "se il portale si blocca a
 stato["finestre"][1]["classe"] = "org.kde.konsole"; giu.clear(); colpi.clear()
 K.incolla("ciao")
 ver([c[1:] for c in colpi if c[0] == "KeyboardKeycode"][:3] == [(29, 1), (42, 1), (47, 1)] and not giu, "nei terminali si incolla con ctrl+maiuscolo+v", colpi)
+TASTI_A, TASTI_V = [(29, 1), (30, 1), (30, 0), (29, 0)], [(29, 1), (47, 1), (47, 0), (29, 0)]
+tasti = lambda: [c[1:] for c in colpi if c[0] == "KeyboardKeycode"]  # noqa: E731
+K.premi(["ctrl", "a"]); colpi.clear(); K.incolla("ciao")
+ver(tasti()[:3] == [(29, 1), (42, 1), (47, 1)], "e li' il ctrl+a non si ripete", colpi)
+stato["finestre"][1]["classe"] = "org.gnome.gedit"
+K.premi(["ctrl", "a"]); colpi.clear(); K.incolla("ciao")
+ver(tasti() == TASTI_A + TASTI_V and colpi[0] == ("appunti", "ciao"), "Klipper si prende anche il testo selezionato: prima di incollare si riseleziona, se no il testo nuovo si aggiunge al vecchio", colpi)
+colpi.clear(); K.incolla("ciao")
+ver(tasti() == TASTI_V, "ma una volta sola", colpi)
+K.premi(["ctrl", "a"]); K.tasto_mouse(1, True); K.tasto_mouse(1, False); colpi.clear(); K.incolla("ciao")
+ver(tasti() == TASTI_V, "dopo un clic non c'e' piu' niente di selezionato: non si riseleziona, se no si perde il testo", colpi)
+K.premi(["ctrl", "a"]); K.premi(["v"]); colpi.clear(); K.incolla("ciao")
+ver(tasti() == TASTI_V, "nemmeno dopo un altro tasto", colpi)
+K.premi(["ctrl", "a"]); K._P["scelto_tutto"] = (K._P["scelto_tutto"][0], -5); colpi.clear(); K.incolla("ciao")
+ver(tasti() == TASTI_V, "nemmeno in un'altra finestra", colpi)
+fermo_vero = K.fermo_da
+for passato, fermo, si in ((6.0, 5.9, True), (6.0, 0.05, False), (6.0, None, False), (0.4, 0.05, True)):
+    K.premi(["ctrl", "a"]); K._P["scelto_tutto"] = (K._P["scelto_tutto"][0] - passato, K._P["scelto_tutto"][1]); colpi.clear()
+    K.fermo_da = lambda: fermo; K.incolla("ciao")
+    ver(tasti() == (TASTI_A if si else []) + TASTI_V, f"ctrl+a di {passato} secondi fa, nessuno tocca niente da {fermo}: si riseleziona? {si}", colpi)
+K.fermo_da = fermo_vero
+K.premi(["ctrl", "a"]); colpi.clear(); K.batti("😀 a")
+ver(tasti()[:8] == TASTI_A + TASTI_V, "anche quando si incolla solo il primo pezzo", colpi)
+K.premi(["ctrl", "a"]); colpi.clear(); K.batti("a 😀")
+ver(TASTI_A[1] not in [t for t in tasti()[2:]] or tasti().count((29, 1)) == 1, "se il primo pezzo si batte, quello dopo non riseleziona niente", colpi)
 stato["klipper"] = False
 ver(K.leggi_appunti() is None and "Klipper" in errore(K.scrivi_appunti, "x"), "senza gli appunti di KDE lo dice")
 stato["klipper"] = True
@@ -367,14 +391,33 @@ stato["klipper"] = True
 K.select = types.SimpleNamespace(select=lambda r, w, x, quanto: (r, [], []))   # su Windows non guarda dentro a un tubo
 img = K.foto((10, 20, 64, 48))
 ver(img.size == (64, 48) and img.mode == "RGB" and img.getpixel((5, 5)) == (0x33, 0x66, 0xCC), "la foto la da' KWin (Plasma 6.8)", (img.size, img.getpixel((5, 5))))
-stato["disegna"], lanciati = "qpainter", []
+stato["grande"] = 1.5
+ver(K.foto((10, 20, 64, 48)).size == (96, 72), "con lo schermo ingrandito la foto ha tutti i punti: le scritte si leggono", K.foto((10, 20, 64, 48)).size)
+stato["scheda"], lanciati = None, []
+O.con_la_scheda, vera = lambda: stato["scheda"], O.con_la_scheda
+ver(K.foto((10, 20, 64, 48)).size == (96, 72) if stato.update(scheda=True) is None else 0, "e se la scheda grafica c'e' la foto si fa")
+stato["scheda"] = False
 K.subprocess = types.SimpleNamespace(run=lambda c, **k: lanciati.append(c), DEVNULL=-3, SubprocessError=RuntimeError)
 quante = stato["foto_chieste"]
 ver(errore(K.foto, (0, 0, 20, 20)) == K.SENZA_SCHEDA and stato["foto_chieste"] == quante and not lanciati, "se KDE disegna senza scheda grafica non chiede foto a nessuno: KWin cadrebbe", lanciati)
-stato["disegna"] = ""
-ver(K.foto((0, 0, 20, 20)).size == (20, 20), "un KWin che non dice come disegna si prova lo stesso")
-stato["disegna"] = "gles"
-ver(K.foto((0, 0, 20, 20)).size == (20, 20), "coi disegni dei telefoni («gles») si'")
+# «foto.py» quando una strada non va prova da solo la successiva: qui no, Spectacle farebbe cadere KDE lo stesso
+from app import foto, strato  # noqa: E402
+tolti = {k: os.environ.pop(k, None) for k in ("XDG_CURRENT_DESKTOP", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE")}
+foto.os, foto.sys, su_linux = types.SimpleNamespace(name="posix"), types.SimpleNamespace(platform="linux"), strato.SU_LINUX
+strato.SU_LINUX = True
+try:
+    os.environ.update(XDG_CURRENT_DESKTOP="KDE", WAYLAND_DISPLAY="wayland-0")
+    ver([m[0] for m in foto._modi()] == ["scrivania"], "su KDE le foto passano solo dalla scrivania", [m[0] for m in foto._modi()])
+    ver(errore(foto.prendi, 0, 0, 20, 20) == K.SENZA_SCHEDA and not lanciati, "e il perche' arriva fino a chi l'ha chiesta", errore(foto.prendi, 0, 0, 20, 20))
+    os.environ["XDG_CURRENT_DESKTOP"] = "ubuntu:GNOME"
+    ver([m[0] for m in foto._modi()][:2] == ["scrivania", "gnome-screenshot"], "su GNOME restano le altre strade")
+    os.environ.pop("WAYLAND_DISPLAY"); os.environ["XDG_CURRENT_DESKTOP"] = "KDE"
+    ver([m[0] for m in foto._modi()][0] == "mss" and len(foto._modi()) > 2, "e su KDE con lo schermo di prima (X11) non cambia niente")
+finally:
+    foto.os, foto.sys, strato.SU_LINUX = os, sys, su_linux
+    for k, v in tolti.items():
+        os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+stato["scheda"], O.con_la_scheda = True, vera
 stato["foto"] = "no"; lanciati = []
 grande = Image.new("RGB", (6400, 2160), "#102030"); grande.paste("#aa2211", (3840, 0, 3850, 10))   # due schermi ingranditi al doppio
 
@@ -388,9 +431,46 @@ def spectacle(comando, **k):
 K.subprocess = types.SimpleNamespace(run=spectacle, DEVNULL=-3, SubprocessError=RuntimeError)
 K.shutil = types.SimpleNamespace(which=lambda n: "/usr/bin/" + n)
 img = K.foto((1920, 0, 64, 48))
-ver(img.size == (64, 48) and img.getpixel((1, 1)) == (0xAA, 0x22, 0x11) and img.getpixel((30, 30)) == (0x10, 0x20, 0x30), "prima del Plasma 6.8 la fa Spectacle: si taglia il pezzo giusto anche con lo schermo ingrandito",
+ver(img.size == (128, 96) and img.getpixel((1, 1)) == (0xAA, 0x22, 0x11) and img.getpixel((30, 30)) == (0x10, 0x20, 0x30), "prima del Plasma 6.8 la fa Spectacle: si taglia il pezzo giusto anche con lo schermo ingrandito",
     (img.size, img.getpixel((1, 1))))
 ver(lanciati[0][:5] == ["spectacle", "-b", "-n", "-f", "-o"] and not os.path.exists(lanciati[0][-1]), "senza finestre, senza avvisi, e il file non resta in giro", lanciati)
+in_corso, insieme, guai = [], [], []
+
+
+def uno_solo(comando, **k):   # come quello vero: se ce n'e' gia' uno al lavoro gli lascia la richiesta e se ne va a mani vuote
+    insieme.append(len(in_corso))
+    if in_corso:
+        return
+    in_corso.append(1); time.sleep(0.15); grande.save(comando[-1]); in_corso.clear()
+
+
+def chiede():
+    try:
+        K.foto((0, 0, 20, 20))
+    except Exception as exc:  # noqa: BLE001
+        guai.append(repr(exc))
+
+
+K.subprocess.run = uno_solo
+tutti = [threading.Thread(target=chiede) for _ in range(3)]
+[t.start() for t in tutti]; [t.join() for t in tutti]
+ver(insieme == [0, 0, 0] and not guai, "il telefono che guarda dal vivo e Jack che lavora: gli Spectacle vanno uno alla volta", (insieme, guai))
+
+
+def in_ritardo(comando, **k):   # l'utente ha Spectacle aperto: la foto la fa quello, un momento dopo, e il file prima e' vuoto e poi a meta'
+    grande.save(DATI / "intera.png")
+    dati = (DATI / "intera.png").read_bytes()
+
+    def scrive():
+        time.sleep(0.2); pathlib.Path(comando[-1]).write_bytes(dati[:len(dati) // 2])
+        time.sleep(0.2); pathlib.Path(comando[-1]).write_bytes(dati)
+    threading.Thread(target=scrive).start()
+
+
+K.subprocess.run, K.time = in_ritardo, time   # qui l'orologio vero
+img = K.foto((1920, 0, 64, 48))
+ver(img.size == (128, 96) and img.getpixel((1, 1)) == (0xAA, 0x22, 0x11), "e se la fa quello dell'utente si aspetta che sia scritta tutta", img.size)
+K.subprocess.run, K.time = spectacle, Tempo
 stato["spectacle"] = False
 ver("vuota" in errore(K.foto, (0, 0, 20, 20)), "se viene vuota lo dice")
 K.shutil = types.SimpleNamespace(which=lambda n: None)
@@ -425,6 +505,11 @@ for versione in (2, 1):
     ver(struct.unpack_from("<I", cavo.mandati[2][2])[0] == 7 and cavo.mandati[2][2][8:15] == b"wl_seat", "si collega al posto giusto", cavo.mandati[2])
     quiete = next(n for n, c in o.chi.items() if c == "quiete")
     O._O["onde"] = o
+    ver(O.con_la_scheda() is False, "senza le immagini dalla memoria della scheda KDE disegna da solo")
+    o.mangia(dice(2, 0, 12, "zwp_linux_dmabuf_v1", 5))
+    ver(O.con_la_scheda() is True, "con la scheda grafica lo dice")
+    o.mangia(dice(2, 1, 12))
+    ver(O.con_la_scheda() is False, "e se la scheda se ne va, anche")
     o.mangia(dice(quiete, 0)); Tempo.adesso += 5
     ver(abs(O.fermo_da(None) - 5.1) < 0.001, "fermo da cinque secondi", O.fermo_da(None))
     o.mangia(dice(quiete, 1)); Tempo.adesso += 0.03
@@ -452,6 +537,7 @@ except OSError as exc:
     caduto = "no" in str(exc)
 ver(caduto, "se lo schermo dice di no si smette, e ci si ricollega piu' tardi")
 o.viva = False; O._O["prova"] = Tempo.adesso + 5
+ver(O.con_la_scheda() is None, "se il filo e' caduto non si sa nemmeno della scheda grafica: la foto si prova")
 ver(O.fermo_da(None) is None and tastiera_vera() == "", "se il filo e' caduto non si sa: Jack non crede che l'utente stia toccando il computer")
 
 # ------------------------------------------------------------------ la tastiera scritta, dove c'e' la libreria di Linux
