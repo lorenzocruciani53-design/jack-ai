@@ -158,8 +158,24 @@ stampa.stampanti = lambda: [UFFICIO, ETICHETTE, PDF]
 # --- quello che non si fa
 r = fai(file=["rotta.jpg"], cartella="Desktop")[0]
 ver(not r["ok"] and "non si apre" in r["errore"] and "annullata" in str(USCITI[-1].fogli if USCITI else "annullata"), "una foto rovinata: niente a meta'", r)
+from app import pagine_pdf  # noqa: E402
+vero, pagine_pdf._fai_il_pdf = pagine_pdf._fai_il_pdf, lambda p, q: (_ for _ in ()).throw(pagine_pdf.Errore("«lettera.docx»: qui non c'e' un programma che lo mette in PDF da solo"))
 r = fai(file=["lettera.docx"], cartella="Desktop", stampante="pdf")[0]
-ver(not r["ok"] and "salvalo come PDF" in r["errore"], "un Word in PDF lo fa Word", r)
+ver(not r["ok"] and "non c'e' un programma" in r["errore"], "un Word in PDF lo fa il suo programma: se manca, lo dice", r)
+
+
+def lo_fa(p, q):
+    from pypdf import PdfWriter
+    w = PdfWriter()
+    w.add_blank_page(width=200, height=300)
+    w.write(q)
+
+
+pagine_pdf._fai_il_pdf = lo_fa
+r = fai(file=["lettera.docx"], cartella="Desktop", stampante="pdf")[0]
+ver(r["ok"] and r["pdf"] and r["file"] == ["lettera.pdf"], "e se c'e' lo fa, senza stampanti", r)
+file_pc.esegui({"azione": "annulla"})
+pagine_pdf._fai_il_pdf = vero
 stampa._del_suo_programma = lambda p, s: True
 r = fai(file=["lettera.docx"], cartella="Desktop")[0]
 ver(not r["ok"] and "quant" in r["errore"].lower(), "quante pagine ha un Word qui non si sa: prima lo si chiede", r)

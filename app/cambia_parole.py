@@ -318,13 +318,19 @@ def _pezzi(z: zipfile.ZipFile, famiglia: str) -> dict:
     return pezzi
 
 
+def si_puo_toccare(z: zipfile.ZipFile) -> None:
+    """Firmato o chiuso da una password: si dice, e non si tocca."""
+    voci = z.infolist()
+    if any(v.filename.startswith("_xmlsignatures/") or v.filename == "META-INF/documentsignatures.xml" for v in voci):
+        raise Errore("ha una firma digitale: cambiandolo la firma non varrebbe piu'. Serve l'originale, senza firma")
+    if any(v.flag_bits & 1 for v in voci) or b"manifest:encryption-data" in (z.read("META-INF/manifest.xml") if "META-INF/manifest.xml" in z.namelist() else b""):
+        raise Errore("e' protetto da una password: aprilo col suo programma")
+
+
 def _nel_documento(z: zipfile.ZipFile, famiglia: str, cerca: str, nuovo: str, tanti: bool):
     with z:
+        si_puo_toccare(z)
         voci = z.infolist()
-        if any(v.filename.startswith("_xmlsignatures/") or v.filename == "META-INF/documentsignatures.xml" for v in voci):
-            raise Errore("ha una firma digitale: cambiandolo la firma non varrebbe piu'. Serve l'originale, senza firma")
-        if any(v.flag_bits & 1 for v in voci) or b"manifest:encryption-data" in (z.read("META-INF/manifest.xml") if "META-INF/manifest.xml" in z.namelist() else b""):
-            raise Errore("e' protetto da una password: aprilo col suo programma")
         pezzi = _pezzi(z, famiglia)
         testi = ["".join(n.testo for n in nodi) for _x, _c, gg in pezzi.values() for nodi, _r in gg]
         celle = _celle(pezzi, cerca, nuovo) if famiglia == "fogli" else None

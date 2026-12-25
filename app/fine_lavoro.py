@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, pronti_file, quale_riga, quando_detto, requisiti, somme
+from . import azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, pronti_documenti, pronti_file, quale_riga, quando_detto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -138,7 +138,7 @@ _POSTI = {"Desktop": "desktop|scrivania|escritorio|schreibtisch", "Download": "d
           "Immagini": "immagini|pictures|im[aá]genes", "Musica": "musica|music", "Video": "videos?"}
 _NOMINA = {k: re.compile(rf"(?i)(?<![\w/\\])(?:sul|sulla|nel|nella|nei|nelle|in|on|to|into|su|en|auf|im)\s+(?:(?:cartella|folder|carpeta|ordner|the|la|il|i|le|tua|tuoi|tue|tuo|your|my|dem|den|el)\s+){{0,3}}[«\"'*`“]{{0,3}}{'(?=(?-i:[A-Z]))' if k in ('Musica', 'Video') else ''}(?:{v})\b")
            for k, v in _POSTI.items()}   # «una spiegazione in video» non e' la cartella Video
-_CI_METTONO = ("sposta", "copia", "estrai", "comprimi", "scrivi", "converti", "unisci")
+_CI_METTONO = ("sposta", "copia", "estrai", "comprimi", "scrivi", "converti", "unisci", "dividi")
 _VERBO = re.compile(   # «era»: li' c'erano prima, o li' ha letto. Gli altri: li' li ha messi
     r"(?i)\b(?:(?P<era>lett[oaie]|leggend\w*|pres[oaie]|cercat\w|trovat[oaie]|guardat\w|controllat\w|vist[oaie]|apert[oaie]|er(?:a|ano)|stava(?:no)?|avev\w+|rimast\w|rest[ao]\w{0,3}|riman\w+|original\w+|tolt[oaie]|"
     r"read|found|looked|opened|was|were|left|remains?)|mess[oaie]|mett\w+|salvat\w|creat\w|spostat\w|copiat\w|estratt\w|scompattat\w|decompress\w*|fatt[oaie]|pront[oaie]|trov[ai]\w{0,3}|sono|sta(?:nno)?|"
@@ -442,7 +442,7 @@ def _mai_aperto(stato: dict, risposta: str) -> str:
 
 def _non_cambiato(stato: dict, risposta: str) -> str:
     """«La lettera adesso dice 510 euro», e dentro al file non ha cambiato niente nessuno."""
-    return "" if _NON_C_E.search(risposta) or _a_mano(stato) else pronti_file.manca(stato, estranei.chiesto(stato))
+    return "" if _NON_C_E.search(risposta) or _a_mano(stato) else pronti_file.manca(stato, estranei.chiesto(stato)) or pronti_documenti.manca(stato, estranei.chiesto(stato))
 
 
 # Che cosa si dice di aver cambiato, anche senza «ho»: «Eliminata la voce da…», «Disattivato», «Fatto.».

@@ -1693,9 +1693,11 @@ def _a_cui_aggiungere(a: dict, t: str) -> Path | None:
 def _aggiungi(p: Path, testo: str, a: dict) -> dict:
     """In fondo a un file di testo, senza toccare il resto: le lettere accentate, gli a capo e tutto quello che c'era restano byte per byte. Se Jack ha riscritto tutto il file con
     la riga nuova alla fine, si prende solo quello che mancava."""
-    from . import pc_strumenti
+    from . import nel_documento, pc_strumenti
+    if p.suffix.lower() in nel_documento.TIPI:
+        return _aggiungi_al_documento(p, testo, a)
     if p.suffix.lower() not in _A_RIGHE:
-        raise Errore(f"In fondo a un file {p.suffix or 'cosi'} non si aggiungono righe: se e' un documento aprilo col suo programma.")
+        raise Errore(f"In fondo a un file {p.suffix or 'cosi'} non si aggiungono righe: " + ("e' un foglio di calcolo, le righe nuove si mettono con pc_foglio." if p.suffix.lower() in (".xlsx", ".xlsm") else "se e' un documento aprilo col suo programma."))
     if p.stat().st_size > 50 * 1024 ** 2:
         raise Errore(f"{bella(p)} e' troppo grande ({_peso(p.stat().st_size)}): aprilo col suo programma.")
     prima = p.read_bytes()
@@ -1719,6 +1721,8 @@ def _aggiungi(p: Path, testo: str, a: dict) -> dict:
     ultimo = (_FATTI.get(insieme.chat_adesso() or "") or [{}])[-1]
     if ultimo.get("aggiunto") == [str(p), nuovo] and time.time() - (ultimo.get("quando") or 0) < 900 and lisce(vecchio)[-len(lisce(nuovo)):] == lisce(nuovo):
         return {"testo": f"E' gia' in fondo a {bella(p)}: l'hai aggiunto un momento fa, e non lo ripeto.", "quanti": 0, "in": bella(p.parent), "file": [], "no": 0}
+    if str(a.get("cerca") or "").strip() or str(a.get("in_cima")).lower() in _SI:
+        return _in_mezzo(p, prima, vecchio, come, nuovo, a)
     if a.get("prova"):
         return _anteprima("Aggiungere", [p], altro=f"in fondo a «{p.name}» in {bella(p.parent)}: «{nuovo[:400]}»")
     finisce = vecchio.endswith(("\n", "\r"))
@@ -1744,6 +1748,81 @@ def _aggiungi(p: Path, testo: str, a: dict) -> dict:
     fine = [r for r in (vecchio + coda).splitlines() if r.strip()][-3:]
     quante = len(lisce(nuovo))
     return {"testo": f"Aggiunt{'a 1 riga' if quante == 1 else f'e {quante} righe'} in fondo a {bella(p)}, controllato: il resto e' rimasto com'era. Adesso finisce cosi':\n" + "\n".join(r[:200] for r in fine),
+            "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
+
+
+def _posto_detto(a: dict) -> str:
+    return "in cima a" if str(a.get("in_cima")).lower() in _SI else f"dopo «{str(a['cerca']).strip()[:60]}» in" if str(a.get("cerca") or "").strip() else "in fondo a"
+
+
+def _rimetti_al_suo_posto(p: Path, prima: bytes, dopo: bytes, detto: str, nuovo: str) -> None:
+    """Il documento con dentro la riga nuova prende il posto di quello di prima, che resta da parte per «annulla»."""
+    tenuto = _metti_da_parte(prima)
+    try:
+        mani_file.riscrivi(p, dopo, era=prima)
+        if p.read_bytes() != dopo:
+            raise OSError(errno.EIO, "rileggendolo non torna")
+    except OSError as exc:
+        raise Errore(_spiega(exc, p) + " Quel file e' rimasto com'era.") from exc
+    _segna({"che": "parole", "coppie": [], "nuove": [], "detto": detto, "cambiati": [[str(p), tenuto, hashlib.sha256(dopo).hexdigest()]], "aggiunto": [str(p), nuovo]})
+
+
+def _in_mezzo(p: Path, prima: bytes, vecchio: str, come: str, nuovo: str, a: dict) -> dict:
+    """Una riga dopo quella detta, o in cima, in un file di testo."""
+    from . import cambia_parole, nel_documento
+    try:
+        dove, che, vicino = nel_documento.in_un_testo(vecchio, nuovo, str(a.get("cerca") or ""), str(a.get("in_cima")).lower() in _SI)
+    except cambia_parole.Errore as exc:
+        raise Errore(_perche(exc, p, str(a.get("cerca") or ""))) from exc
+    if a.get("prova"):
+        return _anteprima("Aggiungere", [p], altro=f"{_posto_detto(a)} «{p.name}» in {bella(p.parent)}: «{nuovo[:400]}»")
+    testo, segno = vecchio[:dove] + che + vecchio[dove:], prima[:3] if prima.startswith(codecs.BOM_UTF8) else prima[:2] if prima[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else b""
+    try:
+        dopo = segno + testo.lstrip("\ufeff").encode(come)
+    except UnicodeEncodeError:
+        dopo = testo.encode("utf-8")
+    _rimetti_al_suo_posto(p, prima, dopo, f"aggiunto {_posto_detto(a)} {bella(p)}", nuovo)
+    righe = che.strip("\r\n").splitlines()
+    return {"testo": f"Aggiunt{'a 1 riga' if len(righe) == 1 else f'e {len(righe)} righe'} {_posto_detto(a)} {bella(p)}, controllato: il resto e' rimasto com'era. Adesso li' dice:\n" + "\n".join(r[:200] for r in (
+        [*righe[:6], vicino] if str(a.get("in_cima")).lower() in _SI else [vicino, *righe[:6]])), "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
+
+
+def _perche(exc: Exception, p: Path, cerca: str) -> str:
+    """Il motivo detto da cambia_parole o da nel_documento, con quello che serve per rifare la chiamata."""
+    perche, _capo, vicine = str(exc).partition("\n")
+    if perche == "NON C'E'":
+        return f"In {bella(p)} non c'e' scritto «{cerca[:80]}»" + (f". Le righe che gli somigliano:\n{vicine}\nSe e' una di queste, ripeti con «cerca» scritto uguale a com'e' li'." if vicine else ".")
+    return f"«{p.name}»: {perche}."
+
+
+def _aggiungi_al_documento(p: Path, testo: str, a: dict) -> dict:
+    """Righe nuove dentro a un Word o a un testo di LibreOffice, con l'aspetto di quelle accanto (nel_documento.py)."""
+    from . import cambia_parole, nel_documento
+    prima = p.read_bytes()
+    try:
+        gia, tutte = nel_documento.righe(prima, p.name), [" ".join(r.split()) for r in testo.splitlines() if r.strip()]
+        if len(gia) > 1 and tutte[:len(gia)] == gia:   # l'ha riscritto dall'inizio: conta solo quello che manca
+            resta, k = testo.replace("\r\n", "\n").split("\n"), 0
+            while k < len(gia):
+                k += bool(resta.pop(0).strip())
+            testo = "\n".join(resta)
+            if not testo.strip():
+                return {"testo": f"In {bella(p)} c'e' gia' tutto questo, e non ho cambiato niente. Se manca una riga, ripeti con «testo» = solo quella.", "quanti": 0, "in": bella(p.parent), "file": [], "no": 0}
+        ultimo = (_FATTI.get(insieme.chat_adesso() or "") or [{}])[-1]
+        if ultimo.get("aggiunto") == [str(p), testo] and time.time() - (ultimo.get("quando") or 0) < 900 and all(" ".join(t.split()) in gia for t in testo.splitlines() if t.strip()):
+            return {"testo": f"E' gia' in {bella(p)}: l'hai aggiunto un momento fa, e non lo ripeto.", "quanti": 0, "in": bella(p.parent), "file": [], "no": 0}
+        dopo, detto = nel_documento.aggiungi(prima, p.name, testo, str(a.get("cerca") or ""), str(a.get("in_cima")).lower() in _SI)
+    except cambia_parole.Errore as exc:
+        raise Errore(_perche(exc, p, str(a.get("cerca") or ""))) from exc
+    if a.get("prova"):
+        return _anteprima("Aggiungere", [p], altro=f"{_posto_detto(a)} «{p.name}» in {bella(p.parent)}: «{' / '.join(detto['aggiunte'])[:400]}»")
+    _rimetti_al_suo_posto(p, prima, dopo, f"aggiunto {_posto_detto(a)} {bella(p)}", testo)
+    che = "riga della tabella" if detto["tabella"] else "riga"
+    n = len(detto["aggiunte"])
+    return {"testo": f"Aggiunt{'a 1 ' + che if n == 1 else f'e {n} righe' + (' della tabella' if detto['tabella'] else '')} {_posto_detto(a)} {bella(p)}, controllato: ha l'aspetto di quelle accanto, e il resto e' rimasto com'era. Adesso li' dice:\n"
+            + "\n".join(r[:200] for r in ([*detto["aggiunte"][:6], detto["vicino"]] if str(a.get("in_cima")).lower() in _SI else [detto["vicino"], *detto["aggiunte"][:6]]))
+            + (f"\nIl totale in fondo e' passato da {detto['totale'][1]} a {detto['totale'][2]}." if detto["totale"] else "")
+            + (f"\nATTENZIONE: sotto c'e' una riga coi totali scritta a mano («{detto['riga_totale'][:120]}») che non si rifa' da sola: se va cambiata usa «cambia_testo», se no dillo all'utente." if detto["a_mano"] else ""),
             "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
 
 
@@ -1782,7 +1861,8 @@ def scrivi(a: dict) -> dict:
     t, testo, fatto = str(detto[0]).strip().strip("\"'«»"), str(a.get("testo") or ""), _documento_fatto(a)
     if not testo.strip() and not fatto:
         raise Errore("Manca il testo da scrivere.")
-    if not fatto and str(a.get("in_fondo")).lower() in _SI and (li := _a_cui_aggiungere(a, t)):
+    dentro = any(str(a.get(k)).lower() in _SI for k in ("in_fondo", "in_cima")) or bool(str(a.get("cerca") or "").strip())
+    if not fatto and dentro and (li := _a_cui_aggiungere(a, t)):
         return _aggiungi(li, testo, a)
     p = _percorso(t)
     if p is None:
@@ -1793,7 +1873,7 @@ def scrivi(a: dict) -> dict:
     if fatto and not (p.suffix.lower() in _COME_COMINCIA and fatto.startswith(_COME_COMINCIA[p.suffix.lower()])):
         raise Errore(f"Quello che e' arrivato non e' un file {p.suffix}: non ho scritto niente.")
     if not fatto and p.suffix.lower() not in _TESTI:
-        raise Errore(f"Un file {p.suffix} non e' un file di testo: per Word, Excel o PDF usa lo strumento dei documenti (crea_file), o il programma.")
+        raise Errore(f"Un file {p.suffix} non e' un file di testo: per un Word, Excel o PDF nuovo usa lo strumento dei documenti (crea_file); per aggiungere righe a un Word che c'e' gia' metti «in_fondo».")
     _si_puo(p)
     if not p.parent.is_dir() and not p.parent.parent.is_dir():
         raise Errore(f"{bella(p.parent)} non c'e'.")
@@ -2092,7 +2172,12 @@ def unisci(a: dict) -> dict:
     return da_unire.unisci(a)
 
 
-AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "unisci": unisci, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
+def dividi(a: dict) -> dict:
+    from . import pagine_pdf
+    return pagine_pdf.dividi(a)
+
+
+AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "unisci": unisci, "dividi": dividi, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
           "scrivi": scrivi, "cambia_testo": cambia_testo, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
 
 

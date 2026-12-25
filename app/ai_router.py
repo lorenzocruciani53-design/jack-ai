@@ -4932,7 +4932,7 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
-_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "togli", "sostituisci", "in_fondo", "formato", "lato", "stampante", "copie", "per_foglio", "bianco_nero")
+_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "togli", "sostituisci", "in_fondo", "in_cima", "formato", "lato", "peso", "pagine", "gira", "stampante", "copie", "per_foglio", "bianco_nero")
 _FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]]
 FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
@@ -4940,6 +4940,13 @@ _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put
 
 def _azione_dei_file(detta: str, a: dict) -> str:
     """«comprimere», «spostare», «cartella»: si capisce quale voleva."""
+    if re.match(r"(?:separa|split|estrai_pag|togli_pag|elimina_pag|gira|ruota|rotate|raddrizza)", detta):
+        return "dividi"
+    if detta in ("aggiungi", "append", "aggiungi_testo", "aggiungi_riga"):
+        a.setdefault("in_fondo", True)
+        return "scrivi"
+    if detta in ("alleggerisci", "rimpicciolisci", "trasforma"):
+        return "converti"
     if detta in _FILE_AZIONI or not re.fullmatch(r"[a-z]{4,20}", detta):
         return detta
     vicine = [v for v in _FILE_AZIONI if v[:4] == detta[:4] and (v[:5] == detta[:5] or not detta.startswith("comp")) or detta in v.split("_")]
@@ -5044,7 +5051,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     if not esito.get("ok"):
         dubbio = " Potrebbe averlo fatto lo stesso: guarda con pc_file_leggi prima di riprovare." if "non ha risposto" in str(esito.get("errore")) else ""
         return _errore_del_pc(pc, esito) + dubbio
-    if azione in ("converti", "unisci") and int(esito.get("quanti") or 0):
+    if azione in ("converti", "unisci", "dividi") and int(esito.get("quanti") or 0):
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
     fine_lavoro.messi(stato, azione, a, esito)
@@ -5113,7 +5120,9 @@ async def _file_sottinteso(stato: dict, modo: str, azione: str) -> bool:
 def _ricevuta_dei_file(azione: str, esito: dict) -> str:
     quanti, dove = int(esito.get("quanti") or 0), str(esito.get("in") or "")
     nomi = [str(n) for n in esito.get("file") or []] or [""]
-    if azione in ("stampa", "converti", "unisci") and esito.get("pdf"):
+    if azione in ("stampa", "converti", "unisci", "dividi") and esito.get("pdf"):
+        if quanti > 1:
+            return f"Creati {quanti} PDF in {dove}"
         azione = "comprimi"   # un PDF creato, come uno zip
     cosa, fine = (f"«{nomi[0]}»", "o") if quanti == 1 else (f"{quanti} file", "i")
     return {"sposta": f"{cosa} spostat{fine} in {dove}", "ripristina": f"{cosa} spostat{fine} in {dove}", "copia": f"{cosa} copiat{fine} in {dove}", "cestina": f"{cosa} nel cestino",

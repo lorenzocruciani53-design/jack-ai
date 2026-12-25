@@ -232,9 +232,18 @@ def converti(a: dict) -> dict:
     """«file» e «cartella» come per gli altri; «formato», «in» (se manca: accanto a quella di prima), «lato» (il piu' lungo, in pixel) per rimpicciolire."""
     quali = file_pc._quali(a, massimo=MASSIME)
     precise = {p for p in quali if any(p.name.lower() == re.split(r"[\\/]", t)[-1].lower() for t in file_pc._elenco_di(a.get("file")))}
+    from . import pagine_pdf
+    tipi = {p.suffix.lower() for p in quali if p.is_file()}
+    if tipi and tipi <= {".pdf"} and not any(p.is_dir() for p in quali):   # un PDF: le sue pagine in foto, o lo stesso piu' leggero
+        formato = _formato(a, re.split(r"[\\/]", str(a.get("in") or ""))[-1] if "." in str(a.get("in") or "") else "")
+        return pagine_pdf.alleggerisci(quali, a) if formato in ("", "pdf") else pagine_pdf.in_immagini(quali, formato, a)
+    if tipi and tipi <= set(pagine_pdf.DOCUMENTI) and not any(p.is_dir() for p in quali) and (a.get("file") or _formato(a, "") == "pdf"):
+        if _formato(a, "") not in ("", "pdf"):
+            raise Errore(f"{file_pc._elenco([p.name for p in quali], 5)}: non e' una foto ne' un'immagine. Un documento da qui si mette in PDF («formato» = «pdf»); poi dal PDF si fanno le immagini.")
+        return pagine_pdf.in_pdf(quali, a)
     quali = [q for p in quali for q in (sorted(x for x in p.iterdir() if x.suffix.lower() in IMMAGINI and x.is_file()) if p.is_dir() else [p] if p.suffix.lower() in IMMAGINI or p in precise else [])]
     if altri := [p.name for p in quali if p.suffix.lower() not in IMMAGINI]:
-        raise Errore(f"{file_pc._elenco(altri, 5)}: non e' una foto ne' un'immagine. Un documento lo converte il suo programma: aprilo con pc_apri, poi «File», «Salva con nome» (o «Esporta»).")
+        raise Errore(f"{file_pc._elenco(altri, 5)}: non e' una foto ne' un'immagine. Le foto, i PDF e i documenti si convertono in chiamate separate; un file di un altro tipo lo converte il suo programma («File», «Salva con nome»).")
     if not quali:
         raise Errore("Li' non ci sono foto ne' immagini.")
     dove, nome = _dove(a)

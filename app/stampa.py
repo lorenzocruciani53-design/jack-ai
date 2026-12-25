@@ -461,6 +461,9 @@ def stampa(a: dict) -> dict:
     sua = _quale(str(a.get("stampante") or ""), tutte)
     in_pdf = sua is None or sua["porta"].upper().startswith("PORTPROMPT")
     altri = [p for p in quali if p.suffix.lower() not in (*FOTO, *TESTI, ".pdf")]
+    from . import pagine_pdf
+    if altri and in_pdf and len(altri) == len(quali) and all(p.suffix.lower() in pagine_pdf.DOCUMENTI for p in altri):   # «mettimi la lettera in PDF»: lo fa il suo programma, senza farsi vedere
+        return pagine_pdf.in_pdf(quali, {**a, "in": a.get("in") or "Desktop"})
     if altri and (len(altri) < len(quali) or in_pdf):
         raise Errore(f"{file_pc._elenco([p.name for p in altri])}: questo lo {'mette in PDF' if in_pdf else 'stampa'} il suo programma. "
                      + ("Aprilo e salvalo come PDF da li'." if in_pdf else "Stampalo da solo, in una chiamata a parte."))
