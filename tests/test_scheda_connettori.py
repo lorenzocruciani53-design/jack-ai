@@ -99,6 +99,27 @@ async def regole() -> None:
     tutti = await s.connettore_strumenti({"username": "ada"}, {"connettore": "c1"})
     assert "crea_fattura" in tutti.split("Altri")[1]
     assert "cosa_1" not in await s.connettore_strumenti({"username": "ada"}, {"connettore": "c1", "cerca": "fattura"})
+    # Un elenco enorme si ferma a un tetto (non entrava nelle AI gratuite), e chi sbaglia i parametri li vede subito.
+    strumenti[:] = [{"name": f"cerca_{i}", "description": "d" * 220, "annotations": {"readOnlyHint": True},
+                     "inputSchema": {"properties": {f"p{j}": {"type": "string", "description": "e" * 80} for j in range(10)}, "required": ["p0"]}} for i in range(30)]
+    tutti = await s.connettore_strumenti({"username": "ada"}, {"connettore": "c1"})
+    assert len(tutti) < s._TETTO_STRUMENTI + 1500 and "cerca_0:" in tutti and "cerca_29" in tutti.split("Altri")[1], len(tutti)
+
+    async def sbaglia(stato, voce, funzione, *a):
+        if not a:
+            return strumenti
+        if a[1].get("p0") == "rotto":
+            raise c.ErroreConnettore("Trello: Il servizio dice: Invalid params")
+        return "ERRORE dallo strumento: manca p0" if not a[1] else "ecco"
+    s._mcp = sbaglia
+    usa = lambda dati: s.connettore_usa({"username": "ada"}, {"connettore": "c1", "strumento": "cerca_1", "argomenti": dati}, consenso)
+    assert "p0* (string)" in await usa({}) and await usa({"p0": "x"}) == "ecco"
+    try:
+        await usa({"p0": "rotto"})
+        raise AssertionError("doveva dire l'errore")
+    except c.ErroreConnettore as e:
+        assert "Invalid params" in str(e) and "p0* (string)" in str(e)
+    s._mcp = finto
 
     mandati = []
 

@@ -400,6 +400,35 @@ async def _chiedi(url: str, gettone: str, cid: str, metodo: str, parametri: dict
     return _diz(risposta.get("result"))
 
 
+def _forma(p, radice: dict, conto: list[int], livello: int = 0) -> str:
+    """Che cosa vuole un parametro, in breve: «string», «uno tra contacts|companies», «elenco di {filters*: …}». Senza i valori ammessi e i campi annidati l'AI tirava a indovinare
+    e sprecava un giro per ogni errore (HubSpot, 25/12/2026)."""
+    conto[0] -= 1   # quanti pezzi si guardano ancora: uno schema fatto apposta non deve costare tempo
+    if conto[0] < 0:
+        return ""
+    p = _diz(p)
+    rif = p.get("$ref")
+    if isinstance(rif, str) and rif.startswith("#/") and rif.count("/") == 2 and len(rif) < 200:
+        _, gruppo, nome = rif.split("/")
+        p = _diz(_diz(radice.get(gruppo)).get(nome))
+    ammessi = [str(v)[:40] for v in _elenco(p.get("enum"))[:16] if isinstance(v, (str, int, float))]
+    if ammessi:
+        return ("uno tra " + "|".join(ammessi) + ("|…" if len(p["enum"]) > 16 else ""))[:260]
+    tipo = p.get("type")
+    tipo = "/".join(x for x in tipo[:4] if isinstance(x, str) and x != "null") if isinstance(tipo, list) else str(tipo or "")
+    if livello < 4:
+        scelte = _elenco(p.get("anyOf")) or _elenco(p.get("oneOf"))
+        if scelte:
+            forme = [f for f in (_forma(x, radice, conto, livello + 1) for x in scelte[:4]) if f and f != "null"]
+            return " o ".join(dict.fromkeys(forme))[:260]
+        if tipo == "array" and isinstance(p.get("items"), dict) and (dentro := _forma(p["items"], radice, conto, livello + 1)):
+            return f"elenco di {dentro}"[:260]
+        if campi := _diz(p.get("properties")):
+            servono = {r for r in _elenco(p.get("required")) if isinstance(r, str)}
+            return ("{" + ", ".join(f"{str(n)[:40]}{'*' if n in servono else ''}: {_forma(c, radice, conto, livello + 1) or '?'}" for n, c in islice(campi.items(), 8)) + "}")[:260]
+    return tipo[:60]
+
+
 def _magro(t) -> dict | None:
     """Di uno strumento, quello che Jack usa: il nome, a che cosa serve, i primi parametri, se legge o cancella."""
     nome = breve(_diz(t).get("name"), 200)
@@ -408,9 +437,10 @@ def _magro(t) -> dict | None:
     schema = _diz(t.get("inputSchema"))
     parametri = [(str(n), _diz(p)) for n, p in islice(_diz(schema.get("properties")).items(), 15)]
     richiesti = {r for r in _elenco(schema.get("required")) if isinstance(r, str)}
+    conto = [300]
     note = _diz(t.get("annotations"))
     return {"name": nome, "description": str(t.get("description") or "").strip()[:300],
-            "inputSchema": {"properties": {n[:100]: {"type": str(p.get("type") or "")[:60], "description": str(p.get("description") or "")[:80]}
+            "inputSchema": {"properties": {n[:100]: {"type": _forma(p, schema, conto), "description": str(p.get("description") or "")[:80]}
                                            for n, p in parametri},
                             "required": [n[:100] for n, _ in parametri if n in richiesti]},
             "annotations": {k: bool(note[k]) for k in ("readOnlyHint", "destructiveHint") if k in note}}

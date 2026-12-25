@@ -78,9 +78,23 @@ info = prova(mcp_client.presentati(URL, "", "c1"))
 elenco = prova(mcp_client.strumenti(URL, "", "c1"))
 chk("un servizio normale: nome e strumenti", info == {"nome": "Verdolini Note", "strumenti": ["cerca_note", "cancella_nota", "nudo"]}, info)
 parametri = lambda t: strumenti_app._schema_corto(t.get("inputSchema"))
-chk("i parametri come prima", list(map(parametri, elenco)) == ["testo* (string): Che cosa cercare; quante (integer); tipo (['string', 'null'])", "nessuno", "nessuno"], elenco)
+chk("i parametri come prima", list(map(parametri, elenco)) == ["testo* (string): Che cosa cercare; quante (integer); tipo (string)", "nessuno", "nessuno"], elenco)
 chk("chi legge e chi cancella si distingue ancora", [mcp_client.solo_lettura(t) for t in elenco] == [True, False, False] and [mcp_client.distruttivo(t) for t in elenco] == [False, True, False], elenco)
 chk("e l'elenco si ricorda, con la sua sessione", [m for m, _ in VISTE] == ["initialize", "tools/list"] and VISTE[1][1] == "s-1", VISTE)
+
+# --- i parametri complicati (HubSpot, 25/12/2026): valori ammessi e campi annidati, se no l'AI tira a indovinare
+FILTRO = {"type": "object", "properties": {"campo": {"type": "string"}, "come": {"enum": ["EQ", "GT"]}}, "required": ["campo"]}
+F = lambda p, radice=None: mcp_client._forma(p, radice or {}, [300])
+chk("i valori ammessi si vedono", F({"type": "string", "enum": ["contacts", "companies"]}) == "uno tra contacts|companies", F({"type": "string", "enum": ["contacts", "companies"]}))
+chk("e i campi annidati, anche con un riferimento", F({"type": "array", "items": {"$ref": "#/$defs/Filtro"}}, {"$defs": {"Filtro": FILTRO}}) == "elenco di {campo*: string, come: uno tra EQ|GT}",
+    F({"type": "array", "items": {"$ref": "#/$defs/Filtro"}}, {"$defs": {"Filtro": FILTRO}}))
+chk("l'uno o l'altro", F({"anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "null"}]}) == "string o integer")
+giro = {"$defs": {"A": {"type": "object", "properties": {f"c{i}": {"$ref": "#/$defs/A"} for i in range(50)}}}, "properties": {f"p{i}": {"$ref": "#/$defs/A"} for i in range(50)}}
+prima = time.perf_counter(); m = mcp_client._magro({"name": "x", "inputSchema": giro}); quanto = time.perf_counter() - prima
+chk("uno schema che gira su se stesso non costa tempo", quanto < .1 and len(json.dumps(m)) < 6000, (quanto, len(json.dumps(m))))
+for storto in (None, 5, [], {"enum": 5}, {"enum": [None, {}]}, {"type": [None, 5]}, {"anyOf": 5}, {"items": [1], "type": "array"}, {"properties": [1]}, {"$ref": "#/a/b"}, {"$ref": 7}):
+    chk(f"un parametro storto non rompe niente: {storto}", isinstance(F(storto), str), F(storto))
+chk("il nome sbagliato fa vedere i piu' vicini", [t["name"] for t in strumenti_app._simili([{"name": "search_crm_objects"}, {"name": "get_user"}], "search_contacts")] == ["search_crm_objects"])
 
 # --- un servizio fatto apposta
 STRANO = "Il servizio ha risposto in modo strano."
