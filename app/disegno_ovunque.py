@@ -391,7 +391,7 @@ class _Disegno:
             aperte = self.pc.aperte()
             sparita = sparita + 1 if aperte and self.finestra["numero"] not in aperte else 0
             if sparita > 2:
-                raise Errore(f"{self.nome} si è chiuso mentre disegnavo: il disegno e' andato perso, e non per una scelta mia. Dillo all'utente e proponi di riprovare, o un altro programma.")
+                raise Errore(f"NON FINITO: {self.nome} si è chiuso da solo mentre disegnavo, e il disegno e' andato perso. Dillo all'utente, e proponi di riprovare o di usare un altro programma.")
             self.pc.davanti(self.finestra["numero"])
             time.sleep(0.4)
             if self._nostra(self.pc.finestra()):
@@ -492,7 +492,7 @@ class _Disegno:
         from . import cornice
         self.avanza(cornice.dice("Provo la mano"))
         x0, y0, x1, y1 = self.zona
-        passo, largo = max(2, self.segno.spesso - (self.segno.spesso > 2)), min(260, (x1 - x0) // 2)
+        passo, largo = max(2, self.segno.spesso - (self.segno.spesso > 2)), min(640, (x1 - x0) * 3 // 5)      # righe lunghe come quelle vere: e' li' che la mano prende velocita' e scappa oltre l'angolo
         x, y = x0 + (x1 - x0 - largo) // 2, y0 + (y1 - y0) // 3
         linee = [occhi.serpentina(x, y, largo, passo), *occhi.trattini(x, y + 7 * passo + 6, largo, passo)]
         linee = linee if linee[-1][0][1] < y1 - 6 else linee[:1]
