@@ -232,6 +232,21 @@ def sistema(stato: dict, a: dict, v: dict, file: list[str], chiesto="") -> tuple
     return nuova, f" (I numeri li ha messi l'app, {perche}." + (f" Senza niente di scritto da mettere in fila, e lasciati com'erano: {', '.join(f'«{f}»' for f in lasciati[:8])}." if lasciati else "") + " Nella risposta usa questi.)", ""
 
 
+def chiamata(cartella: str) -> dict:
+    """Quella che farebbe chi vuole solo un numero davanti a ogni nome: i nomi e i numeri li mette «sistema»."""
+    return {"azione": "rinomina", "cartella": cartella, "file": ["*"], "nomi": ["{n}"]}
+
+
+def pronta(a: dict, prima: dict, detto: str, no: str) -> str:
+    """Sotto l'elenco della cartella: la chiamata gia' coi numeri giusti, o quello che manca per farla. "" = niente da dire."""
+    if no:
+        return "\n\nPER NUMERARLI: " + no.partition(": ")[2]
+    if a is prima or not isinstance(a.get("nomi"), list) or len(a["nomi"]) < 2:
+        return ""
+    return (f"\n\nNUMERATI DALL'APP.{detto} Se dentro va bene, falla cosi' com'e' (se l'utente vuole anche nomi piu' chiari cambia solo le parole, i numeri no):\npc_file_cambia "
+            + json.dumps(a, ensure_ascii=False))
+
+
 def _modello(proposti: list[str], detti: list[str]) -> str:
     if len(proposti) == 1 and "{n}" in proposti[0]:
         return proposti[0]

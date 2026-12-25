@@ -5313,12 +5313,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return no
         if azione == "rinomina" and (v := numeri_in_ordine.serve(a, estranei.intera(stato))):   # i numeri in ordine di data: si leggono tutti, e poi li mette il codice (25/12/2026)
             elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40) if (li := numeri_in_ordine.dove(stato, a)) else {}
-            quali = numeri_in_ordine.di_questi(str(elenco.get("testo") or ""), a)
-            da_aprire = numeri_in_ordine.da_leggere(stato, v, quali)
-            for i in range(0, len(da_aprire), 12):
-                letti = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "cartella": li or None, "file": da_aprire[i:i + 12]}, attesa=60)
-                await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
-            a, altro, no = numeri_in_ordine.sistema(stato, a, v, quali, estranei.intera(stato))
+            a, altro, no = await _numerati(stato, pc, a, v, str(elenco.get("testo") or ""), li)
             in_piu += altro
             if no:
                 return no
@@ -5370,6 +5365,13 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or ""))):
             al_posto_suo.promessa(stato, divisi)
             return f"{pc['nome']}: {esito['testo']}{divisi}"
+        if azione == "elenca" and (v := numeri_in_ordine.vuole(estranei.intera(stato))) and (li := nomi_da_esempio.nell_elenco(str(esito.get("testo") or ""))[0]) and li != stato.get("numerati_li"):
+            stato["numerati_li"] = li   # «mettici davanti un numero, in ordine di data»: letti e messi in fila gia' adesso, la chiamata e' pronta (26/12/2026)
+            a = numeri_in_ordine.chiamata(li)
+            nuova, detto, no = await _numerati(stato, pc, a, v, str(esito["testo"]), li)
+            if pronti := numeri_in_ordine.pronta(nuova, a, detto, no):
+                al_posto_suo.promessa(stato, pronti)
+                return f"{pc['nome']}: {esito['testo']}{pronti}"
         if azione == "elenca":   # la cartella delle copie: le versioni le legge l'app, tutte, e dice qual e' l'ultima completa (25/12/2026)
             quale_versione.visto(stato, esito.get("testo"))
             if (leggere := quale_versione.da_aprire(stato, estranei.intera(stato), esito.get("testo"))) and (quale := await _le_versioni(stato, pc, leggere)):
@@ -5520,6 +5522,16 @@ def _ricevuta_dei_file(azione: str, esito: dict) -> str:
 
 
 LETTERE_INSIEME = 16_000   # di tutti i documenti letti in un colpo
+
+
+async def _numerati(stato: dict, pc: dict, a: dict, v: dict, elenco: str, li: str) -> tuple[dict, str, str]:
+    """I documenti di quella cartella letti tutti, e la chiamata coi numeri in ordine: (la chiamata, che cosa si e' fatto, il rifiuto)."""
+    quali = numeri_in_ordine.di_questi(elenco, a)
+    da_aprire = numeri_in_ordine.da_leggere(stato, v, quali)
+    for i in range(0, len(da_aprire), 12):
+        letti = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": li or None, "file": da_aprire[i:i + 12]}, attesa=60)
+        await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
+    return numeri_in_ordine.sistema(stato, a, v, quali, estranei.intera(stato))
 
 
 async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:

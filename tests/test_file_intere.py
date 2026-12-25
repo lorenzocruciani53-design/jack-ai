@@ -120,6 +120,38 @@ r, v = jack("Le prenotazioni nella cartella Viaggio sul desktop: rinominale mett
             [cambia(azione="rinomina", cartella="Desktop/Viaggio", file=["acquario.txt", "casa.txt", "traghetto.txt"], nomi=["1 acquario.txt", "2 casa.txt", "3 traghetto.txt"])], "Ho numerato le prenotazioni in ordine di data.")
 ver(nomi(d) == {"1 traghetto.txt", "2 acquario.txt", "3 casa.txt"}, "prenotazioni: i numeri nell'ordine delle date scritte dentro", (nomi(d), r["reply"]))
 
+# ---- 2 bis. «le ho salvate nella cartella Lisbona… me le rinomini mettendo davanti un numero»: non e' una cartella da dividere (26/12/2026)
+LISBONA = ("A marzo andiamo a Lisbona e le prenotazioni le ho salvate come capitava, nella cartella Lisbona sul desktop. Me le rinomini mettendo davanti un numero, 1, 2, 3 e così via, in ordine di data? "
+           "Poi mi servono due documenti, lasciali nella stessa cartella: uno col programma giorno per giorno, con gli orari e i codici di prenotazione, e un altro con quello che dobbiamo ancora pagare.")
+BIGLIETTI = (("documento (3).txt", "VOLI VERDOLINI\nPrenotato il 28/11/2026\nVolo VD 318, domenica 14 marzo 2027\nPartenza da Roma ore 10:55\nCodice: QX4TRM"), ("documento (2).txt", "CENA\nLunedì 15 marzo 2027, ore 20:30\nCodice: TG-8814"),
+             ("ricevuta.txt", "Gita a Sintra\nMercoledì 17 marzo 2027, ore 8:45\nCodice: GF-556"), ("documento.txt", "VOLI VERDOLINI\nPrenotato il 28/11/2026\nVolo VD 327, giovedì 18 marzo 2027\nPartenza da Lisbona ore 17:20\nCodice: RZ9KLP"))
+
+
+def lisbona():
+    pulita()
+    d = SC / "Lisbona"
+    d.mkdir(parents=True)
+    for n, t in BIGLIETTI:
+        (d / n).write_text(t, encoding="utf-8")
+    return d
+
+
+d = lisbona()
+r, v = jack(LISBONA, [guarda(azione="elenca", cartella="Desktop/Lisbona")], "Ho guardato la cartella.")
+visto = "\n".join(str(m.get("content")) for m in v[1])
+ver("DIVISI DALL'APP" not in visto and '"azione": "sposta"' not in visto, "numerare non e' dividere la cartella", visto[-1500:])
+ver("NUMERATI DALL'APP" in visto and all(x in visto for x in ("1 documento (3).txt", "2 documento (2).txt", "3 ricevuta.txt", "4 documento.txt")), "sotto l'elenco la chiamata e' gia' pronta, coi numeri nell'ordine delle date", visto[-1500:])
+ver(nomi(d) >= {"1 documento (3).txt", "2 documento (2).txt", "3 ricevuta.txt", "4 documento.txt"}, "e se l'AI non la fa, la fa l'app", (nomi(d), r["reply"]))
+d = lisbona()
+r, v = jack(LISBONA, [guarda(azione="elenca", cartella="Desktop/Lisbona")],
+            [cambia(azione="rinomina", cartella="Desktop/Lisbona", file=[n for n, _ in BIGLIETTI], nomi=["1 volo andata.txt", "3 cena.txt", "2 gita.txt", "4 volo ritorno.txt"])], "Ho numerato le prenotazioni.")
+ver(nomi(d) == {"1 volo andata.txt", "2 cena.txt", "3 gita.txt", "4 volo ritorno.txt"}, "coi nomi piu' chiari dell'AI, e i numeri giusti", (nomi(d), r["reply"]))
+d = lisbona()
+(d / "biglietto.jpg").write_bytes(b"\xff\xd8\xff")
+r, v = jack(LISBONA, [guarda(azione="elenca", cartella="Desktop/Lisbona")], "Ho guardato la cartella.")
+visto = "\n".join(str(m.get("content")) for m in v[1])
+ver("PER NUMERARLI" in visto and "biglietto.jpg" in visto and "14/03/2027" in visto, "una foto in mezzo alle altre: dice subito quale manca e in che ordine sono le altre", visto[-1500:])
+
 # ---- 7. il documento nuovo scritto sopra a quello dell'utente
 pulita()
 d = SC / "Viaggio"

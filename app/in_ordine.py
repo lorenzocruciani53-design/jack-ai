@@ -14,7 +14,7 @@ import fnmatch
 import json
 import re
 
-from . import nomi_da_esempio
+from . import nomi_da_esempio, numeri_in_ordine
 from .quale_riga import liscio
 
 _RIORDINA = re.compile(
@@ -273,7 +273,9 @@ def dividi(chiesto, file: list[str], testi: dict | None = None) -> dict:
 def vuole(chiesto) -> bool:
     """Vuole mettere in ordine una cartella (con o senza regole)."""
     t = str(chiesto or "")[:6000]
-    return bool(_RIORDINA.search(t)) and (len(regole(t)) >= 2 or bool(re.search(r"(?i)\b(?:in ordine|d['’]ordine|riordin\w+|organi[zs]z?\w*|smist\w+|raggrupp\w+|suddivid\w+|divid\w+|tidy|sort\b|clean up|aufräum\w*|sortier\w*|ordena\w*|range[rz]?|trie[rz]?|classe[rz]?|arrum\w+|sistem\w+)\b", t)
+    if not _RIORDINA.search(t) or len(regole(t)) < 2 and numeri_in_ordine.vuole(t):   # «rinominale mettendo davanti un numero, in ordine di data»: restano dove sono, cambia solo il nome (26/12/2026)
+        return False
+    return (len(regole(t)) >= 2 or bool(re.search(r"(?i)\b(?:in ordine|d['’]ordine|riordin\w+|organi[zs]z?\w*|smist\w+|raggrupp\w+|suddivid\w+|divid\w+|tidy|sort\b|clean up|aufräum\w*|sortier\w*|ordena\w*|range[rz]?|trie[rz]?|classe[rz]?|arrum\w+|sistem\w+)\b", t)
                                           and re.search(r"(?i)\b(?:cartell\w*|file\w*|desktop|scrivania|download\w*|scaricat\w*|documenti|documents|folder\w*|ordner|dossier|carpeta|pasta|foto|macello|casino|mess)\b", t)))
 
 
@@ -290,6 +292,10 @@ def da_leggere(chiesto, file: list[str]) -> list[str]:
 
 def _arrivo(chiesto, cartella: str, dove: str) -> str:
     return f"{_posto(chiesto, dove) or cartella.rstrip(chr(92) + '/')}/{dove}"
+
+
+def _e_questa(chiesto, cartella: str, dove: str) -> bool:
+    return liscio(re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]) == liscio(dove) and not _posto(chiesto, dove)
 
 
 def _chiamata(chiesto, cartella: str, dove: str, file: list[str]) -> str:
@@ -321,6 +327,7 @@ def sotto_l_elenco(stato: dict, chiesto, testo: str, testi: dict) -> str:
         return ""
     prima = prima if prima.get("cartella") == cartella else {}
     d = dividi(chiesto, file, testi)
+    d["piano"] = {c: ff for c, ff in d["piano"].items() if not _e_questa(chiesto, cartella, c)}   # «le ho salvate nella cartella Lisbona»: e' dove sono gia'
     stato["in_ordine"] = {"cartella": cartella, "chiesto": str(chiesto or ""), "file": file, "va_in": {**prima.get("va_in", {}), **{f: c for c, ff in d["piano"].items() for f in ff}}, "fermi": sorted({*prima.get("fermi", []), *d["fermi"]}),
                           "dove": prima.get("dove", {}), "con_regole": bool(regole(chiesto)) and capite(chiesto)}
     if not d["piano"] or not capite(chiesto):
