@@ -355,7 +355,8 @@ _DELLA_TAPPA = ("rimandato", "spinta_annuncio", "spinta_mandato", "spinta_meta",
                 "premuto_e_non_letto", "rifiutato", "senza_conferma", "premuti", "elenco_di_voci", "ognuno_letti", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "gia_visti", "riposa", "stessi_errori",
                 "righe_chieste", "quando_letti", "ricontrollati", "toccati_pc", "prima_questo", "ancora_uguale", "domanda_lecita", "programma_che_manca", "programma_che_manca_detto", "non_c_era", "salvalo_da_li", "nota_giri_finiti", "bastano", "parole_cambiate",
                 "taglia_manca", "manca", "cosa_manca", "ricerche_fatte", "rispondi_ora", "detto_no", "gia_cosi", "letture", "risulta_pagato", "tappa_a_vuoto", "tappa_lunga", "tabelle_viste", "quello_giusto",
-                "dall_app", "da_guardare", "ultimo_controllo", "contati", "conti_detti", "fila_da_mandare")
+                "dall_app", "da_guardare", "ultimo_controllo", "contati", "conti_detti", "fila_da_mandare",
+                "voleva_una_riga", "nomi_fermati", "nomi_detto", "ordine_detto", "motivo_detto", "per_se_detto", "segnaposto_detto")   # un comando rimasto in sospeso non riparte da solo in un'altra tappa
 _LEGGE_BENE = re.compile(r"^(?:pc_file_leggi|pc_leggi_schermo|pc_browser_leggi|pc_finestra_leggi|leggi_file|leggi_pagina_web|pc_comando|esegui_comando)$")   # questi danno il testo; un elenco di pulsanti invecchia subito
 _NON_RIUSCITO = re.compile(r"\s*+(?:(?!FERMO|\d)[^:\n]{1,40}+: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON)")
 _ELENCO = re.compile(r"(?:(?<=\n)|\A)(?:Adesso[,.] )?(?P<qui>(?:[Ff]inestra «|SCRITTE SULLO SCHERMO, finestra «).*)|(?P<sito>Browser di Jack, mano (?P<mano>\d+): «.*)", re.S)

@@ -191,7 +191,7 @@ def _pagina_di_un_altra(stato: dict, nome: str, a: dict, dette: dict, giorni: di
     """«Prenota», in una pagina che dice «Domenica 10 gennaio, ore 10:30». "" = l'ora detta c'e', o la pagina non ne dice."""
     elenco = elenco_visto._elenco(stato, nome, a) or {}
     numero, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, False) if elenco else (0, "", "", "")
-    if tipo not in ("pulsante", "link") or not ha_risposto.finale(suo) or not (testo := _pagina(stato, elenco, numero)) or (stato.get("lamenti_pagina") or {}).get("x"):
+    if tipo not in ("pulsante", "link") or not ha_risposto.finale(suo) or not (testo := _pagina(stato, elenco, numero)):
         return ""
     voci = _voci(testo)
     if sum(bool(_ore_di(v[2], v[0])) for v in voci.values()) > 1:   # e' ancora l'elenco delle fasce
