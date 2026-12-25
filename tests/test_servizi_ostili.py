@@ -132,7 +132,7 @@ buono = {"authorization_endpoint": f"{BASE}/entra", "token_endpoint": f"{BASE}/g
 risponde.update({"initialize": chiuso, "/risorsa": {"authorization_servers": [5, {"a": 1}, "http://[", BASE], "resource": ["x"]}, "/.well-known/oauth-authorization-server": buono,
                  "/registra": {"client_id": "io", "client_secret": {"a": 1}, "token_endpoint_auth_method": 5}})
 m = prova(mcp_client.scopri(URL, connettori.controlla_url))
-chk("le cose storte si saltano, il resto vale", m == {"authorization_endpoint": f"{BASE}/entra", "token_endpoint": f"{BASE}/gettoni", "registration_endpoint": f"{BASE}/registra", "resource": URL, "scope": "", "metodi_auth": ["none"]}, m)
+chk("le cose storte si saltano, il resto vale", m == {"authorization_endpoint": f"{BASE}/entra", "token_endpoint": f"{BASE}/gettoni", "registration_endpoint": f"{BASE}/registra", "resource": URL, "scope": "", "con_scheda": False, "metodi_auth": ["none"]}, m)
 chk("Jack si presenta", prova(mcp_client.registra(m, "https://jack.prova/r")) == {"client_id": "io", "client_secret": "", "auth_method": "none"})
 for nome, cambia in (("un indirizzo lunghissimo", {"token_endpoint": BASE + "/" + "a" * 3000}), ("uno che non e' un testo", {"authorization_endpoint": {"a": 1}}), ("uno scritto male", {"token_endpoint": "https://["})):
     risponde["/.well-known/oauth-authorization-server"] = {**buono, **cambia}

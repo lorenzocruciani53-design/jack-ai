@@ -24,13 +24,15 @@ VISTI: list[dict] = []
 
 def _servizio(richiesta: httpx.Request) -> httpx.Response:
     host, via = richiesta.url.host, richiesta.url.path
+    if host == "aperto.example" and via == "/mcp":  # come trivago: risponde a tutti ma dichiara anche un accesso
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 0, "result": {}})
     if via == "/mcp":
         return httpx.Response(405 if host != "vuoto.example" else 404)
     if via.startswith("/.well-known/oauth-protected-resource") and host != "vuoto.example":
         return httpx.Response(200, json={"resource": f"https://{host}/mcp", "authorization_servers": [f"https://{host}"], "scopes_supported": ["leggi"]})
     if via.startswith("/.well-known/oauth-authorization-server") and host != "vuoto.example":
         base = {"authorization_endpoint": f"https://{host}/a", "token_endpoint": f"https://{host}/t"}
-        if host != "scheda.example":
+        if host not in ("scheda.example", "aperto.example"):
             base["registration_endpoint"] = f"https://{host}/r"
         if host in ("scheda.example", "rifiuta.example"):
             base["client_id_metadata_document_supported"] = True
@@ -53,6 +55,12 @@ async def prove() -> None:
         assert chi["client_id"] == atteso, (host, chi)
     assert "scope" not in VISTI[-1], "l'ultimo tentativo è senza i permessi"
     try:
+        await m.scopri("https://aperto.example/mcp")
+    except m.SenzaAccesso:
+        pass
+    else:
+        raise AssertionError("si usa senza account")
+    try:
         await m.scopri("https://vuoto.example/mcp")
     except m.ErroreMCP as e:
         assert "connettore MCP" in str(e)
@@ -69,6 +77,67 @@ def pagina() -> None:
     assert (RADICE / "static" / d["logo_uri"].split("/static/")[1]).is_file()
 
 
+async def regole() -> None:
+    """Conti e pagamenti: mai «Sempre». Le app con tanti strumenti: gli altri si trovano cercando. Chi si era collegato prima resta collegato."""
+    import time
+    from app import connettori as c, connettori_strumenti as s
+    chiesto = []
+
+    async def consenso(scheda, sempre):
+        chiesto.append((scheda["dove"], sempre))
+        return False
+    strumenti = [{"name": f"cosa_{i}", "description": "", "inputSchema": {}} for i in range(60)] + [{"name": "crea_fattura", "inputSchema": {}}]
+
+    async def finto(stato, voce, funzione, *a):
+        return strumenti
+    s._mcp = finto
+    for servizio in ("stripe", "trello"):
+        voce = {"id": "c1", "servizio": servizio, "account": "", "nome": "", "titolo": ""}
+        c.collegati = lambda u, v=voce: [v]
+        await s.connettore_usa({"username": "ada"}, {"connettore": "c1", "strumento": "crea_fattura"}, consenso)
+    assert [x[1] for x in chiesto] == [False, True], chiesto
+    tutti = await s.connettore_strumenti({"username": "ada"}, {"connettore": "c1"})
+    assert "crea_fattura" in tutti.split("Altri")[1]
+    assert "cosa_1" not in await s.connettore_strumenti({"username": "ada"}, {"connettore": "c1", "cerca": "fattura"})
+
+    mandati = []
+
+    class Rete:
+        async def post(self, url, data=None, **k):
+            mandati.append(data)
+            return httpx.Response(200, json={"access_token": "nuovo", "expires_in": 3600})
+    c.http = lambda: Rete()
+    c._modifica = lambda *a: None
+    config.CANVA_CLIENT_ID, config.CANVA_CLIENT_SECRET = "nuovo-cliente", "s"
+    for metodo, atteso in (("none", "vecchio"), ("client_secret_post", "nuovo-cliente")):
+        segreto = {"access": "a", "refresh": "r", "scade": time.time() - 5,
+                   "mcp": {"token_endpoint": "https://x.example/t", "client_id": "vecchio", "auth_method": metodo, "resource": ""}}
+        voce = {"id": "v" + metodo, "servizio": "canva", "segreto": c._cifra(segreto)}
+        c._salvati = lambda u, v=voce: [v]
+        assert await c.gettone("ada", voce) == "nuovo"
+        assert mandati[-1]["client_id"] == atteso and "resource" not in mandati[-1], mandati[-1]
+    c._pulisci()
+    try:
+        await c.inizia("ada", "whatsapp", RITORNO)
+    except c.ErroreConnettore as e:
+        assert "Jack Code" in str(e)
+    else:
+        raise AssertionError("WhatsApp non si collega da qui")
+
+
+def catalogo() -> None:
+    from app import connettori as c
+    from app.catalogo_app import ALTRE
+    assert all(v["url"].startswith("https://") for v in ALTRE.values() if v["tipo"] == "mcp")
+    for v in c.CATALOGO.values():  # le app con la chiave di Jack hanno il loro posto nella configurazione
+        assert not v.get("chiavi") or hasattr(config, v["chiavi"] + "_CLIENT_SECRET"), v
+    for titolo, _, ids in c.CATEGORIE:
+        if titolo.startswith("Pagamenti"):
+            assert all(c.CATALOGO[i].get("soldi") or i in ("shopify", "morningstar", "coingecko", "cryptocom") for i in ids)
+
+
 asyncio.run(prove())
+asyncio.run(regole())
+catalogo()
 pagina()
 print("OK scheda dei connettori")

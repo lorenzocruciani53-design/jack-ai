@@ -1465,7 +1465,7 @@
           : s.pubblico ? ["Non serve un account: si collega subito", `Usa ${s.nome} quando glielo chiedi`]
             : [`Usa gli strumenti che ${s.nome} mette a disposizione`, "Prima di creare o cambiare qualcosa ti chiede"];
         let chiudi = () => {};
-        const stato = s.tipo === "alexa" ? null
+        const stato = s.tipo === "alexa" || s.tipo === "pc" ? null
           : !s.attivo ? h("span", { class: "conn-pill" }, "Presto")
             : gia.length ? h("span", { class: "conn-pill ok" }, gia.length > 1 ? `${gia.length} account` : "Collegata") : null;
         const testa = h("div", { class: "conn-scheda-testa" }, iconaApp(s, true),
@@ -1480,6 +1480,7 @@
         let azione = null;
         let nota = null;
         if (s.tipo === "alexa") azione = parteAlexa(() => chiudi());
+        else if (s.tipo === "pc") azione = h("p", { class: "conn-presto ok" }, "Non c’è niente da collegare: apri Jack Code sul PC dove usi WhatsApp e chiedi a Jack.");
         else if (!s.attivo) azione = h("p", { class: "conn-presto" }, `Presto: il collegamento con ${s.nome} è quasi pronto e comparirà qui da solo.`);
         else {
           azione = h("div", { class: "imp-azioni conn-scheda-azioni" },

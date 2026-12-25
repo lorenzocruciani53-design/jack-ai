@@ -62,7 +62,7 @@ imp = (RADICE / "static" / "impostazioni.js").read_text(encoding="utf-8")
 ritorno = imp[imp.index("async function ritornoPagamento() {"):]
 inizio = ritorno.index("if (d.pagato || d.attivo || d.salvata) {")
 blocco = ritorno[inizio:ritorno.index('return apri(d.ricarica ? "credito" : "abbonamento");', inizio)]
-REGOLE = ['await inCorso.get("/api/whoami");', "const prima = account;", "await annunciaAccount();",
+REGOLE = ['await richieste.get("/api/whoami");', "const prima = account;", "await annunciaAccount();",
           'const ab = d.tipo === "abbonamento" && account !== prima ? account?.pagamenti?.abbonamento : null;',
           'const ogni = !ab ? "" : ab.annuale ? "anno" : "mese";', 'avviso(d.tipo === "abbonamento" && ogni === "anno" ? (d.paghi_dal ? `', ': d.tipo === "abbonamento" && ogni === "mese" ? (d.paghi_dal ? `',
           ': d.tipo === "abbonamento" ? (d.paghi_dal ? `']

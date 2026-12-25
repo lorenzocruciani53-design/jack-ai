@@ -23,6 +23,8 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "connettori-social-pagamenti", dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
+      titolo: "Collega le app che usi ogni giorno", testo: "Social, pagamenti, newsletter, video, viaggi: le trovi in Impostazioni › Connettori. Cerca «Instagram» e scegli con quale app pubblicare." },
     { id: "jack-team-tra-i-piani", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack per tutta la tua azienda", testo: "Jack Team fa preventivi e fatture, tiene clienti e scadenze e ti consiglia sui numeri veri. È un abbonamento a parte: lo trovi in Impostazioni › Piano, sotto gli altri piani." },
     { id: "schermo-pc-nella-chat", dove: "#form-invio", solo: () => !!window.SchermoVivo, // solo dal telefono: al computer lo schermo ce l'hai davanti
@@ -181,10 +183,6 @@
       titolo: "Ricontrolla prima di mandare", testo: "Prima di mandare un messaggio Jack ricontrolla: la persona giusta (non il gruppo dove c'è, non un'altra con lo stesso nome), le tue condizioni come «se non gliel'ho già scritto» e il testo. Se hai due Marco ti chiede quale." },
     { id: "si-aggiorna-da-solo-e-mac", dove: "#form-invio",
       titolo: "Si aggiorna da solo, anche sul Mac", testo: "Jack prende le novità da solo, senza reinstallare: se lo tieni aperto si rinnova mentre non lo guardi, e l'app del telefono si aggiorna con un tocco su «Aggiorna». E c'è Jack per Mac: scaricalo da «Scarica l'app» e il Mac si collega a Jack Code come un PC." },
-    { id: "connettori-app-collegate", dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
-      titolo: "Collega le tue app", testo: "Nuovo in Impostazioni: Connettori. Collega Notion, Todoist, Dropbox, Canva e tante altre app, anche con più account. Poi chiedi «cosa ho da fare oggi?» o «cerca il contratto su Dropbox». Prima di cambiare qualcosa Jack ti chiede sempre." },
-    { id: "connettori-icone-categorie-alexa", dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
-      titolo: "65 app, con le loro icone", testo: "I Connettori sono divisi per categoria: tocca un'app per vedere cosa sa fare Jack e collegarla. Nuove: Google Attività e Contatti, YouTube, To Do, OneNote, voli con Kiwi.com e hotel con trivago. E presto parlerai con Jack anche dagli Echo: «Alexa, apri Jack»." },
     { id: "allegati-piu-grandi", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Allega anche file grandi", testo: "Ora puoi allegare video, documenti e audio più lunghi: Jack li legge per intero e, se dopo gli fai un'altra domanda, li riapre da solo. Quanto puoi allegare col tuo piano lo vedi in Impostazioni › Piano." },
     { id: "codice-via-email", dove: '[data-sezione="account"]', apri: apriSezione("account"), chiudi: chiudiImpostazioni,

@@ -346,7 +346,7 @@ ALTRI = r"""
       const detti = [], pagine = [], tornati = [], vero = window.JackCredito;
       window.JackCredito = { tornato: (...x) => tornati.push(x) };
       const contesto = { account: inMemoria || {}, preferenze: { carica() {} }, caricaGrazie() {}, ringrazia: async () => grazie };
-      const f = new Function("contesto", "chiama", "annunciaAccount", "inCorso", "avviso", "apri", "nomePiano", "location", "history",
+      const f = new Function("contesto", "chiama", "annunciaAccount", "richieste", "avviso", "apri", "nomePiano", "location", "history",
         "with (contesto) { " + S.ritorno + "; return ritornoPagamento; }")(contesto,
         async (url) => ({ ok: true, dati: url === "/api/pagamenti/conferma" ? conferma : {} }),
         async () => { if (fresco) contesto.account = fresco; },

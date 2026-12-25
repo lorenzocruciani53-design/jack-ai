@@ -130,9 +130,10 @@ STRUMENTI = {
            {"titolo": {"type": "string"}, "testo": {"type": "string"}, "account": _ACCOUNT}, ["titolo", "testo"]),
     ],
     "mcp": [
-        _s("connettore_strumenti", "Elenca gli strumenti di un'app collegata via connettore (Notion, Dropbox, Canva...) "
+        _s("connettore_strumenti", "Elenca gli strumenti di un'app collegata via connettore (Notion, Trello, PayPal...) "
            "con i loro parametri. Usalo prima di connettore_usa se non sai i parametri.",
-           {"connettore": {"type": "string", "description": "id del connettore o nome dell'app"}}, ["connettore"]),
+           {"connettore": {"type": "string", "description": "id del connettore o nome dell'app"},
+            "cerca": {"type": "string", "description": "una parola del nome, per le app con molti strumenti (facoltativo)"}}, ["connettore"]),
         _s("connettore_usa", "Usa uno strumento di un'app collegata via connettore. Se cambia qualcosa l'utente conferma "
            "col pulsante.",
            {"connettore": {"type": "string"}, "strumento": {"type": "string"},
@@ -1177,8 +1178,12 @@ def _schema_corto(schema: dict) -> str:
 async def connettore_strumenti(stato, argomenti) -> str:
     voce = _connettore(stato, argomenti.get("connettore"))
     elenco = await _mcp(stato, voce, mcp_client.strumenti)
+    cerca = str(argomenti.get("cerca") or "").strip().lower()
+    scelti = [t for t in elenco if cerca in (t["name"] + " " + (t.get("description") or "")).lower()] or elenco
     righe = [f"- {t['name']}: {(t.get('description') or '').strip()[:220]}\n  parametri (* = obbligatorio): "
-             f"{_schema_corto(t.get('inputSchema'))}" for t in elenco[:40]]
+             f"{_schema_corto(t.get('inputSchema'))}" for t in scelti[:40]]
+    if len(scelti) > 40:
+        righe.append("Altri (per i parametri richiama con `cerca`): " + ", ".join(t["name"] for t in scelti[40:]))
     return f"Strumenti di {connettori.etichetta(voce)}:\n" + ("\n".join(righe) or "nessuno")
 
 
@@ -1195,18 +1200,19 @@ async def connettore_usa(stato, argomenti, consenso) -> str:
     strumento = next((t for t in elenco if t["name"] == nome), None)
     if not strumento:
         return (f"{connettori.etichetta(voce)} non ha lo strumento «{nome}». Disponibili: " +
-                ", ".join(t["name"] for t in elenco[:40]))
+                ", ".join(t["name"] for t in elenco[:150]))
     # «Sola lettura» lo dichiara il servizio stesso: ci si fida solo di quelli del catalogo di Jack. Per un server
     # aggiunto a mano dall'utente il pulsante compare sempre (puo' scegliere «Sempre in questa chat»).
     del_catalogo = voce["servizio"] != connettori.PERSONALIZZATO and voce["servizio"] in connettori.CATALOGO
     if not (del_catalogo and mcp_client.solo_lettura(strumento)):
         pericoloso = mcp_client.distruttivo(strumento)
+        soldi = bool(connettori.CATALOGO.get(voce["servizio"], {}).get("soldi"))  # conti e pagamenti: mai «Sempre»
         # Quello che non si vede si scrive col suo codice, e «Sempre» non vale per cio' che arriva ad altre persone.
         visto = _INVISIBILI.sub(lambda m: f"\\u{ord(m.group()):04x}", json.dumps(dati, ensure_ascii=False, indent=1))
         if not await consenso({"tipo": "connettore", "azione": f"usare «{nome}»", "dove": connettori.etichetta(voce), "icona": connettori.icona(voce["servizio"]),
                                "comando": _mostra(visto),
                                "rischio": "pericoloso" if pericoloso else "normale"},
-                              not pericoloso and not mcp_client.verso_altri(strumento)):
+                              not pericoloso and not mcp_client.verso_altri(strumento) and not soldi):
             return "L'utente NON ha dato il permesso: non e' stato fatto. Non riprovare senza chiederglielo."
     return await _mcp(stato, voce, mcp_client.usa, nome, dati)
 
