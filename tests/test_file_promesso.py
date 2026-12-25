@@ -70,6 +70,9 @@ ver(righe and righe[0] == ("Data", "Campo", "Prodotto", "Dose", "Operatore", "Te
 ver(F.foglio_vuoto("Fammi un Excel con le spese") is None and F.foglio_vuoto("Che colonne metto: data, campo?") is None, "senza colonne dette, niente foglio vuoto")
 CORTA = "```testo\nOggetto: Proposta d'acquisto via Larga 3\n\nBuongiorno,\n\npropongo 185.000 euro per l'appartamento di via Larga 3, con caparra confirmatoria di 10.000 euro.\n\nResto in attesa di un gentile riscontro.\n\nCordiali saluti,\nPiero\n```"
 ver((r := F.dal_testo("Scrivi in Word una proposta d'acquisto", CORTA)) and "185.000" in "".join(p.text for p in docx.Document(io.BytesIO(r[1])).paragraphs), "anche una lettera corta diventa un file")
+CODICE = 'Ecco il tuo PDF, pronto da stampare.\n\n```crea_file\n{"formato": "pdf", "titolo": "Guida di benvenuto", "sezioni": [{"titolo": "Orari", "texto": "Arrivo dalle 14, partenza entro le 10."}]}\n```\n\nBuon lavoro!'
+r = F.dal_testo("Guida di benvenuto per gli ospiti in PDF", CODICE)
+ver(r and "Arrivo dalle 14" in pdf(r[1]) and "Guida di benvenuto" in pdf(r[1]) and "crea_file" not in r[3] and "Buon lavoro" in r[3], "la chiamata scritta come codice diventa il file, e il codice sparisce", r and (pdf(r[1]), r[3]))
 PARLA = "Non ti scrivo io la lettera, ma ti preparo il documento Word.\n\n## Cosa fare\n\n1. Conferma che vuoi che generi il file Word.\n2. Scarica il file.\n\n" + "La scadenza è vicina, manda tutto per tempo. " * 15
 ver(F.ne_parla_e_basta("Lettera in Word ai clienti", PARLA) and not F.ne_parla_e_basta("Lettera in Word ai clienti", LETTERA) and not F.ne_parla_e_basta("Che lettera serve?", PARLA), "riconosce chi racconta il documento e non lo scrive")
 FINTO = "Ho preparato il manuale di pulizia in PDF. Puoi scaricarlo qui sotto.\n\nSe mi dici i nomi lo aggiorno."
