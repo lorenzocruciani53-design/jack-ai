@@ -225,6 +225,31 @@ elenchi_grandi.trova = lambda _h: [e]
 tabelle._in_disparte = lambda lavoro, _secondi: lavoro()
 ok("tabelle.nascoste lo ripete com'e'", tabelle.nascoste(77, "verdolini") == (["2026/15001 | Verdolini Mario"], False, False), tabelle.nascoste(77, "verdolini"))
 
+# una colonna quasi in ordine (le date delle fatture, messe in fila per numero): quelle uguali non stanno tutte vicine
+giorni = lambda i: f"{2020 + i // 336}/{i // 28 % 12 + 1:02d}/{i % 28 + 1:02d}"  # noqa: E731
+quasi = Tabella(3000, colonne=("Data", "Cliente"), scritto=lambda i, c: (giorni({1502: 1500, 1500: 1501, 1501: 1502}.get(i, 1500 if i == 1504 else i)), f"Cliente {i}")[c])
+e2, = apri(quasi)
+trovate, tutto = griglie.cerca(e2, giorni(1500))
+ok("una colonna quasi in ordine: si trovano anche le uguali che non stanno accanto", sorted(i for _t, i in trovate) == [1502, 1504], (trovate, tutto))
+fila = Tabella(3000, colonne=("Data", "Cliente"), scritto=lambda i, c: (giorni(i // 3), f"Cliente {i}")[c])
+e2, = apri(fila)
+fila.chieste = 0
+trovate, tutto = griglie.cerca(e2, giorni(500))
+ok("in ordine davvero: tutte e tre, e a colpo sicuro", [i for _t, i in trovate] == [1500, 1501, 1502] and tutto and fila.chieste < 200, (trovate, tutto, fila.chieste))
+# quelle nascoste da un filtro ci sono, ma chi guarda la tabella non le vede
+filtrata = Tabella(400, nascoste={300}, scritto=lambda i, c: (f"n{i}", "Verdolini Mario" if i in (100, 300) else "Bar Centrale", "")[c])
+e2, = apri(filtrata)
+ok("una riga nascosta da un filtro: lo si dice", [t.endswith("(nascosta, forse da un filtro)") for t, _i in griglie.cerca(e2, "verdolini")[0]] == [False, True], griglie.cerca(e2, "verdolini"))
+ok("e fra le due si va a quella che si vede", griglie.porta(e2, "Verdolini Mario") and filtrata.cima <= 100 < filtrata.cima + 15 and griglie.porta(e2, "n300") is False, filtrata.cima)
+# due righe tutte uguali: quale delle due non lo si sceglie a caso
+doppia = Tabella(400, colonne=("Cliente", "Importo"), scritto=lambda i, c: (("Verdolini Mario", "100,00") if i in (50, 350) else (f"Cliente {i}", f"{i},00"))[c])
+e2, = apri(doppia)
+ok("due righe uguali: si dicono tutte e due", [i for _t, i in griglie.cerca(e2, "verdolini")[0]] == [50, 350], griglie.cerca(e2, "verdolini"))
+ok("e non si va a una delle due a caso", griglie.porta(e2, "Verdolini Mario | 100,00") is False and griglie.porta(e2, "Verdolini Mario") is False and doppia.cima == 0, doppia.cima)
+ok("a quella accanto, che e' una sola, si va", griglie.porta(e2, "Cliente 351") and doppia.cima > 300, doppia.cima)
+e, = apri(t)
+griglie._colonne(e)
+
 # ---- andarci e sceglierla
 griglie.cerca(e, "verdolini")
 t.chieste = 0
@@ -251,7 +276,29 @@ t.cliccata = 4
 ok("se non sa scegliere: un clic come messaggio", elenchi_grandi.scegli(voce) and t.scelte == {4}, t.scelte)
 Scelta.manca, t.scelte = True, set()
 ok("Qt 5, che della scelta non dice niente: lo stesso, e si guarda dov'e' il cursore", elenchi_grandi.scegli(voce) and t.scelte == {4}, t.scelte)
+# mentre la si scorre arriva una riga nuova in cima: a quel posto adesso c'e' un'altra
+Scelta.manca, mobile = False, Tabella(3000)
+voce = next(v for v in griglie.righe(apri(mobile)[0]) if v.get("quale") == 4 and "cella" not in v)
+for quando in ("scorrendo", "cliccando", "scegliendo"):
+    vecchie, arrivata = Tabella(3000).scritto, []
+    mobile.scritto = lambda i, c: vecchie(i - len(arrivata), c) if i >= len(arrivata) else "nuova"
+    mobile.scelte, mobile.cliccata, Scelta.muta, Scelta.manca = set(), 4, quando != "scegliendo", quando != "scegliendo"
+    vero_scorri, vera_scelta, vera_rotella = griglie._scorri, Scelta.Select, griglie._messaggio
+    if quando == "scorrendo":
+        griglie._scorri = lambda *a: (arrivata.append(1), vero_scorri(*a))[1]
+    elif quando == "cliccando":
+        griglie._messaggio = lambda h, quale, *a: (arrivata.append(1) if quale == 0x0201 else None, vera_rotella(h, quale, *a))[1]
+    else:
+        Scelta.Select = lambda s: (arrivata.append(1), vera_scelta(s))[1]
+    try:
+        ok(f"arriva una riga nuova {quando}: non si dice scelta quella di prima", False, elenchi_grandi.scegli(voce))
+    except elenchi_grandi.Cambiato:
+        ok(f"arriva una riga nuova {quando}: non si dice scelta quella di prima", True)
+    griglie._scorri, Scelta.Select, griglie._messaggio = vero_scorri, vera_scelta, vera_rotella
+Scelta.muta, Scelta.manca = True, True
+apri(t)
 t.cliccata, t.scelte = 9, set()
+voce = next(v for v in griglie.righe(apri(t)[0]) if v.get("quale") == 4 and "cella" not in v)
 ok("se il clic non arriva li' non si dice che e' scelta", elenchi_grandi.scegli(voce) is False, t.scelte)
 Scelta.manca = False
 

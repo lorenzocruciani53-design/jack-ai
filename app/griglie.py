@@ -27,6 +27,7 @@ _TABELLE = ("Table", "DataGrid", "Tree")
 # Qui dentro una tabella non c'e' mai, e certe cose (un testo, una pagina) hanno migliaia di pezzi.
 _CHIUSE = (*_TABELLE, "List", "ListItem", "DataItem", "TreeItem", "Header", "HeaderItem", "MenuBar", "Menu", "MenuItem", "Button", "SplitButton", "Edit", "Document", "Text", "CheckBox",
            "RadioButton", "ComboBox", "ScrollBar", "TitleBar", "StatusBar", "Image", "Hyperlink", "Slider", "Spinner", "ProgressBar", "ToolTip", "Thumb", "Separator")
+NASCOSTA = " (nascosta, forse da un filtro)"   # la riga c'e', ma chi guarda la tabella non la vede nemmeno scorrendo
 _RICORDATE: dict[tuple, dict[str, int]] = {}   # (finestra, tabella) -> le righe trovate cercando: per andarci non si cerca un'altra volta
 
 
@@ -318,6 +319,10 @@ def _a_colpo_sicuro(e: dict, colonna: int, campioni: list[str], parola: str, qua
                 fuori.append(da)
                 da += passo
         if fuori:
+            # Dodici caselle in ordine non dicono che lo siano tutte: se li' accanto non lo sono («10/01, 11/01, 10/01»), altre uguali possono stare piu' in la'
+            vicine = [chiave(_scritto(e, i, colonna)) for i in range(max(0, min(fuori) - 20), min(e["quante"], max(fuori) + 21))]
+            if None in vicine or not all(a <= b if cresce else a >= b for a, b in zip(vicine, vicine[1:])):
+                return []
             return fuori
     return []
 
@@ -388,14 +393,16 @@ def cerca(e: dict, cercato: str, quante: int = 8, secondi: float = 6.0) -> tuple
         if i not in out:
             caselle = [_scritto(e, i, c["i"]) for c in colonne]
             if parole_in(cercato, " ".join(caselle)):
-                out[i] = _in_fila(caselle)
+                out[i] = _in_fila(caselle) + ("" if any(_zona(e, i, c["i"]) for c in colonne) else NASCOSTA)
         return len(out) >= quante
 
     def fatto(tutto: bool) -> tuple:
         trovate = [(out[i], i) for i in sorted(out)][:quante]
+        scritte = [t for t, _i in trovate]
+        nuove = {t: i if scritte.count(t) == 1 else -1 for t, i in trovate}   # -1 = ce n'e' piu' d'una uguale: quale, non si sa
         if len(_RICORDATE) > 40:
             _RICORDATE.clear()
-        _RICORDATE[(e["h"], e["chi"])] = {**dict(list(_RICORDATE.get((e["h"], e["chi"]), {}).items())[-60:]), **dict(trovate)}
+        _RICORDATE[(e["h"], e["chi"])] = {**dict(list(_RICORDATE.get((e["h"], e["chi"]), {}).items())[-60:]), **nuove}
         return trovate, tutto
     da_vedere = sorted({round(k * (e["quante"] - 1) / 11) for k in range(12)})
     campioni = {c["i"]: [piatto(_scritto(e, i, c["i"])) for i in da_vedere] for c in colonne}
@@ -415,8 +422,8 @@ def cerca(e: dict, cercato: str, quante: int = 8, secondi: float = 6.0) -> tuple
 def porta(e: dict, nome: str) -> bool:
     """Fa scorrere la tabella fino alla riga che si chiama cosi'. True = adesso si vede."""
     from .tabelle import si_chiama
-    dove = [i for t, i in _RICORDATE.get((e["h"], e["chi"]), {}).items() if si_chiama({"riga": t}, nome) and _intera(e, i) == t]
-    if not dove:
+    dove = [i for t, i in _RICORDATE.get((e["h"], e["chi"]), {}).items() if si_chiama({"riga": t}, nome) and (i < 0 or _intera(e, i) == t)]
+    if not dove or min(dove) < 0:
         dove = [i for t, i in cerca(e, nome.split(" | ")[0] if " | " in nome else nome, 4, 5.0)[0] if si_chiama({"riga": t}, nome)]
     return len(dove) == 1 and _scorri(e, dove[0])
 
@@ -485,23 +492,30 @@ def scegli(voce: dict) -> bool:
     def presa() -> bool:
         """Qt 5 delle caselle non dice se sono scelte, ma dove sta il cursore della tabella si'."""
         return bool(s.CurrentIsSelected if s else (x := casella()) and x.CurrentHasKeyboardFocus)
+
+    def ancora_lei() -> bool:
+        """Mentre si scorreva o si cliccava ne puo' essere arrivata una nuova in cima: a quel posto adesso c'e' un'altra."""
+        if not _uguale(_intera(e, quale), era):
+            raise Cambiato(era)
+        return True
     if s:
         try:
             s.Select()
         except Exception:  # noqa: BLE001 - non ne e' capace
             pass
         if presa():
-            return True
+            return ancora_lei()
     # allora un clic, mandato come messaggio
     if not _scorri(e, quale) or not (z := _zona(e, quale, colonna["i"])):
         return False
+    ancora_lei()
     x, y = _nella_finestra(e["h"], (max(z[0], e["dentro"][0]) + min(z[2], e["dentro"][2])) // 2, (z[1] + z[3]) // 2)
     _messaggio(e["h"], 0x0201, 1, x, y)
     _messaggio(e["h"], 0x0202, 0, x, y)
     fine = time.time() + 0.5
     while not (scelta := presa()) and time.time() < fine:
         time.sleep(0.02)
-    return scelta
+    return scelta and ancora_lei()
 
 
 def _nella_finestra(finestra: int, x: int, y: int) -> tuple[int, int]:
