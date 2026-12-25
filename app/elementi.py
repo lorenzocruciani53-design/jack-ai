@@ -957,12 +957,12 @@ def _scegli(dati: dict, filtro: str) -> list[dict]:
     return scelti
 
 
-def _riga(i: int, e: dict) -> str:
+def _riga(i: int, e: dict, quanto: int = 220) -> str:
     # Le righe (una chat con l'ultimo messaggio, una mail) piu' lunghe: a 80 lettere il messaggio arrivava tagliato.
     che = "testo" if e.get("f") else TIPI.get(e["t"], e["t"])   # un campo che si legge e basta non e' un campo
     return (f"{i}. {che}: {pc_pagina.visibile(tabelle.corta(e.get('riga') or '') or e['n'][:200 if e['t'] == 'DataItem' else 80]) or '(senza nome)'}"
             + (f" [= {e['nota']}]" if e.get("nota") else "") + (f" ({e['s']})" if e.get("s") else "")
-            + (f" (contiene «{e['v'][:60]}»)" if e.get("v") and not e.get("riga") and e["v"] != e["n"] else "") + pc_pagina.si_sceglie(e.get("o"), e.get("v")) + (" [password]" if e["p"] else "")
+            + (f" (contiene «{e['v'][:60]}»)" if e.get("v") and not e.get("riga") and e["v"] != e["n"] else "") + pc_pagina.si_sceglie(e.get("o"), e.get("v"), quanto) + (" [password]" if e["p"] else "")
             + (" [cursore qui]" if e.get("c") else ""))
 
 
@@ -1038,7 +1038,7 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     ultimi[:] = interi + [e for e in mostrati if not any(e is x for x in interi)]
     _segna_da_dove(dati)
     numero = {id(e): i for i, e in enumerate(ultimi, 1)}
-    note = note_whatsapp(dati, mostrati)
+    note, quanto = note_whatsapp(dati, mostrati), pc_pagina.quanto_dire(mostrati)
     righe, colonne = [], ""
     for i, e in ((numero[id(e)], e) for e in mostrati):
         if e.get("colonne") and e["colonne"] != colonne or e.get("di"):
@@ -1047,7 +1047,7 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
             quali = (f"righe {da}-{a} di {quante}, le altre con «cerca»" if da else f"{quante} voci, qui quelle in vista" if quante else
                      "ce ne sono altre piu' giu' o piu' su, «cerca» guarda anche quelle" if colonne and e.get("riga") and tabelle.continua(dati.get("hwnd") or 0) else "")
             righe.append(f"({'Tabella, colonne: ' + colonne if colonne else 'Elenco'}{'; ' + quali if quali and colonne else ': ' + quali if quali else ''})")
-        righe.append(_riga(i, e))
+        righe.append(_riga(i, e, quanto))
     if dati.get("a_vista"):
         righe.append("(Questo programma non dice i suoi campi e pulsanti: li ho letti guardando la finestra. Si usano uguale: pc_scrivi_testo con «nome» = il campo, "
                      "pc_clicca_elemento col nome. Quello che c'e' scritto adesso nei campi e' qui sopra.)")

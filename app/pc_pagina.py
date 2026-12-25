@@ -641,18 +641,34 @@ def nome_pulito(nome) -> str:
     return n.replace("(senza nome)", "").strip()
 
 
-def si_sceglie(voci, dentro="") -> str:
-    """« (si sceglie tra: Latina, Terracina)»: le altre voci di un menu a tendina. "" = non ce ne sono."""
+def quanto_dire(elementi: list[dict]) -> int:
+    """Quante lettere di ogni menu a tendina si dicono: con uno o due menu quasi tutte le voci, in un modulo pieno di menu solo le prime. Con dieci bici su ventidue l'AI ne ha scelta una a caso (25/12/2026)."""
+    quanti = sum(1 for e in elementi if e.get("o"))
+    return 800 if quanti <= 2 else 420 if quanti <= 5 else 220
+
+
+def voci_dette(tra: str) -> list[str]:
+    """Le voci scritte da si_sceglie(), una per una. «1 - City uomo, grigia, 2 - City uomo, blu»: le virgole dentro le voci non le dividono."""
+    tra = re.sub(r" e altre \d+$", "", str(tra or "").strip())
+    if tra.startswith("«"):
+        return [v.strip() for v in re.findall(r"«([^«»]+)»", tra)]
+    numerate = re.split(r", (?=\d{1,7} ?[-–:.)] ?\S)", tra) if re.match(r"\d{1,7} ?[-–:.)] ?\S", tra) else []
+    return [v.strip() for v in (numerate if len(numerate) > 1 and "," in "".join(numerate) else tra.split(", ")) if v.strip()]
+
+
+def si_sceglie(voci, dentro="", quanto: int = 220) -> str:
+    """« (si sceglie tra: Latina, Terracina)»: le altre voci di un menu a tendina. "" = non ce ne sono. Quelle con una virgola dentro vanno fra virgolette."""
     voci, dette, lungo = [v for v in voci or [] if v != dentro], [], 0
+    virgole = any("," in v for v in voci)
     for v in voci:
-        lungo += len(v) + 2
-        if lungo > 220:
+        lungo += len(v) + (4 if virgole else 2)
+        if lungo > quanto:
             break
-        dette.append(v[:60])
+        dette.append(f"«{v[:60].replace('«', '').replace('»', '')}»" if virgole else v[:60])
     return " (si sceglie tra: " + ", ".join(dette) + (f" e altre {len(voci) - len(dette)}" if len(voci) > len(dette) else "") + ")" if dette else ""
 
 
-def riga(numero: int, e: dict, nuovo: bool = False) -> str:
+def riga(numero: int, e: dict, nuovo: bool = False, quanto: int = 220) -> str:
     r = f"{numero}. {e.get('t')}: {e.get('n') or '(senza nome)'}"
     if e.get("g"):
         r += f" (di: {e['g']})"
@@ -662,7 +678,7 @@ def riga(numero: int, e: dict, nuovo: bool = False) -> str:
         r += f" ({e['s']})"
     if e.get("v"):
         r += f" (contiene «{e['v']}»)"
-    r += si_sceglie(e.get("o"), e.get("v"))
+    r += si_sceglie(e.get("o"), e.get("v"), quanto)
     if e.get("u"):
         r += f" → {e['u']}"
     return r + (" [password]" if e.get("p") else "") + (" [cursore qui]" if e.get("c") else "") + (" [nuovo]" if nuovo else "")

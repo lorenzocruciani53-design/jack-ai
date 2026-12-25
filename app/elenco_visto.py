@@ -59,7 +59,7 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     testo, nuovo, scelte, servono = str(esito.get("testo") or esito.get("errore") or ""), {}, {}, set()
     for m in _RIGA.finditer(testo):
         if m[2] == "menu a tendina" and (tra := _SI_SCEGLIE.search(m[3])):
-            scelte[pc_pagina.piano(_nome(m[3]))] = [v.strip() for v in re.sub(r" e altre \d+$", "", tra[1]).split(", ") if v.strip()]
+            scelte[pc_pagina.piano(_nome(m[3]))] = pc_pagina.voci_dette(tra[1])
         dentro = _CONTIENE.search(m[3]) or (_COM_E.search(m[3]) if m[2] in _SI_SPUNTA else _APERTA.search(m[3]) if m[2] == "scheda" else None)
         nuovo.setdefault(int(m[1]), (m[2], _nome(m[3]), dentro[1] if dentro else ""))
         if m[2] in _CAMPI and _SERVE.search(m[3]):

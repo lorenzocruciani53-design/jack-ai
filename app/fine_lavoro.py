@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, pronti_documenti, pronti_file, quale_riga, quando_detto, requisiti, somme
+from . import a_persona, azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, pronti_documenti, pronti_file, quale_riga, quando_detto, quello_giusto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -523,6 +523,11 @@ def _a_mente(stato: dict, risposta: str) -> str:
     return somme.a_mente(stato, estranei.chiesto(stato), risposta)
 
 
+def _quella_giusta(stato: dict, risposta: str) -> str:
+    """In riparazione c'e' finita la bici 1, e l'utente aveva detto la 12."""
+    return quello_giusto.rimasta(stato, estranei.chiesto(stato), estranei.intera(stato))
+
+
 def _a_persona(stato: dict, risposta: str) -> str:
     """«5,50 € × 9 giorni × 2 persone», e il posto auto si paga una volta sola."""
     return a_persona.controlla(stato, estranei.intera(stato), risposta)
@@ -562,10 +567,10 @@ def _non_detto(stato: dict, risposta: str) -> str:
     return non_trovato.non_detto(stato, estranei.chiesto(stato), risposta, _dove_altro(stato))
 
 
-_CONTROLLI = {"in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"quella giusta": _quella_giusta, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
 
 
-_ANCHE_SE_CHIEDE = ("in ordine", "era li'", "tutte", "cerca ancora")
+_ANCHE_SE_CHIEDE = ("quella giusta", "in ordine", "era li'", "tutte", "cerca ancora")
 
 
 def manca(stato: dict, risposta) -> str:
@@ -600,6 +605,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta
     if stato.get("sul_pc"):
         risposta = requisiti.dritta(stato, somme.corretta(stato, risposta))
+    if "quella giusta" in detti and (vero := quello_giusto.verita(stato, estranei.chiesto(stato), estranei.intera(stato))):
+        return risposta.rstrip() + "\n\n" + vero
     if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not _AMMETTE.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."
     if "disegno" in detti and _niente_disegno(stato, risposta):

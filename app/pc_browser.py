@@ -980,7 +980,8 @@ def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set
         return (f"{testa}\nNon c'è niente con «{cerca}» in tutta la pagina, né fra i pulsanti né nel testo (i numeri dell'ultimo elenco valgono ancora): prova un'altra parola."
                 + _in_che_lingua(m) + _dove_puo_stare(m, dati, parole))
     m["elementi"] = scelti
-    righe += [pc_pagina.riga(i, e, bool(nuovi) and pc_pagina.firma(e) in nuovi) for i, e in zip(_numera(m, dati, scelti), scelti)]
+    quanto = pc_pagina.quanto_dire(scelti)
+    righe += [pc_pagina.riga(i, e, bool(nuovi) and pc_pagina.firma(e) in nuovi, quanto) for i, e in zip(_numera(m, dati, scelti), scelti)]
     if altri > 0:
         righe.append(f"… altri {altri}: pc_browser_elementi con «cerca» per trovarli.")
     if not scelti:

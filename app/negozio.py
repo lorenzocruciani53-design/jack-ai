@@ -49,7 +49,7 @@ def come_sta(taglia: str, testo: str) -> str:
     viste, altre = [], 0
     for tipo, resto in _righe(testo):
         if tipo == "menu a tendina" and (m := _SI_SCEGLIE.search(resto)):
-            voci = [v for v in m[1].split(", ") if _che_taglia(v)[0]]
+            voci = [v for v in pc_pagina.voci_dette(m[1]) if _che_taglia(v)[0]]
         else:
             voci = [resto] if tipo in _PREMIBILI and _che_taglia(resto)[0] else []
         for v in voci:
