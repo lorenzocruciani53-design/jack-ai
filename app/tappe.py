@@ -20,6 +20,7 @@ _I = re.IGNORECASE
 MINIMO, MASSIMO = 3, 16   # tappe in una richiesta: con due si lavora come sempre
 GIRI = 26               # passi per ogni tappa; prima erano 50 per tutto il lavoro
 GIRI_IN_TUTTO = 220
+_QUANTO_PRIMA = 400     # caratteri da guardare prima di un comando
 _LETTI, _VISTA = 12_000, 3_500         # caratteri di testi letti che si portano avanti
 APERTA, FATTA, NO = "da fare", "fatta", "non riuscita"
 
@@ -53,6 +54,33 @@ _NON_COMANDA = re.compile(r"(?:(?<![^\W_])(?:il|lo|la|i|gli|le|un|uno|una|(?:de|
 _VOCE = re.compile(r"(?m)^[ \t]*(?:[-•*–]|\d{1,2}[.)])[ \t]+(?=\S)")
 # «Scrivi in lista.txt: compra il latte, chiama Anna»: dopo i due punti c'e' che cosa scrivere, non altre cose da fare.
 _DETTA = re.compile(r"(?i)\b(?:scriv\w+|riscriv\w+|annota\w*|segna\w*|mand\w+|invia\w*|rispond\w+|aggiung\w+|dett[ao]|write|send|reply|add|type|escrib\w+|env[ií]\w+|écri\w+|envoi\w+|schreib\w*|schick\w*|escrev\w+)\b[^.;:\n]{0,120}:|\b(?:testo|messaggio|frase|text|message|texto|mensaje|texte|nachricht|mensagem)\s{0,2}:")
+# «Crea un file con la lista delle cose da fare: chiama Anna, stampa il contratto e prenota il dentista»: anche quello e' il testo da scriverci (25/12/2026: ne faceva tre lavori). «Fai queste cose: …», «segui
+# queste istruzioni: …» e «prepara la lista degli invitati: apri il foglio…» invece sono cose da fare.
+_CI_SCRIVE = re.compile(r"(?i)\b(?:cre[aio]\w*|prepar\w+|realizz\w+|gener\w+|stampa\w*|disegna\w*|mett\w+|inseri\w+|impost\w+|compil\w+|appendi\w*|programma\w*|apri\w*|(?P<fai>fa['’]?|fai|fammi|facci|fanne|haz\w*|fais|mach\w*|faça)|"
+                        r"create|make|prepare|print|draw|put|set|design|pon\w*|añad\w+|dibuj\w+|imprim\w+|crée\w*|prépar\w+|dessin\w+|mets|ajout\w+|erstell\w*|druck\w*|zeichn\w*|crie|desenh\w+|coloque|adicion\w+)(?![\w'’])")
+_COSE_SCRITTE = re.compile(r"(?i)(?P<quale>\b(?:quest[aei]|quell[ae]|these|those|estas?|estos|ces|diese\w*|estes)\s+)?\b(?:promemoria|volantin[oi]|cartell[oi]|avvis[oi]|bigliett\w+|locandin[ae]|manifest[oi]|post[- ]?it|memo|checklist|scaletta|etichett[ae]|cose\s+da\s+fare|to[- ]?do|"
+                           r"faccende|commissioni|compiti|impegni|mansioni|(?P<regole>regole|istruzioni|consigli|instructions|rules|instrucciones|reglas|consignes|règles|anleitung|regeln|instruções|regras)|"
+                           r"reminders?|flyers?|leaflets?|posters?|signs?|notices?|sticky\s+notes?|errands|chores|recordatorios?|cartel(?:es)?|folletos?|lista\s+de\s+(?:tareas|tarefas)|tareas|recados|rappels?|affiches?|affichettes?|"
+                           r"pense-bête|liste\s+de\s+tâches|tâches|erinnerung(?:en)?|aufgaben(?:liste)?|schild|plakat|zettel|aushang|einkaufsliste|lembretes?|tarefas|cartaz|folheto)(?![\w-])")
+_SEGUENDO = re.compile(r"(?i)\b(?:segu\w+|esegu\w+|second[oi]|come\s+da|in\s+base\s+a\w*|rispettando|follow\w*|according|sigu\w+|suiv\w+|selon|befolg\w*|nach)\s*(?:\w+\s+){0,2}\Z")
+_FAI_QUESTO = re.compile(r"(?i)\b(?:fai|fare|fa['’]?|fammi|esegui|svolgi|do|haz|fais|mach|faça)\s+(?:tutt[oe]\s+)?(?:quest[oaei]|quanto\s+segue|le\s+seguenti|cos[iì]|these|the\s+following|this|esto|estas|ceci|das|folgendes|isto|estas)\b[^.;:]{0,60}\Z")
+_CON_SCRITTO = re.compile(r"(?i)\b(?:con\s+(?:su\s+|sopra\s+)?(?:la\s+)?scritt[oaie]|con\s+(?:sopra|dentro)|che\s+(?:dic[ae]|recit[ai]|contenga)|con\s+(?:l['’]|il\s+|la\s+|un['’]?\s*|una\s+|quest['’oaie]*\s*|(?:i|le)\s+(?:seguenti\s+)?)(?:lista|elenco|voci|righe|punti|"
+                          r"parole|frasi|scritte)|that\s+says|saying|with\s+(?:this|the|these)\s+(?:list|lines|words|points)|que\s+diga|con\s+(?:esta|la)\s+lista|qui\s+dit|avec\s+cette\s+liste|auf\s+dem\s+steht|mit\s+(?:dieser|der)\s+liste|com\s+(?:esta|a)\s+lista)\s*\Z")
+
+
+def _da_scrivere(prima: str) -> bool:
+    """La frase che finisce coi due punti introduce un testo, non altre cose da fare."""
+    if _CON_SCRITTO.search(prima):
+        return True
+    if _FAI_QUESTO.search(prima):
+        return False
+    for cosa in _COSE_SCRITTE.finditer(prima):
+        verbo = next(iter(list(_CI_SCRIVE.finditer(prima, 0, cosa.start()))[-1:]), None)
+        if verbo and not _SEGUENDO.search(prima[:cosa.start()]) and not (cosa["quale"] and (verbo["fai"] or cosa["regole"])):
+            return True
+    return False
+
+
 _PER_OGNUNO = re.compile(r"(?i)\bper\s+(?:ogni|ognun\w|ciascun\w)\b[^.;:\n]{0,120}:|\bfor\s+each\b[^.;:\n]{0,120}:|\bpara\s+cada\b[^.;:\n]{0,120}:|\bpour\s+chaque\b[^.;:\n]{0,120}:|\bfür\s+jede\w*\b[^.;:\n]{0,120}:")
 _MODIFICA = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:usa|lascia|tieni|evita|attent\w|attenzione|ricorda\w*\s+(?:che|di)|fai\s+(?:attenzione|in\s+modo|così|cosi)|use|keep|leave|make\s+sure|be\s+careful)\b")
 
@@ -69,9 +97,37 @@ def _numeri_in_riga(testo: str) -> list[int]:
     return trovati if len(trovati) > 1 else []
 
 
-def _comandi(testo: str):
+# «La rata fissa di Rossi», «la lista completa degli imperatori», «per data di ultima modifica», «le nuove leggi sul lavoro»: sono anche nomi e aggettivi. Attaccate alla parola di prima
+# comandano solo se dopo c'e' la cosa: «completa il modulo».
+_ANCHE_ALTRO = re.compile(r"(?i)(?:fissa|completa|attiva|verifica|modifica|premi|leggi|importa)")
+_LA_COSA_DOPO = re.compile(r"(?i)\s{1,3}(?:(?:il|lo|la|i|gli|le|un|uno|una|quest[oaie]|quell[oaie]|quel|quei|quegli|tutt[oaie]|ogni|due|tre|\d+|bluetooth|wi-?fi)\b|(?:l|un|quest|quell)['’]|[«\"“])")
+_E_UN_NOME = re.compile(r"(?i)\s{1,3}(?:di|del|dello|della|dei|degli|delle)\s+(?!nuovo\b|(?:non\s+)?\w+(?:[aei]re|r[lcmtv][oaie]|rsi)\b)")
+_ABITUDINE = re.compile(r"(?i)\s{1,3}(?:sempre|spesso|mai|di\s+solito)\b")   # «il mio capo manda sempre il materiale il lunedi'»
+_PAROLE_ITALIANE = re.compile(r"(?i)(?<![\w'’])(?:il|gli|dello|della|delle|degli|dei|nel|nello|nella|nei|nelle|negli|sul|sullo|sulla|sui|sulle|sugli|di|che|poi|dal|dalla|dai|dalle|è|ed|ogni|quest[oaie]|quell[oaie]|tutt[ie]|alla|alle|agli|ai|sono|ho)(?!\w)")
+_PAROLE_DI_ALTRI = re.compile(r"(?i)(?<![\w'’])(?:the|and|of|to|my|it|them|then|with|from|into|this|that|for|all|el|los|las|y|luego|después|esta|este|en|les|des|et|puis|dans|du|une|au|aux|mon|mes|und|der|die|das|den|dem|ein|eine|dann|mit|von|zu|auf|im|meine?|"
+                              r"os|as|em|uma|um|não|depois|na|com|meus?|minhas?)(?!\w)")
+
+
+def _italiano(testo: str) -> bool:
+    """In una richiesta italiana «Conte» e «Salve» non sono i comandi portoghesi «conta» e «salva»."""
+    return len(_PAROLE_ITALIANE.findall(testo)) > len(_PAROLE_DI_ALTRI.findall(testo))
+
+
+def _comandi(testo: str, italiano: bool | None = None):
     """Dove comincia ogni cosa da fare. «La stampa», «in download», «non cancellare» non lo sono."""
-    return (m for m in _COMANDO.finditer(testo) if not _NON_COMANDA.search(testo[max(0, m.start() - 14):m.start()]))
+    italiano = _italiano(testo) if italiano is None else italiano
+    for m in _COMANDO.finditer(testo):
+        if m["altra"] and italiano or _NON_COMANDA.search(testo[max(0, m.start() - 14):m.start()]):
+            continue
+        dopo = testo[m.end():m.end() + 40]
+        if _ABITUDINE.match(dopo) or _ANCHE_ALTRO.fullmatch(m[0]) and (
+                _E_UN_NOME.match(dopo) or not _LA_COSA_DOPO.match(dopo) and not _DOPO_UN_TAGLIO.search(testo[max(0, m.start() - 40):m.start()])):
+            continue
+        yield m
+
+
+_I_DUE_PUNTI = re.compile(r"(?<![^.;:\n!?])[^.;:\n!?]{8,220}:(?=\s)")
+_FINE_DEL_TESTO = re.compile(r"\n\s*\n|[.;](?=\s|$)|\n(?!\s*(?:[-•*–]|\d{1,2}[.)])\s)|$")
 
 
 def _coperto(testo: str) -> str:
@@ -79,12 +135,15 @@ def _coperto(testo: str) -> str:
     def via(m) -> str:
         return m[0][0] + "\x01" * (len(m[0]) - 2) + m[0][-1]
     testo = re.sub(r"«[^«»]{1,2000}»|“[^“”]{1,2000}”|\"[^\"\n]{1,2000}\"|(?<!\w)'[^'\n]{2,300}'(?!\w)", via, testo)
-    for come in (_DETTA, _PER_OGNUNO):
+    for come in (_DETTA, _I_DUE_PUNTI, _PER_OGNUNO):
         inizio = 0
         while m := come.search(testo, inizio):
-            fine = re.compile(r"\n\s*\n|[.;](?=\s|$)|\n(?!\s*(?:[-•*–]|\d{1,2}[.)])\s)|$").search(testo, m.end())
+            if come is _I_DUE_PUNTI and not _da_scrivere(m[0][:-1]):
+                inizio = m.end()
+                continue
+            fine = _FINE_DEL_TESTO.search(testo, m.end())
             dentro = testo[m.end():fine.start()]
-            testo = testo[:m.end()] + re.sub(r"[^\n]", "\x01", dentro) + testo[fine.start():] if not _VOCE.search(dentro) or come is _DETTA else testo
+            testo = testo[:m.end()] + re.sub(r"[^\n]", "\x01", dentro) + testo[fine.start():] if not _VOCE.search(dentro) or come is not _PER_OGNUNO else testo
             inizio = max(fine.start(), m.end())
             if inizio >= len(testo):
                 break
@@ -93,24 +152,25 @@ def _coperto(testo: str) -> str:
 
 def pezzi(chiesto: str) -> list[str]:
     """La richiesta tagliata dove comincia un'altra cosa da fare. Rimessi in fila danno la richiesta com'era: niente si perde e niente si aggiunge."""
-    testo = _coperto(chiesto)
+    testo, it = _coperto(chiesto), _italiano(chiesto)
     tagli = {m.start() for m in _VOCE.finditer(testo)} | set(_numeri_in_riga(testo))
-    for m in _comandi(testo):
-        prima = testo[:m.start()]
+    for m in _comandi(testo, it):
+        da = max(0, m.start() - _QUANTO_PRIMA)   # quello che conta sta li' vicino: guardare ogni volta dall'inizio, in un testo lungo, costava quasi un secondo
+        prima = testo[da:m.start()]
         if m["forte"] or _DOPO_UN_TAGLIO.search(prima) or _CON_QUALCOSA.match(testo, m.end()) and (dove := _DOVE_QUANDO.search(prima.rstrip(" \t"))) and dove["posto"]:   # «…, nel gestionale segna pagata la 118»
             dove = _INIZIO_LEGA.search(prima)
-            inizio = dove.start() if dove else m.start()
+            inizio = dove.start() if dove else m.start() - da
             davanti = _DOVE_QUANDO.search(prima.rstrip(" \t")) if inizio and not dove else None
-            if davanti and davanti[0].strip() and not any(_comandi(davanti[0])) and "\x01" not in davanti[0]:
+            if davanti and davanti[0].strip() and not any(_comandi(davanti[0], it)) and "\x01" not in davanti[0]:
                 inizio = davanti.start()
             elif _COL_PRONOME.search(m[0]) and not re.search(r"[.,;:!?\n]\s*$", prima):
-                inizio = _dalla_cosa(prima, inizio)
-            tagli.add(inizio)
+                inizio = _dalla_cosa(prima, inizio, it)
+            tagli.add(da + inizio)
     punti = sorted(t for t in tagli if chiesto[:t].strip())
     fette = [chiesto[a:b] for a, b in zip([0, *punti], [*punti, len(chiesto)])]
     uniti: list[str] = []
     for fetta in fette:   # un pezzo senza niente da fare sta con quello di prima (o con quello dopo, se e' l'inizio)
-        if uniti and (_MODIFICA.match(fetta) or not _parla(uniti[-1])):
+        if uniti and (_MODIFICA.match(fetta) or not _parla(uniti[-1], it)):
             uniti[-1] += fetta
         else:
             uniti.append(fetta)
@@ -123,8 +183,8 @@ _LA_COSA = re.compile(r"(?i)(?<![\w'’])(?:tutt[ei]\s+)?(?:i|gli|le|il|lo|la|qu
 _CON_PREPOSIZIONE = re.compile(r"(?i)(?<![^\W_])(?:di|a|da|in|con|su|per|tra|fra|sopra|sotto|dentro|dopo|prima|verso|senza|e|ed|o|che|come)\s+$")
 
 
-def _dalla_cosa(prima: str, inizio: int) -> int:
-    ultimo = next(iter(list(_comandi(prima[:inizio]))[-1:]), None)
+def _dalla_cosa(prima: str, inizio: int, italiano: bool | None = None) -> int:
+    ultimo = next(iter(list(_comandi(prima[:inizio], italiano))[-1:]), None)
     da = ultimo.end() if ultimo else 0
     cose = [c for c in _LA_COSA.finditer(prima, da, inizio) if not _CON_PREPOSIZIONE.search(prima[da:c.start()])]
     if not cose or ultimo and not _COL_PRONOME.search(ultimo[0]) and not prima[da:cose[-1].start()].strip():
@@ -140,9 +200,9 @@ _INIZIO_LEGA = re.compile(rf"(?:(?<![^\W_]){_LEGA}[\s,]+)+$", _I)
 _VUOLE = re.compile(r"(?i)\b(?:ho\s+bisogno|mi\s+serv\w+|vorrei|voglio|dev[eio]\w*|dovresti|bisogna|va(?:nno)?\s+(?:in|nell?\w*|mess\w+|su\w*)|i\s+need|i\s+want|should|must|quiero|necesito|je\s+veux|j['’]ai\s+besoin|ich\s+(?:brauche|möchte|will)|soll\w*|preciso|quero)\b")
 
 
-def _parla(fetta: str) -> bool:
+def _parla(fetta: str, italiano: bool | None = None) -> bool:
     """Dentro c'e' almeno una cosa da fare, o una voce di un elenco."""
-    return bool(_VOCE.match(fetta.lstrip("\n")) or _PER_OGNUNO.search(fetta) or any(_comandi(_coperto(fetta))) or len(fetta) > 60 and _VUOLE.search(fetta))
+    return bool(_VOCE.match(fetta.lstrip("\n")) or _PER_OGNUNO.search(fetta) or any(_comandi(_coperto(fetta), italiano)) or len(fetta) > 60 and _VUOLE.search(fetta))
 
 
 # Quello che non e' una tappa da solo. Aprire e prendere stanno con quello che si fa dopo; salvare, chiudere, dare il nome e dire com'e' andata stanno con quello che si e' fatto prima.
@@ -164,30 +224,31 @@ _VALE_SEMPRE = re.compile(r"(?i)^\W*(?:non|senza|niente|mi\s+raccomando|attent[o
 
 # «Scarica il modulo e mettilo nei Documenti», «convertila e metti il risultato sul desktop», «se c'è già, sostituiscilo»: dove va quello che ha appena fatto, e a che condizione.
 _FA_USCIRE = re.compile(r"(?i)^(?:crea|convert|scaric|unisc|estra|scompatta|esport|fan?(?:i|ne|mmi|lo|la)\b|prepara|disegn|traduc|riassum|copi|stamp|download|make|create|export|merge|extract|descarg|convier|erstell|télécharg|baix|cr[ée])")
-_DOVE_LO_METTE = re.compile(r"(?i)^(?:(?:mett|salv|port|lasci|spost|copi)[ai]?(?:l[oaie]|mel[oaie])\b|(?:metti|salva|sposta|lascia)\s+(?:tutto|(?:il|la|i|le)\s+(?:risultat|file|foto|cop|pdf|zip|documento)\w*)\b|(?:put|save)\s+(?:it|them|the\s+result)\b|gu[aá]rdal[oa]|ponl[oa])")
+_DOVE_LO_METTE = re.compile(r"(?i)^(?:(?:mett|salv|port|lasci|spost|copi)[ai]?(?:l[oaie]|mel[oaie])\b|(?:mett|spost|copi|salv|aggiung|inserisc)[ai]ci\b|(?:metti|salva|sposta|lascia)\s+(?:tutto|(?:il|la|i|le)\s+(?:risultat|file|foto|cop|pdf|zip|documento)\w*)\b|(?:put|save)\s+(?:it|them|the\s+result)\b|gu[aá]rdal[oa]|ponl[oa])")
 _A_CONDIZIONE = re.compile(r"(?i)^(?:se|ma\s+se)\s+(?:(?:non\s+)?(?:c['’]|ce\s+n['’])[eè]['’]?|(?:non\s+)?(?:ci\s+sono|ce\s+ne\s+sono|esist\w+|serve|bast\w+|riesc\w+|trov\w+)|gi[aà]|no\b|manca)|^(?:altrimenti|se\s+no|sennò|otherwise|if\s+(?:it|there|they|not|you\s+can['’]t)|falls|sonst|sinon|s['’]il|si\s+(?:ya|no)\b|se\s+(?:já|não))")
 
 
 _IL_PRONOME = re.compile(r"(?i)(?!salva|chiudi)\w{3,}(?<!g)l[oaie]\b")
 
 
-def _dal_comando(fetta: str) -> str:
+def _dal_comando(fetta: str, italiano: bool | None = None) -> str:
     """«Su scarpe.test trova le più economiche»: il pezzo letto dal suo comando. Davanti c'e' solo dove."""
-    primo = next(iter(_comandi(_coperto(fetta))), None)
+    primo = next(iter(_comandi(_coperto(fetta), italiano)), None)
     return fetta[primo.start():] if primo and primo.start() <= 120 else fetta
 
 
 def raggruppa(fette: list[str]) -> list[list[int]]:
     """Quali pezzi fanno una tappa sola."""
     gruppi: list[list[int]] = []
+    it = _italiano("".join(fette))
     aperto = documento = in_uno = False   # aperto: l'ultimo gruppo aspetta quello che si fa dopo («apri il file…»); documento: ci si puo' ancora ritoccare; in_uno: le righe dell'elenco vanno insieme
     for k, fetta in enumerate(fette):
         voce = bool(_VOCE.match(fetta.lstrip("\n")))
-        comando, detta = _dal_comando(fetta), _a_posto(fetta)
+        comando, detta = _dal_comando(fetta, it), _a_posto(fetta)
         con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta) or bool(k and not voce and (
-            _A_CONDIZIONE.match(detta) or _DOVE_LO_METTE.match(detta) and (_FA_USCIRE.match(_dal_comando(fette[k - 1])) or _VUOLE.search(fette[k - 1]))))
+            _A_CONDIZIONE.match(detta) or _DOVE_LO_METTE.match(detta) and (_FA_USCIRE.match(_dal_comando(fette[k - 1], it)) or _VUOLE.search(fette[k - 1]))))
         ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta)
-        if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]])) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):
+        if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]], it)) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):
             gruppi[-2:] = [[*gruppi[-2], *gruppi[-1]]]   # «inserisci il cliente…, iscrivilo alla newsletter, e salva»: e' lo stesso modulo
         if gruppi and (in_uno if voce else aperto or con_prima or ritocco):
             gruppi[-1].append(k)
@@ -356,10 +417,16 @@ def senza_permesso(testo, chiede) -> str:
     return testo
 
 
+# Un segno davanti si toglie solo se non dice niente: «-120,50 €», «+39 333…» e ««Fatture 2026» creata» lo perdevano, e «Fattoria Verdolini» diventava «Ria Verdolini» (25/12/2026).
+_DAVANTI = re.compile(r"^(?:[\s✓✔✅☑\ufe0f•]|\.{2,}|…|[-–—*>](?=\s)|#{1,6}(?=\s))+")
+_DAVANTI_ANCHE = re.compile(r"(?i)^(?:\**(?:tappa|step|etapa|étape|schritt)\s*\d+(?:\s*(?:di|of|de|von|/)\s*\d+)?(?!\w)\s*(?:(?:completat[ao]|finit[ao]|fatt[ao]|done|terminad[ao])(?!\w))?\**\s*[:.–-]*\**\s*)?"
+                            r"(?:\**(?:fatto|done|hecho|fait|erledigt|feito)(?![\w-])\**[ \t]*(?:[✓✔✅!:.,–-]\ufe0f?\**\s*|\n\s*)+)?")
+
+
 def _riga(testo) -> str:
     """La frase con cui l'AI ha chiuso la tappa, senza «Fatto ✓» davanti e senza la domanda in fondo («Vuoi che continui?»). "" = non dice niente: «Ecco.», «Fatto.»."""
     testo = re.sub(r"(?s)```.*?```", "", str(testo or "")).strip()
-    testo = re.sub(r"(?i)^\W*(?:(?:tappa|step|etapa|étape|schritt)\s*\d+(?:\s*(?:di|of|de|von|/)\s*\d+)?\s*(?:completat[ao]|finit[ao]|fatt[ao]|done|terminad[ao])?\s*[:.–-]*\s*)?(?:(?:fatto|done|hecho|fait|erledigt|feito)\s*[✓✔✅!:.]*\s*)?", "", testo)
+    testo = _DAVANTI.sub("", _DAVANTI_ANCHE.sub("", _DAVANTI.sub("", testo)))
     frasi = re.split(r"(?<=[.!?])\s+(?=\S)", testo)
     while len(frasi) > 1 and frasi[-1].rstrip().endswith("?"):
         frasi.pop()

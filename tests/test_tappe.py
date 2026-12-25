@@ -269,5 +269,37 @@ rotte_chat._salva_interrotta(ctx)
 storage.salva_messaggio = vero
 ver(messi[-1][2].startswith("✓ " + FATTO[0]) and messi[-1][2].endswith("_(risposta interrotta)_") and messi[-1][4]["tappe"] == salvate, "con Stop resta scritto quello che e' finito, e «Riprendi» riparte da li'", messi)
 
+
+# --- quello che va scritto in un file non e' una serie di cose da fare (25/12/2026, revisione)
+for frase in ("Crea un file sul desktop con la lista delle cose da fare: chiama Anna, manda la mail al commercialista, stampa il contratto e prenota il dentista.",
+              "Crea un volantino con scritto: apre la nuova trattoria Verdolini, prenota il tuo tavolo, chiama lo 0773 123456, scrivi a info@verdolini.test, vieni a trovarci.",
+              "Create a file with my to-do list: call Anna, send the mail to the accountant, print the contract and book the dentist.",
+              "Crea un archivo con la lista de tareas: llama a Ana, manda el correo al contable, imprime el contrato y reserva el dentista.",
+              "Erstelle eine Datei mit der Aufgabenliste: rufe Anna an, schicke die Mail, drucke den Vertrag und buche den Zahnarzt."):
+    ver(T.dividi(frase) == [], f"e' il testo da scrivere: {frase[:60]}", T.dividi(frase))
+for frase, quante in (("Fai queste cose: sposta le fatture nella cartella Fatture, rinomina le foto per data, crea un foglio con i totali e mandalo a Marta.", 4),
+                      ("Segui queste istruzioni: sposta le fatture nella cartella Fatture, rinomina le foto per data e crea un foglio con i totali.", 3),
+                      ("Ti do la lista delle cose da fare: sposta le fatture nella cartella Fatture, rinomina le foto per data e crea un foglio con i totali.", 3),
+                      ("Stampa il promemoria e poi fai queste cose: sposta le fatture nella cartella Fatture, rinomina le foto per data e crea un foglio con i totali.", 4),
+                      ("Do these things: move the invoices to the Invoices folder, rename the photos by date and create a sheet with the totals.", 3)):
+    ver(len(T.dividi(frase)) == quante, f"queste invece sono da fare: {frase[:60]}", T.dividi(frase))
+# --- nomi e aggettivi che sembrano comandi, e le parole di un'altra lingua
+for frase in ("Prepara una presentazione sulla storia di Roma con la lista completa degli imperatori, la finestra attiva sul presente e una verifica di storia finale.",
+              "Apri il file rate.xlsx, copia la rata fissa di Rossi, Conte, Bianchi nel riepilogo, salva il file e stampalo."):
+    ver(T.dividi(frase) == [], f"non si taglia a meta' di una frase: {frase[:50]}", T.dividi(frase))
+ver(T.dividi("Ordina i file per data di ultima modifica, sposta i piu' vecchi in Archivio, crea un foglio con i nomi e mandalo a Marta.")[0] == "Ordina i file per data di ultima modifica", "«ultima modifica» non e' un comando")
+ver([p[:20] for p in T.dividi("Nel gestionale completa la scheda di Bruni, fissa un appuntamento per lunedi', verifica la giacenza dei filtri e annulla l'ordine 118.")]
+   == ["Nel gestionale compl", "Fissa un appuntament", "Verifica la giacenza", "Annulla l'ordine 118"], "«completa la scheda» e «fissa un appuntamento» si'")
+# --- la riga che legge l'utente: il segno e il nome restano
+for detta, attesa in (("-120,50 € e' il saldo di dicembre.", "-120,50 € e' il saldo di dicembre."), ("+39 333 1234567 e' il numero.", "+39 333 1234567 e' il numero."), ("«Fatture 2026» creata.", "«Fatture 2026» creata."),
+                      ("Fattoria Verdolini ha risposto.", "Fattoria Verdolini ha risposto."), ("Donella Verdolini e' in elenco.", "Donella Verdolini e' in elenco."), ("**Totale**: 45,00 €", "**Totale**: 45,00 €"),
+                      ("Fatto ✓ Ho creato la cartella.", "Ho creato la cartella."), ("**Fatto ✓**\n\nHo creato la cartella.", "Ho creato la cartella."), ("✔️ Fatto. La cartella c'e'.", "La cartella c'e'."), ("- Totale: 45,00 €", "Totale: 45,00 €"),
+                      ("Tappa 2 di 3 completata: spostate 14 foto.", "Spostate 14 foto."), ("Fatto il backup di Foto.", "Fatto il backup di Foto."), ("Done. File saved.", "File saved."), ("Fatto.", "")):
+    ver(T._riga(detta) == attesa, f"riga: {detta[:40]}", T._riga(detta))
+import time as _t  # noqa: E402
+_t0 = _t.time()
+T.dividi(("Sposta le fatture nella cartella Fatture, poi rinomina le foto del mare per data e crea un foglio con i totali di ogni mese, nel gestionale segna pagata la 118. " * 40)[:5990])
+ver(_t.time() - _t0 < 1.0, "una richiesta lunghissima si divide in un attimo", round(_t.time() - _t0, 2))
+
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)
