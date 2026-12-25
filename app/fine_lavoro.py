@@ -386,6 +386,59 @@ def _non_cambiato(stato: dict, risposta: str) -> str:
     return "" if _NON_C_E.search(risposta) or _a_mano(stato) else pronti_file.manca(stato, estranei.chiesto(stato))
 
 
+# Che cosa si dice di aver cambiato, anche senza «ho»: «Eliminata la voce da…», «Disattivato», «Fatto.».
+_CAMBIATO = (r"(?:elimin|cancell|disattiv|disabilit|attiv|abilit|cambi|modific|aggiorn|aggiunt|sostitu|salv|spost|rinomin|impost|inser|compil|registr|prenot|disd|annull|copi|cre|rimoss|sistem|corrett|mess|tolt|spent|acces|"
+             r"scritt|invi|mand)(?:at|uit|it|)[oaie]")
+_DICE_CAMBIATO = re.compile(rf"(?i)\b(?:l['’]?\s*|li\s+|le\s+|ti\s+|gliel['’]?\s*)?ho\s+(?:(?:gi[aà]|appena|anche|ora|adesso|correttamente)\s+)?{_CAMBIATO}\b|(?:^|[.!:*✅✓\n])[*_✅✓\s]{{0,8}}{_CAMBIATO}\s+(?:l[ae']|il|lo|i|gli|le|un|una|«|[A-Z`*])|"
+                            r"(?:^|[.!:*\n])[*_✅✓\s]{0,8}(?:fatto|a posto|completato|done)\b(?=\s{0,8}(?:[.!:*✅✓\n]|$))|\bi(?:['’]ve|\s+have)\s+(?:now\s+)?(?:deleted|removed|disabled|enabled|changed|updated|added|replaced|saved|moved|renamed|set|turned|"
+                            r"created|booked|cancel+ed|sent)\b")
+_SOLO_SGUARDI = re.compile(r"pc_(?:elementi|schermo|finestre|apri|file_leggi|browser_(?:apri|leggi|foto|elementi|cerca)|guardami|aspetta|comando|installati)$|leggi_|mostra_|cerca|web_|ricorda")
+
+
+def solo_guardato(stato: dict) -> bool:
+    """In questa richiesta ha usato il computer, ma nessuno strumento ha cambiato niente: ha letto, aperto, cercato."""
+    from . import controllo_finale, verita
+    fatti = stato.get("fatti_pc") or ()
+    if not fatti or stato.get("mandato_davvero") or stato.get("media") or stato.get("gia_cosi") or any(controllo_finale._ha_cambiato(*f) or f[0].startswith(("crea_", "scrivi_", "modifica_")) for f in fatti):
+        return False
+    return all(_SOLO_SGUARDI.match(n) for n in verita._usati_ora(stato))
+
+
+def _racconta(stato: dict, risposta: str) -> str:
+    """La frase che racconta un cambiamento, quando ha solo guardato."""
+    if not controllo_finale_da_fare(estranei.chiesto(stato)) or not solo_guardato(stato):
+        return ""
+    for m in _DICE_CAMBIATO.finditer(risposta):
+        inizio = max(risposta.rfind(c, 0, m.start() + 1) for c in ".!?\n") + 1
+        fine = min([x for x in (risposta.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(risposta)])
+        # «Eliminata la voce: non si aprira' piu'»: quel «non» parla di dopo, non di quello che ha fatto
+        gesto = risposta[inizio:m.end()] + re.split(r"[:;,(]|\s(?:e|ma|così|quindi|and|so|but)\s", risposta[m.end():fine], maxsplit=1)[0]
+        if not re.search(r"(?i)\b(?:non|nessun\w*|niente|senza|se|quando|vuoi|puoi|posso|era|erano|gi[aà]|not|n't|if|already)\b", gesto):
+            return " ".join(risposta[inizio:fine].split())[:150]
+    return ""
+
+
+def controllo_finale_da_fare(chiesto) -> bool:
+    from . import controllo_finale
+    return controllo_finale.da_fare(chiesto) or lavoro_pc.va_fatto_li(chiesto) and bool(_NON_DEVE.search(str(chiesto or "")))
+
+
+# «Non voglio piu' che lo faccia», «fallo smettere»: e' una cosa da fare anche senza un verbo che la comandi.
+_NON_DEVE = re.compile(r"(?i)\bnon (?:voglio|deve|devono|vorrei|far\w*)\b|\bsmett\w+|\bbasta\b|\bevita\w*|\bimpedisci\w*|\b(?:don['’]t want|stop|prevent|no longer)\b")
+
+
+def _solo_guardato(stato: dict, risposta: str) -> str:
+    """«Eliminata la voce, adesso non si aprira' piu' all'avvio», dopo aver soltanto letto il registro (25/12/2026)."""
+    if not (frase := _racconta(stato, risposta)):
+        return ""
+    from . import verita
+    primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_prima") or (), stato.get("programma_nominato") or "")
+    if (m := re.search(r"\b(pc_\w+)(?: con |,)", primo)) and m[1] in ("pc_browser_apri", "pc_apri", "pc_finestre", "pc_elementi") and m[1] in verita._usati_ora(stato):
+        primo = in_mano(stato)   # l'ha gia' aperto: il primo passo e' quello dopo
+    return (f"Hai scritto «{frase}», ma in questa richiesta hai solo letto e guardato: nessuno strumento ha cambiato niente sul computer. Fallo adesso davvero, poi di' com'e' andata. {primo} "
+            "Se non si puo' fare, di' che non l'hai fatto, e perche'.")
+
+
 def _mai_nato(stato: dict, risposta: str) -> str:
     """«L'ho creato sul desktop col nome benvenuto.txt», e quel file non l'ha fatto nessuno."""
     nome = da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))
@@ -419,6 +472,17 @@ def manca(stato: dict, risposta) -> str:
     return ""
 
 
+def per_ultimo(stato: dict, risposta) -> str:
+    """Dopo tutti gli altri controlli, che sanno dire meglio che cosa manca: ha solo guardato, e racconta di aver cambiato qualcosa. Una volta sola."""
+    detti = stato.setdefault("rimandato", [])
+    if "solo guardato" in detti or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or not isinstance(risposta, str) or azioni_pc.domanda_vera(risposta):
+        return ""
+    if not (nota := _solo_guardato(stato, risposta)):
+        return ""
+    detti.append("solo guardato")
+    return _CONTROLLO + nota + " L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato."
+
+
 def la_verita(stato: dict, risposta: str) -> str:
     """Gliel'ha detto il controllo, e risponde come se niente fosse: la verita' si aggiunge in fondo."""
     detti = stato.get("rimandato") or ()
@@ -445,4 +509,6 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + f"\n\nAttenzione: «{detto}» non l'ho visto scritto in quello che ho letto. Controlla che sia giusto."
     if "numero" in detti and (mai := _mai_visti(stato)) and not _NON_C_E.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."
+    if "solo guardato" in detti and _racconta(stato, risposta):
+        return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     return risposta

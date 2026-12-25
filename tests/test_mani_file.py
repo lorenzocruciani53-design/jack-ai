@@ -156,6 +156,8 @@ F.Path.home = staticmethod(lambda: CASA)
 pc_strumenti.Path.home = F.Path.home
 vere_di_sistema, pc_strumenti._di_sistema = pc_strumenti._di_sistema, lambda p: p != BASE and BASE not in p.parents and vere_di_sistema(p)
 F._VERE.update(desktop=S, download=D, documenti=DOC, immagini=IMM)
+from app import cestino  # noqa: E402
+cestino.WINDOWS, cestino.SU_MAC, cestino._CESTINI = False, False, []   # il Cestino vero di questo computer non si legge
 CESTINO = BASE / "cestino"
 CESTINO.mkdir()
 F._nel_cestino = lambda p: os.rename(p, M.libero(CESTINO / p.name))

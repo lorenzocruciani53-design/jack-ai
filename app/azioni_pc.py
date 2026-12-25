@@ -311,6 +311,26 @@ _COMANDO_SPEGNE = re.compile(r"(?i)\b(?:shutdown|restart-computer|stop-computer|
 _COMANDO_APRE = re.compile(r"(?i)\b(?:start|start-process|open|explorer|invoke-item|ii)\b")
 
 
+# Comandi che guardano e basta: dopo un «reg query» Jack ha detto «Eliminata la voce, adesso non si aprira' piu' all'avvio» (25/12/2026).
+_AVVOLTO = re.compile(r"""(?i)^\s*(?:cmd(?:\.exe)?\s+/[ck]|(?:powershell|pwsh)(?:\.exe)?(?:\s+-(?:noprofile|noninteractive|nologo|(?:executionpolicy|ep)\s+\w+))*(?:\s+-(?:command|c))?)\s+(["']?)(?P<dentro>.*)\1\s*$""", re.S)
+_GUARDA_E_BASTA = re.compile(
+    r"(?i)^[\s(]*(?:reg(?:\.exe)?\s+query|dir|ls|type|cat|more|findstr|find|where(?:\.exe)?|which|tree|tasklist|systeminfo|whoami|hostname|ver|vol|echo|schtasks(?:\.exe)?\s+/query|sc(?:\.exe)?\s+q\w+|netstat|ping|nslookup|tracert|"
+    r"ipconfig(?!\s+/(?:re|fl))|driverquery|powercfg\s+/(?:l|list|q|query|a)|wmic\b(?=[^|]*\b(?:get|list)\b)(?![^|]*\b(?:call|delete|create|set)\b)|(?:get|test|select|measure|compare|resolve|sort|where|format|group|convertto)-\w+|out-string|"
+    r"gci|gc|gi|gp|gwmi|gcim|pwd|ps|grep|head|tail|wc|stat|file|du|df|uname|uptime|free|lsblk|lscpu|printenv|git\s+(?:status|log|diff|show)|"
+    r"systemctl\s+(?:--user\s+)?(?:status|show|cat|is-\w+|list-\w+)|launchctl\s+(?:list|print)|crontab\s+-l|lpstat|defaults\s+read)\b")
+_SCRIVE_COMUNQUE = re.compile(r"(?i)(?<![0-9&])>{1,2}(?!\s*(?:nul\b|\$null\b|/dev/null\b|&))|\s-(?:delete|exec|ok)\b|\b(?:invoke|remove|set|new|start|stop|copy|move|rename|clear|add|out-file|tee)-\w+")
+
+
+def comando_guarda(comando) -> bool:
+    """Il comando legge e non cambia niente. Nel dubbio (uno che non si conosce, un pezzo tagliato) False."""
+    c = str(comando or "").strip()
+    if m := _AVVOLTO.match(c):
+        c = m["dentro"].strip()
+    if not c or "…" in c or "[" in c[-4:] or _SCRIVE_COMUNQUE.search(c):
+        return False
+    return all(_GUARDA_E_BASTA.match(p) for p in re.split(r"\|\||&&|[|;&\n]", c) if p.strip())
+
+
 def famiglie(descrizione: str) -> frozenset:
     """Le azioni che copre un passo riuscito del quaderno («pc_premi_tasti(tasti=ctrl+w, ...)»). «libero» = un'azione che
     puo' aver fatto quasi tutto (un comando qualunque, un clic in un punto): copre le cose dette, ma non «chiuso»."""

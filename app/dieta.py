@@ -232,6 +232,8 @@ def gia_in_uso(messages: list[dict]) -> set[str]:
     """Gli strumenti chiamati in questa richiesta, e quelli chiesti con «altri_strumenti»."""
     nomi: set[str] = set()
     for m in messages:
+        if m.get("role") == "tool" and isinstance(m.get("content"), str) and "NON SCRITTO" in m["content"][:200]:   # «Usa crea_file con…»: al passo dopo ce l'ha davanti
+            nomi |= set(re.findall(r"\bUsa (crea_file|crea_presentazione)\b", m["content"][:1500]))
         for c in m.get("tool_calls") or []:
             f = c.get("function") if isinstance(c, dict) else None
             if not isinstance(f, dict):

@@ -814,13 +814,14 @@ TOOLS_SISTEMA = [
                "luminosita', volume, muto, batteria; tema (chiaro o scuro di tutto il computer); sfondo del desktop; schermo_si_spegne (dopo "
                "quanto lo schermo si spegne DA SOLO, o mai); pc_si_sospende (dopo quanto il computer va in sospensione da solo, o mai); blocca (adesso); "
                "disco (quanto spazio libero c'e'); computer (che PC e': sistema, processore, memoria RAM, scheda video, da quanto e' acceso); "
+               "avvio (i programmi che si aprono da soli all'accensione: quali sono, toglierne uno, rimetterlo); "
                "spegni_schermo (lo spegne ADESSO: non serve a non farlo spegnere). Risponde con quello che ha riletto dopo.",
                {"pc": _PC_SCELTA,
                 "cosa": {"type": "string", "enum": ["luminosita", "volume", "muto", "batteria", "disco", "computer", "tema", "sfondo", "schermo_si_spegne", "pc_si_sospende",
-                                                    "blocca", "spegni_schermo"]},
+                                                    "avvio", "blocca", "spegni_schermo"]},
                 "valore": {"type": "string", "description": "vuoto = leggi com'e' adesso. luminosita'/volume: 0-100 oppure +10 / -10 («un po'»). muto: «si» "
                            "(predefinito) silenzia, «no» riaccende. tema: «scuro» o «chiaro». sfondo: la foto, col nome o il percorso («Immagini/mare.jpg»). "
-                           "schermo_si_spegne e pc_si_sospende: «mai», «10 minuti», e se serve «in carica» o «a batteria» («mai in carica»). disco: la lettera, vuoto = tutti"},
+                           "schermo_si_spegne e pc_si_sospende: «mai», «10 minuti», e se serve «in carica» o «a batteria» («mai in carica»). disco: la lettera, vuoto = tutti. avvio: «togli Spotify», «metti Spotify», vuoto = quali sono"},
                 "spiegazione": _SPIEGA}, ["cosa"]),
     _strumento("pc_comando", "Esegue un comando su un PC dell'utente partendo dalla sua cartella utente (non da una "
                "cartella di progetto): per gestire il computer (programmi, processi, rete). Per i file e le cartelle dell'utente "
@@ -847,11 +848,12 @@ TOOLS_SISTEMA = [
                "scritto adesso, «testo» = come devono diventare; il resto del file non si tocca), crea_cartella, stampa (foto, PDF, testi: su carta o in un PDF, senza aprire "
                "nessuna finestra), converti (foto e immagini in un altro formato, anche le HEIC dell'iPhone, o piu' piccole con «lato»: l'originale resta), "
                "unisci (piu' PDF, o foto e PDF, in un PDF solo, nell'ordine di «file»; «in» = «Desktop/nome.pdf»), "
-               "annulla (rimette com'era l'ultima cosa fatta in questa chat). Per dividere i file in una cartella per ogni anno, mese o tipo: sposta con «per». Per buttare i doppioni: cestina con «file»: [\"doppioni\"]. "
+               "annulla (rimette com'era l'ultima cosa fatta in questa chat), ripristina (riprende dal Cestino quello che l'utente ha buttato e lo rimette dov'era: «file» = le parole del suo nome; senza «file» "
+               "dice che cosa c'e' nel Cestino). Per dividere i file in una cartella per ogni anno, mese o tipo: sposta con «per». Per buttare i doppioni: cestina con «file»: [\"doppioni\"]. "
                "Una chiamata sola con tutti i file, mai uno per volta. Non sovrascrive niente e non cancella per sempre; risponde con quello che ha "
                "fatto davvero, gia' controllato.",
                {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["sposta", "copia", "rinomina", "comprimi", "estrai", "cestina", "scrivi", "cambia_testo",
-                                                                        "crea_cartella", "stampa", "converti", "unisci", "annulla"]},
+                                                                        "crea_cartella", "stampa", "converti", "unisci", "annulla", "ripristina"]},
                 "file": {"type": "array", "items": {"type": "string"}, "description": "quali: i nomi, o un gruppo («*.pdf», «*.jpg»), o una cartella intera"},
                 "cartella": {"type": "string", "description": "dove stanno adesso (Desktop, Download, «Immagini/Mare»...)"},
                 "in": {"type": "string", "description": "dove metterli («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
@@ -907,7 +909,7 @@ _SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", 
                   "pc_browser_leggi", "pc_browser_guarda", "pc_aspetta", "pc_browser_aspetta"}
 _COSE_SISTEMA = {"luminosita": "Luminosità", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria", "tema": "Tema", "sfondo": "Sfondo",
-                 "schermo_si_spegne": "Spegnimento dello schermo", "pc_si_sospende": "Sospensione"}
+                 "schermo_si_spegne": "Spegnimento dello schermo", "pc_si_sospende": "Sospensione", "avvio": "Avvio automatico"}
 # Gli schermi che Jack sta usando adesso: utente -> chat -> {pc: come dire al PC di che chat si tratta}. A fine risposta o
 # con Stop il PC lo sa, e lo Stop di una chat non ferma le altre.
 SCHERMI_IN_USO: dict[str, dict[str, dict[str, dict]]] = {}

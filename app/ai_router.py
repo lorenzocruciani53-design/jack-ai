@@ -35,6 +35,8 @@ _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fa
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
+from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
+from . import da_soli  # i programmi che si aprono da soli all'accensione
 from . import pronti_file  # cambiare una parola dentro a un file, i doppioni, una cartella per ogni anno: le chiamate gia' pronte
 from . import disegno_a_forme  # quando il generatore di immagini non risponde, il disegno da dipingere lo compone Jack
 from . import ultime_novita  # «cosa c'e' di nuovo in Jack?»: le novita' vere, dal giro guidato dell'app
@@ -255,6 +257,10 @@ TOOLS_SCHERMO = [
                 "numero": {"type": "integer", "description": "il numero del campo nell'ultimo elenco"},
                 "nome": {"type": "string", "description": "il nome del campo, come nell'elenco"},
                 "sostituisci": {"type": "boolean", "description": "cancella prima quello che c'e' nel campo"},
+                "al_posto_di": {"type": "string", "description": "per cambiare una parola DAPPERTUTTO nel testo aperto (Blocco note e simili): qui quella di adesso, in «testo» quella nuova. Lo fa in un colpo solo, "
+                                "soltanto la parola intera, e rilegge. Non serve il campo"},
+                "finestra": {"type": "string", "description": "con «al_posto_di»: il titolo della finestra dov'e' il testo, se non e' quella davanti"},
+                "salva": {"type": "boolean", "description": "con «al_posto_di»: alla fine salva (ctrl+s)"},
                 "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["testo"]),
     _strumento("pc_premi_tasti", "Preme UN tasto o UNA combinazione, es. invio, esc, tab, ctrl+s, alt+tab, win+r (piu' tasti di fila: pc_passi). "
                "Sul Mac usa cmd (cmd+c, cmd+tab, cmd+spazio); ctrl+lettera diventa da solo cmd+lettera.",
@@ -1020,7 +1026,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
         if nome == "pc_impostazioni":
             dove = f" su {corto(argomenti['pc'], 20)}" if argomenti.get("pc") else ""
             cosa = _COSE_SISTEMA.get(str(argomenti.get("cosa") or ""), "Impostazioni")
-            if argomenti.get("cosa") in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende"):
+            if argomenti.get("cosa") in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "avvio"):
                 return f"{cosa}: {corto(argomenti['valore'], 24)}" if argomenti.get("valore") else cosa
             return f"{cosa}{dove}" + (f": {corto(argomenti['valore'], 12)}" if argomenti.get("valore") else "")
         if nome == "pc_comando" and argomenti.get("comando"):
@@ -3576,7 +3582,8 @@ async def chat_completion(
         prima_delle_spinte = len(messages)
         if msg.get("content") and (spinte == 1 or not stato["sul_pc"]):
             messages.append({"role": "assistant", "content": msg["content"]})
-        messages.append({"role": "user", "content": nota_prima})
+        primo = lavoro_pc.primo_passo(estranei.chiesto(stato), stato.get("aperte_prima") or (), stato.get("programma_nominato") or "") if stato["sul_pc"] else ""   # gli si da' in mano la prima chiamata, gia' scritta
+        messages.append({"role": "user", "content": nota_prima + (f" {primo}" if primo else "")})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
         nota_prima = "" if msg.get("tool_calls") else (_senza_guardare(stato, msg.get("content"), di_nuovo=True)
@@ -4010,7 +4017,7 @@ async def _prosegui(stato: dict) -> dict:
         passo = (_chiamata_rotta(stato, msg)
                  or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
-                 or _azione_inventata(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
+                 or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             _evento("reset")   # quello che aveva gia' scritto non e' la risposta
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
@@ -4669,10 +4676,11 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         cosa = str(argomenti.get("cosa") or "").strip().lower().replace("à", "a").replace("'", "")
         valore = "" if argomenti.get("valore") is None else str(argomenti.get("valore")).strip()
         cosa, valore = _LETTURE.get(cosa, (cosa, valore))
-        nuova = cosa in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "disco", "computer")
+        cosa = _AVVIO.get(cosa.replace(" ", "_"), cosa)
+        nuova = cosa in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "disco", "computer", "avvio")
         if nuova and _troppo_vecchio(pc):
             return _troppo_vecchio(pc) + " Intanto si cambia da Impostazioni (pc_apri)."
-        legge = cosa in ("batteria", "disco", "computer") or ((nuova or cosa in ("luminosita", "volume")) and not valore)
+        legge = cosa in ("batteria", "disco", "computer") or cosa == "avvio" and not da_soli.cambia(valore) or ((nuova or cosa in ("luminosita", "volume")) and not valore)
         if no := non_chiesto.impostazione(cosa, estranei.chiesto(stato), legge):
             return no
         if not legge:
@@ -4706,6 +4714,9 @@ def _bastano(stato: dict, pc: dict, esito: dict) -> str:
 _LETTURE = {**dict.fromkeys(("spazio", "spazio_libero", "spazio libero", "dischi", "disco_libero", "storage", "disk"), ("disco", "")), **{f"disco {x}": ("disco", x) for x in "cdefg"},
             **dict.fromkeys(("ram", "memoria", "memory"), ("computer", "ram")), **dict.fromkeys(("processore", "cpu"), ("computer", "processore")), **dict.fromkeys(("scheda_video", "gpu"), ("computer", "video")),
             **dict.fromkeys(("sistema", "windows", "versione", "sistema_operativo"), ("computer", "sistema")), **dict.fromkeys(("info", "informazioni", "caratteristiche", "pc"), ("computer", ""))}
+
+
+_AVVIO = dict.fromkeys(("avvio_automatico", "startup", "esecuzione_automatica", "programmi_avvio", "programmi_all'avvio", "programmi_allavvio", "autostart", "accensione", "all_avvio", "allavvio"), "avvio")
 
 
 def _troppo_vecchio(pc: dict, da: int = 18) -> str:
@@ -4774,7 +4785,17 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         if azione == "scrivi" and (li := non_chiesto.al_suo_posto(a, chiesto)):   # «salvala sul desktop», e lo scriveva in una cartella sua
             a["file"] = [li]
             a.pop("cartella", None)
-        if azione == "scrivi" and lavoro_pc.da_aggiungere(chiesto):   # «aggiungi in fondo la riga…»: anche se riscrive tutto, il PC ci mette solo quello che manca
+        if azione == "scrivi" and str(a.get("in_fondo")).lower() not in ("true", "si", "sì", "1"):
+            quale = a["file"] if isinstance(a.get("file"), str) else next((str(x) for x in a.get("file") or []), "")
+            if no := nella_cartella.non_e_un_testo(quale, a.get("testo")):
+                return no
+            if nella_cartella.si_compone(quale, a.get("testo")):   # un Word o un PDF scritto come testo: il documento vero lo fa l'app, con quelle parole
+                try:
+                    _tipo, dati, _che = await asyncio.to_thread(documenti.crea, nella_cartella.formato(quale), "", nella_cartella.sezioni(a.pop("testo")))
+                except ValueError as exc:
+                    return f"NON SCRITTO: {exc}"
+                a["dati"] = base64.b64encode(dati).decode()
+        if azione == "scrivi" and "dati" not in a and lavoro_pc.da_aggiungere(chiesto):   # «aggiungi in fondo la riga…»: anche se riscrive tutto, il PC ci mette solo quello che manca
             a["in_fondo"] = True
             a.pop("sostituisci", None)
         if lavoro_pc.di_testa_sua(azione, estranei.chiesto(stato)):   # solo i file nati facendo questo lavoro: quelli dell'utente restano dove sono
@@ -4832,6 +4853,49 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     return f"{pc['nome']}: {esito.get('testo')}"
 
 
+async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes) -> str:
+    """Il documento appena creato, messo anche nella cartella dell'utente (nella_cartella.py). Torna quello che Jack deve saperne; "" = si scarica e basta, come sempre."""
+    chiesto = estranei.chiesto(stato)
+    if tipo not in nella_cartella.EST or len(dati) > nella_cartella.MASSIMO or not nella_cartella.serve(stato, chiesto):
+        return ""
+    pc = _pc_scelto(stato, argomenti.get("pc"))
+    if isinstance(pc, str) or _troppo_vecchio(pc):
+        return ""
+    modo, utente = stato.get("modo") or permessi_code.PREDEFINITO, stato["username"]
+    nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo])
+    messi, suo = stato.setdefault("messi_sul_pc", {}), {**(stato["chi"].argomenti if stato.get("chi") else {})}
+    a = {"azione": "scrivi", "file": [nome], "dati": base64.b64encode(dati).decode(), **suo}
+    if messi.get(nome.lower()):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
+        a.update(file=[messi[nome.lower()]], sostituisci=True)
+        posti = [""]
+    else:
+        posti = nella_cartella.dove(stato, chiesto, argomenti.get("cartella"))
+    libera, perche, esito = modo == "ignora" or await _file_sottinteso(stato, modo, "scrivi"), "", {}
+    for posto in posti:
+        if posto:
+            a["cartella"] = posto
+        if not libera:
+            prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=40)
+            if not prova.get("ok"):
+                perche = perche or str(prova.get("errore") or "")
+                continue
+            if no := await _autorizza(stato, "archivio", "normale", {"tipo": "file", "pc": pc["nome"], "cartella": "", "comando": str(prova.get("testo") or "")[:3000], "perche": ""}):
+                return " Nella cartella del suo computer non l'ho messo (" + no[:200] + "): resta da scaricare dal pulsante."
+            libera = True
+        esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=60)
+        if esito.get("ok"):
+            break
+        perche = perche or str(esito.get("errore") or "non riuscito")
+    if not esito.get("ok"):
+        return f" Nella cartella del suo computer invece NON c'e': {perche[:300] or 'non riuscito'}. Diglielo, e digli che lo scarica dal pulsante."
+    messi[nome.lower()] = str(esito.get("dove") or "")
+    da_un_file.segna(stato, "scrivi", True)
+    fine_lavoro.file(stato, {"azione": "scrivi", "file": [str((esito.get("file") or [nome])[0])], "cartella": str(esito.get("in") or "")}, f"{pc['nome']}: {esito.get('testo')}")
+    _ricevuta(stato, _ricevuta_dei_file("scrivi", esito) + f" ({pc['nome']})", visto=True)
+    return (f" E' gia' anche sul suo computer: «{str((esito.get('file') or [nome])[0])}» in {esito.get('in')}, controllato." + (f" (Li' dove lo voleva non si poteva: {perche[:200]})" if perche else "")
+            + " Digli dov'e'; non rifarlo e non spostarlo.")
+
+
 async def _file_sottinteso(stato: dict, modo: str, azione: str) -> bool:
     """In Auto chi chiede un lavoro sul PC ha gia' detto di si' a farlo, per tutta la chat (come per lo schermo). Non se ha chiesto solo di leggere e l'idea viene da un testo di altri."""
     if modo != "auto" or estranei.solo_leggere(stato):
@@ -4849,7 +4913,7 @@ def _ricevuta_dei_file(azione: str, esito: dict) -> str:
     if azione in ("stampa", "converti", "unisci") and esito.get("pdf"):
         azione = "comprimi"   # un PDF creato, come uno zip
     cosa, fine = (f"«{nomi[0]}»", "o") if quanti == 1 else (f"{quanti} file", "i")
-    return {"sposta": f"{cosa} spostat{fine} in {dove}", "copia": f"{cosa} copiat{fine} in {dove}", "cestina": f"{cosa} nel cestino",
+    return {"sposta": f"{cosa} spostat{fine} in {dove}", "ripristina": f"{cosa} spostat{fine} in {dove}", "copia": f"{cosa} copiat{fine} in {dove}", "cestina": f"{cosa} nel cestino",
             "rinomina": f"Rinominato in «{nomi[0]}», in {dove}" if quanti == 1 else f"{cosa} rinominati in {dove}",
             "converti": f"Creato «{nomi[0]}» in {dove}" if quanti == 1 else f"{quanti} foto convertite in {dove}",
             "stampa": f"{cosa} mandat{fine} alla stampante {dove}", "comprimi": f"Creato «{nomi[0]}» in {dove}", "estrai": f"{quanti} file estratti in {dove}", "scrivi": f"Scritto «{nomi[0]}» in {dove}",
@@ -4979,6 +5043,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         return f"{file} aperto nell'editor accanto alla chat."
     if nome not in azioni:
         return "Strumento sconosciuto."
+    if nome == "scrivi_file" and (no := nella_cartella.non_e_un_testo(percorso)):
+        return no
     azione, a = azioni[nome]
     dove = {"pc": luogo.get("pc_nome") or "PC", "cartella": luogo["cartella"]}
     if nome in _SCRIVONO_PC:
@@ -5636,6 +5702,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == passi_pc.NOME:
         fila = await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
         return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila)
+    if nome == "pc_scrivi_testo" and str(argomenti.get("al_posto_di") or "").strip():
+        return await _parole_aperte(stato, pc, argomenti)
     if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
         argomenti = elenco_visto.dove_scrivere(stato, nome, argomenti)
@@ -5664,6 +5732,39 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
     return esito + elenco_visto.nota(stato, nome, argomenti, esito)
+
+
+async def _parole_aperte(stato: dict, pc: dict, argomenti: dict) -> str:
+    """Una parola cambiata dappertutto nel testo che l'utente ha aperto (parole_aperte.py, sul PC)."""
+    nome, chiesto = "pc_scrivi_testo", estranei.chiesto(stato)
+    if vecchio := _troppo_vecchio(pc):   # un Jack di prima scriverebbe la parola nuova dov'e' il cursore
+        return vecchio + " Intanto si fa col «Trova e sostituisci» del programma: pc_premi_tasti ctrl+h."
+    if fermo := await _ordine_di_altri(stato, nome, argomenti):
+        return fermo
+    no, permesso = await permessi_pc.prima(stato, pc, nome, argomenti, _autorizza, stato["pc_adesso"], False, "", False)
+    if no:
+        return no
+    a = {k: argomenti[k] for k in ("al_posto_di", "testo", "finestra", "salva", "spiegazione") if argomenti.get(k)}
+    a |= {k: v for k, v in (("comando_ok", bool(permesso)), ("cartella", lavoro_pc.cartella_chiesta(chiesto)), ("sostituiscilo", lavoro_pc.da_sostituire(chiesto))) if v}
+    if not a.get("salva") and pronti_file.VUOLE_SALVARE.search(chiesto):
+        a["salva"] = True
+    a["pensiero"] = stato.pop("pensiero_schermo", "")
+    _usa_schermo(stato, pc["id"])
+    esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a, ATTESA_SCHERMO)
+    if esito.get("fermato"):
+        stato["schermo_fermato"] = True
+        return str(esito.get("errore") or "FERMATO")
+    if not esito.get("ok"):
+        return f"Errore: {_senza_foto(str(esito.get('errore') or 'non riuscito'))}"
+    testo = _senza_foto(str(esito.get("testo") or ""))
+    if testo.startswith("CAMBIATO"):
+        for k in ("testo_scritto", "campo_cliccato"):
+            stato.pop(k, None)
+        fine_lavoro.gesto(stato, nome, argomenti, testo)
+        if dove := re.search(r"in «([^»]{1,80})»", testo):
+            _ricevuta(stato, f"Cambiato «{dove[1]}», in {pc['nome']}", visto=True)
+        testo += lavoro_pc.salva_adesso(chiesto, testo)
+    return testo
 
 
 async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
@@ -6789,7 +6890,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
                                            argomenti.get("diapositive"), argomenti.get("sottotitolo", ""))
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", presentazioni.TIPO, dati))
-            risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link.")
+            risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, presentazioni.TIPO, dati))
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
     elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
@@ -6797,11 +6898,11 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "crea_file":
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
-                documenti.crea, argomenti.get("formato", ""), argomenti.get("titolo", ""), argomenti.get("sezioni"),
+                documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
                 argomenti.get("fogli"), argomenti.get("tabella"))
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
-                     "tua risposta. Non scrivere link.")
+                     "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati))
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il file: {exc}")
     elif nome == "registra_nel_registro":

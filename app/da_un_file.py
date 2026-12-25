@@ -216,9 +216,22 @@ def _dove_vanno(a: dict, chiesto) -> None:
         a["in"] = a.pop("cartella")
 
 
+_CESTINO = re.compile(r"(?i)^(?:il |lo |la |the |el |le )?(?:cestino|recycle bin|recycle|trash|bin|papierkorb|corbeille|papelera(?: de reciclaje)?|lixeira|reciclagem)$")
+
+
+def _il_cestino(nome) -> bool:
+    return bool(_CESTINO.match(str(nome or "").strip().strip("\"'«»/\\").strip()))
+
+
 def al_posto_giusto(a: dict, chiesto) -> dict:
     """«leggi» col nome del file in «cerca», o senza: e' quello che ha nominato l'utente. «scrivi» con la riga da aggiungere in «in_fondo»: quello e' il testo."""
     a, azione = dict(a), str(a.get("azione") or "").strip().lower()
+    if azione in ("sposta", "copia"):   # il Cestino non e' una cartella come le altre: ci si butta e ci si riprende
+        quali = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+        if _il_cestino(a.get("in")):
+            return {**{k: v for k, v in a.items() if k != "in"}, "azione": "cestina"}
+        if _il_cestino(a.get("cartella")) or quali and all(_il_cestino(re.split(r"[\\/]", x)[0]) and re.search(r"[\\/]", x) for x in quali):
+            return {**{k: v for k, v in a.items() if k != "cartella"}, "azione": "ripristina", "file": [re.split(r"[\\/]", x)[-1] for x in quali]}
     if azione == "leggi" and not a.get("file"):
         cerca, detti = str(a.get("cerca") or "").strip(), list(dict.fromkeys(x[0] for x in nomi(chiesto) if x[1]))
         if cerca.rsplit(".", 1)[-1].lower() in _TIPI and "." in cerca[1:]:

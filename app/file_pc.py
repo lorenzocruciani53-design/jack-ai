@@ -32,7 +32,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import cambia_parole, doppioni, gesti_delicati, insieme, mani_file, parole_dentro
+from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, parole_dentro
 from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
@@ -394,6 +394,8 @@ def _va_bene(nome: str, filtro: str) -> bool:
 
 
 def elenca(a: dict) -> dict:
+    if _e_il_cestino(a.get("cartella")):
+        return _elenco_del_cestino(str(a.get("cerca") or "").strip())
     d = cartella(a.get("cartella"))
     if not d.is_dir():
         raise Errore(f"{bella(d)} non e' una cartella.")
@@ -518,6 +520,8 @@ def cerca(a: dict) -> dict:
         if str(a.get("cartella") or "").strip():
             return elenca(a)   # «cerca nei Download», senza dire che cosa: si vede che cosa c'e', invece di un errore e un'altra domanda (24/12/2026)
         raise Errore("Di' che cosa cercare: qualche parola del nome (es. «contratto affitto»).")
+    if _e_il_cestino(a.get("cartella")):
+        return _elenco_del_cestino(filtro)
     basi, voto = [cartella(a["cartella"])] if str(a.get("cartella") or "").strip() else list(cartelle().values()), _voto(filtro)
     trovati, tagliato = _gira(basi, lambda n, p: voto(n, p) > 0, massimo=3000, tempo=float(a.get("tempo") or TEMPO_CERCA))
     trovati = [v for v in trovati if not (v["d"] and _di_una_chat(v["p"]))]
@@ -530,18 +534,19 @@ def cerca(a: dict) -> dict:
     dentro, a_meta = ([], False) if esatti and not a.get("dentro") else _scritto_dentro(basi, filtro, float(a.get("tempo") or parole_dentro.TEMPO))
     if not buoni and not dentro:
         return {"testo": f"Nessun file con «{filtro}» nel nome in {dove}" + ("" if any(c in filtro for c in "*?") else ", e nemmeno scritto dentro ai documenti")
-                         + (" (non ho fatto in tempo a guardare tutto)" if tagliato or a_meta else "") + ". Prova con meno parole, o con un'altra parola."}
+                         + (" (non ho fatto in tempo a guardare tutto)" if tagliato or a_meta else "") + "." + (_anche_nel_cestino(filtro) or " Prova con meno parole, o con un'altra parola.")}
     if dentro:
         tutte = dentro[0]["voto"] >= 0.99
         trovati_dentro = [f"C'E' SCRITTO DENTRO {'questo documento' if len(dentro) == 1 else 'questi documenti'}" + ("" if tutte else f" (non tutte le parole di «{filtro}»)") + (", ma non ho fatto in tempo a guardarli tutti" if a_meta else "") + ":",
                           *(f"- {bella(v['p'])}, {_data(v['t'])}" + (f" — «{v['riga']}»" if v["riga"] else "") for v in dentro[:12]), *([f"… altri {len(dentro) - 12}: aggiungi una parola."] if len(dentro) > 12 else []),
                           "Se la risposta e' gia' in quelle righe, dalla; per leggerne uno per intero: azione «leggi»."]
         if not buoni or tutte and not esatti:
-            return {"testo": "\n".join([f"Nel nome di nessun file c'e' «{filtro}».", *trovati_dentro])}
+            return {"testo": "\n".join([f"Nel nome di nessun file c'e' «{filtro}»." + _anche_nel_cestino(filtro), *trovati_dentro])}
     righe = [f"- {bella(v['p'])}{'/' if v['d'] else ''}" + ("" if v["d"] else f" — {_peso(v['b'])}, {_data(v['t'])}") for v in buoni[:TROVATI]]
     return {"testo": "\n".join([f"Trovati {len(buoni)} con «{filtro}» in {dove}:" if esatti else f"Con tutte le parole di «{filtro}» niente; con alcune:", *righe]
                                + ([f"… altri {len(buoni) - TROVATI}: aggiungi una parola."] if len(buoni) > TROVATI else [])
-                               + ["Per aprirne uno: pc_apri con quel percorso. Per sapere che cosa c'e' scritto: azione «leggi»."] + (["", *trovati_dentro] if dentro else []))}
+                               + ["Per aprirne uno: pc_apri con quel percorso. Per sapere che cosa c'e' scritto: azione «leggi»."] + ([] if esatti else [x for x in (_anche_nel_cestino(filtro).strip(),) if x])
+                               + (["", *trovati_dentro] if dentro else []))}
 
 
 def _scritto_dentro(basi: list[Path], filtro: str, tempo: float) -> tuple[list[dict], bool]:
@@ -1311,7 +1316,7 @@ def cestina(a: dict) -> dict:
         _stona(quali, a)
     if a.get("prova"):
         return _anteprima("Mettere nel cestino", quali, altro=", ".join(f"«{_dove_sta_il_doppio(p, resta[p])}» (resta «{resta[p]}», identico)" for p in quali[:40]) + (f" e altri {len(quali) - 40}" if len(quali) > 40 else "") if resta else "")
-    fatti, no, collegati = [], [], []
+    fatti, buttati, no, collegati = [], [], [], []
     for p in quali:
         try:
             if WINDOWS and mani_file.collegamento(p):   # si toglie il collegamento; la cartella vera, che sta altrove, resta dov'e'
@@ -1321,15 +1326,178 @@ def cestina(a: dict) -> dict:
                 continue
             _nel_cestino(p)
             fatti.append(_dove_sta_il_doppio(p, resta[p]) if p in resta else p.name)
+            buttati.append((str(p), ""))
         except (OSError, subprocess.TimeoutExpired) as exc:
             no.append(_spiega(exc, p) if isinstance(exc, OSError) else f"«{p.name}»: il cestino non risponde.")
     if collegati and not fatti:
         return {"testo": " ".join([*collegati[:8], *(["NON riusciti: " + " ".join(no[:8])] if no else [])]), "quanti": len(collegati), "in": "Cestino", "file": [], "no": len(no)}
     if fatti:
-        _segna({"che": "cestino", "coppie": [], "nuove": [], "detto": f"{len(fatti)} file nel cestino"})
-    return {"testo": (f"Nel cestino: {len(fatti)}, controllato. {_elenco(fatti)}. Si possono riprendere aprendo il Cestino («Ripristina»)." if fatti else "Niente di fatto.")
+        _segna({"che": "cestino", "coppie": buttati, "nuove": [], "detto": f"{len(fatti)} file nel cestino"})
+    return {"testo": (f"Nel cestino: {len(fatti)}, controllato. {_elenco(fatti)}. Si possono riprendere: azione «annulla», o «Ripristina» nel Cestino." if fatti else "Niente di fatto.")
             + (f" Resta{'no' if len(set(resta.values())) > 1 else ''}: {_elenco(sorted(set(resta.values())))}." if resta and fatti else "") + nota
             + "".join(f" {c}" for c in collegati[:8]) + (f" NON riusciti {len(no)}: " + " ".join(no[:8]) if no else ""), "quanti": len(fatti), "in": "Cestino", "file": fatti, "no": len(no)}
+
+
+def _e_il_cestino(t) -> bool:
+    n = piatto(str(t or "").strip().strip("\"'«»/\\"))
+    return bool(n) and (n in CESTINO or _SENZA_CARTELLA.sub("", n) in CESTINO)
+
+
+def _dal_cestino() -> tuple[list[dict], bool]:
+    try:
+        return cestino.voci()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Errore(f"Il Cestino non si lascia leggere ({getattr(exc, 'strerror', '') or exc}): aprilo con pc_apri «Cestino», e da li' «Ripristina».") from exc
+
+
+def _stava(v: dict) -> str:
+    return ", ".join([*([f"stava in {bella(v['p'].parent)}"] if v["p"] else []), *([f"buttat{'a' if v['d'] else 'o'} {_data(v['t'])}"] if v["t"] > 0 else [])])
+
+
+def _elenco_del_cestino(filtro: str = "", voci=None, a_meta: bool = False) -> dict:
+    """Che cosa c'e' nel Cestino, dal piu' recente. Non e' una cartella come le altre: ogni cosa ha un posto suo dove tornare."""
+    if voci is None:
+        voci, a_meta = _dal_cestino()
+    voto = _voto(filtro)
+    buone = [v for v in voci if not filtro or voto(v["n"], v["p"] or Path(v["n"])) >= 0.99]
+    if not buone:
+        return {"testo": f"Nel Cestino non c'e' niente{f' con «{filtro}» nel nome' if filtro else ''}." + (f" Ci sono: {_elenco([v['n'] for v in voci])}." if filtro and voci else "") + (" (Non ho fatto in tempo a guardarlo tutto.)" if a_meta else "")}
+    righe = [f"- «{v['n']}»{' (cartella)' if v['d'] else ''}" + (f" — {_stava(v)}" if _stava(v) else "") for v in buone[:TROVATI]]
+    return {"testo": "\n".join([f"Nel Cestino{f', con «{filtro}» nel nome' if filtro else ''}: {len(buone)}{' o piu' + chr(39) if a_meta else ''}, dal piu' recente.", *righe, *([f"… altri {len(buone) - TROVATI}: restringi con qualche parola del nome."] if len(buone) > TROVATI else []),
+                                "Per rimetterne uno dov'era: pc_file_cambia con azione «ripristina» e in «file» il suo nome."])}
+
+
+def _quelle_nel_cestino(nome: str, voci: list[dict]) -> list[dict]:
+    """Le cose del Cestino che si chiamano cosi': quel percorso, quel nome, o tutte quelle parole. Dello stesso file buttato piu' volte, l'ultima."""
+    try:
+        p = _percorso(nome)
+    except Exception:  # noqa: BLE001 - un nome strano non e' un percorso
+        p = None
+    if p is not None and _e_il_cestino(nome.replace("\\", "/").split("/")[0]):
+        p = None
+    solo = re.split(r"[\\/]", nome)[-1].strip() or nome
+    voto, stesso = _voto(solo), lambda a, b: os.path.normcase(str(a)) == os.path.normcase(str(b))
+    if any(c in nome for c in "*?"):
+        return [v for v in voci if _va_bene(v["n"], solo)]
+    prese = ([v for v in voci if p is not None and v["p"] and (stesso(v["p"], p) or stesso(v["p"].parent, p.parent) and _si_chiama(v["n"], p.name, v["d"]))]
+             or [v for v in voci if _si_chiama(v["n"], solo, v["d"])] or [v for v in voci if voto(v["n"], v["p"] or Path(v["n"])) >= 0.99])
+    viste, fuori = set(), []
+    for v in prese:   # dal piu' recente
+        chiave = os.path.normcase(str(v["p"] or v["n"]))
+        if chiave not in viste:
+            viste.add(chiave)
+            fuori.append(v)
+    return fuori
+
+
+def _dove_torna(v: dict, a: dict) -> tuple[Path, str]:
+    """(il percorso intero dove rimetterla, quello che c'e' da dire): dov'era; o dove vuole l'utente, se ha detto un altro posto."""
+    if str(a.get("in") or "").strip():
+        detto = str(a["in"]).strip()
+        ultimo = re.split(r"[\\/]", detto.rstrip("\\/"))[-1]
+        if not v["d"] and Path(v["n"]).suffix and Path(ultimo).suffix.lower() == Path(v["n"]).suffix.lower():   # ha scritto anche il nome del file
+            detto = detto.rstrip("\\/")[:-len(ultimo)].rstrip("\\/") or (str(v["p"].parent) if v["p"] else "Desktop")
+        base = cartella(detto, creare=True)
+        if not v["p"] or base not in (v["p"].parent, *v["p"].parents):   # «sul desktop», e stava in Desktop/Ricette: torna li'
+            return base / v["n"], ""
+    if v["p"]:
+        return v["p"], ""
+    return (cartelle().get("desktop") or Path.home().resolve()) / v["n"], " Dove stava prima su questo computer non si sa: dillo all'utente, e se lo vuole altrove spostalo."
+
+
+def ripristina(a: dict) -> dict:
+    """Dal Cestino al suo posto, col suo nome. Senza nomi dice che cosa c'e' dentro. Se quelle parole vanno bene a piu' cose dice quali, e non rimette niente."""
+    nomi = [a["file"]] if isinstance(a.get("file"), str) else [str(x) for x in a.get("file") or []]
+    nomi = [n for n in (x.strip().strip("\"'«»").strip() for x in nomi) if n] or [x for x in (str(a.get("cerca") or "").strip(),) if x]
+    voci, a_meta = _dal_cestino()
+    if not nomi or all(_e_il_cestino(n) for n in nomi):
+        return _elenco_del_cestino("", voci, a_meta)
+    prese, no = [], []
+    for nome in nomi[:MASSIMO_FILE]:
+        quali = _quelle_nel_cestino(nome, voci)
+        if not quali:
+            no.append(f"«{nome}»: nel Cestino non c'e'.")
+        elif len(quali) > 1 and not any(c in nome for c in "*?"):
+            return {"testo": f"NON FATTO: nel Cestino «{nome}» puo' essere {len(quali)} cose diverse:\n" + "\n".join(f"- «{v['n']}»{' (cartella)' if v['d'] else ''} — {_stava(v)}" for v in quali[:TROVATI])
+                    + "\nRimetti quella che ha chiesto l'utente, col nome intero in «file»; se dalle sue parole non si capisce, chiediglielo.", "quanti": 0, "in": "", "file": [], "no": 0}
+        prese += [v for v in quali if v not in prese]
+    if not prese:
+        ci_sono = f" Ci sono: {_elenco([v['n'] for v in voci])}." if voci else " E' vuoto."
+        raise Errore("Niente di fatto. " + " ".join(no[:8]) + ci_sono + (" (Non ho fatto in tempo a guardarlo tutto.)" if a_meta else ""))
+    posti = [(v, *_dove_torna(v, a)) for v in prese]
+    if a.get("prova"):
+        return _anteprima("Rimettere dal Cestino", [d for _v, d, _n in posti], altro=", ".join(f"«{v['n']}» in {bella(d.parent)}" for v, d, _n in posti[:40]) + (f" e altri {len(posti) - 40}" if len(posti) > 40 else ""))
+    tornate, nuove, note = [], [], []
+    for v, dove, nota_ in posti:
+        try:
+            _si_puo(dove)
+            nate = _crea(dove.parent)
+            nuove += nate
+            try:
+                q = cestino.rimetti(v, dove)
+            except BaseException:
+                _togli_vuote(nate)
+                raise
+            tornate.append(q)
+            if q.name != dove.name:
+                note.append(f"li' c'era gia' un altro «{dove.name}», e non l'ho toccato: quello ripreso si chiama «{q.name}»")
+            if nota_ and nota_.strip() not in note:
+                note.append(nota_.strip())
+        except Errore as exc:
+            no.append(str(exc))
+        except (OSError, subprocess.SubprocessError) as exc:
+            no.append(_spiega(exc, dove) if isinstance(exc, OSError) else f"«{v['n']}»: il Finder non risponde.")
+    if not tornate:   # niente di fatto e' un no: detto «bene», finiva fra le cose riuscite
+        raise Errore("Dal Cestino non e' tornato niente. " + " ".join(no[:8]))
+    _segna({"che": "copia", "coppie": [("", str(q)) for q in tornate], "nuove": [str(x) for x in nuove], "detto": f"ripresi dal Cestino {_elenco([q.name for q in tornate], 3)}"})
+    dove = sorted({bella(q.parent) for q in tornate})
+    restano = len(voci) - len(tornate)
+    return {"testo": (f"Ripres{'o' if len(tornate) == 1 else 'i ' + str(len(tornate))} dal Cestino, controllato: " + ", ".join(f"«{q.name}» in {bella(q.parent)}" for q in tornate[:12]) + (f" e altri {len(tornate) - 12}" if len(tornate) > 12 else "")
+                      + "." + "".join(f" Attenzione: {n.rstrip('.')}." for n in note[:4]) + (f" Il resto del Cestino e' rimasto li' ({restano}{' o piu' + chr(39) if a_meta else ''})." if restano > 0 else "") if tornate else "Niente di fatto.")
+            + (f" NON riusciti {len(no)}: " + " ".join(no[:8]) if no else ""), "quanti": len(tornate), "in": ", ".join(dove[:3]), "file": [q.name for q in tornate], "no": len(no)}
+
+
+def _riprendi_i_buttati(u: dict, fatti: list) -> dict:
+    """«Annulla» dopo un «cestina»: proprio quei file, dal Cestino a dov'erano. Quelli che non tornano restano da riprendere, e si riprova ripetendo «annulla»."""
+    voci, _a_meta = _dal_cestino()
+    tornati, restano, no, note = [], [], [], []
+    for coppia in u["coppie"]:
+        p = Path(coppia[0])
+        v = next((v for v in voci if (os.path.normcase(str(v["p"])) == os.path.normcase(str(p)) if v["p"] else v["n"] == p.name) and v["t"] <= float(u.get("quando") or 0) + 5), None)
+        try:
+            if v is None:
+                raise FileNotFoundError(errno.ENOENT, "nel Cestino non c'e' piu'")
+            voci.remove(v)
+            _crea(p.parent)
+            tornati.append(q := cestino.rimetti(v, p))
+            if q.name != p.name:
+                note.append(f"«{p.name}» adesso si chiama «{q.name}»")
+        except (OSError, subprocess.SubprocessError) as exc:
+            restano.append(coppia)
+            no.append(f"«{p.name}»: {getattr(exc, 'strerror', '') or 'il Cestino non risponde'}.")
+    if restano:
+        u["coppie"] = restano
+    else:
+        fatti.pop()
+    _salva()
+    if not tornati:
+        raise Errore("Dal Cestino non e' tornato niente. " + " ".join(no[:8]))
+    return {"testo": f"Ripresi dal Cestino e rimessi dov'erano: {_elenco([q.name for q in tornati])}." + (f" Attenzione: {'; '.join(note[:6])}, perche' il suo nome l'ha preso un altro file." if note else "")
+            + (f" NON riusciti {len(no)}: " + " ".join(no[:8]) if no else ""), "quanti": len(tornati), "in": "", "file": [], "no": len(no)}
+
+
+def _anche_nel_cestino(filtro: str) -> str:
+    """Nelle cartelle non c'e', ma e' nel Cestino: si dice subito, con la chiamata per riprenderlo (25/12/2026: lo cercava in giro e poi diceva che era perso)."""
+    if any(c in filtro for c in "*?"):
+        return ""
+    try:
+        buone = _quelle_nel_cestino(filtro, cestino.voci(chiedi=False, tempo=1.5)[0])[:5]
+    except Exception:  # noqa: BLE001 - e' un aiuto in piu'
+        return ""
+    if not buone:
+        return ""
+    chiama = json.dumps({"azione": "ripristina", "file": [buone[0]["n"]]}, ensure_ascii=False)
+    return " NEL CESTINO pero' c'e' " + ", ".join(f"«{v['n']}»" + (f" ({_stava(v)})" if _stava(v) else "") for v in buone) + f": se l'utente lo rivuole, pc_file_cambia con {chiama}."
 
 
 _A_RIGHE = (".txt", ".md", ".csv", ".tsv", ".log", ".ini", ".yaml", ".yml", ".srt")   # in fondo a un .html o a un .json una riga in piu' lo rompe
@@ -1421,15 +1589,29 @@ def _come_prima(p: Path, prima: bytes) -> bool:
         return False
 
 
+_COME_COMINCIA = {".docx": b"PK\x03\x04", ".xlsx": b"PK\x03\x04", ".pptx": b"PK\x03\x04", ".pdf": b"%PDF"}
+
+
+def _documento_fatto(a: dict) -> bytes:
+    """Un Word, un Excel, una presentazione o un PDF che il server ha gia' composto («dati»): qui gli si trova solo il posto. b"" = e' un testo."""
+    if not a.get("dati"):
+        return b""
+    try:
+        return base64.b64decode(str(a["dati"]), validate=True)
+    except ValueError as exc:
+        raise Errore("Il documento non e' arrivato intero: riprova.") from exc
+
+
 def scrivi(a: dict) -> dict:
-    """Un file di testo nuovo, dove vuole l'utente. Se c'e' gia' non si tocca: quello nuovo si chiama «nome (2)», o il vecchio va nel cestino se l'utente vuole sostituirlo."""
+    """Un file nuovo, dove vuole l'utente: un testo, o un documento gia' fatto. Se c'e' gia' non si tocca: quello nuovo si chiama «nome (2)», o il vecchio va nel cestino se l'utente
+    vuole sostituirlo."""
     detto = [a["file"]] if isinstance(a.get("file"), str) else list(a.get("file") or [])
     if len(detto) != 1 or not str(detto[0]).strip():
         raise Errore("Di' il nome del file da scrivere, es. «Desktop/spesa.txt».")
-    t, testo = str(detto[0]).strip().strip("\"'«»"), str(a.get("testo") or "")
-    if not testo.strip():
+    t, testo, fatto = str(detto[0]).strip().strip("\"'«»"), str(a.get("testo") or ""), _documento_fatto(a)
+    if not testo.strip() and not fatto:
         raise Errore("Manca il testo da scrivere.")
-    if str(a.get("in_fondo")).lower() in _SI and (li := _a_cui_aggiungere(a, t)):
+    if not fatto and str(a.get("in_fondo")).lower() in _SI and (li := _a_cui_aggiungere(a, t)):
         return _aggiungi(li, testo, a)
     p = _percorso(t)
     if p is None:
@@ -1437,8 +1619,10 @@ def scrivi(a: dict) -> dict:
     p = p.with_name(_nome_buono(p.name))
     if not re.search(r"\.[A-Za-z0-9]{1,5}$", p.name):
         p = p.with_name(p.name + ".txt")
-    if p.suffix.lower() not in _TESTI:
-        raise Errore(f"Un file {p.suffix} non e' un file di testo: per Word, Excel o PDF usa lo strumento dei documenti, o il programma.")
+    if fatto and not (p.suffix.lower() in _COME_COMINCIA and fatto.startswith(_COME_COMINCIA[p.suffix.lower()])):
+        raise Errore(f"Quello che e' arrivato non e' un file {p.suffix}: non ho scritto niente.")
+    if not fatto and p.suffix.lower() not in _TESTI:
+        raise Errore(f"Un file {p.suffix} non e' un file di testo: per Word, Excel o PDF usa lo strumento dei documenti (crea_file), o il programma.")
     _si_puo(p)
     if not p.parent.is_dir() and not p.parent.parent.is_dir():
         raise Errore(f"{bella(p.parent)} non c'e'.")
@@ -1446,7 +1630,7 @@ def scrivi(a: dict) -> dict:
     if a.get("prova"):
         return _anteprima("Scrivere", [p], altro=f"«{p.name}» in {bella(p.parent)}" + (" al posto di quello che c'e' (va nel cestino)" if c_era and sostituisci else ""))
     nuove, vecchio = _crea(p.parent), b""
-    dati = testo.replace("\r\n", "\n").replace("\n", "\r\n" if WINDOWS else "\n").encode("utf-8-sig" if WINDOWS and p.suffix.lower() == ".csv" else "utf-8", "replace")
+    dati = fatto or testo.replace("\r\n", "\n").replace("\n", "\r\n" if WINDOWS else "\n").encode("utf-8-sig" if WINDOWS and p.suffix.lower() == ".csv" else "utf-8", "replace")
     provvisorio, tolto = mani_file.provvisorio(p), False
     try:
         provvisorio.write_bytes(dati)   # prima quello nuovo, intero: se il disco e' pieno quello che c'era non e' ancora stato toccato
@@ -1466,8 +1650,8 @@ def scrivi(a: dict) -> dict:
         if not p.exists():
             _togli_vuote(nuove)
     _segna({"che": "copia", "coppie": [("", str(q))], "nuove": [str(x) for x in nuove], "detto": f"scritto {bella(q)}", **({"vecchio": vecchio, "sostituito": str(p)} if c_era and sostituisci else {})})
-    return {"testo": f"Scritto {bella(q)} ({len(testo)} caratteri), controllato." + (f" «{p.name}» c'era gia' e non l'ho toccato: il nuovo si chiama «{q.name}»." if q != p else " Quello di prima e' nel cestino." if c_era else ""),
-            "quanti": 1, "in": bella(q.parent), "file": [q.name], "no": 0}
+    return {"testo": f"Scritto {bella(q)} ({_peso(len(fatto)) if fatto else f'{len(testo)} caratteri'}), controllato." + (f" «{p.name}» c'era gia' e non l'ho toccato: il nuovo si chiama «{q.name}»." if q != p else " Quello di prima e' nel cestino." if c_era else ""),
+            "quanti": 1, "in": bella(q.parent), "file": [q.name], "no": 0, "dove": str(q)}
 
 
 def _metti_da_parte(dati: bytes) -> str:
@@ -1685,10 +1869,12 @@ def annulla(a: dict) -> dict:
     if not fatti:
         raise Errore("Non ho segnato niente da rimettere com'era in questa chat: non ci ho spostato, rinominato o creato file, o e' passata piu' di una settimana.")
     u = fatti[-1]
-    if u["che"] == "cestino":
-        raise Errore("L'ultima cosa e' stata mettere dei file nel cestino: per riprenderli apri il Cestino (pc_apri «Cestino») e scegli «Ripristina».")
+    if u["che"] == "cestino" and not u["coppie"]:   # scritto da un Jack di prima
+        raise Errore("L'ultima cosa e' stata mettere dei file nel cestino: per riprenderli usa azione «ripristina» coi loro nomi.")
     if a.get("prova"):
         return {"prova": True, "quanti": len(u["coppie"]) or 1, "testo": f"Tornare indietro: {u['detto']}"}
+    if u["che"] == "cestino":
+        return _riprendi_i_buttati(u, fatti)
     if u["che"] in ("aggiunta", "parole"):
         esito = (_togli_aggiunta if u["che"] == "aggiunta" else _rimetti_parole)(u)
         if restano := esito.pop("restano", None):   # se si toglieva dall'elenco, il secondo «annulla» disfaceva il lavoro di prima, e questo file restava cambiato (25/12/2026)
@@ -1733,7 +1919,7 @@ def unisci(a: dict) -> dict:
 
 
 AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "unisci": unisci, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
-          "scrivi": scrivi, "cambia_testo": cambia_testo, "crea_cartella": crea_cartella, "annulla": annulla}
+          "scrivi": scrivi, "cambia_testo": cambia_testo, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
 
 
 def esegui(a: dict) -> dict:

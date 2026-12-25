@@ -163,6 +163,30 @@ def _blocco(k, dati: bytes):
     return h
 
 
+def leggi_appunti() -> str | None:
+    """Il testo copiato adesso; None = non c'e' testo (un'immagine, o niente)."""
+    try:
+        u, k = _apri_appunti()
+    except OSError:
+        return None
+    try:
+        if not (h := u.GetClipboardData(_TESTO)) or not (p := k.GlobalLock(h)):
+            return None
+        try:
+            return ctypes.string_at(p, k.GlobalSize(h)).decode("utf-16-le", "replace").split("\0")[0]
+        finally:
+            k.GlobalUnlock(h)
+    finally:
+        u.CloseClipboard()
+
+
+def con_aspetto() -> bool:
+    """Quello che e' stato copiato porta con se' anche grassetti e colori (Word, WordPad, una pagina web)?"""
+    u = _u()
+    u.RegisterClipboardFormatW.argtypes = [ctypes.c_wchar_p]
+    return any(u.IsClipboardFormatAvailable(u.RegisterClipboardFormatW(n)) for n in ("Rich Text Format", "HTML Format"))
+
+
 def negli_appunti(testo: str) -> dict:
     """Mette il testo negli appunti. Ritorna com'erano prima, per rimetterceli (rimetti): solo se c'era del testo o niente."""
     u, k = _apri_appunti()

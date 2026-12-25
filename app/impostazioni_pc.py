@@ -741,6 +741,9 @@ def nuova(cosa: str, valore=None) -> dict | None:
         return sfondo(valore)
     if cosa in ("schermo_si_spegne", "pc_si_sospende"):
         return dopo_quanto("schermo" if cosa == "schermo_si_spegne" else "pc", valore)
+    if cosa == "avvio":
+        from . import da_soli
+        return da_soli.avvio(valore)
     return None
 
 

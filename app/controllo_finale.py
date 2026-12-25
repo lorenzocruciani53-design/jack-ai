@@ -59,6 +59,11 @@ def _ha_cambiato(nome: str, argomenti: str, esito: str) -> bool:
         return False
     if nome == "pc_file_cambia" or nome == "pc_impostazioni" or nome == "pc_passi":
         return True
+    if nome in ("pc_comando", "esegui_comando"):
+        try:
+            return not azioni_pc.comando_guarda(json.loads(argomenti).get("comando"))
+        except (ValueError, AttributeError):   # piu' lungo di quanto se ne tiene: puo' aver fatto di tutto
+            return True
     return bool(azioni_pc.famiglie(f"{nome}({argomenti})") & _CAMBIANO)
 
 

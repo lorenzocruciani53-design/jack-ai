@@ -42,6 +42,8 @@ F.Path.home = staticmethod(lambda: CASA)
 pc_strumenti.Path.home = F.Path.home
 pc_strumenti._di_sistema = lambda p: "Windows" in p.parts and BASE not in p.parents
 F._VERE.update(desktop=S, download=D, documenti=DOC, immagini=IMM)
+from app import cestino  # noqa: E402
+cestino.WINDOWS, cestino.SU_MAC, cestino._CESTINI = False, False, []   # il Cestino vero di questo computer non si legge
 BUTTATI = []
 F._nel_cestino = lambda p: (BUTTATI.append(p.name), p.rename(BASE / f"buttato_{time.time_ns()}"))[0]
 VERSIONE, FINESTRE = ["18"], ["Gestionale Officina Verdolini", "Calcolatrice", "Senza titolo - Blocco note"]

@@ -27,6 +27,8 @@ for d in (SCRIVANIA, FOTO):
 file_pc.Path.home = pc_strumenti.Path.home = staticmethod(lambda: CASA)
 vere_di_sistema, pc_strumenti._di_sistema = pc_strumenti._di_sistema, lambda p: p != CASA and CASA not in p.parents and vere_di_sistema(p)
 file_pc._VERE.update(desktop=SCRIVANIA, immagini=FOTO, download=CASA / "Downloads", documenti=CASA / "Documents")
+from app import cestino  # noqa: E402
+cestino.WINDOWS, cestino.SU_MAC, cestino._CESTINI = False, False, []   # il Cestino vero di questo computer non si legge
 for nome, misure, colore in (("mare.jpg", (1600, 900), "orange"), ("torre.png", (700, 1400), "teal"), ("icona.png", (90, 60), "purple")):
     Image.new("RGB", misure, colore).save(FOTO / nome)
 girata = Image.new("RGB", (400, 200), "red")   # il telefono la salva per lungo, e dice che va in piedi

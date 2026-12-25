@@ -132,6 +132,8 @@ F.Path.home = staticmethod(lambda: CASA)
 pc_strumenti.Path.home = F.Path.home
 vere_di_sistema, pc_strumenti._di_sistema = pc_strumenti._di_sistema, lambda p: p != BASE and BASE not in p.parents and vere_di_sistema(p)
 F._VERE.update(desktop=CASA / "Desktop", download=CASA / "Downloads", documenti=CASA / "Documenti", immagini=CASA / "Immagini")
+from app import cestino  # noqa: E402
+cestino.WINDOWS, cestino.SU_MAC, cestino._CESTINI = False, False, []   # il Cestino vero di questo computer non si legge
 cestino = []
 
 

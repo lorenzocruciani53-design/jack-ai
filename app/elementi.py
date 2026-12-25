@@ -1105,16 +1105,38 @@ def _per_nome(letto: dict, nome: str, fila: tuple | None, scrivere: bool) -> lis
     return accesi if len(accesi) == 1 else trovati
 
 
+_DI_RICERCA = re.compile(r"(?i)\b(?:cerca|ricerca|trova|filtra|filtro|search|find|filter|such\w*|rechercher?|chercher|buscar|b[uú]squeda|pesquisar|procurar)\b")
+_SENZA_RIGHE = re.compile(r"(?i)^(?:salva|ok|avanti|continua|conferma|invia|accedi|entra|registra|cerca|save|next|continue|confirm|submit|send|sign ?in|log ?in|weiter|speichern|senden|anmelden|suivant|enregistrer|envoyer|siguiente|guardar|enviar)\b")
+
+
+def _righe_da_scegliere(e: dict, voci: list[dict]) -> list[str]:
+    """Le prime righe dell'elenco o della tabella della finestra, se nessuna e' scelta: un pulsante spento accanto a un elenco aspetta quasi sempre quella scelta. [] = non c'entra."""
+    if e["t"] not in ("Button", "MenuItem", "SplitButton") or _SENZA_RIGHE.search(e["n"]):   # «Salva» e «Avanti» aspettano i campi, non una riga
+        return []
+    fuori = []
+    for tipo in ("DataItem", "TreeItem", "ListItem"):
+        sue = [x for x in voci if x["t"] == tipo and x["n"] and x["n"] != e["n"] and (tipo != "ListItem" or x.get("riga"))]
+        if scelte := [x for x in sue if "scelta" in str(x.get("s") or "").split(", ")]:
+            if any(x.get("riga") for x in scelte):   # una riga della tabella c'e' gia': il pulsante aspetta altro
+                return []
+            continue   # l'albero di fianco (le cartelle, le sezioni) ha sempre una voce scelta: non e' l'elenco di cui si parla
+        fuori += [tabelle.corta(x["n"])[:40] for x in sue]
+    return list(dict.fromkeys(fuori))[:4]
+
+
 def _acceso(e: dict, letto: dict) -> dict:
     if "spento" not in str(e.get("s") or "").split(", "):
         return e
-    vuoti = [f"«{x['n'][:40]}»" for x in letto["elementi"] if x["t"] == "Edit" and x["n"] and not x.get("v") and not x["p"]][:5]
+    vuoti = [f"«{x['n'][:40]}»" for x in letto["elementi"] if x["t"] == "Edit" and x["n"] and not x.get("v") and not x["p"] and not _DI_RICERCA.search(x["n"])][:5]
     altro = next((x for x in letto["elementi"] if x["n"] == e["n"] and x["t"] in TIPI and x["t"] not in ("Text", e["t"]) and "spento" not in str(x.get("s") or "").split(", ")), None)
     if altro:   # in Paint «Size» e' un pulsante spento e, di lato, il cursore vero (24/12/2026)
         numero = next((i for i, x in enumerate(_elenco(), 1) if x["n"] == altro["n"] and x["t"] == altro["t"]), 0)
         come = "si cambia con pc_scrivi_testo e il valore in «testo»" if altro["t"] in (*_CAMPI, "Slider", "ComboBox") else "usa quello"
         raise Spento(f"NON CLICCATO: questo «{e['n'][:50]}» e' spento (grigio). Ce n'e' un altro acceso: {TIPI[altro['t']]}{f', numero {numero}' if numero else ''}"
                      + (f", adesso «{str(altro['v'])[:20]}»" if altro.get("v") else "") + f": {come}.")
+    if righe := _righe_da_scegliere(e, letto["elementi"]):   # «Disattiva» in Gestione attivita' si accende quando si sceglie il programma: Jack ha cercato altrove per due minuti (25/12/2026)
+        raise Spento(f"NON CLICCATO: «{e['n'][:50]}» adesso e' spento (grigio): si accende dopo aver scelto una riga dell'elenco, e adesso non ce n'e' nessuna scelta. Prima clicca la riga giusta (per esempio "
+                     + ", ".join(f"«{r}»" for r in righe) + f"), poi «{e['n'][:50]}».")
     raise Spento(f"NON CLICCATO: «{e['n'][:50]}» adesso e' spento (grigio), e non risponde. Di solito prima manca qualcosa"
                  + (f": sono vuoti {', '.join(vuoti)}." if vuoti else ": un campo da riempire, una scelta da fare, una cosa da selezionare."))
 

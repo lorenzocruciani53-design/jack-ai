@@ -32,6 +32,8 @@ F.Path.home = staticmethod(lambda: CASA)
 pc_strumenti.Path.home = F.Path.home
 vere_di_sistema, pc_strumenti._di_sistema = pc_strumenti._di_sistema, lambda p: p != BASE and BASE not in p.parents and vere_di_sistema(p)
 F._VERE.update(desktop=CASA / "Escritorio", download=CASA / "Descargas", documenti=CASA / "Documentos", immagini=CASA / "Immagini")
+from app import cestino  # noqa: E402
+cestino.WINDOWS, cestino.SU_MAC, cestino._CESTINI = False, False, []   # il Cestino vero di questo computer non si legge
 cestino = []
 
 
@@ -203,7 +205,8 @@ for n in ("diario.txt", "vuoto.txt", "pagina.html", "foto.txt"):
 (S / "lista nuova.txt").unlink()
 r = fai(azione="cestina", file=["da incassare (2).txt"], cartella="Desktop")
 ver(r["ok"] and not (S / "da incassare (2).txt").exists() and "Ripristina" in r["testo"], "si butta solo nel cestino", r)
-ver(not fai(azione="annulla")["ok"], "e quello lo si riprende da li'")
+r = fai(azione="annulla")
+ver(not r["ok"] and "Cestino" in str(r.get("errore") or r.get("testo")), "«annulla» lo cerca nel Cestino, e se non c'e' piu' lo dice", r)   # quello vero si prova in test_cestino
 r = fai(azione="crea_cartella", **{"in": "Desktop/Lavoro/2026"})
 ver(r["ok"] and (S / "Lavoro" / "2026").is_dir(), "una cartella nuova, anche due una dentro l'altra", r)
 

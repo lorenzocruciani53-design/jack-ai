@@ -32,6 +32,8 @@ buttati = []
 F._nel_cestino = lambda p: (buttati.append(p.name), p.rename(BASE / f"buttato_{len(buttati)}"))[0]
 from app import pc_strumenti  # noqa: E402
 F.Path.home = pc_strumenti.Path.home = staticmethod(lambda: MARIO)
+from app import cestino  # noqa: E402
+cestino.WINDOWS, cestino.SU_MAC, cestino._CESTINI = False, False, []   # il Cestino vero di questo computer non si legge
 vere = pc_strumenti._di_sistema
 pc_strumenti._di_sistema = lambda p: BASE not in p.parents and p != BASE and vere(p)
 S, D, IMM = CASA["desktop"], CASA["download"], CASA["immagini"]

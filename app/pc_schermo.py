@@ -1302,6 +1302,9 @@ def _solo_clic(a: dict, nome: str, voluto: bool) -> dict:
 
 
 def scrivi_testo(a: dict) -> str:
+    if str(a.get("al_posto_di") or "").strip():   # una parola dappertutto nel testo aperto, non un campo da riempire
+        from . import parole_aperte
+        return parole_aperte.cambia(a)
     pg = _pg()
     testo = _da_scrivere(a.get("testo"))
     invio = bool(a.get("invio"))

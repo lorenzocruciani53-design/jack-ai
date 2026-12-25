@@ -257,11 +257,13 @@ _DI_CHE = {k: re.compile(v, _I) for k, v in {
               r"\bsom\b|\bmudo|\balto|\bbass|chiam|riunion|call\b|meeting|\bfilm|video|canzon",
     "luminosita": r"lumin|scherm|monitor|display|\bved|\bscur|\bchiar|\bbuio|bright|\bdim\b|dark|helligk|\bdunk[el]|\bhell|brill|pantalla|[ée]cran|\btela\b|occhi|abbagli|batteri|battery|energ|consum|screen",
     "schermo_si_spegne": _SI_SPEGNE, "pc_si_sospende": _SI_SPEGNE, "spegni_schermo": _SI_SPEGNE,
+    "avvio": r"\bavvi|\baccen[ds]|\bacces|\bda sol[oaie]\b|\bpart(?:e|a|ono|ire)\b|\bautomatic|\bstart|\bboot|\bturn\w* on|\blent|\bveloc|\bslow|\bfast|\bspeed|\barran|\bencend|\bd[ée]marr|\ballum|\bhochfahr|\bautostart|\binici|\bliga",
     "blocca": r"blocc(?!o\s+(?:note|appunti))|\block|sperr|verrouill|bloqu|trav|\bvia\b|\besco\b|\buscit|away|\bleav|password|sicur|\bpausa|break",
 }.items()}
 _DI_CHE["muto"] = _DI_CHE["volume"]
 _COME_SI_DICE = {"tema": "del tema", "sfondo": "dello sfondo", "volume": "del volume", "muto": "dell'audio", "luminosita": "della luminosita'", "schermo_si_spegne": "di quando si spegne lo schermo",
-                 "pc_si_sospende": "di quando si sospende il computer", "spegni_schermo": "di spegnere lo schermo", "blocca": "di bloccare il computer"}
+                 "pc_si_sospende": "di quando si sospende il computer", "spegni_schermo": "di spegnere lo schermo", "blocca": "di bloccare il computer",
+                 "avvio": "dei programmi che si aprono da soli"}
 
 
 # «Com'e' messo il mio PC?», «perche' e' lento?»: li' leggere le impostazioni serve.

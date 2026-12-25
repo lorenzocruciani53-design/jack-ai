@@ -23,7 +23,8 @@ def _detto(chi: str) -> str:
 
 # ------------------------------------------------------------------ una parola dentro a un file
 _NEL = r"(?:(?:in|nel|nello|nella|nell'|dal|del|dans|en|im|em|no|na|from|of)\s+(?:(?:the|il|lo|la|file|documento|mio|mia|my|dem|der|le|el|o|a)\s+){0,3}·\s{0,2},?\s{0,2}(?:(?:che|which)\s[^,·]{0,40},\s{0,2})?)"   # «·» = il nome del file
-_STOP = (r"(?=\s*(?:[;!?\n]|[,:](?!\d)|\.(?:\s|$)|$|\s(?:e|ed|ma|poi|senza|lascia\w*|nel|nella|nello|nei|dentro|and|but|then|without|leav\w+|in the|und|aber|dann|ohne|im|et|mais|puis|sans|dans|y|pero|luego|sin|mas|"
+_STOP = (r"(?=\s*(?:[;!?\n]|[,:](?!\d)|\.(?:\s|$)|$|\s(?:dappertutto|ovunque|dovunque|in tutt[oaie]|(?:tutte le|ogni) volt[ae]|everywhere|throughout|all over|[üu]berall|partout|(?:en|por) todas partes|em todo lado|"
+         r"e|ed|ma|poi|senza|lascia\w*|nel|nella|nello|nei|dentro|and|but|then|without|leav\w+|in the|und|aber|dann|ohne|im|et|mais|puis|sans|dans|y|pero|luego|sin|mas|"
          r"depois|sem|no|na)\b|\s?" + _NEL + "))")
 # «La parola urgente», «il numero 480»; ma «il numero di telefono» e' come lo chiama lui: cercando «di telefono» un curriculum e' diventato «Numero 333 1234567: 328 5550101» (25/12/2026).
 _LA_PAROLA = (r"(?:(?:la parola|la frase|la scritta|the words?|the phrase|the text)\s+(?!(?:di|d['’]|de[il]|dell\w*|su|sul\w*|in|nel\w*|che|con|of|in|on|at|that|with|iniziale|finale)\b)|"
@@ -35,6 +36,9 @@ _SOSTITUISCI_CON = re.compile(r"\b(?:sostituisci|rimpiazza|scambia|replace|subst
                               + _detto("x") + r"\s+(?:con|with|by|durch|gegen|par|por|pelo|pela)\s+" + _detto("y") + _STOP, _I)
 _AL_POSTO = re.compile(r"\b(?:al posto di|invece di|dove (?:c['’]\s?[eè]|dice)(?: scritto)?|instead of|where it says|statt|anstelle von|[àa] la place de|au lieu de|en lugar de|em vez de)\s+" + _detto("x")
                        + r",?\s+(?:metti(?:ci)?|scrivi(?:ci)?|ci va|put|write|setze?|schreibe?|mets|[ée]cris|pon|escribe|p[õo]e|escreve)\s+" + _detto("y") + _STOP, _I)
+# «Metti Russo al posto di Rossi»: prima quella nuova (25/12/2026).
+_METTI_AL_POSTO = re.compile(r"\b(?:metti(?:ci)?|scrivi(?:ci)?|usa|inserisci|mettere|scrivere|put|write|use|setze?|schreibe?|mets|[ée]cris|pon|escribe|p[õo]e|escreve)\s+" + _NEL + "?" + _LA_PAROLA + _detto("y")
+                             + r"\s+(?:al posto di|invece di(?!\s+(?-i:[a-zà-ù]{2,}[aei]r(?:e|[tmscv]i|l[aeio]|ne)\b))|instead of|in place of|statt|anstelle von|[àa] la place de|au lieu de|en lugar de|em vez de|no lugar de)\s+" + _LA_PAROLA + _detto("x") + _STOP, _I)
 _DA_A = re.compile(r"\b(?:da|from|von|de)\s+(?P<xe>[€$£]?\s?\d[\w.,€$£%/:-]{0,20}(?: (?:euro|eur|dollari|€))?)\s+(?:a|to|auf|à|para)\s+(?P<ye>[€$£]?\s?\d[\w.,€$£%/:-]{0,20}?(?: (?:euro|eur|dollari|€))?)" + _STOP, _I)
 _VERBO = re.compile(r"\b(?:cambi|modific|corregg|sostitu|rimpiazz|scambi|trasform|aggiorn|port[ai]\b|aument|abbass|change|correct|updat|replac|substitut|rais|lower|[äa]nder|ersetz|tausch|modif|corrig|remplac|reemplaz|sustitu|substitu|troc|troq|"
                     r"mud[ae]|alter)\w{0,10}", _I)
@@ -53,6 +57,13 @@ _DESCRITTA = re.compile(r"(?:(?:il|lo|la|i|gli|le|un|uno|una|the|an?|der|die|das
 _UN_DATO = re.compile(r"[€$£+(]{0,2}\s?\d|[^\s@]+@[^\s@]+$")
 _UN_CAMPO = re.compile(r"(?:titolo|oggetto|destinatario|mittente|intestazione|firma|indirizzo|data|telefono|cellulare|numero|e-?mail|mail|stato|orario|title|subject|recipient|sender|signature|address|date|phone|status|titel|betreff|anschrift|"
                        r"datum|titre|objet|adresse|t[íi]tulo|asunto|direcci[óo]n|fecha|assunto|endere[çc]o)\b", _I)
+
+
+def _in_una_lingua(trovato: re.Match, cerca: str, nuovo: str) -> bool:
+    """«Cambia la lettera in inglese», «trasformala in pdf»: non sono parole da scrivere. Ma «Russo al posto di Rossi» si': e' un cognome (25/12/2026)."""
+    if not _UNA_LINGUA_O_UN_TIPO.fullmatch(nuovo) or trovato.re in (_AL_POSTO, _METTI_AL_POSTO, _SOSTITUISCI_CON):
+        return False
+    return not (cerca[:1].isupper() and re.fullmatch(r"[A-Z][a-z]+[oie]", nuovo))
 
 
 def _come_la_chiama(cerca: str, nuovo: str) -> bool:
@@ -111,7 +122,7 @@ def cambio(chiesto) -> dict | None:
     if nome.rsplit(".", 1)[-1].lower() not in _TIPI:
         return None
     senza = testo[:inizio] + "·" + testo[fine:]   # «cambia in lettera.txt 480 in 510»: il nome del file non e' una delle due cose
-    trovato = _AL_POSTO.search(senza)
+    trovato = _AL_POSTO.search(senza) or _METTI_AL_POSTO.search(senza)
     if not trovato and _VERBO.search(senza):
         trovato = _SOSTITUISCI_CON.search(senza) or _CAMBIA_IN.search(senza)
         if numeri := _DA_A.search(senza):   # «cambia il canone da 480 a 510 euro»: i due numeri dicono di piu' di «il canone»
@@ -120,7 +131,7 @@ def cambio(chiesto) -> dict | None:
     if not trovato:
         return None
     (cerca, fra), (nuovo, _f) = _uno(trovato, "x"), _uno(trovato, "y")
-    if not nuovo or "·" in nuovo or _UNA_LINGUA_O_UN_TIPO.fullmatch(nuovo) or not fra and _NON_DENTRO.search(trovato[0]):
+    if not nuovo or "·" in nuovo or _in_una_lingua(trovato, cerca, nuovo) or not fra and _NON_DENTRO.search(trovato[0]):
         return None
     resto = senza[:trovato.start()] + " " + senza[trovato.end():]
     if _UNA_COPIA.search(resto):   # «… e salvala sul desktop»: ne vuole un'altra, questa resta com'e'
@@ -129,6 +140,37 @@ def cambio(chiesto) -> dict | None:
         cerca = ""
     dove = "" if re.search(r"[\\/]", nome) else da_un_file._dove_sta(testo, inizio, fine)
     return {"file": (f"{dove}/{nome}" if dove else nome) if sicuro else (f"{dove}/*{nome}" if dove else f"*{nome}"), "nome": re.split(r"[\\/]", nome)[-1], "cerca": cerca, "testo": nuovo if cerca or _UN_DATO.match(nuovo) else "", "resto": resto}
+
+
+VUOLE_SALVARE = re.compile(r"(?<!non )(?<!senza )(?<!not )\b(?:salva(?:l[oaie]|re|ndol[oaie])?|registra(?:l[oa])|save|speicher\w*|enregistr\w*|gu[áa]rdal[oa]|guarda los cambios|salve)\b", _I)
+_SUL_TESTO_APERTO = re.compile(r"\b(?:blocco note|blocco appunti|notepad\w*|text ?edit\w*|editor|gedit|kate|mousepad|testo aperto|testo che ho (?:aperto|davanti)|(?:ho|c['’]e'|c['’]è) (?:gi[aà] )?(?:aperto|davanti)|(?:finestra|file|testo|documento|"
+                               r"lista|elenco|lettera|nota) apert[oa]|in quest[oa] (?:testo|finestra|lista|elenco|lettera|nota)|open (?:file|window|text|note)|have open|ge[öo]ffnet\w*|ouvert\w*|abiert\w*|abert\w*)\b", _I)
+
+
+def nel_testo_aperto(chiesto, aperte=()) -> str:
+    """«Nel blocco note ho aperto la lista: metti Russo al posto di Rossi dappertutto e salva»: la chiamata gia' scritta, se quella finestra c'e' ed e' una sola. "" = non e' questo (25/12/2026)."""
+    from . import programmi
+    testo = _testo(chiesto)
+    if not testo or not _SUL_TESTO_APERTO.search(testo) or da_un_file.nomi(testo) or lavoro_pc._INDIRIZZO.search(testo):
+        return ""
+    trovato = _AL_POSTO.search(testo) or _METTI_AL_POSTO.search(testo) or _VERBO.search(testo) and (_SOSTITUISCI_CON.search(testo) or _CAMBIA_IN.search(testo))
+    if not trovato:
+        return ""
+    (cerca, fra), (nuovo, _f) = _uno(trovato, "x"), _uno(trovato, "y")
+    if not cerca or not nuovo or _in_una_lingua(trovato, cerca, nuovo) or not fra and (_NON_DENTRO.search(trovato[0]) or _come_la_chiama(cerca, nuovo)):
+        return ""
+    cerca, nuovo = cerca.strip(" .,;:"), nuovo.strip(" .,;:")
+    finestre = [str(f).lstrip("» ").strip() for f in aperte or ()]
+    note = [f for f in finestre if programmi.genere(re.split(r"\s+[-–—|·•]\s+", f)[-1]) == "blocco note" or re.search(r"(?i)\b(?:notepad|text ?edit(?:or)?|editor di testo|gedit|kate|mousepad)\b", f)]
+    if len(note) > 1:   # due aperte: quella che ha nominato
+        parole = {p for p in re.findall(r"[^\W\d_]{4,}", testo.lower())} - {"blocco", "note", "notepad", "editor"}
+        quante = [sum(p in f.lower() for p in parole) for f in note]
+        note = [f for f, n in zip(note, quante) if n and n == max(quante)]
+    if len(note) != 1 or not cerca or not nuovo or cerca == nuovo:
+        return ""
+    a = {"finestra": note[0].lstrip("*• "), "al_posto_di": cerca, "testo": nuovo, **({"salva": True} if VUOLE_SALVARE.search(testo) else {})}
+    return (f"si fa con una chiamata: pc_scrivi_testo con {json.dumps(a, ensure_ascii=False)}. Le cambia tutte lui nel testo aperto, solo la parola intera, e rilegge; non usare i file: la finestra "
+            "resterebbe com'era.")
 
 
 _NOME = r"(?:«([^»\n]{1,60})»|\"([^\"\n]{1,60})\"|“([^”\n]{1,60})”|([A-ZÀ-Þ0-9][\w'’-]*(?:\s+(?:[a-zà-ÿ]{2,14}(?=\s+(?:de[il]|dell[aeo]|ne[il]|nell[aeo]|su[il]|in|e|ci|c['’]))|[A-ZÀ-Þ0-9][\w'’-]*)){0,3}))"
@@ -255,8 +297,35 @@ def _chiama_doppi(d: dict) -> str:
     return "pc_file_cambia con " + _json({"azione": "cestina", "cartella": d["cartella"] or "…", "file": ["doppioni"]}) + ("" if d["cartella"] else " («cartella» = dove stanno)")
 
 
+# «Ho buttato per sbaglio la ricetta delle lasagne: rimettila al suo posto», «recupera dal cestino il contratto»
+_FINO = r"(?=\s*(?:[.,;:!?\n]|$|\s(?:e|ed|ma|che|dal|dalla|dallo|sul|nel|nella|per sbaglio|per errore|stamattina|ieri|oggi|prima|poco fa|un attimo fa|adesso|and|but|by mistake|from|yesterday|earlier|today)\b))"
+_IL = r"(?:(?:il|lo|la|i|gli|le|un|una|the|my|mi[oa]|quel(?:la|lo)?)\s+|l['’]\s?){0,3}(?:(?:file|documento|foto|cartella|folder|document)\s+(?:di\s+|del\w*\s+|chiamat[oa]\s+|called\s+)?)?"
+_BUTTATO = re.compile(r"\b(?:ho|abbiamo|avevo|i(?:['’]ve)?|we)\s+(?:(?:per (?:sbaglio|errore)|gi[aà]|accidentally|mistakenly)\s+)?(?:buttat[oaie](?: via)?|cancellat[oaie]|eliminat[oaie]|cestinat[oaie]|deleted|trashed|threw away|thrown away)\s+"
+                      r"(?:(?:per (?:sbaglio|errore)|senza volere|by (?:mistake|accident)|accidentally)\s+)?" + _IL + r"[«\"“]?(?P<chi>[^\W_][^.,;:!?«»\"“”\n]{1,70}?)[»\"”]?" + _FINO, _I)
+_DAL_CESTINO = re.compile(r"\b(?:rimett\w+|ripristin\w+|recuper\w+|riprend\w+|ripesc\w+|riport\w+|tira(?:mi)? fuori|restore|recover|get|bring|take)\s+(?:(?:dal cestino|from the (?:trash|recycle bin|bin))\s+)?(?!dal\b|from\b)" + _IL
+                          + r"[«\"“]?(?P<chi>[^\W_][^.,;:!?«»\"“”\n]{1,70}?)[»\"”]?(?:" + _FINO + r"|\s+(?:dal cestino|from the (?:trash|recycle bin|bin))\b)", _I)
+_CHE_HO_BUTTATO = re.compile(r"\b(?:rimett\w+|ripristin\w+|recuper\w+|riprend\w+|ripesc\w+|riport\w+|restore|recover|put back|bring back)\s+(?:(?:a posto|al (?:suo )?posto|dov['’]era|sul desktop|nei documenti)\s+)?" + _IL
+                             + r"[«\"“]?(?P<chi>[^\W_][^.,;:!?«»\"“”\n]{1,70}?)[»\"”]?\s+(?:che (?:ho|avevo|abbiamo)|(?:that )?(?:i|we)(?:['’]ve| have)?)\s+(?:(?:per (?:sbaglio|errore)|gi[aà]|accidentally)\s+)?(?:buttat|cancellat|eliminat|cestinat|deleted|trashed|threw)", _I)
+_NEL_CESTINO = re.compile(r"\bcestino\b|\btrash\b|\brecycle bin\b|\bpapierkorb\b|\bcorbeille\b|\bpapelera\b|\blixeira\b", _I)
+_RIVUOLE = re.compile(r"\brimett|\bripristin|\brecuper|\briprend|\bripesc|\briport|\btira(?:re|mel\w+)? fuori|\brivoglio|\brestor|\brecover|\b(?:put|bring|get) (?:\w+ ){0,3}back\b|\bcom['’]?\s?era\b", _I)
+_NON_DAL_CESTINO = re.compile(r"\b(?:foto dal telefono|telefono|iphone|whatsapp|chat|conversazion\w+|promemoria|progett\w+|app(?:licazione)?|programma|phone|account|profilo|password|messagg\w+|calendario|abbonament\w+|post|svuot\w+)\b", _I)
+
+
+def ripresa(chiesto) -> list[str]:
+    """Quello che ha buttato e rivuole: le parole del nome. [] = non e' questo."""
+    testo = _testo(chiesto)
+    if not testo or len(testo) > 600 or not _RIVUOLE.search(testo) or _NON_FILE.search(testo) or _NON_DAL_CESTINO.search(testo):
+        return []
+    m = _CHE_HO_BUTTATO.search(testo) or _BUTTATO.search(testo) or (_DAL_CESTINO.search(testo) if _NEL_CESTINO.search(testo) else None)
+    chi = m["chi"].strip(" '’") if m else ""
+    return [chi] if chi and len(chi.split()) <= 9 and not re.fullmatch(r"(?i)(?:(?:il|lo|la|the|un|uno|una) )?(?:lo|la|li|le|tutto|tutti|tutte|quello|quella|quelli|qualcosa|cose|roba|file|documento|foto|cartella|cestino|prima|ieri|oggi|stamattina|adesso|ora|poco fa|it|them|everything|that|this|trash|bin|stuff|things?|earlier|yesterday|today|now)", chi) else []
+
+
 def pronte(chiesto) -> str:
     """La chiamata gia' scritta, da dare insieme alla richiesta. "" = non e' uno di questi."""
+    if r := ripresa(chiesto):
+        chiama = json.dumps({"azione": "ripristina", "file": r}, ensure_ascii=False)
+        return f"si fa con una chiamata: pc_file_cambia con {chiama}. Lo cerca lui nel Cestino e lo rimette dov'era, col suo nome; quello che nel Cestino non c'entra resta li'."
     if c := cambio(chiesto):
         return f"si fa con una chiamata: {_chiama_cambio(c)}. Cambia solo quelle parole dentro al file, li' dove sta: niente copie, niente zip, il resto non si tocca."
     if g := gruppi(chiesto):

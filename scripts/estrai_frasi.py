@@ -213,7 +213,7 @@ def frasi() -> list[str]:
     for s in re.findall(r'\bTroppoGrande\("([^"]+)"', (RADICE / "app/argini.py").read_text(encoding="utf-8")):
         aggiungi(s)
     for f in sorted((RADICE / "app").glob("*.py")):
-        if f.name in ("argini.py", "file_pc.py", "stampa.py", "converti.py", "cambia_parole.py", "disegno_a_forme.py"):  # i loro errori non arrivano mai sullo schermo: dicono al server perche' si chiude un filo, all'AI che cosa non va in un file
+        if f.name in ("argini.py", "file_pc.py", "stampa.py", "converti.py", "cambia_parole.py", "parole_aperte.py", "disegno_a_forme.py"):  # i loro errori non arrivano mai sullo schermo: dicono al server perche' si chiude un filo, all'AI che cosa non va in un file
             continue
         for s in srv.findall(f.read_text(encoding="utf-8")):
             aggiungi(re.sub(r"\{[^{}]*\}", "{}", s))

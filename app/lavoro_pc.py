@@ -88,9 +88,16 @@ def _di_un_programma(testo: str) -> bool:
     return any(programmi.genere(" ".join(parole[i:i + n])) for n in (1, 2, 3) for i in range(len(parole) - n + 1))
 
 
+# «Il codice è TV-4790», «codice fiscale», «il codice sconto»: non e' un programma da scrivere. Con quella parola la richiesta passava per programmazione, e la prenotazione da disdire
+# su un sito finiva in un messaggio WhatsApp al ristorante (25/12/2026).
+_NUMERO_SUO = re.compile(r"\bcodic[ei]\s+(?:(?:di|del|della|dell['’]|per(?: la| il)?)\s?)?(?:fiscal[ei]|client[ei]|utente|sconto|promo\w*|postal[ei]|prenotazione|ordine|spedizione|tracciamento|tracking|conferma|verifica|sicurezza|sblocco|accesso|"
+                         r"attivazione|invito|articolo|prodotto|pratica|tessera|paziente|contribuente|iban|bic|swift|pin|puk|a barre|qr|ateco|univoco|destinatario)\b|"
+                         r"\bcodic[ei]\b(?:\s+[^\W\d_]{2,14}){0,2}\s{0,2}(?:è|e['’]|=|:|n[.°])?\s{0,2}[«\"“'(]?(?=[A-Za-z/-]{0,12}\d)[A-Za-z0-9/-]{4,40}(?![\w.])", _I)
+
+
 def _uso(testo: str) -> bool | None:
     """True: da fare col computer. False: file e codice. None: da queste parole non si capisce."""
-    if _CODICE.search(testo):
+    if _CODICE.search(_NUMERO_SUO.sub(" ", testo)):
         return False
     return True if _USO.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
 
@@ -185,19 +192,24 @@ _MESSAGGI = re.compile(r"whatsapp|telegram|messagg|\bmail\b|e-mail|\bposta\b|gma
                        r"facebook|linkedin|contatt|\bsms\b|\bsend\b|message|mensaj|nachricht|mensagem", _I)
 
 
-def _questa_sessione(paragrafo: str) -> str:
+_DENTRO_IL_PROGRAMMA = ("- Se nomina un programma (blocco note, calcolatrice, Excel...) il lavoro si fa DENTRO quel programma, e si salva da li', dove dice lui: non fare tu un file al suo posto.\n")
+_IL_DOCUMENTO = ("- Il documento che vuole (Word, Excel, PDF, presentazione) si fa con crea_file o crea_presentazione, in una chiamata sola, con dentro tutto: l'app lo mette da sola nella cartella giusta di quel computer. "
+                 "Non aprire Word o Excel, e non scriverlo come un file di testo: non si aprirebbe.\n")
+
+
+def _questa_sessione(paragrafo: str, documento: bool = False) -> str:
     """Al posto delle regole per scrivere codice: dove si lavora, e che la richiesta si fa coi programmi del computer."""
     m = re.search(r"sul computer «([^»]*)» \(([^)]*)\)", paragrafo)
     dove = f"sul computer «{m[1]}» ({m[2]})" if m else "sul computer dell'utente"
     return (f"QUESTA RICHIESTA si fa {dove}, coi suoi programmi, coi siti o con le sue impostazioni: usa gli strumenti pc_*, come farebbe una persona seduta li' davanti.\n"
             "- Il gestionale, il programma, la finestra, il file o la cartella che l'utente nomina sono SU QUEL COMPUTER. Guardali li' (pc_finestre, pc_apri, pc_elementi): non cercarli sul web e non dire che "
             "non hai accesso.\n"
-            "- Se nomina un programma (blocco note, calcolatrice, Excel...) il lavoro si fa DENTRO quel programma, e si salva da li', dove dice lui: non preparare un file per conto tuo al suo posto.\n"
-            "- File e cartelle dell'utente (trovare, leggere, spostare, rinominare, copiare, zip, cestino): pc_file_leggi e pc_file_cambia, tutti i file in UNA chiamata. Non con Esplora file e "
+            + (_IL_DOCUMENTO if documento else _DENTRO_IL_PROGRAMMA) +
+            "- File e cartelle dell'utente (trovare, leggere, spostare, rinominare, copiare, zip, Cestino): pc_file_leggi e pc_file_cambia, tutti i file in UNA chiamata. Non con Esplora file e "
             "il mouse, non con pc_comando. Per aprirne uno davanti all'utente: pc_apri («Download», «Desktop/Fatture/luglio.pdf»).\n"
             "- Stampare foto, PDF e testi, o farne un PDF: pc_file_cambia con «stampa», senza aprire programmi.\n"
             "- Finestre una accanto all'altra, a sinistra, a destra o a tutto schermo: pc_finestre con «affianca» o «metti», in una chiamata, senza mouse. «Chiudi tutto tranne...»: pc_chiudi con "
-            "«tutte le finestre» e «tranne». Tema, sfondo, volume, quando si spegne lo schermo: pc_impostazioni.\n"
+            "«tutte le finestre» e «tranne». Tema, sfondo, volume, quando si spegne lo schermo, chi si apre da solo all'avvio: pc_impostazioni.\n"
             "- Se il programma che ha nominato su quel computer non c'e', non farlo con un altro di testa tua: di' che non c'e' e proponi quello che c'e'.\n"
             "- Prima guarda, poi agisci, poi controlla che sia andata davvero. Se un gesto non cambia niente non ripeterlo uguale: prova un'altra strada. Metti sempre «spiegazione», in poche "
             "parole; niente riassunti tra un gesto e l'altro, l'utente sta aspettando.\n"
@@ -207,13 +219,14 @@ def _questa_sessione(paragrafo: str) -> str:
 
 def istruzioni(testo: str, domanda: str) -> str:
     """Le istruzioni per un lavoro sul computer. Si toglie solo quello che si riconosce dal titolo: ogni altro paragrafo (regole, memoria, Team, istruzioni dell'utente) resta."""
-    restano, messaggi = [], bool(_MESSAGGI.search(domanda))
+    from . import nella_cartella
+    restano, messaggi, documento = [], bool(_MESSAGGI.search(domanda)), nella_cartella.da_creare(domanda)
     for par in testo.split("\n\n"):
         p = par.strip()
         if p.startswith(_VIA) or dieta._NOVITA_CON_DATA.match(p):
             continue
         if p.startswith(_CODE_SUL_PC):
-            par = _questa_sessione(p)
+            par = _questa_sessione(p, documento)
         elif p.startswith("COME RAGIONI"):   # come si scrive un programma: qui se ne usa uno
             par = re.sub(r"\n6\. Codice:.*?(?=\n7\. )", "", par, flags=re.S)
         elif p.startswith(_I_PC) and not messaggi:
@@ -333,11 +346,19 @@ _CAMBIARE = re.compile(r"\b(?:cambi|modific|corregg|sostitu|rimpiazz|aggiorn|al 
                        r"reemplaz|sustitu|substitu|troc|mud[ae]|alter|actualiz|atualiz|mets\b|pon\b)", _I)
 
 
+# Ripescare dal Cestino, come si dice.
+_RIPRENDE = re.compile(r"\brimett|\bripristin|\brecuper|\briprend|\bripesc|\briport|\btira(?:re)? fuori\b|\bbuttat|\bcancellat|\beliminat|\bcestin|\bper (?:sbaglio|errore)\b|\brestor|\brecover|\bundelet|\bundo\b|\bget (?:\w+ ){0,3}back\b|"
+                       r"\b(?:put|bring) (?:\w+ ){0,4}back\b|\bdeleted\b|\btrash|\brecycle bin|\bthrew\b|\bthrown\b|\bpapelera|\brestaur|\bborrad|\beliminad|\bcorbeille|\br[ée]cup[ée]r|\bsupprim[ée]|\bremets|\bpapierkorb|\bwiederherstell|"
+                       r"\bgel[öo]scht|\blixeira|\breciclagem|\bapagad", _I)
+
+
 def l_ha_chiesto(azione: str, chiesto) -> bool:
     """Spostare e rinominare senza domande si fa solo se di quello ha parlato lui: con «il mio computer e' lento, che posso fare?» si chiede (e anche in una lingua che qui non si
     riconosce). Il resto (copiare, comprimere, una cartella nuova) non toglie niente dal suo posto."""
     if azione == "cambia_testo":
         return isinstance(chiesto, str) and bool(_CAMBIARE.search(chiesto))
+    if azione == "ripristina":
+        return isinstance(chiesto, str) and bool(_RIPRENDE.search(chiesto))
     if azione not in ("sposta", "rinomina"):
         return True
     return isinstance(chiesto, str) and bool(_SPOSTA.search(chiesto) or azione == "rinomina" and _RINOMINA.search(chiesto))
@@ -390,6 +411,8 @@ _NUDO = r"(?P<{0}e>(?!(?:e|ed|o|and|und|et|y)\b)[^\s,;:!?«»\"“”]+(?:\s+(?!
 _COL_NOME = re.compile(r"\b(?:(?:col|con il|con|dandogli il|dagli il|d[aà]gli come|with the|with|mit dem|mit|unter dem|sous le|avec le|avec|con el|com o|com)\s+(?:nome|titolo|name|filename|title|namen|dateinamen|nom|nombre|t[íi]tulo)\b"
                        r"(?:\s+(?:di|del|do|de|of)\s+(?:file|arquivo|archivo|fichier))?|chiama(?:lo|la)|intitola(?:lo|la)|(?:call|name) it|save it as|nenn\w*\s+(?:es|sie|ihn)|appelle-l[ea]|ll[áa]mal[oa]|chama-[oa])"
                        r"\s*:?\s*(?:" + _FRA_VIRGOLETTE.format("x") + "|" + _NUDO.format("x") + ")", _I)
+# «Salvala come «Disdetta 2026»»: solo fra virgolette, perche' «salvalo come PDF» e «come l'altra volta» non sono nomi.
+_SALVA_COME = re.compile(r"\b(?:salva(?:l[oaie]|ndol[oaie])?|save (?:it|this|that)|speicher\w*(?: (?:es|sie|ihn))?|enregistre(?:-l[ea])?|gu[aá]rdal[oa]|salve)\s+(?:come|as|als|sous|como)\s+" + _FRA_VIRGOLETTE.format("x"), _I)
 _SOSTITUISCI = re.compile(r"(?<!non )(?<!not )(?<!don't )\b(?:sostituisci(?:l[oa])?|sovrascrivi(?:l[oa])?|rimpiazza(?:l[oa])?|overwrite|replace (?:it|the (?:old|existing)|that)|[üu]berschreib\w*|ersetz\w*|"
                           r"remplace(?:-l[ea])?|[ée]crase(?:-l[ea])?|reempl[áa]zal[oa]|sobrescr[íi]b\w*|substitu[ai]\w*)\b", _I)
 
@@ -414,7 +437,8 @@ def salva_come(chiesto) -> str:
     """Il nome che l'utente vuole dare al file da salvare. "" = non l'ha detto, o ne ha detti due."""
     if not isinstance(chiesto, str):
         return ""
-    nomi = {next(v for v in m.groups() if v).strip(" .'") for m in _COL_NOME.finditer(chiesto[:3000].replace("’", "'"))}
+    testo = chiesto[:3000].replace("’", "'")
+    nomi = {next(v for v in m.groups() if v).strip(" .'") for e in (_COL_NOME, _SALVA_COME) for m in e.finditer(testo)}
     nome = nomi.pop() if len(nomi) == 1 else ""
     return "" if re.search(r'[\\/:*?"<>|]', nome) else nome
 
@@ -566,6 +590,9 @@ def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool 
         famiglia = dieta._trova(nomi, ci_sono)
         if parole.search(domanda) or famiglia & usati:
             scelti |= famiglia
+    from . import nella_cartella
+    if nella_cartella.da_creare(domanda):   # «fammi un foglio Excel con…»: senza, scriveva un testo dentro a un .xlsx (25/12/2026)
+        scelti |= dieta._trova(("crea_file", "crea_presentazione"), ci_sono)
     dove_suo = _FILE.search(domanda) or re.search(r"gestional|programm|\bdesktop\b|scrivania|\bpc\b|computer", domanda, _I)
     if re.search(r"\b(?:online|internet|sul web)\b", domanda, _I) or _SUL_WEB.search(domanda) and not (dove_suo or _INDIRIZZO.search(domanda) or re.search(_SITI, domanda, _I)):
         scelti |= dieta._trova(("ricerca_web", "leggi_pagina_web"), ci_sono)
@@ -581,17 +608,44 @@ def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool 
 
 def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = False) -> list[dict]:
     """In fondo alla domanda (nella copia che parte): le finestre gia' aperte e, per un lavoro sulle parole di un file, le chiamate gia' scritte. Li' anche un modello piccolo le legge."""
-    from . import da_un_file, pronti_file
+    from . import da_soli, da_un_file, pronti_file
     elenco = "; ".join(f"«{f}»" for f in aperte)
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
         if m.get("role") == "user" and isinstance(m.get("content"), str) and m["content"] and not m["content"].startswith(dieta._CONTROLLO):
             nota = (f"\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
                     "pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)") if aperte else ""
-            if coi_file and (pronte := pronti_file.pronte(sue := dieta.solo_sue(m["content"])) or da_un_file.pronte(sue)):
+            sue = dieta.solo_sue(m["content"])
+            if pronte := (pronti_file.nel_testo_aperto(sue, aperte) or coi_file and (pronti_file.pronte(sue) or da_un_file.pronte(sue)) or da_soli.pronta(sue)):
                 nota += f"\n\n(Dall'app, non dall'utente: {pronte})"
             return [*messages[:i], {**m, "content": m["content"] + nota}, *messages[i + 1:]] if nota else messages
     return messages
+
+
+_PROGRAMMA_NOMINATO = re.compile(r"(?i)\b(?:nel|nello|nella|nell['’]|sul|sullo|sulla|sull['’]|dal|dallo|dalla|dall['’]|col|con|in|on|im|in the|on the|from the|en el|dans le)\s*(?:programma\s+)?(?:il\s+|lo\s+|la\s+|the\s+)?(?P<chi>[^\W\d_][\w'’ ]{2,40})")
+
+
+def primo_passo(chiesto, aperte=(), nominato: str = "") -> str:
+    """Da dove si comincia, con la chiamata gia' scritta. Un'AI piccola che ha risposto due volte a parole ha chiuso con «sono un modello IA e non ho accesso al tuo computer», e gli strumenti
+    li aveva tutti (25/12/2026). "" = da qui non si capisce."""
+    from . import da_soli, da_un_file, pc_chiudi, pronti_file
+    if not isinstance(chiesto, str) or not chiesto.strip():
+        return ""
+    for pronte in (lambda t: pronti_file.nel_testo_aperto(t, aperte), pronti_file.pronte, da_un_file.pronte, da_soli.pronta):
+        if gia := pronte(chiesto):
+            return gia[0].upper() + gia[1:]
+    if m := _INDIRIZZO.search(chiesto):
+        return f'Comincia da qui: pc_browser_apri con {json.dumps({"cosa": m[0].rstrip(".,;:!?)")}, ensure_ascii=False)}.'
+    parole = {p for p in re.findall(r"[^\W\d_]{4,}", chiesto.lower()) if p not in _PAROLE_COMUNI}
+    nomi = [pc_chiudi.pulisci(m["chi"]) for m in _PROGRAMMA_NOMINATO.finditer(chiesto)]
+    nomi += [" ".join(n.split()[:k]) for n in nomi for k in (3, 2, 1) if len(n.split()) > k]
+    quante = lambda f: max([3 * pc_chiudi._somiglia(n, f) for n in nomi if n and n not in _PAROLE_COMUNI] or [0]) + sum(p in str(f).lower() for p in parole)  # noqa: E731
+    finestre = [str(f).lstrip("» ").strip() for f in aperte or () if str(f).strip()]
+    if finestre and (migliore := max(finestre, key=quante)) and quante(migliore):
+        return (f'Quel programma e\' gia\' aperto: comincia con pc_finestre con {json.dumps({"porta_davanti": migliore}, ensure_ascii=False)}, e ricevi l\'elenco di quello che c\'e\' dentro, coi numeri da usare.')
+    if nominato:
+        return f'Comincia da qui: pc_apri con {json.dumps({"cosa": nominato}, ensure_ascii=False)}.'
+    return "Comincia da qui: pc_elementi, senza niente dentro, ti da' l'elenco di quello che c'e' nella finestra davanti, coi numeri da usare." if finestre else ""
 
 
 def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] = (), cartella_sua: bool = False) -> tuple[list[dict], list[dict] | None]:
@@ -605,6 +659,10 @@ def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] 
     return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte), coi_file), scelti
 
 
+# Parole di tutti i giorni: che ci siano anche nel titolo di una finestra non vuol dire che sia quella.
+_PAROLE_COMUNI = set("aperto aperta aperti aperte metti mettere posto salva salvare lista elenco file cartella computer finestra finestre programma programmi quello quella quando sempre dappertutto tutto tutti tutte come "
+                     "questo questa sono fammi vorrei voglio nuovo nuova nella nelle dalla dalle sulla sulle dello della degli delle documento documenti foto immagini desktop download anno mese giorno data ora oggi domani with that this from "
+                     "open window save file folder have".split())
 _VUOLE_CHIUDERE = re.compile(r"(?i)\b(?:(?:ri)?chiud|(?:ri)?chius|termin|esci\b|escine|uscire|uscit|spegn|spent|riavvi|togli|leva\b|ferma|basta\b|sgombr|ordine\b|pulisci|"
                              r"clos(?:e|ing)\b|quit\b|exit\b|kill\b|shut\b)")
 
