@@ -5156,6 +5156,8 @@ def fai(dati: bytes, nome: str, a: dict) -> tuple[bytes, dict]:
     if not nome.lower().endswith(TIPI):
         raise Errore("so cambiare solo i fogli .xlsx e .xlsm: un altro tipo aprilo col suo programma e salvalo come .xlsx")
     a = {**a, "che": str(a.get("che") or "").strip().lower()}
+    if nuove := a["che"] == "compila" and a.get("chi_c_e") == "lascia":   # «aggiungi quelle persone, chi c'e' gia' lascialo com'e'», e l'AI ha detto «compila»: sono righe nuove (25/12/2026)
+        a = {**a, "che": "aggiungi", "solo_vuote": None}
     che = _CHE.get(a["che"])
     if not che:
         raise Errore(f"«che» dev'essere uno di questi: {', '.join(_CHE)}")
@@ -5174,7 +5176,8 @@ def fai(dati: bytes, nome: str, a: dict) -> tuple[bytes, dict]:
     def fatto() -> tuple[bytes, dict]:
         L = _Lavoro(_Libro(dati), a)
         che(L)
-        return L.finito()
+        dopo, r = L.finito()
+        return dopo, {"invece": "aggiungi", **r} if nuove else r
     return _al_sicuro(fatto)
 
 

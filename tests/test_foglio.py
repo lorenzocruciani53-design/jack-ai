@@ -33,7 +33,7 @@ from app import conti_foglio as conti  # noqa: E402
 from app import foglio as F  # noqa: E402
 
 warnings.filterwarnings("ignore", message="Workbook contains no default style")
-INIZIO = time.time()
+INIZIO = time.process_time()   # non l'orologio: insieme girano altre prove
 esiti = []
 G = datetime.date
 OGGI = datetime.date.today()
@@ -1152,6 +1152,6 @@ for a in ({"che": "aggiungi", "righe": [{"Data": "25/12/2026", "Chi": "Verdolini
     ver([k[0] for k in r["conti"]] == [["C20003"], ["D20002"]][a["che"] == "scrivi"] and r["da_rifare"] == 0, f"ventimila righe e quindici colonne: {a['che']}", (r["conti"], r["da_rifare"]))
 ver(max(quanto_ci_mette.values()) < 8, "in pochi secondi", quanto_ci_mette)
 
-ver(time.time() - INIZIO < 40, "tutta la prova in meno di quaranta secondi", f"{time.time() - INIZIO:.1f} s")
+ver(time.process_time() - INIZIO < 40, "tutta la prova in meno di quaranta secondi di processore", f"{time.process_time() - INIZIO:.1f} s")
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

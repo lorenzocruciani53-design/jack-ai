@@ -273,9 +273,9 @@ def per_il_pc(argomenti: dict, visti=(), chiesto="") -> dict:
     a["che"] = che_cosa({**argomenti, **a})
     if a["che"] in ("aggiungi", "compila") and "righe" in a:
         a["righe"] = _insieme(a["righe"])
-    if a["che"] == "compila" and isinstance(a.get("righe"), list) and all(isinstance(r, dict) and len(r) > 1 and not any(str(k).strip().lower() == "quale" for k in r) for r in a["righe"]) and righe_nuove(chiesto):   # «compila» cambierebbe chi c'e' gia', e i nuovi non ci entrerebbero
-        a["che"] = "aggiungi"
-    if a["che"] == "aggiungi":
+    nuove = a["che"] == "aggiungi" or (a["che"] == "compila" and isinstance(a.get("righe"), list) and all(isinstance(r, dict) and len(r) > 1 and not any(str(k).strip().lower() == "quale" for k in r) for r in a["righe"])
+                                       and righe_nuove(chiesto))   # «compila» cambierebbe chi c'e' gia', e i nuovi non ci entrerebbero: ci pensa foglio.fai
+    if nuove:
         a.update({k: v for k, v in (("chi_c_e", chi_c_e_gia(chiesto)), ("in_fila", in_fila(chiesto))) if v})
     if a["che"] == "scrivi" and "valore" not in a and isinstance(a.get("righe"), list):   # tante caselle insieme: e' l'altra
         a["che"] = "compila"
