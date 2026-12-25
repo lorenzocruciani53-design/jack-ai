@@ -181,24 +181,37 @@ def in_fila(chiesto) -> dict:
     return {}
 
 
+def _di_numeri(v) -> bool:
+    return bool(re.fullmatch(r"[\s€$£+-]*\d[\d.,'\s]*(?:€|euro|eur|%)?\s*", str(v if v is not None else "")[:200], _I))
+
+
 def _insieme(righe):
     """Una riga scritta come tanti oggetti, uno per colonna: [{"Servizio": "Piega"}, {"Prezzo": "22,00 €"}] e' una riga sola. Due colonne tutte di numeri («Entrate», «Uscite») restano due righe, e due nomi due persone."""
+    if isinstance(righe, list) and len(righe) > 1 and all(isinstance(r, list) and len(r) == 1 for r in righe):   # [["Piega"], ["22,00 €"]]
+        gruppi = []
+        for v in (r[0] for r in righe):
+            if str(v if v is not None else "").strip() and not _di_numeri(v):
+                gruppi.append([v])
+            elif not gruppi:
+                return righe
+            else:
+                gruppi[-1].append(v)
+        return gruppi if all(any(_di_numeri(v) for v in g) for g in gruppi) else righe
     if not isinstance(righe, list) or len(righe) < 2 or not all(isinstance(r, dict) and r for r in righe):
         return righe
     if all(set(map(str, r)) <= {"colonna", "valore"} and len(r) == 2 for r in righe):   # {"colonna": "Prezzo", "valore": "22"}
         righe = [{str(r["colonna"]): r["valore"]} for r in righe]
-    if any(len(r) != 1 for r in righe) or len({next(iter(r)) for r in righe}) < 2:
-        return righe
     prima, gruppi = next(iter(righe[0])), []
+    if any(len(r) != 1 for r in righe if prima in r) or all(prima in r for r in righe):
+        return righe
     for r in righe:
-        (nome, v), = r.items()
-        if nome == prima:
+        if prima in r:
             gruppi.append({})
-        elif nome in gruppi[-1]:   # una colonna che torna, e non e' la prima: non si capisce dove finisce la riga
+        elif set(r) & set(gruppi[-1]):   # una colonna che torna, e non e' la prima: non si capisce dove finisce la riga
             return righe
-        gruppi[-1][nome] = v
-    di_numeri = lambda v: bool(re.fullmatch(r"[\s€$£+-]*\d[\d.,'\s]*(?:€|euro|eur|%)?\s*", str(v if v is not None else ""), _I))  # noqa: E731
-    if any(not str(g[prima] if g[prima] is not None else "").strip() or di_numeri(g[prima]) and not any(str(v or "").strip() and not di_numeri(v) for v in g.values()) for g in gruppi):
+        gruppi[-1].update(r)
+    piu_d_una = any(len(r) != 1 for r in righe)   # {"Servizio": "Piega"}, {"Prezzo": "22", "Con la tessera": ""}
+    if any(not str(g[prima] if g[prima] is not None else "").strip() or _di_numeri(g[prima]) and (piu_d_una or not any(str(v or "").strip() and not _di_numeri(v) for v in g.values())) for g in gruppi):
         return righe
     return gruppi
 

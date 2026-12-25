@@ -122,7 +122,8 @@ ver(griglia(lis) == con({"Piega": 22}) and "da «20,00 €» a «22,00 €»" in
 r = usa(s, **FOGLIO, foglio="Servizi", righe=[{"Servizio": "Taglio uomo"}, {"Prezzo": "19,00 €"}, {"Con la tessera": ""}])
 ver(griglia(lis) == con({"Piega": 22, "Taglio uomo": 19}) and griglia(lis, "Prodotti") == PRODOTTI, "e poi «Taglio uomo»: due prezzi cambiati, nessuna riga in piu'", (r, griglia(lis)))
 for righe in ([{"Servizio": "Piega"}, {"Prezzo": "22,00 €"}, {"Servizio": "Taglio uomo"}, {"Prezzo": "19,00 €"}], [{"Servizio": "Piega", "Prezzo": 22}, {"Servizio": "taglio uomo", "Prezzo": "19"}], [["Piega", "22"], ["Taglio uomo", "19"]],
-              [{"Servizio": "Piega", "Prezzo": "22", "Con la tessera": "19,80"}, {"Servizio": "Taglio uomo", "Prezzo": "19", "Con la tessera": "17,10"}]):
+              [{"Servizio": "Piega", "Prezzo": "22", "Con la tessera": "19,80"}, {"Servizio": "Taglio uomo", "Prezzo": "19", "Con la tessera": "17,10"}], [["Piega"], ["22,00 €"], [""], ["Taglio uomo"], ["19,00 €"], [""]],
+              [{"Servizio": "Piega"}, {"Prezzo": "22", "Con la tessera": ""}, {"Servizio": "Taglio uomo"}, {"Prezzo": "19", "Con la tessera": ""}]):
     listino()
     r = usa(stato(PIEGA), **FOGLIO, righe=righe)
     ver(griglia(lis) == con({"Piega": 22, "Taglio uomo": 19}), f"due insieme: {json.dumps(righe, ensure_ascii=False)[:90]}", (r, griglia(lis)))
@@ -147,6 +148,8 @@ ver(len(griglia(lis)) == 11 and griglia(lis)[10][:2] == ["Piega", 25], "«un'alt
 # ---- righe davvero diverse non si uniscono
 note = DOC / "note.xlsx"
 for righe, base, dopo in (([{"Nome": "Anna"}, {"Nome": "Bruno"}], [["Nome", "Telefono"], ["Carla", "333 5550101"], ["Dario", "333 5550102"]], [["Anna", None], ["Bruno", None]]), ([{"Entrate": 100}, {"Uscite": 50}], [["Entrate", "Uscite"], [10, None], [None, 20]], [[100, None], [None, 50]]),
+                          ([["Anna"], ["Bruno"]], [["Nome", "Telefono"], ["Carla", "333 5550101"], ["Dario", "333 5550102"]], [["Anna", None], ["Bruno", None]]),
+                          ([{"Entrate": 100}, {"Uscite": 50, "Voce": "Pane"}], [["Entrate", "Uscite", "Voce"], [10, None, "Resto"], [None, 20, "Latte"]], [[100, None, None], [None, 50, "Pane"]]),
                           ([{"Nome": "Anna"}, {"Telefono": "333 5550103"}, {"Nome": "Bruno"}, {"Telefono": "333 5550104"}], [["Nome", "Telefono"], ["Carla", "333 5550101"], ["Dario", "333 5550102"]], [["Anna", "333 5550103"], ["Bruno", "333 5550104"]]),
                           ([{"colonna": "Nome", "valore": "Anna"}, {"colonna": "Telefono", "valore": "333 5550103"}], [["Nome", "Telefono"], ["Carla", "333 5550101"], ["Dario", "333 5550102"]], [["Anna", "333 5550103"]])):
     nuovo(note, {"Foglio1": base})
