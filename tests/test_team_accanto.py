@@ -75,6 +75,8 @@ menu = [{"valori": {"nome": n, "ingredienti": i, "allergeni": a}} for n, i, a in
 r = A.allergeni(A.piatto("Ho un cliente celiaco e allergico al latte, cosa gli do?"), menu)
 ver(len(r) == 2 and "senza: Tagliata, Panna cotta, Pancake; con: Carbonara;" in r[0] and "«pangrattato»" in r[0] and "Zuppa (allergeni non scritti)" in r[0]
     and "con: Carbonara, Panna cotta" in r[1] and not A.allergeni("che dolci abbiamo", menu), "gli allergeni li dice il programma, e quello che non torna va controllato", r)
+r = A.guarda("Quanti articoli diversi abbiamo in magazzino?", next(iter(capi.values()))).testo
+ver("righe in tutto in questa scheda" in r or "MAGAZZINO" not in r or "solo quelle che c'entrano" not in r, "quanti articoli: il numero intero, non solo quelli sotto scorta", r[:600])
 mestiere = [(s, B.S[s][2]) for s in scelti if A.guarda(B.S[s][2], capi[s]).suo]
 ver(not mestiere, "le domande di mestiere restano libere di cercare", mestiere)
 for d in ("Ciao, come stai?", "Quanto costa un volo per Parigi?", "Che tempo fa domani a Pisa?", "Scrivimi una poesia sul mare", "Chi ha vinto ieri?", "Quanti chilometri ci sono da Roma a Bari?", "Quanto costa una casa al mare?", "Che temperatura fa sulla Luna?", None, "", "x" * 9000):

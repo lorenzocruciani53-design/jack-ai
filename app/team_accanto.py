@@ -473,6 +473,8 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
         fatti = conti(username, m, s, mostrate if simili and m != "magazzino" else righe, liv, nomi, oggi)
         if m == "menu":
             fatti = [*fatti, *allergeni(piatta, righe)]
+        if len(mostrate) < len(righe) and re.search(r"\bquant[ie]\b|\bin tutto\b|\btotale\b", piatta):   # «quanti articoli abbiamo?»: contava solo quelle mostrate
+            fatti = [f"{len(righe)} righe in tutto in questa scheda; qui sotto solo {len(mostrate)}", *fatti]
         tante = _RIGHE if m in chiamati else 6
         pezzi.append(testa + (", solo quelle che c'entrano" if len(mostrate) < len(righe) else "") + ":\n"
                      + "\n".join([*(f"  Conto già fatto: {x}." for x in fatti), *(riga(m, s, x, nomi, oggi, scrive, liv) for x in mostrate[:tante])])

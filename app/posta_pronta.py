@@ -39,6 +39,21 @@ def dettata(chiesto: str) -> str:
     return f"```testo\nA: {', '.join(a)}\nOggetto: {' '.join(m['oggetto'].split())}\n\n{m['testo'].strip()}\n```\n{CHIUSA}"
 
 
+_FIRMA_JACK = re.compile(r"\n[ \t]*(?:[-–—]+[ \t]*)?Jack[ \t]*[.!]?(?:[ \t]*\n[ \t]*(?:il tuo |l'|la tua )?assistente[^\n]{0,40})?\s*\Z")
+
+
+def fedele(argomenti: dict, chiesto, nome: str = "") -> dict:
+    """La mail come l'ha dettata, anche se l'AI l'ha ritoccata (il 25/12/2026 ci aggiungeva il totale con l'IVA), e firmata da chi la manda: non da Jack."""
+    m = _DETTATA.search(chiesto) if chiede(chiesto) else None
+    if m:
+        return {**argomenti, "oggetto": " ".join(m["oggetto"].split()), "testo": m["testo"].strip()}
+    testo = argomenti.get("testo")
+    if isinstance(testo, str) and nome.strip().lower() != "jack" and _FIRMA_JACK.search(testo[-200:]):
+        testo = testo[:-200] + _FIRMA_JACK.sub(f"\n{nome.strip()}" if nome.strip() else "", testo[-200:])
+        return {**argomenti, "testo": testo.rstrip()}
+    return argomenti
+
+
 def forma() -> str:
     return ("\n\n[COME SCRIVERE LA RISPOSTA (nota dell'app: seguila senza citarla). Subito la mail, in un blocco che comincia con ```testo e finisce con ```: prima riga «A: » e l'indirizzo che conosci (se non lo sai "
             "salta questa riga, non inventarlo), poi «Oggetto: …», una riga vuota, il testo. Se il testo te l'ha dettato resta identico, parola per parola, senza conti o frasi in più; se no scrivilo tu coi soli fatti che ti ha "

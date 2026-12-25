@@ -6645,6 +6645,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in connettori_strumenti.NOMI and username:
         stato["riservato"] = True
+        if nome in ("posta_scrivi", "posta_a_tanti"):
+            suoi = stato.get("prefs") or {}
+            argomenti = posta_pronta.fedele(argomenti, stato.get("chiesto"), str(suoi.get("nome_completo") or suoi.get("nome_preferito") or ""))
         non_sua = estranei.non_chiesta(stato, nome, argomenti)  # la scheda lo dice, e un «Sempre» dato prima non vale
         esito_azione = await connettori_strumenti.esegui(
             stato, nome, argomenti, lambda dettagli, sempre_ok: _consenso_connettore(
