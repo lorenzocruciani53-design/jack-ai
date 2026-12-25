@@ -143,7 +143,7 @@ chk("alla pagina: la frase italiana e il modello da tradurre, coi nomi a parte",
 # ---------------------------------------------------------------- quello che si legge sullo schermo del PC, nella lingua dell'app
 dette = {f for f in cornice.FRASI}
 usate = set()
-for nome in ("cornice.py", "cornice_scheda.py", "cornice_domanda.py", "pc_browser.py", "pc_schermo.py", "disegno.py"):
+for nome in ("cornice.py", "cornice_scheda.py", "cornice_domanda.py", "pc_browser.py", "pc_schermo.py", "disegno.py", "disegno_ovunque.py"):
     for n in ast.walk(ast.parse((RADICE / "app" / nome).read_text(encoding="utf-8"))):
         if isinstance(n, ast.Call) and (getattr(n.func, "id", "") == "dice" or getattr(n.func, "attr", "") == "dice" and getattr(n.func.value, "id", "") == "cornice") and n.args:
             usate |= {x.value for x in ([n.args[0].body, n.args[0].orelse] if isinstance(n.args[0], ast.IfExp) else [n.args[0]]) if isinstance(x, ast.Constant)}

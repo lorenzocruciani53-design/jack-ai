@@ -280,6 +280,19 @@ def campioni(img, colore, escludi: tuple | None = None) -> list[tuple[int, int]]
     return fuori[:6]
 
 
+def pulsante_acceso(img) -> tuple[int, int] | None:
+    """Il pulsante colorato in cima o in fondo a una finestrella: e' quello che dice «va bene», anche quando la scritta bianca sul colore non si legge."""
+    w, h = img.size
+    for alto, basso in ((0, h // 6), (h - h // 5, h)):
+        striscia = img.crop((0, alto, w, basso))
+        for _, c in sorted(((n, c) for n, c in striscia.getcolors(w * h) or [] if n > 40 and max(c) - min(c) >= 70), reverse=True)[:4]:
+            m = simile(striscia, c, 12)
+            a, b, d, e = m.getbbox()
+            if 30 <= d - a <= 220 and 16 <= e - b <= 64 and quanti(m) >= 0.5 * (d - a) * (e - b):
+                return (a + d) // 2, alto + (b + e) // 2
+    return None
+
+
 # ------------------------------------------------------------------ un colore solo, e il giudizio
 
 _SOGLIE = (18, 170, 92, 215, 48, 192, 120, 240)   # quanto dev'essere scuro (su 255) perche' passi la riga numero 0, 1, 2… di otto: piu' scuro, righe piu' fitte

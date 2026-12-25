@@ -49,8 +49,10 @@ _SALVARE = re.compile(r"(?i)non salvare|don['’]?t save|\bdiscard\b|save (?:the
 _ALTRO = re.compile(r"(?i)^\W*(?:more|altro|altri|mehr|plus|m[áa]s|mais)\s*>>")   # il pannello dei colori ridotto di paint.net
 _GROSSI = re.compile(r"(?i)^\W*(?:extra (?:bold|thick|large)|molto (?:spess|gross|grand)[oaie]|thick|bold|spess[oa]|gross[oa])\W*$")
 _OK = re.compile(r"(?i)^\W*(?:ok|okay|select|seleziona|applica|apply|done|fatto|fine|conferma|confirm|choose|scegli)\W*$")
-# La mano, dalla piu' svelta alla piu' lenta: secondi fermi a ogni angolo, secondi e pixel di ogni passo fra un angolo e l'altro. Quale va bene per il programma lo dice la serpentina.
-_ANDATURE = ((0.003, 0.0012, 70), (0.009, 0.0015, 40), (0.021, 0.002, 30), (0.024, 0.003, 14), (0.034, 0.004, 10), (0.045, 0.006, 8))
+# La mano, dalla piu' svelta alla piu' lenta: secondi fermi a ogni angolo, secondi e pixel di ogni passo fra un angolo e l'altro, e quante volte ci trema sopra. Quale va bene per il programma
+# lo dice la serpentina. Il tremolio serve a chi ammorbidisce i tratti (Excalidraw, Drawing): il segno segue il mouse in ritardo, e se intanto si riparte taglia l'angolo.
+_ANDATURE = ((0.003, 0.0012, 70, 0), (0.009, 0.0015, 40, 0), (0.021, 0.002, 30, 0), (0.012, 0.003, 16, 3), (0.012, 0.003, 14, 6), (0.03, 0.005, 9, 6))
+TREMITO = 0.017
 _NON_SUA = re.compile(r"(?i)terminal|conhost|\bcmd|powershell|console")   # GIMP per Windows, la prima volta, apre anche una finestra di comandi col suo nome
 _TIPI = ("Button", "SplitButton", "RadioButton", "CheckBox", "ListItem", "TabItem")
 
@@ -254,6 +256,12 @@ class _Pc:
         mano.mio()
 
     # ---- finestre e programmi
+    def chiudi_finestra(self, numero: int) -> None:
+        """La X di una finestrella."""
+        with contextlib.suppress(Exception):
+            self.u.PostMessageW(numero, 0x0010, 0, 0) if self.win else mac.chiudi(numero)
+        self.mio()
+
     def davanti(self, numero: int) -> bool:
         from . import pc_schermo
         return bool(pc_schermo._metti_davanti(numero))
@@ -336,6 +344,7 @@ class _Disegno:
         self.nome, self.finestra, self.era_aperto, self.vettori, self.lavagna, self.grande = "", {}, False, False, False, False
         self.pannelli: set = set()         # finestre del programma che restano sempre aperte (GIMP a finestre separate)
         self._ferma_da: tuple | None = None
+        self.anche_dietro = False
         self.foglio: occhi.Foglio | None = None
         self.zona = (0, 0, 0, 0)           # il foglio, sullo schermo
         self.segno: occhi.Segno | None = None
@@ -429,7 +438,7 @@ class _Disegno:
         """Una linea continua. Se l'utente prende il mouse si alza, si aspetta che lo lasci e si riprende da li'."""
         from . import cornice
         pc, i, n = self.pc, 0, len(punti)
-        angolo, pausa, passo = _ANDATURE[self.andatura]
+        angolo, pausa, passo, scosse = _ANDATURE[self.andatura]
         while True:
             if pc.toccato():
                 self.aspetta_utente()
@@ -452,6 +461,9 @@ class _Disegno:
                     if mosse % 60 == 0 and cornice.fermato():
                         pc.su()
                         raise disegno._Fermato()
+                for k in range(scosse if n > 2 and not preso else 0):
+                    pc.muovi(punti[j][0] + 1 - k % 2, punti[j][1])
+                    time.sleep(TREMITO)
                 time.sleep(max(0.0, angolo - pausa))
             pc.su()
             if not preso:
@@ -463,9 +475,9 @@ class _Disegno:
 
     def _tempo(self, linee: list) -> float:
         """I secondi che ci vogliono per quelle linee con questa andatura."""
-        angolo, pausa, passo = _ANDATURE[self.andatura]
+        angolo, pausa, passo, scosse = _ANDATURE[self.andatura]
         passi = sum(len(_passi(p, q, passo)) for li in linee for p, q in zip(li, li[1:]))
-        return sum(len(li) for li in linee) * angolo + passi * (pausa + (0.0004 if self.pc.win else 0.0002)) + len(linee) * (self.alzata + angolo + 0.004)
+        return sum(len(li) for li in linee) * (angolo + scosse * TREMITO) + passi * (pausa + (0.0004 if self.pc.win else 0.0002)) + len(linee) * (self.alzata + angolo + 0.004)
 
     def taratura(self) -> None:
         """La mano piu' svelta che questo programma segue senza saltare gli angoli: si prova una serpentina, e se non viene come doveva si rallenta."""
@@ -634,6 +646,8 @@ class _Disegno:
     def _domanda(self) -> dict | None:
         """La finestrella che il programma ha aperto davanti alla sua finestra grande."""
         f = self.pc.finestra()
+        if f and f["numero"] == self.finestra["numero"] and self.anche_dietro:      # rimasta aperta, ma non e' piu' quella dove si scrive
+            f = next((w for w in self.pc.finestre() if self._nostra(w) and w["numero"] not in (f["numero"], *self.pannelli)), None)
         if not f or f["numero"] == self.finestra["numero"] or f["numero"] in self.pannelli:
             return None
         a, b, c, d = f["zona"]
@@ -857,7 +871,7 @@ class _Disegno:
                 time.sleep(0.3)
                 continue
             s = self.prova(1)
-            lontano = lambda q: max(q.spesso / voluto, voluto / q.spesso)   # noqa: E731
+            lontano = lambda q: max((q.spesso / voluto) ** 2, voluto / q.spesso)   # noqa: E731 - troppo grosso perde i particolari, troppo sottile solo tempo
             if s and s.pieno >= 0.55 and lontano(s) < lontano(migliore):
                 migliore, come = s, prendi
                 if s.spesso * 2 >= voluto:
@@ -872,6 +886,8 @@ class _Disegno:
         """La strada migliore che qui funziona, provata con un tratto."""
         from . import cornice
         self.avanza(cornice.dice("Guardo quali colori ci sono"))
+        self.pannelli |= {f["numero"] for f in self.pc.finestre() if self._nostra(f)} - {self.finestra["numero"]}
+        self.anche_dietro = True           # da qui una finestra in piu' e' quella dei colori
         if self._col_codice():
             return
         self._coi_quadratini()
@@ -942,7 +958,7 @@ class _Disegno:
     def _campo_vero(self, come: dict) -> bool:
         """Con un clic e «seleziona tutto» quel campo si accende? Certi programmi elencano anche i campi di un pannello chiuso."""
         x, y = come.get("campo") or come["tre"][0]
-        z = (x - 50, y - 11, x + 30, y + 11)
+        z = (x - 160, y - 11, x + 50, y + 11)
         prima = self.pc.foto(z)
         self.pc.clic(x, y, 2)
         self.pc.tasti(self.pc.ctrl, "a")
@@ -964,7 +980,10 @@ class _Disegno:
         return [(c, z[0] + dove[0] + x, z[1] + dove[1] + y) for c, x, y in gruppi[0]] if gruppi else []
 
     def _chiudi_domande(self) -> None:
-        for _ in range(3):
+        for volta in range(4):
+            if volta and (f := self._domanda()):       # una finestrella che non sente Esc si chiude dalla X
+                self.pc.davanti(f["numero"])
+                volta > 1 and self.pc.chiudi_finestra(f["numero"])
             self.pc.tasti("esc")
             time.sleep(0.35)
             if not self._domanda():
@@ -993,7 +1012,10 @@ class _Disegno:
         if detti:
             return detti[0]["x"], detti[0]["y"]
         f = self._domanda()
-        return next(((x, y) for t, x, y in (self.pc.scritte(f["zona"]) if f else ()) if _OK.search(t)), None)
+        if not f:
+            return None
+        acceso = occhi.pulsante_acceso(self.pc.foto(f["zona"]))
+        return next(((x, y) for t, x, y in self.pc.scritte(f["zona"]) if _OK.search(t)), None) or acceso and (f["zona"][0] + acceso[0], f["zona"][1] + acceso[1])
 
     def _campo_a_vista(self) -> dict | None:
         """Un programma che non dice i suoi campi: si legge la finestra, e il campo e' dove c'e' scritto un codice di colore."""
@@ -1030,9 +1052,12 @@ class _Disegno:
             else:
                 self.pc.tasti("enter")
             time.sleep(0.3)
-            if self._domanda():
+            if f := self._domanda():
                 self.pc.tasti("esc")
                 time.sleep(0.25)
+                if self._domanda():
+                    self.pc.chiudi_finestra(f["numero"])
+                    time.sleep(0.25)
         return True
 
     def _aperta(self, come: dict) -> dict | None:
@@ -1041,7 +1066,10 @@ class _Disegno:
             if come["tendina"]:                    # quando ci sono i colori gia' usati il campo scende
                 if campo := self._campo(self.pc.elementi()) or self._campo_a_vista():
                     return {**come, **campo, "ok": campo.get("ok") or come.get("ok")}
-            elif self._domanda():
+            elif f := self._domanda():
+                if (self.pc.finestra() or f)["numero"] != f["numero"]:
+                    self.pc.davanti(f["numero"])
+                    time.sleep(0.3)
                 x, y = self._spostata(come.get("angolo"))
                 piu = lambda q: q and (q[0] + x, q[1] + y)   # noqa: E731
                 return {**come, "campo": piu(come.get("campo")), "tre": [piu(q) for q in come.get("tre") or ()], "ok": piu(come.get("ok"))}
@@ -1140,15 +1168,14 @@ class _Disegno:
         self.avanza(cornice.dice("Faccio l'abbozzo"))
         self.velocita = 1.0
         if self.vettori:
-            piano = self._leggero(pronte)
+            piano = self._leggero(self._tavole(pronte, cambio, 16))
             self._strati(piano, "Disegno")
             return None
-        # Le macchie grandi: poche righe, su caselle larghe il doppio, e il foglio c'e' gia' tutto.
-        grosso = pittore.abbozzo(self.im, self.cella + 1, pronte)
+        # Le macchie grandi: il foglio c'e' gia' tutto. Quello che e' venuto male lo vede il giro dei particolari, che parte da com'e' il foglio davvero.
+        grosso = self._abbozzo(pronte, cambio)
         linee = [li for s in grosso["strati"] for li in s["linee"]]
         self.velocita = max(1.0, self._tempo(linee) / max(0.1, pittore.durata(grosso, 0, 1.0, 0.0)))
-        if self._tempo(linee) + len(grosso["strati"]) * cambio < self.minuti * 60 * 0.6:
-            self._strati(grosso, "Faccio l'abbozzo")
+        self._strati(grosso, "Faccio l'abbozzo", False)
         resta = self.minuti * 60 - self._passati()
         if resta > 25:
             self.avanza(cornice.dice("Guardo i particolari della foto"))
@@ -1156,6 +1183,21 @@ class _Disegno:
             if piano["strati"]:
                 self._strati(piano, "Dipingo i particolari")
         return None
+
+    def _tavole(self, pronte, cambio: float, massimo: int) -> list:
+        """I colori per le macchie grandi: quelli che ci sono, o tanti quanti se ne possono mettere in un quarto del tempo."""
+        from . import pittore
+        return pronte or [pittore.tavolozza(self.im, max(8, min(massimo, int(self.minuti * 15 / cambio))))]
+
+    def _abbozzo(self, pronte, cambio: float) -> dict:
+        from . import pittore
+        tavole, passo = self._tavole(pronte, cambio, 24), self.cella + 1
+        while True:
+            piano = pittore.abbozzo(self.im, passo, tavole)
+            serve = self._tempo([li for s in piano["strati"] for li in s["linee"]]) + len(piano["strati"]) * cambio
+            if serve < self.minuti * 60 * 0.6 or passo > 2 * self.segno.spesso:
+                return piano
+            passo = round(passo * 1.4) + 1          # la mano qui e' lenta: righe piu' rade
 
     def _passati(self) -> float:
         return time.time() - self.inizio - self.fermo
@@ -1185,8 +1227,8 @@ class _Disegno:
         self.parcheggia()
         return self.ferma_immagine(3.0, self.dove, 0.12)
 
-    def _strati(self, piano: dict, frase: str) -> None:
-        """I colori del piano uno dopo l'altro; ogni pochi si riguarda il foglio, e quello che manca si ripassa piu' piano."""
+    def _strati(self, piano: dict, frase: str, rifai: bool = True) -> None:
+        """I colori del piano uno dopo l'altro; ogni pochi si riguarda il foglio, e quello che manca si ripassa piu' piano («rifai»)."""
         from . import cornice
         strati, x, y = piano["strati"], *self.dove[:2]
         tempo, limite, visti = self._passati(), self.minuti * 60 * 1.25, 0
@@ -1204,10 +1246,10 @@ class _Disegno:
             fatto = (self._passati() - tempo)
             self.avanza(f"{cornice.dice(frase)}: {round(100 * (i + 1) / len(strati))}%" + (f", {disegno._quanto_manca(fatto / (i + 1) * (len(strati) - i - 1))}" if i > 2 else ""))
             if i - visti >= 6 or i == len(strati) - 1 or i == 0:
-                self._ripassa(piano, visti, i + 1)
+                self._ripassa(piano, visti, i + 1, rifai)
                 visti = i + 1
 
-    def _ripassa(self, piano: dict, da: int, a: int) -> None:
+    def _ripassa(self, piano: dict, da: int, a: int, rifai: bool = True) -> None:
         """Gli strati da «da» ad «a» si vedono sul foglio? Dove passa ogni linea ci dev'essere il suo colore, o quello di uno strato dopo: i pezzi che mancano, e solo quelli, si rifanno."""
         x, y = self.dove[:2]
         strati = piano["strati"][da:a]
@@ -1215,13 +1257,13 @@ class _Disegno:
         for volta in range(2):
             foglio, rifare, tutti, persi = self._foglio(), [], 0, 0
             for n, s in enumerate(strati):
-                pezzi, mancano = [], 0
+                pezzi, mancano, erano = [], 0, tutti
                 for linea in s["linee"]:
                     quanti, vuoti, suoi = self._mancano(foglio, linea, colori[n:])
                     tutti, mancano = tutti + quanti, mancano + vuoti
                     pezzi += suoi
                 persi += mancano
-                if mancano >= (8 if self.cambio > 0.8 else 2):     # per due puntini non si riapre la finestra dei colori
+                if mancano >= (max(12, 0.01 * (tutti - erano)) if self.cambio > 0.8 else 2):     # per due puntini non si riapre la finestra dei colori
                     rifare.append((n, pezzi))
             if persi > tutti * 0.6 and tutti > 12:       # non e' un pezzo perso: l'attrezzo o il colore non sono piu' quelli
                 if volta:
@@ -1230,11 +1272,11 @@ class _Disegno:
                     return
                 self.rimetti and self.rimetti()
                 self.in_mano = None
-            elif not rifare or self.vettori:             # su una lavagna ogni tratto in piu' la rallenta
+            elif not rifare or not rifai or self.vettori:             # su una lavagna ogni tratto in piu' la rallenta
                 return
             if persi > tutti * 0.04:
                 self.andatura, self.alzata = min(len(_ANDATURE) - 1, self.andatura + 1), min(0.05, self.alzata * 1.5)
-            era, self.andatura = self.andatura, max(self.andatura, 3)
+            era, self.andatura = self.andatura, max(self.andatura, 2)
             for n, pezzi in rifare:
                 self.ferma()
                 self.prendi_colore(colori[n])
@@ -1245,7 +1287,8 @@ class _Disegno:
     def _mancano(self, foglio, linea: list, buoni: list) -> tuple[int, int, list]:
         """(punti guardati, punti senza colore, i pezzi di linea da rifare)."""
         p, (w, h), passo = foglio.load(), foglio.size, max(2, self.cella)
-        giusto = lambda q: 0 <= q[0] < w and 0 <= q[1] < h and any(max(abs(m - v) for m, v in zip(p[q], b)) <= 46 for b in buoni)   # noqa: E731
+        intorno = ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0)) if self.segno.spesso <= 3 else ((0, 0),)      # una riga sottile puo' cadere un pixel piu' in la'
+        giusto = lambda q: any(0 <= q[0] + i < w and 0 <= q[1] + j < h and any(max(abs(m - v) for m, v in zip(p[q[0] + i, q[1] + j], b)) <= 46 for b in buoni) for i, j in intorno)   # noqa: E731
         punti = [linea[0]]
         for (a, b), (c, d) in zip(linea, linea[1:]):
             n = max(1, round(max(abs(c - a), abs(d - b)) / passo))

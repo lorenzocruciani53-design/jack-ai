@@ -216,6 +216,9 @@ class Finto:
     def ingrandisci(self, numero):
         self.ingrandita = True
 
+    def chiudi_finestra(self, numero):
+        self.finestrella = None
+
     def programmi(self):
         return self.suoi
 
