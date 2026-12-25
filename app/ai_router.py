@@ -68,6 +68,7 @@ from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import ha_risposto  # che cosa hanno risposto davvero la pagina o il programma al pulsante finale
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
+from . import che_colonna  # «Mezza pensione | 55 € | 63 €»: qual e' quella di alta stagione
 from . import quello_giusto  # «la bici 12»: mai la riga di un'altra, ne' un «Si'» a una finestra che parla di un'altra
 from . import quale_riga  # «la fattura 118»: il numero va cercato anche fra le righe che non si vedono, e mai scambiato con un'altra riga
 from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: si capisce quale voleva
@@ -6633,7 +6634,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         _messaggio_visto(stato, testo)
     elif a_vuoto:
         testo = "SENZA EFFETTO. " + testo  # cosi' nel quaderno conta come non riuscito, e Jack non puo' dirlo fatto
-    return testo
+    return che_colonna.nomi_accanto(testo)
 
 
 def _pdf_della_pagina(dati: str, testa: str, argomenti: dict) -> str:
