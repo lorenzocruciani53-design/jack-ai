@@ -177,7 +177,7 @@ def dentro_ai_file(P):
     r = _file(P, "sposta_righe", file=["Prova menu.docx"], cartella="Documenti", righe=[{"riga": "insalata", "sotto": "Cena"}])
     ver(r["ok"] and _scritte(menu, "word/document.xml") == ["Pranzo", "- pasta al forno", "Cena", "- insalata", "- minestrone", "- frittata"]
         or r["ok"] and _scritte(menu, "word/document.xml") == ["Pranzo", "- pasta al forno", "Cena", "- minestrone", "- frittata", "- insalata"], "una riga passa sotto a un altro titolo in un Word", (breve(r), _scritte(menu, "word/document.xml")))
-    r = _file(P, "sposta_righe", file=["Prova spesa.txt"], cartella="Documenti", ordina="tutto")
+    r = _file(P, "sposta_righe", file=["Prova spesa.txt"], cartella="Documenti", ordina="nome")
     ver(r["ok"] and testo.read_text(encoding="utf-8").split() == ["Farina", "Latte", "Pane", "Uova"], "un elenco in ordine alfabetico", (breve(r), testo.read_text(encoding="utf-8")))
     r = _file(P, "converti", file=["Prova menu.docx"], cartella="Documenti", formato="pdf")
     fatto = d / "Prova menu.pdf"

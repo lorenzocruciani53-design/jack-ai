@@ -838,7 +838,7 @@ _ORA = re.compile(r"(?<![\d.:/])([01]?\d|2[0-3])[:.]([0-5]\d)(?![\d.:/])")
 def _in_che_ordine(ordina: str) -> tuple[str, bool]:
     """«nome al contrario» → ("nome", True). Quello che non si sa fare si dice: un ordine alfabetico chiamato «per data» e' un ordine sbagliato."""
     t = _nudo(ordina)
-    che = "data" if _PER_DATA.search(t) else "nome" if _PER_NOME.search(t) else ""
+    che = "data" if _PER_DATA.search(t) else "nome" if _PER_NOME.search(t) or t in ("tutto", "tutti", "tutte", "tutto l elenco", "all", "ordina", "ordine", "in ordine", "ordinato", "ordinate", "sort", "sorted") else ""
     if not che:
         raise Errore(f"le righe si mettono in ordine alfabetico («ordina»: \"nome\") o di data (\"data\"), anche al contrario (\"nome al contrario\"): «{ordina[:40]}» da qui non si puo'")
     return che, bool(_AL_CONTRARIO.search(t))
