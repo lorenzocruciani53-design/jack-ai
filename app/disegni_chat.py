@@ -128,7 +128,7 @@ def ricorda(utente: str, chat: str, pc: str, disegno: dict, titolo) -> dict:
     base = nome
     while any(v["nome"].lower() == nome.lower() for v in voci):   # la stessa foto rifatta: «Vespa 2», non due uguali
         nome, volta = f"{base} {volta}", volta + 1
-    voce = {"id": str(disegno.get("id") or ""), "pc": pc, "nome": nome, "file": ""}
+    voce = {"id": str(disegno.get("id") or ""), "pc": pc, "nome": nome, "file": "", **({"dove": str(disegno["dove"])[:40]} if disegno.get("dove") else {})}
     _FATTI[(utente, chat)] = (adesso, (voci + [voce])[-12:])
     return voce
 
@@ -148,16 +148,22 @@ _SALVA_UNO, _SALVA_TUTTI = "Lo salvo sul PC?", "Li salvo sul PC?"
 _CHIEDE_NOME, _CHIEDE_NOMI = "Come lo chiamo?", "Come li chiamo?"
 
 
+def _dove(voci: list[dict]) -> str:
+    """Il programma dove sono: Paint, o quello che ha nominato l'utente."""
+    tutti = list(dict.fromkeys(v.get("dove") or "Paint" for v in voci))
+    return tutti[0] if len(tutti) == 1 else " e ".join([", ".join(tutti[:-1]), tutti[-1]]) if tutti else "Paint"
+
+
 def proposta(voci: list[dict]) -> str:
     """Il passo dopo un disegno: cosa succede se non si salva, dove finisce e come si chiama. Poi i tre pulsanti."""
-    nomi = [v["nome"] for v in voci]
+    nomi, dove = [v["nome"] for v in voci], _dove(voci)
     if len(nomi) == 1:
-        return (f"Il disegno è ancora aperto in Paint ma non è salvato: chiudendo Paint si perde. Posso salvartelo io in "
+        return (f"Il disegno è ancora aperto in {dove} ma non è salvato: chiudendo {dove} si perde. Posso salvartelo io in "
                 f"**{CARTELLA}**, col nome {_elenco(nomi)}.\n\n```scelta\n{_SALVA_UNO}\n- Sì, salvalo così\n- Sì, ma con un altro nome\n"
-                "- No, lascialo in Paint\n```")
-    return (f"I disegni sono ancora aperti in Paint ma non sono salvati: chiudendo Paint si perdono. Posso salvarteli io in "
+                f"- No, lascialo in {dove}\n```")
+    return (f"I disegni sono ancora aperti in {dove} ma non sono salvati: chiudendo {dove} si perdono. Posso salvarteli io in "
             f"**{CARTELLA}**, coi nomi {_elenco(nomi)}.\n\n```scelta\n{_SALVA_TUTTI}\n- Sì, salvali così\n- Sì, ma con altri nomi\n"
-            "- No, lasciali in Paint\n```")
+            f"- No, lasciali in {dove}\n```")
 
 
 def nota_finale(voci: list[dict], pulsanti: bool, vocale: bool) -> str:
@@ -167,7 +173,7 @@ def nota_finale(voci: list[dict], pulsanti: bool, vocale: bool) -> str:
         return (comincia + " NON proporre tu di salvarlo e non scrivere pulsanti: la proposta di salvarlo, col nome e la cartella, la "
                 "aggiunge l'app sotto la tua risposta.")
     nomi = _elenco([v["nome"] for v in voci if not v.get("file")] or ["Disegno"])
-    return (comincia + f" Quando hai finito proponi tu di salvare: spiega che chiudendo Paint si perde e che lo metti in {CARTELLA}, col "
+    return (comincia + f" Quando hai finito proponi tu di salvare: spiega che chiudendo {_dove(voci)} si perde e che lo metti in {CARTELLA}, col "
             f"nome {nomi}; se dice di si' usa pc_salva_disegni." + ("" if vocale else " Nella lingua dell'utente, con un blocco ```scelta "
                                                                     "(si', altro nome, no)."))
 
@@ -238,8 +244,8 @@ def chiedi_nomi(voci: list[dict]) -> str:
 
 
 def lasciati(voci: list[dict]) -> str:
-    return ("Va bene, resta aperto in Paint. Se cambi idea scrivimi «salvalo»." if len(voci) == 1 else
-            "Va bene, restano aperti in Paint. Se cambi idea scrivimi «salvali».")
+    return (f"Va bene, resta aperto in {_dove(voci)}. Se cambi idea scrivimi «salvalo»." if len(voci) == 1 else
+            f"Va bene, restano aperti in {_dove(voci)}. Se cambi idea scrivimi «salvali».")
 
 
 def salvati(voci: list[dict], file: list[str], cartella: str) -> str:
@@ -259,5 +265,5 @@ def nel_prompt(utente: str, chat: str) -> str:
     if not voci:
         return ""
     righe = "; ".join(f"{i}. «{v['nome']}» ({'salvato: ' + v['file'] if v.get('file') else 'NON ancora salvato'})" for i, v in enumerate(voci, 1))
-    return (f"\n\nDISEGNI GIA' FINITI IN PAINT in questa chat: {righe}. Per salvarli (o cambiargli nome) usa pc_salva_disegni coi nomi "
+    return (f"\n\nDISEGNI GIA' FINITI IN {_dove(voci).upper()} in questa chat: {righe}. Per salvarli (o cambiargli nome) usa pc_salva_disegni coi nomi "
             f"che dice l'utente: finiscono in {CARTELLA}. Non rifarli per salvarli.")

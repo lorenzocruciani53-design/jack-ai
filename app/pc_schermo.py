@@ -2139,10 +2139,10 @@ def delicato(a: dict) -> bool:
 
 
 def disegna(a: dict) -> str:
-    """Ricopia una foto nella tela di Paint col mouse (app/disegno.py)."""
-    from . import disegno
+    """Ricopia una foto nella tela di Paint col mouse (app/disegno.py), o in un altro programma (app/disegno_ovunque.py)."""
+    from . import disegno, disegno_ovunque
     try:
-        return disegno.disegna(a, avanza=cornice.pensiero)
+        return (disegno_ovunque if disegno_ovunque.tocca_a_me(a) else disegno).disegna(a, avanza=cornice.pensiero)
     except disegno.ErroreDisegno as exc:
         raise ErroreSchermo(str(exc)) from exc
     except disegno._Fermato as exc:
@@ -2374,7 +2374,7 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
         from . import disegno
         if disegno.ULTIMA.get("foto"):
             return {"testo": testo, "foto": disegno.ULTIMA["foto"],
-                    "disegno": {k: disegno.ULTIMA.get(k) for k in ("id", "qualita", "secondi", "colori")}}
+                    "disegno": {k: disegno.ULTIMA.get(k) for k in ("id", "qualita", "secondi", "colori", "dove") if k in disegno.ULTIMA}}
     return {"testo": testo + ricordo.racconta(davanti) + sistema.racconta(insieme.chat_adesso() or ""), **({"riscontro": giudizio} if giudizio else {})}
 
 

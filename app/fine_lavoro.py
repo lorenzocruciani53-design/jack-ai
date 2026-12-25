@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, requisiti, somme
+from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quale_riga, quando_detto, quanto_in_tutto, quello_giusto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -317,14 +317,14 @@ def _aperto(stato: dict, risposta: str) -> str:
 def _niente_disegno(stato: dict, risposta: str) -> bool:
     """Un disegno in Paint l'ha chiesto, e nessuno ha dipinto ne' tirato una riga."""
     chiesto = estranei.chiesto(stato)
-    return bool(not (stato.get("disegni_fatti") or stato.get("tratti") or stato.get("media")) and re.search(r"(?i)\bpaint\b", chiesto) and lavoro_pc.disegno_chiesto(chiesto) and not _AMMETTE.search(risposta))
+    return bool(not (stato.get("disegni_fatti") or stato.get("tratti") or stato.get("media")) and (re.search(r"(?i)\bpaint\b", chiesto) or dove_disegnare.nominato(chiesto)) and lavoro_pc.disegno_chiesto(chiesto, True) and not _AMMETTE.search(risposta))
 
 
 def _disegno(stato: dict, risposta: str) -> str:
     if not _niente_disegno(stato, risposta) or "pc_disegna_testo" not in str(stato.get("nomi_attivi") or ""):
         return ""
-    cosa = lavoro_pc.disegno_chiesto(estranei.chiesto(stato))
-    return (f"L'utente ti ha chiesto di disegnare «{cosa}» in Paint, e sul foglio non c'e' ancora niente. Chiama adesso pc_disegna_testo (descrizione in inglese, coi particolari e i colori; titolo «{cosa[:60]}»): "
+    cosa = lavoro_pc.disegno_chiesto(estranei.chiesto(stato), True)
+    return (f"L'utente ti ha chiesto di disegnare «{cosa}» in {dove_disegnare.nominato(estranei.chiesto(stato)) or 'Paint'}, e sul foglio non c'e' ancora niente. Chiama adesso pc_disegna_testo (descrizione in inglese, coi particolari e i colori; titolo «{cosa[:60]}»): "
             f"lo dipinge Jack da solo. Se ti ha gia' detto che non si puo', di' all'utente che il disegno non e' venuto, e perche'.")
 
 
