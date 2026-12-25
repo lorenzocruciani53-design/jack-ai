@@ -1097,7 +1097,7 @@
 "Da questo preventivo è già uscita la fattura: non si cambia più.",
 "Da ricollegare",
 "Da ripassare.",
-"Da sapere su Linux: Jack usa anche lo schermo, il mouse e la tastiera se hai GNOME (Ubuntu, Fedora, Debian) o se la tua scrivania gira su X11. Con GNOME, la prima volta, ti chiede di uscire dalla sessione e rientrare. Con KDE su Wayland per ora lavora sui file, con i comandi e nel suo browser.",
+"Da sapere su Linux: Jack usa anche lo schermo, il mouse e la tastiera se hai GNOME (Ubuntu, Fedora, Debian), KDE Plasma 6 o una scrivania che gira su X11. Con GNOME, la prima volta, ti chiede di uscire dalla sessione e rientrare. Con KDE, la prima volta, ti chiede il permesso in una finestra: basta dire di sì.",
 "Da sapere sul Mac: quando Jack usa mouse e tastiera, o quando guardi lo schermo dal telefono, sul Mac non compaiono ancora la scheda in alto a destra, il pulsante per fermarlo e l'icona vicino all'orologio che ci sono su Windows. Per fermare Jack porta il puntatore nell'angolo in alto a sinistra dello schermo, oppure tocca Stop in chat.",
 "Da un minuto una finestra o un avviso resta sopra Paint: mi sono fermato per non disegnare o",
 "Da un video",
