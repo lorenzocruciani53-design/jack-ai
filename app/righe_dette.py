@@ -58,7 +58,8 @@ _DUBBIO = re.compile(
     r"voglio (?:capire|sapere|vedere)|secondo (?:te|me)|"
     r"pens[iao]|pensavo|think|thinking|denk\w+|meinst|penses?|piensas?|acha[sr]?|che ne dici|cosa succede|come verrebbe|what if|what happens|proponi\w*|simula\w*|immagina\w*|suppon\w+|imagine|suppose|"
     r"dice|dicono|diceva|detto|chiede|chiedono|chiest[oaie]|vuole|vogliono|vorrebbe\w*|says?|said|tells?|told|wants?|asks?|asked|sagt|sagte|meint|will|mochte|dit|veut|demande|dijo|quiere|pide|diz|disse|"
-    r"quer|(?:scriv\w+|avvis\w+|write|schreib\w*|ecri\w+|escrib\w+|escrev\w+) (?:a|al|alla|ai|agli|to|an|au|aux)\b|"   # lo dice un altro, o va detto a un altro
+    r"quer|(?:scriv\w+|avvis\w+|di'?|dir[ei]\w*|dica|comunic\w+|spieg\w+|annunci\w+|riferi\w+|telefon\w+|manda\w* un \w+|write|explain|schreib\w*|sag|ecri\w+|dis|escrib\w+|escrev\w+|diga|dizer|decir) "
+    r"(?:a|al|alla|ai|agli|to|an|au|aux)\b|"   # lo dice un altro, o va detto a un altro
     r"lei|lui|loro|(?:quest|quell)[oaie](?= (?:ai|al|alla|alle|nei|nel|nella|nelle|coi|va|vanno)\b)|she|he|they|her|him|them|this one|that one|sie|ihn|ihr|ihm|elle|eux|ella|ellos?|ellas|ela|ele|eles|elas|"
     r"l'un[oa]?|l'altr[oa]|(?:il|la) (?:prim[oa]|second[oa]|terz[oa])|former|latter|"   # chi, non si sa
     r"rispettivamente|respectively|jeweils|beziehungsweise|respectivement|respectivamente|a turno|"
@@ -80,6 +81,27 @@ _COMANDA = re.compile(r"\W*(?:sposta|metti|passa|trasferisci|manda|move|put|tran
 _CORREGGE = re.compile(r"\W*(?:no|non|nein|not|nao|scusa\w*|sorry|pardon|ops|oops|meglio|invece|rather|instead|lieber|plutot|mejor|melhor|cioe|volevo dire|i mean)\b")   # «No, nei Blu!»
 _OPPURE = re.compile(r"(?<!\be )(?<!\by )\b(?:o|od|oppure|ovvero|or|oder|ou|u)\b")
 _TRA_NOMI = re.compile(r"^[\s,;]*(?:(?:e|ed|and|und|et|y|&|con|insieme a|anche)\s+)?(?:(?:il|lo|la|i|gli|le|the)\s+)?[\s«»\"“”']*$", _I)
+
+# Che cosa puo' stare accanto a un nome senza farne parte: «Maria Rosa» e «Rosa Rossi» non sono per forza la «Rosa» del file.
+_ACCANTO_A_UN_NOME = _PAROLINE | righe_intere._TITOLI_DI_CORTESIA | set(
+    "che sia anche pure solo soltanto invece subito adesso ora oggi quindi allora inoltre infine direttamente verso sotto dentro fuori sta stava era gioca giocava cambia cambiano chi si mi ci coi col nell all dall "
+    "nome cognome riga voce persona giocatore giocatrice alunno alunna allievo allieva ospite invitato invitata amico amica collega bambino bambina ragazzo ragazza attivita compito punto prodotto articolo "
+    "who which also just only now then please too over out is into under changes line row name player item task entry guest both "
+    "die auch nur jetzt dann bitte zeile namen spieler spielerin aufgabe steht ist geht nach unter ins aus vom zum zur "
+    "aussi seulement maintenant puis qui ligne nom joueur joueuse tache element est chez vers dans sous au "
+    "tambien ahora luego que linea fila nombre jugador jugadora tarea elemento esta desde hacia por "
+    "tambem so agora linha jogador jogadora tarefa do da dos das ao aos no na nos nas pro pra esta vai".split())
+_PRENDE = re.compile(r"(?:togli\w*|lev\w+|prend\w+|port\w+|toglier\w*|inser\w+|take|remove|bring|get|have|let|nimm|hol\w*|bring\w*|enlev\w*|retir\w*|fai\w*|fate|fais|faites|quit\w*|sac[ao]\w*|tir[ae]\w*|haz|faca|bewege?)", _I)
+
+
+def _nome_a_meta(liscia: str, viste: list[tuple[int, int, str, str]]) -> bool:
+    """Accanto al nome trovato c'e' una parola che potrebbe farne parte: chi sia non si sa, e un'altra persona non si sposta."""
+    for da, a, che, _v in viste:
+        accanto = (re.search(r"([^\W\d_]+)['’]?\s+$", liscia[:da]), re.match(r"\s+([^\W\d_]+)", liscia[a:])) if che == "nome" else ()
+        for m, inizio in zip(accanto, (0, a)):
+            if m and m[1] not in _ACCANTO_A_UN_NOME and not _SPOSTA.fullmatch(m[1]) and not _PRENDE.fullmatch(m[1]) and not any(x <= inizio + m.start(1) < y for x, y, _c, _w in viste):
+                return True
+    return False
 
 
 def _corpo(testo) -> str:
@@ -197,6 +219,8 @@ def mosse(chiesto, testo) -> tuple[list[dict], bool, list[str]]:
         if not any(v[2] == "nome" for v in viste) or not any(v[2] == "gruppo" for v in viste):
             continue
         liscia, squadre = liscio(frase), []   # [[nomi], da, a]
+        if _nome_a_meta(liscia, viste):
+            return niente
         eventi, prima = [], 0
         for da, a, che, vero in viste:
             verso = "" if che == "nome" else "a" if _CIMA_DI.search(liscia[:da]) else "da" if _DA.search(liscia[:da]) else "a" if _A.search(liscia[:da]) else "?"

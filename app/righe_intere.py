@@ -50,6 +50,8 @@ _A_PAROLE = set("un uno una due tre quattro cinque sei sette otto nove dieci dod
 _TITOLI_DI_CORTESIA = set("sig signor signora signorina dott dr dottor dottoressa dottssa ing avv geom rag arch prof professor professoressa don suor padre zio zia nonno nonna mr mrs ms miss herr frau mme "
                           "sr sra senor senora".split())
 
+_ARTICOLI = set("il lo la i gli le l un uno una the a an der die das den ein eine einen les une des el los las unos unas o os as um uma".split())   # «- il pane» e' il pane
+
 
 def _vuota(b) -> bool:
     return not b.testo.strip()
@@ -106,7 +108,7 @@ def _nomina(testo: str, cerca: list[str]) -> int:
     if not k:
         return 2
     prima = [t[da:a] for _p, da, a in pezzi[:k]]
-    return 1 if _e_quanto(parole[:k]) or all(p[0].isupper() or q in _TITOLI_DI_CORTESIA for p, q in zip(prima, parole)) and k <= 3 else 0
+    return 1 if _e_quanto(parole[:k]) or all(p[0].isupper() or q in _TITOLI_DI_CORTESIA or q in _ARTICOLI for p, q in zip(prima, parole)) and k <= 3 else 0
 
 
 class _Carta:
@@ -594,11 +596,15 @@ _COMUNI = re.compile(r"(?:w:(?:p|r|t|tab|tabs|br|cr|pPr|rPr|proofErr|lastRendere
                      r"text:(?:p|h|span|s|tab|line-break|list|list-item|soft-page-break))$")
 
 
+def _le_righe(blocchi) -> Counter:
+    return Counter(("riga", " ".join(_spoglia(b.testo).split())) for b in blocchi if not _vuota(b))
+
+
 def _cose(carta: _Carta) -> Counter:
     """Le righe, e quello che non e' ne' parole ne' aspetto (note, commenti, segnalibri, caselle, sezioni, foto): dopo uno spostamento devono essere le stesse."""
-    fuori = Counter(" ".join(_spoglia(b.testo).split()) for b in carta.b if not _vuota(b))
+    fuori = _le_righe(carta.b)
     if carta.tipo != "testo":
-        fuori.update(m[0] for m in re.finditer(r"<([A-Za-z][\w:.-]*)[^<>]*>", carta.x) if not _COMUNI.match(m[1]) or 'w:type="' in m[0] and m[1] == "w:br")
+        fuori.update(("cosa", m[0]) for m in re.finditer(r"<([A-Za-z][\w:.-]*)[^<>]*>", carta.x) if not _COMUNI.match(m[1]) or 'w:type="' in m[0] and m[1] == "w:br")
     return fuori
 
 
@@ -623,6 +629,8 @@ def _quale(carta: _Carta, cerca: str, fra=None, gia=()) -> int:
     c = _nudo(cerca).split()
     posti = [i for i in (range(len(carta.b)) if fra is None else fra) if not _vuota(carta.b[i])]
     voti = {i: v for i in posti if (v := _nomina(carta.b[i].testo, c))}
+    if not voti and len(c) > 1 and c[0] in _ARTICOLI:   # «il latte», e li' c'e' scritto «- latte»
+        voti = {i: v for i in posti if (v := _nomina(carta.b[i].testo, c[1:]))}
     trovate = next((x for voto in (3, 2, 1) if (x := [i for i in posti if voti.get(i) == voto])), [])
     if not trovate:
         if insieme := [i for i in posti if voti.get(i) == -1]:
@@ -1111,9 +1119,13 @@ def _riscritto(dati: bytes, nome: str, tipo: str, fai) -> bytes:
 # ------------------------------------------------------------------ una riga che se ne va
 
 def _resto(testo: str, cerca: list[str]) -> list[str] | None:
-    """Che altro c'e' in quella voce, oltre alle parole dette: «latte 2 litri» → ["2", "litri"]. None = quelle parole non ci sono, o stanno in mezzo ad altre."""
+    """Che altro c'e' in quella voce, oltre alle parole dette e al loro articolo: «il latte, 2 litri» → ["2", "litri"]. None = quelle parole non ci sono, o stanno in mezzo a una frase."""
     parole, n = _nudo(testo).split(), len(cerca)
-    return parole[n:] if parole[:n] == cerca else parole[:-n] if parole[-n:] == cerca else None
+    k = next((i for i in range(len(parole) - n + 1) if parole[i:i + n] == cerca), -1)
+    if k < 0:
+        return None
+    prima, dopo = parole[:k - 1] if k and parole[k - 1] in _ARTICOLI else parole[:k], parole[k + n:]
+    return None if prima and dopo and (len(parole) > 6 or _e_frase(testo)) else prima + dopo
 
 
 def _in_un_elenco(carta: _Carta, i: int, sicuro: bool = False) -> bool:
@@ -1146,6 +1158,8 @@ def togli(dati: bytes, nome: str, cerca: str) -> tuple[bytes, str] | None:
     intere = [i for i in righe if _nudo(carta.b[i].testo).split() == c]
     in_fila = [(i, f, k, n) for i in righe if (f := _in_riga(carta.b[i].testo)) for k, n in enumerate(f[1])]
     file = [(i, f, k) for i, f, k, n in in_fila if _nudo(n).split() == c]
+    if not intere and not file and len(c) > 1 and c[0] in _ARTICOLI and not any(cerca.lower() in carta.b[i].testo.lower() for i in righe):   # «il latte», e nella lista c'e' «- latte»
+        return togli(dati, nome, re.sub(r"^\s*(?:\w['’]\s*|\w+\s+)", "", cerca))
     if len(intere) + len({i for i, _f, _k in file}) > 1:   # togliendo le parole da tutte resterebbero dei trattini soli e delle virgole in fila
         quali = sorted({*intere, *(i for i, _f, _k in file)})
         raise Errore(f"«{cerca[:60]}» c'e' in {len(quali)} righe ({_elenca(carta, quali)}) e non so quale togliere: "
@@ -1155,10 +1169,10 @@ def togli(dati: bytes, nome: str, cerca: str) -> tuple[bytes, str] | None:
         raise Errore(f"«{cerca[:60]}» e' solo una parte di «{n}»: per toglierlo tutto ripeti con «cerca» = \"{n}\"")
     if not intere and not file and cerca[-1:] not in ":;,(":
         # «Togli il latte», e nella lista c'e' «- latte 2 litri»: se ne va la riga, non resta «- 2 litri».
-        voci = {i: r for i in righe if (r := _resto(carta.b[i].testo, c)) and not _TOTALE.match(_spoglia(carta.b[i].testo)) and not _fila(carta.b[i].testo)}
-        intere = [i for i, r in voci.items() if _e_quanto(r) and _in_un_elenco(carta, i)]
+        voci = {i: r for i in righe if (r := _resto(carta.b[i].testo, c)) is not None and not _TOTALE.match(_spoglia(carta.b[i].testo)) and not _fila(carta.b[i].testo)}
+        intere = [i for i, r in voci.items() if (not r or _e_quanto(r)) and _in_un_elenco(carta, i)]
         voci = [i for i in voci if i not in intere and _in_un_elenco(carta, i, sicuro=True)]
-        file = [(i, f, k) for i, f, k, n in in_fila if (r := _resto(n, c)) and _e_quanto(r)]
+        file = [(i, f, k) for i, f, k, n in in_fila if (r := _resto(n, c)) is not None and (not r or _e_quanto(r))]
         if len(intere) + len(file) > 1 or not intere and not file and voci:
             quali = [*intere, *(i for i, _f, _k in file)] or voci
             esempio = " ".join(_spoglia(carta.b[quali[0]].testo).split())[:80]
@@ -1171,9 +1185,9 @@ def togli(dati: bytes, nome: str, cerca: str) -> tuple[bytes, str] | None:
         prima = _cose(carta)
 
         def fai(carta: _Carta) -> _Carta:
-            via = Counter(" ".join(_spoglia(b.testo).split()) for b in carta.b[i:carta.fine(i)] if not _vuota(b))
+            via = _le_righe(carta.b[i:carta.fine(i)])
             carta.togli(i)
-            if (prima - _cose(carta)) - Counter({k: n for k, n in (prima - _cose(carta)).items() if k.startswith("<")}) != via:
+            if Counter({k: n for k, n in (prima - _cose(carta)).items() if k[0] == "riga"}) != via:   # le sue note e i suoi commenti se ne vanno con lei
                 raise Errore("togliendola se ne andava anche qualcos'altro, e non ho salvato niente: fallo dal suo programma")
             return carta
         return _riscritto(dati, nome, tipo, fai), tolta

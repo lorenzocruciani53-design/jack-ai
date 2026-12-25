@@ -56,6 +56,15 @@ _GENERI = re.compile(r"\b(?:(?P<ordine>ordin[ei]\b|order\b|bestellung|auftrag|co
 _SUO_NUMERO = re.compile(r"\b(?:boll[ae]|ddt|document|fattur|ricevut|scontrin|deliver|invoice|receipt|lieferschein|rechnung|quittung|livraison|factur|recu|albaran|recib|fatura)[^\n]{0,40}?"
                          r"(?:\b(?:n|nr|num|no|numero|number|nummer)[.°º:]{0,2}|#) ?(\d[\d/-]{0,14})")
 _RESO = re.compile(r"\b(?:res[oi]\b|nota (?:di |de )?(?:credito|reso)|restituzion|credit note|returns?\b|returned\b|refund|gutschrift|retoure|ruck(?:sendung|lieferung)|avoir\b|retours?\b|devoluc)")
+# Un documento che non vale piu', o non ancora; e una nota che cambia quello che dice la tabella («mancano 10 viti», «non consegnato»).
+_NON_VALE = re.compile(r"\b(?:annullat|stornat|bozza|bozze|sostituisce|sostituit|non valid|void\b|cancell?ed|draft|supersed|replaces|replaced|storniert|entwurf|ungultig|ersetzt|annule[es]?\b|brouillon|remplace|anulad|borrador|"
+                       r"sustitu|cancelad|rascunho|substitu)")
+_CORRETTA = re.compile(r"\b(?:corrett[oa]|rettific|correct(?:ed|ion)|amended|revised|korrig|berichtigt|corrig|rectifi|corregid|rectificad|retificad)")
+_NON_TUTTO = re.compile(r"\b(?:manc(?:a|ano|ante|anti|ava|avano)|non (?:consegnat|arrivat|ricevut|pervenut|spedit)\w+|danneggiat\w+|rott[oaie]|scartat\w+|respint\w+|rifiutat\w+|res[oiae]|restituit\w+|da (?:consegnare|ricevere|spedire)|"
+                        r"arretrat\w+|a saldo|in meno|in piu|missing|damaged|broken|rejected|returned|not (?:delivered|received|shipped)|back ?order\w*|fehl(?:t|en|end\w*|menge)|beschadigt\w*|nicht (?:geliefert|erhalten)|"
+                        r"zuruck\w*|nachlieferung|manqu\w+|endommage\w*|casse[es]?|refuse[es]?|non (?:livre|recu)\w*|reliquat|falt[ae]n?|danad\w+|rot[oa]s?|rechazad\w+|no (?:entregad|recibid)\w+|pendientes?|"
+                        r"danificad\w+|quebrad\w+|nao (?:entregue|recebid)\w*|pendentes?)\b")
+_E_UNA_NOTA = re.compile(r"\W*(?:not[ae]|n\.? ?b|p\.? ?s|attenzione|avvis[oi]|osservazion\w+|annotazion\w+|notes?|remarks?|attention|warning|hinweis\w*|bemerkung\w*|achtung|remarques?|observa\w+|atencion|atencao|aviso)\b")
 _DATATO = re.compile(r"\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}(?:\.|st|nd|rd|th)? (?:de )?[^\W\d_]{3,10}\.?,? (?:de )?(?:19|20)\d\d\b|\bn(?:r|um|o)?[.°º]{0,2} ?\d{2,}", re.IGNORECASE)
 _IN_PIU = re.compile(r"\(\d{1,3}\)|\b(?:copia|copy|kopie|copie)\b(?: (?:di|of|von|de)\b)?(?: ?\d{1,2}\b)?")   # «aprile (2)», «Copia di aprile»
 
@@ -138,7 +147,7 @@ def _forma(tipi: list[str]) -> re.Pattern:
 
 def _leggi(testo) -> dict:
     """La tabella di un documento com'e' scritta: "righe" [(codice, nome, quanto, unita')], "altre" le righe con dei numeri che non si sono capite, "dubbio" una voce con una quantita' che non si legge."""
-    fuori: dict = {"righe": [], "altre": [], "titolo": "", "segni": set(), "dubbio": False}
+    fuori: dict = {"righe": [], "altre": [], "note": [], "titolo": "", "segni": set(), "dubbio": False}
     tipi, forma, vuote, prima = None, None, 0, []
     for riga in str(testo or "")[:60_000].splitlines()[:1500]:
         if t := _testata(riga):
@@ -148,21 +157,26 @@ def _leggi(testo) -> dict:
         if not (r := riga.strip()):
             continue
         prima.append(r[:300])
+        fuori["note"].append(r[:300])
         if not tipi:
             continue
-        celle, dati, quanta = _celle(riga), {}, tipi.index("qta")
+        celle, dati, quanta, divise = _celle(riga), {}, tipi.index("qta"), "|" in r or "\t" in r or ";" in r
+        if divise and 1 < len(celle) < len(tipi) + 2:   # le ultime caselle vuote non sempre ci sono
+            celle = celle[:-1] if len(celle) > len(tipi) and not celle[-1] else [*celle, *[""] * (len(tipi) - len(celle))]
         pari = len(celle) == len(tipi)
         if pari and _letture(celle[quanta])[0]:
             dati = {t: c for t, c in reversed(list(zip(tipi, celle))) if t in ("cod", "des", "qta", "um")}
-        elif len(r) <= 200 and (m := forma.fullmatch(r)):
+        elif not (divise and pari) and len(r) <= 200 and (m := forma.fullmatch(r)):   # «2 conf. da 50», nella sua casella, non sono 50
             dati = m.groupdict()
         fuori["segni"] |= {next(filter(None, m.groups())) for c in celle if (m := _PREZZO.fullmatch(c))}
         cod, des = (dati.get("cod") or "").strip(), (dati.get("des") or "").strip()
         if _letture(dati.get("qta") or "")[0] and (cod or des) and not somme._DI_TOTALE.match(liscio(cod or des)) and ("cod" not in tipi or re.search(r"\d|^[A-Z]{2,}", cod)):
             um = liscio(dati.get("um") or "").strip(".")
             fuori["righe"].append((cod, des, dati["qta"], _UNITA.get(um, um) or _letture(dati["qta"])[1]))
+            fuori["dubbio"] |= bool(_NON_TUTTO.search(liscio(r))) and not re.match(r"[-−–]", dati["qta"].strip())   # «Dadi M8 | 50 | non consegnato»; «resi | -2» invece torna
             vuote = 0
             prima.pop()
+            fuori["note"].pop()
             continue
         if re.search(r"\d", r):
             fuori["altre"].append(r[:400])
@@ -347,9 +361,16 @@ def _gruppo(stato: dict) -> tuple[dict[str, list], list[tuple[str, str]], list[s
     return (righe, copie, mancano) if righe else niente
 
 
+def _smentisce(nota: str) -> bool:
+    """Una riga fuori dalla tabella che la cambia: «ANNULLATA», «Note: mancano 10 viti», «5 pezzi danneggiati»."""
+    return bool(_NON_VALE.search(nota) or _NON_TUTTO.search(nota) and (_E_UNA_NOTA.match(nota) or re.search(r"\d", nota) or _IN_LETTERE.search(nota) or len(nota.split()) <= 6))
+
+
 def _senza_dubbi(lette: dict[str, dict], testi: dict[str, str], senza: dict[str, str], stesso_nome: bool) -> dict[str, list] | None:
     """{documento: [(codice, nome, quanti)]}, o None se qualcosa in quei documenti non si capisce. «senza»: quelli della stessa cartella dove una tabella non si e' vista."""
     if any(x["dubbio"] for x in lette.values()) or any(len(t) >= _TAGLIATO for t in testi.values()):
+        return None
+    if any(_NON_VALE.search(t) or _CORRETTA.search(t) for d, x in lette.items() for t in (liscio(_corto(d).replace("_", " ")), liscio(x["titolo"]))) or any(_smentisce(liscio(r)) for x in lette.values() for r in x["note"]):
         return None
     generi = {_che_documento(d, x) for d, x in lette.items()} - {""}
     if len(generi) > 1 or "reso" in generi:   # la bolla e la sua fattura, o la merce tornata indietro

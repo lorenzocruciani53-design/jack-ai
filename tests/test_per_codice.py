@@ -176,6 +176,19 @@ for x in ("aprile (2).txt", "aprile - Copia.txt", "Copia di aprile.txt", "aprile
 fanno("una riga di lotto sotto a ogni articolo non fa finire la tabella", [tab(*[r for i in range(12) for r in (f"A{i:02} | 2 | Cosa {'abcdefghilmno'[i] * 4}", f"Lotto {i} scad. 12/2027")]), tab("A11 | 3 | Cosa nnnn", "A00 | 1 | Cosa aaaa")],
       {"A11 Cosa nnnn": 5, "A00 Cosa aaaa": 3})
 
+# ---- un documento che non vale, o una nota che cambia i numeri
+UNA, ALTRA_ = tab(f"A1 | 6 | {VR}", f"A2 | 4 | {BI}"), tab(f"A1 | 12 | {VR}", f"A2 | 2 | {BI}")
+for x in ("bolla 2 ANNULLATA.txt", "bolla 2 bozza.txt", "bolla_2_corretta.txt", "delivery 2 cancelled.txt", "Lieferschein 2 storniert.txt"):
+    fanno(f"«{x}»", [UNA, ALTRA_], None, DUE, scrive(A1=6, A2=4), nomi=["bolla 1.txt", x])
+for x in ("Note: mancano 3 bottiglie di vino", "5 bicchieri danneggiati, resi al corriere", "ANNULLATA", "N.B. il vino e' da consegnare", "Sostituisce la bolla 1", "2 bottles missing", "Hinweis: 2 Flaschen fehlen", "Il manque une bouteille", "Faltan 2 botellas"):
+    fanno(f"sotto alla tabella: «{x}»", [UNA, ALTRA_ + "\n\n" + x], None, DUE, scrive(A1=17, A2=6))
+for x in ("Causale: vendita. Porto franco, colli 3, peso kg 12", "Note: consegnare al piano, chiamare prima", "Aspetto dei beni: scatole. La merce viaggia a rischio del committente", "Totale pezzi: 14", "Vettore: Trasporti Verdolini, ore 9:30"):
+    fanno(f"sotto alla tabella: «{x}»: non cambia niente", [UNA, ALTRA_ + "\n\n" + x], {f"A1 {VR}": 18, f"A2 {BI}": 6}, DUE, scrive(A1=18, A2=6))
+CON_NOTE = "Codice | Descrizione | Quantità | Note"
+fanno("una riga non consegnata", [f"{CON_NOTE}\nA1 | {VR} | 6 | \nA2 | {BI} | 4 | NON CONSEGNATO", f"{CON_NOTE}\nA1 | {VR} | 12 | \nA2 | {BI} | 2 | "], None, DUE, scrive(A1=18, A2=2))
+fanno("l'ultima casella vuota non finisce nel nome", [f"{CON_NOTE}\nA1 | {VR} | 6 | \nA2 | {BI} | 4", f"{CON_NOTE}\nA1 | {VR} | 12 | al piano\nA2 | {BI} | 2 | "], {f"A1 {VR}": 18, f"A2 {BI}": 6}, DUE, scrive(A1=18, A2=6))
+fanno("«2 conf. da 50» non sono 50", [tab(f"A1 | 2 conf. da 50 | {VR}", f"A2 | 4 | {BI}"), ALTRA_], None, DUE, scrive(A1=112, A2=6))
+
 # ---- il foglio dell'utente
 TRE = [tab(f"A1 | 6 | {VR}", f"A2 | 4 | {BI}", "A3 | 1 | Tovaglioli"), ALTRA]
 n = P.nota(con(TRE, [("A-1", VR, 8), ("A-2", BI, 6), ("A-3", "Tovaglioli", 1), ("Totale", "", 15)]), CH)
