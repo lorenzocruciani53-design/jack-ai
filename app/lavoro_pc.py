@@ -124,7 +124,14 @@ def _uso(testo: str) -> bool | None:
     """True: da fare col computer. False: file e codice. None: da queste parole non si capisce."""
     if _CODICE.search(_NUMERO_SUO.sub(" ", testo)):
         return False
-    return True if _uso_dei_programmi(testo) or _suo_documento(testo) else None
+    return True if _uso_dei_programmi(testo) or _suo_documento(testo) or _del_computer(testo) else None
+
+
+def _del_computer(testo: str) -> bool:
+    """«Ho il tecnico al telefono, vuole sapere come si chiama questo computer», «quando copio un'altra cosa la prima la perdo, me lo attivi?»: si legge o si cambia li', con una chiamata gia' pronta. Sembravano due
+    chiacchiere: Jack ha risposto a memoria, e dell'impostazione ha detto «e' attiva» senza averla guardata (25/12/2026, con un'AI vera)."""
+    from . import da_soli, mouse_tastiera, questo_computer
+    return bool(questo_computer.chieste(testo) or da_soli.pronta(testo) or mouse_tastiera.pronta(testo))
 
 
 def _uso_dei_programmi(testo: str) -> bool | None:

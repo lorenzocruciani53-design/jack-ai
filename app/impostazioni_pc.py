@@ -696,9 +696,51 @@ def _marca() -> str:
         return ""
 
 
+def _nome() -> str:
+    """Come si chiama questo computer: quello che si legge nelle Impostazioni, e che chiede un tecnico."""
+    import socket
+    return (_comando("scutil", "--get", "ComputerName")[1].strip() if SU_MAC else "") or socket.gethostname()
+
+
+def _versione() -> str:
+    """«versione 23H2 (build 22631.4317)»: il nome da solo («Windows 11 Home») a un tecnico non basta."""
+    if WINDOWS:
+        import winreg
+        chiave = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+        detta, build = _dal_registro(chiave, "DisplayVersion") or _dal_registro(chiave, "ReleaseId"), _dal_registro(chiave, "CurrentBuild")
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, chiave) as k:
+                build += f".{int(winreg.QueryValueEx(k, 'UBR')[0])}" if build else ""
+        except (OSError, ValueError):
+            pass
+        return ", ".join(x for x in (f"versione {detta}" if detta else "", f"build {build}" if build else "") if x)
+    if SU_MAC:
+        return f"build {b}" if (b := _comando("sw_vers", "-buildVersion")[1].strip()) else ""
+    import platform
+    return f"kernel {platform.release()}"
+
+
+def _indirizzo_ip() -> str:
+    """L'indirizzo nella rete di casa. Non manda niente: chiede solo da che parte si uscirebbe."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("192.0.2.1", 9))
+        return s.getsockname()[0]
+
+
+def _seriale() -> str:
+    if WINDOWS:
+        testo = _comando("powershell", "-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_BIOS).SerialNumber", secondi=20)[1]
+    elif SU_MAC:
+        testo = (re.search(r"Serial Number[^:\n]*:\s*(\S+)", _comando("system_profiler", "SPHardwareDataType", secondi=20)[1]) or ("", ""))[1]
+    else:
+        testo = Path("/sys/class/dmi/id/product_serial").read_text()   # di solito lo legge solo l'amministratore
+    return "" if re.search(r"(?i)o\.?e\.?m|default|^\W*$|^0+$|none|to be filled", testo.strip()) else testo.strip().splitlines()[0]
+
+
 def computer(che=None) -> dict:
-    """Che computer e': sistema, processore, memoria, scheda video, dischi, da quanto e' acceso. che: solo quella cosa."""
-    misure: dict = {}
+    """Che computer e': nome, sistema, processore, memoria, scheda video, dischi, da quanto e' acceso. che: solo quelle cose («nome, sistema»); indirizzo IP e numero di serie solo se chiesti."""
+    misure, dati = {}, {}
 
     def memoria() -> str:
         tutta, libera = _memoria()
@@ -713,19 +755,26 @@ def computer(che=None) -> dict:
 
     def sistema_() -> str:
         from . import sistema
-        return "Sistema: " + sistema.descrivi()
-    pezzi = {"modello": lambda: _marca() and f"Computer: {_marca()}", "sistema": sistema_, "processore": lambda: f"Processore: {_processore()}", "ram": memoria,
+        nome, _, lingua = sistema.descrivi().partition(", in ")
+        dati["sistema"] = nome + (f", {v}" if (v := _versione()) else "")
+        return "Sistema: " + dati["sistema"] + (f", in {lingua}" if lingua else "")
+
+    def detto(quale: str, etichetta: str, leggi) -> str:
+        dati[quale] = leggi()
+        return f"{etichetta}: {dati[quale]}" if dati[quale] else ""
+    chiesti = {x.strip() for x in str(che or "").lower().split(",")}
+    pezzi = {"nome": lambda: detto("nome", "Nome del computer", _nome), "ip": lambda: detto("ip", "Indirizzo IP in questa rete", _indirizzo_ip), "seriale": lambda: detto("seriale", "Numero di serie", _seriale), "modello": lambda: _marca() and f"Computer: {_marca()}", "sistema": sistema_, "processore": lambda: f"Processore: {_processore()}", "ram": memoria,
              "video": lambda: (v := _video()) and f"Scheda video: {v}", "disco": dischi, "acceso": lambda: f"Acceso da {_acceso_da()}"}
     righe = []
     for nome, leggi in pezzi.items():
-        if str(che or "") not in pezzi or che == nome:
+        if nome in chiesti or not chiesti & set(pezzi) and nome not in ("ip", "seriale"):
             try:
                 righe.append(leggi())
             except Exception:  # noqa: BLE001 - quello che non si legge si salta
                 pass
     if not any(righe):
         raise _errore("Questo da qui non riesco a leggerlo.")
-    return {"testo": ". ".join(r for r in righe if r) + ".", **misure}
+    return {"testo": ". ".join(r for r in righe if r) + ".", **misure, **({"dati_pc": dati} if dati else {})}
 
 
 # ------------------------------------------------------------------ smistamento

@@ -79,6 +79,7 @@ from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: s
 from . import ora_giusta  # «alle 16», e le 16 sono esaurite: le 10:30 non si prendono al posto suo
 from . import vietato  # «la scheda non cancellarla», e il programma chiede se cancellarla
 from . import mai_salvato  # la scheda cambiata, e «Salva» mai premuto
+from . import questo_computer  # «come si chiama questo computer, e che Windows c'è?»: lo legge il computer
 from . import la_sua_riga  # «la signora Conti, quella con la Panda»: qual e' la riga
 from . import del_gruppo  # «i rifugi della Val Serena aperti a luglio»: quali sono, fra le schede lette, lo dice l'app
 from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
@@ -3691,7 +3692,8 @@ async def chat_completion(
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       _senza_guardare(stato, msg.get("content")) or
                       passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content"))
-                      or _comando_ignorato(stato, msg.get("content")) or _gesti_a_parole(stato, msg.get("content")) or non_sa)
+                      or _comando_ignorato(stato, msg.get("content")) or _gesti_a_parole(stato, msg.get("content")) or non_sa
+                      or fine_lavoro.manca(stato, msg.get("content")))   # «e' attiva», «guardalo nelle Impostazioni», detto subito e senza toccare niente: gli stessi controlli di fine lavoro
     spinte, prima_delle_spinte = 0, len(messages)
     while nota_prima and spinte < 2:
         # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o promette di farlo e si ferma: si
@@ -3720,7 +3722,7 @@ async def chat_completion(
                                                        or _comando_ignorato(stato, msg.get("content"), di_nuovo=True)
                                                        or _gesti_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        # «Hai ragione, non l'avevo fatto. Vuoi che proceda?»: l'ha gia' chiesto (24/12/2026)
-                                                       or (_mandato_a_parole(stato, msg.get("content")) if spinte < 2 else ""))
+                                                       or ((_mandato_a_parole(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))) if spinte < 2 else ""))
     # Dice ancora di aver fatto un'azione che non c'e': il resto della risposta puo' essere giusto (la mail riscritta, la
     # ricetta), quindi _finale toglie solo quelle frasi. Prima spariva tutto, e restava «Non l'ho fatto» (22/12/2026).
     if nota_prima and not msg.get("tool_calls") and nota_prima not in (_ANCORA_A_VUOTO, _ANCORA_PROMESSA_DOPO, _ANCORA_UN_SI):
@@ -5012,7 +5014,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         cosa = mouse_tastiera.quale(_AVVIO.get(cosa.replace(" ", "_"), cosa), valore)
         nuova = cosa in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "disco", "computer", "avvio", *mouse_tastiera.COSE)
         if cosa in mouse_tastiera.COSE and _troppo_vecchio(pc, 19):
-            return _troppo_vecchio(pc, 19) + (" Intanto si cambia dalla sua pagina: pc_apri «Impostazioni mouse»." if "file" not in cosa else " Intanto si cambia dal menu Visualizza di una cartella aperta.")
+            return _troppo_vecchio(pc, 19) + (" Intanto si cambia dalla sua pagina: pc_apri «Impostazioni appunti»." if cosa == "cronologia_appunti" else " Intanto si cambia dalla sua pagina: pc_apri «Impostazioni mouse»." if "file" not in cosa else " Intanto si cambia dal menu Visualizza di una cartella aperta.")
         if nuova and _troppo_vecchio(pc):
             return _troppo_vecchio(pc) + " Intanto si cambia da Impostazioni (pc_apri)."
         legge = cosa in ("batteria", "disco", "computer") or cosa == "avvio" and not da_soli.cambia(valore) or ((nuova or cosa in ("luminosita", "volume")) and not valore)
@@ -5027,8 +5029,10 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
                 return no
         esito = await collegamento_pc.chiedi(utente, pc["id"], "sistema", {"cosa": cosa, "valore": valore or None},
                                              attesa=40)
+        questo_computer.vista(stato, cosa)
     if not esito.get("ok"):
         return _errore_del_pc(pc, esito)
+    questo_computer.segna(stato, esito)
     return f"{pc['nome']}: {esito.get('testo') or 'comando arrivato, il PC non ha detto altro (non verificato).'}" + _bastano(stato, pc, esito)
 
 
@@ -5048,7 +5052,8 @@ def _bastano(stato: dict, pc: dict, esito: dict) -> str:
 # Le parole con cui un'AI chiede le letture di pc_impostazioni: (cosa, valore).
 _LETTURE = {**dict.fromkeys(("spazio", "spazio_libero", "spazio libero", "dischi", "disco_libero", "storage", "disk"), ("disco", "")), **{f"disco {x}": ("disco", x) for x in "cdefg"},
             **dict.fromkeys(("ram", "memoria", "memory"), ("computer", "ram")), **dict.fromkeys(("processore", "cpu"), ("computer", "processore")), **dict.fromkeys(("scheda_video", "gpu"), ("computer", "video")),
-            **dict.fromkeys(("sistema", "windows", "versione", "sistema_operativo"), ("computer", "sistema")), **dict.fromkeys(("info", "informazioni", "caratteristiche", "pc"), ("computer", ""))}
+            **dict.fromkeys(("sistema", "windows", "versione", "sistema_operativo"), ("computer", "sistema")), **dict.fromkeys(("nome", "nome_pc", "nome_computer", "nome_del_computer", "hostname"), ("computer", "nome")),
+            **dict.fromkeys(("ip", "indirizzo_ip", "indirizzo ip"), ("computer", "ip")), **dict.fromkeys(("seriale", "numero_di_serie", "numero di serie", "service_tag"), ("computer", "seriale")), **dict.fromkeys(("info", "informazioni", "caratteristiche", "pc"), ("computer", ""))}
 
 
 _AVVIO = dict.fromkeys(("avvio_automatico", "startup", "esecuzione_automatica", "programmi_avvio", "programmi_all'avvio", "programmi_allavvio", "autostart", "accensione", "all_avvio", "allavvio"), "avvio")

@@ -315,12 +315,13 @@ _DI_CHE = {k: re.compile(v, _I) for k, v in {
                     r"\bmouse|\bmaus|\bsouris|\brat[oóã]n?\b|\btopo|puntator|cursor|\bfrecc|pointer|zeiger|ponteiro|puntero|doppio.?clic|doppi|double.?cli|mancin|left.?hand|linksh|gauch|\bzurd|canhot|touch ?pad"),
     "estensioni_file": r"estension|extens|\bendung|dateiendung|\.\w{2,4}\b|tipo d[ei]\w* file|che tipo|file type|\bpdf\b.*\bjpe?g|dateityp",
     "file_nascosti": r"nascost|hidden|versteckt|cach[ée]|ocult|invisibil|spariti|non (?:li |lo |la |le )?ved",
+    "cronologia_appunti": r"\bcopi[aeo]|\bincoll|\bappunti\b|clipboard|\bcopy|\bpaste|zwischenablage|\bkopier|presse.?papier|\bcopier|\bcoller|portapapeles|\bpegar|[áa]rea de transfer|\bcolar",
 }.items()}
 _DI_CHE["muto"] = _DI_CHE["volume"]
 _COME_SI_DICE = {"tema": "del tema", "sfondo": "dello sfondo", "volume": "del volume", "muto": "dell'audio", "luminosita": "della luminosita'", "schermo_si_spegne": "di quando si spegne lo schermo",
                  "pc_si_sospende": "di quando si sospende il computer", "spegni_schermo": "di spegnere lo schermo", "blocca": "di bloccare il computer",
                  "avvio": "dei programmi che si aprono da soli", "doppio_clic": "del doppio clic", "velocita_mouse": "della velocita' del mouse", "mano_mouse": "dei pulsanti del mouse",
-                 "grandezza_freccia": "della freccia del mouse", "estensioni_file": "delle estensioni dei file", "file_nascosti": "dei file nascosti"}
+                 "grandezza_freccia": "della freccia del mouse", "estensioni_file": "delle estensioni dei file", "file_nascosti": "dei file nascosti", "cronologia_appunti": "delle cose copiate"}
 
 
 # «Com'e' messo il mio PC?», «perche' e' lento?»: li' leggere le impostazioni serve.

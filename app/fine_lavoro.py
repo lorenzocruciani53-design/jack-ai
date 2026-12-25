@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, requisiti, somme
+from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -619,6 +619,16 @@ def _di_un_altro(stato: dict, risposta: str) -> str:
     return di_chi_e.nella_risposta(stato, risposta, estranei.intera(stato)) or del_gruppo.nella_risposta(stato, risposta, estranei.intera(stato))
 
 
+def _del_computer(stato: dict, risposta: str) -> str:
+    """Il nome del computer l'ha letto, e all'utente spiega dove andare a leggerlo."""
+    return questo_computer.manca(stato, risposta, estranei.chiesto(stato))
+
+
+def _impostazione(stato: dict, risposta: str) -> str:
+    """Ha chiesto di accendere una cosa di Windows: «e' attiva», e nessuno l'ha accesa."""
+    return questo_computer.mai_toccata(stato, estranei.chiesto(stato))
+
+
 def _la_sua_riga(stato: dict, risposta: str) -> str:
     """Ha chiesto della signora Conti, e la risposta parla di «Contini Adele»."""
     from . import la_sua_riga   # solo qui: si appoggia a questo
@@ -637,10 +647,10 @@ def _mai_salvato(stato: dict, risposta: str) -> str:
     return mai_salvato.manca(stato, risposta, estranei.intera(stato))
 
 
-_CONTROLLI = {"mai salvato": _mai_salvato, "mai scritti": _mai_scritti, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "mai scritti": _mai_scritti, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
 
 
-_ANCHE_SE_CHIEDE = ("quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora")
+_ANCHE_SE_CHIEDE = ("del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora")
 
 
 def manca(stato: dict, risposta) -> str:
@@ -677,6 +687,10 @@ def la_verita(stato: dict, risposta: str) -> str:
     if stato.get("sul_pc"):
         risposta = requisiti.dritta(stato, somme.corretta(stato, risposta))
     if "quella giusta" in detti and (vero := quello_giusto.verita(stato, estranei.chiesto(stato), estranei.intera(stato))):
+        return risposta.rstrip() + "\n\n" + vero
+    if "impostazione" in detti and questo_computer.mai_toccata(stato, estranei.chiesto(stato)):
+        return risposta.rstrip() + "\n\nAttenzione: sul computer non l'ho ancora cambiato, è rimasto com'era."
+    if "del computer" in detti and (vero := questo_computer.verita(stato, risposta, estranei.chiesto(stato))):
         return risposta.rstrip() + "\n\n" + vero
     if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not _AMMETTE.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."

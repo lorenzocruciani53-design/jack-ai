@@ -16,7 +16,7 @@ import random
 import re
 import string
 
-from . import azioni_pc, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, pc_pagina, pronti_fogli, quello_giusto, voci_che_mostrano
+from . import azioni_pc, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, pc_pagina, pronti_fogli, quello_giusto, questo_computer, voci_che_mostrano
 from .quale_riga import liscio
 
 MASSIMO = 6   # passi fatti dall'app in una richiesta (o in una tappa)
@@ -144,6 +144,8 @@ def primo_sguardo(stato: dict) -> tuple[str, dict] | None:
     attivi = str(stato.get("nomi_attivi") or "")
     if not stato.get("sul_pc") or stato.get("modo") == "piano" or not isinstance(chiesto, str) or "pc_finestre" not in attivi or _NON_LI.search(chiesto):
         return None
+    if "pc_impostazioni" in attivi and (del_pc := questo_computer.chiamata(chiesto)):   # «come si chiama questo computer?»: si legge
+        return del_pc
     siti = list(dict.fromkeys(m["sito"].rstrip(".,;:!?)") for m in _SU_UN_SITO.finditer(chiesto[:3000])))
     if len(siti) == 1 and len(lavoro_pc._INDIRIZZO.findall(chiesto[:3000])) == 1 and "pc_browser_apri" in attivi and (stato.get("chieste_pc") or lavoro_pc.e_uso(chiesto)):
         return "pc_browser_apri", {"cosa": siti[0]}

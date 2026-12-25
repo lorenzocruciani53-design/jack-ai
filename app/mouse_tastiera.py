@@ -14,12 +14,13 @@ import time
 from .quale_riga import liscio
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
-COSE = ("doppio_clic", "velocita_mouse", "mano_mouse", "grandezza_freccia", "estensioni_file", "file_nascosti")
+COSE = ("doppio_clic", "velocita_mouse", "mano_mouse", "grandezza_freccia", "estensioni_file", "file_nascosti", "cronologia_appunti")
 _ALTRI_NOMI = {"doppioclic": "doppio_clic", "double_click": "doppio_clic", "velocita_doppio_clic": "doppio_clic", "velocita_del_doppio_clic": "doppio_clic", "mouse_doppio_clic": "doppio_clic",
                "velocita_puntatore": "velocita_mouse", "velocita_freccia": "velocita_mouse", "velocita_cursore": "velocita_mouse", "mouse_speed": "velocita_mouse", "velocita_del_mouse": "velocita_mouse", "puntatore": "velocita_mouse",
                "mancino": "mano_mouse", "pulsante_principale": "mano_mouse", "pulsanti_mouse": "mano_mouse", "mouse_mancino": "mano_mouse",
                "grandezza_puntatore": "grandezza_freccia", "dimensione_puntatore": "grandezza_freccia", "dimensione_cursore": "grandezza_freccia", "grandezza_cursore": "grandezza_freccia", "grandezza_mouse": "grandezza_freccia",
-               "estensioni": "estensioni_file", "estensioni_dei_file": "estensioni_file", "nascosti": "file_nascosti", "mostra_file_nascosti": "file_nascosti", "mostra_estensioni": "estensioni_file"}
+               "estensioni": "estensioni_file", "estensioni_dei_file": "estensioni_file", "nascosti": "file_nascosti", "mostra_file_nascosti": "file_nascosti", "mostra_estensioni": "estensioni_file",
+               **dict.fromkeys(("appunti", "clipboard", "clipboard_history", "cronologia_copie", "cronologia_delle_copie", "cronologia_degli_appunti", "copia_incolla", "copie", "memoria_appunti", "storico_appunti"), "cronologia_appunti")}
 _PIU = re.compile(r"(?i)(?:pi[uù]['’]?\s*(?:lent|tempo|lung|calm|piano)|lent|aspett|rallent|slow|longer|more time|langsam|länger|lentement|lent|despacio|devagar)")
 _MENO = re.compile(r"(?i)(?:pi[uù]['’]?\s*(?:veloc|rapid|svelt|cort)|veloc|rapid|svelt|fast|quick|short|schnell|kürzer|vite|r[aá]pid)")
 _NORMALE = re.compile(r"(?i)normal|predefinit|default|come prima|standard|origin")
@@ -233,6 +234,46 @@ def _mostra(che: str, si: bool) -> None:
             impostazioni_pc._gs("org.nemo.preferences", "show-hidden-files", "true" if si else "false")
 
 
+_COPIATI = r"Software\Microsoft\Clipboard"
+
+
+def _si_ricorda() -> bool:
+    """Windows tiene anche le cose copiate prima (tasto Windows + V)?"""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _COPIATI) as k:
+            return int(winreg.QueryValueEx(k, "EnableClipboardHistory")[0]) == 1
+    except (OSError, ValueError):
+        return False
+
+
+def _vietata() -> bool:
+    """In un'azienda la puo' aver spenta chi gestisce i computer: allora scriverla non serve."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Policies\Microsoft\Windows\System") as k:
+            return int(winreg.QueryValueEx(k, "AllowClipboardHistory")[0]) == 0
+    except (OSError, ValueError):
+        return False
+
+
+def _ricordati(si: bool) -> None:
+    import winreg
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _COPIATI, 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, "EnableClipboardHistory", 0, winreg.REG_DWORD, 1 if si else 0)
+
+
+def _dove_altrove() -> str:
+    if SU_MAC:
+        import platform
+        nuovo = (platform.mac_ver()[0] or "0").split(".")[0]
+        return ("Su questo Mac le cose copiate prima si ritrovano in Spotlight: cmd + spazio, poi cmd + 4; la prima volta chiede di accenderlo." if nuovo.isdigit() and int(nuovo) >= 26
+                else "Questo Mac tiene solo l'ultima cosa copiata, e non c'e' un'impostazione per cambiarlo: serve un programma apposta, per esempio Maccy, che e' gratuito.")
+    from . import impostazioni_pc
+    return ("KDE se le ricorda gia': tasto Windows + V." if "kde" in impostazioni_pc._scrivania() or "plasma" in impostazioni_pc._scrivania()
+            else "Questa scrivania tiene solo l'ultima cosa copiata, e non c'e' un'impostazione per cambiarlo: serve un programma apposta, per esempio CopyQ, che e' gratuito.")
+
+
 # ---- quello che si chiede
 
 def _dopo(prova, voluto, secondi: float = 1.5):
@@ -322,6 +363,21 @@ def cambia(cosa: str, valore=None) -> dict:
         if letto is None or abs(letto - voluto) > 6:
             raise _errore(f"La freccia e' rimasta com'era. {_pagina('dimensione puntatore del mouse')}")
         return {"testo": f"Fatto: la freccia del mouse adesso e' {'della grandezza solita' if letto == 100 else f'grande il {letto}% del solito'} (prima {ora}%)." if abs(letto - ora) > 3 else "La freccia era gia' cosi'.", "ora": letto, "prima": ora}
+    if cosa == "cronologia_appunti":
+        if not WINDOWS:
+            raise _errore(_dove_altrove())
+        ora, come = _si_ricorda(), "Si rivedono con tasto Windows + V, e con un clic si incolla quella che serve."
+        if not v:
+            return {"testo": f"Le cose copiate prima Windows adesso {'se le ricorda. ' + come if ora else 'non se le ricorda: tiene solo l ultima.'}".replace("l ultima", "l'ultima")}
+        voluto = not _NO.search(v)
+        if voluto and _vietata():
+            raise _errore("Su questo PC la cronologia degli appunti l'ha spenta chi gestisce i computer dell'azienda: si accende solo da li'.")
+        _ricordati(voluto)
+        if _si_ricorda() != voluto:
+            raise _errore("La cronologia degli appunti e' rimasta com'era. Si cambia dalla sua pagina: pc_apri «Impostazioni appunti».")
+        if ora == voluto:
+            return {"testo": f"Era gia' cosi': le cose copiate prima Windows {'se le ricorda. ' + come if voluto else 'non se le ricorda.'}"}
+        return {"testo": f"Fatto: da adesso Windows si ricorda anche le cose copiate prima, fino a 25. {come}" if voluto else "Fatto: da adesso Windows tiene solo l'ultima cosa copiata."}
     if cosa in ("estensioni_file", "file_nascosti"):
         che = "Le estensioni dei file (.pdf, .jpg…)" if cosa == "estensioni_file" else "I file nascosti"
         ora = _si_vedono(cosa)
@@ -351,12 +407,19 @@ _COMPRA = re.compile(r"\b(?:compr\w*|acquist\w*|ordin(?:a|are|ami|o)|cost\w*|pre
 _MANCINO = re.compile(r"\bmancin\w*|left.?handed|linkshander\w*|gaucher\w*|\bzurd\w*|canhot\w*")
 _ESTENSIONI = re.compile(r"\b(?:estension\w+|extensions?|dateiendungen|extensiones|extensoes)\b[^.!?]{0,30}\b(?:file\w*|nomi|names?|dateien|fichiers?|archivos|arquivos|\.pdf|\.jpg)|\bfile\w* extensions?\b|\bdateiendungen\b")
 _NASCOSTI = re.compile(r"\b(?:file|cartelle|elementi|files|folders|dateien|fichiers|archivos|arquivos)\b[^.!?]{0,12}\b(?:nascost\w+|versteckt\w*|cach[ée]s?|ocult\w+)|\bhidden (?:files|folders|items)|\bversteckte dateien")
+# «Quando copio una cosa e poi ne copio un'altra, la prima la perdo: mio nipote dice che Windows può tenersi in memoria anche le cose copiate prima» (25/12/2026).
+_COPIATE = re.compile(r"\b(?:cronologia|storico|memoria|storia) (?:degli |delle |di |dei |del )?(?:appunti|copie|copia\w*|cose copiate|clipboard)\b|\bclipboard (?:history|manager)\b|\bzwischenablage\w*[^.!?]{0,20}\bverlauf|\bhistorique du presse.papiers\b|"
+                      r"\bhistorial del portapapeles\b|\bhistorico da area de transferencia\b|\b(?:cose|testi|roba|tutto quello|quello|pezzi|elementi|things|items)\b[^.!?]{0,20}\b(?:copiat\w+|copied)\b[^.!?]{0,30}\b(?:prima|memoria|ricord\w*|earlier|before)\b|"
+                      r"\bcopi(?:o|are|ato)\b[^.!?]{0,60}\b(?:altra|altro|nuova|seconda)\b[^.!?]{0,40}\b(?:perd\w*|sparisc\w*|scompar\w*|cancell\w*|va via)\b|\bwin(?:dows)? ?\+ ?v\b")
 _COME_SI_FA = re.compile(r"\b(?:come (?:si fa|faccio|posso)|how (?:do|can) i|wie kann|comment|como)\b")
 
 
 def pronta(chiesto) -> str:
     """La chiamata gia' scritta, da dare insieme alla richiesta. "" = non parla di questo."""
     t = " ".join(re.sub(r"['’]", " ", liscio(str(chiesto or "")[:1500])).split()) if isinstance(chiesto, str) else ""
+    if _COPIATE.search(t) and not re.search(r"\b(?:codice|javascript|python|sito|file|cartell\w*|foto)\b", t) and not _COMPRA.search(t) and not re.search(r"\b(?:cancell|svuot|elimin|pul|clear|delet|empt)\w*\s(?:\w+\s){0,3}(?:cronologia|storico|appunti|clipboard|history)", t):
+        chiama = json.dumps({"cosa": "cronologia_appunti", "valore": "spegni" if re.search(r"\b(?:disattiv\w*|spegn\w*|togli\w*|disable|turn off)\b", t) else "accendi"}, ensure_ascii=False)
+        return f"si fa con una chiamata, senza aprire le Impostazioni: pc_impostazioni con {chiama}. E' una cosa di Windows, non di Jack: poi di' all'utente come si usa, con le parole che ti risponde il computer."
     if not t or re.search(r"\b(?:gioco|game|sito|pagina web|codice|javascript|excel|word)\b", t) or _COMPRA.search(t):
         return ""
     if _DOPPIO.search(t) and _FA_FATICA.search(t):
