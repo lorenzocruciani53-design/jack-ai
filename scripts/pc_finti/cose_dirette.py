@@ -15,7 +15,10 @@ SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
 
 def prova(P):
-    for cosa in (letture, finestre, file, cestino, avvio, testo_aperto, *((appunti_di_ieri,) if SU_WINDOWS else ()), aggiunta, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
+    import cose_nuove
+    vecchie = (letture, finestre, file, cestino, avvio, testo_aperto, *((appunti_di_ieri,) if SU_WINDOWS else ()), aggiunta, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, tema, sfondo, tempi, altre)
+    solo = os.environ.get("SOLO_NUOVE")
+    for cosa in (*(() if solo else vecchie), *cose_nuove.TUTTE):
         inizio = time.time()
         try:
             cosa(P)

@@ -177,18 +177,20 @@ def _tocca(a: tuple, b: tuple) -> float:
 
 def disegnate(img, coperte=(), scritte=(), f: float = 1.0) -> list[tuple]:
     """Le icone che si vedono nella barra in alto, o in quella di fianco, e che il programma non dice: i loro riquadri, in punti dell'immagine. Una barra sono almeno tre disegni della
-    stessa taglia, in fila: un disegno da solo, una foto o una scritta no. «coperte»: quello di cui si sa gia' il nome; «scritte»: dove il lettore di testo ha letto qualcosa."""
+    stessa taglia, in fila: un disegno da solo, una foto o una scritta no. «coperte»: quello di cui si sa gia' il nome, che conta per fare la fila (di sei, le ultime due) ma non si
+    ridice; «scritte»: dove il lettore di testo ha letto qualcosa."""
     g, u = img if img.mode == "L" else img.convert("L"), max(1.0, f)
     return _in_barra(g, u, coperte, scritte, 0) or _in_barra(g, u, coperte, scritte, round(30 * u))   # la seconda volta senza le cornici dei pulsanti
 
 
 def _in_barra(g, u: float, coperte, scritte, lunghe: int) -> list[tuple]:
     fuori: list[tuple] = []
+    gia = lambda z: any(_tocca(z, c) > 0.45 for c in coperte)  # noqa: E731
     for zona, di_fianco in (((0, 0, g.width, min(g.height, round(240 * u))), False), ((0, 0, min(g.width, round(110 * u)), g.height), True)):
         trovate = []
         for z in _pezzi(g.crop(zona), max(2, round(2 * u)), lunghe):
             w, h = z[2] - z[0], z[3] - z[1]
-            if 9 * u <= w <= 70 * u and 9 * u <= h <= 70 * u and 0.35 <= w / h <= 2.8 and not any(_tocca(z, c) > 0.45 for c in (*coperte, *scritte, *fuori)):
+            if 9 * u <= w <= 70 * u and 9 * u <= h <= 70 * u and 0.35 <= w / h <= 2.8 and not any(_tocca(z, c) > 0.45 for c in (*scritte, *fuori)):
                 trovate.append(z)
         lungo = 0 if di_fianco else 1     # in una barra in alto conta che siano alla stessa altezza
         for z in sorted(trovate, key=lambda q: (q[1], q[0])):
@@ -200,6 +202,7 @@ def _in_barra(g, u: float, coperte, scritte, lunghe: int) -> list[tuple]:
             vicini = [b[1 - lungo] - a[3 - lungo] for a, b in zip(fila, fila[1:])]
             if len(fila) >= 3 and sum(1 for v in vicini if v <= 70 * u) >= 2:
                 fuori += [q for q in fila if not any(q is x for x in fuori)]
+    fuori = [z for z in fuori if not gia(z)]
     return sorted(fuori, key=lambda q: (round((q[1] + q[3]) / 2 / (12 * u)), q[0]))[:MASSIMO]
 
 
@@ -255,20 +258,29 @@ def _dice(h: int, classe: str, zona: tuple) -> str:
 
 
 def _scritto(img) -> str:
-    """Quello che c'e' scritto in un'immagine piccola. Attaccata al bordo una lettera si legge male o per niente («alva tuto»): intorno ci va un po' di vuoto del suo colore."""
+    """Quello che c'e' scritto in un'immagine piccola. Attaccata al bordo una lettera si legge male o per niente («alva tuto»): intorno ci va un po' di vuoto del colore del fondo, che e' quello
+    piu' frequente (nell'angolo c'e' la cornice nera). Se quello che si legge non sembra una scritta («ect•na», «tam n a e») si riprova a un'altra grandezza."""
     from PIL import Image
 
     from . import pc_testo
+    prima = ""
     try:
         img = img.convert("RGB")
-        largo = Image.new("RGB", (img.width + 24, img.height + 24), img.getpixel((0, 0)))
+        largo = Image.new("RGB", (img.width + 24, img.height + 24), max(img.getcolors(img.width * img.height))[1])
         largo.paste(img, (12, 12))
         for quanto in (3.0, 2.0, 4.0):
-            if testo := "\n".join(r[0] for r in pc_testo.righe(largo, quanto) if re.search(r"[^\W\d_]", r[0])):
+            testo = "\n".join(r[0] for r in pc_testo.righe(largo, quanto) if re.search(r"[^\W\d_]", r[0]))
+            if testo and not _illeggibile(testo):
                 return testo
+            prima = prima or testo
     except Exception:  # noqa: BLE001 - senza lettore di scritte
         pass
-    return ""
+    return prima
+
+
+def _illeggibile(testo: str) -> bool:
+    parole = re.findall(r"[^\W\d_]+", testo)
+    return bool(re.search(r"[^\w\s.,:;'’()\[\]+/&%\-–—…!?\"«»#@€$*=]", testo)) or sum(1 for p in parole if len(p) == 1 and p.lower() not in "aeioyà") >= 3
 
 
 def _detto_li(x: int, y: int) -> str:

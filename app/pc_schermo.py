@@ -955,7 +955,7 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
                                 "la riga, poi " + (f"«{apre[:40]}»" if apre else "aprila col doppio clic («doppio»)") + ", e scrivi nel campo della scheda che si apre. Per trovare una riga usa "
                                 "pc_elementi con «cerca», o la casella di ricerca del programma.")
         _si_puo(e, elementi._nome_pulito(a.get("nome")))  # anche per scrivere si clicca: su un pulsante sarebbe premerlo
-        if a.get("_icona") is False and e["t"] == "Text" and icone.forse_detta_in_fondo(e, dati or riscontro.ultimo_letto()):
+        if not scrivere and a.get("_icona") is False and e["t"] == "Text" and icone.forse_detta_in_fondo(e, dati or riscontro.ultimo_letto()):
             raise _ForseIcona
         if scrivere and e.get("p"):
             raise ErroreSchermo("Quello è un campo password: Jack non scrive password. Chiedi all'utente di scriverla lui e di dirti quando ha fatto.")

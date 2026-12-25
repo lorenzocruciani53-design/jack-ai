@@ -341,6 +341,10 @@ d.rectangle((8, 39, 40, 71), outline=(170, 180, 200))
 viste = icone.disegnate(img)
 ver(len(viste) == 6 and all(any(q[0] <= 24 + i * 44 <= q[2] and q[1] <= 55 <= q[3] for q in viste) for i in range(6)), "le icone dentro a una cornice si trovano una per una", viste)
 
+note = [viste[0], viste[1], viste[2], viste[3]]
+rimaste = icone.disegnate(img, coperte=note)
+ver(len(rimaste) == 2 and not any(q in note for q in rimaste), "di sei, quattro hanno gia' un nome: le altre due si guardano lo stesso", rimaste)
+
 # --- la riga in fondo cambia solo in parte: si legge tutta la scritta, non le lettere cambiate
 prima, dopo = (Image.new("RGB", (760, 460), (240, 240, 240)) for _ in range(2))
 ImageDraw.Draw(prima).rectangle((6, 440, 46, 450), fill=(20, 20, 20))
@@ -356,6 +360,12 @@ icone._scritto, icone._detto_li = tieni, lambda x, y: ""
 fatte = []
 pc_testo.righe, tieni = (lambda img, quanto=2.0: fatte.append((img.size, quanto)) or ([("Salva tutto", 0, 0, 60, 12)] if quanto == 2.0 else [])), pc_testo.righe
 ver(LEGGE(Image.new("RGB", (70, 14), (240, 240, 240))) == "Salva tutto" and [q for _s, q in fatte] == [3.0, 2.0] and fatte[0][0] == (94, 38), "una scritta che non si legge si riprova a un'altra grandezza, con un po' di vuoto intorno", fatte)
+colori = []
+pc_testo.righe = lambda img, quanto=2.0: colori.append(img.getpixel((2, 2))) or [({3.0: "ect•na", 2.0: "tam n b c", 4.0: "Cestina"}[quanto], 0, 0, 60, 12)]
+scritta = Image.new("RGB", (62, 18), (255, 255, 225))
+ImageDraw.Draw(scritta).rectangle((0, 0, 61, 17), outline=(0, 0, 0))
+ver(LEGGE(scritta) == "Cestina" and set(colori) == {(255, 255, 225)}, "se quello che si legge non e' una parola si riprova; il vuoto intorno e' del colore del fondo, non della cornice", (LEGGE(scritta), colori))
+ver(not any(map(icone._illeggibile, ("Salva tutto", "Vai a…", "Taglia (Ctrl+X)", "R&D", "Zoom 100%", "Дальше", "C# e F#", "A capo e giustifica", "Nuovo «modello»", "保存"))), "le scritte vere passano tutte")
 pc_testo.righe = tieni
 
 # --- una lettera persa dal lettore non e' un altro pulsante; una finale diversa si'

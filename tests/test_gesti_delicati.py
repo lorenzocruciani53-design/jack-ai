@@ -390,5 +390,10 @@ for nome, finestra, chi, atteso in (("Rinnova abbonamento...", "FitLago - Gestio
 lungo = "python x.py " + "a" * 3000 + " && del importante"
 comando({**st, "modo": "manuale"}, lungo)
 ver(len(schede) == 1 and schede[0]["comando"] == lungo, "un comando lungo si legge tutto prima di dire di si'", len(schede[0]["comando"]) if schede else schede)
+# un programmino con le sue finestre scritto con PowerShell non e' un terminale; PowerShell e le sue finestre nere si'
+ver(not D.e_un_terminale("powershell.exe", "WindowsForms10.Window.8.app.0.141b42a_r8_ad1", "Magazzino", "Terracina, centro") and not D.e_un_terminale("pwsh.exe", "WindowsForms10.Window.8.app.0.1", "Magazzino"),
+    "nelle finestre di un programmino fatto con PowerShell si scrive senza chiedere")
+ver(D.e_un_terminale("powershell.exe", "ConsoleWindowClass") and D.e_un_terminale("powershell.exe") and D.e_un_terminale("powershell_ise.exe", "HwndWrapper[powershell_ise.exe;;1]")
+    and D.e_un_terminale("cmd.exe", "WindowsForms10.Window.8.app.0.1") and D.e_un_terminale("windowsterminal.exe", "CASCADIA_HOSTING_WINDOW_CLASS"), "i terminali veri restano terminali")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

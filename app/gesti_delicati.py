@@ -194,6 +194,8 @@ _ESEGUI = {"esegui", "run", "ausführen", "exécuter", "ejecutar", "executar", "
            "vykdyti", "spustit", "spustiť", "zaženi", "pokreni", "pokretanje", "покрени", "покретање", "изпълнение", "выполнить", "виконати", "εκτέλεση", "futtatás", "çalıştır", "jalankan", "chạy",
            "ファイル名を指定して実行", "运行", "執行", "실행", "تشغيل", "הפעלה", "เรียกใช้"}
 # Dove si scrive il nome di un programma e Invio lo apre: il menu Start e quelli che ne fanno le veci, Spotlight.
+# Un programmino con le sue finestre (caselle, pulsanti, menu a tendina) scritto con PowerShell: si chiama «powershell.exe», ma quello che si scrive nelle sue caselle non e' un comando.
+_FINESTRE_FATTE = re.compile(r"(?i)^windowsforms10\.window\.")
 _START = re.compile(r"(?i)^(?:searchhost|searchapp|searchui|startmenuexperiencehost|powertoys\.powerlauncher|microsoft\.cmdpal\.ui|flow\.launcher|wox|keypirinha(?:-x\d+)?|listary|ueli|raycast|launchy)"
                     r"(?:\.exe)?$|^(?:spotlight|alfred(?: \d)?|raycast|launchbar)$")
 _MAC = {"terminal", "terminale", "iterm2", "iterm", "warp", "kitty", "alacritty", "hyper", "wezterm", "ghostty", "tabby", "rio", "script editor", "editor script", "editor di script", "automator",
@@ -216,6 +218,8 @@ def e_un_terminale(programma: str, classe: str = "", titolo: str = "", testo: st
     comando? «testo»: quello che si sta per scrivere, perche' il menu Start e la barra di Esplora file eseguono solo certi testi; «invio»: si sta
     per dare Invio, e allora conta anche il solo nome di un terminale."""
     p = str(programma or "").strip().lower()
+    if p in ("powershell.exe", "pwsh.exe") and _FINESTRE_FATTE.match(str(classe or "")):
+        return False
     if str(classe or "").lower() in _CLASSI or p in _PROGRAMMI or p in _MAC or e_esegui(p, classe, titolo):
         return True
     return (p == "explorer.exe" or e_start(p)) and (parte_da_solo(testo) if invio else lancia_comando(testo) or solo_un_programma(testo))
