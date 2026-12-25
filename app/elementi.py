@@ -709,7 +709,7 @@ def testo_col_cursore(massimo: int = 20_000) -> str | None:
                 return None
             t = e.GetCurrentPropertyValue(U.UIA_ValueValuePropertyId)
             if not (isinstance(t, str) and t):
-                t = e.GetCurrentPattern(U.UIA_TextPatternId).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(massimo)
+                t = e.GetCurrentPattern(U.UIA_TextPatternId).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(massimo) or ""   # un foglio vuoto del Blocco note vecchio risponde None
         return re.sub(r"\r\n?|[\x0b\u2028\u2029]", "\n", t) if isinstance(t, str) and len(t) < massimo else None
     except Exception:  # noqa: BLE001 - il programma e' occupato, o non lo dice
         return None
@@ -860,13 +860,21 @@ def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
     aspetta fino in fondo: se resta ferma un po' e' fatta cosi', e la volta dopo si sa gia'."""
     from . import riscontro
 
+    durata = [0.0]
+
+    def leggi(**k) -> dict:
+        prima = time.time()
+        letti = _interroga(**k)
+        durata[0] = time.time() - prima
+        return letti
+
     def ancora() -> dict:
-        """Un'altra lettura. Se la prima e' stata lenta, questa ha solo il tempo che resta: due da 5 secondi una dopo l'altra erano 12 secondi fermi («Servizi» che si riempie, 25/12/2026)."""
-        passati = time.time() - inizio
-        return _interroga(entro=max(1.0, TEMPO_LETTURA - passati)) if passati > TEMPO_LETTURA / 3 else _interroga()
+        """Un'altra lettura. Se quella di prima e' stata lenta, questa ha solo il tempo che resta: due da 5 secondi una dopo l'altra erano 12 secondi fermi («Servizi» che si riempie, 25/12/2026).
+        Conta quanto e' durata lei, non da quanto si aspetta: una pagina che si riempie piano si rilegge per intero."""
+        return leggi(entro=max(1.0, TEMPO_LETTURA - (time.time() - inizio))) if durata[0] > TEMPO_LETTURA / 3 else leggi()
     try:
         foto, inizio = riscontro.scatto() if subito else None, time.time()
-        dati = _interroga()
+        dati = leggi()
         if dati.get("lenta"):   # il tempo massimo e' gia' passato: aspettare che stia ferma, rileggendola a occhio, costava altri 5 secondi senza dire di piu' («Servizi» che si riempie, 25/12/2026)
             return {**dati, "caricando": True}
         muta = lambda: bool(dati.get("a_vista")) and not dati.get("lenta") and dati.get("hwnd") not in _MUTE  # noqa: E731

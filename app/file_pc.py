@@ -660,16 +660,15 @@ def _elenco_di(detti) -> list[str]:
             if dentro[:1] == dentro[-1:] == "'" and len(dentro) > 2:
                 detti = re.split(r"'\s*,\s*'", dentro[1:-1])
             elif re.search(r"\.\w{1,5}$", dentro):
-                pezzi = dentro.split(",")
-                detti = pezzi if all(re.search(r"\.\w{1,5}\s*$", x) for x in pezzi) else [dentro]
+                detti = [dentro]   # se sono piu' d'uno li divide _piu_d_uno
     voci = [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in detti or []]) if x.strip()]
     return [y for x in voci for y in _piu_d_uno(x)]
 
 
 def _piu_d_uno(t: str) -> list[str]:
-    """«a.pdf; b.pdf», «a.pdf, b.pdf»: piu' nomi scritti in uno. «Rossi, Mario.pdf» e' un nome solo; «*.jpg;*.png» e' un gruppo."""
+    """«a.pdf; b.pdf», «a.pdf, b.pdf»: piu' nomi scritti in uno. «Rossi, Mario.pdf» e «Fattura Verdi S.r.l, gennaio.pdf» sono un nome solo; «*.jpg;*.png» e' un gruppo."""
     pezzi = [x.strip().strip("\"'«»") for x in re.split(r"[;,\n]", t)]
-    return pezzi if len(pezzi) > 1 and not any(c in t for c in "*?") and all(_CON_TIPO.search(x) for x in pezzi) else [t]
+    return pezzi if len(pezzi) > 1 and not any(c in t for c in "*?") and all("." in x and x.rsplit(".", 1)[-1].lower() in _ESTENSIONI for x in pezzi) else [t]
 
 
 _PROVE: OrderedDict[str, dict[Path, str]] = OrderedDict()   # quello che si e' fatto vedere all'utente, da rifare uguale dopo il suo «si'»

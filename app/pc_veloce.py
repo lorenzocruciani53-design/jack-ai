@@ -287,7 +287,7 @@ async def _messaggio(stato: dict, argomenti: dict, esegui, a: str, testo: str, p
     if not campo:
         return fine("errore", f"NON MANDATO: nella chat con «{nome}» non trovo la casella per scrivere. Guarda con pc_elementi e "
                               "continua tu.")
-    if no := prima_di_scrivere.fermo(stato, nome, t, guardata):   # «se mi ha chiesto…», «a chi ha messaggi non letti»
+    if no := prima_di_scrivere.fermo(stato, nome, t, guardata, testo):   # «se mi ha chiesto…», «a chi ha messaggi non letti»
         return fine("da_decidere", no, a=nome)
     gia_mandato = stato.pop("mandato_davvero", None)  # un altro messaggio della stessa richiesta: qui conta solo questo
     # Il nome controllato vale per questo invio e basta: un «Sempre a Ennio» non deve coprire quello che Jack scrivesse dopo a

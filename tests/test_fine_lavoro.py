@@ -355,6 +355,10 @@ for in_, args, risposta, sbagliato in (
         ("Documenti", {"file": ["Desktop/a.txt"]}, "Done: a.txt is now in your Pictures folder.", True),
         ("Documenti/Ricette", {"file": ["Download/torta.pdf"]}, "Fatto. Se vuoi, di questa ricetta c'è anche una spiegazione in video.", False),
         ("Documenti/Ricette", {"file": ["Download/torta.mp4"]}, "Fatto: torta.mp4 è nei Video.", True),
+        ("Documenti", {}, "Ho letto le cinque ricevute nella cartella Download e ho fatto il foglio Excel con il totale: 312,40 €.", False),   # dove ha letto non e' dove ha messo
+        ("Desktop", {}, "Ho scritto il riassunto della ricevuta che avevi nei Documenti: si chiama riassunto.txt.", False), ("Documenti", {"file": ["relazione.docx"]}, "Ho fatto la copia. L'originale è rimasto sul desktop.", False),
+        ("Desktop/Nonna", {"file": ["n.zip"]}, "Fatto: ho aperto lo zip dove volevi. L'originale è ancora nella cartella Download.", False), ("Desktop", {}, "Ho creato la lista. Nei documenti c'era già un file con lo stesso nome: non l'ho toccato.", False),
+        ("Documenti", {"file": ["a.jpg"]}, "Ho trovato la foto e l'ho messa sul desktop.", True), ("Documenti", {"file": ["a.jpg"]}, "Sul desktop trovi la foto.", True), ("Documenti", {"file": ["a.jpg"]}, "La foto è nella cartella Download.", True),
         ("Immagini/Mare", {"file": ["*.jpg"], "cartella": "Immagini"}, "Fatto.", False)):
     s = stato("sistema i file")
     F.messi(s, "sposta", args, {"quanti": 4, "in": in_})

@@ -763,10 +763,32 @@ for detto, si in (("se Mamma mi ha chiesto se ho mangiato rispondile sì", True)
                   ("scrivi a Marta e chiedile se Luca le ha risposto", False), ("digli che non so se ha scritto a tutti", False)):
     chk(f"una condizione: {detto}", bool(prima_di_scrivere.condizione(detto)) is si, prima_di_scrivere.condizione(detto))
 
+for detto, parte, si in (("scrivi a Mamma: porta le chiavi, altrimenti restiamo fuori", "porta le chiavi, altrimenti restiamo fuori", False), ("Scrivi a Luca: vieni alle 8, se no parto senza di te", "Vieni alle 8, se no parto senza di te", False),
+                         ("Manda a Giulia: se il corriere ha mandato il pacco avvisami", "Se il corriere ha mandato il pacco, avvisami", False), ("Di' a mamma che la torta era buona e se papà ha detto qualcosa", "La torta era buona! Papà ha detto qualcosa?", False),
+                         ("Scrivi a Marta: ciao, se Paolo ti ha detto della cena confermami", "Ciao, se Paolo ti ha detto della cena confermami", False), ("Tell Marco to bring the keys, otherwise we're locked out", "Bring the keys, otherwise we're locked out", False),
+                         ("se non mi ha ancora risposto, scrivi a Marta", "Ciao Marta, non mi hai ancora risposto: ci sei?", True), ("scrivi a Marta se non mi ha ancora risposto", "Ciao Marta, ci sei?", True), (SE, "sì, ho mangiato", True),
+                         ("se Mamma è online scrivile ciao, se no chiamala", "ciao", True), ("Manda un messaggio su WhatsApp: se Luca mi ha scritto, rispondi ok", "ok", True), ("text Marta if she hasn't replied", "Hi, are you there?", True)):
+    chk(f"una condizione, o parole del messaggio: {detto}", bool(prima_di_scrivere.condizione(detto, parte)) is si, prima_di_scrivere.condizione(detto, parte))
+for detto, parte, si in ((TUTTI, "ti richiamo dopo", True), ("rispondi a chi mi ha scritto e non ho ancora letto", "arrivo", True), ("rispondi ai non letti", "arrivo", True), ("reply to all unread chats", "later", True),
+                         ("scrivi a mia moglie su WhatsApp che non ho ancora letto la mail del notaio", "Non ho ancora letto la mail del notaio", False), ("Scrivi alla prof che c'è un libro da leggere per lunedì", "C'è un libro da leggere per lunedì", False),
+                         ("scrivi a mia moglie che ho 30 messaggi non letti", "Ho 30 messaggi non letti", False)):
+    chk(f"solo a chi ha messaggi non letti: {detto}", prima_di_scrivere.solo_non_letti(detto, parte) is si)
+pc = PC()
+r, giri, note = un_messaggio("scrivi a Mamma: porta le chiavi, altrimenti restiamo fuori", pc, risposte=["non serve l'AI"])
+chk("«porta le chiavi, altrimenti restiamo fuori» parte subito", pc.inviati == [("Mamma", "porta le chiavi, altrimenti restiamo fuori")] and giri == 0, (pc.inviati, giri))
+pc = ConNonLetti({"Marta": 2}, chat=("Amore", "Marta"))
+r, giri, note = un_messaggio("scrivi a mia moglie su WhatsApp che non ho ancora letto la mail del notaio", pc, risposte=[[("pc_messaggio", {"a": "Amore", "testo": "Non ho ancora letto la mail del notaio"})], "Mandato."])
+chk("«non ho ancora letto la mail» e' il messaggio", pc.inviati == [("Amore", "Non ho ancora letto la mail del notaio")], (pc.inviati, note[-1][:500]))
+
 # ------------------------------------------------ la cortesia in fondo («Vuoi che faccia altro?») non e' un lavoro a meta', e un nome non e' una cosa (con un'AI vera, 25/12/2026)
 for detto, altro, permesso in (("Fatto e salvato. Vuoi che faccia altro con questo documento?", True, False), ("È sul desktop. Ti serve altro?", True, False), ("Done. Would you like me to do anything else?", True, False),
-                               ("Vuoi che cerchi in un'altra cartella?", False, True), ("Procedo con la ricerca?", False, True), ("A chi altro la mando?", False, False), ("Quale altro nome uso?", False, False)):
+                               ("Vuoi che cerchi in un'altra cartella?", False, True), ("Vuoi dire Marco Rossi o un altro?", False, False), ("Lo mando a Marco Rossi o a qualcun altro?", False, False), ("Scrivo a Marco Rossi o all'altro?", False, False),
+                               ("Vuoi che provi con un altro metodo?", False, True), ("Vuoi che cerchi qui o in un'altra cartella?", False, True), ("Vuoi che clicchi su Salva, come richiesto?", False, True),
+                               ("Posso procedere con il salvataggio, come mi hai chiesto?", False, True), ("Posso mandarlo, ma a chi?", False, False), ("Is there anything else I can do?", True, False), ("Vuoi che aggiunga altro alla lista?", True, False),
+                               ("Procedo con la ricerca?", False, True), ("A chi altro la mando?", False, False), ("Quale altro nome uso?", False, False)):
     chk(f"offre altro, o chiede: {detto}", azioni_pc.offre_altro(detto) is altro and azioni_pc.chiede_permesso(detto) is permesso, (azioni_pc.offre_altro(detto), azioni_pc.chiede_permesso(detto)))
+for detto in ("Vuoi dire Marco Rossi o un altro?", "Marco Rossi o qualcun altro?", "Che cosa gli scrivo: che arrivi tardi o altro?", "Lo mando a Marco Rossi o a qualcun altro?"):
+    chk(f"sceglie l'utente: {detto}", azioni_pc.domanda_vera(detto))
 chk("«ti serve altro?» non e' una domanda da aspettare", not azioni_pc.domanda_vera("È sul desktop. Ti serve altro?") and azioni_pc.domanda_vera("A chi altro la mando?"))
 
 print("TUTTO OK" if ok else "CI SONO ERRORI")

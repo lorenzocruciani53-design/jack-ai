@@ -290,11 +290,11 @@ class Fogli:
         if self.si_apre and tasti == ("ctrl", "n"):
             self.fogli.append("")
 
-    def leggi(self, *_):
+    def leggi(self, massimo=20_000):
         if len(self.fogli) > 1 and self.lento:
             self.lento -= 1
             return None if self.lento % 2 else self.fogli[0]
-        return self.fogli[-1]
+        return self.fogli[-1] if len(self.fogli[-1] or "") < massimo else None   # come quello vero: troppo lungo = non si sa
 
 
 def foglio(p, avviso=""):
@@ -321,6 +321,8 @@ for come, p in (("il foglio e' gia' bianco", Fogli("")), ("non si riesce a legge
     ver(foglio(p) == "" and not p.tasti, f"{come}: si scrive li'", p.tasti)
 p = Fogli("")
 ver(foglio(p, " Prima davanti c'era un avviso.") == " Prima davanti c'era un avviso." and not p.tasti, "chiuso un avviso, e il foglio e' bianco: resta da dire solo quello")
+p = Fogli("riga di un diario\n" * 3000)
+ver("«riga di un diario riga di un diario" in foglio(p) and p.tasti == [("ctrl", "n")], "un appunto lunghissimo e' comunque suo: foglio nuovo", p.tasti)
 p = Fogli("appunto di ieri", lento=3)
 ver("foglio nuovo" in foglio(p) and p.tasti == [("ctrl", "n")], "il foglio nuovo ci mette un attimo: lo si aspetta", p.tasti)
 p = Fogli("appunto di ieri", si_apre=False)

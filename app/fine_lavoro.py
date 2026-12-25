@@ -139,6 +139,21 @@ _POSTI = {"Desktop": "desktop|scrivania|escritorio|schreibtisch", "Download": "d
 _NOMINA = {k: re.compile(rf"(?i)(?<![\w/\\])(?:sul|sulla|nel|nella|nei|nelle|in|on|to|into|su|en|auf|im)\s+(?:(?:cartella|folder|carpeta|ordner|the|la|il|i|le|tua|tuoi|tue|tuo|your|my|dem|den|el)\s+){{0,3}}[«\"'*`“]{{0,3}}{'(?=(?-i:[A-Z]))' if k in ('Musica', 'Video') else ''}(?:{v})\b")
            for k, v in _POSTI.items()}   # «una spiegazione in video» non e' la cartella Video
 _CI_METTONO = ("sposta", "copia", "estrai", "comprimi", "scrivi", "converti", "unisci")
+_VERBO = re.compile(   # «era»: li' c'erano prima, o li' ha letto. Gli altri: li' li ha messi
+    r"(?i)\b(?:(?P<era>lett[oaie]|leggend\w*|pres[oaie]|cercat\w|trovat[oaie]|guardat\w|controllat\w|vist[oaie]|apert[oaie]|er(?:a|ano)|stava(?:no)?|avev\w+|rimast\w|rest[ao]\w{0,3}|riman\w+|original\w+|tolt[oaie]|"
+    r"read|found|looked|opened|was|were|left|remains?)|mess[oaie]|mett\w+|salvat\w|creat\w|spostat\w|copiat\w|estratt\w|scompattat\w|decompress\w*|fatt[oaie]|pront[oaie]|trov[ai]\w{0,3}|sono|sta(?:nno)?|"
+    r"finit\w|rimess\w|unit[oaie]|convertit\w|scaricat\w|scritt\w|preparat\w|put|saved|created|moved|copied|extracted|is|are)\b|(?<!\w)è(?!\w)")
+
+
+def _dice_che_sono(risposta: str, come: re.Pattern) -> bool:
+    """La risposta dice che i file adesso sono in quel posto? «Ho letto le ricevute nella cartella Download e ho fatto il foglio», «l'originale e' ancora sul desktop»: no."""
+    for m in come.finditer(risposta):
+        inizio = max((risposta.rfind(c, 0, m.start()) for c in ".!?;:\n"), default=-1) + 1
+        prima, dopo = risposta[inizio:m.start()], re.split(r"[.!?;:\n]", risposta[m.end():m.end() + 160])[0]
+        verbo = next(iter(list(_VERBO.finditer(prima))[-1:]), None) or _VERBO.search(dopo)
+        if not (verbo and verbo["era"]) and not re.search(r"(?i)\boriginal", prima):
+            return True
+    return False
 
 
 def _posti_di(*percorsi) -> set[str]:
@@ -161,7 +176,7 @@ def _posto_sbagliato(stato: dict, risposta: str) -> tuple[str, str]:
     if not veri or _a_mano(stato) or any(len(n := d.rstrip("/").split("/")[-1]) > 2 and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", risposta) and not _posti_di(n) for d, _da in dove) or any(
             re.search(rf"(?i)\b(?:{_POSTI[k]})\b", risposta) for k in veri):
         return "", ""
-    detti = {k for k, come in _NOMINA.items() if come.search(risposta)} - partenza
+    detti = {k for k, come in _NOMINA.items() if _dice_che_sono(risposta, come)} - partenza
     return (sorted(detti)[0], dove[-1][0]) if detti else ("", "")
 
 

@@ -511,9 +511,12 @@ _NON_POSSO = re.compile(r"(?i)\bnon\s+(?:posso|riesco|ho\s+(?:modo|potuto|access
 
 
 # «Vuoi che faccia altro?», «Ti serve altro?»: cortesia a lavoro finito, non un permesso e non una domanda. Rimandata indietro («non fargli domande, vai avanti») una risposta giusta e' diventata
-# l'elenco dei pulsanti della finestra (25/12/2026, con un'AI vera). «Vuoi che cerchi in un'altra cartella?» invece e' il lavoro a meta'.
+# l'elenco dei pulsanti della finestra (25/12/2026, con un'AI vera). «Vuoi che cerchi in un'altra cartella?», «Vuoi che provi con un altro metodo?» invece sono il lavoro a meta'; e «Vuoi dire
+# Marco Rossi o un altro?» e' una domanda vera: presa per cortesia, l'AI sceglieva da sola a chi scrivere.
 _OFFRE_ALTRO = re.compile(
-    r"(?i)(?:(?<!\bchi )\b(?:altro|qualcos['’]\s?altro|qualcosa\s+d['’]altro|altre\s+(?:cose|modifiche)|un['’]altra\s+cosa)\b(?!\s+(?:file|document|cartell|sit[oi]|pagin|programm|modo|nome|giorn|orari|post))|"
+    r"(?i)(?<!\bo )(?<!\boppure )(?<!\bor )(?<!\bou )(?<!\boder )(?:(?<!\bchi )(?<!\bun )(?<!\bqualcun )(?<!\bnessun )(?<!\bqual )(?<!\bquale )(?<!\bche )(?<!['’])"
+    r"\b(?:altro|qualcos['’]\s?altro|qualcosa\s+d['’]altro|altre\s+(?:cose|modifiche)|un['’]altra\s+cosa)\b"
+    r"(?=[^\w\s]|\s*$|\s+(?:con|per|in|nel\w*|su|sul\w*|da|dal\w*|di|del\w*|a|al|all\w*|ai|agli|che|o|oppure|e|adesso|ora|oggi|qui|qua|prima|dopo|intanto|insieme|riguardo|relativ\w*|legat\w*)\b)|"
     r"\b(?:any|some)thing\s+else\b|\balgo\s+m[aá]s\b|\botra\s+cosa\b|\bautre\s+chose\b|\b(?:noch|sonst)\s+(?:etwas|was|noch)\b|\betwas\s+anderes\b|\b(?:algo\s+mais|mais\s+alguma\s+coisa|outra\s+coisa)\b)[^?\n]{0,120}\?\W*$")
 
 
@@ -521,13 +524,20 @@ def offre_altro(testo) -> bool:
     return isinstance(testo, str) and bool(_OFFRE_ALTRO.search(testo.strip()[-260:]))
 
 
-# «A chi la mando?», «Quale delle tre vuoi che metta nel carrello?»: manca una cosa che sa solo lui, non e' un permesso.
-_CHIEDE_QUALE = re.compile(r"(?i)(?:^|[.!?:;\n,]\s*|\*\*)(?:(?:e|ma|allora|però|quindi)\s+)?(?:(?:a|di|con|da|per|in|su)\s+)?(?:chi|qual[ei]?|dove|quando|cosa|che\s+(?:ora|giorno|nome|cosa)|come|quant[oaie])\b[^.!?\n]{0,200}\?\W*$")
+# «A chi la mando?», «Quale delle tre vuoi che metta nel carrello?»: manca una cosa che sa solo lui, non e' un permesso. «Vuoi che clicchi su Salva, come richiesto?» invece lo e'.
+_COME_DETTO = (r"(?:come|dove|quando|quant[oaie])\s+(?:(?:me|mi|ti|te|ci|gi[aà]|da|al)\s+){0,2}(?:l['’]\s?)?(?:richiest|chiest|hai\b|avevi\b|ha\b|dett|scritt|indicat|vol(?:evi|evo)|vuo[il]\b|vuole|desider|prefer|dicevi|"
+               r"previst|sempre|sopra|prima|solito|concordat|d['’]accordo|te\b|sei\b|serve|occorre)")
+_CHIEDE_QUALE = re.compile(rf"(?i)(?:^|[.!?:;\n]\s*|\*\*|,\s*(?!{_COME_DETTO}))" r"(?:(?:e|ma|allora|però|quindi)\s+)?(?:(?:a|di|con|da|per|in|su)\s+)?(?:chi|qual[ei]?|dove|quando|cosa|che\s+(?:ora|giorno|nome|cosa)|come|quant[oaie])\b[^.!?\n]{0,200}\?\W*$")
+
+
+# «Lo mando a Marco Rossi o a qualcun altro?»: sceglie l'utente. «Vuoi che cerchi qui o in un'altra cartella?» no: li' puo' guardare da solo.
+_O_L_ALTRO = re.compile(r"(?i)\bo\s+(?:(?:a|ad|con|per|da|di)\s+)?(?:un['’]?|l['’]|all['’]|dell['’]|qualcun['’]?)\s?altr[oaie]\W*$|\bor\s+(?:to\s+|the\s+)?(?:someone\s+else|somebody\s+else|another|other)(?:\s+one)?\W*$")
 
 
 def chiede_permesso(testo) -> bool:
     """Jack finisce chiedendo il permesso di fare una cosa («vuoi che lo chiuda?», «procedo?»)."""
-    return isinstance(testo, str) and bool(_CHIEDE_PERMESSO.search(testo.strip()[-260:])) and not offre_altro(testo) and not _CHIEDE_QUALE.search(testo.strip()[-260:])
+    fine = testo.strip()[-260:] if isinstance(testo, str) else ""
+    return bool(_CHIEDE_PERMESSO.search(fine)) and not offre_altro(testo) and not _CHIEDE_QUALE.search(fine) and not _O_L_ALTRO.search(fine)
 
 
 _IL_VERBO = re.compile(r"(?i)\b(?:vuoi\s+(?:davvero\s+)?che|posso|devo|se\s+(?:vuoi\s+che|devo|posso))\s+(?:(?:te|me|ce|ve|glie|l[oaie]|ti|mi|ci|gli|le|io|anche|adesso|ora|subito|già|l['’])\s*)*([^\W\d_]{3,})")

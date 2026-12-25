@@ -732,6 +732,20 @@ if os.name == "nt":
         elementi._chiedi, elementi.TEMPO_LETTURA, elementi._ascolta, elenchi_grandi.comparsi = corsa, 8.0, (lambda *_a: True), (lambda *_a: True)
         r, q = dura(elementi._interroga)
         ver(r.get("finestra") == "lettura 2" and q < 3 and not r.get("lenta"), f"un elenco che si riempie intanto: si riparte dalla strada giusta ({q:.1f} s)", (r, q))
+        # una pagina che si riempie piano, e si legge in fretta: ogni lettura e' intera, anche quando e' passato piu' del tempo di una (25/12/2026: tornava quella vecchia, a meta')
+        elementi._APPESE.clear()
+        nascita, concessi, vera_interroga = time.time(), [], elementi._interroga
+
+        def si_riempie(*_a, entro=0.0, **_k):
+            concessi.append(entro)
+            quante = min(12, 4 + int((time.time() - nascita) * 6))
+            return {"finestra": "Sito", "hwnd": 4321, "elementi": [{"t": "Button", "n": f"Voce {i}", "x": i, "y": i, "s": "", "p": False} for i in range(quante)]}
+        elementi._interroga, elementi.TEMPO_LETTURA = si_riempie, 0.6
+        try:
+            r, q = dura(lambda: elementi._leggi_dati(4.0))
+        finally:
+            elementi._interroga = vera_interroga
+        ver(len(r["elementi"]) == 12 and not r["caricando"] and q > 1.2 and not any(concessi), f"una pagina che si riempie piano si rilegge sempre per intero ({q:.1f} s)", (len(r["elementi"]), q, concessi))
         # una finestra che risponde, ma ci mette quasi tutto il tempo: la seconda lettura (per vedere se sta ferma) ha solo quello che resta
         elementi._APPESE.clear()
         piano_, voci = [], [{"t": "Button", "n": f"Voce {i}", "x": i, "y": i, "s": "", "p": False} for i in range(9)]
@@ -784,6 +798,30 @@ def avviso(col_cursore, davanti=7, padrona=0, accesa=True, occupato=False, class
     finally:
         elementi._uia, elementi.mac.altrove, occupati.occupato, elenchi_grandi._classe = veri
 
+
+def al_cursore(valore, testo=None, tipo="Edit", password=False, massimo=20_000):
+    """valore: che cosa dice il campo di contenere; testo: che cosa risponde quando gli si chiede tutto il testo (None = «niente», come il Blocco note vecchio col foglio vuoto)."""
+    from app import occupati
+
+    def da_testo(_quale):
+        if isinstance(testo, Exception):
+            raise testo
+        return N(QueryInterface=lambda _i: N(DocumentRange=N(GetText=lambda _m: testo)))
+    c = Costanti()
+    campo = N(CurrentIsPassword=password, CurrentControlType=getattr(c, f"UIA_{tipo}ControlTypeId"), GetCurrentPropertyValue=lambda _p: valore, GetCurrentPattern=da_testo)
+    veri = elementi._uia, elementi.mac.altrove, occupati.occupato
+    elementi._uia = lambda: (c, N(GetFocusedElement=lambda: campo), N(GetForegroundWindow=lambda: 7))
+    elementi.mac.altrove, occupati.occupato = (lambda: False), (lambda _f: False)
+    try:
+        return elementi.testo_col_cursore(massimo)
+    finally:
+        elementi._uia, elementi.mac.altrove, occupati.occupato = veri
+
+
+ver(al_cursore("", None) == "" and al_cursore("", "") == "", "un foglio vuoto e' vuoto, anche quando Windows risponde «niente»", (al_cursore("", None), al_cursore("", "")))
+ver(al_cursore("latte\r\npane") == "latte\npane" and al_cursore("", "latte\rpane") == "latte\npane", "quello che c'e' si legge coi suoi «a capo»")
+ver(al_cursore("", OSError("non lo dice")) is None and al_cursore("x", password=True) is None and al_cursore("x", tipo="Button") is None and al_cursore("x" * 50, massimo=50) is None,
+    "non lo dice, e' una password, non e' un campo, o e' troppo lungo: non si sa")
 
 if os.name == "nt":
     detto, bottone, chiusa = Pezzo("Text", "Impossibile trovare  il file\nelenco.txt"), Pezzo("Button", "OK"), Pezzo("Button", "Close", chi="Close")

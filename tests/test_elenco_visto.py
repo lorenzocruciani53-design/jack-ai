@@ -402,11 +402,14 @@ SPESA = {"testo": "Spesa:\n- latte\n- pane"}
 for frase in ("Apri il blocco note e scrivi la lista della spesa: latte, pane, uova", "apri blocco note, scrivi ciao e salvalo sul desktop come prova.txt", "Apri il Blocco note, scrivi la spesa e aggiungi anche il pane",
               "apri il blocco note e scrivi gli appunti della riunione di oggi", "apri il blocco note e scrivi la mia lista della spesa: latte", "Open notepad and write my shopping list: milk, bread",
               "Öffne den Editor und schreib eine Einkaufsliste", "ouvre le bloc-notes et écris une liste de courses", "abre el bloc de notas y escribe la lista de la compra", "abra o bloco de notas e escreva a lista de compras",
-              "apri il blocco note e scrivi una poesia sul mare, con in cima il titolo e in fondo la firma", "apri il blocco note e in un foglio nuovo scrivi ciao"):
+              "apri il blocco note e scrivi una poesia sul mare, con in cima il titolo e in fondo la firma", "Apri il blocco note e scrivi la spesa, scrivi anche la data",
+              "apri il blocco note e in un foglio nuovo scrivi ciao"):
     ver(V.foglio_nuovo(aperto(frase), "pc_scrivi_testo", SPESA), f"«{frase[:70]}»: roba nuova, foglio nuovo")
 for frase in ("apri il blocco note e aggiungi uova alla lista", "Apri il blocco note e continua la lettera", "apri il blocco note e correggi il testo", "apri il blocco note, nella lista scrivi anche uova",
               "apri il blocco note e scrivi nella nota di ieri: chiamare Anna", "open notepad and add milk to my list", "open notepad and continue the letter", "apri il blocco note, cancella tutto e scrivi ciao",
-              "Öffne den Editor und schreib in der Liste Eier", "ouvre le bloc-notes et ajoute des oeufs", "abre el bloc de notas y añade huevos a la lista", "apri il blocco note e scrivi qui il numero di Anna"):
+              "apri il blocco note e scrivi in fondo: richiamare Anna", "Apri il blocco note e in fondo scrivi chiamare Luca", "Apri il blocco note, sotto a quello che c'è scrivi «chiamare Luca»",
+              "Apri il blocco note e scrivi sotto l'ultima riga chiamare Luca", "Apri il blocco note e inserisci anche il numero di Marta", "Apri il blocco note e scrivi una riga in più: chiamare Luca",
+              "Nel blocco note già aperto scrivi chiamare Luca", "Riapri il blocco note di prima e scrivi nella lista", "Öffne den Editor und schreib in der Liste Eier", "ouvre le bloc-notes et ajoute des oeufs", "abre el bloc de notas y añade huevos a la lista", "apri il blocco note e scrivi qui il numero di Anna"):
     ver(not V.foglio_nuovo(aperto(frase), "pc_scrivi_testo", SPESA), f"«{frase[:70]}»: vuole quello che c'e'")
 NUOVA = "Apri il blocco note e scrivi: aggiungi il sale alla lista"
 ver(V.foglio_nuovo(aperto(NUOVA), "pc_scrivi_testo", {"testo": "aggiungi il sale alla lista"}), "le parole da scrivere non sono ordini")

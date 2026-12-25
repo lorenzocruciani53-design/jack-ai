@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import re
+from itertools import combinations
 
 MAX_RIGHE = 2000
 _I = re.IGNORECASE
@@ -14,7 +15,12 @@ _NOMI = ("nome", "titolo", "name", "title", "heading")
 _PUNTI = ("punti", "elenco", "voci", "items", "bullets", "list")
 _TESTI = ("testo", "contenuto", "content", "text", "corpo", "body", "paragrafi", "paragrafo", "paragraphs", "righe", "lines")
 _LINEA = re.compile(r"^[\s|:+=_-]{3,}$")   # |---|---|
-_CENTESIMI, _INTERI = re.compile(r"\d{1,2}(?:\s?(?:€|euro|eur|%))?", _I), re.compile(r"(?:€\s?)?-?\d{1,3}(?:\.?\d{3}){0,5}")
+_CENTESIMI, _INTERI = re.compile(r"\d{2}(?:\s?(?:€|euro|eur|%))?|\d\s?%", _I), re.compile(r"(?:€\s?)?-?\d{1,3}(?:\.?\d{3}){0,5}")
+_NUMERO = re.compile(r"[€$\s]*-?\d[\d.]*\s*[€$%]?")
+# Le colonne dove una virgola puo' essere quella dei decimali: «Importo», «Prezzo»; «Eta'» e «Quantita'» no.
+_CON_LA_VIRGOLA = re.compile(r"import|prezz|cost|total|spes|euro|€|\beur\b|incass|saldo|valore|\biva\b|nett|lord|tariff|quota|scont|percent|%|tass[oi]|pes[oi]\b|\bkg\b|litr|metri|altezz|larghezz|lunghezz|medi[ao]|temperat|"
+                             r"amount|price|\bsum\b|balance|\bfees?\b|\brates?\b|weight|preis|betrag|summe|kosten|precio|prix|montant|coût|preço|custo", _I)
+_SOLO_RIGHE = ("righe", "rows", "tabella", "table", "celle", "dati", "valori", "values")   # «data», «testo» e «contenuto» sono anche nomi di colonne
 _COPPIA = re.compile(r"^(?:[-•*]\s{1,3})?\*{0,2}([^:*|]{1,40})\*{0,2}:\*{0,2}\s{1,5}(\S.{0,300})$")
 
 
@@ -31,18 +37,32 @@ def _spezza(riga: str, sep: str) -> list[str]:
         return [c.strip() for c in riga.split(sep)]
 
 
-def _centesimi(celle: list[str], quante: int) -> list[str]:
-    """«14/12/2026, Vivaio, 132,75»: la virgola dei centesimi non e' una colonna in piu'."""
-    while len(celle) > quante:
-        k = next((i for i in range(len(celle) - 1, 0, -1) if _CENTESIMI.fullmatch(celle[i]) and _INTERI.fullmatch(celle[i - 1])), 0)
-        if not k:
-            break
-        celle = [*celle[:k - 1], f"{celle[k - 1]},{celle[k]}", *celle[k + 1:]]
-    return celle
+def _centesimi(riga: str, celle: list[str], testa: list[str]) -> list[str] | None:
+    """«14/12/2026, Vivaio, 132,75»: la virgola dei centesimi non e' una colonna in piu'. None = ci sono piu' celle che colonne e non si capisce quali unire («Via Roma, 12, 45»): non si indovina,
+    un numero sbagliato in un foglio Excel non lo vede nessuno («Latte,1,20,2» era diventato 1 e 20,2; 25/12/2026)."""
+    di_troppo, crude = len(celle) - len(testa), riga.split(",")
+    if di_troppo <= 0:
+        return celle
+    spazi = [c[:1].isspace() for c in crude] if len(crude) == len(celle) and '"' not in riga else [False] * len(celle)   # «132,75» e' tutto attaccato, «Vivaio, 132» no
+    unibili = [i for i in range(1, len(celle)) if _CENTESIMI.fullmatch(celle[i]) and _INTERI.fullmatch(celle[i - 1]) and not spazi[i]]
+    if di_troppo > 4 or len(unibili) > 8:
+        return None
+    modi = []
+    for quali in combinations(unibili, di_troppo):
+        nuova, colonne = [], []
+        for i, c in enumerate(celle):
+            if i in quali:
+                nuova[-1] += f",{c}"
+                colonne.append(len(nuova) - 1)
+            else:
+                nuova.append(c)
+        if len(set(colonne)) == di_troppo and (any(spazi) or all(_CON_LA_VIRGOLA.search(testa[k]) for k in colonne)):
+            modi.append(nuova)
+    return modi[0] if len(modi) == 1 else None
 
 
-def dal_testo(testo) -> list[list]:
-    """Le righe di una tabella scritta come testo, la prima coi nomi delle colonne. [] = non e' una tabella."""
+def dal_testo(testo) -> list[list] | None:
+    """Le righe di una tabella scritta come testo, la prima coi nomi delle colonne. [] = non e' una tabella; None = lo e', ma le sue virgole si possono leggere in piu' modi."""
     voci = [r.strip() for r in str(testo or "")[:400_000].replace("\r", "\n").split("\n")]
     voci = [r for r in voci if r and not r.startswith("```") and not _LINEA.match(r[:300])][:MAX_RIGHE]
     for sep in ("\t", "|", ";", ","):
@@ -50,22 +70,38 @@ def dal_testo(testo) -> list[list]:
         if da is None:
             continue
         testa, corpo = _spezza(voci[da], sep), [_spezza(r, sep) for r in voci[da + 1:]]
+        bastano = max(1, len(corpo) - 2)   # in fondo ci puo' stare un totale
         if sep == ",":
-            corpo = [_centesimi(c, len(testa)) for c in corpo]
-        if corpo and sum(len(c) == len(testa) for c in corpo) >= max(1, len(corpo) - 2):   # in fondo ci puo' stare un totale
+            unite = [_centesimi(r, c, testa) for r, c in zip(voci[da + 1:], corpo)]
+            dubbie, giuste = sum(c is None for c in unite), sum(c is not None and len(c) == len(testa) for c in unite)
+            if dubbie:
+                una_tabella = giuste or len(testa) > 2 or any(_NUMERO.fullmatch(x) for c in corpo for x in c)
+                return None if una_tabella and dubbie + giuste >= bastano else []
+            corpo = unite
+        if corpo and sum(len(c) == len(testa) for c in corpo) >= bastano:
             return [testa, *corpo]
     return []
+
+
+def _contenuto(d: dict):
+    """Quello che c'e' sotto «righe», «dati», «contenuto»… Una parola sola no: «data» e «testo» sono anche nomi di colonne."""
+    return next((d[k] for k in _RIGHE if isinstance(d.get(k), (list, dict)) and d[k] or isinstance(d.get(k), str) and "\n" in d[k].strip()), None)
+
+
+def _per_colonna(d: dict) -> bool:
+    """{"data": ["14/12", …], "negozio": […], "importo": […]}: una lista per ogni colonna. Presa «data» per «i dati», restava un foglio con le sole date."""
+    return len(d) > 1 and not any(k in d for k in (*_COLONNE, *_SOLO_RIGHE)) and all(isinstance(v, list) and v and not any(isinstance(x, (list, dict)) for x in v) for v in d.values())
 
 
 def righe(dato) -> list[list]:
     """Le righe di una tabella: liste, testo coi separatori, o un oggetto per ogni riga («{"Data": …, "Negozio": …}»)."""
     if isinstance(dato, str):
-        return dal_testo(dato)
+        return dal_testo(dato) or []
     if isinstance(dato, dict):
-        dentro = next((dato[k] for k in _RIGHE if _pieno(dato.get(k))), None)
-        if dentro is not None:
-            return righe(dentro)
-        if dato and all(isinstance(v, list) for v in dato.values()):   # una lista per ogni colonna
+        dentro = None if _per_colonna(dato) else _contenuto(dato)
+        if dentro is not None and (trovate := righe(dentro)):
+            return trovate
+        if dato and all(isinstance(v, list) and not any(isinstance(x, (list, dict)) for x in v) for v in dato.values()):   # una lista per ogni colonna
             lungo = min(MAX_RIGHE, max(map(len, dato.values())))
             return [[str(k) for k in dato], *[[v[i] if i < len(v) else "" for v in dato.values()] for i in range(lungo)]]
         return []
@@ -75,7 +111,8 @@ def righe(dato) -> list[list]:
         nomi = list(dict.fromkeys(str(k) for r in dato[:MAX_RIGHE] for k in r))
         return [nomi, *[[r.get(k, "") for k in nomi] for r in dato[:MAX_RIGHE]]]
     if all(isinstance(r, str) for r in dato):
-        return dal_testo("\n".join(dato)) or [[r] for r in dato]
+        trovate = dal_testo("\n".join(dato))
+        return [] if trovate is None else trovate or [[r] for r in dato]
     return [r for r in dato if isinstance(r, list)]
 
 
@@ -84,16 +121,18 @@ def fogli(dato) -> list[dict]:
     if isinstance(dato, str):
         dato = [{"righe": dato}]
     elif isinstance(dato, dict):
-        dato = [dato] if any(k in dato for k in _RIGHE) else [{"nome": k, "righe": v} for k, v in dato.items()]
+        dato = [{"righe": dato}] if _per_colonna(dato) else [dato] if _contenuto(dato) is not None or any(k in dato for k in (*_SOLO_RIGHE, *_COLONNE)) else [{"nome": k, "righe": v} for k, v in dato.items()]
     if not isinstance(dato, list) or not dato:
         return []
-    if all(isinstance(r, (list, str)) for r in dato) or all(isinstance(r, dict) and not any(k in r for k in (*_RIGHE, *_COLONNE)) for r in dato):
+    if all(isinstance(r, (list, str)) for r in dato) or all(isinstance(r, dict) and not _per_colonna({k: v for k, v in r.items() if k not in _NOMI})
+                                                                 and _contenuto(r) is None and not any(k in r for k in (*_SOLO_RIGHE, *_COLONNE)) for r in dato):
         dato = [{"righe": dato}]   # le righe messe direttamente al posto dei fogli
     fuori = []
     for f in dato:
         if not isinstance(f, dict):
             continue
-        sue, testa = righe(next((f[k] for k in _RIGHE if _pieno(f.get(k))), None)), next((f[k] for k in _COLONNE if _pieno(f.get(k))), None)
+        colonne = {k: v for k, v in f.items() if k not in _NOMI}
+        sue, testa = righe(colonne if _per_colonna(colonne) else _contenuto(f)), next((f[k] for k in _COLONNE if _pieno(f.get(k))), None)
         if isinstance(testa, str):
             testa = next((_spezza(testa, s) for s in ("\t", "|", ";", ",") if s in testa), [testa])
         if isinstance(testa, list) and [str(x) for x in testa] != [str(x) for x in (sue[:1] or [[]])[0]]:
@@ -136,7 +175,10 @@ def _schede(testo: str) -> dict:
 def dalle_parti(dato, titolo: str = "") -> list[dict]:
     """I fogli di un Excel il cui contenuto e' arrivato come parti di un testo: le tabelle che ci sono, o una scheda per riga, o una voce per riga."""
     pezzi = parti(dato)
-    if trovati := [{"nome": p["titolo"] or titolo, "righe": r} for p in pezzi if (r := dal_testo(p["testo"]))]:
+    lette = [(p, dal_testo(p["testo"])) for p in pezzi]
+    if any(r is None for _p, r in lette):
+        return []   # una tabella con le virgole dei centesimi mescolate a quelle delle colonne: la rifa' chi sa che cosa c'e' dentro
+    if trovati := [{"nome": p["titolo"] or titolo, "righe": r} for p, r in lette if r]:
         return trovati
     schede = [s for p in pezzi for blocco in re.split(r"\n\s{0,20}\n", p["testo"]) if (s := _schede(blocco))]
     if len(schede) > 1 and len(set(schede[0]).intersection(*schede)) > 1:
@@ -148,14 +190,20 @@ def dalle_parti(dato, titolo: str = "") -> list[dict]:
 
 
 _DI_CREA_FILE = {"formato", "titolo", "sezioni", "tabella", "fogli", "in", "cartella", "file", "nome", "spiegazione"}
+_CHE_COSA_C_E = {*_TESTI, *_PUNTI, *_RIGHE, *_COLONNE, "sezione", "sections", "section"}
 
 
 def sistemati(argomenti: dict, excel: bool) -> dict:
-    """I dati di crea_file, col contenuto rimesso al posto giusto se era sotto un altro nome («contenuto», «testo», «dati», «colonne»)."""
+    """I dati di crea_file, col contenuto rimesso al posto giusto se era sotto un altro nome («contenuto», «testo», «dati», «colonne»). Solo quei nomi, o una tabella vera sotto un nome
+    qualunque: con «lingua: italiano» e «stile: formale», e il contenuto dimenticato, usciva una lettera con scritto «italiano, formale» (25/12/2026). Cosi' invece l'AI si accorge che manca."""
     a = dict(argomenti)
-    altri = {str(k): v for k, v in a.items() if k not in _DI_CREA_FILE and _pieno(v)}
+    altri = {str(k): v for k, v in a.items() if k not in _DI_CREA_FILE and _pieno(v) and (str(k).lower() in _CHE_COSA_C_E or isinstance(v, list) and any(isinstance(x, (list, dict)) for x in v))}
     if not altri or any(_pieno(a.get(k)) for k in ("sezioni", "fogli")) or _pieno(a.get("tabella")) and not any(k in altri for k in _COLONNE):
         return a
+    if not any(k.lower() in _CHE_COSA_C_E for k in altri) and (excel or not any(k in x for v in altri.values() for x in v if isinstance(x, dict) for k in (*_TESTI, *_PUNTI))):
+        suoi = fogli([{"nome": k, "righe": v} for k, v in altri.items()])   # «ricevute»: [{"data": …, "negozio": …}, …]
+        if suoi and (excel or len(suoi) == 1):
+            return {**a, "fogli": suoi} if excel else {**a, "tabella": suoi[0]["righe"]}
     if excel or _pieno(a.get("tabella")):
         suoi = fogli([{"nome": str(a.get("titolo") or ""), **altri, **({"righe": a["tabella"]} if _pieno(a.get("tabella")) else {})}])
         return {**a, "fogli": suoi} if excel and suoi else {**a, "tabella": suoi[0]["righe"]} if suoi else {**a, "sezioni": parti(list(altri.values()))}

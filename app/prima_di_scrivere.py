@@ -17,8 +17,19 @@ _SE = re.compile(
     r"|si\s[^.!?;\n]{0,60}?\b(?:(?:me|nos) (?:ha |han |)(?:preguntad|pregunt|escrit|escrib|respond|contest|mandad|dich|dij)\w{0,4}|(?:m['’]a|m['’]ont|a|ont) (?:déjà |pas )?(?:demandé|écrit|répondu|envoyé|dit))"
     r"|(?:wenn|falls)\s[^.!?;\n]{0,60}?\b(?:gefragt|geschrieben|geantwortet|geschickt|gesagt)\b"
     r"|se\s[^.!?;\n]{0,60}?\b(?:perguntou|escreveu|respondeu|mandou|disse)\b)", _I)
-_SE_NO = re.compile(r"\b(?:se no|sen+[oò]|altrimenti|in caso contrario|otherwise|if not|if (?:he|she|they) (?:didn['’]t|hasn['’]t|haven['’]t)|si no|sinon|sonst|wenn nicht|sen[aã]o|caso contr[aá]rio)\b", _I)
-_NON_LETTI = re.compile(r"\bnon (?:ancora )?(?:ho (?:ancora )?)?lett[oi]\b|\bda leggere\b|\bnon ho (?:ancora )?(?:letto|aperto)\b|\bunread\b|\bno le[ií]d[oa]s\b|\bnon lu(?:e?s)?\b|\bungelesen\w{0,2}\b|\bn[aã]o lid[oa]s\b", _I)
+# «Scrivi a Marta se non mi ha ancora risposto»: niente virgola, ma si capisce lo stesso.
+_SE_ANCORA = re.compile(r"\bse non (?:mi|ci) ha(?:nno)? (?:ancora|mai|gi[aà]) (?:rispost|scritt|chiest|dett|mandat|inviat|confermat)\w|\bif (?:he|she|they) (?:didn['’]t|hasn['’]t|haven['’]t)\b", _I)
+# «Se e' online scrivile, se no chiamala». «Porta le chiavi, altrimenti restiamo fuori» no: da solo «altrimenti» e' una parola del messaggio (25/12/2026: non partiva mai).
+_SE_NO = re.compile(r"\b(?:se no|sen+[oò]|altrimenti|in caso contrario|otherwise|if not|si no|sinon|sonst|wenn nicht|sen[aã]o|caso contr[aá]rio)\b", _I)
+_UN_SE = re.compile(r"(?:^|[.!?;:,\n]|\b(?:e|ed|ma|poi|solo|soltanto|guarda|controlla|vedi|and|but|then|only|check|y|pero|et|mais|und|aber|mas|só)\s)\s{0,3}(?:se|if|si|wenn|falls)\s(?!no\b|not\b)", _I)
+_COSE = r"(?:messagg\w{0,3}|chat|conversazion[ei]|notific\w{1,2})"
+# Coi messaggi, le chat: «non ho ancora letto la mail del notaio» e «un libro da leggere» sono cose da dire a qualcuno, e quel messaggio non partiva mai.
+_NON_LETTI = re.compile(
+    rf"\b{_COSE}\b[^.!?;\n]{{0,40}}?\b(?:non (?:ancora )?(?:ho (?:ancora )?)?lett[oaie]|non ho (?:ancora )?(?:letto|aperto|visto)|da leggere)\b|\b(?:i|ai|dei|coi|gli|agli) non letti\b|"
+    r"\bmi ha(?:nno)? scritto e non ho (?:ancora )?(?:letto|aperto|visto|risposto)\b|\bunread (?:messages?|chats?|texts?|conversations?|ones)\b|\b(?:messages?|chats?|texts?|conversations?)\b[^.!?;\n]{0,30}?\bunread\b|"
+    r"\b(?:mensajes|chats|conversaciones)\b[^.!?;\n]{0,30}?\bno le[ií]d[oa]s\b|\b(?:messages|chats|conversations|discussions)\b[^.!?;\n]{0,30}?\bnon lue?s\b|\bungelesen\w{0,2} (?:nachrichten|chats?)\b|"
+    r"\b(?:mensagens|conversas|chats)\b[^.!?;\n]{0,30}?\bn[aã]o lid[oa]s\b", _I)
+_SCRIVE_A = re.compile(r"\b(?:scriv|mand|invi|rispond|inoltr|digli|dille|dirgli|dirle|avvis|chied|text|tell|write|send|reply|answer|ask|escrib|dile|envia|envía|écri|envo|répond|schreib|antwort|escrev|respond)\w{0,10}\b|\bdi['’]\s", _I)
 
 
 def _chiesto(stato: dict) -> str:
@@ -26,17 +37,32 @@ def _chiesto(stato: dict) -> str:
     return t if isinstance(t, str) else ""
 
 
-def condizione(chiesto) -> str:
-    """La condizione su quello che l'altra persona ha scritto, con le parole dell'utente. "" = non ne ha messe."""
+def _lo_legge_lui(t: str, da: int, a: int, messaggio) -> bool:
+    """«Manda a Giulia: se il corriere ha mandato il pacco avvisami»: quel «se» lo legge Giulia, non e' un ordine per Jack. Viene dopo «manda a …» e «:», «che» o le virgolette, e sono le parole mandate."""
+    verbo = _SCRIVE_A.search(t, 0, da + 1)
+    if not messaggio or not verbo or not re.search(r"(?i)[:«\"“]|\b(?:che|that|que|dass)\b", t[verbo.end():da + 2]):
+        return False
+    parole = {p[:5] for p in whatsapp_vista._piano(re.split(r"[.!?;\n]", t[a:a + 90])[0]).split() if len(p) > 3} | {p[:5] for p in whatsapp_vista._piano(t[da:a]).split() if len(p) > 3}
+    sue = {p[:5] for p in whatsapp_vista._piano(str(messaggio)).split()}
+    return bool(parole) and len(parole & sue) >= 0.6 * len(parole)
+
+
+def condizione(chiesto, messaggio="") -> str:
+    """La condizione su quello che l'altra persona ha scritto, con le parole dell'utente. "" = non ne ha messe. «messaggio»: quello che sta per partire, dove un «se» non e' una condizione."""
     t = " ".join(str(chiesto or "").split())[:3000]
-    m = _SE.search(t)
-    if m or (m := _SE_NO.search(t)):
-        return re.sub(r"^\W+|^(?:e|ed|ma|poi)\s+", "", t[m.start():m.end() + 60]).strip()[:120]
+    trovate = [m.span() for come in (_SE, _SE_ANCORA) for m in come.finditer(t)]
+    for no in _SE_NO.finditer(t):
+        if prima := [m.span() for m in _UN_SE.finditer(t, 0, no.start())]:
+            trovate.append(prima[-1])
+    for da, a in trovate:
+        if not _lo_legge_lui(t, da, a, messaggio):
+            return re.sub(r"^\W+|^(?:e|ed|ma|poi)\s+", "", t[da:a + 60]).strip()[:120]
     return ""
 
 
-def solo_non_letti(chiesto) -> bool:
-    return bool(_NON_LETTI.search(str(chiesto or "")[:3000]))
+def solo_non_letti(chiesto, messaggio="") -> bool:
+    t = " ".join(str(chiesto or "").split())[:3000]
+    return any(not _lo_legge_lui(t, m.start(), m.end(), messaggio) for m in _NON_LETTI.finditer(t))
 
 
 def segna(stato: dict, testo) -> None:
@@ -58,16 +84,16 @@ def gia_guardata(stato: dict, nome) -> bool:
     return whatsapp_vista._piano(nome) in (stato.get("wa_viste") or ())
 
 
-def fermo(stato: dict, nome: str, finestra: str, guardata: bool) -> str:
+def fermo(stato: dict, nome: str, finestra: str, guardata: bool, messaggio: str = "") -> str:
     """Con la chat aperta, un attimo prima di scrivere: perche' non si manda (ancora). "" = si puo'."""
     chiesto, k = _chiesto(stato), whatsapp_vista._piano(nome)
     detta = f" {whatsapp_vista._piano(chiesto)} "
     non_letti = stato.get("wa_non_letti") or {}
-    if solo_non_letti(chiesto) and k not in non_letti and k in (stato.get("wa_letti") or ()) and not (k and f" {k.split()[0]} " in detta):
+    if solo_non_letti(chiesto, messaggio) and k not in non_letti and k in (stato.get("wa_letti") or ()) and not (k and f" {k.split()[0]} " in detta):
         chi = ", ".join(non_letti.values())
         return (f"NON MANDATO: «{nome}» non ha messaggi non letti, e l'utente vuole scrivere solo a chi ne ha" + (f" ({chi})" if chi else "") + ". A «" + nome + "» non scrivere: passa agli altri, e alla fine "
                 "di' a chi hai scritto davvero.")
-    if (c := condizione(chiesto)) and not guardata and k not in (stato.get("wa_condizione") or ()):
+    if (c := condizione(chiesto, messaggio)) and not guardata and k not in (stato.get("wa_condizione") or ()):
         stato["wa_condizione"] = {*(stato.get("wa_condizione") or ()), k}   # una volta per persona: poi decide l'AI, e l'utente con la conferma
         return (f"NON ANCORA MANDATO: l'utente ha messo una condizione («{c}…») e nessuno ha ancora guardato la chat. Adesso «{nome}» e' aperta: leggi qui sotto che cosa c'e' scritto. Se la condizione e' "
                 "vera richiama pc_messaggio uguale; se e' falsa NON mandare niente, e di' all'utente che cosa hai letto e che non hai scritto.\n" + str(finestra))

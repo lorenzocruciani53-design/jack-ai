@@ -416,7 +416,8 @@ for a in ("sito/.git/refs/main", "sito/.git/ORIG_HEAD", "foto1/a.jpg", "foto2/a.
     file(DOC / "Progetti" / a, "uguale " + a[:4])
 r = fai(azione="cestina", file=["doppioni"], cartella="Documenti/Progetti", doppioni=True)
 ver(r["ok"] and cestino == ["a.jpg"] and (DOC / "Progetti/sito/.git/ORIG_HEAD").exists() and "foto" in r["testo"], "dentro una cartella «.git» non si tocca niente, e di ogni file dice in quale cartella sta", (r, cestino))
-for detto, vuole in ((r'["Documenti\Casa\nuovo.txt"]', ["Documenti\\Casa\\nuovo.txt"]), ("[a.pdf, b.pdf]", ["a.pdf", "b.pdf"]), ("['l'estate.jpg', 'b.jpg']", ["l'estate.jpg", "b.jpg"]), ('["Desktop/nota.txt"]', ["Desktop/nota.txt"])):
+for detto, vuole in ((r'["Documenti\Casa\nuovo.txt"]', ["Documenti\\Casa\\nuovo.txt"]), ("[a.pdf, b.pdf]", ["a.pdf", "b.pdf"]), ("['l'estate.jpg', 'b.jpg']", ["l'estate.jpg", "b.jpg"]), ("Fattura Verdi S.r.l, gennaio.pdf", ["Fattura Verdi S.r.l, gennaio.pdf"]), ("[Rossi S.p.A, bilancio.pdf]", ["Rossi S.p.A, bilancio.pdf"]), ("a.pdf; b.docx", ["a.pdf", "b.docx"]),
+                     ('["Desktop/nota.txt"]', ["Desktop/nota.txt"])):
     ver(F._elenco_di(detto) == vuole, f"un elenco scritto come una parola: {detto}", F._elenco_di(detto))
 file(DOC / "Clienti/a.txt", "Gentile signor Rossi,"), file(DOC / "Clienti/b.txt", "Un mazzo di fiori rossi e due paia di guanti rossi.")
 r = fai(azione="cambia_testo", cartella="Documenti/Clienti", file=["*"], cerca="Rossi", testo="Bianchi")

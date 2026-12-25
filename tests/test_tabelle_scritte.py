@@ -89,6 +89,32 @@ chk("una frase con le virgole non e' una tabella", not T.dal_testo("Ciao, come s
 chk("una riga sola nemmeno", not T.dal_testo("Data,Negozio,Importo"))
 chk("un indirizzo resta intero", T.dal_testo('Nome,Indirizzo\nAnna,"Via Roma 3, Terni"') == [["Nome", "Indirizzo"], ["Anna", "Via Roma 3, Terni"]], T.dal_testo('Nome,Indirizzo\nAnna,"Via Roma 3, Terni"'))
 
+# ------------------------------------------------------------------ un numero sbagliato in un foglio non lo vede nessuno: se le virgole si leggono in piu' modi non si indovina (25/12/2026)
+for nome, testo, vuole in (
+        ("il prezzo prima della quantità", "Prodotto,Prezzo,Quantità\nLatte,1,20,2\nPane,2,50,1\nUova,3,10,6", [["Latte", 1.2, 2], ["Pane", 2.5, 1], ["Uova", 3.1, 6]]),
+        ("quantità, prezzo e totale intero", "Prodotto,Quantità,Prezzo,Totale\nPane,2,1,50,3\nMele,4,2,25,9", [["Pane", 2, 1.5, 3], ["Mele", 4, 2.25, 9]]),
+        ("con lo spazio dopo la virgola delle colonne", "Nome, Punti, Altro\nAda, 7,25, 3", [["Ada", 7.25, 3]]),
+        ("un indirizzo col numero", "Nome,Indirizzo,Età\nMario,Via Roma, 12, 45\nAda,Via Po, 3, 38", None), ("un indirizzo, tutto attaccato", "Nome,Indirizzo,Età\nMario,Via Roma,12,45", None),
+        ("due modi buoni tutti e due", "Prodotto,Quantità,Prezzo,Totale\nPane,2,15,50,31", None), ("un nome con la virgola in una riga", "Cliente,Importo\nAnna,40\nRossi, Mario,50\nLuca,60", None)):
+    for dove in ({"fogli": [{"nome": "S", "righe": testo}]}, {"sezioni": [{"titolo": "", "testo": testo}]}):
+        detto, dati = chiama({"formato": "excel", "titolo": "S", **dove})
+        chk(f"Excel, {nome}{' (dentro a «sezioni»)' if 'sezioni' in dove else ''}: {'giusto' if vuole else 'non indovina, chiede le liste'}", celle(dati)[1:] == vuole if vuole else not dati and "servono le righe" in detto, (detto[:120], celle(dati)))
+MINUSCOLE = {"data": ["14/12", "15/12"], "negozio": ["Vivaio", "Bar"], "importo": [132.75, 4]}
+A_RIGHE = [dict(zip(MINUSCOLE, r)) for r in zip(*MINUSCOLE.values())]
+for nome, argomenti in {"una lista per colonna": {"fogli": [{"nome": "R", "righe": MINUSCOLE}]}, "le colonne al posto dei fogli": {"fogli": MINUSCOLE}, "le colonne dentro al foglio": {"fogli": [{"nome": "R", **MINUSCOLE}]},
+                        "le righe al posto dei fogli": {"fogli": A_RIGHE}, "in «tabella»": {"tabella": A_RIGHE}, "in «righe»": {"fogli": [{"nome": "R", "righe": A_RIGHE}]}, "sotto un nome qualunque": {"ricevute": A_RIGHE}}.items():
+    detto, dati = chiama({"formato": "excel", "titolo": "Ricevute", **argomenti})
+    chk(f"Excel, la colonna «data» non e' «i dati»: {nome}", celle(dati) == [["data", "negozio", "importo"], ["14/12", "Vivaio", 132.75], ["15/12", "Bar", 4]], (detto[:160], celle(dati)))
+detto, dati = chiama({"formato": "excel", "titolo": "Casa", "entrate": A_RIGHE, "uscite": [["voce", "euro"], ["luce", 40]]})
+chk("Excel, due tabelle ognuna col suo nome: due fogli", dati and openpyxl.load_workbook(io.BytesIO(dati)).sheetnames == ["entrate", "uscite"] and celle(dati, 1) == [["voce", "euro"], ["luce", 40]], (detto[:160], celle(dati)))
+detto, dati = chiama({"formato": "word", "titolo": "Ricevute", "ricevute": A_RIGHE})
+chk("Word, una tabella sotto un nome qualunque: e' una tabella", dati and [c.text for c in docx.Document(io.BytesIO(dati)).tables[0].rows[1].cells] == ["14/12", "Vivaio", "132.75"], detto[:160])
+detto, dati = chiama({"formato": "word", "titolo": "Libro", "capitoli": [{"titolo": "Uno", "testo": "C'era una volta."}, {"titolo": "Due", "testo": "E poi basta."}]})
+chk("Word, i capitoli sotto un nome qualunque: restano testo", dati and {"Uno", "C'era una volta.", "Due", "E poi basta."} <= {p.text for p in docx.Document(io.BytesIO(dati)).paragraphs}, detto[:160])
+for nome, argomenti in {"lingua e stile": {"lingua": "italiano", "stile": "formale"}, "quello che pensava": {"pensiero": "L'utente vuole una lettera formale."}, "su quale PC": {"pc": "PC1"}}.items():
+    detto, dati = chiama({"formato": "word", "titolo": "Lettera", **argomenti})
+    chk(f"Word col contenuto dimenticato, {nome}: non lo riempie con quello", not dati and "vuoto" in detto, (detto[:160]))
+
 # ------------------------------------------------------------------ un Word, coi nomi giusti o no
 TESTO = "Gentile direttore, comunico la disdetta."
 

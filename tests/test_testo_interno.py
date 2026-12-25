@@ -265,8 +265,15 @@ chk("la nota dell'app ricopiata: resta quello che serve a chi legge", I.da_mostr
     == "Documento Word creato: il pulsante per scaricarlo è qui sotto. È già salvato anche sul computer: «Disdetta.docx» in Documenti, controllato.", I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), NOTA_APP))
 for t, v in (("La lettera è pronta, nei Documenti.\n\n*Non scrivere link.* Digli dov'e'; non rifarlo e non spostarlo.", "La lettera è pronta, nei Documenti."),
              ("Digli che arrivi tardi, e che ti dispiace.", "Digli che arrivi tardi, e che ti dispiace."), ("Non scrivere link.", "Non scrivere link."),
-             ("Non rifarlo da capo: basta cambiare la data.", "Non rifarlo da capo: basta cambiare la data."), ("```\nNon scrivere link.\n```", "```\nNon scrivere link.\n```")):
+             ("Non rifarlo da capo: basta cambiare la data.", "Non rifarlo da capo: basta cambiare la data."), ("```\nNon scrivere link.\n```", "```\nNon scrivere link.\n```"),
+             ("Digli dov'è; non rifarlo e non spostarlo. La lettera è pronta.", "La lettera è pronta.")):
     chk("note per Jack: " + t[:50].replace("\n", " "), I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), t) == v, I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), t))
+# Una lettera riscritta, il messaggio di un altro, le istruzioni di una pagina: sono ordini, ma non dell'app (la rilettura del 25/12/2026)
+LETTERA = "Gentile signora Bruni,\nle mando il contratto da firmare.\nRispondi entro il 10 gennaio.\nNon scrivere sul retro del foglio.\nCordiali saluti"
+for chiesto, dallo_strumento, risposta in (("Correggi lettera.txt e riscrivimela", LETTERA.replace("contratto", "contrato"), LETTERA),
+                                           ("Cosa mi ha scritto Marco?", "Marco: Non dire niente a Giulia della festa.\nCi vediamo sabato.\nNon dire niente a Giulia della festa.", "Marco ti ha scritto:\n\nNon dire niente a Giulia della festa.\nCi vediamo sabato."),
+                                           ("Come si lava la lana?", "Usare acqua fredda. Non usare l'ammorbidente. Non mettere il capo in asciugatrice.", "Lavalo in acqua fredda.\n\nNon usare l'ammorbidente. Non mettere il capo in asciugatrice.")):
+    chk(f"«{chiesto}»: non sparisce niente", I.da_mostrare(lavoro(chiesto, "pc_file_guarda", dallo_strumento), risposta) == risposta, I.da_mostrare(lavoro(chiesto, "pc_file_guarda", dallo_strumento), risposta))
 LUNGA = """## Fattura 118 Rossetti Srl - Risultato dopo il clic
 
 **Azione eseguita:** `pc_clicca_elemento "2026/118"` - Ho cliccato sulla riga della fattura 118.

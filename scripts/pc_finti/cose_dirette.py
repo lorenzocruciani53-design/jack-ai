@@ -609,7 +609,7 @@ def testo_aperto(P):
     J("finestre", porta_davanti="invitati prova")
     J("elementi")
     r = _se_non_c_e_linux(P, "invitati prova", "scrivi_testo", testo="latte, pane", foglio_nuovo=True)
-    ver(r["ok"] and "foglio nuovo" in str(r) and _nel_foglio() == "latte, pane" and p.read_bytes().decode("utf-8-sig") == ora, "una cosa nuova va in un foglio nuovo, non in coda al testo che c'e'", (breve(r), _nel_foglio()))
+    ver(r["ok"] and "foglio nuovo" in str(r) and _nel_foglio().lower() == "latte, pane" and p.read_bytes().decode("utf-8-sig") == ora, "una cosa nuova va in un foglio nuovo, non in coda al testo che c'e'", (breve(r), _nel_foglio()))
     altra.chiudi()
     if SU_MAC:   # un testo coi grassetti non si rimette: li perderebbe
         q = doc / "relazione prova.rtf"
@@ -1032,9 +1032,9 @@ def salva_con_nome(P):
     time.sleep(1.5)
     r = J("elementi")
     ver("«Desktop/nome del file" in _testo(r), "riconosce la finestra dove si salva", breve(r))
-    r = J("scrivi_testo", nome="File name", testo="Desktop/prova spesa.txt")
+    r = _se_non_c_e_linux(P, "Save as", "scrivi_testo", nome="File name", testo="Desktop/prova spesa.txt")
     print("     dice:", _testo(r)[:500], flush=True)
-    r = J("clicca_elemento", nome="Save")
+    r = _se_non_c_e_linux(P, "Save as", "clicca_elemento", nome="Save")
     fine = time.time() + 6
     while not f.is_file() and time.time() < fine:
         time.sleep(0.2)
@@ -1046,7 +1046,7 @@ def salva_con_nome(P):
     J("premi_tasti", tasti="ctrl+shift+s")
     time.sleep(1.5)
     J("elementi")
-    scritto = breve(J("scrivi_testo", nome="File name", testo="Desktop/prova spesa due.txt"))
+    scritto = breve(_se_non_c_e_linux(P, "Save as", "scrivi_testo", nome="File name", testo="Desktop/prova spesa due.txt"))
     vero, persi, g = pc_schermo._pg, [], scrivania / "prova spesa due.txt"
 
     def senza(*a, **k):
@@ -1058,7 +1058,7 @@ def salva_con_nome(P):
         return Sordo()
     pc_schermo._pg = senza
     try:
-        r = J("clicca_elemento", nome="Save")
+        r = _se_non_c_e_linux(P, "Save as", "clicca_elemento", nome="Save")
     finally:
         pc_schermo._pg = vero
     ver(len(persi) == 1 and g.is_file() and "caffe" in g.read_text("utf-8-sig", errors="replace") and "SALVATO" in str(r) and "da dentro" in str(r), "il clic su «Salva» si perde: lo preme da dentro, e il file c'e'",

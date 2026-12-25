@@ -247,17 +247,19 @@ def senza_quella_di_prima(testo: str) -> str:
 
 
 # «Non scrivere link.», «Digli dov'e'; non rifarlo e non spostarlo.»: quello che l'app dice a Jack insieme al risultato. Il 25/12/2026 una risposta intera era quella nota, parola per parola.
-_ORDINE = re.compile(r"(?i)^\W{0,3}(?:non\s+(?:scriver|rifar|ripeter|dir|usar|metter)\w{0,6}\b|digli\b|diglielo\b|dillo\s+all['’]utente|di['’]\s+all['’]utente|(?:conferma|spiega|chiedi|racconta)\w{0,4}\s+all['’]utente|rispondi\b)")
+# Un elenco chiuso: «Rispondi entro il 10 gennaio», in una lettera da correggere, e' dell'utente, e quando si guardava solo se era un ordine spariva (trovato rileggendo il codice lo stesso giorno).
+_ORDINE = re.compile(r"^\W{0,3}(?:non scrivere link|digli dov'e'; non rifarlo e non spostarlo|digli in una riga dov'e' il file e cosa mostra, e basta|diglielo, e digli che lo scarica dal pulsante|"
+                     r"di' all'utente che e' partito, in una frase|rispondi all'utente in una frase|non ricontrollare, e non dire che non hai potuto verificarlo|non rifarla)\W{0,3}$")
 _TRA_FRASI = r"(?:(?<=[.!?])|(?<=[.!?][*_»\")])|(?<=[.!?]\*\*))\s+"
 _FRASI = re.compile(_TRA_FRASI + r"|\n+")
 
 
 def senza_ordini(messages, testo: str, chiesto: str = "") -> str:
     """Via le istruzioni per Jack ricopiate dal risultato di uno strumento. Solo se sono proprio quelle: «digli che arrivi tardi», consigliato a chi lo chiede, resta."""
-    if "```" in testo or not any(_ORDINE.match(f) for f in _FRASI.split(testo)[:60]):
+    liscio = lambda t: " ".join(re.sub(r"[*_`]", "", t).split()).lower().replace("’", "'").replace("è", "e'")  # noqa: E731
+    if "```" in testo or not any(_ORDINE.match(liscio(f)) for f in _FRASI.split(testo)[:60]):
         return testo
-    liscio = lambda t: " ".join(re.sub(r"[*_`]", "", t).split()).lower()  # noqa: E731
-    detti = {liscio(f) for m in _di_adesso(messages, chiesto) if m.get("role") == "tool" and isinstance(m.get("content"), str) for f in _FRASI.split(m["content"][:60_000]) if _ORDINE.match(f)}
+    detti = {t for m in _di_adesso(messages, chiesto) if m.get("role") == "tool" and isinstance(m.get("content"), str) for f in _FRASI.split(m["content"][:60_000]) if len(f) < 200 and _ORDINE.match(t := liscio(f))}
     righe = [" ".join(f for f in re.split(_TRA_FRASI, r) if liscio(f) not in detti) if any(liscio(f) in detti for f in re.split(_TRA_FRASI, r)) else r for r in testo.split("\n")]
     fuori = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
     return fuori if len(re.sub(r"\W", "", fuori)) > 5 else testo

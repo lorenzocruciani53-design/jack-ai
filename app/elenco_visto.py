@@ -516,12 +516,16 @@ def tipo(stato: dict, dove: str, mano, a: dict) -> str:
 
 
 # «Aggiungi uova», «continua la lettera», «correggi gli appunti», «nella lista», «scrivi qui»: vuole proprio il testo che c'e' gia'. «Scrivi la spesa e aggiungi il pane» no: e' tutta roba nuova.
+# (Qui le parole arrivano senza accenti: «gia», «piu», «c'e».)
 _PROPRIO_QUELLO = re.compile(
     r"^(?:(?!\b(?:scriv|write|type|schreib|ecri|escrib|escrev)).)*\b(?:aggiung|aggiunt|accod|continu|prosegu|append|add\b|go on\b|hinzu|erganz|weiter|ajout|anad|agreg|sigue|acrescent|adicion)|"
-    r"\b(?:(?:li' sotto|qui|qua|here|hier|ici|aqui)|"
-    r"(?:corregg|modific|cambi|traduc|complet|finisc|continu|sistem|legg)\w* (?:(?:il|lo|la|l'|i|gli|le|quell\w+|quest\w+) ?)?(?:mi[aeo] |miei )?(?:testo|testi|nota|note|lista|liste|appunt[oi]|elenc[oh]\w*|lettera|foglio|scritt\w+)|"
-    r"(?:nell[ae']|nel|nei|negli|all[ae']|al|ai|agli|sull[ae']|sul|sui) ?(?:mi[aeo] |miei |stess[aoe] |solit[aoei] |vecchi[aoe]? )?(?:nota|note|lista|appunt[oi]|elenco|lettera|testo|foglio)(?! (?:nuov|bianc|vuot))|"
-    r"(?:nota|note|lista|appunt[oi]|elenco|testo|foglio) (?:di (?:ieri|prima)|dell'altr[ao]|che (?:ho|avevo|c'e'|c'era|stavo|sto))|quell[oa] (?:di (?:ieri|prima)|che (?:ho|avevo|c'e'|c'era))|"
+    r"^(?:(?!\b(?:scriv|segn|mett|inserisc|write)).)*\b(?:scriv|segn|mett|inserisc|write)\w* (?:pure|anche|also)\b|"
+    r"\b(?:(?:li sotto|qui|qua|here|hier|ici|aqui)|(?:scriv|mett|inserisc)\w* (?:in fondo|in coda|alla fine|in cima|all['’]inizio)|(?:in fondo|in coda|alla fine|in cima|all['’]inizio),? (?:ci |mi )?(?:scriv|mett|inserisc)\w*|"
+    r"(?:write|type|put) (?:at|on) (?:the )?(?:top|bottom|end)|(?:sotto|dopo) (?:a |all['’]|l['’])?(?:quell\w+|ultim\w+)|(?:under|after|below) (?:what|the last|that)|(?:rig(?:a|he)|voc[ei]|cos[ae]|parol[ae]) in piu|"
+    r"gia (?:apert|scritt|iniziat|cominciat)\w*|already (?:open|written|started)|"
+    r"(?:corregg|modific|cambi|traduc|complet|finisc|continu|sistem|legg)\w* (?:(?:il|lo|la|l['’]|i|gli|le|quell\w+|quest\w+) ?)?(?:mi[aeo] |miei )?(?:testo|testi|nota|note|lista|liste|appunt[oi]|elenc[oh]\w*|lettera|foglio|scritt\w+)|"
+    r"(?:nell[ae'’]|nel|nei|negli|all[ae'’]|al|ai|agli|sull[ae'’]|sul|sui) ?(?:mi[aeo] |miei |stess[aoe] |solit[aoei] |vecchi[aoe]? )?(?:nota|note|lista|appunt[oi]|elenco|lettera|testo|foglio)(?! (?:nuov|bianc|vuot))|"
+    r"(?:nota|note|lista|appunt[oi]|elenco|testo|foglio) (?:di (?:ieri|prima)|dell['’]altr[ao]|che (?:ho|avevo|c['’]e|c['’]era|stavo|sto))|quell[oa] (?:di (?:ieri|prima)|che (?:ho|avevo|c['’]e|c['’]era))|"
     r"(?:correct|fix|edit|change|translate|finish|complete|continue) (?:my|the|that|this) (?:text|note|notes|list|letter)|(?:to|in|on) (?:my|the|that) (?:note|notes|list|letter|text)|"
     r"(?:zu|in) (?:meiner|der) (?:notiz|liste)|(?:a|dans) (?:ma|la) (?:note|liste)|(?:a|en) (?:mi|la) (?:nota|lista)|na (?:minha )?(?:nota|lista))\b")
 

@@ -1533,7 +1533,7 @@ def _foglio_nuovo(pg) -> str:
     from . import elementi, parole_aperte
     posto.pronto(tastiera=True)
     nota = _prima_l_avviso(posto._davanti()) if tastiera.vera(pg) else ""
-    c_era = " ".join(str(elementi.testo_col_cursore() or "").split())
+    c_era = " ".join(str(elementi.testo_col_cursore(2_000_000) or "").split())   # anche un appunto lunghissimo
     if not c_era or not parole_aperte.solo_testo(posto._davanti()):
         return nota
     tastiera.insieme(pg, "ctrl", "n")
@@ -1544,7 +1544,7 @@ def _foglio_nuovo(pg) -> str:
             raise ErroreSchermo(f"NON SCRITTO niente: qui c'e' un appunto dell'utente, «{c_era[:60]}», e il foglio nuovo non si e' aperto. Aprine uno (ctrl+n), poi scrivi." + _dopo(1.0))
         time.sleep(0.04)
     posto.letto(posto._rileggi())
-    return nota + f" Il programma aveva riaperto da solo un appunto dell'altra volta, «{c_era[:60]}»: quello non l'ho toccato, questo sta in un foglio nuovo."
+    return nota + f" Nel programma c'era gia' un testo, «{c_era[:60]}»: quello non l'ho toccato, questo sta in un foglio nuovo."
 
 
 def _prima_l_avviso(davanti: int) -> str:
