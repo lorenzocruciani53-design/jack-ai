@@ -46,7 +46,7 @@ _MILLE = re.compile(r"[-−–+]? ?[1-9]\d{0,2}[.,]\d{3}(?!\d)")
 _CON_LA_VIRGOLA = re.compile(r"\b(?:quantita|q\.?ta|articol[oi]|prodott[oi]|descrizione|menge|anzahl|stuckzahl|beschreibung|bezeichnung|quantites?|designations?|produits?|quantidade|qtde?|descricao|"
                              r"artigos?|produtos?)\b")
 _COL_PUNTO = re.compile(r"\b(?:qty|quantity|items?|products?|goods|description|price)\b")
-_IN_LETTERE = re.compile(r"(?:un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|dodici|venti|mezz[oa]|one|two|three|four|five|six|ten|twelve|half|eins?|eine|zwei|drei|vier|funf|sechs|zehn|une|deux|"
+_IN_LETTERE = re.compile(r"\b(?:un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|dodici|venti|mezz[oa]|one|two|three|four|five|six|ten|twelve|half|eins?|eine|zwei|drei|vier|funf|sechs|zehn|une|deux|"
                          r"trois|quatre|cinq|dix|dos|tres|cuatro|cinco|diez|dois|duas|quatro|dez)\b")
 _NON_QUANTI = re.compile(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\d{4}-\d{2}-\d{2}|\d{1,2}[:.]\d{2}(?::\d{2})?$|\+?\d{2,4}[ /.-]\d{4,}|\d{8,}")   # una data, un'ora, un telefono
 # Che documento e': una bolla e la sua fattura parlano della stessa merce, e un reso non si aggiunge.
@@ -57,14 +57,16 @@ _SUO_NUMERO = re.compile(r"\b(?:boll[ae]|ddt|document|fattur|ricevut|scontrin|de
                          r"(?:\b(?:n|nr|num|no|numero|number|nummer)[.°º:]{0,2}|#) ?(\d[\d/-]{0,14})")
 _RESO = re.compile(r"\b(?:res[oi]\b|nota (?:di |de )?(?:credito|reso)|restituzion|credit note|returns?\b|returned\b|refund|gutschrift|retoure|ruck(?:sendung|lieferung)|avoir\b|retours?\b|devoluc)")
 # Un documento che non vale piu', o non ancora; e una nota che cambia quello che dice la tabella («mancano 10 viti», «non consegnato»).
-_NON_VALE = re.compile(r"\b(?:annullat|stornat|bozza|bozze|sostituisce|sostituit|non valid|void\b|cancell?ed|draft|supersed|replaces|replaced|storniert|entwurf|ungultig|ersetzt|annule[es]?\b|brouillon|remplace|anulad|borrador|"
+_NON_VALE = re.compile(r"\b(?:annullat|stornat|bozza|bozze|sostituisce|sostituit|non valid|void\b|cancell?ed|draft|supersed|replaces|replaced|storniert|entwurf|ungultig|ersetzt|annule[es]?\b|brouillon|"
+                       r"remplace|anulad|borrador|"
                        r"sustitu|cancelad|rascunho|substitu)")
 _CORRETTA = re.compile(r"\b(?:corrett[oa]|rettific|correct(?:ed|ion)|amended|revised|korrig|berichtigt|corrig|rectifi|corregid|rectificad|retificad)")
-_NON_TUTTO = re.compile(r"\b(?:manc(?:a|ano|ante|anti|ava|avano)|non (?:consegnat|arrivat|ricevut|pervenut|spedit)\w+|danneggiat\w+|rott[oaie]|scartat\w+|respint\w+|rifiutat\w+|res[oiae]|restituit\w+|da (?:consegnare|ricevere|spedire)|"
-                        r"arretrat\w+|a saldo|in meno|in piu|missing|damaged|broken|rejected|returned|not (?:delivered|received|shipped)|back ?order\w*|fehl(?:t|en|end\w*|menge)|beschadigt\w*|nicht (?:geliefert|erhalten)|"
-                        r"zuruck\w*|nachlieferung|manqu\w+|endommage\w*|casse[es]?|refuse[es]?|non (?:livre|recu)\w*|reliquat|falt[ae]n?|danad\w+|rot[oa]s?|rechazad\w+|no (?:entregad|recibid)\w+|pendientes?|"
-                        r"danificad\w+|quebrad\w+|nao (?:entregue|recebid)\w*|pendentes?)\b")
-_E_UNA_NOTA = re.compile(r"\W*(?:not[ae]|n\.? ?b|p\.? ?s|attenzione|avvis[oi]|osservazion\w+|annotazion\w+|notes?|remarks?|attention|warning|hinweis\w*|bemerkung\w*|achtung|remarques?|observa\w+|atencion|atencao|aviso)\b")
+_NON_TUTTO = re.compile(r"\b(?:manc(?:a|ano|ante|anti|ava|avano)|non (?:consegnat|arrivat|ricevut|pervenut|spedit)\w+|danneggiat\w+|rott[oaie]|scartat\w+|respint\w+|rifiutat\w+|res[oie]|restituit\w+|"
+                        r"da (?:consegnare|ricevere|spedire)(?! (?:a|al|allo|alla|presso|entro|in)\b)|arretrat\w+|in meno|in piu|missing|damaged|broken|rejected|returned|not (?:delivered|received|shipped)|"
+                        r"back ?order\w*|fehl(?:t|en|end\w*|menge)|beschadigt\w*|nicht (?:geliefert|erhalten)|zuruck\w*|nachlieferung|manqu\w+|endommage\w*|cassees?|casses|refuse[es]?|non (?:livre|recu)\w*|"
+                        r"reliquat|falt[ae]n?|danad\w+|rot[oa]s?|rechazad\w+|no (?:entregad|recibid)\w+|pendientes?|danificad\w+|quebrad\w+|nao (?:entregue|recebid)\w*|pendentes?)\b")
+_E_UNA_NOTA = re.compile(r"\W*(?:not[ae]|n\.? ?b|p\.? ?s|attenzione|avvis[oi]|osservazion\w+|annotazion\w+|notes?|remarks?|attention|warning|hinweis\w*|bemerkung\w*|achtung|remarques?|observa\w+|atencion|"
+                         r"atencao|aviso)\b")
 _DATATO = re.compile(r"\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}(?:\.|st|nd|rd|th)? (?:de )?[^\W\d_]{3,10}\.?,? (?:de )?(?:19|20)\d\d\b|\bn(?:r|um|o)?[.°º]{0,2} ?\d{2,}", re.IGNORECASE)
 _IN_PIU = re.compile(r"\(\d{1,3}\)|\b(?:copia|copy|kopie|copie)\b(?: (?:di|of|von|de)\b)?(?: ?\d{1,2}\b)?")   # «aprile (2)», «Copia di aprile»
 
@@ -190,7 +192,111 @@ def _leggi(testo) -> dict:
         vuote += 1
         if vuote > 6 and fuori["righe"]:   # la tabella e' finita da un pezzo
             tipi = None
+    if forma is None:
+        _senza_testata(str(testo or "")[:60_000], fuori)
     return fuori if len(fuori["righe"]) < 1000 else {**fuori, "righe": [], "dubbio": True}
+
+
+# ---- senza la riga delle intestazioni: «CS-101 Piatti fondi pezzi 24». La quantita' la dice la sua parola; senza parola si tace.
+
+# «25 kg» possono essere quanto pesa il sacco: valgono solo le parole che contano le cose.
+_CONTANO = {u: k for u, k in _UNITA.items() if k not in ("kg", "g", "l", "ml", "cl", "m", "mq", "mc", "colli") and u not in ("n", "nr", "un", "und", "st")}
+_IN_NUMERO = re.compile(r"q|q\.?t(?:a|e|y)'?|q\.?ta'?|quantit(?:a|e|y|es)'?|menge|anzahl|cant|cantidad|quantidade|qtde?|n|nr|num|no|x|×|consegnat[ioae]|arrivat[ioae]|ricevut[ioae]|delivered|received|"
+                        r"geliefert|livrees?|livres?|recus?|"
+                        r"entregad[oa]s?|recibid[oa]s?|entregues?|recebid[oa]s?")
+_ATTACCATE = re.compile(r"(x|×|n|nr|q\.?t[aà]'?|pz|pezzi|pcs|stk|uds)[.:°º]{0,2}(\d[\d.,]{0,13})|(\d[\d.,]{0,13}?)([^\W\d_]{1,12})\.?", re.IGNORECASE)   # «x24», «24pz»
+_LEGA = {"da", "di", "of", "de", "zu", "je", "per", "x", "×", "*", "+", "su", "ogni", "each", "par", "por", "a", "von", "circa", "ca"}   # «2 conf. da 50 pz»: quanti sono in tutto non lo dice
+_COL_PREZZO = re.compile(r" (?:(?:a|@|da) )?(?:(?:€|euro?) ?\d[\d.,]{0,13}|\d[\d.,]{0,13} ?(?:€|euro?\b))(?: ?(?:cad(?:\.|auno|auna)?|l'un[oa]|al pezzo|each))?$", re.IGNORECASE)
+_INDIRIZZO = re.compile(r"\b(?:via|viale|v\.le|piazza|p\.za|corso|largo|vicolo|strada|localita|street|road|avenue|\w*strasse|rue|calle|avenida|rua|avenue|boulevard|plaza|praca)\b")
+_NON_UNA_VOCE = re.compile(r"(?:n\.? ?)?(?:colli|numer[oi]|num|peso|imball\w+|pallet|bancal[ei]|client[ei]?|codice|cod|ordin[ei]|rif\w*|via|v\.?le|viale|piazza|p\.?za|corso|largo|vicolo|strada|localita|"
+                           r"loc|tel\w*|cell\w*|fax|cap|p\.? ?iva|partita|"
+                           r"c\.? ?f|pag\w*|foglio|vettore|autista|targa|porta|magazzin\w+|scaffal\w+|prot\w*|pratica|causale|data|ora|del|allegat\w+|articol[oi]|punto|capitolo|camera|stanza|tavolo|page|"
+                           r"phone|street|customer|order|room|kunde\w*|"
+                           r"seite|strasse|bestell\w+|client|commande|page|rue|pedido|calle|cliente|pagina|rua|encomenda|packages?|parcels?|packstucke|weight|gewicht|poids)\b")
+
+
+def _conta(parola: str, prima: bool) -> str | None:
+    """L'unita' che dice quella parola accanto a un numero («pezzi», «n.», «x»). None = non dice quanti sono. «prima»: sta davanti al numero."""
+    p = liscio(parola).strip(".:,;()°º'’")
+    return _CONTANO[p] if p in _CONTANO else "" if prima and _IN_NUMERO.fullmatch(p) and (p != "no" or "." in parola) else None
+
+
+def _coppia(a: str, b: str) -> tuple[str, str, str, bool] | None:
+    """«pezzi 24» o «24 pz» → ("24", "pz", in che ordine, e' solo «n.» o «x»: puo' anche far parte del nome)."""
+    n, m = a.strip("(),:;"), b.strip("(),:;")
+    if re.match(r"-?\d", m) and _letture(m)[0] and (u := _conta(a, True)) is not None:
+        return m, u, "parola, numero", liscio(a).strip(".:°º") in ("n", "nr", "num", "no", "x", "×")
+    if re.match(r"-?\d", n) and _letture(n)[0] and (u := _conta(b, False)) is not None:
+        return n, u, "numero, parola", False
+    return None
+
+
+def _una_voce(riga: str) -> tuple[str, dict[str, tuple]] | None:
+    """(il codice, o "" se comincia col nome, {in che modo: (nome, quanti, unita', e' in dubbio)}). None = non comincia ne' con un codice ne' con un nome."""
+    r = " ".join(re.sub(r"[|;\t]|\s[-–—]\s", ": ", riga).replace(" :", ":").split()).strip(": ")
+    r = re.sub(r"^(?:[•·*▪◦○●–-]\s*|\d{1,3}[.)]\s+)", "", r)
+    r = _COL_PREZZO.sub("", _COL_PREZZO.sub("", r))
+    pezzi = r.split()
+    if len(pezzi) > 1 and re.search(r"\d", pezzi[1]) and (re.fullmatch(r"(?:cod|codice|art|articolo|sku|ref|rif|item|artikel)[.:]?", liscio(pezzi[0])) or re.fullmatch(r"\d{1,3}", pezzi[0]) and re.search(r"[^\W\d_]", pezzi[1])
+                                                          and _conta(pezzi[1], False) is None):   # «Art. CS-101 …», «1 CS-101 …»
+        pezzi = pezzi[1:]
+    if len(pezzi) < 2:
+        return None
+    primo = pezzi[0].strip(":,")
+    codice = bool(re.fullmatch(r"[^\W_][\w./-]{1,23}", primo) and re.search(r"\d", primo) and not re.fullmatch(r"\d{1,2}|\d+[.,]\d+", primo) and not _NON_QUANTI.fullmatch(primo) or re.fullmatch(r"\d{12,14}", primo))
+    if not codice and not re.match(r"[^\W\d_]{2}", primo):
+        return None
+    staccati = [pezzi[0]]
+    for p in pezzi[1:]:
+        m = _ATTACCATE.fullmatch(p.strip("(),;"))
+        staccati += [m[1], m[2]] if m and m[1] else [m[3], m[4]] if m and _conta(m[4], False) is not None else [p]
+    if len(staccati) < 3:
+        return None
+    da, modi = int(codice), {}
+    for dove, i in (("in fondo", len(staccati) - 2), *((("dopo il codice", 1),) if codice and len(staccati) > 3 else ())):
+        if i < da or not (c := _coppia(staccati[i], staccati[i + 1])):
+            continue
+        nome = staccati[da:i] if dove == "in fondo" else staccati[i + 2:]
+        if (not nome and not codice) or nome and not any(re.search(r"[^\W\d_]{2}", x) for x in nome) or not c[1] and _INDIRIZZO.search(liscio(" ".join(nome))):   # «Rosa Neri, via Po n. 24»
+            continue
+        altri = [x for x in map(_coppia, nome, nome[1:]) if x and not (x[3] and not c[3])]   # «Candele n. 5 pezzi 52»: il 5 fa parte del nome
+        vicino = liscio(nome[-1]).strip(".,") if nome and dove == "in fondo" else ""   # coi due punti in mezzo («Rondelle 8: 200 pz») e' un'altra cosa
+        insieme = re.fullmatch(r"\d{1,3}", vicino) and re.match(r"\d{3}(?!\d)", c[0]) if c[2] == "numero, parola" else liscio(staccati[i]) in ("x", "×") and re.search(r"\d$", vicino)   # «8 200 pz», «Viti 4 x 40»
+        modi[f"{c[2]}, {dove}"] = (re.sub(r":(?= )", "", " ".join(nome)).strip(" :,.-–—"), c[0], c[1], bool(altri or vicino in _LEGA or insieme))
+    return (primo if codice else "", modi)
+
+
+def _senza_testata(testo: str, fuori: dict) -> None:
+    """Riempie «fuori» con le voci di un documento senza intestazioni: almeno due righe fatte allo stesso modo, che cominciano con un codice o con un nome."""
+    righe = [r.strip()[:300] for r in testo.splitlines()[:1500] if r.strip()]
+    viste = [None if len(r) > 200 or somme._DI_TOTALE.match(liscio(r)) else _una_voce(r) for r in righe]
+    coi_codici = sum(1 for v in viste if v and v[0] and v[1]) >= 2
+    forma = lambda c: re.sub(r"[^\W\d_]", "a", re.sub(r"\d", "9", liscio(c)))  # noqa: E731
+    altro = lambda r: bool(_NON_UNA_VOCE.match(liscio(r)) or _GENERI.match(liscio(r)) or somme._DI_TOTALE.match(liscio(r)))  # noqa: E731
+    buone = {i: v for i, v in enumerate(viste) if v and v[1] and bool(v[0]) == coi_codici and (coi_codici or not altro(righe[i]))}
+    volte: dict[str, int] = {}
+    for _c, modi in buone.values():
+        for m in modi:
+            volte[m] = volte.get(m, 0) + 1
+    if not volte or max(volte.values()) < 2:
+        return
+    comuni = [m for m, n in volte.items() if n == max(volte.values())]
+    voci = {i: (v[0], *v[1][comuni[0]]) for i, v in buone.items() if comuni[0] in v[1]}
+    nomi = [_nome(v[1]) for v in voci.values()]
+    if not coi_codici and len(set(nomi)) < len(nomi):   # «Camera n. 12», «Camera n. 14»: non e' quante sono
+        return
+    forme, prima, ultima = {forma(v[0]) for v in voci.values()}, min(voci), max(voci)
+    fuori["righe"] = [(cod, des, q, um) for cod, des, q, um, _dubbio in voci.values()]
+    fuori["note"] = [r for i, r in enumerate(righe) if i not in voci]
+    fuori["altre"] = [r for i, r in enumerate(righe) if i not in voci and i > prima and re.search(r"\d", r)]
+    fuori["titolo"] = "\n".join(righe[:prima])
+    fuori["dubbio"] = (len(comuni) > 1 or any(v[4] or _NON_TUTTO.search(liscio(righe[i])) or _ATTESI.search(liscio(righe[i])) for i, v in voci.items()) or len(buone) > len(voci)   # una riga detta in un altro modo
+                       or coi_codici and any(i not in voci and (forma(k := r.split()[0].strip(":,")) in forme and (i > prima or not k.isdigit())   # un codice, e quanti sono non si legge
+                                                                or prima < i <= ultima + 1 and re.fullmatch(r"(?=\D{0,20}\d)(?=[\W\d_]{0,20}[^\W\d_])[\w./-]{2,24}", k)
+                                                                or viste[i] and not viste[i][0] and any(m[2] for m in viste[i][1].values()) and not altro(r)) for i, r in enumerate(righe))   # «Vasi pezzi 6», senza il codice
+                       or coi_codici and any(forma(x.strip("(),:;")) in forme and re.search(r"\d", x) for v in voci.values() for x in v[1].split())   # due colonne finite sulla stessa riga
+                       or not coi_codici and any(re.search(r"\d", r) and not somme._DI_TOTALE.match(liscio(r)) for i, r in enumerate(righe) if prima < i < ultima and i not in voci)
+                       or not coi_codici and any(re.fullmatch(r"[^\W\d_]{2}[^\n]*\D\d{1,5}", r) and not altro(r) and not _DATATO.search(r) for r in (*righe[max(0, prima - 1):prima], *righe[ultima + 1:ultima + 2])))   # «Secchi 10», subito sotto
 
 
 def _decimali(lette: list[dict], testi: list[str]) -> str:
@@ -215,14 +321,17 @@ def tabella(testo) -> list[tuple[str, str, float]]:
 
 
 # «Quante viti sono arrivate il 12 dicembre?», «che cosa c'e' nella prima bolla?»: non e' il totale di tutte.
-_UN_DOCUMENTO = (r"(?:boll[ae]|ddt|consegn[ae]|ricevut[ae]|fattur[ae]|scontrin[oi]|deliver(?:y|ies)(?: notes?)?|receipts?|invoices?|lieferschein\w*|lieferung|belege?|rechnung|livraisons?|recus?|factures?|albaran\w*|recibos?|"
+_UN_DOCUMENTO = (r"(?:boll[ae]|ddt|consegn[ae]|ricevut[ae]|fattur[ae]|scontrin[oi]|deliver(?:y|ies)(?: notes?)?|receipts?|invoices?|lieferschein\w*|lieferung|belege?|rechnung|livraisons?|recus?|factures?|"
+                 r"albaran\w*|recibos?|"
                  r"entregas?|facturas?|faturas?)")
 _MESE = r"(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|okt|dec|dez|mai|juin|juil|aout|ene|abr|out)[a-z]{0,8}"
 _UN_GIORNO = (rf"(?:\d{{1,2}}[/.-]\d{{1,2}}\b|\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}(?:\.|st|nd|rd|th|er|o)? (?:de |of |di )?{_MESE}\b|{_MESE} \d{{1,2}}(?:st|nd|rd|th)?\b|oggi|ieri|stamattina|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|"
               r"domenica|today|yesterday|heute|gestern|hier\b|aujourd'hui|hoy|ayer|hoje|ontem|(?:mon|tues|wednes|thurs|fri|satur|sun)day)")
+_QUANTE = r"\b(?:quant\w*|how (?:many|much)|wie ?viele?|combien|cuant\w*)\b"
 _UNA_PARTE = re.compile(rf"\b(?:prim[ao]|second[ao]|terz[ao]|quart[ao]|ultim[ao]|first|second|third|last|erste[nr]?|zweite[nr]?|letzte[nr]?|premiere?|deuxieme|derniere?|primer[ao]?|segund[ao]|primeir[ao]) {_UN_DOCUMENTO}\b"
-                        rf"|\b(?:arrivat|consegnat|ricevut|arrived|delivered|received|geliefert|erhalten|arrive|livre|recu|llega|recibi|entrega|chega|recebi)\w*(?:(?!\b(?:ordin|order|bestell|command|pedid|encomend|fogli|file))[^.?!;:]){{0,30}}? {_UN_GIORNO}"
-                        rf"|\bam {_UN_GIORNO} (?:geliefert|erhalten|angekommen|eingegangen)|^\W*(?:il |on |am |le |el |em )?{_UN_GIORNO}[ ,]")
+                        rf"|{_QUANTE}[^.?!;:]{{0,60}}? (?:arrivat|consegnat|ricevut|arrived|delivered|received|geliefert|erhalten|arrive|livre|recu|llega|recibi|entrega|chega|recebi)\w*"
+                        rf"(?:(?!\b(?:ordin|order|bestell|command|pedid|encomend|fogli|file))[^.?!;:]){{0,30}}? {_UN_GIORNO}"
+                        rf"|{_QUANTE}[^.?!;:]{{0,60}}? am {_UN_GIORNO} (?:geliefert|erhalten|angekommen|eingegangen)|^\W*(?:il |on |am |le |el |em )?{_UN_GIORNO},? {_QUANTE}")
 _NUMERATI = re.compile(rf"\b{_UN_DOCUMENTO}\b((?:[^\d.?!;:]{{0,25}}\d[\d/-]{{0,14}}){{1,12}})")
 
 
@@ -325,7 +434,7 @@ def _accorda(lette: dict[str, list]) -> dict[str, list] | None:
     voci = list(nomi_di.items())
     for n, (k, a) in enumerate(voci):
         for j, b in voci[n + 1:]:
-            if not dove[k] & dove[j] and (_nome(a) == _nome(b) if "\n" not in (k[:1], j[:1]) else _somiglia(a, b)):   # nello stesso documento sono due voci; in due documenti chissa'
+            if not dove[k] & dove[j] and (_nome(a) and _nome(a) == _nome(b) if "\n" not in (k[:1], j[:1]) else _somiglia(a, b)):   # nello stesso documento sono due voci; in due documenti chissa'
                 return None
     return fuori
 
@@ -337,9 +446,13 @@ def _una_copia(a: str, b: str, testo: str) -> bool:
 
 
 def _che_documento(dove: str, letta: dict) -> str:
-    nome = liscio(re.sub(r"[_\d]+", " ", _corto(dove)))
-    m = _GENERI.search(nome) or _GENERI.search(liscio(letta["titolo"]))
-    return "reso" if _RESO.search(nome) or _RESO.search(liscio(letta["titolo"])) else m.lastgroup if m else ""
+    nome, titolo = liscio(re.sub(r"[_\d]+", " ", _corto(dove))), liscio(letta["titolo"])
+    if _RESO.search(nome) or _RESO.search(titolo):
+        return "reso"
+    m, dentro = _GENERI.search(nome), [x.lastgroup for x in _GENERI.finditer(titolo)]
+    if m and set(dentro) - {"ordine"} and m.lastgroup not in dentro:   # si chiama «bolla», e dentro c'e' una fattura
+        return f"{m.lastgroup}, {dentro[0]}"
+    return m.lastgroup if m else dentro[0] if dentro else ""
 
 
 def _gruppo(stato: dict) -> tuple[dict[str, list], list[tuple[str, str]], list[str]]:
@@ -389,7 +502,8 @@ def _gruppo(stato: dict) -> tuple[dict[str, list], list[tuple[str, str]], list[s
 
 def _smentisce(nota: str) -> bool:
     """Una riga fuori dalla tabella che la cambia: «ANNULLATA», «Note: mancano 10 viti», «5 pezzi danneggiati»."""
-    return bool(_NON_VALE.search(nota) or _NON_TUTTO.search(nota) and (_E_UNA_NOTA.match(nota) or re.search(r"\d", nota) or _IN_LETTERE.search(nota) or len(nota.split()) <= 6))
+    nota = re.sub(r"\b[^\W_]{1,8} (?:giorni|gg|ore|days?|hours?|tage[n]?|stunden|jours?|heures?|dias?|horas?)\b", " ", nota)   # «i danneggiati si segnalano entro 8 giorni»
+    return bool(_NON_VALE.search(nota) or _NON_TUTTO.search(nota) and (_E_UNA_NOTA.match(nota) or re.search(r"\d", nota) or _IN_LETTERE.search(nota) or len(nota.split()) <= 5))
 
 
 def _senza_dubbi(lette: dict[str, dict], testi: dict[str, str], senza: dict[str, str], stesso_nome: bool) -> dict[str, list] | None:
@@ -455,7 +569,7 @@ def _foglio(stato: dict, voci: dict, chiesto: str) -> dict | None:
             continue
         for pezzo in re.split(r"(?m)^\[Foglio: ", testo)[1:] or [testo]:
             nome, _, dentro = pezzo.partition("]\n") if "]\n" in pezzo[:120] else ("", "", pezzo)
-            righe = [_celle(r) for r in dentro.split("\n\n")[0].splitlines() if "|" in r]
+            righe = [_celle(r) for r in dentro.split("\n\n")[0].splitlines() if "|" in r or "\t" in r]
             testa = next((i for i, r in enumerate(righe[:15]) if len(r) >= 2 and len([c for c in r if c not in _VUOTA]) >= 2 and not any(_letture(c)[0] for c in r)), None)
             if testa is None:
                 continue

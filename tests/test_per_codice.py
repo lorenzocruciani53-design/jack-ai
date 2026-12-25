@@ -189,6 +189,40 @@ fanno("una riga non consegnata", [f"{CON_NOTE}\nA1 | {VR} | 6 | \nA2 | {BI} | 4 
 fanno("l'ultima casella vuota non finisce nel nome", [f"{CON_NOTE}\nA1 | {VR} | 6 | \nA2 | {BI} | 4", f"{CON_NOTE}\nA1 | {VR} | 12 | al piano\nA2 | {BI} | 2 | "], {f"A1 {VR}": 18, f"A2 {BI}": 6}, DUE, scrive(A1=18, A2=6))
 fanno("«2 conf. da 50» non sono 50", [tab(f"A1 | 2 conf. da 50 | {VR}", f"A2 | 4 | {BI}"), ALTRA_], None, DUE, scrive(A1=112, A2=6))
 
+# ---- senza la riga delle intestazioni: la quantita' la dice la sua parola
+def nude(a, b, capo="Casalinghi Verdolini\nDocumento di trasporto n. {} del 9/12/2026\n", coda="\nTotale colli: 5"):
+    return [capo.format(n) + "\n".join(r) + coda for n, r in ((2281, a), (2290, b))]
+
+
+CASA = [("CS-101", "Piatti fondi", 48), ("CS-102", "Piatti piani", 50), ("CS-115", "Bicchieri", 18)]
+ATTESE = {"CS-101 Piatti fondi": 48, "CS-102 Piatti piani": 48, "CS-115 Bicchieri": 18}
+GIUSTE, A_META = scrive(**{"CS-101": 48, "CS-102": 48, "CS-115": 18}), scrive(**{"CS-101": 24, "CS-102": 48, "CS-115": 18})
+for f in ("pezzi {}", "{} pz", "{}pz.", "q.tà {}", "- Q.tà: {}", "n. {}", "n.{}", "x {}", "x{}", "pezzi {} a € 1,20", "24 cl pezzi {}", "n. 5 pezzi {}"):
+    r = lambda c, n, q, f=f: f"{c} {n} {f.format(q)}"  # noqa: E731
+    d = nude([r("CS-101", "Piatti fondi", 24), r("CS-102", "Piatti piani", 48)], [r("CS-101", "Piatti fondi", 24), r("CS-115", "Bicchieri", 18)])
+    altro = f.partition("pezzi")[0].strip() if f[0] in "2n" and "pezzi" in f else ""   # «24 cl» e «n. 5» fanno parte del nome
+    fanno(f"senza intestazioni: «{f}»", d, {f"{k} {altro}".strip(): v for k, v in ATTESE.items()}, CASA, GIUSTE)
+    s = con(d, CASA)
+    ver("CS-101: hai messo 24, e fa 48" in P.sbagliati(s, A_META, CH) and "non tornano 1: CS-102" in P.nota(con(d, CASA), CH), "e la sola prima consegna non passa", P.sbagliati(con(d, CASA), A_META, CH))
+fanno("la quantita' dopo il codice", nude(["CS-101 24 pz Piatti fondi", "CS-102 48 pz Piatti piani"], ["CS-101 24 pz Piatti fondi", "CS-115 18 pz Bicchieri"]), ATTESE, CASA, GIUSTE)
+fanno("solo coi nomi", nude(["- Piatti fondi: 24 pezzi", "- Piatti piani: 48 pezzi"], ["- Piatti fondi: 24 pezzi", "- Bicchieri: 18 pezzi"]), {k[7:]: v for k, v in ATTESE.items()}, CASA, GIUSTE)
+fanno("in tedesco", nude(["CS-101 Suppenteller 24 Stück", "CS-102 Teller 48 Stück"], ["CS-101 Suppenteller 24 Stück", "CS-115 Gläser 18 Stück"], "Lieferschein {} vom 9.12.2026\n", ""), {"CS-101 Suppenteller": 48})
+fanno("in inglese", nude(["CS-101 Soup plates qty 24", "CS-102 Plates qty 48"], ["CS-101 Soup plates qty 24", "CS-115 Glasses qty 18"], "Delivery note {} of 12/09/2026\n", ""), {"CS-101 Soup plates": 48})
+SOLITA, SECONDA = ["CS-101 Piatti fondi pezzi 24", "CS-102 Piatti piani pezzi 48"], ["CS-101 Piatti fondi pezzi 24", "CS-115 Bicchieri pezzi 18"]
+for nome, a, b in (("senza la parola", [r.replace("pezzi ", "") for r in SOLITA], [r.replace("pezzi ", "") for r in SECONDA]), ("una bolla con una riga sola", SOLITA, SECONDA[:1]), ("«pezzi due»", [*SOLITA, "CS-118 Tovaglie pezzi due"], SECONDA),
+                   ("una riga in un altro modo", [*SOLITA, "CS-118 Tovaglie 6 pz"], SECONDA), ("«2 conf. da 50 pz»", ["CS-101 Piatti 24 pz", "CS-180 Tovaglioli 2 conf. da 50 pz"], ["CS-101 Piatti 24 pz", "CS-115 Bicchieri 18 pz"]),
+                   ("i chili possono essere il peso del sacco", ["CS-101 Farina 25 kg", "CS-102 Sale 10 kg"], ["CS-101 Farina 25 kg", "CS-115 Riso 5 kg"]), ("due voci sulla stessa riga", [" ".join(SOLITA), "CS-103 Tazze pezzi 6 CS-104 Vasi pezzi 2"], SECONDA),
+                   ("una riga senza la parola, subito sotto", ["Piatti fondi pezzi 24", "Piatti piani pezzi 48", "Secchi 10"], ["Piatti fondi pezzi 24", "Bicchieri pezzi 18"]), ("una voce senza codice", [*SOLITA, "Vasi pezzi 6"], SECONDA),
+                   ("ordinati e consegnati", ["CS-101 Piatti ordinati 48 consegnati 24", "CS-102 Vasi ordinati 9 consegnati 9"], SECONDA), ("una voce in arrivo", [*SOLITA, "CS-118 Tovaglie in arrivo"], SECONDA), ("una nota", [*SOLITA, "Mancano 2 piatti"], SECONDA)):
+    fanno("senza intestazioni, " + nome, nude(a, b), None, CASA, A_META)
+fanno("il piede di una bolla vera non cambia niente", nude(SOLITA, SECONDA, coda="\nResa: franco destino\nDa consegnare a: Rosa Neri\nLa merce danneggiata va segnalata entro 8 giorni\n50053 Empoli (FI)\nImballo: 2 scatole"), ATTESE, CASA, GIUSTE)
+fanno("solo codici", nude(["CS-101 24pz", "CS-102 48pz"], ["CS-101 24pz", "CS-115 18pz"]), {"CS-101": 48, "CS-102": 48, "CS-115": 18}, CASA, GIUSTE)
+for chiesto, tutte in (("Quanti piatti sono arrivati il 12 dicembre?", False), ("Quanti piatti c'erano nella prima bolla?", False), ("How many plates were delivered yesterday?", False), ("Quanti piatti in tutto? Le bolle arrivate ieri sono in Consegne", True), ("Oggi sono arrivate 2 bolle: quanti pezzi in tutto?", True)):
+    s = con(nude(SOLITA, SECONDA), CASA)
+    ver(bool(P.nota(s, chiesto)) == tutte and bool(P.a_mente(s, chiesto, "Piatti fondi: 24")) == tutte, f"{'vuole il totale' if tutte else 'non vuole il totale di tutte'}: «{chiesto}»")
+for nome, d in (("camere", ["Elenco\nCamera n. 12\nCamera n. 14", "Elenco\nCamera n. 12\nCamera n. 18"]), ("indirizzi", ["Rosa Neri via Po n. 24\nIvo Poli via Adua n. 3", "Rosa Neri via Po n. 24\nRita Bruni corso Italia n. 8"])):
+    fanno(f"{nome}: il numero non e' quanti sono", d, None, nomi=["a.txt", "b.txt"])
+
 # ---- il foglio dell'utente
 TRE = [tab(f"A1 | 6 | {VR}", f"A2 | 4 | {BI}", "A3 | 1 | Tovaglioli"), ALTRA]
 n = P.nota(con(TRE, [("A-1", VR, 8), ("A-2", BI, 6), ("A-3", "Tovaglioli", 1), ("Totale", "", 15)]), CH)

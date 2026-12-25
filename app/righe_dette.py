@@ -91,7 +91,8 @@ _ACCANTO_A_UN_NOME = _PAROLINE | righe_intere._TITOLI_DI_CORTESIA | set(
     "aussi seulement maintenant puis qui ligne nom joueur joueuse tache element est chez vers dans sous au "
     "tambien ahora luego que linea fila nombre jugador jugadora tarea elemento esta desde hacia por "
     "tambem so agora linha jogador jogadora tarefa do da dos das ao aos no na nos nas pro pra esta vai".split())
-_PRENDE = re.compile(r"(?:togli\w*|lev\w+|prend\w+|port\w+|toglier\w*|inser\w+|take|remove|bring|get|have|let|nimm|hol\w*|bring\w*|enlev\w*|retir\w*|fai\w*|fate|fais|faites|quit\w*|sac[ao]\w*|tir[ae]\w*|haz|faca|bewege?)", _I)
+_PRENDE = re.compile(r"(?:togli\w*|lev\w+|prend\w+|port\w+|toglier\w*|inser\w+|take|remove|bring|get|have|let|nimm|hol\w*|bring\w*|enlev\w*|retir\w*|fai\w*|fate|fais|faites|quit\w*|sac[ao]\w*|tir[ae]\w*|"
+                     r"haz|faca|bewege?)", _I)
 
 
 def _nome_a_meta(liscia: str, viste: list[tuple[int, int, str, str]]) -> bool:
