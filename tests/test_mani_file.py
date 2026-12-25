@@ -338,6 +338,11 @@ r = F.esegui({"azione": "elenca", "cartella": "Download"})
 ver("L'ultimo arrivato o cambiato: IMG_2041.jpg" in r["testo"] and "12/06/2019" not in r["testo"], "nei Download conta quando e' arrivata", r["testo"])
 
 ver(not [x for x in BASE.rglob("*") if x.name.endswith(".jack")], "nessuna copia a meta' rimasta in giro")
+# l'elenco dei file scritto dall'AI come una parola sola (25/12/2026: «Non trovo «["C:\Users…"]»», 25 volte di fila)
+for detto, voglio in (('["m-035.pdf"]', ["m-035.pdf"]), (r'["C:\Users\x\m-035.pdf"]', [r"C:\Users\x\m-035.pdf"]), (r'["C:\\Users\\x\\m-035.pdf"]', [r"C:\Users\x\m-035.pdf"]),
+                      (r'["C:\temp\nuovo.pdf", "b.pdf"]', [r"C:\temp\nuovo.pdf", "b.pdf"]), ("['a.pdf', 'l'asilo.pdf']", ["a.pdf", "l'asilo.pdf"]), ("[gatto.jpg]", ["gatto.jpg"]),
+                      ("[bozza] lettera.docx", ["[bozza] lettera.docx"]), ("[bozze]", ["[bozze]"]), (["a", "b"], ["a", "b"]), (None, []), ("", [])):
+    ver(F._elenco_di(detto) == voglio, f"l'elenco si capisce: {detto}", F._elenco_di(detto))
 for x in (BASE / "Copia", BASE / "chiavetta", BASE):
     M.butta(x)
 ver(not BASE.exists(), "e la casa finta si butta")

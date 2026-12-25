@@ -586,9 +586,15 @@ def _uno(a: dict) -> Path:
 
 
 def _elenco_di(detti) -> list[str]:
-    if isinstance(detti, str) and re.fullmatch(r"\s*\[.*\]\s*", detti, re.S):   # l'elenco scritto come una parola sola: ["m-035.pdf"]
-        with contextlib.suppress(ValueError):
-            detti = json.loads(detti)
+    if isinstance(detti, str) and (m := re.fullmatch(r"\s*\[([^\[\]]*)\]\s*", detti)):   # l'elenco scritto come una parola sola: ["m-035.pdf"]
+        try:   # con un percorso di Windows dentro, «C:\nuovo», le barre vanno raddoppiate: se no «\n» diventa un a capo
+            detti = json.loads(detti.replace("\\", "\\\\") if re.search(r"[A-Za-z]:\\(?!\\)", detti) else detti)
+        except ValueError:   # ['a.pdf', 'b.pdf'] oppure [gatto.jpg]
+            dentro = m[1].strip()
+            if dentro[:1] == dentro[-1:] == "'" and len(dentro) > 2:
+                detti = re.split(r"'\s*,\s*'", dentro[1:-1])
+            elif re.search(r"\.\w{1,5}$", dentro):
+                detti = [dentro]
     return [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in detti or []]) if x.strip()]
 
 
