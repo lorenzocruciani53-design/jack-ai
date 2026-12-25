@@ -39,6 +39,7 @@ from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il 
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
 from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
+from . import numeri_in_ordine  # «un numero davanti, in ordine di data»: la data sta scritta dentro, e l'ordine lo fa il codice
 from . import quale_versione  # «rimettimi l'ultima che ha ancora tutti e dieci i capitoli»: quale versione ha tutto lo dice il codice
 from . import annullare  # «annulla» dopo un tentativo andato male disfaceva il lavoro buono di prima
 from . import cambi_di_parole  # il cambio contrario all'ultimo e' «annulla»; prezzi da aumentare
@@ -5281,6 +5282,17 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             if nomi_puliti.vuole_l_elenco(a, intera):
                 elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": nomi_da_esempio.cartella(a) or None}, attesa=40)
             a, altro, no = nomi_puliti.sistema(stato, intera, a, str(elenco.get("testo") or ""))
+            in_piu += altro
+            if no:
+                return no
+        if azione == "rinomina" and (v := numeri_in_ordine.serve(a, estranei.intera(stato))):   # i numeri in ordine di data: si leggono tutti, e poi li mette il codice (25/12/2026)
+            elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40) if (li := numeri_in_ordine.dove(stato, a)) else {}
+            quali = numeri_in_ordine.di_questi(str(elenco.get("testo") or ""), a)
+            da_aprire = numeri_in_ordine.da_leggere(stato, v, quali)
+            for i in range(0, len(da_aprire), 12):
+                letti = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "cartella": li or None, "file": da_aprire[i:i + 12]}, attesa=60)
+                await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
+            a, altro, no = numeri_in_ordine.sistema(stato, a, v, quali, estranei.intera(stato))
             in_piu += altro
             if no:
                 return no
