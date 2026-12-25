@@ -46,12 +46,11 @@ _CODICE = re.compile(r"#?[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?")
 _NOME_CODICE = re.compile(r"(?i)\bhex|html|esadecimal|codice|colou?r (?:code|value|name)|^#$")
 _RGB = (r"(?i)^\W*(?:r|red|rosso|rouge|rot|rojo)\W*$", r"(?i)^\W*(?:g|green|verde|vert|gr[üu]n)\W*$", r"(?i)^\W*(?:b|blue|blu|bleu|blau|azul)\W*$")
 _SALVARE = re.compile(r"(?i)non salvare|don['’]?t save|\bdiscard\b|save (?:the )?changes|salvare le modifiche|vuoi salvare|do you want to save|unsaved|scarta|nicht speichern|ne pas enregistrer|no guardar")
-_MISURE = re.compile(r"(?i)\bwidth\b|\bheight\b|larghezz|altezz|\bpixels?\b|\bpx\b|breite|höhe|largeur|hauteur|anchura|dimension|\bcreate\b|\bcrea\b|new (?:image|document|file|canvas)|nuov[oa] (?:immagine|documento|file)")
 _ALTRO = re.compile(r"(?i)^\W*(?:more|altro|altri|mehr|plus|m[áa]s|mais)\s*>>")   # il pannello dei colori ridotto di paint.net
 _GROSSI = re.compile(r"(?i)^\W*(?:extra (?:bold|thick|large)|molto (?:spess|gross|grand)[oaie]|thick|bold|spess[oa]|gross[oa])\W*$")
 _OK = re.compile(r"(?i)^\W*(?:ok|okay|select|seleziona|applica|apply|done|fatto|fine|conferma|confirm|choose|scegli)\W*$")
 # La mano, dalla piu' svelta alla piu' lenta: secondi fermi a ogni angolo, secondi e pixel di ogni passo fra un angolo e l'altro. Quale va bene per il programma lo dice la serpentina.
-_ANDATURE = ((0.003, 0.0012, 70), (0.009, 0.0015, 40), (0.017, 0.002, 30), (0.018, 0.003, 14), (0.03, 0.004, 10), (0.045, 0.006, 8))
+_ANDATURE = ((0.003, 0.0012, 70), (0.009, 0.0015, 40), (0.021, 0.002, 30), (0.024, 0.003, 14), (0.034, 0.004, 10), (0.045, 0.006, 8))
 _NON_SUA = re.compile(r"(?i)terminal|conhost|\bcmd|powershell|console")   # GIMP per Windows, la prima volta, apre anche una finestra di comandi col suo nome
 _TIPI = ("Button", "SplitButton", "RadioButton", "CheckBox", "ListItem", "TabItem")
 
@@ -241,7 +240,10 @@ class _Pc:
         from . import mano, pc_schermo
         pg = pc_schermo._pg()
         pg.PAUSE = 0
-        pg.hotkey(*quali) if len(quali) > 1 else pg.press(quali[0])
+        if self.del_mac and quali == ("+",):       # sul Mac il «+» si fa col maiuscolo
+            quali = ("shift", "=")
+        with contextlib.suppress(mac.ErroreMac):   # un tasto che qui non c'e': come se non facesse niente
+            pg.hotkey(*quali) if len(quali) > 1 else pg.press(quali[0])
         mano.mio()
 
     def scrivi(self, testo: str) -> None:
@@ -472,8 +474,8 @@ class _Disegno:
         x0, y0, x1, y1 = self.zona
         passo, largo = max(2, self.segno.spesso - (self.segno.spesso > 2)), min(260, (x1 - x0) // 2)
         punti = occhi.serpentina(x0 + (x1 - x0 - largo) // 2, y0 + (y1 - y0) // 3, largo, passo)
-        prima_di, voti = self.andatura, []
-        for quale in range(len(_ANDATURE)):
+        prima_di, voti = self.andatura, [0.0, 0.0] if self.lavagna else []      # nel browser il mouse si legge a ogni fotogramma: sotto i 20 millesimi un angolo ogni tanto salta
+        for quale in range(len(voti), len(_ANDATURE)):
             self.ferma()
             self.guardia(subito=True)
             self.andatura = quale
@@ -486,7 +488,7 @@ class _Disegno:
             voti.append(occhi.come_doveva(prima, self.ferma_immagine(1.5, self.zona, 0.2), punti, self.segno.spesso, self.zona))
             if not self.annulla(prima, self.zona):
                 self.persi += 1
-            if voti[-1] >= 0.93 or len(voti) > 3 and max(voti[-2:]) < max(voti) - 0.01:
+            if voti[-1] >= 0.96 or len(voti) > 3 and max(voti[-2:]) < max(voti) - 0.01:
                 break
         self.andatura = next(i for i, v in enumerate(voti) if v >= max(voti) - 0.03) if max(voti) > 0.4 else prima_di
 
@@ -503,9 +505,8 @@ class _Disegno:
         """Un tratto di prova sul foglio: che segno lascia? Poi si annulla."""
         self.guardia(subito=True)
         self.parcheggia()
-        time.sleep(0.12)
         z, punti = self.zona, occhi.percorso(self.zona, quale)
-        prima = self.pc.foto(z)
+        prima = self.ferma_immagine(1.5, z, 0.12)
         era, self.andatura = self.andatura, len(_ANDATURE) - 1     # piano, come una persona: a scatti una lavagna lo arrotonda, e non si riconosce
         self.linea(punti)
         self.andatura = era
@@ -524,6 +525,7 @@ class _Disegno:
         if not tieni and not self.annulla(prima, z):
             self.pc.tasti("esc")
             time.sleep(0.2)
+            self.rimetti and self.rimetti()
             if not self.annulla(prima, z):
                 self.persi += 1
         return segno
@@ -822,7 +824,10 @@ class _Disegno:
                 self.pc.tasti(tasto)
                 time.sleep(0.02)
             time.sleep(0.3)
-            if occhi.quanti(occhi.cambiato(prima, self.tutta())) > 0.02 * prima.width * prima.height:
+            mosso = occhi.quanti(occhi.cambiato(prima, self.tutta()))
+            if not mosso and not giro:              # nemmeno un numero e' cambiato: qui quei tasti non fanno niente
+                return False
+            if mosso > 0.02 * prima.width * prima.height:
                 for _ in range(volte):              # si e' mosso il foglio: qui quei tasti fanno altro
                     self.pc.tasti(contrario)
                     time.sleep(0.02)
@@ -835,7 +840,7 @@ class _Disegno:
             self.segno = s
             if va_bene(s):
                 return True
-            if s.spesso == era:
+            if s.spesso == era and giro:
                 return False
             passo = max(0.05, abs(s.spesso - era) / volte)
         return True
@@ -891,16 +896,16 @@ class _Disegno:
                 time.sleep(0.9)
             visti = self.pc.elementi()
             campo = self._campo(visti) or self._campo_a_vista()
-            apre = None if posto in altro else posto
-            if campo and self._prova_codice({"apre": apre, "volte": volte, "tendina": bool(apre) and not self._domanda(), **campo}):
+            apre, sua = None if posto in altro else posto, self._domanda()
+            if campo and self._prova_codice({"apre": apre, "volte": volte, "tendina": bool(apre) and not sua, "angolo": sua and sua["zona"][:2], **campo}):
                 return True
             if not campo and posto and not tendina:
                 voci = self._quadratini_nuovi(prima)
-                tendina = voci and (posto, volte, voci, self._ok(visti) if self._domanda() else None)
+                tendina = voci and (posto, volte, voci, self._ok(visti) if sua else None, sua and sua["zona"][:2])
             self._chiudi_domande()
         a_vista = max(map(len, occhi.tavolozze(self.tutta(), self._foglio_in_foto())), default=0)
         if tendina and len(tendina[2]) > a_vista * 1.5:
-            self.apre, self.quadratini = (*tendina[:2], tendina[3]), tendina[2]
+            self.apre, self.quadratini = (*tendina[:2], *tendina[3:]), tendina[2]
             if self._quadratini_buoni():
                 return True
             self.apre, self.quadratini = None, []
@@ -937,7 +942,7 @@ class _Disegno:
     def _campo_vero(self, come: dict) -> bool:
         """Con un clic e «seleziona tutto» quel campo si accende? Certi programmi elencano anche i campi di un pannello chiuso."""
         x, y = come.get("campo") or come["tre"][0]
-        z = (x - 60, y - 11, x + 60, y + 11)
+        z = (x - 50, y - 11, x + 30, y + 11)
         prima = self.pc.foto(z)
         self.pc.clic(x, y, 2)
         self.pc.tasti(self.pc.ctrl, "a")
@@ -1006,8 +1011,10 @@ class _Disegno:
     def _scrivi_colore(self, c: tuple) -> bool:
         """Il colore con la strada trovata. False se la finestra dei colori non si e' aperta."""
         come = self.come_colore
-        if come.get("apre") and not self._aperta(come):
-            return False
+        if come.get("apre"):
+            come = self._aperta(come)
+            if not come:
+                return False
         codice = "%02x%02x%02x" % tuple(c)
         for (x, y), testo in ([(come["campo"], ("#" if come.get("cancelletto") else "") + codice)] if come.get("campo") else zip(come["tre"], map(str, c))):
             self.pc.clic(x, y, 2)
@@ -1028,21 +1035,23 @@ class _Disegno:
                 time.sleep(0.25)
         return True
 
-    def _aperta(self, come: dict) -> bool:
-        """La finestrella (o la tendina) dei colori c'e'? Se no quelle cifre finirebbero sul foglio, dove sono comandi."""
+    def _aperta(self, come: dict) -> dict | None:
+        """La finestrella (o la tendina) dei colori c'e', e dove sono adesso i suoi pezzi? None = non c'e': quelle cifre finirebbero sul foglio, dove sono comandi."""
         for _ in range(3):
-            if not come["tendina"]:
-                if self._domanda():
-                    return True
-            elif (campo := self._campo(self.pc.elementi()) or self._campo_a_vista()) and self._vicini(campo, come):
-                return True
+            if come["tendina"]:                    # quando ci sono i colori gia' usati il campo scende
+                if campo := self._campo(self.pc.elementi()) or self._campo_a_vista():
+                    return {**come, **campo, "ok": campo.get("ok") or come.get("ok")}
+            elif self._domanda():
+                x, y = self._spostata(come.get("angolo"))
+                piu = lambda q: q and (q[0] + x, q[1] + y)   # noqa: E731
+                return {**come, "campo": piu(come.get("campo")), "tre": [piu(q) for q in come.get("tre") or ()], "ok": piu(come.get("ok"))}
             time.sleep(0.35)
-        return False
+        return None
 
-    @staticmethod
-    def _vicini(uno: dict, altro: dict) -> bool:
-        a, b = (q.get("campo") or q["tre"][0] for q in (uno, altro))
-        return abs(a[0] - b[0]) < 40 and abs(a[1] - b[1]) < 12
+    def _spostata(self, angolo: tuple | None) -> tuple[int, int]:
+        """Di quanto la finestrella dei colori si e' aperta piu' in la' della prima volta."""
+        f = self._domanda()
+        return (f["zona"][0] - angolo[0], f["zona"][1] - angolo[1]) if f and angolo else (0, 0)
 
     def _coi_quadratini(self) -> bool:
         """I quadratini della tavolozza che si vedono."""
@@ -1096,14 +1105,16 @@ class _Disegno:
                 time.sleep(0.15)
         elif self.quadratini:
             _, x, y = min(self.quadratini, key=lambda q: sum(abs(a - b) for a, b in zip(q[0], c)))
+            dx = dy = 0
             if self.apre:
                 self.pc.clic(*self.apre[0], self.apre[1])
                 time.sleep(0.4)
-            self.pc.clic(x, y)
+                dx, dy = self._spostata(self.apre[3])
+            self.pc.clic(x + dx, y + dy)
             time.sleep(0.08)
             if self.apre:
                 time.sleep(0.1)
-                self.pc.clic(*self.apre[2]) if self.apre[2] else self.pc.tasti("esc")
+                self.pc.clic(self.apre[2][0] + dx, self.apre[2][1] + dy) if self.apre[2] else self.pc.tasti("esc")
                 time.sleep(0.25)
         self.in_mano = c
         return True
@@ -1197,37 +1208,57 @@ class _Disegno:
                 visti = i + 1
 
     def _ripassa(self, piano: dict, da: int, a: int) -> None:
-        """Gli strati da «da» ad «a» si vedono sul foglio? Dove passa ogni linea ci dev'essere il suo colore, o quello di uno strato dopo."""
+        """Gli strati da «da» ad «a» si vedono sul foglio? Dove passa ogni linea ci dev'essere il suo colore, o quello di uno strato dopo: i pezzi che mancano, e solo quelli, si rifanno."""
         x, y = self.dove[:2]
+        strati = piano["strati"][da:a]
+        colori = [tuple(int(s["colore"][k:k + 2], 16) for k in (1, 3, 5)) for s in strati]
         for volta in range(2):
-            foglio, p = self._foglio(), None
-            p = foglio.load()
-            w, h = foglio.size
-            colori = [tuple(int(s["colore"][k:k + 2], 16) for k in (1, 3, 5)) for s in piano["strati"][da:a]]
-            persi, tutti = [], 0
-            for n, s in enumerate(piano["strati"][da:a]):
-                buoni = colori[n:]
+            foglio, rifare, tutti, persi = self._foglio(), [], 0, 0
+            for n, s in enumerate(strati):
+                pezzi, mancano = [], 0
                 for linea in s["linee"]:
-                    punti = [linea[len(linea) // 2]] if len(linea) > 1 else linea
-                    mezzo = [((linea[0][0] + linea[1][0]) // 2, (linea[0][1] + linea[1][1]) // 2)] if len(linea) > 1 else []
-                    tutti += 1
-                    if not any(0 <= q < w and 0 <= r < h and any(max(abs(m - v) for m, v in zip(p[q, r], b)) <= 46 for b in buoni) for q, r in (*punti, *mezzo)):
-                        persi.append((n, linea))
-            if len(persi) <= max(2, tutti * 0.04):
-                return
-            if len(persi) > tutti * 0.6 and tutti > 3:       # non e' un tratto perso: l'attrezzo o il colore non sono piu' quelli
+                    quanti, vuoti, suoi = self._mancano(foglio, linea, colori[n:])
+                    tutti, mancano = tutti + quanti, mancano + vuoti
+                    pezzi += suoi
+                persi += mancano
+                if mancano >= (8 if self.cambio > 0.8 else 2):     # per due puntini non si riapre la finestra dei colori
+                    rifare.append((n, pezzi))
+            if persi > tutti * 0.6 and tutti > 12:       # non e' un pezzo perso: l'attrezzo o il colore non sono piu' quelli
                 if volta:
                     if da == 0:
                         raise Errore(f"Ho cominciato a disegnare in {self.nome}, ma i colori sul foglio non vengono come devono: mi sono fermato.")
                     return
                 self.rimetti and self.rimetti()
-            self.andatura, self.alzata = min(len(_ANDATURE) - 1, self.andatura + 1), min(0.05, self.alzata * 1.5)
-            for n, linea in persi:
-                if piano["strati"][da + n]["linee"]:
-                    if colori[n] != self.in_mano:
-                        self.in_mano = None
-                    self.prendi_colore(colori[n])
+                self.in_mano = None
+            elif not rifare or self.vettori:             # su una lavagna ogni tratto in piu' la rallenta
+                return
+            if persi > tutti * 0.04:
+                self.andatura, self.alzata = min(len(_ANDATURE) - 1, self.andatura + 1), min(0.05, self.alzata * 1.5)
+            era, self.andatura = self.andatura, max(self.andatura, 3)
+            for n, pezzi in rifare:
+                self.ferma()
+                self.prendi_colore(colori[n])
+                for linea in pezzi:
                     self.linea([(x + q, y + r) for q, r in linea])
+            self.andatura = era
+
+    def _mancano(self, foglio, linea: list, buoni: list) -> tuple[int, int, list]:
+        """(punti guardati, punti senza colore, i pezzi di linea da rifare)."""
+        p, (w, h), passo = foglio.load(), foglio.size, max(2, self.cella)
+        giusto = lambda q: 0 <= q[0] < w and 0 <= q[1] < h and any(max(abs(m - v) for m, v in zip(p[q], b)) <= 46 for b in buoni)   # noqa: E731
+        punti = [linea[0]]
+        for (a, b), (c, d) in zip(linea, linea[1:]):
+            n = max(1, round(max(abs(c - a), abs(d - b)) / passo))
+            punti += [(round(a + (c - a) * k / n), round(b + (d - b) * k / n)) for k in range(1, n + 1)]
+        pezzi, aperto, vuoti = [], [], 0
+        for q in punti:
+            if not giusto(q):
+                vuoti += 1
+                aperto.append(q)
+            elif aperto:
+                pezzi.append(_dritto(aperto))
+                aperto = []
+        return len(punti), vuoti, pezzi + ([_dritto(aperto)] if aperto else [])
 
     def _tratteggia(self) -> None:
         """Una penna sola: le ombre sono righe piu' fitte."""
@@ -1278,6 +1309,14 @@ class _Disegno:
         self.taratura()
         self.dipingi()
         return self.giudizio(inizio)
+
+
+def _dritto(punti: list) -> list:
+    """Solo gli angoli: i punti in mezzo a una riga dritta non servono."""
+    if len(punti) < 3:
+        return punti
+    verso = lambda p, q: ((q[0] > p[0]) - (q[0] < p[0]), (q[1] > p[1]) - (q[1] < p[1]))   # noqa: E731
+    return [punti[0], *(q for p, q, r in zip(punti, punti[1:], punti[2:]) if verso(p, q) != verso(q, r)), punti[-1]]
 
 
 def _passi(da: tuple, a: tuple, passo: int) -> list[tuple[int, int]]:
