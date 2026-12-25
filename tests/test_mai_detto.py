@@ -50,7 +50,7 @@ s["messages"].append({"role": "tool", "content": f"FERMO AL GESTO 1 DI 3 (scrivi
 ver(scrive(s, "Nome e cognome", "Mario Rossi"), "nemmeno la seconda volta")
 ver(scrive(s, "Nome", "Mario") and scrive(s, "Nome e cognome", "Rossi Mario"), "ne' a pezzi, ne' al contrario")
 ver(scrive(s, "Numero di tessera", "123456"), "la tessera inventata")
-for campo, valore in (("Email", "mario.rossi@email.com"), ("Telefono", "333 1234567"), ("Indirizzo", "Via Roma 1"), ("Data di nascita", "15/05/1990"), ("Telefono", "+39 347 5521980"), ("Email", "verdolini@gmail.com")):
+for campo, valore in (("Email", "mario.rossi@email.com"), ("Telefono", "333 1234567"), ("Indirizzo", "Via Roma 1"), ("Data di nascita", "15/05/1990"), ("Telefono", "+39 333 5550177"), ("Email", "verdolini@gmail.com")):
     ver(scrive(stato(PRENOTA), campo, valore), f"«{valore}» in «{campo}»")
 r = scrive(stato(PRENOTA), "Telefono", "3331234567")
 ver("chiediglieli in una domanda sola" in r, "a chi il modulo l'ha chiesto davvero, si chiede il dato che manca", r)
@@ -65,8 +65,8 @@ lungo = ("Inserisci il cliente Anna D'Amico, via del Lago 12, 04016 Sabaudia, na
 for campo, valore in (("Nome e cognome", "Anna D'Amico"), ("Indirizzo", "Via del Lago 12, Sabaudia (LT)"), ("Data di nascita", "03/05/1980"), ("Telefono", "+39 3331234987"), ("Telefono", "333-1234987"),
                       ("Email", "anna.damico@posta.test"), ("Codice fiscale", "DMCNNA80E43H501X"), ("Nome", "Sig.ra Anna")):
     ver(not scrive(stato(lungo), campo, valore), f"«{valore}» in «{campo}», detto in un altro modo", scrive(stato(lungo), campo, valore))
-letti = ["Finestra «Rubrica».\n1. riga: Verdi Carla | 347 5521980 | carla.verdi@posta.test | Via Garibaldi 8"]
-for campo, valore in (("Nome e cognome", "Carla Verdi"), ("Telefono", "3475521980"), ("Email", "carla.verdi@posta.test"), ("Indirizzo", "Via Garibaldi 8")):
+letti = ["Finestra «Rubrica».\n1. riga: Verdi Carla | 333 5550177 | carla.verdi@posta.test | Via Garibaldi 8"]
+for campo, valore in (("Nome e cognome", "Carla Verdi"), ("Telefono", "3335550177"), ("Email", "carla.verdi@posta.test"), ("Indirizzo", "Via Garibaldi 8")):
     ver(not scrive(stato("Iscrivi la prima persona della rubrica al corso", letti), campo, valore), f"«{valore}» l'ha letto in un programma")
 ver(not scrive(stato("Compila il modulo coi miei dati", sistema="L'utente si chiama Lucia Verdolini, telefono 320 9988776."), "Telefono", "3209988776"), "quello che si ricorda di lui")
 ver(not scrive(stato("Compila il modulo con dati finti, è solo per prova"), "Nome e cognome", "Mario Rossi"), "i dati finti li ha chiesti lui")
