@@ -216,7 +216,7 @@ da_capo()
 SENZA[:] = range(8)
 t0 = time.time()
 no, si = errore(S.clicca_elemento, {"nome": "Agenda"})
-ver(not CLIC and len(MOSSE) == icone.MUTE and "Ho passato il mouse" not in no and time.time() - t0 < 6, "un programma senza suggerimenti: dopo quattro smette", (no, MOSSE))
+ver(not CLIC and len([m for m in MOSSE if m[1] == centro(0)[1]]) == icone.MUTE and "Ho passato il mouse" not in no and time.time() - t0 < 6, "un programma senza suggerimenti: dopo quattro smette", (no, MOSSE))
 MOSSE.clear()
 errore(S.clicca_elemento, {"nome": "Agenda"})
 ver(not MOSSE, "e per un po' non ci riprova", MOSSE)
@@ -235,6 +235,76 @@ no, si = errore(S.clicca_elemento, {"nome": "Esporta in Excel"})
 ver(not no and len(CLIC) == 1 and max(abs(a - b) for a, b in zip(CLIC[0], centro(4))) <= 4, "e si cliccano per nome", (no, CLIC, MOSSE))
 ver("pulsante: Esporta in Excel" in elementi.leggi()[0], "da adesso sono in elenco anche loro", elementi.leggi()[0])
 DICE[0] = True
+
+# ------------------------------------------------------------------ quello che si e' visto coi programmi veri (25/12/2026)
+# il mouse resta fermo su un'icona: il suo suggerimento scritto nella riga in fondo sembrava una cosa da cliccare, e Jack ci cliccava sopra senza effetto
+MODO[0] = "in fondo"
+VERA = finestra
+
+
+def con_la_riga():
+    nomina, icone.nomina = icone.nomina, lambda d, dietro=False: d   # come le dice il programma: i nomi si mettono dopo
+    d = VERA()
+    icone.nomina = nomina
+    su = next((i for i in range(8) if posto_di(i)[0] <= POS[0][0] <= posto_di(i)[2] and posto_di(i)[1] <= POS[0][1] <= posto_di(i)[3]), None)
+    return {**d, "elementi": [*d["elementi"], voce(icone.pulito(NOMI[su])[0] if su is not None else "Pronto", "Text", (108, 632, 300, 646))]} if su not in SENZA else d
+
+
+elementi._interroga = lambda **k: icone.nomina(con_la_riga())
+for dice in (True, False):
+    DICE[0] = dice
+    da_capo()
+    POS[0] = centro(5)   # per caso, e' proprio quella che cerca
+    riscontro.visto(con_la_riga())
+    no, si = errore(S.clicca_elemento, {"nome": "Agenda"})
+    ver(not no and len(CLIC) == 1 and max(abs(a - b) for a, b in zip(CLIC[0], centro(5))) <= 4, f"«Agenda» si legge nella riga in fondo perche' il mouse e' li': si clicca l'icona, non la riga ({'le icone le dice' if dice else 'disegnate'})", (no, CLIC, MOSSE))
+    POS[0] = centro(5)
+    quali = [(e["t"], e["n"]) for e in elementi._interroga()["elementi"] if e["n"] == "Agenda"]
+    ver(quali == [("Button", "Agenda")], "e col mouse li' sopra in elenco ce n'e' una sola", quali)
+elementi._interroga = lambda **k: finestra()
+MODO[0], DICE[0] = "finestrella", True
+
+# due programmi diversi fatti con Python: i nomi del primo non finiscono sulle icone del secondo
+da_capo()
+primo = {"finestra": "Cassa del bar", "hwnd": 100, "app": "pythonw", "tick": 0}
+icone.scopri("", {**primo, "elementi": [voce("", "Button", posto_di(i)) for i in range(8)]})
+POS[0] = centro(3)
+nomi_di = lambda d: [e["n"] for e in icone.nomina({**d, "elementi": [voce("", "Button", posto_di(i)) for i in range(8)]})["elementi"]]  # noqa: E731
+ver(nomi_di(primo)[3] == "Stampa scheda" and set(nomi_di({**primo, "finestra": "Magazzino"})) == {""}, "due programmi in Python: ognuno coi suoi nomi", (nomi_di(primo), nomi_di({**primo, "finestra": "Magazzino"})))
+ver(icone._chi({"app": "gestione.exe", "finestra": "Fattura 12"}) == icone._chi({"app": "gestione.exe", "finestra": "Clienti"}), "un programma col suo nome e' sempre lui, qualunque cosa dica il titolo")
+ver(icone._chi({"app": "chrome", "finestra": "Posta (3) - Gmail - Google Chrome"}) == "chrome|gmail", "un sito e' un programma a parte", icone._chi({"app": "chrome", "finestra": "Posta (3) - Gmail - Google Chrome"}))
+# la barra cambia disegni (un'altra pagina dello stesso programma): il mouse sopra non basta per dire che e' quella di prima
+vero_disegno, POS[0] = disegno, centro(2)
+disegno = lambda d, i, x, y, l=20, colore=None: d.polygon([(x + 10, y + 1), (x + 19, y + 10 + i % 3), (x + 1 + i, y + 19)], outline=(30, 60, 90))  # noqa: E731
+ver(set(nomi_di(primo)) == {""}, "stesso posto, mouse sopra, un altro disegno: non e' quella", nomi_di(primo))
+disegno = vero_disegno
+
+# un nome letto che nell'elenco non torna: un giro solo, e poi si dice
+da_capo()
+giri = []
+scopri, icone.scopri = icone.scopri, lambda *a, **k: (giri.append(1), (True, ["Agenda"]))[1]
+no, si = errore(S.clicca_elemento, {"nome": "Agenda"})
+ver(no and len(giri) == 1 and not CLIC, "trovata e poi sparita: non ci riprova all'infinito", (no[:200], len(giri)))
+icone.scopri = scopri
+
+# i nomi messi dalla fabbrica non sono nomi
+for codice, atteso in (("QApplication.MainWindow.QToolBar.QToolButton", ""), ("toolStripButton3", ""), ("TSpeedButton", ""), ("pictureBox2", ""), ("btnSalvaTutto", "Salva Tutto"), ("SaveButton", "Save"), ("Quit", "Quit"), ("menuButton", "menu")):
+    ver(elementi._nome_nascosto("", codice) == atteso, f"«{codice}»: {atteso or 'senza nome'}", elementi._nome_nascosto("", codice))
+
+# disegni sottili, tutti dello stesso colore: si distinguono, e col mouse sopra (o in negativo) sono ancora loro
+def sottile(k, fondo=(240, 240, 240), penna=(40, 60, 90)):
+    q = Image.new("RGB", (32, 32), fondo)
+    w = ImageDraw.Draw(q)
+    [lambda: [w.line((7, y, 25, y), fill=penna) for y in (9, 14, 19, 24)], lambda: [w.line((x, y, 32 - x, y), fill=penna) for x, y in ((7, 9), (11, 14), (7, 19), (11, 24))], lambda: w.rectangle((8, 7, 24, 25), outline=penna),
+     lambda: (w.rectangle((8, 7, 24, 25), outline=penna), w.line((12, 12, 20, 12), fill=penna)), lambda: w.ellipse((8, 8, 24, 24), outline=penna), lambda: (w.line((16, 7, 16, 25), fill=penna), w.line((10, 19, 16, 25), fill=penna), w.line((22, 19, 16, 25), fill=penna)),
+     lambda: (w.line((16, 7, 16, 25), fill=penna), w.line((10, 13, 16, 7), fill=penna), w.line((22, 13, 16, 7), fill=penna))][k]()
+    return icone.impronta(q)
+
+
+sottili = [sottile(k) for k in range(7)]
+ver(all(icone._uguali(a, b) == (i == j) for i, a in enumerate(sottili) for j, b in enumerate(sottili)), "sette disegni fatti di righe sottili si distinguono", [(i, j) for i, a in enumerate(sottili) for j, b in enumerate(sottili) if icone._uguali(a, b) != (i == j)])
+ver(all(icone._somiglia(sottili[k], sottile(k, *c)) for k in range(7) for c in (((205, 228, 247),), ((0, 120, 215), (255, 255, 255)), ((60, 60, 60), (240, 240, 240)), ((240, 240, 240), (170, 170, 170)))), "accesi, in negativo o grigi hanno la stessa forma")
+ver(icone.impronta(Image.new("RGB", (32, 32), (240, 240, 240))) == () and not icone._uguali((), ()), "dove non c'e' disegnato niente non c'e' un'icona")
 
 # --- foto, testo, righe di una tabella: non sono icone
 random.seed(4)

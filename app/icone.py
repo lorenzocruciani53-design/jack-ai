@@ -46,22 +46,34 @@ def senza_nome(dati: dict | None) -> list[dict]:
 
 
 def impronta(img) -> tuple:
-    """Com'e' fatto il disegno: i suoi punti, ridotti e contati dal colore che ha intorno. Il bordo non conta: sotto il mouse, o premuto, si colora."""
+    """Com'e' fatto il disegno: i suoi punti, ridotti e contati dal colore che ha intorno, e la sua forma senza i colori. Il bordo non conta: sotto il mouse, o premuto, si colora.
+    () = non c'e' disegnato niente."""
     p = img.convert("RGB").resize((_QUANTO, _QUANTO)).tobytes()
     righe, fondo = range(_QUANTO), []
     for c in range(3):
         bordo = sorted(p[3 * (y * _QUANTO + x) + c] for y in righe for x in righe if y in (1, _QUANTO - 2) or x in (1, _QUANTO - 2))
         fondo.append(bordo[len(bordo) // 2])
-    return tuple(p[3 * (y * _QUANTO + x) + c] - fondo[c] for y in righe[1:-1] for x in righe[1:-1] for c in range(3))
+    colori = tuple(p[3 * (y * _QUANTO + x) + c] - fondo[c] for y in righe[1:-1] for x in righe[1:-1] for c in range(3))
+    quanto = [max(abs(colori[i]), abs(colori[i + 1]), abs(colori[i + 2])) for i in range(0, len(colori), 3)]
+    alto = max(quanto)
+    return (colori, tuple(v / alto if v > 0.18 * alto else 0.0 for v in quanto)) if alto > 12 else ()
 
 
+def _distanza(a: tuple, b: tuple) -> float:
+    """0 = lo stesso disegno, 1 = niente in comune."""
+    return sum(abs(x - y) for x, y in zip(a, b)) / max(0.01, sum(map(abs, a)) + sum(map(abs, b)))
+
+
+# Misurato sulle icone di Windows (25/12/2026): la stessa col mouse sopra, premuta o in negativo e' distante al massimo 0,07 nella forma; due diverse che si somigliano (righe allineate a sinistra e
+# al centro) 0,06. Prima «uguali» ne confondeva una su cento, e in un programma in Qt Jack ha premuto «Invia per posta» al posto di «Stampa elenco».
 def _uguali(a: tuple, b: tuple) -> bool:
-    diversi = 0
-    for i in range(0, min(len(a), len(b)), 3):
-        diversi += max(abs(a[i] - b[i]), abs(a[i + 1] - b[i + 1]), abs(a[i + 2] - b[i + 2])) > 60
-        if diversi > 7:
-            return False
-    return True
+    """La stessa icona, ovunque sia."""
+    return bool(a and b) and _distanza(a[1], b[1]) <= 0.045 and _distanza(a[0], b[0]) <= 0.12
+
+
+def _somiglia(a: tuple, b: tuple) -> bool:
+    """La stessa forma, anche accesa, premuta o grigia: basta solo quando e' anche nello stesso posto."""
+    return bool(a and b) and _distanza(a[1], b[1]) <= 0.1
 
 
 def _sopra(z: tuple) -> bool:
@@ -74,14 +86,15 @@ def _sopra(z: tuple) -> bool:
 
 
 def _nota(note: list[dict], z: tuple, f: tuple | None, finestra: tuple) -> dict | None:
-    """L'icona gia' guardata che e' questa. Senza immagine (la finestra sta dietro), o col mouse sopra, si riconosce solo dal posto, e solo se la finestra e' grande come allora."""
+    """L'icona gia' guardata che e' questa. Senza immagine (la finestra sta dietro) si riconosce solo dal posto, e solo se la finestra e' grande come allora; se l'immagine c'e' si guarda sempre:
+    nello stesso posto basta la forma, da un'altra parte dev'essere lei."""
     w, h, dove = z[2] - z[0], z[3] - z[1], (z[0] - finestra[0], z[1] - finestra[1])
-    f = None if f and _sopra(z) else f
-    vicine = [n for n in note if abs(n["w"] - w) <= 2 and abs(n["h"] - h) <= 2 and (_uguali(n["f"], f) if f else n["fin"] == (finestra[2] - finestra[0], finestra[3] - finestra[1]))]
-    qui = [n for n in vicine if abs(n["dove"][0] - dove[0]) <= 6 and abs(n["dove"][1] - dove[1]) <= 6]
-    if qui:
-        return qui[0]
-    return vicine[0] if f and vicine and len({n["n"] for n in vicine}) == 1 and not vicine[0].get("img") else None
+    grandi = [n for n in note if abs(n["w"] - w) <= 2 and abs(n["h"] - h) <= 2]
+    qui = [n for n in grandi if abs(n["dove"][0] - dove[0]) <= 6 and abs(n["dove"][1] - dove[1]) <= 6 and (n["fin"] == (finestra[2] - finestra[0], finestra[3] - finestra[1]) if f is None else _somiglia(n["f"], f))]
+    if qui or not f:
+        return qui[-1] if qui else None
+    vicine = [n for n in grandi if _uguali(n["f"], f)]
+    return vicine[0] if vicine and len({n["n"] for n in vicine}) == 1 and not vicine[0].get("img") else None
 
 
 # ------------------------------------------------------------------ l'immagine
@@ -305,8 +318,40 @@ def e_quella(nome, voluto) -> bool:
     return a == b or f" {b} " in f" {a} " or parole_pc.netto(nome) in parole_pc.altre_lingue(str(voluto))
 
 
+# Sotto questi nomi girano programmi che non c'entrano niente fra loro: chi e' lo dice il titolo. (25/12/2026: due programmi in Python, e i nomi delle icone del primo finivano sul secondo)
+_OSPITI = re.compile(r"(?:python|java|powershell|pwsh|electron|node|mshta|applicationframehost|[wc]script|msaccess|dotnet|wine|rundll32|autohotkey|msedgewebview2|jp2launcher|chrome|msedge|firefox|opera|brave|vivaldi|"
+                     r"iexplore|wish|tclsh|ruby|perl|unity|love)[\w.\-]*")
+_BROWSER = re.compile(r"(?:google chrome|chromium|microsoft\S? edge|edge|mozilla firefox|firefox|opera|brave|vivaldi|safari|internet explorer|personale|profilo \w*|profile \w*|lavoro|work|personal)")
+
+
 def _chi(dati: dict) -> str:
-    return str(dati.get("app") or "").lower() or re.sub(r"\d+", "", str(dati.get("finestra") or ""))[-40:].lower()
+    app, titolo = re.sub(r"\.exe$", "", str(dati.get("app") or "").strip().lower()), " ".join(re.sub(r"\d+", "", str(dati.get("finestra") or "")).lower().split())
+    if not app or not _OSPITI.fullmatch(app):
+        return app or titolo[-40:]
+    pezzi = [p.strip(" *•●") for p in re.split(r"\s[-–—|]\s", titolo)]
+    while len(pezzi) > 1 and (not pezzi[-1] or _BROWSER.fullmatch(pezzi[-1])):
+        pezzi.pop()
+    return f"{app}|{pezzi[-1][-60:]}"
+
+
+def _via_di_li(dati: dict, finestra: tuple) -> None:
+    """Il mouse fermo su un'icona tiene aperto il suo suggerimento, che copre quelle accanto e si legge come se fosse un campo: lo si porta sulla barra del titolo, e si aspetta che sparisca."""
+    try:
+        x, y = mano._cursore()
+    except Exception:  # noqa: BLE001
+        return
+    alta = _barra_del_titolo(dati, finestra)
+    in_barra = finestra[0] <= x <= finestra[2] and finestra[1] + alta <= y <= finestra[3] and (y - finestra[1] <= 280 or x - finestra[0] <= 130)
+    if not in_barra and not any(_sopra(e["z"]) for e in senza_nome(dati)):
+        return
+    aperte = {h for h, q in _finestrelle().items() if _vicina(q[1:], x, y)}
+    if not mano.vai((finestra[0] + finestra[2]) // 2, finestra[1] + alta // 2 if alta >= 16 else (finestra[1] + finestra[3]) // 2, 0.08):
+        return
+    mano.mio()
+    fine = time.time() + 0.45
+    while aperte & set(_finestrelle()) and time.time() < fine:
+        time.sleep(0.04)
+    time.sleep(0.12)   # la riga in fondo, o un riquadro disegnato, torna com'era
 
 
 def _zona(dati: dict) -> tuple | None:
@@ -367,6 +412,7 @@ def scopri(voluto: str = "", dati: dict | None = None) -> tuple[bool, list[str]]
         return False, nomi(chi)
     fine, trovata = time.time() + TEMPO, False
     try:
+        _via_di_li(dati, finestra)
         for passo in ("dette", "disegnate"):
             base, note = _foto(finestra), _NOTE.get(chi) or []
             if passo == "dette":
@@ -376,7 +422,8 @@ def scopri(voluto: str = "", dati: dict | None = None) -> tuple[bool, list[str]]
             nuove = []
             for z in zone:
                 pezzo = _ritaglio(base, z, finestra)
-                if pezzo and pezzo.width > 3 and pezzo.height > 3 and not _nota(note, z, impronta(pezzo), finestra):
+                f = impronta(pezzo) if pezzo and pezzo.width > 3 and pezzo.height > 3 else ()
+                if f and not _nota(note, z, f, finestra):   # dove non c'e' disegnato niente non c'e' un'icona
                     nuove.append((z, passo == "disegnate"))
             if nuove and _giro(chi, nuove[:MASSIMO], finestra, voluto, fine):
                 trovata = True
@@ -385,6 +432,7 @@ def scopri(voluto: str = "", dati: dict | None = None) -> tuple[bool, list[str]]
                 break
             if chi in _MUTI or not voluto and passo == "dette" and zone:   # chi ha detto le sue icone non ne ha altre disegnate
                 break
+        _via_di_li(dati, finestra)
     except Exception as exc:  # noqa: BLE001 - schermo bloccato, niente foto: si va avanti senza
         print(f"[icone] giro interrotto: {type(exc).__name__}: {exc}")
     return trovata, nomi(chi)
@@ -432,23 +480,37 @@ def nomina(dati: dict, dietro: bool = False) -> dict:
         mute, viste = senza_nome(dati), [n for n in note if n.get("img")]
         if not finestra or not mute and (dietro or not viste):
             return dati
-        base = None if dietro else _foto(finestra)
+        base, accesa = None if dietro else _foto(finestra), []
         for e in mute:
             pezzo = _ritaglio(base, e["z"], finestra) if base else None
             if (base is None or pezzo and pezzo.width > 3 and pezzo.height > 3) and (n := _nota(note, e["z"], impronta(pezzo) if pezzo else None, finestra)):
                 e.update(vero=e.get("n") or "", n=n["n"], **({"nota": n["a"]} if n["a"] else {}))
+                accesa += [(n["n"], e["z"])] if _sopra(e["z"]) else []
         nuove = []
         for n in viste if base else ():
             z = (finestra[0] + n["dove"][0], finestra[1] + n["dove"][1], finestra[0] + n["dove"][0] + n["w"], finestra[1] + n["dove"][1] + n["h"])
             pezzo = _ritaglio(base, z, finestra)
-            if pezzo and pezzo.width > 3 and pezzo.height > 3 and (_sopra(z) and n["fin"] == (finestra[2] - finestra[0], finestra[3] - finestra[1]) or _uguali(impronta(pezzo), n["f"])) and not any(q["n"] == n["n"] and _tocca(q["z"], z) > 0.5 for q in nuove):
+            if pezzo and pezzo.width > 3 and pezzo.height > 3 and _somiglia(impronta(pezzo), n["f"]) and not any(_tocca(q["z"], z) > 0.5 for q in (*nuove, *(e for e in dati["elementi"] if e.get("z") and e["t"] in _TIPI and e["n"]))):
+                accesa += [(n["n"], z)] if _sopra(z) else []
                 nuove.append({"n": n["n"], "t": "Button", "x": (z[0] + z[2]) // 2, "y": (z[1] + z[3]) // 2, "z": z, "p": False, "v": "", "c": False, "s": "", "img": True, "frase": n["n"],
                               **({"nota": n["a"]} if n["a"] else {})})
+        if accesa and not dietro:   # il suggerimento dell'icona che sta sotto il mouse, scritto nella riga in fondo o in un riquadro, non e' un campo ne' un pulsante
+            voci = [e for e in dati["elementi"] if not (e["t"] in ("Text", "Edit") and e.get("z") and any(_liscio(e["n"]) == _liscio(n) and _tocca(e["z"], z) < 0.5 for n, z in accesa))]
+            dati = {**dati, "elementi": voci} if len(voci) < len(dati["elementi"]) else dati
         if nuove:
             return {**dati, "elementi": [*nuove, *dati["elementi"]]}
     except Exception as exc:  # noqa: BLE001 - schermo bloccato: l'elenco resta quello di prima
         print(f"[icone] nomi non rimessi: {type(exc).__name__}: {exc}")
     return dati
+
+
+def forse_detta_in_fondo(e: dict, dati: dict | None) -> bool:
+    """Quella scritta sta nella riga in fondo alla finestra, e il mouse e' fermo su una barra: puo' essere la spiegazione di un'icona, e cliccarla non fa niente (25/12/2026: «Cestina»)."""
+    finestra = _zona(dati) if dati and e.get("t") == "Text" and e.get("z") else None
+    if not finestra or e["z"][3] < finestra[3] - 60 or e["z"][3] - e["z"][1] > 46:
+        return False
+    alta = _barra_del_titolo(dati, finestra)
+    return _sopra((finestra[0], finestra[1] + alta, finestra[2], finestra[1] + 280)) or _sopra((finestra[0], finestra[1] + alta, finestra[0] + 130, finestra[3] - 60))
 
 
 def da_capo(chat: str) -> None:

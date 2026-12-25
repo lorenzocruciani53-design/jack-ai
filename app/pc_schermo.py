@@ -849,6 +849,10 @@ def _si_puo(e: dict, detto: str) -> None:
                             "l'app chiede la conferma all'utente.")
 
 
+class _ForseIcona(Exception):
+    """Quella scritta forse e' la spiegazione dell'icona che sta sotto il mouse: prima di cliccarla si guardano le icone."""
+
+
 class _GiaCosi(ErroreSchermo):
     """Quello che si voleva scegliere e' gia' scelto: non c'e' niente da cliccare."""
 
@@ -934,6 +938,8 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
                                 "la riga, poi " + (f"«{apre[:40]}»" if apre else "aprila col doppio clic («doppio»)") + ", e scrivi nel campo della scheda che si apre. Per trovare una riga usa "
                                 "pc_elementi con «cerca», o la casella di ricerca del programma.")
         _si_puo(e, elementi._nome_pulito(a.get("nome")))  # anche per scrivere si clicca: su un pulsante sarebbe premerlo
+        if a.get("_icona") is False and e["t"] == "Text" and icone.forse_detta_in_fondo(e, dati or riscontro.ultimo_letto()):
+            raise _ForseIcona
         if scrivere and e.get("p"):
             raise ErroreSchermo("Quello è un campo password: Jack non scrive password. Chiedi all'utente di scriverla lui e di dirti quando ha fatto.")
         return e["x"], e["y"]
@@ -1085,16 +1091,21 @@ def clicca_elemento(a: dict) -> str:
         return arrivata
     if via:
         return _dal_menu(a, via)
+    a["_icona"] = bool(a.get("_icona")) or not a.get("nome")
     try:
         e, x, y = _porta_su(a)
     except _GiaCosi as gia:
         return str(gia) + _dopo(1.0)
+    except _ForseIcona:
+        from . import elementi
+        a.update(_icona=True, **({"numero": None} if icone.scopri(elementi._nome_pulito(a["nome"]))[0] else {}))
+        return clicca_elemento(a)
     except ErroreSchermo as exc:
         from . import elementi
         if a.get("nome") and isinstance(exc.__cause__, elementi.Errore) and not isinstance(exc.__cause__, (elementi.Spento, elementi.Tanti, elementi.Altrove)):
-            trovata, letti = icone.scopri(elementi._nome_pulito(a["nome"]))   # forse e' un pulsante fatto solo di un disegno: ci si passa sopra e si legge che cosa dice
-            if trovata:
-                a.update(numero=None)
+            trovata, letti = icone.scopri(elementi._nome_pulito(a["nome"])) if not a.get("_icona") else (False, [])   # forse e' un pulsante fatto solo di un disegno: ci si passa sopra e si legge che cosa dice
+            if trovata:   # una volta sola: il 25/12/2026, in un programma con la barra disegnata, si richiamava da solo per cinque minuti
+                a.update(numero=None, _icona=True)
                 return clicca_elemento(a)
             if letti:
                 raise ErroreSchermo(str(exc) + icone.racconta(a["nome"], letti)) from exc.__cause__
@@ -1313,7 +1324,8 @@ def leggi_elementi(a: dict) -> str:
     except elementi.Errore as exc:
         trovata, letti = icone.scopri(str(a["cerca"])) if str(a.get("cerca") or "").strip() and not isinstance(exc, elementi.Impegnato) else (False, [])
         if trovata:
-            return elementi.leggi(str(a["cerca"]))[0] + nota
+            with contextlib.suppress(elementi.Errore):
+                return elementi.leggi(str(a["cerca"]))[0] + nota
         raise ErroreSchermo(str(exc) + icone.racconta(str(a.get("cerca") or ""), letti) + nota) from exc
 
 

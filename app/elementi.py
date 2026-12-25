@@ -159,10 +159,18 @@ def _stato(e, tipo: str) -> str:
     return ", ".join(s)
 
 
+# Nomi che ha messo la fabbrica, non chi ha fatto il programma: «QToolButton», «TSpeedButton», «toolStripButton3». Non dicono niente: quel pulsante e' senza nome, e lo si va a leggere (icone.py).
+_DI_FABBRICA = re.compile(r"(?:Q[A-Z][a-z]\w*|wx[A-Z]\w*|T[A-Z][a-z]\w*(?:Button|Btn|Edit|Panel|Label|Image|Grid|Bar|Box)\d*|Gtk[A-Z]\w*|J[A-Z][a-z]\w*|Afx\w*|qt_\w+|(?i:tool[ _-]?strip[ _-]?(?:split|drop[ _-]?down)?[ _-]?(?:button|item)[ _-]?\d*|"
+                          r"(?:push|radio|check|speed|bit|image|icon|pic|picture|cmd|command|ctl|tool|tsb?|tb|link|group|list|combo|text)?[ _-]?(?:button|btn|box|label|lbl|panel|pnl|widget|control|image|picture|img|icon|pane|container|element|item|div|span)[ _-]?\d*|"
+                          r"(?:command|cmd)[ _-]?\d+))")
+
+
 def _nome_nascosto(aiuto, codice) -> str:
     """Un pulsante fatto solo di un'icona: come lo chiama la spiegazione che compare col mouse, o il programma («btnSalvaTutto»)."""
     if str(aiuto or "").strip():
         return " ".join(str(aiuto).split())[:80]
+    if _DI_FABBRICA.fullmatch(str(codice or "").rsplit(".", 1)[-1].strip()):
+        return ""
     nome = re.sub(r"(?i)^(btn|button|cmd|tool|img|ico|icon)_?(?=[A-Z_])|_?(btn|button|icon|btn\d+)$", "", str(codice or "").rsplit(".", 1)[-1])
     nome = " ".join(re.sub(r"(?<=[a-z])(?=[A-Z])|[_\-]+", " ", nome).split())
     return nome[:60] if len(re.findall(r"[^\W\d_]", nome)) >= 3 and not re.search(r"\d{3}", nome) else ""
