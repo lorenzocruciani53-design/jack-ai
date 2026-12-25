@@ -31,7 +31,7 @@ import uvicorn  # noqa: E402
 from fastapi.responses import HTMLResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import ai_router, auth, collegamento_pc, condivisioni, config, gestione, main, pubblicate, rotte_code, siti_vivi, storage, users  # noqa: E402
+from app import ai_router, auth, collegamento_pc, condivisioni, config, due_passaggi, gestione, main, pubblicate, rotte_code, siti_vivi, storage, users  # noqa: E402
 
 ko = fatti = 0
 
@@ -291,6 +291,7 @@ ver(web.get(in_code("Libero 2", LIBERO) + "index.html", headers=CORNICE).content
 # ------------------------------------------------------------------ togliere una pagina segnalata, sospendere un account
 capo = TestClient(main.app, follow_redirects=False, base_url="https://testserver", headers={"Origin": "https://testserver"})
 capo.cookies.set(auth.COOKIE_NAME, auth.create_session_token("capo"))
+due_passaggi.conferma("capo", due_passaggi._codice(due_passaggi.inizia("capo")[0], int(time.time() // 30)))  # senza, la Gestione non si apre
 c = {"nome": "Bar Verdolini", "titolo": "Il sito del bar", "tipo": "sito", "lingua": "it", "icona": "tazza", "motto": "", "colore": "", "stili": ["tovaglia"], "dati": {"telefono": "0721 000000"},
      "sezioni": [{"t": "modulo", "titolo": "Scrivici", "che": "scrivi", "bottone": "", "testo": ""}]}
 nome_sito = siti_vivi._nuovo_nome("Bar Verdolini", "lia", "o1", time.time() + 86400)

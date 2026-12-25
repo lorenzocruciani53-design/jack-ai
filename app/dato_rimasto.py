@@ -159,7 +159,7 @@ def _un_telefono(t: str) -> str:
 def _fuori_posto(elenco: dict, chiesto: str) -> list[str]:
     """Un telefono dove va un nome; il telefono o la mail di prima, e l'utente ne ha detti altri. In un programma che si legge a vista il cursore puo' sembrare una cifra in piu'."""
     fuori = [f"In «{v[1][:40]}» c'e' scritto «{v[2][:40]}», che e' un numero di telefono: rimettici quello che c'era." for v in elenco.values() if v[0] in _CAMPI and _CAMPO_NOME.match(v[1]) and _un_telefono(v[2])]
-    for quale, cosa in ((_CAMPO_TELEFONO, _un_telefono), (_CAMPO_MAIL, lambda t: t.strip().lower() if re.fullmatch(r"\S+@\S+\.\w+", str(t).strip()) else "")):
+    for quale, cosa in ((_CAMPO_TELEFONO, _un_telefono), (_CAMPO_MAIL, lambda t: t.strip().lower() if re.fullmatch(r"[^\s@]+@[^\s@]+\.\w+", str(t).strip()[:120]) else "")):
         detti = [d for d in dati(chiesto) if cosa(d)]
         campi = [v for v in elenco.values() if v[0] in _CAMPI and quale.search(v[1])]
         if len(detti) == 1 and len(campi) == 1 and (c_e := cosa(campi[0][2])) and not c_e[:len(cosa(detti[0]))].endswith(cosa(detti[0])) and not c_e.endswith(cosa(detti[0])) and not cosa(detti[0]).endswith(c_e):

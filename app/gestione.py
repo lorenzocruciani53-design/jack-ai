@@ -172,7 +172,7 @@ async def agisci(chi: str, username: str, azione: str, base: str = "", piano: st
         raise ValueError("Utente non trovato.")
     if azione not in AZIONI:
         raise ValueError("Azione sconosciuta.")
-    if username == chi and azione in ("sospendi", "esci-ovunque"):
+    if username == chi and azione in ("sospendi", "esci-ovunque", "togli-due-passaggi"):  # la sua: dalle impostazioni, con password e codice
         raise ValueError("Non su te stesso: usa le tue impostazioni.")
     nota = ""
     if azione == "link-password":
