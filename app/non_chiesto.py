@@ -130,10 +130,33 @@ def non_esportato(stato: dict, argomenti: dict, chiesto) -> str:
         chiesto, sito=bool(visti) and "schermo" not in visti)
 
 
+# «Quanto devo farmi rimborsare? Ho segnato tutto in viaggi.txt»: e' una domanda, e quel file lo si legge soltanto (25/12/2026: ne aveva riscritto la prima riga).
+_UNA_DOMANDA = re.compile(r"\?|^\W*(?:quant[oaie]|qual[ei]?|chi|che|cosa|dove|quando|come|perch[eé]|dimmi|mi dici|sai|how|what|which|who|where|when|why|tell me|cu[aá]nt[oa]s?|qu[eé]|cu[aá]l|combien|quel(?:le)?s?|wie ?viele?|wer|was|welche[rs]?|wo|wann|"
+                          r"quant[oa]s?|quais|onde)\b", _I)
+_DA_FARE = re.compile(r"\b(?:metti\w*|metter\w*|inseri\w*|aggiung\w*|crea|crea(?:re|mi|l|ne|rl)\w*|fai|fammi\w*|fall[oaie]|fanne|facci(?:l[oaie]|ne)?|salva|salva(?:re|l|m|rl)\w*|copi[ao]\w*|sposta\w*|cancell\w*|elimin\w*|togli\w*|cambi\w*|modific\w*|"
+                      r"scriv\w*|rinomin\w*|sistem\w*|corregg\w*|aggiorn\w*|segna(?:re|l\w*|m\w*)?|annota\w*|riempi\w*|compil\w*|ordina\w*|divid\w*|unisc\w*|unir\w*|prepar\w*|traduc\w*|tradur\w*|stampa\w*|convert\w*|sostitu\w*|riscriv\w*|riordin\w*|"
+                      r"organizz\w*|archivi\w*|butta\w*|svuota\w*|puli\w*|completa\w*|annull\w*|rimett\w*|ripristin\w*|recuper\w*|puoi|potresti|riesci a|vorrei|voglio|mi serv\w*|ho bisogno|devi|proced\w*|ok|sì|"
+                      r"put|add|insert|create|make|save|copy|move|delete|remove|change|edit|write|rename|fix|correct|update|fill|sort|split|merge|prepare|translate|print|convert|replace|rewrite|clean|undo|restore|can you|could you|please|i (?:want|need)|yes|"
+                      r"pon\w*|añad\w*|guard\w*|muev\w*|mover|borr\w*|quit\w*|escrib\w*|renombr\w*|corrig\w*|actualiz\w*|haz\w*|puedes|quiero|necesito|por favor|sí|"
+                      r"mets|ajout\w*|crée\w*|enregistr\w*|déplac\w*|supprim\w*|enlèv\w*|chang\w*|modifi\w*|écri\w*|renomm\w*|remplac\w*|fais|peux-tu|pouvez-vous|je veux|s'il|oui|"
+                      r"setz\w*|füg\w*|erstell\w*|mach\w*|speicher\w*|kopier\w*|verschieb\w*|lösch\w*|änder\w*|schreib\w*|umbenenn\w*|korrigier\w*|ersetz\w*|trag\w*|kannst du|bitte|ich (?:möchte|will|brauche)|ja|"
+                      r"põe\w*|coloc\w*|adicion\w*|cri[ae]\w*|mov[ea]\w*|apag\w*|tir[ae]\w*|mud[ae]\w*|escrev\w*|renome\w*|corrij\w*|faz\w*|faça\w*|podes?|quero|preciso|sim)\b", _I)
+_TOCCA_I_SUOI = ("cambia_testo", "scrivi", "cestina", "rinomina", "sposta", "traduci", "correggi", "riscrivi")
+
+
+def solo_una_domanda(chiesto) -> bool:
+    """Ha chiesto soltanto di sapere qualcosa: niente di scritto, spostato o cambiato."""
+    testo = str(chiesto or "")[:4000]
+    return bool(_UNA_DOMANDA.search(testo)) and not _DA_FARE.search(testo)
+
+
 def sui_file(azione: str, argomenti: dict, chiesto) -> str:
     """Il rifiuto per un'azione sui file che nella richiesta non c'e', con quella giusta. "" = si puo' fare."""
     if not si_capisce(chiesto):
         return ""
+    if azione in _TOCCA_I_SUOI and solo_una_domanda(chiesto):
+        return ("NON CAMBIATO: l'utente ha fatto una domanda, e non ha chiesto di scrivere o cambiare niente nei suoi file: restano com'erano. Rispondigli adesso con quello che hai letto; se gli puo' servire anche scritto, "
+                "chiediglielo in fondo alla risposta.")
     if azione == "sposta" and _RINOMINA.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _ESCE_DA_UN_PROGRAMMA.search(chiesto):
         return "NON FATTO: l'utente non ha chiesto di spostare niente. " + invece(argomenti, chiesto)
     if azione == "stampa" and not lavoro_pc.da_stampare(chiesto) and not ("pdf" in str(argomenti.get("stampante") or "").lower() and "pdf" in chiesto.lower()):

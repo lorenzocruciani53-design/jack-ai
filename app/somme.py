@@ -280,8 +280,33 @@ def _c_era(cifre: str, testi: list[str]) -> bool:
     return any(cerca.search(t) for t in testi)
 
 
+_ADDENDI = re.compile(r"(?<![\d.,])\d[\d.,]{0,14}(?: ?[a-z€]{0,5} ?\+ ?\d[\d.,]{0,14}){2,60}", _I)
+_DUE_NUMERI = re.compile(r"(?<![\d.,/:])(?P<a>\d{1,6}(?:[.,]\d{1,3})?) ?(?P<u>km|kg|€|euro|ore|h|l|litri|pz|pezzi|miles?|hours?|stunden|heures?|horas?)?\b(?P<t>[^\d\n;|]{0,40}?)(?:\b(?:e|più|piu'|and|plus|und|y|et)|\+)"
+                         r" (?P<b>\d{1,6}(?:[.,]\d{1,3})?)(?! ?[%°/:]|[.,]?\d) ?(?P<v>km|kg|€|euro|ore|h|l|litri|pz|pezzi|miles?|hours?|stunden|heures?|horas?)?\b", _I)
+
+
+def _uno_di_due(stato: dict, chiesto: str, risposta: str) -> str:
+    """«Fondi, 37 km all'andata e 37 al ritorno», e nel conto di 37 ce n'e' uno solo (25/12/2026). "" = i numeri di ogni riga ci sono tutti."""
+    if not vuole(chiesto):
+        return ""
+    conti = [m[0] for m in _ADDENDI.finditer(risposta)] + [m[0] for x in (stato.get("messages") or [])[-60:] if isinstance(x, dict) for c in x.get("tool_calls") or ()
+                                                          if (c.get("function") or {}).get("name") == "calcola" for m in _ADDENDI.finditer(str(c["function"].get("arguments") or ""))]
+    for conto in conti[:6]:
+        messi = Counter(conti_giusti.numero(n.rstrip(".,")) for n in re.findall(r"\d[\d.,]*", conto))
+        for riga in dict.fromkeys(r.strip() for t in stato.get("letti_pc") or [] for r in str(t)[:40_000].splitlines() if len(r) < 400):
+            if not (m := _DUE_NUMERI.search(riga)) or not (m["u"] or m["v"]) or m["u"] and m["v"] and m["u"].lower() != m["v"].lower():
+                continue
+            a, b = conti_giusti.numero(m["a"]), conti_giusti.numero(m["b"])
+            if messi[a] == 1 if a == b else bool(messi[a]) != bool(messi[b]):
+                return (f"Nella riga «{riga[:160]}» i numeri sono due, {m['a']} e {m['b']}, e nel conto ne hai messo uno solo. Se servono tutti e due per quello che ha chiesto l'utente, sommali tutti e due: ripassa le righe una per "
+                        "una, rifai il conto con calcola scrivendo ogni numero, e rispondi col risultato giusto.")
+    return ""
+
+
 def a_mente(stato: dict, chiesto: str, risposta: str) -> str:
     """Quello che non va nel totale che sta per dire, detto a Jack. "" = va bene."""
+    if meta := _uno_di_due(stato, chiesto, risposta):
+        return meta
     if s := _somma_sbagliata(risposta):
         return (f"Il conto «{s.conto[:300]} = {s.detto}» e' sbagliato: fa {s.giusto}. Riscrivi la risposta col numero giusto dappertutto, anche dove il totale e' detto da solo e nei numeri che "
                 "ne vengono fuori.")

@@ -69,6 +69,7 @@ from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: 
 from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
+from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
 from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha detto lui, mai un «Mario Rossi» inventato
@@ -5040,7 +5041,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return f"Errore: l'azione «{azione[:40]}» qui non c'e'. Ci sono: {', '.join(_FILE_AZIONI)}. Per aprire un file: pc_apri, con «cosa» = il suo percorso."
     if stato.get("chi"):
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
-    utente = stato["username"]
+    utente, in_piu = stato["username"], ""
     if a.get("file") and not pronto:   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente
         a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.intera(stato)[:3000].lower())))[:120]
     if azione in ("traduci", "correggi", "riscrivi"):
@@ -5083,6 +5084,13 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             a["nati_da"] = round(time.time() - stato["comincia"] + 3) if stato.get("comincia") else 60
         if azione == "rinomina" and (ordine := lavoro_pc.in_ordine(estranei.chiesto(stato))):
             a["ordina"] = ordine
+        if azione == "rinomina" and nomi_da_esempio.esempio(intera := estranei.intera(stato)):   # «"verbale 7 marzo 2024" deve diventare "2024-03-07 verbale"»: i nomi li fa il codice (25/12/2026)
+            elenco = {}
+            if nomi_da_esempio.li_vuole_tutti(a):
+                elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": a.get("cartella")}, attesa=40)
+            a, in_piu = nomi_da_esempio.sistema(intera, a, str(elenco.get("testo") or ""))
+            if not in_piu and (no := nomi_da_esempio.contro_l_esempio(intera, a)):
+                return no
         firma = json.dumps([azione, a.get("file"), a.get("cartella"), a.get("in")], ensure_ascii=False, default=str)
         if firma not in stato.setdefault("file_riguardati", set()):  # rifatta uguale passa: ci ha pensato
             stato["file_riguardati"].add(firma)
@@ -5105,7 +5113,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")})
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)) if esito.get("dati") else (
-            f"{pc['nome']}: {esito.get('testo') or 'niente.'}" + (f"\n({primo[:300]})" if primo.startswith("Sono ") else da_un_file.tutti_insieme(str(esito.get("testo") or ""))))
+            f"{pc['nome']}: {esito.get('testo') or 'niente.'}" + (f"\n({primo[:300]})" if primo.startswith("Sono ") else nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or da_un_file.tutti_insieme(str(esito.get("testo") or ""))))
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
     modo = stato.get("modo") or permessi_code.PREDEFINITO
@@ -5145,7 +5153,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if int(esito.get("quanti") or 0) or azione == "annulla":
         _ricevuta(stato, _ricevuta_dei_file(azione, esito) + f" ({pc['nome']})", visto=not esito.get("no"))
-    return f"{pc['nome']}: {esito.get('testo')}"
+    return f"{pc['nome']}: {esito.get('testo')}{in_piu}"
 
 
 async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine: str = "o") -> str:

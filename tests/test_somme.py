@@ -94,6 +94,15 @@ for risposta in ("A novembre hai speso circa 400 €.", "Non ho trovato il file.
 ver(not S.a_mente(stato, "Apri la calcolatrice", "In tutto 341,35 €."), "se non ha chiesto un totale non si guarda")
 ver(not S.a_mente(stato, "quanto costa l'acqua?", "Acqua 6 x 1,5 = 2,40 €, l'ho letto li'.") or "calcola" in S.a_mente(stato, "quanto costa l'acqua?", "Acqua 6 x 1,5 = 2,40 €, l'ho letto li'."), "un'offerta non e' un conto sbagliato")
 ver("somma" in fine_lavoro._CONTROLLI, "e il controllo c'e', prima di rispondere")
+VIAGGI = "Chilometri di dicembre\n1 dic - Latina, consegna campioni, 48 km\n4 dic - Roma, fiera, 126 km\n9 dic - Fondi dal cliente nuovo, 37 km all'andata e 37 al ritorno\n15 dic - Terracina e Gaeta, 92 km\n18 dic - Aprilia, 64 km"
+RIMBORSO, viaggi = "Quanto devo farmi rimborsare per i viaggi di dicembre?", {**stato, "letti_pc": [VIAGGI]}
+ver("37 e 37" in S.a_mente(viaggi, RIMBORSO, "154,14 €: 48 + 126 + 37 + 92 + 64 = 367 km."), "una riga con due numeri, e nel conto ce n'e' uno solo: si ricontrolla", S.a_mente(viaggi, RIMBORSO, "48 + 126 + 37 + 92 + 64 = 367"))
+ver("37 e 37" in S.a_mente({**viaggi, "messages": [{"role": "assistant", "tool_calls": [{"function": {"name": "calcola", "arguments": '{"espressione": "48+126+37+92+64"}'}}]}]}, RIMBORSO, "In tutto 154,14 €."), "anche se il conto l'ha fatto con «calcola»")
+ver("due" not in S.a_mente(viaggi, RIMBORSO, "48 + 126 + 37 + 37 + 92 + 64 = 404 km."), "ci sono tutti: va bene")
+ver("due" not in S.a_mente({**stato, "letti_pc": ["1 dic - dalle 9 e 30, 48 km\n2 dic - 126 km\n3 dic - 64 km"]}, RIMBORSO, "48 + 126 + 64 = 238 km."), "«dalle 9 e 30» e' un orario")
+t0 = time.time()
+S.a_mente({**stato, "letti_pc": ["37 km e " * 4000, "1 " * 20000] * 2}, RIMBORSO, "1 + " * 5000 + "2")
+ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", time.time() - t0)
 
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)
