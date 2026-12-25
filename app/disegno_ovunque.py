@@ -1358,10 +1358,8 @@ class _Disegno:
                 for linea in s["linee"]:
                     quanti, vuoti, suoi = self._mancano(foglio, linea, colori[n:])
                     tutti, mancano = tutti + quanti, mancano + vuoti
-                    if not self.vettori:
-                        pezzi += suoi
-                    elif vuoti > max(8, 0.3 * quanti):       # su una lavagna ogni tratto in piu' la rallenta: si rifa' solo una linea persa quasi tutta
-                        pezzi += [q for q in suoi if len(q) > 1]
+                    # Su una lavagna ogni tratto in piu' la rallenta: li' si rifanno solo i pezzi lunghi, quelli che lasciano un buco.
+                    pezzi += [q for q in suoi if not self.vettori or sum(max(abs(a - c), abs(b - d)) for (a, b), (c, d) in zip(q, q[1:])) >= 20 * self.segno.spesso]
                 persi += mancano
                 if pezzi if self.vettori else mancano >= (max(12, 0.01 * (tutti - erano)) if self.cambio > 0.8 else 2):     # per due puntini non si riapre la finestra dei colori
                     rifare.append((n, pezzi))
