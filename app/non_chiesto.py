@@ -282,11 +282,16 @@ _DI_CHE = {k: re.compile(v, _I) for k, v in {
     "schermo_si_spegne": _SI_SPEGNE, "pc_si_sospende": _SI_SPEGNE, "spegni_schermo": _SI_SPEGNE,
     "avvio": r"\bavvi|\baccen[ds]|\bacces|\bda sol[oaie]\b|\bpart(?:e|a|ono|ire)\b|\bautomatic|\bstart|\bboot|\bturn\w* on|\blent|\bveloc|\bslow|\bfast|\bspeed|\barran|\bencend|\bd[ée]marr|\ballum|\bhochfahr|\bautostart|\binici|\bliga",
     "blocca": r"blocc(?!o\s+(?:note|appunti))|\block|sperr|verrouill|bloqu|trav|\bvia\b|\besco\b|\buscit|away|\bleav|password|sicur|\bpausa|break",
+    **dict.fromkeys(("doppio_clic", "velocita_mouse", "mano_mouse", "grandezza_freccia"),
+                    r"\bmouse|\bmaus|\bsouris|\brat[oóã]n?\b|\btopo|puntator|cursor|\bfrecc|pointer|zeiger|ponteiro|puntero|doppio.?clic|doppi|double.?cli|mancin|left.?hand|linksh|gauch|\bzurd|canhot|touch ?pad"),
+    "estensioni_file": r"estension|extens|\bendung|dateiendung|\.\w{2,4}\b|tipo d[ei]\w* file|che tipo|file type|\bpdf\b.*\bjpe?g|dateityp",
+    "file_nascosti": r"nascost|hidden|versteckt|cach[ée]|ocult|invisibil|spariti|non (?:li |lo |la |le )?ved",
 }.items()}
 _DI_CHE["muto"] = _DI_CHE["volume"]
 _COME_SI_DICE = {"tema": "del tema", "sfondo": "dello sfondo", "volume": "del volume", "muto": "dell'audio", "luminosita": "della luminosita'", "schermo_si_spegne": "di quando si spegne lo schermo",
                  "pc_si_sospende": "di quando si sospende il computer", "spegni_schermo": "di spegnere lo schermo", "blocca": "di bloccare il computer",
-                 "avvio": "dei programmi che si aprono da soli"}
+                 "avvio": "dei programmi che si aprono da soli", "doppio_clic": "del doppio clic", "velocita_mouse": "della velocita' del mouse", "mano_mouse": "dei pulsanti del mouse",
+                 "grandezza_freccia": "della freccia del mouse", "estensioni_file": "delle estensioni dei file", "file_nascosti": "dei file nascosti"}
 
 
 # «Com'e' messo il mio PC?», «perche' e' lento?»: li' leggere le impostazioni serve.

@@ -1336,7 +1336,7 @@ def batteria() -> dict:
     return {"testo": f"Batteria al {s.percento & 0xFF}%, {rete}.", "valore": s.percento & 0xFF}
 
 
-_QUALI_IMPOSTAZIONI = "Impostazione sconosciuta: luminosita, volume, muto, blocca, spegni_schermo, batteria, disco, computer, avvio, tema, sfondo, schermo_si_spegne o pc_si_sospende."
+_QUALI_IMPOSTAZIONI = "Impostazione sconosciuta: luminosita, volume, muto, blocca, spegni_schermo, batteria, disco, computer, avvio, tema, sfondo, schermo_si_spegne, pc_si_sospende, doppio_clic, velocita_mouse, mano_mouse, grandezza_freccia, estensioni_file o file_nascosti."
 
 
 def sistema(cosa: str, valore=None) -> dict:

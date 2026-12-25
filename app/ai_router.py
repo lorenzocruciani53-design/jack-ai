@@ -37,7 +37,10 @@ from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
+from . import cambi_di_parole  # il cambio contrario all'ultimo e' «annulla»; prezzi da aumentare
 from . import da_soli  # i programmi che si aprono da soli all'accensione
+from . import mouse_tastiera  # doppio clic, freccia del mouse, estensioni e file nascosti
+from . import pagine_impostazioni  # «Impostazioni mouse»: la pagina giusta, aperta subito
 from . import pronti_file  # cambiare una parola dentro a un file, i doppioni, una cartella per ogni anno: le chiamate gia' pronte
 from . import disegno_a_forme  # quando il generatore di immagini non risponde, il disegno da dipingere lo compone Jack
 from . import ultime_novita  # «cosa c'e' di nuovo in Jack?»: le novita' vere, dal giro guidato dell'app
@@ -1035,7 +1038,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
         if nome == "pc_impostazioni":
             dove = f" su {corto(argomenti['pc'], 20)}" if argomenti.get("pc") else ""
             cosa = _COSE_SISTEMA.get(str(argomenti.get("cosa") or ""), "Impostazioni")
-            if argomenti.get("cosa") in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "avvio"):
+            if argomenti.get("cosa") in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "avvio", *mouse_tastiera.COSE):
                 return f"{cosa}: {corto(argomenti['valore'], 24)}" if argomenti.get("valore") else cosa
             return f"{cosa}{dove}" + (f": {corto(argomenti['valore'], 12)}" if argomenti.get("valore") else "")
         if nome == "pc_comando" and argomenti.get("comando"):
@@ -4869,8 +4872,10 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         cosa = str(argomenti.get("cosa") or "").strip().lower().replace("à", "a").replace("'", "")
         valore = "" if argomenti.get("valore") is None else str(argomenti.get("valore")).strip()
         cosa, valore = _LETTURE.get(cosa, (cosa, valore))
-        cosa = _AVVIO.get(cosa.replace(" ", "_"), cosa)
-        nuova = cosa in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "disco", "computer", "avvio")
+        cosa = mouse_tastiera.quale(_AVVIO.get(cosa.replace(" ", "_"), cosa), valore)
+        nuova = cosa in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "disco", "computer", "avvio", *mouse_tastiera.COSE)
+        if cosa in mouse_tastiera.COSE and _troppo_vecchio(pc, 19):
+            return _troppo_vecchio(pc, 19) + (" Intanto si cambia dalla sua pagina: pc_apri «Impostazioni mouse»." if "file" not in cosa else " Intanto si cambia dal menu Visualizza di una cartella aperta.")
         if nuova and _troppo_vecchio(pc):
             return _troppo_vecchio(pc) + " Intanto si cambia da Impostazioni (pc_apri)."
         legge = cosa in ("batteria", "disco", "computer") or cosa == "avvio" and not da_soli.cambia(valore) or ((nuova or cosa in ("luminosita", "volume")) and not valore)
@@ -5058,6 +5063,12 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         chiesto = estranei.chiesto(stato)
         if no := pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto) or (azione == "cambia_testo" and da_non_scrivere.ripete(stato, a)):
             return no
+        if azione == "cambia_testo" and cambi_di_parole.al_contrario(stato, azione, a):   # rimesso con «annulla»: cambiando al contrario cambierebbero anche le parole che c'erano gia'
+            a = {"azione": "annulla", **(stato["chi"].argomenti if stato.get("chi") else {})}
+            azione = "annulla"
+            in_piu = " (Era il contrario dell'ultimo cambio: ho rimesso il file com'era prima, cosi' le parole che c'erano gia' non sono cambiate.)"
+        if azione == "cambia_testo" and (no := cambi_di_parole.numeri(estranei.intera(stato), a)):
+            return no
         if azione in ("scrivi", "cambia_testo"):
             a, in_piu, no = da_non_scrivere.pulito(stato, a)
             if no:
@@ -5163,6 +5174,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
     fine_lavoro.messi(stato, azione, a, esito)
     in_ordine.segna(stato, azione, a, esito)
+    cambi_di_parole.segna(stato, azione, a, esito)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if int(esito.get("quanti") or 0) or azione == "annulla":
@@ -6160,6 +6172,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
                 or [{"id": "", "pc": pc["id"], "nome": "", "file": ""} for _ in argomenti.get("nomi") or [""]])
         bene, detto = await _salva_disegni(stato, voci, disegni_chat.nomi_dati(voci, argomenti.get("nomi")), str(argomenti.get("cartella") or ""))
         return detto if bene else f"Errore: {detto}"
+    if nome == "pc_apri" and "windows" in str(pc.get("sistema") or "").lower() and (pagina := pagine_impostazioni.windows(argomenti.get("cosa"))):
+        argomenti = {**argomenti, "cosa": pagina}
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     sito = bool(_SITO.search(cosa))  # web.whatsapp.com non e' un programma «.com»
     versione = str(pc.get("versione") or "")

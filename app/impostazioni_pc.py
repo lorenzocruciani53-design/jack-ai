@@ -4,6 +4,7 @@
 spegneva lo schermo subito e diceva «fatto». Qui le cambia come fa il sistema, in un attimo, e risponde solo con quello che ha riletto dopo.
 
 - Tutti: tema chiaro o scuro, sfondo, dopo quanto si spegne lo schermo, dopo quanto si sospende il computer.
+- Tutti: doppio clic, velocita' e grandezza della freccia, mouse per mancini, estensioni dei file, file nascosti (mouse_tastiera.py).
 - Mac e Linux: anche volume, muto, luminosita', batteria, blocco e schermo spento (su Windows li fa da prima pc_strumenti).
 
 Gira sul PC (pc_strumenti.sistema). Quello che su un computer non si puo' cambiare da qui lo dice, e dice dove si cambia: mai «fatto» senza averlo visto."""
@@ -744,6 +745,9 @@ def nuova(cosa: str, valore=None) -> dict | None:
     if cosa == "avvio":
         from . import da_soli
         return da_soli.avvio(valore)
+    from . import mouse_tastiera
+    if (sua := mouse_tastiera.quale(cosa, valore)) in mouse_tastiera.COSE:
+        return mouse_tastiera.cambia(sua, valore)
     return None
 
 

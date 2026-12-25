@@ -54,6 +54,10 @@ on:
       - "app/stampa.py"
       - "app/finestre_pc.py"
       - "app/impostazioni_pc.py"
+      - "app/mouse_tastiera.py"
+      - "app/pagine_impostazioni.py"
+      - "app/nel_documento.py"
+      - "app/pagine_pdf.py"
       - "app/date_campo.py"
       - "app/programmi.py"
       - "app/pc_chiudi.py"
@@ -139,7 +143,7 @@ jobs:
           python -m PyInstaller --noconfirm --windowed --onedir --name Jack
           --add-data "versione.txt:." --add-data "jack.png:."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.insieme --hidden-import app.pc_rete --hidden-import app.permessi_code --hidden-import app.pc_guardia --hidden-import app.gesti_delicati --hidden-import app.pc_git --hidden-import app.pacchetti_noti
-          --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.cornice_domanda --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.programmi --hidden-import app.avvisi --hidden-import app.a_vista --hidden-import app.campi_data --hidden-import app.elenchi_grandi --hidden-import app.mani_file --hidden-import app.parole_dentro --hidden-import app.cambia_parole --hidden-import app.parole_aperte --hidden-import app.cestino --hidden-import app.da_soli --hidden-import app.doppioni --hidden-import app.converti --hidden-import app.quale_riga --hidden-import app.righe_a_vista --hidden-import app.finestra_file --hidden-import app.tabelle --hidden-import app.file_pc --hidden-import app.occupati --hidden-import app.stampa --hidden-import app.finestre_pc --hidden-import app.impostazioni_pc --hidden-import app.date_campo --hidden-import app.pc_chiudi --hidden-import app.cornice_scheda --hidden-import app.pc_vivo
+          --hidden-import app.pc_schermo --hidden-import app.mouse_tastiera --hidden-import app.pagine_impostazioni --hidden-import app.nel_documento --hidden-import app.pagine_pdf --hidden-import app.cornice --hidden-import app.cornice_domanda --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.programmi --hidden-import app.avvisi --hidden-import app.a_vista --hidden-import app.campi_data --hidden-import app.elenchi_grandi --hidden-import app.mani_file --hidden-import app.parole_dentro --hidden-import app.cambia_parole --hidden-import app.parole_aperte --hidden-import app.cestino --hidden-import app.da_soli --hidden-import app.doppioni --hidden-import app.converti --hidden-import app.quale_riga --hidden-import app.righe_a_vista --hidden-import app.finestra_file --hidden-import app.tabelle --hidden-import app.file_pc --hidden-import app.occupati --hidden-import app.stampa --hidden-import app.finestre_pc --hidden-import app.impostazioni_pc --hidden-import app.date_campo --hidden-import app.pc_chiudi --hidden-import app.cornice_scheda --hidden-import app.pc_vivo
           --hidden-import app.pc_browser --hidden-import app.pc_pagina --hidden-import app.parole_pc --hidden-import app.tastiera --hidden-import app.menu --hidden-import app.ricordo --hidden-import app.foto --hidden-import app.strato --hidden-import app.sistema --hidden-import app.mac
           --hidden-import app.linux --hidden-import app.linux_x11 --hidden-import app.linux_gnome --hidden-import app.linux_tasti --hidden-import app.linux_voci --hidden-import app.linux_programmi --collect-submodules Xlib --hidden-import jeepney.io.blocking
           --hidden-import webview.platforms.qt --hidden-import PyQt6.QtWebEngineWidgets --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519

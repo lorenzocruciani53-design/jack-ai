@@ -654,7 +654,7 @@ def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool 
 
 def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = False) -> list[dict]:
     """In fondo alla domanda (nella copia che parte): le finestre gia' aperte e, per un lavoro sulle parole di un file, le chiamate gia' scritte. Li' anche un modello piccolo le legge."""
-    from . import da_soli, da_un_file, pronti_documenti, pronti_file
+    from . import da_soli, da_un_file, mouse_tastiera, pronti_documenti, pronti_file
     elenco = "; ".join(f"«{f}»" for f in aperte)
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
@@ -663,7 +663,7 @@ def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = F
             nota = (f"\n\n(Dal computer, non dall'utente: {quando} queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
                     "pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)") if aperte else ""
             sue = dieta.solo_sue(m["content"])
-            if pronte := (pronti_file.nel_testo_aperto(sue, aperte) or coi_file and (pronti_file.pronte(sue) or pronti_documenti.pronte(sue) or da_un_file.pronte(sue)) or da_soli.pronta(sue)):
+            if pronte := (pronti_file.nel_testo_aperto(sue, aperte) or coi_file and (pronti_file.pronte(sue) or pronti_documenti.pronte(sue) or da_un_file.pronte(sue)) or da_soli.pronta(sue) or mouse_tastiera.pronta(sue)):
                 nota += f"\n\n(Dall'app, non dall'utente: {pronte})"
             return [*messages[:i], {**m, "content": m["content"] + nota}, *messages[i + 1:]] if nota else messages
     return messages
@@ -690,10 +690,10 @@ def coi_file(chiesto) -> str:
 def primo_passo(chiesto, aperte=(), nominato: str = "") -> str:
     """Da dove si comincia, con la chiamata gia' scritta. Un'AI piccola che ha risposto due volte a parole ha chiuso con «sono un modello IA e non ho accesso al tuo computer», e gli strumenti
     li aveva tutti (25/12/2026). "" = da qui non si capisce."""
-    from . import da_soli, da_un_file, pc_chiudi, pronti_documenti, pronti_file
+    from . import da_soli, da_un_file, mouse_tastiera, pc_chiudi, pronti_documenti, pronti_file
     if not isinstance(chiesto, str) or not chiesto.strip():
         return ""
-    for pronte in (lambda t: pronti_file.nel_testo_aperto(t, aperte), pronti_file.pronte, pronti_documenti.pronte, da_un_file.pronte, da_soli.pronta):
+    for pronte in (lambda t: pronti_file.nel_testo_aperto(t, aperte), pronti_file.pronte, pronti_documenti.pronte, da_un_file.pronte, da_soli.pronta, mouse_tastiera.pronta):
         if gia := pronte(chiesto):
             return gia[0].upper() + gia[1:]
     if m := _INDIRIZZO.search(chiesto):

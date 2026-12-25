@@ -824,14 +824,15 @@ TOOLS_SISTEMA = [
                "luminosita', volume, muto, batteria; tema (chiaro o scuro di tutto il computer); sfondo del desktop; schermo_si_spegne (dopo "
                "quanto lo schermo si spegne DA SOLO, o mai); pc_si_sospende (dopo quanto il computer va in sospensione da solo, o mai); blocca (adesso); "
                "disco (quanto spazio libero c'e'); computer (che PC e': sistema, processore, memoria RAM, scheda video, da quanto e' acceso); "
-               "avvio (i programmi che si aprono da soli all'accensione: quali sono, toglierne uno, rimetterlo); "
+               "avvio (i programmi che si aprono da soli all'accensione: quali sono, toglierne uno, rimetterlo); mouse: doppio_clic (quanto tempo aspetta fra i due clic), velocita_mouse, "
+               "grandezza_freccia, mano_mouse (per mancini); cartelle: estensioni_file (.pdf, .jpg nei nomi) e file_nascosti; "
                "spegni_schermo (lo spegne ADESSO: non serve a non farlo spegnere). Risponde con quello che ha riletto dopo.",
                {"pc": _PC_SCELTA,
                 "cosa": {"type": "string", "enum": ["luminosita", "volume", "muto", "batteria", "disco", "computer", "tema", "sfondo", "schermo_si_spegne", "pc_si_sospende",
-                                                    "avvio", "blocca", "spegni_schermo"]},
+                                                    "avvio", "doppio_clic", "velocita_mouse", "grandezza_freccia", "mano_mouse", "estensioni_file", "file_nascosti", "blocca", "spegni_schermo"]},
                 "valore": {"type": "string", "description": "vuoto = leggi com'e' adesso. luminosita'/volume: 0-100 oppure +10 / -10 («un po'»). muto: «si» "
                            "(predefinito) silenzia, «no» riaccende. tema: «scuro» o «chiaro». sfondo: la foto, col nome o il percorso («Immagini/mare.jpg»). "
-                           "schermo_si_spegne e pc_si_sospende: «mai», «10 minuti», e se serve «in carica» o «a batteria» («mai in carica»). disco: la lettera, vuoto = tutti. avvio: «togli Spotify», «metti Spotify», vuoto = quali sono"},
+                           "schermo_si_spegne e pc_si_sospende: «mai», «10 minuti», e se serve «in carica» o «a batteria» («mai in carica»). disco: la lettera, vuoto = tutti. avvio: «togli Spotify», «metti Spotify», vuoto = quali sono. doppio_clic e velocita_mouse: «piu' lento», «piu' veloce», «normale». grandezza_freccia: «piu' grande». mano_mouse: «mancino», «destro». estensioni_file e file_nascosti: «mostra», «nascondi»"},
                 "spiegazione": _SPIEGA}, ["cosa"]),
     _strumento("pc_comando", "Esegue un comando su un PC dell'utente partendo dalla sua cartella utente (non da una "
                "cartella di progetto): per gestire il computer (programmi, processi, rete). Per i file e le cartelle dell'utente "
@@ -925,7 +926,9 @@ _SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", 
                   "pc_browser_leggi", "pc_browser_guarda", "pc_aspetta", "pc_browser_aspetta"}
 _COSE_SISTEMA = {"luminosita": "Luminosità", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria", "tema": "Tema", "sfondo": "Sfondo",
-                 "schermo_si_spegne": "Spegnimento dello schermo", "pc_si_sospende": "Sospensione", "avvio": "Avvio automatico"}
+                 "schermo_si_spegne": "Spegnimento dello schermo", "pc_si_sospende": "Sospensione", "avvio": "Avvio automatico",
+                 "doppio_clic": "Doppio clic", "velocita_mouse": "Velocità del mouse", "grandezza_freccia": "Grandezza della freccia", "mano_mouse": "Pulsanti del mouse",
+                 "estensioni_file": "Estensioni dei file", "file_nascosti": "File nascosti"}
 # Gli schermi che Jack sta usando adesso: utente -> chat -> {pc: come dire al PC di che chat si tratta}. A fine risposta o
 # con Stop il PC lo sa, e lo Stop di una chat non ferma le altre.
 SCHERMI_IN_USO: dict[str, dict[str, dict[str, dict]]] = {}

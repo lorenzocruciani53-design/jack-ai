@@ -2087,6 +2087,9 @@ def _apri_mac(cosa: str, browser: str, comando_ok: bool = False) -> str:
             raise ErroreSchermo(f"Non trovo «{cosa}» su {qui}.")
         mac.apri(percorso)
         return f"Aperto {cosa}."
+    from . import pagine_impostazioni
+    if pagina := pagine_impostazioni.del_mac_e_linux(cosa):   # «Impostazioni mouse»: la pagina giusta, non la prima
+        return f"Aperta la pagina «{pagina}»."
     nome = cosa.removesuffix(".exe")
     _non_un_terminale(nome, comando_ok)
     if not comando_ok and mac.da_chiedere(nome):
