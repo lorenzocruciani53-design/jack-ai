@@ -23,33 +23,44 @@ _MESE = {p: n for n, pp in enumerate(_NOMI_MESI, 1) for p in pp}
 # Sono anche altre parole («you may», «non lo dico mai»): valgono solo coi segnali della loro lingua. «Marco» non c'e': e' un nome, e «março» si riconosce dalla cediglia.
 _DUBBI = {"may": r"(?:in|of|early|late|mid|during|from|until|by)[ -]", "march": r"(?:in|of|early|late|mid|during|from|until|by)[ -]", "mars": r"(?:en|debut|fin|mi|de|du|au|jusqu'en)[ -]",
           "mai": r"(?:(?:im|anfang|mitte|ende|ab|bis|von|seit|en|debut|em|de|ate) |(?:mi|fin)-|fin )"}
-_MESE_SICURO = re.compile(r"\b(?:in|im|en|em|early|late|mid|during|since|until|anfang|mitte|ende|debut|inizio|fine|meta|primi di|ultimi di|mese di|mesi di|month of|mois de|mes de|principios de|finales de|inicio de|fim de|entro|durante)[ -]$")
+_MESE_SICURO = re.compile(r"\b(?:in|im|en|em|early|late|mid|during|since|until|anfang|mitte|ende|debut|inizio|fine|meta|primi di|ultimi di|mese di|mesi di|month of|mois de|mes de|principios de"
+                          r"|finales de|inicio de|fim de|entro|durante)[ -]$")
 _ANCHE_NOMI = frozenset("april june august avril abril julio may march".split())   # April, June, Julio: con la maiuscola e senza «in» sono persone
-_TITOLO = re.compile(r"\b(?:sig|signor[ae]?|signorina|dott|dottor|dottoressa|avv|avvocato|ing|prof|professor\w*|geom|mr|mrs|ms|miss|herrn?|frau|monsieur|madame|senora?|don|donna|zi[oa]|nonn[oa]|famiglia|ditta|studio|family|familie)\.? ?$")
-_PAROLINE = frozenset("""a ad in per entro da dal di del nel tra fra dopo prima verso fino durante inizio fine meta tutto ogni quando se e ed o ma anche solo quanto quale quali cosa i il lo la le gli the for from early late mid during since until by to and or
-    im ab bis anfang mitte ende en debut fin au em de les los pour para por""".split())
+_TITOLO = re.compile(r"\b(?:sig|signor[ae]?|signorina|dott|dottor|dottoressa|avv|avvocato|ing|prof|professor\w*|geom|mr|mrs|ms|miss|herrn?|frau|monsieur|madame|senora?|don|donna|zi[oa]|nonn[oa]"
+                     r"|famiglia|ditta|studio|family|familie)\.? ?$")
+_PAROLINE = frozenset("""a ad in per entro da dal di del nel tra fra dopo prima verso fino durante inizio fine meta tutto ogni quando se e ed o ma anche solo quanto quale quali
+    cosa i il lo la le gli the for from early late mid during since until by to and or im ab bis anfang mitte ende en debut fin au em de les los pour para por""".split())
 _PEZZO_DEL_MESE = (("inizio primi early beginning anfang debut principios principio inicio comeco".split(), 1, 10), ("meta mid middle mitte milieu mediados meados".split(), 10, 20), ("fine late ende fin finales final fim ultimi".split(), 20, 31))
 _ALTRI = re.compile(r"\b(?:tutti gli altri|gli altri mesi|altri mesi|resto dell'anno|altri periodi|(?:all )?other months|rest of the year|ubrige\w*|restliche\w*|autres mois|reste de l'annee|(?:los )?demas meses|resto del ano|(?:os )?(?:outros|demais) meses|resto do ano)\b")
 _SEMPRE = re.compile(r"\b(?:tutto l'anno|sempre apert\w+|all year(?: round)?|year[- ]round|ganzjahrig|das ganze jahr|toute l'annee|todo el ano|(?:o )?ano todo|todo o ano)\b")
 _CHIUSO = re.compile(r"\b(?:chius[oaie]|non apre|closed|geschlossen|ferme|cerrado|fechado)\b")
-_APERTURA = re.compile(r"^(?:periodo di |periodi di |date di |opening |stagione di )?(?:apertura|aperture|apert[oaie]|open(?![ -]?air)|opening|season|geoffnet|offnungszeit\w*|saison|ouvert\w*|abiert[oa]s?|abert[oa]s?|abertura|temporada|stagione)\b")
+_APERTURA = re.compile(r"^(?:periodo di |periodi di |date di |opening |stagione di )?(?:apertura|aperture|apert[oaie]|open(?![ -]?air)|opening|season|geoffnet|offnungszeit\w*|saison|ouvert\w*"
+                       r"|abiert[oa]s?|abert[oa]s?|abertura|temporada|stagione)\b")
 _CHIUSURA = re.compile(r"^(?:periodo di )?(?:chiusura|chiusure|closing|closure|schliesszeit\w*|fermeture|cierre|encerramento)\b")
 # La piscina, la sauna, la reception: aprono e chiudono per conto loro, e il rifugio resta aperto.
 _ALTRA_COSA = re.compile(r"\b(?:piscin\w*|sauna|spa|benessere|reception|ristorant\w*|cucina|bar|"
                          r"deposit\w*|parchegg\w*|garage|impiant\w*|seggiovi\w*|funivi\w*|uffici\w*|segreteria|negozi\w*|"
                          r"spiaggia|palestra|campo|sentier\w*|strad\w*|pool|restaurant|kitchen|desk|office|parking|road|trail|schwimmbad|kuche|piscine|cuisine|cocina|cozinha)\b")
-_CHIUSO_LUI = re.compile(r"^(?:(?:attenzione|avviso|nota|importante|notice|attention|achtung)\W{1,3})?(?:(?:il |la |lo |l'|the |das |die |der |le |el |o )?(?P<chi>[a-z][a-z' ]{1,60}?)\s(?:e'?|is|resta|rimane|sara|rimarra|ist|bleibt|est|esta|restera)\s)?"
-                         r"(?:(?:attualmente|temporaneamente|momentaneamente|currently|temporarily|derzeit|vorubergehend|actuellement|temporairement|actualmente|temporalmente|atualmente)\s)?(?P<da>chius[oaie]|non apre|closed|geschlossen|ferme|cerrado|fechado)\b")
-_UN_POSTO = re.compile(r"(?:rifugio|struttura|hotel|albergo|agriturismo|campeggio|locanda|pensione|b&b|malga|baita|bivacco|ostello|residence|casa|museo|locale|hut|hostel|campsite|hutte|haus|refuge|auberge|refugio|albergue|pousada)")
-_CHIUSO_E_BASTA = re.compile(r"\W*(?:chius[oaie]|non apre|closed|geschlossen|ferme|cerrado|fechado)(?:\s(?:per|for|wegen|pour|por|para)\s(?:lavori|ristrutturazione|restauro|manutenzione|renovation|works?|maintenance|umbau|renovierung|travaux|obras|reformas?)"
+_CHIUSO_LUI = re.compile(r"^(?:(?:attenzione|avviso|nota|importante|notice|attention|achtung)\W{1,3})?(?:(?:il |la |lo |l'|the |das |die |der |le |el |o )?(?P<chi>[a-z][a-z' ]{1,60}?)\s(?:e'?|is|resta"
+                         r"|rimane|sara|rimarra|ist|bleibt|est|esta|restera)\s)?"
+                         r"(?:(?:attualmente|temporaneamente|momentaneamente|currently|temporarily|derzeit|vorubergehend|actuellement|temporairement|actualmente|temporalmente"
+                         r"|atualmente)\s)?(?P<da>chius[oaie]|non apre|closed|geschlossen|ferme|cerrado|fechado)\b")
+_UN_POSTO = re.compile(r"(?:rifugio|struttura|hotel|albergo|agriturismo|campeggio|locanda|pensione|b&b|malga|baita|bivacco|ostello|residence|casa|museo|locale|hut|hostel|campsite|hutte|haus|refuge"
+                       r"|auberge|refugio|albergue|pousada)")
+_CHIUSO_E_BASTA = re.compile(r"\W*(?:chius[oaie]|non apre|closed|geschlossen|ferme|cerrado|fechado)(?:\s(?:per|for|wegen|pour|por|para)\s(?:lavori|ristrutturazione|restauro|manutenzione|renovation"
+                             r"|works?|maintenance|umbau|renovierung|travaux|obras|reformas?)"
                              r"|\s(?:definitivamente|temporaneamente|permanently|temporarily|dauerhaft|definitivement|quest'anno|this year|dieses jahr|cette annee|este ano)){0,2}\W*")
 _VUOLE_APERTI = re.compile(r"\b(?:apert[oaie]|chius[oaie]|aprono|open|closed|geoffnet|geschlossen|ouvert\w*|ferme\w*|abiert\w+|cerrad\w+|abert\w+|fechad\w+)\b")
 _NOME_PROPRIO = re.compile(r"(?<![\w.@/-])[A-ZÀ-Þ][\w'’-]{1,24}(?:\s(?:(?:di|del|della|dei|degli|delle|dello|dell['’]|da|d['’]|of|the|von|der|du|des|de|la|le|el|do|dos)\s?){0,2}[A-ZÀ-Þ0-9][\w'’-]{0,24}){0,4}(?![\w@]|\.\w)")
 _NON_UN_GRUPPO = frozenset("pdf excel word paint windows mac linux whatsapp gmail documenti documents download downloads scaricati immagini pictures desktop scrivania chrome edge firefox google jack internet wifi euro iva".split())
-_A_CHI = re.compile(r"\b(?:mand|invi|scriv|prepar|inoltr|chied|spedi|rispond|send|write|tell|ask|forward|schick|envi|escrib|escrev)\w{0,8}\s(?:[\w']{1,12}\s){0,2}(?:a|ad|al|alla|to|an|para)\s(?:signora?\s)?$")   # «manda a Marco l'elenco»: non e' una zona
-_PIU_STRETTO = re.compile(r"\b(?:sopra|sotto|oltre|almeno|meno di|piu di|al massimo|massimo|under|over|above|below|at least|less than|more than|unter|uber|mindestens|moins de|plus de|menos de|mas de|mais de) (?:i |le |gli |the |di )?\d")
-_ALCUNI = re.compile(r"\b(?:i|gli|le|coi|dei|delle|the|die|les|los|las|os|as|\d{1,2}|due|tre|quattro|cinque|two|three|four|five|zwei|drei|deux|trois|dos|tres) (?:[a-z]{2,14} ){0,2}(?:piu|meno|migliori|prim[ie](?! (?:di|del|giorn|settiman|[a-z]+ (?:giorn|settiman)))|cheapest|best|top|nearest|"
-                     r"gunstigsten|besten|moins|plus|meilleurs?|mejores|mas|melhores|mais)\b|\b(?:qualche|un paio|top \d|alcun[ie]|a few|some of|ein paar|quelques|algun[oa]s)\b")   # «i due rifugi piu' economici»: gli altri non mancano
+_A_CHI = re.compile(r"\b(?:mand|invi|scriv|prepar|inoltr|chied|spedi|rispond|send|write|tell|ask|forward|schick|envi|escrib|escrev)\w{0,8}\s(?:[\w']{1,12}\s){0,2}(?:a|ad|al|alla|to|an"
+                    r"|para)\s(?:signora?\s)?$")   # «manda a Marco l'elenco»: non e' una zona
+_PIU_STRETTO = re.compile(r"\b(?:sopra|sotto|oltre|almeno|meno di|piu di|al massimo|massimo|under|over|above|below|at least|less than|more than|unter|uber|mindestens|moins de|plus de|menos de|mas de"
+                          r"|mais de) (?:i |le |gli |the |di )?\d")
+_ALCUNI = re.compile(r"\b(?:i|gli|le|coi|dei|delle|the|die|les|los|las|os|as|\d{1,2}|due|tre|quattro|cinque|two|three|four|five|zwei|drei|deux|trois|dos|tres) (?:[a-z]{2,14} ){0,2}(?:piu|meno|migliori"
+                     r"|prim[ie](?! (?:di|del|giorn|settiman|[a-z]+ (?:giorn|settiman)))|cheapest|best|top|nearest|"
+                     r"gunstigsten|besten|moins|plus|meilleurs?|mejores|mas|melhores|mais)\b|\b(?:qualche|un paio|top \d|alcun[ie]|a few|some of|ein paar|quelques"
+                     r"|algun[oa]s)\b")   # «i due rifugi piu' economici»: gli altri non mancano
 _UNO_SOLO = re.compile(r"\b(?:quale|qual e|il piu|la piu|quello che costa meno|which|cheapest|the best|welche[rs]?|lequel|laquelle|cual|qual)\b")
 
 
@@ -97,7 +108,8 @@ def _un_nome(g: str, t: str, a: int, b: int) -> bool:
         return True
     if not g[a].isupper() or _MESE_SICURO.search(prima) or re.search(r"\d(?:°|º|\.|st|nd|rd|th)? ?(?:di |de |of )?$", prima) or re.match(r" \d", dopo):
         return False
-    if t[a:b] in _ANCHE_NOMI and not (re.match(r" ?(?:-|–|/|to|and|or|bis|und|a|e|y) ?(?:" + "|".join(_MESE) + r")\b", t[b:b + 24]) or re.search(r"\b(?:" + "|".join(_MESE) + r") ?(?:-|–|/|to|and|or|bis|und|a|e|y) ?$", prima)):
+    if t[a:b] in _ANCHE_NOMI and not (re.match(r" ?(?:-|–|/|to|and|or|bis|und|a|e|y) ?(?:" + "|".join(_MESE) + r")\b", t[b:b + 24]) or re.search(r"\b(?:" + "|".join(_MESE) + r") ?(?:-|–|/|to|and|or"
+            r"|bis|und|a|e|y) ?$", prima)):
         return True
     vicino = re.match(r" ([A-ZÀ-Þ][\w'-]+)", dopo)
     accanto = re.search(r"(?<![\w'])([A-ZÀ-Þ][\w'-]+) $", g[max(0, a - 24):a])
@@ -135,21 +147,25 @@ def periodo(chiesto) -> tuple[tuple[int, int], tuple[int, int], str] | None:
 # Un punto dell'anno: «20 giugno», «June 20», «20/06», «dal 10 al 20 agosto», «fine giugno», «settembre», «Pasqua».
 _M = "|".join(sorted({*_MESE, "marco"}, key=len, reverse=True))
 _FETTE = {p: (a, b) for pp, a, b in _PEZZO_DEL_MESE for p in pp for a, b in [(1, 10) if a == 1 else (11, 20) if a == 10 else (21, 31)]} | {"mi": (11, 20)}
-_FESTE = {**dict.fromkeys("pasqua easter ostern paques pascua pascoa".split(), ((3, 22), (4, 25))), **dict.fromkeys("natale christmas weihnachten noel navidad natal".split(), ((12, 24), (12, 26))), "epifania": ((1, 6), (1, 6)),
+_FESTE = {**dict.fromkeys("pasqua easter ostern paques pascua pascoa".split(), ((3, 22), (4, 25))), **dict.fromkeys("natale christmas weihnachten noel navidad natal".split(), ((12, 24), (12, 26))),
+          "epifania": ((1, 6), (1, 6)),
           "ferragosto": ((8, 15), (8, 15)), "immacolata": ((12, 8), (12, 8)), "ognissanti": ((11, 1), (11, 1)), "pentecoste": ((5, 10), (6, 13))}
 _PUNTO = re.compile(rf"\b(?:(?P<g1>\d{{1,2}})[°º]?\s?(?:al|a|-|–|to|bis|au)\s?(?P<g2>\d{{1,2}})[°º.]?\s(?:di |de |of )?(?P<m1>{_M})"
                     rf"|(?P<g3>\d{{1,2}}|primo|first|ersten?|premier|primero)(?:°|º|\.|st|nd|rd|th|er)?\s(?:di |de |of )?(?P<m2>{_M})"
                     rf"|(?P<m3>{_M})\s(?P<g4>\d{{1,2}})(?:st|nd|rd|th)?(?![\d/.:])"
                     rf"|(?P<g5>\d{{1,2}})[/-](?P<m4>[01]\d)(?:[/-](?:20)?\d\d)?(?![\d/:.])|(?P<g6>\d{{1,2}})\.(?P<m5>\d{{1,2}})\.(?:(?:20)?\d\d)?(?!\d)"
                     rf"|(?:(?P<fetta>{'|'.join(_FETTE)})(?:\s(?:giorni |settimana |days |week )?(?:di|de|of|del mese di)\s|[ -]))?(?P<m6>{_M})|(?P<festa>{'|'.join(_FESTE)}))\b")
-_FINO = re.compile(r"\s?(?:(?:fino|sino) (?:a|al|all'|alla|ai|agli|ad)|a|al|all'|allo|alla|ai|agli|ad|to|until|till|through|bis(?: zum| zu)?|au|aux|jusqu'(?:a|au|aux|en)|hasta(?: el)?|ate(?: o| a)?|ao|aos|[-–—])\s?(?:il |l'|the |den |el |le )?")
+_FINO = re.compile(r"\s?(?:(?:fino|sino) (?:a|al|all'|alla|ai|agli|ad)|a|al|all'|allo|alla|ai|agli|ad|to|until|till|through|bis(?: zum| zu)?|au|aux|jusqu'(?:a|au|aux|en)|hasta(?: el)?|ate(?: o| a)?|ao"
+                   r"|aos|[-–—])\s?(?:il |l'|the |den |el |le )?")
 _FRA = re.compile(r"\b(?:tra|fra|between|zwischen|entre)\s(?:il |the |dem |le |el |o )?$")
-_SENZA_FINE = re.compile(r"\b(?:da|dal|dall'|dalla|dai|dagli|from|since|ab|von|vom|seit|de|du|des|depuis|desde|desde el|(?:fino|sino) a\w{0,3}|until|till|bis|bis zum|hasta|hasta el|ate|ate o|jusqu'\w+)\s?(?:il |the |el )?$")
+_SENZA_FINE = re.compile(r"\b(?:da|dal|dall'|dalla|dai|dagli|from|since|ab|von|vom|seit|de|du|des|depuis|desde|desde el|(?:fino|sino) a\w{0,3}|until|till|bis|bis zum|hasta|hasta el|ate|ate o"
+                         r"|jusqu'\w+)\s?(?:il |the |el )?$")
 _GIORNO = (r"(?:luned\w*|marted\w*|mercoled\w*|gioved\w*|venerd\w*|sabat[oi]|domenic\w*|"
            r"(?:mon|tues|wednes|thurs|fri|satur|sun)days?|montags?|dienstags?|mittwochs?|donnerstags?|freitags?|samstags?|sonntags?|"
            r"lundis?|mardis?|mercredis?|jeudis?|vendredis?|samedis?|dimanches?|lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)")
 # Le parole che non cambiano il periodo. Se ne resta una che non e' qui («prossima», «soci», «estate»), quel testo non e' capito e «chiuso» non si dice.
-_SETTIMANALE = re.compile(rf"\b(?:chius\w+|closed|geschlossen|ferme|cerrado|fechado|riposo)\s(?:il |la |di |on |am |le |el |tutti i |ogni )?(?:settimanale )?{_GIORNO}(?:\s(?:e|and|und|et|y)\s(?:il |la )?{_GIORNO})?(?:\s(?:sera|mattina|pomeriggio))?\b")
+_SETTIMANALE = re.compile(rf"\b(?:chius\w+|closed|geschlossen|ferme|cerrado|fechado|riposo)\s(?:il |la |di |on |am |le |el |tutti i |ogni )?(?:settimanale )?{_GIORNO}(?:\s(?:e|and|und|et|y)\s(?:il "
+                          rf"|la )?{_GIORNO})?(?:\s(?:sera|mattina|pomeriggio))?\b")
 _INNOCUE = re.compile(r"\b(?:dalle|alle|ore|h|orario|von|bis|um)?\s?\d{1,2}[:.h]\d\d\b|\bdalle (?:ore )?\d{1,2} alle (?:ore )?\d{1,2}\b"
                       r"|\bh ?24\b|\b24 ?/ ?24\b|\b24 ore su 24\b|\b7 ?/ ?7\b|\b7 giorni su 7\b|\b(?:meteo|tempo|neve|weather) (?:permettendo|permitting)\b"
                       r"|\b(?:tutti i|ogni|tutto il) giorn[oi]\b|\b(?:daily|every day|taglich|tous les jours|todos los dias|todos os dias)\b"
@@ -157,7 +173,8 @@ _INNOCUE = re.compile(r"\b(?:dalle|alle|ore|h|orario|von|bis|um)?\s?\d{1,2}[:.h]
                       r"temporada|stagion\w*|estiv[ao]|invernal[ei]|period[oi]|dat[ae]|rifugio|struttura|hotel|albergo|campeggio|compres[oiae]|inclus[oiae]|circa|indicativamente|di solito|mesi|mese|months?"
                       r"|il|lo|la|i|gli|le|l|un|una|di|de|del|della|dei|nel|nella|nei|in|a|ad|da|dal|dalla|al|alla|ai|e|ed|o|"
                       r"anche|sempre|solo|soltanto|only|nur|the|of|and|from|to|for|im|am|und|den|dem|von|en|et|du|des|au|les|el|los|y|do|no|na|os|as|em|on|tra|fra|between|zwischen|entre)\b")
-_IN_FORSE = re.compile(r"\b(?:solo|soltanto|solamente|only|nur|seulement|weekend|week-end|fine settimana|sabat[oi]|domenic\w*|wochenende|fin de semana|prenotazione|richiesta|request|appointment|anfrage|gruppi|parzial\w*|ridott\w*)\b")
+_IN_FORSE = re.compile(r"\b(?:solo|soltanto|solamente|only|nur|seulement|weekend|week-end|fine settimana|sabat[oi]|domenic\w*|wochenende|fin de semana|prenotazione|richiesta|request|appointment"
+                       r"|anfrage|gruppi|parzial\w*|ridott\w*)\b")
 _TOLTO = re.compile(r"\b(?:tranne|eccetto|esclus[oaie]|salvo|except|excluding|ausser|sauf|excepto|exceto)\b")
 _NEGA = re.compile(r"\b(?:non|not|nicht|pas|nao|nunca|never|nie)\b")
 _PEZZO = re.compile(r"[;()|\n]|\.\s|,\s(?=(?:solo|soltanto|only|nur|seulement|chius|closed|geschlossen|ferme|cerrad|fechad))"
@@ -182,7 +199,8 @@ def _punto(m: re.Match) -> tuple | None:
 
 
 def _periodi(testo) -> tuple[list, list, list, list, bool]:
-    """(aperto di sicuro, aperto forse, chiuso di sicuro, chiuso forse, si e' capito tutto) di «da giugno a settembre; a maggio e ottobre solo nel weekend», «tutto l'anno tranne novembre», «da fine giugno ai primi di ottobre»."""
+    """(aperto di sicuro, aperto forse, chiuso di sicuro, chiuso forse, si e' capito tutto) di
+    «da giugno a settembre; a maggio e ottobre solo nel weekend», «tutto l'anno tranne novembre», «da fine giugno ai primi di ottobre»."""
     t, tutto = _SETTIMANALE.sub(" ", " ".join(re.sub(r"(?<![\d/.-])20\d\d\b(?![/-])", " ", liscio(_come_scritto(str(testo or "")[:400]))).split())), True
     certi, forse, chiusi, chiusi_forse = [], [], [], []
     if "mai" in t and re.search(r"\bmai\b", t) and not re.search(rf"\b(?:{_DUBBI['mai']})mai\b|\bmai (?:bis|a|au|und|et|e|ate)\b", t):
@@ -311,7 +329,8 @@ def _frasi(chiesto: str, pagine: dict) -> list[str]:
     return fuori[:12]
 
 
-_DINTORNI = re.compile(r"^(?:come (?:arrivare|si arriva|raggiunger\w+)|accesso|dintorni|nei dintorni|vicino\w*|escursion\w*|itinerari\w*|traversat\w*|collegament\w*|distanz\w*|da vedere|cosa vedere|tappe|sentier\w*|getting (?:here|there)|nearby|access|around|anfahrt|umgebung|wanderungen|acces|alentours|como llegar|alrededores|como chegar|arredores)\b")
+_DINTORNI = re.compile(r"^(?:come (?:arrivare|si arriva|raggiunger\w+)|accesso|dintorni|nei dintorni|vicino\w*|escursion\w*|itinerari\w*|traversat\w*|collegament\w*|distanz\w*|da vedere|cosa vedere"
+                       r"|tappe|sentier\w*|getting (?:here|there)|nearby|access|around|anfahrt|umgebung|wanderungen|acces|alentours|como llegar|alrededores|como chegar|arredores)\b")
 _NON_LI = re.compile(r"\b(?:da|dal|dalla|dall'|dallo|verso|vicin[oa] a\w{0,3}|fino a\w{0,3}|oltre|lontan\w+ d\w{1,4}|collegat\w+ \w{1,4}|confina con|from|to|towards?|near|via|von|vom|nach|nahe|depuis|vers|"
                      r"pres d\w{1,2}|desde|hacia|cerca de|perto d\w)\s?(?:la |il |l'|lo |le |the |der |dem |el )?$")
 
@@ -361,7 +380,8 @@ def aggiungi(stato: dict, chiesto, pagine: dict[str, list[str]]) -> str:
         dicono, chissa, casella = _chi_lo_dice(f, pagine)
         if not 0 < len(dicono) < len(pagine) or si is not None and not set(dicono) & set(si):
             continue
-        righe.append(f"Con scritto proprio «{f}» ce ne sono {len(dicono)} su {len(pagine)}: {', '.join(dicono)}." + (f" Ne parla{'no' if len(chissa) > 1 else ''} anche {', '.join(chissa[:8])}, in mezzo ad altre parole: guarda tu se e' li'." if chissa else " Gli altri no."))
+        righe.append(f"Con scritto proprio «{f}» ce ne sono {len(dicono)} su {len(pagine)}: {', '.join(dicono)}."
+                     + (f" Ne parla{'no' if len(chissa) > 1 else ''} anche {', '.join(chissa[:8])}, in mezzo ad altre parole: guarda tu se e' li'." if chissa else " Gli altri no."))
         si = [n for n in pagine if n in dicono and (si is None or n in si)]
         no |= {n: f"non e' di «{f}»" for n in pagine if n not in dicono and n not in chissa}
         forse += chissa
@@ -420,8 +440,10 @@ def _sbagliati(stato: dict, righe: list[str], chiesto: str) -> str:
         return ""
     di_troppo = [n for n in corti if n in messi and n in g["no"]]
     mancano = [n for n in g["si"] if n not in nominati] if not _PIU_STRETTO.search(liscio(chiesto)) else []
-    pezzi = ([f"non c'entrano {'; '.join(f'«{n}» ({g['no'][n]})' for n in di_troppo[:6])}"] if di_troppo else []) + ([f"manca{'no' if len(mancano) > 1 else ''} {', '.join(f'«{n}»' for n in mancano[:8])}"] if mancano else [])
-    return "; ".join(pezzi) and f"nell'elenco {'; '.join(pezzi)}. Quelli giusti, letti scheda per scheda, sono: {', '.join(g['si'])}" + (f"; di {', '.join(g['forse'][:8])} dalla scheda non si capisce, guarda tu" if g.get("forse") else "")
+    pezzi = ([f"non c'entrano {'; '.join(f'«{n}» ({g['no'][n]})' for n in di_troppo[:6])}"] if di_troppo else [])
+    pezzi += ([f"manca{'no' if len(mancano) > 1 else ''} {', '.join(f'«{n}»' for n in mancano[:8])}"] if mancano else [])
+    return "; ".join(pezzi) and f"nell'elenco {'; '.join(pezzi)}. Quelli giusti, letti scheda per scheda, sono: {', '.join(g['si'])}" + (
+        f"; di {', '.join(g['forse'][:8])} dalla scheda non si capisce, guarda tu" if g.get("forse") else "")
 
 
 def nel_file(stato: dict, argomenti: dict, chiesto: str) -> str:

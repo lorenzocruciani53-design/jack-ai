@@ -69,19 +69,25 @@ _PIU_CORTA = "|".join(f"(?P<b_{k}>{v})" for k, v in _TEMPO.items() if k != "anno
 _DUE_PEZZI = re.compile(rf"{_PRIMA_DI}(?P<n>{_N})\s(?:{_T})\s?(?:,\s)?{_ED}\s(?P<n2>{_N})\s(?:{_PIU_CORTA})\b")
 _MEZZA = r"(?:mezz[oa]|un quarto|tre quarti|(?:a |one )?half|demie?|medi[oa]|mei[oa])"
 _NON_PRECISE = [re.compile(x) for x in (
-    rf"{_PRIMA_DI}{_N}\s?(?:-|–|/|\b(?:o|od|oppure|or|oder|ou|u|a|ai|to|bis|hasta|ate|fino a)\s)\s?(?:forse\s|magari\s|anche\s|i\s)?{_N}\s(?:{_C})\b", rf"\b(?:tra|fra|between|entre|zwischen)\s(?:i\s|le\s)?{_N}\s{_ED}\s(?:i\s|le\s)?{_N}\s(?:{_C})\b",
+    rf"{_PRIMA_DI}{_N}\s?(?:-|–|/|\b(?:o|od|oppure|or|oder|ou|u|a|ai|to|bis|hasta|ate|fino a)\s)\s?(?:forse\s|magari\s|anche\s|i\s)?{_N}\s(?:{_C})\b", rf"\b(?:tra|fra|between|entre|zwischen)\s(?:i\s"
+            rf"|le\s)?{_N}\s{_ED}\s(?:i\s|le\s)?{_N}\s(?:{_C})\b",
     rf"{_PRIMA_DI}{_N}\s(?:{_C}),?\s(?:o|od|oppure|or|oder|ou|u|forse|magari|massimo|maybe)\s(?:forse\s|magari\s|anche\s|al massimo\s)?{_N}\b(?!\s(?:{'|'.join(_COSE.values())})\b)",
     rf"{_PRIMA_DI}{_N}\s(?:{_C})\s{_ED}\s(?:{_MEZZA}\b|\d{{1,2}}\s?(?:min\w*|')|(?:{_N})\s(?:minut\w*))", rf"{_PRIMA_DI}{_N}\s(?:{_ED}\s{_MEZZA}|einhalb)\s(?:{_C})\b",
     rf"\b(?:piu di|meno di|oltre|almeno|minimo|more than|less than|over|at least|mehr als|weniger als|mindestens|plus de|moins de|au moins|mas de|menos de|al menos|mais de|pelo menos)\s{_N}\s(?:{_C})\b")]
 # Quante cose uguali vuole: il prezzo a camera va moltiplicato anche per quelle. «Quattro parcheggi», «tre case» sono i posti fra cui scegliere.
-_PEZZI = re.compile(rf"{_PRIMA_DI}(?P<n>{_N})\s(?:(?:bell[ei]|grand[ei]|piccol[ei]|nuov[ei]|altr[ei]|double|single|twin|small|large)\s)?(?P<cosa>camer[ae]|stanz[ae]|suite|auto(?:mobili)?|macchin[ae]|veicol[oi]|furgon[ei]|camper|moto\w{{0,8}}|scooter|bici\w{{0,8}}|e-bikes?|"
-                    r"bigliett[oi]|ingress[oi]|skipass|abbonament[oi]|posti auto|posti letto|piazzol[ae]|tend[ae]|lettin[oi]|ombrellon[ei]|sdraio|lezion[ei]|rooms?|bedrooms?|cars?|vans?|bikes?|bicycles?|tickets?|lessons?|zimmer|doppelzimmer|einzelzimmer|autos?|fahrrader|karten|eintrittskarten|"
+_PEZZI = re.compile(rf"{_PRIMA_DI}(?P<n>{_N})\s(?:(?:bell[ei]|grand[ei]|piccol[ei]|nuov[ei]|altr[ei]|double|single|twin|small|large)\s)?(?P<cosa>camer[ae]|stanz[ae]|suite|auto(?:mobili)?|macchin[ae]"
+                    rf"|veicol[oi]|furgon[ei]|camper|moto\w{{0,8}}|scooter|bici\w{{0,8}}|e-bikes?|"
+                    r"bigliett[oi]|ingress[oi]|skipass|abbonament[oi]|posti auto|posti letto|piazzol[ae]|tend[ae]|lettin[oi]|ombrellon[ei]|sdraio|lezion[ei]|rooms?|bedrooms?|cars?|vans?|bikes?"
+                    r"|bicycles?|tickets?|lessons?|zimmer|doppelzimmer|einzelzimmer|autos?|fahrrader|karten|eintrittskarten|"
                     r"chambres?|voitures?|velos?|billets?|habitacion(?:es)?|coches?|entradas?|billetes?|quartos?|carros?|bilhetes?)\b")
-_SCONTI = re.compile(r"\d ?%|\bscont\w+|\bbuon[oi] (?:sconto|regalo|da|del|di)\b|\bcoupon\w*|\bvoucher\w*|\bpromo\w*|\bcashback\b|\bal prezzo di\b|\bdiscount\w*|\brabatt\w*|\bgutschein\w*|\bremise\b|\breduction\b|\bdescuento\w*|\bdesconto\w*|"
+_SCONTI = re.compile(r"\d ?%|\bscont\w+|\bbuon[oi] (?:sconto|regalo|da|del|di)\b|\bcoupon\w*|\bvoucher\w*|\bpromo\w*|\bcashback\b|\bal prezzo di\b|\bdiscount\w*|\brabatt\w*|\bgutschein\w*|\bremise\b"
+                     r"|\breduction\b|\bdescuento\w*|\bdesconto\w*|"
                      r"\b(?:nott[ei]|giorn[oi]|settiman[ae]|mes[ei]|person[ae]|night|day|week|month|nacht|tag|nuit|noche|noite)\b[^|;.,]{0,12}\b(?:gratis|gratuit\w|omaggio|free|kostenlos|frei|offert\w?)\b")
 _TASSA = re.compile(r"\b(?:tass[ae]|imposta|contributo di soggiorno|city tax|tourist tax|tax|kurtaxe|bettensteuer|taxe|tasa|impuesto|taxa)\b")
-_TETTO = re.compile(rf"\b(?:massimo|max|maximum|fino a|(?:le |i |per )?prim[ei]|up to|first|hochstens|maximal|bis zu|ersten|jusqu'a|premier(?:e?s)?|hasta|maximo|primer[ao]s|ate|primeir[ao]s)\.?\s(?:di\s|de\s|per\s|for\s|fur\s|pour\s|por\s|un massimo di\s)?(?P<n>{_N})\s(?:{_T})\b")
-_LETTI = re.compile(rf"\b(?:(?P<uno>singol[ae]|single|einzel\w*|individual\w*)|(?P<due>doppi[ae]|matrimonial[ei]|double|twin|doppel\w*|dobles?|dupl[oa]s?)|(?P<tre>tripl[ae]|triple|dreibett\w*)|(?P<quattro>quadrupl[ae]|quadruple)|(?:per|for|fur|pour|para)\s(?P<n>{_N})\s(?:{_COSE['persona']}))\b")
+_TETTO = re.compile(rf"\b(?:massimo|max|maximum|fino a|(?:le |i |per )?prim[ei]|up to|first|hochstens|maximal|bis zu|ersten|jusqu'a|premier(?:e?s)?|hasta|maximo|primer[ao]s|ate"
+                    rf"|primeir[ao]s)\.?\s(?:di\s|de\s|per\s|for\s|fur\s|pour\s|por\s|un massimo di\s)?(?P<n>{_N})\s(?:{_T})\b")
+_LETTI = re.compile(rf"\b(?:(?P<uno>singol[ae]|single|einzel\w*|individual\w*)|(?P<due>doppi[ae]|matrimonial[ei]|double|twin|doppel\w*|dobles?|dupl[oa]s?)|(?P<tre>tripl[ae]|triple|dreibett\w*)"
+                    rf"|(?P<quattro>quadrupl[ae]|quadruple)|(?:per|for|fur|pour|para)\s(?P<n>{_N})\s(?:{_COSE['persona']}))\b")
 _PAROLE_VUOTE = frozenset("alla allo alle dalla della delle dello degli nella sulla questo quella quale quanto sono siamo notte notti giorno giorni persona persone prezzo prezzi costo euro tutto ogni solo with from each that this per night person".split())
 
 
@@ -263,7 +269,8 @@ def conta(v: Voce, q: dict, tutte: list[Voce]) -> tuple[float | None, str]:
         quanti, base = v.tetto
         if not _TASSA.search(_piano(v.nome)):
             return None, f"{nome}{_euro(v.prezzo)}, e vale al massimo per {quanti} {_PIU[base]}"
-        fa, detto = conta(v._replace(tetto=()), {**q, base: quanti, **({"giorno": quanti, "notte": quanti} if base in ("giorno", "notte") else {})}, tutte)   # la tassa di soggiorno oltre quelle notti non si paga
+        fa, detto = conta(v._replace(tetto=()), {**q, base: quanti, **({"giorno": quanti, "notte": quanti} if base in ("giorno", "notte") else {})},
+                          tutte)   # la tassa di soggiorno oltre quelle notti non si paga
         return fa, f"{detto} (si paga al massimo per {quanti} {_PIU[base]})"
     if v.genere == "scelta":
         fa, detto = _per(v.prezzo, v.unita, q)
@@ -325,10 +332,13 @@ def _non_ci_stanno(v: Voce, q: dict) -> bool:
     return bool(m) and "persona" not in v.unita and q.get("persona", 1) > (_quanto(m["n"]) if m["n"] else {"uno": 1, "due": 2, "tre": 3, "quattro": 4}[m.lastgroup])
 
 
-_ALLOGGIO = re.compile(r"\b(?:pernottament\w*|camer[ae]|stanz[ae]|pension[ei]?|mezza|b&b|bed and breakfast|rooms?|suite|zimmer|ubernachtung\w*|halbpension|vollpension|chambres?|nuitee|habitacion\w*|quartos?|alloggi\w*|appartament\w*|all inclusive)\b")
+_ALLOGGIO = re.compile(r"\b(?:pernottament\w*|camer[ae]|stanz[ae]|pension[ei]?|mezza|b&b|bed and breakfast|rooms?|suite|zimmer|ubernachtung\w*|halbpension|vollpension|chambres?|nuitee|habitacion\w*"
+                       r"|quartos?|alloggi\w*|appartament\w*|all inclusive)\b")
 # «Adulti» e «Bambini», «Tenda» e «Auto»: si pagano tutti e due, nominarne uno non vuol dire scegliere quello
-_SI_AGGIUNGE = re.compile(r"\b(?:adult\w*|bambin\w*|bimb\w*|ragazz\w*|neonat\w*|figli\w*|infant\w*|child\w*|kids?|erwachsene\w*|kind\w*|enfant\w*|nin[oa]s?|crianca\w*|person\w*|ospit\w*|guests?|resident\w*|tend[ae]|tents?|zelt\w*|tente\w*|piazzol\w*|pitch|auto|"
-                          r"macchin\w*|cars?|voiture\w*|coche\w*|carro\w*|moto\w*|camper|roulotte|caravan|wohnmobil|bici\w*|can[ei]|dogs?|hund\w*|chien\w*|perro\w*|animal\w*|elettric\w*|corrente|parchegg\w*|garage|lettin\w*|ombrellon\w*|sdraio|cabin[ae]|casc\w*|guid[ae])\b")
+_SI_AGGIUNGE = re.compile(r"\b(?:adult\w*|bambin\w*|bimb\w*|ragazz\w*|neonat\w*|figli\w*|infant\w*|child\w*|kids?|erwachsene\w*|kind\w*|enfant\w*|nin[oa]s?|crianca\w*|person\w*|ospit\w*|guests?"
+                          r"|resident\w*|tend[ae]|tents?|zelt\w*|tente\w*|piazzol\w*|pitch|auto|"
+                          r"macchin\w*|cars?|voiture\w*|coche\w*|carro\w*|moto\w*|camper|roulotte|caravan|wohnmobil|bici\w*|can[ei]|dogs?|hund\w*|chien\w*|perro\w*|animal\w*|elettric\w*|corrente"
+                          r"|parchegg\w*|garage|lettin\w*|ombrellon\w*|sdraio|cabin[ae]|casc\w*|guid[ae])\b")
 
 
 def _scelto(posti: list[Voce], detto: str, dove: str) -> Voce | None:
@@ -395,7 +405,8 @@ def totale(vv: list[Voce], q: dict, detto: str = "", dove: str = "") -> float | 
 def _tipo_di_prezzo(v: Voce) -> str:
     """Il posto dove si sta (una camera, un parcheggio, un noleggio) si sceglie; una tassa o un'assicurazione si aggiungono. «Pernottamento e colazione» e' un posto, «colazione» da sola no."""
     nome = _piano(v.nome)
-    if re.search(r"\b(?:tass[ae]|imposta|assicurazion\w*|pulizi\w*|navett\w*|lenzuol\w*|biancheria|asciugaman\w*|servizi\w*|commission\w*|tax\w*|fees?|insurance|cleaning|shuttle|linen|service|kurtaxe|steuer|versicherung|reinigung|"
+    if re.search(r"\b(?:tass[ae]|imposta|assicurazion\w*|pulizi\w*|navett\w*|lenzuol\w*|biancheria|asciugaman\w*|servizi\w*|commission\w*|tax\w*|fees?|insurance|cleaning|shuttle|linen|service|kurtaxe"
+                 r"|steuer|versicherung|reinigung|"
                  r"taxe|assurance|menage|impuesto|seguro|limpieza|imposto|limpeza)\b", nome):
         return "in piu'"
     if _ALLOGGIO.search(nome):
@@ -424,7 +435,8 @@ def _posti(pagine: dict) -> dict[str, list[Voce]]:
     fuori: dict[str, list[Voce]] = {}
     for nome, righe in list((pagine or {}).items())[:MASSIMO_POSTI]:
         per_riga = _righe_di_tabella(list(righe))
-        dubbi = [Voce(" ".join(str(r).split())[:90], 0.0, (), "dubbio") for r in list(righe)[:400] if (p := _piano(str(r)[:600])) and (_SCONTI.search(re.sub(r"\b(?:iva|vat|mwst|tva)\b[^|;.]{0,20}\b(?:incl|compres)\w*", "", p))
+        dubbi = [Voce(" ".join(str(r).split())[:90], 0.0, (), "dubbio") for r in list(righe)[:400] if (p := _piano(str(r)[:600])) and (_SCONTI.search(re.sub(r"\b(?:iva|vat|mwst|tva)\b[^"
+                r"|;.]{0,20}\b(?:incl|compres)\w*", "", p))
                                                                                                               or not _SOLDI.search(str(r)[:600]) and _TASSA.search(p) and _TETTO.search(p))][:2]
         for chi, rr in (per_riga or {str(nome): righe}).items():
             if vv := [v for v in voci(rr) if v.prezzo > 0]:
@@ -513,7 +525,8 @@ def non_torna(chiesto, pagine: dict, risposta) -> str:
     ammessi = {n: _ammessi(vv, q) for n, vv in posti.items()}
     tutti = set().union(*ammessi.values())
     detti = {round(conti_giusti.numero(m["a"] or m["b"]), 2) for m in _SOLDI.finditer(str(chiesto or "")[:4000])}   # «il budget e' 400 euro»: li ha detti lui, e «ve ne avanzano 100» e' un conto giusto
-    larghi = tutti | {round(abs(a - b), 2) for a in list(tutti)[:120] for b in list(tutti)[:120]} | {round(a / (n * m), 2) for a in tutti for n in q.values() for m in (1, *q.values()) if n and m} | detti | {round(abs(a - b), 2) for a in tutti for b in detti}
+    larghi = tutti | {round(abs(a - b), 2) for a in list(tutti)[:120] for b in list(tutti)[:120]} | {round(a / (n * m), 2) for a in tutti for n in q.values() for m in (1,
+            *q.values()) if n and m} | detti | {round(abs(a - b), 2) for a in tutti for b in detti}
     chiavi = {n: _chiave(n, posti) for n in posti}
     for riga in str(risposta or "")[:12_000].splitlines():
         piatta = _piano(riga)
@@ -522,7 +535,8 @@ def non_torna(chiesto, pagine: dict, risposta) -> str:
             continue
         for m in _SOLDI.finditer(riga):
             detto = round(conti_giusti.numero(m["a"] or m["b"]), 2)
-            if detto and not any(abs(detto - x) < 0.02 for x in larghi) and not re.search(r"(?:\b(?:circa|quasi|about|around|etwa|environ|unos|sui|sotto i|oltre i|piu di|meno di)|[~≈])\s*$", _piano(riga[max(0, m.start() - 14):m.start()])) \
+            if detto and not any(abs(detto - x) < 0.02 for x in larghi) and not re.search(r"(?:\b(?:circa|quasi|about|around|etwa|environ|unos|sui|sotto i|oltre i|piu di|meno di)|[~≈])\s*$",
+                    _piano(riga[max(0, m.start() - 14):m.start()])) \
                     and not re.match(r"\s*(?:circa|about|ca\b|environ)", _piano(riga[m.end():m.end() + 10])):
                 dette = "; ".join(d for v in posti[qui[0]] for _fa, d in [conta(v, q, posti[qui[0]])])
                 return (f"Per «{qui[0][:60]}» hai scritto {_euro(detto)}, e con i suoi prezzi non viene in nessun modo. Con quello che ha detto l'utente i prezzi fanno: {dette[:900]}. "

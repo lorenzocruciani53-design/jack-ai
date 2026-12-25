@@ -87,8 +87,10 @@ def _numeri(testo: str) -> str:
 
 # Chi detta a voce dice i numeri in lettere: «tre tre tre dodici», «millenovecentottanta», «double three». Le parole da 2 a 20 le sa gia' dato_rimasto.
 _DECINE = {p: n * 10 for n, tutte in enumerate((
-    "venti twenty zwanzig vingt veinte vinte", "trenta thirty dreissig dreißig trente treinta trinta", "quaranta forty vierzig quarante cuarenta quarenta", "cinquanta fifty funfzig cinquante cincuenta cinquenta",
-    "sessanta sixty sechzig soixante sesenta sessenta", "settanta seventy siebzig septante setenta", "ottanta eighty achtzig octante ochenta oitenta", "novanta ninety neunzig nonante noventa"), 2) for p in tutte.split()}
+    "venti twenty zwanzig vingt veinte vinte", "trenta thirty dreissig dreißig trente treinta trinta", "quaranta forty vierzig quarante cuarenta quarenta",
+            "cinquanta fifty funfzig cinquante cincuenta cinquenta",
+    "sessanta sixty sechzig soixante sesenta sessenta", "settanta seventy siebzig septante setenta", "ottanta eighty achtzig octante ochenta oitenta", "novanta ninety neunzig nonante noventa"),
+            2) for p in tutte.split()}
 _UNITA = "uno due tre quattro cinque sei sette otto nove".split()
 _CIFRE = {**dato_rimasto._LETTERE, **_DECINE, **dict.fromkeys("zero null cero oh".split(), 0), **dict.fromkeys("uno una un one eins une um uma".split(), 1),
           **{(d[:-1] if u in ("uno", "otto") else d) + u: n + i for d, n in _DECINE.items() if d.endswith("nta") or d == "venti" for i, u in enumerate(_UNITA, 1)},
@@ -145,7 +147,8 @@ _SI_DICE = [(re.compile(rf"\s*(?:\b(?:{come})\b)\s*"), segno) for come, segno in
     ("tutt[oa] (?:attaccat[oa]|minuscol[oa]|unit[oa])|all (?:one word|lower ?case)|todo junto|tout attache|alles klein|tudo junto", ""), (r"chiocciol\w{0,3}|at|arroba|arobase|klammeraffe", "@"),
     ("trattino basso|underscore|guion bajo|tiret bas|unterstrich|sublinhado", "_"), ("punto|dot|point|punkt|ponto", "."), ("trattino|dash|hyphen|guion|tiret|bindestrich|hifen", "-"))]
 _FINALE = {"gmail": "com", "icloud": "com", "libero": "it", "virgilio": "it", "tiscali": "it", "alice": "it"}   # «@gmail» e basta: per questi il finale e' uno solo. «@hotmail» no: puo' essere .it o .com
-_ANNO_CORTO = re.compile(r"(?:\d{1,2}[ /.\-]{1,3}\d{1,2}[ /.\-]{1,3}|\d{1,2}[°º.]? (?:di |de |of )?[^\W\d_]{3,12}\.?,? (?:(?:del|de|of) )?|\b(?:classe|anno|annata|jahrgang|year|ano|annee) |(?<![^\W\d_])(?:(?:de|ne)ll)?')'?(\d\d)(?![\d/:]|[.\-]\d)")
+_ANNO_CORTO = re.compile(r"(?:\d{1,2}[ /.\-]{1,3}\d{1,2}[ /.\-]{1,3}|\d{1,2}[°º.]? (?:di |de |of )?[^\W\d_]{3,12}\.?,? (?:(?:del|de|of) )?|\b(?:classe|anno|annata|jahrgang|year|ano|annee) "
+                         r"|(?<![^\W\d_])(?:(?:de|ne)ll)?')'?(\d\d)(?![\d/:]|[.\-]\d)")
 
 
 def _posta_nota(posta: str, tutto: str, suoi: str, dette: str) -> bool:
@@ -160,7 +163,8 @@ def _posta_nota(posta: str, tutto: str, suoi: str, dette: str) -> bool:
         if posta in testo or _FINALE.get(fornitore) == finale and re.search(re.escape(f"{chi}@{fornitore}") + r"(?![\w-])", re.sub(r"\.(?=\W|$)", " ", testo)):
             return True
     # «la mia gmail e' mario.verdolini»: vale se quella parola l'ha scritta cosi', col punto o coi numeri. Un cognome da solo non e' una mail.
-    return _FINALE.get(fornitore) == finale and bool(re.search(r"[\d._]", chi)) and re.search(rf"\b{fornitore}\b", suoi, _I) is not None and re.search(rf"(?<![\w.]){re.escape(chi)}(?![\w@])", suoi, _I) is not None
+    return _FINALE.get(fornitore) == finale and bool(re.search(r"[\d._]", chi)) and re.search(rf"\b{fornitore}\b", suoi, _I) is not None and re.search(rf"(?<![\w.]){re.escape(chi)}(?![\w@])", suoi,
+            _I) is not None
 
 
 def _data_nota(valore: str, tutto: str, suoi: str, dette: str) -> bool:

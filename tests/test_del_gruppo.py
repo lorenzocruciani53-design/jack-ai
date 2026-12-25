@@ -72,10 +72,13 @@ ver(G.aggiungi({}, "Confronta i parcheggi e dimmi quale conviene", p) == "" and 
 ver(G.nel_file({}, tabella("Corno Storto"), CHIESTO) == G.nella_risposta({}, "- a", "") == "", "senza schede lette non dice niente")
 
 # ---- un mese che e' il nome di qualcuno (25/12/2026): «prepara a Marco un elenco dei rifugi aperti» cercava quelli aperti a marzo, e ne toglieva due su tre
-for detto in ("Prepara a Marco un elenco dei rifugi aperti", "Manda a Marco i rifugi aperti", "Elenco per Maggio Paola dei rifugi aperti", "Fai la lista del gruppo di Agosto Verdolini", "Scrivi al signor Marzo quali sono aperti", "Scrivi a April quali rifugi sono aperti",
-              "Avril mi ha chiesto i rifugi aperti", "Paola Maggio vuole i rifugi aperti", "Tell June which huts are open", "Julio quiere los refugios abiertos", "Non lo dico mai, ma vorrei i rifugi", "You may choose the huts"):
+for detto in ("Prepara a Marco un elenco dei rifugi aperti", "Manda a Marco i rifugi aperti", "Elenco per Maggio Paola dei rifugi aperti", "Fai la lista del gruppo di Agosto Verdolini",
+              "Scrivi al signor Marzo quali sono aperti", "Scrivi a April quali rifugi sono aperti",
+              "Avril mi ha chiesto i rifugi aperti", "Paola Maggio vuole i rifugi aperti", "Tell June which huts are open", "Julio quiere los refugios abiertos", "Non lo dico mai, ma vorrei i rifugi",
+                      "You may choose the huts"):
     ver(G.periodo(detto) is None, f"nessun mese: «{detto}»", G.periodo(detto))
-for detto, mese in (("Marco e Anna vanno a luglio", 7), ("A Maggio quali rifugi sono aperti?", 5), ("per marzo quali sono aperti", 3), ("em março", 3), ("im Juli", 7), ("Which huts are open in June?", 6), ("Per Luglio quali sono aperti?", 7), ("in August Anna and I", 8), ("a inizio Luglio Paola e io andiamo", 7),
+for detto, mese in (("Marco e Anna vanno a luglio", 7), ("A Maggio quali rifugi sono aperti?", 5), ("per marzo quali sono aperti", 3), ("em março", 3), ("im Juli", 7), ("Which huts are open in June?",
+        6), ("Per Luglio quali sono aperti?", 7), ("in August Anna and I", 8), ("a inizio Luglio Paola e io andiamo", 7),
                     ("early May", 5), ("im Mai", 5), ("en mars", 3), ("Marzo: quali rifugi sono aperti?", 3), ("nel mese di Aprile", 4), ("a luglio con Marco Verdolini", 7)):
     ver((G.periodo(detto) or ((0, 0),))[0][0] == mese, f"questo e' un mese: «{detto}»", G.periodo(detto))
 s = {}
@@ -83,17 +86,26 @@ G.aggiungi(s, "Prepara a Marco un elenco dei rifugi della Val Serena aperti", sc
 ver(len(s["gruppo_letto"]["si"]) == 4, "per Marco restano tutti e quattro quelli della valle", s)
 
 # ---- quando e' aperto: quello che non si capisce non si dice, e «chiuso» solo quando e' sicuro
-QUANDO = {"gennaio": ((1, 1), (1, 31)), "marzo": ((3, 1), (3, 31)), "maggio": ((5, 1), (5, 31)), "giugno": ((6, 1), (6, 30)), "inizio luglio": ((7, 1), (7, 10)), "agosto": ((8, 1), (8, 31)), "novembre": ((11, 1), (11, 30))}
-for scritto, casi in (("da giugno a settembre; a maggio e ottobre solo nel weekend", {"agosto": "si", "maggio": "", "gennaio": "no"}), ("da fine giugno ai primi di ottobre", {"agosto": "si", "inizio luglio": "si", "giugno": "in parte", "gennaio": "no"}),
-                      ("giugno/settembre", {"agosto": "", "gennaio": "no"}), ("luglio/agosto", {"agosto": "si", "giugno": "no"}), ("da Pasqua a novembre", {"agosto": "si", "marzo": "in parte", "gennaio": "no"}), ("da metà giugno a metà settembre", {"agosto": "si", "giugno": "in parte", "gennaio": "no"}),
-                      ("tutto l'anno tranne novembre", {"novembre": "no", "agosto": "si"}), ("tutto l'anno escluso dal 10 al 30 novembre", {"novembre": "in parte", "agosto": "si"}), ("dal 10 giugno a fine settembre", {"agosto": "si", "gennaio": "no"}), ("20/06 - 20/09", {"agosto": "si", "gennaio": "no"}),
-                      ("dal 5 dicembre al 5 aprile", {"gennaio": "si", "agosto": "no"}), ("da dicembre a marzo e da giugno a settembre", {"gennaio": "si", "agosto": "si", "novembre": "no"}), ("da aprile a ottobre, chiuso il martedì", {"agosto": "si", "gennaio": "no"}),
-                      ("dal 20 giugno 2027 al 20 settembre 2027, tutti i giorni dalle 8.00 alle 22.00", {"agosto": "si", "gennaio": "no"}), ("May - September", {"agosto": "si", "gennaio": "no"}), ("von Mai bis Oktober", {"agosto": "si", "gennaio": "no"}), ("mi-juin à mi-septembre", {"agosto": "si", "gennaio": "no"}),
-                      ("de março a outubro", {"agosto": "si", "gennaio": "no"}), ("de junio a septiembre", {"agosto": "si", "gennaio": "no"}), ("chiuso per lavori", {"agosto": "no"}), ("chiuso ad agosto", {"agosto": "no", "maggio": ""}), ("chiuso per lavori fino a settembre 2028", {"agosto": ""}),
-                      ("chiuso il lunedì", {"agosto": ""}), ("da giugno", {"agosto": "", "gennaio": ""}), ("giu-set", {"agosto": "", "gennaio": ""}), ("estate", {"agosto": "", "gennaio": ""}), ("da giugno a settembre per i soci", {"gennaio": ""}), ("prossima apertura: giugno 2028", {"agosto": ""}),
+QUANDO = {"gennaio": ((1, 1), (1, 31)), "marzo": ((3, 1), (3, 31)), "maggio": ((5, 1), (5, 31)), "giugno": ((6, 1), (6, 30)), "inizio luglio": ((7, 1), (7, 10)), "agosto": ((8, 1), (8, 31)),
+          "novembre": ((11, 1), (11, 30))}
+for scritto, casi in (("da giugno a settembre; a maggio e ottobre solo nel weekend", {"agosto": "si", "maggio": "", "gennaio": "no"}), ("da fine giugno ai primi di ottobre", {"agosto": "si",
+        "inizio luglio": "si", "giugno": "in parte", "gennaio": "no"}),
+                      ("giugno/settembre", {"agosto": "", "gennaio": "no"}), ("luglio/agosto", {"agosto": "si", "giugno": "no"}), ("da Pasqua a novembre", {"agosto": "si", "marzo": "in parte",
+                              "gennaio": "no"}), ("da metà giugno a metà settembre", {"agosto": "si", "giugno": "in parte", "gennaio": "no"}),
+                      ("tutto l'anno tranne novembre", {"novembre": "no", "agosto": "si"}), ("tutto l'anno escluso dal 10 al 30 novembre", {"novembre": "in parte", "agosto": "si"}),
+                              ("dal 10 giugno a fine settembre", {"agosto": "si", "gennaio": "no"}), ("20/06 - 20/09", {"agosto": "si", "gennaio": "no"}),
+                      ("dal 5 dicembre al 5 aprile", {"gennaio": "si", "agosto": "no"}), ("da dicembre a marzo e da giugno a settembre", {"gennaio": "si", "agosto": "si", "novembre": "no"}),
+                              ("da aprile a ottobre, chiuso il martedì", {"agosto": "si", "gennaio": "no"}),
+                      ("dal 20 giugno 2027 al 20 settembre 2027, tutti i giorni dalle 8.00 alle 22.00", {"agosto": "si", "gennaio": "no"}), ("May - September", {"agosto": "si", "gennaio": "no"}),
+                              ("von Mai bis Oktober", {"agosto": "si", "gennaio": "no"}), ("mi-juin à mi-septembre", {"agosto": "si", "gennaio": "no"}),
+                      ("de março a outubro", {"agosto": "si", "gennaio": "no"}), ("de junio a septiembre", {"agosto": "si", "gennaio": "no"}), ("chiuso per lavori", {"agosto": "no"}),
+                              ("chiuso ad agosto", {"agosto": "no", "maggio": ""}), ("chiuso per lavori fino a settembre 2028", {"agosto": ""}),
+                      ("chiuso il lunedì", {"agosto": ""}), ("da giugno", {"agosto": "", "gennaio": ""}), ("giu-set", {"agosto": "", "gennaio": ""}), ("estate", {"agosto": "", "gennaio": ""}),
+                              ("da giugno a settembre per i soci", {"gennaio": ""}), ("prossima apertura: giugno 2028", {"agosto": ""}),
                       ("aperto da giugno a settembre, non chiude mai", {"gennaio": ""}), ("a richiesta da novembre a marzo", {"gennaio": "", "agosto": "no"})):
     ver(all(G._quando_aperto((*QUANDO[q], q), scritto) == c for q, c in casi.items()), f"«{scritto}»", {q: G._quando_aperto((*QUANDO[q], q), scritto) for q in casi})
-for riga, atteso in (("Deposito bici al chiuso", ""), ("Sauna chiusa per lavori", ""), ("La strada è chiusa da novembre ad aprile", ""), ("Il ristorante è chiuso il lunedì", ""), ("Apertura piscina: da giugno a settembre", ""), ("Prenotazioni chiuse", ""), ("Chiuso per lavori", "no"), ("Il rifugio è chiuso per lavori.", "no"),
+for riga, atteso in (("Deposito bici al chiuso", ""), ("Sauna chiusa per lavori", ""), ("La strada è chiusa da novembre ad aprile", ""), ("Il ristorante è chiuso il lunedì", ""),
+                     ("Apertura piscina: da giugno a settembre", ""), ("Prenotazioni chiuse", ""), ("Chiuso per lavori", "no"), ("Il rifugio è chiuso per lavori.", "no"),
                      ("Corno Storto è chiuso per lavori", "no"), ("The hut is closed for maintenance", "no"), ("Chiusura | agosto", "no"), ("Aperto da giugno a settembre", "si")):
     a = G._apertura(["Rifugio Corno Storto", riga], "Rifugio Corno Storto")
     ver((G._quando_aperto((*QUANDO["agosto"], ""), a) if a else "") == atteso, f"«{riga}»: {atteso or 'non parla del rifugio'}", a)
@@ -106,28 +118,39 @@ def rifugi(**d):
 
 APRE, VALLE = "Apertura | da giugno a settembre", "Fammi un file con i rifugi della Val Serena aperti ad agosto"
 for nome, pagine, si, no, forse in (
-        ("con un altro nome nella casella", rifugi(Corno=["Zona | Passo Lungo, Val Serena", APRE], Lago=["Zona | Val Bruna e Val Serena", APRE], Pian=["Val Serena. Si arriva a piedi.", APRE], Gigli=["Zona | Val Bruna", APRE]), "Corno Lago Pian", "Gigli", ""),
-        ("come arrivare e dintorni", rifugi(Corno=["Zona | Val Serena", APRE], Lago=["Zona | Val Serena", APRE], Gigli=["Zona | Val Bruna", "Come arrivare | Val Serena, Passo Lungo", APRE], Bocca=["Val Bruna, vicino alla Val Serena.", APRE]), "Corno Lago", "Bocca Gigli", ""),
-        ("in mezzo a una frase", rifugi(Corno=["Zona | Val Serena", APRE], Lago=["Zona | Val Serena", APRE], Gigli=["Si trova nella splendida Val Serena, a due passi dal lago.", APRE], Bocca=["Zona | Val Bruna", APRE]), "Corno Lago", "Bocca", "Gigli"),
-        ("nella casella ma con altre parole: non si sa", rifugi(Corno=["Zona | Val Serena", APRE], Lago=["Zona | Passo Lungo (Val Serena)", APRE], Gigli=["Zona | alta Val Serena", APRE], Bocca=["Zona | Val Bruna", "Panorama su tutta la Val Serena.", APRE]),
+        ("con un altro nome nella casella", rifugi(Corno=["Zona | Passo Lungo, Val Serena", APRE], Lago=["Zona | Val Bruna e Val Serena", APRE], Pian=["Val Serena. Si arriva a piedi.", APRE],
+                                                   Gigli=["Zona | Val Bruna", APRE]), "Corno Lago Pian", "Gigli", ""),
+        ("come arrivare e dintorni", rifugi(Corno=["Zona | Val Serena", APRE], Lago=["Zona | Val Serena", APRE], Gigli=["Zona | Val Bruna", "Come arrivare | Val Serena, Passo Lungo", APRE],
+                                            Bocca=["Val Bruna, vicino alla Val Serena.", APRE]), "Corno Lago", "Bocca Gigli", ""),
+        ("in mezzo a una frase", rifugi(Corno=["Zona | Val Serena", APRE], Lago=["Zona | Val Serena", APRE], Gigli=["Si trova nella splendida Val Serena, a due passi dal lago.", APRE],
+                                        Bocca=["Zona | Val Bruna", APRE]), "Corno Lago", "Bocca", "Gigli"),
+        ("nella casella ma con altre parole: non si sa", rifugi(Corno=["Zona | Val Serena", APRE], Lago=["Zona | Passo Lungo (Val Serena)", APRE], Gigli=["Zona | alta Val Serena", APRE],
+                Bocca=["Zona | Val Bruna", "Panorama su tutta la Val Serena.", APRE]),
          "Corno Lago", "Bocca", "Gigli"),
-        ("la sauna e il deposito non chiudono il rifugio", rifugi(Corno=["Zona | Val Serena", "Deposito bici al chiuso"], Lago=["Zona | Val Serena", "Sauna chiusa per lavori"], Pian=["Zona | Val Serena", APRE], Gigli=["Zona | Val Bruna", APRE]), "Pian", "Gigli", "Corno Lago"),
-        ("weekend, giugno/settembre, tranne agosto", rifugi(Corno=["Zona | Val Serena", "Apertura | da giugno a settembre; a maggio e ottobre solo nel weekend"], Lago=["Zona | Val Serena", "Apertura | giugno/settembre"], Pian=["Zona | Val Serena", "Apertura | tutto l'anno tranne agosto"],
+        ("la sauna e il deposito non chiudono il rifugio", rifugi(Corno=["Zona | Val Serena", "Deposito bici al chiuso"], Lago=["Zona | Val Serena", "Sauna chiusa per lavori"],
+                Pian=["Zona | Val Serena", APRE], Gigli=["Zona | Val Bruna", APRE]), "Pian", "Gigli", "Corno Lago"),
+        ("weekend, giugno/settembre, tranne agosto", rifugi(Corno=["Zona | Val Serena", "Apertura | da giugno a settembre; a maggio e ottobre solo nel weekend"], Lago=["Zona | Val Serena",
+                "Apertura | giugno/settembre"], Pian=["Zona | Val Serena", "Apertura | tutto l'anno tranne agosto"],
                                                            Gigli=["Zona | Val Bruna", APRE]), "Corno", "Gigli Pian", "Lago")):
     s = {}
     n, g = G.aggiungi(s, VALLE, pagine), s.get("gruppo_letto") or {"si": [], "no": {}}
     ver([" ".join(sorted(x.replace("Rifugio ", "") for x in l)) for l in (g["si"], g["no"], g.get("forse", []))] == [si, no, forse], nome, (g, n))
     ver(("Gli altri no." in n) != ("guarda tu se e' li'" in n), "«Gli altri no» solo quando e' vero", n)
 for nome, chiesto, si, no, scritte, atteso in (
-        ("«Alpe Nera» non e' «Alpe»", VALLE, "Alpe Nera,Bosco,Corno", "Alpe", "- Rifugio Alpe Nera,- Rifugio Bosco,- Rifugio Corno", ""), ("e se c'e' anche «Alpe» si vede", VALLE, "Alpe Nera,Bosco,Corno", "Alpe", "- Alpe Nera,- Bosco,- Corno,- Alpe", "non c'entrano «Rifugio Alpe» "),
-        ("una nota sulla riga non lo toglie dall'elenco", VALLE, "Corno,Lago,Pian", "Vetta", "| Corno | 63 € | non accetta carte |,| Lago | 58 € | chiuso il lunedì |,| Pian | 51 € |", ""), ("raccontare l'escluso va bene", VALLE, "Corno,Lago,Pian", "Vetta", "Corno,Lago,Pian,Vetta: un'altra valle; escluso", ""),
-        ("i due piu' economici", "Fammi un file coi due rifugi più economici della Val Serena", "Corno,Lago,Pian", "Vetta", "Lago,Pian", ""), ("sopra i 2000 metri", VALLE + " sopra i 2000 metri", "Corno,Lago,Pian", "Vetta", "Corno,Lago", ""),
-        ("ma uno di un'altra valle si vede", VALLE + " sopra i 2000 metri", "Corno,Lago,Pian", "Vetta", "Corno,Lago,Vetta", "non c'entrano «Rifugio Vetta»"), ("ne manca uno", VALLE, "Corno,Lago,Pian", "Vetta", "Corno,Lago", "manca «Rifugio Pian»")):
+        ("«Alpe Nera» non e' «Alpe»", VALLE, "Alpe Nera,Bosco,Corno", "Alpe", "- Rifugio Alpe Nera,- Rifugio Bosco,- Rifugio Corno", ""), ("e se c'e' anche «Alpe» si vede", VALLE,
+                "Alpe Nera,Bosco,Corno", "Alpe", "- Alpe Nera,- Bosco,- Corno,- Alpe", "non c'entrano «Rifugio Alpe» "),
+        ("una nota sulla riga non lo toglie dall'elenco", VALLE, "Corno,Lago,Pian", "Vetta", "| Corno | 63 € | non accetta carte |,| Lago | 58 € | chiuso il lunedì |,| Pian | 51 € |", ""),
+                ("raccontare l'escluso va bene", VALLE, "Corno,Lago,Pian", "Vetta", "Corno,Lago,Pian,Vetta: un'altra valle; escluso", ""),
+        ("i due piu' economici", "Fammi un file coi due rifugi più economici della Val Serena", "Corno,Lago,Pian", "Vetta", "Lago,Pian", ""), ("sopra i 2000 metri", VALLE + " sopra i 2000 metri",
+                "Corno,Lago,Pian", "Vetta", "Corno,Lago", ""),
+        ("ma uno di un'altra valle si vede", VALLE + " sopra i 2000 metri", "Corno,Lago,Pian", "Vetta", "Corno,Lago,Vetta", "non c'entrano «Rifugio Vetta»"), ("ne manca uno", VALLE, "Corno,Lago,Pian",
+                "Vetta", "Corno,Lago", "manca «Rifugio Pian»")):
     r = G._sbagliati({"gruppo_letto": {"si": [f"Rifugio {x}" for x in si.split(",")], "no": {f"Rifugio {no}": "non e' di «Val Serena»"}}}, scritte.split(","), chiesto)
     ver(atteso in r if atteso else r == "", nome, r)
 
 t0 = time.time()
-for x in ("da giugno a " * 4000, "20/06 - " * 6000, "chiuso il lunedì e " * 3000, "tutto l'anno tranne " * 2500, "dal 10 al 20 agosto e " * 2500, "Val Serena, Val Bruna, " * 2500, "il rifugio e la malga " * 2500):
+for x in ("da giugno a " * 4000, "20/06 - " * 6000, "chiuso il lunedì e " * 3000, "tutto l'anno tranne " * 2500, "dal 10 al 20 agosto e " * 2500, "Val Serena, Val Bruna, " * 2500,
+          "il rifugio e la malga " * 2500):
     G._quando_aperto(((7, 1), (7, 31), ""), x), G._apertura([x[:399]] * 300, "Rifugio Corno"), G.periodo(x), G._dove_sta("val serena", x.lower()[:20000])
 ver(time.time() - t0 < 6, "anche i periodi con testi enormi", f"{time.time() - t0:.1f} s")
 t0 = time.time()

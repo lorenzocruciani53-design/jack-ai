@@ -19,12 +19,14 @@ _TELEFONO = re.compile(r"(?<![\w.,/-])\+?\d(?:[\s./-]?\d){7,14}(?![\w/-])")
 _IMPORTO = re.compile(r"(?<![\w.,/-])\d{1,3}(?:\.?\d{3})*,\d{2}(?![\w/-]|[.,]\d)")
 _FRASE = re.compile(r"(?<=[.!?;])\s+")
 # Parole che stanno in cima a tanti documenti e non sono il nome di nessuno: con «Curriculum Vitae» preso per un nome, ogni frase con «curriculum» diventava di quella persona.
-_NON_NOMI = frozenset("""curriculum vitae cv scheda personale personali anagrafica cliente clienti fattura ricevuta preventivo contratto lettera documento ordine buono bolla numero data nome cognome spett spettabile gentile egregio
-    egregia signor signora dott dottor avv ing dati contatti contatto profilo professionale informazioni formato europeo europass candidato candidata esperienza esperienze telefono cellulare indirizzo via viale piazza corso
-    disponibile disponibilita lavoro paga lorda netta totale scadenza srl spa snc sas societa ditta azienda studio
-    resume profile personal contact information invoice customer name phone address date lebenslauf rechnung kunde factura datos personales facture client dados fatura""".split())
+_NON_NOMI = frozenset("""curriculum vitae cv scheda personale personali anagrafica cliente clienti fattura ricevuta preventivo contratto lettera documento ordine buono bolla
+    numero data nome cognome spett spettabile gentile egregio egregia signor signora dott dottor avv ing dati contatti contatto profilo professionale informazioni formato europeo
+    europass candidato candidata esperienza esperienze telefono cellulare indirizzo via viale piazza corso disponibile disponibilita lavoro paga lorda netta totale scadenza srl spa snc
+    sas societa ditta azienda studio resume profile personal contact information invoice customer name phone address date lebenslauf rechnung kunde factura datos personales facture
+    client dados fatura""".split())
 # Il dato che viene subito dopo e' di qualcun altro, e la frase lo dice: «prima del 18 gennaio», «contro 1.790,00», «dopo chi comincia il 7», «non il 7 gennaio».
-_CONFRONTO = re.compile(r"\b(?:prima d\w{1,4}|dopo|contro|rispetto|piu (?:di|del|dei|tardi|presto|basso|alto)|meno d\w{1,3}|invece|anziche|al posto|a differenza|non|chi|altr[oaie]|segu\w{1,4}|before|after|than|versus|vs|instead|not?|unlike|others?|"
+_CONFRONTO = re.compile(r"\b(?:prima d\w{1,4}|dopo|contro|rispetto|piu (?:di|del|dei|tardi|presto|basso|alto)|meno d\w{1,3}|invece|anziche|al posto|a differenza|non|chi|altr[oaie]|segu\w{1,4}|before"
+                        r"|after|than|versus|vs|instead|not?|unlike|others?|"
                         r"antes|despues|contra|en lugar|otr[oa]s?|avant|apres|contre|au lieu|pas|autres?|vor|nach|gegen|als|statt|nicht|andere\w?|depois|em vez|nao|outr[oa]s?)\b")
 _DURATA = re.compile(r"\b(?:giorn[oi]|settiman[ae]|mes[ei]|days?|weeks?|months?|dias?|semanas?|jours?|semaines?|mois|tage?n?|wochen?|monate?n?)\b")
 
