@@ -201,6 +201,31 @@ ver(nel_testo("a\nb", "c", "b") == "a\nb\nc", "dopo l'ultima riga, che non finiv
 ver(nel_testo("a\nb\n", "zero", inizio=True) == "zero\na\nb\n", "in cima")
 ver(nel_testo("1) uno\n2) due\nfine\n", "tre", "due") == "1) uno\n2) due\n3) tre\nfine\n", "il numero continua", nel_testo("1) uno\n2) due\nfine\n", "tre", "due"))
 
+# ---- LibreOffice scrive anche «<office:text text:use-soft-page-breaks="true">»: 54 documenti veri su 75 non si leggevano (25/12/2026)
+def libre(corpo, apre="<office:text>"):
+    f = io.BytesIO()
+    with zipfile.ZipFile(f, "w") as w:
+        w.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        w.writestr("content.xml", '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+                                  f"<office:body>{apre}{corpo}</office:text></office:body></office:document-content>")
+    return f.getvalue()
+
+
+def dentro(b):
+    return re.search(r"<office:text[^>]*>(.*)</office:text>", zipfile.ZipFile(io.BytesIO(b)).read("content.xml").decode(), re.S)[1]
+
+
+PAR = '<text:p text:style-name="P1">'
+for apre in ("<office:text>", '<office:text text:use-soft-page-breaks="true">', '<office:text\n text:global="false" >'):
+    ver(dentro(N.aggiungi(libre(PAR + "uno</text:p>", apre), "a.odt", "due")[0]) == PAR + "uno</text:p>" + PAR + "due</text:p>", f"si apre con {apre!r}")
+VOCI = ("<text:h>Frutta</text:h><text:list><text:list-item><text:p>mele</text:p><text:list><text:list-item><text:p>rosse</text:p></text:list-item></text:list></text:list-item>"
+        "<text:list-item><text:p>pere</text:p><text:list><text:list-item><text:p>mature</text:p></text:list-item></text:list></text:list-item></text:list>").replace("<text:p>", PAR)
+b, _d = N.aggiungi(libre(VOCI), "a.odt", "uva", dopo="Frutta")
+ver(dentro(b) == VOCI[:-len("</text:list>")] + "<text:list-item>" + PAR + "uva</text:p></text:list-item></text:list>", "in fondo all'elenco, e non dentro alle voci dell'ultima", dentro(b))
+ver([N._nudo(t) for t in ("- [x] Latte", "☐ Latte", "3. Latte:", "• Latte")] == ["latte"] * 4, "la casella e il segno davanti non fanno parte del nome", [N._nudo(t) for t in ("- [x] Latte", "☐ Latte", "3. Latte:", "• Latte")])
+ver(N._nudo("12. März Zahnarzt") != N._nudo("3. März Zahnarzt"), "in tedesco «12. März» e' una data, non il numero dodici")
+ver(nel_testo("a\rb\r", "c", "a") == "a\rc\rb\r" and nel_testo("a\x0cb\nc\n", "d", "c") == "a\x0cb\nc\nd\n", "gli a capo dei Mac di una volta; un salto pagina non e' un a capo", nel_testo("a\rb\r", "c", "a"))
+
 # ---- in fretta anche coi documenti lunghi, e niente testi che bloccano
 import time  # noqa: E402
 lungo = con(verbale, "word/document.xml", lambda _x: ('<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + "".join(

@@ -23,7 +23,11 @@ _I = re.IGNORECASE
 _TAG = re.compile(r"<(/?)([A-Za-z_][\w.:-]*)((?:[^<>\"']|\"[^\"<]*\"|'[^'<]*')*?)(/?)>|<(?:!--[^<]*-->|\?[^<>]*\?>)")
 _TOTALE = re.compile(r"^\W*(?:tot(?:al\w*)?\b|summe\b|somm[ae]\b|suma\b|gesamt)", _I)
 _PUNTO = re.compile(r"^\s*([-–•·*▪◦○●])\s+")
-_NUMERO = re.compile(r"^\s*(\d{1,3})([.)])\s+")
+# «3. Mai Reifen» comincia con una data (cosi' si scrive in tedesco, in danese, in norvegese), non col numero di un elenco.
+_NON_UN_MESE = r"(?!(?:jan|j[aä]n(?:uar|ner)|feb(?:ruar)?|m[aä]r[sz]?|marts|apr(?:il)?|ma[ij]|jun[i]?|jul[i]?|aug(?:ust)?|sept?(?:ember)?|okt(?:ober)?|nov(?:ember)?|de[csz](?:ember)?)\b)"
+_NUMERO = re.compile(rf"^\s*(\d{{1,3}})([.)])\s++{_NON_UN_MESE}", _I)
+_SPUNTA = re.compile(r"^\s*+(?:\[[ xX✓✔]?\]|[☐☑☒✅])\s*+")
+_RIGA = re.compile(r"[^\r\n]*+(?:\r\n|\r|\n)|[^\r\n]++\Z")
 _TITOLO = re.compile(r"^(#{1,4})\s+(\S.*)$")
 
 
@@ -73,12 +77,26 @@ def _senza(pezzo: str, via) -> str:
     return "".join([*fuori, pezzo[ultimo:]])
 
 
-class _Blocco:
-    """Un paragrafo, una voce di elenco o la riga di una tabella, nell'ordine in cui si leggono."""
-    __slots__ = ("che", "da", "a", "testo", "tabella", "caselle", "titolo", "elenco", "testata")
+def _righe(testo: str) -> list[str]:
+    """Le righe col loro a capo (Windows, Mac di una volta, tutti gli altri). Un salto pagina sta dentro alla riga: «splitlines» li' la taglierebbe in due."""
+    return _RIGA.findall(testo)
 
-    def __init__(self, che: str, da: int, a: int, testo: str, tabella: int = -1, caselle=(), titolo: int = 0, elenco: bool = False, testata: bool = False):
+
+def _a_capo(righe: list[str], i: int) -> str:
+    """Come vanno a capo le righe li' intorno: quella riga, se no la piu' vicina che va a capo."""
+    for k in sorted(range(max(0, i - 200), min(len(righe), i + 201)), key=lambda k: abs(k - i)) if i >= 0 else range(min(len(righe), 1)):
+        if righe[k].endswith(("\n", "\r")):
+            return "\r\n" if righe[k].endswith("\r\n") else righe[k][-1]
+    return "\n"
+
+
+class _Blocco:
+    """Un paragrafo, una voce di elenco o la riga di una tabella, nell'ordine in cui si leggono. «livello»: quanto sta in dentro; «lista»: come si apre l'elenco di LibreOffice in cui sta."""
+    __slots__ = ("che", "da", "a", "testo", "tabella", "caselle", "titolo", "elenco", "testata", "livello", "lista")
+
+    def __init__(self, che: str, da: int, a: int, testo: str, tabella: int = -1, caselle=(), titolo: int = 0, elenco: bool = False, testata: bool = False, livello: int = 0, lista: str = ""):
         self.che, self.da, self.a, self.testo, self.tabella, self.caselle, self.titolo, self.elenco, self.testata = che, da, a, testo, tabella, list(caselle), titolo, elenco, testata
+        self.livello, self.lista = livello, lista
 
 
 # ------------------------------------------------------------------ Word
@@ -118,21 +136,37 @@ def _titoli_word(stili: str) -> dict[str, int]:
     return livelli
 
 
+def _livelli_word(stili: str) -> dict[str, int]:
+    """Quanto stanno in dentro gli stili degli elenchi: «List Bullet 2» e' un punto dentro a un altro, e «List Continue» e' il seguito di quello di prima."""
+    fuori = {}
+    for m in re.finditer(r"<w:style\b([^<>]*)>(.*?)</w:style>", stili, re.S):
+        codice, nome, livello = re.search(r'w:styleId="([^"]*)"', m[1]), re.search(r'<w:name w:val="([^"]*)"', m[2]), re.search(r'<w:ilvl w:val="(\d)"', m[2])
+        if codice and nome and (n := re.fullmatch(r"(?i)list(?: (bullet|number|continue|paragraph))?(?: (\d))?", nome[1])):
+            fuori[codice[1]] = 4 * (int(n[2] or 1) - 1) + (4 if (n[1] or "").lower() in ("continue", "paragraph") else 0)
+        elif codice and livello:
+            fuori[codice[1]] = 4 * int(livello[1])
+    return fuori
+
+
 def _blocchi_word(x: str, stili: str) -> list[_Blocco]:
     corpo = re.search(r"<w:body\b[^<>]*>", x)
     fine = x.rfind("</w:body>")
     if not corpo or fine < 0:
         raise Errore("ha una struttura che da qui non si segue: aprilo col suo programma")
     titoli, elenchi = _titoli_word(stili), set(re.findall(r'w:styleId="([^"]*)"[^<>]*>(?:(?!</w:style>).){0,1500}?<w:numPr>', stili, re.S))
-    fuori, tabelle = [], [0]
+    fuori, tabelle, dentro = [], [0], _livelli_word(stili)
 
     def paragrafo(i: int, f: int) -> _Blocco:
         proprieta = _solo(x, i, f, "w:pPr")
         stile = re.search(r'<w:pStyle w:val="([^"]*)"', proprieta)
         livello = re.search(r'<w:outlineLvl w:val="([0-8])"', proprieta)
         numero = re.search(r'<w:numPr>.*?</w:numPr>', proprieta, re.S)
-        return _Blocco("p", i, f, _testo_word(x[i:f]), titolo=int(livello[1]) + 1 if livello else titoli.get(stile[1], 0) if stile else 0,
-                       elenco='w:numId w:val="0"' not in numero[0] if numero else bool(stile and stile[1] in elenchi and stile[1] not in titoli))
+        elenco = 'w:numId w:val="0"' not in numero[0] if numero else bool(stile and stile[1] in elenchi and stile[1] not in titoli)
+        rientro, punto = re.search(r"<w:ind\b[^<>]*>", proprieta), re.search(r'<w:ilvl w:val="(\d)"', numero[0]) if numero else None
+        rientro = re.search(r'w:(?:left|start)="(\d{1,5})"', rientro[0]) if rientro else None
+        suo = dentro.get(stile[1], 0) if stile else 0
+        return _Blocco("p", i, f, _testo_word(x[i:f]), titolo=int(livello[1]) + 1 if livello else titoli.get(stile[1], 0) if stile else 0, elenco=elenco,
+                       livello=(4 * int(punto[1]) if punto else 0 if numero else suo) if elenco else max(suo, int(rientro[1]) // 180 if rientro else 0))
 
     def giro(da: int, a: int) -> None:
         for n, i, f in _figli(x, da, a):
@@ -213,7 +247,7 @@ def _testo_libre(pezzo: str) -> str:
 
 
 def _blocchi_libre(x: str) -> list[_Blocco]:
-    corpo = re.search(r"<office:text\b[^<>]*[^/]>", x)
+    corpo = re.search(r"<office:text(?=[\s>])[^<>]*(?<!/)>", x)   # quasi sempre senza niente dentro al segno: «<office:text>»
     fine = x.rfind("</office:text>")
     if not corpo or fine < 0:
         raise Errore("ha una struttura che da qui non si segue: aprilo col suo programma")
@@ -227,15 +261,25 @@ def _blocchi_libre(x: str) -> list[_Blocco]:
             elif n in ("table:table-header-rows", "table:table-rows", "table:table-row-group"):
                 righe(*_interno(x, i, f), quale, testata or n == "table:table-header-rows")
 
+    def elenco(i: int, f: int, livello: int, lista: str) -> None:
+        """Una voce e' il suo testo (anche in piu' paragrafi); quelle dentro all'elenco che contiene sono voci anche loro, piu' in dentro."""
+        for nn, ii, ff in _figli(x, *_interno(x, i, f)):
+            if nn != "text:list-item":
+                continue
+            pezzi = _figli(x, *_interno(x, ii, ff))
+            if testi := [_testo_libre(x[a:b]) for m, a, b in pezzi if m in ("text:p", "text:h")]:
+                fuori.append(_Blocco("voce", ii, ff, "\n".join(testi), elenco=True, livello=livello, lista=lista))
+            for m, a, b in pezzi:
+                if m == "text:list" and livello < 60:
+                    elenco(a, b, livello + 4, lista)
+
     def giro(da: int, a: int) -> None:
         for n, i, f in _figli(x, da, a):
             if n in ("text:p", "text:h"):
                 livello = re.search(r'text:outline-level="(\d)"', x[i:i + 400])
                 fuori.append(_Blocco("p", i, f, _testo_libre(x[i:f]), titolo=int(livello[1]) if livello and n == "text:h" else 1 if n == "text:h" else 0))
             elif n == "text:list":
-                for nn, ii, ff in _figli(x, *_interno(x, i, f)):
-                    if nn == "text:list-item":
-                        fuori.append(_Blocco("voce", ii, ff, _testo_libre(x[ii:ff]), elenco=True))
+                elenco(i, f, 0, re.sub(r'\s(?:xml:id|text:continue-\w+)="[^"]*"', "", _TAG.match(x, i)[0]))
             elif n == "table:table":
                 tabelle[0] += 1
                 righe(*_interno(x, i, f), tabelle[0])
@@ -283,7 +327,7 @@ def _riga_libre(riga: str, valori: list[str]) -> str:
 # ------------------------------------------------------------------ dove va
 
 def _nudo(t: str) -> str:
-    t = _NUMERO.sub("", _PUNTO.sub("", t))
+    t = _SPUNTA.sub("", _NUMERO.sub("", _PUNTO.sub("", t)))   # «- [x] latte» e' latte
     return " ".join(re.sub(r"[^\w€$%]+", " ", cambia_parole._liscio(t)).split())
 
 
@@ -310,6 +354,8 @@ def _fine_dell_elenco(blocchi: list[_Blocco], i: int) -> int:
         b = blocchi[k]
         if b.titolo or b.che == "riga" or not (b.elenco or _PUNTO.match(b.testo) or _NUMERO.match(b.testo)):
             break
+        if b.che == "voce" and ultimo > i and b.livello > blocchi[ultimo].livello:   # sta dentro all'ultima: quella nuova va dopo tutt'e due
+            continue
         ultimo = k
     return ultimo
 
@@ -562,13 +608,13 @@ def _ricontrolla(prima: list[_Blocco], dopo: list[_Blocco], detto: dict, x: str)
 
 def in_un_testo(vecchio: str, nuovo: str, dopo: str = "", inizio: bool = False) -> tuple[int, str, str]:
     """(dove, che cosa ci va, la riga accanto) in un file di testo: dopo le parole dette, o in cima. Il numero e il trattino dell'elenco continuano."""
-    capo = "\r\n" if "\r\n" in vecchio else "\n"
-    righe, posti, da = vecchio.splitlines(keepends=True), [], 0
+    righe, posti, da = _righe(vecchio), [], 0
     for r in righe:
         posti.append((da, da + len(r)))
         da += len(r)
     blocchi = [_Blocco("p", a, b, r.rstrip("\r\n")) for r, (a, b) in zip(righe, posti)]
     i, prima = _posto(blocchi, dopo, inizio)
+    capo = _a_capo(righe, i)
     if i < 0:
         return 0, nuovo.replace("\n", capo) + capo, ""
     _m, pezzi = _in_elenco_o_no(blocchi, i, False, _come_si_scrive(nuovo.split("\n"))) if not prima else (None, [("", r) for r in nuovo.split("\n")])
