@@ -412,6 +412,25 @@ class Lavagna(Finto):
 pc = Lavagna(tavolozza=True)
 r, d, _ = prova(pc, "la lavagna di Excalidraw")
 chk("la lavagna: si apre nel browser, e le scritte di benvenuto non la fanno passare per piena", isinstance(r, str) and "Excalidraw" in r and pc.lanciati == ["https://excalidraw.com"], (r, pc.lanciati))
+bello = disegno.ULTIMA.get("somiglia", 0)
+
+class Distratta(Lavagna):
+    """A meta' disegno una linea non la sente."""
+    persa = 0
+
+    def giu(self):
+        prima = self.tratti
+        super().giu()
+        if not self.persa and self.tratti > prima and sum(n for n, c in self.foglio.getcolors(9999) if c == (255, 255, 255)) < 0.93 * 600 * 450:
+            self.persa = self.tratti
+
+    def _riga(self, a, b):
+        if self.tratti != self.persa:
+            super()._riga(a, b)
+
+pc = Distratta(tavolozza=True)
+r, d, _ = prova(pc, "excalidraw")
+chk("una linea che la lavagna non ha sentito si rifa'", isinstance(r, str) and pc.persa and disegno.ULTIMA.get("somiglia", 0) >= bello - 3, (r, bello, pc.persa, pc.tratti))
 pc = Lavagna(tavolozza=True)
 for y in range(FOGLIO[1] // 4 * 4 + 60, FOGLIO[3] - 40, 32):       # righe sottilissime, che a guardare un punto ogni quattro non si vedono
     ImageDraw.Draw(pc.fogli[0]).line((90, y - FOGLIO[1], 520, y - FOGLIO[1]), fill=(20, 20, 20))

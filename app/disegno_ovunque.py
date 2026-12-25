@@ -1347,9 +1347,12 @@ class _Disegno:
                 for linea in s["linee"]:
                     quanti, vuoti, suoi = self._mancano(foglio, linea, colori[n:])
                     tutti, mancano = tutti + quanti, mancano + vuoti
-                    pezzi += suoi
+                    if not self.vettori:
+                        pezzi += suoi
+                    elif vuoti > max(8, 0.3 * quanti):       # su una lavagna ogni tratto in piu' la rallenta: si rifa' solo una linea persa quasi tutta
+                        pezzi += [q for q in suoi if len(q) > 1]
                 persi += mancano
-                if mancano >= (max(12, 0.01 * (tutti - erano)) if self.cambio > 0.8 else 2):     # per due puntini non si riapre la finestra dei colori
+                if pezzi if self.vettori else mancano >= (max(12, 0.01 * (tutti - erano)) if self.cambio > 0.8 else 2):     # per due puntini non si riapre la finestra dei colori
                     rifare.append((n, pezzi))
             if persi > tutti * 0.6 and tutti > 12:       # non e' un pezzo perso: l'attrezzo o il colore non sono piu' quelli
                 if volta:
@@ -1358,9 +1361,9 @@ class _Disegno:
                     return
                 self.rimetti and self.rimetti()
                 self.in_mano = None
-            elif not rifare or not rifai or self.vettori:             # su una lavagna ogni tratto in piu' la rallenta
+            elif not rifare or not rifai or self.vettori and volta:
                 return
-            if persi > tutti * 0.04:
+            if persi > tutti * 0.04 and not self.vettori:
                 self.andatura, self.alzata = min(len(_ANDATURE) - 1, self.andatura + 1), min(0.1, self.alzata * 1.5)
             era, self.andatura = self.andatura, max(self.andatura, 2)
             for n, pezzi in rifare:
