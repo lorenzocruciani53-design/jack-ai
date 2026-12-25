@@ -996,6 +996,8 @@ def _spazi():
 
 def elenco_disegnato(P):
     """Una tabella in un programma che si disegna da solo: righe intere, la riga scelta si vede, e il titolo di una colonna non e' un campo."""
+    if SU_WAYLAND and not os.environ.get("DISPLAY"):
+        return print("     (il programma finto e' fatto per lo schermo di prima, e qui non c'e')", flush=True)
     J, ver, breve = P.J, P.ver, P.breve
     f = P.Finestra("Rubrica Disegnata", 120, 120, P.VERDE, "disegnata", DISEGNA="elenco")
     J("nuova")

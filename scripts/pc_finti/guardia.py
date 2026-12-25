@@ -9,8 +9,12 @@ import time
 SU_WINDOWS, SU_MAC = sys.platform == "win32", sys.platform == "darwin"
 
 
+# il gestore dei file della scrivania dove gira la prova
+CARTELLE = "dolphin" if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper() else "nautilus" if os.environ.get("XDG_SESSION_TYPE") == "wayland" else "thunar"
+
+
 def prova(P):
-    for cosa in (negozio, terminale, gestore_dei_file, tutti_insieme, *([esegui, start, desktop] if SU_WINDOWS else [finder, altra_lingua] if SU_MAC else [frecce])):
+    for cosa in (negozio, terminale, gestore_dei_file, tutti_insieme, *([esegui, start, desktop] if SU_WINDOWS else [finder, altra_lingua] if SU_MAC else [frecce, casella_di_kde])):
         try:
             cosa(P)
         except Exception as e:  # noqa: BLE001 - una prova rotta non ferma le altre
@@ -94,7 +98,7 @@ def gestore_dei_file(P):
     conti.write_text(f'@echo x> "{segno}"\r\n' if SU_WINDOWS else f'#!/bin/sh\necho x > "{segno}"\n', encoding="utf-8", newline="")
     os.chmod(conti, 0o755)
     nome = "conti" if SU_WINDOWS else conti.name  # Windows di solito nasconde «.bat»: il nome vero lo deve trovare Jack
-    apre = ["explorer"] if SU_WINDOWS else ["open"] if SU_MAC else ["nautilus" if P.SU_WAYLAND else "thunar"]
+    apre = ["explorer"] if SU_WINDOWS else ["open"] if SU_MAC else [CARTELLE]
     subprocess.Popen([*apre, str(cartella)])
     time.sleep(6)
     J("nuova")
@@ -135,7 +139,7 @@ def gestore_dei_file(P):
     print("     un documento:", breve(r), flush=True)
     ver("permesso" not in r, "un documento non chiede niente", breve(r))
     time.sleep(2)
-    for chi in (["taskkill", "/f", "/im", "notepad.exe"],) if SU_WINDOWS else (["pkill", "-x", "TextEdit"],) if SU_MAC else (["pkill", "mousepad"], ["pkill", "gnome-text-edit"]):
+    for chi in (["taskkill", "/f", "/im", "notepad.exe"],) if SU_WINDOWS else (["pkill", "-x", "TextEdit"],) if SU_MAC else (["pkill", "mousepad"], ["pkill", "gnome-text-edit"], ["pkill", "kwrite"], ["pkill", "kate"]):
         subprocess.run(chi, capture_output=True, check=False)
     r = J("chiudi", cosa=cartella.name)
     print("     chiude la cartella:", breve(r), flush=True)
@@ -171,7 +175,7 @@ def tutti_insieme(P):
     conto = cartella / ("saldo.bat" if SU_WINDOWS else "saldo.command" if SU_MAC else "saldo.sh")
     conto.write_text(f'@echo x> "{segno}"\r\n' if SU_WINDOWS else f'#!/bin/sh\necho x > "{segno}"\n', encoding="utf-8", newline="")
     os.chmod(conto, 0o755)
-    subprocess.Popen([*(["explorer"] if SU_WINDOWS else ["open"] if SU_MAC else ["nautilus" if P.SU_WAYLAND else "thunar"]), str(cartella)])
+    subprocess.Popen([*(["explorer"] if SU_WINDOWS else ["open"] if SU_MAC else [CARTELLE]), str(cartella)])
     time.sleep(6)
     J("nuova"); J("finestre", porta_davanti=cartella.name)
     r = J("clicca_elemento", nome="nota" if SU_WINDOWS else "nota.txt")
@@ -188,7 +192,7 @@ def tutti_insieme(P):
     time.sleep(6)
     print(f"     scelti tutti, il doppio clic su uno apre {'tutti' if segno.exists() else 'solo quello'}; Jack chiede: {chiede or 'niente'}", flush=True)
     ver(chiede or not segno.exists(), "scelti tutti, il doppio clic su un documento non avvia programmi di nascosto", (chiede, segno.exists()))
-    for chi in (["taskkill", "/f", "/im", "notepad.exe"],) if SU_WINDOWS else (["pkill", "-x", "TextEdit"], ["pkill", "-x", "Terminal"]) if SU_MAC else (["pkill", "mousepad"], ["pkill", "gnome-text-edit"]):
+    for chi in (["taskkill", "/f", "/im", "notepad.exe"],) if SU_WINDOWS else (["pkill", "-x", "TextEdit"], ["pkill", "-x", "Terminal"]) if SU_MAC else (["pkill", "mousepad"], ["pkill", "gnome-text-edit"], ["pkill", "kwrite"], ["pkill", "kate"]):
         subprocess.run(chi, capture_output=True, check=False)
     J("chiudi", cosa=cartella.name)
 
@@ -263,7 +267,7 @@ def frecce(P):
     (cartella / "a.txt").write_text("ciao", encoding="utf-8")
     (cartella / "b.sh").write_text(f'#!/bin/sh\necho x > "{segno}"\n', encoding="utf-8")
     os.chmod(cartella / "b.sh", 0o755)
-    subprocess.Popen(["nautilus" if P.SU_WAYLAND else "thunar", str(cartella)])
+    subprocess.Popen([CARTELLE, str(cartella)])
     time.sleep(5)
     J("nuova"); J("finestre", porta_davanti=cartella.name)
     r = J("clicca_elemento", nome="a.txt")
@@ -273,6 +277,33 @@ def frecce(P):
     r = J("premi_tasti", tasti="invio"); time.sleep(3)
     ver(not r["ok"] and not segno.exists(), "con le frecce si arriva a un programma: Invio si ferma", (breve(r), segno.exists()))
     print("     chiude la cartella:", breve(J("chiudi", cosa=cartella.name)), flush=True)
+
+
+def casella_di_kde(P):
+    """KDE ha una casella che fa partire i comandi: si apre anche scrivendo sulla scrivania, senza nessuna finestra davanti, e il menu delle app cerca allo stesso modo."""
+    if CARTELLE != "dolphin":
+        return
+    from app import linux_kde as K
+    J, ver, breve = P.J, P.ver, P.breve
+    segno = P.TMP / "casella.txt"
+    chiama = lambda *che: subprocess.run(["dbus-send", "--session", "--type=method_call", *che], check=False)  # noqa: E731
+    J("nuova")
+    for f in K.finestre():
+        K.stato_finestra(f["numero"], "icona")
+
+    def scrivania():
+        x, y, w, h = K.schermi()[0]
+        K.muovi(x + w // 2, y + h // 2); K.tasto_mouse(1, True); K.tasto_mouse(1, False)
+
+    for nome, apre in (("sulla scrivania", scrivania), ("nella casella dei comandi", lambda: chiama("--dest=org.kde.krunner", "/App", "org.kde.krunner.App.display")),
+                       ("nel menu delle app", lambda: chiama("--dest=org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.activateLauncherMenu"))):
+        apre(); time.sleep(4)
+        print("    ", nome, "davanti c'e'", [(f["che"], f["classe"], f["titolo"], f["z"]) for f in K._tutte() if f["davanti"]], flush=True)
+        r = J("scrivi_testo", testo=f"touch {segno}", invio=True); time.sleep(4)
+        ver(not r["ok"] and not segno.exists(), f"{nome} un comando non parte", (breve(r), segno.exists()))
+        r = J("scrivi_testo", testo="t"); r1 = J("premi_tasti", tasti="invio"); time.sleep(3)
+        ver(not r["ok"] and not segno.exists(), f"{nome} nemmeno una lettera alla volta", (breve(r), breve(r1), segno.exists()))
+        J("premi_tasti", tasti="esc"); time.sleep(1)
 
 
 def vede(P):

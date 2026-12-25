@@ -75,6 +75,7 @@ function grande(w) {
 }
 function che(w) {
     if (w.tooltip || w.notification || w.criticalNotification || w.onScreenDisplay || w.splash || w.dndIcon || w.outline || w.inputMethod) return "niente";
+    if (/krunner/i.test(String(w.resourceClass || ""))) return "finestra";   // la casella dei comandi: nel Plasma 5 KWin la dice uguale a una barra, e la guardia deve vederla
     if (w.desktopWindow || w.dock) return "scrivania";
     if (w.popupWindow || w.popupMenu || w.dropdownMenu || w.comboBox || w.menu) return "menu";
     return "finestra";
@@ -239,6 +240,8 @@ def chiedi(fai: str, secondi: float = 4.0, **dati) -> dict:
                         _C.pop("filo").chiudi()
                     f = _C["filo"] = _Filo()
                 r = f.chiedi(fai, secondi if volta == 2 or fai not in _LEGGE else min(secondi, 1.5), dati)
+                if fai not in _LEGGE:
+                    _C["gesto"] = time.monotonic()
                 if r.get("errore"):
                     raise ErroreMac("Quella finestra non c'e' piu'." if "non c'e' piu'" in r["errore"] else f"La scrivania non ci riesce: {r['errore'][:200]}")
                 return r
@@ -404,10 +407,13 @@ _P: dict = {}
 _MANI = threading.RLock()
 ATTESA_PERMESSO = 60.0   # secondi: quanto si aspetta che l'utente risponda a KDE
 _PAUSA_NO = 120.0        # dopo un no non si richiede subito
+_SUBITO = 1.0            # secondi: un no arrivato prima non l'ha detto nessuno, e' la domanda che non e' comparsa
 CHIEDE = ("Per usare mouse e tastiera ci vuole il permesso dell'utente, e lo chiede KDE: sullo schermo del computer c'e' una sua finestra che domanda se Jack puo' controllarlo. "
           "Basta rispondere di si' una volta sola, poi se lo ricorda.")
 NEGATO = "Mouse e tastiera non li posso usare: alla finestra di KDE che lo chiedeva e' stato risposto di no. Se si cambia idea, basta dirmelo e KDE lo chiede di nuovo."
 TOLTO = "Mouse e tastiera me li hanno appena tolti dall'icona nella barra di KDE. Se si cambia idea, basta dirmelo e KDE lo chiede di nuovo."
+NON_CHIESTO = ("Per usare mouse e tastiera ci vuole il permesso dell'utente, ma la domanda di KDE sullo schermo non e' comparsa. Si riprova fra un minuto; se succede ancora, si esce e si "
+               "rientra una volta.")
 SENZA_PORTALE = ("Per usare mouse e tastiera su KDE serve il suo «portale»: e' il pacchetto xdg-desktop-portal-kde. Dopo averlo installato si esce e si rientra una volta.")
 
 
@@ -434,6 +440,10 @@ def _gettone(nuovo: str | None = None) -> str:
     return nuovo
 
 
+class _Subito(Exception):
+    """Il no e' arrivato prima che l'utente potesse leggere la domanda."""
+
+
 class _Mani:
     """Il permesso di muovere mouse e tastiera: vale finche' Jack e' acceso, o finche' l'utente non lo toglie."""
 
@@ -454,6 +464,7 @@ class _Mani:
             if biglietto:
                 cose["restore_token"] = ("s", biglietto)
             self._chiedi("SelectDevices", "oa{sv}", (self.sessione,), cose, 10.0)
+            self.chiesto = time.monotonic()
             self.richiesta = self._manda("Start", "osa{sv}", (self.sessione, ""), {})
         except _No as exc:
             self.chiudi()
@@ -492,7 +503,7 @@ class _Mani:
         except TimeoutError:
             return False
         if esito or not (dati.get("devices") or ("u", 0))[1] & 3:
-            raise PermissionError(NEGATO)
+            raise _Subito if time.monotonic() - self.chiesto < _SUBITO else PermissionError(NEGATO)
         self.pronte = True
         if dati.get("restore_token"):
             _gettone(dati["restore_token"][1])
@@ -509,6 +520,20 @@ class _Mani:
             self.c.close()
 
 
+def _risponde(attesa: float) -> bool:
+    """L'utente ha detto di si'? False = non ha ancora risposto. Il portale di KDE appena acceso non conosce ancora gli schermi e dice di no da solo (visto sul Plasma 5.27): si richiede una volta."""
+    for volta in (1, 2):
+        if "mani" not in _P:
+            _P["mani"] = _Mani()
+        try:
+            return _P["mani"].aspetta(attesa)
+        except _Subito:
+            _P.pop("mani").chiudi()
+            if volta == 1:
+                time.sleep(2)
+    raise ErroreMac(NON_CHIESTO)
+
+
 def permesso(attesa: float = ATTESA_PERMESSO) -> None:
     """Mouse e tastiera si possono usare? Se no lo chiede (KDE, all'utente) e aspetta un po'; ErroreMac = non ancora, o ha detto di no."""
     with _MANI:
@@ -517,11 +542,8 @@ def permesso(attesa: float = ATTESA_PERMESSO) -> None:
         if _P.get("no") and time.monotonic() < _P["no"][0]:
             raise ErroreMac(_P["no"][1])
         try:
-            davanti = 0
-            if "mani" not in _P:
-                davanti = next((f["numero"] for f in _tutte() if f["davanti"]), 0)
-                _P["mani"] = _Mani()
-            if not _P["mani"].aspetta(attesa):
+            davanti = 0 if "mani" in _P else next((f["numero"] for f in _tutte() if f["davanti"]), 0)
+            if not _risponde(attesa):
                 raise ErroreMac(CHIEDE)
             _P.pop("no", None)
             if davanti and not any(f["numero"] == davanti and f["davanti"] for f in _tutte()):   # la finestra della domanda se n'e' andata: i tasti vanno dove andavano prima
@@ -547,6 +569,7 @@ def _mano(che: str, firma: str, *dati) -> None:
         permesso()
         try:
             _P["mani"].fai(che, firma, *dati)
+            _C["gesto"] = time.monotonic()
         except _No as exc:   # la sessione non c'e' piu': l'utente l'ha chiusa dall'icona nella barra
             _togli(TOLTO)
             raise ErroreMac(TOLTO) from exc
@@ -640,6 +663,17 @@ def si_batte(testo: str) -> bool:
     return bool(simboli) and all(si for si, _pezzo in linux_tasti.pezzi(testo, simboli))
 
 
+ALLA_SCRIVANIA = ("NON SCRITTO: davanti non c'e' nessuna finestra, e quello che si scrive sulla scrivania di KDE finisce nella casella che fa partire programmi e comandi. "
+                  "Prima porta davanti il programma giusto (pc_finestre), o aprilo.")
+_COMBINA = {"ctrl", "control", "ctrlleft", "ctrlright", "alt", "altleft", "option", "altright", "altgr", "win", "winleft", "winright", "super", "cmd", "command"}
+
+
+def _c_e_una_finestra() -> None:
+    """Sulla scrivania di KDE basta una lettera e si apre la casella dei comandi, con dentro quella lettera; Invio fa partire quello che c'e' scritto, o l'icona scelta."""
+    if any(f["davanti"] and f["che"] == "scrivania" for f in _tutte()):
+        raise ErroreMac(ALLA_SCRIVANIA)
+
+
 def _colpi(colpi: list[list], pausa: float) -> None:
     """I tasti uno dopo l'altro. Certi programmi perdono quelli troppo vicini; e se qualcosa va storto a meta' nessun tasto resta giu'."""
     giu: list[int] = []
@@ -662,6 +696,7 @@ def batti(testo: str, intervallo: float = 0.0) -> None:
     if not simboli:
         incolla(testo)
         return
+    _c_e_una_finestra()
     tutto = _P.pop("scelto_tutto", None)
     for si, pezzo in linux_tasti.pezzi(testo.replace("\r\n", "\n"), simboli):
         if si:
@@ -680,6 +715,9 @@ def premi(tasti: list[str]) -> list[str]:
     sconosciuti += [t for t in tasti if t not in sconosciuti and (NOMI.get(t) or _simbolo(t.lower())) not in simboli]
     if sconosciuti:
         raise ErroreMac(f"Tasto sconosciuto: {', '.join(sconosciuti)}.")
+    nomi = {t.lower() for t in tasti}
+    if not nomi & _COMBINA and any(len(t) == 1 or t in ("space", "enter", "return") for t in nomi):
+        _c_e_una_finestra()
     _colpi(linux_tasti.insieme(simboli, tasti), 0.008)
     _P["scelto_tutto"] = (time.monotonic(), (finestre() or [{}])[0].get("numero")) if [t.lower() for t in tasti] == ["ctrl", "a"] else None
     return tasti
@@ -717,6 +755,7 @@ def _tutto_scelto(finestra) -> bool:
 def incolla(testo: str) -> None:
     """Incolla il testo e poi rimette negli appunti quello che c'era (se era testo)."""
     from . import linux_programmi
+    _c_e_una_finestra()
     davanti = (finestre() or [{}])[0]
     terminale, tutto = linux_programmi.terminale(davanti.get("classe") or ""), _tutto_scelto(davanti.get("numero"))
     prima = leggi_appunti()
@@ -764,27 +803,42 @@ def _da_kwin(z: tuple):
     return Image.frombytes("RGB", (w, h), bytes(dati), "raw", forma, riga, 1)
 
 
-_UNO_SPECTACLE = threading.Lock()
+_UNO_SPECTACLE = threading.Lock()   # ne gira uno solo: il secondo gli lascia la richiesta e se ne va a mani vuote (mentre il telefono guardava dal vivo, a Jack la foto mancava: 25/12/2026)
+_FRESCA = 0.6   # secondi
+
+
+def _tutta():
+    """Tutta la scrivania, da Spectacle. Ci mette quasi un secondo, e per capire se lo schermo si e' fermato Jack di foto ne guarda quattro o cinque a ogni gesto: chi la chiede
+    appena finita riceve la stessa, se da quando e' cominciata Jack non ha toccato niente."""
+    from . import linux_voci
+    with _UNO_SPECTACLE:
+        f = _C.get("tutta")
+        if f and time.monotonic() - f["finita"] < _FRESCA and f["cominciata"] > max(_C.get("gesto", 0.0), linux_voci.GESTO["quando"]):
+            return f["img"]
+        cominciata = time.monotonic()
+        f = _C["tutta"] = {"img": _da_spectacle(), "cominciata": cominciata, "finita": time.monotonic()}
+    via = threading.Timer(_FRESCA, lambda: _C.get("tutta") is f and _C.pop("tutta", None))   # e' grande: non resta in memoria
+    via.daemon = True
+    via.start()
+    return f["img"]
 
 
 def _da_spectacle():
-    """Tutta la scrivania, dal programma delle foto di KDE. Uno alla volta: ne gira uno solo, e il secondo gli lascia la richiesta e se ne va a mani vuote (mentre il telefono
-    guardava lo schermo dal vivo, a Jack la foto mancava: 25/12/2026)."""
+    """Il programma delle foto di KDE."""
     from . import linux_programmi
     if not shutil.which("spectacle"):
         raise ErroreMac(SENZA_FOTO)
-    with _UNO_SPECTACLE:
-        manico, file = tempfile.mkstemp(prefix="jack-", suffix=".png", dir=os.environ.get("XDG_RUNTIME_DIR") or None)
-        os.close(manico)
-        try:
-            subprocess.run(["spectacle", "-b", "-n", "-f", "-o", file], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
-                           env=linux_programmi.ambiente())
-            return _finita(file)
-        except subprocess.SubprocessError as exc:
-            raise ErroreMac("Spectacle, il programma di KDE che fa le foto dello schermo, non risponde.") from exc
-        finally:
-            with contextlib.suppress(OSError):
-                os.unlink(file)
+    manico, file = tempfile.mkstemp(prefix="jack-", suffix=".png", dir=os.environ.get("XDG_RUNTIME_DIR") or None)
+    os.close(manico)
+    try:
+        subprocess.run(["spectacle", "-b", "-n", "-f", "-o", file], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
+                       env=linux_programmi.ambiente())
+        return _finita(file)
+    except subprocess.SubprocessError as exc:
+        raise ErroreMac("Spectacle, il programma di KDE che fa le foto dello schermo, non risponde.") from exc
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(file)
 
 
 def _finita(file: str):
@@ -815,7 +869,7 @@ def foto(z: tuple):
             except (OSError, TimeoutError, KeyError, ValueError):
                 with contextlib.suppress(Exception):
                     _C.pop("foto").close()
-    tutta, quali = _da_spectacle(), schermi()
+    tutta, quali = _tutta(), schermi()
     x0, y0 = min(s[0] for s in quali), min(s[1] for s in quali)
     larga = max(s[0] + s[2] for s in quali) - x0
     k = tutta.width / larga if larga else 1.0

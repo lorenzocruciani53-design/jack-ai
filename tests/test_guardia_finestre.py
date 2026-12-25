@@ -290,6 +290,27 @@ qui.update(e=[E("DataItem", "conti.sh")], sotto=30)
 ver(gesto(G.clicca, 12, 11, {}) == "programma" and gesto(G.clicca, 200, 11, {}) == "", "due clic di fila sullo stesso programma valgono un doppio clic", dove())
 G._CLIC[2] -= 2
 ver(gesto(G.clicca, 200, 11, {}) == "" and gesto(G.premi, 30, {**E("DataItem", "conti.sh"), "x": 201, "y": 11}, {}) == "programma", "dopo due secondi no; e vale anche chiamandolo per nome", dove())
+# Su KDE per aprire puo' bastare un clic.
+from app import linux_programmi  # noqa: E402
+un_clic, linux_programmi.un_clic_apre = linux_programmi.un_clic_apre, lambda: True
+azzera(); G._CLIC[:] = [0, 0, 0.0]
+ver(clic(30, ("DataItem", "conti.sh")) == "programma" and clic(30, ("DataItem", "elenco.txt")) == "", "dove un clic solo apre i file, un clic su un programma vale come un doppio clic", dove())
+qui.update(e=[E("DataItem", "conti.sh")], sotto=30)
+ver(gesto(G.clicca, 600, 11, {}) == "programma" and gesto(G.clicca, 700, 11, {}, "right") == "", "anche nel punto visto in foto; il tasto destro no", dove())
+ver(clic(30, ("Edit", "conti.sh")) == "" == clic(8, ("ListItem", "conti.sh")), "ne' il nome che si sta cambiando, ne' le altre finestre", dove())
+linux_programmi.un_clic_apre = un_clic
+casa = pathlib.Path(tempfile.mkdtemp(prefix="jack_kde_"))
+detti = []
+for scrivania, versione, scritto in (("KDE", "5", None), ("KDE", "6", None), ("KDE", "6", "[KDE]\nSingleClick=true\n"), ("KDE", "5", "[General]\nx=1\n[KDE]\nSingleClick=false\n"), ("GNOME", "5", None)):
+    (casa / "kdeglobals").write_text(scritto, encoding="utf-8") if scritto else (casa / "kdeglobals").unlink(missing_ok=True)
+    era = {k: os.environ.get(k) for k in ("XDG_CURRENT_DESKTOP", "KDE_SESSION_VERSION", "XDG_CONFIG_HOME")}
+    os.environ.update(XDG_CURRENT_DESKTOP=scrivania, KDE_SESSION_VERSION=versione, XDG_CONFIG_HOME=str(casa))
+    detti.append(linux_programmi.un_clic_apre())
+    for k, v in era.items():
+        os.environ.pop(k) if v is None else os.environ.update({k: v})
+ver(detti == [True, False, True, False, False], "KDE 5 apre con un clic se l'utente non ha cambiato, KDE 6 solo se l'ha scelto", detti)
+ver(gesto(G.premi, 8, {**E("Text", "Paga ora"), "img": True, "frase": "Paga ora"}, {}) == "VIETATO" and gesto(G.premi, 8, {**E("Text", "Città"), "img": True, "frase": "Città"}, {}) == "",
+    "un pulsante che paga letto nell'immagine come una scritta non si preme lo stesso", qui["ultimo"])
 azzera(); preme(11, "ctrl+a")
 ver(preme(11, "enter", "ListItem", "elenco.txt") == "programma" and preme(11, "down") == "" == preme(11, "enter", "ListItem", "elenco.txt"), "dentro un archivio, scelti tutti: chiede", dove())
 G._scelti = veri_scelti

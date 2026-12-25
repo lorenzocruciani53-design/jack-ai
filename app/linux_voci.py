@@ -18,6 +18,7 @@ from .mac import ErroreMac
 
 _V: dict = {}                 # la connessione, i processi dei programmi, le finestre gia' riconosciute
 _CHIAVE = threading.RLock()
+GESTO = {"quando": 0.0}       # l'ultima volta che Jack ha premuto o scritto qualcosa da dentro un programma
 _LETTI: dict = {}             # (tipo, nome, x, y) -> (programma, oggetto): per premere senza mouse proprio quello che si e' letto
 _REGISTRO = ("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
 _I = "org.a11y.atspi."
@@ -158,6 +159,9 @@ def _chiedi(domande: list[tuple], secondi: float = 1.5, una_volta: bool = False)
         except Exception:  # noqa: BLE001 - la connessione e' caduta: se ne fa un'altra, una volta
             _V.clear()
             return [None] * len(domande) if una_volta else _manda(_collega(), domande, secondi)
+        finally:
+            if any(not d[3].startswith("Get") for d in domande):
+                GESTO["quando"] = time.monotonic()
 
 
 def _prop(chi: tuple, interfaccia: str, nome: str) -> tuple:

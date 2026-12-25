@@ -141,14 +141,26 @@ def _del_genere(classe: str, genere: str) -> bool:
 
 
 def fa_partire(classe: str) -> bool:
-    """La casella che si apre con alt+f2 o alt+spazio (KDE, Xfce, MATE...): quello che ci si scrive parte come un comando."""
-    return bool(re.search(r"(?i)krunner|appfinder|xfrun|gmrun|run-?dialog|ulauncher|\balbert\b|\b[rw]ofi\b|\bd?menu\b|synapse|kupfer|bemenu", classe))
+    """La casella che si apre con alt+f2 o alt+spazio (KDE, Xfce, MATE...): quello che ci si scrive parte come un comando. Anche dal menu delle app di KDE (plasmashell)."""
+    return bool(re.search(r"(?i)krunner|plasmashell|appfinder|xfrun|gmrun|run-?dialog|ulauncher|\balbert\b|\b[rw]ofi\b|\bd?menu\b|synapse|kupfer|bemenu", classe))
 
 
 def mostra_file(classe: str) -> bool:
     """La finestra e' un gestore di file (File, Dolphin, Nemo, Thunar...)? Li' un doppio clic puo' far partire un programma."""
     return bool(re.search(r"(?i)nautilus|\bdolphin\b(?!-emu)|\bnemo\b|thunar|\bcaja\b|pcmanfm|spacefm|doublecmd|krusader|konqueror|elementary\.files|cosmic-?files|dde-file|peony", classe)) or (
         _del_genere(classe, "FileManager"))
+
+
+def un_clic_apre() -> bool:
+    """Nel gestore dei file di KDE un clic solo puo' gia' aprire: nel Plasma 5 e' cosi' se l'utente non ha cambiato, dal 6 solo se l'ha scelto."""
+    if "KDE" not in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
+        return False
+    try:
+        scelte = (Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "kdeglobals").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        scelte = ""
+    detto = re.search(r"(?m)^SingleClick=(\w+)", scelte)
+    return detto.group(1).lower() == "true" if detto else os.environ.get("KDE_SESSION_VERSION") == "5"
 
 
 # ------------------------------------------------------------------ aprire

@@ -211,7 +211,10 @@ class Filo:
             dati = {"session_handle": ("s", stato["sessione"])}
         if che == "SelectDevices":
             stato["chiesto"], stato["ricorda"], stato["col_gettone"] = cose["types"][1], cose["persist_mode"][1], cose.get("restore_token", ("s", ""))[1]
-        if che == "Start":
+        if che == "Start" and stato.get("subito"):   # il portale appena acceso: non trova lo schermo dove fare la domanda, e dice di no da solo
+            stato["subito"] -= 1
+            esito = 1
+        elif che == "Start":
             if stato["col_gettone"] not in stato["gettoni"]:
                 stato["domande"] += 1
                 for f in stato["finestre"] if stato.get("ruba") else ():   # la finestra della domanda viene davanti, e quando va via non torna nessuno
@@ -221,6 +224,7 @@ class Filo:
                     return si(richiesta)
                 if stato["portale"] == "no":
                     esito = 1
+                    Tempo.adesso += 3   # il tempo di leggere la domanda
             stato["gettoni"] = [f"g{len(fatto)}{stato['domande']}"]
             dati = {} if esito else {"devices": ("u", stato["chiesto"]), "restore_token": ("s", stato["gettoni"][0])}
         self.coda.append(Messaggio(MessageType.signal, (0, {}), member="Response", path="/richiesta/di/un/altro"))
@@ -320,12 +324,20 @@ from jeepney import MessageType  # noqa: E402
 filo.coda.append(Messaggio(MessageType.signal, (0, {"devices": ("u", 3), "restore_token": ("s", "dopo")}), member="Response", path=richiesta))
 K.muovi(60, 60)
 ver(stato["mouse"] == [60, 60] and stato["domande"] == 3 and K._gettone() == "dopo", "quando poi risponde di si', si va avanti da li'", stato["mouse"])
+K._via(); stato["subito"], quante, biglietto = 1, stato["domande"], K._gettone()
+stato["gettoni"] = [biglietto]
+K.muovi(61, 61)
+ver(stato["mouse"] == [61, 61] and stato["domande"] == quante and stato["col_gettone"] == biglietto, "un no arrivato prima che si potesse leggere la domanda non l'ha detto nessuno: si riprova, col permesso di prima", stato["mouse"])
+K._via(); stato["subito"], biglietto = 2, K._gettone()
+ver(errore(K.muovi, 62, 62) == K.NON_CHIESTO and K._gettone() == biglietto, "se la domanda non compare nemmeno la seconda volta lo dice, e il permesso di prima non si butta")
+K.muovi(63, 63)
+ver(stato["mouse"] == [63, 63] and stato["domande"] == quante, "e la volta dopo va da solo", (stato["mouse"], stato["domande"]))
 K._via(); K._gettone(""); stato["portale"] = "manca"
 ver(errore(K.muovi, 5, 5) == K.SENZA_PORTALE, "senza il portale di KDE dice che cosa manca")
 stato.update(portale="si", nuovo=False)
 K.muovi(5, 5)
 ver(stato["mouse"] == [5, 5], "un portale di prima, che non sa i nomi dei programmi, va bene lo stesso")
-ver(not re.search(r"(?i)\b(claude|gpt|gemini)\b|wayland|d-?bus", " ".join((K.CHIEDE, K.NEGATO, K.TOLTO, K.SENZA_PORTALE, K.SENZA_FOTO))), "le frasi per l'utente sono in parole semplici")
+ver(not re.search(r"(?i)\b(claude|gpt|gemini)\b|wayland|d-?bus", " ".join((K.CHIEDE, K.NEGATO, K.NON_CHIESTO, K.TOLTO, K.SENZA_PORTALE, K.SENZA_FOTO, K.SENZA_SCHEDA))), "le frasi per l'utente sono in parole semplici")
 
 # ------------------------------------------------------------------ tastiera
 IT = {97: (30, 0), 65: (30, 1), 98: (48, 0), 118: (47, 0), 0xE8: (26, 0), 64: (39, 2), 43: (27, 0), 42: (27, 1), 49: (2, 0), 32: (57, 0), K._simbolo("\n"): (28, 0), T._ALTGR: (100, 0), T._MAIUSC: (42, 0)}
@@ -379,6 +391,17 @@ for passato, fermo, si in ((6.0, 5.9, True), (6.0, 0.05, False), (6.0, None, Fal
     K.fermo_da = lambda: fermo; K.incolla("ciao")
     ver(tasti() == (TASTI_A if si else []) + TASTI_V, f"ctrl+a di {passato} secondi fa, nessuno tocca niente da {fermo}: si riseleziona? {si}", colpi)
 K.fermo_da = fermo_vero
+com_era = stato["finestre"]
+stato["finestre"] = [fin(1, "Lettera", sopra=2), fin(9, "sfondo", che="scrivania", davanti=True, sopra=1)]
+colpi.clear()
+ver([errore(K.batti, "touch prova"), errore(K.incolla, "touch prova"), errore(K.premi, ["v"]), errore(K.premi, ["enter"])] == [K.ALLA_SCRIVANIA] * 4 and not colpi,
+    "senza nessuna finestra davanti non scrive e non preme Invio: sulla scrivania di KDE diventa un comando", colpi)
+K.premi(["ctrl", "a"])
+ver(bool(colpi), "le scorciatoie invece vanno anche da li'")
+stato["finestre"] = com_era
+from app import linux_programmi  # noqa: E402
+ver(linux_programmi.fa_partire("krunner") and linux_programmi.fa_partire("org.kde.krunner") and linux_programmi.fa_partire("plasmashell") and not linux_programmi.fa_partire("org.kde.kwrite"),
+    "nella casella dei comandi e nel menu delle app di KDE vale la guardia dei terminali")
 K.premi(["ctrl", "a"]); colpi.clear(); K.batti("😀 a")
 ver(tasti()[:8] == TASTI_A + TASTI_V, "anche quando si incolla solo il primo pezzo", colpi)
 K.premi(["ctrl", "a"]); colpi.clear(); K.batti("a 😀")
@@ -452,9 +475,38 @@ def chiede():
 
 
 K.subprocess.run = uno_solo
+Tempo.adesso += 1
 tutti = [threading.Thread(target=chiede) for _ in range(3)]
 [t.start() for t in tutti]; [t.join() for t in tutti]
-ver(insieme == [0, 0, 0] and not guai, "il telefono che guarda dal vivo e Jack che lavora: gli Spectacle vanno uno alla volta", (insieme, guai))
+ver(insieme == [0] and not guai, "il telefono che guarda dal vivo e Jack che lavora: un solo Spectacle, e la foto va bene per tutti", (insieme, guai))
+K.subprocess.run = spectacle
+
+
+def quanti(intanto, passa=0.1):
+    """Quanti Spectacle si lanciano per due foto di fila, se intanto succede qualcosa."""
+    Tempo.adesso += 1; K.foto((0, 0, 20, 20)); lanciati.clear()
+    intanto(); Tempo.adesso += passa
+    K.foto((5, 5, 20, 20))
+    return len(lanciati)
+
+
+ver(quanti(lambda: None) == 0, "due foto di fila senza toccare niente: ne basta una")
+ver(quanti(lambda: None, 0.7) == 1, "ma non se e' passato troppo tempo")
+ver(quanti(lambda: K.muovi(200, 200)) == 1 and quanti(lambda: K.premi(["v"])) == 1 and quanti(lambda: K.metti_davanti(1)) == 1, "dopo un gesto col mouse, un tasto o una finestra portata davanti se ne fa un'altra")
+
+
+def da_dentro():
+    manda, linux_voci._manda, collega, linux_voci._collega = linux_voci._manda, lambda *a: [(True,)], linux_voci._collega, lambda: None
+    linux_voci.time = Tempo
+    try:
+        linux_voci._chiedi([(":1.9", "/x", "org.a11y.atspi.Action", fa, "i", (0,))])
+    finally:
+        linux_voci._manda, linux_voci._collega, linux_voci.time = manda, collega, time
+
+
+fa = "DoAction"; ver(quanti(da_dentro) == 1, "anche dopo un pulsante premuto da dentro il programma: se no la foto direbbe che non e' cambiato niente")
+fa = "GetState"; ver(quanti(da_dentro) == 0, "leggere i pulsanti invece non la rovina")
+Tempo.adesso += 1
 
 
 def in_ritardo(comando, **k):   # l'utente ha Spectacle aperto: la foto la fa quello, un momento dopo, e il file prima e' vuoto e poi a meta'
@@ -471,6 +523,9 @@ K.subprocess.run, K.time = in_ritardo, time   # qui l'orologio vero
 img = K.foto((1920, 0, 64, 48))
 ver(img.size == (128, 96) and img.getpixel((1, 1)) == (0xAA, 0x22, 0x11), "e se la fa quello dell'utente si aspetta che sia scritta tutta", img.size)
 K.subprocess.run, K.time = spectacle, Tempo
+K._C.pop("tutta", None)
+K.foto((0, 0, 20, 20)); c_era = "tutta" in K._C; time.sleep(K._FRESCA + 0.3)
+ver(c_era and "tutta" not in K._C, "la foto tenuta da parte non resta in memoria")
 stato["spectacle"] = False
 ver("vuota" in errore(K.foto, (0, 0, 20, 20)), "se viene vuota lo dice")
 K.shutil = types.SimpleNamespace(which=lambda n: None)
