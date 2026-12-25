@@ -67,7 +67,7 @@ for a in ({"file": ["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], "in": "Doc
     r = usa(s, azione="copia", **a)
     ver("salvato: ricordi 17 dicembre" in contenuto(d) and len(list(d.iterdir())) == 2 and (d / "Copie" / "ricordi 17 dicembre.txt").exists() and len(DOMANDE) == 1 and "annulla" in r, f"giusta: {a}", (r, sorted(x.name for x in d.iterdir())))
     ver(V.manca(s, "Fatto.", RICORDI) == "" and "rimesso il contenuto di «ricordi 17 dicembre.txt»" in str(s["ricevute"]), "alla fine non manca niente, e la ricevuta lo dice", s["ricevute"])
-ver("al posto di quello che c'e' adesso in Documenti/Nonno/ricordi.txt" in str(DOMANDE[0]), "la domanda all'utente dice che cosa prende il posto di che cosa", DOMANDE)
+ver("al posto di quello che c'è adesso in Documenti/Nonno/ricordi.txt" in str(DOMANDE[0]) and "c'e'" not in str(DOMANDE[0]), "la domanda all'utente dice che cosa prende il posto di che cosa", DOMANDE)
 ver("Tornato com'era" in usa(stato("Annulla, rimetti com'era"), azione="annulla") and contenuto(d) == testo((1, 2, 3, 4, 5, 6)), "«annulla» rimette quella di prima", contenuto(d)[-80:])
 d = nonno()
 RISPOSTA[0] = "L'utente NON vuole."

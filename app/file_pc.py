@@ -1091,7 +1091,7 @@ def _al_posto_di(p: Path, q: Path, a: dict) -> dict:
     if prima == dopo:
         return {"testo": f"{bella(q)} e' gia' uguale a «{p.name}»: non c'era niente da cambiare.", "quanti": 0, "gia": 1, "in": bella(q.parent), "file": [], "sostituito": bella(q)}
     if a.get("prova"):
-        return {**_anteprima("Mettere", [p]), "testo": f"Mettere quello che c'e' in {bella(p)} al posto di quello che c'e' adesso in {bella(q)} (si puo' tornare indietro)"}
+        return {**_anteprima("Mettere", [p]), "testo": f"Mettere quello che c'è in {bella(p)} al posto di quello che c'è adesso in {bella(q)} (si può tornare indietro)"}
     _rimetti_al_suo_posto(q, prima, dopo, f"«{p.name}» al posto di {bella(q)}", "")
     return {"testo": f"In {bella(q)} adesso c'e' quello che c'era in «{p.name}» ({_peso(len(dopo))}), controllato. «{p.name}» resta anche dov'era, e la versione che c'era prima e' da parte: per rimetterla azione «annulla».",
             "quanti": 1, "in": bella(q.parent), "file": [q.name], "sostituito": bella(q), "da": p.name, "no": 0}
