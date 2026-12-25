@@ -526,9 +526,10 @@ class _Disegno:
         for _ in range(2):
             era = self.segno.spesso
             piano = pittore.abbozzo(self.im, max(1, era - (era > 2)) + 1, self._tavole(pronte, cambio, 24))
-            if self._tempo([li for s in piano["strati"] for li in s["linee"]]) + len(piano["strati"]) * cambio < self.minuti * 60 * 0.6 or era > 6:
+            if self._tempo([li for s in piano["strati"] for li in s["linee"]]) + len(piano["strati"]) * cambio < self.minuti * 60 * 0.6 or era > 4:
                 return
             self.spessore(era * 2)
+            self.segno = self.prova(1) or self.segno       # si rimisura: il piano si fa sulla punta che c'e' davvero
             if self.segno.spesso <= era:
                 return
 
@@ -850,8 +851,7 @@ class _Disegno:
                 adesso = re.search(r"\d+(?:[.,]\d+)?", str(e.get("v") or ""))
                 quanto = voluto / max(1, self.segno.spesso) * float(adesso[0].replace(",", ".")) if adesso else voluto
                 self.pc.clic(e["x"], e["y"], 2)
-                if not str(e.get("v") or "").strip().isdigit():       # un numero da solo l'ha gia' preso il doppio clic; e «seleziona tutto» in certi programmi prende tutto il foglio (Drawing)
-                    self.pc.tasti(self.pc.ctrl, "a")
+                self.pc.tasti(self.pc.ctrl, "a")
                 self.pc.scrivi(str(max(1, round(quanto))))
                 self.pc.tasti("enter")
                 time.sleep(0.4)
