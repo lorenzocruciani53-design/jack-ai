@@ -39,6 +39,7 @@ from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il 
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
 from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
+from . import quale_versione  # «rimettimi l'ultima che ha ancora tutti e dieci i capitoli»: quale versione ha tutto lo dice il codice
 from . import annullare  # «annulla» dopo un tentativo andato male disfaceva il lavoro buono di prima
 from . import cambi_di_parole  # il cambio contrario all'ultimo e' «annulla»; prezzi da aumentare
 from . import da_soli  # i programmi che si aprono da soli all'accensione
@@ -5290,6 +5291,12 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return "NON RINOMINATO ANCORA: il nome nuovo sta scritto dentro ai file, e questi non li avevi letti. Li ho aperti io:\n\n" + scritti + "\n\nAdesso rifai «rinomina» coi nomi giusti, per tutti."
         if azione == "rinomina" and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato))):
             return no
+        if leggere := quale_versione.da_leggere(stato, azione, a, estranei.intera(stato)):   # ne rimette una senza aver guardato le altre
+            await _le_versioni(stato, pc, leggere)
+        a, altro, no = quale_versione.sistema(stato, azione, a, estranei.intera(stato))
+        if no:
+            return no
+        azione, in_piu = str(a.get("azione") or azione), in_piu + altro
         firma = json.dumps([azione, a.get("file"), a.get("cartella"), a.get("in")], ensure_ascii=False, default=str)
         if firma not in stato.setdefault("file_riguardati", set()):  # rifatta uguale passa: ci ha pensato
             stato["file_riguardati"].add(firma)
@@ -5317,11 +5324,16 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or ""))):
             al_posto_suo.promessa(stato, divisi)
             return f"{pc['nome']}: {esito['testo']}{divisi}"
+        if azione == "elenca":   # la cartella delle copie: le versioni le legge l'app, tutte, e dice qual e' l'ultima completa (25/12/2026)
+            quale_versione.visto(stato, esito.get("testo"))
+            if (leggere := quale_versione.da_aprire(stato, estranei.intera(stato), esito.get("testo"))) and (quale := await _le_versioni(stato, pc, leggere)):
+                return f"{pc['nome']}: {esito['testo']}\nLI HO GIA' LETTI IO, tutti.{quale}"
         if azione == "elenca" and (letti := await _aperti_da_me(stato, pc, str(esito.get("testo") or ""))):
             return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
             dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
-            return uno + seguito + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]})
+            quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
+            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]})
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5370,6 +5382,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     in_ordine.segna(stato, azione, a, esito)
     documenti_suoi.nato(stato, azione, esito)
     nomi_puliti.segna(stato, azione, a, esito)
+    quale_versione.rimessa(stato, azione, a, esito)
+    in_piu += quale_versione.di_prima(a, esito)
     dentro_i_documenti.rinominati(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
@@ -5377,7 +5391,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
         return f"{pc['nome']}: {disfatta}"
     if int(esito.get("quanti") or 0) or azione == "annulla":
-        _ricevuta(stato, _ricevuta_dei_file(azione, esito) + f" ({pc['nome']})", visto=not esito.get("no"))
+        _ricevuta(stato, (quale_versione.ricevuta(esito) or _ricevuta_dei_file(azione, esito)) + f" ({pc['nome']})", visto=not esito.get("no"))
     return f"{pc['nome']}: {esito.get('testo')}{in_piu}"
 
 
@@ -5472,6 +5486,17 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     return in_ordine.sotto_l_elenco(stato, chiesto, testo, testi)
 
 
+async def _le_versioni(stato: dict, pc: dict, leggere: dict) -> str:
+    """Le versioni di uno stesso documento, lette dall'app per confrontarle: torna il confronto (quale_versione.py)."""
+    letti, ultimo = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", leggere, attesa=60), ""
+    for d in letti.get("documenti") or ([letti] if letti.get("dati") else []):
+        with contextlib.suppress(attachments.AttachmentError, ValueError, KeyError):
+            quale_versione.segna(stato, ultimo := str(d["dove"]), (await argini.in_corsia("documenti", attachments.parole_del_file, base64.b64decode(str(d["dati"])), str(d["nome"])))[0], d.get("quando"))
+    for sopra in quale_versione.dove_sta_adesso(stato, estranei.intera(stato), ultimo) if ultimo else []:
+        quale_versione.visto(stato, (await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": sopra}, attesa=40)).get("testo"))
+    return quale_versione.nota(stato, estranei.intera(stato), ultimo) if ultimo else ""
+
+
 async def _aperti_da_me(stato: dict, pc: dict, testo: str) -> str:
     """Sotto l'elenco di una cartella, quando la risposta sta scritta dentro ai file: li apre l'app, tutti insieme. Un'AI ne apriva due su sei e si fermava (25/12/2026)."""
     chiesto = estranei.intera(stato)
@@ -5494,12 +5519,13 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
     for d in tutti:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
         pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), spazio)).replace(estranei.RICORDA, "").strip())
+        quale_versione.segna(stato, str(d.get("dove") or ""), d.pop("parole", ""), d.get("quando"))
     no = [str(x)[:300] for x in esito.get("non_letti") or []]
     for pezzo in pezzi:
         dentro_i_documenti.segna(stato, pezzo)
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
-            + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + per_codice.nota(stato, chiesto)
+            + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
              + quanto_in_tutto.aggiungi(stato, chiesto, {str(d.get("nome") or f"documento {i}"): pezzo.splitlines()[1:] for i, (d, pezzo) in enumerate(zip(tutti, pezzi), 1)})).rstrip("\n") + estranei.RICORDA
 
 
@@ -5509,6 +5535,7 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insi
     try:
         dati = base64.b64decode(str(esito["dati"]))
         testo, nota = await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome)
+        esito["parole"] = testo   # tutte, per confrontare le versioni (quale_versione.py)
         if somme.vuole(chiesto):
             conti = await argini.in_corsia("documenti", somme.nota, testo, dati, nome, chiesto)
     except (attachments.AttachmentError, ValueError) as exc:

@@ -625,7 +625,7 @@ def leggi(a: dict) -> dict:
 
 
 def _da_mandare(p: Path, dati: bytes) -> dict:
-    return {"nome": p.name, "dove": bella(p), "peso": p.stat().st_size, "dati": base64.b64encode(dati).decode()}
+    return {"nome": p.name, "dove": bella(p), "peso": p.stat().st_size, "quando": p.stat().st_mtime, "dati": base64.b64encode(dati).decode()}
 
 
 def _da_leggere(a: dict, detti: list[str]) -> tuple[list[Path], list[str]]:
@@ -1054,9 +1054,52 @@ def _smista(a: dict, copia: bool) -> dict:
             + (" Per tornare com'era: azione «annulla»." if fatti else ""), "quanti": len(fatti), "in": bella(dove), "file": [q.name for _p, q in fatti], "no": len(no)}
 
 
+MASSIMO_AL_POSTO = 100 * 1024 ** 2
+
+
+def _da_sostituire(a: dict, quali: list[Path]) -> Path | None:
+    """«copia» con «sostituisci»: il file che c'e' gia', e che deve prendere il contenuto di quello scelto. None = li' non c'e' ancora niente con quel nome: si copia e basta."""
+    detto, nomi = str(a.get("in") or "").strip().strip("\"'«»"), _elenco_di(a.get("nomi"))
+    if len(quali) != 1 or quali[0].is_dir() or not detto:
+        return None
+    p = _percorso(detto)
+    if p is None and re.search(r"\.\w{1,8}$", detto):   # solo il nome, «ricordi.txt»: accanto a quello scelto, o dovunque sia
+        p = next((q for d in (quali[0].parent, quali[0].parent.parent) if (q := _giusto(d, detto)).is_file() and q != quali[0]), None) or _ovunque_sia(detto, {}, True)
+    if p is None:
+        p = cartella(detto, creare=True)
+    p = _giusto(p.parent, p.name)
+    if not os.path.lexists(p):
+        p = _seguito(p) or p
+    if p.is_dir():
+        p = _giusto(p, nomi[0] if len(nomi) == 1 else quali[0].name)
+    return p if p.is_file() else None
+
+
+def _al_posto_di(p: Path, q: Path, a: dict) -> dict:
+    """«Rimettimi quella»: il contenuto di una versione di prima va nel file di adesso, che tiene il suo nome e il suo posto. Quello che c'era resta da parte («annulla») e la versione scelta resta
+    anche dov'era. Prima «copia» la metteva accanto, «ricordi 20 dicembre (2).txt», e l'AI poi riscriveva il testo a mano, male (25/12/2026)."""
+    if mani_file._stesso(p, q):
+        raise Errore(f"{bella(q)} e' gia' quel file: in «file» va la versione da rimettere, in «in» quello da sostituire.")
+    if p.suffix.lower() != q.suffix.lower():
+        raise Errore(f"NON SOSTITUITO: «{p.name}» e «{q.name}» sono di due tipi diversi, e il documento non si aprirebbe piu'.")
+    _si_puo(q, True)
+    if max(p.stat().st_size, q.stat().st_size) > MASSIMO_AL_POSTO:
+        raise Errore(f"NON SOSTITUITO: sono troppo grandi per tenerne da parte la versione di prima ({_peso(max(p.stat().st_size, q.stat().st_size))}). Rinomina quello di adesso, poi copia l'altro col suo nome.")
+    prima, dopo = q.read_bytes(), p.read_bytes()
+    if prima == dopo:
+        return {"testo": f"{bella(q)} e' gia' uguale a «{p.name}»: non c'era niente da cambiare.", "quanti": 0, "gia": 1, "in": bella(q.parent), "file": [], "sostituito": bella(q)}
+    if a.get("prova"):
+        return {**_anteprima("Mettere", [p]), "testo": f"Mettere quello che c'e' in {bella(p)} al posto di quello che c'e' adesso in {bella(q)} (si puo' tornare indietro)"}
+    _rimetti_al_suo_posto(q, prima, dopo, f"«{p.name}» al posto di {bella(q)}", "")
+    return {"testo": f"In {bella(q)} adesso c'e' quello che c'era in «{p.name}» ({_peso(len(dopo))}), controllato. «{p.name}» resta anche dov'era, e la versione che c'era prima e' da parte: per rimetterla azione «annulla».",
+            "quanti": 1, "in": bella(q.parent), "file": [q.name], "sostituito": bella(q), "da": p.name, "no": 0}
+
+
 def sposta(a: dict, copia: bool = False) -> dict:
     if str(a.get("per") or "").strip():
         return _smista(a, copia)
+    if str(a.get("sostituisci")).lower() in _SI and (al_posto := _da_sostituire(a, quali := _quali(a, cambiare=False))) is not None:
+        return _al_posto_di(quali[0], al_posto, a)
     quali = _quali(a, cambiare=not copia)
     if not copia:
         _solo_i_nuovi(quali, a)
@@ -1817,7 +1860,7 @@ def _rimetti_al_suo_posto(p: Path, prima: bytes, dopo: bytes, detto: str, nuovo:
             raise OSError(errno.EIO, "rileggendolo non torna")
     except OSError as exc:
         raise Errore(_spiega(exc, p) + " Quel file e' rimasto com'era.") from exc
-    _segna({"che": "parole", "coppie": [], "nuove": [], "detto": detto, "cambiati": [[str(p), tenuto, hashlib.sha256(dopo).hexdigest()]], "aggiunto": [str(p), nuovo]})
+    _segna({"che": "parole", "coppie": [], "nuove": [], "detto": detto, "cambiati": [[str(p), tenuto, hashlib.sha256(dopo).hexdigest()]], **({"aggiunto": [str(p), nuovo]} if nuovo else {})})
 
 
 def _in_mezzo(p: Path, prima: bytes, vecchio: str, come: str, nuovo: str, a: dict) -> dict:
