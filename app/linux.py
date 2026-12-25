@@ -69,6 +69,11 @@ def controlla_accessibilita() -> None:
     """Uguale."""
 
 
+def clic_da() -> float | None:
+    """Da quanti secondi l'utente non clicca: qui si sa solo se sta premendo adesso. None = non si sa."""
+    return 0.0 if mouse_premuto() else None
+
+
 def su_uno_schermo(x: float, y: float) -> bool:
     try:
         return any(a <= x < a + w and b <= y < b + h for a, b, w, h in schermi())
@@ -345,6 +350,12 @@ def voci_menu(massimo: int = 600, secondi: float = 2.5) -> list[dict]:
 def le_date():
     from . import campi_data_linux
     return campi_data_linux
+
+
+def da_dentro():
+    """Chi usa un programma senza mouse, qui."""
+    from . import senza_mouse_linux
+    return senza_mouse_linux
 
 
 def le_finestre_dei_file():

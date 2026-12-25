@@ -313,7 +313,7 @@ for caso, foglio, grande in (("foglio", True, False), ("da solo", False, False),
     p.apri_pannello(nome="perso.txt")
     p.sordo = True
     pc_schermo.leggi_elementi({})
-    r = fa("clicca_elemento", nome="Registra")
+    r = M.col_mouse(fa, "clicca_elemento", nome="Registra")
     ver(p.fatti == [("salvato", CASA / "Documents" / "perso.txt")] and "Il gesto si era perso" in r and "SALVATO" in r, f"{caso}: un clic perso si rifa' da dentro, una volta", (p.fatti, r))
     p.fatti.clear()
     p.apri_pannello()
@@ -365,7 +365,7 @@ for caso, foglio, grande in (("foglio", True, False), ("da solo", False, False),
     ver(p.scelto == da_aprire and "Scritto" in r and "ATTENZIONE" not in r and gesti(da) == ["⌘⇧g", "return"], f"{caso}: il file si dice col suo percorso", (p.scelto, gesti(da), r))
     ver("campo di testo: Nome file (contiene «clienti.csv»)" in r, f"{caso}: e nell'elenco si vede quale e' scelto", r)
     p.sordo = True
-    r = fa("clicca_elemento", nome="Apri")
+    r = M.col_mouse(fa, "clicca_elemento", nome="Apri")
     p.sordo = False
     ver(p.fatti == [("aperto", "i clienti")] and "Il gesto si era perso" in r, f"{caso}: si apre proprio quello, anche se il clic si perde", (p.fatti, r))
     p.fatti.clear()
@@ -512,7 +512,7 @@ def evento(e):
 
 
 M.STATO["a_chi"] = evento
-r = fa("clicca_elemento", nome="Registra")
+r = M.col_mouse(fa, "clicca_elemento", nome="Registra")
 os.scandir, Path.stat = _guarda, _stat
 ver(p.fatti == [("salvato", CASA / "Desktop" / "appena aperto.txt")] and "non mi lascia guardare" in r and "SALVATO" not in r and "non c'e' ancora" not in r,
     "se il Mac non lascia guardare in quella cartella, Jack dice che non lo sa", (p.fatti, r))

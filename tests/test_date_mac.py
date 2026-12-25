@@ -140,7 +140,9 @@ class DelSito:
     def cursore(self, el, che, v):
         while self.si_ferma and self.in_viaggio:   # la pagina ferma risponde solo dopo aver finito con i tasti
             time.sleep(0.01)
-        if che == "AXFocused" and v:
+        if che == "AXFocused" and v:   # e il browser passa davanti a tutti (visto su un Mac vero)
+            M.STATO["davanti"] = 88
+            M.FINESTRE.sort(key=lambda w: w["kCGWindowOwnerPID"] != 88)
             web.a["AXFocusedUIElement"] = el
             self.battuto.clear()
 
@@ -238,6 +240,16 @@ r, sa, n, _s = nel_sito(arrivo, "9 febbraio 2027")
 ver("porta davanti la finestra del browser" in r and not n and M.STATO["davanti"] == 77, "sito: se davanti c'e' un altro programma non batte niente, e non glielo toglie", (r, n))
 M.STATO["davanti"] = 88
 M.FINESTRE.reverse()
+M.FINESTRE.insert(0, M.finestra(41, 88, "Un'altra pagina", 200, 60, 700, 500))
+M.EVENTI.clear()
+try:
+    r = campi_data.scrivi({"n": "Arrivo", "data": arrivo.el, "nella": 40}, "10 febbraio 2027")
+except ValueError as exc:
+    r = f"NO: {exc}"
+ver("porta davanti la finestra del browser" in r and not M.EVENTI, "sito: nemmeno se davanti c'e' un'altra finestra dello stesso browser", r)
+del M.FINESTRE[0]
+r = campi_data.scrivi({"n": "Arrivo", "data": arrivo.el, "nella": 40}, "10 febbraio 2027")
+ver("Messo «10/02/2027»" in r, "sito: portata davanti la sua, si scrive", r)
 web.a["AXFocusedUIElement"] = quando.pezzi["giorno"]
 ver(campi_data.sotto_il_cursore() is quando.el, "sito: il cursore su un pezzo e' il cursore nel campo")
 M.STATO.update(davanti=77, a_chi=None)

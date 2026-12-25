@@ -43,9 +43,19 @@ scritta("Ora", 20, 100)
 ora = QtWidgets.QTimeEdit(quando.time(), dentro); ora.setGeometry(130, 98, 120, 28)
 scritta("Promemoria", 20, 140)
 promemoria = QtWidgets.QDateTimeEdit(quando, dentro); promemoria.setDisplayFormat("dd/MM/yyyy HH:mm"); promemoria.setGeometry(130, 138, 200, 28)
+scritta("Reparto", 20, 180)
+reparto = QtWidgets.QComboBox(dentro); reparto.setAccessibleName("Reparto"); reparto.addItems(["Sala pesi", "Nuoto", "Danza"]); reparto.setGeometry(130, 178, 180, 28)
+newsletter = QtWidgets.QCheckBox("Newsletter", dentro); newsletter.setGeometry(20, 218, 200, 28)
 scritta("Festa", 380, 20)
 festa = QtWidgets.QCalendarWidget(dentro); festa.setSelectedDate(quando.date()); festa.setGeometry(380, 44, 280, 200)
-esito = scritta("Pronto.", 20, 480, 580)
+TESSERE = ("Tessera 118", "Tessera 119", "Tessera 120")
+tessere = QtWidgets.QTableWidget(3, 2, dentro); tessere.setGeometry(380, 400, 280, 120)   # se ne possono scegliere tante insieme; la prima lo e' gia'
+tessere.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+tessere.horizontalHeader().hide(); tessere.verticalHeader().hide()
+for i, t in enumerate(TESSERE):
+    tessere.setItem(i, 0, QtWidgets.QTableWidgetItem(t)); tessere.setItem(i, 1, QtWidgets.QTableWidgetItem("in regola"))
+tessere.selectRow(0)
+esito = scritta("Pronto.", 20, 480, 340)
 quanti, visti = [0], {}
 
 
@@ -94,10 +104,16 @@ for i, (come, che) in enumerate((("Salva con nome", lambda: file(True)), ("Apri 
     b.setGeometry(20 + i % 3 * 200, 300 + i // 3 * 50, 180, 34)
     b.clicked.connect(lambda _c=False, che=che: che())
 
+menu = QtWidgets.QMenu()
+menu.addAction("Stampa la tessera").triggered.connect(lambda _c=False: segna("voce", v="Stampa la tessera"))
+menu.aboutToShow.connect(lambda: segna("menu", v="aperto"))
+altro = QtWidgets.QPushButton("Altro", dentro); altro.setMenu(menu); altro.setGeometry(420, 350, 180, 34)
+
 
 def guarda():
     for n, v in (("Nome", nome.text()), ("Giorno", giorno.date().toString("yyyy-MM-dd")), ("Ora", ora.time().toString("HH:mm")), ("Promemoria", promemoria.dateTime().toString("yyyy-MM-dd HH:mm")),
-                 ("Festa", festa.selectedDate().toString("yyyy-MM-dd"))):
+                 ("Festa", festa.selectedDate().toString("yyyy-MM-dd")), ("Reparto", reparto.currentText()), ("Newsletter", newsletter.isChecked()),
+                 ("Tessere", ", ".join(TESSERE[r] for r in sorted({x.row() for x in tessere.selectedIndexes()})))):
         if v != visti.get(n):
             visti[n] = v
             segna(n, v=v)

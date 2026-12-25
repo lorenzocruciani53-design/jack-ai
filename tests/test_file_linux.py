@@ -2,6 +2,7 @@
 lette il 25/12/2026. I file pero' nascono davvero, in una cartella di prova. Quelle vere: scripts/pc_finti/cose_sportello.py.
     python tests/test_file_linux.py
 """
+import os
 import threading
 import time
 from pathlib import Path
@@ -21,6 +22,7 @@ pc_schermo._GEO.update(t=time.time() + 10**9, v=[(0, 0, 1920, 1080)])
 a_vista.aggiungi = lambda dati: dati
 finestra_file.ATTESA, finestra_file._LENTO = 0.3, 0.3
 PREMUTO = 20
+os.chdir(DATI)   # i percorsi del Linux finto non hanno un disco: vale quello dove si sta
 CASA, SPENTO = DATI.resolve(), (-ACCESO, -SENSIBILE)
 NUMERI = iter(range(500, 9999))
 

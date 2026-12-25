@@ -78,9 +78,11 @@ def data_impossibile(P, f):
     ver(not r["ok"] and "25/12/2026" in _testo(r) and _ultimo(f, "Giorno") == prima, f"{f.titolo}: una data che non si capisce non si scrive, e lo dice", (_testo(r)[:300], _ultimo(f, "Giorno")))
 
 
-PAGINA = """<!doctype html><meta charset=utf-8><title>Modulo</title><p><label>Nome <input></label><p><label>Arrivo <input type=date value=2026-12-24 oninput="document.title='G '+this.value"></label>
+PAGINA = """<!doctype html><meta charset=utf-8><title>Modulo</title><p><label>Nome <input oninput="document.title='N '+this.value"></label><p><label>Arrivo <input type=date value=2026-12-24 oninput="document.title='G '+this.value"></label>
 <p><label>Alle <input type=time value=09:05 oninput="document.title='O '+this.value"></label><p><label>Quando <input type=datetime-local value=2026-12-24T09:05 oninput="document.title='Q '+this.value"></label>
-<p><label>Partenza <input type=date oninput="document.title='P '+this.value"></label><p><label>Ritorno <input type=datetime-local oninput="document.title='R '+this.value"></label>"""
+<p><label>Partenza <input type=date oninput="document.title='P '+this.value"></label><p><label>Ritorno <input type=datetime-local oninput="document.title='R '+this.value"></label>
+<p><label><input type=checkbox onchange="document.title='C '+this.checked">Newsletter</label><p><label>Reparto <select onchange="document.title='S '+this.value"><option>Sala pesi<option>Nuoto</select></label>
+<p><button onclick="document.title='B '+(window.quanti=(window.quanti||0)+1)">Conferma</button>"""
 
 
 def sito(P):
@@ -97,9 +99,9 @@ def sito(P):
     ver("Arrivo" in t, "Safari: la pagina si apre", t[:600])
     print("     ", t.replace("\n", "\n      ")[:1800], flush=True)
 
-    def titolo(voluto):
-        fine = time.time() + 3
-        while (ora := (mac.finestre() or [{}])[0].get("titolo") or "") != voluto and time.time() < fine:
+    def titolo(voluto=""):
+        fine = time.time() + (3 if voluto else 0)
+        while (ora := next((w["titolo"] for w in mac.finestre() if "Safari" in w["app"]), "")) != voluto and time.time() < fine:
             time.sleep(0.1)
         return ora
     for nome, detto, voluto in (("Arrivo", "12 gennaio 2027", "G 2027-01-12"), ("Arrivo", "31/03/2028", "G 2028-03-31"), ("Alle", "14:30", "O 14:30"), ("Alle", "8:05", "O 08:05"),
@@ -109,8 +111,33 @@ def sito(P):
         ora = titolo(voluto)
         ver(r["ok"] and ora == voluto and "Messo «" in _testo(r), f"Safari: «{nome}» con «{detto}», e la pagina riceve {voluto[2:]}", (ora, _testo(r)[:500]))
     r = J("scrivi_testo", nome="Nome", testo="Verdolini")
-    ver(r["ok"] and "Verdolini" in _testo(J("elementi")), "Safari: il campo normale accanto si scrive come sempre", _testo(r)[:400])
+    ver(r["ok"] and titolo("N Verdolini") == "N Verdolini", "Safari: il campo normale accanto si scrive come sempre", (titolo(), _testo(r)[:400]))
+    if "dietro" in (os.environ.get("CHE") or "dietro"):
+        _sito_dietro(P, titolo)
     subprocess.run(["pkill", "-x", "Safari"], capture_output=True)
+
+
+def _sito_dietro(P, titolo):
+    """La pagina sta dietro: o le arriva quello che Jack ha scritto, o Jack dice che cosi' non si puo'."""
+    from app.strato import mac
+    J, ver, altra = P.J, P.ver, P.Finestra("Prova Davanti", 760, 120, P.VIOLA)
+    try:
+        J("nuova"); J("finestre", porta_davanti=altra.titolo)
+        c_era, mouse = mac.finestra_davanti(), _mouse()
+        ver(c_era.startswith(altra.titolo), "Safari: davanti c'e' un altro programma", c_era)
+        t = _testo(J("finestra_leggi", finestra=titolo()))
+        print("     ", t.replace("\n", "\n      ")[:1800], flush=True)
+        for nome, detto, voluto in (("Nome", "Marta", "N Marta"), ("Newsletter", None, "C true"), ("Conferma", None, "B 1"), ("Reparto", "nuoto", "S Nuoto"), ("Arrivo", "12 giugno 2027", "G 2027-06-12")):
+            for _ in range(20):
+                r = J("finestra_usa", finestra=titolo(), nome=nome, **({"testo": detto, "sostituisci": True} if detto else {}))
+                if r["ok"] or "aspetta qualche secondo" not in _testo(r):
+                    break
+                time.sleep(0.5)
+            ora = titolo(voluto)
+            ver((ora == voluto) == r["ok"], f"Safari da dietro: «{nome}» {'arriva alla pagina' if r['ok'] else 'non si puo, e Jack lo dice'}", (ora, _testo(r)[:700]))
+            ver(mac.finestra_davanti() == c_era and _mouse() == mouse, "  e davanti c'e' ancora l'altro programma", (mac.finestra_davanti(), _mouse()))
+    finally:
+        altra.chiudi()
 
 
 # ------------------------------------------------------------------ 2. «Salva con nome» e «Apri»
@@ -243,7 +270,8 @@ def dietro(P, f):
         J("nuova"); r = J("finestre", porta_davanti=altra.titolo)
         ver("Ora e' davanti" in _testo(r), f"{f.titolo}: davanti c'e' un altro programma", _testo(r)[:400])
         from app.strato import mac
-        c_era, mouse = mac.finestra_davanti(), _mouse()
+        c_era, mouse, sempre = mac.finestra_davanti(), _mouse(), {}
+        guarda = lambda dopo: sempre.setdefault(dopo, mac.finestra_davanti())  # noqa: E731
         r = J("finestra_leggi", finestra=f.titolo)
         t = _testo(r)
         ver(r["ok"] and "Conferma" in t and "Nome" in t, f"{f.titolo}: si legge da dietro", t[:900])
@@ -254,24 +282,77 @@ def dietro(P, f):
         ver(r["ok"] and len(f.eventi("confermato")) == n + 1, f"{f.titolo}: «Conferma» si preme da dietro, una volta sola", (len(f.eventi("confermato")) - n, _testo(r)[:900]))
         r = J("finestra_usa", finestra=f.titolo, nome="Nome", testo="Verdolini Marta", sostituisci=True)
         ver(r["ok"] and _ultimo(f, "Nome", "Verdolini Marta") == "Verdolini Marta", f"{f.titolo}: si scrive in un campo da dietro", (_ultimo(f, "Nome"), _testo(r)[:900]))
+        guarda("Conferma e Nome")
         nome, detto, chi, voluto = _prove_date(P, f)[0]
         r = J("finestra_usa", finestra=f.titolo, nome=nome, testo=detto, sostituisci=True)
         if P.SU_MAC or "Qt" in f.titolo:
             ora = _ultimo(f, chi, voluto)
             ver(r["ok"] and ora == voluto, f"{f.titolo}: anche una data si mette da dietro", (ora, _testo(r)[:900]))
-        ver(mac.finestra_davanti() == c_era and _mouse() == mouse, f"{f.titolo}: davanti c'e' sempre l'altro programma, e il mouse e' dov'era", (c_era, mac.finestra_davanti(), mouse, _mouse()))
-        n, c = len(f.eventi("messaggio")), len(f.eventi("confermato"))
-        r = J("finestra_usa", finestra=f.titolo, nome="Controlla")
-        f.aspetta("messaggio", n + 1, 4); time.sleep(0.5)
-        ver([x["v"] for x in f.eventi("messaggio")[n:]] == ["aperto"], f"{f.titolo}: un pulsante che apre un messaggio si preme una volta sola", ([x["v"] for x in f.eventi("messaggio")[n:]], _testo(r)[:900]))
-        print("     ", _testo(r).replace("\n", "\n      ")[:1200], flush=True)
-        r = J("finestra_leggi", finestra=f.titolo)
-        r = J("finestra_usa", finestra=f.titolo, nome="OK", numero=_numero(_testo(r), "OK"))
-        e = [x["v"] for x in f.aspetta("messaggio", n + 2, 4)[n:]]
-        ver(e == ["aperto", "OK"] and len(f.eventi("confermato")) == c, f"{f.titolo}: e il suo «OK» da dietro lo chiude", (e, _testo(r)[:900]))
-        ver(_mouse() == mouse, f"{f.titolo}: il mouse non si e' mosso", (mouse, _mouse()))
+        guarda("la data")
+        if "Qt" in f.titolo:   # le tendine di Qt si cambiano solo a mano: lo si dice
+            r = J("finestra_usa", finestra=f.titolo, nome="Sala pesi", testo="nuoto")
+            ver(not r["ok"] and "solo con la finestra davanti" in _testo(r) and _ultimo(f, "Reparto") == "Sala pesi", f"{f.titolo}: la tendina da dietro non si cambia, e Jack lo dice", (_ultimo(f, "Reparto"), _testo(r)[:900]))
+        elif "GTK4" not in f.titolo:
+            for _ in range(20):   # sul Mac il menu si apre solo se nessuno tocca il PC da qualche secondo
+                r = J("finestra_usa", finestra=f.titolo, nome="Reparto", testo="nuoto")
+                if r["ok"] or "aspetta qualche secondo" not in _testo(r):
+                    break
+                time.sleep(0.5)
+            ver(r["ok"] and _ultimo(f, "Reparto", "Nuoto") == "Nuoto", f"{f.titolo}: una tendina si sceglie da dietro", (_ultimo(f, "Reparto"), _testo(r)[:900]))
+        guarda("la tendina")
+        r = J("finestra_usa", finestra=f.titolo, nome="Newsletter")
+        if "GTK4" in f.titolo and not r["ok"]:   # fino a GTK 4.14 una casella non si lascia premere da dentro
+            ver("si preme solo col mouse" in _testo(r) and _ultimo(f, "Newsletter") is False, f"{f.titolo}: una casella no, e Jack lo dice", (_ultimo(f, "Newsletter"), _testo(r)[:900]))
+        else:
+            ver(r["ok"] and _ultimo(f, "Newsletter", True) is True and "Acceso: «Newsletter»" in _testo(r), f"{f.titolo}: una casella anche, e Jack dice com'e' rimasta", (_ultimo(f, "Newsletter"), _testo(r)[:900]))
+        guarda("la casella")
+        era = _ultimo(f, "Tessere")
+        r = J("finestra_usa", finestra=f.titolo, nome="Tessera 119")
+        ora = _ultimo(f, "Tessere", "Tessera 119" if r["ok"] else era)
+        ver(r["ok"] and ora == "Tessera 119" and "Scelto: «Tessera 119" in _testo(r) or not r["ok"] and ora == era and "solo col mouse" in _testo(r),
+            f"{f.titolo}: una riga {'si sceglie da dietro, e resta scelta solo lei' if r['ok'] else 'non si puo scegliere, e Jack lo dice'}", (era, ora, _testo(r)[:900]))
+        guarda("la riga")
+        r = J("finestra_usa", finestra=f.titolo, nome="Altro")
+        time.sleep(0.6)
+        ver(not r["ok"] and "apre un menu" in _testo(r) and not f.eventi("menu"), f"{f.titolo}: un pulsante che apre un menu da dietro no, e Jack lo dice", (f.eventi("menu"), _testo(r)[:900]))
+        guarda("il menu")
+        ver(set(sempre.values()) == {c_era} and _mouse() == mouse, f"{f.titolo}: davanti c'e' sempre l'altro programma, e il mouse e' dov'era", (c_era, sempre, mouse, _mouse()))
+        for pulsante in ("Verifica", "Controlla") if P.SU_MAC else ("Controlla",):   # sul Mac il primo e' attaccato alla finestra, il secondo ferma tutto il programma
+            col_messaggio = _risponde_da_dietro(P, f, pulsante)
+            ver((col_messaggio, mac.finestra_davanti()) == (c_era, c_era) and _mouse() == mouse, f"{f.titolo}: e davanti c'e' sempre l'altro programma", (c_era, col_messaggio, mac.finestra_davanti(), mouse, _mouse()))
+        if "GTK3" in f.titolo:   # come sono fatti quasi tutti i programmi con GTK 3: col messaggio aperto non rispondono piu' a chi li legge
+            n = len(f.eventi("messaggio"))
+            J("finestra_leggi", finestra=f.titolo)
+            t = _testo(J("finestra_usa", finestra=f.titolo, nome="Verifica"))
+            f.aspetta("messaggio", n + 1, 4); time.sleep(0.5)
+            ver([x["v"] for x in f.eventi("messaggio")[n:]] == ["aperto"] and "da qui non si legge" in t, f"{f.titolo}: un messaggio che ammutolisce il programma: premuto una volta, e Jack lo dice",
+                ([x["v"] for x in f.eventi("messaggio")[n:]], t[:900]))
+            _davanti(P, f)
+            J("premi_tasti", tasti="invio")
+            e = [x["v"] for x in f.aspetta("messaggio", n + 2, 5)[n:]]
+            ver(e == ["aperto", "OK"], f"{f.titolo}: portato davanti si chiude con Invio", e)
     finally:
         altra.chiudi()
+
+
+def _risponde_da_dietro(P, f, pulsante):
+    """Preme da dietro un pulsante che apre un messaggio, e poi il suo «OK». Ritorna chi c'era davanti col messaggio aperto."""
+    from app.strato import mac
+    J, ver = P.J, P.ver
+    J("finestra_leggi", finestra=f.titolo)
+    n, c = len(f.eventi("messaggio")), len(f.eventi("confermato"))
+    r = J("finestra_usa", finestra=f.titolo, nome=pulsante)
+    f.aspetta("messaggio", n + 1, 4); time.sleep(0.5)
+    ver([x["v"] for x in f.eventi("messaggio")[n:]] == ["aperto"], f"{f.titolo}: «{pulsante}», che apre un messaggio, si preme una volta sola", ([x["v"] for x in f.eventi("messaggio")[n:]], _testo(r)[:900]))
+    print("     ", _testo(r).replace("\n", "\n      ")[:1200], flush=True)
+    davanti = mac.finestra_davanti()
+    J("premi_tasti", tasti="invio"); time.sleep(0.6)   # quello dell'utente, che intanto scrive nell'altro programma
+    ver([x["v"] for x in f.eventi("messaggio")[n:]] == ["aperto"], f"{f.titolo}: l'«invio» dell'utente non lo conferma", [x["v"] for x in f.eventi("messaggio")[n:]])
+    r = J("finestra_leggi", finestra=f.titolo)
+    r = J("finestra_usa", finestra=f.titolo, nome="OK", numero=_numero(_testo(r), "OK"))
+    e = [x["v"] for x in f.aspetta("messaggio", n + 2, 4)[n:]]
+    ver(e == ["aperto", "OK"] and len(f.eventi("confermato")) == c, f"{f.titolo}: e il suo «OK» da dietro lo chiude", (e, _testo(r)[:900]))
+    return davanti
 
 
 def davanti_senza_mouse(P, f):
@@ -291,6 +372,21 @@ def davanti_senza_mouse(P, f):
           (len(f.eventi("confermato")) - n, mouse, _mouse(), _testo(r)[:600]))
 
 
+def un_menu(P, f):
+    """Con la finestra davanti un pulsante che apre un menu si usa come sempre."""
+    _davanti(P, f)
+    P.J("elementi")
+    n = len(f.eventi("menu"))
+    r = P.J("clicca_elemento", nome="Altro")
+    e = [x["v"] for x in f.aspetta("menu", n + 1, 4)[n:]]
+    P.ver(e == ["aperto"] and "Stampa la tessera" in _testo(r), f"{f.titolo}: con la finestra davanti «Altro» apre il suo menu, e Jack lo legge", (e, _testo(r)[:900]))
+    r = P.J("clicca_elemento", nome="Stampa la tessera")
+    if "ce n'e' piu' d'uno" in _testo(r):   # GTK 4: quella letta sullo schermo e' al suo posto, quella che dice il programma no
+        r = P.J("clicca_elemento", nome="Stampa la tessera", numero=_numero(_testo(r), "Stampa la tessera"))
+    e = [x["v"] for x in f.aspetta("voce", 1, 4)]
+    P.ver(e == ["Stampa la tessera"], f"{f.titolo}: e la sua voce si preme, una volta sola", (e, _testo(r)[:900]))
+
+
 # ------------------------------------------------------------------ tutto
 def programmi(P):
     """(titolo, quale programma, le sue variabili, senza le date)"""
@@ -301,7 +397,7 @@ def programmi(P):
             ("Prova Qt scrivania", "sportello_qt", qt, True), ("Prova Portale", "sportello", {"GTK_USE_PORTAL": "1", "GDK_DEBUG": "portals"}, True)]
 
 
-PARTI = {"date": (date, data_impossibile), "file": (salva, sostituisce, annulla, apri), "messaggi": (messaggi,), "dietro": (dietro, davanti_senza_mouse)}
+PARTI = {"date": (date, data_impossibile), "file": (salva, sostituisce, annulla, apri), "messaggi": (messaggi,), "dietro": (dietro, davanti_senza_mouse, un_menu)}
 
 
 def _scalda(P):

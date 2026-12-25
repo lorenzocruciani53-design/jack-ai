@@ -16,6 +16,7 @@ EVENTI: list = []       # tasti e mouse mossi da Jack
 FATTI: list = []        # (elemento, che cosa) chiesti al programma da dentro
 STATO = {"cursore": (500.0, 400.0), "davanti": None, "lingua": "dd/MM", "a_chi": None}
 FINESTRE: list = []     # quelle del sistema, dalla piu' davanti (vedi finestra())
+NEL_DOCK: list = []     # quelle ridotte a icona: il loro elemento ha AXMinimized
 
 
 class El:
@@ -51,6 +52,27 @@ def data(*pezzi):
     return Data(datetime.datetime(*pezzi).timestamp())
 
 
+def tendina(nome, zona, voci, scelta, quando=lambda v: None, aperta=lambda: None):
+    """Un menu a tendina: premuto apre il suo menu, e scelta una voce lo richiude."""
+    def apre(el):
+        aperta()
+        def sceglie(v):
+            el.a.update(AXValue=v.a["AXTitle"], AXChildren=[])
+            quando(v.a["AXTitle"])
+        el.a["AXChildren"] = [El("AXMenu", zona, [El("AXMenuItem", zona, su={"AXPress": sceglie}, AXTitle=v) for v in voci], su={"AXCancel": lambda _m: el.a.update(AXChildren=[])})]
+    return El("AXPopUpButton", zona, su={"AXPress": apre}, AXTitle=nome, AXValue=scelta)
+
+
+def col_mouse(fa, *a, **k):
+    """Un clic fatto proprio col mouse, come nei programmi che da dentro non si lasciano premere."""
+    from app import senza_mouse_mac
+    da_premere, senza_mouse_mac.da_premere = senza_mouse_mac.da_premere, lambda _e: None
+    try:
+        return fa(*a, **k)
+    finally:
+        senza_mouse_mac.da_premere = da_premere
+
+
 PROGRAMMI: dict = {}    # pid -> l'elemento del programma
 
 
@@ -59,6 +81,8 @@ def programma(pid, nome, *finestre):
     app = El("AXApplication", AXTitle=nome, AXWindows=list(finestre), AXFocusedWindow=finestre[0] if finestre else None, AXMainWindow=finestre[0] if finestre else None)
     app.a["AXChildren"] = list(finestre)
     app.pid = pid
+    for w in finestre:
+        w.a.setdefault("AXParent", app)
     PROGRAMMI[pid] = app
     return app
 
@@ -82,7 +106,7 @@ Q.CGEventCreateKeyboardEvent = lambda _s, codice, giu: {"tipo": "tasto", "codice
 Q.CGEventSetFlags = lambda e, b: e.__setitem__("bandiere", b)
 Q.CGEventKeyboardSetUnicodeString = lambda e, n, testo: e.__setitem__("carattere", testo)
 Q.CGEventCreateScrollWheelEvent = lambda _s, unita, n, quanto: {"tipo": "rotella", "quanto": quanto}
-Q.CGWindowListCopyWindowInfo = lambda _quali, _w: list(FINESTRE)
+Q.CGWindowListCopyWindowInfo = lambda quali, _w: list(FINESTRE) + ([] if quali & 1 else list(NEL_DOCK))
 Q.CGPreflightScreenCaptureAccess = lambda: True
 Q.CGRequestScreenCaptureAccess = lambda: True
 
@@ -133,8 +157,17 @@ def _metti(el, nome, v):
     return 0
 
 
+def davanti_a_tutte(pid, titolo):
+    """La finestra passa davanti alle altre: i tasti vanno dove andavano."""
+    sue = [w for w in FINESTRE if (w["kCGWindowOwnerPID"], w["kCGWindowName"]) == (pid, titolo)][:1]
+    FINESTRE[:] = sue + [w for w in FINESTRE if w not in sue]
+
+
 def _fai(el, che):
     FATTI.append((el, che, None))
+    if che == "AXRaise" and el.a["AXRole"] == "AXWindow":
+        davanti_a_tutte(_pid(el, None)[1], el.a.get("AXTitle", ""))
+        return 0
     if che not in el.su:
         return -25206
     return el.su[che](el) or 0
@@ -166,6 +199,8 @@ def _valore(v, tipo, _n):
 
 AS.AXUIElementGetPid, AS.AXUIElementCopyAttributeValue, AS.AXUIElementSetAttributeValue = _pid, _leggi, _metti
 AS.AXUIElementPerformAction, AS.AXUIElementCopyElementAtPosition, AS.AXValueGetValue = _fai, _sotto, _valore
+AS.AXUIElementCopyActionNames = lambda el, _n: (0, list(el.su))
+AS.AXUIElementIsAttributeSettable = lambda el, nome, _n: (0, el.a["AXRole"] in ("AXTextField", "AXTextArea", "AXComboBox", "AXSlider") and not el.a.get("fisso"))
 
 F = types.ModuleType("Foundation")
 F.NSDate = types.SimpleNamespace(dateWithTimeIntervalSince1970_=Data)

@@ -96,7 +96,7 @@ for caso, foglio in (("foglio", True), ("da solo", False)):
     r = clicca(p, "Rinnova")
     ver(p.fatti == ["OK"] and not p.aperti and "il programma ha risposto «Seleziona prima un iscritto.». Aveva solo «OK», e l'ho gia' chiuso." in r and "finestra «Palestra»" in r and "pulsante: Rinnova" in r,
         f"{caso}: il messaggio si legge, si chiude, e si rivede il programma", (p.fatti, r))
-    ver(sum(1 for e in M.EVENTI[da:] if str(e.get("tipo")).endswith("MouseUp")) == 1, f"{caso}: senza un altro clic", M.EVENTI[-3:])
+    ver(not any(str(e.get("tipo")).endswith("MouseUp") for e in M.EVENTI[da:]), f"{caso}: tutto da dentro, senza mouse", M.EVENTI[-3:])
     r = clicca(p, "Salva")
     ver(p.fatti == ["OK", "OK"] and "«Dati salvati.», poi «Scheda stampata.»" in r, f"{caso}: due di fila", (p.fatti, r))
     r = clicca(p, "Elimina")
@@ -112,7 +112,7 @@ for caso, foglio in (("foglio", True), ("da solo", False)):
 
     # il clic si perde: un messaggio si chiude da dentro, una volta
     p.sordo = True
-    r = fa("clicca_elemento", nome="Annulla")
+    r = M.col_mouse(fa, "clicca_elemento", nome="Annulla")
     ver(p.fatti == ["Annulla"] and not p.aperti and "fatto senza" in r, f"{caso}: un clic perso su un messaggio si rifa' da dentro", (p.fatti, r))
     p.sordo = False
 

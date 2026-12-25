@@ -20,6 +20,7 @@ ALBERO: dict = {}       # il nome di un oggetto -> l'oggetto
 EVENTI: list = []       # tasti e mouse mossi da Jack
 FATTI: list = []        # (oggetto, che cosa, con che cosa) chiesti al programma da dentro
 APERTE: list = []       # le finestre del sistema, dalla piu' davanti (vedi finestra())
+MUTI: set = set()       # i programmi (":1.9") che non rispondono piu' a nessuno
 STATO = {"mouse": (500, 400), "a_chi": None, "fermo_da": 1e5}
 
 
@@ -63,11 +64,18 @@ class Ogg:
 def _proprieta(o, quale):
     if quale == "Name" and "chiesto" in o.altro:
         o.altro["chiesto"](o)
+    if quale == "NSelectedChildren":
+        return ("i", sum(SCELTO in f.stati for f in o.figli)) if _sceglie(o) else None
     da_a = o.valore or (None, None, None)
     return {"Name": ("s", o.nome), "ChildCount": ("i", len(o.figli)), "Description": ("s", o.altro.get("nota", "")), "ToolkitName": ("s", o.altro.get("fatto_con", "gtk")),
             "Version": ("s", o.altro.get("versione", "3.24")), "Parent": ("(so)", o.padre.chi if o.padre else NIENTE),
             "CharacterCount": ("i", len(o.testo)) if o.testo is not None else None, "MinimumValue": ("d", da_a[0]) if o.valore else None,
             "MaximumValue": ("d", da_a[1]) if o.valore else None, "CurrentValue": ("d", da_a[2]) if o.valore else None}.get(quale)
+
+
+def _sceglie(o) -> str:
+    """Come si scelgono le voci di un elenco: «una» alla volta; «tante» (quella nuova si aggiunge); «sempre»: tante, e non si lascia svuotare."""
+    return o.altro.get("sceglie", "una" if o.ruolo in (11, 31, 55, 65, 66) else "")
 
 
 def _azione(o, quale):
@@ -125,12 +133,37 @@ def _chiesto(o, interfaccia, cosa, arg):
         FATTI.append((o, "cursore", None))
         il_cursore_a(o)
         return (True,)
+    if cosa == "SelectChild":
+        if not 0 <= arg[0] < len(o.figli):
+            return (False,)
+        FATTI.append((o, "scelto", arg[0]))
+        for i, f in enumerate(o.figli):
+            if i == arg[0]:
+                f.stati.add(SCELTO)
+            elif _sceglie(o) not in ("tante", "sempre"):
+                f.stati.discard(SCELTO)
+        if "scelto" in o.altro:
+            o.altro["scelto"](o.figli[arg[0]])
+        return (True,)
+    if cosa == "ClearSelection":
+        for f in o.figli if _sceglie(o) != "sempre" else ():
+            f.stati.discard(SCELTO)
+        return (_sceglie(o) != "sempre",)
+    if cosa == "IsChildSelected":
+        return (SCELTO in o.figli[arg[0]].stati,)
+    if cosa == "GetApplication":
+        while o.ruolo != 75 and o.padre:
+            o = o.padre
+        return (o.chi,)
+    if cosa == "GetSelectedChild":
+        scelti = [f.chi for f in o.figli if SCELTO in f.stati]
+        return (scelti[arg[0]] if arg[0] < len(scelti) else NIENTE,)
     if cosa == "GetRelationSet":
         return ([],)
     if cosa == "GetAttributes":
         return (o.altro.get("attributi", {}),)
     if cosa == "GetInterfaces":
-        return (["org.a11y.atspi.Accessible"] + ["org.a11y.atspi.Value"] * bool(o.valore),)
+        return (["org.a11y.atspi.Accessible"] + ["org.a11y.atspi.Value"] * bool(o.valore) + ["org.a11y.atspi.Selection"] * bool(_sceglie(o)),)
     if cosa == "GetActions":
         return ([(n, "", "") for n in o.su],)
     if cosa == "DoAction":
@@ -144,11 +177,13 @@ def il_cursore_a(o):
     o.stati.add(CURSORE)
 
 
-def risponde(domande, _secondi=1.5):
+def risponde(domande, _secondi=1.5, una_volta=False):
     fuori = []
-    for _programma, oggetto, interfaccia, cosa, _firma, arg in domande:
+    for programma, oggetto, interfaccia, cosa, _firma, arg in domande:
         o = ALBERO.get(oggetto)
-        if interfaccia.endswith("DBus") and cosa == "GetConnectionUnixProcessID":
+        if programma in MUTI:
+            fuori.append(None)
+        elif interfaccia.endswith("DBus") and cosa == "GetConnectionUnixProcessID":
             fuori.append((int(arg[0].split(".")[1]) if arg[0] != ":1.9" else 77,))
         else:
             fuori.append(_chiesto(o, interfaccia, cosa, arg) if o is not None else None)
@@ -208,10 +243,12 @@ from app import foto, linux, linux_voci as V, linux_x11, mano, posto, strato  # 
 foto.prendi = _foto
 strato.SU_LINUX = True
 mano.WINDOWS = posto.WINDOWS = False
+CHIEDI_VERO = V._chiedi
 V._chiedi, V._collega = risponde, lambda: None
 V._V.update(c=None, pid={}, finestre={})
-linux_x11.finestre = lambda ridotte=False: list(APERTE)
+linux_x11.finestre = lambda ridotte=False: [f for f in APERTE if ridotte or not (f["ridotta"] or f.get("altrove"))]
 linux_x11.posizione, linux_x11.fermo_da, linux_x11.mouse_premuto = lambda: STATO["mouse"], lambda: STATO["fermo_da"], lambda: False
+linux_x11.metti_davanti = lambda numero: APERTE.sort(key=lambda f: f["numero"] != numero) or True
 linux_x11.schermi, linux_x11.riquadri = lambda: [(0, 0, 1920, 1080)], lambda: []
 linux_x11.muovi, linux_x11.tasto_mouse, linux_x11.premi = _muovi, _tasto_mouse, _premi
 linux_x11.batti = lambda testo, _ogni=0.0: EVENTI.append(("batti", testo))
@@ -235,7 +272,7 @@ def finestra(numero, sua, titolo=None, app="Sportello", processo=77, **altro):
     """Quella che il sistema sa di una finestra: «sua» e' l'oggetto dell'accessibilita'."""
     x, y, w, h = sua.zona
     return {"numero": numero, "app": app, "titolo": sua.nome if titolo is None else titolo, "pid": processo, "classe": app.lower(), "x": x, "y": y, "w": w, "h": h, "dentro": (x, y, w, h),
-            "ombra": [0, 0, 0, 0], "sua": sua, **altro}
+            "ombra": [0, 0, 0, 0], "sua": sua, "di": 0, "blocca": False, "ridotta": False, **altro}
 
 
 esiti: list = []

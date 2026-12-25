@@ -311,7 +311,7 @@ sceglie Jack, e lo dice; lo stesso promemoria chiesto due volte suona una volta 
 USARE IL PC, MEGLIO (22/12): piu' chat possono usare lo stesso PC senza rubarsi il mouse: ognuna aspetta il suo turno, lo dice
 («Aspetto che la chat … finisca col mouse») e ritrova la sua finestra com'era; Stop ferma solo la chat dove lo si preme. Le
 scritte sullo schermo si leggono in un secondo (messaggi, PDF, giochi). Con due monitor Jack guarda quello dove c'e' la
-finestra, o quello chiesto. Su Windows puo' usare molti programmi senza mouse, anche dietro, mentre l'utente lavora: non
+finestra, o quello chiesto. Puo' usare molti programmi senza mouse, anche dietro, mentre l'utente lavora: non
 tutti lo permettono, e allora lo dice. Le finestre aperte come amministratore Windows non gliele lascia toccare: le usa solo
 l'utente. Serve Jack aggiornato sul PC (si aggiorna da solo quando si riapre).
 

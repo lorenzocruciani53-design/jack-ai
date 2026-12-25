@@ -14,7 +14,7 @@ from . import campi_data, mac
 
 RUOLI = ("AXDateTimeArea", "AXDateField", "AXTimeField")
 _ORE, _GIORNI = 0x000C, 0x00C0   # le parti che il campo fa vedere (AXDateTimeComponents)
-SOLO_DAVANTI = "in un sito la data si scrive coi tasti, e il cursore in quel campo non e' arrivato: porta davanti la finestra del browser (pc_finestre), rileggila e riprova."
+SOLO_DAVANTI = "in un sito la data si scrive coi tasti, e il cursore deve stare in quel campo: porta davanti la finestra del browser (pc_finestre), rileggila e riprova."
 
 
 def _quando(valore, londra: bool = False) -> datetime.datetime | None:
@@ -81,8 +81,11 @@ class NellaPagina(Campo):
         from . import mano
         if not self.pezzi:
             raise ValueError("questo campo data e' fatto in un modo che non conosco, e non ci ho scritto niente: cliccalo e scegli il giorno dal calendario che si apre.")
-        if davanti := mac.finestre():
-            mac.attivo(davanti[0]["pid"])
+        davanti, suo = (mac.finestre() or [{}])[0].get("pid"), _di_chi(self.AS, self.el)
+        if suo and davanti != suo:   # dando il cursore a un suo pezzo il browser passerebbe davanti a quello che sta facendo l'utente
+            raise ValueError(SOLO_DAVANTI)
+        if davanti:
+            mac.attivo(davanti)
         vuoto, dodici = self.quando() is None, "mezza" in self.pezzi
 
         def premi(tasto: str) -> None:
@@ -110,6 +113,16 @@ class NellaPagina(Campo):
 
     def _mezza(self) -> tuple:
         return self._dice("mezza"), str(mac._attributo(self.AS, self.pezzi["mezza"], "AXValueDescription") or "")
+
+
+def _di_chi(AS, el) -> int:
+    """Il programma della finestra dove sta: i pezzi di un sito per il Mac sono di un altro, che non ha finestre. 0 = non si sa."""
+    for _ in range(80):
+        if el is None or mac._testo(mac._attributo(AS, el, "AXRole")) in ("AXWindow", "AXSheet"):
+            break
+        el = mac._attributo(AS, el, "AXParent")
+    errore, pid = AS.AXUIElementGetPid(el, None) if el is not None else (1, 0)
+    return 0 if errore else int(pid)
 
 
 def _aspetta(vero, secondi: float) -> bool:
@@ -206,7 +219,10 @@ def riempi(campo, testo: str, nome: str, oggi: datetime.date | None = None, atte
 
 
 def scrivi(e: dict, testo: str) -> str:
-    return riempi(_campo(e["data"]), testo, e.get("n") or "data")
+    campo = _campo(e["data"])
+    if isinstance(campo, NellaPagina) and e.get("nella") and e["nella"] != (mac.finestre() or [{}])[0].get("numero"):   # letto in una finestra che sta dietro, magari a un'altra dello stesso browser
+        raise ValueError(SOLO_DAVANTI)
+    return riempi(campo, testo, e.get("n") or "data")
 
 
 def sotto_il_cursore():

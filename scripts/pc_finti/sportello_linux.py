@@ -1,6 +1,7 @@
 """Lo stesso sportello di sportello_mac.py su Linux con GTK 3: calendario, ore e minuti, una data da scrivere, «Salva con nome», «Apri» e messaggi con solo OK.
 sportello_linux.py titolo x y colore registro"""
 import json
+import os
 import sys
 import time
 
@@ -40,8 +41,22 @@ scritta("Ore", 20, 104)
 ore = Gtk.SpinButton.new_with_range(0, 23, 1); ore.set_value(9); posti.put(ore, 130, 98)
 scritta("Minuti", 20, 144)
 minuti = Gtk.SpinButton.new_with_range(0, 59, 1); minuti.set_value(5); posti.put(minuti, 130, 138)
+scritta("Reparto", 20, 184)
+reparto = Gtk.ComboBoxText(); reparto.get_accessible().set_name("Reparto"); reparto.set_size_request(180, 28); posti.put(reparto, 130, 178)
+for r in ("Sala pesi", "Nuoto", "Danza"):
+    reparto.append_text(r)
+reparto.set_active(0)
+newsletter = Gtk.CheckButton(label="Newsletter"); posti.put(newsletter, 20, 224)
 scritta("Giorno", 380, 24)
 giorno = Gtk.Calendar(); giorno.select_month(11, 2026); giorno.select_day(24); posti.put(giorno, 380, 48)
+TESSERE = ("Tessera 118", "Tessera 119", "Tessera 120")
+elenco = Gtk.ListStore(str)
+for t in TESSERE:
+    elenco.append([t])
+tessere = Gtk.TreeView(model=elenco, headers_visible=False); tessere.set_size_request(200, 80); posti.put(tessere, 420, 440)
+tessere.append_column(Gtk.TreeViewColumn("Tessera", Gtk.CellRendererText(), text=0))
+tessere.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)   # se ne possono scegliere tante insieme; la prima lo e' gia'
+tessere.get_selection().select_path(0)
 esito = scritta("Pronto.", 20, 480)
 quanti, visti = [0], {}
 
@@ -111,10 +126,21 @@ for i, (come, che) in enumerate((("Salva con nome", lambda _b: file(True)), ("Sa
                                  ("Verifica", lambda _b: messaggio("Il codice non va bene.", "Deve avere sei cifre.", ["OK"], "messaggio", ferma=True)))):
     b = Gtk.Button(label=come); b.set_size_request(180, 34); b.connect("clicked", che); posti.put(b, 20 + i % 3 * 200, 300 + i // 3 * 50)
 
+menu = Gtk.Menu()
+stampa = Gtk.MenuItem(label="Stampa la tessera"); stampa.connect("activate", lambda _v: segna("voce", v="Stampa la tessera")); menu.append(stampa); menu.show_all()
+menu.connect("map", lambda _m: segna("menu", v="aperto"))
+altro = Gtk.MenuButton(label="Altro", popup=menu)
+if os.environ.get("FUMETTO"):   # l'altro modo di fare un menu con GTK 3
+    fumetto, stampa = Gtk.Popover(), Gtk.Button(label="Stampa la tessera", visible=True)
+    stampa.connect("clicked", lambda _b: segna("voce", v="Stampa la tessera")); fumetto.add(stampa); fumetto.connect("map", lambda _f: segna("menu", v="aperto"))
+    altro = Gtk.MenuButton(label="Altro", popover=fumetto)
+altro.set_size_request(180, 34); posti.put(altro, 420, 400)
+
 
 def guarda():
     a, m, g = giorno.get_date()
-    for n, v in (("Nome", nome.get_text()), ("Scadenza", scadenza.get_text()), ("Ora", f"{ore.get_value_as_int():02d}:{minuti.get_value_as_int():02d}"), ("Giorno", f"{a:04d}-{m + 1:02d}-{g:02d}")):
+    for n, v in (("Nome", nome.get_text()), ("Scadenza", scadenza.get_text()), ("Ora", f"{ore.get_value_as_int():02d}:{minuti.get_value_as_int():02d}"), ("Giorno", f"{a:04d}-{m + 1:02d}-{g:02d}"),
+                 ("Reparto", reparto.get_active_text()), ("Newsletter", newsletter.get_active()), ("Tessere", ", ".join(TESSERE[p.get_indices()[0]] for p in tessere.get_selection().get_selected_rows()[1]))):
         if v != visti.get(n):
             visti[n] = v
             segna(n, v=v)

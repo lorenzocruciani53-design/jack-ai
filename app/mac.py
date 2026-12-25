@@ -150,6 +150,15 @@ def fermo_da() -> float | None:
         return None
 
 
+def clic_da() -> float | None:
+    """Da quanti secondi l'utente non clicca. None = non si sa."""
+    Q = _quartz()
+    try:
+        return max(0.0, min(float(Q.CGEventSourceSecondsSinceLastEventType(Q.kCGEventSourceStateHIDSystemState, che)) for che in (Q.kCGEventLeftMouseDown, Q.kCGEventRightMouseDown)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def mouse_premuto() -> bool:
     Q = _quartz()
     try:
@@ -1294,6 +1303,12 @@ def le_date():
     return campi_data_mac
 
 
+def da_dentro():
+    """Chi usa un programma senza mouse, qui."""
+    from . import senza_mouse_mac
+    return senza_mouse_mac
+
+
 def le_finestre_dei_file():
     from . import finestra_file_mac
     return finestra_file_mac
@@ -1304,8 +1319,7 @@ def imposta(e: dict, testo: str) -> str | None:
     from . import elementi
     AS = _ax()
     try:
-        app = _app_davanti(AS)[0]
-        errore, el = AS.AXUIElementCopyElementAtPosition(app, float(e["x"]), float(e["y"]), None)
+        errore, el = (0, e["io"]) if e.get("io") is not None else AS.AXUIElementCopyElementAtPosition(_app_davanti(AS)[0], float(e["x"]), float(e["y"]), None)
         ruolo = _testo(_attributo(AS, el, "AXRole")) if not errore and el is not None else ""
         if ruolo == "AXSlider":
             v = elementi.quanto(e, testo)
@@ -1355,12 +1369,33 @@ def _in_quel_punto(e: dict):
     raise ErroreMac("Quel comando non c'e' piu'.")
 
 
+def scegli(AS, el) -> bool:
+    """Sceglie quella riga di un elenco, e solo lei, come un clic: con altre rimaste scelte un «Elimina» premuto dopo le toglierebbe tutte. False = non si puo'."""
+    riga = el
+    for _ in range(3):   # la riga di una tabella tiene insieme le sue caselle: si sceglie lei
+        if riga is None or _testo(_attributo(AS, riga, "AXRole")) == "AXRow":
+            break
+        riga = _attributo(AS, riga, "AXParent")
+    for chi in (riga, el):
+        if chi is None or AS.AXUIElementSetAttributeValue(chi, "AXSelected", True) != 0:
+            continue
+        elenco, fine = _attributo(AS, chi, "AXParent"), time.monotonic() + 0.3
+        scelte = lambda: _attributo(AS, elenco, "AXSelectedRows") or []  # noqa: B023, E731
+        if len(scelte()) > 1:
+            AS.AXUIElementSetAttributeValue(elenco, "AXSelectedRows", [chi])
+        while time.monotonic() < fine:
+            if _attributo(AS, chi, "AXSelected") in (True, 1) and len(scelte()) <= 1:
+                return True
+            time.sleep(0.03)
+    return False
+
+
 def senza_clic(e: dict) -> bool:
     """Spunta, sceglie o apre come fa VoiceOver, senza mouse (vedi elementi.senza_clic)."""
     try:
         AS, el = _in_quel_punto(e)
         if e["t"] in ("ListItem", "TreeItem", "DataItem"):
-            return AS.AXUIElementSetAttributeValue(el, "AXSelected", True) == 0
+            return scegli(AS, el)
         return AS.AXUIElementPerformAction(el, "AXPress") == 0
     except Exception:  # noqa: BLE001
         return False
@@ -1384,12 +1419,14 @@ def _quella_finestra(AS, numero: int):
     f = next((w for w in finestre() if w["numero"] == numero), None)
     if f is None:
         raise ErroreMac("Quella finestra non c'e' piu'.")
+    if q := le_finestre_dei_file()._la_finestra(numero):
+        return q[1], f["pid"], f["app"], q[2]
     app = AS.AXUIElementCreateApplication(f["pid"])
     for w in _attributo(AS, app, "AXWindows") or []:
         x, y = _coppia(AS, _attributo(AS, w, "AXPosition"), "punto") or (-9999, -9999)
         if abs(x - f["x"]) < 4 and abs(y - f["y"]) < 4:
             return app, f["pid"], f["app"], w
-    sua = _attributo(AS, app, "AXFocusedWindow") or _attributo(AS, app, "AXMainWindow")  # un foglio attaccato alla finestra («vuoi salvare?») sta dentro la sua
+    sua = _attributo(AS, app, "AXFocusedWindow") or _attributo(AS, app, "AXMainWindow")
     if sua is None:
         raise ErroreMac("Quella finestra non si lascia leggere.")
     return app, f["pid"], f["app"], sua
@@ -1540,7 +1577,7 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
         elementi.append({"n": nome, "t": tipo, "x": round(x), "y": round(y), "p": password, "v": valore[:300],
                          "z": (round(punto[0]), round(punto[1]), round(punto[0] + grande[0]), round(punto[1] + grande[1])),
                          "c": bool(cose["AXFocused"]), "s": _stato(AS, el, tipo, ruolo, cose), **({"l": True} if legge else {}),
-                         **({"su": True} if tipo == "MenuItem" else {}), **(data or {})})
+                         **({"su": True} if tipo == "MenuItem" else {}), **({"io": el} if dietro else {}), **(data or {})})
     dei_file = None if nascosti or dietro else le_finestre_dei_file().segna(AS, finestra, elementi)   # «Apri», «Salva con nome»: qual e' il campo del nome
     elementi.sort(key=lambda e: not e.get("su"))  # prima quello che sta sopra
     if titolo and nome_app and nome_app.lower() not in titolo.lower():

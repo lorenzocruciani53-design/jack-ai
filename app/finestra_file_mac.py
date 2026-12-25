@@ -40,15 +40,29 @@ def _del_sistema(AS, el) -> dict | None:
     return next((w for w in mac.finestre() if all(abs(a - b) < 4 for a, b in zip(z, (w["x"], w["y"], w["x"] + w["w"], w["y"] + w["h"])))), None) if z else None
 
 
+def fogli(AS, el) -> list:
+    """I fogli aperti sopra a quella finestra: «Salva con nome», e sopra a lui «Esiste gia'»."""
+    trovati = []
+    for _ in range(4):
+        el = next((f for f in list(mac._attributo(AS, el, "AXChildren") or [])[:200] if _ruolo(AS, f) == "AXSheet"), None)
+        if el is None:
+            break
+        trovati.append(el)
+    return trovati
+
+
 def _in_fila(AS, app):
-    """Quella col cursore, poi quelle che copre (un foglio sta dentro alla finestra che copre), poi le altre del programma."""
+    """Quella col cursore, poi quelle che copre (un foglio sta dentro alla finestra che copre), poi le altre del programma coi loro fogli."""
     el = mac._attributo(AS, app, "AXFocusedWindow")
     for _ in range(6):
         if el is None or _ruolo(AS, el) not in ("AXWindow", "AXSheet"):
             break
         yield el
         el = mac._attributo(AS, el, "AXParent")
-    yield from list(mac._attributo(AS, app, "AXWindows") or [])[:30]
+    tutte = list(mac._attributo(AS, app, "AXWindows") or [])[:30]
+    yield from tutte
+    for w in tutte:
+        yield from fogli(AS, w)
 
 
 def _la_finestra(numero: int) -> tuple | None:

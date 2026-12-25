@@ -30,6 +30,13 @@ def costruisci(app):
     giorno = Gtk.Calendar()
     giorno.select_day(GLib.DateTime.new_local(2026, 12, 24, 0, 0, 0))
     griglia.attach(giorno, 2, 1, 1, 5)
+    newsletter = Gtk.CheckButton(label="Newsletter")
+    griglia.attach(newsletter, 0, 6, 2, 1)
+    tessere = Gtk.ListBox(selection_mode=Gtk.SelectionMode.MULTIPLE)   # se ne possono scegliere tante insieme; la prima lo e' gia'
+    for t in ("Tessera 118", "Tessera 119", "Tessera 120"):
+        tessere.append(Gtk.Label(label=t, xalign=0))
+    tessere.select_row(tessere.get_row_at_index(0))
+    griglia.attach(tessere, 2, 10, 1, 1)
     esito, quanti, visti = Gtk.Label(label="Pronto.", xalign=0), [0], {}
     griglia.attach(esito, 0, 9, 3, 1)
 
@@ -74,9 +81,15 @@ def costruisci(app):
                                      ("Conferma", lambda _b: confermato()))):
         b = Gtk.Button(label=come); b.connect("clicked", che); griglia.attach(b, i % 3, 7 + i // 3, 1, 1)
 
+    stampa = Gtk.Button(label="Stampa la tessera")
+    tendina = Gtk.Popover(child=stampa)
+    stampa.connect("clicked", lambda _b: (segna("voce", v="Stampa la tessera"), tendina.popdown()))
+    tendina.connect("map", lambda _p: segna("menu", v="aperto"))
+    griglia.attach(Gtk.MenuButton(label="Altro", popover=tendina), 2, 8, 1, 1)
+
     def guarda():
         for n, v in (("Nome", campi["Nome"].get_text()), ("Scadenza", campi["Scadenza"].get_text()), ("Ora", f"{campi['Ore'].get_value_as_int():02d}:{campi['Minuti'].get_value_as_int():02d}"),
-                     ("Giorno", giorno.get_date().format("%Y-%m-%d"))):
+                     ("Giorno", giorno.get_date().format("%Y-%m-%d")), ("Newsletter", newsletter.get_active()), ("Tessere", ", ".join(r.get_child().get_text() for r in tessere.get_selected_rows()))):
             if v != visti.get(n):
                 visti[n] = v
                 segna(n, v=v)
