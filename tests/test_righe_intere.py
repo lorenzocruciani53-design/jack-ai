@@ -325,7 +325,8 @@ for nome, prima, cerca, dopo in (
         ("in fila senza un titolo", "pane, latte, uova\n", "latte", "pane, uova\n"), ("«pane e salame» e' una cosa sola", "- pane e salame\n- uova\n", "pane", "~e' solo una parte di quella riga"), ("in due file", "Verdi: Rosa, Ettore\nGialli: Viola, Rosa\n", "Rosa", "~c'e' in 2 righe"),
         ("«Rosa (capitana)» e' piu' di Rosa", "Squadra: Rosa (capitana), Ettore\n", "Rosa", '~ripeti con «cerca» = "Rosa (capitana)"'), ("e cosi' se ne va", "Squadra: Rosa (capitana), Ettore\n", "Rosa (capitana)", "Squadra: Ettore\n"),
         ("«- il pane» e' il pane", "- il pane\n- latte\n", "pane", "- latte\n"), ("«il latte», e c'e' scritto latte", "- pane\n- latte\n", "il latte", "- pane\n"), ("«- le uova (6)»", "- le uova (6)\n- pane\n", "uova", "- pane\n"),
-        ("in mezzo ad altre parole", "- chiamare Rosa domani\n- pane\n", "Rosa", "~e' solo una parte di quella riga"), ("l'acqua in fila", "pane, l'acqua, uova\n", "acqua", "pane, uova\n"),
+        ("in mezzo ad altre parole", "- chiamare Rosa domani\n- pane\n", "Rosa", "~e' solo una parte di quella riga"), ("«un'anguria» e' l'anguria", "- anguria\n- pane\n", "un'anguria", "- pane\n"), ("«- il latte» col trattino", "- latte\n- pane\n", "- il latte", "- pane\n"), ("«un'anguria» che non c'e'", "- pane\n- latte\n", "un'anguria", None),
+        ("l'acqua in fila", "pane, l'acqua, uova\n", "acqua", "pane, uova\n"),
         ("una parola di una lettera non e' una riga", "Gentile Rossi,\nil prezzo e' 480 euro\n", "Gentile", None), ("«Rosa porta il pane»", "Rosa porta il pane.\nIl pane di Rosa\n", "Rosa", None)):
     come("togli: " + nome, via(prima, cerca), dopo)
 

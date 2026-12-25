@@ -184,6 +184,7 @@ for x in ("Note: mancano 3 bottiglie di vino", "5 bicchieri danneggiati, resi al
     fanno(f"sotto alla tabella: «{x}»", [UNA, ALTRA_ + "\n\n" + x], None, DUE, scrive(A1=17, A2=6))
 for x in ("Causale: vendita. Porto franco, colli 3, peso kg 12", "Note: consegnare al piano, chiamare prima", "Aspetto dei beni: scatole. La merce viaggia a rischio del committente", "Totale pezzi: 14", "Vettore: Trasporti Verdolini, ore 9:30"):
     fanno(f"sotto alla tabella: «{x}»: non cambia niente", [UNA, ALTRA_ + "\n\n" + x], {f"A1 {VR}": 18, f"A2 {BI}": 6}, DUE, scrive(A1=18, A2=6))
+fanno("due inventari non si sommano", [UNA, ALTRA_], None, DUE, scrive(A1=12, A2=2), nomi=["inventario gennaio.txt", "inventario febbraio.txt"])
 CON_NOTE = "Codice | Descrizione | Quantità | Note"
 fanno("una riga non consegnata", [f"{CON_NOTE}\nA1 | {VR} | 6 | \nA2 | {BI} | 4 | NON CONSEGNATO", f"{CON_NOTE}\nA1 | {VR} | 12 | \nA2 | {BI} | 2 | "], None, DUE, scrive(A1=18, A2=2))
 fanno("l'ultima casella vuota non finisce nel nome", [f"{CON_NOTE}\nA1 | {VR} | 6 | \nA2 | {BI} | 4", f"{CON_NOTE}\nA1 | {VR} | 12 | al piano\nA2 | {BI} | 2 | "], {f"A1 {VR}": 18, f"A2 {BI}": 6}, DUE, scrive(A1=18, A2=6))

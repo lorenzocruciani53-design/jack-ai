@@ -1158,8 +1158,9 @@ def togli(dati: bytes, nome: str, cerca: str) -> tuple[bytes, str] | None:
     intere = [i for i in righe if _nudo(carta.b[i].testo).split() == c]
     in_fila = [(i, f, k, n) for i in righe if (f := _in_riga(carta.b[i].testo)) for k, n in enumerate(f[1])]
     file = [(i, f, k) for i, f, k, n in in_fila if _nudo(n).split() == c]
-    if not intere and not file and len(c) > 1 and c[0] in _ARTICOLI and not any(cerca.lower() in carta.b[i].testo.lower() for i in righe):   # «il latte», e nella lista c'e' «- latte»
-        return togli(dati, nome, re.sub(r"^\s*(?:\w['’]\s*|\w+\s+)", "", cerca))
+    senza = re.sub(r"^\W*\w+(?:['’]\s*|\s+)", "", cerca) if 1 < len(c) < 60 and c[0] in _ARTICOLI else cerca
+    if not intere and not file and senza != cerca and not any(cerca.lower() in carta.b[i].testo.lower() for i in righe):   # «il latte», e nella lista c'e' «- latte»
+        return togli(dati, nome, senza)
     if len(intere) + len({i for i, _f, _k in file}) > 1:   # togliendo le parole da tutte resterebbero dei trattini soli e delle virgole in fila
         quali = sorted({*intere, *(i for i, _f, _k in file)})
         raise Errore(f"«{cerca[:60]}» c'e' in {len(quali)} righe ({_elenca(carta, quali)}) e non so quale togliere: "

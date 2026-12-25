@@ -61,6 +61,8 @@ _NON_VALE = re.compile(r"\b(?:annullat|stornat|bozza|bozze|sostituisce|sostituit
                        r"remplace|anulad|borrador|"
                        r"sustitu|cancelad|rascunho|substitu)")
 _CORRETTA = re.compile(r"\b(?:corrett[oa]|rettific|correct(?:ed|ion)|amended|revised|korrig|berichtigt|corrig|rectifi|corregid|rectificad|retificad)")
+# Quello che c'era a gennaio e quello che c'e' a febbraio non si sommano; un listino non dice quanti ne sono arrivati.
+_UN_MOMENTO = re.compile(r"\b(?:inventar\w*|giacenz\w*|rimanenz\w*|listin[oi]|inventory|price ?list|inventur\w*|bestandsliste|preisliste|existencias|estoque)\b")
 _NON_TUTTO = re.compile(r"\b(?:manc(?:a|ano|ante|anti|ava|avano)|non (?:consegnat|arrivat|ricevut|pervenut|spedit)\w+|danneggiat\w+|rott[oaie]|scartat\w+|respint\w+|rifiutat\w+|res[oie]|restituit\w+|"
                         r"da (?:consegnare|ricevere|spedire)(?! (?:a|al|allo|alla|presso|entro|in)\b)|arretrat\w+|in meno|in piu|missing|damaged|broken|rejected|returned|not (?:delivered|received|shipped)|"
                         r"back ?order\w*|fehl(?:t|en|end\w*|menge)|beschadigt\w*|nicht (?:geliefert|erhalten)|zuruck\w*|nachlieferung|manqu\w+|endommage\w*|cassees?|casses|refuse[es]?|non (?:livre|recu)\w*|"
@@ -510,7 +512,7 @@ def _senza_dubbi(lette: dict[str, dict], testi: dict[str, str], senza: dict[str,
     """{documento: [(codice, nome, quanti)]}, o None se qualcosa in quei documenti non si capisce. «senza»: quelli della stessa cartella dove una tabella non si e' vista."""
     if any(x["dubbio"] for x in lette.values()) or any(len(t) >= _TAGLIATO for t in testi.values()):
         return None
-    if any(_NON_VALE.search(t) or _CORRETTA.search(t) for d, x in lette.items() for t in (liscio(_corto(d).replace("_", " ")), liscio(x["titolo"]))) or any(_smentisce(liscio(r)) for x in lette.values() for r in x["note"]):
+    if any(_NON_VALE.search(t) or _CORRETTA.search(t) or _UN_MOMENTO.search(t) for d, x in lette.items() for t in (liscio(_corto(d).replace("_", " ")), liscio(x["titolo"]))) or any(_smentisce(liscio(r)) for x in lette.values() for r in x["note"]):
         return None
     generi = {_che_documento(d, x) for d, x in lette.items()} - {""}
     if len(generi) > 1 or "reso" in generi:   # la bolla e la sua fattura, o la merce tornata indietro
