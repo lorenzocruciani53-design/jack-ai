@@ -214,5 +214,11 @@ ver(not r["ok"] and "anno" in r["errore"], "per colore non si sa fare, e lo dice
 r = fai(azione="sposta", cartella="Immagini/Da ordinare", per="mese", nati_da=0.01)
 ver(not r["ok"] and "l'utente non ha chiesto" in r["errore"], "di sua iniziativa non divide i file dell'utente", r)
 shutil.rmtree(BASE, ignore_errors=True)
+# «…, salva e chiudi»: e' quel file, non una copia (25/12/2026)
+from app import pronti_file as _PF  # noqa: E402
+for frase, si in (("Apri il contratto.docx, metti Bianchi al posto di Verdolini dappertutto, salva e chiudi", True), ("Nel contratto.docx metti Bianchi al posto di Verdolini, poi salva e chiudi Word", True), ("Apri contratto.docx, cambia Verdolini in Bianchi, salva e stampalo", True),
+                  ("Open contratto.docx, replace Verdolini with Bianchi, save and close", True), ("Nel contratto.docx cambia Verdolini in Bianchi e salva una copia sul desktop", False), ("Nel contratto.docx cambia Verdolini in Bianchi e salva e manda la copia a Marta", False)):
+    ver(bool(_PF.cambio(frase)) is si, f"«{frase[:80]}»: {'la chiamata pronta' if si else 'niente chiamata pronta'}", _PF.cambio(frase))
+
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

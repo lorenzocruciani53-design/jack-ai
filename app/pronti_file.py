@@ -197,7 +197,8 @@ def cambio(chiesto) -> dict | None:
             "limite": solo, "anche": [] if solo else _altri_cambi(senza, trovato)}
 
 
-_E_SALVA = re.compile(r"\bsalva(?:l[oaie]|re|ndol[oaie])?(?: (?:il file|tutto|le modifiche|cos[iì]))?(?=\s*(?:[.,;!?]|$))|\bsave(?: (?:it|the file|the changes))?(?=\s*(?:[.,;!?]|$))", _I)   # «… e salva», senza dire dove ne' come: e' quel file, non una copia
+_E_POI_BASTA = r"(?=\s{0,3}(?:[.,;!?]|$)|\s{1,3}(?:e|ed|poi|and|then)\s{1,3}(?:poi\s)?(?:chiud|esc[io]|dimmi|fammi|avvis|stamp|mostr|close|exit|quit|tell|print|show|let\sme))"   # «salva e chiudi»
+_E_SALVA = re.compile(rf"\bsalva(?:l[oaie]|re|ndol[oaie])?(?: (?:il file|tutto|le modifiche|cos[iì]))?{_E_POI_BASTA}|\bsave(?: (?:it|the file|the changes))?{_E_POI_BASTA}", _I)   # «… e salva», senza dire dove ne' come: e' quel file, non una copia
 VUOLE_SALVARE = re.compile(r"(?<!non )(?<!senza )(?<!not )\b(?:salva(?:l[oaie]|re|ndol[oaie])?|registra(?:l[oa])|save|speicher\w*|enregistr\w*|gu[áa]rdal[oa]|guarda los cambios|salve)\b", _I)
 _SUL_TESTO_APERTO = re.compile(r"\b(?:blocco note|blocco appunti|notepad\w*|text ?edit\w*|editor|gedit|kate|mousepad|testo aperto|testo che ho (?:aperto|davanti)|(?:ho|c['’]e'|c['’]è) (?:gi[aà] )?(?:aperto|davanti)|(?:finestra|file|testo|documento|"
                                r"lista|elenco|lettera|nota) apert[oa]|in quest[oa] (?:testo|finestra|lista|elenco|lettera|nota)|open (?:file|window|text|note)|have open|ge[öo]ffnet\w*|ouvert\w*|abiert\w*|abert\w*)\b", _I)
