@@ -43,6 +43,7 @@ TEMPO_CERCA = 6.0        # secondi per cercare in tutte le cartelle dell'utente
 TEMPO_ZIP = 90.0
 MASSIMO_ZIP = 8 * 1024 ** 3
 MASSIMO_LETTO = 6 * 1024 ** 2    # un documento da leggere: il filo con il server non porta di piu' (argini.FILO_LARGO)
+LETTI_INSIEME = 12       # documenti letti in una volta sola
 MASSIMO_FILE = 5000      # quanti in una volta
 _TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".rtf", ".tex", ".ini", ".yaml", ".yml")
 
@@ -561,14 +562,69 @@ def _scritto_dentro(basi: list[Path], filtro: str, tempo: float) -> tuple[list[d
 
 
 def leggi(a: dict) -> dict:
-    """Il file cosi' com'e': le parole le tira fuori il server (PDF, Word, Excel…)."""
-    p = _uno(a)
-    if p.is_dir():
-        raise Errore(f"{bella(p)} e' una cartella: usa «elenca».")
-    dati = _alleggerito(p)
-    if len(dati) > MASSIMO_LETTO:
-        raise Errore(f"{bella(p)} e' troppo grande da leggere da qui ({_peso(len(dati))}): aprilo con pc_apri e leggilo sullo schermo.")
+    """Il file cosi' com'e': le parole le tira fuori il server (PDF, Word, Excel…). Di piu' file, di un gruppo («*.pdf») o di una cartella, tutti insieme: uno per volta cinque ricevute
+    erano sei domande all'AI (25/12/2026)."""
+    detti = _elenco_di(a.get("file"))
+    if len(detti) == 1 and not any(c in detti[0] for c in "*?") and not (p := _uno({**a, "file": detti})).is_dir():
+        dati = _alleggerito(p)
+        if len(dati) > MASSIMO_LETTO:
+            raise Errore(f"{bella(p)} e' troppo grande da leggere da qui ({_peso(len(dati))}): aprilo con pc_apri e leggilo sullo schermo.")
+        return _da_mandare(p, dati)
+    quali, no = _da_leggere(a, detti)
+    pronti, peso = [], 0
+    for p in quali:
+        try:
+            dati = _alleggerito(p)
+        except (Errore, OSError) as exc:
+            no.append(str(exc) if isinstance(exc, Errore) else _spiega(exc, p))
+            continue
+        if peso + len(dati) > MASSIMO_LETTO:   # il filo col server ha un limite: quello che resta fuori lo si dice per nome
+            no.append(f"«{p.name}» ({_peso(len(dati))}): insieme agli altri pesa troppo, leggilo da solo.")
+            continue
+        peso += len(dati)
+        pronti.append(_da_mandare(p, dati))
+    if not pronti:
+        raise Errore(" ".join(no[:4]) or "Non c'e' niente da leggere.")
+    return {"documenti": pronti, "non_letti": no[:20]}
+
+
+def _da_mandare(p: Path, dati: bytes) -> dict:
     return {"nome": p.name, "dove": bella(p), "peso": p.stat().st_size, "dati": base64.b64encode(dati).decode()}
+
+
+def _da_leggere(a: dict, detti: list[str]) -> tuple[list[Path], list[str]]:
+    """(i documenti da leggere, che cosa resta fuori e perche'). Di un gruppo solo quelli che hanno parole dentro."""
+    from . import pc_strumenti
+    base, quali, no, altri = cartella(a["cartella"]) if str(a.get("cartella") or "").strip() else None, [], [], 0
+    for t in detti or ["*"]:
+        if not any(c in t for c in "*?"):
+            try:
+                p = _uno({**a, "file": [t]})
+            except Errore as exc:   # uno col nome sbagliato non ferma gli altri
+                no.append(str(exc))
+                continue
+            if not p.is_dir():
+                quali.append(p)
+                continue
+            gruppo = [v["p"] for v in _in_ordine([v for v in _dentro(p) if not v["d"]], str(a.get("ordina") or "nome"))]
+            if not gruppo:
+                raise Errore(f"{bella(p)} e' una cartella, e li' non ci sono file{': ' + _pochi(p) if _pochi(p) != 'niente' else ''}. Per vederla: «elenca».")
+        else:
+            gruppo = _gruppo(t, base, {**a, "solo_file": True})
+        for p in gruppo:
+            if p.suffix[1:].lower() not in parole_dentro.LEGGIBILI:
+                altri += 1
+            elif pc_strumenti._segreto(p.name):
+                no.append(f"«{p.name}» contiene chiavi o password: non lo leggo.")
+            else:
+                quali.append(_si_puo(mani_file.senza_seguire(p)))
+    quali = [p for p in dict.fromkeys(quali) if _si_puo(p.resolve())]
+    if len(quali) > LETTI_INSIEME:
+        raise Errore(f"Sono {len(quali)} documenti: in un colpo se ne leggono al massimo {LETTI_INSIEME}. Se cerchi una cosa precisa usa «cerca», che guarda dentro a tutti; se servono proprio tutti, leggili un "
+                     f"gruppo per volta coi nomi separati da «;»: {_elenco([p.name for p in quali], 40)}.")
+    if not quali and altri:
+        raise Errore(f"Li' non c'e' nessun documento con delle parole da leggere: {_quanti(altri, 'file', 'file')} di altro tipo (foto, programmi…). Per vedere quali: «elenca».")
+    return quali, no
 
 
 def _alleggerito(p: Path) -> bytes:
@@ -607,7 +663,14 @@ def _elenco_di(detti) -> list[str]:
             elif re.search(r"\.\w{1,5}$", dentro):
                 pezzi = dentro.split(",")
                 detti = pezzi if all(re.search(r"\.\w{1,5}\s*$", x) for x in pezzi) else [dentro]
-    return [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in detti or []]) if x.strip()]
+    voci = [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in detti or []]) if x.strip()]
+    return [y for x in voci for y in _piu_d_uno(x)]
+
+
+def _piu_d_uno(t: str) -> list[str]:
+    """«a.pdf; b.pdf», «a.pdf, b.pdf»: piu' nomi scritti in uno. «Rossi, Mario.pdf» e' un nome solo; «*.jpg;*.png» e' un gruppo."""
+    pezzi = [x.strip().strip("\"'«»") for x in re.split(r"[;,\n]", t)]
+    return pezzi if len(pezzi) > 1 and not any(c in t for c in "*?") and all(_CON_TIPO.search(x) for x in pezzi) else [t]
 
 
 _PROVE: OrderedDict[str, dict[Path, str]] = OrderedDict()   # quello che si e' fatto vedere all'utente, da rifare uguale dopo il suo «si'»
@@ -1179,6 +1242,7 @@ def _prova_a_leggere(grezzo: bytes, come: str) -> str:
 
 
 def estrai(a: dict) -> dict:
+    """Tutto lo zip nella cartella detta, se e' nuova o vuota («in una cartella Nonna sul desktop»); se c'e' gia' dell'altro, o se ha detto solo «sul desktop», in una che si chiama come lo zip."""
     z = _uno(a)
     if not zipfile.is_zipfile(z):
         raise Errore(f"«{z.name}» non e' uno zip che so aprire: aprilo con pc_apri.")
@@ -1186,36 +1250,51 @@ def estrai(a: dict) -> dict:
     with zipfile.ZipFile(z) as f:
         voci = [i for i in f.infolist() if not i.is_dir()]
         peso = sum(i.file_size for i in voci)
-        if len(voci) > 50_000 or peso > MASSIMO_ZIP or shutil.disk_usage(z.parent).free < peso * 1.05:
+        meta = cartella(detto, creare=True) if detto else None
+        sua = meta is not None and meta not in cartelle().values() and not (meta.is_dir() and _dentro(meta))
+        dove = meta if sua else _libero((meta or z.parent) / z.stem)
+        disco = next(x for x in (dove, *dove.parents) if x.exists())
+        if len(voci) > 50_000 or peso > MASSIMO_ZIP or shutil.disk_usage(disco).free < peso * 1.05:
             raise Errore(f"«{z.name}» aperto sarebbe {_peso(peso)} in {len(voci)} file: troppo.")
         if any(i.flag_bits & 0x1 for i in voci):
             raise Errore(f"«{z.name}» e' protetto da una password: lo apre l'utente.")
-        dove = _libero(cartella(detto, creare=True) / z.stem if detto else z.parent / z.stem)
+        try:
+            nomi = [_nome_nello_zip(i) for i in voci]
+        except ValueError as exc:   # un nome che uscirebbe dalla cartella («../../»)
+            raise Errore(f"«{z.name}» ha dentro file che vogliono finire fuori dalla sua cartella: non lo apro.") from exc
+        if nomi and all(len(n.parts) > 1 for n in nomi) and len(prime := {piatto(n.parts[0]) for n in nomi}) == 1 and prime & {piatto(dove.name), piatto(z.stem)}:
+            nomi = [Path(*n.parts[1:]) for n in nomi]   # «Nonna.zip» con dentro «Nonna»: una cartella sola, non «Nonna/Nonna»
         if a.get("prova"):
             return _anteprima("Estrarre", [z], altro=f"«{z.name}» ({len(voci)} file) in {bella(dove)}")
-        nuove, base, fine = _crea(dove), dove.resolve(), time.monotonic() + TEMPO_ZIP
+        nuove, base, fine, messi = _crea(dove), dove.resolve(), time.monotonic() + TEMPO_ZIP, []
         try:
-            for i in voci:
+            for i, nome in zip(voci, nomi):
                 if time.monotonic() > fine:
                     raise Errore("Ci vuole troppo: aprilo con Esplora file.")
-                try:
-                    q = dove / _nome_nello_zip(i)
-                except ValueError:
-                    q = dove
-                if base not in q.resolve().parents:  # un nome che uscirebbe dalla cartella («../../»)
+                q = dove / nome
+                if base not in q.resolve().parents:
                     raise Errore(f"«{z.name}» ha dentro file che vogliono finire fuori dalla sua cartella: non lo apro.")
                 q.parent.mkdir(parents=True, exist_ok=True)
                 q = _libero(q, cartella=False)   # due nomi uguali, o diversi solo nelle maiuscole
+                messi.append(q)
                 with f.open(i) as da, open(q, "xb") as verso:
                     shutil.copyfileobj(da, verso, 1 << 20)
-            arrivati = sum(1 for _s, _c, nomi in os.walk(dove) for _n in nomi)
-            if arrivati != len(voci):
+            if (arrivati := sum(os.path.lexists(q) for q in messi)) != len(voci):
                 raise Errore(f"«{z.name}»: dentro ci sono {len(voci)} file e ne sono usciti {arrivati}. Non ho lasciato niente a meta': aprilo con Esplora file.")
         except (OSError, zipfile.BadZipFile, RuntimeError, Errore) as exc:
-            shutil.rmtree(dove, ignore_errors=True)
+            for x in [dove] if dove in nuove else _in_cima_a(dove, messi):   # solo quello che ci ha messo Jack: la cartella vuota c'era gia'
+                shutil.rmtree(x, ignore_errors=True) if x.is_dir() else x.unlink(missing_ok=True)
+            _togli_vuote([x for x in nuove if x != dove])
             raise exc if isinstance(exc, Errore) else Errore(f"«{z.name}» e' rovinato o non si apre: non ho lasciato niente a meta'.") from exc
-    _segna({"che": "copia", "coppie": [("", str(dove))], "nuove": [str(x) for x in nuove if x != dove], "detto": f"estratto {z.name}"})
-    return {"testo": f"Estratti {len(voci)} file in {bella(dove)}: {_pochi(dove)}. Lo zip e' ancora al suo posto.", "quanti": len(voci), "in": bella(dove), "file": [dove.name], "no": 0}
+    fatti = [dove] if dove in nuove else _in_cima_a(dove, messi)
+    _segna({"che": "copia", "coppie": [("", str(x)) for x in fatti], "nuove": [str(x) for x in nuove if x != dove], "detto": f"estratto {z.name}"})
+    altro = f" In {bella(meta)} c'era gia' dell'altro: per non mescolarli stanno in una cartella loro." if meta is not None and not sua and meta not in cartelle().values() else ""
+    return {"testo": f"Estratti {len(voci)} file in {bella(dove)}: {_pochi(dove)}.{altro} Lo zip e' ancora al suo posto.", "quanti": len(voci), "in": bella(dove), "file": [dove.name], "no": 0}
+
+
+def _in_cima_a(dove: Path, messi: list[Path]) -> list[Path]:
+    """Le voci di quella cartella che contengono i file messi."""
+    return list(dict.fromkeys(dove / q.relative_to(dove).parts[0] for q in messi))
 
 
 def _nel_cestino(p: Path) -> str | None:
@@ -1985,13 +2064,39 @@ AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "c
           "scrivi": scrivi, "cambia_testo": cambia_testo, "crea_cartella": crea_cartella, "ripristina": ripristina, "annulla": annulla}
 
 
+_CON_ARRIVO = ("sposta", "copia", "estrai", "comprimi", "converti", "unisci")
+
+
+def _arrivo(a: dict) -> dict:
+    """«estrai» con «file»: «Download/foto-nonna.zip» e «cartella»: «Desktop/Nonna»: lo zip dice gia' dove sta, quella cartella e' dove aprirlo. Jack la prendeva per il posto dove
+    cercarlo, e le foto finivano nei Download (25/12/2026). Vale anche col solo nome del file, se quella cartella non c'e' ancora: li' dentro non puo' stare."""
+    from . import pc_strumenti
+    detta, detti = str(a.get("cartella") or "").strip(), _elenco_di(a.get("file"))
+    if not detta or not detti or str(a.get("in") or "").strip() or str(a.get("per") or "").strip() or a.get("azione") not in _CON_ARRIVO:
+        return a
+    try:
+        meta, veri = cartella(detta, creare=True), []
+        for t in detti:
+            nome, p = re.split(r"[\\/]", t)[-1], _percorso(t)
+            gruppo = any(c in nome for c in "*?")
+            if meta.is_dir() and (p is None and a["azione"] != "estrai" or not gruppo and not os.path.isabs(t) and _dentro_a(meta, t)) or p is None and gruppo:
+                return a   # sta li' dentro, o potrebbe
+            p = _dappertutto(t, False) if p is None else p if gruppo else _giusto(p.parent, p.name)
+            if not (p.parent.is_dir() if gruppo else os.path.lexists(p)) or p == meta or p.parent == meta or meta in p.parents:
+                return a
+            veri.append(t if gruppo else str(p))
+    except (Errore, pc_strumenti.ErrorePC):
+        return a
+    return {**{k: v for k, v in a.items() if k != "cartella"}, "in": detta, "file": veri}
+
+
 def esegui(a: dict) -> dict:
     from . import pc_strumenti
     fai = AZIONI.get(str(a.get("azione") or ""))
     if not fai:
         return {"ok": False, "errore": "Azione sconosciuta: " + ", ".join(AZIONI) + "."}
     try:
-        return {"ok": True, **fai(programmi.dati_puliti(a))}
+        return {"ok": True, **fai(_arrivo(programmi.dati_puliti(a)))}
     except (Errore, pc_strumenti.ErrorePC) as exc:
         return {"ok": False, "errore": str(exc)}
     except OSError as exc:

@@ -133,6 +133,44 @@ def file(stato: dict, a: dict, testo: str) -> None:
         stato.setdefault("file_provati", []).append((not _FILE_COM_ERANO.match(testo), " ".join(testo.split())[:220]))
 
 
+# I posti che si nominano: «sul desktop», «nella cartella Download», «in Documenti». Le stesse parole di file_pc._NOMI, nelle lingue dove una frase cosi' si riconosce senza sbagliare.
+_POSTI = {"Desktop": "desktop|scrivania|escritorio|schreibtisch", "Download": "downloads?|scaricati|descargas", "Documenti": "documenti|documents|documentos|dokumente",
+          "Immagini": "immagini|pictures|im[aá]genes", "Musica": "musica|music", "Video": "videos?"}
+_NOMINA = {k: re.compile(rf"(?i)(?<![\w/\\])(?:sul|sulla|nel|nella|nei|nelle|in|on|to|into|su|en|auf|im)\s+(?:(?:cartella|folder|carpeta|ordner|the|la|il|i|le|tua|tuoi|tue|tuo|your|my|dem|den|el)\s+){{0,3}}[«\"'*`“]{{0,3}}(?:{v})\b")
+           for k, v in _POSTI.items()}
+_CI_METTONO = ("sposta", "copia", "estrai", "comprimi", "scrivi", "converti", "unisci")
+
+
+def _posti_di(*percorsi) -> set[str]:
+    pezzi = {x.strip().lower() for p in percorsi for x in re.split(r"[\\/]+", str(p or ""))}
+    return {k for k, v in _POSTI.items() if any(re.fullmatch(v, x) for x in pezzi)}
+
+
+def messi(stato: dict, azione: str, a: dict, esito: dict) -> None:
+    """Dove sono finiti davvero i file, detto dal PC."""
+    if azione in _CI_METTONO and int(esito.get("quanti") or 0) and str(esito.get("in") or "").strip():
+        da = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+        col_posto = [x for x in da if re.search(r"[\\/]", x)]   # il file dice gia' da dove viene: allora «cartella» non e' la partenza
+        stato.setdefault("messi_in", []).append((str(esito["in"]), tuple(sorted(_posti_di(*(col_posto or [a.get("cartella")]))))))
+
+
+def _posto_sbagliato(stato: dict, risposta: str) -> tuple[str, str]:
+    """(dove dice che sono, dove sono davvero): «ho estratto le foto nella cartella Nonna sul desktop», e il PC aveva risposto «in Download/foto-nonna» (25/12/2026). "" = torna, o non lo dice."""
+    dove = stato.get("messi_in") or ()
+    veri, partenza = _posti_di(*(d for d, _da in dove)), {p for _d, da in dove for p in da}
+    if not veri or _a_mano(stato) or any(len(n := d.rstrip("/").split("/")[-1]) > 2 and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", risposta) and not _posti_di(n) for d, _da in dove) or any(
+            re.search(rf"(?i)\b(?:{_POSTI[k]})\b", risposta) for k in veri):
+        return "", ""
+    detti = {k for k, come in _NOMINA.items() if come.search(risposta)} - partenza
+    return (sorted(detti)[0], dove[-1][0]) if detti else ("", "")
+
+
+def _dove(stato: dict, risposta: str) -> str:
+    detto, vero = _posto_sbagliato(stato, risposta)
+    return (f"Hai scritto che i file sono in «{detto}», ma il PC li ha messi in «{vero}»: le sue parole erano «{(stato.get('file_provati') or [(True, vero)])[-1][1]}». Se l'utente li voleva in un altro posto "
+            f"spostali adesso (pc_file_cambia, azione «sposta», con «in» = dove li vuole), poi di' dove sono davvero.") if detto else ""
+
+
 _CASELLA_CERCA = re.compile(r"(?im)^.*\b(?:cerca|trova|ricerca|filtra|search|find|filter|suchen|buscar|rechercher|pesquisar)\b[^\n]*\(contiene «[^»\n]*»\).*$")
 
 
@@ -463,7 +501,7 @@ def _bastano(stato: dict, risposta: str) -> str:
     return f"Hai risposto il contrario di quello che dicono i numeri. Il confronto esatto e': «{frase}» Rispondi quello, nella lingua dell'utente."
 
 
-_CONTROLLI = {"mai aperto": _mai_aperto, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
 
 
 def manca(stato: dict, risposta) -> str:
@@ -502,6 +540,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\nAttenzione: il disegno non è venuto, il foglio è rimasto vuoto."
     if "file" in detti and _detto_dei_file(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: i file non li ho toccati, sono rimasti com'erano."
+    if "dove" in detti and (vero := _posto_sbagliato(stato, risposta)[1]):
+        return risposta.rstrip() + f"\n\nAttenzione: quello che ho sistemato è in «{vero}»."
     if "mai nato" in detti and (nome := da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))):
         return risposta.rstrip() + f"\n\nAttenzione: «{nome}» non l'ho creato, sul computer non c'è."
     if "non cambiato" in detti and _non_cambiato(stato, risposta):

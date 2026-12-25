@@ -45,6 +45,7 @@ from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui 
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
+from . import tabelle_scritte  # la tabella di un Excel scritta come testo, o coi nomi sbagliati: si capisce lo stesso
 from . import documento_di_prima  # «Sì, riassumi i numeri»: il foglio appena fatto si rilegge, i numeri non si inventano
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
@@ -4814,6 +4815,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=40)
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
+        if esito.get("documenti"):
+            return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")})
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)) if esito.get("dati") else f"{pc['nome']}: {esito.get('testo') or 'niente.'}"
     if stato.get("schermo_fermato"):
@@ -4850,6 +4853,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     if azione in ("converti", "unisci") and int(esito.get("quanti") or 0):
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
+    fine_lavoro.messi(stato, azione, a, esito)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if int(esito.get("quanti") or 0) or azione == "annulla":
@@ -4857,7 +4861,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     return f"{pc['nome']}: {esito.get('testo')}"
 
 
-async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes) -> str:
+async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine: str = "o") -> str:
     """Il documento appena creato, messo anche nella cartella dell'utente (nella_cartella.py). Torna quello che Jack deve saperne; "" = si scarica e basta, come sempre."""
     chiesto = estranei.chiesto(stato)
     if tipo not in nella_cartella.EST or len(dati) > nella_cartella.MASSIMO or not nella_cartella.serve(stato, chiesto):
@@ -4894,9 +4898,10 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes) -> s
         return f" Nella cartella del suo computer invece NON c'e': {perche[:300] or 'non riuscito'}. Diglielo, e digli che lo scarica dal pulsante."
     messi[nome.lower()] = str(esito.get("dove") or "")
     da_un_file.segna(stato, "scrivi", True)
+    fine_lavoro.messi(stato, "scrivi", {}, esito)
     fine_lavoro.file(stato, {"azione": "scrivi", "file": [str((esito.get("file") or [nome])[0])], "cartella": str(esito.get("in") or "")}, f"{pc['nome']}: {esito.get('testo')}")
     _ricevuta(stato, _ricevuta_dei_file("scrivi", esito) + f" ({pc['nome']})", visto=True)
-    return (f" E' gia' anche sul suo computer: «{str((esito.get('file') or [nome])[0])}» in {esito.get('in')}, controllato." + (f" (Li' dove lo voleva non si poteva: {perche[:200]})" if perche else "")
+    return (f" È già salvat{fine} anche sul computer: «{str((esito.get('file') or [nome])[0])}» in {esito.get('in')}, controllat{fine}." + (f" (Li' dove lo voleva non si poteva: {perche[:200]})" if perche else "")
             + " Digli dov'e'; non rifarlo e non spostarlo.")
 
 
@@ -4925,7 +4930,21 @@ def _ricevuta_dei_file(azione: str, esito: dict) -> str:
             "crea_cartella": f"Creata la cartella «{nomi[0]}» in {dove}", "annulla": "File rimessi com'erano"}.get(azione, "File sistemati")
 
 
-async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "") -> str:
+LETTERE_INSIEME = 16_000   # di tutti i documenti letti in un colpo
+
+
+async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
+    """«Leggi le ricevute»: tutte in una volta sola. Uno per volta, cinque foglietti erano sei domande all'AI (25/12/2026)."""
+    tutti = [d for d in esito["documenti"] if isinstance(d, dict) and d.get("dati")][:12]
+    spazio, pezzi = max(1000, LETTERE_INSIEME // max(1, len(tutti))), []
+    for d in tutti:
+        da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
+        pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), spazio)).replace(estranei.RICORDA, "").strip())
+    no = [str(x)[:300] for x in esito.get("non_letti") or []]
+    return (f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + estranei.RICORDA
+
+
+async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insieme_agli_altri: int = 0) -> str:
     """Un documento dell'utente: il file arriva dal PC, le parole le tira fuori il server. Di una tabella, se vuole sapere quanto, anche le somme gia' fatte."""
     nome, dove, conti = str(esito.get("nome") or "file"), str(esito.get("dove") or ""), ""
     try:
@@ -4937,6 +4956,9 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "") -> s
         return f"{dove}: {exc}. Aprilo con pc_apri («{dove}») e leggilo sullo schermo con pc_leggi_schermo."
     if not testo.strip():
         return f"{dove}: e' vuoto."
+    if insieme_agli_altri and not str(argomenti.get("cerca") or "").strip():
+        return f"«{dove}»" + (f" [{nota}]" if nota else "") + "\n" + testo[:insieme_agli_altri].rstrip() + (
+            "\n… (continua: per leggerlo tutto rifai «leggi» solo con questo file)" if len(testo) > insieme_agli_altri else "") + conti
     return pc_pagina.pezzo(testo, f"«{dove}»" + (f" [{nota}]" if nota else ""), str(argomenti.get("cerca") or ""), argomenti.get("parte")) + conti + estranei.RICORDA
 
 
@@ -6902,12 +6924,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
                                            argomenti.get("diapositive"), argomenti.get("sottotitolo", ""))
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", presentazioni.TIPO, dati))
-            risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, presentazioni.TIPO, dati))
+            risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, presentazioni.TIPO, dati, "a"))
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
     elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
+        argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel")
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),

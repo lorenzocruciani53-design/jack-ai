@@ -129,11 +129,110 @@ r = fai(azione="comprimi", file="Desktop/Foto vacanze")
 z = S / "Foto vacanze.zip"
 ver(r["ok"] and z.exists() and sorted(zipfile.ZipFile(z).namelist()) == sorted(f"Foto vacanze/{n}" for n in giusti) and len(list(V.iterdir())) == 5, "una cartella in uno zip, accanto", r)
 r = fai(azione="estrai", file="Desktop/Foto vacanze.zip")
-ver(r["ok"] and len(list((S / "Foto vacanze (2)" / "Foto vacanze").iterdir())) == 5, "e si riapre in una cartella nuova", r)
+ver(r["ok"] and len(list((S / "Foto vacanze (2)").iterdir())) == 5 and not (S / "Foto vacanze (2)" / "Foto vacanze").exists(), "e si riapre in una cartella nuova: una sola, non una dentro l'altra", r)
 with zipfile.ZipFile(D / "cattivo.zip", "w") as f:
     f.writestr("../../fuori.txt", "x"), f.writestr("dentro.txt", "x")
 r = fai(azione="estrai", file="Download/cattivo.zip")
 ver(not r["ok"] and not (CASA / "fuori.txt").exists() and not (D / "cattivo").exists(), "uno zip che vuole scrivere fuori non si apre", r)
+
+# ---- lo zip aperto dove l'utente lo vuole. Un'AI vera scrive l'arrivo in «cartella», e le foto della nonna finivano nei Download (25/12/2026)
+FOTO = {"compleanno.jpg": "a", "giardino.jpg": "b", "natale/albero.jpg": "c"}
+
+
+def foto_nonna(prefisso="", nome="foto-nonna.zip"):
+    with zipfile.ZipFile(D / nome, "w") as f:
+        for n, t in FOTO.items():
+            f.writestr(prefisso + n, t)
+
+
+def dentro(d):
+    return {x.relative_to(d).as_posix(): x.read_text() for x in d.rglob("*") if x.is_file()} if d.is_dir() else None
+
+
+NONNA = S / "Nonna"
+foto_nonna()
+for come, a in {"l'arrivo in «cartella»": {"file": ["Download/foto-nonna.zip"], "cartella": "Desktop/Nonna"}, "l'arrivo in «in»": {"file": "foto-nonna.zip", "cartella": "Download", "in": "Desktop/Nonna"},
+                "col solo nome dello zip": {"file": "foto-nonna.zip", "cartella": "Desktop/Nonna"}}.items():
+    r = fai(azione="estrai", **a)
+    ver(r["ok"] and dentro(NONNA) == FOTO and r["in"] == "Desktop/Nonna" and not (D / "foto-nonna").exists(), f"estrai, {come}: le foto sono in Desktop/Nonna, non in una cartella dentro", (r, dentro(NONNA)))
+    r = fai(azione="annulla")
+    ver(r["ok"] and not NONNA.exists() and (D / "foto-nonna.zip").exists(), "  …e «annulla» toglie la cartella, lo zip resta", r)
+NONNA.mkdir()
+r = fai(azione="estrai", file="Download/foto-nonna.zip", cartella="Desktop/Nonna")
+ver(r["ok"] and dentro(NONNA) == FOTO, "una cartella vuota appena fatta: ci vanno dentro direttamente", (r, dentro(NONNA)))
+r = fai(azione="annulla")
+ver(r["ok"] and NONNA.is_dir() and not dentro(NONNA), "  …e «annulla» riporta la cartella com'era: vuota, ma c'e'", r)
+file(NONNA / "lettera.txt", "cara nonna")
+r = fai(azione="estrai", file="Download/foto-nonna.zip", cartella="Desktop/Nonna")
+ver(r["ok"] and dentro(NONNA / "foto-nonna") == FOTO and (NONNA / "lettera.txt").exists() and "c'era gia' dell'altro" in r["testo"] and r["in"] == "Desktop/Nonna/foto-nonna", "se c'e' gia' dell'altro non si mescola, e lo dice", r)
+r = fai(azione="annulla")
+ver(r["ok"] and dentro(NONNA) == {"lettera.txt": "cara nonna"}, "  …e «annulla» lascia la lettera", r)
+r = fai(azione="estrai", file="Download/foto-nonna.zip", **{"in": "Desktop"})
+ver(r["ok"] and dentro(S / "foto-nonna") == FOTO, "«sul desktop» e basta: in una cartella col nome dello zip", r)
+foto_nonna("Nonna/", "nonna.zip")
+(NONNA / "lettera.txt").unlink(), NONNA.rmdir()
+r = fai(azione="estrai", file="Download/nonna.zip", **{"in": "Desktop/Nonna"})
+ver(r["ok"] and dentro(NONNA) == FOTO, "uno zip con dentro «Nonna»: una cartella sola", (r, dentro(NONNA)))
+r = fai(azione="estrai", file="Download/nonna.zip")
+ver(r["ok"] and dentro(D / "nonna") == FOTO, "e senza dire dove, accanto allo zip", r)
+buono = (D / "foto-nonna.zip").read_bytes()
+(D / "rotto.zip").write_bytes(buono.replace(b"a", b"z", 1) if buono.count(b"a") else buono)
+with zipfile.ZipFile(D / "rotto.zip", "w", zipfile.ZIP_STORED) as f:
+    f.writestr("uno.jpg", "A" * 200), f.writestr("due.jpg", "B" * 200)
+(D / "rotto.zip").write_bytes((D / "rotto.zip").read_bytes().replace(b"B" * 200, b"B" * 199 + b"X"))
+(S / "Vuota").mkdir()
+r = fai(azione="estrai", file="Download/rotto.zip", cartella="Desktop/Vuota")
+ver(not r["ok"] and (S / "Vuota").is_dir() and not dentro(S / "Vuota"), "uno zip rovinato non lascia niente a meta', e la cartella dell'utente resta", r)
+file(D / "verbale.txt", "v"), file(D / "ricevuta.txt", "r")
+r = fai(azione="sposta", file=["Download/verbale.txt"], cartella="Desktop/Lavoro")
+ver(r["ok"] and (S / "Lavoro" / "verbale.txt").exists(), "anche «sposta» coi percorsi interi: «cartella» e' l'arrivo", r)
+r = fai(azione="sposta", file=["Download/ricevuta.txt"], cartella="Download")
+ver(not r["ok"] and "Manca «in»" in r["errore"] and (D / "ricevuta.txt").exists(), "se «cartella» e' dove stanno, l'arrivo manca e lo dice", r)
+file(S / "Matrimonio" / "Foto" / "mare.jpg", "m")
+r = fai(azione="copia", file=["Foto/mare.jpg"], cartella="Desktop/Matrimonio")
+ver(not r["ok"] and "Manca «in»" in r["errore"], "«Foto/mare.jpg» dentro a Desktop/Matrimonio: quella e' la partenza", r)
+r = fai(azione="comprimi", file=["Desktop/Matrimonio"], cartella="Documenti")
+ver(r["ok"] and (DOC / "Matrimonio.zip").exists(), "anche lo zip nasce dove dice", r)
+
+# ---- piu' documenti letti in un colpo: cinque ricevute erano sei domande all'AI (25/12/2026)
+RIC = DOC / "Ricevute"
+for n in ("a.txt", "b.txt", "c.md", "secrets.json"):
+    file(RIC / n, f"testo di {n}")
+file(RIC / "foto.jpg", "x"), (RIC / "Vecchie").mkdir()
+
+
+def letti(r):
+    return {d["nome"]: base64.b64decode(d["dati"]).decode() for d in r.get("documenti") or []}
+
+
+r = fai(azione="leggi", file="*.txt", cartella="Documenti/Ricevute")
+ver(r["ok"] and letti(r) == {"a.txt": "testo di a.txt", "b.txt": "testo di b.txt"} and r["documenti"][0]["dove"] == "Documenti/Ricevute/a.txt", "«*.txt»: tutti insieme, ognuno col suo posto", r)
+for come, a in {"i nomi separati da ;": {"file": "a.txt; b.txt", "cartella": "Documenti/Ricevute"}, "da una virgola": {"file": "a.txt, b.txt", "cartella": "Documenti/Ricevute"},
+                "un elenco": {"file": ["Documenti/Ricevute/a.txt", "Documenti/Ricevute/b.txt"]}, "il gruppo col percorso": {"file": "Documenti/Ricevute/*.txt"}}.items():
+    r = fai(azione="leggi", **a)
+    ver(r["ok"] and set(letti(r)) == {"a.txt", "b.txt"} and not r["non_letti"], f"anche {come}", r)
+r = fai(azione="leggi", file="Documenti/Ricevute")
+ver(r["ok"] and set(letti(r)) == {"a.txt", "b.txt", "c.md"} and "secrets.json" in str(r["non_letti"]), "una cartella: i documenti che ha dentro, ma mai quelli con le chiavi", r)
+r = fai(azione="leggi", file=["a.txt", "nonesiste.txt"], cartella="Documenti/Ricevute")
+ver(r["ok"] and set(letti(r)) == {"a.txt"} and "nonesiste.txt" in str(r["non_letti"]), "uno col nome sbagliato non ferma gli altri, e si dice", r)
+r = fai(azione="leggi", file=["boh.txt", "nonesiste.txt"], cartella="Documenti/Ricevute")
+ver(not r["ok"] and "boh.txt" in r["errore"], "se non ce n'e' nemmeno uno e' un errore", r)
+r = fai(azione="leggi", file="*.jpg", cartella="Documenti/Ricevute")
+ver(not r["ok"] and "nessun documento" in r["errore"], "solo foto: non ci sono parole da leggere, e lo dice", r)
+massimo, F.MASSIMO_LETTO = F.MASSIMO_LETTO, 20
+r = fai(azione="leggi", file="*.txt", cartella="Documenti/Ricevute")
+ver(r["ok"] and len(letti(r)) == 1 and "pesa troppo" in str(r["non_letti"]), "quelli che non ci stanno insieme si dicono per nome", r)
+F.MASSIMO_LETTO = massimo
+for i in range(13):
+    file(RIC / "Tante" / f"n{i:02}.txt")
+r = fai(azione="leggi", file="*", cartella="Documenti/Ricevute/Tante")
+ver(not r["ok"] and "Sono 13 documenti" in r["errore"] and "n12.txt" in r["errore"] and "cerca" in r["errore"], "tredici sono troppi: dice i nomi, e come fare", r)
+r = fai(azione="leggi", file="Documenti/Ricevute/a.txt")
+ver(r["ok"] and base64.b64decode(r["dati"]) == b"testo di a.txt" and "documenti" not in r, "uno solo e' come prima", r)
+ver(F._elenco_di("Rossi, Mario.pdf") == ["Rossi, Mario.pdf"] and F._elenco_di("contratto v1.2, finale.pdf") == ["contratto v1.2, finale.pdf"] and F._elenco_di("*.jpg;*.png") == ["*.jpg;*.png"], "una virgola nel nome non lo divide",
+    (F._elenco_di("Rossi, Mario.pdf"), F._elenco_di("contratto v1.2, finale.pdf")))
+
+cestino.clear()
 
 # ---- trovare e leggere
 file(DOC / "Casa" / "Carte" / "contratto affitto via dei Pini.pdf", "Scade il 31 agosto 2028"), file(DOC / "Casa" / "Carte" / "bolletta gas.pdf")

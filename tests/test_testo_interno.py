@@ -258,6 +258,15 @@ for t, v in (("Il contratto scade il 31 agosto 2028. L'utente può leggerlo sul 
              ("Non so quale foto l'utente vuole usare.", "Non so quale foto vuoi usare."), ("✓ Fatto: il file è sul desktop.", "✓ Fatto: il file è sul desktop."), ("L'utente può usare il suo PC.", "L'utente può usare il suo PC."),
              ("```\nL'utente può leggerlo\n```", "```\nL'utente può leggerlo\n```")):
     chk("risposta finita: " + t[:60].replace("\n", " "), I.da_mostrare(lavoro(), t) == v, I.da_mostrare(lavoro(), t))
+# Le note dell'app per Jack, ricopiate all'utente: il 25/12/2026 una risposta intera era il risultato dello strumento, parola per parola.
+NOTA_APP = ("Documento Word creato: il pulsante per scaricarlo compare sotto la tua risposta. Non scrivere link. È già salvato anche sul computer: «Disdetta.docx» in Documenti, controllato. "
+            "Digli dov'e'; non rifarlo e non spostarlo.")
+chk("la nota dell'app ricopiata: resta quello che serve a chi legge", I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), NOTA_APP)
+    == "Documento Word creato: il pulsante per scaricarlo è qui sotto. È già salvato anche sul computer: «Disdetta.docx» in Documenti, controllato.", I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), NOTA_APP))
+for t, v in (("La lettera è pronta, nei Documenti.\n\n*Non scrivere link.* Digli dov'e'; non rifarlo e non spostarlo.", "La lettera è pronta, nei Documenti."),
+             ("Digli che arrivi tardi, e che ti dispiace.", "Digli che arrivi tardi, e che ti dispiace."), ("Non scrivere link.", "Non scrivere link."),
+             ("Non rifarlo da capo: basta cambiare la data.", "Non rifarlo da capo: basta cambiare la data."), ("```\nNon scrivere link.\n```", "```\nNon scrivere link.\n```")):
+    chk("note per Jack: " + t[:50].replace("\n", " "), I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), t) == v, I.da_mostrare(lavoro("Scrivimi in Word la disdetta", "crea_file", NOTA_APP), t))
 LUNGA = """## Fattura 118 Rossetti Srl - Risultato dopo il clic
 
 **Azione eseguita:** `pc_clicca_elemento "2026/118"` - Ho cliccato sulla riga della fattura 118.

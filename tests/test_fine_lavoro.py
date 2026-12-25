@@ -343,5 +343,29 @@ for testo, riuscita in (("PC1: Niente di fatto. NON riusciti 2: «a.txt»: non c
     ver(s["file_provati"][0][0] is riuscita, f"«{testo[:46]}»: {'qualcosa e cambiato' if riuscita else 'i file sono com erano'}", s["file_provati"])
     ver(bool(F._detto_dei_file(s, "Ho buttato i file vecchi nel cestino.")) != riuscita, "e «ho buttato i file» passa solo se e' vero", F._detto_dei_file(s, "Ho buttato i file vecchi nel cestino."))
 
+# --- il posto dove dice di averli messi (25/12/2026: «ho estratto le foto in Nonna, sul desktop», ed erano nei Download)
+for in_, args, risposta, sbagliato in (
+        ("Download/foto-nonna", {"file": ["Download/foto-nonna.zip"], "cartella": "Desktop/Nonna"}, "Fatto. Ho creato la cartella Nonna sul desktop e ho estratto i 4 file dentro.", True),
+        ("Desktop/Nonna", {"file": ["Download/foto-nonna.zip"]}, "Fatto. Ho estratto i 4 file nella cartella Nonna sul desktop.", False),
+        ("Desktop", {"file": ["Download/welcome.txt"]}, "Ho letto welcome.txt nei Download e ho creato Desktop/benvenuto.txt con la traduzione.", False),
+        ("Documenti/Fatture", {"file": ["*.pdf"], "cartella": "Download"}, "Ho spostato le 12 fatture che erano nei Download.", False),
+        ("Documenti/Fatture", {"file": ["*.pdf"], "cartella": "Download"}, "Ho spostato le 12 fatture sul desktop.", True),
+        ("Documenti/Fatture", {"file": ["*.pdf"], "cartella": "Download"}, "Ho spostato le 12 fatture nella cartella Fatture sul desktop.", False),   # la cartella giusta la nomina: basta quella
+        ("Desktop/Lavoro", {"file": ["a.txt"], "cartella": "Documents"}, "Done: I moved it to your Documents folder.", False),
+        ("Documenti", {"file": ["Desktop/a.txt"]}, "Done: a.txt is now in your Pictures folder.", True),
+        ("Immagini/Mare", {"file": ["*.jpg"], "cartella": "Immagini"}, "Fatto.", False)):
+    s = stato("sistema i file")
+    F.messi(s, "sposta", args, {"quanti": 4, "in": in_})
+    F.file(s, {"azione": "sposta"}, f"PC1: Spostati in {in_}: a.")
+    ver(bool(F._posto_sbagliato(s, risposta)[0]) is sbagliato, f"{'il posto e un altro' if sbagliato else 'il posto torna'}: «{risposta[:70]}» ({in_})", F._posto_sbagliato(s, risposta))
+s = stato("estrai lo zip in Nonna sul desktop")
+F.messi(s, "estrai", {"file": ["Download/n.zip"]}, {"quanti": 2, "in": "Download/n1"}), F.file(s, {"azione": "estrai"}, "PC1: Estratti 2 file in Download/n1.")
+n = F.manca(s, "Fatto, le foto sono sul desktop.")
+ver("il PC li ha messi in «Download/n1»" in n and F.manca(s, "Fatto, le foto sono sul desktop.") == "", "glielo si dice una volta sola", n)
+ver(F.la_verita(s, "Fatto, le foto sono sul desktop.").endswith("Attenzione: quello che ho sistemato è in «Download/n1»."), "se insiste, il posto vero si aggiunge in fondo", F.la_verita(s, "Fatto, le foto sono sul desktop."))
+s = stato("crea una cartella")
+F.messi(s, "crea_cartella", {"in": "Desktop/A"}, {"quanti": 1, "in": "Desktop"}), F.messi(s, "sposta", {}, {"quanti": 0, "in": "Desktop"})
+ver("messi_in" not in s, "una cartella creata, o niente di spostato: nessun posto da ricordare", s.get("messi_in"))
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

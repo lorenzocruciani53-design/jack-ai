@@ -256,7 +256,20 @@ def al_posto_giusto(a: dict, chiesto) -> dict:
                 break
     if azione in ("sposta", "copia") and not str(a.get("in") or "").strip() and not str(a.get("per") or "").strip():
         _dove_vanno(a, chiesto)
+    elif azione in ("estrai", "comprimi", "converti", "unisci") and not str(a.get("in") or "").strip():
+        _arrivo(a)
     return a
+
+
+_UN_POSTO = re.compile(r"(?i)^(?:desktop|scrivania|downloads?|scaricati|documenti|documents|immagini|pictures|musica|music|videos?|[a-z]:|~)?[\\/]")
+
+
+def _arrivo(a: dict) -> None:
+    """«estrai» con «file»: «Download/foto-nonna.zip» e «cartella»: «Desktop/Nonna»: lo zip dice gia' dove sta, quella cartella e' dove aprirlo (25/12/2026: finiva nei Download)."""
+    liscio = lambda t: re.sub(r"[\\/]+", "/", str(t)).strip("/").strip().lower()  # noqa: E731
+    sua, file = liscio(a.get("cartella") or ""), [str(f) for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+    if sua and file and all(_UN_POSTO.match(f.strip()) and not liscio(f).startswith(sua + "/") and liscio(f) != sua for f in file):
+        a["in"] = a.pop("cartella")
 
 
 def prima_questo(stato: dict, azione: str, chiesto) -> str:

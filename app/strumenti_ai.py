@@ -839,7 +839,7 @@ TOOLS_SISTEMA = [
                 "cartella": {"type": "string", "description": "dove guardare; per «cerca» si puo' lasciare vuota: guarda dappertutto"},
                 "cerca": {"type": "string", "description": "cerca: parole del nome («contratto affitto»), o scritte dentro («garanzia caldaia»), o «*.pdf»; elenca: solo quelli cosi'; "
                           "leggi: solo i punti del testo che ne parlano"},
-                "file": {"type": "string", "description": "leggi: il nome o il percorso del file"},
+                "file": {"type": "string", "description": "leggi: il nome o il percorso del file. Piu' d'uno si leggono in UN colpo (fino a 12): «*.pdf» con la sua «cartella», o i nomi separati da «;»"},
                 "ordina": {"type": "string", "enum": ["nome", "recenti", "data", "grandezza"]},
                 "parte": {"type": "integer", "description": "leggi: il seguito di un testo lungo (2, 3...)"},
                 "spiegazione": _SPIEGA}, ["azione"]),
@@ -856,7 +856,7 @@ TOOLS_SISTEMA = [
                                                                         "crea_cartella", "stampa", "converti", "unisci", "annulla", "ripristina"]},
                 "file": {"type": "array", "items": {"type": "string"}, "description": "quali: i nomi, o un gruppo («*.pdf», «*.jpg»), o una cartella intera"},
                 "cartella": {"type": "string", "description": "dove stanno adesso (Desktop, Download, «Immagini/Mare»...)"},
-                "in": {"type": "string", "description": "dove metterli («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
+                "in": {"type": "string", "description": "dove metterli, o dove aprire lo zip («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
                        "dello zip («Desktop/foto.zip»)"},
                 "per": {"type": "string", "enum": ["anno", "mese", "giorno", "tipo", "formato", "iniziale"], "description": "sposta o copia: una cartella per ogni anno, mese, tipo…: le crea e le riempie da solo"},
                 "cerca": {"type": "string", "description": "cambia_testo: le parole da cambiare, come sono scritte adesso nel file"},

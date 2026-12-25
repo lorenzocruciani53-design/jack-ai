@@ -359,7 +359,7 @@ def _ascolta(finestra: int, secondi: float = 5.0) -> bool:
     return True
 
 
-TEMPO_LETTURA = 8.0                # secondi per una finestra: di solito bastano pochi decimi
+TEMPO_LETTURA = 6.0                # secondi per una finestra: di solito bastano pochi decimi. Con 8, una che non risponde costava 12 secondi in tutto su un PC lento (25/12/2026)
 _LETTORI: list = []                # i fili liberi, pronti a leggere
 _APPESE: dict[int, object] = {}    # finestra -> il segnale che la sua risposta, chiesta da troppo, e' arrivata
 

@@ -123,7 +123,7 @@ ver("crea_file" in parla.offerti[0], "per la lettera in Word lo strumento giusto
 ver(p.is_file() and "tessera n. 4471" in parole(p) and "Piero Serra" in parole(p), "la lettera e' un Word vero, nei Documenti", (list(DOC.iterdir()), letto[-1][-900:]))
 ver(p.is_file() and not parole(p).startswith("Disdetta palestra"), "e in cima non c'e' il titolo del file: e' una lettera", parole(p)[:80] if p.is_file() else "")
 ver(not schede and any("Scritto «Disdetta palestra Fit Verdolini.docx» in Documenti (PC1)" in x for x in ricevute), "senza chiedere niente, con la ricevuta", (schede, ricevute))
-ver("E' gia' anche sul suo computer" in letto[-1] and "pulsante per scaricarlo" in letto[-1], "l'AI sa dov'e', e che resta anche il pulsante", letto[-1][-600:])
+ver("È già salvato anche sul computer" in letto[-1] and "pulsante per scaricarlo" in letto[-1], "l'AI sa dov'e', e che resta anche il pulsante", letto[-1][-600:])
 ver(r.startswith("Ecco la lettera: è nei Documenti.") and "Attenzione" not in r, "e la risposta resta com'e'", r)
 
 r, ricevute, letto = parla(LETTERA, [[("crea_file", {"formato": "word", "titolo": "Disdetta palestra Fit Verdolini", "sezioni": [{"titolo": "", "testo": TESTO}]})],
@@ -152,7 +152,7 @@ r, ricevute, letto = parla(LETTERA, [[("crea_file", {"formato": "word", "titolo"
 ver(not list(DOC.glob("*.docx")) and not [x for x in PC.passi if x[0] == "file_pc"], "mentre si pianifica non si scrive niente", PC.passi[-3:])
 PC.versione = "17"
 r, ricevute, letto = parla(LETTERA, [[("crea_file", {"formato": "word", "titolo": "Disdetta", "sezioni": [{"titolo": "", "testo": TESTO}]})], "Ecco."])
-ver(not list(DOC.glob("*.docx")) and "suo computer" not in letto[-1] and "pulsante" in letto[-1], "con un Jack vecchio sul PC si scarica, come prima", letto[-1][-300:])
+ver(not list(DOC.glob("*.docx")) and "anche sul computer" not in letto[-1] and "pulsante" in letto[-1], "con un Jack vecchio sul PC si scarica, come prima", letto[-1][-300:])
 PC.versione = "18"
 
 # ------------------------------------------------------------------ dove va, e come si chiama
@@ -189,6 +189,33 @@ import openpyxl  # noqa: E402
 righe = [[c.value for c in x] for x in openpyxl.load_workbook(io.BytesIO(fogli[0].read_bytes())).worksheets[0].iter_rows()] if fogli else []
 ver([str(x.relative_to(DOC)).replace("\\", "/") for x in fogli] == ["Scontrini/Scontrini.xlsx"] and righe[1][1:] == ["Ferramenta Bassi", 18.4], "l'Excel vero sta con le ricevute, coi numeri veri", (fogli, righe))
 ver(sorted(x.name for x in (DOC / "Scontrini").glob("*.pdf")) == sorted(RICEVUTE), "e le ricevute sono ancora li'")
+
+# tutte in un colpo, e la tabella scritta come testo: con un'AI vera erano nove domande in piu' (25/12/2026)
+for x in CASA.rglob("*.xlsx"):
+    x.unlink()
+r, ricevute, letto = parla(CHIEDE, [[("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/Scontrini", "file": "*.pdf"})],
+                                    [("crea_file", {"formato": "excel", "titolo": "Scontrini", "sezioni": [{"titolo": "Scontrini", "testo": "\n".join(",".join(str(c) for c in x) for x in RIGHE)}]})],
+                                    "Documento Excel creato. Non scrivere link. È già salvato anche sul computer: «Scontrini.xlsx» in Documenti/Scontrini, controllato. Digli dov'e'; non rifarlo e non spostarlo."])
+ver("2 documenti" in letto[1] and all(x in letto[1] for x in ("Ferramenta Bassi", "Farmacia del Lago", "18,40", "23,15", "«Documenti/Scontrini/farmacia.pdf»")), "le ricevute si leggono tutte in un colpo", letto[1][-900:])
+fogli = list(CASA.rglob("*.xlsx"))
+righe = [[c.value for c in x] for x in openpyxl.load_workbook(io.BytesIO(fogli[0].read_bytes())).worksheets[0].iter_rows()] if fogli else []
+ver([str(x.relative_to(DOC)).replace("\\", "/") for x in fogli] == ["Scontrini/Scontrini.xlsx"] and righe[1] == ["12/12/2026", "Ferramenta Bassi", 18.4], "e l'Excel viene al primo colpo, anche con la tabella scritta come testo", (fogli, righe, letto[-1][-400:]))
+ver("Non scrivere" not in r and "Digli" not in r and "rifarlo" not in r and "«Scontrini.xlsx» in Documenti/Scontrini" in r, "e le note dell'app per Jack all'utente non arrivano", r)
+
+# lo zip aperto dove vuole l'utente, e il posto detto giusto
+import zipfile  # noqa: E402
+with zipfile.ZipFile(D / "foto-nonna.zip", "w") as z:
+    z.writestr("giardino.jpg", "g"), z.writestr("natale.jpg", "n")
+ESTRAI = "Nei Download c'è foto-nonna.zip: estrailo in una cartella Nonna sul desktop"
+r, ricevute, letto = parla(ESTRAI, [[("pc_file_cambia", {"azione": "estrai", "file": ["Download/foto-nonna.zip"], "cartella": "Desktop/Nonna"})], "Fatto: le due foto sono in Nonna, sul desktop."])
+ver(sorted(x.name for x in (S / "Nonna").glob("*")) == ["giardino.jpg", "natale.jpg"] and r.startswith("Fatto") and "Attenzione" not in r, "estratto in Desktop/Nonna con una chiamata sola", (letto[-1][-500:], r))
+r, ricevute, letto = parla(ESTRAI, [[("pc_file_cambia", {"azione": "estrai", "file": ["foto-nonna.zip"], "cartella": "Download"})], "Fatto: ho estratto le foto sul desktop.", "Fatto: le foto sono in Download/foto-nonna."])
+ver("il PC li ha messi in «Download/foto-nonna»" in letto[-1] and r.startswith("Fatto: le foto sono in Download/foto-nonna"), "dice un posto, e sono in un altro: glielo si dice prima che risponda", (letto[-1][-500:], r))
+for x in (S / "Nonna", D / "foto-nonna"):   # tutto finto, dentro a BASE: le prove dopo guardano che cosa c'e' sul desktop
+    for y in x.glob("*"):
+        y.unlink()
+    x.is_dir() and x.rmdir()
+(D / "foto-nonna.zip").unlink()
 
 # ------------------------------------------------------------------ un testo dentro a un documento: che cosa si fa
 for percorso, testo, che in (("a.txt", "x", ""), ("Documenti/Scontrini.xlsx", "a;b\n1;2", "excel"), ("tema.docx", "Un testo", "compone"), ("tema.docx", "", "word"), ("tema.pdf", "Un testo", "compone"), ("tema.pdf", "<!doctype html><p>x", "pdf"),
