@@ -479,15 +479,19 @@ def scegli(voce: dict) -> bool:
     if quale is None:
         raise Cambiato(era)
     colonna = next((c for c in _colonne(e) if c["z"][0] <= voce["x"] < c["z"][2]), _guida(e))
-    s = _come(e["U"], _cella(e, quale, colonna["i"]), "SelectionItem")
-    if not s:
-        return False
-    try:
-        s.Select()
-    except Exception:  # noqa: BLE001 - Qt 5 non ne e' capace
-        pass
-    if s.CurrentIsSelected:
-        return True
+    casella = lambda: _cella(e, quale, colonna["i"])  # noqa: E731
+    s = _come(e["U"], casella(), "SelectionItem")
+
+    def presa() -> bool:
+        """Qt 5 delle caselle non dice se sono scelte, ma dove sta il cursore della tabella si'."""
+        return bool(s.CurrentIsSelected if s else (x := casella()) and x.CurrentHasKeyboardFocus)
+    if s:
+        try:
+            s.Select()
+        except Exception:  # noqa: BLE001 - non ne e' capace
+            pass
+        if presa():
+            return True
     # allora un clic, mandato come messaggio
     if not _scorri(e, quale) or not (z := _zona(e, quale, colonna["i"])):
         return False
@@ -495,7 +499,7 @@ def scegli(voce: dict) -> bool:
     _messaggio(e["h"], 0x0201, 1, x, y)
     _messaggio(e["h"], 0x0202, 0, x, y)
     fine = time.time() + 0.5
-    while not (scelta := bool(s.CurrentIsSelected)) and time.time() < fine:
+    while not (scelta := presa()) and time.time() < fine:
         time.sleep(0.02)
     return scelta
 

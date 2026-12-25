@@ -89,8 +89,9 @@ class Tabella:
         if not 0 <= i < self.CurrentRowCount:
             return None
         z = (0, 0, 0, 0) if i in self.nascoste else (self.vista[0] + c * self.LARGA, self.alto(i), self.vista[0] + (c + 1) * self.LARGA, self.alto(i) + self.ALTA)
-        x = Cosa("DataItem", z, modi={"SelectionItem": Scelta(self, i)}, nome=self.scritto(i, c))
+        x = Cosa("DataItem", z, modi={} if Scelta.manca else {"SelectionItem": Scelta(self, i)}, nome=self.scritto(i, c))
         x.CachedHasKeyboardFocus = False
+        x.CurrentHasKeyboardFocus = i in self.scelte
         x.GetCachedPropertyValueEx = lambda p, _si: i in self.scelte if p == U.UIA_SelectionItemIsSelectedPropertyId else object()
         return x
 
@@ -116,7 +117,7 @@ class Tabella:
 
 
 class Scelta:
-    muta = False
+    muta = manca = False
 
     def __init__(self, t, i):
         self.t, self.i = t, i
@@ -247,7 +248,12 @@ except elenchi_grandi.Cambiato:
 Scelta.muta, t = True, Tabella(3000)
 voce = next(v for v in griglie.righe(apri(t)[0]) if v.get("quale") == 4 and "cella" not in v)
 t.cliccata = 4
-ok("Qt 5, che non sa scegliere: un clic come messaggio", elenchi_grandi.scegli(voce) and t.scelte == {4}, t.scelte)
+ok("se non sa scegliere: un clic come messaggio", elenchi_grandi.scegli(voce) and t.scelte == {4}, t.scelte)
+Scelta.manca, t.scelte = True, set()
+ok("Qt 5, che della scelta non dice niente: lo stesso, e si guarda dov'e' il cursore", elenchi_grandi.scegli(voce) and t.scelte == {4}, t.scelte)
+t.cliccata, t.scelte = 9, set()
+ok("se il clic non arriva li' non si dice che e' scelta", elenchi_grandi.scegli(voce) is False, t.scelte)
+Scelta.manca = False
 
 
 # ---- gli elenchi a una colonna, che dicono solo le voci in vista
