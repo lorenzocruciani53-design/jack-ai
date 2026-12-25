@@ -408,6 +408,96 @@ ver(a_vista._e_l_etichetta("scarrale", "Scaffale") and not a_vista._e_l_etichett
 letto = {"finestra": "Magazzino", "elementi": [{"n": "Scaffale", "t": "Edit", "x": 5, "y": 5, "z": (0, 0, 9, 9), "p": False, "v": "", "c": False, "s": "", "img": True}], "a_vista": True, "hwnd": 7}
 ver("li ho letti guardando" in elementi.formatta(letto), "a Jack si dice come usare quei campi")
 
+# Una tabella in una finestra che si disegna da sola (25/12/2026: la riga scelta letta come tre pulsanti, il pezzo di elenco sopra come un campo). Le scritte le dice la prova, e poi il lettore vero.
+RUBRICA = [("Alba Serra", "333 5550118", "Orvieto"), ("Anna Verdi", "333 5550126", "Terni"), ("Anna Verdolini", "333 5550101", "Viterbo"), ("Bruno Costa", "0761 555010", "Viterbo"), ("Carla Longo", "333 5550133", "Rieti")]
+
+
+def disegna(come, scelta=2, griglia=False, apri=False, alterne=False, colonne=1, pieno=True):
+    """(immagine, scritte): un elenco, un modulo o un tastierino, come li disegna un programma vecchio."""
+    img, dette = Image.new("RGB", (760, 460), (240, 240, 240)), []
+    d = ImageDraw.Draw(img)
+
+    def scritta(t, x, y, alto=16, colore="black", in_mezzo=False):
+        f = ImageFont.load_default(alto)
+        x -= f.getlength(t) / 2 if in_mezzo else 0
+        d.text((x, y), t, font=f, fill=colore)
+        a, b, c, e = d.textbbox((x, y), t, font=f)
+        dette.append((t, a, b, c - a, e - b))
+    if come == "elenco":
+        scritta("I miei contatti", 20, 10, 22)
+        d.rectangle((20, 50, 740, 336), fill="white", outline=(130, 130, 130))
+        d.rectangle((21, 51, 739, 75), fill=(236, 236, 236))
+        for x, t in zip((30, 320, 540), ("Nome", "Telefono", "Citta")):
+            scritta(t, x, 53)
+        for k, riga in enumerate(RUBRICA):
+            y = 76 + k * 26
+            if k == scelta or alterne and k % 2:
+                d.rectangle((21, y, 739, y + 25), fill=(0, 120, 215) if k == scelta else (246, 246, 250))
+            for x, t in zip((30, 320, 540), riga):
+                scritta(t, x, y + 3, colore="white" if k == scelta else "black")
+            for x0, x1 in ((21, 310), (310, 530), (530, 739)) if griglia else ():
+                d.rectangle((x0, y, x1, y + 26), outline=(190, 190, 190))
+            if apri:
+                d.rectangle((660, y + 3, 720, y + 22), fill=(225, 225, 225), outline=(100, 100, 100))
+                scritta("Apri", 690, y + 4, 14, in_mezzo=True)
+        for x, t in ((20, "Nuovo"), (140, "Modifica")):
+            d.rectangle((x, 410, x + 100, 440), fill=(225, 225, 225), outline=(100, 100, 100))
+            scritta(t, x + 50, 416, in_mezzo=True)
+    elif come == "modulo":
+        for k, (n, v) in enumerate([("Nome", "Anna"), ("Cognome", "Verdolini"), ("Telefono", "333 5550101"), ("Citta", "Viterbo"), ("Codice", "4471")] * colonne):
+            x, y = 30 + k // 5 * 360, 30 + k % 5 * 44
+            scritta(n + (" 2" if k > 4 else ""), x, y + 6)
+            d.rectangle((x + 110, y, x + 310, y + 28), fill="white", outline=(120, 120, 120))
+            if pieno:
+                scritta(v, x + 116, y + 6)
+    else:
+        for k, t in enumerate("7894561230"):
+            x, y = 20 + k % 3 * 90, 40 + k // 3 * 70
+            d.rectangle((x, y, x + 80, y + 60), fill=(250, 250, 250), outline=(150, 150, 150))
+            scritta(t, x + 40, y + 18, 22, in_mezzo=True)
+    return img, dette
+
+
+def a_occhio(come, **k):
+    img, dette = disegna(come, **k)
+    vere, pc_testo.righe = pc_testo.righe, lambda *_a, **_k: list(dette)
+    try:
+        return elementi.formatta({"finestra": "Rubrica", "elementi": a_vista.voci(img), "a_vista": True, "hwnd": 0}).split("\n(Questo programma")[0].split("\n")[1:]
+    finally:
+        pc_testo.righe = vere
+
+
+ELENCO = ["1. testo: I miei contatti", "(Tabella, colonne: Nome | Telefono | Citta)", *(f"{i}. riga: {' | '.join(r)}" for i, r in enumerate(RUBRICA, 2)), "7. pulsante: Nuovo", "8. pulsante: Modifica"]
+voglio = lambda n: [r + (" (scelta)" if r.startswith(f"{n}. ") else "") for r in ELENCO]  # noqa: E731
+ver(a_occhio("elenco") == voglio(4), "una tabella guardata: le righe intere, i titoli una volta, e la riga scelta", a_occhio("elenco"))
+ver(a_occhio("elenco", scelta=-1, alterne=True) == voglio(0), "le righe a colori alterni non sono scelte", a_occhio("elenco", scelta=-1, alterne=True))
+ver(a_occhio("elenco", scelta=1, griglia=True) == voglio(3), "una griglia, coi bordi intorno a ogni casella, e' una tabella e non quindici campi", a_occhio("elenco", scelta=1, griglia=True))
+con_apri = a_occhio("elenco", scelta=-1, apri=True)
+ver(sum(r.endswith("pulsante: Apri") for r in con_apri) == 5 and sum(". riga: " in r for r in con_apri) == 5 and ELENCO[1] in con_apri, "una colonna di pulsanti resta fatta di pulsanti", con_apri)
+for k, quanti in (({}, 5), ({"colonne": 2}, 10), ({"colonne": 2, "pieno": False}, 10)):
+    righe_viste = a_occhio("modulo", **k)
+    ver(sum(". campo di testo: " in r for r in righe_viste) == quanti and not any("riga" in r for r in righe_viste), f"un modulo resta un modulo: {k}", righe_viste)
+ver(all(". pulsante: " in r for r in a_occhio("tasti")) and len(a_occhio("tasti")) == 10, "un tastierino resta fatto di pulsanti", a_occhio("tasti"))
+img, dette = disegna("elenco")
+vere_righe, pc_testo.righe = pc_testo.righe, lambda *_a, **_k: list(dette)
+viste = a_vista.voci(img, 1000, 500)
+pc_testo.righe = vere_righe
+chi = next(e for e in viste if e["n"] == "Anna Verdolini")
+ver(1030 <= chi["x"] <= 1140 and 625 <= chi["y"] <= 660 and [e["t"] for e in viste if e["n"] == "333 5550101"] == ["Text"], "un clic sulla riga va sulla sua prima casella; le altre si trovano per nome", chi)
+ver([e["n"] for e in viste if e.get("testa")] == ["Nome", "Telefono", "Citta"], "e chi vuole scrivere nel titolo di una colonna sa che non e' un campo")
+try:
+    letta = [f"{e['riga']}{' (scelta)' if e['s'] else ''}" for e in a_vista.voci(img) if e.get("riga")] if pc_testo.righe(img) else None
+except Exception as exc:  # noqa: BLE001 - questo computer non ha un lettore di scritte
+    print(f"--   qui non c'e' il lettore di scritte ({type(exc).__name__})")
+    letta = None
+if letta is not None:
+    ver(len(letta) == 5 and "Anna Verdolini | 333 5550101 | Viterbo (scelta)" in letta, "e col lettore vero di questo computer", letta)
+cercati = elementi._CERCATI.get(elementi.insieme.chat_adesso() or "", ())
+elementi._CERCATI[elementi.insieme.chat_adesso() or ""] = ("118",)
+detto = elementi._quella_chiesta({"finestra": "Rubrica", "elementi": viste, "a_vista": True, "hwnd": 1})[1]
+elementi._CERCATI[elementi.insieme.chat_adesso() or ""] = cercati
+ver("fra le righe che si vedono non c'e'" in detto and "NON c'e'" not in detto, "di quello che sta piu' giu', guardando, non si dice che non c'e'", detto)
+
 # ------------------------------------------------------------------ i campi data
 prima_il_mese, campi_data._prima_il_mese = campi_data._prima_il_mese, lambda *a: False   # come su un computer italiano, anche se questo non lo e'
 ver(campi_data.come_nel_campo("__/__/____", "3 novembre 2026") == "03/11/2026", "«3 novembre 2026» dove c'e' «__/__/____»", campi_data.come_nel_campo("__/__/____", "3 novembre 2026"))

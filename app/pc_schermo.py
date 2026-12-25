@@ -885,6 +885,9 @@ def _dove_si_scrive(e: dict, letti: list[dict]) -> dict:
                         + (f"I campi di questa finestra: {', '.join(chr(171) + x['n'][:40] + chr(187) for x in campi[:6])}." if campi else "In questa finestra non vedo campi."))
 
 
+_APRE_LA_SCHEDA = re.compile(r"(?i)(modific|cambia|edit|apri\b|open\b|dettagl|details|scheda\b|propriet|bearbeiten|ändern|modifier|modificar|editar)")
+
+
 def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[dict, int, int]:
     """Il cursore sull'elemento detto per numero e nome (dentro una fila di gesti basta il nome): (elemento, x, y)."""
     from . import elementi
@@ -906,7 +909,9 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
                     raise ErroreSchermo(ACCANTO_NIENTE if poco and scrivere and not adesso else str(exc) + adesso) from exc
         e.update(_dove_si_scrive(scritta, letti) if scrivere and not (scritta.get("testa") or scritta.get("cornice")) else scritta)
         if scrivere and (e.get("testa") or e.get("cornice")):
-            raise ErroreSchermo(f"«{e['n'][:50]}» e' il nome di una colonna della tabella, non un campo dove scrivere: cliccandolo si cambia l'ordine delle righe. Per trovare una riga usa "
+            apre = next((x["n"] for x in letti if x["t"] == "Button" and _APRE_LA_SCHEDA.match(x["n"].strip())), "")
+            raise ErroreSchermo(f"«{e['n'][:50]}» e' il nome di una colonna della tabella, non un campo dove scrivere: cliccandolo si cambia l'ordine delle righe. Per cambiare un dato: clicca "
+                                "la riga, poi " + (f"«{apre[:40]}»" if apre else "aprila col doppio clic («doppio»)") + ", e scrivi nel campo della scheda che si apre. Per trovare una riga usa "
                                 "pc_elementi con «cerca», o la casella di ricerca del programma.")
         _si_puo(e, elementi._nome_pulito(a.get("nome")))  # anche per scrivere si clicca: su un pulsante sarebbe premerlo
         if scrivere and e.get("p"):

@@ -900,6 +900,10 @@ def _quella_chiesta(dati: dict) -> tuple[dict, str]:
     if not hwnd or dati.get("di_file") or dati.get("antica") or not any(e.get("riga") for e in dati["elementi"]):
         return dati, ""
     casella = next((e["n"] for e in dati["elementi"] if e["t"] in ("Edit", "ComboBox") and not e["p"] and tabelle.CERCA.search(e["n"]) and not _BARRA_INDIRIZZI.search(e["n"])), "")
+    if dati.get("a_vista"):   # una tabella letta guardandola: di quello che sta piu' giu' non si sa niente
+        fuori = [n for n in _CERCATI.get(insieme.chat_adesso() or "", ()) if not any(quale_riga.c_e(n, e.get("riga") or e["n"]) for e in dati["elementi"] if e["t"] not in _CAMPI)]
+        return dati, "\n".join(f"(«{n}», che l'utente ha chiesto, fra le righe che si vedono non c'e': " + (f"cercalo nella casella «{casella[:60]}»" if casella else "fai scorrere l'elenco (pc_scorri)")
+                               + ", e non prendere un'altra riga al suo posto.)" for n in fuori[:3])
     for numero in _CERCATI.get(insieme.chat_adesso() or "", ()):
         if any(quale_riga.c_e(numero, e.get("riga") or e["n"]) for e in dati["elementi"] if e["t"] not in _CAMPI):
             continue

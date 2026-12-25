@@ -317,6 +317,9 @@ az, r = asyncio.run(al_pc("9", {"testo": "333 5550142", "nome": "Telefono"}))
 ver([x[0] for x in az] == ["schermo_clicca_elemento", "schermo_scrivi_testo"] and az[0][1]["numero"] == 2, "anche con un Jack di prima sul computer", az)
 az, r = asyncio.run(al_pc("18", {"testo": "latte", "nome": "Blocco note"}, NOTE))
 ver("nome" not in az[-1][1] and "«Blocco note» non c'era: ho scritto dov'era il cursore" in r, "un campo solo: scrive li', e lo dice", (az, r))
+FOGLIO = "Finestra «spese.xlsx - Excel»:\n(Tabella, colonne: A | B)\n1. riga: A1 Voce | B1 Quanto\n2. riga: A2 Pane | B2 3\n3. pulsante: Salva"
+az, r = asyncio.run(al_pc("18", {"testo": "12,50", "nome": "B7"}, FOGLIO))
+ver([x[1].get("nome") for x in az] == ["B7"], "in un foglio «B7» arriva al computer: prima il testo finiva nella casella dov'era il cursore", (az, r))
 az, r = asyncio.run(al_pc("18", {"testo": "latte"}, NOTE))
 ver("nome" not in az[-1][1] and "dov'era il cursore" not in r, "senza nome, come sempre", (az, r))
 

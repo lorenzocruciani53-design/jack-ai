@@ -8,12 +8,13 @@ i passi in una volta sola, ricontrollare com'e' andata) funziona anche li', su W
 from __future__ import annotations
 
 import difflib
+import functools
 import os
 import re
 import threading
 from collections import OrderedDict
 
-from . import parole_pc, pc_testo
+from . import parole_pc, pc_testo, righe_a_vista
 
 _CAMPI = ("Edit", "Document", "ComboBox")
 _PIATTO = 6          # due punti cosi' vicini (su 255) sono lo stesso fondo
@@ -299,6 +300,24 @@ def voci(img, dx: int = 0, dy: int = 0, f: float = 1.0) -> list[dict]:
         (x0, y0), (x1, y1) = punto(z[0], z[1]), punto(z[2], z[3])
         return {"n": nome, "t": tipo, "x": (x0 + x1) // 2, "y": (y0 + y1) // 2, "z": (x0, y0, x1, y1), "p": tipo == "Edit" and bool(parole_pc.SEGRETO.search(nome)),
                 "v": valore, "c": False, "s": stato, "img": True, "frase": nome}
+    colorata = functools.lru_cache(maxsize=None)(lambda i: bool(_colorato(img, g, scritte[i])))
+    for n, t in enumerate(righe_a_vista.trova(scritte, riquadri, pulsanti, colorata), 1):   # una tabella: righe intere, e non campi e pulsanti finti
+        intorno = lambda s: (s[1], s[2], s[1] + s[3], s[2] + s[4])  # noqa: E731
+        nomi = [scritte[i][0] if i >= 0 else "–" for i in t["testata"] or ()]
+        while nomi and nomi[-1] == "–":
+            nomi.pop()
+        fuori += [{**voce(scritte[i][0], "Text", intorno(scritte[i])), "cella": -1, "testa": True} for i in t["testata"] or () if i >= 0]
+        for k, r in enumerate(t["righe"]):
+            sue = [i for i in r if i >= 0]
+            testi = [scritte[i][0] if i >= 0 else "–" for i in r]
+            while testi and testi[-1] == "–":
+                testi.pop()
+            prima = voce(scritte[sue[0]][0], "DataItem" if len(sue) > 1 else "ListItem", intorno(scritte[sue[0]]), stato="scelta" if k == t["scelta"] else "")
+            if len(sue) > 1:
+                prima.update(riga=" | ".join(testi), id=n * 1000 + k + 1, **({"colonne": " | ".join(nomi)} if nomi else {}))
+            fuori += [prima, *({**voce(scritte[i][0], "Text", intorno(scritte[i])), "cella": n * 1000 + k + 1} for i in sue[1:])]
+        usate |= t["sue"]
+        riquadri[:] = [r for r in riquadri if not ({q for _d, q in r["nomi"]} | set(r["dentro"])) & t["sue"]]
     for r in riquadri:
         for i, s in enumerate(scritte):     # quello che c'e' scritto dentro, anche se da solo non sembrava stare in un riquadro
             if i not in r["dentro"] and i not in pulsanti and r["z"][0] <= s[1] + s[3] / 2 <= r["z"][2] and r["z"][1] <= s[2] + s[4] / 2 <= r["z"][3]:

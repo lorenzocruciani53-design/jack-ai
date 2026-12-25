@@ -357,9 +357,10 @@ def dove_scrivere(stato: dict, nome: str, a: dict) -> dict:
 
 def tanti_campi(stato: dict) -> bool:
     """La finestra davanti ha piu' di un campo, e il cursore non ce l'ha appena messo un clic: un nome che nell'elenco non c'e' lo cerca il PC, che non scrive niente se non lo trova. Con un
-    campo solo il cursore basta: «Blocco note» detto al posto di «Editor di testo»."""
+    campo solo il cursore basta: «Blocco note» detto al posto di «Editor di testo». Con una tabella davanti no: «Telefono» e' una colonna, «B7» la casella di un foglio."""
     chi = stato.get("elenco_davanti") or ("",)
-    return chi[0] == "schermo" and not stato.get("clic_nel_campo") and sum(v[0] in SI_SCRIVE for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values()) > 1
+    voci = [v[0] for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values()] if chi[0] == "schermo" and not stato.get("clic_nel_campo") else []
+    return sum(t in SI_SCRIVE for t in voci) > 1 or "riga" in voci
 
 
 def tipo(stato: dict, dove: str, mano, a: dict) -> str:
