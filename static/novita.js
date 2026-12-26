@@ -23,6 +23,11 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "moduli-nel-tuo-foglio", dove: "#form-invio", solo: inItaliano, // provato sulle richieste scritte in italiano
+      titolo: "Moduli e ricevute nel tuo foglio, da soli", testo: "Di' a Jack in quale cartella del PC sono e in che foglio vanno: li legge tutti e scrive una riga per ognuno. Poi dai un'occhiata tu, perché nei lavori lunghi può ancora sbagliare.",
+      prova: "Leggi le ricevute nella cartella Ricevute sul desktop e riportale in spese.xlsx, una riga per ognuna" },
+    { id: "disegna-fuori-da-paint", dove: "#form-invio", solo: () => inItaliano() && /Windows/.test(navigator.userAgent), // GIMP e Paint.NET: su Mac non riesce ancora
+      titolo: "Disegna anche in GIMP e Paint.NET", testo: "Se sul computer hai uno di questi programmi, dai una foto a Jack e chiedigli di ricopiarla lì. Come in Paint, puoi guardarlo mentre disegna." },
     { id: "nome-chat-a-parole", dove: "#form-invio", solo: inItaliano, // la frase d'esempio e' in italiano
       titolo: "Dai tu il nome alla chat, scrivendolo", testo: "Scrivi «rinomina questa chat Vacanze» e resta quello. Se no ci pensa Jack: due o tre parole, aggiornate mentre parlate.",
       prova: "Rinomina questa chat Vacanze" },

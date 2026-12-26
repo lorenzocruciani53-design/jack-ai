@@ -255,6 +255,12 @@ Jack aspetta e poi riprende da dove era. Finito, manda la foto del disegno e pro
 nome gia' pronto o con un altro: dopo si puo' anche rinominare. Senza salvarlo, chiudendo Paint si perde. Se i disegni vengono ancora
 sgranati, Jack su quel PC e' la versione di prima: chiudendolo e riaprendolo si aggiorna.
 
+LAVORI SUL COMPUTER (26/12): legge insieme i documenti di una cartella (PDF, Word, testi, fogli, foto) e ne riporta i dati in un foglio
+Excel dell'utente o in un suo programma, una riga per ognuno; se l'utente dice di tenere fuori chi ha un dato mancante, li mette a parte.
+Un lavoro lungo lo divide in tappe. Disegna anche fuori da Paint: GIMP e Paint.NET su Windows, GIMP, Krita, KolourPaint e Drawing su
+Linux; con Krita su Windows, mtPaint e i programmi di disegno del Mac non riesce ancora. WhatsApp sul PC lo usa in italiano, inglese,
+tedesco, francese, spagnolo e portoghese. Sui lavori lunghi o mai fatti puo' ancora sbagliare: conviene dare un'occhiata al risultato.
+
 JACK HA BISOGNO DI TE (23/12): quando mentre lavora gli serve una scelta, un permesso o il PIN del PC, la scheda coi pulsanti compare
 nella chat su tutti i dispositivi dell'utente. Se nessuno la guarda arriva una notifica (se le notifiche sono attive in Impostazioni);
 toccandola si apre quella chat. Se l'utente e' in un'altra chat vede un avviso con «Apri». Basta rispondere da un dispositivo solo.
