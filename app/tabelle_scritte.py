@@ -252,6 +252,8 @@ def sistemati(argomenti: dict, excel: bool) -> dict:
     """I dati di crea_file, col contenuto rimesso al posto giusto se era sotto un altro nome («contenuto», «testo», «dati», «colonne»). Solo quei nomi, o una tabella vera sotto un nome
     qualunque: con «lingua: italiano» e «stile: formale», e il contenuto dimenticato, usciva una lettera con scritto «italiano, formale» (25/12/2026). Cosi' invece l'AI si accorge che manca."""
     a = {k: v if k in ("titolo", "formato", "spiegazione", "file", "nome", "cartella", "in") else _aperto(v) for k, v in argomenti.items()}
+    if excel and _pieno(a.get("sezioni")) and not _pieno(a.get("fogli")) and not _pieno(a.get("tabella")) and (suoi := dalle_parti(a["sezioni"], str(a.get("titolo") or ""))):
+        return {**{k: v for k, v in a.items() if k != "sezioni"}, "fogli": suoi}   # le righe scritte come testo («Persona;Corso;Scadenza»): per controllarle e metterle in ordine servono come righe (26/12/2026)
     altri = {str(k): v for k, v in a.items() if k not in _DI_CREA_FILE and _pieno(v) and (str(k).lower() in _CHE_COSA_C_E or isinstance(v, list) and any(isinstance(x, (list, dict)) for x in v))}
     if not altri or any(_pieno(a.get(k)) for k in ("sezioni", "fogli")) or _pieno(a.get("tabella")) and not any(k in altri for k in _COLONNE):
         return a

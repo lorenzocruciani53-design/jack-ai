@@ -592,7 +592,7 @@ def scritto(stato: dict, solo=None) -> str:
                 continue
             testo = "\n".join(_testi(a)) if isinstance(a, dict) else ""
             if len(testo) >= 40 and (solo is None or solo(f["name"], a)):
-                return testo[:60_000]
+                return testo[:60_000] + ("\n" + stato["righe_dell_app"] if f["name"] == "crea_file" and stato.get("righe_dell_app") else "")   # le righe che mancavano le ha messe l'app (una_riga_ognuno.py)
     return ""
 
 

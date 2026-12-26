@@ -132,6 +132,7 @@ from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma 
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
 from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
+from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
@@ -5631,6 +5632,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if senza.startswith("NON "):
             return senza
         in_piu += senza
+        if no := una_riga_ognuno.da_aggiungere(stato, estranei.intera(stato), a):
+            return no
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and (no := await _numeri_al_loro_posto(stato, pc, a)):
         return no
     if azione == "foglio" and a.get("che") in ("aggiungi", "scrivi", "compila") and await _caselle_dette(stato, pc, a):   # «mi restano 4 bottiglie, non 6», e sta per aggiungere una riga (26/12/2026)
@@ -8375,6 +8378,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return risposta("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
         if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti) or entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti):
             return risposta(no)
+        argomenti, sue, no = una_riga_ognuno.nel_foglio(stato, estranei.intera(stato), argomenti)   # sette attestati letti, e cinque righe (26/12/2026)
+        if no:
+            return risposta(no)
+        tolto += sue
         argomenti, col_nome, no = col_suo_nome.davanti(stato, argomenti, estranei.intera(stato))   # «un liceo per riga», e nella riga il liceo non c'era
         tolto += col_nome
         if no := no or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)):

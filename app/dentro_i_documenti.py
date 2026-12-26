@@ -222,7 +222,7 @@ def mancano(stato: dict, chiesto, scritto: str) -> str:
         letti.setdefault(re.split(r"[\\/]", dove)[-1].lower(), (dove, testo))
     per_cartella: dict[str, list] = {}
     for dove, testo in letti.values():
-        if testo:
+        if testo and dove not in (stato.get("non_c_entrano") or ()):   # il calendario in mezzo agli attestati: una riga sua non ci va (una_riga_ognuno.py)
             per_cartella.setdefault(re.sub(r"[\\/][^\\/]*$", "", dove), []).append((dove, testo))
     c = str(chiesto or "")[:6000]
     insieme = _senza_riassunti(list({t: (d, t) for d, t in max(per_cartella.values(), key=len, default=[])}.values()))   # lo stesso documento letto due volte conta una volta

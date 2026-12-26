@@ -17,7 +17,7 @@ from .quale_riga import liscio
 
 _I = re.IGNORECASE
 _SCADE = re.compile(r"\bscad(?:e|ono|uto|uta|uti|ute|ere|enza|enze|ranno|r[àa])\b|\bin scadenza\b|\bexpir(?:e|es|ed|ing|y)\b|\bdue (?:by|on|before|within|date|in the|this|next)\b|\b(?:is|are|be|falls?|was|were) due\b|\babgelaufen\w{0,2}\b|\bablaufen\w{0,2}\b|\bexpir[ée]\w{0,3}\b|\bvenc(?:e|en|id[oa]s?|em)\b", _I)
-_GIA = re.compile(r"\bscadut[ie]\b|\bexpired\b|\babgelaufen\w{0,2}\b|\bexpiré(?:e?s?)\b|\bvencid[oa]s?\b", _I)
+_GIA = re.compile(r"\bscadut[ie]\b|\bscadut[oa]\s(?:o|oppure|e|or)\s|\b(?:già|gia['’]?)\sscadut[oa]\b|\bchi\sha\b[^.;:!?\n]{0,40}\bscadut[oa]\b|\bexpired\b|\babgelaufen\w{0,2}\b|\bexpiré(?:e?s?)\b|\bvencid[oa]s?\b", _I)
 # «Quelli ancora validi», «i non scaduti»: il contrario di scaduti
 _VALIDI = re.compile(r"\b(?:ancora|tuttora)\s(?:valid[ie]|buon[ie]|in corso|in vigore|attiv[ie])\b|\bvalid[ie]\b(?!\s(?:motiv|ragion|argoment))|\bnon\s(?:(?:sono|siano|sia|è|e['’]|ancora|già|gia['’]?|risultano)\s){0,3}scadut[oaie]\b|\bin corso di validità\b|\b(?:contratt|polizz|abbonament|offert|preventiv)\w{1,2}\sin corso\b|\bin vigore\b|"
                      r"\bstill\s(?:valid|good|current|active)\b|\bvalid\s(?:ones|quotes|offers|certificates|contracts|policies)\b|\bnot\s(?:yet\s)?expired\b|\bunexpired\b|\bnoch\sgültig\w{0,2}\b|\b(?:nicht|kein\w{0,2})\sabgelaufen\w{0,2}\b|\bencore\sval(?:able|ide)s?\b|\bnon\sexpirée?s?\b|\b(?:todavía|aún|ainda)\s(?:válid[oa]s?|vigentes?)\b|"
