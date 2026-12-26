@@ -20,6 +20,7 @@ _DICE = re.compile(r"NON ACCETTATO: [^\n]{1,300}Dice:\n((?:· [^\n]*\n){1,40})")
 _PARLA = re.compile(r"\b(?:adult\w*|ragazz\w*|bambin\w*|bimb\w*|minor[ei]\w*|neonat\w*|eta|anni|person[ae]|ospit[ei]|copert[oi]|partecipant[ei]|passegger[oi]|viaggiator[ei]|child(?:ren)?|kids?|infants?|ages?|aged|years|guests?|people|passengers?)\b")
 _IN_PARCHEGGIO = re.compile(r"\b(?:parcheggi\w*|sosta|garage|autorimess\w*|posto (?:auto|moto|barca|camper)|parking|camper|piazzol\w*|ormegg\w*|campeggi\w*)\b|sosta|parking|parchegg")   # li' «Posti» sono le macchine
 _SOLO_POSTI = re.compile(r"\W*(?:(?:n|nr|num|numero|quanti|number of|how many)\W{0,3})?(?:di\s)?(?:posti|seats)\W*")
+_SOLO_IL_NO = re.compile(r"(?:[\w']+\s){0,5}non (?:e'?|sono|risulta(?:no)?) (?:ancora )?(?:stat\w (?:ancora )?)?(?:prenotat|registrat|confermat|riservat|salvat)\w|(?:[\w']+\s){0,5}(?:is|are|was|were|has|have) not (?:yet )?(?:been )?(?:booked|reserved|confirmed|registered|saved)(?: yet)?")
 CERCA = re.compile(r"(?i)^(?:cerca|trova|verifica|controlla|vedi|mostra|aggiorna|modifica (?:la )?ricerca|search|find|check|show|see|update)\b(?!.{0,30}\b(?:sito|site|website)\b)")   # «Verifica disponibilità»: il prezzo dipende da quanti sono
 _TARIFFE = (re.compile(r"(?:(?:le|i|nostre|nostri)\s)?(?:tariffe|prezzi|listino|riduzioni|costi|prices?|pricing|fares?|rates|admission)(?:\s(?:e|and|&|per|dei|delle|di|for)\s.{1,40}|\s(?:prezzi|biglietti|ingresso|bambini|ragazzi|ridott[ei]))?"),
             re.compile(r"(?:(?:i|nostri)\s)?(?:biglietti|biglietteria|tickets?)(?:\s(?:e|and|&)\s(?:tariffe|prezzi|orari|riduzioni|abbonamenti|prices|fares))?"),
@@ -223,6 +224,12 @@ def da_mettere(stato: dict, nome: str, a: dict, elenco: dict, bottone: str) -> l
 
 def parla_di_persone(riga) -> bool:
     return bool(_PARLA.search(pc_pagina.piano(str(riga)[:600])))
+
+
+def del_conto(riga) -> bool:
+    """Una riga del rifiuto che non chiede altro, quando il conto e' rifatto: parla di persone, o dice soltanto «I posti non sono ancora prenotati.»."""
+    frasi = [f.strip() for f in re.split(r"[.;:!?]", pc_pagina.piano(str(riga)[:600])) if f.strip()]
+    return parla_di_persone(riga) or bool(frasi) and all(_SOLO_IL_NO.fullmatch(f) for f in frasi)
 
 
 def dopo_il_no(stato: dict, nome: str, a: dict, elenco: dict, dette: list[str]) -> tuple[list[dict], dict]:

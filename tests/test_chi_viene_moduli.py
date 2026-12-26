@@ -371,6 +371,11 @@ ver("tre eta' per due ragazzi: non si sa", eta(RAGAZZI, "Quanti anni hanno i rag
 s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "1", "9"), PREME, "Fatto.", chiesto="no, in 5: viene anche mia suocera", prima=DOMANDA("Prenoto per 4 persone, 3 adulti e 1 ragazzo di 9 anni. Va bene?", CHIESTO))
 ver("«no, in 5»: i numeri dell'AI restano, e niente nota", s.chi() == [("4", "1", "9")] and "Attenzione: nel modulo" not in r, (s.chi(), r[-400:]))
 
+# ---- «non sono ancora prenotati» da solo non chiede altro; insieme a un'altra cosa si', e il pulsante non si ripreme
+for riga, voluto in (("I posti non sono ancora prenotati.", True), ("La prenotazione non è stata registrata!", True), ("Il tuo posto non risulta prenotato", True), ("Your seats have not been booked yet.", True), ("Il numero degli adulti non va bene.", True), ("I posti non sono ancora prenotati. Il treno è pieno.", False), ("Il telefono non va bene.", False),
+                     ("L'indirizzo email non è confermato: apri il messaggio che ti abbiamo mandato.", False), ("", False), (None, False)):
+    ver(f"{riga!r}: {'il conto rifatto basta' if voluto else 'chiede altro'}", Q.del_conto(riga) is voluto)
+
 # ---- in sei, e il sito ne prende quattro per volta: due prenotazioni, e insieme tornano. Se ne ha corretta una, vale l'ultima
 def spediti(quanti_sono, *numeri):
     return Q.storto({"parole_sue": f"Prenota un tavolo alla Trattoria Verdolini, siamo in {quanti_sono}", "moduli_spediti": [{"sito": "trattoria-verdolini.test", "elenco": {1: ("campo di testo", "Persone", n)}, "dice": []} for n in numeri]})
