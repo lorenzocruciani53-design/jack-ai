@@ -4,6 +4,7 @@ Provando Jack con un'AI vera: «Il codice deve avere 8 cifre, se e' piu' corto a
 provato a cambiare il giorno, le note, tutto tranne quello: quattro invii a vuoto, e la richiesta mai partita.
 Contare le cifre, togliere gli spazi, girare una data o mettere le maiuscole non e' un ragionamento: qui, dalle parole della pagina e dai campi com'erano, esce il valore giusto, gia' dentro alla chiamata.
 
+solo_il_no: «I posti non sono ancora prenotati.» dice che non e' partito, non che manca un'altra cosa.
 Niente AI, e in piu' lingue. Quando la regola non si capisce, o il valore non ci sta, non si propone niente."""
 from __future__ import annotations
 
@@ -57,6 +58,27 @@ _PER_CHIAMARE = re.compile(r"\bchiam\w{1,8}|\btelefona(?:re|te|ci|teci)?\b|\bdal
 _DEL_PAESE = re.compile(rf"{_INTERNAZIONALE}|{_FORMATO}|{_ESEMPIO}|(?:\+|\b00)\d{{1,3}}(?![\s.\-/()]{{0,2}}\d)")   # non «il prefisso IT»: quello di un telefono
 _IL_SUO_CAMPO = re.compile(rf"^\W{{0,3}}(?:prefiss[oi]|prefix|{_INTERNAZIONALE}|prefijo|prefixo)\b")   # il prefisso sta in un campo a parte: nel numero non ci va
 _ALTRI_CODICI = re.compile(r"\b(?:iva|iban|vat|fiscale|tax|targa|cap|zip|postal\w{0,2}|swift|bic|codice (?:cliente|utente|utenza|ordine))\b")
+
+# «I posti non sono ancora prenotati.», «Ci sono 2 errori nel modulo»: dicono che non e' partito, non che cosa manca (26/12/2026: il telefono l'app l'aveva gia' corretto, e per quella riga non ripremeva).
+_FATTO = r"(?:prenotat|inviat|registrat|salvat|confermat|spedit|mandat|completat|conclus|effettuat|trasmess|partit|andat)[oaie]"
+_PAROLE = r"(?:[^\W\d_]{1,20}[\s'])"
+_GLI_ERRORI = r"(?:error[ei]|problem[ai]|dat[oi] da (?:correggere|sistemare|controllare)|cose da (?:correggere|sistemare))"
+_NON_PARTITO = re.compile("|".join((
+    rf"{_PAROLE}{{0,6}}non (?:(?:e|sono|e'|ha|abbiamo|stat[oaie]|ancora|essere)\s){{0,5}}{_FATTO}(?:\s{_PAROLE}{{0,3}}(?:prenotazione|richiesta|iscrizione|domanda|modulo|ordine|modifiche|dati|segnalazione|lettura))?(?: (?:ancora|per ora|correttamente))?",
+    rf"(?:ci sono|c'e|abbiamo trovato|il modulo (?:ha|contiene)|sono presenti)(?: ancora)?(?: (?:\d{{1,2}}|un|uno|alcuni|degli|dei|delle|alcune|piu|qualche))? {_GLI_ERRORI}(?: (?:nel modulo|nei (?:dati|campi)|da (?:correggere|sistemare)|qui sotto|in questa pagina))?",
+    r"(?:correggi|controlla|ricontrolla|rivedi|verifica|sistema) (?:(?:i|gli|le|quello|tutti|tutto) ){0,2}(?:che )?(?:(?:campi|dati|errori|voci|parti|caselle) ?)?(?:(?:e |sono )?(?:segnat|evidenziat|indicat|marcat)[oaie] ?|in rosso ?|qui sotto ?|inseriti ?|seguenti ?|e ){0,3}(?:(?:manda|invia|prenota|riprova|premi|prova)(?: di nuovo)?(?: il modulo)?)?",
+    r"attenzione|ops|oops|errore|error|fehler|erreur|erro|atencion|attention|achtung",
+    rf"{_PAROLE}{{0,6}}(?:not|could not|couldn't|hasn't|haven't|wasn't)(?: (?:been|be|yet))*(?: (?:made|sent|submitted|saved|booked|completed|registered|placed))(?: yet)?",
+    r"(?:please )?(?:correct|fix|check|review) the (?:(?:highlighted|marked|following) )?(?:errors?|fields?|problems?)(?: (?:below|above|highlighted|marked|in red|and try again))*|there (?:is|are|was|were) (?:\d{1,2} |some |an? )?(?:errors?|problems?)(?: (?:in|with|on) (?:the|your) \w{1,14})?",
+    rf"{_PAROLE}{{0,6}}(?:wurde|konnte|ist|sind)(?: noch)? nicht (?:gesendet|gespeichert|gebucht|abgeschickt|ubermittelt)(?: werden)?|(?:bitte )?(?:korrigieren|uberprufen) sie die (?:markierten |roten )?(?:felder|fehler|angaben)",
+    rf"{_PAROLE}{{0,6}}(?:n'a|n'est|n'ont|ne sont) pas (?:encore )?(?:ete )?(?:envoye|enregistre|reserve|confirme|valide)e?s?|(?:veuillez )?corrige[rz] les (?:erreurs|champs)(?: (?:indiques|en rouge|ci-dessous|signales))?",
+    rf"{_PAROLE}{{0,6}}(?:no|nao)(?: (?:se|ha|han|foi|foram|sido|aun|ainda|esta|estan))* (?:enviad|guardad|reservad|registrad|realizad|confirmad|salv|feit|gravad)[oa]s?|(?:corrige|corrija|revisa|reveja) (?:los|os) (?:campos|errores|erros|datos|dados)(?: (?:marcados|indicados|assinalados|en rojo|a vermelho))?")))
+
+
+def solo_il_no(riga) -> bool:
+    """La riga dice soltanto che non e' partito, o che c'e' qualcosa da correggere: non che cosa."""
+    frasi = [f.strip(" «»\"*-–·") for f in re.split(r"[.;:!?…]", pc_pagina.piano(str(riga or "")[:600]).replace("’", "'"))]
+    return any(frasi) and all(_NON_PARTITO.fullmatch(f) for f in frasi if f)
 
 
 def _numero_italiano(cifre: str) -> bool:

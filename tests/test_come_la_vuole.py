@@ -79,10 +79,20 @@ for altro in (("campo di testo", "Prefisso", ""), ("menu a tendina", "Prefisso i
 ver(C.correzioni([PREFISSO], {**TRENO, 11: ("campo di testo", "Telefono (con prefisso internazionale)", "333 5550142")})[0][0]["testo"] == "+39 333 5550142", "il campo che lo dice nel nome e' lui, non un campo a parte")
 ver(C.correzioni([PREFISSO], {**TRENO, 11: ("campo di testo", "Telefono", "")}) == ([], []), "se il telefono e' vuoto non si inventa")
 ver(C.correzioni(["Scrivi il telefono senza prefisso"], {**TRENO, 11: ("campo di testo", "Telefono", "+39 333 5550142")})[0] == [{"numero": 11, "nome": "Telefono", "testo": "333 5550142"}], "e al contrario")
+# «I posti non sono ancora prenotati.», accanto a quello che non andava: dice che non e' partito, non che manca un'altra cosa. Corretto il telefono, si ripreme
+for riga in ("I posti non sono ancora prenotati.", "La prenotazione non è stata registrata", "Il modulo non è stato inviato.", "La tua richiesta non è ancora partita", "La lettura non è stata salvata!", "Il modulo non è stato inviato: controlla i campi segnati in rosso.",
+             "Non abbiamo ancora registrato la tua iscrizione.", "Ci sono errori nel modulo", "C'è 1 errore da correggere.", "Attenzione!", "Errore", "Ops! Ci sono dei problemi nei dati.", "Modulo non inviato", "I posti non sono ancora prenotati. Correggi quello che è segnato in rosso e manda di nuovo il modulo.",
+             "Your booking has not been made yet.", "The form was not submitted.", "Your request could not be sent", "Please correct the errors below", "There were 2 errors in the form.", "Ihre Anfrage wurde noch nicht gesendet.", "Bitte korrigieren Sie die markierten Felder",
+             "Votre demande n'a pas été envoyée.", "Veuillez corriger les erreurs", "La reserva no se ha guardado.", "Corrige los campos marcados", "A reserva ainda não foi feita.", "Corrija os campos assinalados"):
+    ver(C.solo_il_no(riga), f"«{riga}»: dice solo che non e' partito")
+for riga in ("I posti non sono più disponibili.", "Il modulo non è stato inviato perché manca il codice fiscale.", "Il cognome è obbligatorio", "Il telefono non è valido", "La data non è disponibile: scegline un'altra", "Non è stato possibile prenotare: la corsa è piena", "Devi accettare il regolamento",
+             "Il codice fiscale non è stato accettato", "Correggi il cognome", "Controlla la data di nascita", "Hai già una prenotazione per quel giorno", "Per le classi: al massimo 25 alunni", "Il modulo non è stato inviato. Il codice fiscale è obbligatorio.", "Prenotazione TS-417, a nome di Dario Lupi.",
+             "Your card was declined", "The date is not available", "Please enter your surname", "Please correct the email address", "Bitte geben Sie Ihren Namen ein", "Le nom est obligatoire", "El nombre es obligatorio", "O nome é obrigatório", "Si è verificato un errore: riprova più tardi", "", None):
+    ver(not C.solo_il_no(riga), f"«{riga}»: dice una cosa da sistemare, o altro")
 piu_lento = 0.0
-for lungo in ("gg/" * 9000, "8 " * 9000 + "cifre", "senza " * 6000, "cominciare con " * 3000, "a" * 40000, "1" * 40000, "«" * 9000, "prefisso " * 5000, "telefono +39 " * 4000, "+" * 40000, "+39 davanti " * 4000, "senza " * 3000 + "prefisso", "phone " * 7000):
+for lungo in ("gg/" * 9000, "8 " * 9000 + "cifre", "senza " * 6000, "cominciare con " * 3000, "a" * 40000, "1" * 40000, "«" * 9000, "prefisso " * 5000, "telefono +39 " * 4000, "+" * 40000, "+39 davanti " * 4000, "senza " * 3000 + "prefisso", "phone " * 7000, "non sono " * 5000, "la mia prenotazione " * 2000 + "non e", "controlla i dati " * 3000):
     t0 = time.time()
-    C.scritto_bene(lungo, lungo), C.correzioni([lungo] * 40, {i: ("campo di testo", f"Codice {lungo[:50]}", "55120") for i in range(60)}), C.correzioni([lungo] * 40, {1: ("campo di testo", "Telefono", "333 5550142")})
+    C.solo_il_no(lungo), C.scritto_bene(lungo, lungo), C.correzioni([lungo] * 40, {i: ("campo di testo", f"Codice {lungo[:50]}", "55120") for i in range(60)}), C.correzioni([lungo] * 40, {1: ("campo di testo", "Telefono", "333 5550142")})
     piu_lento = max(piu_lento, time.time() - t0)
 ver(piu_lento < 1.5, "con testi enormi resta svelto", f"{piu_lento:.1f} s")
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")

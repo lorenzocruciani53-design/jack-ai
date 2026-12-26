@@ -217,7 +217,7 @@ async def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto, fai) 
     adesso = elenco_visto._elenco(stato, nome, a) or elenco
     restano = [v[1] for v in adesso.values() if v[0] in (*_CAMPI, "menu a tendina") and v[1] and pc_pagina.corto(v[1]) not in messi and (parlati(v[1]) or v[1] in elenco_visto.obbligatori(stato, nome, a) and _SEGNAPOSTO.fullmatch(v[2] or ""))]
     sicuro = lambda r: any(come_la_vuole._parla_di(pc_pagina.piano(r), d["nome"]) for d in fatte)  # noqa: E731
-    altro = [r for r in dette if ha_risposto.si_lamenta(r) and not sicuro(r) and not re.search(r"(?i)\bcorregg|\brosso\b|\bdi nuovo\b|\bnon (?:è|e'|e) (?:stat|partit|inviat|andat)|\bnot (?:been )?(?:sent|submitted)\b|\bagain\b|\bnicht (?:gesendet|gespeichert)|\berneut\b|\bpas (?:été )?envoy|\bno se ha\b|\bnão foi\b", r)]
+    altro = [r for r in dette if ha_risposto.si_lamenta(r) and not sicuro(r) and not come_la_vuole.solo_il_no(r) and not re.search(r"(?i)\bcorregg|\brosso\b|\bdi nuovo\b|\bnon (?:è|e'|e) (?:stat|partit|inviat|andat)|\bnot (?:been )?(?:sent|submitted)\b|\bagain\b|\bnicht (?:gesendet|gespeichert)|\berneut\b|\bpas (?:été )?envoy|\bno se ha\b|\bnão foi\b", r)]
     if not restano and not altro and (chiave := ("ripremuto", str(a.get("mano") or ""), pc_pagina.corto(bottone))) not in stato.setdefault("messi_dall_app", set()):
         stato["messi_dall_app"].add(chiave)
         dopo = await fai(nome, {"nome": bottone, **{k: a[k] for k in ("mano", "pc", "serie") if a.get(k)}})
