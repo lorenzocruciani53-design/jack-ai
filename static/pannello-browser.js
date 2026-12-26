@@ -11,6 +11,11 @@ window.PannelloCode = (function () {
     const area = pannello.querySelector(".pb-area"), foto = area.querySelector("img"), casa = area.querySelector(".pb-casa");
     const strisce = pannello.querySelector(".pb-schede"), barra = pannello.querySelector(".pb-barra"), campo = barra.querySelector("input");
     const tasto = (k) => barra.querySelector(`[data-fai="${k}"]`);
+    // la pagina si e' bloccata, o il motore non e' partito: si dice qui, al suo posto (sotto non si vedrebbe), col modo di ripartire
+    const guasto = el("div", "pb-casa", `<div class="pp-vuoto-icona">${IC.browser}</div><div class="pp-vuoto-titolo"></div><div class="pb-voci"><button type="button" class="pb-voce">${IC.ricarica}<span>Ricarica</span></button></div>`);
+    guasto.hidden = true;
+    guasto.querySelector("button").addEventListener("click", () => chiedi({ fai: "ricarica", n: davanti }));
+    area.appendChild(guasto);
     let vero = false;            // il programma ha il browser dentro
     let schede = new Map();      // numero -> notizie dal programma
     let davanti = 0, visibile = false, chatAdesso = "", mostrabile = false, coperto = false, mandato = "", mandando = false, fotoDi = 0, fotoQuando = 0;
@@ -114,10 +119,10 @@ window.PannelloCode = (function () {
         tasto("ricarica").dataset.tip = s?.carica ? "Ferma" : "Ricarica";
         if (document.activeElement !== campo) campo.value = s?.url || "";
         const vuota = !s?.url && !s?.carica;
-        casa.hidden = !vuota;
+        guasto.hidden = !s?.guasto;
+        guasto.querySelector(".pp-vuoto-titolo").textContent = s?.guasto || "";
+        casa.hidden = !vuota || !guasto.hidden;
         area.classList.toggle("vuota", vuota);
-        if (s?.errore && /^ConnectionAborted|^HostNameNotResolved|^CannotConnect|^Disconnected|si è bloccata|non parte/.test(s.errore)) area.dataset.errore = s.errore;
-        else delete area.dataset.errore;
         posto();
       }, 15);
     }
@@ -179,7 +184,7 @@ window.PannelloCode = (function () {
     }
     async function posto() {
       if (!vero) return;
-      const s = attiva(), r = area.getBoundingClientRect(), si = visibile && !!s && !casaAperta() && !document.hidden && r.width >= 60;
+      const s = attiva(), r = area.getBoundingClientRect(), si = visibile && !!s && casa.hidden && guasto.hidden && !document.hidden && r.width >= 60;
       coperto = si && sopra();
       area.classList.toggle("coperta", coperto && fotoDi === davanti);
       const dove = si ? { x: r.left, y: r.top, w: r.width, h: r.height, dpr: window.devicePixelRatio, coperto } : { w: 0, h: 0 };
@@ -191,10 +196,9 @@ window.PannelloCode = (function () {
       mandando = false;
       posto();
     }
-    const casaAperta = () => !casa.hidden;
     async function scatta() {
       const s = attiva();
-      if (!vero || !visibile || coperto || !s?.url || (fotoDi === s.n && Date.now() - fotoQuando < 1500)) return;
+      if (!vero || !visibile || coperto || !s?.url || s.guasto || (fotoDi === s.n && Date.now() - fotoQuando < 1500)) return;
       fotoQuando = Date.now();
       const r = await chiedi({ fai: "foto", n: s.n });
       if (r.foto && davanti === s.n) { foto.src = r.foto; fotoDi = s.n; }

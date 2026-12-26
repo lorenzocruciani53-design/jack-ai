@@ -1,5 +1,6 @@
 """Le schede del Browser di Jack Code dalla parte della finestra: la classe vera Schede (desktop/schede_browser.py) con un motore, una
 finestra e un Windows finti. Nessuna finestra e nessun browser: gira ovunque. La pagina e' in test_pannello_schede_pagina.py."""
+import itertools
 import json
 import pathlib
 import sys
@@ -56,12 +57,14 @@ def gira(f):
 
 class Motore:
     """CoreWebView2: quello che serve a Schede."""
+    nomi, pulite = itertools.count(1), []
 
     def __init__(self):
         self.Settings, self.Source, self.DocumentTitle, self.FaviconUri = types.SimpleNamespace(), "about:blank", "", ""
         self.CanGoBack = self.CanGoForward = False
         self.andato, self.finite = [], 0
-        self.nome = f"T{id(self)}"
+        self.nome = f"T{next(Motore.nomi)}"
+        self.Profile = types.SimpleNamespace(ClearBrowsingDataAsync=lambda: Motore.pulite.append(self.andato[-1]) or Subito())
         for e in ("NewWindowRequested", "WindowCloseRequested", "DocumentTitleChanged", "SourceChanged", "HistoryChanged", "FaviconChanged",
                   "NavigationStarting", "ContentLoading", "NavigationCompleted", "ProcessFailed"):
             setattr(self, e, Evento())
@@ -73,6 +76,8 @@ class Motore:
             coda.append(lambda: self.finita(False))
         self.andato.append(u)
         coda.append(lambda: self.NavigationStarting(self, types.SimpleNamespace(Uri=u, Cancel=False)))
+        if u == "about:blank":
+            coda.append(lambda: self.arriva(u))
 
     def finita(self, bene=True):
         self.finite = len(self.andato)
@@ -86,13 +91,14 @@ class Motore:
 
     def Reload(self):
         self.andato.append("RICARICA")
+        coda.append(lambda: self.NavigationStarting(self, types.SimpleNamespace(Uri=self.Source, Cancel=False)))
 
     def CallDevToolsProtocolMethodAsync(self, *_):
         return Subito(json.dumps({"targetInfo": {"targetId": self.nome}}))
 
 
 class Vista:
-    """WebView2, il controllo: «acceso» = il motore parte appena glielo si chiede."""
+    """WebView2, il controllo. «acceso»: il motore parte appena glielo si chiede (None = ci mette un attimo, False = non parte)."""
     acceso, n = True, 100
 
     def __init__(self):
@@ -105,12 +111,19 @@ class Vista:
     Left, Width = property(lambda self: self.Bounds[0]), property(lambda self: self.Bounds[2])
 
     def EnsureCoreWebView2Async(self, _):
-        if Vista.acceso:
-            self.accendi()
+        if Vista.acceso is not None:
+            self.accendi(Vista.acceso)
 
     def accendi(self, bene=True):
         self.CoreWebView2 = Motore() if bene else None
         self.CoreWebView2InitializationCompleted(self, types.SimpleNamespace(IsSuccess=bene))
+
+    def cade(self, pezzo):
+        """Un pezzo del motore si chiude. Se e' tutto, il controllo resta senza motore per sempre, come quello vero."""
+        m = self.CoreWebView2
+        if pezzo == "BrowserProcessExited":
+            self.CoreWebView2 = None
+        m.ProcessFailed(m, types.SimpleNamespace(ProcessFailedKind=pezzo))
 
     def PointToScreen(self, _):
         return types.SimpleNamespace(X=200 + self.Bounds[0], Y=100 + self.Bounds[1])
@@ -327,7 +340,7 @@ ver(barra(d)[-1] == ("https://altro.it/", False), "un file da scaricare: nella b
 s.comando({"fai": "vai", "n": n, "url": "http://%"})
 ver(x["v"].CoreWebView2.andato[-1] == "https://www.google.com/search?q=http%3A%2F%2F%25", "un indirizzo scritto male si cerca", x["v"].CoreWebView2.andato)
 
-Vista.acceso = False   # la prima scheda dopo l'avvio: il motore ci mette un attimo
+Vista.acceso = None   # la prima scheda dopo l'avvio: il motore ci mette un attimo
 s, d = nuove()
 n = s.comando({"fai": "nuova", "url": ""})["n"]
 x = s.schede[n]
@@ -351,6 +364,53 @@ nata["v"].CoreWebView2.DocumentTitle = "Ricevuta"
 nata["v"].CoreWebView2.DocumentTitleChanged(None, None)
 ver(d[-1]["url"] == "about:blank" and d[-1]["titolo"] == "Ricevuta" and s.rispondi({"fai": "davanti", "chat": "c"}) == {"bersaglio": nata["bersaglio"]},
     "una finestra vuota riempita dal sito non e' una scheda vuota: si vede, e la trova anche Jack", d[-1])
+
+# ---------------------------------------------------------------- il motore cade, o non parte
+s, d = nuove()
+a, b = apri(s, "https://verdolini.it/uno"), apri(s, "https://verdolini.it/due")
+vecchi = a["bersaglio"], b["bersaglio"]
+da = len(d)
+for x in (a, b):
+    x["v"].cade("GpuProcessExited")
+ver(not d[da:], "la scheda video che si riprende da sola: non si dice niente", d[da:])
+b["v"].cade("RenderProcessExited")
+ver(d[-1]["guasto"] == "La pagina si è bloccata" and not d[-1]["carica"], "si blocca una pagina: si dice", d[-1])
+s.comando({"fai": "ricarica", "n": b["n"]})
+ver(b["v"].CoreWebView2.andato[-1] == "RICARICA" and not d[-1]["guasto"], "e ricaricarla basta", d[-1])
+motori = a["v"], b["v"]
+for x in (a, b):
+    x["v"].cade("BrowserProcessExited")
+ver(d[-1]["guasto"] == "La pagina si è bloccata" and mani(s, "posto", b) == {} and not s.rispondi({"fai": "lavora", "bersaglio": vecchi[1]}),
+    "cade tutto il motore: si dice, e Jack non resta attaccato alla pagina di prima", d[-1])
+ver(s.comando({"fai": "ricarica", "n": b["n"]})["ok"] and b["v"] is not motori[1] and b["v"].CoreWebView2.andato == ["https://verdolini.it/due"] and not d[-1]["guasto"]
+    and s.scelta["c"] == b["n"] and b["v"].Left == 500, "«Ricarica» le da' un motore nuovo: stesso posto, stesso indirizzo", [b["v"].CoreWebView2 and b["v"].CoreWebView2.andato, d[-1]])
+ver(b["bersaglio"] not in ("", *vecchi), "e un nome nuovo per Jack", b["bersaglio"])
+ver(a["v"] is motori[0], "le altre aspettano di essere guardate")
+s.comando({"fai": "scegli", "n": a["n"]})
+ver(a["v"] is not motori[0] and a["v"].CoreWebView2.andato == ["https://verdolini.it/uno"], "scelta, riparte da sola")
+a["v"].cade("BrowserProcessExited")
+s.comando({"fai": "vai", "n": a["n"], "url": "altro.it"})
+ver(a["v"].CoreWebView2 and a["v"].CoreWebView2.andato == ["https://altro.it"], "e scrivendo un indirizzo riparte da quello", a["v"].CoreWebView2 and a["v"].CoreWebView2.andato)
+a["v"].cade("BrowserProcessExited")
+p = s.rispondi({"fai": "davanti", "chat": "c"})
+ver(p.get("bersaglio") and p["bersaglio"] == a["bersaglio"], "«guarda questa pagina»: riparte anche per Jack", p)
+for x in (a, b):
+    x["v"].cade("BrowserProcessExited")
+ver(s.comando({"fai": "svuota"})["ok"] and Motore.pulite == ["about:blank"] and not s.schede, "«Esci da tutti i siti» funziona anche dopo, senza passare dai siti", Motore.pulite)
+
+Vista.acceso = False
+s, d = nuove()
+x = s.schede[s.comando({"fai": "nuova", "url": "verdolini.it"})["n"]]
+primo = x["v"]
+ver(not any(z["guasto"] for z in d), "il motore non parte: si riprova prima di dirlo", d)
+for _ in range(60):
+    if x["guasto"]:
+        break
+    time.sleep(0.05)
+ver(d[-1]["guasto"] == "Il browser non è partito" and not d[-1]["carica"] and x["v"] is not primo, "non parte nemmeno dopo: si dice, e la rotellina si ferma", d[-1])
+Vista.acceso = True
+s.comando({"fai": "ricarica", "n": x["n"]})
+ver(x["v"].CoreWebView2 and x["v"].CoreWebView2.andato == ["https://verdolini.it"] and not d[-1]["guasto"], "«Ricarica» riprova, con l'indirizzo che si era scritto", d[-1])
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

@@ -25,12 +25,13 @@ S.su["/api/conversations"] = (init) => {
 };
 
 // il programma per Windows: le schede di ogni sessione, come le tiene desktop/schede_browser.py
-const W = window.W = { chiesti: [], schede: {}, scelta: {}, chat: "", n: 0 };
+const W = window.W = { chiesti: [], schede: {}, scelta: {}, chat: "", n: 0, posto: {} };
 const dice = (n, x = {}) => { const s = Object.assign(W.schede[n], x); window.jackBrowser({ che: "scheda", ...s, davanti: W.scelta[s.chat] === s.n }); };
 const sue = (chat) => Object.values(W.schede).filter((x) => x.chat === chat);
 const nasce = (chat, x = {}) => { const n = ++W.n; W.schede[n] = { n, chat, titolo: "", url: "", icona: "", carica: false, errore: "", indietro: false, avanti: false, jack: false }; W.scelta[chat] = n; dice(n, x); return n; };
 window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1", configurato: true, stato: "collegato", utente: "" }), browser: async (c) => {
   W.chiesti.push(c);
+  if (c.fai === "posto") W.posto = c;   // dove sta adesso il motore: w 0 = tolto
   if (c.fai === "sessione") {
     if (c.da && W.scelta[c.da]) { sue(c.da).forEach((x) => { x.chat = c.chat; }); W.scelta[c.chat] = W.scelta[c.da]; delete W.scelta[c.da]; }
     W.chat = c.chat;
@@ -110,7 +111,21 @@ ver(!ultimo("vai"), "e Invio sul suo indirizzo non lo cerca su Google", W.chiest
 dice(qui, { url: "about:blank", titolo: "Ricevuta" });
 await finche(() => campo.value === "about:blank");
 await pausa(400);
-ver(pan.querySelector(".pb-casa").hidden && ultimo("posto")?.w !== 0, "una finestra vuota riempita dal sito si vede, al posto della schermata iniziale", W.chiesti);
+ver(pan.querySelector(".pb-casa").hidden && W.posto.w > 0, "una finestra vuota riempita dal sito si vede, al posto della schermata iniziale", W.chiesti);
+
+// ---- il motore cade: il messaggio sta al suo posto (sotto non si vedrebbe), col modo di ripartire
+const area = pan.querySelector(".pb-area"), detto = () => [...area.children].filter((x) => x.offsetHeight).map((x) => x.textContent.trim()).join(" ");
+dice(qui, { url: "https://verdolini.it/", titolo: "Verdolini", errore: "HostNameNotResolved" });
+await pausa(400);
+ver(W.posto.w > 0 && !detto(), "un programma vecchio che manda i codici della rete: resta la pagina del motore", [W.posto, detto()]);
+dice(qui, { guasto: "La pagina si è bloccata", carica: false });
+ver(await finche(() => W.posto.w === 0) && detto().includes("La pagina si è bloccata") && detto().includes("Ricarica"), "pagina bloccata: si dice, e il motore si toglie da davanti", [W.posto, detto()]);
+[...area.querySelectorAll("button")].find((b) => b.textContent.trim() === "Ricarica").click();
+ver(ultimo("ricarica")?.n === qui, "«Ricarica» la fa ripartire", W.chiesti.at(-1));
+dice(qui, { guasto: "", carica: true });
+ver(await finche(() => W.posto.w > 0) && !detto(), "e torna la pagina", [W.posto, detto()]);
+dice(await nasce("nuova", { guasto: "Il browser non è partito" }));
+ver(await finche(() => detto().includes("Il browser non è partito")) && pan.querySelector(".pb-casa").hidden, "vale anche per una scheda ancora vuota, al posto della schermata iniziale", detto());
 '''
 
 righe = pagina_vera.prova(SCENARI, miei=("pannello-browser.js", "jackcode.js", "chat-messaggi.js"), code=True)

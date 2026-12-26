@@ -129,21 +129,37 @@ class Schede:
     # ---- una scheda
     def _nuova(self, chat: str, url: str = "", ospite=None, davanti: bool = True, jack: bool = False, madre: int = 0) -> dict:
         """Nel filo della finestra. «ospite»: la richiesta di un sito che apre una scheda sua (target=_blank, accessi); «madre» e' la sua."""
-        from Microsoft.Web.WebView2.WinForms import CoreWebView2CreationProperties, WebView2
         if len(self.schede) >= MASSIMO:   # la piu' vecchia aperta da Jack che l'utente non ha mai guardato da vicino
             davanti_adesso = self.scelta.get(self.chat)
             if vecchia := next((k for k, x in self.schede.items() if x["sua"] and k != davanti_adesso and time.time() - x["jack"] > LAVORO), None):
                 self._chiudi(vecchia)
         if len(self.schede) >= MASSIMO:
             raise ValueError(f"Ci sono già {MASSIMO} schede aperte: chiudine qualcuna.")
+        s = {"n": next(self.numeri), "v": None, "chat": chat, "titolo": "", "url": url, "icona": "", "carica": url not in ("", "about:blank"),
+             "pronta": threading.Event(), "bersaglio": "", "sua": jack, "jack": time.time() if jack else 0.0, "guasto": "", "spenta": False, "va": "",
+             "madre": madre}
+        self.schede[s["n"]] = s
+        self._accendi(s, ospite)
+        if davanti or chat not in self.scelta:
+            self.scelta[chat] = s["n"]
+        self._disponi()
+        self._stato(s)
+        return s
+
+    def _accendi(self, s: dict, ospite=None, ancora: bool = True) -> None:
+        """Il motore di una scheda, quando nasce o al posto di uno caduto: numero, sessione e indirizzo restano i suoi. «ancora»: se non parte si
+        riprova fra un attimo, che quello di prima puo' non aver finito di chiudersi."""
+        from Microsoft.Web.WebView2.WinForms import CoreWebView2CreationProperties, WebView2
+        if s["v"] is not None:
+            self.finestra.native.Controls.Remove(s["v"])
+            s["v"].Dispose()
         v, p = WebView2(), CoreWebView2CreationProperties()
         p.UserDataFolder = str(self.cartella)
         p.AdditionalBrowserArguments = ("--remote-debugging-port=0 --remote-debugging-address=127.0.0.1 "
                                         "--disable-features=Translate,ElasticOverscroll")
         v.CreationProperties = p
-        s = {"n": next(self.numeri), "v": v, "chat": chat, "titolo": "", "url": url, "icona": "", "carica": url not in ("", "about:blank"),
-             "pronta": threading.Event(), "bersaglio": "", "sua": jack, "jack": time.time() if jack else 0.0, "errore": "", "va": "", "madre": madre}
-        self.schede[s["n"]] = s
+        s.update(v=v, bersaglio="", guasto="", spenta=False)
+        s["pronta"].clear()
         rinvio = ospite.GetDeferral() if ospite is not None else None
 
         def finisci() -> None:   # la pagina che ha chiesto la scheda non resta ad aspettarla
@@ -152,20 +168,25 @@ class Schede:
                 r, rinvio = rinvio, None
                 r.Complete()
 
-        def n_chiusa() -> bool:
-            return s["n"] not in self.schede
-
         s["finisci"] = finisci
 
+        def riprova() -> None:
+            if s["n"] in self.schede and s["v"] is v:
+                self._accendi(s, ancora=False)
+                self._disponi()
+
         def pronta(_, e) -> None:
-            if n_chiusa():
+            if s["n"] not in self.schede:
                 finisci()
                 return
             if not e.IsSuccess:
+                if ancora and rinvio is None:
+                    threading.Timer(1, lambda: self._dopo(riprova)).start()
+                    return
                 finisci()
-                s["errore"] = "Il browser non parte: aggiorna Microsoft Edge WebView2."
+                s["spenta"] = True
                 s["pronta"].set()
-                self._stato(s)
+                self._segna(s, carica=False, guasto="Il browser non è partito")
                 return
             m = v.CoreWebView2
             m.Settings.AreHostObjectsAllowed = False
@@ -180,24 +201,36 @@ class Schede:
             m.NavigationStarting += lambda _, r: self._parte(s, r)
             # l'indirizzo vero: un file da scaricare o una pagina fermata non cambiano dove si e'
             m.NavigationCompleted += lambda _, __: self._segna(s, carica=False, url=str(m.Source or ""))
-            m.ProcessFailed += lambda _, r: self._segna(s, carica=False, errore="La pagina si è bloccata: ricaricala.")
+            m.ProcessFailed += lambda _, r: self._caduta(s, str(r.ProcessFailedKind))
             if rinvio is not None:
                 ospite.NewWindow = m
                 ospite.Handled = True
                 finisci()
             else:
-                self._vai(s, s["va"] or url or "about:blank")
+                self._vai(s, s["va"] or s["url"] or "about:blank")
             self._bersaglio(s)
         v.CoreWebView2InitializationCompleted += pronta
         v.KeyDown += lambda _, t: self._tasto(s, t)
         v.Bounds = self._fuori()
         self.finestra.native.Controls.Add(v)
         v.EnsureCoreWebView2Async(None)
-        if davanti or chat not in self.scelta:
-            self.scelta[chat] = s["n"]
-        self._disponi()
-        self._stato(s)
-        return s
+
+    def _caduta(self, s: dict, pezzo: str) -> None:
+        """Si e' chiuso un pezzo del motore. Tutto (la memoria finita, il driver video): cadono insieme tutte le schede, e ognuna riparte quando la
+        si guarda o la si ricarica. Solo la pagina: basta ricaricarla. Gli altri pezzi si rimettono in piedi da soli, senza dire niente."""
+        if pezzo == "BrowserProcessExited":
+            s.update(spenta=True, bersaglio="")   # con quello di prima Jack si attaccherebbe a una pagina che non c'e' piu'
+            s["pronta"].clear()
+        elif pezzo != "RenderProcessExited":
+            return
+        self._segna(s, carica=False, guasto="La pagina si è bloccata")
+
+    def _viva(self, s: dict) -> None:
+        """La scheda serve adesso: se il suo motore era caduto ne ha uno nuovo, che torna allo stesso indirizzo."""
+        if s["spenta"]:
+            self._accendi(s)
+            self._disponi()
+            self._segna(s, carica=not self._bianca(s))
 
     def _bersaglio(self, s: dict) -> None:
         """Il nome della scheda per il motore: con quello la trovano le mani di Jack."""
@@ -231,7 +264,7 @@ class Schede:
             return
         if s["va"] and u != "about:blank":   # la pagina di prima, fermata, ha appena rimesso il suo indirizzo
             s["url"], s["va"] = s["va"], ""
-        self._segna(s, carica=u != "about:blank", errore="")
+        self._segna(s, carica=u != "about:blank", guasto="")
 
     def _vai(self, s: dict, url: str) -> None:
         """Va a quell'indirizzo, e lo si vede subito: il sito puo' metterci secondi, e fino ad allora il motore dice ancora quello di prima."""
@@ -242,7 +275,7 @@ class Schede:
                 url = _CERCA + quote_plus(url)
                 m.Navigate(url)
         s["va"] = url   # se il motore si sta ancora accendendo ci va lui appena e' pronto
-        self._segna(s, url=url, carica=url != "about:blank", errore="")
+        self._segna(s, url=url, carica=url != "about:blank", guasto="")
 
     def _segna(self, s: dict, **cosa) -> None:
         s.update(cosa)
@@ -258,7 +291,7 @@ class Schede:
             return
         m = s["v"].CoreWebView2
         self.dillo({"che": "scheda", "n": s["n"], "chat": s["chat"], "titolo": s["titolo"][:200], "url": "" if self._bianca(s) else s["url"][:2000],
-                    "icona": s["icona"] if s["icona"].startswith("https://") else "", "carica": s["carica"], "errore": s["errore"],
+                    "icona": s["icona"] if s["icona"].startswith("https://") else "", "carica": s["carica"], "guasto": s["guasto"],
                     "indietro": bool(m and m.CanGoBack), "avanti": bool(m and m.CanGoForward),
                     "davanti": self.scelta.get(s["chat"]) == s["n"], "jack": bool(s["jack"]) and time.time() - s["jack"] < LAVORO})
 
@@ -391,10 +424,14 @@ class Schede:
         elif fai == "scegli":
             s["sua"] = False
             self.scelta[s["chat"]] = s["n"]
+            self._viva(s)
             self._disponi()
         elif fai == "vai":
             self._vai(s, indirizzo(c.get("url")))
+            self._viva(s)
             s["v"].Focus()
+        elif fai == "ricarica" and s["spenta"]:
+            self._viva(s)
         elif not m:
             return {"ok": False}
         elif fai == "indietro":
@@ -416,12 +453,12 @@ class Schede:
         fatto, esito = threading.Event(), {}
 
         def chiudi() -> dict:   # prima le pagine: una ancora aperta riscriverebbe il suo accesso. Ne resta una vuota, che fa la pulizia
-            vecchie = list(self.schede)
+            vecchie = sorted(self.schede, key=lambda n: self.schede[n]["v"].CoreWebView2 is None)   # una col motore caduto non pulisce niente
             for n in vecchie[1:]:
                 self._chiudi(n)
             s = self.schede[vecchie[0]] if vecchie else self._nuova(self.chat)
-            if s["v"].CoreWebView2 and s["url"] not in ("", "about:blank"):
-                s["v"].CoreWebView2.Navigate("about:blank")
+            self._vai(s, "about:blank")
+            self._viva(s)
             return s
 
         def pulisci(s: dict) -> None:
@@ -486,7 +523,7 @@ class Schede:
             self._fa(scatta)
             if not fatto.wait(2):
                 return ""
-            return "data:image/jpeg;base64," + base64.b64encode(bytes(flusso.ToArray())).decode()
+            return "data:image/jpeg;base64," + base64.b64encode(bytes(flusso.ToArray())).decode() if flusso.Length else ""
         except Exception:  # noqa: BLE001
             return ""
 
@@ -502,7 +539,11 @@ class Schede:
             return {"bersaglio": s["bersaglio"]}
         if fai == "davanti":
             s = self.schede.get(self.scelta.get(chat, 0))
-            return {"bersaglio": s["bersaglio"]} if s and not self._bianca(s) else {}
+            if not s or self._bianca(s):
+                return {}
+            self._fa(lambda: self._viva(s))
+            s["pronta"].wait(10)
+            return {"bersaglio": s["bersaglio"]}
         s = next((x for x in list(self.schede.values()) if x["bersaglio"] and x["bersaglio"] == c.get("bersaglio")), None)
         if s and fai == "chiudi":
             self._fa(lambda: self._chiudi(s["n"]))
