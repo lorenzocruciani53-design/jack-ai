@@ -255,7 +255,14 @@ for t, v in (("Il contratto scade il 31 agosto 2028. L'utente può leggerlo sul 
              ("✓ hai già letto il prezzo: il tiramisù della casa costa 6,50 €. ✓ l'orario è chiaro: chiusi il lunedì.", "Il tiramisù della casa costa 6,50 €. L'orario è chiaro: chiusi il lunedì."),
              ("✓ Obiettivo raggiunto: le 3 fatture sono nella cartella Fatture.", "Le 3 fatture sono nella cartella Fatture."), ("✅ L'obiettivo è completato.\n\nSabaudia ha 19.341 abitanti.", "Sabaudia ha 19.341 abitanti."),
              ("Ora tocca all'utente scegliere.", "Ora tocca a te scegliere."), ("È sul Desktop dell'utente, nella cartella dell'utente.", "È sul tuo Desktop, nella tua cartella."),
-             ("Non so quale foto l'utente vuole usare.", "Non so quale foto vuoi usare."), ("✓ Fatto: il file è sul desktop.", "✓ Fatto: il file è sul desktop."), ("L'utente può usare il suo PC.", "L'utente può usare il suo PC."),
+             ("Non so quale foto l'utente vuole usare.", "Non so quale foto vuoi usare."),
+             ("L'avviso comparirà quando l'utente lo aprirà.", "L'avviso comparirà quando lo aprirai."), ("Se l'utente insiste, apro Photoshop.", "Se insisti, apro Photoshop."), ("Hai scritto? L'utente mi ha chiesto di aprirlo.", "Hai scritto? Mi hai chiesto di aprirlo."),
+             ("Resta nel carrello finché l'utente non la rimuove o paga.", "Resta nel carrello finché non la rimuovi o paghi."), ("Se l'utente vuole che le trovi, deve dirmelo.", "Se vuoi che le trovi, devi dirmelo."),
+             ("Se l'utente vuole il file, è sul desktop.", "Se vuoi il file, è sul desktop."), ("Se l'utente vuole il file e sarà pronto domani, va bene.", "Se vuoi il file e sarà pronto domani, va bene."),
+             ("**Chiedo all'utente:** cosa vuole che faccia ora?", "**Ti chiedo:** cosa vuoi che faccia ora?"), ("Dovrei chiedere all'utente come vuole proseguire.", "Dovrei chiedere a te come vuoi proseguire."),
+             ("Ogni gesto viene fermato dall'utente.", "Ogni gesto viene fermato da te."), ("L'unico modo per l'utente è aprirlo a mano.", "L'unico modo per te è aprirlo a mano."), ("Propongo all'utente di aspettare.", "Ti propongo di aspettare."),
+             ("Puoi rispondere all'utente che il pacco è partito.", "Puoi rispondere all'utente che il pacco è partito."), ("Scrivi all'utente che arriva domani.", "Scrivi all'utente che arriva domani."),
+             ("L'utente mi chiede di riepilogare i numeri. Ecco i dati: 12 giorni per la kenzia.", "Ecco i dati: 12 giorni per la kenzia."), ("L'utente chiede altri dettagli o vuole annullare?", "Chiedi altri dettagli o vuoi annullare?"), ("✓ Fatto: il file è sul desktop.", "✓ Fatto: il file è sul desktop."), ("L'utente può usare il suo PC.", "L'utente può usare il suo PC."),
              ("```\nL'utente può leggerlo\n```", "```\nL'utente può leggerlo\n```")):
     chk("risposta finita: " + t[:60].replace("\n", " "), I.da_mostrare(lavoro(), t) == v, I.da_mostrare(lavoro(), t))
 # Le note dell'app per Jack, ricopiate all'utente: il 25/12/2026 una risposta intera era il risultato dello strumento, parola per parola.

@@ -43,7 +43,7 @@ _FA_UN_PIANO = re.compile(r"(?i)\b(?:devo|dovrei|posso|potrei|(?:prop[oe]n|prepa
                           r"\w{2,}(?:erò|irò|arò|erei|irei|arei|rrei|rrò)|I (?:should|need|will|can|must)|I['’]ll|let me|we (?:need|should))\b")
 
 # «L'utente vuole le dosi per quattro pizze.», e poi la risposta: e' la domanda ricopiata per se'. Se pero' gli hanno chiesto un riassunto, resta.
-_L_UTENTE_VUOLE = re.compile(r"\s*(?:L['’]utente (?:vuole|vorrebbe|chiede|domanda|cerca|desidera|ha chiesto|ha bisogno|sta (?:chiedendo|cercando))|The user (?:wants|asks|asked|needs|is (?:asking|looking)))\b")
+_L_UTENTE_VUOLE = re.compile(r"\s*(?:L['’]utente (?:mi |ci |ora |adesso )?(?:vuole|vorrebbe|chiede|domanda|cerca|desidera|ha chiesto|ha bisogno|sta (?:chiedendo|cercando))|The user (?:wants|asks|asked|needs|is (?:asking|looking)))\b")
 _CHIEDE_UN_RIASSUNTO = re.compile(r"(?i)\b(?:riassu\w+|sintes\w+|sintetizz\w+|di (?:che|cosa) parla|(?:che )?cosa (?:dice|chiede|vuole)|summar\w+)\b")
 
 _INGLESE = re.compile(r"(?i)\b(?:the|is|are|and|need|user|should|of|for|that|this|we|they|he|she|answer|question|not|with|must|but|will|can|let|from|which|have|has|also|manual|says|then|explanation|maybe|provide|include)\b")
@@ -181,10 +181,39 @@ def senza_arnesi(testo: str, chiesto: str = "", usati=()) -> str:
 
 # «L'utente può leggerlo», detto a chi legge. Solo verbi che si voltano senza sbagliare: nella frase non ci devono essere «suo» o «si», che resterebbero in terza persona.
 _DEL_TU = {"può": "puoi", "puo'": "puoi", "potrà": "potrai", "potrebbe": "potresti", "vuole": "vuoi", "voleva": "volevi", "vorrebbe": "vorresti", "deve": "devi", "dovrà": "dovrai",
-           "dovrebbe": "dovresti", "ha": "hai", "aveva": "avevi", "avrà": "avrai", "trova": "trovi", "troverà": "troverai", "vede": "vedi", "vedrà": "vedrai"}
-_L_UTENTE = re.compile(r"\b(?P<l>[Ll])['’]utente\s+(?P<in_mezzo>(?:(?:mi|lo|la|li|le|ne|non|ora|adesso|poi)\s+){0,2})(?P<verbo>" + "|".join(sorted(map(re.escape, _DEL_TU), key=len, reverse=True)) + r")(?!\w)")
+           "dovrebbe": "dovresti", "ha": "hai", "aveva": "avevi", "avrà": "avrai", "trova": "trovi", "troverà": "troverai", "vede": "vedi", "vedrà": "vedrai",
+           # viste nelle risposte vere delle prove (26/12/2026): «se l'utente insiste», «quando l'utente lo aprirà», «una volta che l'utente mi invia la foto»
+           "chiede": "chiedi", "chiederà": "chiederai", "chiedeva": "chiedevi", "insiste": "insisti", "conferma": "confermi", "confermerà": "confermerai", "confermi": "confermi", "dà": "dai", "darà": "darai",
+           "dice": "dici", "dirà": "dirai", "invia": "invii", "invierà": "invierai", "invii": "invii", "manda": "mandi", "manderà": "manderai", "apre": "apri", "aprirà": "aprirai", "preme": "premi", "usa": "usi",
+           "userà": "userai", "conosce": "conosci", "sa": "sai", "sarà": "sarai", "sta": "stai", "stava": "stavi", "è": "sei", "era": "eri", "clicca": "clicchi", "sceglie": "scegli", "sceglierà": "sceglierai",
+           "scrive": "scrivi", "scriverà": "scriverai", "riceve": "ricevi", "riceverà": "riceverai", "decide": "decidi", "deciderà": "deciderai", "risponde": "rispondi", "risponderà": "risponderai", "paga": "paghi",
+           "rimuove": "rimuovi", "toglie": "togli", "chiude": "chiudi", "chiuderà": "chiuderai", "scarica": "scarichi", "controlla": "controlli", "preferisce": "preferisci", "indica": "indichi", "desidera": "desideri",
+           "tornerà": "tornerai", "torna": "torni", "cerca": "cerchi", "legge": "leggi", "leggerà": "leggerai"}
+_L_UTENTE = re.compile(r"\b(?P<l>[Ll])['’]utente\s+(?P<in_mezzo>(?:(?:mi|me|lo|la|li|le|ne|ci|non|ora|adesso|poi|già|gia'|ancora|anche|stesso)\s+){0,3})(?P<verbo>" + "|".join(sorted(map(re.escape, _DEL_TU), key=len, reverse=True)) + r")(?!\w)")
 _DELL_UTENTE = re.compile(r"\b(?P<art>il|lo|la|i|gli|le|(?:su|ne|da|a|de)(?:l|llo|lla|i|gli|lle)|del|dal|al|sul|nel)\s+(?P<cosa>[^\W\d_]{2,20})\s+dell['’]utente\b", re.I)
 _TERZA = re.compile(r"(?i)\b(?:su[oaei]|suoi|loro|sé|si|gli)\b")
+_ANCHE_D_ALTRI = {"è", "era", "ha", "aveva", "avrà", "sa", "sta", "stava", "sarà", "trova", "torna", "tornerà"}   # «… e sarà pronto domani»: il soggetto puo' essere un altro
+_VERBI_SUOI = "|".join(sorted(map(re.escape, set(_DEL_TU) - _ANCHE_D_ALTRI), key=len, reverse=True))
+_E_POI = re.compile(r"(?P<prima>\b(?:e|ed|o|oppure)\s+(?:(?:mi|me|lo|la|li|le|ne|ci|non|poi)\s+){0,2})(?P<verbo>" + _VERBI_SUOI + r")(?!\w)|(?P<virgola>,\s+)(?P<deve>deve|può|dovrà|potrà)(?=\s+\w{2,20}(?:mi|mel[oaie])\b)")
+_A_LUI = {"dall": "da te", "all": "a te", "per l": "per te", "con l": "con te"}
+_PER_L_UTENTE = re.compile(r"(?i)(?<!risposta )(?<!messaggio )(?<!chiedi )(?<!citarla )(?<!citarlo )\b(?P<come>dall|all|per l|con l)['’]utente\b(?P<poi>[:*_ ]{1,6}(?:come|cosa|che cosa|se|quale|quali|quando|dove|quanto|quant[ie])\s+(?P<verbo>" + _VERBI_SUOI + r")(?!\w))?")
+_IO_A_LUI = re.compile(r"(?i)\b(?P<verbo>propongo|chiedo|chiederò|consiglio|suggerisco|segnalo|segnalerò|dico|dirò|ricordo|lascio|serve|servono|servirà)\s+all['’]utente\b(?=[:*_ ]{0,6}(?P<poi>))")
+
+
+_LO_FA_CHI_LEGGE = re.compile(r"(?i)\b(?:puoi|potresti|dovresti|devi|rispond\w{0,8}|scriv\w{0,8}|digli|mand\w{0,8}|invi\w{0,8}|spieg\w{0,8}|chiedi|avvisa\w{0,4})\b[^.!?\n]{0,80}\b(?:all|dall|per l|con l)['’]utente")
+
+
+def _a_te(frase: str) -> str:
+    """«Chiedo all'utente: cosa vuole?»: ti chiedo cosa vuoi."""
+    grande = lambda t, come: t[0].upper() + t[1:] if come[0].isupper() else t  # noqa: E731
+    verbo = lambda t: re.sub(r"\A([:*_ ]{1,6}(?:come|cosa|che cosa|se|quale|quali|quando|dove|quanto|quant[ie])\s+)(" + _VERBI_SUOI + r")(?!\w)", lambda v: v[1] + _DEL_TU[v[2]], t)  # noqa: E731
+    m = _IO_A_LUI.search(frase)
+    if m:
+        detto = m["verbo"].lower()
+        frase = frase[:m.start()] + grande("ti " + detto, m["verbo"]) + verbo(frase[m.end():])
+    if _LO_FA_CHI_LEGGE.search(frase):   # «Puoi rispondere all'utente che il pacco è partito»: e' un suo cliente
+        return frase
+    return _PER_L_UTENTE.sub(lambda v: grande(_A_LUI[v["come"].lower()], v["come"]) + (verbo(v["poi"]) if v["poi"] else ""), frase)
 
 
 def _tuo(m: re.Match) -> str:
@@ -203,12 +232,15 @@ def del_tu(messages, testo: str, chiesto: str = "") -> str:
     letto = " ".join(" ".join(m["content"] for m in adesso if m.get("role") == "tool" and isinstance(m.get("content"), str)).lower().split())
     pezzi = re.split(r"(?<=[.!?])(?=\s)|(?=\n)", testo)
     for i, frase in enumerate(pezzi):
+        if not _TERZA.search(frase) and not any(" ".join(frase[x.start():x.end() + 14].lower().split()) in letto for x in _PER_L_UTENTE.finditer(frase)):
+            frase = _a_te(frase)
         m = _L_UTENTE.search(frase)
         if m and " ".join(frase[m.start():m.end() + 14].lower().split()) in letto:
             continue
         if m and not _TERZA.search(frase[m.end():]):
             detto = m["in_mezzo"] + _DEL_TU[m["verbo"]]
-            frase = frase[:m.start()] + (detto[0].upper() if m["l"] == "L" else detto[0]) + detto[1:] + frase[m.end():]
+            # «se l'utente chiede altri dettagli o vuole annullare»: tutti e due i verbi. Dopo un altro soggetto («e il programma ha chiuso») no: li' davanti c'e' il nome.
+            frase = frase[:m.start()] + (detto[0].upper() if m["l"] == "L" else detto[0]) + detto[1:] + _E_POI.sub(lambda v: (v["prima"] or v["virgola"]) + _DEL_TU[v["verbo"] or v["deve"]], frase[m.end():], count=1)
         pezzi[i] = _DELL_UTENTE.sub(_tuo, frase).replace("tocca all'utente", "tocca a te").replace("tocca all’utente", "tocca a te")
     return "".join(pezzi)
 
@@ -330,13 +362,21 @@ def senza_etichetta(testo: str, chiesto: str = "") -> str:
     return resto if _lettere(resto) > 15 and not _LO_VUOLE_COSI.search(chiesto) else testo
 
 
+def senza_la_domanda(testo: str, chiesto: str = "") -> str:
+    """«L'utente mi chiede di riepilogare i numeri. Ecco i dati…»: la prima frase e' la domanda ricopiata per se', anche quando la risposta sta nello stesso capoverso (26/12/2026)."""
+    m = _L_UTENTE_VUOLE.match(testo)
+    fine = re.compile(r"[.!:](?=\s)|\n").search(testo, m.end(), m.end() + 400) if m else None
+    resto = testo[fine.end():].lstrip() if fine else ""
+    return resto if _lettere(resto) > 15 and not re.search(r"(?i)\b(?:utent|users?\b)", chiesto) and not _CHIEDE_UN_RIASSUNTO.search(_senza_note(chiesto)) else testo
+
+
 def da_mostrare(messages, testo):
     """La risposta finita, senza le scuse a un controllo di Jack, senza i suoi appunti, e detta a chi legge."""
     if not isinstance(testo, str):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "").split(_TAPPA, 1)[0]
-    testo = senza_se(_non_a_chi_controlla(messages, senza_scuse(testo) if _dopo_un_controllo(messages) else testo), chiesto)
+    testo = senza_la_domanda(senza_se(_non_a_chi_controlla(messages, senza_scuse(testo) if _dopo_un_controllo(messages) else testo), chiesto), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return del_tu(messages, senza_etichetta(senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto), chiesto)
 
