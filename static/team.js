@@ -413,6 +413,11 @@
           parti.push(h("label", { class: "tm-spunta" }, scelte[k], h("span", { testo: t })));
         }
       }
+      scelte.jack_in_privato = h("input", { type: "checkbox" });
+      scelte.jack_in_privato.checked = imp.jack_in_privato !== false;
+      parti.push(h("h2", { testo: "Chat private con Jack" }),
+        h("label", { class: "tm-spunta" }, scelte.jack_in_privato, h("span", { testo: "Ognuno può parlare con Jack in privato dei dati che può già vedere" })),
+        h("p", { class: "tm-muto", testo: "Quelle chat restano sul dispositivo di chi le scrive: qui non le legge nessuno, nemmeno chi gestisce il Team." }));
       parti.push(h("div", { class: "tm-azioni" }, h("button", { type: "button", class: "tm-bottone", testo: "Salva", onclick: () => {
         const nuove = { orario: { dalle: +dalle.value, alle: +alle.value,
           giorni: giorni.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => +c.value) } };

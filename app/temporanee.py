@@ -288,6 +288,8 @@ def nel_prompt() -> str:
     if t.get("copia"):
         testo += (" Lavori su una COPIA del progetto (senza .git e senza le librerie installate: se servono, reinstallale li'): quello vero non cambia finche' "
                   "l'utente non preme «Applica», nel menu in alto della sessione. Non dire che hai cambiato il suo progetto: hai cambiato la copia.")
+    if t.get("senza_team"):
+        testo += " Da questa chat non arrivi ai dati del Team dell'utente: l'ha scelto chi lo gestisce. Se te li chiede, diglielo e proponi una chat normale."
     if t.get("zero"):
         testo += " L'utente ha scelto di partire da zero: non sai niente di lui, e non fai finta di sapere."
     return testo

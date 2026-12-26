@@ -125,7 +125,7 @@ def per_jack(username: str) -> str:
     testo = team.per_jack(username)
     if not testo:
         return ""
-    t = team.di(username)
+    t = team.con_jack(username)
     if azienda := team_stampe.chi_siamo(t):   # il contratto usciva con «[nome della ditta]», e la ditta era scritta qui
         testo += f"L'azienda, da scrivere al suo posto in contratti, lettere e documenti (mai «[nome della ditta]»): {azienda}.\n"
     schede = []
@@ -192,7 +192,7 @@ def _collegata(username: str, dove: str, valore: str) -> str:
 def _da_scrivere(username: str, modulo: str, scheda: str, valori: dict, nuova: bool, prima: dict | None = None) -> dict:
     """I valori come li scrive un'AI, messi nei campi giusti: nomi al posto dei codici, campi chiamati col loro nome. Un campo che
     non esiste ferma tutto: prima spariva in silenzio, e la risposta era «Aggiunta»."""
-    liv = team.livello(team.di(username), username, modulo)
+    liv = team.livello(team.con_jack(username), username, modulo)
     campi = {c["id"]: c for c in team_schede.campi_visibili(modulo, scheda, liv)}
     per_nome = {team_accanto.piatto(c["nome"]).replace(" ", "_"): c["id"] for c in campi.values()}
     puliti, ignoti = {}, []
@@ -216,7 +216,7 @@ def _da_scrivere(username: str, modulo: str, scheda: str, valori: dict, nuova: b
         if campi[c]["tipo"] == "rif" and v:
             v = _collegata(username, campi[c]["a"], str(v))
         elif campi[c]["tipo"] == "persona" and v:
-            t = team.di(username)
+            t = team.con_jack(username)
             membri = [{"id": u, "nome": team.nome_di(u)} for u in t["membri"]]
             trovati = [{"id": username}] if team_accanto.piatto(v) in ("io", "me", "utente") else [m for m in membri if m["id"] == v] or _simili(membri, str(v))
             if len(trovati) != 1:
@@ -267,8 +267,8 @@ def _quale_riga(username: str, modulo: str, scheda: str, a: dict) -> str:
 
 def _ecco(username: str, modulo: str, scheda: str, r: dict) -> str:
     """La riga com'e' adesso, in parole: quello che Jack ripete all'utente e' quello che c'e' scritto."""
-    nomi = team_schede._etichette(team.di(username), username, modulo, scheda, [r])
-    liv = team.livello(team.di(username), username, modulo)
+    nomi = team_schede._etichette(team.con_jack(username), username, modulo, scheda, [r])
+    liv = team.livello(team.con_jack(username), username, modulo)
     parole = team_accanto.riga(modulo, scheda, r, nomi, team_schede.oggi_in_italia(), False, liv)[2:]
     return team_accanto.riga(modulo, scheda, r, nomi, team_schede.oggi_in_italia(), True, liv)[2:] + f"\n{IN_PAROLE}{team_schede.definizione(modulo, scheda)['nome']}: {parole}"
 
@@ -367,7 +367,7 @@ def _documenti(username: str, tipo: str, stato: str, testo: str) -> dict:
 
 
 def esegui(nome: str, a: dict, username: str) -> str:
-    t = team.di(username)
+    t = team.con_jack(username)
     if not t:
         return "L'utente non è in un Team."
     try:

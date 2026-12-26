@@ -129,7 +129,7 @@ def elenco(username: str) -> dict:
     uscita.sort(key=lambda c: (c["id"] != "tutti", c["id"] == "bacheca"))  # stabile: «Tutto il Team» in cima
     # chi si occupa solo del pagamento non ha chat: niente elenco di persone a cui scrivere
     persone = [u for u in t["membri"] if u != username and _in_chat(t, u)] if _in_chat(t, username) else []
-    return {"conversazioni": uscita, "puo_creare_gruppi": puo_creare_gruppi(t, username),
+    return {"conversazioni": uscita, "puo_creare_gruppi": puo_creare_gruppi(t, username), "jack_in_privato": team.jack_in_privato(t),
             "persone": [{"id": u, "nome": team.nome_di(u)} for u in persone]}
 
 

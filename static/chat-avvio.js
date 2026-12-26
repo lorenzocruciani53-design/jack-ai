@@ -260,7 +260,10 @@ const scriptPronti = new Promise((ok) => {
     history.replaceState(history.state, "", location.pathname + (altro.has("crediti") ? `?${altro}` : ""));
   }
   // Un riquadro appena aperto e' una chat nuova, non l'ultima.
-  const daNuova = !APP_CODE && !daAprire && new URLSearchParams(location.search).has("nuova");
+  // ?privata: una chat temporanea, dalla voce «Jack, in privato» del Team.
+  const daPrivata = !APP_CODE && !daAprire && new URLSearchParams(location.search).has("privata") && !!window.JackTemporanee;
+  if (daPrivata) history.replaceState(history.state, "", location.pathname);
+  const daNuova = daPrivata || !APP_CODE && !daAprire && new URLSearchParams(location.search).has("nuova");
   // ?testo=...: una frase gia' scritta nella casella (dagli esempi «Cosa puoi chiedere a Jack» del Team).
   const daScrivere = new URLSearchParams(location.search).get("testo");
   if (daScrivere) {
@@ -294,7 +297,8 @@ const scriptPronti = new Promise((ok) => {
   // Niente sul dispositivo da mostrare intanto: la sagoma dei messaggi, non il saluto di una chat nuova.
   if (!apertaDallaCache && !APP_CODE && !dalSito && !daNuova && (daAprire || salvato?.conversations?.length)) messaggiEl.append(creaSagoma());
   const pConv = caricaElencoConversazioni();
-  if (daNuova) nuovaConversazione(null);
+  if (daPrivata) window.JackTemporanee.pronte.then(() => window.JackTemporanee.nuova());
+  else if (daNuova) nuovaConversazione(null);
   // Quello che stavi scrivendo in un riquadro diventato questa pagina.
   try {
     const bozza = sessionStorage.getItem("jack-bozza");

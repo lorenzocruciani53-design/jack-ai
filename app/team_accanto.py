@@ -317,7 +317,7 @@ def _fatture(username: str, parole: set[str], piatta: str, oggi: date) -> str:
 
 def _sguardo(username: str, usabili: list[str], oggi: date) -> list[str]:
     """Quello che ha una data vicina, in tutte le schede, e quello che sta finendo."""
-    t = team.di(username)
+    t = team.con_jack(username)
     righe = [f"- {x['nome_modulo']}: {x['titolo']}, {x['testo']}: {_giorno(x['data'], oggi, True)}" for x in team_schede.scadenze(t, oggi, 14, username)[:40]]
     for m in usabili:   # appuntamenti, prenotazioni e consegne della settimana: hanno un giorno, ma non una scadenza
         for s in team_catalogo.MODULI[m].get("schede", {}) if m in ("agenda", "prenotazioni", "consegne", "turni") else ():
@@ -378,7 +378,7 @@ def guarda(domanda, username: str, oggi: date | None = None, prima: str = "") ->
     """Quello che nel Team c'entra con la domanda. prima: il messaggio di prima dell'utente, per «e la Bianchi?»."""
     if not username or not isinstance(domanda, str) or not 3 <= len(domanda) <= 1500:
         return Guardato()
-    t = team.di(username)
+    t = team.con_jack(username)
     if not t or not team.attivo(t):
         return Guardato()
     oggi = oggi or team_schede.oggi_in_italia()
@@ -602,7 +602,7 @@ def scrivi_il_bilancio(username: str, chiesto: str, history: list[dict]) -> Guar
     """Il bilancio letto un attimo prima, da scrivere nella sua scheda. None se non e' quello che chiede."""
     if not (username and team_conti.bilancio_di_prima(piatto(chiesto), history)):
         return None
-    t = team.di(username)
+    t = team.con_jack(username)
     if not t or not team_consigli.puo(t, username):
         return None
     oggi = team_schede.oggi_in_italia()

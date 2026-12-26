@@ -7887,7 +7887,7 @@ async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
 def _chi_firma(prefs, username: str) -> tuple[str, str]:
     """(nome di chi scrive, riga dell'azienda se e' in un Team attivo) per firmare una mail."""
     p = prefs or {}
-    t = team.di(username) if username else None
+    t = team.con_jack(username) if username else None
     return str(p.get("nome_completo") or p.get("nome_preferito") or ""), team_stampe.chi_siamo(t) if t and team.attivo(t) else ""
 
 

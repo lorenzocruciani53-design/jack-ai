@@ -168,6 +168,19 @@ def di(username: str) -> dict | None:
     return team if team and username in team.get("membri", {}) else None
 
 
+def jack_in_privato(team: dict | None) -> bool:
+    """Le chat private con Jack (temporanee.py) possono usare i dati del Team? Lo decide chi lo gestisce; quello che ci si scrive non lo legge comunque."""
+    return bool(team) and bool(team.get("impostazioni", {}).get("jack_in_privato", True))
+
+
+def con_jack(username: str) -> dict | None:
+    """Il Team per quello che Jack legge e scrive da una chat: in una chat temporanea non c'e', se chi lo gestisce non vuole."""
+    from . import temporanee
+
+    team = di(username)
+    return None if team and temporanee.ADESSO.get() and not jack_in_privato(team) else team
+
+
 def nome_di(username: str) -> str:
     """Il nome con cui gli altri del Team vedono la persona."""
     try:
@@ -706,7 +719,7 @@ def imposta(username: str, impostazioni: dict) -> dict:
             if not (0 <= dalle < alle <= 24) or not giorni:
                 raise ValueError("Orario di lavoro non valido.")
             imp["orario"] = {"dalle": dalle, "alle": alle, "giorni": giorni}
-        for k in ("dipendenti_aprono_gruppi", "dipendenti_aprono_tavoli"):
+        for k in ("dipendenti_aprono_gruppi", "dipendenti_aprono_tavoli", "jack_in_privato"):
             if k in impostazioni:
                 imp[k] = bool(impostazioni[k])
         if "limite_persona" in impostazioni:  # crediti a settimana per persona dal monte del Team (0 = nessun limite)
@@ -929,7 +942,7 @@ def vista(username: str) -> dict | None:
         "iva": dict(zip(("aliquota", "natura"), team_mestieri.iva_di_partenza(team["settore"], azienda.get("regime", "ordinario")))),
     }
     if gestisce or soldi:
-        v["impostazioni"] = team["impostazioni"]
+        v["impostazioni"] = {**team["impostazioni"], "jack_in_privato": jack_in_privato(team)}
         v["azienda"] = azienda
         v["tutti_i_moduli"] = team["moduli"]
         v["consigliati"] = [m for m in team_catalogo.moduli_del_settore(team["settore"]) if m not in team["moduli"]]
@@ -952,7 +965,7 @@ def vista(username: str) -> dict | None:
 
 def per_jack(username: str) -> str:
     """Le righe per le istruzioni di Jack: in che Team e' la persona, con che ruolo e che moduli puo' usare."""
-    team = di(username)
+    team = con_jack(username)
     if not team or not attivo(team):
         return ""
     r = ruolo(team, username)

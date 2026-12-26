@@ -11,7 +11,7 @@ from collections import Counter
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, parole_sue, piani, preferenze, push, registro_ai, riassunto_chat, rilettura, riparte, sono_io, storage, users, temporanee
+from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, parole_sue, piani, preferenze, push, registro_ai, riassunto_chat, rilettura, riparte, sono_io, storage, team, users, temporanee
 from . import titolo_chat as nomi
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
@@ -608,7 +608,9 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         copia = await asyncio.to_thread(collegamento_pc.temporanea, user, suo_progetto) if suo_progetto else None
         if copia and time.time() - float(copia.get("usata") or 0) > 3600:   # finche' ci si lavora la copia non e' vecchia
             await asyncio.to_thread(collegamento_pc.segna_temporanea, user, suo_progetto, {**copia, "usata": time.time()})
-        temporanee.ADESSO.set({"chat": conversation_id, "zero": privata["zero"], "padre": padre, "copia": bool(copia)})
+        suo_team = await asyncio.to_thread(team.di, user)
+        temporanee.ADESSO.set({"chat": conversation_id, "zero": privata["zero"], "padre": padre, "copia": bool(copia),
+                               "senza_team": bool(suo_team) and not team.jack_in_privato(suo_team)})
 
     if conversation_id:
         if not await asyncio.to_thread(storage.ottieni_conversazione, user, conversation_id):
