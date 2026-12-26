@@ -1,0 +1,196 @@
+"""Quante persone, nel modulo che ha davanti (26/12/2026): chi_viene.py sa contare, qui ci sono la pagina, le parole dell'utente e quello che il sito ha gia' detto.
+
+Il treno storico, con un'AI vera: la regola («dai 13 anni in su: adulti») stava nella pagina «Biglietti», e nessuno l'ha aperta. Il sito l'ha ripetuta rifiutando il modulo, e l'AI ha aggiunto il tredicenne agli adulti
+senza accorgersi che c'era gia': cinque posti per quattro persone, e «prenotazione completata». Scrivere in un campo non manda niente a nessuno: quello che parte l'utente lo vede e lo conferma, come sempre.
+
+tariffe():       e' comparso il modulo, ancora vuoto, e la regola delle eta' non si sa: la pagina coi prezzi la guarda l'app, una volta per sito, e i numeri li da' gia' contati;
+da_mettere():    sta per premere «Prenota»: i campi da correggere;
+dopo_il_no():    il sito ha rifiutato e dice la regola: si rifa' il conto. Se rifiuta proprio questi numeri, non si toccano piu'."""
+from __future__ import annotations
+
+import re
+
+from . import chi_viene, elenco_visto, estranei, ha_risposto, pc_pagina
+
+_NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "SENZA EFFETTO", "L'utente NON")
+_QUI = re.compile(r"(?:Browser di Jack, mano \d{1,3}|Mano \d{1,3}): «[^»\n]{0,300}» \((https?://[^\s)]{1,400})\)")
+_DICE = re.compile(r"NON ACCETTATO: [^\n]{1,300}Dice:\n((?:· [^\n]*\n){1,40})")
+_PARLA = re.compile(r"\b(?:adult\w*|ragazz\w*|bambin\w*|bimb\w*|minor[ei]\w*|neonat\w*|eta|anni|person[ae]|ospit[ei]|copert[oi]|partecipant[ei]|passegger[oi]|viaggiator[ei]|child(?:ren)?|kids?|infants?|ages?|aged|years|guests?|people|passengers?)\b")
+_IN_PARCHEGGIO = re.compile(r"\b(?:parcheggi\w*|sosta|garage|autorimess\w*|posto (?:auto|moto|barca|camper)|parking|camper|piazzol\w*|ormegg\w*|campeggi\w*)\b|sosta|parking|parchegg")   # li' «Posti» sono le macchine
+_SOLO_POSTI = re.compile(r"\W*(?:(?:n|nr|num|numero|quanti|number of|how many)\W{0,3})?(?:di\s)?(?:posti|seats)\W*")
+CERCA = re.compile(r"(?i)^(?:cerca|trova|verifica|controlla|vedi|mostra|aggiorna|modifica (?:la )?ricerca|search|find|check|show|see|update)\b(?!.{0,30}\b(?:sito|site|website)\b)")   # «Verifica disponibilità»: il prezzo dipende da quanti sono
+_TARIFFE = (re.compile(r"(?:(?:le|i|nostre|nostri)\s)?(?:tariffe|prezzi|listino|riduzioni|costi|prices?|pricing|fares?|rates|admission)(?:\s(?:e|and|&|per|dei|delle|di|for)\s.{1,40}|\s(?:prezzi|biglietti|ingresso|bambini|ragazzi|ridott[ei]))?"),
+            re.compile(r"(?:(?:i|nostri)\s)?(?:biglietti|biglietteria|tickets?)(?:\s(?:e|and|&)\s(?:tariffe|prezzi|orari|riduzioni|abbonamenti|prices|fares))?"),
+            re.compile(r"(?:orari|info|informazioni|orari e info)(?:\se|,|\sand)?\s(?:prezzi|tariffe|biglietti|prices|fares)|quanto (?:costa|si paga)\b.{0,30}|how much\b.{0,30}"),
+            re.compile(r"regolamento|condizioni(?: di (?:viaggio|trasporto|vendita))?|domande frequenti|faq|terms(?: and conditions)?"))
+_QUANTI_ANNI = re.compile(r"\b(?:quant\w+ anni|eta|how old|ages?)\b[^.!?]{0,120}\?")
+_CHIEDE_ALTRO = re.compile(r"\b(?:prenot|compr|cerc|trov|apr|ordin|iscriv|registr|cancell|annull|book|order|buy|find|open|search|cancel)\w*|\b(?:vai|andiamo|fammi|mi fai|potresti|puoi|vorrei|voglio|volevo|mi serve|go to|can you|could you|i want|i need)\b|\w\.[a-z]{2,6}\b")
+
+
+def _host(indirizzo) -> str:
+    """trenostorico-verdolini.test, anche per prenota.trenostorico-verdolini.test."""
+    host = re.sub(r"^https?://|[/:?#].*$", "", str(indirizzo or "").strip().lower())
+    pezzi = host.split(".")
+    if len(pezzi) < 3 or re.fullmatch(r"[\d.]+", host):
+        return host
+    return ".".join(pezzi[-3 if len(pezzi[-1]) == 2 and len(pezzi[-2]) <= 3 else -2:])
+
+
+def _sito(stato: dict, a: dict) -> str:
+    mano = str((a or {}).get("mano") or 1)
+    return _host((stato.get("browser_dove") or {}).get(mano) or (stato.get("pagina_di") or {}).get(mano) or "")
+
+
+# ---------------------------------------------------------------- chi viene
+
+def chi(stato: dict) -> list | None:
+    """Chi viene, con le sole parole dell'utente. None = non lo dice, o Jack gli ha appena chiesto conferma per un altro numero di persone, e lui ha detto si'."""
+    detto, prima = estranei.chiesto_da_lui(stato), [(x, t) for x, t in stato.get("detti_prima") or [] if isinstance(t, str)]
+    gente = chi_viene.persone(detto)
+    ultimo = next((t for x, t in reversed(prima) if x != "user"), "")
+    if gente is None and ultimo and "?" in ultimo[-400:] and not stato.get("richiesta_intera") and not _PARLA.search(pc_pagina.piano(detto)) and not _CHIEDE_ALTRO.search(pc_pagina.piano(detto)):
+        gente = chi_viene.persone(estranei._richiesta_vera(prima)[-3000:])   # «il nome è Dario Lupi e il telefono 333 5550142»: risponde a una domanda di Jack, e chi viene l'aveva detto prima
+    if gente and ultimo and (altri := chi_viene.persone(ultimo[-1500:])) and len(altri) != len(gente):
+        return None
+    if gente and _QUANTI_ANNI.search(pc_pagina.piano(ultimo[-600:])) and (eta := chi_viene.solo_eta(estranei._richiesta(stato))):   # «Quanti anni hanno i ragazzi?» «9 e 13»
+        senza = [k for k, p in enumerate(gente) if p.eta is None and p.minore is not False]
+        gente = [p._replace(eta=eta[senza.index(k)], minore=eta[senza.index(k)] < 18) if k in senza else p for k, p in enumerate(gente)] if len(senza) == len(eta) else gente
+    return gente
+
+
+# ---------------------------------------------------------------- le regole di questo sito
+
+def _righe_del_sito(testo: str, sito: str) -> list[str]:
+    """Le righe scritte dalla pagina, se e' di questo sito. Non i campi, dove c'e' quello che ha messo l'AI, e non le note dell'app."""
+    testo = testo[:60_000]
+    trovate, dove = [], [(m.start(), m.end(), _host(m[1])) for m in _QUI.finditer(testo)][:40]
+    for k, (da, fine, suo) in enumerate(dove):
+        if suo != sito:
+            continue
+        pezzo = testo[fine:dove[k + 1][0] if k + 1 < len(dove) else len(testo)]
+        letta = testo.startswith("Mano ", da)   # pc_browser_leggi: solo parole della pagina
+        trovate += [r.lstrip("· ") for r in pezzo.split("\n")[1:] if (r.startswith("· ") or letta and r[:1] not in "(·" and not r.startswith(_NON_ANDATA)) and re.search(r"\d", r)]
+    if any(s == sito for _d, _f, s in dove) and (m := _DICE.search(testo[:dove[0][0]])):   # «NON ACCETTATO: … Dice:», e sotto le parole del sito
+        trovate += [r.lstrip("· ") for r in m[1].split("\n") if re.search(r"\d", r)]
+    return trovate
+
+
+def _regole(stato: dict, sito: str, altre=()) -> list:
+    """Le fasce d'eta' che il sito ha scritto: nelle pagine gia' lette, in quella delle tariffe, nel rifiuto."""
+    if not sito:
+        return []
+    righe = dict.fromkeys(r for t in stato.get("letti_pc") or () if isinstance(t, str) and sito in t for r in _righe_del_sito(t, sito))
+    righe |= dict.fromkeys([*((stato.get("tariffe_viste") or {}).get(sito) or ()), *(str(r) for r in altre)])
+    return chi_viene.fasce(list(righe)[-600:])
+
+
+# ---------------------------------------------------------------- i numeri nel modulo
+
+def _uguale(dentro: str, voluto: str) -> bool:
+    """«9,13» e «9, 13», vuoto e zero, «4» e «4 persone»."""
+    if pc_pagina.piano(dentro) == pc_pagina.piano(voluto):
+        return True
+    a, b = sorted(map(int, re.findall(r"\d{1,3}", dentro))), sorted(map(int, re.findall(r"\d{1,3}", voluto)))
+    return a == b or not any(a) and not any(b)
+
+
+def _di_un_altro(elenco: dict, nomi, bottone: str) -> bool:
+    """Quei campi sono della ricerca in cima alla pagina («Adulti, Bambini, Cerca»), e sta per premere «Prenota» piu' sotto."""
+    ultimo = max((n for n, v in elenco.items() if v[1] in nomi), default=0)
+    for n, v in sorted(elenco.items()):
+        if n > ultimo and v[0] == "pulsante" and v[1] and (CERCA.match(v[1]) or ha_risposto.finale(v[1])):
+            return bool(CERCA.match(v[1])) and pc_pagina.corto(v[1]) != pc_pagina.corto(bottone)
+    return False
+
+
+def nel_modulo(stato: dict, nome: str, a: dict, elenco: dict, dette=()) -> tuple[list[dict], dict]:
+    """([i campi da correggere], {campo: valore} di tutti quelli che parlano di quante persone). ([], {}) = non si sa, e non si tocca niente."""
+    sito = _sito(stato, a) if nome.startswith("pc_browser_") else ""
+    if sito in (stato.get("persone_rifiutate") or ()) or not any(chi_viene._campo(v[1], "").tipo for v in elenco.values() if v[1] and v[0] in ("campo di testo", "menu a tendina")) or not (gente := chi(stato)):
+        return [], {}
+    if any(_SOLO_POSTI.fullmatch(pc_pagina.piano(v[1])) for v in elenco.values() if v[1]) and _IN_PARCHEGGIO.search(pc_pagina.piano(f"{estranei.chiesto_da_lui(stato)[:4000]} {sito}")):
+        return [], {}
+    voluti = chi_viene.conto(gente, _regole(stato, sito, dette), elenco, elenco_visto.scelte(stato, nome, a))
+    return [{"numero": n, "nome": v[1], "testo": voluti[v[1]]} for n, v in sorted(elenco.items()) if v[1] in voluti and not _uguale(v[2], voluti[v[1]])], voluti
+
+
+def _segna(stato: dict, voluti: dict) -> None:
+    """Quelli gia' giusti valgono come messi: «i due ragazzi», e in «Ragazzi» va 1, non e' una dimenticanza (dato_rimasto)."""
+    from . import dato_rimasto   # solo qui: si appoggia a fine_lavoro, che usa questo
+    stato.setdefault("toccati_pc", set()).update(dato_rimasto._piano(n) for n in voluti)
+
+
+def da_mettere(stato: dict, nome: str, a: dict, elenco: dict, bottone: str) -> list[dict]:
+    """Sta per premere il pulsante in fondo: i campi delle persone da correggere. [] = vanno bene, o non si sa."""
+    cose, voluti = nel_modulo(stato, nome, a, elenco)
+    if not voluti or _di_un_altro(elenco, voluti, bottone):
+        return []
+    _segna(stato, voluti)
+    return cose
+
+
+def parla_di_persone(riga) -> bool:
+    return bool(_PARLA.search(pc_pagina.piano(str(riga)[:600])))
+
+
+def dopo_il_no(stato: dict, nome: str, a: dict, elenco: dict, dette: list[str]) -> tuple[list[dict], dict]:
+    """Il sito non l'ha preso: (i campi da correggere, tutti quelli delle persone col valore giusto). ([], {}) = non si sa, o non vuole proprio questi numeri: da qui in poi li mette l'AI."""
+    cose, voluti = nel_modulo(stato, nome, a, elenco, dette)
+    if voluti and not cose and rifiutati(stato, a, dette):
+        return [], {}
+    if voluti:
+        _segna(stato, voluti)
+    return cose, voluti
+
+
+def rifiutati(stato: dict, a: dict, dette) -> bool:
+    """Coi numeri contati qui il sito dice ancora di no, e parla di persone: si tiene a mente, e non ci si mette piu' contro l'AI. dette: le righe, o l'esito intero."""
+    if isinstance(dette, str):
+        dette = m[1].split("\n") if dette.startswith("NON ACCETTATO") and (m := _DICE.match(dette)) else []
+    if si := any(parla_di_persone(r) for r in dette):
+        stato.setdefault("persone_rifiutate", set()).add(_sito(stato, a))
+    return si
+
+
+# ---------------------------------------------------------------- la pagina coi prezzi
+
+def _il_link(elenco: dict) -> str:
+    """«Tariffe», «Biglietti e prezzi», «Quanto costa»: la pagina dove sta scritto da che eta' si paga da adulti. Mai «Acquista biglietti»."""
+    link = [v[1] for v in elenco.values() if v[0] == "link" and v[1] and len(v[1]) < 60]
+    return next((n for r in _TARIFFE for n in link if r.fullmatch(pc_pagina.piano(n).strip(" .:›>»→"))), "")
+
+
+async def tariffe(stato: dict, nome: str, a: dict, esito: str, fai) -> str:
+    """E' appena comparso il modulo che divide adulti e ragazzi, e l'utente ha detto delle eta': l'esito, coi numeri gia' contati. Se la regola non si sa ancora, prima si guarda la pagina coi prezzi: una volta per sito, e solo
+    quando non c'e' niente di scritto da perdere (guarda_sul_sito.accanto fa lo stesso per «la zona guardala tu»)."""
+    if nome not in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi") or a.get("serie") or esito.startswith(_NON_ANDATA) or stato.get("modo") == "piano":
+        return esito
+    elenco, sito, mano, fatti = elenco_visto._elenco(stato, "pc_browser_clicca", a), _sito(stato, a), str(a.get("mano") or 1), stato.setdefault("persone_dette", set())
+    if not sito or sito in fatti or (stato.get("moduli_a_meta") or {}).get(mano) or not any(chi_viene._campo(v[1], "").tipo == "minori" for v in elenco.values() if v[1] and v[0] in ("campo di testo", "menu a tendina")) or not (gente := chi(stato)) or all(p.eta is None for p in gente):
+        return esito
+    fatti.add(sito)
+    aperta, qui, sue = "", _QUI.search(esito[:6000]), _righe_del_sito(esito, sito)
+    if qui and not stato.get("toccati_pc") and chi_viene.manca_la_regola(gente, _regole(stato, sito, sue), elenco) and (link := _il_link(elenco)):
+        base, davanti = {k: a[k] for k in ("mano", "pc") if a.get(k)}, stato.get("elenco_davanti")
+        andata = await fai("pc_browser_clicca", {**base, "nome": link})
+        letta = "Errore" if andata.startswith(_NON_ANDATA) else await fai("pc_browser_leggi", dict(base))
+        if "… (parte 1 di " in letta and not chi_viene.fasce(_righe_del_sito(letta, sito)):   # una pagina lunga: solo dove parla di anni
+            letta = await fai("pc_browser_leggi", {**base, "cerca": "anni"})
+        tornata = await fai("pc_browser_apri", {**base, "url": qui[1]})
+        if tornata.startswith(("Errore", "FERMATO", "PAUSA")):
+            return esito
+        if davanti is not None:
+            stato["elenco_davanti"] = davanti
+        esito, elenco = tornata, elenco_visto._elenco(stato, "pc_browser_clicca", a)
+        letto = [] if letta.startswith(_NON_ANDATA) else [r for r in _righe_del_sito(letta, sito) if chi_viene.fasce([r])][:12]
+        stato.setdefault("tariffe_viste", {})[sito] = letto
+        aperta = f"ho aperto io «{link[:60]}», e c'e' scritto: {'; '.join(f'«{r[:200]}»' for r in letto)}. " if letto else ""
+    regole = _regole(stato, sito, sue)
+    voluti = chi_viene.conto(gente, regole, {n: (t, x, "") for n, (t, x, _d) in elenco.items()}, elenco_visto.scelte(stato, "pc_browser_clicca", a))
+    if not voluti or chi_viene.manca_la_regola(gente, regole, elenco):
+        return esito + (f"\n(Il modulo divide per eta': {aperta}Conta con questo chi e' adulto e chi no, una persona una volta sola.)" if aperta else "")
+    return esito + f"\n(Il modulo divide per eta': {aperta}Chi viene l'ho contato io, da quello che ha detto l'utente: {in_fila(voluti)}. Scrivi questi numeri, non altri.)"
+
+
+def in_fila(voluti: dict) -> str:
+    return ", ".join(f"«{v}» in «{n[:50]}»" for n, v in voluti.items() if v)

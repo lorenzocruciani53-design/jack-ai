@@ -126,6 +126,12 @@ _O = re.compile(rf"\b(?:{_N})\s?(?:o|od|oppure|or|/|-)\s?(?:in\s|forse\s|magari\
 _TOLTI = re.compile(rf"\b(?:tranne|eccetto|esclus[oaie]|a parte|senza contare|senza|except|excluding|without|not counting)\s(?:{_DET}){{0,3}}(?:{_N}\s)?{_AGG}(?:{_PARENTE})\b")
 _PRESTO = re.compile(rf"\b(?:compi\w+|quasi\s{_NE}|ne fa\s{_NE}|sta per far\w+|turn(?:s|ing)|almost\s{_NE}|nearly\s{_NE})\b")   # «ne compie 13 ad aprile»: il giorno del viaggio quanti ne ha?
 _PER_ALTRI = re.compile(r"\bregal\w+|\bgifts?\b|\bsorpresa\b|\bper loro\b|\bfor them\b|\bal posto (?:mio|suo|nostro|loro)\b")
+_QUANTE = rf"(?:[2-9]|1\d|{_PAROLE_N})"
+_POSTI_PER = r"(?:tavol[oi]|tavolini|camer[ae]|stanz[ae]|appartament[oi]|bungalow|tend[ae]|piazzol[ae]|prenotazion[ei]|grupp[oi]|famigli[ae]|tables?|rooms?|apartments?|bookings?|groups?|tents?)"
+_PIU_D_UNO = re.compile(rf"\b{_QUANTE}\s{_POSTI_PER}\s(?:[\w']+\s){{0,2}}?(?:da|di|per|for|of)\s(?:[\w']+\s)?{_N}|\b(?:e|ed|and|piu|plus)\s(?:un[oa']?\s?altr[oa]|un[oa]|another|one)\s(?:da|per|for|of)\s{_N}|"
+                        rf"\b(?:ciascun[oa]|ognun[oa]|cadaun[oa]|per ogni (?:tavolo|camera|stanza)|each|per (?:table|room))\b")   # «due tavoli da 4»: sono otto
+_DI_CASA = re.compile(rf"\b(?:siamo|saremmo|we are|we're)\s(?:in\s)?{_N}\s(?:persone\s)?(?:in|a)\s(?:famiglia|casa)\b|\bnucleo familiare\b|\bstato di famiglia\b|\bisee\b|\bhousehold\b|"
+                      rf"\b(?:iscriv|registr|segn|enrol|sign up)\w*\s(?:up\s)?(?:{_DET}){{0,2}}{_AGG}(?:{_PARENTE})(?!\w)")   # quanti sono in casa, e chi va al corso, non sono la stessa cosa
 _SI_AGGIUNGE = re.compile(r"\b(?:vien[ei]|vengono|verra|verranno|si aggiung\w+|aggiung\w+|port[oai]|portiamo|partecip\w+|ci (?:sara|saranno|raggiung\w+)|anche|pure|piu|plus|insieme|coming|joins?|joining|add|bring\w*|too)\b")
 _CLAUSOLA = re.compile(r"(?:vor+e\w*|vogl\w*|volev\w*|dev\w*|dobb\w*|mi|ci|ti|vi|si|se|poi|non|no|niente|nessun\w*|senza|basta|possibilmente|quello|quella|questo|questa|prend\w*|prenot\w*|fai|fammi|facci|metti\w*|scriv\w*|scegl\w*|cerc\w*|compr\w*|pag\w*|serv\w*|part\w*|torn\w*|arriv\w*|and[ir]\w*|dorm\w*|cen\w*|"
                        r"ho|abbiamo|siamo|sono|saremo|e'|ha|hanno|per|a|in|da|alle|dal|dalle|al|domani|dopodomani|stasera|sabato|domenica|lunedi|martedi|mercoledi|giovedi|venerdi|grazie|we|we'd|it|please|at|on|for|from|to|book|get|not|don't|with|need|want|would|i'd|i'll|\d{1,2}[:.]\d{2}|"
@@ -365,7 +371,7 @@ def persone(chiesto) -> list[Persona] | None:
     if not isinstance(chiesto, str) or not chiesto.strip() or len(chiesto) > 6000:
         return None
     t = _testo(chiesto)
-    if _PER_ALTRI.search(t) or _IN_PIU.search(t) or _O.search(t) and re.search(rf"\b(?:siamo|saremo|per|for|we are|are|in)\s(?:in\s)?{_O.pattern}|{_O.pattern}\s(?:{_PERS}|{_PARENTE})\b", t):
+    if _PER_ALTRI.search(t) or _IN_PIU.search(t) or _PIU_D_UNO.search(t) or _DI_CASA.search(t) or _O.search(t) and re.search(rf"\b(?:siamo|saremo|per|for|we are|are|in)\s(?:in\s)?{_O.pattern}|{_O.pattern}\s(?:{_PERS}|{_PARENTE})\b", t):
         return None
     io_no, totali = _IO_NO.search(t), _i_totali(t)
     if _NON_VIENE.search(_IO_NO.sub(" ", t)):
@@ -412,6 +418,18 @@ def persone(chiesto) -> list[Persona] | None:
     if gente and _TUTTI_GRANDI.search(t):
         gente = [p._replace(minore=False) if p.minore is None else p for p in gente]
     return [p._replace(minore=None) if p.eta is None and p.minore is False else p for p in gente] if gente and speciali else gente
+
+
+def solo_eta(risposta) -> list[int]:
+    """«9 e 13 anni», «hanno 9 e 13», «uno 9 e l'altra 13»: solo eta', la risposta a «quanti anni hanno?». [] = dice altro."""
+    if not isinstance(risposta, str) or not 0 < len(risposta) < 90:
+        return []
+    t = re.sub(r"^(?:ciao|si|allora|certo|i ragazzi|i bambini|i figli|i piccoli|loro|sono|they are|they're|the kids are)\b[\s,:]*", "", _testo(risposta).strip(" .!"))
+    t = re.sub(r"^(?:ne\s)?(?:hanno|ha|sono di|di|are)\s(?:rispettivamente\s)?", "", t)
+    eta, fine = _uno_per_uno(t, 0)
+    if not eta or t[fine:].strip(" .!"):
+        eta, fine, _anche = _lista_eta(t, 0, None)
+    return eta if eta and not t[fine:].strip(" .!") else []
 
 
 def _insieme(t: str, buone: list, totali: list, io_no, file: list) -> list[Persona] | None:
@@ -684,6 +702,18 @@ def _dove(p: Persona, conta: list[_Campo], regole: list[Fascia]) -> tuple[str | 
     return (grande if p.eta >= 18 else minori[0].nome if len(minori) == 1 else None), False
 
 
+def _in_file(campi: dict) -> dict[str, list[_Campo]]:
+    """I campi che parlano di quante persone, per tipo."""
+    letti = [_campo(str(nome), str(dentro or "")) for _n, (tipo, nome, dentro) in sorted((campi or {}).items()) if nome and tipo in ("campo di testo", "area di testo", "menu a tendina")]
+    return {t: [c for c in letti if c.tipo == t] for t in ("adulti", "minori", "anziani", "eta", "totale", "altri")}
+
+
+def manca_la_regola(gente, regole, campi: dict) -> bool:
+    """Il modulo divide adulti e ragazzi, e per qualcuno di loro il sito non ha ancora detto dove va contato."""
+    per = _in_file(campi)
+    return bool(per["adulti"] and per["minori"]) and any(p.eta is not None and not _dove(p, [*per["adulti"], *per["minori"], *per["anziani"]], list(regole or []))[1] for p in gente or [])
+
+
 def _voce_del_menu(voci: list[str], n: int) -> str | None:
     giuste = [v for v in voci if _numero(v) == n and not re.search(r"(?i)\b(?:più|piu|oltre|more|over|almeno)\b", v)]
     return giuste[0] if len(giuste) == 1 else None
@@ -692,9 +722,8 @@ def _voce_del_menu(voci: list[str], n: int) -> str | None:
 def conto(gente, regole, campi: dict, voci: dict | None = None) -> dict[str, str]:
     """{campo: valore} per tutti i campi che parlano di quante persone, anche quelli gia' giusti. {} = non si sa, o non serve. Senza la regola del sito, un modulo dove la somma torna non si tocca: la regola puo' averla letta l'AI."""
     gente, regole = list(gente or []), list(regole or [])
-    letti = [_campo(str(nome), str(dentro or "")) for _n, (tipo, nome, dentro) in sorted((campi or {}).items()) if nome and tipo in ("campo di testo", "area di testo", "menu a tendina")]
-    letti = [c for c in letti if c.tipo]
-    per = {t: [c for c in letti if c.tipo == t] for t in ("adulti", "minori", "anziani", "eta", "totale", "altri")}
+    per = _in_file(campi)
+    letti = [c for tipo in per.values() for c in tipo]
     if not gente or not letti or len({c.nome for c in letti}) != len(letti) or any(len(per[t]) > 1 for t in ("adulti", "anziani", "totale")) or any(_numero(c.dentro) for c in per["altri"]):
         return {}
     conta, fuori = [*per["adulti"], *per["minori"], *per["anziani"]], {}

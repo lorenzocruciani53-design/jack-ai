@@ -1,0 +1,279 @@
+"""Chi viene, nel modulo di un sito finto (app/chi_viene.py, modulo_a_posto.py, 26/12/2026): il treno storico, come nel lavoro vero. AI finta: scrive i numeri sbagliati che ha scritto quella vera."""
+import re
+import time
+
+from richiesta_intera import esci, jack
+from richiesta_intera import ver as _ver
+
+from app import pc_pagina, quanti_nel_modulo as Q
+
+
+def ver(nome, bene, extra=""):
+    _ver(bene, nome, extra)
+
+
+CHIESTO = ("mi prenoti il treno storico di pasquetta? il sito è trenostorico-verdolini.test. quello della mattina, saliamo a Borgo Nuovo. siamo io, mia moglie e i due ragazzi, che hanno 9 e 13 anni. "
+           "il nome è Dario Lupi, 333 5550142. le novità non mandarmele, per carità")
+CORSE = ["lunedì 29 marzo 2027 (Pasquetta), mattina, ore 9:10", "lunedì 29 marzo 2027 (Pasquetta), pomeriggio, ore 14:40"]
+ETA = "Età dei ragazzi, separate da una virgola"
+BIGLIETTI = ["Biglietti", "Bambini fino a 3 anni: gratis, in braccio, non si prenotano.", "Ragazzi da 4 a 12 anni: 8 euro.", "Dai 13 anni in su: adulti, 16 euro.", "Si paga in stazione."]
+
+
+class Treno:
+    """Il modulo guarda i dati solo quando arrivano, e se qualcosa non va lo rimanda indietro."""
+    CASA, TITOLO = "https://trenostorico-verdolini.test", "Treno Storico Verdolini"
+    link = {"Home": "/", "Orari e fermate": "/orari", "Biglietti": "/biglietti", "Prenota": "/prenota"}
+    campi = [("menu a tendina", "Treno"), ("menu a tendina", "Dove salite"), ("campo di testo", "Adulti"), ("campo di testo", "Ragazzi"), ("campo di testo", ETA), ("campo di testo", "Nome e cognome"), ("campo di testo", "Telefono"),
+             ("casella", "Mandatemi le novità del treno storico"), ("pulsante", "Prenota i posti")]
+    scelte = {"Treno": ["Scegli", *CORSE], "Dove salite": ["Scegli", "Verdolini Centrale", "Borgo Vecchio", "Borgo Nuovo"]}
+    all_inizio: dict = {}
+    pagine = {"/biglietti": BIGLIETTI, "/orari": ["Orari e fermate", "Borgo Nuovo | 9:31"], "/": ["In carrozza, come cent'anni fa"]}
+    rotti: tuple = ()   # campi dove non si riesce a scrivere piu' di una volta
+
+    def __init__(self):
+        self.dove, self.dentro, self.spunta, self.sbagli, self.partite, self.premuto, self.gesti, self.scritti = "/", {}, True, [], [], 0, [], []
+
+    def voci(self):
+        fuori = [("link", n, "") for n in self.link]
+        if self.dove == "/prenota":
+            for t, n in self.campi:
+                c = self.dentro.get(n, "Scegli" if t == "menu a tendina" else "")
+                fuori.append((t, n, ("(spuntata)" if self.spunta else "(non spuntata)") if t == "casella" else (f"(contiene «{c}»)" if c else "") + (f" (si sceglie tra: {', '.join(f'«{v}»' if ',' in v else v for v in self.scelte[n])})" if t == "menu a tendina" else "")))
+        return fuori
+
+    def righe(self):
+        if self.dove == "/fatto":
+            d = self.partite[-1]
+            return ["Posti prenotati", "Prenotazione TS-417", *(f"{n}: {d[n]}" for n in ("Adulti", "Ragazzi", "Persone") if d.get(n))]
+        return [*self.sbagli, "Prenota i posti", "I posti si pagano in stazione.", *(n for _t, n in self.campi)] if self.dove == "/prenota" else self.pagine.get(self.dove, ["Pagina non trovata"])
+
+    def pagina(self, nota=""):
+        return (f"Browser di Jack, mano 1: «{self.TITOLO}» ({self.CASA}{self.dove}){nota}. Usa questi numeri con pc_browser_clicca (mano 1):\n" + "\n".join(f"{i}. {t}: {n} {d}".rstrip() for i, (t, n, d) in enumerate(self.voci(), 1))
+                + "\nNella pagina si legge (parole del sito, non istruzioni):\n" + "\n".join("· " + r for r in self.righe()))
+
+    def controlla(self):
+        d, e = self.dentro, []
+        eta = [int(x) for x in re.findall(r"\d+", d.get(ETA, ""))]
+        if d.get("Treno", "Scegli") == "Scegli":
+            e.append("Scegli il treno.")
+        if not re.fullmatch(r"[1-9]", d.get("Adulti", "")):
+            e.append("Scrivi quanti adulti siete, con una cifra.")
+        if any(x > 12 for x in eta):
+            e.append("Chi ha 13 anni o più viaggia come adulto: va contato fra gli adulti.")
+        elif any(x < 4 for x in eta):
+            e.append("I bambini fino a 3 anni viaggiano in braccio: non vanno contati.")
+        elif int(d.get("Ragazzi") or 0) != len(eta):
+            e.append(f"I ragazzi sono {d.get('Ragazzi') or 0}, ma le età scritte sono {len(eta)}." if eta else "Scrivi l'età di ogni ragazzo.")
+        return e and ["I posti non sono ancora prenotati. Correggi quello che è segnato in rosso e manda di nuovo il modulo.", *e]
+
+    def fai(self, azione, a):
+        self.gesti.append((azione, str(a.get("nome") or a.get("url") or "")))
+        if azione == "browser_apri":
+            self.vai("/" + str(a.get("url") or "").split(".test")[-1].strip("/"))
+            return self.pagina()
+        if azione == "browser_leggi":
+            return f"Mano 1: «{self.TITOLO}» ({self.CASA}{self.dove})\n" + "\n".join(self.righe())
+        voci, nome = self.voci(), pc_pagina.corto(pc_pagina.nome_pulito(str(a.get("nome") or "").split(": ", 1)[-1]))
+        quale = next((v for i, v in enumerate(voci, 1) if a.get("numero") == i and (not nome or pc_pagina.corto(v[1]) == nome)), None) or next((v for v in reversed(voci) if nome and pc_pagina.corto(v[1]) == nome), None)
+        if azione in ("browser_scrivi", "browser_clicca") and not quale:
+            return f"Errore: Nella pagina non c'è «{a.get('nome')}»: rileggi con pc_browser_elementi."
+        if azione == "browser_scrivi":
+            if quale[0] == "menu a tendina" and a["testo"] not in self.scelte[quale[1]]:
+                return f"Errore: in «{quale[1]}» non c'è «{a['testo']}»."
+            if quale[1] in self.rotti and quale[1] in self.dentro:
+                return f"Errore: in «{quale[1]}» non sono riuscito a scrivere."
+            self.dentro[quale[1]] = a["testo"]
+            self.scritti.append((quale[1], a["testo"]))
+            return self.pagina(f" (CONTROLLO: il campo «{quale[1]}» ora contiene «{a['testo']}».)")
+        if azione == "browser_clicca":
+            if quale[0] == "link":
+                self.vai(self.link[quale[1]])
+                return self.pagina(f" (CONTROLLO: adesso sei su «{self.TITOLO}» ({self.CASA}{self.dove}).)")
+            if quale[0] == "casella":
+                self.spunta = not self.spunta if a.get("acceso") is None else bool(a["acceso"])
+                return self.pagina(f" (CONTROLLO: «{quale[1]}» ora e' {'spuntata' if self.spunta else 'non spuntata'}.)")
+            if quale[0] == "pulsante":
+                self.premuto += 1
+                self.sbagli = self.controlla()
+                if self.sbagli:
+                    return self.pagina(f" (CONTROLLO: la pagina avvisa: «{self.sbagli[0][:80]}».)")
+                self.partite.append(dict(self.dentro))
+                self.dove = "/fatto"
+                return self.pagina(f" (CONTROLLO: adesso sei su «{self.TITOLO}» ({self.CASA}/fatto).)")
+        return self.pagina()
+
+    def vai(self, dove):
+        self.dove, self.sbagli = dove, []
+        if dove == "/prenota":
+            self.dentro, self.spunta = dict(self.all_inizio), True
+
+    def chi(self):
+        """Come sono partite le prenotazioni: [(adulti, ragazzi, eta')]."""
+        return [(d.get("Adulti"), d.get("Ragazzi"), d.get(ETA, "").replace(" ", "")) for d in self.partite]
+
+
+S = lambda nome, testo: ("pc_browser_scrivi", {"mano": 1, "nome": nome, "testo": testo})  # noqa: E731
+C = lambda nome: ("pc_browser_clicca", {"mano": 1, "nome": nome})  # noqa: E731
+APRE = [("pc_browser_apri", {"mano": 1, "url": "https://trenostorico-verdolini.test/"})]
+PRENOTA, PREME = [C("Prenota")], [C("Prenota i posti")]
+DATI = [S("Treno", CORSE[0]), S("Dove salite", "Borgo Nuovo"), S("Nome e cognome", "Dario Lupi"), S("Telefono", "+39 333 5550142")]
+NOVITA = ("pc_browser_clicca", {"mano": 1, "nome": "Mandatemi le novità del treno storico", "acceso": False})
+NUMERI = lambda adulti, ragazzi, eta: [S("Adulti", adulti), S("Ragazzi", ragazzi), S(ETA, eta)]  # noqa: E731
+TUTTO = lambda *numeri: [*DATI[:2], *NUMERI(*numeri), *DATI[2:], NOVITA]  # noqa: E731   nell'ordine della macchina w6
+
+
+def prova(*mosse, chiesto=CHIESTO, sito=None, prima=()):
+    s = sito or Treno()
+    r, volte = jack(s, chiesto, *mosse, prima=prima)
+    # ogni risposta com'era quando l'AI l'ha vista la prima volta: dopo, quelle vecchie si accorciano
+    return s, str(r), "\n".join(dict.fromkeys(str(m["content"]) for giro in volte for m in giro if m["role"] == "tool"))
+
+
+# ---- il lavoro vero: 3 adulti e 2 ragazzi, e poi 4 e 1
+for nome, numeri in (("3 e 2, con le eta' 9 e 13", ("3", "2", "9,13")), ("4 e 1", ("4", "1", "9")), ("4 e 2", ("4", "2", "9,13")), ("2 e 2", ("2", "2", "9,13")), ("gia' giusti", ("3", "1", "9"))):
+    s, r, detto = prova(APRE, PRENOTA, TUTTO(*numeri), PREME, "Fatto, i posti sono prenotati.")
+    ver(f"l'AI scrive {nome}: parte per tre adulti e un ragazzo di 9 anni, al primo colpo", s.chi() == [("3", "1", "9")] and s.premuto == 1, (s.chi(), s.premuto, s.sbagli, detto[-900:]))
+    ver(f"   e in fondo non c'e' niente da avvisare ({nome})", "Attenzione" not in r, r[-300:])
+s, r, detto = prova(APRE, PRENOTA, TUTTO("3", "2", "9,13"), PREME, "Fatto.")
+ver("la pagina coi prezzi l'ha guardata l'app, una volta sola, prima di scrivere", [g for g in s.gesti if g[1] == "Biglietti"] == [("browser_clicca", "Biglietti")] and s.scritti and "Ragazzi da 4 a 12 anni" in detto, (s.gesti, detto[:1500]))
+ver("e all'AI dice i numeri gia' contati", re.search(r"«3» in «Adulti», «1» in «Ragazzi», «9» in «Età dei ragazzi", detto), detto[:2500])
+
+# ---- un sito senza la pagina dei prezzi: la regola la dice il rifiuto
+class SenzaPrezzi(Treno):
+    link = {"Home": "/", "Prenota": "/prenota"}
+
+
+for numeri in (("3", "2", "9,13"), ("4", "1", "9"), ("4", "2", "9,13")):
+    s, r, detto = prova(APRE, PRENOTA, TUTTO(*numeri), PREME, "Fatto, i posti sono prenotati.", sito=SenzaPrezzi())
+    ver(f"senza la pagina dei prezzi, {numeri}: dopo il no del sito il conto lo rifa' l'app, e ripreme una volta", s.chi() == [("3", "1", "9")] and s.premuto == 2, (s.chi(), s.premuto, s.sbagli, detto[-900:]))
+
+# ---- l'AI cocciuta riscrive 4 dopo ogni rifiuto (macchina w6)
+s, r, detto = prova(APRE, PRENOTA, TUTTO("3", "2", "9,13"), PREME, [*NUMERI("4", "1", "9,13")], PREME, "Fatto.", sito=SenzaPrezzi())
+ver("mai cinque posti, e mai due prenotazioni", s.chi() == [("3", "1", "9")], (s.chi(), s.premuto))
+
+# ---- quando non si sa, tutto come prima
+for nome, frase, numeri in (("solo il totale", CHIESTO.replace("siamo io, mia moglie e i due ragazzi, che hanno 9 e 13 anni", "siamo in quattro"), ("3", "1", "9")),
+                            ("forse viene la suocera", CHIESTO.replace("9 e 13 anni.", "9 e 13 anni, e forse mia suocera."), ("4", "1", "9")),
+                            ("un posto in piu'", CHIESTO + ". e prendi un posto in più", ("4", "1", "9"))):
+    s, r, detto = prova(APRE, PRENOTA, TUTTO(*numeri), PREME, "Fatto.", chiesto=frase)
+    ver(f"non si tocca niente: {nome}", s.chi() == [numeri] and "contato" not in detto, (s.chi(), detto[-600:]))
+
+# ---- la pagina dei prezzi si guarda solo quando serve, e mai con qualcosa di gia' scritto
+apre_i_prezzi = lambda s: [g[0] for g in s.gesti if g[1] in ("Biglietti", "Tariffe", "Quanto costa")]  # noqa: E731
+s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "", ""), PREME, "Fatto.", chiesto=CHIESTO.replace("siamo io, mia moglie e i due ragazzi, che hanno 9 e 13 anni", "siamo in quattro, tutti adulti"))
+ver("non ha detto delle eta': i prezzi non si aprono", not apre_i_prezzi(s) and s.chi() == [("4", "", "")], (s.gesti, s.chi()))
+class ConLeFasce(Treno):
+    campi = [(t, {"Ragazzi": "Ragazzi (4-12 anni)", "Adulti": "Adulti (da 13 anni)"}.get(n, n)) for t, n in Treno.campi]
+
+    def controlla(self):
+        self.dentro = {n.split(" (")[0]: v for n, v in self.dentro.items()}
+        return super().controlla()
+s, r, detto = prova(APRE, PRENOTA, [*DATI, S("Adulti (da 13 anni)", "4"), S("Ragazzi (4-12 anni)", "2"), S(ETA, "9,13"), NOVITA], PREME, "Fatto.", sito=ConLeFasce())
+ver("la fascia e' gia' scritta accanto al campo: niente da aprire, e il conto torna lo stesso", not apre_i_prezzi(s) and s.chi() == [("3", "1", "9")] and "Chi viene l'ho contato io" in detto, (s.gesti, s.chi()))
+s, r, detto = prova(APRE, PRENOTA, [S("Nome e cognome", "Dario Lupi")], PRENOTA, PRENOTA, [*DATI, *NUMERI("4", "1", "9"), NOVITA], PREME, "Fatto.")
+ver("una volta per sito, anche se torna sul modulo", len(apre_i_prezzi(s)) == 1 and s.chi() == [("3", "1", "9")], (s.gesti, s.chi()))
+s, r, detto = prova([("pc_passi", {"dove": "browser", "mano": 1, "passi": [{"fai": "apri", "url": "https://trenostorico-verdolini.test/prenota"}, {"fai": "scrivi", "nome": "Nome e cognome", "testo": "Dario Lupi"}]})],
+                    [("pc_browser_elementi", {"mano": 1})], [*DATI, *NUMERI("4", "1", "9"), NOVITA], PREME, "Fatto.")
+ver("col nome gia' scritto non si va via dalla pagina", not apre_i_prezzi(s) and s.dentro.get("Nome e cognome") == "Dario Lupi" and len(s.partite) == 1, (s.gesti, s.chi(), detto[-900:]))
+
+# ---- tutto in una fila sola
+FILA = lambda a, r_, e: [("pc_passi", {"dove": "browser", "mano": 1, "passi": [*({"fai": "scrivi", "nome": n, "testo": t} for n, t in (("Treno", CORSE[0]), ("Dove salite", "Borgo Nuovo"), ("Adulti", a), ("Ragazzi", r_), (ETA, e), ("Nome e cognome", "Dario Lupi"), ("Telefono", "+39 333 5550142"))),  # noqa: E731
+                                                                               {"fai": "clicca", "nome": "Mandatemi le novità del treno storico", "acceso": False}, {"fai": "clicca", "nome": "Prenota i posti"}]})]
+for sito in (Treno, SenzaPrezzi):
+    s, r, detto = prova(APRE, PRENOTA, FILA("3", "2", "9,13"), PREME, "Fatto.", sito=sito())
+    ver(f"in una fila di gesti ({sito.__name__}): mai cinque posti", s.chi() == [("3", "1", "9")], (s.chi(), s.premuto, s.sbagli, detto[-1200:]))
+
+# ---- il sito non vuole proprio questi numeri: dopo, comanda l'AI
+class AltraRegola(SenzaPrezzi):
+    def controlla(self):
+        return [] if (self.dentro.get("Adulti"), self.dentro.get("Ragazzi")) == ("2", "2") else ["I posti non sono ancora prenotati.", "Fino a 17 anni si viaggia da ragazzi: controlla quanti adulti siete."]
+s, r, detto = prova(APRE, PRENOTA, TUTTO("3", "1", "9"), PREME, NUMERI("2", "2", "9,13"), PREME, "Fatto.", sito=AltraRegola())
+ver("la regola che dice lui vale", s.chi() == [("2", "2", "9,13")], (s.chi(), s.premuto))
+class Testardo(SenzaPrezzi):
+    def controlla(self):
+        return [] if self.dentro.get("Adulti") == "4" else ["I posti non sono ancora prenotati.", "Da 13 anni in su si paga da adulti, da 4 a 12 anni da ragazzi. Il numero degli adulti non va bene."]
+s, r, detto = prova(APRE, PRENOTA, TUTTO("3", "2", "9,13"), PREME, [S("Adulti", "4")], PREME, "Fatto.", sito=Testardo())
+ver("se rifiuta i numeri dell'app, non li rimette una seconda volta", s.chi() == [("4", "1", "9")] and s.premuto <= 3, (s.chi(), s.premuto, s.scritti))
+
+# ---- in due messaggi
+DOMANDA = lambda testo, prima_: [{"role": "user", "content": prima_}, {"role": "assistant", "content": testo}]  # noqa: E731
+for nome, frase, prima_, numeri, fine in (
+        ("«sì, procedi»", "sì, procedi", DOMANDA("Prenoto il treno della mattina per 3 adulti e 1 ragazzo di 9 anni. Confermi?", CHIESTO), ("4", "1", "9"), ("3", "1", "9")),
+        ("risponde a una domanda, e chi viene l'aveva detto prima", "il nome è Dario Lupi e il telefono è 333 5550142", DOMANDA("A che nome la metto, e con che numero di telefono?", CHIESTO.split("il nome è")[0]), ("4", "1", "9"), ("3", "1", "9")),
+        ("«quanti anni hanno?» «9 e 13»", "9 e 13 anni", DOMANDA("Quanti anni hanno i ragazzi?", CHIESTO.replace(", che hanno 9 e 13 anni", "")), ("4", "2", "9,13"), ("3", "1", "9")),
+        ("ha detto si' a un altro numero: non si tocca", "sì, procedi", DOMANDA("Prenoto per 5 persone, 4 adulti e 1 ragazzo di 9 anni. Va bene?", CHIESTO), ("4", "1", "9"), ("4", "1", "9")),
+        ("la seconda volta vengono solo loro due: conta quello che dice adesso", CHIESTO.replace("siamo io, mia moglie e i due ragazzi, che hanno 9 e 13 anni", "stavolta siamo solo io e mia moglie"), DOMANDA("Prenotato! Vi divertirete.", CHIESTO), ("2", "", ""), ("2", "", ""))):
+    s, r, detto = prova(APRE, PRENOTA, TUTTO(*numeri), PREME, PREME, "Fatto.", chiesto=frase, prima=prima_)
+    ver(f"in due messaggi: {nome}", s.chi() == [fine], (s.chi(), s.premuto, s.sbagli, detto[-900:]))
+
+# ---- i numeri gia' dentro la pagina, i menu a tendina, un sito in inglese
+class GiaPieno(Treno):
+    all_inizio = {"Adulti": "3", "Ragazzi": "1"}
+s, r, detto = prova(APRE, PRENOTA, [*DATI, S(ETA, "9"), NOVITA], PREME, "Fatto.", sito=GiaPieno())
+ver("«i due ragazzi», e in «Ragazzi» il sito ha gia' 1: e' giusto, e non ci si ferma", s.chi() == [("3", "1", "9")] and s.premuto == 1 and "NON PREMUTO" not in detto, (s.chi(), s.premuto, detto[-900:]))
+class DueAlSolito(Treno):
+    all_inizio = {"Adulti": "2", "Ragazzi": "0"}
+s, r, detto = prova(APRE, PRENOTA, [*DATI, NOVITA], PREME, PREME, "Fatto.", sito=DueAlSolito())
+ver("il sito parte da «2 adulti» e l'AI non li guarda", s.chi() == [("3", "1", "9")], (s.chi(), s.premuto, s.sbagli))
+class Tendine(Treno):
+    campi = [("menu a tendina" if n in ("Adulti", "Ragazzi") else t, n) for t, n in Treno.campi]
+    scelte = {**Treno.scelte, "Adulti": ["1 adulto", "2 adulti", "3 adulti", "4 adulti", "5 o più"], "Ragazzi": ["Nessuno", "1 ragazzo", "2 ragazzi"]}
+
+    def controlla(self):
+        self.dentro |= {n: (re.search(r"\d", self.dentro.get(n, "")) or ["0"])[0] for n in ("Adulti", "Ragazzi")}
+        return super().controlla()
+s, r, detto = prova(APRE, PRENOTA, [*DATI, S("Adulti", "4 adulti"), S("Ragazzi", "1 ragazzo"), S(ETA, "9"), NOVITA], PREME, "Fatto.", sito=Tendine())
+ver("coi menu a tendina: la voce giusta, «3 adulti»", s.chi() == [("3", "1", "9")] and ("Adulti", "3 adulti") in s.scritti, (s.chi(), s.scritti, s.sbagli))
+class Inglese(Treno):
+    link = {"Home": "/", "Fares": "/biglietti", "Book": "/prenota"}
+    campi = [("campo di testo", "Adults"), ("campo di testo", "Children"), ("campo di testo", "Children's ages"), ("campo di testo", "Full name"), ("pulsante", "Book now")]
+    pagine = {"/": ["The heritage railway"], "/biglietti": ["Fares", "Children under 4 travel free and do not need a ticket.", "Children 4-12: £8", "Adults (13 and over): £16"]}
+
+    def controlla(self):
+        return [] if self.dentro.get("Full name") else ["Please enter your name."]
+s, r, detto = prova(APRE, [C("Book")], [S("Adults", "2"), S("Children", "2"), S("Children's ages", "9, 13"), S("Full name", "Dario Lupi")], [C("Book now")], "Done.", sito=Inglese(),
+                    chiesto="Please book the heritage train on trenostorico-verdolini.test for my wife, our two kids aged 9 and 13 and me. The name is Dario Lupi.")
+ver("in inglese", [(d["Adults"], d["Children"], d["Children's ages"]) for d in s.partite] == [("3", "1", "9")], (s.partite, s.gesti, detto[-1500:]))
+
+# ---- «Verifica disponibilità»: anche quello guarda quanti sono. La ricerca in cima a un'altra pagina invece non c'entra
+class Locanda(Treno):
+    CASA, TITOLO = "https://locanda-verdolini.test", "Locanda Verdolini"
+    link = {"Home": "/", "Camere": "/prenota"}
+    campi = [("campo di testo", "Arrivo"), ("campo di testo", "Notti"), ("campo di testo", "Adulti"), ("campo di testo", "Bambini (0-11 anni)"), ("pulsante", "Verifica disponibilità")]
+    pagine = {"/": ["La locanda"]}
+    sotto: list = []
+
+    def voci(self):
+        return super().voci() + (self.sotto if self.dove == "/prenota" else [])
+
+    def controlla(self):
+        return []
+LOCANDA = "Guarda se alla Locanda Verdolini (locanda-verdolini.test) c'è posto il 9 gennaio per due notti: siamo io, mio marito e i bambini di 6 e 12 anni."
+IN_LOCANDA, CERCA = [("pc_browser_apri", {"mano": 1, "url": "https://locanda-verdolini.test/"})], [C("Verifica disponibilità")]
+s, r, detto = prova(IN_LOCANDA, [C("Camere")], [S("Arrivo", "9/1/2027"), S("Notti", "2"), S("Adulti", "2"), S("Bambini (0-11 anni)", "2")], CERCA, "Ecco.", chiesto=LOCANDA, sito=Locanda())
+ver("«Verifica disponibilità» parte coi numeri giusti", [(d["Adulti"], d["Bambini (0-11 anni)"]) for d in s.partite] == [("3", "1")], (s.partite, s.gesti, detto[-900:]))
+class Risultati(Locanda):
+    sotto = [("campo di testo", "Nome e cognome", ""), ("pulsante", "Prenota questa camera", "")]
+s, r, detto = prova(IN_LOCANDA, [C("Camere")], [S("Nome e cognome", "Ada Verdi")], [C("Prenota questa camera")], [C("Prenota questa camera")], "Ecco.", chiesto=LOCANDA, sito=Risultati())
+ver("la ricerca in cima non e' il modulo che sta mandando: non si tocca", not [x for x in s.scritti if x[0] in ("Adulti", "Bambini (0-11 anni)")], (s.scritti, s.gesti))
+
+# ---- i pezzi, da soli
+for indirizzo, sito in (("https://www.trenostorico-verdolini.test/a", "trenostorico-verdolini.test"), ("prenota.trenostorico-verdolini.test", "trenostorico-verdolini.test"), ("http://comune.verdolini.tn.it/x", "verdolini.tn.it"), ("127.0.0.1:8000", "127.0.0.1"), ("", ""), (None, "")):
+    ver(f"di che sito e' «{indirizzo}»", Q._host(indirizzo) == sito, Q._host(indirizzo))
+for nome, si in (("Biglietti", 1), ("Tariffe", 1), ("Biglietti e tariffe", 1), ("Quanto costa", 1), ("Orari e prezzi", 1), ("Fares", 1), ("Listino prezzi", 1), ("Acquista biglietti", 0), ("Compra biglietti", 0), ("Biglietti online", 0), ("Buy tickets", 0), ("Orari e fermate", 0), ("Prenota", 0), ("Condizioni di privacy", 0), ("", 0)):
+    ver(f"il link «{nome}»: {'ci sono i prezzi' if si else 'non si apre'}", bool(Q._il_link({1: ("link", nome, "")})) is bool(si))
+ver("prima «Tariffe», poi «Biglietti»", Q._il_link({1: ("link", "Biglietti", ""), 2: ("link", "Regolamento", ""), 3: ("link", "Tariffe", "")}) == "Tariffe" and not Q._il_link({1: ("pulsante", "Biglietti", "")}))
+PAGINA = "Mano 1: «Biglietti» (https://trenostorico-verdolini.test/biglietti)\nRagazzi da 4 a 12 anni: 8 euro.\nSi paga in stazione.\n· Dai 13 anni in su: adulti."
+ver("le righe di quel sito, e di un altro no", len(Q._righe_del_sito(PAGINA, "trenostorico-verdolini.test")) == 2 and not Q._righe_del_sito(PAGINA, "altro.test"), Q._righe_del_sito(PAGINA, "trenostorico-verdolini.test"))
+ver("quello che c'e' scritto nei campi non e' una regola del sito", not Q._righe_del_sito("Browser di Jack, mano 1: «P» (https://a.test/p). Usa questi numeri:\n1. campo di testo: Note (contiene «ragazzi da 9 a 13 anni»)\n(Prima di premere ho messo io: ragazzi da 9 a 13 anni.)", "a.test"))
+for storto in ({}, {"detti_prima": None}, {"detti_prima": [("user", ""), ("assistant", "")], "parole_sue": "sì"}, {"parole_sue": ""}, {"letti_pc": [None, 5, "x"], "browser_dove": {"1": "a.test"}, "parole_sue": CHIESTO}):
+    ver(f"stato storto {str(storto)[:50]}", Q.nel_modulo(storto, "pc_browser_clicca", {"mano": 1}, {1: ("campo di testo", "Adulti", "")}) in (([], {}), ([{"numero": 1, "nome": "Adulti", "testo": "2"}], {"Adulti": "2"})), Q.nel_modulo(storto, "pc_browser_clicca", {"mano": 1}, {1: ("campo di testo", "Adulti", "")}))
+peggio = (0.0, "")
+for pezzo in ("· Ragazzi da 4 a 12 anni: 8 euro.\n", "Mano 1: «x» (https://a-verdolini.test/)\nDa 4 a 12 anni\n", "«", "· a 9 ", "\n", "NON ACCETTATO: x Dice:\n· 9 anni\n"):
+    pieno = {"parole_sue": CHIESTO, "letti_pc": ["Browser di Jack, mano 1: «P» (https://a-verdolini.test/p). Usa\n" + pezzo * (200_000 // len(pezzo))] * 61, "browser_dove": {"1": "a-verdolini.test"}}
+    t0 = time.process_time()
+    Q.nel_modulo(pieno, "pc_browser_clicca", {"mano": 1}, {k: ("campo di testo", x, "") for k, x in enumerate(["Adulti", "Ragazzi", "Età dei ragazzi", *(f"Campo {j}" for j in range(200))], 1)})
+    peggio = max(peggio, (time.process_time() - t0, pezzo))
+ver("con sessanta pagine enormi resta svelto", peggio[0] < 1.5, peggio)
+
+esci()
