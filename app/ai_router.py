@@ -6653,7 +6653,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie"):   # di una fila la dice pc_passi, in fondo
         tornato = _righe_pronte(stato) + la_sua_riga.nota(stato, nome, argomenti, esito, la_sua_riga.parole(stato))
         esito += tornato
-    return esito + elenco_visto.nota(stato, nome, argomenti, esito) + riga_aperta.nota(estranei.chiesto(stato), esito) + quello_giusto.segna(stato, esito, estranei.chiesto(stato), estranei.intera(stato)) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.detto_da_lui(stato)) + per_ognuno.pronta(stato, estranei.intera(stato), esito) + cambi_di_parole.nel_campo(stato, nome, argomenti, estranei.intera(stato))
+    return esito + elenco_visto.nota(stato, nome, argomenti, esito) + riga_aperta.nota(estranei.chiesto(stato), esito) + quello_giusto.segna(stato, esito, estranei.chiesto(stato), estranei.intera(stato)) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.detto_da_lui(stato)) + dato_rimasto.si_cerca_cosi(stato, nome, argomenti, esito, estranei.detto_da_lui(stato)) + per_ognuno.pronta(stato, estranei.intera(stato), esito) + cambi_di_parole.nel_campo(stato, nome, argomenti, estranei.intera(stato))
 
 
 async def _letto_senza_aprirlo(stato: dict, pc: dict, esito: str) -> str:

@@ -15,6 +15,7 @@ Quando una scheda si apre, queste cose si dicono subito: cosi' si sa dove metter
 Ferma una volta sola: se lo si ripreme parte, perche' puo' aver ragione lei. Solo regole, niente AI. Sta sul server: vale per ogni computer e per ogni programma."""
 from __future__ import annotations
 
+import json
 import re
 
 from . import elenco_visto, fine_lavoro, ora_giusta, pc_pagina, quando_detto, quanto_in_tutto, scambi
@@ -520,6 +521,43 @@ def _i_suoi_campi(elenco: dict, n: int) -> list[tuple]:
         if elenco[k][0] in _CAMPI and elenco[k][1]:
             fuori.insert(0, elenco[k])
     return fuori
+
+
+# «Numero cliente» non vuole il numero della fattura: se il campo dice di che numero parla, deve averne parlato anche l'utente.
+_DI_CHE_NUMERO = tuple(re.compile(rf"(?i)\b(?:{g})") for g in (
+    r"ordin|order|bestell|command|pedid|encomend", r"prenot|book|reserv|réserv|buchung|vol[oi]\b|viagg|bigliett|ticket|tren[oi]|pnr|flight|flug", r"spediz|pacc|coll[oi]\b|consegn|track|shipment|parcel|sendung|paket|colis|env[ií]o|rastre",
+    r"pratic", r"tesser|soci[oa]?\b|member|mitglied", r"polizz|assicur|policy|insur|versicher|seguro", r"contratt|contract|vertrag|contrat", r"client|customer|kunden", r"fattur|invoice|rechnung|factur|fatur", r"bollett|utenz|bill\b",
+    r"targ|auto\b|macchin|veicol|moto|scooter|plate|vehicle|kennzeichen|plaque|matr[ií]cula", r"matricol", r"conto|account|konto|compte|cuenta|conta\b", r"serial|serie|imei"))
+
+
+# Numeri e codici che non sono quelli dell'ordine: il fiscale, il CAP, quante persone, il civico, la carta.
+_ALTRI_CODICI = re.compile(r"(?i)fiscal|steuer|\bnif\b|\bdni\b|\bssn\b|\btax\b|\bcap\b|post[ae]|\bzip\b|\bplz\b|person|ospit|coperti|nott[ei]|camer|guest|people|night|room|adult|bambin|child|quant|pezzi|piano|civic|intern[oa]|\bcasa\b|\bcart[ae]\b|"
+                           r"\bcard\b|karte|tarjeta|cart[aã]o|\biban\b|\bcv[vc]\b|scaden|verific|\bsms\b|\botp\b|sicurezza|security|\bpin\b")
+
+
+def si_cerca_cosi(stato: dict, nome: str, a: dict, esito: str, chiesto) -> str:
+    """Davanti c'e' dove si cerca l'ordine, la prenotazione, la pratica, e codice e cognome l'utente li ha gia' detti: campi e pulsante in una fila sola. Un'AI ci metteva tre domande (26/12/2026)."""
+    if nome not in (*_PREME, "pc_finestre", "pc_apri", "pc_premi_tasti", "pc_browser_apri") or not isinstance(chiesto, str) or not chiesto.strip() or esito.startswith(("Errore", "NON ")):
+        return ""
+    pagina = nome.startswith("pc_browser_")
+    elenco, puliti = elenco_visto._elenco(stato, "pc_browser_clicca" if pagina else "pc_clicca_elemento", a), ""
+    for n, v in list(elenco.items())[:300]:
+        if v[0] != "pulsante" or not _GUARDA.match(v[1]) or not 1 <= len(campi := _i_suoi_campi(elenco, n)) <= 4 or any(c[0] != "campo di testo" or c[2] or _DI_SERVIZIO.search(c[1]) for c in campi):
+            continue
+        chiave, puliti = (pagina, v[1], *(c[1] for c in campi)), puliti or _senza_pulsanti(stato, chiesto)
+        valori = [list(dict.fromkeys(_per_questo_campo(c[1], puliti))) for c in campi]
+        codici = [c[1] for c, q in zip(campi, valori) if len(q) == 1 and re.search(r"\d", q[0]) and _CAMPO_CODICE.search(c[1]) and not _CAMPO_GIORNO.search(c[1]) and not _CAMPO_TELEFONO.search(c[1])]
+        if any(_CAMPO_CODICE.search(c[1]) and _ALTRI_CODICI.search(c[1]) for c in campi):
+            continue
+        if chiave in stato.setdefault("cerche_dette", set()) or not codici or any(len(q) != 1 for q in valori) or len({q[0] for q in valori}) != len(valori):
+            continue
+        if any((suoi := [g for g in _DI_CHE_NUMERO if g.search(c)]) and not any(g.search(puliti) for g in suoi) for c in codici):
+            continue
+        stato["cerche_dette"].add(chiave)
+        fila_ = {"dove": "browser" if pagina else "schermo", **({"mano": int(a["mano"])} if pagina and str(a.get("mano") or "").isdigit() else {}),
+                 "passi": [*({"fai": "scrivi", "nome": f"campo di testo: {c[1]}", "testo": q[0]} for c, q in zip(campi, valori)), {"fai": "clicca", "nome": f"pulsante: {v[1]}"}]}
+        return "\n(Quello che serve qui l'utente l'ha gia' detto. Gia' pronto, in una volta sola: pc_passi con " + json.dumps(fila_, ensure_ascii=False) + ")"
+    return ""
 
 
 def _senza_pulsanti(stato: dict, chiesto: str) -> str:

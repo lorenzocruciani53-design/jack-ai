@@ -87,6 +87,29 @@ prima = [{"role": "user", "content": CHIESTO}, {"role": "assistant", "content": 
 r, v = jack(Cassetta(), "Sì, procedi.", APRI, nel_sito("Guarda o cambia il tuo ordine"), nel_sito("Guarda o cambia il tuo ordine"), "Ecco.", prima=prima)
 ver(not any("«Come»" in x for x in visti(v)), "«Come funziona» non e' un dato dell'utente", visti(v)[1:2])
 
+# si e' appena aperta la pagina dove si cerca, e i dati li ha gia' detti: campi e pulsante in una fila sola (26/12/2026)
+r, v = jack(Cassetta(), CHIESTO, APRI, nel_sito(("campo di testo: Codice dell'ordine", "OR-2318"), ("campo di testo: Cognome", "Grassi"), "pulsante: Mostra l'ordine"), "Ho aperto l'ordine.")
+PRONTA = '"passi": [{"fai": "scrivi", "nome": "campo di testo: Codice dell\'ordine", "testo": "OR-2318"}, {"fai": "scrivi", "nome": "campo di testo: Cognome", "testo": "Grassi"}, {"fai": "clicca", "nome": "pulsante: Mostra l\'ordine"}]'
+ver(any("Gia' pronto, in una volta sola: pc_passi con" in x and PRONTA in x for x in visti(v)[:1]) and FATTI == [("OR-2318", "Grassi")], "la pagina si apre, e la fila di gesti e' gia' pronta", (visti(v)[:1], FATTI))
+ver(sum(x.count("Quello che serve qui l'utente l'ha gia' detto") for x in visti(v)) == 1, "si dice una volta sola", visti(v))
+
+
+def pagina_(campi, bottone):
+    s = {"pc_id": "", "elenchi_pc": {("browser", "", "1"): {k: x for k, x in enumerate([("link", "Home", ""), *(("campo di testo", c, "") for c in campi), ("pulsante", bottone, "")], 1)}}}
+    return lambda detto: D.si_cerca_cosi(s, "pc_browser_clicca", {"mano": 1}, "Browser di Jack, mano 1", detto)
+
+
+for campi, bottone, detto, si in (
+        (("Numero di spedizione",), "Traccia", "dov'è il pacco 9988776655?", ["9988776655"]), (("Codice prenotazione", "Cognome"), "Trova la prenotazione", "cambia il posto: prenotazione VR4471, intestata a Conti", ["VR4471", "Conti"]),
+        (("Booking code", "Surname"), "Find", "booking QX77Z under the name Miller, move it to Friday", ["QX77Z", "Miller"]), (("Targa",), "Verifica", "guarda quando scade la revisione della targa AB123CD", ["AB123CD"]),
+        (("Numero cliente",), "Avanti", "paga la fattura 118", []), (("Codice fiscale", "Password"), "Accedi", "ordine OR-2318 a nome Grassi", []), (("Codice dell'ordine",), "Salva", CHIESTO, []), (("Cerca nel sito",), "Cerca", CHIESTO, []),
+        (("E-mail",), "Continua", "la mia mail è rosa@esempio.it, prenota per sabato", []), (("Nome", "E-mail"), "Vai", "sono Rosa Verdolini, rosa@esempio.it", []), (("Codice dell'ordine", "Cognome"), "Mostra", "ordini OR-2318 e OR-2319 a nome Grassi", []),
+        (("Codice fiscale",), "Avanti", "ordine OR-2318 a nome Grassi", []), (("CAP o codice postale",), "Verifica", "ordine OR-2318, spedito a 04016", []), (("Numero di persone",), "Cerca", "prenotazione VR4471 per 4 persone", []),
+        (("Numero della carta",), "Continua", "ordine OR-2318 a nome Grassi", []), (("Codice ricevuto per SMS",), "Verifica", "ordine OR-2318", []), (("Numero di tessera", "Cognome"), "Entra", "tessera 40021873 a nome Verdolini", ["40021873", "Verdolini"]),
+        (("Codice dell'ordine", "Cognome"), "Mostra", "ordine OR-2318", []), (("Codice sconto",), "Verifica", "ordine OR-2318 a nome Grassi", []), ((), "Mostra", CHIESTO, []), (("Numero",), "Cerca", None, [])):
+    n = pagina_(campi, bottone)(detto)
+    ver(bool(n) == bool(si) and all(f'"testo": "{x}"' in n for x in si), f"{', '.join(campi) or 'nessun campo'} + «{bottone}», «{str(detto)[:44]}»: {si or 'niente'}", n)
+
 # ------------------------------------------------------------------ i pezzi
 for campo, detto, voglio in (
         ("Cognome", CHIESTO, ["Grassi"]), ("Codice dell'ordine", CHIESTO, ["OR-2318"]), ("Numero di prenotazione", "la prenotazione è la VR4471, intestata a Conti Rosa", ["VR4471"]), ("Intestatario", "la prenotazione è la VR4471, intestata a Conti Rosa", ["Conti Rosa"]),
