@@ -4426,7 +4426,7 @@ def _racconta_le_tappe(stato: dict) -> dict:
     stato["chiesto"] = stato["tappe"]["chiesto"]
     _mostra_da_solo(stato)
     lingua = (stato.get("prefs") or {}).get("lingua_app") or "it"
-    testo = note_tradotte.nella_sua(tappe.risposta(stato, lambda frase: lingue.tr(lingua, frase)), stato.get("chiesto"))
+    testo = formato.col_giorno(note_tradotte.nella_sua(tappe.risposta(stato, lambda frase: lingue.tr(lingua, frase)), stato.get("chiesto")))
     _evento("reset")
     _evento("testo", testo)
     return _chiudi(stato, testo)
@@ -8675,7 +8675,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, nomi_copiati.nella_risposta(stato, chi_firma.nella_risposta(stato, content))))))
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
-        onesta = note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}")
+        onesta = formato.col_giorno(note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}"))
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva
                 _evento("reset")

@@ -328,6 +328,9 @@ for f in ("più caldo: Palermo o Catania a gennaio?", "più semplice: come si ca
     chk(f"niente da riscrivere: {f[:50]!r}", not formato.da_riscrivere(f) and not formato.lavora_sul_suo(f))
 for coda in ("Nessuna suggerimento.", "Nessun suggerimento", "Suggerimenti:", "**Nessun suggerimento.**"):
     chk(f"in fondo non resta {coda!r}", formato.rifinita("in che anno?", f"La Notte stellata è di Van Gogh, del 1889.\n\n{coda}") == "La Notte stellata è di Van Gogh, del 1889.", formato.rifinita("in che anno?", f"La Notte stellata è di Van Gogh, del 1889.\n\n{coda}"))
+for storto, dritto in (("può cominciare già dall'18 gennaio 2027", "può cominciare già dal 18 gennaio 2027"), ("L'18 febbraio e il film dell'18 marzo", "Il 18 febbraio e il film del 18 marzo"),
+                       ("dall'8 marzo, l'11 maggio e dell'1 giugno", "dall'8 marzo, l'11 maggio e dell'1 giugno"), ("nell'800 e l'anno dopo", "nell'800 e l'anno dopo")):
+    chk(f"l'apostrofo davanti al giorno: {storto}", formato.col_giorno(storto) == dritto, formato.col_giorno(storto))
 chk("ma una frase vera resta", "nessun suggerimento utile" in formato.rifinita("che dici?", "Ho guardato: non c'è nessun suggerimento utile.\nVuoi altro?"))
 for f in ("piove a catinelle in inglese si dice it rains basins, giusto?", "«I have 20 years» è giusto per dire che ho vent'anni?", "in bocca al lupo in inglese si traduce in the mouth of the wolf?", "break a leg vuol dire rompiti una gamba, vero?"):
     chk(f"la sua traduzione va bene? {f[:40]!r}", "La prima parola" in formato.nota(f, campi.TRADUZIONE))
