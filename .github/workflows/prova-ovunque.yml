@@ -1,0 +1,62 @@
+name: Prova ovunque
+on:
+  push:
+    branches: [prova-ovunque]
+permissions:
+  contents: write
+concurrency:
+  group: prova-ovunque
+  cancel-in-progress: true
+jobs:
+  prove:
+    runs-on: ${{ matrix.pc }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        pc: [ubuntu-latest, windows-latest]
+        parte: [0, 1, 2, 3, 4, 5]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install --quiet -r requirements.txt
+      - env:
+          SECRET_KEY: prova-ci
+          TZ: Europe/Rome
+          PYTHONUTF8: "1"
+        run: |
+          mkdir -p uscita
+          fuori="test_fase_a test_fase_b test_stream test_aggiorna test_diag test_app_jack"
+          [ "${{ matrix.pc }}" = ubuntu-latest ] && fuori="$fuori test_dove_app test_jack_code_schermo test_mac_pc"
+          nomi=$(python - "$fuori" ${{ matrix.parte }} <<'PY'
+          import pathlib, sys
+          fuori, parte = set(sys.argv[1].split()), int(sys.argv[2])
+          print(" ".join(n for i, n in enumerate(sorted(p.stem for p in pathlib.Path("tests").glob("test_*.py") if p.stem not in fuori)) if i % 6 == parte))
+          PY
+          )
+          python tests/esegui_tutti.py $nomi 2>&1 | tee uscita/esito.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.pc }}-${{ matrix.parte }}
+          path: uscita
+          retention-days: 3
+  esiti:
+    needs: [prove]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: esiti}
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd esiti && git init -q -b esiti && git add -A
+          git -c user.name=pc-finti -c user.email=pc-finti@users.noreply.github.com commit -qm "Prova ${{ github.sha }} [skip ci] [skip render]"
+          git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" HEAD:refs/heads/prova-ovunque-esiti
