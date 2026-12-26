@@ -529,6 +529,27 @@ def _chieste(chiesto: str, sul_pc: bool) -> tuple[str, frozenset, bool, bool]:
     return quale, frozenset(fuori), hai, sicura
 
 
+# «My son deleted every single photo», «mon chat a marché sur le clavier», «por fin he ordenado el trastero»: racconta, non chiede.
+_RACCONTO = {
+    "en": r"^\W*+(?:finally|just|yesterday|today|last\s+\w{1,12}|this\s+morning|so|well|ugh|haha|and|then|i|we|he|she|they|it|my\s+\w{1,16}(?:\s+\w{1,16})?)\W{1,3}(?:(?:finally|just|already|have|'ve|has|had|also|only|nearly|almost)\W{1,3}){0,3}"
+          r"(?:\w{1,16}ed|jams?|lost|broke|threw|cut|put|found|left|went|sold|made|took|spent|bought|got|gave|keeps?|never|always|hates?|loves?)\b",
+    "de": r"^\W*+(?:(?:heute|gestern|endlich|mein\w{0,2}|unser\w{0,2})\s+(?:\w{1,20}\s+){0,2})?(?:ich\s+hab|hab(?:e|en)?|hat|haben|war|waren|bin|ist)\b(?!\s+(?:du|sie|ihr)\b)",
+    "fr": r"^\W*+(?:(?:c'est\s+bon\s+laisse|enfin|hier|bon|voilà|ce\s+matin)\W{1,3}){0,2}(?:j'ai|je\s+(?:l'ai|les\s+ai|viens|suis|me\s+suis)|on\s+(?:a|est)|il\s+a|elle\s+a|ils\s+ont|(?:mon|ma|mes|notre|nos)\s+\w{1,16}(?:\s+\w{1,16})?\s+(?:a|ont|est|sont|tombe\w{0,3}|fait|n[e'])\b)",
+    "es": r"^\W*+(?:(?:por\s+fin|ayer|hoy|al\s+final|esta\s+mañana)\W{1,3}){0,2}(?:he|hemos|ha|han|\w{2,14}(?:é|ó|aron|ieron|amos|imos)|(?:mi|mis|nuestr[oa]s?)\s+\w{1,16}(?:\s+\w{1,16})?\s+(?:ha|han|es|está|tiene|\w{1,14}ó))\b",
+    "pt": r"^\W*+(?:(?:finalmente|ontem|hoje|enfim|por\s+fim)\W{1,3}){0,2}(?:já\s+)?(?:\w{2,14}(?:ei|ou|eram|aram|iram|ámos|emos)|(?:[ao]s?\s+)?(?:minha|meu|nossa|nosso)s?\s+\w{1,16}(?:\s+\w{1,16})?\s+(?:só|foi|está|tá|tem|\w{1,14}ou))\b",
+}
+
+
+def chiede_qualcosa(testo) -> bool:
+    """C'e' almeno una frase che chiede di fare qualcosa? Un racconto («my son deleted every single photo»), una domanda («does Windows empty the bin on its own?») e un testo da sistemare qui no.
+    In italiano, o in una lingua che non conosce, dice di si': decide chi chiama."""
+    t = _liscia(testo[:_CHIEDE_MASSIMO] if isinstance(testo, str) else "").strip()
+    quale = lingua(t)
+    if quale not in LINGUE or _chieste(t, True)[1]:
+        return True
+    return any(re.search(r"\w", f) and not _r(_DOMANDA[quale]).search(f) and not _r(_RACCONTO[quale]).search(f) and not _parla_di(quale, "testo").search(f) for f in _FRASE.split(t))
+
+
 # «Yes, go ahead», «ja, mach das», «vas-y», «dale», «pode fazer»: vale per quello che aveva chiesto prima.
 _SI = re.compile(
     r"(?i)^\W*+(?:(?:yes|yeah|yep|yup|ok|okay|sure|please|go\s+(?:ahead|for\s+it)|do\s+(?:it|that)|try\s+again|again|now|just|proceed|continue|perfect|great|thanks|both|all\s+of\s+them|"

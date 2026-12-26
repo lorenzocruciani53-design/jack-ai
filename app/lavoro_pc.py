@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import dieta, dove_disegnare, programmi, testo_interno
+from . import dieta, dove_disegnare, fatto_lingue, in_italiano, programmi, testo_interno
 
 _I = re.IGNORECASE
 # I programmi che si nominano di piu' e non sono di serie (quelli di serie, in tante lingue, li conosce programmi.py).
@@ -120,11 +120,26 @@ def solo_un_documento(testo) -> bool:
     return isinstance(testo, str) and _suo_documento(testo[:3000]) and not _uso_dei_programmi(testo[:3000])
 
 
-def _uso(testo: str) -> bool | None:
-    """True: da fare col computer. False: file e codice. None: da queste parole non si capisce."""
+# «Cancella le due versioni vecchie del mio curriculum», «fai una copia del contratto», «togli le righe vuote dal file clienti»: in una sessione su un PC senza una cartella scelta, le sue cose stanno su quel
+# computer. In una cartella di programmi no: «togli la foto dalla pagina» si fa nel codice (26/12/2026).
+_COSE_SUE = (r"(?:foto|immagin\w+|fattur\w+|ricevut\w+|scontrin\w+|contratt[oi]|document\w+|curricul\w+|cv|files?|righ[ae]|fogli[oa]?|scansion\w+|pdf|presentazion\w+|video|canzon\w+|musica|jazz|versioni|cop[ei]\w{1,2}|schermat[ae]|calendario|agenda|"
+             r"tesi|antivirus|programm\w+|cuffie|(?:hard )?disk|disco|chiavetta|stampant[ei])")
+_SULLE_SUE_COSE = re.compile(
+    r"\b(?!\w{1,16}(?:at|it|ut)[oaie]\b)(?:cancell|elimin|butt|spost|copi|duplic|rinomin|ordin|riordin|raggrupp|sistem|aggiung|salv|scaric|convert|unisc|divid|separ|archivi|togli|raddrizz|ruot|ritagli|comprim|masterizz|scansion|mett|disinstall|"
+    r"aggiorn|evidenzi|color|recuper|colleg|scolleg|segn)\w{0,8}\b"
+    rf"[^.!?\n]{{0,80}}\b{_COSE_SUE}\b|\bfa(?:i|mmi|cci)\s+(?:una|la)\s+copia\b", _I)
+
+
+def _uso(testo: str, sue_cose: bool = False) -> bool | None:
+    """True: da fare col computer. False: file e codice. None: da queste parole non si capisce. sue_cose: le cose che nomina (una foto, un contratto) stanno di sicuro su quel computer."""
     if _CODICE.search(_NUMERO_SUO.sub(" ", testo)):
         return False
-    return True if _uso_dei_programmi(testo) or _suo_documento(testo) or _del_computer(testo) else None
+    if _uso_dei_programmi(testo) or _suo_documento(testo) or _del_computer(testo):
+        return True
+    nuovo = in_italiano.traduci(testo)   # «vide la corbeille», «Sperr den PC»: le stesse parole, in italiano
+    if nuovo and not fatto_lingue.chiede_qualcosa(testo):   # «my son deleted every photo from our trip», «does Windows empty the bin on its own?»
+        return None
+    return True if nuovo and _uso_dei_programmi(nuovo) or sue_cose and _SULLE_SUE_COSE.search(nuovo or testo) else None
 
 
 def _del_computer(testo: str) -> bool:
@@ -138,11 +153,11 @@ def _uso_dei_programmi(testo: str) -> bool | None:
     return True if _USO.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
 
 
-def e_uso(testo, prima: list[str] | tuple = ()) -> bool:
-    """La richiesta e' da fare coi programmi, coi siti o con le impostazioni del computer? prima: i messaggi dell'utente prima di questo, dal piu' vecchio."""
+def e_uso(testo, prima: list[str] | tuple = (), sue_cose: bool = False) -> bool:
+    """La richiesta e' da fare coi programmi, coi siti o con le impostazioni del computer? prima: i messaggi dell'utente prima di questo, dal piu' vecchio. sue_cose: vedi _uso."""
     if not isinstance(testo, str) or not testo.strip():
         return False
-    detto = _uso(testo[:3000])
+    detto = _uso(testo[:3000], sue_cose)
     if detto is None and len(testo.strip()) <= _CORTO:
         detto = next((x for t in reversed(list(prima)[-3:]) if (x := _uso(str(t)[:3000])) is not None), None)
     return bool(detto)
@@ -234,11 +249,14 @@ _IL_DOCUMENTO = ("- Il documento che vuole (Word, Excel, PDF, presentazione) si 
                  "Non aprire Word o Excel, e non scriverlo come un file di testo: non si aprirebbe.\n")
 
 
+INIZIO = "QUESTA RICHIESTA si fa"   # da qui richieste_leggere capisce che e' un lavoro sul computer
+
+
 def _questa_sessione(paragrafo: str, documento: bool = False) -> str:
     """Al posto delle regole per scrivere codice: dove si lavora, e che la richiesta si fa coi programmi del computer."""
     m = re.search(r"sul computer «([^»]*)» \(([^)]*)\)", paragrafo)
     dove = f"sul computer «{m[1]}» ({m[2]})" if m else "sul computer dell'utente"
-    return (f"QUESTA RICHIESTA si fa {dove}, coi suoi programmi, coi siti o con le sue impostazioni: usa gli strumenti pc_*, come farebbe una persona seduta li' davanti.\n"
+    return (f"{INIZIO} {dove}, coi suoi programmi, coi siti o con le sue impostazioni: usa gli strumenti pc_*, come farebbe una persona seduta li' davanti.\n"
             "- Il gestionale, il programma, la finestra, il file o la cartella che l'utente nomina sono SU QUEL COMPUTER. Guardali li' (pc_finestre, pc_apri, pc_elementi): non cercarli sul web e non dire che "
             "non hai accesso.\n"
             + (_IL_DOCUMENTO if documento else _DENTRO_IL_PROGRAMMA) +
@@ -737,18 +755,19 @@ def sta_da_lui(chiesto, query, sul_pc: bool) -> str:
 def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool = False) -> list[dict]:
     """Gli strumenti per questa richiesta, nell'ordine di prima; in fondo «altri_strumenti» coi nomi di quelli rimasti fuori."""
     ci_sono = {dieta._nome(t) for t in tools}
-    scelti = dieta._trova(SCHERMO, ci_sono) | (ci_sono & usati)
+    scelti, scritta = dieta._trova(SCHERMO, ci_sono) | (ci_sono & usati), domanda
+    domanda = in_italiano.anche(domanda)
     for nomi, parole in _FAMIGLIE:
         famiglia = dieta._trova(nomi, ci_sono)
         if parole.search(domanda) or famiglia & usati:
             scelti |= famiglia
     from . import file_di_code, nella_cartella
-    if nella_cartella.da_creare(domanda):   # «fammi un foglio Excel con…»: senza, scriveva un testo dentro a un .xlsx (25/12/2026)
+    if nella_cartella.da_creare(scritta):   # «fammi un foglio Excel con…»: senza, scriveva un testo dentro a un .xlsx (25/12/2026)
         scelti |= dieta._trova(("crea_file", "crea_presentazione"), ci_sono)
     dove_suo = _FILE.search(domanda) or re.search(r"gestional|programm|\bdesktop\b|scrivania|\bpc\b|computer", domanda, _I)
     if re.search(r"\b(?:online|internet|sul web)\b", domanda, _I) or _SUL_WEB.search(domanda) and not (dove_suo or _INDIRIZZO.search(domanda) or re.search(_SITI, domanda, _I)):
         scelti |= dieta._trova(("ricerca_web", "leggi_pagina_web"), ci_sono)
-    if CARTELLA[0] in usati or cartella_sua and _FILE.search(domanda) or file_di_code.voluti(domanda):   # «salva in nota.txt l'ultimo messaggio di…»: leggeva il messaggio, e la nota non la scriveva nessuno
+    if CARTELLA[0] in usati or cartella_sua and _FILE.search(domanda) or file_di_code.voluti(scritta):   # «salva in nota.txt l'ultimo messaggio di…»: leggeva il messaggio, e la nota non la scriveva nessuno
         scelti |= dieta._trova(CARTELLA, ci_sono)
     if not scelti & set(SITI):  # un sito puo' servire sempre: la porta d'ingresso c'e', gli altri arrivano appena la usa
         scelti |= ci_sono & {"pc_browser_apri"}

@@ -10,6 +10,8 @@ import re
 from . import allegati
 from . import dieta
 from . import file_di_code
+from . import in_italiano
+from . import lavoro_pc
 from .istruzioni import (
     SYSTEM_PROMPT, _PAROLE_VUOTE, _RE_DOMANDA_SU_JACK, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA,
 )
@@ -187,6 +189,15 @@ _INTENTI_IN_CODE = [(re.compile(r, re.I), nomi) for r, nomi in (
      ("pubblica_app", "app_online")),
     (r"\b(?:vai|entra|accedi|naviga|apri|cerca|guarda)\b[^.,;:\n]{0,20}\bsit[oi]\b", _BROWSER),
 )]
+# Quando la richiesta si fa col computer (lavoro_pc) queste parole parlano delle cose dell'utente, non di un programma da scrivere.
+_INTENTI_SUL_PC = [(re.compile(r, re.I), nomi) for r, nomi in (
+    (r"\b(?:stamp|cancell|elimin|svuot|duplic|riordin|raggrupp|archivi|smist|ordin|convert|unisc|divid|comprim|raddrizz|ruot|recuper|ripristin|masterizz)\w*|\b(?:togli|copia|copi[ae]|aggiungi)\b|\bcurricul|\bcv\b|\btesi\b", ("pc_file_leggi", "pc_file_cambia")),
+    (r"\bfogli[oa]?\b|\brig(?:a|he)\b|\bspese\b|\btabell", ("pc_foglio", "pc_file_leggi")),
+    (r"\bwi-?fi\b|bluetooth|\bcuffi|\bcolleg|\bscolleg|\b(?:dis)?install|\bspegn|\briavvi|\baggiorn|\bnotifich|\btastiera|\bscansion|\bantivirus|\bstampante", ("pc_comando", "pc_apri", "pc_elementi", "pc_clicca_elemento")),
+    (r"\bscaric|\bordina\b|\bcompra|\bdisdi|\bannull", ("pc_browser_apri",)),
+    (r"\bmusica\b|\bcanzon|spotify|playlist|\bjazz\b|\bpodcast", ("musica", "pc_apri", "pc_elementi", "pc_clicca_elemento")),
+)]
+_PER_COMINCIARE = ("pc_apri", "pc_elementi", "pc_clicca_elemento", "pc_comando")   # nessuna parola nota («disinstalla quel coso»): «altri_strumenti» da solo costava un giro
 _ISTRUZIONI_DI_CODE = ("JACK CODE. Questa chat", "JACK CODE SUL PC. Questa sessione")
 # Qui queste parole parlano del programma da scrivere, non degli strumenti delle chat normali: «aggiungi un pulsante» portava il
 # registro delle spese, «un gioco in HTML» l'app da mettere online. «Mandami una mail», «ricordami», «un PDF» valgono ancora.
@@ -234,16 +245,21 @@ def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
         usati.add("leggi_pagina_web")
     elif not dieta.e_un_saluto(messages):
         usati.add("ricerca_web")
-    domanda = _testo_utente(messages)
+    scritta = _testo_utente(messages)
+    domanda = in_italiano.anche(scritta)   # gli strumenti li scelgono parole italiane: «Papierkorb leeren» non ne trovava nessuno (26/12/2026)
     code = in_jack_code(tools) and not dieta.e_un_saluto(messages)
     chiama = _PAROLE_DEI_PROGRAMMI.sub(" ", domanda) if code and not _UN_MESSAGGIO_VERO.search(domanda) else domanda
-    if code and file_di_code.voluti(domanda):   # «scrivi conta.py. Lancialo»: e' il programma appena scritto, non uno da aprire sul PC
+    if code and file_di_code.voluti(scritta):   # «scrivi conta.py. Lancialo»: e' il programma appena scritto, non uno da aprire sul PC
         chiama = _LANCIALO.sub(" ", chiama)
     usati |= {n for r, nomi in _INTENTI_STRUMENTI if r.search(chiama) for n in nomi}
     ci_sono = {t["function"]["name"] for t in tools}
     usati |= dieta.per_la_domanda(chiama, ci_sono) | ({dieta.ALTRI} & ci_sono)
     if code:
         usati |= (SEMPRE_IN_CODE & ci_sono) | {n for r, nomi in _INTENTI_IN_CODE if r.search(domanda) for n in nomi}
+    if messages and lavoro_pc.INIZIO in str(messages[0].get("content") or "")[:60_000]:
+        usati |= {n for r, nomi in _INTENTI_SUL_PC if r.search(domanda) for n in nomi}
+        if not any(n.startswith("pc_") for n in usati & ci_sono):
+            usati |= set(_PER_COMINCIARE)
     cercate = _radici_brevi(domanda)
     radici = [_radici_brevi(t["function"]["name"].replace("_", " ") + " " + (t["function"].get("description") or ""))
               for t in tools]

@@ -6484,7 +6484,7 @@ async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
     if not isinstance(chiesto, str) or ultime_novita.di_jack(chiesto):
         return None
     storia = [str(m["content"]) for m in history[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
-    usa = lavoro_pc.e_uso(chiesto, storia) and not (stato.get("con_allegati") and lavoro_pc.solo_un_documento(chiesto))
+    usa = lavoro_pc.e_uso(chiesto, storia, sue_cose=da_un_file.sul_computer(stato)) and not (stato.get("con_allegati") and lavoro_pc.solo_un_documento(chiesto))
     nomi = [] if usa else lavoro_pc.forse_programmi(chiesto, storia)   # «nella Rubrica Facile segna che…»: se e' un programma di quel PC lo sa il PC
     if not usa and not nomi:
         return None
