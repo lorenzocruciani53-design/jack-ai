@@ -42,7 +42,7 @@ ver(not s.get("da_fare_lei"), "prende il posto di un file dell'utente: l'app da 
 d = nonno()
 s = stato(RICORDI)
 r = leggi(s, azione="leggi", cartella="Documenti/Nonno/Copie", file=["ricordi 17 dicembre.txt", "ricordi 20 dicembre.txt", "ricordi 22 dicembre.txt"])
-ver("Confronto fatto dall'app fra 3 versioni" in r and "MANCA 7-10" in r and '"in": "ricordi.txt"' in r, "letti insieme: il confronto e' in fondo", r[-900:])
+ver("Confronto fatto dall'app fra 4 versioni" in r and "MANCA 7-10" in r and "(il file di adesso)" in r and GIUSTA in r, "letti insieme: il confronto e' in fondo, e il file di adesso l'ha cercato l'app", r[-900:])
 r = [leggi(s, azione="leggi", file=[f"Documenti/Nonno/{n}"]) for n in ("ricordi.txt", "Copie/ricordi 15 dicembre.txt")][-1]
 ver("fra 5 versioni" in r and "(il file di adesso)" in r and GIUSTA in r, "e letti uno per volta si sommano", r[-1100:])
 
@@ -198,6 +198,44 @@ for nomi in (("verbale 7 marzo.txt", "verbale 12 aprile.txt"), ("contratto Verdo
 d = nonno()
 r = leggi(stato("Che differenza c'è fra ricordi 17 dicembre e ricordi 20 dicembre?"), azione="leggi", cartella="Documenti/Nonno/Copie", file=["ricordi 17 dicembre.txt", "ricordi 20 dicembre.txt"])
 ver("MANCA 7" in r and "sostituisci" not in r, "due versioni vere, e chiede solo la differenza: il confronto si', la chiamata no", r[-600:])
+# ---- «ricordi di nonno Aldo.txt», e le copie si chiamano solo «ricordi 17 dicembre.txt» (26/12/2026, con un'AI vera: l'app proponeva un «ricordi.txt» che non c'era)
+ALDO = RICORDI.replace("Nel file dei ricordi", "Ho combinato un guaio con i ricordi di nonno Aldo: nel file")
+VERA = '"file": ["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], "in": "Documenti/Nonno/ricordi di nonno Aldo.txt", "sostituisci": true'
+
+
+def aldo(*altri):
+    d = nonno()
+    (d / "ricordi.txt").rename(d / "ricordi di nonno Aldo.txt")
+    for a in altri:
+        (d / a).write_text("Pane, latte, uova.", encoding="utf-8")
+    return d
+
+
+for altri in ((), ("lista della spesa.txt",), ("lista della spesa.txt", "ricordi di nonna Pina.txt")):
+    d = aldo(*altri)
+    r = leggi(s := stato(ALDO), azione="elenca", cartella="Documenti/Nonno/Copie")
+    ver(VERA in r and "«ricordi di nonno Aldo.txt» (il file di adesso): Capitolo 1-6, MANCA 7-10" in r, f"il file di adesso ha un altro nome: lo legge l'app, e lo riconosce dai titoli (con altri {len(altri)} file li')", r[-1300:])
+    r = usa(s, azione="copia", file=["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], sostituisci=True, **{"in": "ricordi.txt"})
+    ver("salvato: ricordi 17 dicembre" in contenuto(d, "ricordi di nonno Aldo.txt") and not (d / "ricordi.txt").exists() and not (DOC / "ricordi.txt").exists(), "l'AI scrive il nome sbagliato: va lo stesso al posto giusto", (r, [p.name for p in d.iterdir()]))
+d = aldo()
+r = leggi(stato(ALDO), azione="leggi", cartella="Documenti/Nonno/Copie", file=["ricordi 17 dicembre.txt", "ricordi 20 dicembre.txt"])
+ver(VERA in r, "anche se le copie le legge l'AI", r[-900:])
+d = aldo("diario.txt", "poesie.txt")
+(d / "ricordi di nonno Aldo.txt").write_text("Non c'è più niente.", encoding="utf-8")
+r = leggi(s := stato(ALDO), azione="elenca", cartella="Documenti/Nonno/Copie")
+ver(VERA in r, "svuotato del tutto: lo dice il nome", r[-900:])
+(d / "ricordi di nonno Aldo.txt").rename(d / "quaderno.txt")
+r = leggi(s := stato(ALDO), azione="elenca", cartella="Documenti/Nonno/Copie")
+ver("in «in» il percorso del file di adesso" in r and "quaderno.txt»" in r and "ricordi.txt»" not in r and '"in"' not in r, "non si capisce qual e': i nomi veri, nessuno inventato", r[-900:])
+r = usa(s, azione="copia", file=["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], sostituisci=True, **{"in": "Documenti/Nonno/ricordi.txt"})
+ver(r.startswith("NON FATTO") and "non c'e'" in r and not (d / "ricordi.txt").exists(), "e un nome che non c'e' non lo fa nascere", r)
+r = usa(s, azione="copia", file=["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], sostituisci=True, **{"in": "Documenti/Nonno/quaderno.txt"})
+ver("salvato: ricordi 17 dicembre" in contenuto(d, "quaderno.txt"), "con quello vero va", r)
+d = nonno()
+(d / "ricordi.txt").unlink()
+r = leggi(stato(ALDO), azione="elenca", cartella="Documenti/Nonno/Copie")
+ver(GIUSTA in r, "il file di adesso non c'e' piu': torna col nome delle copie, nella cartella sopra", r[-900:])
+
 # un Jack di prima, sul PC, «sostituisci» non lo sa: la verita'
 d = nonno()
 vero = collegamento_pc.chiedi

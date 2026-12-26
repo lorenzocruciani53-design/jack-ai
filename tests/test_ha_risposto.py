@@ -28,7 +28,7 @@ for t, a, l in (("La richiesta non è stata inviata. Correggi e premi di nuovo �
                 ("Die Anfrage wurde nicht gesendet", False, True), ("Votre demande n'a pas été envoyée", False, True), ("No se ha guardado", False, True), ("Guardado", True, False), ("Não foi enviado", False, True),
                 ("Nome, cognome e telefono sono obbligatori", False, True), ("Questo codice è già registrato", False, True), ("This code is already registered", False, True), ("Erreur : rien n'est enregistré", False, True)):
     ver((H.accettato(t), H.si_lamenta(t)) == (a, l), f"«{t}»: {'accettato' if a else 'no'}", (H.accettato(t), H.si_lamenta(t)))
-for n, si in (("Invia la richiesta", True), ("Salva la consegna", True), ("Registra lettura", True), ("Cerca", False), ("Mostra l'ordine", False), ("Submit", True), ("Torna all'ordine", False), ("pulsante: Salva", False)):
+for n, si in (("Invia la richiesta", True), ("Salva la consegna", True), ("Registra lettura", True), ("Cerca", False), ("Mostra l'ordine", False), ("Submit", True), ("Torna all'ordine", False), ("pulsante: Salva", True), ("link: Home", False)):   # col tipo davanti, come lo scrivono i gesti gia' pronti dell'app
     ver(H.finale(n) is si, f"«{n}»: {'finale' if si else 'no'}")
 
 # ---------------------------------------------------------------- un sito con un modulo

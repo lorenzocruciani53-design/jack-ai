@@ -354,5 +354,22 @@ chk("via i dati della chiamata", I.senza_arnesi(DIARIO, "aggiungi una riga", {"p
 chk("anche in mezzo alla frase", I.senza_arnesi("Ho aggiunto la riga in fondo (con `in_fondo=true`), il resto è com'era.", "aggiungi", {"pc_file_cambia"}) == "Ho aggiunto la riga in fondo, il resto è com'era.")
 for t in ("Chiama l'indirizzo con il parametro giusto (azione=elimina).", "Gli strumenti hanno un manico di legno."):
     chk(f"se non lavorava al PC resta: {t[:30]}", I.senza_arnesi(t, "spiegami", {"ricerca_web"}) == t)
+# la chiamata giusta scritta nel testo, e sotto «ora il file contiene tutto»: non era partito niente (26/12/2026)
+COPIA = {"azione": "copia", "file": ["Documenti/Nonno/Copie/ricordi 17 dicembre.txt"], "in": "ricordi.txt", "sostituisci": True}
+COPIE = [strumento("pc_file_cambia", ["azione"], azione="string", file="array", sostituisci="boolean", **{"in": "string"})]
+for testo, parte in ((f"_pc_file_cambia{json.dumps(COPIA)}_\n\nIl file `ricordi.txt` ora contiene tutti e dieci i capitoli.", True), (f"Ecco:\n\n`pc_file_cambia {json.dumps(COPIA)}`\n\nFatto!", True), (f"**pc_file_cambia** {json.dumps(COPIA)}", False),
+                     (f"pc_file_cambia {json.dumps(COPIA)}\n\nVuoi che lo faccia?", False), (f"Si fa con pc_file_cambia {json.dumps(COPIA)}.", False), ('pc_file_cambia {"azione": "copia", "colore": "rosso"}\nFatto.', False), ("pc_file_cambia {rotto\nFatto.", False),
+                     (f"pc_altro {json.dumps(COPIA)}\nFatto.", False)):
+    m = {"content": testo}
+    I.sistema(m, [{"role": "user", "content": "rimettimi la versione giusta"}], COPIE)
+    c = m.get("tool_calls") or []
+    chk(f"{'parte' if parte else 'resta testo'}: {testo[:50]!r}", bool(c) is parte and (not parte or json.loads(c[0]["function"]["arguments"]) == COPIA and not m["content"]), m)
+gia = [{"role": "user", "content": "rimettimi la versione giusta"}, {"role": "assistant", "content": None, "tool_calls": [{"id": "1", "type": "function", "function": {"name": "pc_file_cambia", "arguments": json.dumps({**COPIA, "spiegazione": "la rimetto"})}}]},
+       {"role": "tool", "tool_call_id": "1", "content": "Copiato."}, {"role": "user", "content": "(Controllo automatico di Jack, non dell'utente) Hai finito?"}]
+m = {"content": f"pc_file_cambia {json.dumps(COPIA)}\n\nOra ci sono tutti."}
+I.sistema(m, gia, COPIE)
+chk("quella gia' fatta la racconta, non si rifa'", not m.get("tool_calls") and m["content"], m)
+I.sistema(m := {"content": f"pc_file_cambia {json.dumps(COPIA)}\n\nOra ci sono tutti."}, [*gia, {"role": "assistant", "content": "Fatto."}, {"role": "user", "content": "rifallo"}], COPIE)
+chk("in un'altra richiesta si'", bool(m.get("tool_calls")), m)
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

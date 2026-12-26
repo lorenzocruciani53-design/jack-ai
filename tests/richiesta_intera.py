@@ -44,7 +44,8 @@ async def chiedi(utente, pc, azione, a=None, attesa=0, **_k):
         return {"ok": True, "titolo": "Deposito pneumatici - Gomme Verdolini"}
     if azione == "schermo_finestre" and not a.get("porta_davanti"):
         return {"ok": True, "testo": "Finestre aperte (» = quella davanti):\n» Deposito pneumatici - Gomme Verdolini"}
-    return {"ok": True, "testo": P[0].fai(azione, a)}
+    testo = P[0].fai(azione, a)
+    return {"ok": False, "errore": testo[8:]} if isinstance(testo, str) and testo.startswith("Errore: ") else {"ok": True, "testo": testo}
 
 
 async def si(*_a, **_k):

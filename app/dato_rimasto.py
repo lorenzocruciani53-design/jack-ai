@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from . import elenco_visto, fine_lavoro, ora_giusta, pc_pagina, quando_detto, quanto_in_tutto
+from . import elenco_visto, fine_lavoro, ora_giusta, pc_pagina, quando_detto, quanto_in_tutto, scambi
 from . import spunte as le_spunte
 
 PRIMA = "NON PREMUTO: prima controlla."   # ragionamento.Quaderno: la seconda volta lo stesso gesto e' quello giusto
@@ -207,26 +207,55 @@ def _la_cosa(nome: str, elenco: dict) -> str:
 
 def _da_spuntare(elenco: dict, toccati: set, detto: str) -> list[str]:
     """Le caselle e le scelte di cui ha parlato e che non sono spuntate. In un gruppo se ne sceglie una sola: se quella presa va bene, le altre non mancano."""
-    fuori = []
+    fuori, (voluti, via) = [], _scambi(elenco, detto)
     for n, v in elenco.items():
-        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _all_ora_giusta(v[1], detto):
+        if v[0] == "scelta" and v[1] in voluti and v[2].startswith("non ") and _all_ora_giusta(v[1], detto):   # «arriva giovedì, falla arrivare sabato»: ha nominato tutti e due, ma ne vuole uno
+            if not any(g[1] in voluti for g in _il_gruppo(elenco, n)):
+                fuori.append(v[1])
             continue
-        if not (_la_vuole(_la_cosa(v[1], elenco) if v[0] == "casella" else v[1], detto) if (vuole := le_spunte.la_vuole(v[1], detto)) is None else vuole):   # «Senza latte»: del latte dice di no, quindi si'
+        if v[0] == "casella" and v[1] in voluti and v[2].startswith("non "):   # «al posto dei finocchi le arance»: anche se l'ha gia' toccata, adesso non c'e'
+            fuori.append(v[1])
             continue
-        gruppo = []
-        for passo in (-1, 1) if v[0] == "scelta" else ():
-            k = n + passo
-            while elenco.get(k, ("",))[0] == "scelta":
-                gruppo.append(elenco[k])
-                k += passo
-        if not any(g[2] == "scelta" and _ne_ha_parlato(g[1], detto) and _all_ora_giusta(g[1], detto) for g in gruppo):
+        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _all_ora_giusta(v[1], detto) or v[1] in via:
+            continue
+        if not (le_spunte.la_vuole(v[1], detto) if le_spunte.di_che(v[1]) else _la_vuole(_la_cosa(v[1], elenco) if v[0] == "casella" else v[1], detto)):   # «Senza latte»: del latte dice di no, quindi si'
+            continue
+        if not any(g[2] == "scelta" and g[1] not in via and _ne_ha_parlato(g[1], detto) and _all_ora_giusta(g[1], detto) for g in _il_gruppo(elenco, n)):
             fuori.append(v[1])
     return fuori
 
 
+def _il_gruppo(elenco: dict, n: int) -> list[tuple]:
+    """Le altre scelte accanto a questa: se ne prende una sola."""
+    gruppo = []
+    for passo in (-1, 1) if elenco[n][0] == "scelta" else ():
+        k = n + passo
+        while elenco.get(k, ("",))[0] == "scelta":
+            gruppo.append(elenco[k])
+            k += passo
+    return gruppo
+
+
+def _scambi(elenco: dict, detto: str) -> tuple[list[str], list[str]]:
+    return scambi.ruoli(detto, [v[1] for v in elenco.values() if v[0] in ("casella", "scelta")])
+
+
 def _da_togliere(elenco: dict, toccati: set, detto: str) -> list[str]:
     """Le caselle ancora spuntate di quello che l'utente non vuole (piu')."""
-    return [v[1] for v in elenco.values() if v[0] == "casella" and v[2].startswith("spuntat") and _piano(v[1]) not in toccati and le_spunte.non_la_vuole(v[1], detto)]
+    via = _scambi(elenco, detto)[1]   # «al posto dei finocchi le arance»
+    return [v[1] for v in elenco.values() if v[0] == "casella" and v[2].startswith("spuntat") and (v[1] in via or _piano(v[1]) not in toccati and le_spunte.non_la_vuole(v[1], detto))]
+
+
+def _nominata(nome: str, detto: str) -> bool:
+    """Una sua parola c'e' in quello che ha detto l'utente, per dire di si' o di no. «Senza uova»: le uova."""
+    parole = [p for p in re.findall(r"[a-z]{4,}", _piano(le_spunte.di_che(nome) or nome)) if p not in _GENERICHE]
+    return any(re.search(rf"(?<!\w){re.escape(p if len(p) < 4 else p[:-1])}", detto) for p in parole)
+
+
+def _caselle_da_sistemare(stato: dict, nome: str, a: dict, elenco: dict, toccati: set, detto: str) -> tuple[list[str], list[str], list[str]]:
+    """(da spuntare, da togliere, cambiate senza che l'utente ne abbia parlato)."""
+    nominate = {n for quali in _scambi(elenco, detto) for n in quali} | {v[1] for v in elenco.values() if v[0] == "casella" and _nominata(v[1], detto)}
+    return _da_spuntare(elenco, toccati, detto), _da_togliere(elenco, toccati, detto), le_spunte.cambiate(stato, elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a), elenco, detto, nominate)
 
 
 _CAMPO_TELEFONO = re.compile(r"(?i)\b(?:telefon\w*|cellular\w*|cell|tel|phone|mobile|handy|m[óo]vil|celular|portable|recapito|whatsapp)\b")
@@ -317,6 +346,27 @@ def segna(stato: dict, nome: str, a: dict, testo: str) -> None:
     stato["scritti_pc"] = [*(stato.get("scritti_pc") or [])[-199:], (str(a.get("testo") or "") if nome in _SCRIVE else chi)[:4000]]
 
 
+def scambio_da_fare(stato: dict, nome: str, a: dict, chiesto) -> list[str]:
+    """Gliel'ha gia' detto una volta, e ripreme «Salva» con «giovedì» ancora scelto: «arriva giovedì, falla arrivare sabato» non lascia dubbi, e quei clic li fa l'app prima di premere. [] = niente da mettere."""
+    bottone = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome"))) if nome in _PREME else ""
+    if not bottone or not isinstance(chiesto, str) or (str(a.get("mano") or ""), _piano(bottone)) not in (stato.get("ricontrollati") or ()) or not fine_lavoro._CHIUDE.search(bottone):
+        return []
+    elenco, detto = elenco_visto._elenco(stato, nome, a), _piano(chiesto)
+    voluti, via = _scambi(elenco, detto)
+    if len(voluti) != 1 or len(via) != 1:   # uno al posto di uno: qui non c'e' da scegliere
+        return []
+    com_e = {v[1]: v for v in elenco.values() if v[0] in ("casella", "scelta")}
+    if com_e[voluti[0]][0] != com_e[via[0]][0]:
+        return []
+    storti = [n for n, si in ((voluti[0], True), (via[0], False)) if com_e[n][2].startswith("non ") == si and (si or com_e[n][0] == "casella")]
+    return [f"{com_e[n][0]}: {n}" for n in storti]
+
+
+def _di_caselle(spunte: list, via: list, storte: list) -> str:
+    return ((f" Non spuntate, e l'utente ne ha parlato: {fila(spunte[:4])}." if spunte else "") + (f" Ancora spuntate, e l'utente non le vuole: {fila(via[:4])}." if via else "")
+            + (f" Cambiate senza che l'utente ne abbia parlato, e vanno rimesse com'erano: {fila(storte[:10])}." if storte else ""))
+
+
 def fila(voci) -> str:
     return ", ".join(f"«{v[:60]}»" for v in dict.fromkeys(voci))
 
@@ -394,26 +444,43 @@ def _menu_rimasti(stato: dict, nome: str, a: dict, elenco: dict, chiesto: str, d
 
 def appena_aperta(stato: dict, nome: str, a: dict, esito: str, chiesto) -> str:
     """Si e' appena aperta una scheda gia' piena: di che cosa ha parlato l'utente, e com'e' adesso. Senza, «le serve la culla» finiva nelle note, con la casella «Culla» li' accanto (25/12/2026)."""
-    m = re.search(r"Adesso, finestra «([^»\n]*)»", esito)
-    if not m or not isinstance(chiesto, str) or not chiesto.strip() or nome not in (*_PREME, "pc_finestre", "pc_apri", "pc_premi_tasti", "pc_browser_apri"):
+    pagina = nome.startswith("pc_browser_")
+    m = re.search(r"Browser di Jack, mano \d+: «[^»\n]*» \((https?://[^\s)?#]{1,300})" if pagina else r"Adesso, finestra «([^»\n]*)»", esito)
+    if not m or not isinstance(chiesto, str) or not chiesto.strip() or nome not in (*_PREME, "pc_finestre", "pc_apri", "pc_premi_tasti", "pc_browser_apri") or esito.startswith("Errore"):
         return ""
     elenco = elenco_visto._elenco(stato, nome if nome in _PREME else "pc_clicca_elemento", a)
     campi = [v for v in elenco.values() if v[0] in (*_CAMPI, "casella", "scelta") and v[1]]
     if len(campi) < 3 or not any(v[0] == "pulsante" and fine_lavoro._CHIUDE.search(v[1]) for v in elenco.values()) or any(_DEI_FILE.match(v[1]) for v in elenco.values()):
         return ""
-    if m[1] in stato.setdefault("schede_dette", set()):
+    sua, detto, toccati = _sulla_sua_riga(elenco, chiesto), _piano(chiesto), set()
+    # Un programma tiene l'elenco e la scheda nella stessa finestra: un'altra riga e' un'altra scheda. Di una riga che non e' quella dell'utente non si dice niente.
+    quale = (m[1], *([v[2] for v in elenco.values() if v[0] in _CAMPI and v[2]][:2] if sua is not None else ()))
+    if sua is False or quale in stato.setdefault("schede_dette", set()) or sum(1 for x in stato["schede_dette"] if x[0] == m[1]) >= 4:
         return ""
-    stato["schede_dette"].add(m[1])
-    detto, toccati = _piano(chiesto), set()
+    stato["schede_dette"].add(quale)
     messi, titoli = _messi(stato, elenco)
     gia = (_parole_di(messi) | _parole_di(titoli), re.sub(r"\D", "", " \n ".join(map(str, [*messi, *titoli]))))
     rimasti, _m = _menu_rimasti(stato, "pc_clicca_elemento", a, elenco, chiesto, detto, toccati, gia, set())
     note = [*_conta_rimasta(elenco, toccati, detto), *_fuori_posto(elenco, chiesto)[:2], *(f"In «{n[:60]}» c'e' «{v[:60]}», e l'utente ha detto «{altra[:60]}», che e' fra le scelte." for n, v, altra in rimasti[:4] if altra)]
+    altro = bool(note) or any(v[0] in _CAMPI and v[1] and not v[2] and not _DI_SERVIZIO.search(v[1]) for v in elenco.values())
     if spunte := _da_spuntare(elenco, toccati, detto):
         note.append(f"Non spuntate, e l'utente ne ha parlato: {fila(spunte[:4])}.")
     if via := _da_togliere(elenco, toccati, detto):
         note.append(f"Ancora spuntate, e l'utente non le vuole: {fila(via[:4])}.")
+    # Solo quando qui non c'e' altro da scrivere: le caselle giuste e il pulsante, in una fila sola. Senza, un'AI piccola ne ha cambiate otto per scambiarne due (26/12/2026).
+    bottone = next((v[1] for v in elenco.values() if v[0] == "pulsante" and fine_lavoro._CHIUDE.search(v[1]) and not _NON_UN_MODULO.search(v[1])), "")
+    if (pagina or sua) and not altro and any(_scambi(elenco, detto)) and (pronta := le_spunte.pronta(elenco_visto._chiave(nome if nome in _PREME else "pc_clicca_elemento", str(stato.get("pc_id") or ""), a) if not pagina else ("browser", "", str(a.get("mano") or 1)), elenco, bottone, [*spunte[:4], *via[:4]], [])):
+        note.append(f"Tutte le altre restano come sono. Gia' pronto: {pronta}")
     return ("\nDA SISTEMARE QUI, da quello che ha detto l'utente: " + " ".join(note)) if note else ""
+
+
+def _sulla_sua_riga(elenco: dict, chiesto: str) -> bool | None:
+    """Accanto alla scheda c'e' l'elenco: quella scelta e' la riga di cui parla l'utente? None = non c'e' un elenco, o non si capisce."""
+    from . import la_sua_riga   # solo qui: si appoggia a questo
+    righe = la_sua_riga._tabella(elenco)
+    scelte = {n for n in righe if elenco[n][2] == "scelta"}
+    sue = set(la_sua_riga.quali(righe, chiesto)) if scelte and len(righe) <= 400 else set()
+    return bool(scelte & sue) if sue else None
 
 
 # Un pulsante che non registra niente, ma vuole i campi che ha sopra.
@@ -497,6 +564,18 @@ def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto) -> str:
             + f". Scrivili tutti e ripremi «{bottone[:40]}», in una fila sola di pc_passi.)") if vuoti and bottone else ""
 
 
+def caselle_dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto) -> str:
+    """«Ci vanno sette prodotti, e ne hai segnati 5»: rifiutato, e davanti ci sono ancora le caselle. Quelle da rimettere a posto e il pulsante, gia' pronti (26/12/2026: quindici gesti a caso)."""
+    if nome not in _PREME or not isinstance(chiesto, str) or not esito.startswith("NON ACCETTATO"):
+        return ""
+    elenco, bottone = elenco_visto._elenco(stato, nome, a), pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
+    if not any(v[0] == "pulsante" and _piano(v[1]) == _piano(bottone) for v in elenco.values()):
+        return ""
+    spunte, via, storte = _caselle_da_sistemare(stato, nome, a, elenco, stato.get("toccati_pc") or set(), _piano(chiesto))
+    pronta = le_spunte.pronta(elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a), elenco, bottone, [*spunte[:4], *via[:4], *storte[:10]], [])
+    return f"\n(Le caselle non sono ancora quelle che vuole l'utente.{_di_caselle(spunte, via, storte)} Tutto insieme, gia' pronto: {pronta})" if pronta else ""
+
+
 def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     """Si sta per premere «Salva», «Prenota», «Invia»…: che cosa resta fuori. "" = si preme."""
     if nome not in _PREME or not isinstance(chiesto, str) or not chiesto.strip():
@@ -507,9 +586,20 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     if not fine_lavoro._CHIUDE.search(bottone) or _NON_UN_MODULO.search(bottone):
         return ""
     elenco, chi = elenco_visto._elenco(stato, nome, a), (str(a.get("mano") or ""), _piano(bottone))
-    if not elenco or chi in stato.setdefault("ricontrollati", set()) or any(_DEI_FILE.match(v[1]) for v in elenco.values()):
+    if not elenco or any(_DEI_FILE.match(v[1]) for v in elenco.values()):
         return ""
     toccati, detto, chiesto = stato.get("toccati_pc") or set(), _piano(chiesto), _senza_pulsanti(stato, chiesto)
+    spunte, via, storte = _caselle_da_sistemare(stato, nome, a, elenco, toccati, detto)
+    dette = stato.setdefault("caselle_ridette", {}).setdefault(chi, [])
+    nuove = {*spunte, *via, *storte} - {n for giro in dette for n in giro}
+    if chi in stato.setdefault("ricontrollati", set()):   # l'ha gia' premuto un'altra volta: si ferma di nuovo solo se intanto ha storto altre caselle
+        if not nuove or len(dette) >= 3 or not storte:
+            return ""
+        dette.append({*spunte, *via, *storte})
+        pronta = le_spunte.pronta(elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a), elenco, bottone, [*spunte[:4], *via[:4], *storte[:10]], [])
+        return (f"{PRIMA} «{bottone[:40]}» non e' ancora partito: adesso le caselle non sono quelle che vuole l'utente." + _di_caselle(spunte, via, storte)
+                + f" Tutto insieme, gia' pronto: {pronta}\nSe invece va bene cosi', premi di nuovo «{bottone[:40]}»: questa volta parte.")
+    dette.append({*spunte, *via, *storte})
     vuoti = [v[1] for v in elenco.values() if v[0] in _CAMPI and v[1] and not v[2] and _piano(v[1]) not in toccati and not _DI_SERVIZIO.search(v[1])]
     messi, fuori_da_qui = _messi(stato, elenco)
     scritte, titoli, cifre = _parole_di(messi), _parole_di(fuori_da_qui), re.sub(r"\D", "", " \n ".join(map(str, [*messi, *fuori_da_qui])))
@@ -518,7 +608,6 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     mancano = [d for d in dati(chiesto) if _piano(d) not in nomi and not _c_e(d, scritte, titoli, cifre)] if vuoti else []
     obbligati = [n for n in vuoti if n in elenco_visto.obbligatori(stato, nome, a)]
     parlati = [n for n in vuoti if _ne_ha_parlato(n, detto) or n in obbligati]
-    spunte, via = _da_spuntare(elenco, toccati, detto), _da_togliere(elenco, toccati, detto)
     # «Cliente dal» ha gia' dentro la data di oggi: il programma non si lamenta, e quella giusta non c'e' da nessuna parte.
     ferme = [(v[1], v[2]) for v in elenco.values() if v[0] in _CAMPI and _UNA_DATA.fullmatch(v[2]) and _piano(v[1]) not in toccati]
     giorni = set().union(*map(_giorni, messi)) if ferme or vuoti else set()
@@ -528,22 +617,21 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     rimasti, altri = _menu_rimasti(stato, nome, a, elenco, chiesto, detto, toccati, (parole, cifre), nomi)
     mancano = [*dict.fromkeys([*mancano, *altri, *_ore_rimaste(elenco, vuoti, messi, chiesto)])]
     storti = [*_conta_rimasta(elenco, toccati, detto), *_fuori_posto(elenco, chiesto)]
-    if not (mancano or parlati or spunte or via or date or rimasti or storti):
+    if not (mancano or parlati or spunte or via or storte or date or rimasti or storti):
         return ""
     stato["ricontrollati"].add(chi)
     # Si sa tutto: le caselle, le voci giuste e il pulsante, in una chiamata pronta. A parole un'AI piccola ripremeva «Salva» e basta (26/12/2026).
     pronta = "" if mancano or parlati or date or storti or not all(altra for _n, _v, altra in rimasti) else \
-        le_spunte.pronta(elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a), elenco, bottone, [*spunte[:4], *via[:4]], [(n, altra) for n, _v, altra in rimasti[:4]])
+        le_spunte.pronta(elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a), elenco, bottone, [*spunte[:4], *via[:4], *storte[:10]], [(n, altra) for n, _v, altra in rimasti[:4]])
     return (f"{PRIMA} «{bottone[:40]}» non e' ancora partito, perche' "
-            + ("quello che ha detto l'utente non e' finito tutto al suo posto." if mancano or date or rimasti or spunte or via or storti or set(parlati) - set(obbligati) else "c'e' ancora un campo obbligatorio vuoto.")
+            + ("quello che ha detto l'utente non e' finito tutto al suo posto." if mancano or date or rimasti or spunte or via or storte or storti or set(parlati) - set(obbligati) else "c'e' ancora un campo obbligatorio vuoto.")
             + (f" Campi ancora vuoti: {fila(quali)}." if (quali := vuoti[:6] if mancano or date and not ferme else parlati) else "")
             + (f" Obbligatori: {fila(obbligati[:6])}; se l'utente non ha detto che cosa metterci, non inventarlo: chiediglielo." if obbligati else "")
             + "".join(f" {s}" for s in storti[:3])
             + "".join(f" In «{n[:60]}» c'e' ancora «{v}»." for n, v in ferme[:3])
             + "".join(f" In «{n[:60]}» c'e' ancora «{v[:60]}»" + (f", e l'utente ha detto «{altra[:60]}», che e' fra le scelte." if altra else ".") for n, v, altra in rimasti[:4])
             + (f" Detto dall'utente e non scritto da nessuna parte: {fila([*mancano, *date][:6])}." if mancano or date else "")
-            + (f" Non spuntate, e l'utente ne ha parlato: {fila(spunte[:4])}." if spunte else "")
-            + (f" Ancora spuntate, e l'utente non le vuole: {fila(via[:4])}." if via else "")
+            + _di_caselle(spunte, via, storte)
             + (f" Una tendina si riempie cosi': {elenco_visto.si_riempie(stato, nome, a, tendine[:2])}." if tendine else "")
             + (f" Tutto insieme, gia' pronto: {pronta}\nSe invece" if pronta else f" Metti al suo posto quello che manca, tutto in una fila sola di pc_passi con «{bottone[:40]}» in fondo. Se invece")
             + f" va bene cosi', premi di nuovo «{bottone[:40]}»: questa volta parte.")

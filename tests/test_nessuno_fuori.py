@@ -86,4 +86,27 @@ ver("2 documenti" in N.manca(st((("programma", "programma", True),)), "Fatto.", 
 ver(not N.manca(st((("a", "x", True),)), "Fatto.", "Mi servono due documenti che stanno nei Download: aprili"), "due documenti che ha gia' lui: niente da fare")
 ver(not N.manca(st(), "Fatto.", "Riporta i moduli nel foglio") and not N.manca(st(DUE), None, "x") and not N.manca({}, "x", None), "senza niente in mano: zitto")
 
+# ---- «se manca il telefono non aggiungerla»: l'AI vera le ha aggiunte tutte, con la casella vuota (26/12/2026)
+d = prepara()
+CON_TESSERA = lambda n, c, nome, g, t: {"Cognome e nome": f"{c} {nome}", "Tessera": str(n), **({"Data di nascita": g} if g else {}), **({"Telefono": t} if t else {})}  # noqa: E731
+TUTTI = [CON_TESSERA(46, "Testa", "Bruno", "12/05/1988", "333 5550341"), CON_TESSERA(47, "Haddad", "Samira", "30/01/1995", "333 5550342"), CON_TESSERA(48, "Marini", "Carla", "23/09/1969", ""),
+         CON_TESSERA(49, "De Luca", "Pietro", "08/11/1979", "333 5550344"), CON_TESSERA(50, "Galli", "Oreste", "", "333 5550346"), CON_TESSERA(51, "Neri", "Agata", "25/07/1966", "333 5550347")]
+r, v = jack(SOCI, *LEGGE, [compila(*TUTTI)], [cambia(azione="scrivi", file="Documenti/Escursionisti/da_richiamare.txt", testo="Da richiamare:\n- Marini Carla: manca il telefono\n- Galli Oreste: manca la data di nascita")],
+            "Ho aggiunto quattro persone, con le tessere dalla 46 alla 49; Marini e Galli sono in «da richiamare».")
+righe = [(x[0].value, x[1].value) for x in openpyxl.load_workbook(d / "soci.xlsx").active.iter_rows(min_row=6)]
+ver([(str(a), b) for a, b in righe] == [("46", "Testa Bruno"), ("47", "Haddad Samira"), ("48", "De Luca Pietro"), ("49", "Neri Agata")], "chi ha un dato mancante nel foglio non ci va, e le tessere restano in fila", righe)
+ver("Non ho messo nel foglio Marini Carla (manca: Telefono), Galli Oreste (manca: Data di nascita)" in str(v[-1]), "e l'AI lo sa", str(v[-1])[-900:])
+ver([x.name for x in sorted(d.glob("*.txt"))] == ["da richiamare.txt"], "il nome e' quello che ha detto lui, senza trattini", nomi(d))
+ver(not note(v), "e il documento c'e': nessun controllo a vuoto", note(v))
+VUOTI = {"documenti_letti": {f"Documenti/Gita/m{i}.txt": f"Modulo\nAlunno: {a}\nTelefono: {t}" for i, (a, t) in enumerate((("Bini Carlotta", "333 5550101"), ("Conti Ada", ""), ("Greco Ivo", "333 5550103"), ("Sala Nico", "333 5550104")), 1)}}
+FOGLIO = {"che": "aggiungi", "file": "Documenti/gita.xlsx", "righe": [{"N": 7, "Alunno": "Bini Carlotta"}, {"N": 8, "Alunno": "Ada Conti"}, {"N": 9, "Alunno": "Greco Ivo"}]}
+for chiesto, no in (("Aggiungi gli alunni al foglio gita.xlsx. Se manca il telefono non metterli", True), ("Aggiungi gli alunni al foglio gita.xlsx, ma chi non ha il telefono lascialo fuori", True), ("Riporta i moduli nel foglio; quelli senza telefono saltali", True),
+                    ("Add the pupils to the sheet. If the phone is missing, don't add them (telefono)", True), ("Trag die Schüler ein. Wenn das Telefono fehlt, nicht eintragen", True), ("Aggiungi gli alunni al foglio gita.xlsx, tutti", False),
+                    ("Aggiungi gli alunni; se manca il telefono lascia la casella vuota", False), ("Aggiungi gli alunni al foglio. Non aggiungere colonne. Se manca il telefono scrivi «manca»", False), ("Chi non ha il telefono segnalo in un elenco, chiamalo «mancanti»", False)):
+    a, dillo = N.senza_incompleti(VUOTI, FOGLIO, chiesto)
+    ver((a["righe"] == [{"N": 7, "Alunno": "Bini Carlotta"}, {"N": 8, "Alunno": "Greco Ivo"}] and "Conti Ada" in dillo) if no else (a is FOGLIO and not dillo), f"«{chiesto[:70]}»", (a["righe"], dillo))
+a, dillo = N.senza_incompleti(VUOTI, {**FOGLIO, "righe": [["Ada Conti", ""]]}, "Se manca il telefono non aggiungerli")
+ver(dillo.startswith("NON SCRITTO: Conti Ada"), "se non resta nessuno non si scrive niente", dillo)
+ver(FOGLIO["righe"][2]["N"] == 9 and N.senza_incompleti({}, {"righe": 5}, None) == ({"righe": 5}, "") and N.senza_incompleti(VUOTI, {"che": "togli", "righe": [["Ada Conti"]]}, "se manca il telefono non aggiungerli")[1] == "", "la chiamata di prima resta com'era; il resto non si tocca")
+
 fine()

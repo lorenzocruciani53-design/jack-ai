@@ -47,6 +47,19 @@ r = N.invece({"cartella": "Download", "file": ["*.pdf"]}, "Metti tutte le fattur
 ver("«sposta»" in r and "«rinomina»" not in r, "chi voleva spostare: «sposta»", r)
 ver("Il file lo fa il programma" in N.invece({}, "Esporta l'elenco dei clienti dal gestionale"), "chi voleva esportare: nel programma")
 ver("si fa in quel programma" in N.invece({}, "salva il documento di Word col nome lettera"), "e chi voleva salvare")
+# Coi file gia' numerati, il no allo zip diceva ancora «ha chiesto di RINOMINARE»: un'AI li avrebbe rinominati un'altra volta (26/12/2026)
+FATTO = {"fatti_pc": [("pc_file_cambia", '{"azione": "rinomina", "file": ["*"], "cartella": "Desktop/Lisbona"}', "PC1: Rinominati in Desktop/Lisbona: 7, controllato.")]}
+ver(N.gia_fatte(FATTO) == {"rinomina"} and N.gia_fatte({"fatti_pc": [("pc_file_cambia", '{"azione": "rinomina"}', "Errore: non c'e'")]}) == set() == N.gia_fatte({}), "quello che e' gia' riuscito", N.gia_fatte(FATTO))
+r = N.invece({"cartella": "Desktop/Lisbona", "file": ["*"]}, "Me le rinomini mettendo davanti un numero? Poi mi servono due documenti", N.gia_fatte(FATTO))
+ver("gia' rinominati" in r and "Vai avanti con quello che manca" in r and "RINOMINARE" not in r, "gia' rinominati: si va avanti col resto", r)
+r = N.invece({"cartella": "Desktop/Lisbona", "file": ["*"]}, "Rinominale con un numero davanti e poi spostale in una cartella Viaggio", N.gia_fatte(FATTO))
+ver("gia' rinominati" in r and "«sposta»" in r and "RINOMINARE" not in r, "rinominati si', spostati no: resta quello", r)
+for corta in ("Rinominami le foto", "stampami la lettera", "elenca i file", "numera le foto", "converti in pdf", "cambia lo sfondo", "cancella la riga 3", "Jack, svuota il cestino", "copia i file sulla chiavetta", "apri Word"):
+    ver(N.si_capisce(corta), f"corta, ma e' italiano: «{corta}»")
+for altra in ("ok", "", "Обнови таблицу", "写一封信", "Kopyala", None, 7):
+    ver(not N.si_capisce(altra), f"questa no: {altra!r}")
+r = N.sui_file("sposta", {"file": ["*"], "cartella": "Desktop/Lisbona"}, "Rinominami le foto", {"rinomina"})
+ver(r.startswith("NON FATTO") and "gia' rinominati" in r, "anche al posto di «sposta»", (r, N.si_capisce("Rinominami le foto"), bool(N._RINOMINA.search("Rinominami le foto"))))
 
 # ------------------------------------------------------------------ esportare: il file lo fa il programma, non lo scrive l'AI
 FATTURE = "Dal gestionale esporta l'elenco delle fatture e salvalo sul desktop col nome «fatture dicembre». Se c'è già, sostituiscilo."

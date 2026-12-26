@@ -395,6 +395,8 @@ class Filtro:
             return []
         if self.dentro:
             return leggi("".join(self.scritta), self.tools)
+        if scritte := _in_mezzo_al_testo("".join(self.mostrato), _schemi(self.tools), self.messages):
+            return scritte
         # Tutta la risposta e' un JSON {"name": "ricerca_web", "arguments": {…}}, con il nome di un nostro strumento.
         testo = re.sub(r"^```(?:json|python)?\s*|\s*```$", "", "".join(self.mostrato).strip())
         if (m := _TUTTA_UNA_CHIAMATA.fullmatch(testo)) and m[1] in _schemi(self.tools) and not self._se_ne_parla():
@@ -625,6 +627,43 @@ def _come_python(testo: str, schemi: dict[str, dict]) -> dict | None:
             continue
         return _chiamata(m[1], argomenti, schemi)
     return None
+
+
+# «_pc_file_cambia{"azione": "copia", …}_», e sotto «il file ora contiene tutti i capitoli»: la chiamata giusta, scritta invece che fatta. Non era partito niente (26/12/2026).
+_SU_UNA_RIGA = re.compile(r"(?m)^[ \t>*_`«•-]{0,8}(?P<nome>[a-z]{2,20}(?:_[a-z0-9]{1,20}){1,4})(?=[ \t]{0,3}\{)")
+_NON_CONTANO = ("spiegazione", "mi_aspetto", "serie")
+
+
+def _in_mezzo_al_testo(testo: str, schemi: dict[str, dict], messages) -> list[dict]:
+    """Le chiamate vere, coi loro dati, scritte su una riga loro. Non quelle che ha gia' fatto (le racconta), ne' se sotto c'e' una domanda (le propone)."""
+    fuori: list[dict] = []
+    for m in _SU_UNA_RIGA.finditer(testo[:20_000]):
+        dati = _json(testo[m.end():]) if m["nome"] in schemi else None
+        if not isinstance(dati, dict) or not dati or not set(dati) <= {*(schemi[m["nome"]].get("properties") or ()), *_NON_CONTANO}:
+            continue
+        if (m["nome"], _senza_spiegazioni(dati)) not in _gia_fatte(messages):
+            fuori.append(_chiamata(m["nome"], dati, schemi))
+    if fuori and re.search(r"\?[\s*_»\")]{0,6}\Z", testo):
+        return []
+    return [c for c in fuori if c][:_MASSIMO]
+
+
+def _senza_spiegazioni(dati: dict) -> str:
+    return json.dumps({k: v for k, v in dati.items() if k not in _NON_CONTANO}, ensure_ascii=False, sort_keys=True)
+
+
+def _gia_fatte(messages) -> list[tuple[str, str]]:
+    """Le chiamate partite da quando l'utente ha scritto l'ultima volta."""
+    fatte: list[tuple[str, str]] = []
+    for m in reversed(messages or ()):
+        if m.get("role") == "user" and not e_una_nota(m.get("content")):
+            break
+        for c in m.get("tool_calls") or ():
+            f = c.get("function") or {}
+            dati = _json(str(f.get("arguments") or ""))
+            if isinstance(dati, dict):
+                fatte.append((str(f.get("name") or ""), _senza_spiegazioni(dati)))
+    return fatte
 
 
 _TUTTA_UNA_CHIAMATA = re.compile(r"(?s)(?:call:\s*|functions\.)?([A-Za-z_]\w*)\s*(?:\(.*\)|\{.*\})")

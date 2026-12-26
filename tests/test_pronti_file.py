@@ -220,5 +220,11 @@ for frase, si in (("Apri il contratto.docx, metti Bianchi al posto di Verdolini 
                   ("Open contratto.docx, replace Verdolini with Bianchi, save and close", True), ("Nel contratto.docx cambia Verdolini in Bianchi e salva una copia sul desktop", False), ("Nel contratto.docx cambia Verdolini in Bianchi e salva e manda la copia a Marta", False)):
     ver(bool(_PF.cambio(frase)) is si, f"«{frase[:80]}»: {'la chiamata pronta' if si else 'niente chiamata pronta'}", _PF.cambio(frase))
 
+# quello che manca dentro a un documento non sta nel Cestino (26/12/2026: «dei capitoli senza accorgermene», cercati li')
+for frase, voluto in (("Nel file dei ricordi ho cancellato dei capitoli senza accorgermene e poi ho salvato. Nella cartella Copie ci sono le versioni dei giorni scorsi: rimettimi l'ultima che ha ancora tutti i capitoli", []),
+                      ("Ho cancellato per sbaglio due righe dalla tabella, rimettile", []), ("I deleted a paragraph by mistake, put it back", []), ("Ho cancellato la relazione, rimettimi l'ultima copia che ha tutto", []),
+                      ("Ho buttato per sbaglio la ricetta delle lasagne: rimettila al suo posto", ["ricetta delle lasagne"]), ("Ho cancellato per sbaglio il contratto di Verdolini, recuperalo", ["contratto di Verdolini"]), ("Recupera dal cestino il testo della canzone", ["testo della canzone"])):
+    ver(_PF.ripresa(frase) == voluto, f"«{frase[:70]}»: {voluto or 'non e’ nel Cestino'}", _PF.ripresa(frase))
+
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

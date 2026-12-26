@@ -251,7 +251,7 @@ def confronto(stato: dict, chiesto, uno: str = "") -> dict | None:
         righe.append((d, manca, vuoti))
     righe.sort(key=lambda r: (r[0] == adesso, ordine.index(r[0]) if ordine and r[0] in ordine else 0))
     intere = [d for d, manca, vuoti in righe if not manca and not vuoti and d != adesso] if parola else []
-    return {"parola": parola, "righe": righe, "tutti": tutti, "intere": intere, "ordine": bool(ordine), "buona": intere[-1] if intere and (ordine or len(intere) == 1) else "", "adesso": adesso,
+    return {"forse": [] if adesso else [d for d in _senza_segni(stato, insieme[0]) if d not in insieme], "parola": parola, "righe": righe, "tutti": tutti, "intere": intere, "ordine": bool(ordine), "buona": intere[-1] if intere and (ordine or len(intere) == 1) else "", "adesso": adesso,
             "di_adesso_intero": any(d == adesso and not m and not v for d, m, v in righe) and bool(parola), "parole": {d: lette[d]["parole"] for d in insieme}}
 
 
@@ -292,7 +292,29 @@ def _il_file_di_adesso(stato: dict, insieme: list[str]) -> str:
     if not visti:   # «tesi v3.docx», con le copie «tesi v3 17-12.docx»: e' quello che sta nella cartella sopra
         sopra = _cartella(_cartella(insieme[0]))
         visti = [f"{sopra}/{f}" for f in (stato.get("versioni_viste") or {}).get(sopra) or [] if _radice(f) == radice and _gambo(f)[1] == tipo]
+    if not visti:   # «ricordi di nonno Aldo.txt», con le copie «ricordi 17 dicembre.txt»: il nome e' piu' lungo (26/12/2026: proposto un «ricordi.txt» che non c'era)
+        mie = set(radice.split())
+        visti = [d for d in _senza_segni(stato, insieme[0]) if mie and mie <= set(_radice(d).split())]
     return visti[0] if len(set(visti)) == 1 else ""
+
+
+def _senza_segni(stato: dict, uno: str) -> list[str]:
+    """I documenti dello stesso tipo, senza data ne' «copia» nel nome, nella cartella sopra alle copie; se non ce n'e', in quella delle copie."""
+    qui, viste = _cartella(uno), stato.get("versioni_viste") or {}
+    for cartella in (_cartella(qui), qui):
+        if quali := [f"{cartella}/{f}" for f in viste.get(cartella) or [] if cartella and not _segnata(f) and _gambo(f)[1] == _gambo(uno)[1]]:
+            return quali
+    return []
+
+
+def forse(stato: dict, chiesto, uno: str) -> dict | None:
+    """Le cartelle si sono viste, e nessun file si chiama come le copie: quelli che potrebbero essere il documento di adesso, da leggere per riconoscerlo dai titoli."""
+    c = confronto(stato, chiesto, uno)
+    if not c or not c["parola"] or c["adesso"] and c["adesso"] in (stato.get("versioni") or {}):
+        return None
+    detto, mie = set(liscio(str(chiesto or "")[:6000]).split()), set(_radice(uno).split())
+    quali = [c["adesso"]] if c["adesso"] else sorted((d for d in _senza_segni(stato, uno) if d not in (stato.get("versioni") or {})), key=lambda d: -len(set(_radice(d).split()) & (detto | mie)))[:3]
+    return {"azione": "leggi", "cartella": _cartella(quali[0]), "file": [_corto(d) for d in quali]} if quali else None
 
 
 def dove_sta_adesso(stato: dict, chiesto, uno: str) -> list[str]:
@@ -307,8 +329,19 @@ def _come_mancano(parola: str, manca: set, vuoti: set) -> str:
 
 
 def chiamata(c: dict) -> str:
-    adesso = c["adesso"] or f"{_radice(c['buona']) or _gambo(c['buona'])[0]}.{_gambo(c['buona'])[1]}"
-    return "pc_file_cambia " + json.dumps({"azione": "copia", "file": [c["buona"]], "in": adesso, "sostituisci": True}, ensure_ascii=False)
+    """La chiamata pronta. Il file di adesso non si sa qual e': i nomi veri fra cui scegliere, mai uno inventato."""
+    if not c["adesso"] and c.get("forse"):
+        return ("pc_file_cambia con «azione» = «copia», «file» = " + json.dumps([c["buona"]], ensure_ascii=False) + ", «sostituisci» = true, e in «in» il percorso del file di adesso: li' ci sono "
+                + ", ".join(f"«{d}»" for d in c["forse"][:6]) + " (nel dubbio chiedi all'utente quale)")
+    return "pc_file_cambia " + json.dumps({"azione": "copia", "file": [c["buona"]], "in": _al_posto_di(c), "sostituisci": True}, ensure_ascii=False)
+
+
+def _al_posto_di(c: dict) -> str:
+    """Il file di adesso; se non c'e' piu', come si chiamava: il nome delle copie senza la data, nella cartella sopra."""
+    if c["adesso"]:
+        return c["adesso"]
+    nome, sopra = f"{_radice(c['buona']) or _gambo(c['buona'])[0]}.{_gambo(c['buona'])[1]}", _cartella(_cartella(c["buona"]))
+    return f"{sopra}/{nome}" if sopra else nome
 
 
 def nota(stato: dict, chiesto, uno: str = "") -> str:
@@ -463,7 +496,9 @@ def sistema(stato: dict, azione: str, a: dict, chiesto) -> tuple[dict, str, str]
         if uno in stato.setdefault("versioni_girate", set()):   # l'utente ha detto di no al posto di quella di adesso: si fa come dice l'AI
             return a, "", ""
         stato["versioni_girate"].add(uno)
-    nuova = {**{k: v for k, v in a.items() if k not in ("nomi", "cartella", "in")}, "azione": "copia", "file": [uno], "in": adesso or json.loads(chiamata(c).partition(" ")[2])["in"], "sostituisci": True}
+    if not adesso and c["forse"] and liscio(messa) not in {liscio(d) for d in c["forse"]}:   # quel nome non c'e': nascerebbe un file in piu', e quello rovinato resterebbe com'e'
+        return a, "", f"NON FATTO: «{messa or _corto(uno)}» non c'e'. La versione giusta e' «{_corto(uno)}», e va al posto del file di adesso: {chiamata(c)}"
+    nuova = {**{k: v for k, v in a.items() if k not in ("nomi", "cartella", "in")}, "azione": "copia", "file": [uno], "in": adesso or (messa if c["forse"] else _al_posto_di(c)), "sostituisci": True}
     return nuova, "" if a.get("sostituisci") else f" (Va al posto di «{_corto(nuova['in'])}», non accanto: l'ho messa li'.)", ""
 
 

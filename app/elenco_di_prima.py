@@ -30,8 +30,9 @@ def segna(stato: dict, chi: tuple, pagina: str, titolo: str, testo: str) -> None
     if not pagina.startswith("http") or not voci:
         return
     pagine = stato.setdefault("pagine_link", {}).setdefault(chi, {})
-    pagine.pop(pagina, None)
-    pagine[pagina] = {"titolo": titolo[:120], "voci": voci}
+    vecchia = pagine.pop(pagina, None) or {}
+    pagine[pagina] = {"titolo": titolo[:120], "voci": voci, "da": vecchia.get("da") or ""}
+    pagine[pagina]["campi"] = [(v[0], v[1]) for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values() if v[0] not in ("link", "pulsante") and v[1]][:120]
     while len(pagine) > PAGINE:
         pagine.pop(next(iter(pagine)))
 
@@ -78,10 +79,14 @@ def dove(stato: dict, nome: str, a: dict) -> tuple[str, dict, str] | None:
     if not isinstance(a, dict) or a.get("serie") or nome not in ("pc_browser_clicca", "pc_browser_apri") or not stato.get("pagine_link"):
         return None
     chi = _chi(stato, a)
-    trovato = _dal_numero(stato, chi, a) if nome == "pc_browser_clicca" else _dall_etichetta(stato, chi, a) or _dall_indirizzo(stato, chi, a)
+    if nome == "pc_browser_clicca" and (stato.get("moduli_a_meta") or {}).get(str(a.get("mano") or 1)):   # qui c'e' una spunta non ancora salvata
+        return None
+    trovato = _dal_numero(stato, chi, a) or _dal_nome(stato, chi, a) if nome == "pc_browser_clicca" else _dall_etichetta(stato, chi, a) or _dall_indirizzo(stato, chi, a)
     if not trovato or trovato[0] and _modulo_scritto(stato, chi):
         return None
     pagina, voce, perche = trovato
+    if voce["t"] == "scelta":
+        return pagina, {**{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione")}, "mano": a.get("mano") or 1, "nome": f"scelta: {voce['n']}"}, perche
     return pagina, {**{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione")}, "mano": a.get("mano") or 1, "numero": voce["i"], "nome": voce["n"] + (f" (di: {voce['g']})" if voce["g"] else "")}, perche
 
 
@@ -92,10 +97,49 @@ def _dal_numero(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | Non
     detto = pc_pagina.corto(pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome"))))
     if detto and any(pc_pagina.corto(v[1]) == detto for v in elenco.values()):   # il nome e' di qui: ha sbagliato solo il numero
         return None
+    from . import ha_risposto   # solo qui: si appoggia a tante altre
     for pagina, p in _altre(stato, chi):
-        if (voce := p["voci"].get(numero)) and (not detto or detto in (pc_pagina.corto(voce["n"]), pc_pagina.corto(voce["g"]), pc_pagina.corto(f"{voce['n']} {voce['g']}"))):
+        if (voce := p["voci"].get(numero)) and not (voce["t"] == "pulsante" and ha_risposto.finale(voce["n"])) and (not detto or detto in (pc_pagina.corto(voce["n"]), pc_pagina.corto(voce["g"]), pc_pagina.corto(f"{voce['n']} {voce['g']}"))):
             return pagina, voce, f"il numero {numero} era nell'elenco di «{p['titolo'] or pagina}», la pagina di prima: ci sono tornato"
     return None
+
+
+def _altrove(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, dict] | None:
+    """(pagina, quella pagina, la voce) di una cosa detta per nome che qui non c'e', e in un'altra pagina gia' vista si'. Una sola: se no non si sa."""
+    detto = pc_pagina.corto(pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome"))))
+    elenco = (stato.get("elenchi_pc") or {}).get(chi) or {}
+    if len(detto) < 3 or not elenco or any(detto in pc_pagina.corto(v[1]) or pc_pagina.corto(v[1]) == detto for v in elenco.values()):
+        return None
+    trovate = {}
+    for pagina, p in _altre(stato, chi):
+        voce = next((v for v in p["voci"].values() if detto in (pc_pagina.corto(v["n"]), pc_pagina.corto(f"{v['n']} {v['g']}"))), None) or next(({"t": t, "n": n, "g": "", "i": 0} for t, n in p.get("campi") or () if pc_pagina.corto(n) == detto), None)
+        if voce:
+            trovate.setdefault(pagina.split("?")[0].split("#")[0], (pagina, p, voce))   # la stessa pagina, con e senza codice nell'indirizzo: quella vista per ultima
+    return next(iter(trovate.values())) if len(trovate) == 1 else None
+
+
+def _dal_nome(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | None:
+    """«sabato 9 gennaio» cliccato mentre davanti c'e' il riepilogo: sta nella pagina del giorno, vista due gesti fa (26/12/2026). Si torna li' da soli solo per un link o una scelta: un pulsante che
+    salva, o una casella che col secondo clic si toglie, no."""
+    if any(a.get(k) for k in ("testo", "voce", "x")) or not (trovata := _altrove(stato, chi, a)):
+        return None
+    pagina, p, voce = trovata
+    if voce["t"] not in ("link", "scelta"):
+        return None
+    return pagina, voce, f"«{voce['n'][:60]}» non era in questa pagina: sta in «{p['da'] or p['titolo'] or pagina}», e ci sono tornato io"
+
+
+def dov_e(stato: dict, nome: str, a: dict, esito: str) -> str:
+    """Il pulsante, la casella o il campo che ha chiesto sta in un'altra pagina gia' vista: quale, e come ci si torna. "" = non si sa."""
+    if nome not in ("pc_browser_clicca", "pc_browser_scrivi") or not isinstance(a, dict) or not str(esito).startswith("Errore"):
+        return ""
+    chi = _chi(stato, a)
+    if not (trovata := _altrove(stato, chi, a)):
+        return ""
+    pagina, p, voce = trovata
+    link = next((f"«{v[1]}» (numero {n})" for n, v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).items() if v[0] == "link" and p.get("da") and pc_pagina.corto(v[1]) == pc_pagina.corto(p["da"])), "")
+    come = f"clicca {link}" if link else "pc_browser_apri " + json.dumps({"url": pagina, "mano": int(chi[2]) if str(chi[2]).isdigit() else 1}, ensure_ascii=False)
+    return f"\n(«{voce['n'][:60]}» non e' in questa pagina: e' {'una' if voce['t'] in ('casella', 'scelta', 'area di testo') else 'un'} {voce['t']} di «{(p['da'] or p['titolo'] or pagina)[:80]}», che hai gia' visto. Se quello che volevi fare li' non e' ancora fatto, tornaci: {come}.)"
 
 
 _ETICHETTA = re.compile(r"(?P<n>.{1,160}?)\s?\(di: (?P<g>.{1,160})\)\s?")
@@ -162,6 +206,13 @@ def _dall_indirizzo(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] |
 
 def nota(stato: dict, nome: str, a: dict, esito: str) -> str:
     """La pagina non c'e', e l'indirizzo se l'era inventato: dove sono i link veri di quel sito."""
+    if isinstance(a, dict) and nome in ("pc_browser_clicca", "pc_browser_scrivi"):
+        if nome == "pc_browser_clicca" and not esito.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):   # quale link ha portato qui
+            suoi = (stato.get("pagine_link") or {}).get(_chi(stato, a)) or {}
+            qui, detto = (stato.get("dove_pc") or {}).get(_chi(stato, a)) or "", pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
+            if qui in suoi and detto and any(v["t"] == "link" and pc_pagina.corto(v["n"]) == pc_pagina.corto(detto) for u, p in suoi.items() if u != qui for v in p["voci"].values()):
+                suoi[qui]["da"] = suoi[qui].get("da") or detto[:80]
+        return dov_e(stato, nome, a, esito)
     if nome != "pc_browser_apri" or not isinstance(a, dict) or not _NON_C_E.search(esito[:3000]):
         return ""
     chi, url = _chi(stato, a), str(a.get("url") or a.get("cosa") or "")

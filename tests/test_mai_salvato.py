@@ -146,9 +146,13 @@ def nel_sito(*p):
 APRI, ARANCE = [("pc_browser_apri", {"url": "https://cassettadellorto-verdolini.test/ordine/prodotti"})], "Su cassettadellorto-verdolini.test/ordine/prodotti, al posto dei finocchi fammi mettere le arance"
 GIUSTI = tuple(sorted(set(Orto.TUTTI) - {"Finocchi"}))
 r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance"), nel_sito("Salva i prodotti"), nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
-ver(any("NON ACCETTATO" in x and "Non abbiamo cambiato niente" in x for x in visti(v)), "«Non abbiamo cambiato niente» e' un no", visti(v)[2:3])
 ver(FATTI == [GIUSTI], "i prodotti giusti, salvati", FATTI)
+ver(not any("NON ACCETTATO" in x for x in visti(v)) and any("Ancora spuntate, e l'utente non le vuole: «Finocchi»" in x for x in visti(v)), "coi finocchi ancora dentro non ci prova nemmeno", visti(v)[2:3])
 ver(any("Controllo automatico" in str(m["content"]) and "Salva i prodotti" in str(m["content"]) for m in v[-1] if m["role"] == "user"), "anche nel sito, prima di rispondere", [str(m["content"])[:400] for m in v[-1] if m["role"] == "user"])
+# non dice che cosa togliere, e il sito ne vuole sette: il suo no si vede
+r2, v2 = jack(Orto(), "Su cassettadellorto-verdolini.test/ordine/prodotti aggiungi le arance", APRI, nel_sito("Arance"), nel_sito("Salva i prodotti"), "Il sito ne vuole sette: che cosa tolgo per far posto alle arance?")
+ver(any("NON ACCETTATO" in x and "Non abbiamo cambiato niente" in x for x in visti(v2)) and not FATTI, "«Non abbiamo cambiato niente» e' un no", visti(v2)[2:3])
+r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance"), nel_sito("Salva i prodotti"), nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
 # senza il no di prima: spunte cambiate, e subito «fatto»
 r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
 ver(FATTI == [GIUSTI] and any("«Salva i prodotti» non l'hai premuto" in str(m["content"]) for m in v[-1] if m["role"] == "user"), "spunte cambiate nel sito e mai salvate", (FATTI, [str(m["content"])[:400] for m in v[-1] if m["role"] == "user"]))

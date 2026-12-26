@@ -21,7 +21,9 @@ _I = re.IGNORECASE
 
 # Come si parla a Jack: «Nella cartella Foto vacanze rinomina tutte le foto» e' italiano anche senza un «che» o un «di». Niente «alla», «dal», «un»: sono parole anche svedesi, rumene…
 _ITALIANO = re.compile(r"\b(?:nell[aeo]|negli|nei|sull[aeo]|sugli|sul|dall[aeo]|dagli|dell[aeo]|degli|agli|allo|tutt[eio]|così|cosi'|quest[aeio]|quell[aeo]|apri|aprimi|chiudi|metti|mettimi|scrivi|"
-                       r"salva|dimmi|dammi|fammi|cerca|trova|rinomina|sposta|stampa|guarda|leggi|(?:nell|dell|all|sull|dall)['’]|riporta|compila|aggiorna|aggiungi|correggi|togli|controlla|riempi|segna|unisci|traduci|quant[aeio])\b", _I)
+                       r"salva|dimmi|dammi|fammi|cerca|trova|rinomina|sposta|stampa|guarda|leggi|(?:nell|dell|all|sull|dall)['’]|riporta|compila|aggiorna|aggiungi|correggi|togli|controlla|riempi|segna|unisci|traduci|quant[aeio])\b|"
+                       # corta corta: «stampami la lettera», «numera le foto», «cambia lo sfondo», «converti in pdf»
+                       r"^\W*(?:(?:jack|ciao|ok|allora|senti|per favore)\W{1,3})?[^\W\d_]{2,12}(?:[ai]|[ai]mi|[ai]me[ln][aeio]|il[aoie]|al[aoie]|il[oi])\s+(?:i|gli|lo|la|le|un|una|uno|in|l['’]|quest\w|quell\w)\b", _I)
 
 
 # Quando uno zip puo' servire anche senza dirlo: per mandare, scaricare, tenere da parte o far pesare meno.
@@ -93,14 +95,29 @@ def _dove(argomenti: dict) -> str:
     return base
 
 
-def invece(argomenti: dict, chiesto) -> str:
-    """Quello che ha chiesto coi suoi file, detto come lo fa lo strumento. Un rifiuto che a chi voleva rinominare consiglia «sposta» fa fare la cosa sbagliata."""
+def gia_fatte(stato: dict) -> set[str]:
+    """Le azioni sui file gia' riuscite in questa richiesta: «rinomina», «sposta»…"""
+    from . import controllo_finale   # solo qui: si appoggia a estranei
+    return {m[1] for n, x, e in (*(stato.get("fatti_prima") or ()), *(stato.get("fatti_pc") or ()))
+            if n == "pc_file_cambia" and (m := re.search(r'"azione": "(\w+)"', str(x))) and controllo_finale._ha_cambiato(n, x, str(e))}
+
+
+_DETTE = {"rinomina": "rinominati", "sposta": "spostati", "copia": "copiati", "stampa": "stampati"}
+
+
+def invece(argomenti: dict, chiesto, fatte=()) -> str:
+    """Quello che ha chiesto coi suoi file, detto come lo fa lo strumento. Un rifiuto che a chi voleva rinominare consiglia «sposta» fa fare la cosa sbagliata.
+    fatte: quelle gia' riuscite. Coi sette file gia' numerati, «l'utente ha chiesto di RINOMINARE» li faceva rinominare un'altra volta (26/12/2026)."""
     testo, strade = chiesto if isinstance(chiesto, str) else "", []
-    if _RINOMINA.search(testo):
+    if gia := [d for k, d in _DETTE.items() if k in (fatte or ())]:
+        strade.append(f"I file li hai gia' {' e '.join(gia)}: quella parte e' fatta, non rifarla. Vai avanti con quello che manca; se non manca niente, rispondi all'utente.")
+        if len(gia) > 1 or not (lavoro_pc._SPOSTA.search(testo) or _COPIA.search(testo)):
+            return " ".join(strade)
+    if _RINOMINA.search(testo) and "rinomina" not in (fatte or ()):
         dove, serie = _dove(argomenti), in_serie(testo)
         strade.append("L'utente ha chiesto di RINOMINARE dei file, lasciandoli dove sono. Una chiamata sola: azione «rinomina»" + (f", «cartella»: «{dove}»" if dove else ", «cartella» = dove stanno adesso")
                       + ", «file»: [\"*\"] (tutti, o i loro nomi)" + (f", «nomi»: [\"{serie}\"] (li numera nell'ordine chiesto)." if serie else ", «nomi» = i nomi nuovi, o uno solo con {n} che li numera."))
-    if lavoro_pc._SPOSTA.search(testo) or _COPIA.search(testo):
+    if (lavoro_pc._SPOSTA.search(testo) or _COPIA.search(testo)) and not {"sposta", "copia"} & set(fatte or ()):
         strade.append("Per mettere i file in una cartella: azione «sposta» (o «copia») con «in».")
     if lavoro_pc.da_stampare(testo):
         strade.append("Per stamparli: azione «stampa».")
@@ -173,7 +190,7 @@ def solo_una_domanda(chiesto) -> bool:
     return bool(_UNA_DOMANDA.search(testo)) and not _DA_FARE.search(testo) and not per_favore.in_una_frase(testo)
 
 
-def sui_file(azione: str, argomenti: dict, chiesto) -> str:
+def sui_file(azione: str, argomenti: dict, chiesto, fatte=()) -> str:
     """Il rifiuto per un'azione sui file che nella richiesta non c'e', con quella giusta. "" = si puo' fare."""
     if not si_capisce(chiesto):
         return ""
@@ -181,7 +198,7 @@ def sui_file(azione: str, argomenti: dict, chiesto) -> str:
         return ("NON CAMBIATO: l'utente ha fatto una domanda, e non ha chiesto di scrivere o cambiare niente nei suoi file: restano com'erano. Rispondigli adesso con quello che hai letto; se gli puo' servire anche scritto, "
                 "chiediglielo in fondo alla risposta.")
     if azione == "sposta" and _RINOMINA.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _ESCE_DA_UN_PROGRAMMA.search(chiesto):
-        return "NON FATTO: l'utente non ha chiesto di spostare niente. " + invece(argomenti, chiesto)
+        return "NON FATTO: l'utente non ha chiesto di spostare niente. " + invece(argomenti, chiesto, fatte)
     if azione == "stampa" and not lavoro_pc.da_stampare(chiesto) and not ("pdf" in str(argomenti.get("stampante") or "").lower() and "pdf" in chiesto.lower()):
         if _ESPORTA.search(chiesto) and not _DETTATO.search(chiesto):   # «esporta l'elenco» → «stampa» con nessun file (24/12/2026)
             return "NON FATTO: l'utente non ha chiesto di stampare, ma di esportare. " + come_si_esporta(chiesto)

@@ -65,26 +65,65 @@ def nota(chiesto, esito) -> str:
 _NON_C_E = re.compile(r"(?i)\bnon (?:trovo|ho trovato|c['e]+ (?:nessun|niente|un file)|esiste)|\bnessun file\b|\bniente\b")
 
 
-def non_e_un_file(stato: dict, a: dict, esito) -> str:
-    """Il nome cercato fra i file e' una riga (o un pulsante) della finestra davanti: si dice, col suo numero. "" = non c'entra."""
-    if not isinstance(esito, str) or not _NON_C_E.search(esito[:400]) or not isinstance(a, dict):
+def _nudo(x) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", liscio(x)).split())
+
+
+def _cercati(a) -> list[str]:
+    f = a.get("file") if isinstance(a, dict) else None
+    return [x for x in ([f] if isinstance(f, str) else list(f or []) if isinstance(f, (list, tuple)) else []) + [a.get("cerca"), a.get("cartella")] if isinstance(x, str) and len(x.strip()) >= 3] if isinstance(a, dict) else []
+
+
+def non_e_un_file(stato: dict, a: dict, esito, chiesto="") -> str:
+    """Il nome cercato fra i file e' una riga (o un pulsante) della finestra davanti: si dice, col suo numero. "" = non c'entra.
+    Se di righe cosi' ce n'e' piu' d'una, quella di cui parla l'utente: per «Senza uova» gli indicava la scheda di un'altra bambina (26/12/2026)."""
+    if not isinstance(esito, str) or not _NON_C_E.search(esito[:400]) or not (detti := _cercati(a)):
         return ""
-    f = a.get("file")
-    detti = [x for x in ([f] if isinstance(f, str) else list(f or []) if isinstance(f, (list, tuple)) else []) + [a.get("cerca"), a.get("cartella")] if isinstance(x, str) and len(x.strip()) >= 3]
     chiave = stato.get("elenco_davanti")
     elenco = (stato.get("elenchi_pc") or {}).get(chiave) if chiave else None
-    if not detti or not isinstance(elenco, dict):
+    if not isinstance(elenco, dict):
         return ""
     for d in detti:
-        voluto = " ".join(re.sub(r"[^\w]+", " ", liscio(re.split(r"[\\/]", d.strip().strip("*"))[-1])).split())
+        voluto = _nudo(re.split(r"[\\/]", d.strip().strip("*"))[-1])
         if len(voluto) < 3:
             continue
+        trovate = []
         for n, voce in elenco.items():
-            tipo, nome = str(voce[0]), str(voce[1])
-            parti = [" ".join(re.sub(r"[^\w]+", " ", liscio(x)).split()) for x in (nome, *nome.split(" | "))]
+            parti = [_nudo(x) for x in (str(voce[1]), *str(voce[1]).split(" | "))]
             if voluto in parti or len(voluto) >= 6 and parti[0].startswith(voluto + " "):
-                browser = chiave[0] == "browser"
-                apri = "" if browser or not tipo.startswith(("riga", "voce")) else ", e «doppio»: true se si apre col doppio clic"
-                return (f"\n(«{d.strip()[:80]}» non e' un file: e' {'la' if tipo.startswith(('riga', 'voce', 'scheda', 'casella')) else 'il'} {tipo} numero {n} della finestra che hai davanti, «{nome[:120]}». "
-                        f"Si usa con {'pc_browser_clicca' if browser else 'pc_clicca_elemento'}, «numero»: {n}{apri}.)")
+                trovate.append(n)
+        if not trovate:
+            continue
+        n, altre = trovate[0], ""
+        if str(elenco[n][0]).startswith(("riga", "voce")):
+            from . import la_sua_riga   # solo qui: si appoggia a questo
+            sue = la_sua_riga.quali(la_sua_riga._tabella(elenco), chiesto)
+            righe = [x for x in trovate if str(elenco[x][0]).startswith(("riga", "voce"))]
+            if len(sue) == 1:
+                n = sue[0]
+            elif len(righe) > 1:
+                altre = f" C'e' in {len(righe)} righe ({', '.join(f'{x} «{str(elenco[x][1])[:70]}»' for x in righe[:4])}): usa quella di cui parla l'utente."
+        tipo, nome = str(elenco[n][0]), str(elenco[n][1])
+        browser = chiave[0] == "browser"
+        apri = "" if browser or not tipo.startswith(("riga", "voce")) else ", e «doppio»: true se si apre col doppio clic"
+        che = f"non e' un file: e' {'la' if tipo.startswith(('riga', 'voce', 'scheda', 'casella')) else 'il'} {tipo} numero {n}" if n in trovate else f"non e' un file: sta in piu' righe, e quella di cui parla l'utente e' la {n},"
+        return f"\n(«{d.strip()[:80]}» {che} della finestra che hai davanti, «{nome[:120]}». Si usa con {'pc_browser_clicca' if browser else 'pc_clicca_elemento'}, «numero»: {n}{apri}.{altre})"
+    return ""
+
+
+# Il titolo di questi e' il nome di un file, o di una pagina: li' cercarlo non e' uno sbaglio.
+_APRE_DOCUMENTI = re.compile(r"(?i)\.\w{2,5}\b|\b(?:word|excel|powerpoint|libreoffice|openoffice|onlyoffice|writer|calc|impress|blocco note|notepad|textedit|pages|numbers|keynote|acrobat|reader|foto|photos|anteprima|preview|paint|gimp|krita|"
+                             r"chrome|edge|firefox|safari|opera|brave|esplora file|esplora risorse|file explorer|finder|dolphin|nautilus|whatsapp|visual studio code)\b")
+
+
+def e_il_programma(stato: dict, a: dict, esito) -> str:
+    """Il «file» che cerca e' il titolo di una finestra aperta: quale. Con un'AI vera, «Mensa scolastica» cercato tre volte fra i file per cambiarci dentro una parola (26/12/2026). "" = no."""
+    if not isinstance(esito, str) or not _NON_C_E.search(esito[:400]):
+        return ""
+    aperte = [str(f).lstrip("» ").strip() for f in (stato.get("finestra_vista"), *(stato.get("aperte_adesso") or ()), *(stato.get("aperte_prima") or ())) if f]
+    for d in _cercati(a):
+        voluto = _nudo(re.split(r"[\\/]", d.strip().strip("*"))[-1])
+        for f in aperte:
+            if len(voluto) >= 5 and not _APRE_DOCUMENTI.search(f) and (_nudo(f) == voluto or _nudo(f).startswith(voluto + " ") and (len(voluto.split()) >= 2 or _nudo(re.split(r"\s[-–—|:]\s", f)[0]) == voluto)):
+                return f
     return ""

@@ -230,6 +230,9 @@ AVVISO = re.compile(r"(?i)^\W*(?:continua|ok|ho capito|non ora|pi(?:u'|ù) tardi
                     r"rozumiem|nie teraz|pomiń|pokračovat|teď ne|přeskočit|pokračovať|teraz nie|preskočiť|folytatás|most nem|kihagyás|continuă|nu acum|omite|продолжить|понятно|не сейчас|"
                     r"пропустить|продовжити|зрозуміло|не зараз|пропустити|συνέχεια|όχι τώρα|devam|şimdi değil|atla|続行|スキップ|後で|继续|繼續|知道了|稍后|稍後|跳过|跳過|계속|확인|나중에|건너뛰기|"
                     r"متابعة|ليس الآن|تخطي|המשך|לא עכשיו|דלג)\W*$")
+# Finestre che Windows dichiara aperte e nessuno vede: la tastiera che aspetta, i Widget, il fondo dello schermo (26/12/2026: Jack le diceva aperte, e provava a usarle).
+FINESTRA_FINTA = re.compile(r"(?i)^(?:» )?(?:program manager|popuphost|microsoft text input application|windows[ -]widgets|widgets? (?:di|de|do) windows|windows input experience|windows-eingabeerfahrung|"
+                            r"(?:esperienza (?:di )?input di|expérience d['’]entrée(?: de)?|experiencia de entrada de|experiência de entrada do) windows)$")
 # Sta ancora caricando. Solo frasi che non possono essere un pulsante: «Laden» in tedesco e' anche «Apri».
 CARICA = re.compile(r"(?i)\b(?:caricamento|loading|attendere|attendi|un momento|sto caricando|connessione in corso|connecting|please wait|wird geladen|lädt|bitte warten|einen moment|chargement|"
                     r"veuillez patienter|cargando|espere un momento|por favor,? espere|carregando|a carregar|aguarde|carregant|se încarcă|așteptați|bezig met laden|even geduld|laddar|vänta|indlæser|"

@@ -12,6 +12,7 @@ quelle delle cartelle Applicazioni, la «maniglia» di una finestra e' il suo nu
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -21,7 +22,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import cornice, elementi, mano, programmi
+from . import cornice, elementi, mano, parole_pc, programmi
 from .strato import mac
 from . import pc_schermo as ps
 
@@ -212,6 +213,49 @@ def doppie(tutte: list[tuple[int, str]]) -> set[int]:
     return fuori
 
 
+def nascoste(quali: list[int]) -> set[int]:
+    """Di queste finestre, quelle che Windows dichiara visibili e tiene nascoste: «Esperienza input di Windows», i Widget, un'app dello Store chiusa e tenuta pronta. Jack le diceva aperte, e provava a
+    usarle (26/12/2026). Quelle nascoste perche' stanno su un'altra scrivania virtuale ci sono davvero, e restano."""
+    if mac.altrove() or os.name != "nt":
+        return set()
+    import ctypes
+    from ctypes import wintypes
+    fuori = set()
+    for h in quali:
+        com_e, classe = wintypes.DWORD(), ctypes.create_unicode_buffer(200)
+        try:
+            ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(h), 14, ctypes.byref(com_e), 4)
+        except OSError:
+            return set()
+        if com_e.value:
+            ctypes.windll.user32.GetClassNameW(wintypes.HWND(h), classe, 200)
+            if classe.value == "Windows.UI.Core.CoreWindow" or not _su_un_altra_scrivania(h):
+                fuori.add(h)
+    return fuori
+
+
+@functools.cache
+def _scrivanie():
+    from ctypes import POINTER, wintypes
+    from comtypes import COMMETHOD, GUID, HRESULT, IUnknown
+
+    class Scrivanie(IUnknown):
+        _iid_ = GUID("{a5cd92ff-29be-454c-8d04-d82879fb3f1b}")
+        _methods_ = [COMMETHOD([], HRESULT, "IsWindowOnCurrentVirtualDesktop", (["in"], wintypes.HWND, "finestra"), (["out"], POINTER(wintypes.BOOL), "qui"))]
+    return GUID("{aa509086-5ca9-4c25-8f95-589d3c07b48a}"), Scrivanie
+
+
+def _su_un_altra_scrivania(hwnd: int) -> bool:
+    """Nel dubbio si': una finestra in piu' nell'elenco e' meglio di una vera che manca."""
+    try:
+        import comtypes
+        chi, come = _scrivanie()
+        comtypes.CoInitialize()
+        return not comtypes.CoCreateInstance(chi, interface=come).IsWindowOnCurrentVirtualDesktop(hwnd)
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def finestre(ridotte: bool = False) -> list[dict]:
     """Le finestre aperte: maniglia, titolo e programma (sul Mac: numero, titolo o app, nome dell'app). «ridotte»: anche quelle ridotte
     a icona (su Windows ci sono sempre) e quelle su un'altra scrivania («altrove»)."""
@@ -224,10 +268,10 @@ def finestre(ridotte: bool = False) -> list[dict]:
     try:
         import pygetwindow
         tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip() and w.visible
-                 and w.title.strip() not in ("Program Manager", "PopupHost")]
+                 and not parole_pc.FINESTRA_FINTA.match(w.title.strip())]
     except Exception:  # noqa: BLE001
         return []
-    in_piu = doppie([(int(w._hWnd), w.title.strip()) for w in tutte])
+    in_piu = doppie([(int(w._hWnd), w.title.strip()) for w in tutte]) | nascoste([int(w._hWnd) for w in tutte])
     return [{"hwnd": int(w._hWnd), "titolo": w.title.strip(), "exe": _exe(int(w._hWnd))} for w in tutte if int(w._hWnd) not in in_piu]
 
 

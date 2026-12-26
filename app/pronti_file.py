@@ -383,13 +383,21 @@ _RIVUOLE = re.compile(r"\brimett|\bripristin|\brecuper|\briprend|\bripesc|\bripo
 _NON_DAL_CESTINO = re.compile(r"\b(?:foto dal telefono|telefono|iphone|whatsapp|chat|conversazion\w+|promemoria|progett\w+|app(?:licazione)?|programma|phone|account|profilo|password|messagg\w+|calendario|abbonament\w+|post|svuot\w+)\b", _I)
 
 
+# «Ho cancellato dei capitoli senza accorgermene e poi ho salvato»: nel Cestino non c'e' niente, mancano dentro al documento (26/12/2026: l'app glieli faceva cercare nel Cestino).
+_DENTRO_UN_TESTO = re.compile(r"(?i)^(?:(?:dei|degli|delle|dell['’]|del|della|alcun[ie]|qualche|un|un['’]|una|uno|il|lo|la|i|gli|le|due|tre|mezz[oa]|tutt[oaie]|some|a|an|the|two|three|half(?: of)?)\s?){0,3}(?:capitol[oi]|paragraf[oi]|righ?[ae]|righe|fras[ei]|parol[ae]|pezz[oi]|"
+                              r"part[ei]|sezion[ei]|pagin[ae]|colonn[ae]|cell[ae]|testo|chapters?|paragraphs?|lines?|rows?|sentences?|words?|parts?|sections?|pages?|columns?|cells?|text)\b")
+
+
 def ripresa(chiesto) -> list[str]:
     """Quello che ha buttato e rivuole: le parole del nome. [] = non e' questo."""
+    from . import quale_versione   # solo qui: serve soltanto a questa
     testo = _testo(chiesto)
     if not testo or len(testo) > 600 or not _RIVUOLE.search(testo) or _NON_FILE.search(testo) or _NON_DAL_CESTINO.search(testo):
         return []
     m = _CHE_HO_BUTTATO.search(testo) or _BUTTATO.search(testo) or (_DAL_CESTINO.search(testo) if _NEL_CESTINO.search(testo) else None)
     chi = m["chi"].strip(" '’") if m else ""
+    if not _NEL_CESTINO.search(testo) and (_DENTRO_UN_TESTO.match(chi) or quale_versione.vuole(testo) or quale_versione.una(testo)):   # si riprende da una copia, non dal Cestino
+        return []
     return [chi] if chi and len(chi.split()) <= 9 and not re.fullmatch(r"(?i)(?:(?:il|lo|la|the|un|uno|una) )?(?:lo|la|li|le|tutto|tutti|tutte|quello|quella|quelli|qualcosa|cose|roba|file|documento|foto|cartella|cestino|prima|ieri|oggi|stamattina|adesso|ora|poco fa|it|them|everything|that|this|trash|bin|stuff|things?|earlier|yesterday|today|now)", chi) else []
 
 

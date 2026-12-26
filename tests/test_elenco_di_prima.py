@@ -109,7 +109,7 @@ s = vista(("/attrezzi", LISTA), ("/zappa-piccola", {1: "link: Home", 2: "pulsant
 c = E.dove(s, "pc_browser_clicca", {"mano": 1, "numero": 6})
 ver(c and c[0] == CASA + "/attrezzi" and c[1]["numero"] == 6 and c[1]["nome"] == "Rastrello", "numero che qui non c'e', e nell'elenco di prima si'", c)
 ver(E.dove(s, "pc_browser_clicca", {"mano": 1, "numero": 2}) is None and E.dove(s, "pc_browser_clicca", {"mano": 1, "numero": 1}) is None, "un numero di questa pagina resta di questa pagina")
-ver(E.dove(s, "pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "Rastrello"}) is not None and E.dove(s, "pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "Zappa grande"}) is None, "se dice anche il nome, deve essere quello")
+ver(E.dove(s, "pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "Rastrello"})[1]["numero"] == 6 and E.dove(s, "pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "Zappa grande"})[1]["numero"] == 5, "se dice anche il nome, conta il nome")
 ver(E.dove(s, "pc_browser_clicca", {"mano": 1, "numero": 44}) is None and E.dove(s, "pc_browser_clicca", {"mano": 2, "numero": 6}) is None, "un numero mai visto, o di un'altra mano: niente")
 ver(E.dove(s, "pc_browser_scrivi", {"mano": 1, "numero": 6, "testo": "ciao"}) is None, "scrivere non fa tornare indietro")
 for via, atteso in (("/vanga", "Vedi vanga"), ("/vedi-vanga", "Vedi vanga"), ("/prodotti/zappa-grande", "Zappa grande"), ("/zappa_grande.html", "Zappa grande"), ("/zappa", None), ("/carriola", None), ("/", None)):

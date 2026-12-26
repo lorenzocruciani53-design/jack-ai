@@ -9,18 +9,11 @@ from __future__ import annotations
 import json
 import re
 
-from . import pc_pagina
+from . import pc_pagina, si_puo_avere
 
 _DICE_DI_NO = re.compile(r"^(?:senza|niente|no|without|sin|sans|ohne|sem)\s+(?P<x>[^\n]{3,60})$")
 _LIBERO = re.compile(r"^(?P<x>[^\n]{3,40}?)[ -]?(?:free|frei)$")
 _PEZZI = re.compile(r"[.;:!?\n()«»\"]+|,|\b(?:ma|pero|invece|mentre|bensi|but|instead|aber|sondern|mais|sino)\b")
-# «Non è allergico alle uova», «le uova le può mangiare»: la casella «Senza uova» non serve.
-_PUO = re.compile(r"\bnon (?:e|sono|ha|risulta) (?:\w+ ){0,2}?(?:allergi|intolleran|celiac)\w*|\bnon (?:ha|gli da|le da) (?:\w+ ){0,2}?(?:problem|fastidi)\w*|(?<!non )(?<!non lo )(?<!non la )(?<!non li )(?<!non le )\b(?:puo|possono|posso)\b|\bva(?:nno)? bene\b|"
-                  r"\b(?:not|isn't|isnt|no longer) (?:\w+ )?allergic\b|\bcan (?:have|eat|drink|take)\b|\bnicht (?:\w+ )?allergisch\b|\bpas (?:\w+ )?allergique\b|\bno es (?:\w+ )?alergic\w*|\bnao e (?:\w+ )?alergic\w*")
-_NON_PUO = re.compile(r"\bnon (?:(?:lo|la|li|le|ne|gli|ci|si|mi|vi|piu) ){0,2}(?:puo|possono|posso|possiamo|deve|devono|devo|mangi\w*|bev\w*|prend\w*|toller\w*|sopport\w*|diger\w*|vuole|vogliono|voglio|vuol|gradi\w*|piac\w*|mett\w*|assum\w*|va|vanno)\b|"
-                      r"\b(?:allergi|intolleran|celiac|alergic|allergisch)\w*|\b(?:senza|niente|nessun\w*|via|vietat\w*|proibit\w*|without|avoid\w*|sin|sans|ohne|sem|no|kein\w*)\b|\b(?:togli|leva|evita|elimin|sostitui)\w*|\bfa(?:nno)? male\b|\bal posto de\w*|"
-                      r"\b(?:cannot|can't|cant|can not|doesn't|don't) (?:\w+ )?(?:have|eat|drink|take)?\b")
-_RIPRENDE = re.compile(r"^\W*(?:non|no|niente|mai|quell\w*|\w+ )?\s*(?:lo|la|li|le|ne|l'|quell\w*|it|them)\b")
 
 
 def _radici(cosa: str) -> list[str]:
@@ -34,27 +27,9 @@ def di_che(nome) -> str:
     return m["x"].strip() if m else ""
 
 
-def _che_dice(frase: str) -> bool | None:
-    """Della cosa di cui parla: True = non la puo' avere, False = si', None = non lo dice."""
-    return False if _PUO.search(frase) else True if _NON_PUO.search(frase) else None
-
-
 def la_vuole(nome, detto) -> bool | None:
     """Una casella che dice di no a qualcosa: True = va spuntata, False = va tolta. None = e' una casella come le altre, o l'utente non ne ha parlato."""
-    radici = _radici(di_che(nome))
-    if not radici or not isinstance(detto, str):
-        return None
-    pezzi, trovato, prima = [p.strip() for p in _PEZZI.split(pc_pagina.piano(detto[:4000])) if p and p.strip()], None, None
-    for i, p in enumerate(pezzi):
-        qui = _che_dice(p)
-        if all(re.search(rf"(?<!\w){re.escape(r)}", p) for r in radici):
-            if qui is None and i + 1 < len(pezzi) and _RIPRENDE.match(pezzi[i + 1]):   # «il latte, non lo può prendere»
-                qui = _che_dice(pezzi[i + 1])
-            if qui is None and len(p.split()) <= 5:   # «non può mangiare uova, latte e noci»
-                qui = prima
-            trovato = trovato if qui is None else qui
-        prima = qui if qui is not None else prima if len(p.split()) <= 5 else None
-    return trovato
+    return si_puo_avere.non_puo_averla(cosa, detto) if (cosa := di_che(nome)) else None
 
 
 _TOGLILA = re.compile(r"\b(?:togli\w*|leva\w*|rimuov\w*|elimin\w*|disattiv\w*|deselezion\w*|non (?:(?:lo|la|li|le|ne|gli|ci|si|mi) ){0,2}(?:vuole|vogliono|voglio|vuol|serve|servono|interessa)(?: piu)?|niente|senza|remove|untick|uncheck|"
@@ -83,6 +58,9 @@ _NON_FATTA = re.compile(r"\bnon (?:l'ho|ho|le ho|li ho|sono|e|era|risult\w*|ries
                         r"\b(?:not|haven't|didn't|wasn't|still need|should|would you|before)\b")
 _CAMBIATA = re.compile(r"\b(?:cambiat|modificat|passat|diventat|aggiornat|corrett|changed|updated|switched|geandert|modifiee?|cambiad|alterad)\w*")
 _E_BASTA = re.compile(r"\A[\s,]{0,4}+(?:(?:e|ed|and|und|et|y|o)\s{1,3}+)?(?:la |le |il |lo |also |anche )?\Z")
+_COM_E = re.compile(rf"\s{{0,3}}+[:(=>,-]{{0,3}}+\s{{0,3}}+(?:(?:ora|adesso|e'?|risulta|resta|rimane|now|is|ist|jetzt|est|esta)\s{{1,3}}+){{0,3}}+(?P<non>(?:non|not|nicht|pas|no|nao)\s{{1,3}}+(?:piu\s{{1,3}}+)?)?(?:(?P<si>{_SPUNTATA.pattern[2:]})|{_TOLTA.pattern[2:]})")
+_E_POI = re.compile(r"\s{0,4}+(?:(?:anche|pure|la|il|lo|le|i|gli|also|the|casella|caselle|voce)\s{1,3}+){0,3}+\Z")   # «tolto X e spuntato Y»: «spuntato» e' di Y
+_NON_PRIMA = re.compile(r"\b(?:non|not|nicht|pas|no|nao)\s{1,3}(?:piu\s{1,3})?\Z")
 _GENERICI = frozenset("altro altri attivo attiva tutti tutte tutto nessuno nessuna privacy consenso other none all active".split())
 
 
@@ -92,8 +70,66 @@ def _caselle(elenco: dict) -> dict[str, tuple[str, bool]]:
 
 def segna(stato: dict, elenco: dict, esito) -> None:
     """Ha premuto «Salva», e il programma l'ha preso: com'erano le caselle un momento prima. Una scheda dopo l'altra: si tengono tutte."""
-    if (caselle := _caselle(elenco or {})) and not str(esito).startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+    if (caselle := _caselle(elenco or {})) and not _senza_risposta(esito):
         stato["spunte_salvate"] = [*(stato.get("spunte_salvate") or []), caselle][-30:]
+
+
+# ---- quelle che nessuno ha nominato
+
+# «Tutte tranne le mail», «solo le arance», «scegli tu»: li' cambiano anche quelle che non ha detto
+_TANTE = re.compile(r"\b(?:tutt[eaio]|ogni|ognun[ao]|qualsiasi|qualunque|qualcosa|qualcun\w*|tranne|eccetto|salvo|esclus[oaie]|a parte|sol[oaie]|soltanto|solamente|unicamente|nient[e']? ?altro|nessun[ao']? ?altr\w*|a caso|a piacere|a scelta|a sorpresa|(?:scegli\w*|decidi|fai|vedi|pensaci|metti) tu|"
+                    r"come (?:vuoi|ti pare|preferisci)|quell[eoi] che (?:vuoi|preferisci|ti|trovi|hai|c'e|sono)|all|every\w*|any (?:of|other)|anything|something|each|except|only|just the|nothing else|random|you (?:choose|pick|decide)|your choice|alle[sn]?|jede\w*|nur|au(?:ss|ß)er|etwas|sonst nichts|such dir|"
+                    r"tous|toutes?|chaque|sauf|seulement|uniquement|quelque chose|rien d'autre|tod[oa]s?|cada|excepto|algo|nada mas|a tu gusto|apenas|exceto|mais nada)\b")
+_UGUALE = re.compile(r"\b(?:tutt[oaie] )?(?:il |lo |la |le |gli |i )?(?:resto|altr[eoia]|rimanent[ei]|rest|others?|other ones|andere\w*|ubrige\w*|reste|autres?|demas|otr[oa]s)\b[^.;!?]{0,30}?\b(?:va|vanno|com'e|come (?:e|sono|sta|stanno|prima)|ugual\w*|cosi|lasci\w*|non (?:l[oaie] )?(?:tocc|cambi)\w*|"
+                     r"fine|same|as (?:is|it is|they are)|alone|unchanged|unverandert|so lassen|bleib\w*|pareil|tel quel|comme|igual\w*)\b")
+# senza queste non si va avanti, e le mette chi compila; la pubblicita' no
+_CONSENSO = re.compile(r"\b(?:privacy|termini|condizioni|regolament\w*|informativa|dichiar\w*|accett\w*|acconsent\w*|autorizz\w*|consenso|ho letto|presa visione|maggiorenne|terms|conditions|agree|accept|consent|gdpr|policy|datenschutz|agb|akzeptier\w*|conditions generales|"
+                       r"j'accepte|acepto|terminos|aceito|termos|non sono un robot|ricordami|remember me|resta connesso)\b")
+_PUBBLICITA = re.compile(r"\b(?:newsletter|offert\w*|promo\w*|marketing|commercial\w*|pubblicit\w*|sconti|novita|offers?|partner\w*|werbung|publicit\w*)\b")
+
+
+def _senza_risposta(esito) -> bool:
+    return str(esito).startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON"))
+
+
+def com_erano(stato: dict, chi: tuple, a: dict, prima: dict, adesso: dict, esito) -> None:
+    """Com'erano le caselle quando la scheda si e' aperta. Cambiano da sole quando se ne apre un'altra, o quando «Salva» e' andato bene; un clic su una casella non conta: quello l'ha fatto Jack."""
+    ora, erano = _caselle(adesso or {}), stato.setdefault("caselle_com_erano", {})
+    vecchie = erano.get(chi)
+    if _senza_risposta(esito):
+        return
+    if not ora:
+        erano.pop(chi, None)
+        return
+    toccata, numero = pc_pagina.piano(pc_pagina.nome_pulito(re.sub(r"^\s*[a-z' ]{3,24}:\s", "", str(a.get("nome") or "")))), str(a.get("numero") or "")
+    voce = next((v for v in (prima or {}).values() if toccata and v[1] and pc_pagina.piano(v[1]) == toccata), None) or ((prima or {}).get(int(numero)) if numero.isdigit() else None)
+    stessa = vecchie is not None and set(vecchie) == set(ora)
+    if stessa and (voce is None or voce[0] not in ("riga", "voce di elenco", "voce", "scheda", "link", "pulsante", "voce di menu")):   # una casella, un campo, un tasto, uno sguardo
+        # Quelle che si sono mosse senza che nessuno le toccasse le ha mosse il programma: una riga scelta con un nome scritto un po' diverso, una casella che ne accende un'altra.
+        sua, c = pc_pagina.piano(voce[1]) if voce else toccata, _caselle(prima)
+        mosse = [n for n in ora if n in c and c[n][1] != ora[n][1] and n != sua]
+        if mosse and (len(mosse) > 1 or not a.get("tasti")):
+            vecchie.update({n: ora[n][1] for n in mosse})
+        return
+    if voce is not None and voce[0] in ("casella", "scelta") and not stessa and (c := _caselle(prima)):   # la prima volta che la si vede cosi'
+        if set(c) == set(ora):
+            erano[chi] = {n: v[1] for n, v in c.items()}
+            return
+    erano[chi] = {n: v[1] for n, v in ora.items()}
+
+
+def cambiate(stato: dict, chi: tuple, elenco: dict, detto, nominate) -> list[str]:
+    """Le caselle che non sono piu' com'erano, e di cui l'utente non ha parlato: provando a farne tornare sette Jack ha tolto la zucca e messo i broccoli (26/12/2026).
+    [] = tutto come prima, o la richiesta riguarda anche le altre («tutte tranne…», «scegli tu»), o di caselle non parla per niente."""
+    erano = (stato.get("caselle_com_erano") or {}).get(chi) or {}
+    if not erano or not isinstance(detto, str) or not nominate or _TANTE.search(_UGUALE.sub(" ", detto)):
+        return []
+    fuori = []
+    for n, (nome, si) in _caselle(elenco).items():
+        if erano.get(n) in (None, si) or nome in nominate or any(v[0] == "scelta" and v[1] == nome for v in elenco.values()) or _CONSENSO.search(n) and not _PUBBLICITA.search(n):
+            continue
+        fuori.append(nome)
+    return fuori
 
 
 def dette(risposta, nomi) -> dict[str, bool]:
@@ -107,10 +143,15 @@ def dette(risposta, nomi) -> dict[str, bool]:
         if not posti or _NON_FATTA.search(frase):
             continue
         posti.sort()
-        ultima = None
+        ultima, usato = None, 0
         for i, (da, a, n) in enumerate(posti):
-            prima, dopo = frase[posti[i - 1][1] if i else 0:da], frase[a:posti[i + 1][0] if i + 1 < len(posti) else len(frase)][:30]
-            si, no = max((m.start() for m in _SPUNTATA.finditer(prima)), default=-1), max((m.start() for m in _TOLTA.finditer(prima)), default=-1)
+            prima, dopo = frase[max(usato, posti[i - 1][1] if i else 0):da], frase[a:posti[i + 1][0] if i + 1 < len(posti) else len(frase)]
+            if (m := _COM_E.match(dopo)) and not (i + 1 < len(posti) and _E_POI.match(dopo[m.end():])):   # «Senza latte spuntata e Senza uova non spuntata»: lo dice subito dopo il nome
+                fuori[n] = ultima = bool(m["si"]) != bool(m["non"])
+                usato = a + m.end()
+                continue
+            si = max((m.start() for m in _SPUNTATA.finditer(prima) if not _NON_PRIMA.search(prima[:m.start()])), default=-1)
+            no = max((m.start() for e in (_TOLTA, _SPUNTATA) for m in e.finditer(prima) if (e is _TOLTA) != bool(_NON_PRIMA.search(prima[:m.start()]))), default=-1)
             if si >= 0 or no >= 0:
                 come = si > no
             elif re.search(r"\b(?:da|dal|dalla|from)\s*(?:la |il )?$", prima) or i and ultima is None and _E_BASTA.match(prima):

@@ -62,9 +62,6 @@ def disponibile() -> bool:
         return False
 
 
-_FINTE = ("Program Manager", "PopupHost")   # finestre di Windows che nessuno vede
-
-
 def _pg(failsafe: bool = True):
     if mac.altrove():  # sul Mac le stesse funzioni, fatte con Quartz (tasti e scorciatoie del Mac)
         m = mac.Mano(failsafe)
@@ -218,14 +215,17 @@ def finestre_aperte() -> list[str]:
         return [("» " if i == 0 and not tutte[0].get("ridotta") else "") + n for i, n in enumerate(dict.fromkeys(nomi))][:25]
     try:
         import pygetwindow
-        titoli = [t.strip() for t in pygetwindow.getAllTitles() if t and t.strip()]
+        from . import dove_app
+        tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip()]
+        coperte = dove_app.nascoste([int(w._hWnd) for w in tutte])
+        titoli = [w.title.strip() for w in tutte if int(w._hWnd) not in coperte]
         attiva = pygetwindow.getActiveWindow()
         nome_attiva = attiva.title.strip() if attiva and attiva.title else ""
     except Exception:  # noqa: BLE001
         return []
     visti, out = set(), []
     for t in titoli:
-        if t not in visti and t not in _FINTE:
+        if t not in visti and not parole_pc.FINESTRA_FINTA.match(t):
             visti.add(t)
             out.append(("» " if t == nome_attiva else "") + t)
     return out[:25]
@@ -303,8 +303,8 @@ def finestre(a: dict) -> str:
         import pygetwindow
         from . import dove_app
         tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip()
-                 and w.title.strip() not in _FINTE and w.visible]
-        in_piu = dove_app.doppie([(int(w._hWnd), w.title.strip()) for w in tutte])
+                 and not parole_pc.FINESTRA_FINTA.match(w.title.strip()) and w.visible]
+        in_piu = dove_app.doppie([(int(w._hWnd), w.title.strip()) for w in tutte]) | dove_app.nascoste([int(w._hWnd) for w in tutte])
         tutte = [w for w in tutte if int(w._hWnd) not in in_piu]
     except Exception as exc:  # noqa: BLE001
         raise ErroreSchermo("Non riesco a leggere le finestre aperte: usa pc_guarda_schermo.") from exc

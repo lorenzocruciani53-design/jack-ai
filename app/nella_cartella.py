@@ -125,13 +125,19 @@ def nome(chiesto: str, titolo, est: str, usati=()) -> str:
     return (come or {".xlsx": "Foglio", ".pptx": "Presentazione"}.get(est, "Documento")) + est
 
 
+def _solo_un_segno(file: str, detto: str) -> bool:
+    """«da_richiamare.txt» per «da richiamare»: lo stesso nome, coi trattini dell'AI."""
+    parole = lambda x: " ".join(re.findall(r"[^\W_]+", liscio(re.sub(r"(?i)\.(?:docx?|xlsx?|pptx?|pdf|txt|md|csv|odt|rtf|html?)$", "", x.strip()))))  # noqa: E731
+    return parole(re.split(r"[\\/]", file)[-1]) == parole(detto)
+
+
 def col_nome_suo(stato: dict, argomenti: dict, chiesto) -> str:
     """«Scrivimi i nomi in un file a parte, chiamalo da richiamare», e l'AI lo stava chiamando «richiamare.txt» (25/12/2026): il percorso col nome che ha detto lui. "" = va bene com'e'.
     Un file che c'e' gia', o nominato da lui, tiene il suo; e il nome si da' a un file solo."""
     detto = lavoro_pc.salva_come(chiesto)
     file = argomenti.get("file")
     file = [file] if isinstance(file, str) else [str(x) for x in file or []]
-    if not detto or len(file) != 1 or not file[0].strip() or piu_d_uno(chiesto) or lavoro_pc.da_aggiungere(chiesto) or str(argomenti.get("in_fondo")).lower() in ("true", "si", "sì", "1"):
+    if not detto or len(file) != 1 or not file[0].strip() or (piu_d_uno(chiesto) or lavoro_pc.da_aggiungere(chiesto) or str(argomenti.get("in_fondo")).lower() in ("true", "si", "sì", "1")) and not _solo_un_segno(file[0], detto):
         return ""
     prima, taglio, ultimo = file[0].strip().replace("\\", "/").rpartition("/")
     m = re.search(r"\.[A-Za-z][A-Za-z0-9]{0,4}$", ultimo)
