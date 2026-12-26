@@ -340,6 +340,10 @@ def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
             return c
     if isinstance(risposta, str) and azioni_pc.domanda_vera(risposta):   # chiede una cosa vera all'utente: aspetta lui
         return None
+    from . import mai_salvato   # solo qui: si appoggia a tante altre
+    if stato.get("salvati_dall_app", 0) < 4 and (c := mai_salvato.premilo(stato, risposta, estranei.intera(stato), not nota and "mai salvato" in (stato.get("rimandato") or ()))) and c[0] in attivi:
+        stato["salvati_dall_app"] = stato.get("salvati_dall_app", 0) + 1
+        return c
     return next((c for c in stato.get("da_fare_lei") or [] if va(c) and _tocca_adesso(stato, c)), None)
 
 

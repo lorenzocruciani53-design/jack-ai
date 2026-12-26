@@ -1379,10 +1379,13 @@ def _righe_da_scegliere(e: dict, voci: list[dict]) -> list[str]:
 
 
 def _acceso(e: dict, letto: dict) -> dict:
-    if "spento" not in str(e.get("s") or "").split(", "):
+    spento = lambda x: "spento" in str(x.get("s") or "").split(", ")
+    if not spento(e):
         return e
-    vuoti = [f"«{x['n'][:40]}»" for x in letto["elementi"] if x["t"] == "Edit" and x["n"] and not x.get("v") and not x["p"] and not _DI_RICERCA.search(x["n"])][:5]
-    altro = next((x for x in letto["elementi"] if x["n"] == e["n"] and x["t"] in TIPI and x["t"] not in ("Text", e["t"]) and "spento" not in str(x.get("s") or "").split(", ")), None)
+    vuoti = [f"«{x['n'][:40]}»" for x in letto["elementi"] if x["t"] == "Edit" and x["n"] and not x.get("v") and not x["p"] and not spento(x) and not _DI_RICERCA.search(x["n"])][:5]   # quelli grigi non si possono riempire neanche loro
+    # Per un campo grigio il nome della colonna «Nome», che si preme, non e' «un altro Nome acceso» (26/12/2026)
+    adatti = (*_CAMPI, "Slider") if e["t"] in (*_CAMPI, "Slider") else TIPI
+    altro = next((x for x in letto["elementi"] if x["n"] == e["n"] and x["t"] in adatti and x["t"] not in ("Text", e["t"]) and not x.get("testa") and not spento(x)), None)
     if altro:   # in Paint «Size» e' un pulsante spento e, di lato, il cursore vero (24/12/2026)
         numero = next((i for i, x in enumerate(_elenco(), 1) if x["n"] == altro["n"] and x["t"] == altro["t"]), 0)
         come = "si cambia con pc_scrivi_testo e il valore in «testo»" if altro["t"] in (*_CAMPI, "Slider", "ComboBox") else "usa quello"

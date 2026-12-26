@@ -26,6 +26,8 @@ _COM_E = re.compile(r"\(((?:non )?(?:spuntata|scelta)|a meta')\)")
 _APERTA = re.compile(r"\((aperta)\)")
 _SERVE = re.compile(r"\((?:[^()]*,\s*)?(?:obbligatorio|da correggere: manca)[^()]*\)")
 _SI_SCEGLIE = re.compile(r"\(si sceglie tra: ([^\n]*)\)(?=\s*(?:→|\[|$))")
+_SPENTO = re.compile(r"\((?:[^()«»\n]{0,60}, )?spento(?:, [^()«»\n]{0,60})?\)")
+_SOPRA = re.compile(r"\(Sopra la finestra e' aperto un menu o un riquadro: (?:la voce (1)\b|le voci da 1 a (\d{1,3}))")
 _TITOLO = re.compile(r"(?:Adesso, finestra|Finestra|Browser di Jack, mano \d{1,3}:|Mano \d{1,3}:) «(?P<t>[^»\n]{0,300})»(?: \((?P<u>https?://[^\s)]{1,600})\))?")
 _SOLO_NUMERO = re.compile(r"(?i)^\s*(?:n(?:umero|\.|°)?\s*|#\s*)?(\d{1,4})\s*[.):]?\s*$")
 _COL_NUMERO = re.compile(r"^\s*(\d{1,4})\.\s+\S")
@@ -57,12 +59,14 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         stato["scrittura_a_meta"] = str(esito.get("testo") or "").startswith("PAUSA")
         if esito.get("ok"):
             stato["scritto_nel"] = pc_pagina.corto(_nome(str((a or {}).get("nome") or "")))
-    testo, nuovo, scelte, servono = str(esito.get("testo") or esito.get("errore") or ""), {}, {}, set()
+    testo, nuovo, scelte, servono, grigi = str(esito.get("testo") or esito.get("errore") or ""), {}, {}, set(), set()
     for m in _RIGA.finditer(testo):
         if m[2] == "menu a tendina" and (tra := _SI_SCEGLIE.search(m[3])):
             scelte[pc_pagina.piano(_nome(m[3]))] = pc_pagina.voci_dette(tra[1])
         dentro = _CONTIENE.search(m[3]) or (_COM_E.search(m[3]) if m[2] in _SI_SPUNTA else _APERTA.search(m[3]) if m[2] == "scheda" else None)
         nuovo.setdefault(int(m[1]), (m[2], _nome(m[3]), dentro[1] if dentro else ""))
+        if _SPENTO.search(re.sub(r"«[^»\n]*»", "", m[3])):
+            grigi.add(int(m[1]))
         if m[2] in _CAMPI and _SERVE.search(m[3]):
             servono.add(_nome(m[3]))
     if titolo := _TITOLO.match(testo[testo.rfind("\n\nAdesso, finestra «") + 1:].lstrip() if "\n\nAdesso, finestra «" in testo else testo):
@@ -78,6 +82,11 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     a_meta = bool((a or {}).get("cerca")) or not esito.get("ok")
     insieme = a_meta and all(prima[n][1] == v[1] for n, v in nuovo.items() if n in prima)
     stato["elenco_prima"] = (chi, prima)   # com'era un gesto fa (ha_risposto.py)
+    sopra, spenti_qui = stato.setdefault("sopra_pc", {}), stato.setdefault("spenti_pc", {})
+    stato["sopra_prima"] = (chi, sopra.get(chi) or 0)
+    if (su := _SOPRA.search(testo)) or not a_meta:
+        sopra[chi] = int(su[1] or su[2]) if su else 0
+    spenti_qui[chi] = (spenti_qui.get(chi) or set()) - set(nuovo) | grigi if insieme else grigi
     tutti[chi] = {**prima, **nuovo} if insieme else nuovo
     if chi[0] == "browser" and not a_meta:
         from . import per_ognuno   # solo qui: si appoggia a questo
@@ -92,6 +101,18 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
 def obbligatori(stato: dict, nome: str, a: dict) -> set:
     """I campi che la pagina segna come obbligatori, o da correggere perche' mancano."""
     return (stato.get("servono_pc") or {}).get(_chiave(nome, str(stato.get("pc_id") or ""), a)) or set()
+
+
+def spenti(stato: dict, nome: str, a: dict) -> set:
+    """I numeri di quello che nell'elenco che ha davanti e' spento (grigio)."""
+    return (stato.get("spenti_pc") or {}).get(_chiave(nome, str(stato.get("pc_id") or ""), a)) or set()
+
+
+def sta_sopra(stato: dict, nome: str, a: dict, numero: int, prima: bool = False) -> bool:
+    """«1. voce di elenco: Alla cassa» e' una voce della tendina aperta sopra la finestra, non un'altra riga della tabella che c'e' sotto (26/12/2026). prima: nell'elenco di un gesto fa."""
+    chi = _chiave(nome, str(stato.get("pc_id") or ""), a)
+    quante = (stato["sopra_prima"][1] if (stato.get("sopra_prima") or ("",))[0] == chi else 0) if prima else (stato.get("sopra_pc") or {}).get(chi) or 0
+    return 0 < numero <= quante
 
 
 def scelte(stato: dict, nome: str, a: dict) -> dict:
@@ -422,6 +443,22 @@ def _voce_di(stato: dict, nome: str, elenco: dict, a: dict) -> dict:
     return {"numero": con_lei[0][0], "nome": con_lei[0][1], "testo": con_lei[0][2]} if len(con_lei) == 1 else {}
 
 
+_NUMERO_E_CELLE = re.compile(r"\s{0,3}(\d{1,4})\s{0,3}[|.)–-]\s{0,3}(\S.{0,400})$")
+
+
+def _riga_col_numero(elenco: dict, detto, numero: int = 0) -> int:
+    """«18 | Elsa Monti | La locandiera | E5, E6»: il 18 e' il numero che la riga ha nell'elenco, messo al posto della sua prima casella («110»). Per il PC quel nome non c'era, e l'AI ci ha riprovato
+    due volte (26/12/2026). 0 = no: o c'e' una riga che comincia proprio con 18."""
+    m = _NUMERO_E_CELLE.match(str(detto or ""))
+    celle = lambda t: [x for x in (pc_pagina.piano(c) for c in t.split("|")) if x]  # noqa: E731
+    if not m or (n := int(m[1])) not in elenco or numero not in (0, n) or elenco[n][0] not in ("riga", "voce di elenco", "voce") or "|" not in elenco[n][1]:
+        return 0
+    dette, tutte = celle(m[2]), {k: celle(v[1]) for k, v in elenco.items() if v[0] == elenco[n][0] and "|" in v[1]}
+    if not dette or len(dette) == 1 and len(dette[0]) < 4 or any(c and c[0].lstrip("0") == str(n) for c in tutte.values()):
+        return 0
+    return n if len(set(dette) & set(tutte[n])) == len(set(dette)) else 0
+
+
 def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -> tuple[str, dict]:
     """(lo strumento, i suoi dati) come li intendeva l'AI. «dopo»: i dati del gesto seguente, dentro una fila."""
     if nome == "pc_elementi" and isinstance(argomenti, dict):
@@ -444,9 +481,10 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
         detto = int(m[1])
         if detto in elenco and (numero == detto or not numero and _e_un_numero(elenco, str(detto), testo)):
             a.update(numero=detto, nome=elenco[detto][1])
-    elif not numero and (m := _COL_NUMERO.match(str(a.get("nome") or ""))) and int(m[1]) in elenco:   # «5. campo di testo: Telefono», tutta la riga
-        if pc_pagina.piano(elenco[int(m[1])][1]) == pc_pagina.piano(_nome(_senza_tipo(a["nome"]))):
-            a["numero"] = int(m[1])
+    elif not numero and (m := _COL_NUMERO.match(str(a.get("nome") or ""))) and int(m[1]) in elenco and pc_pagina.piano(elenco[int(m[1])][1]) == pc_pagina.piano(_nome(_senza_tipo(a["nome"]))):
+        a["numero"] = int(m[1])   # «5. campo di testo: Telefono», tutta la riga
+    elif sua := _riga_col_numero(elenco, a.get("nome"), numero):
+        a.update(numero=sua, nome=elenco[sua][1])
     if nome in _CLICCA.values():
         tipo, suo, dentro = _campo_scelto(stato, nome, elenco, a)
         if tipo in _CAMPI and (insieme := _in_piu(stato, str(a.get("testo") or ""), suo, dentro)):

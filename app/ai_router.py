@@ -91,6 +91,7 @@ from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: s
 from . import ora_giusta  # «alle 16», e le 16 sono esaurite: le 10:30 non si prendono al posto suo
 from . import vietato  # «la scheda non cancellarla», e il programma chiede se cancellarla
 from . import mai_salvato  # la scheda cambiata, e «Salva» mai premuto
+from . import campi_spenti  # i campi grigi di una scheda: prima la riga, poi «Modifica»
 from . import questo_computer  # «come si chiama questo computer, e che Windows c'è?»: lo legge il computer
 from . import la_sua_riga  # «la signora Conti, quella con la Panda»: qual e' la riga
 from . import riga_nominata  # «togli Marco Grassi, quello delle cinque»: se ne va quella riga, e nessun'altra
@@ -6551,9 +6552,9 @@ async def _chiudi_sul_pc(stato: dict, pc: dict, argomenti: dict) -> str:
     lascia, nome = azioni_pc.da_lasciare(stato.get("richiesta_intera") or (stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message"))), pc_chiudi.pulisci(cosa)
     # A lavoro finito un'AI «fa ordine» e chiude il programma dell'utente, che era aperto da prima (24/12/2026: il gestionale del magazzino).
     if (sua := estranei.mai_chiesto(stato, lambda sue: lavoro_pc.chiusura_non_chiesta(sue, cosa, stato.get("aperte_prima") or [], stato.get("finestra_vista") or ""))):
-        return f"NON CHIUSO: {sua} era gia' aperto quando l'utente ha scritto, e non ha chiesto di chiuderlo: lascialo com'e'. Se il resto e' fatto, hai finito."
+        return f"NON CHIUSO: {sua} era gia' aperto quando l'utente ha scritto, e non ha chiesto di chiuderlo: lascialo aperto. Adesso fai quello che manca di quello che ha chiesto; se non manca niente, rispondigli."
     if nome not in pc_chiudi._TUTTO and (sua := next((x for x in lascia if pc_chiudi.pulisci(x) == nome or pc_chiudi._somiglia(pc_chiudi.pulisci(x), cosa)), None)):
-        return f"NON CHIUSO: l'utente ha detto di lasciare aperto {sua}. Non chiuderlo: se il resto e' fatto, hai finito."
+        return f"NON CHIUSO: l'utente ha detto di lasciare aperto {sua}. Non chiuderlo. Adesso fai quello che manca di quello che ha chiesto; se non manca niente, rispondigli."
     tranne = argomenti.get("tranne") if isinstance(argomenti.get("tranne"), list) else [argomenti["tranne"]] if argomenti.get("tranne") else []
     if nome in pc_chiudi._TUTTO or tranne:
         argomenti = {**argomenti, "tranne": list(dict.fromkeys([*(lascia or map(str, tranne)), *(x for x in map(str, tranne) if not any(
@@ -6679,6 +6680,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     davanti = dict(elenco_visto._elenco(stato, nome, argomenti))
     da_salvare = davanti if salva else {}
     esito = await la_sua_riga.riprova(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo), la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
+    esito, appena_prima = await campi_spenti.sblocca(stato, nome, argomenti, esito, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
+    davanti = appena_prima if appena_prima is not None else davanti
     esito = ha_risposto.del_programma(stato, nome, argomenti, esito)
     spunte.com_erano(stato, elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), argomenti), argomenti, davanti, elenco_visto._elenco(stato, nome, argomenti), esito)
     spunte.segna(stato, da_salvare, esito)   # com'erano le caselle quando ha salvato: «spuntata Senza latte», e non l'aveva toccata
@@ -6687,6 +6690,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             esito = f"Nella scheda che era aperta non c'e' niente con «{str(argomenti['cerca'])[:60]}». Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{vista}"
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
+    campi_spenti.segna(stato, nome, argomenti, esito)
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
     tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))

@@ -113,15 +113,44 @@ def quali(righe: dict[int, list[str]], chiesto) -> list[int]:
     sue, ha = _guarda(righe, chiesto)
     if not 1 < len(sue) <= 12:
         return sue if len(sue) == 1 else []
-    nome = {p for p in set.intersection(*(ha[n] for n in sue)) if not p.isdigit()}
-    nome = {p for p in nome if any(quale_dei_due._parole(quale_dei_due._la_cella(righe[n], p)[1]) - nome for n in sue)}   # «Panda», da sola nella sua casella, non e' una persona: «la Panda» non dice «lei»
+    tutto = {p for p in set.intersection(*(ha[n] for n in sue)) if not p.isdigit()}
+    nome = {p for p in tutto if any(quale_dei_due._parole(quale_dei_due._la_cella(righe[n], p)[1]) - tutto for n in sue)}   # «Panda», da sola nella sua casella, non e' una persona: «la Panda» non dice «lei»
     if nome:   # «la signora Conti», «Conti P.»: fra Ugo e Adele e' Adele
         solo = {n: set().union(*(quale_dei_due._parole(quale_dei_due._la_cella(righe[n], p)[1]) for p in nome)) - nome for n in sue}
         if vanno := [n for n in sue if quale_dei_due._va_bene(chiesto, nome, solo[n])]:
             sue = vanno
         elif (lei := _lui_o_lei(chiesto, nome)) and (restano := [n for n in sue if quale_dei_due._sesso(solo[n]) in (lei, "")]):   # di un nome straniero non si sa: resta
             sue = restano
+    if len(sue) > 1 and tutto and len(dette := [n for n in sue if _descritta(chiesto, righe[n], tutto)]) == 1:
+        sue = dette
     return sue if len(sue) <= MASSIMO else []
+
+
+# «Elsa Sarti, quella del moschettiere»: di Elsa Sarti ce ne sono due, e una ha nella riga «Il moschettiere» (26/12/2026). «Elsa Sarti vuole il moschettiere» non dice quale: e' quello che vuole adesso.
+_CON_CHE = (r"(?:del(?:l[aoe])?|dell|dei|degli|di|per|con|col|coi|in|nel(?:l[aoe])?|a|al(?:l[aoe])?|da|dal(?:l[aoe])?|su|sul(?:l[aoe])?|with|for|from|of|on|at|mit|fur|von|vom|aus|zum|zur|avec|pour|du|de|des|au|para|com|do|dos|das|no|na)")
+_QUELLA = r"(?:quell[oaie]|the one|the|die|der|das|den|celle|celui|ceux|la|el|los|las|a|o)"
+_ARTICOLO = r"(?:(?:il|la|lo|l|i|gli|le|un|una|the|a|an|dem|den|der|die|das|einem|einer|les|un|une|el|los|las|o|os|as|um|uma) )?"
+_CAMBIA_IN = re.compile(r"\b(?:vuol\w*|vogli\w*|vorr\w*|preferi\w*|mett\w*|metti\w*|cambi\w*|pass\w*|diventa\w*|spost\w*|sostitu\w*|prend\w*|invece|posto|chied\w*|chiest\w*|wants?|prefers?|change\w*|switch\w*|instead|put|will|m[o]chte|statt|"
+                        r"wechsel\w*|veut|voudrait|chang\w*|mets|quiere|prefiere|cambia\w*|pon\w*|quer|troca\w*|muda\w*|ponha|dalle|dagli|dare|darle|dargli|give|gib|geben|donne\w*|dale|darle|de lhe)\b")
+
+
+def _descritta(chiesto: str, celle: list[str], nome: set[str]) -> bool:
+    """Con una parola di questa riga l'utente dice di quale parla: «quella del moschettiere», «Elsa Sarti, con la Panda»."""
+    testo = " ".join(re.sub(r"['’(),]", " ", liscio(chiesto[:3000])).split())
+    altre = {p for c in celle if c and not nome & quale_dei_due._parole(c) for p in quale_dei_due._parole(c) if p.isalpha() and len(p) >= 4 and p not in quale_dei_due._COMUNI}
+    chi = "|".join(map(re.escape, sorted(nome, key=len, reverse=True)))
+    for p in sorted(altre):
+        for m in list(re.finditer(rf"(?<!\w){re.escape(p)}(?!\w)", testo))[:6]:
+            prima = re.split(r"[.!?;:]", testo[max(0, m.start() - 90):m.start()])[-1]
+            quella = re.search(rf"(?:\b{_QUELLA}|\b(?:{chi})) {_CON_CHE} {_ARTICOLO}(?:[^\W\d_]{{2,15}} )?$", prima)
+            lei = list(re.finditer(rf"(?<!\w)(?:{chi})(?: (?:{chi}))*(?!\w)", prima))
+            # «Cambia il telefono di Elsa Sarti, quella del moschettiere»: cambia il telefono. «Metti Elsa Sarti con il moschettiere», «Elsa Sarti vuole quello del moschettiere»: cambia quello.
+            subito_prima = prima[max(0, lei[-1].start() - 24):lei[-1].start()] if lei else ""
+            if quella and re.search(rf"\b(?:{chi}) (?:in|a|al|alla|allo|da|su|to|into|auf|zu|zum|zur|au|en|em) (?:\w{{1,3}} )?$", prima) and _CAMBIA_IN.search(prima):   # «cambia il costume di Elsa Sarti in moschettiere»
+                continue
+            if quella and not _CAMBIA_IN.search(prima[lei[-1].end():] if lei else prima) and not re.search(rf"{_CAMBIA_IN.pattern} (?:a |alla? |il |la |the |die |den |signor\w* |sig\w* ){{0,3}}$", subito_prima):
+                return True
+    return False
 
 
 def _lui_o_lei(chiesto: str, nome: set[str]) -> str:

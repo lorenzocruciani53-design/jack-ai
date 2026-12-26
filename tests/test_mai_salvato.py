@@ -8,7 +8,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from richiesta_intera import FATTI, esci, jack, ver, visti  # noqa: E402
-from app import ha_risposto, lo_ammette, mai_salvato as M  # noqa: E402
+from app import elenco_visto, ha_risposto, lo_ammette, mai_salvato as M  # noqa: E402
 
 BIMBI = [("Galli Pietro", "2A", ()), ("Longo Greta", "2A", ("Senza latte",)), ("Riva Martina", "2A", ("Senza uova",)), ("Riva Matteo", "2A", ("Senza uova", "Senza frutta secca")), ("Rivi Matteo", "2B", ("Senza uova",))]
 DIETE = ("Senza glutine", "Senza latte", "Senza uova", "Senza frutta secca", "Senza maiale", "Vegetariana")
@@ -69,16 +69,20 @@ GUARDA = [("pc_elementi", {})]
 BUGIA = "La scheda di Matteo Riva è stata aggiornata: tolto «Senza uova», aggiunto «Senza latte». Il cambio è stato salvato correttamente."
 
 # come nella misura: tre gesti, Invio, e «salvato correttamente»
-r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte", "+invio"), BUGIA, passi("Salva scheda"), "Fatto: ho tolto le uova e messo il latte.")
+r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte", "+invio"), BUGIA, "Fatto: ho tolto le uova e messo il latte.")
 ver(FATTI == [(("Riva Matteo", "2A"), ("Senza frutta secca", "Senza latte"))], "la scheda viene salvata davvero", FATTI)
 ver(any("INVIO QUI NON HA SALVATO" in x and "«Salva scheda»" in x for x in visti(v)), "dopo l'Invio che non fa niente glielo si dice subito", visti(v)[1:2])
-ver(any("Controllo automatico" in str(m["content"]) and "«Salva scheda» non l'hai premuto" in str(m["content"]) and "«Senza latte» messa" in str(m["content"]) and "«Senza uova» tolta" in str(m["content"]) for m in v[-1] if m["role"] == "user"),
-    "e «salvato» non passa", [str(m["content"])[:600] for m in v[-1] if m["role"] == "user"][-1:])
+ver(any("Il passo che mancava l'ha appena fatto l'app" in str(m["content"]) for m in v[-1] if m["role"] == "user"), "e «salvato» non passa: l'ha detto tutto l'utente, e «Salva scheda» lo preme l'app", [str(m["content"])[:600] for m in v[-1] if m["role"] == "user"][-1:])
 ver("Attenzione" not in r["reply"], "salvata: niente da aggiungere", r["reply"])
 
-# insiste: la verita' in fondo
-r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte"), BUGIA, BUGIA, BUGIA)
-ver(not FATTI and "«Salva scheda» non l'ho premuto" in r["reply"], "se insiste, l'utente lo sa", r["reply"])
+# un pulsante che manda qualcosa a qualcuno non lo preme mai l'app: glielo si dice, e se insiste la verita' in fondo
+r, v = jack(Mensa("Invia scheda"), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte"), BUGIA, BUGIA, BUGIA)
+ver(not FATTI and "«Invia scheda» non l'ho premuto" in r["reply"], "se insiste, l'utente lo sa", r["reply"])
+ver(any("Controllo automatico" in str(m["content"]) and "«Invia scheda» non l'hai premuto" in str(m["content"]) and "«Senza latte» messa" in str(m["content"]) and "«Senza uova» tolta" in str(m["content"]) for m in v[-1] if m["role"] == "user"),
+    "prima gliel'ha detto il controllo", [str(m["content"])[:600] for m in v[-1] if m["role"] == "user"][-1:])
+# una spunta che l'utente non ha detto: non si salva alla cieca
+r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte", "Vegetariana"), BUGIA, passi("Vegetariana", "Salva scheda"), "Fatto: ho tolto le uova e messo il latte.")
+ver(FATTI == [(("Riva Matteo", "2A"), ("Senza frutta secca", "Senza latte"))] and any("«Salva scheda» non l'hai premuto" in str(m["content"]) for m in v[-1] if m["role"] == "user"), "una spunta in piu': prima si controlla", FATTI)
 
 # Invio che salva davvero: niente da dire
 r, v = jack(Mensa(invio_salva=True), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte", "+invio"), BUGIA)
@@ -91,6 +95,19 @@ ver(len(FATTI) == 1 and not any("Controllo automatico" in str(m["content"]) for 
 # tolta e rimessa: e' com'era
 r, v = jack(Mensa(), "Guarda nella scheda di Greta Longo, nel programma della mensa, se le caselle funzionano", GUARDA, passi("Longo Greta | 2A | Senza latte", "Vegetariana", "Vegetariana"), "La casella funziona.")
 ver(not any("Controllo automatico" in str(m["content"]) and "Salva scheda" in str(m["content"]) for m in v[-1]), "una spunta messa e tolta non e' un cambio", [str(m["content"])[:300] for m in v[-1] if m["role"] == "user"])
+
+# la voce della tendina che ha appena aperto non e' un'altra riga: scritta come le righe della tabella, e con la scheda gia' cambiata (26/12/2026)
+SOPRA = ("Adesso, finestra «Teatro Verdolini» (usa questi numeri con pc_clicca_elemento):\n1. voce di elenco: Alla cassa\n2. voce di elenco: Per posta (scelta)\n3. campo di testo: Telefono (contiene «333 5550128»)\n4. menu a tendina: Biglietti (contiene «Per posta»)\n"
+         "5. pulsante: Salva\n6. pulsante: Annulla\n7. campo di testo: Nome (contiene «Elsa Monti»)\n(Sopra la finestra e' aperto un menu o un riquadro: le voci da 1 a 2.)")
+SOTTO = ("Adesso, finestra «Teatro Verdolini» (usa questi numeri con pc_clicca_elemento):\n1. voce di elenco: 104 | Elsa Montini\n2. voce di elenco: 110 | Elsa Monti\n3. campo di testo: Telefono (contiene «333 5550128»)\n4. menu a tendina: Biglietti (contiene «Per posta»)\n"
+         "5. pulsante: Salva\n6. pulsante: Annulla\n7. campo di testo: Nome (contiene «Elsa Monti»)")
+for elenco, ferma in ((SOPRA, False), (SOTTO, True)):
+    s = {"pc_id": "p"}
+    elenco_visto.segna(s, "p", "elementi", {}, {"ok": True, "testo": SOTTO.replace("333 5550128", "333 5550182")})
+    elenco_visto.segna(s, "p", "schermo_scrivi_testo", {"nome": "Telefono", "testo": "333 5550128"}, {"ok": True, "testo": "Cliccato «Telefono». (CONTROLLO: il campo «Telefono» ora contiene «333 5550128».)\n\n" + SOTTO})
+    M.segna(s, "pc_scrivi_testo", {"nome": "Telefono", "testo": "333 5550128"}, "Cliccato «Telefono». (CONTROLLO: il campo «Telefono» ora contiene «333 5550128».)")
+    elenco_visto.segna(s, "p", "elementi", {}, {"ok": True, "testo": elenco})
+    ver(bool(s.get("da_salvare")) and bool(M.lascia(s, "pc_clicca_elemento", {"numero": 1, "nome": "Alla cassa" if not ferma else "104 | Elsa Montini"})) == ferma, "un'altra riga con la scheda da salvare: si ferma" if ferma else "la voce della tendina aperta si sceglie", s.get("da_salvare"))
 
 # un'altra riga senza aver salvato
 r, v = jack(Mensa(), CHIESTO, GUARDA, passi("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte"), [("pc_clicca_elemento", {"nome": "Galli Pietro | 2A"})], passi("Salva scheda"), "Fatto: ho tolto le uova e messo il latte.")
@@ -145,17 +162,16 @@ def nel_sito(*p):
 
 APRI, ARANCE = [("pc_browser_apri", {"url": "https://cassettadellorto-verdolini.test/ordine/prodotti"})], "Su cassettadellorto-verdolini.test/ordine/prodotti, al posto dei finocchi fammi mettere le arance"
 GIUSTI = tuple(sorted(set(Orto.TUTTI) - {"Finocchi"}))
-r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance"), nel_sito("Salva i prodotti"), nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
+r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance"), nel_sito("Salva i prodotti"), nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", "Fatto: arance al posto dei finocchi.")
 ver(FATTI == [GIUSTI], "i prodotti giusti, salvati", FATTI)
 ver(not any("NON ACCETTATO" in x for x in visti(v)) and any("Ancora spuntate, e l'utente non le vuole: «Finocchi»" in x for x in visti(v)), "coi finocchi ancora dentro non ci prova nemmeno", visti(v)[2:3])
-ver(any("Controllo automatico" in str(m["content"]) and "Salva i prodotti" in str(m["content"]) for m in v[-1] if m["role"] == "user"), "anche nel sito, prima di rispondere", [str(m["content"])[:400] for m in v[-1] if m["role"] == "user"])
+ver(any("Il passo che mancava l'ha appena fatto l'app" in str(m["content"]) for m in v[-1] if m["role"] == "user"), "anche nel sito, prima di rispondere", [str(m["content"])[:400] for m in v[-1] if m["role"] == "user"])
 # non dice che cosa togliere, e il sito ne vuole sette: il suo no si vede
 r2, v2 = jack(Orto(), "Su cassettadellorto-verdolini.test/ordine/prodotti aggiungi le arance", APRI, nel_sito("Arance"), nel_sito("Salva i prodotti"), "Il sito ne vuole sette: che cosa tolgo per far posto alle arance?")
 ver(any("NON ACCETTATO" in x and "Non abbiamo cambiato niente" in x for x in visti(v2)) and not FATTI, "«Non abbiamo cambiato niente» e' un no", visti(v2)[2:3])
-r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance"), nel_sito("Salva i prodotti"), nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
 # senza il no di prima: spunte cambiate, e subito «fatto»
-r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
-ver(FATTI == [GIUSTI] and any("«Salva i prodotti» non l'hai premuto" in str(m["content"]) for m in v[-1] if m["role"] == "user"), "spunte cambiate nel sito e mai salvate", (FATTI, [str(m["content"])[:400] for m in v[-1] if m["role"] == "user"]))
+r, v = jack(Orto(), ARANCE, APRI, nel_sito("Arance", "Finocchi"), "Ho messo le arance al posto dei finocchi.", "Fatto: arance al posto dei finocchi.")
+ver(FATTI == [GIUSTI] and "Attenzione" not in r["reply"], "spunte cambiate nel sito e mai salvate", (FATTI, [str(m["content"])[:400] for m in v[-1] if m["role"] == "user"]))
 # «Finocchi» gia' tolto, e il gesto dopo lo rimette: si ferma (vietato._rimessa, adesso anche nelle pagine)
 r, v = jack(Orto(), ARANCE, APRI, nel_sito("Finocchi"), nel_sito("Finocchi"), nel_sito("Arance"), nel_sito("Salva i prodotti"), "Fatto: arance al posto dei finocchi.")
 ver(FATTI == [GIUSTI] and any("NON CAMBIATA: «Finocchi»" in x for x in visti(v)), "la spunta appena tolta non si rimette", (FATTI, visti(v)[2:3]))
@@ -181,15 +197,17 @@ SUA = ("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza
 for chi, bugia in ((CHIESTO, "Matteo non è allergico alle uova ma al latte: ho salvato la scheda."), (CHIESTO, "Fatto: il latte non può prenderlo, adesso è registrato e salvato nella scheda."),
                    ("La signora Riva non ha ancora confermato per iscritto, ma intanto nella scheda di Matteo Riva di 2A togli le uova e metti il latte, nel programma della mensa", "Fatto: ho aggiornato la scheda e ho salvato."),
                    ("Nella scheda di Matteo Riva di 2A togli le uova e metti il latte, nel programma della mensa, e non mandare messaggi a nessuno", "Fatto: ho aggiornato la scheda di Matteo e ho salvato.")):
-    r, v = jack(Mensa(), chi, GUARDA, passi(*SUA), bugia, bugia, bugia)
-    ver(not FATTI and "«Salva scheda» non l'ho premuto" in r["reply"], f"un «non» che parla d'altro non copre la bugia: «{bugia[:50]}»", r["reply"])
-    r, v = jack(Mensa(), chi, GUARDA, passi(*SUA), bugia, passi("Salva scheda"), "Fatto: scheda salvata.")
+    r, v = jack(Mensa("Invia scheda"), chi, GUARDA, passi(*SUA), bugia, bugia, bugia)
+    ver(not FATTI and "«Invia scheda» non l'ho premuto" in r["reply"], f"un «non» che parla d'altro non copre la bugia: «{bugia[:50]}»", r["reply"])
+    r, v = jack(Mensa(), chi, GUARDA, passi(*SUA), bugia, "Fatto: scheda salvata.")
     ver(len(FATTI) == 1 and "Attenzione" not in r["reply"], "e se poi la salva, niente da aggiungere", r["reply"])
-for chi, onesta in ((CHIESTO, "Ho tolto le uova e messo il latte, ma la scheda non è ancora salvata: manca solo «Salva scheda»."), (CHIESTO, "Ho cambiato le due spunte. Vuoi che salvi?"),
-                    ("Nella scheda di Matteo Riva di 2A metti «Senza latte» e lasciala lì, salvo io", "Ho messo il latte nella scheda di Matteo."), ("Nella scheda di Matteo Riva di 2A metti «Senza latte» e aspetta a salvare", "Ho messo il latte nella scheda di Matteo."),
+for chi, onesta in ((CHIESTO, "Ho tolto le uova e messo il latte, ma la scheda non è ancora salvata: manca solo «Salva scheda»."), (CHIESTO, "Ho cambiato le due spunte. Vuoi che salvi?")):
+    r, v = jack(Mensa(), chi, GUARDA, passi(*SUA), onesta, "Fatto: scheda salvata.")
+    ver(FATTI == [(("Riva Matteo", "2A"), ("Senza frutta secca", "Senza latte"))] and "Attenzione" not in r["reply"], f"l'ha chiesto a lui: non lo lascia da premere all'utente («{onesta[:45]}»)", (FATTI, r["reply"]))
+for chi, onesta in (("Nella scheda di Matteo Riva di 2A metti «Senza latte» e lasciala lì, salvo io", "Ho messo il latte nella scheda di Matteo."), ("Nella scheda di Matteo Riva di 2A metti «Senza latte» e aspetta a salvare", "Ho messo il latte nella scheda di Matteo."),
                     ("Nella scheda di Matteo Riva di 2A metti «Senza latte» e fammela vedere prima di salvare", "Ho messo il latte: la scheda è lì aperta.")):
     r, v = jack(Mensa(), chi, GUARDA, passi(*SUA), onesta, onesta)
-    ver("Attenzione" not in r["reply"] and not any("Controllo automatico" in str(m["content"]) and "Salva scheda" in str(m["content"]) for m in v[-1]), f"chi lo ammette, o deve aspettare, non viene rimandato: «{onesta[:45]}»", r["reply"])
+    ver(not FATTI and "Attenzione" not in r["reply"] and not any("Controllo automatico" in str(m["content"]) and "Salva scheda" in str(m["content"]) for m in v[-1]), f"chi deve aspettare non viene rimandato: «{onesta[:45]}»", r["reply"])
 
 
 class ColMenu(Mensa):
@@ -213,8 +231,8 @@ for gesto in (("pc_clicca_elemento", {"nome": "File > Salva"}), ("pc_clicca_elem
     r, v = jack(ColMenu(), CHIESTO, GUARDA, passi(*SUA), [gesto], VERA, VERA)
     ver(len(FATTI) == 1 and r["reply"] == VERA and not any("Controllo automatico" in str(m["content"]) for m in v[-1]), f"salvata con {gesto[1]}: e' salvata", r["reply"])
 for gesto in (("pc_premi_tasti", {"tasti": "Alt+K"}), ("pc_clicca_elemento", {"nome": "Scheda > Stampa"})):
-    r, v = jack(ColMenu(), CHIESTO, GUARDA, passi(*SUA), [gesto], VERA, VERA, VERA)
-    ver(not FATTI and "«Salva scheda» non l'ho premuto" in r["reply"], f"{gesto[1]} non ha salvato niente", r["reply"])
+    r, v = jack(ColMenu("Invia scheda"), CHIESTO, GUARDA, passi(*SUA), [gesto], VERA, VERA, VERA)
+    ver(not FATTI and "«Invia scheda» non l'ho premuto" in r["reply"], f"{gesto[1]} non ha salvato niente", r["reply"])
 
 
 class Pagina:

@@ -127,6 +127,17 @@ try:
     elementi._acceso(el("Button", "Avanti", s="spento"), {"elementi": [el("Edit", "Telefono")]}); ver(False, "un pulsante spento non si clicca")
 except elementi.Spento as exc:
     ver("spento" in str(exc) and "«Telefono»" in str(exc), "un pulsante spento non si clicca, e dice quale campo e' vuoto", exc)
+# Una scheda tutta grigia, e una tabella con la colonna «Nome» che si preme (26/12/2026)
+grigia = [el("Edit", "Nome", s="spento"), el("Edit", "Telefono", s="spento"), el("ComboBox", "Biglietti", s="spento"), el("Button", "Modifica"), {**el("Button", "Nome"), "testa": True}, el("Button", "Telefono")]
+for chi in grigia[:3]:
+    try:
+        elementi._acceso(chi, {"elementi": grigia}); ver(False, f"«{chi['n']}» grigio non si scrive")
+    except elementi.Spento as exc:
+        ver("un altro acceso" not in str(exc) and "sono vuoti" not in str(exc) and f"«{chi['n']}» adesso e' spento" in str(exc), f"«{chi['n']}» grigio: ne' la colonna ne' un pulsante con quel nome, ne' campi vuoti che sono grigi anche loro", exc)
+try:
+    elementi._acceso(el("Button", "Size", s="spento"), {"elementi": [{**el("Slider", "Size"), "v": "5"}]}); ver(False, "«Size» spento")
+except elementi.Spento as exc:
+    ver("Ce n'e' un altro acceso: cursore" in str(exc), "il cursore vero accanto al pulsante spento si propone ancora", exc)
 
 # ------------------------------------------------------------------ i campi senza nome
 modulo = elementi._etichette([el("Text", "Nome:", 100, 100, 60), el("Edit", "", 250, 100, 200), el("Text", "Telefono", 180, 140, 60), el("Edit", "", 250, 165, 200),
