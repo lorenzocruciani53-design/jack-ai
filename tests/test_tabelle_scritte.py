@@ -180,6 +180,35 @@ for come, dati_ in (("nei fogli", {"fogli": [{"nome": "Corsi", "righe": json.dum
     detto, dati = chiama({"formato": "excel", "titolo": "Corsi", **dati_})
     chk(f"righe scritte come testo, {come}", bool(dati) and celle(dati) == CORSI, celle(dati) if dati else detto)
 
+# ------------------------------------------------------------------ gli a capo scritti con la barra e la enne (26/12/2026, dentro a una lettera vera)
+import carte_finte as CF  # noqa: E402
+
+for scritto, giusto in (("Via delle Botteghe \\n\\nOggetto: disdetta", "Via delle Botteghe\n\nOggetto: disdetta"), ("Cordiali saluti,\\nEttore Salvi", "Cordiali saluti,\nEttore Salvi"), ("Gentile signora,\\nle scrivo per la caldaia.", "Gentile signora,\nle scrivo per la caldaia."),
+                        ("Dear Verdolini Gym,\\r\\nplease cancel my membership.", "Dear Verdolini Gym,\nplease cancel my membership."), ("latte\\npane\\nuova", "latte\npane\nuova"), ("Ingredienti:\\n- farina\\n- uova\\n\\n\\n\\nImpasta.", "Ingredienti:\n- farina\n- uova\n\nImpasta."),
+                        ("Primo giorno\\n10:00 museo", "Primo giorno\n10:00 museo"), ("Turni:\n1. Marta\\n2. Denis", "Turni:\n1. Marta\n2. Denis"), ("Fatto.\\n", "Fatto.\n"), ("una riga \\n un'altra", "una riga\nun'altra"), ("Sul Desktop\\nCordiali saluti", "Sul Desktop\nCordiali saluti"),
+                        ("Marta Verdolini\\nVia Lunga 4\\n04100 Latina", "Marta Verdolini\nVia Lunga 4\n04100 Latina")):
+    chk(f"a capo veri: {scritto[:30]!r}", T.a_capo_veri(scritto) == giusto and T.a_capo_veri(giusto) == giusto, T.a_capo_veri(scritto))
+for com_e in ("C:\\nuova\\note.txt", "Salvalo in C:\\Users\\Marta\\nuova cartella.\\nGrazie", "\\\\server\\nuova\\Nota", "Documenti\\nuova e Desktop\\nuovo", "cartella\\nome.txt", "print(\"ciao\\n\")", "testo.split('\\n')", "x \\neq y, e poi \\frac{1}{2}\\nFine",
+              "scrivi `\\n` per andare a capo", "un testo\nnormale", "", None, 7, ["a\\nB"], "a\\nb"):
+    chk(f"resta com'e': {str(com_e)[:30]!r}", T.a_capo_veri(com_e) == com_e, T.a_capo_veri(com_e))
+A = {"formato": "word", "titolo": "Lettera\\nper noi", "sezioni": [{"titolo": "Uno\\nDue", "testo": "Ciao,\\nMarta"}]}
+chk("in un documento: il testo con gli a capo, i titoli su una riga", T.a_capo({}, A)[0] == {"formato": "word", "titolo": "Lettera per noi", "sezioni": [{"titolo": "Uno Due", "testo": "Ciao,\nMarta"}]} and T.a_capo({}, A)[1:] == ("", ""), T.a_capo({}, A))
+for file, testo, giusto in (("Desktop/note.txt", "Ciao,\\nMarta", "Ciao,\nMarta"), ("ricetta.md", "Farina.\\nUova.", "Farina.\nUova."), ("appunti", "Ciao,\\nMarta", "Ciao,\nMarta"), (["lista.txt"], "latte\\npane\\nuova", "latte\npane\nuova"), ("programma.py", "Ciao,\\nMarta", "Ciao,\\nMarta"),
+                            ("pagina.html", "Ciao,\\nMarta", "Ciao,\\nMarta"), ("impegno.ics", "Ciao,\\nMarta", "Ciao,\\nMarta"), ("avvia.bat", "echo.\\nPause", "echo.\\nPause")):
+    a = {"azione": "scrivi", "file": file, "testo": testo}
+    chk(f"in un file: {file}", T.a_capo({}, a)[0] == {**a, "testo": giusto}, T.a_capo({}, a))
+detto, dati = chiama({"formato": "excel", "titolo": "Preventivi", "sezioni": [{"titolo": "", "testo": "Ditta;Prezzo\\nPontelungo;1.551,00\\nVerdalba;1.780,00"}]})
+chk("una tabella scritta tutta su una riga", celle(dati) == [["Ditta", "Prezzo"], ["Pontelungo", 1551], ["Verdalba", 1780]], celle(dati) if dati else detto)
+detto, dati = chiama(CF.LETTERA_AMBRA)
+righe_ = [p.text for p in docx.Document(io.BytesIO(dati)).paragraphs if p.text.strip()]
+chk("la lettera vera: ogni riga al suo posto, e in cima non c'e' il titolo", righe_[:3] == ["Ettore Salvi", "Oggetto: Accettazione preventivo n. 2231 – Portoncino blindato", "Spett.le Serramenti Pontelungo"] and righe_[-1] == "Ettore Salvi" and "\\n" not in "".join(righe_), righe_)
+import time  # noqa: E402
+
+for storto in ("\\n" * 40_000, "a\\n" * 40_000, " \\n " * 30_000, "\\" * 90_000, "C:\\" * 30_000, "x" * 190_000 + "\\nB", " " * 150_000 + "\\n"):
+    prima = time.time()
+    T.a_capo({}, {"testo": storto, "sezioni": [{"testo": storto}]})
+    chk(f"testo enorme {storto[:6]!r}", time.time() - prima < 1.5, time.time() - prima)
+
 # ------------------------------------------------------------------ niente si rompe, qualunque cosa arrivi
 for strano in (None, "", 0, 7, True, [], [[]], [None], [1, 2], {}, {"a": None}, [{}], [{"righe": None}], [{"righe": [None, [], ["a"]]}], {"righe": {"a": [1], "b": 2}}, "a" * 50_000, ",\n" * 3000, "|" * 4000, {"x": {"y": [{"z": [1]}]}}):
     try:
