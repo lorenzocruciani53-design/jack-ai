@@ -234,6 +234,8 @@ for che, chiesto, a in (("una lettera normale", PER["user_message"], word("Genti
     chk(f"non e' un comando: {che}", T.senza_comandi({"user_message": chiesto}, a) == (a, "", ""), T.senza_comandi({"user_message": chiesto}, a))
 detto, dati = chiama(word('[{"titolo": "Oggetto", "testo": "Il corso "antincendio" va rifatto.\\nNadia Ferri"}]'))
 chk("nel Word si legge la lettera, non il comando", "antincendio" in "".join(p.text for p in docx.Document(io.BytesIO(dati)).paragraphs) and "[{" not in "".join(p.text for p in docx.Document(io.BytesIO(dati)).paragraphs), detto)
+avuto = T.senza_comandi({"user_message": "Apri il programma della posta, e fammi una lettera in Word col codice fiscale di Marta e due righe sulle api del nonno"}, word('[{"titolo": "Uno", "testo": "Due"}]'))
+chk("«il programma della posta», «il codice fiscale» e «le api» non sono codice", avuto[0]["sezioni"] == [{"titolo": "Uno", "testo": "Due"}], avuto)
 for storto in ('[{"testo": "' * 8000, '[{"testo": "' + "a" * 150_000, '{"testo":' + " " * 100_000 + '"', '[{"testo": "' + '", "' * 30_000, "[{" * 50_000, '[{"titolo": "' + "\\n" * 50_000 + '"}]'):
     prima = time.time()
     T.senza_comandi(dict(PER), word(storto)), T.senza_comandi({**PER, "comando_nel_testo": True}, word(storto))

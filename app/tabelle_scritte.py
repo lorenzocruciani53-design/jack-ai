@@ -315,6 +315,7 @@ def a_capo(stato: dict, a: dict) -> tuple[dict, str, str]:
 
 _COMINCIA = re.compile(r"\s{0,9}(?:```(?:json)?\s{0,3})?(?:crea_(?:file|presentazione)\s?\(\s{0,3})?")
 _UN_COMANDO = re.compile(_COMINCIA.pattern + r"[\[{][\[{\s]{0,8}[\"'](?:titolo|testo|sezioni|formato|title|text|content|contenuto)[\"']\s{0,3}:")
+_VUOLE_IL_CODICE = re.compile(r"\bAPI\b|(?i:\b(?:json|javascript|python|script|xml|html|sorgente|programmator[ei]|sviluppator[ei]|(?:esempi\w?|pezz[oi]|righe) di codice|code (?:sample|example|snippet)s?|developers?)\b)")
 _UNA_VOCE = re.compile(r"\"(titolo|testo|title|text|content|contenuto)\"\s{0,3}:\s{0,3}\"")
 
 
@@ -341,7 +342,7 @@ def senza_comandi(stato: dict, a: dict) -> tuple[dict, str, str]:
     if a.get("azione") or not any(_UN_COMANDO.match(testo_di(s)[:200]) for s in parti_sue):
         return a, "", ""
     from . import estranei, strumento_giusto
-    if re.search(r"\b(?:json|api|codice|programma\w{0,5}|script|javascript|python)\b", estranei.intera(stato)[:20_000], _I):   # vuole vedere proprio quello
+    if _VUOLE_IL_CODICE.search(estranei.intera(stato)[:20_000]):
         return a, "", ""
     fuori, cambiato = [], False
     for s in parti_sue:
