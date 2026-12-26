@@ -685,10 +685,11 @@ def _solo_chi_paga(frase: str, tratti: list, cosa: tuple) -> bool:
 def fasce(righe, cosa: tuple | None = None) -> list[Fascia]:
     """Le regole delle eta' scritte dal sito, nelle etichette, nella pagina o nel rifiuto. Quelle che parlano d'altro (chi va accompagnato, i gruppi, i pacchetti) no. cosa: (le radici di quello che chiede l'utente, quelle
     del titolo e dell'indirizzo): le righe sono prese da una pagina intera, e vale solo quella che non parla d'altro; un tredicenne finiva fra gli adulti per il «Miniclub da 4 a 12 anni». None = il nome di un campo, o la risposta del sito a questo modulo."""
-    fuori: list[Fascia] = []
+    fuori, letto = [], 0
     for riga in list(righe or [])[:600]:
-        if not isinstance(riga, str) or not re.search(r"\d", riga):
+        if not isinstance(riga, str) or not re.search(r"\d", riga) or letto > 100_000:
             continue
+        letto += min(len(riga), 1500)
         qui, prima_c_era = len(fuori), ""
         for frase in re.split(r"(?<=[.;!?])\s+", quanto_in_tutto._piano(riga[:1500]))[:40]:
             tratti, titolo = _tratti(frase) if re.search(r"\d", frase) else [], prima_c_era
