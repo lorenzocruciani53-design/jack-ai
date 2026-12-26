@@ -16,7 +16,7 @@ import datetime
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
-from . import chi_parla, conti_detti, conti_giusti, date_campo, del_gruppo, quale_media, somme
+from . import chi_parla, conta_righe, conti_detti, conti_giusti, date_campo, del_gruppo, quale_media, somme
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -934,16 +934,16 @@ def tutti(testo: str, dati: bytes, nome: str, chiesto: str, com_e_letto: str = "
     n, servono = nota(testo, dati, nome, chiesto)
     if n and not anche_il_totale(chiesto):   # «la massima in tutto 2.958» non l'ha chiesto nessuno
         return n, servono
-    totali = somme.nota(testo, dati, nome, chiesto) if somme.vuole(chiesto) else ""
+    totali = somme.nota(testo, dati, nome, chiesto) if somme.vuole(chiesto) or somme.classifica(chiesto) else ""
     if totali and not n and chi_parla.battute(testo[:20_000])[0]:   # «in quanti messaggi si nomina Marta?»: una chat con le virgole non e' una tabella di 7 righe
         totali = ""
     if totali and not n and vuole(chiesto):   # la media che qui non si e' capita non la si dice dall'altra parte
         totali = "\n".join(r for r in totali.split("\n") if " in media al mese = " not in r)
-    return totali + n, servono
+    return totali + n or conta_righe.nota(testo, dati, nome, chiesto), servono
 
 
 def servono_i_conti(chiesto) -> bool:
-    return somme.vuole(chiesto) or vuole(chiesto) or chi_parla.vuole(chiesto)
+    return somme.vuole(chiesto) or somme.classifica(chiesto) or vuole(chiesto) or chi_parla.vuole(chiesto)
 
 
 # ---- quando sta per rispondere

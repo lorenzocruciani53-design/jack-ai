@@ -36,6 +36,8 @@ from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
+from . import file_di_code  # «scrivi conta.py e lancialo»: in Jack Code il file chiesto per nome si scrive davvero
+from . import conta_righe  # «quante righe ERROR ci sono?»: le conta un programma, e in Jack Code anche le somme delle tabelle
 from . import si_corregge  # «dal quattro al dieci, anzi no, all'undici»: vale l'ultima cosa che ha detto
 from . import mai_letti  # numeri da scrivere nel foglio mai letti da nessuna parte: prima si aprono i documenti
 from . import numero_detto  # «la piega 22 e il taglio uomo 19»: ogni numero finisce sulla riga che ha detto l'utente
@@ -3709,8 +3711,14 @@ async def chat_completion(
             elif msg.get("content"):
                 _evento("testo", msg["content"])  # nemmeno il web risponde: vale la risposta di prima
     if supporta_tool and not msg.get("tool_calls"):
-        passo = _chiamata_rotta(stato, msg) or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
-        nota_prima = (_NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
+        if fai := file_di_code.chiamata(stato, msg.get("content")):   # il programma e' tutto li', in chat: nel file ce lo mette l'app
+            _evento("reset")
+            msg, stato["nota_dopo"] = al_posto_suo.messaggio(stato, fai), file_di_code.nota(stato, fai)
+    if supporta_tool and not msg.get("tool_calls"):
+        rotta = _chiamata_rotta(stato, msg)
+        file_mai_fatto = "" if rotta else file_di_code.manca(stato, msg.get("content"))
+        passo = rotta or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
+        nota_prima = (file_mai_fatto if file_mai_fatto else file_di_code.a_parole(stato) or _NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       _senza_guardare(stato, msg.get("content")) or
                       passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content"))
@@ -3738,13 +3746,20 @@ async def chat_completion(
         messages.append({"role": "user", "content": nota_prima + (f" {primo}" if primo else "")})
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
         msg = data["choices"][0]["message"]
-        nota_prima = "" if msg.get("tool_calls") else (_senza_guardare(stato, msg.get("content"), di_nuovo=True)
+        if not msg.get("tool_calls") and (fai := file_di_code.chiamata(stato, msg.get("content")) or await _il_testo_del_file(stato, msg.get("content"))):
+            _evento("reset")
+            msg, stato["nota_dopo"] = al_posto_suo.messaggio(stato, fai), file_di_code.nota(stato, fai)
+        nota_prima = "" if msg.get("tool_calls") else (file_di_code.manca(stato, msg.get("content"))
+                                                       or _senza_guardare(stato, msg.get("content"), di_nuovo=True)
                                                        or _solo_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        or _azione_inventata(stato, msg.get("content"), di_nuovo=True)
                                                        or _comando_ignorato(stato, msg.get("content"), di_nuovo=True)
                                                        or _gesti_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        # «Hai ragione, non l'avevo fatto. Vuoi che proceda?»: l'ha gia' chiesto (24/12/2026)
                                                        or ((_mandato_a_parole(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))) if spinte < 2 else ""))
+    if not msg.get("tool_calls") and file_di_code.solo_scuse(stato, msg.get("content")):
+        _evento("reset")
+        msg = {"role": "assistant", "content": _NON_FATTO}
     # Dice ancora di aver fatto un'azione che non c'e': il resto della risposta puo' essere giusto (la mail riscritta, la
     # ricetta), quindi _finale toglie solo quelle frasi. Prima spariva tutto, e restava «Non l'ho fatto» (22/12/2026).
     if nota_prima and not msg.get("tool_calls") and nota_prima not in (_ANCORA_A_VUOTO, _ANCORA_PROMESSA_DOPO, _ANCORA_UN_SI):
@@ -4107,6 +4122,20 @@ async def _esegui_mani(stato: dict, gruppo: list[dict]) -> None:
                 _segna_le_tappe(stato)
 
 
+async def _il_testo_del_file(stato: dict, risposta) -> tuple[str, dict] | None:
+    """Un file chiesto per nome che l'AI non vuole scrivere con lo strumento: le si chiede solo il testo, a parte e senza farlo vedere, e il file lo scrive l'app (file_di_code.py)."""
+    if not (domanda := file_di_code.solo_il_testo(stato, risposta)):
+        return None
+    mostra = _EVENTI.set(None)
+    try:
+        testo = (await _chiama_con_riserve(domanda, stato["model"]))["choices"][0]["message"].get("content")
+    except AIRouterError:
+        return None
+    finally:
+        _EVENTI.reset(mostra)
+    return file_di_code.chiamata(stato, testo, file_di_code.il_primo(stato))
+
+
 async def _secondo_sguardo(stato: dict, risposta) -> str:
     """Un lavoro sul PC che sta per dire finito: la richiesta e i fatti riletti a parte, una volta sola e in pochi secondi (controllo_finale.py). "" = va bene, o non risponde nessuno."""
     if not controllo_finale.serve(stato, risposta):
@@ -4351,7 +4380,12 @@ async def _prosegui(stato: dict) -> dict:
             continue
         if usa_tools and tappe.attive(stato) and controllo_finale.confermato(stato):
             msg["content"] = tappe.senza_permesso(msg.get("content"), azioni_pc.chiede_permesso)
-        passo = (_chiamata_rotta(stato, msg)
+        if usa_tools and (fai := file_di_code.chiamata(stato, msg.get("content")) or await _il_testo_del_file(stato, msg.get("content"))):   # il testo del file l'ha lasciato in chat, o l'ha scritto e non lanciato: lo fa l'app
+            _evento("reset")
+            messages.append(al_posto_suo.messaggio(stato, fai))
+            stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), file_di_code.nota(stato, fai)
+            continue
+        passo = (_chiamata_rotta(stato, msg) or file_di_code.manca(stato, msg.get("content"))
                  or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
@@ -5920,7 +5954,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == "ripristina_file":
         di = f" Era una modifica fatta da {esito['di']}, non da questa chat: dillo all'utente." if esito.get("di") else ""
         return f"{esito['percorso']}: {esito.get('esito')}.{di}"
-    return str(esito.get("testo") or "")
+    testo = str(esito.get("testo") or "")
+    return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) if nome == "leggi_file" else "")
 
 
 def _detto_acceso(e: dict) -> str:
@@ -7384,7 +7419,8 @@ async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
         if nome == "elenca_file_progetto":
             return await asyncio.to_thread(codice.schema, utente, pid, 300)
         if nome == "leggi_file_progetto":
-            return await asyncio.to_thread(codice.leggi_per_jack, utente, pid, percorso, chi)
+            letto = await asyncio.to_thread(codice.leggi_per_jack, utente, pid, percorso, chi)
+            return letto + await argini.in_corsia("documenti", conta_righe.del_codice, letto, percorso, estranei.chiesto(stato))
         if nome == "scrivi_file_progetto":
             esito = await asyncio.to_thread(codice.scrivi, utente, pid, percorso, str(argomenti.get("contenuto") or ""), chi)
             _evento("file", esito["percorso"])

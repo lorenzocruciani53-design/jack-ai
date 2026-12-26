@@ -13,7 +13,7 @@ import itertools
 import re
 from collections import Counter
 
-from . import conti_giusti, date_campo, quale_media
+from . import conta_righe, conti_giusti, date_campo, quale_media
 
 _I = re.IGNORECASE
 _VUOLE = re.compile(r"\bquant[oaie]\b|\btotal\w*|\bsomm[aei]\w{0,4}\b|\bin tutto\b|\bcomplessiv\w*|\bmedi[ao]\b|\briepilog\w*|\bresocont\w*|\bbilanci\w*|\banalizz\w*|\bstatistic\w*|\breport\b|\bhow (?:much|many)\b|\bsum(?:mar\w+)?\b|"
@@ -37,8 +37,19 @@ _MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
 _RIGHE = 60_000
 
 
+# «Quale prodotto ha incassato di più?», «in che giorno ho speso di meno?»: senza «quanto» ne' «totale», ma sono somme lo stesso.
+_CLASSIFICA = re.compile(r"\b(?:qual[ei]?|chi|che|which|who|what|welche[rs]?|wer|quel(?:le)?|cu[aá]l|qui[eé]n|quem)\b[^?\n]{0,90}\b(?:più|piu|meno|maggior\w{0,4}|minor\w{0,2}|most|least|highest|lowest|meisten|wenigsten|plus|moins|más|menos|mais)\b", _I)
+_SI_SOMMANO = re.compile(r"\b(?:incass|vend|spes|spend|guadagn|fattur|lavorat|consum|percors|pagat|ricav|usc(?:it|ite)|entrat|vendit|pezzi|sold|sell|sales|spent|earn|revenue|income|verkauf|umsatz|ausgeb|vendu|dépens|gagn|vendid|vendas|gast)\w{0,6}\b", _I)
+_PER_GIORNO = re.compile(r"\bgiorn[oi]\b|\bdays?\b|\btage?n?\b|\bjours?\b|\bd[ií]as?\b", _I)
+
+
 def vuole(chiesto) -> bool:
     return bool(_VUOLE.search(str(chiesto or "")[:4000]))
+
+
+def classifica(chiesto) -> bool:
+    c = str(chiesto or "")[:4000]
+    return bool(_CLASSIFICA.search(c) and _SI_SOMMANO.search(c))
 
 
 # ---- la tabella
@@ -165,6 +176,17 @@ def _testata(righe: list[list[str]]) -> int:
     return -1
 
 
+def testata(righe: list[list[str]]) -> int:
+    """Come _testata, anche per una tabella di sole parole («nome;gruppo»): li' i nomi sono la prima riga, se sotto non si ripete nessuno di loro. Senza, «gruppo = 1» finiva fra i gruppi."""
+    if (i := _testata(righe)) >= 0 or not righe:
+        return i
+    prima = righe[0]
+    sotto = [r for r in righe[1:] if any(r)]
+    parole = len(prima) >= 2 and all(prima) and len({c.lower() for c in prima}) == len(prima) and not any(_cifra(c) or _DATA.fullmatch(c) or len(c) > 40 for c in prima)
+    return 0 if parole and len(sotto) >= 2 and not any(j < len(r) and r[j].lower() == c.lower() for r in sotto for j, c in enumerate(prima)) and any(
+        len({r[j].lower() for r in sotto if j < len(r)}) < 0.8 * len(sotto) for j in range(len(prima))) else -1
+
+
 # ---- i conti
 
 def _scrivi(valore: float, decimali: int) -> str:
@@ -226,7 +248,7 @@ def _parole(testo: str) -> set[str]:
 
 
 def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str) -> list[str]:
-    inizio = _testata(righe)
+    inizio = testata(righe)
     corpo = [r for r in righe[inizio + 1:] if any(r)]
     larga = max((len(r) for r in corpo), default=0)
     if len(corpo) < 2 or larga < 2:
@@ -236,7 +258,7 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
     if len(corpo) < 2:
         return []
     nomi = [(righe[inizio][j] if inizio >= 0 and j < len(righe[inizio]) else "") or f"colonna {j + 1}" for j in range(larga)]
-    date, somme, voci = None, [], []
+    date, giorni, somme, voci = None, [], [], []
     for j, nome in enumerate(nomi):
         celle = [r[j] for r in corpo]
         piene = [c for c in celle if c]
@@ -244,7 +266,7 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
             continue
         mesi = _mesi_di(celle)
         if sum(m is not None for m in mesi) >= 0.9 * len(piene):
-            date = date or mesi
+            date, giorni = date or mesi, giorni or celle
         elif colonna := _numeri(nome, celle, inglese, excel):
             somme.append(colonna)
         elif not all(_cifra(c) for c in piene):
@@ -260,6 +282,9 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
     fuori.append(f"righe: {len(corpo)}" + (f" (piu' {len(totali)} di totale, non contate)" if totali else ""))
     per_mese = _gruppi(date) if date else {}
     per_voce = [(nome, g) for nome, celle in voci if len(g := _gruppi(celle)) < 0.8 * len(corpo) and len(g) <= 60]
+    dove, nominata = conta_righe.condizioni(nomi, corpo, chiesto)
+    c_entra = {nomi[j] for j in dove} | ({nomi[nominata]} if nominata is not None else set())
+    per_voce.sort(key=lambda x: x[0] not in c_entra)   # «quanti ordini annullati?»: per prima la colonna di cui parla, che poteva essere la terza e non si vedeva
     def dette(colonna, gruppi, titolo) -> str:
         chiavi = sorted(gruppi)[-24:] if titolo == "mese" else sorted(gruppi, key=lambda k: -abs(sum(colonna.valori[i] or 0 for i in gruppi[k]) if colonna else len(gruppi[k])))[:20]
         come = (lambda k: f"{_MESI[k[1] - 1]} {k[0]}") if titolo == "mese" else (lambda k: k[:40])
@@ -272,6 +297,11 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
             fuori.append(f"{nome} in tutto = {colonna.dice(tutte)}")
         if per_mese:
             fuori.append(f"{nome} per mese: {dette(colonna, per_mese, 'mese')}")
+            per_giorno = _gruppi([g[:10] for g in giorni]) if colonna and _PER_GIORNO.search(chiesto) else {}
+            if 1 < len(per_giorno) <= 800:
+                in_fila = sorted(per_giorno, key=lambda g: -sum(colonna.valori[i] or 0 for i in per_giorno[g]))
+                dette_cosi = [f"{g} = {colonna.dice(per_giorno[g])}" for g in in_fila]
+                fuori.append(f"{nome} per giorno, dal più alto: " + "; ".join(dette_cosi if len(dette_cosi) <= 12 else [*dette_cosi[:5], "…", *dette_cosi[-3:]]))
             if len(per_mese) > 1 and colonna and not colonna.ore and quale_media.natura(colonna.nome) != "misura" and re.search(r"(?i)\bmedi[ao]\b|average|durchschnitt|moyenne|promedio|m[eé]dia", chiesto):
                 fuori.append(f"{nome} in media al mese = {_scrivi(sum(v or 0 for v in colonna.valori) / len(per_mese), max(colonna.decimali, 2))} (su {len(per_mese)} mesi)")
         for titolo, gruppi in per_voce[:2]:
@@ -280,6 +310,11 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
                 if per_mese and len(per_mese) > 1 and _parole(voce) and _parole(voce) <= cercate:
                     loro = set(quali)
                     fuori.append(f"{nome} solo «{voce[:40]}», per mese: {dette(colonna, _gruppi([m if i in loro else None for i, m in enumerate(date)]), 'mese')}")
+    if not somme:
+        fuori += conta_righe.di_tabella(nomi, corpo, chiesto)
+    elif len(dove) > 1:   # «quanto ho speso di benzina a Roma?»
+        sue = conta_righe.quelle(corpo, dove)
+        fuori.insert(1, f"solo le righe con {' e '.join(f'{nomi[j]} = «{d[:40]}»' for j, (_v, d) in dove.items())}: {len(sue)}" + ("; " + "; ".join(f"«{c.nome}» = {c.dice(sue)}" for c in somme[:3]) if sue else ""))
     return fuori
 
 
@@ -292,7 +327,7 @@ def _e_una_tabella(righe: list[list[str]]) -> bool:
 
 def nota(testo: str, dati: bytes, nome: str, chiesto: str) -> str:
     """I conti gia' fatti di quel file, se e' una tabella e l'utente vuole sapere quanto. "" = niente da dire."""
-    if not vuole(chiesto):
+    if not (vuole(chiesto) or classifica(chiesto)):
         return ""
     fine, pezzi = (nome if isinstance(nome, str) else "").rsplit(".", 1)[-1].lower(), []
     try:

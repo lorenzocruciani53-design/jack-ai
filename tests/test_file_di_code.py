@@ -1,0 +1,155 @@
+"""In Jack Code un file chiesto per nome ci deve essere davvero (app/file_di_code.py, 26/12/2026). Le frasi, e richieste intere su una cartella vera con un'AI finta: quella che dice «fatto» senza usare nessuno strumento,
+quella che chiede scusa, quella che lascia il programma in chat. Niente AI vere, niente rete."""
+import sys
+
+from casa_finta import BASE, CHIESTE, R, collegamento_pc, fine, jack, pc_strumenti, ver
+
+from app import file_di_code as D, lavoro_pc
+
+# ---- quali file vuole
+VUOLE = [
+    ("scrivi tabelline.py che chiede un numero e stampa la sua tabellina. Lancialo con 8", ["tabelline.py"]), ("Scrivi un programma che conta le vocali e salvalo in vocali.py", ["vocali.py"]),
+    ("crea un file spesa.txt con dentro pane, latte e uova", ["spesa.txt"]), ("mi crei index.html, style.css e app.js per una pagina che mostra l'ora?", ["index.html", "style.css", "app.js"]),
+    ("fammi uno script python chiamato rinomina_foto.py che rinomina le foto per data", ["rinomina_foto.py"]), ("leggi vendite.csv e scrivi il totale in totale.txt", ["totale.txt"]),
+    ("salva in nota.txt (nella cartella) l'ultimo messaggio che mi ha mandato Verdolini su WhatsApp", ["nota.txt"]), ("fai una pagina con i turni, il file si deve chiamare turni.html", ["turni.html"]),
+    ("scrivimi un README.md per questo progetto", ["README.md"]), ("aggiungi un file config.json con la porta 8080", ["config.json"]), ("converti dati.csv in dati.json", ["dati.json"]),
+    ("crea una cartella sito con dentro index.html e stile.css", ["index.html", "stile.css"]), ("scrivi «lista della spesa.txt» con pane e latte", ["lista della spesa.txt"]), ("crea un .gitignore per python", [".gitignore"]),
+    ("scrivi un programma che trova i doppioni e chiamalo doppioni.py", ["doppioni.py"]), ("scrivi dado.py che lancia due dadi e stampa la somma", ["dado.py"]), ("scrivi media.py che legge dati.csv e salva il risultato in risultato.txt", ["media.py"]),
+    ("Crea il file main.py. Il programma deve leggere input.txt e scrivere output.txt", ["main.py"]), ("1. scrivi a.py\n2. scrivi b.py\n3. lancia a.py", ["a.py", "b.py"]), ("Bene. Ora crea anche il file b.txt", ["b.txt"]),
+    ("write hello.py that prints hello world and run it", ["hello.py"]), ("Write a script that counts words and save it as count_words.py", ["count_words.py"]), ("schreibe eine Datei gruss.txt mit einem Gruß", ["gruss.txt"]),
+    ("crea un archivo lista.txt con los nombres", ["lista.txt"]), ("écris un script compteur.py qui compte jusqu'à dix", ["compteur.py"]), ("cria um arquivo notas.txt com a lista", ["notas.txt"]),
+]
+NON_VUOLE = [
+    "leggi dati.csv e dimmi la media dei voti", "cosa fa conta.py?", "spiegami index.html riga per riga", "scrivi un test per conta.py", "non creare note.txt, dimmelo solo qui", "come si scrive un file index.html?",
+    "che cosa fa un programma che legge dati.csv e salva il risultato in risultato.txt?", "scrivi un programma che legge dati.csv e salva il risultato in risultato.txt", "fammi un sito con Three.js", "crea un'animazione con p5.js",
+    "scrivi a Marco che conta.py è pronto", "manda conta.py a Marco", "rinomina conta.py in conteggio.py", "quando creo note.txt mi dà errore, perché?", "elimina note.txt", "crea sul desktop un file note.txt con scritto ciao",
+    "apri il Blocco note, scrivi ciao e salvalo come saluti.txt", "fai partire conta.py", "senza creare file, scrivimi il codice di conta.py", "crea uno zip con dentro a.txt e b.txt", "guarda se in lista.txt c'è Rossi",
+    "il programma crea note.txt ma è vuoto, perché?", "lo script salva i dati in out.csv?", "fai in modo che main.py scriva in out.txt", "how do I write a file called notes.txt in python?", "write a program to read a.csv and save the total in b.txt",
+    "scrivi una mail a info@verdolini.py", "convertimi 3.5 miglia in km",
+]
+for frase, attesi in VUOLE:
+    ver(D.voluti(frase) == attesi, f"vuole {', '.join(attesi)}", (frase, D.voluti(frase)))
+for frase in NON_VUOLE:
+    ver(not D.voluti(frase), f"non chiede nessun file nuovo: «{frase[:60]}»", D.voluti(frase))
+for frase, attesi in [("correggi conta.py, che non parte", ["conta.py"]), ("aggiungi una funzione a conta.py", ["conta.py"]), ("in stile.css cambia il colore del titolo", ["stile.css"]), ("togli i commenti da main.py", ["main.py"]),
+                      ("cosa fa conta.py?", []), ("scrivi conta.py", []), ("come si corregge conta.py?", []), ("scrivi un programma che modifica dati.csv", [])]:
+    ver(D.da_cambiare(frase) == attesi, f"da cambiare: «{frase}»", D.da_cambiare(frase))
+for frase, atteso in [("scrivi conta.py. Lancialo", True), ("scrivi conta.py e fammi vedere cosa stampa", True), ("scrivi dado.py che lancia due dadi", False), ("scrivi conta.py ma non lanciarlo", False), ("write a.py and run it", True),
+                      ("scrivi un programma che esegue i test", False)]:
+    ver(bool(D.da_lanciare(frase)) == atteso, f"da lanciare: «{frase}»", D.da_lanciare(frase))
+for frase, attesi in [("Lancialo con 77", ["77"]), ("Lancialo rispondendo Marta", ["Marta"]), ("Lancialo con 4, 19, 7 e poi una riga vuota", ["4", "19", "7", ""]), ("Lancialo", []), ("lancialo con calma", None), ("lancialo con 3,5", None),
+                      ("Lancialo rispondendo «Marta Verdolini» e 42", ["Marta Verdolini", "42"])]:
+    ver(D._valori(frase) == attesi, f"che cosa rispondere al programma: «{frase}»", D._valori(frase))
+P = lavoro_pc.scegli("salva in nota.txt (nella cartella) l'ultimo messaggio che mi ha mandato Verdolini su WhatsApp", R._per_il_pc_di_prova() if hasattr(R, "_per_il_pc_di_prova") else
+                     [{"type": "function", "function": {"name": n, "description": "", "parameters": {}}} for n in ("pc_schermo", "pc_apri", "pc_elementi", "scrivi_file", "leggi_file", "a1", "a2", "a3", "a4", "a5", "a6", "a7")], set())
+ver("scrivi_file" in {t["function"]["name"] for t in P}, "un lavoro sullo schermo che finisce in un file: lo strumento per scriverlo c'e'", P)
+
+# ---- le richieste intere, su una cartella vera
+_prima = collegamento_pc.chiedi
+
+
+async def _chiedi(utente, pc, azione, a=None, attesa=0, **k):
+    if azione == "comando":   # il python di queste prove, qualunque nome abbia qui
+        a = {**a, "comando": a["comando"].replace("python3 ", f'"{sys.executable}" ').replace("python ", f'"{sys.executable}" ')}
+    return await _prima(utente, pc, azione, a, attesa, **k)
+collegamento_pc.chiedi = _chiedi
+numero = [0]
+
+
+def prova(testo, *mosse, **k):
+    """(la risposta, che cosa ha visto l'AI ogni volta, la cartella)"""
+    numero[0] += 1
+    qui = BASE / f"lavoro{numero[0]}"
+    qui.mkdir()
+    for nome, dentro in (k.pop("gia", None) or {}).items():
+        (qui / nome).write_text(dentro, encoding="utf-8")
+    CHIESTE.clear()
+    r, volte = jack(testo, *mosse, cartella=str(qui), **k)
+    return str(r.get("testo") or r.get("reply") or r), volte, qui
+
+
+def comandi():
+    return [a for a in CHIESTE if a.get("comando")]
+
+
+SCUSE = "Hai ragione, mea culpa: non ho usato nessuno strumento."
+TAB = "n = int(input(\"Numero: \"))\nfor i in range(1, 11):\n    print(n * i)\n"
+# 1. dice «fatto» senza aver toccato niente; alla spinta chiede scusa; il testo, chiesto a parte, lo sa scrivere
+t, volte, qui = prova("scrivi tabelline.py che chiede un numero e stampa la sua tabellina. Lancialo con 8", "Ho scritto tabelline.py e l'ho lanciato con 8: stampa la tabellina.", SCUSE, f"```python\n{TAB}```", "Fatto: con 8 stampa da 8 a 80.")
+ver((qui / "tabelline.py").is_file() and (qui / "tabelline.py").read_text(encoding="utf-8") == TAB, "l'AI non usa gli strumenti: il file c'e' lo stesso", sorted(p.name for p in qui.iterdir()))
+ver([c.get("ingresso") for c in comandi()] == ["8\n"], "e il programma parte col numero detto dall'utente", comandi())
+ver(any("80" in str(m.get("content")) and m.get("role") == "tool" for m in volte[-1]), "chi risponde ha davanti che cosa e' uscito davvero", volte[-1][-2:])
+ver("8 a 80" in t and "mea culpa" not in t.lower(), "la risposta e' quella finale, senza scuse", t)
+ver("scrivi_file" in str(volte[1][-1]["content"]) and "tabelline.py" in str(volte[1][-1]["content"]) and "pc_apri" not in str(volte[1][-1]["content"]), "la spinta parla di quel file, non di programmi da aprire", volte[1][-1])
+# 2. il programma l'ha lasciato in chat: lo scrive e lo lancia l'app, senza richiederlo
+t, volte, qui = prova("scrivi pari.py che stampa i numeri pari da 2 a 10. Lancialo", "Ecco il programma:\n\n```python\nfor n in range(2, 11, 2):\n    print(n)\n```\n\nSalvalo come pari.py.", "Fatto: stampa 2, 4, 6, 8 e 10.")
+ver((qui / "pari.py").is_file() and len(comandi()) == 1, "il programma lasciato in chat finisce nel file, e parte", (sorted(p.name for p in qui.iterdir()), comandi()))
+ver(len(volte) <= 3 and "2, 4, 6" in t, "senza domande in piu' all'AI", (len(volte), t))
+# 3. alla spinta lo scrive lei
+t, volte, qui = prova("crea un file spesa.txt con dentro pane, latte e uova", "Fatto, ho creato spesa.txt.", [("scrivi_file", {"percorso": "spesa.txt", "contenuto": "pane\nlatte\nuova\n"})], "Ho scritto spesa.txt con pane, latte e uova.")
+ver((qui / "spesa.txt").is_file() and "Ho scritto spesa.txt" in t, "dopo la spinta il file lo scrive lei", t)
+# 4. un testo coi dati dell'utente non se lo inventa nessuno: niente domanda a parte
+t, volte, qui = prova("leggi vendite.csv e scrivi il totale in totale.txt", "Fatto: il totale è 480.", "Non riesco a usare gli strumenti.", "Non riesco a usare gli strumenti.", gia={"vendite.csv": "voce,euro\na,100\nb,250\n"})
+ver(not (qui / "totale.txt").exists() and "480" not in t, "un totale mai letto non finisce in un file, e nemmeno nella risposta", t)
+ver(not any("dentro a un blocco di codice" in str(v[0]["content"]) for v in volte), "e il testo a parte non si chiede", [str(v[0]["content"])[:80] for v in volte])
+# 5. chi fa le cose per bene non riceve nessuna spinta
+t, volte, qui = prova("scrivi ciao.py che stampa ciao. Lancialo", [("scrivi_file", {"percorso": "ciao.py", "contenuto": "print('ciao')\n"})], [("esegui_comando", {"comando": "python ciao.py"})], "Fatto: stampa «ciao».")
+ver(len(volte) == 3 and len(comandi()) == 1 and "stampa «ciao»" in t, "tutto giusto al primo colpo: nessuna domanda in piu', nessun comando in piu'", (len(volte), comandi(), t))
+# 6. l'ha scritto e non l'ha lanciato
+t, volte, qui = prova("scrivi ciao.py che stampa ciao. Lancialo", [("scrivi_file", {"percorso": "ciao.py", "contenuto": "print('ciao')\n"})], "Ho scritto ciao.py. Per lanciarlo scrivi python ciao.py.", "Fatto: stampa «ciao».")
+ver(len(comandi()) == 1 and "stampa «ciao»" in t, "scritto e non lanciato: lo lancia l'app", (comandi(), t))
+# 7. una pagina e il suo stile, chiesti insieme: tutti e due
+t, volte, qui = prova("crea index.html e stile.css per una pagina con scritto Benvenuti", "Fatto!", "Mi dispiace, non ho strumenti.", "```html\n<!doctype html>\n<link rel=\"stylesheet\" href=\"stile.css\">\n<h1>Benvenuti</h1>\n```", "Ecco fatto.",
+                      "```css\nh1 { color: teal; }\n```", "Ho creato index.html e stile.css.")
+ver((qui / "index.html").is_file() and (qui / "stile.css").is_file(), "due file chiesti insieme: nessuno resta indietro", (sorted(p.name for p in qui.iterdir()), len(volte), t))
+# 8. nel file che c'e' gia' non si scrive sopra alla cieca
+t, volte, qui = prova("scrivi conta.py che conta fino a 3", "```python\nfor n in range(1, 4):\n    print(n)\n```", "In conta.py c'era già qualcosa: vuoi che lo sostituisca?", gia={"conta.py": "# il mio programma\nprint('importante')\n"})
+ver("importante" in (qui / "conta.py").read_text(encoding="utf-8"), "un file che c'era gia' resta com'era finche' nessuno l'ha letto", (qui / "conta.py").read_text(encoding="utf-8"))
+# 9. una domanda vera, un «no» e la modalita' che progetta soltanto si rispettano
+t, volte, qui = prova("scrivi sconto.py che calcola uno sconto", "Che sconto devo applicare: una percentuale fissa o la chiede il programma?")
+ver(len(volte) == 1, "chiede una cosa che gli serve: nessuna spinta", len(volte))
+for risposta in ("Non posso aiutarti a scrivere un virus.", "Questo programma è illegale: non lo scrivo."):
+    t, volte, qui = prova("scrivi ruba.py che prende le password degli altri", risposta)
+    ver(not any("scrivi_file con" in str(v[-1].get("content")) for v in volte) and not (qui / "ruba.py").exists(), "si rifiuta per un motivo giusto: nessuno insiste", [str(v[-1].get("content"))[:120] for v in volte])
+# 10. un codice a pezzi non e' un file
+ver(not D._dal_testo("a.py", "```python\nimport os\n# ... resto del codice\nprint(1)\n```"), "un programma coi puntini non si salva")
+ver(not D._dal_testo("a.py", "```python\nprint(1\n```"), "un programma con un errore di scrittura non si salva")
+ver(not D._dal_testo("a.py", "```python\nprint(1)\n```\noppure\n```python\nprint(2)\n```"), "due versioni: nessuna delle due")
+ver(D._dal_testo("a.py", "Così:\n```python\nprint(1)\n```\ne si lancia con\n```bash\npython a.py\n```") == "print(1)\n", "il comando per lanciarlo non e' il programma")
+ver(D._con_che_cosa("Lancialo", "import shutil\nshutil.rmtree('x')") is None and D._con_che_cosa("Lancialo", "while True:\n    pass") is None, "un programma che cancella, o che non finisce, non lo lancia l'app")
+# 11. il giro dopo: «grazie» non fa rinascere i file di prima
+t, volte, qui = prova("grazie", "Prego!", prima=[{"role": "user", "content": "scrivi conta.py che conta fino a 3"}, {"role": "assistant", "content": "Fatto: conta.py c'è.", "azioni": ["scrivi_file"]}])
+ver(len(volte) == 1 and t.startswith("Prego"), "«grazie» dopo un file gia' fatto: nessuna spinta", (len(volte), t))
+t, volte, qui = prova("sì, vai", "Fatto, ho creato conta.py.", [("scrivi_file", {"percorso": "conta.py", "contenuto": "print(1)\n"})], "Ho scritto conta.py.",
+                      prima=[{"role": "user", "content": "scrivi conta.py che conta fino a 3"}, {"role": "assistant", "content": "Lo scrivo in Python, va bene?"}])
+ver((qui / "conta.py").is_file(), "«sì, vai» a una richiesta mai fatta: il file va scritto", t)
+# 12. lui dice «non ho scritto niente», e il file c'e'
+t, volte, qui = prova("scrivi ciao.py che stampa ciao", [("scrivi_file", {"percorso": "ciao.py", "contenuto": "print('ciao')\n"})], "Non posso creare file sul PC, quindi non ho scritto ciao.py.", "Ho scritto ciao.py: stampa «ciao».")
+ver("Ho scritto ciao.py" in t, "il file c'e' e lui lo nega: la risposta si corregge", t)
+# 13. non ci riesce in nessun modo: la verita', senza «mea culpa»
+t, volte, qui = prova("scrivi ciao.py che stampa ciao", "Fatto, ciao.py è pronto.", SCUSE, "Non saprei.", SCUSE, "Non saprei.")
+ver("mea culpa" not in t.lower() and "Non l'ho fatto" in t and not (qui / "ciao.py").exists(), "due spinte a vuoto: si dice che non e' fatto", t)
+# 14. la richiesta leggera per le AI piccole: «lancialo» e' il programma appena scritto, non un'app da aprire
+from app import richieste_leggere as RL  # noqa: E402
+NOMI = ("scrivi_file", "leggi_file", "modifica_file", "esegui_comando", "pc_apri", "pc_elementi", "pc_clicca_elemento", "ricerca_web", "a1", "a2", "a3", "a4", "a5", "a6")
+STR = [{"type": "function", "function": {"name": n, "description": "", "parameters": {}}} for n in NOMI]
+
+
+def leggeri(testo):
+    return {x["function"]["name"] for x in RL.richiesta_per_riserve([{"role": "system", "content": "x"}, {"role": "user", "content": testo}], STR)[1] or []}
+
+
+ver("pc_apri" not in leggeri("scrivi pari.py che stampa i pari. Lancialo") and "esegui_comando" in leggeri("scrivi pari.py che stampa i pari. Lancialo"), "«lancialo» dopo un programma da scrivere: niente strumenti per aprire le app", leggeri("scrivi pari.py. Lancialo"))
+PC = ("I PC DELL'UTENTE (li comandi tu):\n- PC1 (Windows): acceso\nSui PC accesi hai il pieno controllo: pc_apri, pc_elementi.\nCome ragionare sul PC:\n- quello che l'utente ti chiede e' gia' il suo permesso: FALLO SUBITO.\n"
+      "- per usare un'app chiama pc_apri col suo nome;\nMODALITA' AUTO: fai da solo.")
+
+
+def spiegato(testo):
+    return RL.richiesta_per_riserve([{"role": "system", "content": f"Ti chiami Jack.\n\n{PC}\n\nRispondi."}, {"role": "user", "content": testo}], STR)[0][0]["content"]
+
+
+corto, lungo = spiegato("scrivi pari.py che stampa i pari. Lancialo"), spiegato("scrivi pari.py e poi apri Spotify")
+ver("PC1 (Windows): acceso" in corto and "FALLO SUBITO" in corto and "MODALITA' AUTO" in corto and "chiama pc_apri" not in corto, "senza strumenti del PC restano i computer e i permessi, non come si usano", corto)
+ver("chiama pc_apri" in lungo and "pieno controllo" in lungo, "con gli strumenti del PC c'e' tutto", lungo)
+ver("pc_apri" in leggeri("lancia Spotify") and "pc_apri" in leggeri("scrivi nota.txt e poi apri Spotify"), "«lancia Spotify» li ha ancora", leggeri("lancia Spotify"))
+fine()

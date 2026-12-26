@@ -742,13 +742,13 @@ def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool 
         famiglia = dieta._trova(nomi, ci_sono)
         if parole.search(domanda) or famiglia & usati:
             scelti |= famiglia
-    from . import nella_cartella
+    from . import file_di_code, nella_cartella
     if nella_cartella.da_creare(domanda):   # «fammi un foglio Excel con…»: senza, scriveva un testo dentro a un .xlsx (25/12/2026)
         scelti |= dieta._trova(("crea_file", "crea_presentazione"), ci_sono)
     dove_suo = _FILE.search(domanda) or re.search(r"gestional|programm|\bdesktop\b|scrivania|\bpc\b|computer", domanda, _I)
     if re.search(r"\b(?:online|internet|sul web)\b", domanda, _I) or _SUL_WEB.search(domanda) and not (dove_suo or _INDIRIZZO.search(domanda) or re.search(_SITI, domanda, _I)):
         scelti |= dieta._trova(("ricerca_web", "leggi_pagina_web"), ci_sono)
-    if CARTELLA[0] in usati or cartella_sua and _FILE.search(domanda):
+    if CARTELLA[0] in usati or cartella_sua and _FILE.search(domanda) or file_di_code.voluti(domanda):   # «salva in nota.txt l'ultimo messaggio di…»: leggeva il messaggio, e la nota non la scriveva nessuno
         scelti |= dieta._trova(CARTELLA, ci_sono)
     if not scelti & set(SITI):  # un sito puo' servire sempre: la porta d'ingresso c'e', gli altri arrivano appena la usa
         scelti |= ci_sono & {"pc_browser_apri"}

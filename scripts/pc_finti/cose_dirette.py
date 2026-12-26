@@ -652,7 +652,10 @@ def salva_di_scatto(P):
     time.sleep(1.0)
     J("finestre", porta_davanti="scatto prova")
     J("elementi")
-    vero, tenuti, riparate, male, voluto, brutte = S._lettera_al_posto, (T.TENUTO, T.TENUTO_LI), 0, [], "Inizio", 0
+    vero, tenuti, riparate, male, scritto, brutte = S._lettera_al_posto, (T.TENUTO, T.TENUTO_LI), 0, [], "", 0
+    def nel_file():
+        """Le righe scritte da Jack, com'e' il file sul disco: finiscono dov'e' il cursore (all'inizio, in un documento appena aperto), una attaccata all'altra."""
+        return p.read_bytes().decode("utf-8-sig").replace("\r", "").replace("\n", "").replace("Inizio", "", 1)
     def conta(*a):
         nonlocal riparate
         esito = vero(*a)
@@ -665,17 +668,17 @@ def salva_di_scatto(P):
             if time.time() - inizio > 100:
                 break
             r = J("scrivi_testo", testo=f"riga {i}")
-            voluto += f"\nriga {i}"
+            scritto += f"riga {i}"
             r = J("premi_tasti", tasti="ctrl+s")
             for _ in range(30):
-                if (ora := p.read_bytes().decode("utf-8-sig").replace("\r\n", "\n").rstrip("\n")) == voluto:
+                if (ora := nel_file()) == scritto:
                     break
                 time.sleep(0.1)
-            if ora != voluto:
+            if ora != scritto:
                 if not r["ok"] and "NON PREMUTO" in str(r) or "NON risulta salvato" in str(r):   # non c'e' riuscito, ma lo dice
                     brutte += 1
                 male.append((i, breve(r), ora[-60:]))
-                voluto = ora if len(ora) > len(voluto) else voluto
+                scritto = ora if len(ora) > len(scritto) else scritto
     finally:
         S._lettera_al_posto, (T.TENUTO, T.TENUTO_LI) = vero, tenuti
     print(f"     premuto di scatto {i + 1} volte in {time.time() - inizio:.0f} s: {riparate} lettere scappate e riparate, {len(male)} non salvate, di cui dette {brutte}", str(male)[:700].replace("\n", " "), flush=True)

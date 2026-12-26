@@ -9,6 +9,7 @@ import re
 
 from . import allegati
 from . import dieta
+from . import file_di_code
 from .istruzioni import (
     SYSTEM_PROMPT, _PAROLE_VUOTE, _RE_DOMANDA_SU_JACK, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA,
 )
@@ -199,6 +200,7 @@ _PAROLE_DEI_PROGRAMMI = re.compile(r"(?i)\b(?:" + "|".join((
     r"(?:quando|se|appena|dopo|ogni volta)\b[^.,;:\n]{0,40}?\b(?:clicc|prem[eio])\w*",
     r"(?:avvi|lanci|apr)\w*(?=[^.,;:\n]{0,20}\b(?:files?|script|test|server|gioco|progetto|anteprima)\b)",
 )) + r")\b")
+_LANCIALO = re.compile(r"(?i)\b(?:lanci|avvi)(?:al[oaie]|are|a|andol[oaie])?\b")
 # Tranne quando un messaggio lo vuole mandare o leggere davvero.
 _UN_MESSAGGIO_VERO = re.compile(r"(?i)\b(?:mand|invi|rispond|legg)\w*\b[^.,;:\n]{0,25}\bmessagg|\bmessagg\w+ (?:a|al|alla|ai) \w|\bwhatsapp\b")
 # Le note che Jack si scrive da solo («leggi_file non e' riuscito: ...»): le loro parole non sono una richiesta. Dopo un passo andato
@@ -235,6 +237,8 @@ def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
     domanda = _testo_utente(messages)
     code = in_jack_code(tools) and not dieta.e_un_saluto(messages)
     chiama = _PAROLE_DEI_PROGRAMMI.sub(" ", domanda) if code and not _UN_MESSAGGIO_VERO.search(domanda) else domanda
+    if code and file_di_code.voluti(domanda):   # «scrivi conta.py. Lancialo»: e' il programma appena scritto, non uno da aprire sul PC
+        chiama = _LANCIALO.sub(" ", chiama)
     usati |= {n for r, nomi in _INTENTI_STRUMENTI if r.search(chiama) for n in nomi}
     ci_sono = {t["function"]["name"] for t in tools}
     usati |= dieta.per_la_domanda(chiama, ci_sono) | ({dieta.ALTRI} & ci_sono)
@@ -273,8 +277,21 @@ def _solo_per_code(testo: str, tenuti: set[str], tutti: set[str], domanda: str, 
             punti = par.split("\n- ")   # l'ultimo si porta dietro l'elenco dei file: non si tocca
             par = "\n- ".join(p for i, p in enumerate(punti) if i in (0, len(punti) - 1) or not (nomi := set(_NOME_STRUMENTO.findall(p)) & tutti)
                               or nomi & tenuti)
+        elif pulito.startswith("I PC DELL'UTENTE") and not any(n.startswith("pc_") for n in tenuti):
+            par = _solo_quali_pc(par)
         restano.append(par)
     return "\n\n".join(restano)
+
+
+def _solo_quali_pc(par: str) -> str:
+    """«I PC DELL'UTENTE» quando questa domanda non porta nessuno strumento del PC: quali computer ci sono, il suo permesso e la modalita'. Come si usano lo schermo, i siti e i messaggi erano 7.500 lettere, e la notte del
+    26/12/2026 quindici richieste di Jack Code sono state rifiutate perche' troppo grandi, dieci per qualche centinaio di gettoni."""
+    fuori, elenco = [], True
+    for riga in par.split("\n"):
+        elenco = elenco and not riga.startswith("Sui PC accesi hai")
+        if elenco or riga.startswith(("- quello che l'utente ti chiede e' gia' il suo permesso", "MODALITA'")):
+            fuori.append(riga)
+    return "\n".join(fuori)
 
 
 def _della_guida(paragrafi: list[str]) -> set[str]:

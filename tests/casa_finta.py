@@ -90,8 +90,8 @@ def pulita():
     RISPOSTA[0] = ""
 
 
-def jack(testo, *mosse, prima=()):
-    """Una richiesta intera su questa casa. mosse: una stringa e' la risposta, una lista sono le chiamate di un giro. Finite quelle, l'AI ripete l'ultima risposta. Ritorna (la risposta, quello che ha visto l'AI ogni volta)."""
+def jack(testo, *mosse, prima=(), cartella="C:\\x"):
+    """Una richiesta intera su questa casa (cartella: quella aperta in Jack Code). mosse: una stringa e' la risposta, una lista sono le chiamate di un giro. Finite quelle, l'AI ripete l'ultima risposta. Ritorna (la risposta, quello che ha visto l'AI ogni volta)."""
     coda, volte, ultima = list(mosse), [], ["Fatto, è tutto a posto."]
     R._pc_dell_utente = lambda u: [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": pc_strumenti.VERSIONE, "sistema": "Windows"}]
 
@@ -113,7 +113,7 @@ def jack(testo, *mosse, prima=()):
 
     async def tutto():
         R._EVENTI.set(lambda tipo, dato="": None)
-        return await R.chat_completion(list(prima), testo, username="marta", conv_id_corrente="c1", progetto_codice="pr", modo_code="auto", luogo_pc={"pc": "pc1", "pc_nome": "PC1", "cartella": "C:\\x", "tipo": "sessione"})
+        return await R.chat_completion(list(prima), testo, username="marta", conv_id_corrente="c1", progetto_codice="pr", modo_code="auto", luogo_pc={"pc": "pc1", "pc_nome": "PC1", "cartella": cartella, "tipo": "sessione"})
     return asyncio.run(tutto()), volte
 
 
