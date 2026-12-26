@@ -93,7 +93,7 @@ async def sblocca(stato: dict, nome: str, a: dict, esito: str, chiesto, gesto) -
     righe, base = _righe(stato, nome, a, elenco), {k: v for k, v in a.items() if k in ("mano", "pc")}
     chi, scelta, riga = elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a), stato.get("riga_scelta") or ("", ""), 0
     if len(righe) >= 2 and not (scelta[0] == chi and any(pc_pagina.corto(elenco[n][1]) == scelta[1] and (_aperta(elenco, c) or len(c) < 2) for n, c in righe.items())):
-        sue = la_sua_riga.quali(righe, chiesto) if isinstance(chiesto, str) else []
+        sue = (la_sua_riga.quali(righe, chiesto) or [n for n in (la_sua_riga.dalla_descrizione(righe, chiesto),) if n]) if isinstance(chiesto, str) else []
         if len(sue) != 1:
             quali = " Puo' essere: " + "; ".join(f"«{la_sua_riga._bella(righe[n])}»" for n in sue[:6]) + "." if sue else ""
             return esito + (f"\n(Dall'app: questa scheda si cambia cosi': prima clicca nell'elenco la riga di cui parla l'utente, poi «{pulsante[1]}», poi scrivi.{quali})"), None

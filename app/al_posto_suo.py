@@ -110,11 +110,19 @@ def dove_guardare(stato: dict, chiesto=None) -> tuple[str, dict] | None:
     punti = lambda p: len(_radici(p[2]) & radici) + len(_radici(p[3]) & radici) / 10 + (1 if una_persona and _DI_PERSONE.fullmatch(p[2].strip()) else 0)  # noqa: E731
     if vedono and punti(migliore := max(vedono, key=punti)) >= 1:
         return migliore[:2]
-    if da_mettere and (nuovi := [p for p in posti if _AGGIUNGE.match(p[2].strip())]) and punti(migliore := max(nuovi, key=punti)) >= 1:   # «Nuova lettura...»: apre il modulo vuoto
+    if da_mettere and not _c_e_gia(stato, chiesto) and (nuovi := [p for p in posti if _AGGIUNGE.match(p[2].strip())]) and punti(migliore := max(nuovi, key=punti)) >= 1:   # «Nuova lettura...»: apre il modulo vuoto
         return migliore[:2]
     if len(vedono) == 1 and vedono[0][0] == "pc_clicca_elemento" and not (da_mettere and _modulo_davanti(stato)):
         return vedono[0][:2]
     return None
+
+
+def _c_e_gia(stato: dict, chiesto: str) -> bool:
+    """«Segna restituito l'ombrello verde»: e' gia' una riga dell'elenco, e «Nuovo oggetto trovato...» non c'entra (26/12/2026)."""
+    from . import la_sua_riga   # solo qui: si appoggia a tante altre
+    chi = stato.get("elenco_davanti")
+    righe = {n: quello_giusto._celle(v[1]) for n, v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).items() if v[0] in ("riga", "voce di elenco", "voce") and "|" in v[1]}
+    return len(righe) > 1 and not la_sua_riga._UNA_NUOVA.search(chiesto) and bool(la_sua_riga.una(righe, chiesto))
 
 
 # «La scheda di Matteo Riva»: sta in «Bambini», non in «Menu della settimana» (26/12/2026: cercato quindici volte nella scheda delle presenze).

@@ -17,7 +17,9 @@ _CHIEDE_MASSIMO, _RISPOSTA_MASSIMA = 1500, 6000
 _PAROLE = {
     "it": "a il lo la gli le un una uno di che non è sono ho hai ha del dello della dei degli delle nel nella nei nelle al allo alla ai alle per con su sul sulla da dal dalla questo questa mi ti ci si più come fatto adesso ora "
           "ecco puoi cosa e ed ma o se anche tutto tutti chiudi apri metti sposta manda scrivi cancella salva stampa spegni accendi ricordami svegliami prenota ordina l'ho già niente dove quale file ciao grazie "
-          "svuota cestino copia scarica installa abbassa alza quello quella quelli molto meno però perché quando come suo sua oggi domani ieri sera mattina ore voglio devo potresti compra annulla collega rinomina",
+          "svuota cestino copia scarica installa abbassa alza quello quella quelli molto meno però perché quando come suo sua oggi domani ieri sera mattina ore voglio devo potresti compra annulla collega rinomina "
+          "in i ne lì qui poi così dello dagli dalle dallo dai agli sulle sugli sullo sui coi col chi dopo prima sotto sopra quanto quanta quanti quante quali dimmi fammi guarda trova cerca senza solo fra tra nessuno nessuna deve devono "
+          "posso può siamo era erano altro altra altri altre ogni ognuno vorrei cambia aggiungi togli segna volta volte giorno giorni mese mesi anno anni nome casa telefono elenco ancora mai sei ci siano",
     "en": "the a an and to of in on is are was i i've i'm i'll you your it it's that this for with from my me please done have has been can could would will not don't what how close open turn move send set make put delete remove "
           "rename print book save create add change write remind wake them all now there here into up off down closed moved opened did "
           "as same last time one two some any our their we he she they but if so or by about out get got go going need want like just see know take more very good new old every each other first right hey hi hello thanks thank "
@@ -34,15 +36,15 @@ _PAROLE = {
     "es": "a el la los las un una unos y yo he ha han es está están no de del en con por para que mi mis tu esto esta este favor ya lo al se cierra abre pon mueve escribe envía borra guarda imprime apaga enciende reserva pide "
           "recuérdame despiértame puedes podrías hecho listo todo carpeta archivo archivos ahora sido ponme cámbiame cerrar abrir poner mover escribir borrar guardar imprimir apagar encender pedir quiero "
           "papelera vacía vaciar descarga instala copia sube baja volumen música silencia conecta cancela compra todos todas toda algo muy más menos pero si o porque cuando donde como su sus nuestro hoy mañana ayer tarde noche hora horas "
-          "tengo tiene necesito bloquea renombra cambia pasa bórrame ciérrame lista porfa compu peli seguro luego vez cosas nuevo nueva día días medianoche viendo cerrado cerrada abierto borrado movido guardado puesto puesta",
+          "tengo tiene necesito bloquea renombra cambia pasa bórrame ciérrame lista porfa compu peli seguro luego vez cosas nuevo nueva día días medianoche viendo cerrado cerrada abierto borrado movido guardado puesto puesta solo casa era eran cada",
     "pt": "o a os as um uma e eu é está estão não de do da dos das em no na nos nas com por para pra que meu minha meus minhas isto esta este favor já ao à foi foram fecha feche abre põe coloca move mova escreve apaga guarda "
           "salva imprime desliga liga reserva encomenda lembra me acorda podes pode você feito pronto tudo pasta arquivo ficheiro agora fechei fechar abrir pôr mover escrever apagar guardar imprimir desligar ligar quero "
           "lixeira lixo esvazia baixa instala copia aumenta diminui música conecta cancela compra todos todas toda algo muito mais menos mas se ou porque quando onde como seu sua seus suas nosso nossa hoje amanhã ontem tarde noite hora "
-          "horas tenho tem preciso aos pelo pela pelos pelas isso aquilo renomeia muda passa pra pro bota tira tá aí depois vez coisas novo nova dia dias meia-noite fechado fechada aberto apagado movido guardado salvo posto",
+          "horas tenho tem preciso aos pelo pela pelos pelas isso aquilo renomeia muda passa pra pro bota tira tá aí depois vez coisas novo nova dia dias meia-noite fechado fechada aberto apagado movido guardado salvo posto deve devem era eram casa nome volta cada mês ano",
 }
 _PAROLE = {lingua: frozenset(p.split()) for lingua, p in _PAROLE.items()}
 _QUANTE = {p: sum(p in altre for altre in _PAROLE.values()) for parole in _PAROLE.values() for p in parole}
-_SEGNI = (("es", re.compile(r"[ñ¿¡]")), ("pt", re.compile(r"[ãõ]|ções\b|ção\b")), ("de", re.compile(r"[äöüß]")), ("fr", re.compile(r"[êîûœë]|\b[ldjmnstcq]'[a-zéèàê]|\bqu'")))
+_SEGNI = (("it", re.compile(r"\bc'(?:è|era)|\bce l(?:[aeio]\b|'[ha])|\b(?:un|dell|nell|all|dall|sull|quest|quell|cos|com|dov)'[a-zèé]|\bl'[a-z]{2,20}[oai]\b")), ("es", re.compile(r"[ñ¿¡]")), ("pt", re.compile(r"[ãõ]|ções\b|ção\b")), ("de", re.compile(r"[äöüß]")), ("fr", re.compile(r"[êîûœë]|\b[ldjmnstcq]'[a-zéèàê]|\bqu'")))
 
 
 @functools.lru_cache(maxsize=None)

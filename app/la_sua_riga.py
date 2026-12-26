@@ -123,6 +123,8 @@ def quali(righe: dict[int, list[str]], chiesto) -> list[int]:
             sue = restano
     if len(sue) > 1 and tutto and len(dette := [n for n in sue if _descritta(chiesto, righe[n], tutto)]) == 1:
         sue = dette
+    if len(sue) > 1 and len(sola := _descritte(righe, chiesto)) == 1 and sola <= set(sue):   # dell'«autobus 14» ce ne sono tre, ma l'ombrello verde e' uno
+        sue = list(sola)
     return sue if len(sue) <= MASSIMO else []
 
 
@@ -176,12 +178,44 @@ def _davanti(stato: dict, nome: str, a: dict) -> tuple[dict, dict[int, list[str]
     return elenco, _tabella(elenco)
 
 
+def _descritte(righe: dict[int, list[str]], chiesto) -> set[int]:
+    """«L'ombrello verde dell'autobus 14»: nessun nome e nessun codice, e «ombrello», «verde» e «autobus» stanno in mezza tabella. Ma tutte insieme stanno in una riga sola (26/12/2026). Vuoto = non si capisce.
+    Se deve cambiare qualcosa «in verde», quella parola e' il valore nuovo: allora non si usa."""
+    if not isinstance(chiesto, str) or not isinstance(righe, dict) or not 2 <= len(righe) <= 2000:
+        return set()
+    di_chi = {n: set().union(*(quale_dei_due._parole(c) for c in celle if c), set()) for n, celle in righe.items()}
+    tutte, trovate = set().union(*di_chi.values()), set()
+    for pezzo in re.split(r"[.!?;:\n]|,(?!\d)", chiesto[:3000])[:60]:
+        dette = {p for p in quale_dei_due._in_fila(pezzo) if p in tutte and p not in quale_dei_due._COMUNI and (len(p) >= 3 or p.isdigit())}
+        if len(dette) < 2:
+            continue
+        if _CAMBIA_IN.search(liscio(pezzo)) or len(sue := [n for n, p in di_chi.items() if dette <= p]) != 1:
+            return set()
+        trovate.add(sue[0])
+    return trovate
+
+
+def dalla_descrizione(righe: dict[int, list[str]], chiesto) -> int:
+    """La riga descritta a parole, quando e' una sola. 0 = no."""
+    return next(iter(sue)) if len(sue := _descritte(righe, chiesto)) == 1 else 0
+
+
+def una(righe: dict[int, list[str]], chiesto) -> int:
+    """La riga di cui parla l'utente, quando e' una sola. 0 = piu' di una, o non si capisce."""
+    sue, a_parole = quali(righe, chiesto), _descritte(righe, chiesto)
+    if len(sue) > 1 or len(a_parole) > 1 or sue and a_parole and sue[0] not in a_parole:   # «lo zaino blu e l'ombrello nero»: sono due
+        return 0
+    return next(iter(sue or a_parole), 0)
+
+
 def nota(stato: dict, nome: str, a: dict, esito, chiesto) -> str:
     """Da aggiungere a un elenco appena letto. Di ogni riga una volta sola. "" = non si capisce, o e' gia' scelta."""
     if not isinstance(esito, str) or not isinstance(chiesto, str) or " | " not in esito or not isinstance(a, dict) or esito.startswith(_NON_ANDATO) or _UNA_NUOVA.search(chiesto[:3000]):
         return ""
     elenco, righe = _davanti(stato, nome, a)
-    sue = quali(righe, chiesto) if len(righe) >= 3 else []
+    sue = (quali(righe, chiesto) or sorted(_descritte(righe, chiesto))[:MASSIMO]) if len(righe) >= 3 else []
+    if len(sue) == 1 and not una(righe, chiesto):
+        return ""
     chiave = tuple(_bella(righe[n]) for n in sue)
     if not sue or any(elenco[n][2].startswith("scelt") for n in sue) or chiave in stato.setdefault("riga_detta", set()):
         return ""

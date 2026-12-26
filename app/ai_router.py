@@ -127,6 +127,7 @@ from . import prima_la_riga  # «Seleziona prima una riga dell'elenco.»: il com
 from . import totali_insieme  # quattro scontrini, tre bollette: il totale di ognuno, e in tutto
 from . import scritte_foto  # quali file sono foto: le parole ce le legge il PC
 from . import elenco_di_prima  # «clicca il 6», e il 6 era nella pagina di prima; l'indirizzo inventato di una scheda gia' vista
+from . import mai_cominciato  # «segna restituito l'ombrello»: ha trovato la riga giusta, ha spiegato che cosa farebbe, e si e' fermato
 from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha detto lui, mai un «Mario Rossi» inventato
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
@@ -4391,7 +4392,7 @@ async def _prosegui(stato: dict) -> dict:
         passo = (_chiamata_rotta(stato, msg) or file_di_code.manca(stato, msg.get("content"))
                  or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
-                 or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
+                 or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
         if passo and tappe.attive(stato) and not stato["quaderno"].passi:   # una tappa non ancora cominciata: due spinte in tutto, e si dice da dove partire
             stato["tappa_a_vuoto"] = stato.get("tappa_a_vuoto", 0) + 1
             passo = "" if stato["tappa_a_vuoto"] > 2 else f"{passo} {_da_dove(stato)}".strip()
