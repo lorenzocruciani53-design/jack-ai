@@ -14,7 +14,7 @@ os.environ.setdefault("SECRET_KEY", "prova")
 import asyncio  # noqa: E402
 import json  # noqa: E402
 
-from app import ai_router as R, collegamento_pc, controllo_finale, fine_lavoro as F, per_ognuno as O, ragionamento  # noqa: E402
+from app import ai_router as R, collegamento_pc, controllo_finale, fine_lavoro as F, gia_concluso, per_ognuno as O, ragionamento  # noqa: E402
 
 esiti = []
 
@@ -35,8 +35,10 @@ async def niente(*a, **k):
 R._conferma_messaggio, R._al_via, collegamento_pc.consenti = si, niente, niente
 
 
-def stato(finto, chiesto):
+def stato(finto, chiesto, stessa_chat=False):
     collegamento_pc.chiedi = finto.chiedi
+    if not stessa_chat:   # ogni prova e' una chat sua, anche se si chiamano tutte «c1»
+        gia_concluso._FATTI.clear()
     return {"username": "marta", "conv_id": "c1", "chi": None, "modo": "auto", "messages": [], "media": [], "passi": [], "prefs": {}, "chiesto": chiesto, "user_message": chiesto, "sul_pc": True,
             "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "18", "sistema": "Windows"}], "luogo_pc": {"pc": "pc1", "tipo": "sessione"},
             "chieste": frozenset(), "chieste_pc": frozenset({"apri"}), "nomi_attivi": "pc_ognuno pc_browser_clicca", "schermo_ok": {"pc1"}}
@@ -189,6 +191,15 @@ for come, prog, apri in (("il modulo resta li'", Programma(), {}), ("il modulo s
     ver(controllo_finale._ha_cambiato("pc_ognuno", "{}", r) and not s.get("rifiutato") and not s.get("da_premere"), "e il lavoro risulta fatto", (s.get("rifiutato"), s.get("da_premere")))
     r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE, pulsante="Registra lettura", **apri)
     ver(prog.righe == VOLUTE and "tutte e 4 le avevi gia' registrate" in r, "richiamato uguale non le registra due volte", (prog.righe, r[:300]))
+    s = stato(prog, LETTURE, stessa_chat=True)   # «Rigenera»: un'altra risposta, la stessa richiesta
+    r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE, pulsante="Registra lettura", **apri)
+    ver(prog.righe == VOLUTE and r.startswith("REGISTRATE 0 RIGHE: tutte e 4 le avevi gia' registrate in una risposta di prima") and s.get("gia_concluso"), "«Rigenera»: nemmeno in un'altra risposta", (prog.righe, r[:900]))
+
+prog = Programma(); s = stato(prog, LETTURE)   # la prima volta si era fermato alla terza
+r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE[:2], pulsante="Registra lettura")
+s = stato(prog, LETTURE, stessa_chat=True)
+r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE, pulsante="Registra lettura")
+ver(prog.righe == VOLUTE and r.startswith("REGISTRATE 2 RIGHE SU 2 (altre 2 le avevi gia' registrate prima") and not s.get("gia_concluso"), "«Rigenera» a meta': registra solo quelle che mancavano", (prog.righe, r[:900]))
 
 prog = Programma(); s = stato(prog, LETTURE)
 r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=[RIGHE[0], {"Interno": "2", "Metri cubi": "novantasei"}, RIGHE[2]], pulsante="Registra lettura")

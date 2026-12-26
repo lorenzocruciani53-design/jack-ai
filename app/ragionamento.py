@@ -490,6 +490,9 @@ class Quaderno:
                 coppie.append((chiave, argomenti[chiave]))
         dettaglio = ", ".join(f"{k}={_breve(v, 200 if k in self._INTERI else 40)}" for k, v in coppie)
         descr = f"{nome}({dettaglio})"
+        if motivo and (risultato or "").startswith("NON PREMUTO: e' gia' fatto."):   # gia_concluso: non e' un gesto andato male, e in una fila di righe lo stesso pulsante serve a quella dopo
+            self.passi.append((descr, False, motivo))
+            return motivo
         if motivo and (self._DA_RIVEDERE.match(risultato or "") or self._INVITA.search((risultato or "")[:4000])) and _firma(nome, argomenti) not in self.rimandati:
             self.rimandati.add(_firma(nome, argomenti))
         elif motivo and (risultato or "").startswith("SENZA EFFETTO"):

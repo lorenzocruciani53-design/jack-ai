@@ -15,7 +15,7 @@ if (RADICE / ".env").exists():
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="1", JACK_PC_DATI=tempfile.mkdtemp(), JACK_SENZA_CORNICE="1", SECRET_KEY="prova")
 sys.path.insert(0, str(RADICE))
 sys.stdout.reconfigure(encoding="utf-8")
-from app import ai_router as R, collegamento_pc  # noqa: E402
+from app import ai_router as R, collegamento_pc, gia_concluso  # noqa: E402
 
 GRASSI = "Ho fatto un pasticcio nel programma della locanda: la signora Grassi si ferma tre notti, non due, e le serve la culla. Sistema la sua prenotazione."
 
@@ -127,7 +127,7 @@ R._pc_dell_utente = lambda u: [{"id": "p", "nome": "PC1", "acceso": True, "versi
 
 def jack(testo, *mosse, apre="Apri la scheda", prima=()):
     """mosse: una lista di chiamate, o il testo finale. Torna (risposta, quello che ha letto l'AI, la locanda)."""
-    collegamento_pc._SEMPRE.clear()
+    collegamento_pc._SEMPRE.clear(), gia_concluso._FATTI.clear()   # ogni prova e' una chat sua, anche se si chiamano tutte «c1»
     P[0], coda, volte = Locanda(apre), list(mosse), []
 
     async def modello(messages, model, tools=None, **k):

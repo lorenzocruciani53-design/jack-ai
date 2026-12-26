@@ -12,7 +12,7 @@ os.environ.setdefault("SECRET_KEY", "prova")
 import asyncio  # noqa: E402
 import json  # noqa: E402
 
-from app import ai_router as R, collegamento_pc, elenco_visto as V, fine_lavoro as F, ha_risposto as H, passi_pc, pc_pagina, ragionamento  # noqa: E402
+from app import ai_router as R, collegamento_pc, elenco_visto as V, fine_lavoro as F, gia_concluso, ha_risposto as H, passi_pc, pc_pagina, ragionamento  # noqa: E402
 
 esiti = []
 
@@ -90,6 +90,7 @@ CHIESTO = "Chiedi il ritiro su ritiri.test: Olga Marini, codice utenza 55120, te
 
 def stato(sito, chiesto=CHIESTO):
     collegamento_pc.chiedi = sito.chiedi
+    gia_concluso._FATTI.clear()   # ogni prova e' una chat sua, anche se si chiamano tutte «c1»
     return {"username": "marta", "conv_id": "c1", "chi": None, "modo": "auto", "messages": [], "media": [], "passi": [], "prefs": {}, "chiesto": chiesto, "user_message": chiesto, "sul_pc": True,
             "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "18", "sistema": "Windows"}], "luogo_pc": {"pc": "pc1", "tipo": "sessione"},
             "chieste": frozenset(), "chieste_pc": frozenset({"apri"}), "nomi_attivi": set(), "schermo_ok": {"pc1"}}

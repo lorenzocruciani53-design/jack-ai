@@ -18,7 +18,7 @@ from collections import OrderedDict
 
 from . import elenco_visto, estranei, ha_risposto, pc_pagina, quanti_nel_modulo
 
-MASSIMO_CHAT, PER_CHAT, DURA = 500, 12, 6 * 3600
+MASSIMO_CHAT, PER_CHAT, DURA = 500, 40, 6 * 3600
 _FATTI: OrderedDict[tuple, list[dict]] = OrderedDict()
 _TURNI = itertools.count(1)
 _NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "SENZA EFFETTO", "L'utente NON", "PREMUTO «")
