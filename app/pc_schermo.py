@@ -2534,6 +2534,12 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
 
 # ------------------------------------------------------------------ smistamento
 
+def _senza_guida() -> None:
+    """Il «clicca qui» disegnato nelle pagine (pc_guida.py) se ne va insieme al lavoro, anche fra un passo e l'altro."""
+    if browser := sys.modules.get(f"{__package__}.pc_browser"):
+        browser.via_la_guida()
+
+
 def esegui(azione: str, a: dict) -> dict:
     """Azioni «schermo_*» (vedi pc_strumenti.esegui): ritorna {"ok": ...}."""
     nome = azione.removeprefix("schermo_")
@@ -2556,9 +2562,11 @@ def esegui(azione: str, a: dict) -> dict:
             ricordo.finito()
             turno_schermo.finito()
             cornice.fine()
+            _senza_guida()
             return {"ok": True}
         if nome == "ferma":
             cornice.ferma()  # prima di tutto: da qui in poi non tocca piu' niente
+            _senza_guida()
             ricordo.butta()
             turno_schermo.finito()
             return {"ok": True}

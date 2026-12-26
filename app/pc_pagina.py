@@ -62,6 +62,8 @@ _BASE_JS = r"""(() => {
   };
   const colpito = (x, y) => {
     let el = document.elementFromPoint(x, y);
+    const mia = globalThis.__jackOspite;   // la guida di Jack (pc_guida.py) sta sopra a tutto, e non e' una cosa del sito
+    if (el && el === mia) el = document.elementsFromPoint(x, y).find((e) => e !== mia) || null;
     while (el && el.shadowRoot) { const d = el.shadowRoot.elementFromPoint(x, y); if (!d || d === el) break; el = d; }
     return el;
   };
@@ -260,6 +262,17 @@ _BASE_JS = r"""(() => {
     return costa;
   };
 
+  // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'. Le parole di pezzi diversi vanno staccate («CorsaTempo libero»).
+  const scritto = (x) => {
+    const giro = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), pezzi = [];
+    for (let q = giro.nextNode(), lungo = 0; q && lungo < 200; q = giro.nextNode()) {
+      const s = piano(q.data), p = q.parentElement;
+      if (s && p && !["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION"].includes(p.tagName) && siVede(p)) { pezzi.push(s); lungo += s.length + 1; }
+    }
+    return pezzi.join(" ");
+  };
+  const diChi = (scheda, n) => piano(scritto(scheda).replace(n, "")).slice(0, 70);
+
   const elementi = (o) => {
     const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", fondo = cerca ? Infinity : H * 3, cima = cerca ? -Infinity : 0;
     const scelti = [], visti = new Set();
@@ -296,15 +309,6 @@ _BASE_JS = r"""(() => {
     const unici = doppi.size ? scelti.filter((e) => !doppi.has(e)) : scelti, dentroA = new Map([...doppi].map(([via, resta]) => [resta.el, via.el]));
     let lista = unici;
     if (cerca) lista = unici.filter((e) => senza(e.n).includes(cerca) || senza(valore(e.el, e.t)).includes(cerca));
-    // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'. Le parole di pezzi diversi vanno staccate («CorsaTempo libero»).
-    const scritto = (x) => {
-      const giro = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), pezzi = [];
-      for (let q = giro.nextNode(), lungo = 0; q && lungo < 200; q = giro.nextNode()) {
-        const s = piano(q.data), p = q.parentElement;
-        if (s && p && !["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION"].includes(p.tagName) && siVede(p)) { pezzi.push(s); lungo += s.length + 1; }
-      }
-      return pezzi.join(" ");
-    };
     const gruppi = new Map();
     for (const e of unici) { const k = e.t + "|" + e.n; gruppi.has(k) ? gruppi.get(k).push(e) : gruppi.set(k, [e]); }
     const attivo = (() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })();
@@ -323,8 +327,8 @@ _BASE_JS = r"""(() => {
       if (uguali.length > 1 && uguali.length <= 80 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
         let scheda = null;
         for (let x = su(el), i = 0; x && i < 12; x = su(x), i++) { if (uguali.some((u) => u !== e && x.contains(u.el))) break; scheda = x; }
-        const s = scheda ? piano(scritto(scheda).replace(n, "")) : "";
-        if (s) v.g = s.slice(0, 70);
+        const s = scheda ? diChi(scheda, n) : "";
+        if (s) v.g = s;
       }
       const c = costa.get(el);
       if (c) v.e = [[...new Set(c.ora)].slice(0, 3).join(" / "), c.prima.length ? "prima " + c.prima[0] : ""].filter(Boolean).join(", ");
@@ -375,7 +379,9 @@ _BASE_JS = r"""(() => {
     if (globalThis.__jackOcchio) globalThis.__jackOcchio.disconnect();
     const s = globalThis.__jackS = { n: 0, figli: 0, ultimo: performance.now(), testi: [], righe: new Set(righe()), y: scrollY, gira: gira() };
     const o = globalThis.__jackOcchio = new MutationObserver((l) => {
+      const mia = globalThis.__jackOspite;
       for (const m of l) {
+        if (mia && (m.target === mia || m.type === "childList" && [...m.addedNodes, ...m.removedNodes].every((x) => x === mia))) continue;
         s.n++; if (m.type === "childList") s.figli++;
         if (m.type !== "attributes" || m.attributeName !== "style") s.ultimo = performance.now();
         if (s.testi.length < 40) for (const x of m.addedNodes) { const t = piano(x.nodeType === 3 ? x.data : x.nodeType === 1 && !["SCRIPT", "STYLE"].includes(x.tagName) ? x.innerText : ""); if (t.length > 2) s.testi.push(t.slice(0, 200)); }
@@ -521,7 +527,7 @@ _BASE_JS = r"""(() => {
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
-  return { elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf };
+  return { diChi, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio };
 })()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
 
 
@@ -608,15 +614,19 @@ def staccato(testo: str, c_e: str, righe: bool = False) -> str:
     return " " + testo if not testo[:1].isdigit() and (" " in c_e.strip() or " " in testo.strip()) and re.search(r"[\d%€$£°)\]»\"”'’]$", ultima) else testo
 
 
+# Le funzioni di Jack in questa pagina: si creano una volta sola. Il numero cambia quando cambiano, se no in una pagina gia' aperta restavano quelle di prima.
+IN_PAGINA = f"globalThis.__jack26 || (globalThis.__jack26 = {_BASE_JS})"
+
+
 def chiama(che: str, *argomenti) -> str:
     """Una funzione di _BASE_JS da eseguire nella pagina. Il segno /*jack:…*/ serve a riconoscerla (e alle prove)."""
-    return (f"/*jack:{che}*/(() => {{ const J = globalThis.__jack25 || (globalThis.__jack25 = {_BASE_JS}); "
+    return (f"/*jack:{che}*/(() => {{ const J = {IN_PAGINA}; "
             f"return J.{che}({', '.join(json.dumps(a, ensure_ascii=False) for a in argomenti)}); }})()")
 
 
 def su_questo(che: str, quale: str) -> str:
     """Come «chiama», ma su un pezzo di pagina dato dal browser («this»), per Runtime.callFunctionOn. quale: come si passa da quello all'elemento."""
-    return f"function() {{ const J = globalThis.__jack25 || (globalThis.__jack25 = {_BASE_JS}), el = {quale}; return el ? J.{che}(el) : null; }}"
+    return f"function() {{ const J = {IN_PAGINA}, el = {quale}; return el ? J.{che}(el) : null; }}"
 
 
 # ------------------------------------------------------------------ dall'elenco della pagina al testo per Jack
@@ -1061,6 +1071,11 @@ _ALTRO = re.compile(r"\b(?:tutt[oaie]|ogni|chiunque|all|every\w*|alles?|allen|je
                     r"annull\w*|disattiv\w*|sospend\w*|cancel\w*|undo|abort|disable|stop|abbrech\w*|ruckgangig|desactiv\w*|desativ\w*|anula\w*)\b")
 _SALVA = re.compile(r"(?:salva|save|speichern|enregistrer|guardar|salvar)")
 _CON_NOME = re.compile(r"\b(?:nome|copia|modello|as|copy|template|unter|kopie|sous|copie|como)\b")
+
+
+def distrugge(nome) -> bool:
+    """«Elimina», «Svuota il cestino», «Disdici»: un pulsante cosi' lo preme l'utente."""
+    return bool(_DISTRUGGE.search(corto(nome)))
 
 
 def un_altra_azione(nome, voluto, tipo="") -> bool:

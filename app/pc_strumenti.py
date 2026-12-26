@@ -41,7 +41,7 @@ from pathlib import Path
 
 from . import gesti_delicati, insieme, pc_git
 
-VERSIONE = "23"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "24"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -85,6 +85,7 @@ ESEMPI_PERMESSI = (".env.example", ".env.sample", ".env.template", ".env.dist")
 #                     dentro a Word (nel_documento.py), i PDF divisi e uniti (pagine_pdf.py), i documenti pesanti letti lo stesso,
 #                     mouse, tastiera e file a vista (mouse_tastiera.py)
 #                 23: Jack Code su una copia della cartella, poi «Applica» o «Butta via» (azioni «copia_*»: copia_pc.py)
+#                 24: la guida che fa vedere dove cliccare (azione «browser_guida»: pc_guida.py)
 
 
 class ErrorePC(Exception):

@@ -247,6 +247,11 @@ class Schede:
                 if v.Visible != bool(sveglia):
                     v.Visible = bool(sveglia)
 
+    def _davanti(self, s: dict) -> None:
+        self.scelta[s["chat"]] = s["n"]
+        self._disponi()
+        self._stato(s)
+
     def _dove(self, s: dict) -> dict:
         """Dov'e' sullo schermo, per la freccia di Jack."""
         from System.Drawing import Point
@@ -420,6 +425,11 @@ class Schede:
         s = next((x for x in list(self.schede.values()) if x["bersaglio"] and x["bersaglio"] == c.get("bersaglio")), None)
         if s and fai == "chiudi":
             self._fa(lambda: self._chiudi(s["n"]))
+            return {"ok": True}
+        if s and fai == "mostra":   # l'utente la deve vedere: la guida gli indica dove cliccare, o adesso tocca a lui
+            self._fa(lambda: self._davanti(s))
+            if s["chat"] == self.chat and self.mostra:
+                self.dillo({"che": "apri", "chat": s["chat"]})
             return {"ok": True}
         if s and fai == "figlia":   # il clic di Jack ha aperto una scheda? Si dice una volta sola
             if nata := s.pop("figlia", None):

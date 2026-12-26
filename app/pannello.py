@@ -86,6 +86,11 @@ def posto(bersaglio: str) -> dict | None:
     return r if r.get("dpr") else None
 
 
+def mostra(bersaglio: str) -> bool:
+    """Porta quella scheda davanti nella sua sessione, e apre il pannello se la sessione e' quella che l'utente ha davanti."""
+    return bool((chiedi({"fai": "mostra", "bersaglio": bersaglio}, 5) or {}).get("ok"))
+
+
 def figlia(bersaglio: str) -> str:
     """La scheda aperta adesso da quella pagina (un link «in una scheda nuova»), se ce n'e' una."""
     return str((chiedi({"fai": "figlia", "bersaglio": bersaglio}) or {}).get("bersaglio") or "")

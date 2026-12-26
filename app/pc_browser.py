@@ -42,7 +42,7 @@ from contextvars import ContextVar, copy_context
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import avvisi, cornice, gesti_delicati, insieme, mano, pannello, parole_pc, pc_pagina, ricordo, turno_schermo
+from . import avvisi, cornice, gesti_delicati, insieme, mano, pannello, parole_pc, pc_guida, pc_pagina, ricordo, turno_schermo
 from .pc_pagina import chiama, piano
 from .pc_strumenti import _segreto, cartella_dati
 
@@ -653,7 +653,7 @@ def _a_misura(m: dict) -> None:
         return
     try:
         f = _cdp("Browser.getWindowForTarget", {"targetId": m["target"]}, attesa=10).get("bounds") or {}
-        misura = (f.get("width"), f.get("height"), m["sessione"])
+        misura = (f.get("width"), f.get("height"), m["sessione"], bool(m.get("guidata")))
         if not f.get("width") or misura == m.get("misura"):
             return
         piccole = m.setdefault("piccole", set())
@@ -667,7 +667,7 @@ def _a_misura(m: dict) -> None:
             if w <= f["width"] + 20:
                 break
             time.sleep(0.05)
-        if w and h and (w < 900 or h < 560):
+        if w and h and (w < 900 or h < 560) and not m.get("guidata"):   # con la guida lavora l'utente: a grandezza vera
             scala = min(w / LARGA, h / ALTA, 1)
             _cdp("Emulation.setDeviceMetricsOverride", {"width": round(w / scala), "height": round(h / scala), "deviceScaleFactor": 0,
                                                         "mobile": False, "scale": scala}, m["sessione"], 10)
@@ -1187,8 +1187,9 @@ def _segue_scheda(m: dict, gia: int) -> str:
         return ""
     m["dietro"].append((m["target"], m["sessione"]))
     _guarda_pagina(m, nuove[-1]["target"], sessione)
-    cdp.pagina(sessione)["al_lavoro"] += 1
-    m["al_lavoro"].append(sessione)
+    if not m.get("guidata"):   # nella guida le finestrelle della pagina restano dell'utente
+        cdp.pagina(sessione)["al_lavoro"] += 1
+        m["al_lavoro"].append(sessione)
     _a_misura(m)
     _pagina_pronta(m)
     return "si e' aperta una scheda nuova e adesso lavori in quella (per tornare: pc_browser_tasti «indietro»)"
@@ -2464,8 +2465,14 @@ def _fotografa(m: dict) -> dict:
     """La foto della pagina, anche se la finestra sta dietro le altre. I punti sono quelli da dare a pc_browser_clicca (x e y)."""
     g = _js(m, "/*jack:misure*/({w: innerWidth, h: innerHeight})") or {"w": 800, "h": 600}
     scala = min(1.0, 1400 / max(1, g["w"]))
-    foto = _cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 70, "clip": {"x": 0, "y": 0, "width": g["w"], "height": g["h"], "scale": scala},
-                                           "captureBeyondViewport": False}, m["sessione"], 30)
+    if m.get("guidata"):   # il riquadro della guida e' per l'utente: nella foto che guarda l'AI coprirebbe la pagina
+        _js(m, pc_guida.chiama("zitta", True), 5)
+    try:
+        foto = _cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 70, "clip": {"x": 0, "y": 0, "width": g["w"], "height": g["h"], "scale": scala},
+                                               "captureBeyondViewport": False}, m["sessione"], 30)
+    finally:
+        if m.get("guidata"):
+            _js(m, pc_guida.chiama("zitta", False), 5)
     if not foto.get("data"):
         raise ErroreBrowser("La foto della pagina non è riuscita: riprova.")
     base64.b64decode(foto["data"][:64])  # se non e' una foto si scopre qui
@@ -2534,6 +2541,8 @@ _GESTI = {"clicca": _clicca, "scrivi": _scrivi, "tasti": _tasti, "scorri": _scor
 
 
 def _azione(nome: str, m: dict, a: dict) -> dict:
+    if nome == "guida":
+        return pc_guida.esegui(sys.modules[__name__], m, a)
     pag = _STATO["cdp"].pagina(m["sessione"])
     if pag["domanda"] and pag["domanda"]["tipo"] == "alert":  # rimasta li' da prima: c'e' solo «OK»
         pag["detti"].append(pag["domanda"]["testo"])
@@ -2560,10 +2569,20 @@ def _azione(nome: str, m: dict, a: dict) -> dict:
 
 def esegui(azione: str, a: dict) -> dict:
     r = _col_motore(azione, a)
+    if azione == "browser_guida":
+        return _tutto_senza_copiati(r)
     for k in ("testo", "errore"):
         if r.get(k):
             r[k] = _senza_copiati(str(r[k]))
     return r
+
+
+def _tutto_senza_copiati(x):
+    if isinstance(x, str):
+        return _senza_copiati(x)
+    if isinstance(x, list):
+        return [_tutto_senza_copiati(y) for y in x]
+    return {k: _tutto_senza_copiati(y) for k, y in x.items()} if isinstance(x, dict) else x
 
 
 def _col_motore(azione: str, a: dict) -> dict:
@@ -2592,8 +2611,9 @@ def _esegui(azione: str, a: dict) -> dict:
         if nome == "stato":
             return {"ok": True, "browser": bool(trova_browser() or os.environ.get("JACK_BROWSER_WS") or pannello.ospita(insieme.chat_adesso())),
                     "mani": [m["nome"] for m in _di_questa_chat() if _viva(m)]}
-        chi = nome_mano(a.get("mano"))
-        cornice.azione("pannello" if _DOVE.get() else "browser")
+        chi, guida = nome_mano(a.get("mano")), nome == "guida"   # nella guida lavora l'utente: niente cornice, non si aspetta che lasci il mouse, e le finestrelle della pagina sono sue
+        if not guida:
+            cornice.azione("pannello" if _DOVE.get() else "browser")
         if nome == "apri":
             _prima()
             if (sua := _MANI.get(_chiave(chi))) and sua.get("dell_utente") and _viva(sua):
@@ -2602,7 +2622,10 @@ def _esegui(azione: str, a: dict) -> dict:
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
         else:
             m = _mano(chi)
-            _prima(m)
+            if guida:
+                m["ultimo"] = time.time()
+            else:
+                _prima(m)
         if nome == "chiudi" and m.get("dell_utente"):
             _lascia(m)
             return {"ok": True, "testo": "Quella scheda l'ha aperta l'utente: l'ho lasciata aperta."}
@@ -2612,9 +2635,10 @@ def _esegui(azione: str, a: dict) -> dict:
         _a_misura(m)
         _in_fila(m, a.get("serie"))
         # Da qui a fine azione gli avvisi della pagina li chiude Jack; dopo, se li apre l'utente, sono suoi.
-        m["al_lavoro"] = [m["sessione"]]
+        m["al_lavoro"] = [] if guida else [m["sessione"]]
         m["parole"], m["vuole"] = a.get("parole") or m.get("parole") or (), str(a.get("vuole") or m.get("vuole") or "")
-        _STATO["cdp"].pagina(m["sessione"])["al_lavoro"] += 1
+        for sessione in m["al_lavoro"]:
+            _STATO["cdp"].pagina(sessione)["al_lavoro"] += 1
         try:
             r = _apri(m, a) if nome == "apri" else _azione(nome, m, a)
             if r.get("ok") and r.get("testo") and nome != "leggi":
@@ -2670,11 +2694,19 @@ def _chiudi_scheda(bersaglio: str) -> None:
 
 def chiudi_tutto() -> None:
     """La chat di adesso ha finito col browser: si chiudono le sue finestre, non quelle delle altre. Le schede del
-    pannello restano: le ha davanti l'utente, e alla prossima richiesta Jack riprende da li'."""
-    chiudi([m for m in _di_questa_chat() if not m.get("dove")])
+    pannello restano: le ha davanti l'utente, e alla prossima richiesta Jack riprende da li'. Restano anche le finestre dove l'utente ha
+    seguito la guida: adesso sono sue, e magari ci sta ancora lavorando."""
+    sue = [m for m in _di_questa_chat() if m.get("dell_utente") and not m.get("dove")]
+    for m in sue:
+        _lascia(m)
+    chiudi([m for m in _di_questa_chat() if not m.get("dove") and m not in sue])
     for m in _di_questa_chat():
         m["punta"] = None
     _aggiorna_frecce()
+
+
+def via_la_guida() -> None:
+    pc_guida.via_tutte(sys.modules[__name__], _di_questa_chat())
 
 
 def _pagine() -> list[dict]:
