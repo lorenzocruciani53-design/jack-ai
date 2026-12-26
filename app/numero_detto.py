@@ -24,6 +24,13 @@ _DA_A = re.compile(r"\b(?:da|from|von|de)\s{1,2}\d[\d.,]{0,8}(?:\s?(?:€|euro))
 _FOGLIO = re.compile(r"(?m)^\[Foglio: ([^\]\n]{0,100})\]$")
 _VUOTA = ("", "(vuota)", "-", "–")
 MASSIME = 12
+_RESTANO = re.compile(r"\b(?:tutt[aeio] )?(?:(?:il|lo|la|i|gli|le|the) )?(?:altr[aeio]|resto|others?|rest)\b[^.,;!?\n]{0,40}?\b(?:rest|riman|lasci|non |ugual|com[e'] |cos[iì]|quell|van\w{0,2} ben|a posto|stay|leave|same|unchanged|alone)|\b(?:non|senza|lasci\w{0,3}|don't|leave)\b[^.,;!?\n]{0,30}?\b(?:altr[aeio]|resto|others?|rest)\b")
+_ANCHE_ALTRE = re.compile(r"\b(?:tutt[aeio]|ogni|altr[aeio]|rest[oi]|ugual\w{0,3}|stess[aeio]|anche|all|every|others?|rest|same|also|alle[ns]?|andere\w?|tou(?:te?s?|s)|autres?|tod[oa]s?|otr[oa]s?|outr[oa]s?)\b")
+
+
+def anche_altre(detto: str) -> bool:
+    """Parla anche di righe che non nomina: «tutte», «le altre uguali». «Gli altri prezzi restano quelli» no. detto: gia' con liscio."""
+    return bool(_ANCHE_ALTRE.search(_RESTANO.sub(" ", detto)))
 
 
 def _valore(x) -> float | None:
@@ -179,15 +186,16 @@ def fermo(stato: dict, a: dict, chiesto, prova: str = "") -> str:
             nome = righe[n][_chiave(righe[n])]
             if n not in sue and any(len(p) >= 4 and re.search(rf"(?<!\w){re.escape(p)}(?!\w)", detto) for p in re.findall(r"\w+", liscio(nome))):   # l'ha nominata senza dire quanto: puo' volere lo stesso numero
                 continue
-            gia = stato.setdefault("numero_detto", set())
-            if (foglio, n, v) in gia:
+            gia, mai = stato.setdefault("numero_detto", set()), n not in sue and not anche_altre(detto)   # «Barba» non l'ha nominata nessuno, e non ha detto «tutte»: insistere non basta
+            if (foglio, n, v) in gia and not (mai and stato.get("numero_fermato", 0) < 3):
                 return ""
             gia.add((foglio, n, v))
+            stato["numero_fermato"] = stato.get("numero_fermato", 0) + 1
             suo = righe[padroni[0][0]][padroni[0][1]]
             quanto = f"{v:g}".replace(".", ",")
             pronta = _pronta(a, foglio, colonne, righe, cc, colonna)
             return (f"NON CAMBIATO: {quanto} l'utente l'ha detto di «{suo}», e questa chiamata lo scrive in «{nome}»" + (f", dove vuole {sue[n]:g}".replace(".", ",") if n in sue else ", che non ha nominato") + "."
-                    + (f" Quella giusta, coi numeri che ha detto lui:{pronta}" if pronta else f" Scrivilo nella riga di «{suo}».") + f"\n(Se voleva proprio «{nome}», rifai questa stessa chiamata: passa.)")
+                    + (f" Quella giusta, coi numeri che ha detto lui:{pronta}" if pronta else f" Scrivilo nella riga di «{suo}».") + ("" if mai else f"\n(Se voleva proprio «{nome}», rifai questa stessa chiamata: passa.)"))
     return ""
 
 

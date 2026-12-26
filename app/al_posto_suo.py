@@ -339,6 +339,14 @@ def promessa(stato: dict, chiamate, vista: bool = False, righe: bool = False) ->
         stato["manca_di_sicuro"] = pronte(chiamate) if isinstance(chiamate, str) else list(chiamate)
 
 
+def a_posto(stato: dict, nome: str, file) -> None:
+    """Quel foglio e' stato riletto adesso: le chiamate promesse prima, su di lui, non valgono piu'. Quelle che servono ancora si promettono di nuovo."""
+    corto = lambda f: re.split(r"[\\/]", str(f if isinstance(f, str) else next(iter(f or []), "") if isinstance(f, (list, tuple)) else ""))[-1].lower()  # noqa: E731
+    for dove in ("da_fare_lei", "manca_di_sicuro"):
+        if stato.get(dove):
+            stato[dove] = [c for c in stato[dove] if c[0] != nome or c[1].get("che") != "scrivi" or corto(c[1].get("file")) != corto(file)]
+
+
 def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     """Sta per chiudere: il passo che l'app puo' fare adesso al posto suo. nota: che cosa manca, detto dai controlli ("" = niente). None = si dice a lei, o la risposta va bene."""
     if not _si_puo(stato):

@@ -666,7 +666,8 @@ def _altre_righe(stato: dict, risposta: str) -> str:
 def _un_numero(stato: dict, risposta: str) -> str:
     """«La piega 22 e il taglio uomo 19»: nel foglio c'e' il 19, e la piega e' ancora a 20."""
     from . import numero_detto   # solo qui: si appoggia a questo
-    if nota := numero_detto.manca(stato, risposta, estranei.intera(stato)):
+    from . import caselle_dette
+    if nota := caselle_dette.manca(stato, risposta) or numero_detto.manca(stato, risposta, estranei.intera(stato)):
         al_posto_suo.promessa(stato, nota, vista=True)
     return nota
 

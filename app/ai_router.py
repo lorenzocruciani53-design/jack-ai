@@ -42,6 +42,7 @@ from . import conta_righe  # «quante righe ERROR ci sono?»: le conta un progra
 from . import si_corregge  # «dal quattro al dieci, anzi no, all'undici»: vale l'ultima cosa che ha detto
 from . import mai_letti  # numeri da scrivere nel foglio mai letti da nessuna parte: prima si aprono i documenti
 from . import numero_detto  # «la piega 22 e il taglio uomo 19»: ogni numero finisce sulla riga che ha detto l'utente
+from . import caselle_dette  # «del Morellino 2019 mi restano 4 bottiglie, non 6»: la casella giusta, e non una riga nuova
 from . import medie  # la media, il piu' alto, «quante volte sopra 140», le battute di un copione: i conti li fa il codice
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
@@ -5431,6 +5432,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         if azione == "foglio":
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
+            if dette := await _caselle_dette(stato, pc, {"file": [str(esito.get("dove") or "")]}):
+                return f"{pc['nome']}: {esito.get('testo')}{dette}"
         if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or ""))):
             al_posto_suo.promessa(stato, divisi)
             return f"{pc['nome']}: {esito['testo']}{divisi}"
@@ -5474,6 +5477,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         in_piu += senza
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and (no := await _numeri_al_loro_posto(stato, pc, a)):
         return no
+    if azione == "foglio" and a.get("che") in ("aggiungi", "scrivi", "compila") and await _caselle_dette(stato, pc, a):   # «mi restano 4 bottiglie, non 6», e sta per aggiungere una riga (26/12/2026)
+        prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=40) if a["che"] != "aggiungi" else {}
+        if no := caselle_dette.fermo(stato, a, estranei.intera(stato), str(prova.get("testo") or "") if prova.get("ok") else ""):
+            return no
     if azione == "foglio" and (no := per_codice.sbagliati(stato, a, estranei.intera(stato))):   # il numero che sta per scrivere non e' la somma di quei documenti (25/12/2026)
         return no
     if azione in ("foglio", "cambia_testo", "sposta_righe") and (no := quale_dei_due.nel_file(stato, a, estranei.chiesto(stato), estranei.intera(stato))):   # «segna che Conti ha pagato», e nel foglio ci sono Conti Sara e Conti Paolo
@@ -5502,6 +5509,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 a["tanti"] = True
                 if not prova.get("pdf") and (prova.get("incerto") or int(prova.get("fogli") or 0) > FOGLI_SENZA_CHIEDERE or not lavoro_pc.da_stampare(estranei.chiesto(stato))):
                     delicata, libera = True, modo == "ignora"
+            libera = libera or azione == "foglio" and not delicata and caselle_dette.solo_quelle(stato, a, estranei.intera(stato), prova.get("testo"))
             no = "" if libera else await _autorizza(stato, "cestino" if delicata else "archivio", "normale", {
                 "tipo": "file", "pc": pc["nome"], "cartella": "", "comando": str(prova.get("testo") or "")[:3000],
                 "perche": " ".join(str(argomenti.get("spiegazione") or "").split())[:300], **({"una_volta": True} if delicata else {})})
@@ -5527,6 +5535,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     in_piu += aggiunti_da_me.nota(stato, esito.get("testo")) if azione == "foglio" else ""
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and numero_detto.numeri(stato, a, estranei.intera(stato)):
         numero_detto.segna(stato, a, esito, await _foglio_com_e(stato, pc, a))
+    if azione == "foglio" and any(v for _f, v in (stato.get("caselle_dette") or {}).values()):
+        in_piu += await _caselle_dette(stato, pc, a, rileggi=True)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
@@ -5692,6 +5702,20 @@ async def _numeri_al_loro_posto(stato: dict, pc: dict, a: dict) -> str:
     if no := numero_detto.fermo(stato, a, chiesto, str(prova.get("testo") or "") if prova.get("ok") else ""):
         al_posto_suo.promessa(stato, no)
     return no
+
+
+async def _caselle_dette(stato: dict, pc: dict, a: dict, rileggi: bool = False) -> str:
+    """Le caselle che ha detto l'utente e che nel foglio non sono ancora cosi', con le chiamate pronte (caselle_dette.py). "" = niente di sicuro, o sono tutte a posto."""
+    chiesto = estranei.intera(stato)
+    if not caselle_dette.vuole(chiesto):
+        return ""
+    if (rileggi or not numero_detto.letto(stato, a)) and (letto := await _foglio_com_e(stato, pc, a)):
+        stato.setdefault("letti_pc", []).append(letto)
+    restano = caselle_dette.restano(stato, a, chiesto)
+    al_posto_suo.a_posto(stato, "pc_foglio", a.get("file"))
+    if restano:
+        al_posto_suo.promessa(stato, restano, vista=rileggi)
+    return restano
 
 
 async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
@@ -6521,7 +6545,7 @@ async def _fogli_nominati(stato: dict, pc_id: str, chiesto: str) -> None:
     """«Nel listino.xlsx le torte costano 2 euro in piu'»: com'e' fatto quel foglio si guarda subito, prima che l'AI cominci. Cosi' la prima chiamata e' gia' quella giusta, coi nomi veri delle colonne (25/12/2026).
     Guardare un file dell'utente non chiede permesso; se non si trova, o il PC non risponde in fretta, si va avanti senza."""
     pc = next((p for p in stato.get("pc_utente") or [] if p.get("id") == pc_id), None)
-    if not pc or stato.get("fogli_visti") or not pronti_fogli.vuole(chiesto) or _troppo_vecchio(pc, 21):
+    if not pc or stato.get("fogli_visti") or not (pronti_fogli.vuole(chiesto) or pronti_fogli.nominati(chiesto) and caselle_dette.vuole(chiesto)) or _troppo_vecchio(pc, 21):
         return
     for file in pronti_fogli.nominati(chiesto)[:2]:
         for dove in dict.fromkeys((file, file.split("/")[-1])):   # sta in una cartella dentro a quella che ha detto
@@ -6529,7 +6553,9 @@ async def _fogli_nominati(stato: dict, pc_id: str, chiesto: str) -> None:
             if esito.get("ok") or "non ha risposto" in str(esito.get("errore")):
                 break
         if esito.get("ok"):
-            pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
+            pronti_fogli.segna(stato, dove := str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
+            if dove in stato["fogli_visti"] and (dette := await _caselle_dette(stato, pc, {"file": [dove]})):
+                stato["fogli_visti"][dove] += dette
 
 
 async def _al_via(stato: dict, pc_id: str, attesa: float, nomi: list[str] | None = None) -> None:

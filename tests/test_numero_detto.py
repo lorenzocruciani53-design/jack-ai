@@ -62,11 +62,17 @@ r, v = jack(CHIESTO, scrivi("Taglio uomo", 19), "Ho aggiornato i due prezzi.")
 ver(prezzi() == GIUSTO, "la piega dimenticata: se ne accorge prima di rispondere", (prezzi(), r["reply"]))
 prepara()
 r, v = jack(CHIESTO, scrivi("Taglio uomo", 19), "Il taglio uomo adesso è a 19. La piega non l'ho cambiata: nel foglio ce ne sono tre.")
-ver(prezzi()["Piega"] == 20 and len(v) == 2, "se lo dice da solo non lo si rimanda indietro", (prezzi(), len(v)))
-# ---- 6. voleva proprio quella: la seconda volta passa
+ver(prezzi() == GIUSTO, "«ce ne sono tre», e di Piega ce n'è una: la mette a posto l'app (caselle_dette.py)", (prezzi(), len(v)))
+prepara()
+r, v = jack(CHIESTO, scrivi("Taglio uomo", 19), "Il taglio uomo adesso è a 19. Di pieghe nel foglio ce ne sono tre: cambio solo «Piega», o anche le altre due?")
+ver(prezzi()["Piega"] == 20 and len(v) == 2, "se invece lo chiede, aspetta l'utente", (prezzi(), len(v)))
+# ---- 6. la barba non l'ha nominata nessuno: non passa nemmeno se insiste. Se l'ha nominata, sì
 prepara()
 r, v = jack(CHIESTO, LEGGE, scrivi("Barba", 22), scrivi("Barba", 22), "Fatto.")
-ver(prezzi()["Barba"] == 22, "se insiste passa", prezzi())
+ver(prezzi() == GIUSTO, "la barba non l'ha nominata nessuno: insistere non basta", prezzi())
+prepara()
+r, v = jack(CHIESTO + " E la barba uguale alla piega.", LEGGE, scrivi("Barba", 22), scrivi("Piega", 22) + scrivi("Taglio uomo", 19), "Fatto.")
+ver(prezzi() == {**GIUSTO, "Barba": 22}, "«la barba uguale alla piega»: passa", prezzi())
 # ---- 7. persone, e un titolo sopra alla tabella
 prepara([("Rossi Mario", 0), ("Bianchi Anna", 0), ("Verdi Ugo", 0)], ("Socio", "Quota"), "quote.xlsx", (["Quote 2027", None], []))
 D = "Segna in quote.xlsx, nei documenti, che Rossi ha versato 50 euro e Bianchi 30."

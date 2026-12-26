@@ -452,7 +452,7 @@ def pronte(chiesto, fogli: dict | None) -> str:
     pezzi = []
     for file, com_e in [x for x in fogli.items() if _ne_parla(chiesto[:6000], x[0])][:3]:
         pezzi.append(f"«{file}» c'e' gia', ed e' fatto cosi'. {com_e}")
-        if dentro(chiesto) and (cc := chiamate(chiesto, file, com_e)):
+        if "\nQUELLO CHE HA DETTO L'UTENTE" not in com_e and dentro(chiesto) and (cc := chiamate(chiesto, file, com_e)):   # le caselle dette ci sono gia', una per una (caselle_dette.py)
             pezzi.append("Si cambia senza aprirlo e senza rifarlo:\n" + "\n".join(f"- {c}" for c in cc))
     return "\n".join(pezzi)
 
