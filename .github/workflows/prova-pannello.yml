@@ -1,0 +1,35 @@
+name: Prova pannello
+on:
+  push:
+    branches: [prova-pannello]
+permissions:
+  contents: read
+concurrency:
+  group: prova-pannello
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        parte: [0, 1, 2, 3, 4, 5]
+        include:
+          - {os: windows-latest, parte: 9}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with: {python-version: "3.12", cache: pip}
+      - run: rm .github/workflows/prova-pannello.yml && python -m pip install --quiet --require-hashes -r requirements.txt
+      - env: {SECRET_KEY: prova-ci, TZ: Europe/Rome, PYTHONIOENCODING: utf-8}
+        run: |
+          if [ "${{ matrix.parte }}" = 9 ]; then N="test_attivita test_pannello_pagina test_pc_browser test_jack_code_pc test_jack_code_schermo test_fix_code_pc_jackexe test_lavoro_pc test_schermo_vivo_server test_cornice_domanda test_scheda_pc"
+          else N=$(ls tests/test_*.py | xargs -n1 basename | sed 's/\.py$//' | awk 'NR%6==${{ matrix.parte }}'); fi
+          python tests/esegui_tutti.py $N > esito.txt 2>&1 && c=0 || c=$?
+          grep -v "^ok" esito.txt | tail -60 || true
+          echo "::notice title=Parte ${{ matrix.parte }}::$(grep -v '^ok' esito.txt | tail -25 | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          exit $c
