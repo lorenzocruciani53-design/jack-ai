@@ -81,6 +81,8 @@ try:
     chk("compare tra i PC da collegare", [x["id"] for x in elenco()["proposte"]] == [MIO] and not elenco()["pc"])
     for _ in range(3):
         pc.post("/api/code/pc/proposta", json={"pc_id": MIO, "sistema": "Windows"})
+    finche(lambda: notifiche)   # parte in sottofondo: su una macchina lenta arriva dopo la risposta
+    time.sleep(0.5)             # e se ce ne fosse una seconda, si vedrebbe
     chk("una notifica sola", len(notifiche) == 1 and notifiche[0][0] == U and notifiche[0][2] == "/code", notifiche)
     altra = entra("altra.persona")
     chk("senza Jack Code: niente", altra.get("/api/code/pc").status_code == 402 and altra.get("/api/promemoria/dovuti?pc=1").json()["pc"] == []
