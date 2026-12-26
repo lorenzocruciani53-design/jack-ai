@@ -821,6 +821,9 @@
   // Che cos'e' una sessione (dal server): "sessione" (nessuna cartella), "progetto", "cartella".
   const tipoCode = (p) => p.code || (p.luogo ? (p.luogo.tipo || "cartella") : "sessione");
 
+  // Aperta e ancora mai usata: nel menu comparira' col primo messaggio, il primo file o il primo comando.
+  const appenaAperta = (c) => c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra && !c.usata;
+
   // Il menu di Code, come quello della chat ma senza blocchi: «Nessuna cartella» (le sessioni
   // normali), poi le cartelle scelte da te, poi i Progetti.
   window.disegnaMenuCode = function (nav) {
@@ -828,8 +831,7 @@
     const libere = [], cartelleG = [], progettiG = [];
     for (const p of (typeof progetti !== "undefined" ? progetti : [])) {
       if (p.tipo !== "codice" || p.locked || p.nascosto || p.temporaneo) continue;
-      const chat = tutte.filter((c) => c.project_id === p.id && !c.archived && !c.nascosta
-        && !(c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) && !window.JackFinestre?.vuota(c.id));
+      const chat = tutte.filter((c) => c.project_id === p.id && !c.archived && !c.nascosta && !appenaAperta(c) && !window.JackFinestre?.vuota(c.id));
       chat.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
       const tipo = tipoCode(p);
       if (tipo === "progetto") progettiG.push({ p, chat });
@@ -837,7 +839,7 @@
       else if (tipo === "cartella") cartelleG.push({ p, chat });
       else libere.push(...chat);
     }
-    const temporanee = tutte.filter((c) => c.temporanea && chatDiCodice(c) && !(c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra));
+    const temporanee = tutte.filter((c) => c.temporanea && chatDiCodice(c) && !appenaAperta(c));
     if (temporanee.length) {
       const s = el("div", "sezione-lista temporanee", '<div class="sezione-titolo">Temporanee</div>');
       s.append(...temporanee.map((c) => nodoConv(c)));
@@ -1649,12 +1651,14 @@
   btnPannello.hidden = true;
   document.querySelector("header .header-azioni")?.prepend(btnPannello);
 
+  // Salvare un file o accendere un programma: da li' la sessione conta, anche senza messaggi (usaSessione).
+  const apiCode = (url, opzioni) => (["salva", "avvia", "attivita_avvia"].includes(opzioni.json?.azione) ? usaSessione(opzioni.json.chat, () => api(url, opzioni)) : api(url, opzioni));
   const pan = window.PannelloCode.crea({ pannello, sessione: () => sessione, nasci: async (comando) => {
     if (luogoAttuale().id === "browser" && pcScelto !== "browser") await caricaPc(); // l'elenco dei PC magari sta ancora arrivando
     if (luogoAttuale().id === "browser") { avviso("Il terminale lavora su un computer: collegane uno."); return false; }
     return sessioneDaPannello(comando.slice(0, 60), "terminale");
   }, chat: () => conversazioneAttivaId,
-    puoMostrare: () => COMPUTER && !!(sessione || home) && !mobile() && !riquadroStretto(), api, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
+    puoMostrare: () => COMPUTER && !!(sessione || home) && !mobile() && !riquadroStretto(), api: apiCode, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
   const cornice = pannello.querySelector("iframe");
   const ricordi = window.tieniRicordi(cornice);
   const vuoto = pannello.querySelector(".pp-vuoto");
@@ -2437,7 +2441,7 @@
   }
   async function salvaOra(p, f, dove) {
     if (!nonSalvato(f)) return true;
-    const e = await ED.salva(f, p, (dati) => api("/api/code/editor", { json: { ...dove, ...dati } }));
+    const e = await ED.salva(f, p, (dati) => apiCode("/api/code/editor", { json: { ...dove, ...dati } }));
     if (fileEd.get(p) !== f) { // hai aperto un'altra sessione, o chiuso il file
       segnaDaSalvare();
       if (e.errore) avviso(`${p.split("/").pop()} non salvato: ${e.errore}`);
@@ -2543,7 +2547,7 @@
   async function lancia(azione, comando) {
     if (!sessione) return;
     if (azione === "comando") { mostraVista("terminale"); pan.lancia(comando); return; }
-    const r = await chiamaEditor(azione, { comando }).catch(() => null);
+    const r = await apiCode("/api/code/editor", { json: { progetto: sessione.id, azione, comando, chat: conversazioneAttivaId } }).catch(() => null);
     avviso(!r || r.status === 0 ? "Connessione assente: riprova." : r.ok ? `Aperto in una finestra su ${sessione.luogo.pc_nome || "PC"}.` : await erroreDa(r));
   }
 

@@ -53,7 +53,7 @@ NOTE = {
 
 
 def scegli(username: str, quali: str, cerca: str = "", questa: str = "", archivio: bool = True) -> dict:
-    """Le chat da eliminare: {"chat": [{"id", "title"}], "questa": bool, "pin": n, "in_corso": n}.
+    """Le chat da eliminare: {"chat": [{"id", "title", "project_id"}], "questa": bool, "pin": n, "in_corso": n}.
     questa = la chat in cui Jack sta rispondendo, che resta. archivio: anche quelle gia' archiviate."""
     from .web_comune import _IN_CORSO  # qui e non in cima: web_comune e' delle pagine, ai_router non lo importa
 
@@ -77,7 +77,7 @@ def scegli(username: str, quali: str, cerca: str = "", questa: str = "", archivi
         elif c["id"] in in_corso:
             esito["in_corso"] += 1
         else:
-            esito["chat"].append({"id": c["id"], "title": str(c.get("title") or "").strip() or "Senza titolo"})
+            esito["chat"].append({"id": c["id"], "title": str(c.get("title") or "").strip() or "Senza titolo", "project_id": c.get("project_id")})
     return esito
 
 

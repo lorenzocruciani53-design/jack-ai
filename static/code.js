@@ -215,7 +215,8 @@
       fatto = true;
       const nome = input.value.trim();
       if (!nome) { disegnaFile(); return; }
-      const r = await api(`/api/codice/${progetto.id}/file`, { method: "PUT", json: { percorso: nome, contenuto: "", vista: "", chat: conversazioneAttivaId } });
+      const chat = conversazioneAttivaId;
+      const r = await usaSessione(chat, () => api(`/api/codice/${progetto.id}/file`, { method: "PUT", json: { percorso: nome, contenuto: "", vista: "", chat } }));
       if (r.status === 409 && file.has(nome)) { mostraFile(nome); avviso("Questo file c'era già: l'ho aperto."); return; }
       if (!r.ok) { avviso(await erroreDa(r)); disegnaFile(); return; }
       const { percorso, impronta } = await r.json();
@@ -318,7 +319,8 @@
   async function salvaOra(id, p, f) {
     if (f.testo === f.salvato) return;
     f.mandato = f.testo;
-    const e = await E.salva(f, p, (dati) => api(`/api/codice/${id}/file`, { method: "PUT", json: { percorso: p, chat: conversazioneAttivaId, ...dati } }, false));
+    const chat = conversazioneAttivaId;
+    const e = await E.salva(f, p, (dati) => usaSessione(chat, () => api(`/api/codice/${id}/file`, { method: "PUT", json: { percorso: p, chat, ...dati } }, false)));
     f.sospeso = !!e.sospeso; // non hai scelto quale versione tenere: non si richiede a ogni lettera, solo con Ctrl+S
     if (file.get(p) !== f) return; // intanto hai cambiato progetto
     if (e.ok) radio?.postMessage(id);

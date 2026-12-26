@@ -7901,7 +7901,9 @@ async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
     if not await collegamento_pc.chiedi_consenso(username, chiave, lambda d: _evento("consenso", d), dettagli):
         return ("L'utente NON ha premuto «Elimina»: nessuna chat e' stata eliminata. Non riprovare se non te lo chiede "
                 "di nuovo.")
+    sessioni = await asyncio.to_thread(collegamento_pc.sessioni_di, username, lista)
     fatte = await asyncio.to_thread(elimina_chat.elimina, username, [c["id"] for c in lista])
+    asyncio.create_task(collegamento_pc.eliminate(username, sessioni))  # senza aspettare i PC
     _evento("chat-eliminate", str(fatte))  # la pagina ricarica l'elenco delle chat
     if fatte < len(lista):
         nota = f" {len(lista) - fatte} non c'erano piu' (forse gia' eliminate).{nota}"

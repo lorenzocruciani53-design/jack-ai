@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import time
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, argini, auth, backup, config, email_sender, email_temporanee, memoria, sono_io, storage, users
+from . import ai_router, argini, auth, backup, collegamento_pc, config, email_sender, email_temporanee, memoria, sono_io, storage, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _manda_conferma
 from .web_comune import _corpo_json, _require_user
 
@@ -105,7 +105,7 @@ def api_esporta(request: Request):
 
 
 @router.post("/api/cancella-chat")
-async def api_cancella_chat(request: Request):
+async def api_cancella_chat(request: Request, background_tasks: BackgroundTasks):
     """Elimina tutte le chat dell'utente (non i progetti). Chiede la password. Le chat
     protette dal PIN si eliminano solo se sbloccate."""
     user = _require_user(request)
@@ -116,19 +116,17 @@ async def api_cancella_chat(request: Request):
     if errore:
         return errore
     sbloccato = auth.pin_sbloccato(request, user)
-    return await asyncio.to_thread(_cancella_le_chat, user, sbloccato)  # tante scritture: non nel ciclo di tutti
+    return await asyncio.to_thread(_cancella_le_chat, user, sbloccato, background_tasks)  # tante scritture: non nel ciclo di tutti
 
 
-def _cancella_le_chat(user: str, sbloccato: bool) -> dict:
+def _cancella_le_chat(user: str, sbloccato: bool, background_tasks: BackgroundTasks) -> dict:
     protette = storage.conv_bloccate(user)
-    eliminate = saltate = 0
-    for c in storage.elenca_conversazioni(user):
-        if c["id"] in protette and not sbloccato:
-            saltate += 1
-            continue
+    tutte = storage.elenca_conversazioni(user)
+    via = [c for c in tutte if sbloccato or c["id"] not in protette]
+    background_tasks.add_task(collegamento_pc.eliminate, user, collegamento_pc.sessioni_di(user, via))
+    for c in via:
         storage.elimina_conversazione(user, c["id"])
-        eliminate += 1
-    return {"eliminate": eliminate, "saltate": saltate}
+    return {"eliminate": len(via), "saltate": len(tutte) - len(via)}
 
 
 @router.post("/api/mia-email")

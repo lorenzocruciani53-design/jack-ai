@@ -190,6 +190,50 @@ async def main():
         chk("con la riga non salvata", await s.finche("schedeDi(window) === 'main.py*' && testo(window).value.includes('# mia')"), await s.valuta("[schedeDi(window), testo(window).value]"))
         chk("e senza finestre del browser", not dialoghi, dialoghi)
 
+        # ---- Una sessione usata solo dal pannello, in un riquadro: chiudendolo resta nel menu, una mai usata no
+        usata, mai = (storage.crea_conversazione(U, P2)["id"] for _ in range(2))
+        await apri(f"/code?c={UNO}")
+        for quale in (usata, mai):
+            await s.valuta(f"JackFinestre.accanto(conversazioni.find((c) => c.id === {json.dumps(quale)})); 1")
+            await s.finche("f() !== window && f().JackCode?.stato().sessione", 25)
+            await asyncio.sleep(0.8)
+            if quale == usata:
+                await s.valuta("menuDi(f(), 'File')")
+                await s.finche("[...f().document.querySelectorAll('#pannello-pc .ec-voce')].some((b) => b.title === 'main.py')")
+                await s.valuta("apriDi(f(), 'main.py'); 1")
+                await s.finche("testo(f()).value.startsWith('print(1)')")
+                await s.valuta("scriviDi(f(), '# due\\n'); testo(f()).dispatchEvent(new (f().KeyboardEvent)('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })); 1")
+                await s.finche("schedeDi(f()) === 'main.py'")
+            await s.valuta("chiudiDi(f()); 1")
+            await s.finche("f() === window")
+        await asyncio.sleep(1)
+        nelMenu = "[...document.querySelectorAll('.voce-conversazione')].map((v) => v.dataset.id + ' ' + v.querySelector('.titolo-conv').textContent)"
+        chk("un riquadro dove hai salvato un file: la sessione resta nel menu, col suo nome", f"{usata} main.py" in await s.valuta(nelMenu), await s.valuta(nelMenu))
+        chk("una mai usata sparisce", not storage.ottieni_conversazione(U, mai) and storage.ottieni_conversazione(U, usata))
+
+        # ---- Lo stesso con una sessione temporanea: qui insieme alla chat se ne andrebbe anche la copia dei file
+        for usarla in (True, False):
+            await s.valuta(f"apriConversazione({json.dumps(DUE)}).then(() => 1)")
+            await s.finche("JackCode.stato().sessione?.nome === 'due'")
+            await s.valuta("JackCode.temporanea().then(() => 1)")
+            chk("la copia nasce", await s.finche("conversazioneAttivaId?.startsWith('tmp-') && JackCode.stato().sessione?.luogo.tipo === 'temporanea'", 25))
+            tmp, copia = await s.valuta("[conversazioneAttivaId, JackCode.stato().sessione.luogo.cartella]")
+            copia = pathlib.Path(copia)
+            if usarla:
+                await s.valuta("(JackCode.stato().pannello && JackCode.stato().vista === 'codice') || menuDi(window, 'File')")
+                await s.finche("[...document.querySelectorAll('#pannello-pc .ec-voce')].some((b) => b.title === 'main.py')")
+                await s.valuta("apriDi(window, 'main.py'); 1")
+                await s.finche("testo(window).value.startsWith('print(1)')")
+                await s.valuta("scriviDi(window, '# nella copia\\n'); testo(window).dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })); 1")
+                await s.finche("schedeDi(window) === 'main.py'")
+            await s.valuta(f"apriConversazione({json.dumps(UNO)}).then(() => 1)")
+            await asyncio.sleep(1.5)
+            resta = await s.valuta(f"[...document.querySelectorAll('.temporanee .voce-conversazione')].some((v) => v.dataset.id === {json.dumps(tmp)})")
+            if usarla:
+                chk("una copia dove hai cambiato un file resta, nel menu e sul PC", resta and "# nella copia" in (copia / "main.py").read_text(encoding="utf-8"), [resta, copia.exists()])
+            else:
+                chk("una mai usata se ne va con la sua chat", not resta and not copia.exists(), [resta, copia.exists()])
+
         chk("nessun errore nella pagina", not s.errori and not await s.fermati(), [s.errori, await s.fermati()])
 
 

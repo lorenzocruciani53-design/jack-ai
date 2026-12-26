@@ -146,7 +146,7 @@
     return {
       id,
       titolo: c?.title || "",
-      vuota: numMessaggi === 0 && !inviandoOra && (!id || chatDaContare !== id),
+      vuota: numMessaggi === 0 && !inviandoOra && !c?.usata && (!id || chatDaContare !== id),
       lavora: /stop|occupato/.test(perId("btn-invia").className),
       privata: !!(c && (c.locked || c.protetta || c.nascosta)),
     };

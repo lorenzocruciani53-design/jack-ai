@@ -39,12 +39,14 @@ S.su["/api/code/editor"] = async (init) => {
     const t = disco[b.percorso];
     return J(b.vista === impronta(t) ? { ok: true, uguale: true, impronta: b.vista } : { ok: true, percorso: b.percorso, b64: in64(t), impronta: impronta(t) });
   }
+  // Come il server: usata la prima volta senza messaggi, la sessione ha un nome (segna_usata in app/collegamento_pc.py).
+  const usata = (nome) => { const c = S.elenco.find((x) => x.id === b.chat); return !c || c.usata || S.chat[c.id]?.length ? {} : (Object.assign(c, { usata: true, title: nome }), { usata: nome }); };
   if (b.azione === "salva") {
     if (b.vista === "" && b.percorso in disco) return J({ error: "C'è già.", conflitto: "esiste" }, 409);
     disco[b.percorso] = b.contenuto;
-    return J({ ok: true, impronta: impronta(b.contenuto), nuovo: true });
+    return J({ ok: true, impronta: impronta(b.contenuto), nuovo: true, ...usata(b.percorso.split("/").pop()) });
   }
-  if (b.azione === "attivita_avvia") return J({ ok: true, n: 0, accesa: false, codice: 0, testo: "fatto " + b.comando });
+  if (b.azione === "attivita_avvia") return J({ ok: true, n: 0, accesa: false, codice: 0, testo: "fatto " + b.comando, ...usata(b.comando.split(" ")[0]) });
   if (b.azione === "attivita_elenco") return J({ ok: true, attivita: [] });
   return J({ ok: true, testo: "" });
 };
@@ -59,8 +61,26 @@ const posto = (cartella, tipo = "cartella") => ({ pc: "p1", pc_nome: "PC", carte
 const PROGETTI = [{ id: "s1", name: "uno", tipo: "codice", code: "cartella", luogo: posto("C:\\uno") }, { id: "s2", name: "due", tipo: "codice", code: "cartella", luogo: posto("C:\\due") }];
 S.elenco = [["A", "s1"], ["A2", "s1"], ["B", "s2"]].map(([id, p]) => ({ id, title: "Sessione " + id, project_id: p, created_at: new Date(Date.now() - 6e4).toISOString(), updated_at: new Date().toISOString() }));
 for (const id of ["A2"]) S.chat[id] = [{ role: "user", content: "ciao " + id, created_at: new Date().toISOString() }, { role: "assistant", content: "eccomi", created_at: new Date().toISOString() }];
-S.su["/api/conversations"] = (init) => (init.method === "POST" ? S.nasce(JSON.parse(init.body)) : J({ conversations: S.elenco, projects: PROGETTI, pin_impostato: false, sbloccato: false }));
+S.su["/api/conversations"] = (init) => (init.method === "POST" ? S.nasce(JSON.parse(init.body)) : J({ conversations: S.elenco.map((c) => ({ ...c })), projects: [...PROGETTI], pin_impostato: false, sbloccato: false }));
+// Una chat nuova: N1, N2… S.cancellate: quelle che la pagina ha chiesto di togliere («?» = solo se vuota, e li' il server non tocca le usate).
 S.cancellate = [];
+S.nasce = ({ project_id = null }) => {
+  const id = "N" + (S.nate = (S.nate || 0) + 1), c = { id, title: "Nuova chat", project_id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  S.elenco = [c, ...S.elenco];
+  S.su["/api/conversations/" + id] = (init, q) => {
+    if (init.method !== "DELETE") return J({ ok: true });
+    S.cancellate.push(id + (q.has("solo_vuota") ? "?" : ""));
+    if (q.has("solo_vuota") && c.usata) return J({ ok: false });
+    S.elenco = S.elenco.filter((x) => x !== c);
+    return J({ ok: true });
+  };
+  return J({ ...c });
+};
+S.su["/api/code/sessioni"] = (init) => {
+  const { testo } = JSON.parse(init.body), id = "s" + (PROGETTI.length + 1);
+  PROGETTI.push({ id, name: testo, tipo: "codice", code: "sessione", luogo: posto("C:\\Jack Code\\" + testo, "sessione") });
+  return J({ id, name: testo });
+};
 await finche(() => document.body.classList.contains("code-home") && window.JackCode, 5000);
 await pausa(1200); // la pagina ha finito di aprirsi
 uno("#novita")?.remove();
@@ -78,6 +98,8 @@ const apriFile = async (p) => { await finche(() => [...pan.querySelectorAll(".ec
 const chiediDiUscire = () => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
 const daSolo = (nome, d) => window.dispatchEvent(new CustomEvent(nome, { detail: JSON.stringify(d) }));
 const finestra = () => tutti(".finestra-app:not(.esce)").at(-1);
+const nuovoFile = async (nome) => { pan.querySelector(".ec-nuovo").click(); await finche(finestra); finestra().querySelector("input").value = nome; finestra().querySelector(".btn-confermo").click(); return finche(() => schede().includes(nome + "!") && !document.body.classList.contains("file-da-salvare")); };
+const nelMenu = () => tutti("#elenco-conversazioni .voce-conversazione").map((v) => v.dataset.id + ":" + v.querySelector(".titolo-conv").textContent);
 '''
 
 # ---------------------------------------------------------------- F0: le modifiche non salvate
@@ -140,7 +162,54 @@ casella.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bu
 ver(await finche(() => statoFile() === "Salvato") && !document.body.classList.contains("file-da-salvare") && !chiediDiUscire(), "una sessione eliminata non chiede piu' niente");
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI)]
+# ---------------------------------------------------------------- F1: una sessione usata senza scrivere a Jack
+USATE = r'''
+const inElenco = (id) => conversazioni.some((c) => c.id === id);
+await menu("File");
+ver(await nuovoFile("gioco.py"), "«Nuovo file» dalla schermata iniziale", schede());
+ver(await finche(() => nelMenu().some((x) => x === "N1:gioco.py")), "la sessione e' subito nel menu, col nome del file", nelMenu());
+await vai("A2");
+await pausa(300);
+ver(inElenco("N1") && !S.cancellate.length && nelMenu().includes("N1:gioco.py"), "aprendone un'altra resta", [nelMenu(), S.cancellate]);
+await vai("N1");
+ver(await finche(() => schede() === "gioco.py!"), "ci si torna, e il file e' li'", schede());
+await JackCode.apriHome();
+await pausa(300);
+ver(inElenco("N1") && !S.cancellate.length, "resta anche andando alla schermata iniziale", S.cancellate);
+
+await vai("N1");
+const primaDi = S.nate;
+await nuovaConversazione("s3");
+ver(S.nate === primaDi + 1 && conversazioneAttivaId === "N2", "«Nuova sessione» nello stesso posto ne apre una nuova", [S.nate, conversazioneAttivaId]);
+ver(!nelMenu().some((x) => x.startsWith("N2")), "che finche' non la usi non e' nel menu", nelMenu());
+await vai("A2");
+ver(await finche(() => S.cancellate.join() === "N2?") && !inElenco("N2") && inElenco("N1"), "e se non la usi sparisce", S.cancellate);
+
+// Il comando che accende un programma, e un'altra sessione aperta prima che il PC abbia risposto.
+await nuovaConversazione("s2");
+await menu("Terminale");
+PC.passa = 400;
+pan.querySelector(".pt-riga input").value = "npm run dev";
+pan.querySelector(".pt-riga").requestSubmit();
+await pausa(30);
+await vai("A2");
+ver(inElenco("N3") && !S.cancellate.includes("N3?"), "un comando partito, poi subito un'altra sessione: resta", S.cancellate);
+PC.passa = 5;
+ver(await finche(() => nelMenu().includes("N3:npm")), "e prende il nome del comando", nelMenu());
+
+// Un salvataggio che non riesce non basta.
+await nuovaConversazione("s2");
+await menu("Terminale");
+PC.acceso = false;
+pan.querySelector(".pt-riga input").value = "dir";
+pan.querySelector(".pt-riga").requestSubmit();
+await finche(() => pan.querySelector(".pt-uscita").textContent.includes("non è collegato"));
+PC.acceso = true;
+await vai("A2");
+ver(await finche(() => S.cancellate.includes("N4?")) && !inElenco("N4"), "se il comando non e' partito la sessione vuota sparisce come prima", S.cancellate);
+'''
+
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

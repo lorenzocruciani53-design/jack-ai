@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, regole_pagine, sono_io, storage, veglia
+from . import agente_pc, argini, auth, codice, collegamento_pc, config, diretta, insieme, piani, preferenze, push, regole_pagine, sono_io, storage, veglia
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice, _nome_leggibile, _segna_codice
 from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
@@ -860,6 +860,18 @@ def _chat_della_pagina(body: dict) -> str:
     return re.sub(r"[^\w-]", "", str(body.get("chat") or ""))[:64]
 
 
+async def _usata(user: str, pid: str, body: dict, esito: dict) -> dict:
+    """L'utente ha salvato un file o acceso un programma: la sessione resta nel menu anche se a Jack non ha scritto niente, e la pagina ne sa subito
+    il nome («usata»). Del comando solo le prime parole: puo' contenere una chiave."""
+    comando = str(body.get("comando") or "").strip()
+    nome = (veglia._nome(comando) or "Terminale") if comando else Path(str(body.get("percorso") or "")).name
+    with contextlib.suppress(Exception):  # il file c'e' gia': col database fermo si segna la prossima volta
+        if nome := await asyncio.to_thread(collegamento_pc.segna_usata, user, pid, _chat_della_pagina(body), nome):
+            diretta.elenco(user)
+            return {**esito, "usata": nome}
+    return esito
+
+
 def _da_editor(body: dict) -> dict:
     """Cosa ha aperto l'utente nell'editor (impronta e testo di allora) e cosa ha scelto se le righe erano le stesse."""
     dati = {k: body[k] for k in ("vista", "base", "tieni") if isinstance(body.get(k), str) and len(body[k]) <= 2_000_000}
@@ -921,7 +933,7 @@ async def api_code_editor(request: Request):
     trovato = _luogo_di(user, body)
     if isinstance(trovato, JSONResponse):
         return trovato
-    _, luogo = trovato
+    pid, luogo = trovato
     azione = str(body.get("azione") or "")
     percorso = str(body.get("percorso") or "")
     base = {"cartella": luogo["cartella"]}
@@ -965,10 +977,13 @@ async def api_code_editor(request: Request):
                     return _esito_pc(esito, _VECCHIO)
                 testa, _, resto = str(esito.get("testo") or "").partition("\n")
                 com_e_finito = re.match(r"Codice di uscita (-?\d+)", testa)
-                return {"ok": True, "n": 0, "accesa": False, "codice": int(com_e_finito[1]) if com_e_finito else 1, "testo": resto if com_e_finito else f"{testa}\n{resto}"}
+                return await _usata(user, pid, body, {"ok": True, "n": 0, "accesa": False, "codice": int(com_e_finito[1]) if com_e_finito else 1,
+                                                      "testo": resto if com_e_finito else f"{testa}\n{resto}"})
     else:
         return JSONResponse({"error": "Azione non valida."}, status_code=400)
     esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, a, attesa=30 if azione.startswith("attivita_") else 140)
+    if esito.get("ok") and azione in ("scrivi", "comando", "avvia", "attivita_avvia"):
+        esito = await _usata(user, pid, body, esito)
     return _esito_pc(esito, _VECCHIO)
 
 
@@ -1174,9 +1189,9 @@ async def api_codice_scrivi(request: Request, pid: str):
         if body.get("rinomina_da"):
             nuovo = await run_in_threadpool(codice.rinomina, user, pid, str(body["rinomina_da"]), str(body.get("percorso") or ""))
             return {"percorso": nuovo}
-        return await run_in_threadpool(functools.partial(
+        return await _usata(user, pid, body, await run_in_threadpool(functools.partial(
             codice.scrivi, user, pid, str(body.get("percorso") or ""), body.get("contenuto", ""),
-            insieme.Chi(insieme.editor_di(_chat_della_pagina(body))), **_da_editor(body)))
+            insieme.Chi(insieme.editor_di(_chat_della_pagina(body))), **_da_editor(body))))
     except codice.ErroreCodice as exc:
         return _errore_codice(exc)
 
