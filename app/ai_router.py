@@ -111,6 +111,7 @@ from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la 
 from . import nomi_puliti  # «togli il numero davanti, la scritta DEF e le lineette basse»: i nomi li fa il codice
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
+from . import da_riga_a_campi  # da ogni riga degli appunti, i campi del modulo gia' riempiti
 from . import dagli_appunti  # «riportali nel programma»: prima si leggono, e ogni riga con la sua data
 from . import prima_la_riga  # «Seleziona prima una riga dell'elenco.»: il comando va ripremuto, e scegliere la riga da solo non registra niente
 from . import totali_insieme  # quattro scontrini, tre bollette: il totale di ognuno, e in tutto
@@ -5392,7 +5393,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
-            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]}) + totali_insieme.insieme(stato)
+            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]}) + totali_insieme.insieme(stato) + _righe_pronte(stato)
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5576,6 +5577,12 @@ async def _le_versioni(stato: dict, pc: dict, leggere: dict) -> str:
     for sopra in quale_versione.dove_sta_adesso(stato, estranei.intera(stato), ultimo) if ultimo else []:
         quale_versione.visto(stato, (await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": sopra}, attesa=40)).get("testo"))
     return quale_versione.nota(stato, estranei.intera(stato), ultimo) if ultimo else ""
+
+
+def _righe_pronte(stato: dict) -> str:
+    """«Riportali nel programma»: appunti letti e modulo davanti, e ogni riga e' gia' una chiamata. In mezzo a quelle che sta facendo non si ripete."""
+    altre = [c for c in stato.get("coda") or [] if (c.get("function") or {}).get("name") == passi_pc.NOME]
+    return "" if altre else da_riga_a_campi.nota(stato, estranei.intera(stato))
 
 
 async def _foglio_com_e(stato: dict, pc: dict, a: dict) -> str:
@@ -6523,7 +6530,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return await per_ognuno.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
     if nome == passi_pc.NOME:
         fila = await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
-        return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila) + la_sua_riga.nota(stato, "pc_browser_clicca" if argomenti.get("dove") == "browser" else "pc_clicca_elemento", argomenti, fila, la_sua_riga.parole(stato))
+        return fila + _righe_pronte(stato) + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila) + la_sua_riga.nota(stato, "pc_browser_clicca" if argomenti.get("dove") == "browser" else "pc_clicca_elemento", argomenti, fila, la_sua_riga.parole(stato))
     if nome == "pc_scrivi_testo" and str(argomenti.get("al_posto_di") or "").strip():
         return await _parole_aperte(stato, pc, argomenti)
     if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
@@ -6557,6 +6564,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return no
     if fonte := dagli_appunti.da_leggere(stato, nome, argomenti, estranei.intera(stato)):   # quello che va nel modulo sta in «appunti novembre», e non l'ha ancora aperto
         return dagli_appunti.letto(argomenti, fonte, await _esegui_file(stato, "pc_file_leggi", {**fonte, "pc": pc["nome"]}))
+    if no := da_riga_a_campi.sbagliati(stato, nome, argomenti, estranei.intera(stato)):   # sta per aggiungere «spinaci», e negli appunti ci sono le fave
+        return no
     if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
         return no
     if prima := dagli_appunti.prima_di_premere(stato, nome, argomenti, estranei.intera(stato)):   # una riga che c'e' gia'; la data lasciata li' dal programma
@@ -6571,6 +6580,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         nome, argomenti = "pc_disegna_testo", opera
     if no := ha_risposto.lascia_il_modulo(stato, nome, argomenti) or ha_risposto.salva_senza_cambiare(stato, nome, argomenti) or mai_salvato.lascia(stato, nome, argomenti):   # il modulo riempito qui davanti non l'ha ancora mandato; o salva una pagina com'era
         return no
+    la_riga = da_riga_a_campi.prima(stato, nome, argomenti)
     esito = await la_sua_riga.riprova(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo), la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     esito = ha_risposto.del_programma(stato, nome, argomenti, esito)
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
@@ -6581,6 +6591,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)
     dagli_appunti.segna(stato, nome, argomenti, esito)
+    da_riga_a_campi.segna(stato, la_riga, esito)
     per_ognuno.pagina(stato, nome, argomenti, esito)
     if not argomenti.get("serie"):
         esito += quanto_in_tutto.della_pagina(stato, nome, esito)
@@ -6594,7 +6605,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
     esito += ora_giusta.al_completo(stato, nome, argomenti, esito, estranei.chiesto(stato), estranei.intera(stato))   # «16:00 | Esaurita»: la domanda per l'utente e' gia' pronta
     if not argomenti.get("serie"):   # di una fila la dice pc_passi, in fondo
-        tornato = la_sua_riga.nota(stato, nome, argomenti, esito, la_sua_riga.parole(stato))
+        tornato = _righe_pronte(stato) + la_sua_riga.nota(stato, nome, argomenti, esito, la_sua_riga.parole(stato))
         esito += tornato
     return esito + elenco_visto.nota(stato, nome, argomenti, esito) + riga_aperta.nota(estranei.chiesto(stato), esito) + quello_giusto.segna(stato, esito, estranei.chiesto(stato), estranei.intera(stato)) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.chiesto(stato)) + per_ognuno.pronta(stato, estranei.intera(stato), esito) + cambi_di_parole.nel_campo(stato, nome, argomenti, estranei.intera(stato))
 

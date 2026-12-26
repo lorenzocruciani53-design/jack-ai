@@ -659,8 +659,8 @@ def _la_sua_riga(stato: dict, risposta: str) -> str:
 
 def _altre_righe(stato: dict, risposta: str) -> str:
     """Degli appunti ne ha riportate tre righe di cinque."""
-    from . import dagli_appunti   # solo qui: si appoggia a questo
-    return dagli_appunti.restano(stato, risposta, estranei.intera(stato))
+    from . import da_riga_a_campi, dagli_appunti   # solo qui: si appoggiano a questo
+    return da_riga_a_campi.mancano(stato, risposta, estranei.intera(stato)) or dagli_appunti.restano(stato, risposta, estranei.intera(stato))
 
 
 def _un_numero(stato: dict, risposta: str) -> str:

@@ -42,11 +42,34 @@ def _piano(t) -> str:
 
 # ------------------------------------------------------------------ prima si legge
 
+_SCRITTO_LI = r"(?:segnat|scritt|annotat|appuntat|elencat|mess[oaie]|stanno|sono|trov|c'e|c'è|listed|written|noted|found|are|steh|notiert|geschrieben|estan|están|anotad|escrit|sont|not[ée]|[ée]crit|est[aã]o)"
+_COPIA_IN = re.compile(r"^(?:copi|ricopi|riport|trascriv|copy|kopier|copie)\w*", _I)
+_POSTO_IN = re.compile(r"\b(?:in|nel|nello|nella|nell'|negli|nelle|su|sul|sulla|sull'|on|im|auf|en|dans|sur|no|na)\s[^«\"“']{0,40}[«\"“']?$", _I)
+# lo stesso senza virgolette, ma con l'estensione: «le iscrizioni sono nel file iscritti.xlsx», «prendile da soci 2027.csv»
+_CON_TIPO = re.compile(rf"\b(?:{_SCRITTO_LI}\w*\b[^.!?;\n]{{0,40}}?\b(?:in|nel|nello|nella|nell'|su|sul|sulla|sull'|on|im|auf|en|dans|sur|no|na)|(?:prend|copi|ricopi|riport|trascriv|legg|guard|us|take|copy|read|nimm|kopier|toma|lee|prends|lis|pega|leia)\w*\b"
+                       r"[^.!?;\n]{0,40}?\b(?:da|dal|dallo|dalla|dall'|dai|from|aus|vom|von|de|del|du|do))(?:\s|(?<='))(?:(?:il|lo|la|mio|mia|un|una|the|my|dem|der|el|le|o|a)\s|l')?(?:(?:file|foglio|documento|elenco|lista|excel|tabella|sheet|document|datei|liste|archivo|"
+                       r"fichier|arquivo)\s(?:excel\s|word\s|di testo\s|chiamat[oa]\s|che si chiama\s)?)?(?P<nome>(?:[\w'()-]{1,30} ){0,4}?[\w'()-]{1,40}\.(?:txt|md|rtf|docx?|odt|pdf|xlsx?|xlsm|ods|csv))\b", _I)
+
+
 def fonte(chiesto) -> str:
     """Il documento dove l'utente ha scritto quello che va riportato: «appunti novembre». "" = non lo dice."""
     chiesto = chiesto[:4000] if isinstance(chiesto, str) else ""
     m = _STA_LI.search(chiesto)
+    if m and _COPIA_IN.match(m[0]) and _POSTO_IN.search(prima := m[0][:m.start("nome") - m.start()]) and not re.search(rf"\b{_SCRITTO_LI}", prima, _I):   # «copiali in «soci»»: li' ci vanno, non ci stanno
+        m = None
+    m = m or _CON_TIPO.search(chiesto)
     return " ".join(m["nome"].split()) if m and _NEL_PROGRAMMA.search(chiesto) else ""
+
+
+# «inseriscili nel gestionale», «mettile nel programma della palestra», «nel quaderno, che è già aperto»: quello che si riempie non e' il documento
+_ALTROVE = re.compile(r"\b(?:nel|nello|nella|nell'|sul|sullo|sulla|sull'|al|allo|alla|in|into|to|on|ins|im|dans|en|al|no|na)\s(?:[\w']{1,20}\s){0,3}?(?:programm\w*|gestional\w*|sito|modulo|pagina|app|applicazion\w*|software|finestr\w*|portal\w*|program|"
+                      r"website|site|form|formular\w*|webseite|programme|formulaire|programa|sitio)\b|\bche (?:è|e'|sta|ho) (?:già )?apert[oa]\b", _I)
+
+
+def e_la_fonte(chiesto, documento: str = "") -> bool:
+    """I dati si prendono da li' e vanno da un'altra parte: quel foglio non si tocca."""
+    suo = fonte(chiesto)
+    return bool(suo) and bool(_ALTROVE.search(chiesto[:4000])) and (not documento or _senza_tipo(suo) == _senza_tipo(documento))
 
 
 def _senza_tipo(nome: str) -> str:

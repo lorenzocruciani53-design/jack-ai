@@ -13,6 +13,10 @@ from richiesta_intera import ARRIVATI, FATTI, esci, jack, ver, visti  # noqa: E4
 from app import dagli_appunti as A  # noqa: E402
 
 G, OGGI = datetime.date, datetime.date(2026, 12, 25)
+for detto, voglio, altrove in (("copia nel programma le letture che ho scritto in letture.txt", "letture.txt", True), ("le trovi nell'elenco soci.xlsx, inseriscile nel gestionale", "soci.xlsx", True), ("prendi i nomi da soci 2027.csv e mettili nel modulo del sito", "soci 2027.csv", True),
+                               ("copia questi nomi in «soci.xlsx»: Rossi, Bianchi", "", False), ("riportali in soci.xlsx, i nomi sono scritti in «appunti»", "appunti", False), ("aggiungi al listino.xlsx la piega a 22 euro", "", False),
+                               ("prendi i nomi da «soci.xlsx» e aggiungi una colonna col telefono", "soci.xlsx", False)):
+    ver(A.fonte(detto) == voglio and A.e_la_fonte(detto) == altrove, f"da dove si prende: «{detto[:60]}»", (A.fonte(detto), A.e_la_fonte(detto)))
 NOTE = ("Lavori di novembre 2026\n\nmar 3 - oliveto, raccolta delle olive, 480 kg (Piero)\nlun 9 - vigna grande, concimata con lo stallatico, 250 kg (Samira)\nsab 14 - frutteto, trattamento con la poltiglia bordolese, 6 kg (Aldo) --> NON FATTO, pioveva\n"
         "mar 17 - frutteto, trattamento con la poltiglia bordolese, 7 kg (Aldo)\nsab 21 - orto, seminate le fave, 4 kg (Samira)\nsab 28 - vigna piccola, trattamento con lo zolfo, 3,5 kg (Piero)\n")
 CHIESTO = ("Devo mettermi in pari col quaderno di campagna. I lavori di novembre me li sono segnati in «appunti novembre», sul desktop: riportali nel programma, che è già aperto. Quelli che poi non abbiamo fatto non li mettere.")

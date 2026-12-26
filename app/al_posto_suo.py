@@ -16,7 +16,7 @@ import random
 import re
 import string
 
-from . import azioni_pc, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, pc_pagina, pronti_fogli, quello_giusto, questo_computer, voci_che_mostrano
+from . import azioni_pc, da_riga_a_campi, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, pc_pagina, pronti_fogli, quello_giusto, questo_computer, voci_che_mostrano
 from .quale_riga import liscio
 
 MASSIMO = 6   # passi fatti dall'app in una richiesta (o in una tappa)
@@ -271,6 +271,8 @@ def _gia_fatta(stato: dict, nome: str, a: dict) -> bool:
     """L'ha gia' fatta lei, magari con parole un po' diverse: lo stesso campo, lo stesso file. Rifarla aggiungerebbe le righe due volte."""
     if stato.get("quaderno") and stato["quaderno"].gia_fallito(nome, a):
         return True
+    if nome == "pc_passi" and (messa := da_riga_a_campi.gia_messa(stato, a)) is not None:   # una riga degli appunti: conta se e' nel programma, comunque ce l'abbia messa
+        return messa
     detti = {k: v for k, v in a.items() if k not in ("pc", "spiegazione", "mi_aspetto", "mano", "numero", "sostituisci") and v not in ("", None, [], False)}
     file = [re.split(r"[\\/]", str(f))[-1].lower() for f in (a.get("file") if isinstance(a.get("file"), list) else [a.get("file")]) if f]
     for n, x, e in (*(stato.get("fatti_prima") or ()), *(stato.get("fatti_pc") or ())):   # fatti_prima: le tappe gia' chiuse
@@ -298,13 +300,14 @@ def _innocua(c: tuple[str, dict]) -> bool:
     return nome in _CAMBIANO and not (nome == "pc_file_cambia" and (a.get("azione") in ("cestina", "annulla", "stampa") or a.get("sostituisci")) or a.get("manda_a") or a.get("invio") or a.get("che") == "togli")
 
 
-def promessa(stato: dict, chiamate, vista: bool = False) -> None:
+def promessa(stato: dict, chiamate, vista: bool = False, righe: bool = False) -> None:
     """Le chiamate che cambiano qualcosa, scritte dal codice con le parole dell'utente, e date all'AI: se risponde senza averle fatte, le fa l'app.
-    vista: il foglio e' stato riletto adesso, e quel valore non c'e' (anche se in quel foglio l'AI ha gia' scritto dell'altro)."""
+    vista: il foglio e' stato riletto adesso, e quel valore non c'e' (anche se in quel foglio l'AI ha gia' scritto dell'altro).
+    righe: righe degli appunti dell'utente, coi campi del modulo gia' riempiti (da_riga_a_campi.py)."""
     prima = len(stato.get("date_pronte") or [])
     segna(stato, chiamate)
     da_fare = stato.setdefault("da_fare_lei", [])
-    da_fare += [c for c in (stato.get("date_pronte") or [])[min(prima, 20):] or (pronte(chiamate) if isinstance(chiamate, str) else chiamate) if _innocua(c) and intera(c[1]) and c not in da_fare]
+    da_fare += [c for c in (stato.get("date_pronte") or [])[min(prima, 20):] or (pronte(chiamate) if isinstance(chiamate, str) else chiamate) if (_innocua(c) or righe and c[0] == "pc_passi") and intera(c[1]) and c not in da_fare]
     if vista:
         stato["manca_di_sicuro"] = pronte(chiamate) if isinstance(chiamate, str) else list(chiamate)
 
@@ -339,9 +342,9 @@ FATTO_DALL_APP = ("(Controllo automatico di Jack, non dell'utente) Quello che st
 def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "") -> dict:
     """La chiamata dell'app, scritta come quelle dell'AI."""
     stato["dall_app"] = stato.get("dall_app", 0) + 1
-    stato.setdefault("fatte_dall_app", []).append(fai)
-    ident = "".join(random.choices(string.ascii_letters + string.digits, k=9))
-    return {"role": "assistant", "content": detto or "", "tool_calls": [{"id": ident, "type": "function", "function": {"name": fai[0], "arguments": json.dumps(fai[1], ensure_ascii=False)}}]}
+    tutte = [(fai[0], a) for a in da_riga_a_campi.insieme(stato, fai[1])] if fai[0] == "pc_passi" else [fai]
+    stato.setdefault("fatte_dall_app", []).extend([fai, *(c for c in tutte if c != fai)])
+    return {"role": "assistant", "content": detto or "", "tool_calls": [{"id": "".join(random.choices(string.ascii_letters + string.digits, k=9)), "type": "function", "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}} for n, a in tutte]}
 
 
 # ---- «le ho inserite tutte», e quei numeri non li ha scritti da nessuna parte

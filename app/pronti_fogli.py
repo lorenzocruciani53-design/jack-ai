@@ -94,7 +94,10 @@ _DENTRO = (  # il cambiamento va fatto li' dentro: «aggiungi a cassa.xlsx», «
 
 def dentro(chiesto) -> bool:
     """Il cambiamento lo vuole dentro a quel foglio, non altrove: «con i prezzi di listino.xlsx compila il modulo del sito» no."""
+    from . import dagli_appunti   # solo qui: si appoggia a questo
     t = _testo(chiesto)
+    if dagli_appunti.e_la_fonte(chiesto) and len(nominati(chiesto)) <= 1:   # «i lavori sono in «novembre.xlsx»: inseriscili nel gestionale»: il foglio si legge e basta (26/12/2026)
+        return False
     return any(r.search(t) for r in _DENTRO) or bool(nominati(chiesto) and _di_quanto(t))
 
 
