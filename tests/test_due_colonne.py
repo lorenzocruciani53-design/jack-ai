@@ -213,9 +213,9 @@ s4, _e = confronta("Riempi Pagato e dimmi quali non tornano", ["Cliente", "Dovut
 for nome, x in {"parole": "non tornano " * 4000, "numeri": "10,5 " * 8000, "spazi": " " * 60_000, "a": "a" * 60_000, "nomi": "Ospedale, Mercato e " * 3000, "virgole": "," * 30_000, "trattini": "- Ospedale: -" * 4000, "righe": "Ospedale\n" * 8000, "tabella": "| Ospedale | 10 " * 3000, "ma": "ma non " * 6000,
                 "parentesi": "(" * 30_000, "punti": "1.1.1." * 6000, "due punti": "Ospedale: " * 5000}.items():
     for quale in (s, s4):
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         D.vuole(x), D.a_mente(quale, CHIESTO, x), D.verita(quale, CHIESTO, x), D.vuole(x + " quali non tornano")
-        ver((passato := time.perf_counter() - t0) < 1.5, f"veloce: {nome}", round(passato, 2))
+        ver((passato := time.process_time() - t0) < 1.5, f"veloce: {nome}", round(passato, 2))
 for x in (None, 5, "", [], {"a": 1}):
     ver(D.vuole(x) == "" and D.a_mente(s, x, x) == "" and D.a_mente({}, CHIESTO, "Tornano tutte.") == "", f"senza niente non fa niente: {x!r}")
 ver(D.confronta({}, "x.xlsx", [], {}, None, CHIESTO) == "" and D.confronta({}, "x.xlsx", [("F", [], [])], {"righe": "x"}, "", CHIESTO) == "", "un foglio vuoto")

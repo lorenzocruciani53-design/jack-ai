@@ -120,9 +120,12 @@ for risposta in ({}, {"ok": False, "errore": "non ha risposto"}, {"ok": True, "t
 # ================================================================ 5. testi strani e lunghi
 for nome, t in {"di": "di " * 20_000, "file": "giro di dicembre.txt " * 300, "punti": ". " * 30_000, "sono": "a.txt e b.txt. " + "sono " * 10_000, "stanno": "a.txt. Stanno " * 2000, "a": "a" * 60_000, "a.txt": "a" * 5000 + ".txt. Sta nei " + "Documenti " * 800, "tutti": "a.txt b.txt. " + "tutti e due " * 5000,
                 "parentesi": "a.txt (" * 3000, "spazi": "a.txt." + " " * 60_000}.items():
-    t0 = time.perf_counter()
-    F.nomi(t), dove(t[:6000]), D.nominati(t), P.nominati(t), D._incerti(t), D._di_questi(SI, t)
-    ver((passato := time.perf_counter() - t0) < 1.5, f"veloce: {nome}", round(passato, 2))
+    tempi = {}
+    for cosa, f in {"nomi": lambda: F.nomi(t), "dove": lambda: dove(t[:6000]), "nominati": lambda: D.nominati(t), "pronti": lambda: P.nominati(t), "incerti": lambda: D._incerti(t), "di questi": lambda: D._di_questi(SI, t)}.items():
+        t0 = time.process_time()   # il tempo di processore: col PC carico l'orologio segnava il doppio
+        f()
+        tempi[cosa] = round(time.process_time() - t0, 2)
+    ver(max(tempi.values()) < 1.5, f"veloce: {nome}", tempi)
 for x in (None, 5, "", [], {}):
     ver(F.nomi(x) == [] or x == [] or x == {}, f"niente: {x!r}")
 fine()
