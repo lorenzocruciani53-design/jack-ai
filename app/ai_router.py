@@ -37,6 +37,7 @@ from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import file_di_code  # «scrivi conta.py e lancialo»: in Jack Code il file chiesto per nome si scrive davvero
+from . import note_tradotte  # le note in fondo alla risposta («Attenzione: ho solo guardato») nella lingua di chi legge
 from . import conta_righe  # «quante righe ERROR ci sono?»: le conta un programma, e in Jack Code anche le somme delle tabelle
 from . import si_corregge  # «dal quattro al dieci, anzi no, all'undici»: vale l'ultima cosa che ha detto
 from . import mai_letti  # numeri da scrivere nel foglio mai letti da nessuna parte: prima si aprono i documenti
@@ -4284,7 +4285,7 @@ def _racconta_le_tappe(stato: dict) -> dict:
     stato["chiesto"] = stato["tappe"]["chiesto"]
     _mostra_da_solo(stato)
     lingua = (stato.get("prefs") or {}).get("lingua_app") or "it"
-    testo = tappe.risposta(stato, lambda frase: lingue.tr(lingua, frase))
+    testo = note_tradotte.nella_sua(tappe.risposta(stato, lambda frase: lingue.tr(lingua, frase)), stato.get("chiesto"))
     _evento("reset")
     _evento("testo", testo)
     return _chiudi(stato, testo)
@@ -8323,6 +8324,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, content))))
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
+        onesta = note_tradotte.nella_sua(onesta, stato.get("chiesto"))
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva
                 _evento("reset")

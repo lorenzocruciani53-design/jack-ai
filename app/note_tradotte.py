@@ -1,0 +1,213 @@
+"""Le note che l'app aggiunge in fondo a una risposta («Attenzione: ho solo guardato…»), nella lingua della risposta.
+
+Chi scriveva in inglese riceveva la risposta in inglese e la nota in italiano (26/12/2026). Sei lingue: italiano, inglese, tedesco, francese, spagnolo e portoghese; per le altre l'inglese, che si capisce piu' dell'italiano.
+Una nota nuova va aggiunta qui: tests/test_note_tradotte.py legge i moduli e lo ricorda."""
+from __future__ import annotations
+
+import re
+
+from . import quale_fatto, voce
+
+LINGUE = ("en", "de", "fr", "es", "pt")
+# {} = il valore, nello stesso ordine in tutte le lingue. Le virgolette le mette la lingua: «…» “…” „…“.
+FRASI = (
+    ("Attenzione: sul computer non l'ho ancora cambiato, è rimasto com'era.",
+     "Note: I haven't changed it on the computer yet, it's still as it was.", "Achtung: Auf dem Computer habe ich es noch nicht geändert, es ist wie vorher.",
+     "Attention : je ne l'ai pas encore changé sur l'ordinateur, il est resté comme avant.", "Atención: en el ordenador todavía no lo he cambiado, sigue como estaba.",
+     "Atenção: no computador ainda não o mudei, ficou como estava."),
+    ("Attenzione: «{}» non l'ho premuto, quindi il lavoro non è completo.",
+     "Note: I didn't press “{}”, so the job isn't finished.", "Achtung: „{}“ habe ich nicht gedrückt, die Arbeit ist also nicht fertig.",
+     "Attention : je n'ai pas appuyé sur « {} », le travail n'est donc pas terminé.", "Atención: no he pulsado «{}», así que el trabajo no está terminado.",
+     "Atenção: não carreguei em «{}», por isso o trabalho não está completo."),
+    ("Attenzione: «{}» non l'ho premuto, quindi quello che ho cambiato non è ancora salvato.",
+     "Note: I didn't press “{}”, so what I changed isn't saved yet.", "Achtung: „{}“ habe ich nicht gedrückt, meine Änderungen sind also noch nicht gespeichert.",
+     "Attention : je n'ai pas appuyé sur « {} », donc ce que j'ai changé n'est pas encore enregistré.", "Atención: no he pulsado «{}», así que lo que he cambiado todavía no está guardado.",
+     "Atenção: não carreguei em «{}», por isso o que mudei ainda não está guardado."),
+    ("Attenzione: il disegno non è venuto, il foglio è rimasto vuoto.",
+     "Note: the drawing didn't work, the page is still empty.", "Achtung: Die Zeichnung hat nicht geklappt, das Blatt ist leer geblieben.",
+     "Attention : le dessin n'a pas marché, la feuille est restée vide.", "Atención: el dibujo no ha salido, la hoja sigue vacía.", "Atenção: o desenho não resultou, a folha continua vazia."),
+    ("Attenzione: i file non li ho toccati, sono rimasti com'erano.",
+     "Note: I haven't touched the files, they are still as they were.", "Achtung: Die Dateien habe ich nicht angefasst, sie sind wie vorher.",
+     "Attention : je n'ai pas touché aux fichiers, ils sont restés comme avant.", "Atención: no he tocado los archivos, siguen como estaban.", "Atenção: não toquei nos ficheiros, continuam como estavam."),
+    ("Attenzione: quello che ho sistemato è in «{}».",
+     "Note: what I organized is in “{}”.", "Achtung: Was ich aufgeräumt habe, liegt in „{}“.", "Attention : ce que j'ai rangé se trouve dans « {} ».", "Atención: lo que he ordenado está en «{}».",
+     "Atenção: o que arrumei está em «{}»."),
+    ("Attenzione: «{}» non l'ho creato, sul computer non c'è.",
+     "Note: I didn't create “{}”, it isn't on the computer.", "Achtung: „{}“ habe ich nicht erstellt, auf dem Computer gibt es das nicht.",
+     "Attention : je n'ai pas créé « {} », il n'est pas sur l'ordinateur.", "Atención: no he creado «{}», no está en el ordenador.", "Atenção: não criei «{}», não está no computador."),
+    ("Attenzione: «{}» non l'ho creato, nella cartella non c'è.",
+     "Note: I didn't create “{}”, it isn't in the folder.", "Achtung: „{}“ habe ich nicht erstellt, im Ordner gibt es die Datei nicht.",
+     "Attention : je n'ai pas créé « {} », il n'est pas dans le dossier.", "Atención: no he creado «{}», no está en la carpeta.", "Atenção: não criei «{}», não está na pasta."),
+    ("Attenzione: quello che avevi chiesto di fare coi file non è ancora fatto, sono rimasti com'erano.",
+     "Note: what you asked me to do with the files isn't done yet, they are still as they were.", "Achtung: Was ich mit den Dateien machen sollte, ist noch nicht erledigt, sie sind wie vorher.",
+     "Attention : ce que tu m'avais demandé pour les fichiers n'est pas encore fait, ils sont restés comme avant.", "Atención: lo que me pediste hacer con los archivos todavía no está hecho, siguen como estaban.",
+     "Atenção: o que pediste para fazer com os ficheiros ainda não está feito, continuam como estavam."),
+    ("Attenzione: «{}» non l'ho aperto, quindi quello che ho scritto non viene da lì.",
+     "Note: I didn't open “{}”, so what I wrote doesn't come from there.", "Achtung: „{}“ habe ich nicht geöffnet, was ich geschrieben habe, stammt also nicht daraus.",
+     "Attention : je n'ai pas ouvert « {} », donc ce que j'ai écrit ne vient pas de là.", "Atención: no he abierto «{}», así que lo que he escrito no viene de ahí.",
+     "Atenção: não abri «{}», por isso o que escrevi não vem daí."),
+    ("Attenzione: il file nuovo non l'ho ancora salvato.",
+     "Note: I haven't saved the new file yet.", "Achtung: Die neue Datei habe ich noch nicht gespeichert.", "Attention : je n'ai pas encore enregistré le nouveau fichier.",
+     "Atención: todavía no he guardado el archivo nuevo.", "Atenção: ainda não guardei o ficheiro novo."),
+    ("Attenzione: non è stato salvato niente. Il programma ha risposto «{}».",
+     "Note: nothing was saved. The program answered “{}”.", "Achtung: Es wurde nichts gespeichert. Das Programm hat „{}“ geantwortet.", "Attention : rien n'a été enregistré. Le programme a répondu « {} ».",
+     "Atención: no se ha guardado nada. El programa ha respondido «{}».", "Atenção: não foi guardado nada. O programa respondeu «{}»."),
+    ("Attenzione: ho premuto «{}», ma una conferma non l'ho vista. Controlla che sia andato a buon fine.",
+     "Note: I pressed “{}”, but I didn't see a confirmation. Check that it went through.", "Achtung: Ich habe „{}“ gedrückt, aber keine Bestätigung gesehen. Schau bitte nach, ob es geklappt hat.",
+     "Attention : j'ai appuyé sur « {} », mais je n'ai pas vu de confirmation. Vérifie que ça a bien marché.", "Atención: he pulsado «{}», pero no he visto ninguna confirmación. Comprueba que haya salido bien.",
+     "Atenção: carreguei em «{}», mas não vi nenhuma confirmação. Verifica se correu bem."),
+    ("Attenzione: «{}» non l'ho visto scritto in quello che ho letto. Controlla che sia giusto.",
+     "Note: I didn't see “{}” written in what I read. Check that it's right.", "Achtung: „{}“ habe ich in dem, was ich gelesen habe, nicht gesehen. Prüf bitte, ob es stimmt.",
+     "Attention : je n'ai pas vu « {} » dans ce que j'ai lu. Vérifie que c'est juste.", "Atención: no he visto escrito «{}» en lo que he leído. Comprueba que sea correcto.",
+     "Atenção: não vi «{}» escrito no que li. Verifica se está certo."),
+    ("Attenzione: il numero «{}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi.",
+     "Note: I didn't see the number “{}” in what I read. Check that it's really the one you were looking for.",
+     "Achtung: Die Nummer „{}“ habe ich in dem, was ich gelesen habe, nicht gesehen. Prüf bitte, ob es wirklich die gesuchte ist.",
+     "Attention : je n'ai pas vu le numéro « {} » dans ce que j'ai lu. Vérifie que c'est bien celui que tu cherchais.",
+     "Atención: no he visto el número «{}» en lo que he leído. Comprueba que sea de verdad el que buscabas.", "Atenção: não vi o número «{}» no que li. Verifica se é mesmo o que procuravas."),
+    ("Attenzione: questi dati non li ho ancora inseriti, li ho solo letti.",
+     "Note: I haven't entered this information yet, I've only read it.", "Achtung: Diese Daten habe ich noch nicht eingetragen, nur gelesen.",
+     "Attention : je n'ai pas encore saisi ces données, je les ai seulement lues.", "Atención: estos datos todavía no los he introducido, solo los he leído.",
+     "Atenção: estes dados ainda não os inseri, só os li."),
+    ("Attenzione: ho solo guardato. Sul computer non ho cambiato niente.",
+     "Note: I've only looked. I haven't changed anything on the computer.", "Achtung: Ich habe nur nachgesehen. Auf dem Computer habe ich nichts geändert.",
+     "Attention : j'ai seulement regardé. Je n'ai rien changé sur l'ordinateur.", "Atención: solo he mirado. En el ordenador no he cambiado nada.", "Atenção: só olhei. No computador não mudei nada."),
+    ("Attenzione: «{}» non l'ho ancora scritto.",
+     "Note: I haven't written “{}” yet.", "Achtung: „{}“ habe ich noch nicht geschrieben.", "Attention : je n'ai pas encore écrit « {} ».", "Atención: todavía no he escrito «{}».",
+     "Atenção: ainda não escrevi «{}»."),
+    ("Attenzione: ho cambiato la riga sbagliata, «{}», e prima era «{}». Quella che volevi è ancora «{}».",
+     "Note: I changed the wrong row, “{}”, which used to be “{}”. The one you wanted is still “{}”.",
+     "Achtung: Ich habe die falsche Zeile geändert: „{}“, vorher stand dort „{}“. Die, die du wolltest, ist noch „{}“.",
+     "Attention : j'ai changé la mauvaise ligne, « {} », qui était avant « {} ». Celle que tu voulais est encore « {} ».",
+     "Atención: he cambiado la fila equivocada, «{}», que antes era «{}». La que querías sigue siendo «{}».", "Atenção: mudei a linha errada, «{}», que antes era «{}». A que querias ainda é «{}»."),
+    ("Attenzione: «{}» non l'ho trovato scritto da nessuna parte. Controlla prima di usarlo.",
+     "Note: I didn't find “{}” written anywhere. Check it before you use it.", "Achtung: „{}“ habe ich nirgends gefunden. Prüf es, bevor du es verwendest.",
+     "Attention : je n'ai trouvé « {} » écrit nulle part. Vérifie avant de t'en servir.", "Atención: no he encontrado «{}» escrito en ninguna parte. Compruébalo antes de usarlo.",
+     "Atenção: não encontrei «{}» escrito em lado nenhum. Verifica antes de o usar."),
+    ("Attenzione: {} non li ho trovati scritti da nessuna parte. Controlla prima di usarli.",
+     "Note: I didn't find {} written anywhere. Check them before you use them.", "Achtung: {} habe ich nirgends gefunden. Prüf sie, bevor du sie verwendest.",
+     "Attention : je n'ai trouvé {} écrits nulle part. Vérifie avant de t'en servir.", "Atención: no he encontrado {} escritos en ninguna parte. Compruébalos antes de usarlos.",
+     "Atenção: não encontrei {} escritos em lado nenhum. Verifica antes de os usar."),
+    ("Attenzione: negli appunti c'era anche {}, e nel documento non l'ho messo.",
+     "Note: the notes also had {}, and I didn't put it in the document.", "Achtung: In den Notizen stand auch {}, ins Dokument habe ich das nicht übernommen.",
+     "Attention : dans les notes il y avait aussi {}, et je ne l'ai pas mis dans le document.", "Atención: en las notas también estaba {}, y no lo he puesto en el documento.",
+     "Atenção: nas notas também estava {}, e não o pus no documento."),
+    ("_Attenzione: in questa risposta non ho fatto nessuna azione (niente è stato inviato, creato o salvato). Se vuoi che lo faccia, chiedimelo di nuovo._",
+     "_Note: I didn't do anything in this answer (nothing was sent, created or saved). If you want me to do it, ask me again._",
+     "_Achtung: In dieser Antwort habe ich nichts ausgeführt (nichts wurde gesendet, erstellt oder gespeichert). Wenn ich es tun soll, sag es mir noch einmal._",
+     "_Attention : dans cette réponse je n'ai rien fait (rien n'a été envoyé, créé ou enregistré). Si tu veux que je le fasse, redemande-le-moi._",
+     "_Atención: en esta respuesta no he hecho nada (no se ha enviado, creado ni guardado nada). Si quieres que lo haga, pídemelo otra vez._",
+     "_Atenção: nesta resposta não fiz nada (nada foi enviado, criado ou guardado). Se queres que o faça, pede-me outra vez._"),
+    ("_Nota: ho tolto dalla risposta una frase su una cosa che non ho fatto davvero._",
+     "_Note: I removed a sentence from the answer about something I didn't actually do._", "_Hinweis: Ich habe einen Satz über etwas entfernt, das ich nicht wirklich getan habe._",
+     "_Note : j'ai retiré de la réponse une phrase sur une chose que je n'ai pas vraiment faite._", "_Nota: he quitado de la respuesta una frase sobre algo que en realidad no he hecho._",
+     "_Nota: tirei da resposta uma frase sobre uma coisa que não fiz de facto._"),
+    ("_Nota: non ho impostato nessun promemoria, quindi più tardi non mi farò vivo da solo: se vuoi, chiedimelo e lo imposto._",
+     "_Note: I haven't set any reminder, so I won't get back to you on my own later. If you want one, just ask._",
+     "_Hinweis: Ich habe keine Erinnerung eingerichtet, melde mich später also nicht von selbst. Wenn du eine willst, sag Bescheid._",
+     "_Note : je n'ai programmé aucun rappel, donc je ne reviendrai pas vers toi tout seul plus tard. Si tu en veux un, demande-le-moi._",
+     "_Nota: no he puesto ningún recordatorio, así que más tarde no te avisaré por mi cuenta. Si quieres uno, pídemelo._",
+     "_Nota: não criei nenhum lembrete, por isso mais tarde não te aviso sozinho. Se quiseres um, pede-me._"),
+    ("Non l'ho fatto: non sono riuscito a farlo partire, quindi non è cambiato niente. Riprova a chiedermelo, oppure dimmi come preferisci procedere.",
+     "I didn't do it: I couldn't get it started, so nothing has changed. Ask me again, or tell me how you'd like to proceed.",
+     "Ich habe es nicht gemacht: Es ließ sich nicht starten, also hat sich nichts geändert. Frag mich noch einmal oder sag mir, wie du vorgehen möchtest.",
+     "Je ne l'ai pas fait : je n'ai pas réussi à le lancer, donc rien n'a changé. Redemande-le-moi, ou dis-moi comment tu préfères procéder.",
+     "No lo he hecho: no he conseguido ponerlo en marcha, así que no ha cambiado nada. Pídemelo otra vez o dime cómo prefieres seguir.",
+     "Não o fiz: não consegui pô-lo a andar, por isso não mudou nada. Pede-me outra vez ou diz-me como preferes continuar."),
+    ("Non sono riuscito a riguardare adesso sul PC, e non voglio dirti una cosa vecchia. Chiedimelo di nuovo tra un momento.",
+     "I couldn't check on the PC again just now, and I don't want to tell you something out of date. Ask me again in a moment.",
+     "Ich konnte gerade nicht noch einmal am PC nachsehen, und etwas Veraltetes will ich dir nicht sagen. Frag mich gleich noch einmal.",
+     "Je n'ai pas réussi à revérifier maintenant sur le PC, et je ne veux pas te dire quelque chose de dépassé. Redemande-le-moi dans un instant.",
+     "No he podido volver a mirar ahora en el PC, y no quiero decirte algo antiguo. Pregúntamelo otra vez dentro de un momento.",
+     "Não consegui voltar a ver agora no PC, e não quero dizer-te uma coisa antiga. Pergunta-me outra vez daqui a pouco."),
+    ("Ho fatto solo una parte di quello che avevo scritto: il resto non l'ho fatto. Dimmi se vuoi che ci riprovi.",
+     "I did only part of what I had written: the rest isn't done. Tell me if you want me to try again.",
+     "Ich habe nur einen Teil von dem gemacht, was ich geschrieben hatte: Der Rest ist nicht erledigt. Sag mir, ob ich es noch einmal versuchen soll.",
+     "Je n'ai fait qu'une partie de ce que j'avais écrit : le reste n'est pas fait. Dis-moi si tu veux que je réessaie.",
+     "Solo he hecho una parte de lo que había escrito: el resto no está hecho. Dime si quieres que lo intente otra vez.",
+     "Fiz só uma parte do que tinha escrito: o resto não está feito. Diz-me se queres que tente outra vez."),
+    ("Non sono riuscito a metterla online, quindi lì non è cambiato niente. Se vuoi ci riprovo: dimmelo.",
+     "I couldn't put it online, so nothing has changed there. If you like I'll try again: just say so.",
+     "Ich konnte es nicht online stellen, dort hat sich also nichts geändert. Wenn du willst, versuche ich es noch einmal: Sag einfach Bescheid.",
+     "Je n'ai pas réussi à la mettre en ligne, donc rien n'a changé là-bas. Si tu veux je réessaie : dis-le-moi.",
+     "No he conseguido ponerla en línea, así que allí no ha cambiado nada. Si quieres lo intento otra vez: dímelo.",
+     "Não consegui pô-la online, por isso lá não mudou nada. Se quiseres tento outra vez: diz-me."),
+    ("In questa chat non mi risulta di aver mandato niente.",
+     "As far as I can see, I haven't sent anything in this chat.", "Soweit ich sehe, habe ich in diesem Chat nichts gesendet.", "Dans cette conversation, je ne vois aucun envoi de ma part.",
+     "En este chat no me consta haber enviado nada.", "Neste chat não me consta ter enviado nada."),
+)
+# «Attenzione: » e poi una o piu' di queste, con la virgola o il punto e virgola in mezzo.
+PEZZI = (
+    ("«{}» non è spuntata", "“{}” isn't ticked", "„{}“ ist nicht angehakt", "« {} » n'est pas cochée", "«{}» no está marcada", "«{}» não está assinalada"),
+    ("«{}» è ancora spuntata", "“{}” is still ticked", "„{}“ ist noch angehakt", "« {} » est encore cochée", "«{}» sigue marcada", "«{}» ainda está assinalada"),
+    ("restano da spostare in «{}»: {}", "still to be moved to “{}”: {}", "noch nach „{}“ zu verschieben: {}", "restent à déplacer dans « {} » : {}", "quedan por mover a «{}»: {}", "faltam mover para «{}»: {}"),
+    ("sarebbero da mettere in «{}»: {}", "these should go in “{}”: {}", "gehören nach „{}“: {}", "devraient aller dans « {} » : {}", "deberían ir en «{}»: {}", "deviam ir para «{}»: {}"),
+    ("ho spostato anche {}, che non volevi toccati", "I also moved {}, which you didn't want touched", "ich habe auch {} verschoben, obwohl du das nicht wolltest",
+     "j'ai aussi déplacé {}, que tu ne voulais pas toucher", "también he movido {}, que no querías tocar", "também movi {}, que não querias que mexesse"),
+)
+_INIZIO = {"en": "Note: ", "de": "Achtung: ", "fr": "Attention : ", "es": "Atención: ", "pt": "Atenção: "}
+_VIRGOLETTE = {"en": "“{}”", "de": "„{}“", "fr": "« {} »", "es": "«{}»", "pt": "«{}»"}
+
+
+def _forma(frase: str) -> re.Pattern:
+    """La frase com'e', coi valori al posto di {}: uno fra virgolette non ne contiene altre, uno senza e' un elenco di nomi fra virgolette."""
+    pezzi = re.split(r"(«\{\}»|\{\})", frase)
+    return re.compile("".join("«([^\\n]{1,400}?)»" if p == "«{}»" else "(«[^\\n]{1,900}»)" if p == "{}" else re.escape(p) for p in pezzi) + r"\Z")
+
+
+_FORME = tuple((_forma(f[0]), dict(zip(LINGUE, f[1:]))) for f in FRASI)
+_FORME_PEZZI = tuple((_forma(f[0]), dict(zip(LINGUE, f[1:]))) for f in PEZZI)
+
+
+def _riempi(frase: str, valori, lingua: str) -> str:
+    for v in valori:
+        if v.startswith("«"):   # un elenco: «a» e «b», «c»
+            v = ", ".join(_VIRGOLETTE[lingua].format(x) for x in re.findall(r"«([^«»]*)»", v))
+        frase = frase.replace("{}", v, 1)
+    return frase
+
+
+def tradotta(nota: str, lingua: str) -> str:
+    """Una nota sola. "" = non e' una di queste."""
+    if lingua not in LINGUE or not 10 < len(nota) < 1500:
+        return ""
+    for forma, dette in _FORME:
+        if m := forma.match(nota):
+            return _riempi(dette[lingua], m.groups(), lingua)
+    if nota.startswith("Attenzione: ") and nota.endswith("."):
+        fuori, corpo = [], nota[12:-1]
+        for pezzo in corpo.split("; ") if "; " in corpo or ":" in corpo or corpo.startswith("ho spostato") else re.split(r"(?<=spuntata), (?=«)", corpo):
+            detto = next((_riempi(d[lingua], m.groups(), lingua) for f, d in _FORME_PEZZI if (m := f.match(pezzo))), "")
+            if not detto:
+                return ""
+            fuori.append(detto)
+        return _INIZIO[lingua] + (" ; " if lingua == "fr" else "; ").join(fuori) + "."
+    return ""
+
+
+def _che_lingua(testo: str) -> str:
+    """"" = italiano, o non si capisce."""
+    testo = " ".join(testo.split())[:2000]
+    lingua = voce.lingua_certa(testo)
+    if lingua:
+        return lingua if lingua in LINGUE else "en"
+    return "en" if len(testo) > 40 and not quale_fatto._ITALIANO.search(testo) and re.search(r"[^\W\d_]{3,}", testo) else ""
+
+
+_FORSE = re.compile(r"Attenzione: |_Nota: |Non l'ho fatto: |Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi")
+
+
+def nella_sua(risposta, chiesto="") -> str:
+    """La risposta, con le note dell'app nella lingua in cui e' scritta (o in cui l'utente ha chiesto, se c'e' solo la nota). In italiano resta identica."""
+    if not isinstance(risposta, str) or not _FORSE.search(risposta):
+        return risposta
+    pezzi = risposta.split("\n\n")
+    note = [i for i, p in enumerate(pezzi) if tradotta(p.strip(), "en")]
+    if not note:
+        return risposta
+    lingua = _che_lingua("\n".join(p for i, p in enumerate(pezzi) if i not in note)) if len(note) < len(pezzi) else _che_lingua(str(chiesto or ""))
+    if not lingua:
+        return risposta
+    for i in note:
+        pezzi[i] = tradotta(pezzi[i].strip(), lingua)
+    return "\n\n".join(pezzi)
