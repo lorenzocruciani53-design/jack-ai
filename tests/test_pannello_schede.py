@@ -45,27 +45,44 @@ class Subito:
         f(self)
 
 
+coda: list = []   # quello che il motore vero dice un attimo dopo, quando il filo della finestra torna libero
+
+
+def gira(f):
+    f()
+    while coda:
+        coda.pop(0)()
+
+
 class Motore:
     """CoreWebView2: quello che serve a Schede."""
 
     def __init__(self):
         self.Settings, self.Source, self.DocumentTitle, self.FaviconUri = types.SimpleNamespace(), "about:blank", "", ""
         self.CanGoBack = self.CanGoForward = False
-        self.andato = []
+        self.andato, self.finite = [], 0
         self.nome = f"T{id(self)}"
         for e in ("NewWindowRequested", "WindowCloseRequested", "DocumentTitleChanged", "SourceChanged", "HistoryChanged", "FaviconChanged",
                   "NavigationStarting", "ContentLoading", "NavigationCompleted", "ProcessFailed"):
             setattr(self, e, Evento())
 
     def Navigate(self, u):
+        if "%" in u.split("?")[0]:
+            raise ValueError("Valore non compreso nell'intervallo previsto.")
+        if len(self.andato) > self.finite:   # quella di prima non e' ancora arrivata: il motore la ferma, e poi parte la nuova
+            coda.append(lambda: self.finita(False))
         self.andato.append(u)
-        self.NavigationStarting(self, types.SimpleNamespace(Uri=u, Cancel=False))
+        coda.append(lambda: self.NavigationStarting(self, types.SimpleNamespace(Uri=u, Cancel=False)))
+
+    def finita(self, bene=True):
+        self.finite = len(self.andato)
+        self.NavigationCompleted(self, types.SimpleNamespace(IsSuccess=bene, WebErrorStatus="Unknown" if bene else "ConnectionAborted"))
 
     def arriva(self, u):
         """La pagina risponde: prima di qui il sito e' ancora quello vecchio."""
         self.Source = u
         self.SourceChanged(self, None)
-        self.NavigationCompleted(self, types.SimpleNamespace(IsSuccess=True, WebErrorStatus=""))
+        self.finita()
 
     def Reload(self):
         self.andato.append("RICARICA")
@@ -173,7 +190,7 @@ class Schermo:
 def finestra():
     pagina = Vista()
     pagina.accendi()
-    nativa = types.SimpleNamespace(BeginInvoke=lambda f: f(), webview=pagina, WindowState="Normal", Handle=types.SimpleNamespace(ToInt64=lambda: 1),
+    nativa = types.SimpleNamespace(BeginInvoke=gira, webview=pagina, WindowState="Normal", Handle=types.SimpleNamespace(ToInt64=lambda: 1),
                                    Controls=types.SimpleNamespace(Add=lambda v: None, Remove=lambda v: None))
     return types.SimpleNamespace(native=nativa, events=types.SimpleNamespace(closed=threading.Event()))
 
@@ -278,10 +295,62 @@ ver(mani(s, "figlia", x).get("bersaglio"), "e senza dire da quando, come prima")
 s, d = nuove()
 x = apri(s, "https://verdolini.it/")
 di_jack = s.finestra.native.webview.CoreWebView2
-di_jack.Navigate("mailto:info@verdolini.it")
+gira(lambda: di_jack.Navigate("mailto:info@verdolini.it"))
 ver(x["v"].Left == 500 and s.comando({"fai": "ricarica", "n": x["n"]})["ok"], "«Apri nella posta»: il sito resta al suo posto e si usa ancora", x["v"].Bounds)
 di_jack.ContentLoading(None, None)
 ver(x["v"].Left < 0 and not s.chat, "una pagina nuova davvero: le schede aspettano che dica dove metterle", x["v"].Bounds)
+
+# ---------------------------------------------------------------- l'indirizzo scritto si vede subito, e la pagina iniziale non lampeggia
+
+
+def barra(d, da=0):
+    """(indirizzo, carica) di ogni notizia, come li vede la pagina."""
+    return [(z["url"], z["carica"]) for z in d[da:] if z["che"] == "scheda"]
+
+
+s, d = nuove()
+n = s.comando({"fai": "nuova", "url": ""})["n"]
+x = s.schede[n]
+x["v"].CoreWebView2.arriva("about:blank")
+ver(d and all(z == ("", False) for z in barra(d)), "«+»: la schermata iniziale resta ferma", barra(d))
+da = len(d)
+s.comando({"fai": "vai", "n": n, "url": "verdolini.it"})
+ver(barra(d, da)[-1] == ("https://verdolini.it", True), "l'indirizzo scritto si vede mentre il sito arriva", barra(d, da))
+da = len(d)
+s.comando({"fai": "vai", "n": n, "url": "altro.it"})
+ver(barra(d, da)[-1] == ("https://altro.it", True), "anche se quello di prima non era ancora arrivato", barra(d, da))
+x["v"].CoreWebView2.arriva("https://altro.it/")
+ver(barra(d)[-1] == ("https://altro.it/", False), "arrivata, vale il suo", barra(d)[-1])
+s.comando({"fai": "vai", "n": n, "url": "https://verdolini.it/listino.zip"})
+x["v"].CoreWebView2.finita(False)
+ver(barra(d)[-1] == ("https://altro.it/", False), "un file da scaricare: nella barra torna la pagina dove si e'", barra(d)[-1])
+s.comando({"fai": "vai", "n": n, "url": "http://%"})
+ver(x["v"].CoreWebView2.andato[-1] == "https://www.google.com/search?q=http%3A%2F%2F%25", "un indirizzo scritto male si cerca", x["v"].CoreWebView2.andato)
+
+Vista.acceso = False   # la prima scheda dopo l'avvio: il motore ci mette un attimo
+s, d = nuove()
+n = s.comando({"fai": "nuova", "url": ""})["n"]
+x = s.schede[n]
+ver(s.comando({"fai": "vai", "n": n, "url": "verdolini.it"})["ok"] and barra(d)[-1] == ("https://verdolini.it", True), "scritto prima che il motore sia pronto", barra(d))
+gira(x["v"].accendi)
+ver(x["v"].CoreWebView2.andato == ["https://verdolini.it"] and barra(d)[-1] == ("https://verdolini.it", True), "ci va appena e' pronto", x["v"].CoreWebView2.andato)
+Vista.acceso = True
+
+# ---------------------------------------------------------------- le finestre dei siti: un documento preparato da loro (la bolletta, l'estratto conto)
+s, d = nuove()
+x = apri(s, "https://verdolini.it/bollette")
+r = chiede(s, x, "blob:https://verdolini.it/1234")
+nata = s.schede[s.scelta["c"]]
+ver(nata is not x and r.NewWindow is nata["v"].CoreWebView2 and barra(d)[-1][0] == "blob:https://verdolini.it/1234", "il PDF che il sito prepara si apre in una scheda", barra(d)[-1])
+for brutto in ("file:///C:/segreto.txt", "data:text/html,ciao", "edge://settings", "javascript:1"):
+    r = chiede(s, x, brutto)
+    ver(r.Handled and r.NewWindow is None and len(s.schede) == 2, f"{brutto.split(':')[0]}: resta fuori", len(s.schede))
+chiede(s, x, "about:blank")   # window.open("") e poi ci scrive dentro: l'indirizzo resta quello, ma il documento c'e'
+nata = s.schede[s.scelta["c"]]
+nata["v"].CoreWebView2.DocumentTitle = "Ricevuta"
+nata["v"].CoreWebView2.DocumentTitleChanged(None, None)
+ver(d[-1]["url"] == "about:blank" and d[-1]["titolo"] == "Ricevuta" and s.rispondi({"fai": "davanti", "chat": "c"}) == {"bersaglio": nata["bersaglio"]},
+    "una finestra vuota riempita dal sito non e' una scheda vuota: si vede, e la trova anche Jack", d[-1])
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

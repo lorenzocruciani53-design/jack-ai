@@ -146,7 +146,9 @@ window.PannelloCode = (function () {
       if (n && e.button === 1) chiedi({ fai: "chiudi", n });
     });
     strisce.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".pb-scheda")) e.target.click(); });
-    barra.addEventListener("submit", (e) => { e.preventDefault(); const u = campo.value; campo.blur(); vai(u); });
+    // un documento preparato da un sito (blob:) vive solo nella sua scheda: Invio sul suo indirizzo lo cercherebbe su Google
+    const fuori = (u) => /^https?:/i.test(u || "");
+    barra.addEventListener("submit", (e) => { e.preventDefault(); const u = campo.value; campo.blur(); if (fuori(u) || u !== attiva()?.url) vai(u); });
     campo.addEventListener("focus", () => setTimeout(() => campo.select(), 0));
     campo.addEventListener("keydown", (e) => { if (e.key === "Escape") { campo.value = attiva()?.url || ""; campo.blur(); } });
     barra.addEventListener("click", (e) => {
@@ -158,7 +160,7 @@ window.PannelloCode = (function () {
     function menu(b) {
       const r = b.getBoundingClientRect();
       mostraMenu(r.right - 220, r.bottom + 6, [
-        ...(attiva()?.url ? [{ icona: IC.fuori, testo: "Apri nel tuo browser", azione: () => window.open(attiva().url, "_blank", "noopener") }] : []),
+        ...(fuori(attiva()?.url) ? [{ icona: IC.fuori, testo: "Apri nel tuo browser", azione: () => window.open(attiva().url, "_blank", "noopener") }] : []),
         { icona: IC.cestino, testo: "Esci da tutti i siti", pericolo: true, azione: async () => {
           if (!(await window.chiediConferma({ titolo: "Uscire da tutti i siti?", testo: "Le schede si chiudono e nel browser di Jack dovrai rifare gli accessi. Il tuo browser non cambia.", ok: "Esci", pericolo: true }))) return;
           avviso((await chiedi({ fai: "svuota" })).ok ? "Sei uscito da tutti i siti." : "Non sono riuscito a uscire dai siti: riprova.");

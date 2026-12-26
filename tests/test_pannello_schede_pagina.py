@@ -93,6 +93,24 @@ pan.querySelector(".pt-riga input").value = "echo ciao";
 pan.querySelector(".pt-riga").requestSubmit();
 await finche(() => ultimo("sessione").chat.startsWith("nata"));
 ver(passata(ultimo("sessione").chat) && sue(ultimo("sessione").chat).length === 1, "e per quella che nasce da un comando nel terminale", ultimo("sessione"));
+
+// ---- le finestre dei siti: un documento preparato da loro, e una finestra vuota che riempiono loro
+const voci = () => { pan.querySelector('[data-fai="altro"]').click(); const t = uno("#menu-contestuale").textContent; chiudiMenu(); return t; };
+await inCasa();
+await vaiA("https://verdolini.it/");
+const qui = W.scelta.nuova;
+ver(voci().includes("Apri nel tuo browser"), "un sito si apre anche nel proprio browser");
+dice(qui, { url: "blob:https://verdolini.it/1234", titolo: "Bolletta" });
+await finche(() => campo.value.startsWith("blob:"));
+ver(!voci().includes("Apri nel tuo browser"), "un documento che esiste solo li' no");
+W.chiesti.length = 0;
+pan.querySelector(".pb-barra").requestSubmit();
+await pausa(60);
+ver(!ultimo("vai"), "e Invio sul suo indirizzo non lo cerca su Google", W.chiesti);
+dice(qui, { url: "about:blank", titolo: "Ricevuta" });
+await finche(() => campo.value === "about:blank");
+await pausa(400);
+ver(pan.querySelector(".pb-casa").hidden && ultimo("posto")?.w !== 0, "una finestra vuota riempita dal sito si vede, al posto della schermata iniziale", W.chiesti);
 '''
 
 righe = pagina_vera.prova(SCENARI, miei=("pannello-browser.js", "jackcode.js", "chat-messaggi.js"), code=True)

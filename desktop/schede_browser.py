@@ -31,6 +31,7 @@ LAVORO = 120            # secondi: per tanto una scheda usata da Jack resta sveg
 MASSIMO = 20
 _CORNICE = 0x08080088   # lo stile delle finestre di app/cornice.py (a strati, sempre sopra, senza fuoco): stanno sopra a tutto apposta
 _SITO = re.compile(r"(?i)^https?://[^\s]+$")
+_CERCA = "https://www.google.com/search?q="
 _CASA = re.compile(r"(?i)^(localhost|127\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(/|\?|$)")
 
 
@@ -45,7 +46,7 @@ def indirizzo(scritto) -> str:
         return "http://" + t
     if " " not in t and re.match(r"(?i)^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?([/?#]|$)", t):
         return "https://" + t
-    return "https://www.google.com/search?q=" + quote_plus(t)
+    return _CERCA + quote_plus(t)
 
 
 class _Fuoco(ctypes.Structure):   # GUITHREADINFO: in quale riquadro finiscono i tasti
@@ -126,8 +127,8 @@ class Schede:
             m.ContentLoading += via
 
     # ---- una scheda
-    def _nuova(self, chat: str, url: str = "", ospite=None, davanti: bool = True, jack: bool = False) -> dict:
-        """Nel filo della finestra. «ospite»: la richiesta di un sito che apre una scheda sua (target=_blank, accessi)."""
+    def _nuova(self, chat: str, url: str = "", ospite=None, davanti: bool = True, jack: bool = False, madre: int = 0) -> dict:
+        """Nel filo della finestra. «ospite»: la richiesta di un sito che apre una scheda sua (target=_blank, accessi); «madre» e' la sua."""
         from Microsoft.Web.WebView2.WinForms import CoreWebView2CreationProperties, WebView2
         if len(self.schede) >= MASSIMO:   # la piu' vecchia aperta da Jack che l'utente non ha mai guardato da vicino
             davanti_adesso = self.scelta.get(self.chat)
@@ -140,8 +141,8 @@ class Schede:
         p.AdditionalBrowserArguments = ("--remote-debugging-port=0 --remote-debugging-address=127.0.0.1 "
                                         "--disable-features=Translate,ElasticOverscroll")
         v.CreationProperties = p
-        s = {"n": next(self.numeri), "v": v, "chat": chat, "titolo": "", "url": url, "icona": "", "carica": bool(url), "pronta": threading.Event(),
-             "bersaglio": "", "sua": jack, "jack": time.time() if jack else 0.0, "errore": ""}
+        s = {"n": next(self.numeri), "v": v, "chat": chat, "titolo": "", "url": url, "icona": "", "carica": url not in ("", "about:blank"),
+             "pronta": threading.Event(), "bersaglio": "", "sua": jack, "jack": time.time() if jack else 0.0, "errore": "", "va": "", "madre": madre}
         self.schede[s["n"]] = s
         rinvio = ospite.GetDeferral() if ospite is not None else None
 
@@ -177,14 +178,15 @@ class Schede:
             m.HistoryChanged += lambda _, __: self._stato(s)
             m.FaviconChanged += lambda _, __: self._segna(s, icona=str(m.FaviconUri or ""))
             m.NavigationStarting += lambda _, r: self._parte(s, r)
-            m.NavigationCompleted += lambda _, r: self._segna(s, carica=False, errore="" if r.IsSuccess else str(r.WebErrorStatus))
+            # l'indirizzo vero: un file da scaricare o una pagina fermata non cambiano dove si e'
+            m.NavigationCompleted += lambda _, __: self._segna(s, carica=False, url=str(m.Source or ""))
             m.ProcessFailed += lambda _, r: self._segna(s, carica=False, errore="La pagina si è bloccata: ricaricala.")
             if rinvio is not None:
                 ospite.NewWindow = m
                 ospite.Handled = True
                 finisci()
             else:
-                v.CoreWebView2.Navigate(url or "about:blank")
+                self._vai(s, s["va"] or url or "about:blank")
             self._bersaglio(s)
         v.CoreWebView2InitializationCompleted += pronta
         v.KeyDown += lambda _, t: self._tasto(s, t)
@@ -211,12 +213,14 @@ class Schede:
         s["v"].CoreWebView2.CallDevToolsProtocolMethodAsync("Target.getTargetInfo", "{}").ContinueWith(Action[Task[String]](arrivato))
 
     def _altra(self, s: dict, r) -> None:
-        """Un sito vuole una scheda sua: si apre accanto. Una finestrella di accesso (Google, GitHub) resta legata alla sua pagina."""
-        if not (str(r.Uri or "") in ("", "about:blank") or _SITO.match(str(r.Uri))):
+        """Un sito vuole una scheda sua: si apre accanto. Una finestrella di accesso (Google, GitHub) resta legata alla sua pagina, e cosi' un
+        documento preparato da lei (blob:, le bollette e gli estratti conto): fuori di li' non esiste."""
+        u = str(r.Uri or "")
+        if not (u in ("", "about:blank") or _SITO.match(u) or u.startswith("blob:")):
             r.Handled = True
             return
         try:
-            s["figlia"] = self._nuova(s["chat"], str(r.Uri or ""), ospite=r, jack=time.time() - s["jack"] < LAVORO), time.time()
+            s["figlia"] = self._nuova(s["chat"], u, ospite=r, jack=time.time() - s["jack"] < LAVORO, madre=s["n"]), time.time()
         except ValueError:
             r.Handled = True
 
@@ -225,17 +229,35 @@ class Schede:
         if not (_SITO.match(u) or u.startswith(("about:", "data:", "blob:"))):
             r.Cancel = True
             return
-        self._segna(s, carica=True, errore="")
+        if s["va"] and u != "about:blank":   # la pagina di prima, fermata, ha appena rimesso il suo indirizzo
+            s["url"], s["va"] = s["va"], ""
+        self._segna(s, carica=u != "about:blank", errore="")
+
+    def _vai(self, s: dict, url: str) -> None:
+        """Va a quell'indirizzo, e lo si vede subito: il sito puo' metterci secondi, e fino ad allora il motore dice ancora quello di prima."""
+        if m := s["v"].CoreWebView2:
+            try:
+                m.Navigate(url)
+            except Exception:  # noqa: BLE001 - scritto male (http://%): il motore non lo vuole, e si cerca come le altre parole
+                url = _CERCA + quote_plus(url)
+                m.Navigate(url)
+        s["va"] = url   # se il motore si sta ancora accendendo ci va lui appena e' pronto
+        self._segna(s, url=url, carica=url != "about:blank", errore="")
 
     def _segna(self, s: dict, **cosa) -> None:
         s.update(cosa)
         self._stato(s)
 
+    @staticmethod
+    def _bianca(s: dict) -> bool:
+        """Non c'e' ancora niente da vedere. Una aperta da un sito si': resta about:blank anche quando il documento ce lo scrive lui."""
+        return s["url"] in ("", "about:blank") and not s["madre"]
+
     def _stato(self, s: dict) -> None:
         if s["n"] not in self.schede:
             return
         m = s["v"].CoreWebView2
-        self.dillo({"che": "scheda", "n": s["n"], "chat": s["chat"], "titolo": s["titolo"][:200], "url": "" if s["url"] == "about:blank" else s["url"][:2000],
+        self.dillo({"che": "scheda", "n": s["n"], "chat": s["chat"], "titolo": s["titolo"][:200], "url": "" if self._bianca(s) else s["url"][:2000],
                     "icona": s["icona"] if s["icona"].startswith("https://") else "", "carica": s["carica"], "errore": s["errore"],
                     "indietro": bool(m and m.CanGoBack), "avanti": bool(m and m.CanGoForward),
                     "davanti": self.scelta.get(s["chat"]) == s["n"], "jack": bool(s["jack"]) and time.time() - s["jack"] < LAVORO})
@@ -370,11 +392,11 @@ class Schede:
             s["sua"] = False
             self.scelta[s["chat"]] = s["n"]
             self._disponi()
+        elif fai == "vai":
+            self._vai(s, indirizzo(c.get("url")))
+            s["v"].Focus()
         elif not m:
             return {"ok": False}
-        elif fai == "vai":
-            m.Navigate(indirizzo(c.get("url")))
-            s["v"].Focus()
         elif fai == "indietro":
             m.GoBack()
         elif fai == "avanti":
@@ -480,7 +502,7 @@ class Schede:
             return {"bersaglio": s["bersaglio"]}
         if fai == "davanti":
             s = self.schede.get(self.scelta.get(chat, 0))
-            return {"bersaglio": s["bersaglio"]} if s and s["url"] not in ("", "about:blank") else {}
+            return {"bersaglio": s["bersaglio"]} if s and not self._bianca(s) else {}
         s = next((x for x in list(self.schede.values()) if x["bersaglio"] and x["bersaglio"] == c.get("bersaglio")), None)
         if s and fai == "chiudi":
             self._fa(lambda: self._chiudi(s["n"]))
