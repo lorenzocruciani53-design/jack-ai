@@ -1,7 +1,7 @@
 """Una chiamata a pc_foglio senza valori (26/12/2026).
 
 «Riempimi la colonna «Dovevano esserci»», e l'AI mandava «compila» coi nomi delle righe e basta. L'errore portava l'esempio di un altro foglio («Amato Leo», il telefono); lei la rifaceva con le caselle vuote, e il
-PC rispondeva «non c'era niente da cambiare», che per l'app era un lavoro fatto. E i puntini della chiamata pronta, ricopiati, finivano scritti nelle caselle. Quattro cose, tutte sul server: valgono anche per i programmi
+PC rispondeva «non c'era niente da cambiare», che per l'app era un lavoro fatto. E i puntini della chiamata pronta, ricopiati, finivano scritti nelle caselle. Cinque cose, tutte sul server: valgono anche per i programmi
 gia' installati.
 tutte_le_righe:  nella chiamata pronta ci sono gia' tutte le righe di quel foglio che aspettano un valore, coi loro nomi: resta da metterci il numero (prima_occhiata: gia' alla prima domanda);
 guarda:          prima di scrivere. I puntini non sono valori; e se di valori non ce n'e' nemmeno uno si torna indietro, con le righe vere che li aspettano (o con la chiamata che svuota, se vuole svuotare);
