@@ -503,7 +503,7 @@ chk("carta salvata: la ricarica si accende", r.json() == {"tipo": "carta", "salv
     and S.ogg[cliente_anna]["invoice_settings"]["default_payment_method"], r.text)
 
 # Quando serve: solo dopo aver speso del credito, se e' sceso sotto la soglia. I messaggi non lo toccano.
-metti("anna", batteria_usata=300, extra=400)
+metti("anna", settimana_usati=crediti.CREDITI["max"]["settimana"], extra=400)
 try:
     crediti.prenota_messaggio("anna"); fermata = False
 except crediti.Esauriti:

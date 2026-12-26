@@ -99,21 +99,21 @@ s = passa(d, "plus_potenziato")
 chk("settimana nuova: si riparte da zero", s["settimana_usati"] == 0 and s["batteria_usata"] == 0 and "alto" not in s, s)
 
 ORA[0], d = LUNEDI, {}
-abbonato(d, "sub_1", "max"); usa(d, "max", 2000)
+abbonato(d, "sub_1", "max"); usa(d, "max", 3400)
 abbonato(d, "sub_1", "plus"); s = passa(d, "plus")
-chk("da Max a Plus: la stessa percentuale", s["settimana_usati"] == 300, s)
+chk("da Max a Plus: la stessa percentuale", s["settimana_usati"] == 360, s)
 usa(d, "plus", 100)
 abbonato(d, "sub_1", "max"); s = passa(d, "max")
-chk("di nuovo Max con lo stesso abbonamento: conta quello che ha usato davvero", s["settimana_usati"] == 2000, s)  # le ore di Plus erano gia' piene
+chk("di nuovo Max con lo stesso abbonamento: conta quello che ha usato davvero", s["settimana_usati"] == 3500, s)
 
 ORA[0], d = LUNEDI, {}
-s = usa(d, "plus", 300) and passa(d, "gratis")
+s = usa(d, "plus", 360) and passa(d, "gratis")
 chk("prova finita: Gratis alla stessa percentuale", s["settimana_usati"] == 70, s)
 abbonato(d, "sub_2", "plus"); s = passa(d, "plus")
 chk("poi si abbona: ha pagato, ricomincia da quello che si vede", s["settimana_usati"] == 70 and "alto" not in s, s)
 
 ORA[0], d = LUNEDI, {}
-abbonato(d, "sub_3", "pro"); usa(d, "pro", 1100); ORA[0] += 7 * 3600; usa(d, "pro", 1100)
+abbonato(d, "sub_3", "pro"); usa(d, "pro", 1700); ORA[0] += 7 * 3600; usa(d, "pro", 1700)
 d["_abbonamento"]["stato"] = "canceled"; s = passa(d, "gratis")
 chk("abbonamento finito: torna a Gratis", s["settimana_usati"] == 140, s)
 nuovo = {**d, "_crediti": dict(s)}
@@ -121,7 +121,7 @@ abbonato(nuovo, "sub_4", "pro"); s = passa(nuovo, "pro")
 chk("un abbonamento nuovo, pagato: limiti suoi", s["settimana_usati"] == 140, s)
 crediti.segna_reso(d)
 abbonato(d, "sub_5", "pro"); s = passa(d, "pro")
-chk("ma se di quello di prima ha riavuto i soldi: l'uso della settimana resta", s["settimana_usati"] == 2200, s)
+chk("ma se di quello di prima ha riavuto i soldi: l'uso della settimana resta", s["settimana_usati"] == 3400, s)
 d["_abbonamento"]["stato"] = "canceled"; passa(d, "gratis"); ORA[0] += 7 * 86400
 abbonato(d, "sub_6", "pro"); s = passa(d, "pro")
 chk("la settimana dopo riparte per tutti", s["settimana_usati"] == 0, s)

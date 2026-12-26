@@ -7,10 +7,10 @@ difficili, lavori in sottofondo e quando un problema resiste ai modelli gratuiti
 Il resto di Jack parla il formato «OpenAI» (messages con tool_calls / role "tool"): qui si traduce
 avanti e indietro, cosi' il ciclo degli strumenti, il quaderno e tutto il resto restano uguali.
 
-Tre modelli (26/12/2026): quello veloce per i messaggi normali, Opus per ragionare a fondo e, solo col piano Max e solo sulle domande piu' difficili,
-Fable, che costa il doppio (il doppio dei crediti: chi gestisce Jack non ci rimette).
+Quattro modelli, scelti col piano e la difficolta' (27/12/2026, tabella in MOTORI_AI.md): Haiku e' il veloce, Sonnet quello di mezzo, Opus il
+forte, Fable il piu' forte, che costa il doppio. Ognuno toglie i crediti che costa davvero: chi gestisce Jack non ci rimette.
 
-Cose da sapere su Opus 5.6 e Fable 5.2:
+Cose da sapere su Sonnet 5.6, Opus 5.6 e Fable 5.2:
 - il servizio conserva le richieste 30 giorni (non le usa per addestrare): e' scritto nella pagina della privacy;
 - ragiona sempre prima di rispondere (thinking adattivo); la profondita' si regola con `effort`;
 - i suoi blocchi di ragionamento vanno ripassati intatti nei giri successivi dello stesso lavoro:
@@ -19,9 +19,9 @@ Cose da sapere su Opus 5.6 e Fable 5.2:
   validi invece di rifiutare la richiesta;
 - se il servizio rifiuta una richiesta per le sue regole di sicurezza, `fallbacks: "default"` la fa
   riprovare in automatico su un altro modello Claude adatto (stessa chiamata).
-Spesa: si conta da `usage` di ogni risposta e si salva nel database; oltre il tetto del mese (CLAUDE_TETTO_MESE,
-dollari) Jack torna da solo ai modelli gratuiti, e prove e regali si fermano prima (CLAUDE_QUOTA_PROVE, 60%) per
-lasciare il resto a chi paga. Il tetto vero e sicuro va messo anche nella Console Anthropic.
+Spesa: si conta da `usage` di ogni risposta e si salva nel database; oltre il tetto del mese Jack torna da solo ai modelli
+gratuiti. Il tetto di chi paga e' una base (CLAUDE_TETTO_MESE, dollari) piu' tutto l'uso che gli abbonati hanno comprato (abbonati.py);
+prove e regali ne hanno uno a parte (CLAUDE_TETTO_PROVE, 10 $ in tutto). Il tetto vero e sicuro va messo anche nella Console Anthropic.
 """
 from __future__ import annotations
 
@@ -48,6 +48,9 @@ PREZZO_CACHE_SCRITTA = 5.00   # 1,25 volte l'ingresso (cache di 5 minuti)
 # Il piu' forte (Fable 5.2): vedi crediti.puo_il_piu_forte.
 MODELLO_PIU_FORTE = "claude-fable-5-2"
 PREZZI_PIU_FORTE = (8.00, 40.00, 0.20, 10.00)
+# Quello di mezzo (Sonnet 5.6, dal 27/12/2026): meta' del prezzo di Opus. Chi lo ha e quando: crediti.col_medio.
+MODELLO_MEDIO = "claude-sonnet-5-6"
+PREZZI_MEDIO = (2.00, 10.00, 0.10, 2.50)
 # Il modello veloce (Haiku 5.5) risponde ai messaggi normali di chi ha un piano: circa un millesimo di dollaro a
 # messaggio, contro i modelli gratuiti che erano gli stessi del piano Gratis. Niente riserve sul server (fallbacks):
 # questo modello non le ha; se non risponde si torna ai gratuiti.
@@ -59,12 +62,13 @@ MAX_TOKEN = 64000
 
 
 
-def quale_modello(veloce: bool = False, piu_forte: bool = False) -> str:
-    return MODELLO_VELOCE if veloce else MODELLO_PIU_FORTE if piu_forte else MODELLO
+def quale_modello(veloce: bool = False, piu_forte: bool = False, medio: bool = False) -> str:
+    """medio vince su veloce: con Pro e Max anche i messaggi normali li fa quello di mezzo."""
+    return MODELLO_MEDIO if medio else MODELLO_VELOCE if veloce else MODELLO_PIU_FORTE if piu_forte else MODELLO
 
 
-def _prezzi(veloce: bool = False, piu_forte: bool = False) -> tuple[float, float, float, float]:
-    return PREZZI_VELOCE if veloce else PREZZI_PIU_FORTE if piu_forte else (PREZZO_INGRESSO, PREZZO_USCITA, PREZZO_CACHE_LETTA, PREZZO_CACHE_SCRITTA)
+def _prezzi(veloce: bool = False, piu_forte: bool = False, medio: bool = False) -> tuple[float, float, float, float]:
+    return PREZZI_MEDIO if medio else PREZZI_VELOCE if veloce else PREZZI_PIU_FORTE if piu_forte else (PREZZO_INGRESSO, PREZZO_USCITA, PREZZO_CACHE_LETTA, PREZZO_CACHE_SCRITTA)
 
 
 _lock = threading.Lock()
@@ -90,8 +94,13 @@ def _mese() -> str:
     return datetime.now().strftime("%Y-%m")
 
 
-_spesa = {"mese": _mese(), "dollari": 0.0, "richieste": 0}   # quanto risulta nel database (ultima lettura)
-_da_salvare = {"dollari": 0.0, "richieste": 0}              # contato qui, non ancora sommato al database
+# «prove»: la parte dei dollari spesa da chi non ha pagato (prove e regali), che ha il suo tetto.
+_spesa = {"mese": _mese(), "dollari": 0.0, "richieste": 0, "prove": 0.0}   # quanto risulta nel database (ultima lettura)
+_da_salvare = {"dollari": 0.0, "richieste": 0, "prove": 0.0}              # contato qui, non ancora sommato al database
+# Quanto possono costare al massimo, questo mese, tutti quelli che pagano: si somma al tetto. In un mese non scende mai: chi se
+# ne va ha gia' speso la sua parte, e toglierla fermerebbe gli altri.
+_coperti = {"mese": _mese(), "dollari": 0.0, "letti": float("-inf")}
+OGNI_QUANTO_GLI_ABBONATI = 600   # secondi
 _letta = [float("-inf")]                                     # quando si e' letto il database l'ultima volta
 _salvataggio_in_corso = [False]
 
@@ -110,7 +119,7 @@ def _allarme_spesa(soglia: float, dollari: float) -> None:
     if not destinatario or not email_sender.servizio_configurato():
         return
     testo = (f"La spesa del ragionamento a pagamento di questo mese è arrivata a {dollari:.2f} $, il {int(soglia * 100)}% "
-             f"del tetto ({tetto_mese():.0f} $, CLAUDE_TETTO_MESE su Render)."
+             f"del tetto ({tetto_mese():.0f} $: CLAUDE_TETTO_MESE su Render, più quello che possono usare gli abbonati)."
              + (" Da adesso Jack usa solo i modelli gratuiti fino al mese prossimo." if soglia >= 1 else ""))
     try:
         with email_limiti.posto("gestione", destinatario):
@@ -119,19 +128,45 @@ def _allarme_spesa(soglia: float, dollari: float) -> None:
         print(f"[claude] allarme spesa non inviato: {exc!r}", file=sys.stderr)
 
 
+def _dollari(nome: str, predefiniti: float) -> float:
+    try:
+        return max(0.0, float(os.environ.get(nome) or predefiniti))
+    except ValueError:
+        return predefiniti
+
+
 def tetto_mese() -> float:
-    try:
-        return float(os.environ.get("CLAUDE_TETTO_MESE", "15"))
-    except ValueError:
-        return 15.0
+    """Il tetto di chi paga: una base (CLAUDE_TETTO_MESE) piu' tutto l'uso che gli abbonati hanno comprato. Fino al 26/12/2026
+    erano 15 $ per tutti insieme: un solo Max li finiva, e gli altri che pagavano restavano coi modelli gratuiti."""
+    with _lock:
+        coperti = _coperti["dollari"] if _coperti["mese"] == _mese() else 0.0
+    return round(_dollari("CLAUDE_TETTO_MESE", 15.0) + coperti, 2)
 
 
-def quota_prove() -> float:
-    """La parte del tetto che possono usare prove e regali: il resto resta per chi paga (predefinito 60%)."""
+def tetto_prove() -> float:
+    """Quanto possono spendere in un mese, tutti insieme, prove e regali. E' a parte: non tocca quello di chi paga."""
+    return _dollari("CLAUDE_TETTO_PROVE", 10.0)
+
+
+def _copri(dollari: float) -> None:
+    with _lock:
+        if _coperti["mese"] != _mese():
+            _coperti.update(mese=_mese(), dollari=0.0)
+        _coperti["dollari"] = max(_coperti["dollari"], dollari)
+
+
+def _leggi_abbonati() -> None:
+    import time
+
+    if not getattr(config, "ANTHROPIC_API_KEY", "") or (
+            _coperti["mese"] == _mese() and time.monotonic() - _coperti["letti"] < OGNI_QUANTO_GLI_ABBONATI):
+        return
     try:
-        return min(1.0, max(0.0, float(os.environ.get("CLAUDE_QUOTA_PROVE", "0.6"))))
-    except ValueError:
-        return 0.6
+        from . import abbonati
+        _copri(abbonati.costo_massimo_del_mese())
+        _coperti["letti"] = time.monotonic()
+    except Exception as exc:  # noqa: BLE001 - database irraggiungibile: vale l'ultimo conto
+        print(f"[claude] abbonati non letti: {exc!r}", file=sys.stderr)
 
 
 def _rileggi() -> None:
@@ -159,17 +194,22 @@ def _leggi_spesa() -> None:
     except Exception:  # noqa: BLE001 - database irraggiungibile: vale l'ultima lettura
         return
     voce = mesi.get(_mese()) or {}
+    _copri(float(voce.get("coperti") or 0))
+    _leggi_abbonati()
     with _lock:
-        _spesa.update(mese=_mese(), dollari=float(voce.get("dollari") or 0), richieste=int(voce.get("richieste") or 0))
+        _spesa.update(mese=_mese(), dollari=float(voce.get("dollari") or 0), richieste=int(voce.get("richieste") or 0),
+                      prove=float(voce.get("prove") or 0))
 
 
 def spesa() -> dict:
     _rileggi()
     with _lock:
         if _spesa["mese"] != _mese():
-            _spesa.update(mese=_mese(), dollari=0.0, richieste=0)
-        return {"mese": _spesa["mese"], "dollari": round(_spesa["dollari"] + _da_salvare["dollari"], 5),
-                "richieste": _spesa["richieste"] + _da_salvare["richieste"], "tetto": tetto_mese()}
+            _spesa.update(mese=_mese(), dollari=0.0, richieste=0, prove=0.0)
+        s = {"mese": _spesa["mese"], "dollari": round(_spesa["dollari"] + _da_salvare["dollari"], 5),
+             "richieste": _spesa["richieste"] + _da_salvare["richieste"], "prove": round(_spesa["prove"] + _da_salvare["prove"], 5)}
+    # «dollari» e' tutta la spesa, «paganti» la parte senza le prove: ognuna si confronta col suo tetto.
+    return {**s, "paganti": round(s["dollari"] - s["prove"], 5), "tetto": tetto_mese(), "tetto_prove": tetto_prove()}
 
 
 def _salva() -> None:
@@ -179,7 +219,7 @@ def _salva() -> None:
     try:
         while True:
             with _lock:
-                dollari, richieste = _da_salvare["dollari"], _da_salvare["richieste"]
+                dollari, richieste, prove = _da_salvare["dollari"], _da_salvare["richieste"], _da_salvare["prove"]
                 if dollari <= 0 and richieste <= 0:
                     _salvataggio_in_corso[0] = False
                     return
@@ -191,10 +231,14 @@ def _salva() -> None:
                 mesi = {k: v for k, v in (d.get("_mesi") or {}).items() if k >= f"{int(mese[:4]) - 1}{mese[4:]}"}
                 voce = mesi.get(mese) or {}
                 avvisi = list(voce.get("avvisi") or [])
+                _copri(float(voce.get("coperti") or 0))
                 voce = {"dollari": round(float(voce.get("dollari") or 0) + dollari, 5),
-                        "richieste": int(voce.get("richieste") or 0) + richieste}
-                for soglia in SOGLIE_ALLARME:  # una volta per soglia al mese, anche con piu' server
-                    if voce["dollari"] >= tetto_mese() * soglia and soglia not in avvisi:
+                        "richieste": int(voce.get("richieste") or 0) + richieste,
+                        "prove": round(float(voce.get("prove") or 0) + prove, 5), "coperti": _coperti["dollari"]}
+                paganti, limite = voce["dollari"] - voce["prove"], tetto_mese()
+                avvisi = [x for x in avvisi if paganti >= limite * x]   # il tetto e' cresciuto: la soglia puo' tornare a servire
+                for soglia in SOGLIE_ALLARME:  # una volta per soglia, anche con piu' server
+                    if paganti >= limite * soglia and soglia not in avvisi:
                         avvisi.append(soglia)
                         superate.append(soglia)
                 voce["avvisi"] = avvisi
@@ -204,22 +248,23 @@ def _salva() -> None:
 
             preferenze.aggiorna_interni(_RIGA, somma)
             for soglia in superate:
-                _allarme_spesa(soglia, risultato["dollari"])
+                _allarme_spesa(soglia, risultato["dollari"] - risultato["prove"])
             with _lock:
                 _da_salvare["dollari"] = round(_da_salvare["dollari"] - dollari, 5)
                 _da_salvare["richieste"] -= richieste
-                _spesa.update(mese=mese, dollari=risultato["dollari"], richieste=risultato["richieste"])
+                _da_salvare["prove"] = round(_da_salvare["prove"] - prove, 5)
+                _spesa.update(mese=mese, dollari=risultato["dollari"], richieste=risultato["richieste"], prove=risultato["prove"])
     except Exception as exc:  # noqa: BLE001 - database irraggiungibile: resta da salvare, si riprova alla prossima
         print(f"[claude] spesa non salvata, riprovo dopo: {exc}", flush=True)
         with _lock:
             _salvataggio_in_corso[0] = False
 
 
-def _conta(usage, veloce: bool = False, piu_forte: bool = False) -> float:
+def _conta(usage, veloce: bool = False, piu_forte: bool = False, medio: bool = False) -> float:
     if usage is None:
         return 0.0
-    ingresso, uscita, letta, scritta = _prezzi(veloce, piu_forte)
-    if veloce:
+    ingresso, uscita, letta, scritta = _prezzi(veloce, piu_forte, medio)
+    if veloce and not medio:
         domanda = sum(getattr(usage, k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
         ingresso, uscita, letta, scritta = (x * (5 if domanda > 100_000 else 1) for x in PREZZI_VELOCE)
     costo = ((getattr(usage, "input_tokens", 0) or 0) * ingresso
@@ -228,8 +273,10 @@ def _conta(usage, veloce: bool = False, piu_forte: bool = False) -> float:
              + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * scritta) / 1_000_000
     with _lock:
         if _spesa["mese"] != _mese():
-            _spesa.update(mese=_mese(), dollari=0.0, richieste=0)
+            _spesa.update(mese=_mese(), dollari=0.0, richieste=0, prove=0.0)
         _da_salvare["dollari"] = round(_da_salvare["dollari"] + costo, 5)
+        if crediti.non_pagante():
+            _da_salvare["prove"] = round(_da_salvare["prove"] + costo, 5)
         _da_salvare["richieste"] += 1
         parti = not _salvataggio_in_corso[0]
         _salvataggio_in_corso[0] = True
@@ -250,23 +297,19 @@ def _pausa(secondi: float) -> None:
 
 
 def acceso() -> bool:
-    """C'e' la chiave, non e' in pausa per un errore e non si e' superato il tetto del mese (chiunque sia a scrivere)."""
+    """C'e' la chiave, non e' in pausa per un errore e non si e' superato il tetto del mese di chi sta scrivendo: prove e regali
+    hanno il loro, a parte da quello di chi paga."""
     import time
 
     if not getattr(config, "ANTHROPIC_API_KEY", "") or time.monotonic() < _ferma_fino:
         return False
     s = spesa()
-    return s["dollari"] < s["tetto"]
+    return s["prove"] < s["tetto_prove"] if crediti.non_pagante() else s["paganti"] < s["tetto"]
 
 
 def disponibile() -> bool:
     """E' acceso, e chi sta usando Jack puo' averlo (da Plus in su, finche' ha crediti: vedi crediti.py)."""
-    if not acceso():
-        return False
-    s = spesa()
-    if crediti.non_pagante() and s["dollari"] >= s["tetto"] * quota_prove():
-        return False  # prove e regali non finiscono il tetto: l'ultima parte resta per chi paga
-    return crediti.claude_permesso()
+    return acceso() and crediti.claude_permesso()
 
 
 def _ottieni_client():
@@ -415,13 +458,13 @@ _IN_MEMORIA: dict[tuple, float] = {}      # (modello, strumenti) -> ultimo uso v
 _ARRIVI: dict[tuple, deque] = {}
 
 
-def _impronta(veloce: bool, tools: list[dict] | None, piu_forte: bool = False) -> tuple:
-    return (quale_modello(veloce, piu_forte), hashlib.sha256(json.dumps(strumenti(tools), sort_keys=True, ensure_ascii=False).encode()).hexdigest())
+def _impronta(veloce: bool, tools: list[dict] | None, piu_forte: bool = False, medio: bool = False) -> tuple:
+    return (quale_modello(veloce, piu_forte, medio), hashlib.sha256(json.dumps(strumenti(tools), sort_keys=True, ensure_ascii=False).encode()).hexdigest())
 
 
-def conviene_intera(veloce: bool, tools: list[dict] | None, piu_forte: bool = False) -> bool:
+def conviene_intera(veloce: bool, tools: list[dict] | None, piu_forte: bool = False, medio: bool = False) -> bool:
     """Da chiamare una volta per messaggio: True = strumenti e istruzioni fisse interi (sono in memoria, o ci staranno), False = a dieta."""
-    chiave, adesso = _impronta(veloce, tools, piu_forte), time.monotonic()
+    chiave, adesso = _impronta(veloce, tools, piu_forte, medio), time.monotonic()
     if len(_ARRIVI) > 500:   # ogni insieme di strumenti e' una voce: quelle vecchie non servono piu'
         for k in [k for k, v in _ARRIVI.items() if adesso - v[-1] > DURA]:
             _ARRIVI.pop(k, None)
@@ -442,7 +485,7 @@ def _a_blocchi(sistema: str, inizio: str) -> list[dict] | str:
 # ---------------------------------------------------------------- chiamata
 
 async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: str = "high",
-                 su_testo=None, veloce: bool = False, inizio: str = "", piu_forte: bool = False) -> dict:
+                 su_testo=None, veloce: bool = False, inizio: str = "", piu_forte: bool = False, medio: bool = False) -> dict:
     """inizio: la parte delle istruzioni uguale per tutti (vedi sopra). Ritorna la risposta nel formato OpenAI che usa il resto di Jack. `su_testo(pezzo)` riceve il
     testo man mano che arriva. Solleva ClaudeNonDisponibile se non si puo' usare o non risponde."""
     if not disponibile():
@@ -451,12 +494,12 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
 
     sistema, msgs = converti(messages)
     parametri = dict(
-        model=quale_modello(veloce, piu_forte), max_tokens=16000 if veloce else MAX_TOKEN, messages=msgs,
-        betas=[b for b in BETA if not (veloce and b.startswith("server-side-fallback"))],
+        model=quale_modello(veloce, piu_forte, medio), max_tokens=16000 if veloce else MAX_TOKEN, messages=msgs,
+        betas=[b for b in BETA if not (veloce and not medio and b.startswith("server-side-fallback"))],
         thinking={"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
         output_config={"effort": effort},
     )
-    if not veloce:
+    if not veloce or medio:
         parametri["fallbacks"] = "default"
     if sistema:
         parametri["system"] = _a_blocchi(sistema, inizio)
@@ -466,18 +509,18 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
         # Nei lavori a piu' passaggi il giro dopo rilegge questo a un decimo. Senza strumenti di giri ce n'e' uno: tenerlo in memoria costerebbe e basta.
         parametri["cache_control"] = {"type": "ephemeral"}
     massimo = None
-    if not veloce:
+    if not veloce or medio:
         # Il ragionamento profondo parte solo se i crediti che restano bastano anche nel caso peggiore: la risposta
         # non puo' essere piu' lunga di quello che resta (max_tokens). Prima un passo poteva costare piu' di un
         # dollaro anche con pochi crediti rimasti, e si finiva sotto lo zero (a spese di chi gestisce Jack).
         liberi = crediti.crediti_liberi(in_fondo=True)
         if liberi is not None:
-            costa_leggere, costa_scrivere = _prezzi(piu_forte=piu_forte)[:2]
+            costa_leggere, costa_scrivere = _prezzi(piu_forte=piu_forte, medio=medio)[:2]
             ingresso = _stima_ingresso(sistema, msgs, lista) * costa_leggere / PREZZO_INGRESSO
             token = int((liberi / crediti.CREDITI_PER_DOLLARO - ingresso) / costa_scrivere * 1_000_000)
             if token < MIN_TOKEN_PROFONDO:
                 raise ClaudeNonDisponibile("crediti che restano non bastano per il ragionamento profondo")
-            parametri["max_tokens"] = min(MAX_TOKEN, token)
+            parametri["max_tokens"] = min(parametri["max_tokens"], token)
             massimo = math.ceil((ingresso + parametri["max_tokens"] * costa_scrivere / 1_000_000) * crediti.CREDITI_PER_DOLLARO)
     stima = crediti.riserva_claude(veloce, massimo)  # piu' passi insieme (gli aiutanti dei lavori) non superano i crediti
     if stima is None:
@@ -489,12 +532,16 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
     finally:
         crediti.libera_claude(stima)
     uso = getattr(risposta, "usage", None)
-    await crediti.addebita_dollari(_conta(uso, veloce, piu_forte), veloce)  # i crediti di chi la usa
+    await crediti.addebita_dollari(_conta(uso, veloce, piu_forte, medio), veloce, **_segno(piu_forte))  # i crediti di chi la usa
     nuovi, letti, scritti = (getattr(uso, k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
     if isinstance(parametri.get("system"), list) and letti + scritti > 0:
-        _IN_MEMORIA[_impronta(veloce, tools, piu_forte)] = time.monotonic()
+        _IN_MEMORIA[_impronta(veloce, tools, piu_forte, medio)] = time.monotonic()
     return {**_risposta_openai(risposta), "usage": {"prompt_tokens": nuovi + letti + scritti, "completion_tokens": getattr(uso, "output_tokens", 0) or 0,
                                                     "dalla_memoria": letti}}
+
+
+def _segno(piu_forte: bool) -> dict:
+    return {"piu_forte": True} if piu_forte else {}
 
 
 MIN_TOKEN_PROFONDO = 4000  # sotto questo spazio per pensare e rispondere, il ragionamento profondo non serve: modelli veloci
@@ -523,7 +570,7 @@ def _stima_ingresso(sistema, msgs: list, strumenti_: list) -> float:
     return (_token_di(sistema) + _token_di(msgs) + _token_di(strumenti_)) * PREZZO_INGRESSO / 1_000_000
 
 
-def _costo_interrotta(flusso, scritti: int, veloce: bool, piu_forte: bool = False) -> float:
+def _costo_interrotta(flusso, scritti: int, veloce: bool, piu_forte: bool = False, medio: bool = False) -> float:
     """Quanto e' costata una risposta interrotta a meta' (e lo conta subito nel tetto del mese): la domanda intera,
     che si sa dal primo evento, piu' una stima di quanto ha scritto e pensato (circa 3 caratteri per token).
     Se i dati d'uso non sono ancora arrivati resta la sola stima dello scritto. 0 se non era nemmeno cominciata."""
@@ -539,28 +586,28 @@ def _costo_interrotta(flusso, scritti: int, veloce: bool, piu_forte: bool = Fals
         cache_read_input_tokens=getattr(uso, "cache_read_input_tokens", 0) or 0,
         cache_creation_input_tokens=getattr(uso, "cache_creation_input_tokens", 0) or 0,
         output_tokens=max(getattr(uso, "output_tokens", 0) or 0, scritti // 3))
-    return _conta(stimato, veloce, piu_forte)
+    return _conta(stimato, veloce, piu_forte, medio)
 
 
-async def _addebita_interrotta(flusso, scritti: int, veloce: bool, piu_forte: bool = False) -> None:
+async def _addebita_interrotta(flusso, scritti: int, veloce: bool, piu_forte: bool = False, medio: bool = False) -> None:
     """Una risposta interrotta a meta' costa lo stesso: si addebita quello che si sa. Prima non si addebitava niente."""
-    await crediti.addebita_dollari(_costo_interrotta(flusso, scritti, veloce, piu_forte), veloce)
+    await crediti.addebita_dollari(_costo_interrotta(flusso, scritti, veloce, piu_forte, medio), veloce, **_segno(piu_forte))
 
 
 _ADDEBITI_IN_CORSO: set = set()  # gli addebiti dopo uno Stop restano vivi fino alla fine, anche se il lavoro e' annullato
 
 
-async def _addebita_fermata(flusso, scritti: int, veloce: bool, annullata: bool, piu_forte: bool = False) -> None:
+async def _addebita_fermata(flusso, scritti: int, veloce: bool, annullata: bool, piu_forte: bool = False, medio: bool = False) -> None:
     """L'utente ha premuto Stop (o un lavoro e' scaduto) mentre il modello a pagamento scriveva: quello che ha gia'
     letto e scritto si paga lo stesso. Prima non si addebitava niente e la spesa non entrava nel tetto del mese:
     bastava premere Stop per avere la risposta senza pagarla."""
     if flusso is None:
         return
-    costo = _costo_interrotta(flusso, scritti, veloce, piu_forte)  # subito, senza attese: nel tetto del mese entra comunque
+    costo = _costo_interrotta(flusso, scritti, veloce, piu_forte, medio)  # subito, senza attese: nel tetto del mese entra comunque
     if costo <= 0:
         return
     try:
-        compito = asyncio.get_running_loop().create_task(crediti.addebita_dollari(costo, veloce))
+        compito = asyncio.get_running_loop().create_task(crediti.addebita_dollari(costo, veloce, **_segno(piu_forte)))
     except RuntimeError:  # nessun ciclo in corso (il server si sta chiudendo): resta contata nel tetto del mese
         return
     _ADDEBITI_IN_CORSO.add(compito)
@@ -575,6 +622,7 @@ async def _addebita_fermata(flusso, scritti: int, veloce: bool, annullata: bool,
 
 async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool, piu_forte: bool = False):
     """La chiamata in streaming, con un secondo giro se il JSON di uno strumento non si legge."""
+    medio = parametri.get("model") == MODELLO_MEDIO
     for tentativo in range(2):
         flusso, scritti, pensati = None, 0, 0
         try:
@@ -591,13 +639,13 @@ async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool, piu_forte:
                 return await flusso.get_final_message()
         except (asyncio.CancelledError, GeneratorExit) as fermata:
             # Stop dell'utente o lavoro scaduto: si addebita quello che si sa, poi l'interruzione prosegue.
-            await _addebita_fermata(flusso, scritti + pensati, veloce, isinstance(fermata, asyncio.CancelledError), piu_forte)
+            await _addebita_fermata(flusso, scritti + pensati, veloce, isinstance(fermata, asyncio.CancelledError), piu_forte, medio)
             raise
         except ValueError:
             # JSON di uno strumento illeggibile: si rifa' il giro (una volta), cancellando il testo gia' mostrato
             # (se no al secondo giro la risposta usciva doppia). Il primo giro e' costato: si addebita.
             if flusso is not None:
-                await _addebita_interrotta(flusso, scritti + pensati, veloce, piu_forte)
+                await _addebita_interrotta(flusso, scritti + pensati, veloce, piu_forte, medio)
             if scritti and su_testo:
                 su_testo(None)
             if tentativo:
@@ -605,7 +653,7 @@ async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool, piu_forte:
             continue
         except (anthropic.APIStatusError, anthropic.APIConnectionError):
             if flusso is not None and (scritti or pensati):
-                await _addebita_interrotta(flusso, scritti + pensati, veloce, piu_forte)
+                await _addebita_interrotta(flusso, scritti + pensati, veloce, piu_forte, medio)
             raise
     raise ClaudeNonDisponibile("risposta di Claude non leggibile")
 

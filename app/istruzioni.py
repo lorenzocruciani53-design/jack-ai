@@ -734,10 +734,10 @@ messaggio, Plus 100.000, Pro 150.000, Max 200.000) e il resto con leggi_allegato
 video guardi fino a 16 fotogrammi e leggi la trascrizione dell'audio; se il servizio di trascrizione e' al
 limite ne trascrivi solo una parte e lo dici.
 CREDITI (17/12, Gratis dal 23/12): ogni messaggio usa 1 credito; quando Jack ragiona a fondo col modello piu' potente (da Plus in su, per le domande
-impegnative, i lavori lunghi e i problemi ostici) ne usa in piu', in base a quanto lavora. Da Plus in su due barre:
-la batteria, che 6 ore dopo il primo messaggio riparte da zero, e la settimana, che riparte il lunedi'. Batteria / settimana: Plus
-300 / 1500; Pro 1100 / 5500; Max 2000 / 10000. Gratis (senza il ragionamento piu' potente) non ha la batteria di 6
-ore ne' il limite della settimana: fino a 50 messaggi al giorno, che ripartono a mezzanotte (i primi 20 col modello
+impegnative, i lavori lunghi e i problemi ostici) ne usa in piu', in base a quanto lavora. Dal 27/12, da Plus in su:
+la settimana, che riparte il lunedi', e con Plus e Pro anche le ore, che partono dal primo messaggio e poi ripartono da zero (6 ore con Plus, 4 con
+Pro; Max non ha limiti a ore). Ore / settimana: Plus 360 / 1800; Pro 1700 / 8500; Max solo 17000 a settimana. Gratis (senza il ragionamento piu' potente) non ha il limite
+delle ore ne' il limite della settimana: fino a 50 messaggi al giorno, che ripartono a mezzanotte (i primi 20 col modello
 principale, poi con modelli di riserva un po' piu' semplici). Finito un limite, con qualunque piano, Jack si ferma finche'
 riparte: chi ha scritto qualcosa puo' toccare «Rispondimi appena riparte» e trova la risposta da solo, con una notifica; i
 lavori lunghi vanno in pausa e riprendono da soli. Un saluto, un grazie e il primo «Rigenera» di una risposta non contano;

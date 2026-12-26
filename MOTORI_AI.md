@@ -27,7 +27,7 @@ più adatto. Per il testo sceglie anche **quanto è difficile**:
 - lavoro difficile: modello forte;
 - piano Gratis: solo motori gratuiti, che costano 0 €.
 
-Ogni lavoro a pagamento consuma crediti (1 credito = 0,001 $ di costo vero) dalle barre di 6 ore e della settimana.
+Ogni lavoro a pagamento consuma crediti (1 credito = 0,001 $ di costo vero) dalla settimana e, con Plus e Pro, dalle ore (6 e 4).
 
 ## 3. Tabella: ogni lavoro e il suo motore
 
@@ -51,10 +51,10 @@ I nomi veri dei modelli stanno in cima a `app/ai_router.py` e in `app/provider_c
 
 | Lavoro | Gratis (e chi paga, quando Claude non può rispondere) | Plus, Pro e Max |
 |---|---|---|
-| **Chat di tutti i giorni** | La migliore per il campo della domanda: vedi «La scelta per campo» qui sotto | Claude Haiku 5.5 |
+| **Chat di tutti i giorni** | La migliore per il campo della domanda: vedi «La scelta per campo» qui sotto | Plus: Claude Haiku 5.5. Pro e Max: Claude Sonnet 5.6 (vedi «Modelli per piano» qui sotto) |
 | **Codice in chat** | Nemotron 3 Ultra su NVIDIA, che pensa un attimo; poi GLM 5.3, Super VL, Gemma 4 | Claude Haiku 5.5 |
 | **Testi da scrivere bene** (lettere, email, temi, traduzioni) | Nemotron 3 Ultra su NVIDIA; poi Gemma 4 26B su Cloudflare | Claude Haiku 5.5 |
-| **Domande difficili** (voto 2 o 3) | Nemotron 3 Ultra, che pensa prima di rispondere; gpt-oss-120b su Groq dà il secondo parere e, sui conti e sulle decisioni, risolve il problema per conto suo | Claude Opus 5.6: pensa «medio» col voto 2, «alto» col voto 3 (dal piano Max in su, col voto 3, Claude Fable 5.2). Con Claude il secondo parere non parte |
+| **Domande difficili** (voto 2 o 3) | Nemotron 3 Ultra, che pensa prima di rispondere; gpt-oss-120b su Groq dà il secondo parere e, sui conti e sulle decisioni, risolve il problema per conto suo | Dipende dal piano: vedi «Modelli per piano» qui sotto. Il pensiero è «medio» col voto 2, «alto» col voto 3. Con Claude il secondo parere non parte |
 | **Lavori in sottofondo** | Nemotron 3 Ultra, pensiero «alto» | Claude Opus 5.6, pensiero «alto» |
 | **Jack Code e uso del PC** | Gratis non ha Jack Code (parte da Plus). Chi paga, se Claude non può rispondere: Nemotron 3 Ultra | Claude Haiku 5.5; Opus 5.6 col voto 2 o 3, o dopo due errori di fila |
 | **Leggere una foto** | Gemma 4 26B su Cloudflare, poi Nemotron 3.5 Super VL su NVIDIA (per lo schermo del PC al contrario); di riserva Gemma 4 31B e Particle-1. Senza strumenti | Claude Haiku 5.5, senza strumenti |
@@ -184,13 +184,26 @@ si spegne con `JACK_DIETA=0` su Render, senza toccare il codice.
 Coi dati riservati (posta e altre app collegate, documenti del Team) OpenRouter usa solo fornitori che non
 conservano i dati, e tra le riserve restano solo Groq e Cloudflare.
 
-**Mai usati dal codice oggi:** Claude Sonnet 5.6, Fable 5.2, GPT a pagamento, Grok, ElevenLabs, Deepgram, modelli
-di musica.
+#### Modelli per piano (dal 27/12/2026)
+
+| Domanda | Plus | Pro | Max |
+|---|---|---|---|
+| Normale | Haiku 5.5 | Sonnet 5.6 | Sonnet 5.6 |
+| Impegnativa (voto 2) | Sonnet 5.6 | Opus 5.6 | Opus 5.6 |
+| Difficile (voto 3) | Opus 5.6 | Opus 5.6 | Fable 5.2 |
+| Le più difficili (voto 3 e almeno 5 indizi) | Fable 5.2, 2 risposte a settimana | Fable 5.2 | Fable 5.2 |
+
+- Con Max, Fable si usa finché ha preso metà della settimana; poi risponde Opus.
+- Prove, piani regalati e chi ha Jack dal Team: come Plus, senza Fable. Lavori lunghi e lavori a prezzo fisso: mai Fable.
+- Le mani della squadra e i lavori interni di Jack usano sempre Haiku per le cose normali.
+- Se i crediti rimasti non bastano per il modello previsto, risponde quello sotto.
+- Dove si cambia: `crediti.col_medio`, `crediti.puo_il_piu_forte`, `ai_router._forza`. Prova: `tests/test_modelli_per_piano.py`.
+
+**Mai usati dal codice oggi:** GPT a pagamento, Grok, ElevenLabs, Deepgram, modelli di musica.
 
 ### 3b. Il progetto: idee future (NON è quello che fa il codice oggi)
 
-Questa è la tabella del progetto. Le colonne «Plus e Pro» e «Max» sono idee: oggi i tre piani usano gli stessi
-modelli (tabella 3a). I costi servono per decidere, non descrivono il codice.
+Questa è la tabella del progetto. Le colonne «Plus e Pro» e «Max» sono idee: i modelli di oggi sono nella tabella 3a. I costi servono per decidere, non descrivono il codice.
 
 Legenda prezzi: $/M = dollari per milione di token (lettura / scrittura).
 
@@ -232,11 +245,11 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 | **Foto al giorno** | 20 | 100 | 300 | 1000 |
 | **Foto top** (modello a pagamento) | no | 20 crediti l'una, dall'uso del piano | uguale | uguale |
 | **Video a settimana** (spenti per ora, vedi sotto) | nessuno | 7 da 5 secondi, 720p | 10 da 8 secondi, 1080p con audio | 14 da 10 secondi, il modello migliore |
-| **Crediti** (batteria di 6 ore / settimana) | 50 al giorno, nessun limite della settimana, solo modelli gratuiti (i primi 20 del giorno col modello principale, poi prima le riserve) | 300 / 1.500 | 1.100 / 5.500 | 2.000 / 10.000 |
-| **Costo vero nel caso peggiore** (tutto l'uso in Claude o in foto top, ogni settimana) | 0 € | circa 6,5 $ al mese | circa 24 $ al mese | circa 43,5 $ al mese |
+| **Crediti** (ore / settimana) | 50 al giorno, nessun limite della settimana, solo modelli gratuiti (i primi 20 del giorno col modello principale, poi prima le riserve) | 360 ogni 6 ore / 1.800 | 1.700 ogni 4 ore / 8.500 | solo la settimana: 17.000 |
+| **Costo vero nel caso peggiore** (tutto l'uso in Claude o in foto top, ogni settimana) | 0 € | circa 8 $ al mese | circa 37 $ al mese | circa 74 $ al mese |
 | **Incasso netto** (tolti IVA e commissioni) | 0 € | circa 15 € | circa 76 € | circa 153 € |
 
-Anche se qualcuno usa davvero tutto ogni settimana, di ogni piano resta più di metà dell'incasso (i video sono spenti);
+Anche se qualcuno usa davvero tutto ogni settimana, di ogni piano resta circa metà dell'incasso (i video sono spenti);
 la spesa media è molto più bassa.
 
 ## Allegati per piano (in vigore dal 18/12/2026)
@@ -273,11 +286,10 @@ Come funziona:
 
 I numeri veri stanno in `app/crediti.py`. Si vedono in Impostazioni › Piano, con due barre.
 
-- **1 credito = un messaggio semplice** coi modelli gratuiti. Quando ragiona **Claude Opus 5.6** (da Plus in su: domande
-  impegnative, lavori lunghi, problemi ostici) si aggiunge quello che costa davvero: **1 credito ogni 0,001 $**,
+- **1 credito = un messaggio semplice** coi modelli gratuiti. Quando risponde **Claude** (da Plus in su) si aggiunge quello che costa davvero: **1 credito ogni 0,001 $**,
   letto dalla risposta di Anthropic. Così il costo ha sempre un tetto, qualunque modello si usi.
-- **Due barre insieme**, da Plus in su:
-  - **batteria**: dura **6 ore** dal primo messaggio, poi riparte da zero;
+- **Due barre insieme** con Plus e Pro, una sola (la settimana) con Max:
+  - **ore**: durano **6 ore** con Plus e **4** con Pro, dal primo messaggio, poi ripartono da zero;
   - **settimana**: riparte il **lunedì a mezzanotte** (ora italiana), come i video.
 - **Gratis non usa mai Claude**: i suoi crediti sono messaggi coi modelli gratuiti, che non costano niente.
 - **Gratis dal 23/12/2026** (il 21/12 era 300 al giorno e 1.000 a settimana): fino a **50 messaggi al giorno**, che
@@ -303,15 +315,15 @@ I numeri veri stanno in `app/crediti.py`. Si vedono in Impostazioni › Piano, c
 
 | | Gratis | Plus | Pro | Max |
 |---|---|---|---|---|
-| Batteria (piena in 6 ore) | non conta (50 al giorno) | 300 | 1.100 | 2.000 |
-| Settimana | non conta (sette giorni pieni: 350) | 1.500 | 5.500 | 10.000 |
-| Claude Opus 5.6 | no | sì | sì | sì |
-| Costo massimo dei crediti al mese | 0 $ | circa 6,5 $ | circa 24 $ | circa 43,5 $ |
+| Ore | non contano (50 al giorno) | 360 ogni 6 ore | 1.700 ogni 4 ore | nessun limite |
+| Settimana | non conta (sette giorni pieni: 350) | 1.800 | 8.500 | 17.000 |
+| Claude | no | sì | sì | sì |
+| Costo massimo dei crediti al mese | 0 $ | circa 8 $ | circa 37 $ | circa 74 $ |
 | Incasso netto | 0 € | circa 15 € | circa 76 € | circa 153 € |
 
 **Perché Plus ha Opus come Pro e Max:** il Pro di Claude (circa 19 €) dà Opus 5.6. Se Jack Plus desse solo modelli
-più piccoli costerebbe uguale e varrebbe meno. Coi crediti Opus non può far perdere soldi: i piani cambiano per
-quanti crediti hanno, non per il modello.
+più piccoli costerebbe uguale e varrebbe meno. Coi crediti nessun modello può far perdere soldi: i piani cambiano per
+quanti crediti hanno e, dal 27/12/2026, anche per il modello che risponde.
 
 **Quello che non si può pareggiare:** Anthropic fa girare Claude sui suoi computer, Jack lo paga a consumo. Una
 risposta di Opus che ragiona e usa gli strumenti costa circa 0,05–0,15 $, cioè 50–150 crediti: con Plus sono più o
@@ -449,8 +461,13 @@ finiscono entro mezz'ora); crediti della settimana al 75% e al 90% (al 50% solo 
 lunedì), con la previsione del giorno in cui finiscono; chat lunga (40.000 caratteri o 40 messaggi), con il pulsante
 «Nuova chat». In Impostazioni › Piano c'è anche «Cosa consuma di più» (messaggi, Claude in chat, Jack Code, lavori).
 
-Il tetto della spesa di Claude per tutto il server resta `CLAUDE_TETTO_MESE` (15 $ se non impostato): quando
-partono i pagamenti va alzato, e va messo anche nella Console di Anthropic.
+Il tetto della spesa di Claude per tutto il server (dal 27/12/2026) sono due:
+
+- **chi paga**: `CLAUDE_TETTO_MESE` (15 $ se non impostato) più tutto l'uso che gli abbonati e i Team hanno comprato
+  (`app/abbonati.py`), ricontato ogni dieci minuti; nel mese non scende mai. Cresce da solo con gli abbonati;
+- **prove e regali**: `CLAUDE_TETTO_PROVE` (10 $ al mese in tutto); finito quello, AI gratuite. Non toglie niente a chi paga.
+
+Il limite messo nella Console di Anthropic non cresce da solo: va tenuto sopra il tetto che si legge nella gestione.
 
 ### Confronto con le altre AI (dicembre 2026, numeri spesso stimati da siti terzi)
 
@@ -504,10 +521,8 @@ Come funziona:
 
 **Manca:**
 
-1. **Modelli diversi per piano.** Oggi i modelli Claude sono tre, Haiku 5.5, Opus 5.6 e Fable 5.2 (`app/provider_claude.py`),
-   scelti in base alla difficoltà del lavoro (`ai_router.py`) e uguali per tutti i piani a pagamento, tranne Fable.
-   Dal 26/12/2026 dal piano Max in su le domande più difficili (voto 3) vanno a **Fable 5.2**; se non bastano i crediti
-   risponde Opus 5.6. **Sonnet 5.6 non è usato.** Se ne occupa la chat del ragionamento.
+1. **Modelli diversi per piano: fatto** il 27/12/2026 (sezione 3a, «Modelli per piano»). Da provare con la chiave vera prima
+   di vendere.
 2. **Immagini migliori per chi paga** (Muse Image o Nano Banana 2.1), con un fornitore a pagamento.
 3. **Consiglio dei modelli** (più AI che rispondono insieme): nel codice non c'è.
 4. **Video** per Pro e Max: c'è già la parte di codice, ma è spenta; serve un fornitore e un tetto in crediti.
@@ -516,8 +531,8 @@ Come funziona:
 
 ## 5. Ordine consigliato
 
-1. Smistamento Claude per piano e difficoltà: è la cosa che fa sembrare Jack bravo o scarso. Per difficoltà c'è già
-   (Haiku 5.5 e Opus 5.6); manca quello per piano (Sonnet 5.6, e modelli diversi tra Plus, Pro e Max).
+1. Smistamento Claude per piano e difficoltà: è la cosa che fa sembrare Jack bravo o scarso. Fatto il
+   27/12/2026: resta da provarlo con la chiave vera.
 2. Immagini migliori e modifica foto per Plus e più.
 3. Video per Pro e Max.
 4. Musica e voce più naturale per Max.

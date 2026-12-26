@@ -181,7 +181,7 @@ aiu += sezione("", "Piano e pagamenti", "", None, domande(
     + domanda("Cos'è il credito?", "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.")
     + domanda("Posso avere un rimborso?", "Entro 14 giorni dall'acquisto puoi recedere e avere indietro la parte non usata. <a href=\"/vendita\">Condizioni di vendita</a>")),
   no("vendita", domanda("Quando si può prendere un piano?", "Gli abbonamenti aprono a breve. Intanto usi Jack gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.")),
-  ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno. Da Plus in su c'è il limite di poche ore, che si ricarica in 6 ore, e quello della settimana, che riparte lunedì.")), id_="piano")
+  ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno. Con Plus e Pro c'è il limite di poche ore e quello della settimana, che riparte lunedì. Con Max solo quello della settimana.")), id_="piano")
 aiu += sezione("", "Account e privacy", "", None, domande(
   ("Come accendo la verifica in due passaggi?", "In Impostazioni › Privacy e sicurezza. Ti serve un'app di autenticazione sul telefono."),
   ("Come proteggo una chat col PIN?", "In Impostazioni › Privacy e sicurezza scegli il PIN per chat e progetti. Le chat protette non le vede nessuno."),

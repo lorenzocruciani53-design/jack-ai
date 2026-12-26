@@ -17,7 +17,8 @@ services:
       - key: OPENROUTER_API_KEY
         sync: false
       # Facoltativa, A PAGAMENTO: Claude come cervello forte (domande difficili, lavori lunghi).
-      # Chiave da platform.claude.com; CLAUDE_TETTO_MESE = dollari massimi al mese (predefinito 15).
+      # Chiave da platform.claude.com; CLAUDE_TETTO_MESE = dollari di base al mese (predefinito 15),
+      # a cui si somma da solo l'uso degli abbonati; CLAUDE_TETTO_PROVE = quelli per prove e regali (predefinito 10).
       - key: ANTHROPIC_API_KEY
         sync: false
       # sync: false = lo scrivi tu su Render e resta (con un valore qui, ogni sincronizzazione lo rimetteva a 15).
