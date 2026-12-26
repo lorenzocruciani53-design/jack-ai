@@ -54,7 +54,7 @@ class Motore:
         self.andato = []
         self.nome = f"T{id(self)}"
         for e in ("NewWindowRequested", "WindowCloseRequested", "DocumentTitleChanged", "SourceChanged", "HistoryChanged", "FaviconChanged",
-                  "NavigationStarting", "NavigationCompleted", "ProcessFailed"):
+                  "NavigationStarting", "ContentLoading", "NavigationCompleted", "ProcessFailed"):
             setattr(self, e, Evento())
 
     def Navigate(self, u):
@@ -273,6 +273,15 @@ ver(mani(s, "figlia", x, dal=dal) == {"bersaglio": nata["bersaglio"]}, "quella n
 ver(mani(s, "figlia", x, dal=dal) == {}, "una volta sola")
 chiede(s, x)
 ver(mani(s, "figlia", x).get("bersaglio"), "e senza dire da quando, come prima")
+
+# ---------------------------------------------------------------- la pagina di Jack comincia ad andare altrove, e poi resta
+s, d = nuove()
+x = apri(s, "https://verdolini.it/")
+di_jack = s.finestra.native.webview.CoreWebView2
+di_jack.Navigate("mailto:info@verdolini.it")
+ver(x["v"].Left == 500 and s.comando({"fai": "ricarica", "n": x["n"]})["ok"], "«Apri nella posta»: il sito resta al suo posto e si usa ancora", x["v"].Bounds)
+di_jack.ContentLoading(None, None)
+ver(x["v"].Left < 0 and not s.chat, "una pagina nuova davvero: le schede aspettano che dica dove metterle", x["v"].Bounds)
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

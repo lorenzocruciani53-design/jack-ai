@@ -116,13 +116,14 @@ class Schede:
         self.finestra.native.BeginInvoke(Action(cosa))
 
     def pagina_nuova(self) -> None:
-        """Jack cambia pagina (Chat, accesso, ricarica): le schede spariscono finche' quella nuova non dice dove metterle."""
+        """Jack cambia pagina (Chat, accesso, ricarica): le schede spariscono finche' quella nuova non dice dove metterle. Quando arriva davvero:
+        «Apri nella posta» e un file da scaricare cominciano come una pagina nuova, e poi si resta qui."""
         def via(_, __) -> None:
             self.posto, self.chat, self.mostra = None, "", False
             self._disponi()
         m = getattr(self.finestra.native.webview, "CoreWebView2", None)
         if m:
-            m.NavigationStarting += via
+            m.ContentLoading += via
 
     # ---- una scheda
     def _nuova(self, chat: str, url: str = "", ospite=None, davanti: bool = True, jack: bool = False) -> dict:
