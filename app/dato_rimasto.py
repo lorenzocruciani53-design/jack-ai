@@ -654,7 +654,7 @@ def _porta_altrove(elenco: dict, a: dict) -> bool:
 
 def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     """Si sta per premere «Salva», «Prenota», «Invia»…: che cosa resta fuori. "" = si preme."""
-    if nome not in _PREME or not isinstance(chiesto, str) or not chiesto.strip():
+    if nome not in _PREME or not isinstance(chiesto, str) or not chiesto.strip() or elenco_visto.si_spunta(a.get("nome")):   # «casella: Mandatemi le novità» non e' il pulsante che manda
         return ""
     bottone = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
     if _GUARDA.match(bottone) and not _NON_UN_MODULO.search(bottone):

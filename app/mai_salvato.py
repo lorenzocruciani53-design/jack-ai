@@ -105,7 +105,7 @@ def segna(stato: dict, nome: str, a: dict, esito) -> str:
         _togli(tutti, chi)
         return ""
     detto = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome"))).split(" > ")[-1].strip() if a.get("nome") else ""   # «File > Salva» e' «Salva»
-    if nome in _CLICCANO and not a.get("testo") and (ha_risposto.finale(detto) or _OK.match(detto) or _LASCIA.match(detto) or _USA_E_BASTA.match(detto) if detto else nome == "pc_clicca"):   # un clic su un punto puo' essere proprio il pulsante
+    if nome in _CLICCANO and not a.get("testo") and not elenco_visto.si_spunta(a.get("nome")) and (ha_risposto.finale(detto) or _OK.match(detto) or _LASCIA.match(detto) or _USA_E_BASTA.match(detto) if detto else nome == "pc_clicca"):   # un clic su un punto puo' essere proprio il pulsante
         _togli(tutti, chi, detto)
         return ""
     tasti = str(a.get("tasti") or "") if nome in _TASTI else ""

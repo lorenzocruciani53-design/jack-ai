@@ -720,8 +720,9 @@ FINALI = ("com|org|net|info|biz|app|dev|io|ai|me|tv|co|shop|store|online|site|cl
           "it|sm|va|uk|ie|de|at|ch|fr|be|lu|nl|es|pt|gr|mt|pl|ro|bg|cz|sk|si|hr|ba|al|hu|dk|se|no|fi|ee|lv|lt|tr|ru|ua|us|ca|mx|br|ar|cl|au|nz|jp|cn|kr|il|ae|za")
 SITO = re.compile(rf"(?i)^(https?://|www\.|localhost\b)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.({FINALI})(:\d{{2,5}})?(/\S*)?$")
 
-_SI = re.compile(r"(?i)^\W*(?:s[iì]|yes|ok|true|vero|on|1|x|spuntat[ao]|spunta|attiv[ao]|attivat[ao]|acces[ao]|scelt[ao]|selezionat[ao]|checked|selected)\W*$")
-_NO = re.compile(r"(?i)^\W*(?:no|false|falso|off|0|non (?:spuntat|attiv|scelt|selezionat)\w*|spent[ao]|disattiv\w*|togli\w*|unchecked|unselected)\W*$")
+_SI = re.compile(r"(?i)^\W*(?:s[iì]|yes|ok|true|vero|on|1|x|spuntat[ao]|spunta|attiv[ao]|attivat[ao]|acces[ao]|scelt[ao]|selezionat[ao]|con (?:la )?spunta|checked|selected|ticked|angekreuzt|ausgew[äa]hlt|aktiviert|coch[ée]e|marcada|activada)\W*$")
+_NO = re.compile(r"(?i)^\W*(?:no|false|falso|off|0|non (?:è |e' |e )?(?:spuntat|attiv|scelt|selezionat)\w*|spent[ao]|disattiv\w*|togli\w*|deselezionat[ao]|de-?spuntat[ao]|smarcat[ao]|senza (?:la )?spunta|un(?:checked|selected|ticked)|de-?selected|"
+                 r"not (?:checked|selected|ticked)|nicht (?:angekreuzt|ausgew[äa]hlt|aktiviert)|abgew[äa]hlt|deaktiviert|(?:d[ée]|non )coch[ée]e|desmarcada|no marcada|n[ãa]o marcada|desactivada|desativada)\W*$")
 
 
 def si_o_no(testo) -> bool | None:
@@ -729,10 +730,31 @@ def si_o_no(testo) -> bool | None:
     return True if _SI.match(str(testo or "")) else False if _NO.match(str(testo or "")) else None
 
 
+_DI_CASELLA = re.compile(r"\b(?:(?:la |il |lo |una |the |a |die |das |el |le |a )?(?:casella|spunta|check ?box|opzione|option|stato|status|state|box|kastchen|casilla|caixa|case)|e'|is|ist|est|esta|ora|adesso|now|risulta|diventa|resta|rimane|sia|deve essere|must be|should be)(?!\w)|[^\w\s']")
+_TOLTA = re.compile(r"(?:non (?:c'e'|c'e|si vede|presente)(?: piu)?|tolta|rimossa|sparita|assente|vuota|via|nessuna|removed|cleared|empty|disabled|gone)")
+_MESSA = re.compile(r"(?:c'e'|c'e|presente|messa|marcata|segnata|enabled|on)")
+
+
+def stato_atteso(atteso, nome="") -> bool | None:
+    """«Mi aspetto: Deselezionata», «novita': non spuntata», «spunta tolta», detto di una casella: e' come deve restare lei. None = e' una scritta da cercare nella pagina, o il suo nome.
+    «Deselezionata, che ti aspettavi, NON si vede», e la fila di gesti si fermava li', subito prima di «Prenota i posti» (26/12/2026, con un'AI vera)."""
+    detto, suo = piano(str(atteso or "")[:200]).replace("è", "e'"), piano(str(nome or "")[:200])
+    if not detto or corto(detto) == corto(suo):
+        return None
+    if (come := si_o_no(detto)) is not None:
+        return come
+    sue = {p for p in re.findall(r"\w{3,}", suo) if p not in ("non", "not", "nicht", "pas", "senza", "ohne", "sans", "without")}
+    resto = " ".join(p for p in _DI_CASELLA.sub(" ", detto.replace(suo, " ") if suo else detto).split() if p not in sue)
+    resto = re.sub(r"^(?:e|di|della|del|the|la|il|le|i|of|su|sulla|per) | (?:e|di|su)$", "", resto).strip()
+    if (come := si_o_no(resto)) is not None:
+        return come
+    return False if _TOLTA.fullmatch(resto) else True if _MESSA.fullmatch(resto) else None
+
+
 def com_e_adesso(atteso, e: dict | None) -> bool | None:
     """«Mi aspetto: spuntata», detto di una casella: non e' una scritta da cercare nella pagina, e' come sta lei. None = non parlava di questo. Prima si rispondeva «spuntata, che ti
     aspettavi, NON si vede» proprio dopo averla spuntata, e la si toglieva di nuovo (24/12/2026)."""
-    voluto, ora = si_o_no(atteso), acceso(e or {})
+    voluto, ora = stato_atteso(atteso, (e or {}).get("n")), acceso(e or {})
     return None if voluto is None or ora is None else voluto is ora
 
 

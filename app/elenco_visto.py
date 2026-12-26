@@ -510,6 +510,8 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
     if nome in _CLICCA and not a.get("doppio") and str(a.get("tasto") or "").lower()[:5] not in ("destr", "right"):
         _n, tipo, suo, dentro = _di_chi(elenco, a, bool(testo))
         aspetta = str(a.get("mi_aspetto") or "").strip()
+        if tipo in ("casella", "scelta") or si_spunta(a.get("nome")):
+            return nome, _una_spunta(a, tipo, suo, aspetta)
         testo = testo or str(a.get("voce") or "") if tipo == "menu a tendina" else testo
         if tipo == "menu a tendina" and not testo and aspetta and not (dopo and pc_pagina.piano(dopo.get("nome")) == pc_pagina.piano(aspetta)):
             testo = aspetta   # «clicca Persone, mi aspetto 4»: vuole il 4
@@ -525,6 +527,27 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
                 a["sostituisci"] = True   # riempire un campo gia' pieno vuol dire metterci questo, non aggiungerlo in fondo
             return _CLICCA[nome], a
     return nome, a
+
+
+_SPUNTA = re.compile(r"(?i)^\s{0,3}(?:\d{1,3}\.\s{0,2})?(?:casella|scelta)\s?:")
+
+
+def si_spunta(nome) -> bool:
+    """«casella: Mandatemi le novità»: detta cosi' non e' il pulsante che manda, anche se comincia allo stesso modo."""
+    return bool(_SPUNTA.match(str(nome or "")))
+
+
+def _una_spunta(a: dict, tipo: str, suo: str, aspetta: str) -> dict:
+    """Un clic su una casella. «Mi aspetto: deselezionata» e' come deve restare lei: lo si chiede cosi' al PC, che se e' gia' a posto non la tocca. E «Mandatemi le novità», «Prenoto anche il pranzo»,
+    «Confermo di aver letto» cominciano come il pulsante che chiude: spuntarle valeva come averlo premuto, e il lavoro risultava finito (26/12/2026)."""
+    a, casella = dict(a), tipo == "casella" or not tipo and re.match(r"(?i)^\s{0,3}(?:\d{1,3}\.\s{0,2})?casella", str(a.get("nome") or "")) is not None
+    if aspetta and (come := pc_pagina.stato_atteso(aspetta, suo or _senza_tipo(a.get("nome")))) is not None and (come or casella) and a.get("acceso") in (None, come):   # una scelta tonda non si toglie: se ne prende un'altra
+        a["acceso"] = come
+        a.pop("mi_aspetto", None)
+    from . import fine_lavoro, ha_risposto   # solo qui: si appoggiano a questo
+    if tipo and suo and not si_spunta(a.get("nome")) and (ha_risposto.finale(suo) or fine_lavoro._CHIUDE.search(suo)):
+        a["nome"] = f"{tipo}: {suo}"
+    return a
 
 
 def dove_scrivere(stato: dict, nome: str, a: dict) -> dict:

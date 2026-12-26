@@ -68,7 +68,7 @@ def si_lamenta(testo) -> bool:
 def finale(nome) -> bool:
     """Il pulsante che manda via il lavoro: «Invia la richiesta», «Salva», «Registra lettura»."""
     n = pc_pagina.nome_pulito(elenco_visto._senza_tipo(str(nome or "")))   # «pulsante: Salva il giorno», come glielo scrive l'app: senza, dopo averlo premuto risultava ancora da salvare (26/12/2026)
-    return bool(_FINALE.search(n)) and not _CERCA.match(n)
+    return bool(_FINALE.search(n)) and not _CERCA.match(n) and not elenco_visto.si_spunta(nome)
 
 
 _SI_PREME = ("pulsante", "link", "voce di menu", "scheda")
