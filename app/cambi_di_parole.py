@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import elenco_visto, pc_pagina
+from . import elenco_visto
 from .quale_riga import liscio
 
 _I = re.IGNORECASE

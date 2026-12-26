@@ -14,7 +14,7 @@ import re
 import threading
 import time
 
-from . import campi_data, dove_app, elementi, elenchi_grandi, finestra_file, gesti_delicati, insieme, mano, occupati, pc_chiudi, pc_guardia, pc_pagina, posto, tabelle, turno_schermo
+from . import campi_data, dove_app, elementi, elenchi_grandi, finestra_file, gesti_delicati, insieme, occupati, pc_chiudi, pc_guardia, pc_pagina, posto, tabelle, turno_schermo
 from .strato import mac
 
 ASPETTA_PRESSIONE = 4.0   # secondi: certi programmi rispondono solo quando si chiude la finestrella che hanno aperto

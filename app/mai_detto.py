@@ -12,7 +12,7 @@ import datetime
 import difflib
 import re
 
-from . import controllo_finale, dato_rimasto, date_campo, dieta, elenco_visto, estranei, fine_lavoro, pc_pagina, verita
+from . import dato_rimasto, date_campo, dieta, elenco_visto, estranei, fine_lavoro, pc_pagina, verita
 
 _I = re.IGNORECASE
 _PERSONALI = re.compile(

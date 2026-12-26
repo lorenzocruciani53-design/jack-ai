@@ -10,7 +10,6 @@ Le date si leggono come le scrive la gente negli appunti: «mar 3», «3/11», �
 from __future__ import annotations
 
 import datetime
-import json
 import re
 
 from . import conti_giusti, dato_rimasto, date_campo, elenco_visto, fine_lavoro, pc_pagina

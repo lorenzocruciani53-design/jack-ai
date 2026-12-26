@@ -13,7 +13,7 @@ import io
 import re
 import unicodedata
 
-from . import conti_foglio, tabelle_scritte
+from . import tabelle_scritte
 
 TIPI = {
     "word": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "documento Word"),

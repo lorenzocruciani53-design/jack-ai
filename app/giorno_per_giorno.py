@@ -11,7 +11,6 @@ import datetime
 import re
 
 from . import nessuno_fuori, numeri_in_ordine
-from .quale_riga import liscio
 
 _I = re.IGNORECASE
 _VUOLE = re.compile(r"\bgiorno (?:per|dopo) giorno\b|\bgiornata per giornata\b|\bitinerari\w*|\b(?:un|il|col|del|uno col) programma (?:del(?:la|l['’])?|dei|di viaggio|per (?:il|la|i)|con gli orari|con le ore|delle giornate)\b|\bscaletta\b|\bday[- ](?:by|after)[- ]day\b|\bitinerary\b|"
