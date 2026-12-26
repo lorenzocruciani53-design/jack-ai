@@ -14,8 +14,8 @@ router = APIRouter()
 
 # --- Informativa privacy e termini di servizio --------------------------------------
 
-VERSIONE_LEGALE = "2026-12-24"
-_DATA_LEGALE = "24 dicembre 2026"  # il posto potenziato del Team vale per una persona alla settimana; prima: il credito e i lavori a prezzo fisso, i siti che si mettono online; prima: la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
+VERSIONE_LEGALE = "2026-12-26"
+_DATA_LEGALE = "26 dicembre 2026"  # allegati e chat col PIN solo a chi non addestra, e i 30 giorni di Anthropic; prima: il posto potenziato del Team vale per una persona alla settimana; prima: il credito e i lavori a prezzo fisso, i siti che si mettono online; prima: la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita",
                   "team": "Condizioni di Jack Team", "note": "Note legali"}
 

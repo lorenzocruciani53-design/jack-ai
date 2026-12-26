@@ -180,7 +180,7 @@ crediti.addebita_dollari = addebito_finto
 mostrati: list = []
 
 
-async def flusso_finto(anthropic, parametri, su_testo, veloce):
+async def flusso_finto(anthropic, parametri, su_testo, veloce, piu_forte=False):
     su_testo("Capitolo 1. C'era una vol")
     return risposta("max_tokens", testo("Capitolo 1. C'era una vol"))
 

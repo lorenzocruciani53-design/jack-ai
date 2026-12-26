@@ -172,7 +172,7 @@ r = asyncio.run(R.chat_completion([], "Che c'è scritto?", username=u, image_dat
 ver(visto == [True] and r.get("riservato") is True, "la foto mandata da chi è in un Team è riservata, anche per i messaggi dopo", (visto, r))
 visto.clear()
 r = asyncio.run(R.chat_completion([], "Che c'è scritto?", username="solo", image_data_url=FOTO))
-ver(visto == [False] and not r.get("riservato"), "per chi non è in un Team non cambia niente", (visto, r))
+ver(visto == [True] and not r.get("riservato"), "una foto è riservata anche per chi non è in un Team (26/12/2026), senza spegnere il resto nei messaggi dopo", (visto, r))
 visto[:] = ["piene"]
 r = asyncio.run(R.chat_completion([], "Che c'è scritto?", username=u, image_data_url=FOTO))
 ver(r["reply"] == K.FOTO_PIU_TARDI, "se chi non conserva i dati è occupato lo dice, e non la dà ad altri", r)

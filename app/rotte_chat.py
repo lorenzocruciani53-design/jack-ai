@@ -11,7 +11,7 @@ from collections import Counter
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, parole_sue, piani, preferenze, push, riassunto_chat, rilettura, riparte, sono_io, storage, users
+from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, parole_sue, piani, preferenze, push, registro_ai, riassunto_chat, rilettura, riparte, sono_io, storage, users
 from . import titolo_chat as nomi
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
@@ -652,6 +652,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     image_data_url = image_data_urls if len(image_data_urls) > 1 else (image_data_urls[0] if image_data_urls else None)
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
     tipo_crediti = "code" if (progetto_codice or luogo_pc) else "chat"
+    misura = registro_ai.apri("voce" if ctx.get("vocale") else "code" if tipo_crediti == "code" else "altro")   # quante AI chiama questo messaggio: solo numeri, mai il testo
     crediti.TIPO.set(tipo_crediti)  # per dire, in Impostazioni › Piano, cosa consuma di piu'
     # Un messaggio che puo' restare in attesa (riparte.py): non a voce, ne' in Jack Code (il PC potrebbe essere spento, o usato da
     # qualcun altro), ne' una modifica a meta' chat.
@@ -701,7 +702,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         ai_router.nota_del_ritardo(int((ctx.get("attesa") or {}).get("scritto") or 0))
     if nome_chat:
         try:
-            nome_chat.update(await nomi.esegui(user, conv_id, nome_chat, tutti, riassunto_chat.riservata(tutti)))
+            nome_chat.update(await nomi.esegui(user, conv_id, nome_chat, tutti, riassunto_chat.solo_a_chi_non_addestra(tutti, conv_protetta)))
         except Exception as exc:  # noqa: BLE001 - il database non risponde: Jack non deve dire «fatto»
             print(f"[titolo] chat non rinominata: {exc!r}", file=sys.stderr)
             nome_chat = {"solo": False, "nome": "", "detto": "Non è riuscito: la chat non è stata rinominata."}
@@ -728,6 +729,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             domanda=message if pezzi_testo_allegati or nome_chat else None,
             # Posta, Drive o Team gia' letti in questa chat (anche se ormai nel riassunto): solo chi non conserva i dati.
             riservata=riassunto_chat.riservata(tutti),
+            allegati=riassunto_chat.con_allegati([*tutti, {"role": "user", "content": nota_allegato}]),
         )
     except crediti.Esauriti as finiti:  # voleva un lavoro col credito, ma parlava d'altro: vale il limite
         return await a_limite_finito(finiti)
@@ -788,6 +790,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     _IN_CORSO.get(user, {}).pop(conv_id, None)
     _TESTI_IN_CORSO.pop((user, conv_id), None)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
+    registro_ai.chiudi(misura)
     diretta.fine(user, conv_id)  # salvata: gli altri dispositivi la mostrano subito, senza aspettare il titolo
     if not (conv_protetta or ctx.get("vocale") or dopo.get("solo_riserve")):
         rilettura.parti(user, conv_id, len(tutti) + 1, reply, esito.get("rileggi"), esito.get("bozze") or "")  # mentre l'utente legge: se c'e' un errore si corregge
@@ -811,11 +814,11 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     if nome_chat and nome_chat["nome"]:
         titolo_aggiornato, risposta["titolo_chiesto"] = nome_chat["nome"], True
     if riassunto_chat.serve([*tutti, *scambio]):  # chat diventata lunga: il riassunto si rifa' dopo, senza far aspettare
-        background_tasks.add_task(riassunto_chat.programma, conv_id)
+        background_tasks.add_task(riassunto_chat.programma, conv_id, conv_protetta)
     # Il nome della chat segue tutta la conversazione, a ogni messaggio (titolo_chat.py), senza far aspettare: se e' lento arriva
     # dopo, e intanto puoi gia' scrivere senza che il messaggio finisca in coda.
     lavoro_titolo = None if nome_chat and nome_chat["solo"] else asyncio.create_task(nomi.aggiorna(user, conv_id, [*tutti, *scambio], primo=e_primo_messaggio,
-                                                             riservata=bool(esito.get("riservato")) or riassunto_chat.riservata(tutti)))
+                                                             riservata=bool(esito.get("riservato")) or riassunto_chat.solo_a_chi_non_addestra([*tutti, *scambio], conv_protetta)))
     if lavoro_titolo:
         _LAVORI_IN_CORSO.add(lavoro_titolo)
         lavoro_titolo.add_done_callback(_LAVORI_IN_CORSO.discard)

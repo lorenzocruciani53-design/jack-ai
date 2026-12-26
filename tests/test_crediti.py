@@ -104,7 +104,7 @@ class _Flusso:
     async def __anext__(self): raise StopAsyncIteration
     async def get_final_message(self):
         return SimpleNamespace(usage=SimpleNamespace(input_tokens=10000, output_tokens=1000, cache_read_input_tokens=0, cache_creation_input_tokens=0),
-                               stop_reason="end_turn", content=[SimpleNamespace(type="text", text="fatto")], model="claude-opus-5-5")
+                               stop_reason="end_turn", content=[SimpleNamespace(type="text", text="fatto")], model="claude-opus-5-6")
 provider_claude._client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(stream=lambda **k: _Flusso())))
 async def chiama_claude(nome):
     await crediti.inizia(nome)

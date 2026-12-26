@@ -62,5 +62,35 @@ async def servizio():
     return a, b
 a, b = asyncio.run(servizio())
 ver(a and not b, "chiamata di servizio del Team riservata, le altre no")
+# Chat col PIN, documenti e foto: dal primo messaggio solo a chi non addestra, senza spegnere la ricerca sul web (26/12/2026).
+def visto(testo="spiegami bene questa cosa", history=(), **k):
+    preso = {}
+    async def finta(messages, model, tools=None):
+        preso.setdefault("riservato", ai_router._dati_riservati(messages))
+        preso.setdefault("web", any(t["function"]["name"] == "ricerca_web" for t in tools or []))
+        return {"choices": [{"message": {"role": "assistant", "content": "Ecco la spiegazione."}}]}
+    async def fai():
+        ai_router._RISERVATO.set(False)
+        await ai_router.chat_completion(list(history), testo, username="prova_riservato", **k)
+    vecchia, ai_router._chiama_con_riserve = ai_router._chiama_con_riserve, finta
+    try:
+        asyncio.run(fai())
+    finally:
+        ai_router._chiama_con_riserve = vecchia
+    return preso
+ver(visto()["riservato"] is False, "un messaggio normale resta a tutte le AI")
+p = visto(conv_protetta=True)
+ver(p["riservato"] is True and p["web"], "chat col PIN: solo chi non addestra, e la ricerca resta")
+ver(visto(allegati=True)["riservato"] is True, "un documento in questa chat")
+ver(visto(history=[{"role": "user", "content": "![referto.pdf](/media/x.pdf) che dice?"}, {"role": "assistant", "content": "Dice questo."}])["riservato"] is True, "un documento mandato prima")
+ver(visto(history=[{"role": "user", "content": "![Vocale 7s.weba](/media/x.weba)"}, {"role": "assistant", "content": "Va bene."}])["riservato"] is False, "un vocale e' un messaggio, non un documento")
+# Il modello piu' forte: solo dal piano Max in su, mai nei lavori col loro prezzo
+from app import crediti, provider_claude
+for chi, atteso in (({"piano": "max"}, True), ({"piano": "pro"}, False), ({"piano": "plus"}, False), ({"piano": "gratis"}, False), ({"piano": "gratis", "senza_limiti": True}, True), ({"piano": "max", "prezzo": True}, False), (None, False)):
+    segno = crediti._UTENTE.set(chi)
+    ver(crediti.puo_il_piu_forte() is atteso, f"il modello piu' forte: {chi}")
+    crediti._UTENTE.reset(segno)
+ver(provider_claude._prezzi(False, True)[:2] == (8, 40) and provider_claude._prezzi(False, False)[:2] == (4, 20) and provider_claude.quale_modello(False, True) == "claude-fable-5-2"
+    and provider_claude.quale_modello(True, True) == provider_claude.quale_modello(True, False), "ogni modello col suo prezzo, e il veloce resta veloce")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

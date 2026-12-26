@@ -11,6 +11,8 @@ Adesso, quando una chat diventa lunga:
      crediti dell'utente;
 - il riassunto si rifa' ogni tanto (non a ogni messaggio), dopo la risposta: nessuno aspetta;
 - ha un tetto: ogni volta si riscrive unendo il vecchio al nuovo, quindi non si allunga mai troppo;
+- (26/12/2026) le cose che servono sempre (nomi, numeri, date, allergie, decisioni) stanno in una scheda che il programma non lascia riscrivere: un
+  riassunto rifatto dieci volte se le perdeva. La scrive la stessa chiamata del riassunto; i numeri che nella chat non ci sono si scartano;
 - se i modelli gratuiti non rispondono, resta un riassunto fatto dal programma (le richieste intere e l'inizio
   delle risposte), mai peggio di prima; il riassunto vero si completa piu' tardi.
 
@@ -30,8 +32,10 @@ from datetime import datetime, timezone
 from . import config, storage
 
 VERSIONE = 1
-INTERI = 8                 # dopo ogni riassunto, gli ultimi messaggi che restano parola per parola
+INTERI = 6                 # dopo ogni riassunto, gli ultimi messaggi che restano parola per parola
 SOGLIA_MESSAGGI = 24       # messaggi non ancora riassunti oltre i quali si rifa' il riassunto
+SOGLIA_PIENI = 13          # ...oppure questi (dopo ogni riassunto, altre 4 domande), se pesano: messaggi corti costano meno a rileggerli che a riassumerli
+PESANO = 6_000             # caratteri
 SOGLIA_CARATTERI = 24_000  # ...oppure caratteri (le risposte lunghe pesano piu' del numero)
 PEZZO_RICHIESTA = 600      # ogni richiesta dell'utente: intera fino a qui, poi «[…]»
 PEZZO_CORTO = 160          # le richieste piu' vecchie, quando sono tante
@@ -39,6 +43,9 @@ TETTO_RICHIESTE = 6_000    # tutte le richieste insieme
 TETTO_JACK = 2_500         # il riassunto delle risposte di Jack: si riscrive, non si allunga
 PEZZO_SOSPESO = 300        # risposte non ancora riassunte (modelli gratuiti fermi): solo l'inizio
 TETTO_SOSPESO = 3_000
+TETTO_SCHEDA = 2_500       # la scheda fissa
+RIGA_SCHEDA = 160
+INCOLLATO = 4_000          # l'ultimo testo lungo dell'utente (o l'ultimo codice di Jack) finito nel riassunto: se ne parla ancora, e le prime 600 lettere non bastano
 INGRESSO = 20_000          # testo dato al modello gratuito per volta (i piu' piccoli non reggono di piu')
 PEZZO_INGRESSO = 4_000     # di ogni risposta molto lunga si da' al modello l'inizio e la fine
 GIRI = 3                   # pezzi riassunti al massimo in un colpo (una chat vecchia lunghissima: un po' per volta)
@@ -83,6 +90,20 @@ def ultimo(messaggi: list[dict]) -> dict | None:
 def riservata(messaggi: list[dict]) -> bool:
     """La chat contiene dati di posta, Drive, altre app collegate o del Team (anche in un messaggio ormai riassunto)?"""
     return any(m.get("riservato") for m in messaggi)
+
+
+_SUO_ALLEGATO = re.compile(r"!\[(?!Vocale \d)[^\]\n]{0,300}\]\(/media/")
+
+
+def con_allegati(messaggi: list[dict]) -> bool:
+    """L'utente ha messo in questa chat documenti, foto, audio o video? (Le immagini fatte da Jack non contano.) Va chiesto su tutta la chat: il
+    messaggio con l'allegato puo' essere gia' finito nel riassunto. Un vocale («Vocale 7s.weba», chat-invio.js) e' un messaggio detto invece che scritto."""
+    return any(m.get("role") == "user" and isinstance(m.get("content"), str) and _SUO_ALLEGATO.search(m["content"]) for m in messaggi)
+
+
+def solo_a_chi_non_addestra(messaggi: list[dict], protetta: bool = False) -> bool:
+    """Titoli, riassunti e schede di questa chat: solo ai servizi che non usano i testi per addestrare?"""
+    return protetta or riservata(messaggi) or con_allegati(messaggi)
 
 
 def prepara(messaggi: list[dict]) -> tuple[list[dict], str, str]:
@@ -162,6 +183,21 @@ def _sospese(messaggi: list[dict]) -> list[str]:
     return righe
 
 
+def _scheda(r: dict) -> list[str]:
+    """Le righe della scheda fissa (i riassunti salvati prima del 26/12/2026 non l'hanno)."""
+    return [x for x in r.get("scheda") or [] if isinstance(x, str)] if isinstance(r.get("scheda"), list) else []
+
+
+def _ancora_sul_tavolo(messaggi: list[dict], copre: int) -> list[str]:
+    """L'ultimo testo lungo dell'utente e l'ultimo codice di Jack, se sono finiti nel riassunto e dopo non ce n'e' stato un altro."""
+    fuori = []
+    for ruolo, va, nome in (("user", lambda c: len(_pulito(c)) > PEZZO_RICHIESTA, "L'ultimo testo lungo che ti ha dato l'utente"), ("assistant", lambda c: "```" in c, "L'ultima tua risposta con del codice")):
+        i = next((i for i in range(len(messaggi) - 1, -1, -1) if messaggi[i].get("role") == ruolo and va(str(messaggi[i].get("content") or ""))), -1)
+        if 0 <= i < copre:
+            fuori += ["", f"{nome}:", _taglia(_pulito(messaggi[i]["content"]), INCOLLATO)]
+    return fuori
+
+
 def testo(messaggi: list[dict], r: dict, breve: bool = False) -> str:
     """Il blocco aggiunto alle istruzioni di Jack. breve: per la voce, dove le istruzioni devono restare corte."""
     copre = r["copre"]
@@ -173,6 +209,9 @@ def testo(messaggi: list[dict], r: dict, breve: bool = False) -> str:
         "quello che avete gia' detto e deciso; se ti serve un dettaglio che qui non c'e', chiedilo invece di "
         "inventarlo.",
     ]
+    scheda = _scheda(r)
+    if scheda:
+        parti += ["", "SCHEDA DI QUESTA CHAT (cose dette o decise qui: valgono finche' l'utente non le cambia):", *(f"- {x}" for x in scheda)]
     jack = r["testo"].strip()
     if jack:
         parti += ["", "Cosa hai risposto e fatto tu (riassunto):", jack]
@@ -186,6 +225,7 @@ def testo(messaggi: list[dict], r: dict, breve: bool = False) -> str:
     richieste = _richieste(messaggi[:copre])
     if richieste:
         parti += ["", "Cosa ha chiesto l'utente, con le sue parole (dalla richiesta piu' vecchia):", *richieste]
+    parti += _ancora_sul_tavolo(messaggi, copre)
     return "\n".join(parti)
 
 
@@ -199,7 +239,8 @@ def serve(messaggi: list[dict]) -> bool:
     """Va rifatto (o completato) il riassunto? Solo dopo una risposta, guardando tutta la chat."""
     r = ultimo(messaggi)
     resto = messaggi[r["copre"] if r else 0:]
-    if len(resto) > INTERI and (len(resto) > SOGLIA_MESSAGGI or _lungo(resto) > SOGLIA_CARATTERI):
+    if len(resto) > INTERI and (len(resto) > SOGLIA_MESSAGGI or _lungo(resto) > SOGLIA_CARATTERI
+                                or len(resto) > SOGLIA_PIENI and _lungo(resto) > PESANO):
         return True
     return bool(r) and r["ai_fino"] < r["copre"]  # resta da riassumere una parte (modelli gratuiti fermi prima)
 
@@ -253,8 +294,58 @@ ISTRUZIONI = (
     "scrivi che l'ha detto ma non risulta fatto. Non copiare le note ne' i nomi degli strumenti.\n"
     "Regole: in italiano; elenco puntato con frasi brevi; niente saluti, niente commenti, niente consigli nuovi; "
     "non inventare niente; al massimo {tetto} caratteri. Se c'e' un riassunto precedente, uniscilo alla parte nuova "
-    "in un solo riassunto: non ripetere, togli quello che e' stato superato o corretto dopo."
+    "in un solo riassunto: non ripetere, togli quello che e' stato superato o corretto dopo.\n"
+    "Prima del riassunto scrivi la scheda: i fatti della parte nuova che serviranno anche tra cento messaggi. Solo nomi con chi sono, numeri e misure, date e ore, "
+    "allergie, malattie e divieti, budget, gusti e decisioni prese. Una riga corta per fatto, con di chi o di che cosa si parla («Il figlio Leo e' allergico alle "
+    "arachidi»). Solo fatti detti nella chat; niente spiegazioni, consigli o domande aperte (quelle vanno nel riassunto). Se un fatto della scheda di prima e' cambiato, copia la riga vecchia sotto SUPERATO "
+    "e scrivi quella nuova sotto SCHEDA. Se non c'e' niente di nuovo, lascia vuoto.\n"
+    "Rispondi con questi tre titoli, in quest'ordine:\nSCHEDA:\n- ...\nSUPERATO:\n- ...\nRIASSUNTO:\n- ..."
 )
+
+_TITOLO = re.compile(r"(?im)^[#*\s]{0,6}(SCHEDA|SUPERATO|RIASSUNTO)\b[^\n:]{0,40}:?[*\s]*$|^[#*\s]{0,6}(SCHEDA|SUPERATO|RIASSUNTO)[* ]*:[* ]*")
+_NON_SI_PERDE = re.compile(r"(?i)allerg|intolleran|celiac|diabet|malatt|farmac|incinta|non (?:puo|può|mangia|beve|vuole)|vietat|divieto")
+
+
+def _in_parti(risposta: str) -> tuple[str, list[str], list[str]]:
+    """(riassunto, righe nuove della scheda, righe superate). Senza i titoli e' tutto riassunto."""
+    risposta = re.sub(r"<think>.*?</think>", "", str(risposta or ""), flags=re.S)
+    trovati = list(_TITOLO.finditer(risposta))
+    if not any((m[1] or m[2]).upper() == "RIASSUNTO" for m in trovati):
+        return ("" if trovati else risposta), [], []
+    pezzi: dict[str, str] = {}
+    for m, dopo in zip(trovati, [*trovati[1:], None]):
+        pezzi.setdefault((m[1] or m[2]).upper(), risposta[m.end():dopo.start() if dopo else len(risposta)].strip())
+
+    def righe(nome: str) -> list[str]:
+        pulite = (re.sub(r"^[-*•\s]+", "", x).replace("**", "").strip() for x in pezzi.get(nome, "").splitlines())
+        return [_taglia(x, RIGA_SCHEDA) for x in pulite if len(x) > 5 and not (len(x) < 40 and re.match(r"(?i)\W*(?:nessun|niente|nulla|vuot|\.\.\.)", x)) and not re.match(r"(?i)domand\w* apert", x)][:25]
+    return pezzi["RIASSUNTO"], righe("SCHEDA"), righe("SUPERATO")
+
+
+def _le_parole(riga: str) -> set[str]:
+    return set(re.findall(r"[a-zà-ù]{3,}|\d+", riga.lower()))
+
+
+def _somiglia(a: str, b: str) -> float:
+    x, y = _le_parole(a), _le_parole(b)
+    return len(x & y) / max(1, len(x | y))
+
+
+def _unisci(scheda: list[str], nuove: list[str], superate: list[str], fonte: str) -> list[str]:
+    """La scheda aggiornata. La cambia il programma: una riga va via solo se l'AI dice quale, o se non c'e' piu' posto (mai allergie e divieti)."""
+    scheda = list(scheda)
+    detti = set(re.findall(r"\d+", fonte))
+    nuove = [x for x in nuove if set(re.findall(r"\d+", x)) <= detti]   # un numero che nella chat non c'e' l'ha inventato
+    for via in superate:
+        simile = max(scheda, key=lambda x: _somiglia(x, via), default="")
+        if simile and _somiglia(simile, via) >= 0.7:
+            scheda.remove(simile)
+    for x in nuove:
+        if not any(_somiglia(x, y) >= 0.85 for y in scheda):
+            scheda.append(x)
+    while sum(len(x) + 3 for x in scheda) > TETTO_SCHEDA:
+        scheda.pop(next((i for i, x in enumerate(scheda) if not _NON_SI_PERDE.search(x)), 0))
+    return scheda
 
 
 def _risposta_buona(testo: str) -> str:
@@ -275,21 +366,25 @@ def _risposta_buona(testo: str) -> str:
     return testo.strip()
 
 
-async def _riassumi(vecchio: str, parte: list[dict], riservata: bool = False) -> str:
-    """Il riassunto aggiornato delle risposte di Jack, da un modello gratuito. '' se non riesce."""
+async def _riassumi(vecchio: str, parte: list[dict], riservata: bool = False, scheda: list[str] | None = None) -> tuple[str, list[str]]:
+    """(il riassunto aggiornato delle risposte di Jack, la scheda aggiornata), da un modello gratuito. Il riassunto e' '' se non riesce."""
     from . import ai_router  # qui: ai_router importa gia' mezza app
 
-    domanda = (f"Riassunto precedente:\n{vecchio.strip() or '(nessuno)'}\n\n"
-               f"Parte nuova della chat:\n{_per_il_modello(parte)}\n\n"
-               "Ora scrivi solo il riassunto aggiornato, in italiano.")
+    scheda, nuova_parte = scheda or [], _per_il_modello(parte)
+    prima = "\n".join(f"- {x}" for x in scheda) or "(vuota)"
+    domanda = (f"Scheda di prima (non ripeterla):\n{prima}\n\nRiassunto precedente:\n{vecchio.strip() or '(nessuno)'}\n\n"
+               f"Parte nuova della chat:\n{nuova_parte}\n\n"
+               "Ora scrivi SCHEDA, SUPERATO e RIASSUNTO, in italiano.")
     risposta = await ai_router.chiamata_di_servizio([
         {"role": "system", "content": ISTRUZIONI.format(tetto=TETTO_JACK)},
         {"role": "user", "content": domanda},
     ], riservata=riservata)  # chat con posta, Drive o dati del Team: solo servizi che non addestrano
-    return _risposta_buona(risposta)
+    detto, nuove, superate = _in_parti(risposta)
+    detto = _risposta_buona(detto)
+    return detto, _unisci(scheda, nuove, superate, nuova_parte + vecchio + prima) if detto else scheda
 
 
-async def aggiorna(conv_id: str) -> None:
+async def aggiorna(conv_id: str, protetta: bool = False) -> None:
     """Dopo una risposta: se la chat e' diventata lunga, rifa' il riassunto. Mai due insieme per la stessa chat;
     con i modelli gratuiti fermi si riprova dopo PAUSA_ERRORE."""
     if not conv_id or conv_id in _IN_CORSO:
@@ -302,19 +397,20 @@ async def aggiorna(conv_id: str) -> None:
         r = ultimo(messaggi)
         copre = _confine(messaggi, r["copre"] if r else 0)
         ai_fino, scritto = (r["ai_fino"], r["testo"]) if r else (0, "")
+        scheda = _scheda(r) if r else []
         if time.monotonic() >= _FERMO.get(conv_id, 0):
             for _ in range(GIRI):
                 if ai_fino >= copre:
                     break
                 fine = _pezzo(messaggi, ai_fino, copre)
-                nuovo = await _riassumi(scritto, messaggi[ai_fino:fine], any(m.get("riservato") for m in messaggi))
+                nuovo, scheda = await _riassumi(scritto, messaggi[ai_fino:fine], solo_a_chi_non_addestra(messaggi, protetta), scheda)
                 if not nuovo:
                     _FERMO[conv_id] = time.monotonic() + PAUSA_ERRORE
                     break
                 ai_fino, scritto = fine, nuovo
         if r and copre == r["copre"] and ai_fino == r["ai_fino"]:
             return  # niente di nuovo da salvare
-        riassunto = {"v": VERSIONE, "copre": copre, "ai_fino": ai_fino, "testo": scritto,
+        riassunto = {"v": VERSIONE, "copre": copre, "ai_fino": ai_fino, "testo": scritto, "scheda": scheda,
                      "impronta": _impronta(messaggi[:copre]), "quando": datetime.now(timezone.utc).isoformat()}
         await asyncio.to_thread(storage.metti_riassunto, conv_id, copre - 1, riassunto)
     except Exception as exc:  # noqa: BLE001 - un riassunto mancato non deve mai rovinare la chat
@@ -323,10 +419,10 @@ async def aggiorna(conv_id: str) -> None:
         _IN_CORSO.discard(conv_id)
 
 
-def programma(conv_id: str) -> None:
+def programma(conv_id: str, protetta: bool = False) -> None:
     """Fa partire il riassunto senza far aspettare nessuno (il compito resta vivo fino alla fine)."""
     try:
-        compito = asyncio.get_running_loop().create_task(aggiorna(conv_id))
+        compito = asyncio.get_running_loop().create_task(aggiorna(conv_id, protetta))
     except RuntimeError:
         return
     _COMPITI.add(compito)

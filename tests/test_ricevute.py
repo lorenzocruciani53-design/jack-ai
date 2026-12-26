@@ -124,7 +124,7 @@ cid = storage.crea_conversazione("ricevute", None)["id"]
 try:
     copione[:] = [chiamata("crea_promemoria", testo="Chiamare il dentista", quando=domani),
                   {"content": "Fatto, ti ricordo di chiamare il dentista domani alle 9."}]
-    esito = asyncio.run(ai_router.chat_completion([], "ricordami domani alle 9 di chiamare il dentista",
+    esito = asyncio.run(ai_router.chat_completion([], "ricordami il dentista domani alle 9",
                                                   username="ricevute", conv_id_corrente=cid))
     ricevute = esito.get("ricevute") or []
     chk("promemoria vero: una ricevuta ✓ riletta dal database",

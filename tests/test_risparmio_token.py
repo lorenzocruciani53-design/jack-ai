@@ -30,7 +30,7 @@ def chk(n, c, extra=""):
 mandate, copione = [], []
 
 
-async def flusso(anthropic, parametri, su_testo, veloce):
+async def flusso(anthropic, parametri, su_testo, veloce, piu_forte=False):
     mandate.append(parametri)
     passo = copione.pop(0) if copione else "Ecco la risposta."
     if isinstance(passo, tuple):
@@ -87,7 +87,7 @@ scrivi("perché il cielo è blu?")
 chk("una domanda: meno di metà", mandate and peso(mandate[0]) < INTERA / 2, mandate and (peso(mandate[0]), INTERA))
 
 freddo()
-scrivi("ricordami domani alle 9 di chiamare Luca", ("calcola", {"espressione": "2+2"}), "Fatto.")
+scrivi("ricordami domani di chiamare Luca quando esce dal lavoro alle 5", ("calcola", {"espressione": "2+2"}), "Fatto.")
 chk("lo stesso lavoro, giro dopo giro: strumenti e istruzioni uguali, se no si ripagano", len(mandate) >= 2 and mandate[0]["tools"] == mandate[1]["tools"]
     and mandate[0]["system"] == mandate[1]["system"] and mandate[0].get("cache_control"), len(mandate))
 chk("  e lo strumento giusto c'è", "crea_promemoria" in [t["name"] for t in mandate[0]["tools"]])

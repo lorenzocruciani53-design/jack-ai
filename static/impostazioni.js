@@ -3266,6 +3266,7 @@
     const segnalazioni = h("div", {}, ui.caricamento());
     const servizi = h("div", {}, ui.caricamento());
     const controlli = h("div", {});
+    const messaggi = h("div", {});
     let tipo = "";
     const nota = (t) => h("p", { class: "imp-nota gest-vuoto" }, t);
     const quando = (iso) => (iso ? new Date(iso).toLocaleString(window.LOCALE_APP || "it-IT", { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -3278,7 +3279,21 @@
       ui.gruppo("Segnalazioni", [h("div", { class: "imp-riga imp-colonna" },
         ui.segmenti([["", "Tutte"], ["problema", "Problemi"], ["idea", "Idee"], ["altro", "Altro"]], "", (v) => { tipo = v; caricaSegnalazioni(); }, "Tipo di segnalazione")),
       segnalazioni]),
+      messaggi,
       servizi);
+
+    // ---- quante AI chiama un messaggio, per tipo di domanda (registro_ai.py): solo numeri, da quando il server è partito
+    chiama("/api/gestione/servizi-ai").then((r) => {
+      if (!viva() || !r.ok || !r.dati.messaggi?.length) return;
+      const cifre = (v, d = 0) => Number(v).toLocaleString(window.LOCALE_APP || "it-IT", { maximumFractionDigits: d });
+      const tutti = r.dati.messaggi.reduce((s, t) => s + t.messaggi, 0);
+      const chiamate = r.dati.messaggi.reduce((s, t) => s + t.chiamate + t.chiamate_dopo, 0);
+      messaggi.replaceChildren(ui.gruppo("Quanto lavora l'AI", r.dati.messaggi.map((t) => h("div", { class: "imp-riga" },
+        ui.testo(`${{ delicato: "Salute, legge e soldi", code: "Jack Code", chiacchiera: "Chiacchiere", altro: "Altri messaggi" }[t.tipo] || t.tipo[0].toUpperCase() + t.tipo.slice(1)} · ${cifre(t.messaggi)}`, t.tipo === "senza AI" ? "Risposte date dal programma, senza chiamare nessuna AI." :
+          `In media, chiamate prima della risposta: ${cifre(t.chiamate / t.messaggi, 1)}, dopo: ${cifre(t.chiamate_dopo / t.messaggi, 1)}. Token letti: ${cifre(t.entrati / t.messaggi)}, scritti: ${cifre(t.usciti / t.messaggi)}.`
+          + (t.dalla_memoria ? ` Riletti a poco prezzo: ${cifre(100 * t.dalla_memoria / Math.max(1, t.entrati))}%.` : "") + (t.forte ? ` Modello più forte: ${cifre(t.forte)} volte.` : ""))))
+        , `${cifre(tutti)} messaggi e ${cifre(chiamate)} chiamate da quando il server è partito. Si contano solo i numeri: né i testi né chi scrive.`));
+    });
 
     // ---- numeri e stato del server
     chiama("/api/gestione/panoramica").then((r) => {

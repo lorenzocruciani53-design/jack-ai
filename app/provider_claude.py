@@ -7,7 +7,11 @@ difficili, lavori in sottofondo e quando un problema resiste ai modelli gratuiti
 Il resto di Jack parla il formato «OpenAI» (messages con tool_calls / role "tool"): qui si traduce
 avanti e indietro, cosi' il ciclo degli strumenti, il quaderno e tutto il resto restano uguali.
 
-Cose da sapere su questo modello (claude-opus-5-5):
+Tre modelli (26/12/2026): quello veloce per i messaggi normali, Opus per ragionare a fondo e, solo col piano Max e solo sulle domande piu' difficili,
+Fable, che costa il doppio (il doppio dei crediti: chi gestisce Jack non ci rimette).
+
+Cose da sapere su Opus 5.6 e Fable 5.2:
+- il servizio conserva le richieste 30 giorni (non le usa per addestrare): e' scritto nella pagina della privacy;
 - ragiona sempre prima di rispondere (thinking adattivo); la profondita' si regola con `effort`;
 - i suoi blocchi di ragionamento vanno ripassati intatti nei giri successivi dello stesso lavoro:
   li teniamo da parte (_BLOCCHI) legati all'id della chiamata di strumento. Jack a volte accorcia la
@@ -34,13 +38,16 @@ from datetime import datetime
 
 from . import config, crediti, provider_ai
 
-MODELLO = "claude-opus-5-5"
-NOME = "Claude Opus 5.5"
-# Dollari per milione di token (listino Anthropic, Opus 5.5).
+MODELLO = "claude-opus-5-6"
+NOME = "Claude Opus 5.6"
+# Dollari per milione di token (listino Anthropic, Opus 5.6).
 PREZZO_INGRESSO = 4.00
 PREZZO_USCITA = 20.00
 PREZZO_CACHE_LETTA = 0.20
 PREZZO_CACHE_SCRITTA = 5.00   # 1,25 volte l'ingresso (cache di 5 minuti)
+# Il piu' forte (Fable 5.2): vedi crediti.puo_il_piu_forte.
+MODELLO_PIU_FORTE = "claude-fable-5-2"
+PREZZI_PIU_FORTE = (8.00, 40.00, 0.20, 10.00)
 # Il modello veloce (Haiku 5.5) risponde ai messaggi normali di chi ha un piano: circa un millesimo di dollaro a
 # messaggio, contro i modelli gratuiti che erano gli stessi del piano Gratis. Niente riserve sul server (fallbacks):
 # questo modello non le ha; se non risponde si torna ai gratuiti.
@@ -49,6 +56,16 @@ MODELLO_VELOCE = "claude-haiku-5-5"
 PREZZI_VELOCE = (0.10, 0.50, 0.01, 0.125)
 BETA = ["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"]
 MAX_TOKEN = 64000
+
+
+
+def quale_modello(veloce: bool = False, piu_forte: bool = False) -> str:
+    return MODELLO_VELOCE if veloce else MODELLO_PIU_FORTE if piu_forte else MODELLO
+
+
+def _prezzi(veloce: bool = False, piu_forte: bool = False) -> tuple[float, float, float, float]:
+    return PREZZI_VELOCE if veloce else PREZZI_PIU_FORTE if piu_forte else (PREZZO_INGRESSO, PREZZO_USCITA, PREZZO_CACHE_LETTA, PREZZO_CACHE_SCRITTA)
+
 
 _lock = threading.Lock()
 _client = None
@@ -198,10 +215,10 @@ def _salva() -> None:
             _salvataggio_in_corso[0] = False
 
 
-def _conta(usage, veloce: bool = False) -> float:
+def _conta(usage, veloce: bool = False, piu_forte: bool = False) -> float:
     if usage is None:
         return 0.0
-    ingresso, uscita, letta, scritta = PREZZO_INGRESSO, PREZZO_USCITA, PREZZO_CACHE_LETTA, PREZZO_CACHE_SCRITTA
+    ingresso, uscita, letta, scritta = _prezzi(veloce, piu_forte)
     if veloce:
         domanda = sum(getattr(usage, k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
         ingresso, uscita, letta, scritta = (x * (5 if domanda > 100_000 else 1) for x in PREZZI_VELOCE)
@@ -398,13 +415,13 @@ _IN_MEMORIA: dict[tuple, float] = {}      # (modello, strumenti) -> ultimo uso v
 _ARRIVI: dict[tuple, deque] = {}
 
 
-def _impronta(veloce: bool, tools: list[dict] | None) -> tuple:
-    return (MODELLO_VELOCE if veloce else MODELLO, hashlib.sha256(json.dumps(strumenti(tools), sort_keys=True, ensure_ascii=False).encode()).hexdigest())
+def _impronta(veloce: bool, tools: list[dict] | None, piu_forte: bool = False) -> tuple:
+    return (quale_modello(veloce, piu_forte), hashlib.sha256(json.dumps(strumenti(tools), sort_keys=True, ensure_ascii=False).encode()).hexdigest())
 
 
-def conviene_intera(veloce: bool, tools: list[dict] | None) -> bool:
+def conviene_intera(veloce: bool, tools: list[dict] | None, piu_forte: bool = False) -> bool:
     """Da chiamare una volta per messaggio: True = strumenti e istruzioni fisse interi (sono in memoria, o ci staranno), False = a dieta."""
-    chiave, adesso = _impronta(veloce, tools), time.monotonic()
+    chiave, adesso = _impronta(veloce, tools, piu_forte), time.monotonic()
     if len(_ARRIVI) > 500:   # ogni insieme di strumenti e' una voce: quelle vecchie non servono piu'
         for k in [k for k, v in _ARRIVI.items() if adesso - v[-1] > DURA]:
             _ARRIVI.pop(k, None)
@@ -425,7 +442,7 @@ def _a_blocchi(sistema: str, inizio: str) -> list[dict] | str:
 # ---------------------------------------------------------------- chiamata
 
 async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: str = "high",
-                 su_testo=None, veloce: bool = False, inizio: str = "") -> dict:
+                 su_testo=None, veloce: bool = False, inizio: str = "", piu_forte: bool = False) -> dict:
     """inizio: la parte delle istruzioni uguale per tutti (vedi sopra). Ritorna la risposta nel formato OpenAI che usa il resto di Jack. `su_testo(pezzo)` riceve il
     testo man mano che arriva. Solleva ClaudeNonDisponibile se non si puo' usare o non risponde."""
     if not disponibile():
@@ -434,7 +451,7 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
 
     sistema, msgs = converti(messages)
     parametri = dict(
-        model=MODELLO_VELOCE if veloce else MODELLO, max_tokens=16000 if veloce else MAX_TOKEN, messages=msgs,
+        model=quale_modello(veloce, piu_forte), max_tokens=16000 if veloce else MAX_TOKEN, messages=msgs,
         betas=[b for b in BETA if not (veloce and b.startswith("server-side-fallback"))],
         thinking={"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
         output_config={"effort": effort},
@@ -455,26 +472,27 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
         # dollaro anche con pochi crediti rimasti, e si finiva sotto lo zero (a spese di chi gestisce Jack).
         liberi = crediti.crediti_liberi(in_fondo=True)
         if liberi is not None:
-            ingresso = _stima_ingresso(sistema, msgs, lista)
-            token = int((liberi / crediti.CREDITI_PER_DOLLARO - ingresso) / PREZZO_USCITA * 1_000_000)
+            costa_leggere, costa_scrivere = _prezzi(piu_forte=piu_forte)[:2]
+            ingresso = _stima_ingresso(sistema, msgs, lista) * costa_leggere / PREZZO_INGRESSO
+            token = int((liberi / crediti.CREDITI_PER_DOLLARO - ingresso) / costa_scrivere * 1_000_000)
             if token < MIN_TOKEN_PROFONDO:
                 raise ClaudeNonDisponibile("crediti che restano non bastano per il ragionamento profondo")
             parametri["max_tokens"] = min(MAX_TOKEN, token)
-            massimo = math.ceil((ingresso + parametri["max_tokens"] * PREZZO_USCITA / 1_000_000) * crediti.CREDITI_PER_DOLLARO)
+            massimo = math.ceil((ingresso + parametri["max_tokens"] * costa_scrivere / 1_000_000) * crediti.CREDITI_PER_DOLLARO)
     stima = crediti.riserva_claude(veloce, massimo)  # piu' passi insieme (gli aiutanti dei lavori) non superano i crediti
     if stima is None:
         raise ClaudeNonDisponibile("crediti gia' impegnati da altri passi in corso")
     try:
-        risposta = await _flusso(anthropic, parametri, su_testo, veloce)
+        risposta = await _flusso(anthropic, parametri, su_testo, veloce, piu_forte)
     except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
         raise _errore_servizio(anthropic, exc) from exc
     finally:
         crediti.libera_claude(stima)
     uso = getattr(risposta, "usage", None)
-    await crediti.addebita_dollari(_conta(uso, veloce), veloce)  # i crediti di chi la usa
+    await crediti.addebita_dollari(_conta(uso, veloce, piu_forte), veloce)  # i crediti di chi la usa
     nuovi, letti, scritti = (getattr(uso, k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
     if isinstance(parametri.get("system"), list) and letti + scritti > 0:
-        _IN_MEMORIA[_impronta(veloce, tools)] = time.monotonic()
+        _IN_MEMORIA[_impronta(veloce, tools, piu_forte)] = time.monotonic()
     return {**_risposta_openai(risposta), "usage": {"prompt_tokens": nuovi + letti + scritti, "completion_tokens": getattr(uso, "output_tokens", 0) or 0,
                                                     "dalla_memoria": letti}}
 
@@ -505,7 +523,7 @@ def _stima_ingresso(sistema, msgs: list, strumenti_: list) -> float:
     return (_token_di(sistema) + _token_di(msgs) + _token_di(strumenti_)) * PREZZO_INGRESSO / 1_000_000
 
 
-def _costo_interrotta(flusso, scritti: int, veloce: bool) -> float:
+def _costo_interrotta(flusso, scritti: int, veloce: bool, piu_forte: bool = False) -> float:
     """Quanto e' costata una risposta interrotta a meta' (e lo conta subito nel tetto del mese): la domanda intera,
     che si sa dal primo evento, piu' una stima di quanto ha scritto e pensato (circa 3 caratteri per token).
     Se i dati d'uso non sono ancora arrivati resta la sola stima dello scritto. 0 se non era nemmeno cominciata."""
@@ -521,24 +539,24 @@ def _costo_interrotta(flusso, scritti: int, veloce: bool) -> float:
         cache_read_input_tokens=getattr(uso, "cache_read_input_tokens", 0) or 0,
         cache_creation_input_tokens=getattr(uso, "cache_creation_input_tokens", 0) or 0,
         output_tokens=max(getattr(uso, "output_tokens", 0) or 0, scritti // 3))
-    return _conta(stimato, veloce)
+    return _conta(stimato, veloce, piu_forte)
 
 
-async def _addebita_interrotta(flusso, scritti: int, veloce: bool) -> None:
+async def _addebita_interrotta(flusso, scritti: int, veloce: bool, piu_forte: bool = False) -> None:
     """Una risposta interrotta a meta' costa lo stesso: si addebita quello che si sa. Prima non si addebitava niente."""
-    await crediti.addebita_dollari(_costo_interrotta(flusso, scritti, veloce), veloce)
+    await crediti.addebita_dollari(_costo_interrotta(flusso, scritti, veloce, piu_forte), veloce)
 
 
 _ADDEBITI_IN_CORSO: set = set()  # gli addebiti dopo uno Stop restano vivi fino alla fine, anche se il lavoro e' annullato
 
 
-async def _addebita_fermata(flusso, scritti: int, veloce: bool, annullata: bool) -> None:
+async def _addebita_fermata(flusso, scritti: int, veloce: bool, annullata: bool, piu_forte: bool = False) -> None:
     """L'utente ha premuto Stop (o un lavoro e' scaduto) mentre il modello a pagamento scriveva: quello che ha gia'
     letto e scritto si paga lo stesso. Prima non si addebitava niente e la spesa non entrava nel tetto del mese:
     bastava premere Stop per avere la risposta senza pagarla."""
     if flusso is None:
         return
-    costo = _costo_interrotta(flusso, scritti, veloce)  # subito, senza attese: nel tetto del mese entra comunque
+    costo = _costo_interrotta(flusso, scritti, veloce, piu_forte)  # subito, senza attese: nel tetto del mese entra comunque
     if costo <= 0:
         return
     try:
@@ -555,7 +573,7 @@ async def _addebita_fermata(flusso, scritti: int, veloce: bool, annullata: bool)
         pass
 
 
-async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool):
+async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool, piu_forte: bool = False):
     """La chiamata in streaming, con un secondo giro se il JSON di uno strumento non si legge."""
     for tentativo in range(2):
         flusso, scritti, pensati = None, 0, 0
@@ -573,13 +591,13 @@ async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool):
                 return await flusso.get_final_message()
         except (asyncio.CancelledError, GeneratorExit) as fermata:
             # Stop dell'utente o lavoro scaduto: si addebita quello che si sa, poi l'interruzione prosegue.
-            await _addebita_fermata(flusso, scritti + pensati, veloce, isinstance(fermata, asyncio.CancelledError))
+            await _addebita_fermata(flusso, scritti + pensati, veloce, isinstance(fermata, asyncio.CancelledError), piu_forte)
             raise
         except ValueError:
             # JSON di uno strumento illeggibile: si rifa' il giro (una volta), cancellando il testo gia' mostrato
             # (se no al secondo giro la risposta usciva doppia). Il primo giro e' costato: si addebita.
             if flusso is not None:
-                await _addebita_interrotta(flusso, scritti + pensati, veloce)
+                await _addebita_interrotta(flusso, scritti + pensati, veloce, piu_forte)
             if scritti and su_testo:
                 su_testo(None)
             if tentativo:
@@ -587,7 +605,7 @@ async def _flusso(anthropic, parametri: dict, su_testo, veloce: bool):
             continue
         except (anthropic.APIStatusError, anthropic.APIConnectionError):
             if flusso is not None and (scritti or pensati):
-                await _addebita_interrotta(flusso, scritti + pensati, veloce)
+                await _addebita_interrotta(flusso, scritti + pensati, veloce, piu_forte)
             raise
     raise ClaudeNonDisponibile("risposta di Claude non leggibile")
 

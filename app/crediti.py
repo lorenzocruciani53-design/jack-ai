@@ -1,7 +1,7 @@
 """Crediti di Jack: quanto si puo' usare, piano per piano.
 
 Come funziona (pensato per non perdere mai soldi, anche se qualcuno usa tutto):
-- 1 credito = un messaggio semplice coi modelli gratuiti. Le risposte di Claude Opus 5.5 costano quanto
+- 1 credito = un messaggio semplice coi modelli gratuiti. Le risposte di Claude Opus 5.6 costano quanto
   costano davvero: 1 credito ogni 0,001 $ di spesa (letta dalla risposta di Anthropic), piu' quello del messaggio.
 - Due barre, che valgono insieme:
   * le ORE (nel codice «batteria»): il primo messaggio apre sei ore, e quando finiscono si riparte da zero, tutto insieme;
@@ -669,6 +669,12 @@ def paga_il_modello_veloce() -> bool:
     Mai per Gratis, per il banco di prova e per i lavori interni («_...»): a Lorenzo non devono costare."""
     chi = _UTENTE.get()
     return bool(chi and chi.get("claude") and not chi.get("interno"))
+
+
+def puo_il_piu_forte() -> bool:
+    """Il modello che costa il doppio: solo col piano Max, e per chi ha tutto senza limiti. Un lavoro col suo prezzo no: il prezzo e' fatto sull'altro."""
+    chi = _UTENTE.get()
+    return bool(chi and not chi.get("prezzo") and (chi.get("piano") == "max" or chi.get("senza_limiti")))
 
 
 def non_pagante() -> bool:
