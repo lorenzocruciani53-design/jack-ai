@@ -121,6 +121,7 @@ from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: 
 from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
 from . import dove_scriverlo, guarda_sul_sito, modulo_a_posto, quello_che_ha_gia  # nei moduli dei siti: quello che si sa gia' lo scrive l'app
 from . import un_file_per_riga  # «per ogni opera dell'elenco un cartellino»: li prepara l'app, senza saltarne uno
+from . import mai_aperti  # «quelli scaduti spostali»: contano tutti i preventivi, e uno non l'aveva mai aperto
 from . import scritto_dal_prompt  # «echo Vento > "Vento.txt"» e' la scrittura di un file: passa dalle sue guardie
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
@@ -5592,6 +5593,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
         seguito = f"\n({esito['seguito']})" if esito.get("seguito") else ""   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
+        if (esito.get("dati") or esito.get("documenti")) and not argomenti.get("parte"):   # contano tutti, e ne ha aperto uno: gli altri li apre l'app adesso, e i conti si fanno su tutti insieme (26/12/2026)
+            esito, altri = await _insieme_agli_altri(stato, pc, esito)
+            seguito += altri
         if esito.get("documenti"):
             return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")}, pc) + seguito
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
@@ -5621,6 +5625,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             prezzi, uno = _righe_intere({str(esito.get("nome") or "il documento"): esito}), uno + _le_ore(stato, esito)
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
             uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")})
+            mai_aperti.vuoto(stato, suo, esito.get("parole"))
             per_riga = await _un_file_per_riga(stato, pc, {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
@@ -5993,6 +5998,9 @@ async def _caselle_dette(stato: dict, pc: dict, a: dict, rileggi: bool = False) 
 async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
     """Sta per scrivere numeri mai letti da nessuna parte: l'app apre i documenti di cui parla l'utente, e glieli mette davanti (mai_letti.py). "" = si scrive."""
     chiesto = estranei.intera(stato)
+    if (li := mai_aperti.prima_del_foglio(stato, nome, a)) and isinstance(suo := pc or _pc_scelto(stato, a.get("pc")), dict) and (letti := await _dal_pc(stato, suo, *li))[0]:
+        return (f"NON SCRITTO ANCORA: in «{li[0]}» {len(li[1])} non li avevi mai aperti, e ci vogliono tutti. Li ho aperti io:\n\n{await _leggi_documenti(stato, {'documenti': letti[0], 'non_letti': letti[1]}, {})}\n{mai_aperti.nota(stato, li[0])}\n"
+                "Adesso rifai la chiamata, con dentro anche quello che serve di questi.")
     letture = mai_letti.dove(stato, nome, a, chiesto)
     pc = pc or (_pc_scelto(stato, a.get("pc")) if letture else "")
     if not letture or isinstance(pc, str) or _troppo_vecchio(pc):
@@ -6008,6 +6016,32 @@ async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> s
         if letti:
             return mai_letti.fermo(stato, nome, a, chiesto, letti)
     return ""
+
+
+async def _insieme_agli_altri(stato: dict, pc: dict, esito: dict) -> tuple[dict, str]:
+    """Ha appena aperto uno dei documenti di una cartella, e dalla richiesta si capisce che contano tutti: (quello e gli altri, che cosa dire sotto). Se non e' cosi', l'esito com'era e "" (mai_aperti.py)."""
+    letti = [d for d in esito.get("documenti") or [esito] if isinstance(d, dict) and d.get("dati")]
+    dove, chiesto = [str(d.get("dove") or "") for d in letti], estranei.intera(stato)
+    if not (li := mai_aperti.cartella(stato, chiesto, dove)):
+        return esito, ""
+    if mai_aperti.da_elencare(stato, li):
+        mai_aperti.elenco(stato, chiesto, li, await _cartella_adesso(stato, li), dove, bool(stato.get("legge_foto")))
+    if not (quali := mai_aperti.segna(stato, li, dove, esito.get("non_letti") or ())):
+        return esito, mai_aperti.nota(stato, li)
+    nuovi, no = await _dal_pc(stato, pc, li, quali)
+    if not nuovi:
+        return esito, (f"\n(Ho provato ad aprire anche gli altri di «{li}»: {' '.join(no)[:400]})" if no else "") + mai_aperti.nota(stato, li)
+    for d in letti:   # quello che ha chiesto lui lo vede per esteso, come se fosse da solo
+        d["spazio"] = min(6000, LETTERE_INSIEME // len(letti))
+    return {"ok": True, "documenti": [*letti, *nuovi], "non_letti": [*(esito.get("non_letti") or []), *no]}, f"\n(Gli altri {len(nuovi)} di «{li}» LI HO GIA' APERTI IO, non rileggerli: per rispondere servono tutti.)" + mai_aperti.nota(stato, li)
+
+
+async def _dal_pc(stato: dict, pc: dict, li: str, quali: list[str]) -> tuple[list[dict], list[str]]:
+    """Quei documenti, presi dal PC tutti insieme: (quelli arrivati, perche' gli altri no)."""
+    esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": li, "file": quali}, attesa=60)
+    nuovi, no = [d for d in esito.get("documenti") or [esito] if isinstance(d, dict) and d.get("dati")], [str(x) for x in esito.get("non_letti") or [esito.get("errore")] if x]
+    mai_aperti.segna(stato, li, [str(d.get("dove") or "") for d in nuovi], no, quali if nuovi else ())
+    return nuovi, no
 
 
 async def _aperti_da_me(stato: dict, pc: dict, testo: str, per_forza: bool = False) -> str:
@@ -6039,7 +6073,8 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     spazio, pezzi, interi = max(1000, LETTERE_INSIEME // max(1, len(tutti))), [], {}
     for d in tutti:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
-        pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), spazio)).replace(estranei.RICORDA, "").strip())
+        pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), max(spazio, int(d.get("spazio") or 0)))).replace(estranei.RICORDA, "").strip())
+        mai_aperti.vuoto(stato, d.get("dove"), d.get("parole"))
         totali_insieme.segna(stato, estranei.intera(stato), {str(d.get("dove") or ""): "" if d.get("a_meta") else d.get("parole", "")})
         pezzi[-1] += _le_ore(stato, d)
         interi[str(d.get("dove") or "")] = d.get("parole", "")
@@ -6048,6 +6083,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     if pc and tutti:
         await _quello_di_adesso(stato, pc, str(tutti[-1].get("dove") or ""))
     no = [str(x)[:300] for x in esito.get("non_letti") or []]
+    no += [f"«{str(d.get('nome') or d.get('dove'))[:120]}»: erano piu' di 12 insieme, chiedilo di nuovo." for d in esito["documenti"][12:] if isinstance(d, dict)][:60]   # tagliati in silenzio, sembravano letti (26/12/2026)
     for pezzo in pezzi:
         dentro_i_documenti.segna(stato, pezzo, interi, {str(d.get("dove") or "") for d in tutti if d.get("a_meta")})
     chiesto = estranei.intera(stato)
