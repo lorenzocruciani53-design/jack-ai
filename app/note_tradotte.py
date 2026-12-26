@@ -176,6 +176,7 @@ PEZZI = (
     ("«{}» non è spuntata", "“{}” isn't ticked", "„{}“ ist nicht angehakt", "« {} » n'est pas cochée", "«{}» no está marcada", "«{}» não está assinalada"),
     ("«{}» è ancora spuntata", "“{}” is still ticked", "„{}“ ist noch angehakt", "« {} » est encore cochée", "«{}» sigue marcada", "«{}» ainda está assinalada"),
     ("restano da spostare in «{}»: {}", "still to be moved to “{}”: {}", "noch nach „{}“ zu verschieben: {}", "restent à déplacer dans « {} » : {}", "quedan por mover a «{}»: {}", "faltam mover para «{}»: {}"),
+    ("in «{}» non c'è nessun file", "there are no files in “{}”", "in „{}“ ist keine Datei", "il n'y a aucun fichier dans « {} »", "en «{}» no hay ningún archivo", "em «{}» não há nenhum ficheiro"),
     ("sarebbero da mettere in «{}»: {}", "these should go in “{}”: {}", "gehören nach „{}“: {}", "devraient aller dans « {} » : {}", "deberían ir en «{}»: {}", "deviam ir para «{}»: {}"),
     ("ho spostato anche {}, che non volevi toccati", "I also moved {}, which you didn't want touched", "ich habe auch {} verschoben, obwohl du das nicht wolltest",
      "j'ai aussi déplacé {}, que tu ne voulais pas toucher", "también he movido {}, que no querías tocar", "também movi {}, que não querias que mexesse"),

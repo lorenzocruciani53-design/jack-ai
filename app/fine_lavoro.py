@@ -789,6 +789,8 @@ def la_verita(stato: dict, risposta: str) -> str:
     if not isinstance(risposta, str) or stato.get("schermo_fermato"):
         return risposta
     if stato.get("sul_pc"):
+        from . import rimasta_vuota   # solo qui: si appoggia a questo
+        risposta = risposta if _a_mano(stato) else rimasta_vuota.dillo(stato, risposta)   # «per «Neonato» non ho trovato nessun file» (26/12/2026)
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
     if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
@@ -845,7 +847,7 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."
     if "in ordine" in detti and not _a_mano(stato):
         from . import in_ordine
-        if vero := in_ordine.verita(stato):
+        if vero := in_ordine.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
     if "mai spostati" in detti:
         from . import mai_spostati

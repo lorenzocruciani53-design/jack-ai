@@ -590,6 +590,8 @@ def sotto_l_elenco(stato: dict, chiesto, testo: str, testi: dict) -> str:
         return ""
     if _non_questa(chiesto, cartella):
         return ""
+    from . import rimasta_vuota
+    rimasta_vuota.segna(stato, cartella, testo)
     prima = prima if prima.get("cartella") == cartella else {}
     if prima.get("decisa"):   # divisa file per file: riguardandola si vede solo che cosa resta. Prima si rifaceva il conto con le sole parole, e «restano» si perdeva (26/12/2026)
         prima["file"] = file
@@ -862,7 +864,8 @@ def manca(stato: dict, risposta: str, chiesto="") -> str:
                 "rimasti e perche'.")
     mancano, altrove, toccati = fuori_posto(stato)
     if not (mancano or altrove or toccati):
-        return ""
+        from . import rimasta_vuota   # solo qui: si appoggia a questo
+        return rimasta_vuota.manca(stato, risposta)
     chiamate = [_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()]
     chiamate += ["pc_file_cambia " + json.dumps({"azione": "sposta", "file": ff, "in": _arrivo(o["chiesto"], o["cartella"], c)}, ensure_ascii=False) for c, ff in altrove.items()]
     chiamate += ["pc_file_cambia " + json.dumps({"azione": "sposta", "file": toccati, "in": o["cartella"]}, ensure_ascii=False)] if toccati else []
@@ -873,11 +876,14 @@ def manca(stato: dict, risposta: str, chiesto="") -> str:
             + "Fai adesso queste chiamate, tutte insieme:\n" + "\n".join(chiamate) + "\nPoi racconta com'e' andata, con i numeri veri.")
 
 
-def verita(stato: dict) -> str:
+def verita(stato: dict, risposta="") -> str:
     """Se dopo il richiamo e' ancora cosi', lo dice il codice."""
     o = stato.get("in_ordine") or {}
     mancano, altrove, toccati = fuori_posto(stato) if o.get("dove") and o.get("con_regole") else ({}, {}, [])
     altrove = {c: buoni for c, ff in altrove.items() if (buoni := [f for f in ff if f not in _forse_ha_ragione(o)])}
     pezzi = [f"restano da spostare in «{c}»: {_virgolette(ff, 8)}" for c, ff in mancano.items()] + [f"sarebbero da mettere in «{c}»: {_virgolette((f.rsplit('/', 1)[-1] for f in ff), 8)}" for c, ff in altrove.items()]
     pezzi += [f"ho spostato anche {_virgolette((f.rsplit('/', 1)[-1] for f in toccati), 8)}, che non volevi toccati"] if toccati else []
+    if not pezzi and risposta:   # «2 file in Neonato», e in Neonato non c'e' niente
+        from . import rimasta_vuota
+        pezzi = [v] if (v := rimasta_vuota.verita(stato, risposta)) else []
     return "Attenzione: " + "; ".join(pezzi) + "." if pezzi else ""
