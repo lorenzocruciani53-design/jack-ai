@@ -61,6 +61,16 @@ try:
     ver(not usa("scrivi", numero=m, testo="x").get("ok"), "a un programma finito non si scrive")
     ver(not usa("avvia", comando="").get("ok") and not usa("leggi", numero=999).get("ok"), "richieste sbagliate: errori chiari")
 
+    # La cartella della scheda, che il Terminale mette davanti a ogni comando.
+    WIN = os.name == "nt"
+    CD, DOVE = ("cd /d", "cd") if WIN else ("cd", "pwd")
+    via = casa / "via"
+    r = usa("avvia", comando=f'{CD} "{via}" && echo x', di="utente")
+    ver(not r.get("ok") and "non c'è più: adesso sei in quella della sessione" in r["errore"], "la cartella della scheda e' stata cancellata: lo dice", r)
+    r = usa("avvia", comando=f'{CD} "{via}" && {DOVE}', di="utente")
+    finche(lambda: not usa("leggi", numero=r["n"])["accesa"])
+    ver(usa("leggi", numero=r["n"])["codice"] not in (0, None), "una cartella che non c'e' mai stata: risponde la shell", r)
+
     # I divieti: un controllo finto che dice di no, e un comando che comunque non farebbe niente.
     chiesti, vero = [], pc_strumenti._mai_sul_pc
 

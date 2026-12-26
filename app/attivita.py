@@ -32,6 +32,7 @@ RACCOLTA = 0.12          # appena ne arriva una si aspetta questo: molte righe i
 # Colori e spostamenti del cursore: il pannello mostra testo semplice.
 _SEGNI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 _INDIRIZZO = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?[^\s\"'<>)\]]*", re.I)
+_CON_CARTELLA = re.compile(r'cd(?: /d)? "([^"]+)" && (?!(?:cd|pwd)$)')   # quella della scheda, che il Terminale mette davanti a ogni comando
 
 _TUTTE: dict[int, "Attivita"] = {}
 _NUMERI = itertools.count(1)
@@ -154,6 +155,8 @@ def avvia(radice: Path, comando: str, chat: str, di: str = "jack", git_ok: bool 
     pc_strumenti._mai_sul_pc(comando, radice)
     if not git_ok:
         pc_strumenti._programmi_di_git(radice, comando)
+    if di == "utente" and (m := _CON_CARTELLA.match(comando)) and os.path.isabs(m[1]) and not os.path.isdir(m[1]):
+        raise ErrorePC(f"La cartella {m[1]} non c'è più: adesso sei in quella della sessione.")   # se no anche «cd ..» risponderebbe per sempre che non la trova
     with _LOCK:
         if sum(x.accesa for x in _TUTTE.values()) >= MAX_ACCESE:
             raise ErrorePC(f"Su questo PC ci sono già {MAX_ACCESE} programmi accesi in sottofondo: fermane qualcuno.")

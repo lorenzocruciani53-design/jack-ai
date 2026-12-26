@@ -733,6 +733,7 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .pt-stop:hover { background: var(--bg-tenue); }
 .pt-stop[hidden] { display: none; }
 .pt-uscita { cursor: text; }
+.pt-fila { color: var(--accento); font-weight: 600; opacity: 0.5; }
 .pt .pt-riga { padding: 9px 12px; }
 
 /* ---- Attivita' in background */

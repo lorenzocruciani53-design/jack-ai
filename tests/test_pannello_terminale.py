@@ -26,6 +26,7 @@ const FA = { // quello che fa ogni programma: p.dice scrive, p.finisce lo chiude
   "chiede": (p) => { p.dice("Come ti chiami? "); p.legge = (t) => { p.dice(`Ciao ${t}\n`); p.finisce(0); }; },
   "sbaglia": (p) => { p.dice("male\n"); p.finisce(3); },
   "lento": (p) => { setTimeout(() => { p.dice("fatto\n"); p.finisce(0); }, 5000); },
+  "muore": (p) => { p.muore = true; }, // finisce proprio mentre gli si scrive
 };
 function avvia(b) {
   const p = { n: ++PC.n, comando: b.comando, chat: b.chat, di: b.di || "utente", accesa: true, codice: null, fermata: false, nato: Date.now(), testo: "", indirizzo: "", dove: DI[b.progetto] };
@@ -52,11 +53,13 @@ S.su["/api/code/editor"] = async (init) => {
   await pausa(20);
   if (PC.giu) return J({ error: PC.giu }, PC.stato);
   if (b.azione === "attivita_elenco") return J({ ok: true, attivita: Object.values(PC.prog).filter((p) => p.chat === b.chat).map(scheda) });
+  const sua = b.azione === "attivita_avvia" && b.comando.match(/^cd \/d "([a-z]:[^"]*)" && (?!cd$)/i)?.[1];
+  if (sua && !PC.cartelle.has(sua)) return J({ error: `La cartella ${sua} non c'è più: adesso sei in quella della sessione.` }, 400);
   if (b.azione === "attivita_avvia") { const p = avvia(b); return J({ ok: true, ...scheda(p), testo: p.testo, da: 0, a: p.testo.length }); }
   const p = PC.prog[b.numero];
   if (!p || p.chat !== b.chat) return J({ error: "Quell'attività non c'è più." }, 400);
   if (b.azione === "attivita_ferma") { if (p.accesa) { p.fermata = true; p.finisce(1); } return J({ ok: true, ...scheda(p) }); }
-  if (b.azione === "attivita_scrivi") { if (!p.accesa) return J({ error: "Quel programma è già finito." }, 400); p.legge?.(b.testo); return J({ ok: true }); }
+  if (b.azione === "attivita_scrivi") { if (p.muore) p.finisce(0); if (!p.accesa) return J({ error: "Quel programma è già finito." }, 400); p.legge?.(b.testo); return J({ ok: true }); }
   for (const fine = Date.now() + b.attesa * 1000; p.testo.length <= b.da && p.accesa && Date.now() < fine && !PC.giu;) await pausa(50);
   if (PC.giu) return J({ error: PC.giu }, PC.stato);
   return J({ ok: true, ...scheda(p), testo: p.testo.slice(b.da), da: b.da, a: p.testo.length });
@@ -79,6 +82,21 @@ const difila = (v) => v.length > 0 && v.every((n, i) => n === v[0] + i);
 const schedeT = () => [...pan.querySelectorAll(".pt-scheda")];
 const voceA = (n) => [...pan.querySelectorAll(".pa-voce")].find((x) => x.querySelector(".pa-nome").textContent === PC.prog[n].comando);
 const tasto = (n, tip) => [...(voceA(n)?.querySelectorAll(".pa-azioni button") || [])].find((x) => x.dataset.tip === tip);
+const comandi = () => chieste("avvia").map((b) => b.comando);
+
+// ---- dalla schermata iniziale: il primo comando fa nascere la sessione, e quello dopo la aspetta
+DI.s0 = "C:\\prova";
+S.su["/api/code/sessioni"] = async () => { await pausa(400); return J({ id: "s0", name: "nuova", tipo: "codice", code: "sessione", luogo: { pc: "p1", pc_nome: "PC", cartella: DI.s0, tipo: "sessione" } }); };
+const nuovaVera = window.nuovaConversazione;
+window.nuovaConversazione = async (id) => { await entra(id, null); await entra(id, "Z"); };
+await apri("terminale");
+scrivi("cd sotto");
+await pausa(100);
+scrivi("dir");
+ver(await finche(() => scritto().includes("qui C:\\prova\\sotto\n")) && PC.chieste.filter((b) => b.azione === "attivita_avvia").every((b) => b.chat === "Z" && b.progetto === "s0") && schedeT().length === 1, "dalla schermata iniziale: due comandi scritti di fila partono nella sessione appena nata, nella stessa scheda", [scritto(), schedeT().length]);
+window.nuovaConversazione = nuovaVera;
+await libero();
+PC.n = 0; PC.prog = {};
 await entra("s1", "A");
 await apri("terminale");
 
@@ -199,6 +217,77 @@ await finche(() => !stop.hidden);
 ver(PC.prog[PC.n].chat === "N", "un comando dopo che la chat e' nata sta fra le sue attivita'", PC.prog[PC.n].chat);
 stop.click();
 await libero();
+
+// ---- cambiare cartella
+await entra("s1", "D");
+const dopo = async (t) => { const prima = comandi().length; scrivi(t); await finche(() => comandi().length > prima, 1000); await pausa(300); await libero(); return comandi().slice(prima); };
+await dopo("cd sotto && npm run dev & rem");
+await dopo("cd sotto || dir");
+ver(segno.textContent === " ›" && comandi().at(-1) === "cd sotto || dir", "con altri segni in mezzo decide la shell", comandi().slice(-2));
+scrivi("cd sotto && npm run dev");
+ver(await finche(() => !stop.hidden && righe().length > 1) && PC.prog[PC.n].dove === "C:\\prova\\sotto", "«cd sotto && npm run dev» parte nella cartella giusta", scritto().slice(-200));
+ver(quante("cd sotto && npm run dev\n") + quante("cd sotto && npm run devriga") <= 1 && uscita.lastElementChild.previousElementSibling.previousElementSibling.textContent === "› cd sotto && npm run dev", "e a schermo resta la riga scritta");
+stop.click();
+await libero();
+ver(segno.textContent === "sotto ›", "fermato, la scheda resta li' come in un terminale", segno.textContent);
+for (const [t, qua] of [["cd..", "prova ›"], ["cd sotto\\più giù", "più giù ›"], ["cd ..\\..", "prova ›"], ["cd\\", "C: ›"], ["cd/d C:\\prova\\sotto", "sotto ›"], ["D:", "D: ›"], ["cd C:\\altra", "altra ›"], ['cd "C:\\prova\\sotto"', "sotto ›"]]) {
+  await dopo(t);
+  ver(segno.textContent === qua, `«${t}» cambia cartella`, segno.textContent);
+}
+const nSbaglio = comandi().length;
+await dopo("cd nonce && dir");
+ver(comandi().length === nSbaglio + 1 && scritto().includes("Impossibile trovare il percorso") && segno.textContent === "sotto ›", "se la cartella non c'e' il resto non parte", comandi().slice(nSbaglio));
+const fatti = await dopo("echo a && cd .. && echo b && echo c");
+ver(fatti.join("|") === 'cd /d "C:\\prova\\sotto" && echo a|cd /d "C:\\prova\\sotto" && cd /d ".." && cd|cd /d "C:\\prova" && echo b && echo c' && segno.textContent === "prova ›", "anche un cd in mezzo alla riga resta nella scheda", fatti);
+ver((await dopo('echo "a && cd sotto"')).length === 1 && segno.textContent === "prova ›", "fra virgolette non divide niente");
+await dopo("cd sotto");
+PC.cartelle.delete("C:\\prova\\sotto");
+await dopo("dir");
+ver(segno.textContent === " ›" && scritto().includes("non c'è più: adesso sei in quella della sessione"), "la cartella e' stata cancellata: lo dice e torna in quella della sessione", scritto().slice(-120));
+await dopo("dir");
+ver(scritto().endsWith("qui C:\\prova\n"), "e da li' si lavora", scritto().slice(-60));
+PC.cartelle.add("C:\\prova\\sotto");
+DI.m1 = "/Users/prova/sito";
+await entra("m1", "M");
+const mac = [];
+for (const t of ["cd ~/progetto", "cd my dir", "cd x; ls", "cd", "cd a\\ b && npm start", "ls -la"]) mac.push(...await dopo(t));
+ver(mac.join("|") === 'cd ~/progetto && pwd|cd "my dir" && pwd|cd x; ls|cd ~ && pwd|cd a\\ b && pwd|ls -la', "su Mac e Linux «~» e gli spazi li capisce la shell", mac);
+
+// ---- righe scritte di fila
+await entra("s1", "E");
+for (const t of ["echo uno", "cd sotto", "dir", "echo due"]) scrivi(t);
+ver(pan.querySelector(".pt-fila").textContent === "cd sottodirecho due", "le righe che aspettano si vedono subito, in fondo", pan.querySelector(".pt-fila").textContent);
+ver(await finche(() => scritto().endsWith("due\n") && stop.hidden) && scritto() === "› echo unouno\n› cd sotto› dirqui C:\\prova\\sotto\n› echo duedue\n", "quattro comandi scritti in fretta: tutti, in ordine e nella cartella giusta", scritto());
+const passate = [];
+for (let i = 0; i < 5; i++) { campoT.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); passate.push(campoT.value); }
+ver(passate.join("|") === "echo due|dir|cd sotto|echo uno|echo uno", "e restano fra i comandi di prima", passate);
+campoT.value = "";
+scrivi("chiede");
+await pausa(300);
+scrivi("Anna");
+ver(await finche(() => scritto().endsWith("Ciao Anna\n") && stop.hidden), "la risposta scritta subito arriva al programma che la chiede", scritto());
+campoT.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+ver(campoT.value === "chiede", "e non finisce fra i comandi", campoT.value);
+campoT.value = "";
+scrivi("npm run dev");
+await pausa(300);
+scrivi("echo mai");
+await pausa(300);
+stop.click();
+await libero();
+await pausa(3000);
+ver(!comandi().some((c) => c.includes("mai")) && !pan.querySelector(".pt-fila").textContent, "«Ferma» ferma anche quello che aspettava", comandi().slice(-2));
+scrivi("lento && cd .. && dir");
+await pausa(500);
+await entra("s2", "B");
+await pausa(8000);
+ver(comandi().at(-1) === 'cd /d "C:\\prova" && dir', "una riga in piu' passi va avanti anche se guardi un'altra sessione", comandi().slice(-3));
+await entra("s1", "E");
+ver(await finche(() => scritto().endsWith("fatto\nqui C:\\prova\n") && stop.hidden) && segno.textContent === "prova ›", "e tornando c'e' tutto", scritto().slice(-100));
+scrivi("muore");
+await pausa(3000);
+scrivi("echo dopo");
+ver(await finche(() => scritto().endsWith("dopo\n") && stop.hidden) && quante("echo dopo") === 1, "scritto mentre il programma finisce: non si perde, parte come comando", scritto().slice(-100));
 '''
 
 righe = pagina_vera.prova(SCENARI, secondi=600, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)

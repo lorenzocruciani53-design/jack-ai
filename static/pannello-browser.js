@@ -226,7 +226,7 @@ window.PannelloCode = (function () {
     // ------------------------------------------------------------------ Terminale
     const vistaT = pannello.querySelector(".pt"), schedeT = vistaT.querySelector(".pt-schede"), uscita = vistaT.querySelector(".pt-uscita");
     const riga = vistaT.querySelector(".pt-riga"), campoT = riga.querySelector("input"), segnoT = riga.querySelector("span"), stop = vistaT.querySelector(".pt-stop");
-    let terminali = [], qui = null, contaT = 0, sessioneT = null, entrato = 0, daRiagganciare = false;
+    let terminali = [], qui = null, contaT = 0, sessioneT = null, entrato = 0, daRiagganciare = false, nasce = false;
     const riposti = new Map(); // le schede delle ultime sessioni lasciate: tornando si ritrovano com'erano
     // Prima del primo messaggio la chat non c'e' ancora: i programmi stanno sotto il nome della sessione, e ogni terminale si ricorda il suo.
     const dove = () => ({ progetto: sessione().id, chat: chat() || "sessione-" + sessione().id });
@@ -234,17 +234,19 @@ window.PannelloCode = (function () {
     const editor = (azione, dati = {}, di = dove()) => api("/api/code/editor", { json: { progetto: di.progetto, chat: di.chat, azione, ...dati } });
     const perche = (r) => (r?.status ? erroreDa(r) : "Connessione assente: riprova.");
     const attendi = (ms) => new Promise((v) => setTimeout(v, ms));
+    const inFila = el("div", "pt-fila"); // in fondo alle scritte: le righe che aspettano il loro turno
 
     function nuovoTerminale(davanti = true) {
-      const t = { id: ++contaT, nome: "Terminale" + (terminali.length ? " " + contaT : ""), righe: [], cartella: "", n: 0, da: 0, storia: [], pos: 0 };
+      const t = { id: ++contaT, nome: "Terminale" + (terminali.length ? " " + contaT : ""), righe: [], cartella: "", n: 0, da: 0, storia: [], pos: 0, fila: [], passi: [] };
       terminali.push(t);
       if (davanti) scegliT(t); else disegnaT();
       return t;
     }
     function scegliT(t) {
       qui = t;
-      uscita.textContent = "";
+      uscita.replaceChildren(inFila);
       for (const [tipo, testo] of t.righe) mostraRiga(tipo, testo);
+      disegnaFila();
       disegnaT();
       if (visto === "terminale") campoT.focus({ preventScroll: true });
     }
@@ -255,7 +257,7 @@ window.PannelloCode = (function () {
         b.addEventListener("click", (e) => {
           if (!e.target.closest("i")) { scegliT(t); return; }
           if (t.n && t.n !== t.aggancio) editor("attivita_ferma", { numero: t.n }, t); // uno di Jack aperto solo per guardarlo resta acceso
-          t.giro = null;
+          Object.assign(t, { giro: null, chiusa: true, fila: [], passi: [] });
           terminali = terminali.filter((x) => x !== t);
           if (qui === t) { if (terminali.length) scegliT(terminali.at(-1)); else nuovoTerminale(); } else disegnaT();
         });
@@ -265,14 +267,20 @@ window.PannelloCode = (function () {
       stop.hidden = !qui?.n;
       campoT.placeholder = qui?.n ? "Scrivi al programma" : "Comando";
     }
+    const inFondo = () => uscita.scrollHeight - uscita.scrollTop - uscita.clientHeight < 40;
     function mostraRiga(tipo, testo) {
-      const ultima = uscita.lastElementChild, giu = uscita.scrollHeight - uscita.scrollTop - uscita.clientHeight < 40;
+      const ultima = inFila.previousElementSibling, giu = inFondo();
       if (!tipo && ultima && ultima.className === "ec-out") ultima.firstChild.appendData(testo);
       else {
         const r = el("div", "ec-out" + (tipo ? " " + tipo : ""));
         r.appendChild(document.createTextNode(testo));
-        uscita.appendChild(r);
+        inFila.before(r);
       }
+      if (giu) uscita.scrollTop = uscita.scrollHeight;
+    }
+    function disegnaFila() {
+      const giu = inFondo();
+      inFila.replaceChildren(...(qui?.fila || []).filter((r) => !r.scritta).map((r) => el("div", "", esc(r.testo))));
       if (giu) uscita.scrollTop = uscita.scrollHeight;
     }
     function scriviT(t, tipo, testo) {
@@ -281,15 +289,15 @@ window.PannelloCode = (function () {
       if (t.righe.length > 400) t.righe.splice(0, 100);
       if (t !== qui) return;
       mostraRiga(tipo, testo);
-      if (!tipo && uscita.lastElementChild.firstChild.length > 200000) scegliT(t);
+      if (!tipo && inFila.previousElementSibling.firstChild.length > 200000) scegliT(t);
     }
     // Legge le scritte di un programma finche' va: una richiesta aperta alla volta, che torna appena c'e' qualcosa. Ferma se non si guarda.
     // Se cade il filo col PC il programma e' ancora acceso: si riprova da soli, sempre piu' di rado, e lo si dice solo se dura.
     async function segui(t) {
       const giro = t.giro = {}; // la scheda si chiude, o si mette via: questo giro finisce
-      let attesa = 1000, detto = false;
+      let attesa = 1000, detto = false, bene = false;
       while (t.giro === giro && t.n) {
-        if (!visibileT(t)) { await attendi(600); continue; }
+        if (!visibileT(t) && !t.fila.length && !t.passi.length) { await attendi(600); continue; }
         const r = await editor("attivita_leggi", { numero: t.n, da: t.da, attesa: 8 }, t).catch(() => null);
         if (t.giro !== giro) return;
         if (!r?.ok) {
@@ -310,61 +318,114 @@ window.PannelloCode = (function () {
         t.da = d.a;
         if (!d.accesa && !d.testo) {
           t.n = 0;
+          bene = !d.codice && !d.fermata;
           if (d.fermata) scriviT(t, "info", "Fermato."); else if (d.codice) scriviT(t, "errore", `Finito con codice ${d.codice}.`);
           caricaAttivita();
         }
       }
+      if (t.giro !== giro) return;
+      if (!bene) t.passi = [];
       disegnaT();
+      gira(t);
     }
     const visibileT = (t) => t === qui && visto === "terminale" && !pannello.hidden && !document.hidden;
 
-    const ESCE_CD = /^cd(?:\s+\/d)?\s+(.+)$/i;
-    async function lancia(comando, t = qui || nuovoTerminale()) {
-      if (!sessione()) { // la schermata iniziale: il primo comando fa nascere la sessione
-        if (!(await nasci(comando))) { if (!campoT.value) campoT.value = comando; return; }
-        t = qui || nuovoTerminale();
-        t.storia.push(comando);
-        t.pos = t.storia.length;
+    // Ogni comando e' un processo nuovo: la cartella se la ricorda la scheda. Si riconosce anche attaccata («cd..», «cd\») e, su Windows, «D:» da solo.
+    const CD = /^cd(?:\s*\/d\b)?(?:\s+|(?=[.\\/"]))("[^"]+"|[^&|;<>"]+)$/i, resta = (p) => CD.test(p) || /^[a-z]:$/i.test(p);
+    // «cd frontend && npm run dev» sono due comandi: la cartella, che resta nella scheda, e poi il resto da li'. Con altri segni in mezzo (||, ;, &,
+    // una parentesi) decide la shell, tutta la riga insieme.
+    function passi(riga) {
+      const fuori = riga.replace(/"[^"]*"|'[^']*'/g, (x) => "_".repeat(x.length)), fatti = [];
+      if (/\|\||[;()^`"]/.test(fuori) || fuori.replace(/&&|>&/g, "").includes("&")) return [riga];
+      let da = 0;
+      for (const { index } of [...fuori.matchAll(/&&/g), { index: riga.length }]) {
+        const p = riga.slice(da, index).trim();
+        da = index + 2;
+        if (!p) return [riga];
+        if (fatti.length && !resta(p) && !resta(fatti.at(-1))) fatti.push(`${fatti.pop()} && ${p}`); else fatti.push(p);
       }
-      if (t.n) t = nuovoTerminale();
-      const win = !t.cartella.startsWith("/") && (sessione().luogo?.cartella || "").match(/^[a-z]:|\\/i);
-      const cd = win ? `cd /d` : `cd`, va = comando.match(ESCE_CD), prima = t.cartella ? `${cd} "${t.cartella}" && ` : "";
-      scriviT(t, "ingresso", "› " + comando);
-      Object.assign(t, dove());
-      const r = await editor("attivita_avvia", { comando: va ? `${prima}${cd} "${va[1].replace(/^"|"$/g, "")}" && ${win ? "cd" : "pwd"}` : prima + comando }, t).catch(() => null);
-      if (!r || r.status === 0) { scriviT(t, "errore", "Connessione assente: riprova."); return; }
-      if (!r.ok) { scriviT(t, "errore", await erroreDa(r)); return; }
+      return fatti;
+    }
+    // Fa partire un comando. Vero: si puo' andare avanti con quello dopo (o ad aspettare che finisca).
+    async function parti(comando, t) {
+      if (terminali.includes(t)) Object.assign(t, dove(), { win: /^[^/]*[:\\]/.test(sessione().luogo?.cartella || "") });
+      const va = comando.match(CD) || (t.win ? /^[a-z]:$/i.test(comando) && [comando, comando + "\\"] : comando === "cd" && [comando, "~"]);
+      const intera = va && (t.win ? /^"?(?:[a-z]:|\\\\|~)/i : /^["']?[/~$]/).test(va[1]); // non dipende da dove si e': si esce anche da una cartella che non c'e' piu'
+      const prima = t.cartella && !intera ? `cd ${t.win ? "/d " : ""}"${t.cartella}" && ` : "";
+      const cosa = !va ? comando : t.win ? `cd /d "${va[1].replace(/^"|"$/g, "").replace(/^~(?=[\\/]|$)/, "%USERPROFILE%")}" && cd`
+        : `cd ${/["'\\~$]/.test(va[1]) ? va[1] : `"${va[1]}"`} && pwd`;
+      const r = await editor("attivita_avvia", { comando: prima + cosa }, t).catch(() => null);
+      if (!r?.ok) {
+        const frase = await perche(r);
+        if (/^La cartella .* non c'è più/.test(frase)) { t.cartella = ""; disegnaT(); }
+        scriviT(t, "errore", frase);
+        return false;
+      }
       const d = await r.json();
       if (va) {
         let x = d;
-        for (let i = 0; i < 10 && x.accesa; i++) x = await (await editor("attivita_leggi", { numero: d.n, attesa: 1 }, t)).json();
+        for (let i = 0; i < 10 && x.accesa; i++) {
+          const l = await editor("attivita_leggi", { numero: d.n, attesa: 1 }, t).catch(() => null);
+          if (!l?.ok) { scriviT(t, "errore", await perche(l)); return false; }
+          x = await l.json();
+        }
         if (x.codice === 0) t.cartella = String(x.testo).trim().split("\n").at(-1).trim(); else scriviT(t, "errore", String(x.testo || "").trim());
         disegnaT();
-        return;
+        return x.codice === 0;
       }
       if (!d.n) { // un Jack sul PC di prima: il comando e' gia' finito
         if (d.testo) scriviT(t, d.codice ? "errore" : "", d.testo + "\n");
-        return;
+        return !d.codice;
       }
-      Object.assign(t, { n: d.n, comando: d.comando, da: 0 });
+      if (t.chiusa) { editor("attivita_ferma", { numero: d.n }, t); return false; }
+      Object.assign(t, { n: d.n, comando: d.comando, da: 0, partito: Date.now(), finito: false });
       disegnaT();
       segui(t);
+      return true;
     }
-    riga.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const c = campoT.value, t = qui;
-      campoT.value = "";
-      if (t.n) {
-        scriviT(t, "ingresso", c);
-        const r = await editor("attivita_scrivi", { numero: t.n, testo: c }, t);
-        if (!r.ok) scriviT(t, "errore", await erroreDa(r));
-        return;
-      }
-      if (!c.trim()) return;
-      if (t.storia.at(-1) !== c) t.storia.push(c);
+    // Quello che scrivi si fa in ordine, anche se scrivi in fretta. Un comando appena partito ha 2 secondi per finire: se finisce, la riga dopo e' un
+    // altro comando, e parte dalla cartella giusta; se resta acceso, e' una risposta per lui.
+    async function gira(t) {
+      if (t.gira) return;
+      t.gira = true;
+      try {
+        while (t.n ? t.fila.length : t.passi.length || t.fila.length) {
+          if (t.n && (t.finito || Date.now() - t.partito < 2000)) { await attendi(40); continue; }
+          if (!t.n && t.passi.length) { if (!(await parti(t.passi.shift(), t))) t.passi = []; continue; }
+          const fila = t.fila, r = fila.shift(), comando = r.testo.trim();
+          if (t === qui) disegnaFila();
+          if (!t.n && !comando) continue;
+          if (!t.progetto && !sessione()) { // la schermata iniziale: il primo comando fa nascere la sessione, e la scheda diventa sua
+            nasce = true;
+            const nata = await nasci(comando).finally(() => { nasce = false; });
+            if (!nata) { t.fila = []; disegnaFila(); if (!campoT.value) campoT.value = comando; return; }
+          }
+          if (!r.scritta) scriviT(t, "ingresso", t.n ? r.testo : "› " + comando);
+          if (t.n) {
+            const x = await editor("attivita_scrivi", { numero: t.n, testo: r.testo }, t).catch(() => null), frase = x?.ok ? "" : await perche(x);
+            if (/già finito/.test(frase)) { t.finito = true; fila.unshift({ ...r, scritta: true }); } else if (frase) scriviT(t, "errore", frase);
+            continue;
+          }
+          if (t.storia.at(-1) !== comando) t.storia.push(comando); // solo adesso si sa che era un comando: una risposta puo' essere una password
+          t.pos = t.storia.length;
+          if (/^(cls|clear)$/i.test(comando)) { t.righe = []; if (t === qui) scegliT(t); } else t.passi = passi(comando);
+        }
+      } finally { t.gira = false; }
+    }
+    function metti(testo, t) {
+      t.fila.push({ testo });
       t.pos = t.storia.length;
-      if (/^(cls|clear)$/i.test(c.trim())) { t.righe = []; scegliT(t); return; }
-      lancia(c.trim(), t);
+      gira(t);
+      if (t === qui) disegnaFila();
+    }
+    function lancia(comando, t = qui) {
+      metti(comando, t && !t.n && !t.gira ? t : nuovoTerminale());
+    }
+    riga.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const testo = campoT.value;
+      campoT.value = "";
+      metti(testo, qui);
     });
     campoT.addEventListener("keydown", (e) => {
       if (e.ctrlKey && e.key.toLowerCase() === "c" && campoT.selectionStart === campoT.selectionEnd && qui?.n) { e.preventDefault(); stop.click(); return; }
@@ -373,7 +434,12 @@ window.PannelloCode = (function () {
       qui.pos = Math.max(0, Math.min(qui.storia.length, qui.pos + (e.key === "ArrowUp" ? -1 : 1)));
       campoT.value = qui.storia[qui.pos] || "";
     });
-    stop.addEventListener("click", () => { if (qui?.n) editor("attivita_ferma", { numero: qui.n }, qui); });
+    stop.addEventListener("click", () => {
+      if (!qui?.n) return;
+      Object.assign(qui, { fila: [], passi: [] }); // come Ctrl+C in un terminale: non parte piu' nemmeno quello che aspettava
+      disegnaFila();
+      editor("attivita_ferma", { numero: qui.n }, qui);
+    });
     uscita.addEventListener("click", () => { if (!String(getSelection())) campoT.focus({ preventScroll: true }); });
 
     // ------------------------------------------------------------------ Attivita' in background
@@ -468,17 +534,18 @@ window.PannelloCode = (function () {
         cambiaChat();
         const adesso = (sessione()?.id || "") + "/" + (chat() || "");
         if (adesso === sessioneT) return;
-        const prima = sessioneT, nata = prima === (sessione()?.id || "") + "/"; // la chat e' nata adesso: i terminali restano
+        const prima = sessioneT, nata = nasce || prima === (sessione()?.id || "") + "/"; // la chat e' nata adesso: i terminali restano
         sessioneT = adesso;
         if (nata) { caricaAttivita(); return; }
-        terminali.forEach((t) => { t.giro = null; });
+        terminali.forEach((t) => { if (!t.gira && !t.passi.length) t.giro = null; }); // chi ha ancora da fare va avanti da solo
         const suoi = riposti.get(adesso);
         riposti.delete(adesso);
         if (/\/./.test(prima || "") && terminali.some((t) => t.righe.length)) riposti.set(prima, { terminali, qui });
         if (riposti.size > 8) riposti.delete(riposti.keys().next().value);
         terminali = suoi?.terminali || [];
         qui = null;
-        uscita.textContent = "";
+        uscita.replaceChildren(inFila);
+        disegnaFila();
         attivita = [];
         entrato = Date.now();
         daRiagganciare = !suoi;
