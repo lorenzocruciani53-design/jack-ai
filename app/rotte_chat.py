@@ -11,7 +11,7 @@ from collections import Counter
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, piani, preferenze, push, riassunto_chat, rilettura, riparte, sono_io, storage, users
+from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, parole_sue, piani, preferenze, push, riassunto_chat, rilettura, riparte, sono_io, storage, users
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
 
@@ -71,6 +71,7 @@ async def api_chat(
     id_invio: str = Form(""),
     stream: str = Form(""),
     vocale: str = Form(""),
+    dettato: str = Form(""),
     app_code: str = Form("", alias="app"),
     dispositivo: str = Form(""),
     modo: str = Form(""),
@@ -98,6 +99,12 @@ async def api_chat(
         files = await _in_memoria(utente, files)
     except allegati.ErroreAllegati as exc:
         return JSONResponse({"error": str(exc), "limite_allegati": True}, status_code=exc.stato)
+    # Dettato o con un vocale: una parola puo' essere trascritta male, e i nomi si scrivono giusti con quelli che usa lui.
+    con_audio = any(str(f.content_type or "").startswith("audio/") for f in files)
+    if con_audio:
+        attachments.PER_GLI_ALLEGATI.set(await parole_sue.di(utente))
+    if (dettato or con_audio) and not vocale:
+        ai_router.nota_dettato()
     if not stream:
         return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
                                 {"vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,

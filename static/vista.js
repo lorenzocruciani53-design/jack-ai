@@ -216,6 +216,7 @@
       ascolto = window.JackAscolto.avvia({
         lingua: "it",
         attesa: 12000,
+        continua: true,
         parole: (t) => t && mostraStato(t),
         fine: async (testo) => {
           ascolto = null;

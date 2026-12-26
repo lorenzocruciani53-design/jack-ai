@@ -1267,12 +1267,14 @@
     imposta("pausa");
   }
 
+  let dettoDaJack = ""; // le ultime parole di Jack: aiutano a scrivere giusta la tua risposta
   async function ascolta(opzioni = {}) {
     const preso = opzioni.anticipo || null; // il microfono, e l'inizio della frase, di quando hai parlato sopra a Jack
     fermaAudio();
     smettiDiAscoltare();
     turno += 1;
     const mio = turno;
+    if (risposta?.tutto) dettoDaJack = risposta.tutto.slice(-300);
     risposta = null;
     inSfondo = false;
     sottotitola("");
@@ -1291,6 +1293,8 @@
     let sentito = false;
     ascolto = window.JackAscolto.avvia({
       silenzio: 950, // con meno ti tagliava la frase a meta'
+      continua: true, // se riprendi a parlare subito dopo la pausa, il resto si aggiunge invece di perdersi
+      contesto: () => dettoDaJack,
       tieni: inChiamata, // in chiamata il microfono resta aperto: l'inizio della frase non si perde piu'
       ...(primoDaRichiamo ? { attesa: 5000 } : {}),
       ...(preso ? { anticipo: preso } : {}),

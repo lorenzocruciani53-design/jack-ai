@@ -32,7 +32,7 @@ ASCOLTO = (RADICE / "static" / "ascolto.js").read_text(encoding="utf-8")
 # --- Il codice ----------------------------------------------------------------------------------------------------
 ver("if (tieni) tenuto = { flusso, dispositivo };" in ASCOLTO, "il microfono tenuto in chiamata (test_notifiche_app)")
 ver('throw new Error("Connessione assente: riprova tra poco.");' in ASCOLTO, "senza rete un errore in italiano")
-ver("async function trascrivi(pezzi, tipo, lingua = \"auto\")" in ASCOLTO, "trascrivi() resta una funzione a se' (test_fix_pagina_vera)")
+ver("async function trascrivi(pezzi, tipo, lingua = \"auto\", contesto = \"\")" in ASCOLTO, "trascrivi() resta una funzione a se' (test_fix_pagina_vera)")
 ver('it: "it-IT"' in ASCOLTO and 'bn: "bn-BD"' in ASCOLTO, "le lingue del riconoscimento (test_interprete)")
 ver("window.LOCALE_APP" in ASCOLTO, "dettatura-b12: in automatico il riconoscimento segue la lingua di Jack")
 ver("window.JackAudio?.ferma?.()" in ASCOLTO, "B14: l'ascolto ferma la voce di Jack")
@@ -335,7 +335,7 @@ SCENARI = r'''
     await aspetta(300);
     S.parla = true; S.ric[0] && S.ric[0].dai([["cia", false]]); await aspetta(600); S.parla = false;
     await aspetta(2500);
-    ver(S.fetch.length === 1 && !e.fini.length && e.errori[0] === "Connessione assente: riprova tra poco.", "conv-b12: server giu' e solo parole provvisorie: un errore, non «cia»", { fini: e.fini, errori: e.errori });
+    ver(S.fetch.length === 2 && !e.fini.length && e.errori[0] === "Connessione assente: riprova tra poco.", "conv-b12: server giu' e solo parole provvisorie: un errore, non «cia»", { fini: e.fini, errori: e.errori });
     ver(trova("ric.stop") !== undefined, "dettatura-b2: alla fine il riconoscimento si ferma con stop (arrivano le parole sicure)");
     azzera();
     S.suono = () => (S.parla ? VOCE : QUIETO);
@@ -400,9 +400,81 @@ SCENARI = r'''
     ver(S.fetch.length === 1, "dettatura-b6: tenendo premuto una voce bassa (0,008) si sente", S.fetch.length);
     azzera();
     S.suono = (n) => (n >= 6 && n <= 15 ? 0.008 : QUIETO);
-    e = ascolta({ silenzio: 4000, attesa: 1800 });
+    e = ascolta({ silenzio: 950, attesa: 1800 });
     await aspetta(2600);
-    ver(S.fetch.length === 0 && e.fini.length === 1, "...con l'ascolto normale resta sotto la soglia (nessuna richiesta in piu')", S.fetch.length);
+    ver(S.fetch.length === 1 && e.fini.length === 1 && e.fini[0][0] === "ciao Jack", "26/12: una voce bassa (0,008) si sente anche con l'ascolto normale, prima «Non ti ho sentito»", { fetch: S.fetch.length, fini: e.fini });
+    azzera();
+    S.suono = (n) => (n >= 6 && n <= 8 ? 0.008 : QUIETO);
+    e = ascolta({ silenzio: 950, attesa: 1500 });
+    await aspetta(2300);
+    ver(S.fetch.length === 0 && e.fini.length === 1, "...ma un fruscio di un attimo no", S.fetch.length);
+    azzera();
+    S.suono = (n) => (n >= 6 && n <= 7 ? 0.008 : QUIETO);
+    e = ascolta({ silenzio: 4000, attesa: 9000 });
+    await aspetta(1500); e.c.stop(); await aspetta(800);
+    ver(S.fetch.length === 1, "26/12: «ho finito» toccato da te con un suono appena accennato: decide il server", S.fetch.length);
+    // un rumore senza parole non si manda all'infinito: dopo un paio di volte serve un suono piu' forte
+    azzera();
+    S.risposta = { ok: true, testo: "" };
+    let mandati = 0;
+    for (let i = 0; i < 6; i++) { S.fetch.length = 0; S.suono = (n) => (n >= 6 && n <= 15 ? 0.006 : QUIETO); e = ascolta({ silenzio: 500, attesa: 900 }); await aspetta(2200); mandati += S.fetch.length; }
+    ver(mandati >= 1 && mandati <= 3, "26/12: un rumore senza parole smette di andare al server", mandati);
+    azzera();
+    S.suono = (n) => (n >= 6 && n <= 15 ? VOCE : QUIETO);
+    e = ascolta({ silenzio: 500, attesa: 900 }); await aspetta(1900); // una voce capita rimette tutto com'era
+    ver(e.fini[0] && e.fini[0][0] === "ciao Jack", "...e una voce normale si sente sempre", e.fini);
+
+    // ---- 26/12: continua. La frase va al server alla pausa, ma il microfono resta acceso
+    const testi = (...t) => { let i = 0; Object.defineProperty(S.risposta, "testo", { configurable: true, get: () => t[Math.min(i++, t.length - 1)] }); };
+    azzera(); S.risposta = { ok: true }; testi("Domani vado al mare"); S.ritardoFetch = 400;
+    S.suono = () => (S.parla ? VOCE : QUIETO);
+    e = ascolta({ silenzio: 950, continua: true, contesto: () => "Dove vai domani?" });
+    await aspetta(300); S.parla = true; await aspetta(700); S.parla = false;
+    let zitto = performance.now(); await aspetta(3500);
+    const finita = trova("fine");
+    ver(e.fini.length === 1 && e.fini[0][0] === "Domani vado al mare" && S.fetch.length === 1 && e.chiusi === 1, "continua: una frase finita, una richiesta sola", { fini: e.fini, fetch: S.fetch.length, chiusi: e.chiusi });
+    ver(finita && finita.t - zitto < 1700, "continua: una frase finita non aspetta di piu'", finita && finita.t - zitto);
+    ver(S.registratori.every((r) => r.state === "inactive") && S.flussi[0].tracce[0].readyState === "ended", "continua: alla fine registratori fermi e microfono chiuso", S.registratori.map((r) => r.state));
+    azzera(); S.risposta = { ok: true }; testi("Domani vado al mare", "con mia sorella"); S.ritardoFetch = 600;
+    S.suono = () => (S.parla ? VOCE : QUIETO);
+    e = ascolta({ silenzio: 950, continua: true });
+    await aspetta(300); S.parla = true; await aspetta(700); S.parla = false; await aspetta(1250); // sta gia' trascrivendo
+    S.parla = true; await aspetta(700); S.parla = false; await aspetta(3500);
+    ver(e.fini.length === 1 && e.fini[0][0] === "Domani vado al mare con mia sorella" && S.fetch.length === 2, "continua: se riprendi mentre trascrive, il resto si aggiunge (prima si perdeva)", { fini: e.fini, fetch: S.fetch.length });
+    ver(S.fetch[1] && !S.fetch[1].audio.includes("[r1."), "continua: al server va solo il pezzo nuovo", S.fetch.map((f) => f.audio.slice(0, 40)));
+    azzera(); S.risposta = { ok: true }; testi("Domani devo andare a", "Civitavecchia.");
+    S.suono = () => (S.parla ? VOCE : QUIETO);
+    e = ascolta({ silenzio: 950, continua: true });
+    await aspetta(300); S.parla = true; await aspetta(700); S.parla = false; await aspetta(2200); // ci pensa
+    const giaFinita = e.fini.length;
+    S.parla = true; await aspetta(700); S.parla = false; await aspetta(3000);
+    ver(!giaFinita && e.fini.length === 1 && e.fini[0][0] === "Domani devo andare a Civitavecchia.", "continua: una frase lasciata a meta' si aspetta", { giaFinita, fini: e.fini });
+    azzera(); S.risposta = { ok: true }; testi("Domani devo andare a");
+    S.suono = (n) => (n >= 6 && n <= 15 ? VOCE : QUIETO);
+    e = ascolta({ silenzio: 950, continua: true });
+    await aspetta(5000);
+    ver(e.fini.length === 1 && e.fini[0][0] === "Domani devo andare a", "continua: ...ma non per sempre", e.fini);
+    azzera(); S.risposta = { ok: true }; testi("Perché?");
+    S.suono = (n) => (n >= 6 && n <= 10 ? VOCE : QUIETO);
+    e = ascolta({ silenzio: 950, continua: true });
+    await aspetta(2600);
+    ver(e.fini.length === 1, "continua: «Perché?» da solo e' una domanda finita", e.fini);
+    azzera(); S.risposta = { ok: true }; testi("Domani vado"); S.ritardoFetch = 500;
+    S.suono = (n) => (n >= 6 && n <= 15 ? VOCE : QUIETO);
+    e = ascolta({ silenzio: 950, continua: true });
+    await aspetta(2250); e.c.annulla(); await aspetta(1500);
+    ver(!e.fini.length && !e.errori.length && S.registratori.every((r) => r.state === "inactive"), "continua: annullato mentre trascrive, niente callback", { fini: e.fini, stati: S.registratori.map((r) => r.state) });
+    azzera(); S.risposta = { ok: true }; testi("Domani vado"); S.ritardoFetch = 900;
+    S.suono = (n) => (n >= 6 && n <= 15 ? VOCE : QUIETO);
+    e = ascolta({ silenzio: 950, continua: true });
+    await aspetta(2250); e.c.stop(); await aspetta(2000);
+    ver(e.fini.length === 1 && e.fini[0][0] === "Domani vado" && S.fetch.length === 1, "continua: «ho finito» mentre trascrive, una richiesta sola", { fini: e.fini, fetch: S.fetch.length });
+    azzera(); S.risposta = { ok: true }; testi("Ci sei");
+    S.suono = (n) => (n >= 6 && n <= 15 ? VOCE : QUIETO);
+    e = ascolta({ silenzio: 950, continua: true, tieni: true });
+    await aspetta(3500);
+    ver(e.fini.length === 1 && S.flussi[0].tracce[0].readyState === "live", "continua: in chiamata il microfono resta aperto", e.fini);
+    JackAscolto.rilascia();
     azzera();
     S.suono = () => 0;
     e = ascolta({ silenzio: 300000, attesa: 300000 });
@@ -846,7 +918,7 @@ try:
     (cartella / "finti.html").write_text(pagina((FINTI, "finti.js"), (ASCOLTO, "ascolto.js"), (SCENARI, "scenari.js")), encoding="utf-8")
     comando = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
                "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND",
-               f"--user-data-dir={cartella / 'profilo'}", "--window-size=1000,700", "--virtual-time-budget=230000", "--dump-dom",
+               f"--user-data-dir={cartella / 'profilo'}", "--window-size=1000,700", "--virtual-time-budget=400000", "--dump-dom",
                (cartella / "finti.html").as_uri()]
     try:
         esito = subprocess.run(comando, capture_output=True, timeout=300)

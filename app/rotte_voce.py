@@ -5,11 +5,12 @@ import asyncio
 import os
 import re
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from . import argini, attachments, piani, preferenze, storage, voce
+from . import argini, attachments, parole_sue, piani, preferenze, storage, voce
 from .promemoria import FUSO
 from .web_comune import _corpo_json, _require_user
 
@@ -278,7 +279,7 @@ RICHIAMO_SECONDI_LIBERI = 8  # stimati dal peso: una frase vera di tre secondi c
 
 @router.post("/api/voce/trascrivi")
 async def api_voce_trascrivi(request: Request, sfondo: BackgroundTasks, audio: UploadFile = File(...),
-                             lingua: str = Form("auto"), richiamo: str = Form("")):
+                             lingua: str = Form("auto"), richiamo: str = Form(""), contesto: str = Form("")):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -314,7 +315,10 @@ async def api_voce_trascrivi(request: Request, sfondo: BackgroundTasks, audio: U
     if (secondi > 0 or not richiamo) and await _ascolto_finito(user, secondi):
         return JSONResponse({"error": _ASCOLTO_FINITO, "limite": "giorno"}, status_code=429)
     try:
-        testo = await voce.trascrivi(dati, audio.filename or "voce.webm", lingua if re.fullmatch(r"[a-z]{2}", lingua or "") else "auto")  # l'interprete usa anche altre lingue
+        lingua = lingua if re.fullmatch(r"[a-z]{2}", lingua or "") else "auto"  # l'interprete usa anche altre lingue
+        # I nomi che questa persona usa e le ultime parole della conversazione: si scrivono giusti. Per «Ehi Jack» non servono.
+        aiuto = attachments.SENZA_AIUTO if richiamo else replace(await parole_sue.di(user), contesto=re.sub(r"\s+", " ", contesto[-300:]).strip())
+        testo = await voce.trascrivi(dati, audio.filename or "voce.webm", lingua, **({} if aiuto == attachments.SENZA_AIUTO else {"aiuto": aiuto}))
     except (voce.VoceError, attachments.AttachmentError) as exc:
         _rendi_voce(user, secondi=secondi)
         return JSONResponse({"error": str(exc)}, status_code=503)

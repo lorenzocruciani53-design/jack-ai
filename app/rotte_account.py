@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, piani, preferenze, progetti_vivi, promemoria, protezione, push, segnalazioni, sono_io, storage, team, team_pagamenti, uso_gratis, users
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, parole_sue, piani, preferenze, progetti_vivi, promemoria, protezione, push, segnalazioni, sono_io, storage, team, team_pagamenti, uso_gratis, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _manda_link_password, _resta_solo_questo
 from .web_comune import _corpo_json, _require_user
 
@@ -536,7 +536,7 @@ def _elimina_a_passi(user: str, solo: list | None) -> list:
         "link condivisi": link_condivisi,
         "segnalazioni": lambda: segnalazioni.elimina_di(user),
         _PROVE: prove_legali,
-        _PREFERENZE: lambda: preferenze.elimina_tutto(user),
+        _PREFERENZE: lambda: (parole_sue.dimentica(user), preferenze.elimina_tutto(user)),
         _ACCOUNT: lambda: users.elimina_utente(user),
     }
     for nome in da_fare:

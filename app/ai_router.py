@@ -2665,6 +2665,14 @@ def rifai_con_un_altra(conv_id: str) -> None:
 _RITARDO: contextvars.ContextVar = contextvars.ContextVar("jack_ritardo", default="")
 
 
+# Un messaggio dettato o un vocale: come nella conversazione a voce, una parola puo' essere trascritta male (26/12/2026).
+_DETTATO: contextvars.ContextVar = contextvars.ContextVar("jack_dettato", default="")
+
+
+def nota_dettato() -> None:
+    _DETTATO.set(f"\n\n[Nota automatica, non dell'utente: questo messaggio non l'ha scritto, l'ha detto a voce. {voce_veloce.DETTATURA.strip()}]")
+
+
 def nota_del_ritardo(scritto: float) -> None:
     minuti = int((time.time() - scritto) // 60) if scritto else 0
     if minuti >= 20:
@@ -3517,7 +3525,7 @@ async def chat_completion(
         return {"reply": pronta, "passi": [], "fonti": [], "azioni": []}
     history = compatta_storia(history)
     messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
-                {"role": "user", "content": user_message + certi if certi else user_message}]
+                {"role": "user", "content": user_message + certi + _DETTATO.get() if isinstance(user_message, str) else user_message}]
     if normale and in_chat and not vicino:
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento, se non l'ha gia' decisa lui. La nota invece arriva sempre.
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
