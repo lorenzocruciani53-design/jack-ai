@@ -93,7 +93,9 @@ def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     if sua and not detta.lower().startswith(sua.lower() + "/"):   # «nei Documenti»: vale piu' di quella dell'AI, se non e' una li' dentro
         detta = sua
     scelta = str(luogo.get("cartella") or "") if luogo.get("tipo") != "sessione" else ""   # senza tipo: una cartella scelta da lui
-    return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else _cartella_sua(chiesto), "Documenti") if x))
+    # In un lavoro a tappe la cartella puo' averla detta in un'altra tappa: «dentro Attestati…» valeva per le cartelle, e il foglio finiva nei Documenti (26/12/2026)
+    intera = str(stato.get("richiesta_intera") or "")
+    return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else _cartella_sua(chiesto) or _cartella_sua(intera), "Documenti") if x))
 
 
 _COSE = r"(?:lettere|documenti|file|fogli|pdf|word|excel|presentazioni|versioni|copie|relazioni|contratti|moduli|preventivi|fatture|ricevute|verbali|testi|letters|documents|files|sheets|copies|versions)"
@@ -104,6 +106,8 @@ _PIU_D_UNO = re.compile(rf"\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci
 
 
 _DA_FARE = re.compile(rf"\b{_CREA}\b", _I)
+# «Fammi una lettera per Rossi. Poi fammi una lettera per Bianchi», in due frasi: sono due lo stesso (26/12/2026)
+_UNA_LETTERA = re.compile(r"\b(?:una?|uno|an?|einen?|eine|une|uma|um)\s{1,3}(?:(?:nuov[oa]|altr[oa]|new|other|breve|bella)\s{1,3})?(?:lettera|documento|relazione|verbale|preventivo|contratto|fattura|ricevuta|letter|document|report|brief|dokument|lettre|carta|documento)\b", _I)
 _PER_OGNI = re.compile(r"\bper (?:ogni|ognun[oa]|ciascun[oa]?)\b|\bfor (?:each|every)\b", _I)
 
 
@@ -123,7 +127,8 @@ def piu_d_uno(chiesto) -> bool:
     lettera di Mario finiva nel cestino). Nel dubbio si': un file in piu' si butta, uno perso no."""
     chiesto = str(chiesto or "")[:3000]
     m = _DA_FARE.search(chiesto)   # «ci sono cinque ricevute: fammi un foglio Excel…»: conta quello che c'e' da fare
-    return bool(_PIU_D_UNO.search(chiesto[m.start():] if m else chiesto) or _a_due_persone(chiesto[m.start():] if m else chiesto) or m and _PER_OGNI.search(re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]))   # «per ogni cliente fammi una lettera»
+    da_fare = chiesto[m.start():] if m else chiesto
+    return bool(_PIU_D_UNO.search(da_fare) or _a_due_persone(da_fare) or len(_UNA_LETTERA.findall(da_fare)) > 1 or m and _PER_OGNI.search(re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]))   # «per ogni cliente fammi una lettera»
 
 
 _DI_QUEL_TIPO = {   # le parole con cui si chiede un documento cosi': «un foglio Excel» e' una volta sola
@@ -131,6 +136,9 @@ _DI_QUEL_TIPO = {   # le parole con cui si chiede un documento cosi': «un fogli
     ".docx": re.compile(r"\b(?:(?:letter[ae]|relazion[ei]|verbal[ei]|testi?|file|document[oi]|letters?|reports?|documents?)\s+(?:in\s+|di\s+)?)?(?:word|docx)\b|\b(?:letter[ae]|relazion[ei]|verbal[ei]|document[oi]|letters?|reports?|documents?)\b", _I)}
 _TANTI = re.compile(r"\A(?:fogli(?! di calcolo)|tabelle|lettere|relazioni|verbali|documenti|testi|spreadsheets|sheets|tables|letters|reports|documents)\b", _I)
 _NUMERO = re.compile(r"\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|\d{1,2}|i|gli|le|dei|degli|delle|alcun[ie]|tant[ie]|vari[ei]?|two|three|four|five|some|both|entramb[ie])\s+(?:\w+\s+)?\Z", _I)
+# «una lettera in Word per il centro… La lettera la firmo io»: e' ancora quella (26/12/2026). «La lettera per il condominio e la lettera per l'amministratore» sono due.
+_DI_PRIMA = re.compile(r"\b(?:il|lo|la|quest[oa]|quell[oa]|quel|the|this|that|das|der|die|den|le|cette|ce|el|esta|este|o|a|essa|esse)\s{1,3}\Z", _I)
+_E_UN_ALTRO = re.compile(r"\s{1,3}(?:in\s+\w+\s+)?(?:per|a|ad|al|allo|alla|ai|agli|alle|di|del|dello|della|dei|con|for|to|of|with|für|an|mit|pour|à|au|avec|para|de|con|com)\b", _I)
 _UN_ALTRO = re.compile(r"\b(?:per|for)\s+(?:ogni|ognun[oa]|ciascun[oa]?|tutt[ie]|each|every|all)\b|\b(?:altr[oaie]|another|other|copi[ae]|cop(?:y|ies)|version[ei]?|versions?|volte|entramb[ie]|both)\b|"
                        r"(?:,|\b(?:e|ed|o|and|or|poi|più))\s+(?:poi\s+|anche\s+|also\s+)?(?:una?|uno|one|a)\s+(?:per|a|ad|al|allo|alla|ai|alle|con|di|del|della|senza|for|to|with|of|without)\b", _I)
 
@@ -143,6 +151,7 @@ def uno_di_questi(chiesto, est: str) -> bool:
         return True
     m = _DA_FARE.search(chiesto)
     volte = list(_DI_QUEL_TIPO[est].finditer(chiesto, m.start() if m else 0)) if est in _DI_QUEL_TIPO else []
+    volte = [v for k, v in enumerate(volte) if not k or not (_DI_PRIMA.search(chiesto[max(0, v.start() - 20):v.start()]) and not _E_UN_ALTRO.match(chiesto, v.end()))]
     if est == ".docx" and _a_due_persone(chiesto[m.start():] if m else chiesto) or len(volte) != 1 or _TANTI.match(volte[0].group()) or _NUMERO.search(chiesto[max(0, volte[0].start() - 30):volte[0].start()]):
         return False
     pezzi = re.split(r"[.!?;\n]", chiesto[:volte[0].start()])[-1].split(",")   # «una cartella per ogni persona, e una lettera»: per ogni persona e' la cartella; «per ogni cliente, fammi una lettera»: la lettera

@@ -203,7 +203,7 @@ def nota(stato: dict, risposta, solo_col_passo: bool = False) -> str:
     if not isinstance(risposta, str) or not risposta.strip():
         return ""
     permesso = _chiede_il_permesso(stato, risposta)
-    if not permesso and risposta.rstrip("»”\")*_ ").endswith("?") or not (niente_cambiato(stato) or permesso and not stato.get("fatti_pc")):
+    if not permesso and risposta.rstrip("»”\")*_ ").endswith("?") or not (niente_cambiato(stato) or permesso and _mai_toccato_niente(stato)):
         return ""
     chiesto = estranei.chiesto(stato)
     if not (frase := vuole(chiesto)) or not permesso and (_LO_DICE.search(risposta) and not _promette(risposta) or controllo_finale.ammette(risposta)) or _consegna(stato, risposta):
@@ -228,6 +228,12 @@ _NON_C_E = re.compile(r"\b(?:non|nessun\w{0,2})\b[^.!?\n]{0,60}\b(?:trov|vist[oa
 def _chiede_il_permesso(stato: dict, risposta: str) -> bool:
     """«Vuoi che lo segni?», a chi l'ha appena chiesto. «Conti non c'e': vuoi che lo aggiunga?», «Paint non c'e': vuoi che usi Krita?», «quale delle due?» sono domande vere."""
     return bool(azioni_pc.chiede_permesso(risposta) and not any(stato.get(k) for k in ("domanda_lecita", "programma_che_manca", "concluso", "pagamento", "detto_no")) and not _NON_C_E.search(risposta))
+
+
+def _mai_toccato_niente(stato: dict) -> bool:
+    """«Fatto: ho spostato le tre fatture. Vuoi che crei anche un elenco?» e' un'offerta, non un permesso."""
+    from . import verita   # solo qui: si appoggia a tutto
+    return not stato.get("fatti_pc") and not any(bene for bene, *_ in stato.get("file_provati") or ()) and not verita._cambiano(stato)
 
 
 _UNO_STATO = re.compile(r"\b(?:come|as|als|comme|como) [^\W\d_]+")   # «Segna come pagata» non paga niente

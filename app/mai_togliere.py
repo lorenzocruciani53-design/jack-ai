@@ -40,9 +40,9 @@ _NE_PARLA = re.compile(
     r"\bspost\w* (?:(?!\bda)[\w']+ ){0,6}?(?:(?:da|dal|dai|dalla|dalle|dagli)\b|dall')(?! ?\d) ?[\w' ]{1,60}?\b(?:a|al|ai|alla|alle|agli|in|nel|nella|nei|tra|fra)\b")
 _SCELTA = re.compile(r"\((?:[^()«»\n]{0,60}, )?scelta(?:, [^()«»\n]{0,60})?\)(?:\s*\[[^\]\n]{1,30}\])?\s*\Z")
 _DI = re.compile(r" \(di: ([^()\n]{1,200})")
-_CANC = re.compile(r"(?i)\W*(?:(?:shift|maiusc)\s?\+\s?)?(?:canc|cancella|delete|del|entf|suppr|supr)\W*\Z")
-_INVIO = re.compile(r"(?i)\W*(?:invio|enter|return|entr[eé]e|eingabe|intro|y|s)\W*\Z")
-_NO_DELL_UTENTE = re.compile(r"\W*(?:no|non|lascia|aspetta|fermo|nein|non merci|stop|wait|don't|dont)\b")
+_CANC = re.compile(r"(?i)\W{0,4}(?:(?:shift|maiusc)\s?\+\s?)?(?:canc|cancella|delete|del|entf|suppr|supr)\W{0,4}\Z")
+_INVIO = re.compile(r"(?i)\W{0,4}(?:invio|enter|return|entr[eé]e|eingabe|intro|y|s)\W{0,4}\Z")
+_NO_DELL_UTENTE = re.compile(r"\W{0,9}(?:no|non|lascia|aspetta|fermo|nein|non merci|stop|wait|don't|dont)\b")
 
 
 def vuole_togliere(testo) -> bool:

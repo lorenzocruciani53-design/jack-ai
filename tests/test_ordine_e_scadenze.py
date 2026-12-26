@@ -73,6 +73,20 @@ ver(not copie_inutili.rifatto(st, "x Attestati", A(*CORPO[:3])) and copie_inutil
 ver(not copie_inutili.rifatto(st, "x Attestati", A(["Anna", "a", "1/1/2030"], ["Bice", "b", "2/2/2030"])), "tutto un altro contenuto: e' un altro foglio")
 
 st = {}
+# rifatto con le ore del corso dentro: di righe uguali non ce n'e' piu' nessuna, ed e' sempre quello (26/12/2026)
+CORSI = [["Denis Galli", "lavori in quota", "06/11/2026"], ["Marco Bruni", "primo soccorso", "12/02/2027"], ["Teresa Orsini", "uso del carrello", "20/05/2028"]]
+s2 = {}
+ver(not copie_inutili.rifatto(s2, "x Scadenze", A(*CORSI)) and copie_inutili.rifatto(s2, "x Scadenze", A(*[[p, c.capitalize() + " (8 ore)", d] for p, c, d in CORSI])), "le stesse righe scritte un po' diverse: e' quello di prima")
+# «Lettera richiesta rifacimento corsi», e un attimo dopo «Richiesta rifacimento corsi scaduti»: di lettere ne aveva chiesta una
+LA_LETTERA = lambda titolo, testo: {"titolo": titolo, "sezioni": [{"titolo": "", "testo": testo}]}  # noqa: E731
+LA_PRIMA = "Spett.le Centro Verdolini,\nchiedo di rifare questi corsi:\nDenis Galli, lavori in quota, scaduto il 06/11/2026\nMarco Bruni, primo soccorso, scade il 12/02/2027\nNadia Ferri, Falegnameria Ferri"
+LA_SECONDA = "Spett.le Centro Verdolini,\ncon la presente chiedo di poter rifare i corsi qui sotto.\n1. Denis Galli: lavori in quota (06/11/2026)\n2. Marco Bruni: primo soccorso (12/02/2027)\n3. Teresa Orsini: antincendio (18/03/2027)\nNadia Ferri\nFalegnameria Ferri"
+s3 = {}
+copie_inutili.rifatto(s3, "w Lettera richiesta rifacimento corsi", LA_LETTERA("Lettera richiesta rifacimento corsi", LA_PRIMA))
+nuova = LA_LETTERA("Richiesta rifacimento corsi scaduti", LA_SECONDA)
+ver(copie_inutili.lo_stesso(s3, "w", nuova, True) == "Lettera richiesta rifacimento corsi", "la stessa lettera, col titolo cambiato", copie_inutili.lo_stesso(s3, "w", nuova, True))
+ver(not copie_inutili.lo_stesso(s3, "w", nuova, False) and not copie_inutili.lo_stesso(s3, "x", nuova, True), "ne voleva due, o e' un foglio: restano tutti e due")
+ver(not copie_inutili.lo_stesso(s3, "w", LA_LETTERA("Volantino della festa", LA_SECONDA), True) and not copie_inutili.lo_stesso(s3, "w", LA_LETTERA("Richiesta rifacimento corsi", "Cari soci, la gita di domenica parte alle otto dal piazzale della stazione"), True), "un altro titolo, o tutt'altro testo: e' un altro documento")
 ver(not copie_inutili.rifatto(st, "x Attestati", A(*CORPO[:3]), False) and not copie_inutili.rifatto(st, "x Attestati", A(*CORPO), False), "se ne voleva due, il secondo non porta via il primo")
 from app import nella_cartella as N  # noqa: E402
 UNO, DUE = True, False

@@ -8412,7 +8412,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
                 argomenti.get("fogli"), argomenti.get("tabella"), guai := [])
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
-            rifatto = copie_inutili.rifatto(stato, quale := f"{tipo} {argomenti.get('titolo')}", argomenti, nella_cartella.uno_di_questi(estranei.intera(stato), nella_cartella.EST.get(tipo, "")))
+            uno = nella_cartella.uno_di_questi(estranei.intera(stato), nella_cartella.EST.get(tipo, ""))
+            if col_titolo := copie_inutili.lo_stesso(stato, tipo, argomenti, uno):   # e' la lettera di prima, col titolo un po' cambiato: prende il suo posto
+                argomenti = {**argomenti, "titolo": col_titolo}
+            rifatto = copie_inutili.rifatto(stato, quale := f"{tipo} {argomenti.get('titolo')}", argomenti, uno)
             if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale, None)) in stato["media"] or rifatto and (era := stato.setdefault("creati_media", {}).get(quale)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
                 stato["media"].remove(era)
             stato.setdefault("creati_media", {})[quale] = stato["media"][-1]

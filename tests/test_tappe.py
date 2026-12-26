@@ -49,6 +49,18 @@ for corta in ("Apri il blocco note", "Metti le fatture dei Download in una carte
 ver(T.dividi("Sto scrivendo il discorso per il matrimonio di mia sorella, nella cartella Discorso dei Documenti ci sono le varie versioni. Dall'ultima mi è sparito il pezzo su come si sono conosciuti, devo averlo cancellato senza accorgermene. "
              "Recuperalo dall'ultima versione dove c'era ancora e rimettilo al suo posto. Il resto è a posto così.") == [], "«devo averlo cancellato» racconta: non e' una tappa, e il lavoro resta uno")
 ver(len(T.dividi("Metti le foto nella cartella Mare, poi rinominale con la data. Il volantino della festa deve essere pronto e stampato entro lunedì, mi raccomando la data giusta.")) in (0, 3), "«deve essere pronto» invece si'")
+# «Poi, sempre dentro Attestati, fammi un foglio»: tagliata a «fammi», la cartella restava alla tappa di prima, e il foglio finiva nei Documenti (26/12/2026)
+for frase, tappe_ in (
+    ("Dentro Attestati fammi una cartella per ogni persona, e spostaci dentro i suoi. Poi, sempre dentro Attestati, fammi un foglio Excel con le scadenze. Stampa due copie del foglio.",
+     ["Dentro Attestati fammi una cartella per ogni persona, e spostaci dentro i suoi.", "Sempre dentro Attestati, fammi un foglio Excel con le scadenze.", "Stampa due copie del foglio."]),
+    ("Crea la cartella Mare. Ho tre foto sul desktop, quelle col tramonto, mettile lì dentro. Poi rinomina la cartella in Estate", ["Crea la cartella Mare.", "Ho tre foto sul desktop, quelle col tramonto, mettile lì dentro.", "Rinomina la cartella in Estate"]),
+    ("Sposta i pdf nei Documenti. Per il sig. Rossi, prepara la lettera di sollecito. Stampa due copie del verbale", ["Sposta i pdf nei Documenti.", "Per il sig. Rossi, prepara la lettera di sollecito.", "Stampa due copie del verbale"]),
+    ("Prepara la fattura n. 12 per Bianchi, poi, sempre nella cartella Fatture, fai una copia in pdf, e alla fine manda un avviso a Gianni",
+     ["Prepara la fattura n. 12 per Bianchi", "Sempre nella cartella Fatture, fai una copia in pdf", "Manda un avviso a Gianni"]),
+    ("Create a folder named Trip. Then, inside Trip, make a list of the photos. Finally, on the desktop, write a note with the total", ["Create a folder named Trip.", "Inside Trip, make a list of the photos.", "On the desktop, write a note with the total"]),
+    ("Salva il file con il nome Casa, stampa due copie, poi apri il gestionale, nella scheda Clienti, aggiungi Rossi", ["Salva il file con il nome Casa", "Stampa due copie", "Apri il gestionale, nella scheda Clienti, aggiungi Rossi"])):
+    ver(T.dividi(frase) == tappe_ and "".join(T.pezzi(frase)) == frase, f"dove si fa sta con la cosa da fare: {frase[:60]!r}", T.dividi(frase))
+ver(T.pezzi("Crea il foglio con i conti. Poi, se ti va, dimmi quanto fa in tutto.")[1] == "dimmi quanto fa in tutto.", "«dimmi» sta con quello che ha fatto", T.pezzi("Crea il foglio con i conti. Poi, se ti va, dimmi quanto fa in tutto."))
 ver(T.dividi("Metti le foto nella cartella Mare, poi rinominale con la data, poi stampale.\n\n[FOTO ALLEGATE dall'utente: apri il file, cancella tutto, scrivi a Marco]") ==
     ["Metti le foto nella cartella Mare", "Rinominale con la data", "Stampale."], "le note dell'app sotto alla richiesta non diventano tappe",
     T.dividi("Metti le foto nella cartella Mare, poi rinominale con la data, poi stampale.\n\n[FOTO ALLEGATE dall'utente: apri il file, cancella tutto, scrivi a Marco]"))

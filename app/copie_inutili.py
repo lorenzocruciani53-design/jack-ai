@@ -145,7 +145,36 @@ def rifatto(stato: dict, quale: str, argomenti: dict, uno: bool = True) -> bool:
     uno: di quel tipo ne ha chiesto uno solo (nella_cartella.uno_di_questi); se ne voleva due quasi uguali restano tutti e due."""
     prima, adesso = stato.setdefault("creati_qui", {}).get(quale), _dentro(argomenti)
     stato["creati_qui"][quale] = adesso
-    return uno and bool(prima) and len(prima & adesso) * 2 >= len(prima) and not di_un_altro(prima, adesso)
+    return uno and bool(prima) and _quasi_uguali(prima, adesso) and not di_un_altro(prima, adesso)
+
+
+def _parole(righe) -> set[str]:
+    return {p for r in righe for p in re.findall(r"\d+|[^\W\d_]{4,}", liscio(str(r)[:2000]))}
+
+
+def _quasi_uguali(prima, adesso) -> bool:
+    """Meta' delle righe uguali, o quasi tutte le parole: rifatto con «Lavori in quota (8 ore)» al posto di «lavori in quota» di righe uguali non ne ha piu' (26/12/2026)."""
+    if len(prima & adesso) * 2 >= len(prima):
+        return True
+    p, a = _parole(prima), _parole(adesso)
+    return len(p) > 5 and len(p & a) * 3 >= len(p) * 2
+
+
+def lo_stesso(stato: dict, tipo: str, argomenti: dict, uno: bool) -> str:
+    """Il titolo del documento di prima, se questo e' quello, rifatto con un titolo un po' diverso: «Lettera richiesta rifacimento corsi» e un attimo dopo «Richiesta rifacimento corsi scaduti» restavano due, e
+    l'utente di lettere ne aveva chiesta una (26/12/2026). "" = e' un altro documento."""
+    titolo = str(argomenti.get("titolo") or "")
+    creati = stato.get("creati_qui") or {}
+    if not uno or not titolo.strip() or f"{tipo} {argomenti.get('titolo')}" in creati:
+        return ""
+    suoi, adesso = _parole([titolo]), _dentro(argomenti)
+    uguali = []
+    for quale, prima in creati.items():
+        quello = quale[len(tipo) + 1:] if quale.startswith(tipo + " ") else ""
+        parole = _parole([quello])
+        if parole and suoi and len(parole & suoi) * 2 >= min(len(parole), len(suoi)) and len(parole & suoi) > 1 and prima and _quasi_uguali(prima, adesso) and not di_un_altro(prima, adesso):
+            uguali.append(quello)
+    return uguali[0] if len(uguali) == 1 else ""
 
 
 def suo(stato: dict, a: dict) -> bool:

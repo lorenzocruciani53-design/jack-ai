@@ -165,7 +165,7 @@ def pezzi(chiesto: str) -> list[str]:
                 inizio = davanti.start()
             elif _COL_PRONOME.search(m[0]) and not re.search(r"[.,;:!?\n]\s*$", prima):
                 inizio = _dalla_cosa(prima, inizio, it)
-            tagli.add(da + inizio)
+            tagli.add(da + _dalla_frase(prima, inizio, bool(da), testo[m.start():m.start() + 60], it))
     punti = sorted(t for t in tagli if chiesto[:t].strip())
     fette = [chiesto[a:b] for a, b in zip([0, *punti], [*punti, len(chiesto)])]
     uniti: list[str] = []
@@ -175,6 +175,29 @@ def pezzi(chiesto: str) -> list[str]:
         else:
             uniti.append(fetta)
     return uniti
+
+
+# «Poi, sempre dentro Attestati, fammi un foglio Excel»: tagliata a «fammi», la cartella restava alla tappa di prima, e il foglio finiva nei Documenti (26/12/2026)
+_FINE_FRASE = re.compile(r"[;:!?\n]|(?P<prima>(?<![^\W_])[^\W\d_]{1,6})?\.(?=\s)")
+_ABBREVIATA = re.compile(r"(?i)(?:\w|sigg?|sigra|ssa|dott|dr|avv|ing|geom|rag|arch|prof|spett|egr|gent|art|pag|tel|cell|cod|int|num|nr|rif|es|mrs?|ms|vs)")
+_POI = re.compile(r"(?i)(?<=,)\s*(?:e\s+|and\s+)?(?:poi|infine|quindi|dopodich[eé]|alla\s+fine|then|finally|after\s+that|luego|después|puis|ensuite|enfin|dann|danach|depois)(?=[\s,])")
+
+
+def _dalla_frase(prima: str, inizio: int, non_dall_inizio: bool, comando: str, italiano: bool | None = None) -> int:
+    """Se nella frase, davanti a questo comando, non ce n'e' un altro, quello che c'e' scritto prima (dove, di che cosa si parla) sta con lui. «Poi, se ti va, dimmi…» no: dimmi sta con quello che ha fatto."""
+    da = next((f.end() for f in reversed(list(_FINE_FRASE.finditer(prima))) if f.end() <= inizio and not (f["prima"] and _ABBREVIATA.fullmatch(f["prima"]))), None)
+    if da is None and non_dall_inizio:
+        return inizio
+    davanti = prima[da or 0:inizio]
+    if not davanti.strip() or _MODIFICA.match(davanti) or _CON_PRIMA.match(comando) or "\x01" in _TRA_VIRGOLETTE.sub("", davanti):
+        return inizio
+    if ultimo := next(iter(list(_comandi(davanti, italiano))[-1:]), None):   # «prepara la fattura, poi, sempre nella cartella Fatture, fanne una copia»: la cosa dopo comincia da «poi»
+        poi = next(iter(list(_POI.finditer(davanti, ultimo.end()))[-1:]), None)
+        return (da or 0) + poi.start() if poi else inizio
+    return da or 0
+
+
+_TRA_VIRGOLETTE = re.compile(r"[«“\"'][\x01]{1,80}[»”\"']")
 
 
 # Dettata a voce, senza virgole: «i pdf in download spostali in documenti quelli doppi buttali poi le foto dividile per mese». La cosa sta davanti al suo comando.
