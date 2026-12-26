@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, aggiunti_da_me, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dove_disegnare, dove_sta, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, ore_contate, pc_pagina, per_codice, pezzi_per_prezzo, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte
+from . import a_persona, aggiunti_da_me, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dove_disegnare, dove_sta, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, ore_contate, pc_pagina, per_codice, pezzi_per_prezzo, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte, tariffa_per_righe
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -697,7 +697,7 @@ def _altre_righe(stato: dict, risposta: str) -> str:
 
 def _pezzi_e_prezzi(stato: dict, risposta: str) -> str:
     """«Dovevano esserci»: la colonna non ha ancora il conto giusto in ogni riga, o la risposta dice un'altra cifra (26/12/2026)."""
-    return pezzi_per_prezzo.a_mente(stato, estranei.intera(stato), risposta)
+    return pezzi_per_prezzo.a_mente(stato, estranei.intera(stato), risposta) or tariffa_per_righe.a_mente(stato, risposta)
 
 
 def _un_numero(stato: dict, risposta: str) -> str:
@@ -795,7 +795,7 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta
     if stato.get("sul_pc"):
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
-        risposta = pezzi_per_prezzo.dillo(stato, risposta)
+        risposta = tariffa_per_righe.dillo(stato, pezzi_per_prezzo.dillo(stato, risposta))
     if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     if "somma" in detti and (vero := ore_contate.verita(stato, estranei.intera(stato), risposta)):

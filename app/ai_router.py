@@ -130,6 +130,7 @@ from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma il programma, e le confronta con l'altro conto
 from . import pezzi_per_prezzo  # quanti pezzi per quanto costa l'uno, macchinetta per macchinetta: il conto e la colonna del foglio li fa il codice
+from . import tariffa_per_righe  # «0,42 euro a chilometro, solo per i viaggi di lavoro»: l'AI dice quali righe, la somma la fa il codice
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
 from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
@@ -5858,9 +5859,12 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
 
 
 async def _pezzi_e_prezzi(stato: dict) -> str:
-    """Sotto ai documenti letti: quanti pezzi per quanto costa l'uno, gruppo per gruppo. Le note che cambiano il conto si chiedono a parte, una domanda chiusa per ognuna (pezzi_per_prezzo.py, 26/12/2026)."""
+    """Sotto ai documenti letti: quanti pezzi per quanto costa l'uno, gruppo per gruppo, o una tariffa sola per la somma di certe righe. Le note che cambiano il conto, e quali righe contano, si chiedono a parte con una
+    domanda chiusa (pezzi_per_prezzo.py e tariffa_per_righe.py, 26/12/2026)."""
+    async def chiedi(messaggi: list[dict], gettoni: int) -> str:
+        return await _una_riga(messaggi, _solo_riservate(stato), pezzi_per_prezzo.TEMPO, gettoni)
     try:
-        return await pezzi_per_prezzo.nota(stato, estranei.intera(stato), lambda m, gettoni: _una_riga(m, _solo_riservate(stato), pezzi_per_prezzo.TEMPO, gettoni))
+        return await pezzi_per_prezzo.nota(stato, estranei.intera(stato), chiedi) or await tariffa_per_righe.nota(stato, estranei.intera(stato), chiedi)
     except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, il lavoro si fa come prima
         print(f"[pezzi per prezzo] saltato: {type(exc).__name__}: {exc}", file=sys.stderr)
         return ""

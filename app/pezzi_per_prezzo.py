@@ -21,7 +21,7 @@ from .quale_riga import liscio
 
 TEMPO, GETTONI = 28, 100   # secondi per una risposta sulle note, e quanto puo' scrivere (cosi' ha il tempo pieno)
 MASSIMO_NOTE, MASSIMO_GRUPPI = 8, 200
-_VUOTA = per_codice._VUOTA
+_VUOTA = ("", "(vuota)", "-", "–")   # come in per_codice: scritto qui, perche' i due moduli si caricano a vicenda
 
 # ------------------------------------------------------------------ un testo a pezzi: numeri, soldi, parole
 
