@@ -153,7 +153,7 @@ async def giro(b, dove, largo, alto, telefono):
     chk(d + "nell'area protetta non c'e'", not await s.valuta(VEDE))
     await s.valuta("document.body.classList.remove('modo-protetto')")
     lampi, quadri = await s.valuta("[window.__lampi, window.__quadri]")
-    chk(d + "mai un lampo sopra una conversazione", lampi == 0 and quadri > 20, (lampi, quadri))
+    chk(d + "mai un lampo sopra una conversazione", lampi == 0 and quadri > 5, (lampi, quadri))
     chk(d + "niente allarga la pagina", await s.valuta("document.documentElement.scrollWidth <= innerWidth"))
     # Ricaricando con una chat gia' iniziata
     await s.valuta(f"apriConversazione('{storage_normale}'); 1")

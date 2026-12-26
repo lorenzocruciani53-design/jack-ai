@@ -12,7 +12,9 @@ if (RADICE / ".env").exists():
     for _r in (RADICE / ".env").read_text(encoding="utf-8").splitlines():
         if "=" in _r and not _r.lstrip().startswith("#"):
             os.environ[_r.split("=", 1)[0].strip()] = ""
-FINTA = pathlib.Path(tempfile.mkdtemp(prefix="jack-copia-")).resolve()
+# Sul Mac la cartella provvisoria sta in /var, che per Jack e' di sistema: la casa finta si fa in quella dell'utente.
+DOVE = str(pathlib.Path.home()) if sys.platform == "darwin" else tempfile.gettempdir()
+FINTA = pathlib.Path(tempfile.mkdtemp(prefix="jack-copia-", dir=DOVE)).resolve()
 CASA = FINTA / "casa"
 CASA.mkdir()
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="", HOME=str(CASA),
@@ -243,7 +245,7 @@ chk("dal sito: «Butta via»", r.status_code == 200 and not k.parent.exists() an
 chk("e tra i lavori non resta niente", pid not in (preferenze.interni(U).get(collegamento_pc.TEMPORANEE) or {}))
 
 chk("alla fine, accanto non e' sparito ne' cambiato niente", foto(VICINO) == prima_vicino)
-assert FINTA.name.startswith("jack-copia-") and FINTA.parent == pathlib.Path(tempfile.gettempdir()).resolve()
+assert FINTA.name.startswith("jack-copia-") and FINTA.parent == pathlib.Path(DOVE).resolve()
 shutil.rmtree(FINTA, ignore_errors=True)
 print("TUTTO OK" if ok else "CI SONO ERRORI", flush=True)
 sys.stdout.flush()
