@@ -305,12 +305,22 @@ def _taglia(stato: dict, risposta: str) -> str:
             f"o e' esaurita passa a quello dopo, poi finisci quello che ti ha chiesto. {in_mano(stato)}").strip()
 
 
+_APRILI = re.compile(r"\bapr(?:ili|ile|irli|irle|endoli|endole)\b", re.IGNORECASE)
+
+
+def _per_guardarci(stato: dict) -> bool:
+    """«Aprili e fammi una cartella per ogni persona»: aprirli serviva a leggerli, e li ha letti. Otto attestati uno sopra l'altro sullo schermo non li vuole nessuno (26/12/2026)."""
+    from . import in_ordine, in_quale_cartella
+    chiesto = estranei.intera(stato)
+    return bool(_APRILI.search(chiesto)) and bool(stato.get("documenti_letti") or stato.get("in_quale")) and (in_quale_cartella.vuole(chiesto) or in_ordine.vuole(chiesto))
+
+
 def _aperto(stato: dict, risposta: str) -> str:
     if "apri" not in (stato.get("chieste_pc") or ()) or stato.get("programma_che_manca") or azioni_pc.dice_di_non_poter(risposta) or _NON_C_E.search(risposta):
         return ""
     riusciti = [d for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else []) if ok]
     fatte = frozenset().union(*map(azioni_pc.famiglie, riusciti))
-    if not riusciti or fatte & {"apri", "clicca", "scrivi", "finestra", "libero"}:   # niente fatto: ci pensa verita._comando_ignorato
+    if not riusciti or fatte & {"apri", "clicca", "scrivi", "finestra", "libero"} or _per_guardarci(stato):   # niente fatto: ci pensa verita._comando_ignorato
         return ""
     return ("L'utente ti ha chiesto anche di APRIRLO, e sul suo schermo non si e' aperto niente: finora hai solo letto. Aprilo adesso con pc_apri (il percorso che hai trovato), poi "
             "rispondi con tutto quello che hai gia' scoperto.")
@@ -586,7 +596,10 @@ def _era_li(stato: dict, risposta: str) -> str:
 def _in_ordine(stato: dict, risposta: str) -> str:
     """Una cartella da mettere in ordine: quello che e' rimasto fuori, o e' finito nella cartella sbagliata."""
     from . import in_ordine
-    return "" if _a_mano(stato) else in_ordine.manca(stato, risposta)
+    nota = "" if _a_mano(stato) else in_ordine.manca(stato, risposta)
+    if nota and in_ordine.fuori_posto(stato)[0]:   # quelli che restano fuori li sa il computer: se non li sposta lei li sposta l'app, anche quando da quella cartella ne manca uno solo (26/12/2026)
+        al_posto_suo.promessa(stato, nota, vista=True)
+    return nota
 
 
 def _mai_spostati(stato: dict, risposta: str) -> str:

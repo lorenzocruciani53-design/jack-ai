@@ -359,6 +359,12 @@ def _nome_e_cognome(v: str, chiesto_piatto: str, prima_il_cognome: bool) -> str:
     return " ".join([*parti[-quanti:], *parti[:-quanti]] if cognome_prima else [*parti[quanti:], *parti[:quanti]])
 
 
+def uno_per_uno(chiesto) -> bool:
+    """«Una cartella per ogni persona»: di chi e' un attestato lo dice il foglio, non il nome del file. Si aprono anche quando quel nome sembra dire qualcosa («corso.pdf»). L'anno, il mese e il tipo si vedono da fuori."""
+    m = _PER_OGNI.search(vuole_fare._piatta(str(chiesto or "")[:6000]))
+    return bool(m) and not re.match(r"ogni|ciascun|ognun|mes[ei]|giorn|setiman|stagion|tip[oi]|format|estension|data|date|dimension|grandez|lingu", m[1] or m[2])
+
+
 def scritto_dentro(chiesto, file: list[str], testi: dict | None, elenco: str = "") -> dict[str, str]:
     """{file: cartella}, letta nei documenti: «una cartella per ogni operaio», e dentro c'e' «Partecipante: Galli Denis»; «una per cliente», e c'e' «Cliente: Edil Nord». Vuoto = non si vede con certezza.
     Provando con un'AI vera, sette attestati finiti in «Scarti», una cartella che nessuno aveva nominato (26/12/2026)."""

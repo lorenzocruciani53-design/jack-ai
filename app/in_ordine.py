@@ -505,6 +505,19 @@ def _mossi(o: dict, a: dict) -> list[str]:
     return list(dict.fromkeys(fuori))
 
 
+def la_stessa(stato: dict, azione: str, a: dict) -> dict:
+    """«Bruni Michela», e la cartella decisa si chiama «Michela Bruni»: sono le stesse parole, ed e' la stessa cartella. Prima il gesto era rifiutato, oppure restavano tutte e due, una vuota (26/12/2026)."""
+    o, arrivo = stato.get("in_ordine") or {}, str(a.get("in") or "").rstrip("/\\ ")
+    if azione not in ("sposta", "copia", "crea_cartella") or not o.get("va_in") or not arrivo:
+        return a
+    ultimo = re.split(r"[\\/]", arrivo)[-1]
+    parole = lambda t: sorted(re.findall(r"[^\W_]+", liscio(t)))  # noqa: E731
+    sue = parole(ultimo)
+    nomi = {re.split(r"[\\/]", c.rstrip("/\\"))[-1] for c in o["va_in"].values()}
+    vere = [c for c in nomi if len(sue) > 1 and parole(c) == sue]
+    return {**a, "in": arrivo[:len(arrivo) - len(ultimo)] + vere[0]} if len(vere) == 1 and vere[0] != ultimo and ultimo not in nomi else a
+
+
 def prima(stato: dict, a: dict) -> str:
     """Sta per metterne uno nella cartella sbagliata: «contratto NOCERA.pdf» fra i PDF, e l'utente voleva insieme tutto quello che riguarda Nocera. O sposta quello che non andava toccato (25/12/2026).
     Rifatta uguale passa: ci ha pensato."""

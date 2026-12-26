@@ -1,6 +1,6 @@
 """«Gli schemi in Schemi, ma le cose da neonato in Neonato, che siano schemi o foto non importa»: diciassette file di tre generi erano finiti tutti in «Schemi», e la lista che doveva restare li' spostata anche lei.
 Adesso di ogni file si chiede a un'AI in che cartella va, due volte, e gli spostamenti li prepara l'app (app/in_quale_cartella.py, 26/12/2026)."""
-from casa_finta import DOC, R, SC, fine, leggi, pulita, stato, usa, ver  # noqa: I001 - per prima: vuota le chiavi
+from casa_finta import DOC, R, SC, fine, jack, leggi, pulita, stato, usa, ver  # noqa: I001 - per prima: vuota le chiavi
 
 import json
 import re
@@ -231,6 +231,31 @@ CULLA = "Metti le foto in Foto e i pdf in Schemi. Le cose da neonato, cioè le s
 ver(O.davanti(CULLA, ["copertina per la culla.jpg", "copertina per quaderno.jpg", "scarpine.pdf"]) == {"copertina per la culla.jpg": "Neonato", "scarpine.pdf": "Neonato"}, "«la copertina per la culla» non e' quella per il quaderno", O.davanti(CULLA, ["copertina per la culla.jpg", "copertina per quaderno.jpg", "scarpine.pdf"]))
 for detto in ("Le foto in Foto e i pdf in Carte, anche se sono vecchi.", "Metti le foto in Foto. Quelli che cominciano con «2027» mettili in Anno nuovo anche se sono foto.", "Metti in ordine la cartella Lana, che siano foto o no non importa"):
     ver(not O.davanti(detto, ["2027 foto.jpg", "vecchi.pdf", "foto.jpg"]), f"qui niente passa davanti: «{detto[-50:]}»", O.davanti(detto, ["2027 foto.jpg", "vecchi.pdf", "foto.jpg"]))
+
+# ---- «Bruni Michela» e «Michela Bruni» sono la stessa cartella, e l'ultimo rimasto fuori lo sposta l'app (26/12/2026)
+PIANO = {"in_ordine": {"con_regole": True, "va_in": {"a.txt": "Michela Bruni", "b.txt": "Marco Bruni", "c.txt": "Foto"}}}
+for azione, arrivo, vera in (("crea_cartella", "Documenti/Corsi/Bruni Michela", "Documenti/Corsi/Michela Bruni"), ("sposta", "Documenti/Corsi/BRUNI MARCO/", "Documenti/Corsi/Marco Bruni"), ("sposta", "Bruni  Marco", "Marco Bruni"),
+                             ("sposta", "Documenti/Corsi/Michela Bruni", "Documenti/Corsi/Michela Bruni"), ("sposta", "Documenti/Corsi/Bruni", "Documenti/Corsi/Bruni"), ("sposta", "Documenti/Corsi/foto", "Documenti/Corsi/foto"),
+                             ("rinomina", "Documenti/Corsi/Bruni Michela", "Documenti/Corsi/Bruni Michela"), ("sposta", "Documenti/Corsi/Orsini Teresa", "Documenti/Corsi/Orsini Teresa")):
+    ver(O.la_stessa(PIANO, azione, {"in": arrivo})["in"] == vera, f"{azione} in «{arrivo}» e' «{vera}»", O.la_stessa(PIANO, azione, {"in": arrivo}))
+for storto in ({}, {"in": None}, {"in": ["x"]}, {"in": 5}, {"in": "///"}):
+    ver(O.la_stessa(PIANO, "sposta", storto) == storto and O.la_stessa({}, "sposta", storto) == storto, f"dati storti: {storto}")
+
+pulita()
+d = DOC / "Corsi"
+d.mkdir(parents=True)
+for n, chi in (("uno.txt", "Bruni Michela"), ("due.txt", "Michela Bruni"), ("tre.txt", "Marco Bruni")):
+    (d / n).write_text(f"Attestato\nPartecipante: {chi}\nCorso: antincendio", encoding="utf-8")
+risponde({})
+r, volte = jack("Nei Documenti c'è la cartella Corsi con gli attestati: aprili e dentro Corsi fammi una cartella per ogni persona, con nome e cognome, e spostaci dentro i suoi.",
+                           [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti/Corsi"})], [("pc_file_cambia", {"azione": "crea_cartella", "in": "Documenti/Corsi/Bruni Michela"})],
+                           [("pc_file_cambia", {"azione": "sposta", "cartella": "Documenti/Corsi", "file": ["uno.txt"], "in": "Documenti/Corsi/Bruni Michela"})], "Fatto, ognuno ha la sua cartella.", "Fatto, ognuno ha la sua cartella.", "Fatto, ognuno ha la sua cartella.")
+com_era = sorted(str(p.relative_to(d)).replace("\\", "/") for p in d.rglob("*"))
+ver(com_era == ["Marco Bruni", "Marco Bruni/tre.txt", "Michela Bruni", "Michela Bruni/due.txt", "Michela Bruni/uno.txt"], "due cartelle e non tre, e anche quello che l'AI ha lasciato fuori e' al suo posto", (com_era, r["reply"]))
+ver(not any("APRIRLO" in str(m.get("content")) for v in volte for m in v), "«aprili» era per guardarci dentro: sullo schermo non si apre niente")
+for detto, si in (("fammi una cartella per ogni cliente e mettici le sue fatture", True), ("una cartella per dipendente, e dentro le buste paga", True), ("per ogni fornitore crea una cartella con i suoi ordini", True),
+                  ("dividi le foto in una cartella per ogni anno", False), ("una cartella per mese", False), ("una cartella per tipo di file", False), ("mettili nella cartella Clienti", False), ("", False), (None, False)):
+    ver(Q.uno_per_uno(detto) is si, f"{'si guarda dentro' if si else 'si vede da fuori'}: «{detto}»")
 
 # ---- le regole facili restano senza domande
 pulita()

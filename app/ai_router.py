@@ -50,6 +50,7 @@ from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da so
 from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
 from . import cartella_aperta  # aperta una cartella, si vedono i file che ci stanno dentro e non i pulsanti della finestra
 from . import chi_firma  # la lettera dell'utente la firma lui, non chi ha fatto Jack
+from . import nomi_copiati  # «Michela Brini», e nei documenti c'e' scritto «Michela Bruni»
 from . import nomi_inventati  # «2026-02 busta paga», e la busta non l'aveva mai aperta
 from . import numeri_in_ordine  # «un numero davanti, in ordine di data»: la data sta scritta dentro, e l'ordine lo fa il codice
 from . import aggiunti_da_me  # le righe appena messe in un foglio, coi numeri che ci sono davvero
@@ -5464,6 +5465,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "rinomina" and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato)) or nomi_inventati.fermo(stato, azione, a, estranei.intera(stato))):
             return no
         in_piu += nomi_inventati.rimasti(stato)
+        a = in_ordine.la_stessa(stato, azione, a)   # «Bruni Michela» e' «Michela Bruni»
         if azione == "sposta":   # divide una cartella con le sue regole: ognuno al posto suo, e quello che non voleva toccato resta li' (25/12/2026)
             if li := in_ordine.da_elencare(stato, a, estranei.intera(stato)):
                 elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40)
@@ -5755,7 +5757,7 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     if not in_quale_cartella.serve(stato, chiesto, testo):
         return dalle_parole
     si_legge = lambda f: dentro_i_documenti.leggibile(f, foto)  # noqa: E731
-    muti = [f for f in (list(filter(si_legge, file)) if dentro_i_documenti.serve(chiesto) else in_quale_cartella.muti(file, si_legge)) if f not in testi]
+    muti = [f for f in (list(filter(si_legge, file)) if dentro_i_documenti.serve(chiesto) or in_quale_cartella.uno_per_uno(chiesto) else in_quale_cartella.muti(file, si_legge)) if f not in testi]
     testi.update(await leggi(muti))
     try:   # le parole non bastano: di ogni file, in che cartella va? Una domanda sola a parte, non in mezzo al lavoro (26/12/2026)
         va_in, dubbi = await in_quale_cartella.dividi(stato, chiesto, testo, testi, lambda quali: leggi(list(filter(si_legge, quali))),
@@ -7830,7 +7832,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif dice := strumento_giusto.invece(nome, argomenti, stato.get("tools") or []):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dice})
         return
-    argomenti = chi_firma.sua(stato, nome, argomenti)
+    argomenti = nomi_copiati.rimetti(stato, nome, chi_firma.sua(stato, nome, argomenti))
     if nome == dieta.ALTRI:  # chiede strumenti che a questo messaggio non erano arrivati: al passo dopo ci sono
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dieta.dai_altri(argomenti, stato["tools"])})
         return
@@ -8542,7 +8544,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         content = await _alla_misura(stato, await _secondo_parere(stato, content))
         # Ultima difesa: «inviato», «creato», «salvato» che nessuno strumento ha fatto non arrivano all'utente. Prima via le scuse a un controllo che
         # l'utente non ha visto, e i pulsanti scritti come codice tornano pulsanti.
-        onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, chi_firma.nella_risposta(stato, content)))))
+        onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, nomi_copiati.nella_risposta(stato, chi_firma.nella_risposta(stato, content))))))
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
         onesta = note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}")
