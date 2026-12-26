@@ -255,6 +255,9 @@ no = lambda n, c=LIBERI, s=None: D.nomi_non_suoi(s if s is not None else {**prov
 ver(D.rinomina_da_dentro(LIBERI) and no("Ricevuta superato.docx") == "" and no("Superato.docx") == "", "«superato» l'ha detto l'utente: passa subito", (no("Ricevuta superato.docx"), no("Superato.docx")))
 s = {**prova}
 ver(no("Elenco temi.docx", s=s).startswith("NON RINOMINATO") and no("Elenco temi.docx", s=s).startswith("NON RINOMINATO"), "«Elenco temi»: fermo anche la seconda volta")
+for inventato in ("Rossi Anna.docx", "Nome titolo.docx"):
+    s = {**prova}
+    ver(no(inventato, LIBERI + " Per esempio Rossi Anna.", s).startswith("NON RINOMINATO") and no(inventato, LIBERI + " Per esempio Rossi Anna.", s).startswith("NON RINOMINATO"), f"«{inventato}», preso dall'esempio o dalle parole della richiesta: fermo")
 s = {**prova}
 ver(no("Quittung Firma Verdolini Bezahlt Kopie.docx", s=s).startswith("NON RINOMINATO") and no("Quittung Firma Verdolini Bezahlt Kopie.docx", s=s) == "", "tradotto, con una parola vera: al secondo tentativo passa")
 s = {**prova}

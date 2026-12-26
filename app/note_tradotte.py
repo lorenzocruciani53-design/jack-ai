@@ -170,6 +170,8 @@ FRASI = (
     ("In questa chat non mi risulta di aver mandato niente.",
      "As far as I can see, I haven't sent anything in this chat.", "Soweit ich sehe, habe ich in diesem Chat nichts gesendet.", "Dans cette conversation, je ne vois aucun envoi de ma part.",
      "En este chat no me consta haber enviado nada.", "Neste chat não me consta ter enviado nada."),
+    ("I nomi giusti, adesso, sono questi: {}.",
+     "The correct file names are now: {}.", "Die richtigen Dateinamen sind jetzt: {}.", "Les bons noms de fichiers sont maintenant : {}.", "Los nombres correctos ahora son estos: {}.", "Os nomes certos, agora, são estes: {}."),
 )
 # «Attenzione: » e poi una o piu' di queste, con la virgola o il punto e virgola in mezzo.
 PEZZI = (
@@ -228,7 +230,7 @@ def _che_lingua(testo: str) -> str:
     return "en" if len(testo) > 40 and not quale_fatto._ITALIANO.search(testo) and re.search(r"[^\W\d_]{3,}", testo) else ""
 
 
-_FORSE = re.compile(r"Attenzione: |_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi")
+_FORSE = re.compile(r"Attenzione: |_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

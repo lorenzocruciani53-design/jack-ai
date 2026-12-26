@@ -139,6 +139,7 @@ from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import nomi_puliti  # «togli il numero davanti, la scritta DEF e le lineette basse»: i nomi li fa il codice
 from . import nomi_da_dentro  # «rinominali con cognome, nome e classe»: i nomi li compone il codice, da quello che c'e' scritto dentro
+from . import nomi_veri  # la risposta dice i nomi che i file hanno davvero, non quelli che l'AI aveva in mente
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
 from . import spunte  # le caselle: quelle che vuole l'utente, e quelle che Jack dice di aver spuntato
@@ -5592,6 +5593,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             esito, a = (letto, {**a, "azione": "leggi", "cerca": ""}) if letto.get("ok") else (esito, a)
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
+        nomi_veri.visti(stato, esito)
         seguito = f"\n({esito['seguito']})" if esito.get("seguito") else ""   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
         if esito.get("documenti"):
             return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")}, pc) + seguito + await _coi_nomi(stato, pc, nomi_da_dentro.dove(esito))
@@ -5714,6 +5716,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     in_piu += quale_versione.di_prima(a, esito)
     dentro_i_documenti.rinominati(stato, azione, esito)
     nomi_da_dentro.segna(stato, azione, esito)
+    nomi_veri.segna(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
     una_sola_riga.segna(stato, azione, a, esito)
     riga_nominata.segna(stato, azione, a, esito)

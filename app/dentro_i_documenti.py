@@ -211,9 +211,10 @@ def nomi_non_suoi(stato: dict, azione: str, a: dict, chiesto) -> str:
 
 def _viene_da_li(nuovo: str, testo: str, dette: set[str], chiesto) -> bool:
     """Tradotto, abbreviato, con la data: basta una parola (o un numero) che sta nel documento, o che ha detto l'utente per i nomi. O sono tutte parole della richiesta."""
+    from . import nomi_inventati
     parole, sue = re.findall(r"[^\W\d_]{3,}", liscio(re.sub(r"\.\w{1,5}$", "", nuovo))), set(re.findall(r"[^\W_]+", liscio(testo)))
-    richiesta = set(re.findall(r"[^\W_]+", liscio(str(chiesto or "")[:6000])))
-    return any(p in sue or p in dette for p in parole) or any(n in sue for n in re.findall(r"\d{2,}", nuovo)) or bool(parole) and all(p in richiesta for p in parole)
+    richiesta = set(re.findall(r"[^\W_]+", liscio(nomi_inventati._ESEMPIO.sub(" ", str(chiesto or "")[:6000]))))   # senza l'esempio: «Rossi Anna» non e' nessuno
+    return any(p in sue or p in dette for p in parole) or any(n in sue for n in re.findall(r"\d{2,}", nuovo)) or all(p in richiesta for p in parole) and any(p not in _NON_SONO_PAROLE_SUE for p in parole)
 
 
 # ---- nel foglio ci sono tutti?
