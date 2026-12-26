@@ -357,6 +357,9 @@ def _dai_documenti(stato: dict, righe: list[str]) -> dict[str, dict]:
     return {chi: campi for chi, campi in di_chi.items() if campi}
 
 
+_DOMANDA = frozenset("cosa quale quali quanto quanta quanti quante come dove quando what which where when dato dati".split())   # «scrivimi il telefono e che cosa manca» non chiede la colonna «Di che cosa e' fatto»
+
+
 def col_recapito(stato: dict, a: dict, chiesto) -> str:
     """«Scrivimi nome, telefono e che cosa manca in incompleti.txt», e l'AI scrive «Nello Ricci: manca la larghezza»: il telefono ce lo mette l'app (26/12/2026). Torna che cosa dire all'AI."""
     testo = a.get("testo")
@@ -369,7 +372,7 @@ def col_recapito(stato: dict, a: dict, chiesto) -> str:
     dette, righe, messi = {p[:5] for p in re.findall(r"[^\W\d_]{4,}", dopo)}, testo.split("\n"), []
     for chi, campi in fuori.items():
         sue = [i for i, r in enumerate(righe) if _in_parole(chi) <= _in_parole(r)]
-        voluti = {k: v for k, v in campi.items() if v != chi and (pp := re.findall(r"[^\W\d_]{4,}", liscio(k))) and pp[0][:5] in dette and not re.match(r"(?:nome|cognome|name)\b", liscio(k))}
+        voluti = {k: v for k, v in campi.items() if v != chi and (pp := [p for p in re.findall(r"[^\W\d_]{4,}", liscio(k)) if p not in _DOMANDA]) and pp[0][:5] in dette and not re.match(r"(?:nome|cognome|name)\b", liscio(k))}
         if len(sue) != 1:
             continue
         i, tutto = sue[0], re.sub(r"\W", "", " ".join(righe[sue[0]:sue[0] + 5]).lower())

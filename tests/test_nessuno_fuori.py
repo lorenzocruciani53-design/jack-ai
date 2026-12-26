@@ -189,6 +189,8 @@ for scritto, voluto in (("Nello Ricci | manca Larghezza (cm)\nSara Lodi | manca 
     detto = N.col_recapito(presepi(), a, TUTTO)
     ver(a["testo"] == voluto and bool(detto) is (scritto != voluto), f"il telefono accanto al nome: «{scritto[:40]}»".replace("\n", " "), (a["testo"], detto))
 a = {"testo": "Nello Ricci: manca la larghezza"}
+senza_larghezza = {"azione": "scrivi", "testo": "Nello Ricci – telefono 333 5550134 – manca: Larghezza (cm)"}
+ver(N.col_recapito({"lasciati_fuori": {"Nello Ricci": {"Nome": "Nello Ricci", "Di che cosa è fatto": "ceramica", "Telefono": "333 5550134"}}}, senza_larghezza, TUTTO) == "" and "ceramica" not in senza_larghezza["testo"], "«che cosa manca» non e' «di che cosa e' fatto»: accanto al nome solo quello che ha chiesto", senza_larghezza)
 ver(N.col_recapito(presepi(), a, TUTTO.replace("nome, telefono e che", "il nome e che")) == "" and a["testo"] == "Nello Ricci: manca la larghezza", "se il telefono non l'ha chiesto, niente", a["testo"])
 doppio = presepi(); doppio["documenti_letti"]["Documenti/Domande/10.txt"] = "Sono Nello Ricci, il mio telefono è 333 5550199."
 ver(N.col_recapito(doppio, a, TUTTO) == "", "due domande della stessa persona, due numeri: non si sceglie", a["testo"])
