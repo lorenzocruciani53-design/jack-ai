@@ -3758,6 +3758,7 @@ async def chat_completion(
                                                        or _gesti_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        # «Hai ragione, non l'avevo fatto. Vuoi che proceda?»: l'ha gia' chiesto (24/12/2026)
                                                        or ((_mandato_a_parole(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))) if spinte < 2 else ""))
+    stato["scritto_dall_ai"] = msg.get("content")   # se resta solo «Non l'ho fatto», la nota va nella lingua in cui rispondeva lei
     if not msg.get("tool_calls") and file_di_code.solo_scuse(stato, msg.get("content")):
         _evento("reset")
         msg = {"role": "assistant", "content": _NON_FATTO}
@@ -8324,7 +8325,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, content))))
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
-        onesta = note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('chiesto') or ''}")
+        onesta = note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}")
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva
                 _evento("reset")

@@ -132,6 +132,22 @@ FRASI = (
      "Je n'ai pas réussi à la mettre en ligne, donc rien n'a changé là-bas. Si tu veux je réessaie : dis-le-moi.",
      "No he conseguido ponerla en línea, así que allí no ha cambiado nada. Si quieres lo intento otra vez: dímelo.",
      "Não consegui pô-la online, por isso lá não mudou nada. Se quiseres tento outra vez: diz-me."),
+    ("Non l'ho fatto: pagamenti, acquisti e abbonamenti li confermi sempre tu.",
+     "I didn't do it: you always confirm payments, purchases and subscriptions yourself.", "Ich habe es nicht gemacht: Zahlungen, Käufe und Abos bestätigst immer du selbst.",
+     "Je ne l'ai pas fait : les paiements, les achats et les abonnements, c'est toujours toi qui les confirmes.", "No lo he hecho: los pagos, las compras y las suscripciones los confirmas siempre tú.",
+     "Não o fiz: pagamentos, compras e assinaturas és sempre tu que confirmas."),
+    ("Non ho visto nessuna conferma, quindi non so dirti se è andato a buon fine: guarda la mail di conferma o l'app della banca.",
+     "I haven't seen any confirmation, so I can't tell you whether it went through: check the confirmation email or your bank's app.",
+     "Ich habe keine Bestätigung gesehen, deshalb kann ich dir nicht sagen, ob es geklappt hat: Schau in die Bestätigungsmail oder in die App deiner Bank.",
+     "Je n'ai vu aucune confirmation, donc je ne peux pas te dire si c'est passé : regarde l'e-mail de confirmation ou l'appli de ta banque.",
+     "No he visto ninguna confirmación, así que no puedo decirte si ha salido bien: mira el correo de confirmación o la app de tu banco.",
+     "Não vi nenhuma confirmação, por isso não sei dizer-te se correu bem: vê o e-mail de confirmação ou a app do teu banco."),
+    ("Non ho prenotato niente.", "I haven't booked anything.", "Ich habe nichts gebucht.", "Je n'ai rien réservé.", "No he reservado nada.", "Não reservei nada."),
+    ("In questa chat non mi risulta di aver prenotato niente.",
+     "As far as I can see, I haven't booked anything in this chat.", "Soweit ich sehe, habe ich in diesem Chat nichts gebucht.", "Dans cette discussion, je ne vois aucune réservation faite par moi.",
+     "En este chat no me consta haber reservado nada.", "Neste chat não me consta ter reservado nada."),
+    ("Non ho cambiato né disdetto niente.", "I haven't changed or cancelled anything.", "Ich habe nichts geändert und nichts storniert.", "Je n'ai rien modifié ni annulé.", "No he cambiado ni cancelado nada.", "Não alterei nem cancelei nada."),
+    ("Non ho fatto nessuna iscrizione.", "I haven't signed you up for anything.", "Ich habe keine Anmeldung gemacht.", "Je n'ai fait aucune inscription.", "No he hecho ninguna inscripción.", "Não fiz nenhuma inscrição."),
     ("In questa chat non mi risulta di aver mandato niente.",
      "As far as I can see, I haven't sent anything in this chat.", "Soweit ich sehe, habe ich in diesem Chat nichts gesendet.", "Dans cette conversation, je ne vois aucun envoi de ma part.",
      "En este chat no me consta haber enviado nada.", "Neste chat não me consta ter enviado nada."),
@@ -193,7 +209,7 @@ def _che_lingua(testo: str) -> str:
     return "en" if len(testo) > 40 and not quale_fatto._ITALIANO.search(testo) and re.search(r"[^\W\d_]{3,}", testo) else ""
 
 
-_FORSE = re.compile(r"Attenzione: |_Nota: |Non l'ho fatto: |Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi")
+_FORSE = re.compile(r"Attenzione: |_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi")
 
 
 def nella_sua(risposta, chiesto="") -> str:
@@ -205,9 +221,10 @@ def nella_sua(risposta, chiesto="") -> str:
     note = [i for i, p in enumerate(pezzi) if tradotta(p.strip(), "en")]
     if not note:
         return risposta
-    if len(note) < len(pezzi):
-        lingua = _che_lingua("\n".join(p for i, p in enumerate(pezzi) if i not in note))
-    else:   # e' rimasta solo la nota: vale la lingua di quello che l'utente ha chiesto, e di quello che l'AI aveva scritto
+    resto = "\n".join(p for i, p in enumerate(pezzi) if i not in note)
+    lingua = _che_lingua(resto)
+    # E' rimasta solo la nota, o due parole che non dicono che lingua e' («Ficou um brinquinho.»): vale la lingua di quello che l'utente ha chiesto, e di quello che l'AI aveva scritto.
+    if not lingua and len(resto) < 60 and not quale_fatto._ITALIANO.search(resto) and fatto_lingue.lingua(resto) != "it":
         lingua = _che_lingua("\n".join(r for r in str(chiesto or "").split("\n") if not tradotta(r.strip(), "en")))
     if not lingua:
         return risposta

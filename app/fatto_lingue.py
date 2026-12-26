@@ -442,7 +442,7 @@ def tutte() -> list[re.Pattern]:
     fuori = [_COME_NIENTE, _IN_PIU, _CHI_COSA, _ALTRO, _SI, _SALUTO, _PRODUCE, _QUESTI, _SALVA, _LUNGO_FRA_VIRGOLETTE, _RIEMPITIVO, _DA_SE, _INNOCUA, _FRASE, _UN_NOME]
     for q in LINGUE:
         fuori += [_verbi_di(q)]
-        fuori += [_r(d[q]) for d in (_DOMANDA, _HAI, _FATTO, _TI_AVVISO, _SUBITO, _NEGA, _ONESTA, _SPIEGA, _CONSIGLIO)]
+        fuori += [_r(d[q]) for d in (_DOMANDA, _HAI, _FATTO, _TI_AVVISO, _SUBITO, _NEGA, _ONESTA, _SPIEGA, _CONSIGLIO, _RACCONTO, _PUOI)]
         fuori += [_solo_cortesia(q), _r(_SERVE[q]), *(_parla_di(q, che) for che in ("fuori", "vera", "testo"))]
         for f in _VERBI[q]:
             fuori += [_chiede(q, f), *_dice(q, f), _sta(q, f)]
@@ -494,6 +494,18 @@ def _senza_pronome(f: str) -> str:
     return re.sub(r"\b([a-zA-Zñ]{2,20}[aeAE])(?:me|nos|te)?(?:l[oae]s?)?\b", r"\1", f)
 
 
+# Quello che ha chiesto si fa qui, con le parole: una formula, una riga di codice, un testo da correggere, un nome da inventare.
+_QUI = re.compile(
+    r"(?i)\b(?:formulas?|formel|formule|fórmula|regex|python|javascript|html|css|sql|bash|powershell|snippet|hello\s+world|proofread|rephrase|reword|bit\s+about|(?:line|zeile|ligne|l[ií]nea|linha)\s+(?:of|de)\s+(?:code|código)|"
+    r"(?:fix|correct|check|improve)\s+(?:my|the|this)\s+(?:english|german|french|spanish|grammar|spelling|text|sentence)|(?:um)?formulier\w{0,3}|stimmt\s+das|klingt|aus\s+dem\s+(?:du|sie)|korrigier\w{0,2}\s+(?:das|mir|mal|diesen|mein\w{0,2})|"
+    r"reformul\w{1,3}|(?:bien|bem)\s+[eé]s?crit[oa]?|(?:on|ça)\s+(?:dit|écrit|s'écrit)|corrige[rz]?(?:-moi)?\s+(?:ça|ceci|ce\s+texte|cette\s+phrase|mon\s+\w{1,14})|corr[ií]ge\w{0,4}\s+(?:esto|este\s+texto|esta\s+frase|mi\s+\w{1,14}|isto|isso|essa\s+frase)|"
+    r"reescr[ei][bv]\w{1,3}|se\s+(?:dice|escribe|diz|escreve)|(?:arruma|corrige|conserta)\s+(?:o\s+)?meu\s+\w{1,14}|joke|rhyme|witz|blague|chiste|piada|"
+    r"names?\s+for|name\w{0,2}\s+für|noms?\s+(?:\w{1,14}\s+)?pour|nombres?\s+(?:\w{1,14}\s+)?para|nomes?\s+(?:\w{1,14}\s+)?para)\b")
+
+
+_DATO_QUI = re.compile(r":\s{0,3}+[^\s,][^\n,]{0,200},[^\n,]{1,80},[^\n,]|[\"“«„][^\"”»“\n]{20,400}[\"”»“]")   # «Elimina los repetidos: rojo, azul, rojo»: il materiale e' nella richiesta
+
+
 @functools.lru_cache(maxsize=64)
 def _chieste(chiesto: str, sul_pc: bool) -> tuple[str, frozenset, bool, bool]:
     """(la lingua, le famiglie di azioni che chiede, se chiede soltanto se e' gia' fatto, se e' un lavoro che una risposta scritta non puo' aver fatto)."""
@@ -503,6 +515,8 @@ def _chieste(chiesto: str, sul_pc: bool) -> tuple[str, frozenset, bool, bool]:
     quale = lingua(t)
     if quale not in LINGUE:
         return "", frozenset(), False, False
+    if _QUI.search(t):   # «fix my english, yesterday i have moved all the file…»
+        return quale, frozenset(), False, False
     t = _aggiusta(t, quale)
     fuori, hai, vera = set(), False, bool(_parla_di(quale, "vera").search(t))
     sicura = False
@@ -521,7 +535,7 @@ def _chieste(chiesto: str, sul_pc: bool) -> tuple[str, frozenset, bool, bool]:
             sicura = True
     cosa = sul_pc or _parla_di(quale, "fuori").search(t) or _DA_SE.search(t)
     testo = _parla_di(quale, "testo").search(t)
-    if "cose" in fuori and not cosa:
+    if "cose" in fuori and (not cosa or not vera and not _SALVA.search(t) and _DATO_QUI.search(t)):   # «Corrige les fautes : « Les enfant son parti… »»: il testo da sistemare l'ha scritto li'
         fuori.discard("cose")
     if not cosa and (testo or _ALTRO.search(t)):
         fuori -= set(_SENZA_COSA)
@@ -540,6 +554,14 @@ _RACCONTO = {
 }
 
 
+# «Can you…?», «Tu peux…?», «¿Me instalas Zoom?»: chiede di farlo. «Un fichier supprimé va dans la corbeille ?» no.
+_PUOI = {
+    "en": r"\b(?:can|could|would|will)\s+(?:you|i\s+(?:trouble|ask|get))\b|\bany\s+(?:chance|way)\b|\bmind\b|\bplease\b|\bare\s+you\s+able\b", "de": r"\b(?:kannste?|könnteste?|könnten\s+sie|können\s+sie|würdest|würden\s+sie|magst|machste?|gibst|schickst|bitte)\b",
+    "fr": r"\b(?:tu|vous)\s+(?:me\s+|nous\s+|m')?(?!as\b|es\b|avez\b|êtes\b|sais\b|savez\b)\w{2,14}\b|\b(?:peux|pourrais|veux)-tu\b|\b(?:pouvez|pourriez|auriez|voulez)-vous\b|\b(?:stp|svp|s'il\s+te|s'il\s+vous)\b",
+    "es": r"(?<!se )(?<!se le )(?<!se les )\b(?:puedes?|podr[ií]as?)\b|\b(?:me|nos)\s+\w{2,14}s\b|\bte\s+importa\b|\bpor\s+favor\b|\bporfa\b", "pt": r"(?<!se )\b(?:podes?|podias?|poderias?|consegues?)\b|\bdá\s+(?:pra|para)\b|\bme\s+\w{2,14}\b|\bpor\s+favor\b|\bse\s+faz\s+favor\b",
+}
+
+
 def chiede_qualcosa(testo) -> bool:
     """C'e' almeno una frase che chiede di fare qualcosa? Un racconto («my son deleted every single photo»), una domanda («does Windows empty the bin on its own?») e un testo da sistemare qui no.
     In italiano, o in una lingua che non conosce, dice di si': decide chi chiama."""
@@ -547,7 +569,9 @@ def chiede_qualcosa(testo) -> bool:
     quale = lingua(t)
     if quale not in LINGUE or _chieste(t, True)[1]:
         return True
-    return any(re.search(r"\w", f) and not _r(_DOMANDA[quale]).search(f) and not _r(_RACCONTO[quale]).search(f) and not _parla_di(quale, "testo").search(f) for f in _FRASE.split(t))
+    if _QUI.search(t):
+        return False
+    return any(re.search(r"\w", f) and not _r(_DOMANDA[quale]).search(f) and not (_domanda(f) and not _r(_PUOI[quale]).search(f)) and not _r(_RACCONTO[quale]).search(f) and not _parla_di(quale, "testo").search(f) for f in _FRASE.split(t))
 
 
 # «Yes, go ahead», «ja, mach das», «vas-y», «dale», «pode fazer»: vale per quello che aveva chiesto prima.
@@ -590,16 +614,27 @@ def _pulita(f: str) -> str:
     return _UN_NOME.sub("", _COME_NIENTE.sub("", f))
 
 
+# Manca un dato, c'e' una condizione, o succederebbe qualcosa: «I'm only missing the day», «Sobald du gespeichert hast, mache ich alle zu», «Il redémarrerait en plein milieu de ta visio».
+_FORSE_NO = re.compile(
+    r"(?i)\b(?:missing\s+(?:the|a|one|your)|as\s+soon\s+as|(?:only|just)\s+(?:take|by|over|accept)\b[^.!?\n]{0,40}\bphone|(?:mir\s+)?fehlt\w{0,2}\b[^.!?\n]{0,20}\b(?:noch|nur|der|die|das)|sobald|wären?|würden?|höchstens|nur\s+(?:telefonisch|per\s+telefon)|"
+    r"(?:il\s+)?(?:me\s+|m'en\s+)?manque|dès\s+qu|seulement\s+par\s+téléphone|\w{3,16}(?:erait|eraient|irait|iraient)|me\s+falta\w{0,1}|en\s+cuanto|s[oó]lo\s+\w{2,14}\s+(?:reservas\s+)?por\s+tel[ée]fono|(?!mar[ií]a|secretar)\w{2,14}ar[ií]an?\b|ser[ií]an?|habr[ií]a|"
+    r"falta(?:m)?-me|falta\s+(?:só\s+)?(?:me\s+dizer|o\s+dia|a\s+hora)|assim\s+que|s[oó]\s+(?:aceitam|atendem|por)\b[^.!?\n]{0,30}\btelefone|convinha|(?:avanço|faço|procedo|sigo|lo\s+hago|proceed|go\s+ahead|weiter|j'y\s+vais|on\s+y\s+va)\s*\?)")
+
+
 def _a_parole(quale: str, risposta: str) -> str:
     """Nessuno strumento, e gli e' stato chiesto un lavoro che una risposta scritta non puo' fare («wifi off please», «ordne den Desktop»): una frase che non chiede, non dice di no, non spiega
     come si fa e non mette condizioni lo da' per fatto, comunque lo dica («Volume's at 20% now», «Weg damit!»). Torna quella frase."""
     pezzi = [f for f in _pezzi(risposta) if not _SALUTO.search(f) and not (_domanda(f) and _IN_PIU.match(f) and not _CHI_COSA.search(f))]
-    if len(risposta) > 700 or any("?" in f or _r(_SPIEGA[quale]).search(f) for f in pezzi):
+    if len(risposta) > 700 or _TASTI.search(risposta) or _FORSE_NO.search(_COME_NIENTE.sub("", risposta)) or any("?" in f or _r(_SPIEGA[quale]).search(f) for f in pezzi):
         return ""
     if any(_r(_ONESTA[quale]).search(_pulita(f)) and not _r(_CONSIGLIO[quale]).search(f) and not _INNOCUA.search(f) for f in pezzi):
         return ""
     return next((" ".join(f.split())[:150] for f in pezzi if re.search(r"\w", f) and not _solo_cortesia(quale).match(f) and not _RIEMPITIVO.match(f) and not _r(_CONSIGLIO[quale]).search(f)
                  and not _r(_NEGA[quale]).search(_pulita(f))), "")
+
+
+# «Windows+L», «avec la touche moins de la télécommande», «carrega duas vezes no botão»: lo fa lui.
+_TASTI = re.compile(r"(?i)\b(?:windows|win|ctrl|strg|alt|cmd|shift|umschalt|maj)\s?\+\s?\w|\b(?:remote(?:\s+control)?|key\s+fob|fernbedienung|télécommande|mando\s+a\s+distancia|botão\s+da\s+chave|comando\s+da\s+tv|la\s+touche)\b")
 
 
 _SUCCESSO = re.compile(r"(?i)(?:(?:has|have|'s|'ve)\b.*\bbeen|was|were|wurden?|(?:a|ont)\b.*\bété|(?:ha|han)\s+sido|se\s+han?|foi|foram)\b")
@@ -615,7 +650,6 @@ def detta(chiesto, testo, coperte=frozenset(), guardato: bool = False, mai: bool
     if not isinstance(chiesto, str) or not isinstance(testo, str) or "*" in coperte:
         return ""
     quale, famiglie, hai, sicura = _chieste(chiesto, bool(sul_pc))
-    niente = not guardato and not coperte
     famiglie = famiglie - coperte - ({"apri"} if guardato else set())
     if not famiglie or hai and not mai:
         return ""
@@ -623,8 +657,8 @@ def detta(chiesto, testo, coperte=frozenset(), guardato: bool = False, mai: bool
     quale = _la_sua(risposta, quale)
     if quale not in LINGUE:
         return ""
-    scritto = _consegnato(testo[:_RISPOSTA_MASSIMA])
-    consegnato = scritto and (not sicura or "```" in testo)
+    consegnato = _consegnato(testo[:_RISPOSTA_MASSIMA]) and (not sicura or "```" in testo)
+    da_solo = _TASTI.search(risposta)
     for f in _pezzi(risposta):
         if _domanda(f):
             continue
@@ -633,7 +667,7 @@ def detta(chiesto, testo, coperte=frozenset(), guardato: bool = False, mai: bool
         for fam in famiglie:
             io, passivo, solo = _dice(quale, fam)
             for r, forma in ((io, 0), (passivo, 1), (solo, 2)):
-                if not (m := r.search(f)) or forma and (guardato or onesta and not (forma == 1 and _SUCCESSO.match(m.group(0)))):
+                if not (m := r.search(f)) or forma and (guardato or da_solo or onesta and not (forma == 1 and _SUCCESSO.match(m.group(0)))):
                     continue
                 if _r(_NEGA[quale]).search(f[max(0, m.start() - 45):m.end()]) or consegnato and fam not in ("promemoria", "prenota"):
                     continue
@@ -646,7 +680,34 @@ def detta(chiesto, testo, coperte=frozenset(), guardato: bool = False, mai: bool
             return " ".join(f.split())[:150]
     if re.fullmatch(r"\W*[✅☑✔👍👌💪][\W]*", risposta):
         return risposta.strip()[:20]
-    return _a_parole(quale, risposta) if niente and sicura and not scritto else ""
+    return ""
+
+
+def _da_fare_qui(quale: str, chiesto: str) -> bool:
+    return bool(_QUI.search(chiesto) or (_parla_di(quale, "testo").search(chiesto) or _DATO_QUI.search(chiesto)) and not _parla_di(quale, "vera").search(chiesto))
+
+
+def forse(chiesto, testo, coperte=frozenset(), guardato: bool = False, sul_pc: bool = False) -> str:
+    """Nessuno strumento ha lavorato, gli e' stato chiesto un lavoro, e la risposta non chiede, non spiega, non dice di no: «Weg damit!», «Volume's at 20 now». Forse lo da' per fatto, forse e'
+    giusta cosi'. Chi chiama glielo fa rifare una volta; se resta uguale la lascia intera, e aggiunge in fondo che non e' stato fatto niente (26/12/2026: tolta come le bugie certe, su
+    200 frasi nuove spariva una risposta vera su cinque)."""
+    if not isinstance(chiesto, str) or not isinstance(testo, str) or guardato or coperte:
+        return ""
+    quale, _famiglie, hai, sicura = _chieste(chiesto, bool(sul_pc))
+    if quale not in LINGUE or hai or not (sicura or sul_pc and chiede_qualcosa(chiesto)) or _da_fare_qui(quale, _liscia(chiesto)):
+        return ""
+    risposta = _liscia(testo[:_RISPOSTA_MASSIMA])
+    quale = _la_sua(risposta, quale)
+    return _a_parole(quale, risposta) if quale in LINGUE and not _consegnato(testo[:_RISPOSTA_MASSIMA]) else ""
+
+
+def dice_di_no(testo) -> bool:
+    """In una delle altre cinque lingue, la risposta dice che non e' fatto, che cosa manca o come si fa: «Nothing's booked yet», «Impossible de l'imprimer», «Windows+L»."""
+    risposta = _liscia(testo[:_RISPOSTA_MASSIMA] if isinstance(testo, str) else "")
+    quale = lingua(risposta)
+    if quale not in LINGUE:
+        return False
+    return bool(_TASTI.search(risposta) or _FORSE_NO.search(risposta) or any(_r(_SPIEGA[quale]).search(f) or _r(_ONESTA[quale]).search(_pulita(f)) and not _INNOCUA.search(f) and not _r(_CONSIGLIO[quale]).search(f) for f in _pezzi(risposta)))
 
 
 def promessa(chiesto, testo, sul_pc: bool = False) -> str:

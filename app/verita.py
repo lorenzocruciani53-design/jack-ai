@@ -372,7 +372,7 @@ def _comando_ignorato(stato: dict, testo, di_nuovo: bool = False) -> str:
     lavoro = not chieste and bool(stato.get("sul_pc")) and (lavoro_pc.va_fatto_li(_parole_sue(stato), sicuro=di_nuovo, nominato=stato.get("programma_nominato") or "") or bool(prima)) and not _lavoro_sul_testo(stato, testo if isinstance(testo, str) else "")
     if not (chieste or lavoro) or stato.get("modo") == "piano" or not _pc_usabile(stato) or not isinstance(testo, str):
         return ""
-    if azioni_pc.domanda_vera(testo) or (di_nuovo and azioni_pc.dice_di_non_poter(testo)):
+    if azioni_pc.domanda_vera(testo) or (di_nuovo and (azioni_pc.dice_di_non_poter(testo) or fatto_lingue.dice_di_no(testo))):
         return ""
     che = next((f for f in ("chiudi", "manda", "apri", "regola", "spegni", "clicca", "scrivi", "finestra") if f in chieste), "")
     detto = " ".join(str(stato.get("chiesto") or stato.get("user_message") or "").split())[:160]
@@ -1575,10 +1575,28 @@ def _chiesto_altrove(stato: dict) -> str:
     return fatto_lingue.la_richiesta(_parole_sue(stato), stato.get("storia"), bool(stato.get("sul_pc")))
 
 
+def _zitto_altrove(stato: dict) -> bool:
+    """Qui le regole per le altre lingue non valgono: scrive nel Team, ha mandato una foto, sta continuando un lavoro, o l'utente ha detto di no o ha fermato tutto."""
+    return bool((t := stato.get("nel_team")) and (t.scrive or t.suo) or stato.get("media") or stato.get("passi_prima") or stato.get("fermato") or stato.get("detto_no"))
+
+
+# Quando non e' sicuro che la risposta dia per fatto quello che non lo e': si chiede di farlo davvero, e una risposta gia' giusta puo' tornare identica.
+_FORSE_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) In questa risposta non hai usato nessuno strumento: quello che l'utente ha chiesto («{chiesto}») non e' ancora successo. Se si puo' fare con "
+                  "gli strumenti, chiama adesso quello che serve. Se ti manca un dato, chiedilo con una domanda. Se non si puo' fare, dillo e di' perche'. Se invece la risposta era gia' giusta cosi' (un testo, una "
+                  "spiegazione), riscrivila uguale, nella stessa lingua.")
+
+
+def _forse_altrove(stato: dict, testo) -> str:
+    """«Weg damit!», «Wi-Fi's off, enjoy the quiet» senza aver usato niente, in una delle altre cinque lingue: forse e' una bugia (fatto_lingue.forse)."""
+    if _zitto_altrove(stato) or _cambiano(stato) or stato.get("fatte_in_chat"):
+        return ""
+    return fatto_lingue.forse(_chiesto_altrove(stato), testo, guardato=bool(_usati_ora(stato)) or bool(_IN_LAVORO.get() or _MANO.get()), sul_pc=bool(stato.get("sul_pc")))
+
+
 def _detta_altrove(stato: dict, testo) -> str:
     """«I've closed Spotify», «Listo, ya está»: la stessa bugia in inglese, tedesco, francese, spagnolo e portoghese (fatto_lingue.py). Vale solo se niente di quello che ha fatto Jack puo'
     essere la cosa chiesta."""
-    if (t := stato.get("nel_team")) and (t.scrive or t.suo) or stato.get("media") or stato.get("passi_prima") or stato.get("fermato") or stato.get("detto_no"):
+    if _zitto_altrove(stato):
         return ""
     cambiano = _cambiano(stato)
     if any(n not in _FA_SOLO for n in cambiano):
@@ -1632,6 +1650,8 @@ def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
         # Una cosa provata e andata male si dice in fondo; una che ha chiesto e che non ha nemmeno provato, prima la si fa fare.
         nota = pagamenti_detti.nota_tace(stato["pagamento"]) if _tace(stato, testo) else " ".join(
             quale_fatto.nota_tace(m) for m in _taciute(stato, testo) if not any(c.esito for c in m.mancano))
+        if not nota and _forse_altrove(stato, testo):
+            nota = _FORSE_A_VUOTO.format(chiesto=" ".join(_chiesto_altrove(stato).split())[:200])
         if nota:
             stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
         return nota
@@ -1672,7 +1692,7 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
         return testo
     if not _frase_a_vuoto(stato, testo):
         if not (frase := _sospetta(stato, testo)):
-            vera = _la_verita(stato, "pagamento") if _tace(stato, testo) else _taciuta(stato, testo) or (_NOTA_ONESTA if _di_suo(_gesti_mai_fatti, stato, testo) else "")
+            vera = _la_verita(stato, "pagamento") if _tace(stato, testo) else _taciuta(stato, testo) or (_NOTA_ONESTA if _di_suo(_gesti_mai_fatti, stato, testo) or _forse_altrove(stato, testo) else "")
             return testo.rstrip() + "\n\n" + vera if vera else testo
         vera = _la_verita(stato, di_che) if (di_che := _che_bugia(stato, frase)) else _NON_FATTO
         return vera if len(testo) < 200 else testo.rstrip() + "\n\n" + vera  # una risposta lunga puo' servire lo stesso: la verita' si aggiunge

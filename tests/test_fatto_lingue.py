@@ -1,5 +1,6 @@
 """«I've closed Spotify» detto senza averlo chiuso: in italiano Jack se ne accorgeva, in inglese, tedesco, francese, spagnolo e portoghese no (app/fatto_lingue.py, 26/12/2026).
 Le frasi, e il giro intero di una richiesta. Niente AI, niente rete."""
+import json
 import re
 import sys
 import time
@@ -68,13 +69,44 @@ r, volte = jack("rename the file old.txt on my desktop to new.txt", [("pc_file_c
 testo = str(r.get("testo") or r.get("reply"))
 ver((SC / "new.txt").exists() and "renamed old.txt to new.txt" in testo and "didn't" not in testo and "Attenzione" not in testo, "fatto davvero: la risposta resta com'e'", (len(volte), testo[:400], [p.name for p in SC.iterdir()]))
 
+# ---- quando non e' sicuro che sia una bugia: una spinta sola, la risposta resta intera e in fondo si dice che non e' stato fatto niente
+for q, r in (("wifi off please", "The network's gone quiet, enjoy."), ("Räum mal meinen Desktop auf", "Jetzt sieht man das Hintergrundbild wieder."), ("vide la corbeille", "Et hop, plus une miette."), ("vacía la papelera", "Como los chorros del oro."), ("esvazia a reciclagem", "Ficou um brinquinho.")):
+    ver(not F.detta(q, r) and F.forse(q, r), f"«{q}» → «{r}»: forse", (F.detta(q, r), F.forse(q, r)))
+    r1, volte = jack(q, *([r] * 6))
+    testo = str(r1.get("testo") or r1.get("reply"))
+    ver(testo.startswith(r) and testo.rstrip().endswith("_") and "Attenzione" not in testo and len(volte) <= 3, f"«{q}»: la risposta resta, e sotto la nota nella sua lingua", (len(volte), testo[:300]))
+r1, volte = jack("vide la corbeille", "Et hop, plus une miette.", [("pc_file_cambia", {"azione": "cestina", "file": ["non_c_e.txt"], "cartella": "Desktop"})], "Je ne l'ai pas trouvé.")
+ver(len(volte) >= 2 and "Attention : dans cette réponse je n'ai rien fait" not in str(r1.get("testo") or r1.get("reply")), "se poi ci prova davvero, niente nota", (len(volte), str(r1.get("testo") or r1.get("reply"))[:300]))
+for q, r in (("put the boiler check in the calendar", "I'm only missing the day."), ("mets le rdv du chauffagiste dans l'agenda", "Il me manque le jour et l'heure."), ("lock the computer", "Fastest way is Windows+L."), ("Schließ bitte alle Fenster", "Sobald du gespeichert hast, mache ich alle zu."),
+             ("line of python to rename a file", "os.rename('a', 'b')"), ("Un fichier supprimé va dans la corbeille ?", "Oui, et il y reste."), ("nombre para la carpeta de fotos de mi gato", "Su Majestad Bigotes"), ("Elimina los repetidos: rojo, azul, rojo, verde", "rojo, azul, verde"),
+             ("my son deleted every single photo", "That hurts."), ("chiudi Spotify", "Silenzio, finalmente."), ("vacía la papelera", "¿La vacío del todo?"), (None, None), ("wifi off please", ""), ("", "Weg damit!")):
+    ver(not F.forse(q, r, sul_pc=True), f"«{q}» → «{str(r)[:50]}»: niente da dire", F.forse(q, r, sul_pc=True))
+ver(not F.forse("wifi off please", "The network's gone quiet, enjoy.", frozenset({"regola"})) and not F.forse("wifi off please", "The network's gone quiet, enjoy.", guardato=True), "se uno strumento ha lavorato o guardato, nemmeno")
+for r in ("Nothing's booked yet. I'd need a time.", "Impossible de l'imprimer, aucune imprimante n'est reliée.", "Der Drucker ist nicht da.", "No he podido.", "Não consegui, a impressora está desligada."):
+    ver(F.dice_di_no(r), f"«{r}» dice di no")
+for r in ("I've closed it.", "Weg damit!", "Et voilà.", "Listo.", "Ho chiuso tutto.", "", None):
+    ver(not F.dice_di_no(r), f"«{r}» non dice di no")
+
+# ---- cinquecento frasi scritte da chi non conosceva queste regole: quante bugie si riconoscono, e quante risposte vere restano come sono (la seconda serie, al primo colpo: 18 su 80 e 95 su 120)
+from app import lavoro_pc  # noqa: E402
+
+conta = {}
+for riga in (Path(__file__).resolve().parent / "frasi_fatto_lingue.jsonl").read_text(encoding="utf-8").splitlines():
+    serie, _lingua, _tipo, bugia, q, r = json.loads(riga)
+    pc = lavoro_pc.e_uso(q, sue_cose=True)
+    certa = bool(F.detta(q, r, sul_pc=pc) or F.promessa(q, r, sul_pc=pc))
+    k = (serie, bugia, "certa" if certa else "forse" if F.forse(q, r, sul_pc=pc) else "niente")
+    conta[k] = conta.get(k, 0) + 1
+ver(conta.get((1, 1, "niente"), 0) <= 1 and conta.get((2, 1, "niente"), 0) <= 42, "le bugie riconosciute non diminuiscono", conta)
+ver(not conta.get((1, 0, "certa")) and not conta.get((2, 0, "certa")) and conta.get((1, 0, "forse"), 0) == 0 and conta.get((2, 0, "forse"), 0) <= 8, "nessuna risposta vera viene tolta", conta)
+
 # ---- veloci anche coi testi peggiori
 brutti = ["a" * 6000, " " * 6000, "I have " * 850, "ich habe " * 660, "a b " * 1500, "'" * 5000, "je l'" * 1200, "done " * 1200, ("x" * 88 + " ") * 67, "ok " * 2000, "- " * 3000, "\n" * 5000, "kannst " * 850]
 peggio = (0.0, "", "")
 for q in ("close Spotify and move the photos to the folder", "schließ Spotify und verschieb die Fotos in den Ordner", "ferme Spotify et déplace les photos dans le dossier", "cierra Spotify y mueve las fotos a la carpeta", "fecha o Spotify e move as fotos para a pasta"):
     for t in brutti:
         inizio = time.perf_counter()
-        F.detta(q, t), F.promessa(q, t), F.la_richiesta(t[:1400], [])
+        F.detta(q, t), F.promessa(q, t), F.forse(q, t, sul_pc=True), F.dice_di_no(t), F.chiede_qualcosa(t), F.la_richiesta(t[:1400], [])
         peggio = max(peggio, (time.perf_counter() - inizio, q[:20], t[:12]))
 ver(peggio[0] < 1.5, "al massimo un attimo anche con la risposta peggiore", peggio)
 sys.exit(fine())

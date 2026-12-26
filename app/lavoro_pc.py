@@ -123,7 +123,7 @@ def solo_un_documento(testo) -> bool:
 # «Cancella le due versioni vecchie del mio curriculum», «fai una copia del contratto», «togli le righe vuote dal file clienti»: in una sessione su un PC senza una cartella scelta, le sue cose stanno su quel
 # computer. In una cartella di programmi no: «togli la foto dalla pagina» si fa nel codice (26/12/2026).
 _COSE_SUE = (r"(?:foto|immagin\w+|fattur\w+|ricevut\w+|scontrin\w+|contratt[oi]|document\w+|curricul\w+|cv|files?|righ[ae]|fogli[oa]?|scansion\w+|pdf|presentazion\w+|video|canzon\w+|musica|jazz|versioni|cop[ei]\w{1,2}|schermat[ae]|calendario|agenda|"
-             r"tesi|antivirus|programm\w+|cuffie|(?:hard )?disk|disco|chiavetta|stampant[ei])")
+             r"tesi|antivirus|virus|programm\w+|cuffie|(?:hard )?disk|disco|chiavetta|stampant[ei]|pdfs|videos?|vídeos?|albums?|tabell[ae]|notifiche|cronologia|preferiti|tastiera|presentazione|slides?|screenshots?|mp[34]s?)")
 _SULLE_SUE_COSE = re.compile(
     r"\b(?!\w{1,16}(?:at|it|ut)[oaie]\b)(?:cancell|elimin|butt|spost|copi|duplic|rinomin|ordin|riordin|raggrupp|sistem|aggiung|salv|scaric|convert|unisc|divid|separ|archivi|togli|raddrizz|ruot|ritagli|comprim|masterizz|scansion|mett|disinstall|"
     r"aggiorn|evidenzi|color|recuper|colleg|scolleg|segn)\w{0,8}\b"
