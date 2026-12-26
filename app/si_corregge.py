@@ -110,6 +110,7 @@ _NON_COSE = frozenset("""e ed o ma a ad al alla alle ai allo agli da dal dalla d
   dopo prima verso fino entro ogni anzi scusa scusami scusate aspetta facciamo volevo cioe meglio grazie ok ecco sono sara e' era siamo ha ho hanno di mattina pomeriggio sera notte mattino compreso inclusa incluso presso davanti vicino ore precise spaccate punto
   and or but at in on of for from to until till with is are was were will the then so because please thanks sorry wait actually rather mean sharp each und oder aber um am im bis von mit ist sind nein uhr bitte danke et ou mais au aux avec pour est sont non pardon enfin y pero en con para es son
   perdon mejor digo gracias ou mas em com para sao desculpa obrigado obrigada cada ao aos na nas nos pelo pela los las el les des dans sur chez sous hasta desde ate todos todas tous toutes""".split())
+_CONTA = frozenset("in per a da di for to of fur pour para de".split())   # «siamo in 5»; «il 5» invece e' un giorno, o quello col numero 5
 _DIETRO = re.compile(r"(?<![\w'])([a-z]{1,10}'?) ?\Z")
 _COSA_DOPO = re.compile(r" ([a-z]{3,20})(?![\w'])")
 
@@ -326,14 +327,17 @@ def _stesso(tipo: str, detto: tuple, x: _Valore) -> bool:
 
 # ---- la richiesta
 
+# «ordina 40, anzi 50 fogli»: il 40 sono fogli. «posti liberi 30, anzi 12 prenotati»: il 30 no.
+_SI_CONTANO = frozenset(_radice(p) for p in """ordina ordinare ordino ordiniamo compra comprare compriamo prendi prendere prendiamo porta portare portiamo portate chiedi chiedere chiediamo richiedi arrivano order buy get need bring take want kauf kaufe kaufen bestell bestelle bestellen brauche brauchen nimm
+  achete acheter commande commander prends prendre faut comprar pide pedir necesito necesitamos trae traer compre encomende encomendar preciso precisamos traga""".split())
 _FORTI = (r"anzi(?:,? (?:no|meglio|scusa(?:mi|te)?|aspetta)){0,3}|no,? (?:scusa(?:mi|te)?|aspetta|aspe|anzi|meglio|facciamo|volevo dire|cioe|mi correggo|mi sono sbagliat[oa])|scusa(?:mi|te)?,? (?:no|anzi|volevo dire|ho sbagliato|mi correggo|mi sono sbagliat[oa])"
-          r"|aspetta,? (?:no|anzi|scusa|volevo dire)|no no|volevo dire|cioe,? (?:no|anzi|volevo dire)|mi correggo|mi sono sbagliat[oa]|ho sbagliato(?= ?[,:.])|errata corrige|o meglio"
+          r"|aspetta,? (?:no|anzi|scusa|volevo dire)|no no|(?:ah|eh|oh|uh|ehm|oddio|ops|oops|ay|ai),? (?:no|nao)|(?:ah|oh|euh),? non(?=,)|volevo dire|cioe,? (?:no|anzi|volevo dire)|mi correggo|mi sono sbagliat[oa]|ho sbagliato(?= ?[,:.])|errata corrige|o meglio"
           r"|or rather|(?:no,? |sorry,? )?i mean(?:t)?|no,? (?:wait|sorry|actually|make (?:it|that))|wait,? (?:no|sorry)|sorry,? (?:no|wait)|scratch that|strike that|(?:let's )?make that"
           r"|nein(?:,? (?:warte|entschuldigung|sorry|doch|quatsch))?|(?:ach|oh|warte|entschuldigung),? nein|besser gesagt|quatsch|ich mein(?:t)?e|ich wollte sagen"
           r"|non,? (?:pardon|attends|desolee?|plutot|je (?:veux|voulais) dire)|pardon,? non|enfin,? (?:non|plutot)|ou plutot|je v(?:eux|oulais) dire|je me suis trompee?"
           r"|mejor dicho|(?:quiero|queria|quise) decir|no,? (?:perdona?|espera|mejor|digo|quiero decir)|perdona?,? (?:no|quiero decir|queria decir)|espera,? no|me equivoque"
           r"|quer(?:ia)? dizer|ou melhor|nao,? (?:desculpa|espera|perdao|melhor)|desculpa,? (?:nao|queria dizer)|me enganei")
-_DEBOLI = (r"scusa(?:mi|te)?|aspetta|aspe|facciamo|diciamo|correggo|sorry|wait|actually|oops|entschuldigung|warte|moment|pardon|attends|desolee?|perdona?|espera|disculpa|digo|desculpa|perdao|alias|(?<=, )(?:no|non|nao|nah|nee)(?=,)|(?<=[-–] )no(?= [-–])")
+_DEBOLI = (r"scusa(?:mi|te)?|aspetta|aspe|facciamo|diciamo|correggo|sorry|wait|actually|oops|entschuldigung|warte|moment|pardon|attends|desolee?|perdona?|espera|disculpa|digo|desculpa|perdao|alias|(?<=[,.] )(?:no|non|nao|nah|nee)(?=,)|(?<=[-–] )no(?= [-–])")
 _MARCHE = re.compile(rf"(?<![\w'])(?:(?P<forte>{_FORTI})|(?P<debole>{_DEBOLI}))(?![\w'])")
 _C_E_UNA_MARCA = re.compile(rf"(?<![\w'])(?:{_FORTI}|{_DEBOLI})(?![\w'])")
 _CHIEDE_SCUSA = re.compile(r"(?:scus\w{1,4}|sorry|pardon|perdona?|perdao|desculpa|disculpa|entschuldigung|desolee?)\Z")
@@ -352,7 +356,12 @@ _PARTE = re.compile(rf" (?:(?:di|del|della|in|nel|alla|al|la|de|du|da|por|this|t
 _IN_PUNTO = re.compile(r" (?:in punto|precise|spaccate|circa|sharp|o'clock|compres[oa]|inclus[oa]|prossim[oa]|next|prochaine?|proxim[oa]|que viene|que vem|puntuali|presto|tardi|early|late)\b")
 _A_TESTA = (r"(?:a (?:persona|testa|coppia|famiglia|notte|settimana|pezzo|bambino|ora|trimestre|semestre|lezione|partita|copia)|al (?:mese|giorno|kg|chilo|litro|metro|pezzo|trimestre)|all'(?:ora|anno|etto)|l'(?:ora|uno|una|anno)|la (?:settimana|notte|lezione)|il (?:mese|chilo|pezzo)"
             r"|cad(?:auno|a uno|\.)?|ciascun[oa]|each|apiece|cada un[ao]|chacune?|(?:per|an?) (?:person|head|hour|day|week|month|year|night|piece|kg)|pro (?:person|stunde|tag|woche|monat|nacht|stuck|kopf)|par (?:personne|heure|jour|semaine|mois|nuit)|por (?:persona|pessoa|hora|dia|semana|mes|noche|noite)|al (?:mes|dia)|a la hora|ao (?:mes|dia))\b")
-_COMPLEMENTO = re.compile(rf" (?:(?P<testa>{_A_TESTA})|(?:di|d'|of|de|von|do|da) ?(?P<di>[a-z]{{3,}}(?: [a-z]{{3,}})?)|di ogni [a-z]+)")
+_COMPLEMENTO = re.compile(rf" (?:(?P<testa>{_A_TESTA})|(?:di|d'|of|de|von|do|da) ?(?P<di>[a-z]{{3,}}(?: (?!(?:and|und|con|per|with|plus|mit|avec|pour|para)\b)[a-z]{{3,}})?)|di ogni [a-z]+)")
+# La cosa detta solo dopo il valore nuovo: «2 litri, anzi 3, di latte», «200 g, nein, 250 g Mehl».
+_DI_CHE = re.compile(r" ?,? ?(?:di |d'|of |de |von )(?!(?:cui|sicuro|certo|piu|meno|fila|media|solito|norma|listino|base|(?:lungh|largh|alt)ezza|profondita|peso|diametro|spessore|anticipo|ritardo|length|width|height|lange|breite|hohe|long|large|haut|largo|ancho|alto|comprimento|largura|altura)\b)([^\d,.;:!?()|\n§]{3,40})")
+_E_POI = r"(?:ed?|con|per|piu|and|with|for|plus|und|mit|fur|et|avec|pour|y|para|ou?|or|oder|com)"
+_COMPOSTO = re.compile(rf" (?:a|da|per) [a-z]{{3,20}}(?= ?(?:\Z|[,.;:!?\n)§])| {_E_POI} )")
+_LA_COSA = re.compile(rf"((?: (?!{_E_POI} )[a-z]{{3,20}}){{1,3}})(?= ?(?:\Z|[,.;:!?\n)§])| {_E_POI} )")
 _PERIODI = (rf"(?:{_SETT}|{_M}|festiv[oi]|ferial[ei]|prefestiv[oi]|week ?-?end|fine settimana|feste|festa|vacanz[ae]|estate|inverno|primavera|autunno|(?:alta |bassa )?stagione|saldi|pranzo|cena|summer|winter|spring|autumn|holidays?|weekends?|sommer|winter|ete|hiver|vacances|verano|invierno|verao|inverno|feiertage\w*|wochenende\w*)")
 _RESTRINGE = re.compile(rf"(?:(?:ma |pero |e |but |aber |mais |mas )?(?:solo|soltanto|only|nur|seulement|so)\b|(?:ma |pero |but |aber |mais |mas )?(?:se(?! (?:possibile|puoi|potete|va bene|riesci|non ti|non e' un))|quando|qualora|a meno|if(?! possible)|when|unless|wenn|falls|quand|si(?! possible)|cuando"
                          rf"|(?:(?:in|nei|negli|nelle|nel|nella|di|d'|a|ad|al|ai|alla|la|il|i|le|gli|l'|durante|on|over|during|the|am|an|im|en|em|no|na|aux|los|las|el|aos|ogni|every|tutti i|tutte le|per (?:il|la|le|i)) ?){{1,2}}{_PERIODI}|sonntags|samstags|{_SETT})\b)")
@@ -435,10 +444,17 @@ _COMUNI = frozenset(_radice(p) for p in """che chi cui non con per una uno alla 
   les des une est sont etait nous vous elle ils elles mon mes notre nos votre vos pas aussi plus ecris fais prepare affiche lettre mot invitation prix coute cout jour heure pardon enfin veux dire
   los las una unos unas pero con por para son sera nos mis nuestro nuestra sus tambien solo mas escribe haz prepara cartel carta correo mensaje invitacion aviso precio cuesta dia hora mejor dicho perdon
   dos das uma mas com sao foi nosso nossa meu minha seu nao tambem escreve faz cartaz mensagem convite preco custa quer dizer melhor desculpa""".split())
+# Senza la fine sembrano una di quelle: «salvia» e «salva», «pere» e «per», «foglie» e «foglio».
+_COSE_VERE = frozenset("aglio alloro biglietti cane cani dose dosi filo fili fogli foglie pere salvia terra timo tables mesas peras".split())
+
+
+# Lui dice «apre alle 9», nel foglio c'e' «Apertura: 9:00».
+_FAMIGLIA = {_radice(p): _radice(riga.split()[0]) for riga in ("apertura apre aprono aprire apriamo abre abren abrem abertura", "chiusura chiude chiudono chiudere chiudiamo", "durata dura durano durare", "altezza alto alta alti alte", "uscita esce escono uscire usciamo",
+                                                               "ouverture ouvre ouvrent", "offnung offnet offnen", "schliessung schliesst schliessen", "cierre cierra cierran", "fechamento fecha fecham", "height high tall", "length long", "width wide", "hohe hoch") for p in riga.split()}
 
 
 def _parole(t: str) -> frozenset[str]:
-    return frozenset(r for p in re.findall(r"[a-z]{3,30}", t) if (r := _radice(p)) not in _COMUNI and p not in _N_SETT and p not in _N_MESE and p not in _UNITA)
+    return frozenset(_FAMIGLIA.get(r, r) for p in re.findall(r"[a-z]{3,30}", t) if ((r := _radice(p)) not in _COMUNI or p in _COSE_VERE) and p not in _N_SETT and p not in _N_MESE and p not in _UNITA)
 
 
 def _parenti(a, b) -> bool:
@@ -646,6 +662,17 @@ def _quale_era(b: _Valore, prima: list[_Valore], fine: int, t: str) -> tuple[_Va
     return a, True
 
 
+def _a_peso(b: _Valore) -> bool:
+    return b.tipo == "misura" and _GRANDEZZA.get(_UNITA[b.v["u"]]) in ("peso", "liquido")
+
+
+def _detta_dopo(t: str, i: int, b: _Valore) -> frozenset[str]:
+    """Di che cosa parla la correzione, se lo dice solo dopo: «100 g, anzi 120 g di zucchero»."""
+    if (m := _DI_CHE.match(t, i)) and not _ALL_INFINITO.match(t[i:i + 60].lstrip(" ,")):
+        return _parole(re.split(rf" {_E_POI} ", m[1] + " ")[0])
+    return _parole(m[1]) if _a_peso(b) and (m := _LA_COSA.match(t, i)) else frozenset()
+
+
 def _regge(t: str, i: int, b: _Valore, debole: bool, valori: list[_Valore], fra: str) -> bool:
     """Dopo il valore nuovo la frase finisce, o va avanti con dell'altro: allora prende davvero il posto di quello di prima. «anzi 3 euro nei festivi», «anzi martedì lavoro»: no."""
     parte_a, parte_b = _PARTE.match(fra), _PARTE.match(t, i)
@@ -657,12 +684,14 @@ def _regge(t: str, i: int, b: _Valore, debole: bool, valori: list[_Valore], fra:
         i = m.end()
     if b.tipo in _CONTATI and (c := _COMPLEMENTO.match(t, i)) and (c["testa"] or not debole):   # «15 euro, anzi 18 euro a testa»: va bene se prima non aveva detto «al mese»
         p = _COMPLEMENTO.match(fra) or _COMPLEMENTO.search(fra)
-        if p and " ".join(p[0].split()) != " ".join(c[0].split()) or c["di"] and not p and b.tipo == "numero":   # «40 ore, anzi 2 di straordinario»
+        if p and " ".join(p[0].split()) != " ".join(c[0].split()) or c["di"] and not p and b.tipo == "numero" and not b.cosa:   # «40 ore, anzi 2 di straordinario»
             return False
         if c["di"] and b.tipo in ("misura", "numero") or c["testa"]:
             i = c.end("testa" if c["testa"] else "di")
             if c["di"] and (m := re.compile(r"(?: [a-z']+){0,3}(?= ?(?:\Z|[,.;:!?\n)§]))").match(t, i)):
                 i = m.end()
+    elif not debole and not fra.strip() and _a_peso(b) and (m := _LA_COSA.match(t, i)) and m[1].split()[0] not in _NON_COSE and not _RESTRINGE.match(m[1][1:] + " "):   # «nein, 250 g Mehl und 2 Eier»
+        i = m.end()
     resto = t[i:i + 100].lstrip(" ")
     # un altro valore dello stesso tipo subito dopo: e' un elenco, non una correzione
     dopo = next((x for x in valori if x.da >= i), None)
@@ -683,6 +712,20 @@ def _regge(t: str, i: int, b: _Valore, debole: bool, valori: list[_Valore], fra:
     if b.tipo in ("ora", "giorno", "settimana", "mese"):
         return bool(_DOVE.match(resto)) and not (dove := _DOVE.match(fra.strip() + " ")) or bool(_DOVE.match(resto)) and dove[0] == _DOVE.match(resto)[0] and fra.split()[1:2] == resto.split()[1:2]
     return bool(b.tipo in ("misura", "numero") and dopo and dopo.tipo in ("ora", "giorno", "settimana", "quando") and dopo.da - i <= 1 and set(dopo.p) & {"per", "entro", "for", "by", "fur", "pour", "para"})
+
+
+def _un_totale(a: _Valore, b: _Valore, valori: list[_Valore]) -> bool:
+    """«Il pacco pesa 3 kg, anzi 2 kg di libri e 1 kg di vestiti»: forse dice com'e' fatto, e non si corregge."""
+    k = next((k for k, v in enumerate(valori) if v is b), len(valori))
+    poi = valori[k + 1] if k + 1 < len(valori) else None
+    return bool(poi and a.tipo in _CONTATI and b.tipo == poi.tipo and a.v.get("u") in (None, b.v.get("u")) and b.v.get("u") == poi.v.get("u") and _quanto(a.v["n"]) == _quanto(b.v["n"]) + _quanto(poi.v["n"]))
+
+
+def _ridetta(t: str, i: int, valori: list[_Valore], prima: list[_Valore]) -> _Valore | None:
+    """«La cena è alle 8, anzi la cena è alle 9»: dopo la correzione ha ripetuto le stesse parole, col valore nuovo."""
+    b = next((v for v in valori if v.da >= i), None)
+    sue = re.sub(r"\A(?:(?:il|lo|la|i|gli|le|the|der|die|das|les|el|los|las|os?|as?) |l' ?)", "", t[i:b.da].strip()) if b and prima and b.da - i <= 60 else ""
+    return b if len(sue) > 2 and re.search(rf"(?<![\w']){re.escape(sue)} ?\Z", t[max(0, prima[-1].da - 80):prima[-1].da]) else None
 
 
 def _in_un_elenco(t: str, valori: list[_Valore], a: _Valore) -> bool:
@@ -717,7 +760,7 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
         if len(fatte) >= 8:
             break
         debole = not m["forte"]
-        fine = len(t[max(0, m.start() - 12):m.start()].rstrip(" ,:–—-" if debole else " ,;:.…–—-\n")) + max(0, m.start() - 12)
+        fine = len(t[max(0, m.start() - 12):m.start()].rstrip(" ,:–—-" if debole and t[max(0, m.start() - 2):m.start()] != ". " else " ,;:.…–—-\n")) + max(0, m.start() - 12)   # «alle 4. No, alle 5.»
         sep = (_FRA_DEBOLE if debole else _FRA_FORTE).match(t, m.end()).end()
         if _FORSE.match(t, sep):
             continue
@@ -726,6 +769,8 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
         dopo = _RIEMPI.match(t, negato.end() if negato else sep).end()
         b = comincia.get(dopo) or comincia.get(sep)
         prima = [v for v in valori if inizio <= v.da and v.a <= fine]
+        prima = [v for v in prima if v is prima[-1] or not any(v is y for _x, y in usati)]   # «taglio 20 anzi 22, piega 15 anzi 16»: il 22 e' gia' a posto
+        b = b or not debole and _ridetta(t, sep, valori, prima) or None
         if negato and b and (ma := _MA_QUELLO.match(t, b.a)) and (c := comincia.get(ma.end())):
             prima, b, fine = [b], c, b.a
         elif negato:
@@ -740,12 +785,14 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
         nuovi = [b]
         while (c := next((v for v in valori if v.da >= nuovi[-1].a), None)) and t[nuovi[-1].a:c.da] in ("", " ") and len(nuovi) < 4 and c.tipo not in ("numero", "misura", "soldi", "percento"):
             nuovi.append(c)
-        coppie, sicura = [], True
+        coppie, sicura, nudo = [], True, False
         for b in nuovi:
             a, unico = _quale_era(b, [v for v in prima if fine - v.a <= 60 and v not in (x for x, _y in coppie)], fine, t)
             if a is None:
                 sicura = False   # dice anche una cosa in piu': «anzi alle 8 dal 3 marzo»
                 continue
+            if a.tipo == b.tipo == "numero" and b.cosa and not a.cosa and fine - a.a <= 1 and (not a.p or a.p[-1] in _CONTA) and _parole(re.split(r"[,:(|]| (?:che|that|dass|que) ", t[inizio:a.da])[-1]) <= _SI_CONTANO:   # «ordina 5, anzi 6 casse»: il 5 conta le stesse cose
+                a.cosa, nudo = b.cosa, True
             coppie.append((a, b))
             sicura = sicura and unico and not _in_un_elenco(t, valori, a)
         if not coppie or debole and (len(coppie) != len(nuovi) or not sicura or coppie[0][0].tipo != coppie[0][1].tipo and coppie[0][1].tipo != "numero"):
@@ -757,15 +804,19 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
             if _radice(cosa) != _radice(coppie[-1][0].cosa or "§"):
                 sicura = False   # «30 posti, anzi 12 prenotati»
             fino += len(cosa) + 1
+            fino = m1.end() if nudo and (m1 := _COMPOSTO.match(t, fino)) else fino   # «12, anzi 14 sacchi a pelo»
         elif coppie[-1][0].tipo == "numero" and coppie[-1][0].cosa:
             fra = fra.replace(" " + coppie[-1][0].cosa, "", 1)
         regge = _regge(t, fino, nuovi[-1], debole, valori, fra)
+        la_cosa = _detta_dopo(t, fino, nuovi[-1]) if len(coppie) == 1 and coppie[0][0].tipo in _CONTATI and t[coppie[0][0].a:fine].strip() in ("", coppie[0][0].cosa) else frozenset()
+        if nudo and not la_cosa:   # «ordina 5, anzi 6 casse»
+            la_cosa = frozenset({_radice(nuovi[-1].cosa)}) - _COMUNI
         if _E_MEZZO.match(t, fino) or _E_MEZZO.match(t, coppie[-1][0].a):   # «7 ore e mezza, anzi 8»: due pezzi, li legge l'AI
             continue
         cc = [(c, a, b) for a, b in coppie if (c := _unisci(a, b, giorno))]
         if not cc:
             continue
-        if not (regge and sicura):
+        if not (regge and sicura) or la_cosa and _un_totale(*coppie[0], valori):
             if not debole:
                 dubbi += [c for c, _a, _b in cc]
             continue
@@ -774,10 +825,10 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
         del_motivo = range(fine_parte, fine_parte + (_PERCHE.match(t, fine_parte).end() - fine_parte if motivo and _LO_SBAGLIO.search(motivo) else 0))
         for c, a, b in cc:
             altri = [v for v in valori if v is not a and v not in nuovi and v.da not in del_motivo]
-            uguali = [v for v in altri if _stesso(c.tipo, c.da, v) and not _NEGATO.search(t[max(0, v.da - 24):v.da])]
+            uguali = [v for v in altri if (_stesso(c.tipo, c.da, v) or c.tipo == v.tipo == "numero" and not v.cosa and _quanto(v.v["n"]) == c.da[0]) and not _NEGATO.search(t[max(0, v.da - 24):v.da])]
             c.certo = not uguali
             c.sola = not [v for v in altri if v.tipo == c.tipo and v is not a.altro and not _stesso(c.tipo, c.a, v) and v not in (x for x, _y in usati)]
-            c.intorno, c.motivo = _di_che_cosa(t, valori, a, fine, nuovi), motivo
+            c.intorno, c.motivo = la_cosa or _di_che_cosa(t, valori, a, fine, nuovi), motivo
             altre = [_di_che_cosa(t, valori, v) for v in uguali]
             c.dell_altra = frozenset().union(*altre) if all(altre) else frozenset()
             if a.altro and c.tipo == "giorno" and c.da[0] == c.a[0] and a.altro.v.get("mese") == c.da[1]:   # «dal 3 al 5 marzo, volevo dire aprile»: anche il 3 e' di aprile

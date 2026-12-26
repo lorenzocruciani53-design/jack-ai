@@ -1,8 +1,8 @@
 """Tante frasi normali per si_corregge e da_non_scrivere (26/12/2026).
 
 Un revisore aveva trovato che le due regole cambiavano o toglievano cose giuste: «ogni 8 ore, aspetta 2 ore dopo i pasti» diventava «ogni 2 ore», «Non mettere l'olio nel lavandino» spariva dal cartello. Una correzione
-sbagliata e' peggio di nessuna: qui il numero che deve restare a zero e' quello dei fogli giusti rovinati. Meta' delle frasi sono state scritte a regole finite e provate una volta sola prima di correggere ancora: delle 87 correzioni
-vere 75 capite al primo colpo, dei 262 fogli giusti nessuno rovinato. Una frase nuova va nel suo elenco, poi si cambia la regola."""
+sbagliata e' peggio di nessuna: qui il numero che deve restare a zero e' quello dei fogli giusti rovinati. Molte frasi sono state scritte a regole finite e provate una volta sola prima di correggere
+ancora: dei 374 fogli giusti nessuno rovinato, delle 137 correzioni vere 96 capite al primo colpo (nelle altre e' rimasto il valore di prima). Una frase nuova va nel suo elenco, poi si cambia la regola."""
 from casa_finta import fine, ver  # noqa: I001 - per prima: vuota le chiavi
 
 import copy
@@ -209,6 +209,68 @@ VERE = [
     ("Schreib auf: die Miete ist 640 Euro, nein, 660 Euro, ab April", "Die Miete ist 660 Euro ab April", "Die Miete ist 640 Euro ab April", "Die Miete ist 660 Euro ab April"),
     ("Haz una nota: el fontanero viene el 3 de junio, perdón, el 4 de junio", "El fontanero viene el 4 de junio", "El fontanero viene el 3 de junio", "El fontanero viene el 4 de junio"),
     ("Escreve um aviso: a padaria fecha às 13, ou melhor, às 14, aos sábados", "A padaria fecha às 14 aos sábados", "A padaria fecha às 13 aos sábados", "A padaria fecha às 14 aos sábados"),
+    # La cosa detta solo dopo («anzi 3, di latte»), «ah no», «No, alle 5.», le stesse parole ripetute, «apre» e «Apertura».
+    ("scrivi la ricetta: 2 litri, anzi 3, di latte e 4 uova", "3 litri di latte\n4 uova", "2 litri di latte\n4 uova", "3 litri di latte\n4 uova"),
+    ("scrivi la ricetta: 100 g, anzi 120 g di zucchero, 2 uova", "120 g di zucchero\n2 uova", "100 g di zucchero\n2 uova", "120 g di zucchero\n2 uova"),
+    ("lista della spesa: 3 kg, anzi 4 kg di patate, 1 kg di cipolle", "4 kg di patate\n1 kg di cipolle", "3 kg di patate\n1 kg di cipolle", "4 kg di patate\n1 kg di cipolle"),
+    ("fai l'ordine: 5, anzi 6 casse di acqua e 2 di aranciata", "6 casse di acqua\n2 casse di aranciata", "5 casse di acqua\n2 casse di aranciata", "6 casse di acqua\n2 casse di aranciata"),
+    ("scrivi al fornitore che servono 20 metri, no scusa 25 metri, di tubo", "Servono 25 metri di tubo.", "Servono 20 metri di tubo.", "Servono 25 metri di tubo."),
+    ("prepara il preventivo: 8 ore, anzi 10 ore di manodopera e 45 euro di materiale", "10 ore di manodopera\n45 euro di materiale", "8 ore di manodopera\n45 euro di materiale", "10 ore di manodopera\n45 euro di materiale"),
+    ("scrivi la ricetta: 300 grammi, mi correggo, 350 grammi di farina", "350 grammi di farina", "300 grammi di farina", "350 grammi di farina"),
+    ("Write the recipe: 2 cups of milk and 100 g, no wait, 150 g of butter", "2 cups of milk\n150 g of butter", "2 cups of milk\n100 g of butter", "2 cups of milk\n150 g of butter"),
+    ("Écris la liste : 2 kg, non pardon, 3 kg de pommes et 1 kg de poires", "3 kg de pommes\n1 kg de poires", "2 kg de pommes\n1 kg de poires", "3 kg de pommes\n1 kg de poires"),
+    ("Schreib das Rezept: 200 g, nein, 250 g Mehl und 2 Eier", "250 g Mehl\n2 Eier", "200 g Mehl\n2 Eier", "250 g Mehl\n2 Eier"),
+    ("Escreve a lista: 2 litros, ou melhor, 3 litros de leite", "3 litros de leite", "2 litros de leite", "3 litros de leite"),
+    ("scrivi la scheda: 10, anzi 12 minuti di corsa e 3 serie di squat", "12 minuti di corsa\n3 serie di squat", "10 minuti di corsa\n3 serie di squat", "12 minuti di corsa\n3 serie di squat"),
+    ("ordina 40, anzi 50 fogli di cartoncino: scrivi la mail", "Vorrei ordinare 50 fogli di cartoncino.", "Vorrei ordinare 40 fogli di cartoncino.", "Vorrei ordinare 50 fogli di cartoncino."),
+    ("fai la lista per il campo scuola: 12, anzi 14 sacchi a pelo e 3 tende", "14 sacchi a pelo\n3 tende", "12 sacchi a pelo\n3 tende", "14 sacchi a pelo\n3 tende"),
+    ("scrivi all'idraulico che mi servono 3 metri, anzi 4 metri di tubo da mezzo pollice", "Mi servono 4 metri di tubo da mezzo pollice.", "Mi servono 3 metri di tubo da mezzo pollice.", "Mi servono 4 metri di tubo da mezzo pollice."),
+    ("scrivi la ricetta del pane: 500 g di farina, 10 g, anzi 7 g di lievito, 10 g di sale", "500 g di farina\n7 g di lievito\n10 g di sale", "500 g di farina\n10 g di lievito\n10 g di sale", "500 g di farina\n7 g di lievito\n10 g di sale"),
+    ("Write the shopping list: 6, I mean 8 bottles of water and 2 loaves of bread", "8 bottles of water\n2 loaves of bread", "6 bottles of water\n2 loaves of bread", "8 bottles of water\n2 loaves of bread"),
+    ("Schreib die Einkaufsliste: 2 kg, nein, 3 kg Kartoffeln und 1 l Milch", "3 kg Kartoffeln\n1 l Milch", "2 kg Kartoffeln\n1 l Milch", "3 kg Kartoffeln\n1 l Milch"),
+    ("scrivi il cartello: la cena è alle 8, anzi la cena è alle 9, in cortile", "Cena alle 9, in cortile", "Cena alle 8, in cortile", "Cena alle 9, in cortile"),
+    ("scrivi il listino: il pane costa 4 euro, anzi no il pane costa 4,50 euro, la focaccia 9 euro", "Pane: 4,50 euro\nFocaccia: 9 euro", "Pane: 4 euro\nFocaccia: 9 euro", "Pane: 4,50 euro\nFocaccia: 9 euro"),
+    ("scrivi l'invito: ci vediamo alle 4. No, alle 5. Portate un dolce", "Ci vediamo alle 5. Portate un dolce.", "Ci vediamo alle 4. Portate un dolce.", "Ci vediamo alle 5. Portate un dolce."),
+    ("scrivi l'avviso che la palestra apre alle nove ehm anzi alle dieci", "La palestra apre alle 10", "La palestra apre alle 9", "La palestra apre alle 10"),
+    ("scrivi l'avviso: la segreteria chiude il 20 dicembre, ah no, il 22 dicembre", "La segreteria chiude il 22 dicembre", "La segreteria chiude il 20 dicembre", "La segreteria chiude il 22 dicembre"),
+    ("prepara il cartello: aperto le domeniche dalle 9 alle 12, anzi dalle 10 alle 13", "Aperto le domeniche dalle 10 alle 13", "Aperto le domeniche dalle 9 alle 12", "Aperto le domeniche dalle 10 alle 13"),
+    ("listino: taglio 20 euro anzi 22, piega 15 euro anzi 16", "Taglio 22 euro\nPiega 16 euro", "Taglio 20 euro\nPiega 15 euro", "Taglio 22 euro\nPiega 16 euro"),
+    ("scrivi alla maestra: Elio esce alle 15, eh no, alle 14:30, per il dentista", "Elio esce alle 14:30 per il dentista.", "Elio esce alle 15 per il dentista.", "Elio esce alle 14:30 per il dentista."),
+    ("Write the invite: dinner is at 7. No, at 8. Bring wine", "Dinner is at 8. Bring wine.", "Dinner is at 7. Bring wine.", "Dinner is at 8. Bring wine."),
+    ("scrivi il programma: la messa è alle 10, ah no alle 10:30, poi il pranzo", "Messa alle 10:30\nPranzo", "Messa alle 10\nPranzo", "Messa alle 10:30\nPranzo"),
+    ("fai il cartello: ingresso 5 euro, anzi ingresso 6 euro, ridotto 3 euro", "Ingresso 6 euro\nRidotto 3 euro", "Ingresso 5 euro\nRidotto 3 euro", "Ingresso 6 euro\nRidotto 3 euro"),
+    ("scrivi: la scadenza è il 15 marzo. No, il 16 marzo. Allegare la ricevuta", "Scadenza: 16 marzo. Allegare la ricevuta.", "Scadenza: 15 marzo. Allegare la ricevuta.", "Scadenza: 16 marzo. Allegare la ricevuta."),
+    ("scrivi al vivaio che voglio 15, anzi 20 piante di lavanda e 15 di salvia", "Vorrei 20 piante di lavanda\ne 15 piante di salvia", "Vorrei 15 piante di lavanda\ne 15 piante di salvia", "Vorrei 20 piante di lavanda\ne 15 piante di salvia"),
+    ("scrivi la ricetta: mezzo litro di brodo, 300 g, anzi 320 g di riso", "320 g di riso", "300 g di riso", "320 g di riso"),
+    ("prepara la scheda: panca 30 kg anzi 35, squat 50 kg anzi 55", "Panca 35 kg\nSquat 55 kg", "Panca 30 kg\nSquat 50 kg", "Panca 35 kg\nSquat 55 kg"),
+    ("Make the flyer: tickets are 10 dollars, uh no, 12 dollars, kids 5 dollars", "Tickets: 12 dollars\nKids: 5 dollars", "Tickets: 10 dollars\nKids: 5 dollars", "Tickets: 12 dollars\nKids: 5 dollars"),
+    ("Écris l'affiche : le bal est à 20h, ah non, à 21h, entrée libre", "Le bal est à 21h, entrée libre", "Le bal est à 20h, entrée libre", "Le bal est à 21h, entrée libre"),
+    ("Escribe el aviso: la reunión es a las 5, ay no, a las 6, en el salón", "La reunión es a las 6 en el salón", "La reunión es a las 5 en el salón", "La reunión es a las 6 en el salón"),
+    ("scrivi: il treno parte alle 8:15, anzi il treno parte alle 8:05, binario 3", "Il treno parte alle 8:05, binario 3", "Il treno parte alle 8:15, binario 3", "Il treno parte alle 8:05, binario 3"),
+    ("scrivi la lista della spesa: 3, anzi 4 confezioni di latte, 2 di burro, 3 di yogurt", "Latte: 4 confezioni\nBurro: 2 confezioni\nYogurt: 3 confezioni", "Latte: 3 confezioni\nBurro: 2 confezioni\nYogurt: 3 confezioni", "Latte: 4 confezioni\nBurro: 2 confezioni\nYogurt: 3 confezioni"),
+    ("fai il cartello del mercatino: libri 2 euro, ah no 3 euro, dischi 5 euro, fumetti 2 euro", "Libri 3 euro\nDischi 5 euro\nFumetti 2 euro", "Libri 2 euro\nDischi 5 euro\nFumetti 2 euro", "Libri 3 euro\nDischi 5 euro\nFumetti 2 euro"),
+    ("prepara gli orari dei colloqui: Conti alle 15, Serri alle 15:20, anzi Serri alle 15:30, Galli alle 15:45", "Conti 15:00\nSerri 15:30\nGalli 15:45", "Conti 15:00\nSerri 15:20\nGalli 15:45", "Conti 15:00\nSerri 15:30\nGalli 15:45"),
+    ("scrivi la terapia: gocce 3 volte al giorno, 10 gocce, anzi 12 gocce, per 10 giorni", "12 gocce 3 volte al giorno per 10 giorni", "10 gocce 3 volte al giorno per 10 giorni", "12 gocce 3 volte al giorno per 10 giorni"),
+    ("scrivi ai vicini che il trasloco è sabato 9 gennaio. No, domenica 10 gennaio. Occuperemo il cortile dalle 9", "Il trasloco è domenica 10 gennaio.\nOccuperemo il cortile dalle 9.", "Il trasloco è sabato 9 gennaio.\nOccuperemo il cortile dalle 9.", "Il trasloco è domenica 10 gennaio.\nOccuperemo il cortile dalle 9."),
+    ("Write the menu: soup 6 euros, steak 14 euros, I mean 16 euros, dessert 6 euros", "Soup 6 euros\nSteak 16 euros\nDessert 6 euros", "Soup 6 euros\nSteak 14 euros\nDessert 6 euros", "Soup 6 euros\nSteak 16 euros\nDessert 6 euros"),
+    ("Schreib das Schild: Eintritt 4 Euro, nein, 5 Euro, Kinder 2 Euro", "Eintritt 5 Euro\nKinder 2 Euro", "Eintritt 4 Euro\nKinder 2 Euro", "Eintritt 5 Euro\nKinder 2 Euro"),
+    ("scrivi il verbale: presenti 12 soci, anzi 13, assenti 4, quota 12 euro", "Presenti: 13 soci\nAssenti: 4\nQuota: 12 euro", "Presenti: 12 soci\nAssenti: 4\nQuota: 12 euro", "Presenti: 13 soci\nAssenti: 4\nQuota: 12 euro"),
+    ("scrivi la scheda del mobile: alto 180 cm, anzi 185 cm, largo 90 cm", "Altezza: 185 cm\nLarghezza: 90 cm", "Altezza: 180 cm\nLarghezza: 90 cm", "Altezza: 185 cm\nLarghezza: 90 cm"),
+    ("scrivi la ricetta: 2 litri, anzi 3, di latte e 2 litri di acqua", "3 litri di latte\n2 litri di acqua", "2 litri di latte\n2 litri di acqua", "3 litri di latte\n2 litri di acqua"),
+    ("scrivi la ricetta: 100 g, anzi 120 g di zucchero e 100 g di burro", "120 g di zucchero\n100 g di burro", "100 g di zucchero\n100 g di burro", "120 g di zucchero\n100 g di burro"),
+    ("lista: 3 kg, anzi 4 kg di patate; le mele come al solito", "4 kg di patate\n3 kg di mele", "3 kg di patate\n3 kg di mele", "4 kg di patate\n3 kg di mele"),
+    ("preventivo: 8 ore, anzi 10 ore di manodopera, il resto come l'altra volta", "10 ore di manodopera\n8 ore di noleggio furgone", "8 ore di manodopera\n8 ore di noleggio furgone", "10 ore di manodopera\n8 ore di noleggio furgone"),
+    ("Écris la liste : 2 kg, non pardon, 3 kg de pommes, les poires comme d'habitude", "3 kg de pommes\n2 kg de poires", "2 kg de pommes\n2 kg de poires", "3 kg de pommes\n2 kg de poires"),
+    ("Schreib das Rezept: 200 g, nein, 250 g Mehl, Zucker wie immer", "250 g Mehl\n200 g Zucker", "200 g Mehl\n200 g Zucker", "250 g Mehl\n200 g Zucker"),
+    ("scrivi la scheda: 10, anzi 12 minuti di corsa, lo stretching uguale", "12 minuti di corsa\n10 minuti di stretching", "10 minuti di corsa\n10 minuti di stretching", "12 minuti di corsa\n10 minuti di stretching"),
+    ("ordine: 5, anzi 6 casse di acqua e 5 di aranciata", "6 casse di acqua\n5 casse di aranciata", "5 casse di acqua\n5 casse di aranciata", "6 casse di acqua\n5 casse di aranciata"),
+    ("lista della spesa: 2 kg, anzi 3 kg di mele e 2 kg di pere", "3 kg di mele\n2 kg di pere", "2 kg di mele\n2 kg di pere", "3 kg di mele\n2 kg di pere"),
+    ("fai la tabella dei turni: Ivo dalle 6 alle 14, anzi dalle 7 alle 15, Ines dalle 14 alle 22", "Ivo dalle 7 alle 15\nInes dalle 14 alle 22", "Ivo dalle 6 alle 14\nInes dalle 14 alle 22", "Ivo dalle 7 alle 15\nInes dalle 14 alle 22"),
+    ("scrivi il cartello degli orari: apre alle 9, anzi alle 10, chiude alle 18", "Apertura: 10:00\nChiusura: 18:00", "Apertura: 9:00\nChiusura: 18:00", "Apertura: 10:00\nChiusura: 18:00"),
+    ("scrivi il cartello degli orari: apre alle 9 e chiude alle 18, anzi alle 19", "Apertura: 9:00\nChiusura: 19:00", "Apertura: 9:00\nChiusura: 18:00", "Apertura: 9:00\nChiusura: 19:00"),
+    ("Make the sign: it opens at 9, no wait, 10, and closes at 6", "Opening: 10 am\nClosing: 6 pm", "Opening: 9 am\nClosing: 6 pm", "Opening: 10 am\nClosing: 6 pm"),
+    ("scrivi: la visita dura 2 ore, anzi 3 ore", "Visita guidata\nDurata: 3 ore", "Visita guidata\nDurata: 2 ore", "Visita guidata\nDurata: 3 ore"),
+    ("scrivi: il tavolo è lungo 180 cm, anzi 190 cm, e alto 75 cm", "Lunghezza: 190 cm\nAltezza: 75 cm", "Lunghezza: 180 cm\nAltezza: 75 cm", "Lunghezza: 190 cm\nAltezza: 75 cm"),
 ]
 # Vere anche queste, ma si possono leggere in due modi: il foglio resta com'e' e all'AI si dice di guardare bene.
 NON_CAPITE = [
@@ -221,6 +283,15 @@ male = [(c, p, foglio(c, p)) for c, _g, p, d in VERE if foglio(c, p) != d]
 ver(not male, f"e i {len(VERE)} col valore di prima diventano giusti", male)
 male = [c for c, _g, p in NON_CAPITE if foglio(c, p) != p or not S.nota(c).startswith("guarda bene")]
 ver(not male, f"nel dubbio non si cambia niente, e l'AI lo sa: {len(NON_CAPITE)}", male)
+# Correzioni vere che il codice non prova a mettere: dopo «perdón» da solo c'e' un nome, «6-14» possono essere eta', «30 taglia L» non si distingue. Restano all'AI.
+RESTANO = [
+    ("scrivi l'avviso: 15 euro, anzi 18 euro di quota, si paga in segreteria", "Quota: 15 euro\nSi paga in segreteria"),
+    ("Escribe la lista: 2 kilos, perdón, 3 kilos de tomates y 1 kilo de cebollas", "2 kilos de tomates\n1 kilo de cebollas"),
+    ("prepara l'ordine: 30, no scusa, 35 magliette taglia M e 30 taglia L", "30 magliette taglia M\n30 magliette taglia L"),
+    ("fai la tabella dei turni: Ivo dalle 6 alle 14, anzi dalle 7 alle 15, Ines dalle 14 alle 22", "Ivo 6-14\nInes 14-22"),
+]
+male = [(c, f, foglio(c, f)) for c, f in RESTANO if foglio(c, f) != f]
+ver(not male, f"quello che non si sa mettere resta com'era: {len(RESTANO)}", male)
 male = [c for c, *_x in VERE if "e non piu'" not in S.nota(c) and "una cosa sola" not in S.nota(c)]
 ver(not male, "e la nota dice qual e' il valore buono", male)
 
@@ -372,6 +443,59 @@ FALSE = [
     ("Fais la fiche : 3 cours lundi, pardon mais mardi c'est férié, 2 cours mercredi", "Lundi : 3 cours\nMardi : férié\nMercredi : 2 cours"),
     ("Schreib den Zettel: 2 Tabletten am Morgen, warte 30 Minuten, dann Frühstück", "2 Tabletten am Morgen\n30 Minuten warten, dann Frühstück"),
     ("Escribe el cartel: menú 12 euros, perdonen las molestias, café 1 euro", "Menú 12 euros\nCafé 1 euro"),
+    # Somigliano a quelle, e non si correggono.
+    ("scrivi: posti a sedere 40, anzi 10 in piedi li aggiungiamo", "40 posti a sedere\n10 posti in piedi"),
+    ("scrivi il listino: il pane costa 4 euro, anzi il pane di segale 5 euro", "Pane: 4 euro\nPane di segale: 5 euro"),
+    ("scrivi: la cena è alle 8, anzi la festa comincia alle 7 con l'aperitivo", "Aperitivo alle 7\nCena alle 8"),
+    ("scrivi il volantino: corso il lunedì alle 18. No, alle 20 non si può entrare", "Corso il lunedì alle 18\nDopo le 20 non si entra"),
+    ("fai la lista: 2 kg di mele, anzi 1 kg di pere lo prendo anche", "2 kg di mele\n1 kg di pere"),
+    ("ordine: 10 sedie, anzi 2 tavoli mi servono pure", "10 sedie\n2 tavoli"),
+    ("scrivi che arrivano 5 persone, anzi 3 macchine in tutto", "5 persone\n3 macchine"),
+    ("Write: 4 chairs, actually 2 tables too", "4 chairs\n2 tables"),
+    ("ricetta: 100 g di burro, anzi 100 g bastano per due teglie", "100 g di burro\nBastano per due teglie"),
+    ("scrivi la ricetta: 200 ml di latte, anzi 200 ml di panna se la vuoi più ricca", "200 ml di latte (o 200 ml di panna)"),
+    ("nota: ho 3 gatti, anzi 2 li ha mia sorella", "3 gatti\n2 da mia sorella"),
+    ("Schreib: 2 Karten, nein, 3 Leute wollen keine", "2 Karten"),
+    ("scrivi: servono 20 metri, anzi 3 rotoli di nastro li ho già", "Servono 20 metri di rete"),
+    ("scrivi il cartello: 3 euro, anzi 5 euro di caparra per la chiave", "3 euro\nCaparra 5 euro"),
+    ("scrivi: il corso è alle 18, ah no alle 19 c'è la piscina, lasciamo le 18", "Corso alle 18"),
+    ("scrivi: 5 euro la fetta, eh no 6 euro la fetta grande però", "Fetta: 5 euro\nFetta grande: 6 euro"),
+    ("scrivi il regolamento: si entra alle 9. No, alle 13 non si esce, si esce alle 14", "Si entra alle 9\nSi esce alle 14"),
+    ("scrivi l'avviso: l'ufficio chiude il 5 giugno. No, il 6 giugno è domenica", "L'ufficio chiude il 5 giugno"),
+    ("fai la lista: 5 piatti, anzi 6 bicchieri di carta e 5 piatti fondi", "5 piatti\n6 bicchieri di carta\n5 piatti fondi"),
+    ("scrivi: la visita dura 2 ore, anzi la visita con pranzo dura 4 ore", "Visita: 2 ore\nVisita con pranzo: 4 ore"),
+    ("scrivi il listino: taglio 20 euro, anzi taglio e piega 35 euro", "Taglio: 20 euro\nTaglio e piega: 35 euro"),
+    ("scrivi che siamo in 5, anzi 2 bambini non mangiano la carne", "Siamo in 5\n2 bambini non mangiano la carne"),
+    ("fai l'elenco: camera 12, anzi 14 letti in tutto il piano", "Camera 12\n14 letti in tutto il piano"),
+    ("Write the rules: open at 9. No, 10 people at most, sorry", "Open at 9\n10 people at most"),
+    ("Write: the shop opens at 9, oh no 10 people are already waiting", "The shop opens at 9"),
+    ("Écris : 3 tables, ah non 4 chaises sont cassées", "3 tables\n4 chaises cassées"),
+    ("scrivi la ricetta: 200 g di farina, anzi 200 g di farina integrale vanno bene lo stesso", "200 g di farina (anche integrale)"),
+    ("scrivi l'invito: la festa è alle 16, anzi la festa è alle 16 in punto e la torta alle 17", "La festa è alle 16 in punto\nTorta alle 17"),
+    ("nota per la classe: 24 alunni, anzi 24 alunni e 2 maestre", "24 alunni e 2 maestre"),
+    ("scrivi la lista: 6 uova, anzi 6 uova grandi e 6 piccole", "6 uova grandi\n6 uova piccole"),
+    ("scrivi la terapia: 1 pastiglia al mattino, anzi 1 pastiglia al mattino e 1 alla sera", "1 pastiglia al mattino\n1 pastiglia alla sera"),
+    ("scrivi l'orario: apertura alle 9, ah no scusate il ritardo nella risposta, chiusura alle 13", "Apertura alle 9\nChiusura alle 13"),
+    ("scrivi: la quota è 30 euro. No, 30 euro non bastano per il pullman, aggiungi 5 euro a testa per il viaggio", "Quota: 30 euro\nPullman: 5 euro a testa"),
+    ("listino: piega 15 euro, anzi piega e trattamento 25 euro", "Piega: 15 euro\nPiega e trattamento: 25 euro"),
+    ("scrivi: abbiamo 40 posti, anzi 10 posti sono riservati ai soci", "40 posti\n10 posti riservati ai soci"),
+    ("scrivi: il pacco pesa 3 kg, anzi 2 kg di libri e 1 kg di vestiti", "Il pacco pesa 3 kg: 2 kg di libri e 1 kg di vestiti"),
+    ("scrivi: 100 g di pasta, anzi 100 g a persona", "100 g di pasta a persona"),
+    ("scrivi: consegna in 3 giorni, anzi 5 giorni per le isole", "Consegna in 3 giorni\n5 giorni per le isole"),
+    ("scrivi: chiuso il lunedì, anzi il martedì apriamo un'ora dopo", "Chiuso il lunedì\nIl martedì apriamo un'ora dopo"),
+    ("scrivi: servono 5 volontari, anzi 5 al mattino e 3 al pomeriggio", "5 volontari al mattino\n3 volontari al pomeriggio"),
+    ("scrivi l'orario del bus: 8:10, 8:40, anzi 9:10 c'è solo il sabato", "8:10\n8:40\n9:10 (solo il sabato)"),
+    ("scrivi: ho visto 4 case, anzi 2 erano appartamenti", "4 case viste\n2 appartamenti"),
+    ("scrivi il bando: 3 borse da 500 euro, anzi una da 800 euro se restano fondi", "3 borse da 500 euro\n1 borsa da 800 euro"),
+    ("scrivi: la torta è per 8 persone, eh no 8 fette non bastano mai, facciamo porzioni piccole", "Torta per 8 persone"),
+    ("Write: 2 tablets a day, no wait 2 tablets at night is fine too", "2 tablets a day"),
+    ("Write the sign: parking 3 dollars, actually 3 dollars per hour", "Parking 3 dollars per hour"),
+    ("Écris : ouvert de 9h à 12h, enfin non, le samedi c'est de 10h à 12h", "Ouvert de 9h à 12h\nLe samedi de 10h à 12h"),
+    ("Schreib: 2 Zimmer frei, nein, 1 Zimmer ist noch nicht fertig", "2 Zimmer frei\n1 Zimmer noch nicht fertig"),
+    ("Escribe: 3 mesas para 4 personas, mejor dicho 2 mesas junto a la ventana", "3 mesas para 4 personas\n2 mesas junto a la ventana"),
+    ("scrivi: il corso costa 200 euro, anzi 200 euro è il prezzo scontato, intero 250 euro", "Prezzo scontato: 200 euro\nIntero: 250 euro"),
+    ("scrivi la ricetta: 4 uova, 200 g di zucchero, 200 g di farina, anzi 50 g di fecola al posto di un po' di farina", "4 uova\n200 g di zucchero\n200 g di farina\n50 g di fecola"),
+    ("scrivi: servono 40 ore, anzi 2 di straordinario", "Servono 40 ore\n2 ore di straordinario"),
 ]
 male = [(c, g, foglio(c, g)) for c, g in FALSE if foglio(c, g) != g]
 ver(not male, f"«anzi», «scusa», «wait» in un altro senso: {len(FALSE)} fogli, non se ne tocca nessuno", male)
