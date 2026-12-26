@@ -101,7 +101,7 @@ chk("avanti e indietro fra le stesse chat: propone di affiancarle, solo sul comp
 chk("...mai con le chat col PIN, mai coi riquadri gia' aperti, e dopo tre no non insiste", all(x in fianco for x in ("!c.nascosta && !c.protetta && !c.locked", "JackFinestre.aperti()) return", "(r.no || 0) >= 3")))
 chk("...i titoli delle chat sono testo, e chi non vuole movimento non ne vede", "innerHTML" not in fianco and "prefers-reduced-motion" in css_fianco)
 ripete = {n for n in s_chat_r | s_code_r if "setInterval(" in tutti.get(n + ".js", "")}
-SA_DI_ESSERCI = {"ascolto", "attese", "chat-avvio", "chat-invio", "chat-messaggi", "diretta", "fotocamera", "jackcode", "moto", "opera", "pannello-browser", "vista", "voce"}
+SA_DI_ESSERCI = {"ascolto", "attese", "chat-avvio", "chat-invio", "chat-messaggi", "diretta", "fotocamera", "jackcode", "moto", "opera", "pannello-browser", "temporanee", "vista", "voce"}
 chk("uno script nuovo che lavora da solo non gira in ogni riquadro (se no va in _RE_SOLO_PAGINA, o qui se serve anche li')",
     ripete <= SA_DI_ESSERCI, ripete - SA_DI_ESSERCI)
 
@@ -109,7 +109,7 @@ sw = leggi("static/sw.js")
 chk("un indirizzo per chat non riempie la cache del dispositivo", '!url.searchParams.has("finestra") && req.destination !== "iframe"' in sw)
 chk("una notifica apre la pagina di Jack, non un riquadro", sw.count("clients.matchAll(") == 1 and 'c.frameType !== "nested"' in sw)
 chk("la novita' indica un pulsante che c'e'", re.search(r'id: "chat-accanto-ovunque", dove: "#btn-accanto"', leggi("static/novita.js")) and 'b.id = "btn-accanto"' in fin)
-chk("in Jack Code quel pulsante non c'e'", 'conTasti = APP !== "code"' in fin and "conTasti && perId(" in fin and "else if (conTasti)" in fin)
+chk("in Jack Code quel pulsante non c'e'", 'conTasti = APP !== "code"' in fin and "const b = conTasti && tasto(" in fin and "else if (conTasti)" in fin)
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
