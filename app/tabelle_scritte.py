@@ -125,8 +125,15 @@ def righe(dato) -> list[list]:
         return [nomi, *[[r.get(k, "") for k in nomi] for r in dato[:MAX_RIGHE]]]
     if all(isinstance(r, str) for r in dato):
         trovate = dal_testo("\n".join(dato))
-        return [] if trovate is None else trovate or [[r] for r in dato]
+        return [] if trovate is None else trovate or ([list(dato)] if solo_nomi(dato) else [[r] for r in dato])
     return [r for r in dato if isinstance(r, list)]
+
+
+def solo_nomi(dato) -> bool:
+    """«tabella»: ["Ditta", "Prezzo finito", "Valido fino"]: sono i nomi delle colonne, in fila, non tre righe. Con un'AI vera il foglio era nato con una colonna sola, «Ditta», e sotto «Prezzo finito» e
+    «Valido fino»: da li' cinquantaquattro domande per riempirlo, e non c'e' riuscita (26/12/2026). Poche parole corte, senza numeri: una riga sola, e chi la legge dice che mancano i dati."""
+    return (isinstance(dato, list) and 2 <= len(dato) <= 12 and all(isinstance(r, str) and 0 < len(r.strip()) <= 40 and "\n" not in r.strip() and not re.search(r"\d", r) for r in dato)
+            and len({r.strip().lower() for r in dato}) == len(dato))
 
 
 def fogli(dato) -> list[dict]:

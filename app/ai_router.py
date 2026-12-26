@@ -5539,7 +5539,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if no := quello_scartato.fermo(stato, azione, a, estranei.intera(stato)) or ora_nella_riga.fermo(stato, azione, a, estranei.intera(stato)) or non_chiesto.nome_nuovo(stato, azione, a, estranei.intera(stato)):   # «quella dei vulcani, anzi no, quella dei dinosauri… e l'altra lasciala dove sta» (26/12/2026)
             return no
         if azione == "scrivi" and "dati" not in a:
-            if no := ore_contate.nel_foglio(stato, estranei.intera(stato), a) or entro_quando.nella_lettera(stato, estranei.intera(stato), a):
+            if no := ore_contate.nel_foglio(stato, estranei.intera(stato), a) or entro_quando.nella_lettera(stato, estranei.intera(stato), a) or entro_quando.per_uno_scaduto(stato, estranei.intera(stato), a):
                 return no
             in_piu += stato.pop("nota_della_lettera", "")
         no = estranei.mai_chiesto(stato, lambda sue: non_chiesto.sui_file(azione, a, sue, non_chiesto.gia_fatte(stato))) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
@@ -8631,7 +8631,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return risposta(pronti_fogli.E_IL_SUO + await _esegui_sistema(stato, pronti_fogli.NOME, suo))
         if documenti.SINONIMI.get(che, che) == "excel" and documenti.solo_i_nomi(argomenti) and estranei.mai_chiesto(stato, lambda sue: "" if non_chiesto.foglio_vuoto(sue) else "si"):
             return risposta("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
-        if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti) or entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti):
+        if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti) or entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti) or entro_quando.per_uno_scaduto(stato, estranei.intera(stato), argomenti):
             return risposta(no)
         argomenti, sue, no = una_riga_ognuno.nel_foglio(stato, estranei.intera(stato), argomenti)   # sette attestati letti, e cinque righe (26/12/2026)
         if no:

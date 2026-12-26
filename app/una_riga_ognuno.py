@@ -526,7 +526,7 @@ def da_aggiungere(stato: dict, chiesto, a: dict, oggi: datetime.date | None = No
     if not tabella or not 2 <= len(tabella[0]) <= COLONNE or len({len(r) for r in tabella}) != 1:
         return ""
     g = guarda(stato, chiesto, tabella, 0, len(tabella), oggi)
-    if not g or not g["manca"]:
+    if not g or not (g["manca"] or g["troppe"]):   # anche quelle di troppo: «con quelli ancora validi», e fra le righe c'erano i due preventivi scaduti (26/12/2026)
         return ""
     gia = [liscio(t) for t in (*map(str, stato.get("letti_pc") or ()), *(x["testo"] for x in stato.get("scritti_davvero") or ()))]
     suoi = [c["nome"] for c, _chi, _i in g["manca"]]

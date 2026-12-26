@@ -172,6 +172,40 @@ def _a_uno_solo(stato: dict, sue: dict, testo: str) -> bool:
     return False
 
 
+_VALORI = re.compile(r"(?<![\w.,])\d{1,3}(?:[.' ]\d{3})+(?:,\d{1,2})?(?![\w]|[.,]\d)|(?<![\w.,/])\d{2,9}(?:,\d{1,2})?(?![\w/]|[.,]\d)")
+
+
+def _suoi_valori(testo: str, oggi: datetime.date) -> set:
+    """I numeri e i giorni scritti in un testo: «1.490,00» e «1490» sono lo stesso; un anno da solo non dice niente."""
+    righe = str(testo or "")[:20_000].splitlines()[:600]
+    numeri = {n for r in righe for m in _VALORI.finditer(r[:400]) if len(n := re.sub(r",\d{1,2}\Z", "", m[0]).translate({46: None, 39: None, 32: None}).lstrip("0")) >= 2 and not re.fullmatch(r"(?:19|20)\d\d", n)}
+    return numeri | {g for r in righe for _da, g, _f in numeri_in_ordine._date(r, oggi)}
+
+
+def per_uno_scaduto(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | None = None) -> str:
+    """«Con quelli ancora validi… poi la lettera per la ditta che fra queste costa meno»: e la lettera accettava il preventivo piu' basso di tutti, scaduto da un mese e appena spostato fra gli scaduti
+    (26/12/2026, con un'AI vera). Di chi parla una lettera lo dicono i suoi numeri: il numero del preventivo, il prezzo, il telefono, che stanno in un documento solo. Se parla di uno solo, e quello e'
+    scaduto, non si crea: una volta. "" = va bene, o non si sa."""
+    oggi, sue = oggi or datetime.date.today(), stato.get("scadenze_lette") or {}
+    if stato.get("scaduto_detto") or len(sue) < 2 or str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in _TESTO:
+        return ""
+    v, _li = del_documento(chiesto, "lettera", oggi)
+    if not v or not v["validi"] or v["scaduti"] or v["entro"]:
+        return ""
+    letti = {d: _suoi_valori(t, oggi) for d, t in (stato.get("documenti_letti") or {}).items() if d in sue}
+    if len(letti) < 2:
+        return ""
+    testo = json.dumps([argomenti.get(k) for k in ("sezioni", "testo", "tabella")], ensure_ascii=False).replace("\\n", "\n").replace('"', "\n")
+    scritti = _suoi_valori(testo, oggi)
+    solo_suoi = {d: {x for x in suoi if not any(x in altri for e, altri in letti.items() if e != d)} & scritti for d, suoi in letti.items()}
+    di_chi = [d for d, trovati in solo_suoi.items() if trovati]
+    if len(di_chi) != 1 or len(solo_suoi[di_chi[0]]) < 2 or sue[di_chi[0]] >= oggi or not (buoni := [d for d, g in sue.items() if g >= oggi and d in letti]):
+        return ""
+    stato["scaduto_detto"] = True
+    return (f"NON CREATA: questa lettera parla di «{_corto(di_chi[0])}», che e' scaduto il {_bella(sue[di_chi[0]])}, e l'utente la vuole per uno di quelli ancora validi: {', '.join(f'«{_corto(d)}»' for d in buoni[:20])}. "
+            "Scegli fra questi quello che ha chiesto lui, e rifai la lettera coi dati di quel documento.")
+
+
 def nella_lettera(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | None = None) -> str:
     """Prima di creare una lettera o una mail che elenca le scadenze: "" = va bene, o non si sa. La prima volta si ferma, con l'elenco giusto gia' scritto. La seconda lo mette a posto l'app, qui negli
     argomenti; se non si puo' la lettera nasce com'e', e in fondo alla risposta si dice chi manca (elenco_nella_lettera.py). Prima passava in silenzio (26/12/2026)."""
