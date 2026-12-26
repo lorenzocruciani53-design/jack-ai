@@ -5482,8 +5482,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto, non_chiesto.gia_fatte(stato))
         if no := quello_scartato.fermo(stato, azione, a, estranei.intera(stato)) or ora_nella_riga.fermo(stato, azione, a, estranei.intera(stato)) or non_chiesto.nome_nuovo(stato, azione, a, estranei.intera(stato)):   # «quella dei vulcani, anzi no, quella dei dinosauri… e l'altra lasciala dove sta» (26/12/2026)
             return no
-        if azione == "scrivi" and "dati" not in a and (no := ore_contate.nel_foglio(stato, estranei.intera(stato), a) or entro_quando.nella_lettera(stato, estranei.intera(stato), {"testo": a.get("testo")})):
-            return no
+        if azione == "scrivi" and "dati" not in a:
+            if no := ore_contate.nel_foglio(stato, estranei.intera(stato), a) or entro_quando.nella_lettera(stato, estranei.intera(stato), a):
+                return no
+            in_piu += stato.pop("nota_della_lettera", "")
         no = estranei.mai_chiesto(stato, lambda sue: non_chiesto.sui_file(azione, a, sue, non_chiesto.gia_fatte(stato))) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
         if no := non_chiesto.dal_programma(stato, azione, a, no) or no:
             return no

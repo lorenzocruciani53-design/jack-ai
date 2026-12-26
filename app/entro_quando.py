@@ -173,9 +173,10 @@ def _a_uno_solo(stato: dict, sue: dict, testo: str) -> bool:
 
 
 def nella_lettera(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | None = None) -> str:
-    """Prima di creare una lettera o una mail che elenca le scadenze: "" = va bene, o non si sa. Una volta sola: se l'AI la rimanda uguale, passa."""
+    """Prima di creare una lettera o una mail che elenca le scadenze: "" = va bene, o non si sa. La prima volta si ferma, con l'elenco giusto gia' scritto. La seconda lo mette a posto l'app, qui negli
+    argomenti; se non si puo' la lettera nasce com'e', e in fondo alla risposta si dice chi manca (elenco_nella_lettera.py). Prima passava in silenzio (26/12/2026)."""
     oggi, sue = oggi or datetime.date.today(), stato.get("scadenze_lette") or {}
-    if len(sue) < 2 or stato.get("scadenze_dette") or str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in _TESTO:
+    if len(sue) < 2 or str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in _TESTO:
         return ""
     v, li = del_documento(chiesto, "lettera", oggi)
     if not v or v["validi"] or not (v["scaduti"] or v["entro"]):
@@ -187,11 +188,29 @@ def nella_lettera(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | N
     buone = {g for _d, g in dentro}
     troppe, manca = [(d, g) for d, g in no if g in scritte and g not in buone], [(d, g) for d, g in dentro if g not in scritte]
     dette = scritte & {*sue.values()}
-    if not dette or not troppe and not manca or not dentro or not li and len(dette) < 2 or _a_uno_solo(stato, sue, testo):
+    if not dette or not dentro or not li and len(dette) < 2 or _a_uno_solo(stato, sue, testo):
+        return ""
+    from . import elenco_nella_lettera, una_riga_ognuno
+    titolo = str(argomenti.get("titolo") or _corto(str(next(iter(argomenti.get("file") or []), "") if isinstance(argomenti.get("file"), list) else argomenti.get("file") or "")) or "la lettera")[:80]
+    si_puo = una_riga_ognuno._tutti_o_quali(str(chiesto or ""), oggi, "lettera")[0]   # «solo quelli di Marco»: quali vuole qui non si sa contare, e l'app non ci mette mano
+    giusto = elenco_nella_lettera.guarda(stato, str(chiesto or ""), argomenti, dentro, v, oggi) if si_puo else None
+    storte = giusto["storte"] if giusto else []
+    if not troppe and not manca and not storte:
+        for note in ("righe_senza_posto", "righe_di_troppo"):
+            (stato.get(note) or {}).pop(titolo, None)
+        return ""
+    if stato.get("scadenze_dette"):
+        if si_puo:
+            elenco_nella_lettera.sistema(stato, titolo, giusto, manca, troppe)
         return ""
     stato["scadenze_dette"] = True
-    nomi = lambda f: ", ".join(f"quello di «{_corto(d)}», {_bella(g)}" for d, g in f[:12])  # noqa: E731
+    chi = lambda d: f" ({x})" if (x := (giusto or {}).get("chi", {}).get(d) or elenco_nella_lettera.chi_e(stato, d)) else ""  # noqa: E731
+    nomi = lambda f: ", ".join(f"quello di «{_corto(d)}», {_bella(g)}{chi(d)}" for d, g in f[:12])  # noqa: E731
+    if giusto:
+        return ("NON CREATO ANCORA: l'elenco non e' quello che ha chiesto l'utente." + (f" Manca {nomi(manca)}." if manca else "") + (f" Non ci va {nomi(troppe)}: scade dopo." if troppe else "")
+                + "".join(f" In «{_corto(d)}» non c'e' scritto «{prima[:80]}» ma «{giusto['chi'].get(d, '')[:80]}»." for d, prima in storte[:6])
+                + f" In tutto sono {len(dentro)}, scritti cosi':\n" + "\n".join(r.strip() for r in giusto["righe"][:40]) + "\nRifai la chiamata: lo stesso testo, con queste righe al posto di quelle di prima, copiate come sono.")
     return ("NON CREATO ANCORA: le scadenze non sono quelle che ha chiesto l'utente"
             + (f" (gia' scaduti o entro il {_bella(v['entro'])})" if v["entro"] and v["scaduti"] else f" (entro il {_bella(v['entro'])})" if v["entro"] else " (quelli gia' scaduti)") + "."
             + (f" Manca {nomi(manca)}." if manca else "") + (f" Non ci va {nomi(troppe)}: scade dopo." if troppe else "")
-            + f" In tutto sono {len(dentro)}: {', '.join(f'«{_corto(d)}» {_bella(g)}' for d, g in dentro[:20])}. Rifai la chiamata con quelli, e solo quelli.")
+            + f" In tutto sono {len(dentro)}: {', '.join(f'«{_corto(d)}» {_bella(g)}{chi(d)}' for d, g in dentro[:20])}. Rifai la chiamata con quelli, e solo quelli.")

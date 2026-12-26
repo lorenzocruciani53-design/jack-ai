@@ -229,11 +229,12 @@ ver(not aggiunge(come_dict[:3], "Aggiungi al foglio Spese.xlsx le tre fatture pi
 
 # ---- la frase in fondo
 
-s = {"righe_senza_posto": {"Elenco": [("d.pdf", "Panificio Lunardi | 21/11/2026 | 83,20")]}}
+s = {"righe_senza_posto": {"Elenco": [("d.pdf", "Panificio Lunardi | 21/11/2026 | 83,20")]}, "creati_qui": {"application/excel Elenco": ""}}
 detta = U.verita(s, "Ecco il foglio con tutte le fatture.")
-ver(detta == "Attenzione: in «Elenco» queste righe non ci sono: Panificio Lunardi (d.pdf).", "in fondo si dice chi manca", detta)
+ver(detta == "Attenzione: in «Elenco» queste righe non ci sono: «Panificio Lunardi (d.pdf)».", "in fondo si dice chi manca", detta)
+ver(not U.verita({**s, "creati_qui": {}}, "Ecco il foglio."), "un altro controllo l'ha fermato, e il foglio non e' nato: non si dice che cosa gli manca")
 ver(not U.verita(s, "Ecco il foglio; quella di Panificio Lunardi manca, non sapevo la categoria.") and not U.verita({}, "Fatto."), "se lo dice gia', o non manca nessuno, niente")
-ver(note_tradotte.tradotta(detta, "en") != detta, "e si dice anche in inglese", note_tradotte.tradotta(detta, "en"))
+ver(note_tradotte.tradotta(detta, "en") == "Note: these rows aren't in “Elenco”: “Panificio Lunardi (d.pdf)”.", "e si dice anche in inglese", note_tradotte.tradotta(detta, "en"))
 
 # ---- una richiesta intera, con un'AI finta
 

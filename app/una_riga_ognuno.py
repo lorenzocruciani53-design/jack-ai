@@ -33,7 +33,7 @@ _SIGLE = frozenset("srl srls spa snc sas ss ltd llc inc gmbh ag sa".split())
 _IN_FILA = re.compile(r"\b(?:in|per)\s(?:ordine|fila)\b[^.;:!?\n]{0,120}|\bdal(?:la|le|l['’])?\s(?:[^\W\d_]{3,14}\s)?(?:più|piu['’]?|meno)\b[^.;:!?\n]{0,80}|\bordin(?:at|al)\w{1,3}\b[^.;:!?\n]{0,100}|\b(?:sort|order)(?:ed)?\s(?:by|from)\b[^.;:!?\n]{0,100}|"
                       r"\b(?:mett\w{1,6}|con|prima|in cima|per prim[ie]|first)\s(?:prima\s)?(?:quell[ie]|the)\s(?:che scad|più|piu|with the|expiring)[^.;:!?\n]{0,60}|\bfrom the \w{4,12} to\b[^.;:!?\n]{0,60}|«[^«»\n]{0,80}»|\"[^\"\n]{0,80}\"|“[^“”\n]{0,80}”|"
                       r"\b(?:chiamal\w{1,2}|salval\w{1,2}|call it|name it)\s[^,.;:!?\n]{2,60}", _I)
-_ENTRO = re.compile(r"\b(?:entro|prima della fine|before|by|within|bis|avant|antes)\s[^,.;:!?\n]{2,45}", _I)
+_ENTRO = re.compile(r"\b(?:entro|prima della fine|before|by|within|bis|avant|antes)\s[^,.;:!?\n]{2,45}(?:(?<=\d),\s?(?:19|20)\d\d\b)?", _I)
 _SOLO_QUELLI = re.compile(r"\b(?:solo|soltanto|solamente|only|just|nur|seulement|s[oó]lo|apenas)\s(?:[^\W\d_]{1,9}['’]?\s){0,4}(?=¤)", _I)
 _TEMPI = "|".join(_MESI) + r"|january|february|march|april|may|june|july|august|september|october|november|december"
 _RESTRINGE = re.compile(
@@ -48,13 +48,13 @@ _LASCIA_FUORI = re.compile(r"\b(?:tranne|eccetto|esclus[oaie]|esclud\w{1,6}|salv
                            r"a parte (?:quell|chi)\w*|meno (?:quell|chi)\w*|alcun[ie]|qualcun[oa]|some of|chi\s(?:non|manca)|se\s(?:invece\s)?(?:non|manca|mancano|a\s\w{1,10}|uno|una|un|qualcun\w|in\sun\w{0,2}|nell?a?|c['’]è)|(?:elenco|lista|foglio|nota)\sa parte|if\s(?:the|one|any|some|there|it)|who(?:ever)?\s(?:has|hasn['’]t|doesn['’]t|is not|isn['’]t))\b", _I)
 
 
-def _tutti_o_quali(chiesto: str, oggi: datetime.date) -> tuple[bool, dict | None]:
-    """(si puo' dire quali documenti vuole nel foglio, la condizione sulla scadenza, None = tutti)."""
+def _tutti_o_quali(chiesto: str, oggi: datetime.date, che: str = "foglio") -> tuple[bool, dict | None]:
+    """(si puo' dire quali documenti vuole nel foglio, o nella lettera, la condizione sulla scadenza, None = tutti)."""
     chiesto = chiesto[:6000]
-    sue = di_quale_documento.di(chiesto, "foglio")[0] or chiesto
+    sue = di_quale_documento.di(chiesto, che)[0] or chiesto
     if _LASCIA_FUORI.search(chiesto):
         return False, None
-    v, li = entro_quando.del_documento(chiesto, "foglio", oggi)
+    v, li = entro_quando.del_documento(chiesto, che, oggi)
     if v and not li and not re.search(r"\btutt[ie]\b|\ball\b", sue, _I):   # la condizione l'ha detta per un'altra cosa, e qui forse vale e forse no
         return False, None
     v = v if li else None
@@ -312,7 +312,7 @@ def _testo_come(grezzo: str, esempi: list, davanti: bool | None) -> str:
     corto = re.sub(r"\s?\([^()]{0,60}\)\s*\Z", "", grezzo)
     t = " ".join((corto if corto.strip() and not any(re.search(r"\)\s*\Z", str(e)) for e in esempi) else grezzo).split()).strip(" .,;:")
     p = t.split()
-    while len(p) > 1 and liscio(re.sub(r"['’].*", "", p[0])) in _LEGANO and not p[0][:1].isupper():
+    while len(p) > 1 and liscio(re.sub(r"['’].*", "", p[0]).strip(":;,.")) in _LEGANO and not p[0][:1].isupper():
         p = [p[0][2:], *p[1:]] if re.match(r"[ld]['’]\w", p[0], _I) else p[1:]
     t, come = " ".join(p), _la_piu_usata([_lettere(e) for e in esempi])
     suo = _lettere(t)
@@ -339,10 +339,10 @@ def _d_altro(carta: dict, messe: list[dict], chiesto: str) -> bool:
     return bool(len(messe) > 1 and detti & set.intersection(*map(di, messe)) - di(carta))
 
 
-def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, oggi: datetime.date) -> dict | None:
+def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, oggi: datetime.date, che: str = "foglio") -> dict | None:
     """Confronta le righe del foglio (da cima + 1 a fine) coi documenti letti. None = va bene, o non si puo' sapere. Se no: {"manca": [(documento, la sua riga o None)], "troppe": [(riga, documento)], "righe": quelle giuste,
-    "certo": ogni casella si legge, "storte": [(documento, com'era, com'e')]}."""
-    si_puo, v = _tutti_o_quali(chiesto, oggi)
+    "certo": ogni casella si legge, "storte": [(documento, com'era, com'e')]}. che = «lettera»: le righe sono quelle di un elenco dentro al testo (elenco_nella_lettera.py), e torna {documento: le sue caselle}."""
+    si_puo, v = _tutti_o_quali(chiesto, oggi, che)
     if not si_puo:
         return None
     carte = [_carta(d, t, oggi) for d, t in _letti(stato)]
@@ -359,6 +359,10 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
         return None
 
     coppie = [(celle[i], carte[k]) for i, k in di_chi.items()]
+    if che == "lettera":   # qui si impara solo dalle righe tutte giuste: di «Marco Bruni – antincendio – 12/02/2027» in quel documento l'antincendio non c'e'
+        coppie = [(r, c) for r, c in coppie if all(_ci_sta(r[j], c) for j in conta)]
+        if len({c["dove"] for _r, c in coppie}) < 2:
+            return None
     tipo = [_la_piu_usata([c[j][0] for c, _k in coppie if c[j][0] != "conto"]) or "" for j in range(larga)]
     posti = {j: _da_dove(j, coppie) for j in conta if tipo[j]}
     prese = [{j: p for j in conta if posti.get(j) and (p := _preso(c, posti[j], tipo[j], [x[j] for x, _k in coppie if x[j][0] == tipo[j]]))} for c in carte]
@@ -370,7 +374,7 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
         valori = {p[j][0] for p in prese if j in p}
         if any(c[j][0] == "testo" and len({v2 for v2 in valori if set(v2) <= set(c[j][1])}) > 1 for c in celle):
             return None
-        detti = set(re.findall(r"[^\W\d_]{4,}", liscio(di_quale_documento.di(chiesto, "foglio")[0] or chiesto)))
+        detti = set(re.findall(r"[^\W\d_]{4,}", liscio(di_quale_documento.di(chiesto, che)[0] or chiesto)))
         if any(0 < sum(p in x for x in valori) < len(valori) for p in detti):   # «i corsi di primo soccorso»: ne ha scelti lui
             return None
 
@@ -385,6 +389,9 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
         valore, grezzo = prese[k][j]
         return _giorno_come(valore, esempi[j]) if tipo[j] == "giorno" else _numero_come(valore, esempi[j]) if tipo[j] == "numero" else _testo_come(grezzo, esempi[j] or [x[j] for x in dati], davanti[j])
 
+    if che == "lettera":   # quelle che nella lettera sono gia' giuste, e quelle che si leggono con certezza
+        return {**{carte[k]["dove"]: [str(dati[i][j]) for j in conta] for i, k in di_chi.items() if all(_ci_sta(celle[i][j], carte[k]) for j in conta)},
+                **{c["dove"]: [str(scritta(k, j)) for j in conta] for k, c in enumerate(carte) if len(prese[k]) == len(conta)}}
     storte, sue = [], collections.defaultdict(list)
     for i, k in di_chi.items():
         for j in sapute:
@@ -424,6 +431,8 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
         certo = certo and intera
         manca.append((k, intera))
     sicuri = lambda k: any(p[0] not in ("riga", "file") and p in carte[k]["campi"] for j in prese[k] for p in posti[j])  # noqa: E731
+    # Di ogni documento la sua riga, com'e' giusta: serve anche alla lettera che si scrive dopo
+    stato["righe_dei_documenti"] = {carte[k]["dove"]: ([str(scritta(k, j)) if j in prese[k] else str(dati[sue[k][0]][j]) if sue.get(k) else "" for j in sapute], quando[k]) for k in {*simili, *diversi} if k in quando}
     stato["non_c_entrano"] = {c["dove"] for k, c in enumerate(carte) if k not in diversi and (v and k in quando and k not in voluti or not sicuri(k))}   # il calendario dei corsi, i preventivi scaduti: gli altri controlli non li cercano nel foglio
     if not manca and not troppe and not storte:
         return None
@@ -477,7 +486,7 @@ def nel_foglio(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | None
     """Prima di creare un Excel: (gli argomenti, la nota per l'AI, perche' non si crea ancora)."""
     chiesto, oggi = str(chiesto or ""), oggi or datetime.date.today()
     if len(stato.get("documenti_letti") or {}) < 3 or documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) != "excel":
-        return argomenti, "", ""
+        return argomenti, stato.pop("nota_della_lettera", ""), ""
     fogli = [(n, r) for n, r in documenti._i_fogli(str(argomenti.get("titolo") or ""), copy.deepcopy(argomenti.get("fogli")), copy.deepcopy(argomenti.get("tabella")), argomenti.get("sezioni"))]
     if not (t := _tavola(fogli)):
         return argomenti, "", ""
@@ -529,11 +538,18 @@ def da_aggiungere(stato: dict, chiesto, a: dict, oggi: datetime.date | None = No
             + (f"Rifai la chiamata con queste righe, tutte e senza cambiarle: «righe»: {pronta}" if g["certo"] and len(pronta) < 9000 else "Rifai la chiamata con tutte le righe, copiando da qui quelle che mancano."))
 
 
+def _e_nato(stato: dict, titolo: str) -> bool:
+    """Quel file c'e' davvero: dopo questo controllo un altro puo' averlo fermato, e di un file che non c'e' non si dice che cosa gli manca."""
+    nati = [str(k).split(" ", 1)[-1] for k in stato.get("creati_qui") or {}] + [re.split(r"[\\/]", str(x))[-1] for k, f in (stato.get("scritti_qui") or {}).items() for x in (k, f.get("file"))]
+    return any(liscio(n)[:80] == liscio(titolo) or n == "None" and titolo in ("Foglio", "la lettera") for n in nati)
+
+
 def verita(stato: dict, risposta) -> str:
-    """In fondo alla risposta: il foglio l'ha fatto, ma di qualche documento la riga non c'e'. "" = ci sono, o la risposta lo dice gia'."""
-    detto = liscio(str(risposta or "")[:20_000])
-    for titolo, chi in (stato.get("righe_senza_posto") or {}).items():
-        mai = [(n, c) for n, c in chi if liscio(n) not in detto and not (c and all(p in detto for p in _parole(c.split(" | ")[0])))]
-        if mai:
-            return f"Attenzione: in «{titolo}» queste righe non ci sono: {', '.join(f'{c.split(chr(32) + chr(124) + chr(32))[0]} ({n})' if c else n for n, c in mai[:12])}."
-    return ""
+    """In fondo alla risposta: il foglio, o la lettera, l'ha fatto, ma di qualche documento la riga non c'e', o ce n'e' una che non ci va. "" = va bene, o la risposta lo dice gia'."""
+    detto, note = liscio(str(risposta or "")[:20_000]), []
+    for dove, frase in (("righe_senza_posto", "queste righe non ci sono"), ("righe_di_troppo", "queste righe sono di troppo")):
+        for titolo, chi in (stato.get(dove) or {}).items():
+            mai = [(n, c.split(" | ")[0]) for n, c in chi if liscio(n) not in detto and not (c and all(p in detto for p in _parole(c.split(" | ")[0])))]
+            if mai and len(note) < 2 and _e_nato(stato, titolo):
+                note.append(f"Attenzione: in «{titolo}» {frase}: {', '.join(f'«{c} ({n})»' if c else f'«{n}»' for n, c in mai[:12])}.")
+    return "\n\n".join(note)
