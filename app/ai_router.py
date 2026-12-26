@@ -141,6 +141,8 @@ from . import tariffa_per_righe  # «0,42 euro a chilometro, solo per i viaggi d
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
 from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
+from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
+from . import nomi_colonne  # «prezzo_finan» in cima a un foglio nuovo
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
 from . import gia_nel_foglio, recapiti_inventati  # «questa riga c'e' gia'» non e' un problema da risolvere; il telefono inventato sotto la firma
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
@@ -5329,7 +5331,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note = ""
-    for passa in (da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
+    for passa in (tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
@@ -5523,8 +5525,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto, non_chiesto.gia_fatte(stato))
         if no := quello_scartato.fermo(stato, azione, a, estranei.intera(stato)) or ora_nella_riga.fermo(stato, azione, a, estranei.intera(stato)) or non_chiesto.nome_nuovo(stato, azione, a, estranei.intera(stato)):   # «quella dei vulcani, anzi no, quella dei dinosauri… e l'altra lasciala dove sta» (26/12/2026)
             return no
-        if azione == "scrivi" and "dati" not in a and (no := ore_contate.nel_foglio(stato, estranei.intera(stato), a) or entro_quando.nella_lettera(stato, estranei.intera(stato), {"testo": a.get("testo")})):
-            return no
+        if azione == "scrivi" and "dati" not in a:
+            if no := ore_contate.nel_foglio(stato, estranei.intera(stato), a) or entro_quando.nella_lettera(stato, estranei.intera(stato), a):
+                return no
+            in_piu += stato.pop("nota_della_lettera", "")
         no = estranei.mai_chiesto(stato, lambda sue: non_chiesto.sui_file(azione, a, sue, non_chiesto.gia_fatte(stato))) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
         if no := non_chiesto.dal_programma(stato, azione, a, no) or no:
             return no
@@ -5690,6 +5694,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if senza.startswith("NON "):
             return senza
         in_piu += senza
+        if no := una_riga_ognuno.da_aggiungere(stato, estranei.intera(stato), a):
+            return no
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and (no := await _numeri_al_loro_posto(stato, pc, a)):
         return no
     if azione == "foglio" and a.get("che") in ("aggiungi", "scrivi", "compila") and await _caselle_dette(stato, pc, a):   # «mi restano 4 bottiglie, non 6», e sta per aggiungere una riga (26/12/2026)
@@ -5803,7 +5809,7 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine
         return ""
     modo, utente = stato.get("modo") or permessi_code.PREDEFINITO, stato["username"]
     messi, suo = stato.setdefault("messi_sul_pc", {}), {**(stato["chi"].argomenti if stato.get("chi") else {})}
-    nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo], messi)
+    nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo], () if rifatto else messi)
     a = {"azione": "scrivi", "file": [nome], "dati": base64.b64encode(dati).decode(), **suo}
     if messi.get(nome.lower()) and (rifatto or not nella_cartella.piu_d_uno(chiesto)):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
         a.update(file=[messi[nome.lower()]], sostituisci=True)
@@ -8504,20 +8510,24 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return risposta("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
         if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti) or entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti):
             return risposta(no)
+        argomenti, sue, no = una_riga_ognuno.nel_foglio(stato, estranei.intera(stato), argomenti)   # sette attestati letti, e cinque righe (26/12/2026)
+        if no:
+            return risposta(no)
+        tolto += sue
         argomenti, col_nome, no = col_suo_nome.davanti(stato, argomenti, estranei.intera(stato))   # «un liceo per riga», e nella riga il liceo non c'era
         tolto += col_nome
         if no := no or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
         tolto += colonna_si_no.tolte(stato) + ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
+        argomenti, per_esteso = nomi_colonne.nel_foglio(argomenti, estranei.intera(stato))   # «prezzo_finan» (26/12/2026)
+        tolto += per_esteso
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
                 argomenti.get("fogli"), argomenti.get("tabella"), guai := [])
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
             uno = nella_cartella.uno_di_questi(estranei.intera(stato), nella_cartella.EST.get(tipo, ""))
-            if col_titolo := copie_inutili.lo_stesso(stato, tipo, argomenti, uno):   # e' la lettera di prima, col titolo un po' cambiato: prende il suo posto
-                argomenti = {**argomenti, "titolo": col_titolo}
-            rifatto = copie_inutili.rifatto(stato, quale := f"{tipo} {argomenti.get('titolo')}", argomenti, uno)
+            rifatto = copie_inutili.rifatto(stato, quale := copie_inutili.quale(stato, tipo, argomenti, uno, estranei.intera(stato)), argomenti, uno, estranei.intera(stato))   # quale: anche con un altro titolo e' quello di prima
             if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale, None)) in stato["media"] or rifatto and (era := stato.setdefault("creati_media", {}).get(quale)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
                 stato["media"].remove(era)
             stato.setdefault("creati_media", {})[quale] = stato["media"][-1]

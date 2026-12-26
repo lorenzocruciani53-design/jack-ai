@@ -5,7 +5,8 @@ a un file dell'utente non scrive mai, ne ha fatti altri sei: «mare d'inverno (2
 - da_guardare(): prima di scriverlo serve sapere se c'e' gia'? (l'utente vuole lasciato com'e' quello che c'e', e quel nome non l'ha detto lui)
 - fermo():       c'e' gia': resta com'e', e si passa al prossimo;
 - di_nuovo():    l'ha gia' scritto Jack in questa richiesta: uguale, e' fatto; una versione nuova prende il posto della sua;
-- segna():       che cosa ha scritto, e con che nome.
+- segna():       che cosa ha scritto, e con che nome;
+- quale():       un documento creato (Word, Excel, PDF) e rifatto con un altro titolo e' quello di prima, e tiene il suo nome. rifatto(): e prende il suo posto.
 Solo regole. Sta sul server: vale anche per i PC non ancora aggiornati."""
 from __future__ import annotations
 
@@ -68,7 +69,7 @@ def _suo_di_prima(stato: dict, a: dict) -> dict:
 
 
 # «Gentile signor Rossi» e «Gentile signor Bianchi», «Promemoria per Rossi» e «Promemoria per Bianchi»: due lettere quasi uguali sono di due persone, non una rifatta (26/12/2026)
-_A_CHI = re.compile(r"(?:(?<![\w'’])(?:[Gg]entil[ei]|[Ee]gregi[oa]|[Ss]pett\.(?:le)?|[Ss]pettabile|[Cc]ar[oaie]|[Ss]timat[oa]|[Pp]er|[Aa]l?|[Aa]lla|[Ss]ignor[ae]?|[Ss]ig\.?(?:r?a|na)?|[Dd]ott\.?(?:or|oressa|ssa)?|[Aa]vv\.?|[Dd]ear|[Ff]or|[Tt]o|M(?:r|rs|s)\.?|"
+_A_CHI = re.compile(r"(?:(?<![\w'’])(?:[Gg]entil[ei]|[Ee]gregi[oa]|[Ss]pett\.(?:le)?|[Ss]pettabile|[Cc]ar[oaie]|[Ss]timat[oa]|[Pp]er|[Aa]l?|[Aa]lla|[Ss]ignor[ae]?|[Ss]ig\.?(?:r?a|na)?|[Dd]ott\.?(?:or|oressa|ssa)?|[Aa]vv\.?|[Pp]reside|[Dd]irett(?:ore|rice)|[Pp]rof\.?(?:essor(?:e|essa)?|ssa)?|[Ii]ng\.|[Gg]eom\.|[Aa]mministrat(?:ore|rice)|[Ff]amiglia|[Dd]ear|[Ff]or|[Tt]o|M(?:r|rs|s)\.?|"
                     r"[Aa]n|[Ff]ür|[Hh]errn?|[Ff]rau|[Ss]ehr geehrte[rs]?|[Ll]iebe[r]?|[Pp]our|[Cc]h[eè]re?|[Mm]onsieur|[Mm]adame|[Pp]ara|[Ss]eñora?|[Ee]stimad[oa]|[Qq]uerid[oa]|[Ss]enhora?)[ \t]{1,3})+(?P<chi>[A-ZÀ-Ý][\w'’]{1,30}(?:[ \t][A-ZÀ-Ý][\w'’]{1,30}){0,3})")
 _NON_UN_NOME = frozenset("signor signora signore signori sig dott ing avv gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre lunedi martedi mercoledi giovedi venerdi sabato domenica natale pasqua sir madam team clienti cliente".split())
 
@@ -140,12 +141,27 @@ def _dentro(argomenti: dict) -> set[str]:
     return fuori
 
 
-def rifatto(stato: dict, quale: str, argomenti: dict, uno: bool = True) -> bool:
-    """crea_file con lo stesso titolo, un attimo dopo, e quasi le stesse righe: e' quello di prima corretto, e prende il suo posto. Restavano «Attestati.xlsx», sbagliato, e «Attestati (2).xlsx» (26/12/2026).
-    uno: di quel tipo ne ha chiesto uno solo (nella_cartella.uno_di_questi); se ne voleva due quasi uguali restano tutti e due."""
-    prima, adesso = stato.setdefault("creati_qui", {}).get(quale), _dentro(argomenti)
-    stato["creati_qui"][quale] = adesso
-    return uno and bool(prima) and _quasi_uguali(prima, adesso) and not di_un_altro(prima, adesso)
+_E_UN_FOGLIO = ("spreadsheet", "excel")
+_NOME_E_COGNOME = re.compile(r"[A-ZÀ-Ý][\w'’]{1,24}(?:[ \t][A-ZÀ-Ý][\w'’]{1,24}){1,3}")
+_QUALUNQUE = frozenset("lettera lettere documento file foglio tabella elenco relazione testo word excel letter document sheet table list report della delle dello degli sulla sulle nella dalla alla alle con per the for".split())
+
+
+def _valori(testo: str) -> set[str]:
+    """I numeri che dicono qualcosa: importi, date, numeri di preventivo. «1.551,00» e «1551» sono lo stesso; un anno da solo non dice niente."""
+    trovati = (re.sub(r"\D", "", re.sub(r"[.,]\d\d\Z", "", m[0])) for m in re.finditer(r"(?<!\w)\d(?:[\d.,/-]{0,18}\d)?(?!\w)", testo[:120_000]))
+    return {v for v in trovati if len(v) > 2 and not re.fullmatch(r"(?:19|20)\d\d", v)}
+
+
+def _stessa_tabella(prima: set[str], adesso: set[str]) -> bool:
+    """Almeno meta' delle righe di prima ci sono ancora, anche con «1551» al posto di «1.551,00 €»."""
+    from . import una_riga_ognuno
+    voci = lambda r: {v for c in r[:400].split(" | ")[:12] if (v := una_riga_ognuno._casella(c))[0]}  # noqa: E731
+    conti = lambda x: {v for v in x if v[0] != "testo"}  # noqa: E731
+    a, b = ([v for v in map(voci, sorted(x)[:150]) if len(v) > 1] for x in (prima, adesso))   # il nome del foglio e i titoletti, da soli, non sono righe
+    coi_conti = [x for x in a if conti(x)]   # la riga dei nomi delle colonne non dice niente: «Mese, Che cosa, Euro» c'e' in tutti i fogli delle spese
+    uguali = lambda x, y: len(x & y) > 1 and (not (n := conti(x)) or len(n & y) * 2 > len(n))  # noqa: E731
+    trovate, quante = sum(any(uguali(x, y) for y in b) for x in coi_conti or a), len(coi_conti or a)
+    return trovate * 2 >= quante > 0 if coi_conti else trovate > 2 and (trovate - 1) * 2 >= quante - 1
 
 
 def _parole(righe) -> set[str]:
@@ -160,31 +176,78 @@ def _quasi_uguali(prima, adesso) -> bool:
     return len(p) > 5 and len(p & a) * 3 >= len(p) * 2
 
 
-_NEL_TITOLO = frozenset("lettera lettere foglio fogli documento documenti file tabella elenco lista richiesta copia versione definitivo definitiva finale corretto corretta corretti nuovo nuova aggiornato aggiornata word excel pdf del della dei "
-                        "delle degli per con dal dalla alla allo agli sul sulla the and for".split())
+def _lo_stesso(stato: dict, prima: set[str], adesso: set[str], foglio: bool, chiesto, col_titolo: bool) -> bool:
+    """Quasi le stesse righe; o, per una lettera, la stessa persona e un numero vero in comune, anche se le parole sono altre. col_titolo: hanno anche lo stesso titolo."""
+    if not prima or di_un_altro(prima, adesso):
+        return False
+    contano = prima if col_titolo else set() if foglio else {r for r in prima if len(r) > 39}   # «Cordiali saluti» e la firma ci sono in tutte le sue lettere
+    if contano and _quasi_uguali(contano, adesso):
+        return True
+    if foglio:
+        return _stessa_tabella(prima, adesso)
+    a, b = "\n".join(prima)[:60_000], "\n".join(adesso)[:60_000]
+    if len(b) * 2 < len(a):   # un appunto al posto della lettera intera
+        return False
+    firma = lambda righe: {liscio(r) for r in righe if len(r) < 90 and _NOME_E_COGNOME.fullmatch(r)}  # noqa: E731
+    if not (_destinatari(prima) & _destinatari(adesso) or firma(prima) & firma(adesso)):
+        return False
+    comuni = _valori(a) & _valori(b)
+    return bool(comuni) and bool(comuni & _valori(" ".join([str(chiesto or "")[:10_000], *(str(t)[:4000] for t in list((stato.get("documenti_letti") or {}).values())[:40])])))
 
 
-def _due_titoli(uno: str, altro: str) -> bool:
-    """«Presenze gennaio» e «Presenze febbraio», «Attestato Anna» e «Attestato Marco»: ognuno ha una parola sua."""
-    u, a = ({p for p in re.findall(r"\d+|[^\W\d_]{3,}", liscio(t)) if p not in _NEL_TITOLO} for t in (uno, altro))
-    return bool(u - a) and bool(a - u)
+_UN_ALTRO = re.compile(r"\b(?:altr[oaie]|second[oaie]|another|other)\b", re.IGNORECASE)
 
 
-def lo_stesso(stato: dict, tipo: str, argomenti: dict, uno: bool) -> str:
-    """Il titolo del documento di prima, se questo e' quello, rifatto con un titolo un po' diverso: «Lettera richiesta rifacimento corsi» e un attimo dopo «Richiesta rifacimento corsi scaduti» restavano due, e
-    l'utente di lettere ne aveva chiesta una (26/12/2026). "" = e' un altro documento."""
-    titolo = str(argomenti.get("titolo") or "")
-    creati = stato.get("creati_qui") or {}
-    if not uno or not titolo.strip() or f"{tipo} {argomenti.get('titolo')}" in creati:
-        return ""
-    suoi, adesso = _parole([titolo]), _dentro(argomenti)
-    uguali = []
-    for quale, prima in creati.items():
-        quello = quale[len(tipo) + 1:] if quale.startswith(tipo + " ") else ""
-        parole = _parole([quello])
-        if parole and suoi and not _due_titoli(titolo, quello) and len(parole & suoi) * 2 >= min(len(parole), len(suoi)) and len(parole & suoi) > 1 and prima and _quasi_uguali(prima, adesso) and not di_un_altro(prima, adesso):
-            uguali.append(quello)
-    return uguali[0] if len(uguali) == 1 else ""
+_MESI_E_GIORNI = frozenset(p[:5] for p in "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre lunedi martedi mercoledi giovedi venerdi sabato domenica primavera estate autunno inverno mattina "
+                           "pomeriggio sera january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday enero febrero marzo abril mayo junio julio agosto "
+                           "janvier fevrier mars avril mai juin juillet aout januar februar marz juni juli".split())
+_NOME_IN_MEZZO = re.compile(r"(?<=[^\W_][ ,(«\"“])[A-ZÀ-Ý][^\W\d_]{2,30}")
+
+
+def _dice_di_chi(parole: set[str], chiesto) -> bool:
+    """«gennaio», «Anna»: una parola che dice di quale parla, non come si chiama il foglio."""
+    return bool(parole & _MESI_E_GIORNI) or bool(parole & {liscio(n)[:5] for n in _NOME_IN_MEZZO.findall(str(chiesto or "")[:6000])})
+
+
+def _titoli_diversi(uno: str, altro: str, foglio: bool, chiesto="") -> bool:
+    """«Relazione 2025» e «Relazione 2026», «Disdetta palestra» e «Richiesta rimborso palestra»: ognuno dice una cosa che l'altro non dice. «Conti» e «Altri conti»: lo dice il titolo che e' un altro."""
+    if bool(_UN_ALTRO.search(uno[:200])) != bool(_UN_ALTRO.search(altro[:200])):
+        return True
+    parole = [{p[:5] for p in re.findall(r"[^\W\d_]{3,}", liscio(t[:200])) if p not in _QUALUNQUE} for t in (uno, altro)]
+    if foglio and not (re.search(r"\d", uno) and re.search(r"\d", altro)):   # «Preventivi» e «Confronto»: lo stesso foglio si chiama in tanti modi, e lo dicono le righe. «Presenze gennaio» e «Presenze febbraio» no
+        return _dice_di_chi(parole[0] - parole[1], chiesto) and _dice_di_chi(parole[1] - parole[0], chiesto)
+    numeri = [set(re.findall(r"\d+", t[:200])) for t in (uno, altro)]
+    return any(bool(a - b) and bool(b - a) for a, b in (numeri, parole))
+
+
+def quale(stato: dict, tipo: str, argomenti: dict, uno: bool, chiesto="") -> str:
+    """La chiave di un documento fra quelli creati adesso. Con un'AI vera, «Lettera accettazione preventivo - Pontelungo» in una tappa e «Lettera di accettazione preventivo» in quella dopo: due file nella
+    cartella e due pulsanti (26/12/2026). Se e' quello di prima con un altro titolo la chiave e il nome del file restano quelli di prima, che l'AI puo' avere gia' detto; dentro c'e' l'ultimo."""
+    titolo, creati = str(argomenti.get("titolo") or ""), stato.get("creati_qui") or {}
+    chiave = f"{tipo} {argomenti.get('titolo')}"
+    if not uno or chiave in creati:
+        return chiave
+    adesso, foglio = _dentro(argomenti), any(x in tipo for x in _E_UN_FOGLIO)
+    for k in reversed(list(creati)):
+        vecchio = "" if k == f"{tipo} None" else k[len(tipo) + 1:]
+        if k.startswith(f"{tipo} ") and not _titoli_diversi(vecchio, titolo, foglio, chiesto) and _lo_stesso(stato, creati[k], adesso, foglio, chiesto, False):
+            argomenti["titolo"] = vecchio
+            for note in ("righe_senza_posto", "righe_di_troppo"):   # chi manca nel foglio (una_riga_ognuno.py): vale quello di adesso, col nome di prima
+                fuori = stato.get(note) or {}
+                if chi := fuori.pop(titolo, None):
+                    fuori[vecchio] = chi
+                else:
+                    fuori.pop(vecchio, None)
+            return k
+    return chiave
+
+
+def rifatto(stato: dict, quale: str, argomenti: dict, uno: bool = True, chiesto="") -> bool:
+    """crea_file con lo stesso titolo, un attimo dopo, e quasi le stesse righe: e' quello di prima corretto, e prende il suo posto. Restavano «Attestati.xlsx», sbagliato, e «Attestati (2).xlsx» (26/12/2026).
+    uno: di quel tipo ne ha chiesto uno solo (nella_cartella.uno_di_questi); se ne voleva due quasi uguali restano tutti e due."""
+    prima, adesso = stato.setdefault("creati_qui", {}).get(quale), _dentro(argomenti)
+    stato["creati_qui"][quale] = adesso
+    return uno and bool(prima) and _lo_stesso(stato, prima, adesso, any(x in quale[:90] for x in _E_UN_FOGLIO), chiesto, True)
 
 
 def suo(stato: dict, a: dict) -> bool:

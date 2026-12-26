@@ -180,6 +180,67 @@ for come, dati_ in (("nei fogli", {"fogli": [{"nome": "Corsi", "righe": json.dum
     detto, dati = chiama({"formato": "excel", "titolo": "Corsi", **dati_})
     chk(f"righe scritte come testo, {come}", bool(dati) and celle(dati) == CORSI, celle(dati) if dati else detto)
 
+# ------------------------------------------------------------------ gli a capo scritti con la barra e la enne (26/12/2026, dentro a una lettera vera)
+import carte_finte as CF  # noqa: E402
+
+for scritto, giusto in (("Via delle Botteghe \\n\\nOggetto: disdetta", "Via delle Botteghe\n\nOggetto: disdetta"), ("Cordiali saluti,\\nEttore Salvi", "Cordiali saluti,\nEttore Salvi"), ("Gentile signora,\\nle scrivo per la caldaia.", "Gentile signora,\nle scrivo per la caldaia."),
+                        ("Dear Verdolini Gym,\\r\\nplease cancel my membership.", "Dear Verdolini Gym,\nplease cancel my membership."), ("latte\\npane\\nuova", "latte\npane\nuova"), ("Ingredienti:\\n- farina\\n- uova\\n\\n\\n\\nImpasta.", "Ingredienti:\n- farina\n- uova\n\nImpasta."),
+                        ("Primo giorno\\n10:00 museo", "Primo giorno\n10:00 museo"), ("Turni:\n1. Marta\\n2. Denis", "Turni:\n1. Marta\n2. Denis"), ("Fatto.\\n", "Fatto.\n"), ("una riga \\n un'altra", "una riga\nun'altra"), ("Sul Desktop\\nCordiali saluti", "Sul Desktop\nCordiali saluti"),
+                        ("Marta Verdolini\\nVia Lunga 4\\n04100 Latina", "Marta Verdolini\nVia Lunga 4\n04100 Latina")):
+    chk(f"a capo veri: {scritto[:30]!r}", T.a_capo_veri(scritto) == giusto and T.a_capo_veri(giusto) == giusto, T.a_capo_veri(scritto))
+for com_e in ("C:\\nuova\\note.txt", "Salvalo in C:\\Users\\Marta\\nuova cartella.\\nGrazie", "\\\\server\\nuova\\Nota", "Documenti\\nuova e Desktop\\nuovo", "cartella\\nome.txt", "print(\"ciao\\n\")", "testo.split('\\n')", "x \\neq y, e poi \\frac{1}{2}\\nFine",
+              "scrivi `\\n` per andare a capo", "un testo\nnormale", "", None, 7, ["a\\nB"], "a\\nb"):
+    chk(f"resta com'e': {str(com_e)[:30]!r}", T.a_capo_veri(com_e) == com_e, T.a_capo_veri(com_e))
+A = {"formato": "word", "titolo": "Lettera\\nper noi", "sezioni": [{"titolo": "Uno\\nDue", "testo": "Ciao,\\nMarta"}]}
+chk("in un documento: il testo con gli a capo, i titoli su una riga", T.a_capo({}, A)[0] == {"formato": "word", "titolo": "Lettera per noi", "sezioni": [{"titolo": "Uno Due", "testo": "Ciao,\nMarta"}]} and T.a_capo({}, A)[1:] == ("", ""), T.a_capo({}, A))
+for file, testo, giusto in (("Desktop/note.txt", "Ciao,\\nMarta", "Ciao,\nMarta"), ("ricetta.md", "Farina.\\nUova.", "Farina.\nUova."), ("appunti", "Ciao,\\nMarta", "Ciao,\nMarta"), (["lista.txt"], "latte\\npane\\nuova", "latte\npane\nuova"), ("programma.py", "Ciao,\\nMarta", "Ciao,\\nMarta"),
+                            ("pagina.html", "Ciao,\\nMarta", "Ciao,\\nMarta"), ("impegno.ics", "Ciao,\\nMarta", "Ciao,\\nMarta"), ("avvia.bat", "echo.\\nPause", "echo.\\nPause")):
+    a = {"azione": "scrivi", "file": file, "testo": testo}
+    chk(f"in un file: {file}", T.a_capo({}, a)[0] == {**a, "testo": giusto}, T.a_capo({}, a))
+detto, dati = chiama({"formato": "excel", "titolo": "Preventivi", "sezioni": [{"titolo": "", "testo": "Ditta;Prezzo\\nPontelungo;1.551,00\\nVerdalba;1.780,00"}]})
+chk("una tabella scritta tutta su una riga", celle(dati) == [["Ditta", "Prezzo"], ["Pontelungo", 1551], ["Verdalba", 1780]], celle(dati) if dati else detto)
+detto, dati = chiama(CF.LETTERA_AMBRA)
+righe_ = [p.text for p in docx.Document(io.BytesIO(dati)).paragraphs if p.text.strip()]
+chk("la lettera vera: ogni riga al suo posto, e in cima non c'e' il titolo", righe_[:3] == ["Ettore Salvi", "Oggetto: Accettazione preventivo n. 2231 – Portoncino blindato", "Spett.le Serramenti Pontelungo"] and righe_[-1] == "Ettore Salvi" and "\\n" not in "".join(righe_), righe_)
+import time  # noqa: E402
+
+for storto in ("\\n" * 40_000, "a\\n" * 40_000, " \\n " * 30_000, "\\" * 90_000, "C:\\" * 30_000, "x" * 190_000 + "\\nB", " " * 150_000 + "\\n"):
+    prima = time.time()
+    T.a_capo({}, {"testo": storto, "sezioni": [{"testo": storto}]})
+    chk(f"testo enorme {storto[:6]!r}", time.time() - prima < 1.5, time.time() - prima)
+
+# ------------------------------------------------------------------ un comando finito nel testo della lettera (26/12/2026)
+UNA = [{"titolo": "Oggetto", "testo": "Il corso va rifatto entro marzo.\nNadia Ferri"}]
+PER = {"user_message": "Scrivimi una lettera in Word per il centro, coi corsi da rifare"}
+word = lambda testo: {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": testo}]}  # noqa: E731
+for come, testo in (("un elenco", '[{"titolo": "Oggetto", "testo": "Il corso va rifatto entro marzo.\\nNadia Ferri"}]'), ("una parte sola", '{"titolo": "Oggetto", "testo": "Il corso va rifatto entro marzo.\\nNadia Ferri"}'),
+                    ("senza la parentesi in fondo", '[{"titolo": "Oggetto", "testo": "Il corso va rifatto entro marzo.\\nNadia Ferri"}'), ("con gli a capo veri", '[{"titolo": "Oggetto", "testo": "Il corso va rifatto entro marzo.\nNadia Ferri"}]'),
+                    ("in un riquadro", '```json\n[{"titolo": "Oggetto", "testo": "Il corso va rifatto entro marzo.\\nNadia Ferri"}]\n```'), ("il comando intero", 'crea_file({"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "Oggetto", "testo": "Il corso va rifatto entro marzo.\\nNadia Ferri"}]})'),
+                    ("con le sezioni dentro", '{"sezioni": [{"titolo": "Oggetto", "testo": "Il corso va rifatto entro marzo.\\nNadia Ferri"}]}'), ("in inglese", '[{"title": "Oggetto", "content": "Il corso va rifatto entro marzo.\\nNadia Ferri"}]'),
+                    ("con gli apici", "[{'titolo': 'Oggetto', 'testo': 'Il corso va rifatto entro marzo.\\nNadia Ferri'}]"), ("il testo prima del titolo no, due voci", '[{"titolo": "Oggetto",\n  "testo": "Il corso va rifatto entro marzo.\\nNadia Ferri"}]')):
+    avuto = T.senza_comandi(dict(PER), word(testo))
+    chk(f"un comando nel testo: {come}", avuto == ({**word(testo), "sezioni": UNA}, "", ""), avuto)
+avuto = T.senza_comandi(dict(PER), word('[{"titolo": "Oggetto", "testo": "Il corso "antincendio" va rifatto.\\nNadia Ferri"}, {"titolo": "", "testo": "Grazie, "a presto"."}]'))
+chk("le virgolette dentro alle virgolette, in due parti", avuto[0]["sezioni"] == [{"titolo": "Oggetto", "testo": 'Il corso "antincendio" va rifatto.\nNadia Ferri'}, {"titolo": "", "testo": 'Grazie, "a presto".'}], avuto)
+for come, testo in (("tagliato", '[{"titolo": "Oggetto", "testo": "Il corso va rif'), ("tagliato dopo le virgolette", '[{"titolo": "Oggetto", "testo": "Il corso "antincendio" va'), ("con altro dentro", '[{"titolo": "Oggetto", "testo": "Il "corso" va", "voci": ["a", "b"]}]')):
+    s = dict(PER)
+    no, dopo = T.senza_comandi(s, word(testo)), T.senza_comandi(s, word(testo))
+    chk(f"un comando che non si legge, {come}: una volta si chiede", no[2].startswith("NON CREATO ANCORA") and "«sezioni» fatto cosi'" in no[2] and not dopo[2] and dopo[0]["sezioni"][0]["titolo"] == "Oggetto" and "[{" not in str(dopo[0]["sezioni"][0]["testo"]), (no[2], dopo))
+for che, chiesto, a in (("una lettera normale", PER["user_message"], word("Gentile centro,\nvi scrivo per i corsi.")), ("comincia con una parentesi", PER["user_message"], word("[Da firmare] Gentile centro, vi scrivo.")), ("un posto da riempire", PER["user_message"], word("{nome}, ti aspettiamo sabato")),
+                        ("ha chiesto un esempio di json", "Scrivimi in Word un esempio di JSON con titolo e testo", word('[{"titolo": "Uno", "testo": "Due"}]')), ("e' una guida per programmatori", "Preparami la guida in Word della nostra API", word('{"titolo": "Uno", "testo": "Due"}')),
+                        ("il comando sta in mezzo", PER["user_message"], word('Ciao, ecco: [{"titolo": "Uno", "testo": "Due"}]')), ("altre parole", PER["user_message"], word('{"latte": 2, "pane": 1}')), ("solo virgolette", PER["user_message"], word('"Il corso va rifatto", ha detto.')),
+                        ("nessun testo", PER["user_message"], {"formato": "word", "titolo": "Lettera"}), ("un file di dati", PER["user_message"], {"azione": "scrivi", "file": "dati.json", "sezioni": [{"testo": '{"titolo": "Uno", "testo": "Due"}'}]}), ("parti storte", PER["user_message"], {"sezioni": [None, 3, ["x"], {}]}),
+                        ("un foglio", PER["user_message"], {"formato": "excel", "sezioni": [{"testo": "Ditta;Prezzo\nVerdalba;12"}]})):
+    chk(f"non e' un comando: {che}", T.senza_comandi({"user_message": chiesto}, a) == (a, "", ""), T.senza_comandi({"user_message": chiesto}, a))
+detto, dati = chiama(word('[{"titolo": "Oggetto", "testo": "Il corso "antincendio" va rifatto.\\nNadia Ferri"}]'))
+chk("nel Word si legge la lettera, non il comando", "antincendio" in "".join(p.text for p in docx.Document(io.BytesIO(dati)).paragraphs) and "[{" not in "".join(p.text for p in docx.Document(io.BytesIO(dati)).paragraphs), detto)
+avuto = T.senza_comandi({"user_message": "Apri il programma della posta, e fammi una lettera in Word col codice fiscale di Marta e due righe sulle api del nonno"}, word('[{"titolo": "Uno", "testo": "Due"}]'))
+chk("«il programma della posta», «il codice fiscale» e «le api» non sono codice", avuto[0]["sezioni"] == [{"titolo": "Uno", "testo": "Due"}], avuto)
+for storto in ('[{"testo": "' * 8000, '[{"testo": "' + "a" * 150_000, '{"testo":' + " " * 100_000 + '"', '[{"testo": "' + '", "' * 30_000, "[{" * 50_000, '[{"titolo": "' + "\\n" * 50_000 + '"}]'):
+    prima = time.time()
+    T.senza_comandi(dict(PER), word(storto)), T.senza_comandi({**PER, "comando_nel_testo": True}, word(storto))
+    chk(f"comando enorme {storto[:14]!r}", time.time() - prima < 1.5, time.time() - prima)
+
 # ------------------------------------------------------------------ niente si rompe, qualunque cosa arrivi
 for strano in (None, "", 0, 7, True, [], [[]], [None], [1, 2], {}, {"a": None}, [{}], [{"righe": None}], [{"righe": [None, [], ["a"]]}], {"righe": {"a": [1], "b": 2}}, "a" * 50_000, ",\n" * 3000, "|" * 4000, {"x": {"y": [{"z": [1]}]}}):
     try:

@@ -83,6 +83,10 @@ pulita()
 (DOC / "altro.txt").write_text("x", encoding="utf-8")
 r, v = jack("Aggiungi Verdolino a 45 euro al foglio rifugi.xlsx che sta nei Documenti", [("pc_foglio", {"file": "Documenti/rifugi.xlsx", "che": "aggiungi", "righe": [{"Rifugio": "Verdolino", "Prezzo": 45}]})], "Quel foglio nei Documenti non c'è.")
 ver(not list(DOC.glob("*.xlsx")) and not list(SC.glob("*.xlsx")), "un foglio suo che non si trova: non se ne inventa un altro", [str(m["content"])[:300] for m in v[-1] if m["role"] == "tool"])
+for esito in ("Errore: Documenti/rifugi.xlsx: la colonna «Rifugio» non c'e'. Le colonne sono: A «Nome», B «Costo». Non ho cambiato niente.", "Errore: rifugi.xlsx: il foglio «Gennaio» non c'e'. I fogli sono: Foglio1.", "Errore: C:/Users/Marta/rifugi.ods: nel foglio «A» non trovo una tabella dove aggiungere righe"):
+    ver(P.tutto_nuovo("pc_foglio", {"file": "Documenti/rifugi.xlsx", "che": "aggiungi", "righe": [{"Rifugio": "Verdolino", "Prezzo": 45}, {"Rifugio": "Pian di Rocca", "Prezzo": 52}]}, esito, CREA) is None, f"il file c'e', e' la colonna che manca: non se ne fa un altro ({esito[8:60]})")
+for esito in ("Errore: «Desktop/rifugi.xlsx» non c'e' in Desktop: li' non c'e' niente.", "Errore: Non trovo «rifugi.xlsx» nelle cartelle dell'utente: cercalo con «cerca».", "Errore: «Documenti/rifugi.xlsx» non c'e' in Documenti: li' ci sono: altro.xlsx."):
+    ver(P.tutto_nuovo("pc_foglio", {"file": "Documenti/rifugi.xlsx", "che": "aggiungi", "righe": [{"Rifugio": "Verdolino", "Prezzo": 45}, {"Rifugio": "Pian di Rocca", "Prezzo": 52}]}, esito, CREA), f"il file non c'e': si fa ({esito[8:60]})")
 for nome, a_, esito in (("pc_foglio", {"file": "Desktop/x.xlsx", "che": "aggiungi", "righe": [{"A": "…"}]}, "Errore: «x.xlsx» non c'e' in Desktop"), ("pc_foglio", {}, None), ("pc_file_cambia", {"file": 3}, "NON SCRITTO"), ("pc_apri", {"file": "x"}, "")):
     ver(P.tutto_nuovo(nome, a_, esito, CREA) is None, f"incompleto o altro: niente ({nome} {str(a_)[:30]})")
 fine()

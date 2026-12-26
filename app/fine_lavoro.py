@@ -916,6 +916,10 @@ def la_verita(stato: dict, risposta: str) -> str:
             return risposta.rstrip() + "\n\n" + vero
     if stato.get("appunti_fuori") and (vero := appunti_interi.verita(stato, risposta)):
         return risposta.rstrip() + "\n\n" + vero
+    if stato.get("righe_senza_posto") or stato.get("righe_di_troppo"):
+        from . import una_riga_ognuno
+        if vero := una_riga_ognuno.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
     if "mai cominciato" in detti or "il passo dopo" in detti:
         from . import mai_cominciato
         if vero := mai_cominciato.verita(stato, risposta):

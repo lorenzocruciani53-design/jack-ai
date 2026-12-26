@@ -251,7 +251,9 @@ _CHE_COSA_C_E = {*_TESTI, *_PUNTI, *_RIGHE, *_COLONNE, "sezione", "sections", "s
 def sistemati(argomenti: dict, excel: bool) -> dict:
     """I dati di crea_file, col contenuto rimesso al posto giusto se era sotto un altro nome («contenuto», «testo», «dati», «colonne»). Solo quei nomi, o una tabella vera sotto un nome
     qualunque: con «lingua: italiano» e «stile: formale», e il contenuto dimenticato, usciva una lettera con scritto «italiano, formale» (25/12/2026). Cosi' invece l'AI si accorge che manca."""
-    a = {k: v if k in ("titolo", "formato", "spiegazione", "file", "nome", "cartella", "in") else _aperto(v) for k, v in argomenti.items()}
+    a = {k: v if k in ("titolo", "formato", "spiegazione", "file", "nome", "cartella", "in") else _coi_capi(_aperto(v)) for k, v in argomenti.items()}
+    if excel and _pieno(a.get("sezioni")) and not _pieno(a.get("fogli")) and not _pieno(a.get("tabella")) and (suoi := dalle_parti(a["sezioni"], str(a.get("titolo") or ""))):
+        return {**{k: v for k, v in a.items() if k != "sezioni"}, "fogli": suoi}   # le righe scritte come testo («Persona;Corso;Scadenza»): per controllarle e metterle in ordine servono come righe (26/12/2026)
     altri = {str(k): v for k, v in a.items() if k not in _DI_CREA_FILE and _pieno(v) and (str(k).lower() in _CHE_COSA_C_E or isinstance(v, list) and any(isinstance(x, (list, dict)) for x in v))}
     if not altri or any(_pieno(a.get(k)) for k in ("sezioni", "fogli")) or _pieno(a.get("tabella")) and not any(k in altri for k in _COLONNE):
         return a
@@ -265,6 +267,104 @@ def sistemati(argomenti: dict, excel: bool) -> dict:
     sue = [x for v in altri.values() if isinstance(v, list) and any(isinstance(y, dict) for y in v) for x in parti(v)]   # «contenuto»: [{"titolo": …, "testo": …}]
     resto = {k: v for k, v in altri.items() if not (isinstance(v, list) and any(isinstance(y, dict) for y in v))}
     return {**a, "sezioni": [*(parti([{"titolo": "", **resto}]) if resto else []), *sue]}
+
+
+# ---- gli a capo scritti: «Cordiali saluti,\nEttore Salvi», con la barra e la enne che si leggevano nella lettera (26/12/2026)
+
+_UN_PERCORSO = re.compile(r"(?<![A-Za-z])[A-Za-z]:\\|\\\\[A-Za-z0-9]|\b(?i:users|utenti|documenti|documents|desktop|downloads?|scaricati|immagini|pictures|programmi|windows)\\(?!n(?:[A-ZÀ-Ý0-9\s\\]|\Z))")
+_UN_PROGRAMMA = re.compile(r"\\n[\"'`]|[\"'`]\\n|\\(?:frac|sqrt|begin|end|left|right|sum|int|cdot|alpha|beta|text)\b")
+_SCRITTO = re.compile(r"[ \t]{0,3}(?:\\r)?\\n[ \t]{0,3}")
+_FILE_DI_TESTO = re.compile(r"(?i)\.(?:txt|md|markdown|csv|docx?|odt|rtf|xlsx?|pptx?|pdf)\Z")
+_COL_TESTO = {*_TESTI, *_RIGHE, *_PUNTI, "titolo", "sottotitolo", "sezioni", "fogli", "diapositive"}
+
+
+def a_capo_veri(testo):
+    """«saluti,\\nEttore» scritto con la barra e la enne torna un a capo. Se c'e' un percorso (C:\\nuova), un pezzo di programma o una formula resta com'e'."""
+    if not isinstance(testo, str) or "\\n" not in testo or len(testo) > 200_000 or _UN_PERCORSO.search(testo) or _UN_PROGRAMMA.search(testo):
+        return testo
+    tutti = testo.count("\\n") > 1 and "\n" not in testo.strip()   # «latte\\npane\\nuova»: nemmeno un a capo vero
+
+    def cambia(m):
+        prima, dopo = testo[max(0, m.start() - 2):m.start()], testo[m.end():m.end() + 1]
+        e_lui = tutti or not prima or not dopo or prima[-1] in ".,;:!?)»”…\n" or prima == "\\n" or dopo in "\\\n-•*–—(«“" or dopo.isupper() or dopo.isdigit() or m[0][-1] != "n"
+        return "\n" if e_lui else m[0]
+    nuovo = _SCRITTO.sub(cambia, testo)
+    return re.sub(r"\n{3,}", "\n\n", nuovo) if nuovo != testo else testo
+
+
+def _coi_capi(v, chiave="", livello=0):
+    if isinstance(v, str):
+        if "\\n" in v and chiave in (*_NOMI, "sottotitolo") and not _UN_PERCORSO.search(v[:400]):   # un titolo sta su una riga sola
+            return " ".join(_SCRITTO.sub(" ", v[:400]).split())
+        return a_capo_veri(v)
+    if livello > 8 or not isinstance(v, (list, dict)):
+        return v
+    return [_coi_capi(x, "", livello + 1) for x in v] if isinstance(v, list) else {k: _coi_capi(x, k, livello + 1) for k, x in v.items()}
+
+
+def a_capo(stato: dict, a: dict) -> tuple[dict, str, str]:
+    """Prima di scrivere un documento, una presentazione o un file di testo (ai_router._ripulito_prima). I file di programma non si toccano."""
+    file = a.get("file")
+    nomi = [str(x).strip() for x in (file if isinstance(file, list) else [file]) if x]
+    if any("." in re.split(r"[\\/]", n)[-1] and not _FILE_DI_TESTO.search(n) for n in nomi):
+        return a, "", ""
+    return {k: _coi_capi(v, k) if k in _COL_TESTO else v for k, v in a.items()}, "", ""
+
+
+# ---- un comando finito nel testo: nella lettera si leggeva «[{"titolo": "Oggetto", "testo": "Gentile centro…» (26/12/2026)
+
+_COMINCIA = re.compile(r"\s{0,9}(?:```(?:json)?\s{0,3})?(?:crea_(?:file|presentazione)\s?\(\s{0,3})?")
+_UN_COMANDO = re.compile(_COMINCIA.pattern + r"[\[{][\[{\s]{0,8}[\"'](?:titolo|testo|sezioni|formato|title|text|content|contenuto)[\"']\s{0,3}:")
+_VUOLE_IL_CODICE = re.compile(r"\bAPI\b|(?i:\b(?:json|javascript|python|script|xml|html|sorgente|programmator[ei]|sviluppator[ei]|(?:esempi\w?|pezz[oi]|righe) di codice|code (?:sample|example|snippet)s?|developers?)\b)")
+_UNA_VOCE = re.compile(r"\"(titolo|testo|title|text|content|contenuto)\"\s{0,3}:\s{0,3}\"")
+
+
+def _voce_per_voce(t: str) -> tuple[list[dict], bool]:
+    """Un comando che non si apre («…"testo": "Il corso "antincendio" va rifatto"}]», con le virgolette dentro alle virgolette): (le sue parti, c'e' tutto)."""
+    voci, fuori, tutto = list(_UNA_VOCE.finditer(t))[:200], [], True
+    tutto = not voci or not t[:voci[0].start()].strip(" \t\n,[{")
+    for m, poi in zip(voci, [*voci[1:], None]):
+        dentro = t[m.end():poi.start() if poi else len(t)].rstrip()
+        coda = re.search(r"\"[\s,}\]\[{)`]{0,12}\Z", dentro)
+        tutto = tutto and bool(coda) and not re.search(r"\"\s{0,3}[,}]\s{0,3}\{?\s{0,3}\"\w{2,20}\"\s{0,3}:", dentro) and (bool(poi) or "}" in coda[0])
+        testo = (dentro[:coda.start()] if coda else dentro).replace("\\\"", "\"").replace("\\n", "\n")
+        titolo = m[1] in ("titolo", "title")
+        if titolo or not fuori or fuori[-1]["testo"]:
+            fuori.append({"titolo": "", "testo": ""})
+        fuori[-1]["titolo" if titolo else "testo"] = testo
+    return [p for p in fuori if p["titolo"] or p["testo"]], tutto and bool(fuori)
+
+
+def senza_comandi(stato: dict, a: dict) -> tuple[dict, str, str]:
+    """Prima di crea_file: se il testo di una parte e' a sua volta un comando valgono le parti scritte li' dentro. Se e' tagliato, o non si legge, una volta si chiede di rifarlo."""
+    testo_di = lambda s: s if isinstance(s, str) else next((s[k] for k in _TESTI if isinstance(s.get(k), str)), "") if isinstance(s, dict) else ""  # noqa: E731
+    parti_sue = a["sezioni"] if isinstance(a.get("sezioni"), list) else [a.get("sezioni")]
+    if a.get("azione") or not any(_UN_COMANDO.match(testo_di(s)[:200]) for s in parti_sue):
+        return a, "", ""
+    from . import estranei, strumento_giusto
+    if _VUOLE_IL_CODICE.search(estranei.intera(stato)[:20_000]):
+        return a, "", ""
+    fuori, cambiato = [], False
+    for s in parti_sue:
+        if not _UN_COMANDO.match((testo := testo_di(s))[:200]):
+            fuori.append(s)
+            continue
+        dentro = re.sub(r"[)\s`]{1,9}\Z", "", testo[_COMINCIA.match(testo).end():])
+        letto = strumento_giusto._scritto(dentro) if dentro[-1:] in "]}" else None
+        if isinstance(letto, dict) and _pieno(letto.get("sezioni")):
+            letto = letto["sezioni"]
+        sue, tutto = ([p for p in parti(letto) if p["titolo"] or p["testo"]], True) if letto else _voce_per_voce(dentro)
+        if (not sue or not tutto) and not stato.get("comando_nel_testo"):
+            stato["comando_nel_testo"] = True
+            return a, "", (f"NON CREATO ANCORA: in «sezioni» c'e' un comando scritto a meta', e nel documento si leggerebbe «{testo.strip()[:60]}…». Rifai la chiamata con «sezioni» fatto cosi': "
+                           "[{\"titolo\": \"\", \"testo\": \"il testo intero\"}], e dentro al testo le virgolette « ».")
+        if not sue:
+            fuori.append(s)
+            continue
+        if isinstance(s, dict) and str(s.get("titolo") or "").strip() and not sue[0]["titolo"]:
+            sue[0]["titolo"] = s["titolo"]
+        fuori, cambiato = [*fuori, *sue], True
+    return ({**a, "sezioni": fuori} if cambiato else a), "", ""
 
 
 COME_SI_FA = ("Per un foglio Excel servono le righe. Rifai la chiamata cosi': «fogli»: [{\"nome\": \"Foglio 1\", \"righe\": [[\"Data\", \"Negozio\", \"Importo\"], [\"14/12/2026\", \"Vivaio Verdi\", 132.75]]}], "
