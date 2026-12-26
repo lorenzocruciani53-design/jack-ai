@@ -86,7 +86,8 @@ def numeri() -> dict:
     s = provider_claude.spesa()
     return {"utenti": totale, "nuovi_7_giorni": nuovi,
             "segnalazioni_7_giorni": sum(1 for s in recenti if str(s.get("creata_at") or "") >= settimana),
-            "spesa_mese": round(s["dollari"], 2), "tetto_mese": s["tetto"], "gratis": uso_gratis.stato()}
+            "spesa_mese": round(s["paganti"], 2), "tetto_mese": s["tetto"],
+            "spesa_prove": round(s["prove"], 2), "tetto_prove": s["tetto_prove"], "gratis": uso_gratis.stato()}
 
 
 def _riga(u: dict) -> dict:

@@ -2151,10 +2151,10 @@
         "Siti, app e giochi compresi, e un sito sempre online"] },
     // I vantaggi di Pro e Max (21/12/2026): gli stessi numeri di ragionamento.SOGLIA_PIANO, lavori.MAX_ATTIVI_PIANO e squadra.MANI.
     { id: "pro", nome: "Pro", prezzo: "100 €", per: "Per lavori lunghi e difficili",
-      funzioni: ["Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili", "Fino a 5 lavori in sottofondo insieme",
+      funzioni: ["Il limite delle ore riparte ogni 4 ore, non ogni 6", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili", "Fino a 5 lavori in sottofondo insieme",
         "La squadra di Jack con 10 mani"] },
     { id: "max", nome: "Max", prezzo: "200 €", per: "Per usarlo senza pensieri",
-      funzioni: ["Ragiona a fondo appena una domanda chiede di pensare", "Fino a 8 lavori in sottofondo insieme", "La squadra di Jack con 20 mani"] },
+      funzioni: ["Nessun limite a ore: conta solo quello della settimana", "Ragiona a fondo appena una domanda chiede di pensare", "Fino a 8 lavori in sottofondo insieme", "La squadra di Jack con 20 mani"] },
   ];
   const fotoTesto = (f) => `${f.al_giorno} foto al giorno`;
   const videoTesto = (v) => `${v.a_settimana} video a settimana da ${v.secondi} secondi`;
@@ -2223,6 +2223,7 @@
     const crediti = c ? [
       ["Uso incluso", ...per((id) => (id === "gratis" ? "Di base" : id === "plus" ? "Ampio"
         : `${volte(c.piani[id].settimana / c.piani.plus.settimana)} volte Plus`))],
+      ["Limite a ore", ...per((id) => (c.piani[id].ore ? `Ogni ${c.piani[id].ore} ore` : "Nessuno"))],
     ] : [];
     const media = m ? [
       ["Foto create al giorno", ...per((id) => String(m.foto[id].al_giorno))],
@@ -2778,7 +2779,7 @@
         cartaTeam ? h("section", { class: "imp-gruppo", "data-piano-team": "" }, cartaTeam) : "",
         h("section", { class: "imp-gruppo" }, tabella,
           h("p", { class: "imp-nota" }, (pag.attivi ? "Prezzi al mese, IVA inclusa. L'abbonamento si rinnova da solo ogni mese: lo disdici quando vuoi, con un clic, e resta attivo fino alla fine del mese pagato."
-            : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " L'uso di queste ore si ricarica da solo in " + (a.crediti?.ore_batteria || 6) + " ore, quello della settimana riparte lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
+            : "Prezzi al mese, IVA inclusa. Si potrà disdire quando vuoi, con un clic.") + " Il limite delle ore riparte dopo 6 ore con Plus e dopo 4 con Pro; Max non ce l'ha. Quello della settimana riparte lunedì; le foto e i file allegati ogni giorno a mezzanotte" + (a.media?.video_attivi ? ", i video ogni lunedì." : "."))),
         invitaUnAmico(viva),
         ui.gruppo("Domande", [
           ["Devo mettere la carta per la prova?", `No. Ogni account ha ${giorni} giorni di Plus gratis: partono da soli la prima volta che usi Jack e finiscono da soli.`],
@@ -2790,8 +2791,8 @@
             + `Crescono anche le foto${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. In più Jack ragiona a fondo più spesso, `
             + "fa più lavori in sottofondo insieme (5 con Pro, 8 con Max) e la sua squadra ha più mani (10 con Pro, 20 con Max)."],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Due abbonamenti insieme non si possono avere: se hai Plus, Pro o Max e paghi il Team, il tuo piano non si rinnova più e resta fino alla fine del periodo già pagato. Chi è invitato in un Team non paga niente.`],
-          ["Come funzionano i limiti d'uso?", "Plus, Pro e Max hanno due limiti: uno di poche ore, che si ricarica da solo, e uno della settimana, che riparte lunedì; il Gratis ha solo quello del giorno, che riparte a mezzanotte. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
-          ["Cosa succede quando raggiungo il limite?", "Jack si ferma finché il limite riparte: quello di queste ore dopo 6 ore, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli."],
+          ["Come funzionano i limiti d'uso?", "Plus e Pro hanno due limiti: uno di poche ore (6 con Plus, 4 con Pro), che si ricarica da solo, e uno della settimana, che riparte lunedì. Max ha solo quello della settimana, il Gratis solo quello del giorno, che riparte a mezzanotte. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
+          ["Cosa succede quando raggiungo il limite?", "Jack si ferma finché il limite riparte: quello delle ore dopo 6 ore con Plus e 4 con Pro, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli."],
           ["Cosa succede quando finisco le foto?", a.media?.foto_qualita_attive
             ? "Da Plus in su le foto sono top, col modello migliore, e usano l'uso del piano come il ragionamento profondo: non c'è un numero fisso. Durante la prova sono in qualità standard, fino al limite di foto del giorno, che riparte a mezzanotte. Con un piano più alto hai più uso, quindi più foto top."
             : "Raggiunto il limite del giorno, le foto ripartono a mezzanotte. Con un piano più alto ne hai di più."],
@@ -2899,7 +2900,7 @@
         risposta: "Succede se la carta è scaduta o non ha fondi. Stripe riprova per qualche giorno e il piano resta attivo per 7 giorni: basta aggiornare la carta in «Carta e fatture».",
         azioni: pag.cliente ? [["Carta e fatture", apriPortale, "primario"]] : [["Scrivici", () => segnalaProblema("Il pagamento non va: ")]] },
       { id: "crediti", domanda: "Ho raggiunto il limite", parole: ["limite", "finit", "esaurit", "messaggi rimasti", "non posso scrivere", "peggio", "semplice"],
-        risposta: "Jack si ferma finché il limite riparte: quello di queste ore dopo 6 ore, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli.",
+        risposta: "Jack si ferma finché il limite riparte: quello delle ore dopo 6 ore con Plus e 4 con Pro, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli.",
         azioni: [["Vedi il mio uso", apri("abbonamento"), "primario"]], poi: ["piano", "credito"] },
       { id: "credito", domanda: "Il credito e i prezzi dei lavori", parole: ["credit", "ricaric", "listino", "saldo", "extra", "quanto costa un sito", "quanto costa un app"],
         risposta: "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.",
@@ -3314,6 +3315,7 @@
         ...(n.abbonati ? [cifra(abbonati, Object.entries(n.abbonati).map(([p, q]) => `${q} ${p}`).join(" · ") || "abbonati"),
           cifra(soldi(n.al_mese), "abbonamenti al mese"), cifra(soldi(n.incassato_30_giorni), `incassati in 30 giorni${n.rimborsato_30_giorni ? ` (${soldi(n.rimborsato_30_giorni)} rimborsati)` : ""}`)] : []),
         cifra(n.spesa_mese == null ? null : `${n.spesa_mese} $`, `ragionamento a pagamento questo mese, su ${n.tetto_mese} $`),
+        cifra(n.spesa_prove == null ? null : `${n.spesa_prove} $`, `per prove e regali questo mese, su ${n.tetto_prove} $`),
         ...(n.gratis ? [cifra(n.gratis.attivi_oggi, `con Gratis attivi oggi, su circa ${n.gratis.persone_che_reggono} che le AI gratuite reggono`)] : []));
       if (n.gratis) numeri.after(contatoreGratis(n.gratis));
       const elenco = [...r.dati.servizi].sort((a, b) => (a.acceso - b.acceso) || (b.importante - a.importante));

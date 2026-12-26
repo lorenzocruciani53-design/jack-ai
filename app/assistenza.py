@@ -32,7 +32,7 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Connettori: {connettori} (Gmail, Drive, Calendar, Dropbox, Asana, Notion, Trello...), anche più account; connettore personalizzato. Quelli con «Presto» non si possono ancora collegare.
 - Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
 - Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator) con i codici di riserva (quanti ne restano, «Nuovi codici»), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
-- Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite ogni 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno; finito il limite Jack si ferma finché non riparte), «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare. Qui c'è anche Jack Team, per lavorare con soci o dipendenti: «Scopri Jack Team», «Apri il Team» se ne fai già parte, «Vedi l'invito» se ti hanno invitato. È un abbonamento a parte, e due abbonamenti insieme non si possono avere: pagando il Team, il proprio Plus, Pro o Max non si rinnova più e resta fino alla fine del periodo pagato.
+- Piano: piano attuale, «Il tuo uso» in percentuale (Plus: un limite ogni 6 ore + uno settimanale che riparte il lunedì; Pro: ogni 4 ore + quello settimanale; Max: solo quello settimanale; Gratis: un limite al giorno; finito il limite Jack si ferma finché non riparte), «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare. Qui c'è anche Jack Team, per lavorare con soci o dipendenti: «Scopri Jack Team», «Apri il Team» se ne fai già parte, «Vedi l'invito» se ti hanno invitato. È un abbonamento a parte, e due abbonamenti insieme non si possono avere: pagando il Team, il proprio Plus, Pro o Max non si rinnova più e resta fino alla fine del periodo pagato.
 - Credito: {credito}
 - Assistenza: questa pagina.
 
@@ -233,7 +233,8 @@ def _stato_testo(user: str, q: dict, problemi: list[dict]) -> str:
     if cr.get("senza_limiti"):
         righe.append("- Crediti: senza limiti")
     elif "batteria_rimasti" in cr:
-        righe.append(f"- Crediti: {cr.get('batteria_rimasti')} nella batteria di 6 ore, {cr.get('settimana_rimasti')} per la settimana, "
+        ore = f"{cr.get('batteria_rimasti')} nelle sue {cr.get('ore_batteria')} ore, " if cr.get("conta_ore") else ""
+        righe.append(f"- Crediti: {ore}{cr.get('settimana_rimasti')} per la settimana, "
                      f"{cr.get('extra', 0)} extra")
     try:
         _, al = piani.regole_allegati(user, archivio.attivo())

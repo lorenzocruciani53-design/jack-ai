@@ -106,6 +106,12 @@ class Valutazione:
     categoria: str          # chiacchiera / fatto / ricerca / ragionamento / codice
     difficolta: int         # 0 banale, 1 normale, 2 serve ragionare, 3 serve ragionare a fondo
     motivi: list[str] = field(default_factory=list)
+    punti: float = 0        # gli indizi contati: tra le difficili distingue le piu' dure
+
+    @property
+    def durissima(self) -> bool:
+        """Tra le domande da 3, quelle con piu' indizi: con Plus e Pro solo queste valgono il modello piu' forte (Max: tutte)."""
+        return self.difficolta >= 3 and self.punti >= 5
 
     @property
     def profonda(self) -> bool:
@@ -244,7 +250,7 @@ def valuta(messaggio: str) -> Valutazione:
         categoria = RICERCA
     else:
         categoria = FATTO
-    return Valutazione(categoria, difficolta, motivi)
+    return Valutazione(categoria, difficolta, motivi, punti)
 
 
 # --- 1a. Fatti certi: le cose che i modelli sbagliano per come sono fatti e un programma no ---------

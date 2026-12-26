@@ -663,6 +663,16 @@ NOTE |= {f: _PANNELLO + e for f, e in {
     "Esci da tutti i siti": "Menu of the browser: «Sign out of all websites».", "Uscire da tutti i siti?": "Question: «Sign out of all websites?»",
     "Nel browser di Jack dovrai rifare gli accessi. Il tuo browser non cambia.": "«You'll have to sign in again in Jack's browser. Your own browser doesn't change.»"}.items()}
 NOTE = _app_da_collegare() | NOTE
+_LIMITI = "On the pricing page: how much of Jack a plan lets you use. «Limite» is a cap on usage that resets by itself, never a deadline. "
+NOTE |= {f: _LIMITI + e for f, e in {
+    "Limite a ore": "Row title of the comparison table: the usage cap that resets every few hours: «Hourly limit».",
+    "Ogni {} ore": "Table cell under «Hourly limit»: it resets «Every {} hours».",
+    "Ogni 4 ore": "Table cell under «Hourly limit»: it resets «Every 4 hours».",
+    "Ogni 6 ore": "Table cell under «Hourly limit»: it resets «Every 6 hours».",
+    "Il limite delle ore riparte ogni 4 ore, non ogni 6": "«The hourly limit resets every 4 hours instead of every 6» (better than the plan below).",
+    "Nessun limite a ore: conta solo quello della settimana": "«No hourly limit: only the weekly one counts».",
+    ", il doppio di Pro": "Follows «9.4 times the usage of Plus»: «, twice as much as Pro» (Pro is a plan).",
+}.items()}
 
 
 def lettere_estranee(codice: str, testo: str, originale: str) -> str:

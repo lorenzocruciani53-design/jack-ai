@@ -38,7 +38,7 @@ def finisci(nome):
 
     def fai(d):
         s = crediti._stato(d, piano)
-        s.update(giorno_usati=50) if piano == "gratis" else s.update(batteria_usata=300.0, batteria_fine=crediti._ora() + 3600)
+        s.update(giorno_usati=50) if piano == "gratis" else s.update(batteria_usata=float(crediti.CREDITI[piano]["batteria"]), batteria_fine=crediti._ora() + 3600)
         d["_crediti"] = s
     preferenze.aggiorna_interni(nome, fai)
 

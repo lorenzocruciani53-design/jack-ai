@@ -109,7 +109,9 @@ def _sostituzioni_crediti() -> dict[str, str]:
                     f"al giorno{settimana} (solo modelli gratuiti: 1 credito per "
                     f"messaggio; dopo i primi {n(crediti.SOGLIA_RISERVE_GRATIS)} messaggi del giorno rispondono i modelli "
                     "gratuiti di riserva, con risposte che possono essere più semplici)</li>")
-        return (f"<li>Jack {piani.NOMI[p]}: <strong>{n(c['batteria'])} crediti</strong> ogni {crediti.ORE_BATTERIA} ore "
+        if not crediti.conta_ore(c):
+            return f"<li>Jack {piani.NOMI[p]}: <strong>{n(c['settimana'])} crediti</strong> a settimana, senza limite a ore</li>"
+        return (f"<li>Jack {piani.NOMI[p]}: <strong>{n(c['batteria'])} crediti</strong> ogni {c['ore']} ore "
                 f"e <strong>{n(c['settimana'])}</strong> a settimana"
                 + (f", al massimo <strong>{n(c['giorno'])}</strong> al giorno" if c.get("giorno") else "") + "</li>")
 
@@ -120,7 +122,7 @@ def _sostituzioni_crediti() -> dict[str, str]:
     # Le foto top usano crediti (21/12/2026: prima i Termini dicevano che nessuna foto ne usa).
     foto_top = (f" Fanno eccezione le foto di qualità top (da Plus in su): usano {n(piani.crediti_foto_top())} crediti "
                 "l'una e, finiti i crediti, escono in qualità standard." if piani.foto_qualita_attive() else "")
-    return {"{{ORE_BATTERIA}}": str(crediti.ORE_BATTERIA), "{{CREDITI_PIANI}}": piani_html,
+    return {"{{CREDITI_PIANI}}": piani_html,
             "{{CREDITI_TEAM}}": team,
             "{{E_VIDEO}}": " e video" if video else "", "{{E_VIDEO_CREATI}}": " e video creati" if video else " create",
             "{{I_VIDEO}}": ", i video" if video else "", "{{FOTO_TOP}}": foto_top}

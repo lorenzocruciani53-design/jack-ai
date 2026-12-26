@@ -76,7 +76,7 @@ In **jack-prova** › **Environment** scrivi queste. Puoi incollarle tutte insie
 | `STRIPE_SECRET_KEY` | facoltativa. Solo **`sk_test_…`**: su Stripe accendi **Test mode** e copia la Secret key |
 | `STRIPE_WEBHOOK_SECRET` | facoltativa. Il `whsec_…` di un webhook **in Test mode** verso `https://<indirizzo di jack-prova>/api/pagamenti/stripe` |
 | `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY` | le stesse del Jack vero vanno bene, ma le risposte gratuite del giorno sono in comune: tante prove le tolgono al Jack vero. Meglio chiavi nuove, a parte |
-| `ANTHROPIC_API_KEY` | facoltativa e **a pagamento**. Se la metti, metti anche `CLAUDE_TETTO_MESE` = `2` |
+| `ANTHROPIC_API_KEY` | facoltativa e **a pagamento**. Se la metti, metti anche `CLAUDE_TETTO_MESE` = `2` e `CLAUDE_TETTO_PROVE` = `1` |
 | `BREVO_API_KEY`, `EMAIL_MITTENTE` | le stesse del Jack vero vanno bene: le email partono comunque solo verso `EMAIL_PROVA` |
 | `SITE_NAME` | `Jack` |
 | `PYTHON_VERSION` | `3.12.7` |

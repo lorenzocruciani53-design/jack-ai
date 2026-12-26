@@ -998,7 +998,7 @@ def _segna_ai(modello: str) -> None:
 def nome_ai(modello: str) -> str:
     """Il nome che l'utente capisce: «Claude Opus 5.6», «NVIDIA Nemotron», «Google Gemini»..."""
     m = (modello or "").lower()
-    for chiave, nome in (("fable", "Claude Fable 5.2"), ("claude", "Claude Opus 5.6"), ("nemotron", "NVIDIA Nemotron"), ("gemini", "Google Gemini"),
+    for chiave, nome in (("fable", "Claude Fable 5.2"), ("sonnet", "Claude Sonnet 5.6"), ("haiku", "Claude Haiku 5.5"), ("claude", "Claude Opus 5.6"), ("nemotron", "NVIDIA Nemotron"), ("gemini", "Google Gemini"),
                          ("gemma", "Google Gemma"), ("gpt-oss", "OpenAI GPT-OSS"), ("gpt", "OpenAI GPT"),
                          ("grok", "xAI Grok"), ("qwen", "Alibaba Qwen"), ("glm", "Zhipu GLM"), ("llama", "Meta Llama"),
                          ("mistral", "Mistral"), ("deepseek", "DeepSeek"), ("particle", "Particle")):
@@ -1709,7 +1709,27 @@ def _col_piu_forte() -> bool:
     return bool((_PER_CHI_PAGA.get() or {}).get("piu_forte")) and crediti.puo_il_piu_forte()
 
 
-async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce: bool = False, piu_forte: bool = False) -> dict | None:
+def _col_medio(veloce: bool) -> bool:
+    """Risponde il modello di mezzo (crediti.col_medio)? Nei messaggi normali con Pro e Max; con Plus nelle domande impegnative ma
+    non difficili (voto 2), che si segnano una volta per richiesta. Mai per i lavori interni (titoli, controlli)."""
+    if _DI_SERVIZIO.get():
+        return False
+    return crediti.col_medio(veloce) and (veloce or bool((_PER_CHI_PAGA.get() or {}).get("medio")))
+
+
+def _forza(valutazione: ragionamento.Valutazione, profonda: bool) -> dict:
+    """Che modello merita questa domanda, deciso una volta: {"piu_forte"} le difficili con Max e le piu' dure con gli altri, {"medio"}
+    quelle da ragionare ma non difficili. I lavori lunghi restano al modello forte di sempre: li' ogni passo costerebbe il doppio."""
+    if not profonda or _IN_LAVORO.get():
+        return {}
+    if valutazione.difficolta < 3:
+        return {"medio": True}
+    chi = crediti.chi_scrive() or {}
+    return {"piu_forte": True} if valutazione.durissima or chi.get("piano") == "max" or chi.get("senza_limiti") else {}
+
+
+async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce: bool = False, piu_forte: bool = False,
+                         medio: bool | None = None) -> dict | None:
     """Chiede a Claude; None se non si puo' (niente chiave, tetto del mese, servizio giu'): allora
     si prosegue con i modelli gratuiti, senza che l'utente veda un errore."""
     scritto = False
@@ -1727,19 +1747,23 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce:
     # quando fa da riserva a una chiacchierata (prima sempre alto: costo e attesa del massimo anche per un saluto).
     sforzo = {"alto": "high", "medio": "medium"}.get(_PENSIERO.get(), "low")
     inizio = time.monotonic()
-    modello = provider_claude.quale_modello(veloce, piu_forte)
+    medio = not piu_forte and _col_medio(veloce) if medio is None else medio
+    modello = provider_claude.quale_modello(veloce, piu_forte, medio)
     try:
-        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce, inizio=SYSTEM_PROMPT, **({"piu_forte": True} if piu_forte else {}))
-        _segna_ai("claude-fable" if piu_forte else "claude")
+        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce, inizio=SYSTEM_PROMPT, **({"piu_forte": True} if piu_forte else {"medio": True} if medio else {}))
+        _segna_ai(modello)
         registro_ai.segna("anthropic", modello, inizio, uso=data.get("usage"))
         if (fisso := _MODELLO_FISSO.get()) is not None:
             fisso["_a_pagamento"] = True   # chi rilegge le risposte e' un'AI gratuita, meno brava di lei (_da_rileggere)
     except provider_claude.ClaudeNonDisponibile as exc:
         if exc.__cause__ is not None:  # un errore vero del servizio, non «crediti finiti» o «non acceso»
             registro_ai.segna("anthropic", modello, inizio, exc)
-        print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
         if scritto:
             _evento("reset")
+        if veloce and medio:   # un messaggio normale con quello di mezzo non ci sta piu' nell'uso rimasto: lo fa il veloce
+            print(f"[claude] {exc}: provo col modello veloce", file=sys.stderr)
+            return await _chiama_claude(messages, tools, veloce=True, medio=False)
+        print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
         return None
     if scritto and data["choices"][0]["message"].get("tool_calls"):
         _evento("reset")  # il testo tra un passo e l'altro diventa un passaggio, non la risposta
@@ -1824,7 +1848,7 @@ def _per_chi_paga(messages: list[dict], tools: list[dict] | None, veloce: bool) 
     sistema, nomi = messages[0]["content"], [t["function"]["name"] for t in tools]
     scelta = tieni.get(veloce)
     if not scelta or scelta["sistema"] != sistema or scelta["nomi"] != nomi or dieta.chiede_altro(messages[scelta["quanti"]:]):
-        intera = scelta["intera"] if scelta else sistema.startswith(SYSTEM_PROMPT) and provider_claude.conviene_intera(veloce, tools, not veloce and _col_piu_forte())
+        intera = scelta["intera"] if scelta else sistema.startswith(SYSTEM_PROMPT) and provider_claude.conviene_intera(veloce, tools, not veloce and _col_piu_forte(), _col_medio(veloce))
         if intera:
             istruzioni_, strumenti_ = dieta.dopo_l_inizio(messages, tools, SYSTEM_PROMPT, _su_jack(dieta.solo_sue(_testo_utente(messages, 1))), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get()), tools
         else:
@@ -3776,7 +3800,7 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
-    _PER_CHI_PAGA.set({"piu_forte": True} if profonda and valutazione.difficolta >= 3 and not _IN_LAVORO.get() else {})
+    _PER_CHI_PAGA.set(_forza(valutazione, profonda))
     _LAVORO_PC.set(await _lavoro_sul_pc(stato, history) if dieta.ACCESA and (luogo_pc or progetto_codice) and not (vocale or _IN_LAVORO.get() or _MANO.get()) else None)
     stato["sul_pc"] = _LAVORO_PC.get() is not None
     if stato["sul_pc"] and stato["modo"] != "piano":   # un lavoro lungo si fa una tappa alla volta (tappe.py)

@@ -206,6 +206,9 @@ class _BackendMemoria:
     def con_attivo(self, chiave: str) -> list[str]:
         return [u for u, d in self._dati.items() if d.get(chiave) is True]
 
+    def abbonamenti(self) -> list[dict]:
+        return [d["_abbonamento"] for d in self._dati.values() if isinstance(d.get("_abbonamento"), dict)]
+
     def gratis_attivi(self, giorno: str) -> int:
         return sum(1 for d in self._dati.values()
                    if isinstance(d.get("_crediti"), dict) and d["_crediti"].get("giorno") == giorno
@@ -231,6 +234,16 @@ class _BackendSupabase:
         righe = self.client.table("preferenze_utente").select("username").eq(f"dati->>{chiave}", "true").execute().data
         return [r["username"] for r in righe or []]
 
+    def abbonamenti(self) -> list[dict]:
+        # Solo quel pezzo della riga, e solo di chi ce l'ha. A blocchi: una lettura sola si ferma a mille righe.
+        trovati, blocco = [], 1000
+        while True:
+            righe = (self.client.table("preferenze_utente").select("username, ab:dati->_abbonamento").not_.is_("dati->_abbonamento", "null")
+                     .order("username").range(len(trovati), len(trovati) + blocco - 1).execute().data or [])
+            trovati += righe
+            if len(righe) < blocco:
+                return [r["ab"] for r in trovati if isinstance(r.get("ab"), dict)]
+
     def gratis_attivi(self, giorno: str) -> int:
         # Solo il conto (count), nessuna riga: una lettura piccola anche con migliaia di utenti.
         r = (self.client.table("preferenze_utente").select("username", count="exact")
@@ -253,7 +266,7 @@ def _ottieni_backend():
         # Si rilegge tante volte per messaggio: qualche secondo di memoria evita i viaggi in rete.
         # scrivi/elimina toccano solo la riga di quell'utente: buttano solo la sua memoria, non quella di tutti.
         _backend = Cache(_BackendSupabase(create_client(config.SUPABASE_URL, config.SUPABASE_KEY)), {"leggi"},
-                         scritture_per_chiave={"scrivi", "elimina"}, passanti={"con_attivo", "gratis_attivi"})
+                         scritture_per_chiave={"scrivi", "elimina"}, passanti={"con_attivo", "gratis_attivi", "abbonamenti"})
     else:
         _backend = persistenza_locale.collega("preferenze", _BackendMemoria(), ["_dati"])
     return _backend
@@ -342,6 +355,11 @@ def utenti_con(chiave: str) -> list[str]:
     if chiave not in _BOOLEANE:
         return []
     return _ottieni_backend().con_attivo(chiave)
+
+
+def abbonamenti() -> list[dict]:
+    """Gli abbonamenti salvati di tutti, anche quelli finiti (abbonati.py)."""
+    return _ottieni_backend().abbonamenti()
 
 
 def gratis_attivi(giorno: str) -> int:

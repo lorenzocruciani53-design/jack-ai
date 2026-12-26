@@ -35,7 +35,7 @@ def avvisi() -> list[str]:
         if stripe.startswith(("sk_test_", "rk_test_")):
             fuori.append("Stripe con le chiavi di prova: nessun pagamento vero.")
     if config.ANTHROPIC_API_KEY and not _c("CLAUDE_TETTO_MESE"):
-        fuori.append("CLAUDE_TETTO_MESE non impostato: il ragionamento profondo si ferma a 15 $ al mese per tutto il server.")
+        fuori.append("CLAUDE_TETTO_MESE non impostato: la spesa del ragionamento a pagamento si ferma a 15 $ al mese, più quello che possono usare gli abbonati.")
     if not (config.R2_ACCESS_KEY_ID and config.R2_SECRET_ACCESS_KEY):
         fuori.append("Archivio R2 non configurato: gli allegati finiscono nel database (spazio poco) e i limiti per piano restano bassi.")
     if not config.VAPID_PRIVATE_KEY_PEM.strip():
