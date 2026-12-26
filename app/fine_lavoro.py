@@ -724,6 +724,10 @@ def per_ultimo(stato: dict, risposta) -> str:
     return _CONTROLLO + nota + " L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato."
 
 
+# «Di «Marco» ce ne sono due: per ora non ho toccato niente. Quale intendi?»: l'ha gia' detto lui, e sotto non serve «Attenzione: i file sono rimasti com'erano» (26/12/2026).
+_L_HA_GIA_DETTO = re.compile(r"(?i)\bnon\s+ho\s+(?:ancora\s+)?(?:toccato|cambiato|modificato|spostato|scritto|salvato|fatto)\s+(?:ancora\s+)?(?:niente|nulla|nessun\w*)\b|\b(?:sono|è|e'|resta|restano)\s+(?:tutt\w\s+)?(?:ancora\s+)?(?:rimast\w\s+)?com['’]\s?er(?:a|ano)\b")
+
+
 def la_verita(stato: dict, risposta: str) -> str:
     """Gliel'ha detto il controllo, e risponde come se niente fosse: la verita' si aggiunge in fondo."""
     detti = stato.get("rimandato") or ()
@@ -749,13 +753,13 @@ def la_verita(stato: dict, risposta: str) -> str:
             return risposta.rstrip() + "\n\n" + vero
     if "disegno" in detti and _niente_disegno(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: il disegno non è venuto, il foglio è rimasto vuoto."
-    if "file" in detti and _detto_dei_file(stato, risposta):
+    if "file" in detti and not _L_HA_GIA_DETTO.search(risposta) and _detto_dei_file(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: i file non li ho toccati, sono rimasti com'erano."
     if "dove" in detti and (vero := _posto_sbagliato(stato, risposta)[1]):
         return risposta.rstrip() + f"\n\nAttenzione: quello che ho sistemato è in «{vero}»."
     if "mai nato" in detti and (nome := da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))):
         return risposta.rstrip() + f"\n\nAttenzione: «{nome}» non l'ho creato, sul computer non c'è."
-    if "non cambiato" in detti and _non_cambiato(stato, risposta):
+    if "non cambiato" in detti and not _L_HA_GIA_DETTO.search(risposta) and _non_cambiato(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: quello che avevi chiesto di fare coi file non è ancora fatto, sono rimasti com'erano."
     if "mai aperto" in detti and (q := da_un_file.quale(estranei.chiesto(stato))) and da_un_file.manca(stato, risposta, estranei.chiesto(stato)):
         return risposta.rstrip() + (f"\n\nAttenzione: «{q['nome']}» non l'ho aperto, quindi quello che ho scritto non viene da lì." if not da_un_file._aperto(stato, q)

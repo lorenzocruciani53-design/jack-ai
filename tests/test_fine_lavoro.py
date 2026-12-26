@@ -387,5 +387,16 @@ for x in ("continua " * 9000, " " * 60000, "ora, " * 20000, "completa " * 90):
     F._un_ordine(stato("Rinomina le foto"), x), F._UN_ORDINE.match(x)
 ver(time.time() - inizio < 1, "testi enormi: in un attimo", round(time.time() - inizio, 2))
 
+# «Quale intendi?»: ha gia' detto che non ha toccato niente, e sotto non lo ripete (26/12/2026)
+vere = (F._non_cambiato, F._detto_dei_file)
+F._non_cambiato = F._detto_dei_file = lambda *_a: "manca"
+for quale, nota in (("non cambiato", "non è ancora fatto"), ("file", "i file non li ho toccati")):
+    s = {"sul_pc": True, "rimandato": {quale}, "chiesto": "togli Marco dalla lista"}
+    for detto in ("Di «Marco» ce ne sono due, e non voglio cambiare quello sbagliato: per ora non ho toccato niente.\n```scelta\nQuale intendi?\n- Marco Grassi\n- Marco Testa\n```",
+                  "Non ho ancora cambiato nulla: mi manca l'ora.", "I tuoi file sono com'erano: mi dici quale Marco?"):
+        ver(F.la_verita(s, detto) == detto, f"l'ha già detto lui: «{detto[:46]}…»", F.la_verita(s, detto))
+    for detto in ("Fatto: ho tolto Marco dalla lista.", "Ho tolto Marco. Non ho toccato gli altri."):
+        ver(nota in F.la_verita(s, detto), f"ma se dice che è fatto la verità si aggiunge: «{detto}»", F.la_verita(s, detto))
+F._non_cambiato, F._detto_dei_file = vere
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)
