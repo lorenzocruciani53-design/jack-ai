@@ -5446,7 +5446,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         firma = json.dumps([azione, a.get("file"), a.get("cartella"), a.get("in")], ensure_ascii=False, default=str)
         if firma not in stato.setdefault("file_riguardati", set()):  # rifatta uguale passa: ci ha pensato
             stato["file_riguardati"].add(firma)
-            a["chiesto"] = lavoro_pc.parole(estranei.chiesto(stato))
+            if not in_ordine.gia_visti(stato, azione, a):
+                a["chiesto"] = lavoro_pc.parole(estranei.chiesto(stato))
     if nome == "pc_file_leggi":
         if azione == "cerca" and (lavoro_pc.c_e_scritto(estranei.chiesto(stato)) or parole_vicine.non_lo_sa(estranei.chiesto(stato))):   # «in quale documento c'è scritto…»: si cerca anche dentro
             a["dentro"] = True
@@ -7874,6 +7875,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
         esito_pc = await _esegui_pc(stato, nome, argomenti)
+        if stato.get("sul_pc") and (suo := strumento_giusto.fra_i_suoi(nome, argomenti, esito_pc, stato["nomi_attivi"])):   # non e' nella cartella di Jack Code: e' uno dei file dell'utente
+            return await _esegui_chiamata(stato, {**call, "function": {"name": suo[0], "arguments": json.dumps(suo[1], ensure_ascii=False)}})
         if "crea_file" in stato["nomi_attivi"] and (nuovo := pronti_fogli.tutto_nuovo(nome, argomenti, esito_pc, estranei.intera(stato))):   # le righe ci sono, il foglio non ancora: si fa adesso
             return await _esegui_chiamata(stato, {**call, "function": {"name": "crea_file", "arguments": json.dumps(nuovo, ensure_ascii=False)}})
         risposta(esito_pc)
@@ -8227,7 +8230,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
                 argomenti.get("fogli"), argomenti.get("tabella"), guai := [])
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
-            rifatto = copie_inutili.rifatto(stato, quale := f"{tipo} {argomenti.get('titolo')}", argomenti)
+            rifatto = copie_inutili.rifatto(stato, quale := f"{tipo} {argomenti.get('titolo')}", argomenti, nella_cartella.uno_di_questi(estranei.intera(stato), nella_cartella.EST.get(tipo, "")))
             if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale, None)) in stato["media"] or rifatto and (era := stato.setdefault("creati_media", {}).get(quale)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
                 stato["media"].remove(era)
             stato.setdefault("creati_media", {})[quale] = stato["media"][-1]

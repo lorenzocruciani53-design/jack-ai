@@ -1100,6 +1100,9 @@ def _stona(quali: list[Path], a: dict) -> None:
     nomi = {p: piatto(p.name) for p in quali}
     if len(nomi) < 2 or any(p.is_dir() for p in quali):
         return
+    la = piatto(re.split(r"[\\/]", str(a.get("in") or "").rstrip("\\/"))[-1])
+    if len(la) > 3 and all(la in n for n in nomi.values()):   # «… da rifare» in «Da rifare»: vanno li' tutti per lo stesso motivo (26/12/2026)
+        return
     dette = [w for w in (piatto(x) for x in a.get("chiesto") or []) if len(w) > 4 and w.isalpha()]
     nominati = {p for p, n in nomi.items() if any(w in n for w in dette)}   # detti proprio cosi' come si chiamano
     for w in dette:

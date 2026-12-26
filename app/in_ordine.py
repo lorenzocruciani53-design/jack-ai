@@ -552,6 +552,16 @@ def con_l_asterisco(stato: dict, a: dict, chiesto) -> str:
             + ". Scrivi in «file» i nomi di quelli da spostare, uno per uno, o «*.pdf» se sono tutti dello stesso tipo.")
 
 
+def gia_visti(stato: dict, azione: str, a: dict) -> bool:
+    """Questi file li ha gia' letti, o li manda li' la regola dell'utente: un nome che «non sembra dello stesso tipo» non dice piu' niente. Dopo aver letto gli attestati, «corso.pdf» era rifiutato
+    perche' l'utente aveva detto «attestati» (26/12/2026)."""
+    nome = lambda f: re.split(r"[\\/]", str(f))[-1].lower()  # noqa: E731
+    file = a.get("file")
+    suoi = [nome(f) for f in (file if isinstance(file, list) else [file]) if f]
+    letti = {nome(d) for d in stato.get("documenti_letti") or ()} | {nome(f) for f in (stato.get("in_ordine") or {}).get("va_in") or ()}
+    return azione in ("sposta", "copia") and bool(suoi) and all(f in letti for f in suoi)
+
+
 def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:
     """Dove sono finiti davvero, detto dal PC."""
     o = stato.get("in_ordine")

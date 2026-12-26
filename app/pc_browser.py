@@ -2004,7 +2004,7 @@ def _clicca(m: dict, a: dict) -> dict:
         info, chi = _raggiungi(m, e, str(a.get("nome") or ""), confermato), str(e.get("n") or "")[:40]
         if info.get("scelta"):
             raise ErroreBrowser(f"«{chi}» è un menu a tendina: non si apre col clic, si sceglie con pc_browser_scrivi (stesso numero e nome) mettendo in "
-                                "«testo» una delle voci che vedi nell'elenco.")
+                                "«testo» una delle " + (f"sue voci{voci}." if (voci := pc_pagina.si_sceglie(e.get("o"), e.get("v"))) else "voci che vedi nell'elenco."))
         if info.get("file"):
             raise ErroreBrowser(f"«{chi}» vuole un file del PC: usa pc_browser_scrivi (stesso numero e nome) mettendo in «file» il percorso completo.")
     segno = cornice.passo(cornice.dice("Clicco «{}»", chi), dove=m["etichetta"])

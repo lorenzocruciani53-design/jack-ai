@@ -310,7 +310,7 @@ def controllate(chiesto, dette: dict[str, str], elenco: str = "", testi: dict | 
         if c not in (RESTA, _NON_SO):
             modi.setdefault(tuple(sorted(_parole(c))), {}).setdefault(c, 0)
             modi[tuple(sorted(_parole(c)))][c] += 1
-    come = {k: next((x for x in la if liscio(x) in {liscio(y) for y in v}), _come_persona(k, piatta, v, per_persona)) for k, v in modi.items()}   # noqa: B023
+    come = {k: next((x for x in la if tuple(sorted(_parole(x))) == k), _come_persona(k, piatta, v, per_persona)) for k, v in modi.items()}   # noqa: B023
     return {f: c if c in (RESTA, _NON_SO) else come[tuple(sorted(_parole(c)))] for f, c in buone.items()}
 
 
@@ -324,6 +324,83 @@ def d_accordo(una: dict[str, str], altra: dict[str, str]) -> tuple[dict[str, str
         else:
             no[f] = list(dict.fromkeys(x for x in (a, b) if x != _NON_SO))
     return sicuri, no
+
+
+# ---- quando sta scritto dentro ai documenti, lo sa il codice
+
+# «Partecipante: Galli Denis», «Cliente: Edil Nord srl»
+_ETICHETTA = re.compile(r"(?m)^[ \t>*•-]{0,4}+([^\W\d_][^:\n]{1,40}?)[ \t]{0,3}:[ \t]{1,4}+([^\s:][^\n]{1,80})$")
+_PER_OGNI = re.compile(r"\b(?:soto)?cartel\w{1,6}\b(?: (?!per\b|a\b|e\b|con\b)[\w']{1,20}){0,3}? (?:per|a) (?:(?:ogni|ciascun\w?|ognun\w) (?:singol\w )?)?([a-z]{4,20})\b|"
+                       r"\bper (?:ogni|ciascun\w?) (?:singol\w )?([a-z]{4,20})\b(?: [\w']{1,20}){0,6}? (?:soto)?cartel\w{1,6}\b")
+_PERSONE = re.compile(r"(?:person|operai|dipendent|lavorat|alun|aliev|student|pazient|soci|coleg|colaborat|figli|ragaz|bambin|inquilin|condomin|candidat|volontari|atlet|giocator|iscrit|corsist)\w{0,5}\Z")
+# Di chi e' il documento: «Docente», «Responsabile» e «Firma» sono di un altro, e qui non ci sono apposta.
+_DI_CHI = re.compile(r"(?:partecipant\w|corsist\w|nominativ\w|cognome e nome|nome e cognome|nome|lavorat\w{1,5}|dipendent\w|operai\w|intestat\w{1,5}(?: a)?|rilasciat\w a|asistit\w|pazient\w|alun\w|aliev\w|student\w{1,5}|iscrit\w|candidat\w|soci\w?|"
+                     r"atlet\w|giocator\w|teserat\w|inquilin\w|condomin\w|beneficiari\w|proprietari\w|participant|student|patient|employee|name|full name)\Z")
+_CONTORNO = frozenset("nome del dela delo del' di il la lo ragione sociale cognome e dati n".split())
+_TITOLI = re.compile(r"(?i)\A(?:(?:sig|signora|signor|dott|dottor|dottoressa|dr|ing|geom|avv|arch|prof|spett|gent)(?:\.? ?(?:ra|na|ssa|mo|ma|le))?\.? {1,3}){1,2}+(?=[^\W\d_]{2})")
+_DOPO_IL_NOME = re.compile(r" ?[,;(|]| [-–—] | (?:nat[oa]|cod(?:ice)?\.? fisc|c\.? ?f\.?|p\.? ?iva|tel)\b", re.I)
+
+
+def _voce(v: str, persona: bool) -> str:
+    """«Sig. GALLI DENIS, nato a Latina» -> «Galli Denis»: buono per il nome di una cartella."""
+    v = " ".join(v.split())
+    v = " ".join(re.sub(r'[\\/:*?"<>|]+', " ", _DOPO_IL_NOME.split(_TITOLI.sub("", v) if persona else v)[0]).split()).strip(" .")[:60]
+    return v.title() if persona and v.isupper() else v
+
+
+def _nome_e_cognome(v: str, chiesto_piatto: str, prima_il_cognome: bool) -> str:
+    """«Galli Denis» -> «Denis Galli», o al contrario se l'ha detto l'utente. Se nessuno dei due e' un nome che si conosce, vale come sono scritti gli altri."""
+    parti = v.split()
+    noti = [liscio(p) in _NOMI for p in parti]
+    cognome_prima = noti[-1] if noti[0] != noti[-1] else prima_il_cognome
+    if "cognome" not in chiesto_piatto or not 2 <= len(parti) <= 3 or cognome_prima == bool(_PRIMA_IL_COGNOME.search(chiesto_piatto)):
+        return v
+    quanti = 2 if len(parti) == 3 and sum(noti) == 2 and noti[1] else 1   # «Rossi Maria Grazia»
+    return " ".join([*parti[-quanti:], *parti[:-quanti]] if cognome_prima else [*parti[quanti:], *parti[:quanti]])
+
+
+def scritto_dentro(chiesto, file: list[str], testi: dict | None, elenco: str = "") -> dict[str, str]:
+    """{file: cartella}, letta nei documenti: «una cartella per ogni operaio», e dentro c'e' «Partecipante: Galli Denis»; «una per cliente», e c'e' «Cliente: Edil Nord». Vuoto = non si vede con certezza.
+    Provando con un'AI vera, sette attestati finiti in «Scarti», una cartella che nessuno aveva nominato (26/12/2026)."""
+    piatta, testi = vuole_fare._piatta(str(chiesto or "")[:6000]), testi or {}
+    m, letti = _PER_OGNI.search(piatta), [f for f in file if str(testi.get(f) or "").strip()]
+    if not m or len(letti) < 2:
+        return {}
+    cosa = m[1] or m[2]
+    persone, radice, voci = bool(_PERSONE.match(cosa)), in_ordine._radice(cosa), {}
+    for f in letti:
+        sue: dict[str, str] = {}
+        for k, v in _ETICHETTA.findall(str(testi[f])[:6000]):
+            sue.setdefault(" ".join(vuole_fare._piatta(k).replace("/", " e ").split()), v)
+        if persone and sue.get("nome") and sue.get("cognome"):   # su due righe
+            sue["nome"] = f"{sue['nome']} {sue.pop('cognome')}"
+        for k, v in sue.items():
+            if len(v := _voce(v, persone)) > 1:
+                voci.setdefault(k, {})[f] = v
+    buone = {}
+    for k, v in voci.items():
+        if len(v) * 10 < len(letti) * 4 or len({liscio(x) for x in v.values()}) < 2:   # in pochi documenti, o uguale dappertutto: non e' quella
+            continue
+        if [in_ordine._radice(p) for p in k.split() if p not in _CONTORNO] == [radice]:
+            buone[k] = 2
+        elif persone and _DI_CHI.match(k) and sum(2 <= len(x.split()) <= 4 and bool(set(_parole(x)) & _NOMI) for x in v.values()) * 10 >= len(v) * 6:
+            buone[k] = 1
+    if not buone:
+        return {}
+    meglio = max((p, len({liscio(x) for x in voci[k].values()})) for k, p in buone.items())
+    quali = [k for k, p in buone.items() if (p, len({liscio(x) for x in voci[k].values()})) == meglio]
+    if len(quali) != 1:
+        return {}
+    dette = voci[quali[0]]
+    if persone:
+        come = [[liscio(p) in _NOMI for p in v.split()] for v in dette.values()]
+        prima_il_cognome = sum(x[-1] and not x[0] for x in come) > sum(x[0] and not x[-1] for x in come)
+        dette = {f: _nome_e_cognome(v, piatta, prima_il_cognome) for f, v in dette.items()}
+        for f in letti:   # «Si attesta che DENIS GALLI…»: e' uno di loro, e uno solo
+            parole = set(_parole(testi[f]))
+            if f not in dette and len(chi := {v for v in dette.values() if set(_parole(v)) <= parole}) == 1:
+                dette[f] = chi.pop()
+    return {f: c for f, c in controllate(chiesto, dette, elenco, testi).items() if c not in (RESTA, _NON_SO)}
 
 
 # ---- dal principio alla fine
@@ -360,12 +437,15 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
 
     o = stato.get("in_ordine") or {}
     una = {**dict(o.get("va_in") or {}), **{f: RESTA for f in o.get("fermi") or []}} if o.get("cartella") == cartella and o.get("con_regole") else {}   # quello che si e' capito dalle parole e' gia' un parere
-    sue = in_ordine.davanti(chiesto, file)   # «le scarpine in Neonato, che siano schemi o foto non importa»: queste non si chiedono (26/12/2026)
+    scritte = scritto_dentro(chiesto, file, testi, elenco)
+    sue = {**scritte, **in_ordine.davanti(chiesto, file)}   # «le scarpine in Neonato, che siano schemi o foto non importa»: queste non si chiedono (26/12/2026)
     file = [f for f in file if f not in sue]
     if not file:
         return sue, {}
     pezzi = [file[i:i + INSIEME] for i in range(0, len(file), INSIEME)]
     risposte = await asyncio.gather(*(di(x) for x in pezzi), *(di(x[::-1]) for x in pezzi if not una))
+    if not any(risposte) and scritte:
+        return sue, {f: [] for f in file}
     if not any(risposte):   # nessuno ha risposto in tempo: alla prossima occhiata si richiede, invece di lasciar perdere (26/12/2026)
         stato["in_quale"].remove(cartella)
         stato["dividi_a_vuoto"] = stato.get("dividi_a_vuoto", 0) + 1
@@ -386,6 +466,6 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
                 sicuri[f] = c
                 no.pop(f, None)
     dove = {tuple(_parole(c)) for c in sicuri.values() if c != RESTA}
-    if len(dove) < 2 and len(file) >= 6 or not dove:   # tutti nello stesso posto: non ha capito
+    if not scritte and (len(dove) < 2 and len(file) >= 6 or not dove):   # tutti nello stesso posto: non ha capito
         return {}, {}
     return {**sicuri, **sue}, no

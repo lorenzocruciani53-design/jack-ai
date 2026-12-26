@@ -75,6 +75,37 @@ c = Q.controllate("Una cartella per ogni cliente, e mettici le sue fatture.", {"
 ver(c["Ditta Verdi.pdf"] == "Ditta Verdi", "il cliente che si chiama come il file ha la sua cartella", c)
 ver(Q._da_li("Fatture", ELENCO_) == "Fatture" and Q._da_li("Attestati", ELENCO_) == Q.RESTA and Q._da_li("2026/Marzo", ELENCO_) == "2026/Marzo", "le altre cartelle restano come sono", Q._da_li("Attestati", ELENCO_))
 
+# ---- quando sta scritto dentro ai documenti, lo sa il codice: «Partecipante: Galli Denis», «Cliente: Edil Nord srl» (26/12/2026)
+SENZA_CALENDARIO = {f: c for f, c in GIUSTE.items() if c != Q.RESTA}
+c = Q.scritto_dentro(OPERAI, list(CARTE), CARTE, ELENCO_)
+ver(c == SENZA_CALENDARIO, "ogni attestato alla sua persona, anche quelli con «si attesta che»; il calendario non si sa", c)
+c = Q.scritto_dentro(OPERAI.replace("con nome e cognome", "con cognome e nome"), list(CARTE), CARTE, ELENCO_)
+ver(c["corso.pdf"] == "Galli Denis" and c["scan0022.pdf"] == "Orsini Teresa", "«cognome e nome»: prima il cognome", c)
+FATTURE = {"a.pdf": "Fattura n. 3\nCliente: Edil Nord srl - P.IVA 01234567890\nTotale: 120,00", "b.pdf": "Fattura n. 4\nCliente: Bar Sport, via Roma 3\nTotale: 80,00", "c.pdf": "Fattura n. 5\nCliente: EDIL NORD SRL\nTotale: 60,00"}
+E3 = "PC1: Documenti/Fatture (C:\\x\\Fatture): 0 cartelle, 3 file.\n" + "\n".join(f"- {f} — 1 KB, 01/12/2026 10:00" for f in FATTURE)
+for frase in ("Le fatture nella cartella Fatture: fai una cartella per ogni cliente e mettici le sue.", "per ogni cliente fammi una cartella con dentro le sue fatture", "dividile in cartelle per cliente", "una cartella a ciascun cliente"):
+    c = Q.scritto_dentro(frase, list(FATTURE), FATTURE, E3)
+    ver({k: v.lower() for k, v in c.items()} == {"a.pdf": "edil nord srl", "b.pdf": "bar sport", "c.pdf": "edil nord srl"} and len(set(c.values())) == 2, f"«{frase[:50]}»", c)
+DUE_RIGHE = {f"{i}.pdf": f"SCHEDA\nCognome: {co}\nNome: {no}\nData di nascita: 3/4/1980" for i, (no, co) in enumerate((("Anna", "Verdolini"), ("Marco", "Bruni"), ("Anna", "Verdolini")))}
+c = Q.scritto_dentro("una cartella per ogni paziente, col nome e cognome", list(DUE_RIGHE), DUE_RIGHE, E3)
+ver(c == {"0.pdf": "Anna Verdolini", "1.pdf": "Marco Bruni", "2.pdf": "Anna Verdolini"}, "nome e cognome su due righe", c)
+STRANI = {"1.pdf": "Partecipante: Galli Denis", "2.pdf": "Partecipante: Kovac Dragomir", "3.pdf": "Partecipante: sig.ra Orsini Teresa, nata a Latina", "4.pdf": "Partecipante: ROSSI MARIA GRAZIA"}
+c = Q.scritto_dentro(OPERAI, list(STRANI), STRANI, E3)
+ver(list(c.values()) == ["Denis Galli", "Dragomir Kovac", "Teresa Orsini", "Maria Grazia Rossi"], "un nome che non si conosce si gira come gli altri; via «sig.ra» e «nata a»", c)
+for perche, frase, carte in (("solo il docente", OPERAI, {"1.pdf": "Docente: Carlo Neri\nSi attesta che Denis Galli", "2.pdf": "Docente: Anna Verdi\nSi attesta che Marco Bruni"}), ("una persona sola", OPERAI, {"1.pdf": "Partecipante: Galli Denis", "2.pdf": "Partecipante: Galli Denis"}),
+                             ("non per ognuno", "metti gli attestati in Attestati e le foto in Foto", CARTE), ("per anno, e dentro c'è «Anno di nascita»", "una cartella per ogni anno", {"1.pdf": "Anno di nascita: 1980", "2.pdf": "Anno di nascita: 1990"}),
+                             ("in pochi", OPERAI, {**{f"{i}.pdf": "Volantino del centro" for i in range(8)}, "x.pdf": "Partecipante: Galli Denis", "y.pdf": "Partecipante: Bruni Marco"}), ("due etichette buone", OPERAI, {"1.pdf": "Partecipante: Galli Denis\nIntestato a: Bruni Marco", "2.pdf": "Partecipante: Bruni Marco\nIntestato a: Galli Denis"}),
+                             ("niente letto", OPERAI, {}), ("dentro non c'è niente", OPERAI, {"1.pdf": "", "2.pdf": None}), ("senza richiesta", None, CARTE)):
+    c = Q.scritto_dentro(frase, list(carte), carte, E3)
+    ver(c == {}, f"qui non si sa: {perche}", c)
+c = Q.scritto_dentro(OPERAI, list(CARTE), CARTE, ELENCO_ + "\n- Bruni Marco/ (2 file)")
+ver(c["scan0021.pdf"] == "Bruni Marco" and c["scan0022.pdf"] == "Teresa Orsini", "la cartella che c'è già si tiene, col nome che ha", c)
+import time  # noqa: E402
+for storto in ("Partecipante: " * 300, "Cliente:" + " " * 5000, "a: b\n" * 1000, "x" * 6000, "Sig. " * 1200):
+    t = time.process_time()
+    Q.scritto_dentro(OPERAI, ["1.pdf", "2.pdf"], {"1.pdf": storto, "2.pdf": storto + " "}, E3), Q.scritto_dentro(storto, ["1.pdf", "2.pdf"], {"1.pdf": "Partecipante: Galli Denis", "2.pdf": "Partecipante: Bruni Marco"}, E3)
+    ver(time.process_time() - t < 1.5, f"testi storti: {storto[:14]!r}", time.process_time() - t)
+
 # ---- la risposta, scritta in tanti modi, e quella che non vale
 F = ["a schema.pdf", "b foto.jpg", "c.txt"]
 for r, atteso in (("1 = Schemi\n2 = Foto\n3 = RESTA", ["Schemi", "Foto", "RESTA"]), ("1. a schema.pdf → «Schemi»\n2. b foto.jpg -> Foto\n3. c.txt = resta", ["Schemi", "Foto", "RESTA"]), ("**1** = cartella Schemi\n2: Foto\n3) ?", ["Schemi", "Foto", "?"]),
@@ -147,18 +178,46 @@ ver(r.startswith("NON SPOSTATO") and "va in «Neonato»" in r and com_e(d) == {*
 # ---- i nomi non dicono niente: si guarda dentro
 CORSI = ("Nei Documenti c'è la cartella Attestati, con i corsi dei miei operai. I file hanno nomi che non dicono niente, bisogna aprirli. Dentro Attestati fammi una cartella per ogni persona, con nome e cognome, e spostaci dentro i suoi.")
 GENTE = {"scan0021.txt": "Marco Bruni", "attestato (2).txt": "Marco Bruni", "doc-4471.txt": "Michela Bruni", "IMG_0098.txt": "Michela Bruni", "corso.txt": "Denis Galli", "calendario corsi.txt": "RESTA"}
-pulita()
-d = DOC / "Attestati"
-d.mkdir(parents=True)
-for i, (n, chi) in enumerate(GENTE.items()):
-    (d / n).write_text("Calendario dei corsi 2027" if chi == "RESTA" else f"Si attesta che {chi.upper()} ha frequentato il corso {i}" if i % 2 else f"Partecipante: {' '.join(chi.split()[::-1])}\nCorso {i}", encoding="utf-8")
-risponde(GENTE, {1: {"attestato (2).txt": "Bruni Marco"}})
-s = stato(CORSI)
-r = leggi(s, azione="elenca", cartella="Documenti/Attestati")
-ver("MARCO BRUNI" in DOMANDE[0] or "Bruni Marco" in DOMANDE[0], "nella domanda c'e' quello che sta scritto dentro", DOMANDE[0][-700:])
-for nome, a in list(s["da_fare_lei"]):
-    usa(s, nome, **a)
-ver(com_e(d) == GENTE, "una cartella per persona, col nome scritto sempre uguale", com_e(d))
+
+
+def attestati(partecipante):
+    pulita()
+    d = DOC / "Attestati"
+    d.mkdir(parents=True)
+    for i, (n, chi) in enumerate(GENTE.items()):
+        (d / n).write_text("Calendario dei corsi 2027" if chi == "RESTA" else f"Si attesta che {chi.upper()} ha frequentato il corso {i}" if i % 2 else f"{partecipante}{' '.join(chi.split()[::-1])}\nCorso {i}", encoding="utf-8")
+    return d
+
+
+async def zitta(*_a, **_k):
+    return ""
+for come, partecipante in (("dentro non c'e' scritto di chi e'", "Rilasciato il 3 maggio. "), ("c'e' «Partecipante:»", "Partecipante: "), ("c'e' «Partecipante:», e l'AI non risponde", "Partecipante: ")):
+    d = attestati(partecipante)
+    risponde(GENTE, {1: {"attestato (2).txt": "Bruni Marco"}})
+    if "non risponde" in come:
+        R._una_riga = zitta
+    s = stato(CORSI)
+    r = leggi(s, azione="elenca", cartella="Documenti/Attestati")
+    if partecipante.startswith("Rilasciato"):
+        ver("MARCO BRUNI" in DOMANDE[0], "nella domanda c'e' quello che sta scritto dentro", DOMANDE[0][-700:])
+    elif "non risponde" not in come:
+        ver("Calendario dei corsi" in DOMANDE[0] and "BRUNI" not in DOMANDE[0], "si chiede solo di quello che non dice di chi e'", DOMANDE[0][-700:])
+    for nome, a in list(s["da_fare_lei"]):
+        usa(s, nome, **a)
+    ver(com_e(d) == GENTE, f"una cartella per persona, col nome scritto sempre uguale: {come}", com_e(d))
+
+# ---- «attestati», e uno si chiama «corso»: letto, si sa che cos'e', e non si ferma piu' niente (AI vera, 26/12/2026)
+for letti in (True, False):
+    pulita()
+    d = DOC / "Corsi"
+    d.mkdir(parents=True)
+    for n in ("attestato.txt", "attestato (2).txt", "corso.txt", "altro.txt"):
+        (d / n).write_text("Partecipante: Galli Denis", encoding="utf-8")
+    s = stato("Gli attestati di Denis Galli che sono in Documenti/Corsi spostali in Documenti/Corsi/Denis Galli.")
+    if letti:
+        s["documenti_letti"] = {f"Documenti/Corsi/{n}": "Partecipante: Galli Denis" for n in ("attestato.txt", "attestato (2).txt", "corso.txt")}
+    r = usa(s, azione="sposta", cartella="Documenti/Corsi", file=["attestato.txt", "attestato (2).txt", "corso.txt"], **{"in": "Documenti/Corsi/Denis Galli"})
+    ver(("non sembra dello stesso tipo" in r) != letti and ((d / "Denis Galli" / "corso.txt").exists() == letti), "gia' letti: vanno" if letti else "mai aperti: prima si fa notare", r[:300])
 
 # ---- il nome della cartella, e niente altro
 for detto, attese in (("Metti le foto in Foto che sta sul desktop e i pdf in Carte", ["Foto", "Carte"]), ("le ricevute mettile in una cartella Per il commercialista e il resto in Altro", ["Per il commercialista", "Altro"])):

@@ -104,6 +104,7 @@ _PIU_D_UNO = re.compile(rf"\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci
 
 
 _DA_FARE = re.compile(rf"\b{_CREA}\b", _I)
+_PER_OGNI = re.compile(r"\bper (?:ogni|ognun[oa]|ciascun[oa]?)\b|\bfor (?:each|every)\b", _I)
 
 
 def piu_d_uno(chiesto) -> bool:
@@ -111,7 +112,30 @@ def piu_d_uno(chiesto) -> bool:
     lettera di Mario finiva nel cestino). Nel dubbio si': un file in piu' si butta, uno perso no."""
     chiesto = str(chiesto or "")[:3000]
     m = _DA_FARE.search(chiesto)   # «ci sono cinque ricevute: fammi un foglio Excel…»: conta quello che c'e' da fare
-    return bool(_PIU_D_UNO.search(chiesto[m.start():] if m else chiesto))
+    return bool(_PIU_D_UNO.search(chiesto[m.start():] if m else chiesto) or m and _PER_OGNI.search(re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]))   # «per ogni cliente fammi una lettera»
+
+
+_DI_QUEL_TIPO = {   # le parole con cui si chiede un documento cosi': «un foglio Excel» e' una volta sola
+    ".xlsx": re.compile(r"\b(?:(?:fogli[oa]?|tabell[ae]|file|document[oi]|tables?|spreadsheets?|sheets?)\s+(?:di calcolo\s+)?(?:in\s+|di\s+)?)?(?:excel|xlsx)\b|\b(?:fogli[oa]? di calcolo|tabell[ae]|fogli[oa]?|spreadsheets?|sheets?|tables?)\b", _I),
+    ".docx": re.compile(r"\b(?:(?:letter[ae]|relazion[ei]|verbal[ei]|testi?|file|document[oi]|letters?|reports?|documents?)\s+(?:in\s+|di\s+)?)?(?:word|docx)\b|\b(?:letter[ae]|relazion[ei]|verbal[ei]|document[oi]|letters?|reports?|documents?)\b", _I)}
+_TANTI = re.compile(r"\A(?:fogli(?! di calcolo)|tabelle|lettere|relazioni|verbali|documenti|testi|spreadsheets|sheets|tables|letters|reports|documents)\b", _I)
+_NUMERO = re.compile(r"\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|\d{1,2}|i|gli|le|dei|degli|delle|alcun[ie]|tant[ie]|vari[ei]?|two|three|four|five|some|both|entramb[ie])\s+(?:\w+\s+)?\Z", _I)
+_UN_ALTRO = re.compile(r"\b(?:per|for)\s+(?:ogni|ognun[oa]|ciascun[oa]?|tutt[ie]|each|every|all)\b|\b(?:altr[oaie]|another|other|copi[ae]|cop(?:y|ies)|version[ei]?|versions?|volte|entramb[ie]|both)\b|"
+                       r"(?:,|\b(?:e|ed|o|and|or|poi|più))\s+(?:poi\s+|anche\s+|also\s+)?(?:una?|uno|one|a)\s+(?:per|a|ad|al|allo|alla|ai|alle|con|di|del|della|senza|for|to|with|of|without)\b", _I)
+
+
+def uno_di_questi(chiesto, est: str) -> bool:
+    """Di documenti di quel tipo ne ha chiesto uno solo, anche se insieme ne vuole uno d'un altro («un foglio Excel e una lettera in Word»): un secondo con lo stesso titolo e le stesse righe e' il primo
+    corretto. «Due preventivi uguali, uno con 3 pezzi e uno con 4» no: restano tutti e due (26/12/2026). Nel dubbio no: un file in piu' si butta, uno perso non torna."""
+    chiesto = str(chiesto or "")[:3000]
+    if not piu_d_uno(chiesto):
+        return True
+    m = _DA_FARE.search(chiesto)
+    volte = list(_DI_QUEL_TIPO[est].finditer(chiesto, m.start() if m else 0)) if est in _DI_QUEL_TIPO else []
+    if len(volte) != 1 or _TANTI.match(volte[0].group()) or _NUMERO.search(chiesto[max(0, volte[0].start() - 30):volte[0].start()]):
+        return False
+    pezzi = re.split(r"[.!?;\n]", chiesto[:volte[0].start()])[-1].split(",")   # «una cartella per ogni persona, e una lettera»: per ogni persona e' la cartella; «per ogni cliente, fammi una lettera»: la lettera
+    return not (len(pezzi) > 1 and _UN_ALTRO.match(pezzi[0].strip()[:200])) and not _UN_ALTRO.search(pezzi[-1][-200:] + " # " + re.split(r"[.!?;\n]", chiesto[volte[0].end():volte[0].end() + 90])[0])
 
 
 def nome(chiesto: str, titolo, est: str, usati=()) -> str:

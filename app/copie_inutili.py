@@ -109,11 +109,12 @@ def _dentro(argomenti: dict) -> set[str]:
     return fuori
 
 
-def rifatto(stato: dict, quale: str, argomenti: dict) -> bool:
-    """crea_file con lo stesso titolo, un attimo dopo, e quasi le stesse righe: e' quello di prima corretto, e prende il suo posto. Restavano «Attestati.xlsx», sbagliato, e «Attestati (2).xlsx» (26/12/2026)."""
+def rifatto(stato: dict, quale: str, argomenti: dict, uno: bool = True) -> bool:
+    """crea_file con lo stesso titolo, un attimo dopo, e quasi le stesse righe: e' quello di prima corretto, e prende il suo posto. Restavano «Attestati.xlsx», sbagliato, e «Attestati (2).xlsx» (26/12/2026).
+    uno: di quel tipo ne ha chiesto uno solo (nella_cartella.uno_di_questi); se ne voleva due quasi uguali restano tutti e due."""
     prima, adesso = stato.setdefault("creati_qui", {}).get(quale), _dentro(argomenti)
     stato["creati_qui"][quale] = adesso
-    return bool(prima) and len(prima & adesso) * 2 >= len(prima)
+    return uno and bool(prima) and len(prima & adesso) * 2 >= len(prima)
 
 
 def suo(stato: dict, a: dict) -> bool:

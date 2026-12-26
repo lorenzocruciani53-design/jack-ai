@@ -280,12 +280,26 @@ def _aspetta_quella(titolo: str) -> str:
             "si lavora qui.")
 
 
+def _quasi(detto: str, aperte: list[dict]) -> dict | None:
+    """«Autoscuola Verdini», e la finestra e' «Autoscuola Verdolini - Segreteria»: una parola storta sola, e una finestra sola che le somiglia (26/12/2026). Metterla davanti non cambia niente."""
+    from difflib import SequenceMatcher
+    from . import programmi
+    parole = programmi.piatto(detto[:200]).split()[:12]
+
+    def va(f: dict) -> bool:
+        sue = programmi.piatto(f["titolo"][:300]).split()
+        storte = [p for p in parole if p not in sue]
+        return len(storte) == 1 and len(storte[0]) >= 5 and any(x[:3] == storte[0][:3] and SequenceMatcher(None, storte[0], x).ratio() >= 0.75 for x in sue)
+    buone = [f for f in aperte if va(f)] if len(parole) > 1 else []
+    return buone[0] if len(buone) == 1 else None
+
+
 def _quella_che_dice(cerca: str, tutte: list, numero) -> list:
     """Il titolo fra virgolette, o detto a parole sue («il gestionale»): la finestra e' quella (25/12/2026: per due virgolette «Nessuna finestra aperta»)."""
     from . import finestre_pc
     pulito = cerca.strip(" \"'«»“”‘’`.")
     aperte = finestre_pc._aperte()
-    f = next((f for f in aperte if pulito and pulito in " ".join(f["titolo"].split()).lower()), None) or finestre_pc.quale(pulito, aperte)
+    f = next((f for f in aperte if pulito and pulito in " ".join(f["titolo"].split()).lower()), None) or finestre_pc.quale(pulito, aperte) or _quasi(pulito, aperte)
     return [t for t in tutte if f and numero(t) == f["numero"]][:1]
 
 

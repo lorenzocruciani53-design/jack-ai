@@ -100,4 +100,24 @@ ver(c.leggi(st, azione="leggi", file="foto 1 12.txt").startswith("Errore"), "ma 
 (c.DOC / "mare d' inverno.txt").write_text("un altro", encoding="utf-8")
 ver(c.leggi(st, azione="leggi", file="mare dinverno.txt").startswith("Errore"), "se vanno bene in due non ne sceglie uno")
 ver("azione «scrivi»" in c.usa(st, azione="cambia_testo", file=["Documenti/Mostra/opere.txt"], testo="riga uno\nriga due\nriga tre\nriga quattro"), "il testo intero dato a cambia_testo: si dice come si fa")
+
+# ---- «leggi_file» guarda solo la cartella di Jack Code: se li' non c'e', e' uno dei file dell'utente (AI vera, 26/12/2026)
+c.pulita()
+(c.DOC / "Mostra" / "Cartellini").mkdir(parents=True)
+CARTELLINO = c.DOC / "Mostra" / "Cartellini" / "mare d'inverno.txt"
+CARTELLINO.write_text("Mare d'inverno\nLivia Sarti, 2024\nolio su tela\n50 x 75 cm", encoding="utf-8")
+vuota = c.BASE / "sessione vuota"
+vuota.mkdir()
+VOGLIO = "Nei Documenti c'è la cartella Mostra, e dentro Cartellini: correggi il cartellino di «Mare d'inverno», la misura giusta è 50 x 70 cm."
+r, volte = c.jack(VOGLIO, [("elenca_cartella", {"percorso": "Documenti/Mostra/Cartellini"})], [("leggi_file", {"percorso": "Documenti/Mostra/Cartellini/mare d'inverno.txt"})],
+                  [("modifica_file", {"percorso": "Documenti/Mostra/Cartellini/mare d'inverno.txt", "vecchio": "50 x 75 cm", "nuovo": "50 x 70 cm"})], "Ho corretto la misura: adesso è 50 x 70 cm.", cartella=str(vuota))
+esiti_ = [m["content"] for m in volte[-1] if m["role"] == "tool"]
+ver(any("mare d'inverno.txt" in x and "Documenti/Mostra/Cartellini" in x for x in esiti_) and any("Livia Sarti" in x for x in esiti_) and not any("non esiste" in x for x in esiti_), "lo strumento dei progetti trova i file dell'utente", [x[:200] for x in esiti_])
+ver("50 x 70 cm" in CARTELLINO.read_text(encoding="utf-8") and "50 x 75" not in CARTELLINO.read_text(encoding="utf-8") and "50 x 70" in r["reply"], "e li corregge", CARTELLINO.read_text(encoding="utf-8"))
+from app import strumento_giusto as G  # noqa: E402
+TUTTI = {"pc_file_leggi", "pc_file_cambia", "leggi_file", "modifica_file", "elenca_cartella"}
+for perche, nome, a, esito, attivi in (("c'e'", "leggi_file", {"percorso": "a.txt"}, "a.txt (3 righe)…", TUTTI), ("e' codice", "leggi_file", {"percorso": "src/app.py"}, "Errore: src/app.py non esiste.", TUTTI), ("la cartella di adesso", "elenca_cartella", {"percorso": "."}, "Errore: . non esiste.", TUTTI),
+                                       ("lo strumento non c'e'", "leggi_file", {"percorso": "a.txt"}, "Errore: a.txt non esiste.", {"leggi_file"}), ("un file nuovo", "scrivi_file", {"percorso": "a.txt", "testo": "x"}, "Errore: a.txt non esiste.", TUTTI),
+                                       ("un altro errore", "leggi_file", {"percorso": "a.txt"}, "Errore: a.txt e' aperto in un programma.", TUTTI), ("senza il testo nuovo", "modifica_file", {"percorso": "a.txt", "vecchio": "x"}, "Errore: a.txt non esiste.", TUTTI)):
+    ver(G.fra_i_suoi(nome, a, esito, attivi) is None, f"qui resta com'e': {perche}", G.fra_i_suoi(nome, a, esito, attivi))
 c.fine()

@@ -350,6 +350,8 @@ try:
     ver(False, "il manuale in mezzo alle fatture")
 except F.Errore as exc:
     ver("manuale lavatrice" in str(exc) and "Enel" not in str(exc) and "Non ho toccato niente" in str(exc), "il manuale in mezzo alle fatture si nota prima", exc)
+DA_RIFARE = [S / n for n in ("borsa appunti da rifare.txt", "presine schema da rifare.pdf", "scarpine schema da rifare.pdf")]
+ver(F._stona(DA_RIFARE, {"chiesto": ["schemi"], "in": "Desktop/Lana/Da rifare"}) is None, "«… da rifare» in «Da rifare»: vanno lì tutti per lo stesso motivo")
 ver(F._stona(P3[:3], {"chiesto": ["fatture"]}) is None and F._stona(P3, {"chiesto": ["manuale", "fatture"]}) is None and F._stona(P3, {}) is None, "se le ha nominate tutte, o non si sa, si va avanti")
 
 # ---- l'utente ha chiesto di stampare, non di spostare: i suoi file restano dove sono, quelli nati adesso si possono mettere a posto

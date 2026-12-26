@@ -343,6 +343,23 @@ def _detto_fra_i_dati(a: dict, per_nome: dict) -> tuple[str, dict] | None:
     return None
 
 
+_NON_QUI = re.compile(r"Errore: [^\n]{1,300}? non esiste\.")
+_CODICE = re.compile(r"\.(?:py|js|mjs|ts|tsx|jsx|html?|css|scss|json|ya?ml|toml|sh|bat|ps1|java|kt|c|h|cpp|cs|go|rs|rb|php|sql|vue|svelte|lock|gitignore|env)\Z", re.I)
+
+
+def fra_i_suoi(nome: str, a: dict, esito, attivi) -> tuple[str, dict] | None:
+    """leggi_file, modifica_file ed elenca_cartella guardano solo la cartella di Jack Code: se li' quel file non c'e', si cerca fra quelli dell'utente. Provando con un'AI vera, un cartellino sul desktop
+    «non esiste» due volte di seguito (26/12/2026). Per i file di un programma no: li' manca davvero."""
+    p = str(a.get("percorso") or "").strip() if isinstance(a, dict) else ""
+    if not p or p in (".", "./", "/") or _CODICE.search(p) or not _NON_QUI.match(str(esito or "")):
+        return None
+    if nome == "modifica_file":
+        return ("pc_file_cambia", {"azione": "cambia_testo", "file": p, "cerca": str(a["vecchio"]), "testo": str(a["nuovo"])}) if "pc_file_cambia" in attivi and a.get("vecchio") and a.get("nuovo") is not None else None
+    if "pc_file_leggi" not in attivi:
+        return None
+    return {"leggi_file": ("pc_file_leggi", {"azione": "leggi", "file": p}), "elenca_cartella": ("pc_file_leggi", {"azione": "elenca", "cartella": p})}.get(nome)
+
+
 def invece(nome: str, a: dict, tools: list[dict]) -> str:
     """Uno strumento che non c'e', chiamato per dire «niente», o per accenderne un altro che ha gia': la risposta che serve. "" = quella di sempre."""
     per_nome = {t["function"]["name"]: t for t in tools}

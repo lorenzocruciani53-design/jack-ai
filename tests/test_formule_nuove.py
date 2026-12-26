@@ -87,7 +87,12 @@ chiama({"titolo": "Altri conti", "tabella": con("=B2*3")}, s)
 ver(len(s["media"]) == 2, "un altro file non porta via il primo", s["media"])
 chiama({"tabella": con("=B2*3")}, s)
 chiama({"tabella": con("=B2*4")}, s)
-ver(len(s["media"]) == 3, "e quelli giusti restano tutti", s["media"])
+ver(len(s["media"]) == 2, "ne ha chiesto uno: quello corretto prende il posto di quello di prima", s["media"])
+s = {**nuovo(), "user_message": "Fammi due fogli Excel della spesa, uno coi prezzi per tre e uno coi prezzi per quattro"}
+s["messages"] = [{"role": "user", "content": s["user_message"]}]
+chiama({"tabella": con("=B2*3")}, s)
+chiama({"tabella": con("=B2*4")}, s)
+ver(len(s["media"]) == 2, "ne ha chiesti due quasi uguali: restano tutti e due", s["media"])
 
 # ================================================================== testi che cominciano con «=»
 for v in ("= vedi sotto", "=== Totale ===", "=", "==", "=== fine", "=> da pagare", "== Entrate ==", "= da definire con il cliente", "=="):

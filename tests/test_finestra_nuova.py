@@ -81,7 +81,7 @@ for k, v in vere.items():
 APERTE = [{"numero": 5, "titolo": "Etichette in Dispensa 2.0 - foglio non salvato", "exe": "etichette.exe", "ridotta": False}, {"numero": 6, "titolo": "Posta", "exe": "posta.exe", "ridotta": False}]
 vera, F._aperte = F._aperte, lambda: APERTE
 W = [N(_hWnd=a["numero"], title=a["titolo"]) for a in APERTE]
-for detto, giusta in (('"etichette in dispensa 2.0 - foglio non salvato"', 5), ("«posta»", 6), ("etichette dispensa", 5), ("fatture", None), ('""', None)):
+for detto, giusta in (('"etichette in dispensa 2.0 - foglio non salvato"', 5), ("«posta»", 6), ("etichette dispensa", 5), ("fatture", None), ('""', None), ("etichette in dispenza", 5), ("fatture in dispenza", None), ("dispenza", None)):
     t = S._quella_che_dice(detto, W, lambda w: w._hWnd)
     ver([w._hWnd for w in t] == ([giusta] if giusta else []), f"porta davanti {detto}: {'trovata' if giusta else 'non c e'}", t)
 F._aperte, F.mac.altrove = vera, altrove

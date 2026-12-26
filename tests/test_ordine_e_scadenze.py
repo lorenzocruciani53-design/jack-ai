@@ -72,6 +72,18 @@ A = lambda *righe: {"formato": "excel", "titolo": "Attestati", "fogli": [{"nome"
 ver(not copie_inutili.rifatto(st, "x Attestati", A(*CORPO[:3])) and copie_inutili.rifatto(st, "x Attestati", A(*CORPO)), "con una riga in piu': e' quello di prima, corretto")
 ver(not copie_inutili.rifatto(st, "x Attestati", A(["Anna", "a", "1/1/2030"], ["Bice", "b", "2/2/2030"])), "tutto un altro contenuto: e' un altro foglio")
 
+st = {}
+ver(not copie_inutili.rifatto(st, "x Attestati", A(*CORPO[:3]), False) and not copie_inutili.rifatto(st, "x Attestati", A(*CORPO), False), "se ne voleva due, il secondo non porta via il primo")
+from app import nella_cartella as N  # noqa: E402
+UNO, DUE = True, False
+for frase, est, voluto in ((CHIESTO, ".xlsx", UNO), (CHIESTO, ".docx", UNO), ("Fammi un foglio Excel con le spese", ".xlsx", UNO), ("Preparami una tabella Excel con i soci e una lettera in Word per il comune", ".xlsx", UNO),
+                           ("Preparami una tabella Excel con i soci e una lettera in Word per il comune", ".docx", UNO), ("Dentro Attestati fammi una cartella per ogni persona. Poi fammi un foglio Excel con i corsi e una lettera in Word", ".xlsx", UNO),
+                           ("Fammi due fogli Excel della spesa, uno per tre e uno per quattro", ".xlsx", DUE), ("Fammi un foglio Excel per ogni cliente", ".xlsx", DUE), ("Per ogni cliente fammi un foglio Excel", ".xlsx", DUE), ("Per ogni cliente, dentro Clienti, fammi un foglio Excel e una lettera", ".docx", DUE), ("Fammi un foglio Excel per gennaio, uno per febbraio e una lettera in Word", ".xlsx", DUE),
+                           ("Fammi una lettera per Mario e una per Anna", ".docx", DUE), ("Fammi un foglio Excel per gennaio e uno per febbraio", ".xlsx", DUE), ("Fammi un preventivo in Excel con lo sconto e un altro senza", ".xlsx", DUE),
+                           ("Fammi i fogli Excel dei turni e una lettera", ".xlsx", DUE), ("Fammi un foglio Excel in due copie e una lettera", ".xlsx", DUE), ("Fammi un foglio Excel dei turni e una tabella delle ferie", ".xlsx", DUE),
+                           ("Scrivi le lettere ai soci e fammi un foglio", ".docx", DUE), ("Fammi un pdf per Mario e uno per Anna", ".pdf", DUE), ("Make a spreadsheet with the costs and another one with the sales", ".xlsx", DUE)):
+    ver(N.uno_di_questi(frase, est) is voluto, f"{'uno solo' if voluto else 'più di uno'} ({est}): «{frase[:80]}»")
+
 # ------------------------------------------------------------ tutta la richiesta
 c.pulita()
 (c.DOC / "Attestati").mkdir(parents=True)
