@@ -105,6 +105,33 @@ ver(menu.in_vista({"hwnd": 9, "app": "chrome.exe", "elementi": []}, "") == "" an
 menu._voci_windows, FERMO[0] = vere, True
 menu.da_capo("")
 
+# --- una finestra che si sta ancora riempiendo («Servizi», 26/12/2026: 77 secondi): la domanda sui menu ha un tempo massimo, e finche' resta aperta non se ne fanno altre
+import threading  # noqa: E402
+import time  # noqa: E402
+
+FERMO[0], libera, LEGGE = False, threading.Event(), []
+
+
+def adagio(h):
+    LEGGE.append(h)
+    libera.wait(8)
+    return [{"via": ["Azione", "Riavvia il servizio..."], "tasti": "", "s": "", "net": h}]
+
+
+vere, vera_voci, menu._leggi_net, menu.TEMPO_MENU, menu.voci = menu._leggi_net, menu.voci, adagio, 0.4, (lambda: menu._voci_net())
+DATI = {"hwnd": GESTIONALE, "app": "mmc.exe", "elementi": [voce("File", "MenuItem", (0, 30, 40, 50))]}
+t = time.time()
+ver(menu.in_vista(DATI, "") == "" and time.time() - t < 2 and LEGGE == [GESTIONALE], f"i menu di una finestra che non risponde: dopo {time.time() - t:.1f} s si va avanti", LEGGE)
+t = time.time()
+ver(menu.in_vista(DATI, "") == "" and time.time() - t < 0.3 and LEGGE == [GESTIONALE], "e finche' quella domanda e' aperta non se ne fa un'altra", (time.time() - t, LEGGE))
+ver(elementi._APPESE.get(GESTIONALE) is not None, "la finestra e' segnata: intanto si legge guardandola")
+libera.set()
+elementi._APPESE[GESTIONALE].wait(3)
+ver("- Azione: Riavvia il servizio..." in menu.in_vista(DATI, ""), "quando ha finito di riempirsi i menu si dicono", LEGGE)
+menu._leggi_net, menu.TEMPO_MENU, menu.voci, FERMO[0] = vere, 3.0, vera_voci, True
+elementi._APPESE.clear()
+menu.da_capo("")
+
 # --- la guardia dei pagamenti guarda la finestra che c'e' in quel punto, non quella davanti
 pc_guardia._sotto = lambda x, y: NEGOZIO
 pc_guardia.finestra = lambda h: ("chrome.exe", "Chrome_WidgetWin_1", "Cassa - Negozio Verdolini - Google Chrome")

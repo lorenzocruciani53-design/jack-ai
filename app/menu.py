@@ -76,13 +76,31 @@ def _voci_windows() -> list[dict]:
     return voci
 
 
+TEMPO_MENU = 3.0   # secondi
+
+
 def _voci_net(finestra: int = 0) -> list[dict]:
-    """I menu dei programmi .NET (tanti gestionali): non sono quelli classici, ma le voci ci sono tutte anche a menu chiuso (24/12/2026: «esporta» non si trovava)."""
+    """I menu dei programmi .NET (tanti gestionali): non sono quelli classici, ma le voci ci sono tutte anche a menu chiuso (24/12/2026: «esporta» non si trovava).
+    Con un tempo massimo: a «Servizi» che si stava ancora riempiendo questa domanda da sola teneva fermo Jack anche 77 secondi (26/12/2026). TimeoutError = non l'ha detto in tempo."""
     from . import elementi
-    U, auto, u = elementi._uia()
-    finestra = int(finestra or u.GetForegroundWindow() or 0)
+    finestra = int(finestra or elementi._uia()[2].GetForegroundWindow() or 0)
     if occupati.occupato(finestra):   # ha una domanda aperta: a questo modo non risponderebbe per un minuto
         return []
+    if (vecchia := elementi._APPESE.get(finestra)) is not None and not vecchia.is_set():
+        raise TimeoutError
+    esito, fatto = elementi._da_parte(lambda: _leggi_net(finestra))
+    if not fatto.wait(TEMPO_MENU):
+        elementi._APPESE[finestra] = fatto   # finche' non risponde non le si chiede altro: la finestra intanto si legge guardandola
+        raise TimeoutError
+    trovate, errore = esito[0]
+    if errore:
+        raise errore
+    return trovate
+
+
+def _leggi_net(finestra: int) -> list[dict]:
+    from . import elementi
+    U, auto, _uu = elementi._uia()
     che_e, voci, fine = (lambda t: auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, t)), [], time.time() + 1.5
     cache = auto.CreateCacheRequest()
     for p in (U.UIA_NamePropertyId, U.UIA_IsEnabledPropertyId, U.UIA_AcceleratorKeyPropertyId):
@@ -198,7 +216,9 @@ def in_vista(dati: dict, chat: str) -> str:
             tutte = _voci_windows() or (_voci_net() if any(e["t"] == "MenuItem" for e in dati["elementi"]) else [])
         else:
             tutte = []
-    except Exception:  # noqa: BLE001 - un programma che non risponde: i menu si aprono col mouse
+    except Exception as e:  # noqa: BLE001 - un programma che non risponde: i menu si aprono col mouse
+        if isinstance(e, TimeoutError):   # sta ancora caricando: la prossima volta glielo si richiede
+            _DETTI.pop(chi, None)
         return ""
     voci = riassunto(tutte)
     primo = next((" > ".join(v["via"]) for v in tutte if " > ".join(v["via"][:-1]) == voci[2:].partition(":")[0]), "")
