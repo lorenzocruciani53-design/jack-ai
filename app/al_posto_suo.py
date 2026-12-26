@@ -16,7 +16,7 @@ import random
 import re
 import string
 
-from . import azioni_pc, da_riga_a_campi, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, voci_che_mostrano
+from . import azioni_pc, da_riga_a_campi, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, un_file_per_riga, voci_che_mostrano
 from .quale_riga import liscio
 
 MASSIMO = 6   # passi fatti dall'app in una richiesta (o in una tappa)
@@ -301,6 +301,8 @@ def _gia_fatta(stato: dict, nome: str, a: dict) -> bool:
         return True
     if nome == "pc_passi" and (messa := da_riga_a_campi.gia_messa(stato, a)) is not None:   # una riga degli appunti: conta se e' nel programma, comunque ce l'abbia messa
         return messa
+    if (fatto := un_file_per_riga.fatta(stato, nome, a)) is not None:   # il file di una riga dell'elenco: «Vento» non e' «Il vento»
+        return fatto
     detti = {k: v for k, v in a.items() if k not in ("pc", "spiegazione", "mi_aspetto", "mano", "numero", "sostituisci") and v not in ("", None, [], False)}
     file = [re.split(r"[\\/]", str(f))[-1].lower() for f in (a.get("file") if isinstance(a.get("file"), list) else [a.get("file")]) if f]
     for n, x, e in (*(stato.get("fatti_prima") or ()), *(stato.get("fatti_pc") or ())):   # fatti_prima: le tappe gia' chiuse
@@ -394,8 +396,9 @@ def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "", altre=()) -> 
     """La chiamata dell'app, scritta come quelle dell'AI. altre: quelle da fare subito dopo, nello stesso giro."""
     stato["dall_app"] = stato.get("dall_app", 0) + 1
     tutte = [*([(fai[0], a) for a in da_riga_a_campi.insieme(stato, fai[1])] if fai[0] == "pc_passi" else [fai]), *altre]
-    if _sposta(fai):   # la cartella divisa dall'app: tutti gli spostamenti insieme, e non una cartella per giro
-        tutte += [c for c in stato.get("da_fare_lei") or [] if _sposta(c) and c not in tutte and c not in (stato.get("fatte_dall_app") or ()) and not _gia_fatta(stato, *c)]
+    insieme = _sposta if _sposta(fai) else (lambda c: un_file_per_riga.suo(stato, c)) if un_file_per_riga.suo(stato, fai) else None
+    if insieme:   # la cartella divisa dall'app: tutti gli spostamenti insieme, e non una cartella per giro. E cosi' i file da scrivere, uno per ogni riga dell'elenco
+        tutte += [c for c in stato.get("da_fare_lei") or [] if insieme(c) and c not in tutte and c not in (stato.get("fatte_dall_app") or ()) and not _gia_fatta(stato, *c)][:None if insieme is _sposta else un_file_per_riga.INSIEME]
     stato.setdefault("fatte_dall_app", []).extend([fai, *(c for c in tutte if c != fai)])
     return {"role": "assistant", "content": detto or "", "tool_calls": [{"id": "".join(random.choices(string.ascii_letters + string.digits, k=9)), "type": "function", "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}} for n, a in tutte]}
 

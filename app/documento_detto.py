@@ -16,7 +16,7 @@ import json
 import re
 import time
 
-from . import da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, in_italiano, lavoro_pc, nella_cartella, vuole_fare
+from . import da_un_file, documenti_suoi, dopo_la_domanda, estranei, fatto_lingue, in_italiano, lavoro_pc, nella_cartella, un_file_per_riga, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 4
@@ -214,7 +214,7 @@ def subito(stato: dict) -> tuple[str, dict] | None:
         return None
     chiesto = estranei.chiesto_da_lui(stato)
     visti = {re.split(r"[\\/]", str(d))[-1].lower() for d in stato.get("fogli_visti") or ()}
-    if documenti_suoi._FANNE.search(chiesto) or nella_cartella.da_creare(chiesto):   # «fammi il volantino» col programma che sta in aquiloni.xlsx: com'e' fatto il foglio non basta, servono le righe (26/12/2026: orari inventati)
+    if documenti_suoi._FANNE.search(chiesto) or nella_cartella.da_creare(chiesto) or un_file_per_riga.vuole(chiesto):   # «fammi il volantino» col programma che sta in aquiloni.xlsx: com'e' fatto il foglio non basta, servono le righe (26/12/2026: orari inventati)
         visti = set()
     if da_un_file.rifatto(chiesto):   # «traduci welcome.txt»: quello si fa in una chiamata sola, senza leggerlo prima
         return None
