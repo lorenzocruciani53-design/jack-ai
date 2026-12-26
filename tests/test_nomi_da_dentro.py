@@ -247,6 +247,19 @@ for f_, n, giusto in (("compito italiano.docx", "Greta Sorrentino 2A docx", "Gre
     ver(N.col_punto({"azione": "rinomina", "file": [f_], "nomi": [n]})["nomi"] == [giusto], f"«{n}» su {f_}", N.col_punto({"azione": "rinomina", "file": [f_], "nomi": [n]}))
 ver(N.col_punto({"azione": "rinomina", "file": None, "nomi": 3}) == {"azione": "rinomina", "file": None, "nomi": 3} and N.col_punto({"azione": "sposta", "file": ["a"], "in": "b"})["in"] == "b", "dati storti: niente")
 
+# ---- le parole dette per i nomi, e «rifatto uguale passa» solo se una viene da qualche parte
+pulita()
+LIBERI = "Leggi i documenti della cartella Carte e rinominali con un nome che contenga il titolo di ognuno. A quello più vecchio aggiungi superato."
+prova = {"documenti_letti": {"Documenti/Carte/a.docx": "Ricevuta della ditta Verdolini\n7/3/2024\nTotale 20 euro"}}
+no = lambda n, c=LIBERI, s=None: D.nomi_non_suoi(s if s is not None else {**prova}, "rinomina", {"file": ["Documenti/Carte/a.docx"], "nomi": [n]}, c)  # noqa: E731
+ver(D.rinomina_da_dentro(LIBERI) and no("Ricevuta superato.docx") == "" and no("Superato.docx") == "", "«superato» l'ha detto l'utente: passa subito", (no("Ricevuta superato.docx"), no("Superato.docx")))
+s = {**prova}
+ver(no("Elenco temi.docx", s=s).startswith("NON RINOMINATO") and no("Elenco temi.docx", s=s).startswith("NON RINOMINATO"), "«Elenco temi»: fermo anche la seconda volta")
+s = {**prova}
+ver(no("Quittung Firma Verdolini Bezahlt Kopie.docx", s=s).startswith("NON RINOMINATO") and no("Quittung Firma Verdolini Bezahlt Kopie.docx", s=s) == "", "tradotto, con una parola vera: al secondo tentativo passa")
+s = {**prova}
+ver(no("2024-03-07 Beleg.docx", s=s).startswith("NON RINOMINATO") and no("2024-03-07 Beleg.docx", s=s) == "", "e con la data vera pure")
+
 # ---- testi enormi e strani
 t0, peggio = time.time(), (0, "")
 for lungo in ("Nome: " * 9000, "a" * 60_000, "A " * 30_000, "Rossi Anna 2B, " * 4000, "Classe 2B\n" * 6000, "1/1/2026 " * 7000, "Nome: Ada Neri\n" * 5000, " " * 60_000, "«" * 60_000, "rinominali con cognome, nome e classe " * 1500, "d'" * 30_000, "cognome_" * 8000, "Fattura n. " * 6000,
@@ -256,7 +269,7 @@ for lungo in ("Nome: " * 9000, "a" * 60_000, "A " * 30_000, "Rossi Anna 2B, " * 
     N.forma(lungo), N.forma("Rinominali con cognome, nome e classe. " + lungo), N.forma(lungo[:3000] + " rinominali con cognome e nome, per esempio " + lungo[:200]), D.parole_dette(lungo), N.risposte(lungo, [{"file": "a", "quale": "cognome", "fra": ["x", "y"]}])
     for come in (N.forma(TEMI), N.forma(BUSTE), N.forma(MESTIERI[0][0]), N.forma(MESTIERI[12][0]), N.forma(MESTIERI[6][0])):
         N.componi(come, ["a.txt", "b.txt"], {"a.txt": lungo, "b.txt": lungo[:6000]}, lungo)
-    N.col_punto({"azione": "rinomina", "file": ["a.docx"], "nomi": [lungo]})
+    N.col_punto({"azione": "rinomina", "file": ["a.docx"], "nomi": [lungo]}), D._viene_da_li(lungo[:6000], lungo, set(), lungo)
     peggio = max(peggio, (time.time() - t1, lungo[:20]))
 ver(peggio[0] < 1.5, "con testi enormi resta svelto", peggio)
 fine()

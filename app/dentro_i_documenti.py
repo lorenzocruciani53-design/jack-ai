@@ -182,29 +182,38 @@ def da_aprire_prima(stato: dict, azione: str, a: dict, chiesto) -> list[str]:
 
 
 def nomi_non_suoi(stato: dict, azione: str, a: dict, chiesto) -> str:
-    """«io.txt» -> «Rossi Carla.txt», e dentro a io.txt Carla Rossi non c'e'. Rifatto uguale passa."""
+    """«io.txt» -> «Rossi Carla.txt», e dentro a io.txt Carla Rossi non c'e'. Rifatto uguale passa, se almeno una parola viene dal documento o dall'utente: «Elenco temi» no (26/12/2026)."""
     if azione != "rinomina" or not isinstance(a.get("nomi"), list) or not rinomina_da_dentro(chiesto):
         return ""
     file = [str(f) for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
     if len(file) != len(a["nomi"]):
         return ""
-    storti = []
+    storti, dette = [], parole_dette(chiesto)   # «a quello piu' recente aggiungi bis»: «bis» l'ha detto lui
     for f, nuovo in zip(file, a["nomi"]):
-        testo, parole = _di(stato, f), [p for p in _parole(str(nuovo)) if p not in _parole(f)]
+        testo, parole = _di(stato, f), [p for p in _parole(str(nuovo)) if p not in _parole(f) and p not in dette]
         if not testo or not parole and _parole(f):
-            if testo and liscio(re.split(r"[\\/]", f)[-1]) != liscio(str(nuovo)) and _parole(str(nuovo)) and not any(p in liscio(testo) for p in _parole(str(nuovo))):
+            if testo and liscio(re.split(r"[\\/]", f)[-1]) != liscio(str(nuovo)) and _parole(str(nuovo)) and not any(p in liscio(testo) or p in dette for p in _parole(str(nuovo))):
                 storti.append((f, str(nuovo), testo))
             continue
         dentro = liscio(testo)
         if parole and sum(p in dentro for p in parole) * 2 <= len(parole) - (len(parole) == 1):
             storti.append((f, str(nuovo), testo))
     chiave = json.dumps([[f, n] for f, n, _t in storti], ensure_ascii=False)
-    if not storti or chiave in stato.setdefault("nomi_ripensati", set()):
+    if chiave in stato.setdefault("nomi_ripensati", set()):
+        storti = [x for x in storti if not _viene_da_li(x[1], x[2], dette, chiesto)]
+    if not storti:
         return ""
     stato["nomi_ripensati"].add(chiave)
     return ("NON RINOMINATO: il nome nuovo sta scritto dentro al file, e questi li' dentro non ci sono.\n"
             + "\n".join(f"- «{re.split(r'[\\/]', f)[-1]}» → «{n}»? Dentro c'e' scritto: «{' / '.join([r.strip() for r in t.splitlines() if r.strip()][:4])[:260]}»" for f, n, t in storti[:QUANTI])
-            + "\nRifai «rinomina» con i nomi giusti, uno per ogni file, nello stesso ordine.")
+            + "\nRifai «rinomina» con i nomi giusti, uno per ogni file, nello stesso ordine. Un file che non c'entra resta col suo nome: non metterlo nella chiamata.")
+
+
+def _viene_da_li(nuovo: str, testo: str, dette: set[str], chiesto) -> bool:
+    """Tradotto, abbreviato, con la data: basta una parola (o un numero) che sta nel documento, o che ha detto l'utente per i nomi. O sono tutte parole della richiesta."""
+    parole, sue = re.findall(r"[^\W\d_]{3,}", liscio(re.sub(r"\.\w{1,5}$", "", nuovo))), set(re.findall(r"[^\W_]+", liscio(testo)))
+    richiesta = set(re.findall(r"[^\W_]+", liscio(str(chiesto or "")[:6000])))
+    return any(p in sue or p in dette for p in parole) or any(n in sue for n in re.findall(r"\d{2,}", nuovo)) or bool(parole) and all(p in richiesta for p in parole)
 
 
 # ---- nel foglio ci sono tutti?
