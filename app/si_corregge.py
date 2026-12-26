@@ -766,6 +766,12 @@ def _perche(t: str, i: int, chiesto_piano: str) -> str:
 
 
 @functools.lru_cache(maxsize=64)
+def _senza_euro(a: _Valore, v: _Valore) -> bool:
+    """«20 euro a Paolo e 20 a Lucia, anzi 30 a Lucia»: sono gli stessi 20 euro, e quelli di Paolo restano (26/12/2026)."""
+    nudo = a if a.tipo == "numero" else v
+    return {a.tipo, v.tipo} == {"numero", "soldi"} and not nudo.cosa and _quanto(a.v["n"], True) == _quanto(v.v["n"], True)
+
+
 def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple[Cambio, ...]]:
     """(le correzioni, i dubbi): nei dubbi c'e' una parola che di solito corregge, ma la frase si puo' leggere anche in un altro modo."""
     if not _C_E_UNA_MARCA.search(liscio(testo[:6000])):
@@ -848,7 +854,7 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
         del_motivo = range(fine_parte, fine_parte + (_PERCHE.match(t, fine_parte).end() - fine_parte if motivo and _LO_SBAGLIO.search(motivo) else 0))
         for c, a, b in cc:
             altri = [v for v in valori if v is not a and v not in nuovi and v.da not in del_motivo]
-            uguali = [v for v in altri if (_stesso(c.tipo, c.da, v) or c.tipo == v.tipo == "numero" and not v.cosa and _quanto(v.v["n"]) == c.da[0]) and not _NEGATO.search(t[max(0, v.da - 24):v.da])]
+            uguali = [v for v in altri if (_stesso(c.tipo, c.da, v) or c.tipo == v.tipo == "numero" and not v.cosa and _quanto(v.v["n"]) == c.da[0] or _senza_euro(a, v)) and not _NEGATO.search(t[max(0, v.da - 24):v.da])]
             c.certo = not uguali
             c.sola = not [v for v in altri if v.tipo == c.tipo and v is not a.altro and not _stesso(c.tipo, c.a, v) and v not in (x for x, _y in usati)]
             c.intorno, c.motivo = la_cosa or _di_che_cosa(t, valori, a, fine, nuovi), motivo

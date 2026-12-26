@@ -113,6 +113,9 @@ def _italiano(testo: str) -> bool:
     return len(_PAROLE_ITALIANE.findall(testo)) > len(_PAROLE_DI_ALTRI.findall(testo))
 
 
+_TANTO_FA = re.compile(r"(?i)\b(?:ann[oi]|mes[ei]|giorn[oi]|settiman[ae]|or[ae]|minut[oi]|second[oi]|decenni|secoli|tempo|poco)\s{1,3}$")   # «una fattura di due anni fa»
+
+
 def _comandi(testo: str, italiano: bool | None = None):
     """Dove comincia ogni cosa da fare. «La stampa», «in download», «non cancellare» non lo sono."""
     italiano = _italiano(testo) if italiano is None else italiano
@@ -120,6 +123,8 @@ def _comandi(testo: str, italiano: bool | None = None):
         if m["altra"] and italiano or _NON_COMANDA.search(testo[max(0, m.start() - 14):m.start()]):
             continue
         dopo = testo[m.end():m.end() + 40]
+        if m[0].lower() == "fa" and _TANTO_FA.search(testo[max(0, m.start() - 14):m.start()]):
+            continue
         if _ABITUDINE.match(dopo) or _ANCHE_ALTRO.fullmatch(m[0]) and (
                 _E_UN_NOME.match(dopo) or not _LA_COSA_DOPO.match(dopo) and not _DOPO_UN_TAGLIO.search(testo[max(0, m.start() - 40):m.start()])):
             continue
@@ -150,6 +155,10 @@ def _coperto(testo: str) -> str:
     return testo
 
 
+# «Mi serve il codice del cancello, sta in una fattura di due anni fa. Trovalo e dimmi…»: chiedere una cosa e dire di trovarla e' un lavoro solo (26/12/2026)
+_TROVALO = re.compile(rf"(?i)^(?:[\s,.;:]|{_LEGA}[\s,])*(?:(?:trov|cerc|recuper|prend|apr|guard|legg)[aei](?:me)?l[oaie]\b|(?:find|look\s+for|get|open)\s+(?:it|them)\b|b[uú]scal[oa]s?\b|encu[eé]ntral[oa]s?\b|(?:cherche|trouve|prends)[- ]l(?:e|a|es)\b|(?:such|find)\w*\s+(?:ihn|sie|es)\b|(?:procure|encontre)[- ][oa]s?\b)")
+
+
 def pezzi(chiesto: str) -> list[str]:
     """La richiesta tagliata dove comincia un'altra cosa da fare. Rimessi in fila danno la richiesta com'era: niente si perde e niente si aggiunge."""
     testo, it = _coperto(chiesto), _italiano(chiesto)
@@ -170,7 +179,7 @@ def pezzi(chiesto: str) -> list[str]:
     fette = [chiesto[a:b] for a, b in zip([0, *punti], [*punti, len(chiesto)])]
     uniti: list[str] = []
     for fetta in fette:   # un pezzo senza niente da fare sta con quello di prima (o con quello dopo, se e' l'inizio)
-        if uniti and (_MODIFICA.match(fetta) or not _parla(uniti[-1], it)):
+        if uniti and (_MODIFICA.match(fetta) or not _parla(uniti[-1], it) or _TROVALO.match(fetta) and not _VOCE.match(uniti[-1].lstrip("\n")) and not any(_comandi(_coperto(uniti[-1]), it))):
             uniti[-1] += fetta
         else:
             uniti.append(fetta)
@@ -255,6 +264,11 @@ _DOVE_LO_METTE = re.compile(r"(?i)^(?:(?:mett|salv|port|lasci|spost|copi)[ai]?(?
 _A_CONDIZIONE = re.compile(r"(?i)^(?:se|ma\s+se)\s+(?:(?:non\s+)?(?:c['’]|ce\s+n['’])[eè]['’]?|(?:non\s+)?(?:ci\s+sono|ce\s+ne\s+sono|esist\w+|serve|bast\w+|riesc\w+|trov\w+)|gi[aà]|no\b|manca)|^(?:altrimenti|se\s+no|sennò|otherwise|if\s+(?:it|there|they|not|you\s+can['’]t)|falls|sonst|sinon|s['’]il|si\s+(?:ya|no)\b|se\s+(?:já|não))")
 
 
+# «Se di qualcuno non si trova, scrivi che non si sa»: dice come fare la cosa di prima, non e' un altro lavoro. «Se piove scrivi a Marta che non andiamo» invece si'.
+_SE_MANCA = re.compile(r"(?i)^(?:ma\s+)?(?:se|dove|quando|if|where|si|wenn|falls)\s[^,;:.\n]{1,90}(?:,\s*|\s)(?:(?:scriv|mett|segn)[aei](?:ci|l[oaie])?\s+(?:che|solo|soltanto|un\s+(?:trattin|punto)\w*|zero|0\b|«|\"|“|come)|lascia(?:l[oaie]|ci)?\b|salta(?:l[oaie])?\b|"
+                       r"write\s+(?:that|only|\"|“)|leave\s+(?:it|them|the)\b|skip\b|escribe\s+que\b|d[eé]jal[oa]s?\b|écris\s+(?:que|qu['’])|laisse\b|schreib\w*,?\s+dass\b|lass\b|escreva\s+que\b|deixe\b)")
+
+
 _IL_PRONOME = re.compile(r"(?i)(?!salva|chiudi)\w{3,}(?<!g)l[oaie]\b")
 
 
@@ -273,7 +287,7 @@ def raggruppa(fette: list[str]) -> list[list[int]]:
         voce = bool(_VOCE.match(fetta.lstrip("\n")))
         comando, detta = _dal_comando(fetta, it), _a_posto(fetta)
         con_prima = bool(_CON_PRIMA.match(fetta)) and not _IN_FONDO.search(fetta) or bool(k and not voce and (
-            _A_CONDIZIONE.match(detta) or _DOVE_LO_METTE.match(detta) and (_FA_USCIRE.match(_dal_comando(fette[k - 1], it)) or _VUOLE.search(fette[k - 1]))))
+            _A_CONDIZIONE.match(detta) or _SE_MANCA.match(detta) or _DOVE_LO_METTE.match(detta) and (_FA_USCIRE.match(_dal_comando(fette[k - 1], it)) or _VUOLE.search(fette[k - 1]))))
         ritocco = documento and bool(_RITOCCA.match(fetta)) and not _DA_UN_ALTRA_PARTE.search(fetta)
         if len(gruppi) > 1 and _SALVA.match(fetta) and _IL_PRONOME.match(_dal_comando(fette[gruppi[-1][0]], it)) and not any(_SALVA.match(fette[j]) for j in gruppi[-2]):
             gruppi[-2:] = [[*gruppi[-2], *gruppi[-1]]]   # «inserisci il cliente…, iscrivilo alla newsletter, e salva»: e' lo stesso modulo
