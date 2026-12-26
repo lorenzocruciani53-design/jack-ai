@@ -431,8 +431,9 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
         certo = certo and intera
         manca.append((k, intera))
     sicuri = lambda k: any(p[0] not in ("riga", "file") and p in carte[k]["campi"] for j in prese[k] for p in posti[j])  # noqa: E731
-    # Di ogni documento la sua riga, com'e' giusta: serve anche alla lettera che si scrive dopo
-    stato["righe_dei_documenti"] = {carte[k]["dove"]: ([str(scritta(k, j)) if j in prese[k] else str(dati[sue[k][0]][j]) if sue.get(k) else "" for j in sapute], quando[k]) for k in {*simili, *diversi} if k in quando}
+    # Di ogni documento la sua riga, com'e' giusta: serve anche alla lettera che si scrive dopo. Una casella che li' non si legge vale solo se c'e' scritta davvero
+    sicura = lambda k, j: j in prese[k] or bool(sue.get(k)) and _ci_sta(_casella(dati[sue[k][0]][j]), carte[k])  # noqa: E731
+    stato["righe_dei_documenti"] = {carte[k]["dove"]: ([str(scritta(k, j)) if j in prese[k] else str(dati[sue[k][0]][j]) for j in sapute], quando[k]) for k in {*simili, *diversi} if k in quando and all(sicura(k, j) for j in sapute)}
     stato["non_c_entrano"] = {c["dove"] for k, c in enumerate(carte) if k not in diversi and (v and k in quando and k not in voluti or not sicuri(k))}   # il calendario dei corsi, i preventivi scaduti: gli altri controlli non li cercano nel foglio
     if not manca and not troppe and not storte:
         return None

@@ -119,6 +119,28 @@ for che, elenco, giusto in (
         ("un nome accorciato va bene, se il foglio dice chi e'", "- D. Galli – lavori in quota – 06/11/2026\n- Michela Bruni – primo soccorso – 18/03/2027\n- Marco Bruni – primo soccorso – 14/06/2027", "- D. Galli – lavori in quota – 06/11/2026\n- Marco Bruni – primo soccorso – 12/02/2027\n- Michela Bruni – primo soccorso – 18/03/2027")):
     ver(corretta(elenco, "foglio" in che) == giusto, che, corretta(elenco, "foglio" in che))
 
+# ---- due corsi che scadono lo stesso giorno, e nella lettera uno solo: le date tornano, le persone no
+STESSO = {**CF.ATTESTATI, "scan0030.pdf": CF.ATTESTATI["scan0021.pdf"].replace("MARCO BRUNI", "TERESA ORSINI").replace("PRIMO SOCCORSO", "ANTINCENDIO")}
+assert STESSO["scan0030.pdf"].count("TERESA ORSINI") == 1 and "12/02/2027" in STESSO["scan0030.pdf"]
+s = stato(STESSO, CF.ATTESTATI_CHIESTO, "Attestati")
+no = Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, CF.lettera_acero(*GIUSTE), OGGI)
+ver(no.startswith("NON CREATO ANCORA") and "Manca quello di «scan0030.pdf», 12/02/2027 (Teresa Orsini – antincendio)" in no and "In tutto sono 4" in no, "due con la stessa scadenza, e uno solo nell'elenco", no)
+Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, a := CF.lettera_acero(*GIUSTE), OGGI)
+ver([r[3:] for r in dentro(a) if r[:1].isdigit()] == [GIUSTE[0], GIUSTE[1], VOCE("Teresa Orsini", "antincendio", "12/02/2027"), GIUSTE[2]], "e la seconda volta ci sono tutti e quattro", dentro(a))
+ver(Q.nella_lettera(stato(STESSO, CF.ATTESTATI_CHIESTO, "Attestati"), CF.ATTESTATI_CHIESTO, CF.lettera_acero(*GIUSTE, VOCE("Teresa Orsini", "antincendio", "12/02/2027")), OGGI) == "", "con tutti e due passa")
+
+# ---- scritti con altre parole, ma sono loro: non si ferma
+for che, voci in (("coi titoli davanti", [VOCE("sig. Denis Galli", "lavori in quota", "06/11/2026"), VOCE("dott. Marco Bruni", "primo soccorso", "12/02/2027"), VOCE("dott.ssa Michela Bruni", "primo soccorso", "18/03/2027")]),
+                  ("prima il cognome", [VOCE("Galli Denis", "lavori in quota", "06/11/2026"), VOCE("Bruni Marco", "primo soccorso", "12/02/2027"), VOCE("Bruni Michela", "primo soccorso", "18/03/2027")]),
+                  ("con le maiuscole", [VOCE("DENIS GALLI", "LAVORI IN QUOTA", "06/11/2026"), VOCE("MARCO BRUNI", "PRIMO SOCCORSO", "12/02/2027"), VOCE("MICHELA BRUNI", "PRIMO SOCCORSO", "18/03/2027")]),
+                  ("il corso detto in un altro modo", [VOCE("Denis Galli", "quota", "06/11/2026"), VOCE("Marco Bruni", "primo soccorso", "12/02/2027"), VOCE("Michela Bruni", "primo soccorso", "18/03/2027")]),
+                  ("con una parola in piu' in fondo", [f"{v}, da rifare" for v in GIUSTE])):
+    for foglio in (False, True):
+        s = s0()
+        if foglio:
+            U.nel_foglio(s, CF.ATTESTATI_CHIESTO, {"formato": "excel", "titolo": "x", "fogli": [{"nome": "a", "righe": [CF.TESTA_ACERO, *CF.SETTE]}]}, OGGI)
+        ver(Q.nella_lettera(s, CF.ATTESTATI_CHIESTO, CF.lettera_acero(*voci), OGGI) == "", f"va bene: {che}{', dopo il foglio' if foglio else ''}", Q.nella_lettera({**s, "scadenze_dette": None}, CF.ATTESTATI_CHIESTO, CF.lettera_acero(*voci), OGGI))
+
 # ---- quando non si capisce: la lettera nasce, e in fondo si dice
 PROSA = "Vi chiedo di rifare il corso di Denis Galli, scaduto il 06/11/2026.\nPiù avanti toccherà a Teresa Orsini: il suo attestato scade il 21/01/2028."
 s = {**s0(), "creati_qui": {"application/word Lettera": ""}}
@@ -139,6 +161,8 @@ for che, chiesto, elenco in (
         ("solo quelli di uno", CF.ATTESTATI_CHIESTO.replace("per ognuno scrivi", "ma solo i due più urgenti. Scrivi"), VALIDE),
         ("un elenco senza condizioni", "Leggi gli attestati e scrivi una lettera in Word al centro coi corsi dei miei operai", VALIDE),
         ("la condizione e' dello spostamento", "Sposta gli attestati scaduti in Vecchi. Poi scrivi una lettera in Word a Teresa Orsini per dirle che il suo è a posto", "- Teresa Orsini – primo soccorso – 21/01/2028"),
+        ("una lettera a ognuno", "Leggi gli attestati e scrivi in Word una lettera a ognuno coi suoi corsi scaduti o che scadono entro il 31 marzo 2027", VALIDE + "\n- Denis Galli – antincendio – 14/06/2027"),
+        ("a ogni operaio la sua mail", "Leggi gli attestati e prepara per ogni operaio una mail coi corsi scaduti o che scadono entro marzo 2027", VALIDE),
         ("la lettera e' per uno di loro", "Leggi gli attestati e scrivi una lettera a Denis Galli per il corso scaduto o che scade entro marzo 2027", VALIDE),
         ("entro marzo, e quello gia' scaduto non si sa", "Leggi gli attestati e scrivi una lettera al centro per i corsi che scadono entro il 31 marzo 2027", VALIDE + "\n- Michela Bruni – primo soccorso – 18/03/2027"),
         ("le date non sono scadenze lette", CF.ATTESTATI_CHIESTO, "- Denis Galli – prima lezione – 09/02/2027\n- Marco Bruni – prima lezione – 11/05/2027"),

@@ -157,7 +157,7 @@ def _detto(sue: dict, chiesto, v: dict, oggi: datetime.date) -> str:
     return nota
 
 
-_APERTURA = re.compile(r"(?m)^[ \t\\]{0,6}(?:(?:Spett(?:abile|\.(?:le)?)|Gentil[ei]|Egregi[oa]?|Car[oaie]|Stimat[oa]|All[ao] (?:cortese attenzione d\w{1,4}|ditta|dott\w{0,6}|sig\w{0,4})|All['’]attenzione d\w{1,4}|Dear|Hello|Sehr geehrte\w?|Liebe\w?|Ch[eè]re?|Madame|Monsieur|Estimad[oa]|Querid[oa]|Prezad[oa])\.?[ \t]{1,3})(?P<chi>[^\n,;:\\]{3,80})")
+_APERTURA = re.compile(r"(?m)^[ \t\\]{0,6}(?:(?:Spett(?:abile|\.(?:le)?)|Gentil[ei]|Egregi[oa]?|Car[oaie]|Stimat[oa]|All[ao] (?:cortese attenzione d\w{1,4}|ditta|dott\w{0,6}|sig\w{0,4})|All['’]attenzione d\w{1,4}|Ciao|Buongiorno|Salve|Dear|Hello|Hi|Sehr geehrte\w?|Liebe\w?|Ch[eè]re?|Madame|Monsieur|Estimad[oa]|Querid[oa]|Prezad[oa])\.?[ \t]{1,3})(?P<chi>[^\n,;:\\]{3,80})")
 _NON_LO_DICE = frozenset("ditta signor signora signori signore studio societa azienda spett spettabile gentile gentili clienti cliente team responsabile direzione ufficio della delle degli madam customer company".split())
 
 
@@ -192,12 +192,14 @@ def nella_lettera(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | N
         return ""
     from . import elenco_nella_lettera, una_riga_ognuno
     titolo = str(argomenti.get("titolo") or _corto(str(next(iter(argomenti.get("file") or []), "") if isinstance(argomenti.get("file"), list) else argomenti.get("file") or "")) or "la lettera")[:80]
-    si_puo = una_riga_ognuno._tutti_o_quali(str(chiesto or ""), oggi, "lettera")[0]   # «solo quelli di Marco»: quali vuole qui non si sa contare, e l'app non ci mette mano
+    si_puo = una_riga_ognuno._tutti_o_quali(str(chiesto or ""), oggi, "lettera")[0] and not elenco_nella_lettera.a_ognuno(str(chiesto or ""))   # «solo quelli di Marco»: quali vuole qui non si sa contare, e l'app non ci mette mano
     giusto = elenco_nella_lettera.guarda(stato, str(chiesto or ""), argomenti, dentro, v, oggi) if si_puo else None
     storte = giusto["storte"] if giusto else []
+    manca += giusto["mancano"] if giusto else []
     if not troppe and not manca and not storte:
-        for note in ("righe_senza_posto", "righe_di_troppo"):
-            (stato.get(note) or {}).pop(titolo, None)
+        if titolo in stato.get("lettere_sbagliate", ()):   # rifatta giusta
+            for note in ("righe_senza_posto", "righe_di_troppo"):
+                (stato.get(note) or {}).pop(titolo, None)
         return ""
     if stato.get("scadenze_dette"):
         if si_puo:

@@ -21,6 +21,9 @@ _STACCO = re.compile(r"[ \t]{1,3}[–—|-][ \t]{1,3}|[ ]{0,3}[:;|\t][ ]{0,3}|,[
 _COSA = re.compile(r"(?:(?:il|la|un|una|the)\s|l['’])?(?:corso|attestato|certificato|polizza|contratto|tessera|revisione|abbonamento|patente|visita|fattura|bolletta|course|certificate|policy|contract|membership|license|sig\.?(?:ra)?|signor[ae]?)\s(?:(?:di|del|della|dello|per|of|for)\s)?(?=\S)", _I)
 _FRA_VIRGOLETTE = re.compile(r"([«“\"'(\[])[^«»“”\"]{1,200}([»”\"')\]])")
 _ETICHETTA = frozenset("nome cognome nominativo persona corso scadenza data tipo numero oggetto chi cosa quando name who what when course date expiry expires".split())
+_TITOLI = frozenset("dott dottor dottore dottoressa ssa ing geom prof professor professore professoressa avv arch rag sig sigra signor signora signore mister miss mrs".split())
+_A_OGNUNO = re.compile(r"\b(?:letter[ae]|e?-?mail|messaggi\w?|comunicazion[ei]|promemoria|avvis[oi]|sollecit[oi]|letters?|messages?)\s(?:[^\W\d_]{2,14}\s){0,2}(?:a|ad|per|to|for)\s(?:ognun[oa]|ciascun[oa]?|ogni|tutti|each|every|all)\b|"
+                       r"\b(?:a|ad|per|to|for)\s(?:ognun[oa]|ciascun[oa]?|ogni|each|every)\b(?:\s(?!e\b)[^\W\d_]{2,14}){0,4}\s(?:letter[ae]|e?-?mail|messaggi\w?|comunicazion[ei]|promemoria|avvis[oi]|sollecit[oi]|letters?|messages?)\b", _I)
 _STATO = re.compile(r"(?:(?:è|e['’]|is)\s)?(?:(?:già|gia['’]?|ormai|already)\s)?(?:scadut[oaie]|in scadenza|da (?:rinnovare|rifare)|expired|expiring|due soon)", _I)
 
 
@@ -104,9 +107,13 @@ def _come(cella: str, valore: str) -> bool:
 
 
 def _dice_altro(v: dict, testo) -> bool:
-    """«Marco Brini, antincendio», e in quel documento non c'e' ne' Brini ne' l'antincendio. «M. Bruni» e «carrello» per «uso del carrello elevatore» vanno bene."""
+    """«Marco Brini, antincendio», e in quel documento non c'e' ne' Brini ne' l'antincendio. «M. Bruni», «dott. Bruni» e «carrellisti» per «uso del carrello elevatore» vanno bene."""
     sue = set(re.findall(r"[^\W_]+", liscio(str(testo or "")[:20_000])))
-    return any(len(p) > 2 and p not in sue and p not in una_riga_ognuno._LEGANO for c in v["celle"] for p in una_riga_ognuno._parole(c))
+    for p in (x for c in v["celle"] for x in re.findall(r"[^\W_]+", c[:300])):
+        q = liscio(p)
+        if len(q) > 2 and q not in sue and q not in una_riga_ognuno._LEGANO and q not in _TITOLI and not (p.islower() and len(q) > 5 and any(s.startswith(q[:5]) for s in sue)):
+            return True
+    return False
 
 
 def _dal_foglio(sapute: dict, e: dict, dentro: list, testi: dict) -> dict | None:
@@ -192,7 +199,7 @@ def _testi(argomenti: dict):
 
 
 def guarda(stato: dict, chiesto: str, argomenti: dict, dentro: list, quali: dict, oggi: datetime.date) -> dict | None:
-    """dentro: [(documento, quando scade)] che ci vanno. {"righe": l'elenco giusto, "storte": [(documento, che cosa c'era scritto)], "di_troppo": ha piu' righe di quello giusto, "metti": lo rimette nella lettera, "chi": {documento: «Marco Bruni – primo soccorso»}}."""
+    """dentro: [(documento, quando scade)] che ci vanno. {"righe": l'elenco giusto, "storte": [(documento, che cosa c'era scritto)], "mancano": [(documento, quando scade)] che le date non dicono, "metti": lo rimette nella lettera, "chi": {documento: «Marco Bruni – primo soccorso»}}."""
     etichette = _etichette(stato, chiesto)
     trovati = [(e, metti) for t, metti in _testi(argomenti) if (e := _elenco(t, {*(stato.get("scadenze_lette") or {}).values()}, oggi, etichette))]
     if len(trovati) != 1:   # due elenchi, «gia' scaduti» e «in scadenza»: quale vada dove non si decide qui
@@ -204,9 +211,16 @@ def guarda(stato: dict, chiesto: str, argomenti: dict, dentro: list, quali: dict
     g = _dal_foglio(stato.get("righe_dei_documenti") or {}, e, dentro, testi) or _dal_foglio(_dai_documenti(stato, chiesto, e, oggi), e, dentro, testi)
     if not g:
         return None
+    quante = collections.Counter(v["giorno"] for v in e["voci"])   # due corsi con la stessa scadenza, e uno solo nell'elenco: dalle date non si vede
+    mancano = [(d, x) for d, x in dentro if d not in g["buone"] and 0 < quante[x] < sum(y == x for _d, y in dentro)]
     righe = _righe_giuste(e, g["giuste"], g["buone"], oggi)
     testo = "\n".join([*e["righe"][:e["da"]], ("\n\n" if e["larghe"] else "\n").join(righe), *e["righe"][e["a"] + 1:]])
-    return {"righe": righe, "storte": g["storte"], "di_troppo": len(e["voci"]) > len(g["giuste"]), "metti": lambda: metti(testo), "chi": {d: " – ".join(celle) for d, (celle, _g) in g["giuste"].items()}}
+    return {"righe": righe, "storte": g["storte"], "mancano": mancano, "metti": lambda: metti(testo), "chi": {d: " – ".join(celle) for d, (celle, _g) in g["giuste"].items()}}
+
+
+def a_ognuno(chiesto: str) -> bool:
+    """«Una lettera a ognuno»: in quella di Marco ci va solo il suo, e l'elenco di tutti non c'entra."""
+    return bool(_A_OGNUNO.search(chiesto[:6000]))
 
 
 def chi_e(stato: dict, dove: str) -> str:
@@ -219,6 +233,7 @@ def sistema(stato: dict, titolo: str, g: dict | None, manca: list, troppe: list)
     """La seconda volta. manca, troppe: [(documento, quando scade)]."""
     fuori, in_piu, corto = stato.setdefault("righe_senza_posto", {}), stato.setdefault("righe_di_troppo", {}), lambda d: re.split(r"[\\/]", d)[-1]
     fuori.pop(titolo, None), in_piu.pop(titolo, None)
+    stato.setdefault("lettere_sbagliate", set()).add(titolo)
     if g:
         g["metti"]()
         stato["nota_della_lettera"] = f" ATTENZIONE, l'elenco che hai mandato era sbagliato. L'ho corretto io, e nella lettera adesso c'e' questo: {' / '.join(r.strip() for r in g['righe'])[:3000]}. Quando ne parli all'utente parla di questi."
