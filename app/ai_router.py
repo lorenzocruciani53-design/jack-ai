@@ -7815,6 +7815,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta("Lavoro fermato." if ok_ferma else "Non ho trovato un lavoro in corso con quell'id.")
         if ok_ferma:
             _ricevuta(stato, "Lavoro in sottofondo fermato")
+    elif nome == "crea_promemoria" and username and (no := non_chiesto.promemoria(stato.get("sul_pc"), estranei.intera(stato))):
+        risposta(no)
     elif nome == "crea_promemoria" and username:
         try:
             from . import compiti  # compiti di notte e buongiorno

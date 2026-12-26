@@ -192,5 +192,15 @@ for azione, a, detto, no in (("comprimi", {"file": ["a.xlsx"]}, "Leggi il contra
                              ("crea_cartella", {"cartella": "Desktop/Old"}, "Put the old files of the Work folder in a separate folder", False)):
     ver(bool(N.sui_file(azione, a, detto)) is no, f"«{detto}»: {azione} {'no' if no else 'si'}", N.sui_file(azione, a, detto))
 
+# ---- il promemoria al posto dell'elenco (26/12/2026)
+SOCI = "Aggiungi quelle persone al foglio soci.xlsx. Se in un modulo manca il telefono non aggiungerla: segnala in un elenco a parte, chiamalo da richiamare."
+no = N.promemoria(True, SOCI)
+ver(no.startswith("NON FATTO") and '"da richiamare.txt"' in no, "l'elenco l'ha chiesto in un file", no)
+for detto in ("Metti i nomi che mancano in una lista", "Write the missing ones in a separate list"):
+    ver(N.promemoria(True, detto).startswith("NON FATTO"), f"nessuno ha chiesto un promemoria: {detto}")
+for sul_pc, detto in ((True, "Ricordami di richiamare chi manca nell'elenco"), (True, "Segna nella lista che domani devo chiamare Verdolini"), (True, "Leggi il file e avvisami quando scade"), (True, "Segna il dentista alle 9"),
+                      (False, SOCI), (True, "Apri Spotify"), (True, ""), (True, None), (True, "Put the file away and remind me to print it")):
+    ver(N.promemoria(sul_pc, detto) == "", f"si crea: {sul_pc}, {detto}", N.promemoria(sul_pc, detto))
+
 print("TUTTO OK" if tutto else "QUALCOSA NON VA")
 sys.exit(0 if tutto else 1)

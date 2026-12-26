@@ -5187,7 +5187,7 @@ def fai(dati: bytes, nome: str, a: dict) -> tuple[bytes, dict]:
     if a.get("tranne") not in (None, "", []) and (a.get("che") not in ("scrivi", "togli") or a.get("casella")):
         raise Errore("«tranne» va con «scrivi» o «togli», insieme a «quale» o a tutte=true" + (", e non con «casella»" if a.get("casella") else ""))
 
-    if a.get("solo_vuote") and che is not _compila:
+    if a.get("solo_vuote") and che is not _compila and str(a.get("che") or "").strip().lower() != "aggiungi":   # aggiungendo righe non si tocca niente di quello che c'e': va da se' (26/12/2026)
         raise Errore("«solo_vuote» va con che=\"compila\"")
 
     def fatto() -> tuple[bytes, dict]:

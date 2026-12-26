@@ -361,6 +361,24 @@ def presentazione(chiesto) -> str:
             if altro else "")
 
 
+# «Se in un modulo manca qualcosa segnalo in un elenco a parte, chiamalo «da richiamare»»: l'AI ne ha fatto un promemoria per domattina alle nove (26/12/2026).
+_DA_RICORDARE = re.compile(r"(?i)ricord|promemoria|\bmemo\b|avvis|avvert|svegl|notific|agenda|calendar|allarm|fammi sapere|buongiorno|d'occhio|remind|alert|notif|\bwake|recu[eé]rd|av[ií]s|despi?ert|rappel|"
+                           r"pr[ée]v(?:en|ien)|réveil|erinner|\bweck|benachrichtig|lembr|acord")
+_UN_MOMENTO = re.compile(r"(?i)\b(?:alle|ore|at|um|às|à)\s{1,3}\d|\b\d{1,2}[:.]\d{2}\b|\b(?:oggi|domani|dopodomani|stasera|stamattina|stanotte|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|ogni|entro|"
+                         r"tra (?:un|\d)|fra (?:un|\d)|today|tomorrow|tonight|every|(?:mon|tues|wednes|thurs|fri|satur|sun)day|heute|morgen|jede|demain|chaque|ma[nñ]ana|cada|hoje|amanh[ãa])")
+_SI_SCRIVE_LI = re.compile(r"(?i)\b(?:elenc|list[aeo]?\b|fil[ei]\b|fogli[oa]?\b|tabell|document|cartell|appunt|not[ae]\b|sheet|spreadsheet|folder|liste|tabla|lista|datei|fichier)")
+
+
+def promemoria(sul_pc, chiesto) -> str:
+    """Un promemoria che nessuno ha chiesto, in un lavoro sul PC dove c'e' da scrivere un elenco. "" = si crea: ne parla, o ha detto un giorno o un'ora."""
+    chiesto = chiesto[:6000] if isinstance(chiesto, str) else ""
+    if not sul_pc or not chiesto or _DA_RICORDARE.search(chiesto) or _UN_MOMENTO.search(chiesto) or not _SI_SCRIVE_LI.search(chiesto):
+        return ""
+    nome = lavoro_pc.salva_come(chiesto)
+    return ("NON FATTO: l'utente non ha chiesto un promemoria. Quello che ha detto di segnare va scritto in un file, sul suo PC: pc_file_cambia con «azione»: \"scrivi\""
+            + (f" e «file»: [\"{nome}.txt\"], nella cartella di cui parla" if nome else "") + ", una riga per ognuno, col motivo.")
+
+
 def impostazione(cosa: str, chiesto, legge: bool = False) -> str:
     """Il rifiuto per un'impostazione del computer di cui l'utente non ha parlato. "" = si puo' cambiare. Se la propone Jack e lui dice «sì», «chiesto» contiene anche la proposta.
     legge: vuole solo leggerla. Uniti due PDF, Jack ha letto quando si spegne lo schermo, e nella risposta l'ha raccontato all'utente (24/12/2026)."""
