@@ -52,10 +52,22 @@ def _risposte(prima: list, adesso: str) -> list[tuple[str, str]]:
     return [(next((t for x, t in reversed(fila[:i]) if x != "user"), ""), t) for i, (x, t) in enumerate(fila) if i > k and x == "user"]
 
 
+def _della_tappa(stato: dict, detto: str, gente: list | None) -> list | None:
+    """Un lavoro a tappe: «un tavolo per 4» sta nella tappa del tavolo, e in quella dopo («i biglietti del treno») non vale. gente: chi viene, letto in tutta la richiesta."""
+    tappe, questa = stato.get("tappe") or {}, stato.get("chiesto")
+    if not stato.get("richiesta_intera") or not tappe.get("tutte") or not isinstance(questa, str) or questa == detto:
+        return gente
+    if tappe.get("ripreso") and chi_viene.ne_parla(tappe["ripreso"]):   # «sì, ma siamo in 5»
+        return chi_viene.persone(tappe["ripreso"])
+    if sua := chi_viene.persone(questa):
+        return (gente if len(gente) == len(sua) else None) if gente else None if chi_viene.ci_ripensa(detto.replace(questa, " . ", 1)) else sua
+    return gente if gente and (chi_viene.per_tutto(detto) or not any(chi_viene.persone(x.get("fai")) for x in tappe["tutte"])) else None
+
+
 def chi(stato: dict) -> list | None:
     """Chi viene, con le sole parole dell'utente. None = non lo dice, o Jack gli ha appena chiesto conferma per un altro numero di persone, e lui ha detto si'."""
     detto, adesso, prima = estranei.chiesto_da_lui(stato), estranei._richiesta(stato), [(x, t) for x, t in stato.get("detti_prima") or [] if isinstance(t, str)]
-    gente, risposte, ultimo = chi_viene.persone(detto), _risposte(prima, adesso) if detto != adesso else [], next((t for x, t in reversed(prima) if x != "user"), "")
+    gente, risposte, ultimo = _della_tappa(stato, detto, chi_viene.persone(detto)), _risposte(prima, adesso) if detto != adesso else [], next((t for x, t in reversed(prima) if x != "user"), "")
     if gente is None and not risposte and ultimo and "?" in ultimo[-400:] and not stato.get("richiesta_intera") and not _PARLA.search(pc_pagina.piano(detto)) and not _CHIEDE_ALTRO.search(pc_pagina.piano(detto)):
         gente, risposte = chi_viene.persone(estranei._richiesta_vera(prima)[-3000:]), _risposte(prima, adesso)   # «il nome è Dario Lupi e il telefono 333 5550142»: risponde a una domanda di Jack, e chi viene l'aveva detto prima
     lo_dice_adesso = False
@@ -72,9 +84,9 @@ def chi(stato: dict) -> list | None:
 
 # ---------------------------------------------------------------- le regole di questo sito
 
-_CON_UN_ETA = re.compile(r"(?<![\d.,:/€$£-])\d{1,2}(?![\d:]|[.,]\d|\s?(?:€|\$|£|euro?\b|%))")
+_CON_UN_ETA = re.compile(r"(?<![\d.,:/€$£-])\d{1,2}(?!\d|[.,:]\d|\s?(?:€|\$|£|euro?\b|%))")
 _TITOLO_PREZZI = re.compile(r"\b(?:tariff\w+|prezz[oi]|bigliett\w+|ingress[oi]|listino|costi|prices?|fares?|tickets?|admission|rates)\b")
-_SOLO_UN_PREZZO = re.compile(r"\W*(?:(?:ingresso|biglietto|entrata)\s)?(?:gratis|gratuit[oaie]|free|omaggio|(?:€|\$|£)\s?\d{1,4}(?:[.,]\d{1,2})?|\d{1,4}(?:[.,]\d{1,2})?\s?(?:€|\$|£|euro?|eur)|-?\s?\d{1,2}\s?%)\W*")
+_SOLO_UN_PREZZO = re.compile(r"\W{0,9}(?:(?:ingresso|biglietto|entrata)\s)?(?:gratis|gratuit[oaie]|free|omaggio|(?:€|\$|£)\s?\d{1,4}(?:[.,]\d{1,2})?|\d{1,4}(?:[.,]\d{1,2})?\s?(?:€|\$|£|euro?|eur)|-?\s?\d{1,2}\s?%)\W{0,9}")
 
 
 def _con_vicino(righe: list[str], cosa: tuple | None) -> list[str]:

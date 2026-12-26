@@ -152,6 +152,14 @@ _ALTRE_VOLTE = re.compile(r"\b(?:di solito|normalmente|solitamente|in genere|(?:
 _UNO_DI_LORO = rf"(?:(?:{_PARENTE}|io|me|un[oa]|quello|quella|mio|suo|grande|maggiore|minore)(?!\w)|[§¤]\w+)"
 _PERO = re.compile(rf"\b(?:ma|pero|invece|solo che|but|however|though)\b[\s,]{{1,3}}(?:[\w']+[\s,]{{1,3}}){{0,3}}?{_UNO_DI_LORO}|(?<!\w){_UNO_DI_LORO}[\s,]{{1,3}}(?:[\w']+[\s,]{{1,3}}){{0,3}}?(?:pero|invece|though)\b|"
                    r"\b(?:ho|ha|abbiamo|hanno|has|have)\s(?:gia|already)\b|\b(?:rest(?:a|ano|era|eranno)|riman(?:e|gono)|sta|stanno|stays?)\s(?:a casa|coi|con|dai|dalla|dal|da|home|with)\b")   # «i due ragazzi, ma il grande ci raggiunge là»; «mia suocera ha già il biglietto»; «uno resta coi nonni»
+_COSE = (   # che cosa si prenota: con due cose diverse, «per 4» e' di una sola
+    r"tavol[oi]|cen[ae]|pranz[oi]|ristorant[ei]|pizzeria|trattoria|osteria|table|dinner|lunch|restaurant", r"tren[oi]|trains?", r"vol[oi]|aere[oi]|flights?|planes?", r"traghett[oi]|nav[ei]|aliscaf[oi]|crocier[ae]|ferry|ferries|boat|cruise", r"pull?man|autobus|bus|corriera|coach", r"taxi|navett[ae]|transfer|shuttle",
+    r"camer[ae]|stanz[ae]|alberg[oi]|hotel|b&b|agriturismo|locanda|appartament[oi]|ostello|rooms?|hostel|apartment", r"muse[oi]|mostr[ae]|galleria|castell[oi]|cav[ae]|grott[ae]|museum|exhibition|gallery|castle", r"cinema|film|movies?", r"teatro|spettacol[oi]|concert[oi]|opera|theat(?:re|er)|show|concert",
+    r"piscina|terme|spa|pool", r"palestra|cors[oi]|lezion[ei]|gym|class|lessons?", r"camp[oi]|calcetto|padel|tennis", r"dentista|oculista|dermatolog[oa]|medic[oa]|parrucchier[ea]|estetista|barbiere|dentist|doctor|hairdresser", r"partit[ae]|stadio|match|stadium", r"zoo|acquario|parco|aquarium|park", r"gita|gite|escursion[ei]|tour|trip")
+_UNA_COSA = re.compile(rf"(?:(?<![\w'])(?:il|lo|la|i|gli|le|un|uno|una|the|an?|{_N}|prenot\w+|compr\w+|prend\w+|book|buy|get|biglietti|tickets)\s(?:(?:mio|mia|nostr[oa]|solit[oa]|prim[oa]|prossim[oa]|bigliett[oi]|tickets?)\s)?(?:(?:per|del|della|dello|dei|di|for|to)\s(?:il|la|lo|i|gli|the)?\s?)?|(?<![\w'])l'|(?<![\w'])un')(?:" + "|".join(f"(?P<c{k}>{c})" for k, c in enumerate(_COSE)) + r")(?!\w)")
+_TANTI_POSTI = re.compile(rf"(?<![\w.,/-])(?P<n>{_N})\s(?:bigliett[oi]|ingress[oi]|posti|tickets?|seats)(?!\w)(?!\s(?:auto|macchina|barca|moto|camper|letto)\b)")
+_SOLO_PER_ME = re.compile(r"\b(?:solo per me|per me sol[oa]|only for me|just for me)\b(?!\s?,?\s?(?:e|ed|con|coi|piu|and|with)\b)")
+_IN_GENERALE = re.compile(rf"\b(?:{_VERBO}|sono|saranno|vengono|{_WE})(?!\w)")
 _SI_AGGIUNGE = re.compile(r"\b(?:vien[ei]|vengono|verra|verranno|si aggiung\w+|aggiung\w+|port[oai]|portiamo|partecip\w+|ci (?:sara|saranno|raggiung\w+)|anche|pure|piu|plus|insieme|coming|joins?|joining|add|bring\w*|too)\b")
 _CLAUSOLA = re.compile(r"(?:vor+e\w*|vogl\w*|volev\w*|dev\w*|dobb\w*|mi|ci|ti|vi|si|se|poi|non|no|niente|nessun\w*|senza|basta|possibilmente|quello|quella|questo|questa|prend\w*|prenot\w*|fai|fammi|facci|metti\w*|scriv\w*|scegl\w*|cerc\w*|compr\w*|pag\w*|serv\w*|part\w*|torn\w*|arriv\w*|and[ir]\w*|dorm\w*|cen\w*|"
                        r"ho|abbiamo|siamo|sono|saremo|e'|ha|hanno|per|a|in|da|alle|dal|dalle|al|domani|dopodomani|stasera|sabato|domenica|lunedi|martedi|mercoledi|giovedi|venerdi|grazie|we|we'd|it|please|at|on|for|from|to|book|get|not|don't|with|need|want|would|i'd|i'll|\d{1,2}[:.]\d{2}|"
@@ -391,14 +399,29 @@ def _i_totali(t: str) -> list[tuple[int, int, int]]:
 
 def persone(chiesto) -> list[Persona] | None:
     """Chi viene, contato con le parole dell'utente. None = non lo dice, o non e' sicuro."""
+    return _persone(chiesto)[0]
+
+
+def per_tutto(chiesto) -> bool:
+    """«Siamo in quattro»: vale per tutto quello che ha chiesto. «Un tavolo per 4» solo per il tavolo."""
+    return _persone(chiesto)[1]
+
+
+def ci_ripensa(testo) -> bool:
+    """Nel resto della richiesta si corregge, o qualcuno manca o si aggiunge: «anzi no, facciamo 5»."""
+    t = _NON_SONO_PERSONE.sub(" . ", _testo(testo))
+    return any(r.search(t) for r in (_SI_CORREGGE, _PERO, _SI_CAMBIA, _NON_VIENE, _IO_NO, _ALTRI_ANCORA, _ALTRE_VOLTE, _TOLTI, _IN_PIU))
+
+
+def _persone(chiesto) -> tuple[list[Persona] | None, bool]:
     if not isinstance(chiesto, str) or not chiesto.strip() or len(chiesto) > 6000:
-        return None
+        return None, False
     t = _testo(chiesto)
     if _PER_ALTRI.search(t) or _IN_PIU.search(t) or _PIU_D_UNO.search(t) or _DI_CASA.search(t) or _SI_CAMBIA.search(t) or _ALTRE_VOLTE.search(t) or _O.search(t) and re.search(rf"\b(?:siamo|saremo|per|for|we are|are|in)\s(?:in\s)?{_O.pattern}|{_O.pattern}\s(?:{_PERS}|{_PARENTE})\b", t):
-        return None
+        return None, False
     io_no, totali = _IO_NO.search(t), _i_totali(t)
     if _NON_VIENE.search(_IO_NO.sub(" ", t)):
-        return None
+        return None, False
     file, i = [], 0
     for m in re.finditer(rf"(?<![\w'§¤-])(?=(?:{_DET})?(?:{_N}|{_AGG}(?:{_PARENTE})(?!\w)|io\b|me\b|i\s(?:miei|nostri)\b|noi\b|§|a\s\d|a\s\w+-|a\s\w+\syear))", t):
         if m.start() < i:
@@ -440,13 +463,18 @@ def persone(chiesto) -> list[Persona] | None:
     dette = [x[2] for x in totali] + [b[2] for b in buone]
     pulito = _NON_SONO_PERSONE.sub(lambda m: " " * len(m[0]), t) if dette else ""
     if any(m.start() >= min(dette) for r in (_SI_CORREGGE, _PERO) for m in r.finditer(pulito)) or any(not any(b[1] <= m.start() < b[2] for b in buone) for m in _ALTRI_ANCORA.finditer(pulito)):
-        return None
+        return None, False
     gente = _insieme(t, buone, totali, io_no, file)
-    if gente and any(_quanto(m["n"]) != len(gente) for r in _ALTRO_NUMERO for m in r.finditer(pulito)):
-        return None
-    if gente and _TUTTI_GRANDI.search(t):
+    if gente and any(_quanto(m["n"]) != len(gente) for r in (*_ALTRO_NUMERO, _TANTI_POSTI) for m in r.finditer(pulito)):
+        return None, False
+    if not gente or len(gente) > 1 and _SOLO_PER_ME.search(t):
+        return None, False
+    in_generale = any(_IN_GENERALE.search(t[max(0, da - 26):a]) for da, a in [*((x[1], x[2]) for x in totali if x[0] == len(gente)), *((b[1], b[2]) for b in buone)])
+    if not in_generale and len({m.lastgroup for m in _UNA_COSA.finditer(t)}) > 1:
+        return None, False   # «un tavolo per 4, e i biglietti del treno»: quanti ne vanno in treno non l'ha detto. «Siamo in quattro» invece vale per tutte e due
+    if _TUTTI_GRANDI.search(t):
         gente = [p._replace(minore=False) if p.minore is None else p for p in gente]
-    return [p._replace(minore=None) if p.eta is None and p.minore is False else p for p in gente] if gente and speciali else gente
+    return ([p._replace(minore=None) if p.eta is None and p.minore is False else p for p in gente] if speciali else gente), in_generale
 
 
 def solo_eta(risposta) -> list[int]:

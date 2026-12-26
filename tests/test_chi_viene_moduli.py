@@ -291,6 +291,7 @@ for nome, viste, volute in (
         ("il menu' in righe staccate", regole(CAMERA_LI, LEGGE("Hotel Verdolini", "/", "Ristorante", "Menù bambini", "fino a 10 anni", "12 €")), []), ("«Tariffe» chiude il discorso della piscina", regole(CAMERA_LI, LEGGE("Hotel Verdolini", "/", "Piscina", "Tariffe", "Bambini fino a 12 anni: 20 euro")), [(0, 12, "bambini")]),
         ("la riga tagliata a meta' di un numero: non dai 1", regole(CAMERA_LI, APRE_LI(("Prezzo speciale. " * 20)[:206] + "Adulti dai 13 anni"[:14])), []), ("e la pagina che continua", regole(CAMERA_LI, LEGGE("Hotel Verdolini", "/x", "Tariffe", "Bambini 20 euro", "Adulti dai 1", "… (parte 1 di 3: il seguito con «parte» 2, oppure «cerca» una parola)")), []),
         ("la visita col suo nome, e il laboratorio che non c'entra", regole("prenota la visita alla cava di marmo per me e i ragazzi", LEGGE("Cava Verdolini", "/", "Visita alla cava: ragazzi 4-12 anni 6 euro", "Laboratorio di scultura per ragazzi 6-10 anni: 15 euro", sito="cava-verdolini.test"), sito="cava-verdolini.test"), [(4, 12, "ragazzi")]),
+        ("«Under 14: 6 euro»: i due punti non sono un orario", regole(CAMERA_LI, LEGGE("Hotel Verdolini", "/camere", "Under 14: 6 euro", "Colazione alle 9:14")), [(0, 13, "minori")]),
         ("il rifiuto parla di questo modulo, anche con parole sue", regole(CAMERA_LI, "NON ACCETTATO: il sito non ha preso il modulo. Dice:\n· In rifugio chi ha 13 anni o più dorme e paga come adulto\n" + APRE_LI("Benvenuti")), [(13, PER_SEMPRE, "adulti")]),
         ("la stessa frase in mezzo alla pagina no", regole(CAMERA_LI, APRE_LI("In rifugio chi ha 13 anni o più dorme e paga come adulto")), [])):
     ver(f"le regole di una pagina: {nome}", viste == volute, viste)
@@ -369,6 +370,18 @@ ver("e valgono anche dopo un altro «sì»", eta(RAGAZZI, "Quanti anni hanno i r
 ver("tre eta' per due ragazzi: non si sa", eta(RAGAZZI, "Quanti anni hanno i ragazzi?", "4, 9 e 13") == [])
 s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "1", "9"), PREME, "Fatto.", chiesto="no, in 5: viene anche mia suocera", prima=DOMANDA("Prenoto per 4 persone, 3 adulti e 1 ragazzo di 9 anni. Va bene?", CHIESTO))
 ver("«no, in 5»: i numeri dell'AI restano, e niente nota", s.chi() == [("4", "1", "9")] and "Attenzione: nel modulo" not in r, (s.chi(), r[-400:]))
+
+# ---- a tappe conta il numero detto per quella tappa: due biglietti del museo non diventano quattro perche' il tavolo e' per quattro
+def in_tappa(tappe_, k, ripreso="", tutto=""):
+    tutto = tutto or ". ".join(tappe_)
+    st = {"parole_sue": tutto, "richiesta_intera": f"{tutto}\n{ripreso}" if ripreso else tutto, "chiesto": tappe_[k], "tappe": {"chiesto": tutto, "ora": k, "tutte": [{"fai": x, "stato": "aperta", "riga": ""} for x in tappe_], "ripreso": ripreso}}
+    return len(Q.chi(st) or ())
+TAVOLO_E_MOSTRA, MUSEO_E_TAVOLO = ["Prenota un tavolo per 4 da Verdolini sabato alle 20", "Compra 2 biglietti per la mostra di domenica"], ["Prenota il museo per me e mia moglie", "Prenota un tavolo per quattro da Verdolini"]
+IN_COMUNE, TRENO_E_TAVOLO, CI_RIPENSA = ["Prenota un tavolo per 4 da Verdolini", "Sul sito del comune prenota l'appuntamento per la carta d'identità"], ["Siamo in quattro: prenota il treno per sabato", "Prenota un tavolo da Verdolini"], ["Prenota un tavolo per 4 da Verdolini", "Compra il pane online. Anzi no, facciamo 5."]
+for nome, quanti, voluto in (("il tavolo", in_tappa(TAVOLO_E_MOSTRA, 0), 4), ("la mostra: il numero lo legge l'AI", in_tappa(TAVOLO_E_MOSTRA, 1), 0), ("il museo", in_tappa(MUSEO_E_TAVOLO, 0), 2), ("e il tavolo", in_tappa(MUSEO_E_TAVOLO, 1), 4), ("l'appuntamento in comune non e' per quattro", in_tappa(IN_COMUNE, 1), 0),
+                             ("«siamo in quattro» vale per tutte", in_tappa(TRENO_E_TAVOLO, 1), 4), ("ci ripensa piu' avanti: non si sa", in_tappa(CI_RIPENSA, 0), 0), ("«sì, ma siamo in 5», e si riparte", in_tappa(TAVOLO_E_MOSTRA, 0, "sì, ma siamo in 5"), 5), ("«continua»", in_tappa(TAVOLO_E_MOSTRA, 0, "continua"), 4),
+                             ("tutto in un giro solo: due numeri, non si sa", len(Q.chi({"parole_sue": ". ".join(TAVOLO_E_MOSTRA)}) or ()), 0)):
+    ver(f"a tappe, {nome}: {voluto or 'si tace'}", quanti == voluto, quanti)
 
 # ---- in un lavoro a tappe la nota sta nella riga di quella tappa, e in quelle dopo non torna
 st = {"parole_sue": CHIESTO, "richiesta_intera": CHIESTO, "chiesto": "Prenota il treno", "moduli_spediti": [{"sito": "", "elenco": {1: ("campo di testo", "Persone", "5")}, "dice": []}],

@@ -132,6 +132,11 @@ for frase, voluto in SI:
 
 # quanti in tutto, qualunque altra cosa dica dopo
 for frase, voluto in (
+    ("prenota un tavolo per 4 al ristorante dell'Hotel Verdolini", 4), ("prenota una camera per 2 con colazione e parcheggio", 2), ("un tavolo per 6 per il compleanno di mia moglie", 6), ("prenota il traghetto per 4 persone e un'auto", 4), ("prendi i biglietti del treno per noi due", 2),
+    ("prenota il museo per noi quattro, quello vicino alla stazione dei treni", 4), ("Prenota un tavolo per 4. Il ristorante è trattoria-verdolini.test", 4), ("compra 2 biglietti del treno per Latina per me e Marta", 2), ("prenota il campo da tennis per 2", 2), ("prenota la visita al castello e alla cantina per 4", 4),
+    ("prenota un tour delle grotte per 4", 4), ("prenota la mostra al museo Verdolini per me e mia moglie", 2), ("prenota la cena di sabato, un tavolo per 4 fuori", 4), ("una camera doppia per 2 persone all'hotel Verdolini, ristorante escluso", 2), ("prenota il treno per Latina e il ritorno per 4 persone", 4),
+    ("siamo in quattro: prenota il treno per sabato e un tavolo da Verdolini", 4), ("siamo io e mia moglie, prenota il traghetto e l'albergo", 2), ("buy 3 tickets for the museum for me, my wife and our son", 3), ("prenota un tavolo per 4 al Teatro, la trattoria vicino a casa", 4), ("prenota la gita in barca per 5", 5),
+    ("prenota un tavolo per 4 da Verdolini e aggiungilo al calendario", 4), ("prenota un tavolo per 4 e manda la conferma a Marta su WhatsApp", 4), ("siamo in quattro, prenota una camera", 4), ("prendi il treno delle 9 per 2 persone e segna l'ora nel foglio", 2),
     ("un tavolo per 4 no aspetta siamo in 5", 5), ("siamo in 4, per le 20 anzi le 21", 4), ("siamo in quattro sabato anzi domenica", 4), ("sono in tre e la camera diciamo la quattro no la quattro l'ho promessa", 3), ("un tavolo per 4 sabato 9, anzi domenica 10", 4), ("siamo in 4 e prendi il tavolo 5", 4),
     ("siamo in 4, il tavolo numero 7", 4), ("un tavolo per 4, a nome Lupi, anzi Verdolini", 4), ("siamo in 4, telefono 333 5550142 anzi 333 5550143", 4), ("un tavolo per 4 e 2 seggioloni", 4), ("siamo in 4, due menù bambini", 4), ("siamo in 4 e prendiamo 2 pizze margherita e 2 marinara", 4),
     ("siamo in quattro, due vegetariani", 4), ("siamo in 4 e abbiamo 2 cani", 4), ("siamo in 4, due notti", 4), ("siamo in 4, arriviamo in 2 macchine", 4), ("un tavolo per 4, uno è celiaco", 4), ("siamo in quattro ma due arrivano dopo", 4),
@@ -143,6 +148,13 @@ for frase, voluto in (
 
 # ------------------------------------------------------------------ e quando deve tacere
 NO = [
+    # due cose da prenotare: «un tavolo per 4» non dice quanti vanno al museo
+    "Prenota un tavolo per 4 da Verdolini sabato alle 20 e compra 2 biglietti per la mostra di domenica", "Prenota un tavolo per 4 da Verdolini e poi prendi due biglietti del cinema per me e mia moglie", "Prenota il museo per me e mia moglie, e un tavolo per quattro da Verdolini", "prenota un tavolo per noi quattro sabato e una camera per due domenica", "prendi 2 biglietti per la mostra e prenota un tavolo per 4",
+    "prenota la visita per 2 persone e il pranzo per 5", "prenota un tavolo per 4 e scrivi a Marta che siamo in 5", "prenota il treno per me e il traghetto per tutti e quattro", "prenota per me e mia moglie il treno e per i ragazzi il corso di sci", "prenota un tavolo per 4 persone. Poi manda un messaggio a Tobia: noi siamo in due",
+    "prenota un tavolo per 4, poi scrivi nel foglio che alla riunione eravamo in 12", "prenota la palestra per me e il campo da tennis per 4", "un tavolo per 4 sabato e per 2 domenica", "un tavolo per 4 sabato e uno per 2 domenica", "compra 3 biglietti per il treno e 4 per il museo",
+    "prenotami il museo (siamo io, mia moglie e i due ragazzi di 9 e 13 anni) e il ristorante (in due)", "prenota la visita al museo per noi quattro e per mia suocera un taxi", "prenota la visita per me e i ragazzi di 9 e 13 anni, e dal dentista solo per me", "Prenota una visita dall'oculista per mia madre", "Prenota un tavolo per 4. Quando hai finito prenota anche il taxi per 2 persone.",
+    "prenota il volo e l'hotel per 2 persone", "un tavolo per 4 e il taxi per tornare", "prenota il cinema per me e Marta e un tavolo", "prenota la camera per due e il ristorante", "compra 3 biglietti del cinema e prenota un tavolo per 5",
+    "siamo in 4: prendi 3 biglietti perché la piccola non paga", "prenota il treno per me, mia moglie e i ragazzi di 9 e 13 anni, e l'albergo solo per me e mia moglie", "book a table for 4 and a taxi for 2", "book the train for me and a hotel room for four", "prenota la visita per me e i ragazzi di 9 e 13 anni, e dal dentista solo per me",
     # parlando ci si corregge, qualcuno si aggiunge o ha gia' il biglietto, o si racconta di un'altra volta: il primo numero non vale piu'
     "siamo in 4 anzi 5", "siamo in 4, anzi no, 5", "siamo in quattro, anzi cinque con mia suocera", "un tavolo per 4, no scusa, per 5", "un tavolo per quattro no aspetta cinque", "siamo io e mia moglie, anzi viene anche mio figlio",
     "per 2, anzi 3 persone", "siamo in 4. scusa, 5", "siamo in 4 no 5", "prenota un tavolo per quattro persone anzi facciamo cinque", "prenota per 4 persone, o meglio 5", "siamo in quattro, volevo dire cinque",
@@ -292,7 +304,7 @@ def cambia(riga, gente, a, b):
     return (esito["Adulti"], esito["Bambini"]) if esito and (esito["Adulti"], esito["Bambini"]) != (a, b) else None
 
 
-for riga in (
+ALTRO = (
     "Miniclub per bambini da 4 a 12 anni", "Laboratorio creativo per bambini da 6 a 10 anni", "Area giochi per bambini fino a 10 anni", "Menù bambini (fino a 10 anni): 12 euro", "Laboratorio per bambini da 6 a 10 anni: 8 euro", "Corso di nuoto per bambini 4-12 anni: 60 euro al mese",
     "Noleggio biciclette: bambini fino a 12 anni 5 euro, adulti 10 euro", "Animazione per ragazzi dai 6 ai 12 anni", "Piscina: ingresso gratuito per bambini sotto i 6 anni", "Bambini fino a 12 anni gratis in camera con i genitori", "Culla gratuita fino a 3 anni", "Seggiolini per bambini fino a 12 anni",
     "Il percorso è adatto a bambini da 6 anni in su", "Visita guidata per famiglie con bambini da 6 a 12 anni", "Menu baby 0-10 anni € 15", "Letto aggiunto per bambini fino a 12 anni: 20 euro", "Tassa di soggiorno: esenti i minori di 14 anni", "Riduzione bambini 3-12 anni: 30%",
@@ -303,7 +315,8 @@ for riga in (
     "Scarpe bambino 4-12 anni", "Il film è consigliato a ragazzi dai 12 anni", "Dai 4 ai 12 anni", "4-12 anni", "Fino a 12 anni", "Under 12",
     "Audioguida bambini (6-12 anni): 3 euro", "Buffet: bambini fino a 12 anni metà prezzo", "Colazione: 8 euro, bambini fino a 12 anni 4 euro", "Navetta: bambini fino a 12 anni gratis", "Parcheggio gratuito. Bambini fino a 12 anni: miniclub.", "Miniclub aperto tutti i giorni. Bambini da 4 a 12 anni: gratis.",
     "Bambini fino a 12 anni: sconto 50% sul terzo letto", "Per i bambini fino a 12 anni pappe e biberon in cucina", "Torneo di calcetto under 12", "Squadra under 12", "Compleanni: feste per bambini da 4 a 12 anni", "Percorso avventura bambini: 6-12 anni, 12 euro",
-    "Escursione in quad: guida dai 18 anni", "Spettacolo di burattini per bambini 3-10 anni"):
+    "Escursione in quad: guida dai 18 anni", "Spettacolo di burattini per bambini 3-10 anni")
+for riga in ALTRO:
     ver(f"parla d'altro: «{riga}»", cambia(riga, DI_9_E_13, "2", "2") is None and cambia(riga, DI_15, "2", "1") is None, f"{cambia(riga, DI_9_E_13, '2', '2')} {cambia(riga, DI_15, '2', '1')}")
 for riga in (
     "Bambini da 4 a 12 anni: 8 euro", "Ragazzi fino a 12 anni: 6 euro", "Adulti (dai 13 anni): 12 euro", "Sono considerati bambini gli ospiti fino a 12 anni", "Bambini (4-12 anni)", "Ragazzi 4-12 anni € 5,00",
@@ -326,6 +339,24 @@ for riga in (   # tariffe vere: si leggono anche in mezzo a una pagina
     "Sola andata ragazzi 4-12 anni 5 euro", "Bambini fino a 4 anni: gratis (senza posto a sedere)", "Gratuito per bambini fino a 6 anni e disabili", "I ragazzi dai 4 ai 12 anni pagano la metà", "Children 4-12 half price",
     "Kids 4-12: 8 EUR", "Junior (4-12 anni): 8 euro", "Baby (0-3 anni): gratis"):
     ver(f"una tariffa: «{riga}»", chi_viene.fasce([riga], COSA) == chi_viene.fasce([riga]) != [], str(chi_viene.fasce([riga], COSA)))
+# tutti gli incroci: chi viene, da che eta' si e' adulti (detto in cinque modi), e quattro righe che parlano d'altro in mezzo. Il conto giusto e' una somma: qui sotto, senza il codice
+import random  # noqa: E402
+random.seed(26)
+DISTURBO = [r for r in ALTRO if not chi_viene.fasce([r], COSA)]
+male, zitte, fatte = [], 0, 0
+for grandi, nomi in ((1, "io"), (2, "io e mia moglie"), (4, "io, mia moglie e i miei suoceri")):
+    for eta in ((9,), (5, 9), (9, 13), (13, 16), (5, 9, 13)):
+        chi_e = chi_viene.persone(f"siamo {nomi.replace(' e ', ', ')} e " + (f"mio figlio di {eta[0]} anni" if len(eta) == 1 else f"i {'due' if len(eta) == 2 else 'tre'} figli di {', '.join(map(str, eta[:-1]))} e {eta[-1]} anni"))
+        for limite in (3, 5, 11, 12, 13, 17):
+            for sue in ([f"Ragazzi fino a {limite} anni: 8 euro"], [f"Adulti dai {limite + 1} anni"], [f"Under {limite + 1}: 5 euro", "Adulti: 9 euro"], [f"Chi ha {limite + 1} anni o più paga come adulto"], [f"Ragazzi (0-{limite} anni) 5 €", f"Adulti ({limite + 1}+) 9 €"]):
+                piccoli = sum(e <= limite for e in eta)
+                giusto, lette = {"Adulti": str(grandi + len(eta) - piccoli), "Ragazzi": str(piccoli)}, chi_viene.fasce([*random.sample(DISTURBO, 2), *sue, *random.sample(DISTURBO, 2)], COSA)
+                for a, b in ((giusto["Adulti"], giusto["Ragazzi"]), (str(grandi), str(len(eta))), (str(grandi + 1), str(len(eta))), ("", "")):
+                    esito, fatte = chi_viene.conto(chi_e, lette, campi(d={"Adulti": a, "Ragazzi": b})), fatte + 1
+                    zitte += not esito
+                    if esito and {k: esito.get(k) or "0" for k in giusto} != giusto:
+                        male.append((chi_e, sue, a, b, esito))
+ver(f"{fatte} incroci di famiglie e di regole: nessun conto sbagliato, e nessuno lasciato li'", fatte > 1500 and not male and not zitte, f"{len(male)} sbagliati, {zitte} zitti: {male[:2]}")
 PISCINA = chi_viene.radici("i biglietti della piscina Verdolini")
 ver("la piscina, se e' quella che prenota", len(chi_viene.fasce(["Piscina: ragazzi fino a 12 anni 6 euro"], (PISCINA, chi_viene.radici("Piscina Verdolini")))) == 1 and not chi_viene.fasce(["Piscina: ragazzi fino a 12 anni 6 euro"], (PISCINA, chi_viene.radici("Hotel Verdolini"))))
 ver("«gratis fino a 6 anni» non dice niente di chi ne ha 9", conto(MARMO, ["Ragazzi fino a 6 anni: gratis"], {"Adulti": "3", "Ragazzi": "2"}) == {} != conto(MARMO, ["Ragazzi fino a 6 anni: 5 euro"], {"Adulti": "3", "Ragazzi": "2"}))
