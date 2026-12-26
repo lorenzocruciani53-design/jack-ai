@@ -252,11 +252,17 @@ def offerta(username: str, tipo: str) -> dict:
 # ------------------------------------------------------------------ a limite finito: «Continua subito» e «Finiscilo adesso»
 
 def _continua(username: str, dati: dict) -> tuple[int, int] | None:
-    """Prezzo e uso in piu' per il suo piano; None se non lo puo' comprare: Gratis, prove, piani regalati o avuti dal Team, o se non si vende."""
+    """Prezzo e uso in piu' per il suo piano; None se non lo puo' comprare: Gratis, prove, piani regalati, o se non si vende.
+    Chi ha Jack da un Team pagato lo compra come con Plus, col credito suo: la scorta del Team non si tocca."""
     if piani._senza_limiti(username):
         return CONTINUA["plus"] if in_prova(dati) else None
     piano = crediti._piano(username)
-    return CONTINUA.get(piano) if piani.piano_abbonamento(dati.get("_abbonamento")) == piano and si_vende() else None
+    if not si_vende():
+        return None
+    if piani.piano_abbonamento(dati.get("_abbonamento")) == piano:
+        return CONTINUA.get(piano)
+    from . import team_pagamenti
+    return CONTINUA["plus"] if dati.get("_team") and piano != "gratis" and team_pagamenti.col_team_pagato(username) else None
 
 
 def per_continuare(username: str) -> dict | None:
@@ -267,7 +273,10 @@ def per_continuare(username: str) -> dict | None:
     if not voce or not crediti.fermo(username):
         return None
     from . import lavori
-    return {"prezzo": voce[0], "lavori": lavori.da_finire(username)}
+    fuori = {"prezzo": voce[0], "lavori": lavori.da_finire(username)}
+    if dati.get("_team") and not piani._senza_limiti(username) and piani.dal_team(username):
+        fuori["dal_team"] = True   # la scheda dice che lo paga lui, non il Team
+    return fuori
 
 
 def continua(username: str) -> dict:

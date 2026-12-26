@@ -66,6 +66,11 @@ for nome, chi, attesi in (
         ("la prova di Plus", {"piano": "plus", "non_pagante": True}, (HAIKU, SONNET, OPUS, OPUS)),
         ("un Max regalato", {"piano": "max", "non_pagante": True}, (HAIKU, SONNET, OPUS, OPUS)),
         ("chi ha Jack dal Team", {"piano": "plus", "team": "t", "team_rimasti": 5000}, (HAIKU, SONNET, OPUS, OPUS)),
+        ("chi paga il Team", {"piano": "plus", "team": "t", "team_rimasti": 5000, "paga_team": True}, (HAIKU, SONNET, OPUS, FABLE)),
+        ("chi paga il Team, dopo le due della settimana", {"piano": "plus", "team": "t", "team_rimasti": 5000, "paga_team": True, "forti": [2, 400]}, (HAIKU, SONNET, OPUS, OPUS)),
+        ("chi paga un Team in prova", {"piano": "plus", "team": "t", "team_rimasti": 2000, "paga_team": True, "non_pagante": True}, (HAIKU, SONNET, OPUS, OPUS)),
+        ("il posto potenziato", {"piano": "plus_potenziato", "forti": [9, 900]}, (SONNET, OPUS, OPUS, FABLE)),
+        ("una mano della squadra di un posto potenziato", {"piano": "plus_potenziato", "tipo": "squadra"}, (HAIKU, OPUS, OPUS, FABLE)),
         ("una mano della squadra", {"piano": "max", "tipo": "squadra"}, (HAIKU, OPUS, FABLE, FABLE))):
     avuti = tuple(risponde(chi, d) for d in VOTI)
     ver(avuti == attesi, f"{nome}: il modello giusto per ogni domanda", avuti)

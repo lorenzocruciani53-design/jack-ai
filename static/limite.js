@@ -131,6 +131,7 @@ window.JackLimite = (() => {
         compro(`Finiscilo adesso · ${euro(l.prezzo)}`, (b) => finisciAdesso(l.id, b));
       } else if (paga && continua) compro(`Continua subito · ${euro(continua.prezzo)}`, continuaSubito);
       const vende = mia.classList.contains("compra");
+      if (vende && continua?.dal_team) dice("Lo paghi tu, col tuo credito: non tocca quello del Team.");
       if (!APP_CODE) mia.append(tasto("Rispondimi appena riparte", () => { comunque = !!chiesto; chiesto = null; formEl.requestSubmit(); comunque = false; }, `${vende ? "" : "pieno "}limite-aspetta`));
       if (piano !== "max" && !vende) mia.append(tasto("Vedi i piani", () => window.apriImpostazioni?.("abbonamento"), "limite-piani"));
       mia.classList.add("limite");

@@ -100,7 +100,7 @@ class ErroreStripe(PagamentoError):
 
 
 GIORNI_RECESSO = 14
-VERSIONE_CONDIZIONI = "2026-12-23"  # data delle Condizioni di vendita (/vendita)
+VERSIONE_CONDIZIONI = "2026-12-26"  # data delle Condizioni di vendita (/vendita)
 CONSENSO_MANCANTE = ("Per continuare spunta la casella: serve il tuo permesso per iniziare subito "
                      "(se poi cambi idea entro 14 giorni, paghi solo quello che hai usato).")
 
