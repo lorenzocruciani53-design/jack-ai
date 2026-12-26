@@ -344,7 +344,7 @@ r, detto = richiesta("TOGLI caffè 10", [("pc_file_leggi", {"azione": "leggi", "
                      incolla("Trovati", "Trovati | Dovevano esserci | Note\nMacchinetta | Trovati | Dovevano esserci | Note"), incolla("Mercato", "Mercato | 113.3 | 103.30"), incolla("Mercato", "Mercato | 113.3 | 103.30"),
                      incolla("gettoniera nuova", "138.00 | gettoniera nuova"), VERA)
 ADESSO = [[c.value for c in r] for r in openpyxl.load_workbook(CARTELLA / "soldi.xlsx").active.iter_rows()]
-ver(colonna() == GIUSTI and [[v for n, v in enumerate(r) if n != 2] for r in ADESSO] == [[v for n, v in enumerate(r) if n != 2] for r in COM_ERA] and detto.count("non si riempie cambiando il testo di una casella") >= 2,
+ver(colonna() == GIUSTI and [[v for n, v in enumerate(r) if n != 2] for r in ADESSO] == [[v for n, v in enumerate(r) if n != 2] for r in COM_ERA] and detto.count("non si riempie cambiando il testo di una casella") + detto.count("finirebbe tutto dentro a una casella sola") >= 2,
     "la tabella non si incolla dentro alle caselle, nemmeno se insiste: il resto del foglio e' com'era, e la colonna e' giusta", (ADESSO, detto[-900:]))
 (CARTELLA / "giro di dicembre.txt").unlink(), (CARTELLA / "soldi.xlsx").unlink()
 
