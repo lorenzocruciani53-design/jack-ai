@@ -31,48 +31,49 @@ MASSIMO_VOCI = 80  # quante cose della pagina si dicono a chi sceglie il passo
 TESTO = 1500       # e quanto del suo testo
 
 _GUIDA_JS = r"""((J) => {
-  const VIVA = @VIVA@ * 1000, MARGINE = 7, LONTANO = 15, BORDO = 12;
+  const VIVA = @VIVA@ * 1000, MARGINE = 7, LONTANO = 15, FRECCIA = 54, BORDO = 12;
   const STILE = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     .g { position: absolute; left: 0; top: 0; text-align: start; color: #fff; -webkit-font-smoothing: antialiased; cursor: default; user-select: none; -webkit-user-select: none;
          font: 400 14px/1.42 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
-    .velo, .segno, .punta, .nuvola { position: absolute; left: 0; top: 0; }
+    .velo, .segno, .dardo, .nuvola { position: absolute; left: 0; top: 0; }
     .velo { opacity: 0; box-shadow: 0 0 0 150vmax #070b16; transition: opacity .9s ease; }
     .velo.su { opacity: .2; transition: opacity .5s ease .35s; }
     .chiara .velo.su { opacity: .4; }
     .segno { opacity: 0; transition: opacity .18s ease; }
     .segno.su { opacity: 1; }
-    .anello { position: absolute; inset: 0; border: 2.5px solid var(--a); border-radius: inherit;
-              box-shadow: 0 0 0 1.5px #ffffffe6, 0 0 0 6px color-mix(in srgb, var(--a) 26%, transparent), 0 10px 30px color-mix(in srgb, var(--a) 34%, transparent); }
-    .onda { position: absolute; inset: -3px; border: 2px solid var(--a); border-radius: inherit; opacity: 0; }
+    .anello { position: absolute; inset: 0; border: 3px solid var(--r); border-radius: inherit;
+              box-shadow: 0 0 0 1.5px #ffffffeb, 0 0 0 2.5px #0b10203d, 0 0 0 7px color-mix(in srgb, var(--r) 24%, transparent), 0 10px 30px color-mix(in srgb, var(--r) 30%, transparent); }
+    .onda { position: absolute; inset: -3px; border: 2.5px solid var(--r); border-radius: inherit; opacity: 0; }
     .bollo { position: absolute; right: -11px; top: -11px; width: 24px; height: 24px; border-radius: 50%; background: var(--a); transform: scale(0);
              display: grid; place-items: center; box-shadow: 0 0 0 2px #fff, 0 3px 10px #0004; transition: transform .28s cubic-bezier(.3, 1.6, .5, 1); }
     .segno.fatto .bollo { transform: none; }
-    .punta { width: 30px; height: 36px; opacity: 0; transition: opacity .2s ease; }
-    .punta.su { opacity: 1; }
-    .punta.su.sotto-il-mouse { opacity: 0; }
-    .punta svg { position: absolute; left: -3px; top: -3px; overflow: visible; filter: drop-shadow(0 2px 5px #0006); transform-origin: 3px 3px; }
+    .dardo { width: 1px; height: 1px; overflow: visible; opacity: 0; transition: opacity .15s ease; }
+    .dardo.su { opacity: 1; }
+    .dardo path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .dardo .sotto { stroke: #fff; stroke-width: 8; }
+    .dardo .sopra { stroke: var(--d); stroke-width: 3.5; }
     .nuvola, .pillola { --b: #15171e; --t: #fff; --t2: #c9cdd8; --t3: #a9afbe; --c: #ffffff1c; --c2: #ffffff30; --o: #ffffff24; color: var(--t); background: var(--b); }
     .chiara .nuvola, .chiara .pillola { --b: #fff; --t: #14161c; --t2: #4b5162; --t3: #667085; --c: #0b10200f; --c2: #0b10201f; --o: #0b102024; }
-    .nuvola { width: max-content; max-width: min(330px, calc(100vw - 24px)); padding: 12px 14px 12px; border-radius: 14px; opacity: 0; visibility: hidden;
+    .nuvola { width: max-content; max-width: min(330px, calc(100vw - 24px)); padding: 13px 15px; border-radius: 15px; opacity: 0; visibility: hidden;
               box-shadow: 0 0 0 1px var(--o), 0 12px 38px #0007; pointer-events: none; transition: opacity .14s ease, visibility 0s .14s; }
     .nuvola.su { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s ease; }
     .nuvola.libera { position: fixed; left: 50%; top: auto; bottom: 24px; translate: -50% 0; }
     .becco { position: absolute; width: 13px; height: 13px; background: var(--b); transform: rotate(45deg); }
     .capo { display: flex; align-items: flex-start; gap: 10px; }
-    .testo { flex: 1; min-width: 0; font-size: 16px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
-    .perche { margin-top: 4px; font-size: 13.5px; line-height: 1.42; color: var(--t2); overflow-wrap: anywhere; }
+    .testo { flex: 1; min-width: 0; font-size: 17px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
+    .perche { margin-top: 4px; font-size: 14.5px; line-height: 1.42; color: var(--t2); overflow-wrap: anywhere; }
     .valore { display: flex; align-items: center; gap: 8px; margin-top: 9px; padding: 6px 6px 6px 10px; border-radius: 9px; background: var(--c); font-size: 14.5px; font-weight: 500; }
     .valore span { flex: 1; min-width: 0; max-height: 84px; overflow: auto; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; cursor: text; }
-    .giu { display: flex; align-items: center; gap: 6px; margin-top: 9px; }
-    .conto { flex: 1; margin-inline-end: 10px; font-size: 12.5px; color: var(--t3); white-space: nowrap; }
-    button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 8px; padding: 0 11px; height: 28px; font: inherit; font-size: 13px; font-weight: 600;
-             line-height: 28px; white-space: nowrap; color: var(--t); background: var(--c); transition: background .15s ease; }
+    .giu { display: flex; align-items: center; gap: 7px; margin-top: 11px; }
+    .conto { flex: 1; margin-inline-end: 14px; font-size: 13.5px; color: var(--t3); white-space: nowrap; }
+    button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 9px; padding: 0 14px; height: 34px; font: inherit; font-size: 14px; font-weight: 600;
+             line-height: 34px; white-space: nowrap; color: var(--t); background: var(--c); transition: background .15s ease; }
     button:hover { background: var(--c2); }
     button:focus-visible { outline: 2px solid var(--t); outline-offset: 1px; }
     button.pieno { background: var(--a); color: var(--s); }
     button.pieno:hover { background: color-mix(in srgb, var(--a) 86%, #fff); }
-    button.x { flex: none; width: 26px; height: 26px; margin: -2px -6px 0 0; padding: 0; display: grid; place-items: center; background: none; color: var(--t3); }
+    button.x { flex: none; width: 30px; height: 30px; margin: -4px -7px 0 0; padding: 0; display: grid; place-items: center; background: none; color: var(--t3); }
     button.x:hover { background: var(--c); color: var(--t); }
     .pillola { position: fixed; left: 50%; bottom: 22px; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); height: 40px; padding: 0 16px 0 12px; border-radius: 20px;
                font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: 0 0 0 1px var(--o), 0 10px 34px #0006; opacity: 0; visibility: hidden; transform: translate(-50%, 10px);
@@ -86,11 +87,11 @@ _GUIDA_JS = r"""((J) => {
     .orbita::after { content: ""; position: absolute; left: 50%; top: -3.5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--a); box-shadow: 0 0 0 1px #fff8; }
     .ok { width: 20px; height: 20px; flex: none; border-radius: 50%; background: var(--a); display: grid; place-items: center; }
     @keyframes gira { to { transform: rotate(360deg); } }
-    .g.scorre .segno, .g.scorre .punta, .g.scorre .nuvola, .g.scorre .velo { opacity: 0; transition: opacity .1s ease; }
-    @media (prefers-reduced-motion: reduce) { .orbita { animation: none; } .velo, .segno, .punta, .nuvola, .pillola, .bollo { transition: none !important; } }
+    .g.scorre .segno, .g.scorre .dardo, .g.scorre .nuvola, .g.scorre .velo { opacity: 0; transition: opacity .1s ease; }
+    @media (prefers-reduced-motion: reduce) { .orbita { animation: none; } .velo, .segno, .dardo, .nuvola, .pillola, .bollo { transition: none !important; } }
     @media (forced-colors: active) { .anello { border-color: Highlight; outline: 2px solid CanvasText; } .nuvola, .pillola { border: 1px solid CanvasText; } }
     @media print { .g { display: none; } }`;
-  const SVG = "http://www.w3.org/2000/svg", FRECCIA = "M3 3V25.4L8.6 20.4L12.4 28.9L17.1 26.8L13.2 18.6H20.7Z", SPUNTA = "M2.6 6.4L5 8.8L9.6 3.6", ICS = "M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5";
+  const SVG = "http://www.w3.org/2000/svg", SPUNTA = "M2.6 6.4L5 8.8L9.6 3.6", ICS = "M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5";
   const VERSO = { su: "M6 10V2M2.5 5.5L6 2L9.5 5.5", giu: "M6 2V10M2.5 6.5L6 10L9.5 6.5", destra: "M2 6H10M6.5 2.5L10 6L6.5 9.5", sinistra: "M10 6H2M5.5 2.5L2 6L5.5 9.5" };
   const PREME = "a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=menuitem],[role=option],[role=tab]";
   const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -98,7 +99,6 @@ _GUIDA_JS = r"""((J) => {
   let g = null, giro = 0, pausa = 0, svelto = 0, sente = false;   // il passo che si vede adesso; il disegno: a ogni fotogramma finche' qualcosa si muove, poi piano
   let coda = [], dette = 0, sveglia = null, viva = 0;   // quello che e' successo, per chi lo aspetta: ogni notizia ha il suo numero
   let controllata = 0, davanti = 0, mossa = 0;          // l'ultimo controllo; quante cose del sito stanno sopra a tutto; l'ultimo scorrimento
-  let daDove = null;                                    // dov'era la freccia: il passo dopo parte da li'
 
   // Niente innerHTML e niente <style>: certi siti li vietano (Content-Security-Policy, Trusted Types).
   const su_di = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host) || null;
@@ -110,7 +110,11 @@ _GUIDA_JS = r"""((J) => {
     s.append(t); return s;
   };
   const segno = (d, lato, largo, colore) => tratto([lato, lato], "0 0 12 12", d, { fill: "none", stroke: colore || "currentColor", "stroke-width": largo, "stroke-linecap": "round" });
-  const freccia = () => tratto([27, 34], "0 0 24 32", FRECCIA, { fill: "var(--a)", stroke: "#fff", "stroke-width": 2.2, "paint-order": "stroke" });
+  const frecciona = () => {   // un tratto solo, come fatto a mano, con un filo bianco attorno: si vede su qualunque sfondo
+    const s = document.createElementNS(SVG, "svg"); s.setAttribute("class", "dardo"); s.setAttribute("aria-hidden", "true");
+    for (const c of ["sotto", "sopra"]) for (const q of ["asta", "cima"]) { const t = document.createElementNS(SVG, "path"); t.setAttribute("class", c + " " + q); s.append(t); }
+    return s;
+  };
   const SENTE = ["pointerdown", "click", "dblclick", "contextmenu", "input", "change", "keydown", "focusout", "pointerover", "scroll", "toggle", "fullscreenchange", "resize"];
   const ascolti = (si) => {
     if (si === sente) return;
@@ -126,11 +130,11 @@ _GUIDA_JS = r"""((J) => {
     const radice = ospite.attachShadow({ mode: "closed" }), foglio = new CSSStyleSheet();
     foglio.replaceSync(STILE);
     radice.adoptedStyleSheets = [foglio];
-    p = { velo: h("div", "velo"), onda: h("div", "onda"), mouse: freccia(), nuvola: h("div", "nuvola"), pillola: h("div", "pillola") };
-    p.segno = h("div", "segno", h("div", "anello"), p.onda, h("div", "bollo", segno(SPUNTA, 13, 2, "var(--s)"))); p.punta = h("div", "punta", p.mouse);
+    p = { velo: h("div", "velo"), onda: h("div", "onda"), dardo: frecciona(), nuvola: h("div", "nuvola"), pillola: h("div", "pillola") };
+    p.segno = h("div", "segno", h("div", "anello"), p.onda, h("div", "bollo", segno(SPUNTA, 13, 2, "var(--s)")));
     p.pillola.setAttribute("role", "status");
     for (const x of [p.nuvola, p.pillola]) x.dir = "auto";
-    p.tutto = h("div", "g", p.velo, p.segno, p.punta, p.nuvola, p.pillola);
+    p.tutto = h("div", "g", p.velo, p.segno, p.dardo, p.nuvola, p.pillola);
     // Un clic sui nostri pulsanti non toglie il cursore dal campo dove sta scrivendo, e il sito non lo sente («clic fuori»: chiudeva il menu aperto).
     for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "touchstart", "touchend", "keydown", "keyup", "focusin", "wheel"])
       p.tutto.addEventListener(t, (e) => { if (t === "mousedown" && !e.target.closest(".valore span")) e.preventDefault(); e.stopPropagation(); }, t === "wheel" || t.startsWith("touch") ? { passive: true } : false);
@@ -161,7 +165,7 @@ _GUIDA_JS = r"""((J) => {
     cancelAnimationFrame(giro); clearTimeout(pausa); giro = pausa = 0;
     ascolti(false);
     if (ospite) ospite.remove();
-    ospite = p = g = daDove = globalThis.__jackOspite = null;
+    ospite = p = g = globalThis.__jackOspite = null;
     dice({ che: "tolta" });
     return true;
   };
@@ -190,7 +194,7 @@ _GUIDA_JS = r"""((J) => {
   const LARGO = () => document.documentElement.clientWidth || innerWidth;
   const curva = (b) => { try { const s = getComputedStyle(b).borderTopLeftRadius; return /%/.test(s) ? 999 : parseFloat(s) || 0; } catch { return 6; } };
   const attorno = (r) => {   // il riquadro disegnato: un po' piu' largo, mai piu' piccolo di un dito, mai fuori dallo schermo se la cosa e' enorme
-    const W = LARGO(), H = innerHeight, mx = Math.max(MARGINE, (30 - r.w) / 2), my = Math.max(MARGINE, (30 - r.h) / 2);
+    const W = LARGO(), H = innerHeight, mx = Math.max(MARGINE, (34 - r.w) / 2), my = Math.max(MARGINE, (34 - r.h) / 2);
     let x = r.x - mx, y = r.y - my, x2 = r.x + r.w + mx, y2 = r.y + r.h + my;
     if (r.w > W * .92) { x = Math.max(x, 4); x2 = Math.min(x2, W - 4); }
     if (r.h > H * .8) { y = Math.max(y, 4); y2 = Math.min(y2, H - 4); }
@@ -206,19 +210,34 @@ _GUIDA_JS = r"""((J) => {
     return true;
   };
 
-  // ---- su un sito scuro la nuvoletta e' chiara, su uno chiaro e' scura: si stacca sempre. Si guarda lo sfondo vero, in dodici punti.
-  const sito_scuro = () => {
-    let t; try { const c = document.createElement("canvas"); c.width = c.height = 1; t = c.getContext("2d", { willReadFrequently: true }); } catch { }
-    if (!t) return false;
-    const luce = (colore) => { t.clearRect(0, 0, 1, 1); t.fillStyle = colore; t.fillRect(0, 0, 1, 1); const [r, v, b, a] = t.getImageData(0, 0, 1, 1).data; return a < 128 ? null : (.2126 * r + .7152 * v + .0722 * b) / 255; };
-    const nudo = matchMedia("(prefers-color-scheme: dark)").matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme) ? .07 : 1;
+  // ---- i colori veri della pagina: la nuvoletta si stacca dal sito, il riquadro da quello che ha attorno
+  let tela;
+  const rgb = (colore) => {   // il browser capisce ogni modo di scrivere un colore; null = trasparente
+    if (tela === undefined) { try { const c = document.createElement("canvas"); c.width = c.height = 1; tela = c.getContext("2d", { willReadFrequently: true }); } catch { tela = null; } }
+    if (!tela) return null;
+    tela.clearRect(0, 0, 1, 1); tela.fillStyle = "#000"; tela.fillStyle = colore; tela.fillRect(0, 0, 1, 1);
+    const [r, v, b, a] = tela.getImageData(0, 0, 1, 1).data; return a < 128 ? null : [r, v, b];
+  };
+  const luce = (c) => { const [r, v, b] = c.map((x) => ((x /= 255) <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4))); return .2126 * r + .7152 * v + .0722 * b; };
+  const sfondo = (x, y) => {   // il colore dietro a quel punto; null = una foto, o fuori dalla pagina
+    let e = J.colpito(x, y); if (!e) return null;
+    for (; e; e = su_di(e)) { const s = getComputedStyle(e), c = rgb(s.backgroundColor); if (c) return c; if (s.backgroundImage !== "none") return null; }
+    return matchMedia("(prefers-color-scheme: dark)").matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme) ? [18, 18, 18] : [255, 255, 255];
+  };
+  const sito_scuro = () => {   // in dodici punti: su un sito scuro la nuvoletta e' chiara, su uno chiaro e' scura
     let somma = 0, quanti = 0;
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
-      let l = null, e = J.colpito(innerWidth * (i + .5) / 4, innerHeight * (j + .5) / 3), foto = !e;
-      for (; e && l === null && !foto; e = su_di(e)) { const s = getComputedStyle(e); l = luce(s.backgroundColor); foto = l === null && s.backgroundImage !== "none"; }
-      if (!foto) { somma += l === null ? nudo : l; quanti++; }
-    }
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const c = sfondo(innerWidth * (i + .5) / 4, innerHeight * (j + .5) / 3); if (c) { somma += (.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) / 255; quanti++; } }
     return quanti > 0 && somma / quanti < .36;
+  };
+  const contro = (c, dietro) => {   // lo stesso colore, piu' scuro o piu' chiaro quanto basta perche' li' si veda
+    const verso = dietro > .24 ? 0 : 255;
+    for (let i = 0; i < 12; i++) { const l = luce(c); if ((Math.max(l, dietro) + .05) / (Math.min(l, dietro) + .05) >= 3) break; c = c.map((x) => Math.round(x + (verso - x) * .14)); }
+    return `rgb(${c.join(" ")})`;
+  };
+  const staccato = (a) => {   // quello che c'e' attorno alla cosa: un riquadro blu su una barra blu sparirebbe
+    const luci = [];
+    for (const x of [a.x - 2, a.x + a.w / 2, a.x + a.w + 2]) for (const y of [a.y - 2, a.y + a.h + 2]) { const c = sfondo(stringi(x, 1, LARGO() - 1), stringi(y, 1, innerHeight - 1)); if (c) luci.push(luce(c)); }
+    return contro(rgb(g.o.tinta || BLU) || [37, 99, 235], luci.length ? luci.reduce((s, x) => s + x, 0) / luci.length : 1);
   };
 
   // ---- la nuvoletta: dove copre meno scritte. A parita' sopra, poi sotto, poi di lato. Mai sopra la cosa da fare.
@@ -236,63 +255,82 @@ _GUIDA_JS = r"""((J) => {
     return quanto;
   };
   const stringi = (v, a, b) => Math.max(a, Math.min(b, v));
+  // Da ogni lato due posti: un po' piu' in la', con la freccia che fa la curva, o («-») attaccata col beccuccio dove per la freccia non c'e' spazio.
   const posti = (r, nw, nh) => {
-    const W = LARGO(), H = innerHeight, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-    const x = stringi(cx - Math.min(nw / 2, 70), BORDO, Math.max(BORDO, W - nw - BORDO)), y = stringi(cy - nh / 2, BORDO, Math.max(BORDO, H - nh - BORDO));
-    return { su: { x, y: r.y - LONTANO - nh, ok: r.y - LONTANO - nh >= BORDO }, giu: { x, y: r.y + r.h + LONTANO, ok: r.y + r.h + LONTANO + nh <= H - BORDO },
-             destra: { x: r.x + r.w + LONTANO, y, ok: r.x + r.w + LONTANO + nw <= W - BORDO }, sinistra: { x: r.x - LONTANO - nw, y, ok: r.x - LONTANO - nw >= BORDO },
-             dentro: { x: stringi(cx - nw / 2, BORDO, Math.max(BORDO, W - nw - BORDO)), y: cy > H / 2 ? 20 : H - nh - 20, ok: true } };
+    const W = LARGO(), H = innerHeight, cx = r.x + r.w / 2, cy = r.y + r.h / 2, tutti = {};
+    const ix = (x) => stringi(x, BORDO, Math.max(BORDO, W - nw - BORDO)), iy = (y) => stringi(y, BORDO, Math.max(BORDO, H - nh - BORDO));
+    for (const [coda, via] of [["", FRECCIA], ["-", LONTANO]]) {
+      const x = ix(coda ? cx - Math.min(nw / 2, 70) : cx < W / 2 ? cx - 26 : cx + 26 - nw), y = iy(coda ? cy - nh / 2 : cy < H / 2 ? cy - 24 : cy + 24 - nh);
+      tutti["su" + coda] = { x, y: r.y - via - nh, ok: r.y - via - nh >= BORDO };
+      tutti["giu" + coda] = { x, y: r.y + r.h + via, ok: r.y + r.h + via + nh <= H - BORDO };
+      tutti["destra" + coda] = { x: r.x + r.w + via, y, ok: r.x + r.w + via + nw <= W - BORDO };
+      tutti["sinistra" + coda] = { x: r.x - via - nw, y, ok: r.x - via - nw >= BORDO };
+    }
+    tutti.dentro = { x: ix(cx - nw / 2), y: cy > H / 2 ? 20 : H - nh - 20, ok: true };
+    return tutti;
+  };
+  // La freccia va dalla nuvoletta (S) al riquadro (T) con una curva sola: esce dritta e arriva un po' di sbieco.
+  const tira = (r, q, nw, nh, lato) => {
+    const alto = lato === "su" || lato === "giu", s = lato === "su" || lato === "sinistra" ? 1 : -1, c = [r.x + r.w / 2, r.y + r.h / 2];
+    const [lungo, corto] = alto ? [1, 0] : [0, 1], casa = [q.x, q.y], misura = [nw, nh], cosa = [r.w, r.h], S = [], T = [];
+    const d = casa[corto] + misura[corto] / 2 >= c[corto] ? 1 : -1;
+    S[lungo] = s > 0 ? casa[lungo] + misura[lungo] + 3 : casa[lungo] - 3; T[lungo] = s > 0 ? c[lungo] - cosa[lungo] / 2 - 6 : c[lungo] + cosa[lungo] / 2 + 6;
+    S[corto] = stringi(c[corto] + d * (alto ? 62 : 34), casa[corto] + 22, casa[corto] + misura[corto] - 22); T[corto] = c[corto] + d * Math.min(5, cosa[corto] * .15);
+    const via = T[lungo] - S[lungo], A = [...S], B = [...T], v = (P) => `${(P[0] - S[0]).toFixed(1)} ${(P[1] - S[1]).toFixed(1)}`;
+    A[lungo] += via * .7; B[lungo] -= via * .55; B[corto] += (S[corto] - T[corto]) * .3;
+    const L = Math.hypot(T[0] - B[0], T[1] - B[1]) || 1, u = [(T[0] - B[0]) / L, (T[1] - B[1]) / L], ala = (g_) => { const k = Math.cos(g_) * 12, h_ = Math.sin(g_) * 12; return [T[0] - u[0] * k + u[1] * h_, T[1] - u[1] * k - u[0] * h_]; };
+    for (const x of p.dardo.children) x.setAttribute("d", x.classList.contains("asta") ? `M0 0C${v(A)} ${v(B)} ${v(T)}` : `M${v(ala(.58))}L${v(T)}L${v(ala(-.58))}`);
+    p.dardo.style.translate = `${(S[0] + g.sx).toFixed(1)}px ${(S[1] + g.sy).toFixed(1)}px`;
+    g.verso = u;
+  };
+  const mostraNuvola = (si) => {
+    const dardo = si && !!g && !g.libero && ["su", "giu", "destra", "sinistra"].includes(g.lato), prima = p.dardo.classList.contains("su");
+    p.nuvola.classList.toggle("su", si); p.dardo.classList.toggle("su", dardo);
+    if (!dardo || prima || calmo) return;
+    for (const x of p.dardo.children) {   // si disegna, dalla nuvoletta alla cosa
+      if (x.classList.contains("cima")) { x.animate([{ opacity: 0 }, { opacity: 0, offset: .7 }, { opacity: 1 }], { duration: 340 }); continue; }
+      const L = x.getTotalLength(); x.animate([{ strokeDasharray: `${L} ${L}`, strokeDashoffset: L }, { strokeDasharray: `${L} ${L}`, strokeDashoffset: 0 }], { duration: 280, easing: "cubic-bezier(.4, 0, .3, 1)" });
+    }
   };
   const posaNuvola = (r) => {
     const nw = p.nuvola.offsetWidth, nh = p.nuvola.offsetHeight, tutti = posti(r, nw, nh);
     if (!g.lato || !tutti[g.lato].ok || g.lato === "dentro") {
-      const ordine = (g.o.apre ? ["su", "destra", "sinistra", "giu"] : ["su", "giu", "destra", "sinistra"]).filter((k) => tutti[k].ok);
+      const ordine = (g.o.apre ? ["su", "destra", "sinistra", "su-", "destra-", "sinistra-", "giu", "giu-"] : ["su", "giu", "destra", "sinistra", "su-", "giu-", "destra-", "sinistra-"]).filter((k) => tutti[k].ok);
       // Piu' lontano nell'ordine, piu' deve convenire: la nuvoletta non salta da una parte all'altra per tre parole.
-      g.lato = ordine.map((k, i) => [k, coperto(tutti[k].x, tutti[k].y, nw, nh) + i * 900]).sort((a, b) => a[1] - b[1]).map((a) => a[0])[0] || "dentro";
+      g.lato = ordine.map((k, i) => [k, coperto(tutti[k].x, tutti[k].y, nw, nh) + i * 800]).sort((a, b) => a[1] - b[1]).map((a) => a[0])[0] || "dentro";
     }
-    const { x, y } = tutti[g.lato], cx = r.x + r.w / 2 - x, cy = r.y + r.h / 2 - y;
-    p.nuvola.style.translate = `${Math.round(x + g.sx)}px ${Math.round(y + g.sy)}px`;
-    g.becco.style.display = g.lato === "dentro" ? "none" : "";
-    const [bx, by] = { su: [stringi(cx, 20, nw - 20) - 6.5, nh - 7], giu: [stringi(cx, 20, nw - 20) - 6.5, -6], destra: [-6, stringi(cy, 18, nh - 18) - 6.5], sinistra: [nw - 7, stringi(cy, 18, nh - 18) - 6.5] }[g.lato] || [0, 0];
+    const q = tutti[g.lato], cx = r.x + r.w / 2 - q.x, cy = r.y + r.h / 2 - q.y;
+    p.nuvola.style.translate = `${Math.round(q.x + g.sx)}px ${Math.round(q.y + g.sy)}px`;
+    if (g.lato !== "dentro" && !g.lato.endsWith("-")) tira(r, q, nw, nh, g.lato);
+    g.becco.style.display = g.lato.endsWith("-") ? "" : "none";
+    const [bx, by] = { "su-": [stringi(cx, 20, nw - 20) - 6.5, nh - 7], "giu-": [stringi(cx, 20, nw - 20) - 6.5, -6], "destra-": [-6, stringi(cy, 18, nh - 18) - 6.5], "sinistra-": [nw - 7, stringi(cy, 18, nh - 18) - 6.5] }[g.lato] || [0, 0];
     g.becco.style.left = bx + "px"; g.becco.style.top = by + "px";
   };
 
   // ---- il disegno: a ogni fotogramma si riguarda dov'e' la cosa vera. I movimenti li fa il motore (animate), che non si inceppa se il sito e' pesante.
-  const onda = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  // La freccia si ferma sull'angolo: la scritta del pulsante deve restare leggibile.
-  const puntaSu = (r) => ({ x: r.x + r.w - Math.min(r.w * .2, 9), y: r.y + r.h - Math.min(r.h * .28, 8) });
-  const vola = (da, a) => {   // con un arco, come una mano vera
-    const dx = da.x - a.x, dy = da.y - a.y, lungo = Math.hypot(dx, dy), alto = Math.min(120, lungo * .2), PEZZI = 20, dura = stringi(300 + lungo * .4, 380, 720);
-    p.punta.animate(Array.from({ length: PEZZI + 1 }, (_, i) => { const v = onda(i / PEZZI); return { transform: `translate(${dx * (1 - v)}px, ${dy * (1 - v) - alto * Math.sin(Math.PI * v)}px)` }; }), { duration: dura });
-    return dura;
-  };
-  // Un respiro e un colpetto: due volte quando arriva, poi uno ogni tanto se nessuno fa niente. In mezzo e' tutto fermo.
+  // Un respiro: due volte quando arriva, poi uno ogni tanto se nessuno fa niente. In mezzo e' tutto fermo. (Niente puntatore del mouse: sembrerebbe che stia per cliccare Jack.)
   const batti = (volte, dopo = 0) => {
     if (calmo || !g || g.fatto) return;
     g.battuto = performance.now() + dopo;
     p.onda.animate([{ opacity: .75, transform: "none" }, { opacity: 0, transform: "scale(var(--ox, 1.1), var(--oy, 1.3))" }], { duration: 1150, delay: dopo, iterations: volte, easing: "cubic-bezier(.2, .7, .3, 1)" });
-    if (g.o.fai !== "scrivi") p.mouse.animate([{ transform: "none" }, { transform: "translate(-2px, -2px) scale(.84)", offset: .4 }, { transform: "none" }], { duration: 460, delay: dopo + 60, iterations: 1, easing: "ease-in-out" });
+    if (g.verso) { const via = `translate(${(g.verso[0] * -7).toFixed(1)}px, ${(g.verso[1] * -7).toFixed(1)}px)`; p.dardo.animate([{ transform: "none" }, { transform: via }, { transform: "none" }], { duration: 620, delay: dopo, iterations: 2, easing: "ease-in-out" }); }
   };
-  const posa = (r, a) => {
+  const posa = (a) => {
     for (const x of [p.velo, p.segno]) Object.assign(x.style, { translate: `${a.x + g.sx}px ${a.y + g.sy}px`, width: a.w + "px", height: a.h + "px", borderRadius: a.r + "px" });
     p.segno.style.setProperty("--ox", (a.w + 34) / (a.w + 6)); p.segno.style.setProperty("--oy", (a.h + 34) / (a.h + 6));
-    const f = puntaSu(r); p.punta.style.translate = `${f.x + g.sx}px ${f.y + g.sy}px`;
   };
-  const atterra = (r, ora) => {   // la pagina e' ferma: parte la freccia, il riquadro si stringe attorno alla cosa, la nuvoletta dice che cosa fare
-    const a = attorno(r), f = puntaSu(r), senza_punta = g.o.fai === "guarda" || g.els.length > 1;
+  const viaVelo = () => { if (g && g.velo) { g.velo = 0; p.velo.classList.remove("su"); } };
+  const atterra = (r, ora) => {   // la pagina e' ferma: il riquadro si stringe attorno alla cosa, la nuvoletta dice che cosa fare, e la freccia va da lei a li'
+    const a = attorno(r);
     g.atterrato = true; g.visto = true;
     g.incollato = incollato(g.fisso ? g.quadro : visto(g.els[0]) || g.els[0]);
     ospite.style.setProperty("position", g.incollato ? "fixed" : "absolute", "important");
     g.sx = g.incollato ? 0 : scrollX; g.sy = g.incollato ? 0 : scrollY;
-    posa(r, a);
-    p.segno.classList.add("su"); p.velo.classList.add("su"); p.punta.classList.toggle("su", !senza_punta);
-    let dopo = 0;
-    if (!calmo) {
-      if (!senza_punta) dopo = vola(daDove ? { x: stringi(daDove.x, -30, innerWidth), y: stringi(daDove.y, -36, innerHeight) } : { x: -34, y: innerHeight * .72 }, f) - 300;
-      p.segno.animate([{ opacity: 0, scale: `${(a.w + 56) / a.w} ${(a.h + 56) / a.h}` }, { opacity: 1, offset: .45 }, { opacity: 1, scale: "1 1" }], { duration: 380, delay: Math.max(0, dopo), easing: "cubic-bezier(.2, .8, .25, 1)", fill: "backwards" });
-    }
-    g.nuvola = ora + Math.max(0, dopo) + (calmo ? 0 : 200); g.velo = g.nuvola + 2600;
-    batti(2, Math.max(0, dopo) + 420);
+    posa(a);
+    p.tutto.style.setProperty("--r", staccato(a));
+    p.segno.classList.add("su"); p.velo.classList.add("su");
+    if (!calmo) p.segno.animate([{ opacity: 0, scale: `${(a.w + 56) / a.w} ${(a.h + 56) / a.h}` }, { opacity: 1, offset: .45 }, { opacity: 1, scale: "1 1" }], { duration: 340, easing: "cubic-bezier(.2, .8, .25, 1)" });
+    g.nuvola = ora + (calmo ? 0 : 140); g.velo = g.nuvola + 2600;
     nascondiPillola();
   };
   const disegna = (ora) => {
@@ -302,7 +340,7 @@ _GUIDA_JS = r"""((J) => {
     if (ora < svelto) giro = requestAnimationFrame(disegna); else pausa = setTimeout(() => { pausa = 0; giro = requestAnimationFrame(disegna); }, 90);
     if (ora - controllata > 240) { controllata = ora; inCima(); if (g) controlla(ora); }
     if (!g || g.preso || g.via) return;
-    if (g.libero) { if (!g.fatto) p.nuvola.classList.add("su"); return; }
+    if (g.libero) { if (!g.fatto) mostraNuvola(true); return; }
     const r = dove();
     if (!r) return;
     const si = inVista(r) && !g.tagliato;
@@ -312,26 +350,26 @@ _GUIDA_JS = r"""((J) => {
       else if (!si && ora - g.nato > 1700) fuoriVista(r);
       return;
     }
-    if (g.velo && ora > g.velo) { g.velo = 0; p.velo.classList.remove("su"); }   // ha fatto vedere dove guardare: adesso la pagina torna chiara
+    if (g.velo && ora > g.velo) viaVelo();   // ha fatto vedere dove guardare: adesso la pagina torna chiara
     const nx = g.incollato ? 0 : scrollX, ny = g.incollato ? 0 : scrollY, spostata = nx !== g.sx || ny !== g.sy;
     g.sx = nx; g.sy = ny;
     if (si !== g.visto) {
       g.visto = si;
-      p.segno.classList.toggle("su", si); p.velo.classList.toggle("su", si && !!g.velo); p.punta.classList.toggle("su", si && g.o.fai !== "guarda" && g.els.length < 2);
-      if (si) nascondiPillola(); else p.nuvola.classList.remove("su");
+      p.segno.classList.toggle("su", si); p.velo.classList.toggle("su", si && !!g.velo);
+      if (si) nascondiPillola(); else mostraNuvola(false);
     }
     if (!si) { if (!g.fatto) fuoriVista(r); return; }
     g.qui = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     const a = attorno(r), chiave = [a.x + nx, a.y + ny, a.w, a.h].map((n) => n.toFixed(1)).join(" ");
-    if (chiave !== g.chiave) { if (g.chiave) g.cambiata = ora; g.chiave = chiave; svelto = ora + 700; posa(r, a); }
-    if (spostata) { mossa = ora; svelto = ora + 700; }
+    if (chiave !== g.chiave) { if (g.chiave) g.cambiata = ora; g.chiave = chiave; svelto = ora + 700; posa(a); }
+    if (spostata) { mossa = ora; svelto = ora + 700; viaVelo(); }
     if (g.fatto || ora < g.nuvola) return;
     const su = p.nuvola.classList.contains("su"), ferma = ora - Math.max(mossa, g.cambiata || 0) > 150, misura = LARGO() + "x" + innerHeight;
-    if (!su) { if (ferma || !g.lato) { posaNuvola(a); g.misura = misura; g.posata = chiave; p.nuvola.classList.add("su"); } }
+    if (!su) { if (ferma || !g.lato) { posaNuvola(a); g.misura = misura; g.posata = chiave; mostraNuvola(true); if (!g.battuto) batti(2, 420); } }
     else if (g.posata !== chiave && g.lato !== "dentro") { posaNuvola(a); g.posata = chiave; }        // la cosa si e' mossa nella pagina: la nuvoletta le sta attaccata
     else if (ferma && (g.misura !== misura || g.vista_da !== nx + " " + ny)) {                         // finito di scorrere: se dov'era non ci sta piu', si rimette
       g.misura = misura; g.vista_da = nx + " " + ny;
-      if (g.lato === "dentro" || !posti(a, p.nuvola.offsetWidth, p.nuvola.offsetHeight)[g.lato].ok) { p.nuvola.classList.remove("su"); g.nuvola = ora + 160; g.lato = ""; }
+      if (g.lato === "dentro" || !posti(a, p.nuvola.offsetWidth, p.nuvola.offsetHeight)[g.lato].ok) { mostraNuvola(false); g.nuvola = ora + 160; g.lato = ""; }
     }
   };
   // Il sito ha rifatto quel pezzo di pagina (succede a ogni lettera, in certi siti): la stessa cosa e' quella con lo stesso nome e, se ce ne sono
@@ -361,7 +399,7 @@ _GUIDA_JS = r"""((J) => {
     if (g.fisso) return;
     if (!g.els.some(visto) || !e_lui()) {
       if (g.els.length === 1 && rinnova()) return;
-      if (!g.via) { p.segno.classList.remove("su"); p.punta.classList.remove("su"); p.nuvola.classList.remove("su"); p.velo.classList.remove("su"); g.visto = false; }   // mai attorno alla cosa sbagliata, nemmeno per un attimo
+      if (!g.via) { p.segno.classList.remove("su"); mostraNuvola(false); p.velo.classList.remove("su"); g.visto = false; }   // mai attorno alla cosa sbagliata, nemmeno per un attimo
       g.via = g.via || ora;
       if (ora - g.via > 900 && !g.sparito) { g.sparito = true; dice({ che: "sparito" }); }
       return;
@@ -428,7 +466,7 @@ _GUIDA_JS = r"""((J) => {
   const fatto = (altro) => {
     if (!g || g.fatto) return;
     g.fatto = true;
-    if (p) { p.segno.classList.add("fatto"); p.nuvola.classList.remove("su"); p.velo.classList.remove("su"); }
+    if (p) { p.segno.classList.add("fatto"); mostraNuvola(false); viaVelo(); }
     dice({ che: "fatto", ...altro });
   };
   const premuto = () => {   // appena preme: si segna com'e' la pagina adesso, cosi' si sa che cosa e' cambiato per il SUO clic
@@ -456,7 +494,7 @@ _GUIDA_JS = r"""((J) => {
     if (t === "keydown" && e.key === "Escape" && p && davanti < 2 && casa() === document.documentElement && [document.body, document.documentElement, null].includes(document.activeElement)) { dice({ che: "chiudi" }); return void togli(); }
     if (g.els.length === 1 && !g.els[0].isConnected) rinnova();   // rifatto proprio adesso: il clic cade su quello nuovo
     const mio = !g.fisso && !g.libero && suo(e), fai = g.o.fai;
-    if (t === "pointerover" && p) p.punta.classList.toggle("sotto-il-mouse", mio);   // col mouse gia' li' la freccia di Jack darebbe solo fastidio
+    if (p && (t === "input" || t === "pointerdown")) viaVelo();
     if (mio && t === "pointerdown" && !["scrivi", "guarda", "passa"].includes(fai)) premuto();
     if (mio && fai === "clicca" && t === "click") return void fatto({ quale: g.els.length > 1 ? String((J.diQui(e.composedPath()[0]) || {}).n || "").slice(0, 80) : undefined });
     if (mio && fai === "doppio" && t === "dblclick" || mio && fai === "destro" && t === "contextmenu") return void fatto();
@@ -495,15 +533,15 @@ _GUIDA_JS = r"""((J) => {
 
   // ---- quello che chiede Jack
   const bottone = (scritta, classe, fai) => { const b = h("button", classe, scritta); b.type = "button"; b.addEventListener("click", (e) => { if (e.isTrusted) fai(); }); return b; };
-  const colori = (o) => { p.tutto.style.setProperty("--a", o.tinta || "#2563eb"); p.tutto.style.setProperty("--s", o.sopra_tinta || "#fff"); };
+  const BLU = "#2563eb";
+  const colori = (o) => { const c = rgb(o.tinta || BLU) || [37, 99, 235], s = p.tutto.style; s.setProperty("--a", `rgb(${c.join(" ")})`); s.setProperty("--r", `rgb(${c.join(" ")})`); s.setProperty("--d", contro(c, 1)); s.setProperty("--s", luce(c) > .4 ? "#14161c" : "#fff"); };
   const parti = () => { svelto = performance.now() + 700; if (pausa) { clearTimeout(pausa); pausa = 0; } if (!giro) giro = requestAnimationFrame(disegna); };
-  const via_tutto = () => {   // si toglie il passo di prima; la freccia si ricorda dov'era
-    if (p.punta.classList.contains("su")) { const q = p.punta.getBoundingClientRect(); daDove = { x: q.left, y: q.top }; }
-    for (const x of [p.nuvola, p.segno, p.punta, p.velo]) x.classList.remove("su");
-    for (const x of [p.onda, p.mouse]) for (const a of x.getAnimations()) a.cancel();
-    p.segno.classList.remove("fatto"); p.punta.classList.remove("sotto-il-mouse"); p.nuvola.classList.remove("libera"); p.tutto.classList.remove("scorre");
+  const via_tutto = () => {   // si toglie il passo di prima
+    for (const x of [p.nuvola, p.segno, p.dardo, p.velo]) x.classList.remove("su");
+    for (const x of [p.onda, p.dardo]) for (const a of x.getAnimations()) a.cancel();
+    p.segno.classList.remove("fatto"); p.nuvola.classList.remove("libera"); p.tutto.classList.remove("scorre");
   };
-  // o: {i (uno o piu'), n, t, fisso, fai, testo, perche, valore, invio, passo, apre, fallo, avanti, cursore, tinta, sopra_tinta, parole}
+  // o: {i (uno o piu'), n, t, fisso, fai, testo, perche, valore, invio, passo, apre, fallo, avanti, cursore, tinta, parole}
   const passo = (o) => {
     const chiesti = o.i == null ? [] : [].concat(o.i), els = chiesti.map((i) => J.vivo(i)).filter(Boolean);
     if (chiesti.length === 1 && !o.fisso && !els.length) els.push(...[lo_stesso(o)].filter(Boolean));
@@ -522,7 +560,7 @@ _GUIDA_JS = r"""((J) => {
     chiudi.append(segno(ICS, 12, 1.7)); chiudi.setAttribute("aria-label", o.parole.chiudi); chiudi.title = o.parole.chiudi;
     g.avanti = o.avanti ? bottone(o.avanti, o.fai === "scrivi" ? "" : "pieno", () => fatto({ detto: true })) : null;
     const copia = o.valore && o.parole.copia && navigator.clipboard ? bottone(o.parole.copia, "", () => navigator.clipboard.writeText(o.valore).then(() => { copia.textContent = o.parole.copiato; }, () => {})) : null;
-    const fallo = o.fallo ? bottone(o.fallo, "", () => { if (g && !g.fatto) { g.preso = true; p.nuvola.classList.remove("su"); p.velo.classList.remove("su"); dice({ che: "fallo" }); } }) : null;
+    const fallo = o.fallo ? bottone(o.fallo, "", () => { if (g && !g.fatto) { g.preso = true; mostraNuvola(false); viaVelo(); dice({ che: "fallo" }); } }) : null;
     const detto = h("div", "testo", o.testo), perche = o.perche ? h("div", "perche", o.perche) : null;
     for (const x of [detto, perche]) if (x) x.setAttribute("role", "status");
     p.nuvola.replaceChildren(...[g.becco, h("div", "capo", detto, chiudi), perche, o.valore ? h("div", "valore", h("span", "", o.valore), copia) : null,
@@ -582,10 +620,30 @@ _GUIDA_JS = r"""((J) => {
     const t = setTimeout(() => { sveglia = null; ok([]); }, ms);
     sveglia = () => { clearTimeout(t); sveglia = null; ok(coda); };
   });
+  // Per dire le cose come si vedono: quello che si legge davvero sul pulsante (il nome dichiarato a volte e' in un'altra lingua, o non si vede), e che cosa va in un campo.
+  const dettagli = (quali) => {
+    const fuori = {}, corta = (s) => String(s || "").replace(/[\s\u00a0\u200b]+/g, " ").trim().slice(0, 60);
+    const leggibile = (el) => {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let s = "";
+      for (let n = w.nextNode(), i = 0; n && i < 60 && s.length < 80; n = w.nextNode(), i++) {
+        const sua = n.data.trim() && n.parentElement; if (!sua) continue;
+        const r = sua.getBoundingClientRect(), st = getComputedStyle(sua);   // le scritte per chi non vede sono larghe un punto; certe icone sono lettere di un carattere a disegni
+        if (r.width > 2 && r.height > 2 && st.visibility !== "hidden" && st.opacity !== "0" && !/icon|symbol|awesome|glyph/i.test(st.fontFamily)) s += " " + n.data;
+      }
+      return corta(s);
+    };
+    for (const i of quali) {
+      const el = J.vivo(i); if (!el) continue;
+      const bottone = el.tagName === "INPUT" && ["button", "submit", "reset"].includes(el.type), campo = !bottone && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
+      const a = campo && String(el.getAttribute("autocomplete") || "").trim().split(/\s+/).pop();
+      fuori[i] = { l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}), ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}) };
+    }
+    return fuori;
+  };
   // Mentre Jack fotografa la pagina per se', la guida non c'e'.
   const zitta = (si) => { if (ospite) ospite.style.setProperty("visibility", si ? "hidden" : "visible", "important"); return !!ospite; };
   const scoperta = () => { if (g) { g.detta = false; g.coperta = 0; } return !!g; };   // quello che la copriva se n'e' andato
-  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta };
+  return { mostra, sento, posto, segui, richiamo, trova, attesa, aspetta, togli, zitta, scoperta, dettagli };
 })""".replace("@VIVA@", str(VIVA))
 _NOME = f"globalThis.__jackGuida{zlib.crc32(_GUIDA_JS.encode()):x}"   # cambia col codice: una pagina aperta da prima non tiene quello vecchio
 
@@ -638,20 +696,45 @@ def _indirizzo(url) -> str:
     return _senza_chiavi(f"{pezzi.scheme}://{pezzi.hostname or ''}{pezzi.path}{dopo}" if pezzi.hostname else str(url or "").split("?")[0].split("#")[0])[:200]
 
 
-def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = None) -> dict:
-    """Che cosa c'e' nella pagina adesso: le cose da toccare, numerate, e le righe di testo che servono."""
+def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict]:
+    """Di ogni cosa: la scritta che si legge davvero, se e' diversa dal nome («Open user menu» sta scritto nel codice, sullo schermo c'e' una faccina), e che cosa va in un campo."""
+    gruppi: dict = {}
+    for e in scelti:
+        d = e.get("dove") or {}
+        gruppi.setdefault((d.get("sessione"), d.get("id")) if d else None, []).append(e)
+    fuori = {}
+    for dove, sue in list(gruppi.items())[:4]:
+        try:
+            q = next((r for r in b._riquadri(m) if (r["sessione"], r["id"]) == dove), None) if dove else None
+            visti = b._js(m, chiama("dettagli", [e["i"] for e in sue]), 6, q) if q or not dove else {}
+        except b.Domanda:
+            raise
+        except b.ErroreBrowser:
+            continue
+        for e in sue:
+            d = (visti or {}).get(str(e["i"]))
+            if not isinstance(d, dict):
+                continue
+            letta, detto = _liscio(d.get("l")), _liscio(e.get("n"))
+            fuori[id(e)] = {**({} if letta == detto or letta and detto.startswith(letta) and len(letta) > 24 else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA else {"icona": True}),
+                            **{k: str(d[k]) for k in ("a", "ty") if d.get(k)}}
+    return fuori
+
+
+def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = None, col_testo: bool = True) -> dict:
+    """Che cosa c'e' nella pagina adesso: le cose da toccare, numerate, e le righe di testo che servono (solo se chi sceglie il passo le chiede)."""
     dati = dati or b._leggi_pagina(m)
     m["vista"] = dati
     scelti, altri = pc_pagina.ordina(dati.get("elementi") or [], nuovi, MASSIMO_VOCI)
     m["elementi"] = scelti
     numeri, quanto = b._numera(m, dati, scelti), pc_pagina.quanto_dire(scelti)
-    righe, voci, alto, largo = [], {}, float(dati.get("H") or 0) or 1, float(dati.get("W") or 0) or 1
+    righe, voci, alto, largo, visti = [], {}, float(dati.get("H") or 0) or 1, float(dati.get("W") or 0) or 1, _come_si_vede(b, m, scelti)
     for n, e in zip(numeri, scelti):
         righe.append(pc_pagina.riga(n, _senza_valori(e), bool(nuovi) and pc_pagina.firma(e) in nuovi, quanto))
         voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}),
-                        **({"o": e["o"][:40]} if e.get("o") else {}), "dove": _da_che_parte(e, alto, largo)}
+                        **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
     try:
-        testo = pc_pagina.estratto(b._testo_pagina(m), dati.get("elementi") or [], parole or (), TESTO)
+        testo = pc_pagina.estratto(b._testo_pagina(m), dati.get("elementi") or [], parole or (), TESTO) if col_testo else ""
     except b.Domanda:
         raise
     except b.ErroreBrowser:
@@ -721,7 +804,7 @@ def _spostato(r: dict | None, q: dict) -> dict | None:
     return {"x": r["x"] + q["dx"], "y": r["y"] + q["dy"], "w": r["w"], "h": r["h"]} if r else None
 
 
-_DA_DIRE = ("i", "n", "t", "g", "fai", "togli", "testo", "perche", "valore", "invio", "passo", "apre", "fallo", "avanti", "cursore", "tinta", "sopra_tinta", "parole")
+_DA_DIRE = ("i", "n", "t", "g", "fai", "togli", "testo", "perche", "valore", "invio", "passo", "apre", "fallo", "avanti", "cursore", "tinta", "parole")
 
 
 def _trovati(b, m: dict, a: dict) -> list[dict]:
@@ -738,7 +821,7 @@ def _trovati(b, m: dict, a: dict) -> list[dict]:
 
 def _prepara(b, m: dict, a: dict) -> tuple[dict, dict | None]:
     """Che cosa disegnare, e in quale riquadro sta (None = nella pagina)."""
-    els, o = _trovati(b, m, a), {k: a[k] for k in _DA_DIRE if a.get(k)}
+    els, o = _trovati(b, m, a), {"tinta": _tinta(), **{k: a[k] for k in _DA_DIRE if a.get(k)}}
     o["parole"] = {"chiudi": "Chiudi", "sopra": "↑", "sotto": "↓", "lato": "→", **(a.get("parole") or {})}
     o["fai"] = a.get("fai") if a.get("fai") in _FAI else "clicca"
     if not els:
@@ -763,13 +846,21 @@ def _prepara(b, m: dict, a: dict) -> tuple[dict, dict | None]:
     return {**o, "i": [x["i"] for x in els] if len(els) > 1 else e["i"], "n": e.get("n") or "", "t": e.get("t") or "", **({"g": e["g"]} if e.get("g") else {})}, e.get("dove")
 
 
-def _solo_jack_no(m: dict, e: dict | None, o: dict) -> None:
-    """«Fallo tu» non c'e' dove il gesto dev'essere dell'utente: pagare, comprare, mandare, eliminare."""
-    vista = m.get("vista") or {}
+def _tinta() -> str:
+    """Il colore che l'utente ha scelto in Jack: lo scrive la finestra (desktop/sigla.py). "" = non si sa, vale il blu."""
+    from .pc_strumenti import cartella_dati
+    try:
+        a = json.loads((cartella_dati() / "profilo" / "aspetto.json").read_text(encoding="utf-8")).get("accento")
+        return a if re.fullmatch(r"#[0-9a-fA-F]{6}", str(a)) else ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _suo(vista: dict | None, e: dict | None) -> bool:
+    """Il gesto dev'essere dell'utente: pagare, comprare, mandare, eliminare."""
+    vista, n = vista or {}, str((e or {}).get("n") or "")[:90]
     dove = f"{vista.get('titolo') or ''} {vista.get('url') or ''}"
-    n = str((e or {}).get("n") or "")[:90]
-    if n and (pc_pagina.PAGA.search(n) or pc_pagina.MANDA.search(n) or pc_pagina.distrugge(n) or gesti_delicati.paga(n, dove, str((e or {}).get("t") or ""), gesti_delicati.IL_BROWSER_DI_JACK) or gesti_delicati.dice_di_pagare(n)):
-        o.pop("fallo", None)
+    return bool(n and (pc_pagina.PAGA.search(n) or pc_pagina.MANDA.search(n) or pc_pagina.distrugge(n) or gesti_delicati.paga(n, dove, str((e or {}).get("t") or ""), gesti_delicati.IL_BROWSER_DI_JACK) or gesti_delicati.dice_di_pagare(n)))
 
 
 def _davanti(b, m: dict) -> None:
@@ -790,7 +881,8 @@ def _davanti(b, m: dict) -> None:
 def _fai_vedere(b, m: dict, a: dict, fine: float) -> dict:
     """Disegna il passo nella pagina e ritorna quello che serve per seguirlo."""
     o, dove = _con_pazienza(b, m, lambda: _prepara(b, m, a), fine)
-    _solo_jack_no(m, next((x for x in m["elementi"] if x.get("i") == o.get("i")), None), o)
+    if _suo(m.get("vista"), next((x for x in m["elementi"] if x.get("i") == o.get("i")), None)):
+        o.pop("fallo", None)   # «Fallo tu» li' non c'e'
     segni, dentro = _con_pazienza(b, m, lambda: b._segna(m), fine), 0
     quadro = _con_pazienza(b, m, lambda: _il_riquadro(b, m, dove), fine) if dove else None
     if dove and not quadro:
@@ -947,10 +1039,13 @@ def _senti(b, m: dict, qui: dict) -> list[dict]:
     try:
         dentro = lette("lette_dentro", b._js(m, chiama("aspetta", 300, qui["lette_dentro"]), 8, q))
         posto = _spostato(b._js(m, chiama("posto"), 8, q), q)
+        qui["muto"] = 0
     except b.Domanda:
         raise
-    except b.ErroreBrowser:   # il riquadro ha cambiato pagina, o non c'e' piu'
-        return [*su, {"che": "nuova"}]
+    except b.ErroreBrowser:   # il riquadro non c'e' piu'; oppure e' solo lento a rispondere (se ha cambiato pagina lo dice «aspetta» da se')
+        qui["muto"] = qui.get("muto", 0) + 1
+        c_e = any((r["sessione"], r["id"]) == (q["sessione"], q["id"]) for r in b._riquadri(m))
+        return su if c_e and qui["muto"] < 4 else [*su, {"che": "nuova"}]
     if posto:
         qui["perso"] = 0.0
     elif not dentro:   # in quel riquadro la cosa da indicare non c'e' piu'
@@ -985,7 +1080,7 @@ def _cambiata(b, m: dict, qui: dict, quante: int = 3) -> bool:
 # ------------------------------------------------------------------ il passo dopo, gia' scritto
 # Il server manda anche i passi che vengono dopo («poi»). Appena la loro cosa compare si fanno vedere da qui: niente viaggi, niente attese dell'AI.
 
-_COMUNI = ("parole", "tinta", "sopra_tinta", "parole_utili")
+_COMUNI = ("parole", "parole_utili", "col_testo")
 
 
 def _liscio(testo) -> str:
@@ -1000,7 +1095,8 @@ def _la_sua(dati: dict, p: dict) -> dict | None:
     trovati = pc_pagina.del_gruppo(pc_pagina.stessa_meta(trovati), p["nome"])
     if len(trovati) > 1:
         trovati = [e for e in trovati if e.get("vista")]
-    return trovati[0] if len(trovati) == 1 else None
+    # Pagare, mandare, eliminare non si indicano in fila: prima si guarda com'e' la pagina davvero.
+    return trovati[0] if len(trovati) == 1 and not _suo(dati, trovati[0]) else None
 
 
 def _gia_fatto(e: dict, p: dict) -> bool:
@@ -1021,7 +1117,7 @@ def _era_gia_fatto(b, m: dict, a: dict, fine: float) -> dict | None:
     poi = [p for p in a.get("poi") or [] if isinstance(p, dict) and p.get("nome")]
     dati = b._leggi_pagina(m) if poi else None
     avanti = _avanti(b, m, a, poi, dati, fine) if poi else 0
-    return {"ok": True, "esito": "fatto", "gia": True, "altra": False, "scheda": False, "cambi": [], "pagina": pagina(b, m, a.get("parole_utili") or (), dati=dati), **({"avanti": avanti} if avanti else {})}
+    return {"ok": True, "esito": "fatto", "gia": True, "altra": False, "scheda": False, "cambi": [], "pagina": pagina(b, m, a.get("parole_utili") or (), dati=dati, col_testo=bool(a.get("col_testo"))), **({"avanti": avanti} if avanti else {})}
 
 
 def _avanti(b, m: dict, a: dict, poi: list[dict], dati: dict, fine: float, solo: dict | None = None) -> int:
@@ -1112,7 +1208,7 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
         altra = d["scheda"] or prima.get("url") != dati.get("url")
         if poi and not avanti:
             avanti = _con_pazienza(b, m, lambda: _avanti(b, m, a, poi, dati, fine), fine)
-        vista = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), None if altra or len(nuovi) > 30 else nuovi, dati), fine)
+        vista = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), None if altra or len(nuovi) > 30 else nuovi, dati, bool(a.get("col_testo"))), fine)
     except _Scaduta:
         return {"ok": True, "esito": che["che"], "cambi": ["la pagina aspetta una risposta nella sua finestrella"], "altra": False, "pagina": None}
     cambi = [c for c in [*note, *d["cambi"]] if " ora contiene «" not in c][:6]   # quello che ha scritto resta sul suo PC
@@ -1138,18 +1234,19 @@ def via_tutte(b, mani: list[dict]) -> None:
 def esegui(b, m: dict, a: dict) -> dict:
     """L'azione «browser_guida»: vedi (com'e' la pagina), passo (fa vedere e aspetta), attesa («Guardo la pagina…»), fine (si toglie; con «testo» lo dice)."""
     che = str(a.get("che") or "vedi")
-    aspetto = {k: a[k] for k in ("tinta", "sopra_tinta") if a.get(k)}
     if cornice.fermato() and che != "fine":
         raise b.Fermato()
     if che != "fine" and not m.get("guidata"):   # si comincia: anche la prima lettura e' della pagina come la vede l'utente (piu' stretta, un sito mette i pulsanti altrove)
         m["guidata"] = True
+        if not m.get("dove"):   # adesso lavora l'utente: la cornice di quando Jack ha aperto il sito prenderebbe il suo Esc, e fermerebbe tutto
+            cornice.fine()
         _davanti(b, m)
     if che == "passo":
         return mostra(b, m, a)
     if che == "vedi":
         fine = time.time() + 40
         _con_pazienza(b, m, lambda: b._niente_cookie(m), fine)
-        return {"ok": True, "esito": "vista", "pagina": _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or ()), fine), "dell_utente": bool(m.get("dell_utente"))}
+        return {"ok": True, "esito": "vista", "pagina": _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), col_testo=bool(a.get("col_testo"))), fine), "dell_utente": bool(m.get("dell_utente"))}
     if che == "trova":   # «non lo trovo»: si riporta sotto gli occhi, e il passo continua
         return {"ok": True, "esito": "trova" if m.get("guida") and b._js(m, chiama("trova"), 8) else "niente"}
     m["guida"] = None
@@ -1157,7 +1254,7 @@ def esegui(b, m: dict, a: dict) -> dict:
         m["guidata"], m["dell_utente"] = False, True
     try:
         if a.get("testo"):
-            b._js(m, chiama("attesa", {"testo": str(a["testo"])[:120], "ok": che == "fine", **aspetto}), 8)
+            b._js(m, chiama("attesa", {"testo": str(a["testo"])[:120], "ok": che == "fine", "tinta": _tinta()}), 8)
         else:
             b._js(m, chiama("togli"), 8)
     except b.Domanda:   # la pagina aspetta una risposta: il disegno se ne va da solo
