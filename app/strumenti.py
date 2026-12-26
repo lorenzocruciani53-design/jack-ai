@@ -205,9 +205,10 @@ async def meteo(luogo: str, giorni: int = 3) -> str:
     try:
         c, g_ = d["current"], d["daily"]
         nome = ", ".join(x for x in (p.get("name"), p.get("admin1"), p.get("country")) if x)
+        # round e non :.0f: con -0,3 gradi usciva «-0°C» (26/12/2026).
         righe = [
             f"Meteo per {nome}. Adesso: {_CODICI_METEO.get(c.get('weather_code'), 'n.d.')}, "
-            f"{c['temperature_2m']:.0f}°C (percepiti {c['apparent_temperature']:.0f}°C), "
+            f"{round(c['temperature_2m'])}°C (percepiti {round(c['apparent_temperature'])}°C), "
             f"umidità {c['relative_humidity_2m']}%, vento {c['wind_speed_10m']:.0f} km/h."
         ]
         for i, giorno in enumerate(g_["time"]):
@@ -215,7 +216,7 @@ async def meteo(luogo: str, giorni: int = 3) -> str:
             prob = g_["precipitation_probability_max"][i]
             righe.append(
                 f"- {_GIORNI[dt.weekday()]} {dt.day} {_MESI[dt.month - 1]}: {_CODICI_METEO.get(g_['weather_code'][i], 'n.d.')}, "
-                f"min {g_['temperature_2m_min'][i]:.0f}°C, max {g_['temperature_2m_max'][i]:.0f}°C"
+                f"min {round(g_['temperature_2m_min'][i])}°C, max {round(g_['temperature_2m_max'][i])}°C"
                 + (f", pioggia {prob}%" if prob is not None else "")
             )
         return "\n".join(righe)

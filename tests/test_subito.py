@@ -24,6 +24,7 @@ def chk(cosa, vero, extra=""):
 ADESSO = datetime(2026, 12, 26, 14, 32, tzinfo=ZoneInfo("Europe/Rome"))   # sabato
 METEO = "Meteo per Pisa, Toscana, Italia. Adesso: sereno, 9°C (percepiti 7°C), umidità 60%, vento 8 km/h.\n- sabato 26 dicembre: coperto, min 4°C, max 11°C, pioggia 20%\n- domenica 27 dicembre: pioggia, min 5°C, max 10°C, pioggia 80%"
 chiesti = []
+_meteo_vero = strumenti.meteo
 async def meteo(luogo, giorni=3):
     chiesti.append((luogo, giorni))
     return METEO
@@ -100,6 +101,21 @@ for h, m, atteso in ((0, 0, "È mezzanotte in punto."), (0, 5, "È mezzanotte e 
     detto = subito.orologio("che ore sono", ADESSO.replace(hour=h, minute=m), True)
     chk(f"a voce, {h}:{m:02}", detto == atteso, detto)
 chk("scritta resta coi numeri", subito.orologio("che ore sono", ADESSO.replace(hour=1, minute=7)) == "È l'**01:07**.")
+
+# Poco sotto lo zero: «0°C», non «-0°C» (26/12/2026). Il servizio e' finto, il testo lo scrive la funzione vera.
+class _Rete:
+    def __init__(self, *_a, **_k): pass
+    async def __aenter__(self): return self
+    async def __aexit__(self, *_a): return None
+    async def get(self, url, params=None):
+        corpo = {"results": [{"name": "Milano", "latitude": 45, "longitude": 9}]} if "geocoding" in url else {
+            "current": {"temperature_2m": -0.3, "apparent_temperature": -3.6, "weather_code": 45, "wind_speed_10m": 3.2, "relative_humidity_2m": 90},
+            "daily": {"time": ["2026-12-27"], "weather_code": [45], "temperature_2m_max": [6.4], "temperature_2m_min": [-0.4], "precipitation_probability_max": [0]}}
+        return type("R", (), {"raise_for_status": lambda self: None, "json": lambda self: corpo})()
+_client, strumenti.httpx.AsyncClient = strumenti.httpx.AsyncClient, _Rete
+freddo = asyncio.run(_meteo_vero("Milano", 1))
+strumenti.httpx.AsyncClient = _client
+chk("niente -0°C", "-0°C" not in freddo and ": nebbia, 0°C (percepiti -4°C)" in freddo and "min 0°C, max 6°C" in freddo, freddo)
 
 # La strada vera: chat_completion con nessuna AI che risponde
 async def nessuna(*_a, **_k): raise AssertionError("chiamata un'AI")
