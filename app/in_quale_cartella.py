@@ -14,7 +14,7 @@ import asyncio
 import re
 import time
 
-from . import fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
+from . import cose_insieme, fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 80       # di piu' non si chiede file per file
@@ -131,14 +131,17 @@ def vuole(chiesto) -> bool:
 def nomi(chiesto) -> list[str]:
     """Le cartelle che nomina, dove dice di mettere qualcosa: «i moduli in Moduli, le foto in Foto». Non quelle dove le cose stanno adesso."""
     fuori, testo = [], str(chiesto or "")[:6000]
+    insieme, posti = cose_insieme.spartite(testo), in_ordine.posti(testo)
     for m in in_ordine._DOVE.finditer(testo):
+        if any(da <= m.end() and m.start() < a for da, a, *_x in insieme):   # «dividile in Belle e Brutte»: ci pensa l'elenco, qui sotto
+            continue
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         if m["b"] and _A_META.match(nome):
             if not (x := _IL_SEGUITO.match(testo, m.end())):
                 continue
             nome = f"{nome} {x[1]}"
         prima = liscio(re.split(r"[.;:!?\n]", testo[max(0, m.start() - 160):m.start()])[-1])
-        if in_ordine._CI_FA_LE_CARTELLE.search(prima) or _DI_SOLITO.search(prima):
+        if in_ordine._CI_FA_LE_CARTELLE.search(prima) or _DI_SOLITO.search(prima) or nome in posti and in_ordine._QUELLA.match(m[0]):
             continue
         if re.search(r"\bcartella [\w'-]+(?: [\w'-]+)? (?:dentro|di|in|che sta in|nella|nel)?\s*$", prima) and fuori:   # «nella cartella Carte dentro Cantieri»: e' una sola
             continue
@@ -147,7 +150,7 @@ def nomi(chiesto) -> list[str]:
             continue
         if nome and not in_ordine._NON_CARTELLE.match(nome) and liscio(nome) not in {liscio(x) for x in fuori}:
             fuori.append(nome)
-    return fuori
+    return fuori + [n for n in cose_insieme.nomi(testo) if liscio(n) not in {liscio(x) for x in fuori}]
 
 
 # ---- quello che si sa di ogni file
@@ -168,10 +171,14 @@ def cartelle_li(elenco: str) -> list[str]:
 
 
 def e_questa(chiesto, cartella: str) -> bool:
-    """La cartella di cui parla: una sua parola sta nella richiesta («Uncinetto», «Scaricati» per Download). Se la richiesta non ne nomina nessuna, va bene quella che sta guardando."""
+    """La cartella di cui parla: una sua parola sta nella richiesta («Uncinetto», «Scaricati» per Download). Se la richiesta non ne nomina nessuna, va bene quella che sta guardando.
+    «La cartella Lana sul desktop»: il Desktop no. Si dividevano i file del Desktop, e quando arrivava la cartella giusta era troppo tardi (26/12/2026)."""
+    from . import divisa_dall_app   # solo qui: si appoggia a questo
     ultima, detto = liscio(re.split(r"[\\/]", str(cartella or "").rstrip("\\/"))[-1]), liscio(chiesto)
+    if ultima in divisa_dall_app.ferme(chiesto):
+        return False
     if re.fullmatch(r"downloads?|scaricati|desktop|scrivania|documenti|documents", ultima):
-        return bool(re.search(r"\b(?:download|scaricat|scaricament)" if ultima.startswith(("down", "scar")) else r"\b(?:desktop|scrivania)" if ultima.startswith(("desk", "scri")) else r"\bdocument", detto))
+        return not divisa_dall_app.ne_nomina_un_altra(chiesto) and bool(re.search(r"\b(?:download|scaricat|scaricament)" if ultima.startswith(("down", "scar")) else r"\b(?:desktop|scrivania)" if ultima.startswith(("desk", "scri")) else r"\bdocument", detto))
     parole = [p for p in re.findall(r"[^\W_]{3,}", ultima) if p not in ("cartella", "della", "delle", "dei", "del")]
     return any(p[:max(4, len(p) - 1)] in detto for p in parole) or not re.search(r"\bcartell[ae]\s+[«\"“]?(?-i:[A-ZÀ-Ý])", str(chiesto or ""))
 
@@ -199,16 +206,30 @@ def _breve(t, n: int) -> str:
     return t if len(t) <= n else t[:n].rstrip() + "…"
 
 
+def _dove_si_puo(chiesto, elenco: str) -> list[str]:
+    """Le cartelle che ci sono gia' li' dentro, senza quelle che non vuole toccate: «la cartella Mercatino non toccarla» era fra quelle dove mettere i file (26/12/2026)."""
+    from . import divisa_dall_app
+    ferme = divisa_dall_app.ferme(chiesto)
+    return [c for c in cartelle_li(elenco) if liscio(c) not in ferme]
+
+
+def _dette(chiesto, cartella: str) -> list[str]:
+    """Le cartelle dette dall'utente dove mettere le cose, senza quella che si divide."""
+    ultima = liscio(re.split(r"[\\/]", cartella.rstrip("\\/"))[-1])
+    tutte = [*nomi(chiesto), *(r["in"] for r in in_ordine.regole(chiesto))]
+    return [n for i, n in enumerate(tutte) if liscio(n) != ultima and liscio(n) not in map(liscio, tutte[:i])][:12]
+
+
 def domanda(chiesto, cartella: str, file: list[str], elenco: str = "", testi: dict | None = None, fra: dict | None = None) -> list[dict]:
     """I messaggi per l'AI. fra: {file: [cartelle]} quando si tratta solo di scegliere fra due."""
-    sa, testi, la = fatti(elenco), testi or {}, cartelle_li(elenco)
+    sa, testi, la, dette = fatti(elenco), testi or {}, _dove_si_puo(chiesto, elenco), _dette(chiesto, cartella)
     righe = []
     for i, f in enumerate(file, 1):
         peso, quando = sa.get(f, ("", ""))
         righe.append(f"{i}. {f}" + (f" ({', '.join(x for x in (peso, quando) if x)})" if peso or quando else "") + (f" — dentro c'e' scritto: «{_breve(testi[f], 260)}»" if testi.get(f) else "")
                      + (f" — scegli fra: {' / '.join(fra[f])}" if fra and fra.get(f) else ""))
     return [{"role": "system", "content": _COSA_FARE},
-            {"role": "user", "content": f"L'UTENTE HA CHIESTO:\n{_breve(chiesto, 3000)}\n\nLA CARTELLA: {cartella}" + (f"\nCARTELLE CHE CI SONO GIA' LI' DENTRO: {', '.join(la)}" if la else "") + f"\n\nI FILE ({len(file)}):\n" + "\n".join(righe)
+            {"role": "user", "content": f"L'UTENTE HA CHIESTO:\n{_breve(chiesto, 3000)}\n\nLA CARTELLA: {cartella}" + (f"\nCARTELLE CHE CI SONO GIA' LI' DENTRO: {', '.join(la)}" if la else "") + (f"\nCARTELLE CHE HA NOMINATO L'UTENTE: {', '.join(dette)}" if len(dette) > 1 else "") + f"\n\nI FILE ({len(file)}):\n" + "\n".join(righe)
              + f"\n\nAdesso le {len(file)} righe, «numero = cartella»:"}]
 
 
@@ -272,8 +293,8 @@ def _da_li(c: str, elenco: str) -> str:
     dentro = [liscio(x) for x in re.split(r"[\\/]", nomi_da_esempio.nell_elenco(elenco)[0]) if x]
     pezzi = [x for x in re.split(r"[\\/]", c) if x.strip()]
     for k in range(len(pezzi), 0, -1):
-        if [liscio(x) for x in pezzi[:k]] == dentro[-k:]:
-            return "/".join(pezzi[k:]) or RESTA
+        if [liscio(x) for x in pezzi[:k]] == dentro[-k:]:   # il nome della cartella e basta: «Universita'» per quattordici file di «Universita'» non era «restano li'», era non aver capito (26/12/2026)
+            return "/".join(pezzi[k:]) or _NON_SO
     return "/".join(pezzi)
 
 
@@ -299,11 +320,21 @@ def _come_persona(parole: tuple, chiesto_piatto: str, modi: dict[str, int], per_
 
 def controllate(chiesto, dette: dict[str, str], elenco: str = "", testi: dict | None = None) -> dict[str, str]:
     """Le stesse, con i nomi che non si sa da dove vengono cambiati in «?», e lo stesso nome scritto sempre uguale («bruni marco» e «Marco Bruni»)."""
-    sa, testi, la, piatta = fatti(elenco), testi or {}, cartelle_li(elenco), vuole_fare._piatta(str(chiesto or "")[:6000])
+    from . import divisa_dall_app
+    sa, testi, la, piatta = fatti(elenco), testi or {}, _dove_si_puo(chiesto, elenco), vuole_fare._piatta(str(chiesto or "")[:6000])
+    ferme, solo_queste = divisa_dall_app.ferme(chiesto), cose_insieme.solo_queste(chiesto)
+    dette_da_lui = {tuple(sorted(p for p in _parole(n) if p not in _LEGANO)): n for n in _dette(chiesto, "")} if solo_queste else {}
+
+    def buona(c: str, f: str) -> bool:
+        if liscio(re.split(r"[\\/]", c)[0]) in ferme:
+            return False
+        if solo_queste and tuple(sorted(p for p in _parole(c) if p not in _LEGANO)) not in dette_da_lui and not {p for p in _parole(c) if p not in _LEGANO} <= set(_parole(solo_queste)):
+            return False   # «una per ogni materia, cioe' chimica e latino»: «Inglese» non l'ha chiesta nessuno
+        return all(_ammessa(x, chiesto, f, testi.get(f, ""), sa.get(f, ("", ""))[1], la) for x in re.split(r"[\\/]", c))
     dette, per_persona = {f: _da_li(c, elenco) for f, c in dette.items()}, bool(_PER_PERSONA.search(piatta))
     if per_persona and any(set(_parole(c)) & _NOMI for c in dette.values()):   # «calendario corsi 2027.pdf» in «calendario corsi 2027»: non e' di nessuno, e resta li'
         dette = {f: RESTA if c not in (RESTA, _NON_SO) and not set(_parole(c)) & _NOMI and (re.search(r"\d", c) or liscio(c) == liscio(f.rpartition(".")[0])) and liscio(c) not in liscio(chiesto) else c for f, c in dette.items()}
-    buone = {f: c if c in (RESTA, _NON_SO) or all(_ammessa(x, chiesto, f, testi.get(f, ""), sa.get(f, ("", ""))[1], la) for x in re.split(r"[\\/]", c)) else _NON_SO for f, c in dette.items()}
+    buone = {f: c if c in (RESTA, _NON_SO) or buona(c, f) else _NON_SO for f, c in dette.items()}
     modi: dict[tuple, dict[str, int]] = {}
     for c in buone.values():
         if c not in (RESTA, _NON_SO):
@@ -478,11 +509,13 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     no = {f: c for f, c in no.items() if f in file} | {f: [] for f in file if f not in sicuri and f not in no}
     if no and sicuri and len(no) <= INSIEME:
         testi.update(await leggi([f for f in no if f not in testi]))
-        terza = await di(list(no), {f: [*c, *([] if RESTA in c else [RESTA])] for f, c in no.items() if c})
+        nominate = _dette(chiesto, cartella)
+        fra = {f: list({liscio(x): x for x in [*c, *nominate, RESTA]}.values()) for f, c in no.items()}   # «Inglese» o «Universita'», e quella giusta era «Esami dati»: tutte quelle che ha detto lui (26/12/2026)
+        terza = await di(list(no), {f: x for f, x in fra.items() if len(x) > 1})
         for f, c in terza.items():
-            if c != _NON_SO and (not no.get(f) or c == RESTA or sorted(_parole(c)) in [sorted(_parole(x)) for x in no[f]]):
+            if c != _NON_SO and (not no.get(f) or sorted(_parole(c)) in [sorted(_parole(x)) for x in fra[f]]):
                 sicuri[f] = c
-                if sorted(_parole(c)) not in [sorted(_parole(x)) for x in no.get(f) or ()] or f in una and sorted(_parole(c)) != sorted(_parole(una[f])):   # l'ha detto solo adesso, o le parole dell'utente dicevano un'altra cosa
+                if f not in una or sorted(_parole(c)) != sorted(_parole(una[f])):   # le altre due non erano d'accordo: e' un consiglio, e non lo sposta l'app da sola. A meno che non sia quello che dicono le parole dell'utente
                     un_parere.add(f)
                 no.pop(f, None)
     dove = {tuple(_parole(c)) for c in (*sicuri.values(), *certe.values()) if c != RESTA}

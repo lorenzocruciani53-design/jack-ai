@@ -340,7 +340,8 @@ for detto, file, sicuri in (
         ("Le foto del cantiere in Foto e i PDF in Carte.", ["scavo.jpg", "piano.pdf"], {"scavo.jpg", "piano.pdf"}),
         ("Gli attestati in Attestati, i PDF in Carte e le foto in Foto.", ["corso.pdf", "listino.pdf", "gruppo.jpg"], set()),   # nessuno si chiama attestato: potrebbe esserlo uno di questi
         ("Metti gli spartiti in Spartiti e i testi in Testi. La lista dei concerti mi serve a portata di mano.", ["spartito ave.pdf", "testo inno.docx", "lista concerti testi.docx"], {"spartito ave.pdf", "testo inno.docx"}),
-        ("Le ricevute in Ricevute, il resto in Varie.", ["ricevuta gas.pdf", "gita.jpg"], {"ricevuta gas.pdf", "gita.jpg"}),
+        ("Le ricevute in Ricevute, il resto in Varie.", ["ricevuta gas.pdf", "gita.jpg", "scan0021.pdf"], {"ricevuta gas.pdf"}),   # «scan0021.pdf» puo' essere una ricevuta: il resto si vede da fuori solo se il criterio e' il tipo
+        ("Le foto in Foto, il resto in Varie.", ["ricevuta gas.pdf", "gita.jpg", "scan0021.pdf"], {"ricevuta gas.pdf", "gita.jpg", "scan0021.pdf"}),
         ("Tutto quello che riguarda Orsini in Orsini, le foto in Foto.", ["orsini tetto.jpg", "gatto.jpg"], {"orsini tetto.jpg", "gatto.jpg"}),
         ("Put the signed contracts in Archive and the photos in Photos.", ["contract Bassetti.pdf", "signed contract Orsini.pdf", "roof.jpg"], {"signed contract Orsini.pdf"})):
     r = O.dividi(detto, file, cartella="Desktop/Cantiere")

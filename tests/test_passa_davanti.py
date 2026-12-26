@@ -132,7 +132,8 @@ for detto, file, piano, sicuri in (
         ("Quelli con scritto bozza in Da sistemare e le foto in Foto.", ["contratto bozza.pdf", "compito scritto.pdf", "tetto.jpg", "tetto bozza.jpg"], {"Da sistemare": ["contratto bozza.pdf", "tetto bozza.jpg"], "Foto": ["tetto.jpg"]}, ["contratto bozza.pdf"]),
         ("I PDF che iniziano per FT in Fatture, i preventivi con scaduto nel nome in Archivio, le foto in Foto.", ["FT 12.pdf", "preventivo scaduto.docx", "contratto scaduto.docx", "listino FT.pdf", "gatto.jpg"],
          {"Fatture": ["FT 12.pdf"], "Archivio": ["preventivo scaduto.docx", "contratto scaduto.docx"], "Foto": ["gatto.jpg"]}, ["FT 12.pdf", "preventivo scaduto.docx", "gatto.jpg"]),
-        ("Metti in Archivio quelli con la parola chiuso e in Attivi gli altri", ["cantiere chiuso.pdf", "cantiere 2.pdf"], {"Archivio": ["cantiere chiuso.pdf"], "Attivi": ["cantiere 2.pdf"]}, ["cantiere chiuso.pdf", "cantiere 2.pdf"]),
+        ("Metti in Archivio quelli con chiuso nel nome e in Attivi gli altri", ["cantiere chiuso.pdf", "cantiere 2.pdf"], {"Archivio": ["cantiere chiuso.pdf"], "Attivi": ["cantiere 2.pdf"]}, ["cantiere chiuso.pdf", "cantiere 2.pdf"]),
+        ("Metti in Archivio quelli con la parola chiuso e in Attivi gli altri", ["cantiere chiuso.pdf", "cantiere 2.pdf"], {"Archivio": ["cantiere chiuso.pdf"], "Attivi": ["cantiere 2.pdf"]}, ["cantiere chiuso.pdf"]),   # «chiuso» puo' esserci scritto dentro
         ("Se nel nome c'è scritto vecchio mettili in Vecchi, le foto in Foto", ["chimica vecchio.pdf", "foto nome.jpg", "orto vecchiaia.pdf"], {"Vecchi": ["chimica vecchio.pdf"], "Foto": ["foto nome.jpg"]}, ["chimica vecchio.pdf", "foto nome.jpg"]),
         ("Files with final in the name go to Final, drafts go to Drafts", ["plan final.pdf", "draft 2.pdf"], {"Final": ["plan final.pdf"], "Drafts": ["draft 2.pdf"]}, ["plan final.pdf", "draft 2.pdf"])):
     r = O.dividi(detto, file, cartella="Desktop/Cantiere")
@@ -150,7 +151,7 @@ r = O.dividi("Le foto in Foto, i PDF in Carte. Le scarpine vanno comunque in Neo
 ver(r["piano"] == {"Neonato": ["scarpine.jpg"], "Foto": ["borsa.jpg"], "Carte": ["listino.pdf"]} and r["sicuri"] == ["scarpine.jpg"], "di sicuro solo quello che ha detto col suo nome: «borsa.jpg» potrebbe essere da neonato", r)
 
 # ---- una richiesta intera: l'AI l'eccezione la dimentica tutte e due le volte, e i file vecchi vanno lo stesso al posto loro
-SCUOLA = ("ho la cartella Scuola sul desktop che è un macello. mi fai una cartella per ogni materia, cioè chimica, latino e storia, coi suoi file dentro? se però nel nome c'è scritto vecchio il file va in una cartella Vecchi, "
+SCUOLA = ("ho la cartella Scuola sul desktop che è un macello. mi fai una cartella per ogni materia, coi suoi file dentro? se però nel nome c'è scritto vecchio il file va in una cartella Vecchi, "
           "di qualunque materia sia. le cartelle nuove falle dentro Scuola")
 GIUSTO = {"chimica formule.pdf": "Chimica", "chimica appunti vecchio.docx": "Vecchi", "latino versione.txt": "Latino", "vecchio compito latino.pdf": "Vecchi", "storia schema.png": "Storia", "storia riassunto vecchio.txt": "Vecchi"}
 _intera, LETTURE = R.chat_completion, []

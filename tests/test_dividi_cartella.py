@@ -85,7 +85,8 @@ ver("Spostati in" in r, "e le sue non si fermano", r)
 d = cantieri()
 r = usa(stato("Sposta contratto NOCERA nella cartella Carte dentro Cantieri"), azione="sposta", cartella="Desktop/Cantieri", file=["contratto NOCERA.pdf"], **{"in": "Desktop/Cantieri/Carte"})
 ver((d / "Carte" / "contratto NOCERA.pdf").exists(), "un file solo, dove dice lui", r)
-for frase, si in (("Smista i Download: le immagini in Immagini scaricate, i programmi in Programmi, i PDF in Documenti scaricati, gli zip lasciali", False), ("In Foto metti le foto, in Disegni i dwg, in Carte i pdf, e tutto ciò che è di Nocera in Nocera", True),
+for frase, si in (("Smista i Download: le immagini in Immagini scaricate, i programmi in Programmi, i PDF in Documenti scaricati, gli zip lasciali", True),   # adesso «Immagini scaricate» si legge intero (26/12/2026)
+                  ("Smista i Download: le immagini in Immagini scaricate dal sito della scuola, i programmi in Programmi", False), ("In Foto metti le foto, in Disegni i dwg, in Carte i pdf, e tutto ciò che è di Nocera in Nocera", True),
                   ("Metti in ordine: foto → Foto, dwg -> Disegni, pdf → Carte", True), ("In Foto vanno le foto, in Disegni vanno i dwg e in Carte vanno i pdf", True), ("Le foto in Foto anche quelle vecchie, i pdf in Carte grazie", True)):
     ver(O.capite(frase) is si and (not si or len(O.regole(frase)) >= 2), f"{'capite' if si else 'non del tutto capite: decide l AI'}: «{frase[:70]}»", [(r["in"], r["parole"], sorted(r["tipo"])[:2]) for r in O.regole(frase)])
 mista = {r["in"]: (r["parole"], "pdf" in r["tipo"], r["tutto"]) for r in O.regole("In Foto metti le foto, in Disegni i dwg, in Carte i pdf, e tutto ciò che è di Nocera in Nocera")}

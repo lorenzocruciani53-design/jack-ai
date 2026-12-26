@@ -36,6 +36,31 @@ def _nomi_uguali(a: str, b: str) -> bool:
     return a == b or a.startswith(b + " ") or b.startswith(a + " ")
 
 
+def _dette_nelle_frasi(scritto: str) -> tuple[list[str], set[str]]:
+    """(le cartelle nominate, quelle nominate solo per dire di non toccarle)."""
+    nominate, ferme = [], set()
+    for pezzo in _PEZZI.split(scritto):
+        dette = [liscio(" ".join((m["a"] or m["b"] or m["c"]).split()).strip(" .,'’")) for m in _NOMINATA.finditer(pezzo)]
+        if in_ordine._TENERE.search(pezzo):
+            ferme.update(dette)
+        else:
+            nominate += dette
+    return nominate, ferme - set(nominate)
+
+
+def ferme(chiesto) -> set[str]:
+    """«La cartella Mercatino non toccarla»: non e' da dividere, e non ci si mette niente."""
+    return _dette_nelle_frasi(" ".join(str(chiesto or "")[:6000].split()))[1]
+
+
+def ne_nomina_un_altra(chiesto) -> bool:
+    """«La cartella Lana che ho sul desktop», «nella cartella delle bollette»: il Desktop, da solo, non e' quella."""
+    scritto = " ".join(str(chiesto or "")[:6000].split())
+    verso = [liscio(r["in"]) for r in in_ordine.regole(chiesto)] + [liscio(n) for n in in_quale_cartella.nomi(chiesto)]
+    da_dove = [n for n in [*_dette_nelle_frasi(scritto)[0], *map(liscio, in_ordine.posti(scritto))] if not any(_nomi_uguali(n, v) for v in verso) and not any(re.fullmatch(r, n) for r in _POSTI.values())]
+    return bool(da_dove) or any(not any(m["x"].startswith(v[:5]) for v in verso) for m in _DESCRITTA.finditer(liscio(scritto).replace("’", "'")))
+
+
 def quella_chiesta(chiesto, cartella: str, arrivi: list[str], aperta: str = "") -> bool:
     """Quella che si e' guardata e' la cartella da dividere, e le nuove vanno li' dentro (o nel posto che ha detto per tutte). aperta: la cartella aperta in Jack Code. Nel dubbio no: «la cartella Lana, sul desktop», e davanti c'e'
     il Desktop; «le cartelle nuove falle sul desktop», e davanti c'e' Download."""
@@ -49,14 +74,10 @@ def quella_chiesta(chiesto, cartella: str, arrivi: list[str], aperta: str = "") 
         return False
     for c in {*arrivi, *(r["in"] for r in in_ordine.regole(chiesto))} if fuori != {""} else ():
         scritto = re.sub(rf"(?-i:{re.escape(c)})[»\"”]?\s*,?\s+(?:[\w'’]+\s+){{1,4}}?(?i:desktop|scrivania|documenti|documents|dokumente|documentos|downloads?|scaricati|immagini|pictures)\b", c, scritto)
-    nominate = []
-    for pezzo in _PEZZI.split(scritto):
-        dette = [liscio(" ".join((m["a"] or m["b"] or m["c"]).split()).strip(" .,'’")) for m in _NOMINATA.finditer(pezzo)]
-        if not in_ordine._TENERE.search(pezzo):
-            nominate += dette
-        elif ultima in dette:   # «la cartella Mercatino non toccarla», ed e' li' dentro
-            return False
-    nominate += [liscio(n) for n in in_quale_cartella.nomi(scritto)]
+    nominate, non_toccare = _dette_nelle_frasi(scritto)
+    if ultima in non_toccare:   # «la cartella Mercatino non toccarla», ed e' li' dentro
+        return False
+    nominate += [liscio(n) for n in [*in_quale_cartella.nomi(scritto), *in_ordine.posti(scritto)]]
     piatto = liscio(scritto).replace("’", "'")
     posti = {k for m in _UN_POSTO.finditer(piatto) for i, k in enumerate(_POSTI) if m[f"p{i}"] and not any(_nomi_uguali(liscio(m[f"p{i}"]), v) for v in verso)}
     di_chi = {p: next((k for k, r in _POSTI.items() if re.fullmatch(r, p)), "") for p in parti}

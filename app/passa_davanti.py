@@ -134,7 +134,7 @@ _QUELLI = re.compile(r"(?:datei|dateien|sachen|dinge|alles?|jene|diejenigen|welc
 _CODA = re.compile(r"(?:vann?o|va|vadano|and\w+|dev\w+|dovr\w+|l[aeio]|ci|mett\w+|voglio|vorrei|vogliamo|spost\w+|port\w+|finisc\w+|fini\w+|tutt\w+|quant[ie]|insieme|sempre|anche|poi|go|goes|should|must|all|always|kommen|kommt|gehen|geht|sollen|alle|tous|toutes|vont|doivent|van|deben|vao|devem|todos|todas)")
 
 
-_COMINCIA_LI = re.compile(r"\s*(?:(?:e|ed|ma|pero|mentre|invece|poi|and|but|while|und|aber|et|mais|y|pero|mas)\b|(?:il|lo|la|i|gli|le|l'|quell\w+|tutt\w+|ogni|the|all|every\w*|any\w*|die|der|das|alle\w*|les|ceux|celles|tous|toutes|los|las|todos|todas|os|as)(?!\w))")
+_COMINCIA_LI = re.compile(r"\s{0,3}(?:(?:e|ed|ma|pero|mentre|invece|poi|and|but|while|und|aber|et|mais|y|pero|mas)\b|(?:il|lo|la|i|gli|le|l'|quell\w+|tutt\w+|ogni|the|all|every\w*|any\w*|die|der|das|alle\w*|les|ceux|celles|tous|toutes|los|las|todos|todas|os|as)(?!\w))")
 
 
 def _parole_di(pezzo: str) -> tuple[list[str], set[str]]:
@@ -275,7 +275,7 @@ def _segni(testo: str) -> tuple[list, str, list]:
     for m in in_ordine._DOVE.finditer(senza):
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         if nome and not in_ordine._NON_CARTELLE.match(nome):
-            lungo = bool(m["b"] and (x := in_ordine._CONTINUA.match(senza, m.end())) and x[1].lower() not in in_ordine._DOPO_IL_NOME)   # «in Anno nuovo»: il nome e' piu' lungo, e non si sa quanto
+            lungo = in_ordine.nome_a_meta(senza, m)   # «in Anno nuovo di zecca»: il nome e' piu' lungo, e non si sa quanto
             nomi.append((m.start(), m.end(), "" if lungo else nome))
             da, a = m.span("a" if m["a"] else "b")
             coperto = coperto[:da] + "¤" * (a - da) + coperto[a:]   # «in Nonno, foto o lettere che siano»: «Nonno» non fa parte dell'elenco
@@ -318,7 +318,7 @@ def _lo_divide_cosi(segno: str, piatto: str) -> bool:
 
 def _c_e(pezzi: list[str], intero: str, radice: str) -> bool:
     """Quella parola intera, anche al plurale: «vecchio» e «vecchia», non «vecchiaia»."""
-    return any(p.startswith(radice) and (len(p) - len(radice) <= (3 if len(radice) >= 5 else 2 if len(radice) == 4 else 1) or in_ordine._radice(p).rstrip("h") == radice.rstrip("h")) for p in pezzi) or any(len(x) >= 3 and radice.startswith(x) for x in re.findall(r"(?<!\w)([^\W\d_]{3,6})\.(?=\s)", intero))
+    return any(in_ordine._quasi(p, radice) or p.startswith(radice) and (len(p) - len(radice) <= (3 if len(radice) >= 5 else 2 if len(radice) == 4 else 1) or in_ordine._radice(p).rstrip("h") == radice.rstrip("h")) for p in pezzi) or any(len(x) >= 3 and radice.startswith(x) for x in re.findall(r"(?<!\w)([^\W\d_]{3,6})\.(?=\s)", intero))
 
 
 def nome_con(d: tuple, intero: str, pezzi: list[str]) -> bool:
