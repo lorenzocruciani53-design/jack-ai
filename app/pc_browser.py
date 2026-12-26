@@ -545,11 +545,18 @@ def _attacca(target: str) -> str:
     return sessione
 
 
+# Mani che a meta' lavoro hanno perso la scheda del pannello: davanti ce n'e' un'altra, dell'utente, e il gesto dopo finiva li' dentro (27/12/2026). True = l'AI lo sa gia'.
+_PERSE: dict[str, bool] = {}
+_GUARDANO = ("elementi", "leggi", "guarda")
+
+
 def _aperta(nome: str, etichetta: str = "") -> dict | None:
     with _LOCK:
         m = _MANI.get(_chiave(nome))
         if m and not _viva(m):
             _MANI.pop(_chiave(nome), None)
+            if m.get("dove") and not m.get("guidata"):   # la guida lo dice da se'
+                _PERSE[_chiave(nome)] = False
             return None
         if m and etichetta:
             m["etichetta"] = etichetta[:24]
@@ -606,12 +613,19 @@ def _lascia(m: dict) -> None:
         pass
 
 
-def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30) -> dict:
+def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30, azione: str = "") -> dict:
     numero = int(nome[1:])
     m = _aperta(nome, etichetta)
     if m:
         return m
+    if crea or azione == "guida":
+        _PERSE.pop(_chiave(nome), None)
+    elif _DOVE.get() and (saputo := _PERSE.get(_chiave(nome))) is not None and not (saputo and azione in _GUARDANO):
+        _PERSE[_chiave(nome)] = True
+        raise ErroreBrowser("La scheda dove lavoravi non c'è più (l'ha chiusa l'utente, o il sito): non ho toccato niente. Se serve riaprila con pc_browser_apri; per lavorare in quella che "
+                            "l'utente ha davanti guardala prima con pc_browser_elementi.")
     if _DOVE.get() and (m := _nel_pannello(nome, numero, crea, etichetta)):
+        _PERSE.pop(_chiave(nome), None)
         return m
     if not crea:
         raise ErroreBrowser(f"La finestra della mano {numero} non è aperta (o l'utente l'ha chiusa): aprila con "
@@ -2629,7 +2643,7 @@ def _esegui(azione: str, a: dict) -> dict:
             m = _mano(chi, crea=True, etichetta=" ".join(str(a.get("etichetta") or "").split()),
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
         else:
-            m = _mano(chi)
+            m = _mano(chi, azione=nome)
             if guida:
                 m["ultimo"] = time.time()
             else:
@@ -2711,6 +2725,15 @@ def chiudi_tutto() -> None:
     for m in _di_questa_chat():
         m["punta"] = None
     _aggiorna_frecce()
+
+
+def da_capo() -> None:
+    """Comincia una richiesta nuova. Una scheda chiusa fra una richiesta e l'altra non e' un lavoro interrotto: si riparte da quella che l'utente ha davanti."""
+    with _LOCK:
+        for n in range(1, MASSIMO_MANI + 1):
+            _PERSE.pop(_chiave(f"m{n}"), None)
+        for k in [k for k, m in _MANI.items() if m["chat"] == insieme.chat_adesso() and m.get("dove") and not _viva(m)]:
+            _MANI.pop(k)
 
 
 def via_la_guida() -> None:

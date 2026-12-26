@@ -5,7 +5,7 @@ import http.server, itertools, json, os, pathlib, shutil, subprocess, sys, tempf
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SECRET_KEY="t", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_mani_"))
 from websockets.sync.client import connect  # noqa: E402
-from app import come_la_vuole, insieme, mano, pannello, pc_browser as b, pc_pagina as p  # noqa: E402
+from app import come_la_vuole, dove_app, insieme, mano, pannello, pc_browser as b, pc_pagina as p, pc_schermo, sistema  # noqa: E402
 
 ok = True
 
@@ -135,6 +135,11 @@ PAGINE = {
     "/pagamento": """<title>Saldo</title><h1>Saldo del viaggio</h1>
         <input aria-label="Campo A" autocomplete="cc-number" value="4111 1111 1111 1111"><input aria-label="CVV" value="123"><input aria-label="Campo C" autocomplete="one-time-code" value="482913">
         <input aria-label="PIN prenotazione"><input aria-label="Nome" value="Verdolini"><select aria-label="Mese" autocomplete="cc-exp-month"><option>01<option>02<option selected>03</select>""",
+    "/modulo": """<title>Prenotazione</title><h1>Prenota un tavolo</h1><input aria-label="Citta"><input aria-label="Note"><button onclick="document.body.append('Passo due')">Avanti</button>
+        <a href="/accesso" target="_blank" rel="opener">Entra col tuo account</a>""",
+    "/accesso": """<title>Accesso</title><h1>Accesso</h1><p>Conferma che sei tu per tornare alla prenotazione.</p><button onclick="window.close()">Conferma</button>""",
+    "/posta": """<title>Posta di Verdolini</title><h1>Posta</h1><input aria-label="Cerca nella posta" autofocus><button>Avanti</button><button onclick="document.body.append('Benvenuto')">Accedi</button>
+        <script>toccata = 0; for (const t of ["pointerdown", "keydown", "input", "wheel"]) addEventListener(t, () => toccata++, true)</script>""",
 }
 
 
@@ -152,6 +157,11 @@ class Sito(http.server.BaseHTTPRequestHandler):
 
 def fai(che, /, **a) -> dict:
     return b.esegui(f"browser_{che}", a)
+
+
+def nuova_richiesta() -> None:
+    """L'utente scrive di nuovo: il server lo dice al PC prima di tutto il resto."""
+    assert pc_schermo.esegui("schermo_nuova", {})["ok"]
 
 
 def da_capo(*sorda) -> None:
@@ -181,13 +191,59 @@ def carte_e_codici() -> None:
     ver(r.get("immagine") and vista == ["Campo A,CVV,Campo C,PIN prenotazione,Mese"] and not f.js(sfocati), "nella foto sono sfocati, e dopo tornano come prima", (vista, str(r)[:200]))
 
 
-PROVE = (carte_e_codici,)
+GESTI = (("tasti", {"tasti": "invio"}), ("clicca", {"nome": "Avanti"}), ("scrivi", {"testo": "Lisbona"}), ("clicca", {"x": 40, "y": 40}), ("scorri", {"direzione": "giu"}))
+
+
+def chiusa_a_meta_lavoro() -> None:
+    posta = f.apri(sito + "/posta")
+    fai("apri", url=sito + "/modulo")
+    f.chiudi(f.davanti)
+    dette = [fai(che, **a) for che, a in GESTI]
+    ver(f.davanti == posta and f.js("toccata") == 0 and not any(r["ok"] for r in dette) and all("non c'è più" in r["errore"] for r in dette),
+        "chiusa la scheda di Jack, i suoi gesti non vanno in quella dell'utente", (f.js("toccata"), dette))
+    r = fai("elementi")
+    ver(r["ok"] and "Posta di Verdolini" in r["testo"] and fai("clicca", nome="Accedi")["ok"] and "Benvenuto" in f.js("document.body.innerText"), "se ci vuole lavorare prima la guarda, e poi puo'", r)
+    da_capo()
+    f.apri(sito + "/posta")
+    fai("apri", url=sito + "/modulo")
+    f.chiudi(f.davanti)
+    r, poi = fai("elementi"), fai("leggi")
+    ver(not r["ok"] and "non ho toccato niente" in r["errore"] and poi["ok"] and "Posta di Verdolini" in poi["testo"], "la prima volta lo dice anche a chi voleva solo guardare", (r, poi))
+    da_capo()
+    fai("apri", url=sito + "/modulo")
+    f.chiudi(f.davanti)
+    r, poi = fai("clicca", nome="Avanti"), fai("elementi")
+    ver(not r["ok"] and not poi["ok"] and "pc_browser_apri" in poi["errore"] and fai("apri", url=sito + "/modulo")["ok"], "senza altre schede: si riapre", (r, poi))
+
+
+def chiusa_fra_due_richieste() -> None:
+    f.apri(sito + "/posta")
+    r = fai("clicca", nome="Accedi")
+    ver(r["ok"] and "Benvenuto" in f.js("document.body.innerText"), "«clicca Accedi» come prima cosa va nella scheda che l'utente ha davanti", r)
+    fai("apri", url=sito + "/modulo")
+    f.chiudi(f.davanti)
+    nuova_richiesta()
+    f.js("location.reload()")
+    r = fai("clicca", nome="Accedi")
+    ver(r["ok"] and "Benvenuto" in f.js("document.body.innerText"), "e anche se quella di Jack l'ha chiusa prima di chiederlo", r)
+
+
+def accesso_che_si_chiude() -> None:
+    fai("apri", url=sito + "/modulo")
+    r = fai("clicca", nome="Entra col tuo account")
+    ver("«Accesso»" in r["testo"] and len(f.schede) == 2, "un clic che apre una scheda: si va avanti li'", r)
+    r = fai("clicca", nome="Conferma")
+    ver(r["ok"] and "sei tornato a quella di prima" in r["testo"] and "Prenotazione" in r["testo"] and fai("scrivi", nome="Citta", testo="Lisbona")["ok"], "si chiude da sola: si torna alla pagina di prima, senza errori", r)
+
+
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
     print("SALTATO: su questo computer non c'e' un browser per il resto")
     sys.exit(not ok)
 servito = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sito)
+servito.handle_error = lambda *a: None   # il browser che si chiude con una richiesta a meta'
 threading.Thread(target=servito.serve_forever, daemon=True).start()
 sito, profilo = f"http://127.0.0.1:{servito.server_port}", pathlib.Path(tempfile.mkdtemp(prefix="jack_mani_browser_"))
 chrome = subprocess.Popen([eseguibile, "--headless=new", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--no-sandbox", "about:blank"],
@@ -201,6 +257,7 @@ try:
     pannello.cartella().mkdir(parents=True, exist_ok=True)
     pannello._canale().write_text("{}", encoding="utf-8")
     mano._utente_al_lavoro = lambda: False
+    pc_schermo.finestre_aperte, dove_app.prepara, sistema.prepara = list, lambda: None, lambda *a: None   # di questo computer non si guarda niente
     insieme.ADESSO.set(insieme.Chi(chat="A"))
     solo = sys.argv[1:]   # per provarne una: python tests/test_pannello_mani.py carte_e_codici
     for prova in PROVE:

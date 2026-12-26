@@ -2540,6 +2540,11 @@ def _senza_guida() -> None:
         browser.via_la_guida()
 
 
+def _browser_da_capo() -> None:
+    if browser := sys.modules.get(f"{__package__}.pc_browser"):
+        browser.da_capo()
+
+
 def esegui(azione: str, a: dict) -> dict:
     """Azioni «schermo_*» (vedi pc_strumenti.esegui): ritorna {"ok": ...}."""
     nome = azione.removeprefix("schermo_")
@@ -2595,6 +2600,7 @@ def esegui(azione: str, a: dict) -> dict:
             mano.nuova_richiesta()
             menu.da_capo(insieme.chat_adesso() or "")
             icone.da_capo(insieme.chat_adesso() or "")
+            _browser_da_capo()
             from . import dove_app
             dove_app.prepara()
             sistema.prepara(insieme.chat_adesso() or "")
