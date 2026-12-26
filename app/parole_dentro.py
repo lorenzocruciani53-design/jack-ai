@@ -365,11 +365,17 @@ def _riga(t: str, parole: list[str], sue: list[str] = ()) -> str:
     return " / ".join(corte)
 
 
-def cerca(basi: list[Path], parole: list[str], tipi, file: list[dict], tempo: float = TEMPO, sue=()) -> tuple[list[dict], bool]:
+def lontano(p: Path) -> bool:
+    """Sta solo su OneDrive: aprirlo lo scaricherebbe."""
+    return bool(getattr(os.stat(p, follow_symlinks=False), "st_file_attributes", 0) & _LONTANO)
+
+
+def cerca(basi: list[Path], parole: list[str], tipi, file: list[dict], tempo: float = TEMPO, sue=(), mute: list | None = None) -> tuple[list[dict], bool]:
     """I documenti dove c'e' scritto: ([{p, t, b, riga, voto}], non ho fatto in tempo a guardarli tutti). «file»: quelli da aprire (file_pc._gira).
     Le parole possono stare un po' nel nome e un po' dentro («garanzia» nel file «caldaia.txt»), ma almeno una dev'essere dentro.
     «sue»: tutto quello che ha detto l'utente. L'AI cercava «finestra misure tende», e usciva solo il catalogo delle tende, che le ha tutte e tre: gli appunti con «Finestra della cucina: larga 118»
-    di quelle parole ne hanno due, ma anche «cucina» e «larga», che aveva detto lui (26/12/2026)."""
+    di quelle parole ne hanno due, ma anche «cucina» e «larga», che aveva detto lui (26/12/2026).
+    «mute»: ci finiscono i PDF senza nemmeno una parola, quelli dello scanner (file_pc._scritto_nelle_foto)."""
     if not parole:
         return [], False
     fine, trovati, visti, sue = time.monotonic() + tempo, [], set(), _sue_parole(sue)
@@ -381,12 +387,14 @@ def cerca(basi: list[Path], parole: list[str], tipi, file: list[dict], tempo: fl
             a_meta = True
             break
         try:
-            if getattr(os.stat(v["p"], follow_symlinks=False), "st_file_attributes", 0) & _LONTANO:
+            if lontano(v["p"]):
                 continue
         except OSError:
             continue
         t = _pdf(v["p"], fine) if v["p"].suffix.lower() == ".pdf" else testo(v["p"])
         if not t:
+            if mute is not None and v["p"].suffix.lower() == ".pdf":
+                mute.append(v)
             continue
         piano = piatto(t)
         dentro = _quante(piano, parole)

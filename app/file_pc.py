@@ -45,6 +45,7 @@ TEMPO_ZIP = 90.0
 MASSIMO_ZIP = 8 * 1024 ** 3
 MASSIMO_LETTO = 6 * 1024 ** 2    # un documento da leggere: il filo con il server non porta di piu' (argini.FILO_LARGO)
 LETTI_INSIEME = 12       # documenti letti in una volta sola
+TEMPO_CERCA_FOTO = 12.0  # secondi per guardare dentro alle foto, quando la parola non c'e' ne' nei nomi ne' nei documenti
 TEMPO_FOTO = 35.0        # secondi per leggere le parole di piu' foto insieme: il server ne aspetta 60
 MASSIMO_FILE = 5000      # quanti in una volta
 _TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".rtf", ".tex", ".ini", ".yaml", ".yml")
@@ -570,36 +571,71 @@ def cerca(a: dict) -> dict:
     buoni.sort(key=lambda v: (-v["voto"], -v["t"]))
     dove = ", ".join(bella(b) for b in basi)
     esatti = bool(buoni) and buoni[0]["voto"] >= 0.99
-    dentro, a_meta = ([], False) if esatti and not a.get("dentro") else _scritto_dentro(basi, filtro, float(a.get("tempo") or parole_dentro.TEMPO), a.get("parole_sue"))
+    mute: list[dict] = []
+    dentro, a_meta = ([], False) if esatti and not a.get("dentro") else _scritto_dentro(basi, filtro, float(a.get("tempo") or parole_dentro.TEMPO), a.get("parole_sue"), mute)
+    uno = lambda v: f"- {bella(v['p'])}, {_data(v['t'])}" + (f" — «{v['riga']}»" if v["riga"] else "")  # noqa: E731
+    foto, lette, altre = ([], 0, 0) if esatti or a.get("tempo") or dentro and dentro[0]["voto"] >= 0.99 else _scritto_nelle_foto(basi, filtro, mute, voto)
+    nelle_foto = [f"C'E' SCRITTO DENTRO {'QUESTA FOTO (o scansione), che ho letto' if len(foto) == 1 else 'QUESTE FOTO (o scansioni), che ho letto'} adesso:", *map(uno, foto),
+                  "Per tutte le parole che ci sono: azione «leggi», con quel percorso."] if foto else []
+    if foto and not buoni and not dentro:
+        return {"testo": "\n".join([f"Nel nome di nessun file c'e' «{filtro}», e nemmeno dentro ai documenti.", *nelle_foto])}
     if not buoni and not dentro:
-        return {"testo": f"Nessun file con «{filtro}» nel nome in {dove}" + ("" if any(c in filtro for c in "*?") else ", e nemmeno scritto dentro ai documenti")
+        guardate = f", ne' nelle {lette} foto e scansioni piu' recenti" + (f" (ce ne sono altre {altre}: per leggerle, azione «leggi» con la loro cartella)" if altre else "") if lette > 1 else ", ne' nell'unica foto" if lette and not altre else ""
+        return {"testo": f"Nessun file con «{filtro}» nel nome in {dove}" + ("" if any(c in filtro for c in "*?") else ", e nemmeno scritto dentro ai documenti" + guardate)
                          + (" (non ho fatto in tempo a guardare tutto)" if tagliato or a_meta else "") + "." + (_anche_nel_cestino(filtro) or " Prova con meno parole, o con un'altra parola.")}
     if dentro:
         tutte = dentro[0]["voto"] >= 0.99
         a_pezzi = [v for v in dentro if v["voto"] < 0.99] if tutte else []
         dentro = dentro[:len(dentro) - len(a_pezzi)]
-        uno = lambda v: f"- {bella(v['p'])}, {_data(v['t'])}" + (f" — «{v['riga']}»" if v["riga"] else "")  # noqa: E731
         trovati_dentro = [f"C'E' SCRITTO DENTRO {'questo documento' if len(dentro) == 1 else 'questi documenti'}" + ("" if tutte else f" (non tutte le parole di «{filtro}»)") + (", ma non ho fatto in tempo a guardarli tutti" if a_meta else "") + ":",
                           *map(uno, dentro[:12]), *([f"… altri {len(dentro) - 12}: aggiungi una parola."] if len(dentro) > 12 else []),
                           *([f"Questi di «{filtro}» hanno solo una parte, ma sono PIU' VICINI a quello che ha detto l'utente:", *map(uno, a_pezzi)] if a_pezzi else []),
                           "Se la risposta e' gia' in quelle righe, dalla; per leggerne uno per intero: azione «leggi»."]
         if not buoni or tutte and not esatti:
-            return {"testo": "\n".join([f"Nel nome di nessun file c'e' «{filtro}»." + _anche_nel_cestino(filtro), *trovati_dentro])}
+            return {"testo": "\n".join([f"Nel nome di nessun file c'e' «{filtro}»." + _anche_nel_cestino(filtro), *trovati_dentro, *(["", *nelle_foto] if foto else [])])}
     righe = [f"- {bella(v['p'])}{'/' if v['d'] else ''}" + ("" if v["d"] else f" — {_peso(v['b'])}, {_data(v['t'])}") for v in buoni[:TROVATI]]
     return {"testo": "\n".join([f"Trovati {len(buoni)} con «{filtro}» in {dove}:" if esatti else f"Con tutte le parole di «{filtro}» niente; con alcune:", *righe]
                                + ([f"… altri {len(buoni) - TROVATI}: aggiungi una parola."] if len(buoni) > TROVATI else [])
                                + [f"Per aprirne uno: pc_apri con quel percorso. Per sapere che cosa c'e' scritto: azione «leggi», «file»: «{bella(buoni[0]['p'])}»."] + ([] if esatti else [x for x in (_anche_nel_cestino(filtro).strip(),) if x])
-                               + (["", *trovati_dentro] if dentro else []))}
+                               + (["", *trovati_dentro] if dentro else []) + (["", *nelle_foto] if foto else []))}
 
 
-def _scritto_dentro(basi: list[Path], filtro: str, tempo: float, sue=()) -> tuple[list[dict], bool]:
+def _scritto_nelle_foto(basi: list[Path], filtro: str, mute: list[dict], voto) -> tuple[list[dict], int, int]:
+    """Non c'e' nel nome, ne' dentro ai documenti: forse e' solo fotografato, o passato nello scanner («trovami lo scontrino della trattoria», e la foto si chiama IMG_2031.jpg: 26/12/2026).
+    Si leggono le piu' vicine per nome e le piu' recenti, finche' c'e' tempo: ([dove c'e' scritto], quante lette, quante restano)."""
+    parole, tipi = _parole(filtro)
+    if any(c in filtro for c in "*?") or not parole:
+        return [], 0, 0
+    from . import pc_strumenti
+    foto, _tagliato = _gira(basi, lambda n, p: scritte_foto.e_foto(n) and not pc_strumenti._segreto(n), massimo=4000, tempo=2.0)
+    tutte = sorted((v for v in [*foto, *mute] if not v["d"] and v["b"] > 3000 and (not tipi or v["p"].suffix.lower().lstrip(".") in tipi)), key=lambda v: (-voto(v["n"], v["p"]), -v["t"]))
+    entro, trovate, lette, andate_male = time.monotonic() + TEMPO_CERCA_FOTO, [], 0, 0
+    for v in tutte[:scritte_foto.FOTO_INSIEME]:
+        if time.monotonic() > entro or andate_male > 1 and not lette:   # qui il lettore non c'e' (un Linux senza tesseract)
+            break
+        try:
+            if parole_dentro.lontano(v["p"]) or not _solo_immagini(v["p"]):
+                continue
+            t = scritte_foto.testo(v["p"], entro)
+        except (scritte_foto.NonLetta, OSError):
+            andate_male += 1
+            continue
+        lette += 1
+        dentro, nome = parole_dentro._quante(piatto(t), parole), parole_dentro._quante(piatto(" ".join([v["n"], *v["p"].parent.parts[-3:]])), parole)
+        if any(dentro) and (quanto := sum(x or y for x, y in zip(dentro, nome, strict=True)) / len(parole)) >= 0.5:
+            trovate.append({**v, "riga": parole_dentro._riga(t, parole), "voto": quanto})
+    trovate.sort(key=lambda v: (-v["voto"], -v["t"]))
+    return [v for v in trovate if v["voto"] >= 0.99] or trovate, lette, len(tutte) - lette
+
+
+def _scritto_dentro(basi: list[Path], filtro: str, tempo: float, sue=(), mute: list | None = None) -> tuple[list[dict], bool]:
     """«In quale documento c'è scritto della garanzia?»: le parole cercate dentro i file, e non nel nome."""
     parole, tipi = _parole(filtro)
     if any(c in filtro for c in "*?") or not parole:
         return [], False
     from . import pc_strumenti
     file, _tagliato = _gira(basi, lambda n, p: p.suffix.lower().lstrip(".") in parole_dentro.LEGGIBILI and not pc_strumenti._segreto(n), massimo=6000, tempo=tempo / 2)   # chiavi e password: nemmeno una riga
-    return parole_dentro.cerca(basi, parole, tipi, file, tempo, sue if isinstance(sue, list) else ())
+    return parole_dentro.cerca(basi, parole, tipi, file, tempo, sue if isinstance(sue, list) else (), mute)
 
 
 def leggi(a: dict) -> dict:

@@ -6,6 +6,7 @@ from casa_finta import CHIESTE, DOC, F, R, SC, fine, leggi, pulita, stato, usa, 
 
 import base64
 import io
+import json
 import pathlib
 import time
 
@@ -217,4 +218,46 @@ ver(all(I.da_leggere(x, ["a.jpg"], True) is not None for x in ("", "metti le fat
 t = time.perf_counter()
 S.in_righe([[("parola", x * 60.0, y * 30.0, 50.0, 20.0)] for y in range(150) for x in range(12)])
 ver(time.perf_counter() - t < 2.0, "una pagina fitta (1800 parole) si rimette in righe in fretta", time.perf_counter() - t)
+# ---- «trovami lo scontrino della trattoria», e la foto si chiama IMG_2031.jpg (26/12/2026)
+pulita()
+D_ = DOC / "Varie"
+salva(scontrino((90, 60, 40), "TRATTORIA VERDOLINI", "12/09/2026", "71,35", (("Coperto", "4,00"),)), D_ / "IMG_2031.jpg", quality=95)
+salva(scontrino((30, 120, 200), "FERRAMENTA ROSSINI", "3/12/2026", "18,00"), D_ / "IMG_2032.jpg", quality=95)
+salva(foto((200, 60, 30), [riga(100, 36, ("Contratto della luce", 80)), riga(160, 36, ("Codice cliente 5550163", 80))]), D_ / "scan0012.pdf")
+(D_ / "spesa.txt").write_text("Pane\nLatte\n", encoding="utf-8")
+
+
+def cerca(testo, **k):
+    return F.esegui({"azione": "cerca", "cerca": testo, "chat": "uno", **k})
+
+
+LETTURE.clear()
+r = cerca("scontrino trattoria", cartella="Documenti")
+ver(r["ok"] and "IMG_2031.jpg" in r["testo"] and "TRATTORIA VERDOLINI" in r["testo"] and "IMG_2032" not in r["testo"], "la trova dentro alla foto, e fa vedere la riga", r)
+r = cerca("contratto luce", cartella="Documenti")
+ver("scan0012.pdf" in r["testo"] and "Contratto della luce" in r["testo"], "e dentro alla scansione", r)
+r = cerca("polizza motorino", cartella="Documenti")
+ver("Nessun file" in r["testo"] and "nelle 3 foto e scansioni" in r["testo"] and "altre" not in r["testo"], "non c'e': dice che ha guardato anche li'", r)
+LETTURE.clear()
+r = cerca("latte", cartella="Documenti")
+ver("spesa.txt" in r["testo"] and not LETTURE, "se sta in un documento, le foto non si aprono nemmeno", (r, len(LETTURE)))
+r = cerca("spesa", cartella="Documenti")
+ver("spesa.txt" in r["testo"] and not LETTURE, "e se sta nel nome nemmeno", (r, len(LETTURE)))
+r = cerca("*.docx", cartella="Documenti")
+ver("Nessun file" in r["testo"] and "foto" not in r["testo"] and not LETTURE, "un tipo di file non si cerca nelle foto", r)
+r = cerca("trattoria pdf", cartella="Documenti")
+ver("IMG_2031" not in r["testo"], "ha detto PDF: le foto no", r)
+for k in range(11):
+    salva(scontrino((60, 20 * k, 140), f"NEGOZIO {k}", "1/1/2026", "1,00"), D_ / f"altra{k}.jpg", quality=80)
+LETTURE.clear()
+r = cerca("polizza motorino", cartella="Documenti")
+ver("nelle 8 foto e scansioni piu' recenti (ce ne sono altre 6" in r["testo"], "tante foto: le otto piu' recenti, e dice quante restano", r)
+vera = pc_testo._gruppi
+pc_testo._gruppi = _manca
+r = cerca("polizza motorino", cartella="Documenti")
+ver("Nessun file" in r["testo"] and "foto" not in r["testo"], "senza lettore non dice di averle guardate", r)
+pc_testo._gruppi = vera
+scritta = json.dumps(r, ensure_ascii=False)
+ver("Traceback" not in scritta, "e niente parole da programmatori", scritta)
+
 fine()
