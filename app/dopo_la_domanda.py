@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, estranei, lavoro_pc, testo_in_chat
+from . import azioni_pc, estranei, lavoro_pc, tappe, testo_in_chat
 from .quale_riga import liscio
 
 _SCELTE = re.compile(r"```[a-z]{2,12}[^\S\n]{0,3}\n([^`]{1,3000})```")   # i pulsanti sotto la risposta: la prima riga e' la domanda
@@ -31,15 +31,24 @@ def _da_fare(t: str) -> bool:
 
 
 _PAROLA = re.compile(r"[^\W\d_]{4,30}|\d{2,}")
-_DI_TUTTE = frozenset("quello quella quelli quelle questo questa della dello delle degli dalla nella sulla alla alle allo agli anche solo sono come cosa quale quali vuoi puoi dimmi grazie favore adesso subito fatto fare metti apri with that this from please".split())
+_DI_TUTTE = frozenset("quello quella quelli quelle questo questa della dello delle degli dalla nella sulla alla alle allo agli anche solo sono come cosa quale quali vuoi puoi dimmi grazie favore adesso subito fatto fare metti apri with that this from please "
+                      "sito siti pagina pagine programma programmi cartella cartelle file documento documenti foglio fogli computer desktop download schermo finestra internet cerca cercami trova trovami guarda leggi vorrei voglio "
+                      "devi devo posso aspetta allora invece ancora prima dopo oggi domani ieri mattina sera giorno giorni volta cose altra altro nuovo nuova open find look search page website folder document sheet program today tomorrow".split())
+
+
+_DICE_SI = re.compile(r"\W*(?:s[iì]|certo|certamente|esatto|giusto|yes|yeah|yep|sure|ja|oui|claro|sim)(?!\w)")
 
 
 def _un_altra_cosa(detto: str, prima: list[tuple[str, str]]) -> bool:
-    """«Apri Spotify e metti un po' di musica», e Jack aveva chiesto «Quale Marco?»: e' un ordine nuovo, che di quello di prima non dice niente. «Sì, segna Paolo» no."""
-    if len(detto.split()) <= 3 or not _da_fare(detto):
+    """«Apri Spotify e metti un po' di musica», e Jack aveva chiesto «Quale Marco?»: e' un ordine nuovo, che di quello di prima non dice niente. «Sì, segna Paolo» no.
+    Una frase lunga, col suo ordine e una parola sola in comune, e' una richiesta nuova anche lei; se comincia rispondendo («Grassi, e cambia anche l'orario»), no."""
+    parole = detto.split()
+    if len(parole) <= 3 or _DICE_SI.match(liscio(detto)) or not (_da_fare(detto) or any(tappe._comandi(tappe._coperto(detto)))):
         return False
     sue = lambda t: {p[:5] for p in _PAROLA.findall(liscio(t)) if p not in _DI_TUTTE}  # noqa: E731
-    return not sue(detto) & sue(" ".join(t[-3000:] for _chi, t in prima[-2:]))
+    if sue(" ".join(parole[:4])) & sue(prima[-1][1][-3000:]):
+        return False
+    return len(sue(detto) & sue(" ".join(t[-3000:] for _chi, t in prima[-2:]))) < (2 if len(parole) > 12 else 1)
 
 
 def lavoro(stato: dict) -> str:
