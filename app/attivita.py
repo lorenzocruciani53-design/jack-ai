@@ -198,6 +198,13 @@ def accese() -> int:
     return sum(x.accesa for x in list(_TUTTE.values()))
 
 
+def ferma_in(cartella: Path) -> None:
+    """Quello che gira in questa cartella: sta per sparire (copia_pc.py)."""
+    for x in list(_TUTTE.values()):
+        if x.radice == cartella and x.accesa:
+            x.ferma()
+
+
 def ferma_tutte() -> None:
     """Jack si chiude, o il PC si scollega: niente programmi orfani."""
     for x in list(_TUTTE.values()):
