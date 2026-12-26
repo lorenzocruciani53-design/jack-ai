@@ -1022,8 +1022,13 @@
     const chipT = el("button", "code-chip" + (temporanea ? " da-scegliere" : " code-chip-tenue"), `${window.JackTemporanee.icona}<span>Temporanea</span>`);
     chipT.type = "button";
     chipT.setAttribute("aria-pressed", String(temporanea));
-    chipT.dataset.tip = "Jack lavora su una copia: alla fine applichi le modifiche o butti via tutto";
-    chipT.addEventListener("click", () => { temporanea = !temporanea; disegnaLuogo(); input.focus(); });
+    chipT.dataset.tip = "Prova su una copia"; // corto: un suggerimento lungo sul telefono allarga la pagina
+    chipT.addEventListener("click", () => {
+      temporanea = !temporanea;
+      if (temporanea) avviso("Jack lavora su una copia: alla fine applichi le modifiche o butti via tutto");
+      disegnaLuogo();
+      input.focus();
+    });
     luogoEl.appendChild(chipT);
     const fermo = pcs.find((p) => p.id !== l.id && (rifaccio ? p.id === rifaccio : daToccare(p)));
     if (fermo) {

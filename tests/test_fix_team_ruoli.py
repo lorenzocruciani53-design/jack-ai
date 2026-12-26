@@ -182,7 +182,7 @@ ver("sabato" not in team.per_jack("comm") and "sabato" in team.per_jack("anna"),
 # --- chat
 notifiche.clear()
 C.manda("anna", "tutti", "Ciao a tutti, @comm e @bruno guardate i conti")
-ver(C.elenco("comm") == {"conversazioni": [], "puo_creare_gruppi": False, "persone": []}, "non ha chat né persone a cui scrivere", C.elenco("comm"))
+ver(C.elenco("comm") == {"conversazioni": [], "puo_creare_gruppi": False, "jack_in_privato": False, "persone": []}, "non ha chat né persone a cui scrivere", C.elenco("comm"))
 ver("non trovata" in errore(C.leggi, "comm", "tutti") and "non trovata" in errore(C.leggi, "comm", "bacheca"),
     "non legge «Tutto il Team» né la bacheca")
 ver(errore(C.manda, "comm", "tutti", "ci sono anch'io") != "", "e non ci scrive")
