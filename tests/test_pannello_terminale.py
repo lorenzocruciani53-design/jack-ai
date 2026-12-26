@@ -319,6 +319,91 @@ await pausa(3000);
 ver(incolla("uno\ndue") === "come prima", "a un programma che aspetta il testo arriva com'e'");
 stop.click();
 await libero();
+
+// ---- le Attivita' dicono il vero
+const conta = () => pan.querySelector('[data-vista="attivita"] .pp-conta')?.textContent || "", vistaA = pan.querySelector(".pa");
+const elenchi = async (ms) => { const prima = chieste("elenco").length; await pausa(ms); return chieste("elenco").length - prima; };
+let nascosta = false;
+Object.defineProperty(document, "hidden", { configurable: true, get: () => nascosta });
+const nascondi = (si) => { nascosta = si; document.dispatchEvent(new Event("visibilitychange")); };
+await entra("s1", "T9");
+await apri("attivita");
+await pausa(500);
+const vuotoA = vistaA.firstElementChild;
+const adagio = await elenchi(41000);
+ver(/Niente in background/.test(vistaA.textContent) && adagio >= 1 && adagio <= 2 && vistaA.firstElementChild === vuotoA, "senza niente di acceso si ricontrolla di rado, e la vista non lampeggia", adagio);
+await apri("terminale");
+ver(await elenchi(30000) === 0, "e se non si guardano per niente");
+scrivi("zitto");
+await pausa(9000);
+ver(conta() === "1", "un programma acceso dal Terminale si conta subito, senza passare dalle Attivita'", conta());
+stop.click();
+await libero();
+ver(await finche(() => conta() === "", 3000), "e quando finisce non si conta piu'", conta());
+scrivi("npm run dev");
+const sito = () => [...pan.querySelectorAll(".pb-voce")].map((x) => x.textContent).join("|");
+ver(await finche(() => sito() === "localhost:3000", 5000), "un sito acceso dal Terminale si trova nella scheda vuota del Browser", sito());
+stop.click();
+await libero();
+await finche(() => sito() === "", 3000);
+scrivi("npm run dev");
+ver(await finche(() => sito() === "localhost:3000", 5000), "anche il secondo della stessa scheda", sito());
+const acceso = PC.n;
+await apri("attivita");
+await pausa(300);
+ver(await elenchi(9000) === 3 && voceA(acceso).classList.contains("accesa"), "con qualcosa di acceso le Attivita' si aggiornano ogni 3 secondi");
+nascondi(true);
+await pausa(3500);
+const daNascosta = await elenchi(30000);
+PC.prog[acceso].finisce(0);
+nascondi(false);
+ver(await finche(() => voceA(acceso)?.classList.contains("finita"), 1000) && daNascosta === 0, "Jack ridotto a icona non chiede niente, e quando torna l'elenco e' quello di adesso", [daNascosta, voceA(acceso)?.className]);
+
+// Il PC non c'e': si dice, invece di «Niente in background» o di un «In corso» di prima
+await apri("terminale");
+scrivi("zitto");
+await pausa(9000);
+await apri("attivita");
+await pausa(300);
+PC.giu = "PC non è collegato: deve essere acceso con Jack aperto.";
+await pausa(3500);
+ver(vistaA.textContent === PC.giu && conta() === "1", "senza il PC le Attivita' dicono che non e' collegato", [vistaA.textContent, conta()]);
+PC.giu = "";
+ver(await finche(() => voceA(PC.n)?.classList.contains("accesa"), 4000), "e quando torna si rivedono da sole");
+const lentoA = S.su["/api/code/editor"], detto = () => (uno("#avviso")?.hidden ? "" : uno("#avviso")?.textContent || "");
+S.su["/api/code/editor"] = async (init) => { if (JSON.parse(init.body).azione !== "attivita_ferma") return lentoA(init); await pausa(5000); return J({ error: "PC è spento (o Jack non è aperto)." }, 400); };
+tasto(PC.n, "Ferma").click();
+await pausa(200);
+ver(/^Si sta fermando/.test(voceA(PC.n).querySelector(".pa-sotto").textContent) && !tasto(PC.n, "Ferma"), "«Ferma» si vede subito", voceA(PC.n).textContent);
+ver(!detto() && await finche(() => detto() === "PC è spento (o Jack non è aperto).", 7000) && !!tasto(PC.n, "Ferma"), "e se non riesce si sa perche', e si puo' riprovare", detto());
+S.su["/api/code/editor"] = lentoA;
+await pausa(1000);
+tasto(PC.n, "Ferma").click();
+ver(await finche(() => voceA(PC.n).classList.contains("fermata") && conta() === "", 2000), "fermato", voceA(PC.n).className);
+
+// Un programma di Jack finisce, o lo ferma lui, mentre guardi altro
+await apri("terminale");
+for (const [come, fai] of [["finisce da solo", (n) => { PC.prog[n].finisce(0); S.arriva({ t: "risveglio", c: "T9" }); }], ["l'ha fermato Jack mentre rispondeva", (n) => { PC.prog[n].finisce(1); window.dispatchEvent(new Event("jack-invio-finito")); }]]) {
+  const suo = avvia({ comando: "zitto", chat: "T9", di: "jack", progetto: "s1" }).n;
+  window.dispatchEvent(new CustomEvent("jack-attivita", { detail: {} }));
+  await finche(() => conta() === "1", 2000);
+  const era = conta();
+  fai(suo);
+  ver(await finche(() => conta() === "", 2000) && era === "1", `un programma di Jack: ${come}, e il numero scende`, [era, conta()]);
+}
+
+// Nel programma per Windows: si accende un sito e si passa subito al Browser, prima che dica dove sta
+window.pywebview = { api: { browser: async () => ({ ok: true, davanti: 0 }) } };
+window.dispatchEvent(new Event("pywebviewready"));
+await pausa(300);
+FA["npm start"] = (p) => { setTimeout(() => { p.indirizzo = "http://localhost:5173/"; }, 6000); };
+scrivi("npm start");
+await pausa(300);
+await apri("anteprima");
+ver(await finche(() => sito() === "localhost:5173", 12000), "il sito compare nella scheda vuota appena e' pronto", sito());
+await pausa(3500);
+const daPronto = await elenchi(18000);
+ver(daPronto <= 1, "e poi si ricontrolla di rado", daPronto);
 '''
 
 righe = pagina_vera.prova(SCENARI, secondi=600, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)

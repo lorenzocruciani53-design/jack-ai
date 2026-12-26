@@ -732,6 +732,7 @@ body.app-code.code-home #btn-nuova-chat-header { display: none; }
 .pt-stop { flex: none; height: 28px; padding: 0 12px; border: 1px solid var(--bordo); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-size: 0.82em; cursor: pointer; }
 .pt-stop:hover { background: var(--bg-tenue); }
 .pt-stop[hidden] { display: none; }
+.pt-stop:disabled { opacity: 0.5; cursor: default; }
 .pt-uscita { cursor: text; }
 .pt-fila { color: var(--accento); font-weight: 600; opacity: 0.5; }
 .pt .pt-riga { padding: 9px 12px; }

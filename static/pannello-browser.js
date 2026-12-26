@@ -256,7 +256,7 @@ window.PannelloCode = (function () {
         b.type = "button";
         b.addEventListener("click", (e) => {
           if (!e.target.closest("i")) { scegliT(t); return; }
-          if (t.n && t.n !== t.aggancio) editor("attivita_ferma", { numero: t.n }, t); // uno di Jack aperto solo per guardarlo resta acceso
+          if (t.n && t.n !== t.aggancio) ferma(t.n, t); // uno di Jack aperto solo per guardarlo resta acceso
           Object.assign(t, { giro: null, chiusa: true, fila: [], passi: [] });
           terminali = terminali.filter((x) => x !== t);
           if (qui === t) { if (terminali.length) scegliT(terminali.at(-1)); else nuovoTerminale(); } else disegnaT();
@@ -265,6 +265,7 @@ window.PannelloCode = (function () {
       }), Object.assign(el("button", "icona-azione", IC.piu), { type: "button", title: "Nuovo terminale", onclick: () => nuovoTerminale() }));
       segnoT.textContent = qui?.n ? "›" : (qui?.cartella.split(/[\\/]/).filter(Boolean).at(-1) || "") + " ›";
       stop.hidden = !qui?.n;
+      stop.disabled = fermando.has(qui?.n);
       campoT.placeholder = qui?.n ? "Scrivi al programma" : "Comando";
     }
     const inFondo = () => uscita.scrollHeight - uscita.scrollTop - uscita.clientHeight < 40;
@@ -316,6 +317,8 @@ window.PannelloCode = (function () {
         if (d.da > t.da) scriviT(t, "info", "…");
         if (d.testo) scriviT(t, "", d.testo);
         t.da = d.a;
+        const segno = d.accesa && (d.indirizzo || d.secondi > 1); // resta acceso, o e' un sito e ha detto dove sta: lo sanno anche le Attivita' e il Browser
+        if (segno && segno !== t.segno) { t.segno = segno; caricaAttivita(); }
         if (!d.accesa && !d.testo) {
           t.n = 0;
           bene = !d.codice && !d.fermata;
@@ -378,8 +381,8 @@ window.PannelloCode = (function () {
         if (d.testo) scriviT(t, d.codice ? "errore" : "", d.testo + "\n");
         return !d.codice;
       }
-      if (t.chiusa) { editor("attivita_ferma", { numero: d.n }, t); return false; }
-      Object.assign(t, { n: d.n, comando: d.comando, da: 0, partito: Date.now(), finito: false });
+      if (t.chiusa) { ferma(d.n, t); return false; }
+      Object.assign(t, { n: d.n, comando: d.comando, da: 0, partito: Date.now(), finito: false, segno: "" });
       disegnaT();
       segui(t);
       return true;
@@ -461,28 +464,56 @@ window.PannelloCode = (function () {
       if (!qui?.n) return;
       Object.assign(qui, { fila: [], passi: [] }); // come Ctrl+C in un terminale: non parte piu' nemmeno quello che aspettava
       disegnaFila();
-      editor("attivita_ferma", { numero: qui.n }, qui);
+      ferma(qui.n, qui);
     });
     uscita.addEventListener("click", () => { if (!String(getSelection())) campoT.focus({ preventScroll: true }); });
 
     // ------------------------------------------------------------------ Attivita' in background
-    const vistaA = pannello.querySelector(".pa");
-    let attivita = [], timerA = 0;
+    const vistaA = pannello.querySelector(".pa"), fermando = new Set();
+    let attivita = [], timerA = 0, guasto = "", disegnata = "";
     const durata = (s) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`);
+    // Fra quanto si richiede l'elenco: presto solo se quello che si guarda sta cambiando, mai se non si guarda.
+    function fraQuanto() {
+      const accese = attivita.filter((a) => a.accesa);
+      if (!visto || document.hidden) return 0;
+      const presto = visto === "attivita" ? accese.length : visto === "anteprima" && vero && casaAperta() && accese.some((a) => !a.indirizzo && a.secondi < 90); // un sito dice dove sta quando e' pronto
+      return presto ? 3000 : visto === "attivita" || accese.length || daRiagganciare ? 20000 : 0;
+    }
     async function caricaAttivita() {
       clearTimeout(timerA);
-      if (!sessione()) { attivita = []; disegnaA(); return; }
-      const c = sessioneT, r = await editor("attivita_elenco").catch(() => null);
+      if (!sessione()) { attivita = []; guasto = ""; disegnaA(); return; }
+      const c = sessioneT, r = await editor("attivita_elenco").catch(() => null), frase = r?.ok ? "" : await perche(r);
       if (c !== sessioneT) return;
+      guasto = frase;
       if (r?.ok) attivita = ((await r.json()).attivita || []).sort((a, b) => Number(b.accesa) - Number(a.accesa) || b.n - a.n);
       if (r?.ok && daRiagganciare) riaggancia();
       disegnaA();
       disegnaCasa();
-      if (visto === "attivita" && !pannello.hidden && !document.hidden) timerA = setTimeout(caricaAttivita, 3000);
+      clearTimeout(timerA);
+      if (fraQuanto()) timerA = setTimeout(ricontrolla, fraQuanto());
+    }
+    const ricontrolla = () => { if (fraQuanto()) caricaAttivita(); };
+    document.addEventListener("visibilitychange", ricontrolla);
+    window.addEventListener("jack-invio-finito", () => { if (attivita.some((a) => a.accesa)) caricaAttivita(); }); // Jack puo' averne fermato uno
+    // Si vede subito che si sta fermando: col PC lontano la risposta arriva anche dopo 15 secondi. E se non riesce si dice perche'.
+    async function ferma(n, di) {
+      fermando.add(n);
+      disegnaT();
+      disegnaA();
+      const r = await editor("attivita_ferma", { numero: n }, di).catch(() => null), frase = r?.ok ? "" : await perche(r);
+      fermando.delete(n);
+      if (frase && !/non c'è più/.test(frase)) avviso(frase);
+      disegnaT();
+      disegnaA();
+      setTimeout(caricaAttivita, 400);
     }
     function disegnaA() {
       const accese = attivita.filter((a) => a.accesa).length;
       pannello.dispatchEvent(new CustomEvent("conta-attivita", { detail: accese }));
+      const adesso = JSON.stringify([guasto, [...fermando], attivita.map((a) => ({ ...a, secondi: durata(a.secondi) }))]);
+      if (adesso === disegnata) return; // niente di nuovo: rifarlo lo stesso farebbe lampeggiare la vista e perdere il clic di quell'istante
+      disegnata = adesso;
+      if (guasto) { vistaA.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${esc(guasto)}</div></div>`; return; } // non si sa che cosa e' acceso: ne' «Niente» ne' «In corso»
       if (!attivita.length) {
         vistaA.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-icona">${IC.play}</div><div class="pp-vuoto-titolo">Niente in background</div>
           <div class="pp-vuoto-testo">I programmi che Jack lascia accesi mentre lavora compaiono qui.</div></div>`;
@@ -491,7 +522,7 @@ window.PannelloCode = (function () {
       vistaA.replaceChildren(...attivita.map((a) => {
         const stato = a.accesa ? "accesa" : a.fermata ? "fermata" : a.codice ? "errore" : "finita";
         const b = el("div", `pa-voce ${stato}`, `<span class="pa-punto"></span><div class="pa-testi"><div class="pa-nome" data-no-traduci>${esc(a.comando)}</div>
-          <div class="pa-sotto"><span>${{ accesa: "In corso", fermata: "Fermato", errore: "Finito con un errore", finita: "Finito" }[stato]}</span> · <span data-no-traduci>${durata(a.secondi)}</span></div>
+          <div class="pa-sotto"><span>${a.accesa && fermando.has(a.n) ? "Si sta fermando" : { accesa: "In corso", fermata: "Fermato", errore: "Finito con un errore", finita: "Finito" }[stato]}</span> · <span data-no-traduci>${durata(a.secondi)}</span></div>
           ${a.ultima ? `<div class="pa-ultima" data-no-traduci>${esc(a.ultima)}</div>` : ""}</div><div class="pa-azioni"></div>`);
         const azioni = b.querySelector(".pa-azioni"), metti = (icona, tip, fai) => {
           const x = el("button", "icona-azione", icona);
@@ -502,7 +533,7 @@ window.PannelloCode = (function () {
         };
         if (a.accesa && a.indirizzo) metti(IC.browser, "Apri nel browser", () => apriIndirizzo(a.indirizzo));
         metti(IC.terminale, "Vedi le scritte", () => aggancia(a));
-        if (a.accesa) metti(IC.x, "Ferma", async () => { await editor("attivita_ferma", { numero: a.n }); setTimeout(caricaAttivita, 400); });
+        if (a.accesa && !fermando.has(a.n)) metti(IC.x, "Ferma", () => ferma(a.n));
         return b;
       }));
     }
@@ -551,7 +582,7 @@ window.PannelloCode = (function () {
         visto = aperto ? v : "";
         mostra(visto === "anteprima");
         if (visto === "terminale") { if (!terminali.length) nuovoTerminale(); disegnaT(); setTimeout(() => campoT.focus({ preventScroll: true }), 0); }
-        if (visto === "attivita") caricaAttivita();
+        if (visto && (fraQuanto() || terminali.some((t) => t.n))) caricaAttivita();
       },
       cambiata() { // un'altra sessione o un'altra chat
         cambiaChat();
@@ -570,6 +601,7 @@ window.PannelloCode = (function () {
         uscita.replaceChildren(inFila);
         disegnaFila();
         attivita = [];
+        fermando.clear();
         entrato = Date.now();
         daRiagganciare = !suoi;
         if (suoi) { scegliT(suoi.qui); terminali.forEach((t) => { if (t.n) segui(t); }); }
