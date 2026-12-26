@@ -256,11 +256,13 @@ _GUIDA_JS = r"""((J) => {
   };
   const stringi = (v, a, b) => Math.max(a, Math.min(b, v));
   // Da ogni lato due posti: un po' piu' in la', con la freccia che fa la curva, o («-») attaccata col beccuccio dove per la freccia non c'e' spazio.
+  // Una cosa larga (un campo) si indica verso la fine: cosi' sotto la nuvoletta non finiscono l'etichetta e l'inizio del campo dopo.
+  const larga = (r, nw) => r.w > nw * 1.25, mira = (r, nw) => r.x + r.w * (larga(r, nw) ? .78 : .5);
   const posti = (r, nw, nh) => {
-    const W = LARGO(), H = innerHeight, cx = r.x + r.w / 2, cy = r.y + r.h / 2, tutti = {};
+    const W = LARGO(), H = innerHeight, cx = mira(r, nw), cy = r.y + r.h / 2, tutti = {};
     const ix = (x) => stringi(x, BORDO, Math.max(BORDO, W - nw - BORDO)), iy = (y) => stringi(y, BORDO, Math.max(BORDO, H - nh - BORDO));
     for (const [coda, via] of [["", FRECCIA], ["-", LONTANO]]) {
-      const x = ix(coda ? cx - Math.min(nw / 2, 70) : cx < W / 2 ? cx - 26 : cx + 26 - nw), y = iy(coda ? cy - nh / 2 : cy < H / 2 ? cy - 24 : cy + 24 - nh);
+      const x = ix(larga(r, nw) ? r.x + r.w - nw - 8 : coda ? cx - Math.min(nw / 2, 70) : cx < W / 2 ? cx - 26 : cx + 26 - nw), y = iy(coda ? cy - nh / 2 : cy < H / 2 ? cy - 24 : cy + 24 - nh);
       tutti["su" + coda] = { x, y: r.y - via - nh, ok: r.y - via - nh >= BORDO };
       tutti["giu" + coda] = { x, y: r.y + r.h + via, ok: r.y + r.h + via + nh <= H - BORDO };
       tutti["destra" + coda] = { x: r.x + r.w + via, y, ok: r.x + r.w + via + nw <= W - BORDO };
@@ -271,7 +273,7 @@ _GUIDA_JS = r"""((J) => {
   };
   // La freccia va dalla nuvoletta (S) al riquadro (T) con una curva sola: esce dritta e arriva un po' di sbieco.
   const tira = (r, q, nw, nh, lato) => {
-    const alto = lato === "su" || lato === "giu", s = lato === "su" || lato === "sinistra" ? 1 : -1, c = [r.x + r.w / 2, r.y + r.h / 2];
+    const alto = lato === "su" || lato === "giu", s = lato === "su" || lato === "sinistra" ? 1 : -1, c = [alto ? mira(r, nw) : r.x + r.w / 2, r.y + r.h / 2];
     const [lungo, corto] = alto ? [1, 0] : [0, 1], casa = [q.x, q.y], misura = [nw, nh], cosa = [r.w, r.h], S = [], T = [];
     const d = casa[corto] + misura[corto] / 2 >= c[corto] ? 1 : -1;
     S[lungo] = s > 0 ? casa[lungo] + misura[lungo] + 3 : casa[lungo] - 3; T[lungo] = s > 0 ? c[lungo] - cosa[lungo] / 2 - 6 : c[lungo] + cosa[lungo] / 2 + 6;
@@ -299,7 +301,7 @@ _GUIDA_JS = r"""((J) => {
       // Piu' lontano nell'ordine, piu' deve convenire: la nuvoletta non salta da una parte all'altra per tre parole.
       g.lato = ordine.map((k, i) => [k, coperto(tutti[k].x, tutti[k].y, nw, nh) + i * 800]).sort((a, b) => a[1] - b[1]).map((a) => a[0])[0] || "dentro";
     }
-    const q = tutti[g.lato], cx = r.x + r.w / 2 - q.x, cy = r.y + r.h / 2 - q.y;
+    const q = tutti[g.lato], cx = mira(r, nw) - q.x, cy = r.y + r.h / 2 - q.y;
     p.nuvola.style.translate = `${Math.round(q.x + g.sx)}px ${Math.round(q.y + g.sy)}px`;
     if (g.lato !== "dentro" && !g.lato.endsWith("-")) tira(r, q, nw, nh, g.lato);
     g.becco.style.display = g.lato.endsWith("-") ? "" : "none";
