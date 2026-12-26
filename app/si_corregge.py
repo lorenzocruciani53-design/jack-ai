@@ -394,9 +394,13 @@ def _ora_detta(h: int, minuti: int) -> str:
     return f"{h}:{minuti:02d}"
 
 
+# «Alle 8 e 45, anzi facciamo 8 e 30»: poco prima parlava gia' di un'ora coi minuti.
+_GIA_UN_ORA = re.compile(r"\b(?:alle|dalle|delle|ore|le) (?:[01]?\d|2[0-4]) ?(?:[:.] ?[0-5]\d|e (?:[0-5]?\d|mezz[ao]|un quarto|(?:3|tre) quarti)|meno )[^.!?\n]{0,40}$")
+
+
 def _come_ore(m: re.Match) -> str:
     """«alle 5 e mezza» → «alle 5:30», «alle 5 meno un quarto» → «alle 4:45»."""
-    if m["marca"] and (m["e"] or m["meno"] or "").isdigit():   # «no 5 e 30»: non si sa
+    if m["marca"] and (m["e"] or m["meno"] or "").isdigit() and not _GIA_UN_ORA.search(m.string[max(0, m.start() - 60):m.start()]):   # «no 5 e 30»: non si sa
         return m[0]
     e = m["e"] or m["meno"]
     minuti = int(e) if e.isdigit() else _MINUTI[e]
