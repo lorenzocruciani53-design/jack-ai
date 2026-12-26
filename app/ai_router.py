@@ -129,6 +129,7 @@ from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' 
 from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
+from . import riga_in_casella  # «Mercato» → «Mercato | 113,30 | 103,30» in un foglio: ogni valore va nella sua casella, non tutti dentro a una
 from . import valori_mancanti  # «compila» coi nomi delle righe e senza valori: non e' un lavoro fatto, e la chiamata giusta ha tutte le righe di quel foglio
 from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma il programma, e le confronta con l'altro conto
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
@@ -5461,6 +5462,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             a = {"azione": "annulla", **(stato["chi"].argomenti if stato.get("chi") else {})}
             azione = "annulla"
             in_piu = " (Era il contrario dell'ultimo cambio: ho rimesso il file com'era prima, cosi' le parole che c'erano gia' non sono cambiate.)"
+        if azione == "cambia_testo" and riga_in_casella.da_guardare(a, estranei.intera(stato)) and (no := await riga_in_casella.fermo(stato, a, estranei.intera(stato), lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))):
+            return no   # una riga intera scritta dentro a una casella (26/12/2026): prima della domanda all'utente
         if azione == "cambia_testo" and (no := cambi_di_parole.numeri(estranei.intera(stato), a)):
             return no
         if azione == "cambia_testo":
