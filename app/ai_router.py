@@ -121,6 +121,7 @@ from . import documento_detto  # i documenti di cui parla si leggono subito, anc
 from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma il programma, e le confronta con l'altro conto
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
+from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
@@ -5363,7 +5364,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto, non_chiesto.gia_fatte(stato))
         if no := quello_scartato.fermo(stato, azione, a, estranei.intera(stato)) or ora_nella_riga.fermo(stato, azione, a, estranei.intera(stato)) or non_chiesto.nome_nuovo(stato, azione, a, estranei.intera(stato)):   # «quella dei vulcani, anzi no, quella dei dinosauri… e l'altra lasciala dove sta» (26/12/2026)
             return no
-        if azione == "scrivi" and "dati" not in a and (no := ore_contate.nel_foglio(stato, estranei.intera(stato), a)):
+        if azione == "scrivi" and "dati" not in a and (no := ore_contate.nel_foglio(stato, estranei.intera(stato), a) or entro_quando.nella_lettera(stato, estranei.intera(stato), {"testo": a.get("testo")})):
             return no
         no = estranei.mai_chiesto(stato, lambda sue: non_chiesto.sui_file(azione, a, sue, non_chiesto.gia_fatte(stato))) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
         if no := non_chiesto.dal_programma(stato, azione, a, no) or no:
@@ -5489,7 +5490,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
-            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + _righe_pronte(stato)
+            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + entro_quando.segna(stato, estranei.intera(stato), [(suo, uno)]) + _righe_pronte(stato)
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5593,7 +5594,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     return f"{pc['nome']}: {esito.get('testo')}{in_piu}"
 
 
-async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine: str = "o") -> str:
+async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine: str = "o", rifatto: bool = False) -> str:
     """Il documento appena creato, messo anche nella cartella dell'utente (nella_cartella.py). Torna quello che Jack deve saperne; "" = si scarica e basta, come sempre."""
     chiesto = estranei.chiesto(stato)
     if tipo not in nella_cartella.EST or len(dati) > nella_cartella.MASSIMO or not nella_cartella.serve(stato, chiesto):
@@ -5605,7 +5606,7 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine
     messi, suo = stato.setdefault("messi_sul_pc", {}), {**(stato["chi"].argomenti if stato.get("chi") else {})}
     nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo], messi)
     a = {"azione": "scrivi", "file": [nome], "dati": base64.b64encode(dati).decode(), **suo}
-    if messi.get(nome.lower()) and not nella_cartella.piu_d_uno(chiesto):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
+    if messi.get(nome.lower()) and (rifatto or not nella_cartella.piu_d_uno(chiesto)):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
         a.update(file=[messi[nome.lower()]], sostituisci=True)
         posti = [""]
     else:
@@ -5859,7 +5860,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
             + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
-             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + estranei.RICORDA
+             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + entro_quando.segna(stato, chiesto, list(interi.items())) + estranei.RICORDA
 
 
 def _le_ore(stato: dict, d: dict) -> str:
@@ -8188,23 +8189,26 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return risposta(pronti_fogli.E_IL_SUO + await _esegui_sistema(stato, pronti_fogli.NOME, suo))
         if documenti.SINONIMI.get(che, che) == "excel" and documenti.solo_i_nomi(argomenti) and estranei.mai_chiesto(stato, lambda sue: "" if non_chiesto.foglio_vuoto(sue) else "si"):
             return risposta("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
-        if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti):
+        if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti) or entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti):
             return risposta(no)
         argomenti, col_nome, no = col_suo_nome.davanti(stato, argomenti, estranei.intera(stato))   # «un liceo per riga», e nella riga il liceo non c'era
         tolto += col_nome
         if no := no or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
+        tolto += ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
                 argomenti.get("fogli"), argomenti.get("tabella"), guai := [])
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
-            if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale := f"{tipo} {argomenti.get('titolo')}", None)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
+            rifatto = copie_inutili.rifatto(stato, quale := f"{tipo} {argomenti.get('titolo')}", argomenti)
+            if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale, None)) in stato["media"] or rifatto and (era := stato.setdefault("creati_media", {}).get(quale)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
                 stato["media"].remove(era)
+            stato.setdefault("creati_media", {})[quale] = stato["media"][-1]
             if guai:
                 da_rifare[quale] = stato["media"][-1]
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
-                     "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati) + tolto + documenti.formule_da_dire(guai))
+                     "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati, rifatto=rifatto) + tolto + documenti.formule_da_dire(guai))
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il file: {exc}")
     elif nome == "registra_nel_registro":

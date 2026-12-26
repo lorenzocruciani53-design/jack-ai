@@ -93,6 +93,29 @@ def di_nuovo(stato: dict, a: dict) -> str:
             f"Se deve prendere il suo posto: {json.dumps({**a_mano, 'sostituisci': True}, ensure_ascii=False)}. Se e' un'altra cosa, dagli un altro nome.")
 
 
+def _dentro(argomenti: dict) -> set[str]:
+    """Le righe e le frasi di un documento di crea_file."""
+    fuori, da_vedere = set(), [argomenti.get(k) for k in ("sezioni", "fogli", "tabella")]
+    while da_vedere and len(fuori) < 5000:
+        x = da_vedere.pop()
+        if isinstance(x, dict):
+            da_vedere += x.values()
+        elif isinstance(x, (list, tuple)) and x and not any(isinstance(y, (list, tuple, dict)) for y in x):
+            fuori.add(" | ".join(_testo(y) for y in x))
+        elif isinstance(x, (list, tuple)):
+            da_vedere += x
+        elif isinstance(x, str):
+            fuori |= _righe(x)
+    return fuori
+
+
+def rifatto(stato: dict, quale: str, argomenti: dict) -> bool:
+    """crea_file con lo stesso titolo, un attimo dopo, e quasi le stesse righe: e' quello di prima corretto, e prende il suo posto. Restavano «Attestati.xlsx», sbagliato, e «Attestati (2).xlsx» (26/12/2026)."""
+    prima, adesso = stato.setdefault("creati_qui", {}).get(quale), _dentro(argomenti)
+    stato["creati_qui"][quale] = adesso
+    return bool(prima) and len(prima & adesso) * 2 >= len(prima)
+
+
 def suo(stato: dict, a: dict) -> bool:
     """Sta sostituendo un file che ha scritto lui in questa richiesta: non c'e' niente da chiedere all'utente."""
     return a.get("azione") == "scrivi" and bool(_uno(a)) and any(_chiave({"file": [v["file"]]}) == _chiave(a) for v in (stato.get("scritti_qui") or {}).values())
