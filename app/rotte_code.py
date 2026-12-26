@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import time
 from fastapi import APIRouter, BackgroundTasks, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pathlib import Path
@@ -271,6 +272,8 @@ async def api_code_nuova_sessione(request: Request):
     body = await _corpo_json(request)
     pc = collegamento_pc.vero_pc(str(body.get("pc") or ""))
     cartella = str(body.get("cartella") or "").strip()
+    if body.get("temporanea"):
+        return await _nuova_temporanea(request, user, pc, cartella, str(body.get("da") or ""))
     if not cartella:
         return await _nuova_senza_cartella(user, pc, str(body.get("progetto") or "").strip(), str(body.get("testo") or ""))
     esito = await collegamento_pc.chiedi(user, pc, "cartelle", {"percorso": cartella}, attesa=30)
@@ -319,6 +322,154 @@ async def _nuova_senza_cartella(user: str, pc: str, nome_progetto: str, testo: s
     if tipo == "progetto":
         collegamento_pc.segna_nominato(user, p["id"])
     return {"id": p["id"], "name": p["name"], "tipo": "codice", "code": tipo, "avviso": avviso}
+
+
+# --- La sessione temporanea: su una copia ----------------------------------------------------------------
+# La chat sta sul dispositivo (temporanee.py), i file in una copia del progetto: sul PC (copia_pc.py) o, senza un PC, in un progetto a parte.
+# Alla fine «Applica» porta le modifiche nel progetto vero, «Butta via» cancella la copia.
+
+async def _nuova_temporanea(request: Request, user: str, pc: str, cartella: str, da: str) -> dict | JSONResponse:
+    """da: il progetto di Code da copiare; senza, la cartella scelta (o nessuna: si parte da una vuota)."""
+    asyncio.create_task(_butta_vecchie(user))
+    vero = await asyncio.to_thread(storage.ottieni_progetto, user, da) if da else None
+    if da and (not vero or not _e_codice(user, vero) or await asyncio.to_thread(collegamento_pc.temporanea, user, da)):
+        return JSONResponse({"error": "Sessione non trovata."}, status_code=404)
+    if vero and vero.get("locked") and not auth.pin_sbloccato(request, user):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    if vero:
+        luogo = await asyncio.to_thread(collegamento_pc.luogo, user, da)
+        pc, cartella = (luogo["pc"], luogo["cartella"]) if luogo else ("browser", "")
+    adesso, nome = time.time(), "Sessione temporanea"
+    if pc and pc != "browser":
+        if not collegamento_pc.sa_copiare(user, pc):
+            return JSONResponse({"error": f"Su {collegamento_pc.nome_di(user, pc)} c'è una versione di Jack che non sa ancora lavorare su una copia. "
+                                          "Si aggiorna da solo: riprova tra poco."}, status_code=409)
+        esito = await collegamento_pc.chiedi(user, pc, "copia_crea", {"origine": cartella, "nome": nome}, attesa=240)
+        if not esito.get("ok"):
+            return JSONResponse({"error": esito.get("errore") or "Non sono riuscito a fare la copia."}, status_code=400)
+        nome = (Path(cartella.replace("\\", "/")).name or nome)[:60] if cartella else nome
+        p = _crea_progetto_code(user, nome)
+        collegamento_pc.imposta_luogo(user, p["id"], pc, esito["percorso"], "temporanea")
+        collegamento_pc.segna_temporanea(user, p["id"], {"origine": cartella, "da": da, "nata": adesso, "usata": adesso})
+    else:
+        p = _crea_progetto_code(user, vero["name"][:60] if vero else nome)
+        segni = await asyncio.to_thread(_copia_file, user, da, p["id"]) if vero else {}
+        collegamento_pc.segna_temporanea(user, p["id"], {"origine": da, "da": da, "nata": adesso, "usata": adesso, "file": segni})
+    return {"id": p["id"], "name": p["name"], "tipo": "codice", "code": "temporanea"}
+
+
+def _copia_file(user: str, da: str, a: str) -> dict:
+    file = codice.tutti(user, da)
+    for percorso, contenuto in file.items():
+        codice.scrivi(user, a, percorso, contenuto)
+    return {p: _segno(t) for p, t in file.items()}
+
+
+def _via_il_progetto(user: str, pid: str) -> None:
+    storage.elimina_progetto(user, pid, elimina_chat=True)
+    codice.elimina_progetto(user, pid)
+    collegamento_pc.segna_temporanea(user, pid, None)
+
+
+async def _butta(user: str, pid: str) -> str:
+    """Cancella la copia. Il motivo, se il PC non risponde: allora si riprova la prossima volta."""
+    luogo = await asyncio.to_thread(collegamento_pc.luogo, user, pid)
+    if luogo:
+        esito = await collegamento_pc.chiedi(user, luogo["pc"], "copia_butta", {"cartella": luogo["cartella"]}, attesa=60)
+        if not esito.get("ok"):
+            return esito.get("errore") or "Il PC non risponde."
+    await asyncio.to_thread(_via_il_progetto, user, pid)
+    return ""
+
+
+async def _butta_vecchie(user: str) -> None:
+    """Quelle rimaste indietro (dispositivo perso, PC spento quando si e' premuto «Butta via»)."""
+    tutte = (await asyncio.to_thread(preferenze.interni, user)).get(collegamento_pc.TEMPORANEE) or {}
+    for pid, voce in list(tutte.items()):
+        if (voce or {}).get("buttata") or time.time() - float((voce or {}).get("usata") or 0) > collegamento_pc.VECCHIA_TEMPORANEA:
+            await _butta(user, pid)
+
+
+async def _sua_temporanea(request: Request) -> tuple[str, str, dict, dict] | JSONResponse:
+    user, errore = _utente_code(request)
+    if errore:
+        return errore
+    body = await _corpo_json(request)
+    pid = str(body.get("progetto") or "")
+    voce = await asyncio.to_thread(collegamento_pc.temporanea, user, pid)
+    return (user, pid, voce, body) if voce else JSONResponse({"error": "Questa copia non c'è più."}, status_code=404)
+
+
+@router.post("/api/code/temporanea/butta")
+async def api_code_butta(request: Request):
+    trovata = await _sua_temporanea(request)
+    if isinstance(trovata, JSONResponse):
+        return trovata
+    user, pid, voce, _ = trovata
+    perche = await _butta(user, pid)
+    if perche:   # il PC e' spento: la copia se ne va appena si riaccende e si apre un'altra sessione temporanea, o dopo otto giorni
+        await asyncio.to_thread(collegamento_pc.segna_temporanea, user, pid, {**voce, "buttata": True})
+    return {"ok": True, "dopo": bool(perche)}
+
+
+@router.post("/api/code/temporanea/applica")
+async def api_code_applica(request: Request):
+    """{progetto, forza, guarda}: le modifiche della copia nel progetto vero. Con «guarda» dice solo che cosa cambierebbe."""
+    trovata = await _sua_temporanea(request)
+    if isinstance(trovata, JSONResponse):
+        return trovata
+    user, pid, voce, body = trovata
+    guarda, forza = bool(body.get("guarda")), bool(body.get("forza"))
+    luogo = await asyncio.to_thread(collegamento_pc.luogo, user, pid)
+    if not luogo:
+        esito = await asyncio.to_thread(_applica_online, user, pid, voce, guarda, forza)
+        return esito
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], "copia_cambiati" if guarda else "copia_applica", {"cartella": luogo["cartella"], "forza": forza}, attesa=240)
+    if not esito.get("ok"):
+        return JSONResponse({"error": esito.get("errore") or "Il PC non risponde."}, status_code=400)
+    dati = {k: esito.get(k) for k in ("applicato", "nuovi", "cambiati", "tolti", "conflitti")}
+    if guarda or not esito.get("applicato"):
+        return dati
+    # Dove stanno adesso i file: il progetto di prima, o uno nuovo se si era partiti da niente.
+    casa = voce.get("da") or await asyncio.to_thread(collegamento_pc.progetto_per_luogo, user, luogo["pc"], esito["percorso"])
+    if not casa or not await asyncio.to_thread(storage.ottieni_progetto, user, casa):
+        casa = _crea_progetto_code(user, Path(esito["percorso"].replace("\\", "/")).name[:60])["id"]
+        collegamento_pc.imposta_luogo(user, casa, luogo["pc"], esito["percorso"], "" if voce.get("origine") else "sessione")
+    await asyncio.to_thread(_via_il_progetto, user, pid)
+    return {**dati, "progetto": casa}
+
+
+def _applica_online(user: str, pid: str, voce: dict, guarda: bool, forza: bool) -> dict:
+    da = voce.get("origine") or ""
+    if da and not storage.ottieni_progetto(user, da):
+        da = ""
+    qui = codice.tutti(user, pid)
+    if not da:   # non c'era un progetto prima: la copia diventa lei una sessione normale
+        if guarda:
+            return {"nuovi": sorted(qui), "cambiati": [], "tolti": [], "conflitti": []}
+        collegamento_pc.segna_temporanea(user, pid, None)
+        return {"applicato": True, "nuovi": sorted(qui), "cambiati": [], "tolti": [], "conflitti": [], "progetto": pid}
+    # Com'era ogni file quando e' nata la copia: dice che cosa e' cambiato qui e che cosa, intanto, nel progetto vero.
+    prima, la = voce.get("file") or {}, codice.tutti(user, da)
+    segno = lambda t: "" if t is None else _segno(t)  # noqa: E731
+    nuovi = sorted(p for p in qui if p not in prima)
+    cambiati = sorted(p for p in qui if p in prima and _segno(qui[p]) != prima[p])
+    tolti = sorted(p for p in prima if p not in qui)
+    conflitti = sorted(p for p in nuovi + cambiati + tolti if segno(la.get(p)) not in (prima.get(p, ""), segno(qui.get(p))))
+    esito = {"nuovi": nuovi, "cambiati": cambiati, "tolti": tolti, "conflitti": conflitti}
+    if guarda or (conflitti and not forza):
+        return {"applicato": False, **esito}
+    for p in nuovi + cambiati:
+        codice.scrivi(user, da, p, qui[p])
+    for p in tolti:
+        if p in la:
+            codice.elimina(user, da, p)
+    _via_il_progetto(user, pid)
+    return {"applicato": True, **esito, "progetto": da}
+
+
+def _segno(testo: str) -> str:
+    return insieme.impronta(testo)[:12]
 
 
 def _luogo_di(user: str, body: dict) -> tuple[str, dict] | JSONResponse:

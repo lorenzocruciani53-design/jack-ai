@@ -833,6 +833,7 @@ ATTESA_SVEGLIA = 180       # secondi: un PC fisso si accende e collega Jack in 1
 ATTESA_DOPO_ACCESSO = 25   # acceso alla schermata di accesso: un attimo per chi entra da solo, poi lo si dice
 VERSIONE_SVEGLIA = 9       # da qui il programma sul PC sa mandare il segnale (pc_strumenti.VERSIONE)
 VERSIONE_ATTIVITA = 20     # da qui i programmi in sottofondo e il Terminale che si legge mentre lavora (app/attivita.py)
+VERSIONE_COPIA = 23        # da qui la sessione temporanea su una copia della cartella (app/copia_pc.py)
 VERSIONE_VIVO = 17         # e da qui lo schermo dal vivo, un pezzo alla volta (app/pc_vivo.py)
 RETE_DA_RISCRIVERE = 7 * 86400  # le schede di rete uguali a quelle salvate si riscrivono al massimo una volta a settimana
 
@@ -1190,6 +1191,30 @@ def leggi_anteprima(gettone: str) -> tuple[str, str] | None:
         return None
     giusta = firma_anteprima(utente, progetto_id, scade).rsplit(".", 1)[1]
     return (utente, progetto_id) if hmac.compare_digest(giusta, firma) else None
+
+
+def sa_copiare(utente: str, pc_id: str) -> bool:
+    agente = _AGENTI.get(utente, {}).get(pc_id)
+    return not agente or _numero_versione(agente.versione) >= VERSIONE_COPIA
+
+
+# Le sessioni temporanee di Jack Code: il loro progetto e' una copia, e se ne va con loro. {progetto: {"origine", "nata", "usata"}}
+TEMPORANEE = "_code_temporanee"
+VECCHIA_TEMPORANEA = 8 * 86400
+
+
+def temporanea(utente: str, progetto_id: str) -> dict | None:
+    voce = (preferenze.interni(utente).get(TEMPORANEE) or {}).get(progetto_id)
+    return voce if isinstance(voce, dict) else None
+
+
+def segna_temporanea(utente: str, progetto_id: str, voce: dict | None) -> None:
+    """None: non lo e' piu'."""
+    def aggiorna(dati: dict) -> None:
+        tutte = {k: v for k, v in (dati.get(TEMPORANEE) or {}).items() if k != progetto_id}
+        dati[TEMPORANEE] = {**tutte, **({progetto_id: voce} if voce else {})}
+
+    preferenze.aggiorna_interni(utente, aggiorna)
 
 
 def imposta_luogo(utente: str, progetto_id: str, pc_id: str, cartella: str, tipo: str = "") -> None:

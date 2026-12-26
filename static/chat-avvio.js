@@ -253,7 +253,7 @@ const scriptPronti = new Promise((ok) => {
   // ?c=<id>: una chat da aprire subito (es. passando da Jack Code alla chat o viceversa).
   // Con piu' chat aperte, ricaricando la pagina ognuna torna al suo posto (finestre.js).
   const chiesta = new URLSearchParams(location.search).get("c");
-  const daAprire = chiesta || window.JackFinestre?.daRiaprire() || null;
+  const daAprire = chiesta || window.JackFinestre?.daRiaprire() || (APP_CODE ? null : window.JackTemporanee?.daRiaprire()) || null;
   if (chiesta) { // di ritorno da un pagamento (?crediti=…) il resto dell'indirizzo lo legge impostazioni.js
     const altro = new URLSearchParams(location.search);
     altro.delete("c");

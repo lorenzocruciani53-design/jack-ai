@@ -36,6 +36,7 @@
       }
       for (const k of Object.keys(sessionStorage)) if (/^jack/.test(k) && k !== "jack_apertura") sessionStorage.removeItem(k);
     } catch { /* memoria del browser spenta: non c'e' niente da togliere */ }
+    try { window.svuotaTemporanee?.(); window.indexedDB?.deleteDatabase("jack-temporanee"); } catch { /* idem */ } // le chat temporanee (temporanee.js)
     try { window.caches?.delete("jack-saluti")?.catch?.(() => {}); } catch { /* idem */ } // le voci delle chiamate: c'e' il testo dei promemoria
     try { navigator.serviceWorker?.controller?.postMessage({ tipo: "dimentica" }); } catch { /* idem */ } // le pagine tenute pronte (sw.js)
   };

@@ -79,7 +79,7 @@ function salvaElencoInCache(dati) {
 
 function salvaMessaggiInCache(convId, messaggi) {
   const conv = conversazioni.find((x) => x.id === convId);
-  if (!conv || conv.protetta || modoProtetto) return;
+  if (!conv || conv.protetta || conv.temporanea || modoProtetto) return; // le temporanee stanno per conto loro (temporanee.js)
   const c = leggiCache();
   c.messaggi = (c.messaggi || []).filter((m) => m.id !== convId);
   // «primo»: la posizione nella chat del primo messaggio salvato. Senza, nelle chat lunghe i messaggi
@@ -140,12 +140,13 @@ async function caricaElencoConversazioni(insieme = false) {
     return;
   }
   if (!dati) return;
+  await window.JackTemporanee?.pronte;
   applicaElenco(dati);
   if (!RIQUADRO) salvaElencoInCache(dati);
 }
 
 function applicaElenco(dati) {
-  conversazioni = dati.conversations || [];
+  conversazioni = [...(window.JackTemporanee?.elenco() || []), ...(dati.conversations || [])];
   // Un elenco chiesto prima della rinomina non deve riportare il vecchio nome.
   for (const c of conversazioni) {
     const t = titoliInSospeso.get(c.id);
@@ -423,6 +424,7 @@ async function apriConversazione(convId, dallInvio = false) {
     const vecchio = messaggiEl.querySelector(".btn-messaggi-precedenti");
     if (vecchio) vecchio.replaceWith(nuovo); else messaggiEl.prepend(nuovo);
   }
+  window.JackTemporanee?.ridisegnata(convId); // una parentesi privata: sopra, la chat in cui sta
   aggiornaPulsantiRigenera();
   if (Fondo.segue()) Fondo.salta(); // sotto una risposta fermata prima di scrivere, «Rigenera» e' una riga in piu': non deve restare nascosta
   const conv = conversazioni.find((c) => c.id === convId);
@@ -530,19 +532,26 @@ function accogliChat(conv, progetto, protetta, qui) {
 // Una chat che nasce insieme al suo primo messaggio (la sessione di Jack Code, jackcode.js): il messaggio parte subito e
 // l'invio la aspetta. prepara: crea quello che le serve e da' l'id del suo progetto (o lancia un errore col motivo);
 // seNo: cosa rimettere a posto se non nasce.
-function nasceChat(prepara, seNo) {
+// temporanea: la chat nasce qui, sul dispositivo (temporanee.js), e non sul server.
+function nasceChat(prepara, seNo, temporanea = false) {
   const seq = ++aperturaSeq;
   conversazioneAttivaId = null;
   numMessaggi = 0;
-  const mia = { dove: "", obbligata: true, attesa: true };
+  const mia = { dove: "", obbligata: true, attesa: true, temporanea };
   chatNascente = mia;
   mia.arrivo = (async () => {
     let nata = null;
     try {
       const progetto = await prepara();
-      const r = await api("/api/conversations", { json: { project_id: progetto } });
-      if (!r.ok) throw new Error(await erroreDa(r));
-      nata = accogliChat(await r.json(), progetto, false, seq === aperturaSeq && conversazioneAttivaId === null);
+      if (temporanea) {
+        nata = window.JackTemporanee.nasce({ progetto }).id;
+        if (seq === aperturaSeq && conversazioneAttivaId === null) conversazioneAttivaId = nata;
+        renderizzaConversazioni();
+      } else {
+        const r = await api("/api/conversations", { json: { project_id: progetto } });
+        if (!r.ok) throw new Error(await erroreDa(r));
+        nata = accogliChat(await r.json(), progetto, false, seq === aperturaSeq && conversazioneAttivaId === null);
+      }
     } catch (e) {
       mia.perche = e.message;
     }
@@ -832,8 +841,8 @@ function aggiungiContenutoTesto(div, testo, markdown) {
     const prima = testo.slice(ultimo, m.index).trim();
     if (prima) div.appendChild(creaBloccoTesto(prima, markdown));
     const nome = m[1];
-    const url = m[2];
-    const estensione = estensioneDi(nome, url);
+    const estensione = estensioneDi(nome, m[2]);
+    const url = window.JackTemporanee?.indirizzo(m[2]) || m[2]; // il file di una chat temporanea sta su questo dispositivo
     if (ESTENSIONI_VIDEO.includes(estensione)) {
       const contenitore = document.createElement("div");
       contenitore.className = "video-wrap";
@@ -1182,6 +1191,8 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricev
     }
     const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", (e) => parlaTesto(testoMostrato, e.currentTarget));
     azioni.appendChild(altaVoce);
+    const tieni = window.JackTemporanee?.pulsanteTieni(riga, testoMostrato);
+    if (tieni) azioni.appendChild(tieni);
     if (interrotta) {
       const riprendi = document.createElement("button");
       riprendi.type = "button";
@@ -1267,7 +1278,7 @@ function disegnaMessaggiInBlocco(messaggi, tutti = false, primo = 0) {
 // Il pulsante "rigenera" compare solo sull'ultima risposta di Jack.
 function aggiornaPulsantiRigenera() {
   messaggiEl.querySelectorAll(".btn-rigenera").forEach((b) => b.remove());
-  const righe = Array.from(messaggiEl.querySelectorAll(".riga:not(.riga-nota)"));
+  const righe = Array.from(messaggiEl.querySelectorAll(":scope > .riga:not(.riga-nota)"));
   const ultima = righe[righe.length - 1];
   if (!ultima || !ultima.classList.contains("jack")) return;
   const precedente = righe[righe.length - 2];

@@ -569,6 +569,7 @@
   let pcScelto = localStorage.getItem("jack_code_pc") || "";
   // La cartella e' facoltativa: di base «Nessuna cartella». Se la scegli vale solo per la prossima
   // sessione (non resta appiccicata alle volte dopo).
+  let temporanea = false;                             // la prossima sessione lavora su una copia (temporanee.js)
   let cartellaScelta = null;                          // {pc, cartella}
   let recenti = leggi("jack_code_recenti", []);      // [{pc, cartella}]
   const chiusi = new Set(leggi("jack_code_chiusi", []));  // gruppi del menu chiusi
@@ -826,7 +827,7 @@
     const tutte = typeof conversazioni !== "undefined" ? conversazioni : [];
     const libere = [], cartelleG = [], progettiG = [];
     for (const p of (typeof progetti !== "undefined" ? progetti : [])) {
-      if (p.tipo !== "codice" || p.locked || p.nascosto) continue;
+      if (p.tipo !== "codice" || p.locked || p.nascosto || p.temporaneo) continue;
       const chat = tutte.filter((c) => c.project_id === p.id && !c.archived && !c.nascosta
         && !(c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) && !window.JackFinestre?.vuota(c.id));
       chat.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
@@ -835,6 +836,12 @@
       else if (!chat.length) continue;
       else if (tipo === "cartella") cartelleG.push({ p, chat });
       else libere.push(...chat);
+    }
+    const temporanee = tutte.filter((c) => c.temporanea && chatDiCodice(c) && !(c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra));
+    if (temporanee.length) {
+      const s = el("div", "sezione-lista temporanee", '<div class="sezione-titolo">Temporanee</div>');
+      s.append(...temporanee.map((c) => nodoConv(c)));
+      nav.appendChild(s);
     }
     const recente = (g) => String(g.chat[0]?.updated_at || "");
     cartelleG.sort((a, b) => recente(b).localeCompare(recente(a)));
@@ -1012,6 +1019,12 @@
       });
       luogoEl.appendChild(chipC);
     }
+    const chipT = el("button", "code-chip" + (temporanea ? " da-scegliere" : " code-chip-tenue"), `${window.JackTemporanee.icona}<span>Temporanea</span>`);
+    chipT.type = "button";
+    chipT.setAttribute("aria-pressed", String(temporanea));
+    chipT.dataset.tip = "Jack lavora su una copia: alla fine applichi le modifiche o butti via tutto";
+    chipT.addEventListener("click", () => { temporanea = !temporanea; disegnaLuogo(); input.focus(); });
+    luogoEl.appendChild(chipT);
     const fermo = pcs.find((p) => p.id !== l.id && (rifaccio ? p.id === rifaccio : daToccare(p)));
     if (fermo) {
       const b = el("button", "code-chip code-chip-tenue", rifaccio ? `${puntoPc(fermo)}<span>Mi collego</span>` : `${IC.ricarica}<span>Ricollega ${esc(fermo.nome)}</span>`);
@@ -1488,23 +1501,25 @@
     const l = luogoAttuale();
     const cartella = cartellaDi(l);
     creando = true;
+    const provvisoria = temporanea;
     // Il messaggio parte subito e la sessione si crea intanto (chat-messaggi.js, nasceChat): prima si restava fermi su questa
     // schermata per tutto il tempo che server e PC ci mettevano a rispondere. Se non riesce si torna qui, col testo nella casella.
     nasceChat(async () => {
       try {
-        const r = await api("/api/code/sessioni", { json: { pc: l.id, cartella, testo: (testo || "Nuova sessione").slice(0, 80) } });
+        const r = await api("/api/code/sessioni", { json: provvisoria ? { pc: l.id, cartella, temporanea: true } : { pc: l.id, cartella, testo: (testo || "Nuova sessione").slice(0, 80) } });
         if (!r.ok) throw new Error(await erroreDa(r));
         const p = await r.json();
         if (p.avviso) avviso(p.avviso);
         if (cartella) ricordaRecente(l.id, cartella);
         cartellaScelta = null;
+        temporanea = false;
         chiusi.delete(p.id);
         await ricaricaElenco();
         return p.id;
       } finally {
         creando = false;
       }
-    }, entraHome);
+    }, entraHome, provvisoria);
     mandaDallaCasella(testo, fileInAttesa.map((f) => f.file), esciHome);
   }, true);
 
@@ -2699,6 +2714,23 @@
   window.JackCode = {
     apriHome, esciHome, nuovaIn: nuovaInCartella, apriCollega, caricaPc, apriSchermo,
     modo: () => { controllaIgnora(); return modoCode; }, // «Ignora» vale solo nella sessione in cui e' stata accesa
+    // «Temporanea»: su una copia del progetto della sessione aperta; dalla schermata iniziale, per la sessione che stai per cominciare.
+    temporanea: async () => {
+      const p = progetti.find((x) => x.id === conversazioni.find((c) => c.id === conversazioneAttivaId)?.project_id && x.tipo === "codice");
+      if (!p || p.temporaneo) {
+        if (!home) await apriHome();
+        if (isMobile()) chiudiSidebar();
+        temporanea = true;
+        disegnaLuogo();
+        input.focus();
+        return;
+      }
+      const r = await api("/api/code/sessioni", { json: { temporanea: true, da: p.id } });
+      if (!r.ok) return avviso(await erroreDa(r), 8000);
+      const nuovo = await r.json();
+      await ricaricaElenco();
+      await window.JackTemporanee.apriVuota({ progetto: nuovo.id });
+    },
     inviaDaCapo: () => { if (!home) entraHome(); form.requestSubmit(); },
     stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }),
   };

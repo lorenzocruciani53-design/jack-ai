@@ -285,6 +285,9 @@ def nel_prompt() -> str:
     testo = (f"\n\nCHAT TEMPORANEA. {dove}: resta solo sul dispositivo dell'utente e poi sparisce. Qui non salvi ricordi: se ti chiede di ricordare qualcosa, "
              "di' che per farlo deve premere «Tieni» sotto la risposta o in alto. Non dire mai che nessuno la vede: il testo passa dal servizio che risponde. "
              "Quello che fai fuori dalla chat (un messaggio mandato, un promemoria, un file sul PC) resta: se lo fai, dillo in una riga.")
+    if t.get("copia"):
+        testo += (" Lavori su una COPIA del progetto (senza .git e senza le librerie installate: se servono, reinstallale li'): quello vero non cambia finche' "
+                  "l'utente non preme «Applica», nel menu in alto della sessione. Non dire che hai cambiato il suo progetto: hai cambiato la copia.")
     if t.get("zero"):
         testo += " L'utente ha scelto di partire da zero: non sai niente di lui, e non fai finta di sapere."
     return testo

@@ -1,0 +1,48 @@
+/* Chat temporanee (temporanee.js): il pulsante in alto, le scelte nella chat vuota, la parentesi privata, la ricevuta. */
+.pill-temporanea {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 11px; border: 1px dashed var(--bordo-forte); border-radius: 99px;
+  background: none; color: var(--testo); font: inherit; font-size: 0.82rem; white-space: nowrap; cursor: pointer;
+}
+.pill-temporanea[hidden] { display: none; }
+.pill-temporanea:hover { background: var(--bg-tenue); }
+.pill-temporanea .icona { width: 16px; height: 16px; color: var(--accento); }
+/* Nella chat vuota in alto resta solo questo tasto; col menu aperto (computer) ce n'e' uno accanto a «Nuova chat», e la riga in alto
+   compare solo per dire quanto manca. */
+body.chat-vuota .header-azioni { display: flex; }
+body.chat-vuota .header-azioni > :not(#btn-temporanea) { display: none; }
+body.code-sessione.chat-vuota .header-azioni > :not([hidden]) { display: inline-flex; }
+#btn-temporanea[hidden] { display: none; }
+@media (min-width: 761px) {
+  body.in-temporanea:not(.chat-vuota) .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }
+  body.in-temporanea .sidebar:not(.chiusa) ~ .area-principale :is(#btn-menu, #btn-nuova-chat-header, .marchio) { display: none; }
+}
+body.in-temporanea #form-invio { border-style: dashed; border-color: var(--bordo-forte); }
+body.in-temporanea .benvenuto-titolo { display: none; }
+
+.tmp-scelte { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tmp-scelte[hidden] { display: none; }
+.tmp-scelte h2 { margin: 0; font-size: 1.5em; font-weight: 500; letter-spacing: -0.02em; line-height: 1.3; }
+.tmp-scelte p { margin: 0 0 6px; max-width: 30em; color: var(--muto); font-size: 0.92rem; line-height: 1.45; text-wrap: balance; }
+.tmp-gruppo { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 3px; border-radius: 16px; background: var(--bg-tenue); }
+.tmp-gruppo button { min-height: 32px; padding: 0 13px; border: 0; border-radius: 13px; background: none; color: var(--muto); font: inherit; font-size: 0.86rem; cursor: pointer; }
+.tmp-gruppo button:hover { color: var(--testo); }
+.tmp-gruppo button[aria-pressed="true"] { background: var(--bg); color: var(--testo); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+@media (pointer: coarse) { .tmp-gruppo button { min-height: 40px; } }
+
+.voce-conversazione .tmp-resta { flex: none; margin-left: 6px; color: var(--muto); font-size: 0.74rem; white-space: nowrap; }
+@media (hover: hover) { .voce-conversazione:hover .tmp-resta { display: none; } }
+
+.tmp-prima { display: contents; }
+.tmp-prima > * { opacity: 0.5; }
+.tmp-divisorio {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; width: 100%; max-width: var(--larghezza-chat); margin: 14px auto;
+  padding: 9px 14px; border-top: 1px dashed var(--bordo-forte); color: var(--muto); font-size: 0.84rem; text-align: center;
+}
+.tmp-divisorio .icona { width: 16px; height: 16px; color: var(--accento); }
+.tmp-divisorio button { min-height: 30px; padding: 0 8px; border: 0; background: none; color: var(--accento); font: inherit; cursor: pointer; }
+
+.tmp-ricevuta ul { margin: 10px 0 0; padding: 0; list-style: none; }
+.tmp-ricevuta li { display: flex; gap: 9px; padding: 4px 0; line-height: 1.4; overflow-wrap: anywhere; }
+.tmp-ricevuta .via > :first-child { color: var(--accento); }
+.tmp-ricevuta .resta > :first-child { color: var(--muto); }
+.tmp-ricevuta p { margin: 16px 0 0; color: var(--muto); }

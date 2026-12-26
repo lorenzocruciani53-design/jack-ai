@@ -41,7 +41,7 @@ from pathlib import Path
 
 from . import gesti_delicati, insieme, pc_git
 
-VERSIONE = "22"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "23"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -84,6 +84,7 @@ ESEMPI_PERMESSI = (".env.example", ".env.sample", ".env.template", ".env.dist")
 #                 22: i fogli Excel cambiati sul posto senza Excel (azione «foglio»: nel_foglio.py, foglio.py), le parole in piu'
 #                     dentro a Word (nel_documento.py), i PDF divisi e uniti (pagine_pdf.py), i documenti pesanti letti lo stesso,
 #                     mouse, tastiera e file a vista (mouse_tastiera.py)
+#                 23: Jack Code su una copia della cartella, poi «Applica» o «Butta via» (azioni «copia_*»: copia_pc.py)
 
 
 class ErrorePC(Exception):
@@ -1503,6 +1504,9 @@ def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
         if azione.startswith("schermo_"):
             from . import pc_schermo  # mss, Pillow e pyautogui servono solo qui
             return pc_schermo.esegui(azione, a)
+        if azione.startswith("copia_"):
+            from . import copia_pc  # la sessione temporanea di Jack Code
+            return {"ok": True, **copia_pc.esegui(azione, a, chi)}
         radice = radice_valida(str(a.get("cartella") or ""))
         percorso = str(a.get("percorso") or "")
         if azione.startswith("attivita_"):

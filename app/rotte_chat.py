@@ -605,7 +605,10 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
                 return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
         except temporanee.Troppo as exc:
             return JSONResponse({"error": str(exc), "limite_allegati": True}, status_code=413)
-        temporanee.ADESSO.set({"chat": conversation_id, "zero": privata["zero"], "padre": padre})
+        copia = await asyncio.to_thread(collegamento_pc.temporanea, user, suo_progetto) if suo_progetto else None
+        if copia and time.time() - float(copia.get("usata") or 0) > 3600:   # finche' ci si lavora la copia non e' vecchia
+            await asyncio.to_thread(collegamento_pc.segna_temporanea, user, suo_progetto, {**copia, "usata": time.time()})
+        temporanee.ADESSO.set({"chat": conversation_id, "zero": privata["zero"], "padre": padre, "copia": bool(copia)})
 
     if conversation_id:
         if not await asyncio.to_thread(storage.ottieni_conversazione, user, conversation_id):
