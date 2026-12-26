@@ -780,11 +780,13 @@ def _la_piu_alta(medie: list[tuple[str, float, str]]) -> str:
 def _pesata(tavola: _Tavola, d: quale_media.Domanda, v: quale_media.Voluto, righe: list[int]) -> tuple[str, list] | None | bool:
     """La media coi crediti: 30 da tre crediti pesa meno di 24 da dodici. False = non c'entra, None = la vuole ma non si sa con che pesi."""
     pesi = [c for c in tavola.misure if _PESI.fullmatch(liscio(c.nome)) and (d.ponderata or not re.match(r"peso|weight|gewicht", liscio(c.nome))) and not c.ore]
-    if not d.media or not pesi and not d.ponderata:
+    if not d.media or not pesi and not d.ponderata or d.aritmetica:
         return False
     if len(pesi) != 1 or len(v.gruppi) or v.al_giorno or v.al_mese:
         return None
     colonne = [c for c in v.colonne if c is not pesi[0]]
+    if d.ponderata and not colonne:   # «la media ponderata coi CFU»: quella che pesano, se e' una sola
+        colonne = [c for c in tavola.misure if c is not pesi[0]]
     if len(colonne) != 1:
         return None if d.ponderata or v.nominate and not colonne else False
     c, p = colonne[0], pesi[0]
@@ -929,6 +931,8 @@ def tutti(testo: str, dati: bytes, nome: str, chiesto: str, com_e_letto: str = "
     if n and not anche_il_totale(chiesto):   # «la massima in tutto 2.958» non l'ha chiesto nessuno
         return n, servono
     totali = somme.nota(testo, dati, nome, chiesto) if somme.vuole(chiesto) else ""
+    if totali and not n and chi_parla.battute(testo[:20_000])[0]:   # «in quanti messaggi si nomina Marta?»: una chat con le virgole non e' una tabella di 7 righe
+        totali = ""
     if totali and not n and vuole(chiesto):   # la media che qui non si e' capita non la si dice dall'altra parte
         totali = "\n".join(r for r in totali.split("\n") if " in media al mese = " not in r)
     return totali + n, servono
@@ -1080,7 +1084,8 @@ def verita(stato: dict, chiesto, risposta: str) -> str:
     if not (servono := _sbagliati(stato, chiesto, risposta)):
         return ""
     from . import voce
-    lingua = voce.lingua_certa(str(chiesto)) or voce.lingua_certa(risposta[:2000])
+    forse = quale_media._che_lingue(quale_media._liscia(str(chiesto)))   # il portoghese somiglia troppo all'italiano per voce.py
+    lingua = voce.lingua_certa(str(chiesto)) or (next(iter(forse)) if len(forse) == 1 and "it" not in forse else "") or voce.lingua_certa(risposta[:2000]) or ("" if "it" in forse else "altra")
     if not lingua:
         return "Ho ricontrollato i conti riga per riga: " + "; ".join(f"{n} = {s}" for n, _v, s in servono).replace("e' ", "è ").replace("giu'", "giù") + "."
     if lingua not in _IN_FONDO or not all(dette := [_tradotta(lingua, n, s) for n, _v, s in servono]):

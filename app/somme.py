@@ -278,7 +278,8 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
             fuori.append(f"{nome} per «{titolo}»: {dette(colonna, gruppi, titolo)}")
             for voce, quali in gruppi.items():   # «quanto di benzina a novembre?»
                 if per_mese and len(per_mese) > 1 and _parole(voce) and _parole(voce) <= cercate:
-                    fuori.append(f"{nome} solo «{voce[:40]}», per mese: {dette(colonna, _gruppi([m if i in set(quali) else None for i, m in enumerate(date)]), 'mese')}")
+                    loro = set(quali)
+                    fuori.append(f"{nome} solo «{voce[:40]}», per mese: {dette(colonna, _gruppi([m if i in loro else None for i, m in enumerate(date)]), 'mese')}")
     return fuori
 
 

@@ -97,6 +97,7 @@ def _liscia(testo: str) -> str:
     t = _CON_L_APOSTROFO.sub(r"\1", t.replace("can't", "can not").replace("n't ", " not ").replace("aujourd'hui", "aujourdhui").replace("s'il te plait", "svp").replace("s'il vous plait", "svp"))
     t = re.sub(r"\bci (?:mett(?:o|e|iamo|ono|i)|vuole|vogliono|(?:ho|ha|hai|hanno|abbiamo) messo|(?:e|sono) volut[oiae])\b", "impiego", t)   # quanto tempo
     t = re.sub(r"\b(battit[oi]|pulsazioni|beats|schlage|battements|latidos|batimentos) (?:al|per|a|pro|par|por) minut[eo]\b", r"\1", t)   # la loro unita'
+    t = re.sub(r"\b((?:misur|control|segn|prend|prov)[a-z]{1,6}\b(?:,? (?!mattin)[\w']{1,14}){0,6}),? (?:di |la )?mattina e (?:di |la )?sera\b", r"\1", t)   # tutte le misure, non quelle di una parte del giorno
     t = re.sub(r"\bquanto (e|sono|era|erano|siamo) alt[oaie]\b", r"quanto \1 altezza", t)
     t = re.sub(r"\bquanto (?:(?:mi|ti|si|ci) )?misur(?:a|ano|o|ava|avano)\b", "quanto misuralunga", t)
     t = re.sub(r"\bno (?=(?:mes|ano|dia|trimestre|semestre|fim|inicio|outono|inverno|verao|ultimo|primeiro|segundo) )", "em ", t)
@@ -614,7 +615,7 @@ class Numero(float):
 _SCALE = tuple((di, Fraction(quanto), re.compile(rf"(?:{come})\Z")) for di, quanto, come in (
     ("tempo", 1, r"minut[oi]|min|mins?|minutes?|minuten?|minutos?"), ("tempo", 60, r"or[ae]|h|hours?|hrs?|stunden?|std|heures?|horas?"), ("tempo", "1/60", r"second[oi]|sec|secs?|seconds?|sekunden?|secondes?|segundos?"),
     ("tempo", 1440, r"giorn[oi]|gg|days?|tage?n?|jours?|dias?"), ("tempo", 10080, r"settiman[ae]|weeks?|wochen?|semaines?|semanas?"), ("mesi", 1, r"mes[ei]|months?|monate?n?|mois|mes|meses"), ("anni", 1, r"ann[oi]|eta|years?|age|jahre?n?|alter|ans?|annees?|anos?|edad|idade"),
-    ("lunghezza", 1000, r"km|kms|chilometr[oi]|kilomet\w*"), ("lunghezza", 1, r"m|mt|metr[oi]|met(?:er|re)s?|metern?|metros?"), ("lunghezza", "1/100", r"cm|centimetr[oi]|centimet\w*|zentimet\w*"), ("lunghezza", "1/1000", r"mm|millimetr[oi]|millimet\w*|milimet\w*"), ("miglia", 1, r"miglia|miles?|mi|meilen?|millas?|milhas?"),
+    ("lunghezza", 1000, r"km|kms|chilometr[oi]|kilomet\w*|contachilometri|cuentakilometros"), ("lunghezza", 1, r"m|mt|metr[oi]|met(?:er|re)s?|metern?|metros?"), ("lunghezza", "1/100", r"cm|centimetr[oi]|centimet\w*|zentimet\w*"), ("lunghezza", "1/1000", r"mm|millimetr[oi]|millimet\w*|milimet\w*"), ("miglia", 1, r"miglia|miles?|mi|meilen?|millas?|milhas?"),
     ("peso", 1000, r"kg|kgs|chil[oi]|kili|kilos?|kilogram\w*|quilos?"), ("peso", 1, r"g|gr|gramm[oi]|gramm|grams?|grammes?|gramos?|gramas?"), ("peso", 100, r"etto|etti|hg"), ("peso", 100000, r"quintal[ei]|q"), ("peso", 1000000, r"tonnellat[ae]|t|tons?|tonnes?|tonnen?|toneladas?"), ("libbre", 1, r"lbs?|pounds?|libbr[ae]|pfund"),
     ("velocita", 1, r"kmh|kph"), ("volume", 1000, r"l|lt|litr[oi]|lit(?:er|re)s?|litern|litros?"), ("volume", 1, r"ml|millilit\w*|mililit\w*"), ("volume", 10, r"cl|centilit\w*"), ("volume", 1000000, r"mc|m3|smc|cubi"),
     ("euro", 1, r"eur|euros?|€"), ("euro", "1/100", r"centesim[oi]|cents?|centimes?|centimos?|centavos?"), ("dollari", 1, r"dollar[oi]|dollars?|usd|\$|dolares|dolar"), ("sterline", 1, r"sterlin[ae]|gbp|£|quid"), ("franchi", 1, r"franch[oi]|chf|francs?|franken"),
@@ -733,7 +734,7 @@ _CONCETTI = tuple((nome, re.compile(f"(?:{sua})$"), re.compile(f"(?:{colonna})$"
              r"vot[oi]|giudizio|verific\w+|compit[oi]|interrogazion\w+|valutazion[ei]|grades?|marks?|scores?|noten?|notes?|notas?|calificacion|punteggi\w*|punt[oi]|points?|punkte?|esit[oi]", "misura"),
     ("eta", r"eta|ann[oi]|vecchi\w*|giovan\w*|ages?|old|older|oldest|young\w*|years?|alter|alt|alteste\w*|jahre|jung\w*|ans|vieux|jeune\w*|edad|anos?|viej\w*|joven\w*|idades?|velh\w*|jovens?", r"eta|anni|age|alter|edad|idade|years?|jahre", "misura"),
     ("km", r"km|chilometr\w*|kilomet\w*|distanz\w*|distanc\w*|miles?|strecke\w*|lung[oah]\w*|cort[oaie]|long\w*|short\w*|lang\w*|kurz\w*|larg[oa]s?|court\w*|curt[oa]s?|lontan[oaie]|cors[oiae]|corr[oe]|correre|cammin\w*|percors\w*|percorr\w*|pedal\w*|biciclett\w*|guidat\w*|guido|viaggi\w*|ran|runs?|running|walk\w*|rode|ride|drove|driv\w*|gelaufen|laufe\w*"
-           r"|gefahren|fahre\w*|gerannt|nuot\w*|swim\w*|swam|schwimm\w*|geschwommen|nage[rs]?|nad[oae]\w{0,4}|couru\w*|cours|marche\w*|roule\w*|corrido|camina\w*|conduc\w*|andado|caminh\w*|dirig\w*", r"km|chilometr\w*|kilomet\w*|distanz\w*|distanc\w*|miles?|strecke|metri|kms", "quantita"),
+           r"|gefahren|fahre\w*|gerannt|nuot\w*|swim\w*|swam|schwimm\w*|geschwommen|nage[rs]?|nad[oae]\w{0,4}|couru\w*|cours|marche\w*|roule\w*|corrido|camina\w*|conduc\w*|andado|caminh\w*|dirig\w*", r"km|chilometr\w*|kilomet\w*|distanz\w*|distanc\w*|miles?|strecke|metri|kms|contachilometri|odomet\w*|cuentakilometros|hodomet\w*", "quantita"),
     ("lunghezza", r"misuralunga|lung[oah]\w*|cort[oaie]|long\w*|length|short\w*|lang\w*|kurz\w*|larg[oa]s?|court\w*|curt[oa]s?|cresciut[oa]", r"lunghezza|length|lange|longueur|longitud|comprimento", "misura"),
     ("passi", r"pass[oi]|cammin\w*|steps?|walk\w*|schritte?n?|gelaufen|gegangen|pas|marche\w*|pasos?|camina\w*|andado|passos?|caminh\w*", r"pass[oi]|steps?|schritte?|pas|pasos?|passos?", "quantita"),
     ("litri", r"litr[oi]|lit(?:er|re)s?|consum\w*|bev\w*|drank|drink\w*|verbrauch\w*|getrunken|trinke\w*|bois|bu|beb\w*", r"litr[oi]|lit(?:er|re)s?|acqua|water|fuel|wasser|eau|agua|ml|cl", "quantita"),
@@ -928,8 +929,8 @@ class Domanda:
         t, x = self._copri(t, _LA_MEDIA)
         dove_media += [m.start() for m in x]
         self.media = bool(dove_media)
-        if not self.ponderata:
-            t, _x = self._copri(t, _ARITMETICA)
+        t, x = self._copri(t, _ARITMETICA) if not self.ponderata else (t, [])
+        self.aritmetica = bool(x)
         t, x = self._copri(t, _ESTREMO)
         self.aggettivi = [(m.start(), m[0].split()[-1]) for m in x]   # «il piu' vecchio» vuole una colonna con l'eta'
         self.estremi = bool(x) or bool(_MASSIMO.search(t))
@@ -1598,7 +1599,7 @@ def _una_riga_e(x: _Lettura, p: str) -> bool:
         if any(stessa(p, n) for n in parole(nome)):
             scritte = [liscio(r[j]) for r in x.tavola.righe if r[j]]
             return not any(m.nome == nome and _CONCETTI[0][2].match(liscio(m.nome)) is None for m in x.tavola.misure) and (len(set(scritte)) == len(scritte) or not any(c.isdigit() for s in scritte for c in s))
-    if any(stessa(p, s) for s in x.tavola.di_che):
+    if any(stessa(p, s) for s in x.tavola.di_che) or p.startswith("bollett") and any(re.match(r"luce|gas\b|acqua|telefon|internet|energia|corrente|riscaldament|utenz", s) for s in x.tavola.di_che):   # il foglio «Luce»: le bollette sono quelle
         return True
     return any(r.match(p) and any(x._parla_di(c, parole(m.nome), liscio(m.unita).strip(), m.ore) for c in _CONCETTI if c[0] in di for m in x.tavola.misure) for di, r in _FATTI_DI)
 
@@ -1786,12 +1787,12 @@ def _le_righe(d: Domanda, x: _Lettura, v: Voluto, tavola, periodi: list[Quando],
             righe &= set(next(iter(dette.values()))[0])
             nomi_voci.append(f"«{next(iter(scritte.values()))}»")
             v.voce = next(iter(scritte.values()))
-        elif len(dette) < len(tavola.voci(c)):
+        else:
             if v.gruppi:
                 d.perche = "tante voci"
                 return False
             v.gruppi = [(f"Solo «{scritte[voce]}»", r) for voce, (r, _e) in dette.items()]
-            v.sicuro, v.solo_i_gruppi = False, True
+            v.sicuro, v.solo_i_gruppi = False, len(dette) < len(tavola.voci(c))   # «di mattina e di sera», e non c'e' altro: ognuna, e tutte insieme
     titolo = " - ".join(a for a in ((nomi_voci and nomi_voci[0].startswith("Tutto") and nomi_voci[0]) or nomi_voci and "Solo " + ", ".join(nomi_voci) or "", v.periodo) if a)
     if not righe:
         d.perche = "nessuna riga"
