@@ -1073,12 +1073,14 @@ def _come_si_dice_qui(testo: str, errori: str) -> str:
 
 
 def _ha_senso(testo: str) -> int:
-    """Quanto le lettere accentate stanno dove possono stare: «città» si', «cittÓ» e «cittþ» no."""
+    """Quanto le lettere accentate stanno dove possono stare: «città» si', «cittÓ», «cittþ» e «cittα» (un Windows inglese) no."""
     conto = 0
     for i, c in enumerate(testo):
         if c > "\x7f":
             prima, dopo = testo[i - 1:i], testo[i + 1:i + 2]
-            conto += 1 if c.isalpha() and not (c.isupper() and (prima.islower() or dopo.islower() and prima.isalpha())) else -1
+            latina = c <= "\u024f" or "\u1e00" <= c <= "\u1eff"
+            vicine = [x for x in (prima, dopo) if x.isascii() and x.isalpha()]   # «cittα»: una lettera greca in mezzo a quelle nostre
+            conto += 1 if c.isalpha() and (latina or not vicine) and not (c.isupper() and (prima.islower() or dopo.islower() and prima.isalpha())) else -1
     return conto
 
 

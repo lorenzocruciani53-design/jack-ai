@@ -166,6 +166,40 @@ with open(DOC / "chiuso.pdf", "wb") as f:
 e = leggi(stato("Leggi chiuso"), azione="leggi", file="Documenti/chiuso.pdf")
 ver("Canone" not in e and ("password" in e.lower() or "protett" in e.lower() or "non sono riuscito" in e), "quello con la password resta chiuso", e)
 
+# ---- un PDF scritto, con in mezzo due pagine passate nello scanner: prima mancavano, e non lo diceva nessuno (26/12/2026)
+def misto(dove, *pagine):
+    w = PdfWriter()
+    for x in pagine:
+        if isinstance(x, str):
+            w.add_page(PdfReader(io.BytesIO(pdf_scritto(x))).pages[0])
+        else:
+            b = io.BytesIO()
+            x.convert("RGB").save(b, "PDF")
+            w.add_page(PdfReader(b).pages[0])
+    with open(dove, "wb") as f:
+        w.write(f)
+
+
+FIRMA, CARTA = foto((180, 40, 120), [riga(100, 36, ("Firmato Ugo Verdolini", 80))]), foto((40, 180, 120), [riga(100, 36, ("Documento AX 5550163", 80))])
+misto(DOC / "misto.pdf", "Contratto di affitto", FIRMA, "Canone 540 euro", CARTA)
+e = leggi(stato("Leggi misto"), azione="leggi", file="Documenti/misto.pdf")
+ver("Contratto di affitto" in e and "[Pagina 2, letta dall'immagine]\nFirmato Ugo Verdolini" in e and "Canone 540 euro" in e and "[Pagina 4, letta dall'immagine]\nDocumento AX 5550163" in e, "le pagine dello scanner tornano al loro posto", e)
+ver("NON e' in questo testo" not in e and "Le pagine 2, 4 erano scansioni" in e and "sbagliata" in e, "e si dice che sono lette dall'immagine", e)
+pc_testo._gruppi = _manca
+e = leggi(stato("Leggi misto"), azione="leggi", file="Documenti/misto.pdf")
+ver("Contratto di affitto" in e and "Le pagine 2, 4 sono immagini" in e and "NON e' in questo testo" in e and "Firmato" not in e, "senza lettore: quello che c'e' si legge, e si dice che cosa manca", e)
+pc_testo._gruppi = vera
+misto(DOC / "logo.pdf", "Preventivo 200 euro", Image.new("RGB", (120, 90), "red"))
+e = leggi(stato("Leggi logo"), azione="leggi", file="Documenti/logo.pdf")
+ver("immagin" not in e and "Preventivo 200 euro" in e, "una pagina con solo un disegnino non e' una scansione", e)
+misto(DOC / "tante.pdf", "Indice", *[FIRMA] * 8)
+e = leggi(stato("Leggi tante"), azione="leggi", file="Documenti/tante.pdf")
+ver(e.count("Firmato Ugo Verdolini") == 6 and "Le pagine 8, 9 sono immagini" in e and "Le pagine 2, 3, 4, 5, 6, 7 erano scansioni" in e, "sono tante: ne legge sei, e dice quali restano", e)
+ver(S.con_le_pagine("[Pagina 1]\nciao", "Lette le prime 3 pagine su 9.", {"7": "x", "abc": "y", "1": " "}) == ("[Pagina 1]\nciao", "Lette le prime 3 pagine su 9."), "pagine che non ci sono, o vuote: tutto com'era")
+for strana in ("nota.pdf", "non esiste.pdf"):
+    (DOC / "nota.pdf").write_bytes(b"%PDF-1.4 rotto")
+    ver(S.pagine_mute(DOC / strana) == {}, f"rovinato o sparito: niente, e niente errori ({strana})")
+
 # ---- una cartella intera, un gruppo
 pulita()
 C = SC / "Scontrini"

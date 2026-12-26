@@ -33,6 +33,22 @@ def _cifre(numero: str) -> set[str]:
     return {re.sub(r"\D", "", n).lstrip("0"), intero.lstrip("0")} - {""}
 
 
+# La colonna del numero che viene dopo: «N. fattura», «Protocollo», «Tessera». Di una riga nuova quel numero lo mette il programma (foglio.py), e quello scritto dall'AI non conta.
+_DI_UN_CONTATORE = frozenset("n nr no num numero number nummer id cod codice progressivo progr riga prot protocollo tessera matricola pratica fattura ordine ricevuta bolla documento doc socio scheda ticket ddt contratto "
+                             "invoice order card member rechnung facture factura pedido commande di del della dell of".split())
+
+
+def _senza_contatori(righe):
+    if isinstance(righe, str):
+        try:
+            righe = json.loads(righe)
+        except (ValueError, RecursionError):
+            return righe
+    if not isinstance(righe, list):
+        return righe
+    return [{c: v for c, v in r.items() if not (pp := re.findall(r"[a-z]+", str(c)[:60].lower())) or not set(pp) <= _DI_UN_CONTATORE} if isinstance(r, dict) else r for r in righe]
+
+
 def _piatto(v) -> list[str]:
     if isinstance(v, str) and v.lstrip()[:1] in "[{":
         try:
@@ -52,7 +68,7 @@ def _da_scrivere(nome: str, a: dict) -> list[set[str]]:
     for chiave, v in a.items():
         if chiave in _NON_SONO_DATI:
             continue
-        for x in _piatto(v)[:2000]:
+        for x in _piatto(_senza_contatori(v) if chiave == "righe" and a.get("che") == "aggiungi" else v)[:2000]:
             if nome == "pc_foglio":
                 pezzi = x.splitlines() if chiave == "valori" else [x]
                 fuori += [_cifre(m[1]) for p in pezzi[:400] if (m := _UN_NUMERO.fullmatch(p))]

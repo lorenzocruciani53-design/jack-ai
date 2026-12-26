@@ -648,7 +648,7 @@ def leggi(a: dict) -> dict:
         dati = _alleggerito(p)
         if len(dati) > MASSIMO_LETTO:
             raise Errore(f"{bella(p)} e' troppo grande da leggere da qui ({_peso(len(dati))}): aprilo con pc_apri e leggilo sullo schermo.")
-        return _da_mandare(p, dati)
+        return {**_da_mandare(p, dati), **_con_le_mute(p)}
     quali, no = _da_leggere(a, detti)
     pronti, peso, entro = [], 0, time.monotonic() + TEMPO_FOTO
     for p in quali:
@@ -667,7 +667,7 @@ def leggi(a: dict) -> dict:
             no.append(f"«{p.name}» ({_peso(len(dati))}): insieme agli altri pesa troppo, leggilo da solo.")
             continue
         peso += len(dati)
-        pronti.append(_da_mandare(p, dati))
+        pronti.append({**_da_mandare(p, dati), **(_con_le_mute(p, entro) if time.monotonic() < entro else {})})
     if not pronti:
         raise Errore(" ".join(no[:4]) or "Non c'e' niente da leggere.")
     return {"documenti": pronti, "non_letti": no[:20]}
@@ -676,6 +676,12 @@ def leggi(a: dict) -> dict:
 def _solo_immagini(p: Path) -> bool:
     """Una foto, una schermata salvata, o un PDF uscito dallo scanner: di parole da copiare non ce n'e', si leggono guardandole."""
     return scritte_foto.e_foto(p.name) or p.suffix.lower() == ".pdf" and p.stat().st_size < 300 * 1024 ** 2 and scritte_foto.senza_parole(p)
+
+
+def _con_le_mute(p: Path, entro: float = 0) -> dict:
+    """Le pagine passate nello scanner in mezzo a un PDF scritto: le parole di quelle si leggono qui, e vanno insieme al file."""
+    lette = scritte_foto.pagine_mute(p, entro) if p.suffix.lower() == ".pdf" else {}
+    return {"pagine_foto": lette} if lette else {}
 
 
 def _dalla_foto(p: Path, entro: float = 0) -> dict:

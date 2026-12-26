@@ -16,6 +16,7 @@ from pathlib import Path
 
 TIPI = frozenset("png jpg jpeg webp bmp gif tif tiff heic heif".split())
 PAGINE = 12        # di una scansione lunga si leggono le prime: una pagina costa circa un secondo
+MUTE = 6           # le pagine passate nello scanner in mezzo a quelle scritte
 FOTO_INSIEME = 8   # in una cartella letta tutta: oltre sono le foto delle vacanze, non dei documenti
 _POCHE = 12        # lettere: meno di cosi' puo' essere girata di lato
 _LATO, _LATO_PROVA = 3200, 1600
@@ -42,6 +43,67 @@ def senza_parole(quale) -> bool:
         return bool(len(pagine)) and not any((p.extract_text() or "").strip() for p in pagine if _caratteri(p.get("/Resources")))
     except Exception:  # noqa: BLE001 - un PDF fatto male: lo dira' chi ne legge le parole
         return False
+
+
+def pagine_mute(p: Path, entro: float = 0) -> dict[str, str]:
+    """Un PDF scritto, con dentro qualche pagina passata nello scanner (il contratto, e in fondo il documento firmato): {numero di pagina: che cosa c'e' scritto}, solo di quelle.
+    {} = non ce ne sono, o qui non si possono leggere: il server lo dice lo stesso (attachments.pagine_mute)."""
+    from PIL import Image
+    from pypdf import PdfReader, PdfWriter
+
+    from . import pagine_pdf
+    try:
+        letto = PdfReader(p)
+        if letto.is_encrypted and not letto.decrypt(""):
+            return {}
+        quali = [n for n, pagina in enumerate(letto.pages[:120], 1) if _figura_grande(pagina.get("/Resources")) and not (_caratteri(pagina.get("/Resources")) and (pagina.extract_text() or "").strip())][:MUTE]
+        if not quali:
+            return {}
+        with tempfile.TemporaryDirectory(prefix="jack-scritte-", ignore_cleanup_errors=True) as cassetto:
+            solo, q, fogli, fuori = PdfWriter(), Path(cassetto) / "mute.pdf", Path(cassetto) / "fogli", {}
+            for n in quali:
+                solo.add_page(letto.pages[n - 1])
+            solo.write(q)
+            fogli.mkdir()
+            for n, x in zip(quali, pagine_pdf._disegna(q, fogli)):
+                if entro and time.monotonic() > entro:
+                    break
+                fuori[str(n)] = _una(_bianca(Image.open(x)))
+            return {n: t for n, t in fuori.items() if t.strip()}
+    except Exception:  # noqa: BLE001 - manca il lettore, o il PDF e' fatto male: le altre pagine si leggono lo stesso
+        return {}
+
+
+def _figura_grande(risorse, livello: int = 0) -> bool:
+    """La pagina e' una foto di un foglio: una figura grande, e non un logo o una firma."""
+    r = risorse.get_object() if hasattr(risorse, "get_object") else risorse
+    dentro = r.get("/XObject") if r and livello <= 2 else None
+    for x in (dentro.get_object().values() if dentro else ()):
+        x = x.get_object()
+        if x.get("/Subtype") == "/Image" and int(x.get("/Width") or 0) * int(x.get("/Height") or 0) >= 150_000 or _figura_grande(x.get("/Resources"), livello + 1):
+            return True
+    return False
+
+
+_NOTA_MUTE = re.compile(r"(?:La pagina|Le pagine) (?P<n>\d[\d, …]{0,200}?) (?:e' un'immagine|sono immagini)[^.\n]{0,160}\.")
+
+
+def con_le_pagine(testo: str, nota: str, lette: dict) -> tuple[str, str]:
+    """Sul server: le parole delle pagine passate nello scanner tornano al loro posto, e la nota non dice piu' che mancano."""
+    messe = []
+    for n, parole in sorted(((int(k), str(v)) for k, v in lette.items() if str(k).isdigit() and str(v).strip()), key=lambda x: x[0]):
+        testata = f"[Pagina {n}]"
+        if testata in testo:
+            testo = testo.replace(testata, f"[Pagina {n}, letta dall'immagine]\n{parole.strip()}", 1)
+            messe.append(n)
+    if not messe:
+        return testo, nota
+    from . import attachments
+    if m := _NOTA_MUTE.search(nota):
+        restano = [n for n in map(int, re.findall(r"\d+", m["n"])) if n not in messe]
+        nota = (nota[:m.start()] + (attachments.pagine_mute(restano) if restano else "") + nota[m.end():]).strip()
+    return testo, " ".join(x for x in (nota, f"{'La pagina' if len(messe) == 1 else 'Le pagine'} {', '.join(map(str, messe))} {'era una scansione, letta' if len(messe) == 1 else 'erano scansioni, lette'} dall'immagine: "
+                                       "qualche lettera o cifra puo' essere sbagliata") if x)
 
 
 def _caratteri(risorse, livello: int = 0) -> bool:

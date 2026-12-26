@@ -86,7 +86,7 @@ def testo_pdf(sorgente, max_chars: int = TESTO_MASSIMO) -> tuple[str, str]:
         with argini.posto(MEMORIA_PDF), _limiti_pdf():
             reader = PdfReader(_apri(sorgente))
             totale = len(reader.pages)
-            pezzi, lunghezza, lette, saltate, motivo = [], 0, 0, [], None
+            pezzi, lunghezza, lette, saltate, mute, motivo = [], 0, 0, [], [], None
             scadenza = time.monotonic() + SECONDI_LETTURA
             for pagina in reader.pages[:PAGINE_MASSIME]:
                 lette += 1
@@ -95,6 +95,8 @@ def testo_pdf(sorgente, max_chars: int = TESTO_MASSIMO) -> tuple[str, str]:
                 except Exception as exc:  # noqa: BLE001 - una pagina che non si legge non fa perdere le altre
                     testo_pagina, motivo = "", exc
                     saltate.append(str(lette))
+                if not testo_pagina.strip() and motivo is None and (_punti_pagina(pagina) or 0) >= PIXEL_PAGINA:   # in mezzo a quelle scritte, una passata nello scanner (26/12/2026)
+                    mute.append(lette)
                 pezzi.append(f"[Pagina {lette}]\n{testo_pagina}" if totale > 1 else testo_pagina)
                 lunghezza += len(testo_pagina)
                 if lunghezza >= max_chars or time.monotonic() > scadenza:
@@ -111,7 +113,15 @@ def testo_pdf(sorgente, max_chars: int = TESTO_MASSIMO) -> tuple[str, str]:
     note = [f"Lette le prime {lette} pagine su {totale}."] if lette < totale else []
     if saltate:
         note.append(f"Non si sono potute leggere {len(saltate)} pagine: {', '.join(saltate[:20])}{'…' if len(saltate) > 20 else ''}.")
+    if mute:
+        note.append(pagine_mute(mute))
     return testo[:max_chars], " ".join(note)
+
+
+def pagine_mute(quali: list[int]) -> str:
+    """La nota sulle pagine che sono solo un'immagine: le loro parole nel testo non ci sono."""
+    dette = ", ".join(str(n) for n in quali[:20]) + ("…" if len(quali) > 20 else "")
+    return (f"La pagina {dette} e' un'immagine (una scansione, o una foto)" if len(quali) == 1 else f"Le pagine {dette} sono immagini (scansioni, o foto)") + ": quello che c'e' scritto li' NON e' in questo testo."
 
 
 PIXEL_SCANSIONE = 40_000_000  # un foglio A4 scansionato a 600 punti ne ha 35 milioni: oltre non si apre

@@ -5705,7 +5705,8 @@ async def _parole_di(d: dict) -> tuple[str, str]:
     dati = base64.b64decode(str(d["dati"]))
     if d.get("scritte"):
         return dati.decode("utf-8", "replace"), "letto dall'immagine: qualche lettera o cifra puo' essere sbagliata, e quello scritto a mano spesso non si legge"
-    return await argini.in_corsia("documenti", attachments.parole_del_file, dati, str(d.get("nome") or "file"))
+    testo, nota = await argini.in_corsia("documenti", attachments.parole_del_file, dati, str(d.get("nome") or "file"))
+    return scritte_foto.con_le_pagine(testo, nota, d["pagine_foto"]) if isinstance(d.get("pagine_foto"), dict) else (testo, nota)
 
 
 async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insieme_agli_altri: int = 0) -> str:

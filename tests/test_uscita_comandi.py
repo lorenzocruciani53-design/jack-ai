@@ -24,7 +24,7 @@ def ver(c, nome, extra=""):
 vere = S._lettere_vecchie
 FRASE = "perché più è così, città già"
 for tabelle, frasi in {(850, 1252): (FRASE, "PERCHÉ PIÙ È COSÌ", "Café Zürich, año 2026", "è già ora"), (866, 1251): ("Привет, мир", "ДОКУМЕНТЫ и файлы"), (737, 1253): ("Καλημέρα κόσμε",),
-                       (437, 1252): ("è così già",), (852, 1250): ("Dzień dobry",), (857, 1254): ("Günaydın dünya",)}.items():
+                       (437, 1252): ("è così già", "città già", "La società è già lì, perché no", "Zürich, año 2026"), (852, 1250): ("Dzień dobry",), (857, 1254): ("Günaydın dünya",)}.items():
     S._lettere_vecchie = lambda t=tabelle: t
     for f in frasi:
         for n in tabelle:

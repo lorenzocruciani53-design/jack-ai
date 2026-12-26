@@ -84,6 +84,10 @@ ver(M.dove(S, "pc_foglio", {**A, "righe": '[{"Codice": "CS-101", "Arrivati": "30
 for detto, voglio in (("le fatture stanno nella cartella «Fatture 2026» nei documenti: riempi la colonna", "Documenti/Fatture 2026"), ("the invoices are in the Invoices folder on my desktop: fill in the Total column", "Desktop/Invoices"), ("compila il foglio con le ricevute della cartella delle Spese Casa", "Spese Casa")):
     d = M.dove({**S, "messages": []}, "pc_foglio", {**A, "file": ["totali.xlsx"]}, detto)
     ver(d and d[0].get("cartella") == voglio, f"«{detto[:50]}»: {voglio}", d)
+FATTURE = CHIESTO + " Poi aggiungi al registro le fatture che stanno lì."
+ver(M.dove(S, "pc_foglio", {"file": ["registro.xlsx"], "che": "aggiungi", "righe": [{"N. fattura": "99", "Cliente": "Bassetti"}, {"N. fattura": "98", "Cliente": "Rossini"}]}, FATTURE) == [], "il numero che viene dopo lo mette il programma: quello dell'AI non conta")
+ver(M.dove(S, "pc_foglio", {"file": ["registro.xlsx"], "che": "aggiungi", "righe": [{"N. fattura": "99", "Importo": "120"}, {"N. fattura": "98", "Importo": "340"}]}, FATTURE), "ma l'importo inventato si'")
+ver(M.dove(S, "pc_foglio", {"file": ["registro.xlsx"], "che": "aggiungi", "righe": [{"Numero pezzi": "99"}, {"Numero pezzi": "98"}]}, FATTURE), "e «Numero pezzi» e' una quantita'")
 for strano in (None, 5, "x", [], {"righe": None}, {"righe": [None, 3, {"a": None}], "che": "compila"}, {"che": "compila", "righe": "[" * 5000}, {"che": "compila", "file": 7, "righe": INVENTATI}):
     M.dove(S, "pc_foglio", strano, CHIESTO)
 for strano in ({}, {"sul_pc": True, "messages": None, "letti_pc": None, "documenti_letti": None}, {"sul_pc": True, "messages": [None, {"role": "tool"}, {"role": "user", "content": None}], "detti_prima": [("user", None)]}):
