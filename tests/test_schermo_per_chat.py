@@ -57,7 +57,7 @@ asyncio.run(con_eventi(R._esegui_schermo(stato("a"), "pc_clicca", {"x": 1, "y": 
 pc, azione, a, attesa = chieste[-1]
 ver(azione == "schermo_clicca" and a["chat"] == "a" and a["titolo"] == "Titolo a" and 5 <= a["entro"] < attesa,
     "il gesto dice la chat e non comincia tardi", chieste[-1])
-ver(not eventi, "schermo libero: nessun avviso", eventi)
+ver([t for t, _ in eventi] == ["schermo-pc"], "schermo libero: nessun avviso, solo lo schermo da guardare", eventi)
 
 # --- il mouse serve a un'altra chat
 pulito()

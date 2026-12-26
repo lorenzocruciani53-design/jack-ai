@@ -357,7 +357,7 @@ async def tutto():
             if not pc:
                 await p.finche(f"document.querySelectorAll('#pc-file button').length > {len(SUL_PC[nome])}")
         AVVIA, RICARICA = "document.getElementById('pc-avvia').click()", "document.querySelector('#pannello-pc .pp-ricarica').click()"
-        APRI = "document.getElementById('pannello-pc').hidden && document.getElementById('btn-pannello-pc').click()"
+        APRI = "if (document.getElementById('pannello-pc').hidden) { document.getElementById('btn-pannello-pc').click(); [...document.querySelectorAll('#menu-contestuale .voce-menu')].find((b) => b.textContent.trim() === 'Browser').click(); }"
         visto = "{} n 0 null SecurityError rgb(1, 2, 3)".format  # la volta, i suoi dati e basta, isolata, col suo stile
         await p.apri(f"{B}/code", conto)
         for nome in ("Intera", "A pezzi"):

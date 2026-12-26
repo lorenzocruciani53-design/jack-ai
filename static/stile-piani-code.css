@@ -346,8 +346,6 @@ body.app-code .code-testa { display: flex; flex-direction: column; align-items: 
 @media (max-width: 560px) { body.code-sessione header .marchio { display: none; } }
 /* La colonna della chat stretta (editor o anteprima larghi accanto): via le scritte, restano i pulsanti. */
 body.colonna-stretta.code-sessione header .marchio { display: none; }
-body.colonna-stretta .btn-editor-code { width: 34px; padding: 0; justify-content: center; }
-body.colonna-stretta .btn-editor-code span { display: none; }
 body.colonna-strettissima .code-pill .code-pill-sep, body.colonna-strettissima .code-pill .code-pill-sep ~ * { display: none; }
 
 .code-pill {
@@ -578,17 +576,7 @@ html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation
 }
 html[data-animazioni="off"] .pannello-pc .pp-vuoto, html[data-animazioni="off"] .pp-diff { animation: none; }
 
-/* Jack Code: editor accanto alla chat (solo al computer) */
-.btn-editor-code {
-  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 10px; margin-right: 2px;
-  border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card); color: var(--testo);
-  font: inherit; font-size: 0.86em; font-weight: 600; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-.btn-editor-code[hidden] { display: none; }
-.btn-editor-code .icona { width: 15px; height: 15px; color: var(--muto); }
-.btn-editor-code:hover { background: var(--bg-tenue); }
-.btn-editor-code.attiva { border-color: color-mix(in srgb, var(--accento) 45%, transparent); background: color-mix(in srgb, var(--accento) 10%, var(--bg-card)); color: var(--accento); }
-.btn-editor-code.attiva .icona { color: var(--accento); }
+/* Jack Code: il pannello accanto alla chat (solo al computer) */
 @media (min-width: 761px) { .pannello-pc { position: relative; } }
 .pannello-pc.largo { --pc-largo: clamp(520px, 56vw, 1400px); }
 .pp-maniglia { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; z-index: 6; cursor: col-resize; touch-action: none; }
@@ -659,7 +647,7 @@ body.pp-trascino iframe { pointer-events: none; }
 .ec-salvato.da-salvare { color: var(--accento); font-weight: 600; }
 @media (max-width: 1100px) { .ec-albero { width: 180px; } }
 @media (max-width: 760px) {
-  .btn-editor-code, .pp-maniglia { display: none !important; }
+  .pp-maniglia { display: none !important; }
 }
 
 /* La rotellina di attesa (usata dalla tendina dello schermo) */
@@ -669,10 +657,10 @@ body.pp-trascino iframe { pointer-events: none; }
 
 /* Editor e pannello Codice/Anteprima/Modifiche: solo sui computer (classe messa da aspetto.js
    guardando il dispositivo, non la larghezza). Su telefono e tablet Jack Code e' la chat. */
-html:not(.computer) #pannello-pc, html:not(.computer) #pannello-code, html:not(.computer) #btn-editor-code,
+html:not(.computer) #pannello-pc, html:not(.computer) #pannello-code,
 html:not(.computer) #btn-pannello-pc, html:not(.computer) #btn-pannello-code, html:not(.computer) .pc-riapri { display: none !important; }
 
-/* Jack Code al computer: «Editor» c'e' sempre, anche nella schermata iniziale (a destra, in alto). */
+/* Jack Code al computer: il pulsante del pannello c'e' sempre, anche nella schermata iniziale (a destra, in alto). */
 html.computer body.app-code.code-home .header-azioni { display: flex; }
 body.app-code.code-home #btn-nuova-chat-header { display: none; }
 @media (min-width: 761px) {

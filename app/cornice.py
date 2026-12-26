@@ -396,6 +396,11 @@ def azione(cosa: str = "") -> None:
     accendi()
 
 
+def _solo(cosa: str) -> bool:
+    """Non sta usando il computer: qualcuno guarda dal telefono, o Jack naviga nel pannello di Jack Code, che si vede gia' li'."""
+    return cosa in ("remoto", "pannello")
+
+
 def al_lavoro() -> bool:
     """Una chat sta usando lo schermo, anche se da un po' non tocca niente (sta pensando, o aspetta una risposta)?"""
     return any(time.time() - t < 600 for t in _AL_LAVORO.values())
@@ -829,6 +834,12 @@ def main(clic_di_prova: bool = False) -> int:
     clic_dove = (0, 0)
     premuto = False
     ombra_ora = None
+    # Bordo e scheda ci sono quando Jack usa davvero il computer (26/12/2026). Nel pannello restano solo le sue frecce; a chi guarda dal telefono
+    # si dice all'inizio, con la scheda e basta, e poi se ne va. Una domanda aperta si vede sempre.
+    usa_t = 0.0 if _solo(cosa) else avvio_ora
+    avvisa_fino = avvio + 6 if cosa == "remoto" else 0.0
+    solo = _solo(cosa)
+    si_vede_bordo, si_vede_scheda = 0.0 if solo else 1.0, 0.0 if cosa == "pannello" else 1.0
     uscita = None  # (inizio, «fatto», «fermato», «diretta» finita, o «via»: se n'e' andata da sola, non faceva niente da un po')
 
     while True:
@@ -883,6 +894,9 @@ def main(clic_di_prova: bool = False) -> int:
             if cosa == "guarda" and _quando(_AZIONE) - vista_azione > 0.6 and adesso - sguardo > 1:
                 sguardo = adesso
             vista_azione = _quando(_AZIONE)
+            if not _solo(cosa) and vista_azione > avvio_ora - 1:
+                usa_t = vista_azione
+            solo = not carta and not aperte and _solo(cosa) and ora - usa_t > 20
         if ogni_tanto := adesso - ultimo_davanti > 0.6:
             ultimo_davanti, davanti = adesso, _programma(u)
 
@@ -919,6 +933,8 @@ def main(clic_di_prova: bool = False) -> int:
             # Un clic vero sul pulsante, e Esc, valgono subito; se la scheda il clic non l'ha ricevuto (o l'ha fatto un programma), solo se
             # non puo' essere di Jack.
             esc = u.GetAsyncKeyState(tasto) & 0x8000 and ora - _quando(_ESC) > 0.9
+            if solo and si_vede_scheda < 0.5:
+                esc = ferma_adesso = sul_pulsante = False   # niente scheda: Esc e' tuo, e per fermarlo c'e' lo Stop in chat
             if ferma_adesso or esc or cliccato and sul_pulsante and ora - max(_quando(_CLIC), _quando(_AZIONE)) > 0.9:
                 _segna(_FERMA)
                 uscita = (adesso, "fermato")
@@ -939,7 +955,7 @@ def main(clic_di_prova: bool = False) -> int:
         # I clic passano sotto la scheda finche' il mouse non lo prendi tu: quello che c'e' li' sotto Jack lo deve poter vedere e toccare.
         # Una domanda che lo ferma, invece, si tocca subito.
         passa = bool(uscita) or not mouse_tuo and (muove_jack or not carta or bool(carta.chiude) or not carta.domanda["ferma"])
-        tavola.lascia_passare(passa)
+        tavola.lascia_passare(passa or not carta and solo and si_vede_scheda < 0.5)
         su_scheda = sulla_scheda and not passa
         if carta:
             carta.sopra = carta.tasto_a(punto.x - x0, punto.y - y0) if su_scheda and not carta.chiude else None
@@ -965,21 +981,31 @@ def main(clic_di_prova: bool = False) -> int:
         come = {"fermato": "fermo", "via": "lavora"}.get(uscita[1], "finita") if uscita else "serve" if aspetta_te else "tuo" if pausa else "lavora"
 
         cs.scivola(tema, TINTE[come], 0.12)
-        if adesso - ultimo_bordo > 1 / 30:
+        si_vede_bordo += ((0.0 if solo else 1.0) - si_vede_bordo) * 0.12
+        si_vede_scheda += ((0.0 if solo and adesso > avvisa_fino else 1.0) - si_vede_scheda) * 0.12
+        c_e_bordo, c_e_scheda = si_vede_bordo > 0.02, si_vede_scheda > 0.02
+        if not c_e_bordo:
+            for *_, strati in bordi:
+                for strato in strati:
+                    strato.nascondi()
+        if not c_e_scheda:
+            for strato in (tavola, ombra, alone):
+                strato.nascondi()
+        if c_e_bordo and adesso - ultimo_bordo > 1 / 30:
             ultimo_bordo = adesso
             respiro = 0.8 + 0.2 * cs.colpo(adesso) if come == "serve" else 1.0
             da_sguardo = adesso - (uscita[0] if come == "finita" else sguardo)
             lampo = max(0.0, math.sin(min(1.0, da_sguardo / 0.9) * math.pi)) if da_sguardo > 0 else 0.0
             for sx, sy, d, strati in bordi:
                 for strato, zona, striscia in zip(strati, d.zone, d.bordo(t_, tema, lampo)):
-                    strato.mostra(sx + zona[0], sy + zona[1], int(255 * forza * respiro * tema["forza"]), striscia)
+                    strato.mostra(sx + zona[0], sy + zona[1], int(255 * forza * si_vede_bordo * respiro * tema["forza"]), striscia)
 
         # La scheda, con la sua ombra e, quando ha bisogno di te, un alone d'ambra che bussa.
-        if entra < 1 or via or adesso - ultima_scheda > (0 if scheda.si_muove(adesso, carta) else 1 / 26):
+        if c_e_scheda and (entra < 1 or via or si_vede_scheda < 0.98 or adesso - ultima_scheda > (0 if scheda.si_muove(adesso, carta) else 1 / 26)):
             ultima_scheda = adesso
             detto = cs.racconta(passi, ora, (uscita[0] - avvio) if uscita else t_, dice, pausa=pausa, remoto=_remoto_ora(), uscita=uscita[1] if uscita else "",
                                 davanti=davanti, fatti=list(fatti.values()), su_ferma=su_scheda and sul_pulsante and not di_jack, elenco=bool(sopra_da) and adesso - sopra_da > 0.35, chiede=aspetta_te,
-                                lavora=cosa != "remoto")
+                                lavora=not _solo(cosa))
             try:
                 punti = scheda.dati(adesso, detto, carta)
             except Exception as exc:  # noqa: BLE001 - la cornice non si ferma per una domanda: resta la chat
@@ -988,18 +1014,18 @@ def main(clic_di_prova: bool = False) -> int:
                 print(f"[cornice] domanda non disegnata: {exc!r}", file=sys.stderr)
                 risposte.add(carta.domanda["id"])
                 carta, punti = None, None
-            x, alfa = x0 + round((1 - entra) * px(28)), int(255 * forza)
+            x, alfa = x0 + round((1 - entra) * px(28)), int(255 * forza * si_vede_scheda)
             tavola.mostra(x, y0, alfa, punti)
             if (x, alfa, scheda.h) != ombra_ora:
                 ombra.mostra(x - m, y0 - m, alfa, scheda.ombra(scheda.h) if ombra.h != scheda.h + 2 * m or not ombra.visibile else None)
                 ombra_ora = (x, alfa, scheda.h)
             bussa = scheda.par["bussa"]
             if bussa > 0.02:
-                alone.mostra(x - m, y0 - m, int(255 * forza * bussa * (0.35 + 0.65 * cs.colpo(adesso))),
+                alone.mostra(x - m, y0 - m, int(255 * forza * si_vede_scheda * bussa * (0.35 + 0.65 * cs.colpo(adesso))),
                              scheda.ombra(scheda.h, (236, 150, 24), 0.85, 0, 10) if alone.h != scheda.h + 2 * m or not alone.visibile else None)
             else:
                 alone.nascondi()
-        if ogni_tanto:   # torna sopra a tutto: un altro programma puo' essersi messo davanti
+        if ogni_tanto and c_e_scheda:   # torna sopra a tutto: un altro programma puo' essersi messo davanti
             u.SetWindowPos(W.HWND(tavola.hwnd), W.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
 
         # Il puntatore: finche' lo muove Jack ha il contorno blu; appena lo prendi tu sfuma via, e resta il tuo.

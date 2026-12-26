@@ -728,6 +728,7 @@ html[data-tema="scuro"] .vocale-lucchetto { background: linear-gradient(rgba(255
 .voce-menu:hover, .voce-menu:focus-visible { background: var(--bg-tenue); outline: none; }
 .voce-menu .icona { color: var(--muto); }
 .voce-menu.pericolo, .voce-menu.pericolo .icona { color: var(--pericolo); }
+.voce-menu.scelta, .voce-menu.scelta .icona { color: var(--accento); }
 .menu-separatore { height: 1px; margin: 5px 4px; background: var(--bordo); }
 #menu-contestuale .voce-menu span { max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 

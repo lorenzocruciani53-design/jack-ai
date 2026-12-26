@@ -153,17 +153,12 @@ window.PannelloCode = (function () {
       chiedi({ fai: fai === "ricarica" && attiva()?.carica ? "ferma" : fai, n: davanti });
     });
     function menu(b) {
-      const r = b.getBoundingClientRect(), misura = (w, h) => () => chiedi({ fai: "misura", n: davanti, w, h });
-      const con = !!attiva()?.url;
+      const r = b.getBoundingClientRect();
       mostraMenu(r.right - 220, r.bottom + 6, [
-        ...(con ? [{ icona: IC.lato, testo: "Come nel pannello", azione: misura(0, 0) }, { icona: IC.telefono, testo: "Come su un telefono", azione: misura(375, 812) },
-          { icona: IC.pc, testo: "Come su un computer", azione: misura(1280, 800) }, { separatore: true },
-          { icona: IC.fuori, testo: "Apri nel tuo browser", azione: () => window.open(attiva().url, "_blank", "noopener") },
-          { icona: IC.codice, testo: "Strumenti per sviluppatori", azione: () => chiedi({ fai: "strumenti", n: davanti }) }, { separatore: true }] : []),
+        ...(attiva()?.url ? [{ icona: IC.fuori, testo: "Apri nel tuo browser", azione: () => window.open(attiva().url, "_blank", "noopener") }] : []),
         { icona: IC.cestino, testo: "Esci da tutti i siti", pericolo: true, azione: async () => {
-          if (!attiva()) await nuovaScheda();
-          if (await window.chiediConferma({ titolo: "Uscire da tutti i siti?", testo: "Nel browser di Jack dovrai rifare gli accessi. Il tuo browser non cambia.", ok: "Esci", pericolo: true }))
-            chiedi({ fai: "svuota", n: davanti });
+          if (!(await window.chiediConferma({ titolo: "Uscire da tutti i siti?", testo: "Le schede si chiudono e nel browser di Jack dovrai rifare gli accessi. Il tuo browser non cambia.", ok: "Esci", pericolo: true }))) return;
+          avviso((await chiedi({ fai: "svuota" })).ok ? "Sei uscito da tutti i siti." : "Non sono riuscito a uscire dai siti: riprova.");
         } },
       ]);
     }
