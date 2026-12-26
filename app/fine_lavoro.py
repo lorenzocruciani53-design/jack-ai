@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dove_disegnare, dove_sta, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, pc_pagina, per_codice, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte
+from . import a_persona, aggiunti_da_me, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dove_disegnare, dove_sta, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, pc_pagina, per_codice, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -730,7 +730,7 @@ def la_verita(stato: dict, risposta: str) -> str:
     if not isinstance(risposta, str) or stato.get("schermo_fermato"):
         return risposta
     if stato.get("sul_pc"):
-        risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, risposta)), estranei.intera(stato))
+        risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
     if "somma" in detti and (vero := medie.verita(stato, estranei.chiesto(stato), risposta)):
         return risposta.rstrip() + "\n\n" + vero
     if "somma" in detti and somme.vuole(estranei.chiesto(stato)) and (vero := soldi_letti.verita(stato, risposta, estranei.intera(stato))):

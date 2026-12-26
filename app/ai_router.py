@@ -44,6 +44,7 @@ from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto r
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
 from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
 from . import numeri_in_ordine  # «un numero davanti, in ordine di data»: la data sta scritta dentro, e l'ordine lo fa il codice
+from . import aggiunti_da_me  # le righe appena messe in un foglio, coi numeri che ci sono davvero
 from . import nessuno_fuori  # ogni documento letto e finito da qualche parte, e il documento chiesto per nome esiste davvero
 from . import quale_versione  # «rimettimi l'ultima che ha ancora tutti e dieci i capitoli»: quale versione ha tutto lo dice il codice
 from . import annullare  # «annulla» dopo un tentativo andato male disfaceva il lavoro buono di prima
@@ -5418,6 +5419,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if azione in ("foglio", "scrivi") and not pronto and (no := await _prima_si_legge(stato, pc, "pc_foglio" if azione == "foglio" else nome, a)):
         return no
     if azione == "foglio":   # «se manca il telefono non aggiungerla» (26/12/2026)
+        aggiunti_da_me.voleva(stato, a)
         a, senza = nessuno_fuori.senza_incompleti(stato, a, estranei.intera(stato))
         if senza.startswith("NON "):
             return senza
@@ -5473,6 +5475,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     dentro_i_documenti.rinominati(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
     riga_nominata.segna(stato, azione, a, esito)
+    aggiunti_da_me.segna(stato, {**a, "azione": azione}, esito.get("testo"))
+    in_piu += aggiunti_da_me.nota(stato, esito.get("testo")) if azione == "foglio" else ""
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and numero_detto.numeri(stato, a, estranei.intera(stato)):
         numero_detto.segna(stato, a, esito, await _foglio_com_e(stato, pc, a))
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
