@@ -5300,7 +5300,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note = ""
-    for passa in (tabelle_scritte.a_capo, da_non_scrivere.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
+    for passa in (tabelle_scritte.senza_comandi, tabelle_scritte.a_capo, da_non_scrivere.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no

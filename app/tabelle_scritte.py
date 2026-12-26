@@ -311,5 +311,60 @@ def a_capo(stato: dict, a: dict) -> tuple[dict, str, str]:
     return {k: _coi_capi(v, k) if k in _COL_TESTO else v for k, v in a.items()}, "", ""
 
 
+# ---- un comando finito nel testo: nella lettera si leggeva «[{"titolo": "Oggetto", "testo": "Gentile centro…» (26/12/2026)
+
+_COMINCIA = re.compile(r"\s{0,9}(?:```(?:json)?\s{0,3})?(?:crea_(?:file|presentazione)\s?\(\s{0,3})?")
+_UN_COMANDO = re.compile(_COMINCIA.pattern + r"[\[{][\[{\s]{0,8}[\"'](?:titolo|testo|sezioni|formato|title|text|content|contenuto)[\"']\s{0,3}:")
+_UNA_VOCE = re.compile(r"\"(titolo|testo|title|text|content|contenuto)\"\s{0,3}:\s{0,3}\"")
+
+
+def _voce_per_voce(t: str) -> tuple[list[dict], bool]:
+    """Un comando che non si apre («…"testo": "Il corso "antincendio" va rifatto"}]», con le virgolette dentro alle virgolette): (le sue parti, c'e' tutto)."""
+    voci, fuori, tutto = list(_UNA_VOCE.finditer(t))[:200], [], True
+    tutto = not voci or not t[:voci[0].start()].strip(" \t\n,[{")
+    for m, poi in zip(voci, [*voci[1:], None]):
+        dentro = t[m.end():poi.start() if poi else len(t)].rstrip()
+        coda = re.search(r"\"[\s,}\]\[{)`]{0,12}\Z", dentro)
+        tutto = tutto and bool(coda) and not re.search(r"\"\s{0,3}[,}]\s{0,3}\{?\s{0,3}\"\w{2,20}\"\s{0,3}:", dentro) and (bool(poi) or "}" in coda[0])
+        testo = (dentro[:coda.start()] if coda else dentro).replace("\\\"", "\"").replace("\\n", "\n")
+        titolo = m[1] in ("titolo", "title")
+        if titolo or not fuori or fuori[-1]["testo"]:
+            fuori.append({"titolo": "", "testo": ""})
+        fuori[-1]["titolo" if titolo else "testo"] = testo
+    return [p for p in fuori if p["titolo"] or p["testo"]], tutto and bool(fuori)
+
+
+def senza_comandi(stato: dict, a: dict) -> tuple[dict, str, str]:
+    """Prima di crea_file: se il testo di una parte e' a sua volta un comando valgono le parti scritte li' dentro. Se e' tagliato, o non si legge, una volta si chiede di rifarlo."""
+    testo_di = lambda s: s if isinstance(s, str) else next((s[k] for k in _TESTI if isinstance(s.get(k), str)), "") if isinstance(s, dict) else ""  # noqa: E731
+    parti_sue = a["sezioni"] if isinstance(a.get("sezioni"), list) else [a.get("sezioni")]
+    if a.get("azione") or not any(_UN_COMANDO.match(testo_di(s)[:200]) for s in parti_sue):
+        return a, "", ""
+    from . import estranei, strumento_giusto
+    if re.search(r"\b(?:json|api|codice|programma\w{0,5}|script|javascript|python)\b", estranei.intera(stato)[:20_000], _I):   # vuole vedere proprio quello
+        return a, "", ""
+    fuori, cambiato = [], False
+    for s in parti_sue:
+        if not _UN_COMANDO.match((testo := testo_di(s))[:200]):
+            fuori.append(s)
+            continue
+        dentro = re.sub(r"[)\s`]{1,9}\Z", "", testo[_COMINCIA.match(testo).end():])
+        letto = strumento_giusto._scritto(dentro) if dentro[-1:] in "]}" else None
+        if isinstance(letto, dict) and _pieno(letto.get("sezioni")):
+            letto = letto["sezioni"]
+        sue, tutto = ([p for p in parti(letto) if p["titolo"] or p["testo"]], True) if letto else _voce_per_voce(dentro)
+        if (not sue or not tutto) and not stato.get("comando_nel_testo"):
+            stato["comando_nel_testo"] = True
+            return a, "", (f"NON CREATO ANCORA: in «sezioni» c'e' un comando scritto a meta', e nel documento si leggerebbe «{testo.strip()[:60]}…». Rifai la chiamata con «sezioni» fatto cosi': "
+                           "[{\"titolo\": \"\", \"testo\": \"il testo intero\"}], e dentro al testo le virgolette « ».")
+        if not sue:
+            fuori.append(s)
+            continue
+        if isinstance(s, dict) and str(s.get("titolo") or "").strip() and not sue[0]["titolo"]:
+            sue[0]["titolo"] = s["titolo"]
+        fuori, cambiato = [*fuori, *sue], True
+    return ({**a, "sezioni": fuori} if cambiato else a), "", ""
+
+
 COME_SI_FA = ("Per un foglio Excel servono le righe. Rifai la chiamata cosi': «fogli»: [{\"nome\": \"Foglio 1\", \"righe\": [[\"Data\", \"Negozio\", \"Importo\"], [\"14/12/2026\", \"Vivaio Verdi\", 132.75]]}], "
               "con una lista per ogni riga: la prima coi nomi delle colonne, poi i dati veri, i numeri scritti come numeri.")
