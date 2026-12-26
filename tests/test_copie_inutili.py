@@ -92,5 +92,104 @@ from app import file_pc as F  # noqa: E402
 
 for prima, dopo in (("E adesso?.txt", "E adesso.txt"), ("Che dici ?.docx", "Che dici.docx"), ("a: b.txt", "a b.txt"), ("Relazione .txt", "Relazione .txt")):
     ver(F._nome_buono(prima) == dopo, f"sul PC {prima!r}", F._nome_buono(prima))
+# ---- lo stesso documento con un altro titolo, nato in due tappe (26/12/2026): «Lettera accettazione preventivo - Pontelungo» e «Lettera di accettazione preventivo», due file e due pulsanti
+import carte_finte as CF  # noqa: E402
+import docx  # noqa: E402
+
+from app import documenti, nella_cartella  # noqa: E402
+
+WORD, EXCEL, PDF = (documenti.TIPI[k][0] for k in ("word", "excel", "pdf"))
+
+
+def due(chiesto, primo, secondo, tipo=WORD, letti=None, altro_tipo=None):
+    """(il secondo prende il posto del primo, con che titolo si salva)"""
+    s = {"documenti_letti": letti or {}, "messages": [{"role": "user", "content": chiesto}], "user_message": chiesto}
+    for t, (titolo, dentro) in ((tipo, primo), (altro_tipo or tipo, secondo)):
+        a = {"titolo": titolo, **({"sezioni": [{"titolo": "", "testo": dentro}]} if isinstance(dentro, str) else {"fogli": [{"nome": "x", "righe": dentro}]})}
+        uno = nella_cartella.uno_di_questi(chiesto, nella_cartella.EST[t])
+        r = C.rifatto(s, C.quale(s, t, a, uno, chiesto), a, uno, chiesto)
+    return r, a["titolo"]
+
+
+lett = lambda a_chi, corpo, firma="Teresa Orsini": f"{a_chi},\n{corpo}\nCordiali saluti\n{firma}"  # noqa: E731
+PREV = [["Ditta", "Prezzo", "Scade"], ["Serramenti Pontelungo", "1.551,00 €", "31/03/2027"], ["Serramenti Acquachiara", "1.620,00 €", "31/03/2027"], ["Infissi Verdalba", "1.780,00 €", "28/02/2027"]]
+STESSO = {
+    "le due lettere di ambra": (CF.PORTONCINO, *((x["titolo"], x["sezioni"][0]["testo"].replace("\\n", "\n")) for x in (CF.LETTERA_AMBRA, CF.LETTERA_AMBRA_2)), WORD, CF.lette(CF.PREVENTIVI, "Portoncino")),
+    "una disdetta": ("Scrivimi in Word la disdetta della palestra Olimpia, la tessera è la 4471", ("Disdetta abbonamento", lett("Spett.le Palestra Olimpia", "con la presente disdico l'abbonamento, tessera n. 4471.")),
+                     ("Lettera di disdetta abbonamento", lett("Gentile Palestra Olimpia", "vi comunico che non intendo rinnovare. La mia tessera è la 4471, vi chiedo una conferma scritta."))),
+    "un sollecito": ("Prepara un sollecito in Word a Bianchi per la fattura 118 di 480 euro", ("Sollecito fattura 118", lett("Gentile signor Bianchi", "la fattura 118 di 480,00 euro risulta ancora aperta.")),
+                     ("Sollecito di pagamento fattura 118", lett("Egregio signor Bianchi", "le ricordo che non ci è arrivato il saldo di 480 euro, fattura n. 118. La prego di provvedere."))),
+    "in inglese": ("Write a letter in Word to Verdolini Gym to cancel my membership 88213", ("Cancellation letter", lett("Dear Verdolini Gym", "please cancel my membership number 88213 from next month.")),
+                   ("Membership cancellation letter", lett("Dear Verdolini Gym", "I am writing to end my membership (88213). Please confirm in writing."))),
+    "una richiesta alla scuola": ("Scrivimi una lettera per la preside Ferri: chiedo un permesso il 12/01/2027 per Denis", ("Richiesta permesso", lett("Gentile preside Ferri", "chiedo un permesso per Denis il 12/01/2027.")),
+                                  ("Richiesta di permesso per Denis", lett("Gentile Dott.ssa Ferri", "la prego di autorizzare l'uscita anticipata di mio figlio Denis nel giorno 12/01/2027, per una visita medica."))),
+    "una relazione senza destinatario, con la firma": ("Fammi una relazione in Word del sopralluogo di via Lunga 214", ("Relazione sopralluogo", "Sopralluogo in via Lunga 214.\nIl tetto perde.\nMarco Bruni"),
+                                                       ("Relazione del sopralluogo", "Ho visto la casa di via Lunga 214: il tetto perde da due punti e va rifatto.\nMarco Bruni")),
+    "in PDF": ("Fammi un PDF con la richiesta di rimborso ad Assicura, polizza 77120", ("Richiesta rimborso", lett("Spett.le Assicura", "chiedo il rimborso, polizza 77120.")), ("Richiesta di rimborso polizza", lett("Gentile Assicura", "in riferimento alla polizza 77120 vi chiedo il rimborso del danno.")), PDF),
+    "un foglio coi numeri scritti in un altro modo": ("Fammi un foglio Excel coi preventivi", ("preventivi_portoncino", PREV), ("Preventivi validi", [["ditta", "prezzo", "scade"], ["Serramenti Pontelungo", 1551, "2027-03-31"], ["Serramenti Acquachiara", 1620, "2027-03-31"], ["Infissi Verdalba", 1780, "2027-02-28"]]), EXCEL),
+    "un foglio con una riga in piu'": ("Fammi una tabella Excel con le spese", ("Spese", [["Cosa", "Euro"], ["Luce", 80], ["Gas", 120]]), ("Elenco spese", [["Cosa", "Euro"], ["Luce", 80], ["Gas", 120], ["Acqua", 40]]), EXCEL),
+    "stesso titolo, tutt'altre parole": ("Scrivimi in Word la disdetta della palestra Olimpia, la tessera è la 4471", ("Disdetta", lett("Spett.le Palestra Olimpia", "con la presente disdico l'abbonamento, tessera n. 4471.")), ("Disdetta", lett("Gentile Palestra Olimpia", "vi comunico che non rinnovo: tessera 4471, aspetto conferma."))),
+}
+for che, (chiesto, primo, secondo, *resto) in STESSO.items():
+    r = due(chiesto, primo, secondo, *resto)
+    ver(r == (True, primo[0]), f"e' lo stesso, col nome di prima: {che}", r)
+
+OLIMPIA = lett("Spett.le Palestra Olimpia", "con la presente disdico l'abbonamento, tessera n. 4471.")
+DUE = {
+    "due persone": ("Scrivimi una lettera di sollecito", ("Sollecito Rossi", lett("Gentile signor Rossi", "la fattura 118 di 480,00 euro è aperta.")), ("Sollecito", lett("Gentile signor Bianchi", "la fattura 118 di 480,00 euro è aperta."))),
+    "ne ha chieste due versioni": ("Fammi due versioni in Word della disdetta della palestra Olimpia, tessera 4471", ("Disdetta", OLIMPIA), ("Disdetta breve", OLIMPIA)),
+    "una al comune e una alla scuola": ("Scrivi una lettera al comune e una alla scuola, pratica 4471", ("Lettera comune", lett("Spett.le Comune", "pratica 4471")), ("Lettera scuola", lett("Spett.le Scuola", "pratica 4471"))),
+    "stessa ditta, ma un'altra cosa": ("Scrivimi la disdetta della palestra Olimpia, tessera 4471", ("Disdetta palestra", OLIMPIA), ("Richiesta rimborso palestra", lett("Spett.le Palestra Olimpia", "chiedo il rimborso della quota versata, tessera n. 4471."))),
+    "un altro anno nel titolo": ("Fammi la relazione in Word", ("Relazione 2025", "Sopralluogo in via Lunga 214.\nIl tetto perde.\nMarco Bruni"), ("Relazione 2026", "Sopralluogo in via Lunga 214.\nIl tetto perde.\nMarco Bruni")),
+    "un'altra fattura": ("Scrivi il sollecito a Bianchi", ("Sollecito fattura 118", lett("Gentile signor Bianchi", "manca il saldo di 480,00 euro.")), ("Sollecito fattura 131", lett("Gentile signor Bianchi", "manca il saldo di 480,00 euro."))),
+    "un appunto al posto della lettera": ("Scrivimi la disdetta della palestra Olimpia, tessera 4471", ("Disdetta palestra", OLIMPIA + "\n" + "Vi chiedo inoltre di restituirmi il deposito e di confermare per iscritto la data di chiusura dell'abbonamento. " * 2), ("Disdetta", "Spett.le Palestra Olimpia\n4471\nTeresa Orsini")),
+    "nessun numero in comune": ("Scrivimi una lettera per la palestra Olimpia", ("Lettera palestra", lett("Spett.le Palestra Olimpia", "vi ringrazio per la prova di ieri.")), ("Lettera", lett("Spett.le Palestra Olimpia", "vorrei sapere gli orari del nuoto."))),
+    "un confronto e la lettera": ("Leggi i preventivi e scrivimi la lettera per chi costa meno", ("Confronto preventivi", "Pontelungo 1.551,00\nVerdalba 1.780,00\nAcquachiara 1.620,00"), ("Lettera accettazione", lett("Spett.le Serramenti Pontelungo", "accetto il preventivo da 1.551,00 euro."))),
+    "un foglio con altre righe": ("Fammi un foglio Excel con le spese", ("Spese casa", [["Mese", "Che cosa", "Euro"], ["Gennaio", "Luce", 50], ["Febbraio", "Luce", 60]]), ("Spese ufficio", [["Mese", "Che cosa", "Euro"], ["Gennaio", "Luce", 210], ["Febbraio", "Luce", 190]]), EXCEL),
+    "un foglio per un altro anno": ("Fammi un foglio Excel con le spese", ("Spese 2025", [["Cosa", "Euro"], ["Luce", 80], ["Gas", 120]]), ("Spese 2026", [["Cosa", "Euro"], ["Luce", 80], ["Gas", 120]]), EXCEL),
+    "un foglio per ogni mese": ("Fammi un foglio Excel per ogni mese", ("Turni gennaio", PREV), ("Turni", PREV), EXCEL),
+    "solo una parte delle righe": ("Fammi un foglio Excel coi preventivi", ("Preventivi", PREV), ("Il meno caro", PREV[:2]), EXCEL),
+}
+for che, (chiesto, primo, secondo, *resto) in DUE.items():
+    r = due(chiesto, primo, secondo, *resto)
+    ver(r == (False, secondo[0]), f"restano tutti e due: {che}", r)
+r = due("Scrivimi la disdetta della palestra Olimpia, tessera 4471", ("Disdetta palestra", OLIMPIA), ("Disdetta", OLIMPIA), WORD, None, PDF)
+ver(r == (False, "Disdetta"), "uno in Word e uno in PDF: due file", r)
+s = {"righe_senza_posto": {"Vecchio": [("a.pdf", "x")]}, "creati_qui": {f"{EXCEL} Vecchio": {"Luce | 80", "Gas | 120"}}}
+a = {"titolo": "Nuovo", "fogli": [{"righe": [["Luce", 80], ["Gas", 120]]}]}
+ver(C.quale(s, EXCEL, a, True, "un foglio") == f"{EXCEL} Vecchio" and a["titolo"] == "Vecchio" and not s["righe_senza_posto"], "chi mancava nel foglio di prima non si dice piu'", s["righe_senza_posto"])
+s = {"creati_qui": {f"{EXCEL} None": {"Luce | 80", "Gas | 120"}}}
+ver(C.quale(s, EXCEL, a := {"titolo": "Nuovo", "fogli": [{"righe": [["Luce", 80], ["Gas", 120]]}]}, True, "un foglio") == f"{EXCEL} None" and not a["titolo"], "il primo era senza titolo", a)
+import time  # noqa: E402
+
+for storto in ("", None, 7, [], {"a": 1}, "1" * 60_000, "a | " * 20_000, "Gentile " * 20_000, "12/12/2026 " * 9000, "\n".join(f"{i} | Rossi {i} | {i},50 | 12/01/2027" for i in range(4000))):
+    s, prima = {}, time.time()
+    for titolo in ("Uno", "Due"):
+        a = {"titolo": titolo, "sezioni": storto, "fogli": storto}
+        C.rifatto(s, C.quale(s, EXCEL, a, True, str(storto)), a, True, str(storto)), C.rifatto(s, C.quale(s, WORD, a, True, str(storto)), a, True, str(storto))
+    ver(time.time() - prima < 1.5, f"testo storto o enorme: {str(storto)[:14]!r}", time.time() - prima)
+
+# ---- le richieste intere
+import re  # noqa: E402
+
+
+def metti(carte, cartella):
+    pulita()
+    (DOC / cartella).mkdir(parents=True, exist_ok=True)
+    for n, t in carte.items():
+        (DOC / cartella / re.sub(r"\.\w+$", ".txt", n)).write_text(t, encoding="utf-8")
+    return [("pc_file_leggi", {"azione": "leggi", "cartella": f"Documenti/{cartella}", "file": ", ".join(re.sub(r"\.\w+$", ".txt", n) for n in carte)})]
+
+
+word = lambda: {p.name: "\n".join(x.text for x in docx.Document(p).paragraphs) for p in DOC.rglob("*.docx")}  # noqa: E731
+LEGGE = metti(CF.PREVENTIVI, "Portoncino")
+r, volte = H.jack(CF.PORTONCINO, LEGGE, [("pc_file_cambia", {"azione": "sposta", "cartella": "Documenti/Portoncino", "file": ["offerta_ottobre.txt", "documento senza titolo.txt"], "dove": "Scaduti"})],
+                  [("crea_file", CF.FOGLIO_AMBRA)], [("crea_file", CF.FOGLIO_AMBRA)], [("crea_file", CF.LETTERA_AMBRA)], [("crea_file", CF.LETTERA_AMBRA_2)], "Fatto: foglio e lettera sono in Portoncino.")
+ver(list(word()) == ["Lettera accettazione preventivo - Pontelungo.docx"] and "riuscite a eseguire il montaggio" in "".join(word().values()), "ambra: una lettera sola, col nome di prima e dentro l'ultima", word())
+ver(r["reply"].count("📎") == 2, "e due pulsanti: il foglio e la lettera", r["reply"])
+FAI = "Leggi i preventivi nella cartella Portoncino dei Documenti. Scrivimi una lettera in Word a Serramenti Pontelungo, dove accetto il preventivo 2231, e una a Infissi Verdalba, dove dico di no. Salvale in Portoncino."
+A, B = [("crea_file", {"formato": "word", "titolo": t, "sezioni": [{"testo": lett(chi, corpo, "Ettore Salvi")}]}) for t, chi, corpo in (("Accettazione", "Spett.le Serramenti Pontelungo", "accetto il preventivo 2231 da 1.551,00 euro."), ("Rifiuto", "Spett.le Infissi Verdalba", "ho scelto un'altra ditta, che chiede 1.551,00 euro."))]
+H.jack(FAI, metti(CF.PREVENTIVI, "Portoncino"), [A], [B], "Ecco le due lettere.")
+ver(sorted(word()) == ["Accettazione.docx", "Rifiuto.docx"], "due lettere chieste: restano due", word())
 assert H
 fine()

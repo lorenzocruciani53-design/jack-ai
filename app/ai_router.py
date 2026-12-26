@@ -5733,7 +5733,7 @@ async def _sul_suo_pc(stato: dict, argomenti: dict, tipo: str, dati: bytes, fine
         return ""
     modo, utente = stato.get("modo") or permessi_code.PREDEFINITO, stato["username"]
     messi, suo = stato.setdefault("messi_sul_pc", {}), {**(stato["chi"].argomenti if stato.get("chi") else {})}
-    nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo], messi)
+    nome = nella_cartella.nome(chiesto, argomenti.get("titolo"), nella_cartella.EST[tipo], () if rifatto else messi)
     a = {"azione": "scrivi", "file": [nome], "dati": base64.b64encode(dati).decode(), **suo}
     if messi.get(nome.lower()) and (rifatto or not nella_cartella.piu_d_uno(chiesto)):   # rifatto in questa risposta: prende il posto di quello di prima, che l'aveva messo Jack
         a.update(file=[messi[nome.lower()]], sostituisci=True)
@@ -8392,7 +8392,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
                 argomenti.get("fogli"), argomenti.get("tabella"), guai := [])
             stato["media"].append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
-            rifatto = copie_inutili.rifatto(stato, quale := f"{tipo} {argomenti.get('titolo')}", argomenti, nella_cartella.uno_di_questi(estranei.intera(stato), nella_cartella.EST.get(tipo, "")))
+            uno = nella_cartella.uno_di_questi(estranei.intera(stato), nella_cartella.EST.get(tipo, ""))
+            rifatto = copie_inutili.rifatto(stato, quale := copie_inutili.quale(stato, tipo, argomenti, uno, estranei.intera(stato)), argomenti, uno, estranei.intera(stato))   # quale: anche con un altro titolo e' quello di prima
             if (era := (da_rifare := stato.setdefault("fogli_da_rifare", {})).pop(quale, None)) in stato["media"] or rifatto and (era := stato.setdefault("creati_media", {}).get(quale)) in stato["media"]:   # rifatto con le formule giuste: quello di prima non serve piu'
                 stato["media"].remove(era)
             stato.setdefault("creati_media", {})[quale] = stato["media"][-1]

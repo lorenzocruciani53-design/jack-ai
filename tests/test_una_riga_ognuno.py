@@ -258,7 +258,7 @@ ver(not any("Controllo automatico" in str(m.get("content")) for m in volte[-1]) 
 r, volte = C.jack(SOLO_FOGLIO, casa(CF.ATTESTATI, "Attestati"), SBAGLIATO, SBAGLIATO, "Ecco il foglio con tutti i corsi.")
 ver(list(scritto().values()) == [[CF.TESTA_ACERO, *CF.SETTE]] and "Attenzione" not in r["reply"], "la manda sbagliata due volte: le righe le mette l'app", (scritto(), r["reply"][:300]))
 r, volte = C.jack(CF.PORTONCINO, casa(CF.PREVENTIVI, "Portoncino"), [("crea_file", CF.FOGLIO_AMBRA)], [("crea_file", CF.FOGLIO_AMBRA)], "Ho fatto il foglio coi preventivi ancora validi.")
-ver([r2[0] for r2 in next(iter(scritto().values()))[1:]] == ["Serramenti Pontelungo", "Serramenti Acquachiara", "Infissi Verdalba", "Falegnameria Tre Querce", "Officina Ferro Antico"], "i cinque preventivi validi, dal meno caro", scritto())
+ver([r2[0] for r2 in next(iter(scritto().values()))[1:]] == ["Serramenti Pontelungo", "Serramenti Acquachiara", "Verdalba", "Falegnameria Tre Querce", "Officina Ferro Antico"], "i cinque preventivi validi, dal meno caro, e «Vedralba» scritto giusto", scritto())
 r, volte = C.jack(CF.PORTONCINO, casa(SENZA_IVA, "Portoncino"), [("crea_file", CF.FOGLIO_AMBRA)], [("crea_file", CF.FOGLIO_AMBRA)], *["Ecco il foglio coi preventivi ancora validi."] * 6)
 ver("PREV_88.txt" in r["reply"] and "queste righe non ci sono" in r["reply"], "se una riga non si sa scrivere, in fondo alla risposta c'e' chi manca", r["reply"][:900])
 
