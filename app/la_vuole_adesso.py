@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from . import estranei, fatto_lingue, in_ordine, in_quale_cartella, vuole_fare
+from . import estranei, fatto_lingue, in_ordine, in_quale_cartella, pronti_file, vuole_fare
 from .quale_riga import liscio
 
 # ---- «fammi vedere prima»
@@ -151,7 +151,7 @@ def la_ordina(chiesto) -> bool:
     lingua = fatto_lingue.lingua(scritto)
     for frase in re.split(r"[.;!?\n]+", tutto)[:60]:
         frase = " ".join(frase.split())[:900]
-        if any(not _NON_E_UN_ORDINE.search(frase[:m.start()] + " ") for r in _ALTROVE.get(lingua) or _VAI for m in r.finditer(frase)):
+        if any(not _NON_E_UN_ORDINE.search(frase[:m.start()] + " ") for r in (*_ALTROVE.get(lingua, ()), *_VAI) for m in r.finditer(frase)):   # «dividi i download per tipo» sembra inglese, e «dividi» lo dice solo lui
             return True
     pezzi = [f for f in re.split(r"(?<=[.;!?\n])\s++", scritto)[:60] if f.strip()]
     if any(vuole_fare.solo_sapere(f) for f in pezzi):   # «da noi le foto vanno in Foto. Trovami il preventivo»: racconta come fanno, e vuole un'altra cosa
@@ -188,7 +188,7 @@ _A_META = re.compile(r"\b(?:ma|pero|non|no|senza|tranne|solo|soltanto|prima|dopo
 
 def divide(chiesto) -> bool:
     """«Me la metti in ordine? Le foto in Foto…»: e' una cartella da dividere, e non «quante battute ha Viola in Spegni la luce»."""
-    return in_quale_cartella.vuole(chiesto) or fatto_lingue.lingua(chiesto) not in ("", "it") and in_ordine.vuole(chiesto) and len(in_ordine.regole(chiesto)) >= 2
+    return in_quale_cartella.vuole(chiesto) or bool(pronti_file.gruppi(chiesto)) and not in_quale_cartella._solo_le_cartelle(str(chiesto)) or fatto_lingue.lingua(chiesto) not in ("", "it") and in_ordine.vuole(chiesto) and len(in_ordine.regole(chiesto)) >= 2
 
 
 def subito(stato: dict, cartelle: list[str]) -> bool:

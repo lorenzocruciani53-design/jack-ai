@@ -667,6 +667,12 @@ def _mossi(o: dict, a: dict) -> list[str]:
     return list(dict.fromkeys(fuori))
 
 
+def _del_tipo(o: dict, a: dict) -> list[str]:
+    """«foto», per mese: il PC le prende tutte, anche quella che l'utente ha detto di lasciare li' (26/12/2026)."""
+    tipi = {e for t in _file(a) for r, ee in _TIPI if re.match(r, liscio(t)) for e in ee.split()}
+    return [f for f in _mossi(o, {**a, "file": ["*"]}) if f.rpartition(".")[2].lower() in tipi] if tipi else []
+
+
 def con_l_arrivo(stato: dict, azione: str, a: dict) -> dict:
     """«sposta» le foto, con la sola «cartella»: Foto. Quei file li ha visti nella cartella di sopra: Foto e' dove devono andare, non dove stanno (la stessa chiamata sbagliata quattro volte, 24/12/2026)."""
     detti, sua = _file(a), str(a.get("cartella") or "").strip()
@@ -700,8 +706,9 @@ def prima(stato: dict, a: dict) -> str:
     if not o or not o.get("con_regole") or not o.get("va_in"):
         return ""
     mossi, arrivo = _mossi(o, a), _ultima(str(a.get("in") or ""))
+    presi = mossi or _del_tipo(o, a)
     storti = {f: o["va_in"][f] for f in [*mossi, *_ripresi(o, a)] if f in o["va_in"] and (a.get("per") or _ultima(o["va_in"][f]) != arrivo)}
-    fermi, firma = [f for f in mossi if f in o["fermi"] or f in o.get("restano", ())], json.dumps([sorted(mossi or storti), arrivo], ensure_ascii=False)
+    fermi, firma = [f for f in presi if f in o["fermi"] or f in o.get("restano", ())], json.dumps([sorted(presi or storti), arrivo], ensure_ascii=False)
     if not (storti or fermi) or firma in o.setdefault("ripensati", []):
         return ""
     o["ripensati"].append(firma)
@@ -761,6 +768,8 @@ def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:
         return
     if azione == "annulla":
         o["dove"], o["nuovo_nome"] = {}, {}
+    elif azione == "sposta" and a.get("per") and int(esito.get("quanti") or 0):   # divisi dal PC, uno per uno: dire «sono nella cartella sbagliata» faceva spostare di nuovo le foto, e diventavano «DSC_0412 (2).jpg» (26/12/2026)
+        stato.pop("in_ordine", None)
     elif azione == "sposta" and int(esito.get("quanti") or 0):
         nomi, nuovi, li = _com_erano(esito), o.setdefault("nuovo_nome", {}), str(esito.get("in") or "")
         torna = {n: f for f, n in nuovi.items()}   # gia' spostata una volta, e li' le era toccato un nome nuovo

@@ -3,6 +3,7 @@
 Provando con un'AI vera: «mi fai una cartella per ogni materia…», ventun file. Sotto l'elenco c'erano gia' le chiamate giuste, con scritto «falle tutte insieme»: lei ne ha fatte altre, ha smistato per tipo, ha
 sbagliato i nomi delle cartelle, e l'app interveniva solo alla fine, quando i file non erano piu' dov'erano. Quello che e' sicuro non ha bisogno di lei.
 - adesso():           gli spostamenti sicuri, tutti insieme, appena vista la cartella: li fa al_posto_suo.subito, coi permessi di sempre;
+- per_gruppi():       «le foto in una cartella per ogni anno»: le divide il PC, che la data la legge, e di nessun file c'e' da capire dove va. Solo se la richiesta dice quello e basta: «quelle di Anna», «solo il 2024» li decide l'AI;
 - quella_chiesta():   la cartella che ha davanti e' proprio quella di cui parla l'utente, e si sa dove vanno le cartelle nuove. Guardando il Desktop per cercarne un'altra non si sposta niente;
 - nota():             dopo, per l'AI: che cosa e' gia' al suo posto, che cosa resta e perche'. Cosi' non lo rifa', e lo racconta giusto;
 - o_la_fa_vedere():   «fammi vedere prima»: all'AI arriva la divisione da mostrare, senza chiamate. ferma() rimanda indietro uno spostamento fatto lo stesso.
@@ -13,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import estranei, in_ordine, in_quale_cartella, la_vuole_adesso
+from . import estranei, in_ordine, in_quale_cartella, la_vuole_adesso, nomi_da_esempio, pronti_file
 from .quale_riga import liscio
 
 # ---- e' proprio la cartella di cui parla?
@@ -97,8 +98,48 @@ def quella_chiesta(chiesto, cartella: str, arrivi: list[str], aperta: str = "") 
 
 # ---- farlo subito
 
+_CHE_PER = re.compile(rf"\b(?:{pronti_file._CHE_PER})\b", re.IGNORECASE)
+_NEUTRE = frozenset("""un po mucchio sacco tanto tanta tanti tante tantissime tantissimi divers diverso diversa diversi diverse vari varie ciascuno ciascuna ciascun separato separata separati separate nuova nuove sottocartella sottocartelle rinfusa mescolate mescolati mischiate
+mischiati for confusione caos casino casini macello disordine puoi potresti riesci riusciresti devi dovresti serve servirebbe piacerebbe ciao jack adesso subito ora poi computer pc telefono base alla dalla mia le lo per favore quante quanti hello please can could would like need have there are lots many
+different one own them each year month every so by of on from mixed up mess thanks hi with""".split())
+
+
+def _dice_solo_quello(chiesto, cartella: str) -> bool:
+    """Quale cartella, che file, e «per anno»: nient'altro? «Le foto di Anna per anno», «solo quelle del 2024», «tranne…»: c'e' una cosa in piu'."""
+    testo = liscio(str(chiesto or "")[:3000]).replace("’", "'")
+    for p in sorted((liscio(p) for p in re.split(r"[\\/]+", str(cartella)) if p.strip()), key=len, reverse=True):   # «Da ordinare», «Mare 2024»: come si chiama la cartella non e' una richiesta
+        testo = re.sub(rf"(?<!\w){re.escape(p)}(?!\w)", " ", testo)
+    for r in (pronti_file._COSE, pronti_file._METTE, _CHE_PER):
+        testo = r.sub(" ", testo)
+    return not re.search(r"\d", testo) and all(p in in_ordine._VUOTE or p in _NEUTRE for p in re.findall(r"[^\W\d_]{3,}", testo))
+
+
+def le_divide_il_pc(stato: dict, chiesto, cartella: str, file: list[str]) -> dict:
+    """«Le foto in una cartella per ogni anno», «i download per tipo»: la data di una foto e il tipo di un file li legge il PC, e a un'AI non c'e' niente da chiedere. {"per", "file"}. {} = c'e' dell'altro, o non e' ancora il momento.
+    Una ricevuta no: la data puo' essere scritta dentro, e il file scaricato ieri."""
+    g = pronti_file.gruppi(chiesto)
+    if not g or g.get("azione") or g["file"] is None or g["per"] in ("anno", "mese", "giorno") and g["file"] not in (["foto"], ["video"]) or "gruppi" in (stato.get("pronti_partiti") or ()) or {"sposta", "copia", "annulla"} & set(stato.get("fatto_ai_file") or ()):
+        return {}
+    tipi = next((set(e.split()) for r, e in in_ordine._TIPI if g["file"] and re.match(r, g["file"][0])), set())
+    if sum(not tipi or f.rpartition(".")[2].lower() in tipi for f in file) < 2 or not _dice_solo_quello(chiesto, cartella) or not la_vuole_adesso.subito(stato, []):
+        return {}
+    return {"per": g["per"], "file": g["file"]} if quella_chiesta(chiesto, cartella, [], (stato.get("luogo_pc") or {}).get("cartella") or "") else {}
+
+
+def per_gruppi(stato: dict) -> list[tuple[str, dict]]:
+    """La chiamata che le divide, appena vista quella cartella (26/12/2026)."""
+    nome, detti, esito = next(iter((stato.get("fatti_pc") or [])[-1:]), ("", "", ""))
+    cartella, file = nomi_da_esempio.nell_elenco(esito) if nome == "pc_file_leggi" and '"elenca"' in str(detti) else ("", [])
+    if not file or not (g := le_divide_il_pc(stato, la_vuole_adesso.le_sue_parole(stato), cartella, file)):
+        return []
+    stato["gruppi_adesso"] = True
+    return [("pc_file_cambia", {k: v for k, v in {"azione": "sposta", "cartella": cartella, "file": g["file"], "per": g["per"]}.items() if v})]
+
+
 def adesso(stato: dict) -> list[tuple[str, dict]]:
     """Gli spostamenti di cui non c'e' da dubitare, quelli che nessuno ha ancora fatto. [] = come prima, li decide l'AI."""
+    if "pc_file_cambia" in str(stato.get("nomi_attivi") or "") and (gruppi := per_gruppi(stato)):
+        return gruppi
     o = stato.get("in_ordine") or {}
     if not o.get("sicuri") or not o.get("con_regole") or "pc_file_cambia" not in str(stato.get("nomi_attivi") or ""):
         return []
@@ -128,6 +169,9 @@ def _resta(o: dict) -> str:
 
 def nota(stato: dict) -> str:
     """Appena spostati dall'app: che cosa e' gia' fatto, e che cosa resta. "" = non se n'e' mosso nessuno, e l'esito lo dice da se'."""
+    if stato.pop("gruppi_adesso", False):
+        return ("(Controllo automatico di Jack, non dell'utente) I file li ha gia' divisi l'app, come ha chiesto l'utente: quante cartelle, e quali file in ognuna, e' scritto nell'esito qui sopra. Non spostarli di nuovo, e non fare altre cartelle.\n"
+                "Se l'utente ha chiesto anche altro, fallo adesso. Se no rispondigli: quanti file ci sono in ogni cartella.") if stato.get("mosso_dei_file") else ""
     o = stato.get("in_ordine") or {}
     if not o.pop("appena", False):
         return ""
