@@ -256,6 +256,13 @@ for programma, come in (("di adesso", di_adesso), ("gia' installato", di_prima))
     prepara("pezzi.xlsx", [["Pezzo", "Versione"], ["Pompa", "10.40b"], ["Valvola", "10.41"], ["Filtro", None]])   # fra i testi resta com'e' scritto
     _s, r = chiama("Riempi la colonna Versione di pezzi.xlsx, nei Documenti", "pezzi.xlsx", {"che": "compila", "righe": [{"Pezzo": "Filtro", "Versione": "10.50"}]})
     ver(dentro("pezzi.xlsx")[3][1] == "10.50", f"col programma {programma}, una versione resta scritta col punto", (r[:300], dentro("pezzi.xlsx")))
+    PEZZI = [["Versione", "Pezzo", "Prezzo"], ["10.40", "Pompa", None], ["10.41", "Valvola", None], ["10.42", "Filtro", None]]   # nella stessa riga la versione resta com'e', il prezzo e' un numero
+    for che, a, giusti in (("tre righe", {"che": "compila", "righe": [{"Versione": v, "Prezzo": p} for v, p in (("10.40", "0.70"), ("10.41", "12.10"), ("10.42", "73.00"))]}, [["10.40", "Pompa", 0.7], ["10.41", "Valvola", 12.1], ["10.42", "Filtro", 73]]),
+                           ("una nuova", {"che": "aggiungi", "righe": [{"Versione": "10.50", "Pezzo": "Tubo", "Prezzo": "0.90"}]}, [*PEZZI[1:], ["10.50", "Tubo", 0.9]]), ("una nuova senza i nomi", {"che": "aggiungi", "righe": [["10.50", "Tubo", "0.90"]]}, [*PEZZI[1:], ["10.50", "Tubo", 0.9]]),
+                           ("una colonna nuova", {"che": "colonna", "nome_colonna": "Costo", "valori": ["0.70", "12.10", "73.00"]}, [[*r, c] for r, c in zip(PEZZI[1:], (0.7, 12.1, 73))])):
+        prepara("pezzi.xlsx", PEZZI)
+        _s, r = chiama("Metti i prezzi in pezzi.xlsx, nei Documenti, aggiungi il Tubo 10.50 e una colonna Costo", "pezzi.xlsx", a)
+        ver(dentro("pezzi.xlsx")[1:] == giusti, f"col programma {programma}, {che}: la versione col punto e il prezzo numero", (r[:300], dentro("pezzi.xlsx")))
 foglio._Penna._da_solo = di_adesso
 for v, giusto in (("40-42", "40-42"), ("50/50", "50/50"), ("12/05/1988", datetime.datetime(1988, 5, 12)), ("2026-12-26", datetime.datetime(2026, 12, 26)), ("73.4", 73.4), ("25 dicembre 2026", datetime.datetime(2026, 12, 25))):
     prepara("soldi.xlsx", CASSA)

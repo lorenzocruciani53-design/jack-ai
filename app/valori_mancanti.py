@@ -21,7 +21,7 @@ from . import argini, foglio, lascia_scritte, pronti_fogli
 MASSIMO, LUNGA = 40, 3_000   # righe elencate una per una, e caratteri della chiamata: oltre, basta dire come si fa
 _I = re.IGNORECASE
 _PUNTINI = re.compile(r"\s{0,3}(?:…|\.{3}|<[^<>\n]{1,200}>)\s{0,3}")   # quelli delle chiamate pronte: «…», «<le parole della riga>»
-_COL_PUNTO = re.compile(r"\s{0,3}\d{1,2}\.\d{1,2}\s{0,3}")
+_COL_PUNTO, _NON_ESISTE = re.compile(r"\s{0,3}\d{1,2}\.\d{1,2}\s{0,3}"), "e' una data che non esiste"
 _LI_VUOLE = re.compile(r"\bpuntini\b|\bdots\b|\bellipsis\b|[«\"“']\s?(?:…|\.{3})\s?[»\"”']", _I)   # «dove non lo sai metti "..."»
 _SVUOTA = re.compile(r"(?<!non )(?<!senza )(?<!don't )(?<!not )\b(?:s?vuota(?:mi|re|l[aeio]|gl\w{1,5})?\b|azzer\w*|(?:lasci|mett|rend)\w*\s(?:\S{1,20}\s){0,4}?(?:vuot[aeio]|in bianco)\b|togli\w*|tolg\w*|cancell(?!o\b|i\b)\w*|elimin\w*|rimuov\w*|leva(?:mi|re|l[aeio])?\b|"
                      r"(?:empty|clear|blank|erase|delete|remove|wipe|leere?n?)\b|l[öo]sch\w*|entfern\w*|vide[rz]?\b|efface\w*|supprim\w*|vac[ií]a\w*|borra\w*|quita\w*|esvazi\w*|apag\w*|limp\w*)", _I)
@@ -229,39 +229,48 @@ def _tutte(dati: bytes, nome: str, a: dict, chiesto) -> dict:
     return {**a, "quale": [f"riga {r}" for r in righe]} if 0 < len(righe) <= 2_000 else {}
 
 
-def _con_la_virgola(a: dict) -> dict:
-    """La stessa chiamata, coi «73.00» scritti «73,00»: solo quelli che non sono un giorno e un mese. La stessa di prima (proprio lei) se non ce ne sono."""
-    detti = 0
+def _giorno_che_non_c_e(v) -> bool:
+    """«73.00», «0.70»: come data non esiste. «12.10» si', ma quello il PC lo prende per un numero."""
+    if isinstance(v, str) and len(v) < 12 and _COL_PUNTO.fullmatch(v):
+        try:
+            foglio._data_detta(v)
+        except foglio.Errore:
+            return True
+    return False
 
-    def giusto(v):
-        nonlocal detti
-        if isinstance(v, str) and len(v) < 12 and _COL_PUNTO.fullmatch(v):
-            try:
-                foglio._data_detta(v)
-            except foglio.Errore:
-                detti += 1
-                return v.replace(".", ",")
-        return v
 
-    def dentro(v):
-        return {k: giusto(x) for k, x in v.items()} if isinstance(v, dict) else [giusto(x) for x in v] if isinstance(v, list) else giusto(v)
-    nuova = {**a, **{k: [dentro(r) for r in a[k]] if k == "righe" and isinstance(a[k], list) else dentro(a[k]) for k in ("righe", "valori", "valore") if k in a}}
-    return nuova if detti else a
+def _con_la_virgola(a: dict, errore: str) -> dict:
+    """La stessa chiamata coi «73.00» scritti «73,00», e solo nelle colonne che il PC ha rifiutato: la versione «10.40», in un'altra, resta com'e'."""
+    no = lambda v: isinstance(v, str) and f"«{' '.join(v.split())}» {_NON_ESISTE}" in errore  # noqa: E731
+    giusto = lambda v: v.replace(".", ",") if isinstance(v, str) and _COL_PUNTO.fullmatch(v) else v  # noqa: E731
+    nuova, righe = dict(a), a.get("righe")
+    if isinstance(righe, list):
+        voci = [r.items() if isinstance(r, dict) else enumerate(r) if isinstance(r, list) else () for r in righe]
+        colonne = {k for voce in voci for k, v in voce if no(v)}
+        nuova["righe"] = [{k: giusto(v) if k in colonne else v for k, v in r.items()} if isinstance(r, dict) else [giusto(v) if i in colonne else v for i, v in enumerate(r)] if isinstance(r, list) else r for r in righe]
+    if isinstance(a.get("valori"), list) and any(map(no, a["valori"])):
+        nuova["valori"] = [giusto(v) for v in a["valori"]]
+    if no(a.get("valore")):
+        nuova["valore"] = giusto(a["valore"])
+    return nuova
 
 
 async def _non_sono_date(a: dict, chiedi) -> dict:
     """I programmi gia' installati, in una colonna vuota, prendono «73.00» per il 73 di un mese che non c'e'. Si prova: se dicono di no per quello, la chiamata va con la virgola. In una colonna di date dicono di no anche cosi'."""
-    nuova = _con_la_virgola(a)
-    if nuova is a:
+    detti = [a.get("valore"), *(a["valori"] if isinstance(a.get("valori"), list) else ())]
+    for r in a["righe"] if isinstance(a.get("righe"), list) else ():
+        detti += r.values() if isinstance(r, dict) else r if isinstance(r, list) else ()
+    if not any(map(_giorno_che_non_c_e, detti)):
         return a
     prova = await chiedi({**a, "prova": True})
-    return nuova if not prova.get("ok") and "e' una data che non esiste" in str(prova.get("errore") or "") else a
+    errore = str(prova.get("errore") or "")
+    return a if prova.get("ok") or _NON_ESISTE not in errore else _con_la_virgola(a, errore)
 
 
 async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]:
     """(la chiamata da fare, una riga da aggiungere all'esito, perche' non si scrive). chiedi: un'azione sui file di quel PC."""
     a, in_piu, no = await _senza_vuoti(stato, a, chiesto, chiedi)
-    if not no and a.get("che") in ("compila", "aggiungi", "scrivi"):
+    if not no and a.get("che") in ("compila", "aggiungi", "scrivi", "colonna"):
         a = await _non_sono_date(a, chiedi)
     return a, in_piu, no
 
