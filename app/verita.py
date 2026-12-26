@@ -1583,8 +1583,8 @@ def _detta_altrove(stato: dict, testo) -> str:
     cambiano = _cambiano(stato)
     if any(n not in _FA_SOLO for n in cambiano):
         return ""
-    return fatto_lingue.detta(_chiesto_altrove(stato), testo, frozenset(_FA_SOLO[n] for n in cambiano), guardato=bool(_usati_ora(stato)), mai=not stato.get("fatte_in_chat"),
-                              sul_pc=bool(stato.get("sul_pc")))
+    return fatto_lingue.detta(_chiesto_altrove(stato), testo, frozenset(_FA_SOLO[n] for n in cambiano), guardato=bool(_usati_ora(stato)) or bool(_IN_LAVORO.get() or _MANO.get()),
+                              mai=not stato.get("fatte_in_chat"), sul_pc=bool(stato.get("sul_pc")))
 
 
 def _scritto_nel_team(stato: dict) -> bool:
