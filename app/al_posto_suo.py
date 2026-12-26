@@ -298,12 +298,15 @@ def _innocua(c: tuple[str, dict]) -> bool:
     return nome in _CAMBIANO and not (nome == "pc_file_cambia" and (a.get("azione") in ("cestina", "annulla", "stampa") or a.get("sostituisci")) or a.get("manda_a") or a.get("invio") or a.get("che") == "togli")
 
 
-def promessa(stato: dict, chiamate) -> None:
-    """Le chiamate che cambiano qualcosa, scritte dal codice con le parole dell'utente, e date all'AI: se risponde senza averle fatte, le fa l'app."""
+def promessa(stato: dict, chiamate, vista: bool = False) -> None:
+    """Le chiamate che cambiano qualcosa, scritte dal codice con le parole dell'utente, e date all'AI: se risponde senza averle fatte, le fa l'app.
+    vista: il foglio e' stato riletto adesso, e quel valore non c'e' (anche se in quel foglio l'AI ha gia' scritto dell'altro)."""
     prima = len(stato.get("date_pronte") or [])
     segna(stato, chiamate)
     da_fare = stato.setdefault("da_fare_lei", [])
     da_fare += [c for c in (stato.get("date_pronte") or [])[min(prima, 20):] or (pronte(chiamate) if isinstance(chiamate, str) else chiamate) if _innocua(c) and intera(c[1]) and c not in da_fare]
+    if vista:
+        stato["manca_di_sicuro"] = pronte(chiamate) if isinstance(chiamate, str) else list(chiamate)
 
 
 def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
@@ -311,7 +314,7 @@ def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     if not _si_puo(stato):
         return None
     attivi, gia = str(stato.get("nomi_attivi") or ""), stato.setdefault("fatte_dall_app", [])
-    va = lambda c: c[0] in attivi and c not in gia and not _gia_fatta(stato, *c)  # noqa: E731
+    va = lambda c: c[0] in attivi and c not in gia and (c in (stato.get("manca_di_sicuro") or ()) or not _gia_fatta(stato, *c))  # noqa: E731
     for c in pronte(nota):
         if (c[0] in _GUARDANO or c == stato.get("da_guardare") or c[0] == "pc_ognuno" and c[1].get("fai") == "leggi") and va(c):
             return c

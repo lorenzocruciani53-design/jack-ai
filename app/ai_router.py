@@ -38,6 +38,7 @@ from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import si_corregge  # «dal quattro al dieci, anzi no, all'undici»: vale l'ultima cosa che ha detto
 from . import mai_letti  # numeri da scrivere nel foglio mai letti da nessuna parte: prima si aprono i documenti
+from . import numero_detto  # «la piega 22 e il taglio uomo 19»: ogni numero finisce sulla riga che ha detto l'utente
 from . import medie  # la media, il piu' alto, «quante volte sopra 140», le battute di un copione: i conti li fa il codice
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
@@ -5403,6 +5404,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return permessi_code.motivo_blocco(modo, "normale")
     if azione in ("foglio", "scrivi") and not pronto and (no := await _prima_si_legge(stato, pc, "pc_foglio" if azione == "foglio" else nome, a)):
         return no
+    if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and (no := await _numeri_al_loro_posto(stato, pc, a)):
+        return no
     if azione == "foglio" and (no := per_codice.sbagliati(stato, a, estranei.intera(stato))):   # il numero che sta per scrivere non e' la somma di quei documenti (25/12/2026)
         return no
     if azione in ("foglio", "cambia_testo", "sposta_righe") and (no := quale_dei_due.nel_file(stato, a, estranei.chiesto(stato), estranei.intera(stato))):   # «segna che Conti ha pagato», e nel foglio ci sono Conti Sara e Conti Paolo
@@ -5452,6 +5455,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     dentro_i_documenti.rinominati(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
     riga_nominata.segna(stato, azione, a, esito)
+    if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and numero_detto.numeri(stato, a, estranei.intera(stato)):
+        numero_detto.segna(stato, a, esito, await _foglio_com_e(stato, pc, a))
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
@@ -5571,6 +5576,31 @@ async def _le_versioni(stato: dict, pc: dict, leggere: dict) -> str:
     for sopra in quale_versione.dove_sta_adesso(stato, estranei.intera(stato), ultimo) if ultimo else []:
         quale_versione.visto(stato, (await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": sopra}, attesa=40)).get("testo"))
     return quale_versione.nota(stato, estranei.intera(stato), ultimo) if ultimo else ""
+
+
+async def _foglio_com_e(stato: dict, pc: dict, a: dict) -> str:
+    """Il foglio riletto adesso, com'e' scritto. "" = non si legge."""
+    esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", **{k: a[k] for k in ("file", "cartella") if a.get(k)}}, attesa=40)
+    if not esito.get("ok") or not esito.get("dati"):
+        return ""
+    try:
+        testo, _nota = await _parole_di(esito)
+    except Exception:  # noqa: BLE001 - e' un controllo in piu': se non si legge, si va avanti senza
+        return ""
+    return f"«{esito.get('dove') or esito.get('nome')}»\n{testo}"
+
+
+async def _numeri_al_loro_posto(stato: dict, pc: dict, a: dict) -> str:
+    """«La piega 22 euro», e sta per scriverlo sulla barba. "" = va bene, o non si sa."""
+    chiesto = estranei.intera(stato)
+    if not numero_detto.letto(stato, a) and (letto := await _foglio_com_e(stato, pc, a)):
+        stato.setdefault("letti_pc", []).append(letto)
+    if not numero_detto.numeri(stato, a, chiesto):
+        return ""
+    prova = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {**a, "prova": True}, attesa=40) if a.get("che") == "scrivi" else {}
+    if no := numero_detto.fermo(stato, a, chiesto, str(prova.get("testo") or "") if prova.get("ok") else ""):
+        al_posto_suo.promessa(stato, no)
+    return no
 
 
 async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:

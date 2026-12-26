@@ -663,13 +663,21 @@ def _altre_righe(stato: dict, risposta: str) -> str:
     return dagli_appunti.restano(stato, risposta, estranei.intera(stato))
 
 
+def _un_numero(stato: dict, risposta: str) -> str:
+    """«La piega 22 e il taglio uomo 19»: nel foglio c'e' il 19, e la piega e' ancora a 20."""
+    from . import numero_detto   # solo qui: si appoggia a questo
+    if nota := numero_detto.manca(stato, risposta, estranei.intera(stato)):
+        al_posto_suo.promessa(stato, nota, vista=True)
+    return nota
+
+
 def _mai_salvato(stato: dict, risposta: str) -> str:
     """Tre spunte cambiate, «il cambio è stato salvato», e «Salva scheda» non l'ha premuto nessuno."""
     from . import mai_salvato   # solo qui: si appoggia a questo
     return mai_salvato.manca(stato, risposta, estranei.intera(stato))
 
 
-_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "mai scritti": _mai_scritti, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "nomi puliti": _nomi_puliti, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "mai scritti": _mai_scritti, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "nomi puliti": _nomi_puliti, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
 
 
 _ANCHE_SE_CHIEDE = ("del computer", "impostazione", "quella giusta", "la sua riga", "in ordine", "era li'", "tutte", "cerca ancora")

@@ -1697,6 +1697,10 @@ def _puo_dirlo(p: _Parole, riga: tuple[str, frozenset, frozenset]) -> bool:
     return all(map(c_e, p.parole)) and all(c_e(d) or any(abs(x - n) < 1e-9 for x in numeri) for n, d in p.numeri)
 
 
+# «Taglio e piega», «Spray per la piega»: un'altra voce, non quella che si chiama «Piega» e basta
+_COMPOSTA = re.compile(r"(?<!\w)(?:e|ed|con|per|di|del|dello|della|al|alla|senza|and|with|for|of|und|mit|fur|et|avec|pour|y|con|para|com)(?!\w)|[+&]")
+
+
 def _votate(t: _Tabella, p: _Parole, indice: _Indice | None = None) -> tuple[list[int], list[tuple[int, int]]]:
     """(le righe dei dati che dicono quelle parole, le caselle che dicono il contrario)."""
     f, voti = t.foglio, {}
@@ -1711,7 +1715,7 @@ def _votate(t: _Tabella, p: _Parole, indice: _Indice | None = None) -> tuple[lis
     righe = [r for r, _c in voti.get(alto, ())]
     if alto == 3 and len(p.parole) == 1 and not p.numeri and not p.date and not p.ore:   # «Rossi», e nella stessa colonna c'e' anche «Rossi Mario»: quale dei due? Con «tutte», tutti e due
         sue = {c for _r, c in voti[3]}
-        righe += [r for r, c in voti[2] if c in sue]
+        righe += [r for r, c in voti[2] if c in sue and not _COMPOSTA.search(cambia_parole._liscio(f.si_legge(r, c)))]   # «Taglio e piega» non e' «Piega»
     return sorted(righe), sorted(contrarie)
 
 
@@ -2025,6 +2029,15 @@ def _va_bene(t: _Tabella, nomi: list[str], parole: list) -> float:
     return sum(voti) / len(voti) if voti else 0
 
 
+def _come_la_dice(t: _Tabella, q) -> int:
+    """3 = c'e' una casella che dice proprio quello, 2 = una che lo dice insieme ad altro («Rossi Mario»), 1 = solo dentro al nome di un'altra cosa («Spray per la piega»), 0 = non c'e'."""
+    p, f, meglio = _Parole(q), t.foglio, 0
+    for r in t.dati:
+        v, c = p.nella_riga(f, f.celle.get(r, {}), t.c1, t.c2)
+        meglio = max(meglio, 3 if v == 3 else 0 if not v else 1 if _COMPOSTA.search(cambia_parole._liscio(f.si_legge(r, c))) else 2)
+    return meglio
+
+
 def _scegli(libro: _Libro, a: dict) -> tuple[_Foglio, _Tabella | None]:
     """Il foglio e la tabella giusti. «» = quello solo; se no quello che ha la colonna o le parole dette; se no il primo che si vede."""
     detto = " ".join(str(a.get("foglio") or "").split())
@@ -2039,6 +2052,10 @@ def _scegli(libro: _Libro, a: dict) -> tuple[_Foglio, _Tabella | None]:
         voti = [(max((_va_bene(t, nomi, parole) for t in f.tabelle), default=0), f) for f in visti]
         alto = max(v for v, _f in voti)
         migliori = [f for v, f in voti if v == alto and v > 0]
+        if len(migliori) > 1 and parole:   # «Piega» e' una riga di «Servizi»; in «Prodotti» c'e' solo «Spray per la piega»
+            come = [min(max((_come_la_dice(t, q) for t in f.tabelle), default=0) for q in parole) for f in migliori]
+            if sorted(come)[-2] < 2 and max(come) == 3:
+                migliori = [f for f, v in zip(migliori, come) if v == 3]
         if len(migliori) > 1:
             raise Errore(f"va bene per piu' fogli ({_elenco(f.nome for f in migliori)}): dimmi in quale, con «foglio»")
         visti = migliori or visti
