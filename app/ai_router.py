@@ -6865,7 +6865,8 @@ async def _apri_il_sito(stato: dict, pc: dict, argomenti: dict, modo: str) -> st
     stato["nel_sito"] = True
     if (dove := lavoro_pc.sito_tra_i_risultati(aperto, cerca)):
         dentro = await _esegui_browser(stato, pc, "pc_browser_apri", {**argomenti, "url": dove, "cosa": dove}, modo)
-        aperto = aperto if dentro.startswith("Errore") else dentro
+        if not dentro.startswith("Errore"):
+            aperto, stato["sito_scelto"] = dentro, re.sub(r"^www\.", "", str((stato.get("browser_dove") or {}).get(str(argomenti.get("mano") or 1)) or "").lower())
     return aperto if aperto.startswith("FERMATO") else lavoro_pc.NEL_SITO + await _cerca_nel_sito(stato, pc, "pc_browser_apri", argomenti, modo, aperto)
 
 
@@ -6884,8 +6885,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     utente, chat, pc_nome = stato["username"], stato.get("conv_id") or "", pc["nome"]
     if nome in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):  # qui: vale anche in una fila di gesti
         return fermo
-    if nome == "pc_browser_apri" and not argomenti.get("serie"):
-        return await _apri_il_sito(stato, pc, argomenti, modo)
+    if nome == "pc_browser_apri" and not argomenti.get("serie"):   # «apri kenzia», col sito che ha detto l'utente gia' aperto: si cerca li', non su internet
+        return await cerca_nel_sito.invece(stato, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo)) or await _apri_il_sito(stato, pc, argomenti, modo)
     if nome in _NOMI_BROWSER:
         return await _cerca_nel_sito(stato, pc, nome, argomenti, modo, await _esegui_browser(stato, pc, nome, argomenti, modo))
     if (cerca := _dritto_al_sito(stato, pc, nome, argomenti)):

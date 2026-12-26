@@ -1,14 +1,17 @@
 """La cosa che l'utente vuole non e' nella pagina, e il sito ha una casella per cercare: la cerca l'app (26/12/2026).
 
 Su un vivaio con migliaia di piante un'AI vera ha letto nove volte «questo sito ha la sua ricerca: scrivi li'», e nove volte ha cercato «Ciclamino», «Kenzia» e «Stella» dentro la pagina che aveva davanti: tre piante su cinque non le ha mai
-trovate. Cercare in un sito non cambia niente e non manda niente a nessuno: lo fa l'app, una volta per ogni cosa, e all'AI arrivano i risultati.
+trovate. Un'altra volta, col vivaio gia' aperto, ha chiesto di aprire «kenzia», «limone»: parole senza indirizzo, e il browser le cercava su internet, fuori dal sito che aveva detto l'utente. Le cure delle piante se l'e' inventate.
+Cercare in un sito non cambia niente e non manda niente a nessuno: lo fa l'app, una volta per ogni cosa, e se fra i risultati ce n'e' uno solo con quel nome apre la sua pagina.
+- fai():    la pagina ha risposto che quella cosa li' non c'e';
+- invece(): sta per uscire dal sito per cercarla.
 
 Solo le parole che ha scritto l'utente, mai quelle inventate dall'AI ne' quelle lette in un documento; mai con un modulo riempito a meta' davanti. Solo sul server."""
 from __future__ import annotations
 
 import re
 
-from . import elenco_visto, estranei, pc_pagina
+from . import elenco_di_prima, elenco_visto, estranei, lavoro_pc, pc_pagina
 from .quale_riga import liscio
 
 QUANTE = 12   # per lavoro
@@ -40,6 +43,73 @@ def _sue(cosa: str, chiesto: str) -> str:
     return chiesto[m.start():m.end()] if len(piatto) == len(chiesto) else piatta
 
 
+# ---- le caselle dei siti visti
+
+_TESTATA = re.compile(r"\(https?://(?:www\.)?([^/\s)]{3,80})[^\s)]{0,300}\)")
+_INDIRIZZO = re.compile(r"\((https?://[^\s)]{4,300})\)")
+_VOCE = re.compile(r"(?m)^\d{1,3}\. (campo di testo|area di testo|pulsante|link): ([^\n]{1,160})$")
+_STATO_DEL_CAMPO = re.compile(r"\s*\((?:contiene «[^»]*»|spento|chiuso|aperto|obbligatorio)\)")
+_SU_INTERNET = re.compile(r"\b(?:su|in|sul|sull'|da|via|con) ?(?:internet|google|web|rete|bing|duckduckgo)\b|\bonline\b|\baltr[io] sit[io]\b|\baltrove\b|\bon the (?:web|internet)\b|\bim (?:internet|netz)\b|\bsur (?:internet|le web)\b|\ben internet\b|\bna (?:internet|web)\b")
+_UN_INDIRIZZO = re.compile(r"://|\w\.[a-z]{2,}(?:\W|$)|localhost", re.IGNORECASE)
+
+
+def segna(stato: dict, esito: str) -> None:
+    """La casella di ricerca della pagina che ha davanti, e il suo indirizzo: serve quando sara' in un'altra."""
+    if not (dove := _INDIRIZZO.search(esito[:600])) or not (host := _TESTATA.search(esito[:600])) or pc_pagina.RISULTATI.search(dove[1]) and host[1].lower() in (stato.get("ricerche_dei_siti") or {}):
+        return
+    casella, _tasto = pc_pagina.casella_cerca({"elementi": [{"t": m[1], "n": _STATO_DEL_CAMPO.sub("", m[2]).strip()} for m in _VOCE.finditer(esito[:30_000])]})
+    if casella:
+        stato.setdefault("ricerche_dei_siti", {})[host[1].lower()] = (casella, dove[1])
+
+
+def restando(stato: dict, a: dict) -> tuple[str, str, str, str] | None:
+    """(la cosa, la casella, la pagina della casella, il sito): vuole aprire delle parole che non sono un indirizzo, e il sito che ha detto l'utente e' gia' aperto e sa cercarle. None = si apre e basta."""
+    chiesto, mano = estranei.intera(stato) or "", str(a.get("mano") or 1)
+    if a.get("serie") or (stato.get("moduli_a_meta") or {}).get(mano) or _SU_INTERNET.search(liscio(chiesto)):
+        return None
+    siti, basso = stato.get("ricerche_dei_siti") or {}, chiesto.lower()
+    aperto = re.sub(r"^www\.", "", str((stato.get("browser_dove") or {}).get(mano) or "").lower())
+    host = aperto if aperto in siti else next(iter(siti), "") if len(siti) == 1 and not aperto else ""
+    if not host or host not in basso and host != stato.get("sito_scelto"):
+        return None
+    parole = re.sub(rf"(?i)\bsite:|\b(?:https?://)?(?:www\.)?{re.escape(host)}\S*", " ", " ".join(str(a.get("cosa") or a.get("url") or "").split()))
+    if _UN_INDIRIZZO.search(parole) or re.search(lavoro_pc._SITI, liscio(parole)) or not (cosa := _la_piu_lunga(parole, chiesto)):
+        return None
+    return cosa, *siti[host], host
+
+
+def _la_piu_lunga(parole: str, chiesto: str) -> str:
+    """«Kenzia cura inverno»: il pezzo piu' lungo che ha scritto anche l'utente; a pari lunghezza il primo."""
+    if cosa := _sue(parole, chiesto):
+        return cosa
+    pp, meglio = parole.split()[:12], ""
+    for quante in range(min(5, len(pp)), 0, -1):
+        for i in range(len(pp) - quante + 1):
+            if meglio := _sue(" ".join(pp[i:i + quante]), chiesto):
+                return meglio
+    return ""
+
+
+# ---- la pagina di quella cosa, se e' una sola
+
+_UN_GESTO = re.compile(r"\b(?:aggiung\w*|rimuov\w*|togli\w*|elimin\w*|compr\w*|acquist\w*|prenot\w*|ordin\w*|disdi\w*|annull\w*|iscri\w*|invi\w*|mand\w*|condivid\w*|segui|salva\w*|stampa\w*|scaric\w*|accedi|esci|carrello|preferit\w*|"
+                       r"add|remove|delete|buy|book|order|cancel|send|share|follow|save|print|download|sign|log|cart|basket|wishlist|hinzufug\w*|entfern\w*|kauf\w*|buch\w*|bestell\w*|warenkorb|ajout\w*|supprim\w*|achet\w*|reserv\w*|command\w*|panier|"
+                       r"anad\w*|agreg\w*|elimin\w*|quitar|pedir|carrito|adicion\w*|remov\w*|encomend\w*|carrinho|pagina|page|seite|risultat\w*|results?|filtr\w*|ordina)\b")
+
+
+def _il_suo_link(risultati: str, cosa: str) -> tuple[int, str] | None:
+    """(numero, nome) dell'unico link dei risultati che e' quella cosa. Due, o nessuno: sceglie chi legge."""
+    giusti, vicini, piatta = [], [], liscio(cosa)
+    for m in re.finditer(r"(?m)^(\d{1,3})\. link: ([^\n]{2,200})$", risultati[:30_000]):
+        nome = elenco_visto._senza_tipo(m[2])
+        nudo = liscio(re.sub(r"\s*\([^()]*\)\s*$", "", nome)).strip(" .:»«\"'")
+        if nudo == piatta or liscio(nome).strip(" .:»«\"'") == piatta:
+            giusti.append((int(m[1]), nome))
+        elif re.search(rf"(?<![a-z0-9]){re.escape(piatta)}(?![a-z0-9])", liscio(nome)) and len(nome.split()) <= 14 and not _UN_GESTO.search(liscio(nome)):
+            vicini.append((int(m[1]), nome))
+    return giusti[0] if len(giusti) == 1 else vicini[0] if not giusti and len(vicini) == 1 else None
+
+
 def che_cosa(stato: dict, nome: str, a: dict, esito: str) -> tuple[str, str, str] | None:
     """(la cosa da cercare, la casella, l'indirizzo della pagina dove sta: "" = questa), o None."""
     chiesto = estranei.intera(stato) or ""
@@ -47,6 +117,9 @@ def che_cosa(stato: dict, nome: str, a: dict, esito: str) -> tuple[str, str, str
         return None
     if nome == "pc_browser_apri" and (m := _LA_VUOLE.search(esito)):
         return (cosa, m[2], "") if (cosa := _sue(m[1], chiesto)) else None
+    if nome == "pc_browser_apri" and (fine := re.search(r"/([^/?#]{3,80})/?$", str(a.get("url") or a.get("cosa") or ""))) and elenco_di_prima._NON_C_E.search(esito[:4000]) and (host := _TESTATA.search(esito[:600])):   # ha inventato l'indirizzo: «/piante/kenzia»
+        suo = (stato.get("ricerche_dei_siti") or {}).get(host[1].lower())
+        return (cosa, *suo) if suo and (cosa := _sue(re.sub(r"[-_+.]|%20", " ", re.sub(r"(?i)\.(?:html?|php|aspx?)$", "", fine[1])), chiesto)) else None
     if nome == "pc_browser_scrivi" and a.get("invio") and _SENZA_CAMPO in esito[:200]:   # «scrivi Ciclamino e premi Invio», senza dire dove: qui si scrive in un posto solo
         campi = [v[1] for v in elenco_visto._elenco(stato, nome, a).values() if v[0] in ("campo di testo", "area di testo")]
         return (cosa, campi[0], "") if len(campi) == 1 and pc_pagina._CERCA_QUI.search(campi[0]) and (cosa := _sue(str(a.get("testo") or ""), chiesto)) else None
@@ -61,19 +134,33 @@ def che_cosa(stato: dict, nome: str, a: dict, esito: str) -> tuple[str, str, str
 
 async def fai(stato: dict, nome: str, a: dict, esito: str, usa) -> str:
     """Quello che ha risposto la pagina, o i risultati della ricerca del sito se la cosa li' non c'era. «usa(nome, argomenti)»: il browser di Jack sul PC."""
-    if not (trovato := che_cosa(stato, nome, a, esito)):
+    trovato = che_cosa(stato, nome, a, esito)
+    segna(stato, esito)
+    if not trovato:
         return esito
+    return await _cerca(stato, a, trovato, usa, 1, f"«{trovato[0]}» in quella pagina non c'era: l'ho cercato io nella casella «{trovato[1]}» del sito") or esito
+
+
+async def invece(stato: dict, a: dict, usa) -> str:
+    """«Apri kenzia», col sito giusto gia' aperto: la si cerca li'. "" = si apre quello che ha detto."""
+    if not (trovato := restando(stato, a)):
+        return ""
+    return await _cerca(stato, a, trovato[:3], usa, 2, f"L'utente ha detto di guardare su {trovato[3]}, che e' gia' aperto: «{trovato[0]}» l'ho cercato io li', nella casella «{trovato[1]}», e non su internet")
+
+
+async def _cerca(stato: dict, a: dict, trovato: tuple[str, str, str], usa, volte: int, detto: str) -> str:
+    """I risultati, o la pagina di quella cosa se e' una sola. "" = non si e' potuto, o l'ha gia' cercata."""
     cosa, casella, dove = trovato
-    mano, gia = a.get("mano") or 1, stato.setdefault("cercati_nel_sito", set())
+    mano, gia = a.get("mano") or 1, stato.setdefault("cercati_nel_sito", {})
     chiave = ((stato.get("browser_dove") or {}).get(str(mano), ""), liscio(cosa))
-    if chiave in gia or len(gia) >= QUANTE:
-        return esito
-    gia.add(chiave)
+    if gia.get(chiave, 0) >= volte or sum(gia.values()) >= QUANTE:
+        return ""
+    gia[chiave] = gia.get(chiave, 0) + 1
     scritti = stato.setdefault("browser_scritto", {})
     prima = scritti.get(str(mano))
     try:
         if dove and (await usa("pc_browser_apri", {"url": dove, "mano": mano, "spiegazione": "Torno alla ricerca del sito"})).startswith(("Errore", "FERMATO")):
-            return esito
+            return ""
         risultati = await usa("pc_browser_scrivi", {"mano": mano, "nome": casella, "testo": cosa, "invio": True, "sostituisci": True, "spiegazione": f"Cerco «{cosa[:40]}» nel sito"})
     finally:
         if prima is None:   # non e' un messaggio da mandare
@@ -83,5 +170,9 @@ async def fai(stato: dict, nome: str, a: dict, esito: str, usa) -> str:
     if risultati.startswith("FERMATO"):
         return risultati
     if risultati.startswith("Errore"):
-        return esito
-    return f"(«{cosa}» in quella pagina non c'era: l'ho cercato io nella casella «{casella}» del sito. Questi sono i risultati: per saperne di piu' apri la sua pagina.)\n{risultati}"
+        return ""
+    if suo := _il_suo_link(risultati, cosa):
+        pagina = await usa("pc_browser_clicca", {"mano": mano, "numero": suo[0], "nome": suo[1], "spiegazione": f"Apro la pagina di «{cosa[:40]}»"})
+        if not pagina.startswith(("Errore", "NON ")):
+            return pagina if pagina.startswith("FERMATO") else f"({detto}, e ho aperto la sua pagina: eccola.)\n{pagina}"
+    return f"({detto}. Questi sono i risultati: per saperne di piu' apri la sua pagina.)\n{risultati}"

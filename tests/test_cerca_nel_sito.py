@@ -13,21 +13,21 @@ class Vivaio(Sito):
     """La casella «Cerca una pianta» sta solo nella pagina iniziale; ogni pianta ha la sua pagina."""
     CASA = "https://piante-verdolini.test"
 
-    def __init__(self, dove="/", modulo=False):
+    def __init__(self, dove="/", modulo=False, piante=PIANTE):
         super().__init__()
-        self.dove, self.modulo, self.cercate = dove, modulo, []
+        self.dove, self.modulo, self.cercate, self.piante, self.fuori = dove, modulo, [], piante, []
 
     def dati(self):
         voci = [("link", n) for n in MENU] + ([("campo di testo", "Cerca una pianta"), ("pulsante", "Cerca")] if self.dove == "/" else [])
         righe = ["Vivaio Verdolini", "Piante che durano"]
         if self.dove.startswith("/cerca?q="):
             q = self.dove[9:].replace("+", " ").lower()
-            trovate = [p for p in PIANTE if q in p]
+            trovate = [p for p in self.piante if q in p]
             voci += [("link", p.capitalize()) for p in trovate]
             righe = [f"Risultati per «{q}»: {len(trovate)}"]
         elif self.dove.startswith("/pianta/"):
             p = self.dove[8:].replace("-", " ")
-            righe = [p.capitalize(), PIANTE[p]]
+            righe = [p.capitalize(), self.piante[p]] if p in self.piante else ["Pagina non trovata", "Questa pagina non esiste."]
         return {"url": self.CASA + self.dove, "titolo": "Vivaio Verdolini", "elementi": [{"t": t, "n": n} for t, n in voci]}, righe
 
     def pagina(self, nota=""):
@@ -44,6 +44,9 @@ class Vivaio(Sito):
         FATTI.append((azione, a.get("cerca") or a.get("nome") or a.get("url")))
         d, righe = self.dati()
         if azione == "browser_apri":
+            if ".test" not in str(a.get("url") or ""):
+                self.fuori.append(a["url"])
+                return f"Browser di Jack, mano 1: «{a['url']} at DuckDuckGo» (https://duckduckgo.com/?q={a['url'].replace(' ', '+')}&ia=web). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n1. campo di testo: Search privately\n2. link: Vivaio qualunque"
             self.dove = "/" + str(a.get("url") or "").split(".test")[-1].strip("/")
             d, righe = self.dati()
             return self.pagina() + pc_pagina.cerca_quello(d, "\n".join(righe), a.get("vuole"))
@@ -63,16 +66,41 @@ class Vivaio(Sito):
                     "un'altra parola." + self.dove_puo_stare())
         if azione == "browser_clicca" and voluta:
             p = pc_pagina.piano(voluta)
-            self.dove = "/pianta/" + p.replace(" ", "-") if p in PIANTE else "/" if p == "home" else "/reparto"
+            self.dove = "/pianta/" + p.replace(" ", "-") if p in self.piante else "/" if p == "home" else "/reparto"
         return self.pagina()
 
 
 APRE = [("pc_browser_apri", {"cosa": "piante-verdolini.test"})]
 s = Vivaio()
-r, volte = jack(s, CHIESTO, APRE, [("pc_browser_elementi", {"cerca": "Ciclàmino"})], [("pc_browser_clicca", {"nome": "Ciclamino"})], "Il ciclamino ogni 4 giorni.")
+r, volte = jack(s, CHIESTO, APRE, [("pc_browser_elementi", {"cerca": "Ciclàmino"})], "Il ciclamino ogni 4 giorni.")
 detto = "\n".join(visti(volte))
-ver(s.cercate == ["ciclamino"] and "l'ho cercato io nella casella «Cerca una pianta»" in detto and "link: Ciclamino" in detto, "«Ciclàmino» non e' in quella pagina: lo cerca l'app, scritto come l'ha scritto l'utente", (s.cercate, detto[-900:]))
-ver("acqua ogni 4 giorni" in detto, "e con un clic l'AI arriva alla sua pagina", detto[-500:])
+ver(s.cercate == ["ciclamino"] and "l'ho cercato io nella casella «Cerca una pianta»" in detto, "«Ciclàmino» non e' in quella pagina: lo cerca l'app, scritto come l'ha scritto l'utente", (s.cercate, detto[-900:]))
+ver("ho aperto la sua pagina" in detto and "acqua ogni 4 giorni" in detto, "ce n'e' uno solo con quel nome: la sua pagina la apre l'app", detto[-500:])
+
+DUE = {**PIANTE, "ciclamino nano": "acqua ogni 5 giorni d'inverno, luce viva", "ciclamino selvatico": "acqua ogni 9 giorni d'inverno, mezz'ombra"}
+s = Vivaio(piante={k: v for k, v in DUE.items() if k != "ciclamino"})
+r, volte = jack(s, CHIESTO, APRE, [("pc_browser_elementi", {"cerca": "ciclamino"})], "Boh.")
+ver("link: Ciclamino nano" in visti(volte)[-1] and "Questi sono i risultati" in visti(volte)[-1], "due con quel nome dentro: sceglie chi legge", visti(volte)[-1][-500:])
+s = Vivaio(piante=DUE)
+r, volte = jack(s, CHIESTO, APRE, [("pc_browser_elementi", {"cerca": "ciclamino"})], "Ogni 4.")
+ver("acqua ogni 4 giorni" in visti(volte)[-1], "tre, ma uno si chiama proprio cosi': si apre quello", visti(volte)[-1][-500:])
+
+# ---- col sito gia' aperto, «apri kenzia» e' da cercare li'
+for detta, cercata in (("kenzia", "kenzia"), ("stella di Natale", "stella di Natale"), ("Kenzia cura inverno", "kenzia"), ("piante-verdolini.test ciclamino", "ciclamino"), ("site:piante-verdolini.test kenzia", "kenzia")):
+    s = Vivaio()
+    r, volte = jack(s, CHIESTO, APRE, [("pc_browser_apri", {"cosa": detta})], "Ecco.")
+    ver(s.cercate == [cercata] and not s.fuori and "acqua ogni" in visti(volte)[-1] and "e non su internet" in visti(volte)[-1], f"«apri {detta}»: si cerca nel sito che ha detto l'utente", (s.cercate, s.fuori, visti(volte)[-1][:400]))
+s = Vivaio()
+r, volte = jack(s, CHIESTO, APRE, *[[("pc_browser_apri", {"cosa": p})] for p in ("kenzia", "ciclamino", "stella di Natale")], "Kenzia 12, ciclamino 4, stella di Natale 7.")
+ver(s.cercate == ["kenzia", "ciclamino", "stella di Natale"] and all(x in "\n".join(visti(volte)) for x in ("ogni 12 giorni", "ogni 4 giorni", "ogni 7 giorni")), "tre piante, tre pagine lette, una domanda all'AI per ognuna", s.cercate)
+for chiesto, detta, perche in ((CHIESTO, "orchidea", "l'utente non ne ha parlato"), (CHIESTO + " Se non c'e' cerca su internet.", "kenzia", "gli va bene anche internet"), (CHIESTO + " Poi apri Facebook.", "facebook", "e' un altro sito"),
+                               ("Guarda come si cura la kenzia, e poi apri piante-verdolini-altro.test", "kenzia", "non e' il sito che ha detto")):
+    s = Vivaio()
+    r, volte = jack(s, chiesto, APRE, [("pc_browser_apri", {"cosa": detta})], "Ecco.")
+    ver(not s.cercate and s.fuori == [detta], f"«apri {detta}»: si apre come prima, {perche}", (s.cercate, s.fuori))
+s = Vivaio()
+r, volte = jack(s, CHIESTO, APRE, [("pc_browser_apri", {"url": "https://piante-verdolini.test/pianta/kenzia-forsteriana"})], [("pc_browser_apri", {"url": "https://piante-verdolini.test/pianta/ciclamino_"})], "Ecco.")
+ver(s.cercate == ["ciclamino"] and "acqua ogni 4 giorni" in visti(volte)[-1], "un indirizzo inventato, e la pagina non c'e': se e' una cosa che vuole l'utente si cerca", (s.cercate, visti(volte)[-1][-400:]))
 
 s = Vivaio()
 r, volte = jack(s, CHIESTO, APRE, [("pc_browser_clicca", {"nome": "Agrumi"})], [("pc_browser_clicca", {"nome": "Kenzia"})], [("pc_browser_clicca", {"nome": "Kenzia"})], "Ogni 12 giorni.")
@@ -85,7 +113,7 @@ ver(s.cercate == ["stella di Natale"], "«scrivi stella di Natale e premi Invio�
 
 s = Vivaio()
 r, volte = jack(s, "Sul sito piante-verdolini.test cerca «ciclamino» e dimmi quanta acqua vuole", APRE, "Ecco.")
-ver(s.cercate == ["ciclamino"] and "link: Ciclamino" in visti(volte)[0], "l'ha chiesto fra virgolette: appena aperto il sito l'app lo cerca", (s.cercate, visti(volte)[0][-500:]))
+ver(s.cercate == ["ciclamino"] and "acqua ogni 4 giorni" in visti(volte)[0], "l'ha chiesto fra virgolette: appena aperto il sito l'app lo cerca", (s.cercate, visti(volte)[0][-500:]))
 
 s = Vivaio()
 r, volte = jack(s, CHIESTO, APRE, [("pc_browser_elementi", {"cerca": "Ciclamino"})], [("pc_browser_clicca", {"nome": "Home"})], [("pc_browser_elementi", {"cerca": "ciclamino"})], "Boh.")
