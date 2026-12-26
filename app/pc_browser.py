@@ -2064,6 +2064,8 @@ def _scrivi(m: dict, a: dict) -> dict:
     if e and e.get("t") == "link" and e.get("va"):   # per scrivere si clicca: qui si cambierebbe pagina, e il modulo andrebbe perso
         campi = [f"{n}. «{str(x.get('n') or 'senza nome')[:40]}»" for n, x in _mostrati(m).items() if x.get("t") in _SI_SCRIVE][:12]
         raise ErroreBrowser(f"«{str(e.get('n') or '')[:60]}» è un link, non un campo: non ho scritto e non ho cliccato niente." + (f" I campi di questa pagina: {', '.join(campi)}." if campi else ""))
+    if e and e.get("t") in _SI_PREME and not testo.strip():   # scrivere «niente» in un pulsante era premerlo, senza i controlli di chi preme
+        raise ErroreBrowser(f"«{str(e.get('n') or '')[:60]}» si preme, non è un campo: non ho scritto e non ho premuto niente. Per premerlo usa pc_browser_clicca, con lo stesso numero e nome.")
     info, dove = {}, None
     if e:
         a["_elemento"] = e

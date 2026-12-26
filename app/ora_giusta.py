@@ -85,18 +85,39 @@ def _dette(stato: dict, chiesto: str, tutto: str, come, larghe) -> dict:
     return {}
 
 
+def _volute(stato: dict, chiesto: str, tutto: str) -> tuple[dict, dict]:
+    """(le ore, i giorni) che ha detto l'utente."""
+    return _dette(stato, chiesto, tutto, ore_dette, lambda t: bool(_LASCIA_SCEGLIERE.search(t[:4000]))), _dette(stato, chiesto, tutto, giorni_detti, _largo_di_giorno)
+
+
 def _largo_di_giorno(t: str) -> bool:
     """«Entro il 10», «dal 9 al 12», «la settimana del 10»: il giorno non e' uno solo."""
     return any(_GIORNO_LARGO.search(t[max(0, m.start() - 14):m.start()]) for m in [*quando_detto.DATA_DETTA.finditer(t[:4000]), *_QUANDO.finditer(t[:4000])]) or bool(_LASCIA_SCEGLIERE.search(t[:4000]))
 
 
+_INDIRIZZO = re.compile(r"\((https?://[^\s()]{1,600})\)")
+
+
+def _indirizzo(testo: str) -> str:
+    return (_INDIRIZZO.search(testo[:3000]) or ("", ""))[1]
+
+
 def _pagina(stato: dict, elenco: dict, numero: int) -> str:
     """Il testo da cui viene l'elenco che ha davanti: con «(di: …)», e con le righe che si leggono e non si cliccano."""
-    for testo in reversed((stato.get("letti_pc") or [])[-6:]):
-        testo = str(testo)[-60_000:]
-        if any(int(m[1]) == numero and elenco_visto._nome(m[3]) == elenco[numero][1] for m in elenco_visto._RIGA.finditer(testo)):
-            return testo
+    testi = [str(t)[-60_000:] for t in (stato.get("letti_pc") or [])[-8:]]
+    for i in range(len(testi) - 1, -1, -1):
+        if any(int(m[1]) == numero and elenco_visto._nome(m[3]) == elenco[numero][1] for m in elenco_visto._RIGA.finditer(testi[i])):
+            url = "" if _RIGA_DI_PAGINA.search(testi[i]) else _indirizzo(testi[i])
+            # Dopo «ce n'e' piu' d'uno: di' quale» l'elenco e' corto, senza le righe della pagina: «16:00 | Esaurita» stava in quello di prima, e Jack ha cercato un altro giorno (26/12/2026).
+            prima = next((t for t in reversed(testi[:i]) if _indirizzo(t) == url and _RIGA_DI_PAGINA.search(t)), "") if url else ""
+            return testi[i] + "".join(f"\n· {m[1]}" for m in _RIGA_DI_PAGINA.finditer(prima))
     return ""
+
+
+def _davanti(stato: dict, nome: str, a: dict) -> str:
+    """La pagina che ha davanti quella mano, con le sue righe. "" = non si sa."""
+    url = str((stato.get("dove_pc") or {}).get(elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)) or "")
+    return next((t for t in (str(x)[-60_000:] for x in reversed((stato.get("letti_pc") or [])[-8:])) if _indirizzo(t) == url and _RIGA_DI_PAGINA.search(t)), "") if url else ""
 
 
 def _di_chi(nome: str, tipo: str, resto: str) -> str:
@@ -131,12 +152,49 @@ def _righe(testo: str) -> list[str]:
 def _chiedi(stato: dict, detta: str, riga: str, libere: list[str], quando: str) -> str:
     """La domanda per l'utente, gia' scritta: a quell'ora non si puo', e quali sono libere."""
     com_e = next((c.strip() for c in riga.split("|") if _NON_SI_PUO.search(c)), "") or (_NON_SI_PUO.search(riga) or [""])[0]
-    libere = list(dict.fromkeys(libere))[:5]
+    libere, quando = list(dict.fromkeys(libere))[:5], f"il {quando}" if quando[:1].isdigit() else quando
     if not stato.get("domanda_scritta"):
         stato["domanda_scritta"] = (f"{'Alle' if not detta.startswith(('1:', '01:')) else 'All’'}{' ' if not detta.startswith(('1:', '01:')) else ''}{detta} non si può: c’è scritto «{com_e[:60]}». Non ho preso un altro orario al posto tuo"
                                     + (f": {quando + ' ' if quando else ''}{'sono liberi questi' if len(libere) > 1 else 'è libero solo questo'}." if libere else "."),
                                     "Che cosa preferisci?", [*(f"Alle {x}" for x in libere), "Lascia stare"])
     return f"NON CLICCATO: l'utente ha detto alle {detta}, e li' c'e' scritto «{com_e[:60]}» («{riga[:120]}»). Un'altra ora non si sceglie al posto suo: digli com'e'" + (f", che sono libere {', '.join(libere)}," if libere else "") + " e chiedigli che cosa preferisce. Non prenotare niente."
+
+
+def _libere(testo: str, riga: str = "") -> list[str]:
+    """Le ore che si possono prendere in quella pagina; se la riga e' «16:00 | Villa e giardino | Esaurita», quelle dello stesso percorso."""
+    voci = [(v[2], o) for v in _voci(testo).values() if (_SCEGLIE.match(v[1]) or _COMINCIA_CON_L_ORA.match(v[1])) and not _NON_SI_PUO.search(v[2]) and (o := _ore_di(v[2], v[0]))]
+    celle = [c for x in riga.split("|") if len(c := pc_pagina.piano(x)) > 2 and not quando_detto.ore(x) and not _NON_SI_PUO.search(x)] if "|" in riga else []
+    stesse = [v for v in voci if celle and all(c in pc_pagina.piano(v[0]) for c in celle)]
+    return [_bella(*next(iter(o.items()))) for _v, o in stesse or voci]
+
+
+def _al_completo(testo: str, dette: dict) -> str:
+    """La riga dell'ora detta, dove c'e' scritto che non si puo'. "" = non c'e', o a quell'ora si puo' prendere altro."""
+    sue = [r for r in _righe(testo) if len(r) <= 200 and set(quando_detto.ore(r)) & set(dette) and not _DI_SERVIZIO.search(r)]
+    libera = any(set(_ore_di(v[2], v[0])) & set(dette) and not _NON_SI_PUO.search(v[2]) for v in _voci(testo).values())
+    return sue[0] if sue and not libera and all(_NON_SI_PUO.search(r) for r in sue) else ""
+
+
+def _del_giorno(testo: str, giorni: dict) -> bool:
+    """La pagina e' proprio di quel giorno: lo dice una sua riga («Visite di domenica 10 gennaio»), o l'indirizzo («/visite/2027-01-10»)."""
+    trovati = quando_detto.giorni(" \n ".join(r for r in _righe(testo) if len(r) <= 90 and "|" not in r and not _DI_SERVIZIO.search(r)))
+    if trovati:
+        return len(trovati) <= 2 and bool(set(trovati) & set(giorni))
+    data = re.search(r"\b\d{4}-(\d\d)-(\d\d)\b", _indirizzo(testo))
+    return bool(data) and (int(data[1]), int(data[2])) in giorni
+
+
+def al_completo(stato: dict, nome: str, a: dict, esito, chiesto, tutto=None) -> str:
+    """La pagina appena aperta dice gia' che a quell'ora non c'e' posto: la domanda per l'utente si prepara subito, senza aspettare che l'AI provi un'altra ora o un altro giorno. Ritorna la nota per lei."""
+    if nome not in ("pc_browser_clicca", "pc_browser_apri") or not isinstance(esito, str) or esito.startswith(ha_risposto._NON_ANDATA) or stato.get("domanda_scritta") or not isinstance(chiesto, str) or not chiesto.strip():
+        return ""
+    tutto = tutto if isinstance(tutto, str) and tutto.strip() else chiesto
+    if not _PRENOTA.search(tutto[:4000]) or not _NON_SI_PUO.search(esito[-60_000:]):
+        return ""
+    dette, giorni = _volute(stato, chiesto, tutto)
+    if not dette or not giorni or not _del_giorno(esito[-60_000:], giorni) or not (riga := _al_completo(esito[-60_000:], dette)):
+        return ""
+    return "\n(" + _chiedi(stato, _bella(*next(iter(dette.items()))), riga, _libere(esito[-60_000:], riga), next(iter(giorni.values()))).replace("NON CLICCATO: ", "", 1) + ")"
 
 
 def _un_altra_ora(stato: dict, nome: str, a: dict, dette: dict, giorni: dict, prenota: bool) -> str:
@@ -152,6 +210,8 @@ def _un_altra_ora(stato: dict, nome: str, a: dict, dette: dict, giorni: dict, pr
         detta = _bella(*next(iter(dette.items())))
         return (f"NON SCELTO: «{str(a['testo'])[:40]}» non e' l'ora che ha detto l'utente, che e' {detta}. " + (f"Scegli «{giusta[:60]}»." if giusta else f"In «{suo[:40]}» le {detta} non ci sono ({', '.join(v[:20] for v in con_ora[:8])}): "
                 "non sceglierne un'altra al posto suo, digli quali ci sono e chiedi."))
+    if prenota and not a.get("testo") and numero not in elenco and set(quando_detto.ore(str(a.get("nome") or ""))) & set(dette) and (testo := _davanti(stato, nome, a)) and (riga := _al_completo(testo, dette)):
+        return _chiedi(stato, _bella(*next(iter(dette.items()))), riga, _libere(testo, riga), next(iter(giorni.values()), ""))   # vuole premere proprio quella esaurita
     if a.get("testo") or numero not in elenco or not (testo := _pagina(stato, elenco, numero)):
         return ""
     voci = _voci(testo)
@@ -168,11 +228,10 @@ def _un_altra_ora(stato: dict, nome: str, a: dict, dette: dict, giorni: dict, pr
         return f"NON CLICCATO: {chi} e' un'altra ora, e l'utente ha detto alle {detta}: e' il numero {n}, «{voci[n][2][:90]}»."
     riga = next((r for r in _righe(testo) if set(quando_detto.ore(r)) & set(dette) and not _DI_SERVIZIO.search(r)), "")
     if riga and _NON_SI_PUO.search(riga):
-        libere = [_bella(*next(iter(o.items()))) for _n, o in sorted({numero: sua, **altre}.items())]
-        return _chiedi(stato, detta, riga, libere, next(iter(giorni.values()), ""))
+        return _chiedi(stato, detta, riga, _libere(testo, riga) or [_bella(*next(iter(o.items()))) for _n, o in sorted({numero: sua, **altre}.items())], next(iter(giorni.values()), ""))
     if not riga and (not (prenota and sceglie) or ora[1] == 0 and any(k[0] == ora[0] for k in sua)):   # «il treno delle 16», e c'e' quello delle 16:05
         return ""
-    return (f"NON CLICCATO: {chi} e' un'altra ora, e l'utente ha detto alle {detta}. " + (f"Qui c'e' scritto «{riga[:120]}», e non si clicca: " if riga else f"Qui le {detta} non ci sono: guarda se la pagina ne ha altre (un altro giorno, «altri orari»); se no ")
+    return (f"NON CLICCATO: {chi} e' un'altra ora, e l'utente ha detto alle {detta}. " + (f"Qui c'e' scritto «{riga[:120]}», e non si clicca: " if riga else f"Qui le {detta} non ci sono: guarda se la pagina ne ha altre («altri orari», «mostra tutti»), sempre nel giorno che ha detto; se no ")
             + "non scegliere un'altra ora al posto suo, digli quali ci sono e chiedi.")
 
 
@@ -180,6 +239,8 @@ def _un_altro_giorno(stato: dict, nome: str, a: dict, giorni: dict) -> str:
     """Sta scegliendo un giorno diverso, e quello giusto e' li' accanto. "" = va bene, o non si sa."""
     elenco = elenco_visto._elenco(stato, nome, a) or {}
     numero, _tipo, _suo, _dentro = elenco_visto._di_chi(elenco, a, bool(a.get("testo"))) if elenco else (0, "", "", "")
+    if not a.get("testo") and numero not in elenco:
+        return _giorno_di_prima(stato, nome, a, giorni)
     if a.get("testo") or numero not in elenco or not (testo := _pagina(stato, elenco, numero)):
         return ""
     voci, oggi = _voci(testo), datetime.date.today()
@@ -192,14 +253,35 @@ def _un_altro_giorno(stato: dict, nome: str, a: dict, giorni: dict) -> str:
     return f"NON CLICCATO: «{(voci[numero][2] or voci[numero][1])[:90]}» e' un altro giorno, e l'utente ha detto {detto}: e' il numero {n}, «{(voci[n][2] or voci[n][1])[:90]}»."
 
 
+def _giorno_di_prima(stato: dict, nome: str, a: dict, giorni: dict) -> str:
+    """«sabato 9 gennaio» era nella pagina di prima, accanto a «domenica 10 gennaio», e il PC ci tornava da solo: di li' ha prenotato il giorno sbagliato (26/12/2026)."""
+    detto, oggi = pc_pagina.corto(pc_pagina.nome_pulito(str(a.get("nome") or ""))), datetime.date.today()
+    suo = lambda n: {tuple(k) for m in quando_detto.DATA_DETTA.finditer(n) for _anno, *k in date_campo._giorni(m[0], oggi)[:1]}  # noqa: E731
+    sono = suo(str(a.get("nome") or "")[:160])
+    if not detto or len(sono) != 1 or sono & set(giorni):
+        return ""
+    for pagina in reversed(((stato.get("pagine_link") or {}).get(elenco_visto._chiave("pc_browser_clicca", str(stato.get("pc_id") or ""), a)) or {}).values()):
+        voci = list(pagina["voci"].values())[:400]
+        if any(pc_pagina.corto(v["n"]) == detto for v in voci) and (giusta := next((v["n"] for v in voci if suo(v["n"][:160]) & set(giorni)), "")):
+            return f"NON CLICCATO: «{str(a['nome'])[:60]}» e' un altro giorno, e l'utente ha detto {next(iter(giorni.values()))}: in quella pagina c'e' «{giusta[:60]}»."
+    return ""
+
+
 def _pagina_di_un_altra(stato: dict, nome: str, a: dict, dette: dict, giorni: dict) -> str:
     """«Prenota», in una pagina che dice «Domenica 10 gennaio, ore 10:30». "" = l'ora detta c'e', o la pagina non ne dice."""
     elenco = elenco_visto._elenco(stato, nome, a) or {}
     numero, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, False) if elenco else (0, "", "", "")
-    if tipo not in ("pulsante", "link") or not ha_risposto.finale(suo) or not (testo := _pagina(stato, elenco, numero)):
+    if tipo not in ("pulsante", "link") or not (ha_risposto.finale(suo) or _SCEGLIE.match(suo) or _COMINCIA_CON_L_ORA.match(suo)) or not (testo := _pagina(stato, elenco, numero)):
         return ""
     voci = _voci(testo)
-    if sum(bool(_ore_di(v[2], v[0])) for v in voci.values()) > 1:   # e' ancora l'elenco delle fasce
+    if sum(bool(_ore_di(v[2], v[0])) for v in voci.values()) > 1:   # e' ancora l'elenco delle fasce: ma di che giorno?
+        titoli = [r for r in _righe(testo) if len(r) <= 90 and "|" not in r and not _DI_SERVIZIO.search(r) and not _GIORNO_LARGO.search(r)]
+        trovati = quando_detto.giorni(" \n ".join(titoli))
+        if not giorni or len(trovati) != 1 or set(quando_detto.giorni(testo[-60_000:])) & set(giorni):
+            return ""
+        riga = next(r for r in titoli if quando_detto.giorni(r))
+        return (f"NON CLICCATO: qui c'e' scritto «{riga}», e l'utente ha detto {next(iter(giorni.values()))}. Torna al suo giorno; se li' a quell'ora non c'e' posto non prenderne un altro al posto suo: digli com'e' e chiedi.")
+    if not ha_risposto.finale(suo):
         return ""
     campi = [v[2] for v in elenco.values() if v[2]]
     righe = [r for r in _righe(testo) if len(r) <= 200 and not _DI_SERVIZIO.search(r)]
@@ -222,8 +304,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
     if nome not in (*_CLICCA, *_SCRIVE) or not isinstance(a, dict) or not isinstance(chiesto, str) or not chiesto.strip():
         return ""
     tutto = tutto if isinstance(tutto, str) and tutto.strip() else chiesto
-    dette = _dette(stato, chiesto, tutto, ore_dette, lambda t: bool(_LASCIA_SCEGLIERE.search(t[:4000])))
-    giorni = _dette(stato, chiesto, tutto, giorni_detti, _largo_di_giorno)
+    dette, giorni = _volute(stato, chiesto, tutto)
     if not dette and not giorni:
         return ""
     prenota = bool(_PRENOTA.search(tutto[:4000]))

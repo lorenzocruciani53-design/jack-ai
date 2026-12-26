@@ -1488,6 +1488,8 @@ def scrivi_testo(a: dict) -> str:
     if a.get("numero") or str(a.get("nome") or "").strip():  # prima il clic nel campo: qui, senza un altro giro
         try:
             campo, x, y = _porta_su(a, scrivere=True)
+            if campo["t"] in ("Button", "SplitButton", "MenuItem", "Hyperlink", "TabItem") and not testo:   # scrivere «niente» in un pulsante era premerlo, senza i controlli di chi preme
+                raise ErroreSchermo(f"«{campo['n'][:60]}» si preme, non e' un campo. Per premerlo usa pc_clicca_elemento, con lo stesso numero e nome.")
             if campo["t"] in ("RadioButton", "CheckBox") and testo:   # «si'» in una casella vuol dire spuntarla, non batterci dei tasti
                 sua = _scelta_detta(testo) if pc_pagina.si_o_no(testo) is None else None   # «Azienda» scritto nella casella «Privato»: la scelta giusta e' Azienda
                 return clicca_elemento(_solo_clic(a if not sua else {**a, "numero": None}, (sua or campo)["n"], pc_pagina.si_o_no(testo) is not False))

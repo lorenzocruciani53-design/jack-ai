@@ -62,6 +62,8 @@ _VUOTE = frozenset("questo questa questi queste quello quella quelli quelle ogni
 
 def liscio(testo) -> str:
     """Minuscolo e senza accenti: «Tiramisù» e «tiramisu» sono la stessa parola."""
+    if (t := str(testo or "")).isascii():   # quasi tutte le caselle di una tabella: qui non c'e' niente da togliere
+        return t.lower()
     return "".join(c for c in unicodedata.normalize("NFD", str(testo or "").replace("’", "'").lower()) if not unicodedata.combining(c))
 
 

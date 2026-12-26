@@ -56,9 +56,9 @@ def prova(pagina_, numero, nome, chiesto=CHIESTO, attrezzo="pc_browser_clicca", 
 
 
 no, s = prova(FASCE, 4, "Prenota")
-ver(no.startswith("NON CLICCATO") and "Esaurita" in no and "10:30, 11:30, 14:30" in no, "le 16 sono esaurite: le 10:30 non si prendono", no)
+ver(no.startswith("NON CLICCATO") and "Esaurita" in no and "10:30, 14:30" in no and "11:30" not in no, "le 16 sono esaurite: le 10:30 non si prendono", no)
 d = O.domanda(s)
-ver("Alle 16:00 non si può" in d and "«Esaurita»" in d and "```scelta\nChe cosa preferisci?\n- Alle 10:30\n- Alle 11:30\n- Alle 14:30\n- Lascia stare\n```" in d and O.domanda(s) == "", "e la domanda per l'utente e' gia' scritta", d)
+ver("Alle 16:00 non si può" in d and "«Esaurita»" in d and "```scelta\nChe cosa preferisci?\n- Alle 10:30\n- Alle 14:30\n- Lascia stare\n```" in d and O.domanda(s) == "", "e la domanda per l'utente e' gia' scritta", d)
 ver(O.fermo(s, "pc_browser_clicca", {"mano": 1, "numero": 4, "nome": "Prenota"}, CHIESTO, CHIESTO) != "", "nemmeno se insiste")
 ver("numero 7" in prova(LIBERA, 4, "Prenota")[0] and not prova(LIBERA, 4, "Prenota")[1].get("domanda_scritta"), "se le 16 ci sono, dice il numero", prova(LIBERA, 4, "Prenota")[0])
 ver(prova(LIBERA, 7, "Prenota")[0] == "", "e quella giusta si prende", prova(LIBERA, 7, "Prenota")[0])

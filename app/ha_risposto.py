@@ -63,6 +63,29 @@ def finale(nome) -> bool:
     return bool(_FINALE.search(n)) and not _CERCA.match(n)
 
 
+_SI_PREME = ("pulsante", "link", "voce di menu", "scheda")
+_BUTTA = re.compile(r"(?i)^(?:elimin|cancell|rimuov|togli|annull|esci\b|chiud|svuot|scart|pag(?:a|amento)\b|acquist|compra|delet|remov|cancel|discard|clos|exit|clear|empty|pay|buy|purchase|lösch|entfern|abbrech|supprim|annul|elimin|borr|exclu)")
+
+
+def sul_pulsante(stato: dict, nome: str, a: dict) -> tuple[str, dict] | str | None:
+    """«Scrivi «» in «Prenota»» voleva dire premerlo, e il PC lo premeva senza i controlli di chi preme: prenotato un altro giorno (26/12/2026). Senza testo diventa il clic che e', e passa da tutti i controlli.
+    Con un testo, su quello che manda via il lavoro o butta qualcosa, non si preme niente: l'AI ha sbagliato numero, e qui ci sono i campi. None = va avanti com'e'."""
+    if nome not in elenco_visto._CLICCA.values() or not isinstance(a, dict) or a.get("file") or a.get("al_posto_di"):
+        return None
+    elenco = elenco_visto._elenco(stato, nome, a)
+    numero, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, True)
+    if tipo not in _SI_PREME:
+        return None
+    clic, testo = next(k for k, v in elenco_visto._CLICCA.items() if v == nome), str(a.get("testo") or "").strip()
+    if not testo and not a.get("sostituisci"):
+        return clic, {**{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione", "mi_aspetto", "serie")}, "numero": numero, "nome": suo}
+    if tipo != "link" and not finale(suo) and not _BUTTA.match(suo):
+        return None   # «Cerca», «Scrivi un commento»: a volte il campo compare dopo il clic
+    campi = [f"{n}. «{v[1][:40]}»" for n, v in elenco.items() if v[0] in elenco_visto.SI_SCRIVE and v[1]][:10]
+    return (f"NON SCRITTO: «{suo[:60]}» (numero {numero}) e' un {tipo}, non un campo: non ho scritto e non ho premuto niente." + (f" Dove si scrive: {', '.join(campi)}." if campi else "")
+            + f" Per premerlo: {clic}, numero {numero}.")
+
+
 def righe(testo) -> list[str]:
     """Le righe di una pagina letta con pc_browser_leggi, senza la prima (di che pagina si tratta)."""
     return [r for r in (" ".join(x.split()) for x in str(testo or "").split("\n")[1:]) if r]

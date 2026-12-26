@@ -6499,6 +6499,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
         argomenti = elenco_visto.dove_scrivere(stato, nome, argomenti)
+    if premuto := ha_risposto.sul_pulsante(stato, nome, argomenti):   # «scrivi» in «Prenota»: era un clic, e passa dai controlli di tutti i clic
+        if isinstance(premuto, str):
+            return premuto
+        nome, argomenti = premuto
     argomenti = prima_la_riga.strada(stato, nome, argomenti)   # un comando che sta in un menu chiuso, detto senza il suo menu
     tornato = ""
     if gia := elenco_di_prima.gia_letta(stato, nome, argomenti):   # l'ha letta l'app nel giro di tutte
@@ -6558,6 +6562,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
+    esito += ora_giusta.al_completo(stato, nome, argomenti, esito, estranei.chiesto(stato), estranei.intera(stato))   # «16:00 | Esaurita»: la domanda per l'utente e' gia' pronta
     if not argomenti.get("serie"):   # di una fila la dice pc_passi, in fondo
         tornato = la_sua_riga.nota(stato, nome, argomenti, esito, la_sua_riga.parole(stato))
         esito += tornato
