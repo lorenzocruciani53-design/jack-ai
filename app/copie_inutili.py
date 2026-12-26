@@ -6,13 +6,20 @@ a un file dell'utente non scrive mai, ne ha fatti altri sei: «mare d'inverno (2
 - fermo():       c'e' gia': resta com'e', e si passa al prossimo;
 - di_nuovo():    l'ha gia' scritto Jack in questa richiesta: uguale, e' fatto; una versione nuova prende il posto della sua;
 - segna():       che cosa ha scritto, e con che nome.
+E «lasciali come sono» vale per qualunque strumento, non solo per chi li riscrive. Un'altra volta la stessa AI, fermata su «scrivi», ha cambiato una parola dentro a «mare d'inverno.txt» («50 x 75 cm», che
+l'utente aveva misurato lui, con «50 x 70 cm» dell'elenco), prima con cambia_testo, poi con modifica_file, poi dal prompt dei comandi (26/12/2026):
+- lasciali():      le frasi dove lo dice, se parla di file: «chi nell'elenco c'è già lascialo com'è» sono righe di un foglio, e «quelli che hanno già la data» solo alcuni;
+- dove_guardare(): le cartelle dove vanno i file nuovi: li' dentro stanno quelli da lasciare;
+- da_lasciare():   sta cambiando, rinominando, spostando o buttando uno di quelli;
+- nel_comando():   e un comando che ci scrive sopra, lo sposta o lo cancella.
 Solo regole. Sta sul server: vale anche per i PC non ancora aggiornati."""
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 
-from . import nomi_da_esempio, pronti_fogli
+from . import da_un_file, dove_scriverlo, nomi_da_esempio, pronti_fogli
 from .quale_riga import liscio
 
 _SI = ("true", "1", "si", "sì")
@@ -160,3 +167,149 @@ def segna(stato: dict, a: dict, esito: dict, voluto: dict) -> None:
     li = str(esito.get("in") or cartella(a)).rstrip("/\\")
     scritto = {"file": f"{li}/{nomi[0]}", "testo": str(a.get("testo") or "")}
     stato.setdefault("scritti_qui", {}).update({_chiave(voluto): scritto, _chiave({"file": scritto["file"]}): scritto})
+
+
+# ------------------------------------------------------------------ «quelli che ho già fatto lasciali come sono», con qualunque strumento
+
+_LI_CAMBIANO = ("scrivi", "cambia_testo", "sposta_righe", "rinomina", "sposta", "cestina")
+_CON_JACK_CODE = {"scrivi_file": {"azione": "scrivi", "sostituisci": True}, "modifica_file": {"azione": "cambia_testo"}, "elimina_file": {"azione": "cestina"}}   # gli stessi gesti con gli strumenti di Jack Code: «scrivi_file» riscrive sopra
+COMANDI = ("esegui_comando", "pc_comando")
+_FATTI = r"(?:fatt|scritt|preparat|compilat|creat|salvat|buttat|mess|stampat|pront|fini)"
+# Tutti quelli che ci sono gia': «quelli che ci sono già», «qualcuno l'ho già fatto io». «Quelli che hanno già la data» no: gli altri li vuole cambiati.
+_GIA_FATTI = re.compile(rf"\bce\s{{1,3}}(?:n'[eè]|ne\s{{1,3}}sono)\s{{1,3}}gi[aà]\b|\b(?:ci\s(?:sono|stanno|fossero|trovi)|c'[eè]|sono|stanno)\s{{1,3}}(?:gi[aà]|di\s{{1,3}}gi[aà])\s{{0,3}}(?=[,.;:)]|\Z|(?:l[iìà]|dentro|nella?|lasci\w{{1,4}}|salt\w{{1,4}}|non|{_FATTI}\w{{0,2}})(?!\w))|\bgi[aà]\s{{1,3}}(?:ci\s{{1,3}}sono|c'[eè]|l[iì]\b|present[ei]\b|esistent[ei]\b|(?:li\s{{1,3}}ho\s{{1,3}})?{_FATTI}[ioae]\b)|\besist(?:ono|e|enti|ente|ano)\b|"
+                        rf"\b(?:ho|ha|abbiamo|hanno|avevo|aveva|avevamo)\s{{1,3}}(?:gi[aà]\s{{1,3}})?{_FATTI}\w{{0,2}}\s{{1,3}}(?:gi[aà]|io|da\s{{1,3}}sol[oa]|a\s{{1,3}}mano)\b|\b(?:already|existing)\b(?!\s{{1,3}}(?:ha[sv]e?|with|contain))|"
+                        r"\b(?:schon|bereits)\s{1,3}(?:da|dort|gemacht|geschrieben|erstellt|fertig|vorhanden\w{0,2}|gibt)\b|\b(?:vorhandene|bestehende)\w{0,2}\b|\bd[ée]j[aà]\s{1,3}(?:l[aà]|fait\w{0,2}|[ée]crit\w{0,2}|cr[ée][ée]\w{0,2}|pr[êe]t\w{0,2}|dans)|\bya\s{1,3}(?:est[aá]n|existen|hay|(?:he|los\s{1,3}he|las\s{1,3}he)\s{1,3}\w{4,12}|hechos|hechas|escrit[oa]s)\b|"
+                        r"\bj[aá]\s{1,3}(?:est[aã]o|existem|fiz|escrevi|feit[oa]s|escrit[oa]s|l[aá])\b", re.I)
+_LASCIALI = re.compile(r"\b(?:lasci(?:a|al[oaie]|are|arl[oaie]|ate|atel[oaie])|salt(?:a|al[oaie]|are|arl[oaie])|ignor\w{1,6}|tien(?:i|il[oaie])|rest(?:a|ano|ino|i)|rimang\w{1,4}|(?:non|senza|evit\w{1,5})\s{1,3}(?:l[oaie]\s{1,3}|me\s{1,3}l[oaie]\s{1,3}|di\s{1,3})?(?:tocc|cambi|modific|riscriv|sovrascriv|rif|rovin)\w{0,6}|leave|keep|skip|ignore|"
+                       r"(?:don't|do\s{1,3}not|without|never)\s{1,3}(?:touch|chang|overwrit|rewrit|modify|edit)\w{0,3}|unchanged|untouched|lass\w{0,3}|nicht\s{1,3}(?:[äa]nder|anfass|anr[üu]hr|[üu]berschreib)\w{0,3}|laiss\w{1,3}|(?:ne|sans)\s{1,3}(?:l[ea]s?\s{1,3})?(?:touch|chang|modifi)\w{0,3}|touche\s{1,3}pas|d[ée]ja\w{0,3}|"
+                       r"no\s{1,3}(?:l[oa]s?\s{1,3})?(?:toques|cambies|modifiques)|deix\w{1,4}|n[ãa]o\s{1,3}(?:mex|toque|mude|alter)\w{0,3})\b", re.I)
+_DI_QUELLI = re.compile(r"\W{0,4}(?:(?:e|and|und|et|y)\s{1,3})?(?:quell[ie]|quest[ie]|l[ie]\b|lasci|non\b|those|them|leave|don't|do\s{1,3}not|die\b|diese|lass|ceux|celles|laisse|esos|esas|d[ée]jal|esses|essas|deixa)", re.I)
+# «Chi nell'elenco c'è già lascialo com'è», «quelle che nel programma ci sono già»: sono righe, e il foglio dove stanno si deve poter cambiare.
+_NON_FILE = re.compile(r"\b(?:nel|nello|nella|nell'|sul|sullo|sulla|sull'|in|on|im|dans|en|no|na)\s{0,3}(?:the\s{1,3}|der\s{1,3}|l'|la\s{1,3}|le\s{1,3}|el\s{1,3})?(?:elenco|foglio|tabella|programma|gestionale|registro|agenda|calendario|rubrica|lista|list|sheet|spreadsheet|table|program|app|liste|tabelle|programm|feuille|tableau|programme|hoja|tabla|lista|planilha|tabela)\b|"
+                       r"\b(?:chi|person[ae]|client[ie]|soc[ie]|rig(?:a|he)|voc[ei]|casell[ae]|colonn[ae]|cell[ae]|prezz[io]|row|cell|column|who)\b", re.I)
+_NEGATO = re.compile(r"(?i)\b(?:non|senza|evita di|don't|do not|without|never|nicht|ne|sans|sin|n[ãa]o|sem)\s{1,3}(?:\w{1,12}\s{1,3})?\w{1,20}")
+# Se l'ha chiesto lui: «i cartellini vecchi spostali in Archivio», «rinomina quelli che ci sono»
+_LO_CHIEDE = {
+    "sposta": re.compile(r"\b(?:spost|trasfer|archivi|raggrupp|riordin|mov(?:e|ing)\b|verschieb|d[ée]plac|muev|mover)", re.I), "rinomina": re.compile(r"\b(?:rinomin|renam|cambi\w{1,4}\s{1,3}(?:il\s{1,3})?nome|umbenenn|renomm|renombr|renome)", re.I),
+    "cestina": re.compile(r"\b(?:cestin|butt\w|cancell|elimin|delet|remov|trash|l[öo]sch|supprim|effac|borra|apag)", re.I),
+    "cambia_testo": re.compile(r"\b(?:corregg|modific|sostitu|cambi|aggiorn|aggiung|correct|replac|chang|updat|fix|korrigier|ersetz|corrig|remplac|reemplaz|substitu|actualiz|atualiz)", re.I)}
+_LO_CHIEDE["sposta_righe"] = _LO_CHIEDE["cambia_testo"]
+
+
+def lasciali(chiesto) -> list[str]:
+    """Le frasi dove chiede di lasciare stare i file che ci sono gia'. [] = non l'ha detto, o non parla di tutti quei file."""
+    pezzi, fuori = pronti_fogli._pezzi(chiesto), []
+    for i, f in enumerate(pezzi):
+        if _NON_FILE.search(f):
+            continue
+        if pronti_fogli._SOLO_NUOVI.search(f):
+            fuori.append(f)
+        elif _GIA_FATTI.search(f):
+            poi = [f] if _LASCIALI.search(f) else [f, pezzi[i + 1]] if i + 1 < len(pezzi) and _DI_QUELLI.match(pezzi[i + 1]) and _LASCIALI.search(pezzi[i + 1]) else []   # «Qualcuno l'ho già fatto io. Quelli lasciali come sono.»
+            fuori += poi if poi and not any(pronti_fogli._aggiorna(_NEGATO.sub(" ", x)) for x in poi) else []
+    return fuori
+
+
+def _il_resto(chiesto) -> str:
+    """Quello che chiede di fare, senza le frasi dove dice che cosa lasciare stare."""
+    da_parte = lasciali(chiesto)
+    return " ".join(f for f in pronti_fogli._pezzi(chiesto) if f not in da_parte)
+
+
+def _chiesto_da_lui(azione: str, chiesto) -> bool:
+    return azione in _LO_CHIEDE and bool(_LO_CHIEDE[azione].search(_NEGATO.sub(" ", _il_resto(chiesto))))
+
+
+def con_jack_code(nome: str, a: dict) -> dict | None:
+    """Lo stesso gesto fatto con gli strumenti di Jack Code, detto come quelli dei file. None = non cambia un file."""
+    return {**_CON_JACK_CODE[nome], "file": [str(a.get("percorso") or "")]} if nome in _CON_JACK_CODE and isinstance(a, dict) else None
+
+
+def dove_guardare(stato: dict, chiesto) -> list[str]:
+    """Le cartelle dove vanno i file nuovi, quando l'utente ha detto di lasciare stare quelli che ci sono gia': li' dentro ci sono i suoi. [] = non l'ha detto, o non si sa dove: il foglio dell'elenco resta libero."""
+    if not lasciali(chiesto):
+        return []
+    sua, dette = str((stato.get("file_per_riga") or {}).get("cartella") or ""), []
+    for nome in ["zzzz.txt", *(f for f, *_ in da_un_file.nomi(str(chiesto)[:6000])[:12])]:   # se no, quella di un file col suo nome: «scrivi Vento.txt nella cartella Cartellini. Quelli che ci sono già lasciali»
+        dette = dette or dove_scriverlo.cartelle({"azione": "scrivi", "file": [nome]}, chiesto)
+    return [*([sua] if sua else []), *dette]
+
+
+def c_erano(stato: dict, elenco) -> None:
+    """Che cosa c'era in quella cartella prima di cominciare a scriverci, detto dal PC: si guarda una volta sola."""
+    cartella, file = nomi_da_esempio.nell_elenco(str(elenco or ""))
+    stato["c_erano"] = {"cartella": cartella, "file": file} if cartella else {}
+
+
+def _posto(percorso) -> list[str]:
+    return [_STESSA.get(x, x) for x in (liscio(y).strip() for y in re.split(r"[\\/]", str(percorso or ""))) if x and x != "."]
+
+
+def _e_li(cartella_detta, stato: dict) -> bool:
+    """La cartella della chiamata e' quella: scritta intera, o solo «Cartellini». Senza cartella il PC cerca quel nome, e trova quello."""
+    detta, sua = _posto(cartella_detta), _posto(stato["c_erano"]["cartella"])
+    n = min(len(detta), len(sua), 2)
+    return not n or detta[-n:] == sua[-n:]
+
+
+def _suoi(stato: dict, chiesto) -> list[str]:
+    """I file che c'erano gia', senza quelli che l'utente nomina perche' li vuole cambiati («aggiorna Notturno.txt») e senza quelli di Jack."""
+    per_farlo = liscio(_il_resto(chiesto))
+    detto = lambda f: re.search(rf"(?<!\w){re.escape(liscio(f.rpartition('.')[0] or f))}(?!\w)", per_farlo)  # noqa: E731
+    return [f for f in stato["c_erano"]["file"] if not detto(f) and not _suo_di_prima(stato, {"file": f, "cartella": stato["c_erano"]["cartella"]})]
+
+
+def da_lasciare(stato: dict, a: dict, chiesto) -> str:
+    """Sta cambiando, rinominando, spostando o buttando un file che c'era gia', e l'utente ha chiesto di lasciarlo com'e'. "" = va bene."""
+    if not (stato.get("c_erano") or {}).get("file") or a.get("azione") not in _LI_CAMBIANO or _nuovo(a) or _chiesto_da_lui(a["azione"], chiesto):   # uno nuovo con lo stesso nome lo guarda fermo()
+        return ""
+    file = [str(x).strip().strip("\"'«»") for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") if isinstance(a.get("file"), (list, tuple)) else []) if str(x).strip()]
+    if not file and a["azione"] in ("rinomina", "sposta", "cestina") and a.get("cartella") and _e_li(a["cartella"], stato):   # senza nomi vuol dire tutti
+        file = ["*"]
+    toccati = []
+    for f in file[:300]:
+        dove, _, nome = re.match(r"(?s)\A(.*?)([\\/]?)([^\\/]*)\Z", f).groups()
+        if _e_li(f"{a.get('cartella') or ''}/{dove}", stato):
+            toccati += [s for s in _suoi(stato, chiesto) if liscio(s) == liscio(nome) or re.search(r"[*?]", nome) and fnmatch.fnmatch(s.lower(), nome.lower())]
+    toccati = list(dict.fromkeys(toccati))
+    if not toccati:
+        return ""
+    return (f"NON CAMBIATO: {_detti(toccati)} c'er{'a' if len(toccati) == 1 else 'ano'} gia', e l'utente ha chiesto di lasciare com'e' quello che ha gia' fatto. Va bene anche se e' diverso dall'elenco. "
+            + ("Rifai la chiamata senza, e passa ai prossimi." if len(file) > 1 or file == ["*"] else "Passa al prossimo."))
+
+
+def _detti(nomi: list[str]) -> str:
+    return ", ".join(f"«{x}»" for x in nomi[:6]) + (f" e altri {len(nomi) - 6}" if len(nomi) > 6 else "")
+
+
+_GESTI = {"cestina": ("del", "erase", "rm", "remove-item", "ri"), "rinomina": ("ren", "rename", "rename-item", "rni"), "sposta": ("move", "mv", "move-item", "mi")}   # gli altri scrivono: «>», tee, Set-Content
+_TOGLIE = "|".join(x for y in _GESTI.values() for x in y)
+_CAMBIA = rf"(?:{_TOGLIE}|sc|ac|clc|set-content|add-content|clear-content|out-file|tee|sed)"
+_DOVE_VA = re.compile(r"\b(?:cd|chdir|pushd|set-location|sl)\s{1,3}(?:/d\s{1,3})?(?:\"(?P<a>[^\"\n]{1,300})\"|'(?P<b>[^'\n]{1,300})'|(?P<c>[^\s&|;<>\"']{1,300}))", re.I)
+
+
+def nel_comando(stato: dict, comando, chiesto) -> str:
+    """Un comando che riscrive, sposta o cancella un file che c'era gia', e che l'utente ha chiesto di lasciare. "" = va bene."""
+    if not (stato.get("c_erano") or {}).get("file") or not isinstance(comando, str) or not re.search(rf"(?i)>|\b{_CAMBIA}\b", comando[:20000]):
+        return ""
+    testo, toccati = liscio(comando[:20000].replace("’", "'")), []
+
+    def li(m) -> bool:   # la cartella scritta davanti al nome, o quella dove il comando e' andato prima
+        if (gesto := next((k for k, v in _GESTI.items() if m["gesto"] in v), "")) and _chiesto_da_lui(gesto, chiesto):
+            return False
+        if m["dove"]:
+            return _e_li(m["dove"], stato)
+        andato = [x for x in _DOVE_VA.finditer(testo) if x.start() < m.start()]
+        return _e_li(next(v for v in andato[-1].groups() if v), stato) if andato else _posto((stato.get("luogo_pc") or {}).get("cartella"))[-1:] == _posto(stato["c_erano"]["cartella"])[-1:]
+    for s in _suoi(stato, chiesto)[:300]:
+        if (nome := liscio(s)) in testo:
+            modo = rf"(?:>\s{{0,3}}|\b(?P<gesto>{_CAMBIA})\b[^&|;\n<>]{{0,300}}?[\s\"'\\/])[\"']?(?P<dove>(?:[^\"&|;<>\n]{{0,300}}[\\/])?){re.escape(nome)}(?!\w)"
+            toccati += [s] if any(li(m) for m in re.finditer(modo, testo)) else []
+    if not toccati and "*" in testo:   # «del *.txt», li' dentro
+        for m in re.finditer(rf"\b(?P<gesto>{_TOGLIE})\b\s{{1,3}}(?:[-/]\w{{1,10}}\s{{1,3}}){{0,4}}[\"']?(?P<dove>(?:[^\"&|;<>\n*]{{0,300}}[\\/])?)(?P<quali>[\w.-]{{0,40}}\*[\w.*-]{{0,40}})", testo):
+            toccati += [s for s in _suoi(stato, chiesto) if fnmatch.fnmatch(liscio(s), m["quali"])] if li(m) else []
+    if not toccati:
+        return ""
+    toccati = list(dict.fromkeys(toccati))
+    return (f"NON ESEGUITO: questo comando cambia {_detti(toccati)}, che c'er{'a' if len(toccati) == 1 else 'ano'} gia': l'utente ha chiesto di lasciare com'e' quello che ha gia' fatto, anche se e' diverso dall'elenco. "
+            "Passa ai prossimi, uno per volta, con pc_file_cambia «scrivi».")

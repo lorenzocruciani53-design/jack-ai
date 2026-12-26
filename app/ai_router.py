@@ -5443,6 +5443,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     elif nome == "pc_file_cambia":
         chiesto = estranei.chiesto(stato)
         da_dire = ""
+        if azione != "scrivi" and (no := await _lascia_i_suoi(stato, nome, a)):   # «quelli che ho già fatto lasciali come sono»: prima delle altre guardie, che gli direbbero un altro motivo
+            return no
         if pezzo_che_manca.serve(azione, a, intero := estranei.intera(stato)):   # «rimettilo al suo posto»: si aggiunge, e la riga accanto non sparisce
             com_e = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**{k: v for k, v in a.items() if k in ("file", "cartella", "parole_sue")}, "azione": "leggi"}, attesa=40)
             scritto = ""
@@ -5482,6 +5484,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return no
             da_un_file.dov_era(stato, a)
             await _dove_ha_detto(stato, pc, a)
+            if no := await _lascia_i_suoi(stato, nome, a):
+                return no
         if azione == "comprimi" and estranei.mai_chiesto(stato, lavoro_pc.niente_zip):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto, non_chiesto.gia_fatte(stato))
         if no := quello_scartato.fermo(stato, azione, a, estranei.intera(stato)) or ora_nella_riga.fermo(stato, azione, a, estranei.intera(stato)) or non_chiesto.nome_nuovo(stato, azione, a, estranei.intera(stato)):   # «quella dei vulcani, anzi no, quella dei dinosauri… e l'altra lasciala dove sta» (26/12/2026)
@@ -5825,6 +5829,21 @@ async def _cartella_adesso(stato: dict, cartella: str) -> str:
     pc = _pc_scelto(stato, None)
     esito = {} if isinstance(pc, str) else await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": cartella}, attesa=40)
     return str(esito.get("testo") or "") if esito.get("ok") else ""
+
+
+async def _lascia_i_suoi(stato: dict, nome: str, a: dict) -> str:
+    """«Quelli che ho già fatto lasciali come sono»: ne' coi file, ne' con gli strumenti di Jack Code, ne' dal prompt dei comandi (copie_inutili.py). "" = va bene."""
+    chiesto = estranei.intera(stato)
+    if not (dove := copie_inutili.dove_guardare(stato, chiesto)):
+        return ""
+    if "c_erano" not in stato:   # una volta sola, prima di cominciare a scrivere: quelli che ci saranno dopo sono di Jack
+        copie_inutili.c_erano(stato, "")
+        for li in dove:
+            if elenco := await _cartella_adesso(stato, li):
+                copie_inutili.c_erano(stato, elenco)
+                break
+    no = copie_inutili.nel_comando(stato, a.get("comando"), chiesto) if nome in copie_inutili.COMANDI else copie_inutili.da_lasciare(stato, copie_inutili.con_jack_code(nome, a) or a, chiesto)
+    return no + un_file_per_riga.prossimo(stato) if no else ""
 
 
 async def _dove_ha_detto(stato: dict, pc: dict, a: dict) -> None:
@@ -8050,6 +8069,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
         if stato.get("sul_pc") and (stato.get("luogo_pc") or {}).get("tipo") == "sessione" and (suo := strumento_giusto.scritto_fuori(nome, argomenti, stato["nomi_attivi"])):   # un file per l'utente, nelle sue cartelle: non in quella di Jack Code
             return await _esegui_chiamata(stato, {**call, "function": {"name": suo[0], "arguments": json.dumps(suo[1], ensure_ascii=False)}})
+        if (nome in copie_inutili.COMANDI or copie_inutili.con_jack_code(nome, argomenti)) and (no := await _lascia_i_suoi(stato, nome, argomenti)):   # «quelli che ho già fatto lasciali come sono»: nemmeno da un comando
+            return risposta(no)
         esito_pc = await _esegui_pc(stato, nome, argomenti)
         if stato.get("sul_pc") and (suo := strumento_giusto.fra_i_suoi(nome, argomenti, esito_pc, stato["nomi_attivi"])):   # non e' nella cartella di Jack Code: e' uno dei file dell'utente
             return await _esegui_chiamata(stato, {**call, "function": {"name": suo[0], "arguments": json.dumps(suo[1], ensure_ascii=False)}})
