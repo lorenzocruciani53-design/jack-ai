@@ -376,8 +376,9 @@ def _frasi_ferme(chiesto) -> str:
     return " | ".join(" ".join(re.findall(r"\w+", liscio(f))) for f in re.split(r"[;\n]|\.(?=\s|$)", str(chiesto or "")[:6000]) if _TENERE.search(f) and not _DOVE.search(f))
 
 
-def _fermo(nome: str, no: list, tipi: list, frasi: str) -> bool:
-    if _vietato(nome, no):
+def _fermo(nome: str, no: list, tipi: list, frasi: str, lasciare=()) -> bool:
+    from . import da_lasciare   # solo qui: si appoggia a questo
+    if _vietato(nome, no) or lasciare and da_lasciare.e_una(lasciare, nome):   # «i file della tesi lasciali lì» (26/12/2026)
         return True
     gambo, _p, est = nome.rpartition(".")
     intero, detto = liscio(gambo or nome), " ".join(re.findall(r"\w+", liscio(gambo or nome)))
@@ -480,14 +481,15 @@ def dividi(chiesto, file: list[str], testi: dict | None = None, cartella: str = 
     """{"piano": {cartella: [file]}, "fermi": quelli che non vuole toccati, "dubbi": {file: [cartelle]}, "fuori": che non c'entrano con niente, "sicuri": quelli che vanno bene per una cartella sola, "deboli": nel piano ci sono, ma la
     regola dice anche qualcosa che dal nome non si vede}. cartella: quella da dividere, che fra quelle dove mettere le cose non c'e' («le ho salvate nella cartella Lisbona»)."""
     testi, no, regole_ = testi or {}, _non_toccare(chiesto), [r for r in regole(chiesto) if not (cartella and _e_questa(chiesto, cartella, r["in"]))]
-    tipi, frasi = _fermi_per_tipo(chiesto), _frasi_ferme(chiesto)
+    from . import da_lasciare
+    tipi, frasi, lasciare = _fermi_per_tipo(chiesto), _frasi_ferme(chiesto), da_lasciare.cose(chiesto)
     piano, fermi, dubbi, fuori, sicuri, dal_tipo = {r["in"]: [] for r in regole_}, [], {}, [], [], []
     a_parte, sue = _detti_a_parte(chiesto, cartella) if cartella else [], {_radice(p) for p in _parole(re.sub(r"[\\/]", " ", cartella))}
     regole_ = [{**r, "parole": []} if r["tipo"] and not r["tutto"] and set(r["parole"]) <= sue else r for r in regole_]   # «le foto del cantiere in Foto», nella cartella Cantiere: tutte, e non quelle con scritto «cantiere»
     resto, prima_di_tutte = next((r for r in regole_ if r["resto"]), None), {f: c for f, c in davanti(chiesto, file).items() if not (cartella and _e_questa(chiesto, cartella, c))}
-    contesi, forse, altri = forse_davanti(chiesto, file), [], {r["in"]: r["si_vede"] for r in regole_ if r.get("altri")}
+    contesi, forse, altri = forse_davanti(chiesto, file) | da_lasciare.incerti(lasciare, file), [], {r["in"]: r["si_vede"] for r in regole_ if r.get("altri")}
     for f in file:
-        if _fermo(f, no, tipi, frasi):
+        if _fermo(f, no, tipi, frasi, lasciare):
             fermi.append(f)
             continue
         if f in prima_di_tutte:
@@ -611,8 +613,9 @@ def sotto_l_elenco(stato: dict, chiesto, testo: str, testi: dict) -> str:
 def con_queste(stato: dict, chiesto, testo: str, va_in: dict[str, str], dubbi: dict[str, list[str]], testi: dict) -> str:
     """Come sotto_l_elenco(), ma dove va ognuno l'ha detto un'AI a cui si e' chiesto solo quello (in_quale_cartella.py). Quello che l'utente non vuole toccato resta fermo in ogni caso."""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
-    no, tipi, frasi = _non_toccare(chiesto), _fermi_per_tipo(chiesto), _frasi_ferme(chiesto)
-    fermi = [f for f in file if _fermo(f, no, tipi, frasi)]
+    from . import da_lasciare
+    no, tipi, frasi, lasciare = _non_toccare(chiesto), _fermi_per_tipo(chiesto), _frasi_ferme(chiesto), da_lasciare.cose(chiesto)
+    fermi = [f for f in file if _fermo(f, no, tipi, frasi, lasciare)]
     dove = {f: c for f, c in va_in.items() if c != "RESTA" and f not in fermi and f in file}
     piano: dict[str, list[str]] = {}
     for f in file:
@@ -720,6 +723,7 @@ _UNA_CARTELLA = re.compile(r"\b(?:cartell[ae]|sottocartell[ae]|folders?|subfolde
 
 def con_l_asterisco(stato: dict, a: dict, chiesto) -> str:
     """«*» da Uncinetto a Schemi, poi «*» a Foto, poi «*» ad Appunti: con «tutto» si porta via anche le cartelle appena fatte, una dentro l'altra, e quella che l'utente voleva lasciare li' (26/12/2026). "" = si puo'."""
+    from . import da_lasciare
     file = a.get("file") if isinstance(a.get("file"), list) else [a.get("file")]
     stella = next((str(f).strip() for f in file if f and _PARTI.split(str(f).strip())[-1] == "*"), "")
     if not stella or a.get("per"):
@@ -731,7 +735,7 @@ def con_l_asterisco(stato: dict, a: dict, chiesto) -> str:
         pezzi = [p for p in _PARTI.split((m[1] or m[2]).strip()) if p]
         if len(pezzi) > 1 and (not da or pezzi[-2].lower() == da[-1]) and pezzi[-1].lower() != (va[-1] if va else ""):
             li.append(pezzi[-1])
-    lasciare = not (stato.get("in_ordine") or {}).get("con_regole") and (_non_toccare(chiesto) or _UNA_CARTELLA.search(_frasi_ferme(chiesto)))   # «la cartella Mercatino non toccarla»
+    lasciare = not (stato.get("in_ordine") or {}).get("con_regole") and (_non_toccare(chiesto) or da_lasciare.cose(chiesto) or _UNA_CARTELLA.search(_frasi_ferme(chiesto)))   # «la cartella Mercatino non toccarla»
     if not li and not lasciare:
         return ""
     return (f"NON SPOSTATO: «*» vuol dire proprio tutto, e si porterebbe via anche " + (f"le cartelle appena fatte li' dentro ({_virgolette(list(dict.fromkeys(li)), 8)})" if li else "quello che l'utente ha detto di lasciare dov'e'")

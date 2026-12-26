@@ -275,7 +275,7 @@ leggi(s, azione="elenca", cartella="Documenti/Geometra")
 R._una_riga = _vera
 prima = dict(s["in_ordine"])
 r = leggi(s, azione="elenca", cartella="Documenti/Geometra")
-ver(s["in_ordine"]["restano"] == ["tariffe 2026.pdf"] and s["in_ordine"]["va_in"] == prima["va_in"] and s["in_ordine"]["con_regole"] and "Restano da spostare" in r, "riguardandola la decisione resta", (r[-400:], s["in_ordine"]))
+ver(s["in_ordine"]["fermi"] == ["tariffe 2026.pdf"] and s["in_ordine"]["va_in"] == prima["va_in"] and s["in_ordine"]["con_regole"] and "Restano da spostare" in r, "riguardandola la decisione resta", (r[-400:], s["in_ordine"]))
 for c in json.loads(json.dumps(R.al_posto_suo.messaggio(s, R.al_posto_suo.subito(s))["tool_calls"])):
     usa(s, c["function"]["name"], **json.loads(c["function"]["arguments"]))
 r = leggi(s, azione="elenca", cartella="Documenti/Geometra")

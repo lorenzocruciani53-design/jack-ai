@@ -14,7 +14,7 @@ import asyncio
 import re
 import time
 
-from . import cose_insieme, fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
+from . import cose_insieme, da_lasciare, fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 80       # di piu' non si chiede file per file
@@ -326,7 +326,7 @@ def controllate(chiesto, dette: dict[str, str], elenco: str = "", testi: dict | 
     dette_da_lui = {tuple(sorted(p for p in _parole(n) if p not in _LEGANO)): n for n in _dette(chiesto, "")} if solo_queste else {}
 
     def buona(c: str, f: str) -> bool:
-        if liscio(re.split(r"[\\/]", c)[0]) in ferme:
+        if liscio(re.split(r"[\\/]", c)[0]) in ferme or da_lasciare.solo_qui(chiesto, c):   # «i file della tesi lasciali lì»: una cartella «Tesi» non l'ha chiesta
             return False
         if solo_queste and tuple(sorted(p for p in _parole(c) if p not in _LEGANO)) not in dette_da_lui and not {p for p in _parole(c) if p not in _LEGANO} <= set(_parole(solo_queste)):
             return False   # «una per ogni materia, cioe' chimica e latino»: «Inglese» non l'ha chiesta nessuno
@@ -478,8 +478,9 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     una = {f: c for f, c in (o.get("va_in") or {}).items() if f not in (o.get("deboli") or ())}   # quello che si e' capito dalle parole e' gia' un parere
     scritte = scritto_dentro(chiesto, file, testi, elenco)
     sue = {**certe, **scritte, **in_ordine.davanti(chiesto, file)}   # «le scarpine in Neonato, che siano schemi o foto non importa»: queste non si chiedono (26/12/2026)
+    chi_sa = in_ordine.forse_davanti(chiesto, file) | da_lasciare.incerti(da_lasciare.cose(chiesto), file)   # «quelli importanti lasciali lì»: due letture d'accordo non bastano
     file = [f for f in file if f not in sue]
-    stato["da_dividere"]["sicuri"] = list(sue)
+    stato["da_dividere"]["sicuri"] = [f for f in sue if f in certe or f not in chi_sa]
     if not file:
         return sue, {}
     a_pezzi = lambda x: [x[i:i + INSIEME] for i in range(0, len(x), INSIEME)]  # noqa: E731
@@ -522,5 +523,5 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     if not scritte and (len(dove) < 2 and len(file) >= 6 or not dove):   # tutti nello stesso posto: non ha capito
         return {}, {}
     if not in_ordine.eccezione_oscura(chiesto):   # se no due letture uguali possono sbagliare insieme: le scarpine da neonato con le altre foto (26/12/2026)
-        stato["da_dividere"]["sicuri"] += [f for f in sicuri if f not in un_parere | in_ordine.forse_davanti(chiesto, file)]
+        stato["da_dividere"]["sicuri"] += [f for f in sicuri if f not in un_parere | chi_sa]
     return {**sicuri, **sue}, no
