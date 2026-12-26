@@ -4280,7 +4280,7 @@ async def _il_testo_del_file(stato: dict, risposta) -> tuple[str, dict] | None:
 
 
 async def _secondo_sguardo(stato: dict, risposta) -> str:
-    """Un lavoro sul PC che sta per dire finito: la richiesta e i fatti riletti a parte, una volta sola e in pochi secondi (controllo_finale.py). "" = va bene, o non risponde nessuno."""
+    """Un lavoro sul PC che sta per dire finito: la richiesta e i fatti riletti a parte, in pochi secondi (controllo_finale.py: una volta, due se dopo cambia altro). "" = va bene, o non risponde nessuno."""
     if not controllo_finale.serve(stato, risposta):
         return ""
     _passo(stato, "Ricontrollo tutto")
