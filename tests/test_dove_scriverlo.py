@@ -1,5 +1,6 @@
 """Un file nuovo va nella cartella che ha detto l'utente, anche se l'AI non la scrive (app/dove_scriverlo.py, 26/12/2026). Con le cartelle vere (finte) di file_pc, senza AI."""
-from casa_finta import DOC, SC, fine, jack, pulita, stato, usa, ver  # noqa: I001 - per prima: vuota le chiavi
+import casa_finta as H  # noqa: I001 - per prima: vuota le chiavi
+from casa_finta import DOC, SC, fine, jack, pulita, stato, usa, ver
 
 import time
 
@@ -52,6 +53,56 @@ r = usa(s, azione="sposta", file=["agenda gennaio.txt", "agenda febbraio.txt"], 
 ver(sorted(x.name for x in (DOC / "Agende").glob("*")) == ["agenda febbraio.txt", "agenda gennaio.txt"], "una cartella nuova detta dall'utente si crea da sola", r)
 r = usa(stato("Metti a posto le agende dei Documenti"), azione="copia", file=["Documenti/Agende/agenda gennaio.txt"], **{"in": "Archivio vecchio"})
 ver("Non trovo una cartella" in r and not (DOC / "Archivio vecchio").exists() and not (DOC / "Agende" / "Archivio vecchio").exists(), "se non l'ha detta lui, no", r)
+
+# ---- «Portoncino/Scaduti», e Portoncino sta nei Documenti: un PC non ancora aggiornato non ci arrivava, e l'AI passava al prompt dei comandi (26/12/2026)
+_vero, VECCHIO = H.collegamento_pc.chiedi, [False]
+NOTE = ("desktop", "documenti", "download")
+
+
+async def _pc_vecchio(utente, pc, azione, a=None, attesa=0, **k):
+    """Come rispondeva file_pc.py prima: una cartella dentro a un'altra la cercava solo sotto Desktop, Documenti e Download."""
+    v = [str(x) for x in [a.get("in") or a.get("cartella"), *(a.get("nomi") if isinstance(a.get("nomi"), list) else [])] if x and ("/" in str(x) or "\\" in str(x))] if VECCHIO[0] and a and a.get("azione") in ("crea_cartella", "sposta", "copia") else []
+    male = next((x for x in v if ":" not in x and x.replace("\\", "/").split("/")[0].lower() not in NOTE), None)
+    if male:
+        x = male.replace("\\", "/")
+        return {"ok": False, "errore": f"Non trovo una cartella «{x}» in Desktop, Download, Documenti, Immagini, Musica, Video. Per crearla scrivi dove, es. «Desktop/{x}»."}
+    return await _vero(utente, pc, azione, a, attesa=attesa, **k)
+
+H.collegamento_pc.chiedi = _pc_vecchio
+AMBRA = ("Nei Documenti c'è la cartella Portoncino, coi preventivi per la porta d'ingresso nuova. Quelli scaduti spostali in una cartella Scaduti, sempre lì dentro.")
+for vecchio in (True, False):
+    VECCHIO[0] = vecchio
+    for a in ({"in": "Portoncino/Scaduti"}, {"in": "Portoncino\\Scaduti"}, {"nomi": ["Portoncino/Scaduti"]}, {"cartella": "Portoncino/Scaduti/"}):
+        pulita()
+        (DOC / "Portoncino").mkdir()
+        r = usa(stato(AMBRA), azione="crea_cartella", **a)
+        ver((DOC / "Portoncino" / "Scaduti").is_dir() and not (SC / "Portoncino").exists() and not list((DOC / "Portoncino" / "Scaduti").iterdir()), f"crea_cartella {a}: dentro a quella che c'e'{', col PC vecchio' if vecchio else ''}", r)
+VECCHIO[0] = True
+pulita()
+(DOC / "Portoncino").mkdir()
+(DOC / "Portoncino" / "preventivo.txt").write_text("x", encoding="utf-8")
+r = usa(stato(AMBRA), azione="sposta", cartella="Portoncino", file=["preventivo.txt"], **{"in": "Portoncino/Scaduti"})
+ver((DOC / "Portoncino" / "Scaduti" / "preventivo.txt").exists(), "anche spostandoci subito i file", r)
+pulita()
+(DOC / "Portoncino").mkdir()
+(SC / "Portoncino").mkdir()
+r = usa(stato(AMBRA), azione="crea_cartella", **{"in": "Portoncino/Scaduti"})
+ver(r.startswith("Errore") and not list(DOC.rglob("Scaduti")) and not list(SC.rglob("Scaduti")), "due cartelle con quel nome: non si indovina", r)
+pulita()
+r = usa(stato(AMBRA), azione="crea_cartella", **{"in": "Portoncino/Scaduti"})
+ver(r.startswith("Errore") and not list(DOC.rglob("*")) and not list(SC.rglob("*")), "se la prima non c'e' non si crea niente", r)
+r = usa(stato("Crea una cartella Scaduti"), azione="crea_cartella", **{"in": "Scaduti"})
+ver(not list(DOC.rglob("*")), "un nome solo non dice dove: decide il PC, come prima", r)
+VECCHIO[0], H.collegamento_pc.chiedi = False, _vero
+for errore, atteso in (("Non trovo una cartella «Casa/2026» in Desktop, Documenti. Per crearla scrivi dove, es. «Desktop/Casa/2026».", ("Casa/2026", "Casa")), ("Non trovo una cartella «Casa\\Bollette\\2026» in Desktop. Per crearla scrivi dove: «Documenti/Casa/Bollette/2026».", ("Casa\\Bollette\\2026", "Casa/Bollette")),
+                       ("Non trovo una cartella «Casa» in Desktop. Per crearla scrivi dove, es. «Desktop/Casa».", None), ("Non trovo una cartella «Casa/2026» in Desktop, Documenti.", None), ("Ci sono piu' cartelle «Casa»: Desktop/Casa, Documenti/Casa.", None), ("Non trovo una cartella «../Casa» in Desktop. Per crearla scrivi dove, es. «x».", None)):
+    ver(D.da_creare_dentro("crea_cartella", {"ok": False, "errore": errore}) == atteso, f"la cartella che ci deve essere gia': {atteso}", D.da_creare_dentro("crea_cartella", {"ok": False, "errore": errore}))
+ver(D.da_creare_dentro("leggi", {"ok": False, "errore": "Non trovo una cartella «Casa/2026» in Desktop. Per crearla scrivi dove, es. «x»."}) is None and D.da_creare_dentro("crea_cartella", {"ok": True}) is None and D.da_creare_dentro("crea_cartella", None) is None, "solo per chi le crea, e solo se non e' riuscito")
+ver(D.col_percorso({"azione": "crea_cartella", "in": "Desktop"}, "Casa/2026", "Documenti/Casa") is None, "se nella chiamata non c'e', non si tocca")
+for storto in ("Non trovo una cartella «" * 3000, "Non trovo una cartella «a/b»" + " x" * 20000, "/" * 9000, "«" * 9000 + "»"):
+    t = time.process_time()
+    D.da_creare_dentro("crea_cartella", {"ok": False, "errore": storto}), D.col_percorso({"in": storto, "nomi": [storto] * 5}, storto, "x")
+    ver(time.process_time() - t < 1.5, f"errori storti: {storto[:24]!r}", time.process_time() - t)
 for storto in (None, 5, "nella cartella " * 400, "fai un file nella cartella A " * 250, "«" * 6000):
     t = time.process_time()
     D.cartelle({"file": "x.txt"}, storto), D.cartelle({"file": storto}, M), D.cartelle({"file": "x.txt", "cartella": storto}, M), D.percorso({"ok": True, "testo": str(storto)})

@@ -5674,8 +5674,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         libera = modo == "ignora" or not delicata and not da_vedere and (bool(a.get("nati_da")) or (pronti_fogli.l_ha_chiesto(a.get("che"), estranei.intera(stato)) if azione == "foglio" else lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato)))) and await _file_sottinteso(stato, modo, azione)
         if stampa or not libera:
             prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa or azione == "cestina" else 40)
-            if nuova := dove_scriverlo.da_creare(azione, prova, estranei.intera(stato)):   # la cartella detta dall'utente non c'e' ancora
-                a["in"] = nuova
+            if await _da_creare(stato, pc, a, prova):   # la cartella detta dall'utente non c'e' ancora
                 prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=40)
             if not prova.get("ok"):
                 return _errore_del_pc(pc, prova)
@@ -5695,8 +5694,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             if no:
                 return no
     esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=300)
-    if nuova := dove_scriverlo.da_creare(azione, esito, estranei.intera(stato)):
-        a["in"] = nuova
+    if await _da_creare(stato, pc, a, esito):
         esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=300)
     if not esito.get("ok"):
         dubbio = " Potrebbe averlo fatto lo stesso: guarda con pc_file_leggi prima di riprovare." if "non ha risposto" in str(esito.get("errore")) else ""
@@ -5845,6 +5843,20 @@ async def _lascia_i_suoi(stato: dict, nome: str, a: dict) -> str:
                 break
     no = copie_inutili.nel_comando(stato, a.get("comando"), chiesto) if nome in copie_inutili.COMANDI else copie_inutili.da_lasciare(stato, copie_inutili.con_jack_code(nome, a) or a, chiesto)
     return no + un_file_per_riga.prossimo(stato) if no else ""
+
+
+async def _da_creare(stato: dict, pc: dict, a: dict, esito: dict) -> bool:
+    """Il PC non trova la cartella dove mettere le cose, e si sa dov'e': messo il percorso intero in «a», la chiamata si rifa' (dove_scriverlo.py)."""
+    azione = str(a.get("azione") or "")
+    if nuova := dove_scriverlo.da_creare(azione, esito, estranei.intera(stato)):
+        a["in"] = nuova
+        return True
+    if not (c := dove_scriverlo.da_creare_dentro(azione, esito)):
+        return False
+    li = dove_scriverlo.percorso(await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": c[1]}, attesa=40))   # se ce ne sono due con quel nome il PC lo dice, e non si indovina
+    giusta = dove_scriverlo.col_percorso(a, c[0], li) if li else None
+    a.update(giusta or {})
+    return bool(giusta)
 
 
 async def _dal_prompt(stato: dict, nome: str, argomenti: dict) -> dict | None:
