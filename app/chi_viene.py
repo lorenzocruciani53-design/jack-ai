@@ -130,10 +130,27 @@ _QUANTE = rf"(?:[2-9]|1\d|{_PAROLE_N})"
 _POSTI_PER = r"(?:tavol[oi]|tavolini|camer[ae]|stanz[ae]|appartament[oi]|bungalow|tend[ae]|piazzol[ae]|prenotazion[ei]|grupp[oi]|famigli[ae]|tables?|rooms?|apartments?|bookings?|groups?|tents?)"
 _PIU_D_UNO = re.compile(rf"\b{_QUANTE}\s{_POSTI_PER}\s(?:[\w']+\s){{0,2}}?(?:da|di|per|for|of)\s(?:[\w']+\s)?{_N}|\b(?:e|ed|and|piu|plus)\s(?:un[oa']?\s?altr[oa]|un[oa]|another|one)\s(?:da|per|for|of)\s{_N}|"
                         rf"\b(?:ciascun[oa]|ognun[oa]|cadaun[oa]|per ogni (?:tavolo|camera|stanza)|each|per (?:table|room))\b")   # «due tavoli da 4»: sono otto
-_DI_CASA = re.compile(rf"\b(?:siamo|saremmo|we are|we're)\s(?:in\s)?{_N}\s(?:persone\s)?(?:in|a)\s(?:famiglia|casa)\b|\bnucleo familiare\b|\bstato di famiglia\b|\bisee\b|\bhousehold\b|"
+_DI_CASA = re.compile(rf"\b(?:siamo|saremmo|we are|we're)\s(?:in\s)?{_N}\s(?:persone\s)?(?:in|a|al|nel|nella|at)\s(?:the\s)?(?:famiglia|casa|ufficio|lavoro|studio|negozio|classe|squadra|azienda|ditta|condominio|palazzo|home|work|office)\b|\bnucleo familiare\b|\bstato di famiglia\b|\bisee\b|\bhousehold\b|"
                       rf"\b(?:iscriv|registr|segn|enrol|sign up)\w*\s(?:up\s)?(?:{_DET}){{0,2}}{_AGG}(?:{_PARENTE})(?!\w)")   # quanti sono in casa, e chi va al corso, non sono la stessa cosa
 _SI_CAMBIA = re.compile(rf"\b(?:(?:aggiung|aggiunt|togli|tolg|leva|rimuov|elimin|aument|ridu[rc]|diminu|invit|remov|increas|reduc)\w*|add(?:ing)?)\s(?:[\w'§¤]+\s){{0,4}}?{_N}\s(?:altr[ie]\s|more\s)?(?:{_PERS}|post[oi]|seats?|places?|{_PARENTE})\b|"
                         rf"\bnon\s(?:siamo|saremo|eravamo)\s(?:piu\s|mica\s)?(?:in\s)?{_N}|\b(?:we are|we're)\s(?:not|no longer)\s{_N}")   # «aggiungi due persone alla prenotazione»: quanti fanno in tutto non l'ha detto. «Non siamo piu' in 4 ma in 5»
+_CIFRA = rf"(?:\d{{1,2}}|{_PAROLE_N})(?![\w:])"
+_NON_SONO_PERSONE = re.compile(   # ore, giorni, telefoni, soldi, notti; «la quattro», «il tavolo 7»; «per me va bene»
+    rf"\b(?:alle|dalle|delle|le|ore|at|around)\s(?:ore\s)?(?:\d{{1,2}}[:.,]\d{{2}}(?!\d)|{_CIFRA})(?!\s(?:{_PARENTE}|persone)\b)|\b\d{{1,2}}[:.,]\d{{2}}\b|\b\d{{1,2}}\s?(?:am|pm)\b|"
+    rf"\b{_CIFRA}\s(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|dec)[a-z]{{0,7}}\b|\b\d{{1,2}}[/.-]\d{{1,2}}(?:[/.-]\d{{2,4}})?\b|\+?\d[\d\s./-]{{4,20}}\d|\d{{3,}}|"
+    rf"(?:\b(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|il|la|nella|al|dal|del|numero|opzione|camera|stanza|tavolo|number|option|room|table)\s|\ball'){_CIFRA}|€\s?\d{{1,5}}|\b\d{{1,5}}\s?(?:€|euro|eur)(?!\w)|"
+    rf"(?<!\w){_N}\s(?:ann[oi]|nott[ei]|giorn[oi]|or[ae]|minut[oi]|settiman[ae]|mes[ei]|km|camer[ae]|stanz[ae]|years?|nights?|days?|hours?|minutes?|weeks?|months?|rooms?)\b|"
+    r"\b(?:per me|a me|secondo me|for me)\s(?:va|vanno|e|it|that|fine|ok|bene)\b|\bfine (?:with|by) me\b")
+_SI_CORREGGE = re.compile(rf"\b(?:anzi|scusa\w*|no|o meglio|volevo dire|intendevo|aspetta|mi correggo|sbagliat[oa]|sbaglio|actually|sorry|wait|i meant?|or rather)\b[\s,.:;!-]{{0,40}}(?:[\w'§¤]+[\s,.]{{1,40}}){{0,3}}?(?:{_N}|(?:{_PARENTE}|io|me)(?!\w))|"
+                          rf"\b(?:facciamo|diciamo|mettiamo|make it|make that|cioe)\s(?:pure\s|per\s|in\s|no\s)?{_N}(?=\s*(?:[,.;:!?]|$))")   # «per quattro persone, anzi facciamo cinque»: chi parla si corregge cosi'
+_ALTRO_NUMERO = tuple(re.compile(r) for r in (   # «noi siamo in quattro e loro in tre», «io e mia moglie, in tutto 4 coi bambini»: se non e' lo stesso, non si sa
+    rf"\b(?<!non )(?<!not )in\s(?:tutto\s(?:siamo\s|saremo\s|sono\s)?|totale\s)?(?P<n>{_N})(?=\s*(?:[,.;:!?)]|$)|\s(?:oggi|domani|stasera|domenica|sabato|lunedi|martedi|mercoledi|giovedi|venerdi|coi|con|e|ed|ma|pero|perche|se|anche|o|contando|compres\w+|di cui)\b)",
+    rf"(?<!\w)(?P<n>{_N})\s(?:in tutto|in totale|totali|altogether|in total)\b"))
+_ALTRI_ANCORA = re.compile(rf"\b(?:altr[ie]|other|another)\s{_N}|\bnon\s(?:[\w']+\s){{0,2}}?(?:cont(?:o|at[oaie]|iamo)|compres[oaie]|inclus[oaie])\b|\bnot\s(?:counting|included|including)\b")   # «poi arrivano altri due», «i bambini non li ho contati»
+_ALTRE_VOLTE = re.compile(r"\b(?:di solito|normalmente|solitamente|in genere|(?:l'anno|il mese|la settimana|la volta) scors[oa]|la scorsa volta|l'(?:altra|ultima) volta|stavolta|questa volta|ieri|usually|normally|last (?:time|year|week|month)|this time|yesterday)\b")   # «di solito siamo in 4»
+_UNO_DI_LORO = rf"(?:(?:{_PARENTE}|io|me|un[oa]|quello|quella|mio|suo|grande|maggiore|minore)(?!\w)|[§¤]\w+)"
+_PERO = re.compile(rf"\b(?:ma|pero|invece|solo che|but|however|though)\b[\s,]{{1,3}}(?:[\w']+[\s,]{{1,3}}){{0,3}}?{_UNO_DI_LORO}|(?<!\w){_UNO_DI_LORO}[\s,]{{1,3}}(?:[\w']+[\s,]{{1,3}}){{0,3}}?(?:pero|invece|though)\b|"
+                   r"\b(?:ho|ha|abbiamo|hanno|has|have)\s(?:gia|already)\b|\b(?:rest(?:a|ano|era|eranno)|riman(?:e|gono)|sta|stanno|stays?)\s(?:a casa|coi|con|dai|dalla|dal|da|home|with)\b")   # «i due ragazzi, ma il grande ci raggiunge là»; «mia suocera ha già il biglietto»; «uno resta coi nonni»
 _SI_AGGIUNGE = re.compile(r"\b(?:vien[ei]|vengono|verra|verranno|si aggiung\w+|aggiung\w+|port[oai]|portiamo|partecip\w+|ci (?:sara|saranno|raggiung\w+)|anche|pure|piu|plus|insieme|coming|joins?|joining|add|bring\w*|too)\b")
 _CLAUSOLA = re.compile(r"(?:vor+e\w*|vogl\w*|volev\w*|dev\w*|dobb\w*|mi|ci|ti|vi|si|se|poi|non|no|niente|nessun\w*|senza|basta|possibilmente|quello|quella|questo|questa|prend\w*|prenot\w*|fai|fammi|facci|metti\w*|scriv\w*|scegl\w*|cerc\w*|compr\w*|pag\w*|serv\w*|part\w*|torn\w*|arriv\w*|and[ir]\w*|dorm\w*|cen\w*|"
                        r"ho|abbiamo|siamo|sono|saremo|e'|ha|hanno|per|a|in|da|alle|dal|dalle|al|domani|dopodomani|stasera|sabato|domenica|lunedi|martedi|mercoledi|giovedi|venerdi|grazie|we|we'd|it|please|at|on|for|from|to|book|get|not|don't|with|need|want|would|i'd|i'll|\d{1,2}[:.]\d{2}|"
@@ -376,7 +393,7 @@ def persone(chiesto) -> list[Persona] | None:
     if not isinstance(chiesto, str) or not chiesto.strip() or len(chiesto) > 6000:
         return None
     t = _testo(chiesto)
-    if _PER_ALTRI.search(t) or _IN_PIU.search(t) or _PIU_D_UNO.search(t) or _DI_CASA.search(t) or _SI_CAMBIA.search(t) or _O.search(t) and re.search(rf"\b(?:siamo|saremo|per|for|we are|are|in)\s(?:in\s)?{_O.pattern}|{_O.pattern}\s(?:{_PERS}|{_PARENTE})\b", t):
+    if _PER_ALTRI.search(t) or _IN_PIU.search(t) or _PIU_D_UNO.search(t) or _DI_CASA.search(t) or _SI_CAMBIA.search(t) or _ALTRE_VOLTE.search(t) or _O.search(t) and re.search(rf"\b(?:siamo|saremo|per|for|we are|are|in)\s(?:in\s)?{_O.pattern}|{_O.pattern}\s(?:{_PERS}|{_PARENTE})\b", t):
         return None
     io_no, totali = _IO_NO.search(t), _i_totali(t)
     if _NON_VIENE.search(_IO_NO.sub(" ", t)):
@@ -419,7 +436,13 @@ def persone(chiesto) -> list[Persona] | None:
         if vale:
             buone.append((gruppi, da, a, dubbio, vale))
             usate.append((da, a))
+    dette = [x[2] for x in totali] + [b[2] for b in buone]
+    pulito = _NON_SONO_PERSONE.sub(lambda m: " " * len(m[0]), t) if dette else ""
+    if any(m.start() >= min(dette) for r in (_SI_CORREGGE, _PERO) for m in r.finditer(pulito)) or any(not any(b[1] <= m.start() < b[2] for b in buone) for m in _ALTRI_ANCORA.finditer(pulito)):
+        return None
     gente = _insieme(t, buone, totali, io_no, file)
+    if gente and any(_quanto(m["n"]) != len(gente) for r in _ALTRO_NUMERO for m in r.finditer(pulito)):
+        return None
     if gente and _TUTTI_GRANDI.search(t):
         gente = [p._replace(minore=False) if p.minore is None else p for p in gente]
     return [p._replace(minore=None) if p.eta is None and p.minore is False else p for p in gente] if gente and speciali else gente
@@ -437,12 +460,6 @@ def solo_eta(risposta) -> list[int]:
     return eta if eta and not t[fine:].strip(" .!") else []
 
 
-_NON_SONO_PERSONE = re.compile(   # ore, giorni, telefoni, soldi, notti; «la 3»; «per me va bene»
-    rf"\b(?:alle|dalle|delle|verso le|per le|ore|at|around)\s(?:ore\s)?(?:\d{{1,2}}(?:[:.,]\d{{2}})?|{_PAROLE_N})(?![\w:])|\b\d{{1,2}}[:.,]\d{{2}}\b|\b\d{{1,2}}\s?(?:am|pm)\b|"
-    r"\b\d{1,2}\s(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|dec)[a-z]{0,7}\b|\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|\+?\d[\d\s./-]{4,20}\d|\d{3,}|"
-    r"(?:\b(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|il|la|al|dal|del|numero|opzione|number|option)\s|\ball')\d{1,2}\b|€\s?\d{1,5}|\b\d{1,5}\s?(?:€|euro|eur)(?!\w)|"
-    rf"(?<!\w){_N}\s(?:ann[oi]|nott[ei]|giorn[oi]|or[ae]|minut[oi]|settiman[ae]|mes[ei]|km|camer[ae]|stanz[ae]|years?|nights?|days?|hours?|minutes?|weeks?|months?|rooms?)\b|"
-    r"\b(?:per me|a me|secondo me|for me)\s(?:va|vanno|e|it|that|fine|ok|bene)\b|\bfine (?:with|by) me\b")
 _GENTE = re.compile(rf"(?<![\w'])(?:{_N}|(?:{_PARENTE}|{_PERS}|io|me|noi|us|we|myself|alone)(?!\w))|\b(?:da sol[oaie]|famiglia|family|gruppo|tranne|eccetto|except)\b")
 
 

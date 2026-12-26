@@ -130,8 +130,33 @@ SI = [
 for frase, voluto in SI:
     ver(f"chi viene: «{frase[-90:]}»", quanti(frase) == voluto, f"{quanti(frase)} invece di {voluto}")
 
+# quanti in tutto, qualunque altra cosa dica dopo
+for frase, voluto in (
+    ("un tavolo per 4 no aspetta siamo in 5", 5), ("siamo in 4, per le 20 anzi le 21", 4), ("siamo in quattro sabato anzi domenica", 4), ("sono in tre e la camera diciamo la quattro no la quattro l'ho promessa", 3), ("un tavolo per 4 sabato 9, anzi domenica 10", 4), ("siamo in 4 e prendi il tavolo 5", 4),
+    ("siamo in 4, il tavolo numero 7", 4), ("un tavolo per 4, a nome Lupi, anzi Verdolini", 4), ("siamo in 4, telefono 333 5550142 anzi 333 5550143", 4), ("un tavolo per 4 e 2 seggioloni", 4), ("siamo in 4, due menù bambini", 4), ("siamo in 4 e prendiamo 2 pizze margherita e 2 marinara", 4),
+    ("siamo in quattro, due vegetariani", 4), ("siamo in 4 e abbiamo 2 cani", 4), ("siamo in 4, due notti", 4), ("siamo in 4, arriviamo in 2 macchine", 4), ("un tavolo per 4, uno è celiaco", 4), ("siamo in quattro ma due arrivano dopo", 4),
+    ("siamo in quattro, due mangiano senza glutine", 4), ("siamo in quattro e un cane", 4), ("in tutto siamo 7", 7), ("siamo sempre in 4", 4), ("siamo in quattro soci, prenota un tavolo per 6", 6), ("siamo in 4, il quarto arriva dopo", 4),
+    ("siamo in quattro, Marta compresa", 4), ("siamo in quattro di cui due bambini", 4), ("4 persone, 2 adulti e 2 bambini di 4 e 6 anni", 4), ("prenota per 4 per due sere", 4), ("prenota per 4 persone per 2 notti", 4), ("un tavolo per 4 per un'ora", 4),
+    ("siamo in 4 ma vorremmo stare fuori", 4), ("siamo in quattro, ma non troppo tardi", 4), ("siamo io, mia moglie e i due ragazzi, che hanno 9 e 13 anni. il nome è Dario Lupi, 333 5550142. le novità non mandarmele, per carità", 4), ("siamo in quattro, mia moglie è celiaca", 4), ("siamo in quattro. A mia moglie piace stare vicino alla finestra", 4), ("un tavolo per 4, ma niente corrente d'aria", 4),
+    ("siamo io e mia moglie, però vorremmo due letti separati", 2), ("siamo in quattro ma in fretta", 4), ("siamo io, mia moglie e il bambino di 6 anni. Il bambino vuole il finestrino", 3), ("siamo in due, è il compleanno di mia moglie", 2), ("siamo in quattro, paga mio marito", 4)):
+    ver(f"in tutto {voluto}: «{frase[-90:]}»", len(chi_viene.persone(frase) or ()) == voluto, f"{quanti(frase)} invece di {voluto}")
+
 # ------------------------------------------------------------------ e quando deve tacere
 NO = [
+    # parlando ci si corregge, qualcuno si aggiunge o ha gia' il biglietto, o si racconta di un'altra volta: il primo numero non vale piu'
+    "siamo in 4 anzi 5", "siamo in 4, anzi no, 5", "siamo in quattro, anzi cinque con mia suocera", "un tavolo per 4, no scusa, per 5", "un tavolo per quattro no aspetta cinque", "siamo io e mia moglie, anzi viene anche mio figlio",
+    "per 2, anzi 3 persone", "siamo in 4. scusa, 5", "siamo in 4 no 5", "prenota un tavolo per quattro persone anzi facciamo cinque", "prenota per 4 persone, o meglio 5", "siamo in quattro, volevo dire cinque",
+    "siamo io mia moglie e i due ragazzi anzi no uno solo perché il grande non viene", "siamo io, mia moglie e i ragazzi di 9 e 13 anni, no scusa 8 e 13", "siamo in due anzi in tre c'è anche Marta", "for four, actually five", "a table for 4, sorry, 5", "a table for four, no wait, five",
+    "siamo in quattro, cinque con mia suocera", "siamo in 4 più mia suocera", "siamo in quattro e poi si aggiunge Marta", "siamo in quattro, poi arrivano altri due", "siamo in quattro, gli altri due arrivano dopo", "siamo in quattro più i bambini",
+    "siamo in quattro, i bambini non li ho contati", "per 4 persone e un bambino", "per 4 persone e un neonato", "siamo in 4 compresa mia suocera", "siamo in quattro con i bambini", "siamo in quattro, loro sono in tre",
+    "noi siamo in quattro e loro in tre", "siamo in quattro e i miei in due", "siamo io e mia moglie, in tutto 4 coi bambini", "siamo in 4 oggi e in 6 domani", "ieri eravamo in 4, oggi siamo in 6", "siamo quattro gatti",
+    "siamo in due a lavorare, prenota per 5", "siamo in tre in ufficio, prenota un tavolo per me", "siamo in quattro, ma il tavolo per 3", "siamo in quattro e viene anche Marta", "siamo in quattro e Marta forse", "siamo in quattro se viene Marta",
+    "siamo in quattro se non piove", "un tavolo per 4, se non c'è per 3", "un tavolo per quattro o in alternativa due da due", "un tavolo per me e Marta, poi forse ci raggiunge Tobia", "un tavolo per due e mezzo", "siamo in 4 e mezzo",
+    "saremo in quattro o giù di lì", "siamo in quattro abbondanti", "prenota per lo stesso numero dell'altra volta", "siamo gli stessi dell'altra volta, 4", "come l'altra volta che eravamo in 4", "l'ultima volta eravamo in 4, prenota uguale",
+    "di solito siamo in 4 ma stavolta manca Marta", "di solito siamo in 4", "normalmente siamo in 4, stavolta 3", "l'anno scorso siamo andati in 4", "ci siamo stati in 4 l'anno scorso, prenota di nuovo", "siamo io, mia moglie e i due ragazzi di 9 e 13 anni, però il piccolo quel giorno ha la partita",
+    "siamo io, mia moglie e i due ragazzi di 9 e 13 anni, ma il grande ci raggiunge là", "siamo io, mia moglie e i due ragazzi, uno però resta a casa", "siamo in quattro, mia suocera però ha già il biglietto", "siamo io, mia moglie e i due ragazzi di 9 e 13 anni, il grande ha già l'abbonamento", "siamo io, mia moglie e i due ragazzi, anzi tre", "siamo io, mia moglie, i due ragazzi e mia suocera. No, mia suocera no",
+    "siamo io, mia moglie e i due ragazzi di 9 e 13 anni, poi vediamo se viene mia suocera", "siamo io, mia moglie e i due ragazzi, uno resta coi nonni", "siamo in quattro ma Marta ha già prenotato", "siamo in quattro ma uno ha il biglietto gratis", "we are four but my wife already has a ticket", "siamo io, mia moglie e i due ragazzi, il piccolo invece sta con la nonna",
+    "siamo in 4, il mio però lo compro io",
     # due tavoli da quattro sono otto posti; e quanti sono in casa non e' chi va al corso
     "prenota due tavoli da 4 per sabato", "due tavoli per 4 persone", "vorrei due camere per 4 persone", "tre tavoli da sei", "due camere doppie per 2 persone ciascuna", "two rooms for 4 people", "un tavolo da 8 e uno da 6", "un tavolo per 4 e un altro per 6",
     # si cambia una prenotazione: quanti fanno in tutto non l'ha detto
