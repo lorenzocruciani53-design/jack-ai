@@ -281,6 +281,18 @@ ver(g["a_vuoto"] and p.ricevuto == ["Accetto", "Azienda"], "un pulsante che non 
 p.sordo.add("accesso")
 t, g = fai("clicca_elemento", nome="Accetto")
 ver(p.el("Accetto")["s"] == "spuntata" and g["a_vuoto"], "se non c'e' verso lo dice", t)
+# un messaggio di Windows: il clic si perde, e la finestra non si lascia rileggere (un PC lento, 26/12/2026). Si preme da dentro lo stesso, una volta
+veri = S.finestra_file.nel_messaggio, S.finestra_file.premi_nel_messaggio, riscontro.ultimo_letto
+for riletta, e_un_messaggio, si_preme, che in (({"hwnd": 7, "elementi": []}, True, True, "riletta dalla sua immagine: si preme da dentro"), (None, True, True, "non riletta: si preme da dentro"),
+                                               ({"hwnd": 7, "elementi": []}, False, False, "una finestra qualunque: non si ripreme"), ({"hwnd": 8, "elementi": []}, True, False, "davanti c'e' un'altra finestra: non si ripreme")):
+    premuti = []
+    S.finestra_file.nel_messaggio, S.finestra_file.premi_nel_messaggio = lambda _h, n: int(e_un_messaggio and n == "Yes"), lambda h, n: premuti.append((h, n)) or True
+    riscontro.ultimo_letto = lambda: riletta
+    try:
+        t = S._rimedia("clicca_elemento", {"nome": "Yes", "_elemento": c("Yes", "Button")}, {"effetto": "niente"}, {"hwnd": 7, "elementi": [c("Yes", "Button")]})
+    finally:
+        S.finestra_file.nel_messaggio, S.finestra_file.premi_nel_messaggio, riscontro.ultimo_letto = veri
+    ver(premuti == [(7, "Yes")] * si_preme and ("fatto senza" in t) is si_preme, f"il clic su un messaggio si perde, e la finestra e' {che}" if si_preme else f"il clic si perde: {che}", (premuti, t))
 
 
 class Chiede(Programma):

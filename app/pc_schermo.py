@@ -1219,7 +1219,10 @@ def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
     from . import elementi
     e, davanti = a.get("_elemento") or {}, posto._davanti()
     ora = _suo(e) if e.get("t") and not e.get("img") and not e.get("p") else None
-    if not ora or davanti != (riscontro.ultimo_letto() or {}).get("hwnd", davanti) or mano.toccato():
+    # un messaggio di Windows si guarda anche senza rileggerlo: su un PC lento la rilettura era caduta e il clic perso restava perso (26/12/2026)
+    nel_messaggio = nome == "clicca_elemento" and not a.get("_da_dentro") and e.get("t") == "Button" and not e.get("img") and not e.get("p") and (era or {}).get("hwnd") == davanti \
+        and bool(finestra_file.nel_messaggio(davanti, e["n"]))
+    if not (ora or nel_messaggio) or davanti != (riscontro.ultimo_letto() or {}).get("hwnd", davanti) or mano.toccato():
         return ""
     if nome == "clicca_elemento":
         niente = giudizio.get("effetto") == "niente"
@@ -1235,7 +1238,6 @@ def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
             mano.mio()
             riscontro.posa(0.4)
             return f"Cliccato «{(e['n'] or '')[:50]}»." + _dopo(2.0)
-        nel_messaggio = e["t"] == "Button" and (era or {}).get("hwnd") == davanti and bool(finestra_file.nel_messaggio(davanti, e["n"]))
         if a.get("doppio") or _bottone(a.get("tasto")) != "left" or not nel_messaggio and (not elementi.come_prima(e, ora, niente) or not niente and _domanda(era)):
             return ""
         riscontro.prima()
