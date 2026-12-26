@@ -1019,6 +1019,7 @@
       });
       luogoEl.appendChild(chipC);
     }
+    if (!puoCopia()) temporanea = false;
     const chipT = el("button", "code-chip" + (temporanea ? " da-scegliere" : " code-chip-tenue"), `${window.JackTemporanee.icona}<span>Temporanea</span>`);
     chipT.type = "button";
     chipT.setAttribute("aria-pressed", String(temporanea));
@@ -1029,7 +1030,9 @@
       disegnaLuogo();
       input.focus();
     });
+    chipT.hidden = !puoCopia();
     luogoEl.appendChild(chipT);
+    window.JackTemporanee.vesti();
     const fermo = pcs.find((p) => p.id !== l.id && (rifaccio ? p.id === rifaccio : daToccare(p)));
     if (fermo) {
       const b = el("button", "code-chip code-chip-tenue", rifaccio ? `${puntoPc(fermo)}<span>Mi collego</span>` : `${IC.ricarica}<span>Ricollega ${esc(fermo.nome)}</span>`);
@@ -2716,8 +2719,13 @@
 
   // ------------------------------------------------------------------ avvio
   if (typeof statoAccount !== "undefined" && statoAccount?.username) { aggiornaAccount(statoAccount); caricaPc(); }
+  // Su una copia si lavora coi file online, o con un computer che la sa fare (collegamento_pc.VERSIONE_COPIA).
+  function puoCopia() {
+    const l = home || !sessione ? luogoAttuale() : sessione.luogo, id = l?.pc || l?.id;
+    return !id || id === "browser" || !!pcs.find((p) => p.id === id)?.copia;
+  }
   window.JackCode = {
-    apriHome, esciHome, nuovaIn: nuovaInCartella, apriCollega, caricaPc, apriSchermo,
+    puoCopia, apriHome, esciHome, nuovaIn: nuovaInCartella, apriCollega, caricaPc, apriSchermo,
     modo: () => { controllaIgnora(); return modoCode; }, // «Ignora» vale solo nella sessione in cui e' stata accesa
     // «Temporanea»: su una copia del progetto della sessione aperta; dalla schermata iniziale, per la sessione che stai per cominciare.
     temporanea: async () => {

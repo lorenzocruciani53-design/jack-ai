@@ -582,7 +582,10 @@
   function vesti() {
     const v = voci.get(conversazioneAttivaId);
     document.body.classList.toggle("in-temporanea", !!v);
-    if (btn) btn.hidden = !!v;
+    const no = APP_CODE && !window.JackCode?.puoCopia?.(); // un computer che non sa ancora fare la copia
+    if (btn) btn.hidden = !!v || no;
+    const nelMenu = document.getElementById("btn-temporanea-menu");
+    if (nelMenu) nelMenu.hidden = no;
     if (pillola) {
       pillola.hidden = !v;
       const t = v ? quantoResta(v) : "";

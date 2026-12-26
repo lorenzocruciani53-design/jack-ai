@@ -325,7 +325,7 @@ async def _nuova_senza_cartella(user: str, pc: str, nome_progetto: str, testo: s
 
 
 # --- La sessione temporanea: su una copia ----------------------------------------------------------------
-# La chat sta sul dispositivo (temporanee.py), i file in una copia del progetto: sul PC (copia_pc.py) o, senza un PC, in un progetto a parte.
+# La chat sta sul dispositivo (temporanee.py), i file in una copia del progetto: sul PC o, senza un PC, in un progetto a parte.
 # Alla fine «Applica» porta le modifiche nel progetto vero, «Butta via» cancella la copia.
 
 async def _nuova_temporanea(request: Request, user: str, pc: str, cartella: str, da: str) -> dict | JSONResponse:

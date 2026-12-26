@@ -11,7 +11,7 @@
 body.chat-vuota .header-azioni { display: flex; }
 body.chat-vuota .header-azioni > :not(#btn-temporanea) { display: none; }
 body.code-sessione.chat-vuota .header-azioni > :not([hidden]) { display: inline-flex; }
-#btn-temporanea[hidden] { display: none; }
+:is(#btn-temporanea, #btn-temporanea-menu)[hidden] { display: none; }
 @media (min-width: 761px) {
   body.in-temporanea:not(.chat-vuota) .sidebar:not(.chiusa) ~ .area-principale header { display: flex; }
   body.in-temporanea .sidebar:not(.chiusa) ~ .area-principale :is(#btn-menu, #btn-nuova-chat-header, .marchio) { display: none; }

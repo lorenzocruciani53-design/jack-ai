@@ -126,6 +126,8 @@ async def main():
         chk("si accende", await s.finche(f"{CHIP}.getAttribute('aria-pressed') === 'true'"))
         await foto("code-1-home")
 
+        chk("il pulsante c'e' anche accanto a «Nuova sessione»", await s.valuta("!document.getElementById('btn-temporanea-menu').hidden"))
+
         # su una copia del progetto aperto
         await s.valuta(f"apriConversazione('{VERA}'); 1")
         await s.finche(f"conversazioneAttivaId === '{VERA}' && document.querySelectorAll('#messaggi > .riga').length === 2")
