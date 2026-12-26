@@ -8262,6 +8262,17 @@ def _tocca_a_un_altra(stato: dict, mai_lei: bool = False) -> None:
         fisso["_evita"] = _nome_base(ultimo[1])
 
 
+async def _non_c_e(stato: dict, nomi: list[str]) -> str:
+    """Il primo di questi file che nella cartella davvero non c'e'. "" = ci sono, o il computer non risponde: allora non si dice niente."""
+    for nome in nomi:
+        if not (luogo := stato.get("luogo_pc")):
+            return nome   # un progetto online: li' scrivono solo gli strumenti, e nessuno l'ha scritto
+        esito = await collegamento_pc.chiedi(stato["username"], luogo["pc"], "cerca_file", {"cartella": luogo["cartella"], "nome": re.split(r"[/\\]", nome)[-1]}, attesa=8)
+        if esito.get("ok") and str(esito.get("testo") or "").startswith("Nessun file"):
+            return nome
+    return ""
+
+
 async def _finale(stato: dict, msg: dict) -> dict:
     _ricorda_chi_ha_risposto(stato.get("conv_id") or "")
     if stato.get("schermo_usato"):
@@ -8302,6 +8313,8 @@ async def _finale(stato: dict, msg: dict) -> dict:
         # Ultima difesa: «inviato», «creato», «salvato» che nessuno strumento ha fatto non arrivano all'utente. Prima via le scuse a un controllo che
         # l'utente non ha visto, e i pulsanti scritti come codice tornano pulsanti.
         onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, content))))
+        if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
+            onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva
                 _evento("reset")

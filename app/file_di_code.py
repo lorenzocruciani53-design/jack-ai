@@ -336,6 +336,18 @@ def solo_scuse(stato: dict, risposta) -> bool:
             and not stato.get("detto_no") and bool(_mancano(stato, _passi(stato))))
 
 
+_AMMETTE = re.compile(r"\bnon (?:l['’]ho |li ho |ho |è stat[oa] |sono stat[ie] |sono |riesco |posso |c['’]è|esiste)(?:ancora |potuto |mai )?(?:possibile |riuscit|scriv|scritt|cre[ao]|salv|fatt|a (?:scriv|cre|salv))?|"
+                      r"\b(?:could ?n[o'’]?t|can['’]?t|cannot|did ?n[o'’]?t|was(?: not|n['’]?t) able|unable|konnte|nicht|pas pu|n['’]ai pas|no (?:pude|he podido)|não consegui)\b", _I)
+
+
+def mai_nati(stato: dict, risposta) -> list[str]:
+    """La risposta e' pronta, e un file chiesto per nome non risulta scritto ne' visto, e lei non lo dice. Prima di dirlo all'utente si guarda nella cartella: puo' averlo creato un programma lanciato."""
+    if not _strumento(stato) or not _si_puo(stato, risposta) or _AMMETTE.search(_BLOCCO.sub("", risposta[:6000])):
+        return []
+    passi = _passi(stato)
+    return [n for n in voluti(_detto(stato)) if not _c_e(n, passi)][:3]
+
+
 def il_primo(stato: dict) -> str:
     """Il primo programma chiesto che ancora non c'e'."""
     return next((n for n in _mancano(stato, _passi(stato)) if n.rsplit(".", 1)[-1].lower() in _SONO_PROGRAMMI), "")

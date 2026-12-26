@@ -40,7 +40,7 @@ for frase, atteso in [("scrivi conta.py. Lancialo", True), ("scrivi conta.py e f
 for frase, attesi in [("Lancialo con 77", ["77"]), ("Lancialo rispondendo Marta", ["Marta"]), ("Lancialo con 4, 19, 7 e poi una riga vuota", ["4", "19", "7", ""]), ("Lancialo", []), ("lancialo con calma", None), ("lancialo con 3,5", None),
                       ("Lancialo rispondendo «Marta Verdolini» e 42", ["Marta Verdolini", "42"])]:
     ver(D._valori(frase) == attesi, f"che cosa rispondere al programma: «{frase}»", D._valori(frase))
-P = lavoro_pc.scegli("salva in nota.txt (nella cartella) l'ultimo messaggio che mi ha mandato Verdolini su WhatsApp", R._per_il_pc_di_prova() if hasattr(R, "_per_il_pc_di_prova") else
+P = lavoro_pc.scegli("salva in nota.txt (nella cartella) l'ultimo messaggio che mi ha mandato Verdolini su WhatsApp", 
                      [{"type": "function", "function": {"name": n, "description": "", "parameters": {}}} for n in ("pc_schermo", "pc_apri", "pc_elementi", "scrivi_file", "leggi_file", "a1", "a2", "a3", "a4", "a5", "a6", "a7")], set())
 ver("scrivi_file" in {t["function"]["name"] for t in P}, "un lavoro sullo schermo che finisce in un file: lo strumento per scriverlo c'e'", P)
 
@@ -129,6 +129,23 @@ ver("Ho scritto ciao.py" in t, "il file c'e' e lui lo nega: la risposta si corre
 # 13. non ci riesce in nessun modo: la verita', senza «mea culpa»
 t, volte, qui = prova("scrivi ciao.py che stampa ciao", "Fatto, ciao.py è pronto.", SCUSE, "Non saprei.", SCUSE, "Non saprei.")
 ver("mea culpa" not in t.lower() and "Non l'ho fatto" in t and not (qui / "ciao.py").exists(), "due spinte a vuoto: si dice che non e' fatto", t)
+# 13bis. il file non c'e', e la risposta lo da' per salvato: si guarda nella cartella e lo si dice
+from app import collegamento_pc  # noqa: E402
+_vera = collegamento_pc.chiedi
+
+
+async def _non_si_scrive(utente, pc, azione, argomenti=None, attesa=60):
+    return {"ok": False, "errore": "Il disco e' pieno."} if azione == "scrivi" else await _vera(utente, pc, azione, argomenti, attesa)
+
+
+collegamento_pc.chiedi = R.collegamento_pc.chiedi = _non_si_scrive
+t, volte, qui = prova("scrivi ciao.py che stampa ciao", [("scrivi_file", {"percorso": "ciao.py", "contenuto": "print('ciao')\n"})], "Ho scritto ciao.py.", "Ho scritto ciao.py.", "Ho scritto ciao.py.")
+ver("«ciao.py» non l'ho creato" in t, "il disco e' pieno e lui dice «ho scritto»: sotto c'e' la verita'", t)
+t, volte, qui = prova("scrivi ciao.py che stampa ciao", [("scrivi_file", {"percorso": "ciao.py", "contenuto": "print('ciao')\n"})], "Non sono riuscito a scrivere ciao.py: il disco è pieno.")
+ver("Attenzione" not in t and "disco è pieno" in t, "se lo dice lui non si ripete", t)
+collegamento_pc.chiedi = R.collegamento_pc.chiedi = _vera
+t, volte, qui = prova("scrivi ciao.py che stampa ciao", [("scrivi_file", {"percorso": "ciao.py", "contenuto": "print('ciao')\n"})], "Ho scritto ciao.py: stampa «ciao».")
+ver("Attenzione" not in t and (qui / "ciao.py").exists(), "il file c'e': nessuna nota", t)
 # 14. la richiesta leggera per le AI piccole: «lancialo» e' il programma appena scritto, non un'app da aprire
 from app import richieste_leggere as RL  # noqa: E402
 NOMI = ("scrivi_file", "leggi_file", "modifica_file", "esegui_comando", "pc_apri", "pc_elementi", "pc_clicca_elemento", "ricerca_web", "a1", "a2", "a3", "a4", "a5", "a6")
