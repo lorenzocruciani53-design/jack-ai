@@ -253,7 +253,7 @@ function cambiaMessaggi(metti) {
     const scritti = [...messaggiEl.childNodes];
     metti();
     if (scritti.length) messaggiEl.append(...scritti); // sotto a quelli della chat
-    aggiornaPulsantiRigenera();
+    if (!inviandoOra) aggiornaPulsantiRigenera(); // con una risposta in arrivo finirebbe sopra al testo: lo mette lei, finita
     aggiornaBriciola(); // il titolo in alto cambia insieme ai messaggi
   });
 }
@@ -463,7 +463,7 @@ async function nuovaConversazione(projectId) {
     return chatNascente.arrivo;
   }
   // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
-  if (attiva && numMessaggi === 0 && chatDaContare !== attiva.id && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
+  if (attiva && !attiva.temporanea && numMessaggi === 0 && chatDaContare !== attiva.id && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
     if (isMobile()) chiudiSidebar();
     inputEl.focus();
     return;

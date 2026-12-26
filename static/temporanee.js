@@ -312,6 +312,7 @@
     salva(v);
     return v;
   }
+  const nuovaVuota = (v) => !!v && !v.messaggi.length && !v.padre && !inviandoOra;
   async function nuova() {
     if (APP_CODE) {
       const tasti = document.querySelectorAll("#btn-temporanea, #btn-temporanea-menu");
@@ -321,7 +322,7 @@
     if (!window.crypto?.subtle) return avviso("Su questo browser le chat temporanee non si possono aprire.");
     if (modoProtetto) await esciAreaProtetta({ naviga: false });
     const qui = voci.get(conversazioneAttivaId);
-    if (qui && !qui.messaggi.length && !qui.padre && !inviandoOra) { inputEl.focus(); return; }
+    if (nuovaVuota(qui)) return nuovaConversazione(qui.progetto || null); // premuta di nuovo: si torna a una chat normale
     const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
     const nostro = conv?.project_id && numMessaggi === 0 && progettiNormali().some((p) => p.id === conv.project_id) ? conv.project_id : "";
     mosseChat++;
@@ -352,8 +353,12 @@
   }
 
   // ---- La parentesi privata: un pezzo di una chat normale che non resta ---------------------------------------------------------------
-  const RE_PARENTESI = /^\W*(?:jack\W+)?(?:(?:questo|questa cosa|quello che (?:ti )?(?:dico|scrivo) (?:adesso|ora)|quanto segue)\W+)?(?:per favore\W+)?non (?:lo |la )?(?:ricordar(?:e|lo|la|ti|telo)|salvar(?:e|lo|la)|memorizzar(?:e|lo|la)|tener(?:e|lo) (?:a mente|in memoria))(?:\W+(?:questo|questa cosa|quello che (?:ti )?(?:dico|scrivo)(?: (?:adesso|ora))?))?(?=\W|$)|^\W*(?:jack\W+)?(?:please\W+)?(?:don'?t|do not) (?:remember|save|store) (?:this|what i)\b/i;
-  const chiede = (testo) => RE_PARENTESI.test(testo) && /\b(?:quest[oa]|quello che|quanto segue|this|what i)\b|(?:lo|la|telo)\b/i.test(RE_PARENTESI.exec(testo)[0]);
+  const RE_PARENTESI = /^\W*(?:jack\W+)?(?:(?:questo|questa cosa|quello che (?:ti )?(?:dico|scrivo) (?:adesso|ora)|quanto segue)\W+)?(?:per favore\W+)?non (?:lo |la )?(?:ricordar(?:e|lo|la|ti|telo)|salvar(?:e|lo|la)|memorizzar(?:e|lo|la)|tener(?:e|lo) (?:a mente|in memoria))(?:\W+(?:questo|questa cosa|quello che (?:ti )?(?:dico|scrivo)(?: (?:adesso|ora))?))?(?=\W|$)|^\W*(?:jack\W+)?(?:please\W+)?(?:don'?t|do not) (?:remember|save|store) (?:this|what i(?: (?:say|write|tell you)|'m (?:about to say|telling you))(?: now| next)?)\b/i;
+  // Solo se si parla di quello che si sta scrivendo: «non salvare questo file» e «non salvarlo in PDF» sono richieste normali.
+  const chiede = (testo) => {
+    const m = RE_PARENTESI.exec(testo);
+    return !!m && /^\s*(?:$|[:;,.!\u2013\u2014-])/.test(testo.slice(m[0].length)) && /\b(?:quest[oa]|quello che|quanto segue|this|what i)\b|ricordar(?:lo|la|telo)$/i.test(m[0]);
+  };
   const soloQuesto = (testo) => testo.replace(RE_PARENTESI, "").replace(/[\W_]+/g, "").length < 3;
   function vestiParentesi(righe) {
     const prima = document.createElement("div");
@@ -583,9 +588,10 @@
     const v = voci.get(conversazioneAttivaId);
     document.body.classList.toggle("in-temporanea", !!v);
     const no = APP_CODE && !window.JackCode?.puoCopia?.(); // un computer che non sa ancora fare la copia
-    if (btn) btn.hidden = !!v || no;
+    const accesa = String(!APP_CODE && nuovaVuota(v));
+    if (btn) { btn.hidden = APP_CODE; btn.setAttribute("aria-pressed", accesa); } // in Jack Code c'e' la casella «Temporanea»
     const nelMenu = document.getElementById("btn-temporanea-menu");
-    if (nelMenu) nelMenu.hidden = no;
+    if (nelMenu) { nelMenu.hidden = no; nelMenu.setAttribute("aria-pressed", accesa); }
     if (pillola) {
       pillola.hidden = !v;
       const t = v ? quantoResta(v) : "";
