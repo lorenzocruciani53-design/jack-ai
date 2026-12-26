@@ -51,7 +51,26 @@ def _pari(p: str, q: str) -> bool:
     return p == q or min(len(p), len(q)) >= 5 and (p.startswith(q) or q.startswith(p)) and abs(len(p) - len(q)) <= 2
 
 
-def _vuole(chiesto: str, titolo: str) -> bool | None:
+_E_L_ALTRO = re.compile(r"\A[\s,]{0,4}(?:ma|pero'?|e|o|oppure|but|and|or|aber|und|oder|mais|et|ou|pero|y|mas|tranne|eccett\w+|except)\s(?:(?:anche|also)\s)?(?:chi\s|quell\w\s|who\s)?(?:non|no|not|nicht|nein|pas|nao|il|la|i|le)\b")
+_E_FALLO = re.compile(r"\b(?:e|poi|and|und|et|y)\s(?:poi\s)?(?:mand|mett|salv|famm|fai|scriv|damm|dimm|ordin|cre|stamp|spost|copi|aggiung|prepar|invi|send|save|put|make|print|write|tell)\w*")
+_DOVE_STA = re.compile(r"\b(?:nel(?:l[ao'])?|sul(?:l[ao'])?|dal(?:l[ao'])?|in (?:un|una|uno|word|excel|ordine)|from|on the|in the|im|auf|dans|sur|en el)\b")
+_IN_PIU = frozenset("gia ancora finora poi loro tutto tutta quota quote davvero proprio already yet bereits schon deja ya ja".split())
+
+
+def _un_altra_condizione(prima: str, coda: str, t: list[list[str]], c: int) -> bool:
+    """«chi ha pagato in contanti», «pagato 50 euro», «pagato ma non ha ritirato la tessera», «chi ha pagato e chi no»: la colonna da sola non basta, e l'elenco lo fa l'AI (26/12/2026: ne imponeva uno sbagliato)."""
+    celle = {p for r in t[1:] for k, x in enumerate(r) if k != c for p in re.findall(r"[^\W_]{2,}", liscio(x)) if p not in _SI and p not in _NO}
+    dette = lambda x: {p for p in re.findall(r"[^\W_]{2,}", x)}  # noqa: E731
+    if _E_L_ALTRO.match(coda) or dette(prima) & celle:
+        return True
+    coda = _E_FALLO.split(re.split(r"[,:(]", coda)[0])[0]
+    if dette(coda) & {p for p in celle if len(p) > 2 or p.isdigit()} or re.search(r"\d", coda):
+        return True
+    altre = {p for k, x in enumerate(t[0]) if k != c for p in _parole(x)}
+    return any(not any(_pari(p, q) for q in altre) for p in _parole(_DOVE_STA.split(coda)[0]) if p not in {_radice(x) for x in _IN_PIU})
+
+
+def _vuole(chiesto: str, titolo: str, t: list[list[str]] = (), c: int = 0) -> bool | None:
     """True = vuole le righe col si', False = quelle col no, None = di quella colonna non ha parlato."""
     parole = _parole(titolo)
     if not parole:
@@ -61,6 +80,9 @@ def _vuole(chiesto: str, titolo: str) -> bool | None:
             dopo = frase[m.end():m.end() + 90]
             dove = [next((n.start() for n in re.finditer(r"[^\W\d_]+", dopo) if _pari(_radice(n[0]), p)), -1) for p in parole]
             if min(dove) >= 0 and max(dove) - min(dove) <= 40 and not re.search(r"[:;]", dopo[:min(dove)]) and not re.search(r"[,:;]", dopo[min(dove):max(dove)]):
+                fine = max(dove) + len(re.match(r"[^\W\d_]*", dopo[max(dove):])[0])
+                if t and _un_altra_condizione(dopo[:min(dove)], frase[m.end() + fine:][:120], t, c):
+                    return None
                 return not _NEGA.search(frase[max(0, m.start() - 12):m.end()] + dopo[:min(dove)])
     return None
 
@@ -75,11 +97,14 @@ def scelte(chiesto, testo: str) -> dict:
             continue
         for c, titolo in enumerate(testa):
             valori = [liscio(r[c]) for r in righe]
-            if not all(v in _SI or v in _NO for v in valori) or not any(v in _SI for v in valori) or not any(v in _NO for v in valori) or (vuole := _vuole(chiesto, titolo)) is None:
+            if not all(v in _SI or v in _NO for v in valori) or not any(v in _SI for v in valori) or not any(v in _NO for v in valori) or (vuole := _vuole(chiesto, titolo, t, c)) is None:
                 continue
             nomi = max((k for k in range(len(testa)) if k != c and len({liscio(r[k]) for r in righe}) == len(righe) and all(_parole(r[k], 3) for r in righe)), key=lambda k: sum(len(r[k]) for r in righe), default=None)
             if nomi is None:
                 continue
+            detto = set(_parole(chiesto[:4000], 3))
+            if any(k != c and (pp := _parole(x)) and all(any(_pari(p, q) for q in detto) for p in pp) and (vv := {liscio(r[k]) for r in righe}) and vv <= _SI | _NO and vv & _SI for k, x in enumerate(testa)):
+                return {}   # «ha pagato ma non ha ritirato la tessera»: le colonne sono due
             prese = [r[nomi] for r, v in zip(righe, valori) if (v in _SI) is vuole]
             return {"colonna": titolo, "vuole": vuole, "si": prese, "altre": [r[nomi] for r in righe if r[nomi] not in prese]} if prese else {}
     return {}
@@ -112,16 +137,68 @@ def _sbagliate(s: dict, righe: list[str]) -> str:
     return f"l'utente vuole solo le righe con «{s['colonna']}»: {come}. {'; '.join(pezzi)[0].upper()}{'; '.join(pezzi)[1:]}. Quelle giuste sono {len(s['si'])}, tutte: {', '.join(f'«{n[:80]}»' for n in s['si'][:30])}"
 
 
+def _senza(dato, di_troppo, fondo: int = 0):
+    """Lo stesso contenuto senza le righe che parlano solo di quelle che non ci vanno: righe di un testo, voci di un elenco, righe di una tabella, sezioni col loro nome nel titolo."""
+    una = lambda v: isinstance(v, (str, int, float, type(None)))  # noqa: E731
+    if fondo > 5:
+        return dato
+    if isinstance(dato, str):
+        return "\n".join(r for r in dato.split("\n") if not di_troppo(r)) if "\n" in dato else dato
+    if isinstance(dato, dict):
+        return {k: _senza(v, di_troppo, fondo + 1) for k, v in dato.items()}
+    if not isinstance(dato, list):
+        return dato
+    fuori = []
+    for v in dato:
+        riga = v if isinstance(v, str) and "\n" not in v else " | ".join(str(x) for x in v if x is not None) if isinstance(v, list) and v and all(map(una, v)) else ""
+        if isinstance(v, dict):
+            riga = str(v["titolo"]) if "titolo" in v else " | ".join(str(x) for x in v.values()) if all(map(una, v.values())) else ""
+        if not riga or not di_troppo(riga):
+            fuori.append(_senza(v, di_troppo, fondo + 1))
+    return fuori
+
+
+_DOVE = ("fogli", "tabella", "sezioni", "righe", "contenuto", "testo")
+
+
+def _le_toglie_l_app(s: dict, argomenti: dict) -> list[str]:
+    """L'AI piccola rifaceva la stessa chiamata coi gazebo dentro: se ognuna sta su una riga sua, le toglie l'app (26/12/2026). [] = non si puo', o manca anche qualcosa."""
+    giuste, altre = [set(_parole(n, 3)) for n in s["si"]], {n: set(_parole(n, 3)) for n in s["altre"]}
+    tolte = []
+
+    def di_troppo(riga: str) -> bool:
+        p = set(_parole(riga, 3))
+        quali = [n for n, pp in altre.items() if pp and pp <= p and not any(pp <= g for g in giuste)]
+        if not quali or any(g and len(g & p) > len(g) / 2 for g in giuste) or len(p) > 25 or _FUORI.search(liscio(riga)):
+            return False
+        tolte.extend(quali)
+        return True
+    nuovi = {k: _senza(argomenti[k], di_troppo) for k in _DOVE if argomenti.get(k)}
+    if not tolte or _sbagliate(s, di_chi_e._a_righe(list(nuovi.values()))):
+        return []
+    argomenti.update(nuovi)
+    return list(dict.fromkeys(tolte))
+
+
+def tolte(stato: dict) -> str:
+    """Da dire all'AI dopo aver scritto il documento."""
+    quali = stato.pop("righe_si_no_tolte", None)
+    return (f" Ho tolto io {', '.join(f'«{n[:80]}»' for n in quali)}: l'utente vuole solo {'quelle' if stato['righe_si_no']['vuole'] else 'quelle senza'} «{stato['righe_si_no']['colonna']}». Il documento e' gia' giusto, non rifarlo." if quali else "")
+
+
 def nel_file(stato: dict, argomenti: dict, chiesto) -> str:
     """Prima di scrivere il documento. Una volta sola."""
     s = stato.get("righe_si_no")
-    if not s or stato.get("righe_si_no_dette") or not isinstance(argomenti, dict):
+    if not s or stato.get("righe_si_no_dette") and not stato.get("righe_si_no_da_me") or not isinstance(argomenti, dict):
         return ""
-    corpo = [argomenti.get(k) for k in ("fogli", "tabella", "sezioni", "righe", "contenuto", "testo") if argomenti.get(k)]
+    corpo = [argomenti.get(k) for k in _DOVE if argomenti.get(k)]
     if not (cosa := _sbagliate(s, di_chi_e._a_righe(corpo))):
         return ""
-    stato["righe_si_no_dette"] = True
-    return f"NON SCRITTO: {cosa}. Rifai la chiamata cosi'. Se invece l'utente vuole anche le altre, ripeti la stessa chiamata: questa volta passa."
+    gia, stato["righe_si_no_dette"] = stato.get("righe_si_no_dette"), True
+    if quali := _le_toglie_l_app(s, argomenti):
+        stato["righe_si_no_tolte"], stato["righe_si_no_da_me"] = quali, True   # l'AI piccola riscrive il volantino coi gazebo di nuovo dentro: si tolgono ogni volta
+        return ""
+    return "" if gia else f"NON SCRITTO: {cosa}. Rifai la chiamata cosi'. Se invece l'utente vuole anche le altre, ripeti la stessa chiamata: questa volta passa."
 
 
 def nella_risposta(stato: dict, risposta: str, chiesto) -> str:

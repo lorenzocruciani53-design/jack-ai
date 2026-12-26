@@ -13,7 +13,7 @@ from . import date_campo, numeri_in_ordine
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
-_SCADE = re.compile(r"\bscad(?:e|ono|uto|uta|uti|ute|ere|enza|enze|ranno|r[àa])\b|\bin scadenza\b|\bexpir(?:e|es|ed|ing|y)\b|\bdue\b|\babgelaufen\w{0,2}\b|\bablaufen\w{0,2}\b|\bexpir[ée]\w{0,3}\b|\bvenc(?:e|en|id[oa]s?|em)\b", _I)
+_SCADE = re.compile(r"\bscad(?:e|ono|uto|uta|uti|ute|ere|enza|enze|ranno|r[àa])\b|\bin scadenza\b|\bexpir(?:e|es|ed|ing|y)\b|\bdue (?:by|on|before|within|date|in the|this|next)\b|\b(?:is|are|be|falls?|was|were) due\b|\babgelaufen\w{0,2}\b|\bablaufen\w{0,2}\b|\bexpir[ée]\w{0,3}\b|\bvenc(?:e|en|id[oa]s?|em)\b", _I)
 _GIA = re.compile(r"\bscadut[ie]\b|\bexpired\b|\babgelaufen\w{0,2}\b|\bexpiré(?:e?s?)\b|\bvencid[oa]s?\b", _I)
 _DA_QUANTO = re.compile(r"\bscadut[oaie]\sda\b|\b(?:expired|overdue)\s(?:for|by|since)\b|\bseit\b[^.;\n]{0,30}\babgelaufen", _I)   # «scaduti da più di 30 giorni»: e' un altro conto
 _ENTRO = re.compile(r"\b(?:entro(?:\se\snon\soltre)?|prima della fine|by|before|within|bis|avant|antes)\s(?:(?:il|lo|la|i|le|gli|the|zum|le|el|del|di|prossim[ioae]|next)\s|l['’]\s?|fine\s){0,3}(?P<q>[^.;:!?\n]{2,60})", _I)

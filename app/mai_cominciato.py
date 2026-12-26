@@ -52,11 +52,20 @@ _ALTRO_DAVVERO = re.compile(r"\b(?:aggiorn\w+|ricaric\w+|cambi\w*|mett\w+|salt\w
 # La risposta spiega da sola perche' e' tutto com'era.
 _LO_DICE = re.compile(r"\b(?:non|nessun\w{0,2}|niente|nulla|senza|neanche|nemmeno|mai|impossibile|gi[aà]|gia'|ormai|not|\w{2,8}n['’]t|cannot|nothing|none|never|already|unable|nicht|kein\w{0,2}|nichts|schon|bereits|pas|aucun\w{0,2}|rien|d[ée]j[àa]|jamais|"
                       r"no|ning[uú]n\w{0,2}|nada|ya|n[aã]o|nenhum\w{0,2}|j[aá]|sem)\b", _I)
-_SOLO_APERTO = re.compile(r"adesso e' scelta|si e' aperta|adesso sei su|e' davanti|si e' aperto|menu aperto")
+_SOLO_APERTO = re.compile(r"adesso e' apert[ao]\b|sullo schermo non e' cambiato niente|CONTROLLO: si e' spostato il cursore\.?\)|adesso e' scelta|si e' aperta|adesso sei su|e' davanti|si e' aperto|menu aperto")
 _QUALCOSA = re.compile(r"ora contiene|spuntata|ha risposto|comparso «|\bSALVATO\b|riletto|avvisa:")
 _ANDATO_MALE = re.compile(r"\s*(?:Errore|NON |FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON|Niente di fatto)")
 _CON_PUNTINI = re.compile(r"(?:\.\.\.|…)\s*$")
 _DELICATO = re.compile(r"\b(?:elimin|cancell|svuot|azzer|rimuov|pag[ah]|acquist|compr|ordina\b|invi|mand|spedi|format|disinstall|delete|remove|erase|clear|pay|buy|order|send|uninstall|l[öo]sch|bezahl|kauf|senden|supprim|pay|achet|envoy|elimin|borra|pag|compra|envi|apag|exclu)\w*", _I)
+
+
+# «Successiva >», «Trova»: davanti c'e' un'altra scheda, e i campi adesso contengono altro. Non ha scritto niente nessuno.
+_GIRA_E_BASTA = re.compile(r"[\W_]{0,3}(?:(?:scheda|pagina|record|cliente|riga)\s)?(?:successiv\w|precedent[ei]|prossim\w|avanti|indietro|prim[ao]|ultim[ao]|trova|cerca|ricerca|filtra|next|previous|prev|back|forward|first|last|search|find|filter|weiter|zur[üu]ck|n[äa]chste\w?|vorherige\w?|suchen|"
+                           r"suivant\w?|pr[ée]c[ée]dent\w?|rechercher|siguiente|anterior|buscar|seguinte|pr[óo]xim[oa]|procurar)(?:\s(?:scheda|cliente|record|riga|pagina|>|›|»))?[\W_]{0,3}$", _I)
+
+
+def _solo_girato(a, esito: str) -> bool:
+    return bool((m := re.match(r"Cliccato «([^«»\n]{1,60})»", esito.lstrip())) and _GIRA_E_BASTA.match(re.sub(r"^(?:pulsante|link|scheda|icona): ", "", m[1])) and not re.search(r"ha risposto|\bSALVATO\b|riletto|avvisa:", esito[:1300]))
 
 
 def niente_cambiato(stato: dict) -> bool:
@@ -68,7 +77,7 @@ def niente_cambiato(stato: dict) -> bool:
     for nome, a, esito in fatti:
         esito = str(esito)
         if nome in _CLICCANO or nome == "pc_passi":
-            if not _ANDATO_MALE.match(esito) and (_QUALCOSA.search(esito[:1300]) or not _SOLO_APERTO.search(esito[:1300])):
+            if not _ANDATO_MALE.match(esito) and not (nome in _CLICCANO and _solo_girato(a, esito)) and (_QUALCOSA.search(esito[:1300]) or not _SOLO_APERTO.search(esito[:1300])):
                 return False
         elif controllo_finale._ha_cambiato(nome, a, esito) or nome.startswith(("crea_", "scrivi_", "modifica_")):
             return False

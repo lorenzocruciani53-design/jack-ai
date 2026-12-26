@@ -21,7 +21,7 @@ _TETTO = 600_000
 
 def _una_lettera(a: str, b: str) -> bool:
     """Fra le due parole cambia una lettera sola: una diversa, una in piu', una in meno, o due vicine scambiate. La prima e' la stessa."""
-    if a == b or a[:1] != b[:1] or min(len(a), len(b)) < 4 or abs(len(a) - len(b)) > 1:
+    if a == b or a[:1] != b[:1] or min(len(a), len(b)) < 4 or abs(len(a) - len(b)) > 1 or b == a + "s":   # «Peter Müllers Wohnung», «the Rossis»: e' di lui, non e' un errore
         return False
     i = next((k for k, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     return a[i + 1:] == b[i + 1:] or a[i + 1:] == b[i:] or a[i:] == b[i + 1:] or a[i:i + 2] == b[i:i + 2][::-1] and a[i + 2:] == b[i + 2:]
@@ -76,11 +76,16 @@ def _nel_testo(testo: str, parole: set, coppie: dict) -> str:
     return testo
 
 
-def _riga(v: dict | list, parole: set, coppie: dict):
-    """Il nome in una colonna e il cognome in quella accanto."""
+_COL_NOME = re.compile(r"(?:nome|cognome|nominativo|name|surname|first ?name|last ?name|family ?name|vorname|nachname|nom|prenom|nombre|apellidos?|sobrenome)(?: (?:e|del|dell'|della|di|and|of|et|y)\b.*)?")
+
+
+def _riga(v: dict | list, parole: set, coppie: dict, testa: list | None = None):
+    """Il nome in una colonna e il cognome in quella accanto. «Anna | Corso», nome e reparto, sono due cose diverse: serve sapere come si chiamano le colonne."""
     voci = list(v.items()) if isinstance(v, dict) else list(enumerate(v))
+    if isinstance(v, dict) or testa:
+        voci = [(k, x) for k, x in voci if _COL_NOME.fullmatch(liscio(str(k if isinstance(v, dict) else testa[k] if k < len(testa) else "")).strip(" :.*"))]
     sole = [(k, m[1]) for k, x in voci[:30] if isinstance(x, str) and (m := _SOLA.match(x))]
-    fuori = dict(voci)
+    fuori = dict(v) if isinstance(v, dict) else dict(enumerate(v))
     for (k, a), (j, b) in zip(sole, sole[1:]):
         if g := _giusta(a, b, parole, coppie):
             fuori[k], fuori[j] = g
@@ -102,7 +107,10 @@ def rimetti(stato: dict, nome: str, argomenti: dict) -> dict:
             return v
         if isinstance(v, dict):
             return _riga({k: x if k in _NON_QUI else pulito(x, livello + 1) for k, x in v.items()}, parole, coppie)
-        return _riga([pulito(x, livello + 1) for x in v], parole, coppie)
+        testa = v[0] if len(v) > 1 and all(isinstance(r, list) for r in v) and v[0] and all(isinstance(x, str) for x in v[0]) else None
+        if testa:   # una tabella: la prima riga dice che cosa c'e' nelle colonne
+            return [testa, *(_riga([pulito(x, livello + 2) for x in r], parole, coppie, testa) for r in v[1:])]
+        return [pulito(x, livello + 1) for x in v]
     return pulito(argomenti)
 
 

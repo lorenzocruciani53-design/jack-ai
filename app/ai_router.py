@@ -5643,6 +5643,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return no
     if azione in ("foglio", "scrivi") and (no := di_chi_e.nel_file(stato, a, estranei.intera(stato)) or del_gruppo.nel_file(stato, a, estranei.intera(stato)) or azione == "scrivi" and colonna_si_no.nel_file(stato, a, estranei.intera(stato))):   # il telefono di uno sulla riga di un altro, o uno che non c'entra
         return no
+    if azione == "scrivi" and "dati" not in a and not pronto:   # i gazebo tolti, gli orari in fila, il telefono accanto al nome: lo sa anche l'AI, cosi' non li rimette
+        in_piu = colonna_si_no.tolte(stato) + ordine_chiesto.nel_documento(a, estranei.intera(stato)) + nessuno_fuori.col_recapito(stato, a, estranei.intera(stato)) + in_piu
     da_vedere = False
     if azione == "foglio" and a.get("che") == "togli":   # se ne va solo la riga che ha detto lui: «Marco Grassi, quello delle cinque», e poi nessun'altra (25/12/2026)
         no, da_vedere = await riga_nominata.prima(stato, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))
@@ -7014,6 +7016,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
     esito += ora_giusta.al_completo(stato, nome, argomenti, esito, estranei.chiesto(stato), estranei.intera(stato))   # «16:00 | Esaurita»: la domanda per l'utente e' gia' pronta
+    esito = await scheda_di_chi.subito(stato, nome, argomenti, esito, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo)) or esito   # davanti c'e' la scheda di Berta, e parla di Olga
     if not argomenti.get("serie"):   # di una fila la dice pc_passi, in fondo
         tornato = _righe_pronte(stato) + la_sua_riga.nota(stato, nome, argomenti, esito, la_sua_riga.parole(stato))
         esito += tornato
@@ -8374,7 +8377,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         tolto += col_nome
         if no := no or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
-        tolto += ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
+        tolto += colonna_si_no.tolte(stato) + ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),

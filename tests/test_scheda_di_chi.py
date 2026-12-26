@@ -38,8 +38,13 @@ ver(registrate() and registrate()[0][:3] == ("Olga Ferrero", "Cappotto", "78"), 
 
 # «Registra» senza aver scritto niente, sulla scheda di un altro
 s = Sartoria()
-r, v = jack(s, CHIESTO, GUARDA, REGISTRA, "Non ho ancora finito.")
-ver(not registrate() and any("NON PREMUTO: davanti c'era la scheda di «Berta Colli - Tailleur»" in x for x in visti(v)), "non registra quella di un altro, e dice quale ha aperto", visti(v)[-2:])
+r, v = jack(s, CHIESTO, GUARDA, [("pc_clicca_elemento", {"nome": "Successiva >"})], REGISTRA, "Non ho ancora finito.")
+ver(not registrate() and any("NON PREMUTO: davanti c'era la scheda di «Renzo Pavan - Pantaloni»" in x for x in visti(v)), "non registra quella di un altro, e dice quale ha aperto", visti(v)[-2:])
+
+# appena vede il programma: sulla gonna di Olga c'e' gia' «78», e l'AI vera ha letto quella (26/12/2026)
+s = Sartoria()
+r, v = jack(s, CHIESTO, GUARDA, "Vado avanti.")
+ver("adesso e' aperta «Olga Ferrero - Cappotto»" in visti(v)[0] and "contiene «74»" in visti(v)[0] and "contiene «80»" not in visti(v)[0], "la apre subito l'app, e i numeri dell'altra non si leggono", visti(v)[0][:500])
 
 # due schede uguali per quello che ha detto: lo chiede
 s = Sartoria()

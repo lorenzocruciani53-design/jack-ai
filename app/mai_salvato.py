@@ -281,4 +281,4 @@ def verita(stato: dict, risposta, chiesto) -> str:
     """Gliel'ha detto il controllo, e risponde come se fosse salvato."""
     if not manca(stato, risposta, chiesto):
         return ""
-    return f"Attenzione: «{_resta(stato)[1]['bottone'][:60]}» non l'ho premuto, quindi quello che ho cambiato non è ancora salvato."
+    return f"Attenzione: «{elenco_visto._senza_tipo(_resta(stato)[1]['bottone'])[:60]}» non l'ho premuto, quindi quello che ho cambiato non è ancora salvato."

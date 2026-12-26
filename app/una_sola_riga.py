@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import cambia_parole, quale_dei_due
+from . import cambia_parole, conoscenti, quale_dei_due
 from .del_gruppo import _MESE
 from .quale_riga import liscio
 
@@ -25,7 +25,13 @@ _TRANNE = re.compile(r"\b(?:tranne|eccett[oa]|esclus[oaie]|a parte|fuorche|salvo
 _VUOTE = frozenset("alle dalle delle dopo prima adesso oggi domani invece anche ancora solo soltanto comincia inizia finisce parte costa costano diventa diventano cambia cambiare cambialo correggi metti scrivi segna sposta passa quello quella "
                    "quelli quelle questo questa queste questi euro numero prezzo orario orari documento file foglio lettera listino programma tabella riga righe colonna cartella desktop documenti download nuovo nuova vecchio vecchia "
                    "giorno giorni mese anno volta volte cosa cose resto lascia com'era come sono stato stata essere deve devono fammi favore grazie piu meno perche quando dove with from that this they them have change instead "
-                   "nella nelle nello negli degli della dello dagli dalla sulla sulle per con che non gli dei del nel una uno the and for".split())
+                   "nella nelle nello negli degli della dello dagli dalla sulla sulle per con che non gli dei del nel una uno the and for contratto contratti verbale preventivo elenco elenchi calendario regolamento volantino relazione "
+                   "signor signora signore signori chiama chiamano realta sbagliato sbagliata".split())
+# «Il signor Rossi in realtà si chiama Russo»: e' il nome di una persona, e vale dappertutto; cambiava solo il primo dei quattro punti del contratto (26/12/2026)
+_SI_CHIAMA = re.compile(r"\bsi (?:chiama|scrive)\b|\bcognom\w|\b(?:il|suo|mio|del) nome\b|\bin realta\b|\bscritt[oa] (?:male|sbagliat)|\b(?:is|are) (?:called|named|spelled|spelt)\b|\b(?:sur)?name\b|\bhei(?:ss|ß)t\b|\bs'appelle\b|\bse llama\b|\bse chama\b")
+# «…me l'ha detto Livio», «Livio dice che la mattina si attacca alle 8:30»: Livio l'ha solo detto
+_LO_DICE = re.compile(r"(?i)\b(?:me|ce)\s(?:l['’]\s?|lo\s)(?:ha|hanno)?\s?(?:detto|scritto|confermato|chiesto|dice|scrive|conferma)\s(?-i:[A-ZÀ-Ý])\w+(?:\s(?-i:[A-ZÀ-Ý])\w+)?|"
+                      r"(?-i:[A-ZÀ-Ý])\w+(?:\s(?-i:[A-ZÀ-Ý])\w+)?\s(?:mi\s|ci\s)?(?:ha\s)?(?:dice|detto|scritto|scrive|avvisa|avvisato|says|said|told me|wrote)\s(?:che|that)(?=[^.;!?\n]{0,40}\b(?:si|everyone|we)\s)|\b(?:secondo|according to)\s(?-i:[A-ZÀ-Ý])\w+")
 
 
 def _numeri(t: str) -> set[str]:
@@ -46,7 +52,7 @@ def _segni(t: str, frase: bool) -> set[str]:
         fuori |= {f"n{int(c)}" for c in re.split(r"\s\|\s|[;\t]", t) if c.strip().isdigit() and len(c.strip()) < 7} | {f"n{int(m[1] or m[2])}" for m in _CON_NUMERO.finditer(t)}
     for p in re.findall(r"[^\W\d_]{4,}", t):
         if p not in _VUOTE and p not in _MESE:
-            fuori.add(p[:5] if len(p) > 5 else p[:4])
+            fuori.add(f"={p}" if p in conoscenti.NOMI else p[:5] if len(p) > 5 else p[:4])   # «Carla» non e' «Carlo»
     return fuori
 
 
@@ -59,7 +65,7 @@ def _punti(r: str, cerca: str) -> list[tuple[int, int]]:
     return list(cambia_parole._posti(cambia_parole._come(piano), cambia_parole._liscio(r), r))
 
 
-def righe(testo: str, cerca: str, nuovo: str, chiesto) -> tuple[list[str], list[str]]:
+def righe(testo: str, cerca: str, nuovo: str, chiesto, documento: str = "") -> tuple[list[str], list[str]]:
     """-> (le righe di cui parla l'utente fra quelle che hanno «cerca», quelle fra cui non si sa). ([], []) = non parla di una riga: si cambia come sempre."""
     if not isinstance(chiesto, str) or not chiesto.strip() or not cerca.strip() or "\n" in cerca or "|" in cerca or quale_dei_due._TUTTI.search(chiesto[:4000]):
         return [], []
@@ -67,9 +73,17 @@ def righe(testo: str, cerca: str, nuovo: str, chiesto) -> tuple[list[str], list[
     voci = [r for r in dict.fromkeys(con) if " | " in r or _VOCE.match(liscio(r))]
     if len(voci) < 2:
         return [], []
-    parti = [p for p in _CLAUSOLE.split(chiesto[:4000]) if p and p.strip()]
+    chiesto = _LO_DICE.sub(" ", chiesto[:4000])
+    parti = [p for p in _CLAUSOLE.split(chiesto) if p and p.strip()]
     if valori := _numeri(cerca) | _numeri(nuovo):
         sue = [p for p in parti if valori & _numeri(p)]
+        # «Il pane di segale passa a 4,50, la focaccia a 5 e la torta di noci a 6»: conta il pezzo col prezzo nuovo, se li' si parla di una riga sola
+        tutti = [x for p in sue for x in re.split(r",\s|\s(?:e|and|und|et|y)\s", p)]
+        altri_numeri = lambda x: _numeri(_CON_NUMERO.sub(" ", _GIORNO.sub(" ", _DATA.sub(" ", " ".join(liscio(x).split()))))) - valori  # noqa: E731
+        if (suoi := _numeri(nuovo)) and len(pezzi := [x for x in tutti if suoi & _numeri(x)]) == 1 and any(map(altri_numeri, tutti)):
+            una = [r for r in voci if (_segni(pezzi[0], True) - _segni(f"{cerca} {nuovo}", False)) & (_segni(r, False) - set.intersection(*(_segni(v, False) for v in voci)))]
+            if len(una) == 1:
+                return una, []
     else:
         parole = {p for p in re.findall(r"[^\W_]{3,}", liscio(f"{cerca} {nuovo}"))}
         sue = [p for p in parti if parole & set(re.findall(r"[^\W_]{3,}", liscio(p)))]
@@ -77,6 +91,10 @@ def righe(testo: str, cerca: str, nuovo: str, chiesto) -> tuple[list[str], list[
     for p in sue or parti:
         dice, _x, via = (p, "", "") if not (m := _TRANNE.search(liscio(p))) or len(liscio(p)) != len(p) else (p[:m.start()], m[0], p[m.end():])
         si, no = si | _segni(dice, True), no | _segni(via, True)
+    if documento:   # «nel contratto»: e' dove, non quale riga
+        si, no = ({s for s in x if re.match(r"[gn]\d", s) or s not in _segni(re.sub(r"[_.\d-]+", " ", documento), False)} for x in (si, no))
+    if not valori and cerca[:1].isupper() and nuovo[:1].isupper() and _SI_CHIAMA.search(liscio(chiesto)):
+        si, no = ({s for s in x if re.match(r"[gn]\d", s)} for x in (si, no))
     if not sue:   # non dice ne' il vecchio ne' il nuovo («mezz'ora prima»): valgono solo il giorno e il numero
         si, no = ({s for s in x if re.match(r"[gn]\d", s)} for x in (si, no))
     di_cerca = _segni(f"{cerca} {nuovo}", False)
@@ -99,7 +117,9 @@ def righe(testo: str, cerca: str, nuovo: str, chiesto) -> tuple[list[str], list[
         return [una], []
     if len(prime) == len(trovate) and len({frozenset(d) for d in dette.values()}) == len(trovate):   # «il pane di segale e quello ai cereali»
         return (trovate, []) if len(trovate) < len(voci) else ([], [])
-    return ([], prime[:8] if len(prime) > 1 else trovate[:8]) if len({frozenset(d) for d in dette.values()}) > 1 else ([], [])
+    if len({frozenset(d) for d in dette.values()}) > 1 or len(trovate) < len(voci) and any(s.startswith("=") for d in dette.values() for s in d):   # di «Carla» ce ne sono due: quale?
+        return [], prime[:8] if len(prime) > 1 else trovate[:8]
+    return [], []
 
 
 def _nuova(r: str, cerca: str, nuovo: str) -> str:
@@ -137,7 +157,7 @@ def stringi(stato: dict, a: dict, chiesto, vecchio=False) -> tuple[dict, str, st
     if visto and visto[2] and _corto(visto[0]) == nome and _punti(visto[2], cerca) and visto[2] in testo:   # la riga dell'agenda, gia' trovata (ora_nella_riga.py)
         sue, forse = [visto[2]], []
     else:
-        sue, forse = righe(testo, cerca, nuovo, chiesto)
+        sue, forse = righe(testo, cerca, nuovo, chiesto, nome.rpartition(".")[0])
     di_adesso = adesso(testo)
     quante, erano = len({r.strip() for r in di_adesso.split("\n") if _punti(r, cerca)}), sue
     sue = [r for r in map(adesso, sue) if _punti(r, cerca)]

@@ -86,6 +86,13 @@ _FRA_COMANDO = set("l lo la li le ne ci me mi te ti ve ce ancora mai per ora ade
 _SALVA = re.compile(r"salv|registr|save|speicher|enregistr|guard")
 _ALTRE_COSE = {"messaggi", "messaggio", "mail", "email", "e-mail", "posta", "notifiche", "notifica", "avvisi", "avviso", "sms", "whatsapp", "lettere", "lettera", "foto", "auguri", "inviti", "invito", "risposta", "risposte", "soldi", "copia", "copie",
                "promemoria", "allegati", "allegato", "fax", "messages", "message", "emails", "mails", "texts", "nachrichten", "mensajes", "correos", "mensagens"}
+_COSA_FINALE = r"(?:conferma|invio|salvataggio|prenotazione|registrazione|ultim[oa](?:\s{1,3}\w{3,12})?|resto|(?:clic|click|passaggio|passo|tasto|pulsante)(?:\s{1,3}finale)?)"
+_ALLA_FINE = re.compile(rf"(?i)\b(?:al|alla|all'|allo)\s{{0,2}}{_COSA_FINALE}\s{{1,3}}(?:poi\s{{1,3}})?ci\s{{1,3}}pens(?:o|iamo)\b|\bci\s{{1,3}}pens(?:o|iamo)\s{{1,3}}(?:poi\s{{1,3}})?(?:io|noi)\s{{1,3}}(?:al|alla|all')\s{{0,2}}{_COSA_FINALE}\b|"
+                        rf"\b(?:l'|il\s{{1,3}}|la\s{{1,3}}){_COSA_FINALE}\s{{1,3}}(?:poi\s{{1,3}})?(?:l[oa]\s{{1,3}})?(?:faccio|facciamo|premo|clicco|do|schiaccio)\s{{1,3}}(?:io|noi)\b|\bpoi\s{{1,3}}ci\s{{1,3}}(?:guardo|do un'occhiata)\b|\bci\s{{1,3}}guardo\s{{1,3}}(?:poi\s{{1,3}})?io\b|"
+                        r"\b(?:voglio|vorrei|devo|preferisco)\s{1,3}(?:prima\s{1,3}|io\s{1,3})?(?:ricontrollar\w{0,4}|rivederl[aoei]|rileggerl[aoei]|controllarl[aoei]|controllare\s{1,3}(?:io|prima|tutto))\b|"
+                        rf"\b(?:arriva|arrivi|fermati|si\s{{1,3}}fermi|vai|resta)\b[^.!?;\n]{{0,16}}\b(?:fino\s{{1,3}}(?:al|alla|all')|al|alla|all'|prima\s{{1,3}}(?:del|della|dell'))\s{{0,2}}(?:riepilogo|riassunto|pagina\s{{1,3}}finale|{_COSA_FINALE})\b|"
+                        rf"\b(?:tranne|eccetto|meno|esclus[oa]|a\s{{1,3}}parte)\s{{1,3}}(?:la\s{{1,3}}|l'\s?|il\s{{1,3}})?{_COSA_FINALE}\b")
+_VAI_E_FAI = re.compile(r"(?i)\bvai\s{1,3}(?:al|alla|all')\b")
 _POI_LUI = re.compile(r"(?i)\b(?:l[aoe]\s{1,3})?(?:salvo|invio|mando|spedisco|premo|confermo|registro|prenoto|clicco)\s{1,3}(?:poi\s{1,3}|dopo\s{1,3}|sempre\s{1,3})?io\b|\bpoi\s{1,3}(?:l[aoe]\s{1,3})?(?:salvo|invio|mando|confermo|premo)\b|"
                       r"\b(?:ci\s{1,3}penso|faccio)\s{1,3}io\s{1,3}a\s{1,3}(?:salvar|inviar|mandar|confermar|premer)|\bio\s{1,3}(?:a\s{1,3})?(?:salvar|inviar|mandar|confermar)|\b(?:salvar|mandar|inviar|confermar)(?:l[aoei]|e)\s{1,3}io\b|"
                       r"\bl[aoe]\s{1,3}(?:controllo|guardo|rileggo|rivedo|firmo)\s{1,3}(?:prima|poi|io)\b|\b(?:poi|prima|che)\s{1,3}l[aoe]\s{1,3}(?:controllo|guardo|rileggo|rivedo)\b|\bi(?:'ll|\s{1,3}will)\s{1,3}(?:save|send|submit|press|check|review)\b")
@@ -99,7 +106,7 @@ def non_adesso(chiesto, bottone: str = "") -> bool:
     if not isinstance(chiesto, str):
         return False
     t = chiesto[:6000].replace("’", "'")
-    if _POI_LUI.search(t) or _FERMATI.search(t):
+    if _POI_LUI.search(t) or _FERMATI.search(t) or any(not _VAI_E_FAI.match(m[0]) for m in _ALLA_FINE.finditer(t)):   # «l'ultimo clic lo faccio io», «arriva fino al riepilogo» (26/12/2026)
         return True
     parole, salva = _parole(t, bottone), bool(_SALVA.match(str(bottone or "").strip().lower()))
     for i, p in enumerate(parole):

@@ -215,6 +215,22 @@ _NON_CI_VA = re.compile(r"\bnon (?:(?:(?:ce|me|te) )?(?:l[aoie]|ci|mi) )?(?:aggi
                         r"\bne (?:l'|les? |la )?(?:ajout|inscri|mett|met)\w* pas\b|\bn'(?:ajout|inscri)\w* pas\b|\bno (?:l[aoe]s? )?(?:anad|agreg|inclu|pong|meta)\w*|\bnao (?:[ao]s? )?(?:adicion|inclu|coloqu|ponh)\w*")
 
 
+# «Se manca il telefono lascia la casella vuota», «non mettere righe vuote in mezzo», «se non c'è l'email non metterla, il resto sì»: le persone ci vanno lo stesso (26/12/2026: ne lasciava fuori una)
+_RESTA_LA_RIGA = re.compile(r"\blasci\w* (?:\w+ ){0,3}(?:vuot|bianc)|\b(?:mett\w*|scriv\w*|segn\w*) (?:niente|nulla|zero|0|un trattino)\b|\b(?:rig[ah]e?|caselle|celle|spazi) (?:vuot|bianc)|\bil resto (?:si|mettilo|va)\b|\bdue volte\b|\b(?:blank|empty) (?:rows?|lines?|cells?)\b|"
+                            r"\bleave (?:\w+ ){0,3}(?:blank|empty)|\b(?:put|write|enter) (?:nothing|zero|a dash)\b|\bleere zeilen?\b|\bleer lassen\b|\blignes? vides?\b|\blaiss\w* (?:\w+ ){0,3}vide|\bfilas? vacias?\b|\bdej\w* (?:\w+ ){0,3}vaci|\blinhas? vazias?\b|\bdeix\w* (?:\w+ ){0,3}vazi")
+_CHI_C_E_GIA = re.compile(r"\bnon \w+ (?:di nuovo )?(?:chi|quell[ie]|i nomi|le righe|i clienti)(?: che)? (?:c'e'?|ci sono|e'|sono) gia'?[^,.;:]{0,40}")
+
+
+def _lo_dice(f: str) -> bool:
+    """In questa frase dice di lasciare fuori chi ha un dato mancante."""
+    f = _CHI_C_E_GIA.sub(" ", f)
+    if not (m := _CHI_MANCA.search(f)) or not (n := _NON_CI_VA.search(f)) or _RESTA_LA_RIGA.search(f):
+        return False
+    # «se non c'e' l'email non metterla»: quella che non si mette e' l'email; «se manca la larghezza non metterlo»: e' lui
+    che = None if re.search(r"\b(?:qualcun[oa]|qualche|uno|una|chi|quell[ei]|ognuno|persona|persone)\b", f[:m.start()]) else re.match(r"\s{1,3}(?P<a>il|lo|l'|la)\s?\w", f[m.end():])   # «se a qualcuno manca il telefono non metterlo»: e' lui
+    return not (che and m.start() < n.start() and (p := re.match(r"non (?:mett|scriv|inser|riport)\w*?(?P<p>l[oa])$", n[0])) and (che["a"] == "l'" or (che["a"] == "la") == (p["p"] == "la")))
+
+
 def _in_parole(x) -> set[str]:
     return set(re.findall(r"[^\W\d_]{2,}", liscio(x)))
 
@@ -231,7 +247,7 @@ def _col_vuoto(riga, pulito: str) -> tuple[str, list[str]] | None:
         return None
     dette = set()   # «manca la larghezza, … non metterlo: scrivimi nome e telefono»: conta quello che sta fra i due, non il telefono
     for f in re.split(r"[.;!?\n]+", pulito):
-        if (m := _CHI_MANCA.search(f)) and (n := _NON_CI_VA.search(f)):
+        if _lo_dice(f) and (m := _CHI_MANCA.search(f)) and (n := _NON_CI_VA.search(f)):
             dette |= {p[:5] for p in re.findall(r"[^\W\d_]{4,}", f[m.start():n.start()] if m.start() < n.start() else f[m.start():].split(":")[0])}
     vuoti = [str(k) for k, v in riga.items() if str(v if v is not None else "").strip(" .-–—_/?") == ""]
     nominate = [k for k in riga if any(p[:5] in dette for p in re.findall(r"[^\W\d_]{4,}", liscio(k)))]
@@ -240,13 +256,38 @@ def _col_vuoto(riga, pulito: str) -> tuple[str, list[str]] | None:
     return (chi, manca) if manca and chi and len(vuoti) < len(riga) else None
 
 
+def col_recapito(stato: dict, a: dict, chiesto) -> str:
+    """«Scrivimi nome, telefono e che cosa manca in incompleti.txt», e l'AI scrive «Nello Ricci: manca la larghezza»: il telefono ce lo mette l'app (26/12/2026). Torna che cosa dire all'AI."""
+    fuori, testo = stato.get("lasciati_fuori") or {}, a.get("testo")
+    if not fuori or not isinstance(testo, str) or not isinstance(chiesto, str):
+        return ""
+    dopo = " ".join(f[n.end():] for f in re.split(r"[.;!?\n]+", liscio(chiesto[:6000])) if _CHI_MANCA.search(f) and (n := _NON_CI_VA.search(f)))
+    dette, righe, messi = {p[:5] for p in re.findall(r"[^\W\d_]{4,}", dopo)}, testo.split("\n"), []
+    for chi, campi in fuori.items():
+        sue = [i for i, r in enumerate(righe) if _in_parole(chi) <= _in_parole(r)]
+        voluti = {k: v for k, v in campi.items() if v != chi and (pp := re.findall(r"[^\W\d_]{4,}", liscio(k))) and pp[0][:5] in dette and not re.match(r"(?:nome|cognome|name)\b", liscio(k))}
+        if len(sue) != 1:
+            continue
+        i, tutto = sue[0], re.sub(r"\W", "", " ".join(righe[sue[0]:sue[0] + 5]).lower())
+        for k, v in voluti.items():
+            if len(v) > 60 or re.sub(r"\W", "", v.lower()) in tutto:
+                continue
+            m = re.search(re.escape(chi), righe[i], re.I)
+            righe[i] = f"{righe[i][:m.end()]}, {v}{righe[i][m.end():]}" if m else f"{righe[i].rstrip()} ({k.lower()}: {v})"
+            messi.append(k.lower())
+    if not messi:
+        return ""
+    a["testo"] = "\n".join(righe)
+    return f" Accanto ai nomi ho messo io quello che ha chiesto l'utente e mancava: {', '.join(dict.fromkeys(messi))}. Il file e' gia' giusto, non rifarlo."
+
+
 def senza_incompleti(stato: dict, a: dict, chiesto) -> tuple[dict, str]:
     """Le righe per il foglio senza quelle di chi, l'ha detto l'utente, non ci va: a uno di loro manca un dato. I numeri in fila restano in fila."""
     righe = a.get("righe")
     if not isinstance(righe, list) or not righe or not isinstance(chiesto, str) or a.get("che") not in ("aggiungi", "compila", "", None):
         return a, ""
     pulito = liscio(_IL_NOME_DELL_ELENCO.sub(" ", chiesto[:6000]))
-    if not any(_CHI_MANCA.search(f) and _NON_CI_VA.search(f) for f in re.split(r"[.;!?\n]+", pulito)):
+    if not any(map(_lo_dice, re.split(r"[.;!?\n]+", pulito))):
         return a, ""
     fuori = [(c, campi) for c, campi, _r in _incompleti(stato, chiesto) if len(_in_parole(c)) >= 2]
     di_chi = [next((f for f in fuori if _in_parole(f[0]) <= _in_parole(_tutto(r))), None) or (_col_vuoto(r, pulito) if a.get("che") == "aggiungi" else None) for r in righe]
@@ -254,6 +295,7 @@ def senza_incompleti(stato: dict, a: dict, chiesto) -> tuple[dict, str]:
     tolti = list(dict.fromkeys(f[0] for f in di_chi if f))
     if not tolti:
         return a, ""
+    stato["lasciati_fuori"] = {**(stato.get("lasciati_fuori") or {}), **{f[0]: {str(k): str(v).strip() for k, v in r.items() if str(v if v is not None else "").strip()} for r, f in zip(righe, di_chi) if f and isinstance(r, dict)}}
     restano = [dict(r) if isinstance(r, dict) else list(r) if isinstance(r, list) else r for r, f in zip(righe, di_chi) if not f]
     dillo = ", ".join(f"{c} (manca: {', '.join(campi)})" for c, campi in fuori if c in tolti)
     if not restano:

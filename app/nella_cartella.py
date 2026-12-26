@@ -107,12 +107,23 @@ _DA_FARE = re.compile(rf"\b{_CREA}\b", _I)
 _PER_OGNI = re.compile(r"\bper (?:ogni|ognun[oa]|ciascun[oa]?)\b|\bfor (?:each|every)\b", _I)
 
 
+# «un sollecito al signor Rossi, che deve 480 euro, e al signor Bianchi, che ne deve 510»: sono due (26/12/2026: il secondo prendeva il posto del primo)
+_ALLE_PERSONE = re.compile(r"\b(?:[Aa]d?|[Aa]l|[Aa]llo|[Aa]lla|[Aa]i|[Pp]er|[Ff]or|[Tt]o|[Aa]n|[Ff]ür|[Pp]our|[ÀàAa]u?|[Pp]ara|[Aa]o)\s{1,3}(?:(?:il|lo|la|the|den|die|le|el|o|a)\s{1,3})?(?:(?:[Ss]ignor[ae]?|[Ss]ig\.?(?:r?a|na)?|[Dd]ott\.?(?:or|oressa|ssa)?|[Aa]vv\.?|M(?:r|rs|s)\.?|[Hh]errn?|[Ff]rau|"
+                           r"[Mm]onsieur|[Mm]adame|[Ss]eñora?|[Ss]enhora?|[Cc]liente|[Dd]itta)\s{1,3})?(?P<chi>[A-ZÀ-Ý][^\W\d_]{1,24})")
+_E_POI = re.compile(r"(?:,|;|\b(?:e|ed|and|und|et|y|poi|più))\s{1,3}(?:(?:poi|anche|also|auch|aussi)\s{1,3})?\Z")
+
+
+def _a_due_persone(testo: str) -> bool:
+    detti = [m for m in _ALLE_PERSONE.finditer(testo) if liscio(m["chi"]) not in ("word", "excel", "pdf", "desktop", "documenti", "download", "natale", "pasqua", "jack", "gennaio", "italia")]
+    return any(liscio(x["chi"]) != liscio(y["chi"]) and _E_POI.search(testo[max(0, y.start() - 20):y.start()]) and not re.search(r"[.!?\n]", testo[x.end():y.start()]) for x, y in zip(detti, detti[1:]))
+
+
 def piu_d_uno(chiesto) -> bool:
     """Ha chiesto piu' di un documento («una lettera per Mario e una per Anna»): il secondo con lo stesso nome e' un altro, non il primo rifatto (25/12/2026: prendeva il suo posto, e la
     lettera di Mario finiva nel cestino). Nel dubbio si': un file in piu' si butta, uno perso no."""
     chiesto = str(chiesto or "")[:3000]
     m = _DA_FARE.search(chiesto)   # «ci sono cinque ricevute: fammi un foglio Excel…»: conta quello che c'e' da fare
-    return bool(_PIU_D_UNO.search(chiesto[m.start():] if m else chiesto) or m and _PER_OGNI.search(re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]))   # «per ogni cliente fammi una lettera»
+    return bool(_PIU_D_UNO.search(chiesto[m.start():] if m else chiesto) or _a_due_persone(chiesto[m.start():] if m else chiesto) or m and _PER_OGNI.search(re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]))   # «per ogni cliente fammi una lettera»
 
 
 _DI_QUEL_TIPO = {   # le parole con cui si chiede un documento cosi': «un foglio Excel» e' una volta sola
@@ -132,7 +143,7 @@ def uno_di_questi(chiesto, est: str) -> bool:
         return True
     m = _DA_FARE.search(chiesto)
     volte = list(_DI_QUEL_TIPO[est].finditer(chiesto, m.start() if m else 0)) if est in _DI_QUEL_TIPO else []
-    if len(volte) != 1 or _TANTI.match(volte[0].group()) or _NUMERO.search(chiesto[max(0, volte[0].start() - 30):volte[0].start()]):
+    if est == ".docx" and _a_due_persone(chiesto[m.start():] if m else chiesto) or len(volte) != 1 or _TANTI.match(volte[0].group()) or _NUMERO.search(chiesto[max(0, volte[0].start() - 30):volte[0].start()]):
         return False
     pezzi = re.split(r"[.!?;\n]", chiesto[:volte[0].start()])[-1].split(",")   # «una cartella per ogni persona, e una lettera»: per ogni persona e' la cartella; «per ogni cliente, fammi una lettera»: la lettera
     return not (len(pezzi) > 1 and _UN_ALTRO.match(pezzi[0].strip()[:200])) and not _UN_ALTRO.search(pezzi[-1][-200:] + " # " + re.split(r"[.!?;\n]", chiesto[volte[0].end():volte[0].end() + 90])[0])

@@ -18,7 +18,7 @@ import json
 import re
 import unicodedata
 
-from . import come_nel_foglio, conti_giusti, dagli_appunti, dato_rimasto, elenco_visto, estranei, fine_lavoro, nessuno_fuori, numero_detto, pc_pagina, quando_detto
+from . import come_nel_foglio, conoscenti, conti_giusti, dagli_appunti, dato_rimasto, elenco_visto, estranei, fine_lavoro, nessuno_fuori, numero_detto, pc_pagina, quando_detto, scheda_di_chi
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -35,7 +35,9 @@ _MISURE = {u: k for k, uu in {"kg": "kg kili chili chilo kilo kilos chilogrammi"
                               "mq": "mq m2 m²", "ha": "ha ettari ettaro", "km": "km chilometri", "ore": "h ore ora hours hour std stunden horas heures", "min": "min minuti minutes minuten", "eur": "€ eur euro euros", "pz": "pz pezzi pezzo pcs pieces stk",
                               "colli": "colli collo", "sacchi": "sacchi sacco bags", "casse": "casse cassa cassette cassetta", "persone": "persone persona people pers"}.items() for u in uu.split()}
 _NUMERO = re.compile(r"(?<![\w.,/:])(€ ?)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,3})?|\d{1,9}(?:[.,]\d{1,3})?)(?![\d/:]|[.,]\d)(?: ?(€|m[2²]|[a-z]{1,12})(?![\w]))?")
-_UN_ORA = re.compile(r"(?<![\d:.,])(?:(?:alle|ore|h) ?)?([01]?\d|2[0-3])[:.]([0-5]\d)(?![\d:.,]|\.\d)|\b(?:alle|ore) ([01]?\d|2[0-3])(?![\d:.,/])\b")
+# «dalle 9 alle 11» comincia alle 9; «alle 3 del pomeriggio», «alle 9 e mezza», «3:30 pm» si leggono fino in fondo (26/12/2026: andavano a finire «11:00», «03:00» e «pomeriggio Pino Rosa» nel nome)
+_UN_ORA = re.compile(r"(?<![\w:.,/])(?P<pre>(?P<da>dalle (?:ore )?|from |von )|alle (?:ore )?|ore |h |at |um )?(?P<h>[01]?\d|2[0-3])(?:[:.](?P<m>[0-5]\d))?(?![\d:/]|[.,]\d)(?P<poi> e (?:mezz[ao]|un quarto|tre quarti)\b| meno un quarto\b)?"
+                     r"(?: ?(?P<ap>[ap])\.?m\b\.?)?(?: (?:di|del|della) (?P<parte>mattin[ao]|pomeriggio|sera|notte)\b)?(?P<fine>(?(da) ?(?:alle|-|–|fino alle|to|bis) ?| ?[-–] ?)(?:ore )?\d{1,2}(?:[:.][0-5]\d)?(?![\d:/]|[.,]\d)(?: ?[ap]\.?m\b\.?)?(?: (?:di|del|della) (?:mattin[ao]|pomeriggio|sera|notte)\b)?)?")
 _UN_TELEFONO = re.compile(r"(?<![\w+])\+?\d(?:[ ./-]?\d){6,14}(?!\w)")
 _UNA_POSTA = re.compile(r"[\w.+-]{1,60}@[\w-]{1,60}(?:\.[\w-]{1,20}){1,4}")
 _LEGA = frozenset("""il lo la i gli le l un uno una del dello della dell dei degli delle di d da dal dallo dalla dai dalle con col coi per in nel nello nella nei negli nelle a al allo alla ai agli alle su sul sullo sulla sui e ed o od
@@ -107,11 +109,22 @@ def _caselle(elenco: dict) -> list[str]:
 _PER_UN_ALTRO = re.compile(r"\b(?:nuov\w{1,3}|altr\w{1,3}|continua|another|new|next|neu\w{0,3}|weiter\w{0,3}|nouve\w{1,3}|autre|nuev[oa]|otr[oa]|nov[oa]|outr[oa])\b", _I)
 
 
+# «Aggiungi», «Aggiungi al quaderno», «Inserisci riga» mettono la riga; «Aggiungi foto» accanto a «Salva» mette una foto (26/12/2026: tre volte «Aggiungi foto», e niente di salvato)
+_METTE_LA_RIGA = re.compile(r"(?i)^[^\W\d_]+[ .…]{0,3}(?:$|(?:(?:un[ao']?|l[ao]|il|another|an?|the) )?(?:(?:nuov\w|altr\w|new) )?(?:rig[ah]\w?|voc[ei]|record|row|line|entry|item|zeile|eintrag|ligne|fila|linha)\b|"
+                            r"(?:al?|allo|alla|ai|alle|nel|nello|nella|in|to|zum|zur|au|à|en|no|na|e|ed|and|und|et|y)\b)")
+_UN_ACCESSORIO = re.compile(r"\b(?:foto\w*|files?|allegat\w|immagin\w|document\w|client[ei]|contatt\w|not[ae]s?|pagament\w|camp[oi]|photos?|pictures?|images?|attachments?|customers?|payments?|comment\w*|link|firma|etichett\w|tags?|categori\w|preferit\w|"
+                            r"promemoria|password|utent[ei]|account|bild\w*|anhang|kunde\w*|zahlung|pi[eè]ce\w*|adjunt\w*)\b", _I)
+
+
 def _pulsanti(elenco: dict) -> list[str]:
     """I pulsanti che aggiungono la riga, per primo quello da premere: uno solo, o «Salva e nuovo» con «Salva e chiudi». [] = non si sa."""
     suoi = [v[1] for v in elenco.values() if v[0] == "pulsante" and fine_lavoro._CHIUDE.search(v[1]) and _AGGIUNGE.search(v[1]) and not dato_rimasto._NON_UN_MODULO.search(v[1])]
-    aggiungono = [n for n in suoi if not re.match(r"(?i)salv|save|speicher|guard", n)]
-    suoi = list(dict.fromkeys(aggiungono or suoi))
+    salvano = [n for n in suoi if re.match(r"(?i)salv|save|speicher|guard", n)]
+    aggiungono = [n for n in suoi if n not in salvano and not (len(set(suoi)) > 1 and _UN_ACCESSORIO.search(n))]
+    nudi = [n for n in aggiungono if _METTE_LA_RIGA.match(n)]
+    if aggiungono and salvano and not nudi:   # «Aggiungi lavoro» e «Salva»: quale dei due mette la riga non si sa
+        return []
+    suoi = list(dict.fromkeys(nudi or aggiungono or salvano))
     if len(suoi) > 1:
         ancora = [n for n in suoi if _PER_UN_ALTRO.search(n.partition(" ")[2])]
         return [ancora[0], *(n for n in suoi if n != ancora[0])] if len(ancora) == 1 and len({liscio(n).split()[0] for n in suoi}) == 1 else []
@@ -120,10 +133,23 @@ def _pulsanti(elenco: dict) -> list[str]:
 
 # ------------------------------------------------------------------ una riga nei suoi campi
 
-def _la_voce(r: _Riga, voci: list[str]) -> tuple[str, list[tuple[int, int]]] | None:
+# In questi campi ci va una persona: «3 camicie bianche» non e' il signor Bianchi, e «macchiate» non e' un cliente (26/12/2026)
+_DI_PERSONA = re.compile(r"\b(?:client\w|operator\w|operatric\w|tecnic[oi]|dipendent\w|addett\w|responsabil\w|fatto da|a cura di|assistent\w|medic[oi]|dottor\w*|istruttor\w|insegnant\w|docent\w|maestr\w|autist\w|venditor\w|agent[ei]|collaborator\w|person[ae]|"
+                         r"cognome|nominativ\w|pazient\w|alliev\w|alunn\w|soci[oa]|utent\w|ospit\w|intestatari\w|proprietari\w|padron\w|referent\w|chi|employee|customer|driver|teacher|doctor|patient|owner|guest|member|worker|mitarbeiter\w*|kunde\w*|"
+                         r"fahrer\w*|lehrer\w*|arzt|mieter|empleado|paciente|conducteur)\b|^(?:nome|name|nom|nombre)(?: e cognome)?$")
+_ANCHE_PAROLE = frozenset("bianca rosa viola gemma perla chiara serena celeste alba stella gioia grazia letizia felice bruno bruna franco franca pio pia marina libera rocco mare".split())
+
+
+def _sembra_un_nome(testo: str) -> bool:
+    """«Wanda Corsi», «Bar Sole», «wanda»; «macchiate» no."""
+    parole = [p for p in re.findall(r"[^\W\d_][\w'’.]*", testo) if liscio(p).strip("'") not in _LEGA]
+    return bool(parole) and (all(p[0].isupper() for p in parole) or (p := liscio(parole[0])) in conoscenti.NOMI and p not in _ANCHE_PAROLE and len(parole) <= 3)
+
+
+def _la_voce(r: _Riga, voci: list[str], persona: bool = False) -> tuple[str, list[tuple[int, int]]] | None:
     """La voce della tendina che dice la riga, una sola: «Vigna grande», «Concimazione» per «concimata», «Piero Gatti» per «(Piero)»."""
     piane = {v: " ".join(liscio(v).split()) for v in voci}
-    dette = {v: dove for v, p in piane.items() if (dove := r.trova(p))}
+    dette = {v: dove for v, p in piane.items() if (dove := [d for d in r.trova(p) if not persona or " " in p or _sembra_un_nome(r.testo[d[0]:d[1]])])}
     intere = [v for v in dette if not any(v != w and piane[v] in piane[w] and all(any(a >= c and b <= d for c, d in dette[w]) for a, b in dette[v]) for w in dette)]
     if intere:
         return (intere[0], dette[intere[0]][:1]) if len(intere) == 1 else None
@@ -131,11 +157,11 @@ def _la_voce(r: _Riga, voci: list[str]) -> tuple[str, list[tuple[int, int]]] | N
     for v, p in piane.items():
         sue = [w for w in re.findall(r"[^\W\d_]{3,}", p) if w not in _LEGA]
         dove = [next(((a, b) for w, a, b in parole if _radici(w) & _radici(s)), None) for s in sue]
-        if sue and all(dove):
+        if sue and all(dove) and not persona:
             trovate[v] = dove
     if not trovate:   # «(Piero)», e la voce e' «Piero Gatti»
         for w, a, b in parole:
-            sue = [v for v, p in piane.items() if w in p.split()] if r.testo[a].isupper() else []
+            sue = [v for v, p in piane.items() if w in p.split()] if r.testo[a].isupper() or persona and _sembra_un_nome(w) else []
             if len(sue) == 1:
                 trovate[sue[0]] = [(a, b)]
     return next(iter(trovate.items())) if len(trovate) == 1 else None
@@ -147,12 +173,19 @@ def _unita_di(nome: str) -> str:
     return next((_MISURE[x.strip(" .")] for x in dentro if x.strip(" .") in _MISURE and (len(x.strip(" .")) > 1 or f"({x})" in piano)), "")
 
 
+_NON_QUANTI = re.compile(r"(?<!\w)(?:alle|dalle|ore|at|um|via|viale|piazza|largo|vicolo|int|interno|piano|camera|stanza|aula|tavolo|scala|lotto|tel|cell|codice|rif|room|table|zimmer|tisch)\.? ?$")
+
+
 def _il_numero(r: _Riga, nome: str, soli: bool) -> tuple[str, tuple[int, int]] | None:
-    """Il numero della riga che va in quel campo: quello con la stessa unita', o l'unico che c'e'."""
+    """Il numero della riga che va in quel campo: quello con la stessa unita', o l'unico che c'e'. «alle 16 Marta» non dura 16 minuti, e «3 quaderni» non costano 3 euro."""
     unita, trovati = _unita_di(nome), []
     for m in _NUMERO.finditer(r.piana):
-        if r.libero(m.start(2), m.end(2)):
+        if r.libero(m.start(2), m.end(2)) and not _NON_QUANTI.search(r.piana[max(0, m.start() - 12):m.start()]):
             sua = "eur" if m[1] else _MISURE.get(m[3] or "", "")
+            if unita and not sua and m[3] and m[3] not in _LEGA and not (unita == "eur" and re.search(r"[.,]\d\d$", m[2])):
+                continue
+            if unita == "eur" and not sua and re.search(r"(?<!\w)(?:in|per|con|for|with|fur|mit) ?$", r.piana[max(0, m.start() - 6):m.start()]):   # «pranzo in 4 col fornitore»
+                continue
             trovati.append((m[2], sua, (m.start(), m.end() if sua else m.end(2))))
     con = [t for t in trovati if t[1] == unita] if unita else []
     if len(con) == 1:
@@ -231,12 +264,17 @@ def _nel_formato(giorno: datetime.date, formato: str) -> str:
     return re.sub(r"[a-z]+", pezzo, formato)
 
 
+_INFINITO = re.compile(r"(?:are|ere|ire)(?:l[oaie]|gli|ne)?$")
+
+
 def _dice_la_casella(r: _Riga, casella: str) -> bool | None:
     """«URGENTE», «urgenti pure questi»: la casella «Urgente» va spuntata; «non urgente» no. None = la riga non ne parla."""
     parole, sue = r.parole(), [w for w in re.findall(r"[^\W\d_]{4,}", liscio(casella)) if w not in _LEGA]
-    dove = [next(((a, b) for w, a, b in parole if _radici(w) & _radici(s)), None) for s in sue]
+    dove = [next(((a, b, w) for w, a, b in parole if _radici(w) & _radici(s)), None) for s in sue]
     if not sue or not all(dove):
         return None
+    if any(w != s and (bool(_INFINITO.search(w)) != bool(_INFINITO.search(s)) or re.search(r"(?<!\w)(?:to|zu|da) $", r.piana[:da])) for (da, _a, w), s in zip(dove, sue)):
+        return None   # «da consegnare venerdi'» non e' «Consegnato», e «consegnato ieri» non e' «Da consegnare»
     da, a = min(d[0] for d in dove), max(d[1] for d in dove)
     no = re.search(r"(?<!\w)(?:non|no|senza|not|without|nicht|kein\w{0,2}|pas|sans|sin|sem|nao)(?!\w)[^,;.]{0,12}$", r.piana[:da])
     inizio, fine = max(r.piana.rfind(s, 0, da) for s in ",;:(") + 1, min((k for s in ",;)" if (k := r.piana.find(s, a)) >= 0), default=len(r.piana))
@@ -253,6 +291,19 @@ def _etichette(r: _Riga, nomi: list[str]) -> None:
         dopo = next((k for k in range(b, min(len(r.presi), b + 24)) if r.presi[k]), None)
         if dopo is not None and _radici(w) & radici and re.fullmatch(r"[ :]{0,3}(?:(?:per|il|lo|la|le|i|gli|entro|dal|di|the|on|for|by|am|bis|fur|pour|el|para) ){0,3}", r.piana[b:dopo]):
             r.prendi(a, b)
+
+
+def _che_ora(m: re.Match) -> str:
+    """L'ora scritta per intero, "" = non si sa se e' mattina o pomeriggio («alle 3»)."""
+    ore, minuti = int(m["h"]), int(m["m"] or 0)
+    minuti += {"": 0, " e mezza": 30, " e mezzo": 30, " e un quarto": 15, " e tre quarti": 45, " meno un quarto": -15}[m["poi"] or ""]
+    if m["ap"] or (m["parte"] or "").startswith(("pome", "sera")):
+        ore = ore % 12 + (0 if m["ap"] == "a" else 12)
+    elif m["parte"] == "notte" and ore == 12:
+        ore = 0
+    elif ore < 7 and not m["parte"] and not m["h"].startswith("0"):
+        return ""
+    return f"{(ore * 60 + minuti) // 60 % 24:02d}:{minuti % 60:02d}"
 
 
 def _riempi(r: _Riga, campi: list[dict], elenco: dict, righe: list[str], i: int, documento: str, oggi) -> tuple[dict[str, str], list[str]]:
@@ -272,11 +323,10 @@ def _riempi(r: _Riga, campi: list[dict], elenco: dict, righe: list[str], i: int,
     r.caselle = {c: detta for c in _caselle(elenco) if (detta := _dice_la_casella(r, c)) is not None}
     for che, modo in ((_POSTA, _UNA_POSTA), (_ORA, _UN_ORA), (_TELEFONO, _UN_TELEFONO)):
         sue = [c for c in altri if c["tipo"] != "menu a tendina" and che.search(liscio(c["nome"])) and c["nome"] not in messi]
-        trovate = [m for m in modo.finditer(r.piana) if r.libero(*m.span())] if len(sue) == 1 else []
-        if len(trovate) == 1:
-            m = trovate[0]
-            messi[sue[0]["nome"]] = f"{int(m[1] or m[3]):02d}:{m[2] or '00'}" if che is _ORA else r.testo[m.start():m.end()]
-            r.prendi(*m.span())
+        trovate = [m for m in modo.finditer(r.piana) if r.libero(*m.span()) and (che is not _ORA or m["pre"] or m["m"] or m["ap"] or m["parte"])] if len(sue) == 1 else []
+        if len(trovate) == 1 and (valore := _che_ora(trovate[0]) if che is _ORA else r.testo[slice(*trovate[0].span())]):
+            messi[sue[0]["nome"]] = valore
+            r.prendi(*trovate[0].span())
         elif sue and che is not _POSTA:
             mancano += [c["nome"] for c in sue]
     for c in [c for c in altri if c["tipo"] == "scelta"]:   # «a secco»: solo se c'e' scritta proprio lei. Se la riga non lo dice resta quella gia' scelta
@@ -287,7 +337,7 @@ def _riempi(r: _Riga, campi: list[dict], elenco: dict, righe: list[str], i: int,
             r.prendi(*dove[0])
     altri = [c for c in altri if c["tipo"] != "scelta"]
     for c in [c for c in altri if c["tipo"] == "menu a tendina" and c["voci"]]:
-        if voce := _la_voce(r, c["voci"]):
+        if voce := _la_voce(r, c["voci"], bool(_DI_PERSONA.search(liscio(c["nome"])))):
             messi[c["nome"]] = voce[0]
             for dove in voce[1]:
                 r.prendi(*dove)
@@ -304,6 +354,9 @@ def _riempi(r: _Riga, campi: list[dict], elenco: dict, righe: list[str], i: int,
     liberi = [c for c in altri if c["nome"] not in messi and c["nome"] not in mancano]
     note = [c for c in liberi if _NOTE.search(liscio(c["nome"]))]
     veri, resta = [c for c in liberi if c not in note], _resto(r)
+    if len(veri) == 1 and _DI_PERSONA.search(liscio(veri[0]["nome"])):   # «3 camicie macchiate, Wanda Corsi»: il cliente e' lei
+        nomi = [x for x in resta if _sembra_un_nome(x)]
+        resta = [nomi[0], *(x for x in resta if x != nomi[0])] if len(nomi) == 1 else []
     if len(veri) == 1 and veri[0]["tipo"] != "menu a tendina" and resta and (len(resta) == 1 or len(note) == 1):
         messi[veri[0]["nome"]] = resta[0]
         if resta[1:]:
@@ -322,6 +375,9 @@ def _riempi(r: _Riga, campi: list[dict], elenco: dict, righe: list[str], i: int,
 def _nome_nudo(nome: str) -> frozenset:
     parole = re.findall(r"[^\W_]{2,}", re.sub(r"\([^)]*\)", " ", liscio(nome)))
     return frozenset([w for w in parole if w not in _LEGA] or parole)   # «Fatto da» e' fatto solo di parole piccole
+
+
+_INGLESE = re.compile(r"\b(?:amount|price|quantity|qty|cost|hours|weight|rate|fee|number|value)\b")
 
 
 def _dalla_tabella(testo: str, campi: list[dict], elenco: dict) -> list[dict]:
@@ -351,10 +407,10 @@ def _dalla_tabella(testo: str, campi: list[dict], elenco: dict) -> list[dict]:
                     continue
                 if m := re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)(?: 00:00:00)?", x):
                     x = dagli_appunti._come_quella(datetime.date(int(m[1]), int(m[2]), int(m[3])), c["dentro"] or "", elenco)
-                elif virgola and re.fullmatch(r"\d{1,9}\.\d{1,3}", x):
+                elif virgola and re.fullmatch(r"\d{1,9}\.\d{1,3}", x) and (_unita_di(c["nome"]) or _QUANTI.search(liscio(c["nome"]))) and not _INGLESE.search(liscio(c["nome"])):   # «2.10» in «Versione» resta com'e'
                     x = x.replace(".", ",")
                 if c["voci"]:
-                    voce = next((v for v in c["voci"] if liscio(v) == liscio(x)), None) or (_la_voce(_Riga(x), c["voci"]) or ("",))[0]
+                    voce = next((v for v in c["voci"] if liscio(v) == liscio(x)), None) or (_la_voce(_Riga(x), c["voci"], bool(_DI_PERSONA.search(liscio(c["nome"])))) or ("",))[0]
                     if not voce:
                         mancano.append(c["nome"])
                         continue
@@ -408,6 +464,57 @@ def _solo_quelli(chiesto: str, casella: str) -> bool:
                and not re.search(rf"\b(?:tutt[iaeo]|all|every\w{{0,4}}|alle|tous|toutes|todos|todas)\b[^.;!?\n]{{0,25}}\b{w}", t) for w in radici)
 
 
+_MESI = {m: k for k, mm in enumerate(("gennaio january januar enero janvier janeiro", "febbraio february februar febrero fevrier fevereiro", "marzo march marz mars marco", "aprile april abril avril", "maggio may mai mayo maio", "giugno june juni junio juin junho",
+                                        "luglio july juli julio juillet julho", "agosto august aout", "settembre september septiembre septembre setembro", "ottobre october oktober octubre octobre outubro", "novembre november noviembre novembro",
+                                        "dicembre december dezember diciembre decembre dezembro"), 1) for m in mm.split()}
+_DI_QUESTE = re.compile(r"(?<!\w)(?:di|del|dello|della|dei|degli|delle|dell'|d'|of|von|vom|de|du|des|do|da)\s?(?:(?:il|lo|la|l'|signor[ae]?|sig\.?(?:ra)?|mese di) ?)?$")
+_DOVE_O_QUANDO = re.compile(r"(?<!\w)(?:in|nel|nello|nella|nell'|a|ad|al|allo|alla|all'|im|en|au|em)\s?$")
+_E_ANCHE = re.compile(r"(?:,|(?<!\w)(?:e|ed|o|and|und|et|y))\s?$")
+_DI_UNA_CARTA = re.compile(r"\b(?:appunt[oi]|file|foglio|quaderno|elenco|lista|not[ae]|document[oi]|programma|gestionale|computer|agenda|tabella|lettera|messaggi[oi]|mail|notes?|list|sheet|notebook|datei|liste|notizen)\s(?:\S{1,12}\s)?$")
+
+
+def _chieste(chiesto: str, documento: str, trovate: list[dict], campi: list[dict]) -> bool:
+    """«I lavori di novembre», «quelli di Piero», «i lavori dell'orto»: le righe d'altro si segnano («altra»), e non ci vanno. True = una parola cosi' c'e', ma non si capisce se sta scegliendo: decide l'AI."""
+    t, dubbio, voluti = liscio(chiesto[:4000]), False, {}
+    for nome in {liscio(re.split(r"[\\/]", documento)[-1]), liscio(re.split(r"[\\/]", documento)[-1].rpartition(".")[0])}:
+        t = t.replace(nome, " \x00 ") if len(nome) > 3 else t   # «appunti novembre» e' come si chiama il file
+    togliere = _SOLO_QUESTE.search(t) or _SENZA_QUELLE.search(t)
+    for c in campi:
+        persona = bool(_DI_PERSONA.search(liscio(c["nome"])))
+        valori = [r["campi"].get(c["nome"]) or "" for r in trovate]
+        if all(dato_rimasto._UNA_DATA.fullmatch(v) for v in valori if v) and any(valori):
+            detti = [{m for m, k in _MESI.items() if v and k in {g[0] for g in quando_detto.giorni(v)}} for v in valori]
+        elif c["voci"] or persona:
+            detti = [({" ".join(liscio(v).split())} | ({p for p in liscio(v).split() if len(p) > 2 and p not in _ANCHE_PAROLE} if persona else set())) if v and not re.fullmatch(r"[\d.,:/ -]+", v) else set() for v in valori]
+        else:
+            continue
+        posti = {}
+        for parola in set().union(*detti):
+            avute = [parola in d for d in detti]
+            if len(parola) > 2 and not all(a or not d for a, d in zip(avute, detti)):
+                posti.update({m.start(): (parola, avute) for m in re.finditer(rf"(?<!\w){re.escape(parola)}(?!\w)", t)})
+        sicuri = {}
+        for da, (_p, avute) in sorted(posti.items()):
+            prima = t[max(0, da - 40):da]
+            di = _DI_QUESTE.search(prima) or not persona and _DOVE_O_QUANDO.search(prima)
+            if di and _DI_UNA_CARTA.search(prima[:di.start()]) or scheda_di_chi._SONO_IO.search(prima):
+                continue   # «gli appunti di Piero», «sono Wanda»
+            if di and not togliere or sicuri and _E_ANCHE.search(prima):
+                sicuri[da] = avute
+            else:
+                dubbio = True
+        if sicuri:
+            voluti[c["nome"]] = [any(x) for x in zip(*sicuri.values())]
+    if voluti and not dubbio:
+        for k, r in enumerate(trovate):
+            r["altra"] = not all(v[k] for v in voluti.values())
+        if all(r["altra"] for r in trovate):
+            for r in trovate:
+                r["altra"] = False
+            return True
+    return dubbio
+
+
 def righe(stato: dict, chiesto) -> dict | None:
     """Gli appunti e il modulo messi insieme, per la finestra (o la pagina) che ha davanti. None = manca uno dei due, o non si capisce."""
     if not isinstance(chiesto, str) or not (chi := _davanti(stato)):
@@ -426,17 +533,19 @@ def righe(stato: dict, chiesto) -> dict | None:
             return None
         caselle = _caselle(elenco)
         dette = [c for c in caselle if any(c in (r.get("caselle") or {}) for r in trovate) and (_solo_quelli(chiesto, c) or not come_nel_foglio._ne_parla(chiesto, come_nel_foglio._nome(c)))]
+        di_suo = gia["di_suo"] if gia.get("documento") == documento else {v[1] for v in elenco.values() if v[0] == "casella" and v[2] == "spuntata"}   # quelle che il programma tiene gia' spuntate, dove la riga non ne parla, restano cosi'
+        dubbio = _chieste(chiesto, documento, trovate, campi)
         for r in trovate:   # «Cambio automatico», quando la riga dice «automatico»
             r["spunte"] = {} if come_nel_foglio._ne_parla(chiesto, frozenset(p for c in caselle for p in come_nel_foglio._nome(c))) else come_nel_foglio.spunte(testo, r["testo"], caselle)
-            r["spunte"] = {**{c: bool((r.get("caselle") or {}).get(c)) for c in dette}, **r["spunte"]}
-        gia = {"firma": firma, "chi": chi, "documento": documento, "bottone": bottone, "bottoni": {pc_pagina.piano(b) for b in bottoni}, "scelte": {c["nome"] for c in campi if c["tipo"] == "scelta"}, "righe": trovate, "tutta": len(testo) < 5900, "messe": gia.get("messe") if gia.get("documento") == documento and gia.get("messe") else set()}
+            r["spunte"] = {**{c: bool((r.get("caselle") or {}).get(c)) for c in dette if c in (r.get("caselle") or {}) or c not in di_suo or _solo_quelli(chiesto, c)}, **r["spunte"]}
+        gia = {"firma": firma, "chi": chi, "documento": documento, "di_suo": di_suo, "sceglie": dubbio, "bottone": bottone, "bottoni": {pc_pagina.piano(b) for b in bottoni}, "scelte": {c["nome"] for c in campi if c["tipo"] == "scelta"}, "righe": trovate, "tutta": len(testo) < 5900, "messe": gia.get("messe") if gia.get("documento") == documento and gia.get("messe") else set()}
         stato["righe_pronte"] = gia
     return gia
 
 
 def _da_mettere(p: dict, chiesto: str) -> list[dict]:
     senza = not _ANCHE_QUELLE.search(chiesto)
-    return [r for r in p["righe"] if r["i"] not in p["messe"] and not (r["no"] and senza)]
+    return [r for r in p["righe"] if r["i"] not in p["messe"] and not (r["no"] and senza) and not r.get("altra")]
 
 
 def _sceglie_lui(chiesto: str) -> bool:
@@ -464,23 +573,21 @@ def chiamata(p: dict, r: dict, campi: list[dict]) -> str:
     return "pc_passi con " + json.dumps({**dove, "passi": passi}, ensure_ascii=False)
 
 
-def _gia_nell_elenco(elenco: dict, r: dict) -> bool:
-    """Nel programma quella riga c'e' gia', tutta uguale, col suo giorno."""
+def _gia_nell_elenco(elenco: dict, r: dict) -> int:
+    """Quante volte nel programma quella riga c'e' gia', tutta uguale, col suo giorno."""
     voluti = {" ".join(liscio(v).split()) for v in r["campi"].values()}
-    return any(tipo in ("voce di elenco", "riga", "voce") and "|" in nome and voluti <= {" ".join(liscio(c).split()) for c in nome.split("|")} for tipo, nome, _d in elenco.values())
+    return sum(tipo in ("voce di elenco", "riga", "voce") and "|" in nome and voluti <= {" ".join(liscio(c).split()) for c in nome.split("|")} for tipo, nome, _d in elenco.values())
 
 
-def _gia_visto(stato: dict, r: dict) -> bool:
+def _gia_visto(stato: dict, r: dict) -> int:
     """Lo stesso, in un elenco visto prima di aprire il modulo: li' il nome puo' stare al contrario («Corsi Wanda»), e la data scritta in un altro modo."""
     parole = {w for v in r["campi"].values() if not dato_rimasto._UNA_DATA.fullmatch(v) for w in re.findall(r"[^\W_]+", liscio(v))}
     date = {g for v in r["campi"].values() if dato_rimasto._UNA_DATA.fullmatch(v) for g in quando_detto.giorni(v)}
+    quante = 0
     for t in (stato.get("letti_pc") or [])[-40:]:
-        if not isinstance(t, str) or "inestra «" not in t and not t.startswith("Browser di Jack"):
-            continue
-        for m in _UNA_VOCE.finditer(t[:40_000]):
-            if parole <= set(re.findall(r"[^\W_]+", liscio(m[1]))) and date <= set(quando_detto.giorni(m[1])):
-                return True
-    return False
+        if isinstance(t, str) and ("inestra «" in t or t.startswith("Browser di Jack")):
+            quante = max(quante, sum(parole <= set(re.findall(r"[^\W_]+", liscio(m[1]))) and date <= set(quando_detto.giorni(m[1])) for m in _UNA_VOCE.finditer(t[:40_000])))
+    return quante
 
 
 _UNA_VOCE = re.compile(r"(?m)^\d{1,4}\. (?:voce di elenco|riga|voce): ([^\n]{8,400})$")
@@ -491,14 +598,16 @@ def nota(stato: dict, chiesto) -> str:
     if not (p := righe(stato, chiesto)):
         return ""
     elenco, campi = stato["elenchi_pc"][p["chi"]], _campi(stato, p["chi"])
+    uguali: dict[tuple, int] = {}
     for r in p["righe"]:
-        if r["i"] not in p["messe"] and not r["manca"] and (_gia_nell_elenco(elenco, r) or _gia_visto(stato, r)):
+        uguali[k] = uguali.get(k := tuple(sorted(r["campi"].items())), 0) + 1   # due caffe' lo stesso giorno sono due righe
+        if r["i"] not in p["messe"] and not r["manca"] and max(_gia_nell_elenco(elenco, r), _gia_visto(stato, r)) >= uguali[k]:
             p["messe"].add(r["i"])
             p.setdefault("c_erano", []).append(r["testo"])
     mancano = _da_mettere(p, chiesto)
     if not mancano or p.get("dette") == [r["i"] for r in mancano]:
         return ""
-    prima, sceglie = "dette" not in p, _sceglie_lui(chiesto)
+    prima, sceglie = "dette" not in p, _sceglie_lui(chiesto) or p["sceglie"]
     p["dette"] = [r["i"] for r in mancano]
     if not sceglie:
         from . import al_posto_suo   # solo qui: si appoggia a tanti
@@ -507,12 +616,13 @@ def nota(stato: dict, chiesto) -> str:
     if not prima:
         r = mancano[0]
         return f"\n\n(Dall'app: di «{corto}» ne mancano {len(mancano)}. La prossima, «{r['testo']}»: {chiamata(p, r, campi)})"
-    no = [r["testo"] for r in p["righe"] if r["no"] and r not in mancano and r["i"] not in p["messe"]]
+    no = [r["testo"] for r in p["righe"] if r["no"] and not r.get("altra") and r not in mancano and r["i"] not in p["messe"]]
+    altre = [r["testo"] for r in p["righe"] if r.get("altra")]
     return (f"\n\n(Dall'app: le righe di «{corto}» e i campi di questa finestra li ho messi insieme io. " + ("Metti solo quelle che ha chiesto l'utente, " if sceglie else "Falle tutte, una dopo l'altra, ") + "cosi' come sono scritte:\n"
             + "\n".join(f"{k}. «{r['testo']}»: {chiamata(p, r, campi)}" + (f" (al posto dei puntini {'in ' + ', '.join(f'«{x}»' for x in r['manca'] if x) if any(r['manca']) else ''} scrivi quello che dice la riga)" if r["manca"] else "")
                         for k, r in enumerate(mancano[:IN_VISTA], 1))
             + (f"\nPoi le altre {len(mancano) - IN_VISTA}." if len(mancano) > IN_VISTA else "")
-            + (f"\nQueste no, c'e' scritto che non sono state fatte: {'; '.join(f'«{x}»' for x in no[:6])}." if no else "") + (f"\nGia' nel programma: {'; '.join(f'«{x}»' for x in p['c_erano'][:6])}." if p.get("c_erano") else "") + ")")
+            + (f"\nQueste no, c'e' scritto che non sono state fatte: {'; '.join(f'«{x}»' for x in no[:6])}. Dillo all'utente." if no else "") + (f"\nE queste non le ha chieste: {'; '.join(f'«{x}»' for x in altre[:6])}." if altre else "") + (f"\nGia' nel programma: {'; '.join(f'«{x}»' for x in p['c_erano'][:6])}." if p.get("c_erano") else "") + ")")
 
 
 # ------------------------------------------------------------------ prima di «Aggiungi»
@@ -574,6 +684,9 @@ def sbagliati(stato: dict, nome: str, a: dict, chiesto) -> str:
             visti[chiave] = 1
             altre = _da_mettere(p, chiesto)
             return f"NON PREMUTO: la riga «{r['testo']}» l'hai gia' messa, cosi' ci sarebbe due volte." + (f" La prossima e' «{altre[0]['testo']}»: {chiamata(p, altre[0], campi)}" if altre else " Le hai messe tutte.")
+        if r.get("altra") and not visti.get(chiave):
+            visti[chiave] = 1
+            return f"NON PREMUTO: la riga «{r['testo']}» l'utente non l'ha chiesta. Vai alla prossima."
         if r["no"] and not _ANCHE_QUELLE.search(chiesto) and not visti.get(chiave):
             visti[chiave] = 1
             return f"NON PREMUTO: negli appunti c'e' scritto che questa non e' stata fatta: «{r['testo']}». L'utente vuole solo quelle fatte: vai alla prossima."
@@ -629,7 +742,7 @@ def gia_messa(stato: dict, a: dict) -> bool | None:
 def mancano(stato: dict, risposta, chiesto) -> str:
     """Sta per rispondere, e delle righe pronte ne mancano: le chiamate, che se non le fa l'AI le fa l'app."""
     p = stato.get("righe_pronte")
-    if not p or not isinstance(chiesto, str) or _sceglie_lui(chiesto) or not p["tutta"] or p["chi"] not in (stato.get("elenchi_pc") or {}):
+    if not p or not isinstance(chiesto, str) or _sceglie_lui(chiesto) or p["sceglie"] or not p["tutta"] or p["chi"] not in (stato.get("elenchi_pc") or {}):
         return ""
     restano, detta = _da_mettere(p, chiesto), liscio(risposta)
     restano = [r for r in restano if liscio(r["testo"])[:30] not in detta]
@@ -666,7 +779,7 @@ def _mai_nominate(stato: dict, p: dict, quali: list[dict]) -> list[dict]:
 def verita(stato: dict, risposta, chiesto) -> str:
     """Glielo si e' detto, e dice lo stesso di averle messe: la nota per l'utente."""
     p = stato.get("righe_pronte")
-    if not p or not isinstance(chiesto, str) or not isinstance(risposta, str) or _sceglie_lui(chiesto) or not p["tutta"]:
+    if not p or not isinstance(chiesto, str) or not isinstance(risposta, str) or _sceglie_lui(chiesto) or p["sceglie"] or not p["tutta"]:
         return ""
     restano = _mai_nominate(stato, p, _da_mettere(p, chiesto))
     return "Attenzione: nel programma non risultano inserite queste righe: " + "; ".join(f"«{r['testo'][:80]}»" for r in restano[:6]) + "." if restano else ""

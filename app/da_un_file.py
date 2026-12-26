@@ -193,6 +193,15 @@ def _aperto(stato: dict, q: dict) -> bool:
         or bool(stato.get("con_allegati"))
 
 
+_CORREGGE = re.compile(r"\b(?:correg|corrett|corrig|cambi|fix|korrig)\w*", re.I)
+_LO_RIFA = re.compile(r"\b(?:traduc|traduzion|tradurr|tradot|riassum|riassunt|sintetizz|riscriv|riscritt|semplific|translat|summar|rewrit|rephras|tradui|traduct|r[ée]sum|[uü]bersetz|zusammenfass)\w*", re.I)
+
+
+def _corretto(stato: dict, chiesto) -> bool:
+    """«Si chiama Russo e non Rossi, correggilo»: cambiate le parole li' dentro, il file nuovo e' quello."""
+    return "cambia_testo" in (stato.get("fatto_ai_file") or ()) and bool(_CORREGGE.search(str(chiesto)[:3000])) and not _LO_RIFA.search(str(chiesto)[:3000])
+
+
 def _scritto(stato: dict) -> bool:
     return "scrivi" in (stato.get("fatto_ai_file") or ()) or any(ok and _SCRIVONO.search(d) for d, ok, _x in _passi(stato))
 
@@ -409,12 +418,12 @@ def manca(stato: dict, risposta: str, chiesto) -> str:
     q = quale(chiesto) if sul_computer(stato) else None
     if not q or _NON_C_E.search(risposta):
         return ""
-    if (r := rifatto(chiesto, q)) and not _scritto(stato):
+    if (r := rifatto(chiesto, q)) and not _scritto(stato) and not _corretto(stato, chiesto):
         return f"L'utente vuole «{q['nome']}» con le parole nuove, in un file, e quel file non c'e' ancora. Adesso: {_chiama_rifatto(r)}."
     if not _aperto(stato, q):
         return (f"«{q['nome']}» non l'hai mai aperto: che cosa c'e' scritto non lo sai, e non si inventa. Aprilo adesso: {_leggilo(q)}."
                 + (f" Poi {_scrivilo(q)}." if q["nuovo"] or q["sopra"] else ""))
-    if (q["nuovo"] or q["sopra"]) and not _scritto(stato):
+    if (q["nuovo"] or q["sopra"]) and not _scritto(stato) and not (q["sopra"] and _corretto(stato, chiesto)):
         return f"L'utente il testo nuovo lo vuole in un file, e quel file non c'e' ancora. Adesso: {_scrivilo(q)}."
     return ""
 

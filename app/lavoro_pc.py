@@ -477,9 +477,15 @@ def cartella_chiesta(chiesto) -> str:
         return ""
     chiesto = _UN_TIPO.sub("_", chiesto[:3000])   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
     dette = {_dove_salva(chiesto, m) for m in _SALVA_LI.finditer(chiesto[:3000])} - {""} or {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _PREPARA_LI.finditer(chiesto[:3000])
-                                                                                       if not _NON_LI.search(chiesto[:m.start()]) and (re.fullmatch(_CARTELLE[0][1], m["dove"], _I) or not _COME_ARGOMENTO.match(m["prep"]))}
+                                                                                       if not _NON_LI.search(chiesto[:m.start()]) and (re.fullmatch(_CARTELLE[0][1], m["dove"], _I) or not _COME_ARGOMENTO.match(m["prep"]))} or {
+        next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _ALLA_FINE_LI.finditer(chiesto[:3000]) if _FA_QUALCOSA.search(prima := re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]) and not _NON_LI.search(prima)}
     return dette.pop() if len(dette) == 1 else ""
 
+
+# «Prepara il sollecito in Word per Rossi (480 euro) e per Bianchi (510 euro), sul desktop.»: in fondo alla frase, dopo una virgola, e' dove lo vuole (26/12/2026: era finito nei Documenti)
+_ALLA_FINE_LI = re.compile(r",\s{0,3}(?P<prep>sul(?:la)?|nel(?:la)?|nei|on|in|auf|im|sur|dans|en|no|na|nos)\s{1,3}(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|les|mon|mes|meus?)\s{1,3}){0,2}(?P<dove>"
+                           + "|".join(come for _n, come in _CARTELLE) + r")\b\s{0,3}(?=[.!?\n]|\Z)", _I)
+_FA_QUALCOSA = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|crea|fammi|fai|fate|fare|vorrei|voglio|(?:mi|ci) serv|make|creat|write|draft|i need|i want|erstell|mach|schreib|brauche|fais|pr[ée]par|[ée]cri|haz|escrib|necesito|faz|escrev|preciso)", _I)
 
 # «Mi prepari una tabella Excel, sul desktop, con un liceo per riga?»: la cartella viene subito dopo il documento, e la tabella e' finita nei Documenti (26/12/2026). «Scrivimi un elenco dei file sul desktop» no: li' ci stanno i file.
 _PREPARA_LI = re.compile(r"\b(?:prepar|scriv|gener|compil|realizz|redig|vorrei|voglio|(?:mi|ci) serv|butt|make|creat|write|draft|i need|i want|erstell|mach|schreib|brauche|fais|pr[ée]par|[ée]cri|haz|escrib|necesito|faz|escrev|preciso)\w{0,8}"

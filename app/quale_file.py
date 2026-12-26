@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from . import in_ordine, in_quale_cartella, quale_dei_due
+from .del_gruppo import _MESE
 from .quale_riga import liscio
 
 AZIONI = ("sposta", "copia", "cestina", "rinomina")
@@ -128,6 +129,19 @@ def _di_questo(stato: dict, voce: str, resto: set[str]) -> set[str]:
     return fuori
 
 
+_IL_MESE = re.compile(r"(?<!\d)20\d\d[-_. ]?(0[1-9]|1[0-2])(?!\d{3})|(?<!\d)\d{1,2}[-_.](0?[1-9]|1[0-2])[-_.](?:20)?\d\d(?!\d)")
+
+
+def _mesi(voce: str) -> set[str]:
+    """«Verbale 2026-01-12»: «gennaio», in tutte le lingue."""
+    return {p for m in _IL_MESE.finditer(voce) for p, n in _MESE.items() if n == int(m[1] or m[2])}
+
+
+def _quasi_dette(parole: set[str], dette: set[str]) -> set[str]:
+    """«firmato», e l'utente ha detto «quello con la firma»."""
+    return {p for p in parole if any(len(d) >= 5 and d not in _GENERICHE and p != d and p.startswith(d[:-1]) for d in dette)}
+
+
 def fermo(stato: dict, azione: str, a: dict, chiesto, tutto) -> str:
     """Il rifiuto, con la domanda gia' pronta per l'utente. "" = si puo' fare."""
     if azione not in AZIONI or not isinstance(tutto, str) or not isinstance(chiesto, str) or quale_dei_due._TUTTI.search(tutto[:4000]) or not quale_dei_due._vuole_cambiare(chiesto):
@@ -140,7 +154,7 @@ def fermo(stato: dict, azione: str, a: dict, chiesto, tutto) -> str:
     toccati = {liscio(re.split(r"[\\/]", f.strip().rstrip("/\\"))[-1]) for f in file}
     dette = {p for p in quale_dei_due._in_fila(tutto) if p not in quale_dei_due._COMUNI and (len(p) >= 3 or p.isdigit())}
     grandi = {liscio(p) for p in re.findall(r"(?<=[^.!?\n] )[A-ZÀ-Ý][\w'’]{2,}", tutto)}
-    parole = lambda voce: {p for p in quale_dei_due._in_fila(re.sub(r"\.[A-Za-z0-9]{1,5}$", "", voce)) if p not in quale_dei_due._COMUNI}  # noqa: E731
+    parole = lambda voce: {p for p in quale_dei_due._in_fila(re.sub(r"\.[A-Za-z0-9]{1,5}$", "", voce)) if p not in quale_dei_due._COMUNI} | (_mesi(voce) & dette)  # noqa: E731
     for f in file:
         nome = re.split(r"[\\/]", f.strip().strip("\"'«»").rstrip("/\\"))[-1]
         if len(file) > 1 and any(not (parole(re.split(r"[\\/]", g.strip().strip("\"'«»").rstrip("/\\"))[-1]) & dette - _GENERICHE) for g in file):
@@ -159,6 +173,8 @@ def fermo(stato: dict, azione: str, a: dict, chiesto, tutto) -> str:
             if insieme and not _proprio_una(tutto, comuni - _GENERICHE):
                 break   # li sta spostando insieme: non ne ha scelto uno. «La pratica Marchetti» pero' e' una: le ha spostate tutte e due senza chiedere (26/12/2026)
             if not altri or len(altri) >= quale_dei_due.MASSIMO or not (mie - comuni) or not _uno_solo(tutto, comuni - _GENERICHE):
+                break
+            if not insieme and _quasi_dette(mie - comuni, dette) and not any(_quasi_dette(parole(v) - comuni, dette) for v in altri):
                 break
             if _di_riserva(azione, a, dentro or _pari(x)) or all(p.isdigit() for p in mie - comuni) and _QUALE_VERSIONE.search(liscio(tutto)):
                 break

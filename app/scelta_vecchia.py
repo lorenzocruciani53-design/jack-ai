@@ -71,6 +71,10 @@ def da_mettere(stato: dict, nome: str, a: dict, chiesto) -> list[tuple[str, dict
         if adesso not in (dette := scambi.nominate(chiesto, [adesso, *altre])) and len(dette) > 1:
             continue
         giusta = voluti[0]
+        # «Il corso di Luca da lunedì a mercoledì, e quello di Sara da mercoledì a venerdì»: per uno «mercoledì» e' giusto, e di chi e' questa pagina non si sa
+        if len(re.findall(rf"(?<!\w)(?:da|dal|dalla|dalle|from|von|vom|de|du) ?{re.escape(dato_rimasto._piano(adesso))}(?!\w)", dato_rimasto._piano(chiesto))) and re.search(
+                rf"(?<!\w)(?:a|al|alla|alle|to|auf|au|para) ?{re.escape(dato_rimasto._piano(adesso))}(?!\w)", dato_rimasto._piano(chiesto)):
+            continue
         if campo:
             fuori.append(("pc_browser_scrivi" if nome == "pc_browser_clicca" else "pc_scrivi_testo", {**dove, "numero": n, "nome": campo, "testo": giusta, "sostituisci": True}, giusta, adesso))
         else:

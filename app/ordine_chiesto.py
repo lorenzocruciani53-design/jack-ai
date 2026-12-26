@@ -8,6 +8,7 @@ import datetime
 import re
 
 from . import numeri_in_ordine
+from .del_gruppo import _NOMI_MESI
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -22,6 +23,13 @@ _DATE_SI = re.compile(r"vecchi|recent|antic|vicin|lontan|prossim", _I)
 _SOLDI_SI = re.compile(r"car[oaie]\b|cari\b|costos|econom|alt[oaie]\b|bass[oaie]\b|grand|piccol|pesant|legger", _I)
 _INDIETRO = re.compile(r"\bdecrescent|\bdiscendent|\bdescending\b|\babsteigend|\bdécroissant|\bdescendente|\bordine inverso|\bal contrario\b|"
                        r"\b(?:prima|per prim[ie])\s(?:(?:i|le|gli|quell[ie]|quella|quello)\s)?(?:più|piu['’]?)\s(?:recent|nuov|car|costos|alt|grand|lontan)", _I)
+# «e poi gli orari in ordine», «il programma in ordine di orario»: l'ora non e' un giorno ne' un numero, e «8:30» viene prima di «10:00» (26/12/2026)
+_DI_ORA = re.compile(r"(?:orar\w{1,3}|or[ae]|inizio|times?|uhrzeit\w{0,2}|zeit\w{0,2}|heures?|horaires?|horas?|hor[aá]rios?)\Z", _I)
+_ORARI = re.compile(r"\b(?:orari?o?|appuntamenti|scaletta|times|schedule|uhrzeiten|horaires|horarios|hor[aá]rios)\b[^.;:!?\n]{0,25}\b(?:in|per|en|em)\s(?:ordine|fila|order|ordre|orden|ordem)\b(?!\s(?:di|d['’]|alfab|alphab|of|by|de)\b)", _I)
+_ORA_SOLA = re.compile(r"\s{0,3}(?:dalle?\s(?:ore\s)?|alle?\s(?:ore\s)?|ore\s|from\s|h\s?)?([01]?\d|2[0-4])[:.]([0-5]\d)(?!\d|[./]\d)(?:\s?([ap])\.?m\b\.?)?", _I)
+_FINO_A = re.compile(r"\s{0,2}(?:(?:-|–|—|/|alle|fino alle|to|bis|à)\s{0,2}(?:[01]?\d|2[0-4])[:.][0-5]\d(?:\s?[ap]\.?m\b\.?)?)?\s{0,3}", _I)
+_SEGNO = re.compile(r"(\s{0,8}(?:[-•*–·▪]\s{0,3}(?!\*)|\d{1,2}[.)]\s{1,3})?(?:\*\*|__)?)")
+_NON_ORA = re.compile(r"\s?(?:€|\$|%|euro?\b|kg\b|km\b|cm\b|m\b|mq\b)", _I)
 _DI_DATA = re.compile(r"(?:dat[ae]|giorn[oi]|tempo|quando|date[ns]?|days?|datum|tag|jours?|fechas?|d[ií]as?)\Z", _I)
 _IN_FONDO = re.compile(r"(?i)\s{0,4}(?:total|somma|media\b|gesamt|summe|suma\b|average|sum\b)")
 _SU_TUTTE = re.compile(r"=[A-Za-z.]{2,12}\([A-Z]{1,3}\d{1,5}:[A-Z]{1,3}\d{1,5}\)\s*\Z")
@@ -47,6 +55,121 @@ def _giorno(v):
     return datetime.datetime(g.year, g.month, g.day, *(int(x) for x in ora.groups())) if ora else datetime.datetime(g.year, g.month, g.day)
 
 
+def _orario(v):
+    """I minuti dalla mezzanotte: «8:30», «ore 10.00», «10:00 - 11:30» (conta quando comincia)."""
+    if isinstance(v, datetime.time):
+        return v.hour * 60 + v.minute
+    m = _ORA_SOLA.match(t := str(v)[:60]) if isinstance(v, str) else None
+    return _minuti(m) if m and _FINO_A.fullmatch(t[m.end():]) else None
+
+
+def _minuti(m) -> int:
+    ore = int(m[1])
+    return ((ore % 12 + (12 if m[3].lower() == "p" else 0)) if m[3] else ore) * 60 + int(m[2])
+
+
+def _notte(valori: list[int]) -> list[int]:
+    """«22:00, 23:30, 00:30»: mezzanotte e mezza viene dopo, non prima."""
+    return [v + 1440 if v < 300 and max(valori) >= 1200 and min((x for x in valori if x >= 300), default=0) >= 720 else v for v in valori]
+
+
+def _riga_con_ora(riga) -> tuple[str, str, int] | None:
+    """«- 11:30 Volo degli aquiloni» -> (il segno, il resto, i minuti)."""
+    if not isinstance(riga, str):
+        return None
+    segno = _SEGNO.match(riga)[1]
+    m = _ORA_SOLA.match(resto := riga[len(segno):])
+    return (segno, resto, _minuti(m)) if m and not _NON_ORA.match(resto[m.end():m.end() + 8]) and resto[m.end():].strip() else None
+
+
+def _orari_in_fila(righe: list, leggi=_riga_con_ora, indietro: bool = False) -> bool:
+    """Le righe che cominciano con un'ora, una sotto l'altra: in fila, nella lista che riceve. Il segno davanti («-», «1.») resta al suo posto."""
+    fatto, i = False, 0
+    while i < len(righe):
+        gruppo, j = [], i
+        while j < len(righe) and ((letta := leggi(righe[j])) or gruppo and isinstance(righe[j], str) and not righe[j].strip()):
+            if letta:
+                gruppo.append((j, *letta))
+            j += 1
+        if len(gruppo) >= 2:
+            minuti = _notte([g[3] for g in gruppo])
+            fila = [g for _m, g in sorted(zip(minuti, gruppo), key=lambda x: x[0], reverse=indietro)]
+            if [g[0] for g in fila] != [g[0] for g in gruppo]:
+                nuove = [(posto[1] + g[2]) if isinstance(righe[g[0]], str) else righe[g[0]] for posto, g in zip(gruppo, fila)]
+                for posto, nuova in zip(gruppo, nuove):
+                    righe[posto[0]] = nuova
+                fatto = True
+        i = max(j, i + 1)
+    return fatto
+
+
+def _nel_testo(dato, indietro: bool, fondo: int = 0):
+    """(lo stesso contenuto con gli orari in fila, se ha spostato qualcosa): testi a righe, elenchi puntati, sezioni col titolo «14:30 Gara»."""
+    if isinstance(dato, str) and "\n" in dato:
+        righe = dato.split("\n")
+        return ("\n".join(righe), True) if _orari_in_fila(righe, indietro=indietro) else (dato, False)
+    if isinstance(dato, dict) and fondo < 5:
+        nuovi = {k: _nel_testo(v, indietro, fondo + 1) for k, v in dato.items()}
+        return ({k: v for k, (v, _s) in nuovi.items()}, True) if any(s for _v, s in nuovi.values()) else (dato, False)
+    if isinstance(dato, list) and fondo < 5:
+        nuovi = [_nel_testo(v, indietro, fondo + 1) for v in dato]
+        lista = [v for v, _s in nuovi]
+        titoli = lambda x: _riga_con_ora(f"{x['titolo']} .") if isinstance(x, dict) and isinstance(x.get("titolo"), str) else _riga_con_ora(x)  # noqa: E731
+        mosse = _orari_in_fila(lista, titoli, indietro) if not all(isinstance(v, list) for v in lista) else False
+        return (lista, True) if mosse or any(s for _v, s in nuovi) else (dato, False)
+    return dato, False
+
+
+# Mesi, giorni, priorita', taglie, piani: hanno un ordine loro, che non e' quello dell'alfabeto («Aprile, Febbraio, Gennaio», 26/12/2026)
+_SCALE = tuple({p: n for n, pp in enumerate(x.split("|")) for p in pp.split(",")} for x in (
+    "|".join(",".join(sorted({p for p in mese if len(p) > 2} | {p[:3] for p in mese if len(p) > 3})) for mese in _NOMI_MESI),
+    "lunedi,lun,monday,mon,montag,mo,lundi,lunes,segunda,segunda-feira|martedi,mar,tuesday,tue,dienstag,di,mardi,martes,terca,terca-feira|mercoledi,mer,wednesday,wed,mittwoch,mi,mercredi,miercoles,quarta,quarta-feira|"
+    "giovedi,gio,thursday,thu,donnerstag,do,jeudi,jueves,quinta,quinta-feira|venerdi,ven,friday,fri,freitag,fr,vendredi,viernes,sexta,sexta-feira|sabato,sab,saturday,sat,samstag,sa,samedi|domenica,dom,sunday,sun,sonntag,so,dimanche,domingo",
+    "xxs|xs|s|m|l|xl|xxl,2xl|xxxl,3xl|4xl|5xl", "piccola,piccolo,small,klein|media,medio,medium,mittel|grande,large,gross"))
+_PRIORITA = {p: n for n, pp in enumerate((
+    "urgentissima,urgentissimo,massima,critica,critico,critical", "urgente,urgent,dringend", "alta,alto,high,hoch,haute,elevee,elevata,elevato", "media,medio,normale,medium,normal,mittel,moyenne,normale", "bassa,basso,low,niedrig,basse,baja,baixa",
+    "minima,nessuna,nessuno,none,keine,aucune,ninguna,nenhuma")) for p in pp.split(",")}
+_LIVELLI = {p: -n for p, n in _PRIORITA.items()}
+_CONTATI = {p: n for n, pp in enumerate(("terra,piano terra,pt,ground,erdgeschoss,eg,rez-de-chaussee", "primo,prima,first", "secondo,seconda,second", "terzo,terza,third", "quarto,quarta,fourth", "quinto,quinta,fifth", "sesto,sesta,sixth", "settimo,settima,seventh",
+                                         "ottavo,ottava,eighth", "nono,nona,ninth", "decimo,decima,tenth")) for p in pp.split(",")} | {"interrato": -2, "seminterrato": -1, "rialzato": 0.5, "piano rialzato": 0.5, "ultimo": 999}
+
+
+def _chiave_naturale(v) -> list:
+    """«Tavolo 2» viene prima di «Tavolo 10»."""
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d{1,15})", " ".join(liscio(v).split())) if x.strip()]
+
+
+def _in_giro(posti: list[int], quanti: int) -> int:
+    """Da dove si comincia a contare: «novembre, dicembre, gennaio» e «sabato, domenica, lunedì» sono gia' in fila."""
+    diversi = sorted(set(posti))
+    if len(diversi) == quanti:   # ci sono tutti: se sono gia' in fila da settembre ad agosto restano cosi'
+        return posti[0] if sum(b < a for a, b in zip(posti, posti[1:])) == 1 and posti[-1] <= posti[0] else 0
+    salti = [b for a, b in zip(diversi, diversi[1:]) if b - a > 1]
+    return salti[0] if len(salti) == 1 and diversi[0] == 0 and diversi[-1] == quanti - 1 else 0
+
+
+def _del_calendario(pieni: list) -> bool:
+    """Tutti mesi, o tutti giorni della settimana, detti a parole."""
+    return bool(pieni) and any(all(isinstance(v, str) and liscio(v).strip(" .") in scala for v in pieni) for scala in _SCALE[:2])
+
+
+def _in_scala(pieni: list, o: dict):
+    """Come si mettono in ordine questi valori, se hanno un ordine loro. None = no."""
+    if _del_calendario(pieni) and o["tipo"] in ("", "data"):
+        scala, quanti = next((s, q) for s, q in zip(_SCALE, (12, 7)) if all(liscio(v).strip(" .") in s for v in pieni))
+        posto = lambda v: scala[liscio(v).strip(" .")]  # noqa: E731
+        inizio = _in_giro([posto(v) for v in pieni], quanti)
+        return lambda v: (posto(v) - inizio) % quanti
+    if o["tipo"] or not all(isinstance(v, (str, int)) and not isinstance(v, bool) for v in pieni):
+        return None
+    pulito = lambda v: re.sub(r"^(?:piano|livello|priorita'?|taglia|size|floor|stock|etage)\s(?!terra|rialzato)|\s(?:piano|livello|priorita'?|floor|stock|etage)$", "", " ".join(liscio(v).split()).strip(" .°ªº"))  # noqa: E731
+    for scala in (_PRIORITA if re.match(r"priori|urgen|importan|dringlich|wichtig", o["che"]) else _LIVELLI, *_SCALE):
+        if all(pulito(v) in scala for v in pieni):
+            return lambda v, s=scala: s[pulito(v)]
+    contato = lambda v: _CONTATI[p] if (p := pulito(v)) in _CONTATI else int(m[1]) if (m := re.fullmatch(r"(\d{1,4})\s?(?:°|º|ª|st|nd|rd|th|\.|o|a)?", p)) else None  # noqa: E731
+    return contato if all(contato(v) is not None for v in pieni) and any(pulito(v) in _CONTATI for v in pieni) else None
+
+
 def _numero(v):
     if isinstance(v, bool):
         return None
@@ -65,10 +188,12 @@ def voluti(chiesto) -> list[dict]:
     fuori, testo = [], str(chiesto or "")[:6000]
     for m in _ORDINE.finditer(testo):
         che = liscio(m["che"])
-        tipo = "data" if _DI_DATA.match(che) else ""
+        tipo = "data" if _DI_DATA.match(che) else "ora" if _DI_ORA.match(che) else ""
         fuori.append({"che": "" if tipo == "data" else che, "tipo": tipo, "da": m.start(), "a": m.end()})
     for m in _ALFABETICO.finditer(testo):
         fuori.append({"che": liscio(m["che"] or ""), "tipo": "testo", "da": m.start(), "a": m.end()})
+    for m in _ORARI.finditer(testo):
+        fuori.append({"che": "", "tipo": "ora", "da": m.start(), "a": m.end()})
     for m in _CRONOLOGICO.finditer(testo):
         fuori.append({"che": "", "tipo": "data", "da": m.start(), "a": m.end()})
     if not fuori and (m := _DAL_AL.search(testo)) and (tipo := "data" if _DATE_SI.match(m["come"]) else "numero" if _SOLDI_SI.match(m["come"]) else ""):
@@ -89,8 +214,13 @@ def _colonna(testa: list, corpo: list[list], o: dict) -> int | None:
         simili = uguali or [i for i, n in enumerate(nomi) if parole and all(any(q.startswith(p) for q in n.split()) for p in parole)]
         if len(simili) == 1:
             return simili[0]
-        if o["tipo"] != "testo":
+        if o["tipo"] not in ("testo", "ora"):
             return None
+    if o["tipo"] == "data" and not any((v := piene(i)) and all(_giorno(x) is not None for x in v) for i in range(len(nomi))) and len(soli := [i for i in range(len(nomi)) if _del_calendario(piene(i))]) == 1:   # «in ordine di giorno»: lunedì, martedì
+        return soli[0]
+    if o["tipo"] == "ora" or o["tipo"] == "data" and not any((v := piene(i)) and all(_giorno(x) is not None for x in v) for i in range(len(nomi))):   # «in ordine cronologico», e ci sono solo le ore
+        ore = [i for i in range(len(nomi)) if (v := piene(i)) and all(_orario(x) is not None for x in v)]
+        return next((i for i in ore if any(_DI_ORA.match(p) for p in nomi[i].split())), next((i for i in ore if all(isinstance(x, datetime.time) or ":" in str(x) for x in piene(i))), None))
     if di_tipo:
         buone = [i for i in range(len(nomi)) if (v := piene(i)) and all(di_tipo(x) is not None for x in v) and not (o["tipo"] == "numero" and [_numero(x) for x in v] == list(range(1, len(v) + 1)))]
         return buone[0] if len(buone) == 1 else None
@@ -116,13 +246,15 @@ def in_fila(righe, ordini: list[dict]) -> str:
             continue
         valori = [r[i] if i < len(r) else None for r in corpo]
         pieni = [v for v in valori if not _vuoto(v)]
-        come = next((f for f in ((_giorno, _numero) if not o["tipo"] else {"data": (_giorno,), "numero": (_numero,)}.get(o["tipo"], ())) if pieni and all(f(v) is not None for v in pieni)), None)
+        come = next((f for f in ((_giorno, _numero, _orario) if not o["tipo"] else {"data": (_giorno, _orario), "numero": (_numero,), "ora": (_orario, _giorno)}.get(o["tipo"], ())) if pieni and all(f(v) is not None for v in pieni)), None)
+        come = come or pieni and _in_scala(pieni, o) or None
         if come is None:
-            if o["tipo"] in ("data", "numero") or any(_giorno(v) is not None or _numero(v) is not None for v in pieni):
+            if o["tipo"] in ("data", "numero", "ora") or any(_giorno(v) is not None or _numero(v) is not None for v in pieni):
                 continue   # qualcuna si legge e qualcuna no
-            come = liscio
+            come = _chiave_naturale
         ora = [r for r, v in zip(corpo, valori) if not _vuoto(v)]
-        fila = sorted(ora, key=lambda r: come(r[i]), reverse=o["indietro"]) + [r for r, v in zip(corpo, valori) if _vuoto(v)]
+        chiavi = _notte([_orario(r[i]) for r in ora]) if come is _orario else [come(r[i]) for r in ora]
+        fila = [r for _k, r in sorted(zip(chiavi, ora), key=lambda x: x[0], reverse=o["indietro"])] + [r for r, v in zip(corpo, valori) if _vuoto(v)]
         if fila == corpo:
             return ""
         contate = [n for n in range(len(testa)) if n != i and [_numero(r[n]) if n < len(r) else None for r in corpo] == list(range(1, len(corpo) + 1))]
@@ -140,4 +272,11 @@ def nel_documento(argomenti: dict, chiesto) -> str:
     tabelle = [f.get("righe") for f in lista(argomenti.get("fogli")) if isinstance(f, dict)] + [argomenti.get("tabella")]
     tabelle += [s.get("tabella") for s in lista(argomenti.get("sezioni")) if isinstance(s, dict)]
     fatte = list(dict.fromkeys(x for t in tabelle if (x := in_fila(t, ordini))))
+    if o := next((o for o in ordini if o["tipo"] == "ora" or o["tipo"] == "data" and not o["che"]), None):
+        for k in ("sezioni", "testo", "contenuto"):
+            nuovo, spostate = _nel_testo(argomenti.get(k), o["indietro"])
+            if spostate:
+                argomenti[k] = nuovo
+                fatte.append("ora")
+        fatte = list(dict.fromkeys(fatte))
     return f" Le righe le ho messe io in ordine di {', '.join(f'«{x}»' for x in fatte)}, come ha chiesto l'utente: non rifare il file per quello." if fatte else ""

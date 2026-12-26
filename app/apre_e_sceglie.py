@@ -52,10 +52,21 @@ def _con_le_doppie(stato: dict, testo: str, voci: list[str]) -> list[str]:
     return [v for v in dict.fromkeys(voci) if v and piatto(v) == piatto(testo)]
 
 
-def _una_voce(testo: str, voci: list[str]) -> str:
-    """La voce scritta uguale li' dentro, tutta intera; quella piu' lunga vince («Camicia da notte» su «Camicia»)."""
-    t = pc_pagina.piano(testo)
-    trovate = [v for v in voci if len(p := pc_pagina.piano(v)) > 1 and re.search(rf"(?<![\w.,:/]){re.escape(p)}(?![\w]|[.,:/]\d)", t)]
+# «l'utente non ha la Carta», «dopo la Camicia di Wanda»: nominata, ma non e' quella che sceglie; e «l'ora per la visita del 12 gennaio» non e' «12» (26/12/2026)
+_NON_QUELLA = re.compile(r"(?<!\w)(?:non|senza|dopo|prima|tranne|eccetto|invece|posto|not|without|after|before|except|instead|nicht|ohne|nach|statt|sans|apres|avant|sin|despues|sem|depois)(?!\w)[^,.;:]{0,24}$")
+_UN_MESE = r"(?! ?(?:di |de |of )?(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|okt|dec|dez|ene|abr|dici)[a-z]{0,7}(?!\w))"
+
+
+_NON_VA = r"(?! (?:non|not|isn't|doesn't|is not|does not|nicht|passt nicht|ne|no|nao) )"
+_DELLE_ORE = re.compile(r"(?<!\w)(?:ore|alle|dalle|h|at|um) $")
+_CHIEDE_L_ORA = re.compile(r"(?<!\w)(?:or[ae]|orari\w?|turn[oi]|fasci[ae]|time|hour|slot|uhrzeit|stunde|heure|hora|horario)(?!\w)")
+
+
+def _una_voce(testo: str, voci: list[str], menu: str = "") -> str:
+    """La voce scritta uguale li' dentro, tutta intera; quella piu' lunga vince («Camicia da notte» su «Camicia»). «Il giorno per le ore 11» non e' il giorno 11, e «la 44 non va bene» non e' la 44."""
+    t, ore = pc_pagina.piano(testo), bool(_CHIEDE_L_ORA.search(pc_pagina.piano(menu)))
+    trovate = [v for v in voci if len(p := pc_pagina.piano(v)) > 1 and any(not _NON_QUELLA.search(t[:m.start()]) and (ore or not p.isdigit() or not _DELLE_ORE.search(t[:m.start()]))
+                                                                             for m in re.finditer(rf"(?<![\w.,:/]){re.escape(p)}(?![\w]|[.,:/]\d)" + _NON_VA + (_UN_MESE if p.isdigit() else ""), t))]
     trovate = [v for v in trovate if not any(v != x and pc_pagina.piano(v) in pc_pagina.piano(x) for x in trovate)]
     return trovate[0] if len(trovate) == 1 else "" if not trovate else "?"
 
@@ -74,7 +85,7 @@ def nella_spiegazione(spiegazione, menu: str, adesso: str, voci: list[str]) -> s
     if not t or len(voci) < 1 or _GUARDA.search(pc_pagina.piano(t)) and not _SCEGLIE.search(pc_pagina.piano(t)):
         return ""
     tutte = [v for v in dict.fromkeys([*voci, adesso]) if v]
-    voce = _una_voce(re.sub(rf"(?i)(?<!\w){re.escape(menu)}(?!\w)", " ", t) if menu and not any(pc_pagina.piano(menu) in pc_pagina.piano(v) for v in tutte) else t, tutte) or _la_piu_detta(t, tutte)
+    voce = _una_voce(re.sub(rf"(?i)(?<!\w){re.escape(menu)}(?!\w)", " ", t) if menu and not any(pc_pagina.piano(menu) in pc_pagina.piano(v) for v in tutte) else t, tutte, menu) or _la_piu_detta(t, tutte)
     return "" if voce in ("?", adesso) else voce
 
 

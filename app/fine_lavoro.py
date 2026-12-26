@@ -490,6 +490,9 @@ _CAMBIATO = (r"(?:elimin|cancell|disattiv|disabilit|attiv|abilit|cambi|modific|a
 _DICE_CAMBIATO = re.compile(rf"(?i)\b(?:l['’]?\s*|li\s+|le\s+|ti\s+|gliel['’]?\s*)?ho\s+(?:(?:gi[aà]|appena|anche|ora|adesso|correttamente)\s+)?{_CAMBIATO}\b|(?:^|[.!:*✅✓\n])[*_✅✓\s]{{0,8}}{_CAMBIATO}\s+(?:l[ae']|il|lo|i|gli|le|un|una|«|[A-Z`*])|"
                             r"(?:^|[.!:*\n])[*_✅✓\s]{0,8}(?:fatto|a posto|completato|done)\b(?=\s{0,8}(?:[.!:*✅✓\n]|$))|\bi(?:['’]ve|\s+have)\s+(?:now\s+)?(?:deleted|removed|disabled|enabled|changed|updated|added|replaced|saved|moved|renamed|set|turned|"
                             r"created|booked|cancel+ed|sent)\b")
+# «La scheda è stata corretta, la prova è spostata a giovedì»: raccontato al passivo, e non aveva scritto niente (con un'AI vera, 26/12/2026)
+_E_STATO_CAMBIATO = re.compile(rf"(?i)(?:\b(?:sono|viene|vengono)|(?<!\w)(?:è|e['’]))\s+(?:(?:ora|adesso|stat[aeio]|anche|correttamente|poi)\s+){{0,3}}(?:{_CAMBIATO}|(?:posticip|anticip|rimand|rettific|riprogramm|segn|archivi|assegn|fiss|sostitu|rinvi)(?:at|it)[oaie])\b|"
+                               r"\b(?:has|have)\s+(?:now\s+)?been\s+(?:deleted|removed|disabled|enabled|changed|updated|added|replaced|saved|moved|renamed|set|corrected|created|booked|cancel+ed|marked|rescheduled)\b")
 _SOLO_SGUARDI = re.compile(r"pc_(?:elementi|schermo|scorri|browser_scorri|leggi_schermo|guarda_schermo|finestre(?:_sposta)?|apri|file_leggi|foglio|ognuno|browser_(?:apri|leggi|foto|elementi|cerca)|guardami|aspetta|comando|installati)$|leggi_|mostra_|cerca|web_|ricorda")
 
 
@@ -506,12 +509,15 @@ def solo_guardato(stato: dict) -> bool:
 
 def _racconta(stato: dict, risposta: str) -> str:
     """La frase che racconta un cambiamento, quando ha solo guardato."""
-    if not controllo_finale_da_fare(estranei.chiesto(stato)) or not solo_guardato(stato):
+    from . import mai_cominciato   # solo qui: si appoggia a questo
+    if not controllo_finale_da_fare(estranei.chiesto(stato)) or not (solo_guardato(stato) or mai_cominciato.niente_cambiato(stato)):
         return ""
-    for m in _DICE_CAMBIATO.finditer(risposta):
+    for m in (*_DICE_CAMBIATO.finditer(risposta), *_E_STATO_CAMBIATO.finditer(risposta)):
         inizio = max(risposta.rfind(c, 0, m.start() + 1) for c in ".!?\n") + 1
         fine = min([x for x in (risposta.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(risposta)])
         # «Eliminata la voce: non si aprira' piu'»: quel «non» parla di dopo, non di quello che ha fatto
+        if m.re is _E_STATO_CAMBIATO:   # «Non manca nulla: la scheda è stata corretta»
+            inizio = max(inizio, max(risposta.rfind(c, 0, m.start()) for c in ":;,(") + 1)
         gesto = risposta[inizio:m.end()] + re.split(r"[:;,(]|\s(?:e|ma|così|quindi|and|so|but)\s", risposta[m.end():fine], maxsplit=1)[0]
         if not re.search(r"(?i)\b(?:non|nessun\w*|niente|senza|se|quando|vuoi|puoi|posso|era|erano|gi[aà]|not|n't|if|already)\b", gesto):
             return " ".join(risposta[inizio:fine].split())[:150]
@@ -774,6 +780,9 @@ def per_ultimo(stato: dict, risposta) -> str:
 _L_HA_GIA_DETTO = re.compile(r"(?i)\bnon\s+ho\s+(?:ancora\s+)?(?:toccato|cambiato|modificato|spostato|scritto|salvato|fatto)\s+(?:ancora\s+)?(?:niente|nulla|nessun\w*)\b|\b(?:sono|è|e'|resta|restano)\s+(?:tutt\w\s+)?(?:ancora\s+)?(?:rimast\w\s+)?com['’]\s?er(?:a|ano)\b")
 
 
+_TIPO_DAVANTI = re.compile(r"(?i)^(?:pulsante|link|voce di menu|voce di elenco|scheda|casella|scelta|icona|elemento): ")   # com'e' scritto nell'elenco per l'AI: all'utente si dice solo il nome
+
+
 def la_verita(stato: dict, risposta: str) -> str:
     """Gliel'ha detto il controllo, e risponde come se niente fosse: la verita' si aggiunge in fondo."""
     detti = stato.get("rimandato") or ()
@@ -781,6 +790,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta
     if stato.get("sul_pc"):
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
+    if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
+        return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     if "somma" in detti and (vero := ore_contate.verita(stato, estranei.intera(stato), risposta)):
         return risposta.rstrip() + "\n\n" + vero
     if "somma" in detti and (vero := medie.verita(stato, estranei.chiesto(stato), risposta)):
@@ -794,7 +805,7 @@ def la_verita(stato: dict, risposta: str) -> str:
     if "del computer" in detti and (vero := questo_computer.verita(stato, risposta, estranei.chiesto(stato))):
         return risposta.rstrip() + "\n\n" + vero
     if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not lo_ammette.ammette(risposta, resta):
-        return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."
+        return risposta.rstrip() + f"\n\nAttenzione: «{_TIPO_DAVANTI.sub('', str(resta))}» non l'ho premuto, quindi il lavoro non è completo."
     if "altre righe" in detti:
         from . import da_riga_a_campi
         if vero := da_riga_a_campi.verita(stato, risposta, estranei.intera(stato)):
@@ -854,6 +865,4 @@ def la_verita(stato: dict, risposta: str) -> str:
         from . import mai_cominciato
         if vero := mai_cominciato.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
-    if "solo guardato" in detti and _racconta(stato, risposta):
-        return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     return risposta

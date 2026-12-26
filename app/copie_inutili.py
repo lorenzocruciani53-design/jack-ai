@@ -45,11 +45,42 @@ def _pezzi(a: dict) -> list[str]:
     return [p for p in re.split(r"[\\/]", f"{a.get('cartella') or ''}/{_uno(a)}") if p.strip()]
 
 
-def _chiave(a: dict) -> tuple[str, str]:
-    """(la cartella, il nome): lo stesso posto si scrive in tanti modi, «Documenti/Mostra» e «C:\\Users\\…\\Mostra»."""
-    p = _pezzi(a)
-    li = liscio(p[-2]) if len(p) > 1 else "desktop"
-    return (_STESSA.get(li, li), liscio(p[-1]))
+_INIZI = frozenset("desktop documenti download immagini pictures musica music video videos onedrive".split())
+
+
+def _chiave(a: dict) -> tuple[str, ...]:
+    """Il posto, dal Desktop o dai Documenti in giu', e il nome: lo stesso si scrive in tanti modi, «Documenti/Mostra» e «C:\\Users\\…\\Documents\\Mostra». Con la sola ultima cartella «Clienti/Rossi/Contratti» e
+    «Clienti/Bianchi/Contratti» erano la stessa, e il promemoria di Bianchi prendeva il posto di quello di Rossi (26/12/2026)."""
+    p = [_STESSA.get(x, x) for x in map(liscio, _pezzi(a))]
+    if len(p) < 2:
+        return ("desktop", *p)
+    da = max((i for i, x in enumerate(p[:-1]) if x in _INIZI), default=-1)
+    return tuple(p[da:]) if da >= 0 and (da == 0 or re.fullmatch(r"[a-z]:|~", p[0]) or str(a.get("cartella") or _uno(a)).startswith("/")) else tuple(p)
+
+
+def _suo_di_prima(stato: dict, a: dict) -> dict:
+    """Quello che in questa richiesta ha gia' scritto li': col posto uguale, o detto a meta' («Mostra/mare.txt» per «Documenti/Mostra/mare.txt») se a somigliargli e' uno solo."""
+    qui, scritti = _chiave(a), stato.get("scritti_qui") or {}
+    if qui in scritti:
+        return scritti[qui]
+    vicini = {v["file"]: v for k, v in scritti.items() if k[-min(len(k), len(qui)):] == qui[-min(len(k), len(qui)):] and min(len(k), len(qui)) > 1 and min((k, qui), key=len)[0] not in _INIZI}
+    return next(iter(vicini.values())) if len(vicini) == 1 else {}
+
+
+# «Gentile signor Rossi» e «Gentile signor Bianchi», «Promemoria per Rossi» e «Promemoria per Bianchi»: due lettere quasi uguali sono di due persone, non una rifatta (26/12/2026)
+_A_CHI = re.compile(r"(?:(?<![\w'’])(?:[Gg]entil[ei]|[Ee]gregi[oa]|[Ss]pett\.(?:le)?|[Ss]pettabile|[Cc]ar[oaie]|[Ss]timat[oa]|[Pp]er|[Aa]l?|[Aa]lla|[Ss]ignor[ae]?|[Ss]ig\.?(?:r?a|na)?|[Dd]ott\.?(?:or|oressa|ssa)?|[Aa]vv\.?|[Dd]ear|[Ff]or|[Tt]o|M(?:r|rs|s)\.?|"
+                    r"[Aa]n|[Ff]ür|[Hh]errn?|[Ff]rau|[Ss]ehr geehrte[rs]?|[Ll]iebe[r]?|[Pp]our|[Cc]h[eè]re?|[Mm]onsieur|[Mm]adame|[Pp]ara|[Ss]eñora?|[Ee]stimad[oa]|[Qq]uerid[oa]|[Ss]enhora?)[ \t]{1,3})+(?P<chi>[A-ZÀ-Ý][\w'’]{1,30}(?:[ \t][A-ZÀ-Ý][\w'’]{1,30}){0,3})")
+_NON_UN_NOME = frozenset("signor signora signore signori sig dott ing avv gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre lunedi martedi mercoledi giovedi venerdi sabato domenica natale pasqua sir madam team clienti cliente".split())
+
+
+def _destinatari(righe) -> set[str]:
+    return {p for r in righe for m in _A_CHI.finditer(str(r)[:600]) for p in [liscio(m["chi"]).split()[-1]] if p not in _NON_UN_NOME}
+
+
+def di_un_altro(prima, adesso) -> bool:
+    """Le righe dei due testi: quello nuovo e' per un'altra persona."""
+    a, b = _destinatari(set(prima) - set(adesso)), _destinatari(set(adesso) - set(prima))
+    return bool(a and b) and not a & b
 
 
 def _testo(t) -> str:
@@ -78,12 +109,12 @@ def fermo(a: dict, elenco: str) -> str:
 
 def di_nuovo(stato: dict, a: dict) -> str:
     """Un file che in questa richiesta ha gia' scritto lui. "" = si puo' scrivere (se e' una versione nuova, al posto della sua)."""
-    if not _nuovo(a) or not (prima := (stato.get("scritti_qui") or {}).get(_chiave(a))):
+    if not _nuovo(a) or not (prima := _suo_di_prima(stato, a)):
         return ""
     suo, vecchio, nuovo = prima["file"], prima["testo"], str(a.get("testo") or "")
     if _testo(nuovo) == _testo(vecchio) and "dati" not in a:
         return f"E' GIA' SCRITTO: questo testo l'hai salvato un attimo fa in «{suo}», ed e' uguale. Non riscriverlo: passa al prossimo, o rispondi."
-    if vecchio and len(_righe(vecchio) & _righe(nuovo)) * 2 >= len(_righe(vecchio)):   # la stessa cosa corretta: prende il posto della sua, senza una copia in piu'
+    if vecchio and len(_righe(vecchio) & _righe(nuovo)) * 2 >= len(_righe(vecchio)) and not di_un_altro(_righe(vecchio), _righe(nuovo)):   # la stessa cosa corretta: prende il posto della sua, senza una copia in piu'
         a.update(file=[suo], sostituisci=True)
         a.pop("cartella", None)
         stato["suo_di_jack"] = suo
@@ -114,12 +145,12 @@ def rifatto(stato: dict, quale: str, argomenti: dict, uno: bool = True) -> bool:
     uno: di quel tipo ne ha chiesto uno solo (nella_cartella.uno_di_questi); se ne voleva due quasi uguali restano tutti e due."""
     prima, adesso = stato.setdefault("creati_qui", {}).get(quale), _dentro(argomenti)
     stato["creati_qui"][quale] = adesso
-    return uno and bool(prima) and len(prima & adesso) * 2 >= len(prima)
+    return uno and bool(prima) and len(prima & adesso) * 2 >= len(prima) and not di_un_altro(prima, adesso)
 
 
 def suo(stato: dict, a: dict) -> bool:
     """Sta sostituendo un file che ha scritto lui in questa richiesta: non c'e' niente da chiedere all'utente."""
-    return a.get("azione") == "scrivi" and bool(_uno(a)) and any(_chiave({"file": [v["file"]]}) == _chiave(a) for v in (stato.get("scritti_qui") or {}).values())
+    return a.get("azione") == "scrivi" and bool(_uno(a)) and bool(_suo_di_prima(stato, a))
 
 
 def segna(stato: dict, a: dict, esito: dict, voluto: dict) -> None:
@@ -127,4 +158,5 @@ def segna(stato: dict, a: dict, esito: dict, voluto: dict) -> None:
     if a.get("azione") != "scrivi" or not str(esito.get("testo") or "").startswith("Scritto") or not (nomi := esito.get("file")):
         return
     li = str(esito.get("in") or cartella(a)).rstrip("/\\")
-    stato.setdefault("scritti_qui", {})[_chiave(voluto)] = {"file": f"{li}/{nomi[0]}", "testo": str(a.get("testo") or "")}
+    scritto = {"file": f"{li}/{nomi[0]}", "testo": str(a.get("testo") or "")}
+    stato.setdefault("scritti_qui", {}).update({_chiave(voluto): scritto, _chiave({"file": scritto["file"]}): scritto})

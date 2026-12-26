@@ -188,6 +188,8 @@ def _niente_da_scrivere(passo: dict) -> bool:
 
 
 def _gia_lo_fa(passo: dict) -> bool:
+    if _che_fa(passo)[0] == "apri" and not any(str(passo.get(k) or "").strip() for k in ("testo", "cosa", "url", "nome", "numero")):
+        return True   # «apri» senza dire che cosa, in cima alla fila: la pagina ce l'ha gia' davanti, e per quello saltavano tutti gli altri gesti (26/12/2026)
     return str(passo.get("fai") or passo.get("azione") or "").strip().lower() in _GIA_LO_FA
 
 

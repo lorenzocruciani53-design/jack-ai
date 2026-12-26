@@ -85,11 +85,22 @@ def aperta(stato: dict, nome: str, a: dict) -> Scheda | None:
     return Scheda(chi, riga[0] if riga else "", (riga["resto"] or "").strip(" )") if riga else "", f"{conta['n']} di {conta['tutte']}" if conta else "", cerca, trova, avanti)
 
 
+# «In Via Giuseppe Verdi», «alla Banca Popolare di Sondrio», «consegna a Santa Maria Capua Vetere»: posti, non persone (26/12/2026)
+_UN_POSTO = re.compile(r"(?i)(?:via|viale|piazza|piazzale|piazzetta|largo|vicolo|strada|contrada|borgo|localit[àa]'?|frazione|banca|cassa|credito|posta|poste|studio|hotel|albergo|ristorante|trattoria|pizzeria|bar|farmacia|scuola|liceo|istituto|ospedale|clinica|comune|palazzo|"
+                       r"street|road|avenue|square|bank|school|hospital|church|rue|place|avenue|calle|plaza|rua|pra[çc]a|stra(?:ß|ss)e|platz)\b")
+_UN_SANTO = re.compile(r"(?:San|Santa|Santo|Sant['’]|Saint|Sankt)\b")
+_IN_UN_LUOGO = re.compile(r"(?i)\b(?:a|in|da|di|to|in|nach|à|en)\s{1,2}$")
+
+
 def persone(chiesto, titolo: str = "") -> list[str]:
     """Di chi parla l'utente: «Olga Ferrero», «Conti» in «la signora Conti». Non chi scrive («sono Adele»), e non il nome del programma."""
-    testo, fuori = str(chiesto or "")[:4000], []
+    testo, fuori, dopo_un_posto = str(chiesto or "")[:4000], [], -9
     for m in (*la_sua_riga._UN_NOME.finditer(testo), *la_sua_riga._APRE.finditer(testo)):
         inizio = m.start(1) if m.re is la_sua_riga._APRE else m.start()
+        if _UN_POSTO.match(testo[inizio:]) or re.search(r"(?i)\b(?:via|viale|piazza|corso|largo|vicolo|borgo|banca)\s{1,2}$", testo[max(0, inizio - 12):inizio]) or _UN_SANTO.match(testo[inizio:]) and re.search(r"(?i)\b(?:a|in|to|nach|à|en)\s{1,2}$", testo[max(0, inizio - 8):inizio]) or (
+                0 <= inizio - dopo_un_posto <= 5 and _IN_UN_LUOGO.search(testo[dopo_un_posto:inizio])):
+            dopo_un_posto = m.end(1) if m.re is la_sua_riga._APRE else m.end()
+            continue
         nome, prima = " ".join((m[1] if m.re is la_sua_riga._APRE else m[0]).split()), testo[max(0, inizio - 24):inizio]
         sue = {p for p in _parole(nome) if p not in quale_dei_due._COMUNI}
         if not sue or _SONO_IO.search(prima) or sue <= _parole(titolo) or len(sue) == 1 and (not _DI_CHI.search(prima) or len(next(iter(sue))) < 4):
@@ -177,6 +188,33 @@ async def _vai(stato: dict, nome: str, a: dict, persona: str, s: Scheda, chiesto
     return viste, "", esito
 
 
+async def subito(stato: dict, nome: str, a: dict, esito: str, chiesto, gesto) -> str:
+    """Appena vede il programma, davanti c'e' la scheda di Berta e l'utente parla di Olga: la cerca subito l'app, prima che l'AI legga i numeri di un'altra. Con un'AI vera (26/12/2026) sulla gonna di Olga c'era gia'
+    «78», la misura giusta per il cappotto: «era gia' corretta», e non ha scritto niente. Una volta per persona; cercare e girare non cambia nulla. "" = va bene com'e'; se no l'esito nuovo."""
+    if nome not in ("pc_finestre", "pc_elementi", "pc_clicca_elemento", "pc_apri") or stato.get("nel_giro") or stato.get("wa_da_solo") or a.get("serie") or not isinstance(chiesto, str) or stato.get("toccati_pc"):
+        return ""
+    guarda = {"pc": a["pc"]} if a.get("pc") else {}
+    if "Adesso, finestra «" not in str(esito) or str(esito).startswith(_NON_ANDATO) or not (s := aperta(stato, "pc_elementi", guarda)):
+        return ""
+    loro = persone(chiesto, (stato.get("titoli_pc") or [""])[-1])
+    if len(loro) != 1 or loro[0] in stato.setdefault("schede_subito", set()) or _quella(loro[0], s, chiesto) or _QUESTA.search(chiesto[:4000]) or _NUOVA.search(chiesto[:4000]):
+        return ""
+    if not s.cerca and int((s.quale or "1 di 99").split(" di ")[1]) > 15 or _chiave(s) in stato.get("schede_buone", ()):
+        return ""
+    stato["schede_subito"].add(loro[0])
+    viste, _storto, ultimo = await _vai(stato, "pc_elementi", guarda, loro[0], s, chiesto, gesto)
+    davanti = aperta(stato, "pc_elementi", guarda)
+    if len(viste) != 1 or not davanti or _chiave(davanti)[0] != _chiave(viste[0])[0] or not (vista := _davanti(ultimo)) or "Adesso, finestra «" not in vista:
+        return ""
+    if _quella(loro[0], davanti, chiesto):
+        stato["schede_buone"] = {*stato.get("schede_buone", ()), _chiave(davanti)}
+    if _chiave(davanti) == _chiave(s):
+        return ""
+    k = str(esito).rfind("Adesso, finestra «")
+    return (f"{str(esito)[:k].rstrip()}\n(Davanti c'era la scheda di «{_bella(s)}», e l'utente parla di «{loro[0]}»: ho cercato io, e adesso e' aperta «{_bella(davanti)}»{f', scheda {davanti.quale}' if davanti.quale else ''}. "
+            f"I numeri di prima erano di un'altra scheda.)\n\n{vista}")
+
+
 async def quella_giusta(stato: dict, nome: str, a: dict, chiesto, gesto) -> tuple[str, str]:
     """(che cosa ha fatto l'app, da aggiungere all'esito; il rifiuto). Col rifiuto il gesto non si fa."""
     if stato.get("nel_giro") or stato.get("wa_da_solo") or not isinstance(chiesto, str) or not (fa := _tocca(stato, nome, a)) or not (s := aperta(stato, nome, a)):
@@ -196,7 +234,9 @@ async def quella_giusta(stato: dict, nome: str, a: dict, chiesto, gesto) -> tupl
     # Di piu' persone non si sceglie: se non e' di nessuna, si dice; se e' di una, va bene cosi'.
     persona = sue[0] if len(sue) == 1 else loro[0] if len(loro) == 1 else ""
     if not persona:
-        return "", "" if sue else _no(stato, fa, s, f"L'utente parla di {', '.join(f'«{p}»' for p in loro[:5])}: prima apri la scheda giusta" + (f", scrivendo il nome in «{_nome_di(stato, nome, a, s.cerca)}»." if s.cerca else "."))
+        gia = stato.setdefault("schede_rifiutate", {})
+        gia[prima := _chiave(s)] = gia.get(prima, 0) + 1
+        return "", "" if sue or gia[prima] > INSISTE else _no(stato, fa, s, f"L'utente parla di {', '.join(f'«{p}»' for p in loro[:5])}: prima apri la scheda giusta" + (f", scrivendo il nome in «{_nome_di(stato, nome, a, s.cerca)}»." if s.cerca else "."))
     if sue and not s.cerca and int((s.quale or "1 di 99").split(" di ")[1]) > 15:   # e' gia' una delle sue: per sapere se ne ha un'altra non si girano cento schede
         return "", ""
     prima = _chiave(s)

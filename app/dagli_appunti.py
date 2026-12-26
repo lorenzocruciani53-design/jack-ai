@@ -25,7 +25,7 @@ _COMINCIA = re.compile(r"^[\W_]{0,6}(?:(?P<g>" + "|".join(f"(?:{g})" for g in _G
 _MESE_DOPO = re.compile(r"^\s{0,2}(?:di |de |of |do |d'|\.\s?)?(?P<m>[a-z]{3,10})\b\.?,?\s{0,2}(?:(?:del |de |of )?(?P<a>(?:19|20)\d{2}))?")
 _BARRA_DOPO = re.compile(r"^\s?[/.\-]\s?(?P<m>\d{1,2})(?!\d)(?:\s?[/.\-]\s?(?P<a>\d{4}|\d{2})(?!\d))?")
 _ANNO = re.compile(r"\b((?:19|20)\d{2})\b")
-_NON_FATTO = re.compile(r"\b(?:non (?:e |sono |si e |l'abbiamo |l'ho |li abbiamo |abbiamo |ho )?(?:stat[oaie] )?(?:fatt|andat|piu|riuscit|serv|valid)\w*|annullat\w*|saltat\w*|rimandat\w*|rinviat\w*|disdett\w*|cancellat\w*|sospes\w*|not done|cancell?ed|skipped|postponed|didn't"
+_NON_FATTO = re.compile(r"\b(?:non (?:e |sono |si e |l'abbiamo |l'ho |li abbiamo |abbiamo |ho )?(?:stat[oaie] )?(?:fatt[oaie]|andat[oaie]|piu|riuscit[oaie]|serv(?:e|ono|iva|ito|ita)(?= *(?:piu|$|[,.;:)(–-]))|valid[oaie])|annullat\w*|saltat[oaie](?! (?:la|il|lo|le|i|gli) |  ?l')|rimandat\w*|rinviat\w*|disdett\w*|cancellat\w*|sospes[oaie](?= *(?:$|[,.;:)]|per |fino |causa ))|not done|cancell?ed|skipped|postponed|didn't"
                        r"|nicht gemacht|abgesagt|verschoben|ausgefallen|pas fait|annule\w*|reporte\w*|no hecho|no se hizo|cancelad\w*|aplazad\w*|nao feito|adiad\w*)\b")
 # «segnati in «appunti novembre»», «li trovi nel file X», «dagli appunti»: quello che va messo sta li'
 _STA_LI = re.compile(r"\b(?:segnat\w*|scritt\w*|annotat\w*|appuntat\w*|elencat\w*|mess[oaie]|stanno|sono|trov\w*|ci sono|c'e|pres\w*|copia\w*|ricopia\w*|riporta\w*|trascriv\w*|leggi\w*|prendi\w*|guarda\w*|usa\w*|listed|written|noted|found|are|take\w*|copy|read|stehen|stehts?|notiert|geschrieben|nimm|"
