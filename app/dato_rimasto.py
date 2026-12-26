@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from . import conti_detti, elenco_visto, fine_lavoro, pc_pagina, quando_detto, quanto_in_tutto
+from . import elenco_visto, fine_lavoro, ora_giusta, pc_pagina, quando_detto, quanto_in_tutto
 
 PRIMA = "NON PREMUTO: prima controlla."   # ragionamento.Quaderno: la seconda volta lo stesso gesto e' quello giusto
 _PREME = ("pc_browser_clicca", "pc_clicca_elemento")
@@ -84,18 +84,54 @@ def _date(chiesto) -> list[str]:
 
 
 _CAMPO_ORA = re.compile(r"(?i)\b(?:ora|ore|orari[oa]|quando|inizio|arrivo|ritiro|note|nota|messaggio|richiest[ae]|comunicazioni|time|hour|notes?|message|comments?|uhrzeit|zeit|anmerkung\w*|nachricht|heure|horaire|remarques?|hora|horario|notas|mensaje|mensagem|observa\w+)\b")
-_NON_E_L_ORA = re.compile(r"\b(?:entro|prima|dopo|fino|delle|dalle|before|after|by|until|from|bis|vor|nach|avant|apres|antes|despues|depois)\s+(?:di\s+|a\s+|al)?(?:le|alle|delle|dalle)?\s*$")
+# Di chi e' quell'ora: «passo alle 16», «un tavolo per le 20:30» e' la sua; «alle 5 esco», «chiudono alle 20», «ricordamelo domani alle 9» no.
+_VENGO = re.compile(r"\b(?:pass(?:o|iamo|a|ano|erei|eremo|ero|are)|veng(?:o|ono)|ven(?:iamo|ire)|viene|arriv\w{1,5}|ritir\w{1,5}|vado|andiamo|sar(?:o|emo)|ci vediamo|ci troviamo|prend(?:o|iamo)|prenot\w*|riserv\w*|fiss(?:a|ami|are|iamo|ato)|appuntament\w*|consegn\w*|tavol[oi]|cena|pranzo|visita|"
+                    r"per le|per l una|come|coming|arriv\w+|pick(?:ing)? up|book\w*|reserv\w*|table|appointment|komme|kommen|abhol\w*|reservier\w*|termin|passe|viens|arrive|reserve\w*|vengo|paso|llego|recojo|chego|venho)\b")
+_NON_SUA = re.compile(r"\b(?:esc[oe]|usciamo|chiu[ds]\w*|apr(?:e|ono|ite|iamo)|apert\w*|ricord\w*|sbrig\w*|riunion\w*|part(?:o|iamo|e|ono)|avvis\w*|chiam\w*|telefon\w*|svegl\w*|timer|promemoria|devo|dobbiamo|ho|abbiamo|hanno|inizi\w*|cominci\w*|finisc\w*|finiam\w*|lavoro|dorm\w*|treno|aereo|entro|"
+                      r"close[sd]?|opens?|remind\w*|meeting|leave|leaving|call|have|schliess\w*|offnet|erinner\w*|ferm\w*|ouvr\w*|rappel\w*|cierr\w*|abr\w*|recuerd\w*)\b")
+_CORREGGE = re.compile(r"\b(?:anzi|no|scusa\w*|pardon|cioe|volevo dire|mi sbaglio|meglio|facciamo|sorry|actually|rather|nein|perdon|desculp\w*)\b")
+_PARTE_DEL_GIORNO = re.compile(r"\b(?:mattin|pomerigg|sera\b|serale|pranzo|cena|morning|afternoon|evening|vormittag|nachmittag|abend|matin|soir|apres midi|manana|tarde|noche|manha|noite)")
+_FASCIA = re.compile(r"(?<!\d)([01]?\d|2[0-4])(?:[:.]([0-5]\d))?\s?(?:[-–—/]|alle|a|to|bis|till?|e|as)\s?(?:le\s)?([01]?\d|2[0-4])(?:[:.]([0-5]\d))?(?!\d)")
+
+
+_DAVANTI_ALL_ORA = (r"(?:(?:verso|intorno|attorno|circa|dopo|prima|entro|per|around|about|after|before|by|gegen|nach|vor|vers|apres|avant|hacia|despues|antes)\s{1,3})?(?:a\s{1,3}|del\s{1,3})?"
+                    r"(?:alle\s{1,3}|all['’]|le\s{1,3}|ore\s{1,3}|at\s{1,3}|um\s{1,3}|las\s{1,3}|as\s{1,3})?")
+
+
+def _sue_ore(chiesto: str) -> dict[tuple[int, int], str]:
+    """Le ore a cui viene, o per cui prenota: {(ora su dodici, minuti): com'e' scritta}. «Alle 4, anzi alle 5»: le 5."""
+    dette: dict = {}
+    for frase in re.split(r"[.!?;\n]+(?=\s|$)|,(?=\s)|\(|\)", chiesto[:4000]):
+        ore, parole = ora_giusta.ore_dette(frase), " ".join(re.findall(r"\w+", _piano(frase)))
+        if not ore or _NON_SUA.search(parole):
+            continue
+        corregge = bool(dette) and bool(_CORREGGE.search(parole))
+        if not (corregge or _VENGO.search(parole) or len(parole.split()) <= 5):
+            continue
+        if corregge:
+            dette = {}
+        prima = _piano(frase)
+        for k, come in ore.items():
+            m = re.search(rf"\b({_DAVANTI_ALL_ORA})?" + re.escape(_piano(come)) + r"(?!\w)", prima)
+            dette[k] = f"{m[1] if m and m[1] else 'alle '}{come}"   # «passo alle sei» arriva qui come «6»
+    return dette
 
 
 def _ore_rimaste(elenco: dict, vuoti: list, messi: list, chiesto: str) -> list[str]:
     """«Vengo alle 16», e il campo delle note o dell'orario e' vuoto: l'ora non c'e' scritta da nessuna parte, e il negozio non lo sa (25/12/2026)."""
-    if not any(_CAMPO_ORA.search(n) for n in vuoti):
+    if not any(_CAMPO_ORA.search(n) for n in vuoti) or not (dette := _sue_ore(chiesto)):
         return []
-    detto = conti_detti.cifre(chiesto[:4000])
-    dette = {k: come for k, come in quando_detto.ore(detto).items() if not _NON_E_L_ORA.search(_piano(detto[max(0, detto.find(come) - 14):detto.find(come)]))}
     scelte = [v[1] for v in elenco.values() if v[0] in ("scelta", "casella") and v[2] in ("scelta", "spuntata")]
-    c_e = set().union(*(quando_detto.ore(str(x), True) for x in [*messi, *scelte]))
-    return list(dette.values())[:2] if dette and not set(dette) & c_e else []
+    if any(_PARTE_DEL_GIORNO.search(_piano(x)) and not _FASCIA.search(x) for x in (*scelte, *(v[2] for v in elenco.values() if v[0] == "menu a tendina"))):   # «Pomeriggio»: piu' di cosi' il modulo non vuole sapere
+        return []
+    c_e, fasce = set(), []
+    for x in map(str, (*messi, *scelte)):
+        c_e |= set(quando_detto.ore(x, True)) | set(ora_giusta.ore_dette(x))
+        fasce += [(int(m[1]) * 60 + int(m[2] or 0), int(m[3]) * 60 + int(m[4] or 0)) for m in _FASCIA.finditer(x)]   # «Pomeriggio (15-18)»
+    c_e |= {(int(v[2]) % 12, 0) for v in elenco.values() if v[0] in (*_CAMPI, "menu a tendina") and _CAMPO_ORA.search(v[1]) and re.fullmatch(r"\s*(?:[01]?\d|2[0-4])\s*", v[2])}   # «Ora»: 16
+    if any(k in c_e or any(a <= x <= b for a, b in fasce for x in (k[0] * 60 + k[1], (k[0] + 12) * 60 + k[1])) for k in dette):
+        return []
+    return list(dette.values())[:2]
 
 
 def _scritto(dato: str, parole: set, cifre: str) -> bool:

@@ -1,40 +1,5 @@
 """Le richieste intere sui file, con un'AI finta che rifa' gli sbagli di quella vera del 25/12/2026 e poi dice «tutto fatto»: quello che conta e' com'e' il disco alla fine, e che cosa legge l'utente."""
-from casa_finta import DOC, DOMANDE, R, SC, collegamento_pc, fine, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
-
-import asyncio
-import json
-
-
-async def _si(*_a, **_k):
-    return True
-
-
-async def _niente(*_a, **_k):
-    return json.dumps({"pezzi": [], "manca": ""})
-
-collegamento_pc.chiedi_consenso, R._una_riga = _si, _niente
-R._pc_dell_utente = lambda u: [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "21", "sistema": "Windows"}]
-
-
-def jack(testo, *mosse, prima=()):
-    """mosse: una stringa e' la risposta, una lista sono le chiamate di un giro. Finite quelle, l'AI ripete l'ultima risposta."""
-    coda, volte, ultima = list(mosse), [], ["Fatto, è tutto a posto."]
-
-    async def modello(messages, model, tools=None, **k):
-        volte.append([dict(m) for m in messages])
-        m = coda.pop(0) if coda else ultima[0]
-        if isinstance(m, str):
-            ultima[0] = m
-            return {"choices": [{"message": {"role": "assistant", "content": m}}]}
-        return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"t{len(volte)}{i}", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}} for i, (n, a) in enumerate(m)]}}]}
-    R._chiama_con_riserve = modello
-    DOMANDE.clear()
-
-    async def tutto():
-        R._EVENTI.set(lambda tipo, dato="": None)
-        return await R.chat_completion(list(prima), testo, username="marta", conv_id_corrente="c1", progetto_codice="pr", modo_code="auto", luogo_pc={"pc": "pc1", "pc_nome": "PC1", "cartella": "C:\\x", "tipo": "sessione"})
-    return asyncio.run(tutto()), volte
-
+from casa_finta import DOC, DOMANDE, SC, fine, jack, pulita, ver
 
 def cambia(**a):
     return ("pc_file_cambia", a)

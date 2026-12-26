@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from . import elenco_visto, ha_risposto, pc_pagina
+from . import controllo_finale, elenco_visto, ha_risposto, lo_ammette, pc_pagina
 
 _SCRIVONO, _CLICCANO, _TASTI = ("pc_scrivi_testo", "pc_browser_scrivi"), ("pc_clicca_elemento", "pc_browser_clicca", "pc_clicca"), ("pc_premi_tasti", "pc_browser_tasti")
 _CAMPI, _SPUNTE = ("campo di testo", "area di testo"), ("casella", "scelta")
@@ -21,10 +21,13 @@ _SENZA_EFFETTO = re.compile(r"non e' cambiato niente|SENZA EFFETTO")
 _SALVA_TASTI = re.compile(r"(?i)\b(?:ctrl|cmd|control|command|meta)\s?\+\s?(?:(?:shift|maiusc)\s?\+\s?)?s\b")
 _INVIO = re.compile(r"(?i)\b(?:invio|enter|return)\b")
 _FINESTRA = re.compile(r"[Ff]inestra «([^«»\n]{1,160})»|Browser di Jack, mano \d+: «([^«»\n]{1,160})»")
-# «Compila il modulo ma non inviarlo», «lo mando io», «lascialo lì che lo guardo».
-_NON_ADESSO = re.compile(r"(?i)\b(?:non|senza)\b[^.!?;\n]{0,20}\b(?:salv|invi(?:a|o)|mandar|spedi|conferm|registrar|premer|pubblic)\w*|\b(?:lo|la|li|le|poi)\s+(?:mando|invio|salvo|confermo|spedisco|premo|controllo|guardo|rileggo)\b|"
-                         r"\b(?:mandar|inviar|salvar|confermar)[a-z]{1,3}\s+io\b|\bfermati\s+prima\b|\bfamm(?:el[oaie]|i)\s+(?:prima\s+)?(?:vedere|controllare|leggere|rileggere)\s+prima\b|\bprima\s+di\s+(?:inviar|mandar|salvar|confermar)\w*|\b(?:don'?t|do not|without)\s+(?:save|send|submit|saving|sending|submitting)")
-_AMMETTE = re.compile(r"(?i)\b(?:non|senza|manca|mancano|resta|ancora\s+da)\b[^.!?\n]{0,60}\b(?:premut|cliccat|registrat|salvat|salvar|inviat|inviar|mandat|mandar|confermat|confermar|riuscit|prenotat|potut|premere)")
+# I tasti che comandano (Alt+S, F10), e quelli che si muovono soltanto.
+_COMANDA = re.compile(r"(?i)\b(?:alt|ctrl|cmd|control|command|meta|win)\s?\+|\bf\d{1,2}\b")
+_SI_MUOVE = re.compile(r"(?i)\balt\s?\+\s?tab\b|\b(?:ctrl|cmd|control|command|meta)\s?\+\s?(?:[acvxzyf]|tab|home|end|inizio|fine|su|giu|up|down|left|right)\b")
+# «Scheda salvata», «Preferenze aggiornate»: comparso dopo una spunta, vuol dire che si salva da solo. «Totale aggiornato» no.
+_SALVATO_DA_SOLO = re.compile(r"(?i)\b(?:salvat[oaie]|memorizzat[oaie]|saved|gespeichert|guardad[oa]s?|enregistrée?s?|salv[oa]s?)\b|\b(?:preferenz|impostazion|modific|profil|settings|preferences|changes)\w{0,3}\s{1,3}(?:\w{1,12}\s{1,3}){0,2}(?:aggiornat|registrat|applicat|updated|applied)")
+# «Calcola», «Cerca»: quello che ha scritto serviva a questo, e non c'e' niente da salvare.
+_USA_E_BASTA = re.compile(r"(?i)^(?:calcol|simul|cerc|trov|filtr|mostr|vedi|visualizz|verific|controll|convert|traduc|anteprim|confront|comput|calculat|search|find|show|preview|compare|translat|berechn|such|chercher|buscar)")
 _PARTE = re.compile(r"(?i)^(?:invi|mand|ordin|prenot|pubblic|iscriv|richied|send|submit|book|reserv|order|request|envi|envoy|absend|bestell|buch)")   # non salva soltanto: fa partire qualcosa
 _SPENTO = re.compile(r"\((?:spento|disattivato|non attivo)\)\s*$")
 _VA_AVANTI = re.compile(r"(?i)^(?:procedi|vai|paga|acquist|compra|checkout|proceed|buy|pay)")   # porta alla cassa: non salva niente
@@ -95,11 +98,15 @@ def segna(stato: dict, nome: str, a: dict, esito) -> str:
     if del_sito and (nome in ("pc_browser_apri", "pc_browser_chiudi") or "adesso sei su «" in testo[:1500]) or nome == "pc_finestra_usa":
         _togli(tutti, chi)
         return ""
-    detto = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome"))) if a.get("nome") else ""
-    if nome in _CLICCANO and not a.get("testo") and (ha_risposto.finale(detto) or _OK.match(detto) or _LASCIA.match(detto) if detto else nome == "pc_clicca"):   # un clic su un punto puo' essere proprio il pulsante
+    detto = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome"))).split(" > ")[-1].strip() if a.get("nome") else ""   # «File > Salva» e' «Salva»
+    if nome in _CLICCANO and not a.get("testo") and (ha_risposto.finale(detto) or _OK.match(detto) or _LASCIA.match(detto) or _USA_E_BASTA.match(detto) if detto else nome == "pc_clicca"):   # un clic su un punto puo' essere proprio il pulsante
         _togli(tutti, chi, detto)
         return ""
-    if nome in _TASTI and _SALVA_TASTI.search(str(a.get("tasti") or "")):
+    tasti = str(a.get("tasti") or "") if nome in _TASTI else ""
+    if _SALVA_TASTI.search(tasti) or _COMANDA.search(tasti) and not _SI_MUOVE.search(tasti) and not _SENZA_EFFETTO.search(testo):   # Alt+S, F10: in quel programma possono salvare
+        _togli(tutti, chi)
+        return ""
+    if chi in tutti and nome in _CLICCANO and " > " in str(a.get("nome") or "") and ha_risposto.accettato(_comparso(testo)):   # «Scheda > Registra adesso»: lo dice il programma
         _togli(tutti, chi)
         return ""
     prima = stato["elenco_prima"][1] if (stato.get("elenco_prima") or ("",))[0] == dell_elenco else {}
@@ -110,9 +117,13 @@ def segna(stato: dict, nome: str, a: dict, esito) -> str:
             ora = ora or ("scelta" if tipo == "scelta" else "")
         else:
             ora = str(a.get("testo") or "") or ora or ""
+        if _SALVATO_DA_SOLO.search(nuovo := _comparso(testo)) and ha_risposto.accettato(nuovo):   # l'interruttore che si salva da solo
+            _togli(tutti, chi)
+            return ""
         if ora is not None and (era is None or ora != era):
             mio = tutti.setdefault(chi, {"dove": "", "bottone": bottone, "cambi": {}})
             mio["dove"], mio["bottone"] = _dove(testo) or mio["dove"], bottone
+            mio["elenco"] = dopo
             com_era = mio["cambi"][suo][0] if suo in mio["cambi"] else era
             mio["cambi"].pop(suo, None)
             if com_era is None or ora != com_era:   # tolta e rimessa: e' com'era
@@ -128,6 +139,22 @@ def segna(stato: dict, nome: str, a: dict, esito) -> str:
         return ""
     mio["detto"] = True
     return f"\n(INVIO QUI NON HA SALVATO: {_in_parole(mio)} e' ancora da salvare. Per salvare premi «{mio['bottone'][:60]}».)"
+
+
+def _comparso(esito: str) -> str:
+    """Quello che hanno detto la pagina o il programma dopo il gesto: non i nomi e i valori dei campi."""
+    nota = " ".join(re.findall(r"\(CONTROLLO: ([^\n]{0,900}?)\.\)", esito))
+    return " ".join(x for m in re.finditer(r"(?:comparso|avvisa:|ha risposto|si legge|si e' aperta)\s{1,3}((?:(?:«[^«»\n]{0,300}»)(?:, |\s{1,3}e\s{1,3})?){1,6})", nota) for x in re.findall(r"«([^«»\n]{0,300})»", m[1]))
+
+
+def _d_altro(mio: dict, elenco: dict) -> bool:
+    """«Salva nome» accanto a «Il tuo nome», e quello che ha cambiato e' «Avvisami per email»: non e' il suo pulsante."""
+    del_pulsante = {p for p in pc_pagina.piano(mio["bottone"]).split()[1:] if len(p) > 2}
+    if not del_pulsante:
+        return False
+    def sue(nome: str) -> bool:
+        return bool(del_pulsante & set(pc_pagina.piano(nome).split()))
+    return not any(sue(n) for n in mio["cambi"]) and any(sue(v[1]) for v in elenco.values() if v[0] in (*_CAMPI, *_SPUNTE, "menu a tendina"))
 
 
 def _salvato_con_invio(mio: dict, esito: str, dopo: dict) -> bool:
@@ -175,14 +202,17 @@ def _resta(stato: dict) -> tuple | None:
     return next(((chi, m) for chi, m in reversed(list((stato.get("da_salvare") or {}).items())) if m.get("cambi")), None)
 
 
-def _detta(risposta: str) -> str:
-    """La risposta senza i nomi fra virgolette: «tolto «Senza uova» e salvato» non ammette niente."""
-    return re.sub(r"«[^«»\n]{0,120}»|\"[^\"\n]{0,120}\"|“[^”\n]{0,120}”|\*\*[^*\n]{0,120}\*\*", " ", str(risposta or "")[:20_000])
+def _da_salvare(chiesto: str) -> bool:
+    """«Quanto viene la rata per 10.000 euro?» non chiede di salvare il preventivo."""
+    from . import quale_dei_due   # solo qui: si appoggia a tante altre
+    return controllo_finale.da_fare(chiesto) or quale_dei_due._vuole_cambiare(chiesto)
 
 
 def manca(stato: dict, risposta, chiesto) -> str:
     """Sta per rispondere, e la scheda che ha cambiato non e' salvata. "" = va bene."""
-    if stato.get("rifiutato") or stato.get("senza_conferma") or not (resta := _resta(stato)) or not isinstance(chiesto, str) or _NON_ADESSO.search(chiesto) or _AMMETTE.search(_detta(risposta)):
+    if stato.get("rifiutato") or stato.get("senza_conferma") or not (resta := _resta(stato)) or not isinstance(chiesto, str) or not _da_salvare(chiesto) or _d_altro(resta[1], resta[1].get("elenco") or {}):
+        return ""
+    if lo_ammette.non_adesso(chiesto, resta[1]["bottone"]) or lo_ammette.ammette(risposta, resta[1]["bottone"]):
         return ""
     if stato.get("da_premere") and pc_pagina.corto(stato["da_premere"]) == pc_pagina.corto(resta[1]["bottone"]):   # e' gia' un altro controllo (fine_lavoro._pulsante)
         return ""

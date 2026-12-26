@@ -13,7 +13,7 @@ from . import argini, codice, strumenti
 from . import azioni_pc, citazioni
 from . import testo_in_chat
 from . import controllo_finale, detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
-from . import quale_fatto
+from . import dopo_la_domanda, quale_fatto
 from . import team_accanto, team_conti
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
@@ -368,15 +368,17 @@ def _comando_ignorato(stato: dict, testo, di_nuovo: bool = False) -> str:
     chieste = stato.get("chieste_pc") or ()
     # «Dal gestionale esporta l'elenco», «guarda nel gestionale quanto ci deve»: non sono fra i verbi di azioni_pc, ma senza guardare li' qualunque risposta e' inventata.
     # Un'AI piccola, a «esporta l'elenco delle fatture», ha risposto «Elenco finestre: 1 "Gestionale". No, non c'è.» e basta (24/12/2026).
-    lavoro = not chieste and bool(stato.get("sul_pc")) and lavoro_pc.va_fatto_li(_parole_sue(stato), sicuro=di_nuovo, nominato=stato.get("programma_nominato") or "") and not _lavoro_sul_testo(stato, testo if isinstance(testo, str) else "")
+    prima = "" if chieste else dopo_la_domanda.lavoro(stato)   # «Quale Marco?» «Marco Grassi»: aspettava questa risposta per farlo (26/12/2026)
+    lavoro = not chieste and bool(stato.get("sul_pc")) and (lavoro_pc.va_fatto_li(_parole_sue(stato), sicuro=di_nuovo, nominato=stato.get("programma_nominato") or "") or bool(prima)) and not _lavoro_sul_testo(stato, testo if isinstance(testo, str) else "")
     if not (chieste or lavoro) or stato.get("modo") == "piano" or not _pc_usabile(stato) or not isinstance(testo, str):
         return ""
     if azioni_pc.domanda_vera(testo) or (di_nuovo and azioni_pc.dice_di_non_poter(testo)):
         return ""
-    prima = next((f for f in ("chiudi", "manda", "apri", "regola", "spegni", "clicca", "scrivi", "finestra") if f in chieste), "")
+    che = next((f for f in ("chiudi", "manda", "apri", "regola", "spegni", "clicca", "scrivi", "finestra") if f in chieste), "")
+    detto = " ".join(str(stato.get("chiesto") or stato.get("user_message") or "").split())[:160]
     return _COMANDO_NON_FATTO.format(
-        chiesto=" ".join(str(stato.get("chiesto") or stato.get("user_message") or "").split())[:160],
-        come=_COME_SI_FA.get(prima, " con gli strumenti pc_*"),
+        chiesto=f"{prima[:400]}», e alla tua domanda ha risposto «{detto}" if prima else detto,
+        come=_COME_SI_FA.get(che, " con gli strumenti pc_*"),
         salvo=_SALVO if set(chieste) <= {"manda", "scrivi", "apri"} else "")
 
 
@@ -1207,6 +1209,7 @@ def _segnato_a_parole(stato: dict, testo) -> str:
 # risposta di prima coprivano la bugia (25/12/2026).
 _GESTI_MIEI = re.compile(r"(?i)" + _IO_HO + r"(?:cliccat|premut|digitat|selezionat|spuntat|sostituit|cancellat|eliminat|cambiat|modificat|aggiornat|inserit|compilat|salvat|spostat|rinominat|apert|chius|"
                          r"riprovat|portat[oaie]\s[^.!?\n]{0,60}\b(?:davanti|primo piano)\b)")
+_SUI_DATI = re.compile(r"(?i)" + _IO_HO + r"(?:rimoss|tolt|aggiunt|copiat|segnat|registrat|svuotat|riportat|corrett|riordinat|convertit|unit|divis|creat|scritt|mess|annullat|disdett|scaricat|stampat)[oaie]\b")
 _FATTO_SECCO = re.compile(r"(?i)(?:^|[.!?:\n]\s*|\*\*)(?:(?:ok|ecco|bene|perfetto|tutto)[,!.]?\s+)?(?:fatto|a posto|completato|operazione (?:completata|riuscita|eseguita)|modifica (?:effettuata|eseguita)|done|all done|hecho|erledigt|"
                          r"c['’]est fait|feito)\b(?=\s*(?:[.!:*\n]|$))")
 _GESTI_LORO = re.compile(r"(?i)\b(?:e'|è|sono|risulta(?:no)?)\s+(?:stat[oaie]\s+)?(?:(?:ora|adesso|gia'|già|appena|correttamente)\s+)?(?:cambiat|modificat|aggiornat|salvat|sostituit|inserit|compilat|cancellat|"
@@ -1217,12 +1220,12 @@ def _gesti_mai_fatti(stato: dict, testo, solo_miei: bool = False) -> str:
     """Su un lavoro del computer che ha chiesto, o che ha detto di portare avanti, la frase che racconta gesti o risultati quando nessuno strumento ha fatto niente; "" se non c'e'. Chi chiede
     «che cosa hai fatto?» si puo' sentire raccontare i gesti di prima."""
     if (not isinstance(testo, str) or not stato.get("sul_pc") or stato.get("modo") == "piano" or not _pc_usabile(stato) or _usati_ora(stato)
-            or not (stato.get("detto_si") or stato.get("chieste_pc") or ordina(_parole_sue(stato)) or lavoro_pc.va_fatto_li(_parole_sue(stato), nominato=stato.get("programma_nominato") or ""))):
+            or not ((li := lavoro_pc.va_fatto_li(_parole_sue(stato), nominato=stato.get("programma_nominato") or "") or bool(dopo_la_domanda.lavoro(stato))) or stato.get("detto_si") or stato.get("chieste_pc") or ordina(_parole_sue(stato)))):
         return ""
     if (lavoro := _lavoro_sul_testo(stato, testo)) and lavoro.presentato:
         return ""
     detto = citazioni.senza_citazioni(_senza_codice(testo))
-    for m in [*_GESTI_MIEI.finditer(detto), *_FATTO_SECCO.finditer(detto), *(() if solo_miei else _GESTI_LORO.finditer(detto))]:
+    for m in [*_GESTI_MIEI.finditer(detto), *(_SUI_DATI.finditer(detto) if li else ()), *_FATTO_SECCO.finditer(detto), *(() if solo_miei else _GESTI_LORO.finditer(detto))]:
         if not _PRIMA_NEGA.search(detto[max(0, m.start() - 40):m.start()]):
             inizio = max(detto.rfind(c, 0, m.start()) for c in ".!?\n") + 1
             fine = min([x for x in (detto.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(detto)])

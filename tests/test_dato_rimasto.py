@@ -407,6 +407,23 @@ for testo, chiesto, perche in ((RITIRO.replace("Note\n", "Note (contiene «passo
                                (RITIRO.replace("Note", "Colore"), DETTO, "non c'e' un campo dove metterla"), (RITIRO, "Fissa il ritiro di 3 pacchi per Verdolini, entro le 16 devo uscire", "«entro le 16» e' un'altra cosa")):
     r = D.fermo(locanda(chiesto, testo, toccati={"nome", "quantita"}), "pc_clicca_elemento", salva, chiesto)
     ver("alle 16" not in r and "le 16" not in r, f"l'ora non manca: {perche}", r)
+# quello che ha trovato il controllo indipendente: l'ora c'era gia' scritta in un altro modo, non era quella del ritiro, o non si vedeva perche' detta a parole
+def ritiro(detto, *campi):
+    voci = ["campo di testo: Nome (contiene «Verdolini»)", "campo di testo: Quantità (contiene «3»)", *campi, "campo di testo: Note"]
+    testo = "Cliccato «Ritiro».\n\nAdesso, finestra «Ritiro» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(f"{i}. {v}" for i, v in enumerate([*voci, "pulsante: Conferma il ritiro"], 1))
+    return D.fermo(locanda(detto, testo, toccati={"nome", "quantita"}), "pc_clicca_elemento", {"numero": len(voci) + 1, "nome": "Conferma il ritiro"}, detto)
+
+
+BASE = "Prenota il ritiro di 3 teglie a nome Verdolini"
+for detto, campi in ((", passo alle 16 e 30", ("campo di testo: Ora (contiene «16:30»)",)), (", passo alle 5 meno un quarto", ("campo di testo: Ora (contiene «16:45»)",)), (", passo alle 16", ("campo di testo: Ora (contiene «16»)",)), (", passo alle cinque e mezza", ("campo di testo: Ora (contiene «17:30»)",)),
+                     (", passo alle 16", ("menu a tendina: Fascia (contiene «Pomeriggio (15-18)»)",)), (", passo alle 16", ("menu a tendina: Quando (contiene «Pomeriggio»)",)), (", passo alle 4, anzi alle 5", ("campo di testo: Ora (contiene «17:00»)",)), (", sbrigati che alle 5 esco", ()), (". Chiudono alle 20", ()),
+                     (", e ricordamelo domani alle 9", ()), (", è per la festa delle 3 mamme della classe", ()), (", alle 9 ho riunione", ()), (". Il negozio apre alle 8", ()), (", ho il treno alle 7", ())):
+    r = ritiro(BASE + detto, *campi)
+    ver("non scritto da nessuna parte" not in r, f"«{detto.strip(' ,.')}»: non manca niente", r)
+for detto, voglio in ((", passo alle 4, anzi alle 5", "«alle 5»"), (", passo alle sei", "«alle 6»"), (", passo all'una", "«alle 1»"), (", passo verso le 5", "«verso le 5»"), (", passo dopo le 5", "«dopo le 5»"), (", passo a mezzogiorno", "«alle 12»"), (" per le 5", "«per le 5»"), (", vengo alle cinque e mezza", "e mezza»")):
+    r = ritiro(BASE + detto)
+    ver(voglio in r and "alle 4»" not in r, f"«{detto.strip(' ,.')}»: va scritta, {voglio}", r)
+ver("«alle 5»" in ritiro(BASE + ", passo alle 5", "campo di testo: Ora (contiene «16:00»)"), "nel campo dell'ora ce n'e' un'altra", ritiro(BASE + ", passo alle 5", "campo di testo: Ora (contiene «16:00»)"))
 from app import fine_lavoro as FL, ha_risposto as HR  # noqa: E402
 ver(not any(x.search("Guarda o cambia il tuo ordine") for x in (FL._CHIUDE, HR._FINALE, HR._SALVA)) and all(x.search(b) for x in (FL._CHIUDE, HR._FINALE, HR._SALVA) for b in ("Guardar", "Guardar cambios", "Salva")), "«Guarda o cambia il tuo ordine» e' un link per guardare, «Guardar» salva")
 

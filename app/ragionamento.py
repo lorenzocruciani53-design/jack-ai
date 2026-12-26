@@ -463,6 +463,10 @@ class Quaderno:
     _INTERI = ("a", "cc", "destinatari", "dove", "cosa", "quando", "inizio", "scadenza")
     # Il mouse serve a un'altra chat, o ce l'ha in mano l'utente: passa da solo, la stessa chiamata dopo e' giusta.
     _PASSA_DA_SOLO = re.compile(r"Errore: [^\n]*(altro lavoro di Jack|L'utente sta usando il PC)")
+    # Chi dice «rifai questa stessa chiamata: questa volta parte», e chi ferma una volta sola per come e' scritta una cosa: rifatta uguale trovava «hai gia' provato esattamente questa azione»,
+    # e il promemoria delle 17 non nasceva mai (26/12/2026). Le altre fermate restano ferme: chi ripete uguale di solito sta girando a vuoto.
+    _INVITA = re.compile(r"\b(?:rifai|ripeti) (?:questa|la) stessa (?:identica )?(?:chiamata|azione)(?! (?:con|co[il]|ma|senza|usando)\b)|^NON FATTO: mentre lo diceva l'utente si e' corretto|"
+                         r"^NON SCRITTO: (?:nel testo hai lasciato «|«[^\n]{1,400}» (?:racconta una cosa che l'utente ha detto solo a te|dice agli altri una cosa che negli appunti))")
 
     def registra(self, nome: str, argomenti: dict, risultato: str, errore_extra: str = "") -> str:
         """Ritorna il motivo del fallimento ('' se il passo e' andato bene)."""
@@ -483,7 +487,7 @@ class Quaderno:
                 coppie.append((chiave, argomenti[chiave]))
         dettaglio = ", ".join(f"{k}={_breve(v, 200 if k in self._INTERI else 40)}" for k, v in coppie)
         descr = f"{nome}({dettaglio})"
-        if motivo and self._DA_RIVEDERE.match(risultato or "") and _firma(nome, argomenti) not in self.rimandati:
+        if motivo and (self._DA_RIVEDERE.match(risultato or "") or self._INVITA.search((risultato or "")[:4000])) and _firma(nome, argomenti) not in self.rimandati:
             self.rimandati.add(_firma(nome, argomenti))
         elif motivo and (risultato or "").startswith("SENZA EFFETTO"):
             self.a_vuoto[_firma(nome, argomenti)] = self.a_vuoto.get(_firma(nome, argomenti), 0) + 1

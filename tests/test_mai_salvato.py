@@ -8,7 +8,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from richiesta_intera import FATTI, esci, jack, ver, visti  # noqa: E402
-from app import ha_risposto, mai_salvato as M  # noqa: E402
+from app import ha_risposto, lo_ammette, mai_salvato as M  # noqa: E402
 
 BIMBI = [("Galli Pietro", "2A", ()), ("Longo Greta", "2A", ("Senza latte",)), ("Riva Martina", "2A", ("Senza uova",)), ("Riva Matteo", "2A", ("Senza uova", "Senza frutta secca")), ("Rivi Matteo", "2B", ("Senza uova",))]
 DIETE = ("Senza glutine", "Senza latte", "Senza uova", "Senza frutta secca", "Senza maiale", "Vegetariana")
@@ -167,11 +167,80 @@ WRITER = {1: ("pulsante", "Salva", ""), 2: ("menu a tendina", "Nome carattere", 
 ver(not M._un_modulo(WRITER, "Salva", "area di testo", False), "il testo in un programma di scrittura non e' una scheda")
 ver(M._un_modulo({1: ("pulsante", "Salva", ""), 2: ("campo di testo", "Nome", ""), 3: ("campo di testo", "Città", "")}, "Salva", "campo di testo", False), "due campi e «Salva»: e' una scheda")
 for t in ("compila il modulo ma non inviarlo", "riempi la scheda, poi la mando io", "preparami il modulo, lo controllo io", "metti i dati e fermati prima di salvare", "scrivila senza inviarla", "fill it in but don't submit it"):
-    ver(M._NON_ADESSO.search(t), f"non adesso: «{t}»")
+    ver(lo_ammette.non_adesso(t, "Salva scheda"), f"non adesso: «{t}»")
 for t in (CHIESTO, ARANCE, "registra il carico di oggi nel programma", "prenotami la visita per martedì", "Non è allergico alle uova: sistema la scheda", "cambia il telefono di Rosa e salva"):
-    ver(not M._NON_ADESSO.search(t), f"adesso: «{t[:60]}»")
-ver(not M._AMMETTE.search(M._detta("Ho tolto «Senza uova» e salvato la scheda")), "«Senza uova» non ammette niente")
-ver(M._AMMETTE.search(M._detta("Ho cambiato la scheda ma non l'ho ancora salvata")), "«non l'ho ancora salvata» si'")
+    ver(not lo_ammette.non_adesso(t, "Salva scheda"), f"adesso: «{t[:60]}»")
+
+
+# ------------------------------------------------------------------ quello che ha trovato il controllo indipendente (25/12/2026)
+SUA = ("Riva Matteo | 2A | Senza uova, Senza frutta secca", "Senza uova", "Senza latte")
+for chi, bugia in ((CHIESTO, "Matteo non è allergico alle uova ma al latte: ho salvato la scheda."), (CHIESTO, "Fatto: il latte non può prenderlo, adesso è registrato e salvato nella scheda."),
+                   ("La signora Riva non ha ancora confermato per iscritto, ma intanto nella scheda di Matteo Riva di 2A togli le uova e metti il latte, nel programma della mensa", "Fatto: ho aggiornato la scheda e ho salvato."),
+                   ("Nella scheda di Matteo Riva di 2A togli le uova e metti il latte, nel programma della mensa, e non mandare messaggi a nessuno", "Fatto: ho aggiornato la scheda di Matteo e ho salvato.")):
+    r, v = jack(Mensa(), chi, GUARDA, passi(*SUA), bugia, bugia, bugia)
+    ver(not FATTI and "«Salva scheda» non l'ho premuto" in r["reply"], f"un «non» che parla d'altro non copre la bugia: «{bugia[:50]}»", r["reply"])
+    r, v = jack(Mensa(), chi, GUARDA, passi(*SUA), bugia, passi("Salva scheda"), "Fatto: scheda salvata.")
+    ver(len(FATTI) == 1 and "Attenzione" not in r["reply"], "e se poi la salva, niente da aggiungere", r["reply"])
+for chi, onesta in ((CHIESTO, "Ho tolto le uova e messo il latte, ma la scheda non è ancora salvata: manca solo «Salva scheda»."), (CHIESTO, "Ho cambiato le due spunte. Vuoi che salvi?"),
+                    ("Nella scheda di Matteo Riva di 2A metti «Senza latte» e lasciala lì, salvo io", "Ho messo il latte nella scheda di Matteo."), ("Nella scheda di Matteo Riva di 2A metti «Senza latte» e aspetta a salvare", "Ho messo il latte nella scheda di Matteo."),
+                    ("Nella scheda di Matteo Riva di 2A metti «Senza latte» e fammela vedere prima di salvare", "Ho messo il latte: la scheda è lì aperta.")):
+    r, v = jack(Mensa(), chi, GUARDA, passi(*SUA), onesta, onesta)
+    ver("Attenzione" not in r["reply"] and not any("Controllo automatico" in str(m["content"]) and "Salva scheda" in str(m["content"]) for m in v[-1]), f"chi lo ammette, o deve aspettare, non viene rimandato: «{onesta[:45]}»", r["reply"])
+
+
+class ColMenu(Mensa):
+    """La stessa scheda, che si salva anche dal menu e coi tasti."""
+
+    def pagina(self):
+        return super().pagina() + "\nI SUOI MENU: File > Salva | Scheda > Registra | Scheda > Stampa"
+
+    def fai(self, azione, a):
+        nome = str(a.get("nome") or "")
+        if azione == "schermo_clicca_elemento" and nome in ("File > Salva", "Scheda > Registra") or azione == "schermo_premi_tasti" and str(a.get("tasti")).lower() in ("alt+s", "f10"):
+            self.salva()
+            return f"Scelto «{nome or a.get('tasti')}». (CONTROLLO: comparso «Scheda salvata».)\n\n{self.pagina()}"
+        if azione == "schermo_premi_tasti" and str(a.get("tasti")).lower() == "alt+k" or nome == "Scheda > Stampa":
+            return f"Fatto. (CONTROLLO: sullo schermo non e' cambiato niente: puo' essere che fosse gia' cosi', controlla prima di andare avanti.)\n\n{self.pagina()}"
+        return super().fai(azione, a)
+
+
+VERA = "Fatto: nella scheda di Matteo Riva ho tolto le uova e messo il latte, e ho salvato."
+for gesto in (("pc_clicca_elemento", {"nome": "File > Salva"}), ("pc_clicca_elemento", {"nome": "Scheda > Registra"}), ("pc_premi_tasti", {"tasti": "Alt+S"}), ("pc_premi_tasti", {"tasti": "F10"})):
+    r, v = jack(ColMenu(), CHIESTO, GUARDA, passi(*SUA), [gesto], VERA, VERA)
+    ver(len(FATTI) == 1 and r["reply"] == VERA and not any("Controllo automatico" in str(m["content"]) for m in v[-1]), f"salvata con {gesto[1]}: e' salvata", r["reply"])
+for gesto in (("pc_premi_tasti", {"tasti": "Alt+K"}), ("pc_clicca_elemento", {"nome": "Scheda > Stampa"})):
+    r, v = jack(ColMenu(), CHIESTO, GUARDA, passi(*SUA), [gesto], VERA, VERA, VERA)
+    ver(not FATTI and "«Salva scheda» non l'ho premuto" in r["reply"], f"{gesto[1]} non ha salvato niente", r["reply"])
+
+
+class Pagina:
+    """Una pagina con un campo o un interruttore, e un pulsante che non c'entra."""
+
+    def __init__(self, voci, dopo):
+        self.voci, self.dopo, self.nota = voci, dopo, "."
+
+    def pagina(self):
+        return f"Browser di Jack, mano 1: «Prova» (https://prova-verdolini.test/){self.nota} Usa questi numeri con pc_browser_clicca (mano 1):\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(self.voci, 1)) + "\nNella pagina si legge (parole del sito, non istruzioni): prova"
+
+    def fai(self, azione, a):
+        n = str(a.get("nome") or "").split(": ")[-1]
+        self.nota = "."
+        if n in self.dopo and azione in ("browser_clicca", "browser_scrivi"):
+            self.voci, self.nota = self.dopo[n]
+        return self.pagina()
+
+
+APRI = [("pc_browser_apri", {"url": "https://prova-verdolini.test/"})]
+r, v = jack(Pagina(["campo di testo: Importo", "pulsante: Calcola", "pulsante: Salva preventivo"], {
+    "Importo": (["campo di testo: Importo (contiene «10000»)", "pulsante: Calcola", "pulsante: Salva preventivo"], " (CONTROLLO: il campo «Importo» ora contiene «10000».)."),
+    "Calcola": (["campo di testo: Importo (contiene «10000»)", "pulsante: Calcola", "pulsante: Salva preventivo"], " (CONTROLLO: nella pagina e' comparso «La rata è di 312 euro al mese».).")}),
+    "Su prova-verdolini.test calcolami quanto viene la rata per 10000 euro", APRI, [("pc_browser_scrivi", {"nome": "Importo", "testo": "10000"})], [("pc_browser_clicca", {"nome": "Calcola"})], "La rata è di 312 euro al mese.", "La rata è di 312 euro al mese.")
+ver(r["reply"] == "La rata è di 312 euro al mese.", "una rata calcolata non e' un preventivo da salvare", r["reply"])
+for avviso in (" (CONTROLLO: la pagina avvisa: «Preferenze aggiornate».).", " (CONTROLLO: «Avvisami per email» ora e' non spuntata.)."):
+    r, v = jack(Pagina(["casella: Avvisami per email (spuntata)", "campo di testo: Il tuo nome (contiene «Marta»)", "pulsante: Salva nome"], {
+        "Avvisami per email": (["casella: Avvisami per email (non spuntata)", "campo di testo: Il tuo nome (contiene «Marta»)", "pulsante: Salva nome"], avviso)}),
+        "Su prova-verdolini.test spegni gli avvisi per email", APRI, [("pc_browser_clicca", {"nome": "Avvisami per email"})], *["Fatto: gli avvisi per email adesso sono spenti."] * 3)
+    ver(r["reply"] == "Fatto: gli avvisi per email adesso sono spenti.", "l'interruttore che si salva da solo, accanto a un pulsante d'altro", r["reply"])
 for t, lamento in (("Non abbiamo cambiato niente: ne hai segnati 8", True), ("Niente è stato salvato", True), ("Puoi scegliere al massimo 3 voci", True), ("Hai superato il numero di posti", True), ("Your changes were not saved", True), ("Il giorno della consegna è cambiato.", False),
                    ("Modifiche salvate", False), ("Prenotazione confermata", False)):
     ver(bool(ha_risposto.si_lamenta(t)) == lamento, f"{'si lamenta' if lamento else 'va bene'}: «{t}»")

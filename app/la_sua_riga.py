@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from . import elenco_visto, estranei, ha_risposto, quale_dei_due, quello_giusto, voci_che_mostrano
+from . import elenco_visto, estranei, ha_risposto, nome_o_parola, quale_dei_due, quello_giusto, voci_che_mostrano
 from .quale_riga import liscio
 
 _UN_NOME = re.compile(r"(?<=[^\W_][ ,'’])[A-ZÀ-Ý][^\W\d_]{2,30}(?:[ '’][A-ZÀ-Ý][^\W\d_]{1,30}){0,3}")
@@ -29,6 +29,9 @@ _NON_ANDATO = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")
 _COSA = r"(?:righ?[ae]|voc[ei]|element[oi]|client[ei]|elenco|lista|tabella|sched[ae]|person[ae]|nom[ei]|appuntament[oi]|document[oi]|record|row|item|line|list|entry|table|customer|zeile|eintrag|liste|tabelle|ligne|[ée]l[ée]ment|fila|elemento|linha)"
 _VUOLE_UNA_RIGA = re.compile(rf"(?i)\b(?:selezion\w*|scegli\w*|evidenzi\w*|clicc\w*|indic\w*|select\w*|choose|pick|highlight|w[aä]hle\w*|markier\w*|s[ée]lectionne\w*|choisi\w*|seleccion\w*|elij\w*|selecion\w*|escolh\w*)\b[^.!?\n«»]{{0,40}}?\b{_COSA}\b|"
                              rf"\bnessun\w* (?:{_COSA} )?(?:selezionat|scelt|evidenziat)\w*|\bno (?:{_COSA} )?(?:is )?selected\b|\bnothing (?:is )?selected\b")
+# «Chi c'e' dopo Neri Rosa?», «Chi altro ha una Golf come Fabbri?»: la risposta giusta parla di un'altra riga.
+_DI_UN_ALTRA = re.compile(r"(?i)\b(?:dopo|prima d[iae]\w*|accanto|vicin[oaie]|oltre|altr[oaie]|insieme|confond\w*|confus\w*|somigli\w*|come (?:quell|l[ao]|il|[A-ZÀ-Ý])\w*|stess[oaie]|rispetto|confront\w*|paragon\w*|(?:pi[uù]|meno|meglio|peggio)\s\w+\s(?:di|del|della)|al posto|scambi\w*|precedent[ei]|successiv\w*|"
+                           r"seguent[ei]|invece|next|after|before|besides|else|others?|same|nach|vor|neben|andere\w*|apr[eè]s|avant|autres?|despu[eé]s|antes|otr[oa]s?|depois|outr[oa]s?)\b")
 MASSIMO = 3   # piu' di tre righe che vanno bene uguale: con quello che ha detto non si capisce
 
 
@@ -51,7 +54,7 @@ def _a_voce(chiesto: str) -> bool:
 
 def _guarda(righe: dict[int, list[str]], chiesto: str) -> tuple[list[int], dict[int, set[str]]]:
     """(le righe che hanno piu' di tutte quello che ha detto l'utente, che cosa ha ogni riga)."""
-    if not 2 <= len(righe) <= 2000 or not chiesto.strip():
+    if not isinstance(righe, dict) or not 2 <= len(righe) <= 2000 or not chiesto.strip():
         return [], {}
     dette, nomi = {p for p in quale_dei_due._in_fila(chiesto[:4000]) if p not in quale_dei_due._COMUNI and (len(p) >= 3 or p.isdigit())}, _nomi(chiesto)
     di_chi = {n: set().union(*(quale_dei_due._parole(c) for c in celle if c), set()) for n, celle in righe.items()}
@@ -62,17 +65,39 @@ def _guarda(righe: dict[int, list[str]], chiesto: str) -> tuple[list[int], dict[
     tanti = {p for p, q in quante.items() if q > max(3, len(righe) * 0.34)}   # «Milano» in mezza tabella da solo non dice chi e', ma fra due Conti si'
     testo = liscio(chiesto[:4000])
     codici = {p for p in quante if re.search(r"\d", p) and len(p) >= 3}
-    if not nomi and _a_voce(chiesto):
-        nomi = [{p} for p, q in quante.items() if p.isalpha() and len(p) >= 4 and q <= MASSIMO]
+    a_voce = not nomi and _a_voce(chiesto)
+    if a_voce:
+        nomi = [{p} for p, q in quante.items() if p.isalpha() and len(p) >= 3 and q <= MASSIMO]
+    nomi = [x for x in nomi if len(x) > 1 or nome_o_parola.maiuscolo(next(iter(x)), chiesto)]
+    via, nomi = [x for x in nomi if nome_o_parola.negato(x, testo)], [x for x in nomi if not nome_o_parola.negato(x, testo)]   # «non Marta: Pia»
+    uniti = {re.sub(r"\W", "", p) for p in testo.split()}
     ha = {}
     for n, pp in di_chi.items():
         interi = [x for x in nomi if x & set(quante) and (x <= pp or len(x) > 1 and _quasi(x, pp))]
         spezzati = set().union(*(x for x in nomi if len(x) > 1 and x & pp and not (x <= pp or _quasi(x, pp))), set()) - set().union(*interi, set())
         ha[n] = {p for p in pp & set(quante) if (any(p in x for x in interi) or p in codici) and p not in spezzati}
-        ha[n] |= {c for c in map(liscio, righe[n]) if " " in c and len(c) >= 5 and re.search(r"\d", c) and c in testo and re.search(rf"(?<!\w){re.escape(c)}(?!\w)", testo)}   # «targata ZD 340 RT»: tutta, non solo «340»
+        ha[n] |= {c for c in map(liscio, righe[n]) if " " in c and len(c) >= 5 and re.search(r"\d", c) and (c in testo and re.search(rf"(?<!\w){re.escape(c)}(?!\w)", testo) or re.search(r"[a-z]", c) and re.sub(r"\W", "", c) in uniti)}   # «targata ZD 340 RT», «zd340rt»: tutta, non solo «340»
+        if a_voce:   # «che tipo di gomme» non parla della Tipo, «quanto costa» non parla di Franco Costa
+            ha[n] = {p for p in ha[n] if " " in p or not p.isalpha() or _da_nome(p, testo, righe[n], pp)}
+        if any(x <= pp for x in via):
+            ha[n] = set()
+    if any(_di_persona(ha[n], righe[n]) for n in ha):   # c'e' un nome di persona: una riga che ha solo «Panda» o «contanti» non basta
+        ha = {n: x if _di_persona(x, righe[n]) or any(not p.isalpha() for p in x) else set() for n, x in ha.items()} if a_voce else ha
     ha = {n: x if x - tanti else set() for n, x in ha.items()}
     meglio = max((len(x) for x in ha.values()), default=0)
     return ([n for n, x in ha.items() if len(x) == meglio] if meglio else []), ha
+
+
+def _da_nome(parola: str, testo: str, celle: list[str], pp: set[str]) -> bool:
+    cella = liscio(quale_dei_due._la_cella(celle, parola)[1])
+    if len(re.findall(r"[^\W\d_]{2,}", cella)) < 2 and re.search(rf"(?<!\w)(?:a|ad|in|da|to|in|nach|à) {re.escape(parola)}(?!\w)", testo):   # «chi abita a latina»: un posto, non una riga
+        return False
+    return nome_o_parola.un_nome(parola, testo, cella, pp)
+
+
+def _di_persona(parole: set[str], celle: list[str]) -> bool:
+    """Una di queste sta in una casella con nome e cognome (o in una ditta di due parole)."""
+    return any(p.isalpha() and len(re.findall(r"[^\W\d_]{2,}", quale_dei_due._la_cella(celle, p)[1])) >= 2 for p in parole)
 
 
 def _quasi(nome: set[str], sue: set[str]) -> bool:
@@ -104,6 +129,7 @@ def _lui_o_lei(chiesto: str, nome: set[str]) -> str:
     testo = re.sub(r"\s+", " ", liscio(chiesto[:3000]))
     detti = {"f" if quale_dei_due._DONNA.search(p) else "m" if quale_dei_due._UOMO.search(p) else ""
              for m in list(re.finditer(rf"(?<!\w)(?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})(?!\w)", testo))[:8] for p in (testo[max(0, m.start() - 40):m.start()],) if re.search(r"[^\W\d_]\.? ?$", p)}
+    detti |= {"f" if m[1] in ("la", "della", "alla", "dalla") else "m" for m in re.finditer(rf"(?<!\w)(la|della|alla|dalla|il|del|al|dal) (?:{'|'.join(map(re.escape, sorted(nome, key=len, reverse=True)))})(?!\w)", testo)}   # «le gomme della Conti»
     detti -= {""}
     return detti.pop() if len(detti) == 1 else ""
 
@@ -238,10 +264,12 @@ def _nominata(celle: list[str], testo: str) -> set[str]:
 
 def risposta(stato: dict, detta, chiesto) -> str:
     """«Le gomme della signora Conti sono nello scaffale Z (Contini Adele | Panda | ZF 340 RL)». "" = parla della riga giusta, o di nessuna."""
-    if not isinstance(detta, str) or not isinstance(chiesto, str) or _a_voce(chiesto) or quello_giusto._UN_ALTRO.search(chiesto[:4000]) or _UNA_NUOVA.search(chiesto[:3000]):
+    if not isinstance(detta, str) or not isinstance(chiesto, str) or _a_voce(chiesto) or quello_giusto._UN_ALTRO.search(chiesto[:4000]) or _UNA_NUOVA.search(chiesto[:3000]) or _DI_UN_ALTRA.search(chiesto[:4000]):
         return ""
     testo = liscio(re.sub(r"[*_`]+", "", detta[:20_000]))
     for t in list((stato.get("tabelle_viste") or {}).values())[:12]:
+        if not isinstance(t, dict) or not isinstance(t.get("adesso"), dict):
+            continue
         righe = dict(enumerate(map(list, t["adesso"].values()), 1))
         sue = quali(righe, chiesto) if len(righe) >= 3 else []
         if not sue or any(_nominata(righe[n], testo) for n in sue):

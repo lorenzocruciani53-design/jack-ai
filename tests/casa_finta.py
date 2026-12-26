@@ -1,5 +1,6 @@
 """Una casa finta per le prove dei file (25/12/2026): cartelle vere in un posto temporaneo, il computer e' file_pc.py vero, e davanti c'e' _esegui_sistema vero. Niente AI, niente rete, niente
 Cestino vero. Va importata per prima: le chiavi si vuotano prima di importare app."""
+import json
 import os
 import pathlib
 import sys
@@ -87,6 +88,33 @@ def pulita():
     F._FATTI.clear()
     DOMANDE.clear(), CHIESTE.clear()
     RISPOSTA[0] = ""
+
+
+def jack(testo, *mosse, prima=()):
+    """Una richiesta intera su questa casa. mosse: una stringa e' la risposta, una lista sono le chiamate di un giro. Finite quelle, l'AI ripete l'ultima risposta. Ritorna (la risposta, quello che ha visto l'AI ogni volta)."""
+    coda, volte, ultima = list(mosse), [], ["Fatto, è tutto a posto."]
+    R._pc_dell_utente = lambda u: [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": pc_strumenti.VERSIONE, "sistema": "Windows"}]
+
+    async def modello(messages, model, tools=None, **k):
+        volte.append([dict(m) for m in messages])
+        m = coda.pop(0) if coda else ultima[0]
+        if isinstance(m, str):
+            ultima[0] = m
+            return {"choices": [{"message": {"role": "assistant", "content": m}}]}
+        return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"t{len(volte)}{i}", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}} for i, (n, a) in enumerate(m)]}}]}
+
+    async def consenso(*_a, **_k):
+        return True
+
+    async def riga(*_a, **_k):
+        return json.dumps({"pezzi": [], "manca": ""})
+    R._chiama_con_riserve, collegamento_pc.chiedi_consenso, R._una_riga = modello, consenso, riga
+    DOMANDE.clear()
+
+    async def tutto():
+        R._EVENTI.set(lambda tipo, dato="": None)
+        return await R.chat_completion(list(prima), testo, username="marta", conv_id_corrente="c1", progetto_codice="pr", modo_code="auto", luogo_pc={"pc": "pc1", "pc_nome": "PC1", "cartella": "C:\\x", "tipo": "sessione"})
+    return asyncio.run(tutto()), volte
 
 
 def fine():

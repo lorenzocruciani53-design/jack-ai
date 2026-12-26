@@ -20,7 +20,7 @@ _A_PAROLE = {"una": "1", "due": "2", "tre": "3", "quattro": "4", "cinque": "5", 
 _DAVANTI = r"(?:alle|all['’]|per\s{1,3}le|per\s{1,3}l['’]|delle|dell['’]|dalle|dall['’]|le|ore|h|at|um|à|a\s{1,3}las|las|às|as)"
 _ALL_ORA = re.compile(rf"\b({_DAVANTI})\s{{0,3}}(una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici)\b", _I)
 # «alle 16», «le 4 e mezza», «delle 17,30»: dopo «le» e «delle» puo' venire anche «16 foto», e quello non e' un orario
-_ORA = re.compile(rf"\b(?P<che>{_DAVANTI})\s{{0,3}}(?P<o>[01]?\d|2[0-4])(?:\s?[:.,h]\s?(?P<m>[0-5]\d)(?!\d)|\s{{1,3}}e\s{{1,3}}(?P<e>mezz[ao]|un quarto|tre quarti|[0-5]\d)\b(?!\s{{1,3}}(?:de[li]|dell\w|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)))?"
+_ORA = re.compile(rf"\b(?P<che>{_DAVANTI})\s{{0,3}}(?P<o>[01]?\d|2[0-4])(?:\s?[:.,h]\s?(?P<m>[0-5]\d)(?!\d)|\s{{1,3}}e\s{{1,3}}(?P<e>mezz[ao]|un quarto|tre quarti|[0-5]\d)\b(?!\s{{1,3}}(?:de[li]|dell\w|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic))|\s{{1,3}}meno\s{{1,3}}(?P<x>un quarto|venti|dieci|cinque|20|15|10|5)\b)?"
                   r"(?![\d%]|[.,:/]\d|\s?(?:€|euro\b|eur\b|\$|£|kg\b|gb\b|km\b|cm\b|mm\b|person[ae]\b|people\b|post[oi]\b|anni\b|giorni\b|mesi\b|volte\b|ore\b|minuti\b))", _I)
 _POI_PARLA = re.compile(r"\s{0,3}(?:$|[.,;:!?)»\"”]|(?:e|ed|o|di|del|della|dell|in|a|per|con|che|se|sul|sulla|nel|nella|al|alla|il|la|i|mi|ci|va|vanno|anche|please|grazie|perch[eé]|ma|quando|si|no|non|su|da|dal|pm|am|p|for|on|for|with|to|the)\b)", _I)
 _MEZZO = {"mezza": 30, "mezzo": 30, "un quarto": 15, "tre quarti": 45}
@@ -50,9 +50,14 @@ def ore_dette(testo) -> dict[tuple[int, int], str]:
     t = re.sub(r"(?i)\b(?:a|per|di)\s{1,3}mezzogiorno\b|\bat noon\b", "alle 12", conti_detti.cifre(t))
     fuori, resto = {}, list(t)
     for m in _ORA.finditer(t):
-        if m["che"].lower() in ("le", "delle", "dell'", "per le", "las", "as", "h") and not m["m"] and not m["e"] and not _POI_PARLA.match(t, m.end()):
+        if m["che"].lower() in ("le", "delle", "dell'", "per le", "las", "as", "h") and not m["m"] and not m["e"] and not m["x"] and not _POI_PARLA.match(t, m.end()):
             continue   # «le 16 foto», «delle 3 bolle»
         if int(m["o"]) == 24 and m["m"]:
+            continue
+        if m["x"]:   # «alle 5 meno un quarto»: 16:45
+            meno = {"un quarto": 15, "venti": 20, "dieci": 10, "cinque": 5}.get(m["x"].lower()) or int(m["x"])
+            fuori.setdefault(((int(m["o"]) - 1) % 12, 60 - meno), " ".join(t[m.start("o"):m.end()].split()))
+            resto[m.start():m.end()] = " " * (m.end() - m.start())
             continue
         minuti = int(m["m"]) if m["m"] else _MEZZO.get(m["e"].lower(), int(m["e"]) if m["e"].isdigit() else 0) if m["e"] else 0
         fuori.setdefault((int(m["o"]) % 12, minuti), " ".join(t[m.start("o"):m.end()].split()))

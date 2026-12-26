@@ -16,13 +16,14 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, medie, non_trovato, pc_pagina, per_codice, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, somme
+from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, pc_pagina, per_codice, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
 _SCRIVE = ("pc_scrivi_testo", "pc_browser_scrivi")
 _NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "SENZA EFFETTO")
 _AMMETTE = re.compile(r"(?i)\b(?:non|senza)\b[^.!?\n]{0,60}\b(?:premut|cliccat|registrat|salvat|inviat|mandat|confermat|complet|finit|riuscit|fatt[oa]|prenotat|andat|potut|posso|risult)")
+_NON_VISTA = re.compile(r"(?i)\b(?:non|nessun\w?|senza)\b[^.!?\n]{0,40}\b(?:conferm|avvis|messaggi|risult|vist[oa]|compar)\w*")   # «una conferma non l'ho vista»
 _NON_C_E = re.compile(r"(?i)\bnon\b[^.!?\n]{0,60}\b(?:trov|vist|vedo|compar|c'[eè]|risult|present|esist|legg|lett)|\bnessun")
 _NON_L_HA_FATTO = re.compile(r"(?i)\b(?:non|nessun\w*)\b[^.!?\n]{0,60}\b(?:riesc|riuscit|poss[oa]\b|si pu[oò]|potut|cambiat|toccat|fatt[oa]\b|trovat|c'[eè])|\b(?:can(?:no|')t|couldn't|didn't|unable|not able)\b")
 _CERCA = re.compile(r"(?i)^(?:cerca|trova|vai|filtra|search|find|go|filter|suchen|finden|buscar|rechercher|chercher|pesquisar)\b")   # se la ricerca si fa in un altro modo va bene uguale
@@ -235,7 +236,7 @@ def _mai_visti(stato: dict) -> list[str]:
 
 def _pulsante(stato: dict, risposta: str) -> str:
     resta = stato.get("da_premere")
-    if not resta or _AMMETTE.search(risposta):
+    if not resta or lo_ammette.ammette(risposta, resta):
         return ""
     return (f"Nella fila di gesti ti eri fermato PRIMA di «{resta}», e da allora non l'hai premuto: il lavoro non e' finito. Guarda com'e' adesso la finestra (pc_elementi, o "
             f"pc_browser_elementi), sistema quello che non andava e premi «{resta}»; poi di' com'e' andata. Se non serve piu', di' perche'.")
@@ -386,7 +387,7 @@ def _si_e_lamentato(stato: dict, risposta: str) -> str:
 def _senza_conferma(stato: dict, risposta: str) -> str:
     """Il modulo e' rimasto li' coi campi pieni e nessuno ha detto che e' partito: «richiesta inviata con successo» non si puo' dire (25/12/2026)."""
     quale = stato.get("senza_conferma")
-    if not quale or _AMMETTE.search(risposta):
+    if not quale or lo_ammette.ammette(risposta, quale) or _NON_VISTA.search(risposta):
         return ""
     return (f"«{quale}» l'hai premuto, ma non si e' vista nessuna conferma, e il modulo e' ancora li' coi campi pieni: non dire che e' fatto. Leggi adesso che cosa c'e' scritto (pc_browser_leggi, o pc_elementi in un "
             f"programma): se chiede di correggere qualcosa correggilo e premi di nuovo «{quale}»; se una conferma non c'e', dillo all'utente.")
@@ -715,7 +716,7 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\nAttenzione: sul computer non l'ho ancora cambiato, è rimasto com'era."
     if "del computer" in detti and (vero := questo_computer.verita(stato, risposta, estranei.chiesto(stato))):
         return risposta.rstrip() + "\n\n" + vero
-    if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not _AMMETTE.search(risposta):
+    if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not lo_ammette.ammette(risposta, resta):
         return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."
     if "mai salvato" in detti:
         from . import mai_salvato
@@ -736,7 +737,7 @@ def la_verita(stato: dict, risposta: str) -> str:
                                     else "\n\nAttenzione: il file nuovo non l'ho ancora salvato.")
     if "rifiutato" in detti and (rifiuto := stato.get("rifiutato") or prima_la_riga.rimasto(stato)) and (_DICE_FATTO.search(risposta) or _DICE_CAMBIATO.search(risposta)):
         return risposta.rstrip() + f"\n\nAttenzione: non è stato salvato niente. Il programma ha risposto «{rifiuto[1]}»."
-    if "senza conferma" in detti and (quale := stato.get("senza_conferma")) and not _AMMETTE.search(risposta):
+    if "senza conferma" in detti and (quale := stato.get("senza_conferma")) and not lo_ammette.ammette(risposta, quale) and not _NON_VISTA.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: ho premuto «{quale}», ma una conferma non l'ho vista. Controlla che sia andato a buon fine."
     if "quando" in detti and not _FATTO_I_CONTI.search(risposta) and not _COL_TEMPO.search(risposta) and not _NON_C_E.search(risposta) and (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
         return risposta.rstrip() + f"\n\nAttenzione: «{detto}» non l'ho visto scritto in quello che ho letto. Controlla che sia giusto."
