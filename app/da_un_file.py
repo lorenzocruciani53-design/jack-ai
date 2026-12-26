@@ -43,6 +43,25 @@ _E_LA_META = re.compile(r"(?i)\b(?:salv|mett|registr|esport|scrivi|save|store|pu
 _DA_UNO_ALL_ALTRO = re.compile(r"(?i)[»\"”]?\s+(?:in|into|to|nel|su|as|come|als|en|dans|em)(?:\s+(?:un|a|an|the|il))?(?:\s+(?:nuovo|new))?(?:\s+(?:file|documento))?\s+[«\"“„]?")
 
 
+# «In giro di dicembre.txt c'e' quello che ha venduto ognuna»: una preposizione puo' stare dentro al nome, che allora comincia prima (26/12/2026: l'app cercava «dicembre.txt», e non c'era).
+_IN_MEZZO = frozenset("di del dello della dei degli delle da per con of for von für pour de du des do dos das para".split())
+# «I prezzi di listino.xlsx», «prendi i dati da ordine.csv», «riempilo con dicembre.txt»: qui il nome comincia dopo, come prima.
+_NON_NEL_NOME = re.compile(r"(?i)(?:contenut[oi]|copi[ae]|rig(?:a|he)|colonn[ae]|casell[ae]|cell[ae]|prezz[oi]|valor[ei]|dat[aeio]|numer[oi]|nom[ei]|parol[ae]|pagin[ae]|titol[oi]|inizio|fine|fondo|cima|interno|dentro|fuori|prima|dopo|invece|posto|accanto|vicino|sotto|sopra|"
+                           r"version[ei]|error[ei]|modific\w+|somm[ae]|total[ei]|medi[ae]|import[oi]|voc[ei]|tabell[ae]|fogli[oa]?|capitol[oi]|paragraf[oi]|punt[oi]|part[ei]|resto|sintesi|analisi|ultim[aeio]|prim[eio]|contents?|cop(?:y|ies)|rows?|columns?|cells?|prices?|values?|"
+                           r"data|numbers?|names?|words?|pages?|titles?|top|bottom|end|start|inside|out|instead|version|errors?|sums?|totals?|average|items?|lines?|"
+                           r"(?:prend|riemp|confront|part|us|import|compil|aggiorn|complet|riport|estra|scriv|sostitu|incroci|contin|inizi|cominci|take|copy|start|fill|compare)\w*|\w{2,}(?:ando|endo)|(?:pres|mess|scritt|lett|fatt|dett|vist|passat|estratt|copiat|riportat|indicat|elencat|salvat|trovat)[oaie])")
+
+
+def _comincia_prima(parole: list[str]) -> bool:
+    """«… giro di» davanti a «dicembre.txt»: forse si chiama «giro di dicembre.txt»."""
+    if len(parole) < 2 or parole[-1].lower() not in _IN_MEZZO:
+        return False
+    prima = parole[-2].strip("'’")
+    if re.fullmatch(r"(?i)list[aeo]?|letter[ae]", prima):   # «lista» comincia come «lis», e «lettera di natale.docx» si chiama proprio cosi'
+        return True
+    return len(prima) > 2 and "." not in prima and prima.lower() not in _DAVANTI and not _VERBO.match(prima) and not _NON_NEL_NOME.fullmatch(prima)
+
+
 def nomi(testo) -> list[tuple[str, bool, int, int]]:
     """I file nominati, nell'ordine: (nome, e' sicuro?, dove comincia, dove finisce)."""
     testo, fuori = str(testo or "")[:6000], []
@@ -63,8 +82,39 @@ def nomi(testo) -> list[tuple[str, bool, int, int]]:
             pezzo = f"{parole.pop()} {pezzo}"
         if parole and (parole[-1].lower().strip("'’") not in _DAVANTI or parole[-1].lower() == "lettera") and not re.search(r"['’]$", parole[-1]) and not re.search(r"[\\/]", pezzo) and not _VERBO.match(parole[-1]):
             sicuro = False
+        elif not re.search(r"[\\/]", pezzo) and _comincia_prima(parole):
+            sicuro = False
         fuori.append((pezzo, sicuro, inizio, fine))
     return sorted(fuori, key=lambda x: x[2])
+
+
+# «In giro di dicembre.txt c'e' quello che ha venduto; in soldi.xlsx ci sono i soldi. Stanno tutti e due nei Documenti, cartella Macchinette.» (26/12/2026)
+_TUTTI_E_DUE = r"(?:tutt[ie]|tutti e (?:due|tre|quattro)|entrambi|(?:i|questi|quei) (?:due |tre )?(?:file|fogli|documenti)|both(?: (?:files|of them))?|(?:the |these )?(?:two |three )?files|beide|(?:die )?(?:beiden )?dateien|(?:tous )?les (?:deux|trois)|(?:les )?fichiers|(?:los|ambos|los dos)(?: archivos)?|(?:os|ambos|os dois)(?: arquivos| ficheiros)?)"
+_STANNO = re.compile(rf"^\W{{0,4}}(?:(?:e|ed|and|und|et|y) )?(?:{_TUTTI_E_DUE} )?(?:(?:stanno|sono|si trovano|li trovi|li trova|li ho (?:messi|salvati|lasciati)|li tengo|they are|they['’]re|are|you['’]ll find them|you can find them|they live|sie (?:sind|liegen|stehen)|sind|liegen|(?:ils|elles) (?:sont|se trouvent)|sont|se trouvent|"
+                     rf"est[áa]n|se encuentran|est[ãa]o|ficam|se encontram)\b|(?<=\w )(?=(?:nei|nel|nella|sul|sulla|in|on|auf|im|dans|sur|en|nos?|na)\b))", re.I)
+_STA = re.compile(r"^\W{0,4}(?:(?:e|ed|and|und|et|y) )?(?:(?:il|questo|the|this|das|die|le|el|o) (?:file|foglio|documento|document|datei|fichier|archivo|ficheiro) )?(?:sta|[èe]['’]?|si trova|lo trovi|lo trova|l['’]ho (?:messo|salvato|lasciato)|lo tengo|it['’]?s|it is|is|you['’]ll find it|you can find it|(?:er|sie|es) (?:ist|liegt|steht)|liegt|il est|se trouve|est[áa]|"
+                  r"se encuentra|fica)(?= )", re.I)
+
+
+_UN_FILE = re.compile(rf"[^\s«»\"“”„*?<>|,;()`\\/]{{1,80}}\.(?:{'|'.join(_TIPI)})\b", re.I)
+
+
+def _nella_frase_dopo(chiesto: str, fine: int) -> str:
+    """Il posto dei file appena nominati, detto dopo: «Stanno tutti e due nei Documenti», «Sta sul desktop». "" = quella frase parla d'altro («Le bolle stanno nei Download»)."""
+    dopo = chiesto[fine:fine + 900]
+    tagli = [m.end() for m in re.finditer(r"[.!?;](?=\s|$)|[\n(]", dopo)][:6]   # la frase del nome l'ha gia' guardata _dove_sta
+    detti = [(m.start(), m[0].lower()) for m in _UN_FILE.finditer(chiesto[:fine + 900])] if tagli else []
+    for da, a in zip(tagli, [*tagli[1:], len(dopo)]):
+        pezzo = dopo[da:a]
+        if not re.search(r"\w", pezzo) or not (_STANNO if len({n for dove, n in detti if dove < fine + da}) > 1 else _STA).match(pezzo):
+            continue
+        trovate = {n for n, come in lavoro_pc._CARTELLE if re.search(rf"\b(?:{come})\b", pezzo, re.I)}
+        dove = trovate.pop() if len(trovate) == 1 and not re.search(r"(?i)\b(?:non|not|nicht|pas|n[ãa]o)\b", pezzo) else ""
+        return "" if dove == lavoro_pc.cartella_chiesta(pezzo) else dove   # «Sono di fretta, mettili sul desktop»
+    return ""
+
+
+_CHE_STA = re.compile(r"(?i)[»\"”]?\s{0,3},?\s{0,3}(?:che|which|that|der|die|das|qui|que)\s{1,3}(?:sta|si trova|[èe]['’]?|ho (?:messo|salvato)|is|liegt|ist|est|se trouve|est[áa]|fica)\s")
 
 
 def _dove_sta(chiesto: str, inizio: int, fine: int) -> str:
@@ -72,9 +122,13 @@ def _dove_sta(chiesto: str, inizio: int, fine: int) -> str:
     dopo = re.sub(r"^[»\"”]?\s*,\s*(?=(?:che|quell[oaie]|which|that|der|die|das|qui|que|sta|si trova|nei|nel|nella|sul|on|in)\b)", " ", chiesto[fine:])   # «lettera affitto.txt, che sta nei Documenti, …»
     vicino = re.split(r"[.!?;\n]\s|:\s", chiesto[:inizio])[-1] + " · " + re.split(r"[.!?;:,\n]|\s(?:e|ed|and|und|et|y|poi|then)\s", dopo)[0]
     trovate = {n for n, come in lavoro_pc._CARTELLE if re.search(rf"\b(?:{come})\b", vicino, re.I)}
+    if not trovate:
+        return _nella_frase_dopo(chiesto, fine)
     if len(trovate) != 1:
         return ""
     dove = trovate.pop()
+    if _CHE_STA.match(chiesto[fine:]):   # «Fammi il riepilogo di dicembre.txt, che sta nei Documenti»: li' c'e' gia', non e' dove metterlo
+        return dove
     come = dict(lavoro_pc._CARTELLE)[dove]
     return "" if dove == lavoro_pc.cartella_chiesta(chiesto) and len(re.findall(rf"\b(?:{come})\b", chiesto, re.I)) < 2 else dove
 
@@ -367,7 +421,7 @@ def al_posto_giusto(a: dict, chiesto) -> dict:
         a["file"], a["azione"] = [str(a.pop("cartella")).strip().rstrip("/\\")], "leggi"
         return a
     if azione == "leggi" and not a.get("file"):
-        cerca, detti = str(a.get("cerca") or "").strip(), list(dict.fromkeys(x[0] for x in nomi(chiesto) if x[1]))
+        cerca, detti = str(a.get("cerca") or "").strip(), list(dict.fromkeys(x[0] if x[1] else f"*{x[0]}" for x in nomi(chiesto)))
         if cerca.rsplit(".", 1)[-1].lower() in _TIPI and "." in cerca[1:]:
             a["file"] = [a.pop("cerca")]
         elif len(detti) == 1:

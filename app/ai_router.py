@@ -5431,6 +5431,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     utente, in_piu = stato["username"], ""
     if (a.get("file") or azione == "cerca") and not pronto:   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente; e fra i documenti trovati, quello piu' vicino alle sue parole
         a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.intera(stato)[:3000].lower())))[:120]
+    if no := await documento_detto.col_nome_vero(stato, azione, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=20)):   # «*dicembre.txt»: qual e' davvero (26/12/2026)
+        return no
     if azione in ("traduci", "correggi", "riscrivi"):
         return await _rifai_documento(stato, pc, azione, a, argomenti)
     if pronto:   # un documento che l'app ha gia' fatto: qui gli si trova solo il posto, coi permessi di sempre
@@ -5577,6 +5579,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             if esito.get("ok"):
                 break
             primo = primo or str(esito.get("errore") or "")
+        if not esito.get("ok") and azione == "leggi" and (vero := await documento_detto.tagliato(stato, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=20))):   # «dicembre.txt», ed era «giro di dicembre.txt»
+            esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "file": vero}, attesa=40)
         if esito.get("ok") and (uno := da_un_file.trovato_uno(str(esito.get("testo") or ""), argomenti)):
             letto = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "file": [uno]}, attesa=40)
             esito, a = (letto, {**a, "azione": "leggi", "cerca": ""}) if letto.get("ok") else (esito, a)
@@ -6781,6 +6785,8 @@ async def _fogli_nominati(stato: dict, pc_id: str, chiesto: str) -> None:
     if not pc or stato.get("fogli_visti") or not (pronti_fogli.vuole(chiesto) or pronti_fogli.nominati(chiesto) and caselle_dette.vuole(chiesto)) or _troppo_vecchio(pc, 22):
         return
     for file in pronti_fogli.nominati(chiesto)[:2]:
+        vero = await documento_detto.veri(file, chiesto, lambda x: collegamento_pc.chiedi(stato["username"], pc_id, "file_pc", x, attesa=6))   # «*dicembre.xlsx»: qual e' davvero
+        file = vero[0] if len(vero) == 1 else file
         for dove in dict.fromkeys((file, file.split("/")[-1])):   # sta in una cartella dentro a quella che ha detto
             esito = await collegamento_pc.chiedi(stato["username"], pc_id, "file_pc", {"azione": "foglio", "che": "guarda", "file": [dove]}, attesa=6)
             if esito.get("ok") or "non ha risposto" in str(esito.get("errore")):

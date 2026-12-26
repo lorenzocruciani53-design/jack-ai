@@ -44,7 +44,7 @@ LEGGE = [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/Macchinette/g
 
 
 def esiti(v):
-    return [str(m["content"]) for m in v[-1] if m["role"] == "tool"]
+    return [x for m in v[-1] if m["role"] == "tool" and "Riempite" in (x := str(m["content"]))]   # il testo l'ha gia' letto l'app, prima
 
 
 # ================================================================ 1. la richiesta intera
