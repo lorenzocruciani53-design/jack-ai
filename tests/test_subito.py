@@ -90,13 +90,24 @@ chk("dove stanno le cose", M("Ricordati che il passaporto è nel secondo cassett
 chk("non sono posti", not any(M(f) for f in ("ricordati che il passaporto scade a marzo", "ricordati che la patente è in scadenza", "ricordati che Marco è in ufficio", "ricordati che le chiavi sono in mano a Luca", "ho messo il passaporto nel cassetto?",
                                             "ricordati che il contratto è in ritardo", "ricordati che la garanzia è in vendita")))
 
+# Al singolare, «circa» solo se e' arrotondato, e le ore dette a voce (26/12/2026)
+C = lambda f, v=False: subito.conversione(subito._domanda(f), v)  # noqa: E731
+for f, atteso in (("un miglio in km", "1 miglio corrisponde a circa **1,61 km**."), ("100 cm in metri", "100 cm sono **1 metro**."), ("un litro in ml", "1 litro corrisponde a **1.000 ml**."), ("3 grammi in kg", "3 grammi sono **0,003 kg**."),
+                  ("1000001 metri in km", "1.000.001 metri sono circa **1.000 km**."), ("5 miglia in km", "5 miglia sono circa **8,05 km**."), ("2 kg in grammi", "2 kg sono **2.000 grammi**.")):
+    chk(f, C(f) == atteso, C(f))
+chk("un chilo a voce", C("1000 grammi in kg", True) == "1.000 grammi sono 1 chilo.", C("1000 grammi in kg", True))
+for h, m, atteso in ((0, 0, "È mezzanotte in punto."), (0, 5, "È mezzanotte e 5."), (1, 7, "È l'una e 7."), (2, 0, "Sono le 2 in punto.")):
+    detto = subito.orologio("che ore sono", ADESSO.replace(hour=h, minute=m), True)
+    chk(f"a voce, {h}:{m:02}", detto == atteso, detto)
+chk("scritta resta coi numeri", subito.orologio("che ore sono", ADESSO.replace(hour=1, minute=7)) == "È l'**01:07**.")
+
 # La strada vera: chat_completion con nessuna AI che risponde
 async def nessuna(*_a, **_k): raise AssertionError("chiamata un'AI")
 ai_router._chiama_con_riserve = nessuna
 users.registra("lia", "lia@prova.it", "segreta123", confermata=True)
 def chat(testo, **k):
     return asyncio.run(ai_router.chat_completion([], testo, username="lia", **k))
-chk("ora: nessuna AI", chat("che ore sono a Tokyo?")["reply"].startswith("A Tokyo sono le **"))
+chk("ora: nessuna AI", chat("che ore sono a Tokyo?")["reply"].startswith(("A Tokyo sono le **", "A Tokyo è l'**")))   # l’una di notte là: dalle 17 alle 18 da noi
 e = chat("Ricordami domani alle 9 di chiamare il dentista")
 chk("il promemoria c'e' davvero, con la ricevuta", "ti ricordo di chiamare il dentista" in e["reply"] and e["azioni"] == ["crea_promemoria"] and e["ricevute"] and [p["testo"] for p in promemoria.elenca("lia")] == ["Chiamare il dentista"], e)
 e = chat("Ricordami domani alle 9 di chiamare il dentista")

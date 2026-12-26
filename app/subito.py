@@ -79,11 +79,17 @@ def _maiuscole(nome: str) -> str:
 def _ora(t: datetime, vocale: bool) -> str:
     if not vocale:
         return f"**{t:%H:%M}**"
-    return f"{t.hour}" + (f" e {t.minute}" if t.minute else " in punto")
+    # A voce «l'1» si legge «l'uno», e «le 0 e 5» non lo dice nessuno.
+    return {0: "mezzanotte", 1: "una"}.get(t.hour, str(t.hour)) + (f" e {t.minute}" if t.minute else " in punto")
+
+
+def _verbo(t: datetime, vocale: bool) -> str:
+    return "è l'" if t.hour == 1 else "è " if vocale and not t.hour else "sono le "
 
 
 def _sono_le(t: datetime, vocale: bool) -> str:
-    return ("È l'" if t.hour == 1 else "Sono le ") + _ora(t, vocale)
+    verbo = _verbo(t, vocale)
+    return verbo[0].upper() + verbo[1:] + _ora(t, vocale)
 
 
 def _forte(testo: str, vocale: bool) -> str:
@@ -114,7 +120,7 @@ def orologio(t: str, adesso: datetime, vocale: bool = False) -> str:
         scarto = round((la.utcoffset() - adesso.utcoffset()).total_seconds() / 60)
         giorno = (la.date() - adesso.date()).days
         prep = re.search(r"(?:adesso|ora|sono|e|fa|fanno) (a|ad|in|nel|nelle|negli|alle|al) " + re.escape(m["p"].strip()), t)[1]
-        detto = f"{prep[:1].upper()}{prep[1:]} {_maiuscole(m['p'].strip())} {'è l’' if la.hour == 1 else 'sono le '}{_ora(la, vocale)}"
+        detto = f"{prep[:1].upper()}{prep[1:]} {_maiuscole(m['p'].strip())} {_verbo(la, vocale)}{_ora(la, vocale)}"
         if giorno:
             detto += f" di {'domani' if giorno > 0 else 'ieri'}, {tempo.GIORNI[la.weekday()]} {la.day} {tempo.MESI[la.month - 1]}"
         if not scarto:
@@ -225,12 +231,20 @@ def conversione(t: str, vocale: bool = False) -> str:
         v = n * da / a
     if vocale:
         scritta, in_che = (_A_VOCE.get(x, x) for x in (scritta, in_che))
-    esatto = abs(v - round(v, 2)) < 1e-9 * max(1, abs(v))
-    return f"{conti_detti.scritto(n, 4)} {scritta} {'sono' if esatto else 'sono circa'} {_forte(f'{conti_detti.scritto(v, 1 if cosa == 'scalda' else 2)} {in_che}', vocale)}."
+    prima, dopo = conti_detti.scritto(n, 4), conti_detti.scritto(v, 1 if cosa == "scalda" else 2)
+    esatto = abs(v - float(dopo.replace(".", "").replace(",", "."))) <= 1e-9 * abs(v)   # quello scritto e' il valore preciso, o arrotondato?
+    scritta, in_che = (_UNO.get(x, x) if quanti == "1" else x for x, quanti in ((scritta, prima), (in_che, dopo)))
+    return f"{prima} {scritta} {'corrisponde a' if prima == '1' else 'sono'}{'' if esatto else ' circa'} {_forte(f'{dopo} {in_che}', vocale)}."
 
 
 _A_VOCE = {"km": "chilometri", "cm": "centimetri", "mm": "millimetri", "kg": "chili", "mg": "milligrammi", "dl": "decilitri", "cl": "centilitri", "ml": "millilitri", "km/h": "chilometri orari",
            "km quadrati": "chilometri quadrati", "°C": "gradi", "°F": "gradi Fahrenheit", "K": "kelvin"}
+# «1 miglio», non «1 miglia» (26/12/2026).
+_UNO = {"metri": "metro", "miglia": "miglio", "miglia nautiche": "miglio nautico", "piedi": "piede", "pollici": "pollice", "iarde": "iarda", "grammi": "grammo", "etti": "etto", "quintali": "quintale",
+        "tonnellate": "tonnellata", "libbre": "libbra", "once": "oncia", "litri": "litro", "metri cubi": "metro cubo", "metri quadri": "metro quadro", "ettari": "ettaro", "acri": "acro",
+        "miglia orarie": "miglio orario", "metri al secondo": "metro al secondo", "nodi": "nodo", "chilometri": "chilometro", "centimetri": "centimetro", "millimetri": "millimetro", "chili": "chilo",
+        "milligrammi": "milligrammo", "decilitri": "decilitro", "centilitri": "centilitro", "millilitri": "millilitro", "chilometri orari": "chilometro orario", "chilometri quadrati": "chilometro quadrato",
+        "gradi": "grado", "gradi Fahrenheit": "grado Fahrenheit"}
 
 
 # --------------------------------------------------------------------------------------------------------------- monete
