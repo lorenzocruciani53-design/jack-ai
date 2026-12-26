@@ -113,6 +113,10 @@ _ANCHE_PAROLE = re.compile(r"(?i)^(?:render|sky|tim|notion|threads|slack|zoom|az
 _PRIMA = r"(?:(?:su|di|da|in|con|per|a|on|in|at|for|from|of|en|sur|bei|auf|no|na|do|da)\s+(?:il\s+|la\s+|un\s+)?|(?:sul|nel|del|dal|al)\s+(?:sito\s+(?:di\s+)?)?|(?:sito|account|profilo|abbonamento)\s+(?:di\s+)?|d['’]|\bsull['’]|dell['’])"
 
 
+_SU = re.compile(r"(?i)\s*(?:su|sul|nel|on|at|en|sur|bei|auf|no|na)\b|\s*sull['’]")
+_CON = re.compile(r"(?i)\b(?:con|tramite|usando|with|using|via|avec|mit|com)\s+(?:l['’]|il\s+|the\s+|my\s+|mon\s+|meinem\s+)?(?:mi[oa]\s+)?(?:account|profilo|accesso|login|compte|konto|cuenta|conta)?\s*(?:di\s+|d['’])?$")
+
+
 @functools.lru_cache(maxsize=1)
 def _elenco() -> list[tuple[re.Pattern, str, str]]:
     voci = []
@@ -125,11 +129,13 @@ def _elenco() -> list[tuple[re.Pattern, str, str]]:
 
 
 def sito(testo) -> tuple[str, str, tuple[int, int]] | None:
-    """Il sito nominato nella frase: (come si scrive, indirizzo, dove sta nella frase col «su» davanti). L'ultimo nominato vince: «la chiave di OpenRouter su Render» si fa su Render."""
-    trovati = [(m.end(), len(m["nome"]), nome, url, m.span()) for r, nome, url in _elenco() for m in r.finditer(str(testo or ""))]
+    """Il sito nominato nella frase: (come si scrive, indirizzo, dove sta nella frase col «su» davanti). Vince quello dopo «su»: «la chiave di OpenRouter su Render» si fa su
+    Render, «il dominio su Cloudflare, collegato a Render» su Cloudflare. A pari merito l'ultimo; mai quello con cui si entra («con l'account Google»)."""
+    t = str(testo or "")
+    trovati = [(2 if _SU.match(m[0]) else 0 if _CON.search(t[:m.end("nome") - len(m["nome"])]) else 1, m.end(), len(m["nome"]), nome, url, m.span()) for r, nome, url in _elenco() for m in r.finditer(t)]
     if not trovati:
         return None
-    _f, _l, nome, url, dove = max(trovati)
+    *_, nome, url, dove = max(trovati)
     return nome, url, dove
 
 
@@ -192,7 +198,7 @@ STRADE = (
     Strada("elimina account", r"(?:elimin|cancell|chiud|disattiv|delet|clos|deactivat|remov|borr|supprim|losch|exclu)\w*.{0,24}\b(?:account|profilo|conto|cuenta|compte|konto|conta|iscrizione)\b",
            r"(?:elimina|cancella|chiudi|disattiva|delete|close|deactivate|remove)(?: (?:definitivamente |il |l'?|my |your |the |tuo |mio )*)?(?:account|profilo|profile|conto).{0,24}|(?:disattivazione|eliminazione|chiusura) (?:o eliminazione |dell'?)?account|account ownership and control",
            r"(?:dati|data) (?:e|&|and) privacy|privacy(?: (?:e|&|and) (?:dati|data|sicurezza|security))?|(?:informazioni|dati) personali|personal (?:info|details).{0,14}|gestione (?:dell')?account|account management|advanced|avanzate", _IMPOSTAZIONI, _ACCOUNT, delicata=True),
-    Strada("disdici abbonamento", r"(?:disdi|annull|cancell|termin|interromp|sospend|disattiv|cancel|stop|unsubscrib|resili|kundig)\w*.{0,34}\b(?:abbonament\w*|rinnovo|piano|prova gratuita|prime|subscription|membership|plan|trial|suscripcion|abonnement|abo|assinatura)\b",
+    Strada("disdici abbonamento", r"\bdisd(?:ire|ico|irl[aoei]|etta|ici)\b(?!.{0,16}\b(?:prenotazion|appuntament|ordin|visit|volo|hotel|camera|viaggi|corso|lezion|incontr|riunion|booking|appointment))|(?:disdi|annull|cancell|termin|interromp|sospend|disattiv|cancel|stop|unsubscrib|resili|kundig)\w*.{0,34}\b(?:abbonament\w*|rinnovo|piano|prova gratuita|prime|subscription|membership|plan|trial|suscripcion|abonnement|abo|assinatura)\b",
            r"(?:disdici|annulla|cancella|termina|interrompi|disattiva|cancel|end|stop)(?: (?:l'?|il |la |your |my |the |mio |tuo )*)?(?:abbonamento|iscrizione|piano|rinnovo(?: automatico)?|subscription|membership|plan|trial|prova.{0,14}|auto-?renew\w*|prime).{0,24}|disdici|cancel",
            _PIANO, _PAGAMENTI, _IMPOSTAZIONI, _ACCOUNT, delicata=True),
     Strada("metodo di pagamento", r"(?:metod\w* di pagamento|carta di credito|\bcarta\b|payment method|credit card|\bcard\b|iban|metodo de pago|moyen de paiement|zahlungs\w+)",
@@ -222,7 +228,7 @@ STRADE = (
     Strada("scarica i dati", r"(?:scaric|esport|download|export)\w*.{0,20}\b(?:(?:i (?:miei|propri) )?dati|copia dei dati|my data|account data)\b", r"(?:scarica|esporta|richiedi|download|export|request)(?: (?:i |una copia (?:dei )?|your |a copy of (?:your )?)*)(?:tuoi )?(?:dati|data|informazioni|information)(?: .{2,20})?",
            r"(?:dati|data) (?:e|&|and) privacy|privacy(?: (?:e|&|and) .{3,14})?|le tue informazioni.{0,14}", _IMPOSTAZIONI, _ACCOUNT),
     Strada("privacy", r"\bprivacy\b|chi (?:puo vedere|vede)", r"privacy(?: (?:e|&|and) .{3,14})?|impostazioni (?:sulla |della )?privacy|privacy settings", _IMPOSTAZIONI, _ACCOUNT),
-    Strada("registrarsi", r"\b(?:registr\w+|iscriv\w+|iscrizione|creare? (?:un |il |l'?)?(?:nuovo )?(?:account|profilo|utenza)|creazione (?:dell'?|di un )?account|aprire un (?:account|conto)|sign ?up|register|create an account|regist\w+|s'inscrire|registrieren)\b",
+    Strada("registrarsi", r"\b(?:registr\w+|iscriv\w+|iscrizione|creare? (?:un |il |l'?)?(?:nuovo )?(?:account|profilo|utenza)|creazione (?:dell'?|di un )?account|(?:aprire|fare|farmi|farsi|farci) (?:un |il |l')?(?:nuovo )?(?:account|conto|profilo)|non (?:ho|abbiamo) (?:ancora |piu )?(?:un |l')?(?:account|profilo)|non sono (?:ancora )?(?:registrat|iscritt)\w*|sign ?up|register|create an account|(?:don't|do not) have an account|no tengo (?:una )?cuenta|pas de compte|regist\w+|s'inscrire|registrieren)\b",
            r"(?:registrati|iscriviti|registrazione|crea(?: (?:un |il tuo )?(?:nuovo )?)?(?:account|profilo)|non hai (?:un |ancora un )?account.{0,20}|apri (?:un |il )?(?:conto|account)|nuovo (?:cliente|utente).{0,14}|sign ?up(?: .{2,20})?|register(?: now)?|create (?:an |your |new )?account|"
            r"join(?: .{2,14})?|get started(?: .{2,14})?|start (?:for free|free trial|now)|inizia(?: (?:ora|gratis|subito))?|prova gratis|crear cuenta|registrarse|s'inscrire|creer un compte|registrieren|konto erstellen|cadastr\w+|criar conta)(?: (?:gratis|free|ora|now))?", accesso=False),
     Strada("uscire", r"\b(?:uscire|esco|disconnett\w+|scolleg\w+|log ?out|sign ?out|cerrar sesion|deconnexion|abmelden|sair)\b", r"(?:esci|disconnetti(?:ti)?|log ?out|sign ?out|cerrar sesion|(?:se )?deconnexion|se deconnecter|abmelden|sair|terminar sessao)(?: .{2,20})?", _ACCOUNT, _IMPOSTAZIONI),
@@ -235,6 +241,10 @@ STRADE = (
     Strada("prenotare", r"\b(?:prenot\w+|book|booking|reserv\w+|buchen)\b", r"(?:prenota|book|reserve|reservar|buchen|reserver)(?: .{2,24})?|prenotazioni|verifica disponibilita|cerca disponibilita", accesso=False),
     Strada("condividere", r"\b(?:condivid\w+|share|compartir|partager|teilen|compartilhar)\b", r"(?:condividi|share|compartir|partager|teilen|freigeben|compartilhar)(?: .{2,20})?", accesso=False),
 )
+def di_nome(nome: str) -> Strada:
+    return next(s for s in STRADE if s.nome == nome)
+
+
 def strada(obiettivo) -> Strada | None:
     t = piano(obiettivo)
     return next((s for s in STRADE if s.chiede.search(t)), None)
