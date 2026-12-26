@@ -8,7 +8,7 @@ os.environ["DATI_LOCALI_DIR"] = tempfile.mkdtemp()
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="",
                   OPENROUTER_API_KEY="", GROQ_API_KEY="", GEMINI_API_KEY="", GOOGLE_API_KEY="", NVIDIA_API_KEY="",
                   CLOUDFLARE_API_TOKEN="", CLOUDFLARE_ACCOUNT_ID="", ANTHROPIC_API_KEY="finta", CLAUDE_TETTO_MESE="1000")
-from app import ai_router, config, crediti, preferenze, provider_ai, provider_claude, riassunto_chat, storage, users
+from app import ai_router, config, crediti, preferenze, provider_ai, provider_claude, riassunto_chat, storage, titolo_chat, users
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 config.ANTHROPIC_API_KEY = "finta"
 config.OPENROUTER_API_KEY = ""
@@ -240,7 +240,7 @@ async def servizi_fermi():
             ver(False, "controllo di servizio coi gratuiti fermi: errore, non il modello a pagamento")
         except ai_router.AIRouterError:
             ver(not chiamato, "controllo di servizio coi gratuiti fermi: errore, non il modello a pagamento")
-        ver(await ai_router.genera_titolo(domanda) == "" and not chiamato, "titolo della chat: mai il modello a pagamento")
+        ver(await titolo_chat.genera(domanda) == "" and not chiamato, "titolo della chat: mai il modello a pagamento")
         esito = await ai_router._chiama_con_riserve(domanda, ai_router.MODELLO_FORTE, None)
         ver(chiamato == [False] and "pagamento" in esito["choices"][0]["message"]["content"],
             "risposta a chi paga coi gratuiti fermi: resta l'ultima riserva (non resta senza risposta)", chiamato)

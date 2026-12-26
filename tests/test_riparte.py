@@ -12,7 +12,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
 import time
 from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
-from app import ai_router, config, credito, crediti, diretta, main, piani, preferenze, promemoria, push, riparte, rotte_chat, storage, users
+from app import ai_router, config, credito, crediti, diretta, main, piani, preferenze, promemoria, push, riparte, rotte_chat, storage, titolo_chat, users
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 
 ok = True
@@ -57,10 +57,10 @@ async def jack_finto(storia, messaggio, **k):
     return {"reply": f"Rispondo a: {messaggio}"}
 
 
-async def titolo_finto(messaggi):
+async def titolo_finto(messaggi, attuale="", riservata=False):
     return "Un titolo"
 
-ai_router.chat_completion, ai_router.genera_titolo = jack_finto, titolo_finto
+ai_router.chat_completion, titolo_chat.genera = jack_finto, titolo_finto
 notifiche = []
 push.manda = lambda u, titolo, corpo, url="/", extra=None: notifiche.append((u, corpo, url)) or 1
 

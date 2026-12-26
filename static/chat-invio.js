@@ -1433,6 +1433,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       conversazioneAttivaId = dati.conversation_id;
     }
     const nomeScelto = (id) => titoliScelti.has(id) || rinominaInCorso?.id === id;
+    if (dati.titolo_chiesto) titoliScelti.delete(conversazioneAttivaId); // «rinomina questa chat…» scritto in chat: vale l'ultimo
     if (dati.title && !nomeScelto(conversazioneAttivaId)) {
       const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
       if (conv) conv.title = dati.title;

@@ -12,16 +12,11 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, parole_sue, piani, preferenze, push, riassunto_chat, rilettura, riparte, sono_io, storage, users
+from . import titolo_chat as nomi
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
 
 router = APIRouter()
-
-
-async def _genera_e_salva_titolo(conv_id: str, history_per_titolo: list[dict]) -> str:
-    titolo = opere.titolo_della_chat(history_per_titolo) or await ai_router.genera_titolo(history_per_titolo)
-    await asyncio.to_thread(storage.aggiorna_titolo_automatico, conv_id, titolo)  # due viaggi al database: non nel ciclo
-    return titolo
 
 
 class _FileLetto:
@@ -603,7 +598,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     # (riassunto_chat.py) e Jack rilegge per intero solo quelli recenti.
     async with argini.turno_di_testo(user):
         tutti = await asyncio.to_thread(storage.messaggi_per_ai, conv_id)
-    regalo = "" if tronca_da.strip() and not ctx.get("da_solo") else _regalo(message, not files and not riferimenti, tutti, None, conv_id)
+    nome_chat = nomi.comando(message)  # «rinomina questa chat Sicurezza»
+    regalo = "saluto" if nome_chat and nome_chat["solo"] and not files and not riferimenti else "" if tronca_da.strip() and not ctx.get("da_solo") else _regalo(message, not files and not riferimenti, tutti, None, conv_id)
     if tronca_da.strip():
         try:
             indice_troncamento = int(tronca_da)
@@ -703,8 +699,15 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         _TESTI_IN_CORSO[(user, conv_id)] = ""  # e' gia' nella chat: non va ridisegnato
     if ctx.get("da_solo"):
         ai_router.nota_del_ritardo(int((ctx.get("attesa") or {}).get("scritto") or 0))
+    if nome_chat:
+        try:
+            nome_chat.update(await nomi.esegui(user, conv_id, nome_chat, tutti, riassunto_chat.riservata(tutti)))
+        except Exception as exc:  # noqa: BLE001 - il database non risponde: Jack non deve dire «fatto»
+            print(f"[titolo] chat non rinominata: {exc!r}", file=sys.stderr)
+            nome_chat = {"solo": False, "nome": "", "detto": "Non è riuscito: la chat non è stata rinominata."}
+        testo_per_ai += f"\n\n[Nota automatica, non dell'utente: il nome della chat l'ha gia' sistemato il programma. Dillo in una frase corta, con questo esito: {nome_chat['detto']} Poi rispondi al resto.]"
     try:
-        esito = await _lavoro_col_credito(history, message, user, conv_id) if col_credito else await ai_router.chat_completion(
+        esito = {"reply": nome_chat["detto"]} if nome_chat and nome_chat["solo"] and not note_allegato else await _lavoro_col_credito(history, message, user, conv_id) if col_credito else await ai_router.chat_completion(
             history,
             testo_per_ai,
             image_data_url=image_data_url,
@@ -722,7 +725,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             modo_code=str(ctx.get("modo") or ""),
             riassunto_chat=riassunto_breve if ctx.get("vocale") else riassunto_lungo,
             # Con un allegato di testo: vigile e scelta del modello guardano la domanda scritta, non il file.
-            domanda=message if pezzi_testo_allegati else None,
+            domanda=message if pezzi_testo_allegati or nome_chat else None,
             # Posta, Drive o Team gia' letti in questa chat (anche se ormai nel riassunto): solo chi non conserva i dati.
             riservata=riassunto_chat.riservata(tutti),
         )
@@ -805,15 +808,18 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
 
     titolo_aggiornato = None
     scambio = [{"role": "user", "content": messaggio_utente_salvato}, {"role": "assistant", "content": reply}]
+    if nome_chat and nome_chat["nome"]:
+        titolo_aggiornato, risposta["titolo_chiesto"] = nome_chat["nome"], True
     if riassunto_chat.serve([*tutti, *scambio]):  # chat diventata lunga: il riassunto si rifa' dopo, senza far aspettare
         background_tasks.add_task(riassunto_chat.programma, conv_id)
-    if e_primo_messaggio:
-        # Sul primo scambio generiamo il titolo subito, così appare immediatamente in barra laterale.
-        # ...ma senza far aspettare: se il modello e' lento il titolo arriva dopo, e intanto puoi
-        # gia' scrivere il messaggio successivo senza che finisca in coda.
-        lavoro_titolo = asyncio.create_task(_genera_e_salva_titolo(conv_id, scambio))
+    # Il nome della chat segue tutta la conversazione, a ogni messaggio (titolo_chat.py), senza far aspettare: se e' lento arriva
+    # dopo, e intanto puoi gia' scrivere senza che il messaggio finisca in coda.
+    lavoro_titolo = None if nome_chat and nome_chat["solo"] else asyncio.create_task(nomi.aggiorna(user, conv_id, [*tutti, *scambio], primo=e_primo_messaggio,
+                                                             riservata=bool(esito.get("riservato")) or riassunto_chat.riservata(tutti)))
+    if lavoro_titolo:
         _LAVORI_IN_CORSO.add(lavoro_titolo)
         lavoro_titolo.add_done_callback(_LAVORI_IN_CORSO.discard)
+    if lavoro_titolo and e_primo_messaggio and not titolo_aggiornato:
         # Al massimo mezzo secondo: prima fino a 2,5 s DOPO la risposta, col tasto ancora su Stop e il messaggio dopo
         # in fila (simulazione 21/12). Se il titolo arriva dopo, l'app ricarica l'elenco da sola (titolo_dopo).
         pronti, _ = await asyncio.wait({lavoro_titolo}, timeout=0.5)
@@ -821,10 +827,6 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             titolo_aggiornato = lavoro_titolo.result()
         else:
             risposta["titolo_dopo"] = True
-    elif sum(1 for m in [*tutti, *scambio] if m.get("role") == "user") in (2, 4, 8, 16, 32):
-        # Poi solo ogni tanto (2°, 4°, 8°... messaggio), in background: prima si rifaceva a OGNI messaggio, una
-        # chiamata in piu' ogni volta sulle quote gratuite. aggiorna_titolo_automatico non lo cambia se e' uguale.
-        background_tasks.add_task(_genera_e_salva_titolo, conv_id, history[-4:] + scambio)
 
     if titolo_aggiornato:
         risposta["title"] = titolo_aggiornato

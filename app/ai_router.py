@@ -7493,37 +7493,32 @@ async def chiamata_di_servizio(messaggi: list[dict], riservata: bool = False) ->
         _EVENTI.reset(segni[0])
 
 
-async def genera_titolo(messaggi_recenti: list[dict]) -> str:
-    """Genera un titolo breve per la conversazione, guardando gli ultimi scambi.
-    Ritorna '' se non riesce (va bene, significa che il titolo non cambia)."""
-    istruzioni = {
-        "role": "system",
-        "content": (
-            "Genera un titolo brevissimo (massimo 5 parole, niente virgolette, niente "
-            "punto finale) che riassuma l'argomento principale di questa conversazione, "
-            "in italiano. Rispondi SOLO con il titolo, nient'altro."
-        ),
-    }
-    # In fondo, l'ultima parola: i modelli piccoli seguono quella (prima capitava un titolo in inglese).
-    richiesta = {"role": "user", "content": "Ora scrivi solo il titolo di questa conversazione, in italiano."}
-    # Una chiamata di servizio: niente testo in chat, niente segnale «ci penso», risposta di getto.
-    segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _DI_SERVIZIO.set(True))
-    risparmio = _RISPARMIA_OPENROUTER.set(True)  # il titolo non vale una delle risposte gratuite di OpenRouter
-    try:
-        data = await _chiama_con_riserve([istruzioni, *messaggi_recenti, richiesta], MODELLO_GENERICO, tools=None)
-        testo = data["choices"][0]["message"].get("content")
-        if not testo:
-            return ""
-        titolo = testo.strip().splitlines()[-1].strip().strip('*#"\'«».: ')
-        # Alcuni modelli gratuiti scrivono il loro ragionamento al posto del titolo: si scarta.
-        if len(titolo.split()) > 8 or re.search(r"\b(utente|titolo|conversazione)\b", titolo, re.I):
-            return ""
-        return titolo[:60]
-    except (AIRouterError, KeyError, IndexError):
-        return ""
-    finally:
-        _RISPARMIA_OPENROUTER.reset(risparmio)
-        _DI_SERVIZIO.reset(segni[3])
-        _PENSIERO.reset(segni[2])
-        _ATTENDI_SEGNALE.reset(segni[1])
-        _EVENTI.reset(segni[0])
+# Per i lavoretti fatti a ogni messaggio (il nome della chat). Groq da' 100 risposte al giorno per ogni AI (misurato il 26/12/2026): con le AI delle
+# risposte, i nomi ne avrebbero mangiate meta'. Questa in chat non risponde mai. Poi NVIDIA, che non ha un tetto al giorno.
+LE_PICCOLE = (("groq", "openai/gpt-oss-20b"), ("nvidia_nim", _GEMELLI_NVIDIA[MODELLO_GENERICO]))
+
+
+async def chiamata_piccola(messaggi: list[dict], riservata: bool = False) -> str:
+    """Come chiamata_di_servizio, ma senza toccare le AI che rispondono in chat. '' se nessuna e' libera."""
+    riservata = riservata or _dati_riservati(messaggi)
+    servizi = {p.id: p for p in _servizi_di_riserva()}
+    for servizio, modello in LE_PICCOLE:
+        if servizio not in servizi or riservata and servizio not in _RISERVE_SENZA_ADDESTRAMENTO:
+            continue
+        grandezza = quote_ai.dimensione(messaggi, None)
+        if not quote_ai.disponibile(servizio, modello, grandezza):
+            continue
+        inizio = time.monotonic()
+        try:
+            dati = await provider_ai.chiama(servizi[servizio], messaggi, modello, None, timeout=15, extra=scelta_ai.parametri(servizio, modello, scelta_ai.SPENTO))
+        except httpx.HTTPStatusError as exc:
+            registro_ai.segna(servizio, modello, inizio, f"errore {exc.response.status_code}")
+            quote_ai.da_errore(servizio, modello, exc.response.status_code, exc.response.text, exc.response.headers, grandezza)
+            continue
+        except Exception as exc:  # noqa: BLE001 - rete, tempo scaduto: la prossima
+            registro_ai.segna(servizio, modello, inizio, exc)
+            continue
+        registro_ai.segna(servizio, modello, inizio, uso=dati.get("usage") if isinstance(dati, dict) else None)
+        if testo := provider_ai.testo_risposta(dati):
+            return testo
+    return ""
