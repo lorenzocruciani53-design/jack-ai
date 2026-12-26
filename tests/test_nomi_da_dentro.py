@@ -107,7 +107,7 @@ PERSONE = [("Docente: Maria Verdi\nAlunno: Luca Bianchi\nVoto 7", "Bianchi Luca"
            ("COGNOME E NOME: LEONE BRUNO", "Leone Bruno"), ("Cognome e nome: Greta Sorrentino", "Sorrentino Greta"), ("Autocertificazione\nAnna Maria Lo Russo", "Lo Russo Anna Maria"), ("Nome: Ada Neri\nNome del padre: Carlo Neri", "Neri Ada"),
            ("Name: Mary Smith\nClass 2B", "Smith Mary"), ("John O'Brien, class 2B", "O'Brien John"), ("ANGELO DE SANTIS\nIdraulico", "De Santis Angelo"), ("Neri, Ada - 2B", "Neri Ada"), ("NICOLO' D'ANGELO", "D'Angelo Nicolò"), ("Compito di Ada Neri 2B", "Neri Ada"),
            ("Cognome: Neri  Nome: Ada", "Neri Ada"), ("Giulio Cesare\nMarco Bruni\nGiulio Cesare nacque a Roma", "Bruni Marco"), ("Teresa Molinari\nvia Roma 3\nEsperienze: cuoca\nTeresa Molinari", "Molinari Teresa"), ("TERESA MOLINARI\ncuoca\nteresa.molinari@posta.it", "Molinari Teresa"),
-           ("Naoki Tanaka, 2B", "Tanaka Naoki"), ("Xhoana Bruno, 2A", "Bruno Xhoana"), ("Bonetti Elia 2A", "Bonetti Elia")]
+           ("Marchetti Ilias, 2A", "Marchetti Ilias"), ("Naoki Tanaka, 2B", "Tanaka Naoki"), ("Xhoana Bruno, 2A", "Bruno Xhoana"), ("Bonetti Elia 2A", "Bonetti Elia")]
 NON_SI_SA = ("Bruno Leone, 2B", "Viola Bruno, 2A", "Ahmed Khalil 3B", "Khoudia Neri 2A", "Ngozi Okafor, 2B", "Giuseppe Garibaldi\nGaribaldi nacque a Nizza nel 1807.", "Anna Frank\nIl diario di Anna Frank racconta la guerra.", "Elenco dei ragazzi\nBonetti Elia\nMarchesi Viola\nRicci Samuele", "Gentile Anna Rossi,\nle scriviamo per confermare", "Alunni: Ada Neri, Ugo Bruni\nClasse 2A", "Ada Neri e Ugo Bruni, 2A", "Nome: Ada\nClasse: 2B",
              "Santa Maria Novella\nvisita guidata", "Relazione di fine anno\nClasse 2B", "Elenco delle assenze\nBonetti, Testi", "Paolo e Francesca\nTema su Dante", "")
 f = N.forma("Rinominali con cognome e nome")
@@ -142,9 +142,23 @@ MESTIERI = [
     ("Rinominali così: cognome_nome_classe", "Anna De Luca, 3A", "De_Luca_Anna_3A"), ("I curriculum rinominali con COGNOME e nome, es. ROSSI Anna", "CURRICULUM VITAE\nMolinari Teresa, 38 anni\nCellulare 333 5550121", "MOLINARI Teresa"),
     ("Rinomina i temi con nome e classe, per esempio Rossi Anna 2B", "Neri Ada, classe seconda B", "Neri Ada 2B"), ("Rinominali con cognome, nome e classe, per esempio Rossi Anna II B", "Nome: Viola Marchesi\nClasse: 2B", "Marchesi Viola II B"),
     ("Rinomina i verbali con la data e l'oggetto, per esempio 14 marzo 2026 - Bilancio", "Verbale di assemblea\nIl giorno 3 aprile 2026 alle ore 21\nOggetto: Tetto", "3 aprile 2026 - Tetto"),
+    ("Rinominali con tipo di documento, data e fornitore", "BRUNI SNC\nvia Roma 1\nNOTA DI CREDITO N. 7\nData: 2/04/2026\nFornitore: Bruni snc", "Nota di credito 2026-04-02 Bruni snc"),
+    ("Rinomina le scansioni: tipo - ditta - data", "Contratto di manutenzione\nDitta: Caldaie Neri\nstipulato il 3/02/2026\nRinnovo entro il 3/02/2028", "Contratto - Caldaie Neri - 2026-02-03"),
+    ("Rinominali con tipo di documento, data e fornitore, es. FATTURA 2026-03-14 Verdolini", "Contratto di manutenzione\nData: 3/02/2026\nFornitore: Caldaie Neri", "CONTRATTO 2026-02-03 Caldaie Neri"),
+    ("Rename the files with document type, date and supplier", "Tipo documento: DDT\nData: 5/02/2026\nFornitore: Caldaie Neri", "DDT 2026-02-05 Caldaie Neri"),
+    ("Rinomina i file con tipo e data", "Studio Neri\nvia Roma 1\nOggetto: preventivo\nLettera di accompagnamento\n3 aprile 2026", None), ("Rinomina i file con tipo e data", "300 g di farina\n3 aprile 2026", None),
     ("Benenne die Dateien mit Nachname und Vorname um", "Name: Hans Schmidt\nKlasse 5a", "Schmidt Hans"), ("Rinomina le ricette col titolo", "Torta di mele della nonna\nIngredienti: mele, farina\nCuocere 40 minuti", "Torta di mele della nonna")]
 male = [(c[:50], uno(t, N.forma(c))["nomi"] if N.forma(c) else "non capita", g) for c, t, g in MESTIERI if not N.forma(c) or N.componi(N.forma(c), ["a.pdf"], {"a.pdf": t}, c)["nomi"].get("a.pdf") != (g and g + ".pdf")]
 ver(not male, f"{len(MESTIERI)} documenti di altri mestieri", male)
+
+# ---- la data di un documento: quella sua, non una nominata nel testo
+GIORNI = [("Greta Sorrentino, 2A\n17 dicembre 2026\nLa gita del 3 agosto 2026", (2026, 12, 17)), ("Samuele Ricci - 2B - 14/12/2026\nIl 3 agosto 2026 siamo partiti", (2026, 12, 14)), ("2A, 14 dicembre 2026\nIl 3 agosto 2026 siamo partiti", (2026, 12, 14)),
+          ("Paola Bruni\nIscritta dal 3/2/2019\nRoma, 5 maggio 2026", (2026, 5, 5)), ("Paola Bruni\nnata il 3/2/2009\nSan Felice Circeo, li' 5 maggio 2026", (2026, 5, 5)), ("Consegnato il 5 maggio 2026\nassegnato il 3/2/2026", (2026, 5, 5)), ("Venerdì 14 marzo 2026\nCara Ada", (2026, 3, 14)),
+          ("Fattura n. 12\nEmessa il 14/03/2026\nConsegna merce: 10/03/2026", (2026, 3, 14)), ("Ricevuta del 12/03/2026\nPagata il 14/03/2026", (2026, 3, 12)), ("Ricevuta\nPagata il 14/03/2026", (2026, 3, 14)), ("Verbale di assemblea del 3 aprile 2026\nLa prossima riunione sara' il 5 maggio 2026", (2026, 4, 3)),
+          ("Data di nascita: 3/2/2009\nData: 14/03/2026", (2026, 3, 14)), ("Contratto\nDecorrenza: 01/09/2024\nDurata: 4 anni", (2024, 9, 1)), ("Invoice date: 14/03/2026\nDue date: 14/04/2026", (2026, 3, 14)), ("Data del prelievo: 12 aprile 2024\nStampato il 20/4/2024", (2024, 4, 12)),
+          ("Corso dal 3/2/2026 al 5/5/2026", None), ("Uscita: 1/4/2026\nRitorno: 3/4/2026", None), ("Paola Bruni\nnata il 3/2/2009", None), ("nessuna data", None)]
+male = [(t, N.date_di(t), g) for t, g in GIORNI if (lambda v: v and (v.year, v.month, v.day))(N.date_di(t)[0]) != g]
+ver(not male, f"{len(GIORNI)} documenti con una data, o con piu' d'una", male)
 
 # ---- qui sta zitta
 for c in ("Nella cartella «Foto vacanze» rinomina tutte le foto in Sardegna 1, Sardegna 2 e così via", '"verbale 7 marzo 2024" deve diventare "2024-03-07 verbale"', "Rinominali con un nome più chiaro", "Rinominali con nomi sensati",
@@ -218,6 +232,11 @@ r = leggi(s, azione="elenca", cartella="Documenti/Temi")
 ver("L'utente parla solo di alcuni" in r and not s.get("da_fare_lei"), "ne vuole solo alcuni: niente promesse", r[-500:])
 r = usa(s, azione="rinomina", cartella="Documenti/Temi", file=["tre.docx"], nomi=["Ugo Bruni"])
 ver(nomi(d) == ["Bruni Ugo.docx", "due.docx", "uno.docx"], "e cambia solo quello", (nomi(d), r))
+for coda, tutti in ((", poi sposta quelli della 2B nella cartella Seconda B", True), (" e poi mettili in una cartella per ogni classe", True), (", ma solo quelli della 2B", False)):   # «quelli della 2B» sono da spostare, i nomi li vuole per tutti
+    d = scolari()
+    s = stato("Nei Documenti, cartella Temi, rinomina i temi con cognome, nome e classe" + coda)
+    r = leggi(s, azione="elenca", cartella="Documenti/Temi")
+    ver("I NOMI NUOVI" in r and bool(s.get("da_fare_lei")) == tutti, "due lavori insieme:" + coda, (r[-600:], s.get("da_fare_lei")))
 d = scolari()
 s = stato(CLASSI + ". Quello di Ada chiamalo Neri Ada recupero.")
 r = usa(s, azione="rinomina", cartella="Documenti/Temi", file=["due.docx", "tre.docx"], nomi=["Neri Ada recupero", "Bruni Ugo 2A"])

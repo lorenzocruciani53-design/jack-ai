@@ -5962,7 +5962,7 @@ async def _aperti_da_me(stato: dict, pc: dict, testo: str, per_forza: bool = Fal
     """Sotto l'elenco di una cartella, quando la risposta sta scritta dentro ai file: li apre l'app, tutti insieme. Un'AI ne apriva due su sei e si fermava (25/12/2026)."""
     chiesto = estranei.intera(stato)
     if in_ordine.vuole(chiesto) and not nomi_da_dentro.e_solo_questo(chiesto) or not (per_forza or dentro_i_documenti.serve(chiesto)):
-        return ""
+        return await _coi_nomi(stato, pc, *nomi_da_esempio.nell_elenco(testo))   # «rinominali con cognome, nome e classe e mettili in una cartella per classe»: come si dividono non l'ha detto nessuna regola, i nomi si'
     cartella, file = nomi_da_esempio.nell_elenco(testo)
     quali = dentro_i_documenti.quali(chiesto, cartella, file, da_un_file.di_tutti(cartella), bool(stato.get("legge_foto"))) if cartella else []
     if not quali or all(dentro_i_documenti.letto(stato, f) for f in quali):

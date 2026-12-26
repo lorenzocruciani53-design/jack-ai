@@ -2,8 +2,8 @@
 
 Provando Jack con un'AI vera: dieci temi, e l'AI ha messo il nome prima del cognome, ha dato lo stesso nome ai due temi della stessa ragazza, si e' incartata, e uno e' finito «Elenco temi». Adesso i nomi
 nuovi l'AI non li scrive piu':
-- forma():    dalla richiesta (e dall'esempio, se c'e') quali pezzi ci vanno, in che ordine e con che segni in mezzo: cognome, nome, classe, data, anno e mese, numero, importo, titolo, e ogni altra cosa
-              che nei documenti ha la sua etichetta (cliente, fornitore, esame, targa, comune…);
+- forma():    dalla richiesta (e dall'esempio, se c'e') quali pezzi ci vanno, in che ordine e con che segni in mezzo: cognome, nome, classe, data, anno e mese, numero, importo, titolo, tipo di documento, e
+              ogni altra cosa che nei documenti ha la sua etichetta (cliente, fornitore, esame, targa, comune…);
 - campi():    quei pezzi, trovati in un documento: prima dalle etichette («Cognome e nome:», «Svolto da», «Fattura n.», «Periodo di paga:»), poi dalle prime righe;
 - componi():  i nomi di tutta la cartella, e i doppioni con la regola dell'utente («a quello con la data piu' recente aggiungi bis»), decisa con le date dei documenti;
 - pronta():   la chiamata gia' fatta, da mettere sotto l'elenco della cartella e sotto i documenti letti;
@@ -33,7 +33,7 @@ _TESTA = 8           # le prime righe, dove uno scrive chi e'
 _ART = r"(?:(?:il|lo|la|i|gli|le|un|una|the|a|an|al|allo|alla|ai|der|die|das|den|dem|les|el|los|las|os|as|o|suo|sua|loro|their|its|his|her|prima|poi|anche|solo|soltanto|first|then|also|only|zuerst|d['’]abord)\s{1,3}|(?:l|all)['’]\s?)"
 _DI = r"(?:d(?:el(?:l['’]\s?|l[aeo]\s{1,3}|\s{1,3})|ei\s{1,3}|egli\s{1,3}|i\s{1,3}|['’]\s?|es?\s{1,3}(?:la\s{1,3}|l['’]\s?)?|u\s{1,3}|er\s{1,3}|o\s{1,3}|a\s{1,3})|of\s{1,3}(?:the\s{1,3})?|von\s{1,3}|vom\s{1,3})"
 _CAMPO = re.compile(
-    r"(?<![^\W_])(?:(?P<cognome>cognom[ei]|surnames?|(?:last|family)[ -]?names?|nachnamen?|familiennamen?|noms? de famille|apellidos?|sobrenomes?|apelidos?)|(?P<persona>nom[ei] complet[oi]|nominativ[oi]|full names?|vollständige[rn]? namen?|noms? complets?|nombres? completos?)|"
+    r"(?<![^\W_])(?:(?P<tipo>(?:tip[oi]|tipologi[ae]|genere)\s{1,3}(?:d(?:i|el|ei)\s{1,3}|de\s{1,3})?(?:document[oi]|files?|carta)|document types?|types? of documents?|type de document|dokument(?:en)?typ|art des dokuments)|(?P<cognome>cognom[ei]|surnames?|(?:last|family)[ -]?names?|nachnamen?|familiennamen?|noms? de famille|apellidos?|sobrenomes?|apelidos?)|(?P<persona>nom[ei] complet[oi]|nominativ[oi]|full names?|vollständige[rn]? namen?|noms? complets?|nombres? completos?)|"
     r"(?P<nome>nom[ei](?: di battesimo| propri[oi])?|(?:first |given |fore)?names?|(?:vor)?namen?|(?:pré)?noms?|nombres?)|(?P<classe>class[ei]|klassen?|clases?|class(?:es)?|turmas?)|(?P<data>dat[ae]|giorn[oi]|dates?|datum|jours?|fechas?)|"
     r"(?P<anno>ann[oi]|years?|jahre?n?|ann[ée]es?|años?|anos?)|(?P<mese>mes[ei]|months?|monate?n?|mois|mes(?:es)?|m[eê]s)|(?P<numero>numer[oi]|numbers?|nummern?|num[ée]ros?|números?)|"
     r"(?P<importo>import[oi]|total[ei]|prezz[oi]|cifr[ae]|amounts?|totals?|prices?|betr[aä]ge?|summen?|montants?|importes?|precios?)|(?P<titolo>titol[oi]|titles?|titel|titres?|títulos?)|"
@@ -47,7 +47,7 @@ _LA_PAROLA = re.compile(r"(?:la|una|le|the|das|le|la)\s{1,3}(?:parol[ae]|scritt[
 _SEGNO = re.compile(r"\s{0,3},\s{0,3}(?:(?:e|ed|and|und|et|y|poi|infine|then|con|dann|puis|luego)\s{1,3}){0,3}|\s{1,3}(?:(?:e|ed|and|und|et|y|poi|dopo|infine|then|con|with|mit|avec|dann|puis|luego|depois|più|plus)\s{1,3}){1,3}|\s{1,3}seguit[oaie]\s{1,3}d(?:a(?:l(?:l[ao])?|i)?\s{1,3}|all['’])|\s{1,3}followed by\s{1,3}|"
                     r"(?P<s>\s{0,3}(?:[_+/&]|[-–—])\s{0,3})", _I)
 _ALTRA = re.compile(r"(?P<x>[^\W\d_]{4,20})(?=\s{0,3}(?:[,.;:!?()\n_/+&–—-]|$)|\s{1,3}(?:e|ed|and|und|et|y|poi|per esempio|ad esempio|es\.|tipo|come|cos[iì]|for|like)\b)", _I)
-_NON_E_UN_PEZZO = re.compile(r"(?i)(?:\w{2,}(?:[aei]r?(?:l[aeio]|mi|ci|gli|ne|mel[aeio])|[aei]re|[ae]ndo\w{0,3}|ing)|basta|grazie|dopo|infine|quindi|allora|invece|tutto|tutti|tutte|altro|cos[iì]|sempre|subito|adesso|ora|magari|ecco|please|thanks|thank|danke|merci|gracias|obrigado|"
+_NON_E_UN_PEZZO = re.compile(r"(?i)(?:\w{2,20}(?:[aei]r?(?:l[aeio]|mi|ci|gli|ne|mel[aeio])|[aei]re|[ae]ndo\w{0,3}|ing)|basta|grazie|dopo|infine|quindi|allora|invece|tutto|tutti|tutte|altro|cos[iì]|sempre|subito|adesso|ora|magari|ecco|please|thanks|thank|danke|merci|gracias|obrigado|"
                              r"eccetera|stop|fine|via|salva|sposta|metti|manda|scrivi|apri|crea|lascia|dimmi|togli|stampa|also|then|move|save|send|cartella|cartelle|file|files|folder|nome|nomi|estensione)\Z")
 # dopo la lista: se viene un aggettivo («con un nome piu' chiaro», «con la data giusta») non era una lista di pezzi
 _FINE_LISTA = re.compile(r"\s{0,3}(?:$|[,.;:!?()\n«»\"“”\[\]=→–—-]|(?:per|tipo|come|cos[iì]|in|nel|nell['’]|nella|nei|dentro|che|scritt\w+|pres[aoie]|presi|trovat\w+|separat\w+|divis\w+|tutt\w+|ad|ecc|eccetera|es|al posto|for|from|that|which|like|such|as|inside|e\.g|using|separated|"
@@ -66,6 +66,7 @@ _ALTRE_COSE = re.compile(r"\b(?:rinomin\w{1,9}|chiama\w{2,4}|renam\w{1,4}|umbene
 _CREA = re.compile(r"\b(?:fa(?:i|mmi|cci|re|rmi)|crea\w*|prepar\w*|scriv\w*|compil\w*|gener\w*|salva\w*|esport\w*|write|create|make|save|export|schreib\w*|erstell\w*|[ée]cri\w*|cr[ée]e\w*|escrib\w*|escrev\w*|cria\w*)\b", _I)   # «per ogni opera fai un file, col titolo come nome»: nasce adesso, non cambia nome
 _NO_PRIMA = re.compile(r"\b(?:non|senza|don['’]?t|do not|never|nicht|ohne|sans|sin|sem|mai|invece di|anzich[eé]|come (?:faccio|si fa|posso|potrei) a?)\s{1,3}(?:\w{1,12}\s{1,3}){0,2}\Z", _I)
 _SOLO = re.compile(r"\b(?:solo|soltanto|solamente|only|nur|seulement|s[oó]lo|apenas)\s{1,3}(?:i|gli|le|la|il|quell\w|the|those|die|les|los|las|os|as)\b|\bquell[ie]\s{1,3}(?:d\w{1,4}|con|che)\b", _I)
+_ALTRO_GESTO = re.compile(r"\b(?:sposta|copia|manda|invia|cancella|elimina|butta|stampa|archivia|dividi|crea|porta|salva|mett(?:i|ere|er|ete))(?:l[aeio]|ne|mi|ci|mel[aeio]|gliel[aeio])?\b|\b(?:move|copy|send|delete|print|put|verschiebe?|kopiere?|déplace|copie|mueve|copia)\b", _I)   # quello che viene dopo e' un altro lavoro
 _IL_VECCHIO = re.compile(r"(?i)\b(?:original\w|attual\w|vecchi\w|precedent\w|current|old)\b")
 _DI_LUI_NO = frozenset("file files documento documenti cartella folder folders computer prima adesso ora oggi modifica creazione salvataggio scatto today heute".split())
 
@@ -145,6 +146,8 @@ def _insieme(pezzi: list[dict], segni: list[str]) -> tuple[list[dict], list[str]
         x, prima = dict(x), fuori[-1]["che"] if fuori else ""
         if x["che"] == "voce" and x["di"][0].startswith("scadenz"):
             x["che"] = "data"
+        elif x["che"] == "voce" and x["di"] in (["tipo"], ["tipi"], ["type"], ["types"]):
+            x["che"] = "tipo"
         coppia = {("anno", "mese"): "anno_mese", ("mese", "anno"): "mese_anno", ("anno_mese", "data"): "data", ("data", "mese_anno"): "data"}.get((prima, x["che"]))
         if coppia:
             fuori[-1] = {**fuori[-1], "che": coppia, "di": fuori[-1]["di"] or x["di"], "detto": f"{fuori[-1]['detto']} e {x['detto']}"}
@@ -169,7 +172,7 @@ _ESEMPIO_CHIARO = re.compile(r"\s{0,3}[,(]?\s{0,3}(?:per esempio|ad esempio|(?:p
 _UNA_PAROLA = r"[^\W\d_][^\W\d_'’]*(?:['’-][^\W\d_]+)*['’]?"
 _UN_COGNOME = rf"(?:(?:de|di|del|della|dello|dei|degli|lo|la|li|da|dal|van|von|mc|san)[ '’_])?{_UNA_PAROLA}"
 _COME_SI_SCRIVE = {"cognome": _UN_COGNOME, "nome": _UNA_PAROLA, "persona": rf"{_UNA_PAROLA}(?: {_UNA_PAROLA}){{1,3}}", "classe": r"(?:[1-8]|IV|V|I{1,3})[ ^ª°º]{0,2}[A-Za-z]{1,3}", "data": "\0", "anno_mese": "\0", "mese_anno": "\0", "anno": r"(?:19|20)\d\d",
-                   "mese": _UNA_PAROLA, "numero": r"[^\W\d_]{0,5}[-/]?\d[\w/-]*", "importo": r"(?:€ ?|euro )?\d[\d.,]*\d?(?: ?(?:€|euro|eur))?", "titolo": r"[^\W_].{0,58}?", "voce": r"[^\W_].{0,58}?"}
+                   "mese": _UNA_PAROLA, "numero": r"[^\W\d_]{0,5}[-/]?\d[\w/-]*", "importo": r"(?:€ ?|euro )?\d[\d.,]*\d?(?: ?(?:€|euro|eur))?", "titolo": r"[^\W_].{0,58}?", "voce": r"[^\W_].{0,58}?", "tipo": r"[^\W\d_][^\d\n]{0,38}?"}
 
 
 def _dall_esempio(ex: str, pezzi: list[dict]) -> tuple[list[dict], list[str]] | None:
@@ -253,11 +256,11 @@ def _forma(c: str) -> dict | None:
             break
     if not fatta and _ESEMPIO_CHIARO.match(dopo):   # l'esempio c'e', e non e' fatto cosi': non si e' capito che cosa vuole
         return None
-    if not fatta and len(pezzi) == 1 and pezzi[0]["che"] in ("data", "anno", "mese", "anno_mese", "mese_anno", "numero", "importo", "persona", "nome", "classe", "fisso"):
+    if not fatta and len(pezzi) == 1 and pezzi[0]["che"] in ("data", "anno", "mese", "anno_mese", "mese_anno", "numero", "importo", "persona", "nome", "classe", "tipo", "fisso"):
         return None
     if not fatta:
         fatta = pezzi, [s or (" - " if segni and any(x.strip() == "-" for x in segni) else " ") for s in segni]
-    return {"pezzi": fatta[0], "segni": fatta[1], "esempio": ex, "doppi": _dei_doppi(c), "solo": bool(_SOLO.search(frase)), "frase": frase[:-len(dopo)] if dopo else frase,
+    return {"pezzi": fatta[0], "segni": fatta[1], "esempio": ex, "doppi": _dei_doppi(c), "solo": bool(_SOLO.search(frase[:len(frase) - len(dopo)] + _ALTRO_GESTO.split(dopo)[0])), "frase": frase[:-len(dopo)] if dopo else frase,
             "eccezioni": [{"cosa": [p for p in re.findall(r"[^\W\d_]{4,}", liscio(m["cosa"]))], "nome": " ".join(m["nome"].split()).strip(" ,.")} for m in _ECCEZIONE.finditer(c)
                           if not re.match(r"(?i)file|document|altr|cartell|foglio", m["cosa"]) and not re.match(r"(?i)(?:con|col|coi|come|così|per|in|usando|mettendo|secondo|tutt\w|prima|with|as|by|using)\b", m["nome"]) and not _CAMPO.match(m["nome"])][:4]}
 
@@ -289,7 +292,7 @@ _ANNI = {"prima": 1, "seconda": 2, "terza": 3, "quarta": 4, "quinta": 5, "i": 1,
 _CLASSE = re.compile(r"(?P<n>[1-8]|IV|V|I{1,3}|(?i:prima|seconda|terza|quarta|quinta))(?P<s>\s?(?:[\^ª°º]|a(?=\s))?\s?[-.]?\s?)(?P<l>[A-Z]{1,4}|[a-z]{1,2})(?![^\W_])")
 _DOPO_CLASSE = re.compile(r"(?i:\b(?:classe|class|cl\.|klasse|clase|turma))\s{0,3}:?\s{0,3}(?=[1-8IVpstq])")
 # le etichette che vogliono dire la stessa cosa
-_UGUALI = {"inquilin": "conduttor locatari", "client": "intestat committent spett spettabil acquirent kund destinatari", "customer": "client bill", "fornitor": "venditor mittent ditta emittent", "supplier": "vendor from seller", "vendor": "supplier from", "ditt": "aziend fornitor impres", "aziend": "ditta impres societa",
+_UGUALI = {"inquilin": "conduttor locatari", "client": "intestat committent spett spettabil acquirent kund destinatari", "customer": "client bill intestat", "fornitor": "venditor mittent ditta emittent", "supplier": "vendor from seller fornitor venditor", "vendor": "supplier from fornitor", "ditt": "aziend fornitor impres", "aziend": "ditta impres societa",
            "pazient": "assistit", "patient": "name", "alunn": "student alliev", "student": "alunn alliev", "negozi": "esercent punto", "esam": "prestazion indagin accertament", "compagni": "assicurator societa", "comun": "comune", "autor": "autore musica compositor", "oggett": "oggetto", "targ": "targa", "titol": "titolo", "protocoll": "prot",
            "luog": "localita sede", "cantier": "cantiere lavori", "polizz": "polizza", "modell": "modello veicolo", "impres": "ditta aziend"}
 
@@ -382,7 +385,7 @@ def _che_e(p: str) -> str:
         return "c"
     if _conosciuto(p):
         return "a" if l in _ANCHE_COGNOMI else "n"
-    return "c" if l in _COGNOMI else "i" if len(l) > 3 and l.endswith("i") and l not in _IN_I else "?"
+    return "c" if l in _COGNOMI or len(l) > 6 and re.search(r"(?:[aeio]tti|[ei]lli|[aeiou]cci|[aiou]zzi)\Z", l) else "i" if len(l) > 3 and l.endswith("i") and l not in _IN_I else "?"
 
 
 def in_due(v: str, ordine: str = "") -> list[tuple[str, str]]:
@@ -509,23 +512,34 @@ _QUALE_DATA = {"nascita": r"nat[oa]\b|nascit", "scadenza": r"scad|valid|entro il
                "birth": r"birth|born", "expiry": r"expir|valid", "invoice": r"invoice|issued"}
 
 
+# la data di un documento, dalla piu' sicura: «Data: », «Fattura n. 12 del»; «emessa il», «consegnato il»; «Fondi, li' 3 aprile 2026», da sola su una riga
+_LA_SUA = re.compile(r"(?:\A|[\s,;(|])(?:data|date|datum|fecha)\b(?![^\d\n]{0,24}\b(?:nascit|scad|pagament|valut|inizi|fine|ritir|birth|due|start|end|geburt|naissance|nacimiento))[^\d\n]{0,30}\Z|"
+                     r"\b(?:fattur|ricevut|scontrin|preventiv|verbal|contratt|ordin|bolla|ddt|relazion|document|tem[ai]\b|compit|verific|invoice|receipt|rechnung|factur)[^\n]{0,40}\b(?:del|dell['’]|di|of|vom|du)\s{0,3}\Z", _I)
+_FATTO_IL = re.compile(r"\b(?:emess\w|emission\w|rilasciat\w|redatt\w|consegnat\w|eseguit\w|effettuat\w|svolt\w|scritt\w|compilat\w|datat\w|stipulat\w|issued|dated|written|submitted|ausgestellt|émise?)\b[^\d\n]{0,16}\Z", _I)
+_UN_POSTO = re.compile(r"(?:(?-i:[A-ZÀ-Ý])[^\W\d_]{0,24}(?:[ '’.-]{1,2}(?:(?:di|del|della|dei|in|sul|nell|a|da)[ '’])?(?-i:[A-ZÀ-Ý])[^\W\d_]{0,24}){0,3}\s{0,2},?\s{1,2})?(?:(?:l[iìí]|add[iìí])['’]?\s{1,2}|(?:il|on|den|le|el)\s{1,2})?(?:(?:luned|marted|mercoled|gioved|venerd)[iìí]['’]?,?\s{1,2}|(?:sabato|domenica),?\s{1,2})?", _I)
+_STACCATA = re.compile(r"[^\n]{1,60}[,;|(–—-]\s{0,3}")   # «Samuele Ricci - 2B - 14/12/2026», «2A, 14 dicembre 2026»
+_MAI_LEI = re.compile(r"\b(?:nat[oaie]\b|nascit|scad|entro\b|valid|fino al?\b|iscritt|assunt|born\b|birth|due\b|expir|until\b|geboren|fällig)[^\n]{0,40}\Z", _I)
+_SE_NON_C_E_ALTRO = re.compile(r"\b(?:pagat|pagament|saldat|valuta|stampat|bonific|paid\b|printed|bezahlt|payé)[^\n]{0,30}\Z", _I)
+
+
 def date_di(testo, di: list[str] = ()) -> tuple[datetime.date | None, list[datetime.date]]:
-    """(la data del documento, quelle fra cui non si sa scegliere). di: «data di nascita» -> [«nascita»]."""
-    oggi, righe = datetime.date.today(), [r for r in _righe(testo) if _CON_L_ANNO.search(r)]
+    """(la data del documento, quelle fra cui non si sa scegliere). di: «data di nascita» -> [«nascita»]. numeri_in_ordine.data_di guarda i viaggi («dal 3 agosto»): qui conta il giorno del documento."""
+    oggi, righe = datetime.date.today(), [(n, r) for n, r in enumerate(_righe(testo)) if _CON_L_ANNO.search(r)]
+    date = [(n, r, da, g) for n, r in righe[:80] for da, g, _fine in numeri_in_ordine._date(r, oggi)]
+    sola = lambda n, r, da: (_UN_POSTO.fullmatch(r[:da]) or _STACCATA.fullmatch(r[:da])) and len(r) - da < 22 and sum(x[0] == n for x in date) == 1  # noqa: E731
     for x in di:
         come = re.compile(_QUALE_DATA.get(x, re.escape(_radice(x))), _I)
-        sue = sorted({g for r in righe for da, g, _f in numeri_in_ordine._date(r, oggi) if come.search(liscio(r[max(0, da - 80):da]))})
-        if sue:
+        if sue := sorted({g for _n, r, da, g in date if come.search(liscio(r[max(0, da - 80):da]))}):
             return (sue[0] if len(sue) == 1 else None), sue
         if x in ("nascita", "scadenza", "birth", "expiry"):   # non c'e' scritta: un'altra data non va bene
             return None, []
-    testa = [r for r in _righe(testo)[:_TESTA] if _CON_L_ANNO.search(r)]
-    da_su, tutte = numeri_in_ordine.data_di("\n".join(testa), oggi), numeri_in_ordine.data_di("\n".join(righe), oggi)
-    if da_su[0] and (not tutte[0] or tutte[0] == da_su[0]):
-        return da_su[0], []
-    if tutte[0] and not da_su[0] and not da_su[1]:
-        return tutte[0], []
-    return None, sorted({*da_su[1], *tutte[1], *filter(None, (da_su[0], tutte[0]))})
+    date = [(n, r, da, g) for n, r, da, g in date if not _MAI_LEI.search(r[max(0, da - 60):da])]
+    buone = [x for x in date if not _SE_NON_C_E_ALTRO.search(x[1][max(0, x[2] - 60):x[2]])] or date
+    for scelte in ([g for _n, r, da, g in buone if _LA_SUA.search(r[max(0, da - 80):da])], [g for _n, r, da, g in buone if _FATTO_IL.search(r[max(0, da - 60):da])],
+                   [g for n, r, da, g in buone if sola(n, r, da)], [g for n, _r, _da, g in buone if n < _TESTA] if len({g for *_x, g in buone}) > 1 else [], [g for *_x, g in buone]):
+        if scelte:
+            return (scelte[0] if len({*scelte}) == 1 else None), sorted({*scelte}) if len({*scelte}) > 1 else []
+    return None, []
 
 
 _IL_PERIODO = re.compile(r"\b(?:period|mes[ei]\b|mensilit|competenz|cedolin|bust[ae] paga|retribuzion|month|pay period|abrechnung|monat|mois|riferiment|consum|bolletta d|fattura d)", _I)
@@ -593,6 +607,24 @@ def _voci_di(testo, di: list[str]) -> list[str]:
     return list({liscio(x): x for x in reversed(fuori) if (len(x) > 1 or x.isdigit()) and len(x) <= 70}.values())[::-1]
 
 
+# che documento e': la parola con cui comincia una delle prime righe
+_GENERE = re.compile(r"[^\w\n]{0,6}(?:(?:oggetto|subject|betreff|objet|asunto)\s{0,2}:\s{0,3})?(?P<g>nota di (?:credito|debito)|nota spese|not[ae] di spesa|fattura|ricevuta|scontrino|preventivo|contratto|verbale|bolletta|bolla|ddt|documento di trasporto|referto|ricetta|certificat[oa]|certificazione unica|attestato|"
+                     r"diploma|busta paga|cedolino|estratto conto|polizza|lettera|ordine|offerta|relazione|curriculum|perizia|delega|disdetta|domanda|modulo|autocertificazione|dichiarazione|planimetria|visura|quietanza|comunicazione|circolare|avviso|sollecito|diffida|procura|mandato|garanzia|"
+                     r"bilancio|rendiconto|convocazione|autorizzazione|licenza|libretto|passaporto|invoice|credit note|receipt|quotation|quote|contract|agreement|letter|report|certificate|payslip|statement|minutes|rechnung|quittung|vertrag|angebot|brief|bescheinigung|facture|re[cç]u|devis|contrat|"
+                     r"attestation|factura|recibo|contrato|presupuesto|fatura|or[cç]amento)(?![^\W_])")
+
+
+def _tipo_di(testo) -> list[str]:
+    """«FATTURA N. 12 DEL…» -> «Fattura»; prima l'etichetta «Tipo documento:». Due diversi fra le prime righe: non si sa."""
+    righe = _righe(testo)
+    if detti := [v for k, v in _etichette(righe) if re.fullmatch(r"tip(?:o|ologia)(?: (?:di |del )?documento)?|(?:document )?type|dokumenttyp|type de document", k) and len(v) < 40]:
+        return list(dict.fromkeys(detti))[:3]
+    trovati = [(n, m["g"]) for n, r in enumerate(righe[:_TESTA]) if (m := _GENERE.match(liscio(r)))]
+    if trovati and trovati[0][0] < 2:
+        trovati = trovati[:1]
+    return list(dict.fromkeys(g.upper() if g == "ddt" else g.capitalize() for _n, g in trovati))
+
+
 def _titolo_di(testo) -> list[str]:
     """Il titolo: dove c'e' scritto «Titolo:», o la prima riga che non e' un nome, una classe o una data."""
     righe = _righe(testo)
@@ -630,7 +662,7 @@ def campi(testo, f: dict) -> list[dict]:
             totale, tutti = numeri_in_ordine.importo_di(testo)
             uno = {"v": totale} if totale is not None else {"fra": tutti} if tutti else {}
         else:
-            tutte = _numero_di(testo, x["di"]) if che == "numero" else _titolo_di(testo) if che == "titolo" else _voci_di(testo, x["di"])
+            tutte = _numero_di(testo, x["di"]) if che == "numero" else _titolo_di(testo) if che == "titolo" else _tipo_di(testo) if che == "tipo" else _voci_di(testo, x["di"])
             uno = {"v": tutte[0]} if len(tutte) == 1 else {"fra": tutte[:6]} if tutte else {}
         fuori.append(uno)
     return fuori
@@ -732,12 +764,14 @@ def _scritto(x: dict, c: dict, due: tuple[str, str] | None, con_l_anno: bool) ->
     if che == "classe":
         return _bella_classe(c["v"], stile or "")
     v = str(c["v"])
+    if che == "tipo":
+        return _pulito(v.upper() if stile and len(stile) > 3 and stile.isupper() else v.lower() if stile and stile.islower() else v)
     if che in ("voce", "titolo") and x.get("nomi") and (chi := _di_persona(v, True)) or che == "voce" and v.isupper() and len(v) > 5 and not re.search(r"\d", v) and not (stile and str(stile).isupper()):
         v = _bel_nome(chi) if x.get("nomi") and chi else v.title() if x.get("nomi") or len(v.split()) < 3 else v.capitalize()
     return _pulito(v)
 
 
-_COSA = {"cognome": "il cognome", "nome": "il nome", "persona": "il nome", "classe": "la classe", "data": "la data", "anno": "l'anno", "mese": "il mese", "anno_mese": "il mese", "mese_anno": "il mese", "numero": "il numero", "importo": "l'importo", "titolo": "il titolo"}
+_COSA = {"cognome": "il cognome", "nome": "il nome", "persona": "il nome", "classe": "la classe", "data": "la data", "anno": "l'anno", "mese": "il mese", "anno_mese": "il mese", "mese_anno": "il mese", "numero": "il numero", "importo": "l'importo", "titolo": "il titolo", "tipo": "il tipo di documento"}
 
 
 def _citato(t) -> str:
@@ -808,7 +842,7 @@ def _eccezione(f: dict, testo: str, senza_nome: bool) -> str:
 def componi(f: dict, file: list[str], testi: dict[str, str], chiesto="", scelte: dict | None = None) -> dict:
     """{"nomi": {file: nuovo}, "gia": [file che si chiamano gia' cosi'], "restano": {file: (perche', detto)}, "dubbi": [{"file", "quale", "fra"}], "vale": si e' capita almeno meta' dei documenti}."""
     chiesto, scelte = str(chiesto or "")[:6000], scelte or {}
-    da_lasciare, generi = _lasciati(chiesto, file)
+    (da_lasciare, generi), senza_esempio = _lasciati(chiesto, file), chiesto.replace(f["esempio"], " ") if f["esempio"] else chiesto   # «es. FATTURA 2026-03-14 Verdolini» non vuol dire «le fatture»
     gambi, restano, dubbi = {}, {}, []
     for x in file:
         if x in da_lasciare:
@@ -816,7 +850,7 @@ def componi(f: dict, file: list[str], testi: dict[str, str], chiesto="", scelte:
         elif x not in testi:
             if dentro_i_documenti.leggibile(x):
                 restano[x] = ("illeggibile", "non si e' potuto leggere")
-        elif suo := _un_altro_genere(chiesto, generi, testi[x]):
+        elif suo := _un_altro_genere(senza_esempio, generi, testi[x]):
             restano[x] = ("altro", f"e' un'altra cosa: «{_citato(suo)}»")
         else:
             nome, mancano, forse = _di_uno(f, testi[x], {k[1]: v for k, v in scelte.items() if k[0] == x})
