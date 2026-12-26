@@ -27,6 +27,14 @@ FRASI = (
      "Note: the program is still asking “{}”, and I haven't answered. Nothing has changed yet.", "Achtung: Das Programm fragt noch „{}“, und ich habe nicht geantwortet. Bisher hat sich nichts geändert.",
      "Attention : le programme demande encore « {} », et je n'ai pas répondu. Pour l'instant, rien n'a changé.", "Atención: el programa todavía pregunta «{}», y no he respondido. Por ahora no ha cambiado nada.",
      "Atenção: o programa ainda pergunta «{}», e eu não respondi. Por agora não mudou nada."),
+    ("Attenzione: nel modulo che ho mandato le persone sono {}, ma da quello che mi hai scritto dovrebbero essere {}. Conviene farlo correggere.",
+     "Note: the form I sent has {} as the number of people, but from what you wrote it should be {}. It's best to have it corrected.", "Achtung: Im Formular, das ich abgeschickt habe, steht als Personenzahl {}, nach deiner Nachricht müssten es aber {} sein. Lass das am besten korrigieren.",
+     "Attention : dans le formulaire que j'ai envoyé, le nombre de personnes est {}, mais d'après ton message ça devrait être {}. Il vaut mieux le faire corriger.", "Atención: en el formulario que he enviado, el número de personas es {}, pero por lo que me has escrito debería ser {}. Conviene pedir que lo corrijan.",
+     "Atenção: no formulário que enviei, o número de pessoas é {}, mas pelo que me escreveste devia ser {}. Convém pedir que o corrijam."),
+    ("Attenzione: nel modulo che ho mandato, in «{}» c'è «{}», ma dovrebbe esserci «{}». Conviene farlo correggere.",
+     "Note: in the form I sent, “{}” says “{}”, but it should say “{}”. It's best to have it corrected.", "Achtung: In dem Formular, das ich abgeschickt habe, steht bei „{}“ „{}“, es müsste aber „{}“ sein. Lass das am besten korrigieren.",
+     "Attention : dans le formulaire que j'ai envoyé, « {} » contient « {} », mais ça devrait être « {} ». Il vaut mieux le faire corriger.", "Atención: en el formulario que he enviado, en «{}» pone «{}», pero debería poner «{}». Conviene pedir que lo corrijan.",
+     "Atenção: no formulário que enviei, em «{}» está «{}», mas devia estar «{}». Convém pedir que o corrijam."),
     ("Attenzione: il disegno non è venuto, il foglio è rimasto vuoto.",
      "Note: the drawing didn't work, the page is still empty.", "Achtung: Die Zeichnung hat nicht geklappt, das Blatt ist leer geblieben.",
      "Attention : le dessin n'a pas marché, la feuille est restée vide.", "Atención: el dibujo no ha salido, la hoja sigue vacía.", "Atenção: o desenho não resultou, a folha continua vazia."),
@@ -208,9 +216,9 @@ _VIRGOLETTE = {"en": "“{}”", "de": "„{}“", "fr": "« {} »", "es": "«{}
 
 
 def _forma(frase: str) -> re.Pattern:
-    """La frase com'e', coi valori al posto di {}: uno fra virgolette non ne contiene altre, uno senza e' un elenco di nomi fra virgolette."""
+    """La frase com'e', coi valori al posto di {}: uno fra virgolette non ne contiene altre, uno senza e' un elenco di nomi fra virgolette, o un numero."""
     pezzi = re.split(r"(«\{\}»|\{\})", frase)
-    return re.compile("".join("«([^\\n]{1,400}?)»" if p == "«{}»" else "(«[^\\n]{1,900}»)" if p == "{}" else re.escape(p) for p in pezzi) + r"\Z")
+    return re.compile("".join("«([^\\n]{1,400}?)»" if p == "«{}»" else "(«[^\\n]{1,900}»|\\d{1,4})" if p == "{}" else re.escape(p) for p in pezzi) + r"\Z")
 
 
 _FORME = tuple((_forma(f[0]), dict(zip(LINGUE, f[1:]))) for f in FRASI)

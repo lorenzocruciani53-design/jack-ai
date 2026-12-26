@@ -120,7 +120,7 @@ from . import quello_giusto  # «la bici 12»: mai la riga di un'altra, ne' un �
 from . import quale_riga  # «la fattura 118»: il numero va cercato anche fra le righe che non si vedono, e mai scambiato con un'altra riga
 from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: si capisce quale voleva
 from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
-from . import dove_scriverlo, guarda_sul_sito, modulo_a_posto, quello_che_ha_gia  # nei moduli dei siti: quello che si sa gia' lo scrive l'app
+from . import dove_scriverlo, guarda_sul_sito, modulo_a_posto, quanti_nel_modulo, quello_che_ha_gia  # nei moduli dei siti: quello che si sa gia' lo scrive l'app
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
@@ -7028,6 +7028,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)   # prima di quello che ci scrive l'app: aprire una pagina cancella gli appunti su quella di prima
     esito = await modulo_a_posto.rimetti(stato, nome, argomenti, esito, lambda n, a: _un_gesto(stato, pc, n, a, modo))   # e' andato a guardare un'altra pagina, e tornando i campi sono vuoti
     esito = await guarda_sul_sito.accanto(stato, nome, argomenti, esito, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «la zona guardala tu sul sito»
+    esito = await quanti_nel_modulo.tariffe(stato, nome, argomenti, esito, lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «i ragazzi hanno 9 e 13 anni», e da che eta' si paga da adulti sta scritto in «Biglietti»
     spunte.com_erano(stato, elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), argomenti), argomenti, davanti, elenco_visto._elenco(stato, nome, argomenti), esito)
     spunte.segna(stato, da_salvare, esito)   # com'erano le caselle quando ha salvato: «spuntata Senza latte», e non l'aveva toccata
     if nome == "pc_elementi" and argomenti.get("cerca") and "non c'e' niente con «" in esito and (qui := quello_che_ha_gia.si_chiama(stato, nome, argomenti, argomenti["cerca"]))[0]:   # «Modifica» qui e' «Apri la scheda»
@@ -7672,12 +7673,14 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     a_vuoto = bool((esito.get("riscontro") or {}).get("a_vuoto"))
     if finale and not a_vuoto:
         lamenti, adesso = stato.setdefault("lamenti_pagina", {}), elenco_visto._elenco(stato, nome, argomenti)
-        come, dette = ha_risposto.della_pagina(elemento, testo, prima, await pagina(), c_era, adesso, lamenti.get(chi) or ())
+        dopo = await pagina()
+        come, dette = ha_risposto.della_pagina(elemento, testo, prima, dopo, c_era, adesso, lamenti.get(chi) or ())
         lamenti[chi] = dette if come == "no" else []
         if come:   # «La richiesta non è stata inviata. Correggi…»: non e' partito niente, e non si dice partito (25/12/2026)
             if come == "no":
                 stato["rifiutato"] = (elemento, " ".join(dette)[:160])
             return ha_risposto.racconta(come, elemento, dette, testo, adesso, argomenti.get("mano") or 1)
+        quanti_nel_modulo.spedito(stato, argomenti, elemento, c_era, [r for r in dopo if r not in prima])   # «Posti prenotati»: per quante persone? A confrontarlo e' fine_lavoro.la_verita
     if manda:
         ha_risposto.segna_conferma(stato, chi, "", "", None)
         stato["mandato_davvero"] = True  # confermato dall'utente e partito (prima mancava: «l'ho mandato» era «falso»)
