@@ -250,7 +250,7 @@ def _da_spuntare(elenco: dict, toccati: set, detto: str) -> list[str]:
         if v[0] == "casella" and v[1] in voluti and v[2].startswith("non "):   # «al posto dei finocchi le arance»: anche se l'ha gia' toccata, adesso non c'e'
             fuori.append(v[1])
             continue
-        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _all_ora_giusta(v[1], detto) or v[1] in via or le_spunte.di_pubblicita(v[1], detto):
+        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _all_ora_giusta(v[1], detto) or v[1] in via or le_spunte.pubblicita_non_chiesta(v[1], detto):
             continue
         if not (le_spunte.la_vuole(v[1], detto) if le_spunte.di_che(v[1]) else _proprio_questa(v[1], elenco, detto) and _la_vuole(_la_cosa(v[1], elenco) if v[0] == "casella" else v[1], detto)):   # «Senza latte»: del latte dice di no, quindi si'
             continue

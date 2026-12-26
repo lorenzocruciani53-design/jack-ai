@@ -41,17 +41,31 @@ _DI_PUBBLICITA = r"(?:pubblicit|reclam|offert|newsletter|promozion|promo\b|scont
 _CASELLA_DI_PUBBLICITA = re.compile(rf"\b{_DI_PUBBLICITA}|\bnovita\b|\b(?:latest|our) news\b|\bneuigkeiten\b|\bnovedades\b|\bnouveautes\b|\bnovidades\b|\btenetemi aggiornat|\bkeep me (?:updated|posted|informed)\b")
 _LA_MANDANO = re.compile(r"\b(?:ricev\w*|iscriv\w*|voglio|vorrei|desider\w*|acconsent\w*|autorizz\w*|accett\w*|consens\w*|invi\w*|mandat\w*|mail|sms|aggiornat\w*|informat\w*|newsletter|receive|subscribe|sign me up|send me|agree|consent|want|keep me|"
                          r"erhalten|abonnier\w*|zusend\w*|mochte|einverstanden|recevoir|abonn\w*|accept\w*|souhait\w*|recibir|suscrib\w*|quiero|acept\w*|receber|subscrev\w*|quero|aceit\w*)\b")
-_NIENTE_PUBBLICITA = re.compile(rf"\b(?:nient\w*|nessun\w*|no|senza|evit\w*|togli\w*|leva\w*|non (?:(?:lo|la|li|le|ne|ci|si|mi|gli) ){{0,2}}(?:voglio|vuole|vogliamo|vogliono|interessa\w*|serv\w*|mand\w*|dev\w* arrivare)|without|don't want|not? (?:any )?|keine?\w*|ohne|"
-                                rf"pas de|sans|sin|nada de|sem)\s(?:[^\W\d_]{{1,12}}\s){{0,3}}{_DI_PUBBLICITA}")
-_LA_VUOLE_PUBBLICITA = re.compile(rf"\b(?:si|iscriv\w*|voglio|vorrei|mi interess\w*|ok (?:al|al)la|subscribe|sign me up)\s(?:[^\W\d_]{{1,12}}\s){{0,3}}{_DI_PUBBLICITA}")
+_QUELLA = rf"(?:{_DI_PUBBLICITA}|novita\b|news\b|updates\b|mailing|neuigkeiten|novedades|nouveautes|novidades)"   # come la chiama chi scrive
+_PRONOMI = r"(?:(?:me|te|ce|lo|la|li|le|ne|ci|si|mi|gli) ){0,2}"
+_NIENTE_PUBBLICITA = re.compile(rf"\b(?:nient\w*|nessun\w*|no|senza|basta|evit\w*|togli\w*|leva\w*|lascia\w* (?:perdere|stare)|non {_PRONOMI}(?:voglio|vuole|vogliamo|vogliono|interessa\w*|serv\w*|mand\w*|invi\w*|iscriv\w*|dev\w* arrivare)|without|don't (?:want|send|need|sign)|do not (?:want|send|need|sign)|"
+                                rf"not? (?:any )?|keine?\w*|ohne|pas de|sans|sin|nada de|sem)\s(?:[^\W\d_]{{1,12}}\s){{0,3}}{_QUELLA}|"
+                                # «le novità non mandarmele, per carità», «la newsletter anche no» (26/12/2026)
+                                rf"\b{_QUELLA}\w{{0,8}}(?:\s[^\W\d_]{{1,12}}){{0,3}}?[,:]?\s(?:anche |grazie |direi |proprio ){{0,2}}(?:no\b(?! problem)|niente\b|non {_PRONOMI}(?:vogli\w*|vuol\w*|vorre\w*|interess\w*|serv\w*|mand\w*|invi\w*|spedi\w*|far\w*|import\w*)|"
+                                r"don't|do not|not (?:wanted|needed|interested)|faccio (?:volentieri )?a meno|nein\b)|"
+                                r"\bnon (?:mi |ci |lo |la )?iscriv\w* (?:a|ad|in) (?:niente|nulla|nessun\w*)\b|\b(?:don't|do not) sign (?:me|us) up (?:for|to) anything\b")
+_LA_VUOLE_PUBBLICITA = re.compile(rf"\b(?:si|iscriv\w*|voglio|vorrei|vuole|mand\w*|mi interess\w*|ok (?:al|al)la|subscribe|sign me up)\s(?:[^\W\d_]{{1,12}}\s){{0,3}}{_QUELLA}|\b{_QUELLA}\w{{0,8}}\s(?:si\b|(?:le |la |mi |ci )(?:voglio|interess\w*))")
 
 
 def di_pubblicita(nome, detto) -> bool:
     """Una casella che fa arrivare pubblicita', e l'utente ha detto che non ne vuole."""
-    n, d = pc_pagina.piano(nome), pc_pagina.piano(detto[:4000]) if isinstance(detto, str) else ""
-    if not _CASELLA_DI_PUBBLICITA.search(n) or not _LA_MANDANO.search(n) or re.search(r"\b(?:non|niente|senza|no|not|don't|nicht|keine?|pas|sin|nao|sem)\b", n):
-        return False
-    return bool(_NIENTE_PUBBLICITA.search(d)) and not _LA_VUOLE_PUBBLICITA.search(_NIENTE_PUBBLICITA.sub(" ", d))
+    d = pc_pagina.piano(detto[:4000]) if isinstance(detto, str) else ""
+    return _fa_arrivare_pubblicita(nome) and bool(_NIENTE_PUBBLICITA.search(d)) and not _LA_VUOLE_PUBBLICITA.search(_NIENTE_PUBBLICITA.sub(" ", d))
+
+
+def _fa_arrivare_pubblicita(nome) -> bool:
+    n = pc_pagina.piano(nome)
+    return bool(_CASELLA_DI_PUBBLICITA.search(n) and _LA_MANDANO.search(n)) and not re.search(r"\b(?:non|niente|senza|no|not|don't|nicht|keine?|pas|sin|nao|sem)\b", n)
+
+
+def pubblicita_non_chiesta(nome, detto) -> bool:
+    """Quella casella non va proposta: ha detto di no, o non ne ha parlato proprio. «Mandatemi le novità del treno storico» e «prenota il treno storico» hanno in comune solo il treno (26/12/2026)."""
+    return _fa_arrivare_pubblicita(nome) and (di_pubblicita(nome, detto) or not re.search(rf"\b{_QUELLA}|\biscriv|\bsubscrib|\bsign me up", pc_pagina.piano(detto[:4000]) if isinstance(detto, str) else ""))
 
 
 def non_la_vuole(nome, detto) -> bool:
