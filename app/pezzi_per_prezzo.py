@@ -852,15 +852,17 @@ def _uguale(scritto: Decimal | None, giusto) -> bool:
 
 
 def sbagliati(stato: dict, a: dict) -> str:
-    """Sta per scrivere in quella colonna un numero che non e' quello del conto, o le righe senza i numeri. La seconda volta identica passa: poi si rilegge il foglio, e si rimette a posto."""
+    """Sta per scrivere in quella colonna un numero che non e' quello del conto, o le righe senza i numeri. La seconda volta identica passa: poi si rilegge il foglio, e si rimette a posto. Una tabella incollata dentro
+    a una casella invece mai: quella non si rimette da sola."""
     z = stato.get("pezzi_per_prezzo")
     if not z or not z["foglio"] or not _e_quel_foglio(z, a.get("file")):
         return ""
     f, che = z["foglio"], a.get("che")
     colonna, firma = per_codice._nome(f["colonna"]), json.dumps([a.get(k) for k in ("che", "righe", "quale", "colonna", "valore", "cerca", "testo")], ensure_ascii=False, sort_keys=True, default=str)[:20_000]
-    if stato.get("pezzi_fermati") == firma:
+    incolla = a.get("azione") == "cambia_testo"
+    if stato.get("pezzi_fermati") == firma and not incolla:
         return ""
-    if a.get("azione") == "cambia_testo":   # la tabella incollata come testo dentro a una casella: cosi' il foglio si rovina (26/12/2026)
+    if incolla:   # la tabella incollata come testo dentro a una casella: cosi' il foglio si rovina (26/12/2026)
         no = ["una colonna di un foglio Excel non si riempie cambiando il testo di una casella"] if "|" in str(a.get("testo")) or "\n" in str(a.get("testo")) else []
         vuote = 0
     else:
@@ -889,7 +891,7 @@ def sbagliati(stato: dict, a: dict) -> str:
     stato["pezzi_fermati"] = firma
     c = _chiamata(z, solo_vuote=not _da_mettere(z)[1])
     al_posto_suo.promessa(stato, [c])
-    return ("NON CAMBIATO: " if a.get("azione") == "cambia_testo" else "NON SCRITTO: ") + "; ".join(no[:12]) + f". La chiamata giusta: {_scritta(c)}"
+    return ("NON CAMBIATO: " if incolla else "NON SCRITTO: ") + "; ".join(no[:12]) + f". La chiamata giusta: {_scritta(c)}"
 
 
 def riguarda(stato: dict, a: dict) -> bool:

@@ -336,6 +336,16 @@ r, detto = richiesta("TOGLI caffè 10", [("pc_file_leggi", {"azione": "leggi", "
 ver(colonna() == GIUSTI, "letti uno per volta, e poi racconta senza aver scritto: li scrive l'app", (colonna(), detto[-900:]))
 r, detto = richiesta("TOGLI caffè 10", [("pc_foglio", {"file": F_, "che": "guarda"})], [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/Macchinette", "file": ["giro di dicembre.txt"]})], VERA, VERA)
 ver(colonna() == GIUSTI, "il foglio l'ha solo guardato: lo legge l'app, e poi lo riempie", (colonna(), detto[-900:]))
+# l'altra volta dal vero: la tabella incollata a pezzi dentro alle caselle, e il foglio rovinato
+incolla = lambda cerca, testo: [("pc_file_cambia", {"azione": "cambia_testo", "file": "soldi.xlsx", "cartella": "Documenti/Macchinette", "cerca": cerca, "testo": testo})]  # noqa: E731
+prepara()
+COM_ERA = [[c.value for c in r] for r in openpyxl.load_workbook(CARTELLA / "soldi.xlsx").active.iter_rows()]
+r, detto = richiesta("TOGLI caffè 10", [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/Macchinette", "file": "giro di dicembre.txt"})], [("pc_file_leggi", {"azione": "leggi", "cartella": "Documenti/Macchinette", "file": "soldi.xlsx"})],
+                     incolla("Trovati", "Trovati | Dovevano esserci | Note\nMacchinetta | Trovati | Dovevano esserci | Note"), incolla("Mercato", "Mercato | 113.3 | 103.30"), incolla("Mercato", "Mercato | 113.3 | 103.30"),
+                     incolla("gettoniera nuova", "138.00 | gettoniera nuova"), VERA)
+ADESSO = [[c.value for c in r] for r in openpyxl.load_workbook(CARTELLA / "soldi.xlsx").active.iter_rows()]
+ver(colonna() == GIUSTI and [[v for n, v in enumerate(r) if n != 2] for r in ADESSO] == [[v for n, v in enumerate(r) if n != 2] for r in COM_ERA] and detto.count("non si riempie cambiando il testo di una casella") >= 2,
+    "la tabella non si incolla dentro alle caselle, nemmeno se insiste: il resto del foglio e' com'era, e la colonna e' giusta", (ADESSO, detto[-900:]))
 (CARTELLA / "giro di dicembre.txt").unlink(), (CARTELLA / "soldi.xlsx").unlink()
 
 # ---- testi enormi e strani: mai lenta
