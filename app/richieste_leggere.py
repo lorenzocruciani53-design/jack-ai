@@ -172,7 +172,7 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
 # loro sparivano le istruzioni di Jack Code e l'elenco dei file, mentre restavano le novita' dell'app (24/12/2026).
 SEMPRE_IN_CODE = frozenset({"leggi_file_progetto", "scrivi_file_progetto", "modifica_file_progetto", "elimina_file_progetto",
                             "elenca_file_progetto", "leggi_file", "scrivi_file", "modifica_file", "esegui_comando",
-                            "mostra_nell_editor", "mostra_anteprima", "leggi_allegato"})
+                            "mostra_nell_editor", "mostra_anteprima", "mostra_sezione", "leggi_allegato"})
 _SCRIVONO = frozenset({"scrivi_file_progetto", "scrivi_file"})   # solo in Jack Code
 _BROWSER = ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi")
 # Questi solo se la richiesta li chiama (sul PC sono tanti e pesano: il posto serve al contenuto dei file).

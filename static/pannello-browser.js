@@ -422,6 +422,11 @@ window.PannelloCode = (function () {
     let visto = "";
     return {
       vero: () => vero,
+      async mostraProgramma(n) { // il terminale con le scritte di quel programma
+        await caricaAttivita();
+        const a = attivita.find((x) => x.n === n);
+        if (a) aggancia(a); else pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "terminale" }));
+      },
       prova,
       vista(v, aperto) { // la vista davanti ("" = pannello chiuso)
         visto = aperto ? v : "";

@@ -353,7 +353,7 @@ def famiglie(descrizione: str) -> frozenset:
     arg = lambda k: (re.search(rf"\b{k}=(.*?)(?=, \w+=|\)$|$)", dentro) or ["", ""])[1]  # noqa: E731
     if nome in ("pc_chiudi", "pc_browser_chiudi"):
         return frozenset({"chiudi"})
-    if nome in ("pc_apri", "pc_browser_apri", "mostra_nell_editor", "mostra_anteprima", "leggi_file", "pc_guardami"):
+    if nome in ("pc_apri", "pc_browser_apri", "mostra_nell_editor", "mostra_anteprima", "mostra_sezione", "leggi_file", "pc_guardami"):
         return frozenset({"apri"})
     if nome == "pc_finestre_sposta":   # nelle risposte salvate c'e' solo il nome
         return frozenset({"apri", "finestra"})

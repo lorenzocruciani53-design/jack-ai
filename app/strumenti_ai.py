@@ -695,7 +695,7 @@ TOOLS_PC = [
                "pacchetti, avviare uno script che finisce). Parte SEMPRE dalla cartella principale (un cd di un comando "
                "prima non vale): per lavorare in una sottocartella usa «cd sottocartella && ...» o i suoi percorsi. Se serve il permesso lo decide la modalita': spiega in "
                "«perche'» a cosa serve. Un comando che non finisce (un server, npm run dev, un watcher) va con «sottofondo»: resta "
-               "acceso mentre tu continui, e ti dice il suo numero e l'indirizzo da aprire con pc_browser_apri; senza, si ferma dopo 2 minuti. "
+               "acceso mentre tu continui, e ti dice il suo numero e l'indirizzo da aprire con pc_browser_apri (quando finisce riparti da solo); senza, si ferma dopo 2 minuti. "
                "Un programma che chiede di scrivere (input) provalo passandogli le risposte in «ingresso».",
                {"comando": {"type": "string", "description": "il comando, es. npm test o python main.py"},
                 "ingresso": {"type": "string", "description": "facoltativo: cio' che l'utente scriverebbe al programma, "
@@ -712,6 +712,11 @@ TOOLS_PC = [
                "(l'utente la vede subito, si aggiorna da sola quando cambi i file).",
                {"percorso": {"type": "string", "description": "pagina da mostrare, relativa alla cartella (es. index.html)"}},
                ["percorso"]),
+    _strumento("mostra_sezione", "Apre una sezione del pannello accanto alla chat: modifiche (che cosa e' cambiato nei file), terminale "
+               "(con «numero» le scritte di quel programma in sottofondo), attivita (i programmi accesi), browser (il tuo), file. Usalo "
+               "quando l'utente vuole vedere, o quando la cosa da guardare e' li' (un errore nel terminale).",
+               {"sezione": {"type": "string", "enum": ["modifiche", "terminale", "attivita", "browser", "file"]},
+                "numero": {"type": "integer", "description": "solo per terminale: il programma"}}, ["sezione"]),
     _strumento("mostra_nell_editor", "Apre un file della cartella nell'editor accanto alla chat (codice, file e "
                "terminale per avviarlo). Usalo quando l'utente vuole vedere il programma che hai scritto.",
                {"percorso": _PERCORSO_PC}, ["percorso"]),
@@ -759,7 +764,9 @@ TOOLS_BROWSER = [
                "e confrontare.",
                {"mano": _MANO_BROWSER, "cerca": {"type": "string", "description": "facoltativo: solo i punti della pagina che ne parlano "
                 "(piu' veloce, su una pagina lunga)"},
-                "parte": {"type": "integer", "description": "facoltativo: 2, 3... per il seguito di una pagina lunga"}}, []),
+                "parte": {"type": "integer", "description": "facoltativo: 2, 3... per il seguito di una pagina lunga"},
+                "rete": {"type": "boolean", "description": "true = solo per il programma che stai provando (localhost): invece del testo, le sue "
+                         "richieste di rete con risposte ed errori"}}, []),
     _strumento("pc_browser_clicca", "Clicca un link, pulsante, casella o campo dell'ULTIMO elenco di quella mano: «numero» e' il "
                "numero a sinistra, «nome» il testo dopo i due punti (se il numero non lo sai basta il nome esatto). Aspetta che la "
                "pagina finisca e ti dice che cosa e' cambiato (CONTROLLO) o che il clic e' andato a vuoto. Non clicca mai "

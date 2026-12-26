@@ -435,6 +435,7 @@ async function apriConversazione(convId, dallInvio = false) {
   if (isMobile()) chiudiSidebar();
   // Non durante un invio (ricarica chiesta dall'invio stesso): a seguire la risposta ci pensa lui, quando finisce.
   if (!inviandoOra) seguiRispostaInCorso(convId);
+  risvegliaJack(convId);
 }
 
 // projectId: se presente la chat nasce dentro quel progetto.

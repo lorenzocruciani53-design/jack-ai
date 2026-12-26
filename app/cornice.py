@@ -1030,7 +1030,7 @@ def main(clic_di_prova: bool = False) -> int:
 
         # Il puntatore: finche' lo muove Jack ha il contorno blu; appena lo prendi tu sfuma via, e resta il tuo.
         si_vede_mio += ((1.0 if di_jack and not uscita else 0.0) - si_vede_mio) * 0.2
-        si_vedono_mani += ((0.0 if uscita or pausa or tuo_fino > adesso else 1.0) - si_vedono_mani) * 0.2
+        si_vedono_mani += ((0.0 if uscita or pausa else 1.0) - si_vedono_mani) * 0.2
         if si_vede_mio < 0.03:
             freccia.nascondi()
         else:
@@ -1052,7 +1052,8 @@ def main(clic_di_prova: bool = False) -> int:
                 else:
                     u.SetWindowPos(W.HWND(freccia.hwnd), W.HWND(-1), *dove, 0, 0, 0x0001 | 0x0010)
 
-        # Le frecce delle mani: una per zona del lavoro, scivolano dove lavora ognuna. Quando il cursore e' dell'utente spariscono.
+        # Le frecce delle mani: una per zona del lavoro, scivolano dove lavora ognuna. Restano anche mentre l'utente muove
+        # il suo mouse: sono di Jack, e si lavora insieme (26/12/2026).
         while len(aiutanti) < len(punti_aiutanti):
             aiutanti.append(Strato(*disegni.grande_aiutante))
             dove_aiutanti.append(None)

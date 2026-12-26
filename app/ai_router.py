@@ -46,6 +46,7 @@ from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si pag
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import file_promesso, team_stampe  # il file promesso e non fatto; le schede del Team in PDF
 from . import posta_pronta  # «manda una mail» senza la posta collegata: pronta, col tasto che la apre nella sua
+from . import veglia  # un programma in sottofondo e' finito: Jack riparte da solo
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
 from . import tabelle_scritte  # la tabella di un Excel scritta come testo, o coi nomi sbagliati: si capisce lo stesso
 from . import documento_di_prima  # «Sì, riassumi i numeri»: il foglio appena fatto si rilegge, i numeri non si inventano
@@ -973,7 +974,7 @@ _ETICHETTE_CODICE = {"leggi_file_progetto": "Leggo", "scrivi_file_progetto": "Sc
                      "modifica_file_progetto": "Modifico", "elimina_file_progetto": "Elimino",
                      "leggi_file": "Leggo", "scrivi_file": "Scrivo", "modifica_file": "Modifico",
                      "elimina_file": "Elimino", "ripristina_file": "Riporto com'era",
-                     "mostra_anteprima": "Apro l'anteprima di", "mostra_nell_editor": "Apro nell'editor"}
+                     "mostra_anteprima": "Apro l'anteprima di", "mostra_nell_editor": "Apro nell'editor", "mostra_sezione": "Apro"}
 
 
 def _etichetta_passo(nome: str, argomenti: dict) -> str:
@@ -3566,6 +3567,9 @@ async def chat_completion(
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
     estranei.inizio(stato, immagini=bool(image_data_url or video_frames or del_progetto.get("dai_file")), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
+    if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
+        if isinstance(messages[-1]["content"], str):
+            messages[-1]["content"] += "\n\n" + nota
     if cielo.guardato(cielo_visto):   # guardato davvero: tra i passi si vede, e «ho controllato le previsioni» e' vero
         stato["passi"] = [_etichetta_passo("meteo", {"luogo": guarda.luogo})]
         stato["quaderno"].registra("meteo", {"luogo": guarda.luogo}, cielo_visto, "")
@@ -5146,6 +5150,14 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         stato["editor_aperto"] = True
         _evento("editor", json.dumps({"percorso": file}, ensure_ascii=False))
         return f"{file} aperto nell'editor accanto alla chat."
+    if nome == "mostra_sezione":
+        sezione = str(argomenti.get("sezione") or "")
+        if sezione not in SEZIONI:
+            return f"Errore: sezione non valida ({', '.join(SEZIONI)})."
+        if luogo.get("telefono"):
+            return "L'utente e' al telefono: li' le sezioni non ci sono. Raccontagli tu quello che voleva vedere."
+        _evento("sezione", json.dumps({"sezione": sezione, "numero": argomenti.get("numero") or 0}))
+        return f"Sezione «{SEZIONI[sezione]}» aperta accanto alla chat."
     if nome == "programma_acceso":
         return await _programma_acceso(stato, luogo, base, argomenti)
     if nome not in azioni:
@@ -5187,6 +5199,10 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         return _errore_file(esito, esito.get("errore"))
     if azione == "attivita_avvia":
         _evento("attivita", json.dumps({"numero": esito.get("n")}))
+        if esito.get("accesa"):
+            await veglia.segui(utente, str(stato["conv_id"]), luogo["pc"], base, esito)
+            return (_detto_acceso(esito) + "\nSe finisce o si rompe Jack riparte da solo in questa chat: non restare a ricontrollarlo. "
+                    "Se devi aspettarlo per andare avanti, di' all'utente che riprendi appena finisce e chiudi la risposta.")
         return _detto_acceso(esito)
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
         _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
@@ -5213,6 +5229,9 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         di = f" Era una modifica fatta da {esito['di']}, non da questa chat: dillo all'utente." if esito.get("di") else ""
         return f"{esito['percorso']}: {esito.get('esito')}.{di}"
     return str(esito.get("testo") or "")
+
+
+SEZIONI = {"modifiche": "Modifiche", "terminale": "Terminale", "attivita": "Attività in background", "browser": "Browser", "file": "File"}
 
 
 def _detto_acceso(e: dict) -> str:
@@ -5242,6 +5261,9 @@ async def _programma_acceso(stato: dict, luogo: dict, base: dict, argomenti: dic
     esito = await collegamento_pc.chiedi(utente, luogo["pc"], f"attivita_{azione}", {**base, "numero": numero, "testo": str(argomenti.get("testo") or "")})
     if not esito.get("ok"):
         return f"Errore: {esito.get('errore')}"
+    if azione != "scrivi":
+        await veglia.visto(utente, str(stato.get("conv_id") or ""), esito.get("attivita") or [] if azione == "elenco"
+                           else [{**esito, "accesa": False}] if azione == "ferma" else [esito])
     if azione == "elenco":
         return "\n".join(_detto_acceso(x) for x in esito.get("attivita") or []) or "Nessun programma in sottofondo."
     return "Scritto: leggi che cosa risponde." if azione == "scrivi" else _detto_acceso(esito)
@@ -6380,6 +6402,10 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
                                                      "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima")}
+    if nome == "pc_browser_leggi" and argomenti.get("rete") is True:
+        if versione.isdigit() and int(versione) < 21:
+            return f"Jack su {pc['nome']} si deve ancora aggiornare: le richieste di rete per ora non le vede. Leggi gli errori della pagina e le scritte del programma."
+        a["rete"] = True
     if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
         if vuole := lavoro_pc.cosa_vuole(estranei.chiesto_da_lui(stato)):
             a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito
