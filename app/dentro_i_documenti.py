@@ -48,8 +48,26 @@ def serve(chiesto) -> bool:
 
 
 def rinomina_da_dentro(chiesto) -> bool:
+    from . import nomi_da_dentro   # solo qui: si appoggia a questo
     c = str(chiesto or "")[:6000]
-    return bool(_DA_DENTRO.search(c)) and not nomi_da_esempio.esempio(c)
+    return (bool(_DA_DENTRO.search(c)) or bool(nomi_da_dentro.forma(c))) and not nomi_da_esempio.esempio(c)
+
+
+# «aggiungi bis in fondo», «scrivi OLD davanti», «quello chiamalo Rossi recupero», «la parola saldo»: parole che l'utente vuole nei nomi (26/12/2026: «… bis» non passava, perche' nel tema non c'e' scritto)
+_NEI_NOMI = re.compile(r"(?<!cartella )(?<!cartelle )(?<!folder )(?<!file )[«\"“](?P<a>[^«»\"“”\n]{1,60})[»\"”]|\b(?:la|una|le|the|das|la)\s{1,3}(?:parol[ae]|scritt[ae]|sigl[ae]|word|wort|mot|palabra|palavra)\s{1,3}(?P<b>[^\s,.;:!?«»\"“”]{1,30})|"
+                       r"\b(?:aggiung\w{1,8}|mett\w{1,8}|scriv\w{1,8}|ci (?:va|metti|vuole|voglio)|add|append|put|füge|ajoute\w{0,2}|a[nñ]ad\w{1,4}|agrega\w{0,2}|adicion\w{1,4})\s{1,3}(?:(?:in fondo|alla fine|davanti|dopo|in coda|all['’]inizio|anche|solo|un|uno|una)\s{1,3}){0,3}"
+                       r"(?!(?:i|il|lo|la|gli|le|l['’]|un|una|tutt\w|quell\w|quest\w|ogni|al|alla|allo|in|nel\w{0,2}|su\w{0,2}|con|col|per|a|the|all|every|to|prima|dopo|cognome|nome)\b)(?P<c>[^\s,.;:!?«»\"“”]{1,20}(?: [^\s,.;:!?«»\"“”]{1,20})?)(?=\s{1,3}(?:in fondo|alla fine|davanti|dopo|in coda|at the|al nome)|\s{0,3}(?:[,.;:!?)\n]|$))|"
+                       r"\b(?:chiamal[aoei]|chiamarl[aoei]|(?:la|lo|le|li) chiam[ia]|(?:deve|devono|dovrebbe) (?:chiamarsi|diventare)|rinominal[aoei] in|call (?:it|them)|name (?:it|them))\s{1,3}(?:invece\s{1,3})?(?!(?:con|col|coi|come|così|cosi|per|in|usando|mettendo|secondo|tutt\w|with|by|as|using)\b)(?P<d>(?:(?!\.\s)[^\n,;:!?«»\"“”]){1,60})", _SI)
+_NON_SONO_PAROLE_SUE = frozenset("""il lo la i gli le un uno una di del della dei delle degli e ed o a al alla con col per in nel nella da dal prima dopo poi anche solo invece davanti fondo fine inizio nome nomi cognome cognomi classe data date anno mese numero
+importo titolo file cartella documento documenti parola ordine posto quello quella quelli quelle questo questa tutti tutte ogni the a an of to in with file files folder name names first last date number""".split())
+
+
+def parole_dette(chiesto) -> set[str]:
+    """Le parole che l'utente ha detto di mettere nei nomi, senza quelle dell'esempio: «per esempio Rossi Anna 2B» non e' il nome di nessuno."""
+    from . import nomi_inventati
+    c = nomi_inventati._ESEMPIO.sub(" ", str(chiesto or "")[:6000])
+    detto = " ".join(m[m.lastgroup] for m in _NEI_NOMI.finditer(c))
+    return {str(int(p)) if p.isdigit() and len(p) < 5 else p for p in re.findall(r"[^\W_]+", liscio(detto).replace("'", " "))} - _NON_SONO_PAROLE_SUE
 
 
 def quali(chiesto, cartella: str, file: list[str], di_tutti: bool, foto: bool = False) -> list[str]:

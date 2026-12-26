@@ -138,6 +138,7 @@ from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni
 from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
 from . import nomi_puliti  # «togli il numero davanti, la scritta DEF e le lineette basse»: i nomi li fa il codice
+from . import nomi_da_dentro  # «rinominali con cognome, nome e classe»: i nomi li compone il codice, da quello che c'e' scritto dentro
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
 from . import spunte  # le caselle: quelle che vuole l'utente, e quelle che Jack dice di aver spuntato
@@ -5469,6 +5470,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             in_piu = da_dire + in_piu
             if no:
                 return no
+        if azione == "rinomina":
+            a = nomi_da_dentro.col_punto(a)   # «2A docx» su un .docx (26/12/2026)
         if azione == "rinomina" and isinstance(a.get("nomi"), list):
             coppie = [da_non_scrivere.nomi_giusti(stato, str(n)) for n in a["nomi"]]
             a["nomi"], in_piu = [n for n, _ in coppie], "".join(dict.fromkeys(nota for _, nota in coppie))
@@ -5538,8 +5541,16 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             letti = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "cartella": a.get("cartella"), "file": da_aprire}, attesa=60)
             scritti = await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
             if any(dentro_i_documenti.letto(stato, f) for f in da_aprire):
-                return "NON RINOMINATO ANCORA: il nome nuovo sta scritto dentro ai file, e questi non li avevi letti. Li ho aperti io:\n\n" + scritti + "\n\nAdesso rifai «rinomina» coi nomi giusti, per tutti."
-        if azione == "rinomina" and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato)) or nomi_inventati.fermo(stato, azione, a, estranei.intera(stato))):
+                return "NON RINOMINATO ANCORA: il nome nuovo sta scritto dentro ai file, e questi non li avevi letti. Li ho aperti io:\n\n" + scritti + "\n\nAdesso rifai «rinomina» coi nomi giusti, per tutti." + await _coi_nomi(stato, pc, nomi_da_esempio.cartella(a))
+        if azione == "rinomina" and nomi_da_dentro.forma(intera := estranei.intera(stato)):   # «con cognome, nome e classe, li hanno scritti all'inizio»: i nomi li compone il codice (26/12/2026)
+            if li := nomi_da_dentro.serve(stato, a, intera):
+                await _coi_nomi(stato, pc, li)
+            a, altro, no = nomi_da_dentro.sistema(stato, a, intera)
+            in_piu += altro
+            if no:
+                al_posto_suo.promessa(stato, nomi_da_dentro.promesse_di(stato, a))
+                return no
+        if azione == "rinomina" and not nomi_da_dentro.suoi(stato, a) and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato)) or nomi_inventati.fermo(stato, azione, a, estranei.intera(stato))):
             return no
         in_piu += nomi_inventati.rimasti(stato)
         a = quale_file.arrivo(stato, azione, a)
@@ -5583,7 +5594,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return _errore_del_pc(pc, esito)
         seguito = f"\n({esito['seguito']})" if esito.get("seguito") else ""   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
         if esito.get("documenti"):
-            return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")}, pc) + seguito
+            return await _leggi_documenti(stato, esito, {**argomenti, "cerca": a.get("cerca")}, pc) + seguito + await _coi_nomi(stato, pc, nomi_da_dentro.dove(esito))
         da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         if azione == "foglio":
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
@@ -5702,6 +5713,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     quale_versione.rimessa(stato, azione, a, esito)
     in_piu += quale_versione.di_prima(a, esito)
     dentro_i_documenti.rinominati(stato, azione, esito)
+    nomi_da_dentro.segna(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
     una_sola_riga.segna(stato, azione, a, esito)
     riga_nominata.segna(stato, azione, a, esito)
@@ -5821,7 +5833,7 @@ async def _dove_ha_detto(stato: dict, pc: dict, a: dict) -> None:
 async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     """Sotto l'elenco di una cartella da mettere in ordine: i file gia' divisi con le regole dell'utente. Quelli che dal nome non dicono niente si leggono (25/12/2026)."""
     chiesto = estranei.intera(stato)
-    if not (in_ordine.vuole(chiesto) or in_quale_cartella.vuole(chiesto)):
+    if not (in_ordine.vuole(chiesto) or in_quale_cartella.vuole(chiesto)) or nomi_da_dentro.e_solo_questo(chiesto):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
 
@@ -5946,18 +5958,38 @@ async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> s
 async def _aperti_da_me(stato: dict, pc: dict, testo: str, per_forza: bool = False) -> str:
     """Sotto l'elenco di una cartella, quando la risposta sta scritta dentro ai file: li apre l'app, tutti insieme. Un'AI ne apriva due su sei e si fermava (25/12/2026)."""
     chiesto = estranei.intera(stato)
-    if in_ordine.vuole(chiesto) or not (per_forza or dentro_i_documenti.serve(chiesto)):
+    if in_ordine.vuole(chiesto) and not nomi_da_dentro.e_solo_questo(chiesto) or not (per_forza or dentro_i_documenti.serve(chiesto)):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
     quali = dentro_i_documenti.quali(chiesto, cartella, file, da_un_file.di_tutti(cartella), bool(stato.get("legge_foto"))) if cartella else []
     if not quali or all(dentro_i_documenti.letto(stato, f) for f in quali):
-        return ""
+        return await _coi_nomi(stato, pc, cartella, file)
     esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": cartella, "file": quali}, attesa=60)
     if not esito.get("documenti"):
         return ""
     foto = [f for f in file if scritte_foto.e_foto(f) and f not in quali] if stato.get("legge_foto") else []
     return "\n\nLI HO GIA' APERTI IO, non rileggerli: ecco che cosa c'e' scritto dentro.\n" + await _leggi_documenti(stato, esito, {}) + (
-        f"\n(Li' ci sono anche {len(foto)} foto, che non ho guardato: se una puo' servire, «leggi» col suo nome.)" if foto and len(foto) <= 60 else "")
+        f"\n(Li' ci sono anche {len(foto)} foto, che non ho guardato: se una puo' servire, «leggi» col suo nome.)" if foto and len(foto) <= 60 else "") + await _coi_nomi(stato, pc, cartella, file)
+
+
+async def _coi_nomi(stato: dict, pc: dict, cartella: str, file: list[str] | None = None) -> str:
+    """«Rinominali con cognome, nome e classe: li hanno scritti all'inizio»: i documenti di quella cartella letti tutti, e la «rinomina» coi nomi gia' composti (nomi_da_dentro.py, 26/12/2026). "" = non e' quello che vuole, o non si e' capito."""
+    chiesto = estranei.intera(stato)
+    if not cartella or not nomi_da_dentro.forma(chiesto):
+        return ""
+    if file is None:
+        cartella, file = nomi_da_esempio.nell_elenco((await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": cartella}, attesa=40)).get("testo"))
+    try:
+        da_aprire = nomi_da_dentro.da_leggere(stato, chiesto, cartella, file)
+        for i in range(0, len(da_aprire), 12):
+            letti = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": cartella, "file": da_aprire[i:i + 12]}, attesa=60)
+            await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
+        nota, chiamate = await nomi_da_dentro.prepara(stato, chiesto, cartella, file, lambda m, gettoni: _una_riga(m, _solo_riservate(stato), in_quale_cartella.TEMPO, gettoni))
+    except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, il lavoro si fa come prima
+        print(f"[nomi da dentro] saltato: {type(exc).__name__}")
+        return ""
+    al_posto_suo.promessa(stato, chiamate)
+    return nota
 
 
 def _righe_intere(letti: dict[str, dict]) -> dict[str, list[str]]:
