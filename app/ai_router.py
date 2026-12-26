@@ -37,6 +37,7 @@ from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import si_corregge  # «dal quattro al dieci, anzi no, all'undici»: vale l'ultima cosa che ha detto
+from . import mai_letti  # numeri da scrivere nel foglio mai letti da nessuna parte: prima si aprono i documenti
 from . import medie  # la media, il piu' alto, «quante volte sopra 140», le battute di un copione: i conti li fa il codice
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
@@ -5400,6 +5401,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     modo = stato.get("modo") or permessi_code.PREDEFINITO
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
+    if azione in ("foglio", "scrivi") and not pronto and (no := await _prima_si_legge(stato, pc, "pc_foglio" if azione == "foglio" else nome, a)):
+        return no
     if azione == "foglio" and (no := per_codice.sbagliati(stato, a, estranei.intera(stato))):   # il numero che sta per scrivere non e' la somma di quei documenti (25/12/2026)
         return no
     if azione in ("foglio", "cambia_testo", "sposta_righe") and (no := quale_dei_due.nel_file(stato, a, estranei.chiesto(stato), estranei.intera(stato))):   # «segna che Conti ha pagato», e nel foglio ci sono Conti Sara e Conti Paolo
@@ -5570,10 +5573,30 @@ async def _le_versioni(stato: dict, pc: dict, leggere: dict) -> str:
     return quale_versione.nota(stato, estranei.intera(stato), ultimo) if ultimo else ""
 
 
-async def _aperti_da_me(stato: dict, pc: dict, testo: str) -> str:
+async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
+    """Sta per scrivere numeri mai letti da nessuna parte: l'app apre i documenti di cui parla l'utente, e glieli mette davanti (mai_letti.py). "" = si scrive."""
+    chiesto = estranei.intera(stato)
+    letture = mai_letti.dove(stato, nome, a, chiesto)
+    pc = pc or (_pc_scelto(stato, a.get("pc")) if letture else "")
+    if not letture or isinstance(pc, str) or _troppo_vecchio(pc):
+        return ""
+    for lettura in letture:
+        esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", lettura, attesa=40)
+        if not esito.get("ok"):
+            continue
+        if lettura["azione"] == "leggi":
+            letti = await _leggi_documenti(stato, esito if esito.get("documenti") else {"documenti": [esito]}, {}) if esito.get("documenti") or esito.get("dati") else ""
+        else:
+            letti = await _aperti_da_me(stato, pc, str(esito.get("testo") or ""), True)
+        if letti:
+            return mai_letti.fermo(stato, nome, a, chiesto, letti)
+    return ""
+
+
+async def _aperti_da_me(stato: dict, pc: dict, testo: str, per_forza: bool = False) -> str:
     """Sotto l'elenco di una cartella, quando la risposta sta scritta dentro ai file: li apre l'app, tutti insieme. Un'AI ne apriva due su sei e si fermava (25/12/2026)."""
     chiesto = estranei.intera(stato)
-    if in_ordine.vuole(chiesto) or not dentro_i_documenti.serve(chiesto):
+    if in_ordine.vuole(chiesto) or not (per_forza or dentro_i_documenti.serve(chiesto)):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
     quali = dentro_i_documenti.quali(chiesto, cartella, file, da_un_file.di_tutti(cartella), bool(stato.get("legge_foto"))) if cartella else []
@@ -7796,7 +7819,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(no)
     elif nome == "crea_presentazione":
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
-        if no:
+        if no := no or await _prima_si_legge(stato, None, nome, argomenti):
             return risposta(no)
         try:
             dati = await asyncio.to_thread(presentazioni.crea, argomenti.get("titolo", ""),
@@ -7809,7 +7832,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
-        if no:
+        if no := no or await _prima_si_legge(stato, None, nome, argomenti):
             return risposta(no)
         argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel")
         if documenti.SINONIMI.get(che, che) == "excel" and stato.get("fogli_visti") and (suo := pronti_fogli.al_suo_posto(estranei.intera(stato), argomenti.get("fogli"), stato["fogli_visti"])):
