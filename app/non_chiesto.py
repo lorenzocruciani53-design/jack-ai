@@ -193,14 +193,17 @@ def solo_una_domanda(chiesto) -> bool:
 # Un nome nuovo si puo' chiedere in tanti modi: «rinomina», «chiamalo», «metti davanti la data», «numerali», «cognome e nome», «togli i trattini». Se non c'e' niente di tutto questo, il file si chiama come prima.
 _DEI_NOMI = re.compile(r"(?i)\b(?:rinomin|nomin|nom[ei]\b|cognom|chiam|titol|intitol|etichett|numer|ordin|in fila|davanti|prefiss|suffiss|maiuscol|minuscol|trattin|lineett|underscore|spazi|accent|codic|sigl|format|scritt[aeio]\b.{0,20}\bfile|estension|"
                        r"data (?:prima|all'inizio)|(?:prima|all'inizio|in testa|in fondo|alla fine) (?:de|la data|il|l')|tipo [\"«“]|cosi'?:|così:|renam|names?\b|call|label|titl|number|order|sort|prefix|suffix|upper|lower|dash|"
-                       r"umbenenn|benenn|namen?s?\b|nenn|hei[sß]|nummer|reihenfolge|renomm|noms?\b|nomm|appel|intitul|num[eé]rot|ordre|renombr|nombr|llam|numer|orden|renome|nomes?\b|chame|t[ií]tul|ordem)")
+                       r"divent|\bbecom|devien|devenir|convi[eé]rt|passar? a ser|umbenenn|benenn|namen?s?\b|nenn|hei[sß]|nummer|reihenfolge|renomm|noms?\b|nomm|appel|intitul|num[eé]rot|ordre|renombr|nombr|llam|numer|orden|renome|nomes?\b|chame|t[ií]tul|ordem)")
 
 
 def nome_nuovo(stato: dict, azione: str, argomenti: dict, chiesto) -> str:
     """«Rinomino per tenere traccia della modifica»: nessuno gliel'ha chiesto, e dopo l'agenda non la trovava piu' nemmeno lei (26/12/2026). "" = si puo'. Una volta sola per file."""
     if azione != "rinomina" or not si_capisce(chiesto) or _DEI_NOMI.search(chiesto):
         return ""
-    file = argomenti.get("file")
+    file, piatto = argomenti.get("file"), " ".join(re.findall(r"\w+", str(chiesto).lower()))
+    nuovi = argomenti.get("nomi") if isinstance(argomenti.get("nomi"), list) else [argomenti.get("nomi") or argomenti.get("nome") or argomenti.get("in")]
+    if any(len(n) >= 3 and f" {n} " in f" {piatto} " for n in (" ".join(re.findall(r"\w+", re.sub(r"\.\w{1,5}\Z", "", re.split(r"[\\/]", str(x or ""))[-1]).lower())) for x in nuovi)):
+        return ""   # il nome nuovo l'ha detto lui
     chiave = json.dumps(file, ensure_ascii=False, default=str)[:400]
     if chiave in stato.setdefault("nomi_nuovi_fermati", set()):
         return ""

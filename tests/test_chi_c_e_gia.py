@@ -137,9 +137,9 @@ ver(griglia(lis)[10:] == [["Manicure", 15, "=B11*0.9"]], "una nuova si aggiunge 
 listino()
 prima = lis.read_bytes()
 r = usa(stato("Metti nel listino.xlsx dei Documenti la piega a 25 euro"), **FOGLIO, foglio="Servizi", righe=[{"Servizio": "Piega", "Prezzo": 25}])
-ver(lis.read_bytes() == prima and "c'e' gia'" in r and '"che": "compila"' in r and '"Prezzo": "25"' in r and "anche_doppie" in r, "non si capisce se cambiarla o metterne un'altra: si ferma, con la chiamata pronta", r)
-pronta = json.JSONDecoder().raw_decode(r[r.index('{"che": "compila"'):])[0]
-r = usa(stato("Metti nel listino.xlsx dei Documenti la piega a 25 euro"), file="Documenti/listino.xlsx", foglio="Servizi", **pronta)
+ver(lis.read_bytes() == prima and "c'e' gia'" in r and '"che": "scrivi"' in r and '"valore": 25' in r, "la piega c'e' gia': non se ne aggiunge un'altra, e la chiamata che cambia il prezzo e' pronta", r)
+pronta = json.JSONDecoder().raw_decode(r[r.index('{"file"'):])[0]
+r = usa(stato("Metti nel listino.xlsx dei Documenti la piega a 25 euro"), **pronta)
 ver(griglia(lis) == con({"Piega": 25}), "e la chiamata pronta funziona", (r, pronta))
 listino()
 r = usa(stato("Aggiungi un'altra piega, da 25 euro, nel listino.xlsx dei Documenti"), **FOGLIO, foglio="Servizi", righe=[{"Servizio": "Piega", "Prezzo": 25}])

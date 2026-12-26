@@ -65,6 +65,24 @@ def nominati(chiesto) -> list[str]:
     return list(dict.fromkeys(fuori))[:MASSIMO + 1]
 
 
+# «Nell'agenda di gennaio, quella nei Documenti, sposta Marini alle 17»: il nome non e' scritto come un file, ma si capisce. L'AI ha spostato due volte il file, invece della riga (26/12/2026).
+_A_PAROLE = re.compile(r"(?i)\b(?:nell['’]\s?|nel(?:la)?\s|sull['’]\s?|sul(?:la)?\s|dell['’]\s?|del(?:la)?\s|l['’]\s?|il\s|la\s)(?:mi[oa]\s|nostr[oa]\s)?(?P<che>agenda|calendario|programma|orario|registro|scaletta|planning|promemoria|elenco|lista|foglio|file|documento|tabella)"
+                       r"(?P<di>(?:\s(?:di|del|dei|della|delle|degli|per|con)(?:\s(?:il|la|i|le|gli))?\s[^\W\d_]{3,20}|\s(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|20\d\d)){0,3})(?!\.\w)")
+_NON_NEL_NOME = frozenset("di del dei della delle degli per con il la i le gli mio mia nostro nostra".split())
+
+
+def _a_parole(chiesto) -> list[str]:
+    """Il documento detto a parole, col posto dove sta: «Documenti/agenda gennaio». Solo quando c'e' da spostare l'ora di una cosa scritta li' dentro."""
+    from . import ora_nella_riga   # solo qui: serve soltanto per questo
+    if not isinstance(chiesto, str) or not ora_nella_riga.voluta(chiesto):
+        return []
+    fuori = []
+    for m in _A_PAROLE.finditer(chiesto[:3000]):
+        if dove := da_un_file._dove_sta(chiesto[:3000], m.start(), m.end()):
+            fuori.append(f"{dove}/{' '.join([m['che'], *(p for p in m['di'].split() if p.lower() not in _NON_NEL_NOME)])}")
+    return list(dict.fromkeys(fuori))[:1]
+
+
 # ---- quello che si e' letto in questa chat
 
 def _radici(t) -> frozenset:
@@ -127,7 +145,7 @@ def subito(stato: dict) -> tuple[str, dict] | None:
     visti = {re.split(r"[\\/]", str(d))[-1].lower() for d in stato.get("fogli_visti") or ()}
     if da_un_file.rifatto(chiesto):   # «traduci welcome.txt»: quello si fa in una chiamata sola, senza leggerlo prima
         return None
-    file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)] or ripresi(stato)
+    file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)] or ripresi(stato) or _a_parole(estranei._richiesta(stato))
     if stato.get("luogo_pc"):   # Jack Code: «vendite.csv» sta nella cartella del progetto, e quella la legge l'AI. Qui solo «nei Documenti», «sul desktop»
         file = [f for f in file if re.match(r"(?i)(?:documenti|documents|desktop|scrivania|downloads?|scaricati)[\\/]", f)]
     return ("pc_file_leggi", {"azione": "leggi", "file": file}) if 1 <= len(file) <= MASSIMO else None

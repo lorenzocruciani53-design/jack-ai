@@ -69,6 +69,8 @@ class Autoscuola:
                 return f"Cliccato «{nome}». (CONTROLLO: «Cambio automatico» adesso e' {'spuntata' if self.auto else 'non spuntata'}.)\n\n{self.pagina()}"
             if nome == "Aggiungi guida":
                 g = (self.v["Giorno"], self.v["Ora"], self.v["Allievo"], self.v["Istruttore"], self.v["Percorso"], "Automatico" if self.auto else "Manuale")
+                if any(x[:3] == g[:3] for x in self.guide):
+                    return f"Cliccato «{nome}». (CONTROLLO: il programma ha risposto «{g[2]} ha gia' una guida il {g[0]} alle {g[1]}.». Aveva solo «OK», e l'ho gia' chiuso.)\n\n{self.pagina()}"
                 FATTI.append(g)
                 self.guide.append(g)
                 self.pulisci()
@@ -106,6 +108,26 @@ ver("la riga lasciata fuori la dice, e dice perche'", any("NON registrata: «ven
 prova("il giorno c'era gia' scritto", [una(r) for r in RIGHE[1:]], Autoscuola("18/01/2027"))
 _r, viste = prova("ripreme «Aggiungi» col modulo vuoto", [una(r) for r in RIGHE[1:]], dopo=([("pc_clicca_elemento", {"nome": "Aggiungi guida"})],))
 ver("la riga vuota non parte", any(v.startswith("NON PREMUTO: le righe sono gia' registrate") for v in viste), viste[-1][:300])
+# l'AI scrive «no» in tutte e cinque, e il foglio dell'ultima dice «automatico» (26/12/2026, con un'AI vera)
+NO = [{**una(r), "Cambio automatico": "no"} for r in RIGHE[1:]]
+_r, viste = prova("cambio automatico dimenticato", NO)
+ver("lo dice: «Cambio automatico» spuntata, perche' nel documento c'e' scritto", any("«Cambio automatico» spuntata, perche' nel documento c'e' scritto «automatico»" in v for v in viste), [v[:900] for v in viste][-2:])
+_r, viste = prova("istruttore della riga sopra", [*NO[:2], {**NO[2], "Istruttore": "Gino Sala"}, *NO[3:]])
+ver("lo dice: l'istruttore e' quello della riga", any("in «Istruttore» ci va «Rita Monti»" in v for v in viste), [v[:900] for v in viste][-2:])
+ancora = ("pc_ognuno", {"dove": "schermo", "fai": "compila", "righe": [{**x, "Ora": x["Ora"].zfill(5), "Allievo": " ".join(reversed(x["Allievo"].split()))} for x in NO], "pulsante": "Aggiungi guida"})
+_r, viste = prova("le rimanda tutte scritte in un altro modo", NO, dopo=([ancora],))
+ver("e non ne preme nemmeno una", any(v.startswith("REGISTRATE 0 RIGHE") for v in viste), viste[-1][:400])
+# una c'era gia': le altre quattro si registrano lo stesso, e lo si dice
+c_era = Autoscuola()
+c_era.guide.append(("20/01/2027", "11:00", "Conti Sara", "Monti Rita", "Autostrada", "Manuale"))
+r, volte = jack(c_era, CHIESTO, [("pc_finestre", {"porta_davanti": "Guide"})], [("pc_clicca_elemento", {"nome": "Guide"})], [("pc_ognuno", {"dove": "schermo", "fai": "compila", "righe": NO, "pulsante": "Aggiungi guida"})], "Ne ho inserite quattro; quella di Sara Conti c'era già.")
+ver("una c'era gia': le altre quattro ci sono", [(g[0], g[1], g[2], g[3], g[5]) for g in FATTI] == [g for g in GIUSTE if g[2] != "Conti Sara"], FATTI)
+ver("e dice quale non ha registrato, e perche'", any("REGISTRATE 4 RIGHE SU 5" in v and "NON registrata: «mercoledì 20 · 11:00 · Conti Sara" in v and "ha gia' una guida il 20/01/2027" in v for v in visti(volte)), [v[:900] for v in visti(volte)][-2:])
+# una riga alla volta, con la fila di gesti: la casella dell'ultima
+passi = [{"fai": "scegli", "nome": "Allievo", "testo": "Marra Elisa"}, {"fai": "scegli", "nome": "Istruttore", "testo": "Vinci Carlo"}, {"fai": "scrivi", "nome": "Giorno", "testo": "sabato 23", "sostituisci": True}, {"fai": "scegli", "nome": "Ora", "testo": "10:00"},
+         {"fai": "scegli", "nome": "Percorso", "testo": "Città"}, {"fai": "clicca", "nome": "Aggiungi guida"}]
+r, volte = jack(Autoscuola(), CHIESTO, [("pc_finestre", {"porta_davanti": "Guide"})], [("pc_clicca_elemento", {"nome": "Guide"})], [("pc_passi", {"dove": "schermo", "passi": passi})], "Ecco.")
+ver("a mano: non si aggiunge Elisa col cambio manuale", not any(g[2] == "Marra Elisa" and g[5] == "Manuale" for g in FATTI), (FATTI, [v[:500] for v in visti(volte)][-2:]))
 # quasi tutte sbagliate: non e' una riga strana, e' la chiamata che non va. Non si registra niente
 r, volte = jack(Autoscuola(), CHIESTO, [("pc_finestre", {"porta_davanti": "Guide"})], [("pc_clicca_elemento", {"nome": "Guide"})],
                 [("pc_ognuno", {"dove": "schermo", "fai": "compila", "righe": [{**una(x), "Ora": "mattina"} for x in RIGHE[1:]], "pulsante": "Aggiungi guida"})], "Non ci sono riuscito.")

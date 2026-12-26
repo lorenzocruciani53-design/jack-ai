@@ -15,9 +15,10 @@ INVITA = ("NON CLICCATO: prima salva. In «Mensa» hai cambiato «Senza uova», 
           "NON SCRITTO: «PER ME: chiedere lo sconto» dice agli altri una cosa che negli appunti l'utente ha segnato per se'.",
           "Errore: Non ho toccato niente: l'utente ha parlato di «fatture», e «foto.jpg» non sembra dello stesso tipo. Se invece va bene cosi', ripeti la stessa identica chiamata.",
           "NON MANDATO (niente e' stato scritto ne' mandato): il controllo prima dell'invio ha un dubbio: «Anna» o «Anna Lavoro»?\nRicontrolla. Se sbaglia, rifai la stessa identica azione.",
-          "NON FATTO: questa è «Rossi Anna», e l'utente ha detto proprio «Rossi Annalisa», che è il numero 7: scegli quello. Se vuoi davvero questo, rifai la stessa chiamata.")
+          "NON FATTO: questa è «Rossi Anna», e l'utente ha detto proprio «Rossi Annalisa», che è il numero 7: scegli quello. Se vuoi davvero questo, rifai la stessa chiamata.",
+          "NON RINOMINATO: hai cambiato i titoli. Rifai la stessa chiamata coi nomi giusti.")   # dal 26/12 conta come non fatta: se insiste passa, la terza volta no
 RESTA = ("NON CAMBIATA: «Finocchi» l'hai gia' tolta tu poco fa, e cliccarla ancora la rimette com'era.", "NON CLICCATO: la riga 4 e' «Rossi Anna», e l'utente ha detto «Verdi»: e' la riga 7.", "NON PREMUTO: «Elimina» fa proprio quello che l'utente ha detto di non fare: «non cancellarla».",
-         "NON FATTO: l'utente non ha chiesto di stampare niente.", "Errore: «Rossi Anna» non c'e' in questa finestra.", "NON FATTO: quella che va tolta e' la riga 5. Rifai la stessa chiamata con «quale»: «riga 5».", "NON RINOMINATO: hai cambiato i titoli. Rifai la stessa chiamata coi nomi giusti.")
+         "NON FATTO: l'utente non ha chiesto di stampare niente.", "Errore: «Rossi Anna» non c'e' in questa finestra.", "NON FATTO: quella che va tolta e' la riga 5. Rifai la stessa chiamata con «quale»: «riga 5».")
 for nome in ("pc_clicca_elemento", "pc_foglio", "pc_file_cambia", "crea_promemoria"):
     for detto in INVITA:
         if not Q.fallito(nome, detto):

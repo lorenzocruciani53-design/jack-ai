@@ -16,7 +16,7 @@ import json
 import re
 import unicodedata
 
-from . import conti_giusti, dagli_appunti, dato_rimasto, elenco_visto, estranei, fine_lavoro, nessuno_fuori, numero_detto, pc_pagina
+from . import come_nel_foglio, conti_giusti, dagli_appunti, dato_rimasto, elenco_visto, estranei, fine_lavoro, nessuno_fuori, numero_detto, pc_pagina
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -312,6 +312,9 @@ def righe(stato: dict, chiesto) -> dict | None:
         trovate = leggi(testo, documento, campi, elenco)
         if not trovate:
             return None
+        caselle = [v[1] for v in elenco.values() if v[0] == "casella" and v[1] and not dato_rimasto._DI_SERVIZIO.search(v[1])]
+        for r in trovate:   # «Cambio automatico», quando la riga dice «automatico»
+            r["spunte"] = {} if come_nel_foglio._ne_parla(chiesto, frozenset(p for c in caselle for p in come_nel_foglio._nome(c))) else come_nel_foglio.spunte(testo, r["testo"], caselle)
         gia = {"firma": firma, "chi": chi, "documento": documento, "bottone": bottone, "righe": trovate, "tutta": len(testo) < 5900, "messe": gia.get("messe") if gia.get("documento") == documento and gia.get("messe") else set()}
         stato["righe_pronte"] = gia
     return gia
@@ -339,6 +342,7 @@ def chiamata(p: dict, r: dict, campi: list[dict]) -> str:
             valore = "…"
         if valore is not None:
             passi.append({"fai": "scrivi", "nome": f"{c['tipo']}: {c['nome']}", "testo": valore, **({} if c["tipo"] == "menu a tendina" else {"sostituisci": True})})
+    passi += [{"fai": "spunta" if si else "togli", "nome": f"casella: {nome}"} for nome, si in (r.get("spunte") or {}).items()]
     passi.append({"fai": "clicca", "nome": f"pulsante: {p['bottone']}"})
     dove = {"dove": "schermo"} if p["chi"][0] == "schermo" else {"dove": "browser", "mano": int(p["chi"][2]) if str(p["chi"][2]).isdigit() else 1}
     return "pc_passi con " + json.dumps({**dove, "passi": passi}, ensure_ascii=False)
@@ -441,6 +445,11 @@ def sbagliati(stato: dict, nome: str, a: dict, chiesto) -> str:
         if r["no"] and not _ANCHE_QUELLE.search(chiesto) and not visti.get(chiave):
             visti[chiave] = 1
             return f"NON PREMUTO: negli appunti c'e' scritto che questa non e' stata fatta: «{r['testo']}». L'utente vuole solo quelle fatte: vai alla prossima."
+        adesso = {v[1]: v[2] == "spuntata" for v in stato["elenchi_pc"][p["chi"]].values() if v[0] == "casella" and v[2] in ("spuntata", "non spuntata")}
+        storte = [(k, si) for k, si in (r.get("spunte") or {}).items() if k in adesso and adesso[k] != si]
+        if storte and not visti.get(chiave):
+            visti[chiave] = 1
+            return ("NON PREMUTO: " + "; ".join(f"«{k}» {'va spuntata' if si else 'non va spuntata'}" for k, si in storte[:4]) + f", perche' la riga degli appunti dice «{r['testo']}». Quella giusta: {chiamata(p, r, campi)}")
         return ""
     scritto = liscio((stato.get("documenti_letti") or {}).get(p["documento"]) or "")
     strani = [k for k, v in dati.items() if not any(_uguali(v, x["campi"].get(k, "")) for x in p["righe"]) and " ".join(liscio(v).split()) not in detto and not re.search(rf"(?<!\w){re.escape(' '.join(liscio(v).split()))}(?!\w)", scritto)]

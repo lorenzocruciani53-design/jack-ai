@@ -68,8 +68,12 @@ def _radice(parola: str) -> str:
     return p
 
 
+# «mettimi le foto in Foto»: «mettimi» non e' una parola da cercare nei nomi dei file.
+_ORDINE = re.compile(r"(?:mett|spost|infil|raccogl|sistem|ordin|riordin|divid|smist|separ|organizz|archivi|raggrupp)[aei](?:mi|ti|ci|li|le|lo|la|me[lnt][aeio]|ce[lnt][aeio]|gli[aeo]?)")
+
+
 def _parole(testo: str) -> list[str]:
-    return [p for p in re.findall(r"[^\W\d_]{2,}", liscio(testo).replace("'", " ")) if p not in _VUOTE and len(p) >= 3]
+    return [p for p in re.findall(r"[^\W\d_]{2,}", liscio(testo).replace("'", " ")) if p not in _VUOTE and len(p) >= 3 and not _ORDINE.fullmatch(p)]
 
 
 def _tipo(parole) -> set[str]:
@@ -114,6 +118,8 @@ def regole(chiesto) -> list[dict]:
             elif (x := _MISTA.search(che)) and che[:x.start()].strip():
                 che, avanzo = che[:x.start()], che[x.start():]
             prima = che
+        if not _parole(che) and not i:   # «Nella cartella Cantieri mettimi le foto in Foto»: Cantieri e' quella da dividere, e non e' una parola da cercare nei nomi (26/12/2026)
+            fine = m.end()
         if not che.strip() or _SCRIVE.search(che) or _STA_LI.search(che):
             continue
         fine = m.end()
@@ -125,6 +131,20 @@ def regole(chiesto) -> list[dict]:
         if nome and not _NON_CARTELLE.match(nome) and nome not in [r["in"] for r in fuori] and (r := _regola(nome, che, che, "")):
             fuori.append(r)
     return fuori
+
+
+# «Gli schemi, cioè i PDF», «gli appunti, che sono i file di testo e quelli di Word»: la spiegazione e' la regola, e «borsa a rete.pdf» la parola «schema» nel nome puo' non averla. «Le cose da neonato, cioè le scarpine»: nel nome
+# c'e' «scarpine», e finivano con le foto (26/12/2026).
+_CIOE = re.compile(r"(?i)\b(?:cio[èe]['’]?|ossia|ovvero|vale a dire|che s(?:ono|arebbero)|that is|i\.e\.|meaning|(?:which|that) are|d\. ?h\.|das hei[sß]{1,2}t|das sind|c['’]est[- ][àa][- ]dire|qui sont|es decir|o sea|que s(?:on|[ãa]o)|ou seja|isto [ée])\s(?P<x>[^,;.:!?\n]{2,120})")
+_DI_TESTO = re.compile(r"(?i)\b(?:file|files|documenti|quelli) di testo\b|\btext ?files?\b|\btextdatei\w*|\bfichiers? (?:de )?texte\b|\barchivos de texto\b|\b(?:ficheiros|arquivos) de texto\b")
+
+
+def _spiegata(che: str) -> tuple[set[str], list[str]]:
+    """(i tipi, le parole) detti con «cioè». (set(), []) = non lo spiega."""
+    if not (m := _CIOE.search(che)):
+        return set(), []
+    parole = _parole(_DI_TESTO.sub(" ", m["x"]))
+    return _tipo(parole) | ({"txt", "md", "rtf"} if _DI_TESTO.search(m["x"]) else set()), [_radice(p) for p in parole if not _di_un_tipo(p)]
 
 
 def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
@@ -145,9 +165,14 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
         altre = [p for p in altre if not _NOMI_DEI_DISEGNI.match(p)]
     comuni = [p for p in altre if p in {_radice(x) for x in del_nome}]
     scelte = altre if tutto else comuni or altre[:1]
+    spiegati, sue = _spiegata(che) if not tutto else (set(), [])
+    if spiegati and not sue:
+        tipo, scelte = spiegati, []
+    elif sue and not spiegati:
+        tipo, scelte = set(), [*scelte, *sue]
     if tutto and comuni and set(comuni) <= nomi_propri and len(comuni) == len(set(map(_radice, del_nome))):   # «la casa di Nocera» in «Nocera»: basta Nocera, «contratto NOCERA.pdf» la parola «casa» non ce l'ha
         scelte = comuni
-    if not scelte and not tipo:
+    if not scelte and not tipo and not spiegati:
         scelte = [_radice(p) for p in del_nome if not _di_un_tipo(p)]
     return {"in": nome, "parole": list(dict.fromkeys(scelte)), "nome": [_radice(p) for p in del_nome if not _di_un_tipo(p)], "tipo": tipo, "tutto": tutto, "resto": False, "detto": " ".join(prima.split()).strip(" ,.")[-160:]}
 
@@ -163,6 +188,11 @@ def _al_contrario(testo: str, trovati: list, i: int) -> bool:
     subito = re.split(r"[.;:!?\n]", testo[trovati[primo].end():trovati[primo].end() + 200])[0]
     if _parole(_VERBI.sub(" ", testo[qui:trovati[primo].start()])) or subito.lstrip()[:1] in ("", ",") or not (_parole(subito) or _DOCUMENTI.search(subito) or _IL_RESTO.search(subito)):
         return False   # «Nella cartella Cantieri, sul desktop, ci butto di tutto»: quella e' la cartella da dividere
+    if dopo - primo > 1:   # «Nella cartella Scan metti le ricevute in Ricevute e i temi in Scuola»: dopo l'ultima non c'e' piu' niente da metterci, e la prima e' quella da dividere (26/12/2026)
+        coda = re.split(r"[.;:!?\n]", testo[trovati[dopo - 1].end():trovati[dopo - 1].end() + 200])[0]
+        fra = testo[trovati[dopo - 2].end():trovati[dopo - 1].start()]
+        if not _parole(_VERBI.sub(" ", coda)) and not _DOCUMENTI.search(coda) and not _IL_RESTO.search(coda) and _parole(_VERBI.sub(" ", fra)) and not _MISTA.search(fra):
+            return False
     return dopo - primo > 1 or bool(_TUTTO.search(subito) and _RIGUARDA.search(subito))
 
 
@@ -213,7 +243,13 @@ def _fermo(nome: str, no: list, tipi: list, frasi: str) -> bool:
     gambo, _p, est = nome.rpartition(".")
     intero, detto = liscio(gambo or nome), " ".join(re.findall(r"\w+", liscio(gambo or nome)))
     pezzi = re.findall(r"[^\W\d_]+", intero)
-    return any(est.lower() in quali and (not parole or any(_ha(pezzi, intero, p) for p in parole)) for quali, parole in tipi) or len(detto) >= 6 and " " in detto and re.search(rf"(?<!\w){re.escape(detto)}(?!\w)", frasi) is not None
+    if any(est.lower() in quali and (not parole or any(_ha(pezzi, intero, p) for p in parole)) for quali, parole in tipi):
+        return True
+    # «la lista dei gomitoli lasciala dov'è»: e' «lista gomitoli.txt» (26/12/2026)
+    return len(detto) >= 6 and " " in detto and re.search(rf"(?<!\w){_FRA.join(map(re.escape, detto.split()[:12]))}(?!\w)", frasi) is not None
+
+
+_FRA = r"(?: (?:di|d|del|dell|dello|della|dei|degli|delle|da|dal|dalla|per|al|alla|con|of|the|for|from|with|der|die|das|den|des|von|vom|mit|f[uü]r|de|du|la|le|les|pour|el|los|las|para|do|dos|das|com)){0,2} "
 
 
 def _non_toccare(chiesto) -> list[tuple[str, str]]:

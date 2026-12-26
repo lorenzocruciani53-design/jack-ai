@@ -455,6 +455,12 @@ def solo_quelle(stato: dict, a: dict, chiesto, prova) -> bool:
     return bool(cc) and len(cc) <= len(voci) and all(any(_e_questa(x, c) for c in voci) for x in cc)
 
 
+def _giorni(valori) -> set[tuple[int, int, int]]:
+    """Le date scritte in una riga: «25/12/2026», «2026-12-25»."""
+    t = " | ".join(str(v) for v in valori)[:2000]
+    return {(int(m[3]), int(m[2]), int(m[1])) for m in re.finditer(r"(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?!\d)", t)} | {(int(m[1]), int(m[2]), int(m[3])) for m in re.finditer(r"(?<!\d)(\d{4})-(\d\d)-(\d\d)(?!\d)", t)}
+
+
 def _c_e_gia(a: dict, testo: str) -> list[str]:
     """Le righe che sta per aggiungere e che nel foglio ci sono gia', con lo stesso nome («Del Morellino»)."""
     nuove = a.get("righe")
@@ -470,6 +476,9 @@ def _c_e_gia(a: dict, testo: str) -> list[str]:
         for d in nuove[:100] if isinstance(nuove, list) else []:
             valori = list(d.values()) if isinstance(d, dict) else d if isinstance(d, list) else []
             if uno := next((v for v in valori[:3] if (pp := pulito(v)) and any(len(p) > 2 and not p.isdigit() for p in pp) and (pp in nomi or any(set(n) <= set(pp) and len(pp) - len(n) < 2 for n in nomi))), None):
+                sue = [r for r in righe if any(set(pulito(uno)) & set(pulito(x)) for x in (r[:3] if isinstance(r, list) else list(r.values())[:3]))]
+                if (di_ora := _giorni(valori)) and (di_allora := {g for r in sue for g in _giorni(r if isinstance(r, list) else r.values())}) and not di_ora & di_allora:   # la farmacia del 25 non e' quella del 9: e' un'altra spesa (26/12/2026)
+                    continue
                 fuori.append(str(uno))
     return list(dict.fromkeys(fuori))
 
@@ -480,6 +489,9 @@ def fermo(stato: dict, a: dict, chiesto, prova: str = "") -> str:
         return ""
     voci = _voci(stato, a, chiesto)[1]
     if a["che"] == "aggiungi":
+        nuove = [set(_parole(r)) for r in re.findall(r"(?m)^- riga \d+: ([^\n]+)", prova)]
+        if a.get("chi_c_e") == "aggiorna" and prova and not any(set(_parole(c["nome"][1])) & r for c in voci for r in nuove):   # «da gennaio la piega 22 euro, aggiornami il listino»: il PC la riga l'ha riconosciuta, e cambia quella
+            return ""
         if not (gia := [x for x in _c_e_gia(a, numero_detto._del_file(stato, a)) if any(set(_parole(c["nome"][1])) & set(_parole(x)) for c in voci)]):
             return ""
         no = f"NON AGGIUNTO: {', '.join(f'«{x}»' for x in gia[:5])} nel foglio c'e' gia', e l'utente vuole cambiate le caselle di quella riga."

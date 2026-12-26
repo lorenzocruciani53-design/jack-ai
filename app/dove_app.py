@@ -300,22 +300,44 @@ CON_QUALE = "openwith.exe"   # «Scegli un'app per aprire questo file .xlsx»: i
 ATTESA_LANCIO = 8.0          # secondi: dopo, o Windows sta facendo una domanda o e' lento, e la finestra l'aspetta chi ha chiamato
 
 
+# La stessa domanda, riconosciuta da quello che c'e' scritto: serve se un giorno il programma si chiamera' in un altro modo.
+CHIEDE_CON_QUALE = re.compile(r"(?i)\b(?:(?:select|pick|choose) an app to open|how do you want to open|(?:seleziona|scegli|selezionare) un['’ ]\s?app(?:licazione)? per aprire|(?:come|con (?:quale|che)) (?:app )?(?:vuoi|si vuole|desideri) aprire|"
+                              r"w[äa]hlen sie eine app|wie soll(?:en)? (?:diese|die) datei|(?:s[ée]lectionne[rz]|choisi(?:r|ssez)) une application pour ouvrir|comment voulez-vous ouvrir|(?:selecciona|elige|seleccione|elija) una (?:aplicaci[óo]n|app) para abrir|"
+                              r"c[óo]mo (?:quieres|desea) abrir|(?:selecione|selecionar|escolha|escolher) uma? (?:aplica(?:ção|tivo)|app)\w* para abrir|como (?:pretende|deseja|quer) abrir)")
+
+
+def _tutte_le_finestre() -> list[int]:
+    """Anche quelle che EnumWindows non elenca: su Windows 11 la domanda «Select an app to open this .xlsx file» sta in una fascia sopra a tutte, e Jack diceva «Aperto» con lei davanti (26/12/2026, su un Windows vero)."""
+    import ctypes
+    from ctypes import wintypes
+    u, fuori = ctypes.WinDLL("user32"), []   # una copia nostra: i tipi scritti qui non cambiano quelli degli altri
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def una(h, _l):
+        fuori.append(int(h or 0))
+        return True
+
+    u.EnumWindows(una, 0)
+    u.FindWindowExW.argtypes, u.FindWindowExW.restype = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND
+    u.GetForegroundWindow.restype = wintypes.HWND
+    h, viste = None, set()
+    for _ in range(3000):
+        h = u.FindWindowExW(None, h, None, None)
+        if not h or h in viste:
+            break
+        viste.add(h)
+        fuori.append(int(h))
+    return [x for x in dict.fromkeys([*fuori, int(u.GetForegroundWindow() or 0)]) if x]
+
+
 def con_quale() -> set[int]:
     """Le domande «Con quale app vuoi aprirlo?» che Windows tiene aperte adesso: anche dietro alle altre finestre, anche senza titolo."""
     if os.name != "nt" or mac.altrove():
         return set()
     import ctypes
     from ctypes import wintypes
-    u, fuori = ctypes.windll.user32, set()
-
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    def una(h, _l):
-        if u.IsWindowVisible(wintypes.HWND(h)) and _exe(int(h)) == CON_QUALE:
-            fuori.add(int(h))
-        return True
-
-    u.EnumWindows(una, 0)
-    return fuori
+    u = ctypes.windll.user32
+    return {h for h in _tutte_le_finestre() if u.IsWindowVisible(wintypes.HWND(h)) and _exe(h) == CON_QUALE}
 
 
 def lancia(cosa: str) -> None:

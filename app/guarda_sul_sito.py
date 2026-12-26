@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from . import dato_rimasto, elenco_visto, pc_pagina
+from . import dato_rimasto, elenco_visto, ha_risposto, pc_pagina
 
 _COME = r"(?:guarda|cerca|controlla|verifica|vedi|trova|leggi|prendi|ricava|recupera)"
 _TU = re.compile(rf"\b{_COME}(?:me)?l[aoei]\b|\b{_COME}\s(?:tu|te|pure)\b|\b(?:look|check|find)\s(?:it|them|that)\s(?:up|out|yourself|on the)\b|\bschau\w{{0,3}}\s(?:es|sie|ihn|das)?\s?(?:selbst|bitte|auf|nach)\b|"
@@ -52,6 +52,28 @@ def _sue_parole(chiesto: str, cosa: str) -> set[str]:
     return {pc_pagina.piano(p) for d in dato_rimasto.dati(chiesto) for p in re.findall(r"[^\W\d_]{4,}", d)} - {cosa} - {"piazza", "viale", "corso", "largo", "strada", "vicolo", "street", "strasse", "avenue", "calle"}
 
 
+_PARI, _DISPARI = re.compile(r"\b(?:pari|even|gerade[rn]?|pairs?|pares|par)\b"), re.compile(r"\b(?:dispari|odd|ungerade[rn]?|impairs?|impar(?:es)?)\b")
+
+
+def _con_i_titoli(righe: list[str], k: int, chiesto: str) -> tuple[str, str]:
+    """(«Via: Via dei Glicini | Numeri pari: Zona B | Numeri dispari: Zona D», la casella del suo lato della strada). ("", "") = non e' una tabella, o i titoli non ci sono.
+
+    La riga da sola non diceva quale delle due zone fosse la sua, e l'AI ha preso quella dei numeri pari per il 31 (26/12/2026)."""
+    celle = [c.strip() for c in righe[k].split(" | ")]
+    prima = k
+    while prima and len(righe[prima - 1].split(" | ")) == len(celle):
+        prima -= 1
+    titoli = [t.strip() for t in righe[prima].split(" | ")]
+    if len(celle) < 2 or prima == k or any(re.search(r"\d", t) for t in titoli):
+        return "", ""
+    riga = " | ".join(f"{t}: {c}" if t else c for t, c in zip(titoli, celle))
+    lati = [(c, bool(_PARI.search(pc_pagina.piano(t))), bool(_DISPARI.search(pc_pagina.piano(t)))) for t, c in zip(titoli, celle)]
+    sua = next((m for p in re.findall(r"[^\W\d_]{4,}", pc_pagina.piano(celle[0])) if (m := re.search(rf"(?<!\w){re.escape(p)}\W{{1,4}}(?:n\W{{0,2}}|numero |no\W{{0,2}}|nr\W{{0,2}})?(\d{{1,4}})\b", pc_pagina.piano(chiesto)))), None)
+    if not sua or sum(p for _c, p, _d in lati) != 1 or sum(d for _c, _p, d in lati) != 1:
+        return riga, ""
+    return riga, next(c for c, p, d in lati if (p if int(sua[1]) % 2 == 0 else d))
+
+
 def righe_sue(testo: str, chiesto: str, cosa: str, voci: list[str]) -> tuple[list[str], str]:
     """(le righe della pagina che parlano dell'utente, la voce del menu che dicono). "" = non si capisce quale."""
     righe = [" ".join(r.split()).lstrip("· ") for r in str(testo or "").split("\n")]
@@ -66,8 +88,9 @@ def righe_sue(testo: str, chiesto: str, cosa: str, voci: list[str]) -> tuple[lis
         if not dice(r):   # il nome della zona e' il titoletto sopra
             j = next((j for j in range(k - 1, max(-1, k - 25), -1) if dice(righe[j])), None)
             su = f"{righe[j]} — {r}" if j is not None and len(dice(righe[j])) == 1 else r
-        trovate.append(su[:300])
-        quali.update(dice(su))
+        titoli, lato = _con_i_titoli(righe, k, chiesto) if su == r else ("", "")
+        trovate.append((titoli or su)[:300])
+        quali.update(dice(lato or su))
     return list(dict.fromkeys(trovate))[:6], quali.pop() if len(quali) == 1 else ""
 
 
@@ -101,11 +124,12 @@ async def accanto(stato: dict, nome: str, a: dict, esito: str, chiesto, fai) -> 
         if davanti is not None:
             stato["elenco_davanti"] = davanti
         righe, voce = righe_sue(letta, chiesto, cosa, voci)
-        gia[cosa].update(righe=righe, voce=voce)
+        gia[cosa].update(righe=righe, voce=voce, tra=[v for v in voci if any(re.search(rf"(?<!\w){re.escape(pc_pagina.piano(v))}(?!\w)", pc_pagina.piano(r)) for r in righe)])
         if voce:
             messa = await fai("pc_browser_scrivi", {**base, "nome": campo[1], "testo": voce})
             if not messa.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "SENZA EFFETTO")):
                 dato_rimasto.segna(stato, "pc_browser_scrivi", {**base, "nome": campo[1], "testo": voce}, messa)
+                ha_risposto.segna_modulo(stato, "pc_browser_scrivi", {**base, "nome": campo[1], "testo": voce}, messa)
                 return messa + f"\n(L'utente ha detto di guardare «{cosa}» sul sito: ho aperto io «{link[0][:60]}», e c'e' scritto «{righe[0]}». In «{campo[1][:50]}» ho gia' scelto «{voce}»: non cambiarla. Adesso metti gli altri dati.)"
         dice = "; ".join(f"«{r}»" for r in righe) if righe else " ".join(letta.split("\n", 1)[-1].split())[:1500]
         if dice:
@@ -123,4 +147,7 @@ def fermo(stato: dict, nome: str, a: dict) -> str:
         if v["voce"] and voluto and campo == pc_pagina.corto(v["campo"]) and voluto != pc_pagina.piano(v["voce"]) and not v.get("detto"):
             v["detto"] = True
             return f"NON SCRITTO: per «{cosa}» il sito dice «{v['righe'][0]}»: in «{v['campo'][:50]}» va «{v['voce']}», e c'e' gia'."
+        if not v["voce"] and voluto and v.get("tra") and campo == pc_pagina.corto(v["campo"]) and voluto not in map(pc_pagina.piano, v["tra"]) and v.get("fuori", 0) < 3:   # provava anche la A e la C, che per la sua via il sito non le dice
+            v["fuori"] = v.get("fuori", 0) + 1
+            return f"NON SCRITTO: per «{cosa}» il sito dice «{v['righe'][0]}». In «{v['campo'][:50]}» puo' andare solo {' o '.join(f'«{t}»' for t in v['tra'][:4])}: guarda la riga e scegli quella giusta, non provarne altre."
     return ""

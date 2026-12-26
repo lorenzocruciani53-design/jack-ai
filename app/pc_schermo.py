@@ -2201,7 +2201,12 @@ def _apri_la_sua(percorso: str, a: dict) -> str:
     if dove_app.chiudi_con_quale(domande):
         return _senza_programma(Path(percorso))
     e_un_posto = percorso.startswith(("shell:", "trash:"))
-    return f"Aperto {'quello che hai chiesto' if e_un_posto else file_pc.bella(Path(percorso)) + f' ({percorso})'}." + _dopo(6.0)
+    adesso = _dopo(6.0)
+    if os.name == "nt" and os.path.isfile(percorso) and dove_app.CHIEDE_CON_QUALE.search(adesso[:500]):   # la domanda c'e', e il suo programma non e' quello che conosciamo
+        _pg().press("esc")
+        mano.mio()
+        return _senza_programma(Path(percorso))
+    return f"Aperto {'quello che hai chiesto' if e_un_posto else file_pc.bella(Path(percorso)) + f' ({percorso})'}." + adesso
 
 
 def _cosa_c_e(dove_app) -> str:

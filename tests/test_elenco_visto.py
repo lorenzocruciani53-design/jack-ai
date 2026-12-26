@@ -450,7 +450,8 @@ INTERNI = ["1 - Rossi Anna", "2 - Bassi Carla", "6 - Testa Bruno", "16 - Testa M
 for detto, campo, voluta in (("6", "Interno", "6 - Testa Bruno"), ("interno 6", "Interno", "6 - Testa Bruno"), ("1", "Interno", "1 - Rossi Anna"), ("Testa Bruno", "Interno", "6 - Testa Bruno"), ("bruno testa", "Interno", "6 - Testa Bruno"),
                              ("Testa", "Interno", ""), ("3", "Interno", ""), ("6 - Testa Bruno", "Interno", ""), ("", "Interno", ""), ("De Luca", "", "21 - De Luca Ivo"), ("interno", "Interno", "")):
     ver(V.pc_pagina.voce_detta(INTERNI, detto, campo) == voluta, f"«{detto}» nel menu: {voluta or 'non si decide da qui'}", V.pc_pagina.voce_detta(INTERNI, detto, campo))
-ver(V.pc_pagina.voce_detta(["10:00", "10:30", "11:00"], "10") == "" and V.pc_pagina.voce_detta(["2 persone", "12 persone", "2 bambini"], "2") == "", "«10» fra 10:00 e 10:30, «2» fra persone e bambini: non si indovina")
+ver(V.pc_pagina.voce_detta(["10:00", "10:30", "11:00"], "10") == "10:00" and V.pc_pagina.voce_detta(["10:30", "11:00"], "10") == "", "«10» fra 10:00 e 10:30 sono le dieci in punto; se le dieci non ci sono, non si indovina")
+ver(V.pc_pagina.voce_detta(["2 persone", "12 persone", "2 bambini"], "2") == "", "«2» fra persone e bambini: non si indovina")
 CONDOMINIO = ("Finestra «Condominio». Per cliccare usa pc_clicca_elemento:\n1. voce di elenco: 2 | Bassi Carla | 1231\n2. menu a tendina: Interno (contiene «1 - Rossi Anna») (si sceglie tra: 2 - Bassi Carla, 6 - Testa Bruno, 16 - Testa Maria)\n"
               "3. campo di testo: Metri cubi\n4. pulsante: Registra lettura")
 s = con(CONDOMINIO, "schermo_elementi", {}, {"pc_id": "p1", "user_message": "metti le letture"})

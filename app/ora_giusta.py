@@ -300,11 +300,30 @@ def _pagina_di_un_altra(stato: dict, nome: str, a: dict, dette: dict, giorni: di
     return ""
 
 
+def _ancora_quello(stato: dict, nome: str, a: dict, tutto: str) -> str:
+    """Vuole spostarlo via dal 14, e la pagina da confermare dice ancora «giovedì 14 gennaio» (26/12/2026: confermata, e «l'appuntamento è ora al 14»). "" = no, o non si sa."""
+    if nome not in _CLICCA or stato.get("ancora_quello", 0) >= 3 or not (prima := quello_che_ha_gia.giorni_di_prima(tutto)):
+        return ""
+    elenco = elenco_visto._elenco(stato, nome, a) or {}
+    numero, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, False) if elenco else (0, "", "", "")
+    if tipo not in ("pulsante", "link") or not ha_risposto.finale(suo) or any(v[0] in ("menu a tendina", "campo di testo", "area di testo", "scelta") for v in elenco.values()) or not (testo := _pagina(stato, elenco, numero)):
+        return ""   # dove il giorno si puo' ancora scegliere ci pensa modulo_a_posto
+    righe = [r for r in _righe(testo) if len(r) <= 200 and not _DI_SERVIZIO.search(r)]
+    qui = quando_detto.giorni(" \n ".join(righe))
+    if not qui or set(qui) - set(prima):
+        return ""
+    stato["ancora_quello"] = stato.get("ancora_quello", 0) + 1
+    riga = next((r for r in righe if quando_detto.giorni(r)), "")
+    return f"NON PREMUTO: qui c'e' ancora scritto «{riga[:140]}», che e' il giorno da cui l'utente vuole spostarlo. Torna indietro, scegli il giorno che ha chiesto, e solo dopo conferma."
+
+
 def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
     """Il motivo per non premere, o "". Dove si prenota resta fermo anche se l'AI insiste: chi risponde e' l'utente, e quello che dice poi vale."""
     if nome not in (*_CLICCA, *_SCRIVE) or not isinstance(a, dict) or not isinstance(chiesto, str) or not chiesto.strip():
         return ""
     tutto = tutto if isinstance(tutto, str) and tutto.strip() else chiesto
+    if no := _ancora_quello(stato, nome, a, tutto):
+        return no
     dette, giorni = _volute(stato, chiesto, tutto)
     if not dette and not giorni:
         return ""

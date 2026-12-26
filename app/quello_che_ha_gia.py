@@ -62,6 +62,24 @@ def senza_quelle_di_prima(testo) -> str:
     return "".join(fuori)
 
 
+_LO_SPOSTA = re.compile(r"\b(?:spost|anticip|posticip|rimand|rinvi|riprogramm|mov(?:e|ing)\b|reschedul|postpon|bring forward|verschieb|verleg|umbuch|d[eé]plac|report|avanc|mover?\b|mueve|aplaz|adelant|adiar|adia\b|mudar|muda\b|remarc)", re.I)
+_UN_GIORNO = re.compile(r"\b(?:(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica|domani|dopodomani|giorn[oi]|settimana|mese|data|(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|day|week|month|date|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|"
+                        r"morgen|tag|woche|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|jour|semaine|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|ma[nñ]ana|d[ií]a|semana|segunda|ter[cç]a|quarta|quinta|sexta|amanh[aã])\b|"
+                        r"\b\d{1,2}[/.]\d{1,2}\b|\b\d{1,2}\.?\s(?:de\s)?(?:genn|febb|mar[zcs]|apr|magg|giu|lug|ago|sett|ott|nov|dic|jan|feb|may|mai|jun|jul|aug|sep|oct|okt|out|dec|dez|déc|ene|abr|m[aä]rz)", re.I)
+_LO_TOGLIE = re.compile(r"\b(?:disdi|disdett|annull|cancell|cancel|stornier|absag|annul|anul|desmarc)", re.I)
+
+
+def giorni_di_prima(chiesto) -> set[tuple[int, int]]:
+    """I giorni da cui vuole spostarlo: {(1, 14)} in «il 14 gennaio viene lo spazzacamino, spostalo al primo sabato libero». Vuoto se lo disdice, o se quel giorno e' anche fra quelli nuovi."""
+    if not isinstance(chiesto, str) or not vuole(chiesto) or not _LO_SPOSTA.search(chiesto[:4000]) or _LO_TOGLIE.search(chiesto[:4000]):
+        return set()
+    from . import quando_detto   # solo qui
+    resto = senza_quelle_di_prima(chiesto)
+    if not _UN_GIORNO.search(resto):   # «sposta l'appuntamento del 14 gennaio alle 17»: il giorno resta quello
+        return set()
+    return set(quando_detto.giorni(chiesto[:4000])) - set(quando_detto.giorni(resto))
+
+
 def _la_sua(elenco: dict) -> tuple[int, str]:
     """(numero, nome) del link per le cose gia' prese. Il piu' corto: «Il tuo appuntamento», non «Guarda o cambia un appuntamento già preso»."""
     trovati = sorted(((len(v[1]), n, v[1]) for n, v in elenco.items() if v[0] in ("link", "pulsante", "scheda", "voce di menu") and v[1] and len(v[1]) < 90 and _SUE.search(v[1]) and not _NUOVE.match(v[1])))

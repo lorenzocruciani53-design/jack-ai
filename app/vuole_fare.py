@@ -52,7 +52,10 @@ _DEVO = re.compile(r"\b(?:devo|dovrei|dobiamo|voglio|volevo)\b")
 _NEGATO = re.compile(r"\b(?:non|senza|mai|nemmeno|neanche|neppure|ne|evita di|prima di|invece di|dopo|dopo aver|appena|piu che|oltre a|per)(?: (?:me|te|ce|se|gli|mi|la|lo|le|li|ci|si|vi|ne|ancora|piu|stare a|dover|poter)){0,3} $")
 _DIPENDE = re.compile(r"\b(?:se|che|chi|quando|come|dove|dov'|quant\w|qual\w?|perche|cosa|cos'|mentre|finche|apena|cui|ogni volta|sempre)\b")
 # «Per ogni ospite che arriva questo fine settimana scrivi…»: quel «che» e' gia' finito
-_CHE_FINITO = re.compile(r"\b(?:che|chi|dove|quando) (?:\w+ ){1,4}?(?:(?:quest\w|il|la|ogni|ogi|di) )?(?:fine setimana|setimana|mese|ano|ogi|domani|ieri|sera|matina|notte|note|sotto|sopra|prima|dopo|soli|sole|cosi)$")
+_CHE_FINITO = re.compile(r"\b(?:che|chi|dove|quando) (?:\w+ ){1,4}?(?:(?:quest\w|il|la|ogni|ogi|di) )?(?:fine setimana|setimana|mese|ano|ogi|domani|ieri|sera|matina|notte|note|sotto|sopra|prima|dopo|soli|sole|cosi)$|"
+                          # «nell'agenda di gennaio che sta sul desktop sposta Marini alle 17»: dice dove sta, e poi l'ordine (26/12/2026)
+                          r"\bche (?:sta|stano|si trova(?:no)?|e'?|sono|ho|hai|abiamo|c'e'?|ci sono|trovi|vedi|(?:ho|hai|abiamo) (?:meso|salvato|lasciato)) (?:gia'? )?(?:sul|sula|nel|nela|nei|nele|in|dentro)'? ?(?:il |la |i |le )?"
+                          r"(?:mio |mia |miei )?(?:desktop|scrivania|documenti|download|scaricati|computer|pc|cartela(?: (?!sposta|meti|cambia|cancela|togli|scrivi|copia)\w+){0,2})$")
 _TAGLIO = re.compile(r"[,;:!?()\n–—]|\.(?!\w)| - |\b(?:e|ed|poi|ma|pero|quindi|alora|anzi|o|opure|inoltre|infine|dopodiche|grazie|cosi)\b")
 _COMPLEMENTO = re.compile(r"^(?:n?el\w{0,2}|n?eg\w+|nei|in|su|sul\w{0,2}|sui|sugli|da|dal\w{0,2}|dai|dagli|del\w{0,2}|dei|degli|di|a|al\w{0,2}|ai|agli|con|col|per|tra|fra|dentro|sopra|soto|dopo|entro|oltre|davanti|dietro|acanto|vicino|fuori|prima|in fondo|in cima|fino|al posto|quel\w{0,3}|quest\w|tut\w)\b")
 _PRIMA_DI_UN_ORDINE = re.compile(r"(?:^|\b)(?:tu|per favore|per piacere|per cortesia|cortesemente|gentilmente|adesso|ora|subito|dopo|anche|eco|scusa|scusami|senti|jack|ciao|ok|alora|dai|domani|ogi|stasera|intanto|prima|inoltre|di qua|di la|pure|bene|buongiorno|buonasera|salve|si'|no|bravo)$")

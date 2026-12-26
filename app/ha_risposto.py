@@ -25,6 +25,14 @@ _ACCETTATO = re.compile(r"(?i)\b(?:salvat|registrat|inviat|confermat|completat|r
 _SI_LAMENTA = re.compile(r"(?i)\b(?:non|niente|nessun\w?|nulla|nothing|not)\b[^.!?\n«»]{0,25}\b(?:cambiat|modificat|salvat|registrat|changed|saved)\w*|\b(?:hai|avete|è stato) superat|\bal massimo \d|\btropp[eiao]\b|\btoo (?:many|long|short)\b|obbligator|\bmancant|\bmanca(?:no)?\b|non (?:è |e' |sono )?(?:valid|corrett|riconosciut|trovat)|\berrore\b|\berrat[oaie]\b|dev(?:e|ono) (?:essere|avere|contenere|cominciare|iniziare)|"
                          r"\bdevi (?:inserire|scegliere|selezionare|compilare|accettare|scrivere)|\bcorregg|\bcontrolla (?:i|il|la|le|lo|che|di)\b|\briprova\b|\brequired\b|\bmissing\b|\binvalid\b|must (?:be|have|contain)|"
                          r"please (?:enter|select|fill|choose|accept|correct|check)|\berror\b|pflichtfeld|ungültig|\bfehlt\b|obligatori|inv[aá]lid|obligatoire|manquant|obrigat[oó]ri|corrig|korrigier")
+# «Conti Silvia ha già una guida alle 9:00», «esiste già un cliente con questo nome», «orario già occupato»: non l'ha preso. «Hai già un account?» e' una domanda della pagina, e non c'entra (26/12/2026).
+C_E_GIA = re.compile(
+    r"(?i)(?:\b(?:esist(?:e|ono)|c['’]?(?:è|e['’]|era)|ci sono|ha|hai|hanno|è|e['’]|sono|risulta\w*|era|erano)\s(?:stat[oaie]\s)?gi[àa]['’`]?\s(?:stat[oaie]\s)?(?:un['’oa]?\s?|l['’]|il\s|la\s|quest\w\s|un\s?altr\w\s|occupat|pres[oaie]\b|prenotat|assegnat|"
+    r"registrat|iscritt|present|usat|utilizzat|in uso|vendut|riservat|impegnat|esistent|inserit)|\bgi[àa]['’`]? (?:esistent|presente|in uso|occupat|prenotat|pres[oa]\b|assegnat|iscritt)|"
+    r"\balready (?:taken|booked|exists?|registered|in use|used|reserved|occupied|has an?|have an?|signed up|assigned|been (?:taken|booked|registered|used|reserved))|\b(?:has|have) already (?:an?|been (?:taken|booked|registered|used|reserved))|"
+    r"\b(?:bereits|schon) (?:vergeben|belegt|vorhanden|registriert|gebucht|besetzt|verwendet|reserviert|angemeldet|eine?n?\b)|\bexistiert (?:bereits|schon)|"
+    r"\bd[ée]j[àa] (?:pris|occup|r[ée]serv|enregistr|utilis|inscrit|une?\b)|\bexiste d[ée]j[àa]|"
+    r"\bya (?:existe|est[áa] (?:ocupad|reservad|registrad|en uso|inscrit)|tiene un|hay un|ha sido (?:reservad|usad))|\bj[áa] (?:existe|est[áa] (?:ocupad|reservad|regist|em uso|inscrit)|tem um|h[áa] um|foi (?:reservad|usad)))(?![^.!?\n]{0,80}\?)")
 _CHIEDE_PRIMA = re.compile(r"(?i)^\W*(?:scriv(?:i|ere|ete)\b|digit(?:a|are|ate)\b|mett(?:i|ere|ete)\b|write|type|selezion(?:a|are|ate|i)|inserisc[ia]\w*|inserire|scegli\w*|compila\w*|indica(?:re)?|specifica(?:re)?|completa(?:re)? (?:il|la|i|le|tutt\w)|bisogna|occorre|prima (?:devi|bisogna|di)|nessun\w* .{1,40}selezionat\w*|"
                            r"please|select|enter|choose|fill|specify|you (?:must|need)|no .{1,40} selected|bitte|wählen|veuillez|sélectionnez|choisissez|seleccion\w+|elija|introduzca|selecione|escolha|informe)\b")
 _FINALE = re.compile(r"(?i)^(?:prend(?:i|ere|iamo)\s(?:(?:il|la|quest[oa]|un|una)\s|l['’]|quest['’]|un['’])?(?:appuntament|prenotazion|post[oi]\b|turn[oi]\b|bigliett)|prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|inseris|aggiorn|applica|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|update|apply|envi|"
@@ -54,7 +62,7 @@ def accettato(testo) -> bool:
 
 def si_lamenta(testo) -> bool:
     t = str(testo or "")[:4000]
-    return bool(_SI_LAMENTA.search(t) or _CHIEDE_PRIMA.match(t)) or any(_NEGA.search(p) or _GIA.search(p) for p in (_frase(t, m.start()) for m in _ACCETTATO.finditer(t)))
+    return bool(_SI_LAMENTA.search(t) or _CHIEDE_PRIMA.match(t) or C_E_GIA.search(t)) or any(_NEGA.search(p) or _GIA.search(p) for p in (_frase(t, m.start()) for m in _ACCETTATO.finditer(t)))
 
 
 def finale(nome) -> bool:
@@ -202,11 +210,20 @@ def segna_modulo(stato: dict, nome: str, a: dict, esito: str) -> None:
     if not nome.startswith("pc_browser_") or esito.startswith(_NON_ANDATA):
         return
     tutti, mano, intatte = stato.setdefault("moduli_a_meta", {}), str(a.get("mano") or 1), stato.setdefault("pagine_intatte", {})
+    dove, qui = stato.setdefault("pagina_di", {}), re.search(r"Browser di Jack, mano \d+: «[^»\n]{0,300}» \((https?://[^\s)]{1,400})\)", esito[:3000])
     if nome in ("pc_browser_apri", "pc_browser_chiudi") or "adesso sei su «" in esito[:1200]:
+        scritti, era = (stato.get("scritto_nei_campi") or {}).pop(mano, None), dove.get(mano, "")
+        if scritti and era and not (nome == "pc_browser_clicca" and finale(a.get("nome"))) and mano in tutti | {m: 1 for m in stato.get("lascia_a_meta") or ()} and (not qui or qui[1] != era):   # se ne va senza averlo mandato: se torna, lo rimette modulo_a_posto.rimetti
+            stato.setdefault("lasciati", {})[(mano, era)] = dict(scritti)
+        elif nome == "pc_browser_clicca" and finale(a.get("nome")):
+            (stato.get("lasciati") or {}).pop((mano, era), None)
+        (stato.get("lascia_a_meta") or set()).discard(mano)
+        dove[mano] = qui[1] if qui else ""
         tutti.pop(mano, None)
-        (stato.get("scritto_nei_campi") or {}).pop(mano, None)
         intatte[mano] = True
         return
+    if qui:
+        dove[mano] = qui[1]
     elenco = elenco_visto._elenco(stato, nome, a)
     if nome in ("pc_browser_clicca", "pc_browser_scrivi", "pc_browser_tasti"):
         intatte[mano] = False
@@ -234,9 +251,10 @@ def lascia_il_modulo(stato: dict, nome: str, a: dict) -> str:
         if not tipo and any(v[0] != "link" and detto in pc_pagina.corto(v[1]) for v in elenco.values()):   # «area di testo: Note», che li' si chiama «Note (facoltative)»: non porta via da nessuna parte
             return ""
     stato["moduli_a_meta"].pop(mano, None)   # la seconda volta va: l'ha voluto lui
+    stato.setdefault("lascia_a_meta", set()).add(mano)
     messi = ", ".join(f"«{v}» in «{n[:50]}»" for n, v in list(modulo["messi"].items())[-6:] if n)
     return (f"{NON_VIA} In questa pagina hai messo {messi or 'dei dati'}, e «{modulo['bottone'][:60]}» non l'hai premuto: andando via si perde tutto. Premi prima «{modulo['bottone'][:60]}»; se invece quello che hai "
-            "messo non serve piu', rifai questa stessa chiamata: questa volta parte.")
+            "messo non serve piu', o prima devi guardare un'altra pagina, rifai questa stessa chiamata: questa volta parte, e quando torni qui i campi li riempio di nuovo io.")
 
 
 # ---- «Salva», e non e' cambiato niente

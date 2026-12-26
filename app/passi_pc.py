@@ -276,10 +276,11 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
             etichetta(nome, a)
         # «serie»: i numeri sono quelli dell'elenco che Jack aveva davanti quando ha deciso, anche se dopo il primo gesto e' cambiato.
         testo = await uno(stato, nome, {**a, "serie": serie})
-        da_solo = testo == DA_SOLO and i == len(chiamate) and nome == "pc_browser_clicca" and bool(str(a.get("nome") or "").strip())
+        aspetta = testo.startswith(DA_SOLO)   # in fondo puo' esserci quello che l'app ha messo a posto prima di premere: «31» in «Numero civico» (26/12/2026)
+        da_solo = aspetta and i == len(chiamate) and nome == "pc_browser_clicca" and bool(str(a.get("nome") or "").strip())
         if da_solo:   # l'ultimo della fila, «Invia la richiesta»: si preme come da solo, con la conferma dell'utente e tutti i controlli. Rimandarlo indietro costava una domanda all'AI ogni volta, anche sei (25/12/2026)
-            testo = await uno(stato, nome, {k: v for k, v in a.items() if k != "numero" or not fatti})
-        elif testo == DA_SOLO:  # non e' un tentativo andato male: da solo, con la conferma, e' proprio quello giusto
+            testo = await uno(stato, nome, {k: v for k, v in a.items() if k != "numero" or not fatti}) + testo[len(DA_SOLO):]
+        elif aspetta:  # non e' un tentativo andato male: da solo, con la conferma, e' proprio quello giusto
             perche = testo
             break
         motivo = quaderno.registra(nome, a, testo, "") if quaderno else ragionamento.fallito(nome, testo)

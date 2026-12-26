@@ -50,13 +50,24 @@ _CON_TIPO = re.compile(rf"\b(?:{_SCRITTO_LI}\w*\b[^.!?;\n]{{0,40}}?\b(?:in|nel|n
                        r"fichier|arquivo)\s(?:excel\s|word\s|di testo\s|chiamat[oa]\s|che si chiama\s)?)?(?P<nome>(?:[\w'()-]{1,30} ){0,4}?[\w'()-]{1,40}\.(?:txt|md|rtf|docx?|odt|pdf|xlsx?|xlsm|ods|csv))\b", _I)
 
 
+# «nei Documenti c'è il foglio con le guide, si chiama guide gennaio.docx: inseriscile tutte nel programma» (26/12/2026)
+_SI_CHIAMA = re.compile(r"\b(?:si chiama(?:no)?|chiamat[oa]|intitolat[oa]|(?:is |it's )?(?:called|named)|heisst|heißt|s'appelle|se llama|chama-se|se chama)\s[«\"“']?(?P<nome>(?:[\w'()-]{1,30} ){0,5}?[\w'()-]{1,40}\.(?:txt|md|rtf|docx?|odt|pdf|xlsx?|xlsm|ods|csv))\b", _I)
+_NE_VUOLE_UNO = re.compile(r"\b(?:crea\w*|fa(?:i|mmi|re|mmene)|prepara\w*|salva\w*|scrivi(?:mi|lo|la)?|nuov[oa]|create|make|save|new|erstell\w*|speicher\w*|neue\w?|cr[ée]e\w*|enregistr\w*|nouveau|haz\w*|guarda\w*|nuevo|cria\w*|guarde|novo)\b[^.!?;\n]*$", _I)
+
+
+def _si_chiama(chiesto: str):
+    """Uno solo, che c'e' gia' («si chiama», non «creane uno che si chiama»), e quello che c'e' dentro va in un programma."""
+    detti = [m for m in _SI_CHIAMA.finditer(chiesto) if not _NE_VUOLE_UNO.search(chiesto[max(0, m.start() - 200):m.start()])]
+    return detti[0] if len(detti) == 1 and _ALTROVE.search(chiesto[detti[0].end():]) else None
+
+
 def fonte(chiesto) -> str:
     """Il documento dove l'utente ha scritto quello che va riportato: «appunti novembre». "" = non lo dice."""
     chiesto = chiesto[:4000] if isinstance(chiesto, str) else ""
     m = _STA_LI.search(chiesto)
     if m and _COPIA_IN.match(m[0]) and _POSTO_IN.search(prima := m[0][:m.start("nome") - m.start()]) and not re.search(rf"\b{_SCRITTO_LI}", prima, _I):   # «copiali in «soci»»: li' ci vanno, non ci stanno
         m = None
-    m = m or _CON_TIPO.search(chiesto)
+    m = m or _CON_TIPO.search(chiesto) or _si_chiama(chiesto)
     return " ".join(m["nome"].split()) if m and _NEL_PROGRAMMA.search(chiesto) else ""
 
 

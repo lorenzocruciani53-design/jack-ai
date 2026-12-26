@@ -23,6 +23,7 @@ LINK = ["Home", "Le zone", "Chiedi il permesso", "Domande frequenti", "Guarda in
 class Sosta:
     """Le stesse parole di un sito vero: controlla solo quando si preme «Invia la domanda», e gli sbagli li scrive in cima."""
     CASA = "https://sosta-verdolini.test"
+    zone, giusta = ZONE, ""
 
     def __init__(self, dove="/", link=LINK, scelte=VOCI, campi=CAMPI):
         self.dove, self.campi, self.link, self.scelte, self.modulo = dove, {}, link, scelte, campi
@@ -38,7 +39,7 @@ class Sosta:
 
     def righe(self):
         if self.dove == "/zone":
-            return ZONE
+            return self.zone
         if self.dove == "/permesso":
             return [*self.sbagli, "Chiedi il permesso", *(n for _t, n in self.modulo)]
         return ["Fatto"] if self.dove == "/fatto" else ["Sosta Verdolini", "I permessi per chi abita qui"]
@@ -60,6 +61,8 @@ class Sosta:
             fuori.append("Il telefono va scritto solo con le cifre, senza spazi.")
         if c.get("Zona", "Scegli") == "Scegli":
             fuori.append("Scegli la zona.")
+        elif self.giusta and c["Zona"] != self.giusta:
+            fuori.append(f"Via dei Glicini 31 non è nella {c['Zona'].lower()}: guarda la pagina delle zone.")
         if c.get("Durata", "Scegli") == "Scegli":
             fuori.append("Scegli la durata.")
         return fuori
@@ -129,6 +132,37 @@ ver("non resta sulla pagina delle zone", [g for g in s.gesti if g[1] == "Le zone
 # ---- l'AI tira a indovinare la zona
 s, r, detto = prova(APRE, [S("Zona", "Zona B")], SCRIVE, INVIA, INVIA, "La domanda è partita.")
 ver("la zona sbagliata non passa", s.arrivate == [GIUSTA] and "va «Zona C»" in detto, (s.arrivate, detto[-900:]))
+
+# ---- la tabella coi numeri pari e dispari: il 31 e' dispari (26/12/2026: l'app leggeva la riga, l'AI prendeva la prima delle due)
+class Lati(Sosta):
+    zone = ["Le zone", "La zona dipende dalla via e, in qualche caso, dal lato della strada.", "Via | Numeri pari | Numeri dispari", "Corso dei Tigli | Zona A | Zona A", "Via dei Gelsomini | Zona B | Zona B", "Via dei Glicini | Zona B | Zona D"]
+    giusta = "Zona D"
+
+
+GIUSTA_D = ({**GIUSTA[0], "Zona": "Zona D"}, False)
+s, r, detto = prova(APRE, SCRIVE, INVIA, INVIA, "La domanda è partita.", sito=Lati())
+ver("numeri dispari: la zona D, e la sceglie l'app", s.arrivate == [GIUSTA_D] and "Numeri dispari: Zona D" in detto, (s.arrivate, s.campi, detto[:1800]))
+s, r, detto = prova(APRE, [S("Zona", "Zona B")], SCRIVE, INVIA, INVIA, "La domanda è partita.", sito=Lati())
+ver("e se l'AI vuole la B non passa", s.arrivate == [GIUSTA_D], (s.arrivate, detto[-900:]))
+s, r, detto = prova(APRE, SCRIVE, INVIA, INVIA, "Ecco.", chiesto=CHIESTO.replace("Glicini 31", "Glicini 30"), sito=Lati())
+ver("col 30 e' la B", s.campi.get("Zona") == "Zona B", (s.campi, detto[-600:]))
+senza = CHIESTO.replace("via dei Glicini 31", "via dei Glicini")
+s, r, detto = prova(APRE, [S("Zona", "Zona C")], "Ecco.", chiesto=senza, sito=Lati())
+ver("senza il civico non si indovina, e la C non e' fra le sue", s.campi.get("Zona") != "Zona C" and "puo' andare solo «Zona B» o «Zona D»" in detto, (s.campi, detto[-900:]))
+
+# ---- va a guardare un'altra pagina a meta' del modulo: quando torna i campi li riempie l'app
+VIA, TORNA = [C("Domande frequenti")], [C("Chiedi il permesso")]
+s, r, detto = prova(APRE, SCRIVE, VIA, VIA, TORNA, INVIA, INVIA, "Ecco.")
+ver("torna, preme e basta: la domanda parte intera", len(s.arrivate) == 1 and {**s.arrivate[0][0], "Zona": ""} == {**GIUSTA[0], "Zona": ""}, (s.arrivate, s.campi, s.gesti, detto[-900:]))
+ver("e l'AI lo sa", "li ho rimessi io com'erano" in detto and "quando torni qui i campi li riempio di nuovo io" in detto, detto[-900:])
+s = Sosta()
+s, r, detto = prova(APRE, SCRIVE, INVIA, INVIA, TORNA, "Ecco.", sito=s)
+ver("la domanda gia' mandata non si riempie da capo", len(s.arrivate) == 1 and not s.campi, (s.arrivate, s.campi, s.gesti))
+
+# ---- tutta la fila insieme, con «Invia» in fondo: si preme come da solo, anche se prima l'app ha messo a posto il civico
+FILA = [("pc_passi", {"dove": "browser", "passi": [{"fai": "scrivi", "nome": n, "testo": t} for n, t in (("Nome e cognome", "Renato Fusco"), ("Via", "via dei Glicini 31"), ("Targa", "GU 482 KL"), ("Telefono", "333 5550116"))] + [{"fai": "clicca", "nome": "Invia la domanda"}]})]
+s, r, detto = prova(APRE, FILA, "La domanda è partita.")
+ver("una fila sola, e la domanda parte", s.arrivate == [GIUSTA] and "in una fila di gesti non si fa" not in detto, (s.arrivate, s.campi, detto[-1500:]))
 
 # ---- il sito senza una pagina delle zone: niente giri, e si va avanti
 s, r, detto = prova(APRE, SCRIVE, [S("Zona", "Zona C")], INVIA, INVIA, "Ecco.", sito=Sosta(link=["Home", "Domande frequenti"]))

@@ -1,0 +1,106 @@
+"""Lo stesso file scritto due volte non diventa due file.
+
+Provando con un'AI vera (26/12/2026), i cartellini di una mostra: «qualche cartellino l'ho già scritto io, quelli lasciali come sono». L'AI ha riscritto sei volte «mare d'inverno.txt», e il PC, che sopra
+a un file dell'utente non scrive mai, ne ha fatti altri sei: «mare d'inverno (2).txt», «(3)»… tutti uguali. Il lavoro era giusto, e la cartella piena di doppioni.
+- da_guardare(): prima di scriverlo serve sapere se c'e' gia'? (l'utente vuole lasciato com'e' quello che c'e', e quel nome non l'ha detto lui)
+- fermo():       c'e' gia': resta com'e', e si passa al prossimo;
+- di_nuovo():    l'ha gia' scritto Jack in questa richiesta: uguale, e' fatto; una versione nuova prende il posto della sua;
+- segna():       che cosa ha scritto, e con che nome.
+Solo regole. Sta sul server: vale anche per i PC non ancora aggiornati."""
+from __future__ import annotations
+
+import json
+import re
+
+from . import nomi_da_esempio, pronti_fogli
+from .quale_riga import liscio
+
+_SI = ("true", "1", "si", "sì")
+_STESSA = {"scrivania": "desktop", "documents": "documenti", "downloads": "download", "scaricati": "download"}
+_VIETATI = re.compile(r'[<>:"|?*\x00-\x1f]')
+
+
+def nome_pulito(file) -> str:
+    """«Cartellini/E adesso?.txt» → «Cartellini/E adesso.txt»: in Windows «?» in un nome non ci sta, e al suo posto restava uno spazio prima di «.txt»."""
+    testa, barra, nome = re.match(r"(?s)\A(.*?)([\\/]?)([^\\/]*)\Z", str(file or "").strip()).groups()
+    if not _VIETATI.search(nome) or not re.search(r"\.[A-Za-z0-9]{1,5}\Z", nome):
+        return str(file or "")
+    base, _, tipo = nome.rpartition(".")
+    base = " ".join(_VIETATI.sub(" ", base).split())
+    return f"{testa}{barra}{base}.{tipo}" if base else str(file or "")
+
+
+def _uno(a: dict) -> str:
+    f = a.get("file")
+    f = f if isinstance(f, str) else f[0] if isinstance(f, (list, tuple)) and len(f) == 1 else ""
+    return str(f or "").strip().strip("\"'«»")
+
+
+def _nuovo(a: dict) -> bool:
+    """Scrive un file intero: non aggiunge in fondo, non sostituisce."""
+    return a.get("azione") == "scrivi" and bool(_uno(a)) and not str(a.get("cerca") or "").strip() and not any(str(a.get(k)).lower() in _SI for k in ("in_fondo", "in_cima", "sostituisci"))
+
+
+def _pezzi(a: dict) -> list[str]:
+    return [p for p in re.split(r"[\\/]", f"{a.get('cartella') or ''}/{_uno(a)}") if p.strip()]
+
+
+def _chiave(a: dict) -> tuple[str, str]:
+    """(la cartella, il nome): lo stesso posto si scrive in tanti modi, «Documenti/Mostra» e «C:\\Users\\…\\Mostra»."""
+    p = _pezzi(a)
+    li = liscio(p[-2]) if len(p) > 1 else "desktop"
+    return (_STESSA.get(li, li), liscio(p[-1]))
+
+
+def _testo(t) -> str:
+    return " ".join(str(t or "").split())
+
+
+def _righe(t) -> set[str]:
+    return {_testo(r) for r in str(t or "").splitlines() if r.strip()}
+
+
+def cartella(a: dict) -> str:
+    return "/".join(_pezzi(a)[:-1]) or "Desktop"
+
+
+def da_guardare(a: dict, chiesto) -> bool:
+    nome = _pezzi(a)[-1].rpartition(".")[0] if _nuovo(a) else ""
+    return bool(nome) and pronti_fogli.chi_c_e_gia(chiesto) == "lascia" and liscio(nome) not in liscio(chiesto)   # «mancanti.txt» l'ha detto lui: quello lo vuole
+
+
+def fermo(a: dict, elenco: str) -> str:
+    """elenco: che cosa c'e' nella cartella, detto dal PC. "" = non c'e', si scrive."""
+    nome = _pezzi(a)[-1]
+    c_e = next((f for f in nomi_da_esempio.nell_elenco(elenco)[1] if liscio(f) == liscio(nome)), "") if elenco else ""
+    return f"C'E' GIA', E RESTA COM'E': «{c_e}» l'ha fatto l'utente, che ha chiesto di lasciare stare quelli che ci sono. Va bene cosi': non riscriverlo, nemmeno con un altro nome. Passa al prossimo." if c_e else ""
+
+
+def di_nuovo(stato: dict, a: dict) -> str:
+    """Un file che in questa richiesta ha gia' scritto lui. "" = si puo' scrivere (se e' una versione nuova, al posto della sua)."""
+    if not _nuovo(a) or not (prima := (stato.get("scritti_qui") or {}).get(_chiave(a))):
+        return ""
+    suo, vecchio, nuovo = prima["file"], prima["testo"], str(a.get("testo") or "")
+    if _testo(nuovo) == _testo(vecchio) and "dati" not in a:
+        return f"E' GIA' SCRITTO: questo testo l'hai salvato un attimo fa in «{suo}», ed e' uguale. Non riscriverlo: passa al prossimo, o rispondi."
+    if vecchio and len(_righe(vecchio) & _righe(nuovo)) * 2 >= len(_righe(vecchio)):   # la stessa cosa corretta: prende il posto della sua, senza una copia in piu'
+        a.update(file=[suo], sostituisci=True)
+        a.pop("cartella", None)
+        stato["suo_di_jack"] = suo
+        return ""
+    a_mano = {"azione": "scrivi", "file": [suo], "testo": "…"}
+    return (f"NON SCRITTO ANCORA: «{suo}» l'hai gia' scritto tu un attimo fa, con dentro altro. Se questo testo va aggiunto, rifai la chiamata cosi': pc_file_cambia con {json.dumps({**a_mano, 'in_fondo': True}, ensure_ascii=False)}. "
+            f"Se deve prendere il suo posto: {json.dumps({**a_mano, 'sostituisci': True}, ensure_ascii=False)}. Se e' un'altra cosa, dagli un altro nome.")
+
+
+def suo(stato: dict, a: dict) -> bool:
+    """Sta sostituendo un file che ha scritto lui in questa richiesta: non c'e' niente da chiedere all'utente."""
+    return a.get("azione") == "scrivi" and bool(_uno(a)) and any(_chiave({"file": [v["file"]]}) == _chiave(a) for v in (stato.get("scritti_qui") or {}).values())
+
+
+def segna(stato: dict, a: dict, esito: dict, voluto: dict) -> None:
+    """voluto: la chiamata com'era, prima di finire su «… (2).txt»."""
+    if a.get("azione") != "scrivi" or not str(esito.get("testo") or "").startswith("Scritto") or not (nomi := esito.get("file")):
+        return
+    li = str(esito.get("in") or cartella(a)).rstrip("/\\")
+    stato.setdefault("scritti_qui", {})[_chiave(voluto)] = {"file": f"{li}/{nomi[0]}", "testo": str(a.get("testo") or "")}

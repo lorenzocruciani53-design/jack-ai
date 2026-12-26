@@ -589,6 +589,12 @@ def _in_ordine(stato: dict, risposta: str) -> str:
     return "" if _a_mano(stato) else in_ordine.manca(stato, risposta)
 
 
+def _mai_spostati(stato: dict, risposta: str) -> str:
+    """Cinque cartelle create, e i file da metterci dentro sono ancora tutti fuori (26/12/2026)."""
+    from . import mai_spostati   # solo qui: si appoggia a questo
+    return mai_spostati.manca(stato, risposta, estranei.intera(stato), estranei.chiesto(stato))
+
+
 def _nomi_puliti(stato: dict, risposta: str) -> str:
     """«Via il numero davanti e le lineette basse»: in quella cartella ci sono ancora nomi da pulire."""
     from . import nomi_puliti
@@ -705,7 +711,7 @@ def _il_passo_dopo(stato: dict, risposta: str) -> str:
     return mai_cominciato.nota(stato, risposta, solo_col_passo=True)
 
 
-_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "mai scritti": _mai_scritti, "spunte": _spunte, "da aprire": _da_aprire, "appunti": _appunti, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "nomi puliti": _nomi_puliti, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano,
+_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "mai scritti": _mai_scritti, "spunte": _spunte, "da aprire": _da_aprire, "appunti": _appunti, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano,
               "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 
@@ -791,6 +797,10 @@ def la_verita(stato: dict, risposta: str) -> str:
     if "in ordine" in detti and not _a_mano(stato):
         from . import in_ordine
         if vero := in_ordine.verita(stato):
+            return risposta.rstrip() + "\n\n" + vero
+    if "mai spostati" in detti:
+        from . import mai_spostati
+        if vero := mai_spostati.verita(stato, risposta, estranei.intera(stato), estranei.chiesto(stato)):
             return risposta.rstrip() + "\n\n" + vero
     if "mai scritti" in detti and al_posto_suo.mai_scritti(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: questi dati non li ho ancora inseriti, li ho solo letti."

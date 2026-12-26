@@ -378,10 +378,16 @@ FATTO_DALL_APP = ("(Controllo automatico di Jack, non dell'utente) Quello che st
                   "tutto quello che ha chiesto l'utente; se manca ancora qualcosa vai avanti adesso coi tuoi strumenti. L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato.")
 
 
+def _sposta(c: tuple[str, dict]) -> bool:
+    return c[0] == "pc_file_cambia" and c[1].get("azione") == "sposta"
+
+
 def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "", altre=()) -> dict:
     """La chiamata dell'app, scritta come quelle dell'AI. altre: quelle da fare subito dopo, nello stesso giro."""
     stato["dall_app"] = stato.get("dall_app", 0) + 1
     tutte = [*([(fai[0], a) for a in da_riga_a_campi.insieme(stato, fai[1])] if fai[0] == "pc_passi" else [fai]), *altre]
+    if _sposta(fai):   # la cartella divisa dall'app: tutti gli spostamenti insieme, e non una cartella per giro
+        tutte += [c for c in stato.get("da_fare_lei") or [] if _sposta(c) and c not in tutte and c not in (stato.get("fatte_dall_app") or ()) and not _gia_fatta(stato, *c)]
     stato.setdefault("fatte_dall_app", []).extend([fai, *(c for c in tutte if c != fai)])
     return {"role": "assistant", "content": detto or "", "tool_calls": [{"id": "".join(random.choices(string.ascii_letters + string.digits, k=9)), "type": "function", "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}} for n, a in tutte]}
 

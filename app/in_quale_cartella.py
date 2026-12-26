@@ -68,6 +68,8 @@ _ELENCO_DI_CARTELLE = re.compile(r"\b(?:due|tre|quatro|cinque|sei|sete|oto|\d{1,
 # «Crea una cartella per ogni mese», «mettimi nei Documenti una cartella per ogni anno», «set up folders for each month»: vuole solo le cartelle, e i file che ci sono li' non li deve toccare nessuno.
 _FA_LE_CARTELLE = re.compile(r"(?i)\b(?:crea\w*|creami|fai|fam+i|fare|prepara\w*|apri\w*|voglio|vorrei|servono|servirebbero|met+imi|mettimi|aggiungi\w*|set up|create|make|add|mach\w*|erstell\w*|leg\w*|fais|crée\w*|prépare\w*|crea|haz\w*|cria\w*|faz\w*|faça)\b")
 _LI_MUOVE = re.compile(r"(?i)\b(?:divi[ds]\w*|sud+ivi[ds]\w*|smist\w*|separ\w*|spost\w*|mett[aei]\w*|metici\w*|metterci|sistem\w*|(?:ri)?ordin\w*|(?:ri)?organi[zs]\w*|raggrup\w*|archivi\w*|butta\w*|infil\w*|ripart\w*|distribu\w*|classific\w*|catalog\w*|vann?o|dentro (?:le|i|gli|tutt\w)|raccogl\w*|"
+                       # «vorrei che gli schemi andassero in Schemi», «le scarpine le voglio in una cartella Neonato»: non chiede solo le cartelle (26/12/2026)
+                       r"(?:vadano|and(?:ass|rebb|rann)\w+|fini(?:scano|ssero|ranno)|st(?:iano|essero)|l[aeio] (?:voglio|vorrei|volevo)) (?:\w+ ){0,3}?(?:in|nell\w?|dentro)|"
                        r"sort\w*|split\w*|divide\w*|move\w*|put\w*|group\w*|arrang\w*|file (?:the|my|them|all|each)|aufteil\w*|sortier\w*|ordn\w*|verschieb\w*|leg \w+|trenn\w*|rang\w*|tri\w{1,4}|class\w*|déplac\w*|répart\w*|clasific\w*|muev\w*|pon\w*|reparte\w*|agrup\w*|mov\w*|arrum\w*|coloca\w*)\b")
 _LI_COPIA = re.compile(r"(?i)\b(?:copi[ae]\w*|duplica\w*|copy\w*|kopier\w*|stamp\w*|print\w*)\b")
 
@@ -303,7 +305,7 @@ def d_arrivo(chiesto, ultima: str) -> bool:
 def serve(stato: dict, chiesto, elenco: str) -> bool:
     """Questa e' la cartella da dividere, e le regole prese dalle parole non bastano per tutti i suoi file."""
     cartella, file = nomi_da_esempio.nell_elenco(elenco)
-    if not cartella or not 3 <= len(file) <= MASSIMO or "\n… altri " in str(elenco) or cartella in stato.setdefault("in_quale", []) or not vuole(chiesto) or not e_questa(chiesto, cartella):
+    if not cartella or not 3 <= len(file) <= MASSIMO or "\n… altri " in str(elenco) or cartella in stato.setdefault("in_quale", []) or stato.get("dividi_a_vuoto", 0) >= 3 or not vuole(chiesto) or not e_questa(chiesto, cartella):
         return False
     if d_arrivo(chiesto, re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]) or any(cartella.startswith(x.rstrip("\\/") + "/") for x in stato["in_quale"]):   # sta guardando una di quelle nuove
         return False
@@ -315,6 +317,7 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     """({file: cartella o RESTA}, {file: [cartelle fra cui non si sa]}). leggi: apre dei file, e torna {nome: quello che c'e' scritto}. chiedi: la domanda all'AI (messaggi, quanto puo' scrivere)."""
     cartella, file = nomi_da_esempio.nell_elenco(elenco)
     stato.setdefault("in_quale", []).append(cartella)
+    stato["da_dividere"] = {"cartella": cartella, "file": file}   # se poi non se ne muove nessuno: mai_spostati.py
 
     async def di(quali: list[str], fra=None) -> dict[str, str]:
         detto = await chiedi(domanda(chiesto, cartella, quali, elenco, testi, fra), 400 + 18 * len(quali))
@@ -324,6 +327,10 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     una = {**dict(o.get("va_in") or {}), **{f: RESTA for f in o.get("fermi") or []}} if o.get("cartella") == cartella and o.get("con_regole") else {}   # quello che si e' capito dalle parole e' gia' un parere
     pezzi = [file[i:i + INSIEME] for i in range(0, len(file), INSIEME)]
     risposte = await asyncio.gather(*(di(x) for x in pezzi), *(di(x[::-1]) for x in pezzi if not una))
+    if not any(risposte):   # nessuno ha risposto in tempo: alla prossima occhiata si richiede, invece di lasciar perdere (26/12/2026)
+        stato["in_quale"].remove(cartella)
+        stato["dividi_a_vuoto"] = stato.get("dividi_a_vuoto", 0) + 1
+        return {}, {}
     prima = {f: c for r in risposte[:len(pezzi)] for f, c in r.items()}
     seconda = {f: c for r in risposte[len(pezzi):] for f, c in r.items()}
     if una:

@@ -148,7 +148,7 @@ _SUCCEDE = re.compile(r"(?i)[?？؟;]\s*$|[?？؟]|\b(?:verr|sar)(?:à\b|a['’]
 
 # Un lavoro che va avanti («Invio in corso: 3 di 20»): chiudere quella finestra lo ferma.
 _VA_AVANTI = re.compile(r"(?i)\bin (?:corso|progress)\b|\battend|\bwait\b|\b(?:up|down)?loading\b|\bwarten\b|\bläuft\b|\bpatient|\ben (?:cours|curso)\b|\bem (?:curso|andamento)\b|\besper[ea]\b|\baguarde\b|"
-                        r"\d\s?%|\b\d+\s?(?:di|of|von|sur|de|/)\s?\d+\b|(?:\.{3}|…)\W*$")
+                        r"\d\s?%|(?<![\d/.-])\d+\s?(?:di|of|von|sur|de|/(?!0\d))\s?\d+\b(?![/.-]\d)|(?:\.{3}|…)\W*$")
 
 
 # «Appoggia la carta sul lettore», «annota questo codice», «salva prima di continuare»: prima di premere «OK» c'e' da fare qualcosa.

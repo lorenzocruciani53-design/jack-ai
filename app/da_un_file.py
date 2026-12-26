@@ -69,7 +69,7 @@ def nomi(testo) -> list[tuple[str, bool, int, int]]:
 
 def _dove_sta(chiesto: str, inizio: int, fine: int) -> str:
     """«Nei Download c'e' un file, welcome.txt: salvami la traduzione sul desktop»: sta in Download. "" = non l'ha detto."""
-    dopo = re.sub(r"^[»\"”]?\s*,\s*(?=(?:che|quello|which|that|der|die|das|qui|que|sta|si trova|nei|nel|nella|sul|on|in)\b)", " ", chiesto[fine:])   # «lettera affitto.txt, che sta nei Documenti, …»
+    dopo = re.sub(r"^[»\"”]?\s*,\s*(?=(?:che|quell[oaie]|which|that|der|die|das|qui|que|sta|si trova|nei|nel|nella|sul|on|in)\b)", " ", chiesto[fine:])   # «lettera affitto.txt, che sta nei Documenti, …»
     vicino = re.split(r"[.!?;\n]\s|:\s", chiesto[:inizio])[-1] + " · " + re.split(r"[.!?;:,\n]|\s(?:e|ed|and|und|et|y|poi|then)\s", dopo)[0]
     trovate = {n for n, come in lavoro_pc._CARTELLE if re.search(rf"\b(?:{come})\b", vicino, re.I)}
     if len(trovate) != 1:

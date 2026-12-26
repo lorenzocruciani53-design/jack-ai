@@ -360,6 +360,19 @@ def fuori_vista(P):
         J("fine"), f.chiudi()
 
 
+def _chi_lo_chiede(p):
+    """Che finestra e' quella della domanda: il programma, la classe, e se si vede nell'elenco delle finestre. Solo da leggere quando la prova non va."""
+    import ctypes
+    import threading
+    from app import dove_app, posto
+    threading.Thread(target=lambda: os.startfile(str(p)), daemon=True).start()
+    time.sleep(5)
+    davanti, nome = posto._davanti(), ctypes.create_unicode_buffer(200)
+    ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(davanti), nome, 200)
+    print(f"     la domanda: programma «{dove_app._exe(davanti)}», classe «{nome.value}», trovata {davanti in dove_app.con_quale()}, in tutto {len(dove_app.con_quale())}", flush=True)
+    print("     chiusa:", dove_app.chiudi_con_quale(set()), "restano", len(dove_app.con_quale()), flush=True)
+
+
 def senza_programma(P):
     """Un file che su questo computer nessun programma sa aprire: lo dice, invece di lasciare li' la domanda del sistema e dirlo aperto."""
     J, ver, breve = P.J, P.ver, P.breve
@@ -369,6 +382,7 @@ def senza_programma(P):
     d = Path(file_pc.cartelle()["desktop"])
     d.mkdir(parents=True, exist_ok=True)
     _excel(d / "Prova listino.xlsx", [["Voce", "Prezzo"], ["Taglio", 25]])
+    _chi_lo_chiede(d / "Prova listino.xlsx")
     J("nuova")
     r = J("apri", cosa="Desktop/Prova listino.xlsx")
     t = str(r.get("errore") or r.get("testo") or "")

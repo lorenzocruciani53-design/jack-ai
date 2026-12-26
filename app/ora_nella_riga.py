@@ -153,8 +153,24 @@ def _pezzo(vecchia: str, nuova: str, testo: str) -> tuple[str, str]:
     return "", ""
 
 
-def fermo(stato: dict, azione: str, a: dict) -> str:
+_DEI_FILE = re.compile(r"\b(?:spost|met|copi|duplic|archivi|rinomin|chiam|crea|cestin|but|elimin|cancel|comprim|zip|salv|port)\w*")
+_UN_FILE = re.compile(r"\b(?:file|cartel\w*|sottocartel\w*|document[oi]|foto\w*|im+agin\w*|pdf|al+egat\w*|scansion\w*|fattur\w*|ricevut\w*|desktop|scrivania|[\w-]+\.(?:docx?|xlsx?|pdf|txt|jpe?g|png|zip))\b")
+
+
+def solo_la_riga(chiesto) -> bool:
+    """«Sposta Marini alle 17»: da spostare c'e' una riga scritta dentro a un documento, e nessun file."""
+    if not voluta(chiesto):
+        return False
+    t = _piano(chiesto if fatto_lingue.lingua(chiesto) in ("", "it") else in_italiano.traduci(chiesto))
+    return not any(_UN_FILE.search(re.split(r"[.;!?\n]|\ball[e'] ?\d|\bpoi\b", t[m.end():m.end() + 160])[0]) for m in _DEI_FILE.finditer(t))
+
+
+def fermo(stato: dict, azione: str, a: dict, chiesto="") -> str:
     """Sta per cambiare l'agenda, e non si sa ancora quale riga; o ne cambia una che con la richiesta non c'entra: «ore 9:30» degli occhiali, e l'utente parlava di Marini. "" = si puo'."""
+    if azione in ("sposta", "copia", "rinomina", "crea_cartella", "comprimi", "cestina") and solo_la_riga(chiesto):   # «agenda gennaio.txt» finito in «Marini alle 17/» (26/12/2026)
+        o, m = voluta(chiesto)
+        return (f"NON SPOSTATO: i file e le cartelle restano dove sono. L'utente parla di una riga scritta dentro al documento, e le va cambiata solo l'ora: {o}:{m:02d}. Leggi il documento con pc_file_leggi, azione «leggi»; "
+                "poi cambia quella riga con pc_file_cambia, azione «cambia_testo».")
     if not (visto := stato.get("ora_da_cambiare")) or azione not in ("cambia_testo", "sposta_righe", "scrivi") or not isinstance(a, dict):
         return ""
     dove, testo, vecchia, forse = visto

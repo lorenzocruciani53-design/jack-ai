@@ -987,6 +987,7 @@ _libero = mani_file.libero
 
 def _nome_buono(nome, vecchio: Path | None = None) -> str:
     n = " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", str(nome or "")).split()).strip(" .")[:180]
+    n = re.sub(r" (?=\.[A-Za-z0-9]{1,5}\Z)", "", n) if re.search(r'[<>:"/\\|?*] *\.[A-Za-z0-9]{1,5} *\Z', str(nome or "")) else n   # «E adesso?.txt»: «E adesso.txt», senza lo spazio al posto del «?»
     if not n:
         raise Errore("Manca il nome nuovo.")
     if re.fullmatch(r"(?i)(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?", n):

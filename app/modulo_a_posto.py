@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime
 import re
 
-from . import come_la_vuole, conti_detti, dato_rimasto, date_campo, elenco_visto, fine_lavoro, ha_risposto, pc_pagina, spunte
+from . import come_la_vuole, come_nel_foglio, conti_detti, dato_rimasto, date_campo, elenco_visto, estranei, fine_lavoro, ha_risposto, pc_pagina, quello_che_ha_gia, spunte
 
 _CAMPI = ("campo di testo", "area di testo")
 _NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON", "SENZA EFFETTO")
@@ -61,6 +61,7 @@ _SETTIMANA = tuple(re.compile(rf"\b(?:{g})", re.I) for g in (
     "venerd|friday|freitag|vendredi|viernes|sexta", "sabato|saturday|samstag|samedi|s[aá]bado", "domenica|sunday|sonntag|dimanche|domingo"))
 _LIBERO = r"(?:liber[oaie]|disponibil[ei]|utile|free|available|open|frei\w{0,2}|libres?|disponibles?|livres?|dispon[ií]ve(?:l|is))"
 _IL_PRIMO = re.compile(rf"\b(?:prim[oa]|first|next|erste[rnms]?|n[aä]chste[rnms]?|premi[eè]re?|primera?|primeir[oa])\s(?P<x>(?:[^\W\d_]{{2,14}}\s){{0,5}}){_LIBERO}\b(?P<y>[^.,;:!?\n]{{0,24}})", re.I)
+_FRA_POCO = re.compile(r"\b(?:oggi|domani|dopodomani|stasera|today|tonight|tomorrow|heute|morgen|[uü]bermorgen|aujourd['’]hui|demain|hoy|hoje|amanh[aã]|mañana)\b", re.I)
 _PRESO = re.compile(r"\b(?:complet[oaie]|esaurit[oaie]|pien[oaie]|occupat[oaie]|non disponibil\w*|chius[oaie]|full(?:y booked)?|sold out|booked|unavailable|closed|ausgebucht|voll|belegt|complete?|ferm[eé]e?|llen[oa]|agotad[oa]|cerrad[oa]|esgotad[oa]|lotad[oa]|fechad[oa])\b", re.I)
 _PARTI_DEL_GIORNO = tuple(re.compile(p, re.I) for p in (r"\b(?:mattin|morning|vormittag|matin|ma[nñ]ana por|manh[aã])", r"\b(?:pomerigg|afternoon|nachmittag|apr[eè]s-midi|tarde)", r"\b(?:sera\b|serale|evening|abend|soir|noche|noite)"))
 
@@ -72,6 +73,9 @@ def primo_libero(voci: list[str], chiesto) -> str:
         return ""
     detto, oggi, trovati = f"{m['x']} {m['y']}", datetime.date.today(), []
     quali = [k for k, g in enumerate(_SETTIMANA) if g.search(detto)]
+    resto = quello_che_ha_gia.senza_quelle_di_prima(chiesto[:4000]).replace(m[0], " ")   # «domenica 10 gennaio, il primo orario libero»: il giorno l'ha gia' detto
+    if date_campo._giorni(resto, oggi) or not quali and (_FRA_POCO.search(resto) or any(g.search(resto) for g in _SETTIMANA)):
+        return ""
     parte = [p for p in _PARTI_DEL_GIORNO if p.search(detto)]
     for v in voci:
         giorni = date_campo._giorni(str(v)[:200], oggi)[:1]
@@ -103,12 +107,17 @@ def _chiamata(nome: str, a: dict, d: dict) -> tuple[str, dict]:
 
 
 def _detti(cose: list[dict]) -> str:
-    return ", ".join(f"tolta la spunta da «{d['nome'][:60]}»" if "via" in d else f"«{d['testo'][:60]}» in «{d['nome'][:50]}»" for d in cose)
+    return ", ".join(f"tolta la spunta da «{d['nome'][:60]}»" if "via" in d or d.get("metti") is False else f"messa la spunta a «{d['nome'][:60]}»" if d.get("metti") else f"«{d['testo'][:60]}» in «{d['nome'][:50]}»" for d in cose)
 
 
 def pubblicita(elenco: dict, chiesto) -> list[dict]:
     """«Niente pubblicità», e «Voglio ricevere le offerte…» il sito l'ha gia' spuntata lui."""
     return [{"numero": n, "nome": v[1], "testo": "", "via": True} for n, v in elenco.items() if v[0] == "casella" and v[2].startswith("spuntat") and spunte.di_pubblicita(v[1], chiesto)][:3]
+
+
+# Un modulo in due pagine: «Vai avanti» non lo manda ancora, ma e' da qui che si esce col giorno vecchio, e l'AI poi ha premuto «Conferma» (26/12/2026).
+_AVANTI = re.compile(r"(?i)^(?:(?:vai |andiamo )?avanti\b|(?:continua|prosegui|procedi|successiv[oa]|pagina successiva|passo successivo|controlla|rivedi|riepilogo|next|continue|proceed|review|go on|weiter|fortfahren|suivant|continuer|poursuivre|siguiente|"
+                     r"continuar|seguir|avan[çc]ar|pr[óo]ximo|seguinte)\b)")
 
 
 def _bottone(a: dict) -> str:
@@ -126,7 +135,8 @@ async def _scrivi(stato: dict, nome: str, a: dict, cose: list[dict], fai) -> tup
         elenco = elenco_visto._elenco(stato, nome, a)
         if elenco.get(d["numero"], ("", ""))[1] != d["nome"]:   # intanto la pagina e' cambiata: si va per nome
             d = {k: v for k, v in d.items() if k != "numero"}
-        strumento, dati = (nome, {"nome": f"casella: {d['nome']}", "acceso": False, **{k: a[k] for k in ("mano", "pc", "serie") if a.get(k)}}) if "via" in d else _chiamata(nome, a, d)
+        spunta = "via" in d or "metti" in d
+        strumento, dati = (nome, {"nome": f"casella: {d['nome']}", "acceso": bool(d.get("metti")), **{k: a[k] for k in ("mano", "pc", "serie") if a.get(k)}}) if spunta else _chiamata(nome, a, d)
         dopo = await fai(strumento, dati)
         if dopo.startswith(_NON_ANDATA):
             break
@@ -139,13 +149,44 @@ async def _scrivi(stato: dict, nome: str, a: dict, cose: list[dict], fai) -> tup
 
 async def prima(stato: dict, nome: str, a: dict, chiesto, fai) -> str:
     """Sta per premere «Invia la domanda»: prima il civico al suo posto, e i menu che l'utente ha detto. Che cosa ha messo, o ""."""
-    if nome not in ("pc_browser_clicca", "pc_clicca_elemento") or stato.get("modo") == "piano" or not (bottone := _bottone(a)) or not fine_lavoro._CHIUDE.search(bottone) or dato_rimasto._NON_UN_MODULO.search(bottone):
+    if nome not in ("pc_browser_clicca", "pc_clicca_elemento") or stato.get("modo") == "piano" or not (bottone := _bottone(a)) or not (fine_lavoro._CHIUDE.search(bottone) or _AVANTI.search(bottone)) or dato_rimasto._NON_UN_MODULO.search(bottone):
         return ""
     elenco = elenco_visto._elenco(stato, nome, a)
-    if not (cose := [*civico(elenco), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto)]):
-        return ""
+    foglio = come_nel_foglio.a_mano(stato, elenco, elenco_visto.scelte(stato, nome, a), estranei.intera(stato))   # «automatico» nella riga del documento, e «Cambio automatico» senza la spunta
+    cose = [*civico(elenco), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto)]
+    detto = ""
+    if foglio:
+        for d in foglio:
+            stato.setdefault("messi_dall_app", set()).discard((str(a.get("mano") or ""), pc_pagina.corto(d["nome"]), d["testo"]))   # un'altra riga, lo stesso campo
+        if fatte := (await _scrivi(stato, nome, a, foglio[:6], fai))[0]:
+            detto = f"\n(Prima di premere ho messo io, come dice il documento: {_detti(fatte)}.)"
+    if not cose:
+        return detto
     fatte, _vista = await _scrivi(stato, nome, a, cose[:8], fai)
-    return f"\n(Prima di premere ho messo io, da quello che ha detto l'utente: {_detti(fatte)}.)" if fatte else ""
+    return detto + (f"\n(Prima di premere ho messo io, da quello che ha detto l'utente: {_detti(fatte)}.)" if fatte else "")
+
+
+async def rimetti(stato: dict, nome: str, a: dict, esito: str, fai) -> str:
+    """E' tornato al modulo che aveva lasciato a meta' per guardare un'altra pagina, e i campi sono di nuovo vuoti: li riempie l'app com'erano (26/12/2026: scelta la zona giusta, e mandato senza nome, via e targa)."""
+    if not nome.startswith("pc_browser_") or stato.get("modo") == "piano" or not stato.get("lasciati") or esito.startswith(_NON_ANDATA):
+        return esito
+    m, mano = re.search(r"Browser di Jack, mano \d+: «[^»\n]{0,300}» \((https?://[^\s)]{1,400})\)", esito[:3000]), str(a.get("mano") or 1)
+    scritti = stato["lasciati"].pop((mano, m[1]), None) if m else None
+    if not scritti:
+        return esito
+    base, elenco = {k: a[k] for k in ("mano", "pc") if a.get(k)}, elenco_visto._elenco(stato, "pc_browser_scrivi", a)
+    vuoti = [(v[1], scritti[v[1]]) for v in elenco.values() if v[1] in scritti and (v[0] in _CAMPI and not v[2] or v[0] == "menu a tendina" and _SEGNAPOSTO.fullmatch(v[2] or ""))]
+    fatti = []
+    for campo, testo in vuoti[:14]:
+        dati = {**base, "nome": campo, "testo": testo}
+        dopo = await fai("pc_browser_scrivi", dati)
+        if dopo.startswith(_NON_ANDATA):
+            break
+        dato_rimasto.segna(stato, "pc_browser_scrivi", dati, dopo)
+        ha_risposto.segna_modulo(stato, "pc_browser_scrivi", dati, dopo)
+        fatti.append(campo)
+        esito = dopo
+    return esito + f"\n(Qui avevi gia' scritto, e andando via si era perso: li ho rimessi io com'erano, {', '.join(f'«{c[:40]}»' for c in fatti)}. Cambia solo quello che deve cambiare.)" if fatti else esito
 
 
 _DELLA_PAGINA = re.compile(r"NON ACCETTATO: hai premuto «(?P<b>[^»\n]*)», ma la pagina non l'ha preso\. Dice:\n(?P<d>(?:· [^\n]*\n)+)")

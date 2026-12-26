@@ -107,7 +107,7 @@ from . import quello_giusto  # «la bici 12»: mai la riga di un'altra, ne' un �
 from . import quale_riga  # «la fattura 118»: il numero va cercato anche fra le righe che non si vedono, e mai scambiato con un'altra riga
 from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: si capisce quale voleva
 from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
-from . import guarda_sul_sito, modulo_a_posto, quello_che_ha_gia  # nei moduli dei siti: quello che si sa gia' lo scrive l'app
+from . import dove_scriverlo, guarda_sul_sito, modulo_a_posto, quello_che_ha_gia  # nei moduli dei siti: quello che si sa gia' lo scrive l'app
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
@@ -119,6 +119,7 @@ from . import documento_detto  # i documenti di cui parla si leggono subito, anc
 from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma il programma, e le confronta con l'altro conto
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
+from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
 from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
@@ -5289,7 +5290,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     stato["legge_foto"] = not _troppo_vecchio(pc, 21)   # le parole dentro alle foto e alle scansioni le legge il PC, da quella versione
     a = da_un_file.al_posto_giusto(programmi.dati_puliti({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [], {})}), estranei.chiesto(stato))
     a["azione"] = azione = _azione_dei_file(str(a.get("azione") or "").strip().lower().replace(" ", "_"), a)
-    if isinstance(a.get("file"), list) and len(a["file"]) == 1 and re.fullmatch(r"\s*\[?\s*\"[^\"\n]{1,200}\"(?:\s*,\s*\"[^\"\n]{1,200}\")+\s*\]?\s*", str(a["file"][0])):   # «"*.jpg", "*.png"» scritti in un nome solo (26/12/2026)
+    if isinstance(a.get("file"), list) and len(a["file"]) == 1 and re.fullmatch(r"\[?\s?\"[^\"\n]{1,200}\"(?:\s{0,3},\s{0,3}\"[^\"\n]{1,200}\"){1,60}\s?\]?", str(a["file"][0])[:9000].strip()):   # «"*.jpg", "*.png"» scritti in un nome solo (26/12/2026)
         a["file"] = re.findall(r"\"([^\"\n]{1,200})\"", str(a["file"][0]))
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") or azione == "foglio" and a.get("che") == "guarda" else "pc_file_cambia"
@@ -5342,10 +5343,13 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             coppie = [da_non_scrivere.nomi_giusti(stato, str(n)) for n in a["nomi"]]
             a["nomi"], in_piu = [n for n, _ in coppie], "".join(dict.fromkeys(nota for _, nota in coppie))
         if azione == "scrivi":   # «lettera affitto.txt», letta nei Documenti: senza cartella il testo nuovo finiva sul Desktop, e la lettera restava com'era (24/12/2026)
+            if isinstance(a.get("file"), (str, list)) and copie_inutili._uno(a):
+                a["file"] = [copie_inutili.nome_pulito(copie_inutili._uno(a))]
             da_un_file.dov_era(stato, a)
+            await _dove_ha_detto(stato, pc, a)
         if azione == "comprimi" and estranei.mai_chiesto(stato, lavoro_pc.niente_zip):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto, non_chiesto.gia_fatte(stato))
-        if no := quello_scartato.fermo(stato, azione, a, estranei.intera(stato)) or ora_nella_riga.fermo(stato, azione, a) or non_chiesto.nome_nuovo(stato, azione, a, estranei.intera(stato)):   # «quella dei vulcani, anzi no, quella dei dinosauri… e l'altra lasciala dove sta» (26/12/2026)
+        if no := quello_scartato.fermo(stato, azione, a, estranei.intera(stato)) or ora_nella_riga.fermo(stato, azione, a, estranei.intera(stato)) or non_chiesto.nome_nuovo(stato, azione, a, estranei.intera(stato)):   # «quella dei vulcani, anzi no, quella dei dinosauri… e l'altra lasciala dove sta» (26/12/2026)
             return no
         if azione == "scrivi" and "dati" not in a and (no := ore_contate.nel_foglio(stato, estranei.intera(stato), a)):
             return no
@@ -5494,7 +5498,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and (no := await _numeri_al_loro_posto(stato, pc, a)):
         return no
     if azione == "foglio" and a.get("che") in ("aggiungi", "scrivi", "compila") and await _caselle_dette(stato, pc, a):   # «mi restano 4 bottiglie, non 6», e sta per aggiungere una riga (26/12/2026)
-        prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=40) if a["che"] != "aggiungi" else {}
+        prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=40) if a["che"] != "aggiungi" or a.get("chi_c_e") == "aggiorna" else {}
         if no := caselle_dette.fermo(stato, a, estranei.intera(stato), str(prova.get("testo") or "") if prova.get("ok") else ""):
             return no
     if azione == "foglio" and (no := per_codice.sbagliati(stato, a, estranei.intera(stato))):   # il numero che sta per scrivere non e' la somma di quei documenti (25/12/2026)
@@ -5508,9 +5512,16 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         no, da_vedere = await riga_nominata.prima(stato, a, lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))
         if no:
             return no
-    stampa = azione == "stampa"   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
+    stampa, voluto = azione == "stampa", dict(a)   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
+    if azione == "scrivi":
+        if copie_inutili.da_guardare(a, estranei.intera(stato)):   # «i cartellini che ho già fatto lasciali come sono» (26/12/2026)
+            com_e = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": copie_inutili.cartella(a)}, attesa=40)
+            if no := copie_inutili.fermo(a, str(com_e.get("testo") or "") if com_e.get("ok") else ""):
+                return no
+        if no := copie_inutili.di_nuovo(stato, a):
+            return no
     if modo != "ignora" or stampa:
-        delicata = azione == "cestina" or bool(a.get("sostituisci"))
+        delicata = azione == "cestina" or bool(a.get("sostituisci")) and not copie_inutili.suo(stato, a)
         libera = modo == "ignora" or not delicata and not da_vedere and (bool(a.get("nati_da")) or (pronti_fogli.l_ha_chiesto(a.get("che"), estranei.intera(stato)) if azione == "foglio" else lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato)))) and await _file_sottinteso(stato, modo, azione)
         if stampa or not libera:
             prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa or azione == "cestina" else 40)
@@ -5539,6 +5550,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
     fine_lavoro.messi(stato, azione, a, esito)
+    mai_spostati.segna(stato, azione, esito)
+    copie_inutili.segna(stato, a, esito, voluto)
     in_ordine.segna(stato, azione, a, esito)
     documenti_suoi.nato(stato, azione, esito)
     nomi_puliti.segna(stato, azione, a, esito)
@@ -5644,6 +5657,20 @@ async def _numerati(stato: dict, pc: dict, a: dict, v: dict, elenco: str, li: st
         letti = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": li or None, "file": da_aprire[i:i + 12]}, attesa=60)
         await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
     return numeri_in_ordine.sistema(stato, a, v, quali, estranei.intera(stato))
+
+
+async def _dove_ha_detto(stato: dict, pc: dict, a: dict) -> None:
+    """Un file nuovo senza cartella: quella che ha detto l'utente, se sul computer c'e' (dove_scriverlo.py)."""
+    note = stato.setdefault("cartelle_dette", {})
+    for nome in dove_scriverlo.cartelle(a, estranei.intera(stato)):
+        if nome not in note:
+            esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": nome}, attesa=20)
+            if not (li := dove_scriverlo.percorso(esito)):
+                continue   # non si tiene a mente: la puo' creare fra poco
+            note[nome] = li
+        a["file"], a["cartella"] = [re.split(r"[\\/]", str(a["file"] if isinstance(a["file"], str) else a["file"][0]).strip())[-1]], note[nome]
+        a.pop("in", None)
+        return
 
 
 async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
@@ -6764,6 +6791,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     davanti = appena_prima if appena_prima is not None else davanti
     esito = ha_risposto.del_programma(stato, nome, argomenti, gia_scritto.sistema(nome, argomenti, davanti, elenco_visto._elenco(stato, nome, argomenti), esito))
     esito = await modulo_a_posto.dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «la targa senza spazi, manca il civico»: li corregge l'app, e ripreme
+    ha_risposto.segna_modulo(stato, nome, argomenti, esito)   # prima di quello che ci scrive l'app: aprire una pagina cancella gli appunti su quella di prima
+    esito = await modulo_a_posto.rimetti(stato, nome, argomenti, esito, lambda n, a: _un_gesto(stato, pc, n, a, modo))   # e' andato a guardare un'altra pagina, e tornando i campi sono vuoti
     esito = await guarda_sul_sito.accanto(stato, nome, argomenti, esito, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «la zona guardala tu sul sito»
     spunte.com_erano(stato, elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), argomenti), argomenti, davanti, elenco_visto._elenco(stato, nome, argomenti), esito)
     spunte.segna(stato, da_salvare, esito)   # com'erano le caselle quando ha salvato: «spuntata Senza latte», e non l'aveva toccata
@@ -6773,7 +6802,6 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             esito = f"Nella scheda che era aperta non c'e' niente con «{str(argomenti['cerca'])[:60]}». Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{vista}"
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
     campi_spenti.segna(stato, nome, argomenti, esito)
-    ha_risposto.segna_modulo(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
     tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))

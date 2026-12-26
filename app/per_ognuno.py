@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import col_suo_nome, del_gruppo, elenco_visto, estranei, fine_lavoro, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
+from . import col_suo_nome, come_nel_foglio, del_gruppo, elenco_visto, estranei, fine_lavoro, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
 from .quale_riga import liscio
 
 NOME = "pc_ognuno"
@@ -388,6 +388,8 @@ def _com_e_andata(stato: dict, r: str, pulsante: str) -> tuple[bool, str]:
     """(si va avanti, che cosa ha risposto)."""
     if r.startswith(_NON_ANDATO) or r.startswith(passi_pc.FERMO) or passi_pc.DA_SOLO in r or "NON ACCETTATO" in r[:3000] or f"PREMUTO «{pulsante[:20]}" in r and "NON SI VEDE UNA CONFERMA" in r:
         return False, r
+    if "(C'e' un avviso davanti che copre il resto" in r[-9000:]:   # e' rimasto li': «Conti Silvia ha gia' una guida alle 09:00», e si diceva «registrata» (26/12/2026)
+        return False, r
     risposte = ha_risposto._risposte(r) or re.findall(r"la pagina avvisa: «([^»\n]{3,300})»", r)
     if risposte and not any(ha_risposto.accettato(x) for x in risposte) and any(ha_risposto.si_lamenta(x) for x in risposte):
         return False, r
@@ -411,7 +413,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         dico(nome, argomenti)
         return await uno(stato, nome, {**base, **argomenti})
     gia = stato.setdefault("ognuno_fatti", set())
-    firma = lambda r: json.dumps([pc_pagina.corto(pulsante), sorted((pc_pagina.corto(k), pc_pagina.piano(v)) for k, v in r.items() if v not in ("", False))], ensure_ascii=False)  # noqa: E731
+    firma = lambda r: json.dumps([pc_pagina.corto(pulsante), sorted((pc_pagina.corto(k), re.sub(r"^0(?=\d[:.]\d\d$)", "", str(pc_pagina.piano(v)))) for k, v in r.items() if v not in ("", False))], ensure_ascii=False)  # noqa: E731 - «9:00» e «09:00» sono la stessa riga
     firme = {id(r): firma(r) for r in righe}   # com'e' stata chiesta: piu' sotto «6» diventa «6 - Testa Bruno», e richiamata uguale non si riconoscerebbe
     da_fare = [r for r in righe if firme[id(r)] not in gia]
     if not da_fare:
@@ -428,6 +430,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         bottoni = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1]]
         return ("Errore: non ho registrato niente. " + (f"Nel modulo davanti non c'e' {', '.join(f'«{m[:40]}»' for m in mancano[:5])}. " if mancano else f"Non c'e' il pulsante «{pulsante[:40]}». ")
                 + (f"I campi sono: {', '.join(f'«{c[:40]}»' for c in campi[:25])}. " if campi else "Qui non ci sono campi: apri prima il modulo, o metti in «apri» il pulsante che lo apre. ") + (f"I pulsanti: {', '.join(f'«{b[:40]}»' for b in bottoni[:15])}." if bottoni else ""))
+    corrette = come_nel_foglio.correggi(stato, da_fare, lambda k: _campo(elenco, k), estranei.intera(stato))
     fuori: list[tuple[dict, str]] = []
     for r in da_fare:   # una voce che nella tendina non c'e' si scopre adesso, non alla quarta riga
         for k, v in list(r.items()):
@@ -440,12 +443,18 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
                 r[k] = vera
     if len(fuori) * 2 >= len(da_fare) or len(fuori) > 3:
         return f"Errore: non ho registrato niente. {fuori[0][1][0].upper()}{fuori[0][1][1:]}. Correggi quella riga e rifai la chiamata con tutte."
+    if len(rifatte := [r for r in da_fare if firma(r) in gia]) == len(da_fare):   # «Silvia Conti» era gia' diventata «Conti Silvia»: e' la stessa riga
+        return f"REGISTRATE 0 RIGHE: {'l’avevi' if len(righe) == 1 else f'tutte e {len(righe)} le avevi'} gia' registrat{'a' if len(righe) == 1 else 'e'} prima in questo lavoro, e non le ho rifatte: " + "; ".join(_detta(r) for r in righe)[:1500] + "."
+    da_fare = [r for r in da_fare if not any(r is x for x in rifatte)]
     da_fare = [r for r in da_fare if not any(r is x for x, _p in fuori)]   # una riga sbagliata su sei: le altre cinque si registrano, e alla fine si dice quale manca (26/12/2026: era «venerdì il pomeriggio siamo chiusi»)
     stato.setdefault("ricontrollati", set()).add((str(base.get("mano") or ""), pc_pagina.piano(pulsante)))   # le altre righe dell'utente non sono «rimaste fuori»: arrivano dopo
     if dove == "browser" and len(da_fare) > 1:   # se quel pulsante manda qualcosa a qualcuno, l'utente vede tutte le righe e risponde una volta (ha_risposto.in_fila)
         stato["fila_da_mandare"] = {"mano": str(base["mano"]), "bottone": pc_pagina.corto(pulsante), "righe": [_nel_modulo(elenco, r) for r in da_fare], "si": None, "altro": {}}
     try:
         fatto = await _una_per_una(stato, a, dove, uno, dico, base, clicca, [r for r in righe if not any(r is x for x, _p in fuori)], da_fare, senza, nomi, pulsante, apri, elenco, prima, gia, firme, firma)
+        if corrette and fatto.startswith("REGISTRATE"):
+            testa, _, coda = fatto.partition("\n\n")
+            fatto = testa + come_nel_foglio.nota(corrette) + (f"\n\n{coda}" if coda else "")
         if not fuori or stato.get("schermo_fermato"):
             return fatto
         detta = "\n".join(f"- NON registrata: «{_detta(r)}», perche' {p[:900]}." for r, p in fuori)
@@ -453,6 +462,14 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         return (f"{testa}\n{detta}\n(Se nel documento e' una riga vera, correggila e richiama pc_ognuno solo con quella; se e' un avviso, come «siamo chiusi», non va registrata: lasciala fuori.)" + (f"\n\n{coda}" if coda else ""))
     finally:
         stato.pop("fila_da_mandare", None)
+
+
+def _dice_che_c_e(r: str) -> str:
+    """Il programma non l'ha presa perche' c'e' gia': le sue parole. "" = il motivo e' un altro, o l'avviso e' ancora davanti."""
+    if "(C'e' un avviso davanti che copre il resto" in r[-9000:]:
+        return ""
+    m = re.search(r"(?:ha risposto|la pagina avvisa:) «([^»\n]{3,300})»", r)
+    return m[1][:200] if m and ha_risposto.C_E_GIA.search(m[1]) else ""
 
 
 def modulo_vuoto(stato: dict, nome: str, a: dict) -> str:
@@ -477,7 +494,7 @@ def _nel_modulo(elenco: dict, r: dict) -> dict[str, str]:
 
 
 async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, senza, nomi, pulsante, apri, elenco, prima, gia, firme, firma) -> str:
-    fatte, dubbi, ultimo = [], [], prima
+    fatte, dubbi, ultimo, gia_li = [], [], prima, []
     for n, r in enumerate(da_fare):
         tutte = {**{k: False if (c := _campo(elenco, k)) and c["t"] in ("casella", "scelta") else "" for k in nomi}, **{k: v for k, v in r.items() if k.lower() != "riga"}}
         riga = next((str(v) for k, v in r.items() if k.lower() == "riga"), "")
@@ -486,6 +503,11 @@ async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, 
         if stato.get("schermo_fermato"):
             return ultimo
         bene, risposta = _com_e_andata(stato, ultimo, pulsante)
+        if not bene and not apri and len(gia_li) < 5 and (detto := _dice_che_c_e(ultimo)):   # quella c'era gia': le altre si registrano lo stesso, e alla fine lo si dice
+            gia_li.append((_detta(r), detto))
+            stato.pop("rifiutato", None)
+            elenco = elenco_visto._elenco(stato, clicca, base) or elenco
+            continue
         if not bene:
             return ((f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare)}, POI FERMO" if fatte else "NON REGISTRATO NIENTE: FERMO ALLA PRIMA RIGA") + f" («{_detta(r)}»)."
                     + (f" Gia' fatte, non rifarle: {'; '.join(fatte)}." if fatte else "") + f" Restano {len(da_fare) - len(fatte)}. Correggi e richiama pc_ognuno con le stesse righe: quelle gia' registrate le salta da solo.\nCom'e' andata: {risposta}")
@@ -496,8 +518,13 @@ async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, 
         elenco = elenco_visto._elenco(stato, clicca, base) or elenco
     stato["ognuno_dopo"] = (dove, pc_pagina.corto(pulsante), {k: (c["v"] if (c := _campo(elenco, k)) else None) for k in nomi})   # com'e' il modulo adesso che le ha prese tutte
     saltate = len(righe) - len(da_fare)
+    no = "".join(f"\n- NON registrata: «{d}», perche' il programma ha risposto «{detto}»." for d, detto in gia_li)
+    if no:
+        no += "\n(Se nell'elenco quella riga c'e' uguale, era gia' registrata e va bene cosi'; se li' c'e' un'altra cosa, dillo all'utente. Non ripremere.)"
+        if not fatte:
+            return f"NON REGISTRATO NIENTE.{no}\n\n{ultimo[max(0, ultimo.rfind('Adesso')):][:6000]}"
     return (f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare)}" + (f" (altre {saltate} le avevi gia' registrate prima, e non le ho rifatte)" if saltate else "") + (f" (non registrate, perche' senza il dato: {'; '.join(_detta(r) for r in senza)[:300]})" if senza else "") + ":\n" + "\n".join(f"{i}. ✓ {f}" for i, f in enumerate(fatte, 1))
-            + ("\n(Il programma non ha detto niente dopo averle registrate: prima di dire «fatto» guarda qui sotto, o nell'elenco, che ci siano.)" if dubbi else "") + f"\n\n{ultimo[max(0, ultimo.rfind('Adesso')):][:6000]}")
+            + no + ("\n(Il programma non ha detto niente dopo averle registrate: prima di dire «fatto» guarda qui sotto, o nell'elenco, che ci siano.)" if dubbi else "") + f"\n\n{ultimo[max(0, ultimo.rfind('Adesso')):][:6000]}")
 
 
 # ---- lo strumento
