@@ -883,6 +883,23 @@ def _esito_pc(esito: dict, vecchio: str = "") -> dict | JSONResponse:
 _VECCHIO = "Jack su quel PC è una versione vecchia: riaprilo (o riscarica Jack per Windows) per usare questa funzione."
 
 
+async def _comando_scritto(body: dict) -> str | JSONResponse:
+    """Il comando scritto a mano nella pagina: parte intero, o si dice perche' no (fino al 27/12/2026 oltre i 2.000 caratteri ne partiva un pezzo)."""
+    from . import permessi_code
+    comando = str(body.get("comando") or "").strip()
+    if not comando:
+        no = "Comando vuoto."
+    elif len(comando) > 8000:   # cmd.exe si ferma a 8.191
+        no = "Comando troppo lungo: mettilo in un file e avvia quello."
+    # Cancellare un disco o il sistema non parte mai, nemmeno scritto a mano: protegge anche chi ha un Jack.exe vecchio.
+    # In un filo a parte: su un testo lunghissimo le regole ci mettono fino a un secondo.
+    elif await asyncio.to_thread(permessi_code.rischio_comando, comando) == "vietato":
+        no = "Questo comando cancellerebbe il disco o il sistema: Jack non lo avvia."
+    else:
+        return comando
+    return JSONResponse({"error": no}, status_code=400)
+
+
 def _intero(valore, riserva: int) -> int:
     """Un numero mandato dalla pagina: scritto male (o assente) vale quello di riserva, non un errore interno."""
     try:
@@ -936,28 +953,24 @@ async def api_code_editor(request: Request):
         azione, a = "scrivi", {**base, "percorso": percorso, "contenuto": contenuto, **_da_editor(body),
                                "chat": insieme.editor_di(_chat_della_pagina(body))}
     elif azione in ("comando", "avvia"):
-        comando = str(body.get("comando") or "").strip()
-        if not comando:
-            return JSONResponse({"error": "Comando vuoto."}, status_code=400)
-        from . import permessi_code
-        # Cancellare un disco o il sistema non parte mai, nemmeno scritto a mano: protegge anche chi ha un Jack.exe vecchio
-        if permessi_code.rischio_comando(comando[:2000]) == "vietato":
-            return JSONResponse({"error": "Questo comando cancellerebbe il disco o il sistema: Jack non lo avvia."}, status_code=400)
+        comando = await _comando_scritto(body)
+        if isinstance(comando, JSONResponse):
+            return comando
         # git_ok: l'ha scritto l'utente, come nel suo terminale (permessi_pc.comando)
-        a = {**base, "comando": comando[:2000], "secondi": max(5, min(_intero(body.get("secondi"), 60), 120)), "git_ok": True}
+        a = {**base, "comando": comando, "secondi": max(5, min(_intero(body.get("secondi"), 60), 120)), "git_ok": True}
     elif azione in ("attivita_avvia", "attivita_leggi", "attivita_elenco", "attivita_scrivi", "attivita_ferma"):
         chat = _chat_della_pagina(body)
         if not chat:
             return JSONResponse({"error": "Azione non valida."}, status_code=400)
+        testo = str(body.get("testo") or "")
+        if len(testo) > 4000:   # il PC tiene i primi 4.000: meglio dirlo che mandarne un pezzo
+            return JSONResponse({"error": "Testo troppo lungo: mettilo in un file."}, status_code=400)
         a = {**base, "chat": chat, "numero": _intero(body.get("numero"), 0), "da": max(0, _intero(body.get("da"), 0)),
-             "attesa": max(0, min(_intero(body.get("attesa"), 0), 8)), "testo": str(body.get("testo") or "")[:4000]}
+             "attesa": max(0, min(_intero(body.get("attesa"), 0), 8)), "testo": testo}
         if azione == "attivita_avvia":
-            comando = str(body.get("comando") or "").strip()[:2000]
-            from . import permessi_code
-            if not comando:
-                return JSONResponse({"error": "Comando vuoto."}, status_code=400)
-            if permessi_code.rischio_comando(comando) == "vietato":
-                return JSONResponse({"error": "Questo comando cancellerebbe il disco o il sistema: Jack non lo avvia."}, status_code=400)
+            comando = await _comando_scritto(body)
+            if isinstance(comando, JSONResponse):
+                return comando
             a |= {"comando": comando, "di": "utente", "git_ok": True, "attesa": 0}
             if not collegamento_pc.sa_attivita(user, luogo["pc"]):   # Jack di prima su quel PC: come una volta, tutto alla fine
                 esito = await collegamento_pc.chiedi(user, luogo["pc"], "comando", {**base, "comando": comando, "secondi": 120, "git_ok": True}, attesa=140)

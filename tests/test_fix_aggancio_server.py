@@ -181,6 +181,23 @@ ver(r.status_code == 400 and not mandati, "editor: «rm -rf /» non arriva al PC
 r = asyncio.run(una("POST", "/api/code/editor", json={"progetto": "p1", "azione": "comando", "comando": "npm test"},
                     headers=dentro("ada")))
 ver(r.status_code == 200 and mandati == ["npm test"], "editor: un comando normale parte come prima", r.status_code, mandati)
+# Un comando lungo: intero o niente (prima ne partivano i primi 2.000 caratteri), e i divieti guardano anche il fondo
+vero_sa, collegamento_pc.sa_attivita = collegamento_pc.sa_attivita, lambda user, pc: True
+lungo = "echo " + "x" * 5000
+for azione in ("comando", "attivita_avvia"):
+    corpo = {"progetto": "p1", "chat": "a", "azione": azione}
+    mandati.clear()
+    r = asyncio.run(una("POST", "/api/code/editor", json={**corpo, "comando": lungo}, headers=dentro("ada")))
+    ver(r.status_code == 200 and mandati == [lungo], f"{azione}: un comando lungo parte intero", r.status_code, [len(x) for x in mandati])
+    mandati.clear()
+    r = asyncio.run(una("POST", "/api/code/editor", json={**corpo, "comando": "echo " + "x" * 8000}, headers=dentro("ada")))
+    ver(r.status_code == 400 and not mandati and "troppo lungo" in r.json()["error"], f"{azione}: troppo lungo si dice, non si taglia", r.text[:120])
+    r = asyncio.run(una("POST", "/api/code/editor", json={**corpo, "comando": lungo + " && format c: /q"}, headers=dentro("ada")))
+    ver(r.status_code == 400 and not mandati and "cancellerebbe" in r.json()["error"], f"{azione}: il divieto vale anche in fondo a un comando lungo", r.text[:120])
+r = asyncio.run(una("POST", "/api/code/editor", json={"progetto": "p1", "chat": "a", "azione": "attivita_scrivi", "numero": 1, "testo": "x" * 4001},
+                    headers=dentro("ada")))
+ver(r.status_code == 400 and not mandati and "troppo lungo" in r.json()["error"], "e nemmeno quello scritto a un programma arriva a pezzi", r.text[:120])
+collegamento_pc.sa_attivita = vero_sa
 piani.ammette, collegamento_pc.luogo, collegamento_pc.chiedi = vero_ammette, vero_luogo, vero_chiedi
 
 # ------------------------------------------------------------------ 6. lavori: «Ferma»

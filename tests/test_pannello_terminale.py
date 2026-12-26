@@ -288,6 +288,37 @@ scrivi("muore");
 await pausa(3000);
 scrivi("echo dopo");
 ver(await finche(() => scritto().endsWith("dopo\n") && stop.hidden) && quante("echo dopo") === 1, "scritto mentre il programma finisce: non si perde, parte come comando", scritto().slice(-100));
+
+// ---- piu' righe incollate
+const incolla = (testo, prima = "") => {
+  const dati = new DataTransfer();
+  dati.setData("text/plain", testo);
+  const e = new ClipboardEvent("paste", { clipboardData: dati, bubbles: true, cancelable: true });
+  campoT.focus();
+  campoT.value = prima;
+  campoT.dispatchEvent(e);
+  const esce = e.defaultPrevented ? campoT.value : "come prima";
+  campoT.value = "";
+  return esce;
+};
+const partiti = comandi().length;
+for (const [testo, vuole, nome] of [
+  ["npm install\nnpm run dev\n", "npm install && npm run dev", "due righe incollate restano due comandi"],
+  ["$ npm install   # le librerie\r\n\r\n# poi l'app\r\n$ npm run dev # avvia l'app\r\n", "npm install && npm run dev", "senza i «$» e i commenti delle guide"],
+  ["PS C:\\sito> npm install\nPS C:\\sito> npm run dev", "npm install && npm run dev", "copiate da un altro terminale"],
+  ["docker run \\\n  -p 80:80 \\\n  sito\ndocker ps", "docker run -p 80:80 sito && docker ps", "una riga che va a capo con «\\» e' una sola"],
+  ["npm install &&\nnpm run dev", "npm install && npm run dev", "«&&» in fondo alla riga non si raddoppia"],
+  ['git commit -m "uno # 1\ndue"\ngit push', 'git commit -m "uno # 1 due" && git push', "un testo fra virgolette resta intero"],
+  ['$env:PORT = "4000"\nGet-ChildItem', '$env:PORT = "4000"; Get-ChildItem', "PowerShell vuole il punto e virgola"],
+  ["npm install", "come prima", "una riga sola la incolla il browser"],
+]) { const esce = incolla(testo); ver(esce === vuole, nome, esce); }
+ver(incolla("a\nb", "cd sotto && ") === "cd sotto && a && b", "si aggiungono a quello che c'e' gia'");
+ver(comandi().length === partiti, "e senza Invio non parte niente");
+scrivi("npm run dev");
+await pausa(3000);
+ver(incolla("uno\ndue") === "come prima", "a un programma che aspetta il testo arriva com'e'");
+stop.click();
+await libero();
 '''
 
 righe = pagina_vera.prova(SCENARI, secondi=600, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)

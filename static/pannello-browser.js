@@ -334,8 +334,9 @@ window.PannelloCode = (function () {
     const CD = /^cd(?:\s*\/d\b)?(?:\s+|(?=[.\\/"]))("[^"]+"|[^&|;<>"]+)$/i, resta = (p) => CD.test(p) || /^[a-z]:$/i.test(p);
     // «cd frontend && npm run dev» sono due comandi: la cartella, che resta nella scheda, e poi il resto da li'. Con altri segni in mezzo (||, ;, &,
     // una parentesi) decide la shell, tutta la riga insieme.
+    const copri = (s) => s.replace(/"[^"]*"|'[^']*'/g, (x) => "_".repeat(x.length)); // quello che e' fra virgolette non conta
     function passi(riga) {
-      const fuori = riga.replace(/"[^"]*"|'[^']*'/g, (x) => "_".repeat(x.length)), fatti = [];
+      const fuori = copri(riga), fatti = [];
       if (/\|\||[;()^`"]/.test(fuori) || fuori.replace(/&&|>&/g, "").includes("&")) return [riga];
       let da = 0;
       for (const { index } of [...fuori.matchAll(/&&/g), { index: riga.length }]) {
@@ -385,12 +386,13 @@ window.PannelloCode = (function () {
     }
     // Quello che scrivi si fa in ordine, anche se scrivi in fretta. Un comando appena partito ha 2 secondi per finire: se finisce, la riga dopo e' un
     // altro comando, e parte dalla cartella giusta; se resta acceso, e' una risposta per lui.
+    const risponde = (t) => t.n && !t.finito && !(Date.now() - t.partito < 2000);
     async function gira(t) {
       if (t.gira) return;
       t.gira = true;
       try {
         while (t.n ? t.fila.length : t.passi.length || t.fila.length) {
-          if (t.n && (t.finito || Date.now() - t.partito < 2000)) { await attendi(40); continue; }
+          if (t.n && !risponde(t)) { await attendi(40); continue; }
           if (!t.n && t.passi.length) { if (!(await parti(t.passi.shift(), t))) t.passi = []; continue; }
           const fila = t.fila, r = fila.shift(), comando = r.testo.trim();
           if (t === qui) disegnaFila();
@@ -426,6 +428,27 @@ window.PannelloCode = (function () {
       const testo = campoT.value;
       campoT.value = "";
       metti(testo, qui);
+    });
+    // Piu' righe incollate: in un campo di una riga gli a capo sparivano, e «npm install» e «npm run dev» diventavano un comando solo, sbagliato. Si
+    // uniscono con «&&» e si vedono cosi' prima di Invio: da solo non parte niente. A un programma che aspetta una risposta il testo arriva com'e'.
+    function unisci(testo) {
+      const righe = [];
+      let meta = false; // la riga di prima va avanti in questa: finisce con \, && e simili, o ha delle virgolette ancora aperte
+      for (const una of testo.split(/\r\n?|\n/)) {
+        const r = una.trim().replace(/^(?:[$>%]\s+|(?:PS )?[A-Z]:\\[^>]*>\s*)/, ""); // copiate con l'inizio del terminale: «$ npm install», «PS C:\sito> npm install»
+        if (!r || (!meta && /^(?:#|::|rem\s)/i.test(r))) continue;
+        const tutta = (meta ? righe.pop() + " " : "") + r.replace(/\s[\\^`]$/, "");
+        const aperte = tutta.split('"').length % 2 === 0, nota = aperte ? -1 : copri(tutta).search(/\s#\s/);
+        righe.push(nota < 0 ? tutta : tutta.slice(0, nota).trimEnd()); // «npm install # le librerie»: se no le righe dopo sarebbero tutte dentro il commento
+        meta = aperte || /(?:\s[\\^`]|[&|;])$/.test(r);
+      }
+      return righe.join(/^(?:[A-Z][a-z]+-[A-Z][a-z]|\$\w+(?::\w+)?\s*=)/.test(righe[0]) ? "; " : " && "); // PowerShell non conosce «&&»
+    }
+    campoT.addEventListener("paste", (e) => {
+      const testo = (e.clipboardData?.getData("text/plain") || "").trim();
+      if (!/[\r\n]/.test(testo) || risponde(qui)) return;
+      e.preventDefault();
+      document.execCommand("insertText", false, unisci(testo));
     });
     campoT.addEventListener("keydown", (e) => {
       if (e.ctrlKey && e.key.toLowerCase() === "c" && campoT.selectionStart === campoT.selectionEnd && qui?.n) { e.preventDefault(); stop.click(); return; }
