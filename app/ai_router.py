@@ -121,6 +121,7 @@ from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: 
 from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
 from . import dove_scriverlo, guarda_sul_sito, modulo_a_posto, quello_che_ha_gia  # nei moduli dei siti: quello che si sa gia' lo scrive l'app
 from . import un_file_per_riga  # «per ogni opera dell'elenco un cartellino»: li prepara l'app, senza saltarne uno
+from . import scritto_dal_prompt  # «echo Vento > "Vento.txt"» e' la scrittura di un file: passa dalle sue guardie
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
@@ -5846,6 +5847,18 @@ async def _lascia_i_suoi(stato: dict, nome: str, a: dict) -> str:
     return no + un_file_per_riga.prossimo(stato) if no else ""
 
 
+async def _dal_prompt(stato: dict, nome: str, argomenti: dict) -> dict | None:
+    """«echo Vento > "Vento.txt"»: la stessa cosa detta a pc_file_cambia, che passa da tutte le guardie dei file e sa tornare indietro (scritto_dal_prompt.py). None = resta un comando."""
+    if nome not in copie_inutili.COMANDI or not stato.get("sul_pc") or "pc_file_cambia" not in str(stato.get("nomi_attivi") or "") or isinstance(pc := _pc_scelto(stato, argomenti.get("pc")), str) or _troppo_vecchio(pc):
+        return None
+    if not (a := scritto_dal_prompt.file_da_scrivere(argomenti.get("comando"), (stato.get("luogo_pc") or {}).get("cartella"), "windows" in str(pc.get("sistema") or "windows").lower())):
+        return None
+    li, _, file = a["file"][0].rpartition("/")
+    if not a.get("in_fondo") and any(quale_riga.liscio(f) == quale_riga.liscio(file) for f in nomi_da_esempio.nell_elenco(await _cartella_adesso(stato, li))[1]):   # «>» riscrive sopra a quello che c'e': si fa lo stesso, chiedendo come sempre
+        a["sostituisci"] = True
+    return {**a, **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})}
+
+
 async def _dove_ha_detto(stato: dict, pc: dict, a: dict) -> None:
     """Un file nuovo senza cartella: quella che ha detto l'utente, se sul computer c'e' (dove_scriverlo.py)."""
     note = stato.setdefault("cartelle_dette", {})
@@ -8069,6 +8082,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
         if stato.get("sul_pc") and (stato.get("luogo_pc") or {}).get("tipo") == "sessione" and (suo := strumento_giusto.scritto_fuori(nome, argomenti, stato["nomi_attivi"])):   # un file per l'utente, nelle sue cartelle: non in quella di Jack Code
             return await _esegui_chiamata(stato, {**call, "function": {"name": suo[0], "arguments": json.dumps(suo[1], ensure_ascii=False)}})
+        if scritto := await _dal_prompt(stato, nome, argomenti):
+            return await _esegui_chiamata(stato, {**call, "function": {"name": "pc_file_cambia", "arguments": json.dumps(scritto, ensure_ascii=False)}})
         if (nome in copie_inutili.COMANDI or copie_inutili.con_jack_code(nome, argomenti)) and (no := await _lascia_i_suoi(stato, nome, argomenti)):   # «quelli che ho già fatto lasciali come sono»: nemmeno da un comando
             return risposta(no)
         esito_pc = await _esegui_pc(stato, nome, argomenti)
