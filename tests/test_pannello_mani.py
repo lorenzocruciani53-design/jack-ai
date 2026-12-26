@@ -1,0 +1,216 @@
+"""Le mani di Jack nel Browser accanto alla chat (app/pc_browser.py, app/pannello.py). Funzioni vere e pagine vere: le schede stanno in un Chrome o Edge
+senza finestra, e al posto della finestra di Jack risponde Finestra, come farebbe desktop/schede_browser.py. L'utente usa le stesse schede per conto suo, con
+un filo tutto suo: ne apre, ne chiude, ci scrive."""
+import http.server, itertools, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+os.environ.update(SECRET_KEY="t", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_mani_"))
+from websockets.sync.client import connect  # noqa: E402
+from app import come_la_vuole, insieme, mano, pannello, pc_browser as b, pc_pagina as p  # noqa: E402
+
+ok = True
+
+
+def ver(c, n, extra=""):
+    global ok
+    print("OK  " if c else "FAIL", n, "" if c else extra)
+    ok &= bool(c)
+
+
+# ---------------------------------------------------------------- carte e codici: si dice che ci sono, non quali sono
+def campo(nome, valore, **altro):
+    return {"t": "campo di testo", "n": nome, "v": valore, **altro}
+
+
+for e in (campo("Numero carta", "4111 1111 1111 1111"), campo("CVV", "123"), campo("Codice ricevuto per SMS", "482913"), campo("Verification code", "482913"),
+          campo("Campo 7", "482913", segreto=1), campo("Dati per il saldo", "5555-5555-5555-4444")):
+    r = p.riga(3, e)
+    ver(e["v"] not in r and f"(contiene «{p.NASCOSTO}»)" in r and p.nome_pulito(r.split(": ", 1)[1]) == e["n"], f"«{e['n']}»: nell'elenco non c'e' quello che ha scritto l'utente", r)
+for e in (campo("IMEI", "356938035643809"), campo("Numero ordine", "8412345678901234567"), campo("Telefono", "333 1234567"), campo("Codice postale", "20121"), campo("Codice sconto", "NATALE10"), campo("Note", "4111 1111")):
+    ver(f"(contiene «{e['v']}»)" in p.riga(3, e), f"«{e['n']}»: si legge ancora", p.riga(3, e))
+r = p.riga(3, {"t": "menu a tendina", "n": "Mese", "v": "04", "o": ["01", "02", "03", "04"], "segreto": 1})
+ver(p.NASCOSTO in r and all(m in r for m in ("01", "02", "03", "04")), "un menu della carta non dice la voce scelta, nemmeno perche' manca dalle altre", r)
+prima, dopo = ({"url": "x", "elementi": [{**campo("CVV", v), "i": 1, "x": 1, "y": 1}]} for v in ("", "123"))
+r = p.differenze(prima, dopo)
+ver(r == [f"«CVV» ora contiene «{p.NASCOSTO}»"] and p.differenze(dopo, prima) == ["«CVV» ora e' vuoto"], "si accorge lo stesso che il campo e' cambiato", r)
+elenco = {3: ("campo di testo", "Numero carta", p.NASCOSTO), 4: ("campo di testo", "Nome", "Verdolini")}
+r = come_la_vuole.correzioni(["Numero carta: solo cifre, senza spazi"], elenco)
+ver(not r[0], "il server non propone di riscrivere un campo nascosto", r)
+
+
+# ---------------------------------------------------------------- la finestra di Jack e l'utente, finti; il browser e le pagine, veri
+class Finestra:
+    """Tiene le schede e risponde alle mani (app/pannello.py chiedi), come Schede.rispondi in desktop/schede_browser.py."""
+
+    def __init__(self, indirizzo: str) -> None:
+        self.ws, self.numeri, self.risposte, self.sessioni = connect(indirizzo, max_size=None), itertools.count(1), {}, {}
+        self.schede, self.davanti, self.figlie, self.chieste, self.sorda = [], "", {}, [], ()
+        self.posto = {"x": 100, "y": 50, "dpr": 1.25}
+        self.scrive = False
+        threading.Thread(target=self._leggi, daemon=True).start()
+        self.manda("Target.setDiscoverTargets", discover=True)
+
+    def _leggi(self) -> None:
+        try:
+            for testo in self.ws:
+                d = json.loads(testo)
+                if "id" in d:
+                    self.risposte.pop(d["id"])(d)
+                elif d["method"] == "Target.targetCreated" and d["params"]["targetInfo"].get("openerId") in self.schede:   # un clic «in una scheda nuova»
+                    nata = d["params"]["targetInfo"]
+                    self.figlie[nata["openerId"]] = (nata["targetId"], time.time())
+                    self.schede.append(nata["targetId"])
+                    self.davanti = nata["targetId"]
+                elif d["method"] == "Target.targetDestroyed" and (t := d["params"]["targetId"]) in self.schede:   # davanti viene la vicina
+                    qui = self.schede.index(t)
+                    self.schede.remove(t)
+                    if self.davanti == t:
+                        self.davanti = self.schede[max(0, qui - 1)] if self.schede else ""
+        except Exception:  # noqa: BLE001 - il browser si e' chiuso
+            pass
+
+    def manda(self, metodo: str, sessione: str = "", **params) -> dict:
+        n, arrivata, esito = next(self.numeri), threading.Event(), {}
+        self.risposte[n] = lambda d: (esito.update(d), arrivata.set())
+        self.ws.send(json.dumps({"id": n, "method": metodo, "params": params, **({"sessionId": sessione} if sessione else {})}))
+        assert arrivata.wait(20), metodo
+        return esito.get("result") or {}
+
+    # ---- quello che chiedono le mani
+    def rispondi(self, c: dict, attesa: float = 0) -> dict | None:
+        fai, chi = c["fai"], c.get("bersaglio")
+        self.chieste.append(fai)
+        if fai in self.sorda:   # un Jack.exe di prima: quella richiesta non la conosce
+            return {}
+        if fai == "ospita":
+            return {"si": c["chat"] == "A"}
+        if fai == "nuova":
+            return {"bersaglio": self.apri("about:blank")}
+        if fai == "davanti":
+            return {"bersaglio": self.davanti} if self.davanti else {}
+        if chi not in self.schede:
+            return {}
+        if fai == "chiudi":
+            self.chiudi(chi)
+        elif fai == "mostra":
+            self.davanti = chi
+        elif fai == "figlia":
+            nata, quando = self.figlie.pop(chi, ("", 0))
+            return {"bersaglio": nata} if nata and quando >= float(c.get("dal") or 0) else {}
+        elif fai in ("lavora", "dove"):
+            return {"ok": True, **(self.posto if self.davanti == chi else {})}
+        elif fai == "scrive":
+            return {"si": self.scrive and self.davanti == chi}
+        return {"ok": True}
+
+    # ---- quello che fa l'utente
+    def apri(self, url: str) -> str:
+        self.davanti = self.manda("Target.createTarget", url=url, newWindow=True)["targetId"]
+        self.schede.append(self.davanti)
+        fine = time.time() + 10
+        while url != "about:blank" and self.js("document.readyState + location.href") != "complete" + url and time.time() < fine:
+            time.sleep(0.05)
+        return self.davanti
+
+    def chiudi(self, scheda: str) -> None:
+        self.manda("Target.closeTarget", targetId=scheda)
+        fine = time.time() + 5
+        while (scheda in self.schede or b._STATO.get("cdp_pannello") and scheda not in b._STATO.get("cdp_pannello").chiuse) and time.time() < fine:
+            time.sleep(0.02)
+
+    def nella(self, scheda: str) -> str:
+        if scheda not in self.sessioni:
+            self.sessioni[scheda] = self.manda("Target.attachToTarget", targetId=scheda, flatten=True)["sessionId"]
+        return self.sessioni[scheda]
+
+    def js(self, codice: str, scheda: str = ""):
+        r = self.manda("Runtime.evaluate", self.nella(scheda or self.davanti), expression=codice, returnByValue=True, userGesture=True)
+        return (r.get("result") or {}).get("value")
+
+    def batte(self, testo: str, campo: str, scheda: str = "") -> None:
+        self.js(f"document.querySelector({json.dumps(campo)}).focus()", scheda)
+        self.manda("Input.insertText", self.nella(scheda or self.davanti), text=testo)
+
+
+PAGINE = {
+    "/pagamento": """<title>Saldo</title><h1>Saldo del viaggio</h1>
+        <input aria-label="Campo A" autocomplete="cc-number" value="4111 1111 1111 1111"><input aria-label="CVV" value="123"><input aria-label="Campo C" autocomplete="one-time-code" value="482913">
+        <input aria-label="PIN prenotazione"><input aria-label="Nome" value="Verdolini"><select aria-label="Mese" autocomplete="cc-exp-month"><option>01<option>02<option selected>03</select>""",
+}
+
+
+class Sito(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def do_GET(self):
+        corpo = PAGINE.get(self.path.split("?")[0], "").encode()
+        self.send_response(200 if corpo else 404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        self.wfile.write(corpo)
+
+
+def fai(che, /, **a) -> dict:
+    return b.esegui(f"browser_{che}", a)
+
+
+def da_capo(*sorda) -> None:
+    """Come appena acceso: nessuna mano, nessuna scheda."""
+    f.sorda = ()
+    for m in list(b._MANI.values()):
+        b._lascia(m)
+    for t in list(f.schede):
+        f.chiudi(t)
+    f.sorda, f.scrive = sorda, False
+    f.chieste.clear()
+
+
+def carte_e_codici() -> None:
+    f.apri(sito + "/pagamento")
+    r = fai("elementi")["testo"]
+    ver(not any(x in r for x in ("4111", "123»", "482913", "«03»")) and r.count(p.NASCOSTO) == 4 and "Verdolini" in r, "pagina vera: numero, CVV, codice per SMS e scadenza non arrivano all'AI", r)
+    r = fai("scrivi", nome="PIN prenotazione", testo="4821")
+    ver(r["ok"] and f.js("document.querySelector('[aria-label^=PIN]').value") == "4821" and "4821" not in r["testo"] and r["riscontro"]["effetto"] == "cambiato", "un PIN detto in chat lo scrive ancora, e vede che c'e'", r)
+    vista, vera = [], b._fotografa
+    sfocati = "[...document.querySelectorAll('input,select')].filter((e) => getComputedStyle(e).filter.includes('blur')).map((e) => e.getAttribute('aria-label')).join()"
+    b._fotografa = lambda m: vista.append(f.js(sfocati)) or vera(m)
+    try:
+        r = fai("guarda")
+    finally:
+        b._fotografa = vera
+    ver(r.get("immagine") and vista == ["Campo A,CVV,Campo C,PIN prenotazione,Mese"] and not f.js(sfocati), "nella foto sono sfocati, e dopo tornano come prima", (vista, str(r)[:200]))
+
+
+PROVE = (carte_e_codici,)
+
+eseguibile = b.trova_browser()
+if not eseguibile:
+    print("SALTATO: su questo computer non c'e' un browser per il resto")
+    sys.exit(not ok)
+servito = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sito)
+threading.Thread(target=servito.serve_forever, daemon=True).start()
+sito, profilo = f"http://127.0.0.1:{servito.server_port}", pathlib.Path(tempfile.mkdtemp(prefix="jack_mani_browser_"))
+chrome = subprocess.Popen([eseguibile, "--headless=new", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--no-sandbox", "about:blank"],
+                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    fine = time.time() + 30
+    while not (indirizzo := b._indirizzo_attivo(profilo)) and time.time() < fine:
+        time.sleep(0.1)
+    f = Finestra(indirizzo)
+    pannello.indirizzo_motore, pannello.chiedi = lambda: indirizzo, f.rispondi
+    pannello.cartella().mkdir(parents=True, exist_ok=True)
+    pannello._canale().write_text("{}", encoding="utf-8")
+    mano._utente_al_lavoro = lambda: False
+    insieme.ADESSO.set(insieme.Chi(chat="A"))
+    solo = sys.argv[1:]   # per provarne una: python tests/test_pannello_mani.py carte_e_codici
+    for prova in PROVE:
+        if not solo or prova.__name__ in solo:
+            da_capo()
+            prova()
+finally:
+    chrome.kill()
+    chrome.wait()
+    servito.shutdown()
+    shutil.rmtree(profilo, ignore_errors=True)
+print("TUTTO OK" if ok else "CI SONO ERRORI")
+sys.exit(not ok)

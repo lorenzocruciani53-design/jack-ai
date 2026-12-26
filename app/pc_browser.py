@@ -1333,7 +1333,7 @@ def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict
     elif not altro.get("gia"):
         righe.append("non vedo differenze: controlla prima di dirlo fatto")
     if nome == "clicca" and str((a.get("_elemento") or {}).get("t")) in ("campo di testo", "area di testo") and effetto in ("ignoto", "niente") and not a_vuoto:
-        dentro = next((str(x.get("v") or "") for x in dati["elementi"] if x.get("i") == a["_elemento"].get("i")), "")
+        dentro = next((pc_pagina.detto(x) for x in dati["elementi"] if x.get("i") == a["_elemento"].get("i")), "")
         righe.append(f"il cursore e' in «{str(a['_elemento'].get('n') or a.get('nome') or 'questo campo')[:60]}», " + (f"che contiene «{dentro[:60]}»" if dentro else "vuoto"))
     atteso, trovato = " ".join(str(a.get("mi_aspetto") or "").split())[:80], None
     if len(atteso) >= 2 and not a_vuoto:
@@ -2005,7 +2005,7 @@ def _clicca(m: dict, a: dict) -> dict:
         info, chi = _raggiungi(m, e, str(a.get("nome") or ""), confermato), str(e.get("n") or "")[:40]
         if info.get("scelta"):
             raise ErroreBrowser(f"«{chi}» è un menu a tendina: non si apre col clic, si sceglie con pc_browser_scrivi (stesso numero e nome) mettendo in "
-                                "«testo» una delle " + (f"sue voci{voci}." if (voci := pc_pagina.si_sceglie(e.get("o"), e.get("v"))) else "voci che vedi nell'elenco."))
+                                "«testo» una delle " + (f"sue voci{voci}." if (voci := pc_pagina.si_sceglie(e.get("o"), pc_pagina.detto(e))) else "voci che vedi nell'elenco."))
         if info.get("file"):
             raise ErroreBrowser(f"«{chi}» vuole un file del PC: usa pc_browser_scrivi (stesso numero e nome) mettendo in «file» il percorso completo.")
     segno = cornice.passo(cornice.dice("Clicco «{}»", chi), dove=m["etichetta"])
@@ -2151,7 +2151,7 @@ def _scrivi(m: dict, a: dict) -> dict:
             if not valore:
                 raise ErroreBrowser(detto)
             messo = _js(m, chiama("imposta", valore), 10, dove)
-            return {"note": [f"il campo ora contiene «{messo}»" + (f" ({detto})" if detto else "")] if messo else [], "niente": "" if messo else
+            return {"note": [f"il campo ora contiene «{pc_pagina.detto({**campo, 'v': messo})}»" + (f" ({detto})" if detto else "")] if messo else [], "niente": "" if messo else
                     "il campo non ha preso quel valore (forse e' fuori dai limiti permessi)"}
         prima, sopra = str(campo.get("v") or ""), False
         # Una ricerca nuova non e' il seguito di quella di prima.
@@ -2183,7 +2183,7 @@ def _scrivi(m: dict, a: dict) -> dict:
             ora = piano(dopo.get("v"))
         note = []
         if dopo.get("c"):
-            pieno = str(dopo.get("v") or "")
+            pieno = pc_pagina.detto(dopo)
             if voluto[:60] not in ora and re.sub(r"\W", "", voluto) not in re.sub(r"\W", "", ora):
                 note.append(f"ATTENZIONE: il campo adesso contiene «{pieno[:80]}», non quello che hai scritto" if pieno else
                             "ATTENZIONE: il campo e' rimasto vuoto")
@@ -2432,25 +2432,33 @@ def _leggi_pdf(m: dict, testa: str, indirizzo: str) -> dict:
     return {"ok": True, "testo": testa, "pdf": str(r["dati"]).split(",", 1)[-1]}
 
 
-# Le chiavi scritte nella pagina si sfocano per il tempo della foto: la foto va a chi la descrive. Ritorna quante ne ha trovate.
-_SFOCA = """/*jack:sfoca*/((semi, noto) => {
+# Le chiavi, le carte e i codici scritti nella pagina si sfocano per il tempo della foto: la foto va a chi la descrive. Ritorna quanti ne ha trovati.
+_SFOCA = """/*jack:sfoca*/((semi, noto, J, segreti) => {
   const re = new RegExp(noto), ha = (t) => t && (re.test(t) || semi.some((x) => t.includes(x))), presi = [];
   for (const e of document.querySelectorAll("input,textarea")) if (ha(e.value)) presi.push(e);
+  for (const i of segreti) { const e = J.vivo(i); if (e && !presi.includes(e)) presi.push(e); }
   const w = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
   while (w.nextNode()) if (ha(w.currentNode.data) && w.currentNode.parentElement) presi.push(w.currentNode.parentElement);
   globalThis.__sfocati = presi.map((e) => [e, e.style.getPropertyValue("filter"), e.style.getPropertyPriority("filter")]);
   for (const e of presi) e.style.setProperty("filter", "blur(12px)", "important");
   return presi.length;
-})(%s, %s)"""
+})(%s, %s, %s, %s)"""
 _RIMETTI = "/*jack:rimetti*/(globalThis.__sfocati || []).forEach(([e, v, p]) => e.style.setProperty('filter', v, p)); globalThis.__sfocati = null; 0"
 
 
 def _guarda(m: dict) -> dict:
-    sfocati = []
-    codice = _SFOCA % (json.dumps([c["testo"][:10] for c in _COPIATI.values() if len(c["testo"]) >= 8]), json.dumps(_CHIAVE_NOTA.pattern))
+    sfocati, quadri, segreti = [], _riquadri(m), []
+    chiavi = json.dumps([c["testo"][:10] for c in _COPIATI.values() if len(c["testo"]) >= 8]), json.dumps(_CHIAVE_NOTA.pattern)
     try:
-        for r in _riquadri(m):
-            if _js(m, codice, 10, r):
+        segreti = [(e.get("dove") or quadri[0], e["i"]) for e in _leggi_pagina(m, riquadri=quadri)["elementi"] if pc_pagina.detto(e) == pc_pagina.NASCOSTO]
+    except Domanda:
+        raise
+    except ErroreBrowser:   # una pagina che non si lascia leggere: la foto si fa lo stesso
+        pass
+    try:
+        for r in quadri:
+            suoi = [i for dove, i in segreti if dove is r]
+            if _js(m, _SFOCA % (*chiavi, pc_pagina.IN_PAGINA if suoi else "null", suoi), 10, r):
                 sfocati.append(r)
         return _fotografa(m)
     finally:
