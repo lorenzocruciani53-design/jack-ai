@@ -527,9 +527,21 @@ def _gira(basi, prova, solo_cartelle: bool = False, massimo: int = 400, tempo: f
     return trovati, False
 
 
-def _voto(filtro: str):
-    """La funzione che dice quanto un file somiglia a «filtro»: 1 = ha tutte le parole nel nome, 0 = nessuna."""
+_FRA_ASTERISCHI = re.compile(r"\*?([^\W\d_]{3,}(?:[ *'’-]{1,3}[^\W_]{2,}){0,6})\*?(?:\.\*|\.(\w{2,5}))?")
+
+
+def _a_parole(filtro: str) -> str:
+    """«*vernice*» e' «vernice», «*fattura*marzo*.pdf» e' «fattura marzo pdf»: con gli asterischi non si guardava dentro ai documenti, e la risposta era che non c'era niente (26/12/2026).
+    «*.pdf», «IMG_*.jpg» e «foto_0*» restano gruppi."""
+    m = _FRA_ASTERISCHI.fullmatch(filtro.strip()) if "*" in filtro and "?" not in filtro else None
+    tipo = next((w for w, k in _TIPO_DETTO.items() if m[2].lower() in _TIPI[k]), "") if m and m[2] else ""   # «.docx» si dice «word»
+    return " ".join([*m[1].replace("*", " ").split(), *([tipo] if tipo else [])]) if m and (tipo or not m[2]) else filtro
+
+
+def _voto(filtro: str, vicine=None):
+    """La funzione che dice quanto un file somiglia a «filtro»: 1 = ha tutte le parole nel nome, 0 = nessuna. vicine: {parola: [quelle che dicono lo stesso]}, che valgono un po' meno."""
     jolly, (parole, tipi) = any(c in filtro for c in "*?"), _parole(filtro)
+    come = parole_dentro.ricerche(parole, vicine) if isinstance(vicine, dict) and vicine and not jolly else ()
 
     def voto(n: str, p: Path) -> float:
         if jolly:
@@ -539,7 +551,10 @@ def _voto(filtro: str):
         if not parole:
             return 1.0
         nome, sopra = piatto(n), piatto(" ".join(p.parent.parts[-3:]))
-        return sum(1.0 if w in nome or len(w) > 4 and w[:-1] in nome else 0.6 if w in sopra else 0.0 for w in parole) / len(parole)
+        punti = [1.0 if w in nome or len(w) > 4 and w[:-1] in nome else 0.6 if w in sopra else 0.0 for w in parole]
+        if come and not all(punti):   # «la polizza della macchina», e il file si chiama «assicurazione auto.pdf»
+            punti = [x or 0.8 * y for x, y in zip(punti, parole_dentro.punti(nome.replace("_", " "), come), strict=True)]
+        return sum(punti) / len(parole)
     return voto
 
 
@@ -562,7 +577,8 @@ def cerca(a: dict) -> dict:
         raise Errore("Di' che cosa cercare: qualche parola del nome (es. «contratto affitto»).")
     if _e_il_cestino(a.get("cartella")):
         return _elenco_del_cestino(filtro)
-    basi, voto = [cartella(a["cartella"])] if str(a.get("cartella") or "").strip() else list(cartelle().values()), _voto(filtro)
+    filtro, vicine = _a_parole(filtro), a.get("vicine") if isinstance(a.get("vicine"), dict) else None
+    basi, voto = [cartella(a["cartella"])] if str(a.get("cartella") or "").strip() else list(cartelle().values()), _voto(filtro, vicine)
     trovati, tagliato = _gira(basi, lambda n, p: voto(n, p) > 0, massimo=3000, tempo=float(a.get("tempo") or TEMPO_CERCA))
     trovati = [v for v in trovati if not (v["d"] and _di_una_chat(v["p"]))]
     for v in trovati:
@@ -572,8 +588,8 @@ def cerca(a: dict) -> dict:
     dove = ", ".join(bella(b) for b in basi)
     esatti = bool(buoni) and buoni[0]["voto"] >= 0.99
     mute: list[dict] = []
-    dentro, a_meta = ([], False) if esatti and not a.get("dentro") else _scritto_dentro(basi, filtro, float(a.get("tempo") or parole_dentro.TEMPO), a.get("parole_sue"), mute)
-    uno = lambda v: f"- {bella(v['p'])}, {_data(v['t'])}" + (f" — «{v['riga']}»" if v["riga"] else "")  # noqa: E731
+    dentro, a_meta = ([], False) if esatti and not a.get("dentro") else _scritto_dentro(basi, filtro, float(a.get("tempo") or parole_dentro.TEMPO), a.get("parole_sue"), mute, vicine)
+    uno = lambda v: f"- {bella(v['p'])}, {_data(v['t'])}" + (f" — «{v['riga']}»" if v["riga"] else "") + (f" ({', '.join(v['cioe'][:3])})" if v.get("cioe") else "")  # noqa: E731
     foto, lette, altre = ([], 0, 0) if esatti or a.get("tempo") or dentro and dentro[0]["voto"] >= 0.99 else _scritto_nelle_foto(basi, filtro, mute, voto)
     nelle_foto = [f"C'E' SCRITTO DENTRO {'QUESTA FOTO (o scansione), che ho letto' if len(foto) == 1 else 'QUESTE FOTO (o scansioni), che ho letto'} adesso:", *map(uno, foto),
                   "Per tutte le parole che ci sono: azione «leggi», con quel percorso."] if foto else []
@@ -589,10 +605,12 @@ def cerca(a: dict) -> dict:
         dentro = dentro[:len(dentro) - len(a_pezzi)]
         trovati_dentro = [f"C'E' SCRITTO DENTRO {'questo documento' if len(dentro) == 1 else 'questi documenti'}" + ("" if tutte else f" (non tutte le parole di «{filtro}»)") + (", ma non ho fatto in tempo a guardarli tutti" if a_meta else "") + ":",
                           *map(uno, dentro[:12]), *([f"… altri {len(dentro) - 12}: aggiungi una parola."] if len(dentro) > 12 else []),
-                          *([f"Questi di «{filtro}» hanno solo una parte, ma sono PIU' VICINI a quello che ha detto l'utente:", *map(uno, a_pezzi)] if a_pezzi else []),
-                          "Se la risposta e' gia' in quelle righe, dalla; per leggerne uno per intero: azione «leggi»."]
+                          *([f"Questi non hanno tutte le parole di «{filtro}», ma altre che ha detto l'utente, o che vogliono dire lo stesso, e possono essere PIU' VICINI a quello che cerca:", *map(uno, a_pezzi)] if a_pezzi else []),
+                          "Se la risposta e' gia' in quelle righe, dalla" + (": guarda quale riga parla proprio di quella cosa, non di un'altra" if len(dentro) + len(a_pezzi) > 1 else "") + "; per leggerne uno per intero: azione «leggi»."]
         if not buoni or tutte and not esatti:
-            return {"testo": "\n".join([f"Nel nome di nessun file c'e' «{filtro}»." + _anche_nel_cestino(filtro), *trovati_dentro, *(["", *nelle_foto] if foto else [])])}
+            nomi_vicini = [f"- {bella(v['p'])}{'/' if v['d'] else ''}, {_data(v['t'])}" for v in buoni[:4] if vicine and v["voto"] >= 0.75]   # «assicurazione auto.pdf», cercando la polizza della macchina
+            return {"testo": "\n".join([f"Nel nome di nessun file c'e' «{filtro}»." + _anche_nel_cestino(filtro), *(["Questi pero' si chiamano con parole che vogliono dire lo stesso:", *nomi_vicini] if nomi_vicini else []),
+                                        *trovati_dentro, *(["", *nelle_foto] if foto else [])])}
     righe = [f"- {bella(v['p'])}{'/' if v['d'] else ''}" + ("" if v["d"] else f" — {_peso(v['b'])}, {_data(v['t'])}") for v in buoni[:TROVATI]]
     return {"testo": "\n".join([f"Trovati {len(buoni)} con «{filtro}» in {dove}:" if esatti else f"Con tutte le parole di «{filtro}» niente; con alcune:", *righe]
                                + ([f"… altri {len(buoni) - TROVATI}: aggiungi una parola."] if len(buoni) > TROVATI else [])
@@ -628,14 +646,14 @@ def _scritto_nelle_foto(basi: list[Path], filtro: str, mute: list[dict], voto) -
     return [v for v in trovate if v["voto"] >= 0.99] or trovate, lette, len(tutte) - lette
 
 
-def _scritto_dentro(basi: list[Path], filtro: str, tempo: float, sue=(), mute: list | None = None) -> tuple[list[dict], bool]:
+def _scritto_dentro(basi: list[Path], filtro: str, tempo: float, sue=(), mute: list | None = None, vicine=None) -> tuple[list[dict], bool]:
     """«In quale documento c'è scritto della garanzia?»: le parole cercate dentro i file, e non nel nome."""
     parole, tipi = _parole(filtro)
     if any(c in filtro for c in "*?") or not parole:
         return [], False
     from . import pc_strumenti
     file, _tagliato = _gira(basi, lambda n, p: p.suffix.lower().lstrip(".") in parole_dentro.LEGGIBILI and not pc_strumenti._segreto(n), massimo=6000, tempo=tempo / 2)   # chiavi e password: nemmeno una riga
-    return parole_dentro.cerca(basi, parole, tipi, file, tempo, sue if isinstance(sue, list) else (), mute)
+    return parole_dentro.cerca(basi, parole, tipi, file, tempo, sue if isinstance(sue, list) else (), mute, vicine)
 
 
 def leggi(a: dict) -> dict:

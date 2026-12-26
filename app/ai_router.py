@@ -127,6 +127,7 @@ from . import prima_la_riga  # «Seleziona prima una riga dell'elenco.»: il com
 from . import totali_insieme  # quattro scontrini, tre bollette: il totale di ognuno, e in tutto
 from . import scritte_foto  # quali file sono foto: le parole ce le legge il PC
 from . import elenco_di_prima  # «clicca il 6», e il 6 era nella pagina di prima; l'indirizzo inventato di una scheda gia' vista
+from . import parole_vicine  # «il codice della vernice del salotto», e nel foglio c'e' scritto «pareti del soggiorno»
 from . import mai_cominciato  # «segna restituito l'ombrello»: ha trovato la riga giusta, ha spiegato che cosa farebbe, e si e' fermato
 from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha detto lui, mai un «Mario Rossi» inventato
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
@@ -5404,8 +5405,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             stato["file_riguardati"].add(firma)
             a["chiesto"] = lavoro_pc.parole(estranei.chiesto(stato))
     if nome == "pc_file_leggi":
-        if azione == "cerca" and lavoro_pc.c_e_scritto(estranei.chiesto(stato)):   # «in quale documento c'è scritto…»: si cerca anche dentro
+        if azione == "cerca" and (lavoro_pc.c_e_scritto(estranei.chiesto(stato)) or parole_vicine.non_lo_sa(estranei.chiesto(stato))):   # «in quale documento c'è scritto…»: si cerca anche dentro
             a["dentro"] = True
+        if azione == "cerca" and (vicine := parole_vicine.di([*re.findall(r"[^\W_]+", str(a.get("cerca") or "")[:300].lower()), *(a.get("parole_sue") or [])])):   # «salotto» e «soggiorno»
+            a["vicine"] = vicine
         primo = ""
         for prova in da_un_file.tentativi(a, argomenti):
             esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", prova, attesa=40)

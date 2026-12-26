@@ -345,20 +345,44 @@ def _sue_parole(parole) -> list[str]:
     return [w for w in dict.fromkeys(piane) if len(w) >= 4 and w not in _NON_DICONO][:40]
 
 
-def _riga(t: str, parole: list[str], sue: list[str] = ()) -> str:
+VICINA = 0.8   # «soggiorno» per «salotto» vale un po' meno della parola detta
+_ACAPO = "\ue000"   # la fine di una riga, in un testo «piatto»
+
+
+def ricerche(parole, vicine=None) -> list[tuple]:
+    """Per ogni parola, come si cerca lei e come si cercano quelle che dicono la stessa cosa (parole_vicine, sul server): quelle si cercano intere, «auto» non e' «autore»."""
+    fuori = []
+    for w in parole:
+        sue = vicine.get(w) if isinstance(vicine, dict) else None
+        altre = [r for r in (_radice(piatto(x)) for x in sue[:8] if isinstance(x, str)) if len(r) > 1] if isinstance(sue, list) else []
+        fuori.append((_radice(w), re.compile(rf"(?<![^\W_]){re.escape(_radice(w))}"), altre, re.compile(rf"(?<![^\W_])(?:{'|'.join(map(re.escape, altre))})\w{{0,2}}(?![^\W_])") if altre else None))
+    return fuori
+
+
+def punti(testo_piatto: str, come: list[tuple]) -> list[float]:
+    """1 = c'e' quella parola, VICINA = ce n'e' una che dice lo stesso, 0 = niente."""
+    return [1.0 if r in testo_piatto and detta.search(testo_piatto) else VICINA if vicina is not None and any(x in testo_piatto for x in altre) and vicina.search(testo_piatto) else 0.0
+            for r, detta, altre, vicina in come]
+
+
+def _riga(t: str, parole: list[str], sue: list[str] = (), come: list[tuple] | None = None, come_sue: list[tuple] | None = None) -> str:
     """Le una o due righe del testo che parlano di piu' di quelle parole, e fra quelle le piu' vicine a come l'ha detto l'utente."""
-    voti = []
+    voti, come, come_sue = [], come or ricerche(parole), (come_sue or ricerche(sue)) if sue else []
     for n, r in enumerate(t.splitlines()):
         r = " ".join(r.split())
-        if r and (quante := sum(_quante(piatto(r), parole))):
-            voti.append((-quante, -sum(_quante(piatto(r[:600]), sue)) if sue and len(voti) < 400 else 0, n, r))
+        if not r:
+            continue
+        p = piatto(r)
+        quante, vicino = sum(punti(p, come)), sum(punti(p[:600], come_sue)) if come_sue and len(voti) < 400 else 0
+        if quante or vicino >= 2 * VICINA:   # senza nemmeno una delle parole cercate, ma con due di quelle dell'utente
+            voti.append((-quante, -vicino, n, r))
     scelte = sorted(((q, n, r) for q, _s, n, r in sorted(voti)[:2]), key=lambda v: v[1])
     if len(scelte) == 2 and -scelte[0][0] != -scelte[1][0] and max(-v[0] for v in scelte) == len(parole):
         scelte = [max(scelte, key=lambda v: -v[0])]   # una sola le ha tutte: basta quella
     corte = []
     for _v, _n, r in scelte:
         if len(r) > RIGA:   # un paragrafo lungo: il pezzo intorno alla prima parola trovata
-            m = next((m for w in parole if (m := re.search(re.escape(_radice(w)), piatto(r)))), None)
+            m = next((m for _r, detta, _altre, vicina in [*come, *come_sue] if (m := detta.search(piatto(r)) or vicina is not None and vicina.search(piatto(r)))), None)
             da = max(0, (m.start() if m else 0) - RIGA // 3)
             r = ("…" if da else "") + r[da:da + RIGA] + "…"
         corte.append(r)
@@ -370,15 +394,23 @@ def lontano(p: Path) -> bool:
     return bool(getattr(os.stat(p, follow_symlinks=False), "st_file_attributes", 0) & _LONTANO)
 
 
-def cerca(basi: list[Path], parole: list[str], tipi, file: list[dict], tempo: float = TEMPO, sue=(), mute: list | None = None) -> tuple[list[dict], bool]:
+def _stessa_cosa(piano: str, come: list[tuple], parole: list[str]) -> list[str]:
+    """«soggiorno» = salotto: quali parole vicine ha trovato, da dire a chi legge."""
+    return [f"«{m[0]}» = {w}" for w, (r, detta, _altre, vicina) in zip(parole, come, strict=True) if vicina is not None and not (r in piano and detta.search(piano)) and (m := vicina.search(piano))]
+
+
+def cerca(basi: list[Path], parole: list[str], tipi, file: list[dict], tempo: float = TEMPO, sue=(), mute: list | None = None, vicine=None) -> tuple[list[dict], bool]:
     """I documenti dove c'e' scritto: ([{p, t, b, riga, voto}], non ho fatto in tempo a guardarli tutti). «file»: quelli da aprire (file_pc._gira).
     Le parole possono stare un po' nel nome e un po' dentro («garanzia» nel file «caldaia.txt»), ma almeno una dev'essere dentro.
     «sue»: tutto quello che ha detto l'utente. L'AI cercava «finestra misure tende», e usciva solo il catalogo delle tende, che le ha tutte e tre: gli appunti con «Finestra della cucina: larga 118»
     di quelle parole ne hanno due, ma anche «cucina» e «larga», che aveva detto lui (26/12/2026).
-    «mute»: ci finiscono i PDF senza nemmeno una parola, quelli dello scanner (file_pc._scritto_nelle_foto)."""
+    «mute»: ci finiscono i PDF senza nemmeno una parola, quelli dello scanner (file_pc._scritto_nelle_foto).
+    «vicine»: {parola: [quelle che dicono lo stesso]}. L'AI cercava «vernice», e nel documento giusto c'era scritto «Pareti del soggiorno: due mani di avorio caldo, codice VC-2285»: di quello che aveva
+    detto l'utente, nella stessa riga, c'erano il codice e il salotto. Le parole vicine fra loro, sulla stessa riga, contano piu' di quelle sparse in un documento lungo (26/12/2026)."""
     if not parole:
         return [], False
     fine, trovati, visti, sue = time.monotonic() + tempo, [], set(), _sue_parole(sue)
+    come, come_sue = ricerche(parole, vicine), ricerche(sue, vicine)
     indice = _dall_indice(basi, parole)
     da_leggere = sorted((v for v in file if not v["d"] and (not tipi or v["p"].suffix.lower().lstrip(".") in tipi)), key=lambda v: -v["t"])
     a_meta = False
@@ -396,13 +428,18 @@ def cerca(basi: list[Path], parole: list[str], tipi, file: list[dict], tempo: fl
             if mute is not None and v["p"].suffix.lower() == ".pdf":
                 mute.append(v)
             continue
-        piano = piatto(t)
-        dentro = _quante(piano, parole)
-        if not any(dentro):
+        piano = piatto(t.replace("\n", f" {_ACAPO} "))
+        dentro = punti(piano, come)
+        tutte_sue = punti(piano[:400_000], come_sue) if len(trovati) < 200 else [0.0] * len(sue)
+        if not any(dentro) and sum(map(bool, tutte_sue)) < 2:
             continue
-        nome = _quante(piatto(" ".join([v["n"], *v["p"].parent.parts[-3:]])), parole)
-        trovati.append({**v, "riga": _riga(t, parole, sue), "voto": sum(a or b for a, b in zip(dentro, nome, strict=True)) / len(parole),
-                        "sue": {w for w, c in zip(sue, _quante(piano[:400_000], sue), strict=True) if c} if len(trovati) < 200 else set()})
+        in_fila = [p for r in piano[:400_000].split(_ACAPO)[:2000] if any(p := punti(r[:800], come_sue))] if any(tutte_sue) and len(trovati) < 200 else []
+        if not any(dentro) and max((sum(p) for p in in_fila), default=0) < 2 * VICINA:
+            continue
+        nome = punti(piatto(" ".join([v["n"], *v["p"].parent.parts[-3:]])), come)
+        voto = sum(max(a, b) for a, b in zip(dentro, nome, strict=True)) / len(parole)
+        trovati.append({**v, "riga": _riga(t, parole, sue, come, come_sue), "voto": max(voto, 0.5) if not any(dentro) or max((sum(p) for p in in_fila), default=0) >= 2 * VICINA else voto, "sue": tutte_sue, "in_fila": in_fila,
+                        "cioe": _stessa_cosa(piano, come, parole) + [x for x in _stessa_cosa(piano, come_sue, sue) if x.partition(" = ")[2] not in parole]})
         visti.add(os.path.normcase(v["p"]))
     if indice:
         indice[0].join(max(0.0, min(TEMPO_INDICE, fine - time.monotonic() + 0.5)))
@@ -412,11 +449,12 @@ def cerca(basi: list[Path], parole: list[str], tipi, file: list[dict], tempo: fl
             if v and os.path.normcase(x) not in visti and (not tipi or v["p"].suffix.lower().lstrip(".") in tipi):
                 trovati.append({**v, "riga": "", "voto": 1.0})
                 visti.add(os.path.normcase(x))
-    in_quanti = {w: sum(w in v.get("sue", ()) for v in trovati) for w in sue}   # una parola che sta in un documento solo dice piu' di una che sta in tutti
+    in_quanti = [sum(bool(v["sue"][n]) for v in trovati if v.get("sue")) for n in range(len(sue))]   # una parola che sta in un documento solo dice piu' di una che sta in tutti
+    quanto = lambda p: sum(x / (in_quanti[n] or 1) for n, x in enumerate(p) if x)  # noqa: E731
     for v in trovati:
-        v["vicino"] = sum(1 / in_quanti[w] for w in v.get("sue", ()))
+        v["vicino"] = quanto(v.get("sue") or ()) + max(map(quanto, v.pop("in_fila", ())), default=0)
     interi = sorted((v for v in trovati if v["voto"] >= 0.99), key=lambda v: (-v["vicino"], -v["t"]))
     a_pezzi = sorted((v for v in trovati if 0.5 <= v["voto"] < 0.99), key=lambda v: (-v["vicino"], -v["voto"], -v["t"]))
     if interi and sue:   # quelli che di quelle parole ne hanno solo una parte, ma sono piu' vicini a quello che ha detto l'utente
-        a_pezzi = [v for v in a_pezzi if v["vicino"] > min(interi[0]["vicino"], 0.9 * interi[0]["vicino"] + 0.2)][:4]
+        a_pezzi = [v for v in a_pezzi if v["vicino"] > 0.75 * interi[0]["vicino"]][:4]
     return [*interi, *([] if interi and not sue else a_pezzi)], a_meta
