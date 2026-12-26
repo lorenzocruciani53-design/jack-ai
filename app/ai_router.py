@@ -5402,7 +5402,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
             dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
-            totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): esito.get("parole", "")})
+            totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
             return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]}) + totali_insieme.insieme(stato) + _righe_pronte(stato)
@@ -5686,7 +5686,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     for d in tutti:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
         pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), spazio)).replace(estranei.RICORDA, "").strip())
-        totali_insieme.segna(stato, estranei.intera(stato), {str(d.get("dove") or ""): d.get("parole", "")})
+        totali_insieme.segna(stato, estranei.intera(stato), {str(d.get("dove") or ""): "" if d.get("a_meta") else d.get("parole", "")})
         quale_versione.segna(stato, str(d.get("dove") or ""), d.pop("parole", ""), d.get("quando"))
         medie.segna(stato, estranei.chiesto(stato), d.pop("servono", []))
     if pc and tutti:
@@ -5715,9 +5715,9 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insi
     try:
         dati = base64.b64decode(str(esito["dati"]))
         testo, nota = await _parole_di(esito)
-        esito["parole"] = testo   # tutte, per confrontare le versioni (quale_versione.py)
+        esito["parole"], esito["a_meta"] = testo, medie._letto_a_meta(testo, nome, nota)   # tutte, per confrontare le versioni (quale_versione.py)
         if medie.servono_i_conti(chiesto):
-            conti, esito["servono"] = await argini.in_corsia("documenti", medie.tutti, testo, dati, "letto.txt" if esito.get("scritte") else nome, chiesto)
+            conti, esito["servono"] = await argini.in_corsia("documenti", medie.tutti, testo, dati, "letto.txt" if esito.get("scritte") else nome, chiesto, nota)
     except (attachments.AttachmentError, ValueError) as exc:
         return f"{dove}: {exc}. Aprilo con pc_apri («{dove}») e leggilo sullo schermo con pc_leggi_schermo."
     if not testo.strip():

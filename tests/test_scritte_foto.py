@@ -200,6 +200,16 @@ for strana in ("nota.pdf", "non esiste.pdf"):
     (DOC / "nota.pdf").write_bytes(b"%PDF-1.4 rotto")
     ver(S.pagine_mute(DOC / strana) == {}, f"rovinato o sparito: niente, e niente errori ({strana})")
 
+# un conto fatto su mezzo documento non e' un conto: la seconda pagina non si e' letta, e il totale stava li'
+misto(DOC / "Ricevute" / "lunga.pdf", "Fattura Verdolini Totale 100,00 euro", FIRMA) if (DOC / "Ricevute").mkdir() is None else None
+(DOC / "Ricevute" / "a.txt").write_text("Idraulico\n04/11/2026\nTotale 30,00 euro\n", encoding="utf-8")
+(DOC / "Ricevute" / "b.txt").write_text("Ferramenta\n12/11/2026\nTotale 12,00 euro\n", encoding="utf-8")
+for lettore, ci, no, che in ((_manca, ("42,00", "lunga.pdf"), "142,00", "meta' documento: il suo totale non si da' per buono, e si dice"), (vera, ("142,00",), "42,00 €\nIN", "letto tutto: si conta")):
+    pc_testo._gruppi = lettore
+    e = leggi(stato("Quanto ho speso in tutto con le ricevute della cartella Ricevute?"), azione="leggi", cartella="Documenti/Ricevute", file=["a.txt", "b.txt", "lunga.pdf"])
+    ver("I TOTALI" in e and all(x in e for x in ci) and no not in e, che, e[-900:])
+pc_testo._gruppi = vera
+
 # ---- chi disegna le pagine non c'e' (un Linux senza «poppler»): la scansione sta gia' dentro al PDF
 from app import pagine_pdf  # noqa: E402
 disegna = pagine_pdf._disegna

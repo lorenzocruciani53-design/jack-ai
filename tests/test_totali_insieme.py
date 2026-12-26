@@ -37,6 +37,8 @@ n = nota({"a.txt": "Totale 10,00 €", "b.txt": "Total $20.00"})
 ver("30" not in n, "euro e dollari non si sommano", n)
 ver(nota(TRE, "Apri le ricevute") == "" and nota(TRE, "") == "" and nota({"a.txt": FATTURA}) == "" and T.insieme({}) == "", "non ha chiesto quanto, o ce n'e' una sola: zitto", (nota(TRE, "Apri le ricevute"), nota({"a.txt": FATTURA})))
 ver(nota({"spese.csv": "Data;Euro\n1/11/2026;12,00", "altre.xlsx": "Totale 30,00"}) == "", "le tabelle le somma somme.py: qui no", nota({"spese.csv": "Data;Euro\n1/11/2026;12,00", "altre.xlsx": "Totale 30,00"}))
+n = nota({**TRE, "Documenti/lungo.pdf": ""})   # letto solo a meta' (ai_router: a_meta): il suo totale non si sa, e si dice
+ver("359,84" in n and "lungo.pdf" in n, "di uno letto a meta' il totale non si da' per buono", n)
 for strano in ({"a": None, "b": 3}, {"": "", " ": " "}, {}):
     ver(isinstance(nota(strano), str), f"dati strani: {str(strano)[:30]}")
 t0 = time.time()
