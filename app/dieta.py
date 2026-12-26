@@ -115,6 +115,16 @@ _A_TEMA = (("FINANZA", _FINANZA, {"prezzo_finanziario"}), ("IMMAGINI E VIDEO", _
            ("MODIFICARE LE FOTO", _IMMAGINI, {"modifica_immagine"}), ("COMANDI SEMPLICI SUL PC", _PC, {"pc_apri"}))
 # Servono solo quando si parla di Jack stesso, delle sue funzioni e delle impostazioni.
 _SU_JACK = ("COSA SAI FARE", "Impostazioni (ingranaggio", "L'app: se la chiudono")
+# Come e' fatta l'app: pulsanti, piani, impostazioni, programmi. Arrivavano per una parola in comune: «scrivi un messaggio per dire a Marco che arrivo tardi» si
+# portava dietro il listino e le impostazioni, 980 token su 8.900 (26/12/2026). Restano se si nomina l'app o qualcosa che ha a che fare con lei.
+_COM_E_FATTA = ("A CHE PUNTO E' OGNI CHAT", "QUANTO TI RESTA", "RIASSUNTO DI UNA CHAT", "PIU' CHAT", "FORMA E RIGENERA", "SCHERMO (", "APP (", "RISPOSTE (", "PIANI, ", "PIANI E JACK CODE",
+                "ACCOUNT PIU' PROTETTO", "PICCOLE COSE", "DATI PIU' PROTETTI", "PIU' VELOCE", "PIANO PIU' CHIARO", "GUIDA PROTEGGI", "VERIFICA IN DUE PASSAGGI", "CHAT (", "JACK PER LINUX", "COPIA SETTIMANALE",
+                "JACK COME APP", "GIRO DELLE NOVITA'", "TOLTI (", "LAVAGNA (", "AGGIORNAMENTI E MAC", "GRAFICA (", "ARCHIVIO E LINK", "IMPOSTAZIONI RINNOVATE", "CREDITO (", "LEGALE, SICUREZZA", "VOCE RINNOVATA", "VOCE (",
+                "LOGO (", "APP DA SCARICARE", "MESSAGGI (", "DOCUMENTI: ", "PANNELLO DI JACK CODE", "VELOCITA' E APP", "COLLEGARE E SCOLLEGARE")
+_NOMINA_L_APP = re.compile(r"(?i)\b(?:jack|app|applicazion\w+|abbonament\w+|pian[oi]|plus|pro|max|gratis|gratuit\w+|credit[oi]|limit[ei]|impostazion\w+|notific\w+|account|profilo|chat|conversazion\w+|messaggi|voc[ei]|vocal[ei]|"
+                           r"microfono|tema|widget|colleg\w+|scolleg\w+|connett\w+|privacy|sicurezza|password|codic[ei]|code|pin|pc|computer|portatile|mac|linux|windows|telefono|cellulare|iphone|android|schermo|aggiorn\w+|"
+                           r"archivi\w*|logo|grafica|lavagna|scaric\w+|install\w+|pag(?:o|are|amento|amenti)|legal[ei]|termini|assistenza|icon[ae]|pulsant[ei]|menu|dati|funzion\w+|novit[aà]|impost\w+|link|copia|modific\w+|"
+                           r"rispost[ae]|disdi\w+|rimbors\w+|cancell\w+|elimin\w+)\b")
 # In un saluto non servono: strumenti, metodo, pulsanti.
 _NON_AL_SALUTO = ("RICERCA SUL WEB", "CONTI, ORA", "LINK, MEMORIA", "COME RAGIONI", "MEMORIA AUTOMATICA", "PULSANTI SOTTO",
                   "RAGIONAMENTO", "Limiti veri", "Non inventare funzioni", "Se ti viene chiesto di accedere")
@@ -383,6 +393,8 @@ def istruzioni(testo: str, parole: str, tenuti: set[str], tutti: set[str], su_ja
         tema = next(((r, nomi) for titolo, r, nomi in _A_TEMA if p.startswith(titolo)), None)
         if tema and not su_jack and not tema[0].search(parole) and not tema[1] & richiamati:
             continue
+        if not su_jack and p.startswith(_COM_E_FATTA) and not _NOMINA_L_APP.search(parole):
+            continue
         if not su_jack and _NOVITA_CON_DATA.match(p):
             nomi = set(_NOME_STRUMENTO.findall(p))
             if nomi & via and not nomi & tenuti:   # spiega solo strumenti che questa volta non ci sono
@@ -457,6 +469,21 @@ def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = Fa
     testo = istruzioni(messages[0]["content"], parole, tenuti, tutti, su_jack, saluto,
                        gia_in_uso(messages) | per_la_domanda(parole, tutti))
     return [{**messages[0], "content": testo}, *messages[1:]], scelti or None
+
+
+def chiede_altro(messages: list[dict]) -> bool:
+    """In questi messaggi ha chiesto altri strumenti, o un controllo l'ha rimandato a fare la cosa: la richiesta scelta all'inizio non basta piu'."""
+    return _rimandato(messages) or any(m.get("role") == "tool" and "NON SCRITTO" in str(m.get("content") or "")[:200] or any(
+        isinstance(c, dict) and (c.get("function") or {}).get("name") == ALTRI for c in m.get("tool_calls") or []) for m in messages)
+
+
+def dopo_l_inizio(messages: list[dict], tools: list[dict], inizio: str, su_jack: bool = False, senza: bool = False, una_domanda: bool = False) -> str:
+    """Le istruzioni quando l'inizio (uguale per tutti) e gli strumenti sono gia' nella memoria del servizio e si rileggono quasi gratis: quelli restano
+    interi, a dieta va solo quello che viene dopo e si paga pieno."""
+    resto = messages[0]["content"][len(inizio):]
+    leggeri, _ = richiesta([{**messages[0], "content": resto}, *messages[1:]], tools, su_jack, senza, una_domanda)
+    testo = leggeri[0]["content"].replace(_PER_UNA_DOMANDA, "").strip()   # quelle regole sono gia' nell'inizio, per esteso
+    return inizio + ("\n\n" + testo if testo else "")
 
 
 def dai_altri(argomenti: dict, tools: list[dict]) -> str:

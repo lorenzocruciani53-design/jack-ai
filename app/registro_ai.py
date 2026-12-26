@@ -26,11 +26,12 @@ def segna(servizio: str, modello: str, inizio: float, errore: object = None, uso
     with _LOCK:
         c = _CONTI.setdefault((servizio, modello), {
             "servizio": servizio, "modello": modello, "risposte": 0, "errori": 0, "secondi": 0.0,
-            "token_entrati": 0, "token_usciti": 0, "ultimo_errore": "", "ultimo_errore_alle": 0.0})
+            "token_entrati": 0, "token_dalla_memoria": 0, "token_usciti": 0, "ultimo_errore": "", "ultimo_errore_alle": 0.0})
         if errore is None:
             c["risposte"] += 1
             c["secondi"] += secondi
             c["token_entrati"] += entrati
+            c["token_dalla_memoria"] += int(uso.get("dalla_memoria") or 0)   # tra quelli entrati, riletti quasi gratis
             c["token_usciti"] += usciti
         else:
             c["errori"] += 1
