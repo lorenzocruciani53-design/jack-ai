@@ -1,6 +1,7 @@
 """«Compila» senza valori (26/12/2026): non e' un lavoro fatto, e la chiamata giusta ha le righe e le colonne di quel foglio. Il computer e' file_pc.py vero su una casa finta, l'AI e' finta.
 Prima: «Riempimi la colonna «Dovevano esserci»», l'AI mandava i nomi e basta, l'errore portava l'esempio di un altro foglio, e coi valori vuoti il PC rispondeva «non c'era niente da cambiare», contato come fatto."""
 import asyncio
+import datetime
 import io
 import json
 import time
@@ -225,6 +226,54 @@ leggi(s, azione="leggi", file=["Documenti/soldi.xlsx"])
 s["da_fare_lei"] = [("pc_foglio", {"file": ["Documenti/soldi.xlsx"], "che": "compila", "righe": [{"Macchinetta": "Mercato", "Dovevano esserci": 103.3}, {"Macchinetta": "Ospedale", "Dovevano esserci": 213}]}), ("pc_foglio", {"file": ["Documenti/altro.xlsx"], "che": "compila", "righe": [{"a": "b", "c": 1}]})]
 r = usa(s, "pc_foglio", file="Documenti/soldi.xlsx", che="compila", righe=[{"Macchinetta": "Mercato"}, {"Macchinetta": "Ospedale"}])
 ver(r.startswith("NON SCRITTO") and "103.3" in r and "altro.xlsx" not in r, "se i valori c'erano gia', si danno quelli", r)
+
+# ---- «73.00» in una colonna ancora vuota e' un numero, non il 73 di un mese che non c'e'. Col programma di adesso, e con quello gia' installato
+di_adesso = foglio._Penna._da_solo
+
+
+def di_prima(self, v, col, s):
+    if isinstance(v, str) and any(x.isdigit() for x in v):
+        foglio._momento(v.strip())
+    return di_adesso(self, v, col, s)
+
+
+CASSA = [["Macchinetta", "Trovati", "Dovevano esserci"], ["Cartiera", 112.2, None], ["Mercato", 113.3, None], ["Municipio", 73, None]]
+for programma, come in (("di adesso", di_adesso), ("gia' installato", di_prima)):
+    foglio._Penna._da_solo = come
+    for valori, giusti in ((("112.20", "18.50", "73.00"), [112.2, 18.5, 73]), (("12.10", "8.05", "3.12"), [12.1, 8.05, 3.12]), (("112,20", "18,50", "73,00"), [112.2, 18.5, 73]), ((112.2, 18.5, 73.0), [112.2, 18.5, 73]), (("112.20 €", " 18.50", "0.70"), [112.2, 18.5, 0.7])):
+        prepara("soldi.xlsx", CASSA)
+        _s, r = chiama(CASI[0][0], "soldi.xlsx", {"che": "compila", "righe": [{"Macchinetta": n[0], "Dovevano esserci": v} for n, v in zip(CASSA[1:], valori)]})
+        ver([x[2] for x in dentro("soldi.xlsx")[1:]] == giusti and "non esiste" not in r, f"col programma {programma}, {valori}", (r[:300], dentro("soldi.xlsx")))
+    prepara("soldi.xlsx", CASSA)
+    _s, r = chiama("Aggiungi in soldi.xlsx, nei Documenti, la Stazione: trovati 90, dovevano esserci 73.50", "soldi.xlsx", {"che": "aggiungi", "righe": [{"Macchinetta": "Stazione", "Trovati": "90", "Dovevano esserci": "73.50"}]})
+    ver(dentro("soldi.xlsx")[-1] == ["Stazione", 90, 73.5], f"col programma {programma}, una riga nuova", (r[:300], dentro("soldi.xlsx")))
+    prepara("soldi.xlsx", CASSA)
+    _s, r = chiama("In soldi.xlsx, nei Documenti, alla Cartiera dovevano esserci 18.50", "soldi.xlsx", {"che": "scrivi", "quale": "Cartiera", "colonna": "Dovevano esserci", "valore": "18.50"})
+    ver(dentro("soldi.xlsx")[1][2] == 18.5, f"col programma {programma}, una casella", (r[:300], dentro("soldi.xlsx")))
+    prepara("gita.xlsx", [["Alunno", "Quando"], ["Verdolini Marta", datetime.date(2026, 5, 12)], ["Bini Luca", datetime.date(2026, 5, 13)], ["Orsi Anna", None]])   # dove ci vanno le date, un numero resta fuori come prima
+    _s, r = chiama("Riempi la colonna Quando di gita.xlsx, nei Documenti", "gita.xlsx", {"che": "compila", "righe": [{"Alunno": "Orsi Anna", "Quando": "73.00"}]})
+    ver(dentro("gita.xlsx")[3][1] is None and r.startswith(("Errore", "NON ")), f"col programma {programma}, fra le date non entra", (r[:300], dentro("gita.xlsx")))
+    prepara("pezzi.xlsx", [["Pezzo", "Versione"], ["Pompa", "10.40b"], ["Valvola", "10.41"], ["Filtro", None]])   # fra i testi resta com'e' scritto
+    _s, r = chiama("Riempi la colonna Versione di pezzi.xlsx, nei Documenti", "pezzi.xlsx", {"che": "compila", "righe": [{"Pezzo": "Filtro", "Versione": "10.50"}]})
+    ver(dentro("pezzi.xlsx")[3][1] == "10.50", f"col programma {programma}, una versione resta scritta col punto", (r[:300], dentro("pezzi.xlsx")))
+foglio._Penna._da_solo = di_adesso
+for v, giusto in (("40-42", "40-42"), ("50/50", "50/50"), ("12/05/1988", datetime.datetime(1988, 5, 12)), ("2026-12-26", datetime.datetime(2026, 12, 26)), ("73.4", 73.4), ("25 dicembre 2026", datetime.datetime(2026, 12, 25))):
+    prepara("soldi.xlsx", CASSA)
+    _s, r = chiama(CASI[0][0], "soldi.xlsx", {"che": "compila", "righe": [{"Macchinetta": "Mercato", "Dovevano esserci": v}]})
+    ver(dentro("soldi.xlsx")[2][2] == giusto, f"in una colonna vuota, {v!r}", (r[:300], dentro("soldi.xlsx")))
+prepara("soldi.xlsx", CASSA)
+_s, r = chiama(CASI[0][0], "soldi.xlsx", {"che": "compila", "righe": [{"Macchinetta": "Mercato", "Dovevano esserci": "31/02/2026"}]})
+ver("31/02/2026» e' una data che non esiste" in r and dentro("soldi.xlsx")[2][2] is None, "il 31 febbraio continua a non esistere", r)
+domande = []
+
+
+async def nessun_pc(x):
+    domande.append(x)
+    return {"ok": True}
+for a in ({"che": "compila", "righe": [{"A": "x", "B": "112.20"}]}, {"che": "compila", "righe": [{"A": "x", "B": "12.10"}]}, {"che": "aggiungi", "righe": [["x", 73.0]]}, {"che": "scrivi", "quale": "x", "colonna": "B", "valore": "73,00"}, {"che": "aggiungi", "righe": None}, {"che": "scrivi"}):
+    ver(asyncio.run(V._non_sono_date(a, nessun_pc)) is a and not domande, f"senza «73.00» non si chiede niente in piu': {a}", domande)
+a = {"che": "aggiungi", "righe": [["x", "73.00"]]}
+ver(asyncio.run(V._non_sono_date(a, nessun_pc)) is a and [x["prova"] for x in domande] == [True], "e se il PC la capisce resta com'era: la prova non scrive", domande)
 
 # ---- quello che non si tocca
 for a in ({"che": "guarda"}, {"che": "ordina", "colonna": "Trovati"}, {"che": "colonna", "nome_colonna": "Esito", "valori": "…"}, {"che": "togli", "quale": "…"}):

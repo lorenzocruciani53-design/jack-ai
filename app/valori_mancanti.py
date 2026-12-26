@@ -6,7 +6,8 @@ gia' installati.
 tutte_le_righe:  nella chiamata pronta ci sono gia' tutte le righe di quel foglio che aspettano un valore, coi loro nomi: resta da metterci il numero (prima_occhiata: gia' alla prima domanda);
 guarda:          prima di scrivere. I puntini non sono valori; e se di valori non ce n'e' nemmeno uno si torna indietro, con le righe vere che li aspettano (o con la chiamata che svuota, se vuole svuotare);
 a_vuoto:         «non c'era niente da cambiare» perche' il valore era vuoto: il lavoro non e' fatto;
-chi_c_e:         «non trovo «CS-103»»: accanto, i nomi che nel foglio ci sono davvero.
+chi_c_e:         «non trovo «CS-103»»: accanto, i nomi che nel foglio ci sono davvero;
+_non_sono_date:  «73.00» e «18.50» in una colonna ancora vuota: il PC diceva «e' una data che non esiste», e non scriveva nessuna riga.
 E «tutte»: true senza dire quali righe («aumenta tutti i prezzi», «svuota la colonna Note»), che il PC rifiuta con «manca quale riga»: le righe le mette guarda, quando la richiesta parla davvero di tutte."""
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from . import argini, foglio, lascia_scritte, pronti_fogli
 MASSIMO, LUNGA = 40, 3_000   # righe elencate una per una, e caratteri della chiamata: oltre, basta dire come si fa
 _I = re.IGNORECASE
 _PUNTINI = re.compile(r"\s{0,3}(?:…|\.{3}|<[^<>\n]{1,200}>)\s{0,3}")   # quelli delle chiamate pronte: «…», «<le parole della riga>»
+_COL_PUNTO = re.compile(r"\s{0,3}\d{1,2}\.\d{1,2}\s{0,3}")
 _LI_VUOLE = re.compile(r"\bpuntini\b|\bdots\b|\bellipsis\b|[«\"“']\s?(?:…|\.{3})\s?[»\"”']", _I)   # «dove non lo sai metti "..."»
 _SVUOTA = re.compile(r"(?<!non )(?<!senza )(?<!don't )(?<!not )\b(?:s?vuota(?:mi|re|l[aeio]|gl\w{1,5})?\b|azzer\w*|(?:lasci|mett|rend)\w*\s(?:\S{1,20}\s){0,4}?(?:vuot[aeio]|in bianco)\b|togli\w*|tolg\w*|cancell(?!o\b|i\b)\w*|elimin\w*|rimuov\w*|leva(?:mi|re|l[aeio])?\b|"
                      r"(?:empty|clear|blank|erase|delete|remove|wipe|leere?n?)\b|l[öo]sch\w*|entfern\w*|vide[rz]?\b|efface\w*|supprim\w*|vac[ií]a\w*|borra\w*|quita\w*|esvazi\w*|apag\w*|limp\w*)", _I)
@@ -227,8 +229,44 @@ def _tutte(dati: bytes, nome: str, a: dict, chiesto) -> dict:
     return {**a, "quale": [f"riga {r}" for r in righe]} if 0 < len(righe) <= 2_000 else {}
 
 
+def _con_la_virgola(a: dict) -> dict:
+    """La stessa chiamata, coi «73.00» scritti «73,00»: solo quelli che non sono un giorno e un mese. La stessa di prima (proprio lei) se non ce ne sono."""
+    detti = 0
+
+    def giusto(v):
+        nonlocal detti
+        if isinstance(v, str) and len(v) < 12 and _COL_PUNTO.fullmatch(v):
+            try:
+                foglio._data_detta(v)
+            except foglio.Errore:
+                detti += 1
+                return v.replace(".", ",")
+        return v
+
+    def dentro(v):
+        return {k: giusto(x) for k, x in v.items()} if isinstance(v, dict) else [giusto(x) for x in v] if isinstance(v, list) else giusto(v)
+    nuova = {**a, **{k: [dentro(r) for r in a[k]] if k == "righe" and isinstance(a[k], list) else dentro(a[k]) for k in ("righe", "valori", "valore") if k in a}}
+    return nuova if detti else a
+
+
+async def _non_sono_date(a: dict, chiedi) -> dict:
+    """I programmi gia' installati, in una colonna vuota, prendono «73.00» per il 73 di un mese che non c'e'. Si prova: se dicono di no per quello, la chiamata va con la virgola. In una colonna di date dicono di no anche cosi'."""
+    nuova = _con_la_virgola(a)
+    if nuova is a:
+        return a
+    prova = await chiedi({**a, "prova": True})
+    return nuova if not prova.get("ok") and "e' una data che non esiste" in str(prova.get("errore") or "") else a
+
+
 async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]:
-    """(la chiamata senza puntini, una riga da aggiungere all'esito, perche' non si scrive). chiedi: un'azione sui file di quel PC."""
+    """(la chiamata da fare, una riga da aggiungere all'esito, perche' non si scrive). chiedi: un'azione sui file di quel PC."""
+    a, in_piu, no = await _senza_vuoti(stato, a, chiesto, chiedi)
+    if not no and a.get("che") in ("compila", "aggiungi", "scrivi"):
+        a = await _non_sono_date(a, chiedi)
+    return a, in_piu, no
+
+
+async def _senza_vuoti(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]:
     che = a.get("che")
     if che not in ("compila", "aggiungi", "scrivi"):
         return a, "", ""

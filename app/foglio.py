@@ -1458,7 +1458,7 @@ class _Penna:
         if not isinstance(v, str):
             return self.numero(s, v)
         t = v.strip()
-        if re.search(r"\d", t) and (m := _momento(t)) and m[2] and re.search(r"\d{4}|\d[/.-]\d{1,2}[/.-]\d", t):
+        if re.search(r"\d{4}|\d[/.-]\d{1,2}[/.-]\d", t) and (m := _momento(t)) and m[2]:   # «73.00», «18.50», «40-42»: due pezzi soli qui non sono mai una data, e non si scriveva niente perche' «e' una data che non esiste» (26/12/2026)
             return self._data(v, col, s)
         if re.fullmatch(r"\d{1,2}:\d{2}(?::\d{2})?", t):
             return self.numero(self.col_formato(s, "ora", col), _ora_detta(t))
