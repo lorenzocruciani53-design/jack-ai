@@ -1,0 +1,119 @@
+"""Quattro scontrini, tre bollette, le fatture del mese: il totale di ognuno lo trova l'app, e li somma (26/12/2026).
+
+Un documento per volta l'AI ne perdeva uno, prendeva «Contanti 20,00» al posto del totale, o sommava a mente. Le tabelle le sommano gia' somme.py e medie.py; qui ogni documento e' un conto solo.
+- totale_di(): il totale di quel documento, None se non e' chiaro (e si dice);
+- insieme():   la nota sotto ai documenti letti: ognuno col suo giorno, mese per mese, e in tutto; se due sembrano la stessa carta, si dice.
+
+Solo regole, in sei lingue. Sta sul server: vale per ogni computer."""
+from __future__ import annotations
+
+import re
+
+from . import conti_giusti, numeri_in_ordine, somme
+
+_I = re.IGNORECASE
+_UN_CONTO = re.compile(r"\b(?:scontrin\w*|ricevut\w*|fattur\w*|bollett\w*|parcell\w*|notul\w*|not[ae] spes[ae]|pedagg\w*|multe?\b|bigliett\w*|quietanz\w*|receipts?|invoices?|bills?|tickets?|rechnung\w*|quittung\w*|kassenbon\w*|beleg\w*|"
+                       r"factur\w*|reçus?|recib\w*|tique\w*|fatur\w*|tal(?:ão|ões))", _I)
+_FORTE = re.compile(r"\b(?:da pagare|da versare|dovuto|a saldo|complessiv\w*|total[ei]? (?:document\w*|fattur\w*|bollett\w*|ricevut\w*|general\w*|ordine)|importo (?:total\w*|pagato)|total\w* (?:a|à|zu|due)\b|amount due|balance due|grand total|total amount|"
+                    r"zu zahlen|endbetrag|gesamtbetrag|rechnungsbetrag|à payer|net à payer|montant total|a pagar|importe total|valor total)", _I)
+_TOTALE = re.compile(r"\b(?:total[ei]?|tot\.?|gesamt\w*|summe)\b", _I)
+_DEBOLE = re.compile(r"\b(?:importo|amount|betrag|montant|importe|valor|prezzo|price|preis|prix|precio|preço)\b", _I)
+# «Totale IVA», «Totale imponibile», «Contanti 20,00»: non e' quanto si e' speso. «Totale IVA inclusa» si'.
+_NO = re.compile(r"\bsub ?-?total|\bparzial|\bimponibil|\b(?:iva|i\.v\.a\.?|vat|mwst|ust|tva)\b(?!\W{0,3}(?:compr|incl|inkl|ttc))|\bscont|\brisparmi|\bpunti\b|\bpezzi\b|\barticol|\bcontant|\bresto\b|\bacconto\b|\bgi[aà] (?:pagat|versat)|\bnetto\b(?! a pagare)|"
+                 r"\bdi cui\b|\bprecedent|\bscadut|\btax\b|\bdiscount|\bsaved?\b|\bcash\b|\bchange\b|\bitems?\b|\bdeposit\b|\bnetto\b|\brabatt|\bbar\b|\brückgeld|\bremise|\brendu\b|\besp[eè]ces|\bht\b|\bdescuento|\befectivo|\bcambio\b|\bdesconto|\btroco\b|\bore\b|\bkm\b|\bkg\b", _I)
+_CIFRA = re.compile(r"(?<![\d.,/:-])(?P<n>\d{1,3}(?:[.' ]\d{3}){1,3},\d{2}|\d{1,3}(?:[,' ]\d{3}){1,3}\.\d{2}|\d{1,7}[.,]\d{2}|\d{1,6}(?=\s{0,2}(?:€|euro\b|eur\b|\$|£|chf\b)))(?![\d/:%]|[.,]\d|\s?(?:%|kg|km|lt?\b|kwh|mc|m³))", _I)
+_CON_DAVANTI = re.compile(r"(?:€|\beuro?\b|\$|£|\bchf\b)\s{0,3}(?P<n>\d{1,6})(?![\d.,/:%])", _I)
+_VALUTE = (("€", re.compile(r"€|\beuro?\b", _I)), ("$", re.compile(r"\$|\busd\b", _I)), ("£", re.compile(r"£|\bgbp\b", _I)), ("CHF", re.compile(r"\bchf\b|\bfranken\b", _I)))
+_TABELLE = (".xlsx", ".xls", ".csv", ".ods", ".tsv", ".xlsm")
+_MESI = ("", "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
+QUANTI = 40
+
+
+def _cifre(riga: str) -> list[float]:
+    try:
+        return [float(conti_giusti.numero(re.sub(r"[ ']", "", m["n"]))) for m in _CIFRA.finditer(riga[:400])] or [float(m["n"]) for m in _CON_DAVANTI.finditer(riga[:400])]
+    except (ValueError, ArithmeticError):
+        return []
+
+
+def totale_di(testo) -> float | None:
+    """Quanto si e' pagato con quel documento. None = non c'e' scritto, o i totali sono piu' d'uno e non si sa quale."""
+    righe = [" ".join(r.split()) for r in str(testo or "").splitlines()[:600] if r.strip()]
+    for quale in (_FORTE, _TOTALE, _DEBOLE):
+        trovati = []
+        for i, r in enumerate(righe):
+            if not (m := quale.search(r)) or _NO.search(r[:m.start()]) and quale is not _FORTE or _NO.search(r[m.end():m.end() + 24]):
+                continue
+            cifre = _cifre(r[m.end():])
+            if not cifre and i + 1 < len(righe) and not re.search(r"[^\W\d_]{4,}", re.sub(r"(?i)\beuro?\b", "", righe[i + 1])):   # la cifra e' andata a capo
+                cifre = _cifre(righe[i + 1])
+            trovati += cifre[-1:]
+        diversi = sorted({round(x, 2) for x in trovati if x > 0})
+        if len(diversi) == 1:
+            return diversi[0]
+        if len(diversi) > 2 and abs(sum(diversi[:-1]) - diversi[-1]) < 0.02:   # «Totale energia», «Totale trasporto», «Totale»: l'ultimo li tiene tutti
+            return diversi[-1]
+        if diversi:
+            return None
+    return None
+
+
+def _valuta(testo: str) -> str:
+    dette = [v for v, come in _VALUTE if come.search(testo[:20_000])]
+    return dette[0] if len(dette) == 1 else ""
+
+
+def _soldi(x: float, valuta: str) -> str:
+    detto = f"{x:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+    return f"{detto} {valuta or '€'}"
+
+
+def segna(stato: dict, chiesto, documenti: dict) -> None:
+    """Un documento appena letto: {dove: tutte le sue parole}."""
+    if not isinstance(chiesto, str) or not somme.vuole(chiesto):
+        return
+    letti = stato.setdefault("totali_letti", {})
+    for dove, testo in (documenti or {}).items():
+        nome = re.split(r"[\\/]", str(dove))[-1]
+        if not nome or nome.lower().endswith(_TABELLE) or not isinstance(testo, str) or len(letti) >= QUANTI:
+            continue
+        if not (_UN_CONTO.search(chiesto) or _UN_CONTO.search(nome) or _UN_CONTO.search(testo[:3000])):
+            continue
+        quando = numeri_in_ordine.data_di(testo)[0]
+        prima = next((" ".join(r.split())[:40] for r in testo.splitlines() if len(re.findall(r"[^\W\d_]", r)) >= 4), "")
+        letti[str(dove)] = {"nome": nome[:80], "totale": totale_di(testo), "quando": quando, "chi": prima, "valuta": _valuta(testo)}
+
+
+def insieme(stato: dict) -> str:
+    """La nota coi totali di tutti quelli letti in questa richiesta. "" = meno di due, o e' la stessa di prima."""
+    letti = stato.get("totali_letti") or {}
+    chiari = {d: v for d, v in letti.items() if v["totale"] is not None}
+    if len(chiari) < 2 or stato.get("totali_detti") == len(letti):
+        return ""
+    stato["totali_detti"] = len(letti)
+    valute = {v["valuta"] for v in chiari.values() if v["valuta"]}
+    ordinati = sorted(chiari.values(), key=lambda v: (v["quando"] is None, v["quando"] or 0, v["nome"].lower()))
+    nota = "\n\nI TOTALI, trovati dall'app in ognuno:" + "".join(
+        f"\n- «{v['nome']}»" + (f" ({v['chi']}" + (f", {v['quando']:%d/%m/%Y}" if v["quando"] else "") + ")" if v["chi"] or v["quando"] else "") + f": {_soldi(v['totale'], v['valuta'])}" for v in ordinati)
+    if len(valute) > 1:
+        nota += "\nSono in monete diverse: non sommarli insieme."
+    else:
+        moneta = next(iter(valute), "")
+        mesi: dict[tuple[int, int], list[float]] = {}
+        for v in ordinati:
+            if v["quando"]:
+                mesi.setdefault((v["quando"].year, v["quando"].month), []).append(v["totale"])
+        if len(mesi) > 1:
+            nota += "\nMese per mese: " + "; ".join(f"{_MESI[m]} {a} {_soldi(sum(x), moneta)} ({len(x)})" for (a, m), x in sorted(mesi.items())) + "."
+        nota += f"\nIN TUTTO {_soldi(sum(v['totale'] for v in ordinati), moneta)} ({len(ordinati)} documenti)."
+    visti: dict[tuple, str] = {}
+    for v in ordinati:
+        chiave = (v["totale"], v["quando"], v["chi"].lower())
+        if v["quando"] and v["chi"] and chiave in visti:
+            nota += f"\n«{visti[chiave]}» e «{v['nome']}» sembrano la stessa carta: se lo sono, contala una volta sola ({_soldi(v['totale'], v['valuta'])} in meno) e dillo."
+        visti.setdefault(chiave, v["nome"])
+    if poco := [v["nome"] for v in letti.values() if v["totale"] is None]:
+        nota += "\nNon e' chiaro il totale di " + ", ".join(f"«{n}»" for n in poco[:8]) + ": guardalo tu qui sopra, e se manca dillo."
+    nota += "\nSe ne ha chiesti solo alcuni (un mese, un negozio), somma solo quelli."
+    stato["letti_pc"] = [*(stato.get("letti_pc") or [])[-60:], nota]   # sono numeri che ha davanti, non inventati
+    return nota

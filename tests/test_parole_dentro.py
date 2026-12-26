@@ -64,6 +64,24 @@ ver(D._pdf(CARTE / "vuoto.pdf", time.monotonic() + 2) == "" and D._pdf_da_solo(b
 strano = pdf("Perché no", "Città, università, caffè: 1.250,00 €")
 (CARTE / "accenti.pdf").write_bytes(strano)
 ver("Città, università, caffè: 1.250,00 €" in D._pdf(CARTE / "accenti.pdf", time.monotonic() + 2), "gli accenti e l'euro", D._pdf(CARTE / "accenti.pdf", time.monotonic() + 2))
+# ---- l'AI cerca con le parole sue, e il documento giusto ha quelle dell'utente (26/12/2026, provato con un'AI vera)
+CASO = CASA["documenti"] / "Tende"
+CASO.mkdir()
+(CASA["download"] / "catalogo tende 2026.pdf").write_bytes(pdf("Tende Verdolini - Catalogo 2026", "Tende a pannello e a rullo\nCome prendere le misure: si misura la finestra da muro a muro,"))
+(CASO / "appunti martedì.txt").write_text("Comprare le pile\nPer Rosa, che cuce le tende:\nFinestra della cucina: larga 118, alta 140\nFinestra della camera: larga 92, alta 150\n", encoding="utf-8")
+(CASO / "finestre ufficio.txt").write_text("Tre maniglie rotte al secondo piano\nLa finestra della sala riunioni non chiude\n", encoding="utf-8")
+DETTO = ("Non trovo più il foglio dove avevo segnato le misure delle finestre per farmi fare le tende. Non mi ricordo né come l'ho chiamato né dove l'ho messo! Me lo cerchi? Dimmi dov'è e quanto è larga la finestra della cucina.")
+SUE = [w.lower() for w in __import__("re").findall(r"[^\W\d_]+|\d+", DETTO)]
+for che in ("finestra misure tende", "misure finestre", "misure finestre tende cucina"):
+    t = cerca(che, parole_sue=SUE)
+    ver("appunti martedì" in t and "larga 118" in t and "finestre ufficio" not in t.split("appunti martedì")[0], f"«{che}»: esce anche il foglio giusto, con la riga che serve", t)
+t = cerca("finestra misure tende")
+ver("catalogo tende" in t and "PIU' VICINI" not in t, "senza le parole dell'utente, come prima", t)
+ver(D._sue_parole(SUE)[:6] == ["misure", "finestre", "tende", "larga", "finestra", "cucina"] and D._sue_parole(None) == [] and D._sue_parole([1, None]) == [], "«dove l'ho messo», «me lo cerchi» non dicono niente", D._sue_parole(SUE))
+ver("PIU' VICINI" not in cerca("garanzia caldaia", parole_sue=["garanzia", "caldaia"]) and "0457" in cerca("garanzia caldaia", parole_sue="storto"), "se il migliore ha gia' tutto, gli altri non si dicono; dati storti")
+t0 = time.perf_counter()
+cerca("riga qualunque", parole_sue=[f"parola{i}" for i in range(120)])
+ver(time.perf_counter() - t0 < 6.5, "con seicento documenti e tante parole: in fretta", round(time.perf_counter() - t0, 1))
 ver(lavoro_pc.c_e_scritto("In quale documento c'è scritto il codice del cancello?") and not lavoro_pc.c_e_scritto("Trova il file contratto.pdf"), "quando si cerca dentro")
 # ---- gli Excel com'escono davvero: caselle colorate e vuote, righe vuote, prefissi. Un foglio di 11 KB con 4.000 righe vuote teneva fermo Jack per venti secondi (24/12/2026)
 import zipfile  # noqa: E402

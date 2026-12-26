@@ -14,7 +14,7 @@ import fnmatch
 import json
 import re
 
-from . import nomi_da_esempio, numeri_in_ordine
+from . import nomi_da_esempio, numeri_in_ordine, scritte_foto
 from .quale_riga import liscio
 
 _RIORDINA = re.compile(
@@ -279,13 +279,14 @@ def vuole(chiesto) -> bool:
                                           and re.search(r"(?i)\b(?:cartell\w*|file\w*|desktop|scrivania|download\w*|scaricat\w*|documenti|documents|folder\w*|ordner|dossier|carpeta|pasta|foto|macello|casino|mess)\b", t)))
 
 
-def da_leggere(chiesto, file: list[str]) -> list[str]:
-    """I documenti che dal nome non si capisce che cosa sono: quelli vanno aperti."""
+def da_leggere(chiesto, file: list[str], foto: bool = False) -> list[str]:
+    """I documenti che dal nome non si capisce che cosa sono: quelli vanno aperti. foto: quel PC legge anche le parole di una foto."""
     d, tutto = dividi(chiesto, file), [r for r in regole(chiesto) if r["tutto"]]
     quali = [*d["fuori"], *d["dubbi"]]
     if tutto:   # «quello che riguarda la casa di Nocera, di qualunque tipo»: puo' starci scritto dentro, anche in un PDF che dal tipo andrebbe in Carte
         quali += [f for c, ff in d["piano"].items() if c not in [r["in"] for r in tutto] for f in ff]
-    return [f for f in quali if f.rpartition(".")[2].lower() in _CON_PAROLE][:QUANTI_LEGGERE] if regole(chiesto) and capite(chiesto) else []
+    foto = foto and sum(map(scritte_foto.e_foto, quali)) <= scritte_foto.FOTO_INSIEME
+    return [f for f in quali if f.rpartition(".")[2].lower() in _CON_PAROLE or foto and scritte_foto.e_foto(f)][:QUANTI_LEGGERE] if regole(chiesto) and capite(chiesto) else []
 
 
 # ---- quello che si dice a Jack

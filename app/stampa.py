@@ -123,7 +123,7 @@ $n=[System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($s.GetInputStream
 def _pdf(p: Path, dove: str = "") -> int:
     """Quante pagine ha; con «dove» ne fa anche le immagini. Le disegna Windows (da Windows 10), niente da installare."""
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", _PDF], capture_output=True, text=True, timeout=240,
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", _PDF], capture_output=True, text=True, errors="replace", timeout=240,
                            env={**os.environ, "JACK_PDF": str(p), "JACK_PDF_IN": dove}, creationflags=0x08000000)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Errore(f"«{p.name}»: non riesco a preparare le pagine del PDF. Aprilo e stampalo dal programma.") from exc

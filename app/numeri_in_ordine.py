@@ -178,8 +178,10 @@ def di_questi(testo_elenco: str, a: dict) -> list[str]:
     return detti if detti and (di_tutto or not documenti) else list(dict.fromkeys([*detti, *documenti]))
 
 
-def da_leggere(stato: dict, v: dict, file: list[str]) -> list[str]:
-    return [] if v["per"] == "nome" else [f for f in file if _tipo(f) in dentro_i_documenti._LEGGIBILI and not dentro_i_documenti.letto(stato, f)][:36]
+def da_leggere(stato: dict, v: dict, file: list[str], chiesto="") -> list[str]:
+    """Anche la prenotazione fotografata, se sono poche: «numera le foto della gita» invece la data ce l'ha nel file, non scritta sopra."""
+    leggo = dentro_i_documenti.le_foto(stato, chiesto, file)
+    return [] if v["per"] == "nome" else [f for f in file if dentro_i_documenti.leggibile(f, leggo) and not dentro_i_documenti.letto(stato, f)][:36]
 
 
 def _bella(x) -> str:

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, medie, non_trovato, pc_pagina, per_codice, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, somme
+from . import a_persona, al_posto_suo, azioni_pc, controllo_finale, da_un_file, dove_disegnare, elenco_visto, estranei, ha_risposto, lavoro_pc, medie, non_trovato, pc_pagina, per_codice, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -374,6 +374,8 @@ def _fallita(stato: dict, risposta: str) -> str:
 
 def _si_e_lamentato(stato: dict, risposta: str) -> str:
     """Al pulsante finale il programma ha risposto che manca qualcosa, e da allora non l'ha piu' premuto."""
+    if prima_la_riga.rimasto(stato) and (not _AMMETTE.search(risposta) or _DICE_FATTO.search(risposta) or _DICE_CAMBIATO.search(risposta)):
+        return prima_la_riga.manca(stato)
     quale, detto = stato.get("rifiutato") or ("", "")
     if not quale or _AMMETTE.search(risposta) and not _DICE_FATTO.search(risposta):
         return ""
@@ -732,7 +734,7 @@ def la_verita(stato: dict, risposta: str) -> str:
     if "mai aperto" in detti and (q := da_un_file.quale(estranei.chiesto(stato))) and da_un_file.manca(stato, risposta, estranei.chiesto(stato)):
         return risposta.rstrip() + (f"\n\nAttenzione: «{q['nome']}» non l'ho aperto, quindi quello che ho scritto non viene da lì." if not da_un_file._aperto(stato, q)
                                     else "\n\nAttenzione: il file nuovo non l'ho ancora salvato.")
-    if "rifiutato" in detti and (rifiuto := stato.get("rifiutato")) and _DICE_FATTO.search(risposta):
+    if "rifiutato" in detti and (rifiuto := stato.get("rifiutato") or prima_la_riga.rimasto(stato)) and (_DICE_FATTO.search(risposta) or _DICE_CAMBIATO.search(risposta)):
         return risposta.rstrip() + f"\n\nAttenzione: non è stato salvato niente. Il programma ha risposto «{rifiuto[1]}»."
     if "senza conferma" in detti and (quale := stato.get("senza_conferma")) and not _AMMETTE.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: ho premuto «{quale}», ma una conferma non l'ho vista. Controlla che sia andato a buon fine."

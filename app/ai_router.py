@@ -110,6 +110,9 @@ from . import nomi_puliti  # «togli il numero davanti, la scritta DEF e le line
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
 from . import dagli_appunti  # «riportali nel programma»: prima si leggono, e ogni riga con la sua data
+from . import prima_la_riga  # «Seleziona prima una riga dell'elenco.»: il comando va ripremuto, e scegliere la riga da solo non registra niente
+from . import totali_insieme  # quattro scontrini, tre bollette: il totale di ognuno, e in tutto
+from . import scritte_foto  # quali file sono foto: le parole ce le legge il PC
 from . import elenco_di_prima  # «clicca il 6», e il 6 era nella pagina di prima; l'indirizzo inventato di una scheda gia' vista
 from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha detto lui, mai un «Mario Rossi» inventato
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
@@ -5181,7 +5184,7 @@ async def _uno_rifatto(stato: dict, pc: dict, azione: str, a: dict, d: dict, com
     try:
         dati = base64.b64decode(str(d["dati"]))
         if not dentro:   # un PDF non si riscrive dentro: le sue parole, tradotte, in un Word nuovo
-            testo, _nota = await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome)
+            testo, _nota = await _parole_di(d)
             dati, _x = testo.encode(), None
         leggero = dentro and int(d.get("peso") or 0) > len(dati)   # piu' di 6 MB: le foto sono rimaste sul PC, e ce le rimette lui
         if leggero and (vecchio := _troppo_vecchio(pc, 21)):
@@ -5213,6 +5216,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     _cervello_grande(stato)
     if vecchio := _troppo_vecchio(pc):
         return vecchio + " Intanto prova con pc_comando."
+    stato["legge_foto"] = not _troppo_vecchio(pc, 21)   # le parole dentro alle foto e alle scansioni le legge il PC, da quella versione
     a = da_un_file.al_posto_giusto(programmi.dati_puliti({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [], {})}), estranei.chiesto(stato))
     a["azione"] = azione = _azione_dei_file(str(a.get("azione") or "").strip().lower().replace(" ", "_"), a)
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
@@ -5226,7 +5230,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if stato.get("chi"):
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
     utente, in_piu = stato["username"], ""
-    if a.get("file") and not pronto:   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente
+    if (a.get("file") or azione == "cerca") and not pronto:   # se il nome che scrive l'AI non c'e', il PC guarda quello che ha scritto l'utente; e fra i documenti trovati, quello piu' vicino alle sue parole
         a["parole_sue"] = list(dict.fromkeys(re.findall(r"[^\W\d_]+|\d+", estranei.intera(stato)[:3000].lower())))[:120]
     if azione in ("traduci", "correggi", "riscrivi"):
         return await _rifai_documento(stato, pc, azione, a, argomenti)
@@ -5243,7 +5247,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             scritto = ""
             if com_e.get("dati"):
                 with contextlib.suppress(attachments.AttachmentError, ValueError):
-                    scritto = (await argini.in_corsia("documenti", attachments.parole_del_file, base64.b64decode(str(com_e["dati"])), str(com_e.get("nome") or "")))[0]
+                    scritto = (await _parole_di(com_e))[0]
             giusta = pezzo_che_manca.aggiusta(stato, a, intero, str(com_e.get("dove") or ""), scritto)
             if isinstance(giusta, str):
                 return giusta
@@ -5383,9 +5387,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
             dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
+            totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
-            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]})
+            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]}) + totali_insieme.insieme(stato)
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5530,7 +5535,7 @@ LETTERE_INSIEME = 16_000   # di tutti i documenti letti in un colpo
 async def _numerati(stato: dict, pc: dict, a: dict, v: dict, elenco: str, li: str) -> tuple[dict, str, str]:
     """I documenti di quella cartella letti tutti, e la chiamata coi numeri in ordine: (la chiamata, che cosa si e' fatto, il rifiuto)."""
     quali = numeri_in_ordine.di_questi(elenco, a)
-    da_aprire = numeri_in_ordine.da_leggere(stato, v, quali)
+    da_aprire = numeri_in_ordine.da_leggere(stato, v, quali, estranei.intera(stato))
     for i in range(0, len(da_aprire), 12):
         letti = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": li or None, "file": da_aprire[i:i + 12]}, attesa=60)
         await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
@@ -5543,12 +5548,12 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     if not in_ordine.vuole(chiesto):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
-    quali, testi = in_ordine.da_leggere(chiesto, file), {}
+    quali, testi = in_ordine.da_leggere(chiesto, file, bool(stato.get("legge_foto"))), {}
     for i in range(0, len(quali), 12):
         esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": cartella, "file": quali[i:i + 12]}, attesa=40)
         for d in esito.get("documenti") or ([esito] if esito.get("dati") else []):
             try:
-                testi[str(d.get("nome"))] = (await argini.in_corsia("documenti", attachments.parole_del_file, base64.b64decode(str(d["dati"])), str(d["nome"])))[0][:2000].strip()
+                testi[str(d.get("nome"))] = (await _parole_di(d))[0][:2000].strip()
             except (attachments.AttachmentError, ValueError, KeyError):
                 testi[str(d.get("nome"))] = ""
     return in_ordine.sotto_l_elenco(stato, chiesto, testo, testi)
@@ -5559,7 +5564,7 @@ async def _le_versioni(stato: dict, pc: dict, leggere: dict) -> str:
     letti, ultimo = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", leggere, attesa=60), ""
     for d in letti.get("documenti") or ([letti] if letti.get("dati") else []):
         with contextlib.suppress(attachments.AttachmentError, ValueError, KeyError):
-            quale_versione.segna(stato, ultimo := str(d["dove"]), (await argini.in_corsia("documenti", attachments.parole_del_file, base64.b64decode(str(d["dati"])), str(d["nome"])))[0], d.get("quando"))
+            quale_versione.segna(stato, ultimo := str(d["dove"]), (await _parole_di(d))[0], d.get("quando"))
     for sopra in quale_versione.dove_sta_adesso(stato, estranei.intera(stato), ultimo) if ultimo else []:
         quale_versione.visto(stato, (await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": sopra}, attesa=40)).get("testo"))
     return quale_versione.nota(stato, estranei.intera(stato), ultimo) if ultimo else ""
@@ -5571,13 +5576,15 @@ async def _aperti_da_me(stato: dict, pc: dict, testo: str) -> str:
     if in_ordine.vuole(chiesto) or not dentro_i_documenti.serve(chiesto):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
-    quali = dentro_i_documenti.quali(chiesto, cartella, file, da_un_file.di_tutti(cartella)) if cartella else []
+    quali = dentro_i_documenti.quali(chiesto, cartella, file, da_un_file.di_tutti(cartella), bool(stato.get("legge_foto"))) if cartella else []
     if not quali or all(dentro_i_documenti.letto(stato, f) for f in quali):
         return ""
     esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": cartella, "file": quali}, attesa=60)
     if not esito.get("documenti"):
         return ""
-    return "\n\nLI HO GIA' APERTI IO, non rileggerli: ecco che cosa c'e' scritto dentro.\n" + await _leggi_documenti(stato, esito, {})
+    foto = [f for f in file if scritte_foto.e_foto(f) and f not in quali] if stato.get("legge_foto") else []
+    return "\n\nLI HO GIA' APERTI IO, non rileggerli: ecco che cosa c'e' scritto dentro.\n" + await _leggi_documenti(stato, esito, {}) + (
+        f"\n(Li' ci sono anche {len(foto)} foto, che non ho guardato: se una puo' servire, «leggi» col suo nome.)" if foto and len(foto) <= 60 else "")
 
 
 async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
@@ -5587,6 +5594,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
     for d in tutti:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
         pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), spazio)).replace(estranei.RICORDA, "").strip())
+        totali_insieme.segna(stato, estranei.intera(stato), {str(d.get("dove") or ""): d.get("parole", "")})
         quale_versione.segna(stato, str(d.get("dove") or ""), d.pop("parole", ""), d.get("quando"))
         medie.segna(stato, estranei.chiesto(stato), d.pop("servono", []))
     no = [str(x)[:300] for x in esito.get("non_letti") or []]
@@ -5595,7 +5603,15 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
             + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
-             + quanto_in_tutto.aggiungi(stato, chiesto, {str(d.get("nome") or f"documento {i}"): pezzo.splitlines()[1:] for i, (d, pezzo) in enumerate(zip(tutti, pezzi), 1)})).rstrip("\n") + estranei.RICORDA
+             + quanto_in_tutto.aggiungi(stato, chiesto, {str(d.get("nome") or f"documento {i}"): pezzo.splitlines()[1:] for i, (d, pezzo) in enumerate(zip(tutti, pezzi), 1)})).rstrip("\n") + totali_insieme.insieme(stato) + estranei.RICORDA
+
+
+async def _parole_di(d: dict) -> tuple[str, str]:
+    """(le parole, una nota) di un file arrivato dal PC. Di una foto o di una scansione le ha gia' lette il PC, e qui arriva solo il testo (scritte_foto.py)."""
+    dati = base64.b64decode(str(d["dati"]))
+    if d.get("scritte"):
+        return dati.decode("utf-8", "replace"), "letto dall'immagine: qualche lettera o cifra puo' essere sbagliata, e quello scritto a mano spesso non si legge"
+    return await argini.in_corsia("documenti", attachments.parole_del_file, dati, str(d.get("nome") or "file"))
 
 
 async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insieme_agli_altri: int = 0) -> str:
@@ -5603,10 +5619,10 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insi
     nome, dove, conti = str(esito.get("nome") or "file"), str(esito.get("dove") or ""), ""
     try:
         dati = base64.b64decode(str(esito["dati"]))
-        testo, nota = await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome)
+        testo, nota = await _parole_di(esito)
         esito["parole"] = testo   # tutte, per confrontare le versioni (quale_versione.py)
         if medie.servono_i_conti(chiesto):
-            conti, esito["servono"] = await argini.in_corsia("documenti", medie.tutti, testo, dati, nome, chiesto)
+            conti, esito["servono"] = await argini.in_corsia("documenti", medie.tutti, testo, dati, "letto.txt" if esito.get("scritte") else nome, chiesto)
     except (attachments.AttachmentError, ValueError) as exc:
         return f"{dove}: {exc}. Aprilo con pc_apri («{dove}») e leggilo sullo schermo con pc_leggi_schermo."
     if not testo.strip():
@@ -6460,6 +6476,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
         argomenti = elenco_visto.dove_scrivere(stato, nome, argomenti)
+    argomenti = prima_la_riga.strada(stato, nome, argomenti)   # un comando che sta in un menu chiuso, detto senza il suo menu
     tornato = ""
     if gia := elenco_di_prima.gia_letta(stato, nome, argomenti):   # l'ha letta l'app nel giro di tutte
         return gia
@@ -6499,6 +6516,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return no
     esito = await la_sua_riga.riprova(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo), la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     esito = ha_risposto.del_programma(stato, nome, argomenti, esito)
+    tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
     tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato))

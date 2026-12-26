@@ -239,7 +239,7 @@ ver(not r["ok"] and "Quale file" in r["errore"], "senza dire quale: lo chiede", 
 r = fai(azione="leggi", file=["boh.txt", "nonesiste.txt"], cartella="Documenti/Ricevute")
 ver(not r["ok"] and "boh.txt" in r["errore"], "se non ce n'e' nemmeno uno e' un errore", r)
 r = fai(azione="leggi", file="*.jpg", cartella="Documenti/Ricevute")
-ver(not r["ok"] and "nessun documento" in r["errore"], "solo foto: non ci sono parole da leggere, e lo dice", r)
+ver(not r["ok"] and "non riesco a leggerlo" in r["errore"] and "non si apre come immagine" in r["errore"], "una foto rovinata: non ci sono parole da leggere, e lo dice", r)
 massimo, F.MASSIMO_LETTO = F.MASSIMO_LETTO, 20
 r = fai(azione="leggi", file="*.txt", cartella="Documenti/Ricevute")
 ver(r["ok"] and len(letti(r)) == 1 and "pesa troppo" in str(r["non_letti"]), "quelli che non ci stanno insieme si dicono per nome", r)

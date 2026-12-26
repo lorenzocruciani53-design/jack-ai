@@ -34,7 +34,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi, righe_intere
+from . import cambia_parole, cestino, doppioni, gesti_delicati, insieme, mani_file, nel_foglio, parole_dentro, programmi, righe_intere, scritte_foto
 from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
@@ -45,6 +45,7 @@ TEMPO_ZIP = 90.0
 MASSIMO_ZIP = 8 * 1024 ** 3
 MASSIMO_LETTO = 6 * 1024 ** 2    # un documento da leggere: il filo con il server non porta di piu' (argini.FILO_LARGO)
 LETTI_INSIEME = 12       # documenti letti in una volta sola
+TEMPO_FOTO = 35.0        # secondi per leggere le parole di piu' foto insieme: il server ne aspetta 60
 MASSIMO_FILE = 5000      # quanti in una volta
 _TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".rtf", ".tex", ".ini", ".yaml", ".yml")
 
@@ -569,14 +570,18 @@ def cerca(a: dict) -> dict:
     buoni.sort(key=lambda v: (-v["voto"], -v["t"]))
     dove = ", ".join(bella(b) for b in basi)
     esatti = bool(buoni) and buoni[0]["voto"] >= 0.99
-    dentro, a_meta = ([], False) if esatti and not a.get("dentro") else _scritto_dentro(basi, filtro, float(a.get("tempo") or parole_dentro.TEMPO))
+    dentro, a_meta = ([], False) if esatti and not a.get("dentro") else _scritto_dentro(basi, filtro, float(a.get("tempo") or parole_dentro.TEMPO), a.get("parole_sue"))
     if not buoni and not dentro:
         return {"testo": f"Nessun file con «{filtro}» nel nome in {dove}" + ("" if any(c in filtro for c in "*?") else ", e nemmeno scritto dentro ai documenti")
                          + (" (non ho fatto in tempo a guardare tutto)" if tagliato or a_meta else "") + "." + (_anche_nel_cestino(filtro) or " Prova con meno parole, o con un'altra parola.")}
     if dentro:
         tutte = dentro[0]["voto"] >= 0.99
+        a_pezzi = [v for v in dentro if v["voto"] < 0.99] if tutte else []
+        dentro = dentro[:len(dentro) - len(a_pezzi)]
+        uno = lambda v: f"- {bella(v['p'])}, {_data(v['t'])}" + (f" — «{v['riga']}»" if v["riga"] else "")  # noqa: E731
         trovati_dentro = [f"C'E' SCRITTO DENTRO {'questo documento' if len(dentro) == 1 else 'questi documenti'}" + ("" if tutte else f" (non tutte le parole di «{filtro}»)") + (", ma non ho fatto in tempo a guardarli tutti" if a_meta else "") + ":",
-                          *(f"- {bella(v['p'])}, {_data(v['t'])}" + (f" — «{v['riga']}»" if v["riga"] else "") for v in dentro[:12]), *([f"… altri {len(dentro) - 12}: aggiungi una parola."] if len(dentro) > 12 else []),
+                          *map(uno, dentro[:12]), *([f"… altri {len(dentro) - 12}: aggiungi una parola."] if len(dentro) > 12 else []),
+                          *([f"Questi di «{filtro}» hanno solo una parte, ma sono PIU' VICINI a quello che ha detto l'utente:", *map(uno, a_pezzi)] if a_pezzi else []),
                           "Se la risposta e' gia' in quelle righe, dalla; per leggerne uno per intero: azione «leggi»."]
         if not buoni or tutte and not esatti:
             return {"testo": "\n".join([f"Nel nome di nessun file c'e' «{filtro}»." + _anche_nel_cestino(filtro), *trovati_dentro])}
@@ -587,14 +592,14 @@ def cerca(a: dict) -> dict:
                                + (["", *trovati_dentro] if dentro else []))}
 
 
-def _scritto_dentro(basi: list[Path], filtro: str, tempo: float) -> tuple[list[dict], bool]:
+def _scritto_dentro(basi: list[Path], filtro: str, tempo: float, sue=()) -> tuple[list[dict], bool]:
     """«In quale documento c'è scritto della garanzia?»: le parole cercate dentro i file, e non nel nome."""
     parole, tipi = _parole(filtro)
     if any(c in filtro for c in "*?") or not parole:
         return [], False
     from . import pc_strumenti
     file, _tagliato = _gira(basi, lambda n, p: p.suffix.lower().lstrip(".") in parole_dentro.LEGGIBILI and not pc_strumenti._segreto(n), massimo=6000, tempo=tempo / 2)   # chiavi e password: nemmeno una riga
-    return parole_dentro.cerca(basi, parole, tipi, file, tempo)
+    return parole_dentro.cerca(basi, parole, tipi, file, tempo, sue if isinstance(sue, list) else ())
 
 
 def leggi(a: dict) -> dict:
@@ -602,14 +607,22 @@ def leggi(a: dict) -> dict:
     erano sei domande all'AI (25/12/2026)."""
     detti = _elenco_di(a.get("file"))
     if len(detti) == 1 and not any(c in detti[0] for c in "*?") and not (p := _uno({**a, "file": detti})).is_dir():
+        if _solo_immagini(p):
+            return _dalla_foto(p)
         dati = _alleggerito(p)
         if len(dati) > MASSIMO_LETTO:
             raise Errore(f"{bella(p)} e' troppo grande da leggere da qui ({_peso(len(dati))}): aprilo con pc_apri e leggilo sullo schermo.")
         return _da_mandare(p, dati)
     quali, no = _da_leggere(a, detti)
-    pronti, peso = [], 0
+    pronti, peso, entro = [], 0, time.monotonic() + TEMPO_FOTO
     for p in quali:
         try:
+            if _solo_immagini(p):
+                if time.monotonic() > entro:
+                    no.append(f"«{p.name}»: e' una foto, e non ho fatto in tempo. Leggila da sola.")
+                else:
+                    pronti.append(_dalla_foto(p, entro))
+                continue
             dati = _alleggerito(p)
         except (Errore, OSError) as exc:
             no.append(str(exc) if isinstance(exc, Errore) else _spiega(exc, p))
@@ -624,6 +637,22 @@ def leggi(a: dict) -> dict:
     return {"documenti": pronti, "non_letti": no[:20]}
 
 
+def _solo_immagini(p: Path) -> bool:
+    """Una foto, una schermata salvata, o un PDF uscito dallo scanner: di parole da copiare non ce n'e', si leggono guardandole."""
+    return scritte_foto.e_foto(p.name) or p.suffix.lower() == ".pdf" and p.stat().st_size < 300 * 1024 ** 2 and scritte_foto.senza_parole(p)
+
+
+def _dalla_foto(p: Path, entro: float = 0) -> dict:
+    """Le parole che si vedono nella foto, lette qui: al server parte solo il testo."""
+    try:
+        testo = scritte_foto.testo(p, entro)
+    except scritte_foto.NonLetta as exc:
+        raise Errore(f"{bella(p)}: che cosa c'e' scritto da qui non riesco a leggerlo ({exc}). Aprilo con pc_apri e leggilo sullo schermo con pc_leggi_schermo.") from exc
+    if not testo.strip():
+        raise Errore(f"{bella(p)}: e' {'una scansione' if p.suffix.lower() == '.pdf' else 'una foto'}, e di parole scritte non ce ne trovo. Se serve quello che si vede, aprila con pc_apri.")
+    return {**_da_mandare(p, testo.encode("utf-8")), "scritte": True}
+
+
 def _da_mandare(p: Path, dati: bytes) -> dict:
     return {"nome": p.name, "dove": bella(p), "peso": p.stat().st_size, "quando": p.stat().st_mtime, "dati": base64.b64encode(dati).decode()}
 
@@ -631,7 +660,7 @@ def _da_mandare(p: Path, dati: bytes) -> dict:
 def _da_leggere(a: dict, detti: list[str]) -> tuple[list[Path], list[str]]:
     """(i documenti da leggere, che cosa resta fuori e perche'). Di un gruppo solo quelli che hanno parole dentro."""
     from . import pc_strumenti
-    base, quali, no, altri = cartella(a["cartella"]) if str(a.get("cartella") or "").strip() else None, [], [], 0
+    base, quali, no, altri, foto = cartella(a["cartella"]) if str(a.get("cartella") or "").strip() else None, [], [], 0, []
     if not detti and base is None:
         raise Errore("Quale file? Dimmi il nome, o la cartella.")
     for t in detti or ["*"]:
@@ -646,19 +675,26 @@ def _da_leggere(a: dict, detti: list[str]) -> tuple[list[Path], list[str]]:
         except Errore as exc:
             no.append(str(exc))
             continue
+        tutto = not any(c in t for c in "*?") or not re.sub(r"[*.?\s]", "", re.split(r"[\\/]", t)[-1])   # «*.jpg» le foto le vuole; una cartella intera, forse
         for p in gruppo:
-            if p.suffix[1:].lower() not in parole_dentro.LEGGIBILI:
+            if tutto and scritte_foto.e_foto(p.name):
+                foto.append(p)
+            elif p.suffix[1:].lower() not in parole_dentro.LEGGIBILI and not scritte_foto.e_foto(p.name):
                 altri += 1
             elif pc_strumenti._segreto(p.name):
                 no.append(f"«{p.name}» contiene chiavi o password: non lo leggo.")
             else:
                 quali.append(_si_puo(mani_file.senza_seguire(p)))
-    quali = [p for p in dict.fromkeys(quali) if _si_puo(p.resolve())]
+    quali, foto = [p for p in dict.fromkeys(quali) if _si_puo(p.resolve())], [p for p in dict.fromkeys(foto) if not pc_strumenti._segreto(p.name)]
+    if len(foto) <= scritte_foto.FOTO_INSIEME and len(quali) + len(foto) <= LETTI_INSIEME:
+        quali += [_si_puo(mani_file.senza_seguire(p)) for p in foto if _si_puo(p.resolve())]
+    elif foto and len(quali) <= LETTI_INSIEME:   # quelle delle vacanze, non dei documenti: ma che ci sono si dice
+        no.append(f"Ci sono anche {len(foto)} foto, che non ho guardato: se ti serve che cosa c'e' scritto, leggile coi loro nomi, al massimo {LETTI_INSIEME} per volta ({_elenco([p.name for p in foto], 12)}).")
     if len(quali) > LETTI_INSIEME:
         raise Errore(f"Sono {len(quali)} documenti: in un colpo se ne leggono al massimo {LETTI_INSIEME}. Se cerchi una cosa precisa usa «cerca», che guarda dentro a tutti; se servono proprio tutti, leggili un "
                      f"gruppo per volta coi nomi separati da «;»: {_elenco([p.name for p in quali], 40)}.")
-    if not quali and altri:
-        raise Errore(f"Li' non c'e' nessun documento con delle parole da leggere: {_quanti(altri, 'file', 'file')} di altro tipo (foto, programmi…). Per vedere quali: «elenca».")
+    if not quali and altri and not foto:
+        raise Errore(f"Li' non c'e' nessun documento con delle parole da leggere: {_quanti(altri, 'file', 'file')} di altro tipo (musica, programmi…). Per vedere quali: «elenca».")
     return quali, no
 
 

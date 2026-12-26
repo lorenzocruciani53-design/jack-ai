@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import nomi_da_esempio
+from . import nomi_da_esempio, scritte_foto
 from .quale_riga import liscio
 
 QUANTI, _TESTO, _SI = 12, 6000, re.IGNORECASE
@@ -52,13 +52,20 @@ def rinomina_da_dentro(chiesto) -> bool:
     return bool(_DA_DENTRO.search(c)) and not nomi_da_esempio.esempio(c)
 
 
-def quali(chiesto, cartella: str, file: list[str], di_tutti: bool) -> list[str]:
-    """I documenti da aprire. Sul Desktop o nei Download, dove c'e' di tutto, solo quelli che si chiamano come una parola della richiesta («le quattro bolle»)."""
-    doc = [f for f in file if f.rpartition(".")[2].lower() in _LEGGIBILI]
+def quali(chiesto, cartella: str, file: list[str], di_tutti: bool, foto: bool = False) -> list[str]:
+    """I documenti da aprire. Sul Desktop o nei Download, dove c'e' di tutto, solo quelli che si chiamano come una parola della richiesta («le quattro bolle»).
+    foto: quel PC sa leggere le parole dentro alle foto. Lo scontrino fotografato vale come gli altri; quaranta foto delle vacanze no."""
+    doc = [f for f in file if leggibile(f, foto)]
     if di_tutti:
         radici = {p[:5] if len(p) > 5 else p[:4] for p in re.findall(r"[^\W\d_]{4,}", liscio(str(chiesto or "")[:6000]))} - {"file", "deskt", "downl", "docum", "carte", "excel", "word", "fogli", "compu"}
         doc = [f for f in doc if any(p.startswith(r) for p in re.findall(r"[^\W\d_]{4,}", liscio(f)) for r in radici)]
+    if len(doc) > QUANTI or sum(map(scritte_foto.e_foto, doc)) > scritte_foto.FOTO_INSIEME:
+        doc = [f for f in doc if not scritte_foto.e_foto(f)]
     return doc if 2 <= len(doc) <= QUANTI else []
+
+
+def leggibile(nome: str, foto=False) -> bool:
+    return nome.rpartition(".")[2].lower() in _LEGGIBILI or bool(foto) and scritte_foto.e_foto(nome)
 
 
 # ---- quello che c'e' scritto dentro, tenuto a mente
@@ -130,12 +137,23 @@ def _parole(nome: str) -> list[str]:
     return [p for p in re.findall(r"[^\W\d_]{3,}", liscio(re.sub(r"\.\w{1,5}$", "", corto))) if p not in ("curriculum", "vitae", "del", "della", "con", "the", "and")]
 
 
+_LE_FOTO = re.compile(r"(?i)\b(?:foto\w*|immagin\w*|photos?|pictures?|images?|bilder|fotos?|im[áa]genes|imagens)\b")
+_SCRITTO_SOPRA = re.compile(r"(?i)\b(?:scritt[oaei]\w*|scriv\w+|legg\w+|parole|testo|targ[ah]e?|cartell[oi]|written|text|says|reads?|geschrieben|écrit\w*|escrit\w*)\b")
+
+
+def le_foto(stato: dict, chiesto, file: list[str]) -> bool:
+    """Quelle foto si leggono: poche, e carte. «Numera le foto del mare in ordine di data»: la data ce l'ha il file, dentro non c'e' scritto niente (26/12/2026)."""
+    foto, c = [f for f in file if scritte_foto.e_foto(f)], str(chiesto or "")[:6000]
+    return bool(stato.get("legge_foto") and foto and len(foto) <= scritte_foto.FOTO_INSIEME and (len(foto) < len(file) or _CARTE.search(c) or _SCRITTO_SOPRA.search(c) or not _LE_FOTO.search(c)))
+
+
 def da_aprire_prima(stato: dict, azione: str, a: dict, chiesto) -> list[str]:
     """I file a cui sta per dare un nome che sta scritto dentro, e che non ha ancora letto."""
     if azione != "rinomina" or not isinstance(a.get("nomi"), list) or not rinomina_da_dentro(chiesto):
         return []
     file = [str(f) for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
-    return [f for f in file if f.rpartition(".")[2].lower() in _LEGGIBILI and _di(stato, f) is None][:QUANTI]
+    foto = le_foto(stato, chiesto, file)
+    return [f for f in file if leggibile(f, foto) and _di(stato, f) is None][:QUANTI]
 
 
 def nomi_non_suoi(stato: dict, azione: str, a: dict, chiesto) -> str:

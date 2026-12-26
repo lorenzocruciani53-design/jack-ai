@@ -862,7 +862,7 @@ TOOLS_SISTEMA = [
                 "secondi": {"type": "integer", "description": "tempo massimo (predefinito 60)"}}, ["comando"]),
     # I file dell'utente (app/file_pc.py sul PC, ai_router._esegui_file qui)
     _strumento("pc_file_leggi", "Guarda tra i FILE DELL'UTENTE sul suo PC, senza mouse: elenca una cartella, cerca un file sapendo solo qualche "
-               "parola del nome o di quello che c'e' scritto dentro, leggi che cosa c'e' scritto (anche PDF, Word, Excel, PowerPoint). Le cartelle si dicono per nome: Desktop, "
+               "parola del nome o di quello che c'e' scritto dentro, leggi che cosa c'e' scritto (anche PDF, Word, Excel, PowerPoint, e le foto di scontrini e documenti, le schermate salvate, le scansioni). Le cartelle si dicono per nome: Desktop, "
                "Download, Documenti, Immagini, Musica, Video, o «Desktop/Fatture». Usalo al posto di Esplora file e dei comandi.",
                {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["elenca", "cerca", "leggi"]},
                 "cartella": {"type": "string", "description": "dove guardare; per «cerca» si puo' lasciare vuota: guarda dappertutto"},
