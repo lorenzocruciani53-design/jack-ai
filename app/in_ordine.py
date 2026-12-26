@@ -105,6 +105,10 @@ _SCRIVE = re.compile(r"(?i)\b(?:scriv\w*|fa(?:i|mmi|cci|re|rmi|cciamo)|crea\w*|p
 _STA_LI = re.compile(r"(?i)(?<!\w)(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|c['’]è|trovi|is|are|ist|sind|est|sont|está|están|estão)(?!\w)(?:(?!\b(?:va\b|vanno|spost\w*|mett\w*|move|put)\b)[^;!?\n]){0,80}\.(?:txt|docx?|xlsx?|pdf|md|csv|ods|odt|pptx?|jpe?g|png|zip)\b")
 
 
+# «Le cartelle nuove falle dentro Uncinetto»: li' ci vanno le cartelle, non i file
+_CI_FA_LE_CARTELLE = re.compile(r"\bcartelle\b(?: \w+){0,3}? (?:falle|fai|fare|farle|crea\w*|mettile|metti|vanno|vorrei|voglio|stiano|stanno)\b[^,;:]*$|\b(?:fai|fam+i|fare|crea\w*|metti|mettimi|voglio|vorrei) (?:\w+ ){0,3}?cartelle\b[^,;:]*$|\b(?:falle|farle|creale|crearle)\b[^,;:]*$")
+
+
 def regole(chiesto) -> list[dict]:
     """[{in, parole, tutte, tipo, tutto, resto}] nell'ordine in cui le ha dette: «i verbali in Verbali», «tutto quello che riguarda il torneo di Fondi in Torneo Fondi»."""
     testo, fuori, fine = _GIA_C_E.sub(lambda m: " " * len(m[0]), str(chiesto or "")[:6000]), [], 0
@@ -127,6 +131,8 @@ def regole(chiesto) -> list[dict]:
         if not che.strip() or _SCRIVE.search(che) or _STA_LI.search(che):
             continue
         fine = m.end()
+        if _CI_FA_LE_CARTELLE.search(liscio(che)):   # li' ci vanno le cartelle. «Schema nuovo.pdf» diventava roba da mettere in Lana, cioe' dov'era gia', e nelle chiamate non c'era (26/12/2026)
+            continue
         if r := _regola(nome, che, prima, testo[m.end():m.end() + 60].split(".")[0]):
             fuori.append(r)
     for m in _CREA_CON.finditer(testo):   # «crea una cartella Nocera con tutto quello che riguarda Nocera»
@@ -159,7 +165,7 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
     nomi_propri = {_radice(p) for p in re.findall(r"(?<=[^\W_]\s)[A-ZÀ-Ý][\w'’]{2,}|(?<=^\s)[A-ZÀ-Ý][\w'’]{2,}", " " + che) if liscio(p) not in _VUOTE}
     parole, del_nome = _parole(che), _parole(nome)
     if _IL_RESTO.search(che):
-        return {"in": nome, "parole": [], "tutte": False, "tipo": set(), "tutto": False, "resto": True, "detto": prima.strip(" ,")}
+        return {"in": nome, "parole": [], "nome": [], "tutte": False, "tipo": set(), "tutto": False, "resto": True, "stringe": [], "detto": prima.strip(" ,")}
     if not parole and not del_nome:
         return None
     tipo, altre = _tipo(parole), [_radice(p) for p in parole if not _di_un_tipo(p)]
@@ -178,7 +184,24 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
         scelte = comuni
     if not scelte and not tipo and not spiegati:
         scelte = [_radice(p) for p in del_nome if not _di_un_tipo(p)]
-    return {"in": nome, "parole": list(dict.fromkeys(scelte)), "nome": [_radice(p) for p in del_nome if not _di_un_tipo(p)], "tipo": tipo, "tutto": tutto, "resto": False, "detto": " ".join(prima.split()).strip(" ,.")[-160:]}
+    return {"in": nome, "parole": list(dict.fromkeys(scelte)), "nome": [_radice(p) for p in del_nome if not _di_un_tipo(p)], "tipo": tipo, "tutto": tutto, "resto": False, "detto": " ".join(prima.split()).strip(" ,.")[-160:],
+            "stringe": [] if tutto or spiegati or sue else _che_stringe(che, scelte)}
+
+
+# Quello che sta prima di «le bolle», in «mi servirebbe che le bolle finissero in Bolle»
+_PREAMBOLO = re.compile(r"(?i)^.*\b(?:vorre\w+|vogli\w+|serv\w+|piacer\w+|dovr\w+|potre\w+|puoi|può|che|dove|(?:ri)?mett\w*|spost\w+|divid\w+|suddivid\w+|separ\w+|smist\w+|sistem\w+|(?:ri)?ordin\w+|organizz\w+|raggrupp\w+|raccogl\w+|archiv\w+|infil\w+|port\w+|fa(?:i|mmi|re)?|crea\w*|"
+                        r"and\w{3,}|va|vanno|vad\w+|finis\w+|dev\w+|st(?:iano|essero)|put|move|sort|split|leg\w*|mets|pon|coloca)\b")
+
+
+def _che_stringe(che: str, scelte: list[str]) -> list[str]:
+    """«I contratti firmati in Archivio»: «firmati». Se nel nome del file non c'e', quel contratto puo' anche non esserlo, e non si sposta senza averlo guardato (26/12/2026)."""
+    fuori = []
+    for pezzo in re.split(r",|\b(?:e|ed|o|oppure|and|or|und|oder|et|ou|y)\b", che):
+        parole = _parole(_PREAMBOLO.sub(" ", pezzo))
+        radici = [_radice(p) for p in parole if not _di_un_tipo(p)]
+        if set(radici) & set(scelte) or len(radici) < len(parole):
+            fuori += [r for r in radici if r not in scelte]
+    return list(dict.fromkeys(fuori))
 
 
 _MISTA = re.compile(r"(?i)\s?,?\s{1,3}(?:(?:e|ed|ma|mentre|and|but|while)\s{1,3})?(?=(?:tutt[oiae]\s|quello che|ciò che|everything|anything|il resto|the rest))")
@@ -262,10 +285,17 @@ def _davanti(chiesto) -> list[tuple[int, str, list, int, int]]:
     return regole_
 
 
+def eccezione_oscura(chiesto) -> bool:
+    """C'e' una regola che passa davanti alle altre, e dalle parole non si vede quali file riguarda."""
+    testo = str(chiesto or "")[:6000]
+    chiare = _davanti(testo)
+    return any(not any(da <= m.start() < a for *_r, da, a in chiare) for m in _PASSA_DAVANTI.finditer(testo))
+
+
 def capite(chiesto) -> bool:
     """Le regole si sono capite tutte? «Tutto quello che riguarda…» senza sapere in che cartella: meglio nessuna chiamata pronta che una divisione sbagliata (25/12/2026)."""
     testo = str(chiesto or "")[:6000]
-    if any(not any(da <= m.start() < a for *_r, da, a in chiare) for m in _PASSA_DAVANTI.finditer(testo)) if (chiare := _davanti(testo)) else _PASSA_DAVANTI.search(testo):
+    if eccezione_oscura(testo):
         return False
     if any(m["b"] and (x := _CONTINUA.match(testo, m.end())) and x[1].lower() not in _DOPO_IL_NOME for m in _DOVE.finditer(testo)):   # «le immagini in Immagini scaricate»: il nome della cartella e' piu' lungo
         return False
@@ -355,31 +385,60 @@ def _livello(regola: dict, nome: str, testo: str) -> int:
     return 1 if any(s.startswith(p) for p in parole for s in inizio) else 0
 
 
-def dividi(chiesto, file: list[str], testi: dict | None = None) -> dict:
-    """{"piano": {cartella: [file]}, "fermi": quelli che non vuole toccati, "dubbi": {file: [cartelle]}, "fuori": che non c'entrano con niente}."""
-    testi, no, regole_ = testi or {}, _non_toccare(chiesto), regole(chiesto)
+def _giusta(regola: dict, nome: str, cartella: set[str]) -> bool:
+    """La parola c'e' davvero, e non e' solo l'inizio di un'altra: «i conti in Conti», e «contratto Verdolini.pdf». E c'e' tutto quello che ha detto: «i contratti firmati». cartella: le parole di quella da dividere, «le foto del cantiere» in Cantiere."""
+    intero = liscio(nome.rpartition(".")[0] or nome)
+    pezzi, quali = re.findall(r"[^\W\d_]+", intero), (*regola["parole"], *regola["nome"])
+    return (not any(p.startswith(r) for r in quali for p in pezzi) or any(p.startswith(r) and len(p) - len(r) <= 3 for r in quali for p in pezzi)) and all(r in cartella or _ha(pezzi, intero, r) for r in regola["stringe"])
+
+
+def _nominato(nome: str, a_parte: list[set[str]]) -> bool:
+    sue = {_radice(p) for p in _parole(nome.rpartition(".")[0] or nome) if len(p) >= 4 and not _di_un_tipo(p)} if a_parte else set()
+    return bool(sue) and any(sue <= parole or len(sue & parole) > 1 for parole in a_parte)
+
+
+def _detti_a_parte(chiesto, cartella: str) -> list[set[str]]:
+    """Le parole delle frasi che parlano di qualcosa senza dire in che cartella va: «la lista dei gomitoli mi serve a portata di mano» non e' una regola, ma di «lista gomitoli.txt» ha detto qualcosa."""
+    sua = {_radice(p) for p in _parole(re.sub(r"[\\/]", " ", cartella))}
+    return [parole for f in re.split(r"[;!?\n]|\.(?=\s|$)", str(chiesto or "")[:6000]) if not _DOVE.search(f) and (parole := {_radice(p) for p in _parole(f) if not _di_un_tipo(p)} - sua)][:60]
+
+
+def dividi(chiesto, file: list[str], testi: dict | None = None, cartella: str = "") -> dict:
+    """{"piano": {cartella: [file]}, "fermi": quelli che non vuole toccati, "dubbi": {file: [cartelle]}, "fuori": che non c'entrano con niente, "sicuri": quelli che vanno bene per una cartella sola, "deboli": nel piano ci sono, ma la
+    regola dice anche qualcosa che dal nome non si vede}. cartella: quella da dividere, che fra quelle dove mettere le cose non c'e' («le ho salvate nella cartella Lisbona»)."""
+    testi, no, regole_ = testi or {}, _non_toccare(chiesto), [r for r in regole(chiesto) if not (cartella and _e_questa(chiesto, cartella, r["in"]))]
     tipi, frasi = _fermi_per_tipo(chiesto), _frasi_ferme(chiesto)
-    piano, fermi, dubbi, fuori = {r["in"]: [] for r in regole_}, [], {}, []
-    resto, prima_di_tutte = next((r["in"] for r in regole_ if r["resto"]), ""), davanti(chiesto, file)
+    piano, fermi, dubbi, fuori, sicuri, dal_tipo = {r["in"]: [] for r in regole_}, [], {}, [], [], []
+    a_parte, sue = _detti_a_parte(chiesto, cartella) if cartella else [], {_radice(p) for p in _parole(re.sub(r"[\\/]", " ", cartella))}
+    regole_ = [{**r, "parole": []} if r["tipo"] and not r["tutto"] and set(r["parole"]) <= sue else r for r in regole_]   # «le foto del cantiere in Foto», nella cartella Cantiere: tutte, e non quelle con scritto «cantiere»
+    resto, prima_di_tutte = next((r["in"] for r in regole_ if r["resto"]), ""), {f: c for f, c in davanti(chiesto, file).items() if not (cartella and _e_questa(chiesto, cartella, c))}
     for f in file:
         if _fermo(f, no, tipi, frasi):
             fermi.append(f)
             continue
         if f in prima_di_tutte:
             piano.setdefault(prima_di_tutte[f], []).append(f)
+            sicuri.append(f)
             continue
         voti = {r["in"]: _livello(r, f, str(testi.get(f) or "")) for r in regole_ if not r["resto"]}
         meglio = max(voti.values(), default=0)
         dove = [c for c, v in voti.items() if v == meglio] if meglio else []
         if len(dove) == 1:
             piano[dove[0]].append(f)
+            if meglio == 4 or sum(v > 1 for v in voti.values()) == 1 and any(r["in"] == dove[0] and _giusta(r, f, sue) for r in regole_) and not _nominato(f, a_parte):
+                sicuri.append(f)
+            dal_tipo += [f] if meglio == 2 else []
         elif dove:
             dubbi[f] = dove
         elif resto:
             piano[resto].append(f)
+            sicuri.append(f)
         else:
             fuori.append(f)
-    return {"piano": {c: ff for c, ff in piano.items() if ff}, "fermi": fermi, "dubbi": dubbi, "fuori": fuori}
+    if any(not piano[r["in"]] and r["parole"] and not r["tutto"] for r in regole_):   # «gli attestati in Attestati, i PDF in Carte», e nessuno si chiama attestato: potrebbe esserlo uno dei PDF
+        sicuri = [f for f in sicuri if f not in dal_tipo]
+    deboli = [f for c, ff in piano.items() for f in ff if f not in sicuri and (f in dal_tipo or not any(r["in"] == c and _giusta(r, f, sue) for r in regole_) or _nominato(f, a_parte))]
+    return {"piano": {c: ff for c, ff in piano.items() if ff}, "fermi": fermi, "dubbi": dubbi, "fuori": fuori, "sicuri": sicuri, "deboli": deboli}
 
 
 def vuole(chiesto) -> bool:
@@ -411,8 +470,12 @@ def _e_questa(chiesto, cartella: str, dove: str) -> bool:
     return liscio(re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]) == liscio(dove) and not _posto(chiesto, dove)
 
 
+def mossa(chiesto, cartella: str, dove: str, file: list[str]) -> dict:
+    return {"azione": "sposta", "cartella": cartella, "file": file, "in": _arrivo(chiesto, cartella, dove)}
+
+
 def _chiamata(chiesto, cartella: str, dove: str, file: list[str]) -> str:
-    return "pc_file_cambia " + json.dumps({"azione": "sposta", "cartella": cartella, "file": file, "in": _arrivo(chiesto, cartella, dove)}, ensure_ascii=False)
+    return "pc_file_cambia " + json.dumps(mossa(chiesto, cartella, dove, file), ensure_ascii=False)
 
 
 def _posto(chiesto, dove: str) -> str:
@@ -439,10 +502,15 @@ def sotto_l_elenco(stato: dict, chiesto, testo: str, testi: dict) -> str:
     if not cartella or prima and prima["cartella"] != cartella and (prima["dove"] or not file):   # sta guardando com'e' venuta una delle cartelle nuove
         return ""
     prima = prima if prima.get("cartella") == cartella else {}
-    d = dividi(chiesto, file, testi)
-    d["piano"] = {c: ff for c, ff in d["piano"].items() if not _e_questa(chiesto, cartella, c)}   # «le ho salvate nella cartella Lisbona»: e' dove sono gia'
+    if prima.get("decisa"):   # divisa file per file: riguardandola si vede solo che cosa resta. Prima si rifaceva il conto con le sole parole, e «restano» si perdeva (26/12/2026)
+        prima["file"] = file
+        mancano = fuori_posto(stato)[0]
+        return "\n\nRestano da spostare, da quello che ha detto l'utente:\n" + "\n".join(_chiamata(chiesto, cartella, c, ff) for c, ff in mancano.items()) if mancano else ""
+    d = dividi(chiesto, file, testi, cartella)   # senza quella stessa: «le ho salvate nella cartella Lisbona» e' dove sono gia'
+    bene = bool(regole(chiesto)) and capite(chiesto)
     stato["in_ordine"] = {"cartella": cartella, "chiesto": str(chiesto or ""), "file": file, "va_in": {**prima.get("va_in", {}), **{f: c for c, ff in d["piano"].items() for f in ff}}, "fermi": sorted({*prima.get("fermi", []), *d["fermi"]}),
-                          "dove": prima.get("dove", {}), "con_regole": bool(regole(chiesto)) and capite(chiesto)}
+                          "dove": prima.get("dove", {}), "con_regole": bene, "sicuri": sorted({*prima.get("sicuri", []), *d["sicuri"]}) if bene and "\n… altri " not in str(testo) else [], "provati": prima.get("provati", []),
+                          "dubbi": d["dubbi"], "fuori": d["fuori"], "deboli": d["deboli"]}
     if not d["piano"] or not capite(chiesto):
         return ""
     lette = [f for f in file if testi.get(f)]
@@ -463,11 +531,13 @@ def con_queste(stato: dict, chiesto, testo: str, va_in: dict[str, str], dubbi: d
     for f in file:
         if f in dove and not _e_questa(chiesto, cartella, dove[f]):
             piano.setdefault(dove[f], []).append(f)
-    stato["in_ordine"] = {"cartella": cartella, "chiesto": str(chiesto or ""), "file": file, "va_in": {f: c for c, ff in piano.items() for f in ff}, "fermi": fermi, "restano": [f for f in file if va_in.get(f) == "RESTA" and f not in fermi],
-                          "dove": (stato.get("in_ordine") or {}).get("dove", {}) if (stato.get("in_ordine") or {}).get("cartella") == cartella else {}, "con_regole": True}
+    restano, non_so = [f for f in file if va_in.get(f) == "RESTA" and f not in fermi], {f: c for f, c in dubbi.items() if f not in fermi and f in file}
+    questa, prima = stato.get("da_dividere") or {}, stato.get("in_ordine") or {}
+    stato["in_ordine"] = {"cartella": cartella, "chiesto": str(chiesto or ""), "file": file, "va_in": {f: c for c, ff in piano.items() for f in ff}, "fermi": fermi, "restano": restano, "dove": prima.get("dove", {}) if prima.get("cartella") == cartella else {},
+                          "con_regole": True, "decisa": True, "dubbi": non_so, "sicuri": [f for f in questa.get("sicuri") or () if f in dove] if questa.get("cartella") == cartella else [], "provati": prima.get("provati", []) if prima.get("cartella") == cartella else []}
     if not piano:
         return ""
-    restano, non_so = [*fermi, *stato["in_ordine"]["restano"]], {f: c for f, c in dubbi.items() if f not in fermi and f in file}
+    restano = [*fermi, *restano]
     return ("\n\nDIVISI DALL'APP, file per file, con le parole dell'utente. Falle tutte insieme, cosi' come sono:\n" + "\n".join(_chiamata(chiesto, cartella, c, ff) for c, ff in piano.items())
             + (f"\nRestano dove sono, da quello che ha detto: {_virgolette(restano)}." if restano else "")
             + (f"\nDi questi non si capisce dove vanno: {'; '.join(f'«{f}»' + (f' ({' o '.join(c)})' if c else '') + (f' (dentro: «{_inizio(testi[f])}»)' if testi.get(f) else '') for f, c in list(non_so.items())[:12])}. "
@@ -544,6 +614,9 @@ def prima(stato: dict, a: dict) -> str:
         return ""
     o["ripensati"].append(firma)
     mancano = fuori_posto(stato)[0]
+    if storti and not fermi and all(_ultima(o["dove"].get(f, "")) == _ultima(c) for f, c in storti.items()):   # li ha appena spostati l'app, e l'AI li vuole mettere altrove
+        return f"NON SPOSTATO: questi sono gia' al loro posto, da quello che ha detto l'utente: {'; '.join(f'«{f}» in «{c}»' for f, c in list(storti.items())[:12])}. " + (
+            "Mancano solo questi:\n" + "\n".join(_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()) if mancano else "Non c'e' altro da spostare: rispondi all'utente.")
     dove: dict[str, list[str]] = {}
     for f, c in storti.items():
         dove.setdefault(c, []).append(f)

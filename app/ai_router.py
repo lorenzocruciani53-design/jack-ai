@@ -127,6 +127,7 @@ from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra
 from . import al_posto_suo  # il passo che manca, quando l'app sa gia' qual e'
 from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' documenti: le somme le fa l'app
 from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
+from . import divisa_dall_app, la_vuole_adesso  # la divisione sicura la fa l'app subito, e «fammi vedere prima» si rispetta
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma il programma, e le confronta con l'altro conto
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
@@ -4483,7 +4484,7 @@ async def _prosegui(stato: dict) -> dict:
         passi_pc.fine_fila(stato)
         _sopra_non_si_vede(stato)
         _aggiorna_quaderno(stato, problemi)
-        if dopo := stato.pop("nota_dopo", ""):   # l'ultimo passo l'ha fatto l'app al posto suo
+        if dopo := stato.pop("nota_dopo", "") or divisa_dall_app.nota(stato):   # l'ultimo passo l'ha fatto l'app al posto suo
             messages.append({"role": "user", "content": dopo})
         if domanda := quale_dei_due.domanda(stato, tappe.attive(stato)) or ora_giusta.domanda(stato, tappe.attive(stato)):   # la domanda e' gia' scritta: niente altri giri, e niente di cambiato
             msg = {"role": "assistant", "content": domanda}
@@ -5549,8 +5550,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "sposta":   # divide una cartella con le sue regole: ognuno al posto suo, e quello che non voleva toccato resta li' (25/12/2026)
             if li := in_ordine.da_elencare(stato, a, estranei.intera(stato)):
                 elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40)
-                al_posto_suo.promessa(stato, await _in_ordine(stato, pc, str(elenco.get("testo") or "")))
-            if no := in_ordine.prima(stato, a) or in_ordine.con_l_asterisco(stato, a, estranei.intera(stato)):
+                al_posto_suo.promessa(stato, divisa_dall_app.o_la_fa_vedere(stato, await _in_ordine(stato, pc, str(elenco.get("testo") or ""))))
+            if no := divisa_dall_app.ferma(stato, a) or in_ordine.prima(stato, a) or in_ordine.con_l_asterisco(stato, a, estranei.intera(stato)):
                 return no
         if leggere := quale_versione.da_leggere(stato, azione, a, estranei.intera(stato)):   # ne rimette una senza aver guardato le altre
             await _le_versioni(stato, pc, leggere)
@@ -5589,7 +5590,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
             if dette := await _caselle_dette(stato, pc, {"file": [str(esito.get("dove") or "")]}):
                 return f"{pc['nome']}: {esito.get('testo')}{dette}"
-        if azione == "elenca" and (divisi := await _in_ordine(stato, pc, nomi_da_esempio.quella_dentro(esito.get("testo")))):
+        if azione == "elenca" and (divisi := divisa_dall_app.o_la_fa_vedere(stato, await _in_ordine(stato, pc, nomi_da_esempio.quella_dentro(esito.get("testo"))))):
             al_posto_suo.promessa(stato, divisi)
             return f"{pc['nome']}: {esito['testo']}{divisi}"
         if azione == "elenca" and (v := numeri_in_ordine.vuole(estranei.intera(stato))) and (li := nomi_da_esempio.nell_elenco(str(esito.get("testo") or ""))[0]) and li != stato.get("numerati_li"):
@@ -5820,7 +5821,7 @@ async def _dove_ha_detto(stato: dict, pc: dict, a: dict) -> None:
 
 async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     """Sotto l'elenco di una cartella da mettere in ordine: i file gia' divisi con le regole dell'utente. Quelli che dal nome non dicono niente si leggono (25/12/2026)."""
-    chiesto = estranei.intera(stato)
+    chiesto = la_vuole_adesso.le_sue_parole(stato)
     if not (in_ordine.vuole(chiesto) or in_quale_cartella.vuole(chiesto)):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
@@ -5845,7 +5846,7 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     testi.update(await leggi(muti))
     try:   # le parole non bastano: di ogni file, in che cartella va? Una domanda sola a parte, non in mezzo al lavoro (26/12/2026)
         va_in, dubbi = await in_quale_cartella.dividi(stato, chiesto, testo, testi, lambda quali: leggi(list(filter(si_legge, quali))),
-                                                      lambda m, gettoni: _una_riga(m, _solo_riservate(stato), in_quale_cartella.TEMPO, gettoni))
+                                                      lambda m, gettoni, altra: _una_riga(m, _solo_riservate(stato), in_quale_cartella.TEMPO, gettoni, campo=scelta_ai.BOZZE if altra else scelta_ai.SMISTA))
     except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, il lavoro si fa come prima
         print(f"[in quale cartella] saltato: {type(exc).__name__}")
         return dalle_parole

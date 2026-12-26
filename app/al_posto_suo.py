@@ -16,7 +16,7 @@ import random
 import re
 import string
 
-from . import azioni_pc, da_riga_a_campi, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, voci_che_mostrano
+from . import azioni_pc, da_riga_a_campi, divisa_dall_app, elenco_visto, estranei, lavoro_pc, menu, nomi_da_esempio, non_trovato, parole_vicine, pc_pagina, pronti_fogli, quello_giusto, questo_computer, voci_che_mostrano
 from .quale_riga import liscio
 
 MASSIMO = 6   # passi fatti dall'app in una richiesta (o in una tappa)
@@ -193,6 +193,9 @@ def subito(stato: dict) -> tuple[str, dict] | None:
         return None
     if fai := _comincia_la_tappa(stato):
         return fai
+    if _tocca_adesso(stato, ("pc_file_cambia", {"azione": "sposta"})) and (divisi := divisa_dall_app.adesso(stato)):   # la cartella e' gia' divisa, e quelli sicuri si spostano adesso: messaggio() li prende tutti da qui (26/12/2026)
+        stato["da_fare_lei"], stato["divisi_adesso"] = [*(c for c in stato.get("da_fare_lei") or [] if not _sposta(c)), *divisi], divisi
+        return divisi[0]
     fai = _pagine_dell_elenco(stato) or _i_documenti(stato) or _il_foglio(stato)
     return None if not fai or fai in stato.setdefault("fatte_dall_app", []) else fai
 
@@ -391,7 +394,8 @@ def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "", altre=()) -> 
     stato["dall_app"] = stato.get("dall_app", 0) + 1
     tutte = [*([(fai[0], a) for a in da_riga_a_campi.insieme(stato, fai[1])] if fai[0] == "pc_passi" else [fai]), *altre]
     if _sposta(fai):   # la cartella divisa dall'app: tutti gli spostamenti insieme, e non una cartella per giro
-        tutte += [c for c in stato.get("da_fare_lei") or [] if _sposta(c) and c not in tutte and c not in (stato.get("fatte_dall_app") or ()) and not _gia_fatta(stato, *c)]
+        divisi = stato.pop("divisi_adesso", ())   # di questi si sa gia' che sono ancora li'
+        tutte += [c for c in stato.get("da_fare_lei") or [] if _sposta(c) and c not in tutte and c not in (stato.get("fatte_dall_app") or ()) and (c in divisi or not _gia_fatta(stato, *c))]
     stato.setdefault("fatte_dall_app", []).extend([fai, *(c for c in tutte if c != fai)])
     return {"role": "assistant", "content": detto or "", "tool_calls": [{"id": "".join(random.choices(string.ascii_letters + string.digits, k=9)), "type": "function", "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}} for n, a in tutte]}
 
