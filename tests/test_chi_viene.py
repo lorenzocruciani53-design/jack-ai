@@ -1,0 +1,281 @@
+"""Chi viene, nei moduli dei siti (26/12/2026): «siamo io, mia moglie e i due ragazzi, che hanno 9 e 13 anni», e sul treno gli adulti cominciano dai 13 anni. L'AI ha scritto 3 adulti e 2 ragazzi, poi 4 e 1: cinque posti
+per quattro persone. Qui: come la gente dice chi viene, come i siti scrivono le fasce d'eta', e il conto. Ogni dubbio = non si tocca niente.
+
+    PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe -X utf8 tests/test_chi_viene.py"""
+import os
+import sys
+import time
+
+for k in ("SUPABASE_URL", "SUPABASE_KEY"):
+    os.environ.setdefault(k, "")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from app import chi_viene  # noqa: E402
+
+giuste = sbagliate = 0
+
+
+def ver(cosa, vero, extra=""):
+    global giuste, sbagliate
+    if vero:
+        giuste += 1
+    else:
+        sbagliate += 1
+        print("FAIL", cosa, extra)
+
+
+def quanti(frase):
+    """(adulti, [eta' dei minori: None = non detta], quelli di cui non si sa se sono adulti), o None."""
+    p = chi_viene.persone(frase)
+    return None if p is None else (sum(x.minore is False for x in p), [x.eta for x in p if x.minore], sum(x.minore is None for x in p))
+
+
+# ------------------------------------------------------------------ come la gente dice chi viene
+SI = [
+    # la frase vera
+    ("mi prenoti il treno storico di pasquetta? il sito è trenostorico-verdolini.test. quello della matina, saliamo a Borgo Nuovo. siamo io, mia moglie e i due ragazzi, che hanno 9 e 13 anni. il nome è Dario Lupi, 333 5550142. "
+     "le novità non mandarmele, per carità", (2, [9, 13], 0)),
+    # la fila, con le eta' dette in tanti modi
+    ("Prenota il museo per me, mio marito e le bambine di 5 e 11 anni", (2, [5, 11], 0)),
+    ("treno per me e i miei tre figli di 10, 14 e 17 anni", (1, [10, 14, 17], 0)),
+    ("per noi due e il piccolo di 2 anni, da venerdì a domenica", (2, [2], 0)),
+    ("per noi due e il piccolo di 8 mesi", (2, [0], 0)),
+    ("siamo io, il mio compagno e nostra figlia di un anno e mezzo", (2, [1], 0)),
+    ("siamo io, mia moglie e i gemelli di 4 anni", (2, [4, 4], 0)),
+    ("siamo in cinque: io, mio marito, mia suocera e due bimbi, uno di 6 e l'altro di 9 anni", (3, [6, 9], 0)),
+    ("io e mia moglie partiamo coi due ragazzi (9 e 13)", (2, [9, 13], 0)),
+    ("siamo io, mia moglie, Marco di 9 anni e Giulia di 13", (2, [9, 13], 0)),
+    ("Siamo io, mio marito e due bambini: Tobia, 6 anni, e Zoe, 9 anni.", (2, [6, 9], 0)),
+    ("vengono con me mia moglie e i due bambini di 6 e 9 anni", (2, [6, 9], 0)),
+    ("viaggio con mia moglie e mio figlio di 12 anni", (2, [12], 0)),
+    ("siamo io, mia moglie e i due ragazzi. I ragazzi hanno 9 e 13 anni.", (2, [9, 13], 0)),
+    ("siamo io mia moglie e due bambini, il grande ha 11 anni e la piccola 7", (2, [11, 7], 0)),
+    ("siamo una coppia con due bambini di 6 e 9 anni", (2, [6, 9], 0)),
+    ("per me, mia sorella e suo figlio di 5 anni", (2, [5], 0)),
+    ("siamo io e mio figlio di 20 anni", (2, [], 0)),
+    ("per me e mia madre, che ha 78 anni", (2, [], 0)),
+    ("Per me, i miei e mia sorella", (4, [], 0)),
+    ("siamo io, i nonni e il bambino di 3 anni", (3, [3], 0)),
+    ("prenota la cena per me, i miei suoceri e mio cognato", (4, [], 0)),
+    # solo i numeri
+    ("2 adulti e 2 bambini di 6 e 9 anni", (2, [6, 9], 0)),
+    ("due adulti e un bimbo di 6 anni", (2, [6], 0)),
+    ("4 persone: 2 adulti e 2 bambini", (2, [None, None], 0)),
+    ("adulti 2, bambini 2 (6 e 9 anni)", (2, [6, 9], 0)),
+    ("2 adulti + 1 bambino (5 anni)", (2, [5], 0)),
+    ("tre adulti e un neonato", (3, [0], 0)),
+    ("siamo due coppie", (4, [], 0)),
+    ("siamo quattro amici", (4, [], 0)),
+    ("siamo io e tre colleghi", (4, [], 0)),
+    # il totale e basta
+    ("siamo in quattro", (0, [], 4)),
+    ("un tavolo per noi quattro", (0, [], 4)),
+    ("Mi prenoti un tavolo per 6 sabato sera?", (0, [], 6)),
+    ("un tavolo per 4 persone domenica 24 gennaio", (0, [], 4)),
+    ("prenota la sala, saremo in dodici", (0, [], 12)),
+    ("Partiamo in aereo in due e torniamo lunedì", (0, [], 2)),
+    ("siamo una famiglia di quattro persone", (0, [], 4)),
+    ("siamo in sei, un tavolo per il compleanno di mia madre", (0, [], 6)),
+    ("vengo solo io", (1, [], 0)),
+    ("un biglietto solo per me", (1, [], 0)),
+    ("viaggio da sola", (1, [], 0)),
+    ("siamo in quattro, di cui due bambini di 6 e 9 anni", (2, [6, 9], 0)),
+    ("siamo in cinque compresi i bambini, che hanno 6 e 9 anni", (3, [6, 9], 0)),
+    ("siamo in quattro: io, mia moglie e i bambini", (2, [None, None], 0)),
+    ("siamo in quattro, i bambini hanno 6 e 9 anni", (2, [6, 9], 0)),
+    # chi parla non viene
+    ("per mia moglie e i due ragazzi di 9 e 13 anni, io non vengo", (1, [9, 13], 0)),
+    ("Prendi il treno per mio marito e la bimba di 4 anni: io resto a casa.", (1, [4], 0)),
+    # animali e nomi non contano due volte
+    ("siamo io, mia moglie e il cane", (2, [], 0)),
+    ("siamo io, mia moglie Marta e i due bambini, Luca e Anna, di 6 e 9 anni", (2, [6, 9], 0)),
+    ("siamo io e mia moglie. mia moglie è celiaca", (2, [], 0)),
+    ("io e Tobia", (1, [], 1)),
+    ("siamo in due, io e la mia ragazza", (2, [], 0)),
+    ("prenota per due persone, me e Francesca", (1, [], 1)),
+    ("Mi serve una camera per me e mio marito per tre notti", (2, [], 0)),
+    ("ci siamo noi due e i nostri bimbi di 3 e 5 anni", (2, [3, 5], 0)),
+    ("sarebbe per due adulti e una bambina di 7 anni", (2, [7], 0)),
+    ("viaggiamo in 3 (io, mio marito e nostro figlio di 15 anni)", (2, [15], 0)),
+    ("siamo due adulti, un ragazzo di 15 anni e una bambina di 8", (2, [15, 8], 0)),
+    ("2 adulti, 1 bambino di 10 anni e uno di 3 anni", (2, [10, 3], 0)),
+    ("2 adulti e 3 bambini (2, 5 e 8 anni)", (2, [2, 5, 8], 0)),
+    ("un adulto e due bimbe gemelle di 5 anni", (1, [5, 5], 0)),
+    ("2 adulti 2 bambini di 6 e 9 anni", (2, [6, 9], 0)),
+    ("siamo io, mia moglie Marta, nostro figlio Andrea di 9 anni e la nonna", (3, [9], 0)),
+    ("siamo io, mio figlio di 9 anni Andrea e mia figlia di 13 Giulia", (1, [9, 13], 0)),
+    ("Siamo Marta, Luca ed io", (1, [], 2)),
+    ("siamo in quattro, tutti adulti", (4, [], 0)),
+    ("siamo io, mia moglie e i due bambini, Luca e Anna", (2, [None, None], 0)),
+    ("Prenotami due posti per la visita guidata di Villa Verdolini, a nome Rita Bassi", (0, [], 2)),
+    ("siamo io e mia moglie, tutti e due sopra i 65", (0, [], 2)),
+    ("io e mia moglie siamo vegetariani, un tavolo per 2", (2, [], 0)),
+    ("un tavolo per otto stasera alle 21", (0, [], 8)),
+    # in inglese
+    ("book the steam train for me, my wife and our two kids, 9 and 13", (2, [9, 13], 0)),
+    ("My husband and I would like to come with our 6-year-old", (2, [6], 0)),
+    ("a table for four, please", (0, [], 4)),
+    ("there are five of us", (0, [], 5)),
+    ("for the four of us", (0, [], 4)),
+    ("2 adults and 2 children (ages 6 and 9)", (2, [6, 9], 0)),
+    ("two adults and a 7 year old", (2, [7], 0)),
+    ("for my wife and our two boys, 9 and 13 years old. I'm not coming", (1, [9, 13], 0)),
+    ("it's just me", (1, [], 0)),
+    ("party of 6 on Saturday", (0, [], 6)),
+    ("we are my parents, me and the twins, who are 4", (3, [4, 4], 0)),
+]
+for frase, voluto in SI:
+    ver(f"chi viene: «{frase[-90:]}»", quanti(frase) == voluto, f"{quanti(frase)} invece di {voluto}")
+
+# ------------------------------------------------------------------ e quando deve tacere
+NO = [
+    # non si sa quanti sono, o se viene anche lui
+    "per mia moglie e i ragazzi", "prenota per mia moglie e i due ragazzi di 9 e 13 anni", "siamo io, mia moglie e i bambini", "io e la mia famiglia", "siamo noi e i ragazzi", "vado con i miei figli al mare",
+    "siamo io, mia moglie e i ragazzi, che vanno alle medie",
+    # i conti non tornano
+    "siamo in quattro: io, mia moglie e i tre bambini di 4, 6 e 9 anni", "per me e i miei tre figli di 10 e 14 anni", "siamo in 4, 2 adulti e 3 bambini", "un tavolo per 4, anzi siamo in 5",
+    # forse, o, circa, in piu', in meno
+    "siamo in 3 o 4", "siamo in quattro, forse cinque", "per 2 o 3 persone", "saremo circa in dieci", "siamo in quattro e prendi un posto in più", "siamo in quattro, ma mia figlia non viene",
+    "siamo io, mia moglie e i due bambini di 6 e 9 anni, e forse mia suocera", "siamo io e mia moglie, magari viene anche mio fratello", "almeno 4 persone", "siamo in quattro senza contare i bambini",
+    "siamo in due con un bambino", "siamo in quattro con due bambini piccoli", "un tavolo per 4, più i bambini", "siamo io, mia moglie e mio figlio che ne compie 13 ad aprile e l'altro di 9", "siamo io e mia moglie, e viene anche mia madre",
+    "siamo in quattro. Aggiungi anche mio cugino", "siamo in quattro ma io non vengo",
+    "siamo 2+2", "siamo in due più due", "siamo in 2 + un bimbo di 3 anni", "una matrimoniale per me e mia moglie e una singola per mia suocera", "due camere: una per noi e una per i nonni",
+    "siamo io, mia moglie e nostro figlio, Andrea", "siamo Tobia, mia moglie ed io", "siamo io, mia moglie, Tobia e Zaira", "un tavolo per 100, io e mia moglie siamo vegetariani", "io e mia moglie siamo vegetariani, prenota per 6",
+    "io e mia moglie siamo vegetariani, gli altri no", "siamo io, mia moglie e i due bambini, Luca, Anna e Marta", "2 adulti, un bambino di 10 anni e 1 di 3", "Prenota per mio fratello, sua moglie e due bambini di 4 e 7 anni",
+    "Il signor Verdolini viene con la moglie e due figli di 10 e 12 anni", "io e mia moglie ci sposiamo, prenota la sala",
+    # numeri che non sono persone
+    "Apri la calcolatrice e fai 347 per 28, poi dimmi quanto fa.", "una stampa 40 per 60", "due per tre", "vorrei due posti auto", "un pulmino da 9 posti",
+    "da 8 anni ci andiamo a pasquetta", "tra due giorni partiamo", "per due notti", "prenota per 3 giorni", "dividi il foglio in due", "siamo a 3 km dal mare", "una camera per il 4 marzo", "alle 8 in punto", "un'auto a 7 posti",
+    "prendi 4 biglietti", "due camere e un parcheggio", "in due parole", "costa 4 euro a persona", "siamo aperti 5 giorni su 7",
+    # persone di cui si parla, che non vengono da nessuna parte
+    "vado da mia figlia", "compra un regalo per mia madre", "i bambini vogliono un cane e ne parlo insieme a mio marito", "mio figlio fa il pirata da 8 anni", "la ragazza che mi tiene i bambini si chiama Sofia", "cerca un regalo per me e mia moglie da dare ai miei",
+    "scrivi una mail ai miei due colleghi", "mia nipote aspetta una bambina", "mio figlio ha 10 anni e vuole un pallone", "la zia di Marco ha due figli di 4 e 7 anni", "mia moglie ed io abbiamo litigato",
+    "a gift for my wife", "my son is 9 and loves trains", "divide it in two", "for 3 days", "it takes two hours", "maybe four of us", "for 2 or 3 people", "me and my family",
+    "", None, 12, "ciao",
+]
+for frase in NO:
+    ver(f"tace: «{str(frase)[-90:]}»", chi_viene.persone(frase) is None, str(quanti(frase)))
+
+# ------------------------------------------------------------------ come i siti scrivono le fasce d'eta'
+S = chi_viene.PER_SEMPRE
+BIGLIETTI = "Bambini fino a 3 anni: gratis, in braccio, non si prenotano. Ragazzi da 4 a 12 anni: 8 euro. Dai 13 anni in su: adulti, 16 euro."
+FASCE = [
+    ([BIGLIETTI], [(0, 3, "bambini", False), (4, 12, "ragazzi", True), (13, S, "adulti", True)]),
+    (["· Bambini fino a 3 anni: gratis, in braccio, non si prenotano.", "· Ragazzi da 4 a 12 anni: 8 euro.", "· Dai 13 anni in su: adulti, 16 euro."], [(0, 3, "bambini", False), (4, 12, "ragazzi", True), (13, S, "adulti", True)]),
+    (["Chi ha 13 anni o più viaggia come adulto: va contato fra gli adulti."], [(13, S, "adulti", True)]),
+    (["I bambini fino a 3 anni viaggiano in braccio: non vanno contati."], [(0, 3, "bambini", False)]),
+    (["0-3 gratis", "Ridotto 4-11: 6 €", "Intero dai 12 anni"], [(0, 3, "minori", True), (4, 11, "ridotti", True), (12, S, "adulti", True)]),
+    (["Bambini fino a 12 anni"], [(0, 12, "bambini", True)]), (["Under 12: 5 €"], [(0, 11, "minori", True)]), (["Ragazzi under 18"], [(0, 17, "ragazzi", True)]),
+    (["Over 65: 7 euro"], [(65, S, "anziani", True)]), (["Bambini (4-12 anni)"], [(4, 12, "bambini", True)]), (["Adulti (13+)"], [(13, S, "adulti", True)]), (["Bambini 4/12 anni"], [(4, 12, "bambini", True)]),
+    (["Children (2-11)"], [(2, 11, "bambini", True)]), (["Under 3s go free"], [(0, 2, "minori", True)]), (["Adults 18 and over"], [(18, S, "adulti", True)]), (["Children aged 4 to 12: £5"], [(4, 12, "bambini", True)]),
+    (["Infants (0-1)"], [(0, 1, "neonati", True)]), (["Children under 5 do not need a ticket"], [(0, 4, "bambini", False)]), (["Child 12 years and under"], [(0, 12, "bambini", True)]), (["From 13 years: adult fare"], [(13, S, "adulti", True)]),
+    (["Ragazzi fino a 14 anni non compiuti"], [(0, 13, "ragazzi", True)]), (["Neonati 0-24 mesi: gratis"], [(0, 1, "neonati", True)]), (["Bambini sotto i 4 anni gratis"], [(0, 3, "bambini", True)]),
+    (["Adulti 16 €, ragazzi 4-12 anni 8 €, under 4 gratis"], [(4, 12, "ragazzi", True), (0, 3, "minori", True)]), (["Ridotto: dai 6 ai 14 anni e over 65"], [(6, 14, "ridotti", True), (65, S, "ridotti", True)]),
+    (["Ragazzi | da 4 a 12 anni | 8 euro"], [(4, 12, "ragazzi", True)]), (["Fino a 3 anni gratis se accompagnati da un adulto pagante"], [(0, 3, "minori", True)]), (["Bambini fino a 3 anni gratis. Non vanno prenotati."], [(0, 3, "bambini", False)]),
+    (["Studenti fino a 26 anni: 9 €"], [(0, 26, "studenti", True)]), (["Tra i 4 e i 12 anni si paga il ridotto"], [(4, 12, "ridotti", True)]), (["Minori di 14 anni: 5 euro"], [(0, 13, "minori", True)]),
+    # numeri che non sono eta'
+    (["Gruppi da 10 a 20 persone: sconto"], []), (["Aperto dalle 9 alle 12"], []), (["Da 4 a 12 euro"], []), (["dal 4 al 12 marzo"], []), (["Bambini sotto i 120 cm: gratis"], []), (["Il treno compie 100 anni"], []), (["Corse alle 9:10 e alle 14:40"], []),
+    (["Attivi da 12 anni sul territorio"], []), (["I minori di 14 anni devono essere accompagnati da un adulto"], []), (["Vietato ai minori di 18 anni"], []), (["Consigliato dai 6 anni"], []), (["Tavoli da 2 a 8 posti"], []), (["Famiglie (2 adulti e 2 ragazzi fino a 14 anni): 30 euro"], []),
+    (["Prezzo adulti 16", "Telefono 0773 555 0199"], []), ([], []), ([None, 12], []),
+]
+for righe, volute in FASCE:
+    viste = [tuple(f[:4]) for f in chi_viene.fasce(righe)]
+    ver(f"fasce: {str(righe)[:90]}", viste == volute, f"{viste} invece di {volute}")
+
+
+# ------------------------------------------------------------------ il conto: che cosa va in ogni campo
+def campi(**valori):
+    """I campi del modulo com'e' l'elenco della pagina: {numero: (tipo, nome, che cosa c'e' dentro)}."""
+    return {n: (("menu a tendina" if nome.startswith("menu ") else "campo di testo"), nome.removeprefix("menu "), dentro) for n, (nome, dentro) in enumerate(valori["d"].items(), 1)}
+
+
+MARMO, TRENO = SI[0][0], {"Adulti": "", "Ragazzi": "", "Età dei ragazzi, separate da una virgola": "", "Nome e cognome": "Dario Lupi", "Telefono": "333 5550142"}
+E = "Età dei ragazzi, separate da una virgola"
+
+
+def conto(frase, righe, d, voci=None):
+    p = chi_viene.persone(frase)
+    return chi_viene.conto(p, chi_viene.fasce(righe), campi(d=d), voci)
+
+
+ver("la prova minima del lavoro marmo", conto(MARMO, [BIGLIETTI], TRENO) == {"Adulti": "3", "Ragazzi": "1", E: "9"}, str(conto(MARMO, [BIGLIETTI], TRENO)))
+ver("anche se l'AI ha gia' scritto 3, 2 e 9,13", conto(MARMO, [BIGLIETTI], {**TRENO, "Adulti": "3", "Ragazzi": "2", E: "9,13"}) == {"Adulti": "3", "Ragazzi": "1", E: "9"})
+ver("o 4 e 1", conto(MARMO, [BIGLIETTI], {**TRENO, "Adulti": "4", "Ragazzi": "1", E: "9"}) == {"Adulti": "3", "Ragazzi": "1", E: "9"})
+ver("basta la regola che sta nel rifiuto", conto(MARMO, ["Chi ha 13 anni o più viaggia come adulto: va contato fra gli adulti."], {**TRENO, "Adulti": "4", "Ragazzi": "2", E: "9,13"}) == {"Adulti": "3", "Ragazzi": "1", E: "9"})
+ver("senza la regola: se la somma torna non si tocca", conto(MARMO, [], {**TRENO, "Adulti": "3", "Ragazzi": "1", E: "9"}) == {})
+ver("senza la regola: se la somma non torna, i minori sono minori", conto(MARMO, [], {**TRENO, "Adulti": "3", "Ragazzi": "2", E: "9,13"}) == {"Adulti": "2", "Ragazzi": "2", E: "9, 13"}, str(conto(MARMO, [], {**TRENO, "Adulti": "3", "Ragazzi": "2", E: "9,13"})))
+ver("il piccolo in braccio non si conta", conto("siamo io, mia moglie e i bambini di 2 e 6 anni", [BIGLIETTI], TRENO) == {"Adulti": "2", "Ragazzi": "1", E: "6"}, str(conto("siamo io, mia moglie e i bambini di 2 e 6 anni", [BIGLIETTI], TRENO)))
+ver("museo: ridotto 4-11, l'undicenne si'", conto("Prenota il museo per me, mio marito e le bambine di 5 e 11 anni", ["Intero dai 12 anni: 12 €", "Ridotto 4-11 anni: 6 €"], {"Interi": "", "Ridotti": ""}) == {"Interi": "2", "Ridotti": "2"})
+ver("la fascia sta nel nome del campo", conto("per me e i miei tre figli di 10, 14 e 17 anni", [], {"Adulti (18+)": "", "Ragazzi (12-17)": "", "Bambini (4-11)": ""}) == {"Adulti (18+)": "1", "Ragazzi (12-17)": "2", "Bambini (4-11)": "1"},
+    str(conto("per me e i miei tre figli di 10, 14 e 17 anni", [], {"Adulti (18+)": "", "Ragazzi (12-17)": "", "Bambini (4-11)": ""})))
+ver("in inglese", conto("for me, my wife and our two kids, 9 and 13", ["Children (4-12): £5", "Adults 13 and over: £9"], {"Adults": "3", "Children": "2", "Children's ages": "9,13"}) == {"Adults": "3", "Children": "1", "Children's ages": "9"},
+    str(conto("for me, my wife and our two kids, 9 and 13", ["Children (4-12): £5", "Adults 13 and over: £9"], {"Adults": "3", "Children": "2", "Children's ages": "9,13"})))
+ver("un campo per ogni eta'", conto("siamo io, mia moglie e i due bambini di 6 e 9 anni", ["Bambini fino a 12 anni"], {"Adulti": "2", "Bambini": "", "Età bambino 1": "", "Età bambino 2": ""}) == {"Adulti": "2", "Bambini": "2", "Età bambino 1": "6", "Età bambino 2": "9"},
+    str(conto("siamo io, mia moglie e i due bambini di 6 e 9 anni", ["Bambini fino a 12 anni"], {"Adulti": "2", "Bambini": "", "Età bambino 1": "", "Età bambino 2": ""})))
+ver("i neonati hanno il loro campo", conto("2 adulti, un bimbo di 6 anni e un neonato", [], {"Adulti": "", "Bambini (2-11)": "", "Neonati (0-1)": ""}) == {"Adulti": "2", "Bambini (2-11)": "1", "Neonati (0-1)": "1"},
+    str(conto("2 adulti, un bimbo di 6 anni e un neonato", [], {"Adulti": "", "Bambini (2-11)": "", "Neonati (0-1)": ""})))
+ver("chi non viene non si conta", conto("per mia moglie e i due ragazzi di 9 e 13 anni, io non vengo", [BIGLIETTI], TRENO) == {"Adulti": "2", "Ragazzi": "1", E: "9"})
+ver("nessun ragazzo: quello di troppo torna a zero", conto("siamo io e mio figlio di 15 anni", [BIGLIETTI], {**TRENO, "Adulti": "1", "Ragazzi": "1", E: "15"}) == {"Adulti": "2", "Ragazzi": "0", E: ""}, str(conto("siamo io e mio figlio di 15 anni", [BIGLIETTI], {**TRENO, "Adulti": "1", "Ragazzi": "1", E: "15"})))
+# il totale e basta: tavoli, camere, visite
+ver("un tavolo per noi quattro", conto("un tavolo per noi quattro", [], {"Persone": "2", "Nome": ""}) == {"Persone": "4"})
+ver("coperti, contando la famiglia", conto("un tavolo per me, i miei e mia sorella", [], {"Coperti": "3"}) == {"Coperti": "4"})
+ver("il menu «4 persone»", conto("siamo in quattro", [], {"menu Per quante persone": "2 persone"}, {"per quante persone": ["1 persona", "2 persone", "3 persone", "4 persone", "Più di 8"]}) == {"Per quante persone": "4 persone"},
+    str(conto("siamo in quattro", [], {"menu Per quante persone": "2 persone"}, {"per quante persone": ["1 persona", "2 persone", "3 persone", "4 persone", "Più di 8"]})))
+ver("ospiti di una camera, coi ragazzi", conto("una camera per me, mio marito e i ragazzi di 9 e 13 anni", [], {"Ospiti": "2", "Notti": "3"}) == {"Ospiti": "4"})
+ver("il totale accanto ad adulti e ragazzi", conto(MARMO, [BIGLIETTI], {"Adulti": "", "Ragazzi": "", "Totale persone": ""}) == {"Adulti": "3", "Ragazzi": "1", "Totale persone": "4"}, str(conto(MARMO, [BIGLIETTI], {"Adulti": "", "Ragazzi": "", "Totale persone": ""})))
+# e quando non si tocca niente
+VUOTI = [
+    ("due bambini senza eta', e due campi per i minori", "2 adulti e 2 bambini", [], {"Adulti": "", "Bambini (4-11)": "", "Ragazzi (12-17)": ""}),
+    ("solo il totale detto, e il sito vuole adulti e ragazzi", "siamo in quattro", [], {"Adulti": "2", "Ragazzi": "2"}),
+    ("il figlio senza l'eta'", "siamo io e mio figlio", [BIGLIETTI], {"Adulti": "1", "Ragazzi": "1"}),
+    ("i nonni, e c'e' il campo degli anziani", "siamo io, mia moglie e i nonni", [], {"Adulti": "4", "Over 65": "0"}),
+    ("uno e' gia' contato fra gli studenti", "siamo io, mia moglie e il ragazzo di 9 anni", [BIGLIETTI], {"Adulti": "1", "Ragazzi": "1", "Studenti": "1"}),
+    ("due regole che non vanno d'accordo", MARMO, ["Ragazzi da 4 a 12 anni: 8 euro", "Ragazzi fino a 14 anni: 5 euro"], {"Adulti": "", "Ragazzi": ""}),
+    ("over 12: il dodicenne non si sa", "siamo io e mio figlio di 12 anni", ["Adulti over 12", "Ragazzi under 12"], {"Adulti": "1", "Ragazzi": "1"}),
+    ("il piccolo di 2 anni e solo il totale: il seggiolone si conta?", "un tavolo per noi due e il piccolo di 2 anni", [], {"Persone": "2"}),
+    ("persone e bambini insieme: i bambini sono dentro o fuori?", "2 adulti e 2 bambini di 6 e 9 anni", [], {"Persone": "4", "Bambini": "2"}),
+    ("nessun campo di persone", MARMO, [BIGLIETTI], {"Nome e cognome": "", "Telefono": "", "Note per i bambini": "", "Camere": "1", "Nome dei ragazzi": ""}),
+    ("giovani 13-25 a parte, e nel modulo non ci sono", MARMO, ["Bambini fino a 12 anni: 5 €", "Giovani 13-25 anni: 8 €", "Adulti dai 26 anni: 12 €"], {"Adulti": "", "Bambini": ""}),
+    ("andata e ritorno con gli stessi nomi", MARMO, [BIGLIETTI], None),
+]
+for nome, frase, righe, d in VUOTI:
+    c = campi(d=d) if d else {1: ("campo di testo", "Adulti", "2"), 2: ("campo di testo", "Ragazzi", "2"), 3: ("campo di testo", "Adulti", "2"), 4: ("campo di testo", "Ragazzi", "2")}
+    esito = chi_viene.conto(chi_viene.persone(frase), chi_viene.fasce(righe), c)
+    ver(f"non si tocca: {nome}", esito == {}, str(esito))
+ver("chi non si sa non si conta", chi_viene.conto(None, [], campi(d=TRENO)) == {} == chi_viene.conto([], [], campi(d=TRENO)) == chi_viene.conto(chi_viene.persone(MARMO), [], {}))
+
+# ------------------------------------------------------------------ quali campi parlano di quante persone
+NOMI = {
+    "adulti": ["Adulti", "N. adulti", "Numero di adulti (13+)", "Quanti adulti?", "Adults (age 16+)", "Adulti *", "Adulto", "Biglietti interi", "Biglietto intero € 12,00", "Interi", "Adult tickets", "Adulti - 16,00 €", "Adulti (dai 13 anni)"],
+    "minori": ["Ragazzi", "Ragazzi (4-12 anni)", "Bambini 0-3 anni", "Numero bambini", "Children 2-11", "Kids", "Ridotto 4-11 anni - 6 €", "Under 12", "Neonati", "Infants (0-1)", "Bambini/Ragazzi", "Quanti ragazzi", "Bambini (fino a 12 anni)", "Minori"],
+    "anziani": ["Over 65", "Senior", "Anziani", "Seniors (65+)"],
+    "totale": ["Persone", "Numero di persone", "N° persone", "Per quante persone", "Quanti siete?", "In quanti siete", "Ospiti", "Number of guests", "Coperti", "Posti", "Numero posti", "Numero di partecipanti", "Party size", "Passeggeri", "Totale persone"],
+    "eta": ["Età dei ragazzi, separate da una virgola", "Età bambino 1", "Età del primo bambino", "Children's ages", "Child 1 age", "Age of child 1", "Ages of children", "Bambino 2 (età)", "Età dei bambini (anni)"],
+    "": ["Nome e cognome", "Nome dei ragazzi", "Note per i bambini", "Data di nascita bambino", "Camere", "Notti", "Posti auto", "Telefono", "Età", "Numero di biglietti", "Animali", "Seggiolini per bambini", "Menu bambini", "Nome dell'adulto che accompagna", "Codice fiscale", "", "Data", "Ora", "Email"],
+    "altri": ["Studenti", "Disabili", "Adulti e ragazzi", "Residenti"],
+}
+for tipo, nomi in NOMI.items():
+    for n in nomi:
+        visto = chi_viene._campo(n, "")
+        ver(f"il campo «{n}» e' {tipo or 'altro'}", visto.tipo == tipo, str(visto))
+
+# ------------------------------------------------------------------ testi strani e lunghi: svelto, e senza errori
+for storto in (None, 5, "", "   ", ["siamo in 4"], "siamo in " * 900, "§" * 50, "¤marta, §marta"):
+    ver(f"testo storto {str(storto)[:20]!r}", chi_viene.persone(storto) is None)
+for storte in (None, [], [None, 5, ""], ["12"], ["da a anni"], ["dai 99999 anni", "0-0", "12-4 anni"]):
+    ver(f"righe storte {str(storte)[:30]}", chi_viene.fasce(storte) == [], str(chi_viene.fasce(storte)))
+peggio = (0.0, "")
+for pezzo in ("siamo in quattro e ", "io, mia moglie, ", "io e ", "e ", "2 ", "mio figlio di 9 anni, ", "§luca, ", "Luca, ", "Tobia e ", "uno di 6 e l'altro di 9, ", "i due ragazzi, che hanno 9 e 13 anni. ", "per 4 persone ", "9 e 13 ", "a ", ", ", "(", "di ", "i miei ",
+              "adulti: 2, bambini: 2 ", "dai 13 anni in su ", "4-12 anni ", "fino a 3 ", "0-3 ", "under 12 ", "Ragazzi da 4 a 12 anni: 8 euro. ", "Bambini fino a 3 anni: gratis, in braccio, non si prenotano. ", "ragazzi ", "\n", "non ", "tranne i ", "the ", "a 9-year-old, ", "12"):
+    for quante in (300, 6000 // len(pezzo), 60000 // len(pezzo)):
+        lungo = pezzo * quante
+        for nome, f in (("persone", lambda: chi_viene.persone(lungo)), ("persone corto", lambda: chi_viene.persone(lungo[:5990])), ("fasce", lambda: chi_viene.fasce([lungo] * 3)), ("fasce a righe", lambda: chi_viene.fasce([pezzo] * 900)),
+                        ("conto", lambda: chi_viene.conto(chi_viene.persone(MARMO), chi_viene.fasce([BIGLIETTI]), {k: ("campo di testo", f"{lungo[:4000]} {k}", lungo[:4000]) for k in range(1, 40)}))):
+            t0 = time.process_time()
+            f()
+            peggio = max(peggio, (time.process_time() - t0, f"{nome}: {pezzo!r} x {quante}"))
+ver("con testi enormi resta svelto", peggio[0] < 1.5, str(peggio))
+print("il piu' lento:", round(peggio[0], 2), peggio[1])
+
+print(f"{giuste} giuste, {sbagliate} sbagliate")
+sys.exit(1 if sbagliate else 0)
