@@ -24,10 +24,6 @@ _RIGHE, _COLONNE = 20_000, 6
 
 # ---- che cosa vuole sapere
 
-_MEDIA = re.compile(r"(?<!scuola )(?<!scuole )(?<!social )(?<!terza )(?<!seconda )(?<!prima )(?<!licenza )\bmedi[aeoi]\b(?! (?:evo|oriente|termine|periodo)\b)|\bmediamente\b|\baverages?\b|\bmean\b|\bdurchschnitt\w*|\b(?:im )?schnitt\b|\bmoyen(?:ne)?s?\b|\bpromedios?\b")
-_ESTREMI = re.compile(r"\b(?:massim|minim)[oaie]\b|\b(?:piu|meno) (?:alt|bass|grand|piccol|fredd|cald|lung|cort|pesant|legger|car|economic|vecchi|giovan|fort|lent|veloc|rapid)\w{0,3}\b|\brecord\b|\b(?:miglior|peggior|maggior|minor)[ei]?\b|\b(?:best|worst|cheapest|warmest|heaviest|lightest)\b|\b(?:highest|lowest|max|min|maximum|minimum|largest|smallest"
-                      r"|biggest|hottest|coldest|longest|shortest|oldest|youngest)\b|\b(?:hochst|niedrigst|grosst|kleinst|langst|kurzest)\w{0,4}\b|\bplus (?:haut|bas|grand|petit|chaud|froid|long|court)\w{0,2}\b|\bmas (?:alt|baj|grand|pequen|larg|cort)\w{0,2}\b"
-                      r"|\bmais (?:alt|baix|long|curt)\w{0,2}\b")
 _IN_TUTTO = re.compile(r"\bin tutto\b|\btotal\w*|\bsomm[aei]\w{0,4}\b|\bcomplessiv\w*|\bquanto (?:ho|abbiamo|hanno|ha|avro|dev\w+) (?:speso|incassato|pagato|guadagnato|preso|spend\w*|pag\w*)\b|\bhow much\b|\bsum\b|\bsumme\b|\binsgesamt\b|\bau total\b|\ben total\b|\bsuma\b|\bsoma\b")
 _QUANTE = re.compile(r"\bquant[eio]\b|\bquali\b|\bin che giorn\w+|\bcont\w{1,5}\b|\belenc\w+|\bhow (?:many|often)\b|\bwhich\b|\bcount\b|\bwie (?:viele\w?|oft)\b|\bwelche\w?\b|\bcombien\b|\bquel(?:le)?s\b|\bcuant[ao]s\b|\bquant[ao]s\b")
 
@@ -41,8 +37,8 @@ def vuole(chiesto) -> bool:
     """Una media, il valore piu' alto o piu' basso, o quante volte sopra o sotto un numero."""
     if not isinstance(chiesto, str):
         return False
-    t = liscio(chiesto[:4000])
-    return bool(_MEDIA.search(t) or _ESTREMI.search(t) or _QUANTE.search(t) and _soglie(chiesto))
+    t = quale_media._NON_MEDIA.sub(" ", " ".join(liscio(chiesto[:4000]).split()))
+    return bool(quale_media._LA_MEDIA.search(t) or quale_media._ESTREMO.search(t) or quale_media._MASSIMO.search(t) or _QUANTE.search(t) and _soglie(chiesto))
 
 
 def anche_il_totale(chiesto) -> bool:
@@ -78,11 +74,13 @@ def _date(celle: list[str]) -> list[tuple[int | None, int, int] | None]:
     return fuori
 
 
-def _giorno_o_mese(celle: list[str]) -> bool:
-    """«01/12/2026, 02/12/2026»: tutte si possono leggere anche all'americana, e lette cosi' sarebbero in ordine mentre all'italiana no."""
+def _giorno_o_mese(celle: list[str], in_inglese: bool = False) -> bool:
+    """«01/12/2026, 02/12/2026»: tutte si possono leggere anche all'americana, e lette cosi' sarebbero in ordine mentre all'italiana no. Se chiede in inglese basta che si possano leggere."""
     tre = [(int(m[1]), int(m[2]), int(m[3] or 0)) for c in celle if (m := _CON_LE_BARRE.fullmatch(c)) and len(c) <= 40]
     if not tre or any(a > 12 or b > 12 for a, b, _y in tre):
         return False
+    if in_inglese and any(a != b for a, b, _y in tre):
+        return True
     noi, loro = [(y, b, a) for a, b, y in tre], [(y, a, b) for a, b, y in tre]
     return noi != sorted(noi) and noi != sorted(noi, reverse=True) and loro in (sorted(loro), sorted(loro, reverse=True))
 
@@ -118,15 +116,19 @@ _QUELL_ALTRA = re.compile(r"\b(?:quell[ao]|la|il|the|lo) (?:di )?(?:prima|preced
 _LA_VALIDA = re.compile(r"\b(?:val(?:e|ida) (?:quest[ao]|solo quest[ao])|(?:quest[ao]) (?:val[ei]|e (?:quell[ao] )?(?:buon[ao]|valid[ao]|giust[ao]))|this one counts)\b")
 _UN_ALTRA_NON_VALE = re.compile(r"\b(?:l' ?altr[ao]|la prima|il primo|le altre|gli altri|la seconda|il secondo|la mattina|la sera|quell[ae] del(?:la|le)?|the other|the first)\b")
 _DOPPIO = re.compile(r"\b(?:val(?:e|gono)|cont(?:a|ano)|pes(?:a|ano)) (?:il |per )?(?:doppi|tripl|due|tre|meta|mezz|\d)\w*|\bvoto doppio\b|\bcounts? (?:double|twice)\b|\bzahlt doppelt\b|\bcompte double\b|\bvale (?:doble|em dobro)\b")
+_DA_SCARTARE = re.compile(r"(?:da |e |to be )?(?:(annullat[oaie]|annullare|scartat[oaie]|scartare|esclus[oaie]|escludere|escludi|ignora|ignorare|errat[oaie]|sbagliat[oaie]|cancellat[oaie]|stornat[oaie]|storno|non val(?:e|id[oaie])|cancell?ed|void(?:ed)?|invalid|excluded?|ignored?|wrong|storniert|ungultig|falsch"
+                          r"|annulee?|invalide|exclue?|anulad[oa]|cancelad[oa]|excluid[oa])|(valid[oaie]?|vale|contare|conta|counts?|gultig|buon[ao]|ok))[?]?")   # il nome di una colonna di si' e no
+_SI, _NO = re.compile(r"si|x|yes|y|s|ja|oui|sim|true|vero|v|1|✓|✔|☑"), re.compile(r"no|n|nein|non|nao|false|falso|f|0|-")
 _SI_MEDIA = re.compile(r"et[aà]\b.*|age\b.*|sconto\b.*|discount\b.*|saldo\b.*|balance\b.*|kontostand|solde", _I)
 _CONTI_DELLA_RIGA = re.compile(r"(?:la |il |valore |voto )?(medi[ao]|average|avg\.?|mean|durchschnitt|schnitt|moyenne|promedio|massim[oa]|minim[oa]|max\.?|min\.?|maximum|minimum)(?: (?:generale|complessiv[ao]|totale|finale|mensile|annual?e|annua|dei voti|del mese|dell' ?anno|del periodo|mese|anno|overall))?[ :.]{0,2}")
 _TAGLIE = re.compile(r"piccol[aoie]|grand[ei]|small|large|xl|xs|s|m|l|maxi|mini|normale|intera|grosse|klein|gross|petite?|pequen[oa]|baby")
 _CON_UNITA = re.compile(r"([−–+-]?\d[\d.,]{0,14}) ?([^\d\s.,/:+½-][^\d]{0,12})")
 _COPPIA = re.compile(r"(\d{2,3}) ?(?:/|su|-|–|over|uber|sur|sobre) ?(\d{2,3})(?: ?mmhg)?", _I)
 _PRESSIONE = re.compile(r"\bpression\w*|\bblood pressure\b|\bblutdruck\w*|\btension\b|\bpresion\b|\bpressao\b")
-_INIZIA_COL_GIORNO = re.compile(r"[-•*–· \t]{0,4}((?:[^\W\d]{3,10}\.?,? )?(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{1,2}\.\d{1,2}\.(?:\d{2,4})?|\d{1,2} [^\W\d]{3,10}\.?(?: \d{4})?))(?![\d/])[ :;,–-]{0,4}"
-                                r"(?:(?:ore|h|alle|at|um) ?\d{1,2}(?:[:.]\d{2})?[ :;,–-]{0,4}|\d{1,2}:\d{2}[ :;,–-]{1,4})?(.*)")
-_I_NUMERI = re.compile(r"\d{1,6}(?:[.,]\d{1,3})?(?:(?: ?(?:/|;|\||–) ?| su | over | )\d{1,6}(?:[.,]\d{1,3})?){0,5}(?![\d/:])")
+_INIZIA_COL_GIORNO = re.compile(r"[-•*–· \t]{0,4}((?:[^\W\d]{3,10}\.?,? )?(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{1,2}\.\d{1,2}\.(?:\d{2,4})?|\d{1,2} [^\W\d]{3,10}\.?(?: \d{4})?))(?![\d/])[ :;,]{0,3}(?:[–-] {1,2})?"
+                                r"(?:(?:ore|h|alle|at|um) ?\d{1,2}(?:[:.]\d{2})?[ :;,]{0,3}(?:[–-] {1,2})?|\d{1,2}:\d{2}(?=[ :;,–-])[ :;,]{0,3}(?:[–-] {1,2})?)?(.*)")
+_CON_SEGNO = r"[−–-]?\d{1,6}(?:[.,]\d{1,3})?"
+_I_NUMERI = re.compile(rf"{_CON_SEGNO}(?:(?: ?(?:/|;|\||– ) ?| su | over | ){_CON_SEGNO}){{0,5}}(?![\d/:])")
 _DEL_GIORNO = re.compile(r"(?:giorn[oi]|gg|dat[ae]|day|date|tag|datum|jour|dia|fecha|quando|when)\.?")
 _ORA_DEL_GIORNO = re.compile(r"(?:ora|orario|ore|time|uhrzeit|heure|hora|ora (?:di )?.{2,12}|orario (?:di )?.{2,12}|inizio|fine|entrata|uscita|arrivo|partenza|sveglia|dalle|alle|dalle ore|alle ore|start|end|begin|beginn|ende|debut|fin|inicio|bedtime|wake ?up|a letto|a nanna|apertura|chiusura)\.?")
 _ORE_DORMITE = re.compile(r"\b(?:or[e]|sonno|dormit\w*|durata|hours?|sleep\w*|slept|duration|stunden|schlaf\w*|dauer|heures?|sommeil|duree|horas?|sueno|duracion|duracao|tempo|lavorat\w*)\b")
@@ -239,7 +241,7 @@ def _scritte_a_mano(testo: str) -> list[tuple[str, list[list[str]], bool, bool]]
         n = _I_NUMERI.match(m[2])
         if not n or quanti == 0:
             return []
-        numeri = re.findall(r"\d{1,6}(?:[.,]\d{1,3})?", n[0])
+        numeri = [x.replace("−", "-").replace("–", "-") for x in re.findall(_CON_SEGNO, n[0])]
         unita = re.match(r" ?(°c?|%|kg|km|cm|mm|mmhg|mg/dl|kcal|bpm|passi|euro|€|h|ore|litri|l|gradi)(?!\w)", m[2][n.end():], _I)
         if quanti is None:
             quanti = len(numeri)
@@ -252,8 +254,14 @@ def _scritte_a_mano(testo: str) -> list[tuple[str, list[list[str]], bool, bool]]
         return [("", [["Giorno", "Ore", "Note"], *righe], False, False)] if _ORE_DORMITE.search(liscio(testo[:400])) else []
     testa = ["Giorno", *nomi[1:1 + quanti]] if quanti < len(nomi) <= quanti + 3 and _DEL_GIORNO.fullmatch(liscio(nomi[0])) and not any(c.isdigit() for c in "".join(nomi)) else (
         ["Giorno", "Massima", "Minima"] if quanti == 2 and all(int(float(r[1].replace(",", "."))) >= 70 > 20 and float(r[1].replace(",", ".")) > float(r[2].replace(",", ".")) for r in righe) and _PRESSIONE.search(liscio(testo[:4000]))
-        else ["Giorno", *(["valore"] if quanti == 1 else [f"{i}° numero" for i in range(1, quanti + 1)])])
+        else ["Giorno", *([_come_si_chiama(prima)] if quanti == 1 else [f"{i}° numero" for i in range(1, quanti + 1)])])
     return [("", [[*testa, "Note"], *righe], False, False)]
+
+
+def _come_si_chiama(titolo: str) -> str:
+    """«Peso di Ugo», e sotto le date coi numeri: la colonna si chiama «Peso». «valore» se il titolo non lo dice."""
+    dette = [p for p in re.findall(r"[^\W\d_]{3,}", titolo[:60]) if any(c[0] not in ("voti", "eta", "ore", "sonno") and c[2].match(liscio(p)) for c in quale_media._CONCETTI)]
+    return dette[0].capitalize() if len(dette) == 1 and len(titolo.split()) <= 6 else "valore"
 
 
 def _da_contare(c: str) -> bool:
@@ -382,7 +390,7 @@ class _Tavola:
                 sezione = piene[0]
                 continue
             corpo.append((r, sezione))
-        fuori = self._righe_di_conti(corpo) | ({} if _NON_VALE.search(liscio(chiesto)) else self._che_non_valgono(corpo))
+        fuori = self._righe_di_conti(corpo) | ({} if _NON_VALE.search(liscio(chiesto)) else self._che_non_valgono(corpo) | self._segnate(corpo))
         for i, (r, dove) in enumerate(corpo):
             if i in fuori:
                 if fuori[i] == "non vale":
@@ -405,7 +413,7 @@ class _Tavola:
                 if colonna_del_giorno >= 0:   # «Emessa il» e «Pagata il»: di quale delle due?
                     self.due_date = True
                     continue
-                colonna_del_giorno, ultima, self.giorni_ambigui = j, None, _giorno_o_mese(celle)
+                colonna_del_giorno, ultima, self.giorni_ambigui = j, None, _giorno_o_mese(celle, quale_media._che_lingue(quale_media._liscia(chiesto)) == {"en"})
                 for i, d in enumerate(date):   # la data scritta una volta sola vale anche per le righe sotto
                     ultima = d or (ultima if not celle[i] else None)
                     self.quando[i] = ultima
@@ -521,6 +529,23 @@ class _Tavola:
                         fuori[i] = "non vale"
         return fuori
 
+    def _segnate(self, corpo: list[tuple[list[str], str]]) -> dict[int, str]:
+        """Una colonna «Annullata» o «Valida», coi si' e i no: le righe annullate non si contano. Con dentro altro («da Ugo») non si sa."""
+        fuori: dict[int, str] = {}
+        for j, nome in enumerate(self.nomi):
+            if not (come := _DA_SCARTARE.fullmatch(liscio(nome).strip())):
+                continue
+            celle = [liscio(r[j]).strip() for r, _s in corpo]
+            chiare = [bool(_SI.fullmatch(c) or _NO.fullmatch(c)) for c in celle]
+            if not any(chiare) and (come[2] or not any(celle)):   # «Conta: 12» e' un'altra cosa
+                continue
+            for i, c in enumerate(celle):
+                if (_SI if come[1] else _NO).fullmatch(c):
+                    fuori[i] = "non vale"
+                elif (c or come[2]) and not chiare[i]:
+                    self.dubbia = f"la colonna «{nome}»"
+        return fuori
+
     def _coi_mesi_sopra(self, titolo: str, sezioni: list[str]) -> None:
         """Le righe dicono solo «1», «2», «3», e il mese sta nel titolo o in una riga di mezzo."""
         dai = {}
@@ -591,6 +616,8 @@ def _la_media(tavola: _Tavola, v: quale_media.Voluto, c: _Misura, voci: list[tup
     """(come si scrive, come si chiama, quanto fa, scritto, va detto per forza?). «Al giorno» di una pressione e' la media e basta; di una spesa e' il totale diviso per i giorni. None = non si sa quale delle due."""
     m, natura = _somma(voci) / len(voci), "quantita" if c.ore else quale_media.natura(c.nome)
     semplice = (f"media {c.scrive(m, 2)}", f"la media di «{c.nome}»", m, c.scrive(m, 2), True)
+    if natura == "misura" and v.al_giorno and v.di_ogni_giorno and not tavola.uno_per("giorno"):   # «la febbre media di ogni giorno», con due misure al giorno: ne vuole una per giorno
+        return None
     if not (v.al_giorno or v.al_mese) or natura == "misura":
         return semplice
     nome = "giorno" if v.al_giorno else "mese"
@@ -865,9 +892,19 @@ def _i_conti(testo: str, dati: bytes, nome: str, chiesto: str, d: quale_media.Do
     return f"\n\nCONTI GIA' FATTI da Jack, riga per riga{esatti}: nella risposta usa questi numeri, senza rifarli a mente.\n" + corpo, servono
 
 
-def tutti(testo: str, dati: bytes, nome: str, chiesto: str) -> tuple[str, list]:
+_A_META = re.compile(r"\b(?:lette le prime|letto solo l'inizio|letti i primi|non si sono potute leggere)\b", _I)
+
+
+def _letto_a_meta(testo: str, nome: str, com_e_letto: str) -> bool:
+    """«Lette le prime 200 pagine su 460»: i conti sarebbero quelli di un pezzo, dati per esatti. Un foglio Excel qui si rilegge intero dal file."""
+    return not nome.lower().endswith((".xlsx", ".xlsm", ".xltx")) and bool(_A_META.search(com_e_letto) or re.search(r"\n\[Lette le prime \d+ pagine su \d+\]\s*$", testo[-120:]))
+
+
+def tutti(testo: str, dati: bytes, nome: str, chiesto: str, com_e_letto: str = "") -> tuple[str, list]:
     """(i conti gia' fatti da mettere sotto a un documento letto, quello che la risposta deve dire): le battute di un copione, le medie, i totali."""
-    n, servono = chi_parla.nota(testo, chiesto)
+    if _letto_a_meta(testo, nome, com_e_letto):
+        return "", []
+    n, servono = chi_parla.nota(testo, chiesto, nome)
     if n:
         return n, servono
     n, servono = nota(testo, dati, nome, chiesto)
@@ -898,7 +935,7 @@ _CONTEGGIO = re.compile(r"quante volte|in quanti giorni|battut[ae] di|messagg[io
 _UNA_DATA = re.compile(r"\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|\b\d{1,2}(?:°|\.|st|nd|rd|th)? (?:di |de |of )?(?:" + quale_media._M + r")\b|\b(?:" + quale_media._M + r") \d{1,2}(?:st|nd|rd|th)?\b|\b\d{1,2}:\d{2}\b|\b(?:il|l'|del|dell'|al|dal|le|el|dia|am|the) ?\d{1,2}(?=[ ,.;:)]|$)(?! ?(?:volt|giorn|misur|or[ae]\b))"
                         r"|\b(?:su|di|altr[ei]|ultim[ie]|of|von|sur|de|last) \d{1,4}\b(?! volt)")
 _MAI = re.compile(r"\bmai\b|\bnessun\w*|\bnever\b|\bnone\b|\bnie\b|\bkein\w*|\bjamais\b|\baucun\w*|\bnunca\b|\bningun\w*|\bnenhum\w*|\bzero\b|\bnon (?:e|ha|sono|hai|ci)\b|\bnot once\b|\bno times\b")
-_UNA = re.compile(r"\buna? (?:sola |unica )?(?:volta|giorno|riga|battuta|misura)\b|\bonce\b|\bone\b|\beinmal\b|\bune (?:seule )?fois\b|\buna (?:sola )?vez\b|\buma (?:unica |so )?vez\b|\b(?:solo|soltanto|only|nur|seulement) (?:il|l'|la|on|am|le|el|in)\b")
+_UNA = re.compile(r"\buna? (?:sol[oa] |unic[oa] )?(?:volta|giorno|riga|battuta|misura|messaggio|intervento|replica)\b|\bun[oa] sol[oa]\b|\bnur eine?[nr]?\b|\bune? seule?\b|\buma? so\b|\bonce\b|\bone\b|\beinmal\b|\bune (?:seule )?fois\b|\buna (?:sola )?vez\b|\buma (?:unica |so )?vez\b|\b(?:solo|soltanto|only|nur|seulement) (?:il|l'|la|on|am|le|el|in)\b")
 _CIRCA = re.compile(r"(?:\bcirca|\bquasi|\babout|\baround|\balmost|\bapprox\w*|\bungefahr|\betwa|\bfast|\benviron|\bpresque|\bunos|\bunas|\bcasi|\bcerca de|\baproximad\w+|\bpoco (?:piu|meno) di|\bsu(?:i|l|lle)|~|≈)\s{0,2}(?:€|\$|£|i |gli |le |the )?\s?$")
 
 
@@ -913,7 +950,9 @@ def _letture(x: str) -> set[float]:
 
 
 def _detto(valore: float, risposta: str, nome: str = "", scritto: str = "") -> bool:
-    """Quel numero nella risposta c'e', anche arrotondato o a parole («tre volte», «mai», «sette ore e mezza», «2,3 gradi sotto zero»)."""
+    """Quel numero nella risposta c'e', anche arrotondato o a parole («tre volte», «mai», «sette ore e mezza», «2,3 gradi sotto zero»). Vale anche un altro dei numeri giusti, quando la domanda si puo' leggere in due modi."""
+    if any(_detto(altro, risposta, nome, "") for altro in getattr(valore, "oppure", ())):
+        return True
     if valore - valore:   # infinito
         return True
     t = " ".join(liscio(conti_detti.cifre(risposta[:20_000].replace("’", "'"))).split())
@@ -999,7 +1038,8 @@ _IN_FONDO = {
     "pt": ("Verifiquei as contas linha por linha: ", {"la media di": "média de {0}", "la media al giorno di": "média por dia de {0}", "la media al mese di": "média por mês de {0}", "la media ponderata di": "média ponderada de {0}", ">": "vezes que {0} está acima de {1}",
                                                       "<": "vezes que {0} está abaixo de {1}", ">=": "vezes que {0} é {1} ou mais", "<=": "vezes que {0} é {1} ou menos", "battute di": "falas de {0}", "messaggi di": "mensagens de {0}"}),
 }
-_ETICHETTA = re.compile(r"(la media(?: al giorno| al mese| ponderata)? di|battute di|messaggi di) (.+)|quante volte («.+») e' (?:(sopra|sotto) (\S+)|da (\S+) in (su|giu'))")
+_SCENE = {"en": ("act", "scene"), "de": ("Akt", "Szene"), "fr": ("acte", "scène"), "es": ("acto", "escena"), "pt": ("ato", "cena")}
+_ETICHETTA = re.compile(r"(la media(?: al giorno| al mese| ponderata)? di|battute di|messaggi di) («.+»|[^()]+?)(?: \((?:(?:atto (\d+) ?)?(?:scena (\d+))?|(\d+)/(\d+)/(\d{4}))\))?|quante volte («.+») e' (?:(sopra|sotto) (\S+)|da (\S+) in (su|giu'))")
 
 
 def _tradotta(lingua: str, nome: str, scritto: str) -> str:
@@ -1010,8 +1050,9 @@ def _tradotta(lingua: str, nome: str, scritto: str) -> str:
     frasi = _IN_FONDO[lingua][1]
     numeri = (lambda x: x.translate(str.maketrans(".,", ",."))) if lingua == "en" else (lambda x: x)
     if m[1]:
-        return f"{frasi[m[1]].format(m[2])} = {numeri(scritto)}"
-    return f"{frasi[{'sopra': '>', 'sotto': '<', 'su': '>='}.get(m[4] or m[7], '<=')].format(m[3], numeri(m[5] or m[6]))} = {scritto}"
+        dove = f"{int(m[7])}-{int(m[6]):02d}-{int(m[5]):02d}" if m[5] else ", ".join(f"{n} {x}" for n, x in zip(_SCENE[lingua], (m[3], m[4])) if x)
+        return f"{frasi[m[1]].format(m[2])}{f' ({dove})' if dove else ''} = {numeri(scritto)}"
+    return f"{frasi[{'sopra': '>', 'sotto': '<', 'su': '>='}.get(m[9] or m[12], '<=')].format(m[8], numeri(m[10] or m[11]))} = {scritto}"
 
 
 def verita(stato: dict, chiesto, risposta: str) -> str:

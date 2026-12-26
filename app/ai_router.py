@@ -5622,7 +5622,7 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insi
         testo, nota = await _parole_di(esito)
         esito["parole"] = testo   # tutte, per confrontare le versioni (quale_versione.py)
         if medie.servono_i_conti(chiesto):
-            conti, esito["servono"] = await argini.in_corsia("documenti", medie.tutti, testo, dati, "letto.txt" if esito.get("scritte") else nome, chiesto)
+            conti, esito["servono"] = await argini.in_corsia("documenti", medie.tutti, testo, dati, "letto.txt" if esito.get("scritte") else nome, chiesto, nota)
     except (attachments.AttachmentError, ValueError) as exc:
         return f"{dove}: {exc}. Aprilo con pc_apri («{dove}») e leggilo sullo schermo con pc_leggi_schermo."
     if not testo.strip():
