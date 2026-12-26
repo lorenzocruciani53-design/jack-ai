@@ -132,7 +132,7 @@ def prova(*mosse, chiesto=CHIESTO, sito=None, prima=()):
 
 
 # ---- il lavoro vero: 3 adulti e 2 ragazzi, e poi 4 e 1
-for nome, numeri in (("3 e 2, con le eta' 9 e 13", ("3", "2", "9,13")), ("4 e 1", ("4", "1", "9")), ("4 e 2", ("4", "2", "9,13")), ("2 e 2", ("2", "2", "9,13")), ("gia' giusti", ("3", "1", "9"))):
+for nome, numeri in (("3 e 2, con le eta' 9 e 13", ("3", "2", "9,13")), ("4 e 1", ("4", "1", "9")), ("4 e 2", ("4", "2", "9,13")), ("2 e 2", ("2", "2", "9,13")), ("3 e 1, ma con tutte e due le eta' (cosi' un'AI vera, con la nota davanti)", ("3", "1", "9,13")), ("gia' giusti", ("3", "1", "9"))):
     s, r, detto = prova(APRE, PRENOTA, TUTTO(*numeri), PREME, "Fatto, i posti sono prenotati.")
     ver(f"l'AI scrive {nome}: parte per tre adulti e un ragazzo di 9 anni, al primo colpo", s.chi() == [("3", "1", "9")] and s.premuto == 1, (s.chi(), s.premuto, s.sbagli, detto[-900:]))
     ver(f"   e in fondo non c'e' niente da avvisare ({nome})", "Attenzione" not in r, r[-300:])

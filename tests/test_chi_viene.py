@@ -385,12 +385,15 @@ for storto in (None, 5, "", "   ", ["siamo in 4"], "siamo in " * 900, "§" * 50,
     ver(f"testo storto {str(storto)[:20]!r}", chi_viene.persone(storto) is None)
 for storte in (None, [], [None, 5, ""], ["12"], ["da a anni"], ["dai 99999 anni", "0-0", "12-4 anni"]):
     ver(f"righe storte {str(storte)[:30]}", chi_viene.fasce(storte) == [], str(chi_viene.fasce(storte)))
+    ver(f"righe storte di una pagina {str(storte)[:30]}", chi_viene.fasce(storte, COSA) == [], str(chi_viene.fasce(storte, COSA)))
+for strano in (None, 5, [], {}, "", "§¤", "0"):
+    ver(f"richiesta storta {strano!r}", chi_viene.persone(strano) is None and chi_viene.per_tutto(strano) is False and chi_viene.radici(strano) == set())
 peggio = (0.0, "")
 for pezzo in ("siamo in quattro e ", "io, mia moglie, ", "io e ", "e ", "2 ", "mio figlio di 9 anni, ", "§luca, ", "Luca, ", "Tobia e ", "uno di 6 e l'altro di 9, ", "i due ragazzi, che hanno 9 e 13 anni. ", "per 4 persone ", "9 e 13 ", "a ", ", ", "(", "di ", "i miei ",
-              "adulti: 2, bambini: 2 ", "dai 13 anni in su ", "4-12 anni ", "fino a 3 ", "0-3 ", "under 12 ", "Ragazzi da 4 a 12 anni: 8 euro. ", "Bambini fino a 3 anni: gratis, in braccio, non si prenotano. ", "ragazzi ", "\n", "non ", "tranne i ", "the ", "a 9-year-old, ", "12"):
+              "adulti: 2, bambini: 2 ", "dai 13 anni in su ", "4-12 anni ", "fino a 3 ", "0-3 ", "under 12 ", "Ragazzi da 4 a 12 anni: 8 euro. ", "Bambini fino a 3 anni: gratis, in braccio, non si prenotano. ", "ragazzi ", "\n", "non ", "tranne i ", "the ", "a 9-year-old, ", "12", "un tavolo e un treno per 4 ", "anzi ", "ma il "):
     for quante in (300, 6000 // len(pezzo), 60000 // len(pezzo)):
         lungo = pezzo * quante
-        for nome, f in (("persone", lambda: chi_viene.persone(lungo)), ("persone corto", lambda: chi_viene.persone(lungo[:5990])), ("fasce", lambda: chi_viene.fasce([lungo] * 3)), ("fasce a righe", lambda: chi_viene.fasce([pezzo] * 900)),
+        for nome, f in (("persone", lambda: chi_viene.persone(lungo)), ("persone corto", lambda: chi_viene.persone(lungo[:5990])), ("fasce", lambda: chi_viene.fasce([lungo] * 3)), ("fasce di una pagina", lambda: chi_viene.fasce([lungo] * 3, COSA)), ("fasce a righe", lambda: chi_viene.fasce([pezzo] * 900)),
                         ("conto", lambda: chi_viene.conto(chi_viene.persone(MARMO), chi_viene.fasce([BIGLIETTI]), {k: ("campo di testo", f"{lungo[:4000]} {k}", lungo[:4000]) for k in range(1, 40)}))):
             t0 = time.process_time()
             f()
