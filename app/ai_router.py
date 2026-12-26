@@ -46,9 +46,11 @@ from . import medie  # la media, il piu' alto, «quante volte sopra 140», le ba
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
 from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
+from . import nomi_inventati  # «2026-02 busta paga», e la busta non l'aveva mai aperta
 from . import numeri_in_ordine  # «un numero davanti, in ordine di data»: la data sta scritta dentro, e l'ordine lo fa il codice
 from . import aggiunti_da_me  # le righe appena messe in un foglio, coi numeri che ci sono davvero
 from . import nessuno_fuori  # ogni documento letto e finito da qualche parte, e il documento chiesto per nome esiste davvero
+from . import quello_scartato  # «quella dei vulcani, anzi no, quella dei dinosauri»: la prima non si tocca
 from . import quale_versione  # «rimettimi l'ultima che ha ancora tutti e dieci i capitoli»: quale versione ha tutto lo dice il codice
 from . import annullare  # «annulla» dopo un tentativo andato male disfaceva il lavoro buono di prima
 from . import cambi_di_parole  # il cambio contrario all'ultimo e' «annulla»; prezzi da aumentare
@@ -1777,7 +1779,7 @@ def _con_la_forma(messages: list[dict]) -> list[dict]:
 
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
-    corretto = "" if _DI_SERVIZIO.get() else si_corregge.dei_messaggi(messages)
+    corretto = "" if _DI_SERVIZIO.get() else quello_scartato.dei_messaggi(messages)
     if tools and (lavoro := _LAVORO_PC.get()):
         # A tutte le AI, anche a quella a pagamento: qui strumenti e istruzioni restano uguali per tutto il lavoro, e sono un terzo di prima.
         messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"], lavoro.get("fogli"))
@@ -5328,6 +5330,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             da_un_file.dov_era(stato, a)
         if azione == "comprimi" and estranei.mai_chiesto(stato, lavoro_pc.niente_zip):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto, non_chiesto.gia_fatte(stato))
+        if no := quello_scartato.fermo(stato, azione, a, estranei.intera(stato)):   # «quella dei vulcani, anzi no, quella dei dinosauri… e l'altra lasciala dove sta» (26/12/2026)
+            return no
         no = estranei.mai_chiesto(stato, lambda sue: non_chiesto.sui_file(azione, a, sue, non_chiesto.gia_fatte(stato))) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
         if no := non_chiesto.dal_programma(stato, azione, a, no) or no:
             return no
@@ -5379,13 +5383,14 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             in_piu += altro
             if no:
                 return no
-        if azione == "rinomina" and (da_aprire := dentro_i_documenti.da_aprire_prima(stato, azione, a, estranei.intera(stato))):   # il nome nuovo sta scritto dentro, e quei file non li aveva aperti (25/12/2026)
+        if azione == "rinomina" and (da_aprire := dentro_i_documenti.da_aprire_prima(stato, azione, a, estranei.intera(stato)) or nomi_inventati.da_aprire(stato, azione, a, estranei.intera(stato))):   # il nome nuovo sta scritto dentro, e quei file non li aveva aperti (25/12/2026)
             letti = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "leggi", "cartella": a.get("cartella"), "file": da_aprire}, attesa=60)
             scritti = await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
             if any(dentro_i_documenti.letto(stato, f) for f in da_aprire):
                 return "NON RINOMINATO ANCORA: il nome nuovo sta scritto dentro ai file, e questi non li avevi letti. Li ho aperti io:\n\n" + scritti + "\n\nAdesso rifai «rinomina» coi nomi giusti, per tutti."
-        if azione == "rinomina" and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato))):
+        if azione == "rinomina" and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato)) or nomi_inventati.fermo(stato, azione, a, estranei.intera(stato))):
             return no
+        in_piu += nomi_inventati.rimasti(stato)
         if azione == "sposta":   # divide una cartella con le sue regole: ognuno al posto suo, e quello che non voleva toccato resta li' (25/12/2026)
             if li := in_ordine.da_elencare(stato, a, estranei.intera(stato)):
                 elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40)

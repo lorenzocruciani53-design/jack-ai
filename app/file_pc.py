@@ -243,8 +243,17 @@ def _giusto(dove: Path, nome: str) -> Path:
     return p
 
 
-def cartella(testo, creare: bool = False) -> Path:
-    """La cartella che dice Jack: una nota, un percorso, o il nome di una che sta nelle cartelle dell'utente."""
+def _posto_per(nome: str, vicino: Path | None) -> str:
+    """Dove starebbe una cartella nuova di cui si sa solo il nome: accanto a una che si chiama quasi cosi' («Assemblea 14 gennaio» per «Assemblea 21 gennaio»), o dove sono i file (26/12/2026)."""
+    prima = re.match(r"[^\W\d_]{4,}", nome)
+    simili = _gira(cartelle().values(), lambda n, _p: piatto(n).startswith(piatto(prima[0])), solo_cartelle=True)[0] if prima else []
+    posti = {Path(x["p"]).parent for x in simili}
+    li = posti.pop() if len(posti) == 1 else vicino
+    return bella(li / nome) if li is not None else f"Desktop/{nome}"
+
+
+def cartella(testo, creare: bool = False, vicino: Path | None = None) -> Path:
+    """La cartella che dice Jack: una nota, un percorso, o il nome di una che sta nelle cartelle dell'utente. vicino: la cartella dei file di cui si parla."""
     t = str(testo or "").strip()
     if not t:
         raise Errore("Di' in quale cartella: «Desktop», «Download», «Documenti», «Immagini»… o «Desktop/Fatture».")
@@ -254,8 +263,14 @@ def cartella(testo, creare: bool = False) -> Path:
         trovate = [x for x in (_giusto(base, nome) for base in cartelle().values()) if x.is_dir()] or [Path(x["p"]) for x in _gira(cartelle().values(), lambda n, _p: piatto(n) == piatto(nome), solo_cartelle=True)[0]]
         if len(trovate) > 1:
             raise Errore(f"Ci sono piu' cartelle «{nome}»: {', '.join(bella(x) for x in trovate[:8])}. Di' quale, col percorso.")
+        if not trovate and creare and (dentro := re.split(r"[\\/](?=[^\\/]*$)", nome))[1:]:   # «Casa/2026», e «Casa» sta nei Documenti: si crea li' dentro, non un'altra «Casa» sul Desktop (26/12/2026)
+            try:
+                trovate = [cartella(dentro[0]) / _nome_buono(dentro[1])]
+            except Errore as exc:
+                if "piu' cartelle" in str(exc):
+                    raise
         if not trovate:
-            raise Errore(f"Non trovo una cartella «{nome}» in {', '.join(COME[k] for k in cartelle())}." + (" Per crearla scrivi dove, es. «Desktop/" + nome + "»." if creare else ""))
+            raise Errore(f"Non trovo una cartella «{nome}» in {', '.join(COME[k] for k in cartelle())}." + (f" Per crearla scrivi dove: «{_posto_per(nome, vicino)}»." if creare else ""))
         p = trovate[0]
     p = p.resolve()   # qui si va DENTRO: conta la cartella vera
     _si_puo(p)
@@ -835,6 +850,8 @@ def _gruppo(t: str, base: Path | None, a: dict) -> list[Path]:
     if not dove:
         raise Errore(f"«{t}»: di' anche in quale «cartella».")
     voci = [v for v in _dentro(dove, foto=True) if _va_bene(v["n"], nome) and (not v["d"] or nome == "*" and not a.get("solo_file"))]
+    if not voci and not a.get("solo_file") and len(re.findall(r"[^\W_]", nome)) > 2 and not re.search(r"\.\w{1,5}$", nome):   # «Ricerca*», e sono cartelle
+        voci = [v for v in _dentro(dove, foto=True) if v["d"] and _va_bene(v["n"], nome)]
     if not voci:
         andati = {x[1] for c in _FATTI.get(insieme.chat_adesso() or "", []) if c.get("che") in ("sposta", "rinomina") for x in c.get("coppie") or [] if x[0] and Path(x[0]).parent == dove and _va_bene(Path(x[0]).name, nome) and os.path.lexists(x[1])}
         if andati:   # «*.pdf» in Cantieri, che Jack ha gia' messo in Carte: dirgli solo «non c'e' niente» gli fa credere che non ci fossero (25/12/2026)
@@ -889,6 +906,16 @@ def _a_meta_strada(t: str) -> Path | None:
     return trovati[0]["p"] if len(trovati) == 1 and not tagliato else None
 
 
+def _piu_dentro(p: Path, detto: str) -> Path | None:
+    """«Documenti/pittura scale.pdf», e sta in «Documenti/Casa/2025»: la cartella e' giusta, ma e' piu' dentro. Vale se con quel nome ce n'e' uno solo (26/12/2026)."""
+    if not p.parent.is_dir() or not re.search(r"\.\w{1,8}$", p.name):
+        return None
+    trovati, tagliato = _gira([p.parent], lambda n, q: _si_chiama(n, p.name, q.is_dir()) and not q.is_dir())
+    if len(trovati) > 1:
+        raise Errore(f"«{detto}» non c'e' in {bella(p.parent)}, ma piu' dentro ce n'e' piu' d'uno: {', '.join(bella(v['p']) for v in trovati[:8])}. Di' quale, col percorso.")
+    return trovati[0]["p"] if trovati and not tagliato else None
+
+
 def _ovunque_sia(t: str, a: dict, cambiare: bool) -> Path:
     if vero := _a_meta_strada(t):
         return vero
@@ -940,6 +967,8 @@ def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list
             p = _percorso(t)
             p = _giusto(p.parent, p.name) if p is not None else _ovunque_sia(t, a, cambiare)
         if not os.path.lexists(p) and (vero := _seguito(p, a) or _voleva_dire(p.parent, t, a)):
+            p = vero
+        if not os.path.lexists(p) and (vero := _piu_dentro(p, t)):
             p = vero
         if not os.path.lexists(p):
             raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(p)} in {bella(p.parent)}" + (f": li'{_che_c_e(p.parent)}." if p.parent.is_dir() else ", e nemmeno quella cartella."))
@@ -1209,7 +1238,7 @@ def sposta(a: dict, copia: bool = False) -> dict:
         if len(quali) != 1 or quali[0].is_dir():
             raise Errore(f"«{detto}» e' il nome di un file, e qui ce ne sono {len(quali)} da mettere: in «in» scrivi la cartella.")
         detto, col_nome = re.split(r"[\\/](?=[^\\/]*$)", detto)
-    dove, detti, nomi = cartella(detto, creare=True), _elenco_di(a.get("file")), _elenco_di(a.get("nomi"))
+    dove, detti, nomi = cartella(detto, creare=True, vicino=quali[0].parent if quali else None), _elenco_di(a.get("file")), _elenco_di(a.get("nomi"))
     stessa = {p for p in quali if p == dove or p in dove.parents}
     if stessa and (not detti or any(c in t for t in detti for c in "*?")) and len(stessa) < len(quali):   # «tutto il desktop in Vecchi»: tutto il resto
         quali = [p for p in quali if p not in stessa]
