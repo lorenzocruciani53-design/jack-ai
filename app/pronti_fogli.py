@@ -92,7 +92,8 @@ _DENTRO = (  # il cambiamento va fatto li' dentro: «aggiungi a cassa.xlsx», «
     re.compile(rf"{_NEL_FOGLIO.pattern}[^.;:!?\n]{{0,60}}?[ ,:]\s*(?:\w+\s+){{0,3}}?(?:riport|compil|complet|riemp|inseri|segna|aggiung|aggiorn|trascriv|metti|scriv|registr|annot|togli|elimin|cancell|correg|cambi|modific|fill|add|enter|updat)\w*", _I))
 
 
-_NON_C_E = re.compile(r"\AErrore: [^\n]{0,300}\bnon (?:c'e'|esiste\b|lo trovo\b|trovo\b)", re.I)
+# «Errore: Documenti/Preventivi.xlsx: la colonna «prezzo» non c'e'»: il file c'e' eccome. Fatto da capo con la riga nuova e basta, le altre se ne andavano (26/12/2026)
+_NON_C_E = re.compile(r"\AErrore: (?![^\n«»]{1,300}\.[a-z]{2,5}: )[^\n]{0,300}\bnon (?:c'e'|esiste\b|lo trovo\b|trovo\b)", re.I)
 
 
 def tutto_nuovo(nome: str, a: dict, esito, chiesto) -> dict | None:

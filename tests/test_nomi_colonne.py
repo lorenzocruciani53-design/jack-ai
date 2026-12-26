@@ -52,6 +52,14 @@ r, volte = C.jack("Fammi un foglio Excel coi preventivi: la ditta, il prezzo fin
 fatti = [[c.value for c in openpyxl.load_workbook(p).active[1]] for p in C.BASE.rglob("*.xlsx")]
 ver(fatti == [["Ditta", "Prezzo finito", "Scade"]] and any("I nomi delle colonne li ho scritti per esteso" in str(m.get("content")) for m in volte[-1]), "il foglio vero, sul computer", (fatti, r["reply"][:200]))
 
+# subito dopo aggiunge una riga coi nomi che aveva scritto lui: quelle di prima restano, e sa come si chiamano le colonne
+C.pulita()
+CH = "Fammi un foglio Excel coi preventivi: la ditta, il prezzo finito e fino a quando vale. Pontelungo 1.551,00 fino al 31/03/2027, Acquachiara 1.620,00 fino al 31/03/2027, Verdalba 1.780,00 fino al 28/02/2027"
+AGG = lambda come: [("pc_foglio", {"file": "Documenti/Preventivi.xlsx", "che": "aggiungi", "righe": [{come[0]: "Infissi Verdalba", come[1]: "1.780,00", come[2]: "28/02/2027"}]})]  # noqa: E731
+r, volte = C.jack(CH, [("crea_file", {"formato": "excel", "titolo": "Preventivi", "fogli": [{"nome": "Preventivi", "righe": [["ditta", "prezzo_finan", "scade"], *R[:2]]}]})], AGG(("ditta", "prezzo_finan", "scade")), AGG(("Ditta", "Prezzo finito", "Scade")), "Ecco il foglio.")
+dentro = {p.name: [[str(c.value)[:12] for c in x][0] for x in openpyxl.load_workbook(p).active.iter_rows()] for p in C.BASE.rglob("*.xlsx")}
+ver(dentro == {"Preventivi.xlsx": ["Ditta", "Serramenti P", "Serramenti A", "Infissi Verd"]} and any("la colonna «prezzo_finan» non c'e'. Le colonne sono: A «Ditta», B «Prezzo finito»" in str(m.get("content")) for m in volte[-1]), "coi nomi di prima si ferma, e le righe che c'erano restano", (dentro, [str(m["content"])[:300] for m in volte[-1] if m["role"] == "tool"]))
+
 # ---- niente rallenta
 for storto in (["a_" * 20], ["_" * 40, "a_b"], ["aB" * 20, "x_y"], ["a_b"] * 400, [["a_b"], {"a": 1}]):
     prima = time.time()
