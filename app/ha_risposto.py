@@ -196,7 +196,7 @@ def del_programma(stato: dict, nome: str, a: dict, esito: str) -> str:
 NON_VIA = "NON HO CAMBIATO PAGINA: prima salva."
 
 
-_VUOLE_ISCRIVERE = re.compile(r"(?i)\b(?:iscriv|iscrizion|segna(?:mi|ci|lo|la|li)\b|sign (?:me|us|him|her|them|my \w+) up|enrol|register (?:me|us|him|her|them|my)\b|subscribe|anmeld|inscri|ap[uú]nta(?:me|nos))")
+_VUOLE_ISCRIVERE = re.compile(r"(?i)\b(?:iscriv|iscrizion|segna(?:mi|ci)\b|segna(?:lo|la|li)\s{1,3}(?:al|alla|all['’]|per)\s?(?:il\s|la\s|l['’])?(?:cors|gar|lezion|gita|gite|visit|camminat|escursion|torne|iscri|laborator|event|incontr)|sign (?:me|us|him|her|them|my \w+) up|enrol|register (?:me|us|him|her|them|my)\b|subscribe|anmeld|inscri|ap[uú]nta(?:me|nos))")
 
 
 def di_contorno(stato: dict, nome: str) -> bool:

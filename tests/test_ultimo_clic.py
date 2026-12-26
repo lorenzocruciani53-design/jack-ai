@@ -217,6 +217,38 @@ c = chi_preme("Conferma", voci=PIENO, righe=("Controlla i dati e conferma.",), r
 ver(c and c[1].get("manda_a") == "spazzacamino-verdolini.test", "«Conferma» sotto un modulo pieno, e non in fondo a un riepilogo: lo vede prima l'utente", c)
 c = chi_preme("Salva le modifiche", voci=PIENO, righe=("Hai fatto delle modifiche. Valgono solo quando le salvi.",), risposta="Fatto: il tavolo è prenotato per sabato.")
 ver(c and "manda_a" not in c[1], "«Salva le modifiche» si preme come sempre", c)
+# «Non posso inventare il numero di telefono: serve quello che mi hai dato tu.»: far confermare un modulo a cui manca un dato non serve a nessuno (visto in un lavoro vero, 26/12/2026)
+for t in ("Non posso inventare il numero di telefono: serve quello che mi hai dato tu.", "Mi serve il numero di telefono per finire.", "Mi servono ancora l'indirizzo e il telefono.", "Manca il telefono: la pagina lo vuole.", "Mancano l'indirizzo e il telefono.", "Dimmi il tuo indirizzo e finisco.",
+          "Dammi l'email e prenoto.", "Ho bisogno del tuo codice fiscale.", "Fammi sapere la data di nascita di Giulia.", "Qual è il tuo numero?", "Per finire serve il cognome.", "I still need your phone number.", "Please provide your email address.", "I'm missing the surname.",
+          "Tell me your address and I'll finish.", "Ich brauche noch deine Telefonnummer.", "Il me faut votre numéro de téléphone.", "Necesito tu número de teléfono.", "Falta o seu telefone.", "Non voglio inventare un indirizzo.", "Quali sono i dati di Giulia?", "What's your phone number?"):
+    ver(U.chiede_un_dato(t) and chi_preme("Prenota", risposta=t + " Poi clicca «Prenota».") is None, f"chiede un dato, e non si preme: «{t}»")
+for t in ("Ho riempito tutto: nome, telefono e numero di persone. Manca solo «Prenota».", "Ora premi «Prenota» per confermare i dati.", "Non c'è altro da sistemare: tutti i campi sono già compilati (nome, telefono). Clicca «Prenota».", "Manca solo da premere «Prenota» con i dati che mi hai dato.",
+          "Il modulo è pronto: nome Dario Lupi, telefono scritto, 2 persone. Clicca «Prenota».", "All set: name, phone and date are filled in. Just press «Prenota».", "Non serve altro: premi «Prenota».", "Basta un clic su «Prenota».", "Ho messo l'indirizzo e la data che mi hai detto. Resta da premere «Prenota».",
+          "Il numero di telefono è scritto col prefisso. Tocca «Prenota»."):
+    ver(not U.chiede_un_dato(t) and chi_preme("Prenota", risposta=t) is not None, f"e' tutto pronto, si apre la conferma: «{t}»", chi_preme("Prenota", risposta=t))
+ver(not any(map(U.chiede_un_dato, ("", None, 5, ["x"], "Manca il conferma finale: clicca il pulsante **Conferma** per salvare il nuovo appuntamento al 23 gennaio."))), "«manca la conferma» non e' un dato")
+COL_TELEFONO, SENZA = (*MODULO, ("campo di testo", "Telefono", "333 5550118")), (*MODULO, ("campo di testo", "Telefono", ""))
+
+
+def dopo_un_no(voci, avviso, righe=("Il tavolo resta tenuto per venti minuti.",), segni=None):
+    s = pagina(*righe, voci=(*voci, *P("Prenota")), chiesto=TAVOLO, segni=segni)
+    s["letti_pc"] = [s["letti_pc"][-1].replace(" (CONTROLLO: ", f" (CONTROLLO: la pagina avvisa: «{avviso}»; "), s["letti_pc"][-1]] if avviso else s["letti_pc"]
+    n = U.nota(s, ORA.format("Prenota"), TAVOLO)
+    return U._da_riempire(s, CHI), n, U.premilo(s, ORA.format("Prenota"), TAVOLO, True)
+
+
+for avviso in ("Scrivi il nome, l'indirizzo e il telefono.", "Inserisci un telefono", "Manca il telefono", "Il telefono è obbligatorio", "Telefono: campo obbligatorio", "Completa il campo Telefono", "Please enter your telefono", "Serve anche il telefono"):
+    d, n, c = dopo_un_no(SENZA, avviso)
+    ver(d == "Telefono" and "«Telefono», che e' obbligatorio" in n and "chiediglielo" in n and c is None, f"la pagina l'ha appena chiesto, ed e' ancora vuoto: «{avviso}»", (d, n, c))
+    d, n, c = dopo_un_no(COL_TELEFONO, avviso)
+    ver(not d and "obbligatorio" not in n and c is not None, f"...adesso c'e', e si apre la conferma: «{avviso}»", (d, n, c))
+for avviso in ("Il telefono, se vuoi, lo puoi aggiungere dopo", "Ti abbiamo mandato un messaggio al telefono", "Scrivi il nome di chi viene", ""):
+    ver(dopo_un_no(SENZA, avviso)[0] == "" and dopo_un_no(SENZA, avviso)[2] is not None, f"non e' «Telefono» che vuole: «{avviso}»", dopo_un_no(SENZA, avviso))
+ver(dopo_un_no(SENZA, "", righe=("Il telefono è obbligatorio.",))[0] == "Telefono" and dopo_un_no(SENZA, "", righe=("Al telefono rispondiamo dalle 9 alle 12.", "Scrivi qui il telefono, le note e quello che vuoi."))[0] == "", "scritto nella pagina: solo se dice che e' obbligatorio")
+ver(dopo_un_no(SENZA, "", segni={"Telefono": " (da correggere: manca)"})[2] is None and "«Telefono»" in dopo_un_no(SENZA, "", segni={"Telefono": " (da correggere: manca)"})[1], "«da correggere: manca», come lo segna il computer")
+ver(dopo_un_no((*MODULO, ("campo di testo", "Telefono (facoltativo)", "")), "Scrivi il telefono")[0] == "", "facoltativo resta facoltativo")
+ver("manda_a" not in (chi_preme("Submit price range", voci=(("campo di testo", "Prezzo minimo", "20"), ("campo di testo", "Prezzo massimo", "60")), chiesto="Find me running shoes under 60 euros and book them") or ("", {}))[1] and not U.fa_partire("Submit price range") and U.fa_partire("Submit request"), "«Submit price range» filtra l'elenco, non manda niente")
+
 ver(chi_preme("Prenota", righe=("Totale da pagare in stazione: 12 €", "I posti si pagano alla cassa.")) is not None, "si paga sul posto: premere non paga niente")
 ver(chi_preme("Invia la richiesta") == ("pc_browser_clicca", {"mano": 1, "nome": "Invia la richiesta", "spiegazione": "Premo l'ultimo pulsante"}), "«Invia la richiesta» la conferma la chiede gia' da solo", chi_preme("Invia la richiesta"))
 s = davanti(*P("Prenota il tavolo"), chiesto=TAVOLO, elenco_davanti=("computer", "PC1", ""), elenchi_pc={("computer", "PC1", ""): dict(enumerate(P("Prenota il tavolo"), 1))})
@@ -225,7 +257,7 @@ ver(s.get("ultimo_clic") and U.premilo(s, ORA.format("Prenota il tavolo"), TAVOL
 
 for t in ("Chiedi un preventivo per la caldaia", "Richiedimi il duplicato della tessera", "chiedi l'appuntamento per il passaporto", "Request a quote for the boiler", "Demande un devis pour la chaudière", "Devi richiedere un sopralluogo per il tetto", "Prendimi un appuntamento dal veterinario", "Prendi due biglietti per sabato"):
     ver(mai_salvato._da_salvare(t), f"c'e' un modulo da mandare: «{t}»")
-for t in ("Quanto costa un preventivo?", "Chiedimi se ti serve altro", "Che cosa si richiede per la visita?", "Che informazioni ci sono sul sito?", "What does the quote say?", "Che appuntamenti ho domani?", "A che ora prende servizio il medico?"):
+for t in ("Quanto costa un preventivo?", "Chiedimi se ti serve altro", "Che cosa si richiede per la visita?", "Che informazioni ci sono sul sito?", "What does the quote say?", "Che appuntamenti ho domani?", "A che ora prende servizio il medico?", "Quanto spendo? Chiedimi le informazioni che ti servono", "Quali file ho? Chiedimi il permesso se serve"):
     ver(not mai_salvato._da_salvare(t), f"vuole solo sapere: «{t}»")
 
 PROGRAMMA = ("computer", "PC1", "")

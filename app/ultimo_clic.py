@@ -185,12 +185,25 @@ def _scritte(stato: dict, chi: tuple) -> list[str]:
     return []
 
 
+_LO_VUOLE = re.compile(r"\b(?:scriv[aei]|inseri(?:sc|re)|indic(?:a|are|hi)\b|compil|complet|scegli|manca|serv(?:e|ono)\b|obbligator|necessari|requir|missing|enter\b|fill\b|provide|bitte|fehl|pflicht|obligat|manque|saisi|rempli|falta|introduz|introduc|preench)")
+_OBBLIGA = re.compile(r"\b(?:obbligator|required|mandatory|pflicht|obligat|devi (?:scrivere|inserire|indicare|scegliere)|manca(?:no)?\b)")
+
+
 def _da_riempire(stato: dict, chi: tuple) -> str:
-    """Una cosa obbligatoria che nella pagina manca ancora («Ho letto il regolamento»): il computer lo scrive accanto solo finche' e' vuota. "" = nessuna."""
-    for _letta, t in _testi(stato, chi):
+    """Una cosa obbligatoria che nella pagina manca ancora («Ho letto il regolamento»): il computer lo scrive accanto solo finche' e' vuota. Oppure lo dice la pagina: «Scrivi il nome, l'indirizzo e il telefono.»,
+    e «Telefono» e' ancora vuoto. Li' ripremere portava un altro no (via4, 26/12/2026). "" = nessuna."""
+    testi = list(_testi(stato, chi))
+    for _letta, t in testi:
         if voci := list(elenco_visto._RIGA.finditer(t)):
-            return next((elenco_visto._nome(m[3]) for m in voci if re.search(r"\([^()«»]{0,60}\bobbligatorio\b[^()«»]{0,40}\)", m[3])), "")
-    return ""
+            if scritto := next((elenco_visto._nome(m[3]) for m in voci if re.search(r"\([^()«»]{0,60}\b(?:obbligatorio|da correggere: manca)\b[^()«»]{0,40}\)", m[3])), ""):
+                return scritto
+            break
+    vuoti = [v[1] for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values() if v[0] in ("campo di testo", "area di testo", "menu a tendina") and v[1] and not v[2] and not _FACOLTATIVO.search(v[1]) and not ha_risposto._e_un_filtro(v[1])][:60]
+    if not vuoti:
+        return ""
+    avvisi = re.findall(r"«([^«»]{3,400})»", next((m[-1] for _l, t in testi if (m := ha_risposto._AVVISA.findall(t))), ""))
+    detto = " \n ".join(p for r, vuole in [*((a, _LO_VUOLE) for a in avvisi[:20]), *((r, _OBBLIGA) for r in _scritte(stato, chi))] if vuole.search(p := pc_pagina.piano(r[:400])) and not _FACOLTATIVO.search(p))
+    return next((n for n in vuoti if (pp := re.findall(r"\w{3,}", pc_pagina.piano(n[:120]))) and all(re.search(rf"\b{re.escape(p[:max(3, len(p) - 1)])}", detto) for p in pp)), "") if detto else ""
 
 
 def _non_ancora(righe: list[str], chiesto: str, suo: bool = True) -> str:
@@ -271,6 +284,21 @@ def nota(stato: dict, risposta, chiesto) -> str:
             f"con quello che compare. Se manca un dato che sa solo l'utente, chiedigli quello.")
 
 
+# «Non posso inventare il numero di telefono», «mi serve il tuo indirizzo»: manca un dato, e lo sta dicendo lui. «Manca solo da premere «Prenota»» no.
+_UN_DATO = (r"\b(?:telefon|cellular|numer|indirizz|e-?mail\b|mail\b|cognom|nom[ei]\b|dat[oaei]\b|nascita|codic|document|cap\b|citt[aà]|phone|number|address|surname|name\b|birth|code\b|anschrift|nummer|num[ée]ro|nom\b|n[úu]mero|tel[ée]fono|"
+            r"direcci[óo]n|endere[çc]o|nombre|apellido|informazion|information)")
+_NON_IL_CLIC = r"(?:(?!\b(?:prem|clicc|conferm|prenot|salv|invi|press|click|confirm|book|submit))[^.!?\n§«»])"
+_CHIEDE_UN_DATO = re.compile(r"(?i)\b(?:(?:mi|ci)\s{1,3}(?:serv|occorr|manc)\w{1,6}|ho\s{1,3}bisogno|(?:posso|so|voglio|devo)\s{1,3}inventar\w{0,4}|dammi|scrivimi|mandami|fammi\s{1,3}sapere|qual\s{1,3}(?:è|e['’])|quali\s{1,3}sono|what(?:['’]s|\s{1,3}(?:is|are))|dimmi(?!\s{1,3}(?:se|quando|pure)\b)|"
+                             r"i(?:['’]m|\s{1,3}am)?\s{1,3}(?:still\s{1,3}|also\s{1,3}|just\s{1,3}|only\s{1,3})?(?:need|missing)|(?:give|tell|send)\s{1,3}me|provide|ich\s{1,3}(?:brauche|benötige)|il\s{1,3}me\s{1,3}(?:faut|manque)|besoin|necesito|me\s{1,3}faltan?|preciso)\b"
+                             + _NON_IL_CLIC + r"{0,60}?" + _UN_DATO + r"|\b(?:serv(?:e|ono)|manca(?:no)?|missing|fehl(?:t|en)|manque(?:nt)?|falta[mn]?)\b" + _NON_IL_CLIC.replace(".!?", ".!?:;") + r"{0,40}?" + _UN_DATO)
+
+
+def chiede_un_dato(risposta) -> bool:
+    """La risposta dice che manca un dato dell'utente, o glielo chiede: far confermare un modulo a cui manca qualcosa non serve a nessuno."""
+    return isinstance(risposta, str) and (azioni_pc.domanda_vera(risposta) or bool(_CHIEDE_UN_DATO.search(risposta[:6000])))
+
+
+_FILTRA = re.compile(r"(?i)\b(?:price|range|filt(?:er|r)\w{0,6}|search|results|sort|ricerca|risultati)\b")   # «Submit price range» in un negozio (idealo, 26/12/2026)
 _PRENDE_LUI = re.compile(r"(?i)^(?:ordin|order|bestell|encomend|command|pedir)|\b(?:ordine|order|bestellung|commande|pedido|encomenda)\b")   # «Ordina» compra: quello lo preme lui
 _FACOLTATIVO = re.compile(r"(?i)facoltativ|opzional|optional|opcional|facultati|se vuoi|if any|wunsch")
 # Le stesse parole di mai_salvato._PARTE, e «Prendi appuntamento», «Conferma la prenotazione», «Conferma e invia», «Sign up for the race». Solo pulsanti che ha_risposto.finale conosce.
@@ -281,16 +309,16 @@ _PARTE_ANCHE = re.compile(r"(?i)^(?:r[ée]serv|solicit|prend(?:i|ere|iamo) |(?:s
 def fa_partire(bottone: str) -> bool:
     """Premendolo parte qualcosa verso altri: una prenotazione, una richiesta, un'iscrizione."""
     n = pc_pagina.nome_pulito(bottone)
-    return bool(mai_salvato._PARTE.match(n) or _PARTE_ANCHE.match(n) or _ACCOUNT.match(n))
+    return not _FILTRA.search(n) and bool(mai_salvato._PARTE.match(n) or _PARTE_ANCHE.match(n) or _ACCOUNT.match(n))
 
 
-def col_si(stato: dict, mano, bottone: str) -> tuple[str, dict] | None:
+def col_si(stato: dict, mano, bottone: str, risposta="") -> tuple[str, dict] | None:
     """«Prenota», «Richiedi», «Iscriviti»: non si preme di nascosto e non si lascia li'. Lo stesso clic, con a chi va: cosi' si apre la conferma di sempre, con tutto il modulo, e il «si'» lo da' l'utente.
-    None = non si sa di che sito e', paga, o il modulo e' ancora da finire: resta tutto com'era."""
+    None = non si sa di che sito e', paga, il modulo e' ancora da finire, o la risposta chiede un dato all'utente: resta tutto com'era."""
     from . import chi_paga, modulo_a_posto, permessi_pc   # solo qui: servono solo a questo
     chi, elenco = _davanti(stato)
     sito = str((stato.get("browser_dove") or {}).get(str(mano or 1)) or "")
-    if not sito or chi[:1] != ("browser",) or str(chi[2] or 1) != str(mano or 1) or _da_riempire(stato, chi):
+    if not sito or chi[:1] != ("browser",) or str(chi[2] or 1) != str(mano or 1) or chiede_un_dato(risposta) or _da_riempire(stato, chi):
         return None
     dove = f"{(stato.get('titoli_pc') or [''])[-1]} {(stato.get('dove_pc') or {}).get(chi) or ''}"
     if _PRENDE_LUI.match(bottone) or chi_paga._IMPORTO.search(bottone) or permessi_pc.non_paga(bottone, dove, chi_paga.IL_BROWSER_DI_JACK) or any(_DATI_PER_PAGARE.search(v[1]) or _PASSWORD.search(v[1]) for v in elenco.values() if v[0] != "link"):
@@ -331,7 +359,7 @@ def premilo(stato: dict, risposta, chiesto, gia_detto: bool) -> tuple[str, dict]
         return None
     pieno = any(v[0] in ("campo di testo", "area di testo") and v[2] and not ha_risposto._e_un_filtro(v[1]) for v in elenco.values()) and not ha_risposto._SALVA.match(voluto) and in_sospeso(stato)[0] == voluto and not lasciato(risposta, voluto)
     if (fa_partire(voluto) or pieno) and not parole_pc.MANDA.search(voluto):   # quelli di MANDA la conferma la chiedono gia' da soli. pieno: «Conferma» sotto un modulo riempito, e non in fondo a un riepilogo
-        return col_si(stato, mano, voluto)
+        return col_si(stato, mano, voluto, risposta)
     return "pc_browser_clicca", {"mano": int(mano) if str(mano).isdigit() else 1, "nome": voluto, "spiegazione": "Premo l'ultimo pulsante"}
 
 

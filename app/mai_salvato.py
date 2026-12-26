@@ -210,8 +210,8 @@ def _resta(stato: dict) -> tuple | None:
     return next(((chi, m) for chi, m in reversed(list((stato.get("da_salvare") or {}).items())) if m.get("cambi")), None)
 
 
-# «Chiedi il preventivo per la caldaia», «request a quote»: anche questo e' un modulo da mandare. «Chiedimi se va bene» no (26/12/2026).
-_CHIEDE_QUALCOSA = re.compile(r"(?i)\b(?:(?:ri)?chied(?:i|imi|ici|ere|ete|iamo)|request|apply for|ask for|beantrag\w{0,3}|anforder\w{0,2}|demande[rz]?|solicit\w{0,3}|pide(?:me)?|pedir)\s{1,3}(?:(?:il|un|uno|una|la|lo|le|gli|i|dei|delle|an?|the|einen?|das|une|el)\s{1,3}|l['’]\s?|un['’]\s?){0,2}"
+# «Chiedi il preventivo per la caldaia», «request a quote»: anche questo e' un modulo da mandare. «Chiedimi se va bene», «chiedimi il permesso prima» no (26/12/2026).
+_CHIEDE_QUALCOSA = re.compile(r"(?i)\b(?!chied(?:imi|ici)\s{1,3}(?:il\s{1,3}|le\s{1,3}|un\s{1,3})?(?:permess|informazion))(?:(?:ri)?chied(?:i|imi|ici|ere|ete|iamo)|request|apply for|ask for|beantrag\w{0,3}|anforder\w{0,2}|demande[rz]?|solicit\w{0,3}|pide(?:me)?|pedir)\s{1,3}(?:(?:il|un|uno|una|la|lo|le|gli|i|dei|delle|an?|the|einen?|das|une|el)\s{1,3}|l['’]\s?|un['’]\s?){0,2}"
                               r"(?:nuov[oa]\s{1,3}|altr[oa]\s{1,3})?(?:preventiv|appuntament|sopralluog|consulenz|permess|certificat|rimbors|prenotazion|visit|intervent|assistenz|duplicat|tesser|iscrizion|informazion|ritir|quote|appointment|refund|permit|angebot|termin|devis|rendez|cita|presupuesto|or[çc]amento)|"
                               r"\bprend(?:i|imi|ici|ere|iamo)\s{1,3}(?:(?:il|un|uno|una|la|i|due|tre|quattro)\s{1,3}|l['’]\s?){0,2}(?:appuntament|prenotazion|post[oi]\b|turn[oi]\b|bigliett)")
 
@@ -255,7 +255,7 @@ def premilo(stato: dict, risposta, chiesto, gia_detto: bool = False) -> tuple[st
     if not all(_come_adesso(elenco, n, ora, tipo) for n, (_era, ora, tipo) in mio["cambi"].items()):   # davanti c'e' un'altra scheda, o un altro valore
         return None
     if parte:
-        col_si = ultimo_clic.col_si(stato, mano, mio["bottone"]) if gia_detto and dove == "browser" and not stato.get("detto_no") else None
+        col_si = ultimo_clic.col_si(stato, mano, mio["bottone"], risposta) if gia_detto and dove == "browser" and not stato.get("detto_no") else None
         return col_si if col_si not in (stato.get("fatte_dall_app") or ()) else None
     detto, cifre = set(quello_giusto._parole_e_numeri(chiesto[:8000])), re.sub(r"\D", "", chiesto[:8000])
     radici = {p[:5] for p in detto if len(p) >= 4}
