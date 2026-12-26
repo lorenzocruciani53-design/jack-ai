@@ -191,7 +191,8 @@ def nella_lettera(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | N
     if not dette or not dentro or not li and len(dette) < 2 or _a_uno_solo(stato, sue, testo):
         return ""
     from . import elenco_nella_lettera, una_riga_ognuno
-    titolo = str(argomenti.get("titolo") or _corto(str(next(iter(argomenti.get("file") or []), "") if isinstance(argomenti.get("file"), list) else argomenti.get("file") or "")) or "la lettera")[:80]
+    file = argomenti.get("file")   # con «scrivi» conta il nome del file: li' il titolo e' quello della chat
+    titolo = str(_corto(str(next(iter(file or []), "") if isinstance(file, list) else file or "")) or argomenti.get("titolo") or "la lettera")[:80]
     si_puo = una_riga_ognuno._tutti_o_quali(str(chiesto or ""), oggi, "lettera")[0] and not elenco_nella_lettera.a_ognuno(str(chiesto or ""))   # «solo quelli di Marco»: quali vuole qui non si sa contare, e l'app non ci mette mano
     giusto = elenco_nella_lettera.guarda(stato, str(chiesto or ""), argomenti, dentro, v, oggi) if si_puo else None
     storte = giusto["storte"] if giusto else []

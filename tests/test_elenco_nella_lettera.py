@@ -207,4 +207,12 @@ ver([[re.sub(r"^\d\. ", "", x) for x in v] for v in word().values()] == [GIUSTE]
 prosa = lettera(PROSA)
 r, volte = C.jack(SOLO_LETTERA, metti(CF.ATTESTATI, "Attestati"), [("crea_file", copy.deepcopy(prosa))], [("crea_file", copy.deepcopy(prosa))], "Ecco la lettera per il centro.")
 ver(len(word()) == 1 and "Attenzione: in «Lettera» queste righe non ci sono: " in r["reply"], "se non la sa mettere a posto lo dice in fondo", r["reply"][-500:])
+# la stessa lettera, scritta come file di testo con «scrivi»
+scrivi = lambda t: [("pc_file_cambia", {"azione": "scrivi", "file": ["lettera.txt"], "cartella": "Documenti/Attestati", "testo": t})]  # noqa: E731
+TESTO = SOLO_LETTERA.replace("in Word", "in un file di testo")
+scritta = lambda: [p.read_text(encoding="utf-8") for p in C.DOC.rglob("lettera*.txt")]  # noqa: E731
+r, volte = C.jack(TESTO, metti(CF.ATTESTATI, "Attestati"), scrivi(testo(lettera("\n".join(f"- {v}" for v in SBAGLIATA)))), scrivi(testo(lettera("\n".join(f"- {v}" for v in BRINI)))), "Ho scritto la lettera.")
+ver(scritta() == [testo(lettera("\n".join(f"- {v}" for v in GIUSTE)))] and "Attenzione" not in r["reply"] and any("L'ho corretto io" in str(m.get("content")) for m in volte[-1]), "un file di testo: la mette a posto l'app", (scritta(), r["reply"][:300]))
+r, volte = C.jack(TESTO, metti(CF.ATTESTATI, "Attestati"), scrivi(testo(prosa)), scrivi(testo(prosa)), "Ho scritto la lettera.")
+ver(len(scritta()) == 1 and "Attenzione: in «lettera.txt» queste righe non ci sono: " in r["reply"], "un file di testo, in prosa: si dice in fondo, col nome del file", r["reply"][-500:])
 C.fine()
