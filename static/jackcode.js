@@ -1843,6 +1843,7 @@
   const chiediModifiche = (extra = {}) => api("/api/code/modifiche",
     { json: { progetto: sessione.id, da: inizioSessione(), chat: conversazioneAttivaId, ...extra } });
   function sessioneCambiata() {
+    segnaDaSalvare(); // una sessione eliminata non ha piu' niente da salvare
     if (conversazioneAttivaId === ultimaConv) return;
     ultimaConv = conversazioneAttivaId;
     pan.cambiata();
@@ -2095,14 +2096,51 @@
   let attivoEd = "";
   let sessioneEd = null;
   let timerColoriEd = 0, timerAlberoEd = 0;
-  const sporco = (p) => { const f = fileEd.get(p); return !!f && f.testo !== f.salvato; };
+  const nonSalvato = (f) => !!f && f.testo !== f.salvato;
+  const sporco = (p) => nonSalvato(fileEd.get(p));
   const chiamaEditor = (azione, extra = {}) => api("/api/code/editor", { json: { progetto: sessione.id, azione, ...extra } });
 
+  // Le schede delle altre sessioni: cambiando sessione si mettono da parte, e tornando si ritrovano. Dei file non salvati c'e' il testo, con lo
+  // stesso oggetto (un salvataggio che stava andando finisce li'); gli altri si rileggono.
+  const daParteEd = new Map();     // sessione -> {file, ordine, attivo, aperte}
+  function mettiDaParteEd() {
+    if (sessioneEd && ordineEd.length) daParteEd.set(sessioneEd, { file: new Map([...fileEd].filter(([, f]) => nonSalvato(f))), ordine: ordineEd, attivo: attivoEd, aperte: aperteEd });
+  }
+  // Qualcosa di scritto e non salvato, qui o in un'altra sessione. Quelle eliminate non contano: la domanda tornerebbe per sempre.
+  const daSalvareEd = () => [[sessioneEd, fileEd], ...[...daParteEd].map(([id, x]) => [id, x.file])]
+    .some(([id, file]) => [...file.values()].some(nonSalvato) && conversazioni.some((c) => c.project_id === id));
+  // La pagina non si ricarica da sola (app-nuova.js, finestre.js) finche' c'e' qualcosa da salvare.
+  const segnaDaSalvare = () => document.body.classList.toggle("file-da-salvare", daSalvareEd());
+
   function azzeraEditor() {
-    cartelleEd = new Map(); aperteEd = new Set([""]); fileEd = new Map(); ordineEd = []; attivoEd = "";
+    mettiDaParteEd();
     sessioneEd = sessione?.id || null;
+    const mie = daParteEd.get(sessioneEd) || { file: new Map(), ordine: [], attivo: "", aperte: new Set([""]) };
+    daParteEd.delete(sessioneEd);
+    fileEd = mie.file; ordineEd = mie.ordine; aperteEd = mie.aperte; cartelleEd = new Map();
     albero.innerHTML = "";
-    mostraFileEd("");
+    mostraFileEd(mie.attivo);
+    if (mie.attivo && !attivoEd) apriFileEd(mie.attivo, false);
+  }
+  // Un riquadro diventa la pagina (finestre.js): porta con se' le sue schede e quello che non hai salvato.
+  function portaViaEd() {
+    mettiDaParteEd();
+    return [...daParteEd].map(([id, x]) => [id, { ...x, file: [...x.file], aperte: [...x.aperte] }]);
+  }
+  function rimettiEd(dati) {
+    if (!dati?.length) return;
+    mettiDaParteEd();
+    for (const [id, x] of dati) {
+      const mie = daParteEd.get(id) || { file: new Map(), ordine: [], aperte: [] };
+      for (const [p, f] of x.file) {
+        if (nonSalvato(mie.file.get(p)) && mie.file.get(p).testo !== f.testo) avviso(`${p.split("/").pop()} era cambiato in due riquadri: ho tenuto le modifiche di quello rimasto aperto.`, 8000);
+        mie.file.set(p, { ...f });
+      }
+      daParteEd.set(id, { file: mie.file, ordine: [...new Set([...mie.ordine, ...x.ordine])], attivo: x.attivo, aperte: new Set([...mie.aperte, ...x.aperte]) });
+    }
+    sessioneEd = null; // si riprende da li', anche se la sessione e' questa
+    azzeraEditor();
+    if (aperto() && vista === "codice") carica();
   }
 
   async function caricaCartellaEd(percorso) {
@@ -2251,16 +2289,16 @@
     return { testo, salvato: testo, impronta: d.impronta };
   }
 
-  async function apriFileEd(p) {
+  async function apriFileEd(p, fuoco = true) {
     if (!sessione) return;
     if (!fileEd.has(p)) {
       const letto = await leggiFileEd(p);
       if (!letto) return;
-      fileEd.set(p, letto);
+      if (!fileEd.has(p)) fileEd.set(p, letto); // chiesto due volte di fila: vale la prima, ci stai magari gia' scrivendo
     } else ricaricaFileEd(p);
     if (!ordineEd.includes(p)) ordineEd.push(p);
     mostraFileEd(p);
-    edTesto.focus({ preventScroll: true });
+    if (fuoco) edTesto.focus({ preventScroll: true });
   }
 
   // Un file aperto si rilegge quando lo guardi: intanto puo' averlo cambiato Jack, un'altra chat o un altro programma.
@@ -2299,7 +2337,7 @@
   function fileCambiatoEd(p, eliminato, qui) {
     if (qui) dilloAlleAltre(p, eliminato);
     if (!sessione || sessioneEd !== sessione.id) return;
-    if (fileEd.has(p) && !sporco(p)) {
+    if (ordineEd.includes(p) && !sporco(p)) {
       if (eliminato) chiudiFileEd(p, true);
       else ricaricaFileEd(p);
     }
@@ -2335,7 +2373,7 @@
       x.setAttribute("aria-label", "Chiudi " + p);
       x.addEventListener("click", (e) => { e.stopPropagation(); chiudiFileEd(p); });
       s.appendChild(x);
-      s.addEventListener("click", () => { mostraFileEd(p); ricaricaFileEd(p); });
+      s.addEventListener("click", () => apriFileEd(p));
       s.addEventListener("auxclick", (e) => { if (e.button === 1) chiudiFileEd(p); });
       schedeEd.appendChild(s);
     }
@@ -2347,8 +2385,10 @@
       testo: "Ha modifiche non salvate: se lo chiudi adesso le perdi.", ok: "Chiudi senza salvare", pericolo: true }))) return;
     ordineEd = ordineEd.filter((x) => x !== p);
     fileEd.delete(p);
-    if (attivoEd === p) mostraFileEd(ordineEd.at(-1) || "");
-    else disegnaSchedeEd();
+    if (attivoEd !== p) { segnaDaSalvare(); disegnaSchedeEd(); return; }
+    const accanto = ordineEd.at(-1) || "";
+    mostraFileEd(accanto);
+    if (accanto && !attivoEd) apriFileEd(accanto, false); // era fra quelle messe da parte: il testo si rilegge
   }
 
   function coloraEd() {
@@ -2368,6 +2408,7 @@
     edRighe.style.transform = `translateY(${-edTesto.scrollTop}px)`;
   }
   function statoEd() {
+    segnaDaSalvare();
     const pos = vistaCodice.querySelector(".ec-pos");
     const lingua = vistaCodice.querySelector(".ec-lingua");
     const salvato = vistaCodice.querySelector(".ec-salvato");
@@ -2384,19 +2425,21 @@
   // Un salvataggio alla volta per file: se ne arriva un altro intanto, riparte alla fine con il testo nuovo.
   const salvataggi = new Map();
   function salvaEd(p = attivoEd) {
+    const f = fileEd.get(p);
+    if (!f || !sessione) return Promise.resolve(true);
+    // La sessione di adesso: se intanto ne apri un'altra, il file resta di questa.
+    const dove = { progetto: sessione.id, azione: "salva", percorso: p, chat: conversazioneAttivaId };
     const prima = salvataggi.get(p) || Promise.resolve(true);
-    const ora = prima.then(() => salvaOra(p));
+    const ora = prima.then(() => salvaOra(p, f, dove));
     salvataggi.set(p, ora);
     ora.finally(() => { if (salvataggi.get(p) === ora) salvataggi.delete(p); });
     return ora;
   }
-  async function salvaOra(p) {
-    const f = fileEd.get(p);
-    if (!f || !sessione || f.testo === f.salvato) return true;
-    // La sessione di adesso: se intanto ne apri un'altra, il file resta di questa.
-    const dove = { progetto: sessione.id, azione: "salva", percorso: p, chat: conversazioneAttivaId };
+  async function salvaOra(p, f, dove) {
+    if (!nonSalvato(f)) return true;
     const e = await ED.salva(f, p, (dati) => api("/api/code/editor", { json: { ...dove, ...dati } }));
     if (fileEd.get(p) !== f) { // hai aperto un'altra sessione, o chiuso il file
+      segnaDaSalvare();
       if (e.errore) avviso(`${p.split("/").pop()} non salvato: ${e.errore}`);
       return !!e.ok;
     }
@@ -2462,8 +2505,9 @@
     if (e.defaultPrevented) return;
     if (vista === "codice" && aperto() && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); salvaEd(); }
   });
+  let consegnatoEd = false; // le ha gia' la pagina che prende il posto di questo riquadro
   window.addEventListener("beforeunload", (e) => {
-    if ([...fileEd.keys()].some(sporco)) { e.preventDefault(); e.returnValue = ""; }
+    if (!consegnatoEd && daSalvareEd()) { e.preventDefault(); e.returnValue = ""; }
   });
 
   // Come si avvia un file, dall'estensione. Le pagine web si aprono nell'Anteprima.
@@ -2745,10 +2789,16 @@
       await window.JackTemporanee.apriVuota({ progetto: nuovo.id });
     },
     inviaDaCapo: () => { if (!home) entraHome(); form.requestSubmit(); },
+    // Per i riquadri accanto (finestre.js): i file non salvati di quello che si chiude.
+    daSalvare: daSalvareEd, portaVia: portaViaEd, rimetti: rimettiEd, consegnato: () => { consegnatoEd = true; },
     stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }),
   };
   // Il menu puo' essere stato disegnato prima che questo file fosse pronto: si ridisegna.
   if (typeof renderizzaConversazioni === "function") renderizzaConversazioni();
+  // Quello che avevi aperto nell'editor di un riquadro diventato questa pagina.
+  try {
+    if (!RIQUADRO) { rimettiEd(JSON.parse(sessionStorage.getItem("jack-editor"))); sessionStorage.removeItem("jack-editor"); }
+  } catch { /* senza memoria non c'e' niente da riprendere */ }
   // La schermata iniziale non ha bisogno del server: c'e' gia' al primo sguardo (chat-avvio.js dice se va aperta).
   if (window.JACK_HOME_SUBITO) apriHome();
 })();

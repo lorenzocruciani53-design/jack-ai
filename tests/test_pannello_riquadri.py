@@ -1,0 +1,201 @@
+"""Jack Code in un Chrome vero, col server vero e la parte sul PC vera (app/pc_strumenti.py) su una cartella finta: le sessioni affiancate
+(static/finestre.js) e quelle cominciate dal pannello, senza scrivere niente a Jack."""
+import asyncio
+import os
+import pathlib
+import sys
+import tempfile
+
+for _n in ("SUPABASE_URL", "SUPABASE_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "GOOGLE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN",
+           "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "MISTRAL_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "BREVO_API_KEY", "RENDER_EXTERNAL_URL"):
+    os.environ[_n] = ""
+_ENV = pathlib.Path(__file__).resolve().parents[1] / ".env"
+if _ENV.exists():
+    for _r in _ENV.read_text(encoding="utf-8").splitlines():
+        if "=" in _r and not _r.lstrip().startswith("#"):
+            os.environ[_r.split("=", 1)[0].strip()] = ""
+CASA = pathlib.Path(tempfile.mkdtemp(prefix="jack-riquadri-")).resolve()
+os.environ.update(DATI_LOCALI="", JACK_SENZA_CORNICE="1", SECRET_KEY="t", JACK_PERSONALE="", JACK_PC_DATI=str(CASA / "dati"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import json  # noqa: E402
+import shutil  # noqa: E402
+import socket  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+import uuid  # noqa: E402
+
+import pilota  # noqa: E402
+
+if not pilota.si_puo():
+    print("SALTATA: qui non c'e' un browser")
+    sys.exit(0)
+import httpx  # noqa: E402
+import uvicorn  # noqa: E402
+
+from app import auth, collegamento_pc, config, pc_strumenti, piani, rotte_conversazioni, storage, users  # noqa: E402
+from app.main import app as sito  # noqa: E402
+
+assert not config.SUPABASE_URL
+ok = True
+
+
+def chk(nome, vero, extra=""):
+    global ok
+    print(("OK   " if vero else "FAIL ") + nome, "" if vero else extra, flush=True)
+    ok &= bool(vero)
+
+
+# Il PC: le funzioni vere, in una casa finta. La cartella di prova sta fra quelle temporanee, che per Jack sono di sistema.
+pc_strumenti._casa = lambda: CASA
+pc_strumenti._documenti = lambda: CASA / "Documenti"
+pc_strumenti._di_sistema = lambda p: False
+CHIESTE = []
+
+
+async def chiedi(utente, pc, azione, argomenti=None, attesa=0, **_):
+    CHIESTE.append((azione, dict(argomenti or {})))
+    return await asyncio.to_thread(pc_strumenti.esegui, azione, argomenti or {})
+
+
+collegamento_pc.chiedi = chiedi
+collegamento_pc.collegato = lambda *a: True
+collegamento_pc.elenco = lambda *a, **k: [{"id": "p1", "nome": "PC", "acceso": True, "in_linea": True, "versione": pc_strumenti.VERSIONE, "copia": True}]
+piani.ammette = lambda *a, **k: True
+U = "prova_riquadri"
+users.registra(U, "prova_riquadri@esempio.it", "Prova-" + uuid.uuid4().hex, confermata=True)
+
+
+def sessione(nome, **file):
+    """Una cartella con dentro dei file, il suo progetto di Code e una chat gia' cominciata."""
+    dove = CASA / nome
+    dove.mkdir()
+    for n, t in file.items():
+        (dove / n.replace("_", ".")).write_text(t, encoding="utf-8")
+    p = storage.crea_progetto(U, nome, "", "codice")["id"]
+    rotte_conversazioni._segna_codice(U, p)
+    collegamento_pc.imposta_luogo(U, p, "p1", str(dove), "progetto")
+    return p, chat(nome, p)
+
+
+def chat(nome, progetto=None):
+    c = storage.crea_conversazione(U, progetto)["id"]
+    storage.salva_messaggio(c, "user", f"Ciao, {nome}")
+    storage.salva_messaggio(c, "assistant", "Eccomi")
+    storage.aggiorna_titolo_automatico(c, f"Chat {nome}")
+    return c
+
+
+with socket.socket() as s:
+    s.bind(("127.0.0.1", 0))
+    PORTA = s.getsockname()[1]
+threading.Thread(target=uvicorn.Server(uvicorn.Config(sito, host="127.0.0.1", port=PORTA, log_level="error", access_log=False)).run, daemon=True).start()
+B = f"http://127.0.0.1:{PORTA}"
+for _ in range(200):
+    try:
+        if httpx.get(B + "/salute", timeout=1).status_code < 500:
+            break
+    except httpx.HTTPError:
+        time.sleep(0.05)
+FOTO = os.environ.get("FOTO_RIQUADRI")
+PRONTA = "typeof statoAccount !== 'undefined' && statoAccount.username && window.JackCode"
+P1, UNO = sessione("uno", app_js="uno\n")
+P2, DUE = sessione("due", main_py="print(1)\n")
+NORMALE = chat("normale")
+# f(): la finestra del riquadro accanto (o questa, se non ce n'e'); il pannello, i file e le finestre di dialogo di una pagina.
+AIUTI = """
+window.f = () => document.querySelector('.rq-telaio')?.contentWindow || window;
+window.menuDi = async (w, voce) => { w.document.getElementById('btn-pannello-pc').click(); for (let i = 0; i < 100; i++) { const b = [...w.document.querySelectorAll('#menu-contestuale .voce-menu')].find((x) => x.textContent.trim() === voce); if (b) { b.click(); return true; } await new Promise((ok) => setTimeout(ok, 30)); } return false; };
+window.testo = (w) => w.document.querySelector('#pannello-pc .ed textarea');
+window.schedeDi = (w) => [...w.document.querySelectorAll('#pannello-pc .ec-scheda')].map((s) => s.title + (s.classList.contains('sporca') ? '*' : '')).join(' ');
+window.apriDi = (w, p) => [...w.document.querySelectorAll('#pannello-pc .ec-voce')].find((b) => b.title === p)?.click();
+window.scriviDi = (w, t) => { const a = testo(w); a.setRangeText(t, a.value.length, a.value.length, 'end'); a.dispatchEvent(new w.Event('input')); };
+window.domanda = (w) => [...w.document.querySelectorAll('.finestra-app:not(.esce)')].at(-1);
+window.rispondi = (w, si) => domanda(w).querySelector(si ? '.btn-confermo' : '.btn-annulla').click();
+window.chiudiDi = (w) => w.document.querySelector('.rq-tasti [title="Chiudi"]').click();
+document.querySelectorAll('.novita,#novita,.overlay-conferma').forEach((x) => x.remove()); 1
+"""
+
+
+async def main():
+    async with pilota.Browser() as b:
+        s = await b.scheda()
+        dialoghi, manda_vero = [], s.manda
+
+        async def manda(metodo, **p):  # le finestre di sistema («Uscire dal sito?»), che Jack non deve far comparire
+            if metodo == "Page.handleJavaScriptDialog":
+                dialoghi.append(p)
+            return await manda_vero(metodo, **p)
+        s.manda = manda
+
+        async def apri(dove):
+            await s.apri(B + dove, {auth.COOKIE_NAME: auth.create_session_token(U)}, 1.0, PRONTA)
+            await s.valuta(AIUTI)
+
+        async def foto(nome):
+            if FOTO:
+                import base64
+                await asyncio.sleep(0.4)
+                pathlib.Path(FOTO, nome + ".png").write_bytes(base64.b64decode((await s.manda("Page.captureScreenshot", format="png"))["data"]))
+
+        async def accanto(quale, titolo):
+            """Una sessione in un riquadro, con un file aperto e una riga non salvata."""
+            await s.valuta(f"JackFinestre.accanto(conversazioni.find((c) => c.id === {json.dumps(quale)})); 1")
+            pronto = await s.finche(f"f() !== window && f().JackCode?.stato().sessione && f().document.title && JackFinestre.altrove({json.dumps(quale)})", 25)
+            await asyncio.sleep(0.8)
+            chk(f"{titolo}: il riquadro accanto si apre", pronto and await s.valuta("menuDi(f(), 'File')"))
+            await s.finche("[...f().document.querySelectorAll('#pannello-pc .ec-voce')].some((b) => b.title === 'main.py')")
+            await s.valuta("apriDi(f(), 'main.py'); 1")
+            await s.finche("testo(f()).value === 'print(1)\\n'")
+            await s.valuta("scriviDi(f(), '# mia\\n'); 1")
+            chk(f"{titolo}: una riga non salvata", await s.finche("schedeDi(f()) === 'main.py*'"), await s.valuta("schedeDi(f())"))
+
+        # ---- «Chiudi» su un riquadro con qualcosa di non salvato
+        await apri(f"/code?c={UNO}")
+        await accanto(DUE, "chiudere")
+        chk("la pagina non si ricarica da sola", await s.valuta("JackFinestre.liberi() === false"))
+        await s.valuta("chiudiDi(f()); 1")
+        chk("chiudendolo si chiede", await s.finche("domanda(f())?.textContent.includes('Chiudere questa sessione?')"))
+        await foto("riquadri-1-chiudi")
+        await s.valuta("rispondi(f(), false); 1")
+        await asyncio.sleep(0.4)
+        chk("con Annulla resta com'era", await s.valuta("f() !== window && schedeDi(f()) === 'main.py*'"))
+        await s.valuta("chiudiDi(f()); 1")
+        await s.finche("domanda(f())")
+        await s.valuta("rispondi(f(), true); 1")
+        chk("con «Chiudi senza salvare» se ne va", await s.finche("f() === window"))
+
+        # ---- Chiusa la pagina principale, la sessione del riquadro diventa la pagina: con quello che non avevi salvato
+        await accanto(DUE, "resta solo")
+        await s.valuta("chiudiDi(window); 1")
+        chk("chiudere la pagina principale non chiede niente", await s.finche(f"f() === window && conversazioneAttivaId === {json.dumps(DUE)}", 15) and not await s.valuta("!!domanda(window)"))
+        await s.valuta("(JackCode.stato().pannello && JackCode.stato().vista === 'codice') || menuDi(window, 'File')")
+        chk("la riga non salvata e' passata nella pagina", await s.finche("schedeDi(window) === 'main.py*' && testo(window).value === 'print(1)\\n# mia\\n'"),
+            await s.valuta("[schedeDi(window), testo(window).value]"))
+        await foto("riquadri-2-solo")
+
+        # ---- E anche se la pagina era la chat normale: diventa Jack Code, senza la domanda del browser
+        await s.valuta("testo(window).dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })); 1")
+        await s.finche("schedeDi(window) === 'main.py'")
+        (CASA / "due" / "main.py").write_text("print(1)\n", encoding="utf-8")
+        await s.apri(B + f"/chat?c={NORMALE}", None, 1.0, "typeof statoAccount !== 'undefined' && statoAccount.username && window.JackFinestre")
+        await s.valuta(AIUTI)
+        await accanto(DUE, "cambia app")
+        dialoghi.clear()
+        await s.valuta("chiudiDi(window); 1")
+        chk("la pagina diventa la sessione", await s.finche(f"location.pathname === '/code' && window.JackCode?.stato?.().sessione && conversazioneAttivaId === {json.dumps(DUE)}", 25), await s.valuta("location.href"))
+        await asyncio.sleep(1)
+        await s.valuta(AIUTI)
+        await s.valuta("(JackCode.stato().pannello && JackCode.stato().vista === 'codice') || menuDi(window, 'File')")
+        chk("con la riga non salvata", await s.finche("schedeDi(window) === 'main.py*' && testo(window).value.includes('# mia')"), await s.valuta("[schedeDi(window), testo(window).value]"))
+        chk("e senza finestre del browser", not dialoghi, dialoghi)
+
+        chk("nessun errore nella pagina", not s.errori and not await s.fermati(), [s.errori, await s.fermati()])
+
+
+try:
+    asyncio.run(main())
+finally:
+    shutil.rmtree(CASA, ignore_errors=True)
+print("TUTTO OK" if ok else "CI SONO ERRORI", flush=True)
+os._exit(0 if ok else 1)
