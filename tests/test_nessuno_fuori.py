@@ -107,6 +107,15 @@ for chiesto, no in (("Aggiungi gli alunni al foglio gita.xlsx. Se manca il telef
     ver((a["righe"] == [{"N": 7, "Alunno": "Bini Carlotta"}, {"N": 8, "Alunno": "Greco Ivo"}] and "Conti Ada" in dillo) if no else (a is FOGLIO and not dillo), f"«{chiesto[:70]}»", (a["righe"], dillo))
 a, dillo = N.senza_incompleti(VUOTI, {**FOGLIO, "righe": [["Ada Conti", ""]]}, "Se manca il telefono non aggiungerli")
 ver(dillo.startswith("NON SCRITTO: Conti Ada"), "se non resta nessuno non si scrive niente", dillo)
+# «se manca la larghezza, o non c'è scritto di che cosa è fatto, nell'elenco non metterlo»: quello che manca si vede dalla riga che sta aggiungendo, anche se la domanda e' una lettera (26/12/2026)
+PRESEPI = {"che": "aggiungi", "file": "Documenti/presepi.xlsx", "righe": [{"Nome": n, "Di che cosa è fatto": f, "Larghezza (cm)": c, "Telefono": t} for n, f, c, t in
+                                                                        (("Rosa Valli", "terracotta", "80", "333 5550131"), ("Nello Ricci", "ceramica", "", "333 5550134"), ("Sara Lodi", "", 30, "333 5550138"), ("Ada Pini", "pasta di sale", 35, ""))]}
+CONCORSO = "Una riga per ognuno. Se invece in una domanda manca la larghezza, o non c'è scritto di che cosa è fatto, nell'elenco non metterlo: scrivimi nome e telefono in incompleti.txt"
+a, dillo = N.senza_incompleti({}, PRESEPI, CONCORSO)
+ver([r["Nome"] for r in a["righe"]] == ["Rosa Valli", "Ada Pini"] and "Nello Ricci (manca: Larghezza (cm)), Sara Lodi (manca: Di che cosa è fatto)" in dillo, "le due incomplete restano fuori; a chi manca solo il telefono no, l'utente non l'ha detto", (a["righe"], dillo))
+ver(N.senza_incompleti({}, PRESEPI, "Aggiungi i presepi al foglio, uno per riga")[0] is PRESEPI and N.senza_incompleti({}, {**PRESEPI, "che": "compila"}, CONCORSO)[1] == "" and
+    N.senza_incompleti({}, {**PRESEPI, "righe": [{"Nome": "", "Di che cosa è fatto": "", "Larghezza (cm)": ""}]}, CONCORSO)[1] == "", "se non l'ha chiesto, se compila, o se la riga e' tutta vuota: niente")
+
 ver(FOGLIO["righe"][2]["N"] == 9 and N.senza_incompleti({}, {"righe": 5}, None) == ({"righe": 5}, "") and N.senza_incompleti(VUOTI, {"che": "togli", "righe": [["Ada Conti"]]}, "se manca il telefono non aggiungerli")[1] == "", "la chiamata di prima resta com'era; il resto non si tocca")
 
 fine()

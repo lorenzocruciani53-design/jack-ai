@@ -341,7 +341,7 @@ _PEZZO_QUANDO = (r"(?:(?:per |il |l['’])?(?:oggi|domani|dopodomani|stasera|dom
                  rf"\d{{1,2}} (?:{'|'.join(tempo.MESI)}))(?: (?:sera|mattina))?)")
 _PEZZO_ORA = r"(?:(?:alle(?: ore)?|all['’]) ?(?:\d{1,2}(?:[:.]\d{2}| e (?:mezz[ao]|un quarto|\d{2}))?|una|mezzogiorno)(?: (?:di|del|della) (?:mattina|mattino|pomeriggio|sera))?|a mezzogiorno)"
 _QUANDO_PRIMA = re.compile(rf"(?i)^(?P<q>{_PEZZO_QUANDO}[ ,]+{_PEZZO_ORA}|{_PEZZO_ORA}[ ,]+{_PEZZO_QUANDO}|{_PEZZO_ORA})[ ,]+(?P<cosa>di .+|d['’].+)$")
-_QUANDO_IN_FONDO = re.compile(rf"(?i)^(?P<cosa>(?:di |d['’]).+?)[ ,]+(?P<q>{_PEZZO_QUANDO}[ ,]+{_PEZZO_ORA}|{_PEZZO_ORA}[ ,]+{_PEZZO_QUANDO}|{_PEZZO_ORA})$")
+_QUANDO_IN_FONDO = re.compile(rf"(?i)^(?P<cosa>(?:di |d['’]).+?)(?<![ ,])[ ,]++(?P<q>{_PEZZO_QUANDO}[ ,]+{_PEZZO_ORA}|{_PEZZO_ORA}[ ,]+{_PEZZO_QUANDO}|{_PEZZO_ORA})$")
 
 
 def promemoria(messaggio: str, adesso: datetime) -> dict | None:

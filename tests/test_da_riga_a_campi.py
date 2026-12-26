@@ -15,6 +15,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from richiesta_intera import ARRIVATI, FATTI, esci, jack, ver, visti  # noqa: E402
 from openpyxl import Workbook  # noqa: E402
 
+from programma_lavanderia import ColFoglio  # noqa: E402
+
 from app import da_riga_a_campi as D, elenco_visto as E  # noqa: E402
 
 OGGI = datetime.date(2026, 12, 26)
@@ -181,10 +183,68 @@ for testo, perche in (("Novembre 2026\nmar 3 - oliveto, raccolta olive, 4 q (Pie
                       ("comprare il pane\nchiamare Aldo\npagare la bolletta da 480 kg", "una lista di cose da fare"), ("", "niente"), ("mar 3 - oliveto, raccolta olive, 480 kg (Piero)", "il giorno senza il mese")):
     fuori = legge(testo, "Data", *Q, "Prodotto", "Quantità (kg)", documento="note.txt")
     ver(not any(not m for _c, m, _n in fuori), f"non si inventa: {perche}", fuori)
+# ---- 9. un foglio di righe «Wanda Corsi: 3 camicie, ad acqua, pronte venerdì 8», e un modulo con scelte tonde, una casella e due «Salva» (26/12/2026: ne aveva messi tre su cinque, e «sono state inserite tutte e 5»)
+CAPI = ("DA RICONSEGNARE A GENNAIO 2027\r\n\r\nWanda Corsi: 3 camicie, ad acqua, pronte venerdì 8\r\nWanda Corsi: 1 cappotto, a secco, pronto martedì 12\r\nElio Corso: 1 giacca, a secco, pronta giovedì 7, URGENTE\r\n"
+        "Tina Morelli: 2 tende, ad acqua, pronte sabato 16\r\nSandro Vitale: 4 pantaloni, solo stiro, pronti venerdì 8, urgenti pure questi\r\n\r\nlo scontrino del cappotto l'ho già dato alla signora\r\n")
+METTI = ("mia sorella stamattina ha segnato i capi che ha preso in un file sul desktop, si chiama capi di stamattina. me li metti nel programma della lavanderia? è già aperto. uno per uno, con la data giusta, e quelli urgenti "
+         "segnali come urgenti. quelli che nel programma ci sono già lasciali stare")
+WANDA, CAPPOTTO, ELIO = ["Wanda Corsi", "Camicia", "3", "Ad acqua", "08/01/2027", "No"], ["Wanda Corsi", "Cappotto", "1", "A secco", "12/01/2027", "No"], ["Elio Corso", "Giacca", "1", "A secco", "07/01/2027", "Sì"]
+TINA, SANDRO = ["Tina Morelli", "Tenda", "2", "Ad acqua", "16/01/2027", "No"], ["Sandro Vitale", "Pantaloni", "4", "Solo stiro", "08/01/2027", "Sì"]
+CINQUE = [WANDA, CAPPOTTO, ELIO, TINA, SANDRO]
+FOGLIO, APRE = [("pc_file_leggi", {"azione": "leggi", "file": "Desktop/capi di stamattina.txt"})], [("pc_clicca_elemento", {"nome": "Capo nuovo..."})]
+TUTTI_DENTRO = "Non c'è altro da fare: tutte e 5 le righe sono state inserite. Tina Morelli: 2 tende. Sandro Vitale: 4 pantaloni, urgente."
+
+
+def capo(chi, che, quanti, come, quando, urgente, fine="Salva e nuovo"):
+    return [("pc_passi", {"dove": "schermo", "passi": [{"fai": "scrivi", "nome": "Cliente", "testo": chi}, {"fai": "scrivi", "nome": "Capo", "testo": che}, {"fai": "scrivi", "nome": "Quanti", "testo": quanti}, {"fai": "clicca", "nome": come},
+                                                       {"fai": "scrivi", "nome": "Pronto per il", "testo": quando}, *([{"fai": "spunta", "nome": "Urgente"}] if urgente == "Sì" else []), {"fai": "clicca", "nome": fine}]})]
+
+
+s = ColFoglio(CAPI)
+r, v = jack(s, METTI, GUARDA, FOGLIO, APRE, TUTTI_DENTRO, "Fatto.")
+ver(s.segnati == CINQUE, "tutti e cinque, con la scelta, la data e «Urgente» solo dove c'e' scritto, anche se l'AI non ne mette nessuno", s.segnati)
+s = ColFoglio(CAPI)
+r, v = jack(s, METTI, GUARDA, FOGLIO, APRE, capo(*WANDA), capo(*ELIO), capo(*CAPPOTTO), TUTTI_DENTRO, "Fatto.")
+ver(sorted(s.segnati) == sorted(CINQUE), "come nella prova vera: ne mette tre, dice cinque, e le altre due le mette l'app", s.segnati)
+s = ColFoglio(CAPI)
+r, v = jack(s, METTI, GUARDA, FOGLIO, APRE, capo(*CAPPOTTO[:5], "Sì"), "Fatto.", "Fatto.")
+ver(any("«Urgente» non va spuntata" in d for d in detti(v)) and sorted(s.segnati) == sorted(CINQUE), "«Urgente» sul cappotto, che non lo e': fermato", (s.segnati, [d[:300] for d in detti(v) if "NON PREMUTO" in d]))
+s = ColFoglio(CAPI)
+r, v = jack(s, METTI, GUARDA, FOGLIO, APRE, *[capo(*x) for x in CINQUE[:4]], capo(*SANDRO, "Salva e chiudi"), "Fatto: li ho messi tutti e cinque.")
+ver(sorted(s.segnati) == sorted(CINQUE), "l'ultimo con «Salva e chiudi»: nessuno due volte", s.segnati)
+s = ColFoglio(CAPI)
+r, v = jack(s, METTI, GUARDA, FOGLIO, APRE, capo(*WANDA), capo(*CAPPOTTO), capo(*ELIO, "Salva e chiudi"), *[TUTTI_DENTRO] * 6)
+ver("Attenzione: nel programma non risultano inserite queste righe: «Tina Morelli: 2 tende" in r["reply"] or len(s.segnati) == 5, "modulo chiuso, e insiste: l'utente sa quali mancano", (r["reply"][-400:], s.segnati))
+s = ColFoglio(CAPI, gia=[("1", "Landi Bice", "Coperta", "1", "Ad acqua", "05/01/2027", "no"), ("2", "Morelli Tina", "Tenda", "2", "Ad acqua", "16/01/2027", "no")])
+r, v = jack(s, METTI, GUARDA, FOGLIO, APRE, "Fatto.", "Fatto.")
+ver(sorted(s.segnati) == sorted(x for x in CINQUE if x != TINA), "le tende della Morelli c'erano gia': non ci finiscono due volte", s.segnati)
+s = ColFoglio(CAPI)
+r, v = jack(s, METTI.replace("quelli che nel programma ci sono già lasciali stare", "solo quelli di Wanda"), GUARDA, FOGLIO, APRE, "Quali vuoi che metta?")
+ver(s.segnati == [], "«solo quelli di Wanda»: l'app non li mette tutti da sola", s.segnati)
+s = ColFoglio(CAPI)
+r, v = jack(s, METTI.replace("e quelli urgenti segnali come urgenti", "e segnali tutti urgenti"), GUARDA, FOGLIO, APRE, "Fatto.", "Fatto.")
+ver(not any(x[5] == "No" and '"togli"' in str(ARRIVATI) for x in s.segnati), "«segnali tutti urgenti»: la casella non gliela toglie l'app", s.segnati)
+
+# ---- le stesse cose da sole
+for bottoni, atteso in ((["Salva e nuovo", "Salva e chiudi"], ["Salva e nuovo", "Salva e chiudi"]), (["Salva"], ["Salva"]), (["Salva", "Salva e chiudi"], []), (["Nuovo", "Aggiungi"], ["Aggiungi"]), (["Save & New", "Save & Close"], ["Save & New", "Save & Close"]),
+                        (["Aggiungi", "Salva"], ["Aggiungi"]), (["Speichern", "Speichern und neu"], ["Speichern und neu", "Speichern"]), ([], [])):
+    e = {i: ("pulsante", b, "") for i, b in enumerate(bottoni, 1)}
+    ver(D._pulsanti(e) == atteso, f"i pulsanti {bottoni}", D._pulsanti(e))
+for formato, atteso in (("gg/mm/aaaa", "08/01/2027"), ("mm/dd/yyyy", "01/08/2027"), ("tt.mm.jjjj", "08.01.2027"), ("yyyy-mm-dd", "2027-01-08"), ("dd/mm/yy", "08/01/27"), ("jj/mm/aaaa", "08/01/2027")):
+    ver(D._nel_formato(datetime.date(2027, 1, 8), formato) == atteso and D._FORMATO.search(formato), f"la data come vuole il campo: {formato}", D._nel_formato(datetime.date(2027, 1, 8), formato))
+for riga, casella, atteso in (("Elio Corso: 1 giacca, URGENTE", "Urgente", True), ("Elio Corso: 1 giacca, non urgente", "Urgente", False), ("Elio Corso: 1 giacca", "Urgente", None), ("4 pantaloni, urgenti pure questi", "Urgente", True),
+                              ("Anna Riva, senza patente, 34 anni", "Patente", False), ("Anna Riva, con patente, 34 anni", "Patente", True), ("Letto matrimoniale, colazione inclusa", "Colazione inclusa", True), ("Letto matrimoniale, cena inclusa", "Colazione inclusa", None)):
+    ver(D._dice_la_casella(D._Riga(riga), casella) is atteso, f"«{riga}», casella «{casella}»: {atteso}", D._dice_la_casella(D._Riga(riga), casella))
+for chiesto, atteso in (("quelli urgenti segnali come urgenti", True), ("segnali tutti urgenti", False), ("mark the urgent ones as urgent", True), ("se è urgente spunta la casella", True), ("mettili nel programma", False), ("tutti quelli sono urgenti", False)):
+    ver(D._solo_quelli(chiesto, "Urgent" if "mark" in chiesto else "Urgente") is atteso, f"«{chiesto}»", D._solo_quelli(chiesto, "Urgente"))
+for riga, atteso in (("Tina: tende lunghe 3 metri", None), ("Tina: tende, pronte lunedì 11", datetime.date(2027, 1, 11)), ("Tina: tende, pronte lunedì 12", None), ("Tina: marmo 3 pezzi", None), ("Tina: tende, ritira sabato 16 e domenica 17", None)):
+    giorno, sicuro = D._la_data(D._Riga(riga), ["GENNAIO 2027", riga], 1, "note.txt", OGGI)
+    ver((giorno if sicuro else None) == atteso, f"il giorno in «{riga}»", (giorno, sicuro))
+
 ver(D._radici("concimata") & D._radici("concimazione") and D._radici("potato") & D._radici("potatura") and D._radici("arato") & D._radici("aratura") and D._radici("seminate") & D._radici("semina") and not D._radici("trattore") & D._radici("trattamento")
     and not D._radici("semi") & D._radici("semina"), "le parole della stessa famiglia")
 for strano in (None, 3, "", "riportali"):
-    D.nota({}, strano), D.righe({}, strano), D.sbagliati({}, "pc_clicca_elemento", {}, strano), D.mancano({}, None, strano), D.gia_messa({}, strano), D.prima({}, "x", None), D.segna({}, None, "x")
+    D.nota({}, strano), D.righe({}, strano), D.sbagliati({}, "pc_clicca_elemento", {}, strano), D.mancano({}, None, strano), D.gia_messa({}, strano), D.prima({}, "x", None), D.segna({}, None, "x"), D.verita({}, None, strano), D._documento({}, strano if isinstance(strano, str) else "")
 t0 = time.time()
 c, e, _s = modulo("Data", *Q, "Prodotto", "Quantità (kg)")
 for testo in ("mar 3 - " * 800, "a, " * 3000, "1 kg " * 2000, "\n".join(f"mar {i % 28 + 1} - orto, semina fave numero {i}, 4 kg (Aldo)" for i in range(400)), "(" * 6000, "concimata " * 700, "9" * 6000, "12:30 " * 1500):

@@ -225,6 +225,21 @@ def _di_fila(valori: list) -> int | None:
     return numeri[0] if len(numeri) >= 2 and None not in numeri and all(b == a + 1 for a, b in zip(numeri, numeri[1:])) else None
 
 
+def _col_vuoto(riga, pulito: str) -> tuple[str, list[str]] | None:
+    """«Se manca la larghezza non metterlo», e la riga che sta aggiungendo ha la larghezza vuota: (chi e', che cosa manca). None = c'e' tutto quello che ha detto l'utente."""
+    if not isinstance(riga, dict) or len(riga) < 3:
+        return None
+    dette = set()   # «manca la larghezza, … non metterlo: scrivimi nome e telefono»: conta quello che sta fra i due, non il telefono
+    for f in re.split(r"[.;!?\n]+", pulito):
+        if (m := _CHI_MANCA.search(f)) and (n := _NON_CI_VA.search(f)):
+            dette |= {p[:5] for p in re.findall(r"[^\W\d_]{4,}", f[m.start():n.start()] if m.start() < n.start() else f[m.start():].split(":")[0])}
+    vuoti = [str(k) for k, v in riga.items() if str(v if v is not None else "").strip(" .-–—_/?") == ""]
+    nominate = [k for k in riga if any(p[:5] in dette for p in re.findall(r"[^\W\d_]{4,}", liscio(k)))]
+    manca = [k for k in vuoti if k in nominate] if nominate else vuoti
+    chi = next((str(v).strip() for v in riga.values() if len(_in_parole(v)) >= 2), "")
+    return (chi, manca) if manca and chi and len(vuoti) < len(riga) else None
+
+
 def senza_incompleti(stato: dict, a: dict, chiesto) -> tuple[dict, str]:
     """Le righe per il foglio senza quelle di chi, l'ha detto l'utente, non ci va: a uno di loro manca un dato. I numeri in fila restano in fila."""
     righe = a.get("righe")
@@ -234,7 +249,8 @@ def senza_incompleti(stato: dict, a: dict, chiesto) -> tuple[dict, str]:
     if not any(_CHI_MANCA.search(f) and _NON_CI_VA.search(f) for f in re.split(r"[.;!?\n]+", pulito)):
         return a, ""
     fuori = [(c, campi) for c, campi, _r in _incompleti(stato, chiesto) if len(_in_parole(c)) >= 2]
-    di_chi = [next((f for f in fuori if _in_parole(f[0]) <= _in_parole(_tutto(r))), None) for r in righe]
+    di_chi = [next((f for f in fuori if _in_parole(f[0]) <= _in_parole(_tutto(r))), None) or (_col_vuoto(r, pulito) if a.get("che") == "aggiungi" else None) for r in righe]
+    fuori += [f for f in di_chi if f and f not in fuori]
     tolti = list(dict.fromkeys(f[0] for f in di_chi if f))
     if not tolti:
         return a, ""

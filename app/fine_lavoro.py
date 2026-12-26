@@ -795,6 +795,10 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\n" + vero
     if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not lo_ammette.ammette(risposta, resta):
         return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."
+    if "altre righe" in detti:
+        from . import da_riga_a_campi
+        if vero := da_riga_a_campi.verita(stato, risposta, estranei.intera(stato)):
+            return risposta.rstrip() + "\n\n" + vero
     if "un giorno" in detti:
         from . import giorno_mai_messo
         if vero := giorno_mai_messo.verita(stato, risposta, estranei.intera(stato)):
