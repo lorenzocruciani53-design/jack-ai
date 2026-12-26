@@ -106,7 +106,8 @@ def dove_guardare(stato: dict, chiesto=None) -> tuple[str, dict] | None:
     posti = _posti(stato)
     # Una scheda fa vedere e basta; una voce di menu solo se lo dice il nome («Azzera tutti i contatori» no); un link di un sito se non dice di fare qualcosa.
     vedono = [p for p in posti if not _FA_QUALCOSA.match(p[2].strip()) and (voci_che_mostrano.mostra(p[2], p[3], chiesto) if p[3] else p[0] == "pc_clicca_elemento" or voci_che_mostrano.innocuo(p[2]))]
-    punti = lambda p: len(_radici(p[2]) & radici) + len(_radici(p[3]) & radici) / 10  # noqa: E731
+    una_persona = bool(_UNA_PERSONA.search(chiesto))
+    punti = lambda p: len(_radici(p[2]) & radici) + len(_radici(p[3]) & radici) / 10 + (1 if una_persona and _DI_PERSONE.fullmatch(p[2].strip()) else 0)  # noqa: E731
     if vedono and punti(migliore := max(vedono, key=punti)) >= 1:
         return migliore[:2]
     if da_mettere and (nuovi := [p for p in posti if _AGGIUNGE.match(p[2].strip())]) and punti(migliore := max(nuovi, key=punti)) >= 1:   # «Nuova lettura...»: apre il modulo vuoto
@@ -114,6 +115,22 @@ def dove_guardare(stato: dict, chiesto=None) -> tuple[str, dict] | None:
     if len(vedono) == 1 and vedono[0][0] == "pc_clicca_elemento" and not (da_mettere and _modulo_davanti(stato)):
         return vedono[0][:2]
     return None
+
+
+# «La scheda di Matteo Riva»: sta in «Bambini», non in «Menu della settimana» (26/12/2026: cercato quindici volte nella scheda delle presenze).
+_UNA_PERSONA = re.compile(r"\b(?:signor[ae]?|sig\.(?:ra)?|dott\.?(?:ssa)?|di|per|a|con|la|il|mr\.?|mrs\.?|ms\.?|herr|frau|madame|monsieur|se[nñ]or[a]?|senhor[a]?)\s{1,3}[A-ZÀ-Þ][a-zà-ÿ'’]{2,20}\s[A-ZÀ-Þ][a-zà-ÿ'’]{2,20}\b|"
+                          r"\b(?i:signora?|sig\.(?:ra)?|mrs?\.?|ms\.?|herr|frau|madame|monsieur|se[nñ]ora?|senhora?)\s{1,3}[A-ZÀ-Þ][a-zà-ÿ'’]{2,20}\b")
+_DI_PERSONE = re.compile(r"(?i)(?:(?:elenco|lista|anagrafica|archivio|gestione|tutti)\s)?(?:(?:di|dei|degli|delle|gli|i|le)\s)?(?:bambin[ie]|clienti?|iscritt[ie]|soc[ie]|pazienti|alunn[ie]|alliev[ie]|student[ie]|studentesse|contatti|persone|dipendenti|ospiti|anagrafic\w*|rubrica|utenti|"
+                         r"nominativi|inquilini|condomini|proprietari|tesserati|volontari|assistiti|fornitori|children|customers?|clients?|members?|patients?|students?|contacts?|people|employees|guests|kinder|kunden|mitglieder|patienten|sch[uü]ler|kontakte|g[aä]ste|"
+                         r"enfants|membres|[eé]l[eè]ves|adh[eé]rents|ni[nñ]os|clientes|socios|pacientes|alumnos|contactos|crian[cç]as|alunos|contatos)")
+
+
+def scheda_da_aprire(stato: dict) -> tuple[str, dict] | None:
+    """Quella mai aperta della finestra dove puo' stare quello che cerca. Una scheda fa vedere e basta: la puo' aprire l'app. None = non si sa quale."""
+    chi, chiuse = dove_guardare(stato), elenco_visto.schede_chiuse(stato)
+    if chi and chi[0] == "pc_clicca_elemento" and chi[1].get("nome") in chiuse:
+        return chi
+    return ("pc_clicca_elemento", {"nome": chiuse[0]}) if len(chiuse) == 1 else None
 
 
 def _modulo_davanti(stato: dict) -> bool:

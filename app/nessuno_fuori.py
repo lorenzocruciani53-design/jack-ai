@@ -155,22 +155,76 @@ def _dove_scriverlo(stato: dict, nome: str) -> str:
     return re.sub(r"[\\/][^\\/]*$", "", letti[0]) if letti and re.search(r"[\\/]", letti[0]) else "Documenti"
 
 
+# ---- «chi non ha messo il telefono segnamelo in un elenco a parte»: chi e' lo sa il programma, coi moduli davanti. A parole l'AI l'ha raccontato due volte, e l'elenco non l'ha mai scritto (26/12/2026)
+
+_CHI_MANCA = re.compile(r"\b(?P<it>manc\w*|incomplet[oaie]|vuot[oaie]|non (?:c['’]?[eè]|ci sono|ha|hanno|risult\w*)|senza)\b|\b(?P<en>missing|incomplete|lack\w*|without|blank|empty)\b|\b(?P<de>fehl\w*|unvollst[äa]ndig\w*|ohne)\b|\b(?P<fr>manqu\w*|incompl[eè]te?s?|sans)\b|\b(?P<es>falt\w*|sin|sem)\b", _I)
+_COME_MANCA = {"it": "manca", "en": "missing", "de": "fehlt", "fr": "manque", "es": "falta"}
+_CAMPO_VUOTO = re.compile(r"\A\s{0,6}([^\W\d_][^:\n]{1,40}):[\s._/…\-–]{0,90}\Z")
+_NON_UN_DATO = re.compile(r"(?i)\A(?:firma|timbro|not[ae]|osservazion|luogo|allegat|signature|stamp|remark|unterschrift|anmerkung|cachet|remarque|sello|carimbo|assinatura|observa)")
+_COGNOME, _NOME = re.compile(r"(?im)^\s{0,6}(?:cognome|surname|last name|nachname|nom|apellidos?|sobrenome)[ \t]{0,3}:[ \t]{0,4}(\S[^\n:]{1,60})$"), re.compile(r"(?im)^\s{0,6}(?:nome|first name|vorname|pr[eé]nom|nombre)[ \t]{0,3}:[ \t]{0,4}(\S[^\n:]{1,60})$")
+_TUTTO_IL_NOME = re.compile(r"(?im)^\s{0,6}(?:cognome e nome|nome e cognome|nominativo|intestatari[oa]|client[ei]|alunn[oa]|allievo|allieva|student[ei]|studentessa|pazient[ei]|soci[oa]|iscritt[oa]|partecipante|candidat[oa]|ospite|full name|name|customer|student|patient|member|"
+                            r"vor- und nachname|nom et pr[eé]nom|nombre y apellidos?|nome completo)[ \t]{0,3}:[ \t]{0,4}(\S[^\n:]{1,60})$")
+_RECAPITO = re.compile(r"(?im)^\s{0,6}((?:telefono|cellulare|tel\.?|cell\.?|recapito|e-?mail|phone|mobile|telefon|handy|t[eé]l[eé]phone|tel[eé]fono|telefone)[^:\n]{0,20}):[ \t]{0,4}([^\n]{0,4}[\w+][^\n]{4,50})$")
+
+
+def _persona(testo: str) -> str:
+    if (c := _COGNOME.search(testo)) and (n := _NOME.search(testo)):
+        return f"{c[1].strip()} {n[1].strip()}"
+    return m[1].strip() if (m := _TUTTO_IL_NOME.search(testo)) else ""
+
+
+def chi_non_ha_messo_tutto(stato: dict, chiesto: str) -> str:
+    """Le righe dell'elenco a parte: «Marini Carla: manca Telefono». "" = non si sa, o non e' questo che ha chiesto."""
+    if not (m := _CHI_MANCA.search(re.sub(r"«[^«»\n]{0,80}»|\"[^\"\n]{0,80}\"|“[^“”\n]{0,80}”|(?i:\bchiamal[oaie]\s+\w+)", " ", chiesto))):   # il nome dell'elenco («mancanti») non e' la richiesta
+        return ""
+    detto, righe = {p[:5] for p in re.findall(r"[^\W\d_]{4,}", liscio(chiesto))}, []
+    vuoti = [(t, [v[1].strip() for r in t.splitlines() if (v := _CAMPO_VUOTO.match(r)) and not _NON_UN_DATO.match(v[1].strip())]) for _d, t in _letti(stato)]
+    nominato = lambda campo: any(p[:5] in detto for p in re.findall(r"[^\W\d_]{4,}", liscio(campo)))  # noqa: E731
+    solo = any(nominato(c) for _t, campi in vuoti for c in campi)   # «se manca il telefono o la data di nascita»: gli altri campi vuoti non contano
+    for testo, campi in vuoti:
+        campi = [c for c in campi if nominato(c)] if solo else campi
+        if not campi:
+            continue
+        if not (chi := _persona(testo)):
+            return ""
+        recapito = _RECAPITO.search(testo)
+        righe.append(f"{chi}: {_COME_MANCA[m.lastgroup]} {', '.join(c[0].lower() + c[1:] for c in campi)}" + (f" ({recapito[1].strip().lower()}: {recapito[2].strip()})" if recapito else ""))
+    return "\n".join(righe) if 0 < len(righe) < len(vuoti) else ""
+
+
+def verita(stato: dict, risposta, chiesto) -> str:
+    """Il documento col suo nome non c'e' ancora, e la risposta parla come se ci fosse."""
+    nome = _col_suo_nome(stato, str(chiesto or "")[:6000])
+    return f"Attenzione: «{nome}» non l'ho ancora scritto." if nome else ""
+
+
+def _di_questi(fuori: list[tuple[str, str]], nome: str) -> str:
+    return ("Di questi documenti che hai letto non c'e' niente in quello che hai scritto:\n"
+            + "\n".join(f"- «{re.split(r'[\\/]', d)[-1]}»: {' / '.join([r.strip() for r in t.splitlines() if r.strip()][:9])[:460]}" for d, t in fuori[:10])
+            + "\nPer ognuno guarda nella richiesta dove va" + (f": nel foglio (aggiungi solo la sua riga, le altre ci sono gia') o in «{nome}»" if nome else " e mettilo li' adesso: aggiungi solo quelli che mancano, gli altri ci sono gia'")
+            + ". Se uno non ci va, dillo nella risposta col perche'.")
+
+
 def manca(stato: dict, risposta, chiesto) -> str:
     """Che cosa resta da fare, detto a Jack. "" = c'e' tutto, o non si puo' sapere."""
     chiesto = str(chiesto or "")[:6000]
+    stato.pop("resta_ancora", None)
     if not chiesto or not isinstance(risposta, str) or not (stato.get("scritti_davvero") or stato.get("documenti_letti")):
         return ""
     nome, (voluti, fatti) = _col_suo_nome(stato, chiesto), _pochi(stato, chiesto)
     fuori = [] if "nel foglio" in (stato.get("rimandato") or ()) else _senza_posto(stato, chiesto, "" if nome else risposta)   # l'elenco non c'e': «Marini l'ho segnato nell'elenco» non vale
     pezzi = []
     if nome:
-        esempio = json.dumps({"azione": "scrivi", "file": [f"{_dove_scriverlo(stato, nome)}/{_corto(nome)}.txt"], "testo": "…"}, ensure_ascii=False)
+        gia_pronto = chi_non_ha_messo_tutto(stato, chiesto)
+        suo = {"azione": "scrivi", "file": [f"{_dove_scriverlo(stato, nome)}/{_corto(nome)}.txt"], "testo": gia_pronto or "…"}
+        esempio = json.dumps(suo, ensure_ascii=False)
+        if gia_pronto:   # un file nuovo, col nome che ha detto lui e i nomi letti nei suoi moduli: se l'AI non lo fa, lo fa l'app
+            from . import al_posto_suo   # solo qui: si appoggia a questo
+            al_posto_suo.promessa(stato, [("pc_file_cambia", suo)])
+            stato["resta_ancora"] = _di_questi(altri, "") if (altri := [(d, t) for d, t in fuori if (chi := _persona(t)) and chi not in gia_pronto]) else ""
         pezzi.append(f"L'utente ha chiesto anche «{nome}», e quel documento non c'e': nessuno strumento l'ha scritto. Scrivilo adesso, con dentro tutto quello che ha detto: pc_file_cambia {esempio}")
     elif voluti and fatti < voluti:
         pezzi.append(f"L'utente ha chiesto {voluti} documenti, e {'non ne hai scritto nessuno' if not fatti else 'ne hai scritto uno solo' if fatti == 1 else f'ne hai scritti {fatti}'}: raccontarlo nella risposta non basta. Fai adesso quelli che mancano, ognuno col suo contenuto.")
     if fuori:
-        pezzi.append("Di questi documenti che hai letto non c'e' niente in quello che hai scritto:\n"
-                     + "\n".join(f"- «{re.split(r'[\\/]', d)[-1]}»: {' / '.join([r.strip() for r in t.splitlines() if r.strip()][:9])[:460]}" for d, t in fuori[:10])
-                     + "\nPer ognuno guarda nella richiesta dove va" + (f": nel foglio (aggiungi solo la sua riga, le altre ci sono gia') o in «{nome}»" if nome else " e mettilo li' adesso: aggiungi solo quelli che mancano, gli altri ci sono gia'")
-                     + ". Se uno non ci va, dillo nella risposta col perche'.")
+        pezzi.append(_di_questi(fuori, nome))
     return "\n".join(pezzi) + ("\nPoi rispondi." if pezzi else "")

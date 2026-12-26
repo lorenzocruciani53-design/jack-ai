@@ -183,7 +183,8 @@ CHIEDE = "Nella cartella Scontrini, nei Documenti, ci sono due ricevute in PDF: 
 r, ricevute, letto = parla(CHIEDE, [[("pc_file_leggi", {"azione": "leggi", "file": f"Documenti/Scontrini/{n}"}) for n in RICEVUTE],
                                     [("pc_file_cambia", {"azione": "scrivi", "file": ["Scontrini.xlsx"], "cartella": "Documenti", "testo": "Data\tNegozio\tImporto\n12/12/2026\tFerramenta Bassi\t18,40"})],
                                     [("crea_file", {"formato": "excel", "titolo": "Scontrini", "fogli": [{"nome": "Scontrini", "righe": RIGHE}]})], "Fatto: due ricevute."])
-ver("NON SCRITTO" in letto[2] and '"righe": [["Data", "Negozio", "Importo"]' in letto[2] and "Usa crea_file con" in letto[2], "un testo dentro a un .xlsx non si scrive: gli si da' la chiamata giusta, con le sue colonne", letto[2][-700:])
+ver("Excel creato" in letto[2] and "Documenti/Scontrini" in letto[2], "una tabella scritta come testo dentro a un .xlsx: l'Excel vero lo fa subito l'app, con le ricevute (26/12/2026: prima gli si dava la chiamata da rifare)", letto[2][-700:])
+ver('"righe": [["Data", "Negozio", "Importo"], ["12/12/2026", "Ferramenta Bassi", "18,40"]]' in N.non_e_un_testo("Scontrini.xlsx", "Data\tNegozio\tImporto\n12/12/2026\tFerramenta Bassi\t18,40"), "e dove non si puo', la chiamata pronta ha gia' tutte le righe")
 fogli = list(CASA.rglob("*.xlsx"))
 import openpyxl  # noqa: E402
 righe = [[c.value for c in x] for x in openpyxl.load_workbook(io.BytesIO(fogli[0].read_bytes())).worksheets[0].iter_rows()] if fogli else []

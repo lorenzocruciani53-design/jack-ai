@@ -27,6 +27,12 @@ for nome, dati, atteso in (
         ("pc_apri_app", {"nome": "calc"}, ("pc_apri", {"cosa": "calc"})),
         ("pc_apri_programma", {"programma": "Excel"}, ("pc_apri", {"cosa": "Excel"})),
         ("functions.pc_apri", {"cosa": "x"}, ("pc_apri", {"cosa": "x"})),
+        # 26/12/2026: chiamato dieci volte di fila, coi gesti scritti come testo
+        ("pc_browser_passi", {"dove": "browser", "mano": 1, "passi": "[{\"fai\": \"clicca\", \"nome\": \"Finocchi\"}]", "pc": "PC1"}, ("pc_passi", {"dove": "browser", "mano": 1, "passi": [{"fai": "clicca", "nome": "Finocchi"}], "pc": "PC1"})),
+        ("pc_schermo_passi", {"passi": [{"fai": "clicca", "nome": "Salva"}]}, ("pc_passi", {"dove": "schermo", "passi": [{"fai": "clicca", "nome": "Salva"}]})),
+        ("pc_browser_passi", {"dove": "browser"}, None),
+        ("pc_ogniuno", {"dove": "browser", "mano": "1", "fai": "leggi", "solo": "open day"}, ("pc_ognuno", {"dove": "browser", "mano": "1", "fai": "leggi"})),
+        ("pc_crea_file", {"file": "Desktop/licei.xlsx"}, None),
         ("pc-apri", {"cosa": "x"}, ("pc_apri", {"cosa": "x"})),
         ("pc_tasti", {"tasti": "invio"}, ("pc_premi_tasti", {"tasti": "invio"})),
         ("pc_apri", {"cosa": "x"}, None), ("pc_paga", {"importo": 3}, None), ("invia_mail", {"a": "x"}, None), ("pc_scrivi", {}, None)):

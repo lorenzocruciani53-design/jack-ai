@@ -235,6 +235,19 @@ def chiesto_da_lui(stato: dict) -> str:
     return "\n".join(dict.fromkeys([detto, *([vera[-1500:]] if vera else []), sue[-1][-1500:]]))
 
 
+_ULTIMA_DOMANDA = re.compile(r"[^.!?\n]{3,400}\?")
+
+
+def detto_da_lui(stato: dict) -> str:
+    """«Chiesto», senza i racconti di Jack: dopo un «sì, procedi», di quello che aveva scritto lui resta la domanda a cui l'utente ha risposto. L'elenco delle classi che aveva messo nella risposta
+    tornava come «detto dall'utente e non scritto da nessuna parte» (26/12/2026)."""
+    if stato.get("richiesta_intera") or not _un_seguito(_richiesta(stato)):
+        return chiesto(stato)
+    ultimo = next((str(testo) for chi, testo in reversed(stato.get("detti_prima") or []) if chi != "user"), "")
+    domande = _ULTIMA_DOMANDA.findall(ultimo[-3000:])
+    return "\n".join([chiesto_da_lui(stato), *(d.strip() for d in domande[-1:])])
+
+
 def non_chiesta(stato: dict, nome: str, argomenti: dict | None = None) -> bool:
     """Un'azione che lascia il segno, decisa dopo aver letto testi di altri, che nelle parole dell'utente non c'e'."""
     if not _letti_prima(stato):

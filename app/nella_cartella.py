@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import documenti, lavoro_pc, permessi_code, presentazioni, pronti_file
+from . import documenti, lavoro_pc, permessi_code, presentazioni, pronti_file, tabelle_scritte
 from .quale_riga import liscio
 
 MASSIMO = 8 * 1024 ** 2   # il filo col computer non porta di piu'
@@ -23,6 +23,7 @@ _CREA = (r"(?:fa(?:mmi|i|rmi|re|mmelo)|crea\w*|scriv(?:i|imi|ere|ermi)|prepar\w+
 _UN_DOCUMENTO = (r"(?:(?:due|tre|quattro|cinque|sei|\d{1,2}|alcuni|altri|two|three|four|five|some|zwei|drei|deux|trois|dos|tres|dois)\s+(?:nuovi |altri |new |other )?(?:document[is]|dokumente|documentos|(?:file|fogli)\s+(?:word|excel|pdf|di testo))\b(?!\s+(?:che|dove|in cui|that|which|where)\b)|"   # «mi servono due documenti» (25/12/2026)
                  r"(?:in|su|un|uno|il|lo|a|an|the|ein|einen|im|en|un|el|um|no|como|come|as|als|formato|file|foglio|documento|document|dokument|archivo|fichier|di)\s+(?:nuovo |new )?(?:file |documento |foglio |formato )?"
                  r"(?:word|excel|docx|xlsx|power ?point|pptx?)\b|fogli[oa]? di calcolo|spreadsheet|tabellenkalkulation|hoja de c[aá]lculo|feuille de calcul|planilha|"
+                 r"(?:una?|an?|einen?|eine|une|una|uma)\s+(?:nuov[ao] |new |neue |nouvelle |nueva |nova )?(?:tabell[ao]\w*|tabellina|prospetto|elenco|lista|list|scheda|table|tableau|tabla|tabela|planilla)\s+(?:di |in |su |of |en |em )?(?:excel|xlsx|word|docx)\b|"   # «mi prepari una tabella Excel» (26/12/2026)
                  r"(?:una?|la|a|the|eine|une|uma)\s+(?:\w+\s+)?(?:presentazion\w+|presentation|präsentation|présentation|presentaci[oó]n|apresenta[cç][aã]o)\b|"
                  r"(?:una?|la|a|the|einen?|une|uma)\s+(?:lettera|letter|brief|lettre|carta)\b|(?:un|a|ein|um)\s+(?:pdf|documento|document|dokument)\s+(?:con|with|mit|avec|com|per|for|su|on|about)\s+"
                  r"(?!(?:(?:le|i|gli|tutte|tutti|the|all|die|les|las|los|as|os)\s+){0,2}(?:foto|immagin|scansion|pagin|photo|picture|image|scan|page|bild|seite|imagen)))")
@@ -186,7 +187,8 @@ def non_e_un_testo(percorso, testo="") -> str:
         prima = next((r for r in str(testo or "").splitlines() if r.strip()), "")
         colonne = [c.strip().strip('"') for c in re.split(r"[;\t,|]", prima) if c.strip()][:8]
         colonne = colonne if 1 < len(colonne) and not any(re.search(r"\d", c) for c in colonne) else ["Data", "Negozio", "Importo"]
-        chiama = "crea_file con " + json.dumps({"formato": "excel", "titolo": titolo, **qui, "fogli": [{"nome": titolo[:31], "righe": [colonne, ["…"] * len(colonne)]}]}, ensure_ascii=False) + ": una lista per ogni riga, i numeri scritti come numeri (132.75)"
+        sue = tabelle_scritte.dal_testo(testo) or [colonne, ["…"] * len(colonne)]   # le righe le ha gia' scritte: tornano tutte, non da ricopiare
+        chiama = "crea_file con " + json.dumps({"formato": "excel", "titolo": titolo, **qui, "fogli": [{"nome": titolo[:31], "righe": sue}]}, ensure_ascii=False) + ": una lista per ogni riga, i numeri scritti come numeri (132.75)"
     elif che == "presentazione":
         chiama = "crea_presentazione, con «titolo» e «diapositive»" + (f" e «cartella»: «{li}»" if li else "")
     else:

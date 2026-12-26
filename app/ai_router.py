@@ -111,6 +111,9 @@ from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la 
 from . import nomi_puliti  # «togli il numero davanti, la scritta DEF e le lineette basse»: i nomi li fa il codice
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
+from . import spunte  # le caselle: quelle che vuole l'utente, e quelle che Jack dice di aver spuntato
+from . import col_suo_nome  # una riga per ognuno: nella tabella c'e' scritto di chi e'?
+from . import appunti_interi  # il documento fatto con gli appunti dell'utente: c'e' dentro tutto?
 from . import da_riga_a_campi  # da ogni riga degli appunti, i campi del modulo gia' riempiti
 from . import dagli_appunti  # «riportali nel programma»: prima si leggono, e ogni riga con la sua data
 from . import prima_la_riga  # «Seleziona prima una riga dell'elenco.»: il comando va ripremuto, e scegliere la riga da solo non registra niente
@@ -4356,7 +4359,7 @@ async def _prosegui(stato: dict) -> dict:
                 stato["rimandato"].pop()   # dopo aver guardato li', lo stesso controllo puo' servire per un altro posto
             _evento("reset")
             messages.append(al_posto_suo.messaggio(stato, fai, msg.get("content") or ""))
-            stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), al_posto_suo.FATTO_DALL_APP
+            stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), al_posto_suo.FATTO_DALL_APP + (f" Resta ancora questo. {altro}" if (altro := stato.pop("resta_ancora", "")) else "")
             continue
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             _evento("reset")   # quello che aveva gia' scritto non e' la risposta
@@ -5106,7 +5109,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note = ""
-    for passa in (da_non_scrivere.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento):
+    for passa in (da_non_scrivere.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
@@ -6566,7 +6569,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return dagli_appunti.letto(argomenti, fonte, await _esegui_file(stato, "pc_file_leggi", {**fonte, "pc": pc["nome"]}))
     if no := da_riga_a_campi.sbagliati(stato, nome, argomenti, estranei.intera(stato)):   # sta per aggiungere «spinaci», e negli appunti ci sono le fave
         return no
-    if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
+    if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.detto_da_lui(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
         return no
     if prima := dagli_appunti.prima_di_premere(stato, nome, argomenti, estranei.intera(stato)):   # una riga che c'e' gia'; la data lasciata li' dal programma
         if isinstance(prima, str):
@@ -6581,8 +6584,15 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if no := ha_risposto.lascia_il_modulo(stato, nome, argomenti) or ha_risposto.salva_senza_cambiare(stato, nome, argomenti) or mai_salvato.lascia(stato, nome, argomenti):   # il modulo riempito qui davanti non l'ha ancora mandato; o salva una pagina com'era
         return no
     la_riga = da_riga_a_campi.prima(stato, nome, argomenti)
+    salva = nome in dato_rimasto._PREME and ha_risposto.finale(pc_pagina.nome_pulito(elenco_visto._senza_tipo(argomenti.get("nome"))))
+    da_salvare = dict(elenco_visto._elenco(stato, nome, argomenti)) if salva else {}
     esito = await la_sua_riga.riprova(stato, nome, argomenti, await _un_gesto(stato, pc, nome, argomenti, modo), la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     esito = ha_risposto.del_programma(stato, nome, argomenti, esito)
+    spunte.segna(stato, da_salvare, esito)   # com'erano le caselle quando ha salvato: «spuntata Senza latte», e non l'aveva toccata
+    if nome == "pc_elementi" and argomenti.get("cerca") and "non c'e' niente con «" in esito and (altra := al_posto_suo.scheda_da_aprire(stato)):   # «Matteo» non e' nella scheda aperta: c'e' «Bambini», chiusa
+        vista = await _un_gesto(stato, pc, altra[0], altra[1], modo)
+        if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            esito = f"Nella scheda che era aperta non c'e' niente con «{str(argomenti['cerca'])[:60]}». Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{vista}"
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
@@ -7549,7 +7559,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(esito_azione)
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
-        risposta(await _esegui_pc(stato, nome, argomenti))
+        esito_pc = await _esegui_pc(stato, nome, argomenti)
+        if "crea_file" in stato["nomi_attivi"] and (nuovo := pronti_fogli.tutto_nuovo(nome, argomenti, esito_pc, estranei.intera(stato))):   # le righe ci sono, il foglio non ancora: si fa adesso
+            return await _esegui_chiamata(stato, {**call, "function": {"name": "crea_file", "arguments": json.dumps(nuovo, ensure_ascii=False)}})
+        risposta(esito_pc)
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
         risposta(await _esegui_codice(stato, nome, argomenti))
     elif nome == "calcola":
@@ -7885,7 +7898,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return risposta(pronti_fogli.E_IL_SUO + await _esegui_sistema(stato, pronti_fogli.NOME, suo))
         if documenti.SINONIMI.get(che, che) == "excel" and documenti.solo_i_nomi(argomenti) and estranei.mai_chiesto(stato, lambda sue: "" if non_chiesto.foglio_vuoto(sue) else "si"):
             return risposta("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
-        if no := di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)):
+        argomenti, col_nome, no = col_suo_nome.davanti(stato, argomenti, estranei.intera(stato))   # «un liceo per riga», e nella riga il liceo non c'era
+        tolto += col_nome
+        if no := no or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
         try:
             tipo, dati, descrizione = await asyncio.to_thread(

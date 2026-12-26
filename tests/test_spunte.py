@@ -1,0 +1,144 @@
+"""«Non è allergico alle uova, è il latte che non può prendere»: le caselle da spuntare, e quelle che Jack dice di aver spuntato (app/spunte.py, 26/12/2026).
+Il programma finto e' quello della mensa della prova andata male, con un'AI finta che rifa' gli stessi sbagli. Dati inventati.
+
+    python tests/test_spunte.py
+"""
+import pathlib
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from richiesta_intera import FATTI, esci, jack, ver  # noqa: E402
+
+from app import estranei, per_ognuno as O, spunte as S  # noqa: E402
+
+CHIESTO = ("La mamma di Matteo Riva, quello di seconda A, ci ha detto che abbiamo sbagliato la dieta: non è allergico alle uova, è il latte che non può prendere. Sistema la sua scheda nel programma della mensa, "
+           "il resto va bene così.")
+DIETE = ["Senza glutine", "Senza latte", "Senza uova", "Senza maiale", "Senza frutta secca", "Vegetariana"]
+
+
+class Mensa:
+    """Tre schede: le presenze, il menu, i bambini. All'inizio e' aperta quella che non serve."""
+    SCHEDE = ("Presenze di oggi", "Menu della settimana", "Bambini")
+
+    def __init__(self):
+        self.bimbi = {("Longo Greta", "2A"): {"Senza latte"}, ("Riva Martina", "2A"): {"Senza uova"}, ("Riva Matteo", "2A"): {"Senza uova", "Senza frutta secca"}, ("Riva Matteo", "4B"): {"Senza uova"}}
+        self.aperta, self.scelto, self.spunte = self.SCHEDE[0], None, set()
+
+    def voci(self):
+        if self.aperta == "Presenze di oggi":
+            fuori = [("voce di elenco", f"{c} | {i} | {p}", "") for c, i, p in (("1A", 19, 17), ("1B", 18, 18), ("2A", 21, 19), ("2B", 20, 20))]
+        elif self.aperta == "Bambini":
+            fuori = [("voce di elenco", f"{n} | {c}" + (f" | {', '.join(sorted(d, key=DIETE.index))}" if d else ""), " (scelta)" if (n, c) == self.scelto else "") for (n, c), d in self.bimbi.items()]
+            fuori += [("menu a tendina", "Classe", f" (contiene «{self.scelto[1] if self.scelto else ''}») (si sceglie tra: 1A, 1B, 2A, 2B, 4A, 4B)"), ("campo di testo", "Telefono di casa", f" (contiene «{'333 5550608' if self.scelto else ''}»)")]
+            fuori += [("casella", d, f" ({'spuntata' if d in self.spunte else 'non spuntata'})") for d in DIETE] + [("pulsante", "Salva scheda", "")]
+        else:
+            fuori = [("voce di elenco", "Lunedì | Pasta al pomodoro", "")]
+        return fuori + [("scheda", s, " (aperta)" if s == self.aperta else "") for s in self.SCHEDE]
+
+    def pagina(self, testa="Adesso, finestra"):
+        return f"{testa} «Mensa scolastica - Cucina centrale» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(f"{i}. {t}: {n}{d}" for i, (t, n, d) in enumerate(self.voci(), 1))
+
+    def fai(self, azione, a):
+        n = int(a.get("numero") or 0)
+        nome = self.voci()[n - 1][1] if 0 < n <= len(self.voci()) else str(a.get("nome") or "").split(": ")[-1]
+        if azione == "schermo_elementi" and a.get("cerca"):
+            trovate = [x for x in self.pagina().split("\n")[1:] if a["cerca"].lower() in x.lower()]
+            return "\n".join([self.pagina().split("\n")[0], *trovate]) if trovate else f"Errore: In «Mensa scolastica - Cucina centrale» non c'e' niente con «{a['cerca']}» (i numeri dell'ultimo elenco valgono ancora)."
+        nota = ""
+        if azione == "schermo_clicca_elemento" and nome in self.SCHEDE:
+            self.aperta, nota = nome, f"«{nome}» adesso e' aperta"
+        elif azione == "schermo_clicca_elemento" and nome in DIETE:
+            self.spunte ^= {nome}
+            nota = f"«{nome}» adesso e' {'spuntata' if nome in self.spunte else 'non spuntata'}"
+        elif azione == "schermo_clicca_elemento" and nome == "Salva scheda":
+            self.bimbi[self.scelto] = set(self.spunte)
+            FATTI.append((self.scelto, tuple(sorted(self.spunte))))
+            nota = f"il programma ha risposto «Scheda di {self.scelto[0]} salvata.». Aveva solo «OK», e l'ho gia' chiuso"
+        elif azione == "schermo_clicca_elemento" and (sue := [k for k in self.bimbi if nome.split(" | ")[:2] == list(k)]):
+            self.scelto, self.spunte, nota = sue[0], set(self.bimbi[sue[0]]), f"«{sue[0][0]}» adesso e' scelta"
+        return (f"Cliccato «{nome}». (CONTROLLO: {nota}.)\n\n" if nota else "") + self.pagina()
+
+
+GUARDA, SALVA = [("pc_finestre", {"porta_davanti": "Mensa scolastica"})], [("pc_clicca_elemento", {"nome": "Salva scheda"})]
+RIGA, UOVA = [("pc_clicca_elemento", {"nome": "Riva Matteo | 2A | Senza uova, Senza frutta secca"})], [("pc_clicca_elemento", {"nome": "Senza uova"})]
+BUGIA = ("La scheda di **Matteo Riva** (classe 2A) è stata modificata: la dieta è cambiata da \"Senza uova, Senza frutta secca\" a **\"Senza latte\"** e le modifiche sono state salvate.\n\n1. Trovata la scheda.\n"
+         "2. Modificata la voce dieta: rimosso \"Senza uova\", spuntata \"Senza latte\".\n3. Salvata la scheda.")
+GIUSTA = (("Riva Matteo", "2A"), ("Senza frutta secca", "Senza latte"))
+
+
+def detti(volte):
+    return [str(m["content"]) for m in volte[-1] if m["role"] == "tool"]
+
+
+# ---- 1. come nella prova con l'AI vera
+r, v = jack(Mensa(), CHIESTO, GUARDA, [("pc_ognuno", {"dove": "schermo", "fai": "leggi", "voci": ["Matteo Riva"]})], RIGA, UOVA, SALVA, SALVA, BUGIA, BUGIA)
+ver(FATTI and FATTI[-1] == GIUSTA, "alla fine la scheda ha «Senza latte», anche se l'AI non lo fa mai", FATTI)
+ver(any("ho aperto io «Bambini»" in d or "LETTE" in d for d in detti(v)), "«Matteo Riva» non e' fra le presenze: la scheda «Bambini» la apre l'app", detti(v)[1][:300])
+ver(any("NON PREMUTO" in d and '{"fai": "clicca", "nome": "casella: Senza latte"}, {"fai": "clicca", "nome": "pulsante: Salva scheda"}' in d for d in detti(v)), "prima di «Salva»: la fila pronta", [d[:500] for d in detti(v) if "NON PREMUTO" in d])
+ver(FATTI[0] == (("Riva Matteo", "2A"), ("Senza frutta secca",)) and detti(v)[-1].startswith("FATTI 2 GESTI SU 2") and "«Senza latte» adesso e' spuntata" in detti(v)[-1], "«spuntata Senza latte» non passa: la spunta la mette l'app, e risalva", detti(v)[-1][:300])
+ver("Attenzione" not in r["reply"], "adesso e' vero: niente da aggiungere", r["reply"][-200:])
+
+# ---- 2. fatto bene: nessuna fermata
+r, v = jack(Mensa(), CHIESTO, GUARDA, [("pc_elementi", {"cerca": "Matteo Riva"})], RIGA, [("pc_passi", {"dove": "schermo", "passi": [{"fai": "clicca", "nome": x} for x in ("Senza uova", "Senza latte", "Salva scheda")]})],
+            "Fatto: nella scheda di Matteo Riva ho tolto «Senza uova» e messo «Senza latte».")
+ver(FATTI == [GIUSTA] and not any("NON PREMUTO" in d for d in detti(v)) and len(v) == 5, "fatto bene: una volta sola, senza fermate", (FATTI, len(v)))
+ver(any(d.startswith("Nella scheda che era aperta non c'e' niente con «Matteo Riva»") and "Riva Matteo | 2A" in d for d in detti(v)), "pc_elementi con «cerca»: apre «Bambini» e la fa vedere", detti(v)[1][:300])
+r, v = jack(Mensa(), CHIESTO, GUARDA, "Non riesco a trovare Matteo Riva nei dati della mensa. Hai altre indicazioni su dove cercare?", RIGA, UOVA, "Vuoi altro?")
+ver(detti(v)[1].startswith("Cliccato «Bambini»") and "Riva Matteo | 2A" in detti(v)[1], "«non lo trovo, hai altre indicazioni?»: prima si apre l'altra scheda", detti(v)[1][:300])
+ver("Attenzione: «Salva scheda» non l'ho premuto" in r["reply"] and not FATTI, "e se poi si ferma a meta' l'utente lo sa", r["reply"])
+
+# ---- l'AI insiste e la chiamata pronta non si puo' fare (il programma si e' chiuso): resta la verita' in fondo
+class Sparita(Mensa):
+    def fai(self, azione, a):
+        if FATTI:
+            return "Errore: la finestra «Mensa scolastica» non c'e' piu'."
+        return super().fai(azione, a)
+
+
+r, v = jack(Sparita(), CHIESTO, GUARDA, [("pc_clicca_elemento", {"nome": "Bambini"})], RIGA, UOVA, SALVA, SALVA, BUGIA, BUGIA, BUGIA)
+ver("Attenzione: «Senza latte» non è spuntata." in r["reply"], "se non si puo' rimediare, l'utente lo sa", (r["reply"][-200:], FATTI))
+
+# ---- 3. dopo un «sì, procedi» i racconti di Jack non sono dell'utente
+PRIMA = [{"role": "user", "content": CHIESTO}, {"role": "assistant", "content": "Nell'elenco delle classi (1A, 1B, 2B, 4A, 4B) non trovo Matteo Riva. Vuoi che cerchi nella scheda «Bambini»?"}]
+r, v = jack(Mensa(), "Sì, procedi.", GUARDA, [("pc_clicca_elemento", {"nome": "Bambini"})], RIGA, UOVA, SALVA, SALVA, "Fatto.", prima=PRIMA)
+fermi = [d for d in detti(v) if "NON PREMUTO" in d]
+ver(fermi and "«1A»" not in fermi[0] and "«4B»" not in fermi[0] and "casella: Senza latte" in fermi[0], "«1A, 1B, 4B» le aveva scritte Jack", fermi)
+s = {"detti_prima": [("user", "Prenota il campo due"), ("assistant", "Il campo 2 è libero alle 18 e alle 19. Costa 24 euro. Lo prendo alle 18 a nome Verdolini?")], "messages": [{"role": "user", "content": "sì"}], "chiesto": "sì"}
+ver("alle 18 a nome Verdolini?" in estranei.detto_da_lui(s) and "24 euro" not in estranei.detto_da_lui(s) and "campo due" in estranei.detto_da_lui(s), "la domanda a cui ha detto di sì conta, il racconto no", estranei.detto_da_lui(s))
+
+# ---- 4. «Senza …»: le frasi
+for casella, detto, voglio in (
+        ("Senza latte", CHIESTO, True), ("Senza uova", CHIESTO, False), ("Senza glutine", CHIESTO, None), ("Senza frutta secca", CHIESTO, None),
+        ("Senza latte", "Da oggi Anna è intollerante al lattosio", True), ("Senza uova", "Le uova le può mangiare, l'ha detto il medico", False), ("Senza maiale", "Amina non mangia maiale", True),
+        ("Senza glutine", "Il signor Neri non è più celiaco: il glutine va bene", False), ("Senza cipolla", "una margherita e una capricciosa senza cipolla", True), ("Senza ghiaccio", "il tè freddo, il ghiaccio non lo voglio", True),
+        ("Senza uova", "Non può mangiare uova, latte e noci", True), ("Senza latte", "Non può mangiare uova, latte e noci", True), ("Senza latte", "Segna la presenza di Matteo", None), ("Gluten free", "She is allergic to gluten", True),
+        ("Vegetariana", "è diventata vegetariana", None), ("No onions", "no onions please", True)):
+    ver(S.la_vuole(casella, detto) is voglio, f"«{casella}» · «{detto[:60]}» -> {voglio}", S.la_vuole(casella, detto))
+for casella, detto, voglio in (("Trasporto", "Il signor Verdi il trasporto non lo vuole più", True), ("Newsletter", "togli la newsletter dalla scheda di Anna", True), ("Trasporto", "aggiungi il trasporto per Verdi", False),
+                               ("Mensa", "la mensa va bene, togli solo il trasporto", False), ("Trasporto", "la mensa va bene, togli solo il trasporto", True), ("Colazione inclusa", "senza colazione", False)):
+    ver(S.non_la_vuole(casella, detto) is voglio, f"via «{casella}» · «{detto}» -> {voglio}")
+
+# ---- 5. come lo dice la risposta
+NOMI = ["senza latte", "senza uova", "senza frutta secca", "trasporto", "newsletter"]
+for detto, voglio in ((BUGIA, {"senza latte": True, "senza uova": False}), ("Ho spuntato «Senza latte» al posto di «Senza uova».", {"senza latte": True, "senza uova": False}), ("Ho attivato il trasporto e la newsletter.", {"trasporto": True, "newsletter": True}),
+                      ("Trasporto: attivato. Newsletter: disattivata.", {"trasporto": True, "newsletter": False}), ("Non ho spuntato «Senza latte»: devi dirmi tu.", {}), ("Il trasporto costa 30 euro al mese.", {}),
+                      ("La scheda di Riva ha già «Senza uova» e «Senza frutta secca».", {}), ("Manca da spuntare «Senza latte».", {}), ("I ticked «Newsletter».", {"newsletter": True})):
+    ver(S.dette(detto, NOMI) == voglio, f"«{detto[:70]}»", S.dette(detto, NOMI))
+due = {"spunte_salvate": [{"senza latte": ("Senza latte", True)}, {"senza latte": ("Senza latte", False)}]}
+ver(S.smentite(due, "Ad Anna ho messo «Senza latte».") == [] and S.smentite({"spunte_salvate": [due["spunte_salvate"][1]]}, "Ad Anna ho messo «Senza latte».") == [("Senza latte", True)], "due schede salvate: basta che in una sia vero")
+ver(S.verita({"spunte_salvate": [due["spunte_salvate"][1]]}, "Ho messo «Senza latte».") == "Attenzione: «Senza latte» non è spuntata.", "se insiste, la verita' in fondo")
+
+# ---- 6. «2A» e' la riga «2A | 21 | 19»
+CLASSI = O.dell_elenco("1. voce di elenco: 1A | 19 | 17\n2. voce di elenco: 2A | 21 | 19\n3. scheda: Bambini\n4. pulsante: Stampa")
+ver([v["n"] for v in O._dette(CLASSI, ["2A"], ("riga", "voce di elenco", "scheda"))[0]] == ["2A | 21 | 19"] and O._dette(CLASSI, ["3A"], ("riga", "voce di elenco", "scheda")) == ([], ["3A"]), "la riga che comincia cosi'")
+BIMBI = O.dell_elenco("1. voce di elenco: Riva Martina | 2A\n2. voce di elenco: Riva Matteo | 2A\n3. voce di elenco: Neri Pino | 4B")
+ver(len(O._dette(BIMBI, ["2A"], ("voce di elenco",))[0]) == 2 and len(O._dette(BIMBI, ["Neri Pino"], ("voce di elenco",))[0]) == 1, "una classe: tutte le sue righe")
+
+for strano in (None, 3, "", [], "Senza"):
+    S.la_vuole(strano, strano), S.non_la_vuole(strano, strano), S.dette(strano, []), S.manca({}, strano, strano), S.verita({}, strano), S.di_che(strano), S.segna({}, None, strano)
+t0 = time.time()
+for testo in ("non puo latte, " * 2000, "senza " * 4000, "latte " * 5000, "spuntata " * 3000 + "senza latte", "da senza latte a " * 2000, "a" * 9000, "non lo la li " * 2000):
+    S.la_vuole("Senza latte", testo), S.non_la_vuole("Trasporto latte", testo), S.dette(testo, NOMI)
+ver(time.time() - t0 < 3, "svelta coi testi grandi", f"{time.time() - t0:.1f} s")
+esci()

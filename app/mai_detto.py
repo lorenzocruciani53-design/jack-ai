@@ -12,7 +12,7 @@ import datetime
 import difflib
 import re
 
-from . import dato_rimasto, date_campo, dieta, elenco_visto, fine_lavoro, pc_pagina, verita
+from . import controllo_finale, dato_rimasto, date_campo, dieta, elenco_visto, estranei, fine_lavoro, pc_pagina, verita
 
 _I = re.IGNORECASE
 _PERSONALI = re.compile(
@@ -223,10 +223,17 @@ _DOMANDA = re.compile(r"\?|？|\b(?:qual[ei]?|quant[oaie]|dove|quando|chi|cosa|c
 _TRA_VIRGOLETTE = re.compile(r"[«\"“„][^«»\"“”„\n]{0,200}[»\"”“]")
 
 
+# «Sistema la sua scheda», «correggi il telefono», «spunta senza latte»: chi lo chiede vuole che la scheda si salvi. All'inizio di una frase: «come si toglie la ruggine?» resta una domanda.
+_DA_SISTEMARE = re.compile(r"(?:^|[.!?;:,\n]|\b(?:e|poi|quindi|allora|jack|puoi|potresti|devi|please|and|then|y|et|und))\s{0,3}(?:mi |me lo |me la |ci |gli |le |can you |could you )?"
+                           r"(?:sistema(?:re|mi|gli|le|la|lo)?|corregg(?:i|ere|ila|ilo|imi)|aggiorna(?:re|mi|gli|le|la|lo)?|tog(?:li|liere|lila|lilo|limi)|spunta(?:re|la|lo|mi)?|segna(?:re|la|lo|mi)?|sposta(?:re|la|lo|mi)?|"
+                           r"rimett(?:i|ere|ila|ilo|imi)|sostitui(?:sci|re|scila|scilo)|attiva(?:re|la|lo|mi)?|disattiva(?:re|la|lo|mi)?|chiudi|chiudere|fix|update|remove|tick|untick|set|correct|arregla|actualiza|quita|corrige[rz]?|"
+                           r"enl[eè]ve|mets|korrigier\w{0,3}|aktualisier\w{0,3}|entfern\w{0,3}|corrija|atualiza|tira)\b", _I)
+
+
 def _vuole_sapere(chiesto: str) -> bool:
     """Ha chiesto soltanto un'informazione: niente da prenotare, da riempire o da mandare. I titoli tra virgolette non contano («Le parole che non ti ho mandato»)."""
     testo = _TRA_VIRGOLETTE.sub(" ", chiesto)
-    return bool(_DOMANDA.search(testo) or _GUARDA.match(testo)) and not _DA_FARE.search(testo) and not verita.ordina(chiesto)
+    return bool(_DOMANDA.search(testo) or _GUARDA.match(testo)) and not _DA_FARE.search(testo) and not verita.ordina(chiesto) and not _DA_SISTEMARE.search(testo)
 
 
 _GUARDA = re.compile(r"\W{0,3}(?:(?:jack|ciao|senti|scusa|per favore|mi|puoi|potresti|please|can you|could you|puedes|peux-tu|kannst du)\W{1,3}){0,4}(?:guarda|controlla|verifica|vedi|leggi|dimmi|dirmi|dire|trova|cerca|"
@@ -260,7 +267,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
 
 def _non_mandare(stato: dict, nome: str, a: dict, chiesto: str) -> str:
     bottone = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
-    if not fine_lavoro._CHIUDE.search(bottone) or dato_rimasto._NON_UN_MODULO.search(bottone) or not _vuole_sapere(chiesto):
+    if not fine_lavoro._CHIUDE.search(bottone) or dato_rimasto._NON_UN_MODULO.search(bottone) or not _vuole_sapere(chiesto) or not _vuole_sapere(estranei.chiesto_da_lui(stato) or chiesto):   # il «?» poteva essere di Jack
         return ""
     elenco = elenco_visto._elenco(stato, nome, a)
     if not any(v[0] in dato_rimasto._CAMPI and personale(v[1], elenco) for v in elenco.values()):

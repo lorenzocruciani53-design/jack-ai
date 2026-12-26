@@ -237,13 +237,18 @@ def confronto(stato: dict, chiesto, uno: str = "") -> dict | None:
     tutti = {n for v in ha.values() for n in v}
     if detto := _quanti_detti(chiesto):
         tutti = set(range(1, detto + 1)) if tutti and tutti <= set(range(1, detto + 1)) and len(tutti) * 2 > detto else tutti
-    pieno = {n: max((v[n][1] for v in ha.values() if n in v), default=0) for n in tutti}
+    adesso = _il_file_di_adesso(stato, insieme)
+    ordine = _in_fila(lette, [d for d in insieme if d != adesso])
     righe = []
     for d in insieme:
         manca = {n for n in tutti if n not in ha[d]}
-        righe.append((d, manca, {n for n in tutti - manca if ha[d][n][1] * 4 < pieno[n] and pieno[n] - ha[d][n][1] > 80}))   # il titolo c'e', il testo sotto no
-    adesso = _il_file_di_adesso(stato, insieme)
-    ordine = _in_fila(lette, [d for d in insieme if d != adesso])
+        # Il titolo c'e', il testo sotto no. Si guarda com'era PRIMA: un capitolo di due righe che poi e' diventato di dieci non e' vuoto, e' cresciuto (26/12/2026: «nessuna versione ha tutto»,
+        # e quella giusta era li'). Senza un ordine, e contro quelle dopo, conta solo se e' rimasto quasi niente.
+        di_prima = [x for x in ordine[:ordine.index(d)]] if d in ordine else ordine
+        pieno = {n: max((ha[x][n][1] for x in di_prima if n in ha[x]), default=0) for n in tutti}
+        massimo = {n: max((v[n][1] for v in ha.values() if n in v), default=0) for n in tutti}
+        vuoti = {n for n in tutti - manca for quanto in [ha[d][n][1]] if quanto * 4 < pieno[n] and pieno[n] - quanto > 80 or quanto < 30 and quanto * 4 < massimo[n] and massimo[n] - quanto > 80}
+        righe.append((d, manca, vuoti))
     righe.sort(key=lambda r: (r[0] == adesso, ordine.index(r[0]) if ordine and r[0] in ordine else 0))
     intere = [d for d, manca, vuoti in righe if not manca and not vuoti and d != adesso] if parola else []
     return {"parola": parola, "righe": righe, "tutti": tutti, "intere": intere, "ordine": bool(ordine), "buona": intere[-1] if intere and (ordine or len(intere) == 1) else "", "adesso": adesso,

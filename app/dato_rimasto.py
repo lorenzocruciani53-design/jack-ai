@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 
 from . import elenco_visto, fine_lavoro, ora_giusta, pc_pagina, quando_detto, quanto_in_tutto
+from . import spunte as le_spunte
 
 PRIMA = "NON PREMUTO: prima controlla."   # ragionamento.Quaderno: la seconda volta lo stesso gesto e' quello giusto
 _PREME = ("pc_browser_clicca", "pc_clicca_elemento")
@@ -208,7 +209,9 @@ def _da_spuntare(elenco: dict, toccati: set, detto: str) -> list[str]:
     """Le caselle e le scelte di cui ha parlato e che non sono spuntate. In un gruppo se ne sceglie una sola: se quella presa va bene, le altre non mancano."""
     fuori = []
     for n, v in elenco.items():
-        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _la_vuole(_la_cosa(v[1], elenco) if v[0] == "casella" else v[1], detto) or not _all_ora_giusta(v[1], detto):
+        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _all_ora_giusta(v[1], detto):
+            continue
+        if not (_la_vuole(_la_cosa(v[1], elenco) if v[0] == "casella" else v[1], detto) if (vuole := le_spunte.la_vuole(v[1], detto)) is None else vuole):   # «Senza latte»: del latte dice di no, quindi si'
             continue
         gruppo = []
         for passo in (-1, 1) if v[0] == "scelta" else ():
@@ -219,6 +222,11 @@ def _da_spuntare(elenco: dict, toccati: set, detto: str) -> list[str]:
         if not any(g[2] == "scelta" and _ne_ha_parlato(g[1], detto) and _all_ora_giusta(g[1], detto) for g in gruppo):
             fuori.append(v[1])
     return fuori
+
+
+def _da_togliere(elenco: dict, toccati: set, detto: str) -> list[str]:
+    """Le caselle ancora spuntate di quello che l'utente non vuole (piu')."""
+    return [v[1] for v in elenco.values() if v[0] == "casella" and v[2].startswith("spuntat") and _piano(v[1]) not in toccati and le_spunte.non_la_vuole(v[1], detto)]
 
 
 _CAMPO_TELEFONO = re.compile(r"(?i)\b(?:telefon\w*|cellular\w*|cell|tel|phone|mobile|handy|m[óo]vil|celular|portable|recapito|whatsapp)\b")
@@ -403,6 +411,8 @@ def appena_aperta(stato: dict, nome: str, a: dict, esito: str, chiesto) -> str:
     note = [*_conta_rimasta(elenco, toccati, detto), *_fuori_posto(elenco, chiesto)[:2], *(f"In «{n[:60]}» c'e' «{v[:60]}», e l'utente ha detto «{altra[:60]}», che e' fra le scelte." for n, v, altra in rimasti[:4] if altra)]
     if spunte := _da_spuntare(elenco, toccati, detto):
         note.append(f"Non spuntate, e l'utente ne ha parlato: {fila(spunte[:4])}.")
+    if via := _da_togliere(elenco, toccati, detto):
+        note.append(f"Ancora spuntate, e l'utente non le vuole: {fila(via[:4])}.")
     return ("\nDA SISTEMARE QUI, da quello che ha detto l'utente: " + " ".join(note)) if note else ""
 
 
@@ -508,7 +518,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     mancano = [d for d in dati(chiesto) if _piano(d) not in nomi and not _c_e(d, scritte, titoli, cifre)] if vuoti else []
     obbligati = [n for n in vuoti if n in elenco_visto.obbligatori(stato, nome, a)]
     parlati = [n for n in vuoti if _ne_ha_parlato(n, detto) or n in obbligati]
-    spunte = _da_spuntare(elenco, toccati, detto)
+    spunte, via = _da_spuntare(elenco, toccati, detto), _da_togliere(elenco, toccati, detto)
     # «Cliente dal» ha gia' dentro la data di oggi: il programma non si lamenta, e quella giusta non c'e' da nessuna parte.
     ferme = [(v[1], v[2]) for v in elenco.values() if v[0] in _CAMPI and _UNA_DATA.fullmatch(v[2]) and _piano(v[1]) not in toccati]
     giorni = set().union(*map(_giorni, messi)) if ferme or vuoti else set()
@@ -518,11 +528,14 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     rimasti, altri = _menu_rimasti(stato, nome, a, elenco, chiesto, detto, toccati, (parole, cifre), nomi)
     mancano = [*dict.fromkeys([*mancano, *altri, *_ore_rimaste(elenco, vuoti, messi, chiesto)])]
     storti = [*_conta_rimasta(elenco, toccati, detto), *_fuori_posto(elenco, chiesto)]
-    if not (mancano or parlati or spunte or date or rimasti or storti):
+    if not (mancano or parlati or spunte or via or date or rimasti or storti):
         return ""
     stato["ricontrollati"].add(chi)
+    # Si sa tutto: le caselle, le voci giuste e il pulsante, in una chiamata pronta. A parole un'AI piccola ripremeva «Salva» e basta (26/12/2026).
+    pronta = "" if mancano or parlati or date or storti or not all(altra for _n, _v, altra in rimasti) else \
+        le_spunte.pronta(elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a), elenco, bottone, [*spunte[:4], *via[:4]], [(n, altra) for n, _v, altra in rimasti[:4]])
     return (f"{PRIMA} «{bottone[:40]}» non e' ancora partito, perche' "
-            + ("quello che ha detto l'utente non e' finito tutto al suo posto." if mancano or date or rimasti or spunte or storti or set(parlati) - set(obbligati) else "c'e' ancora un campo obbligatorio vuoto.")
+            + ("quello che ha detto l'utente non e' finito tutto al suo posto." if mancano or date or rimasti or spunte or via or storti or set(parlati) - set(obbligati) else "c'e' ancora un campo obbligatorio vuoto.")
             + (f" Campi ancora vuoti: {fila(quali)}." if (quali := vuoti[:6] if mancano or date and not ferme else parlati) else "")
             + (f" Obbligatori: {fila(obbligati[:6])}; se l'utente non ha detto che cosa metterci, non inventarlo: chiediglielo." if obbligati else "")
             + "".join(f" {s}" for s in storti[:3])
@@ -530,5 +543,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
             + "".join(f" In «{n[:60]}» c'e' ancora «{v[:60]}»" + (f", e l'utente ha detto «{altra[:60]}», che e' fra le scelte." if altra else ".") for n, v, altra in rimasti[:4])
             + (f" Detto dall'utente e non scritto da nessuna parte: {fila([*mancano, *date][:6])}." if mancano or date else "")
             + (f" Non spuntate, e l'utente ne ha parlato: {fila(spunte[:4])}." if spunte else "")
+            + (f" Ancora spuntate, e l'utente non le vuole: {fila(via[:4])}." if via else "")
             + (f" Una tendina si riempie cosi': {elenco_visto.si_riempie(stato, nome, a, tendine[:2])}." if tendine else "")
-            + f" Metti al suo posto quello che manca, tutto in una fila sola di pc_passi con «{bottone[:40]}» in fondo. Se invece va bene cosi', premi di nuovo «{bottone[:40]}»: questa volta parte.")
+            + (f" Tutto insieme, gia' pronto: {pronta}\nSe invece" if pronta else f" Metti al suo posto quello che manca, tutto in una fila sola di pc_passi con «{bottone[:40]}» in fondo. Se invece")
+            + f" va bene cosi', premi di nuovo «{bottone[:40]}»: questa volta parte.")

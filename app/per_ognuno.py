@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import del_gruppo, elenco_visto, estranei, fine_lavoro, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
+from . import col_suo_nome, del_gruppo, elenco_visto, estranei, fine_lavoro, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
 from .quale_riga import liscio
 
 NOME = "pc_ognuno"
@@ -73,12 +73,21 @@ def gruppo(voci: list[dict], tipi=("link",)) -> list[dict]:
     return max(migliori, key=len, default=[])
 
 
+def _con_la_cella(voci: list[dict], voluto: str) -> list[dict]:
+    """«2A» e' la riga «2A | 21 | 19»: la prima casella, se no quella che ce l'ha dentro uguale. Era li' davanti, e la risposta era «in questa finestra non c'e' «2A»» (26/12/2026)."""
+    voluto = pc_pagina.piano(voluto)
+    for quante in (1, None):
+        if trovate := [v for v in voci if " | " in v["n"] and voluto in [pc_pagina.piano(c) for c in v["n"].split(" | ")[:quante]]]:
+            return trovate
+    return []
+
+
 def _dette(voci: list[dict], dette: list[str], tipi) -> tuple[list[dict], list[str]]:
     """(le voci dell'elenco coi nomi che ha detto l'AI, i nomi che non ci sono)."""
     buone, scelte, mancano = [v for v in voci if v["t"] in tipi], [], []
     for d in dette:
         voluto = _pulito(re.sub(r"^\s*\d{1,4}\.\s+(?:[a-z ]{3,16}:\s+)?", "", d))
-        trovate = pc_pagina.con_nome(buone, voluto) or [v for v in buone if v["g"] and pc_pagina.con_nome([{"n": v["g"]}], voluto)]
+        trovate = _con_la_cella(buone, voluto) or pc_pagina.con_nome(buone, voluto) or [v for v in buone if v["g"] and pc_pagina.con_nome([{"n": v["g"]}], voluto)]
         scelte += trovate if len(dette) == 1 else trovate[:1]
         if not trovate:
             mancano.append(d)
@@ -185,7 +194,7 @@ async def _tutte(stato: dict, a: dict, uno, dico) -> str:
         return ("Errore: " + (f"in questa pagina non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}. " if mancano else "in questa pagina non c'e' un elenco di voci che si somigliano. ")
                 + (f"I link sono: {', '.join(f'«{n[:60]}»' for n in link)}. Rifai la chiamata con in «voci» quelli da aprire." if link else "Apri prima la pagina con l'elenco."))
     come, viste, lette, no, pagina, altre = _come_quelle(scelte), set(), [], [], 1, bool(a.get("voci") is None or len(dette) == 1)
-    solo, altri = str(a.get("solo") or ""), []   # «tutti i licei»: gli istituti tecnici dello stesso elenco non si aprono
+    solo, altri = (s if " " not in (s := str(a.get("solo") or "").strip()) else ""), []   # «tutti i licei»: gli istituti tecnici dello stesso elenco non si aprono
     limite = min(MASSIMO, a["al_massimo"]) if isinstance(a.get("al_massimo"), int) and a["al_massimo"] > 0 else MASSIMO   # quando lo fa l'app da sola ne legge meno (al_posto_suo.subito)
     casa = (stato.get("dove_pc") or {}).get(chi) or ""
     while True:
@@ -233,6 +242,7 @@ async def _tutte(stato: dict, a: dict, uno, dico) -> str:
     if not lette:
         return "Errore: non sono riuscito ad aprirne nessuna. " + "; ".join(no[:4])
     stato["ognuno_letti"] = len(lette)
+    col_suo_nome.segna(stato, lette)
     stato.setdefault("ognuno_pagine", {}).update({u: (n, "\n".join(righe)[:3000]) for n, u, righe in lette})
     restano = [etichetta(v) for v in scelte if not any(n.startswith(etichetta(v)) for n, _u, _r in lette) and etichetta(v) not in altri][:20] if len(lette) + len(no) >= limite else []
     continua = len(lette) + len(no) >= limite and not restano and altre and bool(come) and pagina < PAGINE and any(_AVANTI.match(v["n"]) for v in dell_elenco(testo))
@@ -259,8 +269,16 @@ async def _leggi_programma(stato: dict, a: dict, uno, dico) -> str:
     else:
         righe = [v for v in voci if v["t"] == "riga"]
         scelte, mancano = righe if len(righe) >= 2 else [v for v in voci if v["t"] in ("voce di elenco", "voce", "scheda")], []
+    from . import al_posto_suo, fine_lavoro as _fine   # solo qui: si appoggiano a questo
+    if not scelte and mancano and (altra := al_posto_suo.scheda_da_aprire(stato)):   # «Matteo Riva» non e' fra le presenze: c'e' la scheda «Bambini», mai aperta
+        r = await fai(*altra)
+        if not r.startswith(_NON_ANDATO):
+            voci = dell_elenco(r)
+            scelte, mancano = _dette(voci, dette, ("riga", "voce di elenco", "voce", "scheda", "link", "pulsante"))
+            if not scelte:
+                return f"Nella scheda che era aperta non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}. Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{r}"
     if not scelte:
-        return "Errore: " + (f"in questa finestra non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}." if mancano else "in questa finestra non c'e' un elenco.") + " Metti in «voci» le righe, le schede o le voci da aprire, coi nomi dell'elenco che hai davanti."
+        return "Errore: " + (f"in questa finestra non c'e' {', '.join(f'«{m[:60]}»' for m in mancano[:4])}." if mancano else "in questa finestra non c'e' un elenco.") + " Metti in «voci» le righe, le schede o le voci da aprire, coi nomi dell'elenco che hai davanti." + (f" {altrove}" if mancano and (altrove := _fine._dove_altro(stato)) else "")
     lette, no = [], []
     for v in scelte[:MASSIMO]:
         nome = v["n"].split(" | ")[0].strip() if v["t"] == "riga" and sum(x["n"].split(" | ")[0].strip() == v["n"].split(" | ")[0].strip() for x in voci if x["t"] == "riga") == 1 else v["n"]
@@ -283,6 +301,7 @@ async def _leggi_programma(stato: dict, a: dict, uno, dico) -> str:
                 await fai("pc_finestre", {"porta_davanti": casa})
     if not lette:
         return "Errore: non sono riuscito ad aprirne nessuna. " + "; ".join(no[:3]) + (" Se si aprono con un pulsante o da un menu, metti il suo nome in «apri»." if not apri else "")
+    col_suo_nome.segna(stato, lette)
     return (f"LETTE {len(lette)} VOCI SU {len(scelte)}, una per una. Di ognuna c'e' qui sotto quello che cambia dalle altre: usa questo, non riaprirle.\n" + _insieme(lette, str(a.get("cerca") or ""))
             + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {n: righe for n, _u, righe in lette}) + del_gruppo.aggiungi(stato, estranei.intera(stato), {n: righe for n, _u, righe in lette})
             + (f"\n\nNON APERTE: {'; '.join(no[:8])}" if no else "") + (f"\n\nNell'elenco non c'e': {', '.join(f'«{m[:60]}»' for m in mancano[:6])}." if mancano else "")

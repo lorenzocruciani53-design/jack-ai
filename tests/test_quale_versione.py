@@ -46,6 +46,24 @@ ver("Confronto fatto dall'app fra 3 versioni" in r and "MANCA 7-10" in r and '"i
 r = [leggi(s, azione="leggi", file=[f"Documenti/Nonno/{n}"]) for n in ("ricordi.txt", "Copie/ricordi 15 dicembre.txt")][-1]
 ver("fra 5 versioni" in r and "(il file di adesso)" in r and GIUSTA in r, "e letti uno per volta si sommano", r[-1100:])
 
+# ---- un capitolo di due righe che poi e' cresciuto non e' «vuoto» (26/12/2026: «nessuna versione ha tutto», e quella giusta era li')
+CORTA, LUNGA = "Che le cose si aggiustano quasi sempre, e che quando non si aggiustano ci si abitua.", "Che le cose si aggiustano quasi sempre. " + "Ho imparato anche a chiedere scusa per primo, che costa poco. " * 6
+def libro(quali, ultimo):
+    return "RICORDI\n\n" + "\n\n".join(f"Capitolo {n} - {FATTI[n - 1]}\n" + (ultimo if n == 10 else "Eravamo in quaranta in una stanza sola, dalla prima alla quinta.") for n in quali)
+d = nonno()
+for nome, quali, ultimo in (("Copie/ricordi 12 dicembre", range(1, 11), CORTA), ("Copie/ricordi 15 dicembre", range(1, 11), CORTA), ("Copie/ricordi 17 dicembre", range(1, 11), CORTA), ("Copie/ricordi 20 dicembre", (1, 2, 3, 5, 6, 7, 8, 9, 10), LUNGA),
+                            ("Copie/ricordi 22 dicembre", (1, 2, 3, 5, 6, 7, 10), LUNGA), ("ricordi", (1, 2, 3, 5, 7, 10), LUNGA)):
+    (d / f"{nome}.txt").write_text(libro(quali, ultimo), encoding="utf-8")
+s = stato(RICORDI)
+leggi(s, azione="elenca", cartella="Documenti/Nonno")
+r = leggi(s, azione="elenca", cartella="Documenti/Nonno/Copie")
+ver("«ricordi 17 dicembre.txt»: Capitolo 1-10, c'e' tutto <- L'ULTIMA COMPLETA" in r and GIUSTA in r and "Nessuna versione" not in r, "e' cresciuto dopo: quella del 17 ha tutto", r[-1100:])
+(d / "Copie" / "ricordi 22 dicembre.txt").write_text(libro(range(1, 11), "Che"), encoding="utf-8")
+s = stato(RICORDI)
+leggi(s, azione="elenca", cartella="Documenti/Nonno")
+r = leggi(s, azione="elenca", cartella="Documenti/Nonno/Copie")
+ver("«ricordi 22 dicembre.txt»: Capitolo 1-10, 10: c'e' il titolo ma il testo quasi no" in r and "«ricordi 17 dicembre.txt»: Capitolo 1-10, c'e' tutto <- L'ULTIMA COMPLETA" in r, "svuotato dopo: quello si'", r[-1100:])
+
 # ---- la versione sbagliata non si mette: senza averle lette, le legge l'app
 for a in ({"azione": "copia", "file": ["Documenti/Nonno/Copie/ricordi 20 dicembre.txt"], "in": "Documenti/Nonno"},
           {"azione": "copia", "file": ["ricordi 20 dicembre.txt"], "cartella": "Documenti/Nonno/Copie", "in": "Documenti/Nonno/ricordi.txt", "sostituisci": True},

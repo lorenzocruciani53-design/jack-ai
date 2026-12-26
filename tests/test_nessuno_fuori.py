@@ -4,6 +4,7 @@ import sys
 src = open(__file__.replace("test_nessuno_fuori.py", "test_file_intere.py"), encoding="utf-8").read().split("# ---- 1. i nomi dei canti")[0]
 exec(compile(src, "test_file_intere.py", "exec"))   # l'AI finta e la casa finta: jack(), guarda(), cambia(), nomi()
 import datetime  # noqa: E402
+import json  # noqa: E402
 
 import openpyxl  # noqa: E402
 
@@ -40,8 +41,10 @@ d = prepara()
 r, v = jack(SOCI, *LEGGE, [TRE], FINITO, [compila(RIGA("Haddad", "Samira", "30/01/1995", "333 5550342")), cambia(azione="scrivi", file=["Documenti/Escursionisti/da richiamare.txt"], testo="Marini Carla: manca il telefono\nGalli Oreste: manca la data di nascita")],
             "Ho aggiunto Testa, De Luca, Neri e Haddad; Marini e Galli sono in «da richiamare».")
 n = "\n".join(note(v))
-ver("«da richiamare»" in n and "Documenti/Escursionisti/da richiamare.txt" in n, "l'elenco chiesto per nome non c'e': si dice, con la chiamata pronta e accanto al foglio", n)
-ver(all(x in n for x in ("Haddad", "Marini", "Galli")) and not any(x in n for x in ("Longo", "Riva", "Testa", "Neri")), "chi non e' finito da nessuna parte: non chi nel foglio c'era gia', ne' chi ha appena messo", n)
+passi = [json.loads(c["function"]["arguments"]) for m in v[-1] for c in m.get("tool_calls") or ()]
+ver({"azione": "scrivi", "file": ["Documenti/Escursionisti/da richiamare.txt"], "testo": "Marini Carla: manca telefono\nGalli Oreste: manca data di nascita (telefono: 333 5550346)"} in passi,
+    "l'elenco chiesto per nome non c'e': lo scrive l'app, accanto al foglio, con chi non ha messo tutto", passi)
+ver("Haddad" in n and not any(x in n for x in ("Marini", "Galli", "Longo", "Riva", "Testa", "Neri")), "chi non e' finito da nessuna parte: non chi e' appena entrato nell'elenco, ne' chi nel foglio c'era gia', ne' chi ha appena messo", n)
 ver(soci(d) == ["Testa Bruno", "De Luca Pietro", "Neri Agata", "Haddad Samira"] and (d / "da richiamare.txt").is_file(), "e alla fine ci sono tutti", (soci(d), nomi(d)))
 ver(len(note(v)) == 1, "un controllo solo, non uno per ognuno", note(v))
 
@@ -50,6 +53,18 @@ d = prepara()
 r, v = jack(SOCI, *LEGGE, [compila(*TRE[1]["righe"], RIGA("Haddad", "Samira", "30/01/1995", "333 5550342")), cambia(azione="scrivi", file=["Documenti/Escursionisti/da richiamare.txt"], testo="Marini Carla: manca il telefono\nGalli Oreste: manca la data di nascita")],
             "Ho aggiunto quattro persone e segnato le altre due in «da richiamare».")
 ver(not note(v), "tutto a posto: nessun controllo", note(v))
+
+# ---- l'AI insiste a raccontarlo e l'elenco non lo scrive: lo scrive l'app, coi moduli davanti (26/12/2026: «sono stati segnati in «da richiamare»», e il file non c'era)
+d = prepara()
+r, v = jack(SOCI, *LEGGE, [compila(*TRE[1]["righe"], RIGA("Haddad", "Samira", "30/01/1995", "333 5550342"))], FINITO, FINITO, FINITO)
+testo = (d / "da richiamare.txt").read_text(encoding="utf-8") if (d / "da richiamare.txt").exists() else ""
+ver(testo.strip().splitlines() == ["Marini Carla: manca telefono", "Galli Oreste: manca data di nascita (telefono: 333 5550346)"], "l'elenco lo scrive l'app: chi, che cosa manca e il telefono se c'e'", (testo, note(v)))
+ver("Attenzione" not in r["reply"], "e la risposta adesso e' vera", r["reply"][-200:])
+ver(N.verita(st_ := {"scritti_davvero": [], "documenti_letti": {}}, "Fatto.", SOCI) == "Attenzione: «da richiamare» non l'ho ancora scritto.", "se proprio non si puo', l'utente lo sa", N.verita(st_, "Fatto.", SOCI))
+MODULI_VUOTI = {f"Documenti/Gita/m{i}.txt": f"Modulo\nAlunno: {a}\nTelefono: {t}\nClasse: {c}\nFirma: ______" for i, (a, t, c) in enumerate((("Bini Carlotta", "333 5550101", "2A"), ("Conti Ada", "", "2A"), ("Greco Ivo", "333 5550103", "____"), ("Sala Nico", "333 5550104", "3B")), 1)}
+for chiesto, voluto in (("Se manca il telefono segnalo a parte in un elenco, chiamalo «mancanti»", "Conti Ada: manca telefono"), ("I moduli incompleti mettili in un elenco, chiamalo «mancanti»", "Conti Ada: manca telefono\nGreco Ivo: manca classe (telefono: 333 5550103)"),
+                        ("List the forms with something missing in a file called «mancanti»", "Conti Ada: missing telefono\nGreco Ivo: missing classe (telefono: 333 5550103)"), ("Fammi un elenco di tutti, chiamalo «mancanti»", "")):
+    ver(N.chi_non_ha_messo_tutto({"documenti_letti": MODULI_VUOTI}, chiesto) == voluto, f"«{chiesto[:50]}»", N.chi_non_ha_messo_tutto({"documenti_letti": MODULI_VUOTI}, chiesto))
 
 # ---- le regole, una per una
 st = lambda scritti=(), letti=None, **x: {"scritti_davvero": [{"testo": t, "detto": "PC1: Scritto in Documenti/Gita/x.txt", "file": f, "nuovo": n} for t, f, n in scritti], "documenti_letti": letti or {}, "letti_pc": [], **x}  # noqa: E731

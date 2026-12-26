@@ -137,16 +137,24 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
         if _pieno(a.get(resto)) or len(valori) == 1:
             comuni = {k: v for k, v in a.items() if k in _DI_TUTTI and k in _dati(t) or k in _dati(t)}
             return con_quel_dato[0], {**comuni, resto: a.get(resto) or valori[0]}
+    if detta := _con_una_scelta(pulito, a, famiglia):
+        return detta
     vicini = _vicini(pulito, famiglia) if famiglia else []
     if detta := _azione(pulito, famiglia, solo=not vicini):
         t = per_nome[detta[0]]
         dati = argomenti(t, {**a, "azione": detta[1]})
         if all(k in _dati(t) or k in _DI_TUTTI for k in dati) and any(_pieno(v) for k, v in dati.items() if k != "azione" and k not in _DI_TUTTI):
             return detta[0], dati
-    vicini = vicini or _vicini(pulito, per_nome)   # «cerca_web» e' «ricerca_web»: un'altra famiglia, quasi lo stesso nome
+    senza_testa = re.sub(r"\A(?:pc|jack|browser|app)_", "", pulito)   # «pc_crea_file»: e' crea_file
+    vicini = [senza_testa] if senza_testa != pulito and senza_testa in per_nome else vicini or _vicini(pulito, per_nome)   # «cerca_web» e' «ricerca_web»: un'altra famiglia, quasi lo stesso nome
+    somiglia = lambda n: difflib.SequenceMatcher(None, pulito, n).ratio()  # noqa: E731
+    if len(vicini) == 2 and somiglia(vicini[0]) >= .9 and somiglia(vicini[0]) - somiglia(vicini[1]) >= .06:
+        vicini = vicini[:1]
     if len(vicini) == 1:
         t = per_nome[vicini[0]]
         dati = argomenti(t, a)
+        if somiglia(vicini[0]) >= .9:   # «pc_ogniuno» e' pc_ognuno, una lettera di troppo: un dato in piu' non fa pensare a un altro strumento (26/12/2026)
+            dati = {k: v for k, v in dati.items() if k in _dati(t) or k in _DI_TUTTI}
         if all(_pieno(dati.get(k)) for k in _obbligatori(t)) and all(k in _dati(t) or k in _DI_TUTTI for k in dati):
             return vicini[0], dati
     return None
@@ -169,6 +177,24 @@ def _da_aprire(a: dict) -> tuple[str, dict] | None:
 _SCORRE = {"pc_elementi": "pc_scorri", "pc_leggi_schermo": "pc_scorri", "pc_guarda_schermo": "pc_scorri", "pc_browser_elementi": "pc_browser_scorri",
            "pc_browser_leggi": "pc_browser_scorri", "pc_browser_guarda": "pc_browser_scorri"}
 _DI_FILE = {"file", "files", "cartella", "cartelle", "documento", "documenti", "zip"}
+
+
+def _con_una_scelta(nome: str, a: dict, famiglia: dict) -> tuple[str, dict] | None:
+    """«pc_browser_passi» e' pc_passi con dove = browser: il nome vero c'e' tutto, e la parola in piu' e' una scelta di uno dei suoi dati (26/12/2026: richiamato dieci volte di fila, e la cassetta
+    della spesa e' rimasta com'era)."""
+    pezzi, trovati = nome.split("_")[1:], []
+    for n, t in famiglia.items():
+        suoi = n.split("_")[1:]
+        resto = [p for p in pezzi if p not in suoi]
+        scelte = {k: p for p in resto for k, d in _dati(t).items() if k != "azione" and p in map(str, d.get("enum") or [])}
+        if suoi and resto and set(suoi) <= set(pezzi) and len(scelte) == len(resto):
+            trovati.append((len(suoi), n, scelte))
+    trovati.sort(key=lambda x: x[0], reverse=True)
+    if not trovati or len(trovati) > 1 and trovati[0][0] == trovati[1][0]:
+        return None
+    _quanti, n, scelte = trovati[0]
+    dati = argomenti(famiglia[n], {**scelte, **{k: v for k, v in a.items() if _pieno(v)}})
+    return (n, dati) if all(_pieno(dati.get(k)) for k in _obbligatori(famiglia[n])) and all(k in _dati(famiglia[n]) or k in _DI_TUTTI for k in dati) else None
 
 
 def _azione(nome: str, famiglia: dict, solo: bool) -> tuple[str, str] | None:
@@ -199,12 +225,12 @@ def simili(nome: str, tools: list[dict], quanti: int = 3) -> str:
     per_nome = {t["function"]["name"]: t for t in tools}
     pulito = _PREFISSI.sub("", str(nome or "")).replace("-", "_").lower()
     testa, _, resto = pulito.partition("_")
-    famiglia = [n for n in per_nome if n.startswith(testa + "_")] or list(per_nome)
+    famiglia = [n for n in per_nome if n.startswith(testa + "_") or n == resto] or list(per_nome)
     pezzi = {p[:5] for p in resto.split("_") if len(p) > 3}
     voti = []
     for i, n in enumerate(famiglia):
         t = per_nome[n]
         testo = " ".join([n, *_dati(t), str(t["function"].get("description") or "")]).lower()
-        voti.append((sum(p in n for p in pezzi) * 3 + sum(p in testo for p in pezzi) + difflib.SequenceMatcher(None, pulito, n).ratio(), -i, n))
+        voti.append((9 * (n == resto) + sum(p in n for p in pezzi) * 3 + sum(p in testo for p in pezzi) + difflib.SequenceMatcher(None, pulito, n).ratio(), -i, n))
     scelti = [n for v, _i, n in sorted(voti, reverse=True)[:quanti] if v >= 0.6]
     return "; ".join(f"{n} ({' '.join(str(per_nome[n]['function'].get('description') or '').split())[:150]})" for n in scelti)

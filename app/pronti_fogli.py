@@ -92,6 +92,35 @@ _DENTRO = (  # il cambiamento va fatto li' dentro: «aggiungi a cassa.xlsx», «
     re.compile(rf"{_NEL_FOGLIO.pattern}[^.;:!?\n]{{0,60}}?[ ,:]\s*(?:\w+\s+){{0,3}}?(?:riport|compil|complet|riemp|inseri|segna|aggiung|aggiorn|trascriv|metti|scriv|registr|annot|togli|elimin|cancell|correg|cambi|modific|fill|add|enter|updat)\w*", _I))
 
 
+_NON_C_E = re.compile(r"\AErrore: [^\n]{0,300}\bnon (?:c'e'|esiste\b|lo trovo\b|trovo\b)", re.I)
+
+
+def tutto_nuovo(nome: str, a: dict, esito, chiesto) -> dict | None:
+    """Voleva aggiungere le righe a un foglio che non c'e' ancora, o l'ha scritto come testo: con le righe gia' in mano il foglio nuovo si fa subito, senza un altro giro (26/12/2026: tredici
+    domande per arrivarci). Gli argomenti di crea_file. None = no, o le righe non sono complete."""
+    from . import nella_cartella, tabelle_scritte   # solo qui: si appoggiano a questo
+    chiesto, esito = str(chiesto or ""), str(esito or "")
+    file = a.get("file")
+    file = str(file if isinstance(file, str) else next(iter(file or []), "")) if isinstance(file, (str, list)) else ""
+    solo = re.split(r"[\\/]", file)[-1]
+    titolo = re.sub(r"\.[A-Za-z]{2,5}\Z", "", solo).strip()
+    if not titolo or not nella_cartella.da_creare(chiesto) or nella_cartella.formato(solo) not in ("excel", ""):
+        return None
+    if nome == NOME and _NON_C_E.match(esito) and a.get("che") in ("aggiungi", "compila", None, "") and isinstance(a.get("righe"), list):
+        if liscio(solo) in liscio(chiesto) and not re.search(r"\bchiam\w*|\bnuov[oa]\b|\bcall(?:ed)?\b|\bname\w*|\bnew\b", chiesto, re.I):   # «aggiungile a soci.xlsx», e soci.xlsx non si trova: non se ne inventa un altro
+            return None
+        righe = tabelle_scritte.righe(a["righe"])
+    elif nome == "pc_file_cambia" and esito.startswith("NON SCRITTO: un foglio Excel non e' un file di testo"):
+        righe = tabelle_scritte.dal_testo(a.get("testo")) or []
+    else:
+        return None
+    if len(righe) < 2 or any(re.search(r"\A\s*(?:…|\.\.\.)\s*\Z", str(c)) for r in righe for c in r):
+        return None
+    cartella = str(a.get("cartella") or "") or (re.sub(r"[\\/][^\\/]*\Z", "", file) if re.search(r"[\\/]", file) else "")
+    # «Documenti» e basta e' quello che un'AI scrive quando non ci pensa: dove va lo dice la richiesta («sul desktop», accanto alle ricevute). «Documenti/Lettere» invece l'ha scelto.
+    return {"formato": "excel", "titolo": titolo, **({"cartella": cartella} if re.search(r"[^\\/][\\/]+[^\\/]", cartella) else {}), "fogli": [{"nome": titolo[:31], "righe": righe}]}
+
+
 def dentro(chiesto) -> bool:
     """Il cambiamento lo vuole dentro a quel foglio, non altrove: «con i prezzi di listino.xlsx compila il modulo del sito» no."""
     from . import dagli_appunti   # solo qui: si appoggia a questo
