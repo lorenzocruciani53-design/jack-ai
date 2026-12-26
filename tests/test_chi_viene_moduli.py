@@ -259,6 +259,17 @@ class Risultati(Locanda):
 s, r, detto = prova(IN_LOCANDA, [C("Camere")], [S("Nome e cognome", "Ada Verdi")], [C("Prenota questa camera")], [C("Prenota questa camera")], "Ecco.", chiesto=LOCANDA, sito=Risultati())
 ver("la ricerca in cima non e' il modulo che sta mandando: non si tocca", not [x for x in s.scritti if x[0] in ("Adulti", "Bambini (0-11 anni)")], (s.scritti, s.gesti))
 
+# ---- nella stessa pagina ci sono anche il miniclub, il menu', la navetta: hanno le loro eta', e non dicono chi paga da adulto. I numeri dell'AI erano giusti, e diventavano 3 e 1
+class Albergo(Locanda):
+    campi = [(t, "Bambini" if n.startswith("Bambini") else n) for t, n in Locanda.campi]
+
+
+IN_FAMIGLIA = LOCANDA.replace("di 6 e 12 anni", "di 9 e 13 anni")
+for nome, righe, numeri in (("il miniclub, col titolo sopra", ["La locanda", "Miniclub", "Bambini da 4 a 11 anni", "Gratis"], ("2", "2")), ("il menu' dei bambini", ["Cucina di casa", "Menù bambini (fino a 10 anni): 12 euro"], ("2", "2")), ("chi dorme gratis", ["Bambini fino a 6 anni gratis in camera con i genitori"], ("2", "2")),
+                            ("i prezzi della camera", ["Piscina e miniclub", "Tariffe", "Adulti: 50 euro a notte", "Bambini fino a 12 anni: 20 euro a notte"], ("3", "1"))):
+    s, r, detto = prova(IN_LOCANDA, [C("Camere")], [S("Arrivo", "9/1/2027"), S("Notti", "2"), S("Adulti", "2"), S("Bambini", "2")], CERCA, "Ecco.", chiesto=IN_FAMIGLIA, sito=type("Oggi", (Albergo,), {"pagine": {"/": righe}})())
+    ver(f"{nome}: {' e '.join(numeri)}", [(d["Adulti"], d["Bambini"]) for d in s.partite] == [numeri], (s.partite, s.gesti, detto[-900:]))
+
 # ---- i pezzi, da soli
 for indirizzo, sito in (("https://www.trenostorico-verdolini.test/a", "trenostorico-verdolini.test"), ("prenota.trenostorico-verdolini.test", "trenostorico-verdolini.test"), ("http://comune.verdolini.tn.it/x", "verdolini.tn.it"), ("127.0.0.1:8000", "127.0.0.1"), ("", ""), (None, "")):
     ver(f"di che sito e' «{indirizzo}»", Q._host(indirizzo) == sito, Q._host(indirizzo))
@@ -267,6 +278,22 @@ for nome, si in (("Biglietti", 1), ("Tariffe", 1), ("Biglietti e tariffe", 1), (
 ver("prima «Tariffe», poi «Biglietti»", Q._il_link({1: ("link", "Biglietti", ""), 2: ("link", "Regolamento", ""), 3: ("link", "Tariffe", "")}) == "Tariffe" and not Q._il_link({1: ("pulsante", "Biglietti", "")}))
 PAGINA = "Mano 1: «Biglietti» (https://trenostorico-verdolini.test/biglietti)\nRagazzi da 4 a 12 anni: 8 euro.\nSi paga in stazione.\n· Dai 13 anni in su: adulti."
 ver("le righe di quel sito, e di un altro no", len(Q._righe_del_sito(PAGINA, "trenostorico-verdolini.test")) == 2 and not Q._righe_del_sito(PAGINA, "altro.test"), Q._righe_del_sito(PAGINA, "trenostorico-verdolini.test"))
+SUA = "hotel-verdolini.test"
+def regole(chiesto, *pagine, sito=SUA):
+    """Che cosa si tiene di pagine intere: [(da, a, voce)]."""
+    return [f[:3] for f in Q._regole({"parole_sue": chiesto, "browser_dove": {"1": sito}, "letti_pc": list(pagine)}, sito)]
+LEGGE = lambda titolo, strada, *righe, sito=SUA: f"Mano 1: «{titolo}» (https://{sito}{strada})\n" + "\n".join(righe)
+APRE_LI = lambda *righe: f"Browser di Jack, mano 1: «Hotel Verdolini» (https://{SUA}/). Usa questi numeri:\n1. link: Camere\nNella pagina c'è scritto:\n" + "\n".join(f"· {x}" for x in righe)
+CAMERA_LI, PER_SEMPRE = "prenotami una camera all'Hotel Verdolini (hotel-verdolini.test): siamo io, mio marito e i ragazzi di 9 e 13 anni", Q.chi_viene.PER_SEMPRE
+for nome, viste, volute in (
+        ("tre schede, una riga per cosa", regole(CAMERA_LI, LEGGE("Hotel Verdolini", "/camere", "Tariffe", "Adulti", "dai 13 anni", "50 €", "Bambini", "3-12 anni", "20 €", "Neonati", "0-2 anni", "gratis")), [(13, PER_SEMPRE, "adulti"), (3, 12, "bambini"), (0, 2, "neonati")]),
+        ("una pagina che parla solo del miniclub", regole(CAMERA_LI, LEGGE("Miniclub - Hotel Verdolini", "/servizi", "Bambini da 4 a 12 anni: gratis")), []), ("o lo dice l'indirizzo", regole(CAMERA_LI, LEGGE("Hotel Verdolini", "/servizi/mini-club", "Bambini da 4 a 12 anni: gratis")), []),
+        ("il menu' in righe staccate", regole(CAMERA_LI, LEGGE("Hotel Verdolini", "/", "Ristorante", "Menù bambini", "fino a 10 anni", "12 €")), []), ("«Tariffe» chiude il discorso della piscina", regole(CAMERA_LI, LEGGE("Hotel Verdolini", "/", "Piscina", "Tariffe", "Bambini fino a 12 anni: 20 euro")), [(0, 12, "bambini")]),
+        ("la riga tagliata a meta' di un numero: non dai 1", regole(CAMERA_LI, APRE_LI(("Prezzo speciale. " * 20)[:206] + "Adulti dai 13 anni"[:14])), []), ("e la pagina che continua", regole(CAMERA_LI, LEGGE("Hotel Verdolini", "/x", "Tariffe", "Bambini 20 euro", "Adulti dai 1", "… (parte 1 di 3: il seguito con «parte» 2, oppure «cerca» una parola)")), []),
+        ("la visita col suo nome, e il laboratorio che non c'entra", regole("prenota la visita alla cava di marmo per me e i ragazzi", LEGGE("Cava Verdolini", "/", "Visita alla cava: ragazzi 4-12 anni 6 euro", "Laboratorio di scultura per ragazzi 6-10 anni: 15 euro", sito="cava-verdolini.test"), sito="cava-verdolini.test"), [(4, 12, "ragazzi")]),
+        ("il rifiuto parla di questo modulo, anche con parole sue", regole(CAMERA_LI, "NON ACCETTATO: il sito non ha preso il modulo. Dice:\n· In rifugio chi ha 13 anni o più dorme e paga come adulto\n" + APRE_LI("Benvenuti")), [(13, PER_SEMPRE, "adulti")]),
+        ("la stessa frase in mezzo alla pagina no", regole(CAMERA_LI, APRE_LI("In rifugio chi ha 13 anni o più dorme e paga come adulto")), [])):
+    ver(f"le regole di una pagina: {nome}", viste == volute, viste)
 ver("quello che c'e' scritto nei campi non e' una regola del sito", not Q._righe_del_sito("Browser di Jack, mano 1: «P» (https://a.test/p). Usa questi numeri:\n1. campo di testo: Note (contiene «ragazzi da 9 a 13 anni»)\n(Prima di premere ho messo io: ragazzi da 9 a 13 anni.)", "a.test"))
 for storto in ({}, {"detti_prima": None}, {"detti_prima": [("user", ""), ("assistant", "")], "parole_sue": "sì"}, {"parole_sue": ""}, {"letti_pc": [None, 5, "x"], "browser_dove": {"1": "a.test"}, "parole_sue": CHIESTO}):
     ver(f"stato storto {str(storto)[:50]}", Q.nel_modulo(storto, "pc_browser_clicca", {"mano": 1}, {1: ("campo di testo", "Adulti", "")}) in (([], {}), ([{"numero": 1, "nome": "Adulti", "testo": "2"}], {"Adulti": "2"})), Q.nel_modulo(storto, "pc_browser_clicca", {"mano": 1}, {1: ("campo di testo", "Adulti", "")}))

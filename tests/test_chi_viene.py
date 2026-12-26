@@ -282,6 +282,58 @@ for nome, frase, righe, d in VUOTI:
     ver(f"non si tocca: {nome}", esito == {}, str(esito))
 ver("chi non si sa non si conta", chi_viene.conto(None, [], campi(d=TRENO)) == {} == chi_viene.conto([], [], campi(d=TRENO)) == chi_viene.conto(chi_viene.persone(MARMO), [], {}))
 
+# ------------------------------------------------------------------ nella pagina si parla anche d'altro: il miniclub, il menu', il noleggio hanno le loro eta', e un tredicenne finiva fra gli adulti
+COSA = (chi_viene.radici("prenota una camera all'Hotel Verdolini per me, mio marito e i ragazzi di 9 e 13 anni"), chi_viene.radici("Hotel Verdolini, camere con vista e piscina hotelverdolini.test"))
+DI_9_E_13, DI_15 = chi_viene.persone("una camera per me, mio marito e i ragazzi di 9 e 13 anni"), chi_viene.persone("siamo io, mio marito e mia figlia di 15 anni")
+
+
+def cambia(riga, gente, a, b):
+    esito = chi_viene.conto(gente, chi_viene.fasce([riga], COSA), campi(d={"Adulti": a, "Bambini": b}))
+    return (esito["Adulti"], esito["Bambini"]) if esito and (esito["Adulti"], esito["Bambini"]) != (a, b) else None
+
+
+for riga in (
+    "Miniclub per bambini da 4 a 12 anni", "Laboratorio creativo per bambini da 6 a 10 anni", "Area giochi per bambini fino a 10 anni", "Menù bambini (fino a 10 anni): 12 euro", "Laboratorio per bambini da 6 a 10 anni: 8 euro", "Corso di nuoto per bambini 4-12 anni: 60 euro al mese",
+    "Noleggio biciclette: bambini fino a 12 anni 5 euro, adulti 10 euro", "Animazione per ragazzi dai 6 ai 12 anni", "Piscina: ingresso gratuito per bambini sotto i 6 anni", "Bambini fino a 12 anni gratis in camera con i genitori", "Culla gratuita fino a 3 anni", "Seggiolini per bambini fino a 12 anni",
+    "Il percorso è adatto a bambini da 6 anni in su", "Visita guidata per famiglie con bambini da 6 a 12 anni", "Menu baby 0-10 anni € 15", "Letto aggiunto per bambini fino a 12 anni: 20 euro", "Tassa di soggiorno: esenti i minori di 14 anni", "Riduzione bambini 3-12 anni: 30%",
+    "Terzo letto: bambini 3-12 anni -50%", "Ingresso consentito ai ragazzi dai 14 anni", "Età minima 14 anni", "Bisogna avere almeno 14 anni", "Per prenotare bisogna avere 18 anni", "Da 30 anni accogliamo famiglie e ragazzi",
+    "Da oltre 40 anni al vostro servizio", "Minori non accompagnati (5-12 anni): 50 euro a tratta", "Offerta 2 adulti + 2 bambini fino a 12 anni: 89 euro", "Parco giochi (3-10 anni)", "Baby dance e giochi per bambini 3-8 anni", "Centro estivo per ragazzi da 6 a 12 anni",
+    "Mezza pensione: bambini fino a 12 anni 15 euro al giorno", "Supplemento bambini 3-12 anni: 20 euro a notte", "Kids club for children aged 4 to 12", "Children under 12 eat free", "Children under 12 stay free", "Bambini sotto i 12 anni soggiornano gratis",
+    "Cot available for children up to 3 years", "Skipass: bambini 6-12 anni 30 euro", "Lezioni di sci per bambini dai 4 ai 12 anni", "Libri per ragazzi da 9 a 12 anni", "Giocattoli 3-12 anni", "Taglia 9-12 anni",
+    "Scarpe bambino 4-12 anni", "Il film è consigliato a ragazzi dai 12 anni", "Dai 4 ai 12 anni", "4-12 anni", "Fino a 12 anni", "Under 12",
+    "Audioguida bambini (6-12 anni): 3 euro", "Buffet: bambini fino a 12 anni metà prezzo", "Colazione: 8 euro, bambini fino a 12 anni 4 euro", "Navetta: bambini fino a 12 anni gratis", "Parcheggio gratuito. Bambini fino a 12 anni: miniclub.", "Miniclub aperto tutti i giorni. Bambini da 4 a 12 anni: gratis.",
+    "Bambini fino a 12 anni: sconto 50% sul terzo letto", "Per i bambini fino a 12 anni pappe e biberon in cucina", "Torneo di calcetto under 12", "Squadra under 12", "Compleanni: feste per bambini da 4 a 12 anni", "Percorso avventura bambini: 6-12 anni, 12 euro",
+    "Escursione in quad: guida dai 18 anni", "Spettacolo di burattini per bambini 3-10 anni"):
+    ver(f"parla d'altro: «{riga}»", cambia(riga, DI_9_E_13, "2", "2") is None and cambia(riga, DI_15, "2", "1") is None, f"{cambia(riga, DI_9_E_13, '2', '2')} {cambia(riga, DI_15, '2', '1')}")
+for riga in (
+    "Bambini da 4 a 12 anni: 8 euro", "Ragazzi fino a 12 anni: 6 euro", "Adulti (dai 13 anni): 12 euro", "Sono considerati bambini gli ospiti fino a 12 anni", "Bambini (4-12 anni)", "Ragazzi 4-12 anni € 5,00",
+    "Dai 13 anni in su: adulti", "Biglietto intero dai 13 anni", "Biglietto ridotto bambini 4-12 anni: 7 euro", "Si considera adulto chi ha compiuto 13 anni", "I ragazzi dai 13 anni pagano come gli adulti", "Chi ha 13 anni o più viaggia come adulto",
+    "Children 4-12: £5", "Adults (13+): £12", "Children (up to 12 years): 5 €", "Per bambini si intendono i minori fino a 12 anni compiuti", "Bambino: da 2 a 12 anni non compiuti", "Ingresso bambini fino a 12 anni: 5 euro",
+    "Intero: 12 euro. Ridotto ragazzi (6-12 anni): 7 euro.", "13 anni o più: biglietto da adulto", "Dai 13 anni si paga il biglietto intero", "Adulti dai 13 anni in su", "Tariffa bambini (0-12): 10 euro"):
+    ver(f"a tredici anni e' un adulto: «{riga}»", cambia(riga, DI_9_E_13, "2", "2") == ("3", "1"), str(cambia(riga, DI_9_E_13, "2", "2")))
+for riga in (   # tariffe vere: si leggono anche in mezzo a una pagina
+    "Ragazzi da 4 a 12 anni: 8 euro", "Bambini fino a 3 anni: gratis, in braccio, non si prenotano.", "Dai 13 anni in su: adulti, 16 euro.", "Intero € 12,00 - Ridotto (6-17 anni) € 8,00 - Gratuito fino a 5 anni", "Biglietto intero: 14,00 €. Biglietto ridotto (dai 6 ai 14 anni): 9,00 €",
+    "Ridotto ragazzi 6-14 anni, studenti universitari e over 65: 7 euro", "Gratuito per i bambini sotto i 6 anni", "I bambini al di sotto dei 4 anni non pagano", "I bambini fino a 4 anni entrano gratis", "Bambini 0-4 anni: ingresso libero",
+    "Bambini 0-3 anni: free", "Adulti (dai 14 anni) 10 €; ragazzi (6-13 anni) 6 €; bambini (0-5 anni) gratis", "Tariffa bambino: 3-11 anni compiuti", "Adulto: da 12 anni", "Il biglietto ridotto spetta ai ragazzi dai 6 ai 18 anni",
+    "Hanno diritto al biglietto ridotto i ragazzi fino a 18 anni", "Per i ragazzi fino a 12 anni il prezzo è di 5 euro", "Prezzo: 10 euro adulti, 5 euro bambini fino a 12 anni", "I minori di 12 anni pagano 5 euro", "Ragazzi (fino a 12 anni compiuti)",
+    "Bambini e ragazzi fino a 14 anni: 6 €", "Under 14: 6 €", "Over 65: 8 €", "Neonati (0-23 mesi)", "Bambini (2-11 anni)",
+    "Child (4-15 years): £6.50", "Under 4s go free", "Adults (16+): £12", "Children aged 5-15 pay half price", "Children under 5 are free",
+    "Seniors (65+): £9", "Per ragazzi si intendono i passeggeri dai 4 ai 12 anni", "Sono considerati adulti tutti i passeggeri di età superiore ai 12 anni", "Si considerano bambini i passeggeri di età inferiore a 12 anni", "La tariffa bambini si applica dai 4 ai 12 anni non compiuti",
+    "La tariffa ridotta è valida per i ragazzi dai 6 ai 14 anni", "Tariffa ragazzi (4-12 anni): 50% di sconto", "Dai 4 ai 12 anni sconto del 50%", "Dai 13 anni tariffa intera", "Ragazzi tra 6 e 12 anni: ridotto 5 euro",
+    "Bimbi fino a 3 anni gratis se in braccio", "Per i bambini fino a 3 anni non è necessario il biglietto", "Ridotto 5 euro: 6-12 anni", "Adulti € 10 | Ragazzi 6-12 anni € 5 | Bambini 0-5 anni gratis", "Ragazzi | 4-12 anni | € 8,00",
+    "Ingresso ridotto ragazzi da 6 a 14 anni", "Ingresso giornaliero ragazzi 4-12 anni 15 euro", "Biglietto ragazzi (4-12 anni) acquistabile online", "Biglietto festivo ragazzi (4-12 anni): 9 euro", "Tariffa residenti: 5 euro fino a 18 anni",
+    "Prezzi per persona: adulti 40 euro, bambini 3-10 anni 25 euro", "Ragazzi fino ai 12 anni accompagnati da un adulto: 5 euro", "Ragazzi 6-12 anni (accompagnati da un adulto pagante): 5 euro", "Ragazzi (4-12 anni) 8 euro a corsa", "Andata e ritorno: adulti 16 euro, ragazzi 4-12 anni 8 euro",
+    "Sola andata ragazzi 4-12 anni 5 euro", "Bambini fino a 4 anni: gratis (senza posto a sedere)", "Gratuito per bambini fino a 6 anni e disabili", "I ragazzi dai 4 ai 12 anni pagano la metà", "Children 4-12 half price",
+    "Kids 4-12: 8 EUR", "Junior (4-12 anni): 8 euro", "Baby (0-3 anni): gratis"):
+    ver(f"una tariffa: «{riga}»", chi_viene.fasce([riga], COSA) == chi_viene.fasce([riga]) != [], str(chi_viene.fasce([riga], COSA)))
+PISCINA = chi_viene.radici("i biglietti della piscina Verdolini")
+ver("la piscina, se e' quella che prenota", len(chi_viene.fasce(["Piscina: ragazzi fino a 12 anni 6 euro"], (PISCINA, chi_viene.radici("Piscina Verdolini")))) == 1 and not chi_viene.fasce(["Piscina: ragazzi fino a 12 anni 6 euro"], (PISCINA, chi_viene.radici("Hotel Verdolini"))))
+ver("«gratis fino a 6 anni» non dice niente di chi ne ha 9", conto(MARMO, ["Ragazzi fino a 6 anni: gratis"], {"Adulti": "3", "Ragazzi": "2"}) == {} != conto(MARMO, ["Ragazzi fino a 6 anni: 5 euro"], {"Adulti": "3", "Ragazzi": "2"}))
+ver("«non si prenota dopo le 18» non parla dei bambini della riga di prima", chi_viene.fasce(["Bambini fino a 3 anni: 2 euro", "Non si prenota dopo le 18"])[0].si_conta)
+for riga, volute in (("I ragazzi dai 13 anni pagano come gli adulti", [(13, S, "adulti")]), ("I ragazzi dai 13 anni pagano il biglietto intero", [(13, S, "adulti")]), ("Chi non ha ancora compiuto 13 anni paga 5 euro", [(0, 12, "minori")]), ("Ragazzi 4-12 anni € 5,00", [(4, 12, "ragazzi")]), ("Ragazzi dai 13 anni: 10 euro", []),
+                     ("I ragazzi da 13 a 17 anni viaggiano come adulti", [(13, 17, "adulti")]), ("Ragazzi fino a 12 anni: pagano metà del biglietto intero", [(0, 12, "ragazzi")]), ("Fino a 11 anni i bambini viaggiano accompagnati da un adulto: 5 euro", [(0, 11, "bambini")])):
+    ver(f"«{riga}»", [f[:3] for f in chi_viene.fasce([riga])] == volute, str(chi_viene.fasce([riga])))
+
 # ------------------------------------------------------------------ quali campi parlano di quante persone
 NOMI = {
     "adulti": ["Adulti", "N. adulti", "Numero di adulti (13+)", "Quanti adulti?", "Adults (age 16+)", "Adulti *", "Adulto", "Biglietti interi", "Biglietto intero € 12,00", "Interi", "Adult tickets", "Adulti - 16,00 €", "Adulti (dai 13 anni)"],

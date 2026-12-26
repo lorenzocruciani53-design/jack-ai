@@ -10,6 +10,7 @@ verita():        e' partito per piu' persone, o per meno, di quelle che ha detto
 from __future__ import annotations
 
 import re
+from itertools import islice
 
 from . import chi_viene, elenco_visto, estranei, ha_risposto, pc_pagina
 
@@ -71,28 +72,87 @@ def chi(stato: dict) -> list | None:
 
 # ---------------------------------------------------------------- le regole di questo sito
 
-def _righe_del_sito(testo: str, sito: str) -> list[str]:
+_CON_UN_ETA = re.compile(r"(?<![\d.,:/€$£-])\d{1,2}(?![\d:]|[.,]\d|\s?(?:€|\$|£|euro?\b|%))")
+_TITOLO_PREZZI = re.compile(r"\b(?:tariff\w+|prezz[oi]|bigliett\w+|ingress[oi]|listino|costi|prices?|fares?|tickets?|admission|rates)\b")
+_SOLO_UN_PREZZO = re.compile(r"\W*(?:(?:ingresso|biglietto|entrata)\s)?(?:gratis|gratuit[oaie]|free|omaggio|(?:€|\$|£)\s?\d{1,4}(?:[.,]\d{1,2})?|\d{1,4}(?:[.,]\d{1,2})?\s?(?:€|\$|£|euro?|eur)|-?\s?\d{1,2}\s?%)\W*")
+
+
+def _con_vicino(righe: list[str], cosa: tuple | None) -> list[str]:
+    """Le righe con un numero, lette come chi guarda la pagina: «Ragazzi», «4-12 anni» e «8 €» una sotto l'altra sono una cosa sola, e quello che sta sotto «Miniclub» o «Menù» parla d'altro."""
+    fuori, piani = [], {}
+
+    def p(k: int) -> str:
+        return piani[k] if k in piani else piani.setdefault(k, pc_pagina.piano(righe[k][:80]))
+
+    for i in [k for k, r in enumerate(righe) if _CON_UN_ETA.search(r)][:300]:
+        r = righe[i]
+        for k in range(i - 1, max(-1, i - 5), -1):
+            if _TITOLO_PREZZI.search(p(k)):
+                break
+            if cosa is not None and not re.search(r"\d", righe[k]) and chi_viene.parla_d_altro(p(k), cosa):
+                r = ""
+                break
+        if r and i and len(r) < 60 and len(righe[i - 1]) < 40 and not re.search(r"\d", righe[i - 1]) and not chi_viene._VOCE.search(p(i)) and chi_viene._VOCE.search(p(i - 1)) and chi_viene._campo(righe[i - 1], "").tipo:
+            r = f"{righe[i - 1]}: {r}"
+        if r and len(r) < 100 and i + 1 < len(righe) and _SOLO_UN_PREZZO.fullmatch(p(i + 1)):
+            r = f"{r}: {righe[i + 1]}"
+        if r:
+            fuori.append(r)
+    return fuori
+
+
+def _pagina_d_altro(testa: str, cosa: tuple | None) -> bool:
+    """La pagina intera parla d'altro: «Miniclub - Hotel Verdolini», /servizi/animazione."""
+    titolo, strada = re.search(r"«([^»]*)»", testa), re.search(r"https?://[^/\s)]+([^\s)?#]*)", testa)
+    return cosa is not None and (chi_viene.parla_d_altro(re.sub(r"[\W_]+", " ", pc_pagina.piano(strada[1])), cosa) or bool(m := chi_viene._ALTRA_COSA.match(pc_pagina.piano(titolo[1]))) and chi_viene.parla_d_altro(m[0], cosa))
+
+
+def _righe_del_sito(testo: str, sito: str, cosa: tuple | None = None) -> list[str]:
     """Le righe scritte dalla pagina, se e' di questo sito. Non i campi, dove c'e' quello che ha messo l'AI, e non le note dell'app."""
     testo = testo[:60_000]
-    trovate, dove = [], [(m.start(), m.end(), _host(m[1])) for m in _QUI.finditer(testo)][:40]
+    trovate, dove = [], [(m.start(), m.end(), _host(m[1])) for m in islice(_QUI.finditer(testo), 40)]
     for k, (da, fine, suo) in enumerate(dove):
-        if suo != sito:
+        if suo != sito or len(trovate) > 300 or _pagina_d_altro(testo[da:fine], cosa):
             continue
         pezzo = testo[fine:dove[k + 1][0] if k + 1 < len(dove) else len(testo)]
         letta = testo.startswith("Mano ", da)   # pc_browser_leggi: solo parole della pagina
-        trovate += [r.lstrip("· ") for r in pezzo.split("\n")[1:] if (r.startswith("· ") or letta and r[:1] not in "(·" and not r.startswith(_NON_ANDATA)) and re.search(r"\d", r)]
-    if any(s == sito for _d, _f, s in dove) and (m := _DICE.search(testo[:dove[0][0]])):   # «NON ACCETTATO: … Dice:», e sotto le parole del sito
-        trovate += [r.lstrip("· ") for r in m[1].split("\n") if re.search(r"\d", r)]
+        sue = [r for r in pezzo.split("\n")[1:] if r.startswith("· ") or letta and r[:1] not in ("", "(", "·") and not r.startswith(_NON_ANDATA)]
+        if letta and re.search(r"\n… \(parte \d", pezzo) and len(sue) > 1:   # la pagina continua: l'ultima riga e' tagliata a meta', «Adulti dai 1» invece di 13
+            sue = sue[:-2] if sue[-1].startswith("… (parte") else sue[:-1]
+        trovate += _con_vicino([(r if letta or len(r) < 222 else re.sub(r"\S*$", "", r)).lstrip("·… ") for r in sue], cosa)
     return trovate
 
 
-def _regole(stato: dict, sito: str, altre=()) -> list:
-    """Le fasce d'eta' che il sito ha scritto: nelle pagine gia' lette, in quella delle tariffe, nel rifiuto."""
+def _del_rifiuto(testo: str, sito: str) -> list[str]:
+    """«NON ACCETTATO: … Dice:», e sotto le parole del sito su questo modulo."""
+    prima = _QUI.search(testo[:60_000])
+    if not prima or "NON ACCETTATO" not in testo[:prima.start()] or all(_host(x[1]) != sito for x in islice(_QUI.finditer(testo[:60_000]), 40)):
+        return []
+    m = _DICE.search(testo[:prima.start()])
+    return [r.lstrip("· ") for r in m[1].split("\n") if re.search(r"\d", r)] if m else []
+
+
+def _cosa(stato: dict, sito: str) -> tuple:
+    """(le parole dell'utente, quelle del sito): di che cosa parla la pagina che si e' andati a cercare."""
+    titoli = [m[0][:400] for t in (stato.get("letti_pc") or [])[-8:] if isinstance(t, str) and sito in t for m in [_QUI.search(t[:60_000])] if m]
+    return chi_viene.radici(estranei.chiesto_da_lui(stato)), chi_viene.radici(re.sub(r"https?://|www\.|Browser di Jack|[Mm]ano \d+", " ", " ".join([sito, *titoli])))
+
+
+def _regole(stato: dict, sito: str, altre=(), dette=()) -> list:
+    """Le fasce d'eta' che il sito ha scritto: nelle pagine gia' lette, in quella delle tariffe (altre: quella appena aperta), e nel rifiuto (dette), che parla proprio di questo modulo."""
     if not sito:
         return []
-    righe = dict.fromkeys(r for t in stato.get("letti_pc") or () if isinstance(t, str) and sito in t for r in _righe_del_sito(t, sito))
-    righe |= dict.fromkeys([*((stato.get("tariffe_viste") or {}).get(sito) or ()), *(str(r) for r in altre)])
-    return chi_viene.fasce(list(righe)[-600:])
+    cosa, quanto = _cosa(stato, sito), 0
+    righe = dict.fromkeys([*(str(r) for r in altre), *((stato.get("tariffe_viste") or {}).get(sito) or ())])
+    rifiuti = dict.fromkeys(str(r) for r in dette)
+    for t in reversed(stato.get("letti_pc") or ()):   # dalle ultime
+        if len(righe) > 600 or quanto > 1_000_000:
+            break
+        if isinstance(t, str) and sito in t:
+            quanto += min(len(t), 60_000)
+            righe |= dict.fromkeys(_righe_del_sito(t, sito, cosa))
+            rifiuti |= dict.fromkeys(_del_rifiuto(t, sito))
+    return list(dict.fromkeys([*chi_viene.fasce(list(righe)[:600], cosa), *chi_viene.fasce(list(rifiuti)[:60])]))
 
 
 # ---------------------------------------------------------------- i numeri nel modulo
@@ -121,7 +181,7 @@ def nel_modulo(stato: dict, nome: str, a: dict, elenco: dict, dette=()) -> tuple
         return [], {}
     if any(_SOLO_POSTI.fullmatch(pc_pagina.piano(v[1])) for v in elenco.values() if v[1]) and _IN_PARCHEGGIO.search(pc_pagina.piano(f"{estranei.chiesto_da_lui(stato)[:4000]} {sito}")):
         return [], {}
-    voluti = chi_viene.conto(gente, _regole(stato, sito, dette), elenco, elenco_visto.scelte(stato, nome, a))
+    voluti = chi_viene.conto(gente, _regole(stato, sito, dette=dette), elenco, elenco_visto.scelte(stato, nome, a))
     return [{"numero": n, "nome": v[1], "testo": voluti[v[1]]} for n, v in sorted(elenco.items()) if v[1] in voluti and not _uguale(v[2], voluti[v[1]])], voluti
 
 
@@ -180,12 +240,13 @@ async def tariffe(stato: dict, nome: str, a: dict, esito: str, fai) -> str:
     if not sito or sito in fatti or (stato.get("moduli_a_meta") or {}).get(mano) or not any(chi_viene._campo(v[1], "").tipo == "minori" for v in elenco.values() if v[1] and v[0] in ("campo di testo", "menu a tendina")) or not (gente := chi(stato)) or all(p.eta is None for p in gente):
         return esito
     fatti.add(sito)
-    aperta, qui, sue = "", _QUI.search(esito[:6000]), _righe_del_sito(esito, sito)
+    aperta, qui, cosa = "", _QUI.search(esito[:6000]), _cosa(stato, sito)
+    sue = _righe_del_sito(esito, sito, cosa)
     if qui and not stato.get("toccati_pc") and chi_viene.manca_la_regola(gente, _regole(stato, sito, sue), elenco) and (link := _il_link(elenco)):
         base, davanti = {k: a[k] for k in ("mano", "pc") if a.get(k)}, stato.get("elenco_davanti")
         andata = await fai("pc_browser_clicca", {**base, "nome": link})
         letta = "Errore" if andata.startswith(_NON_ANDATA) else await fai("pc_browser_leggi", dict(base))
-        if "… (parte 1 di " in letta and not chi_viene.fasce(_righe_del_sito(letta, sito)):   # una pagina lunga: solo dove parla di anni
+        if "… (parte 1 di " in letta and not chi_viene.fasce(_righe_del_sito(letta, sito, cosa), cosa):   # una pagina lunga: solo dove parla di anni
             letta = await fai("pc_browser_leggi", {**base, "cerca": "anni"})
         tornata = await fai("pc_browser_apri", {**base, "url": qui[1]})
         if tornata.startswith(("Errore", "FERMATO", "PAUSA")):
@@ -193,7 +254,8 @@ async def tariffe(stato: dict, nome: str, a: dict, esito: str, fai) -> str:
         if davanti is not None:
             stato["elenco_davanti"] = davanti
         esito, elenco = tornata, elenco_visto._elenco(stato, "pc_browser_clicca", a)
-        letto = [] if letta.startswith(_NON_ANDATA) else [r for r in _righe_del_sito(letta, sito) if chi_viene.fasce([r])][:12]
+        righe = [] if letta.startswith(_NON_ANDATA) else _righe_del_sito(letta, sito, cosa)
+        letto = ([r for r in righe if chi_viene.fasce([r], cosa)] or [r for r in righe if chi_viene.fasce([r])])[:12]   # se parlano anche d'altro le legge l'AI, ma il conto non le usa
         stato.setdefault("tariffe_viste", {})[sito] = letto
         aperta = f"ho aperto io «{link[:60]}», e c'e' scritto: {'; '.join(f'«{r[:200]}»' for r in letto)}. " if letto else ""
     regole = _regole(stato, sito, sue)

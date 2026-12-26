@@ -6,7 +6,7 @@ nella sua fascia e sommare non e' un ragionamento. Un numero sbagliato dato per 
 va come prima.
 
 persone(chiesto):              chi viene, con le parole dell'utente: [Persona("moglie", None, False), Persona("ragazzi", 9, True), …]; None = non e' sicuro
-fasce(righe):                  le regole delle eta' scritte dal sito: [Fascia(4, 12, "ragazzi", True), Fascia(13, 199, "adulti", True), …]
+fasce(righe, cosa):            le regole delle eta' scritte dal sito: [Fascia(4, 12, "ragazzi", True), Fascia(13, 199, "adulti", True), …]; «miniclub 4-12 anni» parla d'altro
 conto(persone, fasce, campi):  che cosa va in ogni campo del modulo che parla di persone: {"Adulti": "3", "Ragazzi": "1", "Età dei ragazzi": "9"}; {} = non si sa"""
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ class Fascia(NamedTuple):
     voce: str            # adulti, ragazzi, bambini, neonati, ridotti, giovani, anziani, studenti; "" = non lo dice
     si_conta: bool       # «in braccio, non si prenotano»: False
     dubbia: int = -1     # «over 12»: il dodicenne non si sa
+    gratis: bool = False  # «bambini fino a 6 anni gratis»: dice chi non paga, e non da che eta' si e' adulti
 
 
 class _Gruppo(NamedTuple):
@@ -551,6 +552,8 @@ _VOCE = re.compile(r"(?<![\w-])(?:" + "|".join(f"(?P<{k}>{v})" for k, v in _VOCI
 _U = r"(?P<u>ann[oi]|years?(?:\sold)?|yrs?(?:\sold)?|y/?o|mesi|months?(?:\sold)?)(?!\w)"
 _Q = r"(?:ai\s|agli\s|dei\s|degli\s|i\s|gli\s|the age of\s|age\s|di\s)?"
 _TRATTI = tuple((genere, re.compile(r)) for genere, r in (
+    ("sotto", rf"\bnon\s(?:ha|hanno|abbia|abbiano)\s(?:ancora\s)?compiuto\s(?:i\s|gli\s|il\s)?(?P<b>\d{{1,2}})(?!\d|[.,:/-]\d)[°º]?(?:\s?{_U})?"),
+    ("da", rf"\b(?:ha|hanno|abbia|abbiano)\s(?:gia\s)?compiuto\s(?:i\s|gli\s|il\s)?(?P<a>\d{{1,2}})(?!\d|[.,:/-]\d)[°º]?(?:\s?{_U})?(?P<su>)"),
     ("tra", rf"\b(?:da|dai|dagli|dall'|tra|tra i|tra gli|fra|fra i|fra gli|from|between|aged?|ages)\s?(?P<a>\d{{1,2}})(?:\s?(?:anni|mesi|years?|months?|compiuti)){{0,2}}(?:\s?[-–—/]\s?|\s(?:a|ai|agli|e|e i|e gli|to|and|through)\s|\sall')(?P<b>\d{{1,2}})(?!\d)(?:\s?{_U})?"),
     ("tra", rf"(?<![\d.,:/€-])(?P<a>\d{{1,2}})\s?(?:[-–—/]|\sto\s)\s?(?P<b>\d{{1,2}})(?!\d|[.,:/-]\d)(?:\s?{_U})?"),
     ("fino", rf"\b(?:fino|sino|entro|up to|until|massimo|max\.?)\s(?:a\s)?{_Q}(?P<b>\d{{1,2}})(?!\d|[.,:/-]\d)(?:\s?{_U})?"),
@@ -568,6 +571,25 @@ _NON_SI_CONTA = re.compile(r"\bnon\s(?:si\s)?(?:prenota(?:no)?|conta(?:no)?|indi
 _ALTRA_REGOLA = re.compile(r"\bvietat\w+|\bdiviet\w+|\baccompagnat\w+|\bobblig\w+|\bautorizza\w+|\bconsigliat\w+|\badatt[oaie]\b|\bpatent\w+|\bcasc\w+|\bresponsab\w+|\bnon ammess\w+|\bnon possono\b|\bnon puo\b|\baccompanied\b|\bnot (?:allowed|permitted|admitted)\b|\brecommended\b|\bsuitable\b|\bseggiolin\w+|\bcintur\w+|\bmust\b|\bsul territorio\b|\battiv\w+\sda\b")
 _SI_PAGA = re.compile(r"€|\$|£|\beuro?\b|\bgratis\b|\bgratuit\w+|\bfree\b|\bridott\w+|\bpaga(?:no)?\b|\bprezzo\b|\btariff\w+|\bfare\b|\bprice\b|\bscont\w+")
 _PACCHETTO = re.compile(r"\bfamigli\w+|\bfamily\b|\bfamilies\b|\bpacchett\w+|\bpackage\b|\bgrupp[oi]\b|\bgroups?\b|\bscuol\w+|\bscolaresch\w+|\bschools?\b|\bcomitiv\w+")
+_DA_ADULTO = re.compile(r"\b(?:pag|viaggi|cont|consider|entr|val|prenot|tratt|charg|count|pay|travel|treat)\w*\s(?:(?!accompagn)\w+\s){0,3}?(?:(?:come|as|like)\s(?:(?:gli|un|an?|the)\s)?|da\s)adult|\bconsider\w*\s(?:gia\s)?adult|"
+                        r"\b(?:pag|acquist|compr|serv|occorr|pay|need)\w*\s(?:(?!meta|mezz|ridott|half)\w+\s){0,2}?(?:(?:bigliett\w|tariff\w|prezz\w|ticket|fare|price)\s(?:inter[oa]|pien[oa])|full\s(?:ticket|fare|price))\b")   # «i ragazzi dai 13 anni pagano come gli adulti»
+_GRATIS = re.compile(r"\bgratis\b|\bgratuit\w+|\bfree\b|\bscont\w+|\bomaggio\b|\besent[ei]\b|\bnon pag\w+|%|\bdiscount\w*")
+_COSTA = re.compile(r"(?:€|\$|£)\s?\d+(?:[.,]\d+)?|(?<![\d.,])\d+(?:[.,]\d+)?\s?(?:€|\$|£|%|euro?\b|eur\b)|(?<![\d.,])\d+[.,]\d{2}\b|\b20\d\d\b|(?<![\d.,])\d{1,3}\W*$")
+_DI_TARIFFA = re.compile(   # le parole che servono a dire chi paga quanto. Una in piu' («miniclub», «taglia», «biciclette»), e la riga parla d'altro
+    r"(?:come|il|lo|la|i|gli|le|l|un|uno|una|di|del|dello|della|dei|degli|delle|dell|d|al?|allo|alla|ai|agli|alle|all|da|dal|dallo|dalla|dai|dagli|dalle|dall|in|nel|nello|nella|nei|negli|nelle|su|sul|sulla|sui|sulle|con|per|tra|fra|ed?|od?|oppure|ma|se|che|chi|cui|quest[oaie]|quell[oaie]|ogni|tutt[oaie]|"
+    r"sol[oia]|soltanto|anche|liber[oaie]|spetta(?:no)?|diritto|si applica|applica(?:no)?|valid[oaie]|necessari[oa]|giornalier[oaie]|senza|sedere|invece|mentre|quindi|cioe|non|si|ci|son[oa]|siano|sia|essere|viene|vengono|vanno|va|vale|valgono|h?a|hanno|abbiano|abbia|deve|devono|poi|oltre|piu|meno|fino|sino|entro|sopra|sotto|almeno|massimo|minimo|max|min|ann[oi]|mes[ei]|eta|anagrafica|giorn[oi]|nott[ei]|data|momento|partenza|"
+    r"soggiorn[oa]|soggiornano|testa|person[ae]|cad|cadauno|tratt[ae]|cors[ae]|andata|ritorno|singol[oa]|ferial[ei]|festiv[oi]|weekend|fine|settimana|stagione|alta|bassa|media|estate|inverno|nulla|niente|meta|mezz[oa]|braccio|document[oi]|tessera|identita|carta|online|cassa|special[ei]|normal[ei]|standard|base|unic[oa]|nostr[oaie]|"
+    r"bigliett\w+|tariff\w+|prezz[oi]|cost[aoi]|costano|quot[ae]|ingress[oi]|entrat[ae]|entrano?|pag\w+|viaggi\w*|considera\w*|intend\w+|intes[oaie]|conta\w{0,2}|contat[oaie]|compiut[oaie]|compres[oaie]|inclus[oaie]|esclus[oaie]|gratuit\w+|gratis|scont\w+|omaggio|esent[ei]|occupa\w*|prenota\w*|indica\w*|inseri\w+|"
+    r"seleziona\w*|scegli\w*|acquist\w+|serv(?:e|ono)|occorr\w+|rientra\w*|passegger[oi]|visitator[ei]|viaggiator[ei]|partecipant[ei]|ospit[ei]|client[ei]|categori[ae]|fasc(?:ia|e)|(?:superior|inferior|maggior|minor)[ei]|accompagnat[oaie]|genitor[ei]|post[oi]|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|"
+    r"gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|euro?|eur|"
+    r"the|an|of|for|from|to|and|or|with|on|at|by|up|until|under|over|between|aged?|ages|years?|old|yrs?|months?|is|are|be|as|full|half|reduced|free|only|each|per|people|guests?|passengers?|visitors?|travell?ers?|pay(?:s|ing)?|paid|charged?|counted|counts?|travels?|go(?:es)?|stays?|enters?|tickets?|fares?|prices?|rates?|"
+    r"costs?|entry|entrance|admission|need|needs|require[sd]?|booked|do|does|not|no|lap|one|way|return|single|trip|day|night|inclusive|exclusive|younger|older|upwards|above|below|less|more|than|who|they|their|those|these|all|any|both|considered|when|if|s|t)")
+_ALTRA_COSA = re.compile(r"\b(?:mini ?club|(?:baby|kids?'?|junior|teen) (?:club|park|dance)|animazion\w+|animator\w+|laborator\w+|workshops?|(?<!in )cors[oi] di|lezion\w+|lessons?|area giochi|parco giochi|giochi|playground|menu|noleggi\w*|affitt\w+|rentals?|hire|piscin\w+|pools?|centr[oi] estiv\w|summer camps?|campus|baby ?sitt\w+|"
+                         r"spiagg\w+|ombrellon\w|escursion\w+|excursions?|ristorant\w+|restaurants?|colazion\w|breakfast|pranz\w|lunch|cen[ae]|dinner|buffet|mezza pensione|pensione completa|(?:half|full) board|cull[ae]|lettin\w|letto aggiunto|letti aggiunti|(?:terzo|quarto|terzi|quarti) lett[oi]|cots?|cribs?|extra beds?|"
+                         r"tass[ae]|impost[ae]|(?:city|tourist) tax|supplement\w+|parcheggi\w*|parking|navett\w|shuttle|audio ?guid\w+|seggiol\w+|passeggin\w|attrezzatur\w+|ski ?pass|sci|ski|bici\w*|biciclett\w|bikes?|casc(?:o|hi)|tagli[ae]|sizes?|libr[oi]|books?|giocattol\w|toys?|torne[oi]|squadr[ae]|campionat\w|compleann\w|"
+                         r"birthdays?|feste|(?:non|senza) accompagn\w+|unaccompanied)\b")
+_PER_TANTI = re.compile(r"(?<![\d.,-])\d{1,2}\s(?:adult|bambin|ragazz|figli|bimb|child|kid)\w*(?!\s?\(?\d)")   # «2 adulti + 2 bambini fino a 12 anni: 89 euro» e' un pacchetto
+_DICE_CHI = re.compile(r"\b(?:consider\w+|inten\w+|cont(?:a|ano|at[oaie])|viaggi\w+|charged|travels?|counted)\b")
 _UNITI = re.compile(r"(?:\s?(?:anni|years?))?\s?(?:,|/|\s(?:e|ed|o|oppure|and|or))\s?(?:per\s|for\s)?(?:gli\s|i\s|the\s)?$")
 
 
@@ -592,7 +614,7 @@ def _tratti(frase: str) -> list[tuple[int, int, int, int, int]]:
     visti = []
     for genere, r in _TRATTI:
         for m in r.finditer(frase):
-            if any(x < m.end() and m.start() < y for x, y, *_ in visti) or _NON_ANNI.match(frase, m.end()):
+            if any(x < m.end() and m.start() < y for x, y, *_ in visti) or not m["u"] and _NON_ANNI.match(frase, m.end()):
                 continue
             prima, dopo = frase[max(0, m.start() - 26):m.start()], frase[m.end():m.end() + 24]
             vicina = bool((v := list(_VOCE.finditer(prima))) and re.fullmatch(r"\s?(?:[:(,|–—-]\s?)?(?:eta\s|di eta\s|aged?\s|under\s|biglietto\s|ticket\s)?", prima[v[-1].end():])) or bool(re.match(r"\s?[):,|–—-]?\s?(?:go\s|e\s)?(?:gratis|free|gratuit\w)\b", dopo)) or bool((x := _VOCE.search(dopo)) and re.fullmatch(r"\s?[):,|–—-]?\s?", dopo[:x.start()]))
@@ -611,19 +633,44 @@ def _della_voce(m: re.Match | None) -> str:
     return next((k for k, v in m.groupdict().items() if v), "") if m else ""
 
 
-def fasce(righe) -> list[Fascia]:
-    """Le regole delle eta' scritte dal sito, nelle etichette, nella pagina o nel rifiuto. Quelle che parlano d'altro (chi va accompagnato, i gruppi, i pacchetti) no."""
+def radici(testo) -> set[str]:
+    """Le parole di un testo, senza le finali: «cava di marmo», «cave», «il marmo»."""
+    return {p[:5] for p in re.findall(r"[^\W\d_]{3,}", quanto_in_tutto._piano(str(testo or "")[:4000]))}
+
+
+def parla_d_altro(frase: str, cosa: tuple) -> bool:
+    """«Miniclub», «Menù bambini», «Noleggio bici»: un'altra cosa dello stesso sito, che ha le sue eta'. A meno che sia proprio quella che l'utente prenota: lo dice lui, e lo dice la pagina."""
+    return any(not (cosa and m[0][:5] in cosa[0] and m[0][:5] in cosa[1]) for m in _ALTRA_COSA.finditer(frase))
+
+
+def _solo_chi_paga(frase: str, tratti: list, cosa: tuple) -> bool:
+    """La frase dice chi paga da adulto e chi no, e nient'altro: tolti gli anni, i prezzi e chi viene non resta che un «biglietto», un «si considera», o il nome di quello che l'utente prenota."""
+    if parla_d_altro(frase, cosa) or _PER_TANTI.search(frase) or not (_VOCE.search(frase) or _SI_PAGA.search(frase) or _DICE_CHI.search(frase)):
+        return False
+    nudo, da = "", 0
+    for x, y, *_ in tratti:
+        nudo, da = f"{nudo}{frase[da:x]} ", y
+    nudo = _VOCE.sub(" ", _COSTA.sub(" ", nudo + frase[da:]))
+    return not re.search(r"\d", nudo) and all(_DI_TARIFFA.fullmatch(p) or p[:5] in cosa[0] or p[:5] in cosa[1] for p in re.findall(r"[^\W\d_]+", nudo))
+
+
+def fasce(righe, cosa: tuple | None = None) -> list[Fascia]:
+    """Le regole delle eta' scritte dal sito, nelle etichette, nella pagina o nel rifiuto. Quelle che parlano d'altro (chi va accompagnato, i gruppi, i pacchetti) no. cosa: (le radici di quello che chiede l'utente, quelle
+    del titolo e dell'indirizzo): le righe sono prese da una pagina intera, e vale solo quella che non parla d'altro; un tredicenne finiva fra gli adulti per il «Miniclub da 4 a 12 anni». None = il nome di un campo, o la risposta del sito a questo modulo."""
     fuori: list[Fascia] = []
     for riga in list(righe or [])[:600]:
         if not isinstance(riga, str) or not re.search(r"\d", riga):
             continue
+        qui, prima_c_era = len(fuori), ""
         for frase in re.split(r"(?<=[.;!?])\s+", quanto_in_tutto._piano(riga[:1500]))[:40]:
-            tratti = _tratti(frase) if re.search(r"\d", frase) else []
+            tratti, titolo = _tratti(frase) if re.search(r"\d", frase) else [], prima_c_era
+            prima_c_era = "" if tratti else frase
             if not tratti:
-                if fuori and _NON_SI_CONTA.match(re.sub(r"^\W*(?:e|ed|questi|quindi|they|these|and)\s", "", frase)):   # «Bambini fino a 3 anni gratis. Non vanno prenotati.»
+                if len(fuori) > qui and _NON_SI_CONTA.match(re.sub(r"^\W*(?:e|ed|questi|quindi|they|these|and)\s", "", frase)):   # «Bambini fino a 3 anni gratis. Non vanno prenotati.»
                     fuori[-1] = fuori[-1]._replace(si_conta=False)
                 continue
-            if _PACCHETTO.search(frase) or _ALTRA_REGOLA.search(frase) and not _SI_PAGA.search(frase):
+            if _PACCHETTO.search(frase) or _ALTRA_REGOLA.search(frase) and not _SI_PAGA.search(frase) or cosa is not None and (parla_d_altro(titolo, cosa) or not _solo_chi_paga(frase, tratti, cosa)):
+                qui = len(fuori)
                 continue
             davanti = bool(_VOCE.search(frase[:tratti[0][0]]))
             for k, (x, y, da, a, dubbia) in enumerate(tratti):
@@ -634,15 +681,19 @@ def fasce(righe) -> list[Fascia]:
                     quale = "altri"
                 if not quale and k and fuori and _UNITI.fullmatch(prima):
                     quale = fuori[-1].voce
-                if a <= 17 and quale == "adulti" or not quale and a <= 17:   # «fino a 3 anni gratis se accompagnati da un adulto»
+                if da >= 10 and _DA_ADULTO.search(dopo):
+                    quale = "adulti"
+                elif a <= 17 and quale == "adulti" or not quale and a <= 17:   # «fino a 3 anni gratis se accompagnati da un adulto»
                     quale = "minori"
                 elif not quale and da >= 55:
                     quale = "anziani"
+                if a == PER_SEMPRE and quale in ("ragazzi", "bambini", "neonati", "minori"):   # «ragazzi dai 13 anni»: fino a quando?
+                    continue
                 pezzo = (prima if k == 0 else "") + frase[x:y] + dopo
                 conta = not _NON_SI_CONTA.search(pezzo)
                 if not conta and re.search(r"\b(?:se|solo se|if)\b[^.;]{0,30}\b(?:in braccio|on (?:your|a))", pezzo):   # «gratis se in braccio»: e se no?
                     quale, conta = "altri", True
-                fuori.append(Fascia(da, a, quale, conta, dubbia))
+                fuori.append(Fascia(da, a, quale, conta, dubbia, bool(_GRATIS.search(pezzo))))
     return list(dict.fromkeys(fuori))
 
 
@@ -737,8 +788,8 @@ def _dove(p: Persona, conta: list[_Campo], regole: list[Fascia]) -> tuple[str | 
     if any(f.da <= p.eta <= f.a for f in regole):   # «giovani 13-25», e nel modulo non ci sono
         return None, False
     regola_adulti, regola_minori = sue.get(grande) or [], [f for c in minori for f in sue[c.nome]]
-    if not regola_adulti and regola_minori and grande and not any(c.tipo == "altri" for c in conta) and p.eta > max(f.a for f in regola_minori):
-        return grande, True   # «ragazzi fino a 12 anni»: a 13 e' un adulto
+    if not regola_adulti and regola_minori and grande and not any(c.tipo == "altri" for c in conta) and p.eta > max(f.a for f in regola_minori) and not all(f.gratis for f in regola_minori):
+        return grande, True   # «ragazzi fino a 12 anni»: a 13 e' un adulto. «Fino a 6 anni gratis» invece non dice niente di chi ne ha 9
     if regola_adulti and not regola_minori and len(minori) == 1 and p.eta < min(f.da for f in regola_adulti):
         return minori[0].nome, True   # «chi ha 13 anni o piu' viaggia come adulto»: a 9 e' un ragazzo
     if regola_adulti or regola_minori:
