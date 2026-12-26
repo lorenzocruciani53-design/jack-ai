@@ -119,6 +119,23 @@ for casella, detto, voglio in (("Trasporto", "Il signor Verdi il trasporto non l
                                ("Mensa", "la mensa va bene, togli solo il trasporto", False), ("Trasporto", "la mensa va bene, togli solo il trasporto", True), ("Colazione inclusa", "senza colazione", False)):
     ver(S.non_la_vuole(casella, detto) is voglio, f"via «{casella}» · «{detto}» -> {voglio}")
 
+# ---- 4b. «le novità non mandarmele, per carità» (26/12/2026, il treno storico): la spunta l'aveva gia' messa il sito, e nessuno la toglieva; e dove non c'era, l'app diceva di metterla
+from app import dato_rimasto as _D  # noqa: E402
+
+TRENO, NOVITA = "mi prenoti il treno storico di pasquetta? quello della matina, il nome è Dario Lupi, 333 5550142. ", "Mandatemi le novità del treno storico"
+for detto in ("le novità non mandarmele, per carità", "Le loro novità per email non mi interessano", "la newsletter anche no", "Le novità non le voglio", "Novità: no grazie", "della newsletter faccio volentieri a meno", "Non mandatemi novità", "non voglio ricevere le novità", "niente novità",
+              "senza iscrivermi alle novità", "e non iscrivermi a niente", "le mail pubblicitarie no, grazie", "Lascia perdere le loro novità", "Le offerte non le vuole", "I don't want their news emails", "no newsletter please", "please don't sign me up for updates", "newsletter: no thanks", "keine Neuigkeiten"):
+    d = _D._piano(TRENO + detto)
+    ver(S.di_pubblicita(NOVITA, TRENO + detto) and _D._da_togliere({5: ("casella", NOVITA, "spuntata")}, set(), d) == [NOVITA] and not _D._da_spuntare({5: ("casella", NOVITA, "non spuntata")}, set(), d), f"non le vuole: «{detto}»")
+for detto in ("e fammi arrivare le novità", "mandami anche le novità", "iscrivimi anche alle novità", "sì alle novità", "Le novità mi interessano", "e le novità le voglio", "sign me up for their news", "e le novità, non dimenticarle", "senza pranzo, e mandami le novità", "Il pranzo non lo voglio, le novità sì"):
+    d = _D._piano(TRENO + detto)
+    ver(not S.di_pubblicita(NOVITA, TRENO + detto) and not _D._da_togliere({5: ("casella", NOVITA, "spuntata")}, set(), d), f"le vuole: «{detto}»")
+for detto in ("", "siamo in tre", "il pranzo non mi interessa", "non voglio posti vicino al finestrino"):
+    d = _D._piano(TRENO + detto)
+    ver(not S.di_pubblicita(NOVITA, TRENO + detto) and not _D._da_spuntare({5: ("casella", NOVITA, "non spuntata")}, set(), d) and not _D._da_togliere({5: ("casella", NOVITA, "spuntata")}, set(), d),
+        f"non ne ha parlato («treno storico» e' il treno, non le novita'): «{detto}»", _D._da_spuntare({5: ("casella", NOVITA, "non spuntata")}, set(), d))
+ver(_D._da_spuntare({5: ("casella", "Prenoto anche il pranzo sul treno storico", "non spuntata")}, set(), _D._piano(TRENO + "col pranzo")) == ["Prenoto anche il pranzo sul treno storico"], "le altre caselle come prima")
+
 # ---- 5. come lo dice la risposta
 NOMI = ["senza latte", "senza uova", "senza frutta secca", "trasporto", "newsletter"]
 for detto, voglio in ((BUGIA, {"senza latte": True, "senza uova": False}), ("Ho spuntato «Senza latte» al posto di «Senza uova».", {"senza latte": True, "senza uova": False}), ("Ho attivato il trasporto e la newsletter.", {"trasporto": True, "newsletter": True}),
@@ -140,5 +157,7 @@ for strano in (None, 3, "", [], "Senza"):
 t0 = time.time()
 for testo in ("non puo latte, " * 2000, "senza " * 4000, "latte " * 5000, "spuntata " * 3000 + "senza latte", "da senza latte a " * 2000, "a" * 9000, "non lo la li " * 2000):
     S.la_vuole("Senza latte", testo), S.non_la_vuole("Trasporto latte", testo), S.dette(testo, NOMI)
+for testo in ("novita non mi " * 2000, "novita " * 4000, "niente e di le " * 2000, "non mi ci " * 3000, "le novita per email " * 2000):
+    S.di_pubblicita(NOVITA, testo), S.pubblicita_non_chiesta(NOVITA, testo)
 ver(time.time() - t0 < 3, "svelta coi testi grandi", f"{time.time() - t0:.1f} s")
 esci()

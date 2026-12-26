@@ -250,7 +250,7 @@ def _da_spuntare(elenco: dict, toccati: set, detto: str) -> list[str]:
         if v[0] == "casella" and v[1] in voluti and v[2].startswith("non "):   # «al posto dei finocchi le arance»: anche se l'ha gia' toccata, adesso non c'e'
             fuori.append(v[1])
             continue
-        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _all_ora_giusta(v[1], detto) or v[1] in via or le_spunte.di_pubblicita(v[1], detto):
+        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _all_ora_giusta(v[1], detto) or v[1] in via or le_spunte.pubblicita_non_chiesta(v[1], detto):
             continue
         if not (le_spunte.la_vuole(v[1], detto) if le_spunte.di_che(v[1]) else _proprio_questa(v[1], elenco, detto) and _la_vuole(_la_cosa(v[1], elenco) if v[0] == "casella" else v[1], detto)):   # «Senza latte»: del latte dice di no, quindi si'
             continue
@@ -654,7 +654,7 @@ def _porta_altrove(elenco: dict, a: dict) -> bool:
 
 def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     """Si sta per premere «Salva», «Prenota», «Invia»…: che cosa resta fuori. "" = si preme."""
-    if nome not in _PREME or not isinstance(chiesto, str) or not chiesto.strip():
+    if nome not in _PREME or not isinstance(chiesto, str) or not chiesto.strip() or elenco_visto.si_spunta(a.get("nome")):   # «casella: Mandatemi le novità» non e' il pulsante che manda
         return ""
     bottone = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
     if _GUARDA.match(bottone) and not _NON_UN_MODULO.search(bottone):

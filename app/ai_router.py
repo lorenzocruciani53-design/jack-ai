@@ -93,6 +93,7 @@ from . import elenco_visto  # che cosa c'e' alla riga 5 dell'elenco che Jack ha 
 from . import chat_indietro  # i messaggi vecchi di una chat: si scorre e si legge tutto in una chiamata sola
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import ha_risposto  # che cosa hanno risposto davvero la pagina o il programma al pulsante finale
+from . import ultimo_clic  # «Controlla e conferma»: che cosa si fa vedere prima di premere l'ultimo pulsante
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
 from . import righe_dette  # «sposta Rosa dai Verdi ai Gialli»: le righe che cambiano posto
@@ -7611,6 +7612,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             manda = False  # scrive soltanto: si manda dopo, con Invio o col pulsante
     if manda:
         modulo = ha_risposto.da_mandare(stato, elenco_visto._elenco(stato, nome, argomenti), chi) if nome == "pc_browser_clicca" else {}
+        if nome == "pc_browser_clicca" and len(modulo) < 2:
+            modulo = {**ultimo_clic.riepilogo(stato, chi, elemento), **modulo}   # «Controlla e conferma»: i dati sono nelle righe della pagina
         fila = ha_risposto.in_fila(stato, chi, elemento, modulo)   # tante righe una dopo l'altra: una conferma sola, con tutte dentro
         if not (fila and fila["si"]) and not ha_risposto.gia_confermato(stato, chi, siti.get(chi, ""), elemento, modulo, estranei.intera(stato)):   # la pagina voleva solo un dato scritto in un altro modo: il «si'» c'e' gia'
             no = await _conferma_messaggio(stato, pc["nome"], modo, {"a": manda_a or siti.get(chi) or "(vedi la pagina)",

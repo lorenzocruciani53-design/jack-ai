@@ -137,7 +137,8 @@ def serve(stato: dict, risposta) -> bool:
         return False
     if not isinstance(risposta, str) or not risposta.strip() or azioni_pc.domanda_vera(risposta) or ammette(risposta):
         return False
-    return da_fare(estranei.chiesto(stato)) and any(_ha_cambiato(*f) for f in stato.get("fatti_pc") or ())
+    from . import ultimo_clic   # solo qui: si appoggia a questo
+    return da_fare(estranei.chiesto(stato)) and any(_ha_cambiato(*f) for f in stato.get("fatti_pc") or ()) and not ultimo_clic.sta_per_premerlo(stato, risposta)
 
 
 def da_fare(chiesto) -> bool:
@@ -152,8 +153,9 @@ def da_fare(chiesto) -> bool:
     return any(per_favore.chiede_di_fare(f) if f.rstrip().endswith("?") else _DA_FARE.search(f) for f in re.split(r"(?<=[.!?;:])\s+|\n", chiesto[:3000]))   # «Mi segni che Conti ha pagato?» e' una richiesta
 
 
-def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: list | tuple = ()) -> list[dict]:
-    """intera, prima: quando «chiesto» e' una tappa sola di un lavoro piu' lungo (tappe.py), tutta la richiesta e quello che hanno gia' cambiato le altre tappe."""
+def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: list | tuple = (), certo: str = "") -> list[dict]:
+    """intera, prima: quando «chiesto» e' una tappa sola di un lavoro piu' lungo (tappe.py), tutta la richiesta e quello che hanno gia' cambiato le altre tappe. certo: quello che il programma ha gia' visto da
+    se' nella pagina davanti (ultimo_clic.fatto_certo). Sta in fondo: messo fra i fatti, un'AI vera e piccola ha risposto «ok, l'utente ha premuto Conferma» (26/12/2026)."""
     righe = [f"{k}. {nome} {a}\n   → {esito if k > len(fatti) - 2 else _breve(esito, 420)}" for k, (nome, a, esito) in enumerate(fatti, 1)]
     testo = "\n".join(righe)
     if len(testo) > _MASSIMO:
@@ -165,7 +167,7 @@ def domanda(chiesto: str, fatti: list, risposta: str, intera: str = "", prima: l
         if prima:
             parte += "\n\nGIA' SUCCESSO NELLE ALTRE PARTI:\n" + "\n".join(f"- {nome} {_breve(a, 200)} → {_breve(esito, 260)}" for nome, a, esito in prima[-10:])
     return [{"role": "system", "content": ISTRUZIONI},
-            {"role": "user", "content": f"{parte}\n\nFATTI (che cosa ha fatto, e che cosa ha risposto il computer):\n{testo}\n\nRISPOSTA che sta per dare:\n{_breve(risposta, 1200)}"}]
+            {"role": "user", "content": f"{parte}\n\nFATTI (che cosa ha fatto, e che cosa ha risposto il computer):\n{testo}\n\nRISPOSTA che sta per dare:\n{_breve(risposta, 1200)}" + (f"\n\nVISTO ADESSO DAL PROGRAMMA, e' sicuro: {certo} Questo va in «manca»." if certo else "")}]
 
 
 _VA_BENE = re.compile(r"(?i)\b(?:richiesta|tutto|lavoro)\b[^.]{0,40}\b(?:soddisfatt|complet|fatt[oa]|rispettat|a posto|corrett)|^(?:nulla|niente|nessun\w*|no|ok|-|\.)\W*$|\b(?:va|vanno|tutto) bene\b|\bnon manca (?:nulla|niente)\b")
@@ -198,12 +200,13 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
     """La nota per l'altro giro. "" = va bene cosi'. «chiedi» fa la domanda all'AI (messaggi → testo)."""
     if not serve(stato, risposta):
         return ""
-    stato["controllo_finale"] = True   # una volta sola per richiesta
+    from . import ultimo_clic
+    stato["controllo_finale"], detto, certo = True, "", ultimo_clic.fatto_certo(stato)   # una volta sola per richiesta
     try:
-        detto = manca(await chiedi(domanda(estranei.chiesto(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or ())))
+        detto = manca(await chiedi(domanda(estranei.chiesto(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or (), certo)))
     except Exception as exc:  # noqa: BLE001 - un controllo in piu' non deve mai far cadere un lavoro gia' fatto
         print(f"[controllo finale] saltato: {type(exc).__name__}")
-        return ""
+    detto = detto or certo   # quello che si vede da se' non dipende da come risponde l'AI
     if not detto:
         return ""
     return (f"[Nota automatica, non dell'utente.] Prima di rispondere, un controllo ha riletto la richiesta e quello che ha risposto il computer, e dice: «{detto}» Guarda se e' vero. Se manca davvero qualcosa fallo "

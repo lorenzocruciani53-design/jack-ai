@@ -336,9 +336,25 @@ ver(not r.startswith("NON ") and s.get("concluso") and not s.get("rifiutato"), "
 s, r = programma("Zapisano", PRIMA.format("").replace("1231", "1231 | 1284"))
 ver(not r.startswith("NON ") and s.get("concluso"), "in una lingua che non conosco, ma la tabella e' cambiata: va bene", r[:200])
 ver(passi_pc._HA_RISPOSTO.search(r) is not None, "la fila di gesti si ferma lo stesso a leggere")
+# ---- «Iscrivimi alla gara»: li' «Iscriviti» e' proprio il pulsante che ha chiesto; accanto a una casella di posta e' la pubblicita' (26/12/2026)
+for chiesto, bottone, contorno in (("Iscrivimi alla gara di domenica, mi chiamo Dario Lupi.", "Iscriviti", False), ("Fai l'iscrizione al corso di ceramica", "Iscriviti al corso", False), ("Sign me up for the pottery class", "Subscribe", False),
+                                   ("Segnami alla camminata di sabato", "Iscriviti", False), ("Segnalo al corso di ceramica", "Iscriviti", False), ("Segnala un lampione spento in via dei Pini 8", "Iscriviti", True), ("Segnala al Comune una buca", "Iscriviti", True), ("Iscrivimi alla newsletter del museo", "Iscriviti alla newsletter", False), ("Melde mich an: ich möchte mich anmelden", "Subscribe", False),
+                                   ("Prenota la visita di sabato", "Iscriviti", True), ("Iscrivimi alla gara di domenica", "Iscriviti alla newsletter", True), ("Quanto costa il biglietto?", "Iscriviti alla newsletter", True), ("Iscrivimi alla gara di domenica", "Aggiungi al carrello", True),
+                                   ("Cambia il mio indirizzo", "Subscribe", True), ("", "Iscriviti", True), ("Prenota la visita di sabato", "Prenota", False), ("Prenota la visita di sabato", "Conferma", False)):
+    ver(H.di_contorno({"user_message": chiesto}, bottone) is contorno, f"«{chiesto[:40]}», «{bottone}»: {'di contorno' if contorno else 'e' + chr(39) + ' il suo'}")
+ver(all(H.di_contorno(s, "Iscriviti") for s in ({}, {"user_message": None}, {"user_message": 5}, {"user_message": [{"type": "text", "text": "x"}]})), "qualunque cosa arrivi, non si rompe")
+
+# ---- quello che l'utente vede prima di dire di si'
+ver(H.in_chiaro({"Nome": "Olga", "Posti": "2"}) == "Nome: Olga\nPosti: 2", "il modulo, una riga per dato", H.in_chiaro({"Nome": "Olga", "Posti": "2"}))
+ver(H.in_chiaro({"Nome": "Olga"}) == "" and H.in_chiaro({}) == "", "un campo solo: come prima")
+ver(H.in_chiaro({"Ho letto il regolamento": "✓"}) == "✓ Ho letto il regolamento", "una casella sola si fa vedere", H.in_chiaro({"Ho letto il regolamento": "✓"}))
+ver(H.in_chiaro({"Sabato 23 gennaio, mattina": ""}) == "Sabato 23 gennaio, mattina", "una riga sola del riepilogo si fa vedere, senza i due punti in fondo", H.in_chiaro({"Sabato 23 gennaio, mattina": ""}))
+for a, b, uguali in (("333 5550118", "+39 333 5550118", True), ("3335550118", "0039 333 555 0118", True), ("0761 555 0118", "+39 0761 5550118", True), ("333 5550118", "+39 333 5550119", False), ("333 5550118", "+44 333 5550118", False), ("39", "+39", True), ("393 555", "3", False)):
+    ver((H._nudo(a) == H._nudo(b)) is uguali, f"«{a}» e «{b}»: {'lo stesso' if uguali else 'diversi'}", (H._nudo(a), H._nudo(b)))
+
 t0 = time.time()
 for lungo in ("non " * 3000 + "inviata", "salvat" * 3000, "«" * 5000, "a" * 20000 + " non inviata", "la pagina avvisa: " + "«a», " * 3000):
-    H.accettato(lungo), H.si_lamenta(lungo), H.della_pagina("Invia", lungo, [], [lungo], {}, {})
+    H.accettato(lungo), H.si_lamenta(lungo), H.della_pagina("Invia", lungo, [], [lungo], {}, {}), H._nudo("+39 " + lungo), H.di_contorno({"user_message": lungo * 5}, "Iscriviti " + lungo)
 ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")

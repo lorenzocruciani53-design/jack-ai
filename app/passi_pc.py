@@ -14,7 +14,7 @@ import json
 import re
 import secrets
 
-from . import elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento, strumento_giusto
+from . import apre_e_sceglie, elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento, strumento_giusto
 
 NOME = "pc_passi"
 MASSIMO = 20
@@ -257,6 +257,75 @@ def _lo_fa_dopo(testo: str, a: dict, restano: list[tuple[str, dict]]) -> str:
     return "prima vanno riempiti i campi" if vuoti and all(v in scritti for v in vuoti) else ""
 
 
+_COM_ERA = re.compile(r"\s{0,3}\((?:contiene|contains|con|=)\s{0,2}[«\"'“‘]?(?P<v>[^«»\"“”()\n]{1,80}?)[»\"'”’]?\)\s{0,3}$", re.I)   # «Durata (contiene '6 mesi')», e in «Durata» c'e' «Scegli»: e' quella che vuole
+
+
+def _su_una_tendina(stato: dict, nome: str, a: dict, restano: list[tuple[str, dict]], di_partenza: dict, e_lei: str = "") -> tuple[str, object]:
+    """{"fai": "clicca", "nome": "menu a tendina: Treno"}, e «Treno» e' gia' sul treno giusto: quel clic non fa niente, ma la fila si fermava li', coi sette gesti dopo ancora da fare; e dalla seconda volta era
+    «hai gia' provato esattamente questa azione». Sei file di seguito, e la prenotazione e' rimasta li' (26/12/2026, con un'AI vera).
+    ("salta", perche'), ("scegli", la chiamata da fare al suo posto), ("prova", "") = la voce non si sa, e lo dice l'errore del PC con le voci; ("", "") = e' un clic come gli altri. di_partenza: le tendine
+    saltate con una voce che non ha scelto nessuno. e_lei: come si chiama, quando il PC ha appena detto che e' una tendina vera."""
+    if nome != "pc_browser_clicca" or any(a.get(k) for k in ("testo", "voce", "doppio", "x", "tasto")) or apre_e_sceglie.strada(stato, nome, a)[0] != nome:   # la voce la dice nella spiegazione
+        return "", ""
+    elenco, detto, nel_nome = elenco_visto._elenco(stato, nome, a), str(a.get("nome") or "").strip(), ""
+    if (m := _COM_ERA.search(detto)) and detto[:m.start()].strip():
+        detto, nel_nome = detto[:m.start()], m["v"].strip()
+    numero, tipo, suo, dentro = elenco_visto._di_chi(elenco, {"nome": e_lei} if e_lei else {"nome": detto} if detto and (a.get("serie") or nel_nome) else a, False)
+    voci = [v for v in elenco_visto.scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if v] if tipo == "menu a tendina" else []
+    if tipo != "menu a tendina" or not suo or not (voci or e_lei):   # senza voci nell'elenco puo' essere un menu fatto coi pulsanti: li' il clic lo apre davvero
+        return "", ""
+    for n, b in restano:
+        if n == "pc_browser_scrivi" and pc_pagina.piano(elenco_visto._senza_tipo(str(b.get("nome") or ""))) == pc_pagina.piano(suo):
+            return "salta", "non serviva, la voce si sceglie col gesto dopo"
+        if n == nome and _manda_avanti(b):
+            break
+    from . import dato_rimasto, modulo_a_posto   # solo qui: si appoggiano a tante altre
+    chiesto, gia = str(estranei.detto_da_lui(stato) or "")[:4000], ("salta", f"non serviva, c'e' gia' «{dentro[:60]}»")
+    scegli = lambda voce: ("scegli", ("pc_browser_scrivi", {**{k: a[k] for k in ("mano", "pc", "spiegazione") if a.get(k)}, "numero": numero, "nome": suo, "testo": voce}))  # noqa: E731
+    if sua := next((v for v in voci if nel_nome and pc_pagina.piano(v) == pc_pagina.piano(nel_nome)), ""):
+        return scegli(sua)
+    segnaposto = modulo_a_posto._SEGNAPOSTO.fullmatch(dentro)
+    if not segnaposto and dato_rimasto._piano(suo) in (stato.get("toccati_pc") or ()):   # l'ha scelta lui, o l'app
+        return gia
+    detto = dato_rimasto._ora_uguale(dato_rimasto._piano(chiesto))
+    dette = [v for v in dict.fromkeys([dentro, *voci[:200]]) if not modulo_a_posto._SEGNAPOSTO.fullmatch(v) and dato_rimasto._ha_detto(v, detto)]
+    if not segnaposto and (dette == [dentro] or not dette and len(voci) <= 200 and apre_e_sceglie._la_piu_detta(chiesto, [*voci, dentro]) == dentro):
+        return gia
+    if len(dette) < 2 and (sua := modulo_a_posto.voci_dette(stato, nome, a, {numero: (tipo, suo, "")}, chiesto)):   # «Persone» su 1 e «Ora» sulle 19: l'AI le cliccava senza dire che voce, e l'utente aveva detto quattro, alle 20:30
+        return scegli(sua[0]["testo"])
+    if segnaposto:
+        return "prova", ""
+    if not dette and any(modulo_a_posto._SEGNAPOSTO.fullmatch(v) for v in voci):   # fra le voci c'e' «Scegli»: era partita da li', e questa l'ha scelta qualcuno
+        return gia
+    di_partenza[suo] = dentro
+    return "salta", f"col clic non cambia, c'e' «{dentro[:60]}». Se l'utente ne vuole un'altra: {_come_si_sceglie(suo, voci)}"
+
+
+def _come_si_sceglie(suo: str, voci: list[str]) -> str:
+    return json.dumps({"fai": "scrivi", "nome": suo, "testo": "…"}, ensure_ascii=False) + pc_pagina.si_sceglie(voci)
+
+
+def _manda_avanti(a: dict) -> bool:
+    """«Prenota», «Avanti», «Usa questa taglia»: da li' in poi quello che c'e' nella pagina vale."""
+    from . import modulo_a_posto, scelta_vecchia   # solo qui: si appoggiano a tante altre
+    bottone = pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
+    return bool(bottone and (fine_lavoro._CHIUDE.search(bottone) or modulo_a_posto._AVANTI.search(bottone) or scelta_vecchia._CONFERMA.match(bottone)))
+
+
+def _ancora_di_partenza(stato: dict, nome: str, a: dict, di_partenza: dict) -> str:
+    """Ha cliccato «Taglia», che e' rimasta su «8 anni», e adesso preme «Prenota»: i campi sono scritti, ma prima di premere glielo si dice, una volta. "" = si preme."""
+    if not di_partenza or nome != "pc_browser_clicca" or not _manda_avanti(a):
+        return ""
+    adesso, gia = {v[1]: v[2] for v in elenco_visto._elenco(stato, nome, a).values() if v[0] == "menu a tendina"}, stato.setdefault("tendine_dette", set())
+    sue = [(s, d) for s, d in di_partenza.items() if adesso.get(s) == d and (s, d) not in gia][:4]
+    if not sue:
+        return ""
+    gia.update(sue)
+    voci = elenco_visto.scelte(stato, nome, a)
+    return (f"NON PREMUTO: col clic un menu a tendina non cambia, e c'e' ancora {', '.join(f'«{d[:60]}» in «{s[:40]}»' for s, d in sue)}. Se va bene cosi' premi «{pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get('nome')))[:40]}»; "
+            f"se l'utente vuole altro, prima sceglilo: {'; '.join(_come_si_sceglie(s, voci.get(pc_pagina.piano(s)) or []) for s, _d in sue)}")
+
+
 async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     """Fa i gesti in ordine. uno(stato, strumento, argomenti) = ai_router._esegui_schermo, con i permessi e i controlli di sempre;
     etichetta(strumento, argomenti) dice all'utente che cosa sta facendo adesso. Ogni gesto finisce nel quaderno col suo nome."""
@@ -297,8 +366,17 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     chiamate[0] = (chiamate[0][0], elenco_visto.dove_scrivere(stato, *chiamate[0]))   # il primo gesto trova proprio l'elenco che l'AI ha davanti: «aggiungi un titolo» va in cima anche da qui
     serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
     fine_lavoro.comincia_fila(stato, chiamate)
+    di_partenza: dict = {}
     for i, (nome, a) in enumerate(chiamate, 1):
-        if quaderno and quaderno.gia_fallito(nome, a):
+        if perche := _ancora_di_partenza(stato, nome, a, di_partenza):   # non e' un tentativo andato male: nel quaderno non ci va, e la seconda volta passa
+            break
+        tendina, invece = _su_una_tendina(stato, nome, {**a, "serie": serie} if fatti else a, chiamate[i:], di_partenza)
+        if tendina == "salta":
+            fatti.append(f"{i}. {_breve(nome, a)}: {invece}")
+            continue
+        if tendina == "scegli":
+            nome, a = chiamate[i - 1] = invece
+        if quaderno and tendina != "prova" and quaderno.gia_fallito(nome, a):
             perche = ragionamento.NON_RIPETERE
             break
         if etichetta:
@@ -312,7 +390,10 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         elif aspetta:  # non e' un tentativo andato male: da solo, con la conferma, e' proprio quello giusto
             perche = testo
             break
-        if dopo := _lo_fa_dopo(testo, a, chiamate[i:]):
+        dopo = _lo_fa_dopo(testo, a, chiamate[i:])
+        if not dopo and _TENDINA in testo and (chi := re.search(r"«([^»\n]{1,80})» " + _TENDINA, testo)) and (sua := _su_una_tendina(stato, nome, a, chiamate[i:], di_partenza, chi[1]))[0] == "salta":
+            dopo = sua[1]   # una voce sola: nell'elenco le altre non ci sono, ma il PC dice che e' lei
+        if dopo:
             fatti.append(f"{i}. {_breve(nome, a)}: {dopo}")
             if _TENDINA not in testo and not any(n == nome and pc_pagina.piano(b.get("nome")) == pc_pagina.piano(a.get("nome")) for n, b in chiamate[i:]):
                 chiamate.append((nome, {k: v for k, v in a.items() if k != "numero"}))   # si preme in fondo, coi campi pieni
@@ -340,6 +421,8 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         testa = (f"{FERMO} {i} DI {len(chiamate)} ({_breve(*chiamate[i - 1])})" + (f": i {restano} dopo NON li ho fatti" if restano > 1 else
                  ": quello dopo NON l'ho fatto" if restano else "") + ". Riparti da qui, non rifare quelli gia' fatti.")
         return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"{salto}\nCom'e' andato il gesto {i}: {perche}{coda}"
+    if not ultimo:   # solo tendine gia' a posto
+        ultimo = f"nella pagina non e' cambiato niente{f' ({invece})' if len(chiamate) < 2 else ''}. Vai avanti col prossimo passo."
     if len(chiamate) < 2:
         return ultimo + salto
     testa = f"FATTI {len(chiamate)} GESTI SU {len(chiamate)}" + (

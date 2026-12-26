@@ -116,6 +116,41 @@ for t in FERMO:
     ver(L.non_adesso(t, B), f"va lasciato li': «{t}»")
 for t in VAI:
     ver(not L.non_adesso(t, B), f"va salvato: «{t}»")
+# «Prenota», «Iscriviti»: qui a premere all'ultimo puo' essere l'app, col «si'» dell'utente (26/12/2026). Chi ha detto che ci pensa lui non se lo deve sentir chiedere
+for t in """Riempimi il modulo del treno, poi a prenotare ci penso io
+compila tutto, a prenotare ci penso io
+compila la richiesta e a mandarla poi ci penso io
+ci penso io a prenotare, tu prepara solo i dati
+compilalo tutto ma prenoto io
+la prenotazione la faccio io, tu riempi il modulo
+guarda che posti ci sono ma non prenotare ancora niente
+metti i nostri dati senza prenotare
+prepara la prenotazione e lascia a me l'ultimo passo
+riempi il modulo e lascia la conferma a me
+compila tutto e lasciami l'ultimo clic
+mi iscrivo io, tu preparami la pagina
+fammi vedere le corse e metti i nomi, poi decido io
+fill in the form, I'll book it myself
+fill it in but leave the last step to me
+put our names in but don't book anything yet
+let me check it before you book
+rellena el formulario pero reservo yo
+preenche tudo, mas reservo eu""".split("\n"):
+    ver(L.non_adesso(t, "Prenota i posti"), f"lo fa partire lui: «{t}»")
+for t in """prenotami i posti sul treno, a pagare ci penso io in stazione
+prenota per quattro, ad avvisare gli altri ci penso io
+il pagamento lo faccio io sul posto, tu prenota
+prenota due posti per me e per Carla, poi decidiamo chi guida
+siamo io, mia moglie e i due ragazzi: prenotaci i posti
+lascia la prenotazione di sabato com'è e aggiungine una per domenica
+lasciami la prenotazione del 4 e spostami quella del 5
+iscrivi mia figlia al corso, a portarla ci penso io
+prenota tu, io non ci riesco
+prenota e mandami la conferma
+book the table, I'll drive
+book us three seats and leave the return to later
+book the train for me and Anna""".split("\n"):
+    ver(not L.non_adesso(t, "Prenota i posti"), f"va prenotato: «{t}»")
 # il pulsante che manda via qualcosa
 ver(L.non_adesso("compila la richiesta ma non mandare niente", "Invia la richiesta") and not L.non_adesso("sistema la scheda e non mandare niente a nessuno", "Salva scheda"), "«non mandare niente»: ferma l'invio, non il salvataggio")
 ver(L.non_adesso("compila la richiesta ma non premere Invia la richiesta", "Invia la richiesta"), "il pulsante detto per nome")
@@ -124,7 +159,7 @@ for x in (None, 5, "", [], {"a": 1}, "«»", "non", "senza", "?", "\x00" * 50):
     ver(not L.ammette(x, B) and not L.non_adesso(x, B), f"{x!r:.40}: niente")
     L.ammette("non salvata", x if isinstance(x, str) else "")
 t0 = time.time()
-for x in ("non " * 20000, "vuoi " * 20000, "a" * 90000, "salva scheda " * 8000, "prima " * 15000, "«" * 50000):
+for x in ("non " * 20000, "vuoi " * 20000, "a" * 90000, "salva scheda " * 8000, "prima " * 15000, "«" * 50000, "a prenotare " * 7000, "lascia a me " * 7000, "leave the last " * 5000):
     L.ammette(x, B)
     L.non_adesso(x, B)
 ver(time.time() - t0 < 2, "testi enormi: resta veloce", time.time() - t0)

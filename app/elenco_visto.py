@@ -564,6 +564,8 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
     if nome in _CLICCA and not a.get("doppio") and str(a.get("tasto") or "").lower()[:5] not in ("destr", "right"):
         _n, tipo, suo, dentro = _di_chi(elenco, a, bool(testo))
         aspetta = str(a.get("mi_aspetto") or "").strip()
+        if tipo in ("casella", "scelta") or si_spunta(a.get("nome")):
+            return nome, _una_spunta(a, tipo, suo, aspetta)
         testo = testo or str(a.get("voce") or "") if tipo == "menu a tendina" else testo
         if tipo == "menu a tendina" and not testo and aspetta and not (dopo and pc_pagina.piano(dopo.get("nome")) == pc_pagina.piano(aspetta)):
             testo = aspetta   # «clicca Persone, mi aspetto 4»: vuole il 4
@@ -579,6 +581,27 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
                 a["sostituisci"] = True   # riempire un campo gia' pieno vuol dire metterci questo, non aggiungerlo in fondo
             return _CLICCA[nome], a
     return nome, a
+
+
+_SPUNTA = re.compile(r"(?i)^\s{0,3}(?:\d{1,3}\.\s{0,2})?(?:casella|scelta)\s?:")
+
+
+def si_spunta(nome) -> bool:
+    """«casella: Mandatemi le novità»: detta cosi' non e' il pulsante che manda, anche se comincia allo stesso modo."""
+    return bool(_SPUNTA.match(str(nome or "")))
+
+
+def _una_spunta(a: dict, tipo: str, suo: str, aspetta: str) -> dict:
+    """Un clic su una casella. «Mi aspetto: deselezionata» e' come deve restare lei: lo si chiede cosi' al PC, che se e' gia' a posto non la tocca. E «Mandatemi le novità», «Prenoto anche il pranzo»,
+    «Confermo di aver letto» cominciano come il pulsante che chiude: spuntarle valeva come averlo premuto, e il lavoro risultava finito (26/12/2026)."""
+    a, casella = dict(a), tipo == "casella" or not tipo and re.match(r"(?i)^\s{0,3}(?:\d{1,3}\.\s{0,2})?casella", str(a.get("nome") or "")) is not None
+    if aspetta and (come := pc_pagina.stato_atteso(aspetta, suo or _senza_tipo(a.get("nome")))) is not None and (come or casella) and a.get("acceso") in (None, come):   # una scelta tonda non si toglie: se ne prende un'altra
+        a["acceso"] = come
+        a.pop("mi_aspetto", None)
+    from . import fine_lavoro, ha_risposto   # solo qui: si appoggiano a questo
+    if tipo and suo and not si_spunta(a.get("nome")) and (ha_risposto.finale(suo) or fine_lavoro._CHIUDE.search(suo)):
+        a["nome"] = f"{tipo}: {suo}"
+    return a
 
 
 def dove_scrivere(stato: dict, nome: str, a: dict) -> dict:
@@ -729,10 +752,16 @@ def si_perde(stato: dict, nome: str, a: dict) -> str:
 
 
 def gia_li(stato: dict, nome: str, a: dict) -> str:
-    """Il secondo clic di fila nello stesso campo: quello che si risponde al posto di rifarlo. "" = si clicca."""
+    """Il secondo clic di fila nello stesso campo, o un clic su una tendina di una pagina che ha gia' la sua voce: quello che si risponde al posto di farlo. "" = si clicca."""
     if nome not in _CLICCA or a.get("doppio") or a.get("serie") or str(a.get("tasto") or "").lower()[:5] in ("destr", "right"):
         return ""
-    numero, tipo, suo, _dentro = _di_chi(_elenco(stato, nome, a), a, True)
+    numero, tipo, suo, dentro = _di_chi(_elenco(stato, nome, a), a, True)
+    if nome == "pc_browser_clicca" and tipo == "menu a tendina" and dentro and not a.get("testo") and not a.get("voce") and (voci := scelte(stato, nome, a).get(pc_pagina.piano(suo))):
+        from . import modulo_a_posto   # solo qui: si appoggia a questo
+        if modulo_a_posto._SEGNAPOSTO.fullmatch(dentro):
+            return ""
+        pronta = json.dumps({"mano": _intero(a.get("mano")) or 1, "numero": numero, "nome": suo, "testo": "…"}, ensure_ascii=False)   # «si sceglie con pc_browser_scrivi», e basta: cambiava quella giusta (26/12/2026)
+        return f"NON CLICCATO: in «{suo[:60]}» c'e' gia' «{dentro[:60]}», e il clic non apre il menu. Se va bene cosi' vai avanti col campo dopo; se l'utente ne vuole un'altra: pc_browser_scrivi con {pronta}{pc_pagina.si_sceglie(voci)}."
     suo = suo or " ".join(str(a.get("nome") or "").split())
     if tipo not in (*_CAMPI, "") or not suo or stato.get("clic_nel_campo") != (nome, str(a.get("mano") or 1), pc_pagina.corto(suo)) or a.get("testo"):
         return ""
