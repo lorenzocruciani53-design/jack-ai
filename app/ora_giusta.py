@@ -42,7 +42,8 @@ _NON_SI_PUO = re.compile(r"(?i)esaurit|\bcomplet[oai]\b|\bpien[oai]\b|non (?:è 
 _DI_SERVIZIO = re.compile(r"(?i)\borari\b|\bapert|\bapertura|\bchiu[ds]|\btelefon|\bassistenza|\bservizio clienti|\baggiornat|\bpubblicat|\bopening|\bopen\b|\bhours\b|\bphone|\bupdated|\bposted|\bcopyright|\bbiglietteria\b.{0,20}\bdalle\b")
 _RIGA_DI_PAGINA = re.compile(r"(?m)^[ \t]*·[ \t]?(\S[^\n]{0,300})$")
 _DI = re.compile(r" \(di: ([^()\n]{1,300})")
-_QUANDO = re.compile(r"\b(?:(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:\s{1,3}(?:il\s{1,3}|the\s{1,3})?\d{1,2}(?![\d:.,/]|\s?h\b))?\b(?:\s{1,3}(?:di\s{1,3}|of\s{1,3})?[^\W\d_]{3,12}\b)?|\bdopodomani\b|\bdomani\b|\btomorrow\b|\boggi\b|\btoday\b", _I)
+# «Spostala a venerdì 15.» col punto in fondo era il prossimo venerdì, e fermava il 15 (26/12/2026). «Venerdì 8.30» e «venerdì 8,30» invece sono ore.
+_QUANDO = re.compile(r"\b(?:(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:\s{1,3}(?:il\s{1,3}|the\s{1,3})?\d{1,2}(?:/\d{1,2}(?:/\d{2,4})?(?!\d))?(?![\d:/]|[.,]\d|\s?h\b))?\b(?:\s{1,3}(?:di\s{1,3}|of\s{1,3})?[^\W\d_]{3,12}\b)?|\bdopodomani\b|\bdomani\b|\btomorrow\b|\boggi\b|\btoday\b", _I)
 
 
 def ore_dette(testo) -> dict[tuple[int, int], str]:
@@ -77,7 +78,7 @@ def giorni_detti(testo, oggi: datetime.date | None = None) -> dict[tuple[int, in
         if col_numero and not re.search(r"\d", m[0]) and pc_pagina.piano(m[0])[:3] in col_numero:
             continue   # «venerdì 15… sì, venerdì»: e' sempre quello
         for _anno, mese, giorno in date_campo._giorni(m[0], oggi)[:1]:
-            if 1 <= mese <= 12 and 1 <= giorno <= 31:
+            if 1 <= mese <= 12 and 1 <= giorno <= 31 and str(giorno) in (re.findall(r"[1-9]\d*", m[0]) or [str(giorno)]):   # «venerdì 15/16» non e' il prossimo venerdì
                 fuori.setdefault((mese, giorno), " ".join(m[0].split()))
     return fuori
 
