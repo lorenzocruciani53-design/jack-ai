@@ -28,7 +28,7 @@ S.su["/api/code/editor"] = async (init) => {
 const W = window.W = { chiesti: [], schede: {}, n: 0 };
 const manda = (n, x = {}) => { Object.assign(W.schede[n], x); window.jackBrowser({ che: "scheda", ...W.schede[n] }); };
 let chatW = "";
-const ponte = { browser: async (c) => {
+const ponte = { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1", configurato: true, stato: "collegato", utente: "" }), browser: async (c) => {
   W.chiesti.push(c);
   if (c.fai === "sessione") { chatW = c.chat; const s = Object.values(W.schede).filter((x) => x.chat === c.chat); return { ok: true, davanti: s.at(-1)?.n || 0 }; }
   if (c.fai === "nuova") { const n = ++W.n; for (const x of Object.values(W.schede)) x.davanti = false;
@@ -37,21 +37,47 @@ const ponte = { browser: async (c) => {
   if (c.fai === "vai") manda(c.n, { url: "https://www.google.com/search?q=" + encodeURIComponent(c.url), titolo: c.url + " - Cerca", indietro: true });
   if (c.fai === "scegli") { for (const x of Object.values(W.schede)) x.davanti = x.n === c.n; manda(c.n); }
   if (c.fai === "chiudi") { const s = W.schede[c.n]; delete W.schede[c.n]; window.jackBrowser({ che: "chiusa", n: c.n, chat: s.chat, davanti: Object.values(W.schede).at(-1)?.n || 0 }); }
+  if (c.fai === "svuota") { for (const n of Object.keys(W.schede)) await ponte.browser({ fai: "chiudi", n: +n }); return { ok: !W.rotto }; }
   if (c.fai === "foto") return { ok: true, foto: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" };
   return { ok: true };
 } };
 const ultimo = (fai) => W.chiesti.filter((c) => c.fai === fai).at(-1);
 
 await finche(() => document.body.classList.contains("code-home") && S.mandate !== null, 5000);
+const voci = () => tutti("#menu-contestuale .voce-menu").map((b) => b.textContent.trim());
+const menu = async (apre, voce) => { apre.click(); await finche(() => voci().length); const tutte = voci(); if (voce) tutti("#menu-contestuale .voce-menu").find((b) => b.textContent.trim() === voce).click(); return tutte; };
 await pausa(1500);  // la pagina ha finito di aprirsi: adesso si entra in una sessione
+uno("#novita")?.remove();
+const mc = await menu(uno("#btn-pannello-pc"), "File");
+ver(mc.join() === "File" && await finche(() => !uno("#pannello-pc").hidden), "nella schermata iniziale il menu c'e' gia', con quello che si puo' usare", mc);
+await menu(uno("#btn-pannello-pc"), "File");
 conversazioneAttivaId = "A";
 window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id: "s1", nome: "Prova", luogo: { pc: "p1", pc_nome: "PC", cartella: "C:\\prova", tipo: "cartella" } } }));
 await pausa(300);
 document.documentElement.dataset.animazioni = "off";
 uno("#novita")?.remove();  // il giro delle novita' starebbe davanti a tutto (e il browser, giustamente, si toglierebbe)
 const pan = uno("#pannello-pc"), vista = (v) => pan.querySelector(`[data-vista="${v}"]`);
-if (pan.hidden) uno("#btn-pannello-pc").click();
-ver(await finche(() => !pan.hidden), "il pannello si apre");
+ver(!uno("#btn-editor-code") && !document.querySelector("header").textContent.includes("Editor"), "niente piu' Editor in alto");
+if (!pan.hidden) pan.querySelector(".pp-chiudi").click();
+const m = await menu(uno("#btn-pannello-pc"), "File");
+ver(m.join() === "Browser,Modifiche,File,Terminale,Attività in background", "un pulsante solo, col menu delle sezioni", m);
+ver(await finche(() => !pan.hidden && vista("codice").closest(".selezionato")), "e si apre quella scelta");
+await menu(uno("#btn-pannello-pc"), "File");
+ver(await finche(() => pan.hidden), "scelta di nuovo si richiude");
+await menu(uno("#btn-pannello-pc"), "Browser");
+await finche(() => !pan.hidden);
+ver(uno("#btn-schermo-code").hidden, "un PC solo: niente schermo da guardare");
+window.dispatchEvent(new CustomEvent("jack-schermo-pc", { detail: JSON.stringify({ pc: "p1", nome: "PC" }) }));
+await pausa(50);
+ver(!uno(".code-tendina"), "e al computer non si apre da solo");
+S.su["/api/code/pc"] = () => J({ pc: [{ id: "p1", nome: "PC", acceso: true, versione: "20" }, { id: "p2", nome: "Ufficio", acceso: true, versione: "20" }] });
+S.su["/api/code/schermo"] = () => J({ img: "", h: "x" });
+await JackCode.caricaPc();
+ver(await finche(() => !uno("#btn-schermo-code").hidden), "con un altro PC acceso c'e'");
+uno("#btn-schermo-code").click();
+ver(await finche(() => uno(".code-tendina")), "si apre quando lo chiedi");
+uno(".ct-chiudi").click();
+ver(await finche(() => !uno(".code-tendina")), "e la x lo chiude");
 ver([...pan.querySelectorAll("[data-vista]")].map((b) => b.textContent.trim()).join() === "Browser,Modifiche,File,Terminale", "le sezioni", [...pan.querySelectorAll("[data-vista]")].map((b) => b.textContent));
 ver(!pan.classList.contains("browser-vero") && getComputedStyle(pan.querySelector(".pp-foglio")).display !== "none", "senza il programma: l'anteprima di prima");
 
@@ -59,6 +85,10 @@ vista("anteprima").click();
 window.pywebview = { api: ponte };
 window.dispatchEvent(new Event("pywebviewready"));
 ver(await finche(() => pan.classList.contains("browser-vero")), "col programma: il browser vero");
+uno("#btn-schermo-code").click();
+ver(await finche(() => uno(".code-tendina .ct-pc")?.textContent === "Ufficio"), "nel programma si sa qual e' il tuo: resta solo l'altro", uno(".code-tendina .ct-pc")?.textContent);
+uno(".ct-chiudi").click();
+await finche(() => !uno(".code-tendina"));
 ver(await finche(() => !pan.querySelector(".pb-casa").hidden), "nessuna scheda: si puo' subito cercare");
 const campo = pan.querySelector(".pb-barra input");
 campo.value = "meteo domani";
@@ -74,7 +104,8 @@ ver(p && Math.abs(p.x - r.left) < 1 && Math.abs(p.w - r.width) < 1 && Math.abs(p
 await finche(() => ultimo("foto"));
 await pausa(50);
 
-pan.querySelector('[data-fai="altro"]').click();
+const mb = await menu(pan.querySelector('[data-fai="altro"]'));
+ver(mb.join() === "Apri nel tuo browser,Esci da tutti i siti", "il menu del Browser: due voci", mb);
 ver(await finche(() => ultimo("posto").coperto === true), "menu aperto sopra: il motore si toglie", ultimo("posto"));
 ver(pan.querySelector(".pb-area").classList.contains("coperta"), "e al suo posto c'e' la foto");
 document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); document.body.click(); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -89,6 +120,14 @@ ver(await finche(() => tutti(".pb-scheda").length === 1), "e l'altra si chiude")
 window.jackBrowser({ che: "scheda", n: 9, chat: "B", titolo: "altra chat", url: "https://a.it", davanti: true });
 await pausa(100);
 ver(tutti(".pb-scheda").length === 1, "le schede di un'altra chat non si vedono");
+
+await menu(pan.querySelector('[data-fai="altro"]'), "Esci da tutti i siti");
+await finche(() => uno(".finestra-app .btn-confermo"));
+uno(".finestra-app .btn-confermo").click();
+ver(await finche(() => ultimo("svuota") && !tutti(".pb-scheda").length && !pan.querySelector(".pb-casa").hidden), "Esci: niente piu' schede aperte", tutti(".pb-scheda").length);
+ver(await finche(() => uno("#avviso")?.textContent.includes("Sei uscito")), "e lo dice", uno("#avviso")?.textContent);
+pan.querySelector(".pb-piu").click();
+await finche(() => tutti(".pb-scheda").length === 1);
 
 vista("terminale").click();
 ver(await finche(() => ultimo("posto").w === 0), "in un'altra sezione il motore sparisce", ultimo("posto"));

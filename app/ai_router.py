@@ -4124,7 +4124,7 @@ async def _prompt_pc(utente: str, luogo: dict, chi: insieme.Chi | None = None) -
         testa += ("Qui l'utente NON ha scelto una sua cartella: quella sopra e' lo spazio di Jack Code di questa "
                   + ("sessione" if luogo.get("tipo") == "sessione" else "progetto") + " (Documenti\\Jack Code), "
                   "tutto per i suoi file. Crea li' i file, senza chiedere dove; non parlare all'utente di cartelle, "
-                  "percorsi o Desktop: i file li vede nell'Editor di Jack Code.\n")
+                  "percorsi o Desktop: i file li vede in «File», nel pannello di Jack Code.\n")
     if luogo.get("telefono"):
         testa += ("L'utente ti scrive dal TELEFONO o dal tablet: li' l'editor e l'anteprima non ci sono (solo al "
                   "computer). Non usare mostra_nell_editor ne' mostra_anteprima: digli cosa hai fatto, quali file e "
@@ -5832,11 +5832,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                         "procedere (puoi lavorare sui file e coi comandi).")
         usati.add(pc["id"])
         await _al_via(stato, pc["id"], attesa=15)
-        # L'utente vede cosa fa Jack: in Code si apre la tendina con lo schermo di quel PC, sul telefono si vede dal vivo dentro la chat
-        # (static/schermo.js), se il programma su quel PC lo sa mandare.
         _usa_schermo(stato, pc["id"])
-        _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome, "c": chat,
-                                          "vivo": collegamento_pc.sa_mostrarsi(pc)}, ensure_ascii=False))
     if nome == passi_pc.NOME:
         fila = await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
         return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila)
@@ -5911,12 +5907,53 @@ async def _parole_aperte(stato: dict, pc: dict, argomenti: dict) -> str:
     return testo
 
 
+def _dritto_al_sito(stato: dict, pc: dict, nome: str, argomenti: dict) -> str:
+    """«Analizza il sito di Ferramenta Verdolini sul browser», e Jack cercava quel nome fra le finestre aperte, poi il browser, poi leggeva lo schermo
+    (26/12/2026). Il primo sguardo al computer diventa l'apertura del sito. Una volta sola: se poi guarda altro, avra' un motivo."""
+    versione = str(pc.get("versione") or "")
+    if (nome not in _SCHERMO_LEGGE and nome != "pc_apri") or argomenti.get("serie") or stato.get("browser_dove") or stato.get("dritto") or versione.isdigit() and int(versione) < 8:
+        return ""
+    stato["dritto"] = True
+    return lavoro_pc.sito_chiesto(estranei.chiesto_da_lui(stato))
+
+
+async def _apri_il_sito(stato: dict, pc: dict, argomenti: dict, modo: str) -> str:
+    """Apre una pagina nel browser di Jack. Se l'utente ha nominato un sito senza l'indirizzo, dai risultati della ricerca si entra subito in quello giusto."""
+    aperto, cerca = await _esegui_browser(stato, pc, "pc_browser_apri", argomenti, modo), lavoro_pc.sito_chiesto(estranei.chiesto_da_lui(stato))
+    if not cerca or stato.get("nel_sito") or aperto.startswith(("Errore", "FERMATO")):
+        return aperto
+    stato["nel_sito"] = True
+    if (dove := lavoro_pc.sito_tra_i_risultati(aperto, cerca)):
+        dentro = await _esegui_browser(stato, pc, "pc_browser_apri", {**argomenti, "url": dove, "cosa": dove}, modo)
+        aperto = aperto if dentro.startswith("Errore") else dentro
+    return aperto if aperto.startswith("FERMATO") else lavoro_pc.NEL_SITO + aperto
+
+
+def _fai_vedere(stato: dict, pc: dict, nome: str, argomenti: dict) -> None:
+    """Dal telefono lo schermo si vede solo quando Jack usa davvero il computer (mouse, tastiera, programmi), una volta per risposta: non mentre
+    guarda che cosa c'e' aperto, e non mentre naviga nel suo browser (26/12/2026). In Code e' la tendina, in chat static/schermo.js."""
+    legge = nome in _SCHERMO_LEGGE and not (nome == "pc_finestre" and any(argomenti.get(k) for k in ("porta_davanti", "affianca", "metti")))
+    if legge or nome in _NOMI_BROWSER or nome == "pc_salva_disegni" or pc["id"] in stato.setdefault("schermo_visto", set()):
+        return
+    stato["schermo_visto"].add(pc["id"])
+    _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc["nome"], "c": stato.get("conv_id") or "",
+                                      "vivo": collegamento_pc.sa_mostrarsi(pc)}, ensure_ascii=False))
+
+
 async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
     utente, chat, pc_nome = stato["username"], stato.get("conv_id") or "", pc["nome"]
     if nome in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):  # qui: vale anche in una fila di gesti
         return fermo
+    if nome == "pc_browser_apri" and not argomenti.get("serie"):
+        return await _apri_il_sito(stato, pc, argomenti, modo)
     if nome in _NOMI_BROWSER:
         return await _esegui_browser(stato, pc, nome, argomenti, modo)
+    if (cerca := _dritto_al_sito(stato, pc, nome, argomenti)):
+        aperto = await _apri_il_sito(stato, pc, {"url": cerca, "mano": 1, "spiegazione": "Apro il sito"}, modo)
+        if not aperto.startswith("Errore"):
+            return aperto
+    if nome != "pc_apri":
+        _fai_vedere(stato, pc, nome, argomenti)
     if nome in ("pc_finestra_leggi", "pc_finestra_usa"):
         return await _senza_mouse(stato, pc, nome, argomenti)
     if nome == "pc_messaggio":
@@ -5937,6 +5974,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         aperto = await _esegui_browser(stato, pc, "pc_browser_apri", {"url": cosa, "mano": 1, "spiegazione": argomenti.get("spiegazione") or ""}, modo)
         return aperto if aperto.startswith(("Errore", "FERMATO")) else ("Aperto nel browser di Jack, dove si lavora dentro la pagina senza mouse: vai avanti con pc_browser_clicca, "
                                                                         "pc_browser_scrivi e pc_passi (dove = browser).\n" + aperto)
+    _fai_vedere(stato, pc, nome, argomenti)
     if nome in ("pc_clicca", "pc_trascina") and stato.get("comincia") and not stato.get("punti_visti") and not lavoro_pc.punto_detto(argomenti, estranei.chiesto(stato)):
         return lavoro_pc.ALLA_CIECA
     tasti = " ".join(str(argomenti.get("tasti") or "").lower().split())

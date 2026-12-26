@@ -235,7 +235,7 @@ function mostraMenu(x, y, voci, { titolo = "" } = {}) {
     }
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "voce-menu" + (v.pericolo ? " pericolo" : "");
+    b.className = "voce-menu" + (v.pericolo ? " pericolo" : "") + (v.scelta ? " scelta" : "");
     b.setAttribute("role", "menuitem");
     b.innerHTML = v.icona || "";
     const s = document.createElement("span");

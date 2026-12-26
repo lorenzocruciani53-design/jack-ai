@@ -115,8 +115,6 @@ html.rq.rq-code body.chat-vuota:not(.code-sessione, .modo-protetto) .rq-scelta {
 html.rq .pc-riapri, .sidebar.chiusa ~ .area-principale .pc-riapri { display: none; }
 html.computer:is(.rq, :has(.sidebar.chiusa)) #btn-pannello-code:not([hidden]) { display: inline-flex; }
 html.rq .header-azioni { flex: none; }
-html.rq .btn-editor-code:not(.attiva) { border-color: transparent; background: none; }
-html.rq .btn-editor-code:not(.attiva):hover { background: var(--bg-tenue); }
 html.rq :is(.header-azioni, header) > .icona-azione { width: 32px; height: 32px; }
 html.rq body.colonna-strettissima .code-pill { flex: none; width: 28px; height: 28px; margin-inline-start: 0; padding: 0; justify-content: center; }
 html.rq body.colonna-strettissima .code-pill > :not(.code-punto) { display: none; }

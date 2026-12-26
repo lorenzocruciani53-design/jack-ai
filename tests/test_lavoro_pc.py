@@ -303,5 +303,23 @@ FERMO = "FERMO AL GESTO 1 DI 3 (clicca «Anna Verdolini»): i 2 dopo NON li ho f
 note = [giri_a_vuoto.identico(giri, "pc_passi", {"passi": n}, FERMO + t) for n, t in enumerate(("I miei contatti", "-i miei contatti", "l miei contatti"))]
 ver(note[:2] == ["", ""] and "3a volta" in note[2], "tre volte fermo allo stesso gesto: si cambia strada", note)
 
+# --- «analizzami il sito di … sul browser»: ci si va subito, senza cercarlo fra le finestre (26/12/2026)
+for frase, sito in (("analizzami il sito di Ferramenta Verdolini sul browser", "Ferramenta Verdolini sito ufficiale"), ("vai sul sito di Verdolini Forniture", "Verdolini Forniture sito ufficiale"),
+                    ("guarda verdolini.it e dimmi gli orari", "verdolini.it"), ("vai su verdolini.it nel browser", "verdolini.it"), ("vai su verdolini.it", ""), ("apri il sito della trattoria", ""),
+                    ("analizza il mio sito", ""), ("fammi il sito di Verdolini", ""), ("controlla il codice del sito di Verdolini", ""), ("manda una mail a mario@verdolini.it e dimmi se arriva", ""),
+                    ("cerca la fattura di verdolini.it nel gestionale", ""), ("mostrami il sito di Verdolini su Chrome", "")):
+    ver(lavoro_pc.sito_chiesto(frase) == sito, f"un sito da aprire: «{frase}»", lavoro_pc.sito_chiesto(frase))
+SITO = "analizzami il sito di Ferramenta Verdolini sul browser"
+ver("pc_browser_apri" in lavoro_pc.primo_passo(SITO, ["Ferramenta Verdolini - Preventivi"]), "si comincia dal browser anche se una finestra si chiama uguale", lavoro_pc.primo_passo(SITO, ["Ferramenta Verdolini - Preventivi"]))
+nota = lavoro_pc._con_le_finestre([{"role": "user", "content": SITO}], ["Ferramenta Verdolini - Preventivi"])[0]["content"]
+ver("pc_browser_apri" in nota and "Preventivi" not in nota, "e le finestre aperte non glielo confondono", nota)
+RISULTATI = ("Browser di Jack, mano 1: «Ferramenta Verdolini sito ufficiale at DuckDuckGo» (https://duckduckgo.com/?q=Ferramenta+Verdolini+sito+ufficiale&ia=web). Per cliccare…\n1. link: DuckDuckGo home\n"
+             "2. link: https://www.facebook.com › FerramentaVerdolini\n3. link: Ferramenta Verdolini | Facebook\n4. link: https://ferramenta-verdolini.it › contatti\n5. link: https://altro.it")
+CERCA = lavoro_pc.sito_chiesto(SITO)
+ver(lavoro_pc.sito_tra_i_risultati(RISULTATI, CERCA) == "https://ferramenta-verdolini.it", "dai risultati si entra nel suo sito, non su Facebook", lavoro_pc.sito_tra_i_risultati(RISULTATI, CERCA))
+ver(not lavoro_pc.sito_tra_i_risultati(RISULTATI.replace("ferramenta-verdolini.it", "elencoditte.it"), CERCA), "se nessuno e' sicuro sceglie Jack")
+ver(not lavoro_pc.sito_tra_i_risultati(RISULTATI.replace("duckduckgo.com/?q=", "blog.it/?p="), CERCA), "e da un sito qualsiasi non si salta altrove")
+ver("NON CERCATO" in lavoro_pc.sta_da_lui(SITO, "Ferramenta Verdolini", True), "ci va lui, non legge i risultati di una ricerca")
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

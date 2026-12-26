@@ -293,6 +293,8 @@ class Schede:
             return {"ok": True, "n": self._fa(lambda: self._nuova(self.chat, indirizzo(c.get("url")))["n"])}
         if fai == "foto":
             return {"ok": True, "foto": self._foto(n)}
+        if fai == "svuota":
+            return {"ok": self._svuota()}
         s = self.schede.get(n)
         if not s or s["chat"] != self.chat:
             return {"ok": False}
@@ -319,20 +321,43 @@ class Schede:
             m.Reload()
         elif fai == "ferma":
             m.Stop()
-        elif fai == "strumenti":
-            m.OpenDevToolsWindow()
-        elif fai == "misura":   # telefono, tablet, o quella del riquadro
-            w, h = int(c.get("w") or 0), int(c.get("h") or 0)
-            if w and h:
-                m.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride", json.dumps(
-                    {"width": min(max(w, 200), 4000), "height": min(max(h, 200), 4000), "deviceScaleFactor": 0, "mobile": w < 768}))
-            else:
-                m.CallDevToolsProtocolMethodAsync("Emulation.clearDeviceMetricsOverride", "{}")
-        elif fai == "svuota":   # esce da tutti i siti: cookie e memoria del browser del pannello
-            m.Profile.ClearBrowsingDataAsync()
         else:
             return {"ok": False}
         return {"ok": True}
+
+    def _svuota(self) -> bool:
+        """Esce da tutti i siti: chiude le schede di ogni sessione e cancella accessi, cookie e memoria di questo browser. True solo a cosa fatta."""
+        from System import Action
+        from System.Threading.Tasks import Task
+        fatto, esito = threading.Event(), {}
+
+        def chiudi() -> dict:   # prima le pagine: una ancora aperta riscriverebbe il suo accesso. Ne resta una vuota, che fa la pulizia
+            vecchie = list(self.schede)
+            for n in vecchie[1:]:
+                self._chiudi(n)
+            s = self.schede[vecchie[0]] if vecchie else self._nuova(self.chat)
+            if s["v"].CoreWebView2 and s["url"] not in ("", "about:blank"):
+                s["v"].CoreWebView2.Navigate("about:blank")
+            return s
+
+        def pulisci(s: dict) -> None:
+            def finito(t) -> None:
+                esito["ok"] = not (t.IsFaulted or t.IsCanceled)
+                fatto.set()
+            s["v"].CoreWebView2.Profile.ClearBrowsingDataAsync().ContinueWith(Action[Task](finito))
+        try:
+            s = self._fa(chiudi)
+            s["pronta"].wait(10)
+            for _ in range(20):   # la pagina di prima se n'e' andata davvero
+                if self._fa(lambda: str(s["v"].CoreWebView2.Source)) == "about:blank":
+                    break
+                time.sleep(0.1)
+            self._fa(lambda: pulisci(s))
+            fatto.wait(30)
+            self._fa(lambda: self._chiudi(s["n"]))
+        except Exception:  # noqa: BLE001 - la finestra si chiude, il motore non parte: non e' uscito, e si dice
+            return False
+        return bool(esito.get("ok"))
 
     def _sessione(self, chat: str, da: str = "", mostra: bool = False) -> dict:
         """La sessione aperta nella pagina. «da»: le schede aperte prima che avesse un nome passano a lei."""

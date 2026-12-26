@@ -222,6 +222,11 @@
   const rimandato = () => { const x = leggi(RIMANDATO, null); return !!x && x.u === account?.username && Date.now() - x.t < 7 * 86400e3; };
   let collegamentoTentato = false;
   let idQui = ""; // l'identita' di questo computer, quando Jack e' aperto come app
+  // Ci vuole sempre, anche quando il PC e' collegato da giorni: senza, Jack offriva di guardare lo schermo che hai davanti (26/12/2026).
+  async function chiSono() {
+    try { idQui = (await ponte()?.stato_pc?.())?.pc_id || idQui; } catch { /* il programma non risponde: resta com'era */ }
+    if (idQui) window.dispatchEvent(new CustomEvent("jack-code-pc"));
+  }
   async function collegaDaSolo() {
     if (RIQUADRO) return;
     const p = ponte();
@@ -352,7 +357,8 @@
       return fatto ? { nome: fatto.nome } : { errore: "Il computer non risponde: controlla che Jack sia ancora aperto lì." };
     } catch { return { errore: "Non c'è rete: riprova tra poco." }; }
   }
-  window.addEventListener("pywebviewready", () => collegaDaSolo());
+  window.addEventListener("pywebviewready", () => { chiSono(); collegaDaSolo(); });
+  if (ponte()) chiSono();
   btnSidebar?.addEventListener("click", () => { location.href = "/code"; });
 
   // ------------------------------------------------------------------ permessi (secondo la modalita') e avvisi
@@ -1259,7 +1265,7 @@
           b.addEventListener("click", async () => { b.disabled = true; await ricollega(p); disegnaElenco(); disegnaQui(); });
           riga.appendChild(b);
         }
-        if (!p.questo && p.acceso) {
+        if (!p.questo && p.id !== mioId && p.acceso) {
           const vedi = el("button", "icona-azione", IC.schermo);
           vedi.type = "button";
           vedi.dataset.tip = "Guarda lo schermo";
@@ -1444,7 +1450,7 @@
   function entraHome() {
     home = true;
     document.body.classList.add("code-home");
-    aggiornaBtnEditor?.();
+    aggiornaBtnPannello?.();
     input.placeholder = window.matchMedia("(max-width: 560px)").matches ? "Cosa programmiamo?" : "Cosa programmiamo oggi?";
     luogoEl.hidden = false;
     disegnaLuogo();
@@ -1456,7 +1462,7 @@
     if (!home) return;
     home = false;
     document.body.classList.remove("code-home");
-    aggiornaBtnEditor?.();
+    aggiornaBtnPannello?.();
     input.placeholder = segnaposto;
     luogoEl.hidden = true;
     sorveglia();
@@ -1614,19 +1620,14 @@
   const btnPannello = el("button", "icona-azione", IC.lato);
   btnPannello.id = "btn-pannello-pc";
   btnPannello.type = "button";
-  btnPannello.title = "Pannello laterale";
+  btnPannello.dataset.tip = "Pannello";
+  btnPannello.setAttribute("aria-label", "Pannello");
+  btnPannello.setAttribute("aria-haspopup", "menu");
   btnPannello.hidden = true;
   document.querySelector("header .header-azioni")?.prepend(btnPannello);
-  // L'editor (solo al computer): stessa riga della scritta «Jack Code», in alto a destra.
-  const btnEditor = el("button", "btn-editor-code", `${IC.codice}<span>Editor</span>`);
-  btnEditor.id = "btn-editor-code";
-  btnEditor.type = "button";
-  btnEditor.hidden = true;
-  btnEditor.dataset.tip = "I file della sessione";
-  document.querySelector("header .header-azioni")?.prepend(btnEditor);
 
   const pan = window.PannelloCode.crea({ pannello, sessione: () => sessione, chat: () => conversazioneAttivaId,
-    puoMostrare: () => COMPUTER && !!sessione && !mobile() && !riquadroStretto(), api, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
+    puoMostrare: () => COMPUTER && !!(sessione || home) && !mobile() && !riquadroStretto(), api, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
   const cornice = pannello.querySelector("iframe");
   const ricordi = window.tieniRicordi(cornice);
   const vuoto = pannello.querySelector(".pp-vuoto");
@@ -1647,30 +1648,31 @@
   viste = Array.isArray(viste) && viste.some((v) => VISTE[v]) ? viste.filter((v) => VISTE[v]) : ["anteprima", "modifiche", "codice", "terminale"];
   let accese = 0;
   const schedePan = pannello.querySelector(".pp-schede");
+  // Prima di scrivere a Jack ci sono solo il Browser e i File: le altre sezioni parlano di una sessione che non c'e' ancora.
+  const cePosto = (v) => !!sessione || v === "codice" || (v === "anteprima" && pan.vero());
   function disegnaViste() {
     localStorage.setItem("jack_code_viste", JSON.stringify(viste));
-    schedePan.replaceChildren(...viste.map((v) => {
+    const adesso = viste.filter(cePosto);
+    schedePan.replaceChildren(...adesso.map((v) => {
       const b = el("div", "pp-scheda-vista" + (v === vista ? " selezionato" : ""), `<button type="button" role="tab" aria-selected="${v === vista}" data-vista="${v}" title="${VISTE[v][0]}">${VISTE[v][1]}<span>${VISTE[v][0]}</span></button>${
-        viste.length > 1 ? `<button type="button" class="pp-togli" data-togli="${v}" aria-label="Chiudi ${VISTE[v][0]}">${IC.x}</button>` : ""}`);
+        adesso.length > 1 ? `<button type="button" class="pp-togli" data-togli="${v}" aria-label="Chiudi ${VISTE[v][0]}">${IC.x}</button>` : ""}`);
       const n = v === "modifiche" ? modificheViste.length : v === "attivita" ? accese : 0;
       if (n) b.firstChild.appendChild(el("span", "pp-conta", String(n)));
       return b;
     }));
-    pannello.querySelector(".pp-piu-viste").hidden = viste.length === Object.keys(VISTE).length;
+    pannello.querySelector(".pp-piu-viste").hidden = Object.keys(VISTE).filter(cePosto).every((v) => viste.includes(v));
   }
   pannello.querySelector(".pp-piu-viste").addEventListener("click", (e) => {
     const r = e.currentTarget.getBoundingClientRect();
-    mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v) })));
+    mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => cePosto(v) && !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v) })));
   });
   pannello.addEventListener("mostra-vista", (e) => { if (!COMPUTER || mobile() || riquadroStretto()) return; mostraVista(e.detail); if (!aperto()) mostraPannello(true); });
   pannello.addEventListener("conta-attivita", (e) => { if (e.detail === accese) return; accese = e.detail; disegnaViste(); });
 
   const aperto = () => !pannello.hidden;
-  // «Editor» al computer c'e' sempre: nella schermata iniziale e nelle sessioni sul PC (nel browser
-  // il codice lo mostra code.js col suo pannello).
-  function aggiornaBtnEditor() {
-    btnEditor.hidden = !COMPUTER || !(home || sessione);
-    btnPannello.hidden = !COMPUTER || !sessione;
+  // Un pulsante solo, al computer: apre il menu delle sezioni (26/12/2026: «Editor» accanto a un altro pulsante erano troppi).
+  function aggiornaBtnPannello() {
+    btnPannello.hidden = !COMPUTER || !(home || sessione);
   }
   let tornera = false; // l'ha chiuso un riquadro diventato stretto, non tu
   function mostraPannello(si, ricorda = true) {
@@ -1682,7 +1684,7 @@
     btnPannello.classList.remove("novita-file");
     if (ricorda && !mobile() && !riquadroStretto()) localStorage.setItem("jack_code_pannello", si ? "1" : "0");
     if (si && vista === "codice" && mobile()) { mostraVista("anteprima"); return; }
-    btnEditor.classList.toggle("attiva", si && vista === "codice");
+    if (si && !cePosto(vista)) { mostraVista("codice"); return; }
     pan.vista(vista, si);
     if (si) { disegnaViste(); misuraPannello(); carica(); }
   }
@@ -1695,12 +1697,17 @@
     }
     return vista === "anteprima" ? caricaAnteprima() : vista === "modifiche" ? caricaModifiche() : vista === "codice" ? caricaEditor() : null;
   };
-  btnEditor.addEventListener("click", () => {
-    if (aperto() && vista === "codice") { mostraPannello(false); return; }
-    mostraVista("codice");
-    if (!aperto()) mostraPannello(true);
+  btnPannello.addEventListener("click", () => {
+    const r = btnPannello.getBoundingClientRect();
+    mostraMenu(r.right - 220, r.bottom + 6, Object.keys(VISTE).filter(cePosto).map((v) => {
+      const qui = aperto() && vista === v;
+      return { icona: VISTE[v][1], testo: VISTE[v][0], scelta: qui, azione: () => { // quella aperta si richiude
+        if (qui) { mostraPannello(false); return; }
+        mostraVista(v);
+        if (!aperto()) mostraPannello(true);
+      } };
+    }));
   });
-  btnPannello.addEventListener("click", () => mostraPannello(!aperto()));
   // Aperta un'altra chat accanto (finestre.js) il pannello coprirebbe questa: si fa da parte, e torna quando c'e' di nuovo posto.
   window.addEventListener("jack-riquadro", () => {
     if (riquadroStretto() && aperto()) { mostraPannello(false, false); tornera = true; }
@@ -1711,7 +1718,7 @@
     const via = e.target.closest("[data-togli]")?.dataset.togli;
     if (via) {
       viste = viste.filter((v) => v !== via);
-      if (via === vista) mostraVista(viste[0]); else disegnaViste();
+      if (via === vista) mostraVista(viste.find(cePosto)); else disegnaViste();
       return;
     }
     const b = e.target.closest("button[data-vista]");
@@ -1726,7 +1733,6 @@
     pannello.querySelector(".pp-ricarica").hidden = v === "terminale" || v === "attivita" || (v === "anteprima" && pan.vero());
     pannello.querySelector(".pp-fuori").hidden = v !== "anteprima" || pan.vero();
     pannello.classList.toggle("largo", v === "codice");
-    btnEditor.classList.toggle("attiva", aperto() && v === "codice");
     misuraPannello();
     pan.vista(v, aperto());
     if (aperto()) carica();
@@ -1793,7 +1799,7 @@
     diffEl.hidden = true;
     pan.cambiata();
     pan.pagine([]);
-    aggiornaBtnEditor();
+    aggiornaBtnPannello();
     btnPannello.classList.remove("novita-file");
     if (!sessione) { mostraPannello(false, false); return; }
     pagina = localStorage.getItem("jack_code_pagina_" + sessione.id) || "";
@@ -2483,8 +2489,9 @@
   });
 
   // ------------------------------------------------------------------ lo schermo di un PC: una tendina in cima alla chat
-  // Si guarda e basta: il PC lo comanda Jack dalla chat («abbassa la luminosità del PC1»). Si apre da
-  // sola quando Jack usa lo schermo, si piega in una barretta o si chiude; con piu' PC si passa dall'uno all'altro.
+  // Si guarda e basta: il PC lo comanda Jack dalla chat («abbassa la luminosità del PC1»). Al computer si apre solo col pulsante,
+  // che c'e' se hai un ALTRO computer acceso. Sul telefono si apre anche da sola mentre Jack usa mouse e tastiera, e si richiude
+  // quando ha finito; se la chiudi tu, in quella chat non torna.
   let tendina = null;
   const btnSchermo = el("button", "icona-azione btn-schermo-code", IC.schermo);
   btnSchermo.id = "btn-schermo-code";
@@ -2492,14 +2499,21 @@
   btnSchermo.hidden = true;
   btnSchermo.dataset.tip = "Schermo del PC";
   document.querySelector("header .header-azioni")?.prepend(btnSchermo);
-  const pcDaGuardare = () => pcs.filter((p) => p.acceso && !p.questo);
+  // Dal browser non si sa quale dei PC hai davanti: se ce n'e' uno solo e' quasi sempre quello, e non si offre.
+  const pcDaGuardare = () => {
+    const altri = pcs.filter((p) => p.acceso && !p.questo && p.id !== idQui);
+    return COMPUTER && !idQui && !pcs.some((p) => p.questo) && altri.length < 2 ? [] : altri;
+  };
+  const chiuseDaTe = new Set(); // le chat dove hai chiuso lo schermo
+  let daSola = false;           // l'ha aperta Jack, non tu
   function aggiornaBtnSchermo() {
-    btnSchermo.hidden = !pcDaGuardare().length;
+    btnSchermo.hidden = !pcDaGuardare().length && !tendina;
     tendina?.pc();
   }
   window.addEventListener("jack-code-pc", aggiornaBtnSchermo);
   btnSchermo.addEventListener("click", () => {
-    if (tendina) { tendina.chiudi(); return; }
+    if (tendina) { tendina.chiudi(true); return; }
+    daSola = false;
     const l = sessione?.luogo;
     const lista = pcDaGuardare();
     apriSchermo(lista.find((p) => p.id === l?.pc) || lista[0]);
@@ -2508,9 +2522,11 @@
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
     const p = pcs.find((x) => x.id === d.pc) || { id: d.pc, nome: d.nome || "PC", acceso: true };
-    if (p.questo) return; // sei davanti a quel PC: lo vedi gia'
+    if (COMPUTER || p.questo || p.id === idQui || chiuseDaTe.has(conversazioneAttivaId)) return;
+    if (!tendina) daSola = true;
     apriSchermo(p);
   });
+  window.addEventListener("jack-invio-finito", () => { if (daSola) tendina?.chiudi(); });
 
   function apriSchermo(p) {
     if (!p?.id) return;
@@ -2634,8 +2650,9 @@
         await dormi(Math.max(0, (d.img ? 110 : 240) - (performance.now() - t0)));
       }
     }
-    function chiudi() {
+    function chiudi(tu = false) {
       if (!vivo) return;
+      if (tu === true) chiuseDaTe.add(conversazioneAttivaId);
       vivo = false;
       presto();
       osserva.disconnect();
@@ -2645,9 +2662,11 @@
       setTimeout(() => t.remove(), 200);
       btnSchermo.classList.remove("attiva");
       tendina = null;
+      daSola = false;
+      aggiornaBtnSchermo();
     }
-    const grande = () => { t.classList.toggle("grande"); posiziona(); presto(); };
-    t.querySelector(".ct-chiudi").addEventListener("click", chiudi);
+    const grande = () => { daSola = false; t.classList.toggle("grande"); posiziona(); presto(); };
+    t.querySelector(".ct-chiudi").addEventListener("click", () => chiudi(true));
     t.querySelector(".ct-piega").addEventListener("click", () => piega(!piegata));
     t.querySelector(".ct-grande").addEventListener("click", grande);
     t.querySelector(".ct-testa").addEventListener("click", (e) => { if (piegata && !e.target.closest("button")) piega(false); });
