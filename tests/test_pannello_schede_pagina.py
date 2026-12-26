@@ -1,0 +1,105 @@
+"""Le schede del Browser di Jack Code nella pagina vera (static/pannello-browser.js), col programma per Windows finto presente dall'inizio:
+la bozza che passa alla sessione che nasce, e solo a lei. La finestra vera e' in test_pannello_schede.py."""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import pagina_vera  # noqa: E402
+
+SCENARI = r'''
+const J = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
+const adesso = () => new Date().toISOString(), luogo = { pc: "p1", pc_nome: "PC", cartella: "C:\\spazio", tipo: "sessione" };
+const progettiS = [{ id: "s0", name: "Vecchia", tipo: "codice", code: "sessione", luogo }];
+S.elenco = [{ id: "vecchia", title: "Vecchia", project_id: "s0", updated_at: adesso() }];
+S.chat.vecchia = [{ role: "user", content: "ciao", created_at: adesso() }];
+S.su["/api/code/pc"] = () => J({ pc: [{ id: "p1", nome: "PC", acceso: true, versione: "24", copia: true }] });
+S.su["/api/code/modifiche"] = () => J({ file: [] });
+S.su["/api/code/editor"] = () => J({ ok: true, attivita: [], voci: [], file: [], testo: "" });
+let nate = 0;
+S.su["/api/code/sessioni"] = () => { const p = { id: "s" + ++nate, name: "Nata", tipo: "codice", code: "sessione", luogo }; progettiS.push(p); return J(p); };
+S.su["/api/conversations"] = (init) => {
+  if (init.method !== "POST") return J({ conversations: S.elenco, projects: progettiS, pin_impostato: false, sbloccato: false });
+  const c = { id: "nata" + nate, title: "Nuova chat", project_id: JSON.parse(init.body).project_id, updated_at: adesso() };
+  S.elenco = [c, ...S.elenco];
+  return J(c);
+};
+
+// il programma per Windows: le schede di ogni sessione, come le tiene desktop/schede_browser.py
+const W = window.W = { chiesti: [], schede: {}, scelta: {}, chat: "", n: 0 };
+const dice = (n, x = {}) => { const s = Object.assign(W.schede[n], x); window.jackBrowser({ che: "scheda", ...s, davanti: W.scelta[s.chat] === s.n }); };
+const sue = (chat) => Object.values(W.schede).filter((x) => x.chat === chat);
+const nasce = (chat, x = {}) => { const n = ++W.n; W.schede[n] = { n, chat, titolo: "", url: "", icona: "", carica: false, errore: "", indietro: false, avanti: false, jack: false }; W.scelta[chat] = n; dice(n, x); return n; };
+window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1", configurato: true, stato: "collegato", utente: "" }), browser: async (c) => {
+  W.chiesti.push(c);
+  if (c.fai === "sessione") {
+    if (c.da && W.scelta[c.da]) { sue(c.da).forEach((x) => { x.chat = c.chat; }); W.scelta[c.chat] = W.scelta[c.da]; delete W.scelta[c.da]; }
+    W.chat = c.chat;
+    sue(c.chat).forEach((x) => dice(x.n));
+    return { ok: true, davanti: W.scelta[c.chat] || 0 };
+  }
+  if (c.fai === "nuova") return { ok: true, n: nasce(W.chat, { url: c.url || "" }) };
+  if (c.fai === "vai") dice(c.n, { url: c.url });
+  if (c.fai === "scegli") { W.scelta[W.chat] = c.n; dice(c.n); }
+  if (c.fai === "chiudi") { const s = W.schede[c.n]; delete W.schede[c.n]; W.scelta[s.chat] = sue(s.chat).at(-1)?.n || 0; window.jackBrowser({ che: "chiusa", n: c.n, chat: s.chat, davanti: W.scelta[s.chat] }); }
+  if (c.fai === "foto") return { ok: true, foto: "" };
+  return { ok: true };
+} } };
+const ultimo = (fai) => W.chiesti.filter((c) => c.fai === fai).at(-1);
+const passata = (chat) => W.chiesti.some((c) => c.fai === "sessione" && c.chat === chat && c.da === "nuova");
+
+await finche(() => document.body.classList.contains("code-home"), 5000);
+await pausa(1500);
+window.dispatchEvent(new Event("pywebviewready"));
+await ricaricaElenco();
+document.documentElement.dataset.animazioni = "off";
+uno("#novita")?.remove();
+const pan = uno("#pannello-pc"), campo = pan.querySelector(".pb-barra input"), strisce = () => tutti(".pb-scheda");
+const apriPannello = async () => { if (pan.hidden) pan.dispatchEvent(new CustomEvent("mostra-vista", { detail: "anteprima" })); return finche(() => !pan.hidden); };
+const vaiA = async (url) => { campo.value = url; pan.querySelector(".pb-barra").requestSubmit(); return finche(() => strisce().length); };
+const inCasa = async () => { await JackCode.apriHome(); await finche(() => ultimo("sessione")?.chat === "nuova"); await pausa(50); await apriPannello(); };
+const scrivo = async (testo) => { S.manda = null; uno("#input-messaggio").value = testo; uno("#form-invio").requestSubmit(); await finche(() => S.manda); };
+
+// ---- la bozza passa alla sessione che nasce, e solo a lei
+await finche(() => pan.classList.contains("browser-vero"));
+ver(await apriPannello() && await finche(() => ultimo("sessione")?.chat === "nuova"), "nella schermata iniziale le schede sono della bozza", W.chiesti);
+await vaiA("https://verdolini.it/");
+ver(sue("nuova").length === 1 && strisce().length === 1, "un sito aperto prima di scrivere", W.schede);
+await scrivo("che cosa c'è in questa pagina?");
+ver(ultimo("sessione").chat === "nata1" && passata("nata1"), "primo messaggio: la scheda passa alla sessione che nasce", W.chiesti.filter((c) => c.fai === "sessione"));
+await pausa(50);
+ver(strisce().length === 1 && sue("nata1").length === 1 && campo.value === "https://verdolini.it/", "e si vede ancora", [strisce().length, W.schede]);
+S.finisci("ecco");
+await finche(() => !inviandoOra);
+await inCasa();
+ver(!strisce().length, "una bozza nuova comincia senza schede", strisce().length);
+await vaiA("https://altro.it/");
+await apriConversazione("nata1");
+await finche(() => ultimo("sessione").chat === "nata1");
+ver(sue("nuova").length === 1 && sue("nata1").length === 1, "riaperta dal menu quella sessione non si prende la bozza dopo", ultimo("sessione"));
+await inCasa();
+await apriConversazione("vecchia");
+await finche(() => ultimo("sessione").chat === "vecchia");
+ver(!passata("vecchia") && sue("nuova").length === 1, "e una sessione vecchia nemmeno", ultimo("sessione"));
+await inCasa();
+await JackCode.temporanea();
+await scrivo("prova qui");
+ver(ultimo("sessione").chat.startsWith("tmp-") && passata(ultimo("sessione").chat) && !sue("nuova").length, "vale anche per una sessione temporanea", ultimo("sessione"));
+S.finisci("fatto");
+await finche(() => !inviandoOra);
+await inCasa();
+await vaiA("https://terzo.it/");
+pan.querySelector('[data-vista="terminale"]').click();
+pan.querySelector(".pt-riga input").value = "echo ciao";
+pan.querySelector(".pt-riga").requestSubmit();
+await finche(() => ultimo("sessione").chat.startsWith("nata"));
+ver(passata(ultimo("sessione").chat) && sue(ultimo("sessione").chat).length === 1, "e per quella che nasce da un comando nel terminale", ultimo("sessione"));
+'''
+
+righe = pagina_vera.prova(SCENARI, miei=("pannello-browser.js", "jackcode.js", "chat-messaggi.js"), code=True)
+if righe is None:
+    print("SALTATA  nessun browser utilizzabile")
+    sys.exit(0)
+print("\n".join(righe))
+ok = not any(r.startswith("FAIL") for r in righe) and any(r.endswith("arrivato in fondo") for r in righe)
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

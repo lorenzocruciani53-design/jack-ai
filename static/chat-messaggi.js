@@ -517,7 +517,8 @@ async function nuovaConversazione(projectId) {
 }
 // {dove, obbligata, arrivo: la promessa del suo id, attesa: c'e' un messaggio che la aspetta, perche: se non e' nata, il motivo}
 let chatNascente = null;
-// Una chat appena creata sul server entra nell'elenco. qui: e' quella che hai davanti.
+// Una chat appena creata sul server entra nell'elenco. qui: e' quella che hai davanti. JACK_CHAT_NATA: il pannello di Jack Code le
+// passa le schede aperte prima che nascesse (pannello-browser.js).
 function accogliChat(conv, progetto, protetta, qui) {
   conversazioni.unshift({ ...conv, project_id: progetto, pinned: false, locked: !!conv.locked, protetta, nascosta: false });
   if (progetto) {
@@ -525,7 +526,7 @@ function accogliChat(conv, progetto, protetta, qui) {
     salvaProgettiAperti();
     impostaGruppoProgetti(true, true);
   }
-  if (qui) conversazioneAttivaId = conv.id;
+  if (qui) conversazioneAttivaId = window.JACK_CHAT_NATA = conv.id;
   renderizzaConversazioni();
   return conv.id;
 }
@@ -545,7 +546,7 @@ function nasceChat(prepara, seNo, temporanea = false) {
       const progetto = await prepara();
       if (temporanea) {
         nata = window.JackTemporanee.nasce({ progetto }).id;
-        if (seq === aperturaSeq && conversazioneAttivaId === null) conversazioneAttivaId = nata;
+        if (seq === aperturaSeq && conversazioneAttivaId === null) conversazioneAttivaId = window.JACK_CHAT_NATA = nata;
         renderizzaConversazioni();
       } else {
         const r = await api("/api/conversations", { json: { project_id: progetto } });

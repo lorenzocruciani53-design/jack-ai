@@ -29,9 +29,11 @@ window.PannelloCode = (function () {
     const mie = () => [...schede.values()].filter((s) => s.chat === chatAdesso).sort((a, b) => a.n - b.n);
     const attiva = () => schede.get(davanti);
 
-    // Prima del primo messaggio la sessione non ha ancora un nome: le schede aperte li' passano a quella che nasce.
+    // Prima del primo messaggio la sessione non ha ancora un nome: le schede aperte li' passano a quella che nasce. Il segno vale una
+    // volta: riaperta dal menu, quella sessione non deve prendersi le schede della bozza dopo.
     async function cambiaChat() {
-      const nuova = chat() || "nuova", mostra = puoMostrare();
+      const nuova = chat() || "nuova", mostra = puoMostrare(), nata = window.JACK_CHAT_NATA;
+      window.JACK_CHAT_NATA = "";
       if (!vero) return;
       if (nuova === chatAdesso) {
         if (mostra !== mostrabile) { mostrabile = mostra; await chiedi({ fai: "sessione", chat: nuova, mostra }); }
@@ -40,7 +42,7 @@ window.PannelloCode = (function () {
       mostrabile = mostra;
       const prima = chatAdesso, conosciuta = (typeof conversazioni !== "undefined" ? conversazioni : []).some((c) => c.id === nuova);
       chatAdesso = nuova;
-      const r = await chiedi({ fai: "sessione", chat: nuova, mostra, da: prima === "nuova" && !conosciuta ? prima : "" });
+      const r = await chiedi({ fai: "sessione", chat: nuova, mostra, da: prima === "nuova" && (nata === nuova || !conosciuta) ? prima : "" });
       if (chatAdesso !== nuova) return;
       davanti = r.davanti || 0;
       disegna();
