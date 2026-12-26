@@ -4527,6 +4527,14 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(al_posto_suo.messaggio(stato, fai))
             stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), file_di_code.nota(stato, fai)
             continue
+        if domanda := quale_dei_due.mai_fatta(stato, msg.get("content"), tappe.attive(stato)):   # «chiedigli quale Conti», e ha risposto senza chiederlo
+            msg = {"role": "assistant", "content": domanda}
+            if not tappe.attive(stato):
+                _evento("reset")
+                return await _finale(stato, msg)
+            if await _chiudi_tappa(stato, msg, usa_tools):
+                continue
+            return _racconta_le_tappe(stato)
         passo = (_chiamata_rotta(stato, msg) or file_di_code.manca(stato, msg.get("content"))
                  or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))

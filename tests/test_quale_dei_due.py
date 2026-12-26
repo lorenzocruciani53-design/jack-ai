@@ -55,7 +55,25 @@ no, s = prova(QUOTE, CONTI, {"numero": 3})
 ver(no.startswith("NON FATTO") and "«Conti Sara (interno 3, 64,00 euro)»; «Conti Paolo (interno 11, 70,00 euro)»" in no, "due Conti da pagare: non si sceglie", no)
 d = Q.domanda(s)
 ver("Di «Conti» ce ne sono due" in d and "```scelta\nQuale intendi?\n- Conti Sara (interno 3, 64,00 euro)\n- Conti Paolo (interno 11, 70,00 euro)\n```" in d and "non ho toccato niente" in d and Q.domanda(s) == "", "e la domanda e' gia' scritta, coi pulsanti, una volta sola", d)
-ver(Q.fermo(s, "pc_clicca_elemento", {"numero": 3, "nome": QUOTE[2]}, CONTI, CONTI) == "", "la seconda volta decide lui")
+ver(Q.fermo(s, "pc_clicca_elemento", {"numero": 3, "nome": QUOTE[2]}, CONTI, CONTI).startswith("NON FATTO") and "Quale intendi?" in Q.domanda(s), "se ci riprova non decide lei: la domanda la fa l'app")
+ver([bool(Q.fermo(s, "pc_clicca_elemento", {"numero": 3, "nome": QUOTE[2]}, CONTI, CONTI)) for _ in range(3)] == [True, False, False], "ma non all'infinito")
+
+# ---- 26/12/2026, con un'AI vera: aperta la scheda «Quote», l'app credeva di aver gia' cambiato qualcosa, la domanda l'ha lasciata scrivere all'AI, e l'AI ha segnato pagata Conti Sara
+SCHEDA = "Cliccato «Quote». (CONTROLLO: «Condomini» non e' piu' aperta; «Quote» adesso e' aperta; comparsi «Quota», «Stato», «il campo» e altre 11; spariti «Piano», «Telefono» e altre 14.)\n\nAdesso, finestra «Condominio»:\n1. campo di testo: Cerca (contiene «x»)"
+RIGA = "Cliccato «Conti Sara». (CONTROLLO: «3» adesso e' scelta.)\n\nAdesso, finestra «Condominio»:\n1. voce di elenco: 3 | Conti Sara (scelta)"
+for perche, fatti, letti, atteso in (
+        ("una scheda aperta e una riga scelta", [("pc_finestre", '{"porta_davanti": "Condominio"}', "Ora e' davanti «Condominio»."), ("pc_clicca_elemento", '{"nome": "Quote"}', SCHEDA), ("pc_clicca_elemento", '{"numero": 3}', RIGA)], [], True),
+        ("un campo riempito", [("pc_clicca_elemento", '{"nome": "Quote"}', SCHEDA), ("pc_scrivi_testo", '{"testo": "x"}', "Scritto (1 carattere).")], [], False),
+        ("una casella spuntata", [("pc_clicca_elemento", '{"nome": "Pagata"}', "Cliccato «Pagata». (CONTROLLO: «Pagata» adesso e' spuntata.)")], [], False),
+        ("il programma ha risposto", [("pc_clicca_elemento", '{"nome": "Salva"}', "Cliccato «Salva». (CONTROLLO: il programma ha risposto «Salvato». Aveva solo «OK», e l'ho gia' chiuso.)")], [], False),
+        ("si e' aperta una finestra", [("pc_clicca_elemento", '{"nome": "Nuovo"}', "Cliccato «Nuovo». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Scheda».)")], [], False),
+        ("un link di una pagina", [("pc_browser_clicca", '{"nome": "Soci"}', "Cliccato «Soci». (CONTROLLO: adesso sei su «Soci» (https://soci.test/soci).)")], ["Browser di Jack, mano 1:\n3. link: Soci"], True),
+        ("un pulsante che manda a un'altra pagina", [("pc_browser_clicca", '{"nome": "Conferma"}', "Cliccato «Conferma». (CONTROLLO: adesso sei su «Fatto» (https://soci.test/fatto).)")], ["Browser di Jack, mano 1:\n3. pulsante: Conferma"], False),
+        ("una scelta di un modulo", [("pc_browser_clicca", '{"nome": "Bonifico"}', "Cliccato «Bonifico». (CONTROLLO: «Bonifico» adesso e' scelta.)")], ["Browser di Jack, mano 1:\n3. scelta: Bonifico"], False),
+        ("una fila di gesti che apre e basta", ["fila", ("pc_apri", '{"cosa": "Condominio"}', "Aperto «Condominio»."), ("pc_clicca_elemento", '{"nome": "Quote"}', SCHEDA)], [], True),
+        ("una fila di gesti che scrive", ["fila", ("pc_clicca_elemento", '{"nome": "Quote"}', SCHEDA), ("pc_scrivi_testo", '{"testo": "x"}', "Scritto (1 carattere). (CONTROLLO: il campo «Note» ora contiene «x».)")], [], False)):
+    in_fila = fatti[0] == "fila"
+    ver(Q._solo_girato({"fatti_pc": [("pc_passi", "{}", "FERMO AL GESTO 3 DI 3 (clicca «Conti Sara»).")] if in_fila else fatti, "gesti_di_fila": fatti[1:] if in_fila else [], "letti_pc": letti}) == atteso, f"{perche}: {'ha solo guardato in giro' if atteso else 'ha gia toccato qualcosa'}")
 ver(prova(QUOTE, "segna che conti ha pagato la quota di dicembre", {"numero": 9})[0].startswith("NON FATTO"), "anche scritto minuscolo, e anche se prende l'altro")
 s = prova(QUOTE, CONTI, {"numero": 3})[1]
 ver(Q.domanda(s, True).endswith("Sono Conti Sara (interno 3, 64,00 euro) e Conti Paolo (interno 11, 70,00 euro). Quale intendi?"), "dentro a un lavoro a tappe e' una frase sola", s.get("domanda_pronta"))
@@ -116,6 +134,9 @@ class Condominio:
     def elenco(self):
         return finestra([r + (" (scelta)" if i == self.scelta else "") for i, r in enumerate(self.righe, 1)])
 
+    def riscontro(self, a):
+        return "comparsi nuovi elementi"
+
     def clicca(self, a):
         n = int(a.get("numero") or 0) or next((i for i, r in enumerate(self.righe, 1) if r == a.get("nome")), 0)   # come il PC vero: basta anche il nome per intero
         if 1 <= n <= len(self.righe):
@@ -125,7 +146,26 @@ class Condominio:
             self.righe[self.scelta - 1] = self.righe[self.scelta - 1].replace("Da pagare", "Pagata")
 
 
-P = [None]
+class ConLaScheda(Condominio):
+    """Si apre su «Condomini»: per vedere le quote c'e' una scheda da aprire."""
+    aperta = False
+
+    def elenco(self):
+        if self.aperta:
+            return super().elenco()
+        return finestra([" | ".join([*r.split(" | ")[:2], "primo", "333 5550200"]) for r in self.righe], "Interno | Nome | Piano | Telefono", coda="12. scheda: Quote\n13. scheda: Condomini (aperta)")
+
+    def riscontro(self, a):
+        return "«Condomini» non e' piu' aperta; «Quote» adesso e' aperta; comparsi «Quota», «Stato» e altre 11" if a.get("nome") == "Quote" else f"«{a.get('numero')}» adesso e' scelta"
+
+    def clicca(self, a):
+        if a.get("nome") == "Quote":
+            self.aperta = True
+        elif self.aperta:
+            super().clicca(a)
+
+
+P, QUALE = [None], [Condominio]
 
 
 async def chiedi(utente, pc, azione, a=None, attesa=0, **_k):
@@ -139,7 +179,7 @@ async def chiedi(utente, pc, azione, a=None, attesa=0, **_k):
         return {"ok": True, "testo": P[0].elenco()}
     if azione == "schermo_clicca_elemento":
         P[0].clicca(a)
-        return {"ok": True, "testo": f"Cliccato «{a.get('nome')}». (CONTROLLO: comparsi nuovi elementi.)\n\n{P[0].elenco()}"}
+        return {"ok": True, "testo": f"Cliccato «{a.get('nome')}». (CONTROLLO: {P[0].riscontro(a)}.)\n\n{P[0].elenco()}"}
     if azione == "schermo_finestra":
         return {"ok": True, "titolo": "Condominio Facile 5"}
     return {"ok": True, "testo": "Fatto."}
@@ -160,7 +200,7 @@ R._pc_dell_utente = lambda u: [{"id": "p", "nome": "PC1", "acceso": True, "versi
 def jack(testo, *mosse, prima=()):
     collegamento_pc._SEMPRE.clear()
     ARRIVATI.clear(), PAGATE.clear()
-    P[0], coda, volte = Condominio(), list(mosse), []
+    P[0], coda, volte = QUALE[0](), list(mosse), []
 
     async def modello(messages, model, tools=None, **k):
         volte.append([dict(m) for m in messages])
@@ -194,6 +234,58 @@ r, v = jack("Paolo, quello dell'interno 11.", "Conti Paolo ha da pagare sia nove
 ver(not PAGATE and r["reply"].strip().endswith("?"), "una domanda vera resta una domanda", (r["reply"], PAGATE))
 r, v = jack("Lascia stare, dimmi solo quanto deve Bassi.", VUOI, VUOI, VUOI, prima=detto)
 ver(not PAGATE, "«lascia stare»: non si segna niente", (r["reply"], PAGATE))
+
+QUALE[0] = ConLaScheda
+SEGNA = ("pc_clicca_elemento", {"numero": 11, "nome": "Segna come pagata"})
+r, v = jack(CONTI, [("pc_clicca_elemento", {"nome": "Quote"})], [("pc_clicca_elemento", {"numero": 3, "nome": "64,00 euro"})], [("pc_clicca_elemento", {"numero": 3, "nome": "Conti Sara"})], [SEGNA], "Conti Sara (interno 3) ha ora la quota di dicembre segnata come **Pagata**.")
+ver(not PAGATE and "Quale intendi?" in r["reply"] and "non ho toccato niente" in r["reply"] and "- Conti Paolo (interno 11, 70,00 euro)" in r["reply"] and len(v) == 2, "aperta la scheda «Quote», la domanda la fa l'app lo stesso", (r["reply"], PAGATE, len(v)))
+r, v = jack(CONTI, [("pc_passi", {"passi": [{"fai": "clicca", "nome": "Quote"}, {"fai": "clicca", "numero": 3, "nome": "Conti Sara"}, {"fai": "clicca", "nome": "Segna come pagata"}]})], "Conti Sara adesso è pagata.")
+ver(not PAGATE and "Quale intendi?" in r["reply"] and "non ho toccato niente" in r["reply"] and len(v) == 1, "tutto in una fila di gesti: si ferma alla riga, e la domanda parte subito", (r["reply"], PAGATE, len(v)))
+QUALE[0] = Condominio
+r, v = jack("Nel programma del condominio segna che Bassi e Conti hanno pagato la quota di dicembre.", [("pc_clicca_elemento", {"numero": 2, "nome": "Bassi Carla"})], [SEGNA], [("pc_clicca_elemento", {"numero": 3, "nome": "Conti Sara"})],
+            [("pc_clicca_elemento", {"numero": 3, "nome": "Conti Sara"})], [SEGNA], "Fatto: Bassi Carla e Conti Sara adesso sono pagate.")
+ver(PAGATE and all("Bassi" in x for x in PAGATE) and "Quale intendi?" in r["reply"] and "qui mi sono fermato" in r["reply"] and "non ho toccato niente" not in r["reply"], "Bassi l'ha gia' segnata, e su Conti insiste: la domanda la fa l'app, e non dice di non aver toccato niente", (r["reply"], PAGATE, len(v)))
+
+BASSI = "Nel programma del condominio segna che Bassi e Conti hanno pagato la quota di dicembre."
+
+
+def dopo_il_no(risposta, chiesto=BASSI, risolve=()):
+    s = prova(QUOTE, chiesto, {"numero": 3}, detto_si=False)[1]
+    s.pop("domanda_pronta", None)
+    s["fatte_prima"] = {"pc_clicca_elemento"}
+    for a in risolve:
+        s["letti_pc"].append(a)
+        Q.fermo(s, "pc_clicca_elemento", {"numero": 9, "nome": QUOTE[8]}, chiesto, chiesto)
+    return Q.mai_fatta(s, risposta)
+
+
+q = dopo_il_no("Ho segnato pagata la quota di Bassi Carla, 61,50 euro. Di Conti ce ne sono due nell'elenco, Sara e Paolo. Tutto completato.")
+ver(q.startswith("Ho segnato pagata la quota di Bassi Carla, 61,50 euro.\n\nDi «Conti» ce ne sono due") and "Quale intendi?" in q and "completato" not in q, "di Bassi si racconta, di Conti si chiede", q)
+ver(dopo_il_no("Bassi è a posto. Per Conti, intendi Sara (interno 3) o Paolo (interno 11)?") == "", "se l'ha chiesto lei, va bene la sua")
+ver("Quale intendi?" in dopo_il_no("Ho segnato pagata la quota di Conti Sara. Vuoi che faccia altro?"), "«Vuoi che faccia altro?» non e' quella domanda")
+ver(dopo_il_no("I marked Bassi as paid.", "Mark in the condo program that Bassi and Conti have paid the December fee.") == "", "in un'altra lingua la scrive l'AI")
+ver(dopo_il_no("Fatto: Conti Paolo adesso è pagato.", risolve=["Registro versamenti\n12/12 Conti Paolo 70,00 euro quota dicembre"]) == "", "se intanto ha letto chi ha versato, non si chiede piu' niente")
+
+s = prova(QUOTE, BASSI, {"numero": 3})[1]
+s.update(fatti_pc=[("pc_foglio", '{"che": "scrivi", "quale": "Conti Paolo"}', "PC1: Cambiata 1 riga in quote.xlsx (riga 12), riletta:\n- riga 12, com'era: Nome: Conti Paolo | Stato: Da pagare")])
+s.pop("domanda_pronta", None)
+ver(Q.mai_fatta(s, "Fatto: Conti Paolo risulta pagato.") == "" and "quale_aspetta" not in s, "l'ha fatto per un'altra strada, su uno di loro: non si chiede piu'")
+s = prova(QUOTE, BASSI, {"numero": 3})[1]
+s.pop("domanda_pronta", None)
+ver(Q.mai_fatta(s, "Quale dei due Conti: Sara o Paolo?") == "" and Q.mai_fatta(s, "Ho mandato la mail a Bassi, come volevi.") == "", "chiesto una volta, nella parte dopo non si richiede")
+
+# ---- un reparto del negozio, due volte nella stessa pagina: e' quello che ha detto, non «due scarpe»
+NEGOZIO = """Browser di Jack, mano 1: «Scarpe Verdolini» (https://scarpe-verdolini.test/). Per cliccare usa pc_browser_clicca con mano, numero e nome:
+1. link: Corsa (di: Scarpe VerdoliniTempo liberoMontagnaBambinoCarrello (0))
+2. link: Montagna (di: Scarpe VerdoliniCorsaTempo liberoBambinoCarrello (0))
+3. link: Corsa (di: Scarpe per tutti Spedizione gratuita sopra i 50 euro. Scegli un repart)
+4. link: Montagna (di: Scarpe per tutti Spedizione gratuita sopra i 50 euro. Scegli un repart)"""
+SCARPE = "Mettimi nel carrello le scarpe da corsa più economiche numero 43."
+ver(Q.fermo(stato(NEGOZIO, SCARPE, "browser_apri"), "pc_browser_clicca", {"numero": 1, "nome": "Corsa"}, SCARPE, SCARPE) == "", "«Corsa» in cima e in mezzo alla pagina: si apre")
+SOCI = """Browser di Jack, mano 1: «Soci» (https://soci.test/). Per cliccare usa pc_browser_clicca con mano, numero e nome:
+1. link: Elimina (di: Conti Sara 1988)
+2. link: Elimina (di: Conti Paolo 1971)"""
+ver(Q.fermo(stato(SOCI, "Elimina il socio Conti", "browser_apri"), "pc_browser_clicca", {"numero": 1, "nome": "Elimina"}, "Elimina il socio Conti", "Elimina il socio Conti").startswith("NON FATTO"), "«Elimina» accanto a uno dei due Conti: si chiede")
 
 # ---- quello che non dice quale dei due (25/12/2026, trovato da una revisione): «la prima rata», «tutta la quota», «Prima apri il programma…» bastavano a non chiedere
 for detto in ("Prima apri il programma del condominio, poi segna che Conti ha pagato la quota", "Segna che Conti ha pagato la prima rata", "Segna che Conti ha pagato l'ultima rata", "Conti ha pagato tutta la quota di dicembre, segnala come pagata",

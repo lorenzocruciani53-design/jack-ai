@@ -318,6 +318,9 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
                 chiamate.append((nome, {k: v for k, v in a.items() if k != "numero"}))   # si preme in fondo, coi campi pieni
             continue
         motivo = quaderno.registra(nome, a, testo, "") if quaderno else ragionamento.fallito(nome, testo)
+        tenuti = stato.setdefault("gesti_di_fila", [])   # com'e' andato ogni gesto, con le sue parole: di una fila intera resta solo il riassunto (quale_dei_due._gesti)
+        tenuti.append((nome, json.dumps({k: v for k, v in a.items() if k not in ("serie", "pc", "mano", "spiegazione")}, ensure_ascii=False, default=str)[:400], str(testo)[:1300]))
+        del tenuti[:-60]
         if stato.get("schermo_fermato"):
             return testo
         if i < len(chiamate):  # quello che il PC si ricorda del programma arriva una volta sola: non va perso con gli elenchi di mezzo

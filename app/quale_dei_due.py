@@ -234,7 +234,7 @@ def _dice_quale(chiesto: str, tutto: str, nome: set[str], stessa: bool) -> bool:
     return any(re.search(r, testo) for r in (
         rf"\b(?:tutt[ie]|entramb[ie]|ogni|both|all|every|each|beide|alle|tous|toutes|todos|todas|ambos)(?: e (?:due|tre|quattro))?(?: \w+){{0,3}} {di_lui}(?:{_TITOLO} )?{n}",   # tutti i Conti, tutte le quote di Conti
         rf"{n}[^.!?\n]{{0,60}}\b(?:tutt[ie] e (?:due|tre|quattro)|entramb[ie]|both|alle beide|tous les deux|los dos|os dois)\b(?! (?:i|gli|le|the|die|les|los|las|os|as)\b)",
-        rf"\b(?:i|gli|dei|degli|ai|agli|coi|dai|les|los|dos)(?: (?:due|tre|quattro))?(?: {_TITOLO})? {n}|(?:i|the) (?:due|two|three) {n}|{n} hanno\b",
+        rf"\b(?:i|gli|dei|degli|ai|agli|coi|dai|les|los|dos)(?: (?:due|tre|quattro))?(?: {_TITOLO})? {n}|(?:i|the) (?:due|two|three) {n}|(?<! e )(?<! ed )(?<!, ){n} hanno\b",   # «Bassi e Conti hanno pagato»: sono in due anche con un Conti solo
         rf"\b{_ORDINE}(?: (?:dei|delle|di|dell'))?(?: (?:due|tre|quattro))?(?: {_TITOLO})? {n}|\b(?:first|last|second|other)(?: of the)?(?: two| three)? {n}",
         rf"{n} ?[,(;:–-] ?(?:(?:il|la|l'|lo) ?(?:{_ORDINE}|piu |maggior|minor|giovan|anzian|vecchi|padre|madre|figli|nonn|marit|mogli|fratell|sorell)|quell[oa]\b|the (?:one|first|last|second)\b)",
         rf"{n}[^.!?\n]{{0,80}}[,(;–-] ?quell[oa] (?:che|con|coi|col|al|alla|all'|in (?:alto|basso|cima|fondo)|di (?:sopra|sotto|destra|sinistra)|sopra|sotto|a (?:destra|sinistra)|piu|(?:del |della |dell')(?!mese|settiman|anno|\d|genn|febb|marz|apri|magg|giug|lugl|agos|sett|otto|nove|dice))",
@@ -243,18 +243,18 @@ def _dice_quale(chiesto: str, tutto: str, nome: set[str], stessa: bool) -> bool:
         rf"\b(?:il|la|l'|quell[oa]) ?{_ORDINE}(?= ?(?:$|[.,;:!?)]|de(?:i|lle) (?:due|tre)\b|dell'elenco|della (?:lista|tabella)|in (?:alto|basso|cima|fondo)|di (?:quest|quell)))"))
 
 
-def _accanto(stato: dict, a: dict) -> tuple[dict[int, list[str]], int]:
+def _accanto(stato: dict, a: dict, detto: str) -> tuple[dict[int, list[str]], int]:
     """In una pagina: «7. pulsante: Elimina (di: Conti Sara)», «9. pulsante: Elimina (di: Conti Paolo)». ({numero: [di chi e']}, quale sta per premere)."""
     testo = str((stato.get("letti_pc") or [""])[-1])
-    trovate = [(int(m[1]), pc_pagina.nome_pulito(m[3]), g[1]) for m in elenco_visto._RIGA.finditer(testo[-60_000:]) if m[2] in ("pulsante", "link", "casella") and (g := re.search(r" \(di: ([^()\n]{3,200})", m[3]))]
+    trovate = [(int(m[1]), pc_pagina.nome_pulito(m[3]), g[1], m[2]) for m in elenco_visto._RIGA.finditer(testo[-60_000:]) if m[2] in ("pulsante", "link", "casella") and (g := re.search(r" \(di: ([^()\n]{3,200})", m[3]))]
     try:
         numero = int(a.get("numero") or 0)
     except (TypeError, ValueError):
         numero = 0
     mio = next((x for x in trovate if x[0] == numero), None)
-    if not mio:
+    if not mio or mio[3] == "link" and set(_in_fila(mio[1])) <= set(_in_fila(detto)) and not controllo_finale._DA_FARE.search(mio[1]):   # il reparto «Corsa», in cima e in mezzo alla pagina delle scarpe da corsa: ha detto proprio quello
         return {}, 0
-    return {n: [di] for n, nome, di in trovate if nome == mio[1]}, numero
+    return {n: [di] for n, nome, di, _tipo in trovate if nome == mio[1]}, numero
 
 
 def _per_la_riga(elenco: dict, tipo: str, suo: str, chiesto: str) -> tuple[dict[int, list[str]], int]:
@@ -332,15 +332,59 @@ def _nomi_propri(testo: str, parole: set[str]) -> bool:
     return bool(parole) and all((x := scritte.get(p)) and x[0].isupper() for p in parole)
 
 
+# Aperta la scheda «Quote», l'app credeva di aver gia' cambiato qualcosa: la domanda l'ha lasciata scrivere all'AI, che ha scelto Conti Sara da sola e ha segnato pagata quella (26/12/2026). Una scheda aperta, una riga
+# scelta, un link, una finestra portata davanti: finora ha solo guardato in giro.
+_GIRANO = frozenset((*_CLICCA, "pc_finestre", "pc_finestre_sposta", "pc_apri", "pc_browser_apri", "pc_passi"))
+_HA_GIRATO = re.compile(r"adesso e' (?:apert|scelt)[oa]\b|\bera gia' (?:apert|scelt)[oa]\b|si e' spostato il cursore|adesso sei su «|non vedo differenze|non e' cambiato niente")
+_HA_TOCCATO = re.compile(r"\bcontiene\b|\bspuntat|\bvuoto\b|\bha risposto\b|un'altra finestra|\bho scelto\b|\bl'ho\b|\bavvisa\b")
+
+
+def _gesti(stato: dict) -> list[tuple[str, str, str]]:
+    """Tutti i gesti di questa richiesta, uno per uno: di una fila intera (pc_passi) quelli che ha dentro."""
+    return [f for f in (*(stato.get("fatti_prima") or ()), *(stato.get("fatti_pc") or ()), *(stato.get("gesti_di_fila") or ())) if f[0] != "pc_passi" and controllo_finale._ha_cambiato(*f)]
+
+
+def _ha_solo_aperto(stato: dict, cosa: str, riscontro: str) -> bool:
+    """Quel clic ha aperto una scheda o una pagina, o ha scelto una riga, e basta. cosa: il nome di quello che ha premuto."""
+    detto = re.sub(r"«[^»]{0,300}»", "«»", riscontro)
+    if not _HA_GIRATO.search(detto) or _HA_TOCCATO.search(detto):
+        return False
+    letti = [str(t) for t in (stato.get("letti_pc") or [])[-20:]]
+    e_un = lambda tipo: bool(cosa) and any(f". {tipo}: {cosa}" in t for t in letti)  # noqa: E731
+    return not e_un("scelta") and ("adesso sei su «" not in detto or e_un("link"))   # «Bonifico» scelto in un modulo, e un pulsante che manda a un'altra pagina, sono gia' qualcosa
+
+
+def _solo_girato(stato: dict) -> bool:
+    from . import verita   # solo qui: si appoggia a tante altre
+    if stato.get("fatte_prima") or verita._cambiano(stato) - _GIRANO:
+        return False
+    for nome, argomenti, esito in _gesti(stato):
+        if nome == "pc_finestre" and not re.search(r'"(?:affianca|metti)"', argomenti):
+            continue
+        if nome not in _CLICCA or not _ha_solo_aperto(stato, (re.search(r"Cliccato «([^»\n]{1,200})»", esito) or ("", ""))[1], (re.search(r"\((?:CONTROLLO|SENZA EFFETTO)[^\n]{0,1200}", esito) or ("",))[0]):
+            return False
+    return True
+
+
+def _risolto(stato: dict, riga: list[str]) -> str:
+    """Quel gesto adesso va bene: di quel nome non c'e' piu' niente da chiedere."""
+    for nome in [n for n in stato.get("quale_aspetta") or {} if set(n.split()) <= _parole(" ".join(riga))]:
+        del stato["quale_aspetta"][nome]
+    return ""
+
+
 def _chiedi(stato: dict, tutto: str, chi: set[str], belle: list[str], chiave) -> str:
-    """La domanda, una volta sola: pronta per l'utente se non e' ancora cambiato niente, se no la dice all'AI."""
-    if chiave in stato.setdefault("chiesto_quale", set()):
-        return ""   # gliel'ho gia' chiesto, o detto: adesso decide lui
-    stato["chiesto_quale"].add(chiave)
+    """La domanda: pronta per l'utente se non e' ancora cambiato niente, se no la dice all'AI. Se l'AI ci riprova da sola la fa l'app comunque: quale dei due lo sa solo l'utente."""
+    stato.setdefault("chiesto_quale", set()).add(chiave)
+    volte, quale = stato.setdefault("chiesto_quante", {}), " ".join(sorted(chi))
+    volte[quale] = volte.get(quale, 0) + 1
+    if volte[quale] > 3:
+        return ""
     detto = " ".join(dict.fromkeys(p for p in re.findall(r"[^\W\d_]{2,}", tutto) if liscio(p) in chi))[:60] or " ".join(p.capitalize() for p in sorted(chi))[:60]
     quanti = _NUMERI[len(belle)]
+    stato.setdefault("quale_aspetta", {})[quale] = (detto, quanti, belle)
     from . import quale_fatto, verita   # solo qui: si appoggiano a tante altre
-    if not verita._cambiano(stato) and not (stato.get("fatte_prima") or stato.get("detto_no")) and quale_fatto._in_italiano(tutto[:3000]):   # in un'altra lingua la domanda la scrive l'AI
+    if quale_fatto._in_italiano(tutto[:3000]) and (volte[quale] > 1 or not (stato.get("fatte_prima") or stato.get("detto_no")) and (not verita._cambiano(stato) or _solo_girato(stato))):   # in un'altra lingua la domanda la scrive l'AI
         stato["domanda_pronta"] = (detto, quanti, belle)
     return (f"NON FATTO: l'utente ha detto solo «{detto}», e qui ce ne sono {quanti}: {'; '.join(f'«{b}»' for b in belle)}. Non scegliere tu: finisci quello che non dipende da questo, poi chiedigli quale, con queste scelte.")
 
@@ -354,6 +398,8 @@ def nel_file(stato: dict, a: dict, chiesto, tutto) -> str:
         return ""   # tante righe insieme: non ha scelto uno
     for testo in (a.get("quale"), a.get("cerca"), *(v for r in righe for v in list(r.values())[:3])):
         nome, belle = _omonimi(stato, testo, tutto)
+        if testo and not belle:
+            _risolto(stato, [str(testo)[:300]])
         if belle and not _dice_quale(chiesto, tutto, nome, False) and (no := _chiedi(stato, tutto, nome, belle, frozenset(belle))):
             return no
     return ""
@@ -383,7 +429,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
         righe = {n: [c for c in (x.strip() for x in v[1].split("|"))] for n, v in elenco.items() if v[0] == tipo and v[1].strip()}
         titoli = _titoli(stato)
     else:
-        righe, numero = _accanto(stato, a)
+        righe, numero = _accanto(stato, a, tutto)
         if not righe:
             righe, numero = _per_la_riga(elenco, tipo, suo, tutto)
             del_pulsante = bool(righe)
@@ -391,17 +437,48 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
     if numero not in righe or len(righe) < 2 or len(righe) > 400:
         return ""
     altre, giusta, stessa = _uguali(stato, righe, numero, tutto)
+    risolto = lambda: _risolto(stato, righe[numero])  # noqa: E731
     if giusta and not del_pulsante and (chiave := ("altra", " | ".join(righe[numero]))) not in stato.setdefault("chiesto_quale", set()):
         stato["chiesto_quale"].add(chiave)
         return f"NON FATTO: questa è «{' '.join(' | '.join(righe[numero]).split())[:80]}», e l'utente ha detto proprio «{' '.join(righe[giusta][0].split())[:60] if len(righe[giusta]) == 1 else ' '.join(' | '.join(righe[giusta]).split())[:80]}»{f', che è il numero {giusta}' if tipo != 'menu a tendina' else ''}: scegli quello. Se vuoi davvero questo, rifai la stessa chiamata."
     if not altre or len(altre) > MASSIMO - 1:
-        return ""
+        return "" if giusta else risolto()
     chi = {p for p in _parole(" ".join(righe[numero])) if p not in _COMUNI and not p.isdigit() and len(p) >= 3 and all(p in _parole(" ".join(righe[n])) for n in altre)}
     chi = chi & _parole(tutto) or chi & _scritto_male(tutto, {n: _parole(" ".join(righe[n])) for n in (numero, *altre)}, numero)
     if not chi or _dice_quale(chiesto, tutto, chi, stessa):
-        return ""
+        return risolto()
     quali = sorted([numero, *altre])
     return _chiedi(stato, tutto, chi, [_descritta(righe[n], [righe[x] for x in quali if x != n], titoli, chi) for n in quali], frozenset(" | ".join(righe[n]) for n in quali))
+
+
+_QUALE = re.compile(r"\b(?:quale|quali|chi|which|who|welche\w?|quel(?:le)?s?|cual(?:es)?|qual|quais)\b", _I)
+_TUTTO_FATTO = re.compile(r"\b(?:tutto|tutti|tutte|completat\w*|finito|all done|everything)\b|^\W*(?:fatto|ecco|ok|perfetto|done)\W*$", _I)
+
+
+def _gia_deciso(stato: dict, belle: list[str]) -> bool:
+    """Intanto l'ha fatto su uno di loro: quale fosse l'ha letto da qualche parte, e non c'e' piu' niente da chiedere."""
+    nomi = [n for b in belle if len(n := " ".join(liscio(b.partition(" (")[0]).split())) >= 3]
+    return any(n in " ".join(liscio(f"{a} {e.partition(chr(10) * 2)[0]}").split()) for _g, a, e in _gesti(stato) for n in nomi)
+
+
+def mai_fatta(stato: dict, risposta, a_tappe: bool = False) -> str:
+    """Gli era stato detto di chiedere quale dei due, e risponde senza chiederlo («Bassi Carla e Conti Sara adesso sono pagate», 26/12/2026): la domanda la fa l'app, dopo quello che ha detto del resto."""
+    aspetta = stato.get("quale_aspetta") or {}
+    if not aspetta or stato.get("detto_no") or stato.get("schermo_fermato"):
+        return ""
+    from . import quale_fatto   # solo qui: si appoggia a tante altre
+    nome, (detto, quanti, belle) = next(iter(aspetta.items()))
+    testo, sue = str(risposta or "")[:6000], set(nome.split()) | {p for b in belle for p in _in_fila(b.partition("(")[0]) if len(p) >= 3 and p not in _COMUNI}
+    chieste = re.findall(r"[^.!?\n]{0,300}\?", testo)   # «Vuoi che faccia altro?» non e' quella domanda; «Per Conti, intendi Sara o Paolo?» si', e anche «Quale dei due?» con i nomi sopra o sotto
+    if any(sue & _parole(d) or _QUALE.search(d) and sue & _parole(testo) for d in chieste) or _gia_deciso(stato, belle):
+        del stato["quale_aspetta"]
+        return ""
+    if not quale_fatto._in_italiano(str(stato.get("richiesta_intera") or stato.get("chiesto") or "")[:3000]):
+        return ""
+    stato["domanda_pronta"] = (detto, quanti, belle)
+    resto = "\n".join(r for r in (" ".join(f for f in re.split(r"(?<=[.!?])\s+", riga) if f.strip() and not sue & _parole(f) and not _TUTTO_FATTO.search(f) and "?" not in f) for riga in testo.split("\n")) if r.strip(" -*•#"))
+    fatta = domanda(stato, a_tappe)
+    return f"{resto}\n\n{fatta}" if len(resto.split()) >= 4 and "```" not in resto else fatta
 
 
 def domanda(stato: dict, a_tappe: bool = False) -> str:
@@ -409,8 +486,11 @@ def domanda(stato: dict, a_tappe: bool = False) -> str:
     pronta = stato.pop("domanda_pronta", None)
     if not pronta:
         return ""
+    stato.pop("quale_aspetta", None)
     detto, quanti, belle = pronta
-    testo = f"Di «{detto}» ce ne sono {quanti}, e non voglio cambiare {'quello sbagliato' if len(belle) == 2 else 'quelli sbagliati'}: per ora non ho toccato niente."
+    from . import verita   # solo qui: si appoggia a tante altre
+    niente = not stato.get("fatte_prima") and (not verita._cambiano(stato) or _solo_girato(stato))
+    testo = f"Di «{detto}» ce ne sono {quanti}, e non voglio cambiare {'quello sbagliato' if len(belle) == 2 else 'quelli sbagliati'}: {'per ora non ho toccato niente' if niente else 'qui mi sono fermato'}."
     if a_tappe:
         return f"{testo} Sono {', '.join(belle[:-1])} e {belle[-1]}. Quale intendi?"
     return f"{testo}\n\n```scelta\nQuale intendi?\n" + "\n".join(f"- {b}" for b in belle[:5]) + "\n```"
