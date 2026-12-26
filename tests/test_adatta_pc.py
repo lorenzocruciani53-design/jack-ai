@@ -182,6 +182,14 @@ ver(t >= 2.9, "se dentro si muove qualcosa non e' ferma", t)
 with finto(elementi, _all_antica=lambda _h: [el("Button", "Vecchio 1"), el("Button", "Vecchio 2")], mac=types.SimpleNamespace(altrove=lambda: False)):
     ver(len(elementi._al_modo_vecchio({"hwnd": 5, "elementi": [el("Button", "x")]})["elementi"]) == 2, "un programma vecchio che dice poco si chiede anche al modo vecchio")
     ver(len(elementi._al_modo_vecchio({"hwnd": 5, "elementi": [el("Button", "x")] * 3})["elementi"]) == 3, "uno che dice abbastanza no")
+if elementi.os.name == "nt":   # il modo vecchio c'e' solo su Windows
+    def _appesa(_h, **_k):
+        time.sleep(5)
+        return [el("Button", "Vecchio 1"), el("Button", "Vecchio 2")]
+    with finto(elementi, _all_antica=_appesa, mac=types.SimpleNamespace(altrove=lambda: False)):
+        inizio = time.time()
+        rimasti = elementi._al_modo_vecchio({"hwnd": 5, "elementi": [el("Button", "x")]})["elementi"]
+        ver(time.time() - inizio < 3.5 and len(rimasti) == 1, "se il modo vecchio non risponde (una finestra che si sta riempiendo) si va avanti con quello che si sa", (time.time() - inizio, rimasti))
 
 # ------------------------------------------------------------------ prima e dopo
 campo = Image.new("L", (400, 300), 250)

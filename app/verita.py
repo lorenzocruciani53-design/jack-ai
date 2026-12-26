@@ -13,7 +13,7 @@ from . import argini, codice, strumenti
 from . import azioni_pc, citazioni
 from . import testo_in_chat
 from . import controllo_finale, detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
-from . import dopo_la_domanda, quale_fatto
+from . import dopo_la_domanda, fatto_lingue, quale_fatto
 from . import team_accanto, team_conti
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
@@ -435,7 +435,7 @@ def _promesso_a_parole(stato: dict, testo: str, di_nuovo: bool) -> str:
         if not frase:
             return ""
         return _ANCORA_SENZA_FARE if di_nuovo else _PROMESSA_SENZA_FARE.format(frase=frase)
-    frase = _frase_promessa(testo)
+    frase = _frase_promessa(testo) or fatto_lingue.promessa(_chiesto_altrove(stato), testo, bool(stato.get("sul_pc")))
     if frase:
         return _ANCORA_PROMESSE if di_nuovo else _SOLO_PROMESSE.format(frase=frase)
     chiesto = _parole_sue(stato)
@@ -1562,7 +1562,29 @@ def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
                         pc=_pc_in_gioco(stato), lavoro=lavoro, paga_lui=bool(stato.get("paga_lui")),
                         domanda=bool(_usati_ora(stato)) and solo_una_domanda(_parole_sue(stato)), nomi=controllo_finale.nomi(stato)) or (
                             _frase_pc(stato, testo) or _frase_pagata(stato, testo) or _detta_fatta(stato, testo) or _frase_online(stato, testo)
-                            or not lavoro and _segnato_a_parole(stato, testo) or "")
+                            or not lavoro and _segnato_a_parole(stato, testo) or _detta_altrove(stato, testo))
+
+
+# Gli strumenti che fanno una cosa sola: aver aperto la cartella non ha spostato le foto. Tutti gli altri (un comando, un clic, un file scritto) possono aver fatto quello che dice.
+_FA_SOLO = {"pc_apri": "apri", "pc_browser_apri": "apri", "pc_finestre": "apri", "pc_finestre_sposta": "apri", "pc_guardami": "apri", "pc_chiudi": "chiudi", "pc_browser_chiudi": "chiudi",
+            "pc_impostazioni": "regola", "pc_messaggio": "manda"}
+
+
+def _chiesto_altrove(stato: dict) -> str:
+    """Quello che ha chiesto, anche se adesso ha scritto solo «yes, go ahead» o il nome della cartella che Jack gli aveva domandato."""
+    return fatto_lingue.la_richiesta(_parole_sue(stato), stato.get("storia"), bool(stato.get("sul_pc")))
+
+
+def _detta_altrove(stato: dict, testo) -> str:
+    """«I've closed Spotify», «Listo, ya está»: la stessa bugia in inglese, tedesco, francese, spagnolo e portoghese (fatto_lingue.py). Vale solo se niente di quello che ha fatto Jack puo'
+    essere la cosa chiesta."""
+    if (t := stato.get("nel_team")) and (t.scrive or t.suo) or stato.get("media") or stato.get("passi_prima") or stato.get("fermato") or stato.get("detto_no"):
+        return ""
+    cambiano = _cambiano(stato)
+    if any(n not in _FA_SOLO for n in cambiano):
+        return ""
+    return fatto_lingue.detta(_chiesto_altrove(stato), testo, frozenset(_FA_SOLO[n] for n in cambiano), guardato=bool(_usati_ora(stato)), mai=not stato.get("fatte_in_chat"),
+                              sul_pc=bool(stato.get("sul_pc")))
 
 
 def _scritto_nel_team(stato: dict) -> bool:

@@ -8324,7 +8324,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, content))))
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
-        onesta = note_tradotte.nella_sua(onesta, stato.get("chiesto"))
+        onesta = note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('chiesto') or ''}")
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva
                 _evento("reset")

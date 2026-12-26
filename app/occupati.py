@@ -84,8 +84,8 @@ def leggi(finestra: int, tick) -> dict:
     from . import dove_app, elementi
     voci = []
     for h, _classe in elementi._riquadri(finestra):
-        voci += [{**e, "su": True} for e in elementi._all_antica(h)]
-    voci += elementi._all_antica(finestra, secondi=1.5)
+        voci += [{**e, "su": True} for e in elementi._antica_entro(h)]
+    voci += elementi._antica_entro(finestra, secondi=1.5)
     return {"finestra": posto._titolo(finestra), "elementi": voci, "hwnd": finestra, "tick": tick, "app": dove_app._exe(finestra), "antica": True}
 
 

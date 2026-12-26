@@ -255,6 +255,7 @@ def _all_antica(finestra: int, limite: int = 300, secondi: float = 0.6) -> list[
 
     import comtypes.client
     from comtypes.automation import VARIANT
+    comtypes.CoInitialize()   # puo' girare in un filo suo (_antica_entro)
     risposta = ctypes.c_size_t()
     if not ctypes.windll.user32.SendMessageTimeoutW(wintypes.HWND(finestra), 0, 0, 0, 2, 300, ctypes.byref(risposta)):
         return []  # e' bloccato: aspetterebbe anche Jack
@@ -419,6 +420,19 @@ def _da_parte(fai) -> tuple[list, threading.Event]:
     esito, fatto = [], threading.Event()
     chi.fila.put((contextvars.copy_context(), fai, esito, fatto))
     return esito, fatto
+
+
+def _antica_entro(finestra: int, **quanto) -> list[dict]:
+    """Il modo vecchio con un tempo massimo: guardava l'orologio fra una domanda e l'altra, ma una domanda sola, a «Servizi» che si stava riempiendo, e' durata 54 secondi (26/12/2026)."""
+    if os.name != "nt" or mac.altrove():
+        return _all_antica(finestra, **quanto)
+    esito, fatto = _da_parte(lambda: _all_antica(finestra, **quanto))
+    if not fatto.wait(quanto.get("secondi", 0.6) + 1.5):
+        return []
+    trovati, errore = esito[0]
+    if errore:
+        raise errore
+    return trovati
 
 
 def _a_occhio(finestra: int, dietro: bool) -> dict:
@@ -897,7 +911,7 @@ def _al_modo_vecchio(dati: dict) -> dict:
     if len(suoi) < 3 and not mac.altrove() and dati.get("hwnd") and not dati.get("antica"):
         dati["antica"] = True
         try:
-            altri = _all_antica(dati["hwnd"])
+            altri = _antica_entro(dati["hwnd"])
         except Exception:  # noqa: BLE001 - il modo vecchio e' solo un aiuto: quello che si e' gia' letto resta
             altri = []
         dati["elementi"] = [*(e for e in dati["elementi"] if e.get("cornice")), *(altri if len(altri) > len(suoi) else suoi)]

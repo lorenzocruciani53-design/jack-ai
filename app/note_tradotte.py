@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from . import quale_fatto, voce
+from . import fatto_lingue, quale_fatto, voce
 
 LINGUE = ("en", "de", "fr", "es", "pt")
 # {} = il valore, nello stesso ordine in tutte le lingue. Le virgolette le mette la lingua: «…» “…” „…“.
@@ -188,9 +188,8 @@ def tradotta(nota: str, lingua: str) -> str:
 def _che_lingua(testo: str) -> str:
     """"" = italiano, o non si capisce."""
     testo = " ".join(testo.split())[:2000]
-    lingua = voce.lingua_certa(testo)
-    if lingua:
-        return lingua if lingua in LINGUE else "en"
+    if lingua := fatto_lingue.lingua(testo) or voce.lingua_certa(testo):
+        return "" if lingua == "it" else lingua if lingua in LINGUE else "en"
     return "en" if len(testo) > 40 and not quale_fatto._ITALIANO.search(testo) and re.search(r"[^\W\d_]{3,}", testo) else ""
 
 
@@ -198,14 +197,18 @@ _FORSE = re.compile(r"Attenzione: |_Nota: |Non l'ho fatto: |Non sono riuscito a 
 
 
 def nella_sua(risposta, chiesto="") -> str:
-    """La risposta, con le note dell'app nella lingua in cui e' scritta (o in cui l'utente ha chiesto, se c'e' solo la nota). In italiano resta identica."""
+    """La risposta, con le note dell'app nella lingua in cui e' scritta. In italiano resta identica. chiesto: quello che ha chiesto l'utente e quello che aveva scritto l'AI, per
+    quando della sua risposta e' rimasta solo la nota."""
     if not isinstance(risposta, str) or not _FORSE.search(risposta):
         return risposta
     pezzi = risposta.split("\n\n")
     note = [i for i, p in enumerate(pezzi) if tradotta(p.strip(), "en")]
     if not note:
         return risposta
-    lingua = _che_lingua("\n".join(p for i, p in enumerate(pezzi) if i not in note)) if len(note) < len(pezzi) else _che_lingua(str(chiesto or ""))
+    if len(note) < len(pezzi):
+        lingua = _che_lingua("\n".join(p for i, p in enumerate(pezzi) if i not in note))
+    else:   # e' rimasta solo la nota: vale la lingua di quello che l'utente ha chiesto, e di quello che l'AI aveva scritto
+        lingua = _che_lingua("\n".join(r for r in str(chiesto or "").split("\n") if not tradotta(r.strip(), "en")))
     if not lingua:
         return risposta
     for i in note:
