@@ -321,6 +321,28 @@ for storto in ({}, {"moduli_spediti": []}, {"moduli_spediti": [{"sito": "", "ele
 ver("la nota nella lingua della risposta", note_tradotte.nella_sua("I booked the train for you and the seats are reserved for that day.\n\n" + NOTA, "").endswith("Note: the form I sent has 5 as the number of people, but from what you wrote it should be 4. It's best to have it corrected."),
     note_tradotte.nella_sua("I booked the train for you and the seats are reserved for that day.\n\n" + NOTA, ""))
 
+# ---- quello che risponde dopo: «Prenoto per 4?» «no, in 5». Rimettere 4 sarebbe peggio di niente
+IN_QUATTRO = "Prenota un tavolo alla Trattoria Verdolini (trattoria-verdolini.test) sabato 9 gennaio alle 20, siamo in 4, a nome Lupi."
+def quanti_sono(*fila):
+    """La fila dei messaggi, prima l'utente e poi Jack: quanti sono all'ultimo."""
+    g = Q.chi({"parole_sue": fila[-1], "chiesto": fila[-1], "detti_prima": [("assistant" if k % 2 else "user", t) for k, t in enumerate(fila[:-1])]})
+    return g if g is None else len(g)
+for risposta, sono in (("sì", 4), ("ok, procedi", 4), ("sì, prenota pure", 4), ("per me va bene", 4), ("sì, alle 20:30", 4), ("sì, ma alle 21", 4), ("sì, il telefono è 333 5550142", 4), ("no, domenica 10 gennaio", 4), ("sì, quello delle 14:40", 4), ("la seconda", 4), ("la 3", 4), ("sì, più un seggiolone", 4), ("a nome Verdolini", 4), ("yes, go ahead", 4),
+                       ("no, in 5", None), ("no, 5", None), ("5", None), ("cinque", None), ("facciamo 5", None), ("anzi in 5", None), ("meglio se in due", None), ("ok ma siamo diventati 6", None), ("yes, but five", None), ("sì ma uno in più", None), ("sì, ma con un adulto in meno", None), ("anche mia suocera", None), ("viene anche mia suocera", None), ("viene anche Marta", None),
+                       ("sì, ma senza mia moglie", None), ("sì, ma senza Marta", None), ("sì. Mia moglie non viene", None), ("sì, io però non vengo", None), ("anzi siamo in 5", 5), ("no siamo 5", 5), ("solo noi due", 2), ("no, solo per me", 1), ("no, 2 adulti e 3 bambini", 5),
+                       ("facciamo cinque, e se c'è posto vorremmo stare fuori, grazie mille", None)):
+    ver(f"«Prenoto per 4?» «{risposta}»: {sono or 'non si sa'}", quanti_sono(IN_QUATTRO, "Prenoto un tavolo per 4 persone sabato 9 gennaio alle 20. Va bene?", risposta) == sono, quanti_sono(IN_QUATTRO, "Prenoto un tavolo per 4 persone sabato 9 gennaio alle 20. Va bene?", risposta))
+for nome, fila, sono in (("no, in 5, e poi il nome", (IN_QUATTRO, "Prenoto per 4?", "no, in 5", "A che nome?", "Lupi"), None), ("anzi siamo in 5, e poi il nome", (IN_QUATTRO, "Prenoto per 4?", "anzi siamo in 5", "Perfetto, per 5 persone. A che nome?", "Lupi"), 5), ("nome e telefono", (IN_QUATTRO, "Che nome metto?", "Dario Lupi", "E il telefono?", "333 5550142"), 4),
+                         ("Jack ha capito un altro numero, e lui dice si'", (IN_QUATTRO, "Prenoto per 5 persone?", "sì"), None), ("quanti siete?", ("Prenota un tavolo sabato", "In quanti siete?", "in 4"), None), ("nella chat aveva parlato d'altro", ("siamo in 4 a cena", "Che cosa cucino?", "Apri il sito trattoria-verdolini.test e prenotami un tavolo per sabato sera", "Fatto. Altro?", "sì, chiudi il browser"), None)):
+    ver(f"una chat: {nome}", quanti_sono(*fila) == sono, quanti_sono(*fila))
+RAGAZZI = "mi prenoti il treno storico? siamo io, mia moglie e i due ragazzi"
+eta = lambda *fila: [p.eta for p in Q.chi({"parole_sue": fila[-1], "detti_prima": [("assistant" if k % 2 else "user", t) for k, t in enumerate(fila[:-1])]}) or []]  # noqa: E731
+ver("le eta' chieste e dette", eta(RAGAZZI, "Quanti anni hanno i ragazzi?", "9 e 13") == [None, None, 9, 13], eta(RAGAZZI, "Quanti anni hanno i ragazzi?", "9 e 13"))
+ver("e valgono anche dopo un altro «sì»", eta(RAGAZZI, "Quanti anni hanno i ragazzi?", "9 e 13", "Va bene quello delle 9:10?", "sì") == [None, None, 9, 13], eta(RAGAZZI, "Quanti anni hanno i ragazzi?", "9 e 13", "Va bene quello delle 9:10?", "sì"))
+ver("tre eta' per due ragazzi: non si sa", eta(RAGAZZI, "Quanti anni hanno i ragazzi?", "4, 9 e 13") == [])
+s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "1", "9"), PREME, "Fatto.", chiesto="no, in 5: viene anche mia suocera", prima=DOMANDA("Prenoto per 4 persone, 3 adulti e 1 ragazzo di 9 anni. Va bene?", CHIESTO))
+ver("«no, in 5»: i numeri dell'AI restano, e niente nota", s.chi() == [("4", "1", "9")] and "Attenzione: nel modulo" not in r, (s.chi(), r[-400:]))
+
 # ---- in un lavoro a tappe la nota sta nella riga di quella tappa, e in quelle dopo non torna
 st = {"parole_sue": CHIESTO, "richiesta_intera": CHIESTO, "chiesto": "Prenota il treno", "moduli_spediti": [{"sito": "", "elenco": {1: ("campo di testo", "Persone", "5")}, "dice": []}],
       "tappe": {"chiesto": CHIESTO, "ora": 0, "tutte": [{"fai": "Prenota il treno", "stato": "aperta", "riga": ""}, {"fai": "Scrivi a Marta che arriviamo", "stato": "aperta", "riga": ""}]}}

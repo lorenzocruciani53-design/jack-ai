@@ -121,7 +121,7 @@ _IO_NO = re.compile(r"\bio\s(?:pero\s|invece\s)?(?:non\s(?:ci\s)?(?:vengo|sono|s
 _NON_VIENE = re.compile(r"\bnon\s(?:ci\s)?(?:viene|vengono|verra|verranno|sara|saranno|partecip\w+|parte|partono|puo venire|possono venire)\b|\b(?:isn't|aren't|not|won't be|can't be)\s(?:coming|going|joining)\b|\bcan't (?:come|make it)\b|\brest(?:a|ano)\s(?:a casa|qui)\b")
 _FORSE = re.compile(r"\b(?:forse|probabilmente|circa|almeno|al massimo|massimo|piu o meno|non so se|intorno a|quasi|dipende|se ce la fa\w*|se riesc\w+|eventualmente|maybe|perhaps|probably|about|around|at least|at most|roughly|or so|possibly|might|up to|minimo|fino a)\b")
 _MAGARI = re.compile(rf"\bmagari\s(?:[\w']+\s){{0,3}}?(?:{_N}|vien\w|vengono|{_PARENTE})")
-_IN_PIU = re.compile(rf"\b(?:post[oi]|person[ae]|bigliett[oi]|copert[oi]|un[oa]|{_N}|seats?|tickets?|places?|person)\s(?:[\w']+\s){{0,2}}?(?:in piu|in meno|extra|di scorta|di riserva)\b|\b(?:extra|additional|spare|another)\s(?:seat|ticket|place|person|guest)\b")
+_IN_PIU = re.compile(rf"\b(?:post[oi]|person[ae]|bigliett[oi]|copert[oi]|un[oa]|{_PARENTE}|{_N}|seats?|tickets?|places?|person)\s(?:[\w']+\s){{0,2}}?(?:in piu|in meno|extra|di scorta|di riserva)\b|\b(?:extra|additional|spare|another)\s(?:seat|ticket|place|person|guest)\b")
 _O = re.compile(rf"\b(?:{_N})\s?(?:o|od|oppure|or|/|-)\s?(?:in\s|forse\s|magari\s|anche\s|maybe\s)?(?:{_N})(?!\s?(?:anni|euro|€))")
 _TOLTI = re.compile(rf"\b(?:tranne|eccetto|esclus[oaie]|a parte|senza contare|senza|except|excluding|without|not counting)\s(?:{_DET}){{0,3}}(?:{_N}\s)?{_AGG}(?:{_PARENTE})\b")
 _PRESTO = re.compile(rf"\b(?:compi\w+|quasi\s{_NE}|ne fa\s{_NE}|sta per far\w+|turn(?:s|ing)|almost\s{_NE}|nearly\s{_NE})\b")   # «ne compie 13 ad aprile»: il giorno del viaggio quanti ne ha?
@@ -435,6 +435,21 @@ def solo_eta(risposta) -> list[int]:
     if not eta or t[fine:].strip(" .!"):
         eta, fine, _anche = _lista_eta(t, 0, None)
     return eta if eta and not t[fine:].strip(" .!") else []
+
+
+_NON_SONO_PERSONE = re.compile(   # ore, giorni, telefoni, soldi, notti; «la 3»; «per me va bene»
+    rf"\b(?:alle|dalle|delle|verso le|per le|ore|at|around)\s(?:ore\s)?(?:\d{{1,2}}(?:[:.,]\d{{2}})?|{_PAROLE_N})(?![\w:])|\b\d{{1,2}}[:.,]\d{{2}}\b|\b\d{{1,2}}\s?(?:am|pm)\b|"
+    r"\b\d{1,2}\s(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|jan|may|jun|jul|aug|sep|oct|dec)[a-z]{0,7}\b|\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|\+?\d[\d\s./-]{4,20}\d|\d{3,}|"
+    r"(?:\b(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|il|la|al|dal|del|numero|opzione|number|option)\s|\ball')\d{1,2}\b|€\s?\d{1,5}|\b\d{1,5}\s?(?:€|euro|eur)(?!\w)|"
+    rf"(?<!\w){_N}\s(?:ann[oi]|nott[ei]|giorn[oi]|or[ae]|minut[oi]|settiman[ae]|mes[ei]|km|camer[ae]|stanz[ae]|years?|nights?|days?|hours?|minutes?|weeks?|months?|rooms?)\b|"
+    r"\b(?:per me|a me|secondo me|for me)\s(?:va|vanno|e|it|that|fine|ok|bene)\b|\bfine (?:with|by) me\b")
+_GENTE = re.compile(rf"(?<![\w'])(?:{_N}|(?:{_PARENTE}|{_PERS}|io|me|noi|us|we|myself|alone)(?!\w))|\b(?:da sol[oaie]|famiglia|family|gruppo|tranne|eccetto|except)\b")
+
+
+def ne_parla(risposta) -> bool:
+    """Una risposta breve che cambia quanti sono, o potrebbe: «no, in 5», «facciamo cinque», «sì ma senza mia moglie», «viene anche Marta». Non «sì, alle 20:30», «il telefono è 333 5550142», «domenica 10»."""
+    t = _NON_SONO_PERSONE.sub(" . ", _testo(risposta))
+    return bool(_GENTE.search(t) or _IN_PIU.search(t) or _NON_VIENE.search(t) or _IO_NO.search(t) or re.search(r"[§¤]", t) and re.search(rf"{_SI_AGGIUNGE.pattern}|\b(?:senza|without)\b", t))
 
 
 def _insieme(t: str, buone: list, totali: list, io_no, file: list) -> list[Persona] | None:

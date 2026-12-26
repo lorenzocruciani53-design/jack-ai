@@ -44,18 +44,28 @@ def _sito(stato: dict, a: dict) -> str:
 
 # ---------------------------------------------------------------- chi viene
 
+def _risposte(prima: list, adesso: str) -> list[tuple[str, str]]:
+    """Quello che l'utente ha scritto dopo la richiesta vera, ognuno con la domanda di Jack che aveva davanti: [(domanda, risposta)]."""
+    vera, fila = estranei._richiesta_vera(prima), [*prima, ("user", adesso)]
+    k = max((i for i, (x, t) in enumerate(prima) if x == "user" and t == vera), default=len(fila))
+    return [(next((t for x, t in reversed(fila[:i]) if x != "user"), ""), t) for i, (x, t) in enumerate(fila) if i > k and x == "user"]
+
+
 def chi(stato: dict) -> list | None:
     """Chi viene, con le sole parole dell'utente. None = non lo dice, o Jack gli ha appena chiesto conferma per un altro numero di persone, e lui ha detto si'."""
-    detto, prima = estranei.chiesto_da_lui(stato), [(x, t) for x, t in stato.get("detti_prima") or [] if isinstance(t, str)]
-    gente = chi_viene.persone(detto)
-    ultimo = next((t for x, t in reversed(prima) if x != "user"), "")
-    if gente is None and ultimo and "?" in ultimo[-400:] and not stato.get("richiesta_intera") and not _PARLA.search(pc_pagina.piano(detto)) and not _CHIEDE_ALTRO.search(pc_pagina.piano(detto)):
-        gente = chi_viene.persone(estranei._richiesta_vera(prima)[-3000:])   # «il nome è Dario Lupi e il telefono 333 5550142»: risponde a una domanda di Jack, e chi viene l'aveva detto prima
-    if gente and ultimo and (altri := chi_viene.persone(ultimo[-1500:])) and len(altri) != len(gente):
+    detto, adesso, prima = estranei.chiesto_da_lui(stato), estranei._richiesta(stato), [(x, t) for x, t in stato.get("detti_prima") or [] if isinstance(t, str)]
+    gente, risposte, ultimo = chi_viene.persone(detto), _risposte(prima, adesso) if detto != adesso else [], next((t for x, t in reversed(prima) if x != "user"), "")
+    if gente is None and not risposte and ultimo and "?" in ultimo[-400:] and not stato.get("richiesta_intera") and not _PARLA.search(pc_pagina.piano(detto)) and not _CHIEDE_ALTRO.search(pc_pagina.piano(detto)):
+        gente, risposte = chi_viene.persone(estranei._richiesta_vera(prima)[-3000:]), _risposte(prima, adesso)   # «il nome è Dario Lupi e il telefono 333 5550142»: risponde a una domanda di Jack, e chi viene l'aveva detto prima
+    lo_dice_adesso = False
+    for domanda, risposta in risposte:
+        if (eta := chi_viene.solo_eta(risposta)) and _QUANTI_ANNI.search(pc_pagina.piano(domanda[-600:])):   # «Quanti anni hanno i ragazzi?» «9 e 13»
+            senza = [k for k, p in enumerate(gente or []) if p.eta is None and p.minore is not False]
+            gente = [p._replace(eta=eta[senza.index(k)], minore=eta[senza.index(k)] < 18) if k in senza else p for k, p in enumerate(gente)] if gente and len(senza) == len(eta) else None
+        elif lo_dice_adesso := chi_viene.ne_parla(risposta):   # «Prenoto per 4?» «no, in 5»; «sì, ma senza mia moglie»: vale quello che ha detto adesso, se basta da solo
+            gente = chi_viene.persone(risposta)
+    if gente and not lo_dice_adesso and ultimo and (altri := chi_viene.persone(ultimo[-1500:])) and len(altri) != len(gente):
         return None
-    if gente and _QUANTI_ANNI.search(pc_pagina.piano(ultimo[-600:])) and (eta := chi_viene.solo_eta(estranei._richiesta(stato))):   # «Quanti anni hanno i ragazzi?» «9 e 13»
-        senza = [k for k, p in enumerate(gente) if p.eta is None and p.minore is not False]
-        gente = [p._replace(eta=eta[senza.index(k)], minore=eta[senza.index(k)] < 18) if k in senza else p for k, p in enumerate(gente)] if len(senza) == len(eta) else gente
     return gente
 
 

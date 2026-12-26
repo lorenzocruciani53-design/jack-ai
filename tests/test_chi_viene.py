@@ -136,7 +136,7 @@ NO = [
     "prenota due tavoli da 4 per sabato", "due tavoli per 4 persone", "vorrei due camere per 4 persone", "tre tavoli da sei", "due camere doppie per 2 persone ciascuna", "two rooms for 4 people", "un tavolo da 8 e uno da 6", "un tavolo per 4 e un altro per 6",
     # si cambia una prenotazione: quanti fanno in tutto non l'ha detto
     "aggiungi due persone alla prenotazione di sabato", "aggiungi mia moglie alla prenotazione", "togli due coperti dal tavolo di stasera", "togli una persona dalla prenotazione", "riduci la prenotazione di 2 persone", "aumenta di due persone il tavolo di sabato", "add two people to my booking",
-    "remove one person from the booking", "add one more guest to the reservation", "non siamo più in 4 ma in 5", "we're not 4 but 5", "ho prenotato per 4, aggiungi un bambino", "abbiamo già un tavolo per 4, ne serve un altro per 2", "saremo in 5 invece di 4", "invita due persone alla riunione",
+    "remove one person from the booking", "add one more guest to the reservation", "non siamo più in 4 ma in 5", "we're not 4 but 5", "ho prenotato per 4, aggiungi un bambino", "abbiamo già un tavolo per 4, ne serve un altro per 2", "saremo in 5 invece di 4", "invita due persone alla riunione", "con un adulto in meno", "siamo in quattro, con un bambino in più",
     "siamo in quattro in famiglia, iscrivi mio figlio al corso di nuoto", "iscrivi i bambini al corso, siamo una famiglia di 4 persone", "siamo in 4 in casa, prenota il tampone", "nucleo familiare di 4 persone",
     # non si sa quanti sono, o se viene anche lui
     "per mia moglie e i ragazzi", "prenota per mia moglie e i due ragazzi di 9 e 13 anni", "siamo io, mia moglie e i bambini", "io e la mia famiglia", "siamo noi e i ragazzi", "vado con i miei figli al mare",
