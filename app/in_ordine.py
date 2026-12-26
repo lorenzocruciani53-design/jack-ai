@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import bisect
 import fnmatch
+import functools
 import json
 import re
 
@@ -28,7 +29,7 @@ _CARTELLA = r"(?:cartella|sottocartella|cartelletta|directory|folder|subfolder|o
 _CHIAMATA = r"(?:chiamat[ao]|che si chiam[ai]|di nome|called|named|namens|appel[ée]e?|nomm[ée]e?|llamada|de nombre|chamada)"
 # «In corso», «Da pagare», «Non ancora letti»: la parola che viene dopo fa parte del nome. Prima nasceva una cartella «In» (26/12/2026).
 _NON_NEL_NOME = (r"(?:e|ed|o|od|che|anche|mentre|ma|però|pero|perch[ée]|quell\w|quest\w|gli|le|i|la|il|lo|se|su|sul|sull\w|sui|nel|nell\w|nei|dentro|con|dal|dall\w|poi|invece|insieme|tutt\w|cos[iì]|grazie|and|the|on|then|while|"
-                 r"mett\w+|spost\w+|lasci\w+)\b")
+                 r"mett\w+|spost\w+|lasci\w+|qualunque|qualsiasi|comunque|indipendentemente|(?:di|a|in)[ \t]{1,3}(?:qualunque|qualsiasi|prescindere|ogni)|cio[eè]|ossia|ovvero|sempre|senza|regardless|whatever|no|even|whether)\b")
 _IN_CORSO = (rf"(?-i:(?:In|Da|Per|Con|Senza|Non|Gi[aà]|Quasi|Al|Alla|Dal|Dalla|Di|To|For|Zu|Im|À|En|Por|Para|Sin)[ \t]{{1,3}}(?!{_NON_NEL_NOME})[a-zà-ÿ]{{2,}}(?:[ \t]{{1,3}}(?!{_NON_NEL_NOME})[a-zà-ÿ]{{2,}}){{0,2}})")
 _NOME = rf"(?:{_IN_CORSO}|" + r"(?-i:[A-ZÀ-Ý0-9][\w'’&.-]*[\w])(?:\s+(?:(?:di|del|della|dei|delle|e|of|the|de|du|des|do|da|and|und|y|et)\s+)?(?!(?:excel|pdfs?|word|powerpoint|zips?|dwg|csv|jpe?gs?|photos?|foto)\b)(?-i:[A-ZÀ-Ý0-9][\w'’&-]*)){0,4})"
 _DOVE = re.compile(rf"(?i)(?<![\w/\\]){_IN}\s+(?:{_ART}{{0,3}}(?:{_CARTELLA}\s+)?(?:{_CHIAMATA}\s+)?)(?:[«\"“„]\s*+(?P<a>[^\s»\"”“][^»\"”“\n]{{0,59}}?)\s*+[»\"”“]|(?P<b>{_NOME}))")
@@ -44,6 +45,7 @@ il lo la i gli le un uno una dei degli delle del dello della al allo alla ai agl
 quelle questo questa questi queste ogni qualsiasi qualunque tipo cosa cose file files documento documenti roba li mettile mettili mettimi mettila mettilo metti mettere vanno va voglio vorrei sposta spostali spostale spostami spostare dividi
 dividili ordine posto cartella cartelle sono stanno sta sia sul sulla suo sua suoi sue mio mia miei mie nostro nostri era the my our all any that which into put move goes want them they please folder folders and everything anything type kind
 alle die der das den mir meine meinen alles leg verschiebe ordner und les des mes tous toutes mets deplace dossier los las mis todos todas pon mueve carpeta os as meus minhas todos coloca move pasta mi me ma ed solo proprio direttamente ci gia
+que qui dont whose which who vont van vao kommen gehen goes should
 quanto riguarda relativi relative dentro ecco allora ok grazie favore piacere scarica scaricati desktop scrivania mettimeli mettimele sistema sistemami riordina riordinami organizza raccogli raccogliere vorrei fammi crea creami cui""").split())
 _TIPI = (
     (r"foto|fotograf|immagin|photo|pictur|imag|bild|screenshot|schermat|scatt", "jpg jpeg png heic heif gif bmp tif tiff webp raw cr2 nef dng"),
@@ -111,7 +113,14 @@ _CI_FA_LE_CARTELLE = re.compile(r"\bcartelle\b(?: \w+){0,3}? (?:falle|fai|fare|f
 
 def regole(chiesto) -> list[dict]:
     """[{in, parole, tutte, tipo, tutto, resto}] nell'ordine in cui le ha dette: «i verbali in Verbali», «tutto quello che riguarda il torneo di Fondi in Torneo Fondi»."""
-    testo, fuori, fine = _GIA_C_E.sub(lambda m: " " * len(m[0]), str(chiesto or "")[:6000]), [], 0
+    return [dict(r) for r in _regole(str(chiesto or "")[:6000])]
+
+
+@functools.lru_cache(maxsize=32)   # per una richiesta si rileggono una decina di volte
+def _regole(chiesto: str) -> tuple[dict, ...]:
+    from . import passa_davanti   # solo qui: si appoggia a questo
+    testo, detto_anche = passa_davanti.tolti(chiesto)
+    testo, fuori, fine = _GIA_C_E.sub(lambda m: " " * len(m[0]), testo), [], 0
     trovati, avanzo = list(_DOVE.finditer(testo)), ""
     for i, m in enumerate(trovati):
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
@@ -133,14 +142,14 @@ def regole(chiesto) -> list[dict]:
         fine = m.end()
         if _CI_FA_LE_CARTELLE.search(liscio(che)):   # li' ci vanno le cartelle. «Schema nuovo.pdf» diventava roba da mettere in Lana, cioe' dov'era gia', e nelle chiamate non c'era (26/12/2026)
             continue
-        if r := _regola(nome, che, prima, testo[m.end():m.end() + 60].split(".")[0]):
+        if r := _regola(nome, che, prima, " ".join([testo[m.end():m.end() + 60].split(".")[0], *(x for a, x in detto_anche if m.start() - len(che) <= a <= m.end() + 60)])):
             fuori.append(r)
     for m in _CREA_CON.finditer(testo):   # «crea una cartella Nocera con tutto quello che riguarda Nocera»
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         che = m["che"][:d.start()] if (d := _DOVE.search(m["che"])) else m["che"]
         if nome and not _NON_CARTELLE.match(nome) and nome not in [r["in"] for r in fuori] and (r := _regola(nome, che, che, "")):
             fuori.append(r)
-    return fuori
+    return tuple(fuori)
 
 
 # «Gli schemi, cioè i PDF», «gli appunti, che sono i file di testo e quelli di Word»: la spiegazione e' la regola, e «borsa a rete.pdf» la parola «schema» nel nome puo' non averla. «Le cose da neonato, cioè le scarpine»: nel nome
@@ -168,12 +177,16 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
         return {"in": nome, "parole": [], "nome": [], "tutte": False, "tipo": set(), "tutto": False, "resto": True, "stringe": [], "detto": prima.strip(" ,")}
     if not parole and not del_nome:
         return None
+    from . import passa_davanti
+    detti_col_nome = {} if tutto else passa_davanti.col_nome(che)
+    if detti_col_nome:   # «quelli con scritto bozza»: cercava la parola «scritto» nei nomi dei file (26/12/2026)
+        return {"in": nome, "nome": [], "tutto": False, "resto": False, "detto": " ".join(prima.split()).strip(" ,.")[-160:], **detti_col_nome}
     tipo, altre = _tipo(parole), [_radice(p) for p in parole if not _di_un_tipo(p)]
     if not parole and _DOCUMENTI.search(che):   # «i documenti in Carte»
         tipo = set("pdf doc docx docm odt rtf txt md".split())
     if tipo & {"dwg", "dxf"}:   # «i disegni dwg»: i dwg sono i disegni, e «pianta piano terra.dwg» la parola «disegni» nel nome non ce l'ha
         altre = [p for p in altre if not _NOMI_DEI_DISEGNI.match(p)]
-    comuni = [p for p in altre if p in {_radice(x) for x in del_nome}]
+    comuni = [p for p in altre if p.rstrip("h") in {_radice(x).rstrip("h") for x in del_nome}]   # «vecchio», e la cartella Vecchi
     scelte = altre if tutto else comuni or altre[:1]
     spiegati, sue = _spiegata(che) if not tutto else (set(), [])
     if spiegati and not sue:
@@ -189,8 +202,9 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
 
 
 # Quello che sta prima di «le bolle», in «mi servirebbe che le bolle finissero in Bolle»
-_PREAMBOLO = re.compile(r"(?i)^.*\b(?:vorre\w+|vogli\w+|serv\w+|piacer\w+|dovr\w+|potre\w+|puoi|può|che|dove|(?:ri)?mett\w*|spost\w+|divid\w+|suddivid\w+|separ\w+|smist\w+|sistem\w+|(?:ri)?ordin\w+|organizz\w+|raggrupp\w+|raccogl\w+|archiv\w+|infil\w+|port\w+|fa(?:i|mmi|re)?|crea\w*|"
-                        r"and\w{3,}|va|vanno|vad\w+|finis\w+|dev\w+|st(?:iano|essero)|put|move|sort|split|leg\w*|mets|pon|coloca)\b")
+_METTERE = (r"(?:vorre\w+|vogli\w+|serv\w+|piacer\w+|dovr\w+|potre\w+|puoi|può|puo|che|dove|(?:ri)?mett\w*|spost\w+|divid\w+|suddivid\w+|separ\w+|smist\w+|sistem\w+|(?:ri)?ordin\w+|organizz\w+|raggrupp\w+|raccogl\w+|archiv\w+|infil\w+|port\w+|fa(?:i|mmi|re)?|crea\w*|"
+            r"and\w{3,}|va|vanno|vad\w+|finis\w+|dev\w+|st(?:iano|essero)|put|move|sort|split|leg\w*|mets|pon|coloca)")
+_PREAMBOLO = re.compile(rf"(?i)^.*\b{_METTERE}\b")
 
 
 def _che_stringe(che: str, scelte: list[str]) -> list[str]:
@@ -228,68 +242,26 @@ _VERBI = re.compile(r"(?i)\b(?:mett|spost|port|infil|va\b|vanno|finisc|raccogl|c
 
 _CONTINUA = re.compile(r"[ \t]{1,3}(?:(?:d[aie]|del|dell[aeo]|dei|degli|in|of|du|des|von|do|dos)[ \t]{1,3})?([a-zà-ÿ]{4,})")
 _DOPO_IL_NOME = frozenset("""anche ancora assieme insieme invece mentre oppure però pero poi quindi senza sopra sotto dentro dove tranne eccetto salvo sulla sullo sugli sulle ordine base modo maniera adesso domani oggi nella nello nelle negli dalla dalle della delle dello degli dagli alla alle allo agli quelle quelli
-quello quella quando perché perche come così cosi grazie tutto tutta tutti tutte intanto dopo prima oltre infine altrimenti fino già gia così solo soltanto pure visto dato siccome qualunque qualsiasi ogni vanno metti mettici mettile mettili metterei voglio vorrei devono deve sono stanno resta restano lascia questo questa questi queste
-folder folders directory subfolder cartella cartelle sottocartella ordner dossier carpeta pasta and then with without that which where while when also instead except please thanks from under inside whatever everything anything they them the plus und dann mit ohne aber wenn auch avec sans puis mais aussi dans pour y con pero para luego""".split())
-
-
-# «… in Neonato, che siano schemi, foto o appunti non importa», «… in Da rifare, anche se sono da neonato»: una regola passa davanti alle altre, e dalle parole sole non si vede (26/12/2026).
-_PASSA_DAVANTI = re.compile(r"(?i)\b(?:anche (?:se|quando) (?:sono|e['’]?|è|si tratta|fossero)\b|non importa\b|che siano\b|even if they|no matter|regardless|auch wenn|egal ob|m[êe]me s['’]?ils?|peu importe|aunque sean|"
-                            r"no importa|mesmo que|n[ãa]o importa)")
-
-
-_COM_E_SCRITTO = re.compile(r"(?i)\b(?P<come>finisc\w*|termin\w*|cominci\w*|inizi\w*|conten\w*|contien\w*|(?:hanno|ha|c['’]è) (?:scritto|nel nome)|end(?:s|ing|et|en)?|start\w*|begin\w*|contain\w*|enthalt\w*|finiss\w*|commenc\w*|empiez\w*|acab\w*|come[cç]\w*)\b"
-                             r"[^«\"“”».;\n]{0,30}[«\"“](?P<x>[^»\"”\n]{2,40})[»\"”]")
-_DETTI_PER_NOME = re.compile(r"(?i)\b(?:cio[èe]['’]?|ossia|ovvero|vale a dire|that is|i\.e\.|meaning|d\. ?h\.|das hei[sß]{1,2}t|c['’]est[- ][àa][- ]dire|es decir|o sea|ou seja|isto [ée])[\s,]")
-_UN_VERBO = re.compile(r"(?i)\b(?:vogli\w*|vorre\w*|mett\w*|spost\w*|port\w*|tien\w*|tener\w*|dev\w*|sono|vann?o?|perch\w*|che|quell\w*|quest\w*|want|put|move|keep|should|because|will|soll\w*|leg\w*|weil|veux|mets|parce|quiero|pon\w*|porque|quero)\b")
+quello quella quando perché perche come così cosi grazie tutto tutta tutti tutte intanto dopo prima oltre infine altrimenti fino già gia così solo soltanto pure visto dato siccome qualunque qualsiasi ogni siano fossero cioe cioè ossia ovvero comunque indipendentemente compreso compresa compresi comprese vanno metti mettici mettile mettili metterei voglio vorrei devono deve sono stanno resta restano lascia questo questa questi queste
+folder folders directory subfolder cartella cartelle sottocartella ordner dossier carpeta pasta and then with without that which where while when also instead except please thanks from under inside whatever everything anything they them the plus regardless whichever even whether though anyway egal unabhängig auch selbst quel quelle quels quelles peu même aunque sean independientemente mesmo seja sejam independentemente und dann mit ohne aber wenn auch avec sans puis mais aussi dans pour y con pero para luego""".split())
 
 
 def davanti(chiesto, file: list[str]) -> dict[str, str]:
-    """{file: cartella} per quelli che l'utente ha messo davanti alle altre regole, e che si riconoscono dalle parole che ha detto: «le cose da neonato, cioè le scarpine e la copertina per la culla… in Neonato, che siano schemi o
-    foto non importa», «quelli che finiscono con «da rifare»… in Da rifare, anche se sono da neonato». L'AI piccola le mescolava con le altre foto (26/12/2026)."""
-    fuori, regole_ = {}, [r[:3] for r in _davanti(chiesto)]
-    for f in file if regole_ else ():
-        senza = f.rpartition(".")[0] or f
-        intero, pezzi = liscio(senza), re.findall(r"[^\W\d_]+", liscio(senza))
-
-        def e_suo(voci) -> bool:
-            return any(intero.endswith(x[0]) if come in ("fin", "ter", "end", "aca") else intero.startswith(x[0]) if come in ("com", "ini", "sta", "beg", "emp") else x[0] in intero if come else all(_ha(pezzi, intero, p) for p in x)
-                       for come, x in voci)  # noqa: B023
-        sue = [(quanto, nome) for quanto, nome, voci in regole_ if e_suo(voci)]
-        if sue and len({n for q, n in sue if q == max(sue)[0]}) == 1:
-            fuori[f] = max(sue)[1]
-    return fuori
+    """{file: cartella} per quelli che l'utente ha messo davanti alle altre regole: «se nel nome c'e' scritto vecchio va in Vecchi, di qualunque materia sia». Sta in passa_davanti.py (26/12/2026)."""
+    from . import passa_davanti   # solo qui: si appoggia a questo
+    return passa_davanti.davanti(chiesto, file)
 
 
-def _davanti(chiesto) -> list[tuple[int, str, list, int, int]]:
-    """Le regole che passano davanti: (quanto, cartella, come si riconoscono, da dove a dove lo dice)."""
-    testo = str(chiesto or "")[:6000]
-    if not _PASSA_DAVANTI.search(testo):
-        return []
-    trovati, regole_ = list(_DOVE.finditer(testo)), []
-    for i, m in enumerate(trovati):
-        nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
-        fine = m.end() + re.search(r"[.;!?\n]|$", testo[m.end():]).start()
-        d = _PASSA_DAVANTI.search(testo, m.end(), min(fine, trovati[i + 1].start()) if i + 1 < len(trovati) else fine)
-        if not nome or _NON_CARTELLE.match(nome) or not d or m["b"] and (x := _CONTINUA.match(testo, m.end())) and x[1].lower() not in _DOPO_IL_NOME:   # «in Anno nuovo»: il nome e' piu' lungo, e non si sa quanto
-            continue
-        che = testo[max(trovati[i - 1].end() if i else 0, max(testo.rfind(x, 0, m.start()) for x in ".;!?\n") + 1):m.start()]
-        voci: list[tuple[str, list[str]]] = [(x["come"][:3].lower(), [liscio(x["x"])]) for x in _COM_E_SCRITTO.finditer(che)]
-        if c := _DETTI_PER_NOME.search(che):
-            for pezzo in re.split(r"[,:]|\b(?:e|ed|o|and|or|und|oder|et|ou|y)\b", che[c.end():]):
-                if _UN_VERBO.search(pezzo):   # «…, le voglio per conto loro»: l'elenco e' finito
-                    break
-                if sue := [_radice(p) for p in _parole(pezzo) if not _di_un_tipo(p)]:
-                    voci.append(("", sue))
-        if voci:
-            regole_.append((2 if re.match(r"(?i)anche|even|auch|m[êe]me|aunque|mesmo", d[0]) else 1, nome, voci, m.end(), fine))
-    return regole_
+def forse_davanti(chiesto, file: list[str]) -> set[str]:
+    """Quelli che una regola messa davanti alle altre potrebbe prendersi, e dal nome non si vede bene."""
+    from . import passa_davanti
+    return passa_davanti.forse(chiesto, file)
 
 
 def eccezione_oscura(chiesto) -> bool:
-    """C'e' una regola che passa davanti alle altre, e dalle parole non si vede quali file riguarda."""
-    testo = str(chiesto or "")[:6000]
-    chiare = _davanti(testo)
-    return any(not any(da <= m.start() < a for *_r, da, a in chiare) for m in _PASSA_DAVANTI.finditer(testo))
+    """C'e' una regola che passa davanti alle altre, e dal nome non si vede quali file riguarda."""
+    from . import passa_davanti
+    return passa_davanti.oscura(chiesto)
 
 
 def capite(chiesto) -> bool:
@@ -375,6 +347,9 @@ def _livello(regola: dict, nome: str, testo: str) -> int:
         if est.lower() in ("xls", "xlsx", "xlsm", "ods", "csv"):   # le ore di tutti i cantieri, con una riga anche per Nocera, non sono «di Nocera»: conta come comincia
             scritte = re.findall(r"[^\W\d_]+", dentro[:120])
         return 4 if parole and (all(_ha(pezzi, intero, p) for p in parole) or all(any(s.startswith(p) for s in scritte) for p in parole)) else 0
+    if regola.get("nel_nome"):
+        from . import passa_davanti
+        return 3 if (tipo_giusto or not regola["tipo"]) and any(passa_davanti.nome_con(d, intero, pezzi) for d in regola["nel_nome"]) else 0
     if regola["tipo"]:
         if not tipo_giusto:
             return 0
@@ -388,7 +363,7 @@ def _livello(regola: dict, nome: str, testo: str) -> int:
 def _giusta(regola: dict, nome: str, cartella: set[str]) -> bool:
     """La parola c'e' davvero, e non e' solo l'inizio di un'altra: «i conti in Conti», e «contratto Verdolini.pdf». E c'e' tutto quello che ha detto: «i contratti firmati». cartella: le parole di quella da dividere, «le foto del cantiere» in Cantiere."""
     intero = liscio(nome.rpartition(".")[0] or nome)
-    pezzi, quali = re.findall(r"[^\W\d_]+", intero), (*regola["parole"], *regola["nome"])
+    pezzi, quali = re.findall(r"[^\W\d_]+", intero), () if regola.get("nel_nome") else (*regola["parole"], *regola["nome"])
     return (not any(p.startswith(r) for r in quali for p in pezzi) or any(p.startswith(r) and len(p) - len(r) <= 3 for r in quali for p in pezzi)) and all(r in cartella or _ha(pezzi, intero, r) for r in regola["stringe"])
 
 
@@ -412,6 +387,7 @@ def dividi(chiesto, file: list[str], testi: dict | None = None, cartella: str = 
     a_parte, sue = _detti_a_parte(chiesto, cartella) if cartella else [], {_radice(p) for p in _parole(re.sub(r"[\\/]", " ", cartella))}
     regole_ = [{**r, "parole": []} if r["tipo"] and not r["tutto"] and set(r["parole"]) <= sue else r for r in regole_]   # «le foto del cantiere in Foto», nella cartella Cantiere: tutte, e non quelle con scritto «cantiere»
     resto, prima_di_tutte = next((r["in"] for r in regole_ if r["resto"]), ""), {f: c for f, c in davanti(chiesto, file).items() if not (cartella and _e_questa(chiesto, cartella, c))}
+    contesi = forse_davanti(chiesto, file)
     for f in file:
         if _fermo(f, no, tipi, frasi):
             fermi.append(f)
@@ -435,8 +411,8 @@ def dividi(chiesto, file: list[str], testi: dict | None = None, cartella: str = 
             sicuri.append(f)
         else:
             fuori.append(f)
-    if any(not piano[r["in"]] and r["parole"] and not r["tutto"] for r in regole_):   # «gli attestati in Attestati, i PDF in Carte», e nessuno si chiama attestato: potrebbe esserlo uno dei PDF
-        sicuri = [f for f in sicuri if f not in dal_tipo]
+    a_parole = [r["tipo"] for r in regole_ if r["parole"] and not r["tutto"] and not r.get("proprio")]   # «gli attestati in Attestati, i PDF in Carte»: potrebbe essere un attestato anche «corso.pdf». «Le cose da neonato in Neonato, le foto in Foto»: e «scarpine.jpg»?
+    sicuri = [f for f in sicuri if f not in contesi and not (f in dal_tipo and any(not t or f.rpartition(".")[2].lower() in t for t in a_parole))]
     deboli = [f for c, ff in piano.items() for f in ff if f not in sicuri and (f in dal_tipo or not any(r["in"] == c and _giusta(r, f, sue) for r in regole_) or _nominato(f, a_parte))]
     return {"piano": {c: ff for c, ff in piano.items() if ff}, "fermi": fermi, "dubbi": dubbi, "fuori": fuori, "sicuri": sicuri, "deboli": deboli}
 

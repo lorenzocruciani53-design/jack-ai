@@ -489,5 +489,5 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     if not scritte and (len(dove) < 2 and len(file) >= 6 or not dove):   # tutti nello stesso posto: non ha capito
         return {}, {}
     if not in_ordine.eccezione_oscura(chiesto):   # se no due letture uguali possono sbagliare insieme: le scarpine da neonato con le altre foto (26/12/2026)
-        stato["da_dividere"]["sicuri"] += [f for f in sicuri if f not in un_parere]
+        stato["da_dividere"]["sicuri"] += [f for f in sicuri if f not in un_parere | in_ordine.forse_davanti(chiesto, file)]
     return {**sicuri, **sue}, no

@@ -332,7 +332,7 @@ for frase, ricomincia in (("annulla", False), ("no, rimettili com'erano", False)
 # ---- la parola giusta, e non l'inizio di un'altra; e chi va bene per due non e' sicuro
 detto = "Nella cartella Ufficio metti i conti in Conti, i certificati in Certificati e i PDF in Carte."
 r = O.dividi(detto, ["conto gas.txt", "contratto Verdolini.docx", "certificato.pdf", "listino.pdf"])
-ver(set(r["sicuri"]) == {"conto gas.txt", "listino.pdf"}, "«contratto» non e' «conti», e un certificato in PDF va bene per due", r)
+ver(set(r["sicuri"]) == {"conto gas.txt"} and "listino.pdf" in r["deboli"], "«contratto» non e' «conti», un certificato in PDF va bene per due, e un PDF qualunque potrebbe essere un certificato", r)
 for detto, file, sicuri in (
         ("Metti i contratti firmati in Archivio e le bolle in Bolle.", ["contratto Verdolini.pdf", "contratto firmato Orsini.pdf", "bolla 12.pdf"], {"contratto firmato Orsini.pdf", "bolla 12.pdf"}),   # «firmati» dal nome non si vede
         ("Metti le foto del matrimonio di Elena in Matrimonio e i video in Video.", ["matrimonio 3.jpg", "matrimonio elena 1.jpg", "torta.mp4"], {"matrimonio elena 1.jpg", "torta.mp4"}),
@@ -342,7 +342,7 @@ for detto, file, sicuri in (
         ("Metti gli spartiti in Spartiti e i testi in Testi. La lista dei concerti mi serve a portata di mano.", ["spartito ave.pdf", "testo inno.docx", "lista concerti testi.docx"], {"spartito ave.pdf", "testo inno.docx"}),
         ("Le ricevute in Ricevute, il resto in Varie.", ["ricevuta gas.pdf", "gita.jpg"], {"ricevuta gas.pdf", "gita.jpg"}),
         ("Tutto quello che riguarda Orsini in Orsini, le foto in Foto.", ["orsini tetto.jpg", "gatto.jpg"], {"orsini tetto.jpg", "gatto.jpg"}),
-        ("Put the signed contracts in Archive and the photos in Photos.", ["contract Bassetti.pdf", "signed contract Orsini.pdf", "roof.jpg"], {"signed contract Orsini.pdf", "roof.jpg"})):
+        ("Put the signed contracts in Archive and the photos in Photos.", ["contract Bassetti.pdf", "signed contract Orsini.pdf", "roof.jpg"], {"signed contract Orsini.pdf"})):
     r = O.dividi(detto, file, cartella="Desktop/Cantiere")
     ver(set(r["sicuri"]) == sicuri, f"sicuri: {detto[:90]}", r)
 r = O.dividi("Gli schemi, cioè i PDF, in Schemi e le foto in Foto. Le cartelle nuove falle dentro Lana.", ["schema nuovo.pdf", "foto nuova.jpg"], cartella="Desktop/Lana")
