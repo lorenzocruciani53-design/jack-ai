@@ -13,6 +13,7 @@ import datetime
 import difflib
 import functools
 import re
+from fractions import Fraction
 
 from . import conti_detti, date_campo
 from .quale_riga import liscio
@@ -29,18 +30,18 @@ _LINGUE = {
         annotati annotate misurato misurata misurati misurate misuro dimmi dirmi dici dica dire dirgli dirle mostrami mostra mostrare fammi farmi calcola calcolami calcolare calcolarmi calcoli calcolato trova trovami trovare vorrei vorremmo vorrebbe
         voglio vuole vogliamo vogliono volevo sapere conoscere puoi potresti potrebbe riesci riesco serve servono servirebbe servirebbero interessa interessano aiutami risulta risultano viene vengono sarebbe sarebbero corrisponde leggi leggere
         leggimi guarda guardare guardami controlla controllare controllami apri aprire vedi vedere favore piacere cortesia gentilmente cortesemente grazie mille ciao buongiorno buonasera buonanotte salve ehi jack ok allora senti scusa scusami dai
-        anche pure poi infine inoltre quindi insomma cioe invece ora adesso esattamente precisamente esatto esatta preciso precisa valore valori numero numeri dato dati misura misure misurazione misurazioni rilevazione rilevazioni riga righe
+        anche pure poi infine inoltre quindi insomma cioe invece esattamente precisamente esatto esatta preciso precisa valore valori numero numeri dato dati misura misure misurazione misurazioni rilevazione rilevazioni riga righe
         risultato risultati conto conti calcolo calcoli elenco lista tabella tabelle foglio fogli file documento documenti desktop scrivania allegato allegata allegati excel word csv pdf colonna colonne foto immagine registro diario quaderno
-        agenda appunti annotazioni tutto tutta tutti tutte generale complessiva complessivo complessivamente globale attuale attualmente finora circa mai volta volte ecco qui qua li sapresti darmi dammi dai scrivimi ricavare c po stai sta
-        prendo prende prendiamo prendono messo messa messi messe richiesto richiesta richiesti richieste richiede richiedono iniziato avrei bisogno facendo segno scrivo tengo metto mette mettono rimasto rimasta rimasti rimaste restato restata restati restate ma pero ero eri eravamo""".split()),
+        agenda appunti annotazioni tutto tutta tutti tutte generale complessiva complessivo complessivamente globale finora circa mai volta volte ecco qui qua li cui sapresti darmi dammi dai scrivimi ricavare c po stai sta
+        do diamo danno prendo prende prendiamo prendono messo messa messi messe richiesto richiesta richiesti richieste richiede richiedono iniziato avrei bisogno facendo segno scrivo tengo metto mette mettono ma pero ero eri eravamo""".split()),
     "en": frozenset("""the a an of for in on at to is are was were be been being am do does did done have has had having i m me my mine you your yours he him his she her it its we us our they them their this that these those there here what
         whats s which who whom how much many and or so then also too please thanks thank hi hello hey jack tell show give get find calculate compute out figure can could would will want wanted need know like let lets see check look read open
         exactly exact precise all file sheet spreadsheet table document folder desktop documents attached attachment column columns row rows value values number numbers data result results reading readings measurement measurements entry
-        entries overall by with from list diary log notes re ve ll d recorded logged written measured gone taken made go went get got as times often but stayed been one ones took""".split()),
+        entries overall by with from list diary log notes re ve ll d recorded logged written measured gone taken made go went get got as times often but been one ones took put puts""".split()),
     "de": frozenset("""der die das den dem des ein eine einen einem einer eines im in am an auf aus bei von vom zu zum zur fur mit und oder ist sind war waren sein hat habe hatte haben hab was wie ich mir mich mein meine meiner meinem meinen meines
         du dir dich dein deine sie er es wir uns unser unsere ihr ihre bitte danke hallo hi sag sage sagen zeig zeige zeigen gib gibt berechne berechnen rechne rechnen ausrechnen wissen mochte mochten will wollen kann kannst konntest brauche brauchen
         welche welcher welches welchen alle allen aller datei tabelle dokument ordner blatt liste spalte spalten zeile zeilen wert werte werten zahl zahlen daten ergebnis genau messung messungen diese dieser dieses diesen man gemacht hoch
-        werts wertes notiert gemessen aufgeschrieben viele vielen viel oft mal male aber lag lagen liegt gewesen gehabt hatten habe""".split()),
+        werts wertes notiert gemessen aufgeschrieben viele vielen viel oft mal male aber lag lagen liegt gewesen gehabt hatten habe bin bist""".split()),
     "fr": frozenset("""le la les l un une des du de d au aux en dans sur pour avec et ou est sont etait etaient etre a ai as avons avez ont avait avaient eu quel quelle quels quelles que qu quoi qui combien comment je j me m moi mon ma mes tu te t toi
         ton ta tes sa son ses generale il elle on nous notre nos vous votre vos ils elles leur leurs ce cet cette ces se s y c ca cela voici plait svp stp merci bonjour salut bonsoir dis dire dites montre montrer donne donner calcule calculer calculez trouve trouver
         savoir connaitre voudrais voudrait veux veut peux peut pouvez pourrais pourrait besoin faut fait faite faire fichier tableau document documents dossier bureau feuille liste colonne colonnes ligne lignes valeur valeurs nombre nombres chiffre
@@ -94,7 +95,10 @@ def _liscia(testo: str) -> str:
     t = re.sub(r"(?i)\bmarço\b", "marzo", t.replace("’", "'").replace("½", ",5").replace("\r", "\n").replace("\n", " . "))
     t = " ".join(liscio(conti_detti.cifre(t)).split())
     t = _CON_L_APOSTROFO.sub(r"\1", t.replace("can't", "can not").replace("n't ", " not ").replace("aujourd'hui", "aujourdhui").replace("s'il te plait", "svp").replace("s'il vous plait", "svp"))
-    t = re.sub(r"\bci (?:mett(?:o|e|iamo|ono|i)|vuole|vogliono)\b", "impiego", t)   # quanto tempo
+    t = re.sub(r"\bci (?:mett(?:o|e|iamo|ono|i)|vuole|vogliono|(?:ho|ha|hai|hanno|abbiamo) messo|(?:e|sono) volut[oiae])\b", "impiego", t)   # quanto tempo
+    t = re.sub(r"\b(battit[oi]|pulsazioni|beats|schlage|battements|latidos|batimentos) (?:al|per|a|pro|par|por) minut[eo]\b", r"\1", t)   # la loro unita'
+    t = re.sub(r"\bquanto (e|sono|era|erano|siamo) alt[oaie]\b", r"quanto \1 altezza", t)
+    t = re.sub(r"\bfill[- ]?ups?\b", "refuel", t)
     return _UN_ORA.sub(r"\1 1 \2", _ACCORCIATE.sub(r"\1 ", re.sub(r"'(?=\S)", "' ", t)))
 
 
@@ -135,6 +139,7 @@ _COPPIA_SU = re.compile(rf"\b(?P<s>sopra|oltre|superior[ei]|piu|superat[oaie]|su
 _E_MEZZO = re.compile(r"(?: (?:or[ae]|hours?|stunden?|heures?|horas?|grad[oi]|euro|kg|chil[io]|km|litr[oi]))?( (?:e|and|und|et|y) (?:mezz[oa]|a half|half|ein halb|halb|demie?|medi[oa]|mei[oa])\b)")
 _E_CINQUE = re.compile(r" e ([1-9])(?=$|[ ?.,;!])(?! (?:volt|giorn|or[ae]\b|minut|mes|euro))")
 _NEGA = re.compile(r"\b(?:non|nn|not|never|nicht|nie|niemals|pas|jamais|no|nunca|jamas|nao)(?: e(?= ))?(?: (?!(?:e|ed|ma|and|but|und|aber|et|mais|y|pero|mas) (?!m)|quant|qual|volt|so |ricordo |how|many|know |wie|viel|weiss |combien|cuant|sais |se )[\w']{1,14}){0,4} $")
+_DEL_2024 = re.compile(r"^(?:piu [a-z]{4,10} del|(?:mayor|menor|maior|menor|superior|inferior)(?:es)? de|(?:maggior|minor)[ei] del) (\d{1,4})$")
 _OPPOSTO = {">": "<=", "<": ">=", ">=": "<", "<=": ">"}
 CONFRONTA = {">": lambda v, n: v > n, "<": lambda v, n: v < n, ">=": lambda v, n: v >= n, "<=": lambda v, n: v <= n}
 _SI_DICE = {">": "sopra {}", "<": "sotto {}", ">=": "da {} in su", "<=": "da {} in giu'"}
@@ -205,6 +210,10 @@ def _trova_soglie(t: str, inglese: bool) -> tuple[list[tuple[int, int, list[Sogl
             metti(m.start(), m.end(), [(">=", m[1], m.start(1), False), ("<=", m[2], m.start(2), False)])
     for i, (segno, cerca) in enumerate(_SOGLIE):
         for m in cerca.finditer(t):
+            if x := _DEL_2024.search(m[0]):
+                if not re.fullmatch(r"(?:19|20)\d\d", x[1]):   # «il piu' alto del 12»: e' un giorno, o un numero?
+                    bene = False
+                continue
             if libero(m.start(), m.end()):
                 metti(m.start(), m.end(), [(segno, m[1], m.start(1), False)], nega=not re.match(r"non |no |not |nicht |pas |nao ", m[0]), unita=m.span("u") if "u" in cerca.groupindex else (-1, -1))
     return sorted(fuori, key=lambda x: x[0]), bene
@@ -589,6 +598,50 @@ class Numero(float):
         return uno
 
 
+# ---- le unita': «piu' di un'ora» su una colonna di minuti, «1,75» su una di centimetri
+
+_SCALE = tuple((di, Fraction(quanto), re.compile(rf"(?:{come})\Z")) for di, quanto, come in (
+    ("tempo", 1, r"minut[oi]|min|mins?|minutes?|minuten?|minutos?"), ("tempo", 60, r"or[ae]|h|hours?|hrs?|stunden?|std|heures?|horas?"), ("tempo", "1/60", r"second[oi]|sec|secs?|seconds?|sekunden?|secondes?|segundos?"),
+    ("tempo", 1440, r"giorn[oi]|gg|days?|tage?n?|jours?|dias?"), ("tempo", 10080, r"settiman[ae]|weeks?|wochen?|semaines?|semanas?"), ("mesi", 1, r"mes[ei]|months?|monate?n?|mois|mes|meses"), ("anni", 1, r"ann[oi]|eta|years?|age|jahre?n?|alter|ans?|annees?|anos?|edad|idade"),
+    ("lunghezza", 1000, r"km|kms|chilometr[oi]|kilomet\w*"), ("lunghezza", 1, r"m|mt|metr[oi]|met(?:er|re)s?|metern?|metros?"), ("lunghezza", "1/100", r"cm|centimetr[oi]|centimet\w*|zentimet\w*"), ("lunghezza", "1/1000", r"mm|millimetr[oi]|millimet\w*|milimet\w*"), ("miglia", 1, r"miglia|miles?|mi|meilen?|millas?|milhas?"),
+    ("peso", 1000, r"kg|kgs|chil[oi]|kili|kilos?|kilogram\w*|quilos?"), ("peso", 1, r"g|gr|gramm[oi]|gramm|grams?|grammes?|gramos?|gramas?"), ("peso", 100, r"etto|etti|hg"), ("peso", 100000, r"quintal[ei]|q"), ("peso", 1000000, r"tonnellat[ae]|t|tons?|tonnes?|tonnen?|toneladas?"), ("libbre", 1, r"lbs?|pounds?|libbr[ae]|pfund"),
+    ("volume", 1000, r"l|lt|litr[oi]|lit(?:er|re)s?|litern|litros?"), ("volume", 1, r"ml|millilit\w*|mililit\w*"), ("volume", 10, r"cl|centilit\w*"), ("volume", 1000000, r"mc|m3|smc|cubi"),
+    ("euro", 1, r"eur|euros?|€"), ("euro", "1/100", r"centesim[oi]|cents?|centimes?|centimos?|centavos?"), ("dollari", 1, r"dollar[oi]|dollars?|usd|\$|dolares|dolar"), ("sterline", 1, r"sterlin[ae]|gbp|£|quid"), ("franchi", 1, r"franch[oi]|chf|francs?|franken"),
+    ("gradi", 1, r"grad[oi]|grade?|°|°c|degrees?|degres?|grados?|graus?"), ("percento", 1, r"%|percento|percent|prozent|pourcent"), ("kwh", 1, r"kwh"), ("calorie", 1, r"kcal|calori[ae]|calories?|kalorien|calorias?")))
+_MATERIALI = frozenset(("tempo", "lunghezza", "peso", "volume", "miglia", "libbre"))
+
+
+@functools.lru_cache(4000)
+def _scala(parola: str) -> tuple[str, Fraction] | None:
+    """«ore» -> («tempo», 60): di che cosa e', e quanto vale."""
+    return next(((di, quanto) for di, quanto, come in _SCALE if come.match(parola)), None)
+
+
+def _scala_di(m) -> tuple[str, Fraction] | None:
+    """In che unita' e' scritta quella colonna: «Durata (min)», «Km», le caselle «38 kg». None = non lo dice; («?», 1) = e' un rapporto («Prezzo al kg», «km/h»)."""
+    if m.ore:
+        return "tempo", Fraction(60)
+    unita, nome = liscio(m.unita).strip(), liscio(m.nome)
+    if unita:
+        return _scala(unita) or ("?" if "/" in unita else unita, Fraction(1))
+    for x in re.findall(r"[(\[]([^()\[\]]{1,20})[)\]]", nome):
+        x = x.strip().removeprefix("in ").strip(". ")
+        if "/" in x:
+            return "?", Fraction(1)
+        if s := _scala(x):
+            return s
+    if re.search(r"\w ?/ ?\w|\b(?:al|allo|alla|all'|per|a|pro|par|por) (?=\w)", nome):
+        return "?", Fraction(1)
+    dette = [s for p in re.findall(r"[^\W_]+|[€$£%°]", nome) if len(p) > 1 or p in "€$£%°" if (s := _scala(p))]
+    return dette[0] if len(dette) == 1 or dette and all(s == dette[0] for s in dette) else ("?", Fraction(1)) if dette else None
+
+
+def _in_scala(n: float, valori: list, volte: float = 10) -> bool:
+    """Quel numero e' della grandezza di quelli della colonna? «1,75» in mezzo a 171, 178 e 182 no."""
+    v = [abs(x) for x in valori if x]
+    return not v or not n or min(v) / volte <= abs(n) <= max(v) * volte
+
+
 # ---- le parole di una tabella: «voti» e' la colonna «Voto», «ore» non e' «Ora»
 
 _IN_MEZZO = frozenset("a ad al alla alle agli ai di d del dell dello della dei degli delle da dal in nel nella su sul sulla per con il lo la l i gli le un una e ed the of for and der die das dem den des von und fur du de les et y el los las do dos das o os as com".split())
@@ -643,13 +696,13 @@ def parole(nome: str) -> tuple[str, ...]:
 # ---- di che cosa parla: come lo dice chi chiede, come si chiama la colonna, e se e' una quantita' (i passi: si sommano) o una misura (la pressione: al giorno se ne fa la media)
 
 _CONCETTI = tuple((nome, re.compile(f"(?:{sua})$"), re.compile(f"(?:{colonna})$"), natura) for nome, sua, colonna, natura in (
-    ("soldi", r"spes[aeo]|spesi|spend\w*|spent|cost\w*|pag[aoh]\w*|sold[io]|euros?|eur|€|import\w*|bollett\w*|uscit[ae]|car[oaie]|economic\w*|cheap\w*|expens\w*|paid|pay|money|bills?|ausgab\w*|ausgegeben|ausgebe|kost\w*|bezahl\w*|geld|teuer\w*|rechnung\w*"
+    ("soldi", r"spes[aeo]|spesi|spend\w*|spent|cost\w*|cuest\w*|pag[aoh]\w*|sold[io]|euros?|eur|€|import\w*|bollett\w*|uscit[ae]|car[oaie]|economic\w*|cheap\w*|expens\w*|paid|pay|money|bills?|ausgab\w*|ausgegeben|ausgebe|kost\w*|bezahl\w*|geld|teuer\w*|rechnung\w*"
               r"|depens\w*|paye\w*|argent|cher\w*|factur\w*|gast\w*|dinero|despes\w*|dinheiro|stipendi\w*", r"euro|eur|€|import\w*|spes[aei]|cost[oi]|uscit[ae]|total[ei]|pagat\w+|amount|costs?|prices?|paid|spent|betrag|kosten|preis|summe|montant|prix|cout|importe|precio|gastos?|valor|preco|custo"
               r"|despesas?|bollett\w+|dare|prezz[oi]|quota|usd|gbp|stipendi\w*|lordo|netto", "quantita"),
     ("incassi", r"euros?|eur|€|sold[io]|money|geld|argent|dinero|dinheiro|incass\w*|ricav\w*|vendut\w*|vendit\w*|vend[oei]|guadagn\w*|fatturat\w*|entrat[ae]|sold|sales|sell\w*|revenue\w*|earn\w*|income|takings|umsatz\w*|einnahm\w*|verkauf\w*|verdien\w*|ventes?|vend\w*|recett\w*|gagn\w*|ingres\w*|ventas?|gan[aeo]\w*"
                 r"|receit\w*|vendas?|ganh\w*", r"incass\w*|ricav\w*|vendit\w*|fatturat\w*|entrat[ae]|guadagn\w*|euro|eur|€|import\w*|sales|revenue|income|takings|umsatz|einnahmen|ventes?|recettes?|ventas?|ingresos?|vendas?|receitas?|amount|betrag|montant|importe|valor|avere", "quantita"),
     ("prezzo", r"prezz[oi]|prices?|preis\w*|prix|precios?|precos?", r"prezz[oi]|costo|prices?|cost|preis|prix|precio|preco|euro|€", "misura"),
-    ("sonno", r"dorm\w*|sonn[oi]|sleep\w*|slept|schlaf\w*|geschlafen|sommeil|sueno|nott[ei]|nights?|nachte?n?|nuits?|noches?|noites?", r"sonno|dormit\w*|ore|sleep\w*|slept|hours?|schlaf\w*|stunden|sommeil|heures?|sueno|horas?|sono|dormi\w*|dormid\w*", "quantita"),
+    ("sonno", r"dorm\w*|sonn[oi]|sleep\w*|slept|schlaf\w*|geschlafen|sommeil|sueno", r"sonno|dormit\w*|ore|sleep\w*|slept|hours?|schlaf\w*|stunden|sommeil|heures?|sueno|horas?|sono|dormi\w*|dormid\w*", "quantita"),
     ("peso", r"pes[oi]|pesa|pesano|pesat\w*|pesav\w*|chil[io]|kg|kili|gramm\w*|pesant\w*|legger[oaie]|weigh\w*|heav\w*|gewicht\w*|wieg\w*|gewogen|poids|pese\w*|pesad[oa]|pesaba|pesava", r"pes[oi]|chili|kili|weight|gewicht|poids|kg", "misura"),
     ("temperatura", r"temperatur\w*|grad[oi]|°c?|cald[oaie]|fredd[oaie]|febbr[ei]|hot\w*|cold\w*|warm\w*|degrees?|fever|temp|grad|fieber|kalt\w*|heiss\w*|degres?|chaud\w*|froid\w*|fievre|calor|frio|fiebre|grados?|quente\w*|febre|graus?",
                     r"temperatur\w*|temp|grad[oi]|°c?|febbre|fever|fieber|fievre|fiebre|febre|degrees?|degres?|grados?|graus?|grad|celsius|c", "misura"),
@@ -671,6 +724,7 @@ _CONCETTI = tuple((nome, re.compile(f"(?:{sua})$"), re.compile(f"(?:{colonna})$"
     ("velocita", r"veloc\w*|lent[oaie]|lentamente|rapid\w*|ritmo|andatura|speed\w*|fast\w*|slow\w*|pace|schnell\w*|langsam\w*|geschwindigkeit\w*|tempo di marcia|vitesse\w*|lentes?|allure", r"veloc\w*|speed|pace|ritmo|andatura|geschwindigkeit|vitesse|allure|kmh", "misura"),
     ("pioggia", r"piogg\w*|piov\w*|cad(?:e|ono|ut[oaie])|rain\w*|fell|fallen|gefallen|tombe\w*|regen\w*|geregnet|pluie\w*|plu|lluvi\w*|llov\w*|chuv\w*|chov\w*", r"piogg\w*|mm|rain\w*|regen\w*|niederschlag|pluie\w*|lluvia|chuva|precipitazion\w+|precipitation", "quantita"),
     ("umidita", r"umidit\w*|umid[oaie]|humid\w*|feucht\w*|humedad|umidade", r"umidit\w*|humid\w*|feucht\w*|luftfeuchte|humedad|umidade", "misura"),
+    ("ritardo", r"ritard\w*|delay\w*|verspat\w*|retards?|retras\w*|atras\w*", r"ritard\w*|delay\w*|verspat\w*|retards?|retras\w*|atras\w*", "quantita"),
     ("altezza", r"altezz[ae]|statur[ae]|height\w*|tall\w*|grosse|taille|hauteur|altura|estatura", r"altezz[ae]|cm|statur[ae]|height|grosse|taille|hauteur|altura|estatura", "misura"),
     ("calorie", r"calori\w*|kcal|mangi\w*|cibo|eat|ate|eaten|food|kalorien|gegessen|esse|mange\w*|comid\w*", r"calori\w*|kcal|kalorien", "quantita"),
     ("pagine", r"pagin[ae]|lett[oeia]|legg[oe]|libr[oi]|lung[oah]\w*|cort[oaie]|long\w*|short\w*|lang\w*|kurz\w*|larg[oa]s?|court\w*|curt[oa]s?|pages?|read\w*|books?|seiten?|gelesen|lese|buch|lus?|lis|livres?|paginas?|leid[oa]s?|leo|lido|leio|livros?", r"pagin[ae]|pages?|seiten|paginas?", "quantita"),
@@ -685,7 +739,7 @@ _DI_CHE_PARLA = tuple((re.compile(a), re.compile(rf"^(?:{b})$")) for a, b in (
     (r"gas|metano", r"gas|metano|smc|mc|m3|cubi")))
 # Le attivita': «quante ore ho lavorato» su una tabella del sonno non e' la domanda di quella tabella.
 _ATTIVITA = tuple((nome, re.compile(rf"(?:{r})$")) for nome, r in (
-    ("sonno", r"dorm\w*|sonn[oi]|sleep\w*|slept|schlaf\w*|geschlafen|sommeil|sueno|nott[ei]|nights?|nachte?n?|nuits?|noches?|noites?"), ("studio", r"stud(?!ent)\w+|compit[oi]|learn\w*|lern\w*|etudi\w*|estud\w*"),
+    ("sonno", r"dorm\w*|sonn[oi]|sleep\w*|slept|schlaf\w*|geschlafen|sommeil|sueno"), ("studio", r"stud(?!ent)\w+|compit[oi]|learn\w*|lern\w*|etudi\w*|estud\w*"),
     ("lavoro", r"lavor\w*|work(?!out)\w*|arbeit\w*|gearbeit\w*|travail\w*|trabaj\w*|trabalh\w*|turn[oi]|ufficio|office"), ("bici", r"bici\w*|pedal\w*|cicl\w*|bike\w*|cycl\w*|rode|ride|fahrrad\w*|velo"),
     ("corsa", r"corr[oe]|corri\w*|corr(?:ere|iamo|ono)|cors[aeo]|jogging|run\w*|ran|lauf\w*|gelaufen|gerannt|cour(?:ir|se|ses|s|u)|corrid\w+"), ("cammino", r"cammin\w*|passeggi\w*|walk\w*|spazier\w*|marche\w*|camina\w*|caminh\w*"),
     ("auto", r"auto|macchin[ae]|guid\w*|cars?|drive\w*|driving|drove|gefahren|voiture|coche|carro|conduc\w*|dirig\w*"), ("nuoto", r"nuot\w*|vasc[ah]e?|piscin\w*|swim\w*|swam|schwimm\w*|nag(?:e|er|es)|nada\w*"),
@@ -702,6 +756,8 @@ def _d_accordo(a: set[str], b: set[str]) -> bool:
     return not a or not b or bool(a & b) or "sport" in a | b and bool(a & _SPORT) and bool(b & _SPORT)
 
 
+_SI_FA = ("ore", "sonno", "km", "passi", "calorie", "litri", "pagine", "velocita")
+_FA = re.compile(r"(?:\b(?:di|d'|of|de|ho|hai|ha|abbiamo|hanno|ci|mi|si|i|we|he|she|they|did|do|does|ich|wir|er|sie|habe|hat|je|j'|il|elle|on|ai|a|he|hemos|yo|eu|tenho)|·|\b(?:tempo|time|zeit|temps|tiempo|ore|minuti|km|passi|hours|minutes|stunden|minuten|kilometer|heures|horas)) $")
 _DI_LIVELLO = re.compile(r"(?:.*\b)?(?:pes[oi]|weight|gewicht|poids|temperatur\w*|temp|grad[oi]|°c|febbre|massim[ae]|minim[ae]|max|min|sistolic[ae]|diastolic[ae]|pression[ei]|pressure|systol\w*|diastol\w*|battit[oi]|puls\w*|bpm|frequenz[ae]|glicemi\w*|glucos\w*|glucose|vot[oi]"
                          r"|grades?|marks?|scores?|noten?|notas?|eta|age|alter|edad|idade|umidit\w*|humidit\w*|feuchte\w*|humedad|altezz[ae]|statur[ae]|saturazion\w*|spo2|prezz[oi]|price|preis|prix|precio|preco|percentual[ei]|livello|velocita|speed|fever|fieber|fievre|heart rate)\b.*")
 _DI_QUANTITA = re.compile(r"(?:.*\b)?(?:euro|eur|€|import[oi]|spes[ae]|cost[oi]|uscit[ae]|entrat[ae]|incass[oi]|ricav[oi]|vendit[ae]|fatturato|guadagn[oi]|bollett[ae]|amount|spent|paid|cost|sales|revenue|betrag|kosten|ausgaben|umsatz|montant|depenses?|ventes?|importe|gastos?|ventas?|valor|despesas?"
@@ -725,6 +781,7 @@ _PONDERATA = re.compile(r"\b(?:ponderat[ao]|pesata|weighted|gewichtete[rnms]?|po
 _PIU_CHE = (r"(?:piu |meno |plus |moins |mas |menos |mais )(?:alt|bass|grand|piccol|fredd|cald|lung|cort|pesant|legger|car|costos|economic|vecchi|giovan|fort|lent|veloc|rapid|haut|bas|petit|chaud|froid|long|court|eleve|cher|vieux|jeune|lourd|baj|pequen|larg|cort|calient|fri|pesad|baix|curt|quent|viej|joven|jovem|velh)[a-z]{0,4}"
             r"|highest|lowest|largest|smallest|biggest|hottest|coldest|warmest|longest|shortest|oldest|youngest|heaviest|lightest|cheapest|(?:most|least) expensive|fastest|slowest|maximum|minimum|(?:hochst|niedrigst|grosst|kleinst|langst|kurzest|teuerst|billigst|kaltest|warmst|heissest|altest|jungst|schlechtest)(?:e[nrsm]?)?|record|miglior[ei]?|peggior[ei]?|maggiore|minore|best|worst|beste[nrsm]?|meilleure?s?|pire|mejor(?:es)?|peor(?:es)?|melhor(?:es)?|pior(?:es)?")
 _ESTREMO = re.compile(rf"\b(?:{_PIU_CHE})\b")
+_DI_PIU = re.compile(r"\b(?:il|la|l'|in (?:che|quale)|che|quale|qual e (?:il|la|l')|e (?:il|la|l')) (?:giorno|notte|mese|anno|settimana)\b[^.?!;:]{1,50}? (di (?:piu|meno))(?=\s?(?:[?.,;!]|$))")   # «il mese in cui ho prodotto di piu'»
 _QUELLA = re.compile(r"\b(?:quell[aoie]|the one|celle|celui|diejenige[nr]?|derjenige|aquell[ao]|aquel[ae]?)(?= (?:il |la |i |le |the )?(?:·|massim|minim))")   # «e quella piu' cara»
 _QUELLA_DI = re.compile(r"\b(?:quell[aoe]|celle|celui|aquell[ao]|aquel[ae]?|that|die)(?= (?:di|del|della|dello|dei|delle|degli|dell'|of|der|des|de|do|da) )")   # «la media di italiano e quella di storia»
 _CON_PIU = re.compile(r"\b(?:con|coi|with|mit|avec|con|com) (?:il |i |le |la |the |den |dem |der )?(?:maggior(?: numero di)?|minor(?: numero di)?|piu|meno|most|least|fewest|meisten|wenigsten|plus de|moins de|mas|menos|mais)\b(?! (?:di |de |than |als |a |alt|bass|qsoglia|\d))")   # «la partita con piu' spettatori»
@@ -733,11 +790,13 @@ _VOLTE = re.compile(r"\b(?:quante|how many|combien de|cuantas|quantas|wie viele?
 _MASSIMO = re.compile(r"\b(?:massim[oaie]|minim[oaie]|max|min|maxim[oa]s?|minimale?r?|maximale?r?)\b")
 _MEDIA_PIU_ALTA = re.compile(rf"\bmedi[ao](?: (?!(?:e|ed|o)\b)[a-z]{{1,12}}){{0,2}} (?:{_PIU_CHE}|miglior[ei]?|peggior[ei]?|maggiore|minore)\b|\b(?:{_PIU_CHE}|miglior[ei]?|peggior[ei]?|best|worst|better|beste\w?|meilleure?|mejor|melhor) (?:media|average|mean|durchschnitt|schnitt|moyenne|promedio)\b"
                              r"|\bmedi[ao] (?:e|era|sia) (?:la )?(?:piu alta|piu bassa|migliore)\b")
-_AL_GIORNO = re.compile(r"\b(?:al|per|ogni|a) giorno\b|\bgiornalier[aeoi]\b|\bquotidian[aoei]\b|\b(?:per|a|each|every) (?:day|night)\b|\bdaily\b|\bpro (?:tag|nacht)\b|\btaglich\w{0,2}\b|\bpar (?:jour|nuit)\b|\bpor (?:dia|noche|noite)\b|\b(?:al|ao) dia\b|\b(?:a|per|ogni) notte\b|\btutt[ie] (?:i|le) (?:giorni|notti)\b|\bquotidien\w{0,3}\b|\bdiari[oa]s?\b|\b(?:di |per |in )?ciascun giorno\b|\bgiorno per giorno\b|\bday by day\b|\bjede[rnms]? (?:tag|nacht)e?s?\b|\bchaque (?:jour|nuit)\b|\bjour par jour\b|\bcada (?:dia|noche|noite)\b|\bdia (?:a|por) dia\b")
+_AL_GIORNO = re.compile(r"\b(?:al|per|ogni|a) giorno\b|\bgiornalier[aeoi]\b|\bquotidian[aoei]\b|\b(?:per|a|each|every) (?:day|night)\b|\bdaily\b|\bpro (?:tag|nacht)\b|\btaglich\w{0,2}\b|\bpar (?:jour|nuit)\b|\bpor (?:dia|noche|noite)\b|\b(?:al|ao) dia\b|\b(?:a|per|ogni) notte\b|\bam tag\b|\btutt[ie] (?:i|le) (?:giorni|notti)\b|\bquotidien\w{0,3}\b|\bdiari[oa]s?\b|\b(?:di |per |in )?ciascun giorno\b|\bgiorno per giorno\b|\bday by day\b|\bjede[rnms]? (?:tag|nacht)e?s?\b|\bchaque (?:jour|nuit)\b|\bjour par jour\b|\bcada (?:dia|noche|noite)\b|\bdia (?:a|por) dia\b")
 _DI_OGNI_GIORNO = re.compile(r"\b(?:ogni|ciascun) (?:giorno|notte)\b|\bgiorno per giorno\b|\b(?:each|every) (?:day|night)\b|\bday by day\b|\bjede[rnms]? (?:tag|nacht)e?s?\b|\bchaque (?:jour|nuit)\b|\bjour par jour\b|\bcada (?:dia|noche|noite)\b|\bdia (?:a|por) dia\b")
 _AL_MESE = re.compile(r"\b(?:al|per|ogni) mese\b|\bmensil[ei]\b|\bmensilmente\b|\b(?:per|a|each|every) month\b|\bmonthly\b|\bpro monat\b|\bmonatlich\w{0,2}\b|\bpar mois\b|\bmensuel\w{0,3}\b|\bpor mes\b|\b(?:al|ao) mes\b|\bmensua\w{0,3}\b|\bmensa(?:l|is)\b|\btutti i mesi\b")
 _MESE_PER_MESE = re.compile(r"\bmese per mese\b|\b(?:di|per|in) (?:ogni|ciascun) mese\b|\bmonth by month\b|\b(?:for|in|of) each month\b|\bmonat fur monat\b|\bmois par mois\b|\bmes (?:a|por) mes\b|\bdivis[aoe] per mese\b")
-_ALTRI_GIRI = re.compile(r"\b(?:alla|per|ogni|a) settimana\b|\bsettimanal[ei]\b|\ball' anno\b|\bannu[aoe]l?[ei]?\b|\bannual\b|\b(?:per|a|each|every) (?:week|year)\b|\bweekly\b|\byearly\b|\bpro (?:woche|jahr)\b|\bpar (?:semaine|an)\b|\bpor semana\b|\ba la semana\b|\bpor ano\b|\b(?:all'|per|ogni) ora\b|\b(?:per|an) hour\b|\ba testa\b|\bpro capite\b|\bpro kopf\b")
+_ALTRI_GIRI = re.compile(r"\b(?:alla|per|ogni|a) settimana\b|\bsettimanal[ei]\b|\ball' anno\b|\bannu[aoe]l?[ei]?\b|\bannual\b|\b(?:per|a|each|every) (?:week|year)\b|\bweekly\b|\byearly\b|\bpro (?:woche|jahr)\b|\bpar (?:semaine|an)\b|\bpor semana\b|\ba la semana\b|\bpor ano\b|\ba testa\b|\bpro capite\b|\bpro kopf\b"
+                         r"|\b(?:all'|per|ogni|per ogni|l'|a|ad) (?:or[ae]|abitante|etto|ettaro)\b|\b(?:per|an|each|every|by the) hour\b|\b(?:pro|die|jede|in der) stunde\b|\b(?:par|de l'|l'|a l'|chaque) heure\b|\b(?:por|la|a la|cada|a) hora\b"
+                         r"|\b(?:al|allo|alla|a|per|ogni|per ogni|each|every|pro|par|por|cada|chaque|jede[rnms]?|an?) (?:minut[oe]|second[oe]?|sekunde|segundo|km|chilometro|kilomet(?:er|re|ro)|metro|met(?:er|re)|m2|mq|metro quadr\w+|litr[oe]|liter|kg|chil[oi]|kilo\w{0,4}|quilo|quintale|tonnellata|kwh|mc|pagina|page|seite|persona|person\w{0,2}|personne|pessoa|mile|gallon|pound)\b|\b(?:in|en|em|n)(?:un'|an|one|1|einer|una?|une|uma| un'| an| one| 1| einer| una?| une| uma) (?:or[ae]|hour|stunde|heure|hora|minut[oe])\b")
 _QUANTE = re.compile(r"\bquant[eio]\b|\bquali\b|\bin (?:che|quali) giorn\w{1,2}\b|\bcont(?:a|ami|are|arle|arli|armi|ate|iamo)\b|\belenc\w{1,5}\b|\bhow (?:many|often)\b|\bwhich\b|\bcount\b|\bwie (?:viele\w?|oft)\b|\bwelche\w?\b|\bcombien\b|\bquel(?:le)?s\b|\bcuant[ao]s\b|\bquant[ao]s\b|\bnumero di\b")
 _QUALI_SONO = re.compile(r"quali|in (?:che|quali) giorn\w{1,2}|elenc\w{1,5}|which|welche\w?|quel(?:le)?s")
 _OGNI = re.compile(r"\b(?:(?:per|in|di|a|da|con) )?(?:ogni|ciascun[oa]?|ognun[oa]|each|every|jede[rnms]?|chaque|cada) (?:singol[oa] )?([a-z]{3,16})\b|\b(?:per|by|pro|par|por) (?!(?:il|la|lo|i|gli|le|l|un|una|me|noi|favore|piacere|the|my|favor|poi|cortesia|esempio)\b)([a-z]{4,16})\b")
@@ -748,29 +807,36 @@ _CHE_TEMPO = {k: re.compile(v) for k, v in _UNITA_DI_TEMPO.items()}
 _IMPEGNO_DEL = re.compile(rf"\b(?:per |entro )?(?:la |il |l' |lo |una? |mia |mio |the |my |den |dem |le |el |o ){{0,2}}(?:visita|controllo|appuntamento|riunione|incontro|colloquio|appointment|meeting|visit|termin|rendez-vous|cita|consulta)(?: [a-z']{{1,12}}){{0,4}} {_K}\b")
 _IMPEGNO = re.compile(r"\b(?:vado|devo|vad\w+|andiamo|andro|dobbiamo|appuntamento|visita|riunione|controllo|torno|parto|consegn\w+|entro|appointment|meeting|visit|going|have to|termin|muss|gehe|rendez-vous|dois|vais|cita|consulta|voy|tengo que|vou|tenho que)\b")
 # Una frase senza domanda («Io me la segno tutte le mattine») non conta, se ha un verbo e niente che cambi i conti: «la sera non contarla», «senza agosto», «il voto di latino vale doppio».
-_VERBI = re.compile(r"\b(?:[a-z]{3,12}iamo|port[aoi]|portano|viene|vengono|vede|vedono|ho|hai|ha|abbiamo|hanno|sono|sei|siamo|era|ero|e|sta|sto|stai|devo|deve|dobbiamo|vado|va|andiamo|vorrei|voglio|vuole|vogliono|serve|servono|mi serve|segno|segna|misuro|misura|peso|scrivo|tengo|tiene|uso|chiede|chiesto|puoi|riesci|potresti|c' e|ci sono|trovi|trova|sta|stanno|faccio|fa|fanno"
-                    r"|prendo|prende|corro|cammino|dormo|abito|lavoro|studio|gioco|compro|spendo|pago|bevo|leggo|registro|annoto|apri|guarda|leggi|controlla|prepara|aiutami|dimmi|dammi|ricordo|mando|porto|il medico|have|has|am|is|are|was|need|want|write|keep|track|measure|weigh|go|going|can you|could you|open|look|please"
-                    r"|habe|hat|bin|ist|sind|brauche|will|muss|messe|schreibe|gehe|kannst|bitte|ai|a|suis|est|sont|dois|veux|note|mesure|peux|vais|he|soy|estoy|es|esta|necesito|quiero|tengo|anoto|mido|puedes|voy|tenho|estou|preciso|quero|anoto|meco|podes|pode|vou)\b")
+_VERBI = {k: re.compile(rf"\b(?:{r})\b") for k, r in (
+    ("it", r"[a-z]{3,12}iamo|port[aoi]|portano|viene|vengono|vede|vedono|ho|hai|ha|abbiamo|hanno|sono|sei|siamo|era|ero|sta|sto|stai|devo|deve|dobbiamo|vado|va|vorrei|voglio|vuole|vogliono|servo?no|serve|segno|segna|misuro|misura|peso|scrivo|tengo|tiene|uso|chiede|chiesto|puoi|riesci|potresti|trovi|trova|stanno|faccio|fa|fanno"
+           r"|prendo|prende|corro|cammino|dormo|abito|lavoro|studio|gioco|compro|spendo|pago|bevo|leggo|registro|annoto|apri|guarda|leggi|controlla|prepara|aiutami|dimmi|dammi|ricordo|mando|porto|grazie|ciao"),
+    ("en", r"have|has|had|am|is|are|was|i'm|i've|it's|need|want|write|keep|track|measure|weigh|go|going|can you|could you|open|look|please|thanks|thank|hi|hello|log|use|got"),
+    ("de", r"habe|hat|bin|ist|sind|brauche|will|muss|messe|schreibe|gehe|kannst|bitte|danke|hallo|notiere|soll"), ("fr", r"j' ai|ai|a|suis|est|sont|dois|veux|note|mesure|peux|vais|voudrais|merci|bonjour|salut|tiens|garde"),
+    ("es", r"he|soy|estoy|es|esta|son|necesito|quiero|tengo|anoto|mido|puedes|voy|gracias|hola|apunto"), ("pt", r"tenho|estou|preciso|quero|anoto|meco|podes|pode|vou|sou|esta|sao|obrigad[ao]|ola|registo"))}
 _CAMBIA = re.compile(r"\b(?:sol[oaie]|soltanto|unicamente|esclu\w+|tranne|eccetto|salvo|senza|non (?:cont|consid|inclu|cal|mett|val|prend|guard|tener)\w*|ignor\w+|togli\w*|tolgo|lev(?:a|ando|iamo)|a parte|invece|se(?! (?:puoi|riesci|possibile|vuoi|hai|ce|c'|e possibile|non ti|ti))|quando(?! (?:puoi|vuoi|hai|riesci))"
                      r"|durante|mentre|ferial\w+|festiv\w+|weekend|week-end|fine settimana|prima (?:di|del|dell'|della|dello)|dopo|da quando|doppi\w*|triplo|val(?:e|gono|ga)|pes(?:a|ano|ata|ato)\b(?! \d)|ponderat\w+|mediana|arroton\w+|consider\w+|conta(?:no|ndo|re|la|le|li|lo)? (?:solo|doppio|come|per|anche)|inclu\w+|sbagliat\w+|errat\w+|corregg\w+"
                      r"|correzion\w+|aggiung\w+|moltiplic\w+|divid\w+|divis\w+|intendo|cioe|ossia|significa|vuol dire|parti da|comincia da|rispetto|confront\w+|oltre a|piu di|meno di|only|just|exclud\w+|except\w*|without|ignore\w*|skip\w*|leave out|don' ?t|do not|not|if(?! (?:you can|possible))|when|while|during|weekdays?|weekends?|before|after"
                      r"|since|double|weigh(?:t|ted|s)\b(?! \d)|median|round\w*|wrong|instead|includ\w+|mean by|nur|ohne|ausser|ignorier\w+|wenn(?! (?:moglich|du kannst))|wahrend|vor|nach|seit|doppelt|gewichtet\w*|rund\w+|falsch\w*|nicht|seulement|sauf|sans|si(?! (?:possible|tu peux|vous pouvez|puedes|es posible|posible))|quand|pendant|avant"
                      r"|apres|depuis|ne|pas|pondere\w*|arrondi\w*|faux|fausse|sin|excepto|cuando|antes|despues|desde|doble|ponderad\w+|redonde\w+|no|apenas|so|sem|exceto|enquanto|depois|dobro|arredond\w+|nao)\b")
-_PER_CHI = re.compile(r"\b(?:per |al |dal |col |con )?(?:il |la |lo |l' |i |le |un |una |mia |mio |my |the )?(?:mia |mio |nostr[ao] )?(?:medic[oa]|dottor(?:e|essa)?|cardiologo|pediatra|dietolog[oa]|nutrizionista|infermier[ea]|maestr[ao]|prof|professor(?:e|essa)|allenatore|commercialista|capo|consiglio di classe|scuola|visita|controllo|doctor|arzt|arztin"
-                      r"|medecin|docteur|coach|boss|teacher)(?: (?:mi |lo |la |le |ci )?(?:vuole|vorrebbe|ha chiesto|chiede|deve|aspetta|wants|needs|asked|asks|will|braucht|mochte|veut|quiere|necesita|quer|precisa)(?: (?:sapere|vedere|avere|to know|to see|know|wissen|savoir|saber|conoscere))?)?\b")
-_DA_SCRIVERE = re.compile(r"\b(?:scriv\w{1,4}|prepar\w{1,5}|mand\w{1,4}|fa(?:i|mmi)|invia(?:mi)?|butta giu|write|prepare|draft|send|compose|schreib\w{0,2}|verfass\w{0,2}|ecris|ecrivez|redige[rz]?|prepare[rz]?|escrib\w{1,3}|redacta\w{0,2}|envia\w{0,2}|escrev\w{1,2})(?: (?:me|mir|moi))? (?:un|uno|una|an?|eine?n?|une|uma?|il|la|the) "
-                          r"(?:breve |bel |bella |piccol[oa] |short |quick |kurze |petit |pequeno )?(?:messagg(?:io|ino)|e?-? ?mail|lettera|letterina|bigliett(?:o|ino)|nota|testo|riassunto|relazione|report|message|letter|note|summary|text|nachricht|brief|notiz|zusammenfassung|lettre|mot|resume|rapport|mensaje|correo|carta|resumen|informe|mensagem|resumo|relatorio)"
+_CHIEDE_ALTRO = re.compile(r"\b(?:vogli\w{1,4}|vuole|vorr\w{1,5}|guard\w{1,4}|consider\w{1,5}|prend(?:i|ete|iamo|ere)|usa(?:re|te)?|cont(?:a|ami|are|iamo)|mi (?:serv|interess|bast)\w{1,5}|scegli\w{0,3}|tieni|parl(?:o|iamo)|parti|pensa|limit\w+|riguard\w+|intend\w+|want|need|look|consider|use|take|focus|pick|talk\w*|will|wollen|brauche|mochte|schau\w{0,2}|nimm"
+                          r"|betracht\w{1,2}|verwende|veux|voudrais|veut|besoin|regarde\w?|prends|prenez|considere\w{0,2}|utilise\w?|quier\w{1,3}|quisiera|necesito|mira|toma|usa|quero|queria|preciso|olha|veja|pega)\b")
+_UN_AIUTO = frozenset("riassunto riepilogo conto conti numeri numero risposta dato dati aiuto mano confronto summary help answer figures numbers zusammenfassung hilfe antwort resume aide reponse chiffres resumen ayuda respuesta resumo ajuda resposta medico dottore dottoressa cardiologo pediatra professore professoressa commercialista banca capo".split())
+_PER_CHI = re.compile(r"\b(?:per |al |dal |col |con )?(?:il |la |lo |l' |i |le |un |una |mia |mio |my |the )?(?:mia |mio |nostr[ao] )?(?:medic[oa]|dottor(?:e|essa)?|cardiologo|pediatra|dietolog[oa]|nutrizionista|infermier[ea]|maestr[ao]|prof|professor(?:e|essa)|allenatore|commercialista|capo|consiglio di classe|doctor|arzt|arztin"
+                      r"|medecin|docteur|coach|boss|teacher|(?<=per la )(?:scuola|visita)|(?<=per il )controllo)(?: (?:mi |lo |la |le |ci )?(?:vuole|vorrebbe|ha chiesto|chiede|deve|aspetta|wants|needs|asked|asks|will|braucht|mochte|veut|quiere|necesita|quer|precisa)(?: (?:sapere|vedere|avere|to know|to see|know|wissen|savoir|saber|conoscere))?)?\b")
+_DA_SCRIVERE = re.compile(r"\b(?:scriv\w{1,4}|prepar\w{1,5}|mand\w{1,4}|fa(?:i|mmi)|invia(?:mi)?|butta giu|write|prepare|draft|send|compose|schreib\w{0,2}|verfass\w{0,2}|ecris|ecrivez|redige[rz]?|prepare[rz]?|escrib\w{1,3}|redacta\w{0,2}|envia\w{0,2}|escrev\w{1,2})(?: (?:me|mir|moi))? (?:un|uno|una|\d|qualche|an?|eine?n?|une|uma?|il|la|the) "
+                          r"(?:breve |bel |bella |piccol[oa] |short |quick |kurze |petit |pequeno )?(?:righe?|messagg(?:io|ino)|e?-? ?mail|lettera|letterina|bigliett(?:o|ino)|nota|testo|riassunto|relazione|report|message|letter|note|summary|text|nachricht|brief|notiz|zusammenfassung|lettre|mot|resume|rapport|mensaje|correo|carta|resumen|informe|mensagem|resumo|relatorio)"
                           r"(?: (?:[a-z'·]{1,14}|·+)){0,4}? (?:con|dove|in cui|che (?:dica|dice|riporti)|coi|with|saying|that says|mit|avec|com|que diga)\b")   # «scrivi un messaggio al dottore con la media della pressione»
-_INTORNO = re.compile(r"\b(?:(?:nel|nei|in|nelle|for|in|dans|en|im|em) )?(?:giorni|periodo|period|zeitraum|periode|periodo)(?= ·)|\btutt[ieao] (?:i|le|gli|la|il|lo|l') (?:giorni|giorno|mattine|sere|settimane|mesi|mese|anno|righe|volte|dati|valori|misure|numeri|voti|spese|periodo|tabella|colonna|foglio)\b|\b(?:a|ad) (?:oggi|today)\b|\bfin[o']? (?:ad? )?(?:ora|adesso|qui|oggi)\b|\bfinora\b"
+_INTORNO = re.compile(r"\b(?:(?:nel|nei|in|nelle|for|in|dans|en|im|em) )?(?:giorni|periodo|period|zeitraum|periode|periodo)(?= ·)|\btutt[ieao] (?:i|le|gli|la|il|lo|l') (?:giorni|giorno|mattine|sere|settimane|mesi|mese|anno|righe|volte|dati|valori|misure|numeri|voti|spese|periodo|tabella|colonna|foglio)\b|\b(?:a|ad) (?:oggi|today)\b|\bfin[o']? (?:ad? )?(?:ora|adesso|qui|oggi)\b|\bfinora\b|(?:^|(?<=[.,;!?] )|(?<=\bjack )|(?<=\be ))(?:ora|adesso),? (?=(?:pero |poi )?(?:dimmi|mi|fammi|vorrei|voglio|calcol|guard|dammi|trov|controll|cont|dovrei|devo|ho)\w{0,3}\b)"
                       r"|\b(?:so far|to date|until now|up to now|bisher|bis jetzt|jusqu' (?:a maintenant|ici)|hasta ahora|ate agora)\b|\bnel complesso\b|\bin (?:generale|totale|tutto)\b|\bdi solito\b|\ba occhio\b|\bper ora\b|\bper (?:favore|piacere|cortesia)\b|\bpor (?:favor)\b|\bnumero di\b|\bnumber of\b")
 _E_ALTA = re.compile(r"\b(?:e|sono|era|erano|is|are|was|ist|sind|est|sont|es|son|sao)(?: (?:un po'|un po|troppo|molto|abbastanza|too|a bit|very|zu|sehr|trop|un peu|tres|muy|demasiado|muito))? (?:alt[aoie]|bass[aoie]|normal[ei]?|buon[aoie]|giust[aoie]|accettabil[ei]|nella norma|high|low|ok|good|hoch|niedrig|gut"
                      r"|elevee?s?|basses?|bonnes?|baj[ao]s?|buen[oa]s?|baix[ao]s?|boa|bom)(?=\s?(?:[?.,;!]|$))")
 _E_QUANDO = re.compile(r"\b(?:quando|when|wann|quand|cuando)(?: (?:e|era|e stat[aoie]|e success[ao]|l' ho|sono stat[ei]|was it|were they|war das|c' etait|fue|foi)(?: (?:avut|misurat|pres|fatt)[aoie])?)?(?=\s?(?:[?.,;!]|$))")
 _QUANDO_E_STATA = re.compile(r"(?:(?<=^)|(?<=[.?!,;:] )|(?<=\bdimmi )|(?<=\bjack )|(?<=\be ))(?:quando|when|wann|quand|cuando)\b(?=.{1,60}·)")
 # «di quanto e' salito in media?» e «quanti chili ho preso?» sono una differenza, non una media.
-_E_SALITA = re.compile(r"\b(?:sces|salit|mont|risalit)[oaie]\b(?=(?: [a-z']{1,8}){0,3} qsoglia)")
+_E_SALITA = re.compile(r"\b(?:sces|salit|risalit|rimast|restat)[oaie]\b(?=(?: [a-z']{1,8}){0,3} qsoglia)|\bstayed\b(?=(?: [a-z']{1,8}){0,3} qsoglia)")
 _VIETATE = re.compile(r"\b(?!servi|piace|baste|interesse|andre|sembre)[a-z]{3,}[aei]r(?:ei|ebbe(?:ro)?|emmo)\b|\b(?:gast|pag|ahorr|cobr|vend|gan|dorm|corr|beb|com|pes|tard|poup)[aei]ri?a(?:n|m|s|mos)?\b|\b(?:depens|pai|pay|gagn|dorm|cour|pes|econom)\w{0,4}rai(?:s|t|ent)\b|\bwould (?:i|we|he|she|it|they|you) (?!like|love|want|need|be able)|\bwurden? (?:ich|wir|er|sie)\b|\b(?:di|by|um|de|en|em) (?:quanto|how much|wie ?viel|combien|cuanto)\b(?! (?:e la|e il|era|sono|ho|is|est|es la|es el))|\bandat[aoie] (?:su|giu|in su|in giu|avanti|indietro)\b|\b(?:chil[io]|kg)\b[^.?!]{0,30}\b(?:pres[oi]|mess[oi] su)\b|\b(?:pres[oi]|mess[oi] su)\b[^.?!]{0,30}\b(?:chil[io]|kg)\b|\bgo(?:ne|es)? (?:up|down)\b|"
-                      r"\b(?:a |di )?(?:che|quale|quali) or[ae]\b|\bwhat time\b|\bum wie viel uhr\b|\ba quelle heure\b|\ba que hora\b")
+                      r"\b(?:di|da|con|per|than|of|for|with|de|von|mit|als|avec|que) (?:lui|lei|loro|him|them|ihm|ihnen|elles?|eux|ella|ellos|ellas|eles|elas|ele|ela)\b(?! [a-z])|\b(?:a |di )?(?:che|quale|quali) or[ae]\b|\bwhat time\b|\bum wie viel uhr\b|\ba quelle heure\b|\ba que hora\b")
+_LE_E = re.compile(r"(?<!\w)(?:([èÈéÉ]|[eE]['’`´])|[eE])(?![\w'’])")
 _E_COMINCIA = re.compile(r"(?:e|ed|and|und|et|y|ma|poi)\b")
 _CONFINE = re.compile(r"[.?!;:](?=\s|$)|,(?!\d)|\s[-–—]\s")
 _PAROLA = re.compile(r"[^\W_·]+|[€$£%°]")
@@ -806,6 +872,8 @@ class Domanda:
                 self.soglie.append(ss)
             da = b
         self.testo = _coi_segni(" ".join(("".join(pezzi) + t[da:]).split()), self.oggi)
+        quali_e, dove_e = [bool(m[1]) for m in _LE_E.finditer(str(chiesto)[:LETTERE])], [m.start() for m in re.finditer(r"\be\b", self.testo)]
+        self.e_verbo = {q for q, verbo in zip(dove_e, quali_e) if verbo} if len(dove_e) == len(quali_e) else set()   # «il file e' questo», non «a casa e a scuola»
         t = _IMPEGNO_DEL.sub(lambda m: "·" * len(m[0]), self.testo)
         self.periodi, t = _trova_quando(t)
         self.capita = self.capita and len(self.soglie) <= 4 and not _VIETATE.search(t)
@@ -841,6 +909,10 @@ class Domanda:
         self.aggettivi = [(m.start(), m[0].split()[-1]) for m in x]   # «il piu' vecchio» vuole una colonna con l'eta'
         self.estremi = bool(x) or bool(_MASSIMO.search(t))
         self.dove_estremi = [m.start() for m in x] + [m.start() for m in _MASSIMO.finditer(t)]
+        self.di_piu = m = _DI_PIU.search(t)
+        if m:
+            t = t[:m.start(1)] + "·" * len(m[1]) + t[m.end(1):]
+            self.estremi, self.dove_estremi = True, [*self.dove_estremi, m.start(1)]
         t, _x = self._copri(t, _QUELLA)
         t, x = self._copri(t, _CON_PIU)
         self.con_piu = bool(x)
@@ -894,6 +966,25 @@ class Domanda:
     def pezzo_di(self, dove: int) -> Pezzo | None:
         return next((z for z in self.pezzi if z.inizio <= dove < z.fine), None)
 
+    def di_contorno(self, z: Pezzo, restano: list[tuple[str, int]], cambia: re.Pattern = _CAMBIA) -> bool:
+        """«Devo portarla al medico, ho la visita»: una frase che non cambia i conti, anche con parole che nella tabella non ci sono (restano: quali, e dove). «A scuola», «voglio i martedi'», «il file e' spese.xlsx con Marta» li cambiano."""
+        if cambia.search(z.testo) or not any(z.inizio <= q < min(z.fine, z.inizio + 80) for q in self.e_verbo) and not any(_VERBI[k].search(z.testo[:80]) for k in self.lingue):
+            return False
+        for m in _CHIEDE_ALTRO.finditer(z.testo):   # che cosa vuole. «Mi serve per dividere le prove» dice perche'
+            if re.match(r" (?:(?:it|them|this|es|sie|le|les|lo|los|las|os) )?(?:per|for|to|fur|zum|zur|pour|para)\b", z.testo[m.end():]):
+                continue
+            a = max((e.end() for e in re.finditer(r"\b(?:e|ed|ma|perche|and|but|because|und|aber|weil|et|mais|car|y|pero|porque)\b", z.testo[:m.start()])), default=0) + z.inizio
+            if any(p not in _UN_AIUTO for p, dove in restano if dove >= a):
+                return False
+        for m in re.finditer(r"\bfile((?: [a-z']+){1,6})", z.testo):   # subito dopo il file, senza un verbo in mezzo
+            for p in re.finditer(r"[a-z]+", m[1]):
+                qui = z.inizio + m.start(1) + p.start()
+                if qui in self.e_verbo or any(_VERBI[k].fullmatch(p[0]) for k in self.lingue) or p[0] in ("che", "c", "trovi", "dove", "that", "which", "wo", "der", "die", "das", "qui", "que", "ou", "donde", "onde"):
+                    break
+                if any(dove == qui for _p, dove in restano):
+                    return False
+        return True
+
 
 # ---- che cosa vuole da una tabella
 
@@ -933,12 +1024,13 @@ class Voluto:
 _SOLTANTO = re.compile(r"solo|sola|soltanto|solamente|unicamente|only|just|nur|seulement|uniquement|solamente|unicamente|apenas|somente")
 _SOLO_IL_TEMPO = re.compile(r"[a-z]+(?: (?:a|ad|in|nel|di|del|da|per|il|la|for|on|since|from|im|den|dem|en|au|em|no|de))*(?: ·|·)")   # «solo a dicembre»: anche con «sopra 140»
 _ESCLUDE = re.compile(r"\b(?:esclus[oaie]|escludendo|tranne|eccetto|salvo|senza(?: contare| considerare)?|a parte|except(?: for)?|excluding|without|ausser|ohne|sauf|sans|excepto|sin|exceto|sem)(?: (?:il|la|lo|i|gli|le|l'|quell[aoie]|di|del|della|dei|delle|the|den|die|das|les|el|los|o|a|os|as)){0,3} $")
+_DI_NOTE = re.compile(r"not[ae]|comment|osservazion|remark|memo|appunt|bemerkung|remarque|observa")
 _DI_PERSONE = re.compile(r"(?:alunn|student|nom[ei]|cognom|client|giocator|atlet|pazient|person|soci|iscritt|dipendent|operai|collegh|figli|bambin|name|player|customer|patient|employee|member|schuler|spieler|kunde|mitarbeiter|eleve|joueur|nombre|jugador|empleado|aluno|jogador|funcionario|chi|ragazz|famil|utente|fornitor|venditor|agente|autista)")
 _IN_ENTRATA = re.compile(r"\b(?:stipendi\w*|rimbors\w+|accredit\w+|incass\w+|entrat[ae]|bonifico (?:da|in entrata|ricevuto)|vendit[ae]|salary|income|refund|gehalt|salaire|nomina|salario)\b")
 _SPENDE = re.compile(r"\b(?:spend\w+|spes[oei]|spesa|spent|cost\w+|uscit[ae]|ausgegeben|ausgeb\w+|depens\w+|gast\w+)\b")
 _ANNO_O_MESE = re.compile(r"(?:19|20)\d\d")
 _COL_NOME_DI_UN_MESE = re.compile(rf"({_M}|mai|may|mars|march|{'|'.join(sorted(_CORTI, key=len, reverse=True))})\.?(?: (20\d\d))?")
-_VERBO_DEL_CONTO = re.compile(r"\b(?:e|sono|era|erano|sta|stanno|resta|supera|is|was|are|ist|war|est|es|sia)\b")
+_E_LA_MEDIA = re.compile(r"^·+(?: (?!(?:chi|che|cui|quando|se|quell[aeio]|who|that|which|when|where|if|wer|wenn|wo|qui|que|quand|si|quien|cuando|quem|quando|coi|con|with|mit|avec|com)\b)[^\W\d]+'?){0,5}? (?:e|sono|era|erano|sta|stanno|resta|supera|is|was|are|ist|war|est|es|sia)(?: (?:gia|sempre|ancora|mai|always|still|already|immer|noch|toujours|siempre|sempre))? $")
 
 
 def _mese_della_colonna(nome: str) -> tuple[int, int | None] | None:
@@ -1114,6 +1206,17 @@ class _Lettura:
             if not suoi or p in d.innocue and p not in ("ora", "ore") or any(stessa(p, n) for nome, _c in self.tavola.parole for n in parole(nome)):
                 continue
             quali, sua = [m for m in self.tavola.misure if any(self._parla_di(c, *nomi[id(m)]) for c in suoi)], _famiglie((p,))
+            if p == "impiego":   # «quanto ci mette»: anche i giorni
+                quali = [m for m in self.tavola.misure if (s := _scala_di(m)) and s[0] == "tempo"] or quali
+            if len(p) >= 6 and (stretti := [m for m in quali if any(n[:6] == p[:6] for n in nomi[id(m)][0])]):   # «il consumo», e ci sono i kWh prodotti, consumati e venduti
+                quali = stretti
+            contati = zona(dove) >= 0 and not _SI_CONTANO.fullmatch(p) and bool(_QUANTI_DI_LORO.search(d.t[max(0, dove - 30):dove]))
+            if contati and (quali or any(stessa(p, s) for s in self.tavola.di_che)):   # «quanti libri hanno preso almeno 8»: i libri sono le righe, non le pagine
+                self.usate[dove] = "righe"
+                continue
+            if p == "peso" and quali and re.search(r"\bquanto(?: ho)? $", d.t[max(0, dove - 12):dove]) and not any(stessa("peso", n) for m in quali for n in nomi[id(m)][0]) and any(len(self.tavola.voci(k)) > 1 and not _DI_NOTE.match(liscio(nome)) for k, (nome, _c) in enumerate(self.tavola.parole)):
+                self.non_ne_parla = p   # «quanto peso?», e i kg sono quelli della panca e dello squat
+                continue
             if sua:   # «quante ore ho lavorato?», e la tabella e' quella del sonno
                 vicine = [m for m in per_nome.get(self.tratto(dove)) or quali if _d_accordo(sua, _famiglie(nomi[id(m)][0]))]
                 if (quali or per_nome.get(self.tratto(dove))) and not vicine or not any(sua & _famiglie(nomi[id(m)][0]) for m in vicine) and not _d_accordo(sua, del_titolo):
@@ -1127,12 +1230,20 @@ class _Lettura:
             qui = per_nome.get(self.tratto(dove))
             if any((zona(dove), id(m)) in dette for m in quali):
                 self.usate[dove] = "concetto"
-            elif qui and attivita and not soldi:   # «quanto tempo corro»: il tempo, non i km
+                larghe = [q for q in self.colonne if self.tratto(q) == self.tratto(dove) and len(self.colonne[q]) > 1 and self.usate.get(q) == "colonna"]
+                for q in larghe if not soldi and not attivita else ():   # «quanti kWh produco», e sono in kWh tutte e tre le colonne: quella dei prodotti
+                    self.colonne[q] = [m for m in self.colonne[q] if m in quali] or self.colonne[q]
+            elif qui and attivita and not soldi and _FA.search(d.t[max(0, dove - 16):dove]) and any(c[0] in _SI_FA for m in qui for c in _CONCETTI if any(c[2].match(n) for n in (*nomi[id(m)][0], nomi[id(m)][1]))):   # «quanto tempo corro», «ore di sonno»: il tempo, non i km. «Il battito medio in palestra» no
                 self.usate[dove] = "concetto"
+            elif qui and dove not in aggettivi and not soldi and any(stessa(p, s) for s in self.tavola.di_che) and not any(cc[0] in ("km", "passi", "ore") and cc[2].match(p) for cc in _CONCETTI):
+                self.usate[dove] = "titolo"
             elif qui and dove not in aggettivi and quali or qui and soldi and not quali and dove not in aggettivi:   # «quanto costa in media un kWh»: due cose, e quello che vuole non e' ne' l'una ne' l'altra
                 self.non_ne_parla = p
-            elif quali and not soldi and self.tratto(dove) in coi_soldi:   # «quanto spendo di litri»: i soldi
-                self.usate[dove] = "concetto"
+            elif quali and not soldi and self.tratto(dove) in coi_soldi:   # «quanto spendo di litri»: i soldi. «Quanto pago por hora» e' una divisione
+                if attivita or re.search(r"\b(?:di|d'|del|della|dei|delle|in|nel|nella|per (?:il|la|i|le|l')|of|on|for|fur|de|du|des|en|em|do|da) $", d.t[max(0, dove - 10):dove]):
+                    self.usate[dove] = "concetto"
+                else:
+                    self.non_ne_parla = p
             elif quali:
                 if any(totali.match(x) for m in quali for x in nomi[id(m)][0]):
                     quali = [m for m in quali if not any(prezzi.match(x) for x in nomi[id(m)][0])] or quali
@@ -1175,7 +1286,7 @@ class _Lettura:
             p, z = self.parola(dove), self.d.pezzo_di(dove)
             if not z or not z.chiede or len(c) != 1 or natura(c[0].nome) == "misura" or not p:
                 continue
-            if re.search(r"\b(?:a|per|al|all'|allo|alla|each|pro|par|por|an?) $", self.d.t[max(0, dove - 6):dove]) and not _SI_CONTANO.fullmatch(p) and not any(k[2].match(p) for k in _CONCETTI if k[0] in _DI_SOLDI):   # «in media a cliente»
+            if (con := re.search(r"\b(?:a|per|al|all'|allo|alla|each|pro|par|por|an?) $", self.d.t[max(0, dove - 6):dove])) and not liscio(c[0].nome).startswith(con[0]) and not _SI_CONTANO.fullmatch(p) and not any(k[2].match(p) for k in _CONCETTI if k[0] in _DI_SOLDI):   # «in media a cliente»
                 self.non_ne_parla = p
                 return False
             n = next((n for n in parole(c[0].nome) if stessa(n, p)), p)   # «lo scontrino medio», e la colonna dice quanti scontrini
@@ -1204,13 +1315,56 @@ class _Lettura:
 
     def resta(self, z: Pezzo) -> list[str]:
         return [p for p, dove in z.parole if dove not in self.usate and p not in self.d.innocue and not p.startswith("qsoglia") and not _MASSIMO.fullmatch(p) and p not in ("€", "°")
-                and not (_SOLTANTO.fullmatch(p) and (not self.d.soglie or _SOLO_IL_TEMPO.match(self.d.t, dove)))]
+                and not (_SOLTANTO.fullmatch(p) and self._solo_quello(dove, z) and (not self.d.soglie or _SOLO_IL_TEMPO.match(self.d.t, dove)))]
+
+    def _solo_quello(self, dove: int, z: Pezzo) -> bool:
+        """«Solo matematica», «for Maths only»: accanto c'e' una cosa capita. «Da solo», «dormo solo» sono un'altra condizione."""
+        t = self.d.t
+        if re.search(r"\b(?:da|per conto|ganz) $", t[max(0, dove - 12):dove]):
+            return False
+        dopo = re.match(r"[a-z]+((?: (?:a|ad|in|nel|nella|nei|nelle|di|del|della|dei|delle|dell'|da|dal|per|il|la|lo|le|gli|i|l'|quell[aoie]|the|for|on|of|since|from|im|den|dem|der|die|das|fur|en|au|les|le|el|los|las|em|no|na|os|as|o|de|do|da|pour))*) (?=(\S))", t[dove:z.fine])
+        prima = [q for _p, q, zz in self.parole if zz is z and q < dove]
+        return bool(dopo and (dopo[2] == "·" or self.usate.get(dove + dopo.end()) in ("voce", "colonna", "concetto"))) or bool(prima and self.usate.get(prima[-1]) == "voce") or t[max(0, dove - 2):dove] == "· "
+
+
+def _gia_nella_tabella(d: Domanda, tavola, giro: str) -> bool:
+    """«Il prezzo medio al litro», e la colonna si chiama «Prezzo al litro»; «quanto raccogliamo in media all'anno», e c'e' una riga per anno."""
+    return any(giro in liscio(c.nome) for c in tavola.misure) or bool(re.fullmatch(r"(?:all'|per|a|each|every|pro|par|por|al) ?(?:anno|year|jahr|an|ano)|annu[aoe]\w{0,3}|yearly|jahrlich\w{0,2}", giro)) and len(tavola.righe) > 1 and tavola.uno_per("anno")
+
+
+def _le_unita(d: Domanda, x: _Lettura, v: Voluto) -> bool:
+    """False = la media la vuole in un'altra unita' («quante ore», e la colonna e' in minuti): il numero sarebbe giusto e la risposta sbagliata."""
+    soglie = [m.end() for m in re.finditer(r"qsoglia[a-d]", d.t)]
+    for p, dove, z in x.parole:
+        s = _scala(p) if len(p) > 1 or p in "€$£%" else None
+        if not s or not z.chiede or s[0] in ("anni", "mesi") or s[0] == "tempo" and s[1] > 60 or any(0 <= dove - q <= 1 for q in soglie):
+            continue
+        for m in v.colonne if v.media or v.estremi else ():
+            sua = _scala_di(m)
+            if sua and sua[0] == s[0] and sua[1] != s[1] and not (m.ore and s[1] in (1, 60)) or sua and {sua[0], s[0]} <= {"euro", "dollari", "sterline", "franchi"} and sua[0] != s[0] or sua and {sua[0], s[0]} in ({"lunghezza", "miglia"}, {"peso", "libbre"}):
+                return False
+            if not sua and s[0] in _MATERIALI and any(c[0] in _PARLANO_DI[s[0]] and c[2].match(n) for c in _CONCETTI for n in parole(m.nome)) and not _puo_essere(s, m, [a for a in m.valori if a is not None]):   # «quante ore», e la colonna «Durata» dice 45, 90, 60
+                return False
+    return True
+
+
+def _chi_e(d: Domanda, tavola) -> bool:
+    """«Quanto spendo in media?», e la tabella dice chi ha pagato: Pia, Ugo, Leo. Chi e' «io» non lo sa nessuno; nemmeno «lui» e «lei»."""
+    if not any(_CHI_FA.match(liscio(nome)) and len(tavola.voci(c)) > 1 for c, (nome, _celle) in enumerate(tavola.parole)):
+        return False
+    return any(z.chiede and any(_IO[k].search(z.testo) for k in d.lingue) for z in d.pezzi)
+
+
+_CHI_FA = re.compile(r"(?:chi|person[ae]|pagat[oa] da|nom[ei]\b|cognome|membr|familiar|component|giocator|atlet|operai|dipendent|autist|operator|venditor|collegh?|coinquilin|who|person|name\b|paid by|member|player|employee|driver|wer\b|bezahlt von|mitglied|spieler|mitarbeiter|qui\b|personne|nom\b|paye par|joueur|quien|nombre|pagado por|jugador|empleado|quem|pessoa|pago por|jogador)")
+_IO = {k: re.compile(rf"\b(?:{r})\b") for k, r in (
+    ("it", r"io|tu|lui|lei|ho|faccio|spendo|pago|dormo|corro|lavoro|prendo|peso|cammino|bevo|leggo|guadagno|incasso|studio|gioco|vendo|compro|uso|consumo|metto|mangio|nuoto|pedalo|impiego|mio|mia|miei|mie|suo|sua|suoi|sue|hai|fai"), ("en", r"i|my|he|she|his|her|you|your"),
+    ("de", r"ich|mein\w{0,2}|er|sein\w{0,2}|ihr\w{0,2}|du|dein\w{0,2}"), ("fr", r"je|j|mon|ma|mes|il|elle|son|sa|ses|tu|ton|ta|tes"), ("es", r"yo|mi|mis|he|gasto|pago|duermo|corro|trabajo|gano|peso|el gasta|ella|su|sus|tu|tus"), ("pt", r"eu|meu|meus|minhas?|ele|ela|seu|sua|gasto|pago|durmo|corro|trabalho|ganho|peso"))}
 
 
 def leggi(d: Domanda, tavola) -> Voluto | None:
     """La domanda su quella tabella. None = non e' capita tutta (d.perche dice che cosa), o la tabella non parla di quello."""
     d.perche = "non si capisce"
-    if not d.capita or not tavola.misure or not (d.media or d.estremi or d.soglie) or any(z and z.chiede for m in d.altri_giri if (z := d.pezzo_di(m.start()))):
+    if not d.capita or not tavola.misure or not (d.media or d.estremi or d.soglie) or any(z and z.chiede for m in d.altri_giri if (z := d.pezzo_di(m.start())) and not _gia_nella_tabella(d, tavola, m[0])):
         return None
     v, x = Voluto(), _Lettura(d, tavola)
     v.media, v.estremi, v.di_ogni_giorno = d.media, d.estremi, d.di_ogni_giorno
@@ -1218,6 +1372,9 @@ def leggi(d: Domanda, tavola) -> Voluto | None:
     periodi = _periodi_di_colonna(d, x)
     if _conta_le_righe(d, tavola) or _contano_loro(d, x):
         d.perche = "quante, non quanto"
+        return None
+    if _chi_e(d, tavola):
+        d.perche = "chi?"
         return None
     x.trova_colonne()
     if not x.trova_voci():
@@ -1239,15 +1396,21 @@ def leggi(d: Domanda, tavola) -> Voluto | None:
     if che := _solo_dal_titolo(d, x):
         d.perche = che
         return None
-    contorno = []
+    for m in re.finditer(r"qsoglia[a-d] ?([^\W\d_]+)(?!['\w])", d.t):   # l'unita' della soglia: che vada bene per la colonna lo guarda _di_quale_colonna()
+        if _scala(m[1]) and m.start(1) not in x.usate:
+            x.usate[m.start(1)] = "unita"
+    contorno, chieste = [], {id(m) for dove, c in x.colonne.items() if (z := d.pezzo_di(dove)) and z.chiede for m in c}
     for z in d.pezzi:
+        if not z.chiede and chieste and _CHIEDE_ALTRO.search(z.testo) and any(z.inizio <= dove < z.fine and not chieste.issuperset(id(m) for m in c) for dove, c in x.colonne.items()):   # «Guarda i giorni di pioggia. Quanti mm cadono in media?»
+            d.perche = "due colonne"
+            return None
         if not (resta := x.resta(z)):
             continue
-        if z.chiede or not _VERBI.search(z.testo[:80]) or _CAMBIA.search(z.testo) or any(z.inizio <= dove[0] < z.fine for _c, _v, _r, dove, _e in x.voci):
+        if z.chiede or not d.di_contorno(z, [(p, dove) for p, dove in z.parole if p in resta and dove not in x.usate]) or any(z.inizio <= dove[0] < z.fine for _c, _v, _r, dove, _e in x.voci):
             d.perche = " ".join(resta)
             return None
         contorno.append(z)
-    if not _le_righe(d, x, v, tavola, periodi, contorno) or not _le_colonne(d, x, v, tavola, contorno) or not _le_soglie(d, x, v, tavola) or v.ultime and not _le_ultime(d, v, tavola):
+    if not _le_righe(d, x, v, tavola, periodi, contorno) or not _le_colonne(d, x, v, tavola, contorno) or not _le_unita(d, x, v) or not _le_soglie(d, x, v, tavola) or v.ultime and not _le_ultime(d, v, tavola):
         return None
     if _SPENDE.search(d.testo) and any(natura(m.nome) != "misura" and _CONCETTI[0][2].match((parole(m.nome) or ("",))[-1]) for m in v.colonne):   # l'estratto conto: anche lo stipendio, col segno piu'
         tutti = [a for m in v.colonne for _t, r in v.giri for i in r if (a := m.valori[i]) is not None]
@@ -1322,8 +1485,8 @@ def _i_gruppi(d: Domanda, x: _Lettura, v: Voluto) -> bool:
     return True
 
 
-_E_UN_FATTO = re.compile(r"spes[aei]|riforniment|pien[oi]$|gir[oi]$|sedut|gita$|gite$|pedalat|camminat|passeggiat|voc[ei]|moviment|acquist|scontrin|fattur|lavor[oi]|intervent|cors[aei]|partit|gar[ae]|allenament|vendit|ordin[ei]|bollett|pagament|viagg|uscit|entrat|incass|operazion|transazion|misur|lettur|prov[ae]|compit|verific|interrogazion|esam|consegn|riparazion|appuntament|visit[ae]\b|turn[oi]|prestazion"
-                         r"|expense|payment|purchase|order|sales?\b|runs?\b|workout|trips?\b|bills?\b|invoice|jobs?\b|games?\b|match|ausgabe|rechnung|zahlung|lauf|laufe|einkauf|depense|facture|achat|paiement|course|gasto|factura|compra|pago|viaje|despesa|conta|pagamento|corrida")
+_E_UN_FATTO = re.compile(r"spes[aei]|riforniment|pien[oi]$|gir[oi]$|sedut|gita$|gite$|pedalat|camminat|passeggiat|voc[ei]|moviment|acquist|scontrin|fattur|lavor[oi]|intervent|cors[aei]|partit|gar[ae]|allenament|vendit|ordin[ei]|bollett|pagament|viagg|uscit|entrat|incass|operazion|transazion|misur|lettur|prov[ae]|compit|verific|interrogazion|esam|consegn|riparazion|appuntament|visit[ae]\b|turn[oi]|prestazion|lezion|spedizion|telefonat|chiamat|donazion|prestit|noleggi|seminagion"
+                         r"|expense|payment|purchase|order|refuel|lesson|class(?:es)?\b|call|shipment|deliver|aulas?\b|clases?\b|lecon|envio|entrega|livraison|lieferung|sales?\b|runs?\b|workout|trips?\b|bills?\b|invoice|jobs?\b|games?\b|match|ausgabe|rechnung|zahlung|lauf|laufe|einkauf|depense|facture|achat|paiement|course|gasto|factura|compra|pago|viaje|despesa|conta|pagamento|corrida")
 _FATTI_DI = ((("soldi",), re.compile(r"spes[ae]|acquist|pagament|moviment|operazion|uscit|expens|purchas|payment|ausgab|einkauf|zahlung|depens|achat|paiement|gasto|compra|pago|despesa")), (("litri",), re.compile(r"riforniment|pien[oi]$|refuel|fill|tankf|pleins?$|repostaj|abastec")),
              (("km", "velocita", "battiti", "passi"), re.compile(r"uscit|cors[ae]$|allenament|gir[oi]$|sedut|gita$|gite$|runs?$|workout|sessions?$|lauf$|laufe|sortie|seance|salida|entrenamiento|treino|corrida|pedalat|camminat|passeggiat")))
 _A_OGNUNO = re.compile(r"(?:\b(?:a|ad|per|pro|par|por|ogni|each|every|jede[rnms]?|chaque|cada|ciascun[oa]?)|\b(?:in|on|im|en|de|em) ·+ (?:un|una|uno|an?|eine?|une|uma?|one)) $")
@@ -1392,12 +1555,13 @@ def _il_tempo(d: Domanda, x: _Lettura) -> bool:
             continue
         prima, dopo = d.t[max(0, dove - 26):dove], d.t[dove + len(p):dove + len(p) + 22]
         contati = bool(re.search(r"\b(?:quant[ei]|many|vielen?|combien d[e']|combien de|cuant[ao]s|quant[ao]s)(?: [a-z]{1,8})? $", prima))
-        quale = bool(re.search(r"\b(?:qual[ei]?|che|which|what|welche[mnrs]?|quel(?:le)?s?|que|cual|il|la|l'|the|der|den|die|das|le|el|o) $", prima)) and (d.estremi or bool(d.soglie))
+        subito = max((q for q, _a in d.aggettivi if q < dove and set(d.t[q:dove - 1]) == {"·"}), default=-1) >= 0   # «my shortest night»
+        quale = (subito or bool(re.search(r"\b(?:qual[ei]?|che|which|what|welche[mnrs]?|quel(?:le)?s?|que|cual) $", prima)) or bool(re.search(r"\b(?:il|la|l'|the|der|den|die|das|le|el|o|a) $", prima)) and bool(re.match(r" (?:·|in cui|che|qsoglia|col |con |with |mit |avec |com |where|when|wo |ou |en que|em que|di |del |della )", dopo))) and (d.estremi or bool(d.soglie))
         if contati and d.soglie:
             x.usate[dove] = "contati " + unita
         elif quale and not d.media_estrema and x.tavola.uno_per(unita):
             x.usate[dove] = "quale"
-        elif re.match(r" (?:in cui|che|quando|con|where|when|wo|ou|en que|em que)?", dopo) and d.soglie and re.search(r"\b(?:i|nei|giorni|the|on|le|les|los|os) $", prima) and x.tavola.uno_per(unita):
+        elif re.match(r" (?:in cui|che|quando|con|where|when|wo|ou|en que|em que|sopra|sotto|oltre|qsoglia)", dopo) and d.soglie and re.search(r"\b(?:i|nei|giorni|the|on|le|les|los|os) $", prima) and x.tavola.uno_per(unita):
             x.usate[dove] = "quale"
     return True
 
@@ -1622,7 +1786,7 @@ def _le_soglie(d: Domanda, x: _Lettura, v: Voluto, tavola) -> bool:
             conta = None
         elif not conta:
             tra = d.t[media[-1]:dove] if media else ""
-            if media and _VERBO_DEL_CONTO.search(tra):   # «la media e' sopra 130?»: e' della media che parla
+            if media and _E_LA_MEDIA.search(tra):   # «la media e' sopra 130?»: e' della media che parla
                 continue
             if not media or not re.search(r"\b(?:di|del|dei|degli|delle|della|dell'|of|der|des|de|dos|das|sul|sulle|sui|con)\b", tra) and media:
                 if re.search(r"\b(?:mai|ever|jemals|jamais|alguna vez|alguma vez)\b", prima) or not media and not d.media and not d.estremi:
@@ -1638,7 +1802,7 @@ def _le_soglie(d: Domanda, x: _Lettura, v: Voluto, tavola) -> bool:
             d.perche = "la colonna della soglia"
             return False
         unita = next((come.split()[1] for qui, come in x.usate.items() if come.startswith("contati ") and a <= qui < dove), "righe")
-        insieme, come = [Soglie(list(ss), colonne[0], "e", unita, colonne[1] and conta is True)], ""
+        insieme, come = [Soglie(list(colonne[2]), colonne[0], "e", unita, colonne[1] and conta is True)], ""
         while i + 1 < len(gruppi) and (legame := re.search(r"^(?:\W|[a-z']+ ){0,9}?\b(e|ed|ma|and|und|et|y|o|oppure|or|oder|ou)\b", d.t[gruppi[i][5] + 8:gruppi[i + 1][5]])) and not any(gruppi[i][5] < q < gruppi[i + 1][5] for q in (*d.quante, *d.dove_media)):
             i += 1
             altra = gruppi[i]
@@ -1648,10 +1812,10 @@ def _le_soglie(d: Domanda, x: _Lettura, v: Voluto, tavola) -> bool:
             come = "o" if legame[1] in ("o", "oppure", "or", "oder", "ou") else "e"
             nuova_colonna = any(gruppi[i - 1][5] < q < altra[5] for q in x.colonne)
             if len(insieme) == 1 and not nuova_colonna and [id(m) for m in altra[1][0]] == [id(m) for m in insieme[0].colonne]:
-                insieme[0].soglie += altra[0]
+                insieme[0].soglie += altra[1][2]
                 insieme[0].come = come
             else:
-                insieme.append(Soglie(list(altra[0]), altra[1][0], "e", unita, False))
+                insieme.append(Soglie(list(altra[1][2]), altra[1][0], "e", unita, False))
         if len(insieme) == 1 and any(s.secondo for s in insieme[0].soglie):   # «140/90»
             due = _massima_e_minima(tavola)
             if not due:
@@ -1681,7 +1845,62 @@ def _massima_e_minima(tavola) -> tuple | None:
     return (alte[0], basse[0]) if len(alte) == len(basse) == 1 else None
 
 
-def _di_quale_colonna(d: Domanda, x: _Lettura, v: Voluto, tavola, a: int, b: int, dove: int, ss: list[Soglia]) -> tuple[list, bool] | None:
+def _puo_essere(unita: tuple[str, Fraction], m, valori: list, titolo=()) -> bool:
+    """La colonna non dice in che unita' e' («Durata: 45, 90, 60»): possono essere quelle della domanda?"""
+    suoi = {c[0] for c in _CONCETTI if any(c[2].match(n) for n in parole(m.nome) if n not in ("valore", "valori", "value"))}
+    if suoi and unita[0] in _PARLANO_DI and suoi.isdisjoint(_PARLANO_DI[unita[0]]):   # «piu' di 5000 metri», e la colonna sono i passi
+        return False
+    v = [abs(x) for x in valori if x]
+    if not suoi and unita[0] in ("anni", "mesi", "tempo", "gradi"):
+        nel_titolo = {(s[0], s[1]) for p in titolo if (s := _scala(p))} | {(k, None) for k in _PARLANO_DI if any(c[0] in _PARLANO_DI[k] and c[2].match(p) for c in _CONCETTI for p in titolo)}
+        return unita in nel_titolo or (unita[0] == "gradi" or unita == ("tempo", 60) and max(v, default=0) <= 24) and any(k == unita[0] for k, _q in nel_titolo) and not any(k == unita[0] and q not in (None, unita[1]) for k, q in nel_titolo)
+    if not v or not suoi or unita[0] in (*_VALUTE, "gradi", "percento", "kwh", "calorie", "anni", "mesi"):
+        return unita[0] != "percento" or "percento" in _PARLANO_DI and not suoi.isdisjoint(_PARLANO_DI["percento"])
+    alto, basso, mezzi = max(v), min(v), any(x != int(x) for x in v)
+    return {("tempo", 60): alto <= 16 and ("sonno" in suoi and "ore" not in suoi or mezzi), ("tempo", 1): alto >= 25 and basso >= 5, ("tempo", 1440): False, ("lunghezza", 1000): alto < 500 and "altezza" not in suoi, ("lunghezza", 1): alto >= 1000 if "altezza" not in suoi else alto < 3,
+            ("lunghezza", Fraction(1, 100)): alto >= 30, ("peso", 1000): alto < 500, ("peso", 1): alto >= 500, ("volume", 1000): alto < 500, ("miglia", 1): alto < 500, ("libbre", 1): alto < 1000}.get(unita, False)
+
+
+_VALUTE = ("euro", "dollari", "sterline", "franchi")
+_PARLANO_DI = {"tempo": ("ore", "sonno", "ritardo"), "lunghezza": ("km", "altezza", "pioggia"), "peso": ("peso", "rese"), "volume": ("litri", "rese", "consumo"), "miglia": ("km",), "libbre": ("peso",), "gradi": ("temperatura",), "anni": ("eta",), "mesi": ("eta",),
+               "percento": ("umidita", "ossigeno", "voti"), "kwh": ("energia", "consumo", "rese"), "calorie": ("calorie",), **dict.fromkeys(_VALUTE, _DI_SOLDI)}
+
+
+def _nella_sua_unita(ss: list[Soglia], m, unita: tuple[str, Fraction] | None, titolo=()) -> list[Soglia] | None:
+    """«Piu' di un'ora», e la colonna e' in minuti: sopra 60. None = quella colonna e' di un'altra cosa, o l'unita' non la dice nessuno e i numeri non tornano."""
+    sua, per = _scala_di(m), 60 if m.ore else 1
+    valori = [a / per for a in m.valori if a is not None]
+    if unita and sua:
+        if unita[0] != sua[0]:
+            return ss if sua[0] == "?" and unita[0] == "euro" and re.search(r"prezz|cost|price|preis|prix|prec|€|eur", liscio(m.nome)) else None
+        quanto = unita[1] / sua[1]
+        return ss if quanto == 1 else [Soglia(s.segno, float(Fraction(repr(s.n)) * quanto), s.dove, s.secondo, s.decimi) for s in ss]
+    if not unita:
+        return ss if all(_in_scala(s.n, valori, 5 if natura(m.nome) == "misura" else 10) for s in ss) else None
+    return ss if _puo_essere(unita, m, valori, titolo) and (unita[0] in _VALUTE or all(_in_scala(s.n, valori) for s in ss)) else None
+
+
+def _di_quale_colonna(d: Domanda, x: _Lettura, v: Voluto, tavola, a: int, b: int, dove: int, ss: list[Soglia]) -> tuple[list, bool, list[Soglia]] | None:
+    """Come _la_colonna(), con le soglie nella sua unita'."""
+    if (trovata := _la_colonna(d, x, v, tavola, a, b, dove, ss)) is None:
+        return None
+    colonne, certa = trovata
+    if any(s.secondo for s in ss):
+        return colonne, certa, ss
+    dopo = re.match(r" ?([^\W\d_]+|[€$£%°])(?!['\w])", d.t[dove + 8:])
+    unita = _scala(dopo[1]) if dopo else ("euro", Fraction(1)) if re.search(r"[€$£] ?$", d.t[max(0, dove - 2):dove]) else None
+    lette = [(m, _nella_sua_unita(ss, m, unita, tavola.di_che)) for m in colonne]
+    if len(colonne) == 1:
+        return (colonne, certa, lette[0][1]) if lette[0][1] is not None else None
+    if unita:   # «piu' di 10 minuti», e c'e' anche una colonna di euro
+        lette = [(m, s) for m, s in lette if s is not None]
+        if not lette or len(lette) > 1 and any(s is not ss for _m, s in lette):
+            return None
+        return [m for m, _s in lette], len(lette) == 1 and _scala_di(lette[0][0]) is not None, lette[0][1]
+    return colonne, certa, ss
+
+
+def _la_colonna(d: Domanda, x: _Lettura, v: Voluto, tavola, a: int, b: int, dove: int, ss: list[Soglia]) -> tuple[list, bool] | None:
     """(le colonne, e' sicura?) di «sopra 140»: quella detta subito dopo («8000 passi»), o l'ultima detta prima («la massima e' andata sopra»). None = non si sa e sarebbe a caso."""
     n = ss[0].n
     dopo = [(q, c) for q, c in x.colonne.items() if dove < q < min(b, dove + 34) and not re.search(r"\b(?:e|ed|and|und|et|y|o|or)\b|·", d.t[dove + 8:q])]
@@ -1690,6 +1909,8 @@ def _di_quale_colonna(d: Domanda, x: _Lettura, v: Voluto, tavola, a: int, b: int
     ancora = [(q, c) for q, c in x.colonne.items() if q < a]
     if any(s.secondo for s in ss):
         return list(tavola.misure), False
+    if dopo and prima and x.usate.get(min(dopo)[0]) == "concetto" and x.usate.get(max(q for q, _c in prima)) == "colonna" and _scala(x.parola(min(dopo)[0])):   # «l'utile e' stato sopra i mille euro»: gli euro sono l'unita', la colonna e' l'utile
+        dopo = []
     quali = min(dopo)[1] if dopo else max(prima, key=lambda k: k[0])[1] if prima else min(dentro, key=lambda k: k[0])[1] if dentro else None
     if quali is None and ancora and len(v.colonne) >= 1 and v.nominate:
         quali = v.colonne if len(v.colonne) == 1 or {p for m in v.colonne for p in _di_pressione(m)} == {"max", "min"} else max(ancora, key=lambda k: k[0])[1]

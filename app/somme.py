@@ -286,7 +286,7 @@ def nota(testo: str, dati: bytes, nome: str, chiesto: str) -> str:
     """I conti gia' fatti di quel file, se e' una tabella e l'utente vuole sapere quanto. "" = niente da dire."""
     if not vuole(chiesto):
         return ""
-    fine, pezzi = nome.rsplit(".", 1)[-1].lower(), []
+    fine, pezzi = (nome if isinstance(nome, str) else "").rsplit(".", 1)[-1].lower(), []
     try:
         if fine in ("xlsx", "xlsm", "xltx"):
             from . import ufficio

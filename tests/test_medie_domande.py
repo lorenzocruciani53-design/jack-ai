@@ -326,6 +326,144 @@ d("sonno", ("Il medico mi ha chiesto quanto dormo: fammi la media, e dimmi quant
 d("stipendi", ("Per il mutuo la banca vuole lo stipendio medio del 2026, il netto intendo. È in buste paga.docx.", media("Netto")), ("Preparami una mail per il commercialista con il netto medio dell'anno", anche(media("Netto"))))
 d("furgone", ("nel file furgone ho segnato i pieni: quanto ho speso in media nei pieni di ottobre e novembre?", media("Euro", mese(10, 11)), anche(ogni("Euro", "Data", "mese", mese(10, 11)))))
 
+# ================================================================ secondo gruppo, scritto quando il primo tornava gia' tutto: tabelle e domande mai viste dal programma
+SECONDO = len(DOMANDE)
+anno = lambda *aa: (lambda r: any(str(a) in c for c in r.values() for a in aa))  # noqa: E731
+e = lambda col, *voci: (lambda r: r[col] in voci)  # noqa: E731
+
+# ---------------------------------------------------------------- salute
+tab("sangue", "word", "Esami del sangue", "Data|Colesterolo|Trigliceridi|Glicemia", ["12/3/2023|231|162|98", "20/9/2023|224|148|101", "15/3/2024|218|155|97", "11/10/2024|209|139|95", "18/3/2025|204|131|99", "7/10/2025|211|152|102", "24/3/2026|196|128|94", "13/10/2026|189|117|96"], "esami.docx")
+d("sangue", ("Qual è il mio colesterolo medio?", media("Colesterolo")), ("quante volte i trigliceridi hanno superato 150?", quante("Trigliceridi", lambda v: v > 150)), ("nel 2025 com'era il colesterolo in media?", media("Colesterolo", anno(2025))), ("Quando ho avuto il colesterolo più alto?", estremi("Colesterolo")),
+  ("la media del colesterolo negli ultimi due anni", media("Colesterolo", anno(2025, 2026))), "Il colesterolo è migliorato?", ("I miei valori medi sono nella norma?", *(anche(media(c)) for c in ("Colesterolo", "Trigliceridi", "Glicemia"))), "di quanto è calato il colesterolo in media ogni anno?", ("quante volte la glicemia è stata sotto 100?", quante("Glicemia", lambda v: v < 100)),
+  ("media dei trigliceridi dal 2024 in poi", media("Trigliceridi", anno(2024, 2025, 2026))), ("Il colesterolo più basso del 2024?", estremi("Colesterolo", anno(2024))), ("La mia media è nella norma?", *(anche(media(c)) for c in ("Colesterolo", "Trigliceridi", "Glicemia"))), ("in quanti esami avevo il colesterolo sopra 200 e i trigliceridi sopra 150?", esatto(3), anche(quante("Colesterolo", lambda v: v > 200)), anche(quante("Trigliceridi", lambda v: v > 150))))
+
+tab("battito", "csv", "", "Data|A riposo|Dopo la corsa", ["01/12/2026|62|141", "02/12/2026|64|138", "03/12/2026|61|149", "04/12/2026|66|152", "05/12/2026|59|144", "06/12/2026|63|"], "battito.csv")
+d("battito", ("battito medio a riposo", media("A riposo")), ("Quanti battiti ho in media dopo la corsa?", media("Dopo la corsa")), ("Quante volte dopo la corsa ho superato i 145?", quante("Dopo la corsa", lambda v: v > 145)), "Quanto salgono in media i battiti con la corsa?",
+  ("la media a riposo delle ultime tre misure", media("A riposo", e("Data", "04/12/2026", "05/12/2026", "06/12/2026"))), ("giorno col battito a riposo più basso", estremi("A riposo")), "in media quanto ci metto a recuperare?")
+
+tab("telefonate", "word", "Telefonate con la nonna", "Data|Durata", ["1/12|0:45", "5/12|1:10", "9/12|0:35", "14/12|1:25", "20/12|0:50"], "telefonate.docx")
+d("telefonate", ("Quanto durano in media le telefonate con la nonna?", media("Durata")), ("Quante sono durate più di un'ora?", quante("Durata", lambda v: v > 60)), ("La telefonata più lunga?", estremi("Durata")), "Ogni quanti giorni la chiamo in media?")
+
+# ---------------------------------------------------------------- casa
+tab("solare", "csv", "", "Mese|Prodotti kWh|Consumati kWh|Venduti kWh", ["Aprile|412|290|180", "Maggio|498|275|260", "Giugno|545|310|295", "Luglio|561|402|240", "Agosto|520|415|190", "Settembre|398|300|150", "Ottobre|275|305|60"], "fotovoltaico.csv")
+d("solare", ("Quanti kWh produco in media al mese?", media("Prodotti kWh")), "in quanti mesi ho consumato più di quello che ho prodotto?", ("qual è il mese in cui ho prodotto di più?", estremi("Prodotti kWh")), ("media dei kWh venduti", media("Venduti kWh")),
+  ("Quanto produco in media nei mesi estivi?", media("Prodotti kWh", e("Mese", "Giugno", "Luglio", "Agosto"))), ("in quanti mesi ho venduto meno di 200 kWh?", quante("Venduti kWh", lambda v: v < 200)), ("consumo medio da giugno ad agosto", media("Consumati kWh", e("Mese", "Giugno", "Luglio", "Agosto"))),
+  "Quanto risparmio in media con i pannelli?", ("Quante volte ho prodotto più di 500 kWh?", quante("Prodotti kWh", lambda v: v > 500)), "che percentuale di quello che produco vendo in media?")
+
+tab("gas", "word", "Letture del gas", "Data|Lettura", ["1/9/2026|3.410", "1/10/2026|3.428", "1/11/2026|3.482", "1/12/2026|3.590"], "gas.docx")
+d("gas", ("Quanti metri cubi di gas consumo in media al mese?", esatto(60)), "Qual è la media delle letture?", "quando ho consumato di più?")
+
+tab("stanze", "pdf", "Temperature di casa", "Giorno|Soggiorno|Camera|Bagno", ["1/12|20,5|18,2|21,0", "2/12|20,1|17,8|21,4", "3/12|19,8|17,5|20,9", "4/12|20,9|18,6|21,7", "5/12|21,2|18,9|22,0"], "temperature.pdf")
+d("stanze", ("La temperatura media del soggiorno", media("Soggiorno")), ("quale stanza è più fredda in media?", anche(media("Soggiorno")), anche(media("Camera")), anche(media("Bagno"))), ("quante volte in camera è scesa sotto i 18 gradi?", quante("Camera", lambda v: v < 18)),
+  "differenza media tra bagno e camera", ("quanti gradi ci sono in media in bagno?", media("Bagno")), ("che temperatura c'è in media in casa?", *(anche(media(c)) for c in ("Soggiorno", "Camera", "Bagno"))))
+
+tab("coinquilini", "excel", "Spese comuni", "Chi ha pagato|Cosa|Euro|Data", ["Pia|Detersivi|12,40|2/12/2026", "Ugo|Spesa|48,90|3/12/2026", "Pia|Bolletta internet|29,90|5/12/2026", "Leo|Spesa|36,20|9/12/2026", "Ugo|Spesa|52,10|13/12/2026", "Pia|Spesa|41,30|18/12/2026"], "spese comuni.xlsx")
+d("coinquilini", ("Quanto ha speso in media Pia?", media("Euro", e("Chi ha pagato", "Pia"))), ("chi spende di più in media?", gruppi("Euro", "Chi ha pagato")), ("Quante spese di Pia superano i 30 euro?", quante("Euro", lambda v: v > 30, e("Chi ha pagato", "Pia"))), "Quanto deve dare Leo a Pia?",
+  ("quanto costa in media una spesa?", media("Euro"), media("Euro", e("Cosa", "Spesa"))), ("quanto abbiamo speso in media a testa?", esatto(Fraction("220.8") / 3)), ("la spesa più cara di Ugo", estremi("Euro", e("Chi ha pagato", "Ugo"))), "Quanto spendiamo in media a settimana?")
+
+tab("prestiti", "word", "Soldi prestati", "Data|A chi|Euro|Restituito", ["4/9/2026|Ugo|50|sì", "21/9/2026|Ivo|20|sì", "10/10/2026|Ugo|80|no", "2/11/2026|Ada|35|no", "28/11/2026|Ugo|60|no", "7/12/2026|Ivo|15|sì"], "prestiti.docx")
+d("prestiti", ("quanto presto in media ogni volta?", media("Euro")), "in media quanto devono ancora ridarmi?", ("quante volte ho prestato più di 50 euro a Ugo?", quante("Euro", lambda v: v > 50, e("A chi", "Ugo"))), ("la media dei prestiti non ancora restituiti", media("Euro", e("Restituito", "no"))),
+  ("quanto ho prestato in media a Ivo?", media("Euro", e("A chi", "Ivo"))), ("il prestito più grande", estremi("Euro")), "In media dopo quanto mi restituiscono i soldi?")
+
+# ---------------------------------------------------------------- scuola
+tab("pagella", "word", "Voti di Tino", "Materia|Voto", ["Italiano|7+", "Matematica|6½", "Storia|6/7", "Inglese|8-", "Arte|9"], "voti tino.docx")
+d("pagella", ("che media ha Tino?", anche(esatto("7.4", 9, "6.5"))), ("la materia con il voto più alto", anche(esatto(9, "6.5"))), "Che voto ha in matematica?")
+
+tab("marks", "word", "Zoe's test results", "Subject|Test 1|Test 2|Test 3", ["Maths|62|71|68", "English|81|78|84", "Science|55|49|66", "History|73|80|77"], "zoe results.docx")
+d("marks", ("What's Zoe's average in Maths?", riga(e("Subject", "Maths"), "Test 1", "Test 2", "Test 3")), ("average of test 2", media("Test 2")), ("Which subject has the highest average?", ognuno("Test 1", "Test 2", "Test 3")), ("How many marks are below 50?", anche(esatto(0, 1))),
+  ("What did she get on average in the first test?", media("Test 1")), "Has she improved on average?", ("What was her best result in English?", anche(esatto(84, 78, 81))))
+
+tab("lettura", "excel", "Libri letti", "Titolo|Pagine|Voto|Finito il", ["Il faro di Rena|312|8|11/1/2026", "Cronache del bosco|198|6|20/2/2026", "La lunga estate|455|9|2/4/2026", "Nebbia sul lago|276|7|15/5/2026", "Un treno per Orsana|340|8|30/6/2026", "Le tre sorelle Bruni|221|5|9/9/2026", "Il giardino di pietra|389|9|28/11/2026"], "libri.xlsx")
+d("lettura", ("Quante pagine hanno in media i libri che ho letto?", media("Pagine")), ("quanti libri ho letto più lunghi di 300 pagine?", quante("Pagine", lambda v: v > 300)), ("il libro più lungo", estremi("Pagine")), ("che voto do in media ai libri?", media("Voto")), "Quanti libri leggo in media al mese?",
+  "quante pagine leggo in media al giorno?", ("quanti libri hanno preso almeno 8?", quante("Voto", lambda v: v >= 8), anche(quante("Pagine", lambda v: v >= 8))), ("la media dei voti dei libri letti da maggio in poi", media("Voto", lambda r: giorno(r["Finito il"]).month >= 5)), "I libri lunghi mi piacciono di più in media?")
+
+tab("gita", "word", "Quote della gita", "Alunno|Classe|Versato", ["Bruni Ada|2A|40", "Serra Ivo|2B|55", "Neri Pia|2A|60", "Fosca Leo|2B|25", "Verdolini Tea|2A|50"], "gita.docx")
+d("gita", ("Quanto ha versato in media ogni alunno?", media("Versato")), ("quanti alunni hanno versato meno di 50 euro?", quante("Versato", lambda v: v < 50)), ("media della 2A", media("Versato", e("Classe", "2A"))), ("quale classe ha versato di più in media?", gruppi("Versato", "Classe")),
+  "Quanto manca in media per arrivare a 60?", ("Quanto ha versato di media la 2B?", media("Versato", e("Classe", "2B"))), ("chi ha versato di più?", estremi("Versato")))
+
+# ---------------------------------------------------------------- sport
+tab("classifica", "word", "Classifica del girone", "Squadra|Punti|Vinte|Pareggiate|Perse|Gol fatti|Gol subiti", ["Virtus Rena|31|10|1|2|28|11", "Atletico Orsana|27|8|3|2|24|13", "Real Verdolini|22|7|1|5|19|18", "Pro Lago|15|4|3|6|15|21", "Sporting Bosco|8|2|2|9|9|32"], "classifica.docx")
+d("classifica", ("quale squadra ha fatto più gol?", estremi("Gol fatti"), estremi("Gol subiti")), ("quante squadre hanno più di 20 punti?", quante("Punti", lambda v: v > 20)), ("media gol fatti", media("Gol fatti")), "Quanti punti fa in media a partita la Virtus Rena?", "la squadra con la difesa peggiore",
+  ("Quante squadre hanno perso almeno 5 partite?", quante("Perse", lambda v: v >= 5)), ("quanti gol subiti in media?", media("Gol subiti")), "qual è la differenza reti media?", ("quanti punti hanno in media le squadre?", media("Punti")), "Quanti gol a partita fa in media il Real Verdolini?")
+
+tab("palestra", "excel", "Scheda pesi", "Data|Esercizio|Serie|Ripetizioni|Kg", ["1/12/2026|Panca|4|8|55", "1/12/2026|Squat|4|10|70", "4/12/2026|Stacco|3|6|90", "4/12/2026|Panca|4|8|57,5", "8/12/2026|Squat|5|8|75", "8/12/2026|Stacco|3|5|95", "11/12/2026|Panca|3|6|62,5", "15/12/2026|Squat|4|6|82,5"], "palestra.xlsx")
+d("palestra", ("quanto sollevo in media di panca?", media("Kg", e("Esercizio", "Panca"))), ("Il massimo che ho fatto allo squat", estremi("Kg", e("Esercizio", "Squat")), estremi("Serie", e("Esercizio", "Squat")), estremi("Ripetizioni", e("Esercizio", "Squat"))), ("quante volte ho fatto più di 56 kg di panca?", quante("Kg", lambda v: v > 56, e("Esercizio", "Panca"))),
+  ("media delle ripetizioni nello stacco", media("Ripetizioni", e("Esercizio", "Stacco"))), "Quanto peso in media?", ("quante serie faccio in media?", media("Serie")), ("Con quanti kg faccio squat in media?", media("Kg", e("Esercizio", "Squat"))), "Quante volte a settimana mi alleno in media?")
+
+tab("pallavolo", "word", "Squadra di pallavolo", "Nome|Età|Altezza (cm)", ["Ada|15|171", "Pia|17|178", "Tea|16|169", "Zoe|15|176", "Mia|18|182", "Eva|14|165"], "squadra.docx")
+d("pallavolo", ("età media della squadra", media("Età")), ("Quante sono più alte di 175?", quante("Altezza (cm)", lambda v: v > 175), anche(quante("Età", lambda v: v > 175))), ("chi è la più giovane?", estremi("Età")), ("altezza media delle ragazze sotto i 16 anni", media("Altezza (cm)", lambda r: int(r["Età"]) < 16)),
+  ("quanti anni ha in media chi è più alta di 175?", media("Età", lambda r: int(r["Altezza (cm)"]) > 175)), "Qual è l'altezza media in metri?", ("quanto sono alte in media?", media("Altezza (cm)")), ("Quante hanno meno di 16 anni?", quante("Età", lambda v: v < 16)), "la media senza Mia e Eva")
+
+tab("laufen", "csv", "", "Datum|Kilometer|Minuten", ["05.11.2026|6,2|38", "12.11.2026|8,0|47", "19.11.2026|10,4|63", "03.12.2026|7,5|43", "10.12.2026|12,1|74"], "laufen.csv")
+for r in TABELLE["laufen"][3]:
+    r["Datum"] = r["Datum"].replace(".", "/")
+d("laufen", ("Wie viele Kilometer laufe ich im Durchschnitt?", media("Kilometer")), ("Wie oft bin ich mehr als 8 km gelaufen?", quante("Kilometer", lambda v: v > 8)), ("Durchschnittliche Kilometer im November", media("Kilometer", mese(11))), ("Was war mein längster Lauf?", estremi("Kilometer"), estremi("Minuten")),
+  "Wie schnell laufe ich im Durchschnitt?", ("Wie lange laufe ich durchschnittlich?", media("Minuten"), anche(media("Kilometer"))), "Wie viele Kilometer laufe ich im Durchschnitt pro Woche?")
+
+tab("sorties", "csv", "", "Date|Distance (km)|Durée (min)", ["04/11/2026|7,2|41", "11/11/2026|9,8|58", "18/11/2026|11,3|69", "25/11/2026|8,1|46", "09/12/2026|13,0|80", "16/12/2026|10,2|61"], "sorties.csv")
+d("sorties", ("Quelle est ma distance moyenne ?", media("Distance (km)")), ("Combien de fois ai-je couru plus de 10 km ?", quante("Distance (km)", lambda v: v > 10)), ("Quelle a été ma plus longue sortie ?", estremi("Distance (km)"), estremi("Durée (min)")), ("durée moyenne en novembre", media("Durée (min)", mese(11))),
+  "Quelle est ma vitesse moyenne ?", ("Combien de kilomètres je cours en moyenne ?", media("Distance (km)")), ("Combien de temps je cours en moyenne ?", media("Durée (min)")), "En moyenne, combien de fois par semaine je cours ?")
+
+# ---------------------------------------------------------------- lavoro, negozio, officina
+tab("bilancio", "excel", "Conto economico", "Mese|Ricavi|Costi|Utile", ["Gennaio|8.200|7.100|1.100", "Febbraio|6.900|7.220|-320", "Marzo|9.150|7.400|1.750", "Aprile|7.050|7.180|-130", "Maggio|9.900|7.900|2.000", "Giugno|10.300|8.050|2.250"], "conti 2026.xlsx")
+d("bilancio", ("utile medio", media("Utile")), ("in quanti mesi sono andato in perdita?", quante("Utile", lambda v: v < 0)), ("Quanti mesi l'utile è stato sopra i mille euro?", quante("Utile", lambda v: v > 1000)), ("ricavo medio mensile del secondo trimestre", media("Ricavi", e("Mese", "Aprile", "Maggio", "Giugno"))),
+  ("qual è stato il mese peggiore?", estremi("Utile"), estremi("Ricavi"), estremi("Costi")), "di quanto i ricavi superano in media i costi?", ("In quanti mesi i costi hanno superato i 7.500 euro?", quante("Costi", lambda v: v > 7500)), ("costi medi al mese", media("Costi")), "Che margine ho in media?",
+  ("in quanti mesi l'utile è stato negativo?", quante("Utile", lambda v: v < 0)), ("ricavi medi esclusi gennaio e febbraio", media("Ricavi", e("Mese", "Marzo", "Aprile", "Maggio", "Giugno"))))
+
+tab("consegne", "csv", "", "Data|Corriere|Giorni|Costo", ["01/12/2026|Freccia|2|6,90", "02/12/2026|Lampo|4|4,50", "03/12/2026|Freccia|3|6,90", "07/12/2026|Lampo|6|4,50", "09/12/2026|Freccia|1|8,20", "14/12/2026|Lampo|5|5,10", "18/12/2026|Freccia|2|7,40"], "consegne.csv")
+d("consegne", ("Quanti giorni ci mette in media Freccia?", media("Giorni", e("Corriere", "Freccia"))), ("quale corriere è più veloce in media?", gruppi("Giorni", "Corriere"), gruppi("Costo", "Corriere")), ("quante consegne ci hanno messo più di 3 giorni?", quante("Giorni", lambda v: v > 3)), ("Quanto mi costa in media una spedizione?", media("Costo")),
+  "quante consegne in ritardo?", "Quante consegne faccio in media al giorno?", ("quanto spendo in media con Lampo?", media("Costo", e("Corriere", "Lampo"))), ("in media quanti giorni ci vogliono per una consegna?", media("Giorni")), "Quanto risparmierei in media usando solo Lampo?")
+
+tab("lezioni", "word", "Lezioni private", "Data|Studente|Ore|Incasso", ["2/11/2026|Ada|1|20", "5/11/2026|Ivo|2|36", "12/11/2026|Ada|1,5|30", "20/11/2026|Tea|2|44", "3/12/2026|Ivo|1|18", "11/12/2026|Ada|2|40"], "lezioni.docx")
+d("lezioni", ("quanto guadagno in media a lezione?", media("Incasso")), ("Quanto guadagno in media all'ora?", esatto(Fraction(188) / Fraction("9.5"))), ("quante ore faccio in media con Ada?", media("Ore", e("Studente", "Ada"))), ("chi mi paga di più in media?", gruppi("Incasso", "Studente"), gruppi("Ore", "Studente")),
+  ("quante lezioni sono durate più di un'ora e mezza?", quante("Ore", lambda v: v > Fraction("1.5"))), ("incasso medio di novembre", media("Incasso", mese(11)), anche(ogni("Incasso", "Data", "mese", mese(11)))), ("quanto prendo in media al mese?", ogni("Incasso", "Data", "mese"), anche(ogni("Ore", "Data", "mese"))), ("quante volte ho preso almeno 40 euro?", quante("Incasso", lambda v: v >= 40)))
+
+tab("cantiere", "word", "Ore di novembre", "Operaio|Reparto|Ore|Paga oraria", ["Bruni|Muratori|168|11,50", "Serra|Idraulici|152|13,00", "Neri|Muratori|176|12,20", "Fosca|Elettricisti|140|13,80", "Verdolini|Muratori|160|10,90"], "cantiere.docx")
+d("cantiere", ("paga oraria media", media("Paga oraria")), ("media delle ore dei muratori", media("Ore", e("Reparto", "Muratori"))), ("quanti operai hanno lavorato più di 160 ore?", quante("Ore", lambda v: v > 160)), ("la media ponderata della paga con le ore", pesata("Paga oraria", "Ore")), ("chi ha la paga più bassa?", estremi("Paga oraria")),
+  "Quanto mi costa in media un operaio al mese?", ("quanti prendono almeno 12 euro all'ora?", quante("Paga oraria", lambda v: v >= 12), anche(quante("Ore", lambda v: v >= 12))), ("ore medie per reparto", gruppi("Ore", "Reparto")))
+
+tab("reparti", "word", "Vendite della settimana", "Reparto|Vendite", ["Frutta|1.200", "Pane|800", "Totale alimentari|2.000", "Detersivi|400", "Carta|300", "Totale casa|700", "Totale|2.700"], "vendite.docx")
+VERI = lambda r: not r["Reparto"].startswith("Totale")  # noqa: E731
+d("reparti", ("media delle vendite per reparto", media("Vendite", VERI)), ("quale reparto vende di più?", estremi("Vendite", VERI)), ("quanti reparti hanno venduto più di 500 euro?", quante("Vendite", lambda v: v > 500, VERI)), ("vendita media dei reparti", media("Vendite", VERI)))
+
+tab("treno", "word", "Ritardi del treno", "Data|Treno|Ritardo (min)", ["1/12|7:32|4", "2/12|7:32|12", "3/12|8:05|0", "4/12|7:32|soppresso", "7/12|8:05|18", "9/12|7:32|6", "10/12|8:05|3", "11/12|7:32|15"], "ritardi.docx")
+d("treno", ("ritardo medio", media("Ritardo (min)")), ("quante volte ha fatto più di 10 minuti di ritardo?", quante("Ritardo (min)", lambda v: v > 10)), "Quante volte è arrivato puntuale?", ("ritardo medio del treno delle 7:32", media("Ritardo (min)", e("Treno", "7:32"))), ("il giorno peggiore", estremi("Ritardo (min)")),
+  ("Quanto ritarda in media il treno?", media("Ritardo (min)")), "quante volte l'hanno soppresso?")
+
+tab("benzina", "mano", "Prezzo del diesel", "Data|Prezzo", ["1/12|1,749", "4/12|1,739", "8/12|1,762", "12/12|1,755", "16/12|1,729", "21/12|1,718"], "diesel.txt")
+d("benzina", ("qual è il prezzo medio del diesel?", media("Prezzo")), ("Quante volte è costato più di 1,75?", quante("Prezzo", lambda v: v > Fraction("1.75"))), ("il prezzo più basso di dicembre", estremi("Prezzo")), "quanto costa in media un pieno da 50 litri?", ("prezzo medio dal 10 dicembre", media("Prezzo", dal_al((2026, 12, 10), (2026, 12, 26)))))
+
+tab("car", "csv en", "", "Date|Odometer|Litres|Cost|Station", ["2026-09-04|41210|38,5|55,10|Greenway", "2026-09-27|41795|40,2|61,30|Hilltop", "2026-10-19|42360|37,9|56,85|Greenway", "2026-11-11|42940|41,0|63,20|Hilltop", "2026-12-05|43490|36,4|52,40|Greenway"], "car.csv")
+d("car", ("What's my average fill-up cost?", media("Cost")), ("How many litres do I put in on average?", media("Litres")), "What's my average fuel consumption?", ("How many times did I pay more than £60?", quante("Cost", lambda v: v > 60)), ("average cost at Greenway", media("Cost", e("Station", "Greenway"))),
+  ("cheapest fill-up since October", estremi("Cost", dal_al((2026, 10, 1), (2026, 12, 26)))), "How many miles do I drive on average between fill-ups?", ("Which station is cheaper on average?", gruppi("Cost", "Station"), gruppi("Litres", "Station")), ("average litres in September", media("Litres", mese(9))))
+
+tab("arbeit", "word", "Arbeitszeit", "Datum|Stunden|Überstunden", ["27.11.2026|8|0", "30.11.2026|9,5|1,5", "01.12.2026|8|0", "02.12.2026|10|2", "03.12.2026|7,5|0", "04.12.2026|8,5|0,5"], "arbeitszeit.docx")
+for r in TABELLE["arbeit"][3]:
+    r["Datum"] = r["Datum"].replace(".", "/")
+d("arbeit", ("Wie viele Stunden arbeite ich im Durchschnitt am Tag?", ogni("Stunden", "Datum", "giorno", quanti=8)), ("An wie vielen Tagen habe ich mehr als 8 Stunden gearbeitet?", quante("Stunden", lambda v: v > 8)), ("Durchschnittliche Überstunden im Dezember", media("Überstunden", mese(12))), ("Mein längster Arbeitstag?", estremi("Stunden")), "Wie viele Pausen mache ich im Durchschnitt?")
+
+tab("productos", "word", "Ventas de la tienda", "Producto|Precio|Unidades", ["Lámpara|24,90|12", "Cojín|14,50|30", "Espejo|39,00|6", "Vela|4,80|85", "Marco|18,20|17"], "ventas.docx")
+d("productos", ("¿Cuál es el precio medio?", media("Precio")), ("¿Cuántos productos cuestan más de 20 euros?", quante("Precio", lambda v: v > 20)), ("¿Qué producto es el más caro?", estremi("Precio")), ("¿Cuál es el precio medio ponderado por unidades?", pesata("Precio", "Unidades")), ("¿Cuántas unidades vendo de media por producto?", media("Unidades")),
+  "¿Cuánto ingreso de media por producto?", ("¿De cuántos productos he vendido menos de 15 unidades?", quante("Unidades", lambda v: v < 15)))
+
+tab("aulas", "csv", "", "Data|Duração (min)|Preço", ["06/10/2026|45|18,00", "20/10/2026|60|24,00", "03/11/2026|60|24,00", "17/11/2026|30|12,50", "01/12/2026|60|25,00"], "aulas.csv")
+d("aulas", ("Quanto pago em média por aula?", media("Preço")), ("Quantas aulas duraram mais de 45 minutos?", quante("Duração (min)", lambda v: v > 45)), ("média do preço em outubro", media("Preço", mese(10))), ("Qual foi a aula mais cara?", estremi("Preço")), "Quanto pago em média por hora?", ("Quanto duram em média as aulas?", media("Duração (min)")))
+
+tab("raccolta", "word", "Raccolta fondi", "Anno|Donatori|Euro", ["2021|84|9.150", "2022|91|10.420", "2023|77|8.300", "2024|102|11.800", "2025|110|12.650", "2026|96|10.900"], "raccolta.docx")
+d("raccolta", ("quanto abbiamo raccolto in media all'anno?", media("Euro"), anche(media("Donatori"))), ("in quanti anni abbiamo superato i 10.000 euro?", quante("Euro", lambda v: v > 10000)), ("la media degli ultimi tre anni", media("Euro", anno(2024, 2025, 2026)), anche(media("Donatori", anno(2024, 2025, 2026)))), ("quanti donatori abbiamo in media?", media("Donatori")),
+  "Quanto dona in media una persona?", ("L'anno in cui abbiamo raccolto di meno", estremi("Euro")), ("media dei donatori fino al 2023", media("Donatori", anno(2021, 2022, 2023))))
+
+tab("sensore", "csv", "", "Ora|Gradi", ["00:00|18,2", "03:00|17,4", "06:00|16,9", "09:00|18,8", "12:00|21,3", "15:00|22,1", "18:00|20,6", "21:00|19,0"], "sensore.csv")
+d("sensore", ("temperatura media", media("Gradi")), ("quante volte è stata sopra 20?", quante("Gradi", lambda v: v > 20)), ("a che ora è stata più bassa?", estremi("Gradi")), "temperatura media di notte", "Quante ore è rimasta sopra i 20 gradi?", ("la media dalle 9 alle 18", media("Gradi", e("Ora", "09:00", "12:00", "15:00", "18:00"))))
+
+# ---------------------------------------------------------------- come le scrive una persona, tutte in una volta
+d("sangue", ("Ciao! Martedì ho la visita e mi serve un riassunto: nel file esami.docx trovi gli esami del sangue degli ultimi anni. Qual è il valore medio del colesterolo e quante volte i trigliceridi erano sopra 150?", media("Colesterolo"), quante("Trigliceridi", lambda v: v > 150)))
+d("consegne", ("Un cliente si lamenta dei tempi. Apri consegne.csv sul desktop e dimmi quanti giorni ci mettono in media i pacchi, così gli rispondo.", media("Giorni")))
+d("bilancio", ("Devo parlare col commercialista: preparami due righe con l'utile medio e il mese migliore, il file è conti 2026.xlsx", media("Utile"), estremi("Utile"), anche(estremi("Ricavi")), anche(estremi("Costi"))))
+d("gita", ("La preside vuole sapere quanto hanno versato in media i ragazzi per la gita e se qualcuno ha dato meno di 30 euro", media("Versato"), quante("Versato", lambda v: v < 30)))
+d("palestra", ("ho segnato tutto in palestra.xlsx, mi calcoli quanti kg alzo in media nello stacco? voglio capire se sto migliorando", media("Kg", e("Esercizio", "Stacco"))))
+d("treno", ("Sto scrivendo un reclamo alle ferrovie, mi serve il ritardo medio e quante volte ha superato i dieci minuti (il file è ritardi.docx)", media("Ritardo (min)"), quante("Ritardo (min)", lambda v: v > 10)))
+
 
 # ---------------------------------------------------------------- il confronto
 
@@ -352,8 +490,8 @@ def detti(nota: str) -> list[str]:
     return fuori
 
 
-conto, sbagliate, esempi = collections.Counter(), [], collections.defaultdict(list)
-for tabella, domanda, vuole in DOMANDE:
+conto, gruppo, sbagliate, esempi = collections.Counter(), collections.defaultdict(collections.Counter), [], collections.defaultdict(list)
+for quale, (tabella, domanda, vuole) in enumerate(DOMANDE):
     testo, dati, file, _r = TABELLE[tabella]
     nota, servono = M.nota(testo, dati, file, domanda, OGGI)
     giusti = [f(tabella) for f in vuole]
@@ -370,6 +508,7 @@ for tabella, domanda, vuole in DOMANDE:
             male.append("accetta un numero a caso")
     come = "SBAGLIATA" if male else "zitto, e non poteva saperlo" if not nota and not vuole else "zitto" if not nota else "il numero giusto, imposto" if servono else "il numero giusto, senza imporlo"
     conto[come] += 1
+    gruppo["secondo" if quale >= SECONDO else "primo"][come] += 1
     esempi[come].append((tabella, domanda))
     if male:
         sbagliate.append((tabella, domanda, male, nota[-700:]))
@@ -380,6 +519,8 @@ for tabella, domanda, male, nota in sbagliate:
     print(f"FAIL [{tabella}] {domanda}\n     {'; '.join(male)}\n     {nota!r}")
 sapeva = sum(bool(v) for _t, _q, v in DOMANDE)
 detto = conto["il numero giusto, imposto"] + conto["il numero giusto, senza imporlo"]
+for nome, quanti in gruppo.items():
+    print(f"{nome} gruppo, {sum(quanti.values())} domande: " + "; ".join(f"{k}: {n}" for k, n in quanti.most_common()))
 print(f"\n{len(DOMANDE)} domande su {len({t for t, _q, _v in DOMANDE})} tabelle: " + "; ".join(f"{k}: {n}" for k, n in conto.most_common()) + f". In {time.perf_counter() - inizio:.1f} s.")
 bene = not sbagliate and len(DOMANDE) >= 80 and len({t for t, _q, _v in DOMANDE}) >= 25 and time.perf_counter() - inizio < 60
 if "--conta" not in sys.argv and detto < 0.6 * sapeva:   # tacere sempre sarebbe facile

@@ -514,11 +514,11 @@ def _leggi(c: _Copione, chiesto: str, nome: str, oggi: datetime.date, titolo: st
     dette, usate, v.due_marta = _nominati(detto, {k: n for k, n in c.nomi.items() if not _TUTTI.fullmatch(k)})
     for z in d.pezzi:
         chiede = bool(_QUANTE.search(z.testo) or _CHI_DI_PIU.search(z.testo)) or v.elenco and (bool(_BATTUTE.search(z.testo)) or any(z.inizio <= x < z.fine for x in usate))   # «Devo imparare la parte di Ada: quante battute sono?»
-        resta = [p for p, dove in z.parole if dove not in usate and not any(a <= dove < b for a, b in coperte) and p not in d.innocue and p not in mie and p not in titoli
+        resta = [(p, dove) for p, dove in z.parole if dove not in usate and not any(a <= dove < b for a, b in coperte) and p not in d.innocue and p not in mie and p not in titoli
                  and not (v.chi_di_piu and re.fullmatch(_IL_PIU + "|di|the|am", p)) and not (v.elenco and _PER_AVERLE.fullmatch(p)) and not (p in ("solo", "only", "nur") and v.elenco)]
         if not resta:
             continue
-        if chiede and not (v.elenco and not _CAMBIA.search(z.testo) and not any(p.isdigit() for p in resta)) or not chiede and (_CAMBIA.search(z.testo) or not quale_media._VERBI.search(z.testo[:80])):
+        if chiede and not (v.elenco and not _CAMBIA.search(z.testo) and not any(p.isdigit() for p, _d in resta)) or not chiede and not d.di_contorno(z, resta, _CAMBIA):
             return None
     ha = bool(d.lingue & {"fr", "pt"}) and "à" not in chiesto.lower()   # «combien de répliques a Gino», «quantas mensagens a Marta enviou»
     for k, dove in dette.items():
