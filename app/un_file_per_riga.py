@@ -250,18 +250,22 @@ _TUTTO = re.compile(r"(?i)\b(?:tutt[ie]\s{1,3}(?:i\s{1,3}(?:suoi\s{1,3})?dati|le
                     r"all\s{1,3}(?:the\s{1,3}|its\s{1,3}|his\s{1,3}|her\s{1,3})?(?:details|data|columns|information|info)|allen\s{1,3}(?:daten|angaben)|toutes\s{1,3}les\s{1,3}(?:donn[ée]es|informations)|todos\s{1,3}los\s{1,3}datos|todos\s{1,3}os\s{1,3}dados)\b")
 _COMINCIA = re.compile(r"(?i)(?<![\w'])(?:(?:e\s{1,3})?dentro(?:\s{1,3}(?:ci\s{1,3}(?:metti|scrivi|vanno|voglio|siano)|scrivi(?:ci)?|metti(?:ci)?))?|(?:con|coi|col)(?:\s{1,3}(?:dentro|sopra|scritt[oiae](?:\s{1,3}(?:sopra|dentro))?))?|(?:dove|in\s{1,3}cui|che)\s{1,3}(?:ci\s{1,3}(?:sia(?:no)?|metti|scrivi)|scrivi|metti|"
                        r"c'\s?[eè](?:\s{1,3}scritto)?|contenga(?:no)?|riporti(?:no)?)|contenent[ei]|scrivici|mettici|with|containing|showing|mit|avec|contenant|con|com)(?![\w'])\s{0,3}:?")
-_UN_POSTO = re.compile(rf"(?i),?\s{{0,3}}(?:e\s{{1,3}})?(?:(?:mett|salv|tien|port)\w{{1,7}}\s{{1,3}}(?:tutt[ie]\s{{1,3}})?|save\s{{1,3}}(?:it|them)\s{{1,3}}|put\s{{1,3}}(?:it|them)\s{{1,3}})?(?:{dove_scriverlo._IN}\s{{1,3}}{dove_scriverlo._UNA_CARTELLA}{dove_scriverlo._CHIAMATA}\s{{1,3}}(?:«[^»\n]{{1,80}}»|\"[^\"\n]{{1,80}}\"|“[^”\n]{{1,80}}”|[^\s,.;:]{{1,40}}(?:\s[A-ZÀ-Þ0-9][^\s,.;:]{{0,30}}){{0,5}})"
+# «sempre in quella cartella», «lì dentro», «nella stessa cartella»: dice dove, non che cosa ci va scritto
+_LI_DENTRO = re.compile(r"(?i),?\s{0,3}(?:(?<![\w'])e\s{1,3})?(?:(?:mett|salv|tien|lasci)\w{1,7}\s{1,3})?(?:sempre\s{1,3}|tutt[oie]\s{1,3}|poi\s{1,3}){0,2}(?<![\w'])(?:(?:in|nella|dentro(?:\s{1,3}(?:a|al|alla))?|accanto\s{1,3}a(?:ll')?)\s{0,3}(?:quella|questa|la\s{1,3}stessa|stessa|medesima)\s{1,3}(?:stessa\s{1,3})?cartella"
+                        r"|l[iì]\s{1,3}(?:dentro|accanto|vicino|in\s{1,3}mezzo)|sempre\s{1,3}l[iì]|(?:in|into|to)\s{1,3}(?:the\s{1,3}same|that(?:\s{1,3}same)?|this)\s{1,3}folder|(?:im\s{1,3}selben|in\s{1,3}(?:demselben|diesem|denselben))\s{1,3}ordner|dans\s{1,3}(?:le\s{1,3}m[êe]me|ce)\s{1,3}dossier"
+                        r"|en\s{1,3}(?:la\s{1,3}misma|esa|esta)\s{1,3}carpeta|n(?:a\s{1,3}mesma|essa|esta)\s{1,3}pasta)(?![\w'])")
+_UN_POSTO = re.compile(rf"(?i),?\s{{0,3}}(?:(?<![\w'])e\s{{1,3}})?(?:(?:mett|salv|tien|port)\w{{1,7}}\s{{1,3}}(?:tutt[ie]\s{{1,3}})?|save\s{{1,3}}(?:it|them)\s{{1,3}}|put\s{{1,3}}(?:it|them)\s{{1,3}})?(?:{dove_scriverlo._IN}\s{{1,3}}{dove_scriverlo._UNA_CARTELLA}{dove_scriverlo._CHIAMATA}\s{{1,3}}(?:«[^»\n]{{1,80}}»|\"[^\"\n]{{1,80}}\"|“[^”\n]{{1,80}}”|[^\s,.;:]{{1,40}}(?:\s[A-ZÀ-Þ0-9][^\s,.;:]{{0,30}}){{0,5}})"
                        rf"|(?:sul(?:la)?|nel(?:la)?|nei|on|auf|im|sur|dans|en|no|na)\s{{1,3}}(?:(?:mio|mia|miei|my|the|meinem?|mon|mes|el|mi)\s{{1,3}})?(?:{dove_scriverlo._NOTE})\b)(?:,\s{{0,3}}che\s{{1,3}}(?:[eè]'?|c'\s?[eè]'?|sta|esiste)(?:\s{{1,3}}gi[aà])?(?:\s{{1,3}}l[iì])?)?")
 _QUANTE_RIGHE = re.compile(r"(?i)\b(?P<n>\d|due|tre|quattro|cinque|sei|sette|otto|two|three|four|five|six|seven|eight|zwei|drei|vier|f[üu]nf|sechs|deux|trois|quatre|cinq|dos|cuatro|cinco|seis|duas|tr[êe]s)\s{1,3}(?:righe|lines|zeilen|lignes|l[íi]neas|linhas)\b")
 _NUMERI = {**{str(n): n for n in range(1, 10)}, "due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "sette": 7, "otto": 8, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "zwei": 2, "drei": 3, "vier": 4, "funf": 5, "sechs": 6,
            "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "dos": 2, "cuatro": 4, "cinco": 5, "seis": 6, "duas": 2, "tres": 3}
-_SI_BUTTA = re.compile(r"(?i)\A(?:(?:e|poi|tutt[ie]|mett\w{1,6}|salv\w{1,6}|save|put|them|it|un[oa]\s{1,3}(?:per|sotto)\s{1,3}(?:riga|l'altr[oa])|(?:ognun[oa]|ciascun[oa])\s{1,3}(?:su|in)\s{1,3}una\s{1,3}riga|a\s{1,3}capo|(?:in|nell')\s?(?:quest'?\s?)?ordine|one\s{1,3}per\s{1,3}line|"
+_SI_BUTTA = re.compile(r"(?i)\A(?:(?:e|poi|tutt[ie]|mett\w{1,6}|salv\w{1,6}|save|put|them|it|un[oa]\s{1,3}(?:per|sotto)\s{1,3}(?:riga|l'altr[oa])|(?:ognun[oa]|ciascun[oa])\s{1,3}(?:su|in)\s{1,3}una\s{1,3}riga|a\s{1,3}capo|un[oa]?\s{1,3}(?:(?:file|foglio|documento)\s{1,3})?(?:per|a)\s{1,3}(?:file|foglio|documento|ognun[oa]|ciascun[oa]|testa)|ognun[oa]\s{1,3}nel\s{1,3}suo(?:\s{1,3}file)?|separat[ie]|one\s{1,3}(?:each|per\s{1,3}(?:file|page|member|person))|(?:in|nell')\s?(?:quest'?\s?)?ordine|one\s{1,3}per\s{1,3}line|"
                         r"basta|e\s{1,3}basta|nient'altro|solo\s{1,3}questo|please|per\s{1,3}favore|grazie|ecc\.?|eccetera)\s{0,3})*\Z")
 
 
 def _voci(v: dict, t: str) -> list[str] | None:
     """Che cosa va scritto dentro, con le parole dell'utente: «titolo», «autore». None = non l'ha detto. ["*"] = tutta la riga."""
-    togli = lambda x: _UN_POSTO.sub(" ", _NOME_DETTO.sub(" ", x))  # noqa: E731
+    togli = lambda x: _UN_POSTO.sub(" ", _LI_DENTRO.sub(" ", _NOME_DETTO.sub(" ", x)))  # noqa: E731
     pezzi = [togli(t[v["dopo"]:v["a"]])]
     seguente = next((x for x in _frasi(t) if x[0] >= v["a"]), None)   # «Dentro ci voglio il nome e la quota.»
     if seguente and re.match(r"(?i)\s{0,3}(?:e\s{1,3})?(?:(?:in|su)\s{1,3}(?:ognun[oa]|ciascun[oa]|ogni\s\w{1,20})\s{1,3})?(?:dentro|ci\s{1,3}(?:voglio|vorrei|vanno|metti|scrivi)|scrivici|mettici|(?:ognun[oa]|ciascun[oa]|ogni\s\w{1,20})\s{1,3}(?:deve|avr[aà]|ha|con)|"
@@ -291,6 +295,9 @@ def _quali_colonne(voci: list[str] | None, colonne: list[str], nome: list[int]) 
     if voci == ["*"]:
         return [(c, [i]) for i, c in enumerate(colonne) if not _NUMERO_D_ORDINE.fullmatch(c.strip())]
     fuori, usate = [], set()
+    for x in [x for x in voci if _colonna(x, colonne) is None and not _IL_NOME.fullmatch(x) and 2 <= len(x.split()) <= 5]:   # «con nome telefono e quota»: le virgole non le mette nessuno
+        if all(_IL_NOME.fullmatch(y) or _colonna(y, colonne) is not None for y in x.split()):
+            voci = [z for y in voci for z in (x.split() if y == x else [y])]
     cognome = any(_radici(x) == {"cognom"} for x in voci)
     for x in voci:
         i = _colonna(x, colonne)
@@ -439,7 +446,7 @@ def _condizioni(v: dict, t: str, colonne: list[str], righe: list[list[str]], man
                 continue
             return True
     resto = re.sub(r"[^\s,;«»()]{1,80}\.\w{2,5}\b", " ", t[v["resto"][0]:v["resto"][1]])   # «di classe.xlsx»: il nome del file non e' una condizione
-    resto = re.split(r"[,.;:!?(\n]", _UN_POSTO.sub(" ", _NOME_DETTO.sub(" ", resto)))[0]
+    resto = re.split(r"[,.;:!?(\n]", _UN_POSTO.sub(" ", _LI_DENTRO.sub(" ", _NOME_DETTO.sub(" ", resto))))[0]
     if v["prima"]:   # «un file per ogni alunno con nome e classe»: quello che ci va dentro. «Un file per ogni alunno con allergie»: non si sa
         dentro = _COMINCIA.search(resto)
         una = re.findall(r"[^\W\d_]{2,}", resto[dentro.end():]) if dentro else []
