@@ -84,6 +84,7 @@ def chi(stato: dict) -> list | None:
 
 # ---------------------------------------------------------------- le regole di questo sito
 
+_UN_MASSIMO = re.compile(r"\b(?:massimo|max|fino a|non piu di|al massimo|maximum|max|up to|no more than|at most)\s(?:di\s|of\s)?(\d{1,2})\s(?:persone|posti|bigliett\w|ospiti|copert\w|partecipanti|passeggeri|people|guests|tickets|seats|persons)\b")
 _CON_UN_ETA = re.compile(r"(?<![\d.,:/€$£-])\d{1,2}(?!\d|[.,:]\d|\s?(?:€|\$|£|euro?\b|%))")
 _TITOLO_PREZZI = re.compile(r"\b(?:tariff\w+|prezz[oi]|bigliett\w+|ingress[oi]|listino|costi|prices?|fares?|tickets?|admission|rates)\b")
 _SOLO_UN_PREZZO = re.compile(r"\W{0,9}(?:(?:ingresso|biglietto|entrata)\s)?(?:gratis|gratuit[oaie]|free|omaggio|(?:€|\$|£)\s?\d{1,4}(?:[.,]\d{1,2})?|\d{1,4}(?:[.,]\d{1,2})?\s?(?:€|\$|£|euro?|eur)|-?\s?\d{1,2}\s?%)\W{0,9}")
@@ -186,12 +187,20 @@ def _di_un_altro(elenco: dict, nomi, bottone: str) -> bool:
     return False
 
 
+def _al_massimo(stato: dict, sito: str) -> int:
+    """Quanti ne prende il sito in una volta, se nelle ultime due pagine lo dice."""
+    pagine = [t[:20_000] for t in (stato.get("letti_pc") or [])[-6:] if isinstance(t, str) and sito and sito in t][-2:]
+    return min((int(m[1]) for t in pagine for m in _UN_MASSIMO.finditer(pc_pagina.piano(t))), default=chi_viene.PER_SEMPRE)
+
+
 def nel_modulo(stato: dict, nome: str, a: dict, elenco: dict, dette=()) -> tuple[list[dict], dict]:
     """([i campi da correggere], {campo: valore} di tutti quelli che parlano di quante persone). ([], {}) = non si sa, e non si tocca niente."""
     sito = _sito(stato, a) if nome.startswith("pc_browser_") else ""
     if sito in (stato.get("persone_rifiutate") or ()) or not any(chi_viene._campo(v[1], "").tipo for v in elenco.values() if v[1] and v[0] in ("campo di testo", "menu a tendina")) or not (gente := chi(stato)):
         return [], {}
     if any(_SOLO_POSTI.fullmatch(pc_pagina.piano(v[1])) for v in elenco.values() if v[1]) and _IN_PARCHEGGIO.search(pc_pagina.piano(f"{estranei.chiesto_da_lui(stato)[:4000]} {sito}")):
+        return [], {}
+    if _al_massimo(stato, sito) < len(gente):   # «massimo 4 persone per prenotazione»: se l'AI ne ha messe meno, sa perche'
         return [], {}
     voluti = chi_viene.conto(gente, _regole(stato, sito, dette=dette), elenco, elenco_visto.scelte(stato, nome, a))
     return [{"numero": n, "nome": v[1], "testo": voluti[v[1]]} for n, v in sorted(elenco.items()) if v[1] in voluti and not _uguale(v[2], voluti[v[1]])], voluti
@@ -334,14 +343,19 @@ def storto(stato: dict) -> tuple:
     """Quello che il sito ha accettato, confrontato con quello che ha detto l'utente: ("quanti", 5, 4) = partito per cinque, e sono in quattro; ("campo", «Adulti», «2», «3»). () = torna, o non si sa."""
     if not (moduli := stato.get("moduli_spediti")) or not (gente := chi(stato)):
         return ()
+    contati: dict[str, list] = {}
     for m in moduli:
-        if not (quanti := _per_quanti(m["elenco"], m["dice"], estranei.chiesto_da_lui(stato), m["sito"])):
-            continue
+        if quanti := _per_quanti(m["elenco"], m["dice"], estranei.chiesto_da_lui(stato), m["sito"]):
+            contati.setdefault(m["sito"], []).append((quanti, m))
+    for tutti in contati.values():   # di ogni sito vale l'ultimo: il primo puo' averlo corretto. «Massimo quattro per prenotazione», e in sei sono 4 e 2
+        quanti, m = tutti[-1]
         voluti = {} if m["sito"] in (stato.get("persone_rifiutate") or ()) else chi_viene.conto(gente, _regole(stato, m["sito"], m["dice"]), m["elenco"])
         numeri = {t: [chi_viene._numero(v) or 0 for n, v in voluti.items() if chi_viene._campo(n, "").tipo == t] for t in ("totale", "adulti", "minori", "anziani")}
         # il piccolo in braccio c'e' chi lo conta e chi no: se il sito l'ha scritto il conto lo sa, se no si tace
         dovuti = sum(numeri.pop("totale")) or sum(map(sum, numeri.values())) or (0 if any(p.eta is not None and p.eta <= 3 for p in gente) else len(gente))
         if dovuti and quanti != dovuti:
+            if sum(q for q, _m in tutti) == dovuti:
+                continue
             return ("quanti", quanti, dovuti)
         for _n, nome, dentro in m["elenco"].values():
             if nome in voluti and chi_viene._campo(nome, "").tipo in ("adulti", "minori", "anziani") and not _uguale(dentro, voluti[nome]):

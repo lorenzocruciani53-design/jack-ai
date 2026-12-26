@@ -371,6 +371,16 @@ ver("tre eta' per due ragazzi: non si sa", eta(RAGAZZI, "Quanti anni hanno i rag
 s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "1", "9"), PREME, "Fatto.", chiesto="no, in 5: viene anche mia suocera", prima=DOMANDA("Prenoto per 4 persone, 3 adulti e 1 ragazzo di 9 anni. Va bene?", CHIESTO))
 ver("«no, in 5»: i numeri dell'AI restano, e niente nota", s.chi() == [("4", "1", "9")] and "Attenzione: nel modulo" not in r, (s.chi(), r[-400:]))
 
+# ---- in sei, e il sito ne prende quattro per volta: due prenotazioni, e insieme tornano. Se ne ha corretta una, vale l'ultima
+def spediti(quanti_sono, *numeri):
+    return Q.storto({"parole_sue": f"Prenota un tavolo alla Trattoria Verdolini, siamo in {quanti_sono}", "moduli_spediti": [{"sito": "trattoria-verdolini.test", "elenco": {1: ("campo di testo", "Persone", n)}, "dice": []} for n in numeri]})
+for nome, viste, volute in (("quattro e due", spediti(6, "4", "2"), ()), ("solo i primi quattro", spediti(6, "4"), ("quanti", 4, 6)), ("quattro e quattro", spediti(6, "4", "4"), ("quanti", 4, 6)), ("cinque, poi corretta a quattro", spediti(4, "5", "4"), ()), ("quattro, poi rimandata per cinque", spediti(4, "4", "5"), ("quanti", 5, 4)),
+                            ("andata e ritorno, quattro e quattro", spediti(4, "4", "4"), ())):
+    ver(f"piu' moduli allo stesso sito, {nome}", viste == volute, viste)
+for quanti_sono, scritto, detto_dal_sito, voluto in ((6, "4", "Massimo 4 persone per prenotazione", {}), (6, "4", "Si prenota online fino a 8 persone", {"Persone": "6"}), (4, "5", "Massimo 4 persone per prenotazione", {"Persone": "4"}), (6, "4", "Cucina di casa", {"Persone": "6"})):
+    st = {"parole_sue": f"Prenota un tavolo alla Trattoria Verdolini, siamo in {quanti_sono}", "browser_dove": {"1": "trattoria-verdolini.test"}, "letti_pc": [f"Browser di Jack, mano 1: «Trattoria Verdolini» (https://trattoria-verdolini.test/prenota). Usa questi numeri:\n1. campo di testo: Persone\nNella pagina c'è scritto:\n· {detto_dal_sito}"]}
+    ver(f"«{detto_dal_sito}», in {quanti_sono}: {voluto or 'i numeri li mette chi legge'}", Q.nel_modulo(st, "pc_browser_clicca", {"mano": 1}, {1: ("campo di testo", "Persone", scritto)})[1] == voluto, Q.nel_modulo(st, "pc_browser_clicca", {"mano": 1}, {1: ("campo di testo", "Persone", scritto)}))
+
 # ---- a tappe conta il numero detto per quella tappa: due biglietti del museo non diventano quattro perche' il tavolo e' per quattro
 def in_tappa(tappe_, k, ripreso="", tutto=""):
     tutto = tutto or ". ".join(tappe_)
