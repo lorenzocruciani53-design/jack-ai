@@ -3,7 +3,8 @@
 Riprovando nomi_da_dentro.py con altre frasi: la lista era capita e il resto no, e la chiamata pronta, con scritto «non cambiarli», dava «Neri Ada» a chi voleva «Neri-Ada» o «NERI ADA», e «Neri» a chi
 aveva detto «cognome e iniziale del nome». Un nome incompleto dato per certo e' peggio di niente. Qui si guarda tutto quello che viene dopo la lista, un pezzo di frase alla volta:
 - quello che si capisce si applica: maiuscolo o minuscolo, il segno in mezzo, come si scrive la data, una parola o un dato da mettere davanti o in fondo a tutti;
-- quello che dipende da qualcosa («a quelli firmati aggiungi FIRMATO», «se manca il nome metti solo il cognome») resta all'AI: i nomi sono gia' fatti, e accanto c'e' la frase dell'utente;
+- quello che dipende da qualcosa: «a quelli firmati aggiungi FIRMATO» si chiede all'AI documento per documento, si' o no, due volte (nomi_da_dentro.py), e il nome lo compone il codice; vale_per() decide da solo per
+  il mese, la classe e l'importo. «Se manca il nome metti solo il cognome»: i nomi completi sono gia' fatti, e per gli altri l'AI ha accanto la frase dell'utente;
 - quello che parla dei nomi e non si capisce («e un numero progressivo», «senza la sezione»): nomi_da_dentro.py tace, e si va avanti come prima.
 E' leggi(). prima_vederli(): «fammi prima vedere come verrebbero»: i nomi pronti si fanno leggere all'utente, e nessuno li cambia finche' non dice di si'. Solo regole. Sta sul server."""
 from __future__ import annotations
@@ -67,7 +68,7 @@ _SCRITTE = re.compile(r"[«\"“][^«»\"“”\n]{1,60}[»\"”]|(?<!\w)(?-i:[A
 _NEL_TESTO = re.compile(r"\b(?:al|nel|sul|in ogni|a ogni|dentro al?|to the|in the|in each)\s(?:document\w|tema|testo|pagina|foglio|document|page|text)\b", _I)
 # «togli srl e spa» e' dei nomi, «togli i doppioni» e «toglili dal Desktop» no
 _TOGLIE = re.compile(r"\s{0,3}(?:togli(?:ere|endo|amo)?|leva(?:re|ndo)?|elimina(?:re|ndo)?|rimuov(?:i|ere|endo)|cancella(?:re|ndo)?|remove|drop|delete|strip)\s{1,3}(?!(?:(?:i|il|le|la|gli|tutti|the|all|any)\s{1,3}){0,2}(?:doppi|duplic|file|document|copi|vecchi|original|cartell|quell|temi|fattur|old|those))", _I)
-_COMANDO = re.compile(rf"\s{{0,3}}(?:{_VERBO}|(?:{tappe._ALTRE})(?![\w-]))", _I)
+_COMANDO = re.compile(rf"\s{{0,3}}(?!aprile\b)(?:{_VERBO}|(?:{tappe._ALTRE})(?![\w-]))", _I)
 _NON_COMANDA = re.compile(r"\s{0,3}(?:mett|scriv|aggiung|usa|lasci|tieni|fai in modo|numer|abbrevi|accorci|punta|togli|leva|rimuov|cambia|sostitu|add|append|put|write|use|keep|make sure|number|shorten|abbreviat|remove|drop|replace)", _I)
 _DA_DOVE = re.compile(r"\b(?:scritt\w|dentro|trov\w+|legg\w+|all['’]inizio|in cima|in alto|prim[ae] (?:rig[ah]\w?|pagin[ae])|intestazion\w|contenut\w|stann?o|c['’](?:è|e)|ci sono|pres[aoie]|ricav\w+|guard\w+|found|written|inside|top|first (?:line|page)|steht|oben|écrit\w*|escrit\w+)\b|"
                       r"\bh(?:a|anno)\s{1,3}(?:messo|firmato|indicato)\b|\b(?:attent[oaie]|occhio|careful|watch out|mind)\b|"
@@ -138,20 +139,22 @@ def _cosa(t: str, p: int, posto: bool) -> tuple[list[dict], int] | None:
     pezzi, _segni, fini = N._lista(t, q)
     if pezzi:
         return N._insieme(pezzi, _segni)[0], fini[-1]
+    if q > p and (m := _UNA_PAROLA.match(t, q)) and m["w"].isupper():   # «metti davanti la M»
+        return [{"che": "fisso", "testo": m["w"], "di": [], "detto": m["w"]}], m.end()
     if (m := _UNA_PAROLA.match(t, p)) and not N._NON_E_LA_SCRITTA.match(m["w"]) and not re.match(r"(?i)(?:ci|gli|mi|vi|qualcosa|niente|nulla|altro|something|nothing)\Z", m["w"]) and (_DOPO_POSTO.match(t, m.end()) or len(m["w"]) > 1 and m["w"].isupper() or posto and _E_FINITA.match(t, m.end())) and not _COMANDO.match(m["w"]):
         return [{"che": "fisso", "testo": m["w"], "di": [], "detto": m["w"]}], m.end()
     return None
 
 
 def _aggiunta(t: str) -> dict | None:
-    """{"pezzi", "davanti", "tutti"}: «aggiungi TEMA in fondo», «con la data davanti». tutti = non dipende da niente."""
+    """{"pezzi", "davanti", "tutti", "altre"}: «aggiungi TEMA in fondo», «con la data davanti». tutti = non dipende da niente; altre = le parole che dicono da che cosa."""
     for m in (*_AGGIUNGI.finditer(t), *((s,) if (s := _SENZA_VERBO.match(t)) else ())):
         posto = next((m[k] for k in ("p0", "p1") if m.groupdict().get(k)), "")
         if re.search(r"(?i)\b(?:non|senza|mai|don['’]?t|never|without)\s{1,3}\Z", t[:m.start()][-10:]):   # «non aggiungere altro»
             continue
         if not (cosa := _cosa(t, m.end(), bool(posto))):
             if m.re is _AGGIUNGI and (posto := posto or (x[0] if (x := re.search(_POSTO, t[m.end():], _I)) else "")):   # «ci metti PRATICA davanti»: che cosa, lo vede l'AI
-                return {"pezzi": [], "davanti": False, "tutti": False, "poi": bool(re.match(r"(?i)alla fine|at the|am ende|al final|no final|à la fin", posto))}
+                return {"pezzi": [], "scritta": bool(re.match(r"\s{0,3}[A-ZÀ-Ý]{2,20}(?![^\W_])", t[m.end():]))}
             continue
         pezzi, fine = cosa
         if d := _DOPO_POSTO.match(t, fine):
@@ -159,7 +162,7 @@ def _aggiunta(t: str) -> dict | None:
         if not posto and m.re is _SENZA_VERBO:
             continue
         altre = [p for p in re.findall(r"[^\W_]+", liscio(t[:m.start()] + " " + t[fine:])) if p not in _PER_TUTTI]
-        return {"pezzi": pezzi, "davanti": bool(_E_DAVANTI.search(posto)), "tutti": not altre}
+        return {"pezzi": pezzi, "davanti": bool(_E_DAVANTI.search(posto)), "tutti": not altre, "altre": altre}
     return None
 
 
@@ -245,7 +248,7 @@ def _detto_prima(testi: list[str], pezzi: list[dict], r: dict) -> bool:
 
 
 def leggi(chiesto: str, frase: str, dopo: str, pezzi: list[dict], testa: str = "") -> dict | None:
-    """{"lettere": {…}, "segno", "ovunque", "data", "davanti": […], "fondo": […], "da_vedere": [frasi], "se_manca": frase}. None = parla dei nomi, e non si capisce."""
+    """{"lettere": {…}, "segno", "ovunque", "data", "davanti": […], "fondo": […], "da_vedere": [{"frase", "pezzi", "davanti", "altre"}], "se_manca": frase}. None = parla dei nomi, e non si capisce."""
     from . import nomi_da_dentro as N
     r = {"lettere": {}, "segno": "", "ovunque": False, "data": None, "davanti": [], "fondo": [], "da_vedere": [], "se_manca": ""}
     tutte = N._frasi(chiesto)
@@ -291,12 +294,15 @@ def leggi(chiesto: str, frase: str, dopo: str, pezzi: list[dict], testa: str = "
             nudo = _SCRITTE.sub(" ", pulito)   # «aggiungi «lista» in fondo» non chiede una lista
             altro = bool(_ALTRO_LAVORO.search(nudo) or _NEL_TESTO.search(nudo) or _COMANDO.match(pulito) and not _NON_COMANDA.match(pulito))
             if not altro and (x := _aggiunta(pulito)):
-                if not x["pezzi"] and x["poi"]:   # «alla fine metti la musica», «alla fine metti il voto»: nel nome, o dopo aver finito?
-                    return None
+                if not x["pezzi"]:   # «alla fine metti il voto»: nel nome, o dopo aver finito? «davanti ci metti PRATICA»: quella parola, o il suo numero? Questo lo vede l'AI
+                    if not x["scritta"]:
+                        return None
+                    r["da_vedere"].append({"frase": f"{prima}, {pulito}" if prima else pulito, "pezzi": [], "davanti": False, "altre": []})
+                    continue
                 if x["tutti"] and not prima:
                     r["davanti" if x["davanti"] else "fondo"] += x["pezzi"]
                 else:
-                    r["da_vedere"].append(f"{prima}, {pulito}" if prima else pulito)
+                    r["da_vedere"].append({"frase": f"{prima}, {pulito}" if prima else pulito, "pezzi": x["pezzi"], "davanti": x["davanti"], "altre": re.findall(r"[^\W_]+", liscio(prima)) + x["altre"]})
                 continue
             if _TOGLIE.match(pulito):
                 return None
@@ -311,3 +317,33 @@ def leggi(chiesto: str, frase: str, dopo: str, pezzi: list[dict], testa: str = "
             if _PRETESE.search(pulito) or N._CAMPO.search(pulito) or subito:
                 return None
     return r
+
+
+# ---- «a quelle di marzo», «a quelli della 2B», «a quelli sopra i 100 euro»: lo vede il codice
+_DEL_MESE = re.compile(r"\b(?:(?:d(?:i|el|ella)|of|from)\s{1,3}|dell['’]\s{0,2})(?:(?:mese|classe|anno|month|class|year)\s{1,3}(?:di\s{1,3})?)?(?P<x>[^\W_]{1,20})(?:\s{1,3}(?P<anno>(?:19|20)\d\d))?(?![^\W_])", _I)
+_SCADE = re.compile(r"\b(?:scad\w{2,6}|expir\w{1,4})\s{1,3}(?:ad?|in|nel|di|del)\s{1,3}(?:(?:mese|anno)\s{1,3}(?:di\s{1,3})?)?(?P<x>[^\W_]{1,20})(?:\s{1,3}(?P<anno>(?:19|20)\d\d))?(?![^\W_])", _I)
+_COSE = re.compile(r"(?:document|tem|compit|verific|polizz|pratic|fattur|ricevut|scontrin|bollett|contratt|preventiv|verbal|curricul|referto|refert|cedolin|bust|invoic|receipt|contract|quote|polic|essay)[^\W\d_]{0,5}|files?", _I)
+_SOGLIA = re.compile(r"\b(?:(?P<su>sopra|oltre|pi[uù] di|superior\w a|maggior\w di|over|above|more than)|(?P<giu>sotto|meno di|inferior\w a|minor\w di|under|below|less than))\s{1,3}(?:(?:i|gli|ai|the)\s{1,3})?(?:€\s?|euro\s)?(?P<n>\d[\d.,]{0,9}\d|\d)\s{0,3}(?:€|euro?\b)", _I)
+_CHI_SONO = frozenset("alla alle allo agli quelli quelle quello quella se e è sono the those ones del della dello dei delle dell di mese classe anno euro eur totale importo of from class month year che hanno ha".split()) | _PER_TUTTI
+
+
+def vale_per(d: dict, testo: str) -> bool | None:
+    """Quell'aggiunta va in questo documento? None = bisogna leggerlo: lo si chiede."""
+    from . import nomi_da_dentro as N, numeri_in_ordine
+    testa = liscio(testo[:800])
+    # «alle fatture di marzo»: la parola «fatture» non toglie niente se il documento dice di essere una fattura
+    resto = lambda m: [p for p in d["altre"] if p not in _CHI_SONO and p not in re.findall(r"[^\W_]+", liscio(m[0])) and not (_COSE.fullmatch(p) and (p[:-1] in testa or p[:4] in ("file", "docu")))]  # noqa: E731
+    if (m := _SOGLIA.search(d["frase"])) and not resto(m):
+        quanto = numeri_in_ordine.importo_di(testo)[0]
+        return None if quanto is None else quanto > numeri_in_ordine._valore(m["n"]) if m["su"] else quanto < numeri_in_ordine._valore(m["n"])
+    for m in (*_SCADE.finditer(d["frase"]), *_DEL_MESE.finditer(d["frase"])):
+        x = liscio(m["x"])
+        if resto(m):
+            continue
+        if x in N._MESI or re.fullmatch(r"(?:19|20)\d\d", x):
+            quando = N.date_di(testo, ["scadenza"] if m.re is _SCADE else [])[0]
+            return None if not quando else (x not in N._MESI or quando.month == N._MESI.index(x) + 1) and str(quando.year) == (m["anno"] or (x if x.isdigit() else str(quando.year)))
+        if N._CLASSE.fullmatch(m["x"]):
+            sue = N._classe_di(N._righe(testo))
+            return None if len(sue) != 1 else liscio(N._bella_classe(sue[0])) == liscio(N._bella_classe(m["x"]))
+    return None
