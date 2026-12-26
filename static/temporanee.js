@@ -143,6 +143,7 @@
   // Quello che il server sa e qui non e' ancora arrivato: risposta fermata, connessione caduta, chat lasciata mentre Jack scriveva.
   async function allinea(v) {
     if (!v.inVolo) return v;
+    const erano = v.messaggi.length;
     const corso = await reteVera(`/api/chat/in-corso?conv=${v.id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const r = await reteVera(`/api/conversations/${v.id}/messages`).catch(() => null);
     if (!corso || !r) return v; // senza rete: si riprova
@@ -150,7 +151,8 @@
       const loro = (await r.json()).messages || [];
       if (loro.length) v.messaggi = loro;
     }
-    if (!corso.in_corso) v.inVolo = 0;
+    // Non e' in corso: o ha finito, o con la rete lenta la domanda non e' ancora arrivata. Si smette di cercarla solo se la risposta c'e', o dopo un minuto.
+    if (!corso.in_corso && (v.messaggi.length > erano || Date.now() - v.inVolo > 60e3)) v.inVolo = 0;
     segnaTempo(v);
     await salva(v);
     portaQui(v);

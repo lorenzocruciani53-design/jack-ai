@@ -133,7 +133,7 @@ async def main():
         await s.valuta("inviaMessaggio('Vai piano piano', []); 1")
         await asyncio.sleep(1)
         await s.valuta(f"apriConversazione('{storage_normale}'); 1")
-        chk("la risposta arriva anche se guardi un'altra chat", await s.finche(f"JackTemporanee.voci.get('{tid}').messaggi.length === 6", 20), await s.valuta(f"JackTemporanee.voci.get('{tid}').messaggi.length"))
+        chk("la risposta arriva anche se guardi un'altra chat", await s.finche(f"JackTemporanee.voci.get('{tid}').messaggi.length === 6", 20), await s.valuta(f"[JackTemporanee.voci.get('{tid}').messaggi.length, JackTemporanee.voci.get('{tid}').inVolo, Date.now(), inviandoOra, document.hidden]"))
         chk("la chat normale non se ne accorge", len(storage.tutti_messaggi(storage_normale)) == 2)
         await s.valuta(f"apriConversazione('{tid}')")
 
