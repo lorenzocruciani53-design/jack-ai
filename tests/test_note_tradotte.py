@@ -53,7 +53,7 @@ for strana in ("", None, "Attenzione: ", "Attenzione: qualcosa che non conosco."
 
 # ---- nessuna nota dimenticata: i pezzi scritti nel codice devono essere tutti qui
 TUTTE = " ".join(f[0] for f in (*N.FRASI, *N.PEZZI))
-for modulo in ("fine_lavoro", "ai_router", "mai_salvato", "nessuno_fuori", "quello_giusto", "spunte", "appunti_interi", "in_ordine"):
+for modulo in ("fine_lavoro", "ai_router", "mai_salvato", "nessuno_fuori", "quello_giusto", "spunte", "appunti_interi", "in_ordine", "due_colonne"):
     for nodo in ast.walk(ast.parse((RADICE / "app" / f"{modulo}.py").read_text(encoding="utf-8"))):
         if not isinstance(nodo, (ast.Return, ast.Assign)) or not nodo.value or not any(isinstance(x, ast.Constant) and isinstance(x.value, str) and "Attenzione: " in x.value for x in ast.walk(nodo.value)):
             continue

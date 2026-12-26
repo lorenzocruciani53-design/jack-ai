@@ -128,6 +128,7 @@ from . import al_posto_suo  # il passo che manca, quando l'app sa gia' qual e'
 from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' documenti: le somme le fa l'app
 from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
+from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
 from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma il programma, e le confronta con l'altro conto
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
@@ -5711,6 +5712,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         numero_detto.segna(stato, a, esito, await _foglio_com_e(stato, pc, a))
     if azione == "foglio" and any(v for _f, v in (stato.get("caselle_dette") or {}).values()):
         in_piu += await _caselle_dette(stato, pc, a, rileggi=True)
+    if due_colonne.serve(stato, azione, a, estranei.chiesto_da_lui(stato)):   # «e dimmi quali non tornano» (26/12/2026)
+        in_piu += await due_colonne.dopo(stato, a, esito, estranei.chiesto_da_lui(stato), lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
