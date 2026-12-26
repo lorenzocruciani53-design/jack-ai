@@ -5465,7 +5465,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "rinomina" and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato)) or nomi_inventati.fermo(stato, azione, a, estranei.intera(stato))):
             return no
         in_piu += nomi_inventati.rimasti(stato)
-        a = in_ordine.la_stessa(stato, azione, a)   # «Bruni Michela» e' «Michela Bruni»
+        a = in_ordine.la_stessa(stato, azione, in_ordine.con_l_arrivo(stato, azione, a))   # «Bruni Michela» e' «Michela Bruni»
         if azione == "sposta":   # divide una cartella con le sue regole: ognuno al posto suo, e quello che non voleva toccato resta li' (25/12/2026)
             if li := in_ordine.da_elencare(stato, a, estranei.intera(stato)):
                 elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40)

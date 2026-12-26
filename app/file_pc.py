@@ -818,15 +818,18 @@ def _piu_d_uno(t: str) -> list[str]:
     return pezzi if len(pezzi) > 1 and not any(c in t for c in "*?") and all("." in x and x.rsplit(".", 1)[-1].lower() in _ESTENSIONI for x in pezzi) else [t]
 
 
+_MANCANO: OrderedDict[str, list[str]] = OrderedDict()   # di quella prova, i file detti che non ci sono: si ridice dopo averla fatta
 _PROVE: OrderedDict[str, dict[Path, str]] = OrderedDict()   # quello che si e' fatto vedere all'utente, da rifare uguale dopo il suo «si'»
 
 
-def _come_visto(quali: list[Path], nomi: dict | None = None) -> dict:
+def _come_visto(quali: list[Path], nomi: dict | None = None, mancano=()) -> dict:
     """Il segno per rifare proprio quello che l'utente ha visto: quei file, e i nomi nuovi che ha letto («a.txt» → «primo.txt»)."""
     segno = secrets.token_hex(8)
     _PROVE[segno] = {p: (nomi or {}).get(p, "") for p in quali}
+    _MANCANO[segno] = list(mancano)
     while len(_PROVE) > 40:
         _PROVE.popitem(last=False)
+        _MANCANO.popitem(last=False)
     return {"come_prova": segno}
 
 
@@ -944,6 +947,26 @@ def _ovunque_sia(t: str, a: dict, cambiare: bool) -> Path:
         if str(exc).startswith("Non trovo") and (vero := _voleva_dire(None, t, a)):
             return vero
         raise
+
+
+def _quali_ci_sono(a: dict, cambiare: bool) -> tuple[list[Path], list[str]]:
+    """(quelli che ci sono, che cosa non va degli altri). Di cinque file uno non c'e' piu', o l'AI ne ha scritto male il nome: gli altri quattro si spostano lo stesso, e di quello si dice (26/12/2026:
+    non se ne muoveva nessuno). Se non ce n'e' nemmeno uno, l'errore di prima."""
+    detti = _elenco_di(a.get("file"))
+    if a.get("come_prova") or a.get("nomi") or len(detti) < 2:   # coi nomi nuovi ogni nome e' di quel file: o tutti o nessuno
+        return _quali(a, cambiare), list(_MANCANO.get(str(a.get("come_prova") or ""), ()))
+    try:
+        return _quali(a, cambiare), []
+    except Errore as exc:
+        ci_sono, no = [], []
+        for t in detti:
+            try:
+                ci_sono += _quali({**a, "file": [t]}, cambiare)
+            except Errore as uno:
+                no.append(str(uno))
+        if not ci_sono or len(no) > max(3, len(detti) // 2):   # quasi tutti sbagliati: e' la cartella che non e' quella
+            raise exc
+        return list(dict.fromkeys(ci_sono)), no
 
 
 def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list[Path]:
@@ -1250,7 +1273,7 @@ def sposta(a: dict, copia: bool = False) -> dict:
         return _smista(a, copia)
     if str(a.get("sostituisci")).lower() in _SI and (al_posto := _da_sostituire(a, quali := _quali(a, cambiare=False))) is not None:
         return _al_posto_di(quali[0], al_posto, a)
-    quali = _quali(a, cambiare=not copia)
+    quali, mancano = _quali_ci_sono(a, cambiare=not copia)
     if not copia:
         _solo_i_nuovi(quali, a)
     # «Documenti/Contratto 2026.pdf» come posto: e' la cartella E il nome nuovo, non una cartella che si chiama cosi'.
@@ -1276,10 +1299,10 @@ def sposta(a: dict, copia: bool = False) -> dict:
     da_fare = [p for p in quali if copia or p.parent != dove or p.name != come(p)]
     _stona(da_fare, a)
     if not da_fare:
-        return {"testo": f"Sono gia' in {bella(dove)}: {_elenco([p.name for p in quali])}.", "quanti": 0, "file": [p.name for p in quali], "in": bella(dove)}
+        return {"testo": f"Sono gia' in {bella(dove)}: {_elenco([p.name for p in quali])}." + (f" NON riusciti {len(mancano)}: " + " ".join(mancano[:8]) if mancano else ""), "quanti": 0, "file": [p.name for p in quali], "in": bella(dove)}
     if a.get("prova"):
-        return _anteprima("Copiare" if copia else "Spostare", da_fare, dove, not dove.is_dir(), ", ".join(f"«{p.name}» → «{come(p)}»" for p in da_fare[:20]) if nuovi else "", {p: come(p) for p in da_fare} if nuovi else None)
-    nuove, fatti, no, da_sapere = _crea(dove), [], [], []
+        return _anteprima("Copiare" if copia else "Spostare", da_fare, dove, not dove.is_dir(), ", ".join(f"«{p.name}» → «{come(p)}»" for p in da_fare[:20]) if nuovi else "", {p: come(p) for p in da_fare} if nuovi else None, mancano)
+    nuove, fatti, no, da_sapere = _crea(dove), [], list(mancano), []
     for p in da_fare:
         try:
             if copia:
@@ -1304,10 +1327,10 @@ def sposta(a: dict, copia: bool = False) -> dict:
             "in": bella(dove), "file": [q.name for _, q in veri], "erano": [p.name for p, _ in veri], "no": len(no)}
 
 
-def _anteprima(verbo: str, quali: list[Path], dove: Path | None = None, nuova: bool = False, altro: str = "", nomi: dict | None = None) -> dict:
+def _anteprima(verbo: str, quali: list[Path], dove: Path | None = None, nuova: bool = False, altro: str = "", nomi: dict | None = None, mancano=()) -> dict:
     """Quello che si farebbe, per la domanda all'utente: niente e' stato toccato."""
     da = {p.parent for p in quali}
-    return {**_come_visto(quali, nomi), "prova": True, "quanti": len(quali), "testo": f"{verbo} {_quanti(len(quali), 'elemento', 'elementi')}" + (f" da {bella(next(iter(da)))}" if len(da) == 1 else "")
+    return {**_come_visto(quali, nomi, mancano), "prova": True, "quanti": len(quali), "testo": f"{verbo} {_quanti(len(quali), 'elemento', 'elementi')}" + (f" da {bella(next(iter(da)))}" if len(da) == 1 else "")
             + (f" in {bella(dove)}{' (cartella nuova)' if nuova else ''}" if dove else "") + ": " + (altro or _elenco([p.name for p in quali], 20))}
 
 

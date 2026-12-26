@@ -104,6 +104,29 @@ for a, chiesto, come in (({"cartella": "Desktop/Uncinetto", "file": ["*.pdf"], "
 for strano in ({}, {"file": None}, {"file": 5, "in": 7}, {"file": ["*"], "cartella": None, "in": None}, {"file": [None, "*"], "in": ["x"]}):
     ver(isinstance(O.con_l_asterisco({"fatti_pc": [("x", None, None)]}, strano, None), str), f"dati storti: {strano}")
 
+# ---- «sposta» con la sola «cartella», ed era l'arrivo (24/12/2026: la stessa chiamata sbagliata quattro volte di fila)
+VISTO = {"fatti_pc": [("pc_file_leggi", "{}", "PC1: Desktop/Uncinetto (C:\\Users\\x\\Desktop\\Uncinetto): 1 cartella, 3 file.\n- Foto/ — vuota\n- borsa foto.jpg — 2 KB, oggi\n- presine foto.png — 2 KB, oggi\n- lista.txt — 1 KB, oggi")]}
+for a, voluto, come in (({"file": ["borsa foto.jpg", "presine foto.png"], "cartella": "Desktop/Uncinetto/Foto"}, ("Desktop/Uncinetto", "Desktop/Uncinetto/Foto"), "«cartella» era l'arrivo"),
+                        ({"file": "Lista.txt", "cartella": "Documenti"}, ("Desktop/Uncinetto", "Documenti"), "anche in un posto tutto diverso"),
+                        ({"file": ["borsa foto.jpg"], "cartella": "Desktop/Uncinetto"}, ("Desktop/Uncinetto", None), "stanno proprio li': manca l'arrivo, e lo si chiede"),
+                        ({"file": ["borsa foto.jpg"], "cartella": "Uncinetto"}, ("Uncinetto", None), "stanno proprio li', detta corta"),
+                        ({"file": ["borsa foto.jpg"], "cartella": "Desktop/Uncinetto", "in": "Desktop/Foto"}, ("Desktop/Uncinetto", "Desktop/Foto"), "c'e' gia' tutto"),
+                        ({"file": ["mai vista.jpg"], "cartella": "Desktop/Foto"}, ("Desktop/Foto", None), "un file mai visto: non si indovina"), ({"file": ["*.jpg"], "cartella": "Desktop/Foto"}, ("Desktop/Foto", None), "un gruppo: non si indovina"),
+                        ({"cartella": "Desktop/Uncinetto", "per": "tipo"}, ("Desktop/Uncinetto", None), "«per tipo» lo divide il PC"), ({"file": 5, "cartella": None}, (None, None), "dati storti")):
+    r = O.con_l_arrivo(VISTO, "sposta", a)
+    ver((r.get("cartella"), r.get("in")) == voluto, come, r)
+ver(O.con_l_arrivo(VISTO, "cestina", {"file": ["lista.txt"], "cartella": "Documenti"}) == {"file": ["lista.txt"], "cartella": "Documenti"} and O.con_l_arrivo({}, "sposta", {"file": ["lista.txt"], "cartella": "Documenti"}) == {"file": ["lista.txt"], "cartella": "Documenti"},
+    "solo per spostare o copiare, e solo se quei file li ha visti")
+pulita()
+d = SC / "Uncinetto"
+d.mkdir(parents=True)
+for n in ("borsa foto.jpg", "presine foto.png", "lista.txt"):
+    (d / n).write_text("x", encoding="utf-8")
+s = stato("Le foto della cartella Uncinetto mettile in Foto, lì dentro")
+leggi(s, azione="elenca", cartella="Desktop/Uncinetto")
+r = usa(s, azione="sposta", cartella="Desktop/Uncinetto/Foto", file=["borsa foto.jpg", "presine foto.png"])
+ver((d / "Foto" / "borsa foto.jpg").exists() and (d / "Foto" / "presine foto.png").exists() and (d / "lista.txt").exists(), "e le due foto ci vanno davvero, al primo colpo", r)
+
 for storto in (None, 5, "in Foto " * 700, "cartella Nocera con " * 300, "tutto quello che riguarda " * 200):
     t = time.time()
     O.regole(storto), O.capite(storto), O.dividi(storto, ["a.pdf"]), O.da_elencare({}, {"file": None}, storto), O.prima({"in_ordine": {"con_regole": True, "va_in": {"a": "B"}, "fermi": [], "file": ["a"], "cartella": "x"}}, {"file": 5 and None})

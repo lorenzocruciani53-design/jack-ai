@@ -487,7 +487,7 @@ def da_elencare(stato: dict, a: dict, chiesto) -> str:
 
 def _file(a: dict) -> list[str]:
     f = a.get("file")
-    return [str(x).strip() for x in ([f] if isinstance(f, str) else f or []) if str(x).strip()]
+    return [str(x).strip() for x in (f if isinstance(f, (list, tuple)) else [f] if f else []) if str(x).strip()]
 
 
 def _mossi(o: dict, a: dict) -> list[str]:
@@ -503,6 +503,19 @@ def _mossi(o: dict, a: dict) -> list[str]:
             n = liscio(pezzo.strip())
             fuori += [f for f in o["file"] if (fnmatch.fnmatch(liscio(f), n) if any(c in n for c in "*?") else n in (liscio(f), liscio(f.rpartition(".")[0])))]
     return list(dict.fromkeys(fuori))
+
+
+def con_l_arrivo(stato: dict, azione: str, a: dict) -> dict:
+    """«sposta» le foto, con la sola «cartella»: Foto. Quei file li ha visti nella cartella di sopra: Foto e' dove devono andare, non dove stanno (la stessa chiamata sbagliata quattro volte, 24/12/2026)."""
+    detti, sua = _file(a), str(a.get("cartella") or "").strip()
+    if azione not in ("sposta", "copia") or not sua or not detti or str(a.get("in") or "").strip() or a.get("per") or any(re.search(r"[\\/*?]", d) for d in detti):
+        return a
+    intera = lambda t: [liscio(p) for p in _PARTI.split(t) if p]  # noqa: E731
+    for n, _x, e in reversed([*(stato.get("fatti_prima") or []), *(stato.get("fatti_pc") or [])]):
+        dove, file = nomi_da_esempio.nell_elenco(str(e)) if n == "pc_file_leggi" else ("", [])
+        if dove and {liscio(d) for d in detti} <= {liscio(f.rstrip("/")) for f in file}:
+            return a if intera(dove)[-len(intera(sua)):] == intera(sua) else {**a, "in": sua, "cartella": dove}
+    return a
 
 
 def la_stessa(stato: dict, azione: str, a: dict) -> dict:
