@@ -170,6 +170,14 @@ FRASI = (
     ("In questa chat non mi risulta di aver mandato niente.",
      "As far as I can see, I haven't sent anything in this chat.", "Soweit ich sehe, habe ich in diesem Chat nichts gesendet.", "Dans cette conversation, je ne vois aucun envoi de ma part.",
      "En este chat no me consta haber enviado nada.", "Neste chat não me consta ter enviado nada."),
+    ("Attenzione: ne ho aggiunta una nuova, «{}», ma quella che volevi cambiare è rimasta com'era: «{}».",
+     "Careful: I added a new one, “{}”, but the one you wanted to change is still as it was: “{}”.", "Achtung: Ich habe einen neuen Eintrag angelegt, „{}“, aber der, den du ändern wolltest, ist noch wie vorher: „{}“.",
+     "Attention : j'en ai ajouté une nouvelle, « {} », mais celle que tu voulais changer est restée comme avant : « {} ».", "Atención: he añadido una nueva, «{}», pero la que querías cambiar sigue como estaba: «{}».",
+     "Atenção: adicionei uma nova, «{}», mas a que querias mudar ficou como estava: «{}»."),
+    ("L'ho appena cambiato io: prima era «{}», adesso è «{}».", "I've just changed it: it was “{}” before, now it's “{}”.", "Das habe ich gerade geändert: Vorher stand da „{}“, jetzt „{}“.",
+     "Je viens de le changer : avant, c'était « {} », maintenant c'est « {} ».", "Lo acabo de cambiar yo: antes era «{}», ahora es «{}».", "Fui eu que o mudei agora: antes era «{}», agora é «{}»."),
+    ("Fatto: «{}» adesso è «{}», prima era «{}».", "Done: “{}” is now “{}”, it was “{}” before.", "Erledigt: „{}“ ist jetzt „{}“, vorher war es „{}“.", "C'est fait : « {} » est maintenant « {} », avant c'était « {} ».",
+     "Hecho: «{}» ahora es «{}», antes era «{}».", "Feito: «{}» agora é «{}», antes era «{}»."),
 )
 # «Attenzione: » e poi una o piu' di queste, con la virgola o il punto e virgola in mezzo.
 PEZZI = (
@@ -228,7 +236,7 @@ def _che_lingua(testo: str) -> str:
     return "en" if len(testo) > 40 and not quale_fatto._ITALIANO.search(testo) and re.search(r"[^\W\d_]{3,}", testo) else ""
 
 
-_FORSE = re.compile(r"Attenzione: |_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi")
+_FORSE = re.compile(r"Attenzione: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi")
 
 
 def nella_sua(risposta, chiesto="") -> str:

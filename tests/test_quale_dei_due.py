@@ -117,7 +117,7 @@ class Condominio:
         return finestra([r + (" (scelta)" if i == self.scelta else "") for i, r in enumerate(self.righe, 1)])
 
     def clicca(self, a):
-        n = int(a.get("numero") or 0)
+        n = int(a.get("numero") or 0) or next((i for i, r in enumerate(self.righe, 1) if r == a.get("nome")), 0)   # come il PC vero: basta anche il nome per intero
         if 1 <= n <= len(self.righe):
             self.scelta = n
         elif "Segna" in str(a.get("nome")) and self.scelta:
@@ -182,6 +182,18 @@ ver(len(v) == 1, "senza un'altra domanda all'AI", len(v))
 detto = [{"role": "user", "content": CONTI}, {"role": "assistant", "content": r["reply"]}]
 r, v = jack("Paolo, quello dell'interno 11.", [("pc_clicca_elemento", {"numero": 9})], [("pc_clicca_elemento", {"numero": 11, "nome": "Segna come pagata"})], "Fatto: la quota di dicembre di Conti Paolo, interno 11, adesso è pagata.", prima=detto)
 ver(PAGATE == [QUOTE[8]] and "Conti Paolo" in r["reply"] and "Quale intendi" not in r["reply"], "e alla risposta segna quello giusto", (r["reply"], PAGATE))
+
+# ---- 26/12/2026, un'AI vera: ha premuto «Segna come pagata» senza scegliere nessuno, e alla risposta di Paolo ha chiesto «Vuoi che io la segni?» e si e' fermata
+r, v = jack(CONTI, [("pc_clicca_elemento", {"numero": 11, "nome": "Segna come pagata", "spiegazione": "Segna la quota di Conti Sara come pagata"})], "✓ Fatto, la quota di Conti Sara è pagata.")
+ver(not PAGATE and "Quale intendi?" in r["reply"] and "- Conti Paolo (interno 11, 70,00 euro)" in r["reply"], "preme il pulsante senza la riga: si chiede quale dei due", (r["reply"], PAGATE))
+VUOI = "Ho verificato la tabella: **Paolo (interno 11)** è in fondo all'elenco e la sua quota di dicembre risulta **Da pagare**.\n\nVuoi che io:\n- Selezioni il mese **Dicembre** dal menu a tendina?\n- Poi clicchi \"Segna come pagata\" per la riga di **Paolo**?"
+for risposto in ("Paolo, quello dell'interno 11.", "Conti Paolo (interno 11, 70,00 euro)"):
+    r, v = jack(risposto, VUOI, VUOI, VUOI, prima=detto)
+    ver(PAGATE == [QUOTE[8]] and len(v) == 2 and "Vuoi che" not in r["reply"] and "«Pagata»" in r["reply"], f"«{risposto}»: il permesso c'è già, lo segna e lo dice", (r["reply"], PAGATE, len(v)))
+r, v = jack("Paolo, quello dell'interno 11.", "Conti Paolo ha da pagare sia novembre sia dicembre: quale dei due mesi segno?", prima=detto)
+ver(not PAGATE and r["reply"].strip().endswith("?"), "una domanda vera resta una domanda", (r["reply"], PAGATE))
+r, v = jack("Lascia stare, dimmi solo quanto deve Bassi.", VUOI, VUOI, VUOI, prima=detto)
+ver(not PAGATE, "«lascia stare»: non si segna niente", (r["reply"], PAGATE))
 
 # ---- quello che non dice quale dei due (25/12/2026, trovato da una revisione): «la prima rata», «tutta la quota», «Prima apri il programma…» bastavano a non chiedere
 for detto in ("Prima apri il programma del condominio, poi segna che Conti ha pagato la quota", "Segna che Conti ha pagato la prima rata", "Segna che Conti ha pagato l'ultima rata", "Conti ha pagato tutta la quota di dicembre, segnala come pagata",

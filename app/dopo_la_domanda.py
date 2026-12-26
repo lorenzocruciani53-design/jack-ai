@@ -1,7 +1,10 @@
 """Chi risponde a una domanda di Jack sta ancora chiedendo la stessa cosa (26/12/2026).
 
 «Marco sabato non viene: toglilo dal foglio del campo» … «Quale Marco?» … «Marco Grassi, quello delle cinque.» E l'AI: «Ho rimosso Marco Grassi», senza aver toccato il foglio. Da sola quella
-risposta non e' un ordine, e nessun controllo la guardava: qui si ritrova la richiesta che aspettava. Gira sul server."""
+risposta non e' un ordine, e nessun controllo la guardava: qui si ritrova la richiesta che aspettava. Gira sul server.
+
+«Segna che Conti ha pagato» … «Quale dei due?» … «Paolo, quello dell'interno 11.» (la sera): il computer non l'ha nemmeno guardato, e ha risposto «Vuoi che io selezioni Dicembre?». Da allora la richiesta di
+prima vale per tutto: per guardare le finestre aperte prima di cominciare (ai_router), e per ogni controllo che chiede «che cosa vuole» (estranei.chiesto)."""
 from __future__ import annotations
 
 import re
@@ -27,10 +30,35 @@ def _da_fare(t: str) -> bool:
     return bool(lavoro_pc.va_fatto_li(t) or azioni_pc.chiede(t) or verita.ordina(t) and not testo_in_chat.vuole_un_testo(t))   # «scrivimi una poesia per Marco»: la scrive qui
 
 
+_PAROLA = re.compile(r"[^\W\d_]{4,30}|\d{2,}")
+_DI_TUTTE = frozenset("quello quella quelli quelle questo questa della dello delle degli dalla nella sulla alla alle allo agli anche solo sono come cosa quale quali vuoi puoi dimmi grazie favore adesso subito fatto fare metti apri with that this from please".split())
+
+
+def _un_altra_cosa(detto: str, prima: list[tuple[str, str]]) -> bool:
+    """«Apri Spotify e metti un po' di musica», e Jack aveva chiesto «Quale Marco?»: e' un ordine nuovo, che di quello di prima non dice niente. «Sì, segna Paolo» no."""
+    if len(detto.split()) <= 3 or not _da_fare(detto):
+        return False
+    sue = lambda t: {p[:5] for p in _PAROLA.findall(liscio(t)) if p not in _DI_TUTTE}  # noqa: E731
+    return not sue(detto) & sue(" ".join(t[-3000:] for _chi, t in prima[-2:]))
+
+
 def lavoro(stato: dict) -> str:
     """La richiesta di prima, che aspettava questa risposta; "" se l'utente sta chiedendo altro, ha rinunciato, o prima non c'era niente da fare sul PC."""
-    if not stato.get("sul_pc") or stato.get("richiesta_intera") or stato.get("modo") == "piano":
+    return aspettava(stato) if stato.get("sul_pc") else ""
+
+
+def aspettava(stato: dict) -> str:
+    """Come lavoro(), anche prima di sapere se si fa sul computer. Ogni controllo la chiede: si cerca una volta per risposta."""
+    if stato.get("richiesta_intera") or stato.get("modo") == "piano":
         return ""
+    detti = stato.get("detti_prima") or []
+    chiave = (estranei._richiesta(stato), len(detti), str(detti[-1][1])[-80:] if detti else "")
+    if (gia := stato.get("aspettava") or ("", ""))[0] != chiave:
+        gia = stato["aspettava"] = (chiave, _aspettava(stato))
+    return gia[1]
+
+
+def _aspettava(stato: dict) -> str:
     detto = " ".join(estranei._richiesta(stato).split("\n\n[Nota automatica")[0].split())
     piano = liscio(detto)
     if not detto or len(detto) > 240 or detto.endswith("?") or _LASCIA.search(piano) or _SOLO_NO.fullmatch(piano):
@@ -40,6 +68,6 @@ def lavoro(stato: dict) -> str:
         if len(prima) < 2 or prima[-1][0] != "assistant" or prima[-2][0] != "user" or not _chiedeva(prima[-1][1]):
             return ""
         if _da_fare(prima[-2][1]):
-            return " ".join(prima[-2][1].split())[:1500]
+            return "" if _un_altra_cosa(detto, prima) else " ".join(prima[-2][1].split())[:1500]
         prima = prima[:-2]
     return ""

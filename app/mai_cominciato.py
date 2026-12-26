@@ -5,6 +5,7 @@ che cosa avrebbe dovuto fare. Con la versione di prima, uguale: «risulta essere
 - nota():      la richiesta vuole un cambiamento, nessuno strumento ha cambiato niente, e la risposta non dice ne' che non si puo' ne' che non serviva: la si rimanda a farlo, col passo dopo gia' scritto;
 - passo():     la riga di cui parla l'utente, e la voce di menu o il pulsante che ha nominato l'AI, o che dice la stessa cosa della richiesta. Se apre soltanto una scheda («Restituisci al
                proprietario...», coi puntini) lo fa l'app: un'AI piccola legge il consiglio e riscrive la stessa risposta;
+               La stessa cosa quando finisce con «Vuoi che io selezioni Dicembre?», a chi gli ha appena detto di segnare la quota: il permesso c'e' gia';
 - annuncera(): «Ora aprirò l'altra scheda.», e finisce li', anche dopo aver fatto una parte del lavoro;
 - verita():    se resta tutto com'era, l'utente lo sa.
 Solo regole, in sei lingue. Sta sul server: vale per ogni computer."""
@@ -178,7 +179,7 @@ def passo(stato: dict, risposta) -> tuple[tuple[str, dict], bool] | None:
         return None
     strada = prime[0]
     _tot, insieme, voce = punti[strada]
-    riga = _la_riga(stato, chi, elenco, chiesto)
+    riga = _la_riga(stato, chi, elenco, la_sua_riga.parole(stato))   # le parole sue: nella risposta di Jack ci sono tutti e due i Conti
     apre = chi[0] == "schermo" and bool(insieme) and bool(_CON_PUNTINI.search(voce)) and not (_DELICATO.search(liscio(voce)) and not _DELICATO.search(liscio(chiesto)))
     if chi[0] == "browser":
         return ("pc_browser_clicca", {"mano": int(chi[2]) if str(chi[2]).isdigit() else 1, "nome": strada}), False
@@ -199,21 +200,53 @@ def _la_riga(stato: dict, chi: tuple, elenco: dict, chiesto: str) -> str:
 
 def nota(stato: dict, risposta, solo_col_passo: bool = False) -> str:
     """Sta per rispondere senza aver cambiato niente. "" = va bene cosi'. solo_col_passo: solo se si sa anche qual e' il gesto dopo; se no prima parlano gli altri controlli."""
-    if not isinstance(risposta, str) or not risposta.strip() or risposta.rstrip("»”\")*_ ").endswith("?") or not niente_cambiato(stato):
+    if not isinstance(risposta, str) or not risposta.strip():
+        return ""
+    permesso = _chiede_il_permesso(stato, risposta)
+    if not permesso and risposta.rstrip("»”\")*_ ").endswith("?") or not (niente_cambiato(stato) or permesso and not stato.get("fatti_pc")):
         return ""
     chiesto = estranei.chiesto(stato)
-    if not (frase := vuole(chiesto)) or _LO_DICE.search(risposta) and not _promette(risposta) or controllo_finale.ammette(risposta) or _consegna(stato, risposta):
+    if not (frase := vuole(chiesto)) or not permesso and (_LO_DICE.search(risposta) and not _promette(risposta) or controllo_finale.ammette(risposta)) or _consegna(stato, risposta):
         return ""
     trovato = passo(stato, risposta)
     if solo_col_passo and not trovato:
         return ""
     fatto = f"Hai solo guardato: nessuno strumento ha ancora cambiato niente sul computer, e l'utente ha chiesto «{frase[:200].rstrip(' :;,')}». Trovare la riga giusta non basta: fallo adesso."
+    if permesso:
+        fatto = f"L'utente te l'ha gia' chiesto lui: «{frase[:200].rstrip(' :;,')}». Non domandargli il permesso, e non raccontargli che cosa faresti: fallo adesso coi tuoi strumenti."
     if trovato:
         (nome, a), apre = trovato
-        if apre:
+        if apre or permesso and _d_accordo(stato, a, risposta):
             stato["da_guardare"] = (nome, a)
         fatto += f" Il passo dopo, gia' pronto: {nome} con {json.dumps(a, ensure_ascii=False)}; poi " + ("leggi che cosa e' comparso, e vai avanti con quello che ha chiesto." if nome.startswith("pc_browser") else "compila quello che chiede e conferma.")
     return fatto + " Se invece non c'e' niente da cambiare, o non si puo', dillo chiaro e di' perche'."
+
+
+_NON_C_E = re.compile(r"\b(?:non|nessun\w{0,2})\b[^.!?\n]{0,60}\b(?:trov|vist[oaie]\b|ved[oe]\b|compar|c['’]?[eè]['’]?\b|risult|present|esist)|\bmanca(?:no)?\b|\b(?:ma|per[oò]|tranne|attenzione|invece)\b[^.!?\n]{0,200}[.:]?\s{0,3}[^.!?\n]{0,160}\?\W*$", _I)
+
+
+def _chiede_il_permesso(stato: dict, risposta: str) -> bool:
+    """«Vuoi che lo segni?», a chi l'ha appena chiesto. «Conti non c'e': vuoi che lo aggiunga?», «Paint non c'e': vuoi che usi Krita?», «quale delle due?» sono domande vere."""
+    return bool(azioni_pc.chiede_permesso(risposta) and not any(stato.get(k) for k in ("domanda_lecita", "programma_che_manca", "concluso", "pagamento", "detto_no")) and not _NON_C_E.search(risposta))
+
+
+_UNO_STATO = re.compile(r"\b(?:come|as|als|comme|como) [^\W\d_]+")   # «Segna come pagata» non paga niente
+
+
+def _d_accordo(stato: dict, a: dict, risposta: str) -> bool:
+    """Chiedeva solo il permesso: il pulsante dice la stessa cosa della richiesta, la riga e' quella delle parole dell'utente, e l'AI nella risposta li ha nominati tutti e due. Allora lo fa l'app."""
+    passi, chiesto, dette = a.get("passi") or [a], la_sua_riga.parole(stato), re.sub(r"\s+", " ", liscio(risposta[:6000]))
+    voce = liscio(_senza_puntini(str(passi[-1].get("nome") or "").split(" > ")[-1]))
+    if len(voce) < 4 or voce not in dette or _DELICATO.search(_UNO_STATO.sub(" ", voce)) or not _punti(voce, " ".join(liscio(chiesto[:3000]).split()), _parole(chiesto), set()):
+        return False
+    elenco = (stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti") or ("", "", "")) or {}
+    righe = {n: quello_giusto._celle(v[1]) for n, v in elenco.items() if v[0] in ("riga", "voce di elenco", "voce") and "|" in v[1]}
+    if not righe:
+        return True
+    if not (sua := la_sua_riga.una(righe, chiesto)) or len(passi) == 2 and elenco[sua][1] != passi[0].get("nome"):
+        return False
+    di_lei = {p for c in righe[sua] for p in _parole(c)} & set(_parole(chiesto))
+    return bool(di_lei) and any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", dette) for p in di_lei)
 
 
 def _consegna(stato: dict, risposta: str) -> bool:

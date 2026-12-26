@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from . import elenco_visto, estranei, ha_risposto, nome_o_parola, quale_dei_due, quello_giusto, voci_che_mostrano
+from . import elenco_visto, estranei, ha_risposto, nome_o_parola, prima_la_riga, quale_dei_due, quello_giusto, voci_che_mostrano
 from .quale_riga import liscio
 
 _UN_NOME = re.compile(r"(?<=[^\W_][ ,'’])[A-ZÀ-Ý][^\W\d_]{2,30}(?:[ '’][A-ZÀ-Ý][^\W\d_]{1,30}){0,3}")
@@ -263,7 +263,7 @@ def _comando(a: dict) -> tuple[str, str]:
 
 def _chiede_una_riga(esito: str) -> str:
     """Il messaggio del programma, se vuole che prima si scelga una riga."""
-    return next((r for r in ha_risposto._risposte(esito[:6000]) if _VUOLE_UNA_RIGA.search(r)), "")
+    return next((r for r in ha_risposto._risposte(esito[:6000]) if _VUOLE_UNA_RIGA.search(r) or prima_la_riga._SCEGLI_PRIMA.search(r) and prima_la_riga.vuole(r, esito)), "")   # «Seleziona prima un condomino.»
 
 
 async def riprova(stato: dict, nome: str, a: dict, esito: str, chiesto, gesto) -> str:

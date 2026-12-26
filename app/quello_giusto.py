@@ -279,6 +279,10 @@ def segna(stato: dict, esito, chiesto, tutto=None) -> str:
     t = viste.setdefault(titolo, {"prima": dict(righe), "adesso": {}})
     if len(viste) > 12:
         viste.pop(next(iter(viste)))
+    from . import quello_che_ha_gia   # solo qui: si appoggia a questo
+    if nata := quello_che_ha_gia._nate(t.get("ultima") or {}, righe):
+        t["nata"] = nata[0]
+    t["ultima"] = righe
     for k, v in righe.items():
         t["prima"].setdefault(k, v)
     t["adesso"] = {**t["adesso"], **righe}

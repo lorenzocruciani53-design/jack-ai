@@ -137,6 +137,16 @@ prova("al posto dell'originale solo chiedendo", g.permessi == ["cestino"] and "T
 g = Giro({"Documenti/menu.docx": MENU})
 r = g.fai(stato("Correggi gli errori in menu.docx"), azione="correggi", file=["menu.docx"], sostituisci=True)
 prova("se non l'ha detto lui, l'originale resta anche se l'AI vuole sostituirlo", "Documenti/menu (corretto).docx" in g.file and dentro(g.file["Documenti/menu.docx"]) == dentro(MENU), (r, list(g.file)))
+# «la consegna non è più il 15 ma il 30, correggilo»: guardava l'ortografia, e l'AI diceva «è già il 30» (26/12/2026)
+PAROLE.update({x: x for x in ("Preventivo Verdolini", "Consegna prevista: 15 gennaio 2027.")})
+import docx  # noqa: E402
+
+vero, b = docx.Document(), io.BytesIO()   # uno vero: le parole si leggono anche
+vero.add_paragraph("Preventivo Verdolini"), vero.add_paragraph("Consegna prevista: 15 gennaio 2027.")
+vero.save(b)
+g = Giro({"Documenti/preventivo.docx": b.getvalue()})
+r = g.fai(s := stato("Nel preventivo.docx la consegna non è più il 15 gennaio ma il 30, correggilo"), azione="correggi", file=["preventivo.docx"])
+prova("senza errori di scrittura: dice che non ha cambiato niente, che cosa c'e' scritto e come si cambia un dato", "NON HO CAMBIATO NIENTE" in r and "Consegna prevista: 15 gennaio 2027." in r and "cambia_testo" in r and len(g.file) == 1, r)
 g = Giro({"Documenti/menu.docx": MENU})
 prova("in Pianificazione non si fa", "The party" not in str(g.fai(stato("Traduci menu.docx in inglese", modo="piano"), azione="traduci", file=["menu.docx"], testo="in inglese")) and not g.fatti, g.fatti)
 prova("fermato: non si tocca niente", g.fai(stato("Traduci menu.docx in inglese", schermo_fermato=True), azione="traduci", file=["menu.docx"]).startswith("FERMATO") and not g.fatti)

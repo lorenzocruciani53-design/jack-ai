@@ -69,9 +69,13 @@ def ore_dette(testo) -> dict[tuple[int, int], str]:
 
 
 def giorni_detti(testo, oggi: datetime.date | None = None) -> dict[tuple[int, int], str]:
-    """I giorni precisi detti: {(mese, giorno): com'e' scritto}. «Domenica 10 gennaio», «sabato 9», «domani»."""
-    t, oggi, fuori = str(testo or "")[:4000], oggi or datetime.date.today(), {}
-    for m in [*quando_detto.DATA_DETTA.finditer(t), *_QUANDO.finditer(t)]:
+    """I giorni precisi detti: {(mese, giorno): com'e' scritto}. «Domenica 10 gennaio», «sabato 9», «venerdì quindici», «domani»."""
+    t, oggi, fuori = conti_detti.cifre(str(testo or "")[:4000]), oggi or datetime.date.today(), {}   # «giovedì quattordici» era il prossimo giovedì (26/12/2026)
+    detti = [*quando_detto.DATA_DETTA.finditer(t), *_QUANDO.finditer(t)]
+    col_numero = {pc_pagina.piano(m[0])[:3] for m in _QUANDO.finditer(t) if re.search(r"\d", m[0])}
+    for m in detti:
+        if col_numero and not re.search(r"\d", m[0]) and pc_pagina.piano(m[0])[:3] in col_numero:
+            continue   # «venerdì 15… sì, venerdì»: e' sempre quello
         for _anno, mese, giorno in date_campo._giorni(m[0], oggi)[:1]:
             if 1 <= mese <= 12 and 1 <= giorno <= 31:
                 fuori.setdefault((mese, giorno), " ".join(m[0].split()))

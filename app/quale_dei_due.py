@@ -8,6 +8,7 @@ detto fatto: aveva pagato Paolo. Una persona avrebbe chiesto. Qui a chiedere e' 
 - vuole cambiare qualcosa: per guardare si guardano tutte e due;
 - lo stato non basta a capirlo (una e' gia' «Pagata»), e non ha detto «tutti», «le fatture di», «l'ultima».
 
+Lo stesso quando preme il pulsante che fa quello che ha chiesto l'utente («Segna come pagata»), e la riga non l'ha ancora scelta nessuno, o e' scelta una delle due (26/12/2026).
 Se non ha ancora cambiato niente la domanda la scrive l'app e la richiesta finisce li'; se no la dice all'AI, che racconta anche quello che ha gia' fatto."""
 from __future__ import annotations
 
@@ -256,6 +257,26 @@ def _accanto(stato: dict, a: dict) -> tuple[dict[int, list[str]], int]:
     return {n: [di] for n, nome, di in trovate if nome == mio[1]}, numero
 
 
+def _per_la_riga(elenco: dict, tipo: str, suo: str, chiesto: str) -> tuple[dict[int, list[str]], int]:
+    """«Segna come pagata» vale per la riga scelta nell'elenco: ({numero: caselle}, quella scelta, o la prima di cui puo' parlare l'utente). ({}, 0) = quel pulsante fa altro."""
+    if tipo not in ("pulsante", "voce di menu") or not suo:
+        return {}, 0
+    righe = {n: [c.strip() for c in v[1].split("|")] for n, v in elenco.items() if v[0] in _RIGHE and "|" in v[1]}
+    if not 2 <= len(righe) <= 400:
+        return {}, 0
+    from . import la_sua_riga, mai_cominciato   # solo qui: si appoggiano a questo
+    if la_sua_riga._UNA_NUOVA.search(chiesto[:3000]) or not mai_cominciato._punti(suo.split(" > ")[-1], " ".join(liscio(chiesto[:3000]).split()), mai_cominciato._parole(chiesto), set()):
+        return {}, 0
+    if scelte := [n for n in righe if str(elenco[n][2]).startswith("scelt")]:
+        return (righe, scelte[0]) if len(scelte) == 1 else ({}, 0)
+    return righe, next(iter(la_sua_riga.quali(righe, chiesto)), 0)
+
+
+def _titoli(stato: dict) -> list[str]:
+    m = list(re.finditer(r"\(Tabella, colonne: ([^\n]{1,600})\)", str((stato.get("letti_pc") or [""])[-1])[-60_000:]))
+    return [t.strip() for t in m[-1][1].split("|")] if m else []
+
+
 def _descritta(celle: list[str], altre: list[list[str]], titoli: list[str], nome: set[str]) -> str:
     """«Conti Paolo (interno 11, 70,00 euro)»."""
     chi = next((c for c in celle if nome <= _parole(c)), "") or next((c for c in celle if nome & _parole(c)), celle[0])
@@ -347,6 +368,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
     elenco = elenco_visto._elenco(stato, nome, a) or {}
     numero, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, bool(a.get("testo"))) if elenco else (0, "", "", "")
     titoli: list[str] = []
+    del_pulsante = False
     if tipo == "menu a tendina" and guarda_sul_sito.scelta_sua(tutto, suo):   # «la zona non me la ricordo, guardala tu sul sito»: chiedergli quale non serve
         return ""
     if tipo == "menu a tendina":
@@ -359,14 +381,17 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
         return _chiedi(stato, tutto, nomi, belle, frozenset(belle)) if belle and not a.get("al_posto_di") and not _dice_quale(chiesto, tutto, nomi, False) else ""
     elif tipo in _RIGHE:
         righe = {n: [c for c in (x.strip() for x in v[1].split("|"))] for n, v in elenco.items() if v[0] == tipo and v[1].strip()}
-        if m := list(re.finditer(r"\(Tabella, colonne: ([^\n]{1,600})\)", str((stato.get("letti_pc") or [""])[-1])[-60_000:])):
-            titoli = [t.strip() for t in m[-1][1].split("|")]
+        titoli = _titoli(stato)
     else:
         righe, numero = _accanto(stato, a)
+        if not righe:
+            righe, numero = _per_la_riga(elenco, tipo, suo, tutto)
+            del_pulsante = bool(righe)
+            titoli = _titoli(stato) if righe else titoli
     if numero not in righe or len(righe) < 2 or len(righe) > 400:
         return ""
     altre, giusta, stessa = _uguali(stato, righe, numero, tutto)
-    if giusta and (chiave := ("altra", " | ".join(righe[numero]))) not in stato.setdefault("chiesto_quale", set()):
+    if giusta and not del_pulsante and (chiave := ("altra", " | ".join(righe[numero]))) not in stato.setdefault("chiesto_quale", set()):
         stato["chiesto_quale"].add(chiave)
         return f"NON FATTO: questa è «{' '.join(' | '.join(righe[numero]).split())[:80]}», e l'utente ha detto proprio «{' '.join(righe[giusta][0].split())[:60] if len(righe[giusta]) == 1 else ' '.join(' | '.join(righe[giusta]).split())[:80]}»{f', che è il numero {giusta}' if tipo != 'menu a tendina' else ''}: scegli quello. Se vuoi davvero questo, rifai la stessa chiamata."
     if not altre or len(altre) > MASSIMO - 1:

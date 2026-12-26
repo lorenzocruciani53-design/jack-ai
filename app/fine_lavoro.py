@@ -585,7 +585,8 @@ def _giorno_mai_messo(stato: dict, risposta: str) -> str:
 
 def _quella_giusta(stato: dict, risposta: str) -> str:
     """In riparazione c'e' finita la bici 1, e l'utente aveva detto la 12."""
-    return quello_giusto.rimasta(stato, estranei.chiesto(stato), estranei.intera(stato))
+    from . import la_sua_riga, quello_che_ha_gia   # solo qui: si appoggiano a questo
+    return quello_giusto.rimasta(stato, estranei.chiesto(stato), estranei.intera(stato)) or quello_che_ha_gia.rimasta(stato, la_sua_riga.parole(stato))
 
 
 def _a_persona(stato: dict, risposta: str) -> str:
@@ -790,6 +791,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta
     if stato.get("sul_pc"):
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
+        from . import l_ho_fatto_io
+        risposta = l_ho_fatto_io.verita(stato, risposta)
     if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     if "somma" in detti and (vero := ore_contate.verita(stato, estranei.intera(stato), risposta)):
@@ -798,8 +801,10 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\n" + vero
     if "somma" in detti and somme.vuole(estranei.chiesto(stato)) and (vero := soldi_letti.verita(stato, risposta, estranei.intera(stato))):
         return risposta.rstrip() + "\n\n" + vero
-    if "quella giusta" in detti and (vero := quello_giusto.verita(stato, estranei.chiesto(stato), estranei.intera(stato))):
-        return risposta.rstrip() + "\n\n" + vero
+    if "quella giusta" in detti:
+        from . import la_sua_riga, quello_che_ha_gia
+        if vero := quello_giusto.verita(stato, estranei.chiesto(stato), estranei.intera(stato)) or quello_che_ha_gia.verita(stato, la_sua_riga.parole(stato)):
+            return risposta.rstrip() + "\n\n" + vero
     if "impostazione" in detti and not _racconta(stato, risposta) and not risposta.rstrip(" \n»”\")*_").endswith("?") and not _NON_L_HA_FATTO.search(risposta) and questo_computer.mai_toccata(stato, estranei.chiesto(stato)):
         return risposta.rstrip() + "\n\nAttenzione: sul computer non l'ho ancora cambiato, è rimasto com'era."
     if "del computer" in detti and (vero := questo_computer.verita(stato, risposta, estranei.chiesto(stato))):

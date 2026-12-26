@@ -470,6 +470,25 @@ for chiesto, testo, via in (("nel biglietto metti Buon compleanno Pina invece di
                             ("nel biglietto aggiungi da tutti noi", "da tutti noi", False), ("nel biglietto scrivi da tutti noi", "da tutti noi", False), ("nel biglietto c'è Auguri Pina, aggiungi con affetto", "con affetto", False)):
     r = V.intendi(con(FIORI, "browser_apri", {"mano": 1}, {"pc_id": "p1", "user_message": chiesto}), "pc_browser_scrivi", {"mano": 1, "nome": "Biglietto", "testo": testo})
     ver(bool(r[1].get("sostituisci")) == via, f"«{chiesto}»: {'il testo vecchio va via' if via else 'quello che c e resta'}", r)
+
+# ---------------------------------------------------------------- «Segna la quota come pagata», e il numero era quello di «Togli il pagamento» (26/12/2026)
+QUOTE = {13: ("menu a tendina", "Mese", "Dicembre"), 14: ("pulsante", "Open", ""), 15: ("pulsante", "Segna come pagata", ""), 16: ("pulsante", "Togli il pagamento", ""), 17: ("scheda", "Condomini", ""), 18: ("scheda", "Letture acqua", ""), 19: ("scheda", "Quote", "aperta")}
+SALVA = {1: ("pulsante", "Salva", ""), 2: ("pulsante", "Salva e chiudi", ""), 3: ("pulsante", "Annulla", ""), 4: ("pulsante", "Elimina", ""), 5: ("link", "Contatti", "")}
+for elenco, n, spiega, vale in ((QUOTE, 16, "Segna la quota di Conti Sara come pagata per dicembre", 15), (QUOTE, 18, "Apri la scheda Quote", 19), (SALVA, 3, "Salva le modifiche", 1), (SALVA, 3, "Salva e chiudi la finestra", 2), (SALVA, 4, "Clicco su «Annulla»", 3),
+                                (QUOTE, 15, "Segna la quota di Conti Sara come pagata per dicembre", 0), (QUOTE, 16, "Tolgo il pagamento di Sara", 0), (QUOTE, 16, "Correggo il pagamento segnato per sbaglio", 0), (QUOTE, 14, "Apro il menu del mese", 0),
+                                (QUOTE, 14, "Segna pagata la quota", 0), (SALVA, 3, "Chiudi senza salvare", 0), (SALVA, 1, "Salva e chiudi la scheda", 0), (SALVA, 5, "Vedo i contatti", 0), (QUOTE, 13, "Segna come pagata", 0), (QUOTE, 99, "Segna come pagata", 0), (QUOTE, 16, "", 0)):
+    ver(V._il_suo_numero(elenco, {"numero": n, "spiegazione": spiega}) == vale, f"«{spiega}» col {n}: {'il ' + str(vale) if vale else 'resta quello'}", V._il_suo_numero(elenco, {"numero": n, "spiegazione": spiega}))
+for in_piu in ({"nome": "Togli il pagamento"}, {"testo": "x"}, {"doppio": True}):
+    ver(V._il_suo_numero(QUOTE, {"numero": 16, "spiegazione": "Segna come pagata", **in_piu}) == 0, f"con {in_piu} non si cambia")
+PRESA = "Adesso, finestra «Condominio Verdolini» (usa questi numeri con pc_clicca_elemento):\n1. voce di elenco: 3 | Conti Sara | Da pagare (scelta)\n2. pulsante: Segna come pagata\n3. pulsante: Togli il pagamento"
+r = V.intendi(con(PRESA, "schermo_elementi", {}, {"pc_id": "p1", "user_message": "segna che Conti Sara ha pagato"}), "pc_clicca_elemento", {"numero": 3, "spiegazione": "Segna la quota di Conti Sara come pagata"})
+ver(r[1].get("numero") == 2 and r[1].get("nome") == "Segna come pagata", "e prima di cliccare il numero diventa quello giusto", r)
+
+t0 = time.time()
+for lungo in ("segna " * 60, "a" * 300, "«" * 300, "clicco " * 40):
+    for _ in range(20):
+        V._il_suo_numero({**{i: ("pulsante", f"Segna {i} come {'x' * 40}", "") for i in range(300)}, 900: ("pulsante", "Zeta", "")}, {"numero": 900, "spiegazione": lungo})
+ver(time.time() - t0 < 2, "trecento pulsanti: resta svelto", f"{time.time() - t0:.1f} s")
 t0 = time.time()
 for lungo in ("invece di " * 3000, "auguri pina con " * 2000, "a" * 30000, "6 - " * 5000):
     V._al_posto_di_quello({"user_message": lungo}, "Auguri Pina", "Buon compleanno"), V.pc_pagina.voce_detta(INTERNI, lungo), V.pc_pagina.voce_detta([lungo[:200] + str(i) for i in range(300)], "6")

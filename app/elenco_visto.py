@@ -462,6 +462,50 @@ def _riga_col_numero(elenco: dict, detto, numero: int = 0) -> int:
     return n if len(set(dette) & set(tutte[n])) == len(set(dette)) else 0
 
 
+_SI_PREME = ("pulsante", "voce di menu", "link", "scheda", "icona")
+_CLICCO = re.compile(r"^(?:(?:ora|adesso|poi|quindi)\s)?(?:(?:clicc\w{1,4}|prem\w{1,4}|us\w{1,3}|click|press|tap)\s)?(?:(?:su|sul|sulla|sull|il|la|lo|l|on|the)\s){0,2}")
+_COME_SI_CHIAMA = r"(?:pulsante|bottone|tasto|scheda|menu|voce|link|collegamento|comando|button|tab|item)"
+
+
+def _simili(una: str, altra: str) -> bool:
+    """«pagata» e «pagamento», «segno» e «segna»: le prime lettere uguali, almeno quattro e tre quinti della piu' corta."""
+    n = next((i for i, (x, y) in enumerate(zip(una, altra)) if x != y), min(len(una), len(altra)))
+    return una == altra or n >= 4 and n >= 0.6 * min(len(una), len(altra))
+
+
+def _lo_nomina(piana: str, detto: list[str], nome: str) -> bool:
+    """«Segna la quota di Conti come pagata» nomina «Segna come pagata»: tutte le sue parole, in fila. Un nome di una parola sola vale fra virgolette, dopo «pulsante», o se apre la frase («Salva le modifiche»)."""
+    sue = re.findall(r"\w+", pc_pagina.piano(nome[:80]))
+    if not sue or len(sue) > 6 or not any(len(p) >= 4 for p in sue):
+        return False
+    if len(sue) == 1:
+        prima = re.findall(r"\w+", _CLICCO.sub("", " ".join(detto)))[:1]
+        return bool(prima) and _simili(prima[0], sue[0]) or bool(re.search(rf"[«\"“*'‘]{{1,2}}{re.escape(sue[0])}[.…»\"”*'’]|\b{_COME_SI_CHIAMA} {re.escape(sue[0])}\b", piana))
+    dove = 0
+    for p in sue:
+        i = next((i for i in range(dove, len(detto)) if detto[i] == p or len(p) >= 4 and _simili(detto[i], p)), -1)
+        if i < 0:
+            return False
+        dove = i + 1
+    return True
+
+
+def _il_suo_numero(elenco: dict, a: dict) -> int:
+    """Il numero di quello che dice di voler premere, se quello che ha dato e' di un altro: contava una riga in piu', e invece di «Segna come pagata» premeva «Togli il pagamento» (26/12/2026). 0 = va bene il suo."""
+    n, spiega = _intero(a.get("numero")), pc_pagina.piano(str(a.get("spiegazione") or "")[:300])
+    detto = re.findall(r"\w+", spiega)[:60]
+    if n not in elenco or elenco[n][0] not in _SI_PREME or not detto or any(a.get(k) for k in ("nome", "testo", "voce", "doppio", "x")) or _lo_nomina(spiega, detto, elenco[n][1]):
+        return 0
+    prima = next(iter(re.findall(r"\w{4,}", pc_pagina.piano(elenco[n][1]))), "")
+    if not prima or any(len(p) >= 4 and _simili(p, prima) for p in detto):
+        return 0
+    inizi = {p[:2] for p in detto}
+    sue = [k for k, v in elenco.items() if k != n and v[0] in _SI_PREME and pc_pagina.piano(v[1][:12]).lstrip(" «\"'“(*")[:2] in inizi and _lo_nomina(spiega, detto, v[1])]
+    lungo = max((len(elenco[k][1]) for k in sue), default=0)
+    sue = [k for k in sue if len(elenco[k][1]) == lungo]   # «Salva» e «Salva e chiudi»: vale quello detto per intero
+    return sue[0] if len(sue) == 1 else 0
+
+
 def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -> tuple[str, dict]:
     """(lo strumento, i suoi dati) come li intendeva l'AI. «dopo»: i dati del gesto seguente, dentro una fila."""
     if nome == "pc_elementi" and isinstance(argomenti, dict):
@@ -479,6 +523,8 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
     elenco, a = _elenco(stato, nome, argomenti), dict(argomenti)
     if not elenco:
         return nome, argomenti
+    if suo := _il_suo_numero(elenco, a):
+        a.update(numero=suo, nome=elenco[suo][1])
     testo, numero = str(a.get("testo") or "").strip(), _intero(a.get("numero"))
     if m := _SOLO_NUMERO.match(str(a.get("nome") or "")):
         detto = int(m[1])

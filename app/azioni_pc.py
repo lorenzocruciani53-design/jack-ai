@@ -536,9 +536,27 @@ _CHIEDE_QUALE = re.compile(rf"(?i)(?:^|[.!?:;\n]\s*|\*\*|,\s*(?!{_COME_DETTO}))"
 _O_L_ALTRO = re.compile(r"(?i)\bo\s+(?:(?:a|ad|con|per|da|di)\s+)?(?:un['’]?|l['’]|all['’]|dell['’]|qualcun['’]?)\s?altr[oaie]\W*$|\bor\s+(?:to\s+|the\s+)?(?:someone\s+else|somebody\s+else|another|other)(?:\s+one)?\W*$")
 
 
+# «Vuoi che io:\n- selezioni Dicembre?\n- poi clicchi «Segna come pagata»?», a chi l'aveva appena chiesto (26/12/2026): e' un permesso scritto a punti. Due punti che cominciano con lo stesso verbo
+# («elimini la riga 3», «elimini la 11») sono una scelta vera, e quella la fa l'utente.
+_A_PUNTI = re.compile(r"(?i)\b(vuoi\s{1,3}(?:davvero\s{1,3})?che(?:\s{1,3}io)?|posso|devo)\s{0,3}:[*\s]{0,6}\n\s{0,6}((?:(?:[-*•–]|\d{1,2}[.)])[ \t]{1,4}[^\n]{2,300}(?:\n\s{0,8}|\Z)){1,8})\Z")
+_POI = re.compile(r"(?i)^(?:(?:e|poi|dopo|infine|anche|quindi|prima|subito)\s+)+")
+
+
+def _a_punti(testo: str) -> str:
+    """La stessa domanda su una riga, col primo punto; "" = non e' un permesso a punti."""
+    m = _A_PUNTI.search(testo.strip()[-2000:])
+    if not m:
+        return ""
+    punti = [_POI.sub("", re.sub(r"^\s*(?:[-*•–]|\d{1,2}[.)])\s+", "", r).strip(" *?.;,")) for r in m[2].splitlines() if r.strip()]
+    verbi = [p.split()[0].lower() if p.split() else "" for p in punti]
+    if not verbi or len(set(verbi)) < len(verbi) or any(v in ("o", "oppure", "or", "altrimenti", "invece") for v in verbi):
+        return ""
+    return f"{' '.join(m[1].split())} {punti[0][:140]}?"
+
+
 def chiede_permesso(testo) -> bool:
     """Jack finisce chiedendo il permesso di fare una cosa («vuoi che lo chiuda?», «procedo?»)."""
-    fine = testo.strip()[-260:] if isinstance(testo, str) else ""
+    fine = _a_punti(testo) or testo.strip()[-260:] if isinstance(testo, str) else ""
     return bool(_CHIEDE_PERMESSO.search(fine)) and not offre_altro(testo) and not _CHIEDE_QUALE.search(fine) and not _O_L_ALTRO.search(fine)
 
 
@@ -547,7 +565,7 @@ _IL_VERBO = re.compile(r"(?i)\b(?:vuoi\s+(?:davvero\s+)?che|posso|devo|se\s+(?:v
 
 def chiede_quello(testo, chiesto) -> bool:
     """La domanda in fondo e' proprio su quello che l'utente ha gia' chiesto («Vuoi che salvi?» a chi ha detto «e salva»)? «Vuoi che lo chiuda?», se di chiudere non ha parlato, e' un'offerta."""
-    m = _CHIEDE_PERMESSO.search(str(testo or "").strip()[-260:])
+    m = _CHIEDE_PERMESSO.search(_a_punti(str(testo or "")) or str(testo or "").strip()[-260:])
     if not m:
         return False
     v = _IL_VERBO.search(m[0])
@@ -565,7 +583,7 @@ def chiede_permesso_per(testo, famiglie_chieste) -> bool:
     """Chiede il permesso proprio per quello che l'utente ha gia' chiesto («Vuoi che lo chiuda?», «Procedo?»)."""
     if not chiede_permesso(testo):
         return False
-    m = _CHIEDE_PERMESSO.search(testo.strip()[-260:])
+    m = _CHIEDE_PERMESSO.search(_a_punti(testo) or testo.strip()[-260:])
     coda = m.group(0)
     return bool(_VAI_AVANTI.search(coda)) or any(re.search(rf"(?i)\b(?:{_VERBI_FAMIGLIA[f]})", coda) for f in famiglie_chieste
                                                  if f in _VERBI_FAMIGLIA)
