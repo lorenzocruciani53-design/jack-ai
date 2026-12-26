@@ -197,7 +197,8 @@ def _dalla_cosa(prima: str, inizio: int, italiano: bool | None = None) -> int:
 _INIZIO_LEGA = re.compile(rf"(?:(?<![^\W_]){_LEGA}[\s,]+)+$", _I)
 
 
-_VUOLE = re.compile(r"(?i)\b(?:ho\s+bisogno|mi\s+serv\w+|vorrei|voglio|dev[eio]\w*|dovresti|bisogna|va(?:nno)?\s+(?:in|nell?\w*|mess\w+|su\w*)|i\s+need|i\s+want|should|must|quiero|necesito|je\s+veux|j['’]ai\s+besoin|ich\s+(?:brauche|möchte|will)|soll\w*|preciso|quero)\b")
+# «Devo averlo cancellato senza accorgermene» racconta che cos'e' successo, non che cosa fare: diventava una tappa, e le altre due rifacevano la stessa cosa (26/12/2026).
+_VUOLE = re.compile(r"(?i)\b(?:ho\s+bisogno|mi\s+serv\w+|vorrei|voglio|dev[eio]\w*(?!\s+(?:aver\w*|essers[ei])\s+(?!pront)\w+(?:[aiu]t|[rnlts]t|s)[oaie]\b)|dovresti|bisogna|va(?:nno)?\s+(?:in|nell?\w*|mess\w+|su\w*)|i\s+need|i\s+want|should|must|quiero|necesito|je\s+veux|j['’]ai\s+besoin|ich\s+(?:brauche|möchte|will)|soll\w*|preciso|quero)\b")
 
 
 def _parla(fetta: str, italiano: bool | None = None) -> bool:

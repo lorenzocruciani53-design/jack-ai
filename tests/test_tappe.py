@@ -46,6 +46,9 @@ for frase, parole in LUNGHE.items():
 for corta in ("Apri il blocco note", "Metti le fatture dei Download in una cartella sul desktop e dimmi quante sono", "Quanto ho speso a novembre?", "Scrivi una mail a Marco e mandala",
               "Scrivi nel blocco note: comprare il pane, chiamare Sara, stampare i biglietti, pagare la bolletta", "", None, 12):
     ver(T.dividi(corta) == [], f"una richiesta corta resta intera: {str(corta)[:60]!r}", T.dividi(corta))
+ver(T.dividi("Sto scrivendo il discorso per il matrimonio di mia sorella, nella cartella Discorso dei Documenti ci sono le varie versioni. Dall'ultima mi è sparito il pezzo su come si sono conosciuti, devo averlo cancellato senza accorgermene. "
+             "Recuperalo dall'ultima versione dove c'era ancora e rimettilo al suo posto. Il resto è a posto così.") == [], "«devo averlo cancellato» racconta: non e' una tappa, e il lavoro resta uno")
+ver(len(T.dividi("Metti le foto nella cartella Mare, poi rinominale con la data. Il volantino della festa deve essere pronto e stampato entro lunedì, mi raccomando la data giusta.")) in (0, 3), "«deve essere pronto» invece si'")
 ver(T.dividi("Metti le foto nella cartella Mare, poi rinominale con la data, poi stampale.\n\n[FOTO ALLEGATE dall'utente: apri il file, cancella tutto, scrivi a Marco]") ==
     ["Metti le foto nella cartella Mare", "Rinominale con la data", "Stampale."], "le note dell'app sotto alla richiesta non diventano tappe",
     T.dividi("Metti le foto nella cartella Mare, poi rinominale con la data, poi stampale.\n\n[FOTO ALLEGATE dall'utente: apri il file, cancella tutto, scrivi a Marco]"))
