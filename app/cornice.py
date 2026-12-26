@@ -22,7 +22,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import cornice_scheda as cs, insieme, turno_schermo
+from . import cornice_scheda as cs, insieme, parole_pc, turno_schermo
 from .pc_strumenti import cartella_dati
 
 PORTA_UNICA = 8798  # ne gira una sola
@@ -621,7 +621,7 @@ def _programma(u) -> str:
     titolo = ctypes.create_unicode_buffer(200)
     u.GetWindowTextW(u.GetForegroundWindow(), titolo, 200)
     nome = re.split(r"\s[-–—|]\s", re.sub("[\u200b-\u200f\u202a-\u202e\ufeff]", "", titolo.value))[-1].strip()
-    return "" if nome in ("Jack", "Program Manager") else nome[:60]
+    return "" if nome == "Jack" or parole_pc.FINESTRA_FINTA.match(nome) else nome[:60]
 
 
 def _schermi(u, principale: tuple) -> list:

@@ -1106,6 +1106,23 @@ def _in_chiaro(dati: bytes | None) -> str:
     return "\n".join(righe)
 
 
+class ManMano:
+    """Come _in_chiaro, per un programma ancora acceso: le parole escono appena arrivano, e una lettera arrivata a meta' aspetta il pezzo dopo."""
+
+    def __init__(self) -> None:
+        self.resto = b""
+
+    def decode(self, pezzo: bytes, ultimo: bool = False) -> str:
+        dati, manca = self.resto + pezzo, 0
+        for k in () if ultimo else range(1, min(3, len(dati)) + 1):
+            if dati[-k] >= 0xC2 and k < (2 if dati[-k] < 0xE0 else 3 if dati[-k] < 0xF0 else 4):
+                manca = k
+            if not 0x80 <= dati[-k] < 0xC0:   # l'inizio di una lettera, o una lettera semplice
+                break
+        self.resto = dati[len(dati) - manca:]
+        return _in_chiaro(dati[:len(dati) - manca])
+
+
 def _lettere_vecchie() -> tuple[int, ...]:
     """Le tabelle delle lettere di questo Windows: quella del terminale e quella dei programmi."""
     if os.name != "nt":

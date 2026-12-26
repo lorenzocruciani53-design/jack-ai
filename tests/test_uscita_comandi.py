@@ -45,6 +45,13 @@ t = time.perf_counter()
 S._in_chiaro(b"citt\x85 " * 4_000_000)
 S._in_chiaro(b"citt\x85\n" * 4_000_000)
 ver(time.perf_counter() - t < 2, "un'uscita enorme non ferma il computer", time.perf_counter() - t)
+for scritta, tabella in ((FRASE + " €\r\n完了 🙂 fine", "utf-8"), (FRASE + "\r\nPERCHÉ PIÙ È COSÌ\r\nciao", "cp850"), (FRASE + "\r\nciao", "cp1252")):
+    for passo in (1, 2, 3, 5, 7, 1000):   # man mano, a pezzi: anche una lettera spezzata a meta'
+        mano, dati = S.ManMano(), scritta.encode(tabella)
+        letto = "".join(mano.decode(dati[i:i + passo]) for i in range(0, len(dati), passo)) + mano.decode(b"", True)
+        ver(letto == scritta or tabella != "utf-8" and passo < 1000 and len(letto) == len(scritta), f"man mano, {tabella} a pezzi di {passo}", letto)   # di una lettera vecchia sola non si sa la tabella
+mano = S.ManMano()
+ver(mano.decode(b"Continuare? ") == "Continuare? " and mano.decode("perché".encode()[:-1]) == "perch" and mano.decode("perché".encode()[-1:]) == "é", "una domanda si vede subito, e la lettera a meta' aspetta")
 S._lettere_vecchie = vere
 
 nt = os.name

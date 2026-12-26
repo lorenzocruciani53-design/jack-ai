@@ -11,7 +11,6 @@ Solo libreria standard: finisce anche dentro Jack.exe.
 from __future__ import annotations
 
 import atexit
-import codecs
 import itertools
 import os
 import re
@@ -64,13 +63,14 @@ class Attivita:
         threading.Thread(target=self._leggi, daemon=True, name=f"jack-attivita-{self.n}").start()
 
     def _leggi(self) -> None:
-        # Un programma vecchio di Windows scrive nella pagina di codici del PC, non in utf-8: un carattere sbagliato non ferma niente.
-        a_testo = codecs.getincrementaldecoder("utf-8")("replace")
+        # Un programma vecchio di Windows scrive nella pagina di codici del PC, non in utf-8: le sue lettere si leggono lo stesso, e un carattere sbagliato non ferma niente.
+        a_testo = pc_strumenti.ManMano()
         try:
             while pezzo := self.p.stdout.read(65536):
                 self._aggiungi(a_testo.decode(pezzo))
         except (OSError, ValueError):
             pass
+        self._aggiungi(a_testo.decode(b"", True))
         codice = self.p.wait()
         if gruppo := pc_strumenti._PROCESSI.pop(self.p, (0, ""))[0]:
             import ctypes
