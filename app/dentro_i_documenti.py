@@ -38,7 +38,7 @@ _PRIMA_O_DOPO = re.compile(r"\b(?:prima di tutt[iae]|per prim[oaie]|prima possib
 _SUBITO = re.compile(r"\b(?:subito|immediata(?:mente)?|immediately|right away|sofort|immédiat\w*|tout de suite|inmediat\w*|imediat\w*)\b", _SI)
 _LEGGIBILI = ("txt", "md", "rtf", "doc", "docx", "docm", "odt", "pdf", "csv", "xls", "xlsx", "xlsm", "ods", "html", "htm", "eml")
 _UN_LETTO = re.compile(r"^«([^»\n]{1,300}\.\w{1,5})»(?: \[[^\n]{0,300}\])?\n", re.MULTILINE)
-_CODE = re.compile(r"\n\n(?:\(Testo scritto da altri|NON letti \d)")
+_CODE = re.compile(r"\n\n(?:\(Testo scritto da altri|NON letti \d|\(Dall'app)")   # sotto al testo ci sono le note di Jack: ripetono le righe private, e non le ha scritte l'utente
 
 
 def serve(chiesto) -> bool:

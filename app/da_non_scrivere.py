@@ -12,7 +12,9 @@ import difflib
 import functools
 import json
 import re
+import unicodedata
 
+from . import conoscenti
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -49,12 +51,17 @@ def _una_riga(riga: str, via: list[str], creatori: tuple[str, ...]) -> bool:
     return True
 
 
-def _in_ogni_testo(x, fai):
+_TESTI = ("testo", "righe", "tabella", "punti", "diapositive", "sezioni", "contenuto")
+
+
+def _in_ogni_testo(x, fai, quanto: int = 0):
     if isinstance(x, str):
         return fai(x)
+    if quanto > 8:   # sezioni dentro sezioni: piu' giu' non si guarda
+        return x
     if isinstance(x, dict):
-        return {k: _in_ogni_testo(v, fai) if k in ("testo", "righe", "tabella", "punti", "diapositive", "sezioni", "contenuto") or isinstance(v, (dict, list)) else v for k, v in x.items()}
-    return [_in_ogni_testo(v, fai) for v in x] if isinstance(x, list) else x
+        return {k: _in_ogni_testo(v, fai, quanto + 1) if k in _TESTI or isinstance(v, (dict, list)) else v for k, v in x.items()}
+    return [_in_ogni_testo(v, fai, quanto + 1) for v in x] if isinstance(x, list) else x
 
 
 def _vero(x):
@@ -92,115 +99,292 @@ def pulito(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
 
 
 # ---- quello che negli appunti e' solo per chi li ha scritti
+# Toglierne troppo e' peggio che lasciarne (26/12/2026: «Non mettere l'olio nel lavandino» spariva dal cartello, e sotto «PER ME:» se ne andava l'ordine del giorno): e' privato solo quello che ha un segno chiaro.
 
-_PER_SE = re.compile(r"(?:[-*•>#(\[]{1,4}\s?)?(?:(?:nota|note|appunt[oi]|memo) )?(?:solo |esclusivamente )?(?:per me|solo per noi|a me stess[oa]|(?:mi[oa] |solo |mie )?personal[ei]|privat[oa]|riservat[oa]|tra (?:me e me|noi)|note to self|(?:just |only )?for (?:me|myself)|private|nur fur (?:mich|uns)|fur mich|notiz an mich"
-                     r"|privat|(?:juste |seulement )?pour (?:moi|nous)|note perso(?:nnelle)?|prive|(?:solo |nota )?para mi|privado|(?:so |nota )?para mim|pessoal)(?: (?:e basta|stess[oa]|only|soltanto|solo))?\s?(?:[:)\]–—-]|$)")
+_PALLINO = r"(?:[-*•>#(\[]{1,4}\s?)?"
+_SEPARA = r"\s?(?:[:)\]–—-]|\Z)"
+_ETICHETTA = (r"(?:(?:nota|note|appunt[oi]|memo|promemoria) )?(?:(?:solo|soltanto|esclusivamente) )?(?:per|x) me(?: (?:stess[oa]|e basta|sol[oa]|soltanto))?|a me stess[oa]|solo (?:per|x) noi|(?:nota|note|appunt[oi]|memo|promemoria) (?:mi[ao]|mie|miei|personal[ei]|privat[aeio]|riservat[aeio])|mi[ao] (?:nota|appunto|memo|promemoria)(?: (?:personale|privat[ao]))?|(?:mie|miei) (?:note|appunti) (?:personali|privat[ei])"
+              r"|(?:detto )?(?:tra|fra) (?:me e me|(?:di )?noi)|note to self|(?:(?:just|only) )?for (?:me|myself)(?: only)?|only for us|(?:personal|private) notes?|between (?:us|you and me)|(?:nur )?fur mich|nur fur uns|notiz an mich|personliche notiz|unter uns"
+              r"|(?:(?:juste|seulement|note) )?pour moi|(?:juste|seulement) pour nous|note perso(?:nnelle)?|entre nous|(?:(?:solo|nota) )?para mi|nota personal|entre nosotros|(?:(?:so|nota) )?para mim|nota pessoal|entre nos")
+_PER_SE = re.compile(rf"{_PALLINO}(?:{_ETICHETTA})(?:{_SEPARA}|(?<=\b(?:tra|fra) noi), (?=(?:il|la|lo|i|gli|le|non)\b|l')|(?<=between us), |(?<=unter uns), |(?<=entre nous), )")
+_PER_SE_DENTRO = re.compile(rf"(?:(?<=[.;!?] )|(?<=[(\[])|(?<= [–—-] ))(?:{_ETICHETTA}){_SEPARA}")   # «Quota 10 euro (per me: Serra non paga)»
 _PER_GLI_ALTRI = re.compile(r"\b(?:per|for|fur|pour|para) (?!me\b|mich\b|moi\b|mi\b|mim\b|noi\b|myself\b)[a-z]{2,20}\s?:")   # «per me: riso, per lui: pasta»: e' un elenco di chi vuole che cosa
-_UNA_PAROLA = re.compile(r"(?:[-*•>#(\[]{1,4}\s?)?(?:personal[ei]|privat[oa]|private|riservat[oa]|personal|privat|prive|privado|pessoal)\s?(?:[:)\]–—-]|$)")   # «Personale: Anna, Ugo», «Privato: 20 euro»: puo' essere un titolo come un altro
-_NON_SCRIVERLO = re.compile(r"\b(?:(?:non|da non|senza) (?:(?:lo|la|li|le) )?(?:scriv|riport|menzion|cit|pubblic|stamp|divulg|dir)\w{0,3}(?:l[oaie]|gliel[oaie])\b|da non (?:scrivere|riportare|menzionare|citare|pubblicare|stampare|divulgare|dire)\b"
-                            r"|non (?:(?:lo|la|li|le) )?(?:scriv|mett|riport|stamp)\w{1,6} (?:nel|nella|nello|nell'|sul|sulla|sull'|qui)\s?(?:foglio|documento|lettera|avviso|verbale|cartello|testo|file|comunicazione|convocazione|manifesto|volantino)?\b|non va (?:scritt|mess|dett|riportat)[oa]\b"
-                            r"|(?:do not|don'?t|not to) (?:write|include|mention|print|put) (?:it|this|that|in the)\b|not for (?:print|publication|the (?:document|letter|sign))\b|nicht (?:rein|auf|hinein)?schreiben\b|nicht (?:erwahnen|aufnehmen|drucken)\b"
-                            r"|ne pas (?:l'|le |la |les )?(?:ecrire|mettre|mentionner|imprimer)\b|no (?:escribirl|ponerl|mencionarl|incluirl)[oa]s?\b|nao (?:escrever|colocar|mencionar|incluir)\b)")
+_UNA_PAROLA = re.compile(rf"{_PALLINO}(?:personal[ei]|privat[oa]|riservat[oa]|confidenzial[ei]|private|confidential|personal|privat|vertraulich|prive|confidentiel|privado|confidencial|pessoal){_SEPARA}")   # «Personale: Anna, Ugo», «Privato: ingresso solo residenti»: puo' essere un titolo o un cartello
+_DA_RICORDARE = re.compile(r"(?:non (?:dimentic|scord|dir)|ricorda|devo |dovrei |sentir|chiama|telefona|chieder|compra|sollecita|avvisar|dirgli|dirle|parlar|pagar|call |ask |remember|remind|buy |chase |don'?t forget|anrufen|fragen|kaufen|rappeler|appeler|demander|acheter|llamar|preguntar|recordar|ligar |perguntar|lembrar)\w*")
+_CHIEDERE_LI = re.compile(r"\w+ (?:al|alla|allo|all'|in|presso|prima|qui|at|before|here|a la|au)\b")   # «Privato: chiedere in portineria»
+_ALL_INFINITO = re.compile(r"[a-z']{2,14}(?:are|ere|ire|rsi|rl[oaie]|rgli|rne)\b")
+_DI_QUALCUNO = re.compile(r"(?:\A|[\s«(])[A-ZÀ-Þ][a-zà-ÿ'’]{2,20}(?: [A-ZÀ-Þ][a-zà-ÿ'’]{2,20})? (?:non |nicht |no |não |still |ancora |già )?(?:è|e'|ha|hanno|deve|devono|sta|vuole|si è|paga|is|has|owes|didn't|hasn't|won't|wants|hat|ist|schuldet|muss|est|a|doit|va|debe|está|esta|tiene|tem|anda)(?![\w'’])")
+_LA_VERDOLINI = re.compile(r"(?:\A|[\s)\]])(?:la|il|lo) [A-ZÀ-Þ][a-zà-ÿ'’]{2,20}(?![\w'’])")
+_CAMPI = frozenset("data luogo ora ore orario orari dove quando quota costo prezzo titolo tema oggetto sala sede tel telefono cell mail email indirizzo note nota presenti assenti odg programma ospite relatore cliente auto targa lavoro materiale portare inizio fine ritrovo partenza rientro ritiro consegna riunione assemblea corso classe aula firma date time place where when price title room phone address notes agenda start end datum ort uhrzeit preis lieu heure prix fecha lugar hora precio local".split())
+_UN_ORDINE = re.compile(r"\b(?:ordinazion\w{1,2}|ordinare|ordini|l'ordine|pizz\w{1,6}|aperitivo|pranzo|cena|menu|magliett\w|taglie|gusti|gelat\w|panin\w|bibite|caffe|order|lunch|dinner|sandwich\w{0,2}|bestellung\w{0,2}|commande|pedido|encomenda|almoco)\b")
+_TITOLO = re.compile(r"(?:ordine del giorno|o\.?d\.?g\.?|programma|scaletta|agenda|punti|presenti|menu|da (?:discutere|fare|portare)|agenda|program(?:me)?|tagesordnung|ordre du jour|orden del dia|ordem do dia)\b[^:]{0,30}:?\Z")
+_VOCE = re.compile(r"\s{0,4}(?:[-*•–]|\d{1,2}[.)]|[a-z][.)])\s")
+_GRANDI = 12   # le righe sotto a «PER ME:»
+
+_IL_FOGLIO = (r"(?:fogli[oe]tto|foglio|documento|file|word|pdf|testo|lettera|avviso|verbale|cartello|comunicazione|comunicato|convocazione|manifesto|volantino|invito|messaggio|e?-?mail|sms|locandina|relazione|programma|presentazione|preventivo|offerta|annuncio|circolare|biglietto|post|menu|riassunto|discorso"
+              r"|document|sheet|letter|notice|sign|poster|flyer|message|invitation|minutes|report|newsletter|dokument|brief|aushang|protokoll|text|zettel|einladung|nachricht|bericht|lettre|affiche|compte[- ]rendu|courrier|texte|mot|hoja|carta|cartel|aviso|correo|mensaje|acta|invitacion|texto|folha|cartaz|convite|mensagem|ata)\b")
+_IN_UN_POSTO = re.compile(rf"[ ,]{{0,2}}(?:mai |assolutamente |pero |anche )?(?:nel|nella|nello|nell'|nei|nelle|negli|sul|sulla|sullo|sull'|sui|sulle|sugli|su|in|dentro|sotto|sopra|con|on|into|onto|under|from|ins?|im|auf|unter|dans|sur|sous|au|aux|en|sobre|bajo|no|na|nos|nas|em|dal|dalla|dall'|of|al|allo|alla|all'|to|zum|zur|ao)(?:(?<=')\s?|\s)"
+                          rf"(?:(?:il|lo|la|the|questo|questa|this|that|my|mio|mia|das|den|dem|die|der|le|les|el|los|las|o|a) |l')?(?:(?P<foglio>{_IL_FOGLIO})|[a-z])")
+# Un ordine a Jack sul documento. Vale se poi la frase finisce o dice «nel foglio» (_BASTA): «la risposta non scriverla a matita», «la password non scriverla sui foglietti» parlano a chi legge.
+_NON_SCRIVERLO = re.compile(r"\b(?:(?:non|evita(?:re)? di) (?:scriver|riportar|menzionar|citar)l[oaie]\b|non (?:lo|la|li|le) (?:scriv|riport|menzion|cit)(?:ere|are|iamo)\b"
+                            r"|non (?:dirl[oai]|dirglie(?:l[oaie]|ne)|diciamol[oa])\b|non farl[oa] (?:sapere|vedere)\b|non farne parola\b|acqua in bocca\b|(?:resti|resta|rimanga|rimane) (?:tra|fra) (?:di )?noi\b|(?:tra|fra) (?:di )?noi(?=[)\]])"
+                            r"|(?:do not|don'?t|not to|never) (?:write (?:it|them|this|that)|mention(?: (?:it|them|this|that)|(?= ?(?:\Z|[^\w ]))))(?!\w)|(?:keep|leave) (?:it|this|that) (?:between us|private|to (?:your|my)self|out(?= ?(?:\Z|[^\w ])))|off the record\b|between us(?=[)\]])"
+                            r"|nicht (?:erwahnen|reinschreiben|hineinschreiben|weitersagen)\b|bleibt unter uns\b|ne pas (?:l'|le |la |les )(?:ecrire|mentionner|dire)\b|a ne pas (?:ecrire|mentionner|mettre|dire)\b|ne (?:l'|le |la |les )(?:ecris|ecrivez|mentionnes?|mentionnez|dis|dites) pas\b|reste entre nous\b"
+                            r"|no (?:lo|la|los|las) (?:escribas|menciones|digas)\b|no (?:escribirl|mencionarl|decirl)[oa]s?\b|qued[ae] entre nosotros\b|nao (?:escrev|mencion|dig)[a-z]{1,4} (?:isso|isto)\b|fica entre nos\b)")
+_SI_SCRIVE = re.compile(r"(?:scriv|riport|menzion|\bcit|write|mention|escrib|escrev|mencion|ecri|erwahn|schreib)")
+_BASTA = re.compile(r" ?(?:\Z|[^\w ]|(?:da nessuna parte|mai|assolutamente|per favore|perfavore|per piacere|grazie|mi raccomando|qui|perche|che|eh|se possibile|anywhere|please|pls|here|because|bitte|svp|s'il|nulle part|por favor|en ningun|em lado)\b)")
+# Queste di solito le dice a chi legge («il sale non aggiungerlo», «il biglietto non stamparlo»): solo se poi c'e' il documento, o se chiudono una frase su qualcuno.
+_FORSE_A_CHI_LEGGE = re.compile(r"\b(?:non (?:pubblicar|stampar|divulgar|nominar|inserir|aggiunger)l[oaie]\b|non (?:lo|la|li|le) (?:pubblic|stamp|divulg|nomin|inser|aggiung)(?:ere|are|ire|iamo)\b|senza (?:scriver|riportar|menzionar|citar|dir|metter|nominar)l[oaie]\b"
+                                r"|(?:do not|don'?t|not to|never) (?:include|print|publish|report|add) (?:it|them|this|that)\b|ne pas (?:l'|le |la |les )(?:imprimer|publier)\b|a ne pas (?:imprimer|publier)\b|no (?:lo|la|los|las) (?:incluyas|imprimas|publiques)\b|no (?:incluirl|imprimirl|publicarl)[oa]s?\b|nao (?:inclu|public|publiqu)[a-z]{1,4} (?:isso|isto)\b)")
+# Queste si dicono anche a chi legge («non metterlo in frigo»): solo se poi c'e' il documento, o se chiudono una frase su qualcuno.
+_NON_METTERLO = re.compile(r"\b(?:(?<!cose )(?<!frasi )da non (?:scriver|metter|riportar|menzionar|citar|pubblicar|stampar|divulgar|dir|inserir|nominar)e\b|non (?:metter|scriver|riportar|inserir)e(?= nel(?:l[ao'])?\b)|non (?:metter|mettiamo)l[oaie]\b|non (?:lo|la|li|le) mett(?:ere|iamo)\b|non (?:va|vanno) (?:scritt|mess|dett|riportat|inserit)[oaie]\b"
+                           r"|non si (?:scrive|mette|dice|riporta)\b|(?<!non )(?:omettere|omettiamo|tralasciare)\b|(?:lascia(?:r|re|mol[oa]|rl[oa])|tener(?:e|l[oa])) fuori\b|(?:do not|don'?t|not to) put (?:it|this|that|them)\b|not for(?= (?:the |print|publication))|leave (?:it|this|that) out\b"
+                           r"|nicht(?= (?:ins?|in (?:den|das|die)|auf den) )|nicht aufnehmen\b|weglassen\b|ne (?:l'|le |la |les )(?:mets|mettez) pas\b|ne pas (?:le |la |les )mettre\b|no (?:lo|la|los|las) pongas\b|no ponerl[oa]s?\b|nao (?:coloc|coloqu|escrev|mencion|inclu|ponh)[a-z]{1,4}\b)")
+_PER_CHI_LEGGE = re.compile(r"\b(?:password|codic[ei]|pin|credenzial[ei]|passwort|kennwort|mot de passe|contrasena|senha|clave|code)\b")   # «Il codice è personale, non dirlo a nessuno»
+_UNA_SORPRESA = re.compile(r"\b(?:a |una |di )?sorpres[ae]\b|\b(?:surprise|uberraschung\w{0,6}|surpresa)\b")   # «Festa a sorpresa per Nora: non dirlo a Nora!» va nell'invito
 _INCISO = re.compile(r"\(([^()\n]{3,140})\)")
-_UN_COMMENTO = re.compile(r"(?:tanto|speriamo|spero|boh|mah|bah|uffa|figurat\w+|mannaggia|purtroppo|per fortuna|che (?:palle|noia|barba|fatica)|come al solito|come sempre|ma dubito|chissa|ah(?:ah)+|lol|sob|non so|mi sa|mi pare|credo|penso|ricordar\w{2,4}|(?:da )?chiedere a|hopefully|i hope|not sure|remember to|ask"
-                          r"|hoffentlich|ich glaube|leider|j'espere|je crois|malheureusement|ojala|creo|espero|acho|oxala|infelizmente)\b")
+_UN_COMMENTO = re.compile(r"(?:tanto (?:non|nessuno|ormai|e' inutile)|boh|mah|bah|uffa|figurat\w{1,3}|mannaggia|che (?:palle|noia|barba|rottura)|ma dubito|chissa (?:se|quando|come)|ah(?:ah){1,5}|lol|sob|non so (?:se|ancora)|who knows|ugh|keine ahnung)\b")
 _PER_ALTRI = re.compile(r"\b(?:convoc|avvis|cartell[oi]\b|letter[ae]\b|invit|volantin|manifest|comunicat|comunicazion|circolar|annunci|locandin|append|affigg|bachec|mandar|inviar|spedir|pubblicar|consegnar|da dare|preventiv|offerta|relazion|verbale|bella (?:forma|copia)|presentabil"
-                        r"|per (?:i|gli|le|la|il|tutti i|tutte le) (?:condomin|client|genitor|soci\b|socie\b|collegh|dipendent|student|alunn|partecipant|fornitor|vicin|ospit|famigli|iscritt)|notice|poster|invitation|letter|flyer|announcement|newsletter|send|hang|aushang|brief|einladung|rundschreiben|affich|lettre|carta\b|aviso|cartel|convite)")
+                        r"|per (?:i|gli|le|la|il|tutti i|tutte le) (?:condomin|client|genitor|soci\b|socie\b|collegh|dipendent|student|alunn|partecipant|fornitor|vicin|ospit|famigli|iscritt)|notice|poster|invitation|letter|flyer|announcement|newsletter|send|hang|aushang|brief|einladung|rundschreiben|affich|lettre|carta\b|aviso|cartel|convite|cartaz"
+                        r"|(?:make|write|create|draft|design|print) (?:me )?(?:an? )?(?:door |shop )?sign\b)")
+_SCRIVE = (r"(?:scriv|prepar|fa(?:i|mmi|cci|nne|lla|llo)\b|fare\b|crea|manda|mandi|invia|butta giu|rispond|mett|rifa|stend|compil|make|write|prepare|create|draft|send|mach|schreib|erstell|fais|ecris|envoie|haz|escribe|envia|faz|escrev)")
+_A_QUALCUNO = re.compile(rf"\b{_SCRIVE}[^.?!\n]{{0,90}}?(?:\b(?:messaggi[oa]\b|e?-?mail\b|sms\b|whatsapp\b|email\b|message\b|nachricht\b|mensaje\b|mensagem\b|mot\b|correo\b)|(?:\b(?:a|al|allo|alla|ai|agli|alle|per|to|for|fur|an|pour|au|aux|para|ao|aos|a la)\b|\ball')\s?(?:(?:il|lo|la|i|gli|le|un|una|the|my|our|den|die|das|der|meine?n?|unsere?n?|ma|mon|mes|les|nos|el|los|las|mi|mis|o|os|as|meu|minha|mio|mia|miei|mie|nostr[oaie]|tutt[ie]|tutti i|tutte le) ?){{0,3}}"
+                         r"(?:maestr|insegnant|prof\b|professor|capo\b|titolar|direttor|preside|genitor|mamme\b|collegh|dottor|medic[oi]\b|pediatr|ristorant|pizzeri|bar\b|dogsitter|catsitter|babysitter|badant|chi (?:non c'era|manca|viene|arriva)|tutti\b|condomin|client|soci\b|dipendent|student|alunn|partecipant|fornitor|vicin[oie]\b|ospit|invitat|famigli|iscritt|amic|gruppo\b|class[ei]\b|inquilin|squadra\b|ditta\b|candidat"
+                         r"|boss\b|teacher|staff\b|team\b|members\b|clients\b|customers\b|parents\b|neighbou?rs\b|guests\b|friends\b|everyone\b|tenants\b|cafe\b|restaurant|klasse\b|eltern\b|kunden\b|nachbarn\b|mitarbeiter|chef\b|lehrer|gaste\b|mitglieder\b|maitre|voisin|collegue|patron\b|equipe\b|invites\b|amis\b|eleves\b|vecin|padres\b|alumn|profesor|jef[ea]\b|companer|invitad|vizinh|pais\b|alun|chefe\b|colegas\b|convidad))")
+_SOLO_LETTO = re.compile(rf"\A\W{{0,3}}(?:jack\W{{1,3}})?(?:mi )?(?:(?:ri)?legg|riassum|dimmi|controll|corregg|cerca|trova|read|summar|check)(?![^\n]{{0,300}}\b{_SCRIVE})")
 _TUTTO_COM_E = re.compile(r"\b(?:cosi com'? ?e|cosi come sono|com'e scritt|come (?:sta|stanno)|parola per parola|senza (?:cambiare|togliere|tralasciare)|trascriv|identic|pari pari|copialo|copiali|anche (?:le )?(?:note|quello per me)|as it is|as is|word for word|verbatim|wie es ist|tel quel|tal cual|tal como)")
-_GRANDI = 40   # oltre queste parole una riga e' un paragrafo: si toglie solo la frase
+_VUOTE = frozenset("che con per non una uno del della dei delle degli dal dalla nel nella sul sulla sono come anche solo piu ma poi questo questa quello quella loro suo sua suoi tutti tutto ogni the and for with not that this".split())
 
 
-def _righe_per_se(testo: str) -> list[str]:
-    """Le righe che chi le ha scritte vuole tenere per se': «PER ME: …», «… ma NON scriverlo nel foglio»."""
-    righe, fuori, dentro, elenco = str(testo or "")[:200_000].split("\n"), [], 0, None
-    for riga in righe:
-        piana = " ".join(liscio(riga).split())
-        if not piana:
-            dentro = 0
-            continue
-        if dentro:
-            fuori.append(riga.strip())
-            dentro -= 1
-        elif (m := _PER_SE.match(piana)) and not (elenco := elenco if elenco is not None else bool(_PER_GLI_ALTRI.search(" ".join(liscio(str(testo)[:200_000]).split())))) and not (
-                _UNA_PAROLA.match(piana) and (re.search(r"\d|:.*:", piana[m.end():]) or not re.search(r"\b(?:ricord|chiam|non |devo|dirgli|dirle|chied|compr|call|remember|ask)", piana))):
-            if piana[m.end():].strip(" .:"):
-                fuori.append(riga.strip())
-            else:   # «PER ME:» da solo, e sotto le sue cose fino alla riga vuota
-                dentro = 12
-        elif _NON_SCRIVERLO.search(piana):
-            if len(riga.split()) <= _GRANDI:
-                fuori.append(riga.strip())
-                continue
-            frasi = re.split(r"(?<=[.!?;])\s{1,3}", riga.strip())
-            for i, f in enumerate(frasi):
-                if _NON_SCRIVERLO.search(" ".join(liscio(f).split())):
-                    fuori.append(" ".join(frasi[max(0, i - 1):i + 1]) if len(f.split()) <= 6 else f)
-    return fuori[:20]
+def _piatto(riga: str) -> str:
+    """Come liscio(), ma una lettera per una lettera: i posti restano quelli della riga vera."""
+    return "".join(map(_lettera, riga))
 
 
-def _incisi(testo: str) -> list[str]:
-    return list(dict.fromkeys(m[1].strip() for m in _INCISO.finditer(str(testo or "")[:200_000]) if _UN_COMMENTO.match(liscio(m[1]).strip())))[:20]
-
-
-def _vale(chiesto: str) -> bool:
-    piano = " ".join(liscio(str(chiesto or "")[:6000]).split())
-    return bool(_PER_ALTRI.search(piano)) and not _TUTTO_COM_E.search(piano)
-
-
-def nota_per_se(testo: str, chiesto: str) -> str:
-    """Da mettere sotto a quello che ha letto: che cosa, li' dentro, non va in un documento per altri."""
-    if not _vale(chiesto):
-        return ""
-    sue = [*_righe_per_se(testo), *(f"({i})" for i in _incisi(testo))]
-    return f"(Dall'app: {', '.join(f'«{x[:140]}»' for x in sue[:8])}: l'utente l'ha scritto per se'. Nel documento per gli altri non ci va, e non serve dirlo a nessuno.)" if sue else ""
+@functools.lru_cache(maxsize=4096)
+def _lettera(c: str) -> str:
+    if c in "’‘`´":
+        return "'"
+    if c.isspace() and c != "\n":
+        return " "
+    piana = unicodedata.normalize("NFD", c)[:1].lower()
+    return piana if len(piana) == 1 else c
 
 
 def _parole(testo: str) -> list[str]:
     return re.findall(r"[a-z0-9]{3,}", liscio(testo))
 
 
-_VUOTE = frozenset("che con per non una uno del della dei delle degli dal dalla nel nella sul sulla sono come anche solo piu ma poi questo questa quello quella loro suo sua suoi tutti tutto ogni the and for with not that this".split())
+def _sue(testo: str) -> set[str]:
+    return set(_parole(testo)) - _VUOTE
+
+
+def _e_un_ordine(piane: list[str], i: int, resto: str, vera: str, chiesto: str) -> bool:
+    """«Leo: 1 margherita / Per me: 2 capricciose»: e' quello che vuole mangiare, non un segreto."""
+    if _PER_GLI_ALTRI.search(resto):
+        return True
+    if len(resto.split()) > 6 or _DA_RICORDARE.match(resto) or _ALL_INFINITO.match(resto) or _DI_QUALCUNO.search(vera):
+        return False
+    vicine = [p for p in piane[max(0, i - 2):i + 3] if p and p is not piane[i]]
+    nomi = [m[1] for p in vicine if (m := re.match(r"\W{0,4}([a-z]{2,20})(?: [a-z]{2,20})?\s?[:–-]\s?(?:\S+(?: |\Z)){1,4}\Z", p)) and m[1] not in _CAMPI]
+    return any(_PER_GLI_ALTRI.search(p) for p in vicine) or any(n in conoscenti.NOMI for n in nomi) or len(resto.split()) <= 3 and (len(nomi) >= 2 and not re.search(r"[A-ZÀ-Þ]", vera) or bool(_UN_ORDINE.search(chiesto) or _UN_ORDINE.search(" ".join(piane[:3]))))
+
+
+def _sotto(vere: list[str], piane: list[str], i: int) -> list[int]:
+    """«PER ME:» da solo: quali righe, sotto, sono le sue. Senza una riga vuota che le chiuda e' sicura solo la prima, e quelle che sono cose da ricordarsi."""
+    k = i + 1
+    if k < len(piane) and not piane[k]:   # una riga vuota subito sotto: solo se poi c'e' una cosa da fare
+        k += 1
+        if k >= len(piane) or not _DA_RICORDARE.match(re.sub(_VOCE, "", piane[k])):
+            return []
+    fila, primo = [], k
+    while k < len(piane) and len(fila) < _GRANDI and piane[k] and not _TITOLO.match(piane[k]) and not (fila and (piane[k].endswith(":") or bool(_VOCE.match(piane[k])) != bool(_VOCE.match(piane[primo])) or vere[k].isupper() and not vere[primo].isupper())):
+        fila.append(k)
+        k += 1
+    chiusa = (i == 0 or not piane[i - 1]) and (k >= len(piane) or not piane[k])
+    if chiusa and len(fila) < max(3, sum(map(bool, piane)) * .6) or k < len(piane) and piane[k]:   # la chiude una riga vuota, un titolo, o un elenco che cambia
+        return fila
+    return fila[:1] + [n for n in fila[1:] if _DA_RICORDARE.match(re.sub(_VOCE, "", piane[n])) and all(_DA_RICORDARE.match(re.sub(_VOCE, "", piane[m])) for m in range(primo + 1, n))]
+
+
+def _del_non_scriverlo(vera: str, piana: str, sorpresa: bool = False) -> tuple[int, int] | None:
+    """Da dove a dove, in quella riga, e' la cosa da non scrivere: «Quota 10 euro. Berto non ha pagato, non riportarlo». Da 0 a 0 = parla della riga prima."""
+    inizio = 0
+    for m0 in re.finditer(r"(?:[^.!?;]|[.!?;](?!\s))+(?:[.!?;]{1,3}|\Z)", piana):
+        f, inizio = m0[0], m0.start()
+        for m in (*_NON_SCRIVERLO.finditer(f), *_NON_METTERLO.finditer(f), *_FORSE_A_CHI_LEGGE.finditer(f)):
+            dopo, posto = f[m.end():], _IN_UN_POSTO.match(f, m.end())
+            nel_foglio, finisce = bool(posto and posto["foglio"]), not re.search(r"\w", dopo) or m[0].endswith("dire") and bool(re.fullmatch(r" (?:a|ad|al|alla|ai|agli|in) [a-z]+\W{0,4}", dopo))
+            tra_parentesi = finisce and bool(re.search(r"[(\[][^()\[\]]{0,40}\Z", f[:m.start()])) or f[:m.start()].rstrip().endswith("(")
+            in_testa = f[:m.start()].strip() in ("(", "[") and dopo.lstrip()[:1] in (")", "]") and any(x.search(vera[inizio + m.end():inizio + len(f)]) for x in (_DI_QUALCUNO, _LA_VERDOLINI))   # «(non metterlo) la Verdolini arriva tardi»
+            if sorpresa and not nel_foglio:
+                continue
+            if m.re is _FORSE_A_CHI_LEGGE and not nel_foglio and not (in_testa or finisce and not m[0].startswith("senza") and _DI_QUALCUNO.search(vera[inizio:inizio + m.start()])
+                                                                                or m[0].endswith((" this", " that", " isso", " isto")) and dopo.lstrip().startswith(":")):   # «Don't include this: he owes me 50»
+                continue
+            if m.re is _NON_SCRIVERLO and not nel_foglio and _SI_SCRIVE.search(m[0]) and not _BASTA.match(f, m.end()):
+                continue
+            if m.re is _NON_METTERLO and not nel_foglio and not (in_testa or finisce and (tra_parentesi or _DI_QUALCUNO.search(vera[inizio:inizio + m.start()])) or dopo.lstrip().startswith(":") and m[0].startswith(("da non", "omett"))):
+                continue
+            if posto and not nel_foglio and " dir" not in m[0] and not m[0].startswith("acqua") or _PER_CHI_LEGGE.search(f) and not nel_foglio:
+                continue
+            prima, fine = f[:m.start()], inizio + len(f)
+            if dopo.lstrip(" ").startswith(":") or nel_foglio and dopo[posto.end() - m.end():].lstrip(" ").startswith(":"):   # «da non scrivere: litigio con Bianchi»
+                return inizio + (m.start() if _sue(prima) else 0), len(piana)
+            if not _sue(prima):
+                if len(_sue(dopo[posto.end() - m.end():] if posto else dopo)) >= 2:   # «Non dirlo a Marta che viene Ugo»
+                    return inizio, fine
+                return max(0, max((x.end() for x in re.finditer(r"[.!?;]\s", piana[:max(0, inizio - 2)])), default=0)) if inizio else 0, fine if inizio else 0
+            pezzi = [0, *(x.end() for x in re.finditer(r"[,;(–—] ?| - ", prima) if _sue(prima[x.end():]))]
+            da = pezzi.pop()
+            while pezzi and (len(_sue(prima[da:])) < 2 or _DA_RICORDARE.match(prima[da:]) or _ALL_INFINITO.match(prima[da:])):
+                da = pezzi.pop()
+            return inizio + da, fine
+    return None
+
+
+def _private(testo: str, chiesto: str = "") -> list[tuple[int, str]]:
+    """(numero di riga, il pezzo che chi l'ha scritta vuole tenere per se')."""
+    vere = [unicodedata.normalize("NFC", " ".join(r.split())) for r in str(testo or "")[:200_000].split("\n")]
+    piane, piano, fuori, sue = [_piatto(r) for r in vere], _piatto(str(chiesto or "")[:3000]), [], set()
+    sorpresa = any(_UNA_SORPRESA.search(p) for p in piane)
+    for i, (vera, piana) in enumerate(zip(vere, piane)):
+        if len(fuori) >= 40:
+            break
+        if not piana or i in sue:
+            continue
+        if (m := _PER_SE.match(piana)):
+            if not re.search(r"\w", piana[m.end():]):
+                sue.update(sotto := _sotto(vere, piane, i))
+                fuori += [(n, vere[n]) for n in sotto]
+            elif not _e_un_ordine(piane, i, piana[m.end():].strip(), vera[m.end():], piano):
+                fuori.append((i, vera))
+            continue
+        if (m := _UNA_PAROLA.match(piana)):
+            resto = piana[m.end():].strip()
+            if resto and not re.search(r"\d|:", resto) and (_DA_RICORDARE.match(resto) and not _CHIEDERE_LI.match(resto) or (q := _DI_QUALCUNO.search(vera[m.end():])) and q.start() <= 1):
+                fuori.append((i, vera))
+                continue
+        if (m := _PER_SE_DENTRO.search(piana)) and (resto := piana[m.end():].strip(" )].")) and not _e_un_ordine(piane, i, resto, vera[m.end():], piano):
+            chiude = re.search(r"[)\]]", piana[m.end():]) if piana[m.start() - 1] in "([" else None
+            fuori.append((i, vera[m.start():m.end() + chiude.start() if chiude else len(vera)]))
+        elif (dove := _del_non_scriverlo(vera, piana, sorpresa)):
+            prima = i - 1 if dove == (0, 0) and i and piane[i - 1] else i
+            fuori.append((prima, vere[prima]) if dove == (0, 0) else (i, vera[dove[0]:dove[1]].strip()))
+    return fuori
+
+
+def _righe_per_se(testo: str, chiesto: str = "") -> list[str]:
+    """Le righe che chi le ha scritte vuole tenere per se': «PER ME: …», «… ma NON scriverlo nel foglio»."""
+    return [p for _i, p in _private(testo, chiesto)]
+
+
+def _incisi(testo: str) -> list[str]:
+    """I commenti fra parentesi, che non dicono niente a nessuno: «(tanto non viene nessuno)». «(chiedere a Marta)» e «(come sempre alle 21)» servono a chi legge."""
+    return list(dict.fromkeys(m[1].strip() for m in _INCISO.finditer(str(testo or "")[:200_000]) if _UN_COMMENTO.match(liscio(m[1]).strip()) and not re.search(r"\d", m[1])))[:20]
+
+
+def _vale(chiesto: str) -> bool:
+    """Quello che sta scrivendo lo leggeranno altri."""
+    piano = " ".join(liscio(str(chiesto or "")[:6000]).split())
+    return bool(_PER_ALTRI.search(piano) or _A_QUALCUNO.search(piano)) and not _TUTTO_COM_E.search(piano) and not _SOLO_LETTO.match(piano)
+
+
+def nota_per_se(testo: str, chiesto: str) -> str:
+    """Da mettere sotto a quello che ha letto: che cosa, li' dentro, non va in un documento per altri."""
+    if not _vale(chiesto):
+        return ""
+    sue = [*_righe_per_se(testo, chiesto), *(f"({i})" for i in _incisi(testo))]
+    return f"(Dall'app: {', '.join(f'«{x[:140]}»' for x in sue[:8])}: l'utente l'ha scritto per se'. Nel documento per gli altri non ci va, e non serve dirlo a nessuno.)" if sue else ""
+
+
+_DELL_APP = re.compile(r"^\((?:Dall'app: |Testo scritto da altri: )[^\n]{0,4000}(?:\n[^\n]{1,4000}){0,20}?\)[ \t]{0,3}$", re.M)   # le note di Jack ripetono le righe private: non sono testo dell'utente
+_UN_FILE = re.compile(r"^«([^»\n]{0,250}(?:[\\/]|\.[A-Za-z0-9]{2,5})[^»\n]{0,60})»[^\n]{0,400}$", re.M)
+
+
+def _letti(stato: dict) -> list[tuple[str, str]]:
+    """(nome, testo) di ogni file letto, anche se ne ha letti piu' d'uno insieme, senza le note dell'app."""
+    fuori, letti = [], stato.get("letti_pc")
+    for t in [t for t in (letti if isinstance(letti, (list, tuple)) else ()) if isinstance(t, str)][-20:]:
+        t = _DELL_APP.sub("", t[:200_000])
+        teste = list(_UN_FILE.finditer(t))
+        if t.startswith("«") and not (teste and teste[0].start() == 0):
+            fuori.append((t.partition("\n")[0], t.partition("\n")[2]))
+        fuori += [(m[1], t[m.end():(teste[n + 1].start() if n + 1 < len(teste) else len(t))]) for n, m in enumerate(teste)]
+    return fuori[-40:]
 
 
 def solo_per_se(stato: dict, argomenti: dict) -> tuple[dict, str, str]:
     """(gli argomenti senza le righe che negli appunti erano per se', la nota per Jack, il rifiuto). Il rifiuto, una volta sola, e' per una cosa sua finita in mezzo a una frase per gli altri."""
     from . import estranei
-    if argomenti.get("azione") == "cambia_testo" or not _vale(chiesto := estranei.intera(stato)):
+    if not isinstance(argomenti, dict) or argomenti.get("azione") == "cambia_testo" or not _vale(chiesto := str(estranei.intera(stato) or "")):
         return argomenti, "", ""
     file = argomenti.get("file")
-    suo = liscio(re.split(r"[\\/]", str((file if isinstance(file, str) else next(iter(file or []), "")) or ""))[-1]).strip()
-    letti = [t for t in map(str, (stato.get("letti_pc") or [])[-20:]) if t.startswith("«") and not (suo and suo in liscio(t.partition("\n")[0]))]
-    fonti = [*letti, *([chiesto] if chiesto.count("\n") >= 2 else [])]
-    righe = [r for t in fonti for r in _righe_per_se(t)]
-    incisi = {" ".join(liscio(i).split()) for t in fonti for i in _incisi(t)}
-    if not righe and not incisi:
+    file = file if isinstance(file, str) else next(iter(file), "") if isinstance(file, (list, tuple)) else ""
+    suo = liscio(re.split(r"[\\/]", str(file or ""))[-1]).strip()
+    fonti = [*(t for nome, t in _letti(stato) if not (suo and suo in liscio(nome))), *([chiesto] if chiesto.count("\n") >= 2 else [])]
+    private, incisi, resto, quanto = [], set(), [] if chiesto.count("\n") >= 2 else [chiesto], 0
+    for t in fonti:
+        if (quanto := quanto + len(t)) > 600_000:
+            break
+        sue, righe = _private(t, chiesto), t.split("\n")
+        for i, pezzo in sue:
+            righe[i] = " ".join(righe[i].split()).replace(pezzo, " ")
+        private += [p for _i, p in sue]
+        incisi |= {" ".join(liscio(i).split()) for i in _incisi(t)}
+        resto.append("\n".join(righe))
+    if not private and not incisi:
         return argomenti, "", ""
-    resto = "\n".join(r for t in fonti for r in t.split("\n") if r.strip() not in righe)
-    altrove = set(_parole(resto + " " + chiesto))
-    sue = [(set(_parole(r)) - _VUOTE, set(_parole(r)) - _VUOTE - altrove) for r in righe]
+    altrove = _sue("\n".join(resto))
+    cose = [(tutte, tutte - altrove, {liscio(n) for n in re.findall(r"(?<!\A)(?<![.!?:] )\b[A-ZÀ-Þ][a-zà-ÿ]{2,}|\A[A-ZÀ-Þ][a-zà-ÿ]{2,}(?= (?:è|ha|deve|non)\b)|(?<=: )[A-ZÀ-Þ][a-zà-ÿ]{2,}", p)}) for p in dict.fromkeys(private[:60]) if (tutte := _sue(p))]
     via, dentro = [], []
 
-    def riga_buona(riga: str) -> bool:
-        parole = set(_parole(riga)) - _VUOTE
-        for tutte, solo_li in sue:
-            if len(parole & solo_li) >= max(2, round(len(solo_li) * .3)) or solo_li and parole & solo_li and len(parole) <= 4:
-                if len(parole & tutte) >= len(parole) * .5:
-                    via.append(" ".join(riga.split())[:100])
-                    return False
-                dentro.append(" ".join(riga.split())[:160])
-        return True
+    def privata(frase: str) -> bool:
+        """Quella frase dice proprio la cosa sua. In mezzo ad altro (dentro) la rifa' l'AI; se le somiglia e basta, resta."""
+        parole = _sue(frase)
+        for tutte, solo_li, nomi in cose:
+            comuni, pubbliche = parole & solo_li, parole & altrove - tutte
+            if len(comuni) < max(2, min(3, round(len(solo_li) * .3))):
+                continue
+            nuovi = set(re.findall(r"\d+", frase)) - {n for p in private for n in re.findall(r"\d+", p)} - {"2", "3"}
+            if not nuovi and len(parole & tutte) >= len(parole) * .5 and (not pubbliche or len(comuni) > 2 * len(pubbliche)):
+                return True
+            if comuni & (nomi - altrove) or len(comuni) >= max(3, len(solo_li) * .6):
+                dentro.append(" ".join(frase.split())[:160])
+        return False
+
+    def riga_buona(riga: str) -> str | None:
+        frasi = re.split(r"(?<=[.!?;])(\s{1,3})", riga)
+        tenute = [f for f in frasi if not re.search(r"\w", f) or not privata(f)]
+        if len(tenute) == len(frasi):
+            return riga
+        via.append(" ".join("".join(f for f in frasi if f not in tenute).split())[:100])
+        return "".join(tenute).strip() if re.search(r"\w", "".join(tenute)) else None
+
+    def senza(m: re.Match) -> str:
+        if " ".join(liscio(m[2]).split()) not in incisi:
+            return m[0]
+        via.append(f"({m[2]})")
+        return ""
 
     def fai(testo: str) -> str:
         if incisi and "(" in testo:
-            def senza(m):
-                if " ".join(liscio(m[2]).split()) not in incisi:
-                    return m[0]
-                via.append(f"({m[2]})")
-                return ""
             testo = re.sub(r"([ \t]{0,3})(?<!\s\s\s\s)\(([^()\n]{3,140})\)", senza, testo)
-        tenute = [r for r in testo.split("\n") if not r.strip() or riga_buona(r)] if sue else testo.split("\n")
-        return "\n".join(tenute).strip("\n") if len(tenute) < testo.count("\n") + 1 else testo
-    nuovi = {k: _senza_vuote(prima := v if k in ("testo", "contenuto") else _vero(v), _in_ogni_testo(prima, fai)) if k in ("sezioni", "testo", "tabella", "fogli", "diapositive", "contenuto") else v for k, v in argomenti.items()}
+        righe = testo.split("\n")
+        tenute = [n for r in righe if (n := riga_buona(r) if cose and r.strip() else r) is not None]
+        return "\n".join(tenute).strip("\n") if tenute != righe else testo
+
+    def tutto(x, quanto: int = 0):
+        if isinstance(x, list) and any(isinstance(r, list) for r in x):   # una tabella: «Serra | 3 rate arretrate» si guarda tutta insieme
+            fila = [r for r in x if not (isinstance(r, list) and cose and privata(" ".join(str(c) for c in r if isinstance(c, (str, int, float)))))]
+            via.extend(" ".join(str(c) for c in r)[:100] for r in x if r not in fila)
+            x = fila
+        if isinstance(x, str) or quanto > 8:
+            return fai(x) if isinstance(x, str) else x
+        if isinstance(x, dict):
+            return {k: tutto(v, quanto + 1) if k in _TESTI or isinstance(v, (dict, list)) else v for k, v in x.items()}
+        return [tutto(v, quanto + 1) for v in x] if isinstance(x, list) else x
+    nuovi = {k: _senza_vuote(prima := v if k in ("testo", "contenuto") else _vero(v), tutto(prima)) if k in ("sezioni", "testo", "tabella", "fogli", "diapositive", "contenuto") else v for k, v in argomenti.items()}
     if dentro and not stato.get("per_se_detto"):
         stato["per_se_detto"] = True
         return argomenti, "", (f"NON SCRITTO: «{dentro[0]}» dice agli altri una cosa che negli appunti l'utente ha segnato per se'. Togli quella parte e rimanda la chiamata con tutto il resto uguale.")
