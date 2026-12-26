@@ -6256,7 +6256,7 @@ Controlla solo questo:
    quello che si vede: se nella chat c'e' gia' «Tu: ...» con lo stesso messaggio non va mandato di nuovo; se non si vede
    niente che la smentisca, va bene.
 3. TESTO: dice quello che ha chiesto l'utente.
-Su quello che l'elenco non mostra non fare ipotesi. Rispondi cosi', breve:
+{tanti}Su quello che l'elenco non mostra non fare ipotesi. Rispondi cosi', breve:
 CHI: <nome in cima alla chat> per <chi ha detto l'utente, col suo dettaglio> -> giusto o no
 CONDIZIONI: <quale e se e' vera, oppure «nessuna»>
 TESTO: giusto o no
@@ -6295,6 +6295,13 @@ _CON_CONDIZIONI = re.compile(r"(?i)\b(?:se|solo se|a meno che|tranne|altrimenti|
                              r"seulement si|à moins que|sauf|sinon|compte|profil|d'abord (?:regarde|lis|vérifie)|wenn|falls|außer|sonst|konto|zuerst|só se|exceto|caso contr[aá]rio|primeiro (?:vê|lê|olha))\b")
 
 
+def _ultima_finestra(stato: dict) -> str:
+    """L'ultimo elenco di una finestra che Jack ha letto."""
+    finestra = next((str(m.get("content") or "") for m in reversed(stato.get("messages") or []) if m.get("role") == "tool"
+                     and re.search(r"[Ff]inestra «", str(m.get("content") or ""))), "")
+    return finestra[finestra.find("inestra «") - 1:] if "inestra «" in finestra else finestra
+
+
 async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
     """Un secondo parere prima di mandare: la persona giusta, le condizioni dell'utente, il testo. Torna il dubbio, o ''.
     Se Jack rifa' la stessa identica azione dopo il dubbio, decide lui (e l'utente con la conferma)."""
@@ -6306,10 +6313,7 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
         # un altro parere farebbe solo aspettare (fino a 12 secondi) o dubitare a vuoto. La conferma la vede comunque lui.
         return ""
     stato["invio_controllato"] = chiave
-    messaggi = stato.get("messages") or []
-    finestra = next((str(m.get("content") or "") for m in reversed(messaggi) if m.get("role") == "tool"
-                     and re.search(r"[Ff]inestra «", str(m.get("content") or ""))), "")
-    finestra = finestra[finestra.find("inestra «") - 1:] if "inestra «" in finestra else finestra
+    messaggi, finestra = stato.get("messages") or [], _ultima_finestra(stato)
     discorso = [f"{'Utente' if m['role'] == 'user' else 'Jack'}: {' '.join(str(m.get('content')).split())[:400]}"
                 for m in messaggi if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)
                 and m.get("content") and not re.search(r"(?i)^\(controllo automatico|nota automatica|^QUADERNO",
@@ -6328,7 +6332,9 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
         return omonimi
     if not discorso or not discorso[-1].startswith("Utente"):
         discorso.append("Utente: " + " ".join(str(stato.get("user_message") or "").split())[:400])
-    domanda = _CONTROLLO_INVIO.format(richiesta="\n".join(discorso), passi="; ".join(passi) or "niente",
+    tanti = ("L'utente vuole scrivere a PIU' persone: questo e' uno dei messaggi, gli altri partono dopo. Non dire NO perche' ne mancano altri: guarda solo se questa e' una di loro.\n"
+             if prima_di_scrivere.a_piu_d_uno(prima_di_scrivere._chiesto(stato), invio.get("testo")) else "")
+    domanda = _CONTROLLO_INVIO.format(richiesta="\n".join(discorso), passi="; ".join(passi) or "niente", tanti=tanti,
                                       a=invio.get("a") or "(non detto)",
                                       testo=str(invio.get("testo") or "")[:600], finestra=finestra[:3500] or "(nessun elenco)")
     try:
@@ -6341,7 +6347,7 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
     if not no:
         return ""
     chi = next((r.strip() for r in righe if re.match(r"(?i)\W*CHI\b", r)), "")
-    return " ".join((no.group(1) + (f" ({chi})" if chi else "")).split())[:400]
+    return prima_di_scrivere.dubbio_vero(stato, " ".join((no.group(1) + (f" ({chi})" if chi else "")).split())[:400], invio.get("testo"))
 
 
 async def _conferma_messaggio(stato: dict, pc_nome: str, modo: str, invio: dict, argomenti: dict) -> str:
@@ -6917,6 +6923,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         # «Cosa mi ha risposto?» e Jack rimandava lo stesso messaggio (test notturni, Giacomo l'ha avuto due volte).
         return ("NON MANDATO: questo stesso messaggio e' gia' partito poco fa e l'utente adesso non chiede di rimandarlo. "
                 "Non scriverlo di nuovo: guarda la chat (pc_elementi) e rispondi a quello che ha chiesto.")
+    if invio and (no := prima_di_scrivere.a_mano(stato, invio.get("testo"), _ultima_finestra(stato))):
+        return no
     if invio:
         _evento("stato", "Controllo destinatario e testo…")
         dubbio = await _controlla_invio(stato, invio, argomenti)

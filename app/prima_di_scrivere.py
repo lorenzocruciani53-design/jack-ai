@@ -100,6 +100,36 @@ def fermo(stato: dict, nome: str, finestra: str, guardata: bool, messaggio: str 
     return ""
 
 
+def a_mano(stato: dict, messaggio, finestra) -> str:
+    """Lo stesso, quando l'AI apre la chat e scrive da se' invece di usare pc_messaggio: la chat l'ha gia' davanti, resta «solo a chi ha messaggi non letti»."""
+    v = whatsapp_vista.vista(finestra)
+    return fermo(stato, v.aperta, "", True, str(messaggio or "")) if v and v.aperta else ""
+
+
+_TUTTI = re.compile(r"\b(?:tutt[eiao]|ognun[oa]|ciascun[oa]|ogni|entramb[ei]|all|every(?:one|body)?|each|both|tod[oa]s|cada|ambos|tous|toutes|chaque|alle[nr]?|jede[rnms]?|beiden?)\b", _I)
+_E_A = re.compile(r"\b(?:a|ad|al|alla|to|an|à)\s{1,3}(?:[^\W\d_][\w'’.-]{0,24}\s{1,3}){1,3}(?:e|ed|and|y|et|und)\s{1,3}(?:(?:a|ad|al|alla|to|an|à)\s{1,3})?(?-i:[A-ZÀ-Ý])|\b(?:a|ad|to|an|à)\s{1,3}[^\W\d_][\w'’.-]{0,24},\s", _I)
+_GLI_ALTRI = re.compile(r"\bmanca\w{0,3}\b|\baltr[aoie]\b|\bpassa(?:re)?\b|\banche\b|\bsolo un[ao]?\b|\buna delle\b|\buno dei\b|\bnon (?:è|e') l['’]unic[ao]\b", _I)
+_GIA_ANDATO = re.compile(r"\bgi[aà]\s{1,3}(?:stat[oa]\s{1,3})?(?:inviat|mandat|scritt|rispost)[oae]\b", _I)
+
+
+def a_piu_d_uno(chiesto, messaggio="") -> bool:
+    """«Rispondi a tutte le chat…», «scrivi a Marta e a Ugo…»: questo messaggio e' uno di tanti. Quello che viene dopo i due punti o le virgolette lo legge l'altro («dille: ciao a tutti»)."""
+    t = re.sub(r"«[^»]*»|\"[^\"]*\"|“[^”]*”", " § ", " ".join(str(chiesto or "").split())[:3000])
+    if messaggio:
+        t = t.replace(str(messaggio), " § ")
+    t = re.split(r":|\b(?:che|that|que|dass)\b", t)[0]
+    return bool(_TUTTI.search(t) or _E_A.search(t))
+
+
+def dubbio_vero(stato: dict, dubbio: str, messaggio="") -> str:
+    """Il parere dell'AI prima dell'invio, senza due abbagli visti nelle prove (25/12/2026): «manca la chat di Ugo» quando i messaggi sono tanti e questo e' il primo, e «l'hai gia' mandato» quando non e' partito niente
+    (lo stesso messaggio gia' nella chat lo trova il codice, prima). Con quelli Jack saltava una persona, e raccontava di averle scritto."""
+    chiesto = _chiesto(stato)
+    if _GIA_ANDATO.search(dubbio) and not condizione(chiesto, messaggio) or a_piu_d_uno(chiesto, messaggio) and _GLI_ALTRI.search(dubbio):
+        return ""
+    return dubbio
+
+
 _TESTA = re.compile(r"\AMESSAGGIO MANDATO \(l'utente l'aveva confermato\)\. Ora controlla [^\n]{0,900}\n(?:ATTENZIONE: [^\n]{0,400}\n)?")
 
 

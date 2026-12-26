@@ -813,6 +813,19 @@ pc = ConNonLetti({"Marta": 2}, chat=("Amore", "Marta"))
 r, giri, note = un_messaggio("scrivi a mia moglie su WhatsApp che non ho ancora letto la mail del notaio", pc, risposte=[[("pc_messaggio", {"a": "Amore", "testo": "Non ho ancora letto la mail del notaio"})], "Mandato."])
 chk("«non ho ancora letto la mail» e' il messaggio", pc.inviati == [("Amore", "Non ho ancora letto la mail del notaio")], (pc.inviati, note[-1][:500]))
 
+# «A tutte le chat»: ogni messaggio e' uno di tanti, e il controllo prima dell'invio non lo ferma perche' ne mancano altri (banco della notte del 25/12/2026: una persona saltata, e «era gia' stato inviato»)
+for detto, parte, si in ((TUTTI, "ti richiamo dopo", True), ("scrivi a Marta e a Luca che arrivo", "arrivo", True), ("scrivi a Marta e Luca: arrivo", "arrivo", True), ("scrivi a Marta, Luca e Ugo che arrivo", "arrivo", True), ("tell Marta and Luca I'm late", "I'm late", False),
+                         ("send «hi» to Marta and Luca", "hi", True), ("scrivi a Mamma: ciao a tutti", "ciao a tutti", False), ("scrivi a Mamma che arriviamo tutti", "Arriviamo tutti", False), ("scrivi a Mamma «tutto bene»", "tutto bene", False), ("scrivi a Marta che vengo", "vengo", False)):
+    chk(f"a piu' persone: {detto}", prima_di_scrivere.a_piu_d_uno(detto, parte) is si)
+for detto, dubbio, resta in ((TUTTI, "Hai già inviato il messaggio a Marta. Devi ora passare alla chat di Luca", False), (TUTTI, "manca la chat di Luca, che ha 1 messaggio non letto", False), (TUTTI, "la chat aperta è un gruppo, non una persona", True),
+                             ("scrivi a Marta: arrivo", "l'hai già mandato", False), ("scrivi a Marta: arrivo", "la chat aperta è quella di Luca", True), ("scrivi a Marta se non mi ha ancora risposto", "ha già risposto: non scrivere", True), ("scrivi a Marta: arrivo", "manca il cognome", True)):
+    chk(f"il dubbio resta, o no: {dubbio}", bool(prima_di_scrivere.dubbio_vero({"chiesto": detto}, dubbio, "ti richiamo dopo")) is resta)
+pc = ConNonLetti({"Marta": 1}, chat=("Mamma", "Marta")); pc.aperta = "Mamma"
+FINESTRA_WA = pc.leggi()
+stato_mano = {"chiesto": TUTTI, "wa_non_letti": {"marta": "Marta"}, "wa_letti": {"mamma"}}
+chk("a mano come con pc_messaggio: a chi non ha non letti non si scrive", prima_di_scrivere.a_mano(stato_mano, "ti richiamo dopo", FINESTRA_WA).startswith("NON MANDATO: «Mamma»"), FINESTRA_WA[:600])
+chk("e per una richiesta normale non dice niente", not prima_di_scrivere.a_mano({"chiesto": "scrivi a Mamma: arrivo"}, "arrivo", FINESTRA_WA))
+
 # ------------------------------------------------ la cortesia in fondo («Vuoi che faccia altro?») non e' un lavoro a meta', e un nome non e' una cosa (con un'AI vera, 25/12/2026)
 for detto, altro, permesso in (("Fatto e salvato. Vuoi che faccia altro con questo documento?", True, False), ("È sul desktop. Ti serve altro?", True, False), ("Done. Would you like me to do anything else?", True, False),
                                ("Vuoi che cerchi in un'altra cartella?", False, True), ("Vuoi dire Marco Rossi o un altro?", False, False), ("Lo mando a Marco Rossi o a qualcun altro?", False, False), ("Scrivo a Marco Rossi o all'altro?", False, False),
