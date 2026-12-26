@@ -342,8 +342,7 @@ async def _nuova_temporanea(request: Request, user: str, pc: str, cartella: str,
     adesso, nome = time.time(), "Sessione temporanea"
     if pc and pc != "browser":
         if not collegamento_pc.sa_copiare(user, pc):
-            return JSONResponse({"error": f"Su {collegamento_pc.nome_di(user, pc)} c'è una versione di Jack che non sa ancora lavorare su una copia. "
-                                          "Si aggiorna da solo: riprova tra poco."}, status_code=409)
+            return JSONResponse({"error": "Su questo computer c'è una versione di Jack che non sa ancora lavorare su una copia. Si aggiorna da solo: riprova tra poco."}, status_code=409)
         esito = await collegamento_pc.chiedi(user, pc, "copia_crea", {"origine": cartella, "nome": nome}, attesa=240)
         if not esito.get("ok"):
             return JSONResponse({"error": esito.get("errore") or "Non sono riuscito a fare la copia."}, status_code=400)

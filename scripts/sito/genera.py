@@ -336,7 +336,10 @@ f += sezione("Ogni giorno", "E poi fa anche questo.", "", None, griglia(
   ("Ti avvisa lui", "«Avvisami se il volo scende sotto 80 €»: controlla da solo e ti scrive quando succede."),
   ("Ti chiede, se gli serve", "Se mentre lavora ha bisogno di una scelta o di un sì, ti arriva una notifica: tocchi la risposta e lui va avanti."),
   ("Ti dice a che punto è", "Tieni premuta una chat nell'elenco: leggi cosa hai chiesto, cosa è stato fatto e cosa aspetta da te. Senza aprirla."),
-  ("Ti interroga", "Gli dici l'argomento e ti fa un quiz: rispondi toccando, e alla fine ripassi solo gli errori.")),
+  ("Ti interroga", "Gli dici l'argomento e ti fa un quiz: rispondi toccando, e alla fine ripassi solo gli errori."),
+  ("Chat che spariscono", "Restano solo sul tuo dispositivo e si cancellano quando decidi tu. Se una risposta ti serve, tieni solo quella."),
+  ("Una parentesi privata", "A metà di una chat normale puoi dirgli una cosa da non ricordare, e poi riprendere da dove eravate."),
+  ("Prova su una copia", "In Jack Code lavora su una copia del progetto: alla fine applichi le modifiche o butti via tutto.")),
   ("Come si fa? Le risposte veloci", "/scopri/aiuto"), id_="anche")
 
 # ═════════════ TEAM ═════════════

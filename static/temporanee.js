@@ -347,6 +347,7 @@
     numMessaggi = 0;
     if (v.padre && conversazioni.some((c) => c.id === v.padre)) return apriConversazione(v.padre);
     messaggiEl.replaceChildren();
+    if (APP_CODE) return window.JackCode?.apriHome();
     return nuovaConversazione(null);
   }
 
@@ -469,6 +470,7 @@
     if (!r.ok) return avviso(await erroreDa(r), 8000);
     const fatto = await r.json(), aperta = id === conversazioneAttivaId;
     if (!fatto.applicato) return avviso("Il progetto è cambiato proprio adesso: riprova.");
+    const conto = ricevuta(v);
     v.copia = ""; // da qui i file sono al loro posto: niente piu' da buttare
     v.progetto = fatto.progetto;
     if (tieniChat) {
@@ -480,7 +482,6 @@
       await apriConversazione(tenuta.id);
       return avviso("Fatto: le modifiche sono nel progetto e la sessione resta.");
     }
-    const conto = ricevuta(v);
     conto.resta.unshift(quanti(tutti.length, "1 file cambiato nel progetto", "{n} file cambiati nel progetto"));
     await butta(id);
     await caricaElencoConversazioni();

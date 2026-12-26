@@ -23,6 +23,8 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "chat-temporanee", dove: "#btn-temporanea-menu", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code") && !!$("#btn-temporanea-menu"),
+      titolo: "Una chat che poi sparisce", testo: "Resta solo su questo dispositivo e si cancella quando decidi tu: alla chiusura, dopo un'ora, un giorno o una settimana. Se una risposta ti serve, premi «Tieni»." },
     { id: "moduli-nel-tuo-foglio", dove: "#form-invio", solo: inItaliano, // provato sulle richieste scritte in italiano
       titolo: "Moduli e ricevute nel tuo foglio, da soli", testo: "Di' a Jack in quale cartella del PC sono e in che foglio vanno: li legge tutti e scrive una riga per ognuno. Poi dai un'occhiata tu, perché nei lavori lunghi può ancora sbagliare.",
       prova: "Leggi le ricevute nella cartella Ricevute sul desktop e riportale in spese.xlsx, una riga per ognuna" },

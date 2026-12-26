@@ -49,11 +49,11 @@ def _la_copia(cartella: str) -> tuple[Path, Path, dict]:
     """(la cartella della copia, quella che la contiene, i suoi appunti). Solo le copie: qui poi si cancella."""
     p, base = Path(str(cartella or "")).resolve(), _base().resolve()
     if p.parent.parent != base or not re.fullmatch(r"[0-9a-f]{16}", p.parent.name):
-        raise pc_strumenti.ErrorePC("Questa non e' la copia di una sessione temporanea.")
+        raise pc_strumenti.ErrorePC("Questa non è la copia di una sessione temporanea.")
     try:
         appunti = json.loads((p.parent / _APPUNTI).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        raise pc_strumenti.ErrorePC("Questa copia non c'e' piu' su questo computer.", sparita=True) from None
+        raise pc_strumenti.ErrorePC("Questa copia non c'è più su questo computer.", sparita=True) from None
     return p, p.parent, appunti
 
 
@@ -97,16 +97,15 @@ def crea(origine: str, nome: str = "") -> dict:
     _pulisci()
     vera = pc_strumenti.radice_valida(origine) if origine else None
     if vera and _base().resolve() in vera.parents:
-        raise pc_strumenti.ErrorePC("Questa e' gia' una copia temporanea.")
+        raise pc_strumenti.ErrorePC("Questa è già una copia temporanea.")
     file, peso = [], 0
     for rel, p in _file(vera) if vera else ():
         peso += p.stat().st_size
         file.append((rel, p))
         if len(file) > MASSIMO_FILE or peso > MASSIMO_BYTE:
-            raise pc_strumenti.ErrorePC(f"La cartella e' troppo grande per lavorarci su una copia (al massimo {MASSIMO_BYTE // 2**20} MB "
-                                        f"e {MASSIMO_FILE} file): scegline una piu' piccola, o apri una sessione normale.")
+            raise pc_strumenti.ErrorePC("La cartella è troppo grande per lavorarci su una copia: scegline una più piccola, o apri una sessione normale.")
     if vera and shutil.disk_usage(vera).free < peso + 500 * 2**20:
-        raise pc_strumenti.ErrorePC("Sul disco non c'e' abbastanza spazio per una copia del progetto.")
+        raise pc_strumenti.ErrorePC("Sul disco non c'è abbastanza spazio per una copia del progetto.")
     casa = _base() / secrets.token_hex(8)
     pulito = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", vera.name if vera else str(nome or "")).strip(" .")[:40].strip(" .") or "Sessione"
     copia = casa / pulito
