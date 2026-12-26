@@ -6383,9 +6383,9 @@ async def _descrivi_schermo(dati: dict, domanda: str = "", pagina: str = "", sta
             return f"[{round(x0 + min(x, 1000) * largo / 1000)},{round(y0 + min(y, 1000) * alto / 1000)}]"
 
         descrizione = re.sub(r"\[\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\]", in_pixel, descrizione)
+    nota = f"{dati['nota']}\n" if dati.get("nota") else ""  # di che schermo e' (o di che pagina), o che c'e' davanti il lavoro di un'altra chat
     if pagina:
-        return f"PAGINA della mano {pagina} ({w}x{h}): i punti [x,y] si cliccano con pc_browser_clicca (mano {pagina}, x e y, e in «nome» che cos'e').\n{descrizione}"
-    nota = f"{dati['nota']}\n" if dati.get("nota") else ""  # di che schermo e', o che c'e' davanti il lavoro di un'altra chat
+        return f"PAGINA della mano {pagina} ({w}x{h}): i punti [x,y] si cliccano con pc_browser_clicca (mano {pagina}, x e y, e in «nome» che cos'e').\n{nota}{descrizione}"
     return (f"SCHERMO ({w}x{h}; usa queste coordinate con pc_clicca/pc_scorri).\n{nota}"
             f"Finestre aperte (» = in primo piano):\n{finestre}\n\n{descrizione}"
             + (f"\n\nSCRITTE (lette dal PC: per queste i punti sono esatti, meglio di quelli sopra):\n{scritte}" if scritte else ""))

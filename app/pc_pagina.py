@@ -326,6 +326,8 @@ _BASE_JS = r"""(() => {
       const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo || !!attivo && dentroA.get(el) === attivo,
                   x: cx, y: cy, w: r.width, h: r.height, vista };
       if (v.v && segreto(el)) v.segreto = 1;
+      // Quanto c'e' scritto, anche oltre l'inizio: cosi' si capisce se nel frattempo ci ha scritto l'utente. Di una password solo che c'e'.
+      if (t === "campo di testo" || t === "area di testo") v.l = el.type === "password" ? +!!el.value : String(("value" in el ? el.value : el.innerText) || "").length;
       const uguali = gruppi.get(t + "|" + n);
       if (uguali.length > 1 && uguali.length <= 80 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
         let scheda = null;

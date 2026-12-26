@@ -106,9 +106,8 @@ class Finestra:
     def apri(self, url: str) -> str:
         self.davanti = self.manda("Target.createTarget", url=url, newWindow=True)["targetId"]
         self.schede.append(self.davanti)
-        fine = time.time() + 10
-        while url != "about:blank" and self.js("document.readyState + location.href") != "complete" + url and time.time() < fine:
-            time.sleep(0.05)
+        if url != "about:blank":
+            self.attende(url)
         return self.davanti
 
     def chiudi(self, scheda: str) -> None:
@@ -126,6 +125,15 @@ class Finestra:
         r = self.manda("Runtime.evaluate", self.nella(scheda or self.davanti), expression=codice, returnByValue=True, userGesture=True)
         return (r.get("result") or {}).get("value")
 
+    def va(self, url: str) -> None:
+        self.manda("Page.navigate", self.nella(self.davanti), url=url)
+        self.attende(url)
+
+    def attende(self, url: str) -> None:
+        fine = time.time() + 10
+        while self.js("document.readyState + location.href") != "complete" + url and time.time() < fine:
+            time.sleep(0.05)
+
     def batte(self, testo: str, campo: str, scheda: str = "") -> None:
         self.js(f"document.querySelector({json.dumps(campo)}).focus()", scheda)
         self.manda("Input.insertText", self.nella(scheda or self.davanti), text=testo)
@@ -140,6 +148,8 @@ PAGINE = {
     "/accesso": """<title>Accesso</title><h1>Accesso</h1><p>Conferma che sei tu per tornare alla prenotazione.</p><button onclick="window.close()">Conferma</button>""",
     "/posta": """<title>Posta di Verdolini</title><h1>Posta</h1><input aria-label="Cerca nella posta" autofocus><button>Avanti</button><button onclick="document.body.append('Benvenuto')">Accedi</button>
         <script>toccata = 0; for (const t of ["pointerdown", "keydown", "input", "wheel"]) addEventListener(t, () => toccata++, true)</script>""",
+    "/entra": """<title>Entra</title><h1>Entra</h1><input type="password" aria-label="Password"><textarea aria-label="Lettera"></textarea><button onclick="confirm('Sicuro?')">Elimina</button>""",
+    "/disegno": """<title>Disegno</title><h1>Disegno</h1><script>fatto = 0; onbeforeunload = (e) => { if (fatto) e.preventDefault(); }</script>""",
 }
 
 
@@ -236,7 +246,84 @@ def accesso_che_si_chiude() -> None:
     ver(r["ok"] and "sei tornato a quella di prima" in r["testo"] and "Prenotazione" in r["testo"] and fai("scrivi", nome="Citta", testo="Lisbona")["ok"], "si chiude da sola: si torna alla pagina di prima, senza errori", r)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude)
+def quella_che_ha_davanti() -> None:
+    fai("apri", url=sito + "/modulo")
+    fai("scrivi", nome="Citta", testo="Lisbona")
+    mia, sua = f.davanti, f.apri(sito + "/posta")
+    r = fai("elementi")
+    ver("Prenotazione" in r["testo"].split("\n")[0], "a meta' richiesta resta nella sua scheda, anche se l'utente intanto ne guarda un'altra", r)
+    nuova_richiesta()
+    r = fai("elementi")
+    testa, nota = r["testo"].split("\n")[:2]
+    ver("Posta di Verdolini" in testa and "«Prenotazione»" in nota and "indietro" in nota and "/modulo" in nota and f.davanti == sua, "«e questa?»: legge quella che l'utente ha davanti adesso, e sa qual era quella di prima", r)
+    r = fai("elementi")
+    ver("Posta di Verdolini" in r["testo"] and "Prenotazione" not in r["testo"], "la nota si dice una volta sola", r)
+    r = fai("tasti", tasti="indietro")
+    ver(r["ok"] and "Prenotazione" in r["testo"] and "Lisbona" in r["testo"] and f.davanti == mia and sua in f.schede, "«indietro»: torna alla sua, com'era, e quella dell'utente resta aperta", r)
+    f.davanti = sua
+    nuova_richiesta()
+    r = fai("clicca", nome="Avanti")
+    ver(r["ok"] and f.davanti == mia and "Passo due" in f.js("document.body.innerText", mia) and f.js("toccata", sua) == 0, "«continua»: il clic resta nella scheda di prima, che torna davanti", r)
+    f.davanti = sua
+    nuova_richiesta()
+    r = fai("guarda")
+    ver(r.get("immagine") and "«Prenotazione»" in r.get("nota", ""), "anche la foto e' di quella che ha davanti, e la nota arriva", {**r, "immagine": ""})
+    f.davanti = mia
+    nuova_richiesta()
+    r = fai("leggi")
+    ver("Prenotazione" in r["testo"].split("\n")[0] and "«Posta di Verdolini»" in r["testo"].split("\n")[1], "tornato lui sulla prima, si legge la prima", r)
+    r = fai("apri", url=sito + "/accesso")
+    ver(r["ok"] and "«Accesso»" in r["testo"] and f.schede == [mia, sua], "e quella resta di Jack: il sito nuovo si apre li'", (r, f.schede))
+
+
+def dopo_che_l_ha_usata() -> None:
+    def poi(da: str, gesto) -> tuple:
+        da_capo()
+        fai("apri", url=sito + da)
+        mia = f.davanti
+        gesto()
+        nuova_richiesta()
+        return mia, fai("apri", url=sito + "/accesso")
+    mia, r = poi("/modulo", lambda: None)
+    ver(r["ok"] and "«Accesso»" in r["testo"] and f.schede == [mia], "se l'utente non l'ha toccata il sito nuovo si apre li', e le schede non si ammucchiano", r)
+    for che, da, gesto, resta in (("ci ha scritto", "/modulo", lambda: f.batte("Ciao Verdolini", "[aria-label=Note]"), "document.querySelector('[aria-label=Note]').value == 'Ciao Verdolini'"),
+                                  ("ci ha messo una password", "/entra", lambda: f.batte("segreta", "[type=password]"), "document.querySelector('[type=password]').value == 'segreta'"),
+                                  ("e' andato altrove", "/modulo", lambda: f.va(sito + "/posta"), "location.pathname == '/posta'"),
+                                  ("ci sta facendo qualcosa che il sito non vuole perdere", "/disegno", lambda: f.js("fatto = 1"), "fatto == 1")):
+        mia, r = poi(da, gesto)
+        ver(r["ok"] and "«Accesso»" in r["testo"] and len(f.schede) == 2 and f.davanti != mia and f.js(resta, mia), f"nella scheda di Jack l'utente {che}: resta com'e', e il sito nuovo va in un'altra", (r, f.schede))
+    da_capo()
+    fai("apri", url=sito + "/entra")
+    mia, lunga = f.davanti, "Gentile Verdolini, " * 10
+    f.batte(lunga, "textarea")
+    fai("elementi")
+    f.batte("e grazie", "textarea")
+    nuova_richiesta()
+    ver(fai("apri", url=sito + "/accesso")["ok"] and f.js("document.querySelector('textarea').value", mia) == lunga + "e grazie", "anche se ha continuato una lettera lunga, dove l'inizio e' uguale a prima", f.schede)
+    da_capo()
+    fai("apri", url=sito + "/modulo")
+    f.batte("Ciao", "[aria-label=Note]")
+    nuova_richiesta()
+    r = fai("chiudi")
+    ver(r["ok"] and len(f.schede) == 1 and "lasciata aperta" in r["testo"], "e «chiudi» non gliela chiude", r)
+
+
+def in_tanti() -> None:
+    fai("apri", url=sito + "/modulo", mano=1)
+    fai("apri", url=sito + "/accesso", mano=2)
+    f.apri(sito + "/posta")
+    nuova_richiesta()
+    r = fai("elementi", mano=1)
+    ver("Prenotazione" in r["testo"].split("\n")[0], "con piu' mani al lavoro ognuna resta nella sua", r)
+    da_capo()
+    fai("apri", url=sito + "/modulo")
+    m = b._MANI["A/m1"]
+    m["guidata"] = True
+    nuova_richiesta()
+    ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
+
+
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
