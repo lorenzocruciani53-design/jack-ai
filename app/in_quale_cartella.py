@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import re
 
-from . import fatto_lingue, in_italiano, in_ordine, nomi_da_esempio, vuole_fare
+from . import fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 80       # di piu' non si chiede file per file
@@ -266,16 +266,51 @@ def _ammessa(nome: str, chiesto, f: str, testo: str, quando: str, esistono: list
 _MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
 
 
+def _da_li(c: str, elenco: str) -> str:
+    """«Attestati/Marco Bruni», detto della cartella Attestati, e' «Marco Bruni»: contava come un altro posto, e sette attestati su otto restavano senza cartella (26/12/2026)."""
+    if c in (RESTA, _NON_SO):
+        return c
+    dentro = [liscio(x) for x in re.split(r"[\\/]", nomi_da_esempio.nell_elenco(elenco)[0]) if x]
+    pezzi = [x for x in re.split(r"[\\/]", c) if x.strip()]
+    for k in range(len(pezzi), 0, -1):
+        if [liscio(x) for x in pezzi[:k]] == dentro[-k:]:
+            return "/".join(pezzi[k:]) or RESTA
+    return "/".join(pezzi)
+
+
+_PER_PERSONA = re.compile(r"\b(?:(?:ogni|ciascun\w|ognun\w|per|a|al\w{0,2}) (?:singol\w )?(?:person\w|operai\w|dipendent\w|alunn\w|allievo|alliev\w|student\w+|pazient\w|soci\w?|colleg\w+|colabor\w+|figli\w|ragaz\w|bambin\w|inquilin\w|condomin[oi]|candidat\w|volontari\w?|atlet\w|giocator\w)|nome e (?:il |col )?cognome|cognome e (?:il |col )?nome)\b")
+_NOMI = messaggi_lingue.NOMI | frozenset("""denis omar elvira ivana leonardo viola mirco igor ezio assunta concetta antonino calogero nunzia immacolata luigina teresina graziella mariella wanda vanda irma ines norma olga nives loris
+walter moreno ivano ivo fiorella fiorenza liliana lidia livia lina nella ada ida elda alda gilda iole ugo italo lino dino mino tullio remo romolo renzo lorenza oreste orlando orazio osvaldo oscar otello ottavio pierina pierluigi piergiorgio
+gianni giancarlo gianfranco giampaolo giampiero gianpiero gianmarco gianluigi annamaria annarita mariarosa mariangela rosaria rosetta rossella rosella""".split())
+_PRIMA_IL_COGNOME = re.compile(r"\bcognome e (?:il |col )?nome\b|\bprima il cognome\b|\bper cognome\b")
+
+
+def _come_persona(parole: tuple, chiesto_piatto: str, modi: dict[str, int], per_persona: bool) -> str:
+    """Fra «Bruni Marco» e «Marco Bruni»: prima il nome, o come ha detto l'utente. Se c'e' un modo solo, e non ha chiesto niente, resta quello."""
+    scelto = max(modi, key=lambda x: (modi[x], x[:1].isupper(), x))
+    parti = scelto.split()
+    if "/" in scelto or not 2 <= len(parti) <= 3 or len(modi) < 2 and not (per_persona and "cognome" in chiesto_piatto):
+        return scelto
+    noti = [liscio(p) in _NOMI for p in parti]
+    if noti[0] == noti[-1]:
+        return scelto
+    prima_il_cognome = bool(_PRIMA_IL_COGNOME.search(chiesto_piatto))
+    return scelto if noti[0] != prima_il_cognome else " ".join([parti[-1], *parti[:-1]] if noti[-1] else [*parti[1:], parti[0]])
+
+
 def controllate(chiesto, dette: dict[str, str], elenco: str = "", testi: dict | None = None) -> dict[str, str]:
     """Le stesse, con i nomi che non si sa da dove vengono cambiati in «?», e lo stesso nome scritto sempre uguale («bruni marco» e «Marco Bruni»)."""
-    sa, testi, la = fatti(elenco), testi or {}, cartelle_li(elenco)
+    sa, testi, la, piatta = fatti(elenco), testi or {}, cartelle_li(elenco), vuole_fare._piatta(str(chiesto or "")[:6000])
+    dette, per_persona = {f: _da_li(c, elenco) for f, c in dette.items()}, bool(_PER_PERSONA.search(piatta))
+    if per_persona and any(set(_parole(c)) & _NOMI for c in dette.values()):   # «calendario corsi 2027.pdf» in «calendario corsi 2027»: non e' di nessuno, e resta li'
+        dette = {f: RESTA if c not in (RESTA, _NON_SO) and not set(_parole(c)) & _NOMI and (re.search(r"\d", c) or liscio(c) == liscio(f.rpartition(".")[0])) and liscio(c) not in liscio(chiesto) else c for f, c in dette.items()}
     buone = {f: c if c in (RESTA, _NON_SO) or all(_ammessa(x, chiesto, f, testi.get(f, ""), sa.get(f, ("", ""))[1], la) for x in re.split(r"[\\/]", c)) else _NON_SO for f, c in dette.items()}
     modi: dict[tuple, dict[str, int]] = {}
     for c in buone.values():
         if c not in (RESTA, _NON_SO):
             modi.setdefault(tuple(sorted(_parole(c))), {}).setdefault(c, 0)
             modi[tuple(sorted(_parole(c)))][c] += 1
-    come = {k: next((x for x in la if liscio(x) in {liscio(y) for y in v}), max(v, key=lambda x: (v[x], x[:1].isupper(), x))) for k, v in modi.items()}   # noqa: B023
+    come = {k: next((x for x in la if liscio(x) in {liscio(y) for y in v}), _come_persona(k, piatta, v, per_persona)) for k, v in modi.items()}   # noqa: B023
     return {f: c if c in (RESTA, _NON_SO) else come[tuple(sorted(_parole(c)))] for f, c in buone.items()}
 
 
@@ -325,6 +360,10 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
 
     o = stato.get("in_ordine") or {}
     una = {**dict(o.get("va_in") or {}), **{f: RESTA for f in o.get("fermi") or []}} if o.get("cartella") == cartella and o.get("con_regole") else {}   # quello che si e' capito dalle parole e' gia' un parere
+    sue = in_ordine.davanti(chiesto, file)   # «le scarpine in Neonato, che siano schemi o foto non importa»: queste non si chiedono (26/12/2026)
+    file = [f for f in file if f not in sue]
+    if not file:
+        return sue, {}
     pezzi = [file[i:i + INSIEME] for i in range(0, len(file), INSIEME)]
     risposte = await asyncio.gather(*(di(x) for x in pezzi), *(di(x[::-1]) for x in pezzi if not una))
     if not any(risposte):   # nessuno ha risposto in tempo: alla prossima occhiata si richiede, invece di lasciar perdere (26/12/2026)
@@ -349,4 +388,4 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     dove = {tuple(_parole(c)) for c in sicuri.values() if c != RESTA}
     if len(dove) < 2 and len(file) >= 6 or not dove:   # tutti nello stesso posto: non ha capito
         return {}, {}
-    return sicuri, no
+    return {**sicuri, **sue}, no

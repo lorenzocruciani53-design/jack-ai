@@ -362,6 +362,10 @@ def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     if stato.get("salvati_dall_app", 0) < 4 and (c := mai_salvato.premilo(stato, risposta, estranei.intera(stato), not nota and "mai salvato" in (stato.get("rimandato") or ()))) and c[0] in attivi:
         stato["salvati_dall_app"] = stato.get("salvati_dall_app", 0) + 1
         return c
+    from . import ultimo_clic
+    if stato.get("salvati_dall_app", 0) < 4 and (c := ultimo_clic.premilo(stato, risposta, estranei.intera(stato), not nota and "ultimo clic" in (stato.get("rimandato") or ()))) and c[0] in attivi and c not in gia:
+        stato["salvati_dall_app"] = stato.get("salvati_dall_app", 0) + 1
+        return c
     return next((c for c in stato.get("da_fare_lei") or [] if va(c) and _tocca_adesso(stato, c)), None)
 
 

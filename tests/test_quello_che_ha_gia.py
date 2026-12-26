@@ -192,12 +192,26 @@ s, r, detto = prova(*APPENA, "Spostato.", sito=DuePassi())
 ver("prima di «Vai avanti» il primo sabato libero lo mette l'app", s.salvati == 1 and s.suo["Giorno"] == GIORNI[3] and s.suo["spunte"] >= {"Camino", "Stufa a pellet"}, (s.suo, s.salvati, detto[-1200:]))
 
 
+# ---- «Manca la conferma finale: clicca il pulsante Conferma»: l'ultimo clic lo lasciava all'utente (AI vera, 26/12/2026)
+LASCIA = "Manca il conferma finale: clicca il pulsante **Conferma** per salvare il nuovo appuntamento al 23 gennaio 2027 mattina con la stufa a pellet."
+s, r, detto = prova(*APPENA[:-1], LASCIA, [C("Conferma")], "Spostato al 23 gennaio, con la stufa a pellet.", sito=DuePassi())
+ver("«clicca Conferma» detto all'utente: gli si dice di premerlo lui", s.salvati == 1 and s.suo["Giorno"] == GIORNI[3], (s.suo, s.salvati, detto[-900:]))
+s, r, detto = prova(*APPENA[:-1], LASCIA, LASCIA, "Spostato al 23 gennaio, con la stufa a pellet.", sito=DuePassi())
+ver("lo riscrive uguale: lo preme l'app, una volta sola", s.salvati == 1 and s.suo["Giorno"] == GIORNI[3] and s.suo["spunte"] >= {"Camino", "Stufa a pellet"}, (s.suo, s.salvati, detto[-900:]))
+s, r, detto = prova(*APPENA[:-1], "Fatto: l'appuntamento è spostato a sabato 23 gennaio, con la stufa a pellet.", "Fatto: l'appuntamento è spostato a sabato 23 gennaio, con la stufa a pellet.", "Spostato.", sito=DuePassi())
+ver("dice «fatto» al riepilogo: «Conferma» si preme davvero", s.salvati == 1 and s.suo["Giorno"] == GIORNI[3], (s.suo, s.salvati, detto[-900:]))
+s, r, detto = prova(*APPENA[:-1], LASCIA, LASCIA, LASCIA, chiesto=CHIESTO + " Non confermare: voglio vederlo prima io.", sito=DuePassi())
+ver("«non confermare»: resta al riepilogo", not s.salvati, (s.suo, s.salvati, detto[-900:]))
+
+
 class AParte(DuePassi):
     a_parte = True
 
 
 s, r, detto = prova(*APPENA[:-1], [C("Vai avanti")], [C("Conferma")], [C("Conferma")], "Spostato.", sito=AParte())
 ver("il riepilogo dice ancora il 14: «Conferma» non si preme", not s.salvati and "e' il giorno da cui l'utente vuole spostarlo" in detto, (s.suo, s.salvati, detto[-1200:]))
+s, r, detto = prova(*APPENA[:-1], LASCIA, LASCIA, LASCIA, sito=AParte())
+ver("il riepilogo dice ancora il 14: non lo preme neanche l'app", not s.salvati, (s.suo, s.salvati, detto[-1200:]))
 s, r, detto = prova(APRE, [C("Il tuo appuntamento")], *APPENA[2:], "Aggiunta.", chiesto="Sul sito spazzacamino-verdolini.test, codice SC-2071, aggiungi anche la stufa a pellet all'appuntamento del 14 gennaio. Lidia Moretti.", sito=DuePassi())
 ver("se il giorno resta quello, si conferma", s.salvati == 1 and s.suo["Giorno"] == GIORNI[1] and "Stufa a pellet" in s.suo["spunte"], (s.suo, s.salvati, detto[-900:]))
 esci()

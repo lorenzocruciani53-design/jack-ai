@@ -12,7 +12,7 @@ from casa_finta import SC, fine, pulita, ver  # noqa: E402
 from app import ai_router as R, mai_spostati as M  # noqa: E402
 
 CH = ("Sono tre anni che butto tutto nella cartella Lana che ho sul desktop. Vorrei che gli schemi, cioè i PDF, andassero in una cartella Schemi, le foto in una cartella Foto e gli appunti, che sono i file di testo e quelli di Word, "
-      "in una cartella Appunti. Le cose da neonato però, cioè le scarpine, le voglio in una cartella Neonato, e tutto quello che riguarda i lavori venuti male in una cartella Da rifare. "
+      "in una cartella Appunti. Le cose da neonato però, cioè le scarpine, le voglio in una cartella Neonato, e tutto quello che riguarda i lavori venuti male in una cartella Cose da finire. "
       "La lista dei gomitoli lasciala dov'è. Le cartelle nuove falle dentro Lana.")
 GIUSTO = {"borsa foto.jpg": "Foto", "borsa schema.pdf": "Schemi", "scarpine foto.jpg": "Neonato", "lista gomitoli.txt": "RESTA", "centrino appunti.docx": "Appunti", "sciarpa schema.pdf": "Schemi"}
 LISTA = ("pc_file_leggi", {"azione": "elenca", "cartella": "Desktop/Lana"})
@@ -143,7 +143,7 @@ for frase, si in (("I file non li ho ancora spostati.", 1), ("Non sono riuscito 
 # ---- dalle parole sole, senza chiedere niente a nessuno
 from app import in_ordine as O  # noqa: E402
 
-FACILE = CH.replace(", e tutto quello che riguarda i lavori venuti male in una cartella Da rifare", "")
+FACILE = CH.replace(", e tutto quello che riguarda i lavori venuti male in una cartella Cose da finire", "")
 d = O.dividi(FACILE, list(GIUSTO), {})
 ver(O.capite(FACILE) and d["piano"] == {"Schemi": ["borsa schema.pdf", "sciarpa schema.pdf"], "Foto": ["borsa foto.jpg"], "Appunti": ["centrino appunti.docx"], "Neonato": ["scarpine foto.jpg"]} and d["fermi"] == ["lista gomitoli.txt"],
     "«cioè i PDF», «cioè le scarpine», «la lista dei gomitoli lasciala»", d)

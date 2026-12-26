@@ -201,6 +201,14 @@ t0 = time.time()
 for lungo in ("in Aaa " * 4000, "in una cartella " * 4000, "A" * 60000, "metti " * 9000, "«" * 9000, "non " * 9000 + "spostare", "le foto in Foto " * 2000, "ha a che fare con " * 3000):
     O.regole(lungo), O._non_toccare(lungo), O.vuole(lungo), O._posto(lungo, "Foto")
 ver(time.time() - t0 < 6, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+for detto, voluti in (("Cartella Traduzioni: separa i consegnati da quelli in corso. Quelli in corso lasciali tutti insieme in In corso.", ["In corso"]), ("metti le fatture in In arrivo e le foto in Foto", ["In arrivo", "Foto"]),
+                      ("metti le bozze in Da rivedere", ["Da rivedere"]), ("sposta le ricevute in Da pagare e i contratti in Firmati", ["Da pagare", "Firmati"]), ("Metti le foto in In famiglia sul desktop", ["In famiglia"]),
+                      ("metti i verbali nella cartella Non ancora letti", ["Non ancora letti"]), ("metti le foto in Foto", ["Foto"])):
+    ver([r["in"] for r in O.regole(detto)] == voluti, f"il nome della cartella e' intero: «{detto[-46:]}»", O.regole(detto))
+for detto in ("metti i lavori a metà in Cose da finire e le foto in Foto", "le ricevute in Spese di casa, le foto in Foto", "put the trips in Photos of trips and the rest in Other"):
+    ver(not O.capite(detto), f"il nome e' piu' lungo, e non si sa quanto: «{detto}»", O.regole(detto))
+for detto in ("metti le foto in Foto e i pdf in Carte per favore", "metti le foto in Foto in ordine di data e i pdf in Carte", "metti le ricevute in Ricevute e le foto in Foto da adesso"):
+    ver(O.capite(detto), f"questi nomi sono finiti: «{detto}»", O.regole(detto))
 t0 = time.time()
 O.dividi(S, [f"documento {i} torneo.pdf" for i in range(3000)], {})
 ver(time.time() - t0 < 3, "tremila file si dividono in un attimo", f"{time.time() - t0:.1f} s")

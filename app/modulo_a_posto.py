@@ -33,6 +33,8 @@ def civico(elenco: dict) -> list[dict]:
         dove = next((x for x in in_fila if x[0] != n and _CIVICO.fullmatch(x[1][1])), None) or (in_fila[k + 1] if k + 1 < len(in_fila) and _SOLO_NUMERO.fullmatch(in_fila[k + 1][1][1]) and re.search(r"\w", in_fila[k + 1][1][1]) else None)
         if m and dove and not dove[1][2]:
             return [{"numero": n, "nome": nome, "testo": m["via"].strip(" ,")}, {"numero": dove[0], "nome": dove[1][1], "testo": " ".join(m["n"].split())}]
+        if m and dove and pc_pagina.corto(dove[1][2]) == pc_pagina.corto(m["n"]):   # il 31 c'e' gia' nel suo campo: la domanda partiva con «via dei Glicini 31 31» (26/12/2026)
+            return [{"numero": n, "nome": nome, "testo": m["via"].strip(" ,")}]
     return []
 
 

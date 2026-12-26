@@ -8,12 +8,15 @@ import re
 from app import in_ordine as O
 from app import in_quale_cartella as Q
 
-LANA = ("Da tre anni butto tutto nella cartella Lana che ho sul desktop. Vorrei che gli schemi, cioè i PDF, andassero in una cartella Schemi, le foto in una cartella Foto e gli appunti in una cartella Appunti. Le cose da neonato però, cioè "
-        "le scarpine e i bavaglini, le voglio per conto loro: mettile tutte in una cartella Neonato, che siano schemi, foto o appunti non importa. Quelli che finiscono con «da rifare» vanno in Da rifare, anche se sono da neonato. "
+LANA = ("Da tre anni butto tutto nella cartella Lana che ho sul desktop. Vorrei che gli schemi, cioè i PDF, andassero in una cartella Schemi, le foto in una cartella Foto e gli appunti in una cartella Appunti. Le cose da neonato però "
+        "le voglio per conto loro: mettile tutte in una cartella Neonato, che siano schemi, foto o appunti non importa. Quelli da rifare vanno in Da rifare, anche se sono da neonato. "
         "La lista dei gomitoli lasciala dov'è, e la cartella Mercatino non toccarla. Le cartelle nuove falle dentro Lana, e quello che non ti ho nominato lascialo lì.")
 DOVE = {"borsa schema.pdf": "Schemi", "presina schema.pdf": "Schemi", "borsa foto.jpg": "Foto", "presina foto.png": "Foto", "borsa appunti.txt": "Appunti", "scarpine schema.pdf": "Neonato", "scarpine foto.jpg": "Neonato",
         "bavaglino appunti.txt": "Neonato", "borsa appunti da rifare.txt": "Da rifare", "scarpine schema da rifare.pdf": "Da rifare", "lista gomitoli.txt": "RESTA", "punto ventaglio.mp4": "RESTA"}
 DOMANDE = []
+# le stesse cose, dette con le parole che ci sono nei nomi: qui le regole che passano davanti le tiene l'app, e l'AI non le mescola (26/12/2026: metteva le scarpine con le foto)
+CIOE = LANA.replace("neonato però le voglio", "neonato però, cioè le scarpine e i bavaglini, le voglio").replace("Quelli da rifare vanno", "Quelli che finiscono con «da rifare» vanno")
+assert CIOE != LANA and "cioè le scarpine" in CIOE and "«da rifare»" in CIOE
 
 
 def risponde(dove, storto=None):
@@ -53,6 +56,24 @@ for si in (LANA, "fai tre cartelle, Prima, Durante e Dopo, e dividi le foto del 
 for no in ("Dividi il PDF del manuale in tre parti", "Sposta fattura.pdf nella cartella Pagate", "Nella cartella Voli ci sono i biglietti e in Alloggi le conferme: fammi un programma", "Rinomina «Varie» in «Nonna» e «Varie 2» in «Lettere»",
            "Quante cartelle ho sul desktop?", "si può dividere la multa in tre rate?", "Ho messo le foto in Mare e in Montagna, dove sono quelle del lago?", "", None, 7):
     ver(not Q.vuole(no), "non lo vuole: " + str(no)[:60], Q.nomi(no))
+
+# ---- sette attestati e un calendario: l'AI li divide bene, ma una volta scrive «Attestati/Marco Bruni» e l'app li credeva due posti diversi (AI vera, 26/12/2026)
+OPERAI = "Dentro Attestati fammi una cartella per ogni persona, con nome e cognome, e spostaci dentro i suoi."
+CARTE = {"attestato (2).pdf": "Partecipante: Bruni Marco", "attestato.pdf": "Partecipante: Galli Denis", "calendario corsi 2027.pdf": "Calendario dei corsi 2027", "corso.pdf": "Si attesta che DENIS GALLI", "doc-4471.pdf": "Partecipante: Bruni Michela",
+         "IMG_0098.pdf": "Si attesta che MICHELA BRUNI", "scan0021.pdf": "Si attesta che MARCO BRUNI", "scan0022.pdf": "Partecipante: Orsini Teresa"}
+ELENCO_ = "PC1: Documenti/Attestati (C:\\Users\\x\\Documents\\Attestati): 0 cartelle, 8 file.\n" + "\n".join(f"- {f} — 870 byte, 26/12/2026 11:26" for f in CARTE)
+UNA = dict(zip(CARTE, ("Bruni Marco", "Galli Denis", "calendario corsi 2027", "Denis Galli", "Bruni Michela", "Michela Bruni", "Marco Bruni", "Orsini Teresa")))
+DUE = {f: "Attestati/" + c for f, c in UNA.items()}
+GIUSTE = dict(zip(CARTE, ("Marco Bruni", "Denis Galli", Q.RESTA, "Denis Galli", "Michela Bruni", "Michela Bruni", "Marco Bruni", "Teresa Orsini")))
+for nome, dette in (("senza la cartella davanti", UNA), ("«Attestati/…»", DUE), ("«Documenti/Attestati/…»", {f: "Documenti/" + c for f, c in DUE.items()})):
+    c = Q.controllate(OPERAI, dette, ELENCO_, CARTE)
+    ver(c == GIUSTE, f"ogni persona la sua, prima il nome, e il calendario resta: {nome}", c)
+ver(Q.d_accordo(Q.controllate(OPERAI, UNA, ELENCO_, CARTE), Q.controllate(OPERAI, DUE, ELENCO_, CARTE))[1] == {}, "le due risposte sono d'accordo su tutto")
+c = Q.controllate(OPERAI.replace("con nome e cognome", "con cognome e nome"), UNA, ELENCO_, CARTE)
+ver(c["scan0021.pdf"] == c["attestato (2).pdf"] == "Bruni Marco" and c["corso.pdf"] == "Galli Denis", "«cognome e nome»: prima il cognome", c)
+c = Q.controllate("Una cartella per ogni cliente, e mettici le sue fatture.", {"Rossi 2026.pdf": "Rossi 2026", "Ditta Verdi.pdf": "Ditta Verdi"}, "PC1: Documenti/Fatture (C:\\x): 0 cartelle, 2 file.\n- Rossi 2026.pdf — 1 KB, 01/01/2026\n- Ditta Verdi.pdf — 1 KB, 01/01/2026", {})
+ver(c["Ditta Verdi.pdf"] == "Ditta Verdi", "il cliente che si chiama come il file ha la sua cartella", c)
+ver(Q._da_li("Fatture", ELENCO_) == "Fatture" and Q._da_li("Attestati", ELENCO_) == Q.RESTA and Q._da_li("2026/Marzo", ELENCO_) == "2026/Marzo", "le altre cartelle restano come sono", Q._da_li("Attestati", ELENCO_))
 
 # ---- la risposta, scritta in tanti modi, e quella che non vale
 F = ["a schema.pdf", "b foto.jpg", "c.txt"]
@@ -142,6 +163,15 @@ ver(com_e(d) == GENTE, "una cartella per persona, col nome scritto sempre uguale
 # ---- il nome della cartella, e niente altro
 for detto, attese in (("Metti le foto in Foto che sta sul desktop e i pdf in Carte", ["Foto", "Carte"]), ("le ricevute mettile in una cartella Per il commercialista e il resto in Altro", ["Per il commercialista", "Altro"])):
     ver(Q.nomi(detto) == attese, f"i nomi delle cartelle: «{detto[:60]}»", Q.nomi(detto))
+
+# ---- «cioè le scarpine… che siano schemi o foto non importa», «da rifare, anche se sono da neonato»: lo dicono le parole
+ver({f: c for f, c in DOVE.items() if c in ("Neonato", "Da rifare")} == O.davanti(CIOE, list(DOVE)) and O.capite(CIOE) and not O.capite(LANA), "le regole che passano davanti", O.davanti(CIOE, list(DOVE)))
+r = O.dividi(CIOE, list(DOVE))
+ver({f: c for c, ff in r["piano"].items() for f in ff} == {f: c for f, c in DOVE.items() if c != "RESTA"} and not r["dubbi"], "e ogni file va al suo posto senza chiedere niente a nessuno", r)
+CULLA = "Metti le foto in Foto e i pdf in Schemi. Le cose da neonato, cioè le scarpine e la copertina per la culla, mettile in Neonato, che siano foto o schemi non importa."
+ver(O.davanti(CULLA, ["copertina per la culla.jpg", "copertina per quaderno.jpg", "scarpine.pdf"]) == {"copertina per la culla.jpg": "Neonato", "scarpine.pdf": "Neonato"}, "«la copertina per la culla» non e' quella per il quaderno", O.davanti(CULLA, ["copertina per la culla.jpg", "copertina per quaderno.jpg", "scarpine.pdf"]))
+for detto in ("Le foto in Foto e i pdf in Carte, anche se sono vecchi.", "Metti le foto in Foto. Quelli che cominciano con «2027» mettili in Anno nuovo anche se sono foto.", "Metti in ordine la cartella Lana, che siano foto o no non importa"):
+    ver(not O.davanti(detto, ["2027 foto.jpg", "vecchi.pdf", "foto.jpg"]), f"qui niente passa davanti: «{detto[-50:]}»", O.davanti(detto, ["2027 foto.jpg", "vecchi.pdf", "foto.jpg"]))
 
 # ---- le regole facili restano senza domande
 pulita()

@@ -182,7 +182,7 @@ E = lambda *v: {i: x for i, x in enumerate(v, 1)}  # noqa: E731
 T = "campo di testo"
 for elenco, attesi in ((E((T, "Via", "via dei Glicini 31"), (T, "Numero civico", "")), ["via dei Glicini", "31"]), (E((T, "Indirizzo", "Corso Matteotti, 12/B"), (T, "N.", "")), ["Corso Matteotti", "12/B"]),
                        (E((T, "Via", "via Roma 4 bis"), (T, "Civico", "")), ["via Roma", "4 bis"]), (E((T, "Straße", "Lindenweg 7a"), (T, "Hausnummer", "")), ["Lindenweg", "7a"]), (E((T, "Rue", "12 rue des Lilas"), (T, "Numéro de rue", "")), ["rue des Lilas", "12"]),
-                       (E((T, "Via", "via dei Glicini 31"), (T, "Numero civico", "31")), []), (E((T, "Via", "via dei Glicini"), (T, "Numero civico", "")), []), (E((T, "Via e numero civico", "via dei Glicini 31"), (T, "CAP", "")), []),
+                       (E((T, "Via", "via dei Glicini 31"), (T, "Numero civico", "31")), ["via dei Glicini"]), (E((T, "Via", "via dei Glicini 31"), (T, "Numero civico", "4")), []), (E((T, "Via", "via dei Glicini"), (T, "Numero civico", "")), []), (E((T, "Via e numero civico", "via dei Glicini 31"), (T, "CAP", "")), []),
                        (E((T, "Via", "via dei Glicini 31"), (T, "Telefono", ""), (T, "Numero", "")), []), (E((T, "Via", "via XX Settembre 8"), (T, "Numero civico", "")), ["via XX Settembre", "8"]), (E((T, "Indirizzo di posta", "a@b.it 3"), (T, "Numero", "")), []),
                        (E((T, "Via", "via dei Glicini 31"), (T, "Numero", "")), ["via dei Glicini", "31"]), (E((T, "Via", "piazza 4 novembre"), (T, "Numero civico", "")), []), (E((T, "Via", "Strada Statale 16"), (T, "CAP", "")), [])):
     ver(f"civico: {elenco[1][1]}: «{elenco[1][2]}» · {elenco[2][1]}", [d["testo"] for d in M.civico(elenco)] == attesi, M.civico(elenco))
