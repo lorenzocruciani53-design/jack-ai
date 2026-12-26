@@ -137,6 +137,8 @@ ver(r.status_code == 200 and cosi(CASA)["da_ricollegare"] and filo.chiuso, "«Es
 filo = entra(CASA)
 cp.togli(filo.agente)
 lontano(CASA, 3600)
+# L'ultima volta e' entrato prima di «Esci da tutti»: senza scriverlo, la prova passava solo se tutto capitava nello stesso secondo.
+preferenze.aggiorna_interni(U, lambda d: d["_pc_code"][CASA].update(visto=int(d["_sessioni_chiuse_fino"]) - 60))
 ver(not cosi(CASA)["da_ricollegare"], "(senza segno)")
 prima = json.dumps(preferenze.interni("nessuno") or {})
 for codice, pc_id in (("jackpc.b2xnYQ.zzz", uuid.uuid4().hex), ("jackpc.bmVzc3Vubw.zzz", CASA), ("jackpc.\x00.zz", CASA), ("", CASA), ("a.b.c", CASA), (vecchio, "")):

@@ -194,7 +194,12 @@ conservano i dati, e tra le riserve restano solo Groq e Cloudflare.
 | Le più difficili (voto 3 e almeno 5 indizi) | Fable 5.2, 2 risposte a settimana | Fable 5.2 | Fable 5.2 |
 
 - Con Max, Fable si usa finché ha preso metà della settimana; poi risponde Opus.
-- Prove, piani regalati e chi ha Jack dal Team: come Plus, senza Fable. Lavori lunghi e lavori a prezzo fisso: mai Fable.
+- Prove e piani regalati: come Plus, senza Fable. Lavori lunghi e lavori a prezzo fisso: mai Fable.
+- **Jack Team** (tutto dentro la scorta o l'uso del posto, quindi la spesa massima non cambia):
+  - chi usa la scorta: come Plus, senza Fable, se no pochi finirebbero la scorta a tutti;
+  - chi paga il Team: come Plus, con le sue 2 risposte Fable a settimana (paga più di un Plus, e un piano suo non lo può prendere);
+  - posto potenziato: come Pro. Costa circa mezzo Pro (49 € contro 100) e ha circa metà del suo uso (4.500 contro 8.500);
+  - «Continua subito» col credito personale, al prezzo di Plus: quell'uso lo paga la persona e la scorta non si tocca.
 - Le mani della squadra e i lavori interni di Jack usano sempre Haiku per le cose normali.
 - Se i crediti rimasti non bastano per il modello previsto, risponde quello sotto.
 - Dove si cambia: `crediti.col_medio`, `crediti.puo_il_piu_forte`, `ai_router._forza`. Prova: `tests/test_modelli_per_piano.py`.

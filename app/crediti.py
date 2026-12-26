@@ -51,7 +51,8 @@ CREDITI = {
     "pro": {"batteria": 1700, "settimana": 8500, "ore": 4},
     "max": {"batteria": 17000, "settimana": 17000, "ore": 0},
     # Jack Team, posto potenziato (team_pagamenti.potenziato): 2,5 volte Plus, tutto suo, non tocca la scorta
-    # del Team. Non e' un piano da scegliere: per le persone resta «Plus» (piani.py), cambia solo quanto uso.
+    # del Team. Non e' un piano da scegliere: per le persone resta «Plus» (piani.py). Costa circa mezzo Pro e ne ha circa meta'
+    # dell'uso, con gli stessi modelli (col_medio, puo_il_piu_forte).
     "plus_potenziato": {"batteria": 900, "settimana": 4500, "ore": 6},
 }
 # Il modello piu' forte costa il doppio dell'altro: con Plus queste risposte a settimana, con Max fino a questa parte della settimana.
@@ -353,6 +354,11 @@ def in_piu(s: dict) -> int:
     return max(0, int(s.get("in_piu") or 0))
 
 
+def _del_team(s: dict) -> dict:
+    """I conti di chi usa la scorta del Team, senza l'uso che si e' comprato da se': una risposta la paga l'una o l'altro, mai tutti e due."""
+    return {**s, "in_piu": 0}
+
+
 def _margini(s: dict, piano: str) -> float:
     del_piano, comprato = _margini_piano(s, piano), in_piu(s)
     return max(0, del_piano) + comprato if comprato else del_piano
@@ -373,10 +379,11 @@ def _disponibili_piano(s: dict, piano: str) -> int:
     return max(0, math.floor(_margini(s, piano)))
 
 
-def _togli(s: dict, piano: str, quanti: int, voce: str = "messaggi") -> None:
-    """Dalle barre del piano. Una risposta gia' partita puo' portarle un po' sotto lo zero: si ricaricano dopo."""
+def _togli(s: dict, piano: str, quanti: int, voce: str = "messaggi", dal_team: bool = False) -> None:
+    """Dalle barre del piano. Una risposta gia' partita puo' portarle un po' sotto lo zero: si ricaricano dopo.
+    dal_team: la paga la scorta del Team, e l'uso comprato dalla persona non si tocca."""
     s["per_tipo"][voce] = int(s["per_tipo"].get(voce) or 0) + quanti
-    if comprato := in_piu(s):  # prima quello che resta del piano, poi l'uso in piu'; oltre, di nuovo dal piano (si conta dopo)
+    if comprato := 0 if dal_team else in_piu(s):  # prima quello che resta del piano, poi l'uso in piu'; oltre, di nuovo dal piano (si conta dopo)
         presi = min(comprato, max(0, quanti - max(0, math.floor(_margini_piano(s, piano)))))
         s["in_piu"] = comprato - presi
         quanti -= presi
@@ -608,22 +615,27 @@ def _chi(username: str) -> dict | None:
     piano = _piano(username)  # database irraggiungibile: Gratis, cioe' prudenti
     dati = preferenze.interni(username)
     s = _stato(dati, piano)
-    chi = {"username": username, "piano": piano, "claude": piano != "gratis" and _puo_finire(s, piano), "tipo": TIPO.get(),
-           "forti": s.get("forti") or [0, 0],
-           "disponibili": _disponibili_piano(s, piano), "in_fondo": _in_fondo(s, piano, TIPO.get()), "fermo": _fermo(s, piano),
-           # Prova, regalo per un invito o piano assegnato: si', ma senza finire il tetto di chi paga (provider_claude)
-           "non_pagante": piano != "gratis" and not piani.piano_abbonamento(dati.get("_abbonamento")) and not dati.get("_team")}
-    if piano != "gratis" and dati.get("_team"):  # solo chi e' in un Team: per gli altri nessuna lettura in piu'
+    tid = ""
+    if piano != "gratis" and dati.get("_team") and not (in_piu(s) and _limite_finito(s, piano)):
+        # Solo chi e' in un Team: per gli altri nessuna lettura in piu'. Chi ha finito il suo limite e va avanti con l'uso che si e'
+        # comprato (credito.continua) lo paga lui: la scorta del Team non c'entra.
         from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti
         tid = team_pagamenti.dal_monte(username)
-        if tid:  # Jack solo grazie al Team: il ragionamento profondo si scala anche dal monte del Team
-            chi["team"] = tid
-            chi["team_rimasti"] = team_pagamenti.rimasti(tid, username)
-            if team_pagamenti.in_prova(tid):
-                # Team in prova: nessuno ha ancora pagato. Come la prova personale, non puo' finire il tetto di spesa
-                # di chi paga (provider_claude): prima i membri di un Team in prova contavano come paganti.
-                chi["non_pagante"] = True
-            chi["claude"] = chi["claude"] and chi["team_rimasti"] > 0
+    conti = _del_team(s) if tid else s
+    chi = {"username": username, "piano": piano, "claude": piano != "gratis" and _puo_finire(conti, piano), "tipo": TIPO.get(),
+           "forti": s.get("forti") or [0, 0],
+           "disponibili": _disponibili_piano(conti, piano), "in_fondo": _in_fondo(conti, piano, TIPO.get()), "fermo": _fermo(s, piano),
+           # Prova, regalo per un invito o piano assegnato: si', ma senza finire il tetto di chi paga (provider_claude)
+           "non_pagante": piano != "gratis" and not piani.piano_abbonamento(dati.get("_abbonamento")) and not dati.get("_team")}
+    if tid:  # Jack solo grazie al Team: il ragionamento profondo si scala anche dal monte del Team
+        chi["team"] = tid
+        chi["team_rimasti"] = team_pagamenti.rimasti(tid, username)
+        chi["paga_team"] = team_pagamenti.chi_paga(tid) == username
+        if team_pagamenti.in_prova(tid):
+            # Team in prova: nessuno ha ancora pagato. Come la prova personale, non puo' finire il tetto di spesa
+            # di chi paga (provider_claude): prima i membri di un Team in prova contavano come paganti.
+            chi["non_pagante"] = True
+        chi["claude"] = chi["claude"] and chi["team_rimasti"] > 0
     return chi
 
 
@@ -727,30 +739,31 @@ def paga_il_modello_veloce() -> bool:
 
 def puo_il_piu_forte() -> bool:
     """Il modello che costa il doppio, per le domande che lo meritano (ai_router._forza): con Max fino a meta' della settimana, con Pro
-    sempre, con Plus due risposte a settimana (quella gia' cominciata finisce con lui). Non chi non ha pagato, ne' chi usa la scorta
-    del Team, ne' un lavoro col suo prezzo: il prezzo e' fatto sull'altro."""
+    e col posto potenziato del Team sempre, con Plus due risposte a settimana (quella gia' cominciata finisce con lui). Non chi non ha
+    pagato, ne' un lavoro col suo prezzo: il prezzo e' fatto sull'altro. Di chi usa la scorta del Team solo chi lo paga, due come con
+    Plus: spende piu' di un Plus e un piano suo non lo puo' prendere. Per gli altri no, finirebbero la scorta a tutti."""
     chi = _UTENTE.get()
     if not chi or chi.get("prezzo"):
         return False
     if chi.get("senza_limiti"):
         return True
-    if chi.get("non_pagante") or chi.get("team"):
+    if chi.get("non_pagante") or chi.get("team") and not chi.get("paga_team"):
         return False
     piano, (risposte, usati) = chi.get("piano"), chi.get("forti") or (0, 0)
     if piano == "max":
         return usati < FORTI_CON_MAX * CREDITI["max"]["settimana"]
-    return piano == "pro" or piano in ("plus", "plus_potenziato") and (bool(chi.get("col_forte")) or risposte < FORTI_CON_PLUS)
+    return piano in ("pro", "plus_potenziato") or piano == "plus" and (bool(chi.get("col_forte")) or risposte < FORTI_CON_PLUS)
 
 
 def col_medio(veloce: bool) -> bool:
-    """Tocca al modello di mezzo? Nei messaggi normali (veloce) con Pro e Max, al posto di quello veloce; in quelli impegnativi con
+    """Tocca al modello di mezzo? Nei messaggi normali (veloce) con Pro, Max e il posto potenziato, al posto di quello veloce; in quelli impegnativi con
     Plus, al posto di quello forte. Le mani della squadra restano col veloce: sono tante, e il loro costo si dice prima."""
     chi = _UTENTE.get()
     if not chi or chi.get("prezzo") or chi.get("interno"):
         return False
     if veloce:
-        return chi.get("tipo") != "squadra" and (bool(chi.get("senza_limiti")) or chi.get("piano") in ("pro", "max") and not chi.get("non_pagante"))
-    return chi.get("piano") in ("plus", "plus_potenziato") or bool(chi.get("piano") and chi.get("non_pagante"))
+        return chi.get("tipo") != "squadra" and (bool(chi.get("senza_limiti")) or chi.get("piano") in ("pro", "max", "plus_potenziato") and not chi.get("non_pagante"))
+    return chi.get("piano") == "plus" or bool(chi.get("piano") and chi.get("non_pagante"))
 
 
 def non_pagante() -> bool:
@@ -796,14 +809,15 @@ async def addebita_dollari(costo: float, veloce: bool = False, piu_forte: bool =
 
     def togli(dati: dict) -> None:
         s = _stato(dati, piano)
-        _togli(s, piano, quanti, _voce(chi.get("tipo") or "chat", not veloce))
+        _togli(s, piano, quanti, _voce(chi.get("tipo") or "chat", not veloce), bool(chi.get("team")))
         if piu_forte:   # quante risposte (una sola anche con piu' passi) e quanti crediti, questa settimana
             risposte, usati = s.get("forti") or [0, 0]
             s["forti"] = chi["forti"] = [risposte + (not chi.get("col_forte")), usati + quanti]
             chi["col_forte"] = True
         dati[_CHIAVE] = s
-        chi["claude"] = _puo_finire(s, piano)  # finito a meta': questa risposta arriva in fondo cosi' (MARGINE)
-        chi["disponibili"], chi["in_fondo"] = _disponibili_piano(s, piano), _in_fondo(s, piano, chi.get("tipo") or "chat")
+        conti = _del_team(s) if chi.get("team") else s
+        chi["claude"] = _puo_finire(conti, piano)  # finito a meta': questa risposta arriva in fondo cosi' (MARGINE)
+        chi["disponibili"], chi["in_fondo"] = _disponibili_piano(conti, piano), _in_fondo(conti, piano, chi.get("tipo") or "chat")
         chi["fermo"] = _fermo(s, piano)  # i lavori lunghi si mettono in pausa (lavori.py)
 
     await asyncio.to_thread(preferenze.aggiorna_interni, chi["username"], togli)
@@ -842,7 +856,7 @@ def paga_foto(username: str, quanti: int) -> None:
 
     def togli(dati: dict) -> None:
         s = _stato(dati, piano)
-        _togli(s, piano, quanti, "foto")
+        _togli(s, piano, quanti, "foto", bool(chi.get("team")))
         dati[_CHIAVE] = s
 
     preferenze.aggiorna_interni(username, togli)

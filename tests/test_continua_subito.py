@@ -284,5 +284,47 @@ for cosa in ("continua", "scrivi", "finisci-0123abcd"):
 asyncio.run(pagamenti.crea_pagamento("lea", {"pacchetto": 0, "consenso": True, "lavoro": "continua&x=1"}))
 ver("lavoro" not in mandato["success_url"], "un nome strano non finisce nell'indirizzo")
 
+# ------------------------------------------------------------------ 7. chi ha Jack dal Team: paga col credito suo, e la scorta del Team non si tocca
+from app import team, team_pagamenti as TP
+for nome in ("tina", "teo"):
+    users.registra(nome, f"{nome}@esempio.it", "password-123", confermata=True)
+    preferenze.aggiorna_interni(nome, lambda d: d.update(_prova=dict(finita)))
+tid = team.crea("tina", "Verdolini", "azienda", "bar")["id"]
+team.cambia(tid, lambda t: t["membri"].update(teo={**t["membri"]["tina"], "ruolo": "dipendente"}))
+preferenze.aggiorna_interni("teo", lambda d: d.update(_team=tid))
+
+
+def monte():
+    return TP._leggi_monte(tid)["usati"]
+
+
+finisci("teo")
+ver(crediti._piano("teo") == "plus" and credito.per_continuare("teo") is None, "Team in prova: non si compra", credito.per_continuare("teo"))
+team.cambia(tid, lambda t: t.update(abbonamento={"id": "sub_t", "chi": "tina", "stato": "active", "persone": 5, "periodo": "mese", "fine": FINE, "piano": "plus"}, prova_fino="2000-01-01T00:00:00+00:00"))
+ver(credito.per_continuare("teo") == {"prezzo": 100, "lavori": [], "dal_team": True}, "Team pagato: 1 €, e la scheda dice che lo paga lui", credito.per_continuare("teo"))
+ver([(crediti._chi(n) or {}).get("paga_team") for n in ("tina", "teo")] == [True, False], "si sa chi paga il Team")
+crediti.aggiungi_extra("teo", 100 * 4)
+ver(credito.continua("teo")["ok"] and stato("teo")["in_piu"] == 360 and credito.stato("teo")["saldo"] == 0, "comprato col credito suo")
+
+
+async def risposta(nome, dollari):
+    await crediti.inizia(nome)
+    chi = crediti._UTENTE.get()
+    await crediti.addebita_dollari(dollari)
+    return chi
+
+prima = monte()
+chi = asyncio.run(risposta("teo", 0.1))
+ver(chi["claude"] and not chi.get("team") and not chi["non_pagante"] and monte() == prima and stato("teo")["in_piu"] == 260, "l'uso comprato lo consuma lui, la scorta resta uguale", chi, monte(), stato("teo"))
+modifica("teo", batteria_usata=300.0, settimana_usati=300)
+chi = asyncio.run(risposta("teo", 0.05))
+s = stato("teo")
+ver(chi["team"] == tid and monte() == prima + 50 and s["in_piu"] == 260 and s["batteria_usata"] == 350, "ripartite le ore torna la scorta, e l'uso comprato resta da parte", chi, s)
+ver(chi["disponibili"] == 10, "e una risposta che paga la scorta non conta sull'uso comprato", chi)
+team.cambia(tid, lambda t: t.update(potenziati=["teo"], abbonamento={**t["abbonamento"], "potenziati": 1}))
+team.cambia(tid, TP.segna_posti)
+finisci("teo"); modifica("teo", in_piu=0)
+ver(crediti._piano("teo") == "plus_potenziato" and credito.per_continuare("teo")["prezzo"] == 100, "anche col posto potenziato", crediti._piano("teo"))
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
