@@ -205,13 +205,15 @@ def _spiega(stato: dict, a: dict, dati: bytes, nome: str, chiesto) -> str:
         return f"NON SCRITTO: nella chiamata non c'e' nessun valore, e nel foglio {dove} e' gia' scritto in tutte le righe. Se qualcosa va cambiato rifai la chiamata col valore nuovo; se no dillo all'utente."
     if gia := _gia_pronte(stato, a):
         return f"NON SCRITTO: nella chiamata mancano i valori di {dove}. Erano gia' pronti, eccoli:\n" + "\n".join(f"- {c}" for c in gia)
+    # un'AI vera, alla chiamata con tutte le righe, ha messo i numeri fatti a mente: due su quattro li aveva copiati dalla colonna accanto (26/12/2026)
+    vero = "preso dai documenti" + (" (se c'e' un conto da fare prima usa calcola, riga per riga: a mente viene sbagliato)" if "calcola" in str(stato.get("nomi_attivi") or "") else " o calcolato")
     if not q["righe"]:
         return (f"NON SCRITTO: nella chiamata mancano i valori di {dove}, e nel foglio non e' cambiato niente. Li aspettano {q['quante']} righe: rifai la chiamata con «righe», una voce per ognuna, e in ogni voce «quale» (le parole di quella riga, "
-                f"o «riga 7») e {dove} col suo valore, preso dai documenti o calcolato.")
+                f"o «riga 7») e {dove} col suo valore, {vero}.")
     elenco = q["righe"][:MASSIMO] if q["quante"] <= MASSIMO and len(_scritta(a, q, q["righe"])) <= LUNGA else q["righe"][:3]
     altre = f" (qui ci sono le prime {len(elenco)}: vanno messe tutte e {q['quante']}, coi nomi che stanno in «{q['chi']}»)" if len(elenco) < q["quante"] else ""
     return (f"NON SCRITTO: nella chiamata mancano i valori di {dove}, e nel foglio non e' cambiato niente. {'Lo aspetta una riga' if q['quante'] == 1 else 'Li aspettano ' + str(q['quante']) + ' righe'}. Rifai questa chiamata, e al posto di ogni «…» metti il valore "
-            f"vero, preso dai documenti o calcolato: {_scritta(a, q, elenco)}{altre}. Una riga di cui non si puo' sapere toglila, e dillo all'utente.")
+            f"vero, {vero}: {_scritta(a, q, elenco)}{altre}. Una riga di cui non si puo' sapere toglila, e dillo all'utente.")
 
 
 def _tutte(dati: bytes, nome: str, a: dict, chiesto) -> dict:

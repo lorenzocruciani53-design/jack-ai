@@ -42,6 +42,15 @@ def chiama(chiesto, nome, a, appunti=False):
     return s, usa(s, "pc_foglio", file=f"Documenti/{nome}", **a)
 
 
+# Un'AI vera ha rifatto la chiamata con tutte le righe, e i numeri a mente: due su quattro copiati dalla colonna accanto (26/12/2026). Se ha calcola, glielo si dice.
+prepara("cassa.xlsx", [["Furgone", "Portati", "Dovevano portare"], ["Il blu", 196, None], ["Il rosso", 153.5, None]])
+for nomi, atteso in (("pc_file_leggi pc_file_cambia pc_foglio calcola", "prima usa calcola, riga per riga"), ("pc_file_leggi pc_file_cambia pc_foglio", "preso dai documenti o calcolato")):
+    s = stato("Riempimi la colonna «Dovevano portare» di cassa.xlsx, che sta nei Documenti", nomi_attivi=nomi)
+    leggi(s, azione="leggi", file=["Documenti/cassa.xlsx"])
+    r = usa(s, "pc_foglio", file="Documenti/cassa.xlsx", che="compila", righe=[{"Furgone": "Il blu"}, {"Furgone": "Il rosso"}])
+    ver(r.startswith("NON SCRITTO") and atteso in r and ("calcola," in r) == ("calcola" in nomi) and '"Il rosso", "Dovevano portare": "…"' in r, f"i numeri non si fanno a mente ({nomi[-9:]})", r)
+
+
 # ---- una colonna da riempire, detta da persone diverse: le tre strade sbagliate, e quella giusta
 CASI = (
     ("In giro.txt c'è quello che ha venduto ognuna. Riempimi la colonna «Dovevano esserci» di soldi.xlsx, che sta nei Documenti.", "soldi.xlsx", ["Macchinetta", "Trovati", "Dovevano esserci", "Note"], "Dovevano esserci",
