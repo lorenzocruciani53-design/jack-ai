@@ -475,5 +475,20 @@ for lungo in ("invece di " * 3000, "auguri pina con " * 2000, "a" * 30000, "6 - 
     V._al_posto_di_quello({"user_message": lungo}, "Auguri Pina", "Buon compleanno"), V.pc_pagina.voce_detta(INTERNI, lungo), V.pc_pagina.voce_detta([lungo[:200] + str(i) for i in range(300)], "6")
 ver(time.time() - t0 < 1.5, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
 
+# ---------------------------------------------------------------- un clic, da solo, su una tendina gia' scelta (26/12/2026, con un'AI vera: «Treno», ed era gia' sul treno giusto)
+TRENO = ("Browser di Jack, mano 1: «Treno Storico Verdolini» (https://trenostorico-verdolini.test/prenota). Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: Home\n"
+         "2. menu a tendina: Treno (contiene «lunedì 29 marzo, mattina») (si sceglie tra: «Scegli», «lunedì 29 marzo, pomeriggio»)\n3. menu a tendina: Dove salite (contiene «Scegli») (si sceglie tra: Ponte Alto, Borgo Nuovo)\n"
+         "4. menu a tendina: Ordina per (contiene «Prezzo»)\n5. campo di testo: Adulti\n6. pulsante: Prenota")
+s = con(TRENO, "browser_apri", {"mano": 1}, {"pc_id": "p1", "user_message": "prenota il treno di Pasquetta"})
+r = V.gia_li(s, "pc_browser_clicca", {"mano": 1, "numero": 2, "nome": "menu a tendina: Treno"})
+ver(r.startswith("NON CLICCATO") and "«lunedì 29 marzo, mattina»" in r and "pomeriggio" in r and '"nome": "Treno"' in r and "vai avanti" in r, "«clicca Treno», ed e' gia' scelto: dice che cosa c'e', e come si cambia", r)
+ver(V.gia_li(s, "pc_browser_clicca", {"numero": 2}).startswith("NON CLICCATO"), "anche col numero solo")
+for chi, a in (("ancora su «Scegli»: le voci le dice il PC", {"mano": 1, "nome": "Dove salite"}), ("un menu fatto coi pulsanti: il clic lo apre", {"mano": 1, "nome": "Ordina per"}), ("un pulsante", {"mano": 1, "nome": "Prenota"}),
+               ("un campo", {"mano": 1, "nome": "Adulti"}), ("una voce da scegliere", {"mano": 1, "nome": "Treno", "testo": "lunedì 29 marzo, pomeriggio"}), ("dentro una fila lo sa gia' passi_pc", {"mano": 1, "nome": "Treno", "serie": "s"}),
+               ("col tasto destro", {"mano": 1, "nome": "Treno", "tasto": "destro"})):
+    ver(V.gia_li(s, "pc_browser_clicca", a) == "", f"si clicca: {chi}", V.gia_li(s, "pc_browser_clicca", a))
+s = con(CONDOMINIO, "schermo_elementi", {}, {"pc_id": "p1", "user_message": "metti le letture"})
+ver(V.gia_li(s, "pc_clicca_elemento", {"numero": 2, "nome": "Interno"}) == "", "in un programma il clic apre la tendina: si fa")
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

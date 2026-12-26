@@ -675,10 +675,16 @@ def si_perde(stato: dict, nome: str, a: dict) -> str:
 
 
 def gia_li(stato: dict, nome: str, a: dict) -> str:
-    """Il secondo clic di fila nello stesso campo: quello che si risponde al posto di rifarlo. "" = si clicca."""
+    """Il secondo clic di fila nello stesso campo, o un clic su una tendina di una pagina che ha gia' la sua voce: quello che si risponde al posto di farlo. "" = si clicca."""
     if nome not in _CLICCA or a.get("doppio") or a.get("serie") or str(a.get("tasto") or "").lower()[:5] in ("destr", "right"):
         return ""
-    numero, tipo, suo, _dentro = _di_chi(_elenco(stato, nome, a), a, True)
+    numero, tipo, suo, dentro = _di_chi(_elenco(stato, nome, a), a, True)
+    if nome == "pc_browser_clicca" and tipo == "menu a tendina" and dentro and not a.get("testo") and not a.get("voce") and (voci := scelte(stato, nome, a).get(pc_pagina.piano(suo))):
+        from . import modulo_a_posto   # solo qui: si appoggia a questo
+        if modulo_a_posto._SEGNAPOSTO.fullmatch(dentro):
+            return ""
+        pronta = json.dumps({"mano": _intero(a.get("mano")) or 1, "numero": numero, "nome": suo, "testo": "…"}, ensure_ascii=False)   # «si sceglie con pc_browser_scrivi», e basta: cambiava quella giusta (26/12/2026)
+        return f"NON CLICCATO: in «{suo[:60]}» c'e' gia' «{dentro[:60]}», e il clic non apre il menu. Se va bene cosi' vai avanti col campo dopo; se l'utente ne vuole un'altra: pc_browser_scrivi con {pronta}{pc_pagina.si_sceglie(voci)}."
     suo = suo or " ".join(str(a.get("nome") or "").split())
     if tipo not in (*_CAMPI, "") or not suo or stato.get("clic_nel_campo") != (nome, str(a.get("mano") or 1), pc_pagina.corto(suo)) or a.get("testo"):
         return ""
