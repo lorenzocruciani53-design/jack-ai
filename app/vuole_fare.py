@@ -27,7 +27,7 @@ _ARE = _s("spost port riport tir salv risalv rinomin chiam cre copi ricopi incol
           "sospend congel tolla classific esport import mascher oscur nomin denomin perfezion simul decor illustr ricre rifinis storn accredit addebit denunc contrassegn depenn spunt").split()
 _ERE = _s("mett rimett permett scriv riscriv trascriv iscriv corregg ricorregg aggiung raggiung divid suddivid chiud richiud accend riaccend rispond riduc produc riproduc traduc introduc rimuov muov comprim sopprim estend disting stend raccogl togl sciogl spegn string restring sospend deduc convinc append includ esclud concedi "
           "distruggi racchiud rend provved riassum predispon dispon ricompon").split()
-_IRE = _s("riempi convert invert esegu cuc spedisc serv copr scopr ricopr").split()
+_IRE = _s("riemp convert invert esegu cuc spedisc serv copr scopr ricopr").split()
 _IMPERATIVO = re.compile(
     r"\b(?:(?P<are>" + "|".join(sorted(set(_ARE), key=len, reverse=True)) + rf")(?:a(?P<l1>{_L})?|i(?P<lei>)(?:no)?|ate(?P<l4>{_L})?)"
     r"|(?P<ere>" + "|".join(sorted(set(_ERE), key=len, reverse=True)) + rf")(?:i(?P<l2>{_L})?|a(?P<lei2>)(?:no)?|ete(?P<l5>{_L})?)"
@@ -162,6 +162,9 @@ def _parola_prima(scritta: str, t: str, dove: int) -> tuple[str, str]:
     return (parole[k - 2] if 2 <= k <= len(parole) else ""), (parole[k - 1] if 1 <= k <= len(parole) else "")
 
 
+_DOPO_NEL = re.compile(r"\b(?:nel\w{0,2}|al\w{0,2}|dal\w{0,2}|del\w{0,2}|sul\w{0,2}|nei|negli|ai|agli|dai|dagli|dei|degli|sui|sugli|col|di|da)$")
+
+
 def _un_ordine(t: str, scritta: str) -> str:
     """Il verbo di un ordine vero: non negato, non dopo «se» o «chi», non «il comune segna». "" = nessuno."""
     for m in list(_CON_DUE.finditer(senza := " ".join(liscio(scritta).split())))[:6]:
@@ -191,6 +194,8 @@ def _un_ordine(t: str, scritta: str) -> str:
         if _PRONOME.search(pezzo):   # «la togli», «mi sposti»; ma «lo porta mio fratello» no
             if m["are"] is None or lei:
                 return m[0]
+            continue
+        if _DOPO_NEL.search(pezzo):   # «nel programma della palestra», «dalla stampa»: e' un nome
             continue
         if lei and not (not nome and (not pezzo or _COMPLEMENTO.match(pezzo) and not _FINITO.search(pezzo) or _PRIMA_DI_UN_ORDINE.search(pezzo) and not _SUOI.match(pezzo))):   # «Metta»; «segni», «cambi» sono anche nomi. «Nella scheda del gatto Briciola aggiunga…» si'
             continue
@@ -226,6 +231,8 @@ def _quale(frase: str) -> str:
     t = _piatta(scritta)
     a_te = next((m for m in _A_TE.finditer(t) if not _NON_E_FARE.match(m["verbo"]) and not re.search(r"\bcome $|\bnon $", t[:m.start()])), None)
     if scritta.rstrip("»”\")' ").endswith("?"):
+        if _SI_PUO_FARE.search(t):   # «Il doppio clic non mi riesce. Non si può fare che mi aspetta un po' di più?»
+            return "vorrei"
         if _RIESCI.search(t):   # «I certificati scaduti da una parte e quelli validi dall'altra, riesci?»
             return "chiede"
         if a_te and not _DOMANDA.match(t[:max(0, a_te.start())] + " "):
@@ -259,7 +266,7 @@ def _quale(frase: str) -> str:
     if _PREFERISCE.search(t) or _HA_BISOGNO.search(t):
         return "vorrei"
     if (m := _VUOLE.search(t)) and (not _VUOLE_SAPERE.search(m["dopo"]) or _DOVE_LO_VUOLE.search(t)) and not re.search(r"\b(?:non|se|che|chi|quando|quant\w|come) (?:\w+ ){0,2}$", t[:m.start()]) or _LEI_VUOLE.search(t) or _NON_PIU.search(t):
-        return "vorrei"
+        return "serve" if m and _BISOGNO.match(m[0]) and not _NON_PIU.search(t) and not re.search(rf"\b{_DOCUMENTO}\b", m["dopo"]) and not _FILE.search(m["dopo"]) and not _LEI_VUOLE.search(t) else "vorrei"
     if (m := _SOLO_NOMI.match(t)) and not _HA_UN_VERBO.match(m["dopo"]) and not re.match(r" (?:se|che|quant\w|qual\w?|chi|dove|quando|come)\b", m["dopo"]):
         return "nomi"
     if _DOMANDA.match(t) or _INFO.search(t):
@@ -271,6 +278,23 @@ def _quale(frase: str) -> str:
     if _DA_A.match(t) is not None and not _HA_UN_VERBO.match(t) and _FILE.search(t) or len(_IN_MAIUSCOLO.findall(scritta)) >= 2 and not _HA_UN_VERBO.match(t):
         return "come deve essere"
     return ""
+
+
+# «Mi serve un furgone da 12 metri cubi. Guarda su quel sito e dimmi quale costa meno»: il furgone non lo fa Jack, vuole saperlo
+_BISOGNO = re.compile(r"(?:mi|ci) (?:serv|ocor)|serv|ci (?:vuole|vogliono|vorebe)|(?:ho|avrei|abiamo) bisogno|manca")
+
+
+def _solo_un_bisogno(frasi: list[str]) -> bool:
+    """Dice che gli serve una cosa, e l'unica che chiede a Jack e' di guardare e dirgli."""
+    return any(_INFO.search(t := _piatta(_CITATO.sub("«…»", f))) and not _VUOLE.search(t) for f in frasi)
+
+
+_SI_PUO_FARE = re.compile(r"\bsi pu?o'? far(?:e)? (?:che|in modo|si' che)\b|\bfare in modo (?:che|di)\b")
+# «Falla arrivare sabato», «fammi mettere le arance», «fai in modo che non si spenga»: scriverlo in chat non basta
+_FA_FARE = re.compile(r"\b(?:ri)?(?:fai|fa'|facia|fal[aeio]|fami|famel[aeio]|facel[aeio]|fagli\w{0,5}|fate\w{0,2}) (?!saper|veder|capir|aver|pensar|provar|dir|leger|sentir)\w{2,14}(?:are|ere|ire|r(?:l[aeio]|si))\b|\bfa(?:i|cia)? in modo (?:che|di)\b|\bfa(?:i)? si' che\b")
+# «Del Morellino mi restano 4 bottiglie, non 6. Il resto non toccarlo.»: nessun ordine, ma qualcosa da cambiare c'e'
+_IL_RESTO = re.compile(r"\b(?:il|tuto il|al) resto,? (?:non (?:toc|cambi|modific)\w*|va bene|andava bene|lascia\w*|resta|rimane|e' giusto|com'e'|uguale|tuto uguale|e' a posto)|\blascia(?:re|te)? (?:stare |cosi' |com'e' )?(?:tuto )?il resto\b|\bnon toc\w+ (?:tuto )?il resto\b|"
+                       r"\b(?:gli|tuti gli|le|tute le) altr[ie],? (?:non toc\w*|lascial[ie]|restano|vano bene|sono giust[ie])")
 
 
 _RIESCI = re.compile(r"\w[,;.]? (?:ci |ce )?(?:riesci|la fai|pensi tu|penseresti tu|lo faresti|lo fai|puoi pensare tu|puoi pensarci tu)(?: tu)?(?: per favore| per me)? ?\?")
@@ -291,25 +315,41 @@ def _davanti(quale: str, frase: str) -> bool:
 
 def fare(chiesto, anche_davanti: bool = True) -> str:
     """La frase che chiede di fare qualcosa. "" = nessuna. anche_davanti: conta anche «portami davanti il gestionale», che non cambia niente."""
-    return next((" ".join(f.split()) for f in _frasi(chiesto) if (q := _quale(f)) and (anche_davanti or not _davanti(q, f))), "") if isinstance(chiesto, str) else ""
+    if not isinstance(chiesto, str):
+        return ""
+    frasi, serve = list(_frasi(chiesto)), ""
+    for f in frasi:
+        if not (q := _quale(f)) or not anche_davanti and _davanti(q, f):
+            continue
+        if q != "serve":
+            return " ".join(f.split())
+        serve = serve or " ".join(f.split())
+    return "" if serve and _solo_un_bisogno(frasi) else serve or _detto_e_basta(frasi)
+
+
+def _detto_e_basta(frasi: list[str]) -> str:
+    """«In cantina.xlsx del Morellino mi restano 4 bottiglie, non 6. Il resto non toccarlo.»: l'ha detto come un fatto, e «il resto» vuol dire che quello va cambiato."""
+    if len(frasi) < 2 or not any(_IL_RESTO.search(_piatta(f)) for f in frasi) or any(_INFO.search(_piatta(f)) or f.rstrip("»”\")' ").endswith("?") for f in frasi):
+        return ""
+    return next((" ".join(f.split()) for f in frasi if not _IL_RESTO.search(_piatta(f)) and len(f.split()) > 3), "")
 
 
 def cambiare(chiesto) -> str:
     """Come fare(), ma non basta scrivere la risposta: «fammi un riassunto» si accontenta in chat, «fammi un riassunto e salvalo nella cartella Coro» no."""
     if not isinstance(chiesto, str):
         return ""
-    da_qualche_parte = None
-    for f in _frasi(chiesto):
+    da_qualche_parte, frasi = None, list(_frasi(chiesto))
+    for f in frasi:
         if quale := _quale(f):
-            if _davanti(quale, f):
+            if _davanti(quale, f) or quale == "serve" and _solo_un_bisogno(frasi):
                 continue
-            if quale in ("vorrei", "nomi", "chiede") or _SCRIVE.match(quale):
+            if (quale in ("vorrei", "serve", "nomi", "chiede") or _SCRIVE.match(quale)) and not _FA_FARE.search(_piatta(f)):
                 if da_qualche_parte is None:
                     da_qualche_parte = bool(_DA_QUALCHE_PARTE.search(_piatta(chiesto[:6000])) or _IN_UN_POSTO.search(chiesto[:6000]))
                 if not da_qualche_parte:
                     continue
             return " ".join(f.split())
-    return ""
+    return _detto_e_basta(frasi)
 
 
 def solo_sapere(chiesto) -> bool:

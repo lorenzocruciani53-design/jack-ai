@@ -35,6 +35,7 @@ _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fa
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
+from . import cerca_nel_sito  # la cosa che vuole non e' in questa pagina, e il sito ha la sua casella: la cerca l'app
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import file_di_code  # «scrivi conta.py e lancialo»: in Jack Code il file chiesto per nome si scrive davvero
 from . import note_tradotte  # le note in fondo alla risposta («Attenzione: ho solo guardato») nella lingua di chi legge
@@ -6851,16 +6852,21 @@ def _dritto_al_sito(stato: dict, pc: dict, nome: str, argomenti: dict) -> str:
     return lavoro_pc.sito_chiesto(estranei.chiesto_da_lui(stato))
 
 
+async def _cerca_nel_sito(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str, esito: str) -> str:
+    """La cosa che vuole l'utente non e' in questa pagina, e il sito ha la sua ricerca: ci pensa l'app (cerca_nel_sito.py)."""
+    return await cerca_nel_sito.fai(stato, nome, argomenti, esito, lambda n, a: _esegui_browser(stato, pc, n, a, modo))
+
+
 async def _apri_il_sito(stato: dict, pc: dict, argomenti: dict, modo: str) -> str:
     """Apre una pagina nel browser di Jack. Se l'utente ha nominato un sito senza l'indirizzo, dai risultati della ricerca si entra subito in quello giusto."""
     aperto, cerca = await _esegui_browser(stato, pc, "pc_browser_apri", argomenti, modo), lavoro_pc.sito_chiesto(estranei.chiesto_da_lui(stato))
     if not cerca or stato.get("nel_sito") or aperto.startswith(("Errore", "FERMATO")):
-        return aperto
+        return await _cerca_nel_sito(stato, pc, "pc_browser_apri", argomenti, modo, aperto)
     stato["nel_sito"] = True
     if (dove := lavoro_pc.sito_tra_i_risultati(aperto, cerca)):
         dentro = await _esegui_browser(stato, pc, "pc_browser_apri", {**argomenti, "url": dove, "cosa": dove}, modo)
         aperto = aperto if dentro.startswith("Errore") else dentro
-    return aperto if aperto.startswith("FERMATO") else lavoro_pc.NEL_SITO + aperto
+    return aperto if aperto.startswith("FERMATO") else lavoro_pc.NEL_SITO + await _cerca_nel_sito(stato, pc, "pc_browser_apri", argomenti, modo, aperto)
 
 
 def _fai_vedere(stato: dict, pc: dict, nome: str, argomenti: dict) -> None:
@@ -6881,7 +6887,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     if nome == "pc_browser_apri" and not argomenti.get("serie"):
         return await _apri_il_sito(stato, pc, argomenti, modo)
     if nome in _NOMI_BROWSER:
-        return await _esegui_browser(stato, pc, nome, argomenti, modo)
+        return await _cerca_nel_sito(stato, pc, nome, argomenti, modo, await _esegui_browser(stato, pc, nome, argomenti, modo))
     if (cerca := _dritto_al_sito(stato, pc, nome, argomenti)):
         aperto = await _apri_il_sito(stato, pc, {"url": cerca, "mano": 1, "spiegazione": "Apro il sito"}, modo)
         if not aperto.startswith("Errore"):
@@ -6911,7 +6917,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
             estranei.chiesto(stato), cosa, estranei.chiesto_da_lui(stato)):   # dopo un «si', procedi» conta quello che aveva chiesto prima
         aperto = await _esegui_browser(stato, pc, "pc_browser_apri", {"url": cosa, "mano": 1, "spiegazione": argomenti.get("spiegazione") or ""}, modo)
         return aperto if aperto.startswith(("Errore", "FERMATO")) else ("Aperto nel browser di Jack, dove si lavora dentro la pagina senza mouse: vai avanti con pc_browser_clicca, "
-                                                                        "pc_browser_scrivi e pc_passi (dove = browser).\n" + aperto)
+                                                                        "pc_browser_scrivi e pc_passi (dove = browser).\n" + await _cerca_nel_sito(stato, pc, "pc_browser_apri", argomenti, modo, aperto))
     _fai_vedere(stato, pc, nome, argomenti)
     if nome in ("pc_clicca", "pc_trascina") and stato.get("comincia") and not stato.get("punti_visti") and not lavoro_pc.punto_detto(argomenti, estranei.chiesto(stato)):
         return lavoro_pc.ALLA_CIECA

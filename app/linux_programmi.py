@@ -306,6 +306,18 @@ def apri_app(nome: str) -> str | None:
     return None
 
 
+def _nessuno_lo_apre(cosa: str) -> bool:
+    """Per questo tipo di file la scrivania non ha nessun programma: lo dice lei (xdg-mime)."""
+    if not os.path.isfile(cosa) or not shutil.which("xdg-mime"):
+        return False
+    try:
+        chiede = lambda *a: subprocess.run(["xdg-mime", "query", *a], capture_output=True, text=True, timeout=5, env=ambiente()).stdout.strip()  # noqa: E731
+        tipo = chiede("filetype", cosa)
+        return bool(tipo) and not chiede("default", tipo)
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def apri(cosa: str, app: str = "") -> None:
     """Un sito, un file, una cartella o la scheda di un programma, col programma predefinito (o con «app»)."""
     if app:
@@ -326,7 +338,7 @@ def apri(cosa: str, app: str = "") -> None:
                 return
         except subprocess.TimeoutExpired:  # e' rimasto acceso: e' il programma che si e' aperto
             return
-    raise ErroreMac(f"Non riesco ad aprire «{cosa}» su questo computer.")
+    raise ErroreMac(f"Non riesco ad aprire «{cosa}» su questo computer{' (nessuna applicazione per questo tipo di file)' if _nessuno_lo_apre(cosa) else ''}.")
 
 
 def nel_cestino(percorso) -> list[str]:

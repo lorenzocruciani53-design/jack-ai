@@ -2013,7 +2013,7 @@ def _finestre_di_adesso() -> dict[int, str]:
     return {f["hwnd"]: f["titolo"] for f in dove_app.finestre()}
 
 
-def _aspetta_la_sua(cosa: str, c_erano: dict[int, str], era: tuple[int, str]) -> None:
+def _aspetta_la_sua(cosa: str, c_erano: dict[int, str], era: tuple[int, str], domande: frozenset | set = frozenset()) -> None:
     """Aspetta la finestra del programma appena aperto. Windows a volte la lascia dietro alle altre (il primo piano se lo tiene chi ce l'ha): allora la
     porta davanti Jack. Prima si guardava solo il titolo di quella davanti, per sei secondi: una calcolatrice lenta a partire non si vedeva ancora, si
     leggeva un'altra finestra e il gesto dopo veniva rifiutato («si e' aperta da sola»)."""
@@ -2022,7 +2022,7 @@ def _aspetta_la_sua(cosa: str, c_erano: dict[int, str], era: tuple[int, str]) ->
     parola = programmi.piatto(re.split(r"[\\/]", cosa)[-1]).removesuffix(".exe").removesuffix(".lnk")
     while (passati := time.time() - inizio) < LENTO:
         ora = (posto._davanti(), finestra_davanti())
-        if ora[0] != era[0] and dove_app._exe(ora[0]) == _CON_QUALE:   # non ha un titolo: si aspettava per tredici secondi (25/12/2026)
+        if dove_app.con_quale() - domande:   # non ha un titolo, e puo' stare dietro alle altre: si aspettava per tredici secondi (25/12/2026)
             return
         if ora[1] and ora[0] != era[0] and not posto._di_start(ora[0]) and not posto._di_jack(ora[0]):
             return
@@ -2089,16 +2089,16 @@ def apri(a: dict) -> str:
         return fatto + _dopo(6.0)
     da_start, un_nome = "", not SITO.search(cosa) and "\\" not in cosa and "/" not in cosa
     genere = programmi.genere(cosa) if un_nome else ""   # «Calcolatrice» si apre anche se questo Windows la chiama «Rechner»
-    c_erano, era = {} if SITO.search(cosa) else _finestre_di_adesso(), (posto._davanti(), prima)
+    c_erano, era, domande = {} if SITO.search(cosa) else _finestre_di_adesso(), (posto._davanti(), prima), dove_app.con_quale()
     try:
         if SITO.search(cosa):
             url = cosa if cosa.lower().startswith("http") else "https://" + cosa
             exe = _eseguibile_browser(quale_browser(browser)) if quale_browser(browser) else ""
-            subprocess.Popen([exe, url], close_fds=True) if exe else os.startfile(url)  # noqa: S603,S606
+            subprocess.Popen([exe, url], close_fds=True) if exe else dove_app.lancia(url)  # noqa: S603
         elif genere and not programmi.comando(genere):
             raise FileNotFoundError(2, "non trovato")   # un'app dello Store: solo dall'elenco delle installate
         else:
-            os.startfile(programmi.comando(genere) or os.path.expandvars(cosa))  # noqa: S606 - es. notepad, calc, excel, un percorso
+            dove_app.lancia(programmi.comando(genere) or os.path.expandvars(cosa))   # es. notepad, calc, excel, un percorso
     except OSError as exc:
         # Le app dello Store (WhatsApp, Spotify...) e i nomi del menu Start («Blocco note») per nome non si
         # trovano: si cercano tra le app del menu Start, come farebbe l'utente.
@@ -2130,7 +2130,9 @@ def apri(a: dict) -> str:
         da_start = app["nome"]
     if SITO.search(cosa):
         return (_aspetta_il_sito(cosa, browser, prima) or f"Aperto {cosa}.") + _dopo(6.0)
-    _aspetta_la_sua(da_start or cosa, c_erano, era)
+    _aspetta_la_sua(da_start or cosa, c_erano, era, domande)
+    if dove_app.chiudi_con_quale(domande):
+        return _senza_programma(Path(percorso))
     return (f"Aperto «{da_start}» (dal menu Start)." if da_start else f"Aperto {cosa}.") + _dopo(6.0)
 
 
@@ -2165,42 +2167,39 @@ def _si_apre_senza_chiedere(cosa: str, percorso: str, comando_ok: bool) -> None:
         raise pc_guardia.Permesso(percorso, "programma")
 
 
-_CON_QUALE = "openwith.exe"   # «Scegli un'app per aprire questo file .xlsx»: il programma si chiama cosi' in tutte le lingue
 SENZA_PROGRAMMA = "NON APERTO: su questo computer non c'e' un programma che apre i file"
+# Lo stesso, detto dal Mac e da Linux: «No application knows how to open», «Failed to find default application for content type»
+_NESSUNO_LO_APRE = re.compile(r"(?i)no application knows|LSApplicationNotFound|-10814|no default application|find default application|nessuna applicazione")
 
 
-def _chiede_con_quale(c_era: int) -> bool:
-    """Windows non sa con che cosa aprirlo, e lo chiede. Installare o scegliere un'app non tocca a Jack: la domanda si chiude, e il file si legge in un altro modo. Una che c'era gia' resta li'."""
-    from . import dove_app
-    h = posto._davanti() if WINDOWS else 0
-    if not h or h == c_era or dove_app._exe(h) != _CON_QUALE:
-        return False
-    import ctypes
-    mano.mio()
-    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)   # WM_CLOSE
-    fine = time.time() + 2.0
-    while time.time() < fine and posto._davanti() == h:
-        time.sleep(0.05)
-    return True
+def _senza_programma(p: Path) -> str:
+    return (f"{SENZA_PROGRAMMA} {p.suffix or 'come questo'}{' (Windows chiedeva con quale app, e ho chiuso la domanda)' if not mac.altrove() else ''}: «{file_pc.bella(p)}». Che cosa c'e' scritto si legge con "
+            "pc_file_leggi, e si cambia con pc_file_cambia: non serve aprirlo.")
 
 
 def _apri_la_sua(percorso: str, a: dict) -> str:
     """Una cartella o un file dell'utente, il cestino, «Questo PC»: si apre e si aspetta la sua finestra."""
+    from . import dove_app
     _si_apre_senza_chiedere(percorso, percorso, bool(a.get("comando_ok")))
-    prima, c_erano, davanti = finestra_davanti(), _finestre_di_adesso(), posto._davanti()
+    prima, c_erano, davanti, domande = finestra_davanti(), _finestre_di_adesso(), posto._davanti(), dove_app.con_quale()
     mano.mio()
     try:
         if mac.altrove():
             mac.apri(percorso)
             _aspetta_davanti(prima)
         else:
-            os.startfile(percorso)  # noqa: S606
-            _aspetta_la_sua(percorso, c_erano, (davanti, prima))
+            dove_app.lancia(percorso)
+            _aspetta_la_sua(percorso, c_erano, (davanti, prima), domande)
+    except mac.ErroreMac as exc:
+        if os.path.isfile(percorso) and _NESSUNO_LO_APRE.search(str(exc)):
+            return _senza_programma(Path(percorso))
+        raise
     except OSError as exc:
+        if getattr(exc, "winerror", 0) == 1155 and os.path.isfile(percorso):   # ERROR_NO_ASSOCIATION: certi Windows (e tutti i Server) non fanno nemmeno la domanda
+            return _senza_programma(Path(percorso))
         raise ErroreSchermo(f"Non riesco ad aprire «{percorso}»: {exc.strerror or 'non si apre'}.") from exc
-    if _chiede_con_quale(davanti):
-        return (f"{SENZA_PROGRAMMA} {Path(percorso).suffix or 'come questo'} (Windows chiedeva con quale app, e ho chiuso la domanda): «{file_pc.bella(Path(percorso))}». Che cosa c'e' scritto si legge con "
-                "pc_file_leggi, e si cambia con pc_file_cambia: non serve aprirlo.")
+    if dove_app.chiudi_con_quale(domande):
+        return _senza_programma(Path(percorso))
     e_un_posto = percorso.startswith(("shell:", "trash:"))
     return f"Aperto {'quello che hai chiesto' if e_un_posto else file_pc.bella(Path(percorso)) + f' ({percorso})'}." + _dopo(6.0)
 

@@ -296,6 +296,75 @@ def clicca(x: int, y: int) -> None:
     time.sleep(0.3)
 
 
+CON_QUALE = "openwith.exe"   # «Scegli un'app per aprire questo file .xlsx»: il programma si chiama cosi' in tutte le lingue
+ATTESA_LANCIO = 8.0          # secondi: dopo, o Windows sta facendo una domanda o e' lento, e la finestra l'aspetta chi ha chiamato
+
+
+def con_quale() -> set[int]:
+    """Le domande «Con quale app vuoi aprirlo?» che Windows tiene aperte adesso: anche dietro alle altre finestre, anche senza titolo."""
+    if os.name != "nt" or mac.altrove():
+        return set()
+    import ctypes
+    from ctypes import wintypes
+    u, fuori = ctypes.windll.user32, set()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def una(h, _l):
+        if u.IsWindowVisible(wintypes.HWND(h)) and _exe(int(h)) == CON_QUALE:
+            fuori.add(int(h))
+        return True
+
+    u.EnumWindows(una, 0)
+    return fuori
+
+
+def lancia(cosa: str) -> None:
+    """Fa aprire qualcosa a Windows senza restarci appesi. Se nessun programma apre quel tipo di file, su certi Windows la chiamata torna solo quando qualcuno risponde alla domanda «con quale app?»: Jack restava li' undici
+    minuti col mouse in mano, e ogni altro gesto aspettava lui (26/12/2026)."""
+    import contextvars
+    import threading
+    c_erano, esito = con_quale(), {}
+
+    def fai():
+        try:
+            os.startfile(cosa)  # noqa: S606
+        except Exception as exc:  # noqa: BLE001 - lo rialza chi ha chiamato
+            esito["errore"] = exc
+
+    filo = threading.Thread(target=contextvars.copy_context().run, args=(fai,), daemon=True)
+    filo.start()
+    fine = time.monotonic() + ATTESA_LANCIO
+    filo.join(0.3)
+    while filo.is_alive() and time.monotonic() < fine and not con_quale() - c_erano:
+        filo.join(0.2)
+    if exc := esito.get("errore"):
+        raise exc
+
+
+def chiudi_con_quale(c_erano: set[int]) -> bool:
+    """Windows non sa con che cosa aprirlo, e lo chiede? Installare o scegliere un'app non tocca a Jack: la domanda si chiude, e il file si legge in un altro modo. Quelle che c'erano gia' restano li'."""
+    if not (nuove := con_quale() - c_erano):
+        return False
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    mano.mio()
+    for h in nuove:
+        u.PostMessageW(wintypes.HWND(h), 0x0010, 0, 0)   # WM_CLOSE
+    fine = time.monotonic() + 2.0
+    while time.monotonic() < fine and con_quale() & nuove:
+        time.sleep(0.05)
+    if not c_erano and (restano := con_quale() & nuove):   # non si chiude con le buone: il programma della domanda non fa altro, e finche' e' li' la chiamata non torna
+        k = ctypes.windll.kernel32
+        for h in restano:
+            pid = wintypes.DWORD()
+            u.GetWindowThreadProcessId(wintypes.HWND(h), ctypes.byref(pid))
+            if p := k.OpenProcess(0x0001, False, pid.value):   # PROCESS_TERMINATE
+                k.TerminateProcess(p, 0)
+                k.CloseHandle(p)
+    return True
+
+
 def avvia(cosa: str, argomenti: list[str] | None = None) -> None:
     """Apre un programma: con «argomenti» = quell'eseguibile con quegli argomenti; se no come da Start."""
     mano.mio()
@@ -308,7 +377,7 @@ def avvia(cosa: str, argomenti: list[str] | None = None) -> None:
     if argomenti is not None:
         subprocess.Popen([cosa, *argomenti], close_fds=True)  # noqa: S603 - il browser dell'utente
     else:
-        os.startfile(cosa)  # noqa: S606
+        lancia(cosa)
 
 
 _APPS: dict = {"t": 0.0, "v": []}

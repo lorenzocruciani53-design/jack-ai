@@ -375,6 +375,26 @@ def senza_programma(P):
     print("     dice:", t[:400], flush=True)
     ver("NON APERTO" in t or r["ok"] and "Prova listino" in str(J("finestre")), "un Excel senza Excel: o si apre davvero, o dice che manca il programma", breve(r))
     J("premi_tasti", tasti="esc"), J("fine")
+    # Come succede davvero: un'altra finestra davanti, e la richiesta che arriva in un filo suo. Il 26/12/2026 un «gennaio.docx» ha tenuto mouse e tastiera undici minuti.
+    import threading
+    from app import dove_app
+    (d / "Prova guide.docx").write_bytes((d / "Prova listino.xlsx").read_bytes())
+    c_erano, avuto = dove_app.con_quale(), {}
+    J("nuova")
+    J("apri", cosa="Impostazioni")
+    t0 = time.time()
+    filo = threading.Thread(target=lambda: avuto.update(r=J("apri", cosa="Desktop/Prova guide.docx")), daemon=True)
+    filo.start()
+    filo.join(45)
+    quanto = time.time() - t0
+    t = str((avuto.get("r") or {}).get("errore") or (avuto.get("r") or {}).get("testo") or "")
+    print(f"     dopo {quanto:.1f} s dice:", t[:300], flush=True)
+    ver(not filo.is_alive() and quanto < 25 and ("NON APERTO" in t or "Prova guide" in str(J("finestre"))), "un Word senza Word, con un'altra finestra davanti: torna subito", (round(quanto, 1), t[:300]))
+    ver(not dove_app.con_quale() - c_erano, "e la domanda di Windows non resta aperta", dove_app.con_quale())
+    t0 = time.time()
+    r = J("finestre")
+    ver(r["ok"] and time.time() - t0 < 10, "e il gesto dopo non aspetta nessuno", (round(time.time() - t0, 1), breve(r)))
+    J("fine")
 
 
 def notizie(P):
