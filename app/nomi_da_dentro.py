@@ -19,7 +19,7 @@ import itertools
 import json
 import re
 
-from . import da_un_file, dentro_i_documenti, nomi_da_esempio, nomi_inventati, nomi_puliti, numeri_in_ordine
+from . import altro_sui_nomi, da_un_file, dentro_i_documenti, estranei, nomi_da_esempio, nomi_inventati, nomi_puliti, numeri_in_ordine
 from .in_quale_cartella import _DOPO_IL_NOME, _NOMI, _TITOLI, e_questa
 from .quale_riga import liscio
 from .si_corregge import _N_MESE
@@ -39,9 +39,9 @@ _CAMPO = re.compile(
     r"(?P<importo>import[oi]|total[ei]|prezz[oi]|cifr[ae]|amounts?|totals?|prices?|betr[aä]ge?|summen?|montants?|importes?|precios?)|(?P<titolo>titol[oi]|titles?|titel|titres?|títulos?)|"
     r"(?P<voce>client[ei]|fornitor[ei]|pazient[ei]|intestatari[oa]?|inquilin[oaie]|conduttor[ei]|locator[ei]|dipendent[ei]|candidat[oaie]|alunn[oaie]|student[ei]|mittent[ei]|destinatari[oa]?|ditt[ae]|aziend[ae]|societ[àa]|compagni[ae]|banc(?:a|he)|esam[ei]|tip[oi](?=\s{1,3}d[i'’]|\s{0,3}(?:[,.;:!?)_-]|$)|\s{1,3}ed?\b)|oggett[oi]|argoment[oi]|"
     r"materi[ae]|autor[ei]|indirizz[oi]|comun[ei]|citt[àa]|luog(?:o|hi)|targ(?:a|he)|modell[oi]|marc(?:a|he)|codic[ei]|matricol[ae]|protocoll[oi]|pratic(?:a|he)|polizz[ae]|scadenz[ae]|progett[oi]|cantier[ei]|cors[oi]|negozi[oa]?|propriet[àa]ri[oa]?|assistit[oaie]|soci[oa]?|"
-    r"customers?|clients?|suppliers?|vendors?|patients?|tenants?|employees?|students?|compan(?:y|ies)|types?|subjects?|authors?|address(?:es)?|cit(?:y|ies)|plates?|codes?|kunden?|lieferanten?|patienten?|mieter|firma|firmen|betreff|"
+    r"customers?|clients?|suppliers?|vendors?|patients?|tenants?|employees?|students?|compan(?:y|ies)|types?|subjects?|authors?|address(?:es)?|cit(?:y|ies)|plates?|codes?|kunden?|lieferant(?:en)?|patienten?|mieter|firma|firmen|betreff|"
     r"fournisseurs?|locataires?|entreprises?|objets?|auteurs?|villes?|proveedor(?:es)?|pacientes?|inquilinos?|empresas?|asunto|autor(?:es)?|ciudad(?:es)?|fornecedor(?:es)?|clientes?))(?![^\W_])", _I)
-_QUAL = re.compile(rf"\s{{1,3}}{_DI}(?P<di>[^\W\d_][^\W\d_'’]{{2,23}})(?:\s{{1,3}}{_DI}(?P<di2>[^\W\d_]{{4,23}}))?", _I)
+_QUAL = re.compile(rf"\s{{1,3}}{_DI}(?!(?:chi|ognun\w|ciascun\w|tutt\w)\b)(?P<di>[^\W\d_][^\W\d_'’]{{2,23}})(?:\s{{1,3}}{_DI}(?P<di2>[^\W\d_]{{4,23}}))?", _I)
 _FRA_VIRGOLETTE = re.compile(r"[«\"“„](?P<x>[^«»\"“”„\n]{1,40})[»\"”“]")
 _LA_PAROLA = re.compile(r"(?:la|una|le|the|das|le|la)\s{1,3}(?:parol[ae]|scritt[ae]|dicitur[ae]|sigl[ae]|words?|wort|mot|palabra|palavra)\s{1,3}[«\"“]?(?P<x>[^\s«»\"“”,.;:]{2,30})[»\"”]?", _I)
 _SEGNO = re.compile(r"\s{0,3},\s{0,3}(?:(?:e|ed|and|und|et|y|poi|infine|then|con|dann|puis|luego)\s{1,3}){0,3}|\s{1,3}(?:(?:e|ed|and|und|et|y|poi|dopo|infine|then|con|with|mit|avec|dann|puis|luego|depois|più|plus)\s{1,3}){1,3}|\s{1,3}seguit[oaie]\s{1,3}d(?:a(?:l(?:l[ao])?|i)?\s{1,3}|all['’])|\s{1,3}followed by\s{1,3}|"
@@ -51,7 +51,7 @@ _NON_E_UN_PEZZO = re.compile(r"(?i)(?:\w{2,20}(?:[aei]r?(?:l[aeio]|mi|ci|gli|ne|
                              r"eccetera|stop|fine|via|salva|sposta|metti|manda|scrivi|apri|crea|lascia|dimmi|togli|stampa|also|then|move|save|send|cartella|cartelle|file|files|folder|nome|nomi|estensione)\Z")
 # dopo la lista: se viene un aggettivo («con un nome piu' chiaro», «con la data giusta») non era una lista di pezzi
 _FINE_LISTA = re.compile(r"\s{0,3}(?:$|[,.;:!?()\n«»\"“”\[\]=→–—-]|(?:per|tipo|come|cos[iì]|in|nel|nell['’]|nella|nei|dentro|che|scritt\w+|pres[aoie]|presi|trovat\w+|separat\w+|divis\w+|tutt\w+|ad|ecc|eccetera|es|al posto|for|from|that|which|like|such|as|inside|e\.g|using|separated|"
-                         r"wie|zum|aus|comme|como|por|dans|legg\w+|quando|se|e|ed|o|oppure|and|or|und|et|y|con|senza|invece|ognun\w|a|le|li|lo|la|si|um)\b)", _I)
+                         r"wie|zum|aus|comme|como|por|dans|legg\w+|quando|se|e|ed|o|oppure|and|or|und|et|y|con|senza|invece|ognun\w|a|le|li|lo|la|si|um|di (?:chi|ognun\w|ciascun\w|tutt\w))\b)", _I)
 # aggiungere un pezzo al nome che c'e' gia' («metti la data davanti») e' un'altra cosa
 _AL_NOME_DI_PRIMA = re.compile(r"\b(?:davanti|all['’]inizio|in testa|prima del nome|dopo il nome|in fondo|alla fine|in front|at the (?:start|beginning|end|front)|prefix|suffix|voran|vorne|devant|delante|na frente)\b", _I)
 _PRIMA = re.compile(r"(?:^|[:(]|\b(?:con|col|coi|cogli|usando|mett\w{1,9}|scriv\w{1,9}|indic\w{1,8}|usa\w{0,3}|secondo|base|essere|esserci|avere|contenere|abbiano?|va|vanno|vuole|vogliono|voglio|vorrei|sia|siano|diventin?o?|come|cio[eè]['’]?|in|file|files|nom[ei]|"
@@ -65,7 +65,7 @@ _ALTRE_COSE = re.compile(r"\b(?:rinomin\w{1,9}|chiama\w{2,4}|renam\w{1,4}|umbene
                          r"(?:colonn[ae]|fogl[io]{1,2}|sched[ae]|linguett[ae]|cell[ae]|(?:sotto)?cartell[ae]|contatt[oi]|chat|grupp[oi]|variabil[ei]|campi|livell[oi]|tavol[ieao]|canal[ei]|stampant[ei]|account|folders?|columns?|sheets?|tabs?|contacts?|groups?|layers?|ordner|spalten?|dossiers?|colonnes?|carpetas?|columnas?|pastas?|colunas?)\b", _I)
 _CREA = re.compile(r"\b(?:fa(?:i|mmi|cci|re|rmi)|crea\w*|prepar\w*|scriv\w*|compil\w*|gener\w*|salva\w*|esport\w*|write|create|make|save|export|schreib\w*|erstell\w*|[ée]cri\w*|cr[ée]e\w*|escrib\w*|escrev\w*|cria\w*)\b", _I)   # «per ogni opera fai un file, col titolo come nome»: nasce adesso, non cambia nome
 _NO_PRIMA = re.compile(r"\b(?:non|senza|don['’]?t|do not|never|nicht|ohne|sans|sin|sem|mai|invece di|anzich[eé]|come (?:faccio|si fa|posso|potrei) a?)\s{1,3}(?:\w{1,12}\s{1,3}){0,2}\Z", _I)
-_SOLO = re.compile(r"\b(?:solo|soltanto|solamente|only|nur|seulement|s[oó]lo|apenas)\s{1,3}(?:i|gli|le|la|il|quell\w|the|those|die|les|los|las|os|as)\b|\bquell[ie]\s{1,3}(?:d\w{1,4}|con|che)\b", _I)
+_SOLO = re.compile(r"\b(?:solo|soltanto|solamente|only|nur|seulement|s[oó]lo|apenas)\s{1,3}(?:i|gli|le|la|il|quell\w|the|those|die|les|los|las|os|as)\b|(?<!\ba )(?<!\bper )(?<!\bsu )\bquell[ie]\s{1,3}(?:d\w{1,4}|con|che)\b", _I)   # «a quelli che scadono a gennaio metti URGENTE»: i nomi li vuole per tutti
 _ALTRO_GESTO = re.compile(r"\b(?:sposta|copia|manda|invia|cancella|elimina|butta|stampa|archivia|dividi|crea|porta|salva|mett(?:i|ere|er|ete))(?:l[aeio]|ne|mi|ci|mel[aeio]|gliel[aeio])?\b|\b(?:move|copy|send|delete|print|put|verschiebe?|kopiere?|déplace|copie|mueve|copia)\b", _I)   # quello che viene dopo e' un altro lavoro
 _IL_VECCHIO = re.compile(r"(?i)\b(?:original\w|attual\w|vecchi\w|precedent\w|current|old)\b")
 _DI_LUI_NO = frozenset("file files documento documenti cartella folder folders computer prima adesso ora oggi modifica creazione salvataggio scatto today heute".split())
@@ -115,8 +115,16 @@ def _lista(t: str, p: int) -> tuple[list[dict], list[str], list[int]]:
     return pezzi, segni[:max(0, len(pezzi) - 1)], fini
 
 
-def _la_lista(c: str) -> tuple[list[dict], list[str], str, str] | None:
-    """(i pezzi, i segni, la frase, quello che viene dopo la lista)."""
+def _di_troppo(x: dict, prima: list[dict], come: str) -> bool:
+    """La lista era finita prima: «con data e fornitore, la data scritta come 14-03-2026», «…, prima l'anno», «cognome e nome, soltanto i temi», «…, lowercase»."""
+    if x["che"] == "fisso" or not prima:
+        return False
+    return (any(x["che"] == y["che"] and x["di"] == y["di"] or x["che"] in ("anno", "mese") and y["che"] == "data" and not re.match(r"(?i)giorn|jour", y["detto"]) for y in prima)
+            or bool(x.get("forse")) and bool(altro_sui_nomi.NON_PEZZO.match(x["detto"]) or altro_sui_nomi.SOLO_QUESTI.search(come)))
+
+
+def _la_lista(c: str) -> tuple[list[dict], list[str], str, str, str] | None:
+    """(i pezzi, i segni, la frase, quello che viene dopo la lista, quello che nella frase viene prima)."""
     prima_forte = False
     for frase in _frasi(c):
         forte, debole = next((m for m in _FORTE.finditer(frase) if not _NO_PRIMA.search(frase[:m.start()][-60:])), None), _DEBOLE.search(frase)
@@ -129,12 +137,15 @@ def _la_lista(c: str) -> tuple[list[dict], list[str], str, str] | None:
             if not _PRIMA.search(frase[max(0, p - 70):p]):
                 continue
             pezzi, segni, fini = _lista(frase, p)
+            quanti = next((i for i, x in enumerate(pezzi) if _di_troppo(x, pezzi[:i], frase[fini[i - 1]:fini[i]] if i else "")), len(pezzi))
+            pezzi, segni, fini = pezzi[:quanti], segni[:max(0, quanti - 1)], fini[:quanti]
             if pezzi and not _FINE_LISTA.match(frase, fini[-1]):   # «cognome e nome chiaro»: l'ultimo non era un pezzo
                 pezzi, segni, fini = pezzi[:-1], segni[:-1], fini[:-1]
             if any(x["che"] not in ("fisso", "voce") or x["che"] == "voce" and not x.get("forse") for x in pezzi):
-                if _AL_NOME_DI_PRIMA.search(frase[da:p][-40:]) or _AL_NOME_DI_PRIMA.match(frase[fini[-1]:].lstrip(" ,")[:40]):
+                resto = frase[fini[-1]:]
+                if _AL_NOME_DI_PRIMA.search(frase[da:p][-40:]) or (x := _AL_NOME_DI_PRIMA.match(resto.lstrip(" ,")[:40])) and not (len(pezzi) > 1 and "," in resto[:3] and re.match(r"(?i)\s{1,3}(?:ci\s|mett|scriv|aggiung|con\s|l[ao]\s|l['’]|il\s|una?\s|put|add|the\s)", resto.lstrip(" ,")[x.end():])):   # «con cognome e nome, davanti ci va l'anno» si'
                     return None
-                return pezzi, segni, frase, frase[fini[-1]:]
+                return pezzi, segni, frase, resto, frase[:p]
         prima_forte = bool(forte)
     return None
 
@@ -190,7 +201,7 @@ def _dall_esempio(ex: str, pezzi: list[dict]) -> tuple[list[dict], list[str]] | 
         come = r"([\s_.,+–—-]{1,3})".join(f"(?P<p{i}>{re.escape(pezzi[i]['testo']) if pezzi[i]['che'] == 'fisso' else _COME_SI_SCRIVE[pezzi[i]['che']]})" for i in fila)
         if not (m := re.fullmatch(come, piatto, _I)):
             continue
-        nuovi = [{**pezzi[i], "stile": m[f"p{i}"] if m[f"p{i}"] != "\0" else d[3]} for i in fila]
+        nuovi = [{**pezzi[i], "stile": m[f"p{i}"] if m[f"p{i}"] != "\0" else altro_sui_nomi.due_cifre(d[3])} for i in fila]
         dove = {x["che"]: k for k, x in enumerate(nuovi)}
         if "cognome" in dove and "nome" in dove:   # «nome e cognome, per esempio Rossi Anna»: vale l'esempio, se si vede qual e' il nome
             c, n = nuovi[dove["cognome"]], nuovi[dove["nome"]]
@@ -240,27 +251,47 @@ def _dei_doppi(c: str) -> dict | None:
     return None
 
 
+_VIA = re.compile(r"\b(?:togli|leva|elimin|cancell|rimuov|remov|delet|strip|drop|entfern|enl[eè]v|supprim|quita|elimina|retir)\w{0,5}\b", _I)
+
+
+def _fin_dove(x: str) -> str:
+    """L'esempio finisce alla virgola, al punto o alla parentesi."""
+    return re.split(r"\.\s|,(?!\d)|\.\Z| \(", x)[0]
+
+
 @functools.lru_cache(maxsize=64)
 def _forma(c: str) -> dict | None:
-    if nomi_da_esempio.esempio(c) or nomi_puliti.regole(c) or numeri_in_ordine.vuole(c) or not (trovata := _la_lista(c)):
+    puliti = nomi_puliti.regole(c)   # «tutto in maiuscolo» e «con le lineette», insieme alla lista dei pezzi, dicono come scriverli
+    if nomi_da_esempio.esempio(c) or puliti and _VIA.search(c) and any(puliti[k] for k in ("numero", "data", "copia", "parentesi", "parole")) or numeri_in_ordine.vuole(c) or not (trovata := _la_lista(c)):
         return None
-    pezzi, segni, frase, dopo = trovata
+    pezzi, segni, frase, dopo, testa = trovata
     if any(set(x["di"]) & _DI_LUI_NO for x in pezzi) or _IL_VECCHIO.search(" ".join(x["detto"] for x in pezzi)):   # «con la data di oggi», «col nome della cartella»: non sta scritto dentro
         return None
     pezzi, segni = _insieme(pezzi, segni)
+    if (ancora := altro_sui_nomi.leggi(c, frase, dopo, pezzi, testa)) is None:   # «cognome e iniziale del nome», «e un numero progressivo»: dice dell'altro sui nomi, e non si e' capito
+        return None
+    stesso = lambda x, y: x["che"] == y["che"] and x["di"] == y["di"] and x.get("testo") == y.get("testo")  # noqa: E731
+    davanti, fondo = [x for x in ancora["davanti"] if not stesso(x, pezzi[0])], [x for x in ancora["fondo"] if not stesso(x, pezzi[-1])]   # «cognome, nome e data, la data in fondo»: c'e' gia'
+    nuovi = [*davanti, *fondo]
+    if any(stesso(x, y) for x in nuovi for y in pezzi):   # «con nome e data, la data davanti»: e' gia' nella lista, e l'ordine non e' quello
+        return None
+    di_piu = [*davanti, *pezzi, *fondo]
     fatta, ex = None, ""
     for m in (*((s,) if (s := _SUBITO_DOPO.match(dopo)) else ()), *_DOPO_ESEMPIO.finditer(c)):
-        x = re.split(r"\.\s|,(?!\d)|\.\Z| \(", m["x"])[0].strip()
-        if x and re.search(r"[A-ZÀ-Ý\d]", x) and (fatta := _dall_esempio(x, pezzi)):
+        x = _fin_dove(m["x"]).strip()
+        if x and re.search(r"[A-ZÀ-Ý\d]", x) and (fatta := _dall_esempio(x, di_piu)):
             ex = x
             break
+        if nuovi and x and _dall_esempio(x, pezzi):   # la parola in piu' nell'esempio non c'e': quale delle due vale?
+            return None
     if not fatta and _ESEMPIO_CHIARO.match(dopo):   # l'esempio c'e', e non e' fatto cosi': non si e' capito che cosa vuole
         return None
-    if not fatta and len(pezzi) == 1 and pezzi[0]["che"] in ("data", "anno", "mese", "anno_mese", "mese_anno", "numero", "importo", "persona", "nome", "classe", "tipo", "fisso"):
+    if not fatta and len(di_piu) == 1 and pezzi[0]["che"] in ("data", "anno", "mese", "anno_mese", "mese_anno", "numero", "importo", "persona", "nome", "classe", "tipo", "fisso"):
         return None
     if not fatta:
-        fatta = pezzi, [s or (" - " if segni and any(x.strip() == "-" for x in segni) else " ") for s in segni]
-    return {"pezzi": fatta[0], "segni": fatta[1], "esempio": ex, "doppi": _dei_doppi(c), "solo": bool(_SOLO.search(frase[:len(frase) - len(dopo)] + _ALTRO_GESTO.split(dopo)[0])), "frase": frase[:-len(dopo)] if dopo else frase,
+        segni = [ancora["segno"]] * (len(di_piu) - 1) if ancora["segno"] else [s or (" - " if segni and any(x.strip() == "-" for x in segni) else " ") for s in (*[""] * len(davanti), *segni, *[""] * len(fondo))]
+        fatta = [{**x, **({"stile": ancora["data"]} if x["che"] == "data" and ancora["data"] else {"stile": "XX" if ancora["lettere"]["cognome"] == "su" else "xx"} if x["che"] == "cognome" and "cognome" in ancora["lettere"] else {})} for x in di_piu], segni
+    return {"lettere": ancora["lettere"].get("tutto", ""), "ovunque": ancora["segno"] if ancora["ovunque"] else "", "da_vedere": ancora["da_vedere"], "se_manca": ancora["se_manca"], "prima": altro_sui_nomi.prima_vederli(c), "pezzi": fatta[0], "segni": fatta[1], "esempio": ex, "doppi": _dei_doppi(c), "solo": bool(_SOLO.search(frase[:len(frase) - len(dopo)] + _ALTRO_GESTO.split(dopo)[0])), "frase": frase[:-len(dopo)] if dopo else frase,
             "eccezioni": [{"cosa": [p for p in re.findall(r"[^\W\d_]{4,}", liscio(m["cosa"]))], "nome": " ".join(m["nome"].split()).strip(" ,.")} for m in _ECCEZIONE.finditer(c)
                           if not re.match(r"(?i)file|document|altr|cartell|foglio", m["cosa"]) and not re.match(r"(?i)(?:con|col|coi|come|così|per|in|usando|mettendo|secondo|tutt\w|prima|with|as|by|using)\b", m["nome"]) and not _CAMPO.match(m["nome"])][:4]}
 
@@ -637,6 +668,9 @@ def _titolo_di(testo) -> list[str]:
     return []
 
 
+_SENZA_EURO = re.compile(r"(?im)^[^\w\n]{0,6}(?:total[ei]|importo totale|importo|total amount|total|gesamtbetrag|montant total|importe total)\s{0,3}:\s{0,3}(?P<v>\d{1,3}(?:[.' ]\d{3}){1,3},\d\d|\d{1,7}[.,]\d\d)\s{0,3}$")
+
+
 def campi(testo, f: dict) -> list[dict]:
     """Per ogni pezzo del nome: {"v": il valore, "fra": [quelli fra cui non si sa scegliere]}. Senza «v» e senza «fra» = in quel documento non c'e'."""
     righe, fuori, ruolo = _righe(testo), [], [y for x in f["pezzi"] if x["che"] in ("cognome", "nome", "persona") for y in x["di"]]
@@ -660,6 +694,8 @@ def campi(testo, f: dict) -> list[dict]:
             uno = {"v": quando} if quando else {"fra": altre} if altre else {}
         elif che == "importo":
             totale, tutti = numeri_in_ordine.importo_di(testo)
+            if not tutti and (senza := {numeri_in_ordine._valore(m["v"]) for m in _SENZA_EURO.finditer(str(testo)[:20_000])}):   # «Totale: 120,50», senza «€»
+                totale, tutti = max(senza), sorted(senza)
             uno = {"v": totale} if totale is not None else {"fra": tutti} if tutti else {}
         else:
             tutte = _numero_di(testo, x["di"]) if che == "numero" else _titolo_di(testo) if che == "titolo" else _tipo_di(testo) if che == "tipo" else _voci_di(testo, x["di"])
@@ -676,7 +712,7 @@ _FAMIGLIE = (("fattura", r"fattur\w+|ricevut\w+|scontrin\w+|bollett[ae]\b|boll[a
              ("contratto", r"contratt\w*|contracts?\b|vertr[aä]g\w*|contrats?\b"), ("verbale", r"verbal[ei]\b|minutes\b"), ("curriculum", r"curricul\w*|cv\b|resumes?\b|lebensl\w+"), ("busta paga", r"bust[ae] paga|cedolin\w*|payslips?\b|lohnabrechnung\w*"),
              ("certificazione", r"certificazion[ei]\b|attestat\w*|diplom\w*"), ("polizza", r"polizz[ae]\b"), ("tema", r"tem[ai]\b|essays?\b"))
 _COMINCIA = re.compile(r"(?m)\A[^\w\n]{0,6}(?:" + "|".join(f"(?P<f{i}>{r})" for i, (_n, r) in enumerate(_FAMIGLIE)) + ")")
-_LASCIA = re.compile(r"\b(?:tranne|eccetto|esclus[oaie]|a parte|all['’]infuori|non (?:toccare|rinominare|cambiare)|lascia(?:re)?(?: stare| perdere| com['’]\S{1,3})?|except|but not|leave|außer|sauf|excepto|menos|exceto)\b(?:[^.;:!?\n]|\.(?=\w)){0,80}|"
+_LASCIA = re.compile(r"\b(?:tranne|eccetto|esclus[oaie]|a parte|all['’]infuori|non (?:toccare|rinominare|cambiare)|lascia(?:re)?(?: stare| perdere| com['’]\S{1,3})?|senza (?:toccare|rinominare|cambiare)|except|but not|leave|außer|sauf|excepto|menos|exceto)\b(?:[^.;:!?\n]|\.(?=\w)){0,80}|"
                      r"(?:[^.;:!?,\n]|\.(?=\w)){1,60}\s(?:lascial[aeio]|lasciamel[aeio]|non (?:toccarl|rinominarl|cambiarl)[aeio])\b", _I)
 
 
@@ -783,6 +819,15 @@ def _bella(v) -> str:
     return f"{v:%d/%m/%Y}" if isinstance(v, datetime.date) else f"{_MESI[v[1] - 1]} {v[0]}" if isinstance(v, tuple) else f"{v:.2f}".replace(".", ",") if isinstance(v, float) else _citato(v)
 
 
+_LA_SUA_RIGA = {"cognome": ("cognome", "surname", "last name", "nachname"), "nome": ("nome", "first name", "vorname", "prenom")}
+
+
+def _c_e_solo(testo: str) -> set[str]:
+    """«Cognome: Leoni», e il nome non c'e' da nessuna parte: manca solo quello."""
+    ci_sono = {che for k, v in _etichette(_righe(testo)) for che, suoi in _LA_SUA_RIGA.items() if k in suoi and re.fullmatch(rf"{_NOME_DI_PERSONA}(?: {_NOME_DI_PERSONA}){{0,2}}", v)}
+    return ci_sono if len(ci_sono) == 1 else set()
+
+
 def _di_uno(f: dict, testo: str, scelte: dict) -> tuple[str, list[str], list[tuple[str, list]]]:
     """(il nome senza estensione, che cosa manca, [(quale domanda, fra che cosa)]) di un documento."""
     trovati, pezzi, mancano, dubbi, due = campi(testo, f), [], [], [], None
@@ -798,12 +843,13 @@ def _di_uno(f: dict, testo: str, scelte: dict) -> tuple[str, list[str], list[tup
         due = modi[0] if len(modi) == 1 else next((m for m in modi if m[0] == scelte.get("cognome")), None)
         if len(modi) > 1 and not due and any(x["che"] in ("cognome", "nome") for x in f["pezzi"]):
             dubbi.append(("cognome", [m[0] for m in modi][:5]))
+    a_meta = _c_e_solo(testo) if not (chi or {}).get("persona") and {"cognome", "nome"} <= {x["che"] for x in f["pezzi"]} else set()
     for x, c in zip(f["pezzi"], trovati):
         if x["che"] in ("cognome", "nome", "persona"):
             c = chi if chi and chi.get("persona") else c
             if c.get("persona") and (due or x["che"] == "persona"):
                 pezzi.append(_scritto(x, c, due, con_l_anno))
-            elif not any(q in ("di chi", "cognome") for q, _fra in dubbi):
+            elif x["che"] not in a_meta and not any(q in ("di chi", "cognome") for q, _fra in dubbi):
                 mancano.append(_COSA[x["che"]] + (f" ({x['di'][0]})" if x["di"] else ""))
             continue
         quale = _COSA.get(x["che"]) or liscio(x["detto"])
@@ -822,9 +868,13 @@ def _di_uno(f: dict, testo: str, scelte: dict) -> tuple[str, list[str], list[tup
     nome = pezzi[0]
     for segno, pezzo in zip([*f["segni"], *[" "] * len(pezzi)], pezzi[1:]):
         nome += (segno or " ") + pezzo
-    if f["segni"] and all(s == "_" for s in f["segni"]):   # «cognome_nome_classe»
-        nome = nome.replace(" ", "_")
-    return nome.strip(" ."), [], []
+    if f["segni"] and all(s == "_" for s in f["segni"]) or f["ovunque"]:   # «cognome_nome_classe», «i trattini al posto degli spazi»
+        nome = nome.replace(" ", f["ovunque"] or "_")
+    return _lettere(f, nome).strip(" ."), [], []
+
+
+def _lettere(f: dict, nome: str) -> str:
+    return nome.upper() if f["lettere"] == "su" else nome.lower() if f["lettere"] == "giu" else nome   # «tutto in maiuscolo»
 
 
 def _eccezione(f: dict, testo: str, senza_nome: bool) -> str:
@@ -842,7 +892,9 @@ def _eccezione(f: dict, testo: str, senza_nome: bool) -> str:
 def componi(f: dict, file: list[str], testi: dict[str, str], chiesto="", scelte: dict | None = None) -> dict:
     """{"nomi": {file: nuovo}, "gia": [file che si chiamano gia' cosi'], "restano": {file: (perche', detto)}, "dubbi": [{"file", "quale", "fra"}], "vale": si e' capita almeno meta' dei documenti}."""
     chiesto, scelte = str(chiesto or "")[:6000], scelte or {}
-    (da_lasciare, generi), senza_esempio = _lasciati(chiesto, file), chiesto.replace(f["esempio"], " ") if f["esempio"] else chiesto   # «es. FATTURA 2026-03-14 Verdolini» non vuol dire «le fatture»
+    (da_lasciare, generi), senza_esempio = _lasciati(chiesto, file), chiesto
+    for parola in (f["esempio"], *(x["testo"] for x in f["pezzi"] if x["che"] == "fisso")):   # «es. FATTURA 2026-03-14 Verdolini», «la parola preventivo» non vogliono dire «le fatture», «i preventivi»
+        senza_esempio = senza_esempio.replace(parola, " ") if parola else senza_esempio
     gambi, restano, dubbi = {}, {}, []
     for x in file:
         if x in da_lasciare:
@@ -906,7 +958,7 @@ def _distinti(f: dict, gruppo: list[str], testi: dict, nome: str, scelte: dict) 
         senza = [x for x in gruppo if x not in date]
         return {}, f"{elenco} prenderebbero lo stesso nome, «{nome}», e " + (f"di {', '.join(f'«{x}»' for x in senza)} non si sa la data" if senza else "hanno la stessa data"), chiedere
     segno = f["segni"][-1] if f["segni"] and f["segni"][-1].strip() in ("_", "-") and " " not in f["segni"][-1] else " "
-    con = lambda s: f"{s}{segno}{nome}" if regola["davanti"] else f"{nome}{segno}{s}"  # noqa: E731
+    con = lambda s: _lettere(f, f"{s}{segno}{nome}" if regola["davanti"] else f"{nome}{segno}{s}")  # noqa: E731
     if regola["a"] == "tutti":
         s = regola["scritta"]
         return {x: con(f"({n})" if s == "(1)" else chr(64 + n) if s == "A" else str(n)) for n, x in enumerate(fila, 1)}, "", []
@@ -1015,14 +1067,14 @@ async def prepara(stato: dict, chiesto, cartella: str, file: list[str], chiedi) 
         prima, fatto = fatto, componi(f, file, testi, chiesto, scelte)
         if fatto["dubbi"] == prima["dubbi"]:
             break
-    fatto |= {"cartella": cartella, "file": file, "solo": f["solo"] or _solo_alcuni(chiesto, f, fatto, testi)}
+    fatto |= {"cartella": cartella, "file": file, "solo": f["solo"] or _solo_alcuni(chiesto, f, fatto, testi), "prima": f["prima"] if f["prima"] and altro_sui_nomi.prima_vederli(estranei._richiesta(stato)) else ""}   # nel «sì, vai» di dopo no
     stato.setdefault("nomi_di_dentro", {})[_li(cartella)] = fatto
     return pronta(fatto), promesse(fatto) if _e_questa(chiesto, cartella, f) else []
 
 
 def promesse(fatto: dict) -> list[tuple[str, dict]]:
     """La chiamata che, se non la fa l'AI, la fa l'app. Data intera, e non cercata nel testo: li' in mezzo ci sono parole dei documenti."""
-    return [("pc_file_cambia", _chiamata(fatto))] if fatto["vale"] and fatto["nomi"] and not fatto["solo"] else []
+    return [("pc_file_cambia", _chiamata(fatto))] if fatto["vale"] and fatto["nomi"] and not (fatto["solo"] or fatto["forma"]["da_vedere"] or fatto.get("prima")) else []
 
 
 _DELLA = re.compile(r"\s(?:(?:d(?:i|el|ella|ello|ei|egli|elle|al|alla)|of|from|vom?|der|du|des?)\s{1,3}|dell['’]\s{0,2})(?:(?:classe|mese|anno|ditta|cliente|class|month|year|klasse)\s{1,3}(?:d(?:i|el)\s{1,3})?)?(?P<x>[^\W_][^\s,.;:!?()«»\"]{1,24})", _I)
@@ -1064,26 +1116,43 @@ def _chiamata(fatto: dict, solo: list[str] | None = None) -> dict:
     return {"azione": "rinomina", "cartella": fatto["cartella"], "file": list(nomi), "nomi": list(nomi.values())}
 
 
-def _chi_resta(fatto: dict) -> str:
-    """Quelli che non cambiano nome, e perche': i dubbi si chiedono all'utente."""
+def _chi_resta(fatto: dict, fatti=()) -> str:
+    """Quelli che non cambiano nome, e perche': i dubbi si chiedono all'utente. fatti: quelli che un nome adesso ce l'hanno."""
     fuori, detti = "", []
-    da_dire = [f"«{x}» ({p})" for x, (k, p) in fatto["restano"].items() if k not in ("dubbio", "doppione")]
+    restano = {x: v for x, v in fatto["restano"].items() if x not in fatti}
+    da_dire = [f"«{x}» ({p})" for x, (k, p) in restano.items() if k not in ("dubbio", "doppione")]
     if da_dire:
         fuori += " Restano col loro nome: " + "; ".join(da_dire[:8]) + (f"; e altri {len(da_dire) - 8}" if len(da_dire) > 8 else "") + "."
-    for x, (k, p) in fatto["restano"].items():
+    for x, (k, p) in restano.items():
         if k in ("dubbio", "doppione") and (detto := p if k == "doppione" else f"di «{x}» {p}") not in detti:
             detti.append(detto)
+    if fatto["forma"]["se_manca"] and any(k == "manca" for k, _p in restano.values()):
+        fuori += f" L'utente ha detto «{_citato(fatto['forma']['se_manca'])}»: per quelli a cui manca qualcosa fai cosi', se sono fra quelli che vuole."
     if detti:
         fuori += " Questi non li ho rinominati, e nella risposta chiedi all'utente come li vuole: " + "; ".join(detti[:6]) + "."
     return fuori
+
+
+def _anche(fatto: dict) -> str:
+    """«A quelli firmati aggiungi FIRMATO»: quali sono lo sa chi legge."""
+    frasi = [f"«{_citato(x)}»" for x in fatto["forma"]["da_vedere"][:4]]
+    return f" MA l'utente ha detto anche {', '.join(frasi)}: prima di fare la chiamata aggiungilo tu nei nomi dove va, e il resto del nome lascialo cosi'." if frasi else ""
+
+
+def _da_mostrare(fatto: dict) -> str:
+    """«Fammi prima vedere come verrebbero»."""
+    return (f"L'utente ha detto «{_citato(fatto['prima'])}»: non rinominare adesso. Scrivigli questi, uno per riga, e chiedigli se vanno bene:" + "".join(f"\n- {_citato(x)} → {_citato(n)}" for x, n in fatto["nomi"].items())
+            + _anche(fatto).replace("prima di fare la chiamata aggiungilo", "aggiungilo") + _chi_resta(fatto))
 
 
 def pronta(fatto: dict) -> str:
     """La chiamata coi nomi gia' composti. "" = non si e' capito abbastanza, e si va avanti come prima; o si chiamano gia' cosi'."""
     if not fatto["vale"] or not fatto["nomi"]:
         return ""
+    if fatto.get("prima"):
+        return f"\n\nI NOMI NUOVI li ha gia' composti l'app, con quello che c'e' scritto dentro a ogni documento ({in_breve(fatto['forma'])}). {_da_mostrare(fatto)}"
     return (f"\n\nI NOMI NUOVI li ha gia' composti l'app, con quello che c'e' scritto dentro a ogni documento ({in_breve(fatto['forma'])}): non cambiarli.{_chi_resta(fatto)}"
-            + (" L'utente parla solo di alcuni: togli gli altri." if fatto["solo"] else "") + "\nUna chiamata sola: pc_file_cambia " + json.dumps(_chiamata(fatto), ensure_ascii=False))
+            + (" L'utente parla solo di alcuni: togli gli altri." if fatto["solo"] else "") + _anche(fatto) + "\nUna chiamata sola: pc_file_cambia " + json.dumps(_chiamata(fatto), ensure_ascii=False))
 
 
 # ---- la «rinomina» dell'AI
@@ -1106,6 +1175,8 @@ def sistema(stato: dict, a: dict, chiesto="") -> tuple[dict, str, str]:
     fatto = (stato.get("nomi_di_dentro") or {}).get(_li(nomi_da_esempio.cartella(a)))
     if not fatto or not (fatto["vale"] or fatto["gia"]) or not forma(chiesto):
         return a, "", ""
+    if fatto.get("prima") and fatto["nomi"]:
+        return a, "", "NON RINOMINATO: " + _da_mostrare(fatto)
     veri = {liscio(x): x for x in fatto["file"]} | {g: x for x in fatto["file"] if sum(liscio(_gambo(y)[0]) == (g := liscio(_gambo(x)[0])) for y in fatto["file"]) == 1}
     file, nomi = [veri.get(liscio(_corto(x)), _corto(x)) for x in _lista_di(a.get("file"))], _lista_di(a.get("nomi"))
     nostri = {*fatto["nomi"], *fatto["gia"], *fatto["restano"]}
@@ -1114,19 +1185,23 @@ def sistema(stato: dict, a: dict, chiesto="") -> tuple[dict, str, str]:
     tutti = not file or any("*" in x for x in file)
     if tutti or len(file) != len(nomi):
         return a, "", _rifiuto(stato, fatto, [], "i nomi devono essere uno per ogni file") if fatto["nomi"] else ""
-    dette, storti, suoi, tolti = dentro_i_documenti.parole_dette(chiesto), [], {}, []
+    sue_parole = {p for frase in (*fatto["forma"]["da_vedere"], fatto["forma"]["se_manca"]) for p in _parole_di(frase) if len(p) > 1}
+    dette, storti, suoi, tolti = dentro_i_documenti.parole_dette(chiesto) | (sue_parole - dentro_i_documenti._NON_SONO_PAROLE_SUE), [], {}, []
+    if fatto["forma"]["da_vedere"] and fatto["nomi"] and not any(_parole_del_nome(n) & sue_parole - _parole_del_nome(fatto["nomi"].get(x, "")) for x, n in zip(file, nomi)) and "da vedere" not in stato.setdefault("nomi_ripensati", set()):
+        stato["nomi_ripensati"].add("da vedere")
+        return a, "", (f"NON RINOMINATO ANCORA: i nomi giusti sono questi.{_anche(fatto)} Se non va a nessuno, rifai questa cosi' com'e': pc_file_cambia " + json.dumps(_chiamata(fatto), ensure_ascii=False))
     for x, n in zip(file, nomi):
         giusto, testo = fatto["nomi"].get(x) or (x if x in fatto["gia"] else ""), (_testo(stato, fatto["cartella"], x) or "")
         dentro, sue = _parole_di(testo[:6000]) | _parole_del_nome(x), _parole_del_nome(n)
         in_piu = sue - _parole_del_nome(giusto) if giusto else sue - dentro
         if x not in nostri or giusto and in_piu and in_piu <= dette and any(len(p) > 1 for p in in_piu):   # «quello chiamalo … recupero»: l'ha detto l'utente
-            suoi[x] = n
+            suoi[x] = _con_la_sua(giusto, n, in_piu) if giusto and _parole_del_nome(giusto) <= sue else n
         elif giusto:
             if not _parole_del_nome(_senza_scritta(giusto, fatto)) <= sue:
                 storti.append((x, n))
             if x not in fatto["gia"]:
                 suoi[x] = giusto
-        elif in_piu and in_piu <= dette or fatto["restano"][x][0] in ("manca", "illeggibile") and not in_piu and len(sue) >= sum(p["che"] != "fisso" for p in fatto["forma"]["pezzi"]) and not _UN_INTRUSO.search(str(chiesto or "")):
+        elif in_piu and in_piu <= dette or fatto["restano"][x][0] in ("manca", "illeggibile") and not in_piu and (bool(fatto["forma"]["se_manca"]) or len(sue) >= sum(p["che"] != "fisso" for p in fatto["forma"]["pezzi"]) and not _UN_INTRUSO.search(str(chiesto or ""))):
             suoi[x] = n   # le regole non l'hanno trovato, lei si', e sono parole che li' dentro ci sono
         else:
             tolti.append(x)
@@ -1142,7 +1217,15 @@ def sistema(stato: dict, a: dict, chiesto="") -> tuple[dict, str, str]:
     nuova = {**{k: v for k, v in a.items() if k not in ("ordina", "file", "nomi")}, "cartella": fatto["cartella"], "file": list(suoi), "nomi": list(suoi.values())}
     if all(fatto["nomi"].get(x) == n for x, n in suoi.items()):
         stato["nomi_dell_app"] = nuova["nomi"]
-    return nuova, f" (I nomi li ha composti l'app con quello che c'e' scritto dentro a ogni file: nella risposta usa questi.{_chi_resta(fatto)})", ""
+    return nuova, f" (I nomi li ha composti l'app con quello che c'e' scritto dentro a ogni file: nella risposta usa questi.{_chi_resta(fatto, suoi)})", ""
+
+
+def _con_la_sua(giusto: str, n: str, in_piu: set[str]) -> str:
+    """«2026-03-14 Edil Nord srl FIRMATO» -> «Edil Nord srl 2026-03-14 FIRMATO»: la parola dell'utente dov'e', e il resto nell'ordine giusto."""
+    (gambo, tipo), parti = _gambo(giusto), re.split(r"[\s_-]{1,3}", _gambo(n)[0].strip())
+    testa = [*itertools.takewhile(lambda p: _parole_di(p) <= in_piu, parti)]
+    coda = [*itertools.takewhile(lambda p: _parole_di(p) <= in_piu, reversed(parti[len(testa):]))][::-1]
+    return ("_" if "_" in gambo and " " not in gambo else " ").join([*testa, gambo, *coda]) + tipo if (testa or coda) and _parole_di(" ".join([*testa, *coda])) == in_piu else n
 
 
 def _senza_scritta(nome: str, fatto: dict) -> str:

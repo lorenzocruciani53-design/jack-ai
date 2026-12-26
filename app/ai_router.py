@@ -5524,7 +5524,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             in_piu += altro
             if not altro and (no := nomi_da_esempio.contro_l_esempio(intera, a)):
                 return no
-        if azione == "rinomina" and not nomi_da_esempio.esempio(intera := estranei.intera(stato)) and nomi_puliti.regole(intera):   # «togli il numero davanti e le lineette basse»: i nomi li fa il codice (25/12/2026)
+        if azione == "rinomina" and not nomi_da_esempio.esempio(intera := estranei.intera(stato)) and nomi_puliti.regole(intera) and not nomi_da_dentro.forma(estranei.chiesto_da_lui(stato)):   # «togli il numero davanti e le lineette basse»: i nomi li fa il codice (25/12/2026)
             elenco = {}
             if nomi_puliti.vuole_l_elenco(a, intera):
                 elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": nomi_da_esempio.cartella(a) or None}, attesa=40)
@@ -5543,7 +5543,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             scritti = await _leggi_documenti(stato, letti if letti.get("documenti") else {"documenti": [letti] if letti.get("dati") else []}, {})
             if any(dentro_i_documenti.letto(stato, f) for f in da_aprire):
                 return "NON RINOMINATO ANCORA: il nome nuovo sta scritto dentro ai file, e questi non li avevi letti. Li ho aperti io:\n\n" + scritti + "\n\nAdesso rifai «rinomina» coi nomi giusti, per tutti." + await _coi_nomi(stato, pc, nomi_da_esempio.cartella(a))
-        if azione == "rinomina" and nomi_da_dentro.forma(intera := estranei.intera(stato)):   # «con cognome, nome e classe, li hanno scritti all'inizio»: i nomi li compone il codice (26/12/2026)
+        if azione == "rinomina" and nomi_da_dentro.forma(intera := estranei.chiesto_da_lui(stato)):   # «con cognome, nome e classe, li hanno scritti all'inizio»: i nomi li compone il codice (26/12/2026)
             if li := nomi_da_dentro.serve(stato, a, intera):
                 await _coi_nomi(stato, pc, li)
             a, altro, no = nomi_da_dentro.sistema(stato, a, intera)
@@ -5627,7 +5627,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
             return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + entro_quando.segna(stato, estranei.intera(stato), [(suo, uno)]) + _righe_pronte(stato)
-        if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
+        if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" and not nomi_da_dentro.forma(estranei.chiesto_da_lui(stato)) else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
             f"{pc['nome']}: {esito.get('testo') or 'niente.'}" + (f"\n({primo[:300]})" if primo.startswith("Sono ") else coi_nomi or da_un_file.tutti_insieme(str(esito.get("testo") or ""))))
@@ -5977,7 +5977,7 @@ async def _aperti_da_me(stato: dict, pc: dict, testo: str, per_forza: bool = Fal
 
 async def _coi_nomi(stato: dict, pc: dict, cartella: str, file: list[str] | None = None) -> str:
     """«Rinominali con cognome, nome e classe: li hanno scritti all'inizio»: i documenti di quella cartella letti tutti, e la «rinomina» coi nomi gia' composti (nomi_da_dentro.py, 26/12/2026). "" = non e' quello che vuole, o non si e' capito."""
-    chiesto = estranei.intera(stato)
+    chiesto = estranei.chiesto_da_lui(stato)
     if not cartella or not nomi_da_dentro.forma(chiesto):
         return ""
     if file is None:
