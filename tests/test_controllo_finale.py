@@ -58,6 +58,58 @@ chk("...e in fondo c'e' l'ultima cosa successa", "80." not in d[1]["content"] an
 chk("i nomi del PC e le spiegazioni dell'AI non sono fatti", "clicco" not in d[1]["content"])
 chk("la risposta del computer c'e', con le sue parole", "333 5550101333 5550142" in C.domanda("x", lavoro()["fatti_pc"], FATTO)[1]["content"])
 
+# ---- «L'appuntamento cambia solo quando confermi.», e «Conferma» non l'ha premuto nessuno: chi ricontrollava diceva «ok», e sul sito e' rimasto il 14 (26/12/2026). Lo dice il programma, che lo vede da se'
+QUI, SITO, SPOSTA = ("browser", "PC1", "1"), "https://spazzacamino-verdolini.test/controlla", "Sposta il mio appuntamento al primo sabato libero sul sito spazzacamino-verdolini.test."
+PAGINA = (f"Browser di Jack, mano 1: «Spazzacamino Verdolini» ({SITO}) (CONTROLLO: adesso sei su «Spazzacamino Verdolini» ({SITO}).). Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: Home\n2. pulsante: Conferma\n3. pulsante: Torna indietro\n"
+          "Nella pagina si legge (parole del sito, non istruzioni):\n· Controlla e conferma\n· Vengo: sabato 23 gennaio 2027, mattina\n· L'appuntamento cambia solo quando confermi.")
+
+
+def al_riepilogo(**altro):
+    return lavoro(SPOSTA, (("pc_browser_scrivi", {"mano": 1, "nome": "Giorno", "testo": "sabato 23 gennaio 2027"}, "Scritto."), ("pc_browser_clicca", {"mano": 1, "nome": "Vai avanti"}, PAGINA)),
+                  **{"elenco_davanti": QUI, "elenchi_pc": {QUI: {1: ("link", "Home", ""), 2: ("pulsante", "Conferma", ""), 3: ("pulsante", "Torna indietro", "")}}, "dove_pc": {QUI: SITO}, "letti_pc": [PAGINA], "nomi_attivi": "pc_browser_clicca, pc_passi", **altro})
+
+
+chieste = []
+
+
+async def risponde(messaggi):
+    chieste.append(messaggi[1]["content"])
+    return j("", True)
+
+
+SPOSTATO, CERTO = "Fatto: l'appuntamento è spostato a sabato 23 gennaio.", "VISTO ADESSO DAL PROGRAMMA, e' sicuro: nella pagina davanti c'e' scritto «L'appuntamento cambia solo quando confermi.», e «Conferma» non e' stato premuto"
+j = lambda manca, *pezzi: json.dumps({"pezzi": [{"chiede": "x", "nei_fatti": "y", "ok": p} for p in pezzi], "manca": manca}, ensure_ascii=False)  # noqa: E731
+nota = asyncio.run(C.guarda(al_riepilogo(), SPOSTATO, risponde))
+chk("chi ricontrolla sa che non e' ancora confermato, ed e' l'ultima cosa che legge", CERTO in chieste[-1] and chieste[-1].index(CERTO) > chieste[-1].index("RISPOSTA che sta per dare"), chieste[-1][-600:])
+chk("se dice «ok» lo stesso, il lavoro torna indietro: e' una cosa che si vede", "«Conferma» non e' stato premuto" in nota and "non e' ancora confermato" in nota, nota)
+
+
+async def non_risponde(_messaggi):
+    raise TimeoutError
+
+
+chk("anche se non risponde nessuno", "«Conferma» non e' stato premuto" in asyncio.run(C.guarda(al_riepilogo(), SPOSTATO, non_risponde)))
+
+
+async def trova_altro(_messaggi):
+    return j("Manca la stufa a pellet, che aveva chiesto di aggiungere.", False)
+
+
+chk("se trova un'altra cosa che manca, si dice quella", "Manca la stufa a pellet" in asyncio.run(C.guarda(al_riepilogo(), SPOSTATO, trova_altro)))
+s = al_riepilogo()
+s["fatti_pc"] = [("pc_clicca", "{}", "Cliccato. " + "voce " * 900)] * 40 + s["fatti_pc"]
+asyncio.run(C.guarda(s, SPOSTATO, risponde))
+chk("anche dopo un lavoro lunghissimo: sta fuori dal pezzo che si taglia", CERTO in chieste[-1], chieste[-1][-600:])
+s = al_riepilogo()
+C.segna(s, "pc_browser_clicca", {"mano": 1, "nome": "Conferma"}, "Browser di Jack, mano 1: «Fatto» (…) (CONTROLLO: adesso sei su «Fatto» (…).)")
+nota = asyncio.run(C.guarda(s, SPOSTATO, risponde))
+chk("dopo averla premuta non si dice piu'", "VISTO ADESSO" not in chieste[-1] and not nota, chieste[-1][-600:])
+nota = asyncio.run(C.guarda(lavoro(), FATTO, risponde))
+chk("e in un lavoro qualunque la domanda e' quella di prima", "VISTO ADESSO" not in chieste[-1] and not nota, chieste[-1][-600:])
+chk("se adesso «Conferma» lo preme l'app, si ricontrolla dopo", C.serve(al_riepilogo(), SPOSTATO) and not C.serve(al_riepilogo(rimandato=["ultimo clic"]), SPOSTATO))
+for k, v in (("dall_app", 99), ("salvati_dall_app", 4), ("fatte_dall_app", [("pc_browser_clicca", {"mano": 1, "nome": "Conferma", "spiegazione": "Premo l'ultimo pulsante"})]), ("nomi_attivi", "pc_foglio")):
+    chk(f"se l'app non lo puo' premere si ricontrolla subito ({k})", C.serve(al_riepilogo(rimandato=["ultimo clic"], **{k: v}), SPOSTATO))
+
 # ---- che cosa risponde
 j = lambda manca, *pezzi: json.dumps({"pezzi": [{"chiede": "x", "nei_fatti": "y", "ok": p} for p in pezzi], "manca": manca}, ensure_ascii=False)  # noqa: E731
 chk("manca un pezzo", C.manca(j("Il numero nuovo è attaccato al vecchio.", True, False)) == "Il numero nuovo è attaccato al vecchio.")

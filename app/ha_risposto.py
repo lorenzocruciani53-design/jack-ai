@@ -196,8 +196,21 @@ def del_programma(stato: dict, nome: str, a: dict, esito: str) -> str:
 NON_VIA = "NON HO CAMBIATO PAGINA: prima salva."
 
 
-def _bottone_finale(elenco: dict) -> str:
-    return next((v[1] for v in elenco.values() if v[0] == "pulsante" and finale(v[1]) and not _NON_UN_MODULO.search(v[1])), "")
+_VUOLE_ISCRIVERE = re.compile(r"(?i)\b(?:iscriv|iscrizion|segna(?:mi|ci|lo|la|li)\b|sign (?:me|us|him|her|them|my \w+) up|enrol|register (?:me|us|him|her|them|my)\b|subscribe|anmeld|inscri|ap[uú]nta(?:me|nos))")
+
+
+def di_contorno(stato: dict, nome: str) -> bool:
+    """«Aggiungi al carrello» e «Iscriviti» alle offerte non sono il lavoro lasciato a meta'. Per chi ha detto «iscrivimi alla gara» invece «Iscriviti» e' proprio il suo pulsante (26/12/2026)."""
+    from . import estranei   # solo qui: chi usa questo dal computer dell'utente non ne ha bisogno
+    sue = {m[0].lower() for m in _NON_UN_MODULO.finditer(nome)}
+    if not sue:
+        return False
+    chiesto = str(estranei.intera(stato) or "")[:6000]
+    return bool(sue - {"iscriviti", "subscribe", "newsletter"}) or "newsletter" in sue and "newsletter" not in chiesto.lower() or not _VUOLE_ISCRIVERE.search(chiesto)
+
+
+def _bottone_finale(stato: dict, elenco: dict) -> str:
+    return next((v[1] for v in elenco.values() if v[0] == "pulsante" and finale(v[1]) and not di_contorno(stato, v[1])), "")
 
 
 def _e_un_filtro(nome: str) -> bool:
@@ -232,7 +245,7 @@ def segna_modulo(stato: dict, nome: str, a: dict, esito: str) -> None:
         stato.setdefault("scritto_nei_campi", {}).setdefault(mano, {})[suo] = str(a["testo"])[:20_000]   # nell'elenco i testi lunghi sono tagliati
     if nome == "pc_browser_clicca" and finale(a.get("nome")) or a.get("invio") and "non e' cambiato niente" not in esito[:1500]:   # un Invio che non ha fatto niente non l'ha mandato
         tutti.pop(mano, None)
-    elif (nome == "pc_browser_scrivi" and tipo in (*_CAMPI, "menu a tendina") or nome == "pc_browser_clicca" and tipo in _SI_SCEGLIE) and suo and not _e_un_filtro(suo) and (bottone := _bottone_finale(elenco)):
+    elif (nome == "pc_browser_scrivi" and tipo in (*_CAMPI, "menu a tendina") or nome == "pc_browser_clicca" and tipo in _SI_SCEGLIE) and suo and not _e_un_filtro(suo) and (bottone := _bottone_finale(stato, elenco)):
         messo = str(a.get("testo") or "")[:60] or ("la scelta" if tipo == "scelta" else "la spunta")
         tutti.setdefault(mano, {"bottone": bottone, "messi": {}})["messi"][suo] = messo
 
@@ -297,15 +310,15 @@ def da_mandare(stato: dict, elenco: dict, mano) -> dict:
 
 
 def in_chiaro(modulo: dict) -> str:
-    """Il modulo da far vedere all'utente prima che parta, una riga per dato. "" = un campo solo: si mostra quello che c'e' scritto, come sempre."""
-    if len(modulo) < 2:
+    """Il modulo da far vedere all'utente prima che parta, una riga per dato. "" = un campo solo: si mostra quello che c'e' scritto, come sempre. Una casella sola, o una riga sola del riepilogo, si fa vedere."""
+    if len(modulo) < 2 and "✓" not in modulo.values() and "" not in modulo.values():
         return ""
-    return "\n".join(f"✓ {n}" if v == "✓" else f"{n}: {v}" for n, v in list(modulo.items())[:40])
+    return "\n".join(f"✓ {n}" if v == "✓" else f"{n}: {v}" if v else n for n, v in list(modulo.items())[:40])
 
 
 def _nudo(v: str) -> str:
-    """Lo stesso dato scritto in un altro modo e' lo stesso dato: 333 5550118 e 3335550118, 55120 e 00055120, 9/1/2027 e 2027-01-09."""
-    v = " ".join(str(v or "").split())
+    """Lo stesso dato scritto in un altro modo e' lo stesso dato: 333 5550118, 3335550118 e +39 333 5550118, 55120 e 00055120, 9/1/2027 e 2027-01-09."""
+    v = re.sub(r"^(?:\+|00)39[\s.-]?(?=[03][\d\s.-]{7,14}$)", "", " ".join(str(v or "").split()))
     if re.search(r"\d", v) and len(v) < 40 and (iso := date_campo.nel_campo("date", v)[0]) and re.search(r"\d{4}|[^\W\d_]{3}", v):
         return iso
     cifre = re.sub(r"\D", "", v)
