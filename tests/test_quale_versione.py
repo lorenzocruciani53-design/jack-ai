@@ -236,6 +236,24 @@ d = nonno()
 r = leggi(stato(ALDO), azione="elenca", cartella="Documenti/Nonno/Copie")
 ver(GIUSTA in r, "il file di adesso non c'e' piu': torna col nome delle copie, nella cartella sopra", r[-900:])
 
+# «sposto le copie nella cartella principale, per poterle confrontare»: restano dove sono, e la chiamata giusta e' li'
+COPIE = [f"ricordi {g} dicembre.txt" for g in (12, 15, 17, 20, 22)]
+for che, file, dove in (("tutte per nome", COPIE, "Documenti/Nonno/Copie"), ("con l'asterisco", ["*"], "Documenti/Nonno/Copie"), ("tutta la cartella", ["Copie"], "Documenti/Nonno")):
+    d = aldo()
+    s = stato(ALDO)
+    leggi(s, azione="elenca", cartella="Documenti/Nonno/Copie")
+    r = usa(s, azione="sposta", file=file, cartella=dove, **{"in": "Documenti/Nonno"})
+    ver(r.startswith("NON FATTO") and VERA in r and sorted(p.name for p in (d / "Copie").iterdir()) == COPIE, f"le copie restano dove sono: {che}", r)
+d = aldo()
+s = stato(ALDO)
+r = usa(s, azione="sposta", file=COPIE, cartella="Documenti/Nonno/Copie", **{"in": "Documenti/Nonno"})
+ver(r.startswith("NON FATTO") and "azione «leggi»" in r and len(list((d / "Copie").iterdir())) == 5, "non le ha ancora guardate: si leggono li'", r)
+d = aldo()
+s = stato(ALDO + " Poi sposta tutte le copie in una cartella Vecchie, dentro Nonno.")
+leggi(s, azione="elenca", cartella="Documenti/Nonno/Copie")
+r = usa(s, azione="sposta", file=COPIE, cartella="Documenti/Nonno/Copie", **{"in": "Documenti/Nonno/Vecchie"})
+ver(len(list((d / "Vecchie").iterdir())) == 5, "se l'ha chiesto lui si spostano", r)
+
 # un Jack di prima, sul PC, «sostituisci» non lo sa: la verita'
 d = nonno()
 vero = collegamento_pc.chiedi

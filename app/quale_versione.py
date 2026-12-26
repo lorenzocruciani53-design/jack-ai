@@ -460,8 +460,15 @@ def _al_suo_posto(stato: dict, azione: str, a: dict, chiesto) -> tuple[dict, str
     return nuova, f" (Va al posto di «{stessi[0]}», non accanto: l'ho messa li'.)", ""
 
 
+_METTE_IN_ORDINE = re.compile(r"\b(?:spost|rinomin|trasfer|archivi|riordin|metti in ordine|in una cartella|move|rename|organi[sz]|verschieb|umbenenn|deplac|renomm|mueve|mover|renombr)")
+
+
 def sistema(stato: dict, azione: str, a: dict, chiesto) -> tuple[dict, str, str]:
     """(la chiamata, che cosa si e' cambiato, il rifiuto). La versione giusta va al posto del file di adesso, non accanto; quella sbagliata no; e il testo non si riscrive a mano."""
+    if azione in ("sposta", "rinomina") and (len(_file(a)) > 1 or any(re.search(r"[*?]|(?:\A|[\\/])[^.\\/]+\Z", str(f)) for f in _file(a))) and vuole(chiesto) and not _METTE_IN_ORDINE.search(liscio(chiesto)):   # «sposto le copie nella cartella principale, per poterle confrontare» (26/12/2026)
+        c = confronto(stato, chiesto)
+        return a, "", ("NON FATTO: le copie restano dove sono, coi loro nomi. " + (f"L'ultima versione che ha tutto e' «{_corto(c['buona'])}», e si mette al suo posto cosi': {chiamata(c)}" if c and c["buona"] and not c["di_adesso_intero"]
+                                                                                   else "Per confrontarle si leggono li': pc_file_leggi, azione «leggi», con la loro cartella e «file»: [\"*\"]."))
     if azione not in ("copia", "sposta", "rinomina", "scrivi") or len(_file(a)) != 1:
         return a, "", ""
     if not vuole(chiesto):

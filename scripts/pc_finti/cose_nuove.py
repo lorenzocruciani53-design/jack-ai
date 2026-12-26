@@ -222,6 +222,39 @@ def pagine_dei_pdf(P):
     ver(r["ok"] and leggero.is_file() and leggero.stat().st_size < era * 0.6 and pesante.stat().st_size == era, "pesa meno, e l'originale resta com'era", (breve(r), era, leggero.is_file() and leggero.stat().st_size))
 
 
+def parole_nelle_foto(P):
+    """Uno scontrino fotografato, lo stesso girato di lato e una scansione di due pagine: le parole le legge il computer, e il lettore e' diverso su ogni sistema. I numeri devono essere quelli."""
+    import base64
+
+    from PIL import Image, ImageDraw, ImageFont
+    from app import file_pc
+    ver, breve = P.ver, P.breve
+    d = Path(file_pc.cartelle()["documenti"])
+
+    def foglio(righe):
+        im = Image.new("RGB", (900, 200 + 75 * len(righe)), "white")
+        for i, r in enumerate(righe):
+            ImageDraw.Draw(im).text((70, 90 + 75 * i), r, fill="black", font=ImageFont.load_default(size=42))
+        return im
+
+    def lette(r):
+        return base64.b64decode(str(r.get("dati") or "")).decode("utf-8", "replace")
+    scontrino = foglio(["TRATTORIA VERDOLINI", "Via del Pozzo 3", "Data 12/09/2026", "Coperto 4,00", "Tagliatelle 11,50", "Acqua 2,30", "TOTALE EURO 17,80"])
+    scontrino.save(d / "Prova scontrino.jpg", quality=92)
+    scontrino.rotate(90, expand=True).save(d / "Prova scontrino di lato.png")
+    foglio(["Verbale assemblea", "Presenti 14 soci", "Quota annuale 45 euro"]).save(d / "Prova scansione.pdf", save_all=True, append_images=[foglio(["Pagina due", "Prossima riunione", "marzo 2027"])])
+    qui_no = "tesseract" if not SU_WINDOWS and not SU_MAC else "OCR" if SU_WINDOWS else "\0"   # manca il lettore del sistema: deve dirlo, col nome del pezzo
+    for nome, voluti in (("Prova scontrino.jpg", ("17,80", "11,50", "12/09/2026")), ("Prova scontrino di lato.png", ("17,80", "11,50")), ("Prova scansione.pdf", ("14 soci", "45 euro", "marzo 2027"))):
+        r = _file(P, "leggi", file=[nome], cartella="Documenti")
+        t = " ".join(lette(r).split())
+        ver(r["ok"] and r.get("scritte") and all(v in t for v in voluti) or not r["ok"] and qui_no.lower() in str(r).lower(), f"le parole dentro a «{nome}»", (breve(r), t[:300]))
+        print(f"     {nome}: {t[:160]}", flush=True)
+    (d / "Prova paesaggio.png").unlink(missing_ok=True)
+    Image.new("RGB", (900, 600), (120, 160, 220)).save(d / "Prova paesaggio.png")
+    r = _file(P, "leggi", file=["Prova paesaggio.png"], cartella="Documenti")
+    ver(not r["ok"] and ("non ce ne trovo" in str(r) or qui_no.lower() in str(r).lower()), "una foto senza parole: lo dice, non inventa", breve(r))
+
+
 # ------------------------------------------------------------------ nei programmi
 
 def campo_pieno(P):
@@ -372,4 +405,4 @@ def notizie(P):
     P.ver(comandi_che_guardano.guarda(comando, True) and r["ok"] and len(testo) > 20, "un comando che guarda e basta: riconosciuto, e la risposta arriva intera", (r, testo[:200]))
 
 
-TUTTE = (mouse_e_file, notizie, dentro_ai_file, pagine_dei_pdf, campo_pieno, tendine, fuori_vista, senza_programma, pagine)
+TUTTE = (mouse_e_file, notizie, dentro_ai_file, pagine_dei_pdf, parole_nelle_foto, campo_pieno, tendine, fuori_vista, senza_programma, pagine)
