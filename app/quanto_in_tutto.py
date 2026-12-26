@@ -579,9 +579,12 @@ def nota(chiesto, pagine: dict) -> str:
             + (" C'e' di mezzo uno sconto: qui i prezzi sono pieni." if _SCONTI.search(sua) else "") + ")")
 
 
+RIGHE = 200   # di una pagina se ne guardano tante cosi'
+
+
 def aggiungi(stato: dict, chiesto, pagine: dict) -> str:
     """La nota coi conti sotto alle pagine appena lette; i prezzi si tengono per il controllo finale. Le stesse pagine una volta sola."""
-    visti, nuove = stato.setdefault("prezzi_letti", {}), {str(n)[:120]: [str(r) for r in list(righe)[:200]] for n, righe in (pagine or {}).items()}
+    visti, nuove = stato.setdefault("prezzi_letti", {}), {str(n)[:120]: [str(r) for r in list(righe)[:RIGHE]] for n, righe in (pagine or {}).items()}
     if not nuove or all(visti.get(n) == r for n, r in nuove.items()) or not (testo := nota(chiesto, nuove)):
         return ""
     visti.update(nuove)

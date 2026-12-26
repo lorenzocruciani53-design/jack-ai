@@ -5402,11 +5402,13 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "elenca" and (letti := await _aperti_da_me(stato, pc, str(esito.get("testo") or ""))):
             return f"{pc['nome']}: {esito['testo']}{letti}"
         if esito.get("dati"):
-            dentro_i_documenti.segna(stato, uno := await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)))
+            uno, suo = await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)), str(esito.get("dove") or "")
+            dentro_i_documenti.segna(stato, uno, {suo: esito.get("parole", "")}, {suo} if esito.get("a_meta") else ())
+            prezzi = _righe_intere({str(esito.get("nome") or "il documento"): esito})
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
-            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), {str(esito.get("nome") or "il documento"): uno.splitlines()[1:]}) + totali_insieme.insieme(stato) + _righe_pronte(stato)
+            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + _righe_pronte(stato)
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5683,25 +5685,32 @@ async def _aperti_da_me(stato: dict, pc: dict, testo: str, per_forza: bool = Fal
         f"\n(Li' ci sono anche {len(foto)} foto, che non ho guardato: se una puo' servire, «leggi» col suo nome.)" if foto and len(foto) <= 60 else "")
 
 
+def _righe_intere(letti: dict[str, dict]) -> dict[str, list[str]]:
+    """{documento: le sue righe}, per i conti sui prezzi. Niente, se di uno solo non si e' letto tutto: di un preventivo letto a meta' il totale sarebbe quello di un pezzo, e il confronto con gli altri pure (26/12/2026)."""
+    righe = {n: str(d.get("parole") or "").splitlines() for n, d in letti.items()}
+    return {} if any(d.get("a_meta") for d in letti.values()) or any(len(r) > quanto_in_tutto.RIGHE for r in righe.values()) else righe
+
+
 async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict | None = None) -> str:
     """«Leggi le ricevute»: tutte in una volta sola. Uno per volta, cinque foglietti erano sei domande all'AI (25/12/2026)."""
     tutti = [d for d in esito["documenti"] if isinstance(d, dict) and d.get("dati")][:12]
-    spazio, pezzi = max(1000, LETTERE_INSIEME // max(1, len(tutti))), []
+    spazio, pezzi, interi = max(1000, LETTERE_INSIEME // max(1, len(tutti))), [], {}
     for d in tutti:
         da_un_file.segna(stato, "leggi", True, str(d.get("dove") or ""))
         pezzi.append((await _leggi_documento(d, {"cerca": argomenti.get("cerca")}, estranei.chiesto(stato), spazio)).replace(estranei.RICORDA, "").strip())
         totali_insieme.segna(stato, estranei.intera(stato), {str(d.get("dove") or ""): "" if d.get("a_meta") else d.get("parole", "")})
-        quale_versione.segna(stato, str(d.get("dove") or ""), d.pop("parole", ""), d.get("quando"))
+        interi[str(d.get("dove") or "")] = d.get("parole", "")
+        quale_versione.segna(stato, str(d.get("dove") or ""), d.get("parole", ""), d.get("quando"))
         medie.segna(stato, estranei.chiesto(stato), d.pop("servono", []))
     if pc and tutti:
         await _quello_di_adesso(stato, pc, str(tutti[-1].get("dove") or ""))
     no = [str(x)[:300] for x in esito.get("non_letti") or []]
     for pezzo in pezzi:
-        dentro_i_documenti.segna(stato, pezzo)
+        dentro_i_documenti.segna(stato, pezzo, interi, {str(d.get("dove") or "") for d in tutti if d.get("a_meta")})
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
             + giorno_per_giorno.nota(stato, chiesto) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
-             + quanto_in_tutto.aggiungi(stato, chiesto, {str(d.get("nome") or f"documento {i}"): pezzo.splitlines()[1:] for i, (d, pezzo) in enumerate(zip(tutti, pezzi), 1)})).rstrip("\n") + totali_insieme.insieme(stato) + estranei.RICORDA
+             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + estranei.RICORDA
 
 
 async def _parole_di(d: dict) -> tuple[str, str]:
@@ -5710,6 +5719,7 @@ async def _parole_di(d: dict) -> tuple[str, str]:
     if d.get("scritte"):
         return dati.decode("utf-8", "replace"), "letto dall'immagine: qualche lettera o cifra puo' essere sbagliata, e quello scritto a mano spesso non si legge"
     testo, nota = await argini.in_corsia("documenti", attachments.parole_del_file, dati, str(d.get("nome") or "file"))
+    testo = testo.replace("\r\n", "\n")   # quelli scritti col Blocco note
     return scritte_foto.con_le_pagine(testo, nota, d["pagine_foto"]) if isinstance(d.get("pagine_foto"), dict) else (testo, nota)
 
 

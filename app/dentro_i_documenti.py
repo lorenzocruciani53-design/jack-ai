@@ -70,15 +70,18 @@ def leggibile(nome: str, foto=False) -> bool:
 
 # ---- quello che c'e' scritto dentro, tenuto a mente
 
-def segna(stato: dict, risultato) -> None:
-    """Ogni documento letto, col suo testo: «Desktop/Curriculum/io.txt» -> che cosa c'era scritto."""
+def segna(stato: dict, risultato, interi: dict | None = None, a_meta=()) -> None:
+    """Ogni documento letto, col suo testo: «Desktop/Curriculum/io.txt» -> che cosa c'era scritto. interi: tutto il testo, quando all'AI ne arriva solo l'inizio (dodici bolle in un colpo):
+    i conti dell'app si fanno su quello. a_meta: quelli di cui neanche l'app ha letto tutto."""
     if not isinstance(risultato, str) or "»" not in risultato[:60_000]:
         return
     trovati = list(_UN_LETTO.finditer(risultato[:400_000]))
-    letti = stato.setdefault("documenti_letti", {})
+    letti, meta = stato.setdefault("documenti_letti", {}), stato.setdefault("letti_a_meta", set())
     for n, m in enumerate(trovati):
         testo = risultato[m.end():trovati[n + 1].start() if n + 1 < len(trovati) else len(risultato)]
-        letti[m[1]] = _CODE.split(testo)[0].strip()[:_TESTO]
+        suo, tutto = _CODE.split(testo)[0].strip(), str((interi or {}).get(m[1]) or "").strip()
+        letti[m[1]] = (tutto if tutto.startswith(suo.partition("\n")[0]) else suo)[:_TESTO]   # della «parte 2» di un documento lungo resta la parte 2
+        (meta.add if m[1] in a_meta else meta.discard)(m[1])
     while len(letti) > 60:
         letti.pop(next(iter(letti)))
 
@@ -90,7 +93,11 @@ def rinominati(stato: dict, azione: str, esito) -> None:
         return
     for prima, dopo in re.findall(r"«([^»\n]{1,200})» → «([^»\n]{1,200})»", str(esito.get("testo") or "")[:20_000]):
         for dove in [d for d in letti if re.split(r"[\\/]", d)[-1] == prima]:
-            letti[dove[:len(dove) - len(prima)] + dopo] = letti.pop(dove)
+            nuovo = dove[:len(dove) - len(prima)] + dopo
+            letti[nuovo] = letti.pop(dove)
+            if dove in (meta := stato.get("letti_a_meta") or set()):
+                meta.discard(dove)
+                meta.add(nuovo)
 
 
 def letto(stato: dict, nome: str) -> bool:

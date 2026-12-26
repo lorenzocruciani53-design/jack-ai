@@ -283,6 +283,13 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
     return fuori
 
 
+def _e_una_tabella(righe: list[list[str]]) -> bool:
+    """Un file di testo e' una tabella se quasi tutte le righe hanno le stesse colonne. In una lettera le virgole non lo sono: «quante righe per colonna 1: Gentile cliente = 1» (26/12/2026)."""
+    larghe = [len(r) for r in righe if any(r)]
+    quante = max(larghe.count(n) for n in {*larghe}) if larghe else 0
+    return bool(larghe) and quante >= 0.85 * len(larghe) and max({*larghe}, key=larghe.count) >= 2
+
+
 def nota(testo: str, dati: bytes, nome: str, chiesto: str) -> str:
     """I conti gia' fatti di quel file, se e' una tabella e l'utente vuole sapere quanto. "" = niente da dire."""
     if not vuole(chiesto):
@@ -302,7 +309,7 @@ def nota(testo: str, dati: bytes, nome: str, chiesto: str) -> str:
             righe, inglese = _da_csv(testo)
             if fine == "txt" and not (righe and len({len(r) for r in righe}) == 1) and (elenco := riga_per_riga(testo)):   # le virgole di «Roma, fiera, 126 km» non sono colonne
                 return elenco
-            if conti := _di_tabella(righe, inglese, False, chiesto):
+            if (fine != "txt" or _e_una_tabella(righe)) and (conti := _di_tabella(righe, inglese, False, chiesto)):
                 pezzi.append(("", conti))
     except Exception:  # noqa: BLE001 - i conti in piu' sono un aiuto: il testo del file si legge lo stesso
         return ""

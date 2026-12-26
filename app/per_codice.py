@@ -467,6 +467,8 @@ def _gruppo(stato: dict) -> tuple[dict[str, list], list[tuple[str, str]], list[s
         return niente
     qui = _cartella(list(con)[-1])
     con = {d: x for d, x in con.items() if _cartella(d) == qui}
+    if any(_cartella(d) == qui for d in stato.get("letti_a_meta") or ()):   # «lette le prime 200 pagine su 460»: la somma sarebbe quella di un pezzo, data per esatta (26/12/2026)
+        return niente
     uniche, copie, visti = {}, [], {}
     for d in sorted(con, key=lambda x: (len(_corto(x)), x)):   # «bolla 5530.pdf» prima di «bolla 5530 (1).pdf»
         testo = " ".join(letti[d].split())
