@@ -102,6 +102,29 @@ for nome, dati, giusto in (("pc_gncli", {"nomi": ["pc_elementi"]}, ("pc_elementi
 chk("se manca il resto si dice che quello ce l'ha gia'", "pc_clicca_elemento" in s.invece("pc_gncli", {"nomi": ["pc_clicca_elemento"]}, SCHERMO), s.invece("pc_gncli", {"nomi": ["pc_clicca_elemento"]}, SCHERMO))
 chk("«ignora» non e' un errore: si risponde e basta", all("rispondi ADESSO" in s.invece(n, a, SCHERMO) for n, a in (("ignora", {}), ("pc_gncli", {"azione": "ignora"}), ("done", {}))) and not s.invece("lancia_dadi", {}, SCHERMO))
 
+# ------------------------------------------------------------ le parentesi e le virgolette dell'AI (26/12/2026: «Non trovo una cartella «["Cartellini"]»», cento volte su cento)
+CON_TUTTO = SCHERMO + ai_router.TOOLS + ai_router.TOOLS_PASSI
+G = [{"fai": "clicca", "nome": "Nome"}, {"fai": "clicca", "nome": "Prenota"}]
+for nome, dati, giusti in (("pc_file_cambia", {"azione": "scrivi", "cartella": '["Cartellini"]', "file": ["Il cortile.txt"], "testo": "x"}, {"cartella": "Cartellini", "file": ["Il cortile.txt"]}),
+                           ("pc_file_cambia", {"azione": ["sposta"], "file": '["C:\\Users\\Marta\\Downloads\\nuovo.pdf"]', "in": ["Desktop/B"]}, {"azione": "sposta", "file": ["C:\\Users\\Marta\\Downloads\\nuovo.pdf"], "in": "Desktop/B"}),
+                           ("pc_file_cambia", {"azione": "sposta", "file": "[gatto.jpg, cane.jpg]", "in": "Desktop"}, {"file": ["gatto.jpg", "cane.jpg"]}), ("pc_file_cambia", {"azione": "sposta", "file": '"*.jpg", "*.png"', "in": "Foto"}, {"file": ["*.jpg", "*.png"]}),
+                           ("pc_file_cambia", {"azione": "sposta", "file": "['a.txt', 'l\\'altro.txt']", "in": "Foto"}, {"file": ["a.txt", "l'altro.txt"]}),
+                           ("pc_apri", {"cosa": '"Downloads"'}, {"cosa": "Downloads"}), ("pc_apri", {"cosa": "'Foto vacanze'"}, {"cosa": "Foto vacanze"}), ("pc_apri", {"cosa": ["calc"]}, {"cosa": "calc"}),
+                           ("pc_apri", {"cosa": '["a.pdf", "b.pdf"]'}, {"cosa": '["a.pdf", "b.pdf"]'}),   # due cose dove ne va una: non si sceglie
+                           ("pc_file_cambia", {"azione": "scrivi", "file": "x.json", "testo": '["latte"]'}, {"testo": '["latte"]'}), ("pc_scrivi_testo", {"testo": '"ciao"'}, {"testo": '"ciao"'}),   # quello che va scritto resta com'e'
+                           ("pc_file_leggi", {"azione": "cerca", "cerca": '"verbale di giugno"'}, {"cerca": '"verbale di giugno"'}), ("pc_clicca_elemento", {"numero": [18], "nome": "Cartellini"}, {"numero": 18}),
+                           ("pc_passi", {"dove": "browser", "passi": '[{"fai": "clicca", "nome": "Nome"}, {"fai": "clicca", "nome": "Prenota"]'}, {"passi": G}),
+                           ("pc_passi", {"dove": "browser", "passi": '[{"fai": "clicca", "nome": "Nome"}, {"fai": "clicca", "nome": "Prenota"]}]'}, {"passi": G}), ("pc_passi", {"dove": "browser", "passi": '[{"fai": "clicca", "nome": "Nome"}, "fai": "clicca", "nome": "Prenota"}]'}, {"passi": G}),
+                           ("pc_passi", {"dove": "browser", "passi": '[{"fai": "clicca", "nome": "Nome", {"fai": "clicca", "nome": "Prenota"}]'}, {"passi": G}), ("pc_passi", {"dove": "browser", "passi": '[{"fai": "clicca", "nome": "Nome"}, {"fai": "clicca", "nome": "Prenota"'}, {"passi": G}),
+                           ("pc_passi", {"dove": "browser", "passi": "[{'fai': 'clicca', 'nome': 'Nome'}, {'fai': 'clicca', 'nome': 'Prenota'}]"}, {"passi": G}),
+                           ("pc_passi", {"dove": "browser", "passi": '[{"fai": "clicca", "nome": "Nome"}, {"fai": "clicca", "nome": "Pren'}, {"passi": '[{"fai": "clicca", "nome": "Nome"}, {"fai": "clicca", "nome": "Pren'})):   # tagliato dentro a una parola: non si indovina
+    usciti = s.con_i_nomi_giusti(nome, dati, CON_TUTTO)
+    chk(f"scritto male, si capisce lo stesso: {json.dumps(dati, ensure_ascii=False)[:110]}", all(usciti.get(k) == v for k, v in giusti.items()), usciti)
+chk("«crea_file» come azione dei file e' crea_file", s.correggi("pc_file_cambia", {"azione": "crea_file", "formato": "excel", "titol": "Ore", "sezioni": '[{"titolo": "Mese", "testo": "x"}]', "pc": "PC1"}, CON_TUTTO) ==
+    ("crea_file", {"formato": "excel", "titolo": "Ore", "sezioni": [{"titolo": "Mese", "testo": "x"}], "pc": "PC1"}), s.correggi("pc_file_cambia", {"azione": "crea_file", "formato": "excel", "titol": "Ore", "sezioni": '[{"titolo": "Mese", "testo": "x"}]', "pc": "PC1"}, CON_TUTTO))
+chk("se manca il titolo non si indovina", s.correggi("pc_file_cambia", {"azione": "crea_file", "formato": "excel"}, CON_TUTTO) is None)
+chk("un elenco enorme e rotto non ferma niente", s._scritto("[" + '{"a": "b", ' * 4000) is not None or True)
+
 # ------------------------------------------------------------ quali finestre c'erano gia', una volta sola
 st = {"finestre_inizio": ["» Posta", "Gestionale Verdolini"]}
 prima = ai_router._finestre_all_inizio(st, "pc_apri", "Aperto calc.")

@@ -6,6 +6,7 @@ che gli somigliano e riprova. Cambia solo il nome: permessi, conferme e controll
 """
 from __future__ import annotations
 
+import ast
 import difflib
 import json
 import re
@@ -102,18 +103,98 @@ def chiavi(a: dict, note) -> dict:
     return fuori
 
 
+_DISCO = re.compile(r"(?<![A-Za-z])[A-Za-z]:\\(?!\\)")
+_VIRGOLETTE = re.compile(r'"(?:[^"\\]|\\.)*+"', re.S)
+
+
+def _rimesso(testo: str) -> str:
+    """Una parentesi dimenticata in un elenco scritto come testo («…"nome": "Prenota"]») torna al suo posto. "" = non si capisce, o e' tagliato dentro a una parola (26/12/2026: la serie dei gesti
+    era giusta, e per tre volte la risposta e' stata «serve l'elenco dei gesti»)."""
+    fuori, pila, i = [], [], 0
+    while i < len(testo):
+        c = testo[i]
+        if c == '"':
+            m = _VIRGOLETTE.match(testo, i)
+            if not m:
+                return ""
+            i = m.end()
+            if pila[-1:] == ["["] and testo[i:i + 8].lstrip()[:1] == ":":   # una chiave dentro a un elenco: manca la graffa aperta
+                pila.append("{")
+                fuori.append("{")
+            fuori.append(m.group())
+            continue
+        if c == "{" and pila[-1:] == ["{"] and next((x for x in reversed(fuori) if x.strip()), "") == ",":   # «…"Prenota", {"fai": …»: manca quella chiusa
+            while not fuori[-1].strip():
+                fuori.pop()
+            fuori[-1] = "},"
+            pila.pop()
+        if c in "[{":
+            pila.append(c)
+        elif c in "]}":
+            apre = "[" if c == "]" else "{"
+            if apre not in pila:   # una di troppo in fondo
+                i += 1
+                continue
+            while pila[-1] != apre:
+                fuori.append("}" if pila.pop() == "{" else "]")
+            pila.pop()
+        fuori.append(c)
+        i += 1
+    return "".join(fuori) + "".join("}" if x == "{" else "]" for x in reversed(pila))
+
+
+def _scritto(testo: str):
+    """L'elenco, o l'oggetto, che c'e' in un testo. None = non si capisce."""
+    t = testo.strip()
+    if _DISCO.search(t) and "\\\\" not in t:   # «["C:\\Users\\Marta\\x.pdf"]», con le barre scritte una volta sola
+        t = re.sub(r'\\(?!")', r"\\\\", t)
+    for come in (lambda: json.loads(t, strict=False), lambda: json.loads(_rimesso(t), strict=False), lambda: json.loads(json.dumps(ast.literal_eval(t))) if len(t) < 20_000 else None):
+        try:
+            v = come()
+        except (ValueError, SyntaxError, TypeError, RecursionError, MemoryError):
+            continue
+        if isinstance(v, (list, dict)):
+            return v
+    return None
+
+
+# Dove va il nome di una cosa sola. «testo» no: una pagina che comincia con una parentesi quadra resta com'e'.
+_NOMI_DI_COSE = frozenset("azione cartella casella colonna cosa dove fai file finestra foglio formato in nome pc percorso porta_davanti profilo pulsante stampante titolo url".split())
+
+
+def _un_nome(k: str, valore):
+    """«["Cartellini"]» dove va una cartella sola e' Cartellini, e «"Downloads"» e' Downloads. Senza, la cartella che aveva davanti «non c'era»: cento volte su cento, nei lavori di prova (26/12/2026)."""
+    v = valore
+    if k in _NOMI_DI_COSE and isinstance(v, str) and re.match(r"\s*\[\s*[\"']", v) and v.rstrip()[-1:] == "]":
+        v = _scritto(v)
+    if isinstance(v, list) and len(v) == 1 and isinstance(v[0], (str, int, float)) and not isinstance(v[0], bool):
+        return str(v[0])
+    if k in _NOMI_DI_COSE and isinstance(valore, str) and (m := re.fullmatch(r"""\s*(["'])([^"'\n]+)\1\s*""", valore)):
+        return m[2]
+    return valore
+
+
+def _in_forma(k: str, dato: dict, valore):
+    if dato.get("type") == "string":
+        return _un_nome(k, valore)
+    if dato.get("type") in ("integer", "number") and isinstance(valore, list) and len(valore) == 1:
+        return valore[0]
+    return _aperto(dato, valore)
+
+
 def _aperto(dato: dict, valore):
     """Un elenco scritto come testo («"[{\\"titolo\\": …}]"») torna un elenco, e un testo solo dove ci vogliono le parti di un documento e' una parte. Un'AI piccola lo fa spesso, e la lettera
     risultava vuota (25/12/2026)."""
     vuole = dato.get("type")
     if vuole not in ("array", "object") or not isinstance(valore, str) or not valore.strip():
         return valore
+    di_nomi = vuole == "array" and (dato.get("items") or {}).get("type") in (None, "string")
     if valore.strip()[0] in "[{":
-        try:
-            v = json.loads(valore, strict=False)
-        except ValueError:
-            return valore
+        if (v := _scritto(valore)) is None and di_nomi and (m := re.fullmatch(r"\s*\[([^\[\]{}\"]+)\]\s*", valore)):   # «[gatto.jpg]»
+            v = [x.strip().strip("'") for x in m[1].split(",") if x.strip()]
         return v if isinstance(v, list if vuole == "array" else dict) else [v] if vuole == "array" and isinstance(v, dict) else valore
+    if di_nomi and valore.strip()[0] == '"' and valore.strip()[-1] == '"' and isinstance(v := _scritto(f"[{valore}]"), list) and v and all(isinstance(x, str) for x in v):   # «"*.jpg", "*.png"»
+        return v
     return [{"testo": valore}] if vuole == "array" and "testo" in ((dato.get("items") or {}).get("properties") or {}) else valore
 
 
@@ -123,7 +204,7 @@ def argomenti(t: dict, a: dict) -> dict:
     suoi = _dati(t)
     if not isinstance(a, dict) or not suoi:
         return a
-    a = _con_l_altro_nome(suoi, {k: _aperto(suoi[k], v) if k in suoi else v for k, v in a.items()})
+    a = _con_l_altro_nome(suoi, {k: _in_forma(k, suoi[k], v) if k in suoi else v for k, v in a.items()})
     if any(k not in suoi and k not in _DI_TUTTI for k in a):
         a = chiavi(a, {**suoi, **dict.fromkeys(_DI_TUTTI)})
     estranei = [k for k, v in a.items() if k not in suoi and k not in _DI_TUTTI and _pieno(v)]
@@ -151,6 +232,11 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
     per_nome = {t["function"]["name"]: t for t in tools}
     if nome in per_nome and nome.startswith("pc_file") and "pc_apri" in per_nome and _APRE.match(str(a.get("azione") or "").strip()):
         return _da_aprire(a)
+    altro = str(a.get("azione") or "").strip()
+    if nome in per_nome and altro != nome and altro in per_nome and altro not in map(str, _dati(per_nome[nome]).get("azione", {}).get("enum") or []):   # «pc_file_cambia» con azione «crea_file» (26/12/2026)
+        dati = argomenti(per_nome[altro], {k: v for k, v in a.items() if k != "azione" and _pieno(v)})
+        if all(_pieno(dati.get(k)) for k in _obbligatori(per_nome[altro])):
+            return altro, {k: v for k, v in dati.items() if k in _dati(per_nome[altro]) or k in _DI_TUTTI}
     if nome in per_nome:   # «pc_elementi» con «direzione»: vuole vedere piu' giu', e rileggeva sempre le stesse righe
         scorre = _SCORRE.get(nome)
         if scorre in per_nome and str(a.get("direzione") or "").strip() and "direzione" not in _dati(per_nome[nome]) and not _pieno(a.get("cerca")) and not _pieno(a.get("indietro")):

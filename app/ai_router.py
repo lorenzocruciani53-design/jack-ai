@@ -48,6 +48,7 @@ from . import medie  # la media, il piu' alto, «quante volte sopra 140», le ba
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
 from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
+from . import chi_firma  # la lettera dell'utente la firma lui, non chi ha fatto Jack
 from . import nomi_inventati  # «2026-02 busta paga», e la busta non l'aveva mai aperta
 from . import numeri_in_ordine  # «un numero davanti, in ordine di data»: la data sta scritta dentro, e l'ordine lo fa il codice
 from . import aggiunti_da_me  # le righe appena messe in un foglio, coi numeri che ci sono davvero
@@ -7756,6 +7757,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif dice := strumento_giusto.invece(nome, argomenti, stato.get("tools") or []):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dice})
         return
+    argomenti = chi_firma.sua(stato, nome, argomenti)
     if nome == dieta.ALTRI:  # chiede strumenti che a questo messaggio non erano arrivati: al passo dopo ci sono
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dieta.dai_altri(argomenti, stato["tools"])})
         return
@@ -8462,7 +8464,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         content = await _alla_misura(stato, await _secondo_parere(stato, content))
         # Ultima difesa: «inviato», «creato», «salvato» che nessuno strumento ha fatto non arrivano all'utente. Prima via le scuse a un controllo che
         # l'utente non ha visto, e i pulsanti scritti come codice tornano pulsanti.
-        onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, content))))
+        onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, chi_firma.nella_risposta(stato, content)))))
         if mai := await _non_c_e(stato, file_di_code.mai_nati(stato, onesta)):
             onesta = f"{onesta.rstrip()}\n\nAttenzione: «{mai}» non l'ho creato, nella cartella non c'è."
         onesta = note_tradotte.nella_sua(onesta, f"{content}\n{stato.get('scritto_dall_ai') or ''}\n{stato.get('chiesto') or ''}")
