@@ -39,8 +39,7 @@ ver("Benessere" not in TUTTE and "I miei dati" not in TUTTE and "Profilo (" not 
     "niente sezioni che non esistono piu' (Benessere, I miei dati, Profilo)")
 js = (RADICE / "static" / "impostazioni.js").read_text(encoding="utf-8")
 blocco = re.search(r"const SEZIONI = \[(.*?)\];", js, re.S)
-vere = [m.group(1) for m in re.finditer(r'\{[^{}]*?titolo:\s*"([^"]+)"[^{}]*\}', blocco.group(1) if blocco else "")
-        if "soloGestori" not in m.group(0)]
+vere = [m.group(1) for m in re.finditer(r'\{[^{}]*?titolo:\s*"([^"]+)"[^{}]*\}', blocco.group(1) if blocco else "")]
 ver(len(vere) >= 10, "sezioni vere lette da static/impostazioni.js", vere)
 mancanti = [s for s in vere if s not in impostazioni]
 ver(not mancanti, "tutte le sezioni vere delle Impostazioni sono nominate", mancanti)

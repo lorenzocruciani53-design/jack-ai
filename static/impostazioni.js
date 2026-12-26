@@ -37,7 +37,6 @@
     abbonamento: svg('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>'),
     credito: svg('<path d="M19 8V6.5A2.5 2.5 0 0 0 16.5 4h-11a2 2 0 0 0 0 4H18a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5V6"/><circle cx="16.2" cy="14" r="1.1"/>'),
     connettori: svg('<path d="M9 3v4M15 3v4"/><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 16v5"/>'),
-    gestione: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
     assistenza: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".6"/>'),
     freccia: svg('<path d="M9 6l6 6-6 6"/>'),
     piu: svg('<path d="M12 6v12M6 12h12"/>'),
@@ -1992,8 +1991,8 @@
     if (window.jackOccupato?.()) return void setTimeout(proponiGuida, 1500);
     guidaProtezione(statoAccount.proteggi);
   }
-  // manca: che cosa resta da fare. poi: che cosa si fa quando e' finita (la Gestione, che senza non si apre).
-  function guidaProtezione(manca, poi) {
+  // manca: che cosa resta da fare.
+  function guidaProtezione(manca) {
     statoAccount.proteggi = null;
     const TELEFONO = "Un codice dal telefono";
     const PERCHE = "Per entrare, oltre alla password, servirà un codice che leggi sul telefono. Così chi scopre la password resta fuori.";
@@ -2024,7 +2023,7 @@
           const x = await chiama("/api/due-passaggi/conferma", { json: { codice: campi.at(-1).input.value } });
           if (!x.ok) return x.errore;
           fatti++;
-          mostra("Codici di riserva", elencoRiserve(x.dati.recuperi, () => { chiudi(); avviso("Fatto: ora il tuo account è più protetto.", 6000); poi?.(); }));
+          mostra("Codici di riserva", elencoRiserve(x.dati.recuperi, () => { chiudi(); avviso("Fatto: ora il tuo account è più protetto.", 6000); }));
           return null;
         } }, piuTardi));
       return null;
@@ -3252,234 +3251,6 @@
     });
   }
 
-  // ================================================================ Gestione (solo chi gestisce Jack)
-  // Numeri, utenti (cerca, scheda, azioni d'aiuto con conferma e registro), segnalazioni e stato del server.
-  async function sezioneGestione(el, viva) {
-    if (!account.username) { el.append(ui.caricamento()); await caricaAccount(); if (!viva()) return; el.replaceChildren(); }
-    if (!account.amministratore) {
-      el.append(h("p", { class: "imp-nota" }, "Questa sezione è solo per chi gestisce Jack."));
-      return;
-    }
-    const numeri = h("div", { class: "gest-numeri" }, ui.caricamento());
-    const campo = h("input", { class: "imp-input", type: "search", placeholder: "Cerca per nome, email o link di una pagina", "aria-label": "Cerca un utente", autocomplete: "off" });
-    const utenti = h("div", { class: "gest-utenti" }, ui.caricamento());
-    const segnalazioni = h("div", {}, ui.caricamento());
-    const servizi = h("div", {}, ui.caricamento());
-    const controlli = h("div", {});
-    const messaggi = h("div", {});
-    let tipo = "";
-    const nota = (t) => h("p", { class: "imp-nota gest-vuoto" }, t);
-    const quando = (iso) => (iso ? new Date(iso).toLocaleString(window.LOCALE_APP || "it-IT", { dateStyle: "medium", timeStyle: "short" }) : "");
-    const NOMI_TIPO = { problema: "Problema", idea: "Idea", altro: "Messaggio" };
-
-    el.append(
-      numeri,
-      controlli,
-      ui.gruppo("Utenti", [h("div", { class: "imp-riga imp-colonna" }, campo), utenti]),
-      ui.gruppo("Segnalazioni", [h("div", { class: "imp-riga imp-colonna" },
-        ui.segmenti([["", "Tutte"], ["problema", "Problemi"], ["idea", "Idee"], ["altro", "Altro"]], "", (v) => { tipo = v; caricaSegnalazioni(); }, "Tipo di segnalazione")),
-      segnalazioni]),
-      messaggi,
-      servizi);
-
-    // ---- quante AI chiama un messaggio, per tipo di domanda (registro_ai.py): solo numeri, da quando il server è partito
-    chiama("/api/gestione/servizi-ai").then((r) => {
-      if (!viva() || !r.ok || !r.dati.messaggi?.length) return;
-      const cifre = (v, d = 0) => Number(v).toLocaleString(window.LOCALE_APP || "it-IT", { maximumFractionDigits: d });
-      const tutti = r.dati.messaggi.reduce((s, t) => s + t.messaggi, 0);
-      const chiamate = r.dati.messaggi.reduce((s, t) => s + t.chiamate + t.chiamate_dopo, 0);
-      messaggi.replaceChildren(ui.gruppo("Quanto lavora l'AI", r.dati.messaggi.map((t) => h("div", { class: "imp-riga" },
-        ui.testo(`${{ delicato: "Salute, legge e soldi", code: "Jack Code", chiacchiera: "Chiacchiere", altro: "Altri messaggi" }[t.tipo] || t.tipo[0].toUpperCase() + t.tipo.slice(1)} · ${cifre(t.messaggi)}`, t.tipo === "senza AI" ? "Risposte date dal programma, senza chiamare nessuna AI." :
-          `In media, chiamate prima della risposta: ${cifre(t.chiamate / t.messaggi, 1)}, dopo: ${cifre(t.chiamate_dopo / t.messaggi, 1)}. Token letti: ${cifre(t.entrati / t.messaggi)}, scritti: ${cifre(t.usciti / t.messaggi)}.`
-          + (t.dalla_memoria ? ` Riletti a poco prezzo: ${cifre(100 * t.dalla_memoria / Math.max(1, t.entrati))}%.` : "") + (t.forte ? ` Modello più forte: ${cifre(t.forte)} volte.` : ""))))
-        , `${cifre(tutti)} messaggi e ${cifre(chiamate)} chiamate da quando il server è partito. Si contano solo i numeri: né i testi né chi scrive.`));
-    });
-
-    // ---- numeri e stato del server
-    chiama("/api/gestione/panoramica").then((r) => {
-      if (!viva()) return;
-      const riapri = () => viva() && mostra("gestione", false, true);
-      // Serve la verifica in due passaggi: la accende la guida di quando si apre Jack; senza una password si fa dalle impostazioni.
-      const manca = r.stato === 403 && r.dati?.proteggi;
-      if (manca) return el.replaceChildren(ui.gruppo("", [ui.riga("Proteggi il tuo account", r.errore,
-        ui.bottone("Attiva", () => ("password" in manca ? guidaProtezione(manca, riapri) : mostra("privacy", true)), "primario"))]));
-      // Da un dispositivo nuovo serve prima il «Sì, sono io» dell'email: si legge una volta sola, non in ogni riquadro.
-      if (r.stato === 403) return el.replaceChildren(nota(r.errore), ui.bottone("Riprova", riapri));
-      if (!r.ok) { numeri.replaceChildren(nota(r.errore)); servizi.replaceChildren(); return; }
-      const n = r.dati.numeri;
-      const cifra = (v, t) => h("div", { class: "gest-cifra" }, h("b", {}, v ?? "—"), h("span", {}, t));
-      const soldi = (v) => (v == null ? null : `${Number(v).toLocaleString(window.LOCALE_APP || "it-IT", { maximumFractionDigits: 2 })} €`);
-      const abbonati = n.abbonati ? Object.values(n.abbonati).reduce((a, b) => a + b, 0) : null;
-      numeri.replaceChildren(cifra(n.utenti, "account"), cifra(n.nuovi_7_giorni, "nuovi in 7 giorni"), cifra(n.segnalazioni_7_giorni, "segnalazioni in 7 giorni"),
-        ...(n.abbonati ? [cifra(abbonati, Object.entries(n.abbonati).map(([p, q]) => `${q} ${p}`).join(" · ") || "abbonati"),
-          cifra(soldi(n.al_mese), "abbonamenti al mese"), cifra(soldi(n.incassato_30_giorni), `incassati in 30 giorni${n.rimborsato_30_giorni ? ` (${soldi(n.rimborsato_30_giorni)} rimborsati)` : ""}`)] : []),
-        cifra(n.spesa_mese == null ? null : `${n.spesa_mese} $`, `ragionamento a pagamento questo mese, su ${n.tetto_mese} $`),
-        ...(n.gratis ? [cifra(n.gratis.attivi_oggi, `con Gratis attivi oggi, su circa ${n.gratis.persone_che_reggono} che le AI gratuite reggono`)] : []));
-      if (n.gratis) numeri.after(contatoreGratis(n.gratis));
-      const elenco = [...r.dati.servizi].sort((a, b) => (a.acceso - b.acceso) || (b.importante - a.importante));
-      const spenti = elenco.filter((s) => !s.acceso);
-      servizi.replaceChildren(ui.gruppo("Stato del server", elenco.map((s) => h("div", { class: "imp-riga gest-servizio" },
-        h("span", { class: `gest-pallino ${s.acceso ? "acceso" : s.importante ? "spento-importante" : "spento"}`, "aria-label": s.acceso ? "acceso" : "spento" }),
-        ui.testo(s.nome, s.acceso ? s.serve : `${s.serve} Manca su Render: ${s.chiavi}.`))),
-      spenti.length ? `${spenti.length} ${spenti.length === 1 ? "servizio spento" : "servizi spenti"}. Le chiavi vanno nel pannello di Render (Environment), mai in chat.`
-        : "Tutto acceso."));
-    });
-
-    // ---- la sentinella (app/sentinella.py): ogni controllo verde o rosso e gli ultimi problemi. Si rilegge ogni minuto.
-    const LIVELLI = { verde: ["acceso", "a posto"], rosso: ["spento-importante", "problema"], informativo: ["spento", "da sapere"] };
-    function caricaControlli() {
-      chiama("/api/gestione/controlli").then((r) => {
-        if (!viva()) return;
-        if (!r.ok) return controlli.replaceChildren();
-        const d = r.dati;
-        const ora = (t) => quando(new Date(t * 1000).toISOString());
-        const righe = d.controlli.map((c) => h("div", { class: "imp-riga gest-servizio" },
-          h("span", { class: `gest-pallino ${(LIVELLI[c.livello] || LIVELLI.verde)[0]}`, "aria-label": (LIVELLI[c.livello] || LIVELLI.verde)[1] }),
-          ui.testo(c.nome, c.da ? `${c.testo} Dalle ${ora(c.da)}.` : c.testo)));
-        const ultimi = d.ultimi.length ? h("details", { class: "imp-domanda gest-dettagli" },
-          h("summary", {}, `Ultimi problemi (${d.ultimi.length})`, h("span", { html: IC.freccia })),
-          h("ul", { class: "gest-elenco" }, d.ultimi.map((u) => h("li", {}, h("b", {}, `${ora(u.quando)} · ${u.nome}: `), u.testo)))) : null;
-        const come = !d.invio_attivo ? "Su questo server gli avvisi sono spenti: partono solo da quello pubblico."
-          : d.email && d.notifiche ? "Quando un controllo diventa rosso ti arrivano un'email e una notifica, al massimo una volta all'ora, e un altro avviso quando torna a posto."
-          : d.email ? "Quando un controllo diventa rosso ti arriva un'email, al massimo una volta all'ora, e un'altra quando torna a posto."
-          : d.notifiche ? "Quando un controllo diventa rosso ti arriva una notifica, al massimo una volta all'ora, e un'altra quando torna a posto."
-          : "Gli avvisi non hanno dove arrivare: servono l'invio delle email con SUPPORTO_EMAIL, oppure le notifiche.";
-        controlli.replaceChildren(ui.gruppo("Controlli", [...righe, ultimi].filter(Boolean),
-          `${come} Se il server si spegne non può avvisarti: per quello serve un controllo da fuori su /salute.`));
-      });
-    }
-    caricaControlli();
-    const giroControlli = setInterval(() => (viva() ? caricaControlli() : clearInterval(giroControlli)), 60000);
-
-    // ---- il contatore del Gratis: a che punto sono le AI gratuite oggi (uso_gratis.py)
-    function contatoreGratis(g) {
-      const FRASI = {
-        ok: "Le AI gratuite bastano: il Gratis non ti costa niente.",
-        attenzione: "Ti stai avvicinando al limite delle AI gratuite: è il momento di decidere un budget per il Gratis, o un tetto al giorno più basso.",
-        pieno: "Oggi le AI gratuite sono finite: i messaggi aspettano, e Jack risponde da solo appena si libera un posto.",
-      };
-      const righe = g.servizi.map((s) => h("div", { class: "piani-uso-voce" },
-        h("div", { class: "piani-uso-riga" }, h("span", {}, s.nome || s.servizio), h("b", {}, s.finito ? "finita per oggi" : `${numero(s.usate)} su circa ${numero(s.al_giorno)}`)),
-        h("div", { class: "piani-avanzamento", style: `--p:${s.finito ? 1 : Math.min(1, s.usate / Math.max(1, s.al_giorno)).toFixed(3)}` }, h("i"))));
-      return ui.gruppo("Gratis oggi", [
-        h("div", { class: "imp-riga imp-colonna" },
-          ui.testo(g.livello === "ok" ? "Tutto bene" : g.livello === "attenzione" ? "Vicino al limite" : "Limite raggiunto", FRASI[g.livello])),
-        h("div", { class: "piani-uso" }, ...righe),
-      ], `${g.nota ? g.nota + " " : ""}Oltre ${numero(g.soglia)} persone attive al giorno ti arriva un'email, al massimo una al giorno.`);
-    }
-
-    // ---- utenti
-    let timer = 0;
-    async function cerca() {
-      const r = await chiama("/api/gestione/utenti?q=" + encodeURIComponent(campo.value.trim()));
-      if (!viva()) return;
-      if (!r.ok) return utenti.replaceChildren(nota(r.errore));
-      utenti.replaceChildren(...(r.dati.utenti.length
-        ? r.dati.utenti.map((u) => ui.tocca(u.username + (u.sospeso ? " · sospeso" : ""), `${u.email || "senza email"} · dal ${quando(u.creato)}`, () => apriUtente(u.username)))
-        : [nota("Nessun utente trovato.")]));
-    }
-    campo.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(cerca, 250); });
-    cerca();
-
-    function chiediAzione(u, azione, titolo, spiegazione, testo, variante, dati = {}) {
-      modulo(titolo, {
-        nota: spiegazione, testo, variante,
-        invia: async (chiudi) => {
-          const r = await chiama(`/api/gestione/utenti/${encodeURIComponent(u.username)}/azione`, { json: { azione, ...dati } });
-          if (!r.ok) return r.errore;
-          chiudi();
-          avviso(r.dati.esito);
-          apriUtente(u.username);
-          return null;
-        },
-      });
-    }
-
-    async function apriUtente(nome) {
-      utenti.replaceChildren(ui.caricamento());
-      utenti.closest(".imp-gruppo")?.scrollIntoView({ block: "start", behavior: "smooth" });
-      const r = await chiama("/api/gestione/utenti/" + encodeURIComponent(nome));
-      if (!viva()) return;
-      if (!r.ok) return utenti.replaceChildren(nota(r.errore), ui.bottone("‹ Torna ai risultati", cerca, "testo"));
-      const u = r.dati;
-      const io = u.username === account.username;
-      const azioni = [
-        u.email && ui.bottone("Manda il link per la password", () => chiediAzione(u, "link-password", "Mandare il link?",
-          `Arriva a ${u.email} e vale un'ora: con quello sceglie una password nuova.`, "Manda", "primario")),
-        !io && ui.bottone("Esci da tutti i dispositivi", () => chiediAzione(u, "esci-ovunque", `Scollegare ${u.username}?`,
-          "Esce da ogni telefono e computer: dovrà rientrare. Utile se ha perso un dispositivo.", "Scollega", "pericolo")),
-        !io && u.due_passaggi && ui.bottone("Togli la verifica in due passaggi", () => chiediAzione(u, "togli-due-passaggi", "Togliere la verifica in due passaggi?",
-          "Solo se hai verificato che è davvero lui (per esempio risponde dalla sua email) e ha perso l'app dei codici.", "Togli", "pericolo")),
-        u.sospeso
-          ? ui.bottone("Riattiva l'account", () => chiediAzione(u, "riattiva", `Riattivare ${u.username}?`, "Potrà entrare di nuovo.", "Riattiva", "primario"))
-          : !io && ui.bottone("Sospendi l'account", () => chiediAzione(u, "sospendi", `Sospendere ${u.username}?`,
-            "Non potrà più entrare finché non lo riattivi, ed esce subito da tutti i dispositivi. Le sue pagine e le chat che ha condiviso non si aprono più. I suoi dati restano.", "Sospendi", "pericolo")),
-        u.regalo
-          ? ui.bottone("Togli il piano regalato", () => chiediAzione(u, "togli-regalo", "Togliere il piano regalato?",
-            "Torna al piano che aveva prima (o a quello che paga).", "Togli", "pericolo"))
-          : !io && ui.bottone("Regala un piano per 30 giorni", () => {
-            let pianoScelto = "plus";
-            const scelta = ui.segmenti([["plus", "Plus"], ["pro", "Pro"], ["max", "Max"]], pianoScelto, (v) => { pianoScelto = v; }, "Piano da regalare");
-            modulo(`Regalare un piano a ${u.username}?`, {
-              nota: "Vale da subito per 30 giorni, poi torna da solo al piano di prima. Non paga niente.", campi: [scelta],
-              testo: "Regala", variante: "primario",
-              invia: async (chiudi) => {
-                const r = await chiama(`/api/gestione/utenti/${encodeURIComponent(u.username)}/azione`, { json: { azione: "regala", piano: pianoScelto } });
-                if (!r.ok) return r.errore;
-                chiudi();
-                avviso(r.dati.esito);
-                apriUtente(u.username);
-                return null;
-              },
-            });
-          }),
-      ].filter(Boolean);
-      const elenco = (titolo, righe) => (righe.length ? h("details", { class: "imp-domanda gest-dettagli" },
-        h("summary", {}, `${titolo} (${righe.length})`, h("span", { html: IC.freccia })), h("ul", { class: "gest-elenco" }, righe)) : null);
-      utenti.replaceChildren(h("div", { class: "gest-scheda" },
-        h("button", { type: "button", class: "assist-chip assist-chip-muto", onclick: cerca }, "‹ Torna ai risultati"),
-        h("div", { class: "gest-nome" }, h("b", {}, u.username), u.sospeso ? h("span", { class: "gest-etichetta" }, "Sospeso") : null),
-        h("p", { class: "imp-nota" }, `${u.email || "senza email"}${u.email && !u.email_confermata ? " (non confermata)" : ""}`
-          + ` · entra con ${u.accesso.join(" e ") || "niente"} · dal ${quando(u.creato)}`),
-        u.problemi.length ? h("div", { class: "assist-problemi" }, u.problemi.map((p) => h("div", { class: `assist-problema assist-${p.livello}` },
-          h("div", {}, h("b", {}, p.titolo), h("span", {}, p.testo))))) : null,
-        h("ul", { class: "gest-elenco" }, u.stato.map((riga) => h("li", {}, riga.replace(/^- /, "")))),
-        h("div", { class: "assist-azioni" }, azioni),
-        elenco("Pagine online", u.pagine.map((p) => h("li", {}, h("a", { href: p.url, target: "_blank", rel: "noopener" }, p.titolo), " ",
-          h("button", { type: "button", class: "imp-link", onclick: () => chiediAzione(u, "togli-pagina", `Togliere «${p.titolo}»?`,
-            "Il link smette subito di funzionare, per tutti. Non si può annullare.", "Togli", "pericolo", { pagina: p.id }) }, "Togli")))),
-        elenco("Dispositivi", u.dispositivi.map((d) => h("li", {}, `${d.nome}${d.ultimo ? " · " + quando(d.ultimo) : ""}`))),
-        elenco("Segnalazioni", u.segnalazioni.map((s) => h("li", {}, h("b", {}, `${NOMI_TIPO[s.tipo] || "Messaggio"} · ${quando(s.quando)}: `), s.testo))),
-        elenco("Registro delle azioni", u.registro.map((v) => h("li", {}, `${quando(v.quando)} · ${v.chi}: ${v.azione}${v.nota ? " " + v.nota : ""}`)))));
-    }
-
-    // ---- segnalazioni
-    async function caricaSegnalazioni() {
-      segnalazioni.replaceChildren(ui.caricamento());
-      const r = await chiama("/api/gestione/segnalazioni" + (tipo ? "?tipo=" + tipo : ""));
-      if (!viva()) return;
-      if (!r.ok) return segnalazioni.replaceChildren(nota(r.errore));
-      const righe = r.dati.segnalazioni;
-      if (!righe.length) return segnalazioni.replaceChildren(nota("Nessuna segnalazione."));
-      segnalazioni.replaceChildren(...righe.map((s) => {
-        const riga = h("div", { class: "imp-riga gest-segnalazione" + (s.letta ? " letta" : "") },
-          h("div", { class: "gest-segn-testo" },
-            h("span", { class: "imp-descr" }, `${NOMI_TIPO[s.tipo] || "Messaggio"} · ${s.username} · ${quando(s.creata_at)}`),
-            h("span", { class: "gest-segn-corpo" }, s.testo)),
-          h("div", { class: "gest-segn-azioni" },
-            h("button", { type: "button", class: "imp-link", onclick: () => apriUtente(s.username) }, "Utente"),
-            h("button", { type: "button", class: "imp-link", onclick: async (e) => {
-              s.letta = !s.letta;
-              riga.classList.toggle("letta", s.letta);
-              e.currentTarget.textContent = s.letta ? "Da leggere" : "Letta";
-              await chiama(`/api/gestione/segnalazioni/${encodeURIComponent(s.id)}`, { json: { letta: s.letta } });
-            } }, s.letta ? "Da leggere" : "Letta")));
-        return riga;
-      }));
-    }
-    caricaSegnalazioni();
-  }
-
   // ================================================================ FINESTRA
   const SEZIONI = [
     { id: "account", titolo: "Account", disegna: sezioneAccount },
@@ -3494,7 +3265,6 @@
     { id: "abbonamento", titolo: "Piano", disegna: sezioneAbbonamento },
     { id: "credito", titolo: "Credito", disegna: (el, viva) => window.JackCredito?.apri(el, viva) }, // static/credito.js
     { id: "assistenza", titolo: "Assistenza", disegna: sezioneAssistenza },
-    { id: "gestione", titolo: "Gestione", disegna: sezioneGestione, soloGestori: true },
   ];
   // Nomi vecchi (link e giri delle novita' di prima).
   const ALIAS = { app: "connettori", profilo: "account", internet: "personalizza", funzioni: "personalizza", dispositivi: "privacy", benessere: "notifiche", piano: "abbonamento", team: "abbonamento", crediti: "credito", ricarica: "credito" };
@@ -3546,14 +3316,6 @@
     };
     for (const [id, valore] of Object.entries(valori)) voceNav(id).querySelector(".imp-voce-valore").textContent = valore || "";
   }
-  // «Gestione» si vede solo a chi gestisce Jack (il server comunque risponde solo a loro).
-  const vociSoloGestori = vociNav.filter((v) => SEZIONI.find((x) => x.id === v.dataset.sezione)?.soloGestori);
-  const aggiornaVociGestori = () => {
-    for (const v of vociSoloGestori) v.hidden = !(account.amministratore || statoAccount.amministratore);
-    for (const g of nav.children) g.hidden = [...g.children].every((v) => v.hidden);
-  };
-  aggiornaVociGestori();
-
   function mostra(id, daUtente, forza) {
     id = ALIAS[id] || id;
     const sez = SEZIONI.find((s) => s.id === id) || SEZIONI[0];
@@ -3588,9 +3350,8 @@
     if (!radice.hidden) { if (sezione) mostra(sezione, true); return; }
     aspetto = caricaAspetto();
     radice.hidden = false;
-    aggiornaVociGestori();
     aggiornaNav();
-    caricaAccount().then(() => { aggiornaVociGestori(); aggiornaNav(); });
+    caricaAccount().then(aggiornaNav);
     document.body.classList.add("imp-aperte");
     radice.classList.remove("in-pagina");
     spingiStoria();

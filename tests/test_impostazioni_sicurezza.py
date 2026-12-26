@@ -2,7 +2,6 @@
 - «Scollega» toglie subito il dispositivo dall'elenco, anche dopo aver chiuso e riaperto le Impostazioni: prima restava li' e sembrava non funzionare.
 - Riaprendo si vede subito la pagina, coi dati di adesso. Quello che si stava scrivendo resta.
 - I codici di riserva: quanti ne restano, e averne di nuovi.
-- La Gestione da un dispositivo nuovo: perche' non si apre si legge una volta sola, e dopo il «Sì, sono io» basta «Riprova».
 Server vero su una porta libera, dati finti, niente servizi veri, e mai gli appunti del computer. Uso: python tests/test_impostazioni_sicurezza.py"""
 import os
 import pathlib
@@ -185,17 +184,6 @@ async def tutto():
         await apri()
         ver(await s.valuta(f"{campo} === window.__campo && {campo}.value") == "Rispondimi breve", "chiudendo e riaprendo, il testo che stavi scrivendo e' ancora li'", await s.valuta(f"{campo}?.value"))
 
-        # ---------------------------------------------------------------- la Gestione, da un dispositivo mai visto
-        users.registra("capo", "capo@prova.it", PASSWORD, confermata=True)
-        await s.apri(B + "/salute", {auth.COOKIE_NAME: auth.create_session_token("capo", "mai-visto", nuovo=True)}, attesa=0)
-        await s.apri(B + "/chat", quando="!!window.apriImpostazioni")
-        await apri("gestione")
-        testo = "document.querySelector('#imp').innerText"
-        ver(await s.finche(f"{testo}.includes('È la prima volta')", 8) and await s.valuta(f"{testo}.split('È la prima volta').length") == 2, "Gestione: il motivo si legge, una volta sola", await s.valuta(testo))
-        due_passaggi.conferma("capo", due_passaggi._codice(due_passaggi.inizia("capo")[0], int(time.time() // 30)))  # senza, la Gestione non si apre
-        preferenze.aggiorna_interni("capo", lambda d: d.update(_confermati=["mai-visto"]))
-        await s.valuta("[...document.querySelectorAll('#imp button')].find((x) => x.innerText === 'Riprova').click()")
-        ver(await s.finche("document.querySelectorAll('#imp .gest-cifra').length > 2 && document.querySelector('#imp .gest-utenti').innerText.includes('lia')", 8), "dopo il si' basta «Riprova»", await s.valuta(testo))
         ver(not s.errori and not await s.fermati(), "nessun errore nella pagina", (s.errori, await s.fermati()))
 
 

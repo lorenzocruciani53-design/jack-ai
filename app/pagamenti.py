@@ -697,7 +697,7 @@ async def pagati(username: str) -> list[dict]:
 
 
 async def incassi() -> dict:
-    """Per Impostazioni › Gestione: abbonati per piano, quanto rendono al mese, incassato e rimborsato negli ultimi
+    """Per chi gestisce Jack: abbonati per piano, quanto rendono al mese, incassato e rimborsato negli ultimi
     30 giorni (letti da Stripe solo quando si apre il pannello). Vuoto se i pagamenti non sono attivi o Stripe tace."""
     if not _env("STRIPE_SECRET_KEY"):
         return {}

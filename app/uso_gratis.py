@@ -1,4 +1,4 @@
-"""Il contatore del piano Gratis (Impostazioni › Gestione): quanto manca al limite delle AI gratuite.
+"""Il contatore del piano Gratis: quanto manca al limite delle AI gratuite.
 
 Le risposte del Gratis vengono da quote in comune per tutto Jack (OpenRouter, Groq, Cloudflare: vedi quote_ai.py).
 Con pochi utenti bastano; oltre un certo numero di persone attive al giorno finiscono e il Gratis rallenta. Qui:
@@ -127,7 +127,7 @@ def oggi() -> dict:
 
 
 def stato() -> dict:
-    """Per la Gestione. «livello»: ok, attenzione (vicino al limite) o pieno (quote del giorno finite)."""
+    """«livello»: ok, attenzione (vicino al limite) o pieno (quote del giorno finite)."""
     try:
         attivi = preferenze.gratis_attivi(_oggi())
     except Exception as exc:  # noqa: BLE001 - database irraggiungibile: il resto si mostra lo stesso
@@ -150,7 +150,7 @@ def stato() -> dict:
         "richieste_al_giorno": totale, "persone_che_reggono": persone,
         "servizi": servizi,
         "openrouter_al_giorno": quote.get("openrouter"),
-        # Solo in Gestione (chi gestisce Jack): qui il nome del servizio serve, come in «Stato del server».
+        # Solo per chi gestisce Jack: qui il nome del servizio serve, come in «Stato del server».
         "nota": ("OpenRouter dà 50 risposte gratuite al giorno: comprando una volta 10 $ di credito diventano 1.000 "
                  "(poi su Render metti OPENROUTER_GRATIS_AL_GIORNO=1000).") if quote.get("openrouter") == 50 else "",
         "riposano": quote_ai.riepilogo()["riposano"],
@@ -186,7 +186,7 @@ async def controlla() -> bool:
                 "messaggi aspettano e Jack risponde da solo appena si libera un posto. È il momento di decidere: un budget "
                 "per il Gratis (un modello economico a pagamento oltre le quote gratuite), oppure un tetto al giorno più basso.",
                 righe=[email_sender.sicuro(r) for r in righe],
-                nota="Lo vedi anche in Impostazioni › Gestione. Questa email arriva al massimo una volta al giorno.")
+                nota="Questa email arriva al massimo una volta al giorno.")
         await asyncio.to_thread(preferenze.aggiorna_interni, _STATO, lambda d: d.__setitem__("_avvisato", oggi))
         return True
     except Exception as exc:  # noqa: BLE001 - si riprova al prossimo giro

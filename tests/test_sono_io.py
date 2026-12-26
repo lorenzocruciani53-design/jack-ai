@@ -243,41 +243,15 @@ os.environ["AMMINISTRATORI"] = "capo@prova.it, reggente"
 users.registra("capo", "capo@prova.it", "password-123", confermata=True)
 users.registra("reggente", "", "password-123", confermata=True)
 sono_io._PARTITE.clear(); sono_io._INVII.clear(); mail.clear(); email_limiti.azzera()
-
-
-def rotte(r) -> list:
-    """Tutte le rotte, anche quelle dentro un gruppo (con le librerie del server il gruppo sta in «original_router»)."""
-    dentro = getattr(r, "routes", None) or getattr(getattr(r, "original_router", None), "routes", None) or []
-    return [x for y in dentro for x in (rotte(y) or [y])]
-GESTIONE = sorted((m, r.path.replace("{username}", "nina").replace("{sid}", "x")) for r in rotte(main.app)
-                  if getattr(r, "path", "").startswith("/api/gestione") for m in r.methods - {"HEAD"})
-apre = lambda c, m, dove: c.request(m, dove, **({"json": {"azione": "esci-ovunque"}} if m == "POST" else {}))  # noqa: E731
-capo, normale = entra("capo"), browser()
-normale.cookies.set(auth.COOKIE_NAME, auth.create_session_token("nina"))
-esiti = [apre(capo, *g) for g in GESTIONE]
-ver(len(GESTIONE) >= 8 and all(r.status_code == 403 and "prima volta" in r.json()["error"] for r in esiti), "da un dispositivo mai visto la Gestione aspetta il si', tutta",
-    [(g, r.status_code) for g, r in zip(GESTIONE, esiti)])
-ver(len(mail) == 1 and mail[0]["a"] == "capo@prova.it" and normale.get("/api/whoami").status_code == 200, "una email sola, e non e' stato fatto niente", mail)
-posta.post(mail[0]["link"].removeprefix("https://jack.prova"), data={"scelta": "si"})
-esiti = [apre(capo, *g) for g in GESTIONE]
-ver(all(r.status_code == 403 and "verifica in due passaggi" in r.json()["error"] and "proteggi" in r.json() for r in esiti) and normale.get("/api/whoami").status_code == 200,
-    "dopo il si' serve la verifica in due passaggi accesa: senza, resta chiusa tutta, e non e' stato fatto niente", [(g, r.status_code, r.text[:90]) for g, r in zip(GESTIONE, esiti)])
 accendi = lambda chi: due_passaggi.conferma(chi, due_passaggi._codice(due_passaggi.inizia(chi)[0], int(time.time() // 30)))  # noqa: E731
-accendi("capo")
-esiti = [apre(capo, *g).status_code for g in GESTIONE if g[0] == "GET"]
-ver(set(esiti) == {200}, "accesa, si apre", esiti)
-due_passaggi.spegni("capo")
-ver(apre(capo, "GET", "/api/gestione/utenti").status_code == 403, "spenta, si richiude")
-mail.clear()
-ver(all(apre(c, *g).json()["error"] == "Solo per chi gestisce Jack." for c in (normale, ladro) for g in GESTIONE) and not mail, "agli altri resta chiusa come prima, senza email", mail)
 senza, di_casa = entra("reggente"), browser()
 di_casa.cookies.set(auth.COOKIE_NAME, auth.create_session_token("reggente"))
-r, r2 = senza.get("/api/gestione/utenti"), senza.post("/api/mia-email", json={"email": "altri@prova.it"})
-ver(sessione(senza).get("n") == 1 and r.status_code == r2.status_code == 403 and "non ha un'email" in r.json()["error"] == r2.json()["error"] and not mail,
-    "chi gestisce Jack senza un'email: da un dispositivo nuovo non apre, e non se la mette da li'", (r.text, r2.text))
+r2 = senza.post("/api/mia-email", json={"email": "altri@prova.it"})
+ver(sessione(senza).get("n") == 1 and r2.status_code == 403 and "non ha un'email" in r2.json()["error"] and not mail,
+    "chi gestisce Jack senza un'email: da un dispositivo nuovo non se la mette", r2.text)
 r = [senza.post("/api/cambia-password", json={"attuale": "password-123", "nuova": "scelta-da-altri-1"}),
      senza.post("/api/elimina-account", json={"password": "password-123", "conferma": "ELIMINA"})]
-ver([x.status_code for x in r] == [403, 403] and users.verifica_password("reggente", "password-123") and senza.get("/api/gestione/utenti").status_code == 403,
+ver([x.status_code for x in r] == [403, 403] and users.verifica_password("reggente", "password-123"),
     "...e nemmeno cambia la password o elimina l'account: senza un codice via email, quel dispositivo resta da confermare", [x.text for x in r])
 conferme_mandate = []
 accendi("reggente")
@@ -287,7 +261,7 @@ async def manda_conferma(richiesta, chi, email, **k):
     conferme_mandate.append((chi, email))
 rotte_memoria._manda_conferma = manda_conferma
 r = di_casa.post("/api/mia-email", json={"email": "reggente@prova.it"})
-ver(di_casa.get("/api/gestione/utenti").status_code == 200 and r.json().get("in_attesa") and conferme_mandate == [("reggente", "reggente@prova.it")],
+ver(r.json().get("in_attesa") and conferme_mandate == [("reggente", "reggente@prova.it")],
     "da uno gia' suo si', e li' mette l'email", r.text)
 os.environ["AMMINISTRATORI"] = ""
 

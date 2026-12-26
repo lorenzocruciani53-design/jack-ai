@@ -33,7 +33,7 @@ ultime = u.ultime(8)
 ok(len(ultime) == 8 and all(t and d and len(d) < 420 for t, d in ultime), "ci sono otto novita', brevi", ultime)
 ok(ultime[0][0] in GIRO[:GIRO.find("titolo:", GIRO.find('{ id: "')) + 200], "la prima e' la piu' recente", ultime[0])
 tutte = " ".join(f"{t} {d}" for t, d, _ in u._giro())
-ok("Gestione" not in tutte and "gestione-utenti" in GIRO, "quelle per chi gestisce Jack non si raccontano")
+ok("Gestione" not in tutte and "gestione" not in re.findall(r'data-sezione="([a-z]+)"', GIRO), "niente novita' sulla Gestione, che non c'e' piu'")
 ok("\\" not in tutte and "${" not in tutte, "nessun segno del codice nelle frasi", re.findall(r".{20}(?:\\|\$\{).{20}", tutte)[:3])
 ok(len(u.ultime(500, False)) < len(u.ultime(500, True)) and "manuale controllato" not in " ".join(d for _, d in u.ultime(500, False)), "a chi non usa Jack in italiano non si promette il manuale, che e' per l'Italia")
 

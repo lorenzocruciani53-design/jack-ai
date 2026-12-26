@@ -139,28 +139,5 @@ token = users.genera_reset("carla")
 r = TestClient(main.app, follow_redirects=False, base_url="https://testserver").post(f"/reset-password/{token}", data={"password": "Dal-link-1234"})
 ver(r.status_code == 303 and manca(dentro("carla")) == {"password": False}, "chi non la ricordava e l'ha rifatta dal link: resta solo il codice", (r.status_code, r.headers.get("location")))
 
-# ------------------------------------------------------------------ la Gestione si apre solo con la verifica accesa
-os.environ["AMMINISTRATORI"] = "capa, nuova, senzapassword"
-gestione = lambda c: c.get("/api/gestione/utenti")  # noqa: E731
-capa.post("/api/protezione/dopo")
-r = gestione(capa)
-ver(manca(capa) is None and r.status_code == 403 and r.json()["proteggi"] == {"password": True} and "verifica in due passaggi" in r.json()["error"],
-    "chi gestisce Jack e la rimanda non apre la Gestione: gli dice che cosa manca", r.text)
-protezione.password_nuova("capa")
-ver(gestione(capa).json()["proteggi"] == {"password": False}, "la password l'ha gia' cambiata: resta il codice")
-ver(gestione(dentro(nasce("nuova", DOPO))).json()["proteggi"] == {"password": False}, "e a chi si e' iscritto dopo non si chiede di cambiarla")
-r = gestione(dentro(nasce("senzapassword", password=None)))
-ver(r.status_code == 403 and r.json()["proteggi"] == {}, "chi entra senza una password la accende dalle impostazioni", r.text)
-veri_interni, preferenze.interni = preferenze.interni, lambda u: (_ for _ in ()).throw(RuntimeError("database fermo"))
-fermo = TestClient(main.app, base_url="https://testserver", raise_server_exceptions=False, cookies={auth.COOKIE_NAME: auth.create_session_token("capa")})
-r = gestione(fermo)
-preferenze.interni = veri_interni
-ver(r.status_code >= 400 and "utenti" not in r.text, "se il database non risponde non si sa, quindi resta chiusa", (r.status_code, r.text[:200]))
-os.environ["JACK_PERSONALE"] = "1"
-ver(protezione.prima_della_gestione("capa") is None, "nel Jack del proprio PC non serve")
-os.environ["JACK_PERSONALE"] = ""
-due_passaggi.conferma("capa", due_passaggi._codice(due_passaggi.inizia("capa")[0], int(time.time() // 30)))
-ver(gestione(capa).status_code == 200 and gestione(bea).json() == {"error": "Solo per chi gestisce Jack."}, "accesa, si apre; agli altri resta chiusa come prima", gestione(bea).text)
-
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

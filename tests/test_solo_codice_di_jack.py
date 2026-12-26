@@ -280,7 +280,7 @@ async def tutto():
         ver(await s.valuta("document.querySelector('#overlay-media-contenuto iframe').contentDocument?.contentType") == "application/pdf", "il PDF si apre dentro la chat")
         await s.valuta("chiudiOverlayMedia()")
         await pulita(s, "foto e PDF")
-        for sezione in ("account", "aspetto", "voce", "connettori", "team", "notifiche", "privacy", "abbonamento", "credito", "gestione"):
+        for sezione in ("account", "aspetto", "voce", "connettori", "team", "notifiche", "privacy", "abbonamento", "credito"):
             await s.valuta(f"apriImpostazioni('{sezione}')")
             await asyncio.sleep(0.15)
         await s.finche("document.querySelector('#imp-contenuto')", 3)
