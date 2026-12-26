@@ -615,8 +615,8 @@ def _in_ordine(stato: dict, risposta: str) -> str:
     """Una cartella da mettere in ordine: quello che e' rimasto fuori, o e' finito nella cartella sbagliata."""
     from . import in_ordine
     nota = "" if _a_mano(stato) else in_ordine.manca(stato, risposta)
-    if nota and in_ordine.fuori_posto(stato)[0]:   # quelli che restano fuori li sa il computer: se non li sposta lei li sposta l'app, anche quando da quella cartella ne manca uno solo (26/12/2026)
-        al_posto_suo.promessa(stato, nota, vista=True)
+    if nota and (sue := in_ordine.da_rimettere(stato)):   # quelli che restano fuori, o sono di sicuro nella cartella sbagliata, li sa il computer: se non li sposta lei li sposta l'app, anche quando ne manca uno solo (26/12/2026)
+        al_posto_suo.promessa(stato, sue, vista=True)
     return nota
 
 
@@ -835,6 +835,8 @@ def la_verita(stato: dict, risposta: str) -> str:
     if not isinstance(risposta, str) or stato.get("schermo_fermato"):
         return risposta
     if stato.get("sul_pc"):
+        from . import rimasta_vuota   # solo qui: si appoggia a questo
+        risposta = risposta if _a_mano(stato) else rimasta_vuota.dillo(stato, risposta)   # «per «Neonato» non ho trovato nessun file» (26/12/2026)
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
         if stato.get("gia_concluso"):   # il modulo era gia' partito, e non gliel'ho fatto rimandare
             from . import gia_concluso
@@ -920,7 +922,7 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."
     if "in ordine" in detti and not _a_mano(stato):
         from . import in_ordine
-        if vero := in_ordine.verita(stato):
+        if vero := in_ordine.verita(stato, risposta):
             return risposta.rstrip() + "\n\n" + vero
     if "mai spostati" in detti:
         from . import mai_spostati

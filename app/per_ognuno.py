@@ -645,12 +645,16 @@ _LASCIATI_FUORI = re.compile(r"\b(?:fuori|esclus\w*|escludo|tolt[oaie]|non (?:e|
 def pagina(stato: dict, nome: str, argomenti: dict, esito) -> None:
     """La pagina di una voce dell'elenco («Rifugio Corno Storto»), aperta da sola: che cosa c'era scritto."""
     voci = stato.get("voci_viste") or {}
-    if nome != "pc_browser_clicca" or not voci or not isinstance(esito, str) or "Nella pagina si legge" not in esito or not isinstance(argomenti, dict):
+    if nome != "pc_browser_clicca" or not isinstance(esito, str) or "Nella pagina si legge" not in esito or not isinstance(argomenti, dict):
         return
-    voluto, visto = pc_pagina.corto(pc_pagina.nome_pulito(str(argomenti.get("nome") or ""))), stato.get("elenco_di_voci") or {}
+    pulito = pc_pagina.nome_pulito(str(argomenti.get("nome") or ""))
+    voluto, visto, righe = pc_pagina.corto(pulito), stato.get("elenco_di_voci") or {}, _righe_utili(esito[esito.index("Nella pagina si legge"):])[:120]
     di = d[1] if (d := _DI.search(str(argomenti.get("nome") or ""))) else visto.get("numeri", {}).get(elenco_visto._intero(argomenti.get("numero")), "") if visto.get("uguali") and voluto in ("", pc_pagina.corto(visto["uguali"])) else ""
     if quale := next((v for v in voci if di and v == di or voluto and pc_pagina.corto(v) == voluto), ""):
-        stato.setdefault("pagine_voci", {})[quale] = _righe_utili(esito[esito.index("Nella pagina si legge"):])[:120]
+        stato.setdefault("pagine_voci", {})[quale] = righe
+    # Cinque schede aperte una alla volta, «un cane per riga», e nel foglio il nome del cane non c'era: la pagina che si chiama come il link premuto e' la scheda di quella voce (26/12/2026)
+    if (quale or len(voluto) >= 3 and any(pc_pagina.corto(r) == voluto for r in righe[:6])) and len(righe) >= 3:
+        col_suo_nome.segna(stato, [(quale or pulito.strip()[:120], "", righe)])
 
 
 def di_un_altro_posto(stato: dict, chiesto, risposta: str) -> str:

@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import lavoro_pc, per_favore, quale_fatto, voce
+from . import da_lasciare, lavoro_pc, per_favore, quale_fatto, voce
 
 _I = re.IGNORECASE
 
@@ -38,13 +38,17 @@ _CARTELLE_NUOVE = re.compile(r"\b(?:il|un)\s+posto\s+(?:per|dove)\b|\buno\s+spaz
                              r"\b(?:crea|fa(?:i|mmi|nne|rmi)?|prepara|make|create|erstell|anleg|cr[ée]e|cria)\w* [^.!?\n]{0,30}(?:cartell|director|folder|ordner|verzeichnis|dossier|carpet|pasta)", _I)
 
 
+def _nome_nuovo(argomenti: dict) -> str:
+    file = argomenti.get("file")
+    dove = str(argomenti.get("cartella") or argomenti.get("in") or (file if isinstance(file, str) else next((str(x) for x in file or []), "")) or "")
+    return next((x for x in reversed(re.split(r"[\\/]+", dove.strip())) if x), "")
+
+
 def _cartella_mai_detta(argomenti: dict, chiesto: str) -> str:
     """Il nome di una cartella nuova che nella richiesta non c'e'. "" = l'ha chiesta, o l'ha nominata."""
     if _CARTELLE_NUOVE.search(chiesto) or _RAGGRUPPA.search(chiesto) or lavoro_pc._SPOSTA.search(chiesto) or _COPIA.search(chiesto):
         return ""
-    file = argomenti.get("file")
-    dove = str(argomenti.get("cartella") or argomenti.get("in") or (file if isinstance(file, str) else next((str(x) for x in file or []), "")) or "")
-    nome = next((x for x in reversed(re.split(r"[\\/]+", dove.strip())) if x), "")
+    nome = _nome_nuovo(argomenti)
     parole = re.findall(r"\w{3,}", nome.lower())
     return nome if parole and not any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", chiesto.lower()) for p in parole) else ""
 
@@ -234,6 +238,8 @@ def sui_file(azione: str, argomenti: dict, chiesto, fatte=()) -> str:
     if azione == "crea_cartella" and (nuova := _cartella_mai_detta(argomenti, chiesto)):
         return (f"NON FATTO: una cartella «{nuova}» l'utente non l'ha chiesta. Quello che va scritto a parte va in un file, con azione «scrivi», nella cartella di cui parla lui; se poi dei file vanno spostati, "
                 "la cartella dove vanno si crea da sola con «sposta» e «in».")
+    if azione == "crea_cartella" and (no := da_lasciare.in_piu(chiesto, _nome_nuovo(argomenti))):   # «i file della tesi lasciali lì», e lei fa una cartella «Tesi» (26/12/2026)
+        return no
     dove = lavoro_pc.cartella_chiesta(chiesto)
     if azione == "crea_cartella" and dove and not _CARTELLA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
         if _ESPORTA.search(chiesto) and not _DETTATO.search(chiesto):

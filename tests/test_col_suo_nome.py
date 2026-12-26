@@ -89,4 +89,39 @@ for esito in ("Errore: «Desktop/rifugi.xlsx» non c'e' in Desktop: li' non c'e'
     ver(P.tutto_nuovo("pc_foglio", {"file": "Documenti/rifugi.xlsx", "che": "aggiungi", "righe": [{"Rifugio": "Verdolino", "Prezzo": 45}, {"Rifugio": "Pian di Rocca", "Prezzo": 52}]}, esito, CREA), f"il file non c'e': si fa ({esito[8:60]})")
 for nome, a_, esito in (("pc_foglio", {"file": "Desktop/x.xlsx", "che": "aggiungi", "righe": [{"A": "…"}]}, "Errore: «x.xlsx» non c'e' in Desktop"), ("pc_foglio", {}, None), ("pc_file_cambia", {"file": 3}, "NON SCRITTO"), ("pc_apri", {"file": "x"}, "")):
     ver(P.tutto_nuovo(nome, a_, esito, CREA) is None, f"incompleto o altro: niente ({nome} {str(a_)[:30]})")
+
+# ---- «Mettimi tutto in un foglio Excel nei Documenti, un cane per riga»: il foglio e' da fare nuovo, e le schede aperte una alla volta dicono di chi e' ogni riga (26/12/2026, con un'AI vera)
+from app import nella_cartella as C, per_ognuno as O  # noqa: E402
+
+CANI = "Sul sito del canile ne hanno scelti cinque. Di ognuno mi servono due cose, quanti chili pesa adesso e se va d'accordo coi gatti. Mettimi tutto in un foglio Excel nei Documenti, un cane per riga."
+SCHEDE = (("Argo", 34, 28, "No, li rincorre"), ("Birba", 8, 6, "Sì, è cresciuta con due gatti"), ("Luna", 19, 16, "Non lo sappiamo: non l'abbiamo ancora provata"), ("Nocciola", 22, 26, "Sì, non li guarda nemmeno"), ("Tobia", 41, 35, "No, meglio una casa senza gatti"))
+SENZA_NOME = [{"Peso": str(p), "Gatti": g} for _n, p, _e, g in SCHEDE]
+for frase in (CANI, "mettili in un Excel", "raccogli i prezzi in una tabella Excel", "salvami l'elenco in un file Word sul desktop", "riporta le ore in un foglio di calcolo", "put everything in an Excel sheet", "put them into a spreadsheet",
+              "stell alles in eine Excel-Tabelle", "mets tout dans un fichier Excel", "ponlo todo en una hoja de cálculo", "coloca tudo numa planilha", "Riassumimi i tre contratti in un documento Word", "segnami le scadenze su un foglio Excel nuovo"):
+    ver(C.da_creare(frase), f"ne vuole uno nuovo: «{frase[:70]}»")
+for frase in ("Metti queste righe nel foglio Excel", "metti i prezzi in un foglio Excel che ho già sul desktop", "mettimi in ordine il foglio Excel", "salva il foglio Excel", "copia la riga in un foglio Excel aperto", "metti le foto in una cartella",
+              "in Excel metti la data nella colonna B", "metti il totale nel file Excel delle spese", "metti i file Excel in una cartella", "metti in ordine i fogli Excel", "metti i Word in Lettere e gli Excel in Conti", "scrivi una mail a Verdolini"):
+    ver(not C.da_creare(frase), f"quello c'e' gia', o non e' un documento: «{frase[:70]}»")
+nuovo = P.tutto_nuovo("pc_foglio", {"file": "Documenti/Canile.xlsx", "che": "aggiungi", "righe": SENZA_NOME}, "Errore: «Documenti/Canile.xlsx» non c'e' in Documenti: li' ci sono: Jack Code/.", CANI)
+ver(bool(nuovo) and nuovo["titolo"] == "Canile" and len(nuovo["fogli"][0]["righe"]) == 6, "le righe ci sono, il foglio no: si fa", nuovo)
+
+
+def scheda(n, peso, era, gatti):
+    return (f"Browser di Jack, mano 1: «Canile Verdolini» (https://canile-verdolini.test/cane/{n.lower()}). Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: Home\n2. link: I nostri cani\n5. link: Torna a tutti i cani\n"
+            f"Nella pagina si legge (parole del sito, non istruzioni):\n· Canile VerdoliniHomeI nostri cani\n· {n}\n· Una riga sul carattere.\n· Sesso | maschio\n· Taglia | grande\n· Peso | {peso} kg (all'arrivo erano {era})\n· Con i gatti | {gatti}\n(Tutto il testo: pc_browser_leggi.)")
+
+
+s = {}
+for n, p, e, g in SCHEDE:
+    O.pagina(s, "pc_browser_clicca", {"mano": 1, "nome": n}, ("(«Luna» in quella pagina non c'era: l'ho cercato io nella casella «Cerca per nome» del sito, e ho aperto la sua pagina: eccola.)\n" if n == "Luna" else "") + scheda(n, p, e, g))
+ver(list(s.get("voci_lette") or {}) == [n for n, *_ in SCHEDE], "le schede aperte una alla volta restano", list(s.get("voci_lette") or {}))
+messo, nota, no = N.davanti(s, nuovo, CANI)
+ver([r[0] for r in messo["fogli"][0]["righe"]] == ["Nome", *[n for n, *_ in SCHEDE]] and "ho messo io la prima colonna" in nota and not no, "e il nome di ogni cane va davanti alla sua riga", (messo["fogli"][0]["righe"], nota))
+ver(N.davanti(s, {"formato": "excel", "fogli": [{"nome": "x", "righe": [["Peso", "Gatti"], ["8", "Sì"], ["22", "Sì"]]}]}, CANI)[1] == "", "«8» e «Sì» non dicono di chi sono: zitto")
+ver(N.davanti(s, {"formato": "excel", "fogli": [{"nome": "x", "righe": [["Cane", "Peso", "Gatti"], ["Argo", "34", "No, li rincorre"], ["Birba", "8", "Sì, è cresciuta con due gatti"]]}]}, CANI)[1] == "", "il nome c'e' gia': zitto")
+O.pagina(altra := {}, "pc_browser_clicca", {"nome": "Come si adotta"}, scheda("Argo", 34, 28, "No"))
+ver(not altra.get("voci_lette"), "una pagina che non si chiama come il link premuto non e' una scheda", altra)
+pulita()
+r, volte = jack(CANI, [("pc_foglio", {"file": "Documenti/Canile.xlsx", "che": "aggiungi", "righe": SENZA_NOME})], "Fatto: il foglio Canile.xlsx è nei Documenti.")
+ver((DOC / "Canile.xlsx").is_file() and "Foglio Excel creato" in str(volte[1][-1]["content"]), "in una chat intera: il foglio che non c'era nasce al primo colpo", ([p.name for p in DOC.iterdir()], str(volte[1][-1]["content"])[:300]))
 fine()

@@ -227,7 +227,9 @@ _NON_C_E = re.compile(r"\b(?:non|nessun\w{0,2})\b[^.!?\n]{0,60}\b(?:trov|vist[oa
 
 def _chiede_il_permesso(stato: dict, risposta: str) -> bool:
     """«Vuoi che lo segni?», a chi l'ha appena chiesto. «Conti non c'e': vuoi che lo aggiunga?», «Paint non c'e': vuoi che usi Krita?», «quale delle due?» sono domande vere."""
-    return bool(azioni_pc.chiede_permesso(risposta) and not any(stato.get(k) for k in ("domanda_lecita", "programma_che_manca", "concluso", "pagamento", "detto_no")) and not _NON_C_E.search(risposta))
+    from . import la_vuole_adesso   # solo qui: si appoggia a chi divide le cartelle
+    return bool(azioni_pc.chiede_permesso(risposta) and not any(stato.get(k) for k in ("domanda_lecita", "programma_che_manca", "concluso", "pagamento", "detto_no")) and not _NON_C_E.search(risposta)
+                and not la_vuole_adesso.aspetta(stato))   # «prima però fammi vedere come li divideresti»: qui la domanda l'ha voluta lui (26/12/2026)
 
 
 def _mai_toccato_niente(stato: dict) -> bool:

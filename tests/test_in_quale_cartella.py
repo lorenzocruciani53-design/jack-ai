@@ -73,7 +73,8 @@ c = Q.controllate(OPERAI.replace("con nome e cognome", "con cognome e nome"), UN
 ver(c["scan0021.pdf"] == c["attestato (2).pdf"] == "Bruni Marco" and c["corso.pdf"] == "Galli Denis", "«cognome e nome»: prima il cognome", c)
 c = Q.controllate("Una cartella per ogni cliente, e mettici le sue fatture.", {"Rossi 2026.pdf": "Rossi 2026", "Ditta Verdi.pdf": "Ditta Verdi"}, "PC1: Documenti/Fatture (C:\\x): 0 cartelle, 2 file.\n- Rossi 2026.pdf — 1 KB, 01/01/2026\n- Ditta Verdi.pdf — 1 KB, 01/01/2026", {})
 ver(c["Ditta Verdi.pdf"] == "Ditta Verdi", "il cliente che si chiama come il file ha la sua cartella", c)
-ver(Q._da_li("Fatture", ELENCO_) == "Fatture" and Q._da_li("Attestati", ELENCO_) == Q.RESTA and Q._da_li("2026/Marzo", ELENCO_) == "2026/Marzo", "le altre cartelle restano come sono", Q._da_li("Attestati", ELENCO_))
+ver(Q._da_li("Fatture", ELENCO_) == "Fatture" and Q._da_li("2026/Marzo", ELENCO_) == "2026/Marzo", "le altre cartelle restano come sono", Q._da_li("2026/Marzo", ELENCO_))
+ver(Q._da_li("Attestati", ELENCO_) == Q._NON_SO, "il nome della cartella che si divide non e' «restano li'»: con un'AI vera l'ha scritto quattordici volte su ventuno, per file che andavano altrove (26/12/2026)", Q._da_li("Attestati", ELENCO_))
 
 # ---- quando sta scritto dentro ai documenti, lo sa il codice: «Partecipante: Galli Denis», «Cliente: Edil Nord srl» (26/12/2026)
 SENZA_CALENDARIO = {f: c for f, c in GIUSTE.items() if c != Q.RESTA}
@@ -140,6 +141,21 @@ ver(len(DOMANDE) == 3 and "I FILE (2)" in DOMANDE[2] and "scegli fra: " in DOMAN
 for nome, a in list(s["da_fare_lei"]):
     usa(s, nome, **a)
 ver(com_e(d) == GIUSTO, "e finiscono al posto giusto", {k: v for k, v in com_e(d).items() if GIUSTO.get(k) != v})
+
+# ---- tutte e due le volte «borsa appunti.txt» fra gli schemi, che sono i PDF (l'AI vera, 26/12/2026): fra le cartelle fatte per tipo di file decide il tipo
+d = lana()
+risponde(DOVE, {n: {"borsa appunti.txt": "Schemi", "presina foto.png": "Schemi"} for n in (1, 2, 3)})
+s = stato(CIOE.replace("e gli appunti in", "e gli appunti, che sono i file di testo e quelli di Word, in"))
+r = leggi(s, azione="elenca", cartella="Desktop/Lana")
+chieste = "borsa appunti.txt" in DOMANDE[0] and "presina foto.png" in DOMANDE[0]
+for nome, a in list(s["da_fare_lei"]):
+    usa(s, nome, **a)
+ver(chieste and len(DOMANDE) == 2 and com_e(d) == GIUSTO, "un .txt non e' uno schema, e nemmeno una foto", (len(DOMANDE), {k: v for k, v in com_e(d).items() if GIUSTO.get(k) != v}))
+detto = "Metti i PDF in Carte, le foto in Foto, i fogli Excel in Conti e le cose di Orsini in Orsini."
+for lette, regole, giuste in (({"a.xlsx": "Carte"}, {"a.xlsx": "Conti"}, {"a.xlsx": "Conti"}), ({"a.xlsx": "Orsini"}, {"a.xlsx": "Conti"}, {"a.xlsx": "Orsini"}), ({"a.xlsx": "RESTA"}, {"a.xlsx": "Conti"}, {"a.xlsx": "RESTA"}), ({"orsini.xlsx": "Foto"}, {"orsini.xlsx": "Orsini"}, {"orsini.xlsx": "Orsini"}), ({"orsini.jpg": "Foto"}, {"orsini.jpg": "Orsini"}, {"orsini.jpg": "Foto"}),
+                                ({"foto gita.pdf": "Foto"}, {"foto gita.pdf": "Carte"}, {"foto gita.pdf": "Foto"}), ({"a.txt": "Carte"}, {}, {"a.txt": "Carte"}), ({"a.jpg": "Vacanze"}, {"a.jpg": "Foto"}, {"a.jpg": "Vacanze"}),
+                                ({f"{n}.xlsx": "Carte" for n in range(6)}, {f"{n}.xlsx": "Conti" for n in range(6)}, {f"{n}.xlsx": "Carte" for n in range(6)})):   # tutti in Carte: non ha capito
+    ver(Q._del_suo_tipo(detto, lette, regole) == giuste, f"il tipo e la lettura: {str(lette)[:80]}", Q._del_suo_tipo(detto, lette, regole))
 
 # ---- sbaglia sempre in modo diverso: quello resta li', e si dice
 d = lana()
@@ -229,7 +245,9 @@ r = O.dividi(CIOE, list(DOVE))
 ver({f: c for c, ff in r["piano"].items() for f in ff} == {f: c for f, c in DOVE.items() if c != "RESTA"} and not r["dubbi"], "e ogni file va al suo posto senza chiedere niente a nessuno", r)
 CULLA = "Metti le foto in Foto e i pdf in Schemi. Le cose da neonato, cioè le scarpine e la copertina per la culla, mettile in Neonato, che siano foto o schemi non importa."
 ver(O.davanti(CULLA, ["copertina per la culla.jpg", "copertina per quaderno.jpg", "scarpine.pdf"]) == {"copertina per la culla.jpg": "Neonato", "scarpine.pdf": "Neonato"}, "«la copertina per la culla» non e' quella per il quaderno", O.davanti(CULLA, ["copertina per la culla.jpg", "copertina per quaderno.jpg", "scarpine.pdf"]))
-for detto in ("Le foto in Foto e i pdf in Carte, anche se sono vecchi.", "Metti le foto in Foto. Quelli che cominciano con «2027» mettili in Anno nuovo anche se sono foto.", "Metti in ordine la cartella Lana, che siano foto o no non importa"):
+detto = "Metti le foto in Foto. Quelli che cominciano con «2027» mettili in Anno nuovo anche se sono foto."   # prima il nome si leggeva a meta', «Anno», e l'app non sceglieva
+ver(O.davanti(detto, ["2027 foto.jpg", "vecchi.pdf", "foto 2027.jpg"]) == {"2027 foto.jpg": "Anno nuovo"}, "«Anno nuovo», intero: li' ci va la foto che comincia con 2027", O.davanti(detto, ["2027 foto.jpg", "foto 2027.jpg"]))
+for detto in ("Le foto in Foto e i pdf in Carte, anche se sono vecchi.", "Metti in ordine la cartella Lana, che siano foto o no non importa"):
     ver(not O.davanti(detto, ["2027 foto.jpg", "vecchi.pdf", "foto.jpg"]), f"qui niente passa davanti: «{detto[-50:]}»", O.davanti(detto, ["2027 foto.jpg", "vecchi.pdf", "foto.jpg"]))
 
 # ---- «Bruni Michela» e «Michela Bruni» sono la stessa cartella, e l'ultimo rimasto fuori lo sposta l'app (26/12/2026)

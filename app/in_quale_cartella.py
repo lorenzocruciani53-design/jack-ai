@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 
-from . import fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
+from . import cose_insieme, da_lasciare, fatto_lingue, in_italiano, in_ordine, messaggi_lingue, nomi_da_esempio, vuole_fare
 from .quale_riga import liscio
 
 MASSIMO = 80       # di piu' non si chiede file per file
@@ -36,8 +37,6 @@ _STA_LI_PRIMA = re.compile(r"\b(?:sta|stanno|stavano|sono|c'e'?|ci sono|c'era\w*
 _STA_LI_DOPO = re.compile(r"^[»\"”]?\s?,?\s?(?:ci (?:sono|stanno|sta|ho|tengo|abbiamo)|c'e'?|mescol\w*|stanno|sono|ho|(?:che|dove) (?:ho|abbiamo|tengo|sta|c'e'?|e'|si trova|trovi|vedi|uso))(?!\w)")
 # «Sono tre anni che butto tutto nella cartella Uncinetto»: quello che si fa di solito, non quello che chiede adesso
 _DI_SOLITO = re.compile(r"\b(?:butt[oa]|buttavo|buttiamo|metto|mettevo|mettiamo|salvo|salvavo|salviamo|scarico|scaricavo|tengo|tenevo|teniamo|accumul\w+|ammucchi\w+|(?:ho|abbiamo) (?:sempre )?(?:messo|buttato|salvato|infilato|lasciato|scaricato))\b[^,;:]*$")
-# «Le cartelle nuove falle dentro Uncinetto»: li' ci vanno le cartelle, non i file
-_CI_FA_LE_CARTELLE = re.compile(r"\bcartelle\b(?: \w+){0,3}? (?:falle|fai|fare|farle|crea\w*|mettile|metti|vanno|vorrei|voglio|stiano|stanno)\b[^,;:]*$|\b(?:fai|fam+i|fare|crea\w*|metti|mettimi|voglio|vorrei) (?:\w+ ){0,3}?cartelle\b[^,;:]*$|\b(?:falle|farle|creale|crearle)\b[^,;:]*$")
 # «In una cartella Da rifare»: una cartella che si chiama «Da» non c'e'
 _A_META = re.compile(r"(?i)^(?:da|di|per|in|con|senza|non|gi[aà]|quasi|a|al|ai|alla|alle|dal|dalla|del|della)$")
 _IL_SEGUITO = re.compile(r"[ \t]{1,3}((?:(?:il|lo|la|i|gli|le)[ \t]{1,3})?(?!(?:e|ed|o|che|anche|mentre|ma|però|perché|perche|quell\w|gli|le|i|la|il|lo)\b)[a-zà-ÿ]{2,}(?:[ \t]{1,3}(?!(?:e|ed|o|che|anche|mentre|ma|però|perché|perche|quell\w|gli|le|i|la|il|lo|se)\b)[a-zà-ÿ]{2,}){0,2})")
@@ -132,14 +131,17 @@ def vuole(chiesto) -> bool:
 def nomi(chiesto) -> list[str]:
     """Le cartelle che nomina, dove dice di mettere qualcosa: «i moduli in Moduli, le foto in Foto». Non quelle dove le cose stanno adesso."""
     fuori, testo = [], str(chiesto or "")[:6000]
+    insieme, posti = cose_insieme.spartite(testo), in_ordine.posti(testo)
     for m in in_ordine._DOVE.finditer(testo):
+        if any(da <= m.end() and m.start() < a for da, a, *_x in insieme):   # «dividile in Belle e Brutte»: ci pensa l'elenco, qui sotto
+            continue
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         if m["b"] and _A_META.match(nome):
             if not (x := _IL_SEGUITO.match(testo, m.end())):
                 continue
             nome = f"{nome} {x[1]}"
         prima = liscio(re.split(r"[.;:!?\n]", testo[max(0, m.start() - 160):m.start()])[-1])
-        if _CI_FA_LE_CARTELLE.search(prima) or _DI_SOLITO.search(prima):
+        if in_ordine._CI_FA_LE_CARTELLE.search(prima) or _DI_SOLITO.search(prima) or nome in posti and in_ordine._QUELLA.match(m[0]):
             continue
         if re.search(r"\bcartella [\w'-]+(?: [\w'-]+)? (?:dentro|di|in|che sta in|nella|nel)?\s*$", prima) and fuori:   # «nella cartella Carte dentro Cantieri»: e' una sola
             continue
@@ -148,7 +150,7 @@ def nomi(chiesto) -> list[str]:
             continue
         if nome and not in_ordine._NON_CARTELLE.match(nome) and liscio(nome) not in {liscio(x) for x in fuori}:
             fuori.append(nome)
-    return fuori
+    return fuori + [n for n in cose_insieme.nomi(testo) if liscio(n) not in {liscio(x) for x in fuori}]
 
 
 # ---- quello che si sa di ogni file
@@ -169,10 +171,14 @@ def cartelle_li(elenco: str) -> list[str]:
 
 
 def e_questa(chiesto, cartella: str) -> bool:
-    """La cartella di cui parla: una sua parola sta nella richiesta («Uncinetto», «Scaricati» per Download). Se la richiesta non ne nomina nessuna, va bene quella che sta guardando."""
+    """La cartella di cui parla: una sua parola sta nella richiesta («Uncinetto», «Scaricati» per Download). Se la richiesta non ne nomina nessuna, va bene quella che sta guardando.
+    «La cartella Lana sul desktop»: il Desktop no. Si dividevano i file del Desktop, e quando arrivava la cartella giusta era troppo tardi (26/12/2026)."""
+    from . import divisa_dall_app   # solo qui: si appoggia a questo
     ultima, detto = liscio(re.split(r"[\\/]", str(cartella or "").rstrip("\\/"))[-1]), liscio(chiesto)
+    if ultima in divisa_dall_app.ferme(chiesto):
+        return False
     if re.fullmatch(r"downloads?|scaricati|desktop|scrivania|documenti|documents", ultima):
-        return bool(re.search(r"\b(?:download|scaricat|scaricament)" if ultima.startswith(("down", "scar")) else r"\b(?:desktop|scrivania)" if ultima.startswith(("desk", "scri")) else r"\bdocument", detto))
+        return not divisa_dall_app.ne_nomina_un_altra(chiesto) and bool(re.search(r"\b(?:download|scaricat|scaricament)" if ultima.startswith(("down", "scar")) else r"\b(?:desktop|scrivania)" if ultima.startswith(("desk", "scri")) else r"\bdocument", detto))
     parole = [p for p in re.findall(r"[^\W_]{3,}", ultima) if p not in ("cartella", "della", "delle", "dei", "del")]
     return any(p[:max(4, len(p) - 1)] in detto for p in parole) or not re.search(r"\bcartell[ae]\s+[«\"“]?(?-i:[A-ZÀ-Ý])", str(chiesto or ""))
 
@@ -200,16 +206,30 @@ def _breve(t, n: int) -> str:
     return t if len(t) <= n else t[:n].rstrip() + "…"
 
 
+def _dove_si_puo(chiesto, elenco: str) -> list[str]:
+    """Le cartelle che ci sono gia' li' dentro, senza quelle che non vuole toccate: «la cartella Mercatino non toccarla» era fra quelle dove mettere i file (26/12/2026)."""
+    from . import divisa_dall_app
+    ferme = divisa_dall_app.ferme(chiesto)
+    return [c for c in cartelle_li(elenco) if liscio(c) not in ferme]
+
+
+def _dette(chiesto, cartella: str) -> list[str]:
+    """Le cartelle dette dall'utente dove mettere le cose, senza quella che si divide."""
+    ultima = liscio(re.split(r"[\\/]", cartella.rstrip("\\/"))[-1])
+    tutte = [*nomi(chiesto), *(r["in"] for r in in_ordine.regole(chiesto))]
+    return [n for i, n in enumerate(tutte) if liscio(n) != ultima and liscio(n) not in map(liscio, tutte[:i])][:12]
+
+
 def domanda(chiesto, cartella: str, file: list[str], elenco: str = "", testi: dict | None = None, fra: dict | None = None) -> list[dict]:
     """I messaggi per l'AI. fra: {file: [cartelle]} quando si tratta solo di scegliere fra due."""
-    sa, testi, la = fatti(elenco), testi or {}, cartelle_li(elenco)
+    sa, testi, la, dette = fatti(elenco), testi or {}, _dove_si_puo(chiesto, elenco), _dette(chiesto, cartella)
     righe = []
     for i, f in enumerate(file, 1):
         peso, quando = sa.get(f, ("", ""))
         righe.append(f"{i}. {f}" + (f" ({', '.join(x for x in (peso, quando) if x)})" if peso or quando else "") + (f" — dentro c'e' scritto: «{_breve(testi[f], 260)}»" if testi.get(f) else "")
                      + (f" — scegli fra: {' / '.join(fra[f])}" if fra and fra.get(f) else ""))
     return [{"role": "system", "content": _COSA_FARE},
-            {"role": "user", "content": f"L'UTENTE HA CHIESTO:\n{_breve(chiesto, 3000)}\n\nLA CARTELLA: {cartella}" + (f"\nCARTELLE CHE CI SONO GIA' LI' DENTRO: {', '.join(la)}" if la else "") + f"\n\nI FILE ({len(file)}):\n" + "\n".join(righe)
+            {"role": "user", "content": f"L'UTENTE HA CHIESTO:\n{_breve(chiesto, 3000)}\n\nLA CARTELLA: {cartella}" + (f"\nCARTELLE CHE CI SONO GIA' LI' DENTRO: {', '.join(la)}" if la else "") + (f"\nCARTELLE CHE HA NOMINATO L'UTENTE: {', '.join(dette)}" if len(dette) > 1 else "") + f"\n\nI FILE ({len(file)}):\n" + "\n".join(righe)
              + f"\n\nAdesso le {len(file)} righe, «numero = cartella»:"}]
 
 
@@ -273,8 +293,8 @@ def _da_li(c: str, elenco: str) -> str:
     dentro = [liscio(x) for x in re.split(r"[\\/]", nomi_da_esempio.nell_elenco(elenco)[0]) if x]
     pezzi = [x for x in re.split(r"[\\/]", c) if x.strip()]
     for k in range(len(pezzi), 0, -1):
-        if [liscio(x) for x in pezzi[:k]] == dentro[-k:]:
-            return "/".join(pezzi[k:]) or RESTA
+        if [liscio(x) for x in pezzi[:k]] == dentro[-k:]:   # il nome della cartella e basta: «Universita'» per quattordici file di «Universita'» non era «restano li'», era non aver capito (26/12/2026)
+            return "/".join(pezzi[k:]) or _NON_SO
     return "/".join(pezzi)
 
 
@@ -300,11 +320,21 @@ def _come_persona(parole: tuple, chiesto_piatto: str, modi: dict[str, int], per_
 
 def controllate(chiesto, dette: dict[str, str], elenco: str = "", testi: dict | None = None) -> dict[str, str]:
     """Le stesse, con i nomi che non si sa da dove vengono cambiati in «?», e lo stesso nome scritto sempre uguale («bruni marco» e «Marco Bruni»)."""
-    sa, testi, la, piatta = fatti(elenco), testi or {}, cartelle_li(elenco), vuole_fare._piatta(str(chiesto or "")[:6000])
+    from . import divisa_dall_app
+    sa, testi, la, piatta = fatti(elenco), testi or {}, _dove_si_puo(chiesto, elenco), vuole_fare._piatta(str(chiesto or "")[:6000])
+    ferme, solo_queste = divisa_dall_app.ferme(chiesto), cose_insieme.solo_queste(chiesto)
+    dette_da_lui = {tuple(sorted(p for p in _parole(n) if p not in _LEGANO)): n for n in _dette(chiesto, "")} if solo_queste else {}
+
+    def buona(c: str, f: str) -> bool:
+        if liscio(re.split(r"[\\/]", c)[0]) in ferme or da_lasciare.solo_qui(chiesto, c):   # «i file della tesi lasciali lì»: una cartella «Tesi» non l'ha chiesta
+            return False
+        if solo_queste and tuple(sorted(p for p in _parole(c) if p not in _LEGANO)) not in dette_da_lui and not {p for p in _parole(c) if p not in _LEGANO} <= set(_parole(solo_queste)):
+            return False   # «una per ogni materia, cioe' chimica e latino»: «Inglese» non l'ha chiesta nessuno
+        return all(_ammessa(x, chiesto, f, testi.get(f, ""), sa.get(f, ("", ""))[1], la) for x in re.split(r"[\\/]", c))
     dette, per_persona = {f: _da_li(c, elenco) for f, c in dette.items()}, bool(_PER_PERSONA.search(piatta))
     if per_persona and any(set(_parole(c)) & _NOMI for c in dette.values()):   # «calendario corsi 2027.pdf» in «calendario corsi 2027»: non e' di nessuno, e resta li'
         dette = {f: RESTA if c not in (RESTA, _NON_SO) and not set(_parole(c)) & _NOMI and (re.search(r"\d", c) or liscio(c) == liscio(f.rpartition(".")[0])) and liscio(c) not in liscio(chiesto) else c for f, c in dette.items()}
-    buone = {f: c if c in (RESTA, _NON_SO) or all(_ammessa(x, chiesto, f, testi.get(f, ""), sa.get(f, ("", ""))[1], la) for x in re.split(r"[\\/]", c)) else _NON_SO for f, c in dette.items()}
+    buone = {f: c if c in (RESTA, _NON_SO) or buona(c, f) else _NON_SO for f, c in dette.items()}
     modi: dict[tuple, dict[str, int]] = {}
     for c in buone.values():
         if c not in (RESTA, _NON_SO):
@@ -428,50 +458,84 @@ def serve(stato: dict, chiesto, elenco: str) -> bool:
     if d_arrivo(chiesto, re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]) or any(cartella.startswith(x.rstrip("\\/") + "/") for x in stato["in_quale"]):   # sta guardando una di quelle nuove
         return False
     o = stato.get("in_ordine") or {}
-    return not (o.get("cartella") == cartella and o.get("con_regole") and len(in_ordine.regole(chiesto)) >= 2 and set(file) <= {*o.get("va_in", {}), *o.get("fermi", [])})
+    return not (o.get("cartella") == cartella and (o.get("decisa") or o.get("con_regole") and len(in_ordine.regole(chiesto)) >= 2 and set(file) <= {*o.get("sicuri", []), *o.get("fermi", []), *o.get("dove", {})}))
+
+
+def _del_suo_tipo(chiesto, lette: dict[str, str], sue: dict[str, str]) -> dict[str, str]:
+    """«borsa a rete appunti.txt» fra gli schemi, e «gli schemi, cioè i PDF»: in una cartella fatta per un tipo di file un altro tipo non ci va, e vale quello che dicono le parole dell'utente (l'ha sbagliato un'AI vera, 26/12/2026).
+    «foto gita.pdf» in Foto resta, che si chiama foto; e se dice «Neonato», che e' detta a parole, vale lei. sue: {file: dove lo mettono le regole}."""
+    if len(lette) >= 6 and len({liscio(c) for c in lette.values()}) < 2:   # tutti nello stesso posto: non ha capito, e non si aggiusta
+        return lette
+    per_tipo = {liscio(r["in"]): r for r in in_ordine.regole(chiesto) if r["tipo"] and not r["parole"] and not r["resto"]}
+
+    def non_ci_va(f: str, c: str) -> bool:
+        gambo, _punto, est = f.rpartition(".")
+        intero, r = liscio(gambo or f), per_tipo[c]
+        return est.lower() not in r["tipo"] and not any(in_ordine._ha(re.findall(r"[^\W\d_]+", intero), intero, p) for p in [*r["nome"], *map(in_ordine._radice, _parole(c))])
+    return {f: sue[f] if f in sue and liscio(c) in per_tipo and non_ci_va(f, liscio(c)) else c for f, c in lette.items()}
 
 
 async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """({file: cartella o RESTA}, {file: [cartelle fra cui non si sa]}). leggi: apre dei file, e torna {nome: quello che c'e' scritto}. chiedi: la domanda all'AI (messaggi, quanto puo' scrivere)."""
+    """({file: cartella o RESTA}, {file: [cartelle fra cui non si sa]}). leggi: apre dei file, e torna {nome: quello che c'e' scritto}. chiedi: la domanda all'AI (messaggi, quanto puo' scrivere, se la seconda volta).
+    In stato["da_dividere"]["sicuri"] restano i file con due pareri uguali, o decisi da una regola o da un documento: quelli li sposta l'app (divisa_dall_app.py)."""
     cartella, file = nomi_da_esempio.nell_elenco(elenco)
     stato.setdefault("in_quale", []).append(cartella)
     stato["da_dividere"] = {"cartella": cartella, "file": file}   # se poi non se ne muove nessuno: mai_spostati.py
 
-    async def di(quali: list[str], fra=None) -> dict[str, str]:
-        detto = await chiedi(domanda(chiesto, cartella, quali, elenco, testi, fra), 400 + 18 * len(quali))
-        return controllate(chiesto, scelte(detto, quali), elenco, testi)
+    async def di(quali: list[str], fra=None, altra: bool = False) -> dict[str, str]:
+        detto = await chiedi(domanda(chiesto, cartella, quali, elenco, testi, fra), 400 + 18 * len(quali), altra)
+        return _del_suo_tipo(chiesto, controllate(chiesto, scelte(detto, quali), elenco, testi), o.get("va_in") or {})
 
     o = stato.get("in_ordine") or {}
-    una = {**dict(o.get("va_in") or {}), **{f: RESTA for f in o.get("fermi") or []}} if o.get("cartella") == cartella and o.get("con_regole") else {}   # quello che si e' capito dalle parole e' gia' un parere
+    o = o if o.get("cartella") == cartella and o.get("con_regole") else {}
+    certe = {**{f: o["va_in"][f] for f in o.get("sicuri") or [] if f in o["va_in"]}, **{f: RESTA for f in o.get("fermi") or []}}   # «le foto in Foto»: di quelle non c'e' niente da chiedere
+    una = {f: c for f, c in (o.get("va_in") or {}).items() if f not in (o.get("deboli") or ())}   # quello che si e' capito dalle parole e' gia' un parere
     scritte = scritto_dentro(chiesto, file, testi, elenco)
-    sue = {**scritte, **in_ordine.davanti(chiesto, file)}   # «le scarpine in Neonato, che siano schemi o foto non importa»: queste non si chiedono (26/12/2026)
+    sue = {**certe, **scritte, **in_ordine.davanti(chiesto, file)}   # «le scarpine in Neonato, che siano schemi o foto non importa»: queste non si chiedono (26/12/2026)
+    chi_sa = in_ordine.forse_davanti(chiesto, file) | da_lasciare.incerti(da_lasciare.cose(chiesto), file)   # «quelli importanti lasciali lì»: due letture d'accordo non bastano
     file = [f for f in file if f not in sue]
+    stato["da_dividere"]["sicuri"] = [f for f in sue if f in certe or f not in chi_sa]
     if not file:
         return sue, {}
-    pezzi = [file[i:i + INSIEME] for i in range(0, len(file), INSIEME)]
-    risposte = await asyncio.gather(*(di(x) for x in pezzi), *(di(x[::-1]) for x in pezzi if not una))
+    a_pezzi = lambda x: [x[i:i + INSIEME] for i in range(0, len(x), INSIEME)]  # noqa: E731
+    domande = [(x, False) for x in a_pezzi(file)] + [(x[::-1], True) for x in a_pezzi([f for f in file if f not in una])]   # dove le parole dicono gia' la loro, basta un parere
+    da_quando = time.monotonic()
+    risposte = await asyncio.gather(*(di(x, altra=a) for x, a in domande))
+    if any(risposte) and not all(risposte) and time.monotonic() - da_quando < TEMPO * 0.7:   # una delle due ha detto subito di no: si richiede, se no il parere resta uno solo
+        mute = [i for i, r in enumerate(risposte) if not r]
+        for i, r in zip(mute, await asyncio.gather(*(di(domande[i][0], altra=not domande[i][1]) for i in mute))):
+            risposte[i] = r
     if not any(risposte) and scritte:
         return sue, {f: [] for f in file}
     if not any(risposte):   # nessuno ha risposto in tempo: alla prossima occhiata si richiede, invece di lasciar perdere (26/12/2026)
         stato["in_quale"].remove(cartella)
         stato["dividi_a_vuoto"] = stato.get("dividi_a_vuoto", 0) + 1
         return {}, {}
-    prima = {f: c for r in risposte[:len(pezzi)] for f, c in r.items()}
-    seconda = {f: c for r in risposte[len(pezzi):] for f, c in r.items()}
-    if una:
-        seconda = {**{f: c for f, c in prima.items() if f not in una}, **una}   # di quelli che le parole non dicono c'e' un parere solo
-    elif not seconda or not prima:   # ha risposto una volta sola
-        prima = seconda = prima or seconda
+    prima = {f: c for r, (_x, a) in zip(risposte, domande) if not a for f, c in r.items()}
+    seconda = {f: c for r, (_x, a) in zip(risposte, domande) if a for f, c in r.items()}
+    un_parere = set()   # quelli con un parere solo
+    for r, (x, a) in zip(risposte, domande):
+        if not r and any(f in (prima if a else seconda) for f in x):   # a quella domanda non ha risposto nessuno: vale l'altra
+            una_, altra = (seconda, prima) if a else (prima, seconda)
+            un_parere |= {f for f in x if f in altra and f not in una_ and f not in una}
+            una_.update({f: altra[f] for f in x if f in altra and f not in una})
+    seconda.update({f: c for f, c in una.items() if f in file})
     sicuri, no = d_accordo(prima, seconda)
     no = {f: c for f, c in no.items() if f in file} | {f: [] for f in file if f not in sicuri and f not in no}
     if no and sicuri and len(no) <= INSIEME:
         testi.update(await leggi([f for f in no if f not in testi]))
-        terza = await di(list(no), {f: [*c, *([] if RESTA in c else [RESTA])] for f, c in no.items() if c})
+        nominate = _dette(chiesto, cartella)
+        fra = {f: list({liscio(x): x for x in [*c, *nominate, RESTA]}.values()) for f, c in no.items()}   # «Inglese» o «Universita'», e quella giusta era «Esami dati»: tutte quelle che ha detto lui (26/12/2026)
+        terza = await di(list(no), {f: x for f, x in fra.items() if len(x) > 1})
         for f, c in terza.items():
-            if c != _NON_SO and (not no.get(f) or c == RESTA or sorted(_parole(c)) in [sorted(_parole(x)) for x in no[f]]):
+            if c != _NON_SO and (not no.get(f) or sorted(_parole(c)) in [sorted(_parole(x)) for x in fra[f]]):
                 sicuri[f] = c
+                if f not in una or sorted(_parole(c)) != sorted(_parole(una[f])):   # le altre due non erano d'accordo: e' un consiglio, e non lo sposta l'app da sola. A meno che non sia quello che dicono le parole dell'utente
+                    un_parere.add(f)
                 no.pop(f, None)
-    dove = {tuple(_parole(c)) for c in sicuri.values() if c != RESTA}
+    dove = {tuple(_parole(c)) for c in (*sicuri.values(), *certe.values()) if c != RESTA}
     if not scritte and (len(dove) < 2 and len(file) >= 6 or not dove):   # tutti nello stesso posto: non ha capito
         return {}, {}
+    if not in_ordine.eccezione_oscura(chiesto):   # se no due letture uguali possono sbagliare insieme: le scarpine da neonato con le altre foto (26/12/2026)
+        stato["da_dividere"]["sicuri"] += [f for f in sicuri if f not in un_parere | chi_sa]
     return {**sicuri, **sue}, no

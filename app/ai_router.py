@@ -133,6 +133,8 @@ from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra
 from . import al_posto_suo  # il passo che manca, quando l'app sa gia' qual e'
 from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' documenti: le somme le fa l'app
 from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
+from . import divisa_dall_app, la_vuole_adesso  # la divisione sicura la fa l'app subito, e «fammi vedere prima» si rispetta
+from . import aperti_dall_app  # i documenti che l'app apre per dividere una cartella li vede anche l'AI: se no il foglio lo inventa
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
@@ -4509,7 +4511,7 @@ async def _prosegui(stato: dict) -> dict:
         passi_pc.fine_fila(stato)
         _sopra_non_si_vede(stato)
         _aggiorna_quaderno(stato, problemi)
-        if dopo := stato.pop("nota_dopo", ""):   # l'ultimo passo l'ha fatto l'app al posto suo
+        if dopo := stato.pop("nota_dopo", "") or divisa_dall_app.nota(stato):   # l'ultimo passo l'ha fatto l'app al posto suo
             messages.append({"role": "user", "content": dopo})
         if domanda := quale_dei_due.domanda(stato, tappe.attive(stato)) or ora_giusta.domanda(stato, tappe.attive(stato)):   # la domanda e' gia' scritta: niente altri giri, e niente di cambiato
             msg = {"role": "assistant", "content": domanda}
@@ -5614,8 +5616,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "sposta":   # divide una cartella con le sue regole: ognuno al posto suo, e quello che non voleva toccato resta li' (25/12/2026)
             if li := in_ordine.da_elencare(stato, a, estranei.intera(stato)):
                 elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40)
-                al_posto_suo.promessa(stato, await _in_ordine(stato, pc, str(elenco.get("testo") or "")))
-            if no := in_ordine.prima(stato, a) or in_ordine.con_l_asterisco(stato, a, estranei.intera(stato)):
+                al_posto_suo.promessa(stato, divisa_dall_app.o_la_fa_vedere(stato, await _in_ordine(stato, pc, str(elenco.get("testo") or ""))))
+            if no := divisa_dall_app.ferma(stato, a) or in_ordine.prima(stato, a) or in_ordine.con_l_asterisco(stato, a, estranei.intera(stato)):
                 return no
         if leggere := quale_versione.da_leggere(stato, azione, a, estranei.intera(stato)):   # ne rimette una senza aver guardato le altre
             await _le_versioni(stato, pc, leggere)
@@ -5660,9 +5662,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
             if dette := await _caselle_dette(stato, pc, {"file": [str(esito.get("dove") or "")]}):
                 return f"{pc['nome']}: {esito.get('testo')}{dette}"
-        if azione == "elenca" and (divisi := await _in_ordine(stato, pc, nomi_da_esempio.quella_dentro(esito.get("testo")))):
+        if azione == "elenca" and (divisi := divisa_dall_app.o_la_fa_vedere(stato, await _in_ordine(stato, pc, nomi_da_esempio.quella_dentro(esito.get("testo"))))):
             al_posto_suo.promessa(stato, divisi)
-            return f"{pc['nome']}: {esito['testo']}{divisi}"
+            return f"{pc['nome']}: {esito['testo']}{stato.pop('aperti_dall_app', '')}{divisi}"   # prima quello che c'e' scritto, poi la divisione: alla tappa dopo arriva l'inizio
         if azione == "elenca" and (v := numeri_in_ordine.vuole(estranei.intera(stato))) and (li := nomi_da_esempio.nell_elenco(str(esito.get("testo") or ""))[0]) and li != stato.get("numerati_li"):
             stato["numerati_li"] = li   # «mettici davanti un numero, in ordine di data»: letti e messi in fila gia' adesso, la chiamata e' pronta (26/12/2026)
             a = numeri_in_ordine.chiamata(li)
@@ -5970,8 +5972,20 @@ async def _dove_ha_detto(stato: dict, pc: dict, a: dict) -> None:
 
 
 async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
-    """Sotto l'elenco di una cartella da mettere in ordine: i file gia' divisi con le regole dell'utente. Quelli che dal nome non dicono niente si leggono (25/12/2026)."""
-    chiesto = estranei.intera(stato)
+    """Sotto l'elenco di una cartella da mettere in ordine: i file gia' divisi con le regole dell'utente. Quelli che l'app ha aperto per dividerli li vede anche l'AI, se poi le servono (aperti_dall_app.py)."""
+    crudi, visti = [], {}
+    divisi = await _dividi_la_cartella(stato, pc, testo, crudi, visti)
+    if divisi and (quali := aperti_dall_app.da_mostrare(stato, estranei.intera(stato), crudi, visti)):
+        try:
+            stato["aperti_dall_app"] = aperti_dall_app.sotto(stato, await _leggi_documenti(stato, {"ok": True, "documenti": quali}, {}, pc), len(quali))
+        except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, li leggera' l'AI come prima
+            print(f"[aperti dall'app] saltato: {type(exc).__name__}", file=sys.stderr)
+    return divisi
+
+
+async def _dividi_la_cartella(stato: dict, pc: dict, testo: str, crudi: list, visti: dict) -> str:
+    """I file gia' divisi con le regole dell'utente. Quelli che dal nome non dicono niente si leggono (25/12/2026): crudi e visti = che cosa e' arrivato dal PC, e le parole di ognuno."""
+    chiesto = la_vuole_adesso.le_sue_parole(stato)
     if not (in_ordine.vuole(chiesto) or in_quale_cartella.vuole(chiesto)) or nomi_da_dentro.e_solo_questo(chiesto):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
@@ -5985,6 +5999,8 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
                     letti[str(d.get("nome"))] = (await _parole_di(d))[0][:2000].strip()
                 except (attachments.AttachmentError, ValueError, KeyError):
                     letti[str(d.get("nome"))] = ""
+                crudi.append(d)
+        visti.update(letti)
         return letti
     foto = bool(stato.get("legge_foto"))
     testi = await leggi(in_ordine.da_leggere(chiesto, file, foto))
@@ -5996,7 +6012,7 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     testi.update(await leggi(muti))
     try:   # le parole non bastano: di ogni file, in che cartella va? Una domanda sola a parte, non in mezzo al lavoro (26/12/2026)
         va_in, dubbi = await in_quale_cartella.dividi(stato, chiesto, testo, testi, lambda quali: leggi(list(filter(si_legge, quali))),
-                                                      lambda m, gettoni: _una_riga(m, _solo_riservate(stato), in_quale_cartella.TEMPO, gettoni))
+                                                      lambda m, gettoni, altra: _una_riga(m, _solo_riservate(stato), in_quale_cartella.TEMPO, gettoni, campo=scelta_ai.BOZZE if altra else scelta_ai.SMISTA))
     except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, il lavoro si fa come prima
         print(f"[in quale cartella] saltato: {type(exc).__name__}")
         return dalle_parole
@@ -8608,7 +8624,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
-        if no := no or await _prima_si_legge(stato, None, nome, argomenti):
+        if no := no or aperti_dall_app.mai_visti(stato) or await _prima_si_legge(stato, None, nome, argomenti):
             return risposta(no)
         argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel")
         if documenti.SINONIMI.get(che, che) == "excel" and stato.get("fogli_visti") and (suo := pronti_fogli.al_suo_posto(estranei.intera(stato), argomenti.get("fogli"), stato["fogli_visti"])):

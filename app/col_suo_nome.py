@@ -50,7 +50,7 @@ def _di_chi(righe: list[list], cose: list[tuple[str, str, set]]) -> tuple[int, l
     for riga in righe:
         voti = _voti(riga, cose)
         primo = max(voti)
-        quali.append(voti.index(primo) if primo >= 2 and voti.count(primo) == 1 else None)
+        quali.append(voti.index(primo) if primo >= 2 and voti.count(primo) == 1 else _da_una_frase(riga, cose, voti) if primo == 1 else None)
     da = 1 if quali and quali[0] is None else 0
     corpo = quali[da:]
     if len(corpo) > 2 and corpo[-1] is None and any(_IN_FONDO.match(str(c)) for c in righe[-1]):
@@ -58,6 +58,13 @@ def _di_chi(righe: list[list], cose: list[tuple[str, str, set]]) -> tuple[int, l
     if len(corpo) < 2 or None in corpo or len(set(corpo)) < len(corpo):
         return None
     return da, quali
+
+
+def _da_una_frase(riga: list, cose: list[tuple[str, str, set]], voti: list[int]) -> int | None:
+    """Una riga con due caselle, «8» e «Sì, è cresciuta con due gatti»: il numero di una cifra non dice niente, la frase intera sta in una scheda sola, ed e' la sua (26/12/2026)."""
+    frasi = [f" {' '.join(p)} " for c in riga if len(p := _pezzi(c)) >= 3]
+    chi = [i for i, (_nome, piatto, _parole) in enumerate(cose) if any(f in piatto for f in frasi)]
+    return chi[0] if len(chi) == 1 and voti[chi[0]] == max(voti) else None
 
 
 def _proprie(nomi: list[str]) -> list[set[str]]:

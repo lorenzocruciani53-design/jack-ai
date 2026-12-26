@@ -28,13 +28,21 @@ _UN_DOCUMENTO = (r"(?:(?:due|tre|quattro|cinque|sei|\d{1,2}|alcuni|altri|two|thr
                  r"(?:una?|la|a|the|einen?|une|uma)\s+(?:lettera|letter|brief|lettre|carta)\b|(?:un|a|ein|um)\s+(?:pdf|documento|document|dokument)\s+(?:con|with|mit|avec|com|per|for|su|on|about)\s+"
                  r"(?!(?:(?:le|i|gli|tutte|tutti|the|all|die|les|las|los|as|os)\s+){0,2}(?:foto|immagin|scansion|pagin|photo|picture|image|scan|page|bild|seite|imagen)))")
 _FAMMELO = re.compile(rf"\b{_CREA}\b[^.!?\n]{{0,80}}?\b{_UN_DOCUMENTO}", _I)
+# «Mettimi tutto in un foglio Excel nei Documenti, un cane per riga»: anche questo ne vuole uno nuovo (26/12/2026). «Nel foglio Excel», «in un foglio Excel che ho già» no: quello c'e'.
+_METTILO_IN_UNO = re.compile(
+    r"\b(?:mett\w{1,8}|raccogl\w{1,7}|raccolg\w{1,5}|riport\w{1,7}|salv\w{1,7}|segn\w{1,7}|scriv\w{1,7}|elenc\w{1,7}|riassum\w{1,7}|copi\w{1,7}|trascriv\w{1,7}|organizz\w{1,7}|riun\w{2,8}|raggrupp\w{1,7}|inseri\w{1,7}|"
+    r"put|collect|gather|list|save|copy|compile|summari[sz]e|stell\w{0,3}|pack\w{0,2}|trag\w{0,2}|schreib\w{0,3}|sammel\w{0,2}|mets|mettez|mettre|rassembl\w{1,4}|regroup\w{1,4}|not(?:e|ez|er)|pon\w{0,6}|re[uú]n\w{1,6}|coloc\w{1,6}|junt\w{1,5}|anot\w{1,6})\b"
+    r"[^.!?\n]{0,90}?\b(?:(?:in|su|dentro|into|on|onto|to|dans|sur|en|em|para)\s(?:una?|uno|an?|einen?|einer?|eine|une|um|uma)|numa?)\s(?:(?:nuov[ao]|semplice|bel|bella|unic[ao]|new|simple|single|neue[ns]?|nouve\w{1,4}|nuev[ao]|nov[ao])\s)?"
+    r"(?:(?:file|foglio|documento|tabella|tabellina|cartella di lavoro|sheet|table|document|datei|tabelle|feuille|fichier|tableau|hoja|archivo|tabla|documento|folha|arquivo|tabela)\s(?:di\s|de\s|in\s)?)?"
+    r"(?:(?:excel|word|calcolo|xlsx|docx|c[aá]lculo|calcul)\b(?:[-\s](?:sheet|file|document|spreadsheet|table|datei|tabelle|dokument|blatt|liste)\b)?|spreadsheet\b|planilh?l?a\b)"
+    r"(?!\s(?:(?:che|dove|that|which|where|das|den|die|que|qui)\s(?:ho|c['’]|trovi|sta\b|stanno|hai|abbiamo|uso|usiamo|tengo|è|e'|is|i\s|we|ich|j['’]|je|tengo|tenho|est[aá])|gi[aà]\b|esistente|apert[oa]\b|existing|already|open\b))", _I)
 _NEL_PROGRAMMA = re.compile(r"\b(?:apri\w*|open|öffne|ouvre|abre|abra)\b[^.!?\n]{0,30}\b(?:word|excel|power ?point|libre ?office|writer|calc)\b|\b(?:ho|c['’][eè]) apert|\b(?:aperto|aperta|open)\b (?:in|su|con|with)|"
                             r"\bgi[aà] apert|\besport|\bexport|\bconvert|\btrasform", _I)
 
 
 def da_creare(chiesto) -> bool:
     """Chiede un documento nuovo: gli serve crea_file (o crea_presentazione) gia' al primo passo."""
-    return isinstance(chiesto, str) and bool(_FAMMELO.search(chiesto[:3000])) and not _NEL_PROGRAMMA.search(chiesto[:3000])
+    return isinstance(chiesto, str) and bool(_FAMMELO.search(chiesto[:3000]) or _METTILO_IN_UNO.search(chiesto[:3000])) and not _NEL_PROGRAMMA.search(chiesto[:3000])
 
 
 # ------------------------------------------------------------------ se, dove, con che nome

@@ -84,5 +84,14 @@ t0 = time.perf_counter()
 t = cerca("vernice salotto", VERNICE)
 ver(time.perf_counter() - t0 < 8, "quattrocento documenti e sei registri lunghissimi: in fretta", round(time.perf_counter() - t0, 1))
 
+# ---- cercare in un file non e' «usare i programmi»: il primo passo lo fa l'app lo stesso (26/12/2026, con un'AI vera: aveva guardato le cartelle una per una e preso il codice della pittura delle scale)
+OLMO = "mi serve il codice della vernice del salotto, l'avevo scirtto in un file un paio di anni fa ma non mi ricordo nè come si chiama nè dove l'ho messo. trovalo, dimmi il codice e mettimi una copia del file sul desktop"
+for stato, vuole in (({"sul_pc": False, "nomi_attivi": {"pc_file_leggi"}, "luogo_pc": {"pc": "PC1", "tipo": "sessione"}}, True), ({"sul_pc": False, "nomi_attivi": {"pc_file_leggi"}, "luogo_pc": {"pc": "PC1", "tipo": "progetto"}, "progetto_codice": {"x": 1}}, False),
+                     ({"sul_pc": False, "nomi_attivi": {"leggi_file"}, "luogo_pc": {"pc": "PC1", "tipo": "sessione"}}, False), ({"sul_pc": False, "modo": "piano", "nomi_attivi": {"pc_file_leggi"}, "luogo_pc": {"pc": "PC1", "tipo": "sessione"}}, False),
+                     ({"sul_pc": True, "nomi_attivi": {"pc_file_leggi", "pc_finestre"}, "luogo_pc": {"pc": "PC1", "tipo": "sessione"}}, True)):
+    fai = al_posto_suo.primo_sguardo({**stato, "chiesto": OLMO, "user_message": OLMO})
+    ver((fai == ("pc_file_leggi", {"azione": "cerca", "cerca": "codice vernice salotto"})) is vuole, f"{'si cerca subito' if vuole else 'qui no'}: {sorted(stato['nomi_attivi'])} {stato['luogo_pc']['tipo']} {stato.get('modo', '')}", fai)
+ver(al_posto_suo.primo_sguardo({"sul_pc": False, "nomi_attivi": {"pc_file_leggi"}, "luogo_pc": {"pc": "PC1", "tipo": "sessione"}, "chiesto": "che tempo fa domani?", "user_message": "che tempo fa domani?"}) is None, "una domanda qualunque: niente")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

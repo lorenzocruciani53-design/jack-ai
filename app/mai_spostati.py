@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import al_posto_suo, in_quale_cartella, lavoro_pc
+from . import al_posto_suo, in_quale_cartella, la_vuole_adesso, lavoro_pc
 
 _I = re.IGNORECASE
 _MUOVONO = frozenset(("sposta", "copia", "rinomina", "estrai", "cestina", "comprimi", "annulla", "ripristina", "scrivi", "converti", "unisci", "dividi", "sposta_righe", "cambia_testo", "foglio", "stampa"))
@@ -46,7 +46,7 @@ def _tocca_adesso(stato: dict, chiesto: str) -> bool:
 def da_dividere(stato: dict, intera: str, chiesto: str) -> dict:
     """{"cartella", "file"}: quella che l'app aveva cominciato a dividere, e dove non si e' mosso niente. {} = nessuna."""
     d = stato.get("da_dividere") or {}
-    return d if d and len(d["file"]) >= 3 and _solo_cartelle(stato) and in_quale_cartella.vuole(intera) and _tocca_adesso(stato, chiesto) else {}
+    return d if d and len(d["file"]) >= 3 and _solo_cartelle(stato) and in_quale_cartella.vuole(intera) and _tocca_adesso(stato, chiesto) and not la_vuole_adesso.aspetta(stato) else {}
 
 
 def detta(stato: dict, risposta: str, chiesto: str) -> str:
