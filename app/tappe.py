@@ -183,6 +183,9 @@ _ABBREVIATA = re.compile(r"(?i)(?:\w|sigg?|sigra|ssa|dott|dr|avv|ing|geom|rag|ar
 _POI = re.compile(r"(?i)(?<=,)\s*(?:e\s+|and\s+)?(?:poi|infine|quindi|dopodich[eé]|alla\s+fine|then|finally|after\s+that|luego|después|puis|ensuite|enfin|dann|danach|depois)(?=[\s,])")
 
 
+_COMINCIA_DA_POI = re.compile(r"(?i)[\s,;]{0,40}+(?:(?:e|ed|and)\s{1,40}+)?(?:poi|infine|quindi|dopodich[eé]|alla\s+fine|then|finally|after\s+that|luego|después|puis|ensuite|enfin|dann|danach|depois)(?=[\s,])")
+
+
 def _dalla_frase(prima: str, inizio: int, non_dall_inizio: bool, comando: str, italiano: bool | None = None) -> int:
     """Se nella frase, davanti a questo comando, non ce n'e' un altro, quello che c'e' scritto prima (dove, di che cosa si parla) sta con lui. «Poi, se ti va, dimmi…» no: dimmi sta con quello che ha fatto."""
     da = next((f.end() for f in reversed(list(_FINE_FRASE.finditer(prima))) if f.end() <= inizio and not (f["prima"] and _ABBREVIATA.fullmatch(f["prima"]))), None)
@@ -194,7 +197,7 @@ def _dalla_frase(prima: str, inizio: int, non_dall_inizio: bool, comando: str, i
     if ultimo := next(iter(list(_comandi(davanti, italiano))[-1:]), None):   # «prepara la fattura, poi, sempre nella cartella Fatture, fanne una copia»: la cosa dopo comincia da «poi»
         poi = next(iter(list(_POI.finditer(davanti, ultimo.end()))[-1:]), None)
         return (da or 0) + poi.start() if poi else inizio
-    return da or 0
+    return inizio if _COMINCIA_DA_POI.match(prima[inizio:]) else da or 0
 
 
 _TRA_VIRGOLETTE = re.compile(r"[«“\"'][\x01]{1,80}[»”\"']")

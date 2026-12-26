@@ -118,9 +118,15 @@ def con_altre_parole(stato: dict, nome: str, a: dict, esito) -> tuple[str, dict,
     return nome, {**{k: a[k] for k in ("pc", "mano", "serie") if a.get(k)}, "numero": numero, "nome": qui, "spiegazione": "Apro quella che c'è già"}, f"\n(«{str(a.get('nome'))[:50]}» qui si chiama «{qui}»: ho premuto io quello.)"
 
 
+_LAVORO_FATTO = re.compile(r"\b(?:ho|ha|abbiamo|hanno|avevo)\s(?:gi[aà]\s|appena\s)?(?:cambiat|sistemat|spostat|corrett|rimandat|tolt|rimoss)\w*\b(?!\s(?:il\s|la\s|l['’])?(?:numero|telefono|indirizzo|mail|email|nome|casa|camera|idea))|"
+                           r"\bcambio\s(?!(?:il|la|lo|l['’]|i|le|gli)\b)|\bdev\w{1,4}\scambiare\s(?!(?:la|il|l['’])\s?(?:su[ao]|prenotaz|appunt|sched))", re.I)
+_NE_VUOLE_UNA = re.compile(r"\b(?:torna|tornano|ritorna|vien[ei] anche|vengono anche|anche per|pure per)\b|\b(?:prenot|prend|sistem|trov|riserv)\w{0,6}\s(?:un|una|la|il)\s(?:camer|tavol|post[oi]\b|appuntament|visit|lezion)|"
+                           r"\b(?:registr|segn|annot)\w{0,4}\s(?:l['’]\s?|il\s|la\s|un\s|una\s|un['’]\s?)(?:intervent|lavor|pagament|incass|fattur|ricevut|visit|cambio)", re.I)
+
+
 def cambia_la_sua(chiesto) -> bool:
     """Vuole cambiare o togliere una cosa che nell'elenco c'e' gia', e non parla di aggiungerne."""
-    if not isinstance(chiesto, str) or not _CAMBIA_LEI.search(chiesto[:4000]) or _UNO_NUOVO.search(chiesto[:4000]):
+    if not isinstance(chiesto, str) or not _CAMBIA_LEI.search(_LAVORO_FATTO.sub(" ", chiesto[:4000])) or _UNO_NUOVO.search(chiesto[:4000]) or _NE_VUOLE_UNA.search(chiesto[:4000]):
         return False
     from . import la_sua_riga   # solo qui: si appoggia a tanti altri
     return not la_sua_riga._UNA_NUOVA.search(chiesto[:3000]) and not la_sua_riga.quello_giusto._UN_ALTRO.search(chiesto[:4000]) and not _NUOVA_DOPO.search(chiesto[:4000])
@@ -208,9 +214,10 @@ def verita(stato: dict, chiesto) -> str:
     return f"Attenzione: ne ho aggiunta una nuova, «{nata}», ma quella che volevi cambiare è rimasta com'era: «{sua}»." if nata else ""
 
 
-def _la_sua(elenco: dict) -> tuple[int, str]:
+def _la_sua(elenco: dict, chiesto=None) -> tuple[int, str]:
     """(numero, nome) del link per le cose gia' prese. Il piu' corto: «Il tuo appuntamento», non «Guarda o cambia un appuntamento già preso»."""
-    trovati = sorted(((len(v[1]), n, v[1]) for n, v in elenco.items() if v[0] in ("link", "pulsante", "scheda", "voce di menu") and v[1] and len(v[1]) < 90 and _SUE.search(v[1]) and not _NUOVE.match(v[1])))
+    trovati = sorted(((len(v[1]), n, v[1]) for n, v in elenco.items() if v[0] in ("link", "pulsante", "scheda", "voce di menu") and v[1] and len(v[1]) < 90 and _SUE.search(v[1]) and not _NUOVE.match(v[1])
+                      and (chiesto is None or _LO_TOGLIE.search(chiesto[:4000]) or not _LO_TOGLIE.search(v[1]) or _LO_SPOSTA.search(v[1]))))
     return (trovati[0][1], trovati[0][2]) if trovati else (0, "")
 
 
@@ -228,7 +235,7 @@ def strada(stato: dict, nome: str, a: dict, chiesto) -> tuple[str, dict, str]:
     if nome == "pc_browser_clicca" and _SUE.search(suo) and not _NUOVE.match(suo) or any(v[0] in dato_rimasto._CAMPI and _CODICE.search(v[1]) for v in elenco.values()):   # ci sta andando, o ci e' gia'
         viste.add(mano)
         return nome, a, ""
-    numero, sua = _la_sua(elenco)
+    numero, sua = _la_sua(elenco, chiesto)
     in_fondo = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1] and not dato_rimasto._NON_UN_MODULO.search(v[1])]
     di_nuove = nome == "pc_browser_clicca" and tipo in ("link", "pulsante", "scheda", "voce di menu", "") and _NUOVE.match(suo) or tipo in (*dato_rimasto._CAMPI, "menu a tendina", "casella", "scelta") and any(map(_NUOVE.match, in_fondo))
     if not sua or not di_nuove:

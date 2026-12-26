@@ -785,6 +785,10 @@ def manca(stato: dict, risposta) -> str:
     if not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or not isinstance(risposta, str):
         return ""
     detti, chiede = stato.setdefault("rimandato", []), azioni_pc.domanda_vera(risposta)
+    if stato.get("gia_concluso"):
+        from . import gia_concluso   # solo qui: quasi nessuna risposta ci arriva
+        if gia_concluso.solo_un_si(estranei._richiesta(stato)):   # era gia' fatto: non c'e' niente che manca
+            return ""
     for quale, controllo in _CONTROLLI.items():
         if chiede and quale not in _ANCHE_SE_CHIEDE:   # «Quale Marco?»: aspetta lui. «La bici 12 non c'e': vuoi cercarne un'altra?», con la bici 12 li' davanti, no
             continue
@@ -820,6 +824,9 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta
     if stato.get("sul_pc"):
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
+        if stato.get("gia_concluso"):   # il modulo era gia' partito, e non gliel'ho fatto rimandare
+            from . import gia_concluso
+            risposta = gia_concluso.verita(stato, risposta)
         from . import l_ho_fatto_io
         risposta = l_ho_fatto_io.verita(stato, risposta)
         risposta = tariffa_per_righe.dillo(stato, pezzi_per_prezzo.dillo(stato, risposta))

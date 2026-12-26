@@ -160,6 +160,16 @@ def _quasi_uguali(prima, adesso) -> bool:
     return len(p) > 5 and len(p & a) * 3 >= len(p) * 2
 
 
+_NEL_TITOLO = frozenset("lettera lettere foglio fogli documento documenti file tabella elenco lista richiesta copia versione definitivo definitiva finale corretto corretta corretti nuovo nuova aggiornato aggiornata word excel pdf del della dei "
+                        "delle degli per con dal dalla alla allo agli sul sulla the and for".split())
+
+
+def _due_titoli(uno: str, altro: str) -> bool:
+    """«Presenze gennaio» e «Presenze febbraio», «Attestato Anna» e «Attestato Marco»: ognuno ha una parola sua."""
+    u, a = ({p for p in re.findall(r"\d+|[^\W\d_]{3,}", liscio(t)) if p not in _NEL_TITOLO} for t in (uno, altro))
+    return bool(u - a) and bool(a - u)
+
+
 def lo_stesso(stato: dict, tipo: str, argomenti: dict, uno: bool) -> str:
     """Il titolo del documento di prima, se questo e' quello, rifatto con un titolo un po' diverso: «Lettera richiesta rifacimento corsi» e un attimo dopo «Richiesta rifacimento corsi scaduti» restavano due, e
     l'utente di lettere ne aveva chiesta una (26/12/2026). "" = e' un altro documento."""
@@ -172,7 +182,7 @@ def lo_stesso(stato: dict, tipo: str, argomenti: dict, uno: bool) -> str:
     for quale, prima in creati.items():
         quello = quale[len(tipo) + 1:] if quale.startswith(tipo + " ") else ""
         parole = _parole([quello])
-        if parole and suoi and len(parole & suoi) * 2 >= min(len(parole), len(suoi)) and len(parole & suoi) > 1 and prima and _quasi_uguali(prima, adesso) and not di_un_altro(prima, adesso):
+        if parole and suoi and not _due_titoli(titolo, quello) and len(parole & suoi) * 2 >= min(len(parole), len(suoi)) and len(parole & suoi) > 1 and prima and _quasi_uguali(prima, adesso) and not di_un_altro(prima, adesso):
             uguali.append(quello)
     return uguali[0] if len(uguali) == 1 else ""
 

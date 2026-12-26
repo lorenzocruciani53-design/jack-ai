@@ -27,6 +27,7 @@ _AVVISA = re.compile(r"\b(?:gia|esist\w*|lo stesso|comunque|ugualmente|attenzion
                      r"bereits|schon|trotzdem|achtung|warnung|verlor\w+|verlier\w+|ohne|fehl\w+|nicht|deja|quand meme|attention|perdu\w*|sans|manqu\w+|pas|ya|de todos modos|atencion|sin|falta\w*|no se|ja|mesmo assim|atencao|sem|nao)\b")
 # Quello che l'app non accetta mai da sola: toglie, sostituisce, paga, manda, stampa, chiude, installa, spegne.
 _NON_DA_SOLA = re.compile(r"\b(?:elimin|cancell|rimuov|rimoss|togli|tolg|svuot|azzer|ripristin|annull|cestin|scart|sovrascri|sostitu|rimpiazz|unisc|unire|pagare|paga\b|paghi|addebit|bonific|acquist|comprar|ordinare|ordina\b|invi|mand|sped|inoltr|"
+                          r"trasfer|versa(?:re|\b)|prelev|rinnov|attiv|accett|firm|emett|trasmett|disdi|disdett|revoc|archivi|sald(?:a|are)\b|scalat|charg|transfer|renew|subscrib|sign\b|uberweis|zahl|abbuch|kundig|absag|uberschreib|ecras|regl|debit|vir(?:er|ement)|transfer|cobr|sobrescrib|"
                           r"pubblic|condivid|e?-?mail|sms|messagg|whatsapp|stamp|chiud|uscir|esci|abbandon|spegn|riavvi|install|disinstall|password|licenz|format|blocc|"
                           r"delet|remov|clear|reset|discard|overwrit|replac|merg|pay\b|purchas|buy|order|send|submit|publish|share|print|clos|quit|exit|leav|shut|restart|"
                           r"losch|loesch|entfern|ersetz|bezahl|kauf|bestell|send|schick|druck|schliess|beend|supprim|effac|remplac|payer|achet|envoy|imprim|ferm|quitt|borr|reemplaz|pagar|comprar|envi|imprim|cerr|salir|apag|exclu|substitu|fech|sair)")
@@ -53,6 +54,8 @@ def _l_ultimo_gesto(stato: dict) -> tuple[str, str]:
         if not isinstance(f, (list, tuple)) or len(f) != 3 or f[0] not in _GESTI:
             continue
         nome, a, esito = f[0], str(f[1]), str(f[2])
+        if re.match(r"\s*NON (?:PREMUTO|CLICCATO|FATTO)\b", esito):
+            continue
         if _NON_ANDATA.match(esito):
             return "", ""
         if nome == "pc_passi":
@@ -100,7 +103,10 @@ def e_la_sua(stato: dict, domanda: str, premuto: str, tutto) -> bool:
         return False
     soldi, detti = ({_cifra(a or b) for a, b in _SOLDI.findall(t)} for t in (_scritte(stato), tutto[:8000]))
     numeri, suoi = (set(re.findall(r"(?<![\d.,:/])\d{1,6}(?![\d:/])", _SOLDI.sub(" ", t))) for t in (domanda, tutto[:8000]))   # «Mandare in riparazione la bici 1?», e lui aveva detto la 12 (visto il 25/12/2026)
-    return not (soldi and detti and not soldi & detti) and not (numeri and suoi and not numeri & suoi)
+    if re.search(r"\b(?:tutt[iae]|all|alle|tous|toutes|todos|todas)\b", piano) and not re.search(r"\b(?:tutt[iae]|all|alle|tous|toutes|todos|todas)\b", detto) or len(piano.split()) + 3 < len(scritte.split()):   # vale per tutti, o prima della domanda dice un'altra cosa
+        return False
+    lunghi, di_lui = (set(re.findall(r"\d{7,16}", re.sub(r"(?<=\d)[ .-](?=\d)", "", t))) for t in (domanda, tutto[:8000]))   # «333 5550120» non e' «333 5550102»
+    return not (soldi and detti and not soldi & detti) and not (numeri and suoi and not numeri & suoi) and not (lunghi and di_lui and not lunghi & di_lui)
 
 
 def _di_lui(stato: dict, domanda: str, premuto: str, detto: str) -> bool:
@@ -146,7 +152,7 @@ def manca(stato: dict, risposta, tutto) -> str:
     if sua and stato.get("risposte_dall_app", 0) < MASSIMO:
         stato["da_rispondere"] = fai
     chiama = json.dumps({"nome": si}, ensure_ascii=False)
-    return (f"il programma aspetta ancora una risposta: «{domanda[:200]}», con «{si[:30]}» e «{no[:30]}». Non l'ha premuto nessuno, quindi non e' cambiato niente. Se e' quello che ha chiesto l'utente premi «{si[:30]}» "
+    return (f"il programma aspetta ancora una risposta: «{domanda[:200]}», con «{si[:30]}» e «{no[:30]}». Non l'ha premuto nessuno, quindi quest'ultima cosa non e' ancora fatta. Se e' quello che ha chiesto l'utente premi «{si[:30]}» "
             f"(pc_clicca_elemento {chiama}), se no «{no[:30]}», e rispondi con quello che compare.")
 
 
@@ -159,12 +165,17 @@ def premi(stato: dict) -> tuple[str, dict] | None:
     return fai
 
 
+def _solo_guardato_prima(stato: dict) -> bool:
+    from . import quale_dei_due   # solo qui: si appoggia a tante altre
+    return quale_dei_due._solo_girato({**stato, "fatti_pc": list(stato.get("fatti_pc") or ())[:-1], "gesti_di_fila": list(stato.get("gesti_di_fila") or ())[:-1]})
+
+
 def verita(stato: dict, risposta) -> str:
     """E' ancora li', e la risposta non lo dice."""
     domanda, si, _no, _premuto = aperta(stato)
     if not domanda or not isinstance(risposta, str) or lo_ammette.ammette(risposta, si) or risposta.rstrip(" \n»”\")*_`").endswith("?"):
         return ""
-    return f"Attenzione: il programma chiede ancora «{domanda[:160]}», e non ho risposto. Per ora non è cambiato niente."
+    return f"Attenzione: il programma chiede ancora «{domanda[:160]}», e non ho risposto" + (". Per ora non è cambiato niente." if _solo_guardato_prima(stato) else ": quest'ultima cosa non è ancora fatta.")
 
 
 # ---- «Cliccato «Yes». (CONTROLLO: ...)», scritto all'utente

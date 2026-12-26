@@ -277,6 +277,8 @@ def segna(stato: dict, esito, chiesto, tutto=None) -> str:
         return menu
     viste = stato.setdefault("tabelle_viste", {})
     t = viste.setdefault(titolo, {"prima": dict(righe), "adesso": {}})
+    vista = re.findall(r"(?m)^\s*\d+\. (?:menu a tendina: [^\n]{0,80}?\(contiene «[^»\n]*»\)|scheda: [^\n]{0,80}\(aperta\))", esito[:60_000])
+    t["altra_vista"] = t.get("altra_vista") or t.setdefault("vista", vista) != vista
     if len(viste) > 12:
         viste.pop(next(iter(viste)))
     from . import quello_che_ha_gia   # solo qui: si appoggia a questo

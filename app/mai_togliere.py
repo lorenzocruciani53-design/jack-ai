@@ -16,7 +16,7 @@ from .quale_riga import liscio
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
 _TASTI = ("pc_premi_tasti", "pc_browser_tasti")
 _VERBO = (r"(?:elimina(?:re)?|cancella(?:re)?|rimuov(?:i|ere)|togli(?:ere)?|cestina|butta(?: via)?|svuota|disdici|delete|remove|erase|trash|supprimer|effacer|retirer|enlever|eliminar|borrar|quitar|suprimir|excluir|apagar|remover)")
-_TOGLIE = re.compile(rf"\W{{0,3}}(?:{_VERBO}|(?:sposta|metti|move|mover|d[eé]placer)\s(?:nel|to|a|vers|para)\s?(?:the\s|la\s|o\s)?(?:cestino|trash|(?:recycle )?bin|papelera|corbeille|lixeira)|"
+_TOGLIE = re.compile(rf"\W{{0,3}}(?:{_VERBO}|(?:cestino|trash|bin|papierkorb|corbeille|papelera|lixeira)\W{{0,3}}\Z|(?:sposta|metti|move|mover|d[eé]placer)\s(?:nel|to|a|vers|para)\s?(?:the\s|la\s|o\s)?(?:cestino|trash|(?:recycle )?bin|papelera|corbeille|lixeira)|"
                      rf"(?:annulla|cancel|annuler|anular|cancelar)\s(?:(?:il|la|lo|le|i|gli|the|your|this|el|o|a)\s|l['’])?{quello_che_ha_gia._COSA}\w{{0,8}})(?![\w'’])|\W{{0,3}}(?:[\wäöüß]{{2,20}}\s){{0,3}}(?:löschen|entfernen|stornieren)(?!\w)", re.I)
 _SOLO_IL_VERBO = re.compile(rf"\W{{0,3}}(?:{_VERBO}|löschen|entfernen)\W{{0,3}}\Z", re.I)
 # «Rimuovi filtri», «Cancella ricerca», «Rimuovi sfondo»: li' non si perde niente di suo.
@@ -26,8 +26,9 @@ _CALCOLA = re.compile(r"(?i)calcolatric|calculator|rechner|calculatrice|calculad
 _NE_PARLA = re.compile(
     r"\b(?:(?:l[oaie]|vi|ti) cancello\b|elimin|cancell(?![oi]\b)|rimuov|rimoss|togl|tolg|tolt[oaie]\b|lev(?:a|are|ami|al[oaie]|ate|iamo)\b|butt(?!o\b|\w* (?:giu|dentro|un occhio|l'occhio)\b)|cestin|svuot|(?:ri)?puli(?:sci|scimi|re|scil[oaie])\b|(?:fai|fare|fammi|facciamo) (?:un po' di )?pulizia|sgomber|"
     r"liber(?:are|ami|al[oaie]|iamo)\b|disdi|disdett|annull|revoc|rinunci|(?:si|mi|ci) (?:e |sono |vuole |voglio )?ritir\w+ (?:da|dal|dalla|dai)\b|ritir\w+ (?:la|l'|dal|dalla|dall')\s?(?:domand|candidatur|iscrizion|cors|gar)|disiscri|scart|esclud|depenn|smett|"
-    rf"doppi(?:on|a\b|e\b|o\b(?! clic))|duplicat|ripetut|di troppo|(?:due|tre) volte|twice|zweimal|deux fois|dos veces|duas vezes|(?:rig[ah]\w?|copi[ae]|{quello_che_ha_gia._COSA}\w{{0,8}}) in piu\b|azzer|"
-    r"sostitu|rimpiazz|rifa(?:i|llo|lla|mmi)?\b|da capo|da zero|ricominci|archivia(?:re|mi|l[oaie])?\b|disattiv|disinstall|scolleg|"
+    rf"doppion|(?<!camera )(?<!stanza )(?<!una )(?<!in )doppi(?:a|e|o)\b(?! (?:clic|uso|matrimonial|con|su|al|per))|duplicat|ripetut|di troppo|(?<!aggiungi una )(?<!aggiungi un )(?<!metti una )(?<!scrivi una )(?:rig[ah]\w?|copi[ae]|{quello_che_ha_gia._COSA}\w{{0,8}}) in piu\b|azzer|"
+    r"\bfa\w{0,4} sparire|\bfa\w{0,4} fuori\b|\bnon (?:viene|verra|arriva|serve|ci sara|partecipa|si ferma|si fa)\b(?! (?:il|l'|la|alle|prima|dopo|da sol))|\bvia dal|\bscancell|\bsaltat[ao]\b|"
+    r"(?:sostitu|rimpiazz)\w*\b(?! (?:\w+ ){0,2}(?:telefono|numero|indirizzo|nome|cognome|mail|email|data|importo|prezzo|nota|orario))|rifa(?:llo|lla|mmi)\b|rifai\b(?! (?:il cont|i cont|la somm))|da capo|da zero|ricominci|archivia(?:re|mi|l[oaie])?\b|disattiv|disinstall|scolleg|"
     r"delet|remov|eras(?:e|ing)|cancel(?!l[oi]\b)|trash|get rid|discard|clean|empt[yi]|uninstall|unsubscrib|withdraw|replac|"
     r"losch|entfern|streich|stornier|absag|kundig|aufraum|abmeld|deinstall|ersetz|"
     r"supprim|effac|enlev|retir|annul|nettoy|doublon|remplac|desabon|resili|jeter\b|jette\b|"
@@ -37,8 +38,8 @@ _NE_PARLA = re.compile(
     r"(?! (?:di|del|il \d|l'\d|alle|dal|dalle|a |\d))|"
     r"\bno longer\b|(?:\bnot?|n't) [\w' ]{1,40}any ?more\b|\bnicht mehr\b|\bne [\w' ]{1,40}plus\b|\bya no\b|\bnao [\w' ]{1,40}mais\b|"
     r"\b(?:tieni|tenere|tenga|lascia|lasciare|mantieni|restino|rimangano|devono restare|devono rimanere) (?:\w+ ){0,2}?solo\b|\b(?:keep|leave) only\b|\bonly keep\b|\bnur noch\b|\bsolo deja\b|\bdeixa so\b|"
-    r"\bspost\w* (?:(?!\bda)[\w']+ ){0,6}?(?:(?:da|dal|dai|dalla|dalle|dagli)\b|dall')(?! ?\d) ?[\w' ]{1,60}?\b(?:a|al|ai|alla|alle|agli|in|nel|nella|nei|tra|fra)\b")
-_SCELTA = re.compile(r"\((?:[^()«»\n]{0,60}, )?scelta(?:, [^()«»\n]{0,60})?\)(?:\s*\[[^\]\n]{1,30}\])?\s*\Z")
+    r"\bspost\w* (?:(?!\bda)[\w']+ ){0,6}?(?:(?:da|dal|dai|dalla|dalle|dagli)\b|dall')(?! ?(?:\d|camera|stanza|tavol|post[oi]\b|lune|marte|merco|giove|vene|saba|dome|matti|pomer|sera)) ?[\w' ]{1,60}?\b(?:a|al|ai|alla|alle|agli|in|nel|nella|nei|tra|fra)\b")
+_SCELTA = elenco_visto.SCELTA
 _DI = re.compile(r" \(di: ([^()\n]{1,200})")
 _CANC = re.compile(r"(?i)\W{0,4}(?:(?:shift|maiusc)\s?\+\s?)?(?:canc|cancella|delete|del|entf|suppr|supr)\W{0,4}\Z")
 _INVIO = re.compile(r"(?i)\W{0,4}(?:invio|enter|return|entr[eé]e|eingabe|intro|y|s)\W{0,4}\Z")
@@ -69,7 +70,11 @@ def _messa_da_jack(stato: dict, riga: list[str], sul_sito: bool) -> bool:
     """La sta correggendo: quella riga (o quel prodotto nel carrello) l'ha aggiunta lui in questa richiesta."""
     gesti = quale_dei_due._gesti(stato)
     if sul_sito:
-        return any(n == "pc_browser_clicca" and _AGGIUNGE.search(f"{a} {e[:300]}") for n, a, e in gesti)
+        if not any(n == "pc_browser_clicca" and _AGGIUNGE.search(f"{a} {e[:300]}") for n, a, e in gesti):
+            return False
+        messe = stato.get("messe_sul_sito") or []   # di che cosa era ogni «Aggiungi al carrello» che ha premuto; "" = li' non c'era scritto
+        sua = {p for p in re.findall(r"\w{3,}", liscio(" ".join(riga)))}
+        return not messe or not sua or any(not m or len(sua & m) * 2 >= min(len(sua), len(m)) for m in messe)
     nate = [[str(c) for c in (t.get("ultima") or {}).get(t["nata"], ())] for t in (stato.get("tabelle_viste") or {}).values() if isinstance(t, dict) and t.get("nata")]
     if nate:
         return bool(riga) and any({liscio(c) for c in riga if c} <= {liscio(c) for c in n} for n in nate)
@@ -77,7 +82,10 @@ def _messa_da_jack(stato: dict, riga: list[str], sul_sito: bool) -> bool:
     return bool(riga and stato.get("concluso")) and any(len(c) >= 4 and re.search(r"[^\W\d_]{3}", c) and liscio(c) in scritti for c in riga[:3])
 
 
-_AGGIUNGE = re.compile(r"(?i)\b(?:aggiung|metti|inserisci|add\b|hinzuf|ajout|a[ñn]ad|agreg|adicion|carrello|cart\b|basket|warenkorb|panier|carrito|carrinho)")
+_AGGIUNGE = re.compile(r"(?i)\b(?:aggiung|metti|inserisci|add\b|hinzuf|ajout|a[ñn]ad|agreg|adicion)")
+
+
+_STA_PER_TOGLIERE = re.compile(r"(?i)\b(?:verr|sar|stai per|will\b|about to\b|wird\b|sera\b)\w*[^.!?\n]{0,60}\b(?:elimin|cancell|rimoss|rimuov|tolt|pers[oaie]\b|delet|remov|gel[öo]scht|entfernt|supprim)")
 
 
 def _domanda(stato: dict, elenco: dict, web: bool) -> tuple[str, str]:
@@ -86,6 +94,7 @@ def _domanda(stato: dict, elenco: dict, web: bool) -> tuple[str, str]:
     if len(elenco) > 40:
         return "", ""
     chiede = next((d.strip() for s in scritte for d in vietato._DOMANDA.findall(s) if re.search(rf"(?i)\b(?:{_VERBO}|l[oö]schen|entfernen|stornieren|annullare (?:il|la|l['’])|elimin|cancell|delet|remov)", d) and not _NON_DATI.search(d)), "")
+    chiede = chiede or next((" ".join(s.split())[:160] for s in scritte if _STA_PER_TOGLIERE.search(s) and not _NON_DATI.search(s)), "")
     no = next((f"«{v[1][:30]}», il numero {n}" for n, v in elenco.items() if v[0] in ("pulsante", "link") and vietato.NO.match(v[1])), "") if chiede else ""
     return chiede, no
 
@@ -112,6 +121,8 @@ def fermo(stato: dict, nome: str, a: dict, tutto) -> str:
             return ""
         chiede, no = _domanda(stato, elenco, web) if vietato.SI.match(suo) or _TOGLIE.match(suo) else ("", "")
         di = g[1] if (g := _DI.search(crude.get(numero, ""))) else ""
+        if web and _AGGIUNGE.search(suo):
+            stato.setdefault("messe_sul_sito", []).append({p for p in re.findall(r"\w{3,}", liscio(di))})
         if not chiede:
             ultimo = suo.split(" > ")[-1]
             if not _TOGLIE.match(ultimo) or _NON_DATI.search(ultimo) or _CALCOLA.search(str((stato.get("titoli_pc") or [""])[-1])):

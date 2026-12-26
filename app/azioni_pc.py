@@ -549,6 +549,8 @@ def _a_punti(testo: str) -> str:
         return ""
     punti = [_POI.sub("", re.sub(r"^\s*(?:[-*•–]|\d{1,2}[.)])\s+", "", r).strip(" *?.;,")) for r in m[2].splitlines() if r.strip()]
     verbi = [p.split()[0].lower() if p.split() else "" for p in punti]
+    if any(not _POI.match(re.sub(r"^\s*(?:[-*•–]|\d{1,2}[.)])\s+", "", r).strip(" *")) for r in [r for r in m[2].splitlines() if r.strip()][1:]):
+        return ""
     if not verbi or len(set(verbi)) < len(verbi) or any(v in ("o", "oppure", "or", "altrimenti", "invece") for v in verbi):
         return ""
     return f"{' '.join(m[1].split())} {punti[0][:140]}?"

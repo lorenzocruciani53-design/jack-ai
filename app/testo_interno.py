@@ -171,7 +171,9 @@ def senza_arnesi(testo: str, chiesto: str = "", usati=()) -> str:
         return fuori
     if (m := _DEFINITIVA.search(fuori)) and _ARNESE.search(fuori[:m.start()]) and len(re.sub(r"\W", "", fuori[m.end():])) > 20:
         fuori = fuori[m.end():]
-    righe = [r for r in _COL_SUO_ARNESE.sub("", fuori).split("\n") if not _ARNESE.search(r)]
+    # la riga che lo nomina va via; se nella stessa riga ci sono altre frasi, restano quelle
+    restano = lambda r: " ".join(f for f in re.split(r"(?<=[.!?])\s", r) if not _ARNESE.search(f) and len(re.sub(r"\W", "", f)) > 8)  # noqa: E731
+    righe = [x for r in _COL_SUO_ARNESE.sub("", fuori).split("\n") if (x := r if not _ARNESE.search(r) else restano(r)) or not r.strip()]
     sul_pc = any(str(u).startswith("pc_") for u in usati)
     via = lambda f: _SI_DIFENDE.search(f) or sul_pc and _GLI_STRUMENTI.search(f)  # noqa: E731
     righe = ["".join(f for f in re.split(r"(?<=[.!?])(?=\s)", r) if not via(f)).lstrip(" ") if via(r) else r for r in (_COI_SUOI_DATI.sub("", r) if sul_pc else r for r in righe)]
@@ -371,7 +373,7 @@ def senza_la_domanda(testo: str, chiesto: str = "") -> str:
 
 
 # «Cliccato «Yes». (CONTROLLO: ...)», «Prenotazione salvata. (CONTROLLO: ...) Adesso, finestra «Locanda» (usa questi numeri): 1. voce di elenco...»: il testo di uno strumento, mandato all'utente (26/12/2026).
-_NOTA_DEL_PC = re.compile(r"\s?\((?:CONTROLLO|SENZA EFFETTO): [^\n]{0,1500}?\.\)(?=\s|$)|\s?\((?:CONTROLLO|SENZA EFFETTO): [^\n]{0,1500}")
+_NOTA_DEL_PC = re.compile(r"\s?\((?:CONTROLLO|SENZA EFFETTO): [^\n]{0,1500}?\.\)(?=\s|$)|\s?\((?:CONTROLLO|SENZA EFFETTO): [^\n)]{0,1500}(?=\n|\Z)")
 _ELENCO_DEL_PC = re.compile(r"\n?\s?\bAdesso, finestra «[^»\n]{1,200}»(?: \(usa questi numeri[^)\n]{0,80}\))?:?(?:\s{1,4}\(Tabella, colonne: [^\n]{0,400}\))?(?:\s{1,4}\d{1,4}\. [^\n]{0,600}){0,300}")
 _GESTO_NUDO = re.compile(r"\A\W{0,4}(?:Cliccato|Premuto|Scritto|Selezionato) «[^»\n]{1,200}»\.?\s{0,3}(?=\n|\(|\Z)")
 
@@ -389,13 +391,34 @@ def senza_note_del_pc(testo: str) -> str:
     return fuori if _lettere(fuori) > 5 else testo
 
 
+_LE_NOTE_SUE = re.compile(r"\[Nota dell['’]app:[^\]\n]{0,1500}\][ \t]*\n?")
+_NON_L_HA_FATTO = re.compile(r"(?m)\A[*_ ]{0,4}NON (?:FATTO|ESEGUITO|CAMBIATO|CREATO|SCRITTO|CLICCATO|PREMUTO|MANDATO)(?: ANCORA)?[*_]{0,3}:[*_]{0,3}[ \t]*")
+_SUL_SERVER = re.compile(r"(?:\b(?:in|su|at|to|under|nel percorso|al percorso)\s+)?(?:[*]{0,2}[`«\"]/(?:home|opt)/render/(?:[^\n/`»\"]{1,80}/){0,12}(?P<fra>[^\n/`»\"]{1,120}\.\w{2,5})[`»\"][*]{0,2}|/(?:home|opt)/render/(?:[\w.@-]{1,80}/){0,12}(?P<file>[^\s/`»\"*]{1,120}\.\w{2,5}))")
+# «Ho usato crea_file per preparare la lettera»: «Ho preparato la lettera»
+_HA_USATO = re.compile(r"\b(?P<ho>[Hh]o|[Aa]bbiamo) (?:usato|utilizzato|chiamato) (?:lo strumento |la funzione |il comando )?[`«*]{0,3}[a-z]{2,20}(?:_[a-z]{2,20}){1,4}[`»*]{0,3} (?:per|e poi per) (?P<verbo>[a-z]{3,16}(?:are|ere|ire))(?= )")
+_COM_E_ANDATA = {"scrivere": "scritto", "leggere": "letto", "mettere": "messo", "aprire": "aperto", "chiudere": "chiuso", "aggiungere": "aggiunto", "fare": "fatto", "chiedere": "chiesto", "prendere": "preso", "correggere": "corretto", "rendere": "reso",
+                 "dividere": "diviso", "raccogliere": "raccolto", "togliere": "tolto", "vedere": "visto", "riempire": "riempito", "rimuovere": "rimosso"}
+
+
+def _senza_parole_sue(testo: str) -> str:
+    """«[Nota dell'app: …]», «NON FATTO:», «/home/render/…», «Ho usato crea_file per preparare…»: parole che servono all'app, e all'utente non dicono niente."""
+    if "```" in testo:
+        return testo
+    fatto = lambda m: f"{m['ho']} {_COM_E_ANDATA.get(m['verbo']) or (m['verbo'][:-3] + {'are': 'ato', 'ire': 'ito', 'ere': 'uto'}[m['verbo'][-3:]])}"  # noqa: E731
+    fuori = _HA_USATO.sub(fatto, _SUL_SERVER.sub(lambda m: ("come " if m[0][0] not in "/`«\"*" else "") + f"«{m['fra'] or m['file']}»", _LE_NOTE_SUE.sub("", testo)))
+    if m := _NON_L_HA_FATTO.match(fuori):
+        resto = fuori[m.end():]
+        fuori = "Non l'ho fatto: " + resto if resto.strip() else fuori
+    return fuori if len(re.sub(r"\W", "", fuori)) > 5 else testo
+
+
 def da_mostrare(messages, testo):
     """La risposta finita, senza le scuse a un controllo di Jack, senza i suoi appunti, e detta a chi legge."""
     if not isinstance(testo, str):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "").split(_TAPPA, 1)[0]
-    testo = senza_note_del_pc(testo)
+    testo = senza_note_del_pc(_senza_parole_sue(testo))
     testo = senza_la_domanda(senza_se(_non_a_chi_controlla(messages, senza_scuse(testo) if _dopo_un_controllo(messages) else testo), chiesto), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return del_tu(messages, senza_etichetta(senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto), chiesto)

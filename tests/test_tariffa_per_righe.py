@@ -20,6 +20,8 @@ def ai(no=MIE, boh=(), rovina=None):
     chieste = []
 
     async def chiedi(m, gettoni):
+        if T.conti._DIVERSO in str(m[-1]["content"]):   # «lo vuole in un altro modo?»: no
+            return T.conti.tutte_no(m)
         chieste.append(m)
         rr = m[1]["content"].split("ELENCO:\n")[1].splitlines()
         r = "\n".join(f"{x.split('.')[0]} " + ("?" if any(n in x.lower() for n in boh) else "NO" if any(n in x.lower() for n in no) else "SI") for x in rr)
@@ -148,7 +150,7 @@ class _Corre:
         prima, mia = K.R._una_riga, ai()[0]
 
         async def riga(m, *a, **k):
-            return await mia(m, 0) if "ELENCO:" in str(m[-1]["content"]) else await prima(m, *a, **k)
+            return await mia(m, 0) if "ELENCO:" in str(m[-1]["content"]) or T.conti._DIVERSO in str(m[-1]["content"]) else await prima(m, *a, **k)
         K.R._una_riga = riga
         return asyncio.run(cosa)
 

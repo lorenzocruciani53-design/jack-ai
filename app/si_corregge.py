@@ -395,7 +395,7 @@ def _ora_detta(h: int, minuti: int) -> str:
 
 
 # «Alle 8 e 45, anzi facciamo 8 e 30»: poco prima parlava gia' di un'ora coi minuti.
-_GIA_UN_ORA = re.compile(r"\b(?:alle|dalle|delle|ore|le) (?:[01]?\d|2[0-4]) ?(?:[:.] ?[0-5]\d|e (?:[0-5]?\d|mezz[ao]|un quarto|(?:3|tre) quarti)|meno )[^.!?\n]{0,40}$")
+_GIA_UN_ORA = re.compile(r"\b(?:alle|dalle|delle|ore|le) (?:[01]?\d|2[0-4]) ?(?:[:.] ?[0-5]\d|e (?:[0-5]?\d|mezz[ao]|un quarto|(?:3|tre) quarti)|meno )[^.!?\n\d]{0,40}(?:\b(?:alle|dalle|le|ore) \d{1,2}(?! ?(?:euro|€|person|post|pezz|copi))[^.!?\n\d]{0,20})?$")
 
 
 def _come_ore(m: re.Match) -> str:

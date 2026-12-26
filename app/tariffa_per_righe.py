@@ -24,13 +24,13 @@ _TARIFFE = (re.compile(rf"(?<![\d.,]){_N}\s?(€|euro|eur|centesimi|cent)\s?(?:/
             re.compile(rf"(?<![\d.,])(\d{{1,3}}[.,]\d{{2}})()\s?(?:/\s?|(?:a|al|per ogni|per|ogni)\s)({_KM})\b"))
 _NON_UNITA = re.compile(r"(?:or[ae]|hours?|h|stunde|heure|hora|giorn[oi]|day|notte|nott[ei]|mes[ei]|month|ann[oi]|settiman[ae]|week|person[ae]|testa|kg|chil[oi]|litr[oi]|uno|una|cadauno|ciascuno|pezz[oi]|volta|the|il|la|lo|un|ogni|me|te|lui|lei)\Z")
 _VUOLE = re.compile(r"\bquant[oi]\b|\bcalcol\w{1,6}|\bi?l?\s?cont[oi]\b|\brimbors\w{1,6}|\bimporto\b|\btotale\b|\bhow much\b|\bwie ?viel\b|\bcombien\b|\bcuanto\b")
-_ALTRO_CONTO = re.compile(r"\b(?:piu|meno|anticip\w*|gia (?:dat|pagat|avut|pres)\w*|pedagg\w*|parchegg\w*|doppi[oa]|meta|franchigi\w*|prim[ie]|succes+iv\w*|plus|minus|(?:dal|entro il|prima del|dopo il|tra il|fra il|fino al|from)\s\d)\b|\b(?:dall|dell)['’]\s?\d")
+_ALTRO_CONTO = re.compile(r"\b(?:andata|ritorno|raddoppi\w*|moltiplic\w*|(?:due|2) volte|per due|arroton\w*|divid\w*|divis[oaie]|settiman\w*|(?:mese|anno) (?:scorso|passato)|(?:scorso|ultim[oa]) (?:mese|anno)|trimestr\w*|semestr\w*|ieri|ultim[ieoa]|gia (?:chiest|incassat|avut|fatturat)\w*|(?:tranne|esclus[oaie]|eccetto|salvo|senza|a parte) (?:\w{1,8} ){0,3}(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)|(?:da|dal|from) (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)|piu|meno|anticip\w*|gia (?:dat|pagat|avut|pres)\w*|pedagg\w*|parchegg\w*|doppi[oa]|meta|franchigi\w*|prim[ie]|succes+iv\w*|plus|minus|(?:dal|entro il|prima del|dopo il|tra il|fra il|fino al|from)\s\d)\b|\b(?:dall|dell)['’]\s?\d")
 # In una riga: la quantita' scritta non e' quella da contare, o non si sa.
-_INCERTA = re.compile(r"\?|[x×]\s?\d|\b(?:a tratta|per tratta|a viaggio|l['’]un[oa]|ciascun\w*|cadaun\w*|volte|idem|uguale|come sopra|stess[oaie]|circa|forse|pressappoco|annullat\w*|saltat\w*|rimandat\w*|rinviat\w*|non|dovev\w*|"
+_INCERTA = re.compile(r"\?|(?:\+|\bpiu|\be anche|\bpoi)\s?(?:il\s)?ritorno\b|\b(?:altrettant\w*|sol[oa] andata|disdett\w*|rimborsat\w*|pagat\w*|res[eio]|rott[eaio]|restituit\w*|omaggi\w*|regalat\w*|gratis|due|tre|quattro|cinque|sei|dieci|venti)\b|[x×]\s?\d|\b(?:a tratta|per tratta|a viaggio|l['’]un[oa]|ciascun\w*|cadaun\w*|volte|idem|uguale|come sopra|stess[oaie]|circa|forse|pressappoco|annullat\w*|saltat\w*|rimandat\w*|rinviat\w*|non|dovev\w*|"
                       r"invece|anziche|di cui|meta|ogni|con un litro|da pagare|gia|contachilometri|each way|cancel\w*|about|not|maybe)\b")
 # Una riga senza quantita' che pero' cambia il conto.
 _VALE_PER_ALTRE = re.compile(r"\d|\b(?:non|tranne|eccetto|esclus\w*|togli\w*|tolt\w*|aggiun\w*|meno|piu|compres\w*|doppi\w*|idem|uguale|tutt[ieoa]|ogni|circa|gia|not|except|all|every)\b")
-_DAVANTI = re.compile(r"\A\W{0,4}(?:(?:lun|mar|mer|gio|ven|sab|dom|mon|tue|wed|thu|fri|sat|sun)[a-z]{0,6}\.?\s{1,2}\d{1,2}\b|\d{1,2}\s?[-–:)](?=\s))")   # «lun 7 Latina», «3) Latina»
+_DAVANTI = re.compile(r"\A\W{0,4}(?:(?:lun(?:edi)?|mar(?:tedi)?|mer(?:coledi)?|gio(?:vedi)?|ven(?:erdi)?|sab(?:ato)?|dom(?:enica)?|mon(?:day)?|tues?(?:day)?|wed(?:nesday)?|thu(?:rs)?(?:day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\.?\s{1,2}\d{1,2}\b|\d{1,2}\s?[-–:)](?=\s))")   # «lun 7 Latina», «3) Latina»
 _MESI = {m: n for n, mm in enumerate(("gen gennaio january", "feb febbraio february", "mar marzo march", "apr aprile april", "mag maggio may", "giu giugno june", "lug luglio july", "ago agosto august", "set sett settembre september",
                                       "ott ottobre october", "nov novembre november", "dic dicembre december"), 1) for m in mm.split()}
 _MESE_DETTO = re.compile(r"\b(" + "|".join(m for m in _MESI if len(m) > 4 or m in ("april", "june", "july", "march")) + r")\b")
@@ -90,7 +90,7 @@ def _una(riga: str, unita: str) -> dict | None:
     t = liscio(riga)
     nudo = riga if len(t) == len(riga) else t
     data = conti._DATE.search(t)
-    senza = conti._DATE.sub(lambda m: " " * len(m[0]), t)
+    senza = conti._DATE.sub(lambda m: m[0] if re.match(rf"\s?{_cerca(unita)}\b", t[m.end():m.end() + 40]) and re.fullmatch(r"\d{4}", m[0]) else " " * len(m[0]), t)
     senza = _DAVANTI.sub(lambda m: " " * len(m[0]), senza)
     if (trovate := _con_l_unita(senza, unita)) is None:
         return None
@@ -117,6 +117,8 @@ def righe(testo: str, unita: str, quanto: Decimal, excel: bool = False) -> list[
                 scritto = x["quanti"][0]
             elif x["quanti"]:
                 fuori.append(x)
+            elif re.search(rf"\b(?:un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|dodici|venti|mezz[oa]) {_cerca(unita)}\b|\b(?:ventina|decina|trentina|quarantina|cinquantina)\b", liscio(r)):
+                return None
             elif _VALE_PER_ALTRE.search(x["resto"]) and [v for k, v, *_ in conti._taglia(x["resto"]) if k in "qs"] != [quanto]:   # la tariffa, scritta anche li', va bene
                 return None
     if len(fuori) > MASSIMO or sum(not x["incerta"] for x in fuori) < 2 or scritto is not None and scritto != sum(sum(x["quanti"]) for x in fuori):
@@ -134,7 +136,10 @@ def _da_tabella(vive: list[str], unita: str, excel: bool) -> tuple[list[dict], D
     if len(col) != 1 or any(re.search(r"[€$£]|\b(?:euro|import\w|pedagg\w*|parchegg\w*|spes[ae]|cost[oi]|iva)\b", liscio(c)) and any(len(cc) > n and cc[n] not in conti._VUOTA for cc in celle[testa + 1:]) for n, c in enumerate(celle[testa])):
         return None
     fuori, scritto = [], None
+    if any(re.search(r"\b(?:andata|ritorno|a/r|pagat\w*|rimborsat\w*|stato)\b", liscio(c)) for c in celle[testa]):
+        return None
     for cc in celle[testa + 1:]:
+        cc = [*cc, *[""] * (len(celle[testa]) - len(cc))] if 1 < len(cc) else cc
         if len(cc) != len(celle[testa]) or cc[col[0]] in conti._VUOTA:
             continue
         altre = [c for n, c in enumerate(cc) if n != col[0] and c not in conti._VUOTA]
@@ -232,7 +237,7 @@ def _soldi(d: Decimal) -> Decimal:
 async def nota(stato: dict, chiesto, chiedi) -> str:
     """Il conto gia' fatto, sotto al documento appena letto. "" = non e' un lavoro cosi', o non si capisce."""
     chiesto = str(chiesto or "")[:4000]
-    if stato.get("tariffa_per_righe") or not (t := tariffa(chiesto)):
+    if stato.get("tariffa_per_righe") or conti._la_colonna(chiesto) or not (t := tariffa(chiesto)):
         return ""
     quanto, unita = t
     trovati = [(d, rr) for d, testo in list((stato.get("documenti_letti") or {}).items())[-20:] if d not in (stato.get("letti_a_meta") or ()) and isinstance(testo, str) and len(testo) < per_codice._TAGLIATO
@@ -242,12 +247,18 @@ async def nota(stato: dict, chiesto, chiedi) -> str:
     dove, rr = trovati[0]
     detti = {_MESI[m] for m in _MESE_DETTO.findall(liscio(chiesto))}
     mesi = {x["mese"] for x in rr}
+    altri = {_MESI[m] for m in _MESE_DETTO.findall(liscio(str((stato.get("documenti_letti") or {}).get(dove) or "")))} - detti
+    anni = {a for x in rr for a in re.findall(r"\b20\d\d\b", x["quando"])}
+    if detti and (mesi == {0} and altri or 0 not in mesi and not mesi & detti or len(anni) > 1):
+        return ""
     if detti and len(mesi) > 1:   # «di dicembre», e nel documento c'e' tutto l'anno
         if 0 in mesi:
             return ""
         rr = [x for x in rr if x["mese"] in detti]
         if len(rr) < 2:
             return ""
+    if await conti.un_altro_modo(stato, chiesto, [unita, *(stato.get("documenti_letti") or {})], "quantità per tariffa, solo per le righe che dice lui", chiedi):
+        return ""
     come = await _quali(chiesto, rr, chiedi)
     si, no, boh = [x for x, c in zip(rr, come) if c == "si" and not x["incerta"]], [x for x, c in zip(rr, come) if c == "no"], [x for x, c in zip(rr, come) if c == "?" or c == "si" and x["incerta"]]
     if not si or len(boh) * 2 > len(rr):   # non si e' capito quasi niente

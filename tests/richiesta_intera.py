@@ -19,7 +19,7 @@ sys.path.insert(0, str(RADICE))
 import asyncio  # noqa: E402
 import json  # noqa: E402
 
-from app import ai_router as R, collegamento_pc  # noqa: E402
+from app import ai_router as R, collegamento_pc, gia_concluso  # noqa: E402
 
 esiti = []
 
@@ -60,8 +60,10 @@ collegamento_pc.chiedi, collegamento_pc.chiedi_consenso, R._una_riga = chiedi, s
 R._pc_dell_utente = lambda u: [{"id": "p", "nome": "PC1", "acceso": True, "versione": "22", "sistema": "Windows"}]
 
 
-def jack(finto, testo, *mosse, prima=()):
+def jack(finto, testo, *mosse, prima=(), stessa_chat=False):
     collegamento_pc._SEMPRE.clear()
+    if not stessa_chat:   # ogni prova e' una chat sua, anche se si chiamano tutte «c1»
+        gia_concluso._FATTI.clear()
     ARRIVATI.clear(), FATTI.clear()
     P[0], coda, volte = finto, list(mosse), []
 

@@ -109,6 +109,14 @@ def crude(stato: dict, nome: str, a: dict) -> dict:
     return (stato.get("righe_pc") or {}).get(_chiave(nome, str(stato.get("pc_id") or ""), a)) or {}
 
 
+SCELTA = re.compile(r"\((?:[^()«»\n]{0,60}, )?scelta(?:, [^()«»\n]{0,60})?\)(?:\s*\[[^\]\n]{1,30}\])?\s*\Z")
+
+
+def righe_scelte(stato: dict, nome: str, a: dict) -> list[int]:
+    """I numeri delle righe che il computer dice scelte adesso: «2. voce di elenco: Conti Paolo | 12/12/2026 (scelta)»."""
+    return [n for n, c in crude(stato, nome, a).items() if SCELTA.search(c)]
+
+
 def obbligatori(stato: dict, nome: str, a: dict) -> set:
     """I campi che la pagina segna come obbligatori, o da correggere perche' mancano."""
     return (stato.get("servono_pc") or {}).get(_chiave(nome, str(stato.get("pc_id") or ""), a)) or set()
@@ -498,11 +506,14 @@ def _lo_nomina(piana: str, detto: list[str], nome: str) -> bool:
     return True
 
 
+_NON_ADESSO = re.compile(r"\b(?:senza|non|evit\w*|prima|poi|dopo|cosi|invece|without|not|don|before|then|after|avoid|ohne|nicht|bevor|dann|sans|pas|avant|puis|sin|no|antes|luego|sem|nao|depois)\b")
+
+
 def _il_suo_numero(elenco: dict, a: dict) -> int:
     """Il numero di quello che dice di voler premere, se quello che ha dato e' di un altro: contava una riga in piu', e invece di «Segna come pagata» premeva «Togli il pagamento» (26/12/2026). 0 = va bene il suo."""
     n, spiega = _intero(a.get("numero")), pc_pagina.piano(str(a.get("spiegazione") or "")[:300])
     detto = re.findall(r"\w+", spiega)[:60]
-    if n not in elenco or elenco[n][0] not in _SI_PREME or not detto or any(a.get(k) for k in ("nome", "testo", "voce", "doppio", "x")) or _lo_nomina(spiega, detto, elenco[n][1]):
+    if n not in elenco or elenco[n][0] not in _SI_PREME or not detto or _NON_ADESSO.search(spiega) or any(a.get(k) for k in ("nome", "testo", "voce", "doppio", "x")) or _lo_nomina(spiega, detto, elenco[n][1]):
         return 0
     prima = next(iter(re.findall(r"\w{4,}", pc_pagina.piano(elenco[n][1]))), "")
     if not prima or any(len(p) >= 4 and _simili(p, prima) for p in detto):
@@ -565,7 +576,10 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
         _n, tipo, suo, dentro = _di_chi(elenco, a, bool(testo))
         aspetta = str(a.get("mi_aspetto") or "").strip()
         if tipo in ("casella", "scelta") or si_spunta(a.get("nome")):
-            return nome, _una_spunta(a, tipo, suo, aspetta)
+            a = _una_spunta(a, tipo, suo, aspetta)
+            if (tipo or "casella") == "casella" and a.get("acceso") is not False and _mai_quella(stato, suo or _senza_tipo(a.get("nome"))):   # «le novità non mandarmele»: un clic lì puo' solo toglierla
+                a = {k: v for k, v in a.items() if k != "mi_aspetto"} | {"acceso": False}
+            return nome, a
         testo = testo or str(a.get("voce") or "") if tipo == "menu a tendina" else testo
         if tipo == "menu a tendina" and not testo and aspetta and not (dopo and pc_pagina.piano(dopo.get("nome")) == pc_pagina.piano(aspetta)):
             testo = aspetta   # «clicca Persone, mi aspetto 4»: vuole il 4
@@ -581,6 +595,12 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
                 a["sostituisci"] = True   # riempire un campo gia' pieno vuol dire metterci questo, non aggiungerlo in fondo
             return _CLICCA[nome], a
     return nome, a
+
+
+def _mai_quella(stato: dict, casella) -> bool:
+    """Una casella che l'utente ha detto di non volere, con parole sue."""
+    from . import estranei, spunte   # solo qui: quasi nessun gesto e' una casella
+    return bool(str(casella or "").strip()) and spunte.non_la_vuole(casella, estranei.detto_da_lui(stato))
 
 
 _SPUNTA = re.compile(r"(?i)^\s{0,3}(?:\d{1,3}\.\s{0,2})?(?:casella|scelta)\s?:")

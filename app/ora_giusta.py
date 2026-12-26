@@ -20,7 +20,7 @@ _A_PAROLE = {"una": "1", "due": "2", "tre": "3", "quattro": "4", "cinque": "5", 
 _DAVANTI = r"(?:alle|all['’]|per\s{1,3}le|per\s{1,3}l['’]|delle|dell['’]|dalle|dall['’]|le|ore|h|at|um|à|a\s{1,3}las|las|às|as)"
 _ALL_ORA = re.compile(rf"\b({_DAVANTI})\s{{0,3}}(una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici)\b", _I)
 # «alle 16», «le 4 e mezza», «delle 17,30»: dopo «le» e «delle» puo' venire anche «16 foto», e quello non e' un orario
-_ORA = re.compile(rf"\b(?P<che>{_DAVANTI})\s{{0,3}}(?P<o>[01]?\d|2[0-4])(?:\s?[:.,h]\s?(?P<m>[0-5]\d)(?!\d)|\s{{1,3}}e\s{{1,3}}(?P<e>mezz[ao]|un quarto|tre quarti|[0-5]\d)\b(?!\s{{1,3}}(?:de[li]|dell\w|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic))|\s{{1,3}}meno\s{{1,3}}(?P<x>un quarto|venti|dieci|cinque|20|15|10|5)\b)?"
+_ORA = re.compile(rf"\b(?P<che>{_DAVANTI})\s{{0,3}}(?P<o>[01]?\d|2[0-4])(?:\s?[:.,h]\s?(?P<m>[0-5]\d)(?!\d)|\s{{1,3}}e\s{{1,3}}(?P<e>(?:mezz[ao]|un quarto|tre quarti)\b|[0-5]\d\b(?!\s{{1,3}}(?:de[li]\b(?!\s{{1,3}}(?:pomeriggio|mattin))|dell\w(?!\s{{1,3}}(?:mattin|sera|notte))|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)))|\s{{1,3}}meno\s{{1,3}}(?P<x>un quarto|venti|dieci|cinque|20|15|10|5)\b)?"
                   r"(?![\d%]|[.,:/]\d|\s?(?:€|euro\b|eur\b|\$|£|kg\b|gb\b|km\b|cm\b|mm\b|person[ae]\b|people\b|post[oi]\b|anni\b|giorni\b|mesi\b|volte\b|ore\b|minuti\b))", _I)
 _POI_PARLA = re.compile(r"\s{0,3}(?:$|[.,;:!?)»\"”]|(?:e|ed|o|di|del|della|dell|in|a|per|con|che|se|sul|sulla|nel|nella|al|alla|il|la|i|mi|ci|va|vanno|anche|please|grazie|perch[eé]|ma|quando|si|no|non|su|da|dal|pm|am|p|for|on|for|with|to|the)\b)", _I)
 _MEZZO = {"mezza": 30, "mezzo": 30, "un quarto": 15, "tre quarti": 45}
@@ -43,7 +43,7 @@ _DI_SERVIZIO = re.compile(r"(?i)\borari\b|\bapert|\bapertura|\bchiu[ds]|\btelefo
 _RIGA_DI_PAGINA = re.compile(r"(?m)^[ \t]*·[ \t]?(\S[^\n]{0,300})$")
 _DI = re.compile(r" \(di: ([^()\n]{1,300})")
 # «Spostala a venerdì 15.» col punto in fondo era il prossimo venerdì, e fermava il 15 (26/12/2026). «Venerdì 8.30» e «venerdì 8,30» invece sono ore.
-_QUANDO = re.compile(r"\b(?:(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:\s{1,3}(?:il\s{1,3}|the\s{1,3})?\d{1,2}(?:/\d{1,2}(?:/\d{2,4})?(?!\d))?(?![\d:/]|[.,]\d|\s?h\b))?\b(?:\s{1,3}(?:di\s{1,3}|of\s{1,3})?[^\W\d_]{3,12}\b)?|\bdopodomani\b|\bdomani\b|\btomorrow\b|\boggi\b|\btoday\b", _I)
+_QUANDO = re.compile(r"\b(?:(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:\s{1,3}(?:il\s{1,3}|the\s{1,3})?\d{1,2}(?:/\d{1,2}(?:/\d{2,4})?(?!\d))?(?![\d:/]|[.,]\d|\s?h\b)(?!\s{1,3}(?:person[ae]|post[oi]|bigliett[oi]|adult[oi]|bambin[oi]|ospit[ei]|copert[oi]|tavol[oi]|camer[ae]|nott[ei]|sedut[ae]|lezion[ei]|ingress[oi]|ragazz[oi]|amic[oi]|people|seats?|tickets?|guests?|adults?)\b))?\b(?:\s{1,3}(?:di\s{1,3}|of\s{1,3})?[^\W\d_]{3,12}\b)?|\bdopodomani\b|\bdomani\b|\btomorrow\b|\boggi\b|\btoday\b", _I)
 
 
 def ore_dette(testo) -> dict[tuple[int, int], str]:
@@ -54,7 +54,7 @@ def ore_dette(testo) -> dict[tuple[int, int], str]:
     for m in _ORA.finditer(t):
         if m["che"].lower() in ("le", "delle", "dell'", "per le", "las", "as", "h") and not m["m"] and not m["e"] and not m["x"] and not _POI_PARLA.match(t, m.end()):
             continue   # «le 16 foto», «delle 3 bolle»
-        if int(m["o"]) == 24 and m["m"]:
+        if int(m["o"]) == 24 and m["m"] or m["che"][-1] in "'’" and int(m["o"]) != 1:   # «all'8 gennaio», «per l'11»: con l'apostrofo l'ora e' solo l'una
             continue
         if m["x"]:   # «alle 5 meno un quarto»: 16:45
             meno = {"un quarto": 15, "venti": 20, "dieci": 10, "cinque": 5}.get(m["x"].lower()) or int(m["x"])
@@ -79,7 +79,33 @@ def giorni_detti(testo, oggi: datetime.date | None = None) -> dict[tuple[int, in
             continue   # «venerdì 15… sì, venerdì»: e' sempre quello
         for _anno, mese, giorno in date_campo._giorni(m[0], oggi)[:1]:
             if 1 <= mese <= 12 and 1 <= giorno <= 31 and str(giorno) in (re.findall(r"[1-9]\d*", m[0]) or [str(giorno)]):   # «venerdì 15/16» non e' il prossimo venerdì
-                fuori.setdefault((mese, giorno), " ".join(m[0].split()))
+                fuori.setdefault((mese, giorno), re.sub(r"(?i) (?:alle|all'|alla|at|ore|h)$", "", " ".join(m[0].split())))
+    return fuori
+
+
+_IL_GIORNO = {n: i for i, nomi in enumerate((("lunedi", "monday"), ("martedi", "tuesday"), ("mercoledi", "wednesday"), ("giovedi", "thursday"), ("venerdi", "friday"), ("sabato", "saturday"), ("domenica", "sunday"))) for n in nomi}
+
+
+def _vicino_a_quelli(stato: dict, giorni: dict) -> dict:
+    """«Sabato 9 gennaio alle 17», e dopo averla prenotata «anche domenica alle 10»: e' la domenica li' accanto, il 10, e non domani (26/12/2026). Vanno bene tutte e due."""
+    soli = {_IL_GIORNO[p]: d for d in giorni.values() if not re.search(r"\d", d) and (p := pc_pagina.piano(d).split(" ")[-1]) in _IL_GIORNO}
+    if not soli:
+        return giorni
+    oggi, fuori = datetime.date.today(), dict(giorni)
+    adesso = str(estranei._richiesta(stato) or "")
+    for t in [t for chi, t in (stato.get("detti_prima") or [])[-8:] if chi == "user" and isinstance(t, str) and t != adesso][-3:]:
+        for (mese, giorno), detto in giorni_detti(t, oggi).items():
+            try:
+                quello = datetime.date(oggi.year, mese, giorno)
+                quello = quello if (oggi - quello).days < 60 else datetime.date(oggi.year + 1, mese, giorno)
+            except ValueError:
+                continue
+            if not re.search(r"\d", detto):
+                continue
+            for quale, suo in soli.items():
+                for g in (quello + datetime.timedelta((quale - quello.weekday()) % 7), quello - datetime.timedelta((quello.weekday() - quale) % 7)):
+                    if g >= oggi:
+                        fuori.setdefault((g.month, g.day), suo)
     return fuori
 
 
@@ -93,7 +119,7 @@ def _dette(stato: dict, chiesto: str, tutto: str, come, larghe) -> dict:
 
 def _volute(stato: dict, chiesto: str, tutto: str) -> tuple[dict, dict]:
     """(le ore, i giorni) che ha detto l'utente."""
-    return _dette(stato, chiesto, tutto, ore_dette, lambda t: bool(_LASCIA_SCEGLIERE.search(t[:4000]))), _dette(stato, chiesto, tutto, giorni_detti, _largo_di_giorno)
+    return _dette(stato, chiesto, tutto, ore_dette, lambda t: bool(_LASCIA_SCEGLIERE.search(t[:4000]))), _vicino_a_quelli(stato, _dette(stato, chiesto, tutto, giorni_detti, _largo_di_giorno))
 
 
 def _largo_di_giorno(t: str) -> bool:
@@ -259,6 +285,14 @@ def _un_altro_giorno(stato: dict, nome: str, a: dict, giorni: dict) -> str:
     return f"NON CLICCATO: «{(voci[numero][2] or voci[numero][1])[:90]}» e' un altro giorno, e l'utente ha detto {detto}: e' il numero {n}, «{(voci[n][2] or voci[n][1])[:90]}»."
 
 
+def _e_la_sua(stato: dict, nome: str, a: dict, chiesto: str) -> bool:
+    """«Sposta la signora Grassi da venerdì a sabato»: la riga di Grassi e' quella giusta anche se dice venerdi'. Fermarla mandava su un altro, che arriva di sabato."""
+    from . import la_sua_riga   # solo qui: si appoggia a tanti altri
+    elenco, righe = la_sua_riga._davanti(stato, nome, a)
+    numero = elenco_visto._di_chi(elenco, a, bool(a.get("testo")))[0] if elenco else 0
+    return bool(numero in righe and la_sua_riga.una(righe, chiesto) == numero)
+
+
 def _giorno_di_prima(stato: dict, nome: str, a: dict, giorni: dict) -> str:
     """«sabato 9 gennaio» era nella pagina di prima, accanto a «domenica 10 gennaio», e il PC ci tornava da solo: di li' ha prenotato il giorno sbagliato (26/12/2026)."""
     detto, oggi = pc_pagina.corto(pc_pagina.nome_pulito(str(a.get("nome") or ""))), datetime.date.today()
@@ -333,7 +367,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
     if not dette and not giorni:
         return ""
     prenota = bool(_PRENOTA.search(tutto[:4000]))
-    no = dette and _un_altra_ora(stato, nome, a, dette, giorni, prenota) or giorni and nome in _CLICCA and _un_altro_giorno(stato, nome, a, giorni) or prenota and nome in _CLICCA and _pagina_di_un_altra(stato, nome, a, dette, giorni) or ""
+    no = dette and _un_altra_ora(stato, nome, a, dette, giorni, prenota) or giorni and nome in _CLICCA and not _e_la_sua(stato, nome, a, tutto) and _un_altro_giorno(stato, nome, a, giorni) or prenota and nome in _CLICCA and _pagina_di_un_altra(stato, nome, a, dette, giorni) or ""
     if not no or prenota:
         return no
     gia = stato.setdefault("ora_giusta", set())

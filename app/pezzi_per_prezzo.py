@@ -110,7 +110,7 @@ _NON_PER_ME = re.compile(
 
 
 # «caffe' 1,20», e sotto «il caffe' da gennaio 1,30»: quale dei due vale, qui non si sa.
-_SECONDO_QUANDO = re.compile(rf"\b(?:{_MESI}|dopo|prima|adesso|ora|oggi|nuov[oaie]|vecchi[oae]?|sera|seral[ei]|nott\w*|festiv[oaie]|ferial[ei]|domenic\w*|sabat\w*|weekend|estat\w*|estiv\w*|invern\w*|scors[oaie]|quest[oaie]|new|old|now)\b")
+_SECONDO_QUANDO = re.compile(rf"\b(?:{_MESI}|dopo|prima|adesso|ora|oggi|nuov[oaie]|vecchi[oae]?|sera|seral[ei]|nott\w*|lunedi|martedi|mercoledi|giovedi|venerdi|festiv[oaie]|ferial[ei]|domenic\w*|sabat\w*|weekend|estat\w*|estiv\w*|invern\w*|scors[oaie]|quest[oaie]|new|old|now)\b")
 
 
 def _prezzi(riga: str, dichiarato: bool, excel: bool) -> list[dict]:
@@ -131,9 +131,13 @@ def _prezzi(riga: str, dichiarato: bool, excel: bool) -> list[dict]:
                 tratti.append([])
             elif x[1] not in _COSTA:
                 tratti[-1].append(x)
+    if re.search(r"\bcent\w*", prima) and due_punti:
+        return []
     voci = []
     for tratto in filter(None, tratti):
         tipi = "".join("n" if k in "qs" else k for k, *_ in tratto)
+        if re.search(r"q.*s", "".join(k for k, *_ in tratto)) and not re.fullmatch(r"p{1,5}(?:np{0,3}){1,2}n", tipi) or re.search(r"q.*s", "".join(k for k, *_ in tratto)) and not _UNITA.match(t[next(x for x in tratto if x[0] == "q")[3]:][:9]):
+            return []
         if re.fullmatch(r"(?:p{1,6}n){1,60}", tipi):   # caffe' 0,50 te' 0,60
             pezzi, da_qui = [], 0
             for n, k in enumerate(tipi):
@@ -159,6 +163,8 @@ def _voce_di_tabella(celle: list[str], testata: list[str] | None, excel: bool) -
     if testata and len(testata) == len(celle):
         costa = next(i for i, c in enumerate(testata) if _PREZZI.search(liscio(c)))
         nome = next((i for i, c in enumerate(testata) if i != costa and per_codice._DES.fullmatch(liscio(c))), next((i for i, c in enumerate(celle) if i != costa and re.search(r"[^\W\d_]{2}", c)), None))
+        if any(per_codice._UM.fullmatch(liscio(testata[i])) and re.search(r"\d", c) for i, c in enumerate(celle) if i not in (nome, costa)):
+            return []
         return _prezzi(f"{celle[nome]} {celle[costa]}", True, excel) if nome is not None and celle[costa] not in _VUOTA else []
     piene = [c for c in celle if c not in _VUOTA]
     return _prezzi(" ".join(piene), False, excel) if len(piene) == 2 else []
@@ -214,6 +220,8 @@ def _voce(tt: list[tuple], i: int, listino: list[dict]) -> tuple[int, int]:
         j += 1
     parole = [x[1] for x in tt[i:j]]   # «2 caffe'», e nel listino di caffe' c'e' solo il «caffe' espresso»
     simili = [n for n, v in enumerate(listino) if parole and v["pezzi"][0][0] == "p" and _stessa(parole[0], v["pezzi"][0][1])]
+    if len(simili) == 1 and parole != [w for _k, w in listino[simili[0]]["pezzi"]]:
+        listino[simili[0]]["a_meta"] = True
     return (simili[0], j - i) if len(simili) == 1 and all(any(k == "p" and _stessa(p, w) for k, w in listino[simili[0]]["pezzi"]) for p in parole) else (-1, 0)
 
 
@@ -401,7 +409,7 @@ def _gruppi_da_tabella(righe: list[str], saltate: set[int], listino: list[dict],
                 elif re.search(r"\d", c):   # un'altra colonna coi numeri: un acconto, i soldi trovati
                     return None
                 else:
-                    g["note"].append((c, False))
+                    g["note"].append((f"{nomi[n]}: {c}" if _PESA.search(liscio(nomi[n])) or re.fullmatch(r"(?:si|no|x|ok)", liscio(c)) else c, False))
             if "somma" in g and g["somma"] != sum(q for _v, q in g["quanti"]):
                 return None
             gruppi.append(g)
@@ -428,7 +436,7 @@ def _gruppi_da_tabella(righe: list[str], saltate: set[int], listino: list[dict],
 # Quello che in una nota puo' cambiare il conto: numeri, soldi, pezzi non pagati. «Gettoniera nuova» no.
 _NUMERI_A_PAROLE = {p: n for n, pp in {1: "uno", 2: "due", 3: "tre", 4: "quattro", 5: "cinque", 6: "sei", 7: "sette", 8: "otto", 9: "nove", 10: "dieci", 11: "undici", 12: "dodici", 15: "quindici", 20: "venti",
                                          30: "trenta"}.items() for p in pp.split()}
-_PESA = re.compile(r"\d|[€$£?%]|\b(?:" + "|".join(_NUMERI_A_PAROLE) + r"|mezz\w*|meta|dopp\w*|tripl\w*|pag[ahi]\w*|cost\w*|prezz\w*|euro|cent\w*|grat\w*|omagg\w*|offert\w*|offr\w*|regal\w*|scont\w*|meno|piu|togli\w*|tolt\w*|"
+_PESA = re.compile(r"\d|[€$£?%]|\b(?:annull\w*|disdett\w*|disdic\w*|storn\w*|sald[aoi]\w*|versat\w*|ritirat\w*|consegnat\w*|arrivat\w*|sospes\w*|sbagliat\w*|ricont\w*|conto|non|cancel\w*|" + "|".join(_NUMERI_A_PAROLE) + r"|mezz\w*|meta|dopp\w*|tripl\w*|pag[ahi]\w*|cost\w*|prezz\w*|euro|cent\w*|grat\w*|omagg\w*|offert\w*|offr\w*|regal\w*|scont\w*|meno|piu|togli\w*|tolt\w*|"
                    r"aggiun\w*|tranne|eccetto|salvo|esclus\w*|compres\w*|inclus\w*|tutt\w*|nessun\w*|niente|nulla|manc\w*|rott[oaie]|res[oaie]|restitui\w*|butta\w*|scadut\w*|prov[ao]\w*|prove|mi[eo]i?|idem|uguale|stess\w*|"
                    r"cont(?:a|are|at\w+|arl\w|eggi\w*)|quantit\w*|quant[oaie]|controll\w*|verific\w*|forse|circa|cred\w*|sicur\w*|bev\w*|mangia\w*|pres[oaie]|consumat\w*|soldi|incass\w*|dev\w*|dovev\w*|debit\w*|credit\w*|"
                    r"free|paid|pay|half|extra|less|more|only|not|except)\b")
@@ -487,12 +495,21 @@ def leggi(documenti: dict, a_meta=()) -> dict | None:
     for t in totale:   # in fondo ha gia' sommato lui: se torna abbiamo letto bene tutto, se no no
         if t["note"] or t["dubbi"] or {v: sum(q for g in gruppi for w, q in g["quanti"] if w == v) for v, _q in t["quanti"]} != dict(t["quanti"]):
             return None
+    usate = {v for g in gruppi for v, _q in g["quanti"]}
+    if any(listino[v].get("a_meta") and v + 1 < len(listino) and v + 1 not in usate for v in usate):
+        return None
     nomi = [per_codice._nome(g["nome"]) for g in gruppi]
     if len(gruppi) < 2 or len(set(nomi)) != len(nomi) or "" in nomi:
         return None
     basi = [re.sub(r"\d+", "#", n) for n in nomi]
     if any("#" in b and basi.count(b) < 2 and not g["sola"] and not _UN_POSTO.match(b) for g, b in zip(gruppi, basi)):   # «Tavolo 5», «Tavolo 6» si'; «Birre 3» in mezzo agli altri e' una voce senza prezzo
         return None
+    for g in gruppi:
+        for n, _x in g["note"]:
+            for h in gruppi:
+                if h is not g and len(k := per_codice._nome(h["nome"])) > 2 and re.search(rf"(?<!\w){re.escape(k)}(?!\w)", per_codice._nome(n)):
+                    h["dubbi"].append(n)
+                    g["dubbi"].append(n)
     for g in gruppi:
         g["note"] = [(n, True) for n, chiedi in g["note"] if chiedi or _PESA.search(liscio(n)) or _nomina(n, listino)]
         if not g["quanti"]:
@@ -512,9 +529,10 @@ _COMPITO = ("Per ogni posto c'e' scritto quanti pezzi, e quanto costa ognuno: il
             "Scrivi la voce com'e' scritta nell'elenco, e solo numeri che stanno nella nota. Niente altro: ne' spiegazioni, ne' totali.")
 _RIGA = re.compile(r"\W*(togli|aggiungi|prezzo)\b\W*(\w[^\n]{0,58}?)\W{1,4}(\d{1,6}(?:[.,]\d{1,2})?)\s?(?:€|euro|pezzi|pz)?\W*")
 # Con una di queste parole la nota tocca i conti: «non cambia» non puo' essere la risposta.
-_TOCCA = re.compile(r"\b(?:off[er]\w*|omagg\w*|grat\w*|regal\w*|pag[ahi]\w*|meta|mezz\w*|dopp\w*|tripl\w*|scont\w*|meno|piu|togli\w*|tolt\w*|aggiun\w*|tranne|eccetto|salvo|esclus\w*|compres\w*|inclus\w*|rott[oaie]|res[oaie]|restitui\w*|"
+_TOCCA = re.compile(r"\b(?:annull\w*|disdett\w*|storn\w*|saldat\w*|versat\w*|non (?:\w{1,10} )?(?:ritirat|consegnat|arrivat|venut|pres)\w*|conto|sospes\w*|cancel\w*|off[er]\w*|omagg\w*|grat\w*|regal\w*|pag[ahi]\w*|meta|mezz\w*|dopp\w*|tripl\w*|scont\w*|meno|piu|togli\w*|tolt\w*|aggiun\w*|tranne|eccetto|salvo|esclus\w*|compres\w*|inclus\w*|rott[oaie]|res[oaie]|restitui\w*|"
                     r"butta\w*|scadut\w*|manc\w*|prov[ao]\w*|prove|cont(?:a|are|at\w+|arl\w|eggi\w*)|cost\w*|prezz\w*|bev\w*|mangia\w*|forse|circa|free|paid|half|less|more|except)\b")
 _UN_GIORNO = re.compile(r"\b(?:il|dal|al|del|entro il)\s(?:[12]?\d|3[01])\b(?=\s*+(?:[.,;)]|$|(?:e|e'|al|si|ho|la|il|in)\b))")
+_NON_SONO_PEZZI = re.compile(r"\b\d{1,3}\s(?:person\w{1,2}|copert[oi]|ospit[ei]|adult[oi]|bambin\w{1,2}|post[oi]|people|guests)\b|\b(?:camera|stanza|piano|interno|scala|int|tel|telefono|alle|ore|dalle|room)\.?\s\d[\d:. ]{0,14}(?!\d)")
 _PAROLE_DI_UN_PREZZO = frozenset("qui qua invece pero solo costa costano sta stanno prezzo prezzi euro e uno cad cadauno ciascuno sempre here costs only price each".split())
 
 
@@ -539,7 +557,7 @@ def _somma(g: dict) -> dict[int, int]:
 def _capita(detto, nota: str, g: dict, listino: list[dict]) -> frozenset | None:
     """{("togli", voce, quanti)} da quello che ha risposto, () se non cambia niente. None = non si capisce, o dice una cosa che nella nota non c'e'."""
     righe = [r.strip() for r in liscio(str(detto or "")[:1500]).splitlines() if re.search(r"\w|\?", r)]
-    n = _UN_GIORNO.sub(" ", _DATE.sub(" ", liscio(nota)))
+    n = _NON_SONO_PEZZI.sub(" ", _UN_GIORNO.sub(" ", _DATE.sub(" ", liscio(nota))))
     pezzi = _taglia(n)
     numeri = [v for k, v, *_ in pezzi if k in "qs"] + [Decimal(_NUMERI_A_PAROLE[v]) for k, v, *_ in pezzi if k == "p" and _NUMERI_A_PAROLE.get(v, 0) > 1]
     if not righe or len(righe) > 6 or any(k == "?" and v != "?" for k, v, *_ in pezzi):
@@ -652,14 +670,29 @@ def vuole(chiesto) -> bool:
     return _colonna_va_bene(colonna, t) if colonna else bool(_QUANTO_FA.search(t))
 
 
+_NON_CI_SCRIVA = re.compile(r"\b(?:non|senza)\s(?:\w{1,12}\s){0,2}?(?:scriv\w*|riemp\w*|compil\w*|inserir\w*|metter\w*)|\bnon\s(?:me\s)?(?:l[oa]\s)?tocc\w*\s(?:niente|nulla|il foglio|la colonna)|"
+                            r"\b(?:compilo|riempio|scrivo|metto|faccio|completo)\s(?:poi\s|dopo\s)?io\b|\bio\s(?:l[oa]\s)?(?:compilo|riempio|scrivo|metto|faccio)\b|\b(?:do not|don't)\s(?:write|fill|touch)")
+
+
+def _ci_scrive(chiesto) -> bool:
+    """La colonna la vuole riempita, e da Jack: «nel foglio non scrivere niente», «la compilo io» no."""
+    return pronti_fogli.dentro(str(chiesto or "")) and not _NON_CI_SCRIVA.search(liscio(str(chiesto or "")[:6000]))
+
+
 def _uno_di(nomi: list[str]) -> str:
     """Una delle parole di quei nomi, anche al plurale. "" = non ce n'e'."""
     parole = dict.fromkeys(re.escape(p[:max(3, len(p) - 1)]) for x in nomi for p in re.findall(r"[^\W\d_]{3,}", liscio(x)) if p not in _PICCOLE)
     return rf"(?:{'|'.join(list(parole)[:200])})\w{{0,3}}" if parole else ""
 
 
+_CAMBIA_IL_CONTO = re.compile(r"\b(?:meta|mezz[oi]?\s?prezzo|dimezz\w*|arroton\w*|senza (?:i )?centesimi|cifra tonda|gratis|gratuit\w*|omagg\w*|offro|offre|offri\w*|regal\w*|raddopp\w*|doppi[oa]|divid\w*|divis[oaie]|a testa|copert[oi]|"
+                              r"gia (?:pagat|saldat|dat|versat)\w*|(?:hanno|ha) gia|non (?:l[oaie] )?(?:pag\w*|cont(?:are|arl\w|a|i)\b)|adesso costa|ora costa|ancora|free|half|round\w*)\b")
+
+
 def _dice_altro(t: str, letto: dict) -> bool:
     """Nella richiesta c'e' un'eccezione: «senza contare le merendine», «solo per la Stazione», «alla Cartiera 10 caffe' li ho fatti io»."""
+    if _CAMBIA_IL_CONTO.search(t):
+        return True
     voci, gruppi, senza = _uno_di([v["nome"] for v in letto["listino"]]), _uno_di([g["nome"] for g in letto["gruppi"]]), _DATE.sub(" ", t)
     tutti = "|".join(filter(None, (voci, gruppi)))
     if tutti and re.search(rf"\b(?:sol[oi]|soltanto|solamente|tranne|eccetto|salvo|senza|esclus\w{{1,6}}|a parte|non contare|non mettere|togli\w{{0,6}}|lascia\w{{0,6}}|salta\w{{0,6}}|only|except|without)\s(?:\w{{1,12}}\s){{0,3}}(?:{tutti})\b", t):
@@ -667,6 +700,61 @@ def _dice_altro(t: str, letto: dict) -> bool:
     numerati = any(re.search(r"\d", g["nome"]) for g in letto["gruppi"])   # «al tavolo 2» non e' un'eccezione
     return bool(voci and re.search(rf"\b\d{{1,6}}\s(?:x\s|di\s|dei\s|delle\s|pezzi\sdi\s)?{voci}\b|\b{voci}\W{{1,3}}(?:\w{{1,12}}\s){{0,2}}\d{{1,6}}\b", senza)
                 or gruppi and not numerati and re.search(rf"\b{gruppi}\W{{1,3}}(?:\w{{1,12}}\s){{0,2}}\d{{1,6}}\b", senza))
+
+
+_NEUTRE = frozenset(
+    "il lo la i gli le l un uno una a ad al allo alla ai agli alle all da dal dallo dalla dai dagli dalle dall di del dello della dei degli delle dell d in nel nello nella nei negli nelle nell su sul sullo sulla sui sugli sulle sull con per tra fra e ed o c ci ce che chi cui "
+    "si mi ti me te ne se ho ha hai hanno e' sono sta stanno sia era erano quello quella quelli quelle questo questa questi queste questa' lui lei loro io tu suo sua suoi sue mio mia miei mie "
+    "quanto quanta quanti quante quale quali come dove cosa ogni ognuno ognuna ciascuno ciascuna tutti tutte tutto tutta stesso stessa entrambi uno persona persone cliente clienti riga righe nome nomi "
+    "deve devono dovra dovranno doveva dovevano devo pagare paga pagano pagato incassare incasso incassato incassi dovevano esserci esserci costa costano costo spende spesa speso spendo fa fanno viene vengono totale totali somma importo importi conto conti soldi euro prezzo prezzi listino cassa "
+    "foglio fogli file documento documenti colonna colonne tabella casella caselle elenco lista appunti testo excel word txt xlsx csv docx pdf cartella cartelle desktop scrivania download pc computer programma "
+    "fai fare fammi fatto calcola calcolami calcolare riempi riempimi riempire compila compilami compilare completa completami scrivi scrivimi scrivere scritto scritta scritti scritte segna segnami segnato metti mettimi mettere inserisci dimmi dirmi dici dammi guarda leggi trovi trova apri "
+    "serve servono servirebbe vorrei voglio puoi potresti riesci devi poi dopo alla fine grazie favore piacere ciao jack allora ok dentro sotto sopra accanto li la qui gia' "
+    "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre lunedi martedi mercoledi giovedi venerdi sabato domenica oggi ieri stasera sera mattina pomeriggio "
+    "the of to in on for each every all how much does do they have pay owe please and what is are my me i fill column sheet file table total amount write put tell".split())
+_DIVERSO = "se la si segue, qualcuno paga di più o di meno"
+# Parole che in una frase cosi' cambiano quasi sempre il conto: qui non si chiede, si tace. L'AI piccola «chi ne prende piu' di tre ne paga tre» e «la prima non la paga» non le vedeva.
+_SOSPETTA = re.compile(r"\b(?:pag\w*|offr\w*|scont\w*|servizio|manc[ie]a?|iva|supplement\w*|maggiora\w*|aggiung\w*|aggiunt\w*|togli\w*|tolt[oaie]|leva\w*|scal[aio]\w*|detra\w*|prim[aoie]|second[aoie]|terz[aoie]|ultim[aoie]|piu di|meno di|oltre|al massimo|almeno|fino a|a partire|"
+                       r"euro|€|per ?cento|percentual\w*|prezz[io] (?:vecchi\w*|nuov\w*|divers\w*|dell\w*|di|del|pieno|scontat\w*)|listino (?:vecchio|nuovo|dell\w*|di|del)|abbuon\w*|credito|acconto|anticip\w*|promess\w*|regal\w*|free|discount|tip|vat|extra)\b|%")
+_LA_TARIFFA = re.compile(r"\d{1,6}(?:[.,]\d{1,3})?\s?(?:€|euro|eur|centesimi|cent)\s?(?:/|a|al|all|allo|alla|per|ogni|each|per ogni)\b['’]?\s?[^\W\d_]{0,20}")
+_FRASE_PER_FRASE = "Rispondi solo con una riga per ogni frase: il numero e poi SI oppure NO. Nient'altro."
+
+
+def _con_altre_parole(chiesto: str, noti: list[str]) -> list[str]:
+    """Le frasi della richiesta dove resta qualche parola che non e' il lavoro, ne' un nome dei documenti o di un file."""
+    suoi = {p for x in noti for p in re.findall(r"[^\W\d_]{2,}", liscio(str(x)[:300]))}
+    senza_file = re.sub(r"[\w'’()-]{1,80}(?: [\w'’()-]{1,40}){0,4}\.(?:txt|xlsx?|csv|docx?|pdf|odt|ods)\b", " il file ", chiesto[:4000])
+    fuori = []
+    for f in re.split(r"(?<=[^\d\s])[.!?;\n]+(?=\s|$)|\n", senza_file):
+        if any(p not in _NEUTRE and p not in suoi and not any(len(s) > 3 and p[:-1] == s[:-1] for s in suoi) for p in re.findall(r"[^\W\d_]{2,}", liscio(f))):
+            fuori.append(" ".join(f.split())[:400])
+    return fuori
+
+
+def tutte_no(m: list[dict]) -> str:
+    """Per le prove: «no» a ogni frase, come fa l'AI vera quando la richiesta non cambia il conto."""
+    return "\n".join(f"{n} NO" for n, _ in enumerate(re.findall(r"(?m)^\d{1,2}\. ", str(m[-1]["content"])), 1))
+
+
+async def un_altro_modo(stato: dict, chiesto: str, noti: list[str], come: str, chiedi) -> bool:
+    """Nella richiesta c'e' scritto di fare il conto in un altro modo, con parole che le regole non conoscono? Lo dice un'AI, frase per frase (tutta insieme rispondeva sempre NO, anche a «il servizio aggiungilo tu»: provato il 26/12/2026).
+    Se non risponde, nel dubbio si': un conto dato per certo e sbagliato e' peggio di niente."""
+    frasi = _con_altre_parole(chiesto, noti)
+    if not frasi:
+        return False
+    detti = stato.setdefault("altro_modo", {})
+    if come not in detti:
+        if len(frasi) > 12 or any(_SOSPETTA.search(_LA_TARIFFA.sub(" ", liscio(f))) for f in frasi):
+            return True
+        try:
+            r = liscio(str(await chiedi([{"role": "system", "content": _FRASE_PER_FRASE}, {"role": "user", "content": (
+                f"Un cliente vuole sapere quanto deve pagare ognuno: {come}, e basta. Nella sua richiesta ci sono anche queste frasi.\n\nFRASI:\n" + "\n".join(f"{n}. {f}" for n, f in enumerate(frasi, 1))
+                + f"\n\nPer ogni frase: {_DIVERSO} di {come} (uno sconto, un'aggiunta, qualcuno o qualcosa che non si conta, un altro prezzo)? SI oppure NO.")}], 20 + 12 * len(frasi)) or ""))
+            detti[come] = [m[2] for m in re.finditer(r"(?m)^\W{0,6}(\d{1,2})\W{1,6}(si|no)\b", r)] != ["no"] * len(frasi)
+        except Exception as exc:  # noqa: BLE001 - senza risposta non si da' per certo un conto che forse era un altro
+            print(f"[pezzi per prezzo] la domanda sulla richiesta: {type(exc).__name__}")
+            return True
+    return detti[come]
 
 
 def _parola_comune(gruppi: list[dict]) -> str:
@@ -691,10 +779,33 @@ def _col_nome_intero(testo: str, comune: str) -> str:
     return "\n".join(fuori)
 
 
+def _quelli_nominati(documenti: dict, chiesto: str) -> dict:
+    """Solo il file e la linguetta che ha nominato. Piu' d'uno che andrebbe bene, e non ha detto quale: nessuno."""
+    t = liscio(chiesto)
+    detti = [liscio(_corto(x).lstrip("*")) for x in pronti_fogli.nominati(chiesto)]
+    fogli = [d for d in documenti if d.lower().endswith(per_codice._FOGLI)]
+    fuori = {}
+    for d, testo in documenti.items():
+        if d in fogli:
+            if len(fogli) > 1 and detti and not any(liscio(_corto(d)).endswith(x) or x.endswith(liscio(_corto(d))) for x in detti):
+                continue
+            pezzi = re.split(r"(?m)^(?=\[Foglio: )", str(testo))
+            linguette = [(re.match(r"\[Foglio: ([^\]\n]{1,60})\]", p)[1], p) for p in pezzi if p.startswith("[Foglio: ")]
+            if len(linguette) > 1:
+                dette = [p for n, p in linguette if re.search(rf"(?<!\w){re.escape(liscio(n))}(?!\w)", t)]
+                uguali = {tuple(per_codice._celle(p.split("\n")[1])) for _n, p in linguette if len(p.split("\n")) > 1}
+                if len(dette) == 1:
+                    testo = "[Foglio: -]\n\n" + dette[0]   # due linguette: cosi' nella chiamata resta il nome
+                elif len(uguali) < len(linguette):
+                    continue
+        fuori[d] = testo
+    return fuori
+
+
 def _il_suo_foglio(stato: dict, letto: dict, chiesto: str) -> dict | None:
     """Il foglio con una riga per gruppo e la colonna vuota che ha nominato l'utente: {"dove", "foglio", "chi", "colonna", "nomi": {gruppo: com'e' scritto li'}, "senza": [righe del foglio che nel documento non ci sono]}."""
     t, comune = liscio(chiesto), _parola_comune(letto["gruppi"])
-    documenti = stato.get("documenti_letti") or {}
+    documenti = _quelli_nominati(stato.get("documenti_letti") or {}, chiesto)
     for prima, dd in (("", documenti), *([(comune + " ", {d: _col_nome_intero(testo, comune) for d, testo in documenti.items()})] if comune else [])):
         f = per_codice._foglio({"documenti_letti": dd}, {n: ("", g["nome"], [0.0]) for n, g in enumerate(letto["gruppi"])}, chiesto)
         if not f:
@@ -702,7 +813,7 @@ def _il_suo_foglio(stato: dict, letto: dict, chiesto: str) -> dict | None:
         for r in f["corpo"]:
             r[f["chi"]] = r[f["chi"]].removeprefix(prima)
         vuote = [i for i, n in enumerate(f["nomi"]) if n not in _VUOTA and all(r[i] in _VUOTA for r in f["corpo"])]
-        meta = f["meta"] if f["meta"] is not None else vuote[0] if len(vuote) == 1 else None
+        meta = f["meta"] if f["meta"] is not None else vuote[0] if len(vuote) == 1 and not _la_colonna(chiesto) else None
         if meta is None or not _colonna_va_bene(f["nomi"][meta], t):
             continue
         nomi = {letto["gruppi"][k]["nome"]: r[f["chi"]] for r, k in zip(f["corpo"], f["quali"]) if k is not None}
@@ -731,9 +842,17 @@ def _corto(dove: str) -> str:
 async def nota(stato: dict, chiesto, chiedi) -> str:
     """I conti gia' fatti, sotto ai documenti appena letti. chiedi(messaggi, gettoni): la domanda chiusa a un'AI. "" = non e' un lavoro cosi', o non si capisce."""
     chiesto = str(chiesto or "")[:6000]
+    if vuole(chiesto) and stato.get("pezzi_per_prezzo") and not leggi(stato.get("documenti_letti") or {}, stato.get("letti_a_meta") or ()):
+        f = (stato.pop("pezzi_per_prezzo") or {}).get("foglio")
+        for lista in ("da_fare_lei", "manca_di_sicuro"):
+            if f and stato.get(lista):
+                stato[lista] = [c for c in stato[lista] if not (c[0] == "pc_foglio" and c[1].get("file") == [f["dove"]] and c[1].get("che") == "compila")]
+        return ""
     if not vuole(chiesto) or not (letto := leggi(stato.get("documenti_letti") or {}, stato.get("letti_a_meta") or ())) or _dice_altro(liscio(chiesto), letto):
         return ""
     listino, f = letto["listino"], _il_suo_foglio(stato, letto, chiesto)
+    if await un_altro_modo(stato, chiesto, [*(v["nome"] for v in listino), *(g["nome"] for g in letto["gruppi"]), _la_colonna(chiesto), *(stato.get("documenti_letti") or {})], "quantità per prezzo", chiedi):
+        return ""
     prima = stato.get("pezzi_per_prezzo") or {}
     if not f and (era := prima.get("foglio")) and prima.get("documento") == letto["dove"]:   # la colonna adesso e' piena: e' sempre quella
         f = era
@@ -764,7 +883,7 @@ async def nota(stato: dict, chiesto, chiedi) -> str:
     if stato.get("pezzi_detti") == detto:
         return ""
     stato["pezzi_detti"] = detto
-    if f and not z["scritte"] and pronti_fogli.dentro(chiesto):
+    if f and not z["scritte"] and _ci_scrive(chiesto):
         al_posto_suo.promessa(stato, [_chiamata(z)])
     return detto
 
@@ -788,13 +907,13 @@ def _da_dire(z: dict, chiesto: str) -> str:
         fuori += f"\nNel foglio c'e' anche {', '.join(f['senza'][:10])}, che nel documento non c'e': lascia vuoto e dillo."
     if z["eccezioni"]:
         fuori += "\nNella risposta di' anche che ne hai tenuto conto: " + "; ".join(f"{n}, {d}" for n, d in z["eccezioni"].items()) + "."
-    return fuori + (f"\nPer riempire la colonna «{f['colonna']}», la chiamata pronta: {_scritta(_chiamata(z))}" if f else "")
+    return fuori + (f"\nPer riempire la colonna «{f['colonna']}», la chiamata pronta: {_scritta(_chiamata(z))}" if f and _ci_scrive(chiesto) else "")
 
 
 def da_leggere(stato: dict, chiesto) -> tuple[str, dict] | None:
     """I conti ci sono, e il foglio dove vanno l'ha solo guardato: per scrivere la chiamata servono i nomi delle righe, com'e' scritto li'."""
     z = stato.get("pezzi_per_prezzo")
-    if not z or z["foglio"] or not isinstance(chiesto, str) or not pronti_fogli.dentro(chiesto):
+    if not z or z["foglio"] or not isinstance(chiesto, str) or not _ci_scrive(chiesto):
         return None
     letti, colonna = {_corto(d).lower() for d in stato.get("documenti_letti") or ()}, liscio(_la_colonna(chiesto))
     visti = [d for d, com_e in (stato.get("fogli_visti") or {}).items() if _corto(d).lower() not in letti and colonna and any(liscio(n) == colonna for cc in pronti_fogli.colonne(com_e).values() for n in cc.values())]
@@ -972,7 +1091,7 @@ def a_mente(stato: dict, chiesto, risposta) -> str:
     if not z:
         return ""
     fuori = []
-    if (f := z["foglio"]) and not z.get("formule") and pronti_fogli.dentro(str(chiesto or "")):
+    if (f := z["foglio"]) and not z.get("formule") and _ci_scrive(chiesto):
         vuoti, diversi = _da_mettere(z)
         if vuoti or diversi:
             c = _chiamata(z, solo_vuote=not diversi)

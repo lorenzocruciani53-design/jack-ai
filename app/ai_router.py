@@ -122,6 +122,7 @@ from . import quale_riga  # «la fattura 118»: il numero va cercato anche fra l
 from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: si capisce quale voleva
 from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
 from . import dove_scriverlo, guarda_sul_sito, modulo_a_posto, quanti_nel_modulo, quello_che_ha_gia  # nei moduli dei siti: quello che si sa gia' lo scrive l'app
+from . import gia_concluso  # «Sì, prenota pure», e i posti li ha gia' prenotati nella risposta di prima
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
@@ -2741,6 +2742,11 @@ async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: 
                   if passi else "")
 
 
+def _lingua_della_chat(prefs: dict, ultima: str) -> str:
+    """In che lingua si risponde qui: quella che ha scelto, o quella dell'ultima risposta di Jack."""
+    return prefs.get("lingua") or lingua_certa(str(ultima or "")[:600]) or prefs.get("lingua_app") or "it"
+
+
 async def _senza_ai(chiesto: str, adesso: datetime, username: str, conv_id: str, prefs: dict, vocale: bool) -> dict | None:
     """La risposta del programma (subito.py), o None. Quello che si segna passa dagli strumenti di sempre: stessi controlli, stesse ricevute."""
     cosa = subito.da_segnare(chiesto, adesso) if username else None
@@ -3371,12 +3377,16 @@ async def chat_completion(
         pronta = await _sui_disegni(chiesto, history, username, conv_id_corrente, luogo_pc, prefs, permessi_code.valido(modo_code), chi)
         if pronta:
             return pronta
+        if pronta := gia_concluso.risposta(username, conv_id_corrente, chiesto, sua, mia, _lingua_della_chat(prefs, mia)):   # «Sì, prenota pure», e i posti sono gia' prenotati
+            _evento("testo", pronta)
+            return {"reply": pronta, "passi": [], "fonti": [], "azioni": []}
         detto_si = azioni_pc.da_rifare(chiesto, mia)
         chieste_pc = azioni_pc.chiede(chiesto, sua if detto_si else "")
         pronta, gia_provato = await _comando_diretto(chiesto, username, conv_id_corrente, luogo_pc, prefs,
                                                      permessi_code.valido(modo_code), vocale, chieste_pc, chi)
         if pronta:
             return pronta
+        gia_provato += gia_concluso.nota(username, conv_id_corrente, chiesto, sua)
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
     del_progetto = {}
     if progetto and username:
@@ -7034,6 +7044,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return no
     if no := guarda_sul_sito.fermo(stato, nome, argomenti):   # sul sito c'e' scritto che la sua zona e' la C, e sta per mettere la B
         return no
+    if no := gia_concluso.fermo(stato, nome, argomenti):   # i posti li ha gia' prenotati nella risposta di prima
+        return no
     if messi := await modulo_a_posto.prima(stato, nome, argomenti, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo)):   # «via dei Glicini 31», e «Numero civico» vuoto li' accanto: lo divide l'app
         tornato += messi
         argomenti = {k: v for k, v in argomenti.items() if k != "numero"}
@@ -7069,6 +7081,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     salva = nome in dato_rimasto._PREME and ha_risposto.finale(pc_pagina.nome_pulito(elenco_visto._senza_tipo(argomenti.get("nome"))))
     davanti = dict(elenco_visto._elenco(stato, nome, argomenti))
     da_salvare = davanti if salva else {}
+    scelte_prima = [elenco_visto.crude(stato, nome, argomenti).get(n, "") for n in elenco_visto.righe_scelte(stato, nome, argomenti)] if salva else ()
     fatto = await _un_gesto(stato, pc, nome, argomenti, modo)
     if sotto_quale_scheda.tornata(fatto):
         fatto = await _un_gesto(stato, pc, nome, argomenti, modo)
@@ -7087,6 +7100,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     davanti = appena_prima if appena_prima is not None else davanti
     esito = ha_risposto.del_programma(stato, nome, argomenti, gia_scritto.sistema(nome, argomenti, davanti, elenco_visto._elenco(stato, nome, argomenti), esito))
     esito = await modulo_a_posto.dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «la targa senza spazi, manca il civico»: li corregge l'app, e ripreme
+    gia_concluso.premuto(stato, nome, argomenti, esito, da_salvare, scelte_prima)
     scelta_vecchia.segna(stato, nome, argomenti, esito)
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)   # prima di quello che ci scrive l'app: aprire una pagina cancella gli appunti su quella di prima
     esito = await modulo_a_posto.rimetti(stato, nome, argomenti, esito, lambda n, a: _un_gesto(stato, pc, n, a, modo))   # e' andato a guardare un'altra pagina, e tornando i campi sono vuoti
@@ -7745,7 +7759,9 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             if come == "no":
                 stato["rifiutato"] = (elemento, " ".join(dette)[:160])
             return ha_risposto.racconta(come, elemento, dette, testo, adesso, argomenti.get("mano") or 1)
-        quanti_nel_modulo.spedito(stato, argomenti, elemento, c_era, [r for r in dopo if r not in prima])   # «Posti prenotati»: per quante persone? A confrontarlo e' fine_lavoro.la_verita
+        nuove = [r for r in dopo if r not in prima]
+        quanti_nel_modulo.spedito(stato, argomenti, elemento, c_era, nuove)   # «Posti prenotati»: per quante persone? A confrontarlo e' fine_lavoro.la_verita
+        gia_concluso.spedito(stato, argomenti, elemento, c_era, nuove, adesso)   # e a un «sì» dopo non si prenota un'altra volta
     if manda:
         ha_risposto.segna_conferma(stato, chi, "", "", None)
         stato["mandato_davvero"] = True  # confermato dall'utente e partito (prima mancava: «l'ho mandato» era «falso»)

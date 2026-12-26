@@ -37,6 +37,8 @@ def righe(stato: dict) -> list[tuple[str, str, str]]:
     """[(che riga e', com'era, com'e' adesso)]: solo quelle in cui e' cambiata una casella sola, cosi' si sa dire che cosa."""
     fuori = []
     for t in (stato.get("tabelle_viste") or {}).values():
+        if t.get("altra_vista"):   # ha scelto un altro mese, un'altra scheda: la riga non e' cambiata, si guarda un'altra cosa
+            continue
         for k, dopo in (t.get("adesso") or {}).items():
             prima = (t.get("prima") or {}).get(k)
             if not prima or len(prima) != len(dopo):

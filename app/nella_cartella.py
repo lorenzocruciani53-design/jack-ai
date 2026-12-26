@@ -87,6 +87,9 @@ def _dei_letti(stato: dict) -> str:
     return dove.pop() if len(dove) == 1 else ""
 
 
+_LI_DENTRO = re.compile(r"\bsempre\s{1,3}(?:dentro|nella|nello|in|lì|li|là)\b|\b(?:lì|li|là) dentro\b|\bnella stessa cartella\b|\bc['’][eè]\s{1,3}(?:la|una) cartella\b", _I)
+
+
 def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     """Le cartelle in cui provare, dalla piu' giusta: quella che ha detto l'utente, quella che ha capito l'AI, quella scelta per la sessione, quella dei file letti, i Documenti."""
     luogo, sua, detta = stato.get("luogo_pc") or {}, lavoro_pc.cartella_chiesta(chiesto), str(detta or "").strip().strip("\"'«»").rstrip("\\/")
@@ -95,14 +98,16 @@ def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     scelta = str(luogo.get("cartella") or "") if luogo.get("tipo") != "sessione" else ""   # senza tipo: una cartella scelta da lui
     # In un lavoro a tappe la cartella puo' averla detta in un'altra tappa: «dentro Attestati…» valeva per le cartelle, e il foglio finiva nei Documenti (26/12/2026)
     intera = str(stato.get("richiesta_intera") or "")
-    return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else _cartella_sua(chiesto) or _cartella_sua(intera), "Documenti") if x))
+    return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else _cartella_sua(chiesto) or (_cartella_sua(intera) if _LI_DENTRO.search(intera[:6000]) else ""), "Documenti") if x))
 
 
 _COSE = r"(?:lettere|documenti|file|fogli|pdf|word|excel|presentazioni|versioni|copie|relazioni|contratti|moduli|preventivi|fatture|ricevute|verbali|testi|letters|documents|files|sheets|copies|versions)"
 _PIU_D_UNO = re.compile(rf"\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|\d{{1,2}}|two|three|four|five|both|entramb[ie]|tutt[ie] e due|le|i|dei|delle|the|alcun[ie]|tant[ie]|vari[ei]?)\s+(?:\w+\s+)?{_COSE}\b|"
                         r"\b(?:e|ed|and|poi|più|plus)\s+(?:poi\s+|anche\s+|also\s+)?(?:una?|uno|a|an|another|l'altr[ao])\s+\w|"
                         r"\b(?:e|ed|and)\s+(?:anche\s+|also\s+)?(?:il|la|lo|l'|the)\s*(?:letter[ae]?|verbale|riassunto|traduzione|relazione|preventivo|contratto|fattura|documento|foglio|tabella|presentazione|versione|copia|summary|translation|report)\b|"
+                        r"\b(?:e|ed|poi|più)\s+(?:poi\s+|anche\s+|pure\s+)?quell[oaie]\s+(?:per|di|del|dell[oaie]?|dei|degli|con|senza|a|al|all[ae]?|ai|in)\b|"
                         r"\bper (?:ogni|ognun[oa]|ciascun[oa]?)\b|\bfor each\b", _I)
+_A_TRE = re.compile(r"\b(?:[Pp]er|[Aa]d?|[Dd]i)\s{1,3}[A-ZÀ-Ý][\w'’]{1,24}(?:\s[A-ZÀ-Ý][\w'’]{1,24})?(?:,\s{1,3}[A-ZÀ-Ý][\w'’]{1,24}(?:\s[A-ZÀ-Ý][\w'’]{1,24})?){1,20}\s{1,3}e\s{1,3}[A-ZÀ-Ý]")   # «l'attestato per Anna, Marco e Luca»
 
 
 _DA_FARE = re.compile(rf"\b{_CREA}\b", _I)
@@ -128,7 +133,7 @@ def piu_d_uno(chiesto) -> bool:
     chiesto = str(chiesto or "")[:3000]
     m = _DA_FARE.search(chiesto)   # «ci sono cinque ricevute: fammi un foglio Excel…»: conta quello che c'e' da fare
     da_fare = chiesto[m.start():] if m else chiesto
-    return bool(_PIU_D_UNO.search(da_fare) or _a_due_persone(da_fare) or len(_UNA_LETTERA.findall(da_fare)) > 1 or m and _PER_OGNI.search(re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]))   # «per ogni cliente fammi una lettera»
+    return bool(_PIU_D_UNO.search(da_fare) or _A_TRE.search(da_fare) or _a_due_persone(da_fare) or len(_UNA_LETTERA.findall(da_fare)) > 1 or m and _PER_OGNI.search(re.split(r"[.!?;:\n]", chiesto[:m.start()])[-1]))   # «per ogni cliente fammi una lettera»
 
 
 _DI_QUEL_TIPO = {   # le parole con cui si chiede un documento cosi': «un foglio Excel» e' una volta sola

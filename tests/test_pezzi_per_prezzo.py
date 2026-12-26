@@ -47,6 +47,8 @@ def ai(*risposte):
     coda, chieste = list(risposte), []
 
     async def chiedi(m, gettoni):
+        if Z._DIVERSO in str(m[-1]["content"]):   # «lo vuole in un altro modo?»: no, qui si guardano le altre domande
+            return Z.tutte_no(m)
         chieste.append(m)
         return coda.pop(0) if len(coda) > 1 else coda[0] if coda else ""
     return chiedi, chieste
@@ -303,7 +305,7 @@ class _Corre:
         prima = K.R._una_riga
 
         async def riga_sola(m, *a, **k):
-            return self.nota if "NOTA:" in str(m[-1]["content"]) and "POSTO:" in str(m[-1]["content"]) else await prima(m, *a, **k)
+            return Z.tutte_no(m) if Z._DIVERSO in str(m[-1]["content"]) else self.nota if "NOTA:" in str(m[-1]["content"]) and "POSTO:" in str(m[-1]["content"]) else await prima(m, *a, **k)
         K.R._una_riga = riga_sola
         return asyncio.run(cosa)
 

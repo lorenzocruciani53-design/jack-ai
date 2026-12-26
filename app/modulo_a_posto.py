@@ -127,6 +127,12 @@ _LA_AGGIUNGE = re.compile(r"\b(?:aggiung\w*|mett(?:i|ici|ilo|ila|imi|ete|iamo|o)
                           r"hinzufugen|fuge|auch|mochte|brauche\w*|mit|ajout\w+|aussi|veux|voudrais|avec|anad\w+|agreg\w+|tambien|quier\w+|necesit\w+|adicion\w+|tambem|quer\w*|com)\b")
 
 
+# Una casella che costa, si rinnova, assicura o da' un consenso: «con la piscina, occhio al rinnovo» non basta, ci vuole un verbo che la chiede.
+_IMPEGNA = re.compile(r"[€$£%]|\b(?:euro|assicur|insur|versicher|assur|segur|rinnov|renew|abbonament|consens|autorizz|accett|donazion|offerta|premium|garanzia|extra)|\d[.,]\d\d\b")
+_LA_VUOLE = re.compile(r"\b(?:aggiung\w*|mett(?:i|ici|ilo|ila|imi|ete|iamo|o)|voglio|vorrei|vogliamo|prend(?:i|iamo|o)|includi|inserisci|spunta|add|include|want|hinzufugen|mochte|ajout\w+|veux|voudrais|anad\w+|agreg\w+|quier\w+|adicion\w+|quer\w*)\b")
+_CI_PENSA_DOPO = re.compile(r"\b(?:dimmi|quanto|se c|evit\w*|occhio|attent\w*|dopo|esclus\w*|toglil\w*|tolt\w*|al bar|fuori|la facci\w+|lo facci\w+|la prend\w+|lo prend\w+|lo trovi\w+|ci pens\w+|valut\w+|l altra volta)\b")
+
+
 def caselle_dette(stato: dict, elenco: dict, bottone: str, chiesto) -> list[dict]:
     """Prima di «Avanti»: le caselle che l'utente ha chiesto di aggiungere, dette con tutte le loro parole. Col pulsante che chiude le dice gia' all'AI dato_rimasto.fermo."""
     if not isinstance(chiesto, str) or not _AVANTI.search(bottone) or fine_lavoro._CHIUDE.search(bottone):
@@ -136,14 +142,16 @@ def caselle_dette(stato: dict, elenco: dict, bottone: str, chiesto) -> list[dict
         radici = [p if len(p) < 6 else p[:-1] for p in re.findall(r"[a-z]{4,}", dato_rimasto._piano(nome))]
         for frase in re.split(r"[.;:!?\n]", detto):
             posti = [m.start() if (m := re.search(rf"(?<!\w){re.escape(r)}", frase)) else -1 for r in radici]
-            if posti and min(posti) >= 0 and _LA_AGGIUNGE.search(frase[:min(posti)]):
+            accanto = re.split(r",| e | ma | and | but | und | et | y ", frase[:max(0, min(posti, default=0))])[-1]
+            if posti and min(posti) >= 0 and (_LA_VUOLE if _IMPEGNA.search(dato_rimasto._piano(nome)) else _LA_AGGIUNGE).search(accanto) and not _CI_PENSA_DOPO.search(frase[max(0, min(posti) - 40):]):
                 fuori += [{"numero": n, "nome": nome, "testo": "", "metti": True} for n, v in elenco.items() if v[0] == "casella" and v[1] == nome][:1]
                 break
     return fuori[:3]
 
 
 def _bottone(a: dict) -> str:
-    return pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
+    """Il pulsante che sta per premere. "" = una casella: «Mandatemi le novità» comincia come un pulsante che manda, e prima di quel clic l'app ne toglieva la spunta, che il clic subito dopo rimetteva (26/12/2026)."""
+    return "" if elenco_visto.si_spunta(a.get("nome")) else pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
 
 
 async def _scrivi(stato: dict, nome: str, a: dict, cose: list[dict], fai) -> tuple[list[dict], str]:

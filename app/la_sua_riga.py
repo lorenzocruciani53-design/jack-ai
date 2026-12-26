@@ -217,7 +217,7 @@ def nota(stato: dict, nome: str, a: dict, esito, chiesto) -> str:
     if len(sue) == 1 and not una(righe, chiesto):
         return ""
     chiave = tuple(_bella(righe[n]) for n in sue)
-    if not sue or any(elenco[n][2].startswith("scelt") for n in sue) or chiave in stato.setdefault("riga_detta", set()):
+    if not sue or set(elenco_visto.righe_scelte(stato, nome, a)) & set(sue) or chiave in stato.setdefault("riga_detta", set()):
         return ""
     stato["riga_detta"].add(chiave)
     if len(sue) == 1:
@@ -239,6 +239,8 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     if not sue or numero in sue:
         return ""
     ha = _guarda(righe, chiesto)[1]
+    if not ha[numero] and len(ha[sue[0]]) >= 2:   # «Conti Sara», e sta cliccando «Conti Paolo»: il cognome in comune c'e'
+        ha = {**ha, numero: {p for c in righe[numero] if c for p in quale_dei_due._parole(c)} & ha[sue[0]]}
     mancano = [p for p in ha[sue[0]] - ha[numero] if not p.isdigit()]
     if not ha[numero] or not ha[numero] < ha[sue[0]] or not mancano or not _vicini(chiesto, ha[sue[0]]):   # con niente in comune ci pensa quello_giusto
         return ""

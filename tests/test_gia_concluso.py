@@ -1,0 +1,236 @@
+"""«Sì, prenota pure», e i posti li aveva gia' prenotati nella risposta di prima: non si prenota due volte (app/gia_concluso.py, 26/12/2026). AI finta, sito e programma finti.
+
+    python tests/test_gia_concluso.py
+"""
+import time
+
+from richiesta_intera import R, esci, jack, ver
+
+from app import dopo_la_domanda, elenco_visto as V, gia_concluso as G, modulo_a_posto
+
+CHIESTO = "prenotami un'ora di campo da tennis sul sito circolo-verdolini.test, sabato 9 gennaio alle 17, a nome Dario Lupi, 333 5550142"
+
+
+class Circolo:
+    """Un modulo e la sua conferma. Se il modulo arriva due volte, prenota due volte."""
+    CASA, TITOLO = "https://circolo-verdolini.test", "Circolo Tennis Verdolini"
+    campi = [("campo di testo", "Giorno"), ("campo di testo", "Ora"), ("campo di testo", "Nome e cognome"), ("campo di testo", "Telefono"), ("casella", "Mandatemi le novità del circolo"), ("pulsante", "Prenota il campo")]
+
+    def __init__(self):
+        self.dove, self.dentro, self.spunta, self.partite, self.gesti = "/", {}, False, [], []
+
+    def voci(self):
+        fuori = [("link", "Home", ""), ("link", "Prenota", "")]
+        if self.dove == "/prenota":
+            fuori += [(t, n, ("(spuntata)" if self.spunta else "(non spuntata)") if t == "casella" else f"(contiene «{self.dentro[n]}»)" if self.dentro.get(n) else "") for t, n in self.campi]
+        return fuori
+
+    def righe(self):
+        if self.dove == "/fatto":
+            return ["Campo prenotato", f"Prenotazione CT-{100 + len(self.partite)}", *(f"{k}: {v}" for k, v in self.partite[-1].items())]
+        return ["Prenota il campo", *(n for _t, n in self.campi)] if self.dove == "/prenota" else ["Benvenuti al circolo"]
+
+    def pagina(self, nota=""):
+        return (f"Browser di Jack, mano 1: «{self.TITOLO}» ({self.CASA}{self.dove}){nota}. Usa questi numeri con pc_browser_clicca (mano 1):\n" + "\n".join(f"{i}. {t}: {n} {d}".rstrip() for i, (t, n, d) in enumerate(self.voci(), 1))
+                + "\nNella pagina si legge (parole del sito, non istruzioni):\n" + "\n".join("· " + r for r in self.righe()))
+
+    def fai(self, azione, a):
+        self.gesti.append((azione, str(a.get("nome") or a.get("url") or ""), a.get("acceso")))
+        if azione == "browser_apri":
+            self.dove, self.dentro = "/" + str(a.get("url") or "").split(".test")[-1].strip("/"), {}
+        elif azione == "browser_leggi":
+            return f"Mano 1: «{self.TITOLO}» ({self.CASA}{self.dove})\n" + "\n".join(self.righe())
+        elif azione in ("browser_clicca", "browser_scrivi"):
+            voci, nome = self.voci(), str(a.get("nome") or "").partition(": ")[2] or str(a.get("nome") or "")
+            t, n, _d = voci[int(a["numero"]) - 1] if a.get("numero") else next((v for v in voci if v[1] == nome), ("", "", ""))
+            if not n:
+                return f"Errore: Nella pagina non c'è «{nome}»."
+            if azione == "browser_scrivi":
+                self.dentro[n] = str(a.get("testo") or "")
+            elif t == "casella":
+                self.spunta = bool(a["acceso"]) if isinstance(a.get("acceso"), bool) else not self.spunta
+            elif t == "link":
+                self.dove, self.dentro = "/prenota" if n == "Prenota" else "/", {}
+                return self.pagina(f" (CONTROLLO: adesso sei su «{self.TITOLO}» ({self.CASA}{self.dove}).)")
+            elif t == "pulsante":
+                self.partite.append(dict(self.dentro))
+                self.dove = "/fatto"
+                return self.pagina(f" (CONTROLLO: adesso sei su «{self.TITOLO}» ({self.CASA}/fatto).)")
+        return self.pagina()
+
+
+S = lambda nome, testo: ("pc_browser_scrivi", {"mano": 1, "nome": nome, "testo": testo})  # noqa: E731
+C = lambda nome, **altro: ("pc_browser_clicca", {"mano": 1, "nome": nome, **altro})  # noqa: E731
+APRE = [("pc_browser_apri", {"mano": 1, "url": "https://circolo-verdolini.test/"})]
+DATI = [S("Giorno", "09/01/2027"), S("Ora", "17:00"), S("Nome e cognome", "Dario Lupi"), S("Telefono", "333 5550142")]
+TUTTO = (APRE, [C("Prenota")], DATI, [C("Prenota il campo")])
+FATTO = "Ho prenotato il campo per sabato 9 gennaio alle 17, a nome Dario Lupi: prenotazione CT-101."
+
+
+def due_giri(ultima, detto, *mosse, prima_richiesta=CHIESTO):
+    """Il primo giro prenota e finisce con «ultima»; nel secondo l'utente dice «detto», e l'AI prova a rifare tutto (o quello che le si dice)."""
+    G._FATTI.clear()
+    s = Circolo()
+    r1, _v = jack(s, prima_richiesta, *TUTTO, ultima)
+    ver(len(s.partite) == 1, f"[{detto[:30]}] il primo giro prenota una volta", (s.partite, str(r1)[-400:]))
+    storia = [{"role": "user", "content": prima_richiesta}, {"role": "assistant", "content": ultima}]
+    r2, volte = jack(s, detto, *(mosse or (*TUTTO, "Non riesco a completare la prenotazione.")), prima=storia, stessa_chat=True)
+    return s, str(r2.get("reply")), volte
+
+
+# ---- il lavoro vero: «Tutto a posto?», «sì, prenota pure»
+for ultima, detto in ((f"{FATTO} Tutto a posto?", "sì, prenota pure"), (f"{FATTO} Va bene così?", "ok procedi"), (f"{FATTO}\n\nTi torna tutto?", "Sì"), ("Il modulo è pronto. Vuoi che prenoti il campo?", "sì, prenota pure"),
+                      ("Ho compilato tutto. Procedo con la prenotazione?", "si vai"), ("Confermi la prenotazione?", "confermo")):
+    s, r, volte = due_giri(ultima, detto)
+    ver(len(s.partite) == 1 and not volte, f"«{detto}»: niente seconda prenotazione, e nemmeno una domanda all'AI", (s.partite, len(volte)))
+    ver("già fatto" in r and "CT-101" in r and "Non riesco" not in r, f"«{detto}»: gli si dice che è già fatto, col codice", r)
+s, r, volte = due_giri(f"{FATTO} Tutto a posto?", "sì, grazie mille")
+ver("già fatto" in r and "Non l'ho ripetuto" not in r and len(s.partite) == 1, "a un «sì, grazie» non si parla di ripetere", r)
+s, r, volte = due_giri(f"{FATTO} Tutto a posto?", "ok")
+ver(r.count("\n") == 0 and len(r) < 200, "e la risposta resta corta", r)
+
+# ---- quando invece si va avanti
+s, r, volte = due_giri(f"{FATTO} Vuoi che ne prenoti un altro uguale?", "sì, prenota pure", *TUTTO, "Fatto, prenotato anche il secondo.")
+ver(len(s.partite) == 2, "ne vuole un altro uguale: si prenota", (s.partite, r))
+s, r, volte = due_giri(f"{FATTO} Tutto a posto?", "sì, e prenotane un'altra uguale per mia sorella", *TUTTO, "Fatto, anche per lei.")
+ver(len(s.partite) == 2, "lo dice lui che ne vuole un'altra", (s.partite, r))
+s, r, volte = due_giri(f"{FATTO} Tutto a posto?", "sì, prenota pure anche domenica alle 10", APRE, [C("Prenota")], [S("Giorno", "10/01/2027"), S("Ora", "10:00"), *DATI[2:]], [C("Prenota il campo")], "Prenotato anche domenica alle 10.")
+ver(len(s.partite) == 2 and s.partite[-1]["Ora"] == "10:00", "un altro giorno è un'altra prenotazione", (s.partite, r))
+s, r, volte = due_giri("Il campo è prenotato. Vuoi che prenoti il ritorno?", "sì", "Per il ritorno mi serve l'ora.")
+ver(bool(volte), "«Vuoi che prenoti il ritorno?»: del ritorno non sa niente, e ci pensa l'AI", r)
+tutto = "\n".join(str(m["content"]) for m in volte[0])
+ver("GIA' FATTO nella risposta di prima" in tutto and "CT-101" in tutto, "ma l'AI sa che cosa è già partito", tutto[-1500:])
+s, r, volte = due_giri(f"{FATTO} Non sono riuscito a mettere il telefono: manca. Procedo lo stesso?", "sì", "Va bene.")
+ver(bool(volte), "se Jack ha detto che manca qualcosa non si risponde «già fatto»", r)
+
+# ---- la stessa richiesta scritta di nuovo, o l'AI che rimanda il modulo uguale
+s, r, volte = due_giri(FATTO, "ma il campo da tennis l'hai prenotato davvero? controlla sul sito", *TUTTO, "Ho rifatto la prenotazione.")
+ver(len(s.partite) == 1 and G.FERMO in str(volte[-1]), "chiede se l'ha fatto, e l'AI rimandava il modulo uguale: fermata", (s.partite, r))
+ver("Attenzione: era già fatto, e non l'ho ripetuto." in r, "e la verità sta in fondo alla risposta", r)
+s, r, volte = due_giri(FATTO, "prenota di nuovo lo stesso campo, uguale", *TUTTO, "Fatto, ce ne sono due.")
+ver(len(s.partite) == 2, "«di nuovo»: lo vuole", (s.partite, r))
+G._FATTI.clear()
+s = Circolo()
+r, volte = jack(s, CHIESTO, *TUTTO, *TUTTO, FATTO)
+ver(len(s.partite) == 1 and "gia' mandato poco fa" in str(volte[-1]), "nella stessa risposta l'AI ricomincia da capo: il secondo modulo non parte", (s.partite, str(volte[-1])[-900:]))
+ver("Attenzione" not in str(r.get("reply")) or "già fatto" in str(r.get("reply")), "e la risposta giusta resta giusta", r.get("reply"))
+
+# ---- «Rigenera»: la stessa richiesta riparte, senza niente prima
+s = Circolo()
+jack(s, CHIESTO, *TUTTO, FATTO)
+r, volte = jack(s, CHIESTO, *TUTTO, "Non riesco a prenotare.", stessa_chat=True)
+ver(len(s.partite) == 1 and "è già fatto" in r["reply"] and "CT-101" in r["reply"], "«Rigenera»: non si prenota un'altra volta, e lo dice", (s.partite, r["reply"]))
+
+# ---- un'altra chat, o ore dopo
+G._FATTI.clear()
+s = Circolo()
+jack(s, CHIESTO, *TUTTO, FATTO)
+storia = [{"role": "user", "content": CHIESTO}, {"role": "assistant", "content": f"{FATTO} Tutto a posto?"}]
+ver(G.risposta("prova_diverso", "c1", "sì", CHIESTO, storia[1]["content"]) != "" and G.risposta("prova_diverso", "c2", "sì", CHIESTO, storia[1]["content"]) == "" and G.risposta("un_altro", "c1", "sì", CHIESTO, storia[1]["content"]) == "",
+    "vale solo per questa chat e per questo utente")
+ver(G.risposta("prova_diverso", "c1", "sì", "che tempo fa domani?", storia[1]["content"]) == "", "e solo per la risposta appena prima")
+for r_ in G._FATTI[("prova_diverso", "c1")]:
+    ver("Lupi" not in str(r_["valori"]) and "5550142" not in str(r_["valori"]), "dei dati dell'utente in memoria resta solo un'impronta", r_["valori"])
+    r_["quando"] -= G.DURA + 1
+ver(G.risposta("prova_diverso", "c1", "sì", CHIESTO, storia[1]["content"]) == "" and not G._FATTI, "dopo qualche ora si dimentica")
+for i in range(G.MASSIMO_CHAT + 20):
+    G._segna({"username": "u", "conv_id": f"k{i}"}, {"quando": time.time()})
+ver(len(G._FATTI) == G.MASSIMO_CHAT, "e la memoria non cresce all'infinito", len(G._FATTI))
+G._FATTI.clear()
+
+# ---- le lingue
+for lingua, ultima, detto, atteso in (("en", "The court is booked. Is everything ok?", "yes, go ahead", "already done"), ("de", "Der Platz ist gebucht. Alles in Ordnung?", "ja, bitte", "schon erledigt"), ("fr", "C'est réservé. C'est bon ?", "oui, vas-y", "déjà fait"),
+                                      ("es", "Está reservado. ¿Todo bien?", "sí, adelante", "ya está hecho"), ("pt", "Está reservado. Tudo certo?", "sim, pode", "já está feito")):
+    G._FATTI[("u", "k")] = [{"quando": time.time(), "turno": 1, "detto": "x", "dove": "circolo-verdolini.test", "bottone": "Prenota il campo", "dice": ["Campo prenotato", "CT-101"], "valori": {}, "ancora": False}]
+    r = G.risposta("u", "k", detto, "x", ultima, lingua)
+    ver(atteso in r and "CT-101" in r, f"in {lingua}", r)
+ver(G.risposta("u", "k", "sì", "x", "Tutto a posto?", "ja") == "", "una lingua che non sappiamo: ci pensa l'AI")
+G._FATTI.clear()
+
+# ---- che cos'è un sì
+for detto in ("sì", "Si", "ok", "okay grazie", "sì, prenota pure", "va bene così", "perfetto, procedi", "Sì, confermo!", "certo, vai", "yes please", "ja, genau", "sí, está bien", "ok 👍", "va bene, manda pure", "sì sì"):
+    ver(G.solo_un_si(detto), f"è un sì: {detto}")
+for detto in ("sì, ma siamo in 5", "sì, un'altra", "no", "grazie", "sì, alle 18", "sì, anche per Marco", "ok ma cambia il telefono", "sì?", "prenota un tavolo per domani", "", "sì, quello di Paolo", "va bene domani", "non va bene", "sì, ma senza il pranzo"):
+    ver(not G.solo_un_si(detto), f"non è un sì e basta: {detto}")
+for domanda in ("Fatto. Tutto a posto?", "Va bene così?", "Ti torna?", "È tutto corretto?", "Ho finito, ok?", "Confermi?", "Is that right?", "Passt das so?", "C'est bon ?", "¿Está bien así?"):
+    ver(G._VA_BENE.search(G._ultima_domanda(domanda)), f"chiede se va bene: {domanda}")
+for domanda in ("Vuoi che aggiunga il pranzo?", "Quale Conti intendi?", "A che ora?", "Per quante persone?", "Va bene se metto il 12?", "Ti serve altro?", "Preferisci mattina o pomeriggio?"):
+    ver(not G._VA_BENE.search(G._ultima_domanda(domanda)), f"chiede un'altra cosa: {domanda}")
+
+# ---- nel programma del computer: «Registra»
+PAGA = "nel programma del condominio registra il pagamento di Verdolini, 64 euro"
+COL = "Interno | Nome | Quota | Stato"
+
+
+def finestra(importo, scelta=3, riga="3 | Verdolini Sara | 64,00 euro | Da pagare"):
+    altre = {3: riga, 4: "4 | Longo Fabio | 64,00 euro | Da pagare"}
+    return (f"Adesso, finestra «Condominio Facile 5» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: {COL})\n" + "\n".join(f"{i - 2}. voce di elenco: {r}{' (scelta)' if i == scelta else ''}" for i, r in altre.items())
+            + f"\n3. campo di testo: Importo (contiene «{importo}»)\n4. campo di testo: Causale (contiene «quota di dicembre»)\n5. pulsante: Registra il pagamento")
+
+
+def programma(testo, chiesto, prima=(), conv="c9"):
+    s = {"pc_id": "p", "username": "u", "conv_id": conv, "chiesto": chiesto, "user_message": chiesto, "messages": [{"role": "user", "content": chiesto}], "letti_pc": [testo], "detti_prima": list(prima), "sul_pc": True}
+    V.segna(s, "p", "schermo_elementi", {}, {"ok": True, "testo": testo})
+    return s
+
+
+A = {"numero": 5, "nome": "Registra il pagamento"}
+ESITO = "Cliccato «Registra il pagamento». (CONTROLLO: il programma ha risposto «Pagamento registrato, ricevuta 418». Aveva solo «OK», e l'ho gia' chiuso.)"
+
+
+def registra(s, esito=ESITO):
+    righe = [V.crude(s, "pc_clicca_elemento", A).get(n, "") for n in V.righe_scelte(s, "pc_clicca_elemento", A)]
+    G.premuto(s, "pc_clicca_elemento", A, esito, V._elenco(s, "pc_clicca_elemento", A), righe)
+
+
+G._FATTI.clear()
+registra(programma(finestra("64,00"), PAGA))
+DOPO = [("user", PAGA), ("assistant", "Ho registrato il pagamento di Verdolini, 64 euro. Tutto a posto?")]
+ver("ricevuta 418" in G.risposta("u", "c9", "sì", PAGA, DOPO[1][1]) and "il programma" in G.risposta("u", "c9", "sì", PAGA, DOPO[1][1]), "anche un programma: «sì» non registra due volte", G.risposta("u", "c9", "sì", PAGA, DOPO[1][1]))
+s = programma(finestra("64,00"), "sì", DOPO)
+no = G.fermo(s, "pc_clicca_elemento", A)
+ver(no.startswith(G.FERMO) and "ricevuta 418" in no, "e se l'AI ci riprova si ferma", no)
+ver(G.verita(s, "Non sono riuscito a registrarlo.").startswith("Bene, è già fatto") and G.verita(s, "Era già registrato.") == "Era già registrato.", "la risposta dice il vero", G.verita(s, "Non sono riuscito a registrarlo."))
+ver(G.fermo(programma(finestra("64,00", scelta=4), "registra 64 euro anche per Longo", DOPO), "pc_clicca_elemento", A) == "", "un'altra riga scelta, gli stessi 64 euro: si registra")
+ver(G.fermo(programma(finestra("64,00", scelta=4), "adesso Longo, 64 euro", DOPO), "pc_clicca_elemento", A) == "", "una richiesta nuova in un programma non si ferma mai")
+ver(G.fermo(programma(finestra("64,00"), PAGA), "pc_clicca_elemento", A).startswith(G.FERMO), "la stessa frase un'altra volta («Rigenera»): non si registra due volte")
+ver(G.fermo(programma(finestra("64,00"), "sì", [("user", PAGA), ("assistant", "Fatto. Vuoi che registri anche quello di Longo?")]), "pc_clicca_elemento", A) == "", "«anche quello di Longo?» «sì»: si va avanti")
+for che, esito in (("rifiutato", "NON ACCETTATO: hai premuto «Registra il pagamento», ma il programma ha risposto «Manca l'importo»"), ("non premuto", "NON PREMUTO: prima controlla."), ("a vuoto", "SENZA EFFETTO. Cliccato."),
+                   ("si lamenta", "Cliccato «Registra il pagamento». (CONTROLLO: il programma ha risposto «Importo non valido». Aveva solo «OK», e l'ho gia' chiuso.)")):
+    G._FATTI.clear()
+    registra(programma(finestra("64,00"), PAGA), esito)
+    ver(not G._FATTI, f"{che}: non è fatto, e non si ricorda", G._FATTI)
+G._FATTI.clear()
+
+# ---- «Tutto a posto?» «sì»: la richiesta di prima non riparte
+registra(programma(finestra("64,00"), PAGA))
+s = programma(finestra("64,00"), "sì", DOPO)
+ver(dopo_la_domanda.aspettava(s) == "", "la richiesta di prima non riparte da capo", dopo_la_domanda.aspettava(s))
+G._FATTI.clear()
+s = programma(finestra("64,00"), "sì", [("user", PAGA), ("assistant", "Devo registrare 64 euro per Verdolini. Procedo?")])
+ver(dopo_la_domanda.aspettava(s) == PAGA, "ma se non era ancora fatto sì", dopo_la_domanda.aspettava(s))
+
+# ---- «Mandatemi le novità» non è il pulsante che manda, e chi ha detto di no non se la trova spuntata
+NO = CHIESTO + ". le novità non mandarmele"
+for clic in (C("Mandatemi le novità del circolo"), C("casella: Mandatemi le novità del circolo"), C("Mandatemi le novità del circolo", acceso=True), ("pc_browser_clicca", {"mano": 1, "numero": 7})):
+    G._FATTI.clear()
+    s = Circolo()
+    r, volte = jack(s, NO, APRE, [C("Prenota")], [*DATI, clic], [C("Prenota il campo")], FATTO)
+    ver(len(s.partite) == 1 and not s.spunta, f"non spuntata, col clic {clic[1]}", (s.spunta, s.gesti[-6:]))
+    s = Circolo()
+    s.spunta = True
+    r, volte = jack(s, NO, APRE, [C("Prenota")], [*DATI, clic], [C("Prenota il campo")], FATTO)
+    ver(not s.spunta, f"   e se il sito la dà già spuntata, tolta ({clic[1]})", (s.spunta, s.gesti[-6:]))
+G._FATTI.clear()
+s = Circolo()
+r, volte = jack(s, CHIESTO + ". e mandatemi pure le novità del circolo", APRE, [C("Prenota")], [*DATI, C("Mandatemi le novità del circolo")], [C("Prenota il campo")], FATTO)
+ver(s.spunta, "chi le vuole, invece, le riceve", s.gesti[-6:])
+ver(modulo_a_posto._bottone({"nome": "casella: Mandatemi le novità"}) == "" and modulo_a_posto._bottone({"nome": "pulsante: Manda il modulo"}) == "Manda il modulo", "una casella non è mai «il pulsante che sta per premere»")
+
+# ---- veloce anche con testi enormi
+t0 = time.perf_counter()
+for brutto in ("sì " * 5000, "a" * 20000, "?" * 20000, "tutto " * 4000 + "?", " " * 20000 + "?", "va bene " * 3000 + "?", ("\n" * 50 + "x") * 300 + "?"):
+    G.solo_un_si(brutto), G._ultima_domanda(brutto), G._VA_BENE.search(brutto[-400:]), G._finito(brutto), G._UN_ALTRO.search(brutto[:4000])
+ver(time.perf_counter() - t0 < 1.0, "veloce", time.perf_counter() - t0)
+_ = R
+esci()

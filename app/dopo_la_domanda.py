@@ -15,6 +15,10 @@ from .quale_riga import liscio
 _SCELTE = re.compile(r"```[a-z]{2,12}[^\S\n]{0,3}\n([^`]{1,3000})```")   # i pulsanti sotto la risposta: la prima riga e' la domanda
 _LASCIA = re.compile(r"\blasci\w*\s{1,3}(?:stare|perdere|cos[iì]|tutto|com)|\bannulla\b|\bnon\s{1,3}(?:importa|farlo|farla|toccar\w*|serve|fa niente|se ne fa)\b|\bfa niente\b|\b(?:faccio|penso|guardo) io\b|\blo faccio\b|\bfermat[ie]\b|"
                      r"\bne(?:ssun\w{1,4}|anche un\w)\b|\bnon (?:lo )?so\b|\b(?:never mind|forget it|leave it|neither|none of|cancel|don't|do not|i'll do)\b|\b(?:lass es|laisse|dejalo|deja)\b")
+_RIPENSA = re.compile(r"\blascia(?:l[oaie]|mel[oaie])\b|\bmeglio (?:di )?no\b|\bripensandoci\b|\bcambiato (?:idea|programma)\b|\bnon (?:ancora|adesso|ora)\b|\b(?:devo|dobbiamo|fammi|fammici) pensar\w*|\bci penso\b|\bme ne occupo\b|"
+                      r"\bho (?:gia |appena )?[^\W\d_]{3,14}(?:to|ta|ti|te|so|sa|si|se) (?:tutto )?io\b|\b(?:ho|ha|abbiamo|hanno) (?:gia|appena) (?:fatto|pensato|risolto)\b|\A\W*(?:ho |gia )?(?:fatto|risolto)\b|\bnon (?:mi )?(?:ricordo|saprei)\b|\bte lo dico\b|"
+                      r"\A\W*aspetta(?:\W*\Z| che\b|,? (?:devo|chiedo|controllo|un attimo)\b)|\bbuona(?:notte|serata)\b|\b(?:tutto a posto|a posto cosi|va bene cosi)\b")
+_NO_E_BASTA = re.compile(r"\W*(?:no|nope|nein|non)\b(?!.*\b(?:solo|soltanto|tranne|ma|pero|invece|quell\w*|tieni|togli|metti|only|except|but|just|\d+)\b).*")
 _SOLO_NO = re.compile(r"\W*(?:no|niente|nulla|nothing|nope|nein|non|basta|stop)(?:\W{1,3}(?:grazie|thanks|danke|merci|gracias))?\W*")
 INDIETRO = 5   # quante domande di fila si risalgono
 
@@ -70,11 +74,16 @@ def aspettava(stato: dict) -> str:
 def _aspettava(stato: dict) -> str:
     detto = " ".join(estranei._richiesta(stato).split("\n\n[Nota automatica")[0].split())
     piano = liscio(detto)
-    if not detto or len(detto) > 240 or detto.endswith("?") or _LASCIA.search(piano) or _SOLO_NO.fullmatch(piano):
+    if not detto or len(detto) > 240 or detto.endswith("?") or _LASCIA.search(piano) or _RIPENSA.search(piano) or _SOLO_NO.fullmatch(piano):
         return ""
     prima = [(chi, t.split("\n\n[Nota automatica")[0]) for chi, t in stato.get("detti_prima") or [] if isinstance(t, str)]
+    from . import gia_concluso   # solo qui: e' lui che chiama questo file
+    if len(prima) > 1 and gia_concluso.a_posto(gia_concluso._chat(stato), detto, prima[-2][1], prima[-1][1]):   # «Tutto a posto?», «sì»: i posti sono gia' prenotati, e non si ricomincia (26/12/2026)
+        return ""
     for _volta in range(INDIETRO):
         if len(prima) < 2 or prima[-1][0] != "assistant" or prima[-2][0] != "user" or not _chiedeva(prima[-1][1]):
+            return ""
+        if azioni_pc.chiede_permesso(_SCELTE.sub("", prima[-1][1][-4000:])) and _NO_E_BASTA.fullmatch(piano):   # «Vuoi che li elimini?» «No, meglio tenerli»
             return ""
         if _da_fare(prima[-2][1]):
             return "" if _un_altra_cosa(detto, prima) else " ".join(prima[-2][1].split())[:1500]
