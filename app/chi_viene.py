@@ -355,12 +355,15 @@ def _eta_piu_avanti(t: str, gruppi: list[_Gruppo], dopo: int) -> list[_Gruppo]:
     return gruppi
 
 
+_UN_ORA = re.compile(rf"\b(?:alle|ore|verso le|at|around)\s(?:ore\s)?(?:\d{{1,2}}(?:[:.,]\d{{2}})?|{_PAROLE_N})\s$")
+
+
 def _i_totali(t: str) -> list[tuple[int, int, int]]:
     """[(quanti, da, a)]: «siamo in quattro», «un tavolo per 6», «party of 4»."""
     fuori = []
     for r in _TOTALI:
         for m in r.finditer(t):
-            if not (n := _quanto(m["n"])) or re.search(rf"(?<![\w])(?:\d[\d.,]*|{_PAROLE_N})\s$", t[max(0, m.start() - 18):m.start()]) and m[0][:2] in ("pe", "x ", "fo"):   # «347 per 28»
+            if not (n := _quanto(m["n"])) or re.search(rf"(?<![\w])(?:\d[\d.,]*|{_PAROLE_N})\s$", t[max(0, m.start() - 18):m.start()]) and m[0][:2] in ("pe", "x ", "fo") and not _UN_ORA.search(t[max(0, m.start() - 30):m.start()]):   # «347 per 28»; ma «alle 20 per 5» si'
                 continue
             if re.search(r"(?:\b(?:ogni|altr[ei]|other|every|su|di)|[-/])\s?$", t[max(0, m.start("n") - 8):m.start("n")]) and not re.search(r"\b(?:da|di|per|for|of)\s$", m[0][:m.start("n") - m.start()]):
                 continue

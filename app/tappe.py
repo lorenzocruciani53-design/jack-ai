@@ -352,7 +352,7 @@ def etichetta(stato: dict) -> str:
 
 # Quello che in una tappa si e' visto, provato e rimandato indietro vale per quella: alla prossima si ricomincia. Restano i testi letti, la finestra davanti, le cose private, i permessi e quello che l'utente vede.
 _DELLA_TAPPA = ("rimandato", "spinta_annuncio", "spinta_mandato", "spinta_meta", "spinta_fatto", "spinta_guarda", "controllo_finale", "rinnegato", "da_premere", "mosso_dopo", "numeri_chiesti", "taglie_chieste", "prezzo_di",
-                "premuto_e_non_letto", "rifiutato", "prima_la_riga", "menu_aperto", "senza_conferma", "premuti", "elenco_di_voci", "ognuno_letti", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "gia_visti", "riposa", "stessi_errori",
+                "premuto_e_non_letto", "rifiutato", "moduli_spediti", "prima_la_riga", "menu_aperto", "senza_conferma", "premuti", "elenco_di_voci", "ognuno_letti", "concluso", "tratti", "file_provati", "messi_in", "scritto_li", "pronti_file", "pronti_partiti", "fatto_ai_file", "sempre_uguale", "gia_visti", "riposa", "stessi_errori",
                 "righe_chieste", "quando_letti", "ricontrollati", "toccati_pc", "prima_questo", "ancora_uguale", "domanda_lecita", "programma_che_manca", "programma_che_manca_detto", "non_c_era", "salvalo_da_li", "nota_giri_finiti", "bastano", "parole_cambiate",
                 "taglia_manca", "manca", "cosa_manca", "ricerche_fatte", "rispondi_ora", "detto_no", "gia_cosi", "letture", "risulta_pagato", "tappa_a_vuoto", "tappa_lunga", "tabelle_viste", "quello_giusto",
                 "dall_app", "da_guardare", "ultimo_controllo", "contati", "conti_detti", "fila_da_mandare",
@@ -504,7 +504,7 @@ def di_questa(stato: dict, testo: str) -> str:
     return "\n\n".join(restano)
 
 
-_SMENTITA = re.compile(r"\n\nAttenzione: (?![^\n]*\bControlla che\b)")   # l'ha aggiunta fine_lavoro.la_verita: non e' fatto. «Controlla che sia giusto» e' solo un dubbio
+_SMENTITA = re.compile(r"\n\nAttenzione: (?![^\n]*\b(?:Controlla che|Conviene farlo correggere)\b)")   # l'ha aggiunta fine_lavoro.la_verita: non e' fatto. «Controlla che sia giusto» e' solo un dubbio; e un modulo gia' partito non si rimanda: prenoterebbe due volte
 
 
 def chiudi(stato: dict, risposta, da_finire: bool = False) -> None:

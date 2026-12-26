@@ -250,12 +250,15 @@ def storto(stato: dict) -> tuple:
     """Quello che il sito ha accettato, confrontato con quello che ha detto l'utente: ("quanti", 5, 4) = partito per cinque, e sono in quattro; ("campo", «Adulti», «2», «3»). () = torna, o non si sa."""
     if not (moduli := stato.get("moduli_spediti")) or not (gente := chi(stato)):
         return ()
-    in_braccio = sum(p.eta is not None and p.eta <= 3 for p in gente)   # c'e' chi li conta e chi no
     for m in moduli:
-        quanti = _per_quanti(m["elenco"], m["dice"], estranei.chiesto_da_lui(stato), m["sito"])
-        if quanti and not len(gente) - in_braccio <= quanti <= len(gente):
-            return ("quanti", quanti, len(gente))
-        voluti = chi_viene.conto(gente, _regole(stato, m["sito"], m["dice"]), m["elenco"]) if quanti and m["sito"] not in (stato.get("persone_rifiutate") or ()) else {}
+        if not (quanti := _per_quanti(m["elenco"], m["dice"], estranei.chiesto_da_lui(stato), m["sito"])):
+            continue
+        voluti = {} if m["sito"] in (stato.get("persone_rifiutate") or ()) else chi_viene.conto(gente, _regole(stato, m["sito"], m["dice"]), m["elenco"])
+        numeri = {t: [chi_viene._numero(v) or 0 for n, v in voluti.items() if chi_viene._campo(n, "").tipo == t] for t in ("totale", "adulti", "minori", "anziani")}
+        # il piccolo in braccio c'e' chi lo conta e chi no: se il sito l'ha scritto il conto lo sa, se no si tace
+        dovuti = sum(numeri.pop("totale")) or sum(map(sum, numeri.values())) or (0 if any(p.eta is not None and p.eta <= 3 for p in gente) else len(gente))
+        if dovuti and quanti != dovuti:
+            return ("quanti", quanti, dovuti)
         for _n, nome, dentro in m["elenco"].values():
             if nome in voluti and chi_viene._campo(nome, "").tipo in ("adulti", "minori", "anziani") and not _uguale(dentro, voluti[nome]):
                 return ("campo", nome, dentro or "0", voluti[nome])

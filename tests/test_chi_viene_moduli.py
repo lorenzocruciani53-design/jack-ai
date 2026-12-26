@@ -5,7 +5,7 @@ import time
 from richiesta_intera import esci, jack
 from richiesta_intera import ver as _ver
 
-from app import note_tradotte, pc_pagina, quanti_nel_modulo as Q
+from app import fine_lavoro, note_tradotte, pc_pagina, quanti_nel_modulo as Q, tappe
 
 
 def ver(nome, bene, extra=""):
@@ -314,9 +314,66 @@ for risposta, dice in (("Fatto, i posti sono prenotati.", 1), ("Ho corretto i nu
 IN_CIMA = {1: ("campo di testo", "Adulti", "2"), 2: ("campo di testo", "Ragazzi", "0"), 3: ("pulsante", "Cerca", ""), 4: ("campo di testo", "Nome", "Dario Lupi"), 5: ("pulsante", "Conferma", "")}
 ver("la ricerca in cima alla pagina non e' quello che ha mandato", dopo_il_si("Prenotazione confermata", elenco=IN_CIMA) == (), dopo_il_si("Prenotazione confermata", elenco=IN_CIMA))
 ver("il piccolo in braccio: c'e' chi lo conta e chi no", not dopo_il_si("Prenotazione confermata", "Adulti: 2. Bambini: 1", chiesto="siamo io, mia moglie, il ragazzo di 9 anni e il piccolo di 2 anni") and not dopo_il_si("Prenotazione confermata", "Adulti: 2. Bambini: 2", chiesto="siamo io, mia moglie, il ragazzo di 9 anni e il piccolo di 2 anni"))
+ver("ma se il sito l'ha scritto si sa: «fino a 3 anni in braccio, non si prenotano»", Q.storto({"parole_sue": "siamo io, mia moglie, il ragazzo di 9 anni e il piccolo di 2 anni", "browser_dove": {"1": "a.test"}, "letti_pc": ["Mano 1: «Biglietti» (https://a.test/b)\n" + "\n".join(BIGLIETTI)],
+    "moduli_spediti": [{"sito": "a.test", "elenco": {1: ("campo di testo", "Adulti", "2"), 2: ("campo di testo", "Ragazzi", "2")}, "dice": []}]}) == ("quanti", 4, 3))
 for storto in ({}, {"moduli_spediti": []}, {"moduli_spediti": [{"sito": "", "elenco": {}, "dice": []}], "parole_sue": CHIESTO}, {"moduli_spediti": [{"sito": "a.test", "elenco": {1: ("campo di testo", "Adulti", "")}, "dice": ["", "9"]}], "parole_sue": CHIESTO}):
     ver(f"niente da confrontare {str(storto)[:60]}", Q.verita(storto, "Fatto.") == "", Q.verita(storto, "Fatto."))
 ver("la nota nella lingua della risposta", note_tradotte.nella_sua("I booked the train for you and the seats are reserved for that day.\n\n" + NOTA, "").endswith("Note: the form I sent has 5 as the number of people, but from what you wrote it should be 4. It's best to have it corrected."),
     note_tradotte.nella_sua("I booked the train for you and the seats are reserved for that day.\n\n" + NOTA, ""))
+
+# ---- in un lavoro a tappe la nota sta nella riga di quella tappa, e in quelle dopo non torna
+st = {"parole_sue": CHIESTO, "richiesta_intera": CHIESTO, "chiesto": "Prenota il treno", "moduli_spediti": [{"sito": "", "elenco": {1: ("campo di testo", "Persone", "5")}, "dice": []}],
+      "tappe": {"chiesto": CHIESTO, "ora": 0, "tutte": [{"fai": "Prenota il treno", "stato": "aperta", "riga": ""}, {"fai": "Scrivi a Marta che arriviamo", "stato": "aperta", "riga": ""}]}}
+tappe.chiudi(st, fine_lavoro.la_verita(st, "Ho prenotato il treno."))
+ver("la nota resta nella riga della tappa", NOTA in st["tappe"]["tutte"][0]["riga"] and st["tappe"]["tutte"][0]["stato"] == tappe.FATTA, st["tappe"]["tutte"][0])
+ver("e in quella dopo non si ripete", fine_lavoro.la_verita(st, "Ho scritto a Marta.") == "Ho scritto a Marta.", fine_lavoro.la_verita(st, "Ho scritto a Marta."))
+
+# ---- tavoli, camere, visite: li' basta quanti sono. L'AI scrive sempre 2
+class Trattoria(Treno):
+    CASA, TITOLO, dove_si_prenota, voce, all_inizio = "https://trattoria-verdolini.test", "Trattoria Verdolini", "Prenota un tavolo", "Persone", {}
+    pagine = {"/": ["Cucina di casa dal 1962"], "/menu": ["Menù", "Menù bambini (fino a 10 anni): 12 euro"]}
+
+    def __init__(self, voce="Persone", scelte=(), altri=()):
+        self.link = {"Home": "/", "Menù": "/menu", "Prenota un tavolo": "/prenota"}
+        self.voce, self.scelte = voce, {voce: list(scelte)}
+        self.campi = [("campo di testo", "Giorno"), ("campo di testo", "Ora"), ("menu a tendina" if scelte else "campo di testo", voce), *(("campo di testo", x) for x in altri), ("campo di testo", "Nome"), ("campo di testo", "Telefono"), ("pulsante", "Prenota")]
+        super().__init__()
+
+    def controlla(self):
+        return [] if self.dentro.get("Nome") else ["Scrivi il nome."]
+
+
+def tavolo(per, scrive="2", sito=None, chiesto="", altro=()):
+    s = sito or Trattoria()
+    s, r, detto = prova([("pc_browser_apri", {"mano": 1, "url": s.CASA + "/"})], [C("Prenota un tavolo")], [S("Giorno", "9/1/2027"), S("Ora", "20:00"), S(s.voce, scrive), *(S(*x) for x in altro), S("Nome", "Dario Lupi"), S("Telefono", "333 5550142")], [C("Prenota")], "Fatto, è prenotato.",
+                        sito=s, chiesto=chiesto or f"Prenota un tavolo alla Trattoria Verdolini (trattoria-verdolini.test) sabato 9 gennaio alle 20 {per}, a nome Dario Lupi, 333 5550142.")
+    return [d.get(s.voce) for d in s.partite], r, s, detto
+
+
+MENU = ["1 persona", *(f"{n} persone" for n in range(2, 7)), "Più di 6"]
+for per, dove, voluto in (("per noi quattro", ("Persone",), "4"), ("per me e mia moglie", ("Coperti",), "2"), ("per me, mia moglie e i miei suoceri", ("Numero di persone",), "4"), ("per 5", ("Per quante persone", MENU), "5 persone"), ("per sei persone", ("Quanti siete?", "12345678"), "6"),
+                          ("per io, mia moglie, i due bambini e i nonni", ("Numero ospiti",), "6"), ("per me e altri tre amici", ("Coperti",), "4"), ("per 2 adulti e 3 bambini", ("Persone",), "5")):
+    n, r, s, detto = tavolo(per, "2 persone" if dove[1:] == (MENU,) else "2", Trattoria(*dove))
+    ver(f"un tavolo {per}: in «{dove[0]}» va {voluto}", n == [voluto] and s.premuto == 1 and "Attenzione: nel modulo" not in r, (n, s.premuto, detto[-700:]))
+n, r, s, detto = tavolo("", chiesto="Book a table at Trattoria Verdolini (trattoria-verdolini.test) for four on Saturday 9 January at 8pm, my name is Dario Lupi, 333 5550142.", sito=Trattoria("Party size"))
+ver("in inglese", n == ["4"], (n, detto[-700:]))
+n, r, s, detto = tavolo("per noi quattro", "4")
+ver("se e' gia' giusto non si tocca niente", n == ["4"] and [x for x in s.scritti if x[0] == "Persone"] == [("Persone", "4")] and s.premuto == 1, (n, s.scritti))
+# e quando non si sa resta quello che ha scritto l'AI, senza note in fondo
+for nome, per, sito in (("due tavoli", "due tavoli da 4", Trattoria()), ("quattro o cinque", "per 4 o 5", Trattoria()), ("sono in piu' di sei, e il menu si ferma prima", "per 8", Trattoria("Per quante persone", MENU)), ("il piccolo: si conta?", "per noi tre e il bimbo di 2 anni", Trattoria()),
+                        ("un altro campo che somiglia", "per noi quattro", Trattoria("Seggioloni"))):
+    scrive = "Più di 6" if sito.voce == "Per quante persone" else "2"
+    n, r, s, detto = tavolo(per, scrive, sito)
+    ver(f"non si tocca: {nome}", n == [scrive] and s.premuto == 1 and "Attenzione: nel modulo" not in r, (n, r[-400:], detto[-500:]))
+n, r, s, detto = tavolo("", "6", chiesto="Aggiungi due persone alla prenotazione di sabato 9 gennaio alle 20 alla Trattoria Verdolini (trattoria-verdolini.test), a nome Dario Lupi, 333 5550142.")
+ver("«aggiungi due persone»: il totale nuovo l'ha letto l'AI", n == ["6"] and "Attenzione: nel modulo" not in r, (n, r[-400:]))
+n, r, s, detto = tavolo("", "1", type("Sosta", (Trattoria,), {"CASA": "https://sostavolo-verdolini.test"})("Posti"), "Prenota il parcheggio su sostavolo-verdolini.test dal 9 gennaio, siamo in quattro, a nome Dario Lupi, 333 5550142.")
+ver("in un parcheggio i posti sono le macchine", n == ["1"] and "Attenzione: nel modulo" not in r, (n, r[-400:]))
+# una camera: gli ospiti si', le camere no
+CAMERA = "Prenota una camera alla Trattoria Verdolini (trattoria-verdolini.test) per il 9 gennaio, siamo {}, a nome Dario Lupi, 333 5550142."
+n, r, s, detto = tavolo("", "1", Trattoria("Ospiti", altri=("Camere",)), CAMERA.format("io e mia moglie"), [("Camere", "1")])
+ver("una camera per due: «Ospiti» 2, «Camere» resta 1", n == ["2"] and s.partite[0]["Camere"] == "1", (s.partite, detto[-500:]))
+n, r, s, detto = tavolo("", "3", Trattoria("Adulti", altri=("Bambini", "Età dei bambini")), CAMERA.format("io, mio marito e la bimba di 5 anni"), [("Bambini", "1"), ("Età dei bambini", "5")])
+ver("la bimba contata due volte: 2 adulti e 1 bambina", [(d["Adulti"], d["Bambini"], d["Età dei bambini"]) for d in s.partite] == [("2", "1", "5")], (s.partite, detto[-700:]))
 
 esci()

@@ -124,7 +124,7 @@ SI = [
     ("party of 6 on Saturday", (0, [], 6)),
     ("we are my parents, me and the twins, who are 4", (3, [4, 4], 0)),
     ("siamo in 4, ci servono due camere", (0, [], 4)), ("siamo una famiglia di 4 persone, prenota un tavolo", (0, [], 4)), ("2 camere, 4 adulti e 2 bambini", (4, [None, None], 0)), ("iscrivici alla gita, siamo in quattro", (0, [], 4)),
-    ("prenotami un tavolo per 4 da Verdolini sabato sera alle 8", (0, [], 4)), ("un tavolo per due da Tobia", (0, [], 2)), ("siamo in 4 da Milano", (0, [], 4)), ("cambia la prenotazione: adesso siamo in 6 e non in 4", (0, [], 6)), ("porta la prenotazione a 6 persone", (0, [], 6)),
+    ("prenotami un tavolo per 4 da Verdolini sabato sera alle 8", (0, [], 4)), ("un tavolo per due da Tobia", (0, [], 2)), ("prenota un tavolo sabato alle 20 per 5, a nome Lupi", (0, [], 5)), ("un tavolo alle 20:30 per quattro", (0, [], 4)), ("a table at 8 for 4", (0, [], 4)), ("siamo in 4 da Milano", (0, [], 4)), ("cambia la prenotazione: adesso siamo in 6 e non in 4", (0, [], 6)), ("porta la prenotazione a 6 persone", (0, [], 6)),
     ("prenota per 4 e aggiungi una nota: serve un seggiolone", (0, [], 4)), ("siamo io e mia moglie, aggiungi anche un seggiolone", (2, [], 0)), ("sposta a domenica la prenotazione per 4 persone", (0, [], 4)),
 ]
 for frase, voluto in SI:
@@ -154,7 +154,7 @@ NO = [
     "Il signor Verdolini viene con la moglie e due figli di 10 e 12 anni", "io e mia moglie ci sposiamo, prenota la sala",
     # numeri che non sono persone
     "Apri la calcolatrice e fai 347 per 28, poi dimmi quanto fa.", "una stampa 40 per 60", "due per tre", "vorrei due posti auto", "un pulmino da 9 posti",
-    "da 8 anni ci andiamo a pasquetta", "tra due giorni partiamo", "per due notti", "prenota per 3 giorni", "dividi il foglio in due", "siamo a 3 km dal mare", "una camera per il 4 marzo", "alle 8 in punto", "un'auto a 7 posti",
+    "da 8 anni ci andiamo a pasquetta", "tra due giorni partiamo", "per due notti", "prenota per 3 giorni", "dividi il foglio in due", "la palestra è aperta dalle 8 alle 20 per 5 giorni", "fai 20 per 5", "siamo a 3 km dal mare", "una camera per il 4 marzo", "alle 8 in punto", "un'auto a 7 posti",
     "prendi 4 biglietti", "due camere e un parcheggio", "in due parole", "costa 4 euro a persona", "siamo aperti 5 giorni su 7",
     # persone di cui si parla, che non vengono da nessuna parte
     "vado da mia figlia", "compra un regalo per mia madre", "i bambini vogliono un cane e ne parlo insieme a mio marito", "mio figlio fa il pirata da 8 anni", "la ragazza che mi tiene i bambini si chiama Sofia", "cerca un regalo per me e mia moglie da dare ai miei",
