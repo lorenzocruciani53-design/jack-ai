@@ -28,6 +28,8 @@ def da_mostrare(stato: dict, intera, crudi: list, testi: dict) -> list[dict]:
     if stato.get("aperti_mostrati") or stato.get("aperti_dall_app") or not isinstance(intera, str) or not _fa_altro(stato, intera):
         return []
     buoni = list({str(d.get("dove") or d.get("nome")): d for d in crudi if isinstance(d, dict) and d.get("dati")}.values())
+    if buoni and all(str(d.get("dove") or "") in (stato.get("documenti_letti") or {}) for d in buoni):
+        return []   # li ha gia' letti lei, tutti: rimetterglieli davanti e' solo un giro in piu'
     lunghi = [len(str(testi.get(str(d.get("nome")), ""))) for d in buoni]
     if not 1 <= len(buoni) <= QUANTI or any(d.get("a_meta") for d in buoni) or not all(0 < n < LUNGO for n in lunghi) or sum(lunghi) > IN_TUTTO:
         return []

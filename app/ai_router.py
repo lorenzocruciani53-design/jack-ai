@@ -135,6 +135,7 @@ from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' 
 from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
 from . import divisa_dall_app, la_vuole_adesso  # la divisione sicura la fa l'app subito, e «fammi vedere prima» si rispetta
 from . import aperti_dall_app  # i documenti che l'app apre per dividere una cartella li vede anche l'AI: se no il foglio lo inventa
+from . import lettera_di_prima  # al posto della lettera, un testo che non dice niente: si riprende quella di prima
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
@@ -8627,11 +8628,20 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if no := no or aperti_dall_app.mai_visti(stato) or await _prima_si_legge(stato, None, nome, argomenti):
             return risposta(no)
         argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel")
+        argomenti, di_prima, no = lettera_di_prima.al_posto(stato, argomenti)   # al posto della lettera fermata un attimo prima, parentesi e virgolette: non nasce un Word con dentro quelle
+        if no:
+            return risposta(no)
+        tolto += di_prima
         if documenti.SINONIMI.get(che, che) == "excel" and stato.get("fogli_visti") and (suo := pronti_fogli.al_suo_posto(estranei.intera(stato), argomenti.get("fogli"), stato["fogli_visti"])):
             return risposta(pronti_fogli.E_IL_SUO + await _esegui_sistema(stato, pronti_fogli.NOME, suo))
         if documenti.SINONIMI.get(che, che) == "excel" and documenti.solo_i_nomi(argomenti) and estranei.mai_chiesto(stato, lambda sue: "" if non_chiesto.foglio_vuoto(sue) else "si"):
             return risposta("NON CREATO: ci sono i nomi delle colonne e sotto nessuna riga. " + tabelle_scritte.COME_SI_FA)
-        if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti) or entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti) or entro_quando.per_uno_scaduto(stato, estranei.intera(stato), argomenti):
+        if no := ore_contate.nel_foglio(stato, estranei.intera(stato), argomenti):
+            return risposta(no)
+        if no := entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti):
+            lettera_di_prima.tieni(stato, argomenti)   # la seconda volta l'elenco lo sistema l'app: se arriva vuota, vale questa
+            return risposta(no)
+        if no := entro_quando.per_uno_scaduto(stato, estranei.intera(stato), argomenti):
             return risposta(no)
         argomenti, sue, no = una_riga_ognuno.nel_foglio(stato, estranei.intera(stato), argomenti)   # sette attestati letti, e cinque righe (26/12/2026)
         if no:
