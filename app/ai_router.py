@@ -141,6 +141,7 @@ from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga g
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
 from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
+from . import gia_nel_foglio, recapiti_inventati  # «questa riga c'e' gia'» non e' un problema da risolvere; il telefono inventato sotto la firma
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
 from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
@@ -5192,10 +5193,11 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         argomenti = pronti_fogli.per_il_pc(argomenti, stato.get("fogli_visti") or (), estranei.intera(stato))
         if argomenti.get("che") == "aggiungi" and pronti_fogli.di_nuovo(estranei.intera(stato)):
             argomenti["anche_doppie"] = True
+        argomenti = gia_nel_foglio.prima(stato, argomenti, estranei.intera(stato))   # la riga che ha appena scritto lui, un'altra volta (26/12/2026)
     if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
         return no
     if nome in (*_NOMI_FILE_PC, pronti_fogli.NOME):
-        esito = await _esegui_file(stato, nome, argomenti)
+        esito = gia_nel_foglio.detto(stato, argomenti, await _esegui_file(stato, nome, argomenti))
         fine_lavoro.file(stato, argomenti, esito)
         if programma := riga_aperta.e_il_programma(stato, argomenti, esito):   # «Mensa scolastica» cercato fra i file: e' la finestra aperta, e quello che ci sta dentro glielo fa vedere l'app
             if scrive := sotto_quale_scheda.da_un_file(stato, nome, argomenti):   # «cambia_testo» sul programma aperto: «Vita (cm) 78» e' scrivere 78 in «Vita (cm)» (26/12/2026)
@@ -5317,7 +5319,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note = ""
-    for passa in (da_non_scrivere.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
+    for passa in (da_non_scrivere.pulito, recapiti_inventati.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
