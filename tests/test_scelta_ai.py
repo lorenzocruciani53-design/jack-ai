@@ -253,6 +253,9 @@ ver(chiamate[0] == ("nvidia_nim", ULTRA, "medio"), "un consiglio: la stessa, ma 
 pieni.add(ULTRA)
 chiedi("ho un dolore al petto quando respiro forte, che faccio?")
 ver([c[1] for c in chiamate[:2]] == [ULTRA, SUPER], "salute: se la prima e' piena tocca a Super", chiamate)
+async def servizio_fermo(*_a, **_k):
+    return ""
+r.subito.risposta = servizio_fermo  # il tempo lo direbbe il programma (subito.py): qui si guarda a che AI tocca se il servizio non risponde
 chiedi("che tempo fa domani a Milano?")
 ver([c[1] for c in chiamate[:2]] == [ULTRA, GEMMA], "meteo: se la prima e' piena tocca a Gemma, che usa bene gli strumenti", chiamate)
 pieni.update({SUPER, GEMMA, OSS, "@cf/openai/gpt-oss-120b", "qwen/qwen3.8-27b", "@cf/qwen/qwen3.8-27b"})

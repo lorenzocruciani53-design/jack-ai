@@ -460,7 +460,8 @@ async def _chiedi_a_jack(username: str, domanda: str, conv: str) -> str:
     crediti.TIPO.set("chat")
     try:
         esito = await ai_router.chat_completion(storia, domanda, username=username, vocale=True,
-                                                conv_id_corrente=conv, riassunto_chat=breve, riservata=riassunto_chat.riservata(tutti))
+                                                conv_id_corrente=conv, riassunto_chat=breve, riservata=riassunto_chat.riservata(tutti),
+                                                allegati=riassunto_chat.con_allegati(tutti))
     except ai_router.AIRouterError:
         await asyncio.to_thread(crediti.restituisci_messaggio, username, "chat")
         raise

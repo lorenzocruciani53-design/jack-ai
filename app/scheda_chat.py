@@ -235,7 +235,7 @@ async def _scrivi(user: str, conv_id: str, lingua: str) -> dict | None:
     risposta = await ai_router.chiamata_di_servizio([
         {"role": "system", "content": ISTRUZIONI.format(lingua=nome)},
         {"role": "user", "content": f"{_materiale(messaggi)}\n\nOra scrivi solo l'oggetto JSON della scheda, in {nome}."},
-    ], riservata=riassunto_chat.riservata(messaggi))  # posta, Drive o Team: solo servizi che non addestrano
+    ], riservata=riassunto_chat.solo_a_chi_non_addestra(messaggi, await asyncio.to_thread(storage.conversazione_bloccata, user, conv_id)))  # posta, Drive, Team o allegati: solo servizi che non addestrano
     racconto = _racconto(risposta)
     if racconto:
         try:

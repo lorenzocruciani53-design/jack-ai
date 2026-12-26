@@ -34,7 +34,7 @@ finita = {"piano": "plus", "fino": (datetime.now(timezone.utc) - timedelta(days=
 preferenze.aggiorna_interni("gino", lambda d: d.__setitem__("_prova", dict(finita)))
 
 
-async def scrivi(chi, testo="Che ore sono a Tokyo adesso?", allegati=None):
+async def scrivi(chi, testo="Qual è la capitale dell'Australia?", allegati=None):
     chiamate.clear()
     await crediti.inizia(chi)
     return await ai_router.chat_completion([], testo, image_data_url=allegati, username=chi)

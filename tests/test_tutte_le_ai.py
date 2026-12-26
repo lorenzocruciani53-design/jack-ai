@@ -26,7 +26,7 @@ def ver(c, m, extra=""):
 ver(ai_router.nome_ai("nvidia/nemotron-3.5-lightning:free") == "NVIDIA Nemotron", "nome: Nemotron")
 ver(ai_router.nome_ai("openai/gpt-oss-120b") == "OpenAI GPT-OSS", "nome: gpt-oss")
 ver(ai_router.nome_ai("models/gemini-3.8-flash") == "Google Gemini", "nome: Gemini")
-ver(ai_router.nome_ai("claude") == "Claude Opus 5.5", "nome: Claude")
+ver(ai_router.nome_ai("claude") == "Claude Opus 5.6", "nome: Claude")
 ver(ai_router.nome_ai("") == "", "nome vuoto")
 
 # --- scelta del modello

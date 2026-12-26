@@ -52,14 +52,14 @@ chk("prima del riassunto: gli ultimi 30 come sempre", len(storia) == 30 and lung
 asyncio.run(rc.aggiorna(conv))
 m = storage.messaggi_per_ai(conv)
 r = rc.ultimo(m)
-chk("riassunto salvato sul messaggio dove finisce", r and r["copre"] == 22 and r["ai_fino"] == 22 and m[21].get("riassunto") == r, r)
+chk("riassunto salvato sul messaggio dove finisce", r and r["copre"] == 24 and r["ai_fino"] == 24 and m[23].get("riassunto") == r, r)
 storia, lungo, breve = rc.prepara(m)
-chk("Jack rilegge per intero solo gli ultimi 8 messaggi, e cominciano con una domanda",
-    len(storia) == 8 and storia[0]["role"] == "user" and storia[0]["content"].startswith("Domanda numero 11"), storia[:1])
+chk("Jack rilegge per intero solo gli ultimi 6 messaggi, e cominciano con una domanda",
+    len(storia) == 6 and storia[0]["role"] == "user" and storia[0]["content"].startswith("Domanda numero 12"), storia[:1])
 chk("le richieste dell'utente ci sono tutte, parola per parola",
     all(f"«Domanda numero {i}: il colore preferito è il verde {i}.»" in lungo for i in range(11)), lungo[:600])
-chk("e le risposte riassunte dal modello gratuito", "Riassunto di prova: Jack ha risposto 11 volte" in lungo, lungo[-800:])
-chk("Jack sa cosa sta leggendo e di non inventare", "I primi 22 messaggi" in lungo and "chiedilo invece di" in lungo)
+chk("e le risposte riassunte dal modello gratuito", "Riassunto di prova: Jack ha risposto 12 volte" in lungo, lungo[-800:])
+chk("Jack sa cosa sta leggendo e di non inventare", "I primi 24 messaggi" in lungo and "chiedilo invece di" in lungo)
 chk("a voce: solo il riassunto, corto", "Riassunto di prova" in breve and "Domanda numero" not in breve and len(breve) < len(lungo))
 chk("la richiesta al modello gratuito non e' mai Claude e ha le istruzioni giuste",
     len(chiamate) == 1 and "parola per parola" in chiamate[0][0]["content"] and "Utente: Domanda numero 0" in chiamate[0][1]["content"])
@@ -79,10 +79,10 @@ chk("altri 9 scambi: serve di nuovo", rc.serve(m))
 asyncio.run(rc.aggiorna(conv))
 m = storage.messaggi_per_ai(conv)
 r = rc.ultimo(m)
-chk("il nuovo riassunto copre fino a 8 messaggi dalla fine", r["copre"] == len(m) - 8 and len(chiamate) == 2, (r["copre"], len(m)))
+chk("il nuovo riassunto copre fino a 6 messaggi dalla fine", r["copre"] == len(m) - 6 and len(chiamate) == 2, (r["copre"], len(m)))
 chk("al modello va il riassunto vecchio + solo la parte nuova",
     "Riassunto precedente:\n- Riassunto di prova" in chiamate[1][1]["content"] and "Domanda numero 3:" not in chiamate[1][1]["content"]
-    and "Utente: Domanda numero 11" in chiamate[1][1]["content"])
+    and "Utente: Domanda numero 12" in chiamate[1][1]["content"])
 
 # --- Modifica di un messaggio vecchio (tronca): il riassunto che lo copriva non vale piu'.
 storage.tronca_messaggi(conv, 10)
@@ -105,8 +105,8 @@ m = storage.messaggi_per_ai(conv3)
 r = rc.ultimo(m)
 storia, lungo, _ = rc.prepara(m)
 chk("modelli fermi: riassunto lo stesso (richieste intere + inizio delle risposte)",
-    r and r["ai_fino"] == 0 and r["copre"] == 22 and "«Domanda numero 0: il colore preferito è il verde 0.»" in lungo
-    and "non ancora riassunte" in lungo and "Risposta 10." in lungo and len(storia) == 8, lungo[-500:])
+    r and r["ai_fino"] == 0 and r["copre"] == 24 and "«Domanda numero 0: il colore preferito è il verde 0.»" in lungo
+    and "non ancora riassunte" in lungo and "Risposta 10." in lungo and len(storia) == 6, lungo[-500:])
 n = len(chiamate)
 asyncio.run(rc.aggiorna(conv3))
 chk("in pausa: non si richiama il modello a ogni messaggio", len(chiamate) == n)
@@ -147,6 +147,49 @@ chk("ragionamento e titolo tolti", rc._risposta_buona("<think>penso...</think>**
 lunghissimo = rc._risposta_buona("- Jack ha fatto una cosa importante per l'utente.\n" * 200)
 chk("troppo lungo: tagliato alla fine di una riga", len(lunghissimo) <= rc.TETTO_JACK and lunghissimo.endswith("utente."), len(lunghissimo))
 
+# --- La scheda fissa: cio' che serve sempre non si riscrive, e la cambia il programma (26/12/2026).
+RISPOSTE = []
+async def con_la_scheda(messaggi, riservata=False):
+    chiamate.append(messaggi)
+    return RISPOSTE.pop(0)
+ai_router.chiamata_di_servizio = con_la_scheda
+conv6 = storage.crea_conversazione("lia")["id"]
+def scambi(n, primo=""):
+    for i in range(n):
+        storage.salva_messaggio(conv6, "user", primo if primo and not i else f"Altra domanda {i}")
+        storage.salva_messaggio(conv6, "assistant", "Spiegazione lunga. " * 50)
+scambi(7, "Mio figlio Leo è allergico alle arachidi, il budget è 300 euro e la festa è il 12 marzo")
+RISPOSTE.append("**SCHEDA:**\n- Leo, il figlio, è allergico alle arachidi\n- Budget della festa: 300 euro\n- Festa il 12 marzo\n- Invitati: 45\n- Domanda aperta: chi porta la torta\n\nSUPERATO:\n- nessuno\n\n**RIASSUNTO:**\n- Jack ha proposto tre giochi e un menù per la festa del bambino.")
+chk("14 messaggi che pesano: si riassume", rc.serve(storage.messaggi_per_ai(conv6)))
+asyncio.run(rc.aggiorna(conv6))
+r = rc.ultimo(storage.messaggi_per_ai(conv6))
+chk("la scheda c'e', senza il numero inventato", r["scheda"] == ["Leo, il figlio, è allergico alle arachidi", "Budget della festa: 300 euro", "Festa il 12 marzo"] and r["testo"].startswith("- Jack ha proposto"), r)
+scambi(4, "Il budget è salito a 450 euro")
+RISPOSTE.append("SCHEDA:\n- Budget della festa: 450 euro\n- Leo, il figlio, è allergico alle arachidi\nSUPERATO:\n- Budget della festa: 300 euro\nRIASSUNTO:\n- Jack ha rifatto i conti per la festa con il budget nuovo.")
+asyncio.run(rc.aggiorna(conv6))
+m = storage.messaggi_per_ai(conv6)
+r = rc.ultimo(m)
+chk("il budget nuovo al posto del vecchio, l'allergia una volta sola", r["scheda"] == ["Leo, il figlio, è allergico alle arachidi", "Festa il 12 marzo", "Budget della festa: 450 euro"], r["scheda"])
+_, lungo, breve = rc.prepara(m)
+chk("Jack la legge, anche a voce", all("allergico alle arachidi" in x and "SCHEDA DI QUESTA CHAT" in x for x in (lungo, breve)))
+scambi(4)
+RISPOSTE.append("Ho capito, ecco il riassunto senza titoli: Jack ha dato altri consigli per la festa e per la torta.")
+asyncio.run(rc.aggiorna(conv6))
+r = rc.ultimo(storage.messaggi_per_ai(conv6))
+chk("una risposta senza i titoli non cancella la scheda", len(r["scheda"]) == 3 and "altri consigli" in r["testo"], r)
+chk("messaggi corti: si aspetta, rileggerli costa meno", not rc.serve([{"role": "user" if i % 2 == 0 else "assistant", "content": "ok va bene"} for i in range(20)]))
+piena = rc._unisci(["Leo è allergico alle noci"], [f"Fatto numero {i} con parole {'abcdefghij'[i % 10] * 9} {'klmnopqrst'[i // 10] * 9} e altre cose da tenere a mente" for i in range(60)], [], " ".join(map(str, range(60))))
+chk("la scheda ha un tetto, e l'allergia resta", sum(len(x) + 3 for x in piena) <= rc.TETTO_SCHEDA and piena[0] == "Leo è allergico alle noci" and "numero 59" in piena[-1], len(piena))
+vecchio = {"v": 1, "copre": 2, "ai_fino": 2, "testo": "- Jack ha risposto.", "impronta": "x"}
+chk("i riassunti salvati prima valgono ancora", "SCHEDA" not in rc.testo([{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}], vecchio))
+lungo_testo = "Il mio tema comincia cosi'. " * 60
+coi_testi = [{"role": "user", "content": lungo_testo}, {"role": "assistant", "content": "```python\nprint('ciao')\n```"}, *[{"role": "user" if i % 2 == 0 else "assistant", "content": "ok"} for i in range(6)]]
+t = rc.testo(coi_testi, vecchio)
+chk("il testo incollato e il codice di prima ci sono ancora, interi", lungo_testo.strip() in t and "print('ciao')" in t)
+chk("a chi non addestra: PIN, documenti e foto si', vocali e immagini fatte da Jack no", rc.solo_a_chi_non_addestra([], True) and rc.con_allegati([{"role": "user", "content": "![referto.pdf](/media/a.pdf) che dice?"}])
+    and not rc.con_allegati([{"role": "user", "content": "![Vocale 7s.weba](/media/a.weba)"}, {"role": "assistant", "content": "![media](/media/b.png)"}]))
+ai_router.chiamata_di_servizio = finto_servizio
+
 # --- Dentro la chat vera: Jack riceve il riassunto e lo rifa' dopo la risposta.
 visti = []
 async def finta_chat(history, msg, **k):
@@ -160,8 +203,8 @@ cid = None
 for i in range(14):
     r = c.post("/api/chat", data={"message": f"Messaggio {i} da ricordare", **({"conversation_id": cid} if cid else {})})
     cid = r.json()["conversation_id"]
-chk("i primi messaggi: nessun riassunto", all(x[1] == "" for x in visti[:12]), visti)
-chk("dopo 13 scambi Jack riceve il riassunto e rilegge solo gli ultimi messaggi",
+chk("i primi messaggi: nessun riassunto", all(x[1] == "" for x in visti[:7]) and visti[7][1] != "", [(n, len(r)) for n, r in visti])
+chk("poi Jack riceve il riassunto e rilegge solo gli ultimi messaggi",
     visti[-1][1] != "" and "«Messaggio 0 da ricordare»" in visti[-1][1] and visti[-1][0] <= 10, visti[-3:])
 avvisi = r.json().get("avvisi") or []
 r = c.get(f"/api/conversations/{cid}/messages")

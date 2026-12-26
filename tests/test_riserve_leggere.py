@@ -28,6 +28,11 @@ async def niente_rete(domanda, consentiti=None, recente=False):
 ai_router.ricerca_profonda.subito = niente_rete  # «le ultime notizie sulla Ferrari»: Jack cerca prima di rispondere, qui no
 
 
+async def serve_un_ai(*_a, **_k):
+    return None
+ai_router._senza_ai = serve_un_ai  # meteo e promemoria li farebbe il programma (subito.py): qui si guarda che cosa arriva alle AI
+
+
 def richiesta_vera(frase: str) -> tuple[list, list]:
     """I messaggi e gli strumenti che chat_completion manda davvero per questa frase."""
     visti = []

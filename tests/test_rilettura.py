@@ -27,12 +27,12 @@ def chk(cosa, vero, extra=""):
 
 # --- quali risposte si rileggono
 def stato(**cambia):
-    s = {"normale": True, "campo": campi.DOMANDA, "chiesto": "quanto dura il risotto avanzato in frigo?", "user_message": "quanto dura il risotto avanzato in frigo?", "prefs": {}, "media": [], "messages": [],
+    s = {"normale": True, "campo": campi.DELICATO, "chiesto": "quanto dura il risotto avanzato in frigo?", "user_message": "quanto dura il risotto avanzato in frigo?", "prefs": {}, "media": [], "messages": [],
          "quaderno": ragionamento.Quaderno("x"), "accanto": "\nNota: due giorni.", "sa_di_lui": "\nCose che sai: ha un gatto.", "prima_in_chat": "Prima parlavamo di riso.", "username": "x"}
     return {**s, **cambia}
 D = ai_router._da_rileggere
 caso = D(stato(messages=[{"role": "tool", "content": "Pagina: 1-2 giorni"}]), "Dura una settimana.")
-chk("una domanda normale si'", caso and caso["chiesto"].startswith("quanto dura") and caso["prima"] == "Prima parlavamo di riso." and caso["si_cerca"] is True, caso)
+chk("una domanda delicata si'", caso and caso["chiesto"].startswith("quanto dura") and caso["prima"] == "Prima parlavamo di riso." and caso["si_cerca"] is True, caso)
 chk("con davanti quello che sapeva Jack", all(x in caso["davanti"] for x in ("due giorni", "ha un gatto", "Pagina: 1-2 giorni")), caso)
 for perche, s in (("un testo scritto per lui", {"campo": campi.TESTO, "campo_sicuro": 2}), ("una traduzione", {"campo": campi.TRADUZIONE, "campo_sicuro": 1}), ("due chiacchiere", {"campo": campi.CHIACCHIERA, "chiesto": "che bella giornata, oggi sono andato al mare con gli amici"}),
                   ("un saluto", {"campo": campi.CHIACCHIERA, "chiesto": "ciao, come stai?"}),
@@ -40,8 +40,10 @@ for perche, s in (("un testo scritto per lui", {"campo": campi.TESTO, "campo_sic
                   ("la chat col PIN", {"conv_protetta": True}), ("con posta e documenti", {"riservato": True}), ("con una foto creata", {"media": ["x"]}), ("con un sito in fondo", {"in_fondo": ["x"]}),
                   ("Jack in inglese", {"prefs": {"lingua_app": "en"}}), ("chi scrive in inglese", {"chiesto": "how long does leftover risotto last in the fridge?"}), ("un messaggio con dentro una foto", {"user_message": [{"type": "text"}]})):
     chk(f"non si rilegge: {perche}", D(stato(**s), "Dura una settimana.") is None)
-chk("le idee si', e anche una domanda vera finita tra le chiacchiere", D(stato(campo=campi.IDEE), "Vai al lago.") and D(stato(campo=campi.CHIACCHIERA, chiesto="ciao, volevo sapere se il risotto avanzato si puo' congelare?"), "No."))
-chk("e una domanda che sembrava un testo solo per ipotesi", all(D(stato(campo=x, campo_sicuro=0, chiesto="che documenti devo avere in macchina"), "La patente.") for x in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE)))
+chk("conti e decisioni si'", all(D(stato(campo=x), "Dura una settimana.") for x in (campi.CONTI, campi.DECISIONE)))
+chk("le domande semplici no: a rileggerle tutte se ne andava una risposta gratuita a ogni messaggio (26/12/2026)", not any(D(stato(campo=x), "Dura una settimana.") for x in (campi.DOMANDA, campi.ATTUALITA, campi.PROCEDURA, campi.IDEE, campi.CODICE)))
+chk("le difficili si', di qualunque campo", D(stato(campo=campi.IDEE, profonda=True), "Vai al lago.") and D(stato(profonda=True, campo=campi.CHIACCHIERA, chiesto="ciao, volevo sapere se il risotto avanzato si puo' congelare?"), "No."))
+chk("e una domanda che sembrava un testo solo per ipotesi", all(D(stato(profonda=True, campo=x, campo_sicuro=0, chiesto="che documenti devo avere in macchina"), "La patente.") for x in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE)))
 chk("ne' un quiz, ne' una risposta tagliata", D(stato(), "Ecco:\n```quiz\n1\n```") is None and D(stato(), "Dura\n\n" + provider_ai.AVVISO_TAGLIATA) is None)
 q = ragionamento.Quaderno("x")
 q.annota("crea_promemoria", {}, "Fatto") if hasattr(q, "annota") else None
@@ -53,6 +55,9 @@ chk("dopo una ricerca si'", D(stato(), "Dura una settimana.") is not None)
 ai_router.azioni_per_registro = vere
 ai_router._MODELLO_FISSO.set({"_ultimo": ("anthropic", "claude-opus-5-6")})
 chk("la risposta di un'AI piu' brava no", D(stato(), "Dura una settimana.") is None)
+ai_router._MODELLO_FISSO.set({"_ultimo": ("nvidia_nim", scelta_ai.CERVELLI["super"].dove[0][1])})
+ai_router._MODELLO_FISSO.set({"_ultimo": ("nvidia_nim", scelta_ai.CERVELLI["super"].dove[0][1]), "_a_pagamento": True})
+chk("ne' quella del modello a pagamento, anche se un passo prima l'aveva fatto una gratuita", D(stato(), "Dura una settimana.") is None and ai_router._con_le_bozze(stato(), "Dura una settimana.") == "")
 ai_router._MODELLO_FISSO.set({"_ultimo": ("nvidia_nim", scelta_ai.CERVELLI["super"].dove[0][1])})
 chk("quella di una gratuita si'", D(stato(), "Dura una settimana.") is not None)
 for piccola in (("openrouter", ai_router.MODELLO_GENERICO), ("nvidia_nim", ai_router._GEMELLI_NVIDIA[ai_router.MODELLO_GENERICO])):
@@ -122,6 +127,7 @@ users.registra(U, "prova_rilettura@esempio.it", "Prova-" + uuid.uuid4().hex, con
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     PORTA = s.getsockname()[1]
+ai_router._CONTA_DAVVERO |= {campi.DOMANDA}   # da qui conta la strada, non quali domande: il risotto va bene lo stesso
 server = uvicorn.Server(uvicorn.Config(sito, host="127.0.0.1", port=PORTA, log_level="warning", access_log=False))
 threading.Thread(target=server.run, daemon=True).start()
 B = f"http://127.0.0.1:{PORTA}"

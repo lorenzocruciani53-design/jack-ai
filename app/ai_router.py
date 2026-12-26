@@ -72,6 +72,7 @@ from . import progetti_soli  # il progetto di cui si parla si ricontrolla da sol
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
+from . import riassunto_chat as chat_lunghe  # le chat lunghe, e se dentro ci sono documenti o foto di chi scrive
 from . import file_promesso, team_stampe  # il file promesso e non fatto; le schede del Team in PDF
 from . import posta_pronta  # «manda una mail» senza la posta collegata: pronta, col tasto che la apre nella sua
 from . import veglia  # un programma in sottofondo e' finito: Jack riparte da solo
@@ -171,6 +172,7 @@ from . import conti_giusti  # l'ultima cifra dei conti scritti nelle risposte, r
 from .voce import lingua_certa
 from . import conti_comuni  # il prezzo al chilo, la benzina, il mutuo, i voti, le equazioni: gia' fatti accanto alla domanda
 from . import premesse  # il 31 giugno, le nozze d'argento dopo 50 anni, l'annuncio che la legge vieta: si dice prima di scrivere
+from . import subito  # ora, date, conversioni, cambio, tempo, promemoria precisi: risponde il programma, senza AI
 from . import cielo  # le previsioni del tempo chieste prima dell'AI, che se no le inventa
 from . import patti  # «in due frasi», «senza scrivere mi dispiace»: quello che ha chiesto e l'AI si dimentica
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
@@ -988,9 +990,9 @@ def _segna_ai(modello: str) -> None:
 
 
 def nome_ai(modello: str) -> str:
-    """Il nome che l'utente capisce: «Claude Opus 5.5», «NVIDIA Nemotron», «Google Gemini»..."""
+    """Il nome che l'utente capisce: «Claude Opus 5.6», «NVIDIA Nemotron», «Google Gemini»..."""
     m = (modello or "").lower()
-    for chiave, nome in (("claude", "Claude Opus 5.5"), ("nemotron", "NVIDIA Nemotron"), ("gemini", "Google Gemini"),
+    for chiave, nome in (("fable", "Claude Fable 5.2"), ("claude", "Claude Opus 5.6"), ("nemotron", "NVIDIA Nemotron"), ("gemini", "Google Gemini"),
                          ("gemma", "Google Gemma"), ("gpt-oss", "OpenAI GPT-OSS"), ("gpt", "OpenAI GPT"),
                          ("grok", "xAI Grok"), ("qwen", "Alibaba Qwen"), ("glm", "Zhipu GLM"), ("llama", "Meta Llama"),
                          ("mistral", "Mistral"), ("deepseek", "DeepSeek"), ("particle", "Particle")):
@@ -1695,7 +1697,13 @@ def _claude_veloce_per_chi_paga() -> bool:
     return crediti.paga_il_modello_veloce() and provider_claude.disponibile()
 
 
-async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce: bool = False) -> dict | None:
+def _col_piu_forte() -> bool:
+    """La domanda merita il modello piu' forte? Solo le piu' difficili (voto 3), non i lavori lunghi: li' ogni passo lo pagherebbe doppio. Si decide
+    una volta per richiesta (chat_completion)."""
+    return bool((_PER_CHI_PAGA.get() or {}).get("piu_forte")) and crediti.puo_il_piu_forte()
+
+
+async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce: bool = False, piu_forte: bool = False) -> dict | None:
     """Chiede a Claude; None se non si puo' (niente chiave, tetto del mese, servizio giu'): allora
     si prosegue con i modelli gratuiti, senza che l'utente veda un errore."""
     scritto = False
@@ -1713,13 +1721,16 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce:
     # quando fa da riserva a una chiacchierata (prima sempre alto: costo e attesa del massimo anche per un saluto).
     sforzo = {"alto": "high", "medio": "medium"}.get(_PENSIERO.get(), "low")
     inizio = time.monotonic()
+    modello = provider_claude.quale_modello(veloce, piu_forte)
     try:
-        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce, inizio=SYSTEM_PROMPT)
-        _segna_ai("claude")
-        registro_ai.segna("anthropic", provider_claude.MODELLO_VELOCE if veloce else provider_claude.MODELLO, inizio, uso=data.get("usage"))
+        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce, inizio=SYSTEM_PROMPT, **({"piu_forte": True} if piu_forte else {}))
+        _segna_ai("claude-fable" if piu_forte else "claude")
+        registro_ai.segna("anthropic", modello, inizio, uso=data.get("usage"))
+        if (fisso := _MODELLO_FISSO.get()) is not None:
+            fisso["_a_pagamento"] = True   # chi rilegge le risposte e' un'AI gratuita, meno brava di lei (_da_rileggere)
     except provider_claude.ClaudeNonDisponibile as exc:
         if exc.__cause__ is not None:  # un errore vero del servizio, non «crediti finiti» o «non acceso»
-            registro_ai.segna("anthropic", provider_claude.MODELLO_VELOCE if veloce else provider_claude.MODELLO, inizio, exc)
+            registro_ai.segna("anthropic", modello, inizio, exc)
         print(f"[claude] {exc}: proseguo con i modelli gratuiti", file=sys.stderr)
         if scritto:
             _evento("reset")
@@ -1807,7 +1818,7 @@ def _per_chi_paga(messages: list[dict], tools: list[dict] | None, veloce: bool) 
     sistema, nomi = messages[0]["content"], [t["function"]["name"] for t in tools]
     scelta = tieni.get(veloce)
     if not scelta or scelta["sistema"] != sistema or scelta["nomi"] != nomi or dieta.chiede_altro(messages[scelta["quanti"]:]):
-        intera = scelta["intera"] if scelta else sistema.startswith(SYSTEM_PROMPT) and provider_claude.conviene_intera(veloce, tools)
+        intera = scelta["intera"] if scelta else sistema.startswith(SYSTEM_PROMPT) and provider_claude.conviene_intera(veloce, tools, not veloce and _col_piu_forte())
         if intera:
             istruzioni_, strumenti_ = dieta.dopo_l_inizio(messages, tools, SYSTEM_PROMPT, _su_jack(dieta.solo_sue(_testo_utente(messages, 1))), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get()), tools
         else:
@@ -1912,6 +1923,7 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
         _RISPOSTO_DA.reset(segno)
         if risposto:
             fisso[model] = fisso["_ultimo"] = risposto[-1]
+            fisso.pop("_a_pagamento", None)
             fisso.pop("_tagliano", None)
 
 
@@ -2241,7 +2253,11 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
         messages, tools = _a_dieta(messages, tools)   # alle AI gratuite arrivava la richiesta intera
         model = MODELLO_GENERICO if _PENSIERO.get() == "spento" else MODELLO_FORTE
     if model == MODELLO_CLAUDE:
-        risposta = await _chiama_claude(*_per_chi_paga(messages, tools, False))
+        risposta = None
+        if _col_piu_forte() and (risposta := await _chiama_claude(*_per_chi_paga(messages, tools, False), piu_forte=True)) is None:
+            _PER_CHI_PAGA.get().clear()   # i crediti bastano solo per l'altro: da qui in poi, fino alla risposta, lui (e la scelta fatta per il primo non vale)
+        if risposta is None:
+            risposta = await _chiama_claude(*_per_chi_paga(messages, tools, False))
         if risposta is not None:
             return risposta
         messages, tools = _a_dieta(messages, tools)
@@ -2714,6 +2730,29 @@ async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: 
                   if passi else "")
 
 
+async def _senza_ai(chiesto: str, adesso: datetime, username: str, conv_id: str, prefs: dict, vocale: bool) -> dict | None:
+    """La risposta del programma (subito.py), o None. Quello che si segna passa dagli strumenti di sempre: stessi controlli, stesse ricevute."""
+    cosa = subito.da_segnare(chiesto, adesso) if username else None
+    if not cosa:
+        detto = await subito.risposta(chiesto, adesso, username, vocale, bool(prefs.get("ricerca_web", True)))
+        if not detto:
+            return None
+        _evento("testo", detto)
+        return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
+    nome, dati = cosa
+    argomenti = subito.argomenti(nome, dati)
+    stato = {"messages": [], "media": [], "username": username, "conv_id": conv_id, "user_message": chiesto, "chiesto": chiesto, "prefs": prefs, "tools": [], "nomi_attivi": {nome},
+             "quaderno": ragionamento.Quaderno(chiesto), "vocale": vocale, "chieste": cose_chieste(chiesto)}
+    await _esegui_chiamata(stato, {"id": "subito", "type": "function", "function": {"name": nome, "arguments": json.dumps(argomenti, ensure_ascii=False)}})
+    esito = str(stato["messages"][-1]["content"]) if stato["messages"] else ""
+    detto = subito.detto(nome, dati, esito, adesso.date())
+    if not detto:
+        return None   # non salvato: ci riprova l'AI, che puo' anche spiegare perche'
+    stato["quaderno"].registra(nome, argomenti, esito)
+    _evento("testo", detto)
+    return {"reply": detto, "passi": list(stato.get("passi", [])), "fonti": [], "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato)}
+
+
 async def _un_lavoro(chiesto: str, history: list[dict], username: str, conv_id: str, prefs: dict) -> dict | None:
     """«Fammi il sito della trattoria», «mi piace la seconda», «titolo più grande» (opere.py): la risposta pronta con la scheda del
     lavoro, senza far girare il modello con tutti gli strumenti. None se il messaggio parla d'altro, o se la bozza non e' venuta."""
@@ -2996,17 +3035,21 @@ def _metti_accanto(stato: dict, nota: str) -> None:
 # Le risposte con dei fatti dentro si rileggono con calma dopo che sono sullo schermo (rilettura.py, 23/12/2026). I testi scritti per l'utente, le idee e le
 # traduzioni no: li' «sbagliato» e' una questione di gusti, e chi rilegge cambiava cose dette da lui.
 _SI_RILEGGE = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.CONTI, campi.DECISIONE, campi.CODICE, campi.PROCEDURA, campi.DELICATO, campi.IDEE))
+_CONTA_DAVVERO = frozenset((campi.DELICATO, campi.CONTI, campi.DECISIONE))   # sbagliare qui fa danni: si rileggono sempre
 _BASTA_LA_SCHEDA = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.DECISIONE, campi.PROCEDURA, campi.DELICATO))
 _GUARDANO_FUORI = frozenset(("ricerca_web", "leggi_pagina_web", "ricerca_approfondita", "calcola", "data_ora", "meteo", "prezzo_finanziario", "ricorda_informazione"))
 
 
 def _da_rileggere(stato: dict, content: str) -> dict | None:
-    """Quello che serve a chi rilegge questa risposta, o None se non va riletta: chat col PIN o con posta e documenti (chi rilegge puo' usare i testi per
+    """Quello che serve a chi rilegge questa risposta, o None se non va riletta. Dal 26/12/2026 si rileggono solo salute, legge, soldi, conti, decisioni e domande
+    difficili: prima erano 30 messaggi su 48, e a ogni rilettura se ne andava una risposta delle AI gratuite. Mai: chat col PIN o con posta e documenti (chi rilegge puo' usare i testi per
     addestrare), azioni, allegati, voce, altre lingue, chi sta male, e le risposte di un'AI piu' brava di chi rileggerebbe."""
     prefs, chiesto = stato.get("prefs") or {}, stato.get("chiesto")
     # Una domanda vera puo' finire tra le chiacchiere («ciao, volevo sapere se…?») o tra i testi, quando il campo e' solo un'ipotesi (sicuro 0: «che documenti devo avere in macchina»).
     if not isinstance(chiesto, str) or not (stato.get("campo") in _SI_RILEGGE or stato.get("campo") == campi.CHIACCHIERA and "?" in chiesto and len(chiesto) >= 40
                                             or stato.get("campo") in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE) and stato.get("campo_sicuro") == 0):
+        return None
+    if not (stato.get("campo") in _CONTA_DAVVERO or stato.get("profonda")):
         return None
     if (not stato.get("normale") or not isinstance(stato.get("user_message"), str)
             or stato.get("vicino") or stato.get("con_allegati") or stato.get("conv_protetta") or stato.get("riservato") or _RISERVATO.get()
@@ -3017,7 +3060,10 @@ def _da_rileggere(stato: dict, content: str) -> dict | None:
         return None
     if any(a.lstrip("!") not in _GUARDANO_FUORI for a in azioni_per_registro(stato)):
         return None
-    ultimo = (_MODELLO_FISSO.get() or {}).get("_ultimo")
+    fisso = _MODELLO_FISSO.get() or {}
+    if fisso.get("_a_pagamento"):
+        return None   # l'ha scritta il modello a pagamento: un'AI gratuita la «correggerebbe» in peggio
+    ultimo = fisso.get("_ultimo")
     if ultimo and not (scelta_ai.cervello_di(ultimo[1]) or _su_openrouter(ultimo[1])):
         return None   # la piccola di scorta non e' nella scaletta, e fino al 24/12 le sue risposte non le rileggeva nessuno
     lette = [m["content"][:4000] for m in stato["messages"] if m.get("role") == "tool" and isinstance(m.get("content"), str)]
@@ -3033,7 +3079,8 @@ _FA_ERRORI = re.compile(r"nemotron|gpt-oss|qwen")   # sulle 390 risposte dell'es
 def _con_le_bozze(stato: dict, content: str) -> str:
     """La domanda, se dopo un'AI svelta deve cercare gli errori d'italiano nella risposta (bozze.py); "" se non serve o se e' una chat riservata."""
     prefs, chiesto = stato.get("prefs") or {}, stato.get("chiesto")
-    ultimo = (_MODELLO_FISSO.get() or {}).get("_ultimo")
+    fisso = _MODELLO_FISSO.get() or {}
+    ultimo = None if fisso.get("_a_pagamento") else fisso.get("_ultimo")
     if (not stato.get("normale") or not isinstance(chiesto, str) or not (ultimo and _FA_ERRORI.search(ultimo[1])) or stato.get("conv_protetta") or _solo_riservate(stato) or _RISERVATO.get()
             or stato["media"] or stato.get("in_fondo") or stato.get("versi") or formato.da_correggere(chiesto) or bozze.richiesta(content) is None
             or any(prefs.get(k) not in (None, "", "it") for k in ("lingua", "lingua_app")) or lingua_certa(chiesto)):
@@ -3086,6 +3133,7 @@ async def chat_completion(
     riassunto_chat: str = "",
     domanda: str | None = None,
     riservata: bool = False,
+    allegati: bool = False,
     titolo_chat: str = "",
     progetto: dict | None = None,
 ) -> dict:
@@ -3096,6 +3144,7 @@ async def chat_completion(
     (prima un PDF, lungo e pieno di numeri, sembrava sempre una domanda difficile); il modello riceve tutto.
     riservata: la chat contiene gia' dati di posta, Drive o del Team (anche solo dentro il riassunto): solo servizi
     che non conservano i dati.
+    allegati: in questa chat l'utente ha dato documenti, foto o video (anche solo dentro il riassunto): solo chi non addestra.
     modo_code: la modalita' di autorizzazione di Jack Code (permessi_code.MODI).
     progetto_codice: id del progetto di Jack Code (gia' controllato: piano e proprietario).
     luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}.
@@ -3125,7 +3174,9 @@ async def chat_completion(
     tetto = _TEMPO.get()
     if tetto is not None:  # 3 minuti persi in chat; di piu' in Jack Code e nei lavori in sottofondo
         tetto.limite = _tetto_di_tempo(bool(luogo_pc or progetto_codice))
-    if riservata:
+    # Una chat col PIN, un documento, una foto o un video dell'utente: solo a chi non addestra coi testi. A differenza di `riservata` non spegne
+    # la ricerca sul web ne' le schede del Team (26/12/2026).
+    if riservata or conv_protetta or allegati or image_data_url or video_frames or video_transcript or chat_lunghe.con_allegati(history):
         _RISERVATO.set(True)  # vale per tutta la risposta (e per il titolo, che nasce da qui)
     # Solo un allegato, senza una domanda scritta: una richiesta normale, non un saluto.
     chiesto = user_message if domanda is None else (domanda.strip() or _DOMANDA_SOLO_ALLEGATO)
@@ -3174,6 +3225,15 @@ async def chat_completion(
         _RISERVATO.set(True)
     puo_cercare = puo_cercare and not any(azienda) and not nel_team.cerca   # i concorrenti hanno gia' le loro ricerche, col mestiere e il comune: una terza generica le copriva
     cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
+    # L'ora a Tokyo, 5 miglia in km, «ricordami domani alle 9 di…»: se c'e' tutto lo fa il programma, senza nessuna AI (subito.py, 26/12/2026).
+    if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or nel_team.testo)
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto)
+            and (pronta := await _senza_ai(chiesto, adesso_da_lui, username, conv_id_corrente, prefs, vocale))):
+        for compito in (significato, lettura_app):
+            if compito:
+                compito.cancel()
+        registro_ai.tipo("senza AI")
+        return pronta
     # «Domenica grigliata a Pisa, si puo'?»: le previsioni si chiedono da qui. Al servizio va solo il nome del posto (cielo.py, 24/12/2026).
     guarda = cielo.cosa_guardare(chiesto, adesso_da_lui) if puo_cercare and isinstance(user_message, str) else None
     previsioni, cielo_visto = asyncio.create_task(cielo.guarda(guarda, adesso_da_lui.date())) if guarda else None, ""
@@ -3188,6 +3248,7 @@ async def chat_completion(
             and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history) or rime.pronta(chiesto, history, vocale))):
         if significato:
             significato.cancel()
+        registro_ai.tipo("senza AI")
         _evento("testo", fatto)
         return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
     # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
@@ -3562,6 +3623,7 @@ async def chat_completion(
         campo, sicuro = (campi.TESTO, 2) if lettera and not vicino else await _capisci_campo(chiesto, history, domanda is not None, significato)
         if cerca and cerca.cambia and campo in (campi.DOMANDA, campi.CHIACCHIERA):
             campo, sicuro = campi.ATTUALITA, max(sicuro, 1)
+    registro_ai.tipo(campo if normale else "")
     if normale or _IN_LAVORO.get():
         # Un conto o un consiglio con qualche numero (voto 2) resta nel suo campo e pensa un attimo; a fondo, con le AI che
         # ragionano anche mezzo minuto, solo le domande da 3, i lavori lunghi e «non l'hai fatto!».
@@ -3706,7 +3768,7 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
-    _PER_CHI_PAGA.set({})
+    _PER_CHI_PAGA.set({"piu_forte": True} if profonda and valutazione.difficolta >= 3 and not _IN_LAVORO.get() else {})
     _LAVORO_PC.set(await _lavoro_sul_pc(stato, history) if dieta.ACCESA and (luogo_pc or progetto_codice) and not (vocale or _IN_LAVORO.get() or _MANO.get()) else None)
     stato["sul_pc"] = _LAVORO_PC.get() is not None
     if stato["sul_pc"] and stato["modo"] != "piano":   # un lavoro lungo si fa una tappa alla volta (tappe.py)

@@ -56,7 +56,7 @@ provider_claude.disponibile = lambda: True
 partiti = []
 
 
-async def flusso_finto(anthropic, parametri, su_testo, veloce):
+async def flusso_finto(anthropic, parametri, su_testo, veloce, piu_forte=False):
     partiti.append(parametri)
     raise provider_claude.ClaudeNonDisponibile("finta: nessuna chiamata vera")
 

@@ -168,7 +168,7 @@ async def chiedi(chi, testo, storia=(), **altro):
 
 asyncio.run(chiedi("lena", "e poi cosa diceva?", [{"role": "user", "content": "ok"}], riservata=True))
 ver(visti and all(v["riservato"] for v in visti), "chat con dati riservati nel riassunto: ogni chiamata resta protetta")
-asyncio.run(chiedi("lena", "che tempo fa a Roma domani?"))
+asyncio.run(chiedi("lena", "qual è la capitale dell'Australia?"))
 ver(visti and not any(v["riservato"] for v in visti), "chat normale: nessun vincolo")
 
 
@@ -197,8 +197,8 @@ try:
     ver(guardati["vigile"] and all(t == ai_router._DOMANDA_SOLO_ALLEGATO for t in guardati["vigile"]),
         "solo un allegato, senza scrivere niente: vale come una richiesta normale")
     guardati["vigile"].clear()
-    asyncio.run(chiedi("lena", "Che ore sono a Tokyo adesso?"))
-    ver(guardati["vigile"] and all(t == "Che ore sono a Tokyo adesso?" for t in guardati["vigile"]),
+    asyncio.run(chiedi("lena", "Qual è la capitale dell'Australia?"))
+    ver(guardati["vigile"] and all(t == "Qual è la capitale dell'Australia?" for t in guardati["vigile"]),
         "senza allegati tutto come prima: si guarda il messaggio")
 finally:
     ai_router.ragionamento.valuta, ai_router.scegli_modello = vero_valuta, vero_scegli
