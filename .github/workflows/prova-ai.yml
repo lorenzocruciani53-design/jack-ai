@@ -1,0 +1,50 @@
+name: Prova con un'AI vera (temporanea)
+# Jack intero su un Windows 11 usa e getta: server, programma sul PC e lavori veri. Le domande all'AI passano da un ramo di git:
+# qui non c'e' nessuna chiave. Ramo temporaneo, si butta a prova finita.
+on:
+  push:
+    branches: [prova-ai-v]
+concurrency:
+  group: prova-ai-v
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  jack:
+    name: ${{ matrix.nome }}
+    runs-on: windows-11-arm
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{nome: v1, radice: pubblicato, lavori: "percalle trabaccolo"}, {nome: v2, radice: pubblicato, lavori: "fustagno bragozzo"}, {nome: v3, radice: pubblicato, lavori: "grisaglia leudo"}, {nome: v4, radice: pubblicato, lavori: "tarlatana feluca"}]
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: nuovo, persist-credentials: false}
+      - uses: actions/checkout@v4
+        if: matrix.radice == 'vecchio'
+        with: {path: vecchio, ref: daeae16d4e97c0cd232fad5c98fac0b111b24466, persist-credentials: false}
+      - uses: actions/checkout@v4
+        if: matrix.radice == 'pubblicato'
+        with: {path: pubblicato, ref: 18eb532c4a824f544efeab8c02c35cd7191eec12, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      # Tutto per ARM: solo bcrypt, nella versione del server, non ha il pezzo pronto per questi computer
+      - shell: bash
+        run: |
+          grep -vE '^ *(--hash|#)' "${{ matrix.radice }}/requirements.txt" | sed -E 's/ *\\$//; s/^bcrypt==.*/bcrypt>=5/' > pezzi.txt
+          test "$(wc -l < pezzi.txt)" -gt 15
+          python -m pip install --quiet -r pezzi.txt mss==10.2.0 pyautogui==0.9.54 comtypes==1.5.0 websockets==15.0.1 cryptography 2>&1 | tail -5
+      - name: Jack al lavoro
+        shell: bash
+        env:
+          LAVORO: ${{ matrix.nome }}
+          LAVORI: ${{ matrix.lavori }}
+          RADICE: ${{ github.workspace }}/${{ matrix.radice }}
+          AIUTI: ${{ github.workspace }}/nuovo/scripts/pc_finti
+          TOKEN: ${{ github.token }}
+        run: |
+          python -X utf8 -u nuovo/prova_ai/avvia.py 2>&1 | tee avvio.txt; mkdir -p uscita; cp avvio.txt uscita/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "ai-${{ matrix.nome }}", path: uscita, retention-days: 5}
