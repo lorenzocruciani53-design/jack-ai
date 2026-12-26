@@ -20,6 +20,8 @@ _NON_SONO_DATI = ("file", "cartella", "che", "azione", "spiegazione", "pc", "fog
 _UN_NUMERO = re.compile(r"\s{0,3}(?:[€$£]\s?)?(\d{1,3}(?:[.,' ]\d{3})+(?:[.,]\d{1,3})?|\d{1,7}(?:[.,]\d{1,3})?)\s?(?:€|\$|£|euro?s?|kg|g|l|lt|m|mq|pz|pezzi|colli|km|ore|h)?\s{0,3}", re.IGNORECASE)
 _IN_UN_TESTO = re.compile(r"(?<![\w.,/:+-])(\d{1,3}(?:[.']\d{3})+(?:,\d{1,3})?|\d{2,7}(?:[.,]\d{1,3})?|\d[.,]\d{1,3})(?![\w/:%-]|[.,]\d)")
 _CIFRE = re.compile(r"\d+(?:[.,']\d+)*")
+_UN_ORARIO = re.compile(r"(?<![\w.,/:+-])([01]?\d|2[0-3])[:.h]([0-5]\d)(?![\w/:%]|[.,]\d)")
+_ORE_TONDE = re.compile(r"\b(?:ore|alle|dalle|all'|per le|h\.?|at|um)\s?([01]?\d|2[0-3])(?: e (?:(mezz[ao])|([0-5]\d)))?(?![\d:.,]*\d)", re.IGNORECASE)
 _CARTELLA = re.compile(r"\b(?:cartell[ae]|folder|ordner|dossier|carpeta|pasta)\s{1,3}(?:(?:delle|dei|degli|della|del|di|chiamata|che si chiama|named|called)\s{1,3})?(?:«([^»\n]{1,60})»|[\"“]([^\"”\n]{1,60})[\"”]|((?-i:[A-ZÀ-Ý0-9])[\w'’-]{0,30}(?:\s(?-i:[A-ZÀ-Ý0-9])[\w'’-]{0,30}){0,3}))"
                         r"|(?-i:\b([A-ZÀ-Ý][\w'’-]{1,30})\s(?:folder|directory)\b)", re.IGNORECASE)
 _SOPRA = (("Desktop", r"\b(?:desktop|scrivania|schreibtisch|bureau|escritorio)\b"), ("Documenti", r"\b(?:nei|in|miei|my) (?:documenti|documents)\b|\bcartella documenti\b"), ("Download", r"\b(?:download|scaricati|downloads)\b"))
@@ -73,7 +75,8 @@ def _da_scrivere(nome: str, a: dict) -> list[set[str]]:
                 pezzi = x.splitlines() if chiave == "valori" else [x]
                 fuori += [_cifre(m[1]) for p in pezzi[:400] if (m := _UN_NUMERO.fullmatch(p))]
             else:
-                fuori += [_cifre(m[1]) for m in _IN_UN_TESTO.finditer(x[:20_000]) if not re.fullmatch(r"(?:19|20)\d\d", m[1])]
+                fuori += [_cifre(m[1]) for m in _IN_UN_TESTO.finditer(_UN_ORARIO.sub(" ", x[:20_000])) if not re.fullmatch(r"(?:19|20)\d\d", m[1])]
+                fuori += [{f"o{int(m[1])}:{m[2]}"} for m in _UN_ORARIO.finditer(x[:20_000])]
     return [c for c in fuori if c and max(map(len, c)) >= 2]   # «3» sta dappertutto: non dice niente
 
 
@@ -88,7 +91,8 @@ def _saputi(stato: dict, chiesto: str) -> set[str]:
         dentro = m.get("content")
         if m.get("role") == "user" or m.get("role") == "tool" and chi.get(m.get("tool_call_id")) not in _SCRIVONO:
             testi += [str(p.get("text") or "") for p in dentro if isinstance(p, dict)] if isinstance(dentro, list) else [str(dentro or "")]
-    return {c for t in testi for n in _CIFRE.findall(t[:400_000]) for c in _cifre(n)}
+    ore = {f"o{int(m[1])}:{m[2]}" for t in testi for m in _UN_ORARIO.finditer(t[:400_000])} | {f"o{int(m[1])}:{'30' if m[2] else m[3] or '00'}" for t in testi for m in _ORE_TONDE.finditer(t[:400_000])}
+    return {c for t in testi for n in _CIFRE.findall(t[:400_000]) for c in _cifre(n)} | ore
 
 
 def _corto(dove) -> str:
@@ -102,7 +106,9 @@ def dove(stato: dict, nome: str, a: dict, chiesto) -> list[dict]:
         return []
     carte, cartella = dentro_i_documenti._CARTE.search(chiesto[:6000]), next((" ".join((m[1] or m[2] or m[3] or m[4]).split()) for m in _CARTELLA.finditer(chiesto[:6000])), "")
     suo = dagli_appunti.fonte(chiesto)
-    if not (carte or cartella or suo):
+    from . import documento_detto   # solo qui: si appoggia a tanti altri
+    detti = [f for f in documento_detto.nominati(chiesto) if re.search(r"\.\w{2,5}$", f)] if nome != "pc_foglio" else []   # per un foglio da riempire contano le carte, non lui
+    if not (carte or cartella or suo or detti):
         return []
     file = a.get("file")
     file = [file] if isinstance(file, str) else [str(f) for f in file] if isinstance(file, (list, tuple)) else []
@@ -119,6 +125,8 @@ def dove(stato: dict, nome: str, a: dict, chiesto) -> list[dict]:
     sopra = next((d for d, come in _SOPRA if re.search(come, chiesto, re.IGNORECASE)), "")
     del_foglio = nomi_da_esempio.cartella({"file": file, "cartella": a.get("cartella")}) or ""
     letture = [{"azione": "leggi", "file": [suo], **({"cartella": sopra} if sopra else {})}] if suo and _corto(suo) not in miei else []
+    if not letture and (detti := [f for f in detti if not any(m.endswith(_corto(f).lstrip("*")) for m in miei)]):   # «il programma è in aquiloni.xlsx»: quello che ha nominato lui viene prima delle cartelle
+        letture = [{"azione": "leggi", "file": detti[:documento_detto.MASSIMO]}]
     cartelle = [f"{sopra}/{cartella}" if sopra and cartella else cartella, cartella, del_foglio, sopra if carte else ""]
     return [*letture, *({"azione": "elenca", "cartella": c} for c in dict.fromkeys(cartelle) if c)][:MASSIMO]
 
@@ -127,6 +135,6 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, letti: str) -> str:
     """Quello che legge l'AI al posto del «fatto»: i documenti sono qui sotto."""
     stato["mai_letti"] = True
     saputi = _saputi(stato, str(chiesto or ""))
-    mai = [min(n, key=len) for n in _da_scrivere(nome, a) if not n & saputi]
+    mai = [min(n, key=len).lstrip("o") for n in _da_scrivere(nome, a) if not n & saputi]
     return (f"NON SCRITTO: {', '.join(f'«{n}»' for n in dict.fromkeys(mai[:6]))}{'…' if len(mai) > 6 else ''}: questi numeri non te li ha detti l'utente e non li hai letti da nessuna parte. Non si inventano: vengono dai suoi documenti, "
             f"che non avevi ancora aperto. Rifai la chiamata coi numeri veri.\n\n{letti.strip()}")

@@ -79,6 +79,15 @@ r = D.fermo(s, "foglio", {"azione": "foglio", "che": "aggiungi", "file": ["Docum
 ver(r.startswith("NON CAMBIATO") and '"formato": "excel"' in r, "nemmeno dentro a un foglio che c'era gia'", r)
 ver(D.fermo(stato("Aggiungi a cassa.xlsx la spesa di oggi, pane 12 euro, e fammi un foglio Excel nuovo con quelle di gennaio"), "foglio", {"azione": "foglio", "che": "aggiungi", "file": ["cassa.xlsx"]}) == "", "se l'ha chiesto si")
 
+# ---- il file dove metterli lo dice col suo nome, e quello nuovo e' un altro (26/12/2026)
+PRESEPI = ("Ciao! Per il concorso dei presepi sono arrivate le domande di chi vuole partecipare: sono nei Documenti, cartella Presepi, dentro Domande, una per file. Vanno riportate in presepi.xlsx, che sta nella cartella Presepi: "
+           "una riga per ognuno, sotto quelli che ci sono già. Se invece in una domanda manca la larghezza, nell'elenco non metterlo: scrivimi nome, telefono e che cosa manca in un file incompleti.txt, sempre nella cartella Presepi.")
+for chiesto, file, si in ((PRESEPI, "Documenti/Presepi/presepi.xlsx", True), (PRESEPI, "presepi.xlsx", True), ("Fammi un riassunto delle bollette e mettilo in casa.docx", "Documenti/casa.docx", True),
+                          ("Prepara una lettera per i soci. Le quote nuove vanno in quote 2027.xlsx", "quote 2027.xlsx", True), ("Make me a letter for the members, and put the new ones in members.xlsx", "Documents/members.xlsx", True),
+                          ("Fammi una lettera e mettici le scadenze che trovi in casa.docx", "Documenti/casa.docx", False), ("Fammi un foglio nuovo: mettici i numeri presi da quelli in quote 2027.xlsx", "quote 2027.xlsx", False),
+                          ("Fammi un foglio nuovo coi nomi di soci.xlsx", "soci.xlsx", False), ("Prepara un documento con il programma e mettilo in programma.docx", "Documenti/casa.docx", False)):
+    ver(D.l_ha_chiesto(chiesto, file) is si, f"{'ci va scritto dentro' if si else 'quello resta com e'}: «{chiesto[:90]}» ({file})")
+
 # ---- nella chat di prima l'aveva fatto Jack
 word(V / "programma viaggio.docx", "Lunedì: spiaggia")
 prima = [{"role": "user", "content": "Fammi un documento col programma del viaggio"}, {"role": "assistant", "content": "Ho creato «programma viaggio.docx» nella cartella Viaggio."}]

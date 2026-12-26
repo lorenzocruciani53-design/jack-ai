@@ -143,6 +143,9 @@ def _uguali(stato: dict, righe: dict[int, list[str]], numero: int, chiesto: str)
     tutti, mia, niente = _di_tutti(righe), righe[numero], ([], 0, False)
     chi = lambda celle: set().union(*(_parole(c) for c in celle if liscio(c) not in tutti), set())  # noqa: E731
     di_chi = {n: chi(c) for n, c in righe.items()}
+    tutte, doppie = set().union(*di_chi.values(), set()), lambda p: re.sub(r"([a-z])\1", r"\1", p)  # noqa: E731
+    a_modo_suo = {doppie(p) for p in dette - tutte if len(p) >= 5 and p.isalpha()}
+    dette |= {p for p in tutte - dette if len(p) >= 5 and p.isalpha() and doppie(p) in a_modo_suo}   # «quello della matina»: gli chiedeva se la mattina o il pomeriggio (26/12/2026)
     nome = {p for p in dette & di_chi[numero] if not p.isdigit()} | _scritto_male(chiesto, di_chi, numero)
     nome = {p for p in nome if sum(p in pp for pp in di_chi.values()) <= MASSIMO}
     if not nome:

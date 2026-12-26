@@ -188,9 +188,20 @@ def _ne_ha_parlato(nome: str, chiesto: str) -> bool:
 _NO_DOPO = r"\w*(?:[^.,;:!?\n]{0,12}|\s*[:,]\s*)\b(?:no|non|niente|nessun[oa]?|neanche|nemmeno|not|nope|nicht|keine?n?|pas|n[ãa]o)\b(?!\s+(?:dimentic|scord|forget|vergess|oubli|olvid|esque))"
 
 
+# «Quelli urgenti segnali come urgenti»: vale per qualcuno, e di questo non si sa. L'app la dava da spuntare anche per le camicie che urgenti non erano (26/12/2026).
+_SOLO_ALCUNI = (r"\b(?:quell[ei]|quei|chi|quand\w+|dove|se|those|the(?= \w+ ones\b)|ones|only|who|which|if|when|where|wenn|falls|wer|diejenigen|ceux|celles|lorsqu\w+|quien\w*|los que|las que|cuando|donde|quem|os que|as que)"
+                r"(?: (?:che|sono|e'|e|ha|hanno|era|erano|risulta\w*|that|are|is|has|have|sind|ist|qui|sont|est|son|es|estan|sao))*")
+
+
+_SEGNA = re.compile(r"\b(?:segn|spunt|mett|marc|mark|tick|flag|set\b|put\b|markier|coch|marqu|assinal)\w*")
+
+
 def _la_vuole(nome: str, detto: str) -> bool:
     """Di questa casella ha parlato, e non per dire di no: ne' «niente offerte», ne' «le offerte non le vuole»."""
     if not _ne_ha_parlato(nome, detto):
+        return False
+    parole = [p for p in re.findall(r"[a-z]{4,}", _piano(nome)) if p not in _GENERICHE]
+    if any(_SEGNA.search(detto[max(0, m.start() - 40):m.end() + 40]) for p in parole for m in re.finditer(rf"{_SOLO_ALCUNI} {re.escape(p if len(p) < 6 else p[:-1])}\w{{0,2}}\b", detto)):
         return False
     return any(re.search(rf"(?<!\w){re.escape(p if len(p) < 6 else p[:-1])}(?!{_NO_DOPO})", detto) for p in re.findall(r"[a-z]{4,}", _piano(nome)) if p not in _GENERICHE)
 

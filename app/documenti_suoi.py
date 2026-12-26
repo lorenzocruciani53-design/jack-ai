@@ -43,6 +43,17 @@ _PORTA_DENTRO = re.compile(r"\b(?:riport|trascriv|ricopi|copi|mett|scriv|inser|s
                            r"(?!\s{0,2}(?:\w{1,12}\s{1,3})?(?:cartell|sottocartell|folder|desktop|documenti\b|documents\b))\s{0,2}(?P<x>\w{2,30}(?:\s{1,3}\w{1,30}){0,3})", _I)
 
 
+# «Vanno riportate in presepi.xlsx, che sta nella cartella Presepi»: il file lo dice lui, col suo nome (26/12/2026: cinque volte gli si e' detto di no, e l'elenco e' rimasto vuoto).
+_DENTRO_A = re.compile(r"\b(?:riport|trascriv|ricopi|copi|mett|scriv|inser|segn|aggiung|port|compil|riemp|registr|vann|va\b|vad|finisc|annot|aggiorn|put|writ|enter|copy|fill|goes|go\b|transfer|add|record|eintrag|trag|schreib|kommt|kommen|not[ei]|mets|[ée]cri|"
+                       r"report|pon|anota|escrib|coloc|escrev)\w{0,8}\b(?P<fra>[^.!?\n]{0,80}?)\b(?:in|su|a|al|nel|sul|dentro(?: a)?|into|to|on|dans|en|em|auf)\s{1,3}[«\"“'‘]?(?P<x>[^\n«»\"“”;:]{1,60}?\.[A-Za-z]{2,5})\b", _I)
+_LI_STANNO = re.compile(r"\b(?:che|quell[oaie]|trov\w+|stann?o?|sono|scritt[oaie]|elencat[oaie]|pres[oaie]|prend\w+|da|dal|dalla|dai|which|that|from|found|aus|von|der|die|qui|depuis|que|desde)\b", _I)
+
+
+def _ci_va(chiesto: str, nome) -> bool:
+    solo = liscio(re.split(r"[\\/]", str(nome or "").strip().strip("\"'«»"))[-1])
+    return any(liscio(re.split(r"[\\/]", m["x"])[-1]) == solo or liscio(m["x"]).endswith(" " + solo) for m in _DENTRO_A.finditer(chiesto) if not _LI_STANNO.search(m["fra"]))
+
+
 _LA_CARTELLA = re.compile(r"\b(?:sotto)?cartell[ae]\s{1,3}(?:[«\"“][^»\"”\n]{1,60}[»\"”]|\w{1,40})|\b\w{1,40}\s{1,3}folder\b|\bfolder\s{1,3}\w{1,40}", _I)   # «mettili nella cartella Casa» non parla di «casa.docx»
 
 
@@ -60,6 +71,8 @@ def _radici(testo: str) -> set[str]:
 
 def l_ha_chiesto(chiesto: str, nome) -> bool:
     """Ha chiesto lui di cambiare quello che c'e' scritto in un file, e puo' essere questo? Nel dubbio si'."""
+    if _ci_va(chiesto, nome):
+        return True
     sue, nuovo = _radici(_gambo(nome)), _FANNE.search(chiesto)
     da = nuovo.start() if nuovo else len(chiesto)
     if any(sue & _radici(m["x"]) or m.start() < da and re.match(rf"{_UN_DOC}\b", m["x"], _I) for m in _PORTA_DENTRO.finditer(chiesto)):

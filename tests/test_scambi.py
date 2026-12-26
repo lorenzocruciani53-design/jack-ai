@@ -105,13 +105,13 @@ ver(any('DA SISTEMARE QUI' in x and '{"fai": "clicca", "nome": "scelta: sabato 9
 ver(any('{"fai": "clicca", "nome": "casella: Arance"}, {"fai": "clicca", "nome": "casella: Finocchi"}, {"fai": "clicca", "nome": "pulsante: Salva i prodotti"}' in x for x in d), "quella dei prodotti: due caselle, non otto", [x[-600:] for x in d][4:5])
 ver(s.giorno == GIORNI[2] and s.messi == GIUSTI and not any("NON PREMUTO" in x for x in d), "fatto bene: nessuna fermata", (s.giorno, s.messi, [x[:200] for x in d if "NON" in x]))
 
-# ---- come con l'AI vera: preme «Salva il giorno» con giovedì ancora scelto, due volte
+# ---- come con l'AI vera: preme «Salva il giorno» con giovedì ancora scelto. Lo mette a posto l'app, senza una domanda in piu' (scelta_vecchia.py)
 s = Cassetta()
-r, v = jack(s, CHIESTO, APRI, clicca("link: Cambia il giorno"), clicca("scelta: giovedì 7 gennaio"), SALVA_GIORNO, SALVA_GIORNO, "Consegna spostata a sabato 9 gennaio.")
+r, v = jack(s, CHIESTO, APRI, clicca("link: Cambia il giorno"), clicca("scelta: giovedì 7 gennaio"), SALVA_GIORNO, "Consegna spostata a sabato 9 gennaio.")
 d = visti(v)
-ver(any(x.startswith("NON PREMUTO") and "sabato 9 gennaio" in x for x in d), "prima di «Salva il giorno»: giovedì non lo vuole", [x[:300] for x in d][3:4])
-ver(s.giorno == GIORNI[2], "ripreme lo stesso: sabato lo mette l'app, e il giorno e' quello giusto", (s.giorno, [x[:300] for x in d][-2:]))
-ver(any("Prima di premere ho messo a posto io «sabato 9 gennaio»" in x for x in d), "e lo dice", [x[-300:] for x in d][-1:])
+ver(not any(x.startswith("NON PREMUTO") for x in d), "prima di «Salva il giorno»: non si ferma a chiedere", [x[:300] for x in d][3:4])
+ver(s.giorno == GIORNI[2], "sabato lo mette l'app, e il giorno e' quello giusto", (s.giorno, [x[:300] for x in d][-2:]))
+ver(any("Prima di premere ho scelto io «sabato 9 gennaio», come ha chiesto l'utente: c'era ancora «giovedì 7 gennaio»" in x for x in d), "e lo dice", [x[-300:] for x in d][-1:])
 
 # ---- come con l'AI vera: ne tocca otto per scambiarne due
 s = Cassetta()

@@ -8,6 +8,7 @@ Gira sul PC, da file_pc. Niente librerie in piu'. Errore = (perche', com'e' scri
 from __future__ import annotations
 
 import bisect
+import difflib
 import io
 import json
 import re
@@ -272,6 +273,133 @@ def _segna(nodi: list[_Nodo], cambi: list[tuple[int, int, str]]) -> None:
         da = a
 
 
+_PEZZI = re.compile(r"\w+(?:[.,:/]\w+)*|\s+|[^\w\s]")   # «20.30» e «4,50» restano interi
+
+
+@lru_cache(maxsize=2048)
+def solo_il_diverso(v: str, n: str) -> list[tuple[int, int, str]]:
+    """Una frase riscritta quasi uguale: cambiano solo le parole diverse. «Il biglietto costa 4 euro», col prezzo in grassetto, riscritta intera perdeva il grassetto (26/12/2026)."""
+    pv, pn, tutta = _PEZZI.findall(v), _PEZZI.findall(n), [(0, len(v), n)]
+    if not n or v == n or "".join(pv) != v or "".join(pn) != n or max(len(pv), len(pn)) > 600:
+        return [] if v == n else tutta
+    s = difflib.SequenceMatcher(None, pv, pn, autojunk=False)
+    uguali = sum(1 for b in s.get_matching_blocks() for p in pv[b.a:b.a + b.size] if p.strip())
+    if uguali * 2 < max(sum(1 for p in pv if p.strip()), sum(1 for p in pn if p.strip())):
+        return tutta
+    posti, fuori = [0], []
+    for p in pv:
+        posti.append(posti[-1] + len(p))
+    for che, i1, i2, j1, j2 in s.get_opcodes():
+        if che == "equal":
+            continue
+        if i1 == i2:   # una parola in piu': va insieme a quella che ha accanto, col suo carattere
+            i1, j1, i2, j2 = (i1 - 1, j1 - 1, i2, j2) if i1 else (i1, j1, i2 + 1, j2 + 1)
+        if fuori and posti[i1] < fuori[-1][1]:
+            return tutta
+        fuori.append((posti[i1], posti[i2], "".join(pn[j1:j2])))
+    return fuori
+
+
+# ---- una riga di tabella, com'e' scritta quando si legge: «18 febbraio | Due biglietti per Siena | 21.00»
+
+_IN_TABELLA = {"word": ("w:tr", "w:tc"), "pagine": ("a:tr", "a:tc"), "libre": ("table:table-row", "table:table-cell")}
+
+
+def caselle_di(riga: str) -> list[str]:
+    cc = [" ".join(c.split()) for c in riga.split("|")]
+    return cc[1 if cc and not cc[0] else 0:len(cc) - (1 if len(cc) > 1 and not cc[-1] else 0)]
+
+
+def _che_forma(c: str) -> str:
+    return re.sub(r"[^\W\d_]+", "a", re.sub(r"\d+", "9", c)).replace(":", ".")
+
+
+def _tabelle(x: str, gg, famiglia: str) -> list[list[list[list[_Nodo]]]]:
+    """Le righe di tutte le tabelle, ognuna con le sue caselle, e in ogni casella i suoi paragrafi. Una tabella dentro a un'altra conta per se'."""
+    riga, casella = _IN_TABELLA[famiglia]
+    righe, pila, dove, posti = [], [], [], []
+    for m in re.finditer(rf"<(/?)({riga}|{casella})(?![\w-])[^<>]*?(/?)>", x):
+        if m[2] == riga:
+            if m[1]:
+                del pila[-1:]
+            elif not m[3]:
+                righe.append([])
+                pila.append([len(righe) - 1, -1])
+        elif pila:
+            if not m[1]:
+                righe[pila[-1][0]].append([])
+            pila[-1][1] = -1 if m[1] or m[3] else len(righe[pila[-1][0]]) - 1
+        posti.append(m.end())
+        dove.append(tuple(pila[-1]) if pila else (-1, -1))
+    for nodi, _riserva in gg:
+        k = bisect.bisect_right(posti, nodi[0].inizio) - 1
+        if k >= 0 and dove[k][0] >= 0 and dove[k][1] >= 0:
+            righe[dove[k][0]][dove[k][1]].append(nodi)
+    return righe
+
+
+def _in_una_riga(pezzi: dict, famiglia: str, cerca: str, nuovo: str) -> tuple[list[tuple[list[_Nodo], list]], list[tuple[str, str]]] | None:
+    """«18 febbraio | Due biglietti per Siena | 21.00» → «… | 20.30»: cambiano solo le caselle diverse di quella riga. -> ([(i pezzi di quel paragrafo, i cambi)], [(com'era la riga, com'e')]). None = non e' una riga."""
+    vv, nn = [r for r in cerca.split("\n") if r.strip()], [r for r in nuovo.split("\n") if r.strip()]
+    if famiglia not in _IN_TABELLA or len(vv) != len(nn) or not any("|" in r for r in (*vv, *nn)):
+        return None
+    tabelle = [r for x, _c, gg in pezzi.values() for r in _tabelle(x, gg, famiglia)]
+    scritte = _scritte(tabelle)
+    cambi, dette, gia = [], [], 0
+    for vecchia, nuova in zip(vv, nn):
+        c, n = caselle_di(vecchia), caselle_di(nuova)
+        if len(n) == 1 < len(c) and len(sua := [i for i, p in enumerate(c) if _che_forma(p) == _che_forma(n[0])]) == 1 and re.search(r"\d", n[0]):   # in «testo» c'e' solo l'ora nuova: va al posto dell'altra ora
+            n = [n[0] if i == sua[0] else p for i, p in enumerate(c)]
+        if c == n:
+            continue
+        lisce, come_nuova = [_liscio(p) for p in c], [_liscio(p) for p in n]
+        # Con piu' caselle nella riga nuova: «Due biglietti per Siena» → «Due biglietti per Siena | 20.30» dice anche quella dopo.
+        inizi = [j for j in range(len(n) - len(c) + 1) if [_liscio(p) for p in n[j:j + len(c)]] == lisce] if len(n) > len(c) else [0]
+        trovate = [(k, i - j) for k, r in enumerate(scritte) for i in range(len(r) - len(c) + 1) if [_liscio(p) for p in r[i:i + len(c)]] == lisce for j in inizi if i - j >= 0 and i - j + len(n) <= len(r)]
+        if not trovate:
+            if any([_liscio(p) for p in r[i:i + len(n)]] == come_nuova for r in scritte for i in range(len(r) - len(n) + 1)):
+                gia += 1
+                continue
+            if len(c) == 1 and any(_liscio(p) == lisce[0] for r in scritte for p in r):   # la casella c'e', ma non e' quella la riga: con « | » dentro a una casella la tabella si rompe
+                raise Errore(f"«{vecchia[:60]}» sta in una tabella: metti in «cerca» la riga intera com'e' scritta, con le caselle divise da « | », e in «testo» la stessa riga con la casella cambiata")
+            return None
+        if len(n) < len(c):
+            raise Errore(f"in quella riga le caselle sono {len(c)}, e in «testo» ce ne sono {len(n)}: scrivile tutte, divise da « | »")
+        if len(n) > len(c) and len(trovate) > 1:
+            raise Errore(f"«{vecchia[:60]}» c'e' in {len(trovate)} righe: metti in «cerca» la riga intera, com'e' scritta")
+        for k, i in trovate:
+            prima = list(scritte[k])
+            if prima[i:i + len(n)] == n:
+                gia += 1
+                continue
+            for j, voluto in enumerate(n):
+                if prima[i + j] == voluto:
+                    continue
+                pp = [(nodi, "".join(x.testo for x in nodi)) for nodi in tabelle[k][i + j]]
+                pp = [(nodi, t) for nodi, t in pp if t.strip()]
+                if not pp:
+                    raise Errore(f"in quella riga la casella dove va «{voluto[:60]}» e' vuota, e qui si cambiano solo parole che ci sono gia': aprilo col suo programma")
+                a, b, resto = 0, len(pp), voluto   # piu' righe nella stessa casella: resta quella che cambia
+                while a < b - 1 and _liscio(resto).startswith(_liscio(" ".join(pp[a][1].split())) + " "):
+                    resto, a = resto[len(" ".join(pp[a][1].split())) + 1:], a + 1
+                while a < b - 1 and _liscio(resto).endswith(" " + _liscio(" ".join(pp[b - 1][1].split()))):
+                    resto, b = resto[:-len(" ".join(pp[b - 1][1].split())) - 1], b - 1
+                if b - a > 1 or not resto.strip():
+                    raise Errore(f"in quella casella ci sono {len(pp)} righe: metti in «cerca» solo quella da cambiare")
+                nodi, t = pp[a]
+                da = len(t) - len(t.lstrip())
+                cambi.append((nodi, [(da + x, da + y, z) for x, y, z in solo_il_diverso(t.strip(), resto)]))
+                scritte[k][i + j] = voluto
+            dette.append((" | ".join(prima)[:200], " | ".join(scritte[k])[:200]))
+    if gia and not cambi:
+        raise GiaCosi("GIA' COSI'")
+    return (cambi, dette) if cambi else None
+
+
+def _scritte(tabelle) -> list[list[str]]:
+    return [[" ".join(" ".join("".join(n.testo for n in nodi) for nodi in cas).split()) for cas in r] for r in tabelle]
+
+
 def _riscritto(x: str, gruppi, capo: str) -> str:
     pezzi, da = [], 0
     for n in (n for nodi, _r in gruppi for n in nodi if n.cambi):
@@ -398,16 +526,22 @@ def _nel_documento(z: zipfile.ZipFile, famiglia: str, cerca: str, nuovo: str, ta
         pezzi = _pezzi(z, famiglia)
         testi = ["".join(n.testo for n in nodi) for _x, _c, gg in pezzi.values() for nodi, _r in gg]
         celle = _celle(pezzi, cerca, nuovo) if famiglia == "fogli" else None
-        trova = _come_cercare(testi, cerca, nuovo, tanti)
-        if trova is None and not celle:
-            raise Errore("NON C'E'\n" + _vicine(testi, cerca))
+        in_riga = _in_una_riga(pezzi, famiglia, cerca, nuovo) if "|" in cerca or "|" in nuovo else None
+        trova = _come_cercare(testi, cerca, nuovo, tanti) if in_riga is None else None
+        if trova is None and not celle and in_riga is None:
+            in_fila = [" | ".join(r) for x, _c, gg in pezzi.values() for r in _scritte(_tabelle(x, gg, famiglia))] if famiglia in _IN_TABELLA else []
+            raise Errore("NON C'E'\n" + _vicine([*in_fila, *testi], cerca))
         punti, righe = 0, []
+        for nodi, cc in in_riga[0] if in_riga else ():
+            _segna(nodi, cc)
+            punti += 1
+        righe += in_riga[1][:RIGHE] if in_riga else []
         for nome, (_x, _c, gg) in pezzi.items():
             for nodi, riserva in gg:
                 t = "".join(n.testo for n in nodi)
                 if trova and (cambi := trova(t)):
                     _non_il_nome(t, cambi, cerca, nuovo)
-                    _segna(nodi, cambi)
+                    _segna(nodi, [(a + x, a + y, z) for a, b, n in cambi for x, y, z in (solo_il_diverso(t[a:b], n) if n else [(0, b - a, "")])])
                     if not riserva:
                         punti += len(cambi)
                         righe += _prima_e_dopo(t, cambi) if len(righe) < RIGHE else []
@@ -595,6 +729,9 @@ def cambia(dati: bytes, nome: str, cerca: str, nuovo: str, tanti: bool = False) 
         trova = _come_cercare([prima], cerca, nuovo, tanti)
         if trova is None and tipo in (".xml", ".html", ".htm") and (scritto := _chiudi(cerca)) != cerca and not _SEGNI_SUOI.search(cerca):
             trova = _come_cercare([prima], scritto, _chiudi(nuovo), tanti)   # «Rossi & Figli», e nel file e' «Rossi &amp; Figli»
+        if trova is None and sep and "|" in cerca and "|" in nuovo and not any(c in cerca + nuovo for c in (sep, '"')):   # una riga di un CSV, scritta come quando si legge
+            cerca, nuovo = (sep.join(caselle_di(r)) for r in (cerca, nuovo))
+            trova = _come_cercare([prima], cerca, nuovo, tanti)
         if trova is None:
             raise Errore("NON C'E'\n" + _vicine([prima], cerca))
         cambi = trova(prima)

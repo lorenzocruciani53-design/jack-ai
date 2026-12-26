@@ -120,4 +120,16 @@ for perche, nome, a, esito, attivi in (("c'e'", "leggi_file", {"percorso": "a.tx
                                        ("lo strumento non c'e'", "leggi_file", {"percorso": "a.txt"}, "Errore: a.txt non esiste.", {"leggi_file"}), ("un file nuovo", "scrivi_file", {"percorso": "a.txt", "testo": "x"}, "Errore: a.txt non esiste.", TUTTI),
                                        ("un altro errore", "leggi_file", {"percorso": "a.txt"}, "Errore: a.txt e' aperto in un programma.", TUTTI), ("senza il testo nuovo", "modifica_file", {"percorso": "a.txt", "vecchio": "x"}, "Errore: a.txt non esiste.", TUTTI)):
     ver(G.fra_i_suoi(nome, a, esito, attivi) is None, f"qui resta com'e': {perche}", G.fra_i_suoi(nome, a, esito, attivi))
+
+# ---- «scrivi_file» con «Documenti/Presepi/incompleti.txt»: ci va davvero, non in una cartella «Documenti» dentro a Jack Code (AI vera, 26/12/2026)
+c.pulita()
+(c.DOC / "Presepi").mkdir(parents=True)
+r, volte = c.jack("Nella cartella Presepi dei Documenti scrivimi un file incompleti.txt con nome e telefono di chi manca: Nello Ricci, 333 5550134.",
+                  [("scrivi_file", {"percorso": "Documenti/Presepi/incompleti.txt", "contenuto": "Nello Ricci, 333 5550134: manca la larghezza"})], "Fatto: è in incompleti.txt.", cartella=str(vuota))
+ver((c.DOC / "Presepi" / "incompleti.txt").exists() and not list(vuota.rglob("incompleti*")), "un file per l'utente va nelle sue cartelle", ([str(x) for x in vuota.rglob("*")], [str(m.get("content"))[:200] for m in volte[-1] if m["role"] == "tool"]))
+for p, voluto in (("C:\\Users\\Marta\\Documents\\Presepi\\a.txt", "Documents/Presepi/a.txt"), ("C:/Users/Marta/OneDrive/Desktop/a.txt", "Desktop/a.txt"), ("~/Scrivania/a.txt", "Scrivania/a.txt"), ("Documenti/a.txt", "Documenti/a.txt")):
+    v = G.scritto_fuori("scrivi_file", {"percorso": p, "contenuto": "x"}, TUTTI)
+    ver(v == ("pc_file_cambia", {"azione": "scrivi", "file": [voluto], "testo": "x"}), f"«{p}» è fra i file dell'utente", v)
+for p, nome, attivi in (("a.txt", "scrivi_file", TUTTI), ("progetto/note.txt", "scrivi_file", TUTTI), ("Documenti/sito/index.html", "scrivi_file", TUTTI), ("Documenti/script.py", "scrivi_file", TUTTI), ("Documenti/a.txt", "leggi_file", TUTTI), ("Documenti/a.txt", "scrivi_file", {"scrivi_file"}), ("", "scrivi_file", TUTTI)):
+    ver(G.scritto_fuori(nome, {"percorso": p, "contenuto": "x"}, attivi) is None, f"questo resta in Jack Code: {nome} «{p}»")
 c.fine()

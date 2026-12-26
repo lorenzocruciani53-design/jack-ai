@@ -143,9 +143,9 @@ def cambio(chiesto, nome: str, testo) -> tuple[str, str, list[str]]:
     return (prime[0], nuova, []) if nuova and nuova != prime[0] else ("", "", [])
 
 
-def _pezzo(vecchia: str, nuova: str, testo: str) -> tuple[str, str]:
-    """In una tabella di Word una riga e' fatta di tante caselle, e «A | B» nel file non c'e': si cambia la casella, se quel testo e' solo li'."""
-    if " | " not in vecchia:
+def _pezzo(vecchia: str, nuova: str, testo: str, intera=False) -> tuple[str, str]:
+    """In una tabella di Word una riga e' fatta di tante caselle, e per i programmi vecchi «A | B» nel file non c'e': si cambia la casella, se quel testo e' solo li'. intera: quel PC la riga la sa cambiare (cambia_parole.py)."""
+    if " | " not in vecchia or intera:
         return vecchia, nuova
     for a, b in zip(vecchia.split(" | "), nuova.split(" | ")):
         if a != b:
@@ -207,7 +207,7 @@ def nota(stato: dict, dove: list[str], chiesto) -> str:
         if chi and len(forse) <= 5:
             quale_dei_due._chiedi(stato, str(chiesto), chi, [r[:160] for r in forse], ("ora", dove, *forse))   # la domanda la fa l'app: con «chiedigli quale» scritto qui, l'AI le ha cambiate tutte e due, e un'altra ancora (26/12/2026)
         return "\n\n(Dall'app: le righe di cui puo' parlare l'utente sono " + str(len(forse)) + ": " + "; ".join(f"«{r[:160]}»" for r in forse) + ". Non cambiare niente: chiedigli quale, elencandole.)"
-    cerca, metti = _pezzo(vecchia, nuova, testo)
+    cerca, metti = _pezzo(vecchia, nuova, testo, bool(stato.get("legge_foto")))
     if not cerca:
         return f"\n\n(Dall'app: la riga di cui parla l'utente e' «{vecchia[:200]}», e deve diventare «{nuova[:200]}». Le altre non si toccano.)"
     a = {"azione": "cambia_testo", "file": [dove], "cerca": cerca, "testo": metti}

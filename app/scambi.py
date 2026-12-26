@@ -26,7 +26,7 @@ _CAMBIA = (r"(?:spost\w*|anticip\w*|posticip\w*|rimand\w*|rinvi\w*|trasfer\w*|pa
            r"mov\w*|muev\w*|adi[ae]\w*|mud[ae]\w*|troqu\w*|troc\w*)")
 # «Invece di giovedì» sì, «invece giovedì va bene» no: ci vuole il «di»
 _AL_POSTO = (r"(?:(?:al posto|invece|in luogo|instead|in place|anstelle|au lieu|a la place|en lugar|en vez|em vez|no lugar) (?=(?:di|del|dello|della|dei|degli|delle|of|von|der|des|de|du|do|da|dos|das) |(?:d|dell)')|"
-             r"(?:anziche|piuttosto che|rather than|anstatt|statt|plutot que) )")
+             r"(?:anziche|(?:invece|al posto) che(?: di| a| da)?|piuttosto che|rather than|anstatt|statt|plutot que) )")
 _RIMPIAZZA = r"(?:sostitu\w*|cambi\w*|rimpiazz\w*|scambi\w*|replace|swap|change|ersetz\w*|tausch\w*|remplac\w*|reemplaz\w*|cambi\w*|substitu\w*|troqu\w*|troc\w*)"
 _CON = re.compile(r"^[^.;!?]{0,30}?\b(?:con|with|for|to|durch|gegen|mit|in|auf|par|contre|por)\b")
 _SE = re.compile(r"\b(?:se|if|wenn|falls|nel caso|in caso|qualora)\b|^ ?si (?:le|el|la|no|on|nous|je|hay)\b")
@@ -39,7 +39,7 @@ _VIA_PRIMA = re.compile("|".join((
     rf"\b(?:togli\w{{0,5}}|leva\w{{0,5}}|elimin\w{{0,5}}|rimuov\w{{0,5}}|cancell\w{{0,5}}|remove|drop|take (?:off|out)|entfern\w*|enlev\w*|retir\w*|quit[ae]\w*|remov\w*) {_POI}")))
 _VIA_DOPO = re.compile(
     r"^,? ?(?:(?:qui|li|la|a casa|in casa|proprio|purtroppo|pero|invece|io|noi|da noi) ){0,2}(?:"
-    r"non (?:(?:lo|la|li|le|ne|ci|mi|gli|si|ce) )?(?:vogl|vuol|piac|mangi|bev|poss|riesc|serv|interess|us[aio]|van?n?o? (?:bene|piu)|diger|toller|c'e (?:nessun|mai|piu)|ci (?:sono|siamo|sto|sta)\b|sono (?:a|in) casa|siamo (?:a|in) casa|ho tempo|abbiamo tempo)|"
+    r"non (?:(?:lo|la|li|le|ne|ci|mi|gli|si|ce) )?(?:vogl|vuol|piac|mangi|bev|poss|riesc|serv|interess|us[aio]|van?n?o? (?:bene|piu)|entr|calz|st(?:a|anno|ava)\b|diger|toller|c'e (?:nessun|mai|piu)|ci (?:sono|siamo|sto|sta)\b|sono (?:a|in) casa|siamo (?:a|in) casa|ho tempo|abbiamo tempo)|"
     r"(?:no|nein|nao)\b(?! (?:problem|lo |hay problema))|(?:(?:i|we|it|that|he|she|they) )?(?:can't|cannot|doesn't work|does not work|won't work|doesn't suit|is no good|isn't good|am not|are not|aren't)\b|(?:nobody|no one|there is nobody|there's nobody|nadie|ninguem|personne|niemand)\b|"
     r"(?:geht|passt|kann|konnen|ist|sind|haben|essen|mogen) (?:\w+ ){0,3}(?:nicht|niemand|keiner)\b|(?:je|on|nous|ca|il|elle|ils) (?:ne |n')\w+ (?:\w+ )?(?:pas|plus|personne)\b|(?:non|pas)$)")
 _NON_E_UN_NO = re.compile(r"^[^.;!?]{0,20}\b(?:problem\w*|dimentic\w*|scord\w*|mancar\w*|forget|vergiss|vergess\w*|oubli\w*|olvid\w*|esque[cç]\w*)\b")
@@ -86,11 +86,33 @@ def _chiavi(nome: str) -> list[str]:
     return [r"(?<!\w)" + r" (?:\w{1,3} |\w{1,4}')?".join(map(_radice, parole)) + r"(?!\w)"]
 
 
+# «Il pirata da 8 anni non gli entra più: cambialo con quello da 10»: fra «8 anni», «10 anni», «12 anni» il numero basta, se e' detto come si dice una misura. Un numero solo e nudo no: «tre costumi», «ho 10 euro».
+_MISURA = re.compile(r"(?:taglia |misura |numero |n\.? |size |taille |talla |tamanho |grosse )?(\d{1,4}(?:[.,]\d{1,2})?)(?: ?([a-z]{1,12}\b|\"|°))?(?=$|[^\w.,:/]|[.,:](?!\d))")
+_LETTERA = re.compile(r"(?i)(?:taglia |size |taille |talla |tamanho |grösse |größe )?([2-5]?x{0,3}[sl]|m|medium|small|large)(?=$|[^\w.,:/'’])")
+_LETTERE = re.compile(r"(?<![\w'’.])([2-5]?X{0,3}[SL]|M)(?![\w'’]|\.\w)")   # «da M a L»: solo maiuscole, se no «la l» e' un errore di battitura
+_COME_UNA_MISURA = (r"(?<![\w'])(?:(?:quell[oaie]|(?:the )?one|das|die|der|den|celui|celle|el|la|o|a|un[ao]?|il) (?:da|di|del|della|for|size|in|fur|in grosse|en|de|talla|taille) |(?:da|di) |"
+                    r"(?:taglia|misura|numero|formato|size|grosse|nummer|taille|pointure|talla|numero|tamanho)(?: (?:e|di|da|del|della|la|il|de))? ")
+_CON_L_ARTICOLO = "|".join(rf"(?<=\b{p} )" for p in "il al a dal da del un uno col the to das die den auf zu le au el o ao".split())
+
+
+def _misure(nomi: list[str]) -> dict[str, str]:
+    """{«10 anni»: come lo direbbe l'utente col solo numero}, quando le scelte sono tutte misure della stessa cosa."""
+    lette = {n: m for n in nomi if (m := _MISURA.match(pc_pagina.piano(n).strip(" .:*")))}
+    if len(lette) < 2 or len({m[2] or "" for m in lette.values()}) > 1 or len({m[1] for m in lette.values()}) < len(lette) or len(lette) < len(nomi):
+        return {}
+    unita = next(iter(lette.values()))[2] or ""
+    dopo, non = rf"(?: ?{re.escape(unita)})?" if unita else "", r"(?![\w°%]|[.,:/-]\d| ?(?:€|\$|£|euro|minut|or[ae]\b|giorn|person|volt|pezz)" + rf"| (?:{'|'.join(_MESI)})\b)"
+    if len(unita) > 1 and re.fullmatch("|".join(_MESI), unita) or unita in ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic", "jan", "may", "jun", "jul", "aug", "sep", "oct", "dec"):
+        return {}   # «3 febbraio», «4 febbraio»: sono giorni
+    return {n: rf"{_COME_UNA_MISURA}{'|' + _CON_L_ARTICOLO if not unita and float(m[1].replace(',', '.')) > 31 else ''}){re.escape(m[1])}{dopo}{non}" + (rf"|(?<![\w.,:/-]){re.escape(m[1])} ?{re.escape(unita)}(?!\w)" if unita else "") for n, m in lette.items()}
+
+
 def _posti(t: str, nomi: list[str]) -> list[tuple[int, int, str]]:
     """Dove l'utente li ha nominati. Se una parola vale per due («sabato», e ci sono due sabati) non si sa di quale parla."""
     trovati: dict[tuple[int, int], list[str]] = {}
+    misure = _misure(nomi)
     for nome in nomi:
-        for chiave in _chiavi(nome):
+        for chiave in [misure[nome]] if nome in misure else _chiavi(nome):
             if posti := [m.span() for m in list(re.finditer(chiave, t))[:12]]:
                 for p in posti:
                     trovati.setdefault(p, []).append(nome)
@@ -105,12 +127,39 @@ def _frase(t: str, da: int, a: int) -> tuple[str, str]:
     return t[max(inizio, da - 110):da], t[a:min(fine, a + 70)]
 
 
+def _a_lettere(detto: str, nomi: list[str]) -> tuple[str, dict[str, str]]:
+    """«S», «M», «L»: nel testo si riconoscono finche' sono maiuscole, e poi diventano parole che non si confondono. ({} = non sono taglie)."""
+    taglie = {n: m[1].lower() for n in nomi if (m := _LETTERA.match(n.strip()))}
+    if len(taglie) < 2 or len(taglie) != len(nomi):
+        return detto, {}
+    return _LETTERE.sub(lambda m: f"tg{m[1].lower()}tg", detto[:4000]), {f"tg{t[:1] if len(t) > 4 else t}tg": n for n, t in taglie.items()}
+
+
+def _chi(nomi) -> list[str]:
+    return [n for n in dict.fromkeys(str(x) for x in nomi or [] if x) if len(n) <= 120][:150]
+
+
+def _pari(detto: str) -> str:
+    return pc_pagina.piano(re.sub(r"\s*\n\s*", ". ", detto[:4000])).replace("’", "'").replace("pero'", "pero")
+
+
+def nominate(detto, nomi) -> list[str]:
+    """Quelle che l'utente ha detto, per dire di si', di no o cosi' per dire."""
+    if not isinstance(detto, str) or not detto.strip():
+        return []
+    detto, chiaro = _a_lettere(detto, nomi := _chi(nomi))
+    return [chiaro.get(n, n) for n in dict.fromkeys(n for _da, _a, n in _posti(_pari(detto), list(chiaro) or nomi))]
+
+
 def ruoli(detto, nomi) -> tuple[list[str], list[str]]:
     """(quelli che vuole adesso, quelli che non vuole piu'), fra i nomi che ha davanti. Uno di cui non si capisce non sta in nessuna delle due."""
     if not isinstance(detto, str) or not detto.strip():
         return [], []
-    nomi = [n for n in dict.fromkeys(str(x) for x in nomi or [] if x) if len(n) <= 120][:150]
-    t = pc_pagina.piano(re.sub(r"\s*\n\s*", ". ", detto[:4000])).replace("’", "'").replace("pero'", "pero")
+    detto, chiaro = _a_lettere(detto, nomi := _chi(nomi))
+    if chiaro:
+        vuole, via = ruoli(detto, list(chiaro))
+        return [chiaro[n] for n in vuole], [chiaro[n] for n in via]
+    t = _pari(detto)
     posti = _posti(t, nomi)
     if not posti:
         return [], []

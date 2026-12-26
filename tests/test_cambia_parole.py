@@ -73,7 +73,7 @@ d, n, r = C.cambia(f, "contratto.docx", "480 euro", "510 euro")
 N = docx.Document(io.BytesIO(d))
 ver(n == 3 and N.paragraphs[0].text == "Il canone è di 510 euro al mese." and N.tables[0].cell(0, 1).text == "510 euro" and N.sections[0].header.paragraphs[0].text == "Contratto da 510 euro",
     "Word: spezzato in piu' pezzi, nelle tabelle e in testa alla pagina", (n, N.paragraphs[0].text))
-ver(N.paragraphs[0].runs[1].bold and N.paragraphs[0].runs[1].text == "510 euro" and N.paragraphs[0].runs[3].text == " al mese.", "col suo carattere", [(x.text, x.bold) for x in N.paragraphs[0].runs])
+ver("".join(x.text for x in N.paragraphs[0].runs if x.bold) == "510 eu", "ogni lettera col suo carattere, com'era", [(x.text, x.bold) for x in N.paragraphs[0].runs])
 z1, z2 = zipfile.ZipFile(io.BytesIO(f)), zipfile.ZipFile(io.BytesIO(d))
 ver(z1.namelist() == z2.namelist() and all(z1.read(x) == z2.read(x) for x in z1.namelist() if x not in ("word/document.xml", "word/header1.xml")), "il resto del documento e' uguale, byte per byte")
 d, n, r = C.cambia(f, "contratto.docx", "Mario & Figli <srl>", "Anna & C. <sas>\nvia dei Tigli 9")
@@ -102,7 +102,79 @@ with zipfile.ZipFile(o, "w") as z:
     z.writestr("mimetype", "application/vnd.oasis.opendocument.text", zipfile.ZIP_STORED)
     z.writestr("content.xml", '<?xml version="1.0"?><office:document-content><office:body><text:p text:style-name="P1">Il canone è di <text:span>480</text:span> euro.</text:p><text:p/><text:h>Saluti</text:h></office:body></office:document-content>')
 z = zipfile.ZipFile(io.BytesIO(C.cambia(o.getvalue(), "lettera.odt", "480 euro", "510 euro")[0]))
-ver("Il canone è di <text:span>510 euro</text:span>." in z.read("content.xml").decode() and z.infolist()[0].compress_type == 0, "LibreOffice", z.read("content.xml").decode())
+ver("Il canone è di <text:span>510</text:span> euro." in z.read("content.xml").decode() and z.infolist()[0].compress_type == 0, "LibreOffice", z.read("content.xml").decode())
+
+# ---- una riga di tabella scritta come si legge, e il grassetto che resta (26/12/2026: «Quello del 18 febbraio comincia alle 20.30»; ha cambiato tutte e cinque le serate)
+def programma():
+    D = docx.Document()
+    t = D.add_table(1, 3)
+    for c, x in zip(t.rows[0].cells, ("Giovedì", "Film", "Ora")):
+        c.text = x
+    for riga in (("4 febbraio", "Il faro spento", "21.00"), ("18 febbraio", "Due biglietti per Siena", "21.00"), ("25 febbraio", "Un cane di nome Lunedì", "20.45"), ("4 marzo", "Sei fratelli e un forno", "21.00")):
+        r = t.add_row()
+        for i, x in enumerate(riga):
+            r.cells[i].paragraphs[0].add_run(x).italic = i == 1
+    p = D.add_paragraph("Il biglietto costa ")
+    p.add_run("4 euro").bold = True
+    p.add_run(". La tessera 20 euro.")
+    f = io.BytesIO()
+    D.save(f)
+    return f.getvalue()
+
+
+def ore(dati):
+    return [[c.text for c in r.cells] for r in docx.Document(io.BytesIO(dati)).tables[0].rows]
+
+
+P = programma()
+VOLUTE = [["Giovedì", "Film", "Ora"], ["4 febbraio", "Il faro spento", "21.00"], ["18 febbraio", "Due biglietti per Siena", "20.30"], ["25 febbraio", "Un cane di nome Lunedì", "20.45"], ["4 marzo", "Sei fratelli e un forno", "21.00"]]
+for cerca, nuovo in (("18 febbraio | Due biglietti per Siena | 21.00", "18 febbraio | Due biglietti per Siena | 20.30"), ("| 18 febbraio | Due biglietti per Siena | 21.00 |", "| 18 febbraio | Due biglietti per Siena | 20.30 |"),
+                     ("Due biglietti per Siena | 21.00", "Due biglietti per Siena | 20.30"), ("Due biglietti per Siena", "Due biglietti per Siena | 20.30"), ("18 febbraio | due biglietti per siena | 21.00", "18 febbraio | Due biglietti per Siena | 20.30"),
+                     ("18 febbraio | Due biglietti per Siena | 21.00", "20.30"), ("18 febbraio | Due biglietti per Siena | 21.00", "18 febbraio |  Due biglietti per Siena  | 20.30")):
+    try:
+        d, n, r = C.cambia(P, "cineforum.docx", cerca, nuovo)
+        ver(ore(d) == VOLUTE and n == 1 and r[0][1].endswith("| 20.30") and docx.Document(io.BytesIO(d)).tables[0].rows[2].cells[1].paragraphs[0].runs[0].italic, f"una riga di tabella: «{cerca}» → «{nuovo}»", (ore(d), n, r))
+    except C.Errore as exc:
+        ver(False, f"una riga di tabella: «{cerca}» → «{nuovo}»", exc)
+d, n, r = C.cambia(P, "cineforum.docx", "4 febbraio | Il faro spento | 21.00\n4 marzo | Sei fratelli e un forno | 21.00", "4 febbraio | Il faro spento | 20.30\n4 marzo | Sei fratelli e un forno | 20.30")
+ver([x[2] for x in ore(d)] == ["Ora", "20.30", "21.00", "20.45", "20.30"] and n == 2, "due righe insieme, anche non vicine", ore(d))
+gia = C.cambia(P, "cineforum.docx", "18 febbraio | Due biglietti per Siena | 21.00", "18 febbraio | Due biglietti per Siena | 20.30")[0]
+for cerca, nuovo in (("18 febbraio | Due biglietti per Siena | 21.00", "18 febbraio | Due biglietti per Siena | 20.30"), ("Due biglietti per Siena", "Due biglietti per Siena | 20.30")):
+    try:
+        C.cambia(gia, "cineforum.docx", cerca, nuovo)
+        ver(False, "già così: non scrive « | » dentro a una casella")
+    except C.GiaCosi:
+        ver(True, "già così: non scrive « | » dentro a una casella")
+ver("riga intera" in (e := no(P, "cineforum.docx", "21.00", "20.30 | sala grande")) or "righe" in e, "« | » dentro a una casella: no, e dice come si fa", e)
+ver("18 febbraio | Due biglietti per Siena | 21.00" in (e := no(P, "cineforum.docx", "18 febbraio | Due biglietti per Sienna | 21.00", "18 febbraio | Due biglietti per Siena | 20.30")).split("\n")[1], "sbagliata di una lettera: la riga vera, intera", e)
+D = docx.Document(io.BytesIO(C.cambia(P, "cineforum.docx", "Il biglietto costa 4 euro.", "Il biglietto costa 5 euro.")[0]))
+ver(D.paragraphs[0].text == "Il biglietto costa 5 euro. La tessera 20 euro." and [(x.text, bool(x.bold)) for x in D.paragraphs[0].runs] == [("Il biglietto costa ", False), ("5 euro", True), (". La tessera 20 euro.", False)],
+    "la frase intera riscritta: il prezzo resta in grassetto", [(x.text, x.bold) for x in D.paragraphs[0].runs])
+D = docx.Document(io.BytesIO(C.cambia(P, "cineforum.docx", "Il biglietto costa 4 euro", "Il biglietto ridotto costa solo 4 euro e 50")[0]))
+ver(D.paragraphs[0].text == "Il biglietto ridotto costa solo 4 euro e 50. La tessera 20 euro.", "parole in più nella frase", D.paragraphs[0].text)
+D = docx.Document(io.BytesIO(C.cambia(P, "cineforum.docx", "La tessera 20 euro", "Chi viene sempre paga meno")[0]))
+ver(D.paragraphs[0].text == "Il biglietto costa 4 euro. Chi viene sempre paga meno.", "una frase tutta diversa", D.paragraphs[0].text)
+rnd = __import__("random").Random(7)
+parole = "il la costa 4 5 euro 20.30 21.00 biglietto, (sala) grande e poi «ora» 18/02 a".split(" ")
+rotte = []
+for _ in range(4000):
+    v = " ".join(rnd.choice(parole) for _ in range(rnd.randint(1, 12)))
+    w = v.split(" ")
+    for _k in range(rnd.randint(1, 4)):
+        if (che := rnd.random()) < 0.4 and w:
+            w[rnd.randrange(len(w))] = rnd.choice(parole)
+        elif che < 0.7:
+            w.insert(rnd.randint(0, len(w)), rnd.choice(parole))
+        elif len(w) > 1:
+            del w[rnd.randrange(len(w))]
+    n, t = " ".join(w), v
+    for a, b, x in sorted(C.solo_il_diverso(v, n), reverse=True):
+        t = t[:a] + x + t[b:]
+    if t != n:
+        rotte.append((v, n, t))
+ver(not rotte, "4.000 frasi cambiate a caso: il risultato è sempre quello chiesto", rotte[:2])
+T = "Giorno;Film;Ora\r\n18 febbraio;Due biglietti per Siena;21.00\r\n4 marzo;Sei fratelli;21.00\r\n".encode()
+ver(C.cambia(T, "cineforum.csv", "18 febbraio | Due biglietti per Siena | 21.00", "18 febbraio | Due biglietti per Siena | 20.30")[0] == T.replace(b"Siena;21.00", b"Siena;20.30"), "una riga di un CSV, scritta come si legge")
 
 # ---- grandi, rotti, ostili
 t0 = time.time()

@@ -263,6 +263,14 @@ esiti_ai = [str(m.get("content")) for m in v[1] if m["role"] == "tool"]
 ver(PAGATE == [QUOTE[1]] and any("il gesto prima di questo" in x for x in esiti_ai) or not any("NON" in x or "Errore" in x for x in esiti_ai), "un clic non riuscito ferma quello dopo, e l'AI lo rifa'", (PAGATE, esiti_ai))
 Condominio = prima_di
 
+# «Quello della matina», scritto con una t: chiedeva se la mattina o il pomeriggio (AI vera, 26/12/2026)
+TRENI = ["lunedì 29 marzo 2027 (Pasquetta), mattina, ore 9:10", "lunedì 29 marzo 2027 (Pasquetta), pomeriggio, ore 14:40", "domenica 25 aprile 2027, mattina, ore 9:10"]
+for chiesto, chiede in (("mi prenoti il treno storico di pasquetta? quello della matina, saliamo a Borgo Nuovo", False), ("mi prenoti il treno storico di pasquetta, per tre", True)):
+    s = {**stato("Browser di Jack, mano 1: «Treno» (https://trenostorico-verdolini.test/prenota)\n5. menu a tendina: Treno (contiene «Scegli»)", chiesto), "pc_id": "",
+         "elenchi_pc": {("browser", "", "1"): {5: ("menu a tendina", "Treno", "Scegli")}}, "scelte_pc": {("browser", "", "1"): {"treno": TRENI}}}
+    no = Q.fermo(s, "pc_browser_scrivi", {"mano": 1, "numero": 5, "nome": "Treno", "testo": TRENI[0]}, chiesto, None)
+    ver(bool(no) is chiede, f"{'si chiede' if chiede else 'si sceglie'}: «{chiesto[:70]}»", no[:300])
+
 t0 = time.time()
 for x in ("Conti " * 8000, "a | " * 9000, "1" * 40000, "gli " * 9000, "x di " * 8000, "A" * 40000):
     s = stato(finestra([x[:900]] * 60 + ["b | Conti Sara", "c | Conti Paolo"]), x[:40000])

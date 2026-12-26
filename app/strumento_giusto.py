@@ -360,6 +360,17 @@ def fra_i_suoi(nome: str, a: dict, esito, attivi) -> tuple[str, dict] | None:
     return {"leggi_file": ("pc_file_leggi", {"azione": "leggi", "file": p}), "elenca_cartella": ("pc_file_leggi", {"azione": "elenca", "cartella": p})}.get(nome)
 
 
+_POSTO_DEL_PC = re.compile(r"^(?:[A-Za-z]:[\\/]+Users[\\/]+[^\\/]+[\\/]+|/(?:Users|home)/[^/]+/|~[\\/])?(?:OneDrive[^\\/]{0,40}[\\/]+)?(?P<x>(?:desktop|scrivania|documenti|documents|downloads?|scaricati|immagini|pictures|musica|music|video|videos)[\\/][^\\/].*)$", re.I)
+
+
+def scritto_fuori(nome: str, a: dict, attivi) -> tuple[str, dict] | None:
+    """scrivi_file con «Documenti/Presepi/incompleti.txt»: finiva in «Documenti/Jack Code/…/Documenti/Presepi», e nella cartella dell'utente non c'era niente (26/12/2026, con un'AI vera)."""
+    m = _POSTO_DEL_PC.match(str(a.get("percorso") or "").strip().strip("\"'«»")) if isinstance(a, dict) else None
+    if nome != "scrivi_file" or not m or "pc_file_cambia" not in attivi or _CODICE.search(m["x"]) or not str(a.get("contenuto") or "").strip():
+        return None
+    return "pc_file_cambia", {"azione": "scrivi", "file": [m["x"].replace("\\", "/")], "testo": str(a["contenuto"])}
+
+
 def invece(nome: str, a: dict, tools: list[dict]) -> str:
     """Uno strumento che non c'e', chiamato per dire «niente», o per accenderne un altro che ha gia': la risposta che serve. "" = quella di sempre."""
     per_nome = {t["function"]["name"]: t for t in tools}

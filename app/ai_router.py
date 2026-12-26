@@ -102,6 +102,11 @@ from . import mai_salvato  # la scheda cambiata, e «Salva» mai premuto
 from . import campi_spenti  # i campi grigi di una scheda: prima la riga, poi «Modifica»
 from . import questo_computer  # «come si chiama questo computer, e che Windows c'è?»: lo legge il computer
 from . import la_sua_riga  # «la signora Conti, quella con la Panda»: qual e' la riga
+from . import quale_file  # «la pratica Marchetti», e di Marchetti ce ne sono due: lo chiede l'app
+from . import una_sola_riga  # «21.00» c'e' in cinque righe, e l'utente parla di una: cambia solo quella
+from . import apre_e_sceglie  # clicca il menu «Capo», e nella spiegazione c'e' scritto «scegli Camicia»
+from . import scelta_vecchia  # «cambialo con quello da 10», e conferma la pagina con «8 anni» ancora scelto
+from . import scheda_di_chi  # davanti c'e' la scheda di Berta Colli, e l'utente parla di Olga Ferrero
 from . import riga_nominata  # «togli Marco Grassi, quello delle cinque»: se ne va quella riga, e nessun'altra
 from . import del_gruppo  # «i rifugi della Val Serena aperti a luglio»: quali sono, fra le schede lette, lo dice l'app
 from . import di_chi_e  # il telefono di uno detto accanto al nome di un altro: si rilegge nei documenti
@@ -5387,6 +5392,11 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             in_piu = " (Era il contrario dell'ultimo cambio: ho rimesso il file com'era prima, cosi' le parole che c'erano gia' non sono cambiate.)"
         if azione == "cambia_testo" and (no := cambi_di_parole.numeri(estranei.intera(stato), a)):
             return no
+        if azione == "cambia_testo":
+            a, solo_li, no = una_sola_riga.stringi(stato, a, estranei.intera(stato), bool(_troppo_vecchio(pc, 22)))
+            da_dire += solo_li
+            if no:
+                return no
         if azione in ("scrivi", "cambia_testo"):
             a, in_piu, no = _ripulito_prima(stato, a)
             in_piu = da_dire + in_piu
@@ -5465,6 +5475,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "rinomina" and (no := dentro_i_documenti.nomi_non_suoi(stato, azione, a, estranei.intera(stato)) or nomi_inventati.fermo(stato, azione, a, estranei.intera(stato))):
             return no
         in_piu += nomi_inventati.rimasti(stato)
+        a = quale_file.arrivo(stato, azione, a)
+        if no := quale_file.fermo(stato, azione, a, estranei.chiesto(stato), estranei.intera(stato)):
+            return no
         a = in_ordine.la_stessa(stato, azione, in_ordine.con_l_arrivo(stato, azione, a))   # «Bruni Michela» e' «Michela Bruni»
         if azione == "sposta":   # divide una cartella con le sue regole: ognuno al posto suo, e quello che non voleva toccato resta li' (25/12/2026)
             if li := in_ordine.da_elencare(stato, a, estranei.intera(stato)):
@@ -5620,6 +5633,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     in_piu += quale_versione.di_prima(a, esito)
     dentro_i_documenti.rinominati(stato, azione, esito)
     cambi_di_parole.segna(stato, azione, a, esito)
+    una_sola_riga.segna(stato, azione, a, esito)
     riga_nominata.segna(stato, azione, a, esito)
     aggiunti_da_me.segna(stato, {**a, "azione": azione}, esito.get("testo"))
     in_piu += aggiunti_da_me.nota(stato, esito.get("testo")) if azione == "foglio" else ""
@@ -6806,6 +6820,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
         argomenti = elenco_visto.dove_scrivere(stato, nome, argomenti)
+    nome, argomenti = apre_e_sceglie.strada(stato, nome, argomenti)   # apre il menu «Capo» «per scegliere Camicia», e poi non la sceglie
     if premuto := ha_risposto.sul_pulsante(stato, nome, argomenti):   # «scrivi» in «Prenota»: era un clic, e passa dai controlli di tutti i clic
         if isinstance(premuto, str):
             return premuto
@@ -6818,6 +6833,14 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if prima[0] and (vista := await _un_gesto(stato, pc, "pc_browser_apri", {"url": prima[0], "mano": prima[1]["mano"], **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})}, modo)).startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             return vista
         nome, argomenti, tornato = "pc_browser_clicca", prima[1], f"{tornato}\n({prima[2][0].upper()}{prima[2][1:]}.)"
+    if gia := elenco_visto.gia_li(stato, nome, argomenti):
+        return gia
+    trovata, no = await scheda_di_chi.quella_giusta(stato, nome, argomenti, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # davanti c'e' la scheda di Berta, e parla di Olga: la cerca l'app
+    if no:
+        return no
+    if trovata:
+        tornato += trovata
+        argomenti = elenco_visto.dove_scrivere(stato, nome, {k: v for k, v in argomenti.items() if k != "numero"})
     if gia := elenco_visto.gia_li(stato, nome, argomenti) or elenco_visto.si_perde(stato, nome, argomenti):
         return gia
     if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
@@ -6825,6 +6848,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not stato.get("nel_giro") and (no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or la_sua_riga.fermo(stato, nome, argomenti, la_sua_riga.parole(stato))):   # vuole la bici 12, e sta per scegliere la 1
         return no
     if not stato.get("nel_giro") and (no := quale_dei_due.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato))):   # «Conti ha pagato», e ci sono Conti Sara e Conti Paolo
+        return no
+    if no := apre_e_sceglie.altra(stato, nome, argomenti, estranei.chiesto(stato)):   # «quello del pomeriggio», e sta scegliendo la mattina
         return no
     if no := non_chiesto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole Photoshop, che qui non c'e': non se ne prova un altro
         return no
@@ -6841,6 +6866,14 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if messi := await modulo_a_posto.prima(stato, nome, argomenti, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo)):   # «via dei Glicini 31», e «Numero civico» vuoto li' accanto: lo divide l'app
         tornato += messi
         argomenti = {k: v for k, v in argomenti.items() if k != "numero"}
+    for strumento, scelta, giusta, prima in scelta_vecchia.da_mettere(stato, nome, argomenti, estranei.detto_da_lui(stato)):   # «cambialo con quello da 10», e sta per confermare la pagina con «8 anni» ancora scelto
+        if (vista := await _un_gesto(stato, pc, strumento, {**scelta, "spiegazione": "Metto quello che ha chiesto l'utente"}, modo)).startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            return vista
+        tornato += f"\n(Prima di premere ho scelto io «{giusta}», come ha chiesto l'utente: c'era ancora «{prima}».)"
+        stato.setdefault("pagine_intatte", {})[str(argomenti.get("mano") or 1)] = False
+        argomenti = {k: v for k, v in argomenti.items() if k != "numero"}   # la pagina puo' essere cambiata: il pulsante si ritrova per nome
+    if no := scelta_vecchia.niente_scelto(stato, nome, argomenti):
+        return no + tornato
     if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.detto_da_lui(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
         return no + tornato
     for casella in dato_rimasto.scambio_da_fare(stato, nome, argomenti, estranei.detto_da_lui(stato)):   # gliel'ha detto, e ripreme lo stesso: «falla arrivare sabato» lo mette l'app
@@ -6870,6 +6903,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     davanti = appena_prima if appena_prima is not None else davanti
     esito = ha_risposto.del_programma(stato, nome, argomenti, gia_scritto.sistema(nome, argomenti, davanti, elenco_visto._elenco(stato, nome, argomenti), esito))
     esito = await modulo_a_posto.dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «la targa senza spazi, manca il civico»: li corregge l'app, e ripreme
+    scelta_vecchia.segna(stato, nome, argomenti, esito)
     ha_risposto.segna_modulo(stato, nome, argomenti, esito)   # prima di quello che ci scrive l'app: aprire una pagina cancella gli appunti su quella di prima
     esito = await modulo_a_posto.rimetti(stato, nome, argomenti, esito, lambda n, a: _un_gesto(stato, pc, n, a, modo))   # e' andato a guardare un'altra pagina, e tornando i campi sono vuoti
     esito = await guarda_sul_sito.accanto(stato, nome, argomenti, esito, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «la zona guardala tu sul sito»
@@ -7911,6 +7945,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         risposta(esito_azione)
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
+        if stato.get("sul_pc") and (stato.get("luogo_pc") or {}).get("tipo") == "sessione" and (suo := strumento_giusto.scritto_fuori(nome, argomenti, stato["nomi_attivi"])):   # un file per l'utente, nelle sue cartelle: non in quella di Jack Code
+            return await _esegui_chiamata(stato, {**call, "function": {"name": suo[0], "arguments": json.dumps(suo[1], ensure_ascii=False)}})
         esito_pc = await _esegui_pc(stato, nome, argomenti)
         if stato.get("sul_pc") and (suo := strumento_giusto.fra_i_suoi(nome, argomenti, esito_pc, stato["nomi_attivi"])):   # non e' nella cartella di Jack Code: e' uno dei file dell'utente
             return await _esegui_chiamata(stato, {**call, "function": {"name": suo[0], "arguments": json.dumps(suo[1], ensure_ascii=False)}})
