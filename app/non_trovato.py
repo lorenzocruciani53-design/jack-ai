@@ -32,7 +32,7 @@ _NON_CONTANO = frozenset("""che non per con una uno gli del dei suo sua suoi nel
 _PAROLA = re.compile(r"[^\W_]+")
 _DI_DATI = ("riga", "voce di elenco", "voce", "link", "testo")
 _RIGA_LETTA = re.compile(r"^\s*(?:\d{1,4}\. (?:riga|voce di elenco|voce|link|testo): |- |· )?(?P<t>.{2,300}?)\s*$")
-_SEGNI_DI_JACK = re.compile(r"^\s*(?:Ora e' davanti|Adesso, finestra|Browser di Jack|Mano \d|QUESTO COMPUTER|(?:Cliccato|Scritto|Aperto) «)|«[^»\n]*$|CONTROLLO|Errore|pc_\w+|NON |FERMATO|\(si sceglie tra")
+_SEGNI_DI_JACK = re.compile(r"^\s*(?:Ora e' davanti|Adesso, finestra|Browser di Jack|Mano \d|QUESTO COMPUTER|(?:Cliccato|Scritto|Aperto) «)|«[^»\n]*$|CONTROLLO|Errore|pc_\w+|NON |FERMATO|\(si sceglie tra|^\s*(?:\(Dall'app: |CONTI GIA' FATTI |\(Testo scritto da altri)")
 
 
 def _frasi(testo: str, m: re.Match) -> str:
@@ -52,6 +52,9 @@ def _di_che_parla(frase: str, chiesto: str) -> tuple[set, set, set]:
     return {p for p in comuni if any(c.isdigit() for c in p)}, {p for p in comuni if p in grandi and not any(c.isdigit() for c in p)}, {p for p in comuni if len(p) >= 4 and p not in grandi and not any(c.isdigit() for c in p)}
 
 
+_UN_TITOLO = re.compile(r"\s*(?:\[(?:Foglio|Sheet): [^\]\n]{1,80}\]|«[^»\n]{1,300}»)\s*\Z")   # il nome del foglio e del file lo scrive Jack: «Rossi nel foglio non c'e'» parla di Rossi
+
+
 def _righe(stato: dict) -> list[str]:
     """Le righe con dentro dei dati che ha letto: prima quelle che ha davanti."""
     davanti = (stato.get("elenchi_pc") or {}).get(stato.get("elenco_davanti")) or {}
@@ -60,7 +63,7 @@ def _righe(stato: dict) -> list[str]:
         nei_menu = False   # «- Noleggi: Noleggi di oggi..., Nuovo noleggio...» sono voci da premere, non dati
         for riga in str(testo)[:60_000].splitlines()[:1500]:
             nei_menu = riga.startswith(menu.I_SUOI_MENU) or nei_menu and riga.startswith("- ")
-            if not nei_menu and len(riga) <= 330 and not _SEGNI_DI_JACK.search(riga) and (m := _RIGA_LETTA.match(riga)) and re.search(r"\w{2}|\d", m["t"]):
+            if not nei_menu and len(riga) <= 330 and not _SEGNI_DI_JACK.search(riga) and not _UN_TITOLO.match(riga) and (m := _RIGA_LETTA.match(riga)) and re.search(r"\w{2}|\d", m["t"]):
                 righe.append(m["t"])
     return list(dict.fromkeys(righe))[:4000]
 

@@ -66,6 +66,52 @@ for chiesto, voluto in (("Se manca il telefono segnalo a parte in un elenco, chi
                         ("List the forms with something missing in a file called «mancanti»", "Conti Ada: missing telefono\nGreco Ivo: missing classe (telefono: 333 5550103)"), ("Fammi un elenco di tutti, chiamalo «mancanti»", "")):
     ver(N.chi_non_ha_messo_tutto({"documenti_letti": MODULI_VUOTI}, chiesto) == voluto, f"«{chiesto[:50]}»", N.chi_non_ha_messo_tutto({"documenti_letti": MODULI_VUOTI}, chiesto))
 
+# ---- «compila», e nel foglio quelle righe non c'erano: il PC lo diceva, l'AI ha tirato dritto e ha risposto «inserite nel foglio» (26/12/2026, provando con un'AI vera)
+SOTTO = "Nei Documenti, cartella Escursionisti, dentro Iscrizioni ci sono i moduli del 2027. Vanno riportati in soci.xlsx, che sta lì accanto: una riga per ognuno, sotto quelli che ci sono già, con nome, data di nascita e telefono."
+LASCIA = " Se uno nell'elenco c'è già lascialo com'è, anche se nel modulo ha scritto cose diverse."
+QUATTRO = [compila(*TRE[1]["righe"], RIGA("Haddad", "Samira", "30/01/1995", "333 5550342"))]
+MESSE = "Inserite nel foglio le quattro persone (Testa Bruno, De Luca Pietro, Neri Agata, Haddad Samira), saltando chi aveva dati mancanti (Marini Carla, Galli Oreste). Longo e Riva c'erano già."
+for chiesto, come in ((SOTTO + LASCIA, "detto di lasciare chi c'e' gia'"), (SOTTO, "senza dirlo")):
+    d = prepara()
+    r, v = jack(chiesto, *LEGGE, QUATTRO, MESSE)
+    esito = next((str(m.get("content")) for m in reversed(v[-1]) if m.get("role") == "tool"), "")
+    ver(soci(d) == ["Testa Bruno", "De Luca Pietro", "Neri Agata", "Haddad Samira"] and "Attenzione" not in r["reply"] and not note(v), f"«una riga per ognuno, sotto quelli che ci sono già», e l'AI dice «compila»: le righe entrano ({come})", (soci(d), r["reply"], note(v), esito[:300]))
+    ver("non trovo" not in esito and "ggiunt" in esito, f"e all'AI si dice che ci sono ({come})", esito[:400])
+d = prepara()
+TELEFONI = "Leggi i moduli in Documenti/Escursionisti/Iscrizioni e completa il foglio soci.xlsx, che sta lì accanto, coi telefoni che mancano."
+r, v = jack(TELEFONI, *LEGGE, QUATTRO, "Ho completato il foglio con i telefoni di Testa Bruno, De Luca Pietro, Neri Agata e Haddad Samira.", "Ho completato il foglio con i telefoni.")
+ver(soci(d) == [] and any("queste righe non ci sono" in n and "«che»" not in n and '"che": "aggiungi"' in n and "Haddad Samira" in n for n in note(v)), "righe nuove non ne ha chieste: non si aggiungono, e Jack lo sa prima di rispondere", (soci(d), note(v)))
+ver(r["reply"].endswith("Attenzione: in «soci.xlsx» queste righe non ci sono: Testa Bruno, De Luca Pietro, Neri Agata, Haddad Samira."), "se insiste, l'utente lo legge", r["reply"][-300:])
+r, v = jack(TELEFONI, *LEGGE, QUATTRO, "Non ho cambiato niente: Testa Bruno, De Luca Pietro, Neri Agata e Haddad Samira nel foglio non ci sono. Vuoi che li aggiunga?")
+ver(not note(v) and "Attenzione" not in r["reply"], "se lo dice lui, basta cosi'", (note(v), r["reply"][-200:]))
+
+ESITO = lambda *no, resto="": "PC1: In Documenti/soci.xlsx ho compilato 1 casella" + (f"\nNON TROVATE nel foglio, e quindi non scritte: {', '.join(f'«{x}»' for x in no)}." if no else "") + resto  # noqa: E731
+RIGHE = [{"Nome": "Rosa Valli", "Telefono": "333 5550131"}, {"Nome": "Ugo Berti", "Telefono": "333 5550132"}, {"Nome": "Ada Pini", "Telefono": "333 5550135"}]
+
+
+def dopo(*volte, **x):
+    s = dict(x)
+    for righe, esito in volte:
+        N.segna(s, "pc_foglio", {"file": ["Documenti/soci.xlsx"], "che": "compila", "righe": righe}, esito)
+    return s
+
+
+nomi_di = lambda s, t: [x["nome"] for x in N._raccontate(s, t)]  # noqa: E731
+una = dopo((RIGHE, ESITO("Rosa Valli", "Ugo Berti")))
+ver([f["testo"] for f in una["scritti_davvero"]] == ["Documenti/soci.xlsx\nAda Pini\n333 5550135"], "di tre righe ne e' entrata una: scritta e' quella", una["scritti_davvero"])
+for risposta, restano in (("Fatto.", ["Rosa Valli", "Ugo Berti"]), ("Ho aggiornato il foglio con Rosa Valli, Ugo Berti e Ada Pini.", ["Rosa Valli", "Ugo Berti"]), ("Ho aggiornato Ada Pini. Non ho trovato Rosa Valli e Ugo Berti.", []),
+                          ("Ho aggiornato il foglio, ma Rosa Valli e Ugo Berti non ci sono.", []), ("I'm done: Rosa Valli and Ugo Berti weren't in the sheet.", []),
+                          ("I updated Rosa Valli, Ugo Berti and Ada Pini.", ["Rosa Valli", "Ugo Berti"]), ("Non ho ancora aggiunto Rosa Valli e Ugo Berti.", [])):
+    ver(nomi_di(una, risposta) == restano, f"«{risposta[:60]}»", nomi_di(una, risposta))
+ver(not dopo((RIGHE, ESITO("Rosa Valli")), ([RIGHE[0]], ESITO()))["mai_entrate"] and not dopo(([{"Nome": "Rosa Vali", "Telefono": "333 5550131"}], ESITO("Rosa Vali")), ([RIGHE[0]], ESITO()))["mai_entrate"]
+    and not dopo(([{"Nome": "Rosa Vali", "Nota": ""}], ESITO("Rosa Vali")), ([RIGHE[0]], ESITO()))["mai_entrate"], "entrata la seconda volta, anche col nome corretto: non manca piu'")
+tardi = dopo((RIGHE, ESITO("Rosa Valli")))
+N.segna(tardi, "pc_scrivi_testo", {"testo": "Rosa Valli\t333 5550131"}, "Scritto.")
+ver(not tardi["mai_entrate"], "o scritta in un altro modo", tardi["mai_entrate"])
+fuori_lui = dopo((RIGHE, ESITO("Rosa Valli")), lasciati_fuori={"Rosa Valli": {"Telefono": ""}})
+ver(not fuori_lui["mai_entrate"] and len(fuori_lui["scritti_davvero"]) == 1 and "Rosa" not in fuori_lui["scritti_davvero"][0]["testo"], "chi non ci va perche' gli manca un dato: ne' scritto, ne' dimenticato", fuori_lui)
+ver("mai_entrate" not in dopo() and dopo(([["Rosa Valli", "333"], 5, None, {}], ESITO("Rosa Valli")))["mai_entrate"] == {"rosa valli": {"nome": "Rosa Valli", "file": "Documenti/soci.xlsx", "riga": ["Rosa Valli", "333"]}}, "righe scritte in ogni modo")
+
 # ---- le regole, una per una
 st = lambda scritti=(), letti=None, **x: {"scritti_davvero": [{"testo": t, "detto": "PC1: Scritto in Documenti/Gita/x.txt", "file": f, "nuovo": n} for t, f, n in scritti], "documenti_letti": letti or {}, "letti_pc": [], **x}  # noqa: E731
 MODULI_GITA = {f"Documenti/Gita/m{i}.txt": f"Modulo\nAlunno: {a}\nTelefono: {t}" for i, (a, t) in enumerate((("Bini Carlotta", "333 5550101"), ("Conti Ada", "333 5550102"), ("Greco Ivo", "333 5550103"), ("Sala Nico", "333 5550104")), 1)}

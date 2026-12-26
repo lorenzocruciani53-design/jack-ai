@@ -46,6 +46,8 @@ def segna(stato: dict, nome: str, argomenti: dict, esito: str) -> None:
         return
     detti = {k: v for k, v in (argomenti or {}).items() if k not in ("pc", "spiegazione", "mi_aspetto", "mano") and v not in ("", None, [], False)}
     stato.setdefault("fatti_pc", []).append((nome, _breve(json.dumps(detti, ensure_ascii=False, default=str), 400), _breve(esito, 1300)))
+    if nome == "pc_foglio" and "non c'era niente da cambiare" in str(esito) and " gia' " in str(esito) and "non trovo" not in str(esito):   # e' gia' come lo voleva: «fatto» e' vero
+        stato["gia_cosi"] = True
     del stato["fatti_pc"][:-60]
 
 
@@ -56,6 +58,8 @@ def _breve(t, n: int) -> str:
 
 def _ha_cambiato(nome: str, argomenti: str, esito: str) -> bool:
     if re.match(r"\s*+(?:(?!FERMO|\d)[^:\n]{1,40}: )?(?:Errore|NON (?!ancora )|Niente di fatto|FERMATO|PAUSA|SENZA EFFETTO|BLOCCAT|L'utente NON)", esito):   # anche «PC1: NON FATTO: …»
+        return False
+    if nome in ("pc_foglio", "pc_file_cambia") and re.match(r"[^\n]{0,300}?\bnon c'era niente da cambiare\b[^\n]*+(?:\n\s*+)?\Z", esito):   # «non c'era niente da cambiare: non trovo «Rossi»»: Jack diceva il vero, e il controllo gli rispondeva «l'hai fatto davvero» (26/12/2026)
         return False
     if nome == "pc_file_cambia" or nome == "pc_impostazioni" or nome == "pc_passi":
         return True

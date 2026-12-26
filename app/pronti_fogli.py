@@ -193,9 +193,70 @@ _RIGHE_NUOVE = re.compile(r"\b(?:aggiung|inseri|metti|registr|segna|annot|add|in
                           r"fornitor[ei]|dipendent[ei]|volontar[io]\w?|partecipant[ei]|invitat[oi]|people|persons?|clients?|customers?|members?|rows?|entries|contacts?|guests?|students?)\b", _I)
 
 
+# «Vanno riportate in presepi.xlsx: una riga per ognuno, sotto quelli che ci sono gia'»: «riportate» sembrava «riempi le caselle», e cinque persone non sono mai entrate nel foglio (26/12/2026).
+_UNA_RIGA_OGNUNO = re.compile(r"\b(?:una|1)\s{1,3}(?:nuova\s{1,3})?riga\s{1,3}(?:nuova\s{1,3})?(?:per|a)\s{1,3}(?:ogni|ognun[oa]|ciascun\w{0,2}|tutt[ei]|person[ae]|domanda|modulo|client[ei]|file)\b|\b(?:one|a)\s{1,3}(?:new\s{1,3})?row\s{1,3}(?:for|per)\s{1,3}(?:each|every|person|form)\b|"
+                              r"\beine\s{1,3}(?:neue\s{1,3})?zeile\s{1,3}(?:pro|f[üu]r\s{1,3}jede\w{0,2})\b|\bune\s{1,3}(?:nouvelle\s{1,3})?ligne\s{1,3}(?:par|pour\s{1,3}chac\w{1,4})\b|\buna\s{1,3}(?:nueva\s{1,3})?fila\s{1,3}(?:por|para\s{1,3}cada)\b|\buma\s{1,3}(?:nova\s{1,3})?linha\s{1,3}(?:por|para\s{1,3}cada)\b", _I)
+_SOTTO_LE_ALTRE = re.compile(r"\b(?:sotto|dopo|in coda|di seguito)\s{1,3}(?:a\s{1,3})?(?:(?:quell[ieoa]|l[ae]|gli|i|le righe|i nomi)\s{1,3})(?:che\s{1,3}(?:ci\s{1,3}(?:sono|stanno)|c['’]\s?erano|hai|ho|abbiamo|sono)\b|altr[ie]\b|esistent[ie]\b|gi[aà]\s{1,3}present[ie]\b)|"
+                             r"\b(?:sotto|dopo)\s{1,3}(?:l['’]\s?ultim[ao]|le\s{1,3}ultime)\b|\b(?:below|under|after)\s{1,3}the\s{1,3}(?:existing|ones?|last|others?|current)\b|\bunter\s{1,3}(?:den|die)\s{1,3}(?:vorhanden|bestehend|letzt|ander)\w{0,3}\b|"
+                             r"\b(?:sous|apr[èe]s)\s{1,3}(?:celles?|ceux|les\s{1,3}autres|la\s{1,3}derni[èe]re)\b|\b(?:debajo|despu[ée]s)\s{1,3}de\s{1,3}(?:l[ao]s?\s{1,3}(?:que|dem[áa]s|[úu]ltim\w)|las\s{1,3}otras)\b|\b(?:abaixo|depois)\s{1,3}d[ao]s?\s{1,3}(?:que|outr[ao]s|[úu]ltim\w)\b", _I)
+
+
+def in_piu(chiesto) -> bool:
+    """Righe nuove sotto a quelle che ci sono, dette da lui: «aggiungi quelle persone», «una riga per ognuno, sotto le altre»."""
+    pezzi = _pezzi(chiesto)
+    return any(_RIGHE_NUOVE.search(f) or _SOTTO_LE_ALTRE.search(f) for f in pezzi) or any(_UNA_RIGA_OGNUNO.search(f) for f in pezzi) and not _NUOVO.search(_testo(chiesto))
+
+
 def righe_nuove(chiesto) -> bool:
     """«Aggiungi quelle persone al foglio», «chi c'e' gia' lascialo com'e'»: righe nuove, non caselle da riempire in quelle che ci sono."""
-    return chi_c_e_gia(chiesto) == "lascia" and any(_RIGHE_NUOVE.search(f) for f in _pezzi(chiesto))
+    return chi_c_e_gia(chiesto) == "lascia" and in_piu(chiesto)
+
+
+# ---- «compila», e nel foglio quelle righe non c'erano: il PC lo dice, e un'AI di fretta tirava dritto raccontando di averle messe (26/12/2026)
+
+_UNA = r"«(?:[^«»\n]|«[^«»\n]{0,80}»){1,160}»"   # «Rossi», e anche «Rossi (c'e' solo in «Note», riga 5)»
+_NON_C_ERANO = re.compile(rf"(?:\bnon trovo|NON TROVATE nel foglio, e quindi non scritte:) (?P<chi>{_UNA}(?:, {_UNA}){{0,19}})")
+_ALTROVE = " (c'e' solo in "
+
+
+def _breve(x) -> str:
+    return liscio(str(x if x is not None else ""))[:50].strip()
+
+
+def mai_scritte(esito) -> dict[str, tuple[str, bool]]:
+    """Le righe che il PC non ha trovato nel foglio, e che quindi non ha scritto: {nome liscio: (il nome, se c'e' in un'altra colonna)}."""
+    testo = str(esito or "")[:20_000]
+    if "non c'era niente da cambiare" not in testo and "NON TROVATE nel foglio" not in testo or not (m := _NON_C_ERANO.search(testo)):
+        return {}
+    return {_breve(x[1:-1].partition(_ALTROVE)[0]): (x[1:-1].partition(_ALTROVE)[0], _ALTROVE in x) for x in re.findall(_UNA, m["chi"])}
+
+
+def senza_mai_scritte(esito: str) -> str:
+    """L'esito senza la riga «NON TROVATE…»: intanto sono state aggiunte."""
+    return "\n".join(r for r in str(esito).splitlines() if not r.startswith("NON TROVATE nel foglio"))
+
+
+def di_chi(riga) -> str:
+    """La prima casella di una riga: di chi, o di che cosa parla."""
+    return _breve(next(iter(riga.values()), "") if isinstance(riga, dict) and riga else riga[0] if isinstance(riga, list) and riga else "")
+
+
+def da_aggiungere(nome: str, a: dict, esito, chiesto) -> dict | None:
+    """Ha detto «compila», quelle righe nel foglio non ci sono, e l'utente ne vuole di nuove: la chiamata che le aggiunge. None = no."""
+    if nome != NOME or a.get("prova") or not isinstance(a.get("righe"), list) or not (mancano := {k for k, (_n, altrove) in mai_scritte(esito).items() if not altrove}) or not in_piu(chiesto):
+        return None
+    nuove = [r for r in a["righe"] if isinstance(r, dict) and not any(str(k).strip().lower() == "quale" for k in r) and di_chi(r) in mancano and sum(bool(str(v if v is not None else "").strip()) for v in r.values()) > 1]
+    return {**{k: v for k, v in a.items() if k not in ("solo_vuote", "tutte")}, "che": "aggiungi", "righe": nuove} if nuove else None
+
+
+_LASCIATE = re.compile(r" ?\(Non ho messo nel foglio [^\n]{1,900}\)\Z")
+
+
+def tutto_insieme(prima: str, dopo: str) -> str:
+    """Quello che ha detto il PC le due volte, in uno: prima «non trovo…», dopo «aggiunte»."""
+    lasciate = _LASCIATE.search(prima.rstrip())
+    return (f"{dopo.rstrip()}\nQueste righe nel foglio non c'erano, e le ho aggiunte adesso: non rifarlo." + (lasciate[0] if lasciate else "")
+            + ("" if "non c'era niente da cambiare" in prima else "\nPrima avevo riempito quelle che c'erano: " + senza_mai_scritte(prima[:lasciate.start()] if lasciate else prima)))
 
 
 _COSA_IN_FILA = r"(?:numer[oi](?:\s(?:di|della|del)\s[^\W\d_]{3,20})?|n\.|tesser[ae]|codic[ei]|fattur[ae]|ricevut[ae]|protocoll[oi]|matricol[ae]|pratic[ah]e?|progressiv[oi]|numbers?|card numbers?|ids?|nummern?|num[ée]ros?|n[uú]meros?)"
@@ -418,12 +479,12 @@ def chiamate(chiesto, file: str, com_e: str) -> list[str]:
         fuori.append(_json({"file": [file], **quello, "che": "colonna", "nome_colonna": "…", "valori": "<una formula coi nomi delle colonne, per esempio =Quantità*Prezzo; o un valore per ogni riga>"}))
     elif (m := _CAMBIA_UNO.search(re.sub(rf"\b(?:nel|nello|nella|in|sul)\s+(?:file |foglio )?{_FILE}", " ", t))) and len(quale := _nominate(scritte, m["che"])) == 1 and not re.search(r",| e quell", m["v"]):
         fuori.append(_json({"file": [file], **quello, "che": "scrivi", "quale": m["chi"].strip(), "colonna": quale[0], "valore": m["v"].strip(" \"'«»")}))
-    elif _RIEMPIE.search(t) or _COLONNA.search(t) and re.search(r"\baggiorn|\binseri|\bmetti|\bscriv|\bsegna|\bupdat", t, _I) or _PER_OGNI.search(t) and _AGGIUNGE.search(t) and _nominate(scritte, t):
+    elif not righe_nuove(chiesto) and (_RIEMPIE.search(t) or _COLONNA.search(t) and re.search(r"\baggiorn|\binseri|\bmetti|\bscriv|\bsegna|\bupdat", t, _I) or _PER_OGNI.search(t) and _AGGIUNGE.search(t) and _nominate(scritte, t)):
         chi = next((n for n in scritte if _CHI_E.search(n)), scritte[0] if scritte else nomi[0])
         quali = [n for n in _nominate(scritte, t) if n != chi] or [n for n in scritte if n != chi]
         fuori.append(_json({"file": [file], **quello, "che": "compila", "righe": [{chi: "…", **{n: "…" for n in quali[:6]}}], **({"solo_vuote": True} if lascia_scritte.solo_vuote(chiesto) else {})})
                      + f" («righe» = tutte insieme, una per ognuna da riempire: «{chi}» com'e' scritto nel foglio, e solo le colonne che sai)")
-    elif _AGGIUNGE.search(t) and not _di_quanto(t):
+    elif righe_nuove(chiesto) or _AGGIUNGE.search(t) and not _di_quanto(t):
         fuori.append(_json({"file": [file], **quello, "che": "aggiungi", "righe": [{n: "…" for n in scritte[:12]}]}) + " (una riga nuova per ogni cosa da aggiungere, tutte in una chiamata; i totali si aggiornano da soli)")
     if _TOGLIE.search(t) and not fuori:
         fuori.append(_json({"file": [file], **quello, "che": "togli", "quale": "<le parole della riga>"}))

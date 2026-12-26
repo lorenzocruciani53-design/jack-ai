@@ -284,5 +284,26 @@ for lungo in ("aggiungi " * 700, "nel foglio " * 600, "a" * 6000, "x.xlsx " * 90
         ver(False, f"i testi enormi non rallentano: {lungo[:16]!r}", round(dt, 2))
 ver(True, "i testi enormi non rallentano")
 
+# ---- «una riga per ognuno, sotto quelli che ci sono già» vuol dire righe nuove (26/12/2026)
+for frase, voluto in (("Vanno riportate in presepi.xlsx: una riga per ognuno, sotto quelli che ci sono già", True), ("Aggiungi i soci nuovi a soci.xlsx, in coda alle altre", True), ("Riportali in soci.xlsx, sotto le righe che ci sono", True),
+                      ("Inserisci i nominativi dei moduli nel foglio soci.xlsx", True), ("Metti le spese in cassa.xlsx, dopo l'ultima", True), ("Add one row for each form to members.xlsx", True), ("Trag sie in mitglieder.xlsx ein, eine Zeile pro Person", True),
+                      ("Riporta nell'elenco.xlsx il telefono di ogni bambino", False), ("Completa soci.xlsx con le email che trovi nei moduli", False), ("Fammi un foglio nuovo con una riga per ogni ricevuta", False), ("Compila la colonna Arrivati in gita.xlsx", False),
+                      ("Quanto fanno le ore di Rossi in ore.xlsx?", False), ("Metti il totale sotto la tabella di cassa.xlsx", False)):
+    ver(P.in_piu(frase) is voluto, f"righe nuove: «{frase[:60]}»", P.in_piu(frase))
+PRESEPI = ("Vanno riportate in presepi.xlsx, che sta nella cartella Presepi: una riga per ognuno, sotto quelli che ci sono già, con il nome, di che cosa è fatto il presepe, quanti centimetri è largo e il telefono. "
+           "Se uno nell'elenco c'è già lascialo com'è, anche se nella domanda ha scritto cose diverse.")
+pronta = P.chiamate(PRESEPI, "Documenti/Presepi/presepi.xlsx", "Foglio «Presepi»: nomi delle colonne alla riga 1: A «Nome», B «Di che cosa è fatto», C «Larghezza (cm)», D «Telefono»; 4 righe di dati, dalla 2 alla 5; l'ultima: Nome: Piera Dossi.")
+ver(len(pronta) == 1 and '"che": "aggiungi"' in pronta[0] and "Di che cosa è fatto" in pronta[0], "la chiamata pronta e' «aggiungi», coi nomi veri delle colonne", pronta)
+ver(P.mai_scritte("PC1: In x.xlsx non c'era niente da cambiare: non trovo «Rosa Valli», «Ugo (c'e' solo in «Note», riga 5)», «Ada». Le colonne sono: Nome") == {"rosa valli": ("Rosa Valli", False), "ugo": ("Ugo", True), "ada": ("Ada", False)}
+    and P.mai_scritte("Errore: nella formula «=A» non trovo «Prezzo»") == {} and P.mai_scritte(None) == {}, "chi il PC non ha trovato", P.mai_scritte("PC1: In x.xlsx non c'era niente da cambiare: non trovo «Rosa Valli», «Ugo (c'e' solo in «Note», riga 5)», «Ada». Le colonne sono: Nome"))
+RR = [{"Nome": "Rosa Valli", "Telefono": "333 5550131"}, {"Nome": "Ugo", "Telefono": "333 5550132"}, {"Nome": "Ada", "Telefono": ""}, {"quale": "Nino", "Telefono": "1"}, "x", None]
+prima = "PC1: In Documenti/x.xlsx ho compilato 1 casella\nNON TROVATE nel foglio, e quindi non scritte: «Rosa Valli», «Ugo (c'e' solo in «Note», riga 5)», «Ada», «Nino».\nRestano vuote: riga 3. (Non ho messo nel foglio Nello (manca: Telefono): l'utente ha detto cosi'.)"
+nuove = P.da_aggiungere("pc_foglio", {"file": "x.xlsx", "che": "compila", "righe": RR, "solo_vuote": True}, prima, PRESEPI)
+ver(nuove == {"file": "x.xlsx", "che": "aggiungi", "righe": [RR[0]]}, "si aggiungono quelle con dei dati, non quella che c'e' in un'altra colonna", nuove)
+ver(P.da_aggiungere("pc_foglio", {"che": "compila", "righe": RR}, prima, "Completa x.xlsx coi telefoni") is None and P.da_aggiungere("pc_foglio", {"che": "compila", "righe": RR, "prova": True}, prima, PRESEPI) is None
+    and P.da_aggiungere("pc_foglio", {"che": "compila", "righe": 5}, prima, PRESEPI) is None and P.da_aggiungere("pc_file_cambia", {"righe": RR}, prima, PRESEPI) is None, "se non le ha chieste nuove, o e' una prova: niente")
+detto = P.tutto_insieme(prima, "PC1: In Documenti/x.xlsx ho aggiunto 1 riga")
+ver(detto.startswith("PC1: In Documenti/x.xlsx ho aggiunto 1 riga") and "NON TROVATE" not in detto and "Restano vuote: riga 3." in detto and detto.count("Non ho messo nel foglio Nello") == 1 and P.mai_scritte(detto) == {}, "le due risposte del PC in una", detto)
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

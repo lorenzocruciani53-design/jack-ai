@@ -11,10 +11,12 @@ Se non si puo' sapere si sta zitti.
 """
 from __future__ import annotations
 
+import difflib
+import itertools
 import json
 import re
 
-from . import dentro_i_documenti, lavoro_pc, nella_cartella, ragionamento
+from . import dentro_i_documenti, lavoro_pc, nella_cartella, pronti_fogli, ragionamento
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -33,9 +35,61 @@ def segna(stato: dict, nome: str, argomenti, risultato) -> None:
         return
     nuovo = nome in ("crea_file", "crea_presentazione") or nome == "pc_file_cambia" and che == "scrivi" and not _si(argomenti.get("in_fondo"))
     file = argomenti.get("titolo") or argomenti.get("file") or argomenti.get("percorso") or ""
+    if nome == "pc_foglio" and isinstance(argomenti.get("righe"), list):
+        if not (dentro := _mai_entrate(stato, argomenti["righe"], risultato, str(file[0] if isinstance(file, list) and file else file))):
+            return
+        argomenti = {**argomenti, "righe": dentro}
+    elif stato.get("mai_entrate") and (messo := liscio(_tutto(argomenti))):   # scritte in un altro modo
+        for chi in [c for c in stato["mai_entrate"] if c in messo]:
+            stato["mai_entrate"].pop(chi)
     fatti = stato.setdefault("scritti_davvero", [])
     fatti.append({"testo": _tutto(argomenti)[:_LUNGO], "detto": " ".join(risultato.split())[:900], "file": liscio(_corto(file[0] if isinstance(file, list) and file else file)), "nuovo": nuovo})
     del fatti[:-_MASSIMO]
+
+
+def _somiglia(a: dict, b, chi_a: str, chi_b: str) -> bool:
+    """La stessa riga, detta la seconda volta col nome giusto: «Rosi Mario» e poi «Rossi Mario», o «riga 7»."""
+    altri = lambda r: {liscio(str(v)) for v in list(r.values() if isinstance(r, dict) else r if isinstance(r, list) else ())[1:] if len(str(v if v is not None else "").strip()) > 1}  # noqa: E731
+    return bool(altri(a) & altri(b)) or bool(chi_a and chi_b) and difflib.SequenceMatcher(None, chi_a, chi_b, autojunk=False).ratio() > 0.8
+
+
+def _mai_entrate(stato: dict, righe: list, risultato: str, file: str) -> list:
+    """Un foglio: le righe che il PC non ha trovato non sono scritte, anche se la chiamata e' riuscita. Ritorna quelle scritte; le altre restano da parte finche' non entrano."""
+    mai, aperte, chi_e = pronti_fogli.mai_scritte(risultato), stato.setdefault("mai_entrate", {}), pronti_fogli.di_chi
+    apposta = {pronti_fogli._breve(n) for n in stato.get("lasciati_fuori") or {}}   # senza un dato: l'ha detto lui di non metterle
+    dentro = [r for r in righe if chi_e(r) not in mai and chi_e(r) not in apposta]
+    for r in dentro:
+        for chi in [c for c, x in aperte.items() if c == chi_e(r) or _somiglia(x["riga"], r, c, chi_e(r))]:
+            aperte.pop(chi)
+    for r in righe:
+        if (chi := chi_e(r)) in mai and chi not in apposta and len(aperte) < 40:
+            aperte[chi] = {"nome": mai[chi][0], "file": file, "riga": r}
+    return dentro
+
+
+# «Inserite nel foglio le partecipanti (Rosa, Ugo, Ada), saltando chi aveva dati mancanti (Nello)»: di Rosa dice che c'e', di Nello che manca. Conta la parola piu' vicina prima del nome, o il «non» subito dopo.
+_MESSE = re.compile(r"\b(?:inseri|aggiun|mess[oaie]\b|riportat|scritt|registrat|compilat|aggiornat|salvat|complet|add(?:ed|ing)|enter(?:ed|ing)|insert|fill|updat|wr[oi]t|hinzugef|eingetragen|erg[äa]nz|aktualis|ajout|rempli|saisi|a[ñn]adi|agreg|rellen|adicion|preench)\w*", _I)
+_NON_C_E = re.compile(r"\b(?:non|nessun\w?|senza|manc\w{1,6}|esclu\w{1,5}|escludend\w|lasciat\w\s{1,3}(?:fuori|da parte)|salt(?:at\w|ando)|incomplet\w|not|isn't|aren't|wasn't|weren't|without|missing|skipp\w{2,3}|left out|nicht|ohne|kein\w{0,2}|fehl\w{1,4}|pas|sans|manqu\w{1,4}|no|sin|falt\w{1,4}|n[aã]o|sem)\b", _I)
+_SUBITO_NON = re.compile(r"\A[^)\n]{0,160}?\b(?:non|manca|mancano|mancava|mancavano|not|isn't|aren't|wasn't|weren't|nicht|fehlt|fehlen|ne|n'\w+|manque|manquent|no|falta|faltan|n[aã]o|faltam)\b", _I)
+
+
+def _dice_che_manca(f: str, chi: str) -> bool:
+    """In questa frase, di lui, dice che nel foglio non c'e'."""
+    for m in itertools.islice(re.finditer(rf"(?<!\w){re.escape(chi)}(?!\w)", f), 6):
+        prima, dopo = f[max(0, m.start() - 600):m.start()], f[m.end():m.end() + 200]
+        no, si = [x.start() for x in _NON_C_E.finditer(prima)], [x.start() for x in _MESSE.finditer(prima)]
+        if no and (not si or no[-1] > si[-1] or si[-1] - no[-1] < 16):   # «non ho ancora aggiunto Rosa»
+            return True
+        if (n := _SUBITO_NON.match(dopo)) and not _MESSE.search(n[0]):
+            return True
+    return False
+
+
+def _raccontate(stato: dict, risposta: str) -> list[dict]:
+    """Le righe mai entrate nel foglio di cui la risposta non dice che mancano."""
+    aperte = {chi: x for chi, x in (stato.get("mai_entrate") or {}).items() if chi}
+    frasi = [liscio(f) for f in re.split(r"(?<=[.;!?])\s|\n", str(risposta or "")[:20_000]) if f.strip()][:400] if aperte else []
+    return [x for chi, x in aperte.items() if not any(_dice_che_manca(f, chi) for f in frasi)]
 
 
 def _si(x) -> bool:
@@ -362,8 +416,10 @@ def senza_incompleti(stato: dict, a: dict, chiesto) -> tuple[dict, str]:
 
 
 def verita(stato: dict, risposta, chiesto) -> str:
-    """Il documento col suo nome non c'e' ancora, e la risposta parla come se ci fosse."""
+    """Il documento col suo nome non c'e' ancora, o le righe nel foglio, e la risposta parla come se ci fossero."""
     nome = _col_suo_nome(stato, str(chiesto or "")[:6000])
+    if not nome and (mai := _raccontate(stato, risposta)):
+        return f"Attenzione: in «{re.split(r'[\\/]', mai[0]['file'])[-1]}» queste righe non ci sono: {', '.join(x['nome'] for x in mai[:12])}{f' e altre {len(mai) - 12}' if len(mai) > 12 else ''}."
     return f"Attenzione: «{nome}» non l'ho ancora scritto." if nome else ""
 
 
@@ -378,7 +434,7 @@ def manca(stato: dict, risposta, chiesto) -> str:
     """Che cosa resta da fare, detto a Jack. "" = c'e' tutto, o non si puo' sapere."""
     chiesto = str(chiesto or "")[:6000]
     stato.pop("resta_ancora", None)
-    if not chiesto or not isinstance(risposta, str) or not (stato.get("scritti_davvero") or stato.get("documenti_letti")):
+    if not chiesto or not isinstance(risposta, str) or not (stato.get("scritti_davvero") or stato.get("documenti_letti") or stato.get("mai_entrate")):
         return ""
     nome, (voluti, fatti) = _col_suo_nome(stato, chiesto), _pochi(stato, chiesto)
     fuori = [] if "nel foglio" in (stato.get("rimandato") or ()) else _senza_posto(stato, chiesto, "" if nome else risposta)   # l'elenco non c'e': «Marini l'ho segnato nell'elenco» non vale
@@ -394,6 +450,10 @@ def manca(stato: dict, risposta, chiesto) -> str:
         pezzi.append(f"L'utente ha chiesto anche «{nome}», e quel documento non c'e': nessuno strumento l'ha scritto. Scrivilo adesso, con dentro tutto quello che ha detto: pc_file_cambia {esempio}")
     elif voluti and fatti < voluti:
         pezzi.append(f"L'utente ha chiesto {voluti} documenti, e {'non ne hai scritto nessuno' if not fatti else 'ne hai scritto uno solo' if fatti == 1 else f'ne hai scritti {fatti}'}: raccontarlo nella risposta non basta. Fai adesso quelli che mancano, ognuno col suo contenuto.")
+    if mai := _raccontate(stato, risposta):   # il PC l'aveva detto: «non trovo…», e quelle righe non le ha scritte
+        file = mai[0]["file"]
+        pezzi.append(f"In «{file}» queste righe non ci sono, e il PC non le ha scritte: {', '.join(x['nome'] for x in mai[:12])}. Se l'utente le vuole nel foglio aggiungile adesso: pc_foglio "
+                     + json.dumps({"file": [file], "che": "aggiungi", "righe": [x["riga"] for x in mai[:12]]}, ensure_ascii=False)[:3000] + ". Se no, nella risposta di' quali non hai trovato.")
     if fuori:
         pezzi.append(_di_questi(fuori, nome))
     return "\n".join(pezzi) + ("\nPoi rispondi." if pezzi else "")

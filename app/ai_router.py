@@ -8032,6 +8032,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return await _esegui_chiamata(stato, {**call, "function": {"name": suo[0], "arguments": json.dumps(suo[1], ensure_ascii=False)}})
         if "crea_file" in stato["nomi_attivi"] and (nuovo := pronti_fogli.tutto_nuovo(nome, argomenti, esito_pc, estranei.intera(stato))):   # le righe ci sono, il foglio non ancora: si fa adesso
             return await _esegui_chiamata(stato, {**call, "function": {"name": "crea_file", "arguments": json.dumps(nuovo, ensure_ascii=False)}})
+        if stato.get("sul_pc") and (nuove := pronti_fogli.da_aggiungere(nome, argomenti, esito_pc, estranei.intera(stato))) and not ragionamento.fallito(nome, detto := await _esegui_pc(stato, nome, nuove)):   # «compila», e quelle righe non c'erano
+            esito_pc = pronti_fogli.tutto_insieme(esito_pc, detto)
         risposta(esito_pc)
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
         risposta(await _esegui_codice(stato, nome, argomenti))
