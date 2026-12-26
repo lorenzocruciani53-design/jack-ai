@@ -289,6 +289,9 @@ ver(prima == A_PEZZI["index.html"] and script[0].endswith("}" + A_PEZZI["js/app.
 ver(web.get(in_code("Libero 2", LIBERO) + "index.html", headers=CORNICE).content == LIBERO["index.html"].encode(), "gli altri progetti restano come sono")
 
 # ------------------------------------------------------------------ togliere una pagina segnalata, sospendere un account
+capo = TestClient(main.app, follow_redirects=False, base_url="https://testserver", headers={"Origin": "https://testserver"})
+capo.cookies.set(auth.COOKIE_NAME, auth.create_session_token("capo"))
+due_passaggi.conferma("capo", due_passaggi._codice(due_passaggi.inizia("capo")[0], int(time.time() // 30)))  # senza, la Gestione non si apre
 c = {"nome": "Bar Verdolini", "titolo": "Il sito del bar", "tipo": "sito", "lingua": "it", "icona": "tazza", "motto": "", "colore": "", "stili": ["tovaglia"], "dati": {"telefono": "0721 000000"},
      "sezioni": [{"t": "modulo", "titolo": "Scrivici", "che": "scrivi", "bottone": "", "testo": ""}]}
 nome_sito = siti_vivi._nuovo_nome("Bar Verdolini", "lia", "o1", time.time() + 86400)
@@ -297,33 +300,25 @@ conv = storage.crea_conversazione("lia", "Una chat") if hasattr(storage, "crea_c
 gettone = condivisioni.crea("lia", conv["id"]) if conv else ""
 aperte = lambda: (web.get(u).status_code, web.get(u + "/pagina").status_code, web.get(f"/s/{nome_sito}").status_code)
 ver(aperte() == (200, 200, 200), "tutto aperto", aperte())
-trova = lambda q: [x["username"] for x in gestione.cerca(q)]
+trova = lambda q: [x["username"] for x in capo.get("/api/gestione/utenti", params={"q": q}).json()["utenti"]]
 ver(trova(f"https://jack.esempio.it{u}") == ["lia"] and trova(f"Segnalo {config.INDIRIZZO_APP}/s/{nome_sito} non va") == ["lia"] and trova("https://x.it/app/inventata") == [],
     "chi gestisce incolla il link e trova di chi e'", (trova(u), trova(f"/s/{nome_sito}")))
-scheda = gestione.scheda("lia")
+scheda = capo.get("/api/gestione/utenti/lia").json()
 ver({gioco["id"], nome_sito} <= {p["id"].split("/")[1] for p in scheda["pagine"]} and all(p["url"].startswith(config.INDIRIZZO_APP) for p in scheda["pagine"]), "nella scheda ci sono le sue pagine")
-
-
-def agisci(azione, pagina="", di="lia"):
-    """True se e' fatto, se no il motivo."""
-    try:
-        return bool(asyncio.run(gestione.agisci("capo", di, azione, pagina=pagina)))
-    except ValueError as exc:
-        return str(exc)
-
-
-ver(agisci("togli-pagina", f"app/{gioco['id']}", "max") == "Questa pagina non è più online." and aperte()[0] == 200, "una pagina non sua: no")
-agisci("sospendi")
+agisci = lambda chi, **k: chi.post("/api/gestione/utenti/lia/azione", json=k)
+ver(agisci(lia, azione="togli-pagina", pagina=f"app/{gioco['id']}").status_code == 403, "solo chi gestisce")
+ver(capo.post("/api/gestione/utenti/max/azione", json={"azione": "togli-pagina", "pagina": f"app/{gioco['id']}"}).status_code == 400 and aperte()[0] == 200, "una pagina non sua: no")
+agisci(capo, azione="sospendi")
 ver(aperte() == (404, 404, 404) and web.post(f"/s/{nome_sito}", data={"nome": "Ada", "contatto": "333 1234567", "testo": "ciao"}).status_code == 409, "account sospeso: le sue pagine si chiudono, coi moduli", aperte())
 ver(not gettone or (web.get(f"/condivisi/{gettone}").status_code, web.get(f"/api/condivisi/{gettone}").status_code) == (404, 404), "e anche le chat condivise")
-agisci("riattiva")
+agisci(capo, azione="riattiva")
 ver(aperte() == (200, 200, 200) and (not gettone or web.get(f"/condivisi/{gettone}").status_code == 200), "riattivato: tornano", aperte())
-r = agisci("togli-pagina", f"app/{gioco['id']}")
-ver(r is True and aperte() == (404, 404, 200), "tolta l'app: il resto rimane", (r, aperte()))
-r = agisci("togli-pagina", f"s/{nome_sito}")
-ver(r is True and web.get(f"/s/{nome_sito}").status_code == 404, "tolto il sito", r)
-ver(agisci("togli-pagina", f"s/{nome_sito}") == "Questa pagina non è più online.", "gia' tolto: lo dice")
-registro = gestione.scheda("lia")["registro"]
+r = agisci(capo, azione="togli-pagina", pagina=f"app/{gioco['id']}")
+ver(r.status_code == 200 and aperte() == (404, 404, 200), "tolta l'app: il resto rimane", (r.text, aperte()))
+r = agisci(capo, azione="togli-pagina", pagina=f"s/{nome_sito}")
+ver(r.status_code == 200 and web.get(f"/s/{nome_sito}").status_code == 404, "tolto il sito", r.text)
+ver(agisci(capo, azione="togli-pagina", pagina=f"s/{nome_sito}").status_code == 400, "gia' tolto: lo dice")
+registro = capo.get("/api/gestione/utenti/lia").json()["registro"]
 ver([v["azione"] for v in registro[:2]] == ["Tolta una pagina online"] * 2 and nome_sito in registro[0]["nota"], "resta scritto chi l'ha tolta e quale", registro[:2])
 vero = siti_vivi.leggi
 siti_vivi.leggi = lambda chi, id: {"stato": "tenuto", "tipo": "sito", "c": c, "vivo": nome_sito, "stile": "tovaglia"}

@@ -18,10 +18,10 @@ problemi di ogni tipo: quando superano la soglia manda UN avviso (email a SEGNAL
 di chi gestisce Jack) con un riassunto; se continua, al massimo un altro ogni ora; quando smette per un po', un
 messaggio «tornato a posto». Mai testo dei messaggi o dati delle persone: solo tipo di errore, pagina e riga del codice.
 
-Gli avvisi partono solo sul server pubblico (Render) o con SENTINELLA=1; SENTINELLA=0 li spegne. Lo stato di
-ogni controllo si legge con `riepilogo()`. Tutto in memoria: dopo un riavvio si
+Gli avvisi partono solo sul server pubblico (Render) o con SENTINELLA=1; SENTINELLA=0 li spegne. La pagina di
+gestione (Impostazioni › Gestione › Controlli) mostra comunque lo stato. Tutto in memoria: dopo un riavvio si
 riparte da capo. Se il server e' spento non puo' avvisare nessuno: per quello serve un controllo da fuori
-(UptimeRobot su /salute).
+(UptimeRobot su /salute, vedi il resoconto in Gestione).
 """
 from __future__ import annotations
 
@@ -430,7 +430,7 @@ async def _manda_email(oggetto: str, testo: str) -> None:
     with email_limiti.posto("gestione", dest):
         await email_sender.invia_avviso(
             dest, oggetto, oggetto, email_sender.sicuro(testo),
-            nota="Avviso automatico della sentinella di Jack.")
+            nota="Avviso automatico della sentinella di Jack. Lo stato aggiornato è in Impostazioni › Gestione › Controlli.")
 
 
 def _manda_push(titolo: str, testo: str) -> int:
@@ -503,7 +503,7 @@ def installa(app) -> None:
     app.add_middleware(_Guardiano)
 
 
-# ---------------------------------------------------------------- lo stato dei controlli
+# ---------------------------------------------------------------- per la pagina di gestione
 
 def riepilogo() -> dict:
     """Lo stato di ogni controllo (verde/rosso), gli ultimi problemi e dove arrivano gli avvisi."""

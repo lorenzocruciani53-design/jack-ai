@@ -99,6 +99,9 @@
     { id: "squadra-di-jack", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Lavori grandi, fatti in parallelo", testo: "Per confrontare tanti prodotti o siti, Jack fa lavorare più aiutanti insieme e ti dà un risultato solo, prima. Con Plus fino a 4, con Pro 10, con Max 20.",
       prova: "confronta 5 offerte di internet per casa e dimmi la migliore" },
+    { id: "gestione-contatore-gratis", dove: '[data-sezione="gestione"]', apri: apriSezione("gestione"), chiudi: chiudiImpostazioni,
+      solo: () => typeof statoAccount !== "undefined" && !!statoAccount.amministratore && !document.body.classList.contains("app-code"),
+      titolo: "Gestione: quanto costa il Gratis oggi", testo: "In Gestione vedi quante persone usano Gratis oggi e quanto manca al limite delle risposte gratuite. Se ci si avvicina, ti arriva un'email." },
     { id: "mail-e-documenti", dove: "#btn-allega", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack legge gli allegati delle mail", testo: "Con la posta collegata, Jack apre anche i PDF e i documenti allegati e te li riassume.",
       prova: "riassumimi l'allegato dell'ultima mail che ho ricevuto" },
@@ -160,6 +163,9 @@
       titolo: "La lavagna", testo: "Quando Jack ti scrive una lettera, un testo lungo o un codice, sotto la risposta c'è l'icona della lavagna: si apre accanto alla chat. Lo correggi a mano, selezioni un pezzo e chiedi «più formale» o «più corto», e Jack cambia solo quello. Poi copi o scarichi." },
     { id: "invita-un-amico", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       titolo: "Invita un amico", testo: "In Impostazioni › Piano trovi il tuo link: mandalo a un amico. Lui parte con Plus gratis per 7 giorni, e quando si abbona tu ricevi 7 giorni di Plus in più. E ora «100 + 20%» fa 120, come sulla calcolatrice." },
+    { id: "gestione-utenti", dove: '[data-sezione="gestione"]', apri: apriSezione("gestione"), chiudi: chiudiImpostazioni,
+      solo: () => typeof statoAccount !== "undefined" && !!statoAccount.amministratore,
+      titolo: "Gestione: utenti e server", testo: "Solo per chi gestisce Jack. Cerca un utente e aiutalo se non riesce a entrare: link per la password, esci da tutti i dispositivi, togli i due passaggi, sospendi. Ogni azione resta nel suo registro. Qui leggi anche le segnalazioni e vedi quali servizi del server sono spenti e che chiavi mancano." },
     { id: "assistenza-guidata-e-scrivici", dove: '[data-sezione="assistenza"]', apri: apriSezione("assistenza"), chiudi: chiudiImpostazioni,
       titolo: "Un'assistenza che ti segue", testo: "In Assistenza scegli l'argomento e la domanda, senza scrivere niente. Jack controlla anche il tuo account e ti dice se c'è qualcosa da sistemare. Se non trovi la risposta tocca «Altro…» e scrivi con parole tue. Le idee e i problemi in «Scrivici» arrivano a chi sviluppa Jack." },
     { id: "whatsapp-legge-davvero", dove: "#form-invio",
@@ -483,8 +489,8 @@
   window.rivediNovita = () => {
     if ($("#novita")) return;
     saltata = false;
-    // Come al primo giro: ognuno rivede solo i passi che valgono per lui (quelli di Jack Code
-    // solo in Code...).
+    // Come al primo giro: ognuno rivede solo i passi che valgono per lui (Gestione solo a chi
+    // gestisce, quelli di Jack Code solo in Code...).
     daVedere = PASSI.filter((p) => !p.solo || p.solo()).slice(0, 5);
     mostra();
   };

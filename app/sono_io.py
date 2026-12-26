@@ -2,7 +2,7 @@
 
 Dai PC si arriva a tutto: file, programmi, la posta gia' aperta. Una password invece si indovina, o e' la stessa di un altro sito a cui
 l'hanno rubata. Chi entra con la sola password da un browser che l'account non ha mai usato puo' chattare subito, ma per comandare i PC
-(e per collegare altri modi di entrare, che da li' in poi varrebbero da soli) tocca «Sì, sono io» nell'email. Una volta
+(e per collegare altri modi di entrare, che da li' in poi varrebbero da soli, o aprire la Gestione) tocca «Sì, sono io» nell'email. Una volta
 per dispositivo.
 Non si chiede a chi ha dato di piu' della password (il codice dei due passaggi, Google, Apple, un link arrivato per email), a chi non ha
 un'email a cui mandarlo, ne' per il PC che si e' presentato proprio da quel dispositivo: chi installa Jack sul suo computer e' seduto li'.

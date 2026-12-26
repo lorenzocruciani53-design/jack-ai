@@ -1,12 +1,12 @@
-"""Le segnalazioni di chi usa Jack (Assistenza › Scrivici): restano salvate e arrivano per email a chi gestisce Jack."""
+"""Segnalazioni e gestione utenti (solo per chi amministra)."""
 from __future__ import annotations
 
 import asyncio
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import assistenza, config, email_limiti, email_sender, segnalazioni, users
-from .web_comune import _corpo_json, _require_user
+from . import accesso_esterno, assistenza, config, email_limiti, email_sender, gestione, pagamenti, registro_ai, segnalazioni, sentinella, users
+from .web_comune import _corpo_json, _gestore, _require_user
 
 router = APIRouter()
 
@@ -33,4 +33,85 @@ async def api_segnalazione(request: Request):
             with email_limiti.posto("segnalazione", config.SEGNALAZIONI_EMAIL, user):
                 await email_sender.invia_email(config.SEGNALAZIONI_EMAIL, oggetto, corpo)
         email_sender.in_sottofondo(via())
+    return {"ok": True}
+
+
+@router.get("/api/gestione/panoramica")
+async def api_gestione_panoramica(request: Request):
+    _chi, no = await _gestore(request)
+    if no:
+        return no
+    servizi, numeri, soldi = await asyncio.gather(asyncio.to_thread(gestione.servizi), asyncio.to_thread(gestione.numeri),
+                                                  pagamenti.incassi())
+    return {"servizi": servizi, "numeri": {**numeri, **soldi}}
+
+
+@router.get("/api/gestione/servizi-ai")
+async def api_gestione_servizi_ai(request: Request):
+    """Quali servizi di AI rispondono, quanti errori, tempi medi e token (da quando il server e' partito)."""
+    _chi, no = await _gestore(request)
+    if no:
+        return no
+    return registro_ai.riepilogo()
+
+
+@router.get("/api/gestione/controlli")
+async def api_gestione_controlli(request: Request):
+    """La sentinella (app/sentinella.py): lo stato di ogni controllo, gli ultimi problemi e dove arrivano gli avvisi."""
+    _chi, no = await _gestore(request)
+    if no:
+        return no
+    return sentinella.riepilogo()
+
+
+@router.get("/api/gestione/utenti")
+async def api_gestione_utenti(request: Request, q: str = ""):
+    _chi, no = await _gestore(request)
+    if no:
+        return no
+    return {"utenti": await asyncio.to_thread(gestione.cerca, q)}
+
+
+@router.get("/api/gestione/utenti/{username}")
+async def api_gestione_scheda(request: Request, username: str):
+    _chi, no = await _gestore(request)
+    if no:
+        return no
+    scheda = await asyncio.to_thread(gestione.scheda, username)
+    if not scheda:
+        return JSONResponse({"error": "Utente non trovato."}, status_code=404)
+    return scheda
+
+
+@router.post("/api/gestione/utenti/{username}/azione")
+async def api_gestione_azione(request: Request, username: str):
+    chi, no = await _gestore(request)
+    if no:
+        return no
+    body = await _corpo_json(request)
+    try:
+        esito = await gestione.agisci(chi, username, str(body.get("azione") or ""), accesso_esterno.indirizzo_base(request),
+                                      piano=str(body.get("piano") or ""), pagina=str(body.get("pagina") or "")[:100])
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except email_sender.EmailError as exc:
+        return JSONResponse({"error": f"Email non partita: {exc}"}, status_code=502)
+    return {"esito": esito}
+
+
+@router.get("/api/gestione/segnalazioni")
+async def api_gestione_segnalazioni(request: Request, tipo: str = ""):
+    chi, no = await _gestore(request)
+    if no:
+        return no
+    return {"segnalazioni": await asyncio.to_thread(gestione.segnalazioni_con_lette, chi, tipo)}
+
+
+@router.post("/api/gestione/segnalazioni/{sid}")
+async def api_gestione_segnalazione_letta(request: Request, sid: str):
+    chi, no = await _gestore(request)
+    if no:
+        return no
+    body = await _corpo_json(request)
+    await asyncio.to_thread(gestione.segna_letta, chi, sid[:64], bool(body.get("letta", True)))
     return {"ok": True}

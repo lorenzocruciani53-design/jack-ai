@@ -2,7 +2,7 @@
 - conta in memoria e avvisa solo sopra la soglia, una volta (niente raffiche), con un riassunto senza dati delle persone;
 - «tornato a posto» quando smette; si ripete al massimo ogni ora se continua;
 - errori 5xx ed eccezioni dal middleware, avvisi di Stripe falliti, database, tetto di spesa, quote gratuite;
-- lo stato dei controlli: verde/rosso e ultimi problemi;
+- la pagina di gestione: solo per chi gestisce, verde/rosso e ultimi problemi;
 - gli avvisi partono davvero (email + notifica) solo quando l'invio e' attivo. Niente email o notifiche vere."""
 import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="",
                              GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="", APPLE_CLIENT_ID="", SECRET_KEY="k",
@@ -255,15 +255,30 @@ async def _accensione():
 
 ver(asyncio.run(_accensione()), "all'accensione del server parte il giro della sentinella")
 
-# --- Lo stato dei controlli
+# --- La pagina di gestione: solo per chi gestisce
 email_sender.servizio_configurato = lambda: ""
+
+
+def cliente(email):
+    cl = TestClient(main.app, follow_redirects=False, base_url="https://testserver")
+    ver(cl.post("/registrati", data={"accetto": "1", "email": email, "password": "segreta123"}).status_code == 303, f"registrazione {email}")
+    return cl
+
+
+capo, mario = cliente("capo@prova.it"), cliente("mario.rossi@prova.it")
+nome_capo = capo.get("/api/whoami").json()["username"]
+due_passaggi.conferma(nome_capo, due_passaggi._codice(due_passaggi.inizia(nome_capo)[0], int(time.time() // 30)))  # senza, la Gestione non si apre
+ver(mario.get("/api/gestione/controlli").status_code == 403, "utente normale respinto")
 S.azzera()
 S.segnala("ai", "nessun servizio AI libero per rispondere")
-d = S.riepilogo()
+d = capo.get("/api/gestione/controlli").json()
 ver({c["tipo"] for c in d["controlli"]} == set(S.CONTROLLI) and all(c["livello"] in ("verde", "rosso", "informativo") for c in d["controlli"]),
     "tutti i controlli con il loro colore", d)
 ver(d["ultimi"] and d["ultimi"][0]["nome"] == "Risposte di Jack", "ultimi problemi con il nome del controllo")
-ver(d["invio_attivo"] is False, "sul PC gli avvisi sono spenti")
+ver(d["invio_attivo"] is False, "sul PC la pagina dice che gli avvisi sono spenti")
+
+js = (pathlib.Path(main.__file__).resolve().parent.parent / "static" / "impostazioni.js").read_text(encoding="utf-8")
+ver("/api/gestione/controlli" in js and 'ui.gruppo("Controlli"' in js, "la sezione Controlli nella pagina di gestione")
 
 print(f"\n{conti['ok']} ok, {conti['fail']} fail")
 print("TUTTO OK" if not conti["fail"] else "QUALCOSA NON VA")

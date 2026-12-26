@@ -1,5 +1,4 @@
-"""Gli attrezzi di chi gestisce Jack. Dal 26/12/2026 nell'app non c'e' piu' nessuna pagina e nessun indirizzo che ci arrivi:
-queste funzioni si chiamano solo dal codice, quando serve aiutare un utente o togliere una pagina segnalata.
+"""Il gestionale di Jack (Impostazioni › Gestione), solo per chi gestisce Jack (`piani.amministratore`).
 
 - `servizi()`: quali chiavi e servizi sono accesi sul server e cosa non funziona senza.
 - `numeri()`: quanti account, nuovi negli ultimi 7 giorni, segnalazioni, e il contatore del Gratis (uso_gratis.py).

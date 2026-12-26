@@ -333,7 +333,7 @@ def _piano_proprio(username: str) -> str:
 
 
 def piano_regalato(letti: dict | None) -> str | None:
-    """Il piano regalato da chi gestisce Jack (gestione.py), se non e' scaduto."""
+    """Il piano regalato da chi gestisce Jack (Impostazioni › Gestione), se non e' scaduto."""
     r = (letti or {}).get("_piano_regalato") or {}
     try:
         if r.get("piano") in ORDINE[1:] and datetime.fromisoformat(r["fino"]) > datetime.now(timezone.utc):

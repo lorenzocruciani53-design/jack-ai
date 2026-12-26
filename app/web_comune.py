@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pathlib import Path
 from starlette.requests import HTTPConnection
 
-from . import argini, auth, config, moduli, piani, regole_pagine, sono_io
+from . import argini, auth, config, moduli, piani, protezione, regole_pagine, sono_io
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -255,6 +255,21 @@ async def scalda_sessione(conn: HTTPConnection) -> None:
     if gettone and not auth.controllo_in_memoria(gettone):  # gia' tutto in memoria (quasi sempre): niente thread
         with contextlib.suppress(Exception):  # se il database non risponde lo dira' la rotta, come prima
             await asyncio.get_running_loop().run_in_executor(_THREAD_SESSIONI, auth.read_session, gettone)
+
+
+# --- Gestione (solo per chi gestisce Jack) ---------------------------------------------
+
+async def _gestore(request: Request) -> tuple[str, JSONResponse | None]:
+    """(chi gestisce Jack, None), o ("", la risposta da dare). Come per i PC e le app collegate, da un dispositivo nuovo prima il «Sì, sono io»;
+    poi serve la verifica in due passaggi accesa («proteggi»: che cosa resta da fare, per la guida)."""
+    user = _require_user(request)
+    if not user or not piani.amministratore(user):
+        return "", JSONResponse({"error": "Solo per chi gestisce Jack."}, status_code=403)
+    if no := await sono_io.manca(sul_pc=False):
+        return "", JSONResponse({"error": no}, status_code=403)
+    if (resta := await asyncio.to_thread(protezione.prima_della_gestione, user)) is not None:
+        return "", JSONResponse({"error": "La Gestione si apre solo con la verifica in due passaggi accesa.", "proteggi": resta}, status_code=403)
+    return user, None
 
 
 # Risposte in preparazione, per utente: {conv_id: inizio}. Il lavoro continua sul server anche

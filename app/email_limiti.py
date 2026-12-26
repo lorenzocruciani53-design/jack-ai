@@ -57,7 +57,7 @@ GENERI = {
     "avviso": Genere("avvisi di sicurezza", 10, (), 25),
     "pagamento": Genere("ricevute e disdette", 5, (), 30),
     "invito": Genere("inviti nei Team", 0, (), 3, 30),
-    "segnalazione": Genere("segnalazioni", 0, (), 60),  # a chi gestisce Jack: le altre restano salvate
+    "segnalazione": Genere("segnalazioni", 0, (), 60),  # a chi gestisce Jack: le altre restano in Gestione
     "comodo": Genere("copie settimanali", 0, (), 5),     # la copia dei dati, l'email di prova
 }   # un genere che non c'e' qui («gestione»: gli avvisi a chi gestisce Jack) parte sempre, e si conta soltanto
 
