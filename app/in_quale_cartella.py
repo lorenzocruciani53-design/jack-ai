@@ -461,6 +461,20 @@ def serve(stato: dict, chiesto, elenco: str) -> bool:
     return not (o.get("cartella") == cartella and (o.get("decisa") or o.get("con_regole") and len(in_ordine.regole(chiesto)) >= 2 and set(file) <= {*o.get("sicuri", []), *o.get("fermi", []), *o.get("dove", {})}))
 
 
+def _del_suo_tipo(chiesto, lette: dict[str, str], sue: dict[str, str]) -> dict[str, str]:
+    """«borsa a rete appunti.txt» fra gli schemi, e «gli schemi, cioè i PDF»: in una cartella fatta per un tipo di file un altro tipo non ci va, e vale quello che dicono le parole dell'utente (l'ha sbagliato un'AI vera, 26/12/2026).
+    «foto gita.pdf» in Foto resta, che si chiama foto; e se dice «Neonato», che e' detta a parole, vale lei. sue: {file: dove lo mettono le regole}."""
+    if len(lette) >= 6 and len({liscio(c) for c in lette.values()}) < 2:   # tutti nello stesso posto: non ha capito, e non si aggiusta
+        return lette
+    per_tipo = {liscio(r["in"]): r for r in in_ordine.regole(chiesto) if r["tipo"] and not r["parole"] and not r["resto"]}
+
+    def non_ci_va(f: str, c: str) -> bool:
+        gambo, _punto, est = f.rpartition(".")
+        intero, r = liscio(gambo or f), per_tipo[c]
+        return est.lower() not in r["tipo"] and not any(in_ordine._ha(re.findall(r"[^\W\d_]+", intero), intero, p) for p in [*r["nome"], *map(in_ordine._radice, _parole(c))])
+    return {f: sue[f] if f in sue and liscio(c) in per_tipo and non_ci_va(f, liscio(c)) else c for f, c in lette.items()}
+
+
 async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) -> tuple[dict[str, str], dict[str, list[str]]]:
     """({file: cartella o RESTA}, {file: [cartelle fra cui non si sa]}). leggi: apre dei file, e torna {nome: quello che c'e' scritto}. chiedi: la domanda all'AI (messaggi, quanto puo' scrivere, se la seconda volta).
     In stato["da_dividere"]["sicuri"] restano i file con due pareri uguali, o decisi da una regola o da un documento: quelli li sposta l'app (divisa_dall_app.py)."""
@@ -470,7 +484,7 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
 
     async def di(quali: list[str], fra=None, altra: bool = False) -> dict[str, str]:
         detto = await chiedi(domanda(chiesto, cartella, quali, elenco, testi, fra), 400 + 18 * len(quali), altra)
-        return controllate(chiesto, scelte(detto, quali), elenco, testi)
+        return _del_suo_tipo(chiesto, controllate(chiesto, scelte(detto, quali), elenco, testi), o.get("va_in") or {})
 
     o = stato.get("in_ordine") or {}
     o = o if o.get("cartella") == cartella and o.get("con_regole") else {}

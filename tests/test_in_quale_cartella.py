@@ -142,6 +142,21 @@ for nome, a in list(s["da_fare_lei"]):
     usa(s, nome, **a)
 ver(com_e(d) == GIUSTO, "e finiscono al posto giusto", {k: v for k, v in com_e(d).items() if GIUSTO.get(k) != v})
 
+# ---- tutte e due le volte «borsa appunti.txt» fra gli schemi, che sono i PDF (l'AI vera, 26/12/2026): fra le cartelle fatte per tipo di file decide il tipo
+d = lana()
+risponde(DOVE, {n: {"borsa appunti.txt": "Schemi", "presina foto.png": "Schemi"} for n in (1, 2, 3)})
+s = stato(CIOE.replace("e gli appunti in", "e gli appunti, che sono i file di testo e quelli di Word, in"))
+r = leggi(s, azione="elenca", cartella="Desktop/Lana")
+chieste = "borsa appunti.txt" in DOMANDE[0] and "presina foto.png" in DOMANDE[0]
+for nome, a in list(s["da_fare_lei"]):
+    usa(s, nome, **a)
+ver(chieste and len(DOMANDE) == 2 and com_e(d) == GIUSTO, "un .txt non e' uno schema, e nemmeno una foto", (len(DOMANDE), {k: v for k, v in com_e(d).items() if GIUSTO.get(k) != v}))
+detto = "Metti i PDF in Carte, le foto in Foto, i fogli Excel in Conti e le cose di Orsini in Orsini."
+for lette, regole, giuste in (({"a.xlsx": "Carte"}, {"a.xlsx": "Conti"}, {"a.xlsx": "Conti"}), ({"a.xlsx": "Orsini"}, {"a.xlsx": "Conti"}, {"a.xlsx": "Orsini"}), ({"a.xlsx": "RESTA"}, {"a.xlsx": "Conti"}, {"a.xlsx": "RESTA"}), ({"orsini.xlsx": "Foto"}, {"orsini.xlsx": "Orsini"}, {"orsini.xlsx": "Orsini"}), ({"orsini.jpg": "Foto"}, {"orsini.jpg": "Orsini"}, {"orsini.jpg": "Foto"}),
+                                ({"foto gita.pdf": "Foto"}, {"foto gita.pdf": "Carte"}, {"foto gita.pdf": "Foto"}), ({"a.txt": "Carte"}, {}, {"a.txt": "Carte"}), ({"a.jpg": "Vacanze"}, {"a.jpg": "Foto"}, {"a.jpg": "Vacanze"}),
+                                ({f"{n}.xlsx": "Carte" for n in range(6)}, {f"{n}.xlsx": "Conti" for n in range(6)}, {f"{n}.xlsx": "Carte" for n in range(6)})):   # tutti in Carte: non ha capito
+    ver(Q._del_suo_tipo(detto, lette, regole) == giuste, f"il tipo e la lettura: {str(lette)[:80]}", Q._del_suo_tipo(detto, lette, regole))
+
 # ---- sbaglia sempre in modo diverso: quello resta li', e si dice
 d = lana()
 risponde(DOVE, {1: {"punto ventaglio.mp4": "Foto"}, 2: {"punto ventaglio.mp4": "RESTA"}, 3: {"punto ventaglio.mp4": "?"}})
