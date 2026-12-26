@@ -1059,9 +1059,9 @@
     const inputPieno = () => !TEAM && document.activeElement === inputEl && !!inputEl.value.trim();
     riquadro(window.JackFinestre);
 
-    // --- I tasti per aprirne una ---
-    const nome = APP === "code" ? "Apri una sessione accanto" : "Apri una chat accanto";
-    const nuovaChat = perId("btn-nuova-chat");
+    // --- I tasti per aprirne una --- (in Jack Code no: accanto alla sessione c'e' il pannello, Lorenzo 26/12/2026)
+    const nome = "Apri una chat accanto", conTasti = APP !== "code";
+    const nuovaChat = conTasti && perId("btn-nuova-chat");
     if (nuovaChat) {
       const riga = document.createElement("div");
       riga.className = "riga-nuova-chat";
@@ -1072,9 +1072,9 @@
     }
     const inAlto = tasto(ICONE.accanto, nome, nuova, "icona-azione rq-accanto-in-alto");
     if (TEAM) document.querySelector(".tm-testata .rq-tasti").before(inAlto);
-    else perId("btn-nuova-chat-header").before(inAlto);
+    else if (conTasti) perId("btn-nuova-chat-header").before(inAlto);
     addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); nuova(); }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\" && conTasti) { e.preventDefault(); nuova(); }
     });
 
     // --- Tenere tutto al passo ---

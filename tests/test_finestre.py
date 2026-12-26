@@ -109,6 +109,7 @@ sw = leggi("static/sw.js")
 chk("un indirizzo per chat non riempie la cache del dispositivo", '!url.searchParams.has("finestra") && req.destination !== "iframe"' in sw)
 chk("una notifica apre la pagina di Jack, non un riquadro", sw.count("clients.matchAll(") == 1 and 'c.frameType !== "nested"' in sw)
 chk("la novita' indica un pulsante che c'e'", re.search(r'id: "chat-accanto-ovunque", dove: "#btn-accanto"', leggi("static/novita.js")) and 'b.id = "btn-accanto"' in fin)
+chk("in Jack Code quel pulsante non c'e'", 'conTasti = APP !== "code"' in fin and "conTasti && perId(" in fin and "else if (conTasti)" in fin)
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

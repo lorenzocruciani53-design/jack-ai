@@ -49,8 +49,29 @@ const menu = async (apre, voce) => { apre.click(); await finche(() => voci().len
 await pausa(1500);  // la pagina ha finito di aprirsi: adesso si entra in una sessione
 uno("#novita")?.remove();
 const mc = await menu(uno("#btn-pannello-pc"), "File");
-ver(mc.join() === "File" && await finche(() => !uno("#pannello-pc").hidden), "nella schermata iniziale il menu c'e' gia', con quello che si puo' usare", mc);
-await menu(uno("#btn-pannello-pc"), "File");
+ver(mc.join() === "Browser,Modifiche,File,Terminale,Attività in background" && await finche(() => !uno("#pannello-pc").hidden), "nella schermata iniziale ci sono gia' tutte le sezioni", mc);
+ver(!tutti("button").some((b) => /accanto/i.test(b.title + (b.getAttribute("aria-label") || "") + (b.dataset.tip || ""))), "niente pulsante per una sessione accanto");
+const pCasa = uno("#pannello-pc");
+for (const [v, parte] of [["Browser", ".pp-anteprima"], ["Modifiche", ".pp-modifiche"], ["Terminale", ".pt"], ["Attività in background", ".pa"]]) {
+  await menu(uno("#btn-pannello-pc"), v);
+  ver(await finche(() => !pCasa.hidden && !pCasa.querySelector(parte).hidden && pCasa.querySelector(parte).textContent.trim()), "si apre anche prima di scrivere: " + v, pCasa.querySelector(parte).textContent);
+}
+// il primo comando nel terminale fa nascere la sessione, e quello che scrivevi a Jack resta
+let nata = null;
+S.su["/api/code/sessioni"] = (init) => { nata = JSON.parse(init.body); return J({ id: "s0", name: "echo ciao", tipo: "codice", code: "sessione", luogo: { pc: "p1", pc_nome: "PC", cartella: "C:\\spazio", tipo: "sessione" } }); };
+const nuovaVera = window.nuovaConversazione;
+window.nuovaConversazione = async (id) => { conversazioneAttivaId = "Z"; uno("#input-messaggio").value = ""; window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id, nome: "echo ciao", luogo: { pc: "p1", pc_nome: "PC", cartella: "C:\\spazio", tipo: "sessione" } } })); };
+await menu(uno("#btn-pannello-pc"), "Terminale");
+uno("#input-messaggio").value = "stavo scrivendo";
+pCasa.querySelector(".pt-riga input").value = "echo ciao";
+pCasa.querySelector(".pt-riga").requestSubmit();
+ver(await finche(() => pCasa.querySelector(".pt-uscita").textContent.includes("ciao\n")), "un comando dalla schermata iniziale parte subito", [nata, pCasa.querySelector(".pt-uscita").textContent]);
+ver(nata?.pc === "p1" && !pCasa.hidden && !pCasa.querySelector(".pt").hidden && uno("#input-messaggio").value === "stavo scrivendo", "nella sua sessione, col terminale ancora aperto", [nata, uno("#input-messaggio").value]);
+window.nuovaConversazione = nuovaVera;
+uno("#input-messaggio").value = "";
+delete prog[nP]; nP = 0;
+pCasa.querySelector('[data-togli="attivita"]').click();
+await menu(uno("#btn-pannello-pc"), "Terminale");
 conversazioneAttivaId = "A";
 window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id: "s1", nome: "Prova", luogo: { pc: "p1", pc_nome: "PC", cartella: "C:\\prova", tipo: "cartella" } } }));
 await pausa(300);
