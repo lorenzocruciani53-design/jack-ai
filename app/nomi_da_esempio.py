@@ -163,8 +163,22 @@ _POSTO_NOTO = re.compile(r"(?:Desktop|Documenti|Download|Immagini|Musica|Video)(
 _TROVATI = re.compile(r"(?:[^\n:]{1,40}: )?Trovati \d+ con «[^\n]{0,300}:\n")
 
 
+# Il Desktop con dentro una cartella sola: il PC fa vedere subito anche quella («Dentro c'e': Desktop/Università (…)»), e i file stanno li', non sul Desktop. Le chiamate gia' pronte dicevano
+# «cartella»: «Desktop», non ne riusciva nemmeno una, e i ventuno file li divideva l'AI da sola, sbagliando (26/12/2026, con un'AI vera).
+_LI_DENTRO = re.compile(r"(?m)^Dentro c'e': (?=[^\n]{1,300} \([^\n]{1,600}\): )")
+_UN_FILE = re.compile(r"(?m)^- [^\n]{1,300}? — ")
+
+
+def quella_dentro(testo) -> str:
+    """L'elenco della cartella che c'e' dentro, se fuori non c'era nessun file; se no lo stesso testo."""
+    t = str(testo or "")
+    m = _LI_DENTRO.search(t)
+    return t[m.end():] if m and not _UN_FILE.search(t[:m.start()]) else t
+
+
 def nell_elenco(testo: str) -> tuple[str, list[str]]:
     """(la cartella, i suoi file) dell'elenco che da' il PC. Anche di quello che ha cercato, se sta tutto in una cartella sola: con «cerca» l'AI leggeva i verbali uno per uno (25/12/2026)."""
+    testo = quella_dentro(testo)
     if _TROVATI.match(str(testo or "")):
         file = re.findall(r"(?m)^- ([^\n]+?) — ", str(testo))
         posti = {f.replace("\\", "/").rpartition("/")[0] for f in file}

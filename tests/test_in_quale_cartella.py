@@ -257,6 +257,20 @@ for detto, si in (("fammi una cartella per ogni cliente e mettici le sue fatture
                   ("dividi le foto in una cartella per ogni anno", False), ("una cartella per mese", False), ("una cartella per tipo di file", False), ("mettili nella cartella Clienti", False), ("", False), (None, False)):
     ver(Q.uno_per_uno(detto) is si, f"{'si guarda dentro' if si else 'si vede da fuori'}: «{detto}»")
 
+# ---- sul Desktop c'e' solo quella cartella: il PC fa vedere subito che cosa c'e' dentro, e i file stanno li', non sul Desktop (26/12/2026: ventuno file divisi a caso, perche' le chiamate pronte partivano dal posto sbagliato)
+pulita()
+d = SC / "Scuola"
+(d / "Gita").mkdir(parents=True)
+for n in ("chimica appunti.docx", "chimica vecchio.docx", "latino versione.txt", "latino vecchio compito.pdf", "relazione finale.docx", "storia schema.png", "Gita/programma.pdf"):
+    (d / n).write_text("x", encoding="utf-8")
+SUE = {"chimica appunti.docx": "Chimica", "chimica vecchio.docx": "Vecchi", "latino versione.txt": "Latino", "latino vecchio compito.pdf": "Vecchi", "storia schema.png": "Gia' dati", "relazione finale.docx": "RESTA"}
+risponde(SUE)
+s = stato("ho la cartella Scuola sul desktop che e' un macello. mi fai una cartella per ogni materia che devo ancora dare, cioe' chimica e latino, coi suoi file dentro? storia l'ho gia' data, mettila in una cartella Gia' dati. "
+          "se pero' nel nome c'e' scritto vecchio il file va in una cartella Vecchi, di qualunque materia sia. la relazione lasciala li' fuori e la cartella Gita non la toccare. le cartelle nuove falle dentro Scuola")
+r = leggi(s, azione="elenca", cartella="Desktop")
+ver("Dentro c'e': Desktop/Scuola" in r and '"cartella": "Desktop/Scuola"' in r and '"in": "Desktop/Scuola/Vecchi"' in r and '"cartella": "Desktop",' not in r, "la cartella da dividere e' quella che c'e' dentro, non il Desktop", r[-1500:])
+ver((s.get("in_ordine") or {}).get("cartella") == "Desktop/Scuola" and s["in_ordine"]["va_in"].get("latino vecchio compito.pdf") == "Vecchi", "e il conto si tiene su quella", s.get("in_ordine"))
+
 # ---- le regole facili restano senza domande
 pulita()
 d = SC / "Varie"

@@ -98,6 +98,14 @@ ver(N.nell_elenco(CERCATI) == ("Documenti/Verbali", ["modello verbale.docx", "ve
 ver("3 file" in N.pronta(VERBALI, CERCATI) and '"cartella": "Documenti/Verbali", "nomi": ["come nell\'esempio"]' in N.pronta(VERBALI, CERCATI), "e i nomi nuovi sono gia' pronti, senza aprirli uno per uno", N.pronta(VERBALI, CERCATI))
 ver(N.nell_elenco(CERCATI + "\n- Download/verbale vecchio.pdf — 1 KB, 1/1/2026 10:00")[0] == "" and N.nell_elenco(CERCATI + "\n… altri 12: aggiungi una parola.")[0] == "", "sparsi in due cartelle, o non tutti: niente")
 
+# ---------------------------------------------------------------- sul Desktop c'e' solo una cartella, e il PC la fa vedere subito: i file sono i suoi (26/12/2026)
+DUE = ("PC1: Desktop (C:\\Users\\Marta\\Desktop): 1 cartella, 0 file.\n- Lana/ (1 cartella, 2 file)\n\nDentro c'e': Desktop/Lana (C:\\Users\\Marta\\Desktop\\Lana): 1 cartella, 2 file.\n- Fiera/ (3 file)\n"
+       "- guanti.pdf — 1 KB, 25/12/2026 13:06\n- sciarpa.jpg — 1 KB, 25/12/2026 13:06")
+ver(N.nell_elenco(DUE) == ("Desktop/Lana", ["guanti.pdf", "sciarpa.jpg"]), "i file sono della cartella dentro", N.nell_elenco(DUE))
+ver(N.nell_elenco(DUE.replace("0 file.\n- Lana/ (1 cartella, 2 file)", "1 file.\n- Lana/ (1 cartella, 2 file)\n- conto.txt — 1 KB, 25/12/2026 13:06"))[0] == "Desktop", "se fuori ce n'e' anche uno solo, resta quella di fuori")
+for storto in (None, 5, "", "Dentro c'e': ", "Dentro c'e': niente", ["x"]):
+    ver(isinstance(N.quella_dentro(storto), str), f"testo storto: {storto!r}")
+
 # ---------------------------------------------------------------- una domanda non cambia i file
 RIMBORSO = "Quanto devo farmi rimborsare per i viaggi di dicembre? Ho segnato tutto in viaggi dicembre.txt, sta nei Download. Mi danno 0,42 euro a chilometro, ma solo per i viaggi di lavoro."
 r = usa("pc_file_cambia", {"azione": "cambia_testo", "file": "Download/viaggi dicembre.txt", "cerca": "Chilometri", "testo": "Rimborso 169,68"}, RIMBORSO)

@@ -5589,7 +5589,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             pronti_fogli.segna(stato, str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
             if dette := await _caselle_dette(stato, pc, {"file": [str(esito.get("dove") or "")]}):
                 return f"{pc['nome']}: {esito.get('testo')}{dette}"
-        if azione == "elenca" and (divisi := await _in_ordine(stato, pc, str(esito.get("testo") or ""))):
+        if azione == "elenca" and (divisi := await _in_ordine(stato, pc, nomi_da_esempio.quella_dentro(esito.get("testo")))):
             al_posto_suo.promessa(stato, divisi)
             return f"{pc['nome']}: {esito['testo']}{divisi}"
         if azione == "elenca" and (v := numeri_in_ordine.vuole(estranei.intera(stato))) and (li := nomi_da_esempio.nell_elenco(str(esito.get("testo") or ""))[0]) and li != stato.get("numerati_li"):
