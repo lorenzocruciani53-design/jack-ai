@@ -49,6 +49,9 @@ V.segna(s, "rinomina", {"testo": "«Marchesi Viola 2B.docx» → «Marchesi Viol
 ver(s["nomi_veri"]["da"]["tema.docx"] == "Marchesi Viola 3B.docx" and V.corretta(s, "tema.docx → Viola Marchesi 2B.docx") == "tema.docx → Marchesi Viola 3B.docx", "rinominato due volte: vale l'ultimo", s["nomi_veri"])
 V.segna(s, "rinomina", {"testo": "Si chiamano gia' cosi'", "quanti": 0, "file": []}), V.segna(s, "crea", {"testo": "Creato", "quanti": 1, "file": ["x.docx"]}), V.segna(s, "rinomina", None)
 ver("x.docx" not in s["nomi_veri"]["ora"], "gli altri gesti non contano")
+V.segna(s, "copia", {"testo": "Copiato 1 file", "quanti": 1, "file": ["Marchesi Viola 2B copia.docx"]}), V.segna(s, "unisci", {"testo": "Uniti in «Ricci Samuele tutti.docx»"})
+r = "Ho fatto anche una copia, «Marchesi Viola 2B copia.docx», e «Ricci Samuele tutti.docx»."
+ver(V.corretta(s, r) == r and V.nota(s, r) == "" and V.nota(s, "Adesso ci sono «Marchesi Viola 3B finale.docx» e gli altri.") != "", "una copia o un file nuovo ci sono davvero", V.nota(s, r))
 V.segna(s, "annulla", {"quanti": 1})
 ver("nomi_veri" not in s, "dopo «annulla» si ricomincia")
 s = {}

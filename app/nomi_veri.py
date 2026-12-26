@@ -1,7 +1,7 @@
 """«Greta Sorrentino 2A.docx», e sul computer quel file non c'e': dopo una rinomina o uno spostamento la risposta dice i nomi veri (26/12/2026).
 
 Un'AI aveva cambiato nome a nove temi dopo tanti giri a vuoto, e in fondo ha fatto l'elenco coi nomi che aveva in mente lei: uno era stato rifiutato, gli altri nel frattempo erano cambiati.
-- segna():    dopo una rinomina o uno spostamento riuscito, come si chiamano adesso i file e come si chiamavano prima; visti(): i nomi letti negli elenchi;
+- segna():    dopo una rinomina o uno spostamento riuscito, come si chiamano adesso i file e come si chiamavano prima; visti(): i nomi letti negli elenchi, e i file appena fatti;
 - corretta(): nella risposta il nome con le stesse parole in un altro ordine diventa quello vero, e accanto al nome vecchio («tema.docx → …») ci va il suo;
 - nota():     se ne restano di sbagliati, la risposta torna indietro una volta coi nomi veri;
 - verita():   e se restano ancora, i nomi veri si aggiungono in fondo.
@@ -41,7 +41,10 @@ def segna(stato: dict, azione: str, esito) -> None:
     if azione == "annulla":
         stato.pop("nomi_veri", None)
         return
-    if azione not in ("rinomina", "sposta") or not int(esito.get("quanti") or 0):
+    if azione not in ("rinomina", "sposta"):   # una copia, un file nuovo: c'e', anche se somiglia a uno rinominato
+        visti(stato, {"testo": "\n".join(map(str, (esito.get("testo") or "", esito.get("dove") or "", *(esito["file"] if isinstance(esito.get("file"), list) else ()))))})
+        return
+    if not int(esito.get("quanti") or 0):
         return
     nuovi = [str(x) for x in esito.get("file") or []][:_MASSIMO]
     coppie = _COPPIA.findall(str(esito.get("testo") or "")[:20_000]) if azione == "rinomina" else [(str(p), n) for p, n in zip(esito.get("erano") or [], nuovi)]
