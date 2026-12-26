@@ -276,9 +276,9 @@ CATEGORIE = [
 CATALOGO.update(catalogo_app.ALTRE)
 # Tolte dalla vista il 25/12/2026, come ha deciso Lorenzo: niente «Presto» per quello che non si accende gratis. Restano scritte qui sopra: il giorno
 # che c'e' la loro chiave ricompaiono da sole. Vogliono una carta o un pagamento: Microsoft, X, Spotify. Un'approvazione: Figma, Slack, Intercom,
-# DocuSign, Gamma. Un'azienda verificata: WhatsApp Business e la pubblicita' di Meta.
+# DocuSign, Gamma, Discord (26/12). Un'azienda verificata: WhatsApp Business e la pubblicita' di Meta.
 NASCOSTE = {"outlook", "onedrive", "onenote", "microsoft_todo", "x", "spotify", "figma", "slack", "intercom", "docusign", "gamma",
-            "whatsapp_business", "meta_ads"}
+            "whatsapp_business", "meta_ads", "discord"}
 PERSONALIZZATO = "mcp"  # un server MCP scritto a mano
 
 
