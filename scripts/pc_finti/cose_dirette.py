@@ -17,9 +17,11 @@ SU_GNOME = "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper()   # le i
 
 def prova(P):
     import cose_nuove
-    vecchie = (letture, finestre, file, cestino, avvio, testo_aperto, *((appunti_di_ieri,) if SU_WINDOWS else ()), aggiunta, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, di_kde, tema, sfondo, tempi, altre)
-    solo = os.environ.get("SOLO_NUOVE")
+    vecchie = (letture, finestre, file, cestino, avvio, testo_aperto, *((salva_di_scatto, appunti_di_ieri) if SU_WINDOWS else ()), aggiunta, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, elenco_disegnato, salva_con_nome, di_windows, di_kde, tema, sfondo, tempi, altre)
+    solo, queste = os.environ.get("SOLO_NUOVE"), os.environ.get("SOLO_QUESTE", "").split()
     for cosa in (*(() if solo else vecchie), *cose_nuove.TUTTE):
+        if queste and cosa.__name__ not in queste:
+            continue
         inizio = time.time()
         try:
             cosa(P)
@@ -630,6 +632,56 @@ def testo_aperto(P):
     else:
         subprocess.run(["pkill", "-f", chi[0]], capture_output=True)
     aperto.poll()
+    p.unlink(missing_ok=True)
+
+
+def salva_di_scatto(P):
+    """«ctrl+s» premuto di scatto, come se il computer fosse lentissimo: nel Blocco note nuovo una volta su quindici diventa una «s» nel documento, e non salva (26/12/2026, windows-11-arm). Jack se ne deve
+    accorgere, toglierla e salvare davvero. A giudicare e' il file riletto dal disco."""
+    from app import pc_schermo as S, tastiera as T
+    ver, breve, J, doc = P.ver, P.breve, P.J, _vere()["documenti"]
+    doc.mkdir(parents=True, exist_ok=True)
+    p = doc / "scatto prova.txt"
+    p.write_bytes(b"Inizio")
+    subprocess.Popen(["notepad", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    J("nuova")
+    for _ in range(60):
+        time.sleep(0.25)
+        if "scatto prova" in str(J("finestre")):
+            break
+    time.sleep(1.0)
+    J("finestre", porta_davanti="scatto prova")
+    J("elementi")
+    vero, tenuti, riparate, male, voluto, brutte = S._lettera_al_posto, (T.TENUTO, T.TENUTO_LI), 0, [], "Inizio", 0
+    def conta(*a):
+        nonlocal riparate
+        esito = vero(*a)
+        riparate += esito
+        return esito
+    S._lettera_al_posto, inizio = conta, time.time()
+    T.TENUTO = T.TENUTO_LI = 0.0
+    try:
+        for i in range(25):
+            if time.time() - inizio > 100:
+                break
+            r = J("scrivi_testo", testo=f"riga {i}")
+            voluto += f"\nriga {i}"
+            r = J("premi_tasti", tasti="ctrl+s")
+            for _ in range(30):
+                if (ora := p.read_bytes().decode("utf-8-sig").replace("\r\n", "\n").rstrip("\n")) == voluto:
+                    break
+                time.sleep(0.1)
+            if ora != voluto:
+                if not r["ok"] and "NON PREMUTO" in str(r) or "NON risulta salvato" in str(r):   # non c'e' riuscito, ma lo dice
+                    brutte += 1
+                male.append((i, breve(r), ora[-60:]))
+                voluto = ora if len(ora) > len(voluto) else voluto
+    finally:
+        S._lettera_al_posto, (T.TENUTO, T.TENUTO_LI) = vero, tenuti
+    print(f"     premuto di scatto {i + 1} volte in {time.time() - inizio:.0f} s: {riparate} lettere scappate e riparate, {len(male)} non salvate, di cui dette {brutte}", str(male)[:700].replace("\n", " "), flush=True)
+    ver(not [m for m in male if m] or len(male) == brutte, "«ctrl+s» preso per una «s»: la toglie e salva, o dice che non ha salvato", male)
+    ver(len(male) <= 1, "e quasi sempre salva davvero", male)
+    subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
     p.unlink(missing_ok=True)
 
 

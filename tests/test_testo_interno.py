@@ -371,5 +371,12 @@ I.sistema(m, gia, COPIE)
 chk("quella gia' fatta la racconta, non si rifa'", not m.get("tool_calls") and m["content"], m)
 I.sistema(m := {"content": f"pc_file_cambia {json.dumps(COPIA)}\n\nOra ci sono tutti."}, [*gia, {"role": "assistant", "content": "Fatto."}, {"role": "user", "content": "rifallo"}], COPIE)
 chk("in un'altra richiesta si'", bool(m.get("tool_calls")), m)
+CHIEDE = [{"role": "user", "content": "Aggiungi i soci nuovi al foglio"}]
+FATTO_ = "Ho aggiunto Testa Bruno (tessera 46) e Haddad Samira (tessera 47)."
+for testa in ("Risposta all'utente:\n", "**Risposta all’utente:**\n\n", "Risposta finale:\n\n", "### Risposta per l'utente:\n", "Ecco la risposta finale per l'utente: ", "Messaggio per l'utente: ", "Final answer: ", "Response to the user:\n"):
+    chk(f"l'etichetta scritta per se' non si vede: {testa!r}", I.da_mostrare(CHIEDE, testa + FATTO_) == FATTO_, I.da_mostrare(CHIEDE, testa + FATTO_))
+for chiesto, testo in (("Scrivi un messaggio per l'utente che non riesce a entrare", "Messaggio per l'utente: gentile cliente, la password è stata cambiata."), ("Qual è la risposta finale del quiz?", "Risposta finale: la seconda, e vale cento punti."),
+                       ("Aggiungi i soci nuovi al foglio", "Risposta breve: sì, li ho aggiunti tutti."), ("Che cosa ha scritto?", "Risposta all'utente del 3 marzo: gliel'ha mandata Bianchi."), ("Dimmi com'è andata", "Risposta finale: sì")):
+    chk(f"ma questa resta: {testo[:44]!r}", I.da_mostrare([{"role": "user", "content": chiesto}], testo) == testo, I.da_mostrare([{"role": "user", "content": chiesto}], testo))
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

@@ -318,6 +318,18 @@ def _non_a_chi_controlla(messages, testo: str) -> str:
     return fuori if _lettere(fuori) > 15 else testo
 
 
+# «Risposta all'utente:», «Risposta finale:» in testa: l'ha scritto per se'. A chi legge non dice niente (26/12/2026).
+_ETICHETTA = re.compile(r"(?i)\A[\s*_#>]{0,8}(?:ecco\s{1,3}(?:la\s{1,3}|il\s{1,3})?)?(?:(?:risposta|messaggio)\s{1,3}(?:finale\s{1,3})?(?:all['’]\s?|per\s{1,3}l['’]\s?)utente|risposta\s{1,3}finale|"
+                        r"(?:final\s{1,3})?(?:answer|response|reply)\s{1,3}(?:to|for)\s{1,3}the\s{1,3}user|final\s{1,3}(?:answer|response))[*_ ]{0,3}:[*_ ]{0,3}")
+_LO_VUOLE_COSI = re.compile(r"(?i)\b(?:utent[ei]|users?|risposta|messaggio|answer|response)\b")
+
+
+def senza_etichetta(testo: str, chiesto: str = "") -> str:
+    m = _ETICHETTA.match(testo)
+    resto = testo[m.end():].lstrip() if m else ""
+    return resto if _lettere(resto) > 15 and not _LO_VUOLE_COSI.search(chiesto) else testo
+
+
 def da_mostrare(messages, testo):
     """La risposta finita, senza le scuse a un controllo di Jack, senza i suoi appunti, e detta a chi legge."""
     if not isinstance(testo, str):
@@ -326,7 +338,7 @@ def da_mostrare(messages, testo):
                     and not _NOTA.match(m["content"])), "").split(_TAPPA, 1)[0]
     testo = senza_se(_non_a_chi_controlla(messages, senza_scuse(testo) if _dopo_un_controllo(messages) else testo), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
-    return del_tu(messages, senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto)
+    return del_tu(messages, senza_etichetta(senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto), chiesto)
 
 
 def _in_sospeso(testo: str) -> int:
