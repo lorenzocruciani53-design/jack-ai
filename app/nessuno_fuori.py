@@ -87,8 +87,34 @@ def _letti(stato: dict) -> list[tuple[str, str]]:
     return dentro_i_documenti._senza_riassunti(list({t: (d, t) for d, t in insieme}.values())) if len(insieme) >= 3 else []
 
 
-def _c_e(numeri: set, nomi: set, testa: str, piatto: str, cifre: str) -> bool:
+_CHI_SCRIVE = re.compile(r"\b(?i:sono|mi chiamo|I am|my name is|ich bin|je suis|je m['’]appelle|soy|me llamo|sou|me chamo) ([A-ZÀ-Ý][\w'’-]{1,20}(?: [A-ZÀ-Ý][\w'’-]{1,20}){1,2})")
+_SOLO_IL_NOME = re.compile(r"(?m)^[ \t]{0,6}([A-ZÀ-Ý][\wà-ÿ'’-]{1,20}(?: [A-ZÀ-Ý][\wà-ÿ'’-]{1,20}){1,2})(?=[ \t]{0,6}\r?$|,? (?:tel|cell)\b)")
+_NON_UN_COGNOME = re.compile(r"(?i)\A(?:sig|dott?|ing|avv|arch|geom|rag|prof|mr|mrs|ms|miss|herr|frau|mme|mlle|sra?|srta|don|donna|famiglia|cliente|client|per)\w{0,8}\Z|\w[aiu]t[aoei]\Z|\Aad\w?unt")
+
+
+_SALUTI = frozenset("ciao buongiorno buonasera buondi salve grazie gentile gentili egregio egregi spettabile cara caro cari care cordiali saluti distinti allegato allegata oggetto hello dear thanks thank regards sincerely hallo guten tag danke bonjour bonsoir merci hola gracias buenos buenas estimado estimada ola obrigado obrigada".split())
+
+
+def _chi(testo: str) -> str:
+    """Di chi parla un documento: «Nome e cognome: Rosa Valli», «sono Ugo Berti», o la firma da sola su una riga."""
+    return _persona(testo) or (m[1] if (m := _CHI_SCRIVE.search(testo)) else "") or next(reversed(_SOLO_IL_NOME.findall(testo)), "")
+
+
+def _un_altro(n: str, vero: str, suo: str) -> bool:
+    """«rosa» c'e', ma solo in «Rosa Vallini», e il documento e' di Rosa Valli: e' un'altra persona (26/12/2026: Rosa Valli restava fuori dall'elenco, e Jack non se ne accorgeva)."""
+    visto = False
+    for m in re.finditer(rf"(?<!\w){re.escape(n)}(?!\w)", vero, _I):
+        prima, dopo = re.search(r"([A-ZÀ-Ý][\w'’-]{2,30}) \Z", vero[max(0, m.start() - 32):m.start()]), re.match(r" ([A-ZÀ-Ý][\w'’-]{2,30})", vero[m.end():m.end() + 32])
+        if not any(x and not _NON_UN_COGNOME.search(x[1]) and not re.search(rf"(?<!\w){re.escape(liscio(x[1]))}(?!\w)", suo) for x in (prima, dopo)):
+            return False
+        visto = True
+    return visto
+
+
+def _c_e(numeri: set, nomi: set, testa: str, testo: str, piatto: str, cifre: str, vero: str) -> bool:
     trovati = [n for n in sorted(nomi)[:80] if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", piatto)]
+    if di_chi := _in_parole(_chi(testo)) if trovati else ():
+        trovati = [n for n in trovati if n not in di_chi or not _un_altro(n, vero, liscio(testo))]
     return any(n in cifre for n in numeri) or len(trovati) >= 2 or any(n in testa for n in trovati)
 
 
@@ -102,7 +128,7 @@ def _senza_posto(stato: dict, chiesto: str, anche: str) -> list[tuple[str, str]]
     scritto = "\n".join(f["testo"] for f in stato.get("scritti_davvero") or ())
     suoi = {d for d, _ in insieme}
     altri = [t for t in map(str, stato.get("letti_pc") or ()) if (m := re.match(r"\s{0,3}«([^»\n]{1,300})»", t)) and m[1] not in suoi and not any(f"«{d}»" in t for d in suoi)]   # il foglio com'era: chi c'e' gia' non manca
-    piatti = [(liscio(t), re.sub(r"\D", "", t)) for t in (scritto, "\n".join(altri), anche)]
+    piatti = [(liscio(t), re.sub(r"\D", "", t), t) for t in (scritto, "\n".join(altri), anche)]
     fuori, messi, detto = [], 0, liscio(chiesto)
     for dove, testo in insieme:
         numeri, nomi = dentro_i_documenti._segni(testo, [t for d, t in insieme if d != dove])
@@ -110,11 +136,11 @@ def _senza_posto(stato: dict, chiesto: str, anche: str) -> list[tuple[str, str]]
         di_lui = {n for n in nomi if n in testa}
         if not numeri and not di_lui:
             continue
-        if any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", detto) for n in di_lui):   # «aggiungi Testa»: ne vuole uno, non tutti
+        if any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", detto) for n in (di_lui & _in_parole(_chi(testo)) or di_lui - _SALUTI)):   # «aggiungi Testa»: ne vuole uno, non tutti. «Ciao» non e' un nome
             return []
-        if _c_e(numeri, nomi, testa, *piatti[0]):
+        if _c_e(numeri, nomi, testa, testo, *piatti[0]):
             messi += 1
-        elif not any(_c_e(numeri, nomi, testa, *p) for p in piatti[1:]):
+        elif not any(_c_e(numeri, nomi, testa, testo, *p) for p in piatti[1:]):
             fuori.append((dove, testo))
     return fuori if messi else []   # se non ce n'e' nessuno, quello che ha scritto parla d'altro
 
@@ -256,10 +282,34 @@ def _col_vuoto(riga, pulito: str) -> tuple[str, list[str]] | None:
     return (chi, manca) if manca and chi and len(vuoti) < len(riga) else None
 
 
+_IL_TELEFONO = re.compile(r"(?i)\b(?:tel|cell|telefono|cellulare|recapito|phone|mobile|telefon|handy|t[eé]l[eé]phone|tel[eé]fono|telefone|telemovel)\b[^\d+\n]{0,20}(\+?\d[\d ./-]{6,17}\d)")
+_UN_CELLULARE = re.compile(r"(?<![\w./+-])((?:\+39 ?)?3\d{2}[ ./-]?\d{3}[ .-]?\d{3,4})(?![\w/-])")
+_UNA_MAIL = re.compile(r"[\w.+-]{1,60}@[\w-]{1,60}(?:\.[\w-]{2,20}){1,3}")
+
+
+def _recapiti(testo: str) -> dict[str, str]:
+    """Il telefono e l'email scritti in un documento, se ce n'e' uno solo."""
+    uno = lambda trovati: next(iter({re.sub(r"\D", "", x) or x: x for x in trovati}.values())) if len({re.sub(r"\D", "", x) or x for x in trovati}) == 1 else ""  # noqa: E731
+    mail = {x.lower(): x for x in _UNA_MAIL.findall(testo)}
+    return {k: v for k, v in (("Telefono", uno(_IL_TELEFONO.findall(testo)) or uno(_UN_CELLULARE.findall(testo))), ("Email", next(iter(mail.values())) if len(mail) == 1 else "")) if v}
+
+
+def _dai_documenti(stato: dict, righe: list[str]) -> dict[str, dict]:
+    """Chi l'AI ha lasciato fuori da sola: la riga dice che gli manca qualcosa, e il suo documento l'ha gia' letto."""
+    di_chi: dict[str, dict] = {}
+    for testo in {t: 1 for t in (stato.get("documenti_letti") or {}).values() if isinstance(t, str) and len(t) <= 6000}:
+        if len(_in_parole(chi := _chi(testo))) >= 2 and any(_in_parole(chi) <= _in_parole(r) and _CHI_MANCA.search(" ".join(righe[i:i + 3])) for i, r in enumerate(righe)):
+            di_chi[chi] = {} if chi in di_chi else _recapiti(testo)   # due documenti della stessa persona: non si sa quale vale
+    return {chi: campi for chi, campi in di_chi.items() if campi}
+
+
 def col_recapito(stato: dict, a: dict, chiesto) -> str:
     """«Scrivimi nome, telefono e che cosa manca in incompleti.txt», e l'AI scrive «Nello Ricci: manca la larghezza»: il telefono ce lo mette l'app (26/12/2026). Torna che cosa dire all'AI."""
-    fuori, testo = stato.get("lasciati_fuori") or {}, a.get("testo")
-    if not fuori or not isinstance(testo, str) or not isinstance(chiesto, str):
+    testo = a.get("testo")
+    if not isinstance(testo, str) or not isinstance(chiesto, str) or len(testo) > 20_000:
+        return ""
+    fuori = {**_dai_documenti(stato, testo.split("\n")), **(stato.get("lasciati_fuori") or {})}
+    if not fuori:
         return ""
     dopo = " ".join(f[n.end():] for f in re.split(r"[.;!?\n]+", liscio(chiesto[:6000])) if _CHI_MANCA.search(f) and (n := _NON_CI_VA.search(f)))
     dette, righe, messi = {p[:5] for p in re.findall(r"[^\W\d_]{4,}", dopo)}, testo.split("\n"), []
@@ -273,7 +323,7 @@ def col_recapito(stato: dict, a: dict, chiesto) -> str:
             if len(v) > 60 or re.sub(r"\W", "", v.lower()) in tutto:
                 continue
             m = re.search(re.escape(chi), righe[i], re.I)
-            righe[i] = f"{righe[i][:m.end()]}, {v}{righe[i][m.end():]}" if m else f"{righe[i].rstrip()} ({k.lower()}: {v})"
+            righe[i] = f"{righe[i][:m.end()]}{' |' if ' | ' in righe[i] else ','} {v}{righe[i][m.end():]}" if m else f"{righe[i].rstrip()} ({k.lower()}: {v})"
             messi.append(k.lower())
     if not messi:
         return ""

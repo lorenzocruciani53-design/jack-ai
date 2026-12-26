@@ -200,9 +200,15 @@ def _segni(testo: str, altri: list[str]) -> tuple[set[str], set[str]]:
     return {n for n in numeri if len(n) >= 7 and n not in cifre}, {n for n in nomi if not re.search(rf"(?<!\w){re.escape(n)}(?!\w)", liscio(tutti))}
 
 
+_ETICHETTA = re.compile(r"(?m)^[ \t]{0,8}[^\W\d_][^:\n|]{1,50}:")
+
+
 def _senza_riassunti(insieme: list) -> list:
     """L'elenco che nomina gia' tutti gli altri non e' uno di loro («elenco gita.xlsx» in mezzo ai moduli)."""
-    nomi = {d: {liscio(p) for p in re.findall(r"\b[A-ZÀ-Ý][\wà-ÿ'’]{2,}\b", "\n".join([r for r in t.splitlines() if r.strip()][:5]))} for d, t in insieme}
+    # tre moduli in mezzo a sei messaggi: «Concorso dei presepi», «Larghezza:», «Telefono:» non sono nomi, e nessuno dei tre e' il riassunto degli altri (26/12/2026: uno restava fuori dall'elenco, e Jack non se ne accorgeva)
+    righe = {d: [" ".join(r.split()) for r in t.splitlines() if r.strip()][:5] for d, t in insieme}
+    uguali = {r for rr in righe.values() for r in set(rr) if sum(r in altre for altre in righe.values()) > 2}
+    nomi = {d: {liscio(p) for p in re.findall(r"\b[A-ZÀ-Ý][\wà-ÿ'’]{2,}\b", "\n".join(_ETICHETTA.sub("", r) for r in rr if r not in uguali))} for d, rr in righe.items()}
     piatti = {d: liscio(t) for d, t in insieme}
     comuni = {n for ns in nomi.values() for n in ns if sum(n in altri for altri in nomi.values()) > max(2, len(insieme) // 2)}   # «Alunno», «Telefono»: ci sono in tutti
     nomi = {d: ns - comuni for d, ns in nomi.items()}

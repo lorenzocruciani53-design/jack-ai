@@ -252,8 +252,10 @@ async def quella_giusta(stato: dict, nome: str, a: dict, chiesto, gesto) -> tupl
         return "", _no(stato, fa, s, f"L'utente parla di «{persona}». L'ho cercata io, ed e' successo questo:") + "\n" + storto
     if len(viste) == 1 and davanti and _chiave(davanti)[0] == _chiave(viste[0])[0]:
         stato["schede_buone"].add(_chiave(davanti))
-        fatto = f"\n(Davanti c'era la scheda di «{_bella(s)}», e l'utente parla di «{persona}»: ho cercato io, e adesso e' aperta «{_bella(davanti)}»{f', scheda {davanti.quale}' if davanti.quale else ''}.)"
-        if fa == "preme" or _NOME.fullmatch(elenco_visto._di_chi(elenco_visto._elenco(stato, nome, a) or {}, a, True)[2] or "") and _e_lei(persona, str(a.get("testo") or "")):
+        qui = elenco_visto._di_chi(elenco_visto._elenco(stato, nome, a) or {}, a, True)   # «da giovedì 28 a giovedì 21»: il 28 era la prova di un altro cliente (26/12/2026)
+        c_era = f" Quello che avevi letto prima era dell'altra scheda: qui in «{qui[1]}» c'era «{str(qui[2])[:60]}»." if fa == "scrive" and qui[1] and qui[2] else ""
+        fatto = f"\n(Davanti c'era la scheda di «{_bella(s)}», e l'utente parla di «{persona}»: ho cercato io, e adesso e' aperta «{_bella(davanti)}»{f', scheda {davanti.quale}' if davanti.quale else ''}.{c_era})"
+        if fa == "preme" or _NOME.fullmatch(qui[2] or "") and _e_lei(persona, str(a.get("testo") or "")):
             return "", (f"{'NON PREMUTO' if fa == 'preme' else 'NON SCRITTO'}: davanti c'era la scheda di «{_bella(s)}», e l'utente parla di «{persona}». Ho cercato io: adesso e' aperta «{_bella(davanti)}». "
                         f"Qui metti quello che ha chiesto, poi salva.\n\n{_davanti(ultimo)}")
         return fatto, ""

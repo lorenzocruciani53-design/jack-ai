@@ -116,6 +116,37 @@ ver([r["Nome"] for r in a["righe"]] == ["Rosa Valli", "Ada Pini"] and "Nello Ric
 ver(N.senza_incompleti({}, PRESEPI, "Aggiungi i presepi al foglio, uno per riga")[0] is PRESEPI and N.senza_incompleti({}, {**PRESEPI, "che": "compila"}, CONCORSO)[1] == "" and
     N.senza_incompleti({}, {**PRESEPI, "righe": [{"Nome": "", "Di che cosa è fatto": "", "Larghezza (cm)": ""}]}, CONCORSO)[1] == "", "se non l'ha chiesto, se compila, o se la riga e' tutta vuota: niente")
 
+# «Rosa Valli» restava fuori perche' nel foglio c'era «Rosa Vallini»; tre moduli in mezzo a sei messaggi passavano per riassunti; e «Ciao!» sembrava il nome di uno solo (lavoro con l'AI vera, 26/12/2026)
+SCRITTE = {"01.pdf": "Concorso dei presepi\nNome e cognome: Rosa Valli\nDi che cosa è fatto: terracotta\nLarghezza in centimetri: 80\nTelefono: 333 5550131", "02.txt": "Buongiorno, sono Ugo Berti e il mio presepe è di vimini.\nÈ largo 50 centimetri.\nMi trovate al 333 5550132, anche la sera.",
+           "03.docx": "Alla cortese attenzione degli organizzatori\nSono Franca Zanni e partecipo con un presepe di cartapesta.\nTelefono 333 5550171", "04.pdf": "Concorso dei presepi\nNome e cognome: Nello Ricci\nDi che cosa è fatto: ceramica\nLarghezza in centimetri: \nTelefono: 333 5550134",
+           "05.txt": "Ada Pini, tel. 333 5550135\npresepe di pasta di sale\nlargo 35 cm", "06.docx": "Buonasera, vorrei partecipare con il mio presepe di sassi.\nÈ largo 110 centimetri.\nLucio Monaco\n333 5550136", "07.txt": "Ciao, sono Piera Dossi: presepe di stoffa, largo 70 centimetri.\nHo cambiato numero, adesso è 333 5550137.",
+           "08.docx": "Buongiorno, sono Sara Lodi.\nAnche quest'anno porto un presepe, largo 30 centimetri.\nIl mio telefono è 333 5550138.\nGrazie!", "09.pdf": "Concorso dei presepi\nNome e cognome: Igor Basile\nDi che cosa è fatto: bottoni\nLarghezza in centimetri: 40\nTelefono: 333 5550139"}
+TUTTO = ("Ciao! Le domande sono nei Documenti, una per file. Vanno riportate in presepi.xlsx: una riga per ognuno, sotto quelli che ci sono già, con il nome, di che cosa è fatto, quanti centimetri è largo e il telefono. Se uno nell'elenco c'è già lascialo com'è. "
+         "Se invece in una domanda manca la larghezza, o non c'è scritto di che cosa è fatto, nell'elenco non metterlo: scrivimi nome, telefono e che cosa manca in un file incompleti.txt. Grazie!")
+def presepi(*nomi):
+    s = {"documenti_letti": {f"Documenti/Domande/{n}": t for n, t in SCRITTE.items()}, "letti_pc": ["«Documenti/presepi.xlsx»\n[Foglio: Presepi]\nNome | Di che cosa è fatto\nFranca Zanni | cartapesta\nRosa Vallini | legno d'ulivo\nPiera Dossi | stoffa"]}
+    N.segna(s, "pc_foglio", {"che": "aggiungi", "file": "Documenti/presepi.xlsx", "righe": [{"Nome": n} for n in nomi]}, "PC: Aggiunte in Documenti/presepi.xlsx")
+    N.segna(s, "pc_file_cambia", {"azione": "scrivi", "file": "Documenti/incompleti.txt", "testo": "Nello Ricci: manca la larghezza\nSara Lodi: manca di che cosa è fatto"}, "PC: Scritto Documenti/incompleti.txt, controllato.")
+    return s
+quali = lambda s, risposta="Ho aggiunto le righe.": [d.split("/")[-1] for d, _t in N._senza_posto(s, TUTTO, risposta)]  # noqa: E731
+CINQUE = ("Rosa Valli", "Ugo Berti", "Ada Pini", "Lucio Monaco", "Igor Basile")
+ver(len(N._letti(presepi())) == 9 and quali(presepi(*CINQUE[1:])) == ["01.pdf"], "«Rosa Vallini» c'era gia': Rosa Valli e' un'altra, e manca", quali(presepi(*CINQUE[1:])))
+ver(quali(presepi(*CINQUE)) == [] and quali(presepi("Valli Rosa", *CINQUE[1:])) == [] and quali(presepi("Valli", *CINQUE[1:])) == [] and quali(presepi("Sig.ra Valli", *CINQUE[1:])) == [], "se c'e', anche col cognome davanti o da solo, niente",
+    [quali(presepi(*x)) for x in (CINQUE, ("Valli Rosa", *CINQUE[1:]), ("Valli", *CINQUE[1:]), ("Sig.ra Valli", *CINQUE[1:]))])
+ver(quali(presepi(*CINQUE[1:]), "La signora Valli non l'ho messa: il modulo non si legge bene.") == [], "se lo dice nella risposta, l'utente lo sa")
+ver(N._senza_posto(presepi(*CINQUE[1:]), TUTTO + " Per ora aggiungi solo Berti.", "Fatto.") == [], "se ne vuole uno solo, gli altri non mancano")
+# «scrivimi nome, telefono e che cosa manca», e l'AI scrive solo il nome: il telefono sta nella domanda che ha gia' letto
+for scritto, voluto in (("Nello Ricci | manca Larghezza (cm)\nSara Lodi | manca Di che cosa è fatto", "Nello Ricci | 333 5550134 | manca Larghezza (cm)\nSara Lodi | 333 5550138 | manca Di che cosa è fatto"),
+                        ("Nello Ricci: manca la larghezza\nSara Lodi, 333 5550138: manca di che cosa è fatto", "Nello Ricci, 333 5550134: manca la larghezza\nSara Lodi, 333 5550138: manca di che cosa è fatto"),
+                        ("Nello Ricci\n- manca: larghezza", "Nello Ricci, 333 5550134\n- manca: larghezza"), ("Ho aggiunto Ugo Berti e Ada Pini.", "Ho aggiunto Ugo Berti e Ada Pini."), ("Mario Verdi: manca la larghezza", "Mario Verdi: manca la larghezza")):
+    a = {"testo": scritto}
+    detto = N.col_recapito(presepi(), a, TUTTO)
+    ver(a["testo"] == voluto and bool(detto) is (scritto != voluto), f"il telefono accanto al nome: «{scritto[:40]}»".replace("\n", " "), (a["testo"], detto))
+a = {"testo": "Nello Ricci: manca la larghezza"}
+ver(N.col_recapito(presepi(), a, TUTTO.replace("nome, telefono e che", "il nome e che")) == "" and a["testo"] == "Nello Ricci: manca la larghezza", "se il telefono non l'ha chiesto, niente", a["testo"])
+doppio = presepi(); doppio["documenti_letti"]["Documenti/Domande/10.txt"] = "Sono Nello Ricci, il mio telefono è 333 5550199."
+ver(N.col_recapito(doppio, a, TUTTO) == "", "due domande della stessa persona, due numeri: non si sceglie", a["testo"])
+
 ver(FOGLIO["righe"][2]["N"] == 9 and N.senza_incompleti({}, {"righe": 5}, None) == ({"righe": 5}, "") and N.senza_incompleti(VUOTI, {"che": "togli", "righe": [["Ada Conti"]]}, "se manca il telefono non aggiungerli")[1] == "", "la chiamata di prima resta com'era; il resto non si tocca")
 
 fine()
