@@ -15,7 +15,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
                   OPENROUTER_API_KEY="", GROQ_API_KEY="", GOOGLE_API_KEY="", NVIDIA_NIM_API_KEY="", CLOUDFLARE_API_TOKEN="",
                   CLOUDFLARE_ACCOUNT_ID="", ANTHROPIC_API_KEY="")
 import httpx
-from app import ai_router, config, provider_ai, quote_ai
+from app import ai_router, config, provider_ai, quote_ai, titolo_chat
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 
 ok = True
@@ -185,7 +185,7 @@ ai_router._servizi_di_riserva = lambda: [Servizio("groq")]
 testo = asyncio.run(ai_router.chiamata_di_servizio([{"role": "user", "content": "riassumi"}]))
 ver(testo == "Ciao!" and not openrouter and chiamati == [("groq", "m1")], "servizio: risponde la riserva, OpenRouter non si tocca",
     (testo, openrouter, chiamati))
-titolo = asyncio.run(ai_router.genera_titolo([{"role": "user", "content": "ricetta della carbonara"}]))
+titolo = asyncio.run(titolo_chat.genera([{"role": "user", "content": "ricetta della carbonara"}]))
 ver(not openrouter and titolo == "Ciao!", "titolo: idem", (titolo, openrouter))
 r = asyncio.run(ai_router._chiama_con_riserve(domanda, ai_router.MODELLO_GENERICO, None))
 ver(openrouter == [ai_router.MODELLO_GENERICO], "una risposta vera parte ancora da OpenRouter", openrouter)

@@ -116,6 +116,7 @@
       case "fine": return suFine(e);
       case "corretta": return suCorretta(e); // Jack ha riletto una sua risposta e c'era un errore
       case "elenco": return elencoPresto();
+      case "risveglio": return risvegliaJack(e.c); // un programma in sottofondo e' finito (veglia.py)
       case "attesa": return window.Attese?.arriva(e); // Jack ha bisogno di te: un permesso, il PIN, una scelta (attese.js)
       case "attesa-chiusa": return window.Attese?.chiusa(e);
       case "opera": return window.JackOpera?.arriva(e); // un sito o un'app: finito, cambiato, o qualcuno ha prenotato (opera.js)

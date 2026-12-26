@@ -78,7 +78,7 @@ class _BackendMemoria:
             return False
         if campi.get("project_id") and not self.ottieni_progetto(username, campi["project_id"]):
             return False
-        for k in ("pinned", "project_id", "locked", "archived"):
+        for k in ("pinned", "project_id", "locked", "archived", "title_locked"):
             if k in campi:
                 c[k] = campi[k]
         return True
@@ -323,7 +323,7 @@ class _BackendSupabase:
             return False
         if campi.get("project_id") and not self.ottieni_progetto(username, campi["project_id"]):
             return False
-        valori = {k: campi[k] for k in ("pinned", "project_id", "locked", "archived") if k in campi}
+        valori = {k: campi[k] for k in ("pinned", "project_id", "locked", "archived", "title_locked") if k in campi}
         if valori:
             try:
                 self.client.table("conversations").update(valori).eq("id", conv_id).execute()

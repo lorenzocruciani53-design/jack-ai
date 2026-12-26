@@ -844,6 +844,10 @@ def _numero_versione(versione) -> int:
         return 0
 
 
+def collegato(utente: str, pc_id: str) -> bool:
+    return pc_id in _AGENTI.get(utente, {}) or e_questo(pc_id)
+
+
 def sa_attivita(utente: str, pc_id: str) -> bool:
     """Il programma su quel PC sa tenere acceso un comando in sottofondo? (Quello di prima si aggiorna da solo in qualche ora.)"""
     agente = _AGENTI.get(utente, {}).get(pc_id)

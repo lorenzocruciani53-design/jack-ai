@@ -2480,6 +2480,15 @@
     avviso(!r || r.status === 0 ? "Connessione assente: riprova." : r.ok ? `Aperto in una finestra su ${sessione.luogo.pc_nome || "PC"}.` : await erroreDa(r));
   }
 
+  // Jack apre una sezione del pannello (strumento mostra_sezione).
+  window.addEventListener("jack-sezione", (e) => {
+    let d = e.detail;
+    try { if (typeof d === "string") d = JSON.parse(d); } catch { return; }
+    const v = { modifiche: "modifiche", terminale: "terminale", attivita: "attivita", browser: "anteprima", file: "codice" }[d?.sezione];
+    if (!v || !sessione) return;
+    if (v === "terminale" && d.numero && COMPUTER && !mobile() && !riquadroStretto()) pan.mostraProgramma(Number(d.numero));
+    else pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: v }));
+  });
   // Jack apre un file nell'editor (strumento mostra_nell_editor): al computer si apre da solo.
   window.addEventListener("jack-editor", async (e) => {
     if (!sessione || !COMPUTER) return;

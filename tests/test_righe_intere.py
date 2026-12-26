@@ -176,7 +176,7 @@ async def niente(*_a, **_k):
 
 collegamento_pc.chiedi, collegamento_pc.chiedi_consenso, R._una_riga = chiedi, si, niente
 R._pc_dell_utente = lambda u: [{"id": "p", "nome": "PC1", "acceso": True, "versione": VERSIONE[0], "sistema": "Windows"}]
-VERSIONE = ["21"]
+VERSIONE = ["22"]
 
 
 def jack(testo, *mosse):
@@ -219,7 +219,7 @@ ver("sposta_righe" in str(r.get("errore")) and "«togli»: true" in str(r.get("e
 VERSIONE[0] = "18"
 testo, volte, com_e = jack(SQUADRE, LEGGI, [("pc_file_cambia", {"azione": "sposta_righe", "file": "Documenti/squadre.txt", "righe": [R_G]})], "Non ci riesco.")
 ver(com_e == BOCCE and "versione vecchia" in str(volte), "un Jack di prima sul PC non lo sa fare: lo dice, e dice come fare intanto", str(volte[-1])[-900:])
-VERSIONE[0] = "21"
+VERSIONE[0] = "22"
 
 # ================================================================ i difetti trovati rileggendolo (25/12/2026, sera)
 def via(testo, cerca, nome="x.txt"):

@@ -23,6 +23,9 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "nome-chat-a-parole", dove: "#form-invio", solo: inItaliano, // la frase d'esempio e' in italiano
+      titolo: "Dai tu il nome alla chat, scrivendolo", testo: "Scrivi «rinomina questa chat Vacanze» e resta quello. Se no ci pensa Jack: due o tre parole, aggiornate mentre parlate.",
+      prova: "Rinomina questa chat Vacanze" },
     { id: "connettori-social-pagamenti", dove: '[data-sezione="connettori"]', apri: apriSezione("connettori"), chiudi: chiudiImpostazioni,
       titolo: "Collega le app che usi ogni giorno", testo: "Social, pagamenti, newsletter, video, viaggi: le trovi in Impostazioni › Connettori. Cerca «Instagram» e scegli con quale app pubblicare." },
     { id: "jack-team-tra-i-piani", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),

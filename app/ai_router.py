@@ -73,6 +73,7 @@ from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si pag
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import file_promesso, team_stampe  # il file promesso e non fatto; le schede del Team in PDF
 from . import posta_pronta  # «manda una mail» senza la posta collegata: pronta, col tasto che la apre nella sua
+from . import veglia  # un programma in sottofondo e' finito: Jack riparte da solo
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
 from . import tabelle_scritte  # la tabella di un Excel scritta come testo, o coi nomi sbagliati: si capisce lo stesso
 from . import documento_di_prima  # «Sì, riassumi i numeri»: il foglio appena fatto si rilegge, i numeri non si inventano
@@ -1049,7 +1050,7 @@ _ETICHETTE_CODICE = {"leggi_file_progetto": "Leggo", "scrivi_file_progetto": "Sc
                      "modifica_file_progetto": "Modifico", "elimina_file_progetto": "Elimino",
                      "leggi_file": "Leggo", "scrivi_file": "Scrivo", "modifica_file": "Modifico",
                      "elimina_file": "Elimino", "ripristina_file": "Riporto com'era",
-                     "mostra_anteprima": "Apro l'anteprima di", "mostra_nell_editor": "Apro nell'editor"}
+                     "mostra_anteprima": "Apro l'anteprima di", "mostra_nell_editor": "Apro nell'editor", "mostra_sezione": "Apro"}
 
 
 def _etichetta_passo(nome: str, argomenti: dict) -> str:
@@ -3653,6 +3654,9 @@ async def chat_completion(
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
     estranei.inizio(stato, immagini=bool(image_data_url or video_frames or del_progetto.get("dai_file")), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
+    if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
+        if isinstance(messages[-1]["content"], str):
+            messages[-1]["content"] += "\n\n" + nota
     if cielo.guardato(cielo_visto):   # guardato davvero: tra i passi si vede, e «ho controllato le previsioni» e' vero
         stato["passi"] = [_etichetta_passo("meteo", {"luogo": guarda.luogo})]
         stato["quaderno"].registra("meteo", {"luogo": guarda.luogo}, cielo_visto, "")
@@ -5112,8 +5116,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         cosa, valore = _LETTURE.get(cosa, (cosa, valore))
         cosa = mouse_tastiera.quale(_AVVIO.get(cosa.replace(" ", "_"), cosa), valore)
         nuova = cosa in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "disco", "computer", "avvio", *mouse_tastiera.COSE)
-        if cosa in mouse_tastiera.COSE and _troppo_vecchio(pc, 21):
-            return _troppo_vecchio(pc, 21) + (" Intanto si cambia dalla sua pagina: pc_apri «Impostazioni appunti»." if cosa == "cronologia_appunti" else " Intanto si cambia dalla sua pagina: pc_apri «Impostazioni mouse»." if "file" not in cosa else " Intanto si cambia dal menu Visualizza di una cartella aperta.")
+        if cosa in mouse_tastiera.COSE and _troppo_vecchio(pc, 22):
+            return _troppo_vecchio(pc, 22) + (" Intanto si cambia dalla sua pagina: pc_apri «Impostazioni appunti»." if cosa == "cronologia_appunti" else " Intanto si cambia dalla sua pagina: pc_apri «Impostazioni mouse»." if "file" not in cosa else " Intanto si cambia dal menu Visualizza di una cartella aperta.")
         if nuova and _troppo_vecchio(pc):
             return _troppo_vecchio(pc) + " Intanto si cambia da Impostazioni (pc_apri)."
         legge = cosa in ("batteria", "disco", "computer") or cosa == "avvio" and not da_soli.cambia(valore) or ((nuova or cosa in ("luminosita", "volume")) and not valore)
@@ -5271,7 +5275,7 @@ async def _uno_rifatto(stato: dict, pc: dict, azione: str, a: dict, d: dict, com
             testo, _nota = await _parole_di(d)
             dati, _x = testo.encode(), None
         leggero = dentro and int(d.get("peso") or 0) > len(dati)   # piu' di 6 MB: le foto sono rimaste sul PC, e ce le rimette lui
-        if leggero and (vecchio := _troppo_vecchio(pc, 21)):
+        if leggero and (vecchio := _troppo_vecchio(pc, 22)):
             return f"«{nome}»: NON FATTO, con le sue foto e' troppo grande. " + vecchio
         nuovo, detto = await stesso_aspetto.rifai(dati, nome if dentro else "parole.txt", come, chiedi)
     except (attachments.AttachmentError, stesso_aspetto.Errore, ValueError, KeyError) as exc:
@@ -5300,16 +5304,16 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     _cervello_grande(stato)
     if vecchio := _troppo_vecchio(pc):
         return vecchio + " Intanto prova con pc_comando."
-    stato["legge_foto"] = not _troppo_vecchio(pc, 21)   # le parole dentro alle foto e alle scansioni le legge il PC, da quella versione
+    stato["legge_foto"] = not _troppo_vecchio(pc, 22)   # le parole dentro alle foto e alle scansioni le legge il PC, da quella versione
     a = da_un_file.al_posto_giusto(programmi.dati_puliti({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [], {})}), estranei.chiesto(stato))
     a["azione"] = azione = _azione_dei_file(str(a.get("azione") or "").strip().lower().replace(" ", "_"), a)
     if isinstance(a.get("file"), list) and len(a["file"]) == 1 and re.fullmatch(r"\[?\s?\"[^\"\n]{1,200}\"(?:\s{0,3},\s{0,3}\"[^\"\n]{1,200}\"){1,60}\s?\]?", str(a["file"][0])[:9000].strip()):   # «"*.jpg", "*.png"» scritti in un nome solo (26/12/2026)
         a["file"] = re.findall(r"\"([^\"\n]{1,200})\"", str(a["file"][0]))
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") or azione == "foglio" and a.get("che") == "guarda" else "pc_file_cambia"
-    if azione == "foglio" and (vecchio := _troppo_vecchio(pc, 21)):
+    if azione == "foglio" and (vecchio := _troppo_vecchio(pc, 22)):
         return vecchio + " Intanto aprilo con pc_apri e lavora nel programma."
-    if azione == "sposta_righe" and (vecchio := _troppo_vecchio(pc, 21)):
+    if azione == "sposta_righe" and (vecchio := _troppo_vecchio(pc, 22)):
         return vecchio + " Intanto leggi il file e riscrivilo intero, con le righe al posto giusto: azione «scrivi», «sostituisci»: true."
     if azione not in _FILE_AZIONI:
         return f"Errore: l'azione «{azione[:40]}» qui non c'e'. Ci sono: {', '.join(_FILE_AZIONI)}. Per aprire un file: pc_apri, con «cosa» = il suo percorso."
@@ -6010,6 +6014,14 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         stato["editor_aperto"] = True
         _evento("editor", json.dumps({"percorso": file}, ensure_ascii=False))
         return f"{file} aperto nell'editor accanto alla chat."
+    if nome == "mostra_sezione":
+        sezione = str(argomenti.get("sezione") or "")
+        if sezione not in SEZIONI:
+            return f"Errore: sezione non valida ({', '.join(SEZIONI)})."
+        if luogo.get("telefono"):
+            return "L'utente e' al telefono: li' le sezioni non ci sono. Raccontagli tu quello che voleva vedere."
+        _evento("sezione", json.dumps({"sezione": sezione, "numero": argomenti.get("numero") or 0}))
+        return f"Sezione «{SEZIONI[sezione]}» aperta accanto alla chat."
     if nome == "programma_acceso":
         return await _programma_acceso(stato, luogo, base, argomenti)
     if nome not in azioni:
@@ -6051,6 +6063,10 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         return _errore_file(esito, esito.get("errore"))
     if azione == "attivita_avvia":
         _evento("attivita", json.dumps({"numero": esito.get("n")}))
+        if esito.get("accesa"):
+            await veglia.segui(utente, str(stato["conv_id"]), luogo["pc"], base, esito)
+            return (_detto_acceso(esito) + "\nSe finisce o si rompe Jack riparte da solo in questa chat: non restare a ricontrollarlo. "
+                    "Se devi aspettarlo per andare avanti, di' all'utente che riprendi appena finisce e chiudi la risposta.")
         return _detto_acceso(esito)
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
         _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
@@ -6080,6 +6096,9 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     return testo + (await argini.in_corsia("documenti", conta_righe.del_codice, testo, percorso, estranei.chiesto(stato)) if nome == "leggi_file" else "")
 
 
+SEZIONI = {"modifiche": "Modifiche", "terminale": "Terminale", "attivita": "Attività in background", "browser": "Browser", "file": "File"}
+
+
 def _detto_acceso(e: dict) -> str:
     """Com'e' un programma in sottofondo, per Jack."""
     come = "acceso" if e.get("accesa") else "fermato" if e.get("fermata") else f"finito con codice {e.get('codice')}"
@@ -6107,6 +6126,9 @@ async def _programma_acceso(stato: dict, luogo: dict, base: dict, argomenti: dic
     esito = await collegamento_pc.chiedi(utente, luogo["pc"], f"attivita_{azione}", {**base, "numero": numero, "testo": str(argomenti.get("testo") or "")})
     if not esito.get("ok"):
         return f"Errore: {esito.get('errore')}"
+    if azione != "scrivi":
+        await veglia.visto(utente, str(stato.get("conv_id") or ""), esito.get("attivita") or [] if azione == "elenco"
+                           else [{**esito, "accesa": False}] if azione == "ferma" else [esito])
     if azione == "elenco":
         return "\n".join(_detto_acceso(x) for x in esito.get("attivita") or []) or "Nessun programma in sottofondo."
     return "Scritto: leggi che cosa risponde." if azione == "scrivi" else _detto_acceso(esito)
@@ -6631,7 +6653,7 @@ async def _fogli_nominati(stato: dict, pc_id: str, chiesto: str) -> None:
     """«Nel listino.xlsx le torte costano 2 euro in piu'»: com'e' fatto quel foglio si guarda subito, prima che l'AI cominci. Cosi' la prima chiamata e' gia' quella giusta, coi nomi veri delle colonne (25/12/2026).
     Guardare un file dell'utente non chiede permesso; se non si trova, o il PC non risponde in fretta, si va avanti senza."""
     pc = next((p for p in stato.get("pc_utente") or [] if p.get("id") == pc_id), None)
-    if not pc or stato.get("fogli_visti") or not (pronti_fogli.vuole(chiesto) or pronti_fogli.nominati(chiesto) and caselle_dette.vuole(chiesto)) or _troppo_vecchio(pc, 21):
+    if not pc or stato.get("fogli_visti") or not (pronti_fogli.vuole(chiesto) or pronti_fogli.nominati(chiesto) and caselle_dette.vuole(chiesto)) or _troppo_vecchio(pc, 22):
         return
     for file in pronti_fogli.nominati(chiesto)[:2]:
         for dove in dict.fromkeys((file, file.split("/")[-1])):   # sta in una cartella dentro a quella che ha detto
@@ -7405,6 +7427,10 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
                                                      "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima")}
+    if nome == "pc_browser_leggi" and argomenti.get("rete") is True:
+        if versione.isdigit() and int(versione) < 21:
+            return f"Jack su {pc['nome']} si deve ancora aggiornare: le richieste di rete per ora non le vede. Leggi gli errori della pagina e le scritte del programma."
+        a["rete"] = True
     if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
         if vuole := lavoro_pc.cosa_vuole(stato["chiesto"] if tappe.attive(stato) else estranei.chiesto_da_lui(stato)):
             a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito
@@ -8562,37 +8588,32 @@ async def chiamata_di_servizio(messaggi: list[dict], riservata: bool = False) ->
         _EVENTI.reset(segni[0])
 
 
-async def genera_titolo(messaggi_recenti: list[dict]) -> str:
-    """Genera un titolo breve per la conversazione, guardando gli ultimi scambi.
-    Ritorna '' se non riesce (va bene, significa che il titolo non cambia)."""
-    istruzioni = {
-        "role": "system",
-        "content": (
-            "Genera un titolo brevissimo (massimo 5 parole, niente virgolette, niente "
-            "punto finale) che riassuma l'argomento principale di questa conversazione, "
-            "in italiano. Rispondi SOLO con il titolo, nient'altro."
-        ),
-    }
-    # In fondo, l'ultima parola: i modelli piccoli seguono quella (prima capitava un titolo in inglese).
-    richiesta = {"role": "user", "content": "Ora scrivi solo il titolo di questa conversazione, in italiano."}
-    # Una chiamata di servizio: niente testo in chat, niente segnale «ci penso», risposta di getto.
-    segni = (_EVENTI.set(None), _ATTENDI_SEGNALE.set(False), _PENSIERO.set("spento"), _DI_SERVIZIO.set(True))
-    risparmio = _RISPARMIA_OPENROUTER.set(True)  # il titolo non vale una delle risposte gratuite di OpenRouter
-    try:
-        data = await _chiama_con_riserve([istruzioni, *messaggi_recenti, richiesta], MODELLO_GENERICO, tools=None)
-        testo = data["choices"][0]["message"].get("content")
-        if not testo:
-            return ""
-        titolo = testo.strip().splitlines()[-1].strip().strip('*#"\'«».: ')
-        # Alcuni modelli gratuiti scrivono il loro ragionamento al posto del titolo: si scarta.
-        if len(titolo.split()) > 8 or re.search(r"\b(utente|titolo|conversazione)\b", titolo, re.I):
-            return ""
-        return titolo[:60]
-    except (AIRouterError, KeyError, IndexError):
-        return ""
-    finally:
-        _RISPARMIA_OPENROUTER.reset(risparmio)
-        _DI_SERVIZIO.reset(segni[3])
-        _PENSIERO.reset(segni[2])
-        _ATTENDI_SEGNALE.reset(segni[1])
-        _EVENTI.reset(segni[0])
+# Per i lavoretti fatti a ogni messaggio (il nome della chat). Groq da' 100 risposte al giorno per ogni AI (misurato il 26/12/2026): con le AI delle
+# risposte, i nomi ne avrebbero mangiate meta'. Questa in chat non risponde mai. Poi NVIDIA, che non ha un tetto al giorno.
+LE_PICCOLE = (("groq", "openai/gpt-oss-20b"), ("nvidia_nim", _GEMELLI_NVIDIA[MODELLO_GENERICO]))
+
+
+async def chiamata_piccola(messaggi: list[dict], riservata: bool = False) -> str:
+    """Come chiamata_di_servizio, ma senza toccare le AI che rispondono in chat. '' se nessuna e' libera."""
+    riservata = riservata or _dati_riservati(messaggi)
+    servizi = {p.id: p for p in _servizi_di_riserva()}
+    for servizio, modello in LE_PICCOLE:
+        if servizio not in servizi or riservata and servizio not in _RISERVE_SENZA_ADDESTRAMENTO:
+            continue
+        grandezza = quote_ai.dimensione(messaggi, None)
+        if not quote_ai.disponibile(servizio, modello, grandezza):
+            continue
+        inizio = time.monotonic()
+        try:
+            dati = await provider_ai.chiama(servizi[servizio], messaggi, modello, None, timeout=15, extra=scelta_ai.parametri(servizio, modello, scelta_ai.SPENTO))
+        except httpx.HTTPStatusError as exc:
+            registro_ai.segna(servizio, modello, inizio, f"errore {exc.response.status_code}")
+            quote_ai.da_errore(servizio, modello, exc.response.status_code, exc.response.text, exc.response.headers, grandezza)
+            continue
+        except Exception as exc:  # noqa: BLE001 - rete, tempo scaduto: la prossima
+            registro_ai.segna(servizio, modello, inizio, exc)
+            continue
+        registro_ai.segna(servizio, modello, inizio, uso=dati.get("usage") if isinstance(dati, dict) else None)
+        if testo := provider_ai.testo_risposta(dati):
+            return testo
+    return ""

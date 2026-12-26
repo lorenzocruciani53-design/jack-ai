@@ -62,7 +62,7 @@ async def niente(*a, **k):
 collegamento_pc.chiedi, R._autorizza, R._conferma_messaggio, R._al_via, collegamento_pc.consenti = chiedi, si, si, niente, niente
 
 
-def stato(chiesto, *prima, versione="21"):
+def stato(chiesto, *prima, versione="22"):
     """Come lo prepara ai_router: con i messaggi di prima, se ci sono."""
     s = {"username": "marta", "conv_id": "c1", "chi": None, "modo": "auto", "messages": [*({"role": c, "content": t} for c, t in prima), {"role": "user", "content": chiesto}], "media": [], "passi": [], "prefs": {},
          "chiesto": chiesto, "user_message": chiesto, "sul_pc": True, "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": versione, "sistema": "Windows"}],
@@ -239,7 +239,7 @@ def jack(testo, *mosse, prima=()):
             return {"choices": [{"message": {"role": "assistant", "content": m}}]}
         return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"t{len(volte)}{i}", "type": "function", "function": {"name": "pc_foglio", "arguments": json.dumps({**FOGLIO, **a})}} for i, a in enumerate(m)]}}]}
     R._chiama_con_riserve, R._una_riga = modello, nessuno
-    R._pc_dell_utente = lambda u: [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "21", "sistema": "Windows"}]
+    R._pc_dell_utente = lambda u: [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "22", "sistema": "Windows"}]
 
     async def tutto():
         R._EVENTI.set(lambda tipo, dato="": None)

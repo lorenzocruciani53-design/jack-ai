@@ -174,6 +174,27 @@ await pausa(50);
 pan.querySelector('[data-togli="attivita"]').click();
 ver(await finche(() => !vista("attivita")), "una sezione si toglie");
 
+// Jack apre da solo una sezione, e riparte quando un programma e' finito
+const apri = (x) => window.dispatchEvent(new CustomEvent("jack-sezione", { detail: JSON.stringify(x) }));
+pan.querySelector(".pp-chiudi").click();
+apri({ sezione: "modifiche" });
+ver(await finche(() => !pan.hidden && vista("modifiche").closest(".selezionato")), "Jack apre le modifiche, anche a pannello chiuso");
+apri({ sezione: "terminale", numero: 2 });
+ver(await finche(() => vista("terminale").closest(".selezionato") && scritto().includes("letto si")), "e il terminale con le scritte di quel programma", scritto());
+let volte = 0; const partiti = [], mandaVero = window.inviaMessaggioJack;
+window.inviaMessaggioJack = (t) => partiti.push(t);
+S.su["/api/code/risveglio"] = () => J({ testo: volte++ ? "" : "🔔 Il programma 2 è finito." });
+uno("#input-messaggio").value = "stavo scrivendo";
+S.fonte.onmessage?.({ data: JSON.stringify({ t: "risveglio", c: "B" }) });
+S.fonte.onmessage?.({ data: JSON.stringify({ t: "risveglio", c: "A" }) });
+S.fonte.onmessage?.({ data: JSON.stringify({ t: "risveglio", c: "A" }) });
+await finche(() => volte === 2);
+await pausa(50);
+ver(partiti.length === 1 && partiti[0].includes("finito") && S.dette("/api/code/risveglio").filter((x) => x.chat === "B").length === 0, "programma finito: Jack riparte, una volta e solo in quella chat", [partiti, volte]);
+ver(uno("#input-messaggio").value === "stavo scrivendo", "e quello che scrivevi resta li'");
+uno("#input-messaggio").value = "";
+window.inviaMessaggioJack = mandaVero;
+
 vista("modifiche").click();
 window.jackBrowser({ che: "apri", chat: "A" });
 ver(await finche(() => vista("anteprima").closest(".selezionato")), "Jack naviga: si vede");

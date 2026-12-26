@@ -55,7 +55,7 @@ collegamento_pc.chiedi, R._autorizza, R._conferma_messaggio, R._al_via, collegam
 
 def stato(chiesto):
     return {"username": "marta", "conv_id": "c1", "chi": None, "modo": "auto", "messages": [{"role": "user", "content": chiesto}], "media": [], "passi": [], "prefs": {}, "chiesto": chiesto, "user_message": chiesto,
-            "sul_pc": True, "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "21", "sistema": "Windows"}],
+            "sul_pc": True, "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "22", "sistema": "Windows"}],
             "luogo_pc": {"pc": "pc1", "tipo": "sessione"}, "progetto_codice": None, "chieste": frozenset(), "chieste_pc": frozenset({"file"}), "nomi_attivi": "pc_file_cambia", "ricevute": [], "comincia": time.time()}
 
 

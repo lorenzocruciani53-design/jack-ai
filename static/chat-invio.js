@@ -410,6 +410,16 @@ function svuotaCodaMessaggi() {
   inviaMessaggio(prossimo.testo, prossimo.files);
 }
 
+// Un programma in sottofondo di questa chat e' finito (veglia.py): Jack riparte da solo. Il server lo da' a una pagina sola, una
+// volta; quello che stai scrivendo nella casella resta li'.
+async function risvegliaJack(convId) {
+  if (!APP_CODE || !convId || convId !== conversazioneAttivaId) return;
+  if (inviandoOra) { window.addEventListener("jack-invio-finito", () => setTimeout(() => risvegliaJack(convId), 300), { once: true }); return; }
+  const r = await fetch("/api/code/risveglio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat: convId }) }).catch(() => null);
+  const testo = r?.ok ? (await r.json()).testo : "";
+  if (testo && convId === conversazioneAttivaId) window.inviaMessaggioJack(testo);
+}
+
 let inviandoOra = false;
 let urlTemporanei = [];
 
@@ -1286,6 +1296,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-anteprima", { detail: e.d })); // apri una pagina nell'anteprima
     } else if (e.t === "editor") {
       window.dispatchEvent(new CustomEvent("jack-editor", { detail: e.d })); // apri un file nell'editor di Jack Code
+    } else if (e.t === "sezione") {
+      window.dispatchEvent(new CustomEvent("jack-sezione", { detail: e.d })); // Jack Code: apri una sezione del pannello
     } else if (e.t === "attivita") {
       window.dispatchEvent(new CustomEvent("jack-attivita", { detail: e.d })); // Jack Code: un programma acceso in background
     } else if (e.t === "consenso") {
@@ -1421,6 +1433,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       conversazioneAttivaId = dati.conversation_id;
     }
     const nomeScelto = (id) => titoliScelti.has(id) || rinominaInCorso?.id === id;
+    if (dati.titolo_chiesto) titoliScelti.delete(conversazioneAttivaId); // «rinomina questa chat…» scritto in chat: vale l'ultimo
     if (dati.title && !nomeScelto(conversazioneAttivaId)) {
       const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
       if (conv) conv.title = dati.title;

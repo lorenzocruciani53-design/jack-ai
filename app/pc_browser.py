@@ -163,7 +163,7 @@ class _Cdp:
         self.lettore = asyncio.ensure_future(self._leggi())
 
     def pagina(self, sessione: str) -> dict:
-        return self.pagine.setdefault(sessione, {"in_volo": {}, "partite": 0, "domanda": None, "detti": [], "riquadri": {}, "http": 0, "errori": [], "ascolta": False,
+        return self.pagine.setdefault(sessione, {"in_volo": {}, "partite": 0, "domanda": None, "detti": [], "riquadri": {}, "http": 0, "errori": [], "rete": {}, "ascolta": False,
                                                  "target": "", "al_lavoro": 0, "file": None})
 
     async def _leggi(self) -> None:
@@ -222,6 +222,11 @@ class _Cdp:
             self.pagina(sessione)["file"] = p
         elif metodo == "Network.requestWillBeSent":
             tipo, indirizzo = p.get("type"), str((p.get("request") or {}).get("url") or "")
+            if (rete := self.pagina(sessione))["ascolta"] and not indirizzo.startswith(("data:", "blob:")):
+                rete["rete"][p.get("requestId")] = {"metodo": str((p.get("request") or {}).get("method") or "GET"), "url": indirizzo[:600], "tipo": str(tipo or ""),
+                                                    "da": time.monotonic(), "stato": 0, "ms": 0, "errore": ""}
+                while len(rete["rete"]) > MAX_RETE:
+                    rete["rete"].pop(next(iter(rete["rete"])))
             if tipo in ("Document", "XHR", "Fetch", "Script") and not _STATISTICHE.search(indirizzo[:300]):
                 pag = self.pagina(sessione)
                 pag["in_volo"][p.get("requestId")] = (time.monotonic(), tipo == "Document" and p.get("frameId") in (pag["target"], None),
@@ -234,8 +239,12 @@ class _Cdp:
                 pag["in_volo"] = {k: v for k, v in pag["in_volo"].items() if v[3] == quadro.get("loaderId")}
         elif metodo in ("Network.loadingFinished", "Network.loadingFailed"):
             self.pagina(sessione)["in_volo"].pop(p.get("requestId"), None)
+            if x := self.pagina(sessione)["rete"].get(p.get("requestId")):
+                x["ms"], x["errore"] = max(1, round((time.monotonic() - x["da"]) * 1000)), str(p.get("errorText") or "")[:80]
         elif metodo == "Network.responseReceived":
             pag = self.pagina(sessione)
+            if x := pag["rete"].get(p.get("requestId")):
+                x["stato"] = int((p.get("response") or {}).get("status") or 0)
             if p.get("type") == "Document" and p.get("frameId") in (pag["target"], None):
                 pag["http"] = int((p.get("response") or {}).get("status") or 0)
                 pag["ripassa"] = next((str(v) for k, v in ((p.get("response") or {}).get("headers") or {}).items() if k.lower() == "retry-after"), "")
@@ -1631,6 +1640,7 @@ def _ascolta_errori(m: dict, indirizzo: str) -> None:
     altri siti no: non servono, e qualcuno si accorge di essere ascoltato e chiude la porta."""
     pag = _STATO["cdp"].pagina(m["sessione"])
     pag["errori"].clear()
+    pag["rete"].clear()
     if pag["ascolta"] == bool(_MIA.match(indirizzo)):
         return
     try:
@@ -1648,6 +1658,34 @@ def _detti_errori(m: dict) -> str:
     detto = "\n".join(f"- {e}" for e in errori)
     errori.clear()
     return f"\nERRORI del programma in questa pagina (la persona non li vede: correggili nel codice):\n{detto}" if detto else ""
+
+
+MAX_RETE = 200          # richieste ricordate per pagina
+_VALORE_LUNGO = re.compile(r"=[^&=#]{16,}")   # una chiave dentro un indirizzo non si ripete
+
+
+def _rete(m: dict) -> str:
+    """Le richieste di rete del programma in prova su questo PC: che cosa ha chiesto, che cosa gli hanno risposto, quanto ci ha messo.
+    Di quelle andate male anche la risposta: e' li' che il server dice perche'."""
+    pag = _STATO["cdp"].pagina(m["sessione"])
+    if not pag["ascolta"]:
+        return "Le richieste di rete si vedono solo di un programma in prova su questo PC (localhost): questa pagina e' un sito."
+    voci = [(i, x) for i, x in pag["rete"].items() if x["tipo"] in ("Document", "XHR", "Fetch", "EventSource", "WebSocket") or x["stato"] >= 400 or x["errore"]]
+    if not voci:
+        return "Nessuna richiesta di rete da quando la pagina e' stata aperta."
+    righe, spiegate = [], 0
+    for i, x in voci[-40:]:
+        come = f"NON RIUSCITA: {x['errore']}" if x["errore"] else str(x["stato"] or "senza risposta finora")
+        righe.append(f"- {x['metodo']} {_VALORE_LUNGO.sub('=…', x['url'])[:200]} → {come}" + (f", {x['ms']} ms" if x["ms"] else ""))
+        if x["stato"] >= 400 and spiegate < 5:
+            spiegate += 1
+            try:
+                corpo = _cdp("Network.getResponseBody", {"requestId": i}, m["sessione"], 5)
+            except ErroreBrowser:
+                continue
+            if not corpo.get("base64Encoded") and (detto := " ".join(str(corpo.get("body") or "").split())):
+                righe.append(f"  ha risposto: {detto[:500]}")
+    return "Richieste di rete di questa pagina, dalla piu' vecchia:\n" + "\n".join(righe)
 
 
 def _misura(m: dict, quale: str) -> str:
@@ -2370,6 +2408,8 @@ def _scorri(m: dict, a: dict) -> dict:
 
 def _leggi(m: dict, a: dict) -> dict:
     """Il testo della pagina. Con «cerca» solo i pezzi che ne parlano, in tutta la pagina; con «parte» il seguito di una lunga."""
+    if a.get("rete") is True:
+        return {"ok": True, "testo": _rete(m)}
     dati = _js(m, "/*jack:leggi*/({titolo: document.title, url: location.href})") or {}
     testa = f"Mano {m['numero']}: «{dati.get('titolo') or ''}» ({str(dati.get('url') or '')[:120]})"
     if _js(m, chiama("pdf")) is True:

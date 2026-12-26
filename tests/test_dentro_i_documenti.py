@@ -79,7 +79,7 @@ R._autorizza = libero
 
 def stato(chiesto):
     return {"username": "marta", "conv_id": "c1", "chi": None, "modo": "auto", "messages": [], "media": [], "passi": [], "prefs": {}, "chiesto": chiesto, "user_message": chiesto, "sul_pc": True, "comincia": time.time(),
-            "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "21", "sistema": "Windows"}], "luogo_pc": {"pc": "pc1", "tipo": "sessione", "cartella": str(DOC)},
+            "quaderno": ragionamento.Quaderno(chiesto), "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "22", "sistema": "Windows"}], "luogo_pc": {"pc": "pc1", "tipo": "sessione", "cartella": str(DOC)},
             "progetto_codice": None, "chieste": frozenset(), "chieste_pc": frozenset(), "nomi_attivi": "pc_file_leggi pc_file_cambia", "schermo_ok": {"pc1"}}
 
 

@@ -41,7 +41,7 @@ from pathlib import Path
 
 from . import gesti_delicati, insieme, pc_git
 
-VERSIONE = "21"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "22"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -65,9 +65,6 @@ VERSIONE = "21"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                     benvenuti e cookie tolti da soli (avvisi.py), date dette a parole nei campi di un sito (date_campo.py);
 #                     file e cartelle dell'utente (file_pc.py), tema, sfondo e tempi dello schermo (impostazioni_pc.py), finestre
 #                     affiancate (finestre_pc.py), «chiudi tutte tranne...» (pc_chiudi.py)
-#                 21: i fogli Excel cambiati sul posto senza Excel (azione «foglio»: nel_foglio.py, foglio.py), le parole in piu'
-#                     dentro a Word (nel_documento.py), i PDF divisi e uniti (pagine_pdf.py), i documenti pesanti letti lo stesso,
-#                     mouse, tastiera e file a vista (mouse_tastiera.py)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -83,6 +80,10 @@ SEGRETI = [".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "id_rsa*", "id_
            ".netrc", ".git-credentials", "secrets.*", "*.kdbx"]
 ESEMPI_PERMESSI = (".env.example", ".env.sample", ".env.template", ".env.dist")
 #                 20: il browser nel pannello di Jack Code (pannello.py) e i programmi in sottofondo col terminale (attivita.py)
+#                 21: le richieste di rete del programma in prova (pc_browser_leggi con «rete»), le frecce di Jack restano mentre muovi il mouse
+#                 22: i fogli Excel cambiati sul posto senza Excel (azione «foglio»: nel_foglio.py, foglio.py), le parole in piu'
+#                     dentro a Word (nel_documento.py), i PDF divisi e uniti (pagine_pdf.py), i documenti pesanti letti lo stesso,
+#                     mouse, tastiera e file a vista (mouse_tastiera.py)
 
 
 class ErrorePC(Exception):

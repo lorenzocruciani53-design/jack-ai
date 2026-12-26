@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-VERSIONE_PC = 21   # da qui il Jack per il computer disegna anche fuori da Paint, sul Mac e su Linux (pc_strumenti.VERSIONE): quello di prima lo farebbe in Paint
+VERSIONE_PC = 22   # da qui il Jack per il computer disegna anche fuori da Paint, sul Mac e su Linux (pc_strumenti.VERSIONE): quello di prima lo farebbe in Paint
 
 _NOMI = (("GIMP", r"(?:the )?gimp"), ("Krita", r"krita"), ("Photoshop", r"(?:adobe )?photo ?shop"), ("paint.net", r"paint ?\.? ?net"), ("Pinta", r"pinta"), ("KolourPaint", r"[kc]olou?r ?paint"),
          ("MyPaint", r"mypaint"), ("mtPaint", r"mtpaint"), ("Drawing", r"drawing(?= *(?:[.,;:!?]|$))"), ("Paintbrush", r"paint ?brush"), ("JS Paint", r"js ?paint(?:\.app)?"), ("tldraw", r"tl ?draw"), ("Aseprite", r"aseprite"),

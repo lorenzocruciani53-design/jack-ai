@@ -215,6 +215,11 @@ def cambiata(utente: str, chat: str) -> None:
     _manda(utente, {"t": "fine", "c": chat})
 
 
+def risveglio(utente: str, chat: str) -> None:
+    """Un programma in sottofondo di quella chat e' finito (veglia.py): la pagina che ce l'ha davanti fa ripartire Jack."""
+    _manda(utente, {"t": "risveglio", "c": chat})
+
+
 def elenco(utente: str) -> None:
     _manda(utente, {"t": "elenco"})
 

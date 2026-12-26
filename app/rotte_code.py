@@ -16,8 +16,8 @@ from pathlib import Path
 from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, regole_pagine, sono_io, storage
-from .rotte_conversazioni import _ERRORE_PIN, _e_codice, _nome_leggibile, _segna_codice
+from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, regole_pagine, sono_io, storage, veglia
+from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice, _nome_leggibile, _segna_codice
 from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
 router = APIRouter()
@@ -582,6 +582,20 @@ async def api_code_modifiche(request: Request):
     return _esito_pc(esito)
 
 
+@router.post("/api/code/risveglio")
+async def api_code_risveglio(request: Request):
+    """La pagina davanti a una chat chiede se un programma in sottofondo e' finito: il messaggio con cui Jack riparte, una volta sola."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    chat = _chat_della_pagina(await _corpo_json(request))
+    if not chat or not await asyncio.to_thread(storage.ottieni_conversazione, user, chat):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if await asyncio.to_thread(_bloccata_e_chiusa, request, user, chat):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    return {"testo": await veglia.prendi(user, chat)}
+
+
 @router.post("/api/code/consenso")
 async def api_code_consenso(request: Request):
     """Risposta al «Posso eseguire questo comando?» mostrato in chat."""
@@ -912,6 +926,7 @@ async def ws_pc(ws: WebSocket):
                                           voce["pausa"], versione)
         if not voce["pausa"]:
             asyncio.get_running_loop().run_in_executor(None, collegamento_pc.avvisa_se_sospesa, utente, pc_id, voce["nome"])
+        veglie = asyncio.create_task(veglia.riprendi(utente, pc_id))  # noqa: F841 - i programmi rimasti accesi
         if ciao.get("vuole_accesso") is True:  # «Accesso da lontano» acceso su quel PC: il codice per il suo servizio
             await _manda_codice_accesso(agente)
         while True:
