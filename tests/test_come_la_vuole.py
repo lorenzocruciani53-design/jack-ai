@@ -31,9 +31,59 @@ ver(C.correzioni([OTTO, SOLE], E) == ([{"numero": 7, "nome": "Codice utenza", "t
 ver(C.correzioni(["Il codice utenza deve avere 8 cifre"], E) == ([], ["«Codice utenza»: adesso ne ha 5, e ne vuole 8"]), "se gli zeri non li dice, non li inventa: dice quante ne mancano", C.correzioni(["Il codice utenza deve avere 8 cifre"], E))
 ver(C.correzioni(["Formato: 8 cifre, con gli zeri davanti"], E) == ([], []) and C.correzioni(["Formato: 8 cifre, con gli zeri davanti"], {7: E[7]})[0] == [{"numero": 7, "nome": "Codice utenza", "testo": "00055120"}], "se non dice quale campo, solo quando ce n'e' uno")
 ver(C.correzioni([], E) == ([], []) and C.correzioni([OTTO], {}) == ([], []), "senza righe o senza campi: niente")
-t0 = time.time()
-for lungo in ("gg/" * 9000, "8 " * 9000 + "cifre", "senza " * 6000, "cominciare con " * 3000, "a" * 40000, "1" * 40000, "«" * 9000):
-    C.scritto_bene(lungo, lungo), C.correzioni([lungo] * 40, {i: ("campo di testo", f"Codice {lungo[:50]}", "55120") for i in range(60)})
-ver(time.time() - t0 < 3, "con testi enormi resta svelto", f"{time.time() - t0:.1f} s")
+# ---- il prefisso del telefono (26/12/2026, con un'AI vera, sul sito del treno storico): la pagina lo diceva chiaro, e lo ha dovuto capire l'AI
+PREFISSO = "Il telefono va scritto con il prefisso dell'Italia davanti, cioè +39."
+for v, riga, atteso in (
+        ("333 5550142", PREFISSO, "+39 333 5550142"), ("3335550142", PREFISSO, "+393335550142"), ("0773 555 0199", PREFISSO, "+39 0773 555 0199"), ("333-555.0142", PREFISSO, "+39 333-555.0142"),
+        ("333 5550142", "Scrivi il telefono con il prefisso internazionale (+39)", "+39 333 5550142"), ("333 5550142", "Aggiungi il prefisso +39 al numero di telefono", "+39 333 5550142"),
+        ("333 5550142", "Telefono non valido: manca il prefisso internazionale", "+39 333 5550142"), ("333 5550142", "Il telefono è senza prefisso internazionale", "+39 333 5550142"),
+        ("333 5550142", "Il numero di cellulare non ha il prefisso", "+39 333 5550142"), ("333 5550142", "Telefono: serve il +39 davanti", "+39 333 5550142"), ("333 5550142", "Il cellulare va scritto nel formato +39 333 1234567", "+39 333 5550142"),
+        ("333 5550142", "Il telefono va col prefisso, per esempio +393331234567", "+393335550142"), ("333 5550142", "Il telefono va scritto con il prefisso +39 e senza spazi", "+393335550142"),
+        ("333 5550142", "Please enter your phone number with country code (e.g. +39)", "+39 333 5550142"), ("333 5550142", "Phone with country code", "+39 333 5550142"), ("333 5550142", "Phone number must include the country code", "+39 333 5550142"),
+        ("333 5550142", "Your phone number does not include a country code", "+39 333 5550142"), ("333 5550142", "The country code is missing from your phone number", "+39 333 5550142"), ("333 5550142", "Phone must be in international format", "+39 333 5550142"),
+        ("333 5550142", "Telefonnummer bitte mit Ländervorwahl angeben (+39)", "+39 333 5550142"), ("333 5550142", "Bitte die Handynummer mit Vorwahl +39", "+39 333 5550142"), ("333 5550142", "Numéro de téléphone avec l'indicatif du pays (+39)", "+39 333 5550142"),
+        ("333 5550142", "El teléfono debe llevar el prefijo internacional +39", "+39 333 5550142"), ("333 5550142", "O telefone deve ter o prefixo +39", "+39 333 5550142"),
+        ("612 345 678", "Teléfono con el prefijo +34", "+34 612 345 678"),
+        *(("333 5550142", x, "+39 333 5550142") for x in ("Il numero di telefono deve essere completo di prefisso internazionale", "Inserisci un numero di telefono valido (es. +39 333 1234567)", "Specificare il prefisso internazionale nel numero di telefono",
+                                                          "Il cellulare deve comprendere il prefisso nazionale", "Il numero di telefono dev'essere preceduto dal prefisso +39", "Il telefono senza +39 non è valido", "Il telefono non può essere senza prefisso",
+                                                          "Invalid phone number. Please use international format.", "Phone: use the format +39XXXXXXXXXX", "Indique el teléfono con el código de país")),
+        # ce l'ha gia', o scritto in un altro modo
+        ("+39 333 5550142", PREFISSO, ""), ("+393335550142", PREFISSO, ""), ("0039 333 5550142", PREFISSO, "+39 333 5550142"), ("39 333 5550142", PREFISSO, "+39 333 5550142"), ("00393335550142", PREFISSO, "+393335550142"),
+        ("0039 333 5550142", "Il telefono va scritto con lo 0039 davanti", ""), ("333 5550142", "Il telefono va scritto con il prefisso 0039", "0039 333 5550142"),
+        ("+41 79 555 01 42", PREFISSO, ""), ("+49 171 5550142", "Phone with country code", ""),
+        # al contrario
+        ("+39 333 5550142", "Il telefono va scritto senza prefisso", "333 5550142"), ("0039 333 5550142", "Scrivi il cellulare senza il prefisso internazionale", "333 5550142"), ("+393335550142", "Telefono senza +39", "3335550142"),
+        ("39 333 5550142", "Togli il prefisso dal telefono", "333 5550142"), ("+39 333 5550142", "Phone number without country code", "333 5550142"), ("+39 333 5550142", "Do not include the country code in the phone number", "333 5550142"),
+        ("+39 333 5550142", "Non mettere il prefisso internazionale nel telefono", "333 5550142"), ("+39 333 5550142", "Telefonnummer ohne Ländervorwahl", "333 5550142"), ("+39 333 5550142", "Téléphone sans indicatif", "333 5550142"),
+        ("+39 333 5550142", "Teléfono sin prefijo", "333 5550142"), ("+39 333 5550142", "Telefone sem o prefixo", "333 5550142"), ("+39 333 5550142", "Il telefono deve avere 10 cifre, senza prefisso", "3335550142"),
+        ("333 5550142", "Il telefono va scritto senza prefisso", ""), ("+41 79 555 01 42", "Il telefono va scritto senza prefisso", ""),
+        *(("+39 333 5550142", x, "333 5550142") for x in ("Il telefono non deve contenere il prefisso", "Phone number must not include the country code", "Il prefisso +39 non va messo nel telefono", "Il prefisso +39 è già inserito, scrivi solo il numero di telefono")),
+        *(("+39 333 5550142", x, "") for x in ("Il telefono senza prefisso non è valido", "Il telefono non è valido", "Il telefono è già registrato", "Il telefono va scritto con le sole cifre")), ("+39 333 5550142", "Il telefono deve avere 10 cifre", "3335550142"),
+        # dove la regola tace
+        *(("333 5550142", x, "") for x in ("Telefono non valido", "Il telefono serve per avvisarti", "Il prefisso +39 è già inserito, scrivi solo il numero di telefono", "Non serve il prefisso nel telefono", "Scrivi il telefono (il prefisso +39 non serve)",
+                                           "Per telefonare dall'estero aggiungi il prefisso +39", "Scrivici su WhatsApp al +39 333 555 0100", "Chiama il +39 06 5550100", "The phone number is required", "Telefono e prefisso sono obbligatori")),
+        ("333 5550142", "Per chiamare dall'estero usa il prefisso +39", ""), ("333 5550142", "Assistenza telefonica: +39 06 5550100", ""), ("333 5550142", "Telefono: +39 0773 5550100, dal lunedì al venerdì", ""), ("333 5550142", "Il telefono è obbligatorio", ""),
+        ("333 5550142", "Il codice cliente va scritto con il prefisso IT", ""), ("55120", "Il telefono va scritto con il prefisso +39", ""), ("Dario Lupi", PREFISSO, ""), ("09/01/2027", PREFISSO, ""), ("333 5550142", "Il prefisso è facoltativo, il telefono no", ""),
+        ("333 5550142", "Phone with country code, e.g. +41 79 123 45 67", ""), ("333 5550142", "Telefono con prefisso (+41, +43 o +49)", ""), ("079 555 01 42", "Telefon mit Vorwahl", ""), ("333 5550142", "Il numero va scritto con il prefisso +39", ""),
+        ("333 5550142", "Il telefono deve cominciare con +39", "+39 333 5550142"), ("0039 333 5550142", "Il telefono deve cominciare con +39", "+39 333 5550142")):
+    ver(C.scritto_bene(v, riga) == atteso, f"telefono «{v}», e la pagina dice «{riga[:70]}»: {f'«{atteso}»' if atteso else 'niente da proporre'}", C.scritto_bene(v, riga))
+TRENO = {5: ("menu a tendina", "Treno", "lunedì 29 marzo 2027 (Pasquetta), mattina, ore 9:10"), 7: ("campo di testo", "Adulti", "3"), 10: ("campo di testo", "Nome e cognome", "Dario Lupi"), 11: ("campo di testo", "Telefono", "333 5550142")}
+SUA = [{"numero": 11, "nome": "Telefono", "testo": "+39 333 5550142"}]
+ver(C.correzioni(["I posti non sono ancora prenotati. Correggi i dati e prenota di nuovo.", PREFISSO], TRENO) == (SUA, []), "nel modulo del treno: solo il telefono", C.correzioni([PREFISSO], TRENO))
+for riga in ("Il numero va scritto con il prefisso internazionale", "Phone with country code", "Manca il prefisso internazionale (+39)"):
+    ver(C.correzioni([riga], TRENO)[0] == SUA, f"«{riga}»: non dice quale campo, ma di telefoni ce n'e' uno", C.correzioni([riga], TRENO))
+    ver(C.correzioni([riga], {**TRENO, 12: ("campo di testo", "Telefono di casa", "0773 5550199")})[0] == [], f"«{riga}», e i telefoni sono due: non si sceglie", C.correzioni([riga], {**TRENO, 12: ("campo di testo", "Telefono di casa", "0773 5550199")}))
+ver(C.correzioni(["La partita IVA va scritta con il prefisso del paese", "Il codice cliente va scritto con il prefisso IT", "Il codice fiscale è senza prefisso"], TRENO)[0] == [], "il prefisso di un'altra cosa non finisce nel telefono", C.correzioni(["La partita IVA va scritta con il prefisso del paese"], TRENO))
+for altro in (("campo di testo", "Prefisso", ""), ("menu a tendina", "Prefisso internazionale", "Scegli"), ("menu a tendina", "Paese", "Italia (+39)"), ("campo di testo", "Country code", "")):
+    ver(C.correzioni([PREFISSO, "Manca il prefisso"], {**TRENO, 12: altro})[0] == [], f"il prefisso ha il suo campo («{altro[1]}»): nel numero non ci va", C.correzioni([PREFISSO], {**TRENO, 12: altro}))
+ver(C.correzioni([PREFISSO], {**TRENO, 11: ("campo di testo", "Telefono (con prefisso internazionale)", "333 5550142")})[0][0]["testo"] == "+39 333 5550142", "il campo che lo dice nel nome e' lui, non un campo a parte")
+ver(C.correzioni([PREFISSO], {**TRENO, 11: ("campo di testo", "Telefono", "")}) == ([], []), "se il telefono e' vuoto non si inventa")
+ver(C.correzioni(["Scrivi il telefono senza prefisso"], {**TRENO, 11: ("campo di testo", "Telefono", "+39 333 5550142")})[0] == [{"numero": 11, "nome": "Telefono", "testo": "333 5550142"}], "e al contrario")
+piu_lento = 0.0
+for lungo in ("gg/" * 9000, "8 " * 9000 + "cifre", "senza " * 6000, "cominciare con " * 3000, "a" * 40000, "1" * 40000, "«" * 9000, "prefisso " * 5000, "telefono +39 " * 4000, "+" * 40000, "+39 davanti " * 4000, "senza " * 3000 + "prefisso", "phone " * 7000):
+    t0 = time.time()
+    C.scritto_bene(lungo, lungo), C.correzioni([lungo] * 40, {i: ("campo di testo", f"Codice {lungo[:50]}", "55120") for i in range(60)}), C.correzioni([lungo] * 40, {1: ("campo di testo", "Telefono", "333 5550142")})
+    piu_lento = max(piu_lento, time.time() - t0)
+ver(piu_lento < 1.5, "con testi enormi resta svelto", f"{piu_lento:.1f} s")
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)
