@@ -4,9 +4,10 @@ Con un'AI vera: otto preventivi, sette letti uno per volta, «scansione4.pdf» m
 import casa_finta as H  # noqa: I001 - per prima: vuota le chiavi
 from casa_finta import CHIESTE, DOC, SC, fine, jack, leggi, pulita, stato, usa, ver
 
+import re
 import time
 
-from app import fine_lavoro, mai_aperti as M
+from app import dentro_i_documenti, fine_lavoro, mai_aperti as M
 
 PORTA = DOC / "Portoncino"
 AMBRA = ("Nei Documenti c'è la cartella Portoncino, coi preventivi per la porta d'ingresso nuova. Ai nomi dei file non farci caso, ognuno li ha chiamati come gli pareva. Quali sono ancora validi a marzo, e qual è il meno caro col montaggio e l'IVA?")
@@ -43,8 +44,22 @@ s = stato(AMBRA)
 r = leggi(s, azione="leggi", cartella="Documenti/Portoncino", file=list(NOMI[:7]))
 ver("LI HO GIA' APERTI IO" in r and "Scansione Ditta Sarti" in r and r.count("Porta blindata") == 8, "ne legge sette insieme: l'ottavo lo apre l'app", r[-900:])
 porta()
-r, volte = jack(AMBRA, ELENCA, UNO, "Il meno caro è la Scansione Ditta Sarti, 1.430 euro, valido fino al 17 marzo 2027. Li ho letti tutti e otto.")
-ver(any(all(d in x for d in DITTE) for x in strumenti(volte[-1])) and "Attenzione" not in r["reply"], "la richiesta intera: con una lettura sola ha davanti tutti", (r["reply"], [x[:300] for x in strumenti(volte[-1])]))
+# la richiesta vera: sotto all'elenco l'app non li apre, perche' «quelli scaduti spostali» non dice che la data sta scritta dentro
+VERA = ("Nei Documenti c'è la cartella Portoncino, coi preventivi per la porta d'ingresso nuova. Ai nomi dei file non farci caso, ognuno li ha chiamati come gli pareva. Quelli scaduti spostali in una cartella Scaduti, sempre lì dentro. "
+        "Con quelli ancora validi fammi un foglio Excel, salvato in Portoncino: la ditta, il prezzo finito, cioè col montaggio e l'IVA, e fino a quando vale, dal meno caro al più caro.")
+r, volte = jack(VERA, ELENCA, UNO, "Il meno caro è la Scansione Ditta Sarti, 1.430 euro, valido fino al 17 marzo 2027. Li ho letti tutti e otto.")
+ver(not dentro_i_documenti.serve(VERA) and "LI HO GIA' APERTI IO" not in strumenti(volte[1])[0] and all(d in strumenti(volte[2])[-1] for d in DITTE) and "Attenzione: quest" not in r["reply"], "la richiesta intera: con una lettura sola ha davanti tutti",
+    (r["reply"], [x[:300] for x in strumenti(volte[-1])]))
+
+porta()
+CHIESTE.clear()
+r, volte = jack(VERA, [("pc_file_leggi", {"azione": "leggi", "file": [f"Documenti/Portoncino/{n}"]}) for n in NOMI[:7]], "Il meno caro è la Scansione Ditta Sarti, 1.430 euro.")
+ver(sorted(re.split(r"[\\/]", str(f))[-1] for f in letti_dal_pc()) == sorted(NOMI) and "Scansione Ditta Sarti" in " ".join(strumenti(volte[-1])) and "Attenzione: quest" not in r["reply"], "sette in un colpo solo: l'ottavo dopo l'ultimo, e nessuno due volte", (letti_dal_pc(), r["reply"]))
+
+porta()
+CHIESTE.clear()
+r = leggi(stato(AMBRA), azione="leggi", cartella="Documenti/Portoncino")
+ver(r.count("Porta blindata") == 8 and [a["azione"] for a in CHIESTE] == ["leggi"], "la cartella intera l'ha gia' chiesta lui: una domanda sola al computer", CHIESTE)
 
 # ---- quando gli altri non c'entrano
 for chiesto, file in (("Che cosa dice porta x Ettore.txt, nella cartella Portoncino dei Documenti?", "porta x Ettore.txt"), ("Leggimi il preventivo della Bruni, è nella cartella Portoncino", "porta x Ettore.txt"), ("Quanto costa la porta della Verdolini? Guarda nella cartella Portoncino", "doc1.txt"),
@@ -152,13 +167,16 @@ for t in ("Nella cartella Portoncino, nei Documenti, ci sono i preventivi per la
           "Ho messo i cedolini del 2026 in una cartella sul desktop: quanto ho preso in tutto?", "Nella cartella Gita ci sono le autorizzazioni dei genitori. Chi non ha firmato?", "Leggi i file della cartella Riunioni e dimmi chi mancava", "Nella cartella Referti, quali esami devo rifare? Apri tutti i pdf",
           "Rinomina le buste paga che stanno nei Documenti, nella cartella Buste paga, con l'anno e il mese", "In Iscrizioni ci sono i moduli di chi si è iscritto: aggiungi quelle persone a soci.xlsx", "Ai nomi non farci caso, sono a caso: trovami chi scade prima, è tutto nella cartella Patenti",
           "Which of the quotes in the Kitchen folder is the cheapest?", "Read the files in the Trips folder and make a table with dates and prices", "Welche Rechnungen im Ordner Büro sind noch offen?", "Quels contrats du dossier Maison se terminent cette année ?",
-          "¿Cuál de los presupuestos de la carpeta Cocina es el más barato?", "Quais contratos da pasta Casa terminam este ano?"):
+          "¿Cuál de los presupuestos de la carpeta Cocina es el más barato?", "Quais contratos da pasta Casa terminam este ano?", "Fammi un elenco delle fatture della cartella Dicembre", "Nella cartella Contratti quale scade prima?", "Quanto ho speso in tutto nella cartella Scontrini?", "Apri la cartella delle fatture e dimmi qual è la più cara", "Which one is the cheapest in the Quotes folder?",
+          "Nella cartella Casa guarda i contratti e dimmi quali scadono", "Nella cartella Portoncino coi preventivi della porta, qual è il meno caro?", "Fammi il foglio delle bollette che sono nella cartella Casa",
+          "Make me a list of the invoices in the December folder", "Nei Documenti c'è l'elenco dei bambini e, nella cartella Gita, i moduli dei genitori: riporta le allergie"):
     ver(M.contano_tutti(t), f"contano tutti: «{t[:90]}»")
-for t in ("Leggimi quella dell'idraulico, sta nella cartella Fatture", "Nella cartella Contratti, quando scade il contratto di Rossi?", "Apri solo il primo dei preventivi", "Leggi i primi tre contratti della cartella Casa", "Leggimi gli ultimi due verbali", "Read the first two invoices", "Lis les trois premiers contrats",
+for t in ("Leggimi quella dell'idraulico, sta nella cartella Fatture", "Nella cartella Contratti, quando scade il contratto di Rossi?", "Dal gestionale esporta l'elenco delle fatture e salvalo sul desktop col nome «fatture dicembre»", "Nel foglio delle fatture segna pagata la 123", "Aggiungi una riga al registro delle ricevute", "Quante righe ha l'elenco dei preventivi?", "Nel file con le prenotazioni sposta Marco a sabato", "In the invoices spreadsheet mark number 123 as paid",
+          "In my list of quotes change the price of the second one", "Aggiungi la bolletta del gas nel foglio delle bollette", "Apri solo il primo dei preventivi", "Leggi i primi tre contratti della cartella Casa", "Leggimi gli ultimi due verbali", "Read the first two invoices", "Lis les trois premiers contrats",
           '"verbale 7 marzo 2024" deve diventare "2024-03-07 verbale": fallo per tutti i file della cartella Verbali', "Fra le fatture della cartella Casa c'è quella dell'idraulico: quanto ho pagato?", "Riassumimi il verbale di marzo, è nella cartella Verbali",
           "Quando scade la polizza dell'auto? Sta nei Documenti, cartella Assicurazioni", "Che cosa dice contratto.pdf nei Documenti?", "Nel file diario.txt aggiungi una riga", "Apri la cartella Fatture", "Read the first of the invoices", "What does the contract in my Documents folder say?",
           "Aprimi l'ultima bolletta della luce", "Nella cartella Ricette leggimi la torta di mele", "Il programma è in aquiloni.xlsx, nei Documenti", "Toglilo dal foglio del campo, è prenotazioni tennis.xlsx, sul desktop", "La pratica Marchetti è finita: spostala fra quelle chiuse. Sta nei Documenti, in Pratiche.",
-          "Mettimi in ordine la cartella Segreteria: i certificati in Certificati, le ricevute in Ricevute, le foto in Foto e i verbali in Verbali", None, 5, "", "   "):
+          "Nella cartella Buste paga leggimi la busta di marzo", "Quanto ho pagato la bolletta del gas? È nella cartella Bollette", "Nella cartella Verbali chi c'era a marzo?", "Quanti anni ha Marta? È nella cartella Scuola", "Nella cartella Verbali 2026 Condominio che cosa dice il verbale di marzo?", "In the Invoices folder open the one from March", "Mettimi in ordine la cartella Segreteria: i certificati in Certificati, le ricevute in Ricevute, le foto in Foto e i verbali in Verbali", None, 5, "", "   "):
     ver(not M.contano_tutti(t), f"non contano tutti: «{str(t)[:90]}»")
 
 for storto in ("i preventivi " * 500, "la cartella " * 600, "fra le " * 900, "leggimi solo " * 500, "a" * 6000, "«" * 6000, "i miei documenti " * 400, "the files " * 700, " " * 9000, "doc.txt " * 900, "nomi " + "x " * 3000):

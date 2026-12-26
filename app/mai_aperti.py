@@ -35,9 +35,21 @@ _CON_DAVANTI = (r"(?:(?<!\bdi\s)(?:i|gli|le|dei|degli|delle|quei|quegli|quelle|q
                 r"(?<!in\s)(?<!from\s)(?:the|these|those|all|my|\d{1,3}|two|three|four|five|six|seven|eight|nine|ten)\s{1,3}(?:files|documents|pdfs|cvs|resumes|r[ée]sum[ée]s|reports|minutes|policies|orders)|(?<!in\s)(?:die|alle|diese|meine)\s{1,3}(?:dateien|dokumente|pdfs)|"
                 r"(?<!dans\s)(?:les|ces|mes|tous\s{1,3}les)\s{1,3}(?:fichiers|documents|devis|rapports|pdf)|(?<!en\s)(?:los|estos|esos|mis|todos\s{1,3}los)\s{1,3}(?:archivos|documentos|pdf)|(?<!em\s)(?:os|estes|esses|meus|todos\s{1,3}os)\s{1,3}(?:arquivos|ficheiros|documentos|pdf))")
 _PLURALE = re.compile(rf"(?<![\w'’.])(?:{_CARTE}|{_CON_DAVANTI})(?![\w.])", _I)
-_LA_CARTELLA = re.compile(r"(?:(?:sotto)?cartell(?:a|ina)|(?:sub)?folder|directory|ordner|dossier|carpeta|pasta)\s{1,3}(?:(?:che\s{1,3}si\s{1,3}chiama|chiamata|di\s{1,3}nome|named|called|delle|dei|degli|della|del|dell'|di|con|coi)\s{0,3})?(?:«[^»\n]{1,80}»|\"[^\"\n]{1,80}\"|“[^”\n]{1,80}”|[^\W_][^\s,.;:!?()]{0,40}(?:\s[A-ZÀ-Þ0-9][^\s,.;:!?()]{0,30}){0,3})"
-                          r"|\b(?:the|den|der|le)\s{1,3}[A-Z][^\s,.;:!?()]{0,40}\s{1,3}(?:folder|ordner)", _I)
+_LA_CARTELLA = re.compile(r"(?:(?:sotto)?cartell(?:a|ina)|(?:sub)?folder|directory|ordner|dossier|carpeta|pasta)\s{1,3}(?:(?:che\s{1,3}si\s{1,3}chiama|chiamata|di\s{1,3}nome|named|called|delle|dei|degli|della|del|dell'|di|con|coi)\s{0,3})?(?:«[^»\n]{1,80}»|\"[^\"\n]{1,80}\"|“[^”\n]{1,80}”|[^\W_][^\s,.;:!?()]{0,40}(?:\s(?-i:[A-ZÀ-Þ0-9])[^\s,.;:!?()]{0,30}){0,3})"
+                          r"|\b(?:the|den|der|le)\s{1,3}(?-i:[A-Z])[^\s,.;:!?()]{0,40}\s{1,3}(?:folder|ordner)", _I)
+# «Nella cartella Contratti quale scade prima?», «quanto ho speso, nella cartella Scontrini?»: le carte sono nel nome della cartella, e la domanda e' su tutte. Non «quanto ho pagato la bolletta del gas?»
+_SU_TUTTI = re.compile(r"\b(?:qual[ei]?|quant[oaie]|somma\w{0,4}|totale|in\s{1,3}tutto|confront\w{1,5}|which|how\s{1,3}(?:much|many)|total|sum|compare|welche[rsn]?|wie\s{0,2}viele?|summe|combien|quel(?:le)?s?|cu[áa]l(?:es)?|cu[áa]nt[oa]s?|quais)\b", _I)
+_UNA_CARTA = re.compile(r"(?:\b(?:la|il|lo|una|un|uno|della|dello|del|nella|nello|nel|dalla|dal|quella|quel|questa|questo|the|a|an|my|die|der|das|den|eine?|le|une|el|una|o|um|uma)\s{1,3}|\b(?:l|un|dell|nell|quell|quest)'\s{0,2})"
+                        r"(?:bolletta|fattura|ricevuta|scontrino|busta\s{1,3}paga|cedolino|preventivo|bolla|contratto|modulo|curriculum|attestato|certificato|diploma|referto|verbale|relazione|tema|compito|verifica|lettera|domanda|iscrizione|prenotazione|polizza|multa|documento|file|pdf|"
+                        r"invoice|receipt|bill|payslip|quote|estimate|contract|form|certificate|letter|booking|statement|document|rechnung|quittung|angebot|vertrag|zeugnis|brief|facture|re[çc]u|contrat|lettre|factura|recibo|presupuesto|contrato|carta|fatura|or[çc]amento)\b", _I)
+_FRA_VIRGOLETTE = re.compile(r"«[^»\n]{1,80}»|\"[^\"\n]{1,80}\"|“[^”\n]{1,80}”")   # salvalo col nome «fatture dicembre»
 _TRA = re.compile(r"\b(?:fra|tra|in\s{1,3}mezzo\s{1,3}a|among|amongst|unter|zwischen|parmi|entre)\s{1,3}(?:i|gli|le|tutt[ie]\s{1,3}(?:i|gli|le)|the|all\s{1,3}the|den|les|los|las|os|as|quei|quelle|quegli|miei|mie)?\s{0,3}\Z", _I)   # «fra le fatture c'è quella dell'idraulico»
+# «Nel foglio delle fatture segna pagata la 123»: le fatture sono righe di un foglio che c'e' gia', non documenti da aprire. «Fammi il foglio delle fatture»: quello e' da fare, e contano tutte
+_NEL_FOGLIO = re.compile(r"(?:\b(?:il|lo|la|nel|nello|nella|sul|sullo|sulla|dal|dallo|dalla|al|allo|alla|del|dello|della|quel|quello|quella|questo|questa|mio|mia|suo|sua|nostro|nostra|the|my|our|this|that|im|das|die|der|mein|meine|meiner|le|mon|el|mi|o|no|na|meu|minha)\s{1,3}|\b(?:l|nell|sull|dall|all|dell)'\s{0,2})"
+                         r"(?:foglio|tabella|elenco|lista|registro|file|sheet|spreadsheet|table|list|register|tabelle|liste|tableau|hoja|tabla|planilha|tabela)\s{1,3}(?:excel\s{1,3})?"
+                         r"(?:(?:dei|degli|delle|di|con\s{1,3}(?:i|gli|le)|coi|of|with|for|mit|der|des|von|avec|de|con|das|dos|com)\s{1,3}(?:(?:the|den|les|las|los|as|os)\s{1,3})?)?\Z", _I)
+_DA_FARE = re.compile(r"\b(?:fa|fai|fammi|facci|fare|crea\w{0,3}|prepara\w{0,3}|compila\w{0,3}|costruisci\w{0,3}|make|create|build|prepare|write|give\s{1,3}me|erstell\w{0,3}|mach\w{0,3}|fais|cr[ée]e\w{0,2}|haz\w{0,2}|crea|faz|cria)\s{1,3}(?:mi\s{1,3}|me\s{1,3}|mir\s{1,3}|moi\s{1,3})?\Z", _I)
+_IN_UN_FOGLIO = re.compile(r"\s{1,3}(?:spreadsheet|sheet|list|table|register|log|file)\b", _I)   # «in the invoices spreadsheet»
 # Uno solo, detto da lui: «leggimi quella della torta», «apri solo il primo», «c'è quella dell'idraulico: quanto ho pagato?»
 _UNO_SOLO = re.compile(r"\b(?:legg|apr|mostr|cerc|trov|riassum|stamp|mand|invi|dimmi\s{1,3}che\s{1,3}cosa\s{1,3}dice|prend|guard)\w{0,6}\s{1,3}(?:solo\s{1,3}|soltanto\s{1,3})?(?:quell[oa]\b|quel\b|il\s{1,3}primo\b|la\s{1,3}prima\b|l'ultim[oa]\b|uno\b|una\b)|\b(?:i|gli|le)\s{1,3}(?:prim[ie]|ultim[ie])\s{1,3}(?:\d{1,2}|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)\b|\bc'[eè]\s{1,3}(?:anche\s{1,3})?quell[oa]\s{1,3}(?:di|del|dell|della|che)|"
                        r"\b(?:solo|soltanto|only|just|nur|seulement|solo|s[óo])\s{1,3}(?:il\s{1,3}primo|la\s{1,3}prima|il\s{1,3}pi[uù]\s|la\s{1,3}pi[uù]\s|l'ultim[oa]|quell[oa]|un[oa]?\b|the\s{1,3}(?:first|last|latest)|(?:das|die|den)\s{1,3}(?:erste|letzte)|le\s{1,3}premier|la\s{1,3}premi[èe]re|el\s{1,3}primero|la\s{1,3}primera|o\s{1,3}primeiro|a\s{1,3}primeira)|"
@@ -52,7 +64,7 @@ def _senza_nomi(t: str) -> str:
     for nome, sicuro, inizio, fine in reversed(da_un_file.nomi(t)[:40]):
         prima = t[:max(0, min(inizio, fine - len(nome)))]
         t = (prima if sicuro else prima[:-60] + re.sub(r"[^\s,.;:!?()]{1,40}\s{0,3}\Z", "", prima[-60:])) + " · " + t[fine:]
-    return _LA_CARTELLA.sub(" · ", t)
+    return _FRA_VIRGOLETTE.sub(" · ", _LA_CARTELLA.sub(" · ", t))
 
 
 def contano_tutti(chiesto) -> bool:
@@ -63,7 +75,14 @@ def contano_tutti(chiesto) -> bool:
     if _UNO_SOLO.search(t) or len(in_ordine.regole(t)) > 2 or nomi_da_esempio.esempio(t):   # «i certificati in Certificati, le ricevute in Ricevute…»: quali aprire lo sa in_ordine.py. «"verbale 7 marzo" deve diventare…»: basta il nome
         return False
     senza = _senza_nomi(t)
-    return bool(_A_CASO.search(t)) or any(not _TRA.search(senza[max(0, m.start() - 40):m.start()]) for m in _PLURALE.finditer(senza))
+    if _A_CASO.search(t) or any(_sono_documenti(senza[max(0, m.start() - 90):m.start()], senza[m.end():m.end() + 20]) for m in _PLURALE.finditer(senza)):
+        return True
+    return bool(_SU_TUTTI.search(senza) and not _UNA_CARTA.search(senza) and any(_PLURALE.search(m[0]) for m in _LA_CARTELLA.finditer(t)))
+
+
+def _sono_documenti(prima: str, dopo: str) -> bool:
+    foglio = _NEL_FOGLIO.search(prima)
+    return not _TRA.search(prima) and not _IN_UN_FOGLIO.match(dopo) and not (foglio and not _DA_FARE.search(prima[:foglio.start()]))
 
 
 # ------------------------------------------------------------------ quali si sono aperti
@@ -91,6 +110,12 @@ def _posto(d) -> str:
     return re.split(r"[\\/](?=[^\\/]*\Z)", str(d))[0]
 
 
+def ne_apre_altri(stato: dict) -> bool:
+    """Nello stesso colpo ha chiesto anche altri documenti: quelli che mancano si guardano dopo l'ultimo, se no si leggono due volte."""
+    chiamate = [c.get("function") or {} for c in stato.get("coda") or () if isinstance(c, dict)]
+    return any(f.get("name") == "pc_file_leggi" and '"file' in str(f.get("arguments")) for f in chiamate)
+
+
 def da_elencare(stato: dict, li: str) -> bool:
     return li not in (stato.get(CHIAVE) or {})
 
@@ -112,7 +137,8 @@ def _come_questi(chiesto, letti: list[str], file: list[str]) -> list[str]:
 
 def elenco(stato: dict, chiesto, li: str, testo, letti=(), foto: bool = False) -> None:
     """Che cosa c'e' in quella cartella, detto dal PC. Sul Desktop, nei Documenti e nei Download solo quelli che si chiamano come una parola della richiesta. letti: quelli che l'AI ha scelto per primi."""
-    tutti, suoi, letti = nomi_da_esempio.nell_elenco(str(testo or ""))[1], _nominati(chiesto), [_nome(d) for d in letti]
+    tutti, suoi = nomi_da_esempio.nell_elenco(str(testo or ""))[1], _nominati(chiesto)
+    letti = list(dict.fromkeys(_nome(d) for d in (*letti, *(d for d in stato.get("documenti_letti") or () if liscio(_posto(d)) == liscio(li)))))
     di_jack = " ".join(str(a).lower() for n, a, _e in stato.get("fatti_pc") or () if n == "crea_file" or n == "pc_file_cambia" and '"azione": "scrivi"' in str(a))
     file = [f for f in tutti if dentro_i_documenti.leggibile(f, foto) and liscio(f) not in suoi and f.lower() not in di_jack]
     if da_un_file.di_tutti(li):

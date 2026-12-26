@@ -5445,7 +5445,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     elif nome == "pc_file_cambia":
         chiesto = estranei.chiesto(stato)
         da_dire = ""
-        if azione != "scrivi" and (no := await _lascia_i_suoi(stato, nome, a)):   # «quelli che ho già fatto lasciali come sono»: prima delle altre guardie, che gli direbbero un altro motivo
+        if azione != "scrivi" and (no := await _lascia_i_suoi(stato, nome, a, pc)):   # «quelli che ho già fatto lasciali come sono»: prima delle altre guardie, che gli direbbero un altro motivo
             return no
         if pezzo_che_manca.serve(azione, a, intero := estranei.intera(stato)):   # «rimettilo al suo posto»: si aggiunge, e la riga accanto non sparisce
             com_e = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**{k: v for k, v in a.items() if k in ("file", "cartella", "parole_sue")}, "azione": "leggi"}, attesa=40)
@@ -5486,7 +5486,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return no
             da_un_file.dov_era(stato, a)
             await _dove_ha_detto(stato, pc, a)
-            if no := await _lascia_i_suoi(stato, nome, a):
+            if no := await _lascia_i_suoi(stato, nome, a, pc):
                 return no
         if azione == "comprimi" and estranei.mai_chiesto(stato, lavoro_pc.niente_zip):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto, non_chiesto.gia_fatte(stato))
@@ -5593,7 +5593,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
         seguito = f"\n({esito['seguito']})" if esito.get("seguito") else ""   # l'aveva spostato lui: il PC e' andato a leggerlo dov'e' adesso
-        if (esito.get("dati") or esito.get("documenti")) and not argomenti.get("parte"):   # contano tutti, e ne ha aperto uno: gli altri li apre l'app adesso, e i conti si fanno su tutti insieme (26/12/2026)
+        if (esito.get("dati") or esito.get("documenti")) and a.get("file") and not argomenti.get("parte"):   # contano tutti, e ne ha aperto uno: gli altri li apre l'app adesso, e i conti si fanno su tutti insieme (26/12/2026). Senza «file» ha chiesto la cartella intera
             esito, altri = await _insieme_agli_altri(stato, pc, esito)
             seguito += altri
         if esito.get("documenti"):
@@ -5828,14 +5828,14 @@ async def _un_file_per_riga(stato: dict, pc: dict | None, letti: dict[str, str])
     return nota
 
 
-async def _cartella_adesso(stato: dict, cartella: str) -> str:
+async def _cartella_adesso(stato: dict, cartella: str, pc: dict | None = None) -> str:
     """Che cosa c'e' adesso in quella cartella, detto dal PC."""
-    pc = _pc_scelto(stato, None)
+    pc = pc or _pc_scelto(stato, None)
     esito = {} if isinstance(pc, str) else await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": cartella}, attesa=40)
     return str(esito.get("testo") or "") if esito.get("ok") else ""
 
 
-async def _lascia_i_suoi(stato: dict, nome: str, a: dict) -> str:
+async def _lascia_i_suoi(stato: dict, nome: str, a: dict, pc: dict | str | None = None) -> str:
     """«Quelli che ho già fatto lasciali come sono»: ne' coi file, ne' con gli strumenti di Jack Code, ne' dal prompt dei comandi (copie_inutili.py). "" = va bene."""
     chiesto = estranei.intera(stato)
     if not (dove := copie_inutili.dove_guardare(stato, chiesto)):
@@ -5843,7 +5843,7 @@ async def _lascia_i_suoi(stato: dict, nome: str, a: dict) -> str:
     if "c_erano" not in stato:   # una volta sola, prima di cominciare a scrivere: quelli che ci saranno dopo sono di Jack
         copie_inutili.c_erano(stato, "")
         for li in dove:
-            if elenco := await _cartella_adesso(stato, li):
+            if elenco := await _cartella_adesso(stato, li, pc):
                 copie_inutili.c_erano(stato, elenco)
                 break
     no = copie_inutili.nel_comando(stato, a.get("comando"), chiesto) if nome in copie_inutili.COMANDI else copie_inutili.da_lasciare(stato, copie_inutili.con_jack_code(nome, a) or a, chiesto)
@@ -6022,10 +6022,10 @@ async def _insieme_agli_altri(stato: dict, pc: dict, esito: dict) -> tuple[dict,
     """Ha appena aperto uno dei documenti di una cartella, e dalla richiesta si capisce che contano tutti: (quello e gli altri, che cosa dire sotto). Se non e' cosi', l'esito com'era e "" (mai_aperti.py)."""
     letti = [d for d in esito.get("documenti") or [esito] if isinstance(d, dict) and d.get("dati")]
     dove, chiesto = [str(d.get("dove") or "") for d in letti], estranei.intera(stato)
-    if not (li := mai_aperti.cartella(stato, chiesto, dove)):
+    if mai_aperti.ne_apre_altri(stato) or not (li := mai_aperti.cartella(stato, chiesto, dove)):
         return esito, ""
     if mai_aperti.da_elencare(stato, li):
-        mai_aperti.elenco(stato, chiesto, li, await _cartella_adesso(stato, li), dove, bool(stato.get("legge_foto")))
+        mai_aperti.elenco(stato, chiesto, li, await _cartella_adesso(stato, li, pc), dove, bool(stato.get("legge_foto")))
     if not (quali := mai_aperti.segna(stato, li, dove, esito.get("non_letti") or ())):
         return esito, mai_aperti.nota(stato, li)
     nuovi, no = await _dal_pc(stato, pc, li, quali)
@@ -8132,7 +8132,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             return await _esegui_chiamata(stato, {**call, "function": {"name": suo[0], "arguments": json.dumps(suo[1], ensure_ascii=False)}})
         if scritto := await _dal_prompt(stato, nome, argomenti):
             return await _esegui_chiamata(stato, {**call, "function": {"name": "pc_file_cambia", "arguments": json.dumps(scritto, ensure_ascii=False)}})
-        if (nome in copie_inutili.COMANDI or copie_inutili.con_jack_code(nome, argomenti)) and (no := await _lascia_i_suoi(stato, nome, argomenti)):   # «quelli che ho già fatto lasciali come sono»: nemmeno da un comando
+        if (nome in copie_inutili.COMANDI or copie_inutili.con_jack_code(nome, argomenti)) and (no := await _lascia_i_suoi(stato, nome, argomenti, _pc_scelto(stato, argomenti.get("pc")))):   # «quelli che ho già fatto lasciali come sono»: nemmeno da un comando
             return risposta(no)
         esito_pc = await _esegui_pc(stato, nome, argomenti)
         if stato.get("sul_pc") and (suo := strumento_giusto.fra_i_suoi(nome, argomenti, esito_pc, stato["nomi_attivi"])):   # non e' nella cartella di Jack Code: e' uno dei file dell'utente
