@@ -230,9 +230,11 @@ window.PannelloCode = (function () {
     // Prima del primo messaggio la chat non c'e' ancora: i programmi stanno sotto il nome della sessione, e ogni terminale si ricorda il suo.
     const mia = () => chat() || "sessione-" + sessione().id;
     const editor = (azione, extra = {}) => api("/api/code/editor", { json: { progetto: sessione().id, chat: mia(), azione, ...extra } });
+    const perche = (r) => (r?.status ? erroreDa(r) : "Connessione assente: riprova.");
+    const attendi = (ms) => new Promise((v) => setTimeout(v, ms));
 
     function nuovoTerminale() {
-      const t = { id: ++contaT, nome: "Terminale" + (terminali.length ? " " + contaT : ""), righe: [], cartella: "", n: 0, da: 0, storia: [], pos: 0, vivo: true, chat: sessione() ? mia() : "" };
+      const t = { id: ++contaT, nome: "Terminale" + (terminali.length ? " " + contaT : ""), righe: [], cartella: "", n: 0, da: 0, storia: [], pos: 0, chat: sessione() ? mia() : "" };
       terminali.push(t);
       scegliT(t);
       return t;
@@ -250,8 +252,8 @@ window.PannelloCode = (function () {
         b.type = "button";
         b.addEventListener("click", (e) => {
           if (!e.target.closest("i")) { scegliT(t); return; }
-          if (t.n) editor("attivita_ferma", { numero: t.n, chat: t.chat });
-          t.vivo = false;
+          if (t.n && t.n !== t.aggancio) editor("attivita_ferma", { numero: t.n, chat: t.chat }); // uno di Jack aperto solo per guardarlo resta acceso
+          t.giro = null;
           terminali = terminali.filter((x) => x !== t);
           if (qui === t) { if (terminali.length) scegliT(terminali.at(-1)); else nuovoTerminale(); } else disegnaT();
         });
@@ -280,14 +282,27 @@ window.PannelloCode = (function () {
       if (!tipo && uscita.lastElementChild.firstChild.length > 200000) scegliT(t);
     }
     // Legge le scritte di un programma finche' va: una richiesta aperta alla volta, che torna appena c'e' qualcosa. Ferma se non si guarda.
+    // Se cade il filo col PC il programma e' ancora acceso: si riprova da soli, sempre piu' di rado, e lo si dice solo se dura.
     async function segui(t) {
-      const id = sessioneT;
-      while (t.vivo && t.n && sessioneT === id) {
-        if (!visibileT(t)) { await new Promise((v) => setTimeout(v, 600)); continue; }
+      const giro = t.giro = {}; // la scheda si chiude, o si mette via: questo giro finisce
+      let attesa = 1000, detto = false;
+      while (t.giro === giro && t.n) {
+        if (!visibileT(t)) { await attendi(600); continue; }
         const r = await editor("attivita_leggi", { numero: t.n, chat: t.chat, da: t.da, attesa: 8 }).catch(() => null);
-        if (!r || r.status === 0) { await new Promise((v) => setTimeout(v, 2000)); continue; }
-        if (!r.ok) { scriviT(t, "errore", await erroreDa(r)); t.n = 0; break; }
+        if (t.giro !== giro) return;
+        if (!r?.ok) {
+          const frase = await perche(r);
+          if ([401, 402, 404].includes(r?.status) || /non c'è più/.test(frase)) { scriviT(t, "errore", frase); t.n = 0; break; }
+          if (attesa > 1000 && !detto) { detto = true; scriviT(t, "info", r?.status === 400 ? frase + " Riprovo da solo." : "Collegamento perso. Riprovo da solo."); }
+          await attendi(attesa = Math.min(attesa * 2, 30000));
+          continue;
+        }
         const d = await r.json();
+        // Jack sul PC e' ripartito e i numeri ricominciano da 1: questo adesso e' un altro programma.
+        if (d.comando !== t.comando || d.a < t.da) { scriviT(t, "errore", "Quell'attività non c'è più."); t.n = 0; break; }
+        if (detto) scriviT(t, "info", "Ricollegato.");
+        attesa = 1000;
+        detto = false;
         if (d.da > t.da) scriviT(t, "info", "…");
         if (d.testo) scriviT(t, "", d.testo);
         t.da = d.a;
@@ -329,8 +344,7 @@ window.PannelloCode = (function () {
         if (d.testo) scriviT(t, d.codice ? "errore" : "", d.testo + "\n");
         return;
       }
-      t.n = d.n;
-      t.da = 0;
+      Object.assign(t, { n: d.n, comando: d.comando, da: 0 });
       disegnaT();
       segui(t);
     }
@@ -401,10 +415,10 @@ window.PannelloCode = (function () {
       }));
     }
     function aggancia(a) {
-      let t = terminali.find((x) => x.aggancio === a.n);
-      if (!t) {
-        t = nuovoTerminale();
-        Object.assign(t, { chat: mia(), nome: a.comando.slice(0, 28), aggancio: a.n, n: a.n, da: 0 });
+      let t = terminali.find((x) => x.comando === a.comando && (x.n || x.aggancio) === a.n);
+      if (!t || (a.accesa && !t.n)) {
+        t ||= Object.assign(nuovoTerminale(), { chat: mia(), nome: a.comando.slice(0, 28), aggancio: a.n, comando: a.comando });
+        t.n = a.n;
         segui(t);
       }
       scegliT(t);
@@ -441,7 +455,7 @@ window.PannelloCode = (function () {
         const nata = sessioneT === (sessione()?.id || "") + "/"; // la chat e' nata adesso: i terminali restano
         sessioneT = adesso;
         if (nata) return;
-        terminali.forEach((t) => { t.vivo = false; });
+        terminali.forEach((t) => { t.giro = null; });
         terminali = [];
         qui = null;
         uscita.textContent = "";
