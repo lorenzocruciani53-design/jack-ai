@@ -26,6 +26,11 @@ for e in ["__import__('os').system('id')", "(1).__class__", "open('/etc/passwd')
 chk("overflow float non crasha", "non è un numero finito" in S.calcola("1e308*10") or "non valida" in S.calcola("1e308*10"), S.calcola("1e308*10"))
 
 r = S.data_ora(); chk("data_ora Roma formato", "ore " in r and "Europe/Rome" in r, r)
+for detto, conti in (({"espressione": "347 * 28"}, ["347 * 28"]), ({"espressioni": "[\"71.35 + 45 + 38.5\"]"}, ["71.35 + 45 + 38.5"]), ({"espressioni": ["2+2", "3*3"]}, ["2+2", "3*3"]), ({"calcolo": "20% di 135"}, ["20% di 135"])):
+    chk(f"il conto scritto in un altro modo: {detto}", S.conti_chiesti(detto) == (conti, ""), S.conti_chiesti(detto))
+r = S.conti_chiesti({"numero1": "48", "numero2": "22,5", "numero3": "126"})
+chk("i numeri senza dire che farne: si dice che manca il conto, con la somma pronta", r[0] == [] and "Manca il conto" in r[1] and "48 + 22,5 + 126" in r[1], r)
+chk("niente di niente: solo che manca", S.conti_chiesti({})[1].endswith("ai numeri.") and S.conti_chiesti(None)[0] == [], S.conti_chiesti({}))
 chk("data_ora fuso Tokyo", "Asia/Tokyo" in S.data_ora("Asia/Tokyo"))
 chk("data_ora fuso sbagliato: messaggio utile", "sconosciuto" in S.data_ora("Marte/Olympus"))
 chk("data_ora fuso malevolo", "sconosciuto" in S.data_ora("../../etc/passwd"))

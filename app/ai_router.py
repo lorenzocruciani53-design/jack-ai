@@ -8048,7 +8048,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
         risposta(await _esegui_codice(stato, nome, argomenti))
     elif nome == "calcola":
-        esito = strumenti.calcola(str(argomenti.get("espressione", "")), datetime.now(promemoria.fuso_da_preferenze(prefs)))
+        conti, manca_il_conto = strumenti.conti_chiesti(argomenti)
+        esito = "\n".join(strumenti.calcola(c, datetime.now(promemoria.fuso_da_preferenze(prefs))) for c in conti) or manca_il_conto
         if (stato.get("luogo_pc") or any(p.get("acceso") for p in stato.get("pc_utente") or [])) and isinstance(
                 user_message, str) and re.search(r"(?i)\b(usa|con|apri|sulla|nella) (la )?calcolatrice", user_message) \
                 and "pc_apri" in str(stato.get("nomi_attivi") or "") and not stato.get("calcolatrice_detta"):
@@ -8057,7 +8058,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             stato["calcolatrice_detta"] = True
             esito = ("Non qui: l'utente ha chiesto di usare la Calcolatrice del PC. Aprila (pc_apri «calcolatrice»), "
                      "digita il conto e leggi il risultato sul display.")
-        esito, stato["conto_letto"] = soldi_letti.dopo_il_conto(stato, estranei.intera(stato), argomenti.get("espressione"), esito)
+        esito, stato["conto_letto"] = soldi_letti.dopo_il_conto(stato, estranei.intera(stato), conti[0] if len(conti) == 1 else argomenti.get("espressione"), esito)
         risposta(esito)
     elif nome == "data_ora":
         # Senza un fuso chiesto, l'ora del posto in cui vive l'utente (dalle preferenze gia' lette, nessuna lettura):
