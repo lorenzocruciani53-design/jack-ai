@@ -193,7 +193,8 @@ def subito(stato: dict) -> tuple[str, dict] | None:
         return None
     if fai := _comincia_la_tappa(stato):
         return fai
-    fai = _pagine_dell_elenco(stato) or _i_documenti(stato) or _il_foglio(stato)
+    from . import pezzi_per_prezzo   # solo qui: si appoggia a questo
+    fai = _pagine_dell_elenco(stato) or _i_documenti(stato) or _il_foglio(stato) or pezzi_per_prezzo.da_leggere(stato, estranei.chiesto(stato))
     return None if not fai or fai in stato.setdefault("fatte_dall_app", []) else fai
 
 
