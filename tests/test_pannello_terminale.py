@@ -69,7 +69,7 @@ await pausa(1500);
 uno("#novita")?.remove();
 document.documentElement.dataset.animazioni = "off";
 const pan = uno("#pannello-pc"), campoT = pan.querySelector(".pt-riga input"), uscita = pan.querySelector(".pt-uscita"), stop = pan.querySelector(".pt-stop"), segno = pan.querySelector(".pt-riga span");
-const entra = async (id, chat) => { conversazioneAttivaId = chat; window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id, nome: id, luogo: { pc: "p1", pc_nome: "PC", cartella: DI[id], tipo: "cartella" } } })); await pausa(150); };
+const entra = async (id, chat) => { conversazioneAttivaId = chat; window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id, nome: id, luogo: { pc: "p1", pc_nome: "PC", cartella: DI[id], tipo: "cartella" } } })); renderizzaConversazioni(); await pausa(150); };
 const apri = async (v) => { pan.dispatchEvent(new CustomEvent("mostra-vista", { detail: v })); await pausa(150); };
 const scrivi = (t) => { campoT.value = t; pan.querySelector(".pt-riga").requestSubmit(); };
 const scritto = () => uscita.textContent, quante = (s, che = scritto()) => che.split(s).length - 1;
@@ -142,6 +142,63 @@ await pausa(300);
 ver(schedeT().length === 1 && !stop.hidden, "un programma tuo riapre la sua scheda, senza farne un'altra", schedeT().length);
 stop.click();
 ver(await libero() && scritto().includes("Fermato."), "e «Ferma» lo ferma");
+
+// ---- un'altra sessione e ritorno
+await entra("s2", "B");
+await entra("s1", "C");
+scrivi("cd sotto");
+await finche(() => segno.textContent === "sotto ›");
+scrivi("sbaglia");
+await finche(() => scritto().includes("codice 3"));
+pan.querySelector(".pt-schede > .icona-azione").click();
+scrivi("npm run dev");
+await finche(() => righe().length > 2);
+await entra("s2", "B");
+ver(schedeT().length === 1 && !scritto() && stop.hidden && segno.textContent.trim() === "›", "un'altra sessione ha il suo Terminale, pulito", scritto());
+scrivi("echo altrove");
+await finche(() => scritto().includes("altrove\n"));
+await pausa(3000);
+await entra("s1", "C");
+ver(schedeT().length === 2 && !stop.hidden && righe().length > 2 && !scritto().includes("altrove"), "tornando si ritrovano le schede, le scritte e «Ferma»", [schedeT().length, scritto()]);
+const fin = righe().at(-1);
+ver(await finche(() => righe().at(-1) > fin + 3) && difila(righe()), "e il programma ricomincia a scrivere da dov'era, senza doppioni", righe());
+schedeT()[0].click();
+campoT.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+ver(scritto().includes("male\n") && segno.textContent === "sotto ›" && campoT.value === "sbaglia", "anche nell'altra scheda: scritte, cartella e comandi di prima", [segno.textContent, campoT.value]);
+campoT.value = "";
+scrivi("zitto");
+await finche(() => !stop.hidden);
+for (let i = 3; i < 13; i++) { DI["s" + i] = "C:\\altra"; await entra("s" + i, "X" + i); scrivi("echo passo"); await finche(() => scritto().includes("passo\n")); }
+const accesi = () => Object.values(PC.prog).filter((p) => p.chat === "C" && p.accesa).length;
+await entra("s1", "C"); // la pagina non ce l'ha piu', come dopo averla ricaricata
+ver(accesi() === 2 && await finche(() => schedeT().length === 2) && scritto() === "› zitto" && segno.textContent === "›" && !stop.hidden, "dopo tanto (o ricaricando) i programmi accesi ritrovano la loro scheda, col comando in cima", [accesi(), schedeT().length, scritto()]);
+schedeT()[0].click();
+ver(await finche(() => righe().length > 5) && difila(righe()) && scritto().startsWith("› npm run dev"), "una per programma, con le sue scritte", scritto().slice(0, 200));
+schedeT()[0].querySelector("i").click();
+ver(await finche(() => accesi() === 1), "e la x lo spegne, come prima");
+stop.click();
+await libero();
+ver(segno.textContent === "sotto ›", "fermato, si e' ancora nella sua cartella", segno.textContent);
+scrivi("zitto");
+await finche(() => !stop.hidden);
+await apri("attivita");
+await pausa(4000);
+await apri("terminale");
+ver(schedeT().length === 1, "una scheda chiusa non torna", schedeT().length);
+for (let i = 3; i < 13; i++) { await entra("s" + i, "X" + i); scrivi("echo passo"); await pausa(300); }
+campoT.value = "gi";
+await entra("s1", "C");
+ver(await finche(() => schedeT().length === 2), "se intanto stai scrivendo un comando", schedeT().length);
+await pausa(200);
+ver(stop.hidden && !scritto() && schedeT()[1].classList.contains("accesa"), "la scheda davanti resta la tua", scritto());
+campoT.value = "";
+await entra("s1", null);
+await entra("s1", "N"); // la chat nasce adesso
+scrivi("zitto");
+await finche(() => !stop.hidden);
+ver(PC.prog[PC.n].chat === "N", "un comando dopo che la chat e' nata sta fra le sue attivita'", PC.prog[PC.n].chat);
+stop.click();
+await libero();
 '''
 
 righe = pagina_vera.prova(SCENARI, secondi=600, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)
