@@ -92,13 +92,15 @@ _UN_ORA = re.compile(r"\b(di|almeno|oltre|sopra|sotto|than|de|als|least|mindeste
 def _liscia(testo: str) -> str:
     """Minuscola, senza accenti, coi numeri in cifre, uno spazio solo, e uno dopo ogni apostrofo."""
     t = re.sub(r"(?i)\bgrazie mille\b|\bmille grazie\b|\btausend dank\b", "grazie", testo[:LETTERE])   # «mille» non e' un numero
-    t = re.sub(r"(?i)\bmarço\b", "marzo", t.replace("’", "'").replace("½", ",5").replace("\r", "\n").replace("\n", " . "))
+    t = re.sub(r"(?i)\bmarço\b", "marzo", t.replace("’", "'").replace("½", ",5").replace("ß", "ss").replace("\r", "\n").replace("\n", " . "))
     t = " ".join(liscio(conti_detti.cifre(t)).split())
     t = _CON_L_APOSTROFO.sub(r"\1", t.replace("can't", "can not").replace("n't ", " not ").replace("aujourd'hui", "aujourdhui").replace("s'il te plait", "svp").replace("s'il vous plait", "svp"))
     t = re.sub(r"\bci (?:mett(?:o|e|iamo|ono|i)|vuole|vogliono|(?:ho|ha|hai|hanno|abbiamo) messo|(?:e|sono) volut[oiae])\b", "impiego", t)   # quanto tempo
     t = re.sub(r"\b(battit[oi]|pulsazioni|beats|schlage|battements|latidos|batimentos) (?:al|per|a|pro|par|por) minut[eo]\b", r"\1", t)   # la loro unita'
     t = re.sub(r"\bquanto (e|sono|era|erano|siamo) alt[oaie]\b", r"quanto \1 altezza", t)
     t = re.sub(r"\bquanto (?:(?:mi|ti|si|ci) )?misur(?:a|ano|o|ava|avano)\b", "quanto misuralunga", t)
+    t = re.sub(r"\bno (?=(?:mes|ano|dia|trimestre|semestre|fim|inicio|outono|inverno|verao|ultimo|primeiro|segundo) )", "em ", t)
+    t = re.sub(r"\bin the (last|past) (?=(?:day|week|month|year)\b)", r"in the \1 1 ", re.sub(r"\b(?:over|during|within) (?=the (?:last|past) )", "in ", t))
     t = re.sub(r"\bquanto scriv(?:o|e|iamo|ono)\b", "quanto scrittura", re.sub(r"\bem dinheiro\b", "em numerario", t))
     t = re.sub(r"\bfill[- ]?ups?\b", "refuel", re.sub(r"(?<=\d) ?(?:mm ?hg|mg ?/ ?dl|bpm)\b", "", t))
     if "km" in t or "chilomet" in t or "kilomet" in t or "miles" in t:
@@ -265,12 +267,12 @@ _PEZZO = re.compile(rf"\b(?:(prim[aei]|first|ersten?|premiere?s?|primer[oa]?s?|p
 _ULTIMI = re.compile(rf"\b(ultim[aieo]|last|past|letzte[nrsm]?|vergangene[nrsm]?|derniere?s?|ultim[oa]s?) (?:{_NUM} )?{_U}\b(?! (?:di|del|dell'|of|de|du|do|d') )")
 _N_ULTIMI = re.compile(rf"\b{_NUM} (?:derniere?s|ultim[oa]s|ultim[ie]|letzten) {_U}\b")
 _SCORSO = re.compile(rf"\b(?:(?:scors[oa]|passat[oa]|previous|vorige[nrsm]?) {_U}|{_U} (?:scors[oa]|passat[oa]|dernier|derniere|pasad[oa]|passad[oa]|precedente))\b")
-_QUESTO = re.compile(rf"\b(?:quest[oa']|this|diese[nrsm]?|ce|cet|cette|est[ea]) {_U}(?!\w)|\b{_U} (?:in corso|corrente|en cours|en curso)\b|\bcurrent {_U}\b")
+_QUESTO = re.compile(rf"\b(?:quest[oa']|this|diese[nrsm]?|ce|cet|cette|est[ea]) {_U}(?:-ci)?(?!\w)|\b{_U} (?:in corso|corrente|en cours|en curso)\b|\bcurrent {_U}\b")
 _DALL_INIZIO = re.compile(rf"\b(?:dall' inizio|da inizio|since the beginning|since the start|from the beginning|seit anfang|depuis le debut|desde principios|desde el principio|desde el inicio|desde o inicio) (?:dell' |del |di |of the |of |des |de l' |du |de |do |d' )?(?:quest' |this )?{_U}\b")
 _ORDINALI = {**dict.fromkeys("primo 1 first ersten erstes erste premier primer primeiro".split(), 1), **dict.fromkeys("secondo 2 second zweiten zweites zweite deuxieme segundo".split(), 2), **dict.fromkeys("terzo 3 third dritten drittes dritte troisieme tercer terceiro".split(), 3),
              **dict.fromkeys("quarto 4 fourth vierten viertes vierte quatrieme cuarto".split(), 4)}
 _TRIMESTRE = re.compile(rf"\b(?:({'|'.join(_ORDINALI)})(?:°|º|er|st|nd|rd|th)? (trimestre|quarter|quartal|semestre|halbjahr|bimestre)|q([1-4]))(?: (?:dell' anno|of the year|des jahres|de l' annee|del ano|do ano))?(?: (?:del |dell' |de |of |von )?(a\d{{4}}))?\b")
-_DA_A = re.compile(rf"\b(?:{_DA} {_ART})?{_K} (?:{_FINO_A}|a|ad|al|all'|alla|-|–) {_ART}{_K}\b|\b{_K} ?[-–] ?{_K}\b")
+_DA_A = re.compile(rf"\b(?:{_DA} {_ART})?{_K} (?:{_FINO_A}|a|ad|al|all'|alla|au|-|–) {_ART}{_K}\b|\b{_K} ?[-–] ?{_K}\b")
 _TRA_E = re.compile(rf"\b(?:tra|fra|between|zwischen|entre) {_ART}{_K} (?:e|ed|and|und|et|y) {_ART}{_K}\b")
 _DAL = re.compile(rf"\b(?:(?:a partire da(?:l|ll'|llo)?|dal|dall'|dallo|da|since|starting from|starting in|starting|beginning in|ab|seit|depuis|a partir de|a partir du|a partir del|a partir do|desde) {_ART}{_K}{_POI}?|(?:from|von|vom|de|du) {_ART}{_K}{_POI})"
                   rf"(?: (?:(?:fino |sino )?(?:a|ad)|to|until|up to|bis|jusqu' a|hasta|ate) {_ORA})?(?![\w'])")
@@ -316,7 +318,7 @@ def _coi_segni(t: str, oggi: datetime.date) -> str:
     t = _UN_MESE.sub(lambda m: f"m{_MESE_DI[m[1]]}" + (f"a{m[2]}" if m[2] else f"a{oggi.year - 1}" if m[3] else f"a{prima(_MESE_DI[m[1]])}" if m[4] else ""), t)
     t = _FESTA.sub(lambda m: "d{}m{}".format(*_FESTE[m[1]]), t)
     for _ in range(2):
-        t = _DUE_GIORNI.sub(lambda m: (f"d{int(m[1]) if m[1].isdigit() else 1}m{m[2]}" + (f"a{m[3]}" if m[3] else "") if not m[1].isdigit() or 1 <= int(m[1]) <= 31 else m[1]) + t[m.end(1):m.end()], t)
+        t = _DUE_GIORNI.sub(lambda m: (f"d{int(m[1]) if m[1].isdigit() else 1}m{m[2]}" + (f"a{m[3]}" if m[3] else "") if not m[1].isdigit() or 1 <= int(m[1]) <= 31 else m[1]) + re.sub(r"^(?:°|º|\.|st|nd|rd|th)", "", t[m.end(1):m.end()]), t)
     t = _GIORNO_POI.sub(lambda m: f"{m[1]} {m[4]} d{int(m[5])}m{m[2]}" + (f"a{m[3]}" if m[3] else "") if 1 <= int(m[5]) <= 31 else m[0], t)
     t = _IERI.sub(lambda m: _segnata(oggi - datetime.timedelta(2 if m[1] else 1)), t)
     t = _FIN_QUI.sub(lambda m: m[0] if m["k"] else f"fino a {_segnata(oggi)}", t)
@@ -377,7 +379,7 @@ def _trova_quando(t: str) -> tuple[list[Quando], str]:
     passa(_ULTIMI, "ultimi", ultimi)
     passa(_N_ULTIMI, "ultimi", lambda m: (numero(m[1]), _che_unita(m[2])))
     passa(_SCORSO, "scorso", lambda m: (_che_unita(m[1] or m[2]),))
-    passa(re.compile(rf"\b(?:last|letzte[nrsm]?|vergangene[nrsm]?) (day|week|month|year|woche|monat|jahr)\b"), "scorso", lambda m: (_che_unita(m[1]),))
+    passa(re.compile(rf"\b(?:last|letzte[nrsm]?|vergangene[nrsm]?) (day|week|month|year|woche|monat|jahr)\b"), "scorso", lambda m: (_che_unita(m[1]), *(["forse"] if re.search(r"\b(?:der|im|dem) $", t[max(0, m.start() - 5):m.start()]) else [])))
     passa(_QUESTO, "questo", lambda m: (_che_unita(m[1] or m[2] or m[3]),))
     passa(_ESCLUSO, "escluso", lambda m: tuple(_SOLO_K.findall(m[0])))
     passa(_TRA_E, "fra", pieni)
@@ -386,7 +388,7 @@ def _trova_quando(t: str) -> tuple[list[Quando], str]:
     passa(_FINO, "fino", pieni)
     passa(_PRIMA_DI, "prima", pieni)
     passa(_DOPO, "dopo", pieni)
-    uno_per_uno = lambda m: re.search(r"\bquell[aoie]\b|\b(?:a|ad|in|nel|di|del|en|im|em) (?:il |quell[aoie] di )?[dma]\d.{0,40}\b(?:e|ed|and|und|et|y) (?:a|ad|in|nel|di|del|en|im|em) ", t[max(0, m.start() - 8):m.end()])  # noqa: E731
+    uno_per_uno = lambda m: re.search(r"[dma]\d+ (?:o|or|ou|oder) |\bquell[aoie]\b|\b(?:a|ad|in|nel|di|del|en|im|em) (?:il |quell[aoie] di )?[dma]\d.{0,40}\b(?:e|ed|and|und|et|y) (?:a|ad|in|nel|di|del|en|im|em) ", t[max(0, m.start() - 8):m.end()])  # noqa: E731
     for m in _IN.finditer(t):
         k = _SOLO_K.findall(m[0])
         for q in ([(x,) for x in k] if len(k) > 1 and uno_per_uno(m) else [tuple(k)]):   # «di novembre e quella di dicembre» sono due medie, «di novembre e dicembre» una
@@ -529,7 +531,7 @@ class Calendario:
         if c == "ultimi":
             return self._ultimi(*q.dati)
         if c in ("scorso", "questo", "inizio"):
-            return self._di_calendario(c, q.dati[0])
+            return (r := self._di_calendario(c, q.dati[0])) and (r[0], r[1], r[2] and (len(q.dati) < 2 or r[0] == (self._ultimi(1, q.dati[0]) or ("",))[0]))
         if c == "trimestre":
             quale, mesi, anno = q.dati
             if quale * mesi > 12:
@@ -703,7 +705,8 @@ def stessa(a: str, b: str) -> bool:
 @functools.lru_cache(40_000)
 def parole(nome: str) -> tuple[str, ...]:
     """Le parole che contano di un'intestazione o di una casella: «Peso (kg)» e' «peso», «Assicurazione della macchina» sono due."""
-    tutte = re.findall(r"[^\W_]+|[€%]", liscio(re.sub(r"\([^()]{0,60}\)|\[[^\[\]]{0,60}\]", " ", nome[:120])) or "") or re.findall(r"[^\W_]+", liscio(nome[:120]))
+    nome = nome[:120].replace("ß", "ss")
+    tutte = re.findall(r"[^\W_]+|[€%]", liscio(re.sub(r"\([^()]{0,60}\)|\[[^\[\]]{0,60}\]", " ", nome)) or "") or re.findall(r"[^\W_]+", liscio(nome))
     buone = [p for p in tutte if p not in _IN_MEZZO] or tutte
     return tuple([p for p in buone if p not in _DI_TESTA] or buone)
 
