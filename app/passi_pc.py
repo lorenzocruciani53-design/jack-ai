@@ -231,6 +231,20 @@ def _intese(stato: dict, chiamate: list[tuple[str, dict]]) -> list[tuple[str, di
     return fuori
 
 
+_TENDINA = "è un menu a tendina: non si apre col clic"
+_VUOTI = re.compile(r"\ANON PREMUTO: prima controlla\.[^\n]{0,400}?Campi ancora vuoti: ((?:«[^«»\n]{1,80}»(?:, | e )?){1,20})")
+
+
+def _lo_fa_dopo(testo: str, a: dict, restano: list[tuple[str, dict]]) -> str:
+    """Un clic che non serviva: «clicca Zona» e subito dopo «scegli Zona B» in Zona; o «Prenota» messo prima dei campi che si riempiono dopo (26/12/2026). Che cosa scrivere al suo posto, "" = era un inciampo vero."""
+    scritti = [pc_pagina.piano(elenco_visto._senza_tipo(str(b.get("nome") or ""))) for n, b in restano if n in ("pc_scrivi_testo", "pc_browser_scrivi")]
+    nome = pc_pagina.piano(elenco_visto._senza_tipo(str(a.get("nome") or "")))
+    if _TENDINA in testo and nome and scritti[:1] == [nome] and restano[0][0] == "pc_browser_scrivi":
+        return "non serviva, la voce si sceglie col gesto dopo"
+    vuoti = [pc_pagina.piano(x) for x in re.findall(r"«([^«»\n]+)»", m[1])] if (m := _VUOTI.match(testo)) else []
+    return "prima vanno riempiti i campi" if vuoti and all(v in scritti for v in vuoti) else ""
+
+
 async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     """Fa i gesti in ordine. uno(stato, strumento, argomenti) = ai_router._esegui_schermo, con i permessi e i controlli di sempre;
     etichetta(strumento, argomenti) dice all'utente che cosa sta facendo adesso. Ogni gesto finisce nel quaderno col suo nome."""
@@ -283,6 +297,11 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         elif aspetta:  # non e' un tentativo andato male: da solo, con la conferma, e' proprio quello giusto
             perche = testo
             break
+        if dopo := _lo_fa_dopo(testo, a, chiamate[i:]):
+            fatti.append(f"{i}. {_breve(nome, a)}: {dopo}")
+            if _TENDINA not in testo and not any(n == nome and pc_pagina.piano(b.get("nome")) == pc_pagina.piano(a.get("nome")) for n, b in chiamate[i:]):
+                chiamate.append((nome, {k: v for k, v in a.items() if k != "numero"}))   # si preme in fondo, coi campi pieni
+            continue
         motivo = quaderno.registra(nome, a, testo, "") if quaderno else ragionamento.fallito(nome, testo)
         if stato.get("schermo_fermato"):
             return testo

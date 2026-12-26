@@ -48,6 +48,7 @@ from . import medie  # la media, il piu' alto, «quante volte sopra 140», le ba
 from . import stesso_aspetto  # un documento tradotto o corretto che d'aspetto resta com'era
 from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da solo nella cartella dell'utente
 from . import documenti_suoi  # un documento nuovo non si fa scrivendo sopra a uno dell'utente
+from . import cartella_aperta  # aperta una cartella, si vedono i file che ci stanno dentro e non i pulsanti della finestra
 from . import chi_firma  # la lettera dell'utente la firma lui, non chi ha fatto Jack
 from . import nomi_inventati  # «2026-02 busta paga», e la busta non l'aveva mai aperta
 from . import numeri_in_ordine  # «un numero davanti, in ordine di data»: la data sta scritta dentro, e l'ordine lo fa il codice
@@ -5536,6 +5537,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         libera = modo == "ignora" or not delicata and not da_vedere and (bool(a.get("nati_da")) or (pronti_fogli.l_ha_chiesto(a.get("che"), estranei.intera(stato)) if azione == "foglio" else lavoro_pc.l_ha_chiesto(azione, estranei.intera(stato)))) and await _file_sottinteso(stato, modo, azione)
         if stampa or not libera:
             prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa or azione == "cestina" else 40)
+            if nuova := dove_scriverlo.da_creare(azione, prova, estranei.intera(stato)):   # la cartella detta dall'utente non c'e' ancora
+                a["in"] = nuova
+                prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=40)
             if not prova.get("ok"):
                 return _errore_del_pc(pc, prova)
             if not prova.get("prova"):  # non c'era niente da fare
@@ -5554,6 +5558,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             if no:
                 return no
     esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=300)
+    if nuova := dove_scriverlo.da_creare(azione, esito, estranei.intera(stato)):
+        a["in"] = nuova
+        esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=300)
     if not esito.get("ok"):
         dubbio = " Potrebbe averlo fatto lo stesso: guarda con pc_file_leggi prima di riprovare." if "non ha risposto" in str(esito.get("errore")) else ""
         return _errore_del_pc(pc, esito) + dubbio
@@ -6811,6 +6818,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         vista = await _un_gesto(stato, pc, altra[0], altra[1], modo)
         if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             esito = f"Nella scheda che era aperta non c'e' niente con «{str(argomenti['cerca'])[:60]}». Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{vista}"
+    elif nome == "pc_elementi" and argomenti.get("cerca"):
+        esito += await cartella_aperta.fra_i_file(esito, argomenti["cerca"], estranei.intera(stato), lambda a: _esegui_file(stato, "pc_file_leggi", {**a, "pc": pc["nome"]}))
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
     campi_spenti.segna(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
@@ -6825,6 +6834,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         esito += quanto_in_tutto.della_pagina(stato, nome, esito)
     if nome == "pc_apri":
         esito = await _letto_senza_aprirlo(stato, pc, esito)
+        esito = await cartella_aperta.coi_file(esito, estranei.intera(stato), lambda a: _esegui_file(stato, "pc_file_leggi", {**a, "pc": pc["nome"]}))
         non_chiesto.manca(stato, str(argomenti.get("cosa") or ""), esito, estranei.chiesto(stato))
     esito += tornato + elenco_di_prima.nota(stato, nome, argomenti, esito)
     non_chiesto.aperto(stato, nome, argomenti, esito)

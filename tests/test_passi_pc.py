@@ -284,5 +284,34 @@ for no_ in ("NON SCELTO: «10:30» non e' l'ora che ha detto l'utente, che e' al
     detto_ = _io.run(_P.esegui({"quaderno": _G.Quaderno("x")}, {"dove": "browser", "mano": 1, "passi": [{"fai": "scegli", "nome": "Orario", "testo": "10:30"}, {"fai": "clicca", "nome": "Avanti"}, {"fai": "clicca", "nome": "Conferma"}]}, uno_))
     ver(fatti_ == ["Orario"] and detto_.startswith("FERMO AL GESTO 1 DI 3") and no_ in detto_, f"si ferma la fila: {no_[:30]}", (fatti_, detto_[:300]))
 
+# ---- un clic che non serviva non ferma la fila (26/12/2026, con un'AI vera): «clicca Zona» e poi «scegli Zona B»; «Prenota» messo prima dei campi
+_TENDINA = "Errore: «Zona» è un menu a tendina: non si apre col clic, si sceglie con pc_browser_scrivi (stesso numero e nome) mettendo in «testo» una delle voci che vedi nell'elenco: «Zona A», «Zona B»."
+_PRIMA = ("NON PREMUTO: prima controlla. «Prenota» non e' ancora partito, perche' quello che ha detto l'utente non e' finito tutto al suo posto. Campi ancora vuoti: «Nome e cognome», «Telefono». "
+          "Detto dall'utente e non scritto da nessuna parte: «Lidia».")
+
+
+def due_(passi, risposte):
+    fatti_ = []
+
+    async def uno_(stato, nome, a):
+        fatti_.append((nome, a.get("nome"), a.get("testo")))
+        r = risposte.get(a.get("nome"), "Fatto.")
+        return (r.pop(0) if len(r) > 1 else r[0]) if isinstance(r, list) else r
+    return fatti_, _io.run(_P.esegui({"quaderno": _G.Quaderno("x")}, {"dove": "browser", "mano": 1, "passi": passi}, uno_))
+
+
+f_, d_ = due_([{"fai": "clicca", "nome": "Zona"}, {"fai": "scegli", "nome": "Zona", "testo": "Zona B"}, {"fai": "scrivi", "nome": "Targa", "testo": "GU 482 KL"}], {"Zona": [_TENDINA, "Scelto «Zona B» in «Zona»."]})
+ver([x[1] for x in f_] == ["Zona", "Zona", "Targa"] and d_.startswith("FATTI 3 GESTI SU 3") and "non serviva" in d_, "«clicca Zona» e poi «scegli Zona B»: si va avanti", (f_, d_))
+f_, d_ = due_([{"fai": "clicca", "nome": "3. menu a tendina: Zona"}, {"fai": "scegli", "nome": "Zona", "testo": "Zona B"}], {"3. menu a tendina: Zona": _TENDINA})
+ver(len(f_) == 2 and d_.startswith("FATTI 2"), "anche se il nome e' la riga dell'elenco", (f_, d_))
+f_, d_ = due_([{"fai": "clicca", "nome": "Zona"}, {"fai": "scrivi", "nome": "Targa", "testo": "GU 482 KL"}], {"Zona": _TENDINA})
+ver(len(f_) == 1 and d_.startswith("FERMO AL GESTO 1 DI 2"), "se dopo non sceglie niente li', si ferma e lo dice", (f_, d_))
+f_, d_ = due_([{"fai": "clicca", "nome": "Prenota"}, {"fai": "scrivi", "nome": "Nome e cognome", "testo": "Lidia Moretti"}, {"fai": "scrivi", "nome": "Telefono", "testo": "333 5550116"}], {"Prenota": [_PRIMA, "Cliccato «Prenota»."]})
+ver([x[1] for x in f_] == ["Prenota", "Nome e cognome", "Telefono", "Prenota"] and d_.startswith("FATTI 4 GESTI SU 4") and "prima vanno riempiti i campi" in d_, "«Prenota» prima dei campi: si riempiono, e si preme in fondo", (f_, d_))
+f_, d_ = due_([{"fai": "clicca", "nome": "Prenota"}, {"fai": "scrivi", "nome": "Nome e cognome", "testo": "Lidia Moretti"}, {"fai": "scrivi", "nome": "Telefono", "testo": "333 5550116"}, {"fai": "clicca", "nome": "Prenota"}], {"Prenota": [_PRIMA, "Cliccato «Prenota»."]})
+ver([x[1] for x in f_] == ["Prenota", "Nome e cognome", "Telefono", "Prenota"], "se in fondo c'e' gia', non si preme due volte", f_)
+f_, d_ = due_([{"fai": "clicca", "nome": "Prenota"}, {"fai": "scrivi", "nome": "Nome e cognome", "testo": "Lidia Moretti"}], {"Prenota": _PRIMA})
+ver(len(f_) == 1 and "NON PREMUTO" in d_, "se un campo resta vuoto lo stesso, si ferma", (f_, d_))
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

@@ -856,13 +856,37 @@ def _gruppo(t: str, base: Path | None, a: dict) -> list[Path]:
         andati = {x[1] for c in _FATTI.get(insieme.chat_adesso() or "", []) if c.get("che") in ("sposta", "rinomina") for x in c.get("coppie") or [] if x[0] and Path(x[0]).parent == dove and _va_bene(Path(x[0]).name, nome) and os.path.lexists(x[1])}
         if andati:   # «*.pdf» in Cantieri, che Jack ha gia' messo in Carte: dirgli solo «non c'e' niente» gli fa credere che non ci fossero (25/12/2026)
             raise Errore(f"In {bella(dove)} non c'e' piu' niente come «{nome}»: {_quanti(len(andati), 'file', 'file')} l'hai gia' messo tu in {', '.join(sorted({bella(Path(x).parent) for x in andati})[:4])}. Li'{_che_c_e(dove)}.")
-        raise Errore(f"In {bella(dove)} non c'e' niente come «{nome}»: li'{_che_c_e(dove)}.")
+        # «Documenti/*opere.xlsx», e sta in Documenti/Mostra (26/12/2026)
+        sotto = [] if len(re.findall(r"[^\W_]", re.sub(r"\.\w{1,5}\Z", "", nome))) < 3 else [bella(Path(v["p"])) for v in _gira([dove], lambda n, _p: _va_bene(n, nome), massimo=30, tempo=2.0)[0]]
+        if len(sotto) == 1 and str(a.get("azione") or "") == "leggi":
+            return [Path(v["p"]) for v in _gira([dove], lambda n, _p: _va_bene(n, nome), massimo=1, tempo=2.0)[0]]
+        raise Errore(f"In {bella(dove)} non c'e' niente come «{nome}»: li'{_che_c_e(dove)}." + (f" Ma piu' dentro si': {', '.join(sotto[:6])}{' e altri' if len(sotto) > 6 else ''}." if sotto else ""))
     return [v["p"] for v in _in_ordine(voci, str(a.get("ordina") or ""))]
+
+
+def _uno_solo(dove: Path | None, e_quello) -> Path | None:
+    """Il file che va bene, se ce n'e' uno solo: in quella cartella, o (None) in tutte quelle dell'utente."""
+    try:
+        trovati = ([v["p"] for v in _dentro(dove) if not v["d"] and e_quello(v["n"], v["p"])] if dove is not None
+                   else [v["p"] for v in _gira(cartelle().values(), lambda n, p: e_quello(n, p) and not p.is_dir())[0]])
+    except (Errore, OSError):
+        return None
+    return trovati[0] if len(trovati) == 1 else None
+
+
+def _senza_segni(dove: Path | None, detto: str) -> Path | None:
+    """«mare dinverno.txt», e si chiama «mare d'inverno.txt»: le stesse lettere e gli stessi numeri, cambiano solo spazi, apostrofi e trattini (26/12/2026)."""
+    nome = re.split(r"[\\/]", detto)[-1]
+    solo, numeri = (lambda n: re.sub(r"[\W_]+", "", piatto(n))), (lambda n: re.findall(r"\d+", n))
+    vero = (lambda n: n) if Path(nome).suffix else (lambda n: Path(n).stem)
+    return _uno_solo(dove, lambda n, _p: solo(vero(n)) == solo(nome) and numeri(vero(n)) == numeri(nome)) if len(solo(nome)) >= 6 else None
 
 
 def _voleva_dire(dove: Path | None, detto: str, a: dict) -> Path | None:
     """«photo-nonna.zip» non c'e', ma l'utente ha scritto «foto-nonna.zip», ed e' li': un'AI piccola i nomi li traduce, o ci sbaglia una lettera (25/12/2026). Solo se le parole del nome
     vero le ha dette tutte l'utente e quelle dell'AI no, i numeri sono gli stessi, il tipo pure, ed e' uno solo. dove=None: in tutte le cartelle dell'utente."""
+    if vero := _senza_segni(dove, detto):
+        return vero
     sue = {piatto(x) for x in a.get("parole_sue") or [] if isinstance(x, str)}
     ceppo, tipo = Path(re.split(r"[\\/]", detto)[-1]).stem, Path(detto).suffix.lower()
     pezzi = lambda n: re.findall(r"[^\W\d_]+|\d+", piatto(n))  # noqa: E731
@@ -874,12 +898,7 @@ def _voleva_dire(dove: Path | None, detto: str, a: dict) -> Path | None:
         vero, suo = Path(n).stem, Path(n).suffix.lower()
         return suo == tipo and any(len(x) > 2 for x in pezzi(vero)) and all(x in sue for x in pezzi(vero)) and numeri(vero) == numeri(ceppo) and (
             difflib.SequenceMatcher(None, piatto(vero), piatto(ceppo)).ratio() >= 0.7)
-    try:
-        trovati = ([v["p"] for v in _dentro(dove) if not v["d"] and e_quello(v["n"], v["p"])] if dove is not None
-                   else [v["p"] for v in _gira(cartelle().values(), lambda n, p: e_quello(n, p) and not p.is_dir())[0]])
-    except (Errore, OSError):
-        return None
-    return trovati[0] if len(trovati) == 1 else None
+    return _uno_solo(dove, e_quello)
 
 
 def _dappertutto(t: str, cambiare: bool) -> Path:
@@ -2164,7 +2183,7 @@ def cambia_testo(a: dict) -> dict:
     """Una parola, un importo o una frase diversa dentro a uno o piu' file che ci sono gia': il resto non si tocca (vedi cambia_parole)."""
     cerca, nuovo = str(a.get("cerca") or "").strip(), str(a.get("testo") or "").strip("\r\n")
     if not cerca:
-        raise Errore("Manca «cerca»: le parole da cambiare, com'e' scritto adesso nel file.")
+        raise Errore("Manca «cerca»: le parole da cambiare, com'e' scritto adesso nel file." + (" Se in «testo» c'e' il file intero, riscritto: azione «scrivi», con «sostituisci»: true." if nuovo.count("\n") > 1 or len(nuovo) > 200 else ""))
     if not nuovo.strip() and str(a.get("togli")).lower() not in _SI:
         raise Errore("Manca «testo»: che cosa ci va al posto di quelle parole. Se invece vanno tolte e basta: «togli»: true. Se la riga va spostata sotto a un altro titolo: azione «sposta_righe», "
                      f"«righe»: [{{\"riga\": \"{cerca[:60]}\", \"sotto\": \"il titolo del gruppo dove va\"}}].")
@@ -2304,6 +2323,8 @@ def salva_foto(img, dove: str, nome: str = "") -> dict:
 
 def crea_cartella(a: dict) -> dict:
     """Una o piu' cartelle: «in» = «Desktop/Lavoro/2026», oppure «in» = dove e i nomi in «nomi» (o in «file»)."""
+    if str(a.get("cartella") or "").strip() and re.fullmatch(r"[^\\/]+", str(a.get("in") or "").strip()) and not nota(str(a["in"])) and not _elenco_di(a.get("nomi")):   # «cartella»: Desktop/Uncinetto, «in»: Schemi (26/12/2026)
+        a = {**a, "in": a["cartella"], "nomi": [a["in"]]}
     dove, nomi = next((str(a[k]) for k in ("in", "cartella") if str(a.get(k) or "").strip()), ""), [*_elenco_di(a.get("nomi")), *_elenco_di(a.get("file"))]
     if dove and nomi:
         base = cartella(dove, creare=True)

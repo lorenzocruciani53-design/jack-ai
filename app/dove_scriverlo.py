@@ -31,6 +31,15 @@ _ALTROVE = re.compile(rf"\b(?:sul(?:la)?|nel(?:la)?|nei|on|auf|im|sur|dans|en|no
 _DOPO_IL_NOME = re.compile(rf"\A[»\"”]?\s{{0,3}},?\s{{0,3}}(?:(?:e|ma|che|and)\s)?(?:(?:va|vada|mettil[oa]|salval[oa]|tienil[oa]|lo voglio|la voglio|sempre|anche|anch['’]esso|da mettere|da salvare|put it|save it)\s){{0,2}}{_IN}\s{{1,3}}{_UNA_CARTELLA}{_CHIAMATA}\s{{1,3}}{_QUALE.format('y')}", _I)
 
 
+_PER_CREARLA = re.compile(r"Non trovo una cartella «([^«»\n]{1,120})»[^\n]{0,300}Per crearla scrivi dove: «([^«»\n]{1,300})»")
+
+
+def da_creare(azione: str, esito: dict, chiesto) -> str:
+    """«Mettili in una cartella Agende», e non c'e' ancora: il PC dice dove starebbe, accanto ai file. Se quella cartella l'ha nominata l'utente si crea li'; "" = no."""
+    m = _PER_CREARLA.search(str((esito or {}).get("errore") or "")) if azione in ("sposta", "copia") and not (esito or {}).get("ok") else None
+    return m[2] if m and re.search(rf"(?<!\w){re.escape(liscio(m[1]).strip())}(?!\w)", liscio(str(chiesto or "")[:6000])) else ""
+
+
 def _nome(m, quale: str) -> str:
     return next((" ".join(m[quale + k].split()) for k in "abcd" if m[quale + k]), "").strip(" '’.")
 

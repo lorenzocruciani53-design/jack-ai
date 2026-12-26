@@ -132,5 +132,14 @@ chk("col primo gesto Jack sa che cosa era gia' aperto", "«Posta»; «Gestionale
 chk("e una volta sola", ai_router._finestre_all_inizio(st, "pc_clicca", "ok") == "")
 chk("nel suo browser non serve, e resta per dopo", ai_router._finestre_all_inizio({"finestre_inizio": ["a"]}, "pc_browser_apri", "ok") == "")
 
+# ---- «cedolino.pdf -> 2025-10 busta paga.pdf», tutti e due in «file» (26/12/2026, con un'AI vera: tre volte «quel file non c'e'»)
+_FILE = lambda a: s.con_i_nomi_giusti("pc_file_cambia", a, ai_router.TOOLS_SISTEMA)  # noqa: E731
+u = _FILE({"azione": "rinomina", "cartella": "Documenti/Buste paga", "file": ["cedolino (1).pdf -> 2025-12 busta paga.pdf", "documento 12.pdf -> lascia", "LUL_000381.pdf → 2025-11 busta paga.pdf"]})
+chk("i nomi nuovi con la freccia", u.get("file") == ["cedolino (1).pdf", "LUL_000381.pdf"] and u.get("nomi") == ["2025-12 busta paga.pdf", "2025-11 busta paga.pdf"], u)
+u = _FILE({"azione": "rinomina", "file": '["a.pdf => b.pdf"]'})
+chk("anche se l'elenco e' scritto come testo", u.get("file") == ["a.pdf"] and u.get("nomi") == ["b.pdf"], u)
+for dati in ({"azione": "rinomina", "file": ["a.pdf", "b.pdf -> c.pdf"]}, {"azione": "rinomina", "file": ["a.pdf -> b.pdf"], "nomi": ["z.pdf"]}, {"azione": "sposta", "file": ["a.pdf -> Fatture"]}, {"azione": "rinomina", "file": ["a.pdf -> resta com'e'"]}):
+    chk(f"cosi' non si tocca: {dati}", _FILE(dati) == dati, _FILE(dati))
+
 print("\nTUTTO OK" if all(andati) else "\nQUALCOSA NON VA")
 sys.exit(0 if all(andati) else 1)

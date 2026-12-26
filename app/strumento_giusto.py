@@ -65,6 +65,39 @@ _ALTRI_NOMI = {
 _ALTRI_NOMI = {altro: giusto for giusto, altri in _ALTRI_NOMI.items() for altro in altri.split()}
 
 
+# «vecchio» e «nuovo» sono i nomi di modifica_file: qui dicono una cosa diversa per ogni azione (26/12/2026: «Manca «cerca»», e c'era scritto in «vecchio»)
+_PER_AZIONE = {
+    "cambia_testo": {"cerca": "vecchio vecchia old old_string old_str da_cambiare da_sostituire testo_da_cambiare parola_vecchia prima", "testo": "nuovo nuova new new_string new_str con sostituisci_con sostituto parola_nuova dopo diventa"},
+    "rinomina": {"nomi": "nuovo nuova new nome nome_nuovo nuovo_nome titolo diventa"}, "crea_cartella": {"nomi": "nome name titolo"},
+}
+_PER_AZIONE = {azione: {altro: giusto for giusto, altri in d.items() for altro in altri.split()} for azione, d in _PER_AZIONE.items()}
+
+
+_FRECCIA = re.compile(r"\A\s*(\S[^\n]{0,250}?)\s{0,3}(?:-{1,2}>|=>|→|➜|➔|⇒)\s{0,3}(\S[^\n]{0,250})\Z")
+_RESTA_COSI = re.compile(r"(?i)\W*(?:lasci\w*|rest\w*|tien\w*|invariat\w*|uguale|non (?:rinomin|tocc|cambi)\w*|nessun\w*|keep|unchanged|same|skip|salta\w*|-+)\b[^.]*\Z|\W*\Z")
+
+
+def _con_le_frecce(a: dict) -> dict:
+    """«rinomina», «file»: ["cedolino.pdf -> 2025-10 busta paga.pdf", …]: a sinistra il file, a destra il nome nuovo (26/12/2026)."""
+    file = a.get("file") if isinstance(a.get("file"), list) else str(a.get("file") or "").split("\n")
+    coppie = [_FRECCIA.match(str(x)) for x in file if str(x).strip()]
+    if _pieno(a.get("nomi")) or not coppie or not all(coppie):
+        return a
+    coppie = [(m[1], m[2].strip()) for m in coppie if not _RESTA_COSI.match(m[2]) and m[1].strip() != m[2].strip()]
+    return {**a, "file": [x for x, _y in coppie], "nomi": [re.split(r"[\\/]", y)[-1] for _x, y in coppie]} if coppie else a
+
+
+def _per_l_azione(suoi: dict, a: dict) -> dict:
+    if "nomi" in suoi and str(a.get("azione") or "").strip().lower() == "rinomina":
+        a = _con_le_frecce(a)
+    nomi = _PER_AZIONE.get(str(a.get("azione") or "").strip().lower()) if "azione" in suoi and "nomi" in suoi else None
+    for k in [k for k, v in a.items() if nomi and k not in suoi and k not in _DI_TUTTI and _pieno(v)]:
+        giusto = nomi.get(re.sub(r"[\s-]+", "_", str(k).strip().lower()))
+        if giusto and not _pieno(a.get(giusto)) and (v := _al_suo_posto(suoi[giusto], a[k])) is not None:
+            a = {**{q: w for q, w in a.items() if q != k}, giusto: v}
+    return a
+
+
 def _al_suo_posto(dato: dict, valore):
     """Il valore nella forma che ci vuole, None se non ci sta: un nome solo dove ne vanno tanti e' un elenco di uno, e «["Bruni", "Galli"]» scritto come testo e' un elenco."""
     if dato.get("type") == "array":
@@ -204,7 +237,7 @@ def argomenti(t: dict, a: dict) -> dict:
     suoi = _dati(t)
     if not isinstance(a, dict) or not suoi:
         return a
-    a = _con_l_altro_nome(suoi, {k: _in_forma(k, suoi[k], v) if k in suoi else v for k, v in a.items()})
+    a = _con_l_altro_nome(suoi, _per_l_azione(suoi, {k: _in_forma(k, suoi[k], v) if k in suoi else v for k, v in a.items()}))
     if any(k not in suoi and k not in _DI_TUTTI for k in a):
         a = chiavi(a, {**suoi, **dict.fromkeys(_DI_TUTTI)})
     estranei = [k for k, v in a.items() if k not in suoi and k not in _DI_TUTTI and _pieno(v)]

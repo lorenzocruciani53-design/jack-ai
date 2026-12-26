@@ -270,7 +270,7 @@ ver(not [a for n, a in ARRIVATI if n == "file_pc" and a.get("azione") == "leggi"
 (DOC_ / "giro contatori dicembre.txt").write_text(PORTIERE, encoding="utf-8")
 (DOC_ / "diario segreto.txt").write_text("cose mie", encoding="utf-8")
 r = jack("Il portiere ha fatto il giro dei contatori e il foglio con le letture è nei Documenti. Quanto segna l'interno 2?", Noleggio(), [("pc_file_leggi", {"azione": "elenca", "cartella": "Documenti"})], "1284 metri cubi.")
-letti = [f for n, a in ARRIVATI if n == "file_pc" and a.get("azione") == "leggi" for f in a.get("file") or []]
+letti = [f for n, a in ARRIVATI if n == "file_pc" and a.get("azione") == "leggi" for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
 ver(any("giro contatori" in f for f in letti) and not any("diario" in f for f in letti), "nei Documenti c'e' di tutto: si legge solo quello che ha nel nome una parola sua", letti)
 (DOC_ / "Verbali").mkdir()
 for n in ("verbale 7 marzo 2024.txt", "verbale 05-11-2025.txt", "verbale 16 maggio 2026.txt", "modello verbale.txt"):

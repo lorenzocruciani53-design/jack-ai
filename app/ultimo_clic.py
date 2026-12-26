@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, controllo_finale, elenco_visto, ha_risposto, lo_ammette, mai_salvato, parole_pc, pc_pagina
+from . import azioni_pc, elenco_visto, ha_risposto, lo_ammette, mai_salvato, parole_pc, pc_pagina
 
 _PREMI = re.compile(r"(?i)\b(?:clicc(?:a|hi|are|aci)|prem(?:i|a|ere|ilo)|schiaccia(?:re)?|tocca(?:re)?|seleziona(?:re)?|(?<!la )conferm(?:a|i|are)|click|press|hit|tap|confirm|select|klicke?n?|drücke?n?|tippe?n?|bestätigen?|cliqu(?:e|ez|er)|"
                     r"appu(?:ie|yez|yer)|confirm(?:e|ez|er|a|ar)|puls(?:a|e|ar)|ha(?:z|ga|cer) clic|presion(?:a|e|ar)|clicar?|carreg(?:a|ue|ar)|pression(?:e|ar))\b[^.!?\n§]{0,60}§")
