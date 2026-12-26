@@ -4,6 +4,7 @@ import json
 import pathlib
 import sys
 import threading
+import time
 import types
 
 RADICE = pathlib.Path(__file__).resolve().parents[1]
@@ -135,6 +136,7 @@ class Schermo:
 
     def __init__(self, vista=lambda: None, quanto=1.0):
         self.vista, self.quanto, self.sopra, self.veri, self.stili = vista, quanto, lambda x, y: 1, [None], {}
+        self.davanti, self.fuoco = 1, 0   # la finestra in primo piano, e il riquadro dove finiscono i tasti
 
     def SetThreadDpiAwarenessContext(self, quale):
         self.veri.append(quale)
@@ -153,6 +155,19 @@ class Schermo:
 
     def GetWindowLongW(self, h, _):
         return self.stili.get(h, 0)
+
+    def GetForegroundWindow(self):
+        return self.davanti
+
+    def GetWindowThreadProcessId(self, *_):
+        return 5
+
+    def GetGUIThreadInfo(self, _, f):
+        f._obj.fuoco = self.fuoco
+        return 1
+
+    def IsChild(self, padre, figlio):
+        return figlio == padre * 10   # il motore disegna in una finestra dentro la sua
 
 
 def finestra():
@@ -179,6 +194,14 @@ def apri(s, url):
     if m := x["v"].CoreWebView2:
         m.arriva(sb.indirizzo(url))
     return x
+
+
+def chiede(s, x, url="https://altro.it/", **cose):
+    """Il sito della scheda x vuole aprirne un'altra (un link, window.open). Ritorna la sua richiesta."""
+    r = types.SimpleNamespace(**{"Uri": url, "Handled": False, "IsUserInitiated": True, "NewWindow": None,
+                                 "GetDeferral": lambda: types.SimpleNamespace(Complete=lambda: None), **cose})
+    x["v"].CoreWebView2.NewWindowRequested(None, r)
+    return r
 
 
 def mani(s, fai, x, **c):
@@ -227,6 +250,29 @@ ver(mani(s, "dove", x) == {} and mani(s, "dove", altra).get("dpr"), "e risponde 
 s.finestra.native.WindowState = "Minimized"
 ver(mani(s, "dove", altra) == {}, "niente con la finestra ridotta a icona")
 s.finestra.native.WindowState = "Normal"
+
+# ---------------------------------------------------------------- l'utente sta scrivendo proprio li'?
+u.fuoco = altra["v"].mano * 10
+ver(mani(s, "scrive", altra) == {"si": True}, "l'utente scrive nella pagina davanti")
+ver(mani(s, "scrive", x) == {"si": False}, "non in quella dietro")
+u.davanti = 9
+ver(mani(s, "scrive", altra) == {"si": False}, "e non se intanto e' in un altro programma")
+u.davanti, u.fuoco = 1, s.finestra.native.webview.mano * 10
+ver(mani(s, "scrive", altra) == {"si": False}, "ne' se sta scrivendo in chat")
+
+# ---------------------------------------------------------------- la scheda nata dal clic di Jack, non quella che aveva aperto l'utente
+s, d = nuove()
+x = apri(s, "https://verdolini.it/risultati")
+chiede(s, x)
+dal = time.time() + 0.001
+time.sleep(0.02)
+ver(mani(s, "figlia", x, dal=dal) == {} and mani(s, "figlia", x) == {}, "una scheda aperta prima del gesto e' dell'utente: non si da', e si scorda")
+chiede(s, x)
+nata = s.schede[s.scelta["c"]]
+ver(mani(s, "figlia", x, dal=dal) == {"bersaglio": nata["bersaglio"]}, "quella nata dal gesto si'")
+ver(mani(s, "figlia", x, dal=dal) == {}, "una volta sola")
+chiede(s, x)
+ver(mani(s, "figlia", x).get("bersaglio"), "e senza dire da quando, come prima")
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

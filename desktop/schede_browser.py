@@ -48,12 +48,18 @@ def indirizzo(scritto) -> str:
     return "https://www.google.com/search?q=" + quote_plus(t)
 
 
+class _Fuoco(ctypes.Structure):   # GUITHREADINFO: in quale riquadro finiscono i tasti
+    _fields_ = [("cbSize", W.DWORD), ("flags", W.DWORD), *((x, W.HWND) for x in ("attiva", "fuoco", "mouse", "menu", "sposta", "cursore")), ("dove", W.RECT)]
+
+
 @functools.lru_cache(maxsize=1)
 def _windows():
     """Le domande a Windows che servono qui, in una copia nostra: dire i tipi su quella di tutti (ctypes.windll) li cambierebbe anche a pywebview."""
     u, mano = ctypes.WinDLL("user32"), ctypes.c_void_p
     for nome, torna, vuole in (("GetWindowRect", W.BOOL, (mano, mano)), ("WindowFromPoint", mano, (W.POINT,)), ("GetAncestor", mano, (mano, W.UINT)),
-                               ("GetWindowLongW", ctypes.c_long, (mano, ctypes.c_int)), ("SetThreadDpiAwarenessContext", mano, (mano,))):
+                               ("GetWindowLongW", ctypes.c_long, (mano, ctypes.c_int)), ("GetForegroundWindow", mano, ()), ("IsChild", W.BOOL, (mano, mano)),
+                               ("GetWindowThreadProcessId", W.DWORD, (mano, mano)), ("GetGUIThreadInfo", W.BOOL, (W.DWORD, mano)),
+                               ("SetThreadDpiAwarenessContext", mano, (mano,))):
         if f := getattr(u, nome, None):   # l'ultima manca nei Windows di prima del 2016
             f.restype, f.argtypes = torna, vuole
     return u
@@ -209,7 +215,7 @@ class Schede:
             r.Handled = True
             return
         try:
-            s["figlia"] = self._nuova(s["chat"], str(r.Uri or ""), ospite=r, jack=time.time() - s["jack"] < LAVORO)
+            s["figlia"] = self._nuova(s["chat"], str(r.Uri or ""), ospite=r, jack=time.time() - s["jack"] < LAVORO), time.time()
         except ValueError:
             r.Handled = True
 
@@ -297,6 +303,14 @@ class Schede:
                 if not sopra or u.GetWindowLongW(sopra, -20) & _CORNICE != _CORNICE:
                     return {}
         return {"x": r.left, "y": r.top, "w": w, "h": h, "dpr": w / v.Width * self.scala * v.ZoomFactor}
+
+    def _scrive(self, s: dict) -> bool:
+        """L'utente ha la tastiera proprio in quella pagina? Non basta che Jack sia davanti: di solito scrive in chat, e li' Jack va avanti."""
+        v, u, f = s["v"], _windows(), _Fuoco(ctypes.sizeof(_Fuoco))
+        casa = self.finestra.native.Handle.ToInt64()
+        if v.Left < 0 or not v.Visible or u.GetForegroundWindow() != casa:
+            return False
+        return bool(u.GetGUIThreadInfo(u.GetWindowThreadProcessId(casa, None), ctypes.byref(f)) and u.IsChild(v.Handle.ToInt64(), f.fuoco))
 
     def _lavora(self, s: dict) -> dict:
         """Jack la sta usando: resta sveglia, e si dice dov'e'."""
@@ -475,12 +489,16 @@ class Schede:
             if s["chat"] == self.chat and self.mostra:
                 self.dillo({"che": "apri", "chat": s["chat"]})
             return {"ok": True}
-        if s and fai == "figlia":   # il clic di Jack ha aperto una scheda? Si dice una volta sola
-            if nata := s.pop("figlia", None):
-                nata["pronta"].wait(8)
-            return {"bersaglio": nata["bersaglio"]} if nata and nata["n"] in self.schede else {}
+        if s and fai == "figlia":   # il clic di Jack ha aperto una scheda? Si dice una volta sola. Una nata prima di «dal» l'ha aperta l'utente: e' sua
+            nata, quando = s.pop("figlia", None) or (None, 0.0)
+            if not nata or quando < float(c.get("dal") or 0):
+                return {}
+            nata["pronta"].wait(8)
+            return {"bersaglio": nata["bersaglio"]} if nata["n"] in self.schede else {}
         if s and fai == "lavora":
             return self._fa(lambda: self._lavora(s))
         if s and fai == "dove":   # la sola domanda: non tiene sveglia la scheda e non ridisegna la striscia
             return self._fa(lambda: self._dove(s), 1)
+        if s and fai == "scrive":
+            return {"si": self._fa(lambda: self._scrive(s), 1)}
         return {}

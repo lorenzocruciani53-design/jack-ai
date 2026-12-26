@@ -98,9 +98,16 @@ def mostra(bersaglio: str) -> bool:
     return bool((chiedi({"fai": "mostra", "bersaglio": bersaglio}, 5) or {}).get("ok"))
 
 
-def figlia(bersaglio: str) -> str:
-    """La scheda aperta adesso da quella pagina (un link «in una scheda nuova»), se ce n'e' una."""
-    return str((chiedi({"fai": "figlia", "bersaglio": bersaglio}) or {}).get("bersaglio") or "")
+def scrive_l_utente(bersaglio: str) -> bool:
+    """L'utente sta usando proprio quella pagina: la finestra di Jack in primo piano, la scheda davanti e la tastiera dentro di lei (non nella
+    chat). Se la finestra non risponde subito: no, Jack non si ferma per niente."""
+    return bool((chiedi({"fai": "scrive", "bersaglio": bersaglio}, 0.5) or {}).get("si"))
+
+
+def figlia(bersaglio: str, dal: float = 0.0) -> str:
+    """La scheda aperta da quella pagina (un link «in una scheda nuova»), se ce n'e' una. «dal»: time.time() di quando e' cominciato il gesto;
+    una nata prima l'aveva aperta l'utente, e resta sua."""
+    return str((chiedi({"fai": "figlia", "bersaglio": bersaglio, "dal": dal}) or {}).get("bersaglio") or "")
 
 
 def chiudi_scheda(bersaglio: str) -> bool:
