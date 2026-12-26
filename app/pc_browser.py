@@ -1703,6 +1703,72 @@ def _misura(m: dict, quale: str) -> str:
     return f"la pagina e' larga come su un {quale}"
 
 
+# La pagina di un programma in prova, guardata da sola come farebbe una persona: larga come un computer e come un telefono (26/12/2026). Misure,
+# non pareri: esce di lato, immagini che non ci sono, pulsanti coperti, scritte che non si leggono.
+_CONTROLLA_JS = r"""/*jack:controlla*/((telefono) => {
+  // clientWidth: su un telefono, se la pagina esce di lato, innerWidth si allarga con lei
+  const W = document.documentElement.clientWidth, trovati = [], doc = document.scrollingElement || document.documentElement;
+  const vede = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && +s.opacity > 0.05 && !e.closest("[aria-hidden=true]"); };
+  const nome = (e) => { const t = (e.innerText || e.alt || e.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 30);
+    return "<" + e.tagName.toLowerCase() + (e.id ? "#" + e.id : typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : "") + ">" + (t ? " «" + t + "»" : ""); };
+  const di = (che, lista, dice) => { if (lista.length) trovati.push(che + ": " + lista.slice(0, 4).map(dice || nome).join("; ") + (lista.length > 4 ? " e altri " + (lista.length - 4) : "")); };
+  const tutti = [...document.body.querySelectorAll("*")].slice(0, 4000), visti = tutti.filter(vede);
+  if (telefono && W > 500) trovati.push("la pagina resta larga come su un computer: manca <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+  if (!document.body.innerText.trim() && !visti.some((e) => /^(IMG|SVG|CANVAS|VIDEO|IFRAME)$/i.test(e.tagName))) trovati.push("la pagina e' vuota");
+  if (doc.scrollWidth > W + 2) {
+    const chiuso = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return true; return false; };
+    const fuori = visti.filter((e) => e.getBoundingClientRect().right > W + 2 && !chiuso(e));
+    const primi = fuori.filter((e) => !fuori.some((x) => x !== e && x.contains(e)));
+    trovati.push("la pagina esce di lato di " + (doc.scrollWidth - W) + " px" + (primi.length ? ", per colpa di " + primi.slice(0, 4).map(nome).join("; ") : ""));
+  }
+  di("immagini che non si vedono", [...document.images].filter((i) => i.complete && !i.naturalWidth && (i.currentSrc || i.src)), (i) => nome(i) + " " + (i.getAttribute("src") || "").slice(0, 60));
+  const tocca = visti.filter((e) => e.matches("button,a[href],input:not([type=hidden]),select,textarea"));
+  di("coperti da un altro elemento", tocca.filter((e) => { const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    if (x < 0 || y < 0 || x >= W || y >= innerHeight) return false; const s = document.elementFromPoint(x, y);
+    return s && !e.contains(s) && !s.contains(e) && ![...(e.labels || [])].some((l) => l.contains(s)) && getComputedStyle(e).pointerEvents !== "none"; }));
+  di("scritte tagliate", visti.filter((e) => e.matches("button,a,h1,h2,h3,label,td,th,p,li") && e.innerText.trim() && e.scrollWidth > e.clientWidth + 3 && e.clientWidth && getComputedStyle(e).overflowX === "hidden" && getComputedStyle(e).textOverflow !== "ellipsis"));
+  if (telefono) di("pulsanti troppo piccoli per un dito", tocca.filter((e) => { const r = e.getBoundingClientRect(); return e.matches("button,select,input:not([type=checkbox]):not([type=radio])") && r.height < 18; }));
+  const num = (c) => { const m = /^rgba?\(([^)]+)\)/.exec(c); return m && m[1].split(/[,\s/]+/).map(Number); };
+  const luce = (c) => { const f = (v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  di("scritte che quasi non si leggono (stesso colore dello sfondo)", visti.filter((e) => { if (![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) return false;
+    const s = getComputedStyle(e), c = num(s.color); if (!c || (c[3] ?? 1) < 0.9 || s.backgroundClip === "text" || s.webkitBackgroundClip === "text" || e.matches(":disabled")) return false; let sotto = null;
+    for (let p = e; p; p = p.parentElement) { const q = getComputedStyle(p); if (q.backgroundImage !== "none" || p !== e && /^(absolute|fixed)$/.test(getComputedStyle(e).position)) return false; const b = num(q.backgroundColor); if (b && (b[3] ?? 1) > 0.98) { sotto = b; break; } if (b && b[3] > 0) return false; }
+    const a = luce(c), b = luce(sotto || [255, 255, 255]); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 1.6; }));
+  return trovati;
+})(%s)"""
+
+
+def _controlla(m: dict, ricarica: bool) -> dict:
+    """Che cosa non va nella pagina, su computer e su telefono. Alla fine torna com'era."""
+    pag = _STATO["cdp"].pagina(m["sessione"])
+    if not pag["ascolta"]:
+        return {"ok": True, "testo": "Il controllo della pagina vale solo per un programma in prova su questo PC (localhost).", "controllo": None}
+    if ricarica:
+        pag["errori"].clear()
+        pag["rete"].clear()
+        _cdp("Page.reload", {}, m["sessione"], 20)
+        _pagina_pronta(m)
+    per_misura, era = {}, _js(m, "/*jack:misure*/({w: document.documentElement.clientWidth, y: scrollY})") or {}
+    try:
+        for quale, (w, h) in (("computer", (1280, 800)), ("telefono", _MISURE["telefono"])):
+            _cdp("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 0, "mobile": quale == "telefono"}, m["sessione"], 10)
+            time.sleep(0.35)
+            per_misura[quale] = [str(x)[:400] for x in _js(m, _CONTROLLA_JS % ("true" if quale == "telefono" else "false")) or []]
+    finally:
+        m["misura"], m["scala"] = None, 1
+        if era.get("w") in [w for w, _ in _MISURE.values()]:   # l'aveva messa Jack larga come un telefono: ci resta
+            _misura(m, next(k for k, (w, _) in _MISURE.items() if w == era["w"]))
+        else:
+            _cdp("Emulation.clearDeviceMetricsOverride", {}, m["sessione"], 10)
+            _a_misura(m)
+        _js(m, f"/*jack:torna*/scrollTo(0, {int(era.get('y') or 0)})")
+    male = [f"richiesta non riuscita: {x['metodo']} {_VALORE_LUNGO.sub('=…', x['url'])[:120]} ({x['errore']})" for x in list(pag["rete"].values())
+            if x["errore"] and "ABORTED" not in x["errore"]][:5]   # quelle a cui il server ha detto di no stanno gia' fra gli errori
+    comuni = [x for x in per_misura["computer"] if x in per_misura["telefono"]]
+    righe = [f"- {x}" for x in [*comuni, *male]] + [f"- {'su ' + q if q == 'computer' else 'sul ' + q}: {x}" for q, xs in per_misura.items() for x in xs if x not in comuni]
+    return {"ok": True, "controllo": len(righe) + len(pag["errori"]), "testo": "Pagina guardata su computer e su telefono: " + ("\n" + "\n".join(righe) if righe else "nessun problema nelle misure.")}
+
+
 # Non Google: a un browser comandato da dentro risponde subito con «verifica che non sei un robot» (prova del 21/12). Se lo chiede
 # anche il primo, si passa al secondo: cercare non deve fermarsi li'.
 _RICERCHE = ("https://duckduckgo.com/?q=", "https://www.bing.com/search?q=", "https://www.ecosia.org/search?q=")
@@ -2410,6 +2476,8 @@ def _leggi(m: dict, a: dict) -> dict:
     """Il testo della pagina. Con «cerca» solo i pezzi che ne parlano, in tutta la pagina; con «parte» il seguito di una lunga."""
     if a.get("rete") is True:
         return {"ok": True, "testo": _rete(m)}
+    if a.get("controlla") is True:
+        return _controlla(m, a.get("ricarica") is True)
     dati = _js(m, "/*jack:leggi*/({titolo: document.title, url: location.href})") or {}
     testa = f"Mano {m['numero']}: «{dati.get('titolo') or ''}» ({str(dati.get('url') or '')[:120]})"
     if _js(m, chiama("pdf")) is True:
