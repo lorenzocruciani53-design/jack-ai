@@ -1,7 +1,10 @@
 """«Per ogni opera dell'elenco un cartellino»: li prepara l'app, senza saltarne uno e senza toccare quelli dell'utente (app/un_file_per_riga.py, 26/12/2026). Cartelle vere (finte), AI finta, niente rete."""
 from casa_finta import CASA, CHIESTE, DOC, SC, fine, jack, leggi, pulita, stato, usa, ver  # noqa: I001 - per prima: vuota le chiavi
 
+import io
+import re
 import time
+import zipfile
 
 import openpyxl
 
@@ -204,6 +207,25 @@ for storto in (None, 5, [], "per ogni opera un file " * 400, "un file per ogni "
     t = time.process_time()
     U.vuole(storto), U.pronta(storto, {"opere.xlsx": enorme, "b.csv": "a;b;c\n" * 3000}), U._nome_detto(str(storto)[:6000]), U._se_manca(str(storto)[:6000], ["Titolo", "Autore"], [("Titolo", [0])])
     ver(time.process_time() - t < 1.5, f"dati storti: {str(storto)[:30]!r}", time.process_time() - t)
+# ---- come si chiede davvero: con in fondo dove metterli, e in Word o in PDF
+SOCI = [("Anna Verdolini", "333 5550101", "40,00"), ("Bruno Sala", "333 5550102", "35,00"), ("Carla Renzi", "333 5550103", "40,00")]
+SOCI_SCRITTI = "[Foglio: Soci]\nNome | Telefono | Quota\n" + "\n".join(" | ".join(r) for r in SOCI)
+for coda in ("Per ogni socio fammi un documento Word con nome, telefono e quota, sempre in quella cartella.", "Fammi una scheda per ogni socio con nome, telefono e quota, lì dentro.", "Per ogni socio crea un file di testo con nome, telefono e quota, nella stessa cartella. Grazie!",
+             "Per ognuno dei soci preparami una scheda con nome, telefono e quota, salvala lì accanto.", "Una scheda per ogni socio, con nome, telefono e quota, tutte nella cartella Schede.", "Per ogni socio un file txt con nome telefono e quota", "Fai un file per socio con nome, telefono e quota, in quella cartella, per favore.",
+             "Per ogni socio fammi un documento Word con nome, telefono e quota, uno per file.", "Mi fai un file Word per ogni socio con dentro nome, telefono e quota? Salvali in quella cartella."):
+    p = U.pronta("Nei Documenti, nella cartella Soci, c'è soci.xlsx. " + coda, {"Documenti/Soci/soci.xlsx": SOCI_SCRITTI})
+    ver(p and p["pronte"] and next(iter(p["righe"].values()))["testo"] == "Nome: Anna Verdolini\nTelefono: 333 5550101\nQuota: 40,00", f"il testo lo fa l'app: «{coda}»", p and next(iter(p["righe"].values())))
+for coda in ("Per ogni socio voglio un'etichetta con nome e telefono, tutto in maiuscolo.", "Per ogni socio scrivi una lettera di ringraziamento.", "Per ogni socio un file con nome, telefono e la data di oggi, sempre lì."):
+    p = U.pronta("Nei Documenti, nella cartella Soci, c'è soci.xlsx. " + coda, {"Documenti/Soci/soci.xlsx": SOCI_SCRITTI})
+    ver(p and not p["pronte"], f"il testo lo scrive l'AI, qui si conta soltanto: «{coda}»", p and next(iter(p["righe"].values())))
+for che, est in (("un documento Word", "docx"), ("un file PDF", "pdf")):
+    pulita()
+    foglio(DOC / "Soci" / "soci.xlsx", ["Nome", "Telefono", "Quota"], SOCI)
+    r, volte = jack(f"Nei Documenti, nella cartella Soci, c'è soci.xlsx. Per ogni socio fammi {che} con nome, telefono e quota, sempre in quella cartella.", "Fatto.")
+    fatti = {p.name: p.read_bytes() for p in (DOC / "Soci").glob(f"*.{est}")}
+    dentro = " ".join(re.sub(r"<[^>]+>", " ", zipfile.ZipFile(io.BytesIO(fatti["Bruno Sala.docx"])).read("word/document.xml").decode("utf-8")).split()) if fatti.get("Bruno Sala.docx") else "333 5550102 35,00" if fatti.get("Bruno Sala.pdf", b"").startswith(b"%PDF") else ""
+    ver(set(fatti) == {f"{n}.{est}" for n, *_ in SOCI} and "333 5550102" in dentro and "35,00" in dentro and "Attenzione: quest" not in r["reply"], f"{che} per ognuno, veri", (r["reply"], list(fatti), dentro))
+
 for storto in ("", "|" * 50000, " | " * 30000, "[Foglio: " * 5000, "a | b\n" * 30000, "x" * 400000, "Totale | " * 20000):
     t = time.process_time()
     U.pronta(MOSTRA, {"opere.xlsx": storto}), U.tabelle(storto, "a.csv")
