@@ -1,0 +1,39 @@
+name: Prova novita
+on:
+  push:
+    branches: [prova-pannello]
+permissions:
+  contents: read
+concurrency:
+  group: prova-novita
+  cancel-in-progress: true
+jobs:
+  notifica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with: {python-version: "3.12", cache: pip}
+      - run: python -m pip install --quiet --require-hashes -r requirements.txt
+      - run: python -X utf8 -u scripts/prova_notifica.py
+  tutte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: {parte: [0, 1, 2, 3]}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with: {python-version: "3.12", cache: pip}
+      - run: python -m pip install --quiet --require-hashes -r requirements.txt
+      - env: {SECRET_KEY: prova-ci, TZ: Europe/Rome}
+        run: |
+          esito=0; python tests/esegui_tutti.py $(ls tests/test_*.py | xargs -n1 basename | sed 's/.py$//' | awk 'NR%4==${{ matrix.parte }}') > tutte.txt 2>&1 || esito=$?
+          tail -3 tutte.txt; grep -A8 "^FALLITO" tutte.txt | cut -c1-300 || true
+          echo "::notice::$(tail -1 tutte.txt)"
+          { grep -A6 "^FALLITO" tutte.txt || true; } | cut -c1-500 | head -40 | paste -sd'|' | sed 's/^/::warning::/' 
+          exit $esito
