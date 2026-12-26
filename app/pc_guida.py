@@ -222,6 +222,9 @@ _GUIDA_JS = r"""((J) => {
   const sfondo = (x, y) => {   // il colore dietro a quel punto; null = una foto, o fuori dalla pagina
     let e = J.colpito(x, y); if (!e) return null;
     for (; e; e = su_di(e)) { const s = getComputedStyle(e), c = rgb(s.backgroundColor); if (c) return c; if (s.backgroundImage !== "none") return null; }
+    const corpo = document.body && getComputedStyle(document.body), c = corpo && rgb(corpo.backgroundColor);   // una pagina piu' corta della finestra: anche sotto si vede lo sfondo del suo corpo
+    if (c) return c;
+    if (corpo && corpo.backgroundImage !== "none") return null;
     return matchMedia("(prefers-color-scheme: dark)").matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme) ? [18, 18, 18] : [255, 255, 255];
   };
   const sito_scuro = () => {   // in dodici punti: su un sito scuro la nuvoletta e' chiara, su uno chiaro e' scura
