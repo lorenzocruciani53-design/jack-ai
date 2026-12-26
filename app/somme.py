@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import csv
 import io
+import itertools
 import re
 from collections import Counter
 
-from . import conti_giusti, date_campo
+from . import conti_giusti, date_campo, quale_media
 
 _I = re.IGNORECASE
 _VUOLE = re.compile(r"\bquant[oaie]\b|\btotal\w*|\bsomm[aei]\w{0,4}\b|\bin tutto\b|\bcomplessiv\w*|\bmedi[ao]\b|\briepilog\w*|\bresocont\w*|\bbilanci\w*|\banalizz\w*|\bstatistic\w*|\breport\b|\bhow (?:much|many)\b|\bsum(?:mar\w+)?\b|"
@@ -23,10 +24,14 @@ _DATA = re.compile(r"(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4})(?:[ T]\d{1,2}[:.]\d{2
 _DATA_A_PAROLE = re.compile(r"[^\W\d]{0,12}\.?,? ?\d{1,2}(?:°|\.)?[ -][^\W\d]{3,10}\.?,?[ -](?:\d{4}|\d{2})")
 _DURATA = re.compile(r"(\d{1,3}):([0-5]\d)(?::[0-5]\d)?")
 _NON_SI_SOMMA = re.compile(r"(?:n|nr|num|numero|id|cod|codice|code|#|riga|row|anno|year|jahr|cap|zip|tel\w*|cell\w*|phone|fattura|invoice|rechnung|ordine|order|matricola|tessera|lotto|giorno|day|tag|mese|month|monat|p\.? ?iva|"
-                           r"partita iva|sconto|discount|et[aà]|age|saldo\b.*|balance|kontostand|solde|progressiv\w*|(?:n|nr|num|numero|id|cod|codice)\b[.°º]? ?\w{0,20})[.°º]?", _I)
+                           r"partita iva|sconto|discount|et[aà]|age|saldo\b.*|balance|kontostand|solde|progressiv\w*|ora|orario|ora (?:di )?(?:inizio|fine|entrata|uscita|arrivo|partenza)|time|uhrzeit|heure|hora|(?:n|nr|num|numero|id|cod|codice)\b[.°º]? ?\w{0,20})[.°º]?", _I)
+_QUANTI_SONO = re.compile(r"(?:n|nr|num|numero|number|no|anzahl|nombre)\b[.°º]? ?(?:di |de |of )?(?:passi|pagine|clienti|persone|ospiti|presenze|assenze|ore|km|chilometri|pezzi|visite|coperti|allievi|alunni|bambini|partecipanti|iscritti|steps|pages|customers|people|guests|visitors)", _I)   # «Numero passi» non e' il numero di una fattura
 _QUANTITA = re.compile(r"q(?:\.|t)[\w.àa']{0,5}|quantit\w+|pezzi|pz\.?|colli|n\.? pezzi|qty|menge|cantidad|quantidade|giacenza|stock", _I)
 _PREZZO = re.compile(r"(?:prezzo|costo|price|unit price|preis|prix|precio|preço|cost)\b.{0,30}|.{0,20}\bunit(?:ario|\.|à)?", _I)
-_DI_TOTALE = re.compile(r"(?:sub)?tot(?:al[ei]?|\.)?\b|somma\b|gesamt|summe\b|suma\b|somme\b|sum\b|saldo (?:inizial|final)e", _I)
+# «Totale», «Total amount», «Summe:»; non «Total Erg» e «Somma Vesuviana», che sono un distributore e un paese (26/12/2026)
+_DOPO_TOTALE = r"(?=\s{0,3}(?:$|[^\w\s]|\d|(?:general\w{0,2}|geral|amount|due|for|of|the|de|du|des|der|die|da|del|della|delle|dei|di|dos|das|per|in|by|price|costs?|expenses|spent|sales|hours|month|year|ttc|ht|complessiv[oa]|parziale|mese|anno|euro|eur|usd|sum|net|gross|vat|iva|spese|entrate|uscite|fattura|ordine|totale?|betrag|ore|km)\b))"
+_DI_TOTALE = re.compile(rf"(?:sub[ -]?)?total[ei]\b|(?:sub[ -]?|grand )?(?:total|tot)\b{_DOPO_TOTALE}|(?:somma|summe|suma|somme|sum)\b{_DOPO_TOTALE}|gesamt(?:\w{{1,12}}\b|{_DOPO_TOTALE})|saldo (?:inizial|final)e", _I)
+_MAI_SOMMATE = re.compile(r"temperatur|gradi\b|febbre\b|massim[ae]\b|minim[ae]\b|pression|sistolic|diastolic|battiti\b|glicemi|umidit|altezz|statur|saturazion|blood pressure|systol|diastol|temperature|humidity|heart rate|blutdruck|temperatur", _I)   # la somma delle temperature non dice niente (26/12/2026)
 _ORE = re.compile(r"\bor[ae]\b|\bdurat|\btempo\b|\bhours?\b|\bduration\b|\bstunden\b|\bdauer\b|\bheures?\b|\bhoras?\b", _I)
 _MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
 _RIGHE = 60_000
@@ -53,7 +58,7 @@ def _da_csv(testo: str) -> tuple[list[list[str]], bool]:
     segno = max(";\t|,", key=quanto)
     if quanto(segno) < max(3, 0.6 * len(prime)):
         return [], False
-    fuori = []
+    fuori: list[list[str]] = []
     try:
         for riga in csv.reader(io.StringIO(testo), delimiter=segno):
             fuori.append([" ".join(c.split()) for c in riga])
@@ -61,12 +66,44 @@ def _da_csv(testo: str) -> tuple[list[list[str]], bool]:
                 return [], False   # troppo lunga: meglio niente che una somma a meta'
     except csv.Error:
         return [], False
-    return fuori, segno == ","
+    return (_coi_decimali(fuori) if segno == "," else fuori), segno == ","
+
+
+def _coi_decimali(righe: list[list[str]]) -> list[list[str]]:
+    """«01/12/2026,72,4»: la virgola dei decimali e quella fra le colonne sono la stessa, e 72,4 diventava 72. Si rimette insieme quando si puo' in un modo solo; se no niente conti (26/12/2026)."""
+    inizio = _testata(righe)
+    if inizio < 0:
+        return righe
+    larga, fuori = len(righe[inizio]), righe[:inizio + 1]
+    dritte = [r for r in righe[inizio + 1:] if len(r) == larga and any(r)]
+    in_fondo_parole = bool(dritte) and not any(_cifra(r[-1]) for r in dritte if r[-1])
+    for r in righe[inizio + 1:]:
+        while len(r) > larga and not r[-1]:
+            r = r[:-1]
+        if len(r) <= larga:
+            fuori.append(r)
+            continue
+        di_troppo = len(r) - larga
+        coppie = [j for j in range(len(r) - 1) if re.fullmatch(r"[−–-]?\d{1,7}", r[j]) and re.fullmatch(r"\d{1,2}", r[j + 1])]
+        modi = [x for x in itertools.combinations(coppie, di_troppo) if all(b - a > 1 for a, b in zip(x, x[1:]))] if len(coppie) <= 12 else []
+        if len(modi) == 1:
+            intera, j = [], 0
+            while j < len(r):
+                intera.append(f"{r[j]},{r[j + 1]}" if j in modi[0] else r[j])
+                j += 2 if j in modi[0] else 1
+            fuori.append(intera)
+        elif not modi and in_fondo_parole:   # la virgola in piu' e' nelle note
+            fuori.append([*r[:larga - 1], ", ".join(r[larga - 1:])])
+        else:
+            return []
+    return fuori
 
 
 def _cifra(cella: str) -> tuple[int, str] | None:
-    """(segno, cifre) se in quella casella c'e' un numero e basta."""
+    """(segno, cifre) se in quella casella c'e' un numero e basta. «6-» e' un voto, non meno sei; «45,30-» un importo in uscita."""
     m = _CIFRA.fullmatch(cella) if 0 < len(cella) <= 40 else None
+    if m and m[4] in ("-", "−", "–") and m[4] and not re.search(r"[.,]\d{2}$", m[3]):
+        return None
     return (-1 if m[1] in ("(", "-", "−", "–") and m[1] or m[2] in ("-", "−", "–") and m[2] or m[4] in ("-", "−", "–") and m[4] else 1, m[3].replace(" ", "")) if m else None
 
 
@@ -103,10 +140,24 @@ def _mesi_di(celle: list[str]) -> list[tuple[int, int] | None]:
     return fuori
 
 
+def di_anni(r: list[str], dopo: list[list[str]]) -> bool:
+    """«Mese | 2025 | 2026», «Alunno | 1 | 2 | 3»: sono i nomi delle colonne, non una riga di numeri."""
+    r = ["" if c == "(vuota)" else c for c in r]
+    numeri = [c for c in r[1:] if c.isdigit()]
+    if len(numeri) < 2 or not r[0] or _cifra(r[0]) or any(c and not c.isdigit() and _cifra(c) for c in r[1:]):
+        return False
+    n = [int(c) for c in numeri]
+    di_fila = all(abs(b - a) == 1 for a, b in zip(n, n[1:])) and len({b - a for a, b in zip(n, n[1:])}) == 1
+    anni = all(1990 <= x <= 2100 for x in n)
+    return di_fila and (anni or n[0] == 1) and len([x for x in dopo if x and x[0] and not _cifra(x[0])]) >= 2 and (anni or not all(re.fullmatch(r"\d", c) for x in dopo[:2] for c in x[1:] if c))
+
+
 def _testata(righe: list[list[str]]) -> int:
     """Dov'e' la riga coi nomi delle colonne (gli estratti conto prima hanno qualche riga loro). -1 = non c'e'."""
     for i, r in enumerate(righe[:30]):
         piene = [c for c in r if c]
+        if di_anni(r, righe[i + 1:i + 5]):
+            return i
         if len(piene) >= 2 and not any(_cifra(c) or _DATA.fullmatch(c) for c in piene):
             dopo = [x for x in righe[i + 1:i + 5] if sum(map(bool, x)) >= 2]
             if dopo and any(_cifra(c) or _DATA.fullmatch(c) for x in dopo for c in x):
@@ -138,7 +189,7 @@ class _Colonna:
 
 def _numeri(nome: str, celle: list[str], inglese: bool, excel: bool) -> _Colonna | None:
     piene = [c for c in celle if c]
-    if not piene or _NON_SI_SOMMA.fullmatch(nome.strip()):
+    if not piene or _NON_SI_SOMMA.fullmatch(nome.strip()) and not _QUANTI_SONO.fullmatch(nome.strip()):
         return None
     if _ORE.search(nome) and sum(bool(_DURATA.fullmatch(c)) for c in piene) >= 0.95 * len(piene):
         return _Colonna(nome, [int(m[1]) * 60 + int(m[2]) if (m := _DURATA.fullmatch(c)) else None for c in celle], 0, ore=True)
@@ -155,8 +206,8 @@ def _numeri(nome: str, celle: list[str], inglese: bool, excel: bool) -> _Colonna
     except ValueError:
         return None
     interi = [v for v in valori if v is not None]
-    if all(v == int(v) for v in interi) and (sum(abs(v) >= 1e7 for v in interi) > 0.5 * len(interi) or len(interi) > 3 and all(b - a == 1 for a, b in zip(interi, interi[1:]))):
-        return None   # numeri di telefono, codici, righe numerate
+    if all(v == int(v) for v in interi) and (sum(abs(v) >= 1e7 for v in interi) > 0.5 * len(interi) or len(interi) > 3 and all(b - a == 1 for a, b in zip(interi, interi[1:])) and not quale_media.natura(nome)):
+        return None   # numeri di telefono, codici, righe numerate; non i chilometri di quattro giorni: 5, 6, 7, 8
     segno = "," if virgola else "."
     decimali = max((len(c.rsplit(segno, 1)[1]) for c in buone if segno in c), default=0)
     return _Colonna(nome, valori, decimali if decimali <= 3 else 2)
@@ -198,6 +249,7 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
             somme.append(colonna)
         elif not all(_cifra(c) for c in piene):
             voci.append((nome, celle))
+    somme = [c for c in somme if not _MAI_SOMMATE.match(c.nome.strip())]
     quanti = next((c for c in somme if _QUANTITA.fullmatch(c.nome.strip()) and not c.ore), None)
     prezzo = next((c for c in somme if _PREZZO.fullmatch(c.nome.strip()) and not c.ore), None)
     if quanti and prezzo:   # la somma dei prezzi di un pezzo solo non dice niente
@@ -220,7 +272,7 @@ def _di_tabella(righe: list[list[str]], inglese: bool, excel: bool, chiesto: str
             fuori.append(f"{nome} in tutto = {colonna.dice(tutte)}")
         if per_mese:
             fuori.append(f"{nome} per mese: {dette(colonna, per_mese, 'mese')}")
-            if len(per_mese) > 1 and colonna and not colonna.ore and re.search(r"(?i)\bmedi[ao]\b|average|durchschnitt|moyenne|promedio|m[eé]dia", chiesto):
+            if len(per_mese) > 1 and colonna and not colonna.ore and quale_media.natura(colonna.nome) != "misura" and re.search(r"(?i)\bmedi[ao]\b|average|durchschnitt|moyenne|promedio|m[eé]dia", chiesto):
                 fuori.append(f"{nome} in media al mese = {_scrivi(sum(v or 0 for v in colonna.valori) / len(per_mese), max(colonna.decimali, 2))} (su {len(per_mese)} mesi)")
         for titolo, gruppi in per_voce[:2]:
             fuori.append(f"{nome} per «{titolo}»: {dette(colonna, gruppi, titolo)}")
