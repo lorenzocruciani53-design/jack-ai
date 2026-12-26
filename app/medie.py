@@ -676,7 +676,7 @@ def _dal_contatore(tavola: _Tavola, v: quale_media.Voluto, c: _Misura, righe: li
 def _di_quelle(tavola: _Tavola, d: quale_media.Domanda, v: quale_media.Voluto, quali: list[int]) -> tuple[list[str], list] | None:
     """(le righe della nota, quello che la risposta deve dire: [(come si chiama, valore, com'e' scritto)]). None = c'e' qualcosa che non si puo' dire."""
     fuori, servono = [], []
-    for c in v.colonne if v.media or v.estremi or not v.soglie else []:
+    for c in [*v.colonne, *v.di_estremi] if v.media or v.estremi or not v.soglie else []:
         voci = [(c.valori[i], i) for i in quali if c.valori[i] is not None]
         if not voci:
             continue
@@ -687,7 +687,7 @@ def _di_quelle(tavola: _Tavola, d: quale_media.Domanda, v: quale_media.Voluto, q
             servono += dette[1]
             continue
         pezzi = []
-        if v.media:
+        if v.media and c not in v.di_estremi:
             if (fatta := _la_media(tavola, v, c, voci)) is None:
                 return None
             pezzi.append(fatta[0])
