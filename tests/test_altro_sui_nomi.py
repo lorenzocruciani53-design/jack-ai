@@ -1,7 +1,8 @@
 """«Rinominali con cognome e nome, separati da un trattino», «… e iniziale del nome», «fammi prima vedere come verrebbero» (26/12/2026). La lista dei pezzi era capita e il resto della frase no: l'app prometteva «Neri Ada» a chi
 voleva «Neri-Ada», e «Neri» a chi voleva l'iniziale (app/altro_sui_nomi.py). Quello che si capisce si applica, quello che dipende da qualcosa lo mette l'AI, e se non si capisce non ci sono nomi pronti. Senza AI, con le cartelle finte di file_pc.py."""
-from casa_finta import DOC, fine, jack, leggi, pulita, stato, usa, ver  # noqa: I001 - per prima: vuota le chiavi
+from casa_finta import DOC, R as AI, fine, jack, leggi, pulita, stato, usa, ver  # noqa: I001 - per prima: vuota le chiavi
 
+import re
 import time
 
 from app import altro_sui_nomi as A, documenti, nomi_da_dentro as N, nomi_puliti
@@ -100,6 +101,74 @@ r = cambia(s, "Documenti/Contratti", DUE, ["Edil Nord srl 2026-03-14.docx", "Bru
 ver(r.startswith("NON RINOMINATO ANCORA") and "FIRMATO in fondo" in r and nomi(d) == DUE and not s.get("da_fare_lei"), "se la dimentica la si ferma una volta", (r, nomi(d)))
 r = cambia(s, "Documenti/Contratti", DUE, ["Edil Nord srl 2026-03-14.docx", "Bruni snc 2026-04-02.docx"])
 ver(nomi(d) == ["Bruni snc 2026-04-02.docx", "Edil Nord srl 2026-03-14.docx"], "e la seconda passa: forse non va a nessuno", (r, nomi(d)))
+
+# ---- quali sono: lo vede il codice (il mese, la classe, l'importo, la scadenza), o si chiede documento per documento
+FATT, TEMA = "Fattura n. 31\nData: 3/03/2026\nCliente: Bar Centrale\nTotale: 220,00 euro\nScadenza: 10/01/2027", "Ada Neri, 2B\n14 marzo 2026\nLa mia estate\nVoto: 8"
+for coda, testo, giusto in (
+        (", e a quelle di marzo aggiungi MARZO", FATT, True), (", e a quelle di aprile aggiungi APRILE", FATT, False), (". Alle fatture di marzo metti davanti MARZO.", FATT, True), (". A quelle di marzo 2025 metti davanti VECCHIA.", FATT, False), (". A quelle del 2026 aggiungi NUOVA in fondo", FATT, True),
+        (". A quelle dell'anno 2025 aggiungi VECCHIA in fondo", FATT, False), (". A quelle che scadono a gennaio aggiungi URGENTE", FATT, True), (". A quelle che scadono a febbraio aggiungi URGENTE", FATT, False), (". A quelle in scadenza nel mese di gennaio aggiungi URGENTE", FATT, True), (". A quelle che scadono nel 2026 aggiungi URGENTE", FATT, False),
+        (". A quelle sopra i 100 euro aggiungi GROSSA", FATT, True), (". Alle fatture oltre 1.000 euro aggiungi GROSSA", FATT, False), (". A quelle sotto i 100 euro aggiungi PICCOLA", FATT, False), (". A quelli della 2B aggiungi SECONDA", TEMA, True), (". A quelli della 3B aggiungi TERZA", TEMA, False),
+        (". Ai contratti di marzo metti davanti MARZO.", FATT, None), (". A quelle che scadono entro gennaio aggiungi URGENTE", FATT, None), (". A quelle pagate di marzo aggiungi PAGATA", FATT, None), (". A quelle di marzo sopra i 100 euro aggiungi GROSSA", FATT, None), (". A quelle gia' pagate aggiungi PAGATA", FATT, None), (". A quelle scadute aggiungi SCADUTA", FATT, None),
+        (". A quelli di Rossi aggiungi VISTO", TEMA, None), (". A quelli che scadono a gennaio aggiungi URGENTE", TEMA, None), (". A quelle di marzo aggiungi MARZO", "Appunti", None), (". A quelle sopra i 100 euro aggiungi GROSSA", "Appunti", None), (". A quelli della 2B aggiungi SECONDA", "Appunti", None), (". A quelli non firmati aggiungi NO", "Appunti", None)):
+    v = [A.vale_per(x, testo) for x in N.forma(C + coda)["da_vedere"]]
+    ver(v == [giusto], f"{coda[2:]} ({testo.splitlines()[0]}): {'si chiede' if giusto is None else giusto}", v)
+DOMANDE, MUTA = [], AI._una_riga
+
+
+def lettore(come):
+    """Un'AI che dice se quel documento e' uno di quelli: come(testo, giro) -> A (si'), B (no), C (non si capisce)."""
+    DOMANDE.clear()
+
+    async def riga(messaggi, *_a, **_k):
+        if "Ti do dei documenti" not in messaggi[0]["content"]:
+            return ""
+        DOMANDE.append(messaggi[1]["content"])
+        return "\n".join(f"{n}: {come(t, len(DOMANDE))}" for n, t in re.findall(r"(?m)^(\d+)\. C'e' scritto: «(.*)»$", messaggi[1]["content"]))
+    AI._una_riga = riga
+
+
+TRE_CONTRATTI, IN_C = {**CONTRATTI, "scan 3.docx": ("Contratto di manutenzione", "Data: 20/04/2026", "Cliente: Caldaie Neri", "Canone mensile 75 euro.", "Firmato: Ada Leoni")}, "Documenti/Contratti"
+FIRMA = lambda t, _giro: "A" if "Firmato:" in t else "B"  # noqa: E731
+CON_FIRMA, SENZA_FIRMA = ["Bruni snc 2026-04-02.docx", "Caldaie Neri 2026-04-20 FIRMATO.docx", "Edil Nord srl 2026-03-14 FIRMATO.docx"], ["Edil Nord srl 2026-03-14.docx", "Bruni snc 2026-04-02.docx", "Caldaie Neri 2026-04-20.docx"]
+d = cartella("Contratti", TRE_CONTRATTI)
+lettore(FIRMA)
+s = stato(FIRMATI)
+r = leggi(s, azione="elenca", cartella=IN_C)
+ver(len(DOMANDE) == 2 and "«a quelli firmati aggiungi FIRMATO in fondo». Questo documento e' uno di quelli? A) si'  B) no" in DOMANDE[0] and [sorted(c[1]["nomi"]) for c in s.get("da_fare_lei") or []] == [CON_FIRMA], "«a quelli firmati aggiungi FIRMATO»: si chiede due volte, e il nome lo fa il codice", (s.get("da_fare_lei"), DOMANDE))
+ver("l'app l'ha messo a «scan 1.docx», «scan 3.docx». Dillo all'utente" in r and "MA l'utente" not in r, "e si dice a quali", r[-700:])
+r = cambia(s, IN_C, sorted(TRE_CONTRATTI), SENZA_FIRMA)
+ver(nomi(d) == CON_FIRMA, "l'AI la dimentica: la mette l'app", (nomi(d), r))
+d = cartella("Contratti", TRE_CONTRATTI)
+s = stato(FIRMATI)
+leggi(s, azione="elenca", cartella=IN_C)
+TUTTI_FIRMATI = [x.replace(".docx", " FIRMATO.docx") for x in SENZA_FIRMA]
+r = cambia(s, IN_C, sorted(TRE_CONTRATTI), TUTTI_FIRMATI)
+ver(r.startswith("NON RINOMINATO") and "«scan 2.docx» → «Bruni snc 2026-04-02 FIRMATO.docx»?" in r and "«scan 1.docx» →" not in r and nomi(d) == sorted(TRE_CONTRATTI), "FIRMATO dove non c'e' la firma: si ferma una volta", (r, nomi(d)))
+r = cambia(s, IN_C, sorted(TRE_CONTRATTI), TUTTI_FIRMATI)
+ver(nomi(d) == sorted(TUTTI_FIRMATI), "e se insiste passa: chi ha letto e' lei", (r, nomi(d)))
+for come, atteso, che in ((lambda t, giro: ("B" if giro == 2 else "A") if "scan" in t or "Edil" in t else FIRMA(t, giro), ["Bruni snc 2026-04-02.docx", "Caldaie Neri 2026-04-20 FIRMATO.docx", "scan 1.docx"], "due risposte diverse"), (lambda t, giro: "C" if "Bruni" in t.split("Cliente")[1][:12] else FIRMA(t, giro), ["Caldaie Neri 2026-04-20 FIRMATO.docx", "Edil Nord srl 2026-03-14 FIRMATO.docx", "scan 2.docx"], "«non si capisce»")):
+    d = cartella("Contratti", TRE_CONTRATTI)
+    lettore(come)
+    s = stato(FIRMATI)
+    r = leggi(s, azione="elenca", cartella=IN_C)
+    resta = next(x for x in atteso if x.startswith("scan"))
+    ver(f"chiedi all'utente come li vuole: di «{resta}» non si capisce se vale «a quelli firmati aggiungi FIRMATO in fondo»" in r, f"{che}: di quello si chiede all'utente", r[-900:])
+    r = cambia(s, IN_C, sorted(TRE_CONTRATTI), SENZA_FIRMA)
+    ver(nomi(d) == atteso, "e gli altri si rinominano", (nomi(d), r))
+d = cartella("Contratti", TRE_CONTRATTI)
+lettore(lambda _t, _giro: "")
+s = stato(FIRMATI)
+r = leggi(s, azione="elenca", cartella=IN_C)
+ver("MA l'utente ha detto anche «a quelli firmati" in r and not s.get("da_fare_lei"), "se non risponde nessuno la frase arriva a chi legge, come prima", r[-600:])
+d = cartella("Contratti", TRE_CONTRATTI)
+lettore(FIRMA)
+s = stato("Nei Documenti, cartella Contratti, rinomina i contratti con cliente e data, e a quelli di aprile metti davanti APRILE")
+r = leggi(s, azione="elenca", cartella=IN_C)
+ver(not DOMANDE and [sorted(c[1]["nomi"]) for c in s.get("da_fare_lei") or []] == [["APRILE Bruni snc 2026-04-02.docx", "APRILE Caldaie Neri 2026-04-20.docx", "Edil Nord srl 2026-03-14.docx"]], "«a quelli di aprile»: la data la legge il codice, e non si domanda a nessuno", (s.get("da_fare_lei"), DOMANDE))
+s = stato("Nei Documenti, cartella Contratti, rinomina i contratti con cliente e data, e a quelli di giugno metti davanti GIUGNO")
+r = leggi(s, azione="elenca", cartella=IN_C)
+ver("non risulta nessuno" in r and [c[1]["nomi"] for c in s.get("da_fare_lei") or []] == [SENZA_FIRMA], "di giugno non ce n'e': si dice", r[-600:])
+AI._una_riga = MUTA
 
 # ---- «se manca il nome metti solo il cognome»
 SENZA = {**TEMI, "tema tre.docx": ("Cognome: Leoni", "Classe: 2B", "La mia estate")}

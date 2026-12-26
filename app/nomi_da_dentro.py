@@ -895,7 +895,7 @@ def componi(f: dict, file: list[str], testi: dict[str, str], chiesto="", scelte:
     (da_lasciare, generi), senza_esempio = _lasciati(chiesto, file), chiesto
     for parola in (f["esempio"], *(x["testo"] for x in f["pezzi"] if x["che"] == "fisso")):   # «es. FATTURA 2026-03-14 Verdolini», «la parola preventivo» non vogliono dire «le fatture», «i preventivi»
         senza_esempio = senza_esempio.replace(parola, " ") if parola else senza_esempio
-    gambi, restano, dubbi = {}, {}, []
+    gambi, restano, dubbi, incerti, aggiunte = {}, {}, [], {}, {}
     for x in file:
         if x in da_lasciare:
             restano[x] = ("detto", "l'ha detto l'utente")
@@ -905,7 +905,16 @@ def componi(f: dict, file: list[str], testi: dict[str, str], chiesto="", scelte:
         elif suo := _un_altro_genere(senza_esempio, generi, testi[x]):
             restano[x] = ("altro", f"e' un'altra cosa: «{_citato(suo)}»")
         else:
-            nome, mancano, forse = _di_uno(f, testi[x], {k[1]: v for k, v in scelte.items() if k[0] == x})
+            sue = {k[1]: v for k, v in scelte.items() if k[0] == x}
+            nome, mancano, forse = _di_uno(f, testi[x], sue)
+            if nome and f["da_vedere"]:   # «a quelli firmati aggiungi FIRMATO»
+                valgono = [(d, None if not d["pezzi"] else altro_sui_nomi.vale_per(d, testi[x]) if _VALE + f"«{d['frase']}»" not in sue else sue[_VALE + f"«{d['frase']}»"] == "si'") for d in f["da_vedere"]]
+                if si := [d for d, v in valgono if v]:
+                    aggiunte[x] = si
+                    nome, mancano, forse = _di_uno(_con_le_aggiunte(f, si), testi[x], sue)
+                if da_chiedere := [(_VALE + f"«{d['frase']}»", d) for d, v in valgono if v is None]:
+                    incerti[x] = [q for q, _d in da_chiedere]
+                    dubbi += [{"file": x, "quale": q, "fra": ["si'", "no"]} for q, d in da_chiedere if d["pezzi"]]
             if speciale := _eccezione(f, testi[x], not nome):
                 gambi[x] = speciale
             elif nome:
@@ -929,6 +938,12 @@ def componi(f: dict, file: list[str], testi: dict[str, str], chiesto="", scelte:
             else:
                 gambi.pop(x)
                 restano[x] = ("doppione", perche)
+    if incerti and len(incerti) * 2 <= len(gambi):   # di quasi tutti si sa: gli altri si chiedono all'utente
+        for x, quali in incerti.items():
+            if gambi.pop(x, None):
+                aggiunte.pop(x, None)
+                restano[x] = ("dubbio", f"non si capisce {quali[0]}")
+        incerti = {}
     nomi = {x: g + _gambo(x)[1] for x, g in gambi.items()}
     fermi = {x.lower() for x in file if x not in nomi or nomi[x] == x}
     for x, n in list(nomi.items()):
@@ -936,7 +951,19 @@ def componi(f: dict, file: list[str], testi: dict[str, str], chiesto="", scelte:
             nomi.pop(x)
             restano[x] = ("occupato", f"c'e' gia' un file che si chiama «{n}»")
     gia = [x for x, n in nomi.items() if n == x]
-    return {"nomi": {x: n for x, n in nomi.items() if n != x}, "gia": gia, "restano": restano, "dubbi": dubbi, "vale": bool(nomi) and (len(nomi) + sum(k in ("doppione", "occupato", "dubbio") for k, _p in restano.values())) * 2 >= len(letti), "forma": f}
+    return {"nomi": {x: n for x, n in nomi.items() if n != x}, "gia": gia, "restano": restano, "dubbi": dubbi, "vale": bool(nomi) and (len(nomi) + sum(k in ("doppione", "occupato", "dubbio") for k, _p in restano.values())) * 2 >= len(letti), "forma": f,
+            "da_vedere": [d["frase"] for d in f["da_vedere"]] if incerti else [], "aggiunte": aggiunte}
+
+
+def _con_le_aggiunte(f: dict, si: list[dict]) -> dict:
+    """La forma con in piu' FIRMATO, davanti o in fondo."""
+    davanti, fondo = [y for d in si if d["davanti"] for y in d["pezzi"]], [y for d in si if not d["davanti"] for y in d["pezzi"]]
+    segno = f["segni"][-1] if f["segni"] and len(set(f["segni"])) == 1 else " "
+    return {**f, "pezzi": [*davanti, *f["pezzi"], *fondo], "segni": [segno] * len(davanti) + [*f["segni"]] + [segno] * len(fondo)}
+
+
+def _in_piu(si: list[dict]) -> set[str]:
+    return {p for d in si for y in d["pezzi"] if y["che"] == "fisso" for p in _parole_di(y["testo"])}
 
 
 def _distinti(f: dict, gruppo: list[str], testi: dict, nome: str, scelte: dict) -> tuple[dict[str, str], str, list[dict]]:
@@ -971,6 +998,8 @@ def _distinti(f: dict, gruppo: list[str], testi: dict, nome: str, scelte: dict) 
 
 _DOMANDA = """Ti do dei documenti, e per ognuno una domanda con le risposte possibili: serve per dare un nome ai file. Scegli guardando solo quello che c'e' scritto.
 Se non si capisce scegli «non si capisce»: una risposta sbagliata e' peggio di nessuna. Rispondi con una riga per ogni domanda, «numero: lettera», senza altro."""
+# «a quelli firmati aggiungi FIRMATO»: sempre «A) si'  B) no», e al contrario vanno solo i documenti. Con «A) no  B) si'» l'AI rispondeva A lo stesso, per dire si' (otto volte su otto); senza lettere diceva «no» quasi a tutti (26/12/2026)
+_VALE = "se vale "   # davanti alla frase dell'utente
 _CHE_COSA = {"di chi": "Di chi e' questo documento: chi l'ha scritto, o a chi e' intestato?", "cognome": "Qual e' il cognome?", "la data": "Qual e' la data del documento? (non una scadenza, non il giorno di un altro fatto)",
              "la data del documento": "Qual e' la data del documento? (non una scadenza, non il giorno di un altro fatto)"}
 
@@ -979,10 +1008,19 @@ def domanda(dubbi: list[dict], testi: dict[str, str], giro: int = 0) -> list[dic
     """Un documento per riga, con le risposte contate. giro 1: le stesse domande al contrario."""
     righe = []
     for n, d in _in_fila(dubbi, giro):
-        fra = [*(d["fra"][::-1] if giro else d["fra"])]
-        righe.append(f"{n}. C'e' scritto: «{_citato(' / '.join(_righe(testi.get(d['file']))[:9])[:420])}»\n{_CHE_COSA.get(d['quale']) or 'Quale va bene per «' + d['quale'] + '»?'} "
+        frase = d["quale"].removeprefix(_VALE) if d["quale"].startswith(_VALE) else ""
+        fra = [*(d["fra"][::-1] if giro and not frase else d["fra"])]
+        scritto, chiede = (" / ".join(_righe_per(testi.get(d["file"]), frase))[:700], f"L'utente ha detto: {frase}. Questo documento e' uno di quelli?") if frase else (" / ".join(_righe(testi.get(d["file"]))[:9])[:420], _CHE_COSA.get(d["quale"]) or f"Quale va bene per «{d['quale']}»?")
+        righe.append(f"{n}. C'e' scritto: «{_citato(scritto)}»\n{chiede} "
                      + "  ".join(f"{chr(65 + i)}) {_bella(v)}" for i, v in enumerate([*fra, "non si capisce"])))
     return [{"role": "system", "content": _DOMANDA}, {"role": "user", "content": "\n\n".join(righe) + f"\n\nAdesso le {len(righe)} righe, «numero: lettera»:"}]
+
+
+def _righe_per(testo, frase: str) -> list[str]:
+    """Le righe che servono per dire se quella frase vale: le prime, le ultime, quelle con una data o con una sua parola («firmati»: «Firma: ____»)."""
+    righe, radici = _righe(testo), {_radice(p)[:5] for p in re.findall(r"[^\W\d_]{4,}", liscio(frase))}
+    servono = [n for n, r in enumerate(righe) if any(x in liscio(r) for x in radici) or re.search(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}", r)][:8]
+    return [r[:160] for n, r in enumerate(righe) if n < 4 or n in servono or n >= len(righe) - 2]
 
 
 def _in_fila(dubbi: list[dict], giro: int) -> list[tuple[int, dict]]:
@@ -994,7 +1032,7 @@ def risposte(detto, dubbi: list[dict], giro: int = 0) -> dict[tuple[str, str], o
     fuori, fila = {}, dict(_in_fila(dubbi, giro))
     for r in str(detto or "")[:6000].splitlines()[:200]:
         if (m := re.match(r"[^\w\n]{0,6}(\d{1,2})[^\w\n]{1,6}([A-Ha-h])(?![^\W_])", r)) and (d := fila.get(int(m[1]))):
-            fra, n, chiave = [*(d["fra"][::-1] if giro else d["fra"])], ord(m[2].upper()) - 65, (d["file"], d["quale"])
+            fra, n, chiave = [*(d["fra"][::-1] if giro and not d["quale"].startswith(_VALE) else d["fra"])], ord(m[2].upper()) - 65, (d["file"], d["quale"])
             fuori[chiave] = fra[n] if n < len(fra) and fuori.get(chiave, fra[n]) == fra[n] else None
     return {k: v for k, v in fuori.items() if v is not None}
 
@@ -1057,13 +1095,17 @@ async def prepara(stato: dict, chiesto, cartella: str, file: list[str], chiedi) 
     fatto = componi(f, file, testi, chiesto, scelte)
     for _giro in range(2):   # di chi e', e poi qual e' il cognome
         scelte.update(_dette_da_lui(chiesto, fatto["dubbi"]))
-        nuovi = [d for d in fatto["dubbi"] if (d["file"], d["quale"]) not in scelte and (_li(cartella), d["file"], d["quale"]) not in chieste][:20]
+        nuovi = [d for d in fatto["dubbi"] if (d["file"], d["quale"]) not in scelte and (_li(cartella), d["file"], d["quale"]) not in chieste]
+        vale = [d for d in nuovi if d["quale"].startswith(_VALE)]
+        gruppi = [g for g in ([d for d in nuovi if d not in vale][:20], *(vale[i:i + 8] for i in range(0, len(vale) if len(vale) <= 24 else 0, 8))) if g]
+        nuovi = [d for g in gruppi for d in g]
         capiti = len(fatto["nomi"]) + len(fatto["gia"]) + len({d["file"] for d in fatto["dubbi"]})
         if nuovi and capiti * 2 >= len(testi):
             chieste |= {(_li(cartella), d["file"], d["quale"]) for d in nuovi}
-            una, altra = await asyncio.gather(*(chiedi(domanda(nuovi, testi, n), 60 + 10 * len(nuovi)) for n in (0, 1)))
-            una, altra = risposte(una, nuovi, 0), risposte(altra, nuovi, 1)
-            scelte.update({k: v for k, v in una.items() if altra.get(k) == v})
+            dette = await asyncio.gather(*(chiedi(domanda(g, testi, n), 60 + 10 * len(g)) for g in gruppi for n in (0, 1)))
+            for g, una, altra in zip(gruppi, dette[::2], dette[1::2]):
+                una, altra = risposte(una, g, 0), risposte(altra, g, 1)
+                scelte.update({k: v for k, v in una.items() if altra.get(k) == v})
         prima, fatto = fatto, componi(f, file, testi, chiesto, scelte)
         if fatto["dubbi"] == prima["dubbi"]:
             break
@@ -1074,7 +1116,7 @@ async def prepara(stato: dict, chiesto, cartella: str, file: list[str], chiedi) 
 
 def promesse(fatto: dict) -> list[tuple[str, dict]]:
     """La chiamata che, se non la fa l'AI, la fa l'app. Data intera, e non cercata nel testo: li' in mezzo ci sono parole dei documenti."""
-    return [("pc_file_cambia", _chiamata(fatto))] if fatto["vale"] and fatto["nomi"] and not (fatto["solo"] or fatto["forma"]["da_vedere"] or fatto.get("prima")) else []
+    return [("pc_file_cambia", _chiamata(fatto))] if fatto["vale"] and fatto["nomi"] and not (fatto["solo"] or fatto["da_vedere"] or fatto.get("prima")) else []
 
 
 _DELLA = re.compile(r"\s(?:(?:d(?:i|el|ella|ello|ei|egli|elle|al|alla)|of|from|vom?|der|du|des?)\s{1,3}|dell['’]\s{0,2})(?:(?:classe|mese|anno|ditta|cliente|class|month|year|klasse)\s{1,3}(?:d(?:i|el)\s{1,3})?)?(?P<x>[^\W_][^\s,.;:!?()«»\"]{1,24})", _I)
@@ -1134,9 +1176,14 @@ def _chi_resta(fatto: dict, fatti=()) -> str:
 
 
 def _anche(fatto: dict) -> str:
-    """«A quelli firmati aggiungi FIRMATO»: quali sono lo sa chi legge."""
-    frasi = [f"«{_citato(x)}»" for x in fatto["forma"]["da_vedere"][:4]]
-    return f" MA l'utente ha detto anche {', '.join(frasi)}: prima di fare la chiamata aggiungilo tu nei nomi dove va, e il resto del nome lascialo cosi'." if frasi else ""
+    """«A quelli firmati aggiungi FIRMATO»: a quali e' andato. Se non si e' riusciti a sapere quali sono, lo vede chi legge."""
+    if frasi := [f"«{_citato(x)}»" for x in fatto["da_vedere"][:4]]:
+        return f" MA l'utente ha detto anche {', '.join(frasi)}: prima di fare la chiamata aggiungilo tu nei nomi dove va, e il resto del nome lascialo cosi'."
+    fuori = []
+    for d in fatto["forma"]["da_vedere"][:4]:
+        suoi = [f"«{_citato(x)}»" for x, si in fatto["aggiunte"].items() if d in si]
+        fuori.append(f"«{_citato(d['frase'])}»: " + (f"l'app l'ha messo a {', '.join(suoi[:12])}" + (f" e altri {len(suoi) - 12}" if len(suoi) > 12 else "") if suoi else "non risulta nessuno"))
+    return f" {'; '.join(fuori)}. Dillo all'utente, cosi' controlla." if fuori else ""
 
 
 def _da_mostrare(fatto: dict) -> str:
@@ -1185,9 +1232,9 @@ def sistema(stato: dict, a: dict, chiesto="") -> tuple[dict, str, str]:
     tutti = not file or any("*" in x for x in file)
     if tutti or len(file) != len(nomi):
         return a, "", _rifiuto(stato, fatto, [], "i nomi devono essere uno per ogni file") if fatto["nomi"] else ""
-    sue_parole = {p for frase in (*fatto["forma"]["da_vedere"], fatto["forma"]["se_manca"]) for p in _parole_di(frase) if len(p) > 1}
+    sue_parole = {p for frase in (*(d["frase"] for d in fatto["forma"]["da_vedere"]), fatto["forma"]["se_manca"]) for p in _parole_di(frase) if len(p) > 1}
     dette, storti, suoi, tolti = dentro_i_documenti.parole_dette(chiesto) | (sue_parole - dentro_i_documenti._NON_SONO_PAROLE_SUE), [], {}, []
-    if fatto["forma"]["da_vedere"] and fatto["nomi"] and not any(_parole_del_nome(n) & sue_parole - _parole_del_nome(fatto["nomi"].get(x, "")) for x, n in zip(file, nomi)) and "da vedere" not in stato.setdefault("nomi_ripensati", set()):
+    if fatto["da_vedere"] and fatto["nomi"] and not any(_parole_del_nome(n) & sue_parole - _parole_del_nome(fatto["nomi"].get(x, "")) for x, n in zip(file, nomi)) and "da vedere" not in stato.setdefault("nomi_ripensati", set()):
         stato["nomi_ripensati"].add("da vedere")
         return a, "", (f"NON RINOMINATO ANCORA: i nomi giusti sono questi.{_anche(fatto)} Se non va a nessuno, rifai questa cosi' com'e': pc_file_cambia " + json.dumps(_chiamata(fatto), ensure_ascii=False))
     for x, n in zip(file, nomi):
@@ -1196,8 +1243,10 @@ def sistema(stato: dict, a: dict, chiesto="") -> tuple[dict, str, str]:
         in_piu = sue - _parole_del_nome(giusto) if giusto else sue - dentro
         if x not in nostri or giusto and in_piu and in_piu <= dette and any(len(p) > 1 for p in in_piu):   # «quello chiamalo … recupero»: l'ha detto l'utente
             suoi[x] = _con_la_sua(giusto, n, in_piu) if giusto and _parole_del_nome(giusto) <= sue else n
+            if fatto["forma"]["da_vedere"] and not fatto["da_vedere"] and in_piu <= _in_piu(fatto["forma"]["da_vedere"]):   # FIRMATO dove non c'e' la firma
+                storti.append((x, n))
         elif giusto:
-            if not _parole_del_nome(_senza_scritta(giusto, fatto)) <= sue:
+            if not _parole_del_nome(_senza_scritta(giusto, fatto)) - _in_piu(fatto["aggiunte"].get(x, [])) <= sue:
                 storti.append((x, n))
             if x not in fatto["gia"]:
                 suoi[x] = giusto
@@ -1237,7 +1286,7 @@ def _senza_scritta(nome: str, fatto: dict) -> str:
 def _rifiuto(stato: dict, fatto: dict, storti: list[tuple[str, str]], perche: str) -> str:
     dentro = lambda x: _citato(" / ".join(_righe(_testo(stato, fatto["cartella"], x))[:4])[:260])  # noqa: E731
     return (f"NON RINOMINATO: {perche}." + "".join(f"\n- «{x}» → «{n}»? Dentro c'e' scritto: «{dentro(x)}»" for x, n in storti[:12])
-            + (f"\nI nomi giusti li ha gia' composti l'app ({in_breve(fatto['forma'])}).{_chi_resta(fatto)}\nFai questa, cosi' com'e': pc_file_cambia " + json.dumps(_chiamata(fatto), ensure_ascii=False) if fatto["nomi"]
+            + (f"\nI nomi giusti li ha gia' composti l'app ({in_breve(fatto['forma'])}).{_chi_resta(fatto)}{_anche(fatto)}\nFai questa{'' if fatto['da_vedere'] else ", cosi' com'e'"}: pc_file_cambia " + json.dumps(_chiamata(fatto), ensure_ascii=False) if fatto["nomi"]
                else f"\nQuei file si chiamano gia' come ha chiesto l'utente ({in_breve(fatto['forma'])}).{_chi_resta(fatto)} Rispondi all'utente."))
 
 
