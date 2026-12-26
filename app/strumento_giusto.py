@@ -366,8 +366,8 @@ _POSTO_DEL_PC = re.compile(r"^(?:[A-Za-z]:[\\/]+Users[\\/]+[^\\/]+[\\/]+|/(?:Use
 def scritto_fuori(nome: str, a: dict, attivi) -> tuple[str, dict] | None:
     """scrivi_file con «Documenti/Presepi/incompleti.txt»: finiva in «Documenti/Jack Code/…/Documenti/Presepi», e nella cartella dell'utente non c'era niente (26/12/2026, con un'AI vera)."""
     m = _POSTO_DEL_PC.match(str(a.get("percorso") or "").strip().strip("\"'«»")) if isinstance(a, dict) else None
-    if nome != "scrivi_file" or not m or "pc_file_cambia" not in attivi or _CODICE.search(m["x"]) or not str(a.get("contenuto") or "").strip():
-        return None
+    if nome != "scrivi_file" or not m or "pc_file_cambia" not in attivi or _CODICE.search(m["x"]) or not str(a.get("contenuto") or "").strip() or re.search(r"(?i)[\\/]jack code[\\/]", m["x"]):
+        return None   # la cartella di Jack Code col percorso intero e' ancora la sua
     return "pc_file_cambia", {"azione": "scrivi", "file": [m["x"].replace("\\", "/")], "testo": str(a["contenuto"])}
 
 

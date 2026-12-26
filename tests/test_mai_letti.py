@@ -90,6 +90,15 @@ ver(M.dove(S, "pc_foglio", {"file": ["registro.xlsx"], "che": "aggiungi", "righe
 ver(M.dove(S, "pc_foglio", {"file": ["registro.xlsx"], "che": "aggiungi", "righe": [{"Numero pezzi": "99"}, {"Numero pezzi": "98"}]}, FATTURE), "e «Numero pezzi» e' una quantita'")
 for strano in (None, 5, "x", [], {"righe": None}, {"righe": [None, 3, {"a": None}], "che": "compila"}, {"che": "compila", "righe": "[" * 5000}, {"che": "compila", "file": 7, "righe": INVENTATI}):
     M.dove(S, "pc_foglio", strano, CHIESTO)
+    isinstance(strano, dict) and M.fermo(dict(S), "pc_foglio", strano, CHIESTO, "a | 30")
+
+# aperto il documento, i numeri sono proprio quelli: si scrive senza un altro giro (26/12/2026)
+OPERE = "«Documenti/opere.txt»\nIl cortile | Aldo Renzi | acquerello | 30 x 40 cm\nLa barca | Ivo Neri | olio | 50 x 70 cm\n\n«Documenti/festa.txt»\nRaduno in piazza | 10:00\nGara di aquiloni | 15:30\nCena sul prato | 20:00"
+for testo, si, perche in (("Il cortile\nAldo Renzi\nacquerello, 30 x 40 cm", True, "tutti e due nella sua riga"), ("Il cortile\nAldo Renzi\nacquerello, 50 x 70 cm", False, "le misure sono di un altro quadro"), ("Il cortile\nAldo Renzi\nacquerello, 35 x 45 cm", False, "misure che non ci sono"),
+                          ("Il cortile di Aldo Renzi\n30 x 40 cm", True, "la misura da sola, sotto al titolo"), ("Gara di aquiloni alle 15:30\nCena alle 20:00", True, "gli orari giusti"), ("Gara di aquiloni alle 10:00\nCena alle 20:00", False, "l'orario e' di un'altra cosa"),
+                          ("Raduno, gara e cena\n10:00\n15:30", False, "orari soli, senza dire di che cosa")):
+    no = M.fermo({**S, "messages": [{"role": "user", "content": "Fammi il cartellino"}]}, "crea_file", {"testo": testo}, "Fammi il cartellino", OPERE)
+    ver((no == "") is si, f"{'si scrive' if si else 'si ferma'}: {perche}", no[:300])
 for strano in ({}, {"sul_pc": True, "messages": None, "letti_pc": None, "documenti_letti": None}, {"sul_pc": True, "messages": [None, {"role": "tool"}, {"role": "user", "content": None}], "detti_prima": [("user", None)]}):
     M.dove(strano, "pc_foglio", A, CHIESTO)
 t0 = time.time()

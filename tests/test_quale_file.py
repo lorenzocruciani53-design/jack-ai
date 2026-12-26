@@ -8,6 +8,8 @@ import sys
 import casa_finta as C
 from casa_finta import DOC, jack, ver
 
+from app import quale_file as Q
+
 P = DOC / "Pratiche"
 APERTE = {"Bellini Rosa": "la recinzione del giardino", "Marchetti Aldo": "il tetto della rimessa", "Marchetti Luisa": "il cambio delle finestre", "Marchetto Igor": "la scala esterna"}
 
@@ -54,6 +56,56 @@ for chiesto in ("I paid the Marchetti file: move it to the closed ones.", "Dépl
     azione = "cestina" if chiesto.startswith("Butta") else "sposta"
     r, v = jack(chiesto, *GUARDA, [("pc_file_cambia", {"azione": azione, "file": ["Marchetti Aldo"], "cartella": "Documenti/Pratiche/Aperte", **({"in": "Documenti/Pratiche/Chiuse"} if azione == "sposta" else {})})], "Aldo o Luisa?")
     ver("Pratiche/Aperte/Marchetti Aldo" in com_e() and any("ce ne sono due" in str(m.get("content")) for m in v[-1]) or "ce ne sono due" in r["reply"], f"chiede: {chiesto}", (com_e(), r["reply"][:200]))
+
+# Le mosse vere dell'AI (26/12/2026): sposta tutte e due insieme, e «la pratica Marchetti» era una
+insieme = [("pc_file_cambia", {"azione": "sposta", "file": ["Documenti/Pratiche/Aperte/Marchetti Luisa", "Documenti/Pratiche/Aperte/Marchetti Aldo"], "cartella": "Documenti/Pratiche", "in": "Documenti/Pratiche/Chiuse"})]
+for chiesto, ferma in ((CHIEDE, True), ("Butta la cartella di Marchetti fra le chiuse, no scusa: sposta la cartella Marchetti fra le chiuse.", True), ("Move the Marchetti folder to the closed ones.", True), ("Il materiale di Marchetti va fra le chiuse: spostalo.", False),
+                       ("Le pratiche Marchetti sono finite: spostale fra quelle chiuse.", False), ("Marchetti ha finito tutto: sposta fra le chiuse la pratica Marchetti, tutte e due.", False), ("Marchetti ha finito, sposta tutto fra le chiuse.", False)):
+    casa()
+    r, v = jack(chiesto, *GUARDA, insieme, "Fatto.")
+    ver(("Pratiche/Aperte/Marchetti Aldo" in com_e() and "Pratiche/Aperte/Marchetti Luisa" in com_e() and "Fatto" not in r["reply"] and ("Marchetti Luisa" in r["reply"] or any("ce ne sono due" in str(m.get("content")) for m in v[-1]))) if ferma else ("Pratiche/Chiuse/Marchetti Aldo" in com_e() and "Pratiche/Chiuse/Marchetti Luisa" in com_e()),
+        f"tutte e due insieme, {'chiede quale' if ferma else 'va bene'}: {chiesto[:70]}", (com_e(), r["reply"][:300]))
+casa()
+cerca = [("pc_file_leggi", {"azione": "cerca", "cerca": "Marchetti", "cartella": "Documenti/Pratiche"})]
+for nome, mossa in (("tutte e due", insieme), ("la prima trovata", sposta("Documenti/Pratiche/Aperte/Marchetti Aldo", da="Documenti/Pratiche"))):
+    casa()
+    r, v = jack(CHIEDE, cerca, mossa, "Fatto.")
+    ver("Pratiche/Aperte/Marchetti Aldo" in com_e() and "Pratiche/Aperte/Marchetti Luisa" in com_e() and "Marchetti Luisa" in r["reply"] and "Fatto" not in r["reply"], f"trovate con la ricerca, {nome}: chiede quale", (com_e(), r["reply"][:300]))
+casa()
+r, v = jack("Tutte e due, grazie.", *GUARDA, insieme, "Fatto.", prima=DUE)
+ver("Pratiche/Chiuse/Marchetti Aldo" in com_e() and "Pratiche/Chiuse/Marchetti Luisa" in com_e(), "«tutte e due» in risposta alla domanda: le sposta", (com_e(), r["reply"][:300]))
+
+# «La pratica Marchetti e quella Bellini»: due insieme, e di Marchetti ce ne sono due lo stesso
+casa()
+r, v = jack("La pratica Marchetti e quella Bellini sono finite: mettile fra quelle chiuse.", *GUARDA, [("pc_file_cambia", {"azione": "sposta", "file": ["Marchetti Aldo", "Bellini Rosa"], "cartella": "Documenti/Pratiche/Aperte", "in": "Documenti/Pratiche/Chiuse"})], "Quale?")
+ver("Pratiche/Aperte/Marchetti Aldo" in com_e() and "Marchetti Luisa" in r["reply"], "due nominate insieme: chiede quale Marchetti", (com_e(), r["reply"][:300]))
+
+# dove deve stare zitta: ripassando le mosse vere di 550 lavori fermava queste (26/12/2026)
+casa()
+K = DOC / "Cantieri"
+K.mkdir()
+FOTO = ["IMG_2031.jpg", "crepa scala.jpg", "nocera facciata.jpg", "tetto lato nord.png"]
+for n in (*FOTO, "contratto NOCERA.pdf", "spese nocera.xlsx", "Rilievo Nocera.dwg"):
+    (K / n).write_text(n, encoding="utf-8")
+DIVIDI = "Nella cartella Cantieri, nei Documenti, ci butto dentro di tutto. Me la dividi? Le foto in Foto, i PDF in Carte. Quello che riguarda la casa di Nocera va tutto insieme in una cartella Nocera."
+PARLA = "Nella cartella Cantieri dei Documenti sposta le foto in Immagini. Della casa di Nocera poi ne parliamo."
+for chiesto, file, a in ((DIVIDI, FOTO, "Documenti/Cantieri/Foto"), (DIVIDI, ["nocera facciata.jpg"], "Documenti/Cantieri/Nocera"), (PARLA, FOTO, "Documenti/Cantieri/Foto")):
+    s = C.stato(chiesto)
+    s["letti_pc"] = [C.leggi(s, azione="elenca", cartella="Documenti/Cantieri")]
+    no = Q.fermo(s, "sposta", {"file": file, "cartella": "Documenti/Cantieri", "in": a}, chiesto, chiesto)
+    ver(no == "", f"divide una cartella: non chiede quale Nocera ({len(file)} file)", no[:300])
+D4 = DOC / "Discorso"
+D4.mkdir()
+for n in range(1, 5):
+    (D4 / f"discorso {n}.txt").write_text("cari sposi", encoding="utf-8")
+for chiesto, a, chiede, perche in (
+        ("Sto scrivendo il discorso di mia sorella, nella cartella Discorso ci sono le versioni. Dall'ultima mi è sparito un pezzo: rimettilo.", {"azione": "copia", "in": "Documenti/Discorso/discorso 4 copia.txt"}, False, "una copia di riserva lì accanto"),
+        ("Sposta l'ultimo Discorso nel Desktop.", {"azione": "sposta", "in": "Desktop"}, False, "ha detto l'ultimo"),
+        ("Sposta il Discorso sul Desktop.", {"azione": "sposta", "in": "Desktop"}, True, "quattro uguali, e non ha detto quale")):
+    s = C.stato(chiesto)
+    s["letti_pc"] = [C.leggi(s, azione="elenca", cartella="Documenti/Discorso")]
+    no = Q.fermo(s, a["azione"], {"file": ["discorso 4.txt"], "cartella": "Documenti/Discorso", "in": a["in"]}, chiesto, chiesto)
+    ver(bool(no) is chiede, f"versioni numerate: {perche}", no[:300])
 
 # le fatture: file, non cartelle
 casa()

@@ -454,7 +454,7 @@ def nel_file(stato: dict, argomenti: dict, chiesto: str) -> str:
     if not (cosa := _sbagliati(stato, di_chi_e._a_righe(corpo), chiesto)):
         return ""
     stato["gruppo_detto"] = True
-    return f"NON SCRITTO: {cosa}. Rifai la chiamata con quelli. Se invece l'utente li vuole anche gli altri, ripetila uguale."
+    return f"NON SCRITTO: {cosa}. Rifai la chiamata con quelli. Se invece l'utente li vuole anche gli altri, ripeti la stessa chiamata: questa volta passa."
 
 
 def nella_risposta(stato: dict, risposta: str, chiesto: str) -> str:

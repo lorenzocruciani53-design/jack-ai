@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import elenco_visto, pc_pagina
+from . import elenco_visto, estranei, pc_pagina
 
 _TIPO_DAVANTI = re.compile(r"(?i)^\s*(menu a tendina|campo di testo|area di testo|casella|scelta|pulsante|link|scheda|voce di elenco|voce di menu)\s+(?=\S)")
 # «Apro il menu per vedere le voci»: guarda, e non sceglie
@@ -34,6 +34,22 @@ def _radice(p: str) -> str:
     p = pc_pagina.piano(p)
     p = re.sub(r"(?<=[cg])h(?=[ei]$)", "", p)
     return re.sub(r"(?:[aeio]{1,2}|s)$", "", p) if len(p) > 4 else p
+
+
+def _un_nome(stato: dict, testo: str) -> bool:
+    """«Rossi» non e' il plurale di «Rosso»: con la maiuscola, e mai visto scritto minuscolo, e' un nome."""
+    if not testo[:1].isupper():
+        return False
+    visto = " ".join([str(estranei.intera(stato) or ""), *(str(t)[:20_000] for t in list((stato.get("documenti_letti") or {}).values())[-6:])])
+    return not re.search(rf"(?<!\w){re.escape(testo.lower())}(?!\w)", visto)
+
+
+def _con_le_doppie(stato: dict, testo: str, voci: list[str]) -> list[str]:
+    """«Camiccia» e' «Camicia»: una doppia di troppo, o una di meno. Se pero' l'utente l'ha scritto proprio cosi' puo' essere un nome, e resta."""
+    piatto = lambda t: re.sub(r"([^\W\d_])\1+", r"\1", pc_pagina.piano(t))  # noqa: E731
+    if len(piatto(testo)) < 5 or pc_pagina.piano(testo) in pc_pagina.piano(estranei.intera(stato) or ""):
+        return []
+    return [v for v in dict.fromkeys(voci) if v and piatto(v) == piatto(testo)]
 
 
 def _una_voce(testo: str, voci: list[str]) -> str:
@@ -85,7 +101,7 @@ def strada(stato: dict, nome: str, a: dict) -> tuple[str, dict]:
     testo = str(a.get("testo") or "").strip()
     if tipo == "menu a tendina" and voci and testo and pc_pagina.piano(testo) not in {pc_pagina.piano(v) for v in [*voci, dentro]}:
         senza = _CON_UN_NUMERO.sub("", testo, count=1)
-        if len(giuste := [v for v in dict.fromkeys([*voci, dentro]) if v and _radice(v) == _radice(senza)]) == 1:
+        if len(giuste := [v for v in dict.fromkeys([*voci, dentro]) if v and _radice(v) == _radice(senza) and not _un_nome(stato, senza)] or _con_le_doppie(stato, senza, [*voci, dentro])) == 1:
             a = {**a, "testo": giuste[0]}
     elif not tipo and testo and str(a.get("nome") or "").strip():
         sue = [n for n, v in elenco.items() if v[0] == "scelta" and pc_pagina.piano(v[1]) == pc_pagina.piano(testo)]

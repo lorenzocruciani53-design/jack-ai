@@ -231,6 +231,16 @@ def _intese(stato: dict, chiamate: list[tuple[str, dict]]) -> list[tuple[str, di
     return fuori
 
 
+def _gia_letto(stato: dict, chiamata_: tuple[str, dict], dopo: tuple[str, dict]) -> bool:
+    """«apri capi di stamattina», e poi «clicca Cliente»: il documento l'ha gia' letto, e aprirlo mette un'altra finestra davanti proprio prima dei gesti. La fila si fermava al secondo (26/12/2026)."""
+    if chiamata_[0] != "pc_apri" or dopo[0] not in elenco_visto._CLICCA and dopo[0] not in elenco_visto._CLICCA.values() or _VUOLE_VEDERLO.search(str(estranei.intera(stato) or "")):
+        return False
+    corto = lambda d: pc_pagina.piano(re.split(r"[\\/]", str(d))[-1])  # noqa: E731
+    cosa, chi = corto(chiamata_[1].get("cosa") or ""), pc_pagina.piano(elenco_visto._senza_tipo(str(dopo[1].get("nome") or "")))
+    return bool(cosa and chi) and any(cosa in (corto(d), corto(d).rpartition(".")[0]) for d in stato.get("documenti_letti") or {}) and any(pc_pagina.piano(v[1]) == chi for v in elenco_visto._elenco(stato, *dopo).values())
+
+
+_VUOLE_VEDERLO = re.compile(r"(?i)\b(?:apri(?:mi|re|mela|melo)?|fammi vedere|mostra(?:mi)?|open|show me|[oö]ffne|zeig|ouvre|montre|abre|mu[eé]stra|mostra)\b")
 _TENDINA = "è un menu a tendina: non si apre col clic"
 _VUOTI = re.compile(r"\ANON PREMUTO: prima controlla\.[^\n]{0,400}?Campi ancora vuoti: ((?:«[^«»\n]{1,80}»(?:, | e )?){1,20})")
 
@@ -279,6 +289,9 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
     # «clicca, nome: 5, testo: Mario»: e' la riga 5 dell'elenco che ha davanti adesso, e vuole scriverci (elenco_visto.py).
     chiamate = _intese(stato, chiamate)
+    if letti := [i for i, c in enumerate(chiamate[:-1]) if _gia_letto(stato, c, chiamate[i + 1])]:
+        salto += f"\n(Non ho aperto {', '.join(f'«{str(chiamate[i][1].get('cosa'))[:60]}»' for i in letti)}: quello che c'e' scritto l'hai gia' letto, e davanti serve la finestra dove si lavora.)"
+        chiamate = [c for i, c in enumerate(chiamate) if i not in letti]
     chiamate[0] = (chiamate[0][0], elenco_visto.dove_scrivere(stato, *chiamate[0]))   # il primo gesto trova proprio l'elenco che l'AI ha davanti: «aggiungi un titolo» va in cima anche da qui
     serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
     fine_lavoro.comincia_fila(stato, chiamate)

@@ -604,7 +604,7 @@ def ricordo(chiave: str) -> dict:
     return voce if isinstance(voce, dict) else {}
 
 
-def ricorda(chiave: str, **dati) -> None:
+def ricorda(chiave: str, /, **dati) -> None:   # «/»: anche la posta si ricorda una «chiave», e senza cadeva sempre: «apri la posta» rispondeva «Problema con lo schermo» (26/12/2026)
     tutti = _ricordi()
     tutti[chiave] = {**(tutti.get(chiave) if isinstance(tutti.get(chiave), dict) else {}), **dati, "quando": time.time()}
     try:

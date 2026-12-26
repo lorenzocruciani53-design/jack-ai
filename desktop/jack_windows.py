@@ -987,7 +987,9 @@ def registro_sfondo() -> None:
     import faulthandler
 
     try:
-        faulthandler.enable(registro)  # anche i crolli dentro le librerie scritte in C
+        # Anche i crolli dentro le librerie scritte in C. Solo il filo che cade: per scrivere anche gli altri li legge mentre lavorano, e per una finestra sparita a
+        # meta' lettura (Windows avvisa, e non e' un crollo) era proprio lui a far cadere il programma (visto su un Windows vero, 26/12/2026).
+        faulthandler.enable(registro, all_threads=False)
     except (OSError, ValueError, RuntimeError):
         pass
     def scrivi(cosa: str) -> None:

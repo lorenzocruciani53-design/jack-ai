@@ -131,10 +131,25 @@ def dove(stato: dict, nome: str, a: dict, chiesto) -> list[dict]:
     return [*letture, *({"azione": "elenca", "cartella": c} for c in dict.fromkeys(cartelle) if c)][:MASSIMO]
 
 
+def _sono_li(nome: str, a: dict, letti: str, saputi: set[str]) -> bool:
+    """I numeri che non aveva letto stanno proprio nei documenti aperti adesso, nella riga di cui parla («acquerello, 30 x 40 cm»): sono giusti, e si scrive. Un orario conta solo accanto alle sue parole."""
+    parole = lambda t: {p for p in re.findall(r"[^\W\d_]{4,}", t.lower())}  # noqa: E731
+    del_documento = [(set().union(*n) if (n := _da_scrivere("testo", {"x": r})) else set(), parole(r)) for r in letti[:60_000].splitlines()]
+    tutto = [r for chiave, v in a.items() if chiave not in _NON_SONO_DATI for x in _piatto(v)[:2000] for r in x[:20_000].splitlines()]
+    tutte = set().union(*map(parole, tutto)) if tutto else set()
+    for r in tutto:
+        mai = [n for n in _da_scrivere("testo", {"x": r}) if not n & saputi]
+        if mai and not any(all(n & numeri for n in mai) and (sue & parole(r) or len(sue & tutte) >= 2 and not any(c.startswith("o") for n in mai for c in n)) for numeri, sue in del_documento if numeri):
+            return False
+    return bool(tutto)
+
+
 def fermo(stato: dict, nome: str, a: dict, chiesto, letti: str) -> str:
-    """Quello che legge l'AI al posto del «fatto»: i documenti sono qui sotto."""
+    """Quello che legge l'AI al posto del «fatto»: i documenti sono qui sotto. "" = quello che scrive e' proprio li'."""
     stato["mai_letti"] = True
     saputi = _saputi(stato, str(chiesto or ""))
+    if _sono_li(nome, a, letti, saputi):
+        return ""
     mai = [min(n, key=len).lstrip("o") for n in _da_scrivere(nome, a) if not n & saputi]
     return (f"NON SCRITTO: {', '.join(f'«{n}»' for n in dict.fromkeys(mai[:6]))}{'…' if len(mai) > 6 else ''}: questi numeri non te li ha detti l'utente e non li hai letti da nessuna parte. Non si inventano: vengono dai suoi documenti, "
             f"che non avevi ancora aperto. Rifai la chiamata coi numeri veri.\n\n{letti.strip()}")

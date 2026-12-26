@@ -88,6 +88,9 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         sopra[chi] = int(su[1] or su[2]) if su else 0
     spenti_qui[chi] = (spenti_qui.get(chi) or set()) - set(nuovo) | grigi if insieme else grigi
     tutti[chi] = {**prima, **nuovo} if insieme else nuovo
+    if chi[0] == "schermo" and not a_meta:
+        from . import sotto_quale_scheda   # solo qui: si appoggia a questo
+        sotto_quale_scheda.segna(stato, nuovo)
     if chi[0] == "browser" and not a_meta:
         from . import per_ognuno   # solo qui: si appoggia a questo
         per_ognuno.segna(stato, chi, nuovo, testo)

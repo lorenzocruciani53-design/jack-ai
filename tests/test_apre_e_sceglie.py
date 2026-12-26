@@ -7,7 +7,7 @@ import re
 from richiesta_intera import esci, jack, visti
 from richiesta_intera import ver as _ver
 
-from app import apre_e_sceglie as G, dato_rimasto, pc_pagina
+from app import apre_e_sceglie as G, dato_rimasto, passi_pc, pc_pagina
 
 
 def ver(nome, bene, extra=""):
@@ -91,6 +91,13 @@ ver("i due capi sono registrati giusti", s.segnati == [WANDA, ELIO], (s.segnati,
 ver("le camicie non sono urgenti, e l'app non le fa segnare", "«Urgente»" not in detto.split("Elio Corso")[0].split("NON PREMUTO")[-1] or "NON PREMUTO" not in detto.split("Elio Corso")[0], detto[-1500:])
 s, detto = prova(F(K("Capo nuovo..."), W("Cliente", "Wanda Corsi"), W("Capo", "3 camicie"), W("Quanti", "3"), W("Pronto per il", "08/01/2027"), K("Salva e chiudi")))
 ver("«3 camicie» nel menu e' «Camicia»", s.segnati[:1] == [WANDA], (s.segnati, detto[-900:]))
+s, detto = prova(F(K("Capo nuovo..."), W("Cliente", "Wanda Corsi"), W("Capo", "Camiccia"), W("Quanti", "3"), W("Pronto per il", "08/01/2027"), K("Salva e chiudi")))
+ver("«Camiccia» e' «Camicia»", s.segnati[:1] == [WANDA], (s.segnati, detto[-900:]))
+for testo, voci, chiesto, atteso in (("Carrone", ["Carone", "Bassi"], "scegli Carrone", "Carrone"), ("Carrone", ["Carone", "Bassi"], "", "Carone"), ("Zona D", ["Zona A", "Zona B"], "", "Zona D"), ("Rossi", ["Rosso", "Verde"], "", "Rossi"), ("Camicie", ["Camicia", "Giacca"], "tre camicie per Wanda", "Camicia"), ("rossi", ["Rosso", "Verde"], "i maglioni rossi", "Rosso"),
+                                     ("tenda", ["Tennda", "Tenda da sole"], "", "Tennda"), ("Palla", ["Pala", "Palla da calcio"], "", "Palla")):
+    chi = ("schermo", "", "")
+    d = {"elenchi_pc": {chi: {1: ("menu a tendina", "Cosa", "")}}, "scelte_pc": {chi: {"cosa": voci}}, "user_message": chiesto, "messages": [{"role": "user", "content": chiesto}]}
+    ver(f"«{testo}» fra {voci}: {atteso}", G.strada(d, "pc_scrivi_testo", {"nome": "Cosa", "testo": testo})[1]["testo"] == atteso, G.strada(d, "pc_scrivi_testo", {"nome": "Cosa", "testo": testo}))
 s, detto = prova(F(K("Capo nuovo...")), [("pc_clicca_elemento", {"nome": "menu a tendina Capo", "spiegazione": "Scelgo Tenda"})], "Ecco.")
 ver("il tipo davanti, senza i due punti", s.nuovo and s.nuovo["Capo"] == "Tenda", (s.nuovo, detto[-700:]))
 
@@ -130,6 +137,43 @@ ver("se insiste passa", G.altra(s, "pc_scrivi_testo", A(0), PASQUETTA) == "")
 for k, chiesto, perche in ((1, PASQUETTA, "e' quella giusta"), (0, "mi prenoti il treno di pasquetta, per tre", "mattina o pomeriggio non l'ha detto: lo chiede un'altra regola"), (0, "prenota il treno della mattina di pasquetta", "ha detto la mattina"), (2, "prenotami un treno", "non ha detto niente"),
                            (0, None, "nessuna richiesta")):
     ver(f"non si ferma: {perche}", G.altra(T(), "pc_scrivi_testo", A(k), chiesto) == "", G.altra(T(), "pc_scrivi_testo", A(k), chiesto))
+
+# ---- il file gia' letto, aperto in cima alla fila: il Blocco note finiva davanti a «Capo nuovo», e «Cliente» non c'era piu' (26/12/2026)
+class ConLaNota(Lavanderia):
+    """Con la nota della sorella nei Documenti: aprirla mette davanti il Blocco note."""
+    nota, aperta = False, 0
+
+    def pagina(self):
+        return "Adesso, finestra «capi di stamattina.txt - Blocco note» (usa questi numeri con pc_clicca_elemento):\n1. area di testo: Editor di testo (contiene «Wanda Corsi: 3 camicie»)\n2. pulsante: Chiudi scheda" if self.nota else super().pagina()
+
+    def fai(self, azione, a):
+        if azione == "file_pc":
+            return "«Desktop/capi di stamattina.txt»\nWanda Corsi: 3 camicie, ad acqua, pronte venerdì 8\n"
+        if azione == "schermo_apri":
+            self.nota, self.aperta = True, self.aperta + 1
+            return f"Aperto capi di stamattina.\n\n{self.pagina()}"
+        if azione == "schermo_finestre" and a.get("porta_davanti"):
+            self.nota = "blocco" in a["porta_davanti"].lower()
+            return f"Ora e' davanti «{a['porta_davanti']}».\n\n{self.pagina()}"
+        return f"Errore: «{a.get('nome')}» non c'e' in questa finestra («capi di stamattina.txt - Blocco note»)." if self.nota and azione in ("schermo_clicca_elemento", "schermo_scrivi_testo") else super().fai(azione, a)
+
+
+APRE = [("pc_apri", {"cosa": "capi di stamattina"})]
+s = ConLaNota()
+r, volte = jack(s, CHIESTO, GUARDA, F(K("Capo nuovo...")), APRE, F(W("Cliente", "Wanda Corsi"), K("menu a tendina: Capo", "Scegli Camicia dal menu Capo"), W("Quanti", "3"), W("Pronto per il", "08/01/2027")), F(K("Salva e chiudi", "Salvo nella finestra Lavanderia")), "Fatto.")
+detto = "\n".join(visti(volte))
+ver("davanti c'e' la nota che ha aperto: rimette davanti la finestra dei campi", s.segnati[:1] == [WANDA], (s.segnati, detto[-1500:]))
+s = ConLaNota()
+r, volte = jack(s, CHIESTO, GUARDA, F(K("Capo nuovo...")), APRE, [("pc_scrivi_testo", {"nome": "Cliente", "testo": "Wanda Corsi"})], [("pc_clicca_elemento", {"nome": "Chiudi scheda"})], "Ecco.")
+detto = "\n".join(visti(volte))
+ver("un gesto solo: la rimette davanti e lo dice", s.nuovo and s.nuovo["Cliente"] == "Wanda Corsi" and "Sta nella finestra" in detto and "l'ho rimessa davanti io" in detto, (s.nuovo, detto[-900:]))
+s = ConLaNota()
+r, volte = jack(s, CHIESTO, GUARDA, F(K("Capo nuovo...")), F(W("Cliente", "Wanda Corsi"), W("Capo", "Camicia")), APRE, [("pc_clicca_elemento", {"nome": "Salva e chiudi", "spiegazione": "Salvo"})], "Ecco.")
+ver("un pulsante di un'altra finestra, senza nominarla: non lo preme", s.segnati == [], s.segnati)
+G2 = {"documenti_letti": {"Desktop/capi di stamattina.txt": "Wanda Corsi: 3 camicie"}, **davanti(("campo di testo", "Cliente", ""), ("pulsante", "Salva", "")), "messages": []}
+for cosa, dopo, chiesto, si, perche in (("capi di stamattina", "Cliente", "", True, "gia' letto, e i gesti sono per la finestra davanti"), ("capi di ieri", "Cliente", "", False, "mai letto"), ("capi di stamattina", "Sconto", "", False, "il gesto dopo non e' per questa finestra"),
+                                        ("capi di stamattina.txt", "campo di testo: Cliente", "", True, "col suo tipo"), ("capi di stamattina", "Cliente", "aprimi la nota di stamattina", False, "vuole vederla aperta")):
+    ver(f"la nota nella fila, {perche}", passi_pc._gia_letto({**G2, "user_message": chiesto}, ("pc_apri", {"cosa": cosa}), ("pc_scrivi_testo", {"nome": dopo, "testo": "x"})) is si)
 
 # ---- 4. «quelli urgenti segnali come urgenti»: vale per qualcuno
 P = dato_rimasto._piano

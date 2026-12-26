@@ -571,6 +571,12 @@ def _mai_scritti(stato: dict, risposta: str) -> str:
             + in_mano(stato) + _pronta_da_guardare(stato))
 
 
+def _giorno_mai_messo(stato: dict, risposta: str) -> str:
+    """«✓ Prova slittata a giovedì 21 gennaio», e il 21 non l'ha scritto da nessuna parte."""
+    from . import giorno_mai_messo
+    return giorno_mai_messo.manca(stato, risposta, estranei.intera(stato))
+
+
 def _quella_giusta(stato: dict, risposta: str) -> str:
     """In riparazione c'e' finita la bici 1, e l'utente aveva detto la 12."""
     return quello_giusto.rimasta(stato, estranei.chiesto(stato), estranei.intera(stato))
@@ -656,8 +662,9 @@ def _non_detto(stato: dict, risposta: str) -> str:
 
 def _di_un_altro(stato: dict, risposta: str) -> str:
     """Il telefono o la data di uno detti accanto al nome di un altro."""
-    from . import del_gruppo, di_chi_e   # solo qui: si appoggiano alle tappe
-    return di_chi_e.nella_risposta(stato, risposta, estranei.intera(stato)) or del_gruppo.nella_risposta(stato, risposta, estranei.intera(stato))
+    from . import colonna_si_no, del_gruppo, di_chi_e   # solo qui: si appoggiano alle tappe
+    return (di_chi_e.nella_risposta(stato, risposta, estranei.intera(stato)) or del_gruppo.nella_risposta(stato, risposta, estranei.intera(stato))
+            or colonna_si_no.nella_risposta(stato, risposta, estranei.intera(stato)))
 
 
 def _del_computer(stato: dict, risposta: str) -> str:
@@ -730,7 +737,7 @@ def _il_passo_dopo(stato: dict, risposta: str) -> str:
     return mai_cominciato.nota(stato, risposta, solo_col_passo=True)
 
 
-_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "spunte": _spunte, "da aprire": _da_aprire, "appunti": _appunti, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano,
+_CONTROLLI = {"del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "da aprire": _da_aprire, "appunti": _appunti, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano,
               "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 
@@ -788,6 +795,10 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\n" + vero
     if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not lo_ammette.ammette(risposta, resta):
         return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."
+    if "un giorno" in detti:
+        from . import giorno_mai_messo
+        if vero := giorno_mai_messo.verita(stato, risposta, estranei.intera(stato)):
+            return risposta.rstrip() + "\n\n" + vero
     if "mai salvato" in detti:
         from . import mai_salvato
         if vero := mai_salvato.verita(stato, risposta, estranei.intera(stato)):

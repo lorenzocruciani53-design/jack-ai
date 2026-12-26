@@ -6,6 +6,7 @@ scrive in un file quello che le e' arrivato davvero."""
 import base64
 import collections
 import contextlib
+import faulthandler
 import io
 import json
 import os
@@ -20,6 +21,7 @@ import time
 
 if not os.environ.get("GITHUB_ACTIONS"):
     sys.exit("Questa prova muove mouse e tastiera: gira solo sulle macchine di prova di GitHub.")
+faulthandler.enable(all_threads=False)   # come in Jack.exe: leggere gli altri fili mentre lavorano fa cadere tutto (26/12/2026)
 QUI = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI.parents[1]))
 sys.path.insert(0, str(QUI))

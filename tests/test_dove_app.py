@@ -161,6 +161,11 @@ try:
     testo = dove_app.vai("whatsapp")
     chk("sito senza accesso: riprova l'app, che adesso ce l'ha", "l'accesso c'e'" in testo and "voce di elenco: Babbo" in testo, testo)
     chk("e se lo ricorda", dove_app.ricordo("whatsapp").get("modo") == "app")
+    try:   # «apri la posta»: cadeva sempre, prima ancora di guardare lo schermo (26/12/2026)
+        dove_app.ricorda("posta", chiave="outlook")
+        chk("anche quale posta usa", dove_app.ricordo("posta").get("chiave") == "outlook" and dove_app.quale_posta() == "outlook", dove_app.ricordo("posta"))
+    except TypeError as exc:
+        chk("anche quale posta usa", False, exc)
 
     # Nessun accesso da nessuna parte: lo dice, e non prova a farlo da solo.
     dove_app.ricorda("whatsapp", app_senza_accesso=0, modo="")

@@ -132,4 +132,5 @@ for p, voluto in (("C:\\Users\\Marta\\Documents\\Presepi\\a.txt", "Documents/Pre
     ver(v == ("pc_file_cambia", {"azione": "scrivi", "file": [voluto], "testo": "x"}), f"«{p}» è fra i file dell'utente", v)
 for p, nome, attivi in (("a.txt", "scrivi_file", TUTTI), ("progetto/note.txt", "scrivi_file", TUTTI), ("Documenti/sito/index.html", "scrivi_file", TUTTI), ("Documenti/script.py", "scrivi_file", TUTTI), ("Documenti/a.txt", "leggi_file", TUTTI), ("Documenti/a.txt", "scrivi_file", {"scrivi_file"}), ("", "scrivi_file", TUTTI)):
     ver(G.scritto_fuori(nome, {"percorso": p, "contenuto": "x"}, attivi) is None, f"questo resta in Jack Code: {nome} «{p}»")
+ver(G.scritto_fuori("scrivi_file", {"percorso": r"C:\Users\ada\Documents\Jack Code\Scrivimi la disdetta\disdetta.txt", "contenuto": "x"}, TUTTI) is None, "la cartella di Jack Code col percorso intero resta la sua")
 c.fine()

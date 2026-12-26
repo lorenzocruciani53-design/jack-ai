@@ -169,6 +169,19 @@ try:
         testo = (jw.DATI / "sfondo.log").read_text(encoding="utf-8")
         ver("partito: --sfondo --custode (pid" in testo and "andato storto" in testo,
             "errori e partenze del sottofondo scritti in sfondo.log", testo)
+        if sys.platform == "win32":   # la finestra letta sparisce: Windows avvisa, e nel registro va solo il filo che leggeva. Leggere gli altri mentre lavorano faceva cadere il programma (26/12/2026)
+            import ctypes
+            import threading
+            ferma = threading.Event()
+            threading.Thread(target=ferma.wait, daemon=True).start()
+            try:
+                ctypes.windll.kernel32.RaiseException(0x80010108, 0, 0, None)
+            except OSError:
+                pass
+            ferma.set()
+            registro.flush()
+            testo = (jw.DATI / "sfondo.log").read_text(encoding="utf-8")
+            ver("0x80010108" in testo and "most recent call first" in testo and "\nThread 0x" not in testo, "una finestra sparita non fa cadere Jack: nel registro solo il filo che la leggeva", testo[-900:])
     finally:
         import faulthandler
         faulthandler.disable()

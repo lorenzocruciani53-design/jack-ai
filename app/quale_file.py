@@ -3,12 +3,14 @@
 Jack ha spostato quella di Aldo, la prima che ha trovato, senza dire che c'era anche quella di Luisa; e l'ha messa in una cartella «Chiuse» fatta nuova nei Documenti, quando «Pratiche/Chiuse» l'aveva appena vista.
 - fermo():  il file o la cartella che sta per toccare e' uno di quelli che vanno bene allo stesso modo, e l'utente parla di uno solo: la domanda la fa l'app (quale_dei_due.py);
 - arrivo(): «Documenti/Chiuse», e accanto a dove stanno i file c'e' gia' una «Chiuse»: e' quella.
-Se l'utente parla di tutti, se quale lo dice con altre parole («quella delle finestre») e Jack l'ha letto li' dentro, o se l'ha detto prima, si va avanti. Sta sul server: vale per ogni computer."""
+Se l'utente parla di tutti, se quale lo dice con altre parole («quella delle finestre») e Jack l'ha letto li' dentro, o se l'ha detto prima, si va avanti. Zitta anche quando si divide una cartella
+(«le foto in Foto, quello che riguarda Nocera insieme»), quando i file sono versioni numerate e ha detto «l'ultima», e per una copia di riserva accanto all'originale: ripassando le mosse vere di 550 lavori
+fermava proprio quelle (26/12/2026). Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
 import re
 
-from . import quale_dei_due
+from . import in_ordine, in_quale_cartella, quale_dei_due
 from .quale_riga import liscio
 
 AZIONI = ("sposta", "copia", "cestina", "rinomina")
@@ -30,7 +32,27 @@ def elenchi(stato: dict) -> list[tuple[str, list[str], list[str]]]:
         for n, m in enumerate(teste):
             voci = list(_VOCE.finditer(t[m.end():teste[n + 1].start() if n + 1 < len(teste) else len(t)]))
             fuori.append((m["x"].strip().replace("\\", "/").rstrip("/"), [v["c"].strip() for v in voci if v["c"]], [v["f"].strip() for v in voci if v["f"]]))
+        fuori += _dalla_ricerca(t)
     return fuori
+
+
+_TROVATI = re.compile(r"(?m)^(?:[^\n:]{1,40}: )?Trovat\w \d+ con «[^\n]{1,200}$")
+_TROVATO = re.compile(r"(?m)^- (?P<x>[^\n]{1,300})/(?P<v>[^/\n]{1,200}?)(?P<c>/)?(?: — [^\n]*)?[ ]*$")
+
+
+def _dalla_ricerca(t: str) -> list[tuple[str, list[str], list[str]]]:
+    """«Trovati 3 con «Marchetti»: - Documenti/Pratiche/Aperte/Marchetti Luisa/»: anche cosi' si sa che sono due (26/12/2026)."""
+    dove: dict[str, tuple[list[str], list[str]]] = {}
+    for m in _TROVATI.finditer(t):
+        for v in _TROVATO.finditer(t[m.end():m.end() + 20_000]):
+            dove.setdefault(v["x"].strip().replace("\\", "/"), ([], []))[0 if v["c"] else 1].append(v["v"].strip())
+    return [(x, c, f) for x, (c, f) in dove.items()]
+
+
+def _sta_in(file: str, cartella: str) -> str:
+    """La cartella di quel file: «Documenti/Pratiche/Aperte/Marchetti Aldo» con «cartella»: «Documenti/Pratiche» sta in Aperte."""
+    suo, da = _pari(file.replace("\\", "/").strip().rstrip("/").rpartition("/")[0]), _pari(cartella)
+    return suo if suo and (not da or suo == da or suo.startswith(da + "/")) else "/".join(x for x in (da, suo) if x)
 
 
 def _pari(p: str) -> str:
@@ -55,6 +77,16 @@ def arrivo(stato: dict, azione: str, a: dict) -> dict:
     return {**a, "in": trovate.pop()} if len(trovate) == 1 else a
 
 
+_QUALE_VERSIONE = re.compile(r"\b(?:ultim\w+|penultim\w+|prim[aoie]|recent\w*|vecchi\w*|nuov\w+|version\w*|bozz\w+|last|latest|first|newest|oldest|old|new|draft\w*|letzte\w*|neueste\w*|erste\w*|alte\w*|fassung\w*|"
+                             r"dernier\w*|premier\w*|ancien\w*|nouve\w*|brouillon\w*|primer\w*|antigu\w*|nuev\w*|borrador\w*|antig\w*|nov\w*|rascunho\w*)\b")
+
+
+def _di_riserva(azione: str, a: dict, dentro: str) -> bool:
+    """«Creo una copia di riserva di discorso 4.txt», li' accanto: non sposta e non perde niente."""
+    dove = _pari(str(a.get("in") or ""))
+    return azione == "copia" and bool(dove) and bool(dentro) and (dove == dentro or dove.rpartition("/")[0] == dentro and bool(re.search(r"\.[a-z0-9]{1,5}$", dove)))
+
+
 def _uno_solo(testo: str, parole: set[str]) -> bool:
     """«La pratica Marchetti», «spostami Marchetti»: uno. «Le pratiche Marchetti», «i file di Marchetti»: tutti quelli che ci sono."""
     detti, piano = 0, liscio(testo)
@@ -75,6 +107,18 @@ def _uno_solo(testo: str, parole: set[str]) -> bool:
     return bool(detti)
 
 
+_UNA_COSA = (r"pratica|cartella|documento|file|contratto|fattura|lettera|fascicolo|scheda|foto|immagine|preventivo|ricevuta|bolletta|relazione|referto|modulo|verbale|cartellina|perizia|ordine|scontrino|certificato|attestato|"
+             r"folder|document|contract|invoice|letter|record|form|receipt|photo|picture|quote|akte|ordner|datei|vertrag|rechnung|brief|dossier|fichier|facture|lettre|contrat|carpeta|archivo|factura|carta|pasta|arquivo|fatura|contrato")
+
+
+def _proprio_una(testo: str, parole: set[str]) -> bool:
+    """«La pratica Marchetti»: una, contata. «Il materiale di Marchetti» possono essere anche dieci file."""
+    piano = liscio(testo.replace("’", "'"))
+    uno = "|".join(sorted(_UNO | {"le"}, key=len, reverse=True))
+    return any(re.search(rf"(?<!\w)(?:{uno})(?:'\s?|\s)(?:\w{{2,12}} )?(?:{_UNA_COSA}) (?:(?:d[aei]l?|della|dei|signor\w?|sig\.?r?a?|of|for|von|der|de|do|du) ){{0,2}}{re.escape(p)}(?!\w)|"
+                         rf"(?<!\w)the {re.escape(p)} (?:{_UNA_COSA})(?!\w)", piano) for p in parole)
+
+
 def _di_questo(stato: dict, voce: str, resto: set[str]) -> set[str]:
     """Le parole dell'utente che stanno scritte nei documenti letti dentro a quella cartella, o in quel file."""
     fuori = set()
@@ -91,13 +135,17 @@ def fermo(stato: dict, azione: str, a: dict, chiesto, tutto) -> str:
     file = [a["file"]] if isinstance(a.get("file"), str) else [str(f) for f in a.get("file") or []]
     if not file or len(file) > 6 or any("*" in f for f in file) or (stato.get("in_ordine") or {}).get("piano"):
         return ""
+    if in_ordine.vuole(tutto) or in_quale_cartella.vuole(tutto):   # «le foto in Foto»: li sceglie dal tipo, non dal nome
+        return ""
     toccati = {liscio(re.split(r"[\\/]", f.strip().rstrip("/\\"))[-1]) for f in file}
     dette = {p for p in quale_dei_due._in_fila(tutto) if p not in quale_dei_due._COMUNI and (len(p) >= 3 or p.isdigit())}
     grandi = {liscio(p) for p in re.findall(r"(?<=[^.!?\n] )[A-ZÀ-Ý][\w'’]{2,}", tutto)}
     parole = lambda voce: {p for p in quale_dei_due._in_fila(re.sub(r"\.[A-Za-z0-9]{1,5}$", "", voce)) if p not in quale_dei_due._COMUNI}  # noqa: E731
     for f in file:
         nome = re.split(r"[\\/]", f.strip().strip("\"'«»").rstrip("/\\"))[-1]
-        dentro = _pari(str(a.get("cartella") or "") or f.replace("\\", "/").rstrip("/").rpartition("/")[0])
+        if len(file) > 1 and any(not (parole(re.split(r"[\\/]", g.strip().strip("\"'«»").rstrip("/\\"))[-1]) & dette - _GENERICHE) for g in file):
+            break   # sei foto, e una si chiama «nocera facciata»: non le ha scelte per nome
+        dentro = _sta_in(f, str(a.get("cartella") or ""))
         for x, cartelle, i_file in elenchi(stato):
             suoi = cartelle if nome in cartelle else i_file if nome in i_file else []
             if not suoi or dentro and _pari(x) != dentro and not _pari(x).endswith("/" + dentro):
@@ -107,15 +155,18 @@ def fermo(stato: dict, azione: str, a: dict, chiesto, tutto) -> str:
             if not any(p in grandi or p.isalpha() and p not in _GENERICHE and re.search(rf"(?<!\w){re.escape(p.capitalize())}(?!\w)", nome) and len(mie) >= 2 for p in comuni if not p.isdigit() and p not in _GENERICHE):
                 break
             altri = [v for v in suoi if v != nome and comuni <= (pp := parole(v)) and pp & dette == comuni]
-            if any(liscio(v) in toccati for v in altri):
-                break   # li sta spostando insieme: non ne ha scelto uno
+            insieme = any(liscio(v) in toccati for v in altri)
+            if insieme and not _proprio_una(tutto, comuni - _GENERICHE):
+                break   # li sta spostando insieme: non ne ha scelto uno. «La pratica Marchetti» pero' e' una: le ha spostate tutte e due senza chiedere (26/12/2026)
             if not altri or len(altri) >= quale_dei_due.MASSIMO or not (mie - comuni) or not _uno_solo(tutto, comuni - _GENERICHE):
                 break
+            if _di_riserva(azione, a, dentro or _pari(x)) or all(p.isdigit() for p in mie - comuni) and _QUALE_VERSIONE.search(liscio(tutto)):
+                break
             resto = {quale_dei_due._radice(p) for p in dette - comuni if len(p) >= 5 and p not in _GENERICHE and p not in quale_dei_due._parole(dentro)}
-            if resto and (mio := _di_questo(stato, nome, resto)) and not any(mio <= _di_questo(stato, v, resto) for v in altri):
+            if not insieme and resto and (mio := _di_questo(stato, nome, resto)) and not any(mio <= _di_questo(stato, v, resto) for v in altri):
                 break   # «quella delle finestre», e l'ha letto li' dentro
             prima = [str(m["content"]) for m in (stato.get("messages") or [])[-60:] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str) and not m["content"].lstrip().startswith("(")]
-            if any(comuni <= (pp := quale_dei_due._parole(t)) and pp & (mie - comuni) and not any(pp & (parole(v) - comuni) for v in altri) for t in prima):
+            if not insieme and any(comuni <= (pp := quale_dei_due._parole(t)) and pp & (mie - comuni) and not any(pp & (parole(v) - comuni) for v in altri) for t in prima):
                 break
             belle = [nome, *altri] if nome < min(altri) else sorted([nome, *altri])
             return quale_dei_due._chiedi(stato, tutto, comuni - _GENERICHE, belle, ("file", *belle))
