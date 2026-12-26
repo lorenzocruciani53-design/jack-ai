@@ -1641,13 +1641,17 @@ def _foglio_nuovo(pg) -> str:
     from . import elementi, parole_aperte
     posto.pronto(tastiera=True)
     nota = _prima_l_avviso(posto._davanti()) if tastiera.vera(pg) or mac.altrove() else ""
-    c_era = " ".join(str(elementi.testo_col_cursore(2_000_000) or "").split())   # anche un appunto lunghissimo
+    era = elementi.testo_col_cursore(2_000_000)   # anche un appunto lunghissimo
+    c_era = " ".join(str(era or "").split())
     if not c_era or not parole_aperte.solo_testo(posto._davanti()):
         return nota
     tastiera.insieme(pg, "ctrl", "n")
     mano.mio()
-    fine = time.time() + 2.5
+    fine, uscita = time.time() + 2.5, False
     while (adesso := elementi.testo_col_cursore()) is None or adesso.strip():
+        if not uscita and tastiera.puo_sfuggire(pg, ("ctrl", "n")) and tastiera.sfuggita(era, adesso, "n") is not None:   # l'appunto dell'utente non deve restare con una «n» in piu'
+            uscita, fine = _lettera_al_posto(pg, ("ctrl", "n"), era), time.time() + 2.5
+            continue
         if time.time() > fine:
             raise ErroreSchermo(f"NON SCRITTO niente: qui c'e' un appunto dell'utente, «{c_era[:60]}», e il foglio nuovo non si e' aperto. Aprine uno (ctrl+n), poi scrivi." + _dopo(1.0))
         time.sleep(0.04)
@@ -1884,7 +1888,53 @@ def _di_tutto_il_pc(tasti: list[str]) -> bool:
             or all(x.startswith(("volume", "playpause", "nexttrack", "prevtrack", "stop")) for x in t))
 
 
+def _lettera_al_posto(pg, tasti, era: str | None) -> bool:
+    """La scorciatoia e' diventata una lettera nel testo dell'utente? La si toglie, si guarda che il testo sia tornato com'era, e si ripreme tenendo i tasti piu' a lungo. True = e' successo, e adesso e'
+    a posto. Se non c'e' verso lo dice: «ho salvato» non sarebbe vero."""
+    from . import elementi
+    volte, come = 0, "+".join(tasti)
+    while era is not None and not mano.toccato():   # se sta scrivendo l'utente, la lettera puo' essere la sua
+        scelto = tastiera.sfuggita(era, elementi.testo_col_cursore(), tasti[-1])
+        if scelto is None:
+            break
+        volte, tolta, zeta = volte + 1, False, []
+        for _ in range(4):
+            c_e = elementi.testo_col_cursore()
+            tastiera.insieme(pg, "ctrl", "z", tenuto=tastiera.A_LUNGO) if scelto else pg.press("backspace")
+            mano.mio()
+            fine = time.monotonic() + 1.2
+            while not (tolta := (ora := elementi.testo_col_cursore()) == era) and time.monotonic() < fine:
+                time.sleep(0.05)
+            if tolta or not scelto:
+                break
+            if tastiera.sfuggita(c_e, ora, "z") is not None:   # e' diventato una lettera anche l'«indietro»
+                zeta.append(c_e)
+            elif not zeta or ora != zeta.pop():   # non si sa che cosa e' successo: un «indietro» in piu' disferebbe il lavoro dell'utente
+                break
+        if not tolta or volte > 2:
+            raise ErroreSchermo(f"NON PREMUTO: invece di fare {come} il programma ha scritto una «{tasti[-1]}» in mezzo al testo" + (", e l'ho tolta: il testo e' com'era. Fai la stessa cosa dal menu del programma." if tolta else
+                                ", e non sono riuscito a toglierla. Prima toglila (guarda il testo qui sotto), poi fai la stessa cosa dal menu del programma.") + _dopo(1.0))
+        tastiera.insieme(pg, *tasti, tenuto=tastiera.A_LUNGO)
+        mano.mio()
+        riscontro.posa()
+    return volte > 0
+
+
+def _salvato(finestra: int, era: str) -> str:
+    """Dopo ctrl+s: accanto al nome c'e' ancora il segno di «da salvare»? Al programma gli si da' un attimo. "" = e' andata, o quel programma non lo dice, o e' comparsa un'altra finestra."""
+    from . import parole_aperte
+    if not era or not parole_aperte._DA_SALVARE.search(era):
+        return ""
+    fine = time.monotonic() + 2.0
+    while time.monotonic() < fine:
+        if finestra and posto._davanti() != finestra or not parole_aperte._DA_SALVARE.search(finestra_davanti()):
+            return ""
+        time.sleep(0.1)
+    return " (ATTENZIONE: accanto al nome c'e' ancora il segno di «da salvare»: NON risulta salvato.)"
+
+
 def premi_tasti(a: dict) -> str:
+    from . import elementi
     pg = _pg()
     combinazione = [t.strip().lower() for t in re.split(r"[+\s]+", str(a.get("tasti") or "")) if t.strip()]
     if not combinazione or len(combinazione) > 4:
@@ -1902,6 +1952,8 @@ def premi_tasti(a: dict) -> str:
     dove = ""
     if a.get("cartella") and reali == ["enter"] and (WINDOWS or mac.altrove()):
         a["_nome_scritto"], dove = finestra_file.dove_chiesto(posto._davanti(), str(a["cartella"]))   # l'Invio conferma «Salva con nome»
+    davanti, titolo = posto._davanti(), finestra_davanti() if set(reali) in ({"ctrl", "s"}, {"cmd", "s"}, {"command", "s"}) else ""
+    era = elementi.testo_col_cursore() if tastiera.puo_sfuggire(pg, reali) else None
     riscontro.prima()
     premuti = tastiera.insieme(pg, *reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
     if set(reali) == {"ctrl", "a"}:
@@ -1910,8 +1962,9 @@ def premi_tasti(a: dict) -> str:
         a_vista.cliccato(posto._davanti(), None)
     mano.mio()
     riscontro.posa()
+    _lettera_al_posto(pg, reali, era)
     fatti = mac.descrivi(premuti) if mac.SU_MAC and premuti else "+".join(reali)
-    return f"Premuto {fatti}." + dove + _dopo(3.0)
+    return f"Premuto {fatti}." + _salvato(davanti, titolo) + dove + _dopo(3.0)
 
 
 def scorri(a: dict) -> str:

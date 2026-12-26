@@ -152,6 +152,32 @@ ver("Non e' ancora in ordine" in fine_lavoro.manca(s, "Ho spostato i certificati
 v = fine_lavoro.la_verita(s, "Tutto in ordine.")
 ver("Attenzione: restano da spostare" in v and "«scan0031.pdf»" in v, "se insiste, la verita' la dice il codice", v)
 
+# in Foto c'e' gia' un'altra «IMG_2044.jpg»: quella spostata prende un nome nuovo, ma al suo posto ci e' andata (26/12/2026: «restano da spostare in «Foto»: «IMG_2031.jpg»» in fondo a un lavoro riuscito)
+vero_esegui = F.esegui
+for quale in ("il programma nuovo", "quello di prima della 21"):
+    F.esegui = vero_esegui if quale == "il programma nuovo" else (lambda a: {k: v for k, v in vero_esegui(a).items() if k != "erano"})
+    prepara(); s = stato()
+    (SC / "Segreteria" / "Foto").mkdir()
+    (SC / "Segreteria" / "Foto" / "IMG_2044.jpg").write_bytes(b"un'altra foto")
+    r = usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
+    for a in pronte(r):
+        usa(s, "pc_file_cambia", **a)
+    ver(com_e()["Foto"] == {"IMG_2044.jpg", "IMG_2044 (2).jpg", "squadra 2026.png", "cena di Natale.jpg"}, f"{quale}: due foto con lo stesso nome ci sono tutte e due", com_e())
+    ver(not O.manca(s, "Fatto: tutto in ordine.") and fine_lavoro.la_verita(s, "Tutto in ordine.") == "Tutto in ordine.", f"{quale}: e in fondo non dice che ne resta una", (O.manca(s, "Fatto."), fine_lavoro.la_verita(s, "Tutto in ordine.")))
+    # e se la mette nel posto sbagliato, per riprenderla serve il nome che ha adesso
+    prepara(); s = stato()
+    (SC / "Segreteria" / "Verbali").mkdir()
+    (SC / "Segreteria" / "Verbali" / "IMG_2044.jpg").write_bytes(b"un'altra foto")
+    usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
+    for _volta in range(2):
+        usa(s, "pc_file_cambia", azione="sposta", cartella="Desktop/Segreteria", file=["IMG_2044.jpg"], **{"in": "Desktop/Segreteria/Verbali"})
+    n = fine_lavoro.manca(s, "Ho messo tutto in ordine.")
+    ver("Verbali/IMG_2044 (2).jpg" in n, f"{quale}: nel posto sbagliato, col nome che ha li'", n[:600])
+    for a in pronte(n):
+        usa(s, "pc_file_cambia", **a)
+    ver("IMG_2044 (2).jpg" in com_e()["Foto"] and com_e()["Verbali"] == {"IMG_2044.jpg", "verbale 12 ottobre.txt"} and not O.manca(s, "Fatto."), f"{quale}: rimessa a posto, e quella che c'era non si e' mossa", (com_e(), O.manca(s, "Fatto.")))
+F.esegui = vero_esegui
+
 # senza regole le cartelle le decide lei: basta che dica che cosa resta fuori
 prepara(); s = stato("Mettimi in ordine la cartella Segreteria che ho sul desktop")
 r = usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")

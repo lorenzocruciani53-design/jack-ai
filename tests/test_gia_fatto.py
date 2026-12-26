@@ -259,6 +259,16 @@ for d, t, usati, vera in (
         ("scrivi a Marco Paola e Gigi che si parte alle 8", "Marco, Paola e Gigi lo sanno.", scritto("Marco", "Gigi") + non_trovato("Paola"), "Ho scritto a Marco e a Gigi, ma non a Paola: non trovo la chat. Dimmi come si chiama in rubrica."),
         ("controlla se mi ha scritto Marta e rispondile che va bene", "Sì, ti ha scritto oggi: oggetto «Documenti». Le ho risposto che va bene.", [("posta_cerca(cerca=Marta)", "1 mail")], "")):
     chk(f"mai creato, e dato per fatto: {t}", (e := letta(d, t, dove="code", usati=usati)) == vera if vera else "Le ho risposto" not in e, e)
+# Rifiutate dal codice perche' l'utente non le voleva: in fondo a un lavoro riuscito non se ne parla (26/12/2026: «non sono riuscito a chiudere «tutte le finestre». Se vuoi ci riprovo»)
+SUE = "NON CHIUSO: quello che c'e' sullo schermo era gia' aperto quando l'utente ha scritto, e non ha chiesto di chiuderlo: lascialo com'e'. Se il resto e' fatto, hai finito."
+for d, t, usati in (
+        ("in che scaffale sono le gomme della signora Conti?", "Le gomme della signora Conti sono nello scaffale C-17.", [("pc_chiudi(cosa=tutte le finestre, spiegazione=Chiudo)", SUE)]),
+        ("in che scaffale sono le gomme della signora Conti?", "Le gomme della signora Conti sono nello scaffale C-17.", [("pc_chiudi(cosa=Deposito pneumatici, spiegazione=Chiudo)", SUE)]),
+        ("chiudi tutto tranne il gestionale", "Ho chiuso il resto: il gestionale è ancora aperto.", chiuso("Word") + [("pc_chiudi(cosa=Gestionale, spiegazione=Chiudo)", "NON CHIUSO: l'utente ha detto di lasciare aperto il gestionale. Non chiuderlo: se il resto e' fatto, hai finito.")]),
+        ("metti i soci nuovi nel foglio, e quelli incompleti in un elenco a parte", "I soci nuovi sono nel foglio, e i due incompleti nell'elenco a parte.",
+         [("crea_promemoria(testo=Richiamare Rossi, quando=2026-12-28T09:00:00)", "NON FATTO: l'utente non ha chiesto un promemoria: ha chiesto un elenco. Scrivilo in un file.")])):
+    chk(f"non la voleva, e non se ne parla: {t}", (e := letta(d, t, dove="code", usati=usati)) == t, e)
+chk("ma se dice di averla fatta non e' vero lo stesso", "Ho chiuso tutte le finestre" not in (e := letta("in che scaffale sono le gomme della signora Conti?", "Sono nello scaffale C-17. Ho chiuso tutte le finestre.", dove="code", usati=[("pc_chiudi(cosa=tutte le finestre, spiegazione=Chiudo)", SUE)])), e)
 chk("tolta la bugia non resta un saluto da solo", (e := letta(WORD_EXCEL, "Fatto! Dimmi se ti serve altro.", dove="code", usati=chiuso("Word"))) == "Ho chiuso Word, ma non Excel. Se vuoi lo faccio: dimmelo.", e)
 s = stato("chiudi word e svegliami alle 7", "code", usati=chiuso("Word"))
 chk("... ma prima l'AI viene rimandata a farlo", "chiesto anche questo: creare la sveglia." in (e := R._azione_inventata(s, "Word è chiuso, buonanotte!")) and not R._azione_inventata(s, "Word è chiuso, buonanotte!", di_nuovo=True), e)

@@ -100,6 +100,8 @@ def _manda(colpi: list[tuple], quale=None) -> None:
 # il Maiusc («Ada Verdolini: 15%?» diventava «ada verdolini; 155/»), mandando caratteri uscivano tutti uguali all'ultimo («!!!!!!»). Incollato arriva giusto, e subito.
 SI_INCOLLA = ("RichEditD2DPT",)
 TENUTO = 0.025   # secondi fra un tasto e l'altro di una scorciatoia
+TENUTO_LI = 0.06   # e in quel riquadro li', che li guarda in ritardo
+A_LUNGO = 0.15    # quando la prima volta e' uscita la lettera
 
 
 def _riquadro() -> tuple:
@@ -193,10 +195,35 @@ def vuoto(quale: tuple, entro: float = 1.5) -> bool:
     return False
 
 
-def insieme(pg, *tasti):
+def insieme(pg, *tasti, tenuto: float = 0.0):
     """Una scorciatoia, coi tasti tenuti giu' un attimo come fa una persona. Nel Blocco note di Windows 11 un ctrl+s premuto di scatto una volta su quindici scriveva una «s» e non
     salvava; tenuto 5 centesimi di secondo, 30 salvati su 30 (25/12/2026)."""
-    return pg.hotkey(*tasti, interval=TENUTO) if vera(pg) and len(tasti) > 1 else pg.hotkey(*tasti)
+    return pg.hotkey(*tasti, interval=tenuto or (TENUTO_LI if si_incolla(pg) else TENUTO)) if vera(pg) and len(tasti) > 1 else pg.hotkey(*tasti)
+
+
+# ---- «ctrl+s» preso per una «s»: un PC lento guarda il tasto quando Ctrl e' gia' su. Non si salva niente, e nel documento dell'utente resta una lettera in piu' (26/12/2026, Windows 11 vero).
+_IL_TESTO_RESTA = set("abcdefghijklmnopqrstuw")   # v incolla, x taglia, y e z vanno avanti e indietro: quelle il testo lo cambiano davvero
+_E_IL_CURSORE_ANCHE = set("abcisu")   # copia, salva, grassetto: si resta li', e quello che e' scelto resta scelto
+
+
+def puo_sfuggire(pg, tasti) -> bool:
+    """Una scorciatoia di Ctrl con una lettera, di quelle che il testo non lo cambiano: se dopo c'e' una lettera in piu', l'ha scritta il programma."""
+    return vera(pg) and len(tasti) in (2, 3) and "ctrl" in tasti[:-1] and set(tasti[:-1]) <= {"ctrl", "shift"} and tasti[-1] in _IL_TESTO_RESTA
+
+
+def sfuggita(era: str | None, adesso: str | None, tasto: str) -> str | None:
+    """Al posto della scorciatoia il programma ha scritto la lettera? Quello che era scelto, e che la lettera ha sostituito ("" = niente). None = no, o non si sa."""
+    if era is None or not adesso or era == adesso:
+        return None
+    uguali = next((i for i, (a, b) in enumerate(zip(era, adesso)) if a != b), min(len(era), len(adesso)))
+    for i in (uguali, uguali - 1):   # «sole» scelto e una «s» al suo posto: la prima lettera e' uguale a prima
+        if not 0 <= i < len(adesso) or adesso[i].lower() != tasto:
+            continue
+        dopo = adesso[i + 1:]
+        scelto = era[i:len(era) - len(dopo)]
+        if len(era) - len(dopo) >= i and era.endswith(dopo) and (not scelto or tasto in _E_IL_CURSORE_ANCHE):
+            return scelto
+    return None
 
 
 def scrivi(pg, testo: str) -> None:

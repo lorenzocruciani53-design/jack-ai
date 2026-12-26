@@ -87,7 +87,7 @@ def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
     if not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo:   # quello che ha scritto in un programma, finche' non lo salva (non_chiesto.dal_programma)
         if nome == "pc_scrivi_testo" and len(str(a.get("testo") or "").strip()) >= 8:
             stato["scritto_li"] = str(a["testo"])[:20000]
-        elif nome == "pc_premi_tasti" and _TASTI_SALVA.search(str(a.get("tasti") or "")) or nome in _CLICCA and _VOCE_SALVA.search(str(a.get("nome") or "")):
+        elif nome == "pc_premi_tasti" and _TASTI_SALVA.search(str(a.get("tasti") or "")) and "NON risulta salvato" not in testo or nome in _CLICCA and _VOCE_SALVA.search(str(a.get("nome") or "")):
             stato.pop("scritto_li", None)
     if nome == "pc_browser_leggi" or _RISPONDE.search(testo) and "sta ancora lavorando" not in testo:
         stato.pop("premuto_e_non_letto", None)

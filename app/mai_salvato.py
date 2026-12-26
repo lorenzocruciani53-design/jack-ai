@@ -103,6 +103,8 @@ def segna(stato: dict, nome: str, a: dict, esito) -> str:
         _togli(tutti, chi, detto)
         return ""
     tasti = str(a.get("tasti") or "") if nome in _TASTI else ""
+    if _SALVA_TASTI.search(tasti) and "NON risulta salvato" in testo:   # l'ha guardato il PC: il segno di «da salvare» e' ancora accanto al nome (pc_schermo._salvato)
+        return ""
     if _SALVA_TASTI.search(tasti) or _COMANDA.search(tasti) and not _SI_MUOVE.search(tasti) and not _SENZA_EFFETTO.search(testo):   # Alt+S, F10: in quel programma possono salvare
         _togli(tutti, chi)
         return ""

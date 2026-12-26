@@ -25,6 +25,10 @@ class Cosa(NamedTuple):
     dubbia: bool = False  # nella richiesta c'e', ma forse non era da fare: vale solo se la risposta dice chiaro di averla fatta, non se dice «Fatto!»
 
 
+# Rifiutata dal codice perche' l'utente non la voleva: «non sono riuscito a chiudere tutte le finestre, se vuoi ci riprovo» era una scusa per una cosa mai chiesta (26/12/2026).
+_NON_VOLUTA = re.compile(r"(?i)l'utente (?:non (?:l')?ha chiesto|ha detto di lasciare)|\be non ha chiesto di\b")
+
+
 class Manca(NamedTuple):
     che: str               # "chiudi", "scrivi" o "crea"
     fatti: list[str]       # quello che e' stato fatto davvero
@@ -443,7 +447,7 @@ def _programmi(passi: list, chiesto: str, prima: str, agito: bool) -> Manca | No
             cerca += [_nomi_di(c) for c in chi] + [rf"\b(?:{_DETTO_ANCHE[c]})\b" for c in chi if c in _DETTO_ANCHE]
         if set(chi) & _BROWSER and not a_posto & _BROWSER:
             cerca.append(r"\bbrowser\b")
-        mancano.append(Cosa(_bello(cosa), "|".join(cerca) or rf"\b{re.escape(_piatto(cosa) or '-')}\b", esito or "no"))
+        mancano.append(Cosa(_bello(cosa), "|".join(cerca) or rf"\b{re.escape(_piatto(cosa) or '-')}\b", esito or "no", False, bool(_NON_VOLUTA.search(esito))))
     guardato = any(_GUARDA.match(p) for p, _ok, _e in passi)
     if not libero and not sconosciuti and (any(ok for _c, ok in chiusi) or not guardato):
         gia = a_posto | {c for p, _ok, _e in passi if not _GUARDA.match(p) for c in _chi_e(_arg(p, "cosa") if p.startswith("pc_chiudi(") else p)}
@@ -607,7 +611,7 @@ def _persone(passi: list, chiesto: str, prima: str, agito: bool) -> Manca | None
     scritti_li = [(da, a) for da, g, a in gruppi if any(_stessa(g, r) for r in scritti)]
     li = chiesto[:max((da for da, _a in scritti_li), default=0)] + " ".join(_FINE_NOMI.split(" " + m.group("e"))[0] for _da, a in scritti_li if (m := _LI_A.match(chiesto, a)))
     chiesti = {c: d for c, d in chiesti.items() if any(c == g for _da, g, _a in gruppi) or c not in li}
-    mancano = [Cosa(n, _come_si_chiama(n), e) for n, e in falliti.items()]
+    mancano = [Cosa(n, _come_si_chiama(n), e, False, bool(_NON_VOLUTA.search(e))) for n, e in falliti.items()]
     if not incerto and (scritti or da_solo or nessuno):
         mancano += [Cosa(c, _come_si_chiama(c) + (r"|\b(?:a\s+)?(?:lui|lei)\b" if da_solo else ""), "", False, dubbia) for c, dubbia in chiesti.items()
                     if not any(_stessa(c, r) for r in [*scritti, *falliti]) and not _detto_prima(prima, "scrivi", _come_si_chiama(c))]
@@ -711,7 +715,7 @@ def _quando(creati: list, chieste: tuple[list, bool], visto: bool, leggi, detta,
     mai = [o for o in mai if not any(re.search(detta(o, tutte), _leggi(x)) for _q, x, ok, _e in creati if ok)]
     if not mai and not male:
         return None
-    mancano = [Cosa(nome(o), detta(o, tutte), male.get(o, ""), visto and o not in male, dubbia and o not in male) for o in [*male, *mai]]
+    mancano = [Cosa(nome(o), detta(o, tutte), male.get(o, ""), visto and o not in male, dubbia and o not in male or bool(_NON_VOLUTA.search(male.get(o, "")))) for o in [*male, *mai]]
     return Manca("crea", [nome(o) for o in fatte], mancano, "|".join(dict.fromkeys(detta(o, tutte) for o in fatte)))
 
 

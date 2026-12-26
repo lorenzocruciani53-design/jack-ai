@@ -174,7 +174,11 @@ def _salva(pg, finestra: int, a: dict) -> str:
     era = S.finestra_davanti()
     posto.pronto(tastiera=True)
     pc_guardia.tasti(finestra, ["ctrl", "s"], a)
+    from . import elementi
+    testo = elementi.testo_col_cursore() if tastiera.puo_sfuggire(pg, ("ctrl", "s")) else None
     _premi(pg, "ctrl", "s")
+    time.sleep(0.2)
+    S._lettera_al_posto(pg, ("ctrl", "s"), testo)
     fine = time.monotonic() + 2.5
     while time.monotonic() < fine:
         time.sleep(0.12)

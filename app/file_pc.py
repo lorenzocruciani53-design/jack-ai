@@ -1129,7 +1129,7 @@ def _smista(a: dict, copia: bool) -> dict:
     cambiati = [f"«{p.name}» c'era gia': il nuovo si chiama «{q.name}»" for p, q in fatti if p.name != q.name]
     return {"testo": (f"{'Copiati' if copia else 'Spostati'} in {bella(dove)}, una cartella per {per}: {len(fatti)} file in {_quanti(len({q.parent for _p, q in fatti}), 'cartella', 'cartelle')}, controllato che ci siano. "
                       f"{in_breve}." if fatti else "Niente di fatto.") + "".join(f" {c}." for c in cambiati[:6]) + (f" NON riusciti {len(no)}: " + " ".join(no[:8]) if no else "")
-            + (" Per tornare com'era: azione «annulla»." if fatti else ""), "quanti": len(fatti), "in": bella(dove), "file": [q.name for _p, q in fatti], "no": len(no)}
+            + (" Per tornare com'era: azione «annulla»." if fatti else ""), "quanti": len(fatti), "in": bella(dove), "file": [q.name for _p, q in fatti], "erano": [p.name for p, _q in fatti], "no": len(no)}
 
 
 MASSIMO_AL_POSTO = 100 * 1024 ** 2
@@ -1231,7 +1231,7 @@ def sposta(a: dict, copia: bool = False) -> dict:
     cambiati = da_sapere + [f"«{come(p)}» c'era gia': il nuovo si chiama «{q.name}»" for p, q in veri if come(p) != q.name] \
         + ([f"i nomi sono rimasti quelli: i nomi nuovi erano {len(nomi)} e i file {len(quali)}; per cambiarli usa «rinomina»"] if nomi and not nuovi else [])
     return {"testo": _fatto(f"{'Copiati' if copia else 'Spostati'} in {bella(dove)}", [q.name for _, q in veri], no, (["cartella creata adesso"] if nuove else []) + cambiati), "quanti": len(veri),
-            "in": bella(dove), "file": [q.name for _, q in veri], "no": len(no)}
+            "in": bella(dove), "file": [q.name for _, q in veri], "erano": [p.name for p, _ in veri], "no": len(no)}
 
 
 def _anteprima(verbo: str, quali: list[Path], dove: Path | None = None, nuova: bool = False, altro: str = "", nomi: dict | None = None) -> dict:

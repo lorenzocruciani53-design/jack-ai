@@ -396,11 +396,31 @@ def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:
     if not o:
         return
     if azione == "annulla":
-        o["dove"] = {}
+        o["dove"], o["nuovo_nome"] = {}, {}
     elif azione == "sposta" and int(esito.get("quanti") or 0):
-        o["dove"].update({str(f): str(esito.get("in") or "") for f in esito.get("file") or []})
+        nomi, nuovi, li = _com_erano(esito), o.setdefault("nuovo_nome", {}), str(esito.get("in") or "")
+        torna = {n: f for f, n in nuovi.items()}   # gia' spostata una volta, e li' le era toccato un nome nuovo
+        for prima, adesso in nomi:
+            f = prima if prima in o["file"] and prima not in o["dove"] else torna.get(prima, prima)
+            o["dove"][f] = li
+            nuovi.pop(f, None)
+            if adesso != f:
+                nuovi[f] = adesso
     elif azione in ("rinomina", "cestina", "comprimi"):   # i nomi non sono piu' quelli: il confronto non vale
         stato.pop("in_ordine", None)
+
+
+_CAMBIA_NOME = re.compile(r"«([^«»]{1,200})» c'era gia': il nuovo si chiama «([^«»]{1,200})»")
+
+
+def _com_erano(esito: dict) -> list[tuple[str, str]]:
+    """[(come si chiamava, come si chiama adesso)] di quelli spostati. Dove c'era gia' un file con quel nome il nuovo ne prende un altro: «IMG_2031.jpg» era in Foto come «IMG_2031 (2).jpg», e in fondo a un
+    lavoro riuscito c'era scritto che restava da spostare (26/12/2026)."""
+    adesso, prima = [str(f) for f in esito.get("file") or []], esito.get("erano")
+    if isinstance(prima, list) and len(prima) == len(adesso):
+        return list(zip(map(str, prima), adesso))
+    dal = {b: a for a, b in _CAMBIA_NOME.findall(str(esito.get("testo") or ""))}   # il programma del PC di prima della 21 lo dice solo a parole
+    return [(dal.get(f, f), f) for f in adesso]
 
 
 def _ultima(dove: str) -> str:
@@ -411,13 +431,14 @@ def fuori_posto(stato: dict) -> tuple[dict, dict, list[str]]:
     """({cartella: ancora da spostare}, {cartella: messi in un altro posto}, spostati anche se non voleva)."""
     o = stato.get("in_ordine") or {}
     dove, mancano, altrove = o.get("dove") or {}, {}, {}
+    adesso = lambda f: (o.get("nuovo_nome") or {}).get(f, f)  # noqa: E731 - per andare a riprenderlo serve il nome che ha li'
     for f, c in (o.get("va_in") or {}).items():
         if f in dove:
             if _ultima(dove[f]) != _ultima(c):
-                altrove.setdefault(c, []).append(f"{dove[f]}/{f}")
+                altrove.setdefault(c, []).append(f"{dove[f]}/{adesso(f)}")
         elif f in o["file"]:
             mancano.setdefault(c, []).append(f)
-    return mancano, altrove, [f"{dove[f]}/{f}" for f in o.get("fermi") or [] if f in dove]
+    return mancano, altrove, [f"{dove[f]}/{adesso(f)}" for f in o.get("fermi") or [] if f in dove]
 
 
 _LO_DICE = re.compile(r"(?i)\b(?:rest(?:a|ano|ati|ate|ato)|rimast\w*|rimang\w*|ho lasciat\w*|lasciat\w*|non ho (?:toccat|spostat)\w*|left|remain\w*|übrig|geblieben|rest(?:e|ent|és|ées)|quedan?|qued[oó]|ficaram|ficou)\b")
