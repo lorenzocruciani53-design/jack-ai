@@ -11,6 +11,7 @@ Solo libreria standard: finisce anche dentro Jack.exe.
 from __future__ import annotations
 
 import atexit
+import hashlib
 import itertools
 import os
 import re
@@ -33,6 +34,15 @@ RACCOLTA = 0.12          # appena ne arriva una si aspetta questo: molte righe i
 _SEGNI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 _INDIRIZZO = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?[^\s\"'<>)\]]*", re.I)
 
+# Un programma acceso che da' errore: Jack se ne accorge anche se non finisce (veglia.py, 26/12/2026). Si guardano righe intere, dall'inizio:
+# «error» in mezzo a una frase o a un indirizzo non e' un guasto.
+_ORA_DAVANTI = r"^[\d\[\]():.,TZ/+|\s-]{0,40}"
+_NOME_ERRORE = re.compile(_ORA_DAVANTI + r"(?:Uncaught |Unhandled )?[A-Za-z_][\w.$]{0,60}(?:Error|Exception)\b(?: \[\w+\])?:")
+_GUASTO = re.compile(_ORA_DAVANTI + r"(?:(?i:Traceback \(most recent|error(?:\[\w+\])?: (?!0\b)|fatal(?: error)?: |panic: |uncaught |unhandled |failed to compile|module not found|build failed|internal server error)|"
+                     r"\[?(?:ERROR|CRITICAL|FATAL|SEVERE)\b|[✘✖⨯] )|\" 5\d\d\b|\bEADDRINUSE\b")
+_NIENTE_GUASTI = re.compile(r"(?i)\b(?:0|no) (?:errors?|failures?)\b")
+_DI_NUOVO_BENE = re.compile(r"(?i)\bcompiled\b(?! with \d+ error)|\bready in\b|startup complete|\bfound 0 errors|\bhmr update\b|\bpage reload\b|\blistening (?:on|at)\b|\brunning (?:on|at) http|\bbuilt in\b|development server at")
+
 _TUTTE: dict[int, "Attivita"] = {}
 _NUMERI = itertools.count(1)
 _LOCK = threading.Lock()
@@ -44,6 +54,7 @@ class Attivita:
         self.inizio, self.fine, self.codice, self.fermata = time.time(), 0.0, None, False
         self.testo, self.tolti = "", 0          # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
+        self.guasti, self.rotto, self.guasto_t, self.guasto_riga, self.meta_riga = 0, False, 0.0, "", ""
         self.novita = threading.Condition()
         ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", "BROWSER": "none",
                     **pc_git.ambiente(comando, radice)}
@@ -89,7 +100,31 @@ class Attivita:
                 self.testo, self.tolti = self.testo[troppi:], self.tolti + troppi
             if not self.indirizzo and (m := _INDIRIZZO.search(self.testo[-4000:])):
                 self.indirizzo = re.sub(r"0\.0\.0\.0|\[::1?\]", "localhost", m[0]).rstrip(".,;")
+            self._come_va(pezzo)
             self.novita.notify_all()
+
+    def _come_va(self, pezzo: str) -> None:
+        """Righe d'errore e segni che va di nuovo bene. Gli errori usciti insieme sono un guasto solo."""
+        *righe, resto = (self.meta_riga + pezzo).split("\n")
+        self.meta_riga = resto[-500:]
+        for riga in righe[-400:]:
+            riga = riga[:500]
+            if _DI_NUOVO_BENE.search(riga):
+                self.rotto = False
+            elif (preciso := _NOME_ERRORE.match(riga)) or _GUASTO.search(riga) and not _NIENTE_GUASTI.search(riga):
+                adesso = time.time()
+                nuovo = not self.rotto or adesso - self.guasto_t > 2
+                if nuovo:
+                    self.guasti += 1
+                if nuovo or preciso or not _NOME_ERRORE.match(self.guasto_riga):   # «ValueError: ...» dice piu' di «Traceback»
+                    self.guasto_riga = riga
+                self.rotto, self.guasto_t = True, adesso
+
+    def _guasto(self) -> dict:
+        if not (self.rotto and self.accesa):
+            return {}
+        segno = hashlib.sha1(re.sub(r"\d+", "", self.guasto_riga).encode()).hexdigest()[:10]
+        return {"guasto": self.guasti, "guasto_da": round(time.time() - self.guasto_t), "guasto_segno": segno}
 
     @property
     def accesa(self) -> bool:
@@ -112,7 +147,7 @@ class Attivita:
     def scheda(self) -> dict:
         ultima = next((r.strip() for r in reversed(self.testo[-2000:].splitlines()) if r.strip()), "")
         return {"n": self.n, "comando": self.comando[:300], "di": self.di, "accesa": self.accesa, "codice": self.codice, "fermata": self.fermata,
-                "secondi": round((self.fine or time.time()) - self.inizio), "ultima": ultima[:200], "indirizzo": self.indirizzo}
+                "secondi": round((self.fine or time.time()) - self.inizio), "ultima": ultima[:200], "indirizzo": self.indirizzo, **self._guasto()}
 
     def da_sola(self) -> None:
         """Partita: da adesso «Stop» in chat non la tocca piu', si ferma dal pannello."""
