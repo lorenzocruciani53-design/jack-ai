@@ -219,6 +219,8 @@ FRASI = (
      "Je viens de le changer : avant, c'était « {} », maintenant c'est « {} ».", "Lo acabo de cambiar yo: antes era «{}», ahora es «{}».", "Fui eu que o mudei agora: antes era «{}», agora é «{}»."),
     ("Fatto: «{}» adesso è «{}», prima era «{}».", "Done: “{}” is now “{}”, it was “{}” before.", "Erledigt: „{}“ ist jetzt „{}“, vorher war es „{}“.", "C'est fait : « {} » est maintenant « {} », avant c'était « {} ».",
      "Hecho: «{}» ahora es «{}», antes era «{}».", "Feito: «{}» agora é «{}», antes era «{}»."),
+    ("I nomi giusti, adesso, sono questi: {}.",
+     "The correct file names are now: {}.", "Die richtigen Dateinamen sind jetzt: {}.", "Les bons noms de fichiers sont maintenant : {}.", "Los nombres correctos ahora son estos: {}.", "Os nomes certos, agora, são estes: {}."),
 )
 # «Attenzione: » e poi una o piu' di queste, con la virgola o il punto e virgola in mezzo.
 PEZZI = (
@@ -277,7 +279,7 @@ def _che_lingua(testo: str) -> str:
     return "en" if len(testo) > 40 and not quale_fatto._ITALIANO.search(testo) and re.search(r"[^\W\d_]{3,}", testo) else ""
 
 
-_FORSE = re.compile(r"Attenzione: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi")
+_FORSE = re.compile(r"Attenzione: |L'ho appena cambiato io: |Fatto: «|_Nota: |Non l'ho fatto: |Non ho (?:visto nessuna conferma|prenotato niente|cambiato né disdetto|fatto nessuna iscrizione)|Non sono riuscito a |Ho fatto solo una parte|In questa chat non mi|I nomi giusti, adesso, ")
 
 
 def nella_sua(risposta, chiesto="") -> str:

@@ -632,6 +632,12 @@ def _nomi_puliti(stato: dict, risposta: str) -> str:
     return "" if _a_mano(stato) else nomi_puliti.manca(stato, risposta, estranei.intera(stato))
 
 
+def _nomi_veri(stato: dict, risposta: str) -> str:
+    """Rinominati, e la risposta dice un nome che sul computer non c'e'."""
+    from . import nomi_veri
+    return nomi_veri.nota(stato, risposta, estranei.intera(stato))
+
+
 def _versione(stato: dict, risposta: str) -> str:
     """«Ho rimesso la versione del 17», e il file e' ancora quello di prima."""
     from . import quale_versione
@@ -767,7 +773,7 @@ def _il_passo_dopo(stato: dict, risposta: str) -> str:
     return mai_cominciato.nota(stato, risposta, solo_col_passo=True)
 
 
-_CONTROLLI = {"domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
+_CONTROLLI = {"domanda aperta": _domanda_aperta, "ricopiato": _ricopiato, "del computer": _del_computer, "impostazione": _impostazione, "mai salvato": _mai_salvato, "ultimo clic": _ultimo_clic, "mai scritti": _mai_scritti, "un giorno": _giorno_mai_messo, "spunte": _spunte, "da aprire": _da_aprire, "appunti": _appunti, "pezzi e prezzi": _pezzi_e_prezzi, "un numero": _un_numero, "altre righe": _altre_righe, "un ordine": _un_ordine, "di un altro": _di_un_altro, "quella giusta": _quella_giusta, "la sua riga": _la_sua_riga, "in ordine": _in_ordine, "mai spostati": _mai_spostati, "nomi puliti": _nomi_puliti, "nomi veri": _nomi_veri, "versione": _versione, "era li'": _era_li, "tutte": _tutte, "altro posto": _altro_posto, "nel foglio": _nel_foglio, "nessuno fuori": _nessuno_fuori, "il passo dopo": _il_passo_dopo, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "due colonne": _due_colonne, "somma": _a_mente, "bastano": _bastano,
               "mai cominciato": _mai_cominciato}   # per ultimo: gli altri sanno dire meglio che cosa manca
 
 
@@ -817,6 +823,9 @@ def la_verita(stato: dict, risposta: str) -> str:
         from . import l_ho_fatto_io
         risposta = l_ho_fatto_io.verita(stato, risposta)
         risposta = tariffa_per_righe.dillo(stato, pezzi_per_prezzo.dillo(stato, risposta))
+        if stato.get("nomi_veri"):   # «Greta Sorrentino 2A.docx», e il file si chiama «Sorrentino Greta 2A.docx» (26/12/2026)
+            from . import nomi_veri
+            risposta = nomi_veri.corretta(stato, risposta, estranei.intera(stato))
     if stato.get("sul_pc"):
         from . import domanda_aperta
         if vero := domanda_aperta.verita(stato, risposta):
@@ -903,5 +912,9 @@ def la_verita(stato: dict, risposta: str) -> str:
     if "mai cominciato" in detti or "il passo dopo" in detti:
         from . import mai_cominciato
         if vero := mai_cominciato.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
+    if "nomi veri" in detti:
+        from . import nomi_veri
+        if vero := nomi_veri.verita(stato, risposta, estranei.intera(stato)):
             return risposta.rstrip() + "\n\n" + vero
     return risposta

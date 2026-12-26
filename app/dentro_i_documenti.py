@@ -48,8 +48,26 @@ def serve(chiesto) -> bool:
 
 
 def rinomina_da_dentro(chiesto) -> bool:
+    from . import nomi_da_dentro   # solo qui: si appoggia a questo
     c = str(chiesto or "")[:6000]
-    return bool(_DA_DENTRO.search(c)) and not nomi_da_esempio.esempio(c)
+    return (bool(_DA_DENTRO.search(c)) or bool(nomi_da_dentro.forma(c))) and not nomi_da_esempio.esempio(c)
+
+
+# «aggiungi bis in fondo», «scrivi OLD davanti», «quello chiamalo Rossi recupero», «la parola saldo»: parole che l'utente vuole nei nomi (26/12/2026: «… bis» non passava, perche' nel tema non c'e' scritto)
+_NEI_NOMI = re.compile(r"(?<!cartella )(?<!cartelle )(?<!folder )(?<!file )[«\"“](?P<a>[^«»\"“”\n]{1,60})[»\"”]|\b(?:la|una|le|the|das|la)\s{1,3}(?:parol[ae]|scritt[ae]|sigl[ae]|word|wort|mot|palabra|palavra)\s{1,3}(?P<b>[^\s,.;:!?«»\"“”]{1,30})|"
+                       r"\b(?:aggiung\w{1,8}|mett\w{1,8}|scriv\w{1,8}|ci (?:va|metti|vuole|voglio)|add|append|put|füge|ajoute\w{0,2}|a[nñ]ad\w{1,4}|agrega\w{0,2}|adicion\w{1,4})\s{1,3}(?:(?:in fondo|alla fine|davanti|dopo|in coda|all['’]inizio|anche|solo|un|uno|una)\s{1,3}){0,3}"
+                       r"(?!(?:i|il|lo|la|gli|le|l['’]|un|una|tutt\w|quell\w|quest\w|ogni|al|alla|allo|in|nel\w{0,2}|su\w{0,2}|con|col|per|a|the|all|every|to|prima|dopo|cognome|nome)\b)(?P<c>[^\s,.;:!?«»\"“”]{1,20}(?: [^\s,.;:!?«»\"“”]{1,20})?)(?=\s{1,3}(?:in fondo|alla fine|davanti|dopo|in coda|at the|al nome)|\s{0,3}(?:[,.;:!?)\n]|$))|"
+                       r"\b(?:chiamal[aoei]|chiamarl[aoei]|(?:la|lo|le|li) chiam[ia]|(?:deve|devono|dovrebbe) (?:chiamarsi|diventare)|rinominal[aoei] in|call (?:it|them)|name (?:it|them))\s{1,3}(?:invece\s{1,3})?(?!(?:con|col|coi|come|così|cosi|per|in|usando|mettendo|secondo|tutt\w|with|by|as|using)\b)(?P<d>(?:(?!\.\s)[^\n,;:!?«»\"“”]){1,60})", _SI)
+_NON_SONO_PAROLE_SUE = frozenset("""il lo la i gli le un uno una di del della dei delle degli e ed o a al alla con col per in nel nella da dal prima dopo poi anche solo invece davanti fondo fine inizio nome nomi cognome cognomi classe data date anno mese numero
+importo titolo file cartella documento documenti parola ordine posto quello quella quelli quelle questo questa tutti tutte ogni the a an of to in with file files folder name names first last date number""".split())
+
+
+def parole_dette(chiesto) -> set[str]:
+    """Le parole che l'utente ha detto di mettere nei nomi, senza quelle dell'esempio: «per esempio Rossi Anna 2B» non e' il nome di nessuno."""
+    from . import nomi_inventati
+    c = nomi_inventati._ESEMPIO.sub(" ", str(chiesto or "")[:6000])
+    detto = " ".join(m[m.lastgroup] for m in _NEI_NOMI.finditer(c))
+    return {str(int(p)) if p.isdigit() and len(p) < 5 else p for p in re.findall(r"[^\W_]+", liscio(detto).replace("'", " "))} - _NON_SONO_PAROLE_SUE
 
 
 def quali(chiesto, cartella: str, file: list[str], di_tutti: bool, foto: bool = False) -> list[str]:
@@ -164,29 +182,39 @@ def da_aprire_prima(stato: dict, azione: str, a: dict, chiesto) -> list[str]:
 
 
 def nomi_non_suoi(stato: dict, azione: str, a: dict, chiesto) -> str:
-    """«io.txt» -> «Rossi Carla.txt», e dentro a io.txt Carla Rossi non c'e'. Rifatto uguale passa."""
+    """«io.txt» -> «Rossi Carla.txt», e dentro a io.txt Carla Rossi non c'e'. Rifatto uguale passa, se almeno una parola viene dal documento o dall'utente: «Elenco temi» no (26/12/2026)."""
     if azione != "rinomina" or not isinstance(a.get("nomi"), list) or not rinomina_da_dentro(chiesto):
         return ""
     file = [str(f) for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
     if len(file) != len(a["nomi"]):
         return ""
-    storti = []
+    storti, dette = [], parole_dette(chiesto)   # «a quello piu' recente aggiungi bis»: «bis» l'ha detto lui
     for f, nuovo in zip(file, a["nomi"]):
-        testo, parole = _di(stato, f), [p for p in _parole(str(nuovo)) if p not in _parole(f)]
+        testo, parole = _di(stato, f), [p for p in _parole(str(nuovo)) if p not in _parole(f) and p not in dette]
         if not testo or not parole and _parole(f):
-            if testo and liscio(re.split(r"[\\/]", f)[-1]) != liscio(str(nuovo)) and _parole(str(nuovo)) and not any(p in liscio(testo) for p in _parole(str(nuovo))):
+            if testo and liscio(re.split(r"[\\/]", f)[-1]) != liscio(str(nuovo)) and _parole(str(nuovo)) and not any(p in liscio(testo) or p in dette for p in _parole(str(nuovo))):
                 storti.append((f, str(nuovo), testo))
             continue
         dentro = liscio(testo)
         if parole and sum(p in dentro for p in parole) * 2 <= len(parole) - (len(parole) == 1):
             storti.append((f, str(nuovo), testo))
     chiave = json.dumps([[f, n] for f, n, _t in storti], ensure_ascii=False)
-    if not storti or chiave in stato.setdefault("nomi_ripensati", set()):
+    if chiave in stato.setdefault("nomi_ripensati", set()):
+        storti = [x for x in storti if not _viene_da_li(x[1], x[2], dette, chiesto)]
+    if not storti:
         return ""
     stato["nomi_ripensati"].add(chiave)
     return ("NON RINOMINATO: il nome nuovo sta scritto dentro al file, e questi li' dentro non ci sono.\n"
             + "\n".join(f"- «{re.split(r'[\\/]', f)[-1]}» → «{n}»? Dentro c'e' scritto: «{' / '.join([r.strip() for r in t.splitlines() if r.strip()][:4])[:260]}»" for f, n, t in storti[:QUANTI])
-            + "\nRifai «rinomina» con i nomi giusti, uno per ogni file, nello stesso ordine.")
+            + "\nRifai «rinomina» con i nomi giusti, uno per ogni file, nello stesso ordine. Un file che non c'entra resta col suo nome: non metterlo nella chiamata.")
+
+
+def _viene_da_li(nuovo: str, testo: str, dette: set[str], chiesto) -> bool:
+    """Tradotto, abbreviato, con la data: basta una parola (o un numero) che sta nel documento, o che ha detto l'utente per i nomi. O sono tutte parole della richiesta."""
+    from . import nomi_inventati
+    parole, sue = re.findall(r"[^\W\d_]{3,}", liscio(re.sub(r"\.\w{1,5}$", "", nuovo))), set(re.findall(r"[^\W_]+", liscio(testo)))
+    richiesta = set(re.findall(r"[^\W_]+", liscio(nomi_inventati._ESEMPIO.sub(" ", str(chiesto or "")[:6000]))))   # senza l'esempio: «Rossi Anna» non e' nessuno
+    return any(p in sue or p in dette for p in parole) or any(n in sue for n in re.findall(r"\d{2,}", nuovo)) or all(p in richiesta for p in parole) and any(p not in _NON_SONO_PAROLE_SUE for p in parole)
 
 
 # ---- nel foglio ci sono tutti?
