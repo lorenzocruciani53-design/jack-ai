@@ -133,6 +133,7 @@ from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga g
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
 from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
 from . import una_riga_ognuno  # sette attestati letti, e nel foglio cinque righe
+from . import nomi_colonne  # «prezzo_finan» in cima a un foglio nuovo
 from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; «li ho spostati», e sono ancora tutti li'
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
@@ -8389,6 +8390,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if no := no or di_chi_e.nel_file(stato, argomenti, estranei.intera(stato)) or del_gruppo.nel_file(stato, argomenti, estranei.intera(stato)) or colonna_si_no.nel_file(stato, argomenti, estranei.intera(stato)):
             return risposta(no)
         tolto += colonna_si_no.tolte(stato) + ordine_chiesto.nel_documento(argomenti, estranei.intera(stato))
+        argomenti, per_esteso = nomi_colonne.nel_foglio(argomenti, estranei.intera(stato))   # «prezzo_finan» (26/12/2026)
+        tolto += per_esteso
         try:
             tipo, dati, descrizione = await asyncio.to_thread(
                 documenti.crea, argomenti.get("formato", ""), "" if nella_cartella.e_una_lettera(argomenti.get("sezioni")) else argomenti.get("titolo", ""), argomenti.get("sezioni"),
