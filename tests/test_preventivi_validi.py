@@ -78,4 +78,65 @@ for storto in ("1.490,00 " * 4000, "30/11/2026 " * 3000, "9" * 30000, "1 " * 150
     t = time.process_time()
     E._suoi_valori(storto, OGGI), T.solo_nomi([storto[:39], storto[40:79]]), E.per_uno_scaduto(letti(), CF.PORTONCINO, {"formato": "word", "titolo": "x", "sezioni": [{"titolo": "", "testo": storto}]}, OGGI)
     ver(time.process_time() - t < 1.5, f"testi storti: {storto[:14]!r}", time.process_time() - t)
+
+# ---- «quelli scaduti spostali in Scaduti»: e ci mette anche quelli validi (27/12/2026)
+SPOSTA = {"azione": "sposta", "cartella": "Documenti/Portoncino", "in": "Scaduti"}
+s = letti()
+a, nota, no = E.nello_spostamento(s, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["allegato.pdf", "documento senza titolo.pdf", "offerta_ottobre.pdf"]}, OGGI)
+ver("NON SPOSTATI" in no and "«allegato.pdf» (scade il 31/03/2027)" in no and "Quelli giusti sono: «documento senza titolo.pdf», «offerta_ottobre.pdf»" in no, "un preventivo valido fra gli scaduti: fermo, con l'elenco giusto", no)
+a, nota, no = E.nello_spostamento(s, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["PREV_88.pdf", "preventivo.pdf", "scansione4.pdf", "allegato.pdf", "preventivo (1).pdf"]}, OGGI)
+ver("NON SPOSTATI" in no and "nessuno di questi" in no, "insiste, e sono tutti validi: non si sposta niente", no)
+a, nota, no = E.nello_spostamento(s, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["allegato.pdf", "offerta_ottobre.pdf", "misure vano.pdf"]}, OGGI)
+ver(not no and a["file"] == ["offerta_ottobre.pdf", "misure vano.pdf"] and "«allegato.pdf»" in nota and "dov'era" in nota, "insiste con uno valido in mezzo: quello lo toglie l'app, e il resto si sposta", (a, nota, no))
+s = letti()
+a, nota, no = E.nello_spostamento(s, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["*.pdf"]}, OGGI)
+a2, nota2, no2 = E.nello_spostamento(s, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["*.pdf"]}, OGGI)
+ver("NON SPOSTATI" in no and "PREV_88.pdf" in no and "NON SPOSTATI" in no2, "«*.pdf»: si porterebbe via anche i validi, e con l'asterisco non passa mai", (no, no2))
+BUTTA = "Nei Documenti c'è la cartella Portoncino, coi preventivi. Butta quelli scaduti."
+a, nota, no = E.nello_spostamento(letti(BUTTA), BUTTA, "cestina", {"azione": "cestina", "cartella": "Documenti/Portoncino", "file": ["allegato.pdf"]}, OGGI)
+ver("NON BUTTATI" in no and "allegato.pdf" in no, "«butta quelli scaduti», e ne butta uno valido: fermo", no)
+BUONI = "Nei Documenti c'è la cartella Portoncino, coi preventivi. Quelli ancora validi spostali in una cartella Buoni."
+a, nota, no = E.nello_spostamento(letti(BUONI), BUONI, "sposta", {**SPOSTA, "in": "Buoni", "file": ["offerta_ottobre.pdf", "allegato.pdf"]}, OGGI)
+ver("NON SPOSTATI" in no and "solo quelli ancora validi" in no and "«offerta_ottobre.pdf» (scaduto il 30/11/2026)" in no and "allegato.pdf" in no.split("Quelli giusti")[1], "al contrario: «quelli validi», e ce n'e' uno scaduto", no)
+ANCHE = "Nei Documenti c'è la cartella Portoncino, coi preventivi. Sposta in Scaduti quelli scaduti, e anche quello di Acquachiara che non mi piace."
+s = letti(ANCHE)
+no1 = E.nello_spostamento(s, ANCHE, "sposta", {**SPOSTA, "file": ["allegato.pdf", "offerta_ottobre.pdf"]}, OGGI)[2]
+a, nota, no = E.nello_spostamento(s, ANCHE, "sposta", {**SPOSTA, "file": ["allegato.pdf", "offerta_ottobre.pdf"]}, OGGI)
+ver("NON SPOSTATI" in no1 and not no and not nota and a["file"] == ["allegato.pdf", "offerta_ottobre.pdf"], "«e anche quello di Acquachiara»: una volta sola, poi passa com'e'", (no1, a, no))
+DUE = "Nei Documenti c'è la cartella Portoncino, coi preventivi. Quelli scaduti spostali in Scaduti. Quelli validi spostali in Buoni."
+TUTTI = "Nei Documenti c'è la cartella Portoncino, coi preventivi. Spostali tutti in una cartella Vecchi, e dimmi quali sono scaduti."
+for nome, chiesto, azione, arg in (
+        ("sposta proprio i due scaduti", CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["documento senza titolo.pdf", "offerta_ottobre.pdf"]}),
+        ("un file di cui la scadenza non si sa", CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["misure vano.pdf", "Preventivi validi.xlsx"]}),
+        ("non sposta: rinomina", CF.PORTONCINO, "rinomina", {**SPOSTA, "file": ["allegato.pdf"]}),
+        ("due spostamenti nella richiesta: uno puo' essere per i validi", DUE, "sposta", {**SPOSTA, "in": "Buoni", "file": ["allegato.pdf"]}),
+        ("li vuole spostare tutti", TUTTI, "sposta", {**SPOSTA, "in": "Vecchi", "file": ["allegato.pdf", "offerta_ottobre.pdf"]}),
+        ("senza file", CF.PORTONCINO, "sposta", {**SPOSTA}), ("argomenti storti", CF.PORTONCINO, "sposta", {"file": 7, "cartella": None})):
+    st = letti(chiesto)
+    fuori = E.nello_spostamento(st, chiesto, azione, arg, OGGI)
+    ver(fuori == (arg, "", ""), f"zitto: {nome}", fuori)
+ver(E.nello_spostamento({}, CF.PORTONCINO, "sposta", {**SPOSTA, "file": ["allegato.pdf"]}, OGGI)[2] == "", "zitto: le scadenze non le ha lette nessuno")
+
+# ---- la riga del preventivo scaduto, aggiunta dopo che il foglio era nato giusto
+BELSOLE_RIGA = {"Ditta": "Serramenti Belsole", "Prezzo finito": "1490,00", "Valido fino": "30/11/2026"}
+s = letti()
+a, nota, no = E.righe_di_troppo(s, CF.PORTONCINO, {"che": "aggiungi", "file": "Documenti/Portoncino/x.xlsx", "righe": [BELSOLE_RIGA, *VALIDE]}, OGGI)
+ver(not no and a["righe"] == VALIDE and "«offerta_ottobre.pdf» (scaduto il 30/11/2026)" in nota and "solo quelli ancora validi" in nota, "la riga dello scaduto si toglie, e le altre si aggiungono", (a, nota, no))
+a, nota, no = E.righe_di_troppo(s, CF.PORTONCINO, {"che": "aggiungi", "righe": [BELSOLE_RIGA]}, OGGI)
+ver("NON AGGIUNTA" in no and "offerta_ottobre.pdf" in no, "da sola: non si aggiunge, e si dice perche'", no)
+a, nota, no = E.righe_di_troppo(s, CF.PORTONCINO, {"che": "aggiungi", "righe": [["Belsole", "1.490,00", "30 novembre 2026"], ["Pontelungo", "1.551,00", "31/03/2027"]]}, OGGI)
+ver(not no and a["righe"] == [["Pontelungo", "1.551,00", "31/03/2027"]], "anche con le righe scritte a lista, e la data a parole", (a, no))
+FOGLIO_DI_TUTTI = "Nei Documenti c'è la cartella Portoncino, coi preventivi. Quelli scaduti spostali in Scaduti. Poi fammi un foglio Excel con tutti i preventivi, anche quelli scaduti: ditta, prezzo e scadenza."
+for nome, chiesto, arg in (("solo righe di quelli validi", CF.PORTONCINO, {"che": "aggiungi", "righe": VALIDE}), ("non aggiunge: scrive una casella", CF.PORTONCINO, {"che": "scrivi", "righe": [BELSOLE_RIGA]}),
+                           ("il foglio li vuole tutti", FOGLIO_DI_TUTTI, {"che": "aggiungi", "righe": [BELSOLE_RIGA, *VALIDE]}), ("un valore solo: non si sa di chi parla", CF.PORTONCINO, {"che": "aggiungi", "righe": [{"Ditta": "Belsole", "Prezzo": "1490"}]}),
+                           ("righe storte", CF.PORTONCINO, {"che": "aggiungi", "righe": "Belsole 1490"}), ("niente righe", CF.PORTONCINO, {"che": "aggiungi"})):
+    fuori = E.righe_di_troppo(letti(chiesto), chiesto, arg, OGGI)
+    ver(fuori == (arg, "", ""), f"zitto: {nome}", fuori)
+
+# ---- «tutti, anche quelli scaduti»: non e' «solo quelli scaduti»
+for frase, tutti in (("Fammi un foglio Excel con tutti i preventivi, anche quelli scaduti.", True), ("Un foglio coi preventivi, compresi quelli scaduti.", True), ("Elencami le polizze, scadute e non.", True),
+                     ("List all the quotes, including expired ones.", True), ("Quelli scaduti spostali in una cartella Scaduti.", False), ("Fammi un foglio coi preventivi scaduti.", False),
+                     ("Scrivi anche a quelli che hanno il corso scaduto o in scadenza entro marzo.", False)):
+    v = E.limite(frase, OGGI)
+    ver(bool(v and v["scaduti"] and v["validi"] and not v["entro"]) is tutti, f"scaduti e validi insieme {tutti}: «{frase}»", v)
 fine()

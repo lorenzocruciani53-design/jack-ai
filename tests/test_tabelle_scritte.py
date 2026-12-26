@@ -248,5 +248,24 @@ for strano in (None, "", 0, 7, True, [], [[]], [None], [1, 2], {}, {"a": None}, 
         documenti._fogli(strano), documenti._sezioni(strano)
     except Exception as exc:  # noqa: BLE001
         chk(f"regge {str(strano)[:40]!r}", False, repr(exc))
+
+# ---- un Excel chiesto con una sezione per colonna, e le colonne lunghe diverse; o un elenco rimasto a meta' (un'AI vera, 26/12/2026)
+A_COLONNE = {"formato": "excel", "titolo": "Attestati scadenze", "sezioni": [{"titolo": "Persona", "testo": "Marco Bruni\nDenis Galli\nMichela Bruni\nTeresa Orsini"}, {"titolo": "Corso", "testo": "uso del carrello elevatore\nantincendio\nlavori in quota\nprimo soccorso\nprimo soccorso"},
+                                                                         {"titolo": "Scadenza", "testo": "06/11/2026\n12/02/2027\n18/03/2027"}]}
+A_META = {"formato": "excel", "titolo": "Attestati sicurezza operai", "sezioni": "[{\"titolo\": \"Persona\", \"testo\": \"Marco Bruni\\\nDenis Galli\\\nMichela Bruni\"}, {\"titolo\": \"Corso\", \"testo\": \"antincendio\\\nlavori in quota\"}, {\"titolo\": \"Scadenza\", \"testo\": \"20 maggio 2028\"}"}
+chk("colonne lunghe diverse, dai documenti letti: non nasce, e si dice quanto e' lunga ognuna", "NON CREATO" in T.colonne_storte(A_COLONNE, True) and "«Persona» 4, «Corso» 5, «Scadenza» 3" in T.colonne_storte(A_COLONNE, True) and "«fogli»" in T.colonne_storte(A_COLONNE, True), T.colonne_storte(A_COLONNE, True))
+chk("un elenco rimasto a meta': non nasce, nemmeno senza documenti", all("arrivato rotto" in T.colonne_storte(A_META, d) for d in (True, False)), T.colonne_storte(A_META, False))
+for nome, a, dai in (("senza documenti letti, una sezione per gruppo", {"formato": "excel", "titolo": "Spesa", "sezioni": [{"titolo": "Frutta", "testo": "mele\npere"}, {"titolo": "Verdura", "testo": "insalata\npomodori\nzucchine"}]}, False),
+                     ("colonne lunghe uguali", {"formato": "excel", "titolo": "Pari", "sezioni": [{"titolo": "Persona", "testo": "Marco Bruni\nDenis Galli"}, {"titolo": "Corso", "testo": "antincendio\nprimo soccorso"}]}, True),
+                     ("ci sono i fogli", {**A_COLONNE, "fogli": [{"nome": "x", "righe": [["Persona", "Corso"], ["Marco Bruni", "antincendio"]]}]}, True), ("una tabella scritta come testo", {"formato": "excel", "titolo": "P", "sezioni": [{"titolo": "", "testo": "Ditta;Prezzo\nPontelungo;1.551,00"}]}, True),
+                     ("sezioni senza titolo", {"formato": "excel", "titolo": "P", "sezioni": [{"titolo": "", "testo": "uno\ndue"}, {"titolo": "", "testo": "tre"}]}, True), ("un testo che parla di parentesi", {"formato": "excel", "titolo": "P", "sezioni": "[nota] il titolo: da decidere"}, True),
+                     ("niente", {"formato": "excel", "titolo": "P"}, True), ("argomenti storti", None, True)):
+    chk(f"zitto: {nome}", T.colonne_storte(a, dai) == "", T.colonne_storte(a, dai))
+stato = {"messages": [], "username": "prova.tabelle", "prefs": {}, "user_message": CF.ATTESTATI_CHIESTO, "media": [], "passi": [], "fonti": [], "nomi_attivi": {"crea_file"}, "documenti_letti": CF.lette(CF.ATTESTATI, "Attestati")}
+for a in (A_META, A_COLONNE):   # l'elenco a meta' lo strumento lo riapre da solo: restano le colonne lunghe diverse
+    asyncio.run(ai_router._esegui_chiamata(stato, {"id": "c1", "function": {"name": "crea_file", "arguments": json.dumps(a)}}))
+    chk(f"dallo strumento, coi documenti letti: «{a['titolo']}» non nasce con una colonna sola", "NON CREATO: hai scritto una sezione per colonna" in stato["messages"][-1]["content"] and not stato["media"], stato["messages"][-1]["content"])
+detto, dati = chiama(A_COLONNE)
+chk("dallo strumento, senza documenti letti: nasce come prima", "creato" in detto and bool(dati), detto)
 print("TUTTO OK" if ok else "CI SONO FALLIMENTI")
 sys.exit(0 if ok else 1)

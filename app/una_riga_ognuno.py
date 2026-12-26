@@ -160,6 +160,8 @@ def _pari(cella: tuple, campo: dict) -> int | None:
 
 # ---- il foglio della chiamata
 
+_E_UNA_SCADENZA = re.compile(r"\bscad|\bvalid\w{0,2} fino|\bfino al\b|\bexpir|\bvalid (?:until|thru|through|to)\b|\bgultig bis|\bablauf|\becheance|\bvencim|\bcaduc")   # il nome di una colonna, senza accenti
+
 def _tavola(fogli: list) -> dict | None:
     """Il foglio coi dati: le righe, quella coi nomi delle colonne, i totali in fondo. None = non c'e', o ce n'e' piu' d'uno."""
     pieni = [i for i, (_n, r) in enumerate(fogli) if sum(any(not ordine_chiesto._vuoto(c) for c in x) for x in r) > 2]
@@ -192,9 +194,9 @@ def _letti(stato: dict) -> list[tuple[str, str]]:
     return list(max(per_cartella.values(), key=len, default={}).values())[:QUANTI]
 
 
-def _riconosci(celle: list[list], carte: list[dict], conta: list[int]) -> tuple[dict[int, int], set[int]]:
-    """({riga: il suo documento}, i documenti che forse sono in una riga che non si riconosce)."""
-    di_chi, forse = {}, set()
+def _riconosci(celle: list[list], carte: list[dict], conta: list[int]) -> tuple[dict[int, int], dict[int, list[int]], dict[int, list[int]]]:
+    """({riga: il suo documento}, {riga che non si riconosce: i documenti che forse sono li'}, {riga: i due documenti di cui ha preso un pezzo per uno})."""
+    di_chi, forse, pari = {}, {}, {}
     piene = [[r[j] for j in conta if r[j][0] in ("giorno", "numero", "testo")] for r in celle]
     punti = [[sum(_ci_sta(c, carta) for c in r) for carta in carte] for r in piene]
     for k in range(len(carte)):   # l'elenco che li nomina gia' tutti non e' uno di loro
@@ -207,8 +209,20 @@ def _riconosci(celle: list[list], carte: list[dict], conta: list[int]) -> tuple[
         if meglio >= 2 and meglio * 2 >= len(piene) and len(primi) == 1:
             di_chi[i] = primi[0]
         elif meglio:
-            forse.update(primi)
-    return di_chi, forse
+            forse[i] = primi
+            if meglio >= 2 and meglio * 2 >= len(piene) and meglio < len(piene) and len(primi) == 2:
+                pari[i] = primi
+    # Una riga per documento: «Michela Bruni | primo soccorso | 2030-10-09» somiglia uguale a due attestati di Michela. Se uno ha gia' la sua riga e' dell'altro, con una casella sbagliata;
+    # se nessuno dei due ce l'ha e' fatta con un pezzo dell'uno e un pezzo dell'altro (un'AI vera, 26/12/2026)
+    miste = {}
+    for i, primi in pari.items():
+        liberi = [k for k in primi if k not in di_chi.values()]
+        if len(liberi) == 1:
+            di_chi[i] = liberi[0]
+            forse.pop(i)
+        elif len(liberi) == 2:
+            miste[i] = liberi
+    return di_chi, forse, miste
 
 
 def _da_dove(j: int, coppie: list[tuple[list, dict]]) -> dict[tuple, int]:
@@ -353,7 +367,7 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
     in_fila = [j for j in range(larga) if all(r[j] == ("numero", i + 1) for i, r in enumerate(celle))]   # 1, 2, 3…
     vuote = [j for j in range(larga) if all(not r[j][0] for r in celle)]
     conta = [j for j in range(larga) if j not in in_fila and j not in vuote]
-    di_chi, forse = _riconosci(celle, carte, conta)
+    di_chi, incerte, miste = _riconosci(celle, carte, conta)
     diversi = set(di_chi.values())
     if len(conta) < 2 or len(diversi) < 2 or len(di_chi) * 2 < len(dati):
         return None
@@ -365,6 +379,12 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
             return None
     tipo = [_la_piu_usata([c[j][0] for c, _k in coppie if c[j][0] != "conto"]) or "" for j in range(larga)]
     posti = {j: _da_dove(j, coppie) for j in conta if tipo[j]}
+    di_nome = set()
+    for j in conta if cima >= 0 else ():   # la colonna si chiama «Scadenza»: e' la scadenza del documento. Una riga con la data del corso al posto della scadenza insegnava a prendere quella, e la riga pronta di un altro attestato usciva sbagliata (un'AI vera, 26/12/2026)
+        con = [(r, c) for r, c in coppie if ("scadenza",) in c["campi"]]
+        giuste = sum(_pari(r[j], c["campi"]["scadenza",]) == 2 for r, c in con)
+        if tipo[j] == "giorno" and _E_UNA_SCADENZA.search(liscio(str(righe[cima][j])[:60])) and che != "lettera" and giuste and giuste * 2 >= len(con) and len(con) * 3 >= len(coppie) * 2:
+            posti[j], di_nome = {("scadenza",): max(2, giuste)}, di_nome | {j}
     prese = [{j: p for j in conta if posti.get(j) and (p := _preso(c, posti[j], tipo[j], [x[j] for x, _k in coppie if x[j][0] == tipo[j]]))} for c in carte]
     sapute = [j for j in conta if posti.get(j)]
     if len(sapute) < 2 or len(sapute) * 3 < len(conta) * 2:
@@ -398,7 +418,7 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
             if j not in prese[k] or celle[i][j][0] in ("", "conto"):
                 continue
             un_nome = tipo[j] == "testo" and all(p[:1].isupper() for p in re.findall(r"[^\W\d_]{3,}", str(dati[i][j])) if liscio(p) not in _LEGANO)
-            if tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
+            if j in di_nome and celle[i][j][0] == "giorno" and celle[i][j][1] != prese[k][j][0] or tipo[j] == celle[i][j][0] and (tipo[j] == "giorno" or un_nome) and not _ci_sta(celle[i][j], carte[k]) and max(posti[j].values()) >= 2 and not (   # un importo no: «1.200 più IVA» l'ha contato l'AI, e nel documento non c'e'
                     un_nome and _pari(celle[i][j], {"testo": prese[k][j][1], "parole": None}) == 1):
                 storte.append((k, dati[i][j], scritta(k, j)))
                 dati[i][j] = storte[-1][2]
@@ -413,6 +433,12 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
             doppie.add(i)
 
     simili = [k for k in range(len(carte)) if len(prese[k]) >= max(2, -(-len(sapute) * 2 // 3))]   # dello stesso genere: quasi tutte le colonne ci sono anche li'
+    # Lo stesso attestato scritto in un altro modo («Si attesta che MARCO BRUNI» invece di «Partecipante: Bruni Marco»): le righe che ci sono non dicono dove leggerlo, ma la carta e' la stessa, e la sua riga manca
+    cima_di = lambda c: {re.sub(r"\d+", "#", liscio(r)) for r in c["righe"][:4]}  # noqa: E731
+    note = [cima_di(carte[k]) for k in diversi]
+    simili += [k for k in range(len(carte)) if k not in simili and k not in diversi and prese[k] and any(len(cima_di(carte[k]) & t) >= 3 for t in note)]
+    miste = {i: ks for i, ks in miste.items() if all(k in simili for k in ks)}
+    forse = {k for i, ks in incerte.items() if i not in miste for k in ks}
     quando = {k: g for k in range(len(carte)) if (g := next(iter(carte[k]["campi"].get(("scadenza",), {}).get("giorni") or ()), None))}
     voluti = {d for d, _g in entro_quando.voluti(quando, v, oggi)} if v else set(range(len(carte)))
     forse |= {k for k, g in quando.items() if v and v["entro"] and not v["scaduti"] and g < oggi}   # «quelli che scadono entro marzo»: e quelli gia' scaduti? Non l'ha detto, e qui non si decide
@@ -430,6 +456,7 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
         intera = len(prese[k]) == len(conta) and not (uguali and not piu_d_uno)
         certo = certo and intera
         manca.append((k, intera))
+    miste = {i: ks for i, ks in miste.items() if all(k not in voluti or any(k == m for m, _i in manca) for k in ks) and any(k == m for k in ks for m, _i in manca)}   # la riga va via solo se al suo posto arrivano quelle dei suoi documenti
     sicuri = lambda k: any(p[0] not in ("riga", "file") and p in carte[k]["campi"] for j in prese[k] for p in posti[j])  # noqa: E731
     # Di ogni documento la sua riga, com'e' giusta: serve anche alla lettera che si scrive dopo. Una casella che li' non si legge vale solo se c'e' scritta davvero
     sicura = lambda k, j: j in prese[k] or bool(sue.get(k)) and _ci_sta(_casella(dati[sue[k][0]][j]), carte[k])  # noqa: E731
@@ -437,7 +464,7 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
     stato["non_c_entrano"] = {c["dove"] for k, c in enumerate(carte) if k not in diversi and (v and k in quando and k not in voluti or not sicuri(k))}   # il calendario dei corsi, i preventivi scaduti: gli altri controlli non li cercano nel foglio
     if not manca and not troppe and not storte:
         return None
-    nuove = [r for i, r in enumerate(dati) if i not in doppie and i not in {x for x, _k in troppe}]
+    nuove = [r for i, r in enumerate(dati) if i not in doppie and i not in {x for x, _k in troppe} and i not in miste]
     for k, intera in manca:
         if intera:
             nuove.append([scritta(k, j) if j in prese[k] else "" for j in range(larga)])
@@ -446,7 +473,7 @@ def guarda(stato: dict, chiesto: str, righe: list[list], cima: int, fine: int, o
             r[j] = n
     chi = lambda k: " | ".join(str(scritta(k, j)) for j in sapute if j in prese[k])[:200]  # noqa: E731
     return {"manca": [(carte[k], chi(k), intera) for k, intera in manca], "troppe": [(carte[k], quando[k]) for _i, k in troppe], "storte": [(carte[k], prima, dopo) for k, prima, dopo in storte],
-            "righe": nuove, "certo": certo, "quanti": len(nuove) + sum(not i for _k, i in manca)}
+            "miste": [(" | ".join(str(c) for c in dati[i])[:200], [carte[k]["nome"] for k in ks]) for i, ks in miste.items()], "righe": nuove, "certo": certo, "quanti": len(nuove) + sum(not i for _k, i in manca)}
 
 
 def _coi_totali(righe: list[list], cima: int, fine: int, nuove: list[list]) -> list[list] | None:
@@ -476,6 +503,8 @@ def _racconta(g: dict) -> str:
         pezzi.append("non ci va " + ", ".join(f"«{c['nome']}» (scade il {d.strftime('%d/%m/%Y')})" for c, d in g["troppe"][:12]))
     if g["storte"]:
         pezzi.append("; ".join(f"in «{c['nome']}» non c'e' scritto «{str(prima)[:60]}» ma «{str(dopo)[:60]}»" for c, prima, dopo in g["storte"][:8]))
+    if g.get("miste"):
+        pezzi.append("; ".join(f"la riga «{riga}» mescola due documenti, {' e '.join(f'«{n}»' for n in nomi)}: ognuno ha la sua riga" for riga, nomi in g["miste"][:6]))
     return ". ".join(p[:1].upper() + p[1:] for p in pezzi)
 
 

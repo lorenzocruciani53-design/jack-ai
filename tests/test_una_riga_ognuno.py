@@ -282,4 +282,23 @@ for c in ("a " * 60_000, "quelli " * 3000, "«" * 5000, "dal più " * 2000, "sol
     comincia = time.time()
     U._tutti_o_quali(c, OGGI)
     ver(time.time() - comincia < 1.5, "una richiesta enorme", (c[:12], time.time() - comincia))
+
+# ---- le righe di un'AI vera, 26/12/2026: la data del corso al posto della scadenza, una riga fatta con due attestati, e gli attestati scritti nell'altro modo lasciati fuori
+STORTE = [CF.TESTA_ACERO, ["Michela Bruni", "primo soccorso", "2030-10-09"], ["Marco Bruni", "uso del carrello elevatore", "2028-05-20"], ["Denis Galli", "lavori in quota", "2021-11-06"], ["Teresa Orsini", "primo soccorso", "2028-01-21"]]
+no, righe, nota, s = due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, STORTE, "Attestati")
+ver("(Marco Bruni | primo soccorso | 2027-02-12)" in no and "2024-02-12" not in no, "la colonna si chiama «Scadenza»: di un attestato che manca si prende la scadenza, non il giorno del corso", no)
+ver("non c'e' scritto «2021-11-06» ma «2026-11-06»" in no, "la data del corso scritta sotto «Scadenza» si corregge", no)
+ver("La riga «Michela Bruni | primo soccorso | 2030-10-09» mescola due documenti, «doc-4471.pdf» e «IMG_0098.pdf»" in no, "una riga fatta con un pezzo di due attestati: si dice", no)
+ver(sorted(map(tuple, righe[1:])) == sorted((p, c, f"{g[6:]}-{g[3:5]}-{g[:2]}") for p, c, g in CF.SETTE) and [r[2] for r in righe[1:]] == sorted(r[2] for r in righe[1:]), "la seconda volta le sette righe giuste, in ordine di scadenza", righe)
+ALTRO_MODO = [CF.TESTA_ACERO, ["Bruni Marco", "uso del carrello elevatore", "2028-05-20"], ["Galli Denis", "antincendio", "2027-06-14"], ["Bruni Michela", "primo soccorso", "2027-03-18"], ["Orsini Teresa", "primo soccorso", "2028-01-21"]]
+no, righe, nota, s = due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, ALTRO_MODO, "Attestati")
+ver(all(x in no for x in ("«scan0021.pdf»", "«IMG_0098.pdf»", "«corso.pdf»", "Si attesta che MARCO BRUNI", "In tutto sono 7")) and "calendario" not in no, "gli attestati scritti nell'altro modo mancano, e si dice che cosa c'e' scritto", no)
+ver(righe == ALTRO_MODO, "le loro righe le scrive l'AI: l'app non le sa leggere, e la seconda volta non inventa", righe)
+una_gia = [CF.TESTA_ACERO, ["Michela Bruni", "antincendio", "09/10/2030"], ["Michela Bruni", "primo soccorso", "09/10/2030"], ["Marco Bruni", "uso del carrello elevatore", "20/05/2028"], ["Teresa Orsini", "primo soccorso", "21/01/2028"],
+           ["Denis Galli", "antincendio", "14/06/2027"], ["Denis Galli", "lavori in quota", "06/11/2026"], ["Marco Bruni", "primo soccorso", "12/02/2027"]]
+no, righe, nota, s = due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO, una_gia, "Attestati")
+ver("in «doc-4471.pdf» non c'e' scritto «09/10/2030» ma «18/03/2027»" in no and "mescola" not in no and sorted(map(tuple, righe[1:])) == sorted(map(tuple, CF.SETTE)), "somiglia a due attestati, e uno ha gia' la sua riga: e' dell'altro, con la data sbagliata", (no, righe))
+ver(not due_volte(CF.ATTESTATI, CF.ATTESTATI_CHIESTO.replace("la scadenza", "il giorno del corso"), [["Persona", "Corso", "Giorno del corso"], ["Marco Bruni", "primo soccorso", "12/02/2024"], ["Michela Bruni", "antincendio", "09/10/2025"], ["Denis Galli", "lavori in quota", "06/11/2021"],
+                                                                                                    ["Marco Bruni", "uso del carrello elevatore", "20/05/2023"], ["Michela Bruni", "primo soccorso", "18/03/2024"], ["Denis Galli", "antincendio", "14/06/2022"], ["Teresa Orsini", "primo soccorso", "21/01/2025"]], "Attestati")[0],
+    "una colonna che non si chiama «Scadenza» resta com'e': il giorno del corso")
 C.fine()

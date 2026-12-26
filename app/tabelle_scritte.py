@@ -251,6 +251,31 @@ def dalle_parti(dato, titolo: str = "") -> list[dict]:
     return [{"nome": titolo, "righe": [[titolo or "Voce"], *[[v] for v in voci]]}] if len(voci) > 1 and all(len(v) <= 80 for v in voci) else []
 
 
+_JSON_ROTTO = re.compile(r'\A\s{0,20}[\[{]\s{0,20}[\[{"]')
+
+
+def colonne_storte(argomenti: dict, dai_documenti: bool) -> str:
+    """Prima di sistemati(). Un Excel chiesto con una sezione per colonna, e le colonne non sono lunghe uguali («Persona» con quattro nomi, «Corso» con tre corsi, «Scadenza» con due date): quale casella va con
+    quale non si sa, e usciva un foglio con una colonna sola, tre volte di fila (un'AI vera, 26/12/2026). O un elenco spedito come testo e rimasto a meta': nel foglio finivano le parentesi. "" = non e' cosi'.
+    dai_documenti: il foglio si fa dai documenti letti. Se no una sezione per gruppo («Frutta», «Verdura») puo' essere quello che voleva."""
+    if not isinstance(argomenti, dict) or _pieno(argomenti.get("fogli")) or _pieno(argomenti.get("tabella")) or not _pieno(argomenti.get("sezioni")):
+        return ""
+    sezioni = _coi_capi(_aperto(argomenti["sezioni"]))
+    if isinstance(sezioni, str) and _JSON_ROTTO.match(sezioni[:200]) and re.search(r'"(?:titolo|testo|righe|nome|tabella|title|text|rows)"\s{0,5}:', sezioni[:4000]):
+        return "NON CREATO: «sezioni» e' arrivato rotto, un elenco scritto come testo che non si chiude, e nel foglio sarebbero finite le parentesi. " + COME_SI_FA
+    if not dai_documenti:
+        return ""
+    pezzi = parti(sezioni)[:40]
+    colonne = [[r for r in p["testo"].strip().splitlines()[:500] if r.strip()] for p in pezzi]
+    nomi = [p["titolo"].strip() for p in pezzi]
+    if not 2 <= len(pezzi) <= 30 or not all(0 < len(n) <= 60 for n in nomi) or len({n.lower() for n in nomi}) != len(nomi):
+        return ""
+    if len({len(c) for c in colonne}) == 1 or max(map(len, colonne)) < 2 or any(len(r) > 120 for c in colonne for r in c):
+        return ""
+    quante = ", ".join(f"«{n[:40]}» {len(c)}" for n, c in zip(nomi, colonne))
+    return f"NON CREATO: hai scritto una sezione per colonna, e non sono lunghe uguali ({quante}): cosi' non si sa quale casella va con quale. Un foglio si scrive una riga alla volta. " + COME_SI_FA
+
+
 _DI_CREA_FILE = {"formato", "titolo", "sezioni", "tabella", "fogli", "in", "cartella", "file", "nome", "spiegazione"}
 _CHE_COSA_C_E = {*_TESTI, *_PUNTI, *_RIGHE, *_COLONNE, "sezione", "sections", "section"}
 

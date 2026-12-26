@@ -41,9 +41,15 @@ def _fine_mese(anno: int, mese: int) -> datetime.date:
     return datetime.date(anno, mese, calendar.monthrange(anno, mese)[1])
 
 
+# «Con tutti i preventivi, anche quelli scaduti», «scaduti e non»: sono tutti. Si leggeva «solo quelli scaduti», e dal foglio sarebbero uscite le righe di quelli validi (27/12/2026).
+_ANCHE_SCADUTI = re.compile(r"\b(?:anche|pure|compres[oaie]|inclus[oaie]|sia|including|even|also|auch|aussi|incluso|incluidos)\s(?:(?:quell[ie]|i|gli|le|the|those|die|les|los)\s){0,2}(?:(?:già|gia['’]?|che sono|already)\s){0,2}scadut[ie]\b"
+                            r"|\bscadut[ie]\s(?:e|o|oppure|or|and)\s(?:non?|no|validi|valide|meno|not)\b|\b(?:including|even|also) (?:the )?expired\b|\bexpired (?:or|and) not\b", _I)
+
+
 def limite(chiesto, oggi: datetime.date | None = None) -> dict | None:
     """{"scaduti": vuole anche quelli gia' scaduti, "entro": il giorno, o None, "validi": quelli che non lo sono ancora}. None = di scadenze entro un giorno non parla."""
     oggi, fuori, validi, chiesto = oggi or datetime.date.today(), None, False, str(chiesto or "")[:6000]
+    tutti = bool(_ANCHE_SCADUTI.search(chiesto))
     if _VALIDI.search(chiesto):
         validi, chiesto = True, _VALIDI.sub(" ", chiesto)   # «non scaduti» non e' «scaduti»
     for frase in re.split(r"(?<=[.!?;])\s+|\n+", chiesto)[:80]:
@@ -71,7 +77,7 @@ def limite(chiesto, oggi: datetime.date | None = None) -> dict | None:
                 break
     solo_scaduti = re.search(r"\bscadut[ie]\b|\b(?:have|has|are|is) expired\b|\bexpired (?:ones|quotes|offers|certificates|contracts|policies|courses)\b", chiesto, _I)   # «la fattura scaduta» e' una, e la sa lui
     if fuori and (fuori["entro"] or fuori["scaduti"] and solo_scaduti) and not _DA_QUANTO.search(chiesto):
-        return {**fuori, "validi": validi}
+        return {**fuori, "validi": validi or tutti and not fuori["entro"]}
     return {"scaduti": False, "entro": None, "validi": True} if validi else None
 
 
@@ -182,6 +188,94 @@ def _suoi_valori(testo: str, oggi: datetime.date) -> set:
     return numeri | {g for r in righe for _da, g, _f in numeri_in_ordine._date(r, oggi)}
 
 
+# ---- «quelli scaduti spostali in Scaduti»: e fra gli scaduti finiscono anche quelli validi
+
+_ANCHE_ALTRO = re.compile(r"\b(?:anche|pure|oltre|insieme|inoltre|tranne|eccetto|salvo|a parte|also|plus|too|as well|except|but not|auch|aussi|también|também)\b", _I)
+
+
+def _come_dirlo(v: dict) -> str:
+    if v["entro"]:
+        return ("quelli gia' scaduti e " if v["scaduti"] else "") + f"quelli che scadono entro il {_bella(v['entro'])}"
+    return "quelli gia' scaduti" if v["scaduti"] else "quelli ancora validi"
+
+
+def nello_spostamento(stato: dict, chiesto, azione: str, a: dict, oggi: datetime.date | None = None) -> tuple[dict, str, str]:
+    """(gli argomenti, la nota da mettere nell'esito, perche' non si fa). «Quelli scaduti spostali in una cartella Scaduti»: un'AI vera ci ha messo prima un preventivo valido, poi tutti gli altri validi, «prima c'erano solo
+    quelli scaduti» (26/12/2026). Le scadenze le ha contate il computer: un documento che non e' fra quelli detti dall'utente li' non ci va. La prima volta si ferma, con l'elenco giusto; se insiste li toglie l'app, e sposta
+    il resto. Tace se la richiesta ha due spostamenti (uno puo' essere per gli altri), se di quel file la scadenza non si sa, se li vuole tutti; con «e anche quello della moto» ferma una volta sola."""
+    if azione not in ("sposta", "cestina") or not isinstance(a, dict):
+        return a, "", ""
+    oggi, sue = oggi or datetime.date.today(), stato.get("scadenze_lette") or {}
+    mosse = [t for g, t in di_quale_documento.pezzi(chiesto) if g == "sposta"]
+    v = limite(mosse[0], oggi) if len(mosse) == 1 and len(sue) >= 2 and not _DA_QUANTO.search(mosse[0]) else None
+    if not v:
+        return a, "", ""
+    giusti = [d for d, _g in voluti(sue, v, oggi)]
+    if len(giusti) == len(sue):
+        return a, "", ""
+    per_nome: dict[str, list[str]] = {}
+    for d in sue:
+        per_nome.setdefault(_corto(d).lower(), []).append(d)
+    f = a.get("file")
+    file = [str(x).strip() for x in (f if isinstance(f, (list, tuple)) else [f] if f else []) if str(x).strip()][:400]
+    suoi = {x: per_nome[_corto(x).lower()][0] for x in file if len(per_nome.get(_corto(x).lower(), ())) == 1}
+    jolly, li = any(re.search(r"[*?]", x) for x in file), _corto(str(a.get("cartella") or "").rstrip("\\/")).lower()
+    presi = [*suoi.values(), *((d for d in sue if d not in suoi.values() and (not li or li in [p.lower() for p in re.split(r"[\\/]", d)[:-1]])) if jolly else ())]
+    storti = [d for d in dict.fromkeys(presi) if d not in giusti]
+    if not storti:
+        return a, "", ""
+    come, fatto = _come_dirlo(v), "SPOSTATI" if azione == "sposta" else "BUTTATI"
+    quali = ", ".join(f"«{_corto(d)}» ({'scaduto il' if sue[d] < oggi else 'scade il'} {_bella(sue[d])})" for d in storti[:12])
+    volte = stato["fuori_scadenza_detti"] = stato.get("fuori_scadenza_detti", 0) + 1
+    if volte == 1 or jolly:
+        return a, "", (f"NON {fatto}: l'utente ha chiesto solo {come}, e questi non lo sono: {quali}. Le scadenze le ha contate il computer (oggi e' il {_bella(oggi)}). "
+                       + (f"Quelli giusti sono: {', '.join(f'«{_corto(d)}»' for d in giusti[:20])}. Rifai la chiamata solo con questi, ognuno col suo nome." if giusti else "Di quelli che ha chiesto non ce n'e' nessuno: non spostare niente, e diglielo."))
+    if _ANCHE_ALTRO.search(mosse[0]):   # ci ha ripensato, e l'utente ha detto anche altro: puo' avere ragione lei
+        return a, "", ""
+    via = [x for x, d in suoi.items() if d in storti]
+    resto = [x for x in file if x not in via]
+    if not resto:
+        return a, "", f"NON {fatto}: nessuno di questi e' fra {come}, e restano dove sono: {quali}. Non riprovare: vai avanti col resto."
+    return ({**a, "file": resto}, f" (Di quelli che avevi messo nella chiamata ho lasciato dov'{'era' if len(via) == 1 else 'erano'} {', '.join(f'«{_corto(x)}»' for x in via[:12])}: non {'e' + chr(39) if len(via) == 1 else 'sono'} fra {come}, "
+            "e l'utente ha chiesto solo quelli.)", "")
+
+
+def _parla_di(stato: dict, testo: str, oggi: datetime.date) -> str:
+    """Il documento di cui parla quel testo: il solo di cui ci sono almeno due valori che gli altri documenti non hanno (il numero del preventivo, il prezzo, la data). "" = non si sa."""
+    sue = stato.get("scadenze_lette") or {}
+    letti = {d: _suoi_valori(t, oggi) for d, t in (stato.get("documenti_letti") or {}).items() if d in sue}
+    if len(letti) < 2:
+        return ""
+    scritti = _suoi_valori(testo, oggi)
+    solo_suoi = {d: {x for x in suoi if not any(x in altri for e, altri in letti.items() if e != d)} & scritti for d, suoi in letti.items()}
+    di_chi = [d for d, trovati in solo_suoi.items() if trovati]
+    return di_chi[0] if len(di_chi) == 1 and len(solo_suoi[di_chi[0]]) >= 2 else ""
+
+
+def righe_di_troppo(stato: dict, chiesto, a: dict, oggi: datetime.date | None = None) -> tuple[dict, str, str]:
+    """(gli argomenti, la nota per l'esito, perche' non si fa). «Con quelli ancora validi fammi un foglio»: il foglio era nato giusto, e dopo l'AI ci ha aggiunto la riga del preventivo scaduto (un'AI vera, 26/12/2026).
+    Una riga che parla di un documento che in quel foglio non ci va si toglie, e le altre si aggiungono: di chi parla lo dicono i suoi numeri, come per la lettera. Tace se il foglio li vuole tutti, o se non si sa."""
+    oggi, sue, righe = oggi or datetime.date.today(), stato.get("scadenze_lette") or {}, a.get("righe") if isinstance(a, dict) else None
+    if not isinstance(righe, list) or not righe or a.get("che") != "aggiungi" or len(sue) < 2:
+        return a, "", ""
+    v, li = del_documento(chiesto, "foglio", oggi)
+    giusti = {d for d, _g in voluti(sue, v, oggi)} if v and li else set(sue)
+    if len(giusti) == len(sue):
+        return a, "", ""
+    via = {}
+    for i, r in enumerate(righe[:400]):
+        d = _parla_di(stato, "\n".join(str(x)[:300] for x in (r.values() if isinstance(r, dict) else r if isinstance(r, (list, tuple)) else [r])), oggi)
+        if d and d not in giusti:
+            via[i] = d
+    if not via:
+        return a, "", ""
+    quali = ", ".join(f"«{_corto(d)}» ({'scaduto il' if sue[d] < oggi else 'scade il'} {_bella(sue[d])})" for d in dict.fromkeys(via.values()))
+    resto = [r for i, r in enumerate(righe) if i not in via]
+    if not resto:
+        return a, "", f"NON AGGIUNTA: questa riga e' di {quali}, e in questo foglio l'utente vuole solo {_come_dirlo(v)}. Non riprovare: il foglio va bene com'e', vai avanti col resto."
+    return {**a, "righe": resto}, f" (Fra le righe che avevi mandato {'ce n' + chr(39) + 'era una' if len(via) == 1 else 'ce n' + chr(39) + 'erano'} di {quali}: in questo foglio l'utente vuole solo {_come_dirlo(v)}, e non l'ho aggiunta.)", ""
+
+
 def per_uno_scaduto(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | None = None) -> str:
     """«Con quelli ancora validi… poi la lettera per la ditta che fra queste costa meno»: e la lettera accettava il preventivo piu' basso di tutti, scaduto da un mese e appena spostato fra gli scaduti
     (26/12/2026, con un'AI vera). Di chi parla una lettera lo dicono i suoi numeri: il numero del preventivo, il prezzo, il telefono, che stanno in un documento solo. Se parla di uno solo, e quello e'
@@ -192,17 +286,12 @@ def per_uno_scaduto(stato: dict, chiesto, argomenti: dict, oggi: datetime.date |
     v, _li = del_documento(chiesto, "lettera", oggi)
     if not v or not v["validi"] or v["scaduti"] or v["entro"]:
         return ""
-    letti = {d: _suoi_valori(t, oggi) for d, t in (stato.get("documenti_letti") or {}).items() if d in sue}
-    if len(letti) < 2:
-        return ""
-    testo = json.dumps([argomenti.get(k) for k in ("sezioni", "testo", "tabella")], ensure_ascii=False).replace("\\n", "\n").replace('"', "\n")
-    scritti = _suoi_valori(testo, oggi)
-    solo_suoi = {d: {x for x in suoi if not any(x in altri for e, altri in letti.items() if e != d)} & scritti for d, suoi in letti.items()}
-    di_chi = [d for d, trovati in solo_suoi.items() if trovati]
-    if len(di_chi) != 1 or len(solo_suoi[di_chi[0]]) < 2 or sue[di_chi[0]] >= oggi or not (buoni := [d for d, g in sue.items() if g >= oggi and d in letti]):
+    letti = [d for d in (stato.get("documenti_letti") or {}) if d in sue]
+    suo = _parla_di(stato, json.dumps([argomenti.get(k) for k in ("sezioni", "testo", "tabella")], ensure_ascii=False).replace("\\n", "\n").replace('"', "\n"), oggi)
+    if not suo or sue[suo] >= oggi or not (buoni := [d for d, g in sue.items() if g >= oggi and d in letti]):
         return ""
     stato["scaduto_detto"] = True
-    return (f"NON CREATA: questa lettera parla di «{_corto(di_chi[0])}», che e' scaduto il {_bella(sue[di_chi[0]])}, e l'utente la vuole per uno di quelli ancora validi: {', '.join(f'«{_corto(d)}»' for d in buoni[:20])}. "
+    return (f"NON CREATA: questa lettera parla di «{_corto(suo)}», che e' scaduto il {_bella(sue[suo])}, e l'utente la vuole per uno di quelli ancora validi: {', '.join(f'«{_corto(d)}»' for d in buoni[:20])}. "
             "Scegli fra questi quello che ha chiesto lui, e rifai la lettera coi dati di quel documento.")
 
 

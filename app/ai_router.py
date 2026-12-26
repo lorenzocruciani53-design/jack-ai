@@ -5614,6 +5614,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if no := quale_file.fermo(stato, azione, a, estranei.chiesto(stato), estranei.intera(stato)):
             return no
         a = in_ordine.la_stessa(stato, azione, in_ordine.con_l_arrivo(stato, azione, a))   # «Bruni Michela» e' «Michela Bruni»
+        a, lasciati, no = entro_quando.nello_spostamento(stato, estranei.intera(stato), azione, a)   # «quelli scaduti spostali in Scaduti», e ci mette anche quelli validi (27/12/2026)
+        if no:
+            return no
+        in_piu += lasciati
         if azione == "sposta":   # divide una cartella con le sue regole: ognuno al posto suo, e quello che non voleva toccato resta li' (25/12/2026)
             if li := in_ordine.da_elencare(stato, a, estranei.intera(stato)):
                 elenco = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {"azione": "elenca", "cartella": li}, attesa=40)
@@ -5713,6 +5717,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if senza.startswith("NON "):
             return senza
         in_piu += senza
+        a, tolte, no = entro_quando.righe_di_troppo(stato, estranei.intera(stato), a)   # la riga del preventivo scaduto, in un foglio di quelli validi (27/12/2026)
+        if no:
+            return no
+        in_piu += tolte
         if no := una_riga_ognuno.da_aggiungere(stato, estranei.intera(stato), a):
             return no
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and (no := await _numeri_al_loro_posto(stato, pc, a)):
@@ -8627,7 +8635,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         argomenti, tolto, no = _ripulito_prima(stato, argomenti)
         if no := no or aperti_dall_app.mai_visti(stato) or await _prima_si_legge(stato, None, nome, argomenti):
             return risposta(no)
-        argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel")
+        if documenti.SINONIMI.get(che := str(argomenti.get("formato") or "").strip().lower().lstrip("."), che) == "excel" and (no := tabelle_scritte.colonne_storte(argomenti, len(stato.get("documenti_letti") or {}) >= 3)):
+            return risposta(no)   # il foglio dei documenti letti con le colonne lunghe diverse, o un elenco rimasto a meta' (27/12/2026)
+        argomenti = tabelle_scritte.sistemati(argomenti, documenti.SINONIMI.get(che, che) == "excel")
         argomenti, di_prima, no = lettera_di_prima.al_posto(stato, argomenti)   # al posto della lettera fermata un attimo prima, parentesi e virgolette: non nasce un Word con dentro quelle
         if no:
             return risposta(no)
