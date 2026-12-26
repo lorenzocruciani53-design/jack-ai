@@ -10,7 +10,8 @@ Come funziona:
 - le persone intervengono quando vogliono (un messaggio, «insisti su...»): il giro dopo ne tiene conto. Possono
   anche fermare la discussione;
 - decisione: tra soci si vota (maggioranza o tutti d'accordo, come da impostazioni); in azienda decide il
-  titolare, gli altri danno un parere;
+  titolare, gli altri danno un parere. Tra soci con dipendenti votano solo i soci, e ci sono tutti: uno solo, con un
+  dipendente al Tavolo, se no deciderebbe per gli altri. Il dipendente da' un parere;
 - i compiti del verbale hanno una persona e una scadenza: alla persona arriva un promemoria.
 - i giri girano in sottofondo (come i lavori di Jack): se il server riparte, riprendono da dove erano.
 I modelli sono quelli gratuiti di servizio: un Tavolo non costa crediti a nessuno.
@@ -105,7 +106,7 @@ def vista(t: dict, v: dict, username: str) -> dict:
     out["io"] = username
     out["decide"] = _chi_decide(t, v)
     out["posso_decidere"] = username in out["decide"]
-    out["modo"] = "voto" if t["tipo"] == "soci" else "titolare"
+    out["modo"] = "voto" if team.tra_soci(t) else "titolare"
     out["regola_voto"] = t.get("impostazioni", {}).get("voto", "maggioranza")
     out["in_corso"] = v["stato"] == "discussione"
     out["team_fermo"] = not team.attivo(t)  # a Team fermo i Jack non parlano: la pagina lo dice e non aspetta
@@ -113,8 +114,9 @@ def vista(t: dict, v: dict, username: str) -> dict:
 
 
 def _chi_decide(t: dict, v: dict) -> list[str]:
-    if t["tipo"] == "soci":
-        return [u for u in v["partecipanti"] if team.ruolo(t, u) == "socio"] or list(v["partecipanti"])
+    if team.tra_soci(t):
+        soci = [u for u in v["partecipanti"] if team.ruolo(t, u) == "socio"]
+        return soci or ([u for u in t["membri"] if team.ruolo(t, u) == "socio"] if t["tipo"] == "misto" else list(v["partecipanti"]))
     titolari = [u for u in v["partecipanti"] if team.ruolo(t, u) == "titolare"]
     return titolari or [u for u in t["membri"] if team.ruolo(t, u) == "titolare"]
 
@@ -132,14 +134,20 @@ def elenco(username: str) -> dict:
     return {"tavoli": [{"id": v["id"], "obiettivo": v["obiettivo"], "stato": v["stato"], "creato": v["creato"],
                         "persone": [team.nome_di(u) for u in v["partecipanti"]], "giri": len(v["giri"])} for v in miei[:100]],
             "puo_aprire": puo_aprire(t, username), "massimo": MAX_PARTECIPANTI,
-            "persone": [{"id": u, "nome": team.nome_di(u)} for u in t["membri"]
+            "persone": [{"id": u, "nome": team.nome_di(u), **({"sempre": True} if u in _soci_sempre(t) else {})} for u in t["membri"]
                         if u != username and team.ruolo(t, u) != "pagante"]}
+
+
+def _soci_sempre(t: dict) -> list[str]:
+    """Tra soci con dipendenti: i soci, che siedono a ogni Tavolo perche' votano. In otto o piu' non ci starebbero: li sceglie chi apre."""
+    soci = [u for u in t["membri"] if team.ruolo(t, u) == "socio"] if t["tipo"] == "misto" else []
+    return soci if len(soci) < MAX_PARTECIPANTI else []
 
 
 def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MASSIMI) -> dict:
     t = _team(username)
     if not puo_aprire(t, username):
-        raise ValueError("I Tavoli li apre il titolare.")
+        raise ValueError("I Tavoli li apre chi gestisce il Team.")
     if not team.attivo(t):
         raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     obiettivo = " ".join(str(obiettivo or "").split())[:400]
@@ -150,11 +158,16 @@ def apri(username: str, obiettivo: str, persone: list[str], giri: int = GIRI_MAS
                                         and team.ruolo(t, p) != "pagante"})
     if len(partecipanti) < 2:
         raise ValueError("Scegli almeno un'altra persona.")
-    if t["tipo"] != "soci" and not any(team.ruolo(t, u) == "titolare" for u in partecipanti):
+    partecipanti += [u for u in _soci_sempre(t) if u not in partecipanti]
+    if team.tra_soci(t) and not any(team.ruolo(t, u) == "socio" for u in partecipanti):
+        raise ValueError("Scegli almeno un socio: decidono loro.")
+    if not team.tra_soci(t) and not any(team.ruolo(t, u) == "titolare" for u in partecipanti):
         # in azienda decide il titolare: e' sempre al Tavolo, se no la decisione non si potrebbe prendere
         partecipanti += [u for u in t["membri"] if team.ruolo(t, u) == "titolare" and u not in partecipanti]
     if len(partecipanti) > MAX_PARTECIPANTI:  # due frasi intere (non pezzi uniti): cosi' si traducono
-        if t["tipo"] != "soci":
+        if t["tipo"] == "misto":
+            raise ValueError(f"A un Tavolo siedono al massimo {MAX_PARTECIPANTI} persone, soci compresi: scegline di meno.")
+        if t["tipo"] == "azienda":
             raise ValueError(f"A un Tavolo siedono al massimo {MAX_PARTECIPANTI} persone, titolare compreso: scegline di meno.")
         raise ValueError(f"A un Tavolo siedono al massimo {MAX_PARTECIPANTI} persone: scegline di meno.")
     v = {"id": uuid.uuid4().hex[:10], "obiettivo": obiettivo, "partecipanti": partecipanti, "creato_da": username,
@@ -401,7 +414,7 @@ def vota(username: str, vid: str, proposta: int | None, parere: str = "") -> dic
         n = len(v["sintesi"]["proposte"])
         if proposta is not None and not 0 <= int(proposta) < n:
             raise ValueError("Proposta non valida.")
-        if t["tipo"] == "soci" and username in _chi_decide(t, v):
+        if team.tra_soci(t) and username in _chi_decide(t, v):
             v["voti"][username] = proposta
             esito = _esito_voto(t, v)
             if esito is not None:
@@ -439,8 +452,8 @@ def decidi(username: str, vid: str, proposta: int | None, nota: str = "") -> dic
     with team.serratura(t["id"]):
         dati = _leggi(t["id"])
         v = _trova(t, dati, vid, username)
-        if username not in _chi_decide(t, v) or t["tipo"] == "soci":
-            raise ValueError("Qui decide il titolare." if t["tipo"] != "soci" else "Tra soci si vota.")
+        if username not in _chi_decide(t, v) or team.tra_soci(t):
+            raise ValueError("Qui decide il titolare." if not team.tra_soci(t) else "Tra soci si vota.")
         if v["stato"] != "sintesi":
             raise ValueError("Si decide quando c'è la sintesi.")
         if proposta is not None and not 0 <= int(proposta) < len(v["sintesi"]["proposte"]):

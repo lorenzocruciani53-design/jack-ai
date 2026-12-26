@@ -150,7 +150,7 @@ def _vista_conv(t: dict, c: dict, username: str, letto: int, silenziata: bool) -
 def crea_gruppo(username: str, nome: str, persone: list[str]) -> dict:
     t = _team(username)
     if not puo_creare_gruppi(t, username):
-        raise ValueError("I gruppi li apre il titolare.")
+        raise ValueError("I gruppi li apre chi gestisce il Team.")
     if not team.attivo(t):
         raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     nome = " ".join(str(nome or "").split())[:60]

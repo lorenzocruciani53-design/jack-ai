@@ -33,7 +33,8 @@
 
   function nuovo(persone, massimo) {
     const obiettivo = h("textarea", { class: "tm-campo", rows: "3", placeholder: "Per esempio: compriamo il furgone nuovo o teniamo quello vecchio un altro anno?" });
-    const scelte = persone.map((p) => ({ p, c: h("input", { type: "checkbox" }) }));
+    const scelte = persone.map((p) => ({ p, c: h("input", { type: "checkbox", checked: p.sempre, disabled: p.sempre }) }));
+    const soci = persone.some((p) => p.sempre) ? h("p", { class: "tm-muto tm-piccolo", testo: "I soci ci sono sempre: sono loro a votare." }) : null;
     // Il tetto lo fa rispettare il server: qui lo si dice prima, solo nei Team dove si potrebbe superare.
     const tetto = massimo && persone.length + 1 > massimo
       ? h("p", { class: "tm-muto tm-piccolo", testo: `A un Tavolo siedono al massimo ${massimo} persone in tutto.` }) : null;
@@ -42,7 +43,7 @@
     const f = h("dialog", { class: "tm-finestra" }, h("h2", { testo: "Nuovo Tavolo" }),
       h("label", { class: "tm-etichetta-campo" }, h("span", { testo: "Obiettivo" }), obiettivo),
       h("div", { class: "tm-etichetta-campo" }, h("span", { testo: "Chi partecipa" }),
-        h("div", { class: "tm-procedura" }, scelte.map(({ p, c }) => h("label", { class: "tm-spunta" }, c, h("span", { testo: p.nome })))), tetto),
+        h("div", { class: "tm-procedura" }, scelte.map(({ p, c }) => h("label", { class: "tm-spunta" }, c, h("span", { testo: p.nome })))), soci, tetto),
       h("label", { class: "tm-etichetta-campo" }, h("span", { testo: "Quanto discutono" }), giri),
       h("div", { class: "tm-azioni" },
         h("button", { type: "button", class: "tm-bottone-leggero", testo: "Annulla", onclick: () => f.close() }),

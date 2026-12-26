@@ -54,6 +54,9 @@ CREDITI = {
     # del Team. Non e' un piano da scegliere: per le persone resta «Plus» (piani.py). Costa circa mezzo Pro e ne ha circa meta'
     # dell'uso, con gli stessi modelli (col_medio, puo_il_piu_forte).
     "plus_potenziato": {"batteria": 900, "settimana": 4500, "ore": 6},
+    # Chi ha Jack dalla scorta del Team (26/12/2026, deciso con Lorenzo): l'uso di Plus senza il limite delle ore. La spesa la ferma gia' la
+    # scorta (team_pagamenti.MONTE), che non cambia. Anche questo per le persone resta «Plus».
+    "plus_team": {"batteria": 1800, "settimana": 1800, "ore": 0},
 }
 # Il modello piu' forte costa il doppio dell'altro: con Plus queste risposte a settimana, con Max fino a questa parte della settimana.
 FORTI_CON_PLUS = 2
@@ -209,13 +212,15 @@ def _mezzanotte() -> datetime:
 
 
 def _piano(username: str) -> str:
-    """Il piano per i conti dei crediti: quello della persona, o «plus_potenziato» per chi ha Jack dal Team con un
-    posto potenziato. Solo chi ha Plus dal Team paga una lettura in piu'."""
+    """Il piano per i conti dei crediti: quello della persona, o per chi ha Jack dal Team «plus_team» (la scorta in comune) e
+    «plus_potenziato» (il posto potenziato). Solo chi ha Plus dal Team paga una lettura in piu'."""
     piano = piani.piano_di(username)
     if piano == "plus" and piani._piano_proprio(username) == "gratis":
         from . import team_pagamenti  # qui dentro: team_pagamenti usa crediti
         if team_pagamenti.potenziato(username):
             return "plus_potenziato"
+        if team_pagamenti.dal_monte(username):
+            return "plus_team"
     return piano
 
 
@@ -254,6 +259,14 @@ def _passa_di_piano(s: dict, piano: str, titolo: str) -> None:
         usati = float(s.get(campo) or 0)
         davvero = usati + float(alto["in_meno"].get(campo) or 0)
         nuovi = max(usati * min(1, regola[limite] / CREDITI[prima][limite]), davvero * min(1, regola[limite] / cima[limite]))
+        if campo == "batteria_usata" and "plus_team" in (prima, piano):
+            # Con la scorta del Team le ore non contano. Entrando si segna quanto si era usato in queste ore; uscendo lo si ritrova, se no
+            # il giro le ricaricherebbe. E chi sale (il posto potenziato, appena pagato) ne trova libera meta', non un blocco.
+            if piano == "plus_team":
+                s["ore_prima"] = [davvero, s.get("batteria_fine")]
+            else:
+                quante, fine = s.pop("ore_prima", None) or (0, None)
+                nuovi = max(min(nuovi, regola[limite] / 2) if sale else nuovi, quante if fine == s.get("batteria_fine") else 0)
         s[campo] = nuovi if campo == "batteria_usata" else int(math.ceil(nuovi - 1e-6))
         if davvero - s[campo] > 0:
             in_meno[campo] = davvero - s[campo]
@@ -752,7 +765,7 @@ def puo_il_piu_forte() -> bool:
     piano, (risposte, usati) = chi.get("piano"), chi.get("forti") or (0, 0)
     if piano == "max":
         return usati < FORTI_CON_MAX * CREDITI["max"]["settimana"]
-    return piano in ("pro", "plus_potenziato") or piano == "plus" and (bool(chi.get("col_forte")) or risposte < FORTI_CON_PLUS)
+    return piano in ("pro", "plus_potenziato") or piano in ("plus", "plus_team") and (bool(chi.get("col_forte")) or risposte < FORTI_CON_PLUS)
 
 
 def col_medio(veloce: bool) -> bool:
@@ -763,7 +776,7 @@ def col_medio(veloce: bool) -> bool:
         return False
     if veloce:
         return chi.get("tipo") != "squadra" and (bool(chi.get("senza_limiti")) or chi.get("piano") in ("pro", "max", "plus_potenziato") and not chi.get("non_pagante"))
-    return chi.get("piano") == "plus" or bool(chi.get("piano") and chi.get("non_pagante"))
+    return chi.get("piano") in ("plus", "plus_team") or bool(chi.get("piano") and chi.get("non_pagante"))
 
 
 def non_pagante() -> bool:

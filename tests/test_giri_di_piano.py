@@ -69,15 +69,16 @@ def giro(seme, scelte):
         if sum(a_pagamento) > tetto:
             return f"seme {seme}: {sum(a_pagamento)} crediti in una settimana, il piano piu' alto ne ha {tetto}"
         for fine in {f for _, f, _, _ in presi}:
-            nelle_ore = sum(n for _, f, _, n in presi if f == fine)
-            if nelle_ore > max(C[p]["batteria"] for _, p in avuti):
+            # La scorta del Team non ha ore: quello che si usa li' lo ferma la settimana, qui sopra.
+            nelle_ore = sum(n for _, f, p, n in presi if f == fine and p != "plus_team")
+            if nelle_ore > max([C[p]["batteria"] for _, p in avuti if p != "plus_team"], default=0):
                 return f"seme {seme}: {nelle_ore} crediti nelle stesse sei ore"
     return ""
 
 
-male = [g for g in (giro(s, ["plus", "plus_potenziato", "pro", "max"]) for s in range(400)) if g]
+male = [g for g in (giro(s, ["plus", "plus_team", "plus_potenziato", "pro", "max"]) for s in range(400)) if g]
 chk("400 storie di cambi di piano a caso: mai piu' uso del piano piu' alto", not male, male[:3])
-male = [g for g in (giro(s, ["gratis", "plus", "plus_potenziato"]) for s in range(400, 800)) if g]
+male = [g for g in (giro(s, ["gratis", "plus", "plus_team", "plus_potenziato"]) for s in range(400, 800)) if g]
 chk("altre 400, passando anche da Gratis", not male, male[:3])
 
 # ================================================================ i casi veri
@@ -91,6 +92,14 @@ chk("ridato: l'uso di prima torna tutto", s["settimana_usati"] == 2100 and round
 for _ in range(20):
     passa(d, "plus"); s = passa(d, "plus_potenziato")
 chk("venti volte avanti e indietro: non cambia niente", s["settimana_usati"] == 2100 and round(s["batteria_usata"]) == 600, s)
+ORA[0], t = LUNEDI, {"_team": "t"}
+usa(t, "plus_team", 1500); s = passa(t, "plus_potenziato")
+chk("dalla scorta al posto potenziato: meta' delle ore libera, la settimana conta tutta", s["batteria_usata"] == 450 and s["settimana_usati"] == 1500, s)
+usa(t, "plus_potenziato", 5000)
+for via in ("plus_team", "gratis", "plus_team"):
+    passa(t, via); s = passa(t, "plus_potenziato")
+    chk(f"finite le ore, passare da {via} e tornare non le ricarica", s["batteria_usata"] >= 900, s)
+ORA[0] = LUNEDI + 14 * 3600
 passa(d, "plus"); ORA[0] += 7 * 3600
 s = passa(d, "plus_potenziato")
 chk("intanto sono ripartite le ore: ripartono anche dopo, la settimana no", s["batteria_usata"] == 0 and s["settimana_usati"] == 2100, s)

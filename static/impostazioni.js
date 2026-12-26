@@ -800,10 +800,10 @@
     const r = await leggiSubito("/api/team");
     const t = r.ok ? r.dati?.team : null;
     if (!t || !t.io) return "";
-    const capo = t.tipo === "soci" ? "socio" : "titolare";
+    const capo = t.tipo === "azienda" ? "titolare" : "socio";
     const altri = (t.membri || []).filter((m) => !m.io);
     if (t.io.ruolo !== capo || !altri.length || altri.some((m) => m.ruolo === capo || m.ruolo === "amministratore")) return "";
-    return t.tipo === "soci"
+    return t.tipo !== "azienda"
       ? "Sei l'unico socio del tuo Team: se elimini l'account, il Team resta senza nessuno che decide. Prima aggiungi un altro socio nella pagina del Team."
       : "Sei il titolare del tuo Team e non c'è un amministratore: se elimini l'account, il Team resta senza nessuno che decide. Prima nomina un amministratore nella pagina del Team: prenderà il tuo posto.";
   }
@@ -2752,7 +2752,7 @@
           h("span", {}, `Fino a ${f.persone} persone`),
           h("b", {}, `${euro(f.mese)} al mese`),
           h("small", {}, `oppure ${euro(f.anno)} all'anno`)))),
-        h("p", { class: "piani-team-nota" }, "È un abbonamento a parte: Plus, Pro e Max non lo comprendono, e due abbonamenti insieme non si possono avere. Chi è nel Team usa Jack con le funzioni di Plus. L'anno costa 10 mesi."),
+        h("p", { class: "piani-team-nota" }, "È un abbonamento a parte: Plus, Pro e Max non lo comprendono, e due abbonamenti insieme non si possono avere. Chi è nel Team usa Jack con le funzioni di Plus, senza limite a ore: conta solo quello della settimana. L'anno costa 10 mesi."),
         h("footer", {}, mio === "team" && attivo("Il tuo piano"), ui.bottone(a.team ? "Apri il Team" : "Scopri Jack Team", () => { location.href = "/team"; }, "")));
       if (cartaTeam && !a.team) {
         const segnaInvito = (r) => {

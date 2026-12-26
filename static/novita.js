@@ -316,6 +316,8 @@
       titolo: "Jack può sbagliare", testo: "Sotto la casella ora c'è un promemoria: Jack è un'intelligenza artificiale e a volte sbaglia. Prima di mandare preventivi, fatture o cose importanti, dai sempre un'occhiata." },
     { id: "team-posto-potenziato", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Posto potenziato nel Team", testo: "Chi nel Team usa Jack tutto il giorno può avere un posto potenziato: 49 € al mese in più, 2,5 volte l'uso di Plus tutto suo. Gli altri usano la scorta comune, al massimo un quarto a testa (il titolare lo cambia). Lo trovi in Team › Impostazioni › Pagamento." },
+    { id: "team-soci-dipendenti", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Soci con dipendenti nel Team", testo: "I soci votano e vedono tutto, i dipendenti solo quello che decidete voi. Se avete già un Team, si cambia in Team › Impostazioni › Chi siete." },
     { id: "foto-piu-belle", dove: "#input-messaggio",
       titolo: "Foto più belle", testo: "Le foto che chiedi a Jack ora sono più belle, e restano gratis: prova con «fammi una foto di…»." },
   ];

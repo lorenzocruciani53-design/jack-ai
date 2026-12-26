@@ -263,7 +263,7 @@ ver(TP._togli_rimborsati(tid, "pi_prova", 0.5) == 50 and TP._togli_rimborsati(ti
 
 # --- posto potenziato
 team.imposta("capo", {"limite_persona": 0})
-ver(not TP.potenziato("luca") and crediti._piano("luca") == "plus", "senza posto potenziato: Plus normale")
+ver(not TP.potenziato("luca") and crediti._piano("luca") == "plus_team", "senza posto potenziato: Plus dalla scorta")
 ver("non è nel Team" in errore(TP.potenzia("capo", "sconosciuto", True)), "solo a chi è nel Team")
 ver("titolare" in errore(TP.potenzia("luca", "luca", True)), "lo dà solo chi paga")
 ver("suo piano" in errore(TP.potenzia("capo", "anna", True)), "chi ha un suo piano non ne ha bisogno")
@@ -308,7 +308,7 @@ for u in ("nina", "olga", "rino"):
     nuovo(u)
     team._aggiungi_membro(tid, u, "dipendente")
 r = a(TP.potenzia("capo", "nina", True))  # questa settimana i due posti pagati li hanno gia' avuti Luca e Piero
-ver(r["fatto"] and "parte da lunedì" in r["testo"] and "Nina" in r["testo"] and not TP.potenziato("nina") and crediti._piano("nina") == "plus",
+ver(r["fatto"] and "parte da lunedì" in r["testo"] and "Nina" in r["testo"] and not TP.potenziato("nina") and crediti._piano("nina") == "plus_team",
     "il posto già usato da un altro questa settimana vale da lunedì", r)
 r = a(TP.potenzia("capo", "luca", True))
 ver("adesso" in r["testo"] and TP.potenziato("luca") and not TP.potenziato("nina"), "chi l'aveva già avuto lo riprende subito", r)

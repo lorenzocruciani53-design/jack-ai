@@ -176,6 +176,7 @@ def _pagina_legale(nome: str) -> HTMLResponse:
                  .replace("{{GIORNI_PROVA_TEAM}}", str(team.GIORNI_PROVA))
                  .replace("{{POTENZIATO}}", f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('mese'))} al mese oppure "
                           f"{pagamenti._euro(team_pagamenti.prezzo_potenziato('anno'))} all'anno")
+                 .replace("{{PLUS_TEAM}}", pagamenti._numero(crediti.CREDITI["plus_team"]["settimana"]))
                  .replace("{{LIMITE_PREDEFINITO}}", "un quarto"))
     pagina = (STATIC / "legale" / "pagina.html").read_text(encoding="utf-8")
     pagina = (pagina.replace("{{TITOLO}}", _PAGINE_LEGALI[nome]).replace("{{CORPO}}", corpo)

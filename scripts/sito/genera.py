@@ -355,7 +355,7 @@ t = '''<section class="testata-pag">
 t += sezione("Come si parte", "Si parte in quattro passi.", "", None,
   '<div class="passi4">' + passo4(1, "Crei il Team", "Dici a Jack che lavoro fate: idraulici, studio, ristorante, cantiere… Ci sono 57 settori, e Jack prepara le schede giuste per il vostro.")
   + passo4(2, "Inviti le persone", "Scrivi la loro email. Ricevono l'invito nel loro Jack e toccano «Accetta». Niente link da girare, niente password da dare.")
-  + passo4(3, "Dai i ruoli", "In azienda: titolare, amministratori e dipendenti. Tra soci: soci e chi paga. Per ogni scheda scegli chi gestisce, chi usa e chi non vede.")
+  + passo4(3, "Dai i ruoli", "In azienda: titolare, amministratori e dipendenti. Tra soci: soci e chi paga. Siete soci con dipendenti? Si può: i soci votano, i dipendenti vedono solo quello che decidete. Per ogni scheda scegli chi gestisce, chi usa e chi non vede.")
   + passo4(4, "Lavorate", "Ognuno scrive a Jack dal telefono o dal computer. Jack fa da collega a tutti, con i permessi di chi gli parla.") + '</div>', id_="come")
 t += f'''<section class="riga-f entra" id="chat">
   <div>
@@ -399,8 +399,8 @@ t += sezione("Per il tuo lavoro", "Jack, mestiere per mestiere.", "", "Cosa chie
 t += sezione("Fiducia", "Le regole sono chiare.", "", None,
   '<div class="fiducia-g">' + scheda("Jack non fa la spia", "Jack ha gli stessi permessi di chi gli parla. Dove leggono più persone vale il permesso più basso. L'uso diviso si vede senza nomi.")
   + scheda("I dati sono vostri", "I dati del Team non servono ad addestrare modelli di IA. Esporti tutto quando vuoi: Excel, PDF, fatture, verbali e chat, anche a Team fermo.")
-  + scheda("Il Team non resta senza capo", "Se il titolare se ne va, diventa titolare la persona con il ruolo più alto. Il Team è dell'azienda, non di una persona.") + '</div>', id_="fiducia")
-t += sezione("Prezzi", "Un prezzo per tutto il Team.", "", "Non si paga a persona. Ognuno ha Jack con le funzioni di Plus, e l'uso arriva da una scorta in comune che si ricarica ogni lunedì. Jack Code si accende tra i moduli del Team.",
+  + scheda("Il Team non resta senza capo", "Se chi decide elimina il suo account, prende il suo posto un amministratore. Il Team è dell'azienda, non di una persona.") + '</div>', id_="fiducia")
+t += sezione("Prezzi", "Un prezzo per tutto il Team.", "", "Non si paga a persona. Ognuno ha Jack con le funzioni di Plus, senza limite a ore: l'uso arriva da una scorta in comune che si ricarica ogni lunedì. Jack Code si accende tra i moduli del Team.",
   '<div class="periodo" data-periodo><button type="button" aria-pressed="true" data-p="m">Mensile</button><button type="button" aria-pressed="false" data-p="a">Annuale <span>2 mesi gratis</span></button></div>'
   '<div class="tre">'
   '<div class="piano-breve evid"><h3>Fino a 5 persone</h3><div class="prezzo" data-m="49 € <small>/ mese</small>" data-a="490 € <small>/ anno</small>">49 € <small>/ mese</small></div><p>Per la piccola ditta o lo studio. Una scorta comune per tutti.</p>' + prova("Prova 14 giorni gratis", dove="/team", miei="Prova 14 giorni gratis") + '</div>'
@@ -414,6 +414,7 @@ t += sezione("Prezzi", "Un prezzo per tutto il Team.", "", "Non si paga a person
 t += sezione("Domande", "Domande su Jack Team", "", None, '<div class="domande">'
   '<details><summary>Chi entra nel Team deve pagare?</summary><p>No. Ognuno si fa un account Jack (gratis) e accetta l\'invito. Finché è nel Team ha Jack con le funzioni di Plus, comprese nel prezzo del Team.</p></details>'
   '<details><summary>Nel Team c\'è anche Jack Code?</summary><p>Sì. Chi gestisce il Team lo accende in Impostazioni del Team, tra i moduli: da lì ognuno può far lavorare Jack sul proprio computer.</p></details>'
+  '<details><summary>Siamo soci e abbiamo dipendenti: va bene?</summary><p>Sì. Scegli «Soci con dipendenti»: i soci sono alla pari e votano le decisioni, i dipendenti vedono e usano solo quello che permettete voi. Il prezzo è lo stesso: conta quante persone siete, non il ruolo.</p></details>'
   '<details><summary>Cos\'è il posto potenziato?</summary><p>Un posto in più per chi lavora tanto: 49 € al mese a persona, con 2,5 volte l\'uso di Plus tutto suo. Gli altri continuano a usare la scorta comune, che di base dà a ognuno al massimo un quarto, così nessuno la finisce a tutti. Si dà quando il Team è attivo e pagato.</p></details>'
   '<details><summary>Posso invitare clienti o persone di altre aziende?</summary><p>Oggi nelle chat e nei gruppi ci sono solo le persone del Team. Ai clienti mandi i preventivi con un link: li accettano online, senza bisogno di Jack.</p></details>'
   '<details><summary>Le fatture vanno allo SDI da sole?</summary><p>Jack prepara la fattura elettronica (il file XML) pronta da caricare nel programma che usi già o da mandare al commercialista. L\'invio diretto allo SDI arriverà più avanti.</p></details>'
@@ -467,7 +468,7 @@ p = '''<section class="testata-pag">
     "Fai lavorare Jack in sottofondo tutto il giorno"], o_se("vendita", "Scegli Max", "Inizia gratis"), "Tutto di Pro, e in più:", "Il massimo dell'uso") + '''  </div>
   <div class="piani tre-p" data-vede="team" hidden>
 ''' + card("Team 5", M("49 €"), A("490 €", "40,83 €"), "Fino a 5 persone", True, [
-    "Ognuno ha Jack con le funzioni di Plus", "Jack Code, da accendere tra i moduli", "Uso da una scorta comune, al massimo un quarto a testa", "Chat di tutto il Team, gruppi e chat a due", "Tavoli: i vostri Jack discutono e decidono",
+    "Ognuno ha Jack con le funzioni di Plus", "Jack Code, da accendere tra i moduli", "Nessun limite a ore: l'uso viene da una scorta comune, al massimo un quarto a testa", "Chat di tutto il Team, gruppi e chat a due", "Tavoli: i vostri Jack discutono e decidono",
     "Preventivi accettati online e fatture elettroniche", "Clienti e schede per il vostro settore"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", badge="Per la piccola ditta", miei=("Prova 14 giorni gratis", "/team")) \
   + card("Team 15", M("99 €"), A("990 €", "82,50 €"), "Fino a 15 persone", False, ["Tutto di Team 5", "Il doppio della scorta comune"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", miei=("Prova 14 giorni gratis", "/team")) \
   + card("Team 50", M("199 €"), A("1.990 €", "165,83 €"), "Fino a 50 persone", False, ["Tutto di Team 5", "Quattro volte la scorta comune"], "Prova 14 giorni gratis", nota="Per tutti, non a persona", miei=("Prova 14 giorni gratis", "/team")) \

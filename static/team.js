@@ -187,6 +187,7 @@
       h("h2", { testo: i.nome_team }),
       h("p", { testo: `${i.da} ti ha invitato come ${i.nome_ruolo.toLowerCase()}.` }),
       h("p", { class: "tm-muto tm-piccolo", testo: i.tipo === "soci" ? "Un Team di soci: le decisioni importanti si votano."
+        : i.tipo === "misto" ? "Soci con dipendenti: i soci decidono insieme e scelgono cosa vede ognuno."
         : "Un'azienda: il titolare decide cosa vede ognuno." }),
       h("div", { class: "tm-azioni" },
         h("button", { type: "button", class: "tm-bottone-leggero", testo: "No, grazie", onclick: async () => {
@@ -271,7 +272,7 @@
           h("div", {}, h("strong", { testo: p.nome }), p.io ? h("span", { class: "tm-muto", testo: " (tu)" }) : null),
           h("div", { class: "tm-muto", testo: p.nome_ruolo }),
           p.profilo ? h("div", { class: "tm-profilo", testo: p.profilo }) : null));
-      if (team.io.titolare && (p.ruolo === "dipendente" || p.ruolo === "amministratore")) {
+      if (team.io.da_i_permessi && (p.ruolo === "dipendente" || p.ruolo === "amministratore")) {
         riga.append(h("button", { type: "button", class: "tm-bottone-leggero", onclick: () => permessi(p), testo: "Permessi" }));
       }
       if (p.si_toglie) {
@@ -362,13 +363,39 @@
         }
         catch (e) { avviso(e.message, true); }
       } });
+    const promuovi = team.tipo !== "misto" ? null : h("button", { type: "button", class: "tm-bottone-leggero", testo: "Rendi socio", onclick: async () => {
+      if (!await chiediConferma({ frase: `Rendere ${p.nome} socio? Vedrà tutto, soldi compresi, e voterà come voi. Tornare indietro non si può: bisognerebbe togliere ${p.nome} dal Team.`, ok: "Rendi socio" })) return;
+      try { team = (await api("/api/team", { azione: "ruolo", persona: p.id, ruolo: "socio" })).team; disegnaMenu(); avviso("Fatto"); vai("persone"); }
+      catch (e) { avviso(e.message, true); }
+    } });
     metti(p.nome,
       h("a", { class: "tm-indietro", href: "#persone" }, icona("indietro"), h("span", { testo: "Persone" })),
       h("p", { class: "tm-muto", testo: p.ruolo === "amministratore"
-        ? "Gli amministratori gestiscono tutti i moduli, come te. Pagamento e permessi restano tuoi."
+        ? (team.tipo === "misto" ? "Gli amministratori gestiscono tutti i moduli. Pagamento, permessi e voti restano ai soci."
+          : "Gli amministratori gestiscono tutti i moduli, come te. Pagamento e permessi restano tuoi.")
         : "Cosa può fare in ogni modulo. Il suo Jack ha esattamente gli stessi permessi." }),
       h("section", { class: "tm-sezione" }, ...righe),
-      h("div", { class: "tm-azioni" }, ruolo));
+      h("div", { class: "tm-azioni" }, promuovi, ruolo));
+  }
+
+  // «Chi siete»: un Team gia' fatto passa a «soci con dipendenti» (o torna com'era) senza rifarlo.
+  function sezioneTipo() {
+    const conta = (r) => team.membri.filter((m) => m.ruolo === r).length;
+    const soliSoci = !conta("dipendente") && !conta("amministratore");
+    const cambi = team.tipo === "misto"
+      ? [soliSoci && ["soci", "Siamo solo soci", "Passare a «Siamo soci»? Restano persone, dati e abbonamento. Per aggiungere dipendenti si può sempre tornare qui."],
+        conta("socio") === 1 && !conta("pagante") && ["azienda", "Decide una persona sola", "Passare ad «Azienda con dipendenti»? Diventi il titolare e decidi tu. Restano persone, dati e abbonamento."]]
+      : [["misto", team.tipo === "soci" ? "Aggiungi dipendenti" : "Aggiungi altri soci", team.tipo === "soci"
+        ? "Passare a «Soci con dipendenti»? Voi soci continuate a votare, e potete invitare dipendenti che vedono solo quello che decidete. Restano persone, dati, prezzo e abbonamento."
+        : "Passare a «Soci con dipendenti»? Da titolare diventi socio: chi farai diventare socio vedrà tutto, soldi compresi, e nei Tavoli voterete insieme. Restano persone, dati, prezzo e abbonamento."]];
+    return h("section", { class: "tm-sezione" }, h("h2", { testo: "Chi siete" }),
+      h("p", { class: "tm-muto", testo: { soci: "Siamo soci: tutti uguali, le decisioni importanti si votano.", azienda: "Azienda con dipendenti: decide il titolare.",
+        misto: "Soci con dipendenti: i soci votano e vedono tutto, i dipendenti solo quello che decidete voi." }[team.tipo] }),
+      h("div", { class: "tm-azioni tm-azioni-sinistra" }, cambi.filter(Boolean).map(([tipo, testo, frase]) => h("button", { type: "button", class: "tm-bottone-leggero", testo, onclick: async () => {
+        if (!await chiediConferma({ frase, ok: "Cambia" })) return;
+        try { aggiorna((await api("/api/team", { azione: "tipo", tipo })).team); avviso("Fatto"); }
+        catch (e) { avviso(e.message, true); }
+      } }))));
   }
 
   // ------------------------------------------------------------------ Impostazioni
@@ -393,19 +420,20 @@
         return h("label", { class: "tm-giorno" }, c, h("span", { testo: g }));
       });
       const parti = [h("h2", { testo: "Orario di lavoro" }),
-        h("p", { class: "tm-muto", testo: team.tipo === "azienda"
+        h("p", { class: "tm-muto", testo: team.tipo !== "soci"
           ? "Fuori orario le notifiche del Team aspettano il giorno dopo per i dipendenti (diritto alla disconnessione)."
           : "Fuori orario le notifiche del Team aspettano il giorno dopo, se non sono urgenti." }),
         h("div", { class: "tm-riga" }, h("span", { testo: "Dalle" }), dalle, h("span", { testo: "alle" }), alle),
         h("div", { class: "tm-giorni" }, giorni)];
       let voto = null;
       const scelte = {};
-      if (team.tipo === "soci") {
+      if (team.tipo !== "azienda" && team.io.ruolo === "socio") {
         voto = h("select", { class: "tm-campo", "aria-label": "Come si decide" },
           h("option", { value: "maggioranza", testo: "Basta la maggioranza" }), h("option", { value: "tutti", testo: "Tutti d'accordo" }));
         voto.value = imp.voto;
         parti.push(h("h2", { testo: "Decisioni nei Tavoli" }), voto);
-      } else {
+      }
+      if (team.tipo !== "soci") {
         parti.push(h("h2", { testo: "Cosa possono fare i dipendenti" }));
         for (const [k, t] of [["dipendenti_aprono_gruppi", "Creare gruppi di chat"], ["dipendenti_aprono_tavoli", "Aprire un Tavolo"]]) {
           scelte[k] = h("input", { type: "checkbox" });
@@ -426,6 +454,7 @@
         salvaImpostazioni(nuove);
       } })));
       sezioni.push(h("section", { class: "tm-sezione" }, ...parti));
+      if (team.io.decide) sezioni.push(sezioneTipo());
       sezioni.push(sezioneModuli());
       const app = sezioneApp();
       if (app) sezioni.push(app);
@@ -613,7 +642,8 @@
       return b;
     };
     tipi.append(tipo("soci", "Siamo soci", "Tutti uguali: le decisioni importanti si votano."),
-      tipo("azienda", "Azienda con dipendenti", "Un titolare decide chi vede cosa: per esempio le fatture solo lui."));
+      tipo("azienda", "Azienda con dipendenti", "Un titolare decide chi vede cosa: per esempio le fatture solo lui."),
+      tipo("misto", "Soci con dipendenti", "I soci votano e vedono tutto; i dipendenti vedono solo quello che decidete voi."));
     const vai_ = h("button", { type: "button", class: "tm-bottone", testo: "Avanti", disabled: !(bozza.nome && bozza.tipo),
       onclick: () => { bozza.nome = nome.value.trim(); if (bozza.nome && bozza.tipo) avanti(); } });
     nome.addEventListener("input", () => { vai_.disabled = !(nome.value.trim() && bozza.tipo); });

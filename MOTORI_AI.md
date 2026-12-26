@@ -196,6 +196,7 @@ conservano i dati, e tra le riserve restano solo Groq e Cloudflare.
 - Con Max, Fable si usa finché ha preso metà della settimana; poi risponde Opus.
 - Prove e piani regalati: come Plus, senza Fable. Lavori lunghi e lavori a prezzo fisso: mai Fable.
 - **Jack Team** (tutto dentro la scorta o l'uso del posto, quindi la spesa massima non cambia):
+  - chi usa la scorta: l'uso di Plus (1.800 a settimana) **senza il limite delle ore**; lo fermano la settimana, il quarto a persona e la scorta. Il posto potenziato ha ancora le ore (900 ogni 6, 4.500 a settimana);
   - chi usa la scorta: come Plus, senza Fable, se no pochi finirebbero la scorta a tutti;
   - chi paga il Team: come Plus, con le sue 2 risposte Fable a settimana (paga più di un Plus, e un piano suo non lo può prendere);
   - posto potenziato: come Pro. Costa circa mezzo Pro (49 € contro 100) e ha circa metà del suo uso (4.500 contro 8.500);

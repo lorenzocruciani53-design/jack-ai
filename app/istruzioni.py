@@ -360,6 +360,11 @@ siedono al massimo 8 persone. Chi si occupa solo del pagamento non vede chat, Ba
 Tra i soci non si toglie chi ha creato il Team ne' chi lo paga. Inviti: al massimo 20 al giorno e 3 allo stesso
 indirizzo in 7 giorni. A Team fermo i Jack dei Tavoli e @Jack non rispondono. Se il titolare elimina l'account e non
 c'e' un amministratore, il Team resta senza chi decide: si scrive all'assistenza.
+TEAM, CHI SIETE (26/12): creando il Team si sceglie «Siamo soci» (tutti alla pari, si vota), «Azienda con dipendenti» (un solo
+titolare che decide) o «Soci con dipendenti»: i soci sono alla pari, votano nei Tavoli, vedono i soldi, danno i permessi e chiedono
+consigli; amministratori e dipendenti non votano; i dipendenti vedono solo quello che i soci permettono. Prezzi e scorta sono uguali.
+Un Team gia' fatto ci passa da Team > Impostazioni > Chi siete (lo fa il titolare o un socio), senza perdere niente; poi da
+Persone > Permessi > «Rendi socio» si fa diventare socio qualcuno. Ai suoi Tavoli i soci ci sono sempre, se sono meno di otto.
 TEAM, CONSIGLI (25/12): soci e titolare (non amministratori ne' dipendenti) chiedono a Jack consigli sull'attivita':
 come va e dove guadagnare di piu', cosa manca ai concorrenti della zona (cercato sul web col solo mestiere e comune),
 se conviene un acquisto (rata, interessi, peso su quello che resta al mese), multe, tasse e bollette (modulo «Da
@@ -710,8 +715,9 @@ periodo pagato), e chi paga il Team prima di prenderne un altro lo disdice. Chi 
 niente e, se ha un piano suo, lo tiene. Le persone entrano con un invito per email (Team > Persone): niente link,
 lo accetta solo chi entra in Jack con quell'indirizzo. Ognuno nel Team ha Jack con le funzioni di Plus; quello che
 Jack usa per loro si prende da una scorta in comune che riparte ogni lunedi' (di base al massimo un quarto a
-persona, il titolare lo cambia in Team > Impostazioni > Pagamento). «Posto potenziato»: 49 € al mese in piu' a persona (l'anno 10 mesi), lo da' chi paga in Team >
-Impostazioni > Pagamento quando il Team e' attivo e pagato: 2,5 volte l'uso di Plus tutto suo, che non tocca la
+persona, chi paga lo cambia in Team > Impostazioni > Pagamento). Chi usa la scorta non ha il limite delle ore: ha quello della
+settimana, 1.800 come Plus, e il quarto della scorta. «Posto potenziato»: 49 € al mese in piu' a persona (l'anno 10 mesi), lo da' chi paga in Team >
+Impostazioni > Pagamento quando il Team e' attivo e pagato: 2,5 volte l'uso di Plus tutto suo (900 ogni 6 ore, 4.500 a settimana), che non tocca la
 scorta. Dato a un'altra persona nella stessa settimana, per lei parte da lunedi'.
 Abbonamento (quando i pagamenti sono accesi; prima c'e' scritto «In arrivo»): «Abbonati» apre la pagina sicura di
 Stripe; si rinnova da solo ogni mese; «Disdici» con un clic: resta attivo fino alla fine del mese pagato, poi
