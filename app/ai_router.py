@@ -120,6 +120,7 @@ from . import quale_riga  # «la fattura 118»: il numero va cercato anche fra l
 from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: si capisce quale voleva
 from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
 from . import dove_scriverlo, guarda_sul_sito, modulo_a_posto, quello_che_ha_gia  # nei moduli dei siti: quello che si sa gia' lo scrive l'app
+from . import un_file_per_riga  # «per ogni opera dell'elenco un cartellino»: li prepara l'app, senza saltarne uno
 from . import gia_scritto  # «lunedì 18» in un campo che ha gia' 18/01/2027: e' a posto, non e' un gesto a vuoto
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
@@ -4526,6 +4527,8 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(al_posto_suo.messaggio(stato, fai))
             stato["coda"], stato["nota_dopo"] = list(messages[-1]["tool_calls"]), file_di_code.nota(stato, fai)
             continue
+        if usa_tools and (li := un_file_per_riga.da_rileggere(stato)):   # «ho fatto tutti i cartellini»: contano quelli che ci sono davvero, anche scritti dal prompt dei comandi
+            un_file_per_riga.riletta(stato, await _cartella_adesso(stato, li))
         passo = (_chiamata_rotta(stato, msg) or file_di_code.manca(stato, msg.get("content"))
                  or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
@@ -5475,6 +5478,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if azione == "scrivi":   # «lettera affitto.txt», letta nei Documenti: senza cartella il testo nuovo finiva sul Desktop, e la lettera restava com'era (24/12/2026)
             if isinstance(a.get("file"), (str, list)) and copie_inutili._uno(a):
                 a["file"] = [copie_inutili.nome_pulito(copie_inutili._uno(a))]
+            if no := un_file_per_riga.fermo(stato, a):
+                return no
             da_un_file.dov_era(stato, a)
             await _dove_ha_detto(stato, pc, a)
         if azione == "comprimi" and estranei.mai_chiesto(stato, lavoro_pc.niente_zip):
@@ -5611,9 +5616,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             prezzi, uno = _righe_intere({str(esito.get("nome") or "il documento"): esito}), uno + _le_ore(stato, esito)
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
             uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")})
+            per_riga = await _un_file_per_riga(stato, pc, {} if esito.get("a_meta") else {suo: esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
-            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + entro_quando.segna(stato, estranei.intera(stato), [(suo, uno)]) + _righe_pronte(stato)
+            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + entro_quando.segna(stato, estranei.intera(stato), [(suo, uno)]) + _righe_pronte(stato) + per_riga
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5804,6 +5810,23 @@ async def _numerati(stato: dict, pc: dict, a: dict, v: dict, elenco: str, li: st
     return numeri_in_ordine.sistema(stato, a, v, quali, estranei.intera(stato))
 
 
+async def _un_file_per_riga(stato: dict, pc: dict | None, letti: dict[str, str]) -> str:
+    """«Per ogni opera dell'elenco un cartellino»: letto l'elenco, i file li prepara l'app (un_file_per_riga.py). Torna che cosa dire all'AI."""
+    if not pc or stato.get("modo") == "piano" or not un_file_per_riga.vuole(chiesto := estranei.intera(stato)):
+        return ""
+    chiamate, nota = await un_file_per_riga.prepara(stato, chiesto, letti, lambda c: collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": c}, attesa=40))
+    for c in chiamate:   # una per volta: di quelle promesse insieme se ne tengono solo le ultime venti
+        al_posto_suo.promessa(stato, [c])
+    return nota
+
+
+async def _cartella_adesso(stato: dict, cartella: str) -> str:
+    """Che cosa c'e' adesso in quella cartella, detto dal PC."""
+    pc = _pc_scelto(stato, None)
+    esito = {} if isinstance(pc, str) else await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "elenca", "cartella": cartella}, attesa=40)
+    return str(esito.get("testo") or "") if esito.get("ok") else ""
+
+
 async def _dove_ha_detto(stato: dict, pc: dict, a: dict) -> None:
     """Un file nuovo senza cartella: quella che ha detto l'utente, se sul computer c'e' (dove_scriverlo.py)."""
     note = stato.setdefault("cartelle_dette", {})
@@ -5986,7 +6009,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
             + colonna_si_no.nota(stato, chiesto, interi) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
-             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + entro_quando.segna(stato, chiesto, list(interi.items())) + estranei.RICORDA
+             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + entro_quando.segna(stato, chiesto, list(interi.items())) + await _un_file_per_riga(stato, pc, {str(d.get("dove") or ""): d.get("parole", "") for d in tutti if not d.get("a_meta")}) + estranei.RICORDA
 
 
 def _le_ore(stato: dict, d: dict) -> str:
