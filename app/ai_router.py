@@ -129,6 +129,7 @@ from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' 
 from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import due_colonne  # «riempi la colonna e dimmi quali non tornano»: le due colonne le confronta il programma, sul foglio riletto
+from . import valori_mancanti  # «compila» coi nomi delle righe e senza valori: non e' un lavoro fatto, e la chiamata giusta ha tutte le righe di quel foglio
 from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma il programma, e le confronta con l'altro conto
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
@@ -5628,6 +5629,12 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     modo = stato.get("modo") or permessi_code.PREDEFINITO
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
+    del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
+    if azione == "foglio":   # «compila» coi nomi delle righe e senza valori, o coi puntini della chiamata pronta (26/12/2026)
+        a, senza, no = await valori_mancanti.guarda(stato, a, estranei.intera(stato), del_foglio)
+        if no:
+            return no
+        in_piu += senza
     if azione in ("foglio", "scrivi") and not pronto and (no := await _prima_si_legge(stato, pc, "pc_foglio" if azione == "foglio" else nome, a)):
         return no
     if azione == "foglio":   # «se manca il telefono non aggiungerla» (26/12/2026)
@@ -5674,8 +5681,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             if not prova.get("ok"):
                 return _errore_del_pc(pc, prova)
             if not prova.get("prova"):  # non c'era niente da fare
+                if no := valori_mancanti.a_vuoto(a, prova, estranei.intera(stato)):
+                    return no
                 da_un_file.segna(stato, azione, pronti_file.a_posto(a) or bool(prova.get("gia")))
-                return f"{pc['nome']}: {prova.get('testo')}"
+                return f"{pc['nome']}: {prova.get('testo')}" + await valori_mancanti.chi_c_e(a, prova, estranei.intera(stato), del_foglio)
             if prova.get("come_prova"):   # si fa su quei file, quelli che l'utente vede nella domanda: non su quelli arrivati mentre decideva
                 a["come_prova"] = prova["come_prova"]
             if stampa:
@@ -5695,6 +5704,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     if not esito.get("ok"):
         dubbio = " Potrebbe averlo fatto lo stesso: guarda con pc_file_leggi prima di riprovare." if "non ha risposto" in str(esito.get("errore")) else ""
         return _errore_del_pc(pc, esito) + dubbio
+    if azione == "foglio" and (no := valori_mancanti.a_vuoto(a, esito, estranei.intera(stato))):
+        return no
     if azione in ("converti", "unisci", "dividi") and int(esito.get("quanti") or 0):
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0) or esito.get("gia")) or pronti_file.a_posto(a))
@@ -5714,10 +5725,12 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
     in_piu += aggiunti_da_me.nota(stato, esito.get("testo")) if azione == "foglio" else ""
     if azione == "foglio" and numero_detto.serve(stato, a, estranei.intera(stato)) and numero_detto.numeri(stato, a, estranei.intera(stato)):
         numero_detto.segna(stato, a, esito, await _foglio_com_e(stato, pc, a))
+    if azione == "foglio":
+        in_piu = await valori_mancanti.chi_c_e(a, esito, estranei.intera(stato), del_foglio) + in_piu
     if azione == "foglio" and any(v for _f, v in (stato.get("caselle_dette") or {}).values()):
         in_piu += await _caselle_dette(stato, pc, a, rileggi=True)
     if due_colonne.serve(stato, azione, a, estranei.chiesto_da_lui(stato)):   # «e dimmi quali non tornano» (26/12/2026)
-        in_piu += await due_colonne.dopo(stato, a, esito, estranei.chiesto_da_lui(stato), lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40))
+        in_piu += await due_colonne.dopo(stato, a, esito, estranei.chiesto_da_lui(stato), del_foglio)
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
@@ -6028,7 +6041,7 @@ async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "", insi
     if nome.lower().endswith(pronti_fogli.TIPI) and pronti_fogli.dentro(chiesto):   # ce l'ha davanti e deve cambiarlo: come si fa, coi nomi veri delle colonne
         with contextlib.suppress(foglio_excel.Errore):
             com_e = await argini.in_corsia("documenti", foglio_excel.racconta, dati, nome)
-            if cc := pronti_fogli.chiamate(chiesto, dove, com_e):
+            if cc := await argini.in_corsia("documenti", valori_mancanti.tutte_le_righe, pronti_fogli.chiamate(chiesto, dove, com_e), dati, chiesto):
                 conti += "\n\n(Dall'app: questo foglio si cambia senza aprirlo e senza rifarlo, con una chiamata:\n" + "\n".join(f"- {c}" for c in cc) + "\n)"
     if sua := da_non_scrivere.nota_per_se(testo, chiesto):   # «PER ME: … ma NON scriverlo nel foglio!!», e il foglio e' da appendere nell'androne (25/12/2026)
         conti += "\n\n" + sua
@@ -6793,8 +6806,8 @@ async def _fogli_nominati(stato: dict, pc_id: str, chiesto: str) -> None:
                 break
         if esito.get("ok"):
             pronti_fogli.segna(stato, dove := str(esito.get("dove") or ""), str(esito.get("testo") or "").partition(". ")[2])
-            if dove in stato["fogli_visti"] and (dette := await _caselle_dette(stato, pc, {"file": [dove]})):
-                stato["fogli_visti"][dove] += dette
+            if dove in stato["fogli_visti"]:
+                stato["fogli_visti"][dove] += await _caselle_dette(stato, pc, {"file": [dove]}) or await valori_mancanti.prima_occhiata(chiesto, dove, stato["fogli_visti"][dove], lambda x: collegamento_pc.chiedi(stato["username"], pc_id, "file_pc", x, attesa=6))
 
 
 async def _al_via(stato: dict, pc_id: str, attesa: float, nomi: list[str] | None = None) -> None:
