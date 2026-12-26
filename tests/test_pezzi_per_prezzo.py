@@ -68,6 +68,7 @@ z = s["pezzi_per_prezzo"]
 ver(z["valori"] == GIUSTI and not z["non_chiare"], "i sei conti giusti, coi nomi del foglio", z)
 ver("- Mercato: 75 x 0,50 + 14 x 0,70 + 26 x 1,00 + 25 x 1,20 = 103,30" in detto and "- Cartiera: (160 - 10) x 0,50 + 12 x 0,60 + 30 x 1,00 = 112,20 (10 caffè non contati, come dice la nota)" in detto and "= 82,00 (caffè a 0,40, come dice la nota)" in detto,
     "gli addendi in vista, e che cosa si e' cambiato per le note", detto)
+ver("- tutti insieme: 721,50" in detto, "e quanto fanno tutti insieme", detto)
 ver(z["foglio"]["colonna"] == "Dovevano esserci" and z["foglio"]["chi"] == "Macchinetta" and s["da_fare_lei"] == [("pc_foglio", {"file": ["Documenti/Macchinette/soldi.xlsx"], "che": "compila", "righe": [
     {"Macchinetta": n, "Dovevano esserci": GIUSTI[n]} for n in ("Stazione", "Municipio", "Ospedale", "Cartiera", "Tribunale", "Mercato")], "solo_vuote": True})], "la chiamata intera, e se non la fa lei la fa l'app", s.get("da_fare_lei"))
 ver(len(chieste) == 2 and all("CARTIERA" in m[1]["content"] and "OSPEDALE" not in m[1]["content"] and "STAZIONE" not in m[1]["content"] for m in chieste) and chieste[0] != chieste[1],
@@ -152,7 +153,7 @@ ver(asyncio.run(Z.nota({"documenti_letti": {"a.txt": BASE.format("3 caffè")}, "
 for chiesto, si in (
     (CHIESTO, True), ("Compila la colonna Conto con quello che deve pagare ogni tavolo", True), ("in divise.xlsx riempi la colonna «Da incassare»", True), ("Fammi i conti dei tavoli di ieri sera", True), ("Quanto doveva fare ogni macchinetta?", True),
     ("Dimmi quanto mi devono le squadre", True), ("Riempi la colonna Totale coi soldi di ogni scala", True), ("How much does each table owe?", True), ("Quanti soldi fanno i gettoni di ogni scala?", True), ("Metti gli importi nella colonna «Importo»", True),
-    ("Riempi la colonna «Pezzi venduti»", False), ("Quanti caffè ho venduto in tutto?", False), ("Riempi la colonna «Differenza»", False), ("Riempi la colonna «Note»", False), ("Leggimi giro di dicembre.txt", False),
+    ("Riempi la colonna Totale di giro.xlsx", False), ("Riempi la colonna «Pezzi venduti»", False), ("Quanti caffè ho venduto in tutto?", False), ("Riempi la colonna «Differenza»", False), ("Riempi la colonna «Note»", False), ("Leggimi giro di dicembre.txt", False),
     ("Quanto deve pagare ogni tavolo con lo sconto del 10%?", False), ("Quanto deve pagare ogni tavolo, se il caffè adesso costa 1,30?", False), ("Riempi la colonna Conto, IVA compresa", False), ("", False), (None, False),
 ):
     ver(Z.vuole(chiesto) == si, f"«{str(chiesto)[-70:]}»: {'serve' if si else 'non serve'}", Z.vuole(chiesto))
@@ -232,7 +233,8 @@ for a, perche in (({**FILE, "che": "scrivi", "quale": "Mercato", "colonna": "Dov
     ver(no.startswith("NON ") and '{"Macchinetta": "Mercato", "Dovevano esserci": 103.3}' in no and len(x["da_fare_lei"]) == 1, f"si ferma: {perche}", no)
 x = {"documenti_letti": {"Documenti/Macchinette/giro di dicembre.txt": GIRO, "Documenti/Macchinette/soldi.xlsx": SOLDI}}
 asyncio.run(Z.nota(x, CHIESTO, ai("?")[0]))
-ver(Z.sbagliati(x, {**FILE, "righe": riga({"Cartiera": "117,20"})}) == "", "sulla riga che non si e' calcolata non c'e' un numero da opporre: decide lei, e in fondo si dice")
+no = Z.sbagliati(x, {**FILE, "righe": riga({"Cartiera": "117,20", "Mercato": 103.3})})
+ver(no.startswith("NON SCRITTO: per Cartiera non e' chiaro «dei caffè, 10 li ho fatti io") and "quella casella si lascia vuota" in no and '"Cartiera"' not in no, "nella casella che non si e' calcolata un numero a mente non ci va", no)
 ver(Z.sbagliati({}, {**FILE, "righe": riga(A_MENTE)}) == "", "senza conti, zitta")
 
 # ---- prima di rispondere
@@ -251,6 +253,9 @@ ver(Z.dillo(s, VERA) == VERA, "e quella giusta resta com'e'", Z.dillo(s, VERA))
 d = Z.dillo(s, "Fatto, la colonna è riempita.\n\n- Mercato: 113,40 €")
 ver("Ho rifatto i conti con le quantità e i prezzi scritti lì: Mercato, 75 x 0,50 + 14 x 0,70 + 26 x 1,00 + 25 x 1,20 = 103,30. Valgono questi numeri." in d and "Nei conti ho seguito le note scritte lì: Cartiera, 10 caffè non contati; Tribunale, caffè a 0,40." in d,
     "se il numero resta sbagliato in fondo c'e' quello giusto, e le note di cui si e' tenuto conto", d)
+Z.riletto(x, "«soldi.xlsx»\n" + SOLDI.replace("112.2 | (vuota)", "112.2 | 117.2"))
+ver("Attenzione: controlla il numero di «Cartiera», perché non mi è chiaro «dei caffè, 10 li ho fatti io" in Z.dillo(x, "Fatto, ho riempito la colonna."), "se ce l'ha scritto lo stesso, si dice di controllarlo", Z.dillo(x, "Fatto, ho riempito la colonna."))
+Z.riletto(x, "«soldi.xlsx»\n" + SOLDI)
 d = Z.dillo(x, "Fatto, ho riempito la colonna.")
 ver("Attenzione: non ho calcolato «Cartiera», perché non mi è chiaro «dei caffè, 10 li ho fatti io per provarla e non li ha pagati nessuno»." in d, "la nota che non e' chiara si dice", d)
 ver(note_tradotte.nella_sua("I filled in the column for you, the numbers are in the sheet.\n\n" + d.split("\n\n")[-1], "").endswith("because I'm not sure about “dei caffè, 10 li ho fatti io per provarla e non li ha pagati nessuno”."), "e a chi scrive in inglese in inglese",

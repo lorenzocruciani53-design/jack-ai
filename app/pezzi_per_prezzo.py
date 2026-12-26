@@ -619,9 +619,9 @@ def _conto(g: dict, listino: list[dict], cambi: list[frozenset]) -> tuple[Decima
 
 _COL_ALTRO = re.compile(r"\b(?:differenz\w*|rest[oi]|manc\w*|util[ei]|guadagn\w*|margin\w*|sald[oi]|avanz\w*|scont\w*|iva|nett[oi]|lord[oi]|percent\w*|accont\w*|anticip\w*|note?|nota|dat[ae]|quand[oi]|ore|"
                         r"pezz\w*|quantit\w*|q\.?ta|numer\w*|quant[eai]|vendut\w*|consegnat\w*|arrivat\w*|ordinat\w*|consumat\w*|difference|quantity|qty|pieces|change|left|tax)\b|%")
-_COL_SOLDI = re.compile(r"[€$£]|\b(?:incass\w*|import[oi]|total[ei]|cont[oi]|dovut[oi]|deve|devono|da pagare|prezz[oi]|cost[oi]|spes[ae]|ricav[oi]|sold[io]|euro|somm[ae]|quot[ae]|valore|da riscuotere|amount|due|price|cost|bill|revenue|"
+_COL_SOLDI = re.compile(r"[€$£]|\b(?:incass\w*|import[oi]|cont[oi]|dovut[oi]|deve|devono|da pagare|prezz[oi]|cost[oi]|spes[ae]|ricav[oi]|sold[io]|euro|quot[ae]|da riscuotere|amount|due|price|cost|bill|revenue|"
                         r"betrag|montant|importe|valor)\b")
-_COL_ATTESO = re.compile(r"\b(?:dov(?:ev|rebb)\w*|attes[oi]|previst[oi]|calcolat[oi]|teoric[oi]|giust[oi]|expected|should|soll|attendu|esperad[oa])\b")
+_COL_ATTESO = re.compile(r"\b(?:total[ei]|somm[ae]|valore|dov(?:ev|rebb)\w*|attes[oi]|previst[oi]|calcolat[oi]|teoric[oi]|giust[oi]|expected|should|soll|attendu|esperad[oa])\b")
 _SOLDI = re.compile(r"[€$£]|\b(?:sold[io]|prezz\w{1,3}|incass\w*|pag\w*|cost[aoi]\w*|spes[ae]|spend\w*|euro|cassa|ricav\w*|guadagn\w*|money|cash|prices?|pay\w*|cost|geld|preis\w*|argent|prix|dinero|precios?|dinheiro|precos?)\b")
 _QUANTO_FA = re.compile(
     r"\bquanto\s(?:mi\s|ci\s|gli\s|le\s|si\s)?(?:dev\w*|dov\w*|pag\w*|incass\w*|cost\w*|spen\w*|spes\w*|guadagn\w*|fa|fanno|fare|fatto|vien\w*|veng\w*|vale|valgono|ha\s\w+|hanno\s\w+|ho\s\w+|abbiamo\s\w+)\b|"
@@ -630,7 +630,7 @@ _QUANTO_FA = re.compile(
 
 
 def _colonna_va_bene(colonna: str, t: str) -> bool:
-    """La colonna nominata e' quella dei soldi: «Conto», «Da incassare»; «Dovevano esserci», se di soldi si parla. «Pezzi venduti», «Differenza» e «Note» no."""
+    """La colonna nominata e' quella dei soldi: «Conto», «Da incassare»; «Dovevano esserci» e «Totale», se di soldi si parla. «Pezzi venduti», «Differenza» e «Note» no."""
     c = liscio(colonna)
     return not _COL_ALTRO.search(c) and bool(_COL_SOLDI.search(c) or _COL_ATTESO.search(c) and _SOLDI.search(t))
 
@@ -778,9 +778,10 @@ def _altri_numeri(g: dict, listino: list[dict], cambi: list[frozenset]) -> set[D
 
 
 def _da_dire(z: dict, chiesto: str) -> str:
-    f = z["foglio"]
+    f, in_tutto = z["foglio"], sum((Decimal(str(v)) for v in z["valori"].values()), Decimal(0))
     fuori = (f"\n\nCONTI GIA' FATTI da Jack su «{_corto(z['documento'])}», quantita' per prezzo: sono esatti, usa questi e non rifarli a mente.\n"
-             + "\n".join(f"- {n}: {a}" + (f" ({z['eccezioni'][n]}, come dice la nota)" if n in z["eccezioni"] else "") for n, a in z["addendi"].items()))
+             + "\n".join(f"- {n}: {a}" + (f" ({z['eccezioni'][n]}, come dice la nota)" if n in z["eccezioni"] else "") for n, a in z["addendi"].items())
+             + f"\n- {'tutti insieme' if not z['non_chiare'] else 'questi insieme'}: {_euro(in_tutto)}")
     for n, che in z["non_chiare"].items():
         fuori += f"\nNON CALCOLATO: {n}. Non e' chiaro «{che[:200]}»: " + ("lascia vuota la sua casella, e " if f else "") + "di' all'utente che lo deve chiarire lui."
     if f and f["senza"]:
@@ -879,6 +880,8 @@ def sbagliati(stato: dict, a: dict) -> str:
                     z["formule"] = True
                 elif not _uguale(scritto, z["valori"][chi]):
                     no.append(f"per {chi} il conto fa {_euro(z['valori'][chi])}, non {str(sue[colonna])[:40]} ({z['addendi'][chi].rpartition(' = ')[0]})")
+            elif chi:
+                no.append(f"per {chi} non e' chiaro «{z['non_chiare'][chi][:120]}», e quella casella si lascia vuota")
         if not no and vuote and not altro and vuote == len(righe):
             no = [f"mancano i valori di «{f['colonna']}»"]
     if not no:
@@ -989,12 +992,15 @@ def dillo(stato: dict, risposta: str) -> str:
     z = stato.get("pezzi_per_prezzo")
     if not z or not isinstance(risposta, str) or not risposta.strip():
         return risposta
-    fuori = []
+    fuori, scritte = [], z["scritte"]
     if male := _detti_male(z, risposta):
         fuori.append("Ho rifatto i conti con le quantità e i prezzi scritti lì: " + "; ".join(f"{n}, {z['addendi'][n]}" for n, _x in male[:24]) + ". Valgono questi numeri.")
     if restano := [f"{n}, {d}" for n, d in z["eccezioni"].items() if not _gia_detta(risposta, d, n)]:
         fuori.append("Nei conti ho seguito le note scritte lì: " + "; ".join(restano) + ".")
     for n, che in z["non_chiare"].items():
-        if liscio(che[:30]) not in liscio(risposta):
-            fuori.append(f"Attenzione: non ho calcolato «{n}», perché non mi è chiaro «{' '.join(che.replace('«', '').replace('»', '').split())[:160]}».")
+        che = " ".join(che.replace("«", "").replace("»", "").split())[:160]
+        if scritte.get(n) not in (None, *_VUOTA):   # il numero ce l'ha messo l'AI lo stesso
+            fuori.append(f"Attenzione: controlla il numero di «{n}», perché non mi è chiaro «{che}».")
+        elif liscio(che[:30]) not in liscio(risposta):
+            fuori.append(f"Attenzione: non ho calcolato «{n}», perché non mi è chiaro «{che}».")
     return "\n\n".join([risposta.rstrip(), *fuori]) if fuori else risposta
