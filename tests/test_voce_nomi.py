@@ -29,6 +29,10 @@ chk("lingua: italiano", voce.lingua_del_testo("Ciao, oggi non sono sicuro che si
 chk("lingua: inglese", voce.lingua_del_testo("The weather is nice today and you should go for a walk with your dog") == "en")
 chk("lingua: spagnolo", voce.lingua_del_testo("Hola, el tiempo es muy bueno pero los niños están en casa") == "es")
 chk("frase corta = italiano", voce.lingua_del_testo("Ok") == "it")
+chk("senza le voci naturali ogni nome suona diverso dagli altri", len({voce._TIMBRI[v["id"]] for v in voce.VOCI}) == 8)
+_radice = __import__("pathlib").Path(__file__).resolve().parents[1] / "static"
+_livello = lambda f, classe: int(__import__("re").search(classe + r" \{[^}]*?z-index: (\d+)", (_radice / f).read_text(encoding="utf-8"))[1])  # noqa: E731
+chk("la scelta della voce si apre davanti alle Impostazioni, non dietro", _livello("stile-chat.css", r"\.voce-galleria") > _livello("stile-impostazioni.css", r"\.imp"))
 chk("riserva inglese femminile", voce.voce_per("The answer is that you are right and this is it", "gemini-Kore") == "en-US-AvaMultilingualNeural")
 chk("riserva inglese maschile", voce.voce_per("The answer is that you are right and this is it", "gemini-Algenib") == "en-US-BrianMultilingualNeural")
 chk("riserva italiana maschile", voce.voce_per("Certo, ti spiego come funziona", "gemini-Puck") == "it-IT-DiegoNeural")

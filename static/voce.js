@@ -46,7 +46,7 @@
     <div class="voce-alto">
       <span class="voce-titolo">Parla con Jack</span>
       <button type="button" class="voce-pill" data-azione="voci" aria-label="Scegli la voce">
-        <i class="voce-pill-sfera"></i><span class="voce-pill-nome">Voce</span>
+        <canvas class="voce-pill-puntini" aria-hidden="true"></canvas><span class="voce-pill-nome">Voce</span>
         <svg viewBox="0 0 24 24" class="icona"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </div>
@@ -711,11 +711,16 @@
       puntini.colori(coloriOra);
       ricordaColori(coloriOra);
     }
-    // La pillola ha gli stessi colori della sfera, adattati alla scena (chiara, scura, in chiamata).
+    // Accanto al nome gli stessi puntini, piccoli e fermi, coi colori della scena (chiara, scura, in chiamata).
     const scena = el.classList.contains("in-chiamata") ? "chiamata" : guida || document.documentElement.dataset.tema === "scuro" ? "scuro" : "chiaro";
-    $(".voce-pill-sfera").style.background = sferaColori(window.PuntiniVoce?.adatta ? window.PuntiniVoce.adatta(coloriOra, scena) : coloriOra);
+    if (!pillola || pillola.scena !== scena) {
+      pillola = nuovaNuvola($(".voce-pill-puntini"), { colori: coloriOra, stato: "riposo", punti: 26, grana: 4.4, tema: scena, attivo: false });
+      pillola.scena = scena;
+    }
+    pillola.colori(coloriOra);
+    pillola.disegnaUnaVolta();
   }
-  const sferaColori = ([a, b]) => `radial-gradient(circle at 30% 28%, #fff8 0, transparent 38%), linear-gradient(140deg, ${a}, ${b})`;
+  let pillola = null;
 
   // --- Scegli la voce: carte da scorrere, ognuna con la sua sfera, e si presenta da sola ------
   // Si apre dal nome della voce in alto nella conversazione (o dalle Impostazioni). Mentre e' aperta
@@ -882,7 +887,9 @@
       preparaAttimo();
       aggiornaPill();
       fetch("/api/preferenze", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voce: v.id }) })
-        .catch(() => { /* senza rete: la voce scelta vale comunque per questa conversazione */ });
+        .then((r) => { if (!r.ok) throw new Error(); })
+        // La voce scelta vale comunque per questa conversazione, ma alla prossima tornerebbe quella di prima: lo si dice.
+        .catch(() => window.avviso?.("Connessione assente: riprova tra poco.", 6000));
       window.dispatchEvent(new CustomEvent("jack-voce-scelta", { detail: v }));
     }
     chiudiGalleria();

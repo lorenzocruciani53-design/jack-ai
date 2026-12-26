@@ -49,10 +49,19 @@ VOCI_SOSTITUITE = {
     "en-AU-WilliamMultilingualNeural": "gemini-Achird",
 }
 # Voci di riserva (gratis, sempre disponibili): italiane, e multilingue per le risposte in altre lingue.
-_RISERVA = {"f": "it-IT-IsabellaNeural", "m": "it-IT-DiegoNeural"}
+# Quando le voci naturali sono ferme ogni nome resta riconoscibile: due donne e due uomini diversi, e per ognuno un tono e un ritmo suoi. Prima le quattro donne
+# parlavano tutte uguali, e cosi' gli uomini: si cambiava voce e non cambiava niente (26/12/2026). (voce italiana, tono, ritmo)
+_TIMBRI = {
+    "gemini-Achernar": ("it-IT-IsabellaNeural", "+16Hz", "-8%"),
+    "gemini-Sulafat": ("it-IT-IsabellaNeural", "+0Hz", "+0%"),
+    "gemini-Laomedeia": ("it-IT-ElsaNeural", "+22Hz", "+7%"),
+    "gemini-Kore": ("it-IT-ElsaNeural", "-6Hz", "+2%"),
+    "gemini-Achird": ("it-IT-DiegoNeural", "+0Hz", "+0%"),
+    "gemini-Charon": ("it-IT-GiuseppeMultilingualNeural", "+0Hz", "+0%"),
+    "gemini-Algenib": ("it-IT-GiuseppeMultilingualNeural", "-16Hz", "-8%"),
+    "gemini-Puck": ("it-IT-DiegoNeural", "+20Hz", "+8%"),
+}
 _MULTILINGUE = {"f": "en-US-AvaMultilingualNeural", "m": "en-US-BrianMultilingualNeural"}
-# Ritmo naturale, come una persona che parla con calma: niente piu' scelta della velocita'.
-RITMO = "+0%"
 # Il modello vocale di Google: veloce, fatto per le conversazioni.
 MODELLO_GEMINI = "gemini-3.8-flash-lite-tts"
 
@@ -145,7 +154,7 @@ def lingua_del_testo(testo: str) -> str:
 def voce_per(testo: str, voce: str) -> str:
     """La voce di riserva (edge-tts) per questo testo: italiana, o multilingue se il testo e' in un'altra lingua."""
     genere = genere_di(voce)
-    return _RISERVA[genere] if lingua_del_testo(testo) == "it" else _MULTILINGUE[genere]
+    return _TIMBRI[voce_valida(voce)][0] if lingua_del_testo(testo) == "it" else _MULTILINGUE[genere]
 
 
 class VoceError(Exception):
@@ -342,8 +351,9 @@ async def _parla_riserva(pulito: str, voce: str) -> bytes:
     import edge_tts
 
     dati = bytearray()
+    _, tono, ritmo = _TIMBRI[voce_valida(voce)]
     try:
-        async for pezzo in edge_tts.Communicate(pulito, voce_per(pulito, voce), rate=RITMO).stream():
+        async for pezzo in edge_tts.Communicate(pulito, voce_per(pulito, voce), rate=ritmo, pitch=tono).stream():
             if pezzo["type"] == "audio":
                 dati.extend(pezzo["data"])
     except Exception as exc:  # rete o servizio non raggiungibile

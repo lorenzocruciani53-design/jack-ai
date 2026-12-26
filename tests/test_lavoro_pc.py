@@ -321,5 +321,25 @@ ver(not lavoro_pc.sito_tra_i_risultati(RISULTATI.replace("ferramenta-verdolini.i
 ver(not lavoro_pc.sito_tra_i_risultati(RISULTATI.replace("duckduckgo.com/?q=", "blog.it/?p="), CERCA), "e da un sito qualsiasi non si salta altrove")
 ver("NON CERCATO" in lavoro_pc.sta_da_lui(SITO, "Ferramenta Verdolini", True), "ci va lui, non legge i risultati di una ricerca")
 
+# --- «prendi il controllo del computer e cercami…»: il browser di Jack, non il mouse dell'utente (26/12/2026)
+PRENDI = "Prendi il controllo del computer e "
+for frase, cosa in ((PRENDI + "cercami ferramenta Verdolini", "ferramenta Verdolini"), (PRENDI + "cercami un sito di ricette vegane", "sito ricette vegane"),
+                    ("Prendi il controllo del computer, cercami Verdolini Forniture e fammi vedere il sito", "Verdolini Forniture"), ("cerca su internet il miglior aspirapolvere", "il miglior aspirapolvere"),
+                    (PRENDI + "cercami il sito di Ferramenta Verdolini", "Ferramenta Verdolini sito ufficiale"), ("cerca Verdolini", ""), (PRENDI + "cercami la fattura di Verdolini", ""),
+                    (PRENDI + "cercami un sito", ""), (PRENDI + "apri la calcolatrice", ""), ("cerca Mario su WhatsApp", ""), ("cerca su Chrome Verdolini", ""), ("trova la rete wifi", ""),
+                    (PRENDI + "cerca il numero di Mario Rossi", ""), (PRENDI + "cerca la cartella Clienti", ""), ("cercami un sito in html da copiare", "")):
+    ver(lavoro_pc.sito_chiesto(frase) == cosa, f"da cercare in rete: «{frase}»", lavoro_pc.sito_chiesto(frase))
+IN_RETE = PRENDI + "cercami ferramenta Verdolini"
+aperto = {"browser_dove": "pannello"}
+ver([bool(lavoro_pc.resta_nel_browser(aperto, "pc_clicca", IN_RETE)) for _ in range(3)] == [True, True, False], "a pagina aperta il mouse dell'utente si lascia stare (due volte, poi avra' un motivo)")
+ver(not lavoro_pc.resta_nel_browser({}, "pc_clicca", IN_RETE), "senza una pagina aperta non si ferma niente")
+ver(not lavoro_pc.resta_nel_browser({"browser_dove": "pannello"}, "pc_clicca", PRENDI + "apri la calcolatrice"), "e nemmeno quando il lavoro e' nelle sue finestre")
+ver(not lavoro_pc.resta_nel_browser({"browser_dove": "pannello"}, "pc_browser_clicca", IN_RETE), "gli strumenti del browser restano liberi")
+for prima, dopo in (("Uso DuckDuckGo per cercare Verdolini.", "Uso il browser per cercare Verdolini."), ("Cerco su duckduckgo.com.", "Cerco sul web."), ("Apro verdolini.it", "Apro verdolini.it")):
+    ver(lavoro_pc.senza_motore(prima) == dopo, f"il motore di ricerca non si nomina: «{prima}»", lavoro_pc.senza_motore(prima))
+ver("DuckDuckGo" in lavoro_pc.senza_motore("DuckDuckGo e' un motore di ricerca.", "che cos'e' DuckDuckGo?"), "se lo chiede l'utente se ne parla")
+ver([lavoro_pc.passo_apri(x) for x in ("Ferramenta Verdolini sito ufficiale", "https://www.verdolini.it/contatti", "https://duckduckgo.com/?q=a")]
+    == ["Cerco sul web «Ferramenta Verdolini»", "Apro verdolini.it", "Apro la pagina"], "i passi si leggono in parole semplici")
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

@@ -522,7 +522,7 @@ SCENARI = r'''
     document.body.appendChild(filo.el);
     await aspetta(60);
     const pixel = () => { const W = filo.el.width, H = filo.el.height; return { W, H, d: filo.el.getContext("2d").getImageData(0, 0, W, H).data }; };
-    const fuori = () => { const { W, H, d } = pixel(); let n = 0; for (let y = 0; y < H; y++) { if (Math.abs(y + 0.5 - H / 2) < 4) continue; for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 20) n++; } return n; };
+    const fuori = () => { const { W, H, d } = pixel(); let n = 0; for (let y = 0; y < H; y++) { if (Math.abs(y + 0.5 - H / 2) < 4) continue; for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 90) n++; } return n; };
     // quanto inchiostro c'e' in una colonna: una linea di 1,5 px al 72% ne ha circa 1,5 * 0,72 * 255 = 275
     const colonna = (x) => { const { W, H, d } = pixel(); let s = 0; for (let y = 0; y < H; y++) s += d[(y * W + x) * 4 + 3]; return s; };
     for (let i = 0; i < 20; i++) { filo.livello(0.8); await aspetta(70); }
@@ -531,8 +531,9 @@ SCENARI = r'''
     const dritti = fuori();
     ver(mossi > 50 && dritti === 0, "il Filo: vibra quando parli, e' dritto nel silenzio", { mossi, dritti });
     ver(filo.el.width === 300 && filo.el.height === 34, "il Filo: disegnato alla misura del canvas", [filo.el.width, filo.el.height]);
-    const sinistra = colonna(1), centro = colonna(150);
-    ver(sinistra < 30 && centro > 245 && centro < 305, "il Filo: una linea di 1,5 px al 72%, sfumata a sinistra", { sinistra, centro });
+    const sinistra = colonna(1);
+    const staccati = (() => { const { W, H, d } = pixel(); let n = 0, dentro = false; for (let x = 60; x < W; x++) { const c = d[((H >> 1) * W + x) * 4 + 3] > 70; if (c && !dentro) n++; dentro = c; } return n; })();
+    ver(staccati >= 38 && staccati <= 41 && sinistra < 30, "la voce: puntini staccati, uno ogni 6 px, che a sinistra sfumano (mai una linea)", { staccati, sinistra });
     document.documentElement.dataset.animazioni = "off";
     filo.livello(0.85); const o1 = parseFloat(filo.el.style.opacity);
     filo.livello(0); const o0 = parseFloat(filo.el.style.opacity);
@@ -697,7 +698,7 @@ SCENARIO_VERO = r'''
     const filo = JackAscolto.onde(120);
     filo.el.style.cssText = "display:block;width:300px;height:34px";
     document.body.appendChild(filo.el);
-    const fuori = () => { const W = filo.el.width, H = filo.el.height, d = filo.el.getContext("2d").getImageData(0, 0, W, H).data; let n = 0; for (let y = 0; y < H; y++) { if (Math.abs(y + 0.5 - H / 2) < 4) continue; for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 20) n++; } return n; };
+    const fuori = () => { const W = filo.el.width, H = filo.el.height, d = filo.el.getContext("2d").getImageData(0, 0, W, H).data; let n = 0; for (let y = 0; y < H; y++) { if (Math.abs(y + 0.5 - H / 2) < 4) continue; for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 90) n++; } return n; };
     let fini = [], errori = [], pronti = 0;
     const livelli = [];
     const opzioni = (altre) => ({

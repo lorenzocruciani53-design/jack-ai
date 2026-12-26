@@ -284,6 +284,7 @@
     if (qualita > massimo()) cambiaQualita(massimo());
 
     const tema = opzioni.tema ? (FONDI[opzioni.tema] ? opzioni.tema : "auto") : null;
+    const grana = Math.max(1, +opzioni.grana || 1); // puntini piu' grossi: serve quando la sfera e' piccola (il nome della voce, le Impostazioni)
     const voluti = Math.max(12, Math.round(+opzioni.punti) || 200);
     let stato = STATI[opzioni.stato] ? opzioni.stato : "riposo";
     let attivo = opzioni.attivo !== false, vista = !window.IntersectionObserver, collegata = canvas.isConnected, morta = false;
@@ -405,7 +406,7 @@
       for (let f = 0, j = 0; f < FASCE; f++) { POS[f] = j; j += CONTA[f]; } // in ordine di fascia, senza sort
       for (let i = 0; i < N; i++) ORD[POS[FA[i]]++] = i;
       ctx.globalAlpha = luce;
-      const base = lato * 0.0092;
+      const base = lato * 0.0092 * grana;
       for (let f = 0, j = 0; f < FASCE; f++) {
         const fine = j + CONTA[f];
         if (j === fine) continue;

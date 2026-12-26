@@ -193,8 +193,8 @@ ver('throw new Error("Connessione assente: riprova tra poco.");' in ascolto, "mi
 ver('}).catch(() => { throw new Error("Connessione assente: riprova."); });' in lavagna, "lavagna: senza rete si dice «Connessione assente»")
 tradotta("Connessione assente: riprova tra poco.", "senza rete")
 tradotta("Connessione assente: riprova.", "senza rete")
-ver(".catch(() => { /* senza rete: la voce scelta vale comunque per questa conversazione */ });" in voce,
-    "voce: scegliere una voce senza rete non lascia un errore non gestito")
+ver('.catch(() => window.avviso?.("Connessione assente: riprova tra poco.", 6000));' in voce,
+    "voce: scegliere una voce senza rete non lascia un errore non gestito, e lo si dice")
 
 # ---------------------------------------------------------------- le scritte degli script dentro le pagine (22/12)
 # Fino al 22/12/2026 la raccolta saltava gli script scritti dentro le pagine e ogni frase che comincia con «WhatsApp»: le

@@ -1873,7 +1873,8 @@ const bottoneDettatura = (testo, classe, etichetta) => {
   return b;
 };
 const annullaDettatura = bottoneDettatura("✕", "dettatura-no", "Annulla (Esc)");
-const fineDettatura = bottoneDettatura("✓", "dettatura-ok", "Ho finito: lascia il testo nella casella");
+const fineDettatura = bottoneDettatura("", "dettatura-ok", "Ho finito: lascia il testo nella casella");
+fineDettatura.innerHTML = '<i aria-hidden="true"></i>';
 const inviaDettatura = bottoneDettatura("", "dettatura-invia", "Ho finito: invia");
 const FRECCIA_SU = '<svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
 inviaDettatura.innerHTML = FRECCIA_SU;
@@ -1942,7 +1943,7 @@ function avviaDettatura() {
   formEl.classList.add("in-dettatura");
   barraDettatura.hidden = false;
   btnMic.classList.add("attivo");
-  // Il microfono sparisce con la casella: chi usa la tastiera ritrova il fuoco su ✓ (dettatura-e11).
+  // Il microfono sparisce con la casella: chi usa la tastiera ritrova il fuoco su ■ (dettatura-e11).
   if (daTastiera) fineDettatura.focus({ preventScroll: true });
   const premuto = sceltaVoce.premuto;
   const corrente = window.JackAscolto.avvia({

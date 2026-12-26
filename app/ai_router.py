@@ -993,7 +993,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             return f"{_ETICHETTE_CODICE[nome]} {corto(argomenti['percorso'], 50)}"
         if nome in _NOMI_SCHERMO:
             if argomenti.get("spiegazione"):
-                detta = corto(argomenti["spiegazione"], 70)
+                detta = corto(lavoro_pc.senza_motore(argomenti["spiegazione"]), 70)
                 return detta[:1].upper() + detta[1:]
             return {"pc_guarda_schermo": "Guardo lo schermo", "pc_leggi_schermo": "Leggo lo schermo",
                     "pc_finestra_leggi": "Leggo la finestra", "pc_finestra_usa": "Uso il programma senza mouse", "pc_elementi": "Leggo i pulsanti della finestra",
@@ -1002,7 +1002,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_premi_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_scorri": "Scorro",
                     "pc_trascina": "Trascino il mouse", "pc_disegna_foto": "Ricopio la foto in Paint",
                     "pc_disegna_testo": "Dipingo in Paint", "pc_salva_disegni": "Salvo i disegni", "pc_foto_schermo": "Ti mando la foto dello schermo",
-                    "pc_browser_apri": f"Apro {corto(argomenti.get('url'), 50)} (mano {argomenti.get('mano') or 1})",
+                    "pc_browser_apri": lavoro_pc.passo_apri(argomenti.get("url") or argomenti.get("cosa")),
                     "pc_browser_elementi": "Leggo la pagina", "pc_browser_leggi": "Leggo la pagina",
                     "pc_browser_clicca": f"Clicco «{corto(argomenti.get('nome'), 40)}»",
                     "pc_browser_scrivi": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
@@ -4255,9 +4255,11 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "trovarli e leggerli, pc_file_cambia per spostarli, rinominarli, comprimerli, stamparli: tutti in una chiamata), comandi "
                   "(pc_comando). Quando l'utente chiede qualcosa sul PC FALLO TU con gli strumenti, non spiegargli come "
                   "farlo e non dire che non puoi: sono i PC e gli account dell'utente stesso, usarli quando te lo chiede "
-                  "e' lecito. Se ti chiede se sei collegato al PC rispondi in base a questo elenco (si', se e' acceso). "
-                  "L'utente puo' guardare lo schermo del PC in una tendina in cima alla chat.\n"
-                  "Come ragionare sul PC (come una persona sveglia: pochi passi, senza arrenderti al primo ostacolo):\n"
+                  "e' lecito. Se ti chiede se sei collegato al PC guarda questo elenco. "
+                  "L'utente puo' guardare il PC in cima alla chat.\n"
+                  "Come ragionare sul PC (pochi passi, senza arrenderti):\n"
+                  "- la strada piu' veloce, anche se dice «prendi il controllo»: siti e ricerche = il TUO browser; file e programmi = "
+                  "comandi; il mouse dell'utente solo se non c'e' altro modo. Finisci col risultato in mano; non nominare strumenti o motori di ricerca;\n"
                   "- quello che l'utente ti chiede e' gia' il suo permesso: FALLO SUBITO, fino in fondo, nella stessa risposta. "
                   "Niente «vuoi che...?», «procedo?», «confermi?», «dimmi tu»: se serve un permesso lo chiede l'app, una volta "
                   "sola. Chiedi solo un dato che manca e che non puoi trovare da solo (quale di due persone, quale file), e mai "
@@ -4303,11 +4305,11 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "password) lo fa sempre l'utente;\n"
                   "- per CERCARE, LEGGERE, CONFRONTARE o compilare moduli su siti dove non serve l'accesso dell'utente "
                   "(voli, prezzi, orari, notizie, prodotti, prenotazioni da preparare) usa il TUO browser (pc_browser_apri "
-                  "e gli altri pc_browser_*): lavora da dentro senza muovere il mouse dell'utente, che intanto usa il PC. "
+                  "e gli altri pc_browser_*), col tuo cursore: il mouse resta all'utente. "
                   "Per piu' siti insieme usa una mano per sito (mano 1, 2, 3...) e chiamali nello STESSO passaggio: "
-                  "lavorano in parallelo, ognuno nella sua finestra con la sua freccia. pc_browser_leggi per il testo "
+                  "lavorano in parallelo. pc_browser_leggi per il testo "
                   "(prezzi, risultati), con «cerca» se la pagina e' lunga. Anche qui dopo ogni gesto l'app aspetta la pagina e ti "
-                  "dice cosa e' cambiato: leggi il CONTROLLO prima del passo dopo. Arrivato al pagamento ti fermi: il clic per pagare lo fa l'utente. Alla fine "
+                  "dice cosa e' cambiato. Arrivato al pagamento ti fermi: il clic per pagare lo fa l'utente. Alla fine "
                   "chiudi le finestre (pc_browser_chiudi). Per i servizi dove l'utente e' gia' dentro (WhatsApp, la sua "
                   "posta, i suoi social) usa invece pc_apri: nel tuo browser l'accesso non c'e' finche' non lo fa lui;\n"
                   "- scorciatoie: una mail con Gmail = pc_apri https://mail.google.com/mail/?view=cm&fs=1&to=INDIRIZZO&su="
@@ -5873,7 +5875,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
-    return esito + elenco_visto.nota(stato, nome, argomenti, esito)
+    return lavoro_pc.senza_motore(esito, estranei.chiesto(stato)) + elenco_visto.nota(stato, nome, argomenti, esito)
 
 
 async def _parole_aperte(stato: dict, pc: dict, argomenti: dict) -> str:
@@ -5956,6 +5958,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         return await _apri_il_sito(stato, pc, argomenti, modo)
     if nome in _NOMI_BROWSER:
         return await _esegui_browser(stato, pc, nome, argomenti, modo)
+    if fermo := lavoro_pc.resta_nel_browser(stato, nome, estranei.chiesto_da_lui(stato)):
+        return fermo
     if (cerca := _dritto_al_sito(stato, pc, nome, argomenti)):
         aperto = await _apri_il_sito(stato, pc, {"url": cerca, "mano": 1, "spiegazione": "Apro il sito"}, modo)
         if not aperto.startswith("Errore"):
@@ -6388,6 +6392,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         a["file"] = file
     if manda or file:  # lo dice il codice, dopo il si' dell'utente: mai il modello
         a["confermato"] = True
+    if nome == "pc_browser_apri" and not a.get("etichetta") and lavoro_pc.da_cercare(a.get("url")):
+        a["etichetta"] = "Ricerca"   # accanto alla sua freccia: non il nome del motore di ricerca
     _usa_schermo(stato, pc["id"])
     esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a,
                                   *([passi_pc.secondi(argomenti) + 40] if nome == "pc_browser_aspetta" else []))
@@ -7284,7 +7290,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
             _evento("testo", coi_numeri[len((testo or "").rstrip()):])
             testo = coi_numeri
         voce.fine()
-    content = correggi_identita(senza_nomi_strumenti(coi_numeri))
+    content = correggi_identita(lavoro_pc.senza_motore(senza_nomi_strumenti(coi_numeri), stato.get("chiesto")))
     if stato.get("normale") and not voce:
         content = posta_pronta.in_ordine(content)
         content = testo_interno.pulita(content, str(stato.get("chiesto") or ""))   # gli appunti in inglese prima della risposta, «secondo il manuale»

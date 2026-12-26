@@ -623,7 +623,7 @@ function ricordaForma(url, livelli) {
   formeVocali.set(url, livelli.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 9)).join(""));
   conCalma(() => { try { localStorage.setItem("jack-forme-vocali", JSON.stringify([...formeVocali].slice(-200))); } catch { /* memoria piena */ } });
 }
-// Le barrette, alte da 4 a 20 px; senza la forma tutte piatte (6 px). Due strati uguali: sopra quello «sentito», che si
+// Le colonne di puntini: 1, 3 o 5 uno sull'altro; senza la forma tutte da uno. Due strati uguali: sopra quello «sentito», che si
 // scopre da sinistra mentre il vocale suona.
 function disegnaBarre(box, livelli) {
   for (const strato of box.querySelectorAll(".vocale-barre")) {
@@ -631,7 +631,7 @@ function disegnaBarre(box, livelli) {
     for (let i = 0; i < BARRE_VOCALE; i++) {
       const b = document.createElement("i");
       const v = livelli ? Math.max(0, Math.min(1, Number(livelli[i]) || 0)) : -1;
-      b.style.height = (v < 0 ? 6 : Math.round(4 + v * 16)) + "px";
+      b.style.height = (v < 0 ? 4 : 4 * (1 + 2 * Math.round(v * 2))) + "px"; // 1, 3 o 5 puntini
       barre.push(b);
     }
     strato.replaceChildren(...barre);

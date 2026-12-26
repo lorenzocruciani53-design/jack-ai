@@ -280,15 +280,17 @@ window.inviaMessaggioJack = async (testo, opzioni) => {
     let c = await conti();
     ok("L2: dopo un errore si riprova, e due richieste insieme ne fanno una", c.voci === 2 && c.preferenze === 2, c);
     ok("le carte si aprono: tre voci", !gal.hidden && gal.querySelectorAll(".vg-carta").length === 3, gal.querySelectorAll(".vg-carta").length);
-    ok("§6: una sfera per carta, piu' quella dello schermo", PuntiniVoce.quante === 4, PuntiniVoce.quante);
+    ok("§6: una sfera per carta, piu' quella dello schermo e quella accanto al nome", PuntiniVoce.quante === 5, PuntiniVoce.quante);
     await aspetta(() => gal.querySelector(".vg-carta.attiva"), 1500);
     ok("al centro c'e' la voce scelta", (gal.querySelector(".vg-carta.attiva strong") || {}).textContent === "Bruno" && gal.querySelector(".vg-scegli").textContent === "Continua con Bruno",
        gal.querySelector(".vg-scegli").textContent);
+    const mezzo = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+    ok("ed e' davvero al centro delle carte", Math.abs(mezzo(gal.querySelector(".vg-carta.attiva")) - mezzo(gal.querySelector(".vg-pista"))) < 8, mezzo(gal.querySelector(".vg-carta.attiva")) - mezzo(gal.querySelector(".vg-pista")));
     ok("conv-b17: la presentazione suona dall'altoparlante di Jack", await aspetta(() => JackAudio.inCorso(), 4000));
     gal.querySelector(".vg-chiudi").click();
     ok("chiudendo le carte la presentazione tace", gal.hidden && !JackAudio.inCorso());
     await JackVoce.scegliVoce();
-    ok("§6: riaprendo, le stesse carte (niente sfere nuove)", !gal.hidden && PuntiniVoce.quante === 4 && gal.querySelectorAll(".vg-carta").length === 3, PuntiniVoce.quante);
+    ok("§6: riaprendo, le stesse carte (niente sfere nuove)", !gal.hidden && PuntiniVoce.quante === 5 && gal.querySelectorAll(".vg-carta").length === 3, PuntiniVoce.quante);
     gal.querySelector(".vg-chiudi").click();
     await pausa(100);
     ok("i colori della voce restano salvati", localStorage.getItem("jack_voce_colori") === JSON.stringify(bruno), localStorage.getItem("jack_voce_colori"));
