@@ -189,6 +189,14 @@ n = len(chiamate)
 r = usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Segreteria")
 ver("in_ordine" not in s and len(chiamate) == n + 1, "un elenco e basta resta un elenco", r[:200])
 
+# «fai un file dentro la cartella Cartellini»: e' una cosa da scrivere, non file da spostare. L'app proponeva di metterci l'elenco delle opere (26/12/2026)
+MOSTRA = ("Per la mostra mi servono i cartellini da mettere sotto i quadri. L'elenco delle opere è opere.xlsx, nella cartella Mostra dei Documenti. Per ogni opera fai un file di testo dentro la cartella Cartellini, che è già lì, "
+          "con il titolo come nome del file. Se manca qualcosa scrivi il titolo in un file mancanti.txt, nella cartella Mostra.")
+ver(not O.regole(MOSTRA) and not O.vuole(MOSTRA), "«fai un file dentro la cartella X» non vuol dire dividere", O.regole(MOSTRA))
+for detto in ("Scrivimi un riassunto e mettilo nella cartella Viaggi, poi crea un elenco.txt nella cartella Lavoro", "Make a list and write it in a file in the Reports folder; create a summary.docx in the folder Archive", "Il listino è prezzi.xlsx, nella cartella Negozio: dimmi quanto costa il pane"):
+    ver(len(O.regole(detto)) < 2, f"non divide: «{detto[:60]}»", O.regole(detto))
+ver([r["in"] for r in O.regole("Dividi i file: i verbali in Verbali, le ricevute in Ricevute e crea una cartella Foto con le immagini")] == ["Verbali", "Ricevute", "Foto"], "e le regole vere restano", O.regole("Dividi i file: i verbali in Verbali, le ricevute in Ricevute e crea una cartella Foto con le immagini"))
+
 t0 = time.time()
 for lungo in ("in Aaa " * 4000, "in una cartella " * 4000, "A" * 60000, "metti " * 9000, "«" * 9000, "non " * 9000 + "spostare", "le foto in Foto " * 2000, "ha a che fare con " * 3000):
     O.regole(lungo), O._non_toccare(lungo), O.vuole(lungo), O._posto(lungo, "Foto")

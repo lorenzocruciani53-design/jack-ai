@@ -195,7 +195,7 @@ def nota(stato: dict, risposta, solo_col_passo: bool = False) -> str:
         (nome, a), apre = trovato
         if apre:
             stato["da_guardare"] = (nome, a)
-        fatto += f" Il passo dopo, gia' pronto: {nome} con {json.dumps(a, ensure_ascii=False)}; poi compila quello che chiede e conferma."
+        fatto += f" Il passo dopo, gia' pronto: {nome} con {json.dumps(a, ensure_ascii=False)}; poi " + ("leggi che cosa e' comparso, e vai avanti con quello che ha chiesto." if nome.startswith("pc_browser") else "compila quello che chiede e conferma.")
     return fatto + " Se invece non c'e' niente da cambiare, o non si puo', dillo chiaro e di' perche'."
 
 

@@ -50,6 +50,41 @@ def _ci_sta(dato: dict, valore) -> bool:
     return isinstance(valore, list) if vuole == "array" else vuole == "string" and isinstance(valore, (str, int, float)) and not isinstance(valore, bool)
 
 
+# Lo stesso dato detto con un'altra parola: il testo da scrivere stava in «contenuto», e per quattro volte la risposta e' stata «Manca il testo da scrivere»; i nomi delle cartelle in «nomes», e ne e' nata una sola,
+# con dentro i documenti di tutti (26/12/2026). Vale solo se lo strumento quel dato ce l'ha, e se l'AI l'ha lasciato vuoto.
+_ALTRI_NOMI = {
+    "testo": "contenuto contenuti content contents text body corpo testo_nuovo nuovo_testo new_text testo_file contenuto_file file_content testo_da_scrivere",
+    "nomi": "nomes nome_i nuovi_nomi nomi_nuovi nuovo_nome nome_nuovo new_name new_names names nome_cartella nomi_cartelle nome_cartelle folder_name folder_names nomi_file",
+    "in": "destinazione destination dest target cartella_destinazione cartella_di_destinazione destination_folder cartella_arrivo cartella_nuova dove_metterli verso to into",
+    "file": "files percorso percorsi path paths filename filenames file_name file_path nome_file nome_del_file elenco_file file_da_spostare documento documenti",
+    "cartella": "folder dir directory cartella_origine origine source_folder percorso_cartella posizione",
+    "cerca": "query search trova da_cercare testo_da_cercare parole_da_cercare old_text testo_vecchio vecchio_testo testo_attuale",
+    "quale": "riga row quale_riga riga_da_cambiare", "valore": "value nuovo_valore valore_nuovo new_value", "colonna": "column nome_della_colonna campo_colonna", "righe": "rows dati_righe nuove_righe",
+}
+_ALTRI_NOMI = {altro: giusto for giusto, altri in _ALTRI_NOMI.items() for altro in altri.split()}
+
+
+def _al_suo_posto(dato: dict, valore):
+    """Il valore nella forma che ci vuole, None se non ci sta: un nome solo dove ne vanno tanti e' un elenco di uno, e «["Bruni", "Galli"]» scritto come testo e' un elenco."""
+    if dato.get("type") == "array":
+        v = _aperto(dato, valore)
+        v = [v] if isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(v).strip() else v
+        return v if isinstance(v, list) else None
+    if isinstance(valore, list) and len(valore) == 1:
+        valore = valore[0]
+    if dato.get("type") == "string" and isinstance(valore, (int, float)) and not isinstance(valore, bool):
+        return str(valore)
+    return valore if _ci_sta(dato, valore) else None
+
+
+def _con_l_altro_nome(suoi: dict, a: dict) -> dict:
+    for k in [k for k, v in a.items() if k not in suoi and k not in _DI_TUTTI and _pieno(v)]:
+        giusto = _ALTRI_NOMI.get(re.sub(r"[\s-]+", "_", str(k).strip().lower()))
+        if giusto in suoi and not _pieno(a.get(giusto)) and (v := _al_suo_posto(suoi[giusto], a[k])) is not None:
+            a = {**{q: w for q, w in a.items() if q != k}, giusto: v}
+    return a
+
+
 _IL_SUO_NOME = re.compile(r"(?i)(?:campo|casella|field|elemento|element|pulsante|button)$")
 _PAROLE_SUE = {"testo", "tasto", "tasti", "testi", "nome", "nomi", "numero", "numeri", "file", "voce", "voci", "cosa", "cose", "dati", "data", "date", "giu", "su", "da", "a"}   # nomi giusti di altri strumenti: non sono scritti male
 
@@ -88,7 +123,7 @@ def argomenti(t: dict, a: dict) -> dict:
     suoi = _dati(t)
     if not isinstance(a, dict) or not suoi:
         return a
-    a = {k: _aperto(suoi[k], v) if k in suoi else v for k, v in a.items()}
+    a = _con_l_altro_nome(suoi, {k: _aperto(suoi[k], v) if k in suoi else v for k, v in a.items()})
     if any(k not in suoi and k not in _DI_TUTTI for k in a):
         a = chiavi(a, {**suoi, **dict.fromkeys(_DI_TUTTI)})
     estranei = [k for k, v in a.items() if k not in suoi and k not in _DI_TUTTI and _pieno(v)]

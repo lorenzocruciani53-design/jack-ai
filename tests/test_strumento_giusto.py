@@ -83,6 +83,16 @@ try:
 finally:
     ai_router._esegui_pc = vero
 
+# ------------------------------------------------------------ lo stesso dato con un altro nome (26/12/2026: «Manca il testo da scrivere» quattro volte, e il testo c'era; e una cartella sola per quattro persone)
+TUTTI = ai_router.TOOLS_SISTEMA
+for nome, dati, giusti in (("pc_file_cambia", {"azione": "scrivi", "file": "Desktop/x.txt", "contenuto": "ciao"}, {"testo": "ciao"}), ("pc_file_cambia", {"azione": "crea_cartella", "in": "Documenti/Attestati", "nomes": '["Bruni Marco", "Galli Denis"]'}, {"nomi": ["Bruni Marco", "Galli Denis"]}),
+                           ("pc_file_cambia", {"azione": "crea_cartella", "cartella": "Desktop", "nome_cartella": "Codici"}, {"nomi": ["Codici"], "cartella": "Desktop"}),
+                           ("pc_file_cambia", {"azione": "sposta", "files": ["a.txt"], "destinazione": "Desktop/B", "folder": "Download"}, {"file": ["a.txt"], "in": "Desktop/B", "cartella": "Download"}),
+                           ("pc_foglio", {"file": "x.xlsx", "che": "scrivi", "riga": "Morellino 2019", "column": "Bottiglie", "value": 4}, {"quale": "Morellino 2019", "colonna": "Bottiglie", "valore": "4"}),
+                           ("pc_file_cambia", {"azione": "scrivi", "file": ["x.txt"], "testo": "buono", "contenuto": "altro"}, {"testo": "buono", "contenuto": "altro"}), ("pc_file_leggi", {"azione": "leggi", "path": "Documenti/a.txt"}, {"file": "Documenti/a.txt"})):
+    usciti = s.con_i_nomi_giusti(nome, dati, TUTTI)
+    chk(f"altri nomi: {dati}", all(usciti.get(k) == v for k, v in giusti.items()), usciti)
+
 # ------------------------------------------------------------ quali finestre c'erano gia', una volta sola
 st = {"finestre_inizio": ["» Posta", "Gestionale Verdolini"]}
 prima = ai_router._finestre_all_inizio(st, "pc_apri", "Aperto calc.")

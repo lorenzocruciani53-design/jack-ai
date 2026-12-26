@@ -85,6 +85,17 @@ _CREA_CON = re.compile(rf"(?i)\b{_CARTELLA}\s{{1,3}}(?:{_CHIAMATA}\s{{1,3}})?(?:
 _DOCUMENTI = re.compile(r"(?i)\b(?:documenti|documents|dokumente|documentos)\b")
 
 
+# «Per ogni opera fai un file di testo dentro la cartella Cartellini», «scrivi che cosa manca in mancanti.txt, nella cartella Mostra»: li' ci va una cosa da scrivere, non quelle che ci sono gia'. L'app proponeva di
+# spostarci l'elenco delle opere, e poi si opponeva a chi rimetteva i file al loro posto (26/12/2026).
+_SCRIVE = re.compile(r"(?i)\b(?:scriv\w*|fa(?:i|mmi|cci|re|rmi|cciamo)|crea\w*|prepar\w*|compil\w*|gener\w*|butta giù|esport\w*|salva\w*|writ\w+|create|make|prepare|schreib\w*|erstell\w*|mach|[ée]cri\w*|cr[ée]e\w*|fais|escrib\w*|haz|escrev\w*|cria\w*|fa[zç]\w*)\b"
+                     r"(?:(?!\b(?:spost\w*|mett\w*|divid\w*|smist\w*|sort|move|put|verschieb\w*|d[ée]plac\w*|muev\w*|mov\w*)\b)[^.;!?\n]){0,140}?"
+                     r"(?:\b(?:un|uno|una|a|an|ein\w{0,2}|une|um|uma|il|lo|la|the)\s{1,3}(?:\w{3,12}\s{1,3})?(?:file|document\w{1,2}|dokument|fichier|archivo|arquivo|ficheiro|foglio|tabella|elenco|lista|list|lettera|letter|riassunto|summary|relazione|report|testo|text)\b|[\w-]{1,60}\.(?:txt|docx?|xlsx?|pdf|md|csv)\b)")
+
+
+# «L'elenco è opere.xlsx, nella cartella Mostra»: dice dov'e' un file, non dove metterlo.
+_STA_LI = re.compile(r"(?i)(?<!\w)(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|c['’]è|trovi|is|are|ist|sind|est|sont|está|están|estão)(?!\w)(?:(?!\b(?:va\b|vanno|spost\w*|mett\w*|move|put)\b)[^;!?\n]){0,80}\.(?:txt|docx?|xlsx?|pdf|md|csv|ods|odt|pptx?|jpe?g|png|zip)\b")
+
+
 def regole(chiesto) -> list[dict]:
     """[{in, parole, tutte, tipo, tutto, resto}] nell'ordine in cui le ha dette: «i verbali in Verbali», «tutto quello che riguarda il torneo di Fondi in Torneo Fondi»."""
     testo, fuori, fine = _GIA_C_E.sub(lambda m: " " * len(m[0]), str(chiesto or "")[:6000]), [], 0
@@ -92,7 +103,7 @@ def regole(chiesto) -> list[dict]:
     for i, m in enumerate(trovati):
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         prima = testo[fine:m.start()]
-        che = re.split(r"[.;:!?\n]", prima)[-1]
+        che = re.split(r"[;:!?\n]|\.(?=\s|$)", prima)[-1]
         if not nome or _NON_CARTELLE.match(nome):
             continue
         if _al_contrario(testo, trovati, i):   # «in Foto le foto, in Disegni i dwg»: che cosa ci va sta dopo
@@ -102,7 +113,7 @@ def regole(chiesto) -> list[dict]:
             elif (x := _MISTA.search(che)) and che[:x.start()].strip():
                 che, avanzo = che[:x.start()], che[x.start():]
             prima = che
-        if not che.strip():
+        if not che.strip() or _SCRIVE.search(che) or _STA_LI.search(che):
             continue
         fine = m.end()
         if r := _regola(nome, che, prima, testo[m.end():m.end() + 60].split(".")[0]):

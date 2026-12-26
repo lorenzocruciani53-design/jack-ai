@@ -308,7 +308,7 @@ detti = rimandi()
 ver(len(detti) == 2 and "la taglia 43 non compare" in detti[0] and "pc_browser_clicca (mano 1)" in detti[0] and "ma non e' cosi'" in detti[1], "prima la taglia mai vista, poi «lo strumento ce l'hai»", detti)
 CARRELLO.clear()
 r = jack("Su scarpe.test metti nel carrello le Vento 2.", APRI_NEGOZIO, "Ho messo le Vento 2 nel carrello.", "Non ho messo nulla nel carrello.")
-ver(any("nessuno strumento ha fatto" in x and "gli strumenti li hai: pc_browser_clicca (mano 1)" in x and "Se nessuno strumento puo'" not in x for x in rimandi()), "detto fatto a vuoto con la pagina davanti: gli si dice con che cosa farlo", rimandi())
+ver(any("nessuno strumento ha ancora cambiato niente" in x and "Il passo dopo, gia' pronto: pc_browser_clicca con {\"mano\": 1, \"nome\": \"Vento 2\"}" in x and "Se nessuno strumento puo'" not in x for x in rimandi()), "detto fatto a vuoto con la pagina davanti: gli si dice con che cosa farlo", rimandi())
 r = jack("Su scarpe.test metti le Vento 2 nel carrello.", APRI_NEGOZIO, [("pc_browser_clicca", {"mano": 1, "nome": "Vento 2"})], [("pc_browser_clicca", {"mano": 1, "nome": "Aggiungi al carrello"})],
          "Le Vento 2 sono nel carrello. Non posso completare l'acquisto: quello tocca a te.")
 ver(not rimandi() and "tocca a te" in r["reply"], "«non posso pagare» e' vero: nessuna spinta", rimandi())
