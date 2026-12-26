@@ -12,14 +12,18 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import crediti, piani, preferenze
 
 UNITA = 4  # del borsellino per un centesimo
 LISTINO = {"domanda": 20, "ricerca": 60, "pagina": 80, "sito": 300, "app": 600, "modifica": 60, "vivo": 500}  # centesimi
+# «Continua subito»: finito il limite del piano, quanto costa (centesimi) altro uso e quanto se ne riceve (1 = 0,001 $). Non scade.
+CONTINUA = {"plus": (100, 360), "pro": (300, 1700), "max": (600, 3400)}
+# «Finiscilo adesso», per un lavoro lungo fermo a meta' (lavori.py): per ogni parte che manca, e per unirle in una risposta sola.
+FINISCI_PARTE, FINISCI_UNIONE = 60, 30
 SITI = "Siti e app"
-GRUPPI = {"domanda": "Domande difficili", "ricerca": "Ricerche", "vivo": "Siti vivi"}
+GRUPPI = {"continua": "Uso in più", "finisci": "Lavori lunghi", "domanda": "Domande difficili", "ricerca": "Ricerche", "vivo": "Siti vivi"}
 # Quanto uso del piano prende di solito un lavoro (1 = 0,001 $): serve a dire prima «circa il 9% della settimana».
 STIMA = {"domanda": 60, "ricerca": 130, "pagina": 90, "sito": 220, "app": 900, "modifica": 60}
 NO_AL_MESE = 3
@@ -36,10 +40,15 @@ NOTE = {"no": "Non ti è piaciuto: non pagato", "serve": "Non ti è servita: non
         "fermo": "Fermato: non pagato", "tempo": "Non l'hai tenuto: non pagato", "piano": "Compreso nel tuo piano", "gratis": "Gratis"}
 
 
+def tetto_di(centesimi: int) -> float:
+    """Come tetto, per un prezzo fatto sul momento (un lavoro lungo da finire)."""
+    return centesimi / 100 * 0.6
+
+
 def tetto(tipo: str) -> float:
     """Quanto puo' costare al massimo un lavoro, in dollari: tolte IVA, commissioni e il di piu' delle ricariche grandi, sotto questo
     non ci si rimette mai. Oltre, lo finiscono i modelli gratuiti (crediti.addebita_dollari)."""
-    return LISTINO[tipo] / 100 * 0.6
+    return tetto_di(LISTINO[tipo])
 
 
 def euro(centesimi: int) -> str:
@@ -105,10 +114,10 @@ async def con(funzione, username: str, *altro):
     return esito
 
 
-def metti_da_parte(username: str, id: str, tipo: str, nome: str) -> dict:
-    """Jack comincia: il prezzo esce dal credito e resta da parte. {"ok", "saldo", "manca"} in centesimi; "error" se non e' per i soldi."""
+def metti_da_parte(username: str, id: str, tipo: str, nome: str, quanto: int = 0) -> dict:
+    """Jack comincia: il prezzo (del listino, o «quanto») esce dal credito e resta da parte. {"ok", "saldo", "manca"} in centesimi; "error" se non e' per i soldi."""
     def fai(s: dict, c: dict) -> dict:
-        prezzo, ha = LISTINO[tipo], _unita(s, c)
+        prezzo, ha = quanto or LISTINO[tipo], _unita(s, c)
         if id in c["da_parte"]:
             return {"ok": True, "saldo": ha // UNITA, "manca": 0}
         # Quelli in corso non si sa ancora quanto costano (consumato): si contano con la stima.
@@ -240,6 +249,85 @@ def offerta(username: str, tipo: str) -> dict:
     return fuori
 
 
+# ------------------------------------------------------------------ a limite finito: «Continua subito» e «Finiscilo adesso»
+
+def _continua(username: str, dati: dict) -> tuple[int, int] | None:
+    """Prezzo e uso in piu' per il suo piano; None se non lo puo' comprare: Gratis, prove, piani regalati o avuti dal Team, o se non si vende."""
+    if piani._senza_limiti(username):
+        return CONTINUA["plus"] if in_prova(dati) else None
+    piano = crediti._piano(username)
+    return CONTINUA.get(piano) if piani.piano_abbonamento(dati.get("_abbonamento")) == piano and si_vende() else None
+
+
+def per_continuare(username: str) -> dict | None:
+    """Per la scheda del limite (static/limite.js): quanto costa continuare subito e i lavori fermi che si possono finire. None se
+    il limite non e' finito o non c'e' niente da comprare."""
+    dati = preferenze.interni(username)
+    voce = _continua(username, dati)
+    if not voce or not crediti.fermo(username):
+        return None
+    from . import lavori
+    return {"prezzo": voce[0], "lavori": lavori.da_finire(username)}
+
+
+def continua(username: str) -> dict:
+    """«Continua subito»: {"ok", "saldo", "manca"}. Se il limite non e' finito (due tocchi, o e' appena ripartito) non si paga niente."""
+    voce = _continua(username, preferenze.interni(username))
+    if not voce:
+        return {"ok": False, "saldo": 0, "manca": 0, "error": "Per ora non si può."}
+    (prezzo, quanto), piano, venduto = voce, crediti._piano(username), [0]
+
+    def fai(s: dict, c: dict) -> dict:
+        ha, finto = _unita(s, c), float(c.get("limite_finto") or 0) > crediti._ora()
+        if not (finto if c.get("prova") else crediti._fermo(s, piano)):
+            return {"ok": True, "saldo": ha // UNITA, "manca": 0}
+        if ha < prezzo * UNITA:
+            return {"ok": False, "saldo": ha // UNITA, "manca": prezzo - ha // UNITA}
+        _metti(s, c, ha - prezzo * UNITA)
+        if c.get("prova"):
+            c["limite_finto"] = 0
+        else:
+            s["in_piu"] = s["in_piu_di"] = crediti.in_piu(s) + quanto
+            venduto[0] = quanto
+        _mossa(c, f"continua-{crediti._ora():.3f}", "continua", "Continua subito", prezzo)
+        return {"ok": True, "saldo": (ha - prezzo * UNITA) // UNITA, "manca": 0}
+    esito = _fai(username, fai)
+    if venduto[0]:
+        _segna_venduto(venduto[0])
+    return esito
+
+
+def _segna_venduto(quanto: int) -> None:
+    """Chi compra altro uso alza il tetto di spesa del mese (abbonati.py): se no pagava, e rispondevano i modelli gratuiti."""
+    def fai(d: dict) -> None:
+        mesi = {**(d.get("_mesi") or {})}
+        mesi[crediti._mese()] = int(mesi.get(crediti._mese()) or 0) + quanto
+        d["_mesi"] = dict(sorted(mesi.items())[-2:])
+    preferenze.aggiorna_interni("_uso_in_piu", fai)
+
+
+def uso_venduto() -> int:
+    """L'uso in piu' comprato da tutti questo mese e quello prima (non scade: puo' essere usato adesso)."""
+    questo = crediti._adesso().replace(day=1)
+    buoni = {questo.strftime("%Y-%m"), (questo - timedelta(days=1)).strftime("%Y-%m")}
+    return sum(int(v) for k, v in (preferenze.interni("_uso_in_piu").get("_mesi") or {}).items() if k in buoni)
+
+
+def imposta_limite_finto(username: str, acceso: bool) -> bool:
+    """Solo mentre si prova Jack come un cliente: per mezz'ora il limite e' come finito, e i lavori lunghi in corso si fermano."""
+    fino = crediti._ora() + 1800 if acceso else 0
+
+    def fai(s: dict, c: dict) -> bool:
+        if c.get("prova"):
+            c["limite_finto"] = fino
+        return bool(c.get("prova"))
+    fatto = piani._senza_limiti(username) and _fai(username, fai)
+    if fatto and acceso:
+        from . import lavori
+        lavori.ferma_per_prova(username, fino)
+    return bool(fatto)
+
+
 def pacchetti() -> list[dict]:
     """Le ricariche, in centesimi: quanto si paga e quanto credito si riceve."""
     return [{"paga": p["centesimi"], "da": p["crediti"] // UNITA} for p in crediti.PACCHETTI]
@@ -273,6 +361,7 @@ def stato(username: str) -> dict:
         "usato": round(100 * (1 - ha / parte)) if parte else 0,
         "vende": prova or si_vende(), "ricariche": prova or pagamenti.attivi(), "listino": LISTINO, "pacchetti": pacchetti(),
         "piano": piano if piano in piani.ORDINE else "plus", "senza_limiti": senza, "prova": prova,
+        "continua": (_continua(username, dati) or (0,))[0], "limite_finto": bool(prova and crediti.limite_finto(username)),
         "no": max(0, NO_AL_MESE - c["no"][1]),
         "spesi": sorted(([k, v] for k, v in c["spesi"].items() if v), key=lambda x: -x[1]),
         "lavori": [{"t": m["t"], "nome": m["nome"], "c": m["c"], "nota": NOTE.get(m["nota"], "")} for m in c["mosse"][:20]],
@@ -304,7 +393,7 @@ def imposta_prova(username: str, accesa: bool) -> bool:
         return False
 
     def metti(dati: dict) -> None:
-        c = {k: v for k, v in (dati.get("_credito") or {}).items() if k not in ("da_parte", "mosse", "spesi", "no", "finte")}
+        c = {k: v for k, v in (dati.get("_credito") or {}).items() if k not in ("da_parte", "mosse", "spesi", "no", "finte", "limite_finto")}
         c.update(prova=bool(accesa), finto=FINTI * UNITA if accesa else 0, partenza_finta=FINTI * UNITA)
         dati["_credito"] = c
     preferenze.aggiorna_interni(username, metti)

@@ -168,6 +168,7 @@
         for (const l of lavori) {
           const prima = statiPrima.get(l.id);
           if (prima === "in_corso" && (l.stato === "fatto" || l.stato === "pausa")) appenaFinito(l);
+          if (prima === "in_corso" && l.stato === "pausa") window.JackUso?.presto(0); // la scheda del limite, con «Finiscilo adesso»
           statiPrima.set(l.id, l.stato);
         }
         disegnaPillola();
@@ -183,5 +184,6 @@
   document.getElementById("form-invio")?.addEventListener("submit", () => { setTimeout(aggiorna, 8000); });
   window.addEventListener("jack-risposta", () => { setTimeout(aggiorna, 1500); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) aggiorna(); });
+  window.JackLavori = { aggiorna };
   aggiorna();
 })();

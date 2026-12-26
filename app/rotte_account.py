@@ -227,7 +227,7 @@ def api_whoami(request: Request):
         "media": piani.uso_media(user),
         # Quanto si puo' allegare e quanto si e' usato (lo spazio solo se gia' contato: la pagina si apre subito).
         "allegati": piani.uso_allegati(user, media.archivio_attivo(), media.spazio_usato(user, solo_se_noto=True)),
-        "crediti": {**crediti.stato(user), "pagamenti_attivi": pagamenti.attivi()},  # i limiti del piano e le regole
+        "crediti": {**_uso(user), "pagamenti_attivi": pagamenti.attivi()},  # i limiti del piano e le regole
         "credito": credito.breve(user),  # il credito in euro (credito.py): il saldo e le ricariche
         "pagamenti": pagamenti.stato(user, interni),  # abbonamento, carta salvata, ricarica automatica, prezzi
         # I prezzi anche nella valuta del suo paese, al cambio BCE di oggi (solo da mostrare: si paga in euro).
@@ -240,6 +240,12 @@ def api_whoami(request: Request):
     }
 
 
+def _uso(user: str) -> dict:
+    """I conti dell'uso; a limite finito, anche quanto costa andare avanti subito (static/limite.js)."""
+    conti = crediti.stato(user)
+    return {**conti, "continua": credito.per_continuare(user)} if conti.get("fermo") else conti
+
+
 @router.get("/api/uso")
 def api_uso(request: Request):
     """Per l'orbita accanto al nome (static/uso.js): i conti dell'uso di /api/whoami, senza tutto il resto. La pagina
@@ -248,7 +254,7 @@ def api_uso(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     gestisce = piani.amministratore(user)
-    return {"piano": piani.piano_di(user), "piano_dal_team": piani.dal_team(user), "amministratore": gestisce, "crediti": crediti.stato(user), "media": piani.uso_media(user),
+    return {"piano": piani.piano_di(user), "piano_dal_team": piani.dal_team(user), "amministratore": gestisce, "crediti": _uso(user), "media": piani.uso_media(user),
             "credito": credito.breve(user), **({"gratis": uso_gratis.oggi()} if gestisce else {})}
 
 

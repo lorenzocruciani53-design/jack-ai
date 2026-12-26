@@ -3,7 +3,7 @@
 from calendar import monthrange
 from datetime import datetime, timezone
 
-from . import crediti, piani, preferenze
+from . import credito, crediti, piani, preferenze
 
 
 def settimane_del_mese(adesso: datetime | None = None) -> int:
@@ -40,4 +40,5 @@ def costo_massimo_del_mese() -> float:
     adesso = datetime.now(timezone.utc)
     a_settimana, una_volta = _dei_team()
     a_settimana += sum(crediti.CREDITI[p]["settimana"] for ab in preferenze.abbonamenti() if (p := _del_mese(ab, adesso)))
+    una_volta += credito.uso_venduto()  # «Continua subito»
     return round((a_settimana * settimane_del_mese() + una_volta) / crediti.CREDITI_PER_DOLLARO, 2)

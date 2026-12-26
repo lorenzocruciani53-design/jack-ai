@@ -20,7 +20,8 @@ Finche' c'e' un lavoro in corso il server si tiene sveglio da se' (vedi main.py,
 
 Se a meta' lavoro finisce il limite del piano (crediti.py) il lavoro va IN PAUSA: non lo finiscono i modelli gratuiti. Le parti pronte
 restano salvate, in chat c'e' scritto quando riprende, e al momento giusto riparte da solo da dove era, con lo stesso promemoria dei
-riavvii («|pausa]» in fondo). Su Gratis un lavoro costa 5 crediti: se oggi non bastano, parte da solo quando il limite riparte (piu_tardi).
+riavvii («|pausa]» in fondo). Chi non vuole aspettare lo fa finire subito col suo credito, a un prezzo fisso che dipende da quello che
+manca (finisci_adesso): se Jack non ci riesce o lo si ferma, i soldi tornano. Su Gratis un lavoro costa 5 crediti: se oggi non bastano, parte da solo quando il limite riparte (piu_tardi).
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ import sys
 import time
 import uuid
 
-from . import crediti, diretta, estranei, preferenze, promemoria, push, storage
+from . import crediti, credito, diretta, estranei, preferenze, promemoria, push, storage
 
 MAX_PARTI = 4                # aiutanti in parallelo per un lavoro
 MAX_ATTIVI_PER_UTENTE = 3    # lavori contemporanei per persona (le quote gratuite sono poche)
@@ -69,9 +70,11 @@ class _Pausa(Exception):
         self.riparte = riparte
 
 
-def _fermo() -> float:
+def _fermo(lav: dict) -> float:
     """Il momento in cui riparte il limite, se e' finito e la risposta di adesso ne ha gia' preso oltre il dovuto (crediti.MARGINE);
     0 se si va avanti. Solo per chi ha un piano: su Gratis un lavoro si paga tutto all'inizio."""
+    if float(lav.get("pausa_finta") or 0) > time.time():
+        return lav["pausa_finta"]
     chi = crediti.chi_scrive() or {}
     finito = chi.get("fermo")
     return float(finito[1]) if finito and chi.get("piano") != "gratis" and not chi.get("claude") else 0.0
@@ -160,6 +163,7 @@ class _Ripresa(str):
     pausa = False   # non un riavvio: aspettava che ripartisse il limite
     da_pagare = False   # Gratis, mai cominciato: i suoi crediti si tolgono quando parte
     detto = ""   # le parole dell'utente da cui viene (estranei.DETTO)
+    pagato: dict | None = None   # «Finiscilo adesso»: {"id" nel credito, "c": centesimi, "costato": dollari gia' spesi}
 
 
 def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis: bool = False) -> dict:
@@ -197,6 +201,7 @@ def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis:
         "riprese": ripresa.volta if ripresa is not None else 0,
         "ripresa_di": ripresa.lid if ripresa is not None else "",
         # Le parole dell'utente: dicono quali azioni ha chiesto lui (estranei.py). Con lui davanti stanno in DETTO, dopo un riavvio qui.
+        "pagato": ripresa.pagato if ripresa is not None else None,
         "detto": ((ripresa.detto if ripresa is not None else "") or estranei.DETTO.get())[:6000],
     }
     if interrotto:
@@ -215,10 +220,7 @@ def ferma(username: str, lid: str) -> bool:
     if not lav or lav["username"] != username or lav["stato"] not in ("in_corso", "pausa"):
         return False
     if lav["stato"] == "pausa":  # dal database e dai promemoria: se no riparte lo stesso
-        for p in promemoria.elenca(username, anche_di_jack=True):
-            ripresa = da_riprendere(promemoria.da_eseguire(p))
-            if ripresa and ripresa[1].lid == lav["id"]:
-                promemoria.elimina(username, p["id"])
+        _togli_ripresa(username, lav["id"])
         _togli_aperti([lav["id"]])
     lav["stato"] = "fermato"
     lav["finito"] = _adesso()
@@ -238,7 +240,8 @@ def ferma(username: str, lid: str) -> bool:
 
     def _avvisa() -> None:
         with contextlib.suppress(Exception):
-            storage.salva_messaggio(lav["conv_id"], "assistant", f"⏹ Ho fermato il lavoro «{lav['titolo']}», come mi hai chiesto.")
+            storage.salva_messaggio(lav["conv_id"], "assistant", f"⏹ Ho fermato il lavoro «{lav['titolo']}», come mi hai chiesto."
+                                    + (" Non lo paghi: i soldi sono tornati nel credito." if lav.get("pagato") else ""))
 
     if ciclo is not None:  # la scrittura nel database in un thread: il ciclo di tutti non si ferma ad aspettarla
         ciclo.run_in_executor(None, _avvisa)
@@ -264,8 +267,14 @@ def _voce(lav: dict) -> dict:
     limite = MAX_SALVATO if len(parti) == 1 else MAX_PER_SINTESI  # con piu' parti, di ognuna si usa solo l'inizio
     return {"username": lav["username"], "conv_id": lav["conv_id"], "richiesta": lav["richiesta"],
             "titolo": lav["titolo"], "inizio": time.time(), "riprese": int(lav.get("riprese") or 0), "detto": lav.get("detto") or "",
+            **({"pagato": {**lav["pagato"], "costato": _costato(lav)}} if lav.get("pagato") else {}),
             "parti": [{"titolo": p.get("titolo") or "", "compito": p.get("compito") or "",
                        "risultato": str(p.get("risultato") or "")[:limite]} for p in parti]}
+
+
+def _costato(lav: dict) -> float:
+    """I dollari spesi finora per un lavoro pagato, anche prima di un riavvio."""
+    return round(float(lav["pagato"].get("costato") or 0) + float((lav.get("conto") or {}).get("costato") or 0), 5)
 
 
 def _segna_aperto(lav: dict) -> dict | None:
@@ -286,7 +295,8 @@ def _segna_aperto(lav: dict) -> dict | None:
             trovato.append(prima)
             voce.update(richiesta=str(prima.get("richiesta") or voce["richiesta"]),
                         titolo=str(prima.get("titolo") or voce["titolo"]), parti=list(prima.get("parti") or []),
-                        detto=str(prima.get("detto") or voce["detto"]))
+                        detto=str(prima.get("detto") or voce["detto"]),
+                        **({"pagato": prima["pagato"]} if prima.get("pagato") and not voce.get("pagato") else {}))
         voci[lav["id"]] = voce
         d["_voci"] = voci
     preferenze.aggiorna_interni(APERTI, fai)
@@ -301,6 +311,7 @@ def _riparti_da(lav: dict, salvato: dict) -> None:
     if str(salvato.get("titolo") or "").strip():
         lav["titolo"] = " ".join(str(salvato["titolo"]).split())[:70]
     lav["detto"] = str(salvato.get("detto") or lav.get("detto") or "")[:6000]
+    lav["pagato"] = lav.get("pagato") or salvato.get("pagato")
     parti = []
     for p in salvato.get("parti") or []:
         if not isinstance(p, dict) or not str(p.get("compito") or "").strip():
@@ -308,7 +319,7 @@ def _riparti_da(lav: dict, salvato: dict) -> None:
         risultato = str(p.get("risultato") or "")
         parti.append({"titolo": " ".join(str(p.get("titolo") or "Parte").split())[:40], "compito": str(p["compito"])[:6000],
                       "stato": "fatto" if risultato.strip() else "attesa", "risultato": risultato})
-    if any(p["stato"] == "fatto" for p in parti):  # niente di pronto: tanto vale organizzarlo di nuovo
+    if any(p["stato"] == "fatto" for p in parti) or lav["pagato"]:  # niente di pronto: tanto vale organizzarlo di nuovo (il prezzo pero' e' fatto su queste)
         lav["parti"] = parti[:MAX_PARTI]
 
 
@@ -557,7 +568,7 @@ async def _esegui_parte(lav: dict, parte: dict, sola: bool) -> str:
     def evento(tipo: str, dato: str = "") -> None:
         if tipo == "stato" and dato:
             _segna(lav, etichetta + str(dato).rstrip("…."))
-        if not parte.get("pausa") and (fino := _fermo()):  # limite finito a meta' di questa parte: si ferma, e si rifa' dopo
+        if not parte.get("pausa") and (fino := _fermo(lav)):  # limite finito a meta' di questa parte: si ferma, e si rifa' dopo
             parte["pausa"] = fino
             compito.cancel()
 
@@ -631,6 +642,91 @@ def _a_meta(titolo: str, parti: list[dict], perche: str) -> tuple[str, str]:
     return testo, " ".join(re.sub(r"[#*_`>|]+", " ", corpo).split())[:160]
 
 
+SOLDI_TORNATI = "\n\nNon lo paghi: i soldi sono tornati nel tuo credito."
+
+
+async def _chiudi_conto(username: str, pagato: dict, costo: float, nota: str) -> None:
+    """Un lavoro fatto finire col credito: finito si paga; se no (nota: «errore» o «fermo») i soldi tornano."""
+    try:
+        if not nota:
+            await credito.con(credito.paga, username, pagato["id"])
+            return
+        await asyncio.to_thread(credito.consumato, username, pagato["id"], costo)
+        await credito.con(credito.rendi, username, pagato["id"], nota)
+    except Exception as exc:  # noqa: BLE001 - restano da parte, e tornano da soli (credito.scaduti)
+        print(f"[lavori] conto di {pagato.get('id')} non chiuso: {exc!r}", file=sys.stderr)
+
+
+# ------------------------------------------------------------------ «Finiscilo adesso»
+
+_FINENDO: set[str] = set()
+
+
+def _prezzo(voce: dict) -> int:
+    parti = voce.get("parti") or []
+    mancano = sum(1 for p in parti if not str(p.get("risultato") or "").strip()) if parti else 1
+    return credito.FINISCI_PARTE * mancano + (credito.FINISCI_UNIONE if len(parti) > 1 else 0)
+
+
+def _in_pausa(username: str) -> dict[str, dict]:
+    voci = preferenze.interni(APERTI).get("_voci") or {}
+    return {lid: v for lid, v in voci.items() if isinstance(v, dict) and v.get("username") == username and v.get("pausa_fino") and not v.get("pagato")}
+
+
+def da_finire(username: str) -> list[dict]:
+    """I lavori fermi finche' riparte il limite, dal piu' recente: cosa manca e quanto costa finirli subito."""
+    fuori = []
+    for lid, v in sorted(_in_pausa(username).items(), key=lambda x: -float(x[1].get("inizio") or 0)):
+        parti = v.get("parti") or []
+        mancano = [str(p.get("titolo") or "Parte") for p in parti if not str(p.get("risultato") or "").strip()]
+        fuori.append({"id": lid, "conv": v["conv_id"], "titolo": v.get("titolo") or "", "parti": len(parti), "mancano": mancano, "prezzo": _prezzo(v)})
+    return fuori
+
+
+async def finisci_adesso(username: str, lid: str) -> dict:
+    """Riparte subito, col credito: {"ok", "saldo", "manca"}, e "error" se non e' per i soldi. Due tocchi pagano una volta sola."""
+    voce = (await asyncio.to_thread(_in_pausa, username)).get(lid)
+    aperta = await asyncio.to_thread(credito.per_continuare, username)
+    if lid in _FINENDO or (username, lid) in _RIPRESI:  # dopo le attese: da qui a «add» non si infila nessuno
+        return {"ok": True, "manca": 0}
+    if not voce:
+        return {"ok": False, "manca": 0, "error": "Questo lavoro è già ripartito, o non c'è più."}
+    if not aperta:
+        return {"ok": False, "manca": 0, "error": "Il limite è ripartito: il lavoro riprende da solo tra poco."}
+    _FINENDO.add(lid)
+    try:
+        ripresa = _Ripresa(voce["richiesta"])
+        ripresa.lid, ripresa.volta, ripresa.pausa, ripresa.detto = lid, int(voce.get("riprese") or 0), True, voce.get("detto") or ""
+        ripresa.pagato = {"id": f"lavoro-{lid}", "c": _prezzo(voce), "costato": 0.0}
+        messi = await credito.con(credito.metti_da_parte, username, ripresa.pagato["id"], "finisci", voce.get("titolo") or "Lavoro", ripresa.pagato["c"])
+        if not messi["ok"]:
+            return messi
+        try:
+            avvia(username, ripresa, voce["conv_id"], titolo=voce.get("titolo") or "")
+        except ValueError as exc:
+            await credito.con(credito.rendi, username, ripresa.pagato["id"], "errore")
+            return {"ok": False, "manca": 0, "error": f"{str(exc)[:1].upper()}{str(exc)[1:]}."}
+        with contextlib.suppress(Exception):  # se resta, all'ora segnata trova il lavoro gia' ripartito
+            await asyncio.to_thread(_togli_ripresa, username, lid)
+        return messi
+    finally:
+        _FINENDO.discard(lid)
+
+
+def _togli_ripresa(username: str, lid: str) -> None:
+    for p in promemoria.elenca(username, anche_di_jack=True):
+        ripresa = da_riprendere(promemoria.da_eseguire(p))
+        if ripresa and ripresa[1].lid == lid:
+            promemoria.elimina(username, p["id"])
+
+
+def ferma_per_prova(username: str, fino: float) -> None:
+    """Chi amministra Jack fa finta di aver finito il limite (credito.imposta_limite_finto): i suoi lavori si fermano come farebbero a un cliente."""
+    for lav in _LAVORI.values():
+        if lav["username"] == username and lav["stato"] == "in_corso" and not lav.get("pagato"):
+            lav["pausa_finta"] = fino
+
+
 async def _consegna_interrotto(username: str, conv_id: str, lid: str, titolo: str) -> None:
     """Un lavoro interrotto troppe volte dai riavvii del server non riparte piu': in chat arriva quello che era
     gia' pronto (o si dice che non c'era niente), e dal database esce."""
@@ -641,6 +737,9 @@ async def _consegna_interrotto(username: str, conv_id: str, lid: str, titolo: st
     testo, _ = _a_meta(titolo, list(salvato.get("parti") or []),
                        "Jack si è riavviato più volte mentre ci lavoravo, quindi non lo faccio ripartire ancora.")
     print(f"[lavori] {lid or '?'} interrotto troppe volte: non riparte", file=sys.stderr)
+    if salvato.get("pagato"):
+        testo += SOLDI_TORNATI
+        await _chiudi_conto(username, salvato["pagato"], float(salvato["pagato"].get("costato") or 0), "errore")
     with contextlib.suppress(Exception):
         await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", testo)
     with contextlib.suppress(Exception):
@@ -665,7 +764,11 @@ async def _esegui(lav: dict) -> None:
         with contextlib.suppress(Exception):
             # A chi togliere i crediti di quello che il lavoro spende da se' (piano, sintesi, controllo): si rilegge
             # qui, perche' un lavoro che riparte da solo dopo un riavvio nasce fuori da ogni chat.
-            await crediti.inizia(lav["username"])
+            if lav.get("pagato"):  # col suo prezzo: non tocca il piano, e quello che costa in piu' non lo paga l'utente
+                gia = float(lav["pagato"].get("costato") or 0)
+                lav["conto"] = crediti.a_carico_del_prezzo(lav["username"], max(0.0, credito.tetto_di(lav["pagato"]["c"]) - gia))
+            else:
+                await crediti.inizia(lav["username"])
         await asyncio.wait_for(_lavora(lav), DURATA_MASSIMA)
         lav["stato"] = "fatto"
         titolo_push = f"Ho finito: {lav['titolo']}"
@@ -700,6 +803,8 @@ async def _esegui(lav: dict) -> None:
             _segna(lav, f"Non riuscito: {str(exc)[:100]}")
             testo = f"Non sono riuscito a finire il lavoro «{lav['titolo']}»: {exc}. Se vuoi riprovo."
             titolo_push = f"Non sono riuscito a finire: {lav['titolo']}"
+        if lav.get("pagato"):
+            testo += SOLDI_TORNATI
         with contextlib.suppress(Exception):
             await asyncio.to_thread(storage.salva_messaggio, lav["conv_id"], "assistant", testo, None, extra)
     finally:
@@ -708,6 +813,9 @@ async def _esegui(lav: dict) -> None:
         if lav["stato"] not in ("interrotto", "pausa"):  # finito, fallito o fermato: non va ripreso
             for parte in lav["parti"]:
                 parte.pop("risultato", None)  # gia' in chat (o buttato con «Ferma»): in memoria non serve piu'
+            if lav.get("pagato"):
+                await _chiudi_conto(lav["username"], lav["pagato"], _costato(lav), "fermo" if lav["stato"] == "fermato" else
+                                    "" if lav["stato"] == "fatto" and not lav.get("incompleto") else "errore")
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(_togli_aperti, [lav["id"]])
     with contextlib.suppress(Exception):
@@ -727,9 +835,13 @@ async def _metti_in_pausa(lav: dict, riparte: float) -> None:
         d["_voci"] = voci
     with contextlib.suppress(Exception):  # se non si salva, riprende dalla richiesta invece che dalle parti pronte
         await asyncio.to_thread(preferenze.aggiorna_interni, APERTI, fai)
+    subito = ""
+    with contextlib.suppress(Exception):
+        if await asyncio.to_thread(credito.per_continuare, lav["username"]):
+            subito = " Se ti serve prima, puoi farmelo finire adesso col tuo credito: lo trovi qui sotto, col prezzo."
     with contextlib.suppress(Exception):
         await asyncio.to_thread(storage.salva_messaggio, lav["conv_id"], "assistant",
-                                f"⏸ **Lavoro in pausa: {lav['titolo']}**\n\nHai raggiunto il limite del piano: riprendo da solo {crediti.quando(riparte)}, da dove sono arrivato.")
+                                f"⏸ **Lavoro in pausa: {lav['titolo']}**\n\nHai raggiunto il limite del piano: riprendo da solo {crediti.quando(riparte)}, da dove sono arrivato.{subito}")
         diretta.cambiata(lav["username"], lav["conv_id"])
 
 
@@ -747,7 +859,7 @@ async def _lavora(lav: dict) -> None:
         if len(parti) > 1:
             _segna(lav, f"Divido il lavoro in {len(parti)} parti e le faccio insieme")
     sola = len(parti) == 1
-    if fino := _fermo():
+    if fino := _fermo(lav):
         raise _Pausa(fino)
     risultati = await asyncio.gather(*(_esegui_parte(lav, p, sola) for p in parti), return_exceptions=True)
     for andata in risultati:
@@ -791,6 +903,9 @@ async def _lavora(lav: dict) -> None:
     secondi = int(_adesso() - lav["inizio"])
     durata = f"{secondi} secondi" if secondi < 60 else f"{secondi // 60} min"
     testo = f"✅ **Lavoro finito: {lav['titolo']}** · fatto in sottofondo in {durata}\n\n{risposta.strip()}"
+    lav["incompleto"] = not all(r.strip() for r in risultati)
+    if lav["incompleto"] and lav.get("pagato"):  # una delle parti pagate non e' riuscita: quello che c'e' lo tiene, ma non lo paga
+        testo += SOLDI_TORNATI
     lav["anteprima"] = " ".join(re.sub(r"[#*_`>|]+", " ", risposta).split())[:160]
     extra = {"passi": list(lav["passi"]), "azioni": azioni}
     ricevute = [r for p in parti for r in p.get("ricevute") or []][:8]

@@ -153,10 +153,12 @@ window.JackCredito = (() => {
       : cliente ? tr("Siti, app e giochi per ora sono gratis. I prezzi qui sotto varranno quando apriranno le ricariche.") : tr("Con il tuo account ogni lavoro è compreso.");
     corpo.replaceChildren(...[
       d.da_parte > 0 && crea("p", "imp-nota credito-parte", tr(`${E(d.da_parte)} messi da parte per un lavoro in corso.`)),
-      d.senza_limiti && crea("section", "imp-gruppo", righe(riga(tr("Vedi Jack come un cliente"), leva(d.prova, tr("Vedi Jack come un cliente"), prova), tr("Con soldi finti: vedi i prezzi, ricarichi e provi tutto senza pagare niente.")))),
+      d.senza_limiti && crea("section", "imp-gruppo", righe(riga(tr("Vedi Jack come un cliente"), leva(d.prova, tr("Vedi Jack come un cliente"), prova), tr("Con soldi finti: vedi i prezzi, ricarichi e provi tutto senza pagare niente.")),
+        d.prova && riga(tr("Fai finta che il limite sia finito"), leva(d.limite_finto, tr("Fai finta che il limite sia finito"), limiteFinto), tr("Per mezz'ora vedi la scheda che vede un cliente. Un lavoro lungo già partito va in pausa.")))),
       cliente && d.ricariche && blocco("Aggiungi", crea("div", "credito-pacchi", d.pacchetti.map((p) => tasto(p, () => aggiungi({ scelto: p }))))),
       d.siti.length > 0 && blocco("Online adesso", righe(d.siti.map(sito))),
-      blocco("Listino", righe(LISTINO.map(([k, nome, nota]) => riga(tr(nome), k === "vivo" ? tr(`${E(d.listino[k])} al mese`) : E(d.listino[k]), tr(nota)))),
+      blocco("Listino", righe(LISTINO.map(([k, nome, nota]) => riga(tr(nome), k === "vivo" ? tr(`${E(d.listino[k])} al mese`) : E(d.listino[k]), tr(nota))),
+        d.continua > 0 && riga(tr("Continua subito"), E(d.continua), tr("Altro uso, quando finisci il limite e non vuoi aspettare. Non scade."))),
         crea("p", "imp-nota", d.piano !== "gratis" && !d.prova ? tr("Con il tuo piano i lavori sono compresi finché hai uso della settimana, e un sito vivo è compreso sempre.")
           : tr("Domande normali e bozze sono gratis. Se un lavoro non ti piace non lo paghi: puoi dire di no tre volte al mese."))),
       d.spesi.length > 0 && blocco("Dove l'hai speso", speso(d)),
@@ -173,6 +175,12 @@ window.JackCredito = (() => {
     pagati = null;
     nuovo(r);
     window.JackOpera.aggiorna(); // le schede nella chat: prezzi o tutto compreso
+  }
+  async function limiteFinto(si) {
+    const r = await chiama("/api/credito/limite-finto", { acceso: si });
+    if (r.errore) return avviso(r.errore);
+    nuovo(r);
+    window.JackUso?.presto(0); // la scheda sopra la casella
   }
   async function apri(el, viva) {
     pagina = { el: crea("div", "credito"), cerchio: orbita(), frase: crea("p"), corpo: crea("div", "credito-corpo") };
@@ -212,14 +220,19 @@ window.JackCredito = (() => {
     return si;
   }
   // manca: quanti centesimi servono; poi: cosa fare appena il credito c'e' (pagando davvero lo fa il ritorno da Stripe, con lavoro e stile).
-  function aggiungi({ manca = 0, lavoro = "", stile = "", poi, scelto } = {}) {
+  // conv: la chat a cui tornare; prima: cosa salvare un attimo prima di lasciare la pagina (limite.js).
+  function aggiungi({ manca = 0, lavoro = "", stile = "", poi, scelto, conv = "", prima } = {}) {
     let p = scelto || pacco(manca);
     const bottoni = pacchi.map((x) => { const b = tasto(x, () => { p = x; scegli(); }); b.setAttribute("role", "radio"); return b; }), gruppo = crea("div", "credito-pacchi", bottoni);
     gruppo.setAttribute("role", "radiogroup");
     gruppo.setAttribute("aria-label", tr("Aggiungi credito"));
     const si = foglio("Aggiungi credito", gruppo, conti?.prova ? "" : CONSENSO, async () => {
       const pacchetto = pacchi.indexOf(p);
-      if (!conti?.prova) return chiama("/api/pagamenti/crediti", { pacchetto, consenso: true, lavoro, stile });
+      if (!conti?.prova) {
+        const vai = await chiama("/api/pagamenti/crediti", { pacchetto, consenso: true, lavoro, stile, conv });
+        if (vai.url) prima?.();
+        return vai;
+      }
       const r = await chiama("/api/credito/ricarica-finta", { pacchetto });
       if (!r.errore) { nuovo(r); poi?.(); }
       return r;
@@ -231,6 +244,7 @@ window.JackCredito = (() => {
   async function tornato(lavoro, stile) {
     const c = await chiama("/api/credito/breve");
     if (!c.errore) prendi(c);
+    if (/^(continua|scrivi|finisci-)/.test(lavoro)) return window.JackLimite.tornato(lavoro);
     avviso(lavoro ? "Fatto, il credito è arrivato: comincio subito." : "Fatto, il credito è arrivato.", 6000);
     if (lavoro) window.JackOpera.parti(lavoro, stile);
   }

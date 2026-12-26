@@ -87,7 +87,7 @@ async def api_chat(
     file: list[UploadFile] | None = File(None),
 ):
     # aspetta: «pieno» = se le AI sono tutte piene la pagina sa mostrare un messaggio in attesa; «limite» = ha toccato «Rispondimi
-    # appena riparte», quindi si aspetta anche il limite (riparte.py). Le pagine di prima non lo mandano, e ricevono l'errore.
+    # appena riparte», quindi si aspetta anche il limite (riparte.py); «comunque» = lo stesso, anche per un lavoro che poteva comprare. Le pagine di prima non lo mandano, e ricevono l'errore.
     # Accetta uno o piu' allegati nello stesso campo "file": puo' essere sia una lista (piu'
     # file nella stessa richiesta, nuovo frontend multi-chip) sia un singolo UploadFile
     # (vecchi client / ripristino conversazione / test con un file solo).
@@ -520,6 +520,13 @@ def _ordina_col_credito(user: str, message: str, history: list[dict], ctx: dict)
     return offerta["come"] == "paga" and offerta["saldo"] >= offerta["prezzo"]
 
 
+def _da_comprare(user: str, message: str) -> dict | None:
+    """A limite finito chiede un sito, una pagina o un'app e il credito non basta: quanto costa e quanto manca, per la scheda del limite."""
+    tipo = opere.riconosci(message)
+    o = credito.offerta(user, tipo) if tipo else {}
+    return {"prezzo": o["prezzo"], "manca": o["prezzo"] - o["saldo"]} if o.get("come") == "paga" and o["saldo"] < o["prezzo"] else None
+
+
 async def _lavoro_col_credito(history: list[dict], message: str, user: str, conv_id: str) -> dict:
     """La risposta con la scheda del lavoro (opere.py), e nient'altro: a limite finito Jack non fa conversazione."""
     await crediti.inizia(user)
@@ -713,13 +720,17 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
 
     async def a_limite_finito(finiti: crediti.Esauriti):
         """Ci si ferma: il messaggio resta in attesa, se l'ha chiesto, o torna nella casella di chi l'ha scritto."""
-        if puo_aspettare and ctx["aspetta"] == "limite" and finiti.riparte:
+        lavoro = None
+        if finiti.riparte and ctx.get("aspetta") != "comunque" and indice_troncamento is None and not note_allegato and not conv_protetta and not (
+                ctx.get("vocale") or ctx.get("app") == "code" or ctx.get("da_solo")):
+            lavoro = await asyncio.to_thread(_da_comprare, user, message)
+        if puo_aspettare and ctx["aspetta"] in ("limite", "comunque") and finiti.riparte and not lavoro:
             return await _in_attesa(user, conv_id, ctx, "limite", finiti.riparte, message, note_allegato, indice_troncamento,
                                     e_primo_messaggio)
         if not conversation_id and not tutti:  # chat appena nata per questo messaggio: non resta vuota
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(storage.elimina_conversazione, user, conv_id)
-        return JSONResponse(finiti.per_la_pagina(), status_code=429)
+        return JSONResponse({**finiti.per_la_pagina(), **({"lavoro": lavoro} if lavoro else {})}, status_code=429)
 
     col_credito = False
     try:

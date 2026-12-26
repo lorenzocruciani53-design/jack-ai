@@ -86,12 +86,14 @@ def _sostituzioni_vendita() -> dict[str, str]:
     listino = (f"una domanda difficile, a cui Jack risponde di nuovo ragionandoci a fondo, {e(l['domanda'])}, una ricerca approfondita su molte fonti {e(l['ricerca'])}, una pagina web (volantino, invito, menu) {e(l['pagina'])}, un sito completo {e(l['sito'])}, un'app o un gioco {e(l['app'])}, "
                f"ogni modifica dopo la prima {e(l['modifica'])}")
     sola = crediti.ricarica({})
+    continua = ", ".join(f"{e(c)} per {pagamenti._numero(q)} crediti con {piani.NOMI[p]}" for p, (c, q) in credito.CONTINUA.items())
+    finisci = f"{e(credito.FINISCI_PARTE)} per ogni parte che manca, più {e(credito.FINISCI_UNIONE)} per unirle se il lavoro è diviso in parti"
     v = pagamenti.venditore()
     from . import team_pagamenti
     team = "".join(f"<li>Jack Team fino a {p} persone: <strong>{pagamenti._euro(c)} al mese</strong> oppure "
                    f"{pagamenti._euro(c * team_pagamenti.MESI_ANNO)} all'anno</li>" for p, c in sorted(team_pagamenti.TEAM_FASCE.items()))
     return {"{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo, "{{FASCE_TEAM}}": team,
-            "{{LISTINO}}": listino, "{{SITO_VIVO}}": e(l["vivo"]), "{{NO_AL_MESE}}": str(credito.NO_AL_MESE),
+            "{{LISTINO}}": listino, "{{CONTINUA}}": continua, "{{FINISCI}}": finisci, "{{SITO_VIVO}}": e(l["vivo"]), "{{NO_AL_MESE}}": str(credito.NO_AL_MESE),
             "{{SOGLIA}}": e(int(sola["soglia"]) // credito.UNITA), "{{RICARICA}}": e(int(sola["euro"]) * 100),
             "{{GIORNI_PROVA}}": str(piani.GIORNI_PROVA), "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
 

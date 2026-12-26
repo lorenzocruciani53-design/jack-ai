@@ -740,8 +740,9 @@ Pro; Max non ha limiti a ore). Ore / settimana: Plus 360 / 1800; Pro 1700 / 8500
 delle ore ne' il limite della settimana: fino a 50 messaggi al giorno, che ripartono a mezzanotte (i primi 20 col modello
 principale, poi con modelli di riserva un po' piu' semplici). Finito un limite, con qualunque piano, Jack si ferma finche'
 riparte: chi ha scritto qualcosa puo' toccare «Rispondimi appena riparte» e trova la risposta da solo, con una notifica; i
-lavori lunghi vanno in pausa e riprendono da soli. Un saluto, un grazie e il primo «Rigenera» di una risposta non contano;
-i messaggi non si comprano. Jack avvisa una volta quando i
+lavori lunghi vanno in pausa e riprendono da soli. Chi paga Plus, Pro o Max e non vuole aspettare puo' usare il suo credito,
+dalla scheda sopra la casella, quando le ricariche sono aperte: «Continua subito» (1 € con Plus, 3 € con Pro, 6 € con Max, per altro uso che non scade) o
+«Finiscilo adesso» per un lavoro in pausa, col prezzo scritto li'. Un saluto, un grazie e il primo «Rigenera» di una risposta non contano. Jack avvisa una volta quando i
 crediti di queste ore stanno finendo, quando a questo ritmo quelli della settimana finiscono prima di lunedi' e
 quando la chat diventa lunga. Nelle chat lunghe Jack rilegge per intero solo i messaggi recenti: quelli vecchi li
 ricorda con un riassunto (le richieste dell'utente copiate parola per parola, le risposte di Jack riassunte da un

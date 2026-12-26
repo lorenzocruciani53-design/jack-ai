@@ -348,7 +348,17 @@ def _ore(s: dict, regola: dict, adesso: float) -> None:
         _conto_nuovo(s, "batteria_usata")
 
 
+def in_piu(s: dict) -> int:
+    """L'uso comprato con «Continua subito» (credito.continua) che resta: non scade, e si usa solo quando quello del piano e' finito."""
+    return max(0, int(s.get("in_piu") or 0))
+
+
 def _margini(s: dict, piano: str) -> float:
+    del_piano, comprato = _margini_piano(s, piano), in_piu(s)
+    return max(0, del_piano) + comprato if comprato else del_piano
+
+
+def _margini_piano(s: dict, piano: str) -> float:
     """Quanto resta nel limite piu' stretto: sotto zero se una risposta gia' cominciata e' andata oltre."""
     regola = CREDITI[piano]
     limiti = [] if regola.get("ore") == 0 else [regola["batteria"] - s["batteria_usata"]]
@@ -366,6 +376,12 @@ def _disponibili_piano(s: dict, piano: str) -> int:
 def _togli(s: dict, piano: str, quanti: int, voce: str = "messaggi") -> None:
     """Dalle barre del piano. Una risposta gia' partita puo' portarle un po' sotto lo zero: si ricaricano dopo."""
     s["per_tipo"][voce] = int(s["per_tipo"].get(voce) or 0) + quanti
+    if comprato := in_piu(s):  # prima quello che resta del piano, poi l'uso in piu'; oltre, di nuovo dal piano (si conta dopo)
+        presi = min(comprato, max(0, quanti - max(0, math.floor(_margini_piano(s, piano)))))
+        s["in_piu"] = comprato - presi
+        quanti -= presi
+        if not quanti:
+            return
     s["ultimi"].append([_ora(), quanti])
     if not s.get("batteria_fine"):
         s["batteria_fine"] = _ora() + _secondi(CREDITI[piano])
@@ -392,6 +408,11 @@ def _in_fondo(s: dict, piano: str, tipo: str) -> int:
 
 
 def _fermo(s: dict, piano: str) -> tuple[str, float] | None:
+    """Il limite che ferma Jack adesso: nessuno, finche' c'e' uso in piu'."""
+    return None if in_piu(s) else _limite_finito(s, piano)
+
+
+def _limite_finito(s: dict, piano: str) -> tuple[str, float] | None:
     """Quale limite e' finito e quando si puo' scrivere di nuovo; None se ne resta. Se ne e' finito piu' d'uno, l'ultimo a ripartire."""
     regola, finiti = CREDITI[piano], []
     if conta_settimana(regola) and regola["settimana"] - s["settimana_usati"] < 1:
@@ -484,6 +505,8 @@ def prenota_messaggio(username: str, tipo: str = "chat", quanti: int = 1, regalo
     rinnovo, dopo e in sottofondo?, "solo_riserve": rispondere prima con le riserve?} (letti insieme ai conti, senza costi in piu')."""
     dopo = {"abbonamento": False, "solo_riserve": False}
     if not username or piani._senza_limiti(username):
+        if finto := limite_finto(username):
+            raise Esauriti(_messaggio_finiti(*finto), *finto)
         return dopo
     piano = _piano(username)
     finiti: list[Esauriti] = []
@@ -527,6 +550,8 @@ def restituisci_messaggio(username: str, tipo: str = "chat", quanti: int = 1) ->
             s["saluti"] = max(0, int(s.get("saluti") or 0) - 1)
         elif regalo:
             s["rigenerate"] = [r for r in s.get("rigenerate") or [] if r != regalo]
+        elif "in_piu" in s and _margini_piano(s, piano) < 1:  # veniva dall'uso in piu'
+            s["in_piu"] = in_piu(s) + quanti
         else:
             s["batteria_usata"] = max(0.0, s["batteria_usata"] - quanti)
             s["settimana_usati"] = max(0, int(s["settimana_usati"]) - quanti)
@@ -536,6 +561,13 @@ def restituisci_messaggio(username: str, tipo: str = "chat", quanti: int = 1) ->
         dati[_CHIAVE] = s
 
     preferenze.aggiorna_interni(username, ridai)
+
+
+def limite_finto(username: str) -> tuple[str, float] | None:
+    """Chi amministra Jack, mentre lo prova come un cliente (credito.imposta_prova), puo' far finta di aver finito il limite."""
+    c = (preferenze.interni(username).get("_credito") or {}) if username else {}
+    fino = float(c.get("limite_finto") or 0) if c.get("prova") else 0
+    return ("ore", fino) if fino > _ora() else None
 
 
 def quando(ts: float) -> str:
@@ -551,8 +583,10 @@ def dice(username: str) -> str:
 
 def fermo(username: str) -> tuple[str, float] | None:
     """Il limite di questa persona e' finito? (quale, quando riparte), senza togliere niente."""
-    if not username or piani._senza_limiti(username):
+    if not username:
         return None
+    if piani._senza_limiti(username):
+        return limite_finto(username)
     piano = _piano(username)
     return _fermo(_stato(preferenze.interni(username), piano), piano)
 
@@ -917,7 +951,7 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
                 s["avviso_riserve"] = s.get("giorno")
                 fuori.append({"tipo": "crediti", "testo": AVVISO_RISERVE})
             # Finito con questa risposta: lo dice la scheda del limite (static/limite.js), con quando riparte. Niente avvisi in piu'.
-            finito = _fermo(s, piano)
+            finito = _limite_finito(s, piano)
             # Tetto del giorno: quando ne resta un quinto si dice a che punto si e', una volta al giorno. Cosi' la fine non
             # arriva all'improvviso (dal 23/12/2026 il Gratis ne ha 50, non piu' 300).
             restano = regola["giorno"] - int(s.get("giorno_usati") or 0) if regola.get("giorno") else 0
@@ -964,7 +998,8 @@ def stato(username: str) -> dict:
     if not username:
         return {"senza_limiti": False, **regole}
     if piani._senza_limiti(username):
-        return {"senza_limiti": True, **regole}
+        finto = limite_finto(username)
+        return {"senza_limiti": True, **({"fermo": {"quale": finto[0], "riparte_ts": int(math.ceil(finto[1]))}} if finto else {}), **regole}
     piano = _piano(username)
     s = _stato(preferenze.interni(username), piano)
     regola = CREDITI[piano]
@@ -987,6 +1022,7 @@ def stato(username: str) -> dict:
         "giorno_riparte": _mezzanotte().isoformat(),  # messaggi di Gratis, foto e file allegati di tutti
         **({"giorno_rimasti": max(0, regola["giorno"] - int(s.get("giorno_usati") or 0))} if regola.get("giorno") else {}),
         "extra": s["extra"],
+        "in_piu": round(100 * in_piu(s) / max(1, in_piu(s), int(s.get("in_piu_di") or 0))),  # in percentuale, come tutto l'uso
         "previsione": previsione,
         "settimana_finisce_ts": int(finisce.timestamp()) if finisce else 0,
         "settimana_basta": bool(previsione) and not finisce,

@@ -216,6 +216,16 @@ async def api_credito_breve(request: Request):
     return await asyncio.to_thread(credito.breve, user)
 
 
+@router.post("/api/credito/continua")
+async def api_credito_continua(request: Request):
+    """«Continua subito»: finito il limite, altro uso preso dal credito (static/limite.js)."""
+    user = await asyncio.to_thread(_require_user, request)
+    if not user:
+        return JSONResponse(_NON_ENTRATO, status_code=401)
+    esito = await credito.con(credito.continua, user)
+    return esito if esito["ok"] else JSONResponse({"error": "", **esito}, status_code=409)
+
+
 @router.post("/api/credito/{cosa}")
 async def api_credito_scelta(cosa: str, request: Request):
     user = await asyncio.to_thread(_require_user, request)
@@ -223,6 +233,7 @@ async def api_credito_scelta(cosa: str, request: Request):
         return JSONResponse(_NON_ENTRATO, status_code=401)
     dati = await _corpo_json(request)
     fai = {"massimo": lambda: credito.imposta_massimo(user, dati.get("euro")), "prova": lambda: credito.imposta_prova(user, dati.get("accesa") is True),
+           "limite-finto": lambda: credito.imposta_limite_finto(user, dati.get("acceso") is True),
            "ricarica-finta": lambda: credito.ricarica_finta(user, dati.get("pacchetto"))}.get(cosa)
     if not fai or not await asyncio.to_thread(fai):
         return Response(status_code=404) if not fai else JSONResponse({"error": "Scelta non valida."}, status_code=400)

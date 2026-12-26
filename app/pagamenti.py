@@ -450,7 +450,10 @@ async def crea_pagamento(username: str, scelta, base: str = "") -> str:
         raise PagamentoError(CONSENSO_MANCANTE)
     quanti = crediti.crediti_per_euro(euro)
     sito, lavoro, chat = _indirizzo(base), "", ""
-    if scelta.get("lavoro"):  # dalla scheda di un lavoro: si torna nella sua chat, e il lavoro comincia da solo
+    if re.fullmatch(r"continua|scrivi|finisci-[0-9a-f]{8}", str(scelta.get("lavoro") or "")):  # dalla scheda del limite (static/limite.js)
+        lavoro = f"&lavoro={scelta['lavoro']}"
+        chat = f"c={quote(str(scelta['conv'])[:80])}&" if scelta.get("conv") else ""
+    elif scelta.get("lavoro"):  # dalla scheda di un lavoro: si torna nella sua chat, e il lavoro comincia da solo
         from . import a_fondo, opere
         quale, stile = str(scelta["lavoro"]), str(scelta.get("stile") or "")
         o = await asyncio.to_thread(lambda: opere.leggi(username, quale) or a_fondo.leggi(username, quale))
