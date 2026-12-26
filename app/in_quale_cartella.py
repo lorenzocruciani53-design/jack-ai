@@ -1,0 +1,331 @@
+"""«Gli schemi, cioè i PDF, in Schemi, ma le cose da neonato in Neonato, che siano schemi o foto non importa»: ogni file nella sua cartella (26/12/2026).
+
+Provando con un'AI vera: diciassette file di tre generi finiti tutti in «Schemi», e la lista che doveva restare li' spostata anche lei. Le regole prese dalle parole (in_ordine.py) bastano per «le foto in Foto»;
+per «quelli sotto i 10 km in Facili», «una cartella per ogni operaio», «se riguarda tutto il palazzo in Comune» bisogna capire. Un'AI piccola, in mezzo a un lavoro lungo, si perde; alla stessa AI pero' si puo' fare
+una domanda sola, con davanti i file e nient'altro: «di ognuno, in che cartella va?». Due volte, con la fila girata:
+- vuole():     vuole tanti file divisi in piu' cartelle;
+- domanda():   i messaggi per l'AI, con quello che si sa di ogni file (nome, peso, giorno, le prime parole);
+- scelte():    la risposta riga per riga; un nome di cartella che non sta ne' nelle parole dell'utente, ne' nel file, ne' fra le cartelle che ci sono gia' non vale;
+- d_accordo(): valgono le righe dette uguali tutte e due le volte. Le altre le decide chi fa il lavoro.
+Gli spostamenti li scrive poi in_ordine.py, con le parole dell'utente per quello che non va toccato. Sta sul server: vale per ogni computer."""
+from __future__ import annotations
+
+import asyncio
+import re
+
+from . import fatto_lingue, in_italiano, in_ordine, nomi_da_esempio, vuole_fare
+from .quale_riga import liscio
+
+MASSIMO = 80       # di piu' non si chiede file per file
+INSIEME = 40       # quanti in una domanda
+TEMPO = 28
+RESTA = "RESTA"
+_NON_SO = "?"
+
+_COSE = re.compile(r"\b(?:file|cartel\w|fot[oi]\w*|imagin\w|document\w|pdf|word|excel|scansion\w|modul[oi]|ricevut\w|scontrin\w|fat[ut]+r\w|contrat\w|bolet\w|video|audio|registrazion\w|spartit\w|verbal\w|disegn\w|relazion\w|tesi|curriculum|desktop|scaricat\w|download|"
+                   r"scrivania|compit\w|ricet\w|map[ae]|model\w|schem\w|lavor\w|atestat\w|certificat\w|preventiv\w|leter\w|apunti|dispens\w|libr\w|ebok|brani|canzon\w|roba|carte|allegat\w|bol[ae]|esami|refert\w|ordini|pratiche|locandin\w|volantin\w|slide|present\w+|elaborat\w|progeti)\b")
+_CRITERIO = r"(?:an[on]\w*|mes[ei]|stagion\w|tip[oi]|gener[ei]|client\w|fornitor\w|person\w|paes[ei]|cit\w*|class[ei]|clas[ei]|materi\w|argoment\w|autor\w|dat[ae]|giorn\w|progeto|progeti|cantier\w|categori\w|nome|cognome|famili\w|squadr\w|event\w|viagi\w|fase|fasi|formato|lingu\w|temi|tema|repart\w|allievo|alliev\w|alunn\w|corso|corsi|"
+_CRITERIO += r"dipendent\w|operai\w|soci\w?|stanz\w|cas[ae]|condomin\w|animal\w|paziente|pazienti|artista|artisti|album|strument\w|colore|colori|misura|dimension\w|grandeza|spesa|spese|voce|voci|figli\w|citta)"
+_CARTELLE_PER = re.compile(rf"\b(?:soto)?cartel\w,? (?:\w+ ){{0,3}}?(?:per|a) (?:ogni|ognun\w|ciascun\w|{_CRITERIO})\b|\b(?:una|uno) (?:cartela )?(?:divers\w |separat\w |nuov\w )?(?:per|a) (?:ogni|ognun\w|ciascun\w)\b|\bper (?:ogni|ciascun\w|ognun\w) (?:\w+ ){{1,3}}?(?:una|la sua|una sua) (?:soto)?cartela\b")
+_TANTE_CARTELLE = re.compile(r"(?<!dele )(?<!nele )(?<!le )\b(?:due|tre|quatro|cinque|sei|sete|oto|\d{1,2}|piu'?|diverse) (?:soto)?cartele\b")
+_CARTELLE_E = re.compile(r"(?i:(?<!delle )(?<!nelle )(?<!dalle )(?<!sulle )\bcartelle) ?:? (?:chiamate )?[«\"“]?[A-ZÀ-Ý][^.;:!?\n]{0,60}\b(?:e|o)\b")
+# «Dividile in antipasti, primi, secondi e dolci»
+_DIVISE_IN = re.compile(r"\b(?:divid\w*|sudivid\w*|separ\w*|smist\w*|ragrup\w*) (?:\w+ ){0,3}?(?:in|tra|fra) (?!(?:due|tre|quatro|parti|pagine|capitoli)\b)(?:\w+,? ){1,5}?(?:e|o) \w+")
+# Dove stanno adesso, non dove vanno: «nella cartella Voli ci sono i biglietti», «che stanno in Vecchie», «rinomina Varie in Lettere».
+_STA_LI_PRIMA = re.compile(r"\b(?:sta|stanno|stavano|sono|c'e'?|ci sono|c'era\w*|trov\w*|era|erano|guard\w*|legg\w*|prend\w*|cerc\w*|apr\w*|apri|spars\w|dic\w*|sembra|ho|hai|abbiamo|ha|hanno|avevo|rinomin\w*|chiam\w*|diventa\w*|traduc\w*|convert\w*|tutt[ei] insieme)\b[^,;:]*$")
+_STA_LI_DOPO = re.compile(r"^[»\"”]?\s?,?\s?(?:ci (?:sono|stanno|sta|ho|tengo|abbiamo)|c'e'?|mescol\w*|stanno|sono|ho)\b")
+_DIVIDERE = re.compile(r"\b(?:divid\w*|suddivid\w*|sudivid\w*|separ\w*|smist\w*|ragrup\w*|organiz\w*|riorganiz\w*|catalog\w*|clasific\w*|distribu\w*|ordin\w*|riordin\w*|sistem\w*|met\w*|archivi\w*)\b")
+_PER = re.compile(rf"(?<!giorno )(?<!uno )(?<!una )(?<!mese )(?<!ano )\b(?:per|in base al?\w{{0,2}}|secondo il|secondo la|a seconda del\w{{0,2}}) {_CRITERIO}\b")
+# «Dividi il PDF in tre», «il capitolo 3 della tesi»: li' si divide un documento, non dei file in cartelle.
+_UN_DOCUMENTO = re.compile(r"\b(?:divid\w*|separ\w*|spac\w*|spez\w*|tagli\w*) (?:\w+ ){0,2}?(?:il|lo|la|l'|questo|quel|un) ?(?:\w+ )?(?:pdf|documento|file|capitolo|tesi|relazione|libro|manuale|foglio|testo|tabela|video|audio|registrazione|fatura|bolet\w|conto|spesa|eredita)\b(?! (?:di|del\w{0,2}|dei) (?:foto|scansion|file))")
+# «Ciascuna nella sua cartella», «se ogni gruppo avesse la sua cartellina», «i validi di qua e gli scaduti di là», «divise cliente per cliente», «una cartella per cantante»: la regola c'è, comunque si chiamino le cose
+_LA_SUA = re.compile(r"\b(?:ciascun\w|ognun\w|ogni [a-z]{3,}(?: [a-z]{1,12}){0,3}?) (?:va |vada |vano |pero' |anche )?(?:nel\w{0,2}|in|con|ha|abia|avese|avra|ce l'ha|dentro|a|al\w{0,2})? ?(?:la |una |un )?(?:sua|propria|sua propria|cartel\w+ (?:sua|propria|a parte|divers\w)) ?(?:soto)?(?:cartel\w*)?")
+_QUA_E_LA = re.compile(r"\b(?:di qua|da una parte|da un lato)\b[^.!?\n]{1,90}?\b(?:di la|dal'altra|da un'altra|dal'altro)\b")
+_X_PER_X = re.compile(r"\b(?!(?:giorn|or[ae]|pas[oi]|poco|punt|rig|parol|pagin|capitol|fogli|volt|cas[ao]|minut|part)\w*\b)([a-z]{3,16}) per \1\b")
+_SMISTA = re.compile(r"(?<!da )\b(?:ri)?smist\w+\b")
+_NON_FILE = re.compile(r"\b(?:mail|e-mail|posta|mesag\w+|chat|notific\w+|chiamat\w+|abonament\w|apuntament\w)\b")
+_PER_COSA = r"per (?!(?:favore|piacere|cortesia|m[ei]|t[ei]|lui|lei|noi|voi|loro|domani|ogi|staser\w|matin\w|sera|notte|sempre|ora|adeso|prim\w|esempi\w|caso|quant\w|quest\w|quel\w*|cui|non|via|finta|ben\w|forza|intant\w|scuola|lavoro|casa|natale|pasqua|tut\w|tant\w|molt\w|poch\w|un\w?|il|lo|la|i|gli|le|due|tre|quatro|cinque|cento)\b|[a-z]*[aei]r(?:e|l[aeio]|mi|ci|si)\b)[a-z]{4,}\b"
+_DIVISE_PER = re.compile(rf"\b(?:divid\w*|divis[ie]|sudivid\w*|sudivis[ie]|separ\w*|ripart\w*|ragrup\w*|sistemat[ie]|ordinat[ie]|organiz\w*|clasific\w*|catalog\w*|distribu\w*) (?:\w+ ){{0,5}}?(?:{_PER_COSA}|per {_CRITERIO}\b)")
+# Le stesse frasi nelle altre lingue, sempre con la parola «cartella» vicina
+_ALTRE = re.compile(
+    r"(?i)\b(?:(?:a|one|own|separate|new|different) (?:sub)?folder (?:each|for each|for every|per)|(?:sub)?folders (?:for each|for every|per|by)|(?:each|every) (?:\w+ ){1,4}?(?:in|into|to|gets?|has) (?:its|their|his|her) own (?:sub)?folder|(?:sort|split|divide|group|organi[sz]e|file|separate|arrange)\w* (?:\w+ ){1,7}?(?:by|into)|"
+    r"(?:sous-)?dossier (?:chacun|par|pour chaque|différent)|chaque (?:\w+ ){1,4}?dans (?:son|un|le) (?:propre )?(?:sous-)?dossier|(?:rang|tri|class|regroup|répart|sépar|divis)\w* (?:\w+ ){0,7}?(?:par|en|dans) \w+|"
+    r"(?:für jede\w*|pro) (?:\w+ ){1,3}?(?:ein\w* )?(?:eigene\w* )?(?:unter)?ordner|nach \w+ (?:\w+ ){0,2}?(?:aufteil|sortier|ordn|trenn|gruppier|aufgeteilt|sortiert|getrennt)\w*|jede\w* (?:\w+ ){1,4}?in (?:seinen|ihren|einen|den|das) (?:eigenen )?(?:unter)?ordner|"
+    r"(?:sub)?carpeta (?:por|para cada|cada un[oa])|cada (?:\w+ ){1,4}?(?:a|en) (?:la|su) (?:propia )?carpeta|(?:orden|clasific|separ|divid|agrup|repart)\w* (?:\w+ ){0,7}?(?:por|en) \w+|"
+    r"(?:sub)?pasta (?:por|para cada|cada)|cada (?:\w+ ){1,4}?(?:na|em) (?:sua )?(?:própria )?pasta|(?:organiz|separ|divid|agrup|arrum)\w* (?:\w+ ){0,7}?(?:por|em) \w+)\b")
+_CARTELLA_ALTROVE = re.compile(r"(?i)\b(?:(?:sub)?folders?|(?:sous-)?dossiers?|(?:unter)?ordner\w?|(?:sub)?carpetas?|(?:sub)?pastas?)\b")
+_UNA_PER = re.compile(rf"\b(?:una|la) (?:soto)?cartel\w+ {_PER_COSA}")
+_ELENCO_DI_CARTELLE = re.compile(r"\b(?:due|tre|quatro|cinque|sei|sete|oto|\d{1,2}) (?:soto)?cartele ?: ?[a-z][^.;:!?\n]{1,40}(?:,| e )")
+
+
+# «Crea una cartella per ogni mese», «mettimi nei Documenti una cartella per ogni anno», «set up folders for each month»: vuole solo le cartelle, e i file che ci sono li' non li deve toccare nessuno.
+_FA_LE_CARTELLE = re.compile(r"(?i)\b(?:crea\w*|creami|fai|fam+i|fare|prepara\w*|apri\w*|voglio|vorrei|servono|servirebbero|met+imi|mettimi|aggiungi\w*|set up|create|make|add|mach\w*|erstell\w*|leg\w*|fais|crée\w*|prépare\w*|crea|haz\w*|cria\w*|faz\w*|faça)\b")
+_LI_MUOVE = re.compile(r"(?i)\b(?:divi[ds]\w*|sud+ivi[ds]\w*|smist\w*|separ\w*|spost\w*|mett[aei]\w*|metici\w*|metterci|sistem\w*|(?:ri)?ordin\w*|(?:ri)?organi[zs]\w*|raggrup\w*|archivi\w*|butta\w*|infil\w*|ripart\w*|distribu\w*|classific\w*|catalog\w*|vann?o|dentro (?:le|i|gli|tutt\w)|raccogl\w*|"
+                       r"sort\w*|split\w*|divide\w*|move\w*|put\w*|group\w*|arrang\w*|file (?:the|my|them|all|each)|aufteil\w*|sortier\w*|ordn\w*|verschieb\w*|leg \w+|trenn\w*|rang\w*|tri\w{1,4}|class\w*|déplac\w*|répart\w*|clasific\w*|muev\w*|pon\w*|reparte\w*|agrup\w*|mov\w*|arrum\w*|coloca\w*)\b")
+_LI_COPIA = re.compile(r"(?i)\b(?:copi[ae]\w*|duplica\w*|copy\w*|kopier\w*|stamp\w*|print\w*)\b")
+
+
+# «Tutti mischiati», «di qua… di là»: i file da dividere ci sono, anche se dice solo «fai due cartelle»
+_MISCHIATI = re.compile(r"(?i)\b(?:mischiat\w|mescolat\w|insieme|mucchio|confusion\w|caos|macello|casino|disordine|rovesciat\w|spars\w|ammucchiat\w|alla rinfusa|di qua|da una parte|mixed|messy?|together|durcheinander|mélang\w+|mezclad\w+|revuelt\w+|misturad\w+)\b")
+# «Per ogni opera fai un file di testo dentro Cartellini»: file nuovi, non quelli che ci sono
+_UN_FILE_NUOVO = re.compile(r"(?i)\b(?:fai|fam+i|crea\w*|prepara\w*|scriv\w*) (?:\w+ ){0,3}?(?:un|uno|una) (?:file|document\w|fogli\w|lettera|testo|cartellin\w)\b")
+
+
+def _solo_le_cartelle(chiesto: str) -> bool:
+    if _UN_FILE_NUOVO.search(chiesto[:6000]) and not _LI_MUOVE.search(chiesto[:6000]):
+        return True
+    if _MISCHIATI.search(chiesto[:6000]):
+        return False
+    senza = re.sub(r"(?i)\bmett?i(?:mi|ci)? (?:\w+ ){0,4}?(?:una|un'altra|due|tre|\d{1,2}) (?:sotto)?cartell[ae]\b", " ", chiesto[:6000])   # «mettimi nei Documenti una cartella per ogni anno»
+    return bool((_FA_LE_CARTELLE.search(chiesto) or senza != chiesto[:6000]) and not _LI_MUOVE.search(senza))
+
+
+def _una_regola(chiesto: str, t: str) -> bool:
+    """La frase dice da sola che i file vanno divisi, senza nominare le cartelle una per una."""
+    if _NON_FILE.search(t) and "cartel" not in t and " file" not in t:
+        return False
+    cose = [m[0] for m in _COSE.finditer(t) if not m[0].startswith("cartel")]
+    if (m := _LA_SUA.search(t)) and "cartel" in m[0] or _QUA_E_LA.search(t) and (cose or "cartel" in t or _DIVIDERE.search(t) or "sta" in t):
+        return True
+    if _ELENCO_DI_CARTELLE.search(t) or _SMISTA.search(t) and (cose or "cartel" in t or t.count(",") >= 2):
+        return True
+    if _X_PER_X.search(t) and (re.search(r"\bdivi[ds]\w*|separ\w*|ragrup\w*|smist\w*", t) or "cartel" in t and _DIVIDERE.search(t)):
+        return True
+    if (m := _UNA_PER.search(t)) and cose and not re.search(rf"\b{re.escape(m[0].split()[-1][:4])}", " ".join(p for p in re.findall(r"[A-ZÀ-Ý]\w+", chiesto)).lower()):   # «una cartella per Marta» e' una sola
+        return True
+    return bool(_DIVISE_PER.search(t) and "cartel" in t)
+
+
+
+
+def vuole(chiesto) -> bool:
+    """Tanti file, in due o piu' cartelle, con una regola che ha detto lui."""
+    if not isinstance(chiesto, str) or not chiesto.strip() or _solo_le_cartelle(chiesto) or _LI_COPIA.search(chiesto[:6000]) and not _LI_MUOVE.search(chiesto[:6000]):
+        return False
+    if fatto_lingue.lingua(chiesto) not in ("", "it"):
+        if _CARTELLA_ALTROVE.search(chiesto[:6000]) and _ALTRE.search(" ".join(re.sub(r"[,;:]", " ", chiesto[:6000]).split())) and not re.match(r"(?i)\W*(?:how|what|why|can i|should i|comment|pourquoi|quel|wie|warum|was|cómo|por qué|qué|como|por que|o que)\b", chiesto):
+            return True
+        chiesto = in_italiano.traduci(chiesto)
+    t = vuole_fare._piatta(chiesto[:6000])
+    if _UN_DOCUMENTO.search(t):
+        return False
+    if _una_regola(chiesto, t) and not vuole_fare.solo_sapere(chiesto):
+        return True
+    if not _COSE.search(t) or not vuole_fare.fare(chiesto):
+        return False
+    if _CARTELLE_PER.search(t) or _CARTELLE_E.search(chiesto[:6000]) or _DIVISE_IN.search(t) or _TANTE_CARTELLE.search(t) and (_DIVIDERE.search(t) or len(nomi(chiesto)) >= 2 or re.search(r"\b(?:fai|fami|crea\w*|voglio|vorei|prepar\w*|servono)\b", t)):
+        return True
+    if _DIVIDERE.search(t) and _PER.search(t):
+        return "cartel" in t or not re.search(r"\b(?:per data di|foglio|excel|tabela|colon[ae]|righe|elenco|lista|\w+\.(?:xlsx?|csv|txt|docx?))\b|^\W*ordina\w* (?:i file|le foto|i document\w)", t)   # «ordina le foto per data» e' come si vedono
+    return len(nomi(chiesto)) >= 2 and not re.search(r"\b(?:rinomin\w*|cambi\w*|sostitu\w*|coreg+\w*|scriv\w*|agiorn\w*|aggiorn\w*|traduc\w*)\b", t)
+
+
+def nomi(chiesto) -> list[str]:
+    """Le cartelle che nomina, dove dice di mettere qualcosa: «i moduli in Moduli, le foto in Foto». Non quelle dove le cose stanno adesso."""
+    fuori, testo = [], str(chiesto or "")[:6000]
+    for m in in_ordine._DOVE.finditer(testo):
+        nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
+        prima = liscio(re.split(r"[.;:!?\n]", testo[max(0, m.start() - 160):m.start()])[-1])
+        if re.search(r"\bcartella [\w'-]+(?: [\w'-]+)? (?:dentro|di|in|che sta in|nella|nel)?\s*$", prima) and fuori:   # «nella cartella Carte dentro Cantieri»: e' una sola
+            continue
+        if _STA_LI_PRIMA.search(prima) and not re.search(r"\b(?:mett|spost|port|infil|rimett|vanno|va)\w*\b[^,;:]*$", prima) or _STA_LI_DOPO.match(liscio(testo[m.end():m.end() + 40])):
+            continue
+        if nome and not in_ordine._NON_CARTELLE.match(nome) and liscio(nome) not in {liscio(x) for x in fuori}:
+            fuori.append(nome)
+    return fuori
+
+
+# ---- quello che si sa di ogni file
+
+_RIGA = re.compile(r"(?m)^- (?P<n>[^\n]+?) — (?P<peso>[\d.,]{1,9} ?\w{1,6})(?:, (?P<quando>\d{1,2}/\d{1,2}/\d{4}))?")
+_CARTELLA = re.compile(r"(?m)^- (?P<n>[^\n]+?)/(?: \(|\s*$)")
+_NIENTE = re.compile(r"^(?:scan\w*|scansion\w*|img|image|immagine|dsc\w*|doc|docs|document\w*|file|files|foto|photo|pic|copia|copy|nuovo|nuova|new|untitled|senza|titolo|screenshot|whatsapp|pdf|word|allegato|allegati|attachment|download|definitiv\w*|finale|final|bis|ultim\w*|"
+                     r"attestat\w*|certificat\w*|ricevut\w*|fattur\w*|scontrin\w*|modul\w*|contratt\w*|corso|corsi|bollett\w*|bolla|bolle|letter\w*|verbal\w*|stampa|prova|varie|pagina|page|mail|email)$")
+
+
+def fatti(elenco: str) -> dict[str, tuple[str, str]]:
+    """{nome: (peso, giorno)} dalle righe dell'elenco."""
+    return {m["n"]: (m["peso"].strip(), m["quando"] or "") for m in _RIGA.finditer(str(elenco or ""))}
+
+
+def cartelle_li(elenco: str) -> list[str]:
+    return [m["n"] for m in _CARTELLA.finditer(str(elenco or ""))][:60]
+
+
+def e_questa(chiesto, cartella: str) -> bool:
+    """La cartella di cui parla: una sua parola sta nella richiesta («Uncinetto», «Scaricati» per Download). Se la richiesta non ne nomina nessuna, va bene quella che sta guardando."""
+    ultima, detto = liscio(re.split(r"[\\/]", str(cartella or "").rstrip("\\/"))[-1]), liscio(chiesto)
+    if re.fullmatch(r"downloads?|scaricati|desktop|scrivania|documenti|documents", ultima):
+        return bool(re.search(r"\b(?:download|scaricat|scaricament)" if ultima.startswith(("down", "scar")) else r"\b(?:desktop|scrivania)" if ultima.startswith(("desk", "scri")) else r"\bdocument", detto))
+    parole = [p for p in re.findall(r"[^\W_]{3,}", ultima) if p not in ("cartella", "della", "delle", "dei", "del")]
+    return any(p[:max(4, len(p) - 1)] in detto for p in parole) or not re.search(r"\bcartell[ae]\s+[«\"“]?(?-i:[A-ZÀ-Ý])", str(chiesto or ""))
+
+
+def muti(file: list[str], leggibile) -> list[str]:
+    """Quelli che dal nome non dicono niente («scan0021.pdf», «attestato (2).pdf»): si guarda dentro."""
+    return [f for f in file if leggibile(f) and not any(len(p) >= 3 and not _NIENTE.match(p) for p in re.findall(r"[^\W\d_]+", liscio(f.rpartition(".")[0])))]
+
+
+# ---- la domanda
+
+_COSA_FARE = """L'utente vuole che i file di una cartella siano divisi in piu' cartelle. Il tuo compito e' uno solo: dire di OGNI file in che cartella va, seguendo le parole dell'utente.
+Rispondi solo con una riga per file, nello stesso ordine, scritta cosi':
+numero = nome della cartella
+Regole:
+- i nomi delle cartelle sono quelli che ha detto l'utente. Se ha chiesto «una cartella per ogni...», il nome e' quello della persona, dell'anno o della cosa di quel file, scritto sempre nello stesso modo;
+- un'eccezione dell'utente vale piu' della regola generale («ma quelli di... vanno in...», «anche se...»);
+- scrivi RESTA se l'utente ha detto di non toccarlo, di lasciarlo dov'e', o se non c'entra con nessuna cartella;
+- scrivi ? se da quello che vedi non si puo' capire. Non tirare a indovinare.
+Niente altro: ne' spiegazioni, ne' titoli."""
+
+
+def _breve(t, n: int) -> str:
+    t = " ".join(str(t or "").split())
+    return t if len(t) <= n else t[:n].rstrip() + "…"
+
+
+def domanda(chiesto, cartella: str, file: list[str], elenco: str = "", testi: dict | None = None, fra: dict | None = None) -> list[dict]:
+    """I messaggi per l'AI. fra: {file: [cartelle]} quando si tratta solo di scegliere fra due."""
+    sa, testi, la = fatti(elenco), testi or {}, cartelle_li(elenco)
+    righe = []
+    for i, f in enumerate(file, 1):
+        peso, quando = sa.get(f, ("", ""))
+        righe.append(f"{i}. {f}" + (f" ({', '.join(x for x in (peso, quando) if x)})" if peso or quando else "") + (f" — dentro c'e' scritto: «{_breve(testi[f], 260)}»" if testi.get(f) else "")
+                     + (f" — scegli fra: {' / '.join(fra[f])}" if fra and fra.get(f) else ""))
+    return [{"role": "system", "content": _COSA_FARE},
+            {"role": "user", "content": f"L'UTENTE HA CHIESTO:\n{_breve(chiesto, 3000)}\n\nLA CARTELLA: {cartella}" + (f"\nCARTELLE CHE CI SONO GIA' LI' DENTRO: {', '.join(la)}" if la else "") + f"\n\nI FILE ({len(file)}):\n" + "\n".join(righe)
+             + f"\n\nAdesso le {len(file)} righe, «numero = cartella»:"}]
+
+
+# ---- la risposta
+
+_NUMERO = re.compile(r"[^\w\n]{0,6}+(\d{1,3})(?!\d)")
+_UGUALE = re.compile(r"=>|->|[=→]")
+_ORNAMENTI = re.compile(r"^[\s«\"“”'*`_/\\]+|[\s»\"“”'*`_./\\]+$")
+
+
+def scelte(risposta, file: list[str]) -> dict[str, str]:
+    """{file: cartella}, RESTA o «?». Un numero detto due volte in modo diverso non vale."""
+    fuori: dict[str, str] = {}
+    for riga in str(risposta or "")[:20000].splitlines()[:600]:
+        if not (m := _NUMERO.match(riga[:400])) or not 1 <= (n := int(m[1])) <= len(file):
+            continue
+        resto = riga[m.end():400].strip()
+        if u := _UGUALE.search(resto):
+            detta = resto[u.end():]
+        elif resto[:1] in tuple(":.)-") or resto[:3] == "**:":
+            detta = resto.lstrip("*:.)- ")
+        else:
+            continue
+        c = _ORNAMENTI.sub("", re.sub(r"(?i)^(?:nella |in )?cartella\s+", "", _ORNAMENTI.sub("", detta)))
+        if not c:
+            if "?" not in detta:
+                continue
+            c = _NON_SO
+        f = file[n - 1]
+        c = RESTA if liscio(c) in ("resta", "restano", "resta li", "resta dov'e", "non toccare", "nessuna", "lascia") else c
+        fuori[f] = c if fuori.get(f, c) == c else _NON_SO
+    return fuori
+
+
+def _parole(t) -> list[str]:
+    return re.findall(r"[^\W_]+", liscio(t))
+
+
+_LEGANO = frozenset("di del della dello dei degli delle e ed a da in il lo la i gli le per con d l and of the".split())
+
+
+def _ammessa(nome: str, chiesto, f: str, testo: str, quando: str, esistono: list[str]) -> bool:
+    """Un nome di cartella vero: ogni sua parola l'ha detta l'utente, o sta nel file, o e' una cartella che c'e' gia'."""
+    if len(nome) > 80 or liscio(nome) in {liscio(x) for x in esistono}:
+        return len(nome) <= 80
+    parole, detto, suo = [p for p in _parole(nome) if p not in _LEGANO], _parole(chiesto), set(_parole(f)) | set(_parole(testo)) | set(re.findall(r"\d+", quando))
+    if not parole:
+        return False
+    radici = {in_ordine._radice(p) for p in detto} | set(detto)
+    mesi = {m for m in _MESI if quando and int(quando.split("/")[1]) == _MESI.index(m) + 1}
+    return all(p in suo or p in mesi or in_ordine._radice(p) in radici or any(len(p) >= 4 and d.startswith(p[:max(4, len(p) - 2)]) for d in detto) or p.isdigit() and any(p in x for x in suo) for p in parole)
+
+
+_MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
+
+
+def controllate(chiesto, dette: dict[str, str], elenco: str = "", testi: dict | None = None) -> dict[str, str]:
+    """Le stesse, con i nomi che non si sa da dove vengono cambiati in «?», e lo stesso nome scritto sempre uguale («bruni marco» e «Marco Bruni»)."""
+    sa, testi, la = fatti(elenco), testi or {}, cartelle_li(elenco)
+    buone = {f: c if c in (RESTA, _NON_SO) or all(_ammessa(x, chiesto, f, testi.get(f, ""), sa.get(f, ("", ""))[1], la) for x in re.split(r"[\\/]", c)) else _NON_SO for f, c in dette.items()}
+    modi: dict[tuple, dict[str, int]] = {}
+    for c in buone.values():
+        if c not in (RESTA, _NON_SO):
+            modi.setdefault(tuple(sorted(_parole(c))), {}).setdefault(c, 0)
+            modi[tuple(sorted(_parole(c)))][c] += 1
+    come = {k: next((x for x in la if liscio(x) in {liscio(y) for y in v}), max(v, key=lambda x: (v[x], x[:1].isupper(), x))) for k, v in modi.items()}   # noqa: B023
+    return {f: c if c in (RESTA, _NON_SO) else come[tuple(sorted(_parole(c)))] for f, c in buone.items()}
+
+
+def d_accordo(una: dict[str, str], altra: dict[str, str]) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """(quelli detti uguali, {file: [le due cartelle]} per gli altri). Chi in una non c'e', o e' «?», non e' d'accordo."""
+    sicuri, no = {}, {}
+    for f in {**una, **altra}:
+        a, b = una.get(f, _NON_SO), altra.get(f, _NON_SO)
+        if a != _NON_SO and sorted(_parole(a)) == sorted(_parole(b)):
+            sicuri[f] = a
+        else:
+            no[f] = list(dict.fromkeys(x for x in (a, b) if x != _NON_SO))
+    return sicuri, no
+
+
+# ---- dal principio alla fine
+
+def d_arrivo(chiesto, ultima: str) -> bool:
+    """«Foto», in «le foto in Foto, i PDF in Carte»: li' le cose ci vanno. «Butto tutto nella cartella Lana… fai le cartelle dentro Lana»: li' ci sono gia'."""
+    tutte = [liscio(x) for x in nomi(chiesto)]
+    if liscio(ultima) not in tutte:
+        return False
+    volte = len(re.findall(rf"(?<!\w){re.escape(liscio(ultima))}(?!\w)", re.sub(r"\s+", " ", liscio(chiesto))))
+    return tutte[0] != liscio(ultima) or volte < 2 and not re.search(rf"\bcartella\s+[«\"“]?{re.escape(liscio(ultima))}\b", liscio(chiesto))
+
+
+def serve(stato: dict, chiesto, elenco: str) -> bool:
+    """Questa e' la cartella da dividere, e le regole prese dalle parole non bastano per tutti i suoi file."""
+    cartella, file = nomi_da_esempio.nell_elenco(elenco)
+    if not cartella or not 3 <= len(file) <= MASSIMO or "\n… altri " in str(elenco) or cartella in stato.setdefault("in_quale", []) or not vuole(chiesto) or not e_questa(chiesto, cartella):
+        return False
+    if d_arrivo(chiesto, re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]) or any(cartella.startswith(x.rstrip("\\/") + "/") for x in stato["in_quale"]):   # sta guardando una di quelle nuove
+        return False
+    o = stato.get("in_ordine") or {}
+    return not (o.get("cartella") == cartella and o.get("con_regole") and len(in_ordine.regole(chiesto)) >= 2 and set(file) <= {*o.get("va_in", {}), *o.get("fermi", [])})
+
+
+async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """({file: cartella o RESTA}, {file: [cartelle fra cui non si sa]}). leggi: apre dei file, e torna {nome: quello che c'e' scritto}. chiedi: la domanda all'AI (messaggi, quanto puo' scrivere)."""
+    cartella, file = nomi_da_esempio.nell_elenco(elenco)
+    stato.setdefault("in_quale", []).append(cartella)
+
+    async def di(quali: list[str], fra=None) -> dict[str, str]:
+        detto = await chiedi(domanda(chiesto, cartella, quali, elenco, testi, fra), 400 + 18 * len(quali))
+        return controllate(chiesto, scelte(detto, quali), elenco, testi)
+
+    o = stato.get("in_ordine") or {}
+    una = {**dict(o.get("va_in") or {}), **{f: RESTA for f in o.get("fermi") or []}} if o.get("cartella") == cartella and o.get("con_regole") else {}   # quello che si e' capito dalle parole e' gia' un parere
+    pezzi = [file[i:i + INSIEME] for i in range(0, len(file), INSIEME)]
+    risposte = await asyncio.gather(*(di(x) for x in pezzi), *(di(x[::-1]) for x in pezzi if not una))
+    prima = {f: c for r in risposte[:len(pezzi)] for f, c in r.items()}
+    seconda = {f: c for r in risposte[len(pezzi):] for f, c in r.items()}
+    if una:
+        seconda = {**{f: c for f, c in prima.items() if f not in una}, **una}   # di quelli che le parole non dicono c'e' un parere solo
+    elif not seconda or not prima:   # ha risposto una volta sola
+        prima = seconda = prima or seconda
+    sicuri, no = d_accordo(prima, seconda)
+    no = {f: c for f, c in no.items() if f in file} | {f: [] for f in file if f not in sicuri and f not in no}
+    if no and sicuri and len(no) <= INSIEME:
+        testi.update(await leggi([f for f in no if f not in testi]))
+        terza = await di(list(no), {f: [*c, *([] if RESTA in c else [RESTA])] for f, c in no.items() if c})
+        for f, c in terza.items():
+            if c != _NON_SO and (not no.get(f) or c == RESTA or sorted(_parole(c)) in [sorted(_parole(x)) for x in no[f]]):
+                sicuri[f] = c
+                no.pop(f, None)
+    dove = {tuple(_parole(c)) for c in sicuri.values() if c != RESTA}
+    if len(dove) < 2 and len(file) >= 6 or not dove:   # tutti nello stesso posto: non ha capito
+        return {}, {}
+    return sicuri, no

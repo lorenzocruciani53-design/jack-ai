@@ -112,6 +112,9 @@ from . import da_non_scrivere  # «[Nome azienda]», la firma di chi non c'entra
 from . import al_posto_suo  # il passo che manca, quando l'app sa gia' qual e'
 from . import per_codice  # «quanti pezzi in tutto di ogni articolo», su piu' documenti: le somme le fa l'app
 from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto suo, e nessuno dimenticato
+from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
+from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
+from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
 from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
@@ -3674,9 +3677,13 @@ async def chat_completion(
     for q, trovato in sul_mercato:
         await _metti_la_ricerca(stato, q, trovato)
 
-    guarda = al_posto_suo.primo_sguardo(stato) if tools else None   # «è nel programma del noleggio, quello aperto»: il primo sguardo lo da' l'app, e l'AI comincia con l'elenco davanti
+    guarda, legge = (al_posto_suo.primo_sguardo(stato), documento_detto.subito(stato)) if tools else (None, None)   # «è nel programma del noleggio, quello aperto»: il primo sguardo lo da' l'app, e l'AI comincia con l'elenco davanti
+    if legge and not (guarda and guarda[0] == legge[0]):   # «le guide stanno in guide gennaio.docx, mettile nel programma»: tutti e due, prima il documento (26/12/2026)
+        guarda, legge = legge, guarda
+    else:
+        legge = None
     try:
-        data = {"choices": [{"message": al_posto_suo.messaggio(stato, guarda)}]} if guarda else await _chiama_con_riserve(messages, model, tools=tools)
+        data = {"choices": [{"message": al_posto_suo.messaggio(stato, guarda, altre=[legge] if legge else ())}]} if guarda else await _chiama_con_riserve(messages, model, tools=tools)
         supporta_tool = True
     except AIRouterError as exc:
         # Ripiego senza strumenti SOLO se l'errore può dipendere dal function
@@ -4283,6 +4290,7 @@ def _racconta_le_tappe(stato: dict) -> dict:
     if mostra := getattr(_EVENTI.get(), "a_tappe", None):
         _EVENTI.set(mostra)
     _ricorda_chi_ha_risposto(stato.get("conv_id") or "")
+    documento_detto.ricorda(stato)
     if stato.get("schermo_usato"):
         asyncio.create_task(fine_schermo(stato["username"], stato.get("conv_id") or ""))
     stato["quaderno"].passi = [*(stato.get("passi_prima") or []), *stato["quaderno"].passi]
@@ -5457,7 +5465,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             totali_insieme.segna(stato, estranei.intera(stato), {str(esito.get("dove") or ""): "" if esito.get("a_meta") else esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
-            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + _righe_pronte(stato)
+            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + _righe_pronte(stato)
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5633,18 +5641,35 @@ async def _numerati(stato: dict, pc: dict, a: dict, v: dict, elenco: str, li: st
 async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     """Sotto l'elenco di una cartella da mettere in ordine: i file gia' divisi con le regole dell'utente. Quelli che dal nome non dicono niente si leggono (25/12/2026)."""
     chiesto = estranei.intera(stato)
-    if not in_ordine.vuole(chiesto):
+    if not (in_ordine.vuole(chiesto) or in_quale_cartella.vuole(chiesto)):
         return ""
     cartella, file = nomi_da_esempio.nell_elenco(testo)
-    quali, testi = in_ordine.da_leggere(chiesto, file, bool(stato.get("legge_foto"))), {}
-    for i in range(0, len(quali), 12):
-        esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": cartella, "file": quali[i:i + 12]}, attesa=40)
-        for d in esito.get("documenti") or ([esito] if esito.get("dati") else []):
-            try:
-                testi[str(d.get("nome"))] = (await _parole_di(d))[0][:2000].strip()
-            except (attachments.AttachmentError, ValueError, KeyError):
-                testi[str(d.get("nome"))] = ""
-    return in_ordine.sotto_l_elenco(stato, chiesto, testo, testi)
+
+    async def leggi(quali: list[str]) -> dict[str, str]:
+        letti: dict[str, str] = {}
+        for i in range(0, min(len(quali), 24), 12):
+            esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", {"azione": "leggi", "cartella": cartella, "file": quali[i:i + 12]}, attesa=40)
+            for d in esito.get("documenti") or ([esito] if esito.get("dati") else []):
+                try:
+                    letti[str(d.get("nome"))] = (await _parole_di(d))[0][:2000].strip()
+                except (attachments.AttachmentError, ValueError, KeyError):
+                    letti[str(d.get("nome"))] = ""
+        return letti
+    foto = bool(stato.get("legge_foto"))
+    testi = await leggi(in_ordine.da_leggere(chiesto, file, foto))
+    dalle_parole = in_ordine.sotto_l_elenco(stato, chiesto, testo, testi)
+    if not in_quale_cartella.serve(stato, chiesto, testo):
+        return dalle_parole
+    si_legge = lambda f: dentro_i_documenti.leggibile(f, foto)  # noqa: E731
+    muti = [f for f in (list(filter(si_legge, file)) if dentro_i_documenti.serve(chiesto) else in_quale_cartella.muti(file, si_legge)) if f not in testi]
+    testi.update(await leggi(muti))
+    try:   # le parole non bastano: di ogni file, in che cartella va? Una domanda sola a parte, non in mezzo al lavoro (26/12/2026)
+        va_in, dubbi = await in_quale_cartella.dividi(stato, chiesto, testo, testi, lambda quali: leggi(list(filter(si_legge, quali))),
+                                                      lambda m, gettoni: _una_riga(m, _solo_riservate(stato), in_quale_cartella.TEMPO, gettoni))
+    except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, il lavoro si fa come prima
+        print(f"[in quale cartella] saltato: {type(exc).__name__}")
+        return dalle_parole
+    return in_ordine.con_queste(stato, chiesto, testo, va_in, dubbi, testi) or dalle_parole if va_in else dalle_parole
 
 
 async def _le_versioni(stato: dict, pc: dict, leggere: dict) -> str:
@@ -5779,7 +5804,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
         dentro_i_documenti.segna(stato, pezzo, interi, {str(d.get("dove") or "") for d in tutti if d.get("a_meta")})
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
-            + giorno_per_giorno.nota(stato, chiesto) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
+            + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
              + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + estranei.RICORDA
 
 
@@ -8324,6 +8349,7 @@ async def _non_c_e(stato: dict, nomi: list[str]) -> str:
 
 async def _finale(stato: dict, msg: dict) -> dict:
     _ricorda_chi_ha_risposto(stato.get("conv_id") or "")
+    documento_detto.ricorda(stato)
     if stato.get("schermo_usato"):
         asyncio.create_task(fine_schermo(stato["username"], stato.get("conv_id") or ""))
     _mostra_da_solo(stato)

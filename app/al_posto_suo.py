@@ -378,10 +378,10 @@ FATTO_DALL_APP = ("(Controllo automatico di Jack, non dell'utente) Quello che st
                   "tutto quello che ha chiesto l'utente; se manca ancora qualcosa vai avanti adesso coi tuoi strumenti. L'utente vede solo l'ultima risposta: rimettici anche quello che gli avevi gia' trovato.")
 
 
-def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "") -> dict:
-    """La chiamata dell'app, scritta come quelle dell'AI."""
+def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "", altre=()) -> dict:
+    """La chiamata dell'app, scritta come quelle dell'AI. altre: quelle da fare subito dopo, nello stesso giro."""
     stato["dall_app"] = stato.get("dall_app", 0) + 1
-    tutte = [(fai[0], a) for a in da_riga_a_campi.insieme(stato, fai[1])] if fai[0] == "pc_passi" else [fai]
+    tutte = [*([(fai[0], a) for a in da_riga_a_campi.insieme(stato, fai[1])] if fai[0] == "pc_passi" else [fai]), *altre]
     stato.setdefault("fatte_dall_app", []).extend([fai, *(c for c in tutte if c != fai)])
     return {"role": "assistant", "content": detto or "", "tool_calls": [{"id": "".join(random.choices(string.ascii_letters + string.digits, k=9)), "type": "function", "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}} for n, a in tutte]}
 

@@ -290,7 +290,7 @@ for valore, dentro in (("", "partono da soli: «Copie di sicurezza», «Security
     t = pc_strumenti.sistema("avvio", valore)["testo"]
     ver(dentro in t, f"avvio, «{valore}»: {dentro[:60]}", t)
 r, ricevute, letto = parla("riordina il desktop", [[("pc_impostazioni", {"cosa": "avvio", "valore": "togli Copie di sicurezza"})], "Fatto."])
-ver("NON FATTO" in letto[-1] and "si aprono da soli" in letto[-1], "chi parte da solo non si tocca, se l'utente non ne ha parlato", letto[-1][-300:])
+ver(any("NON FATTO" in x and "si aprono da soli" in x for x in letto), "chi parte da solo non si tocca, se l'utente non ne ha parlato", letto[-1][-300:])
 FINTE += [{"nome": "Note Rapide", "comando": "noterapide.exe", "accesa": True, "tutti": False}]
 ver("puo' essere" in pc_strumenti.sistema("avvio", "togli note")["testo"], "due che si somigliano: chiede quale")
 for detto, voglio in ((AVVIO, "togli Note Verdolini"), ("Non voglio più che Skype parta all'avvio", "togli Skype"), ("Disattiva Teams all'avvio di Windows", "togli Teams"), ("Fai partire Spotify quando accendo il computer", "metti Spotify"),

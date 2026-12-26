@@ -571,7 +571,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"messaggi|messaggio|whatsapp|telegram|sms", r"posta_scrivi|posta_a_tanti|team_scrivi|_mandato"),
     (r"promemoria|sveglia|sveglie|chiamata|ricordami|avvisami|svegliami|chiamami",
      r"crea_promemoria|elimina_promemoria|chiamami|programma_ripasso|programma_diario"),
-    (r"evento|eventi|calendario|agenda|appuntamento|appuntamenti", r"calendario_crea"),
+    (r"evento|eventi|calendario|agenda|appuntamento|appuntamenti", r"calendario_crea|_nel_documento"),
     (r"file|documento|documenti|pdf|word|excel|foglio|fogli|presentazione|presentazioni|powerpoint|slide",
      r"crea_file|crea_presentazione|documento_crea|(?:scrivi|modifica|elimina|ripristina)_file(?:_progetto)?|"
      r"team_documenti|team_schede|pc_salva_disegni|pc_file_cambia|pc_foglio|_media"),
@@ -581,8 +581,8 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
      r"ricorda_informazione|dimentica_informazione|ricorda_cosa|dimentica_cosa"),
     (r"registro", r"registra_nel_registro|elimina_dal_registro"),
     (r"nota|(?<!blocco\s)note|appunti|appunto|diario|onenote",
-     r"note_crea|scrivi_diario|programma_diario|ricorda_informazione|ricorda_cosa|registra_nel_registro"),
-    (r"attivit[aà]|cose da fare|to-?do", r"attivita_aggiungi|attivita_fatta"),
+     r"note_crea|scrivi_diario|programma_diario|ricorda_informazione|ricorda_cosa|registra_nel_registro|_nel_documento"),
+    (r"attivit[aà]|cose da fare|to-?do", r"attivita_aggiungi|attivita_fatta|_nel_documento"),
     (r"immagine|immagini|foto|disegno|disegni|video",
      r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
      r"crea_presentazione|documento_crea|pc_disegna_foto|pc_disegna_testo|pc_salva_disegni|pc_file_cambia|pc_foglio|pc_impostazioni|_media"),
@@ -855,6 +855,8 @@ def _azioni_fatte(stato: dict) -> set[str]:
         fatte.add("_mandato")
     if stato.get("media"):
         fatte.add("_media")
+    if {"cambia_testo", "sposta_righe", "foglio"} & set(stato.get("fatto_ai_file") or ()):   # «sposta Marini alle 17» in agenda.txt: l'appuntamento e' una riga del suo documento, e l'ha spostato davvero (26/12/2026)
+        fatte.add("_nel_documento")
     return fatte | set(stato.get("fatte_qui") or ())  # fatte_qui: le azioni di un lavoro gia' finito (onesta_fuori_chat)
 
 
@@ -1702,7 +1704,12 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     # si tiene quello vero.
     di_jack = citazioni.senza_citazioni(_senza_letture(stato, testo_in_chat.senza_il_testo(testo) if lavoro else testo))
     invio = _sull_invio(stato, di_jack)[0]
-    falsa = lambda t: _frase_a_vuoto(stato, t, lavoro) or (invio and invio in " ".join(t.split()))  # noqa: E731
+    viste: dict = {}   # la stessa riga ripetuta seimila volte si guarda una volta sola
+
+    def falsa(t):
+        if t not in viste:
+            viste[t] = _frase_a_vuoto(stato, t, lavoro) or (invio and invio in " ".join(t.split()))
+        return viste[t]
     bugia = ""
     for riga, sua in zip(testo.split("\n"), di_jack.split("\n")):
         if riga.lstrip().startswith("```"):

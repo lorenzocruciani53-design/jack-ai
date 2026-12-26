@@ -1,0 +1,152 @@
+"""«Gli schemi in Schemi, ma le cose da neonato in Neonato, che siano schemi o foto non importa»: diciassette file di tre generi erano finiti tutti in «Schemi», e la lista che doveva restare li' spostata anche lei.
+Adesso di ogni file si chiede a un'AI in che cartella va, due volte, e gli spostamenti li prepara l'app (app/in_quale_cartella.py, 26/12/2026)."""
+from casa_finta import DOC, R, SC, fine, leggi, pulita, stato, usa, ver  # noqa: I001 - per prima: vuota le chiavi
+
+import json
+import re
+
+from app import in_ordine as O
+from app import in_quale_cartella as Q
+
+LANA = ("Da tre anni butto tutto nella cartella Lana che ho sul desktop. Vorrei che gli schemi, cioè i PDF, andassero in una cartella Schemi, le foto in una cartella Foto e gli appunti in una cartella Appunti. Le cose da neonato però, cioè "
+        "le scarpine e i bavaglini, le voglio per conto loro: mettile tutte in una cartella Neonato, che siano schemi, foto o appunti non importa. Quelli che finiscono con «da rifare» vanno in Da rifare, anche se sono da neonato. "
+        "La lista dei gomitoli lasciala dov'è, e la cartella Mercatino non toccarla. Le cartelle nuove falle dentro Lana, e quello che non ti ho nominato lascialo lì.")
+DOVE = {"borsa schema.pdf": "Schemi", "presina schema.pdf": "Schemi", "borsa foto.jpg": "Foto", "presina foto.png": "Foto", "borsa appunti.txt": "Appunti", "scarpine schema.pdf": "Neonato", "scarpine foto.jpg": "Neonato",
+        "bavaglino appunti.txt": "Neonato", "borsa appunti da rifare.txt": "Da rifare", "scarpine schema da rifare.pdf": "Da rifare", "lista gomitoli.txt": "RESTA", "punto ventaglio.mp4": "RESTA"}
+DOMANDE = []
+
+
+def risponde(dove, storto=None):
+    """Un'AI che sa rispondere solo a quella domanda. storto: {giro: {file: cartella}} quello che sbaglia la prima, la seconda, la terza volta."""
+    DOMANDE.clear()
+
+    async def riga(messaggi, *_a, **_k):
+        if "in che cartella va" not in messaggi[0]["content"]:
+            return ""
+        DOMANDE.append(messaggi[1]["content"])
+        giro = len(DOMANDE)
+        righe = re.findall(r"(?m)^(\d+)\. (.+?\.\w{3,4})(?: \(|$| — )", messaggi[1]["content"].split("I FILE (")[1])
+        return "\n".join(f"{n} = {(storto or {}).get(giro, {}).get(f, dove(f) if callable(dove) else dove.get(f, '?'))}" for n, f in righe)
+    R._una_riga = riga
+
+
+def lana():
+    pulita()
+    d = SC / "Lana"
+    (d / "Mercatino").mkdir(parents=True)
+    (d / "Mercatino" / "prezzi.txt").write_text("prezzi", encoding="utf-8")
+    for n in DOVE:
+        (d / n).write_text("x", encoding="utf-8")
+    return d
+
+
+def com_e(d):
+    return {f.name: (f.parent.name if f.parent != d else "RESTA") for f in d.rglob("*") if f.is_file()}
+
+
+GIUSTO = {**DOVE, "prezzi.txt": "Mercatino"}
+
+# ---- vuole davvero dividere? E quali cartelle nomina
+for si in (LANA, "fai tre cartelle, Prima, Durante e Dopo, e dividi le foto del cantiere", "una cartella per ognuna di queste quattro cose: farmacia, veterinario, scuola e palestra. Le ricevute sono in Scansioni",
+           "dividile in antipasti, primi e dolci: sono le ricette scansionate della nonna", "Immagini in Foto varie, pdf in Carte, programmi in Installazioni", "mettimi le foto del telefono per anno"):
+    ver(Q.vuole(si), "vuole dividere: " + si[:60])
+for no in ("Dividi il PDF del manuale in tre parti", "Sposta fattura.pdf nella cartella Pagate", "Nella cartella Voli ci sono i biglietti e in Alloggi le conferme: fammi un programma", "Rinomina «Varie» in «Nonna» e «Varie 2» in «Lettere»",
+           "Quante cartelle ho sul desktop?", "si può dividere la multa in tre rate?", "Ho messo le foto in Mare e in Montagna, dove sono quelle del lago?", "", None, 7):
+    ver(not Q.vuole(no), "non lo vuole: " + str(no)[:60], Q.nomi(no))
+
+# ---- la risposta, scritta in tanti modi, e quella che non vale
+F = ["a schema.pdf", "b foto.jpg", "c.txt"]
+for r, atteso in (("1 = Schemi\n2 = Foto\n3 = RESTA", ["Schemi", "Foto", "RESTA"]), ("1. a schema.pdf → «Schemi»\n2. b foto.jpg -> Foto\n3. c.txt = resta", ["Schemi", "Foto", "RESTA"]), ("**1** = cartella Schemi\n2: Foto\n3) ?", ["Schemi", "Foto", "?"]),
+                  ("1 = Schemi\n1 = Foto\n9 = Foto", ["?"]), ("Ecco le cartelle.", []), ("", []), (None, [])):
+    s = Q.scelte(r, F)
+    ver(list(s.values()) == atteso, f"si legge: {str(r)[:40]!r}", s)
+E = "PC1: Desktop/Lana (C:\\x\\Lana): 1 cartella, 3 file.\n- a schema.pdf — 875 byte, 26/12/2026 05:04\n- b foto.jpg — 2,1 MB, 11/05/2023 09:00\n- c.txt — 1 KB, 02/03/2024 10:00\n- Vecchie cose/ (3 file)\n"
+ver(Q.fatti(E)["b foto.jpg"] == ("2,1 MB", "11/05/2023") and Q.cartelle_li(E) == ["Vecchie cose"], "peso e giorno di ogni file", Q.fatti(E))
+ver(Q.controllate("gli schemi in Schemi", {"a schema.pdf": "schemi", "b foto.jpg": "Lana e fili", "c.txt": "vecchie cose"}, E) == {"a schema.pdf": "schemi", "b foto.jpg": "?", "c.txt": "Vecchie cose"}, "un nome che non viene da nessuna parte non vale")
+ver(Q.controllate("una cartella per anno", {"b foto.jpg": "2023", "c.txt": "2021"}, E) == {"b foto.jpg": "2023", "c.txt": "?"}, "l'anno viene dal giorno del file")
+ver(set(Q.controllate("una cartella per ogni operaio", {"a schema.pdf": "Marco Bruni", "b foto.jpg": "Bruni Marco", "c.txt": "Marco Bruni"}, E, {f: "MARCO BRUNI ha fatto il corso" for f in F}).values()) == {"Marco Bruni"}, "lo stesso nome scritto sempre uguale")
+
+# ---- tutta la strada: l'elenco, la domanda, gli spostamenti
+d = lana()
+risponde(DOVE)
+s = stato(LANA)
+r = leggi(s, azione="elenca", cartella="Desktop/Lana")
+ver("file per file" in r and len(DOMANDE) == 2 and "Mercatino" in DOMANDE[0] and "lista gomitoli.txt" in r.split("Restano dove sono")[1], "due domande, e le chiamate pronte", r[-900:])
+for nome, a in list(s["da_fare_lei"]):
+    usa(s, nome, **a)
+ver(com_e(d) == GIUSTO, "ognuno al posto suo", {k: v for k, v in com_e(d).items() if GIUSTO.get(k) != v})
+ver(O.manca(s, "Fatto: ho diviso tutto.") == "" and O.verita(s) == "", "e alla fine non manca niente", O.manca(s, "Fatto."))
+r = leggi(s, azione="elenca", cartella="Desktop/Lana")
+ver(len(DOMANDE) == 2, "la stessa cartella non si chiede due volte", len(DOMANDE))
+
+# ---- una volta sbaglia: dove le due risposte non vanno d'accordo si chiede di nuovo, solo di quelli
+d = lana()
+risponde(DOVE, {1: {"scarpine schema.pdf": "Schemi", "lista gomitoli.txt": "Appunti"}})
+s = stato(LANA)
+r = leggi(s, azione="elenca", cartella="Desktop/Lana")
+ver(len(DOMANDE) == 3 and "I FILE (2)" in DOMANDE[2] and "scegli fra: " in DOMANDE[2], "la terza domanda e' solo sui due in dubbio", DOMANDE[-1][-500:])
+for nome, a in list(s["da_fare_lei"]):
+    usa(s, nome, **a)
+ver(com_e(d) == GIUSTO, "e finiscono al posto giusto", {k: v for k, v in com_e(d).items() if GIUSTO.get(k) != v})
+
+# ---- sbaglia sempre in modo diverso: quello resta li', e si dice
+d = lana()
+risponde(DOVE, {1: {"punto ventaglio.mp4": "Foto"}, 2: {"punto ventaglio.mp4": "RESTA"}, 3: {"punto ventaglio.mp4": "?"}})
+s = stato(LANA)
+r = leggi(s, azione="elenca", cartella="Desktop/Lana")
+ver("non si capisce dove vanno: «punto ventaglio.mp4»" in r and not any("ventaglio" in json.dumps(a) for _n, a in s["da_fare_lei"]), "quello che non si capisce non si sposta", r[-500:])
+
+# ---- tutto nella stessa cartella: non ha capito, e non si propone niente
+d = lana()
+risponde(lambda f: "Schemi")
+s = stato(LANA)
+r = leggi(s, azione="elenca", cartella="Desktop/Lana")
+ver("DIVISI" not in r and not s.get("da_fare_lei"), "tutti in «Schemi» non vale", r[-300:])
+for muta in ("", "Mi dispiace, non posso aiutarti.", "1 = Astronavi\n2 = Astronavi"):
+    d = lana()
+
+    async def zitta(*_a, muta=muta, **_k):
+        return muta
+    R._una_riga = zitta
+    r = leggi(stato(LANA), azione="elenca", cartella="Desktop/Lana")
+    ver("DIVISI" not in r and "lista gomitoli.txt" in r, f"se non risponde bene l'elenco resta quello: {muta[:20]!r}", r[-200:])
+
+
+async def rotta(*_a, **_k):
+    raise RuntimeError("giu'")
+R._una_riga = rotta
+ver("lista gomitoli.txt" in leggi(stato(LANA), azione="elenca", cartella="Desktop/Lana"), "e se cade, pure")
+
+# ---- l'AI parte da sola senza guardare, e mette tutto insieme
+d = lana()
+risponde(DOVE)
+r = usa(s := stato(LANA), azione="sposta", cartella="Desktop/Lana", file=["*.pdf", "*.txt"], **{"in": "Desktop/Lana/Schemi"})
+ver(r.startswith("NON SPOSTATO") and "va in «Neonato»" in r and com_e(d) == {**dict.fromkeys(DOVE, "RESTA"), "prezzi.txt": "Mercatino"}, "si ferma prima, con le chiamate giuste", r[:700])
+
+# ---- i nomi non dicono niente: si guarda dentro
+CORSI = ("Nei Documenti c'è la cartella Attestati, con i corsi dei miei operai. I file hanno nomi che non dicono niente, bisogna aprirli. Dentro Attestati fammi una cartella per ogni persona, con nome e cognome, e spostaci dentro i suoi.")
+GENTE = {"scan0021.txt": "Marco Bruni", "attestato (2).txt": "Marco Bruni", "doc-4471.txt": "Michela Bruni", "IMG_0098.txt": "Michela Bruni", "corso.txt": "Denis Galli", "calendario corsi.txt": "RESTA"}
+pulita()
+d = DOC / "Attestati"
+d.mkdir(parents=True)
+for i, (n, chi) in enumerate(GENTE.items()):
+    (d / n).write_text("Calendario dei corsi 2027" if chi == "RESTA" else f"Si attesta che {chi.upper()} ha frequentato il corso {i}" if i % 2 else f"Partecipante: {' '.join(chi.split()[::-1])}\nCorso {i}", encoding="utf-8")
+risponde(GENTE, {1: {"attestato (2).txt": "Bruni Marco"}})
+s = stato(CORSI)
+r = leggi(s, azione="elenca", cartella="Documenti/Attestati")
+ver("MARCO BRUNI" in DOMANDE[0] or "Bruni Marco" in DOMANDE[0], "nella domanda c'e' quello che sta scritto dentro", DOMANDE[0][-700:])
+for nome, a in list(s["da_fare_lei"]):
+    usa(s, nome, **a)
+ver(com_e(d) == GENTE, "una cartella per persona, col nome scritto sempre uguale", com_e(d))
+
+# ---- le regole facili restano senza domande
+pulita()
+d = SC / "Varie"
+d.mkdir(parents=True)
+for n in ("mare.jpg", "monte.png", "conto.pdf", "bolletta.pdf"):
+    (d / n).write_text("x", encoding="utf-8")
+risponde({})
+s = stato("Nella cartella Varie sul desktop metti le foto in Foto e i PDF in Carte.")
+r = leggi(s, azione="elenca", cartella="Desktop/Varie")
+ver(not DOMANDE and "DIVISI DALL'APP con le regole" in r, "«le foto in Foto e i PDF in Carte» non ha bisogno di nessuno", (len(DOMANDE), r[-300:]))
+fine()

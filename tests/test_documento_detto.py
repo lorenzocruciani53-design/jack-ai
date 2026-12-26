@@ -1,0 +1,68 @@
+"""«Rita mi ha lasciato nei Documenti guide gennaio.docx: inserisci le guide nel programma»: il foglio nessuno lo leggeva, e l'AI provava ad aprirlo con un Word che non c'era. E «quello dal notaio, il 21», detto dopo «quale Marini?»:
+dell'agenda letta un minuto prima non restava niente, e Jack ha detto «ho spostato» senza averla toccata (app/documento_detto.py, app/ora_nella_riga.py, 26/12/2026)."""
+from casa_finta import DOC, SC, fine, jack, pulita, ver  # noqa: I001 - per prima: vuota le chiavi
+
+import json
+
+from app import documento_detto as D
+from app import ora_nella_riga as O
+from app import vuole_fare as V  # noqa: F401
+from strumenti_doc import word
+
+# ---- di quali documenti serve quello che c'e' dentro
+for detto, voluti in (("Rita mi ha lasciato nei Documenti il foglio con le guide, si chiama guide gennaio.docx. Devi inserirle tutte nel programma dell'autoscuola", ["Documenti/*gennaio.docx"]),
+                      ("Che cosa dice contratto.pdf?", ["contratto.pdf"]), ("Apri relazione.docx e dimmi chi l'ha firmata", ["relazione.docx"]), ("panettone.docx: dimezza tutte le dosi", ["panettone.docx"]),
+                      ("Confronta prestiti.csv con utenti.csv e fammi un elenco di chi ha libri scaduti. Lo chiami solleciti.csv", ["*prestiti.csv", "utenti.csv"]), ("In lista.docx togli la riga del pane", ["lista.docx"]),
+                      ("Read guide.docx and enter the lessons in the driving school program", ["guide.docx"]), ("Trage die Termine aus termine.docx in das Programm ein", ["termine.docx"]),
+                      ("Stampa contratto.pdf", []), ("Sposta relazione.docx in Scuola", []), ("Mettimi relazione.docx sul desktop", []), ("Apri relazione.docx", []), ("Dov'è contratto.pdf?", []), ("Manda contratto.pdf a Marta su WhatsApp", []),
+                      ("Converti relazione.docx in PDF", []), ("Print contract.pdf", []), ("cancella vecchio.docx", []), ("Metti a.pdf e b.pdf in Scuola", []), ("Il file «vecchio nome» chiamalo relazione.docx e basta", []),
+                      ("Salvala in Schede col nome rosso_2024.docx", []), ("crea un file note.txt con dentro la lista della spesa", []), ("che tempo fa domani?", []), ("", []), (None, [])):
+    ver(D.nominati(detto) == voluti, f"{'si legge' if voluti else 'non serve'}: {str(detto)[:70]}", D.nominati(detto))
+
+# ---- l'ora nuova nella riga giusta
+AGENDA = ["AGENDA - GENNAIO 2027", "", "lun 11 - ore 9:30 - ritirare gli occhiali nuovi", "mar 12 - ore 10:00 - Marini, il dentista, per il controllo", "mer 13 - ore 18:00 - riunione a scuola di Pietro",
+          "sab 16 - ore 13:00 - pranzo da Lucia, portare il dolce", "gio 21 - ore 11:00 - Marini, il notaio, per la firma", "ven 22 - ore 15:00 - taglio della siepe", "gio 28 - ore 20:30 - teatro con Agnese"]
+TESTO = "\n".join(AGENDA)
+for detto, riga, ora in (("sposta il pranzo da Lucia all'una e mezza", 5, "13:30"), ("Quello delle 15 spostalo alle 16:30", 7, "16:30"), ("sposta il teatro alle 9", 8, "21:00"), ("la riunione a scuola è spostata alle diciotto e trenta", 4, "18:30"),
+                         ("sposta la siepe alle 16, anzi alle 17", 7, "17:00"), ("sposta l'appuntamento di venerdì 22 alle 14", 7, "14:00"), ("sposta Marini delle 11 alle 17", 6, "17:00"), ("anticipa Marini il dentista alle 9", 3, "9:00")):
+    com_era, com_e, forse = O.cambio(detto, "agenda gennaio.txt", TESTO)
+    ver(com_era == AGENDA[riga] and f"ore {ora} - " in com_e and com_e.split(" - ")[2:] == AGENDA[riga].split(" - ")[2:], f"«{detto}»", (com_era, com_e, forse))
+ver(len(O.cambio("sposta Marini alle 17", "agenda gennaio.txt", TESTO)[2]) == 2, "di Marini ce ne sono due: si chiede")
+for detto in ("a che ora è Marini?", "metti la sveglia alle 7", "sposta tutto alle 17", "aggiungi una visita alle 17", "Rimanda Lucia alle 14 e Agnese alle 21", "sposta il file agenda in Scuola", "sposta la gita alle 9", "", None):
+    ver(O.cambio(detto, "agenda gennaio.txt", TESTO) == ("", "", []), f"non tocca niente: «{detto}»", O.cambio(detto, "agenda gennaio.txt", TESTO))
+
+
+def letto(messaggi):
+    return "\n".join(str(m.get("content")) for m in messaggi if m["role"] == "tool")
+
+
+# ---- una richiesta intera: il documento e' gia' davanti alla prima domanda
+pulita()
+word(DOC / "guide gennaio.docx", "Guide dal 18 al 23 gennaio", [["Giorno", "Ora", "Allievo"], ["lunedì 18", "9:00", "Silvia Conti"], ["mercoledì 20", "11:00", "Sara Conti"]])
+r, volte = jack("Rita mi ha lasciato nei Documenti il foglio con le guide, si chiama guide gennaio.docx. Dimmi quante sono e di chi.", "Sono due: Silvia Conti lunedì 18 alle 9 e Sara Conti mercoledì 20 alle 11.")
+ver("Silvia Conti" in letto(volte[0]) and "Sara Conti" in letto(volte[0]), "il documento nominato e' gia' letto quando l'AI comincia", [m["role"] for m in volte[0]])
+ver(len(volte) <= 2 and "Silvia" in r["reply"], "e basta una domanda", (len(volte), r["reply"]))
+pulita()
+r, volte = jack("Sposta relazione.docx nella cartella Scuola che sta nei Documenti", "Non l'ho trovata.")
+ver("«Documenti/relazione" not in letto(volte[0]), "per spostarlo non si legge", letto(volte[0])[:300])
+
+# ---- la risposta a una domanda di Jack: si rilegge l'agenda, e il cambio e' pronto
+pulita()
+agenda = DOC / "agenda gennaio.txt"
+agenda.write_bytes(("\r\n".join(AGENDA) + "\r\n").encode("utf-8"))
+PRIMA = "Nell'agenda di gennaio, quella nei Documenti, sposta Marini alle 17."
+QUALE = "Nell'agenda ci sono due appuntamenti con Marini: il 12 alle 10 dal dentista e il 21 alle 11 dal notaio. Quale vuoi spostare alle 17?"
+r, volte = jack(PRIMA, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/agenda gennaio.txt"]})], QUALE)
+ver("sono 2: «mar 12" in letto(volte[-1]) and r["reply"].startswith(QUALE) and agenda.read_text(encoding="utf-8").splitlines() == AGENDA, "la prima volta chiede quale, e non tocca niente", (r["reply"], letto(volte[-1])[-500:]))
+storia = [{"role": "user", "content": PRIMA}, {"role": "assistant", "content": QUALE}]
+GIUSTA = [x.replace("11:00", "17:00") if "notaio" in x else x for x in AGENDA]
+r, volte = jack("Quello dal notaio, il 21.", "Ho spostato l'appuntamento dal notaio alle 17.", prima=storia)
+ver("Marini, il notaio" in letto(volte[0]) and '"testo": "gio 21 - ore 17:00 - Marini, il notaio, per la firma"' in letto(volte[0]), "l'agenda e' riletta, col cambio gia' scritto", letto(volte[0])[-700:])
+ver(agenda.read_text(encoding="utf-8").splitlines() == GIUSTA, "l'AI dice «ho spostato» senza farlo: lo fa l'app", agenda.read_text(encoding="utf-8").splitlines())
+ver("notaio" in r["reply"] and "Attenzione" not in r["reply"], "e la risposta e' vera", r["reply"])
+agenda.write_bytes(("\r\n".join(AGENDA) + "\r\n").encode("utf-8"))
+r, volte = jack("Quello dal notaio, il 21.", [("pc_file_cambia", {"azione": "cambia_testo", "file": ["Documenti/agenda gennaio.txt"], "cerca": AGENDA[6], "testo": GIUSTA[6]})], "Fatto: Marini dal notaio adesso è alle 17.", prima=storia)
+ver(agenda.read_text(encoding="utf-8").splitlines() == GIUSTA and len(volte) <= 3, "se la fa l'AI, l'app non la rifa'", (len(volte), agenda.read_text(encoding="utf-8").splitlines()))
+r, volte = jack("grazie mille, perfetto", "Prego!", prima=[*storia, {"role": "user", "content": "Quello dal notaio, il 21."}, {"role": "assistant", "content": "Fatto: Marini dal notaio adesso è alle 17."}])
+ver("AGENDA" not in letto(volte[0]), "a un «grazie» non si rilegge niente", letto(volte[0])[:200])
+fine()

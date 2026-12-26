@@ -378,8 +378,9 @@ def letto(stato: dict, call: dict, argomenti: dict, esito: str) -> bool:
     if not _LEGGE_BENE.match(nome) or len(esito) < 40 or _NON_RIUSCITO.match(esito):
         return cambiato
     firma = nome + json.dumps(argomenti, sort_keys=True, ensure_ascii=False, default=str)
-    prima = [v for v in t["letti"] if v["firma"] != firma]   # riletto: vale l'ultimo
-    t["letti"] = [*prima, {"firma": firma, "nome": nome, "argomenti": argomenti, "testo": esito.strip()[:_LETTI // 2]}][-8:]
+    testo = esito.strip()[:_LETTI // 2]
+    prima = [v for v in t["letti"] if v["firma"] != firma and v["testo"] != testo]   # riletto: vale l'ultimo, anche se l'ha chiamato in un altro modo («Documenti/clienti.txt»)
+    t["letti"] = [*prima, {"firma": firma, "nome": nome, "argomenti": argomenti, "testo": testo}][-8:]
     return cambiato
 
 

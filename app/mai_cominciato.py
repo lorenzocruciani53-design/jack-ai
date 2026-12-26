@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import al_posto_suo, azioni_pc, controllo_finale, elenco_visto, estranei, fatto_lingue, in_italiano, la_sua_riga, non_trovato, pc_pagina, quello_giusto
+from . import al_posto_suo, azioni_pc, controllo_finale, elenco_visto, estranei, fatto_lingue, in_italiano, la_sua_riga, non_trovato, pc_pagina, quello_giusto, vuole_fare
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -45,7 +45,10 @@ _CHIEDE_DI = re.compile(r"\b(?:puoi|potresti|potete|potreste|riesci|riusciresti|
                         r"(?:(?!\b(?:se|come|quanto|capire|sapere|vedere|pensare|valutare|decidere|pena|conviene|consigli\w)\b)[^,;.!?\n]){0,40}$|"
                         r"(?:^|[,;:.!?\n]|\b(?:e|poi|e poi|anche|infine))\s*$", _I)
 # Aprire e basta, la musica, la pagina: «aggiorna la pagina», «cambia canzone», «copiami qui il testo».
-_ALTRO = re.compile(r"\b(?:pagina|page|seite|p[aá]gina|canzon\w|brano|song|video|musica|music|playlist|volume|canale|qui sotto|qui in chat|in chat|nella risposta|messaggi\w|whatsapp|mail|email|promemoria|sveglia|ricordami|remind\w*)\b", _I)
+_ALTRO = re.compile(r"\b(?:pagina|page|seite|p[aá]gina|canzon\w|brano|song|video|musica|music|playlist|youtube|spotify|netflix|raiplay|radio|podcast|volume|canale|qui sotto|qui in chat|in chat|nella risposta|messaggi\w|whatsapp|mail|email|promemoria|sveglia|ricordami|remind\w*)\b", _I)
+# La stessa cosa quando si e' capito com'e' fatta la frase: «metti musica», «aggiorna la pagina»; ma «metti i numeri di pagina» e «cambia il ritornello della canzone» sono lavori.
+_ALTRO_DAVVERO = re.compile(r"\b(?:aggiorn\w+|ricaric\w+|cambi\w*|mett\w+|salt\w+|pass\w+|ferm\w+|stopp\w+|alz\w+|abbass\w+|ascolt\w+)\s++(?:(?:la|una|un|il|l['’]|le|qualche|un po['’]? di|della|del|su)\s++)*+(?:pagina|canzon\w|brano|musica|video|film|radio|podcast|volume|serie|puntata)\b|"
+                            r"\b(?:youtube|spotify|netflix|raiplay|qui sotto|qui in chat|in chat|nella risposta|messaggi\w|whatsapp|sveglia|ricordami)\b|\b(?:mand\w+|invi\w+|scriv\w+|rispond\w+)\b[^.!?\n]{0,60}\be?-?mail\b", _I)
 # La risposta spiega da sola perche' e' tutto com'era.
 _LO_DICE = re.compile(r"\b(?:non|nessun\w{0,2}|niente|nulla|senza|neanche|nemmeno|mai|impossibile|gi[aà]|gia'|ormai|not|\w{2,8}n['’]t|cannot|nothing|none|never|already|unable|nicht|kein\w{0,2}|nichts|schon|bereits|pas|aucun\w{0,2}|rien|d[ée]j[àa]|jamais|"
                       r"no|ning[uú]n\w{0,2}|nada|ya|n[aã]o|nenhum\w{0,2}|j[aá]|sem)\b", _I)
@@ -81,7 +84,12 @@ def vuole(chiesto) -> str:
     """La frase della richiesta che vuole un cambiamento: «segna restituito l'ombrello». "" = nessuna."""
     if not isinstance(chiesto, str) or not (controllo_finale.da_fare(chiesto) or _ANNULLA.search(chiesto[:3000])):
         return ""
-    tradotta, altra = in_italiano.traduci(chiesto[:3000]), fatto_lingue.lingua(chiesto) not in ("", "it")
+    if italiana := fatto_lingue.lingua(chiesto) in ("", "it"):   # «i moduli firmati vanno in Moduli», «il cornetto passa a 1,40»: come e' fatta la frase, non solo il verbo
+        if frase := vuole_fare.cambiare(chiesto):
+            return "" if _ALTRO_DAVVERO.search(frase) else frase
+        if vuole_fare.solo_sapere(chiesto):
+            return ""
+    tradotta, altra = in_italiano.traduci(chiesto[:3000]), not italiana
     for testo in (chiesto[:3000], tradotta):
         for frase in re.split(r"(?<=[.!?;:])\s+|\n", testo):
             if frase.rstrip("»”\")' ").endswith("?") and not controllo_finale.da_fare(frase) or _ALTRO.search(frase):

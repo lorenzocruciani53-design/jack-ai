@@ -352,13 +352,36 @@ def sotto_l_elenco(stato: dict, chiesto, testo: str, testi: dict) -> str:
             + (f"\nNon sono niente di quello che ha detto: {'; '.join(f'«{f}»' + (f' (dentro: «{_inizio(testi[f])}»)' if testi.get(f) else ' (dentro non ci sono parole: e una scansione, per capirla guardala con pc_apri)' if f in testi else '') for f in d['fuori'][:15])}. Restano dove sono, e alla fine dillo." if d["fuori"] else ""))
 
 
+def con_queste(stato: dict, chiesto, testo: str, va_in: dict[str, str], dubbi: dict[str, list[str]], testi: dict) -> str:
+    """Come sotto_l_elenco(), ma dove va ognuno l'ha detto un'AI a cui si e' chiesto solo quello (in_quale_cartella.py). Quello che l'utente non vuole toccato resta fermo in ogni caso."""
+    cartella, file = nomi_da_esempio.nell_elenco(testo)
+    no, tipi, frasi = _non_toccare(chiesto), _fermi_per_tipo(chiesto), _frasi_ferme(chiesto)
+    fermi = [f for f in file if _fermo(f, no, tipi, frasi)]
+    dove = {f: c for f, c in va_in.items() if c != "RESTA" and f not in fermi and f in file}
+    piano: dict[str, list[str]] = {}
+    for f in file:
+        if f in dove and not _e_questa(chiesto, cartella, dove[f]):
+            piano.setdefault(dove[f], []).append(f)
+    stato["in_ordine"] = {"cartella": cartella, "chiesto": str(chiesto or ""), "file": file, "va_in": {f: c for c, ff in piano.items() for f in ff}, "fermi": fermi, "restano": [f for f in file if va_in.get(f) == "RESTA" and f not in fermi],
+                          "dove": (stato.get("in_ordine") or {}).get("dove", {}) if (stato.get("in_ordine") or {}).get("cartella") == cartella else {}, "con_regole": True}
+    if not piano:
+        return ""
+    restano, non_so = [*fermi, *stato["in_ordine"]["restano"]], {f: c for f, c in dubbi.items() if f not in fermi and f in file}
+    return ("\n\nDIVISI DALL'APP, file per file, con le parole dell'utente. Falle tutte insieme, cosi' come sono:\n" + "\n".join(_chiamata(chiesto, cartella, c, ff) for c, ff in piano.items())
+            + (f"\nRestano dove sono, da quello che ha detto: {_virgolette(restano)}." if restano else "")
+            + (f"\nDi questi non si capisce dove vanno: {'; '.join(f'«{f}»' + (f' ({' o '.join(c)})' if c else '') + (f' (dentro: «{_inizio(testi[f])}»)' if testi.get(f) else '') for f, c in list(non_so.items())[:12])}. "
+               "Se non lo capisci nemmeno tu lasciali li', e alla fine dillo." if non_so else ""))
+
+
 def da_elencare(stato: dict, a: dict, chiesto) -> str:
     """Comincia a spostare senza aver guardato che cosa c'e' nella cartella: quella da elencare. "" = gia' vista, o non e' una divisione con le sue regole."""
-    if stato.get("in_ordine") or not vuole(chiesto) or len(regole(chiesto)) < 2 or not capite(chiesto):
+    from . import in_quale_cartella   # solo qui: si appoggia a questo
+    if stato.get("in_ordine") or not in_quale_cartella.vuole(chiesto) and (not vuole(chiesto) or len(regole(chiesto)) < 2 or not capite(chiesto)):
         return ""
     posti = {re.sub(r"[\\/]?[^\\/]*$", "", f) for f in _file(a) if re.search(r"[\\/]", f)}
     cartella = str(a.get("cartella") or "").strip() or (posti.pop() if len(posti) == 1 else "")
-    return "" if liscio(re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]) in {liscio(r["in"]) for r in regole(chiesto)} else cartella   # quella e' gia' una di arrivo
+    ultima = re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]
+    return "" if liscio(ultima) in {liscio(r["in"]) for r in regole(chiesto)} and (not in_quale_cartella.vuole(chiesto) or in_quale_cartella.d_arrivo(chiesto, ultima)) else cartella   # quella e' gia' una di arrivo
 
 
 def _file(a: dict) -> list[str]:
@@ -389,7 +412,7 @@ def prima(stato: dict, a: dict) -> str:
         return ""
     mossi, arrivo = _mossi(o, a), _ultima(str(a.get("in") or ""))
     storti = {f: o["va_in"][f] for f in mossi if f in o["va_in"] and (a.get("per") or _ultima(o["va_in"][f]) != arrivo)}
-    fermi, firma = [f for f in mossi if f in o["fermi"]], json.dumps([sorted(mossi), arrivo], ensure_ascii=False)
+    fermi, firma = [f for f in mossi if f in o["fermi"] or f in o.get("restano", ())], json.dumps([sorted(mossi), arrivo], ensure_ascii=False)
     if not (storti or fermi) or firma in o.setdefault("ripensati", []):
         return ""
     o["ripensati"].append(firma)
