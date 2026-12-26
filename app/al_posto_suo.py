@@ -395,7 +395,7 @@ def messaggio(stato: dict, fai: tuple[str, dict], detto: str = "", altre=()) -> 
     tutte = [*([(fai[0], a) for a in da_riga_a_campi.insieme(stato, fai[1])] if fai[0] == "pc_passi" else [fai]), *altre]
     if _sposta(fai):   # la cartella divisa dall'app: tutti gli spostamenti insieme, e non una cartella per giro
         divisi = stato.pop("divisi_adesso", ())   # di questi si sa gia' che sono ancora li'
-        tutte += [c for c in stato.get("da_fare_lei") or [] if _sposta(c) and c not in tutte and c not in (stato.get("fatte_dall_app") or ()) and (c in divisi or not _gia_fatta(stato, *c))]
+        tutte += [c for c in stato.get("da_fare_lei") or [] if _sposta(c) and c not in tutte and c not in (stato.get("fatte_dall_app") or ()) and (c in divisi or c in (stato.get("manca_di_sicuro") or ()) or not _gia_fatta(stato, *c))]
     stato.setdefault("fatte_dall_app", []).extend([fai, *(c for c in tutte if c != fai)])
     return {"role": "assistant", "content": detto or "", "tool_calls": [{"id": "".join(random.choices(string.ascii_letters + string.digits, k=9)), "type": "function", "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}} for n, a in tutte]}
 

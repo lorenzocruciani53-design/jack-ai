@@ -30,7 +30,7 @@ _CHIAMATA = r"(?:chiamat[ao]|che si chiam[ai]|di nome|called|named|namens|appel[
 # «In corso», «Da pagare», «Non ancora letti»: la parola che viene dopo fa parte del nome. Prima nasceva una cartella «In» (26/12/2026).
 _NON_NEL_NOME = (r"(?:e|ed|o|od|che|anche|mentre|ma|però|pero|perch[ée]|quell\w|quest\w|gli|le|i|la|il|lo|se|su|sul|sull\w|sui|nel|nell\w|nei|dentro|con|dal|dall\w|poi|invece|insieme|tutt\w|cos[iì]|grazie|and|the|on|then|while|"
                  r"mett\w+|spost\w+|lasci\w+|qualunque|qualsiasi|comunque|indipendentemente|(?:di|a|in)[ \t]{1,3}(?:qualunque|qualsiasi|prescindere|ogni)|cio[eè]|ossia|ovvero|sempre|senza|regardless|whatever|no|even|whether)\b")
-_IN_CORSO = (rf"(?-i:(?:In|Da|Per|Con|Senza|Non|Gi[aà]|Quasi|Al|Alla|Dal|Dalla|Di|To|For|Zu|Im|À|En|Por|Para|Sin)[ \t]{{1,3}}(?!{_NON_NEL_NOME})[a-zà-ÿ]{{2,}}(?:[ \t]{{1,3}}(?!{_NON_NEL_NOME})[a-zà-ÿ]{{2,}}){{0,2}})")
+_IN_CORSO = (rf"(?-i:(?:In|Da|Per|Con|Senza|Non|Gi[aà]|Quasi|Al|Alla|Dal|Dalla|Di|To|For|Zu|Im|À|En|Por|Para|Sin)[ \t]{{1,3}}(?!{_NON_NEL_NOME})[a-zà-ÿ]{{2,}}(?:[ \t]{{1,3}}(?!{_NON_NEL_NOME}|(?:d[aeiou]|de[li]|dell[aeo]|degli|of|des|do|da|dos|das|von|sull?|sull[ao]|nell?|nell[ao])[ \t]{{1,3}}[^a-zà-ÿ])[a-zà-ÿ]{{2,}}){{0,2}})")   # «la cartella Da ordinare delle Immagini»: «Da ordinare»
 # «In Foto subito», «in Carte grazie»: non fanno parte del nome della cartella
 _DOPO_IL_NOME = frozenset("""anche ancora assieme insieme invece mentre oppure però pero poi quindi senza sopra sotto dentro dove tranne eccetto salvo sulla sullo sugli sulle ordine base modo maniera adesso domani oggi nella nello nelle negli dalla dalle
 della delle dello degli dagli alla alle allo agli quelle quelli quello quella quando perché perche come così cosi grazie tutto tutta tutti tutte intanto dopo prima oltre infine altrimenti fino già gia solo soltanto pure visto dato
@@ -698,8 +698,8 @@ def prima(stato: dict, a: dict) -> str:
     if not o or not o.get("con_regole") or not o.get("va_in"):
         return ""
     mossi, arrivo = _mossi(o, a), _ultima(str(a.get("in") or ""))
-    storti = {f: o["va_in"][f] for f in mossi if f in o["va_in"] and (a.get("per") or _ultima(o["va_in"][f]) != arrivo)}
-    fermi, firma = [f for f in mossi if f in o["fermi"] or f in o.get("restano", ())], json.dumps([sorted(mossi), arrivo], ensure_ascii=False)
+    storti = {f: o["va_in"][f] for f in [*mossi, *_ripresi(o, a)] if f in o["va_in"] and (a.get("per") or _ultima(o["va_in"][f]) != arrivo)}
+    fermi, firma = [f for f in mossi if f in o["fermi"] or f in o.get("restano", ())], json.dumps([sorted(mossi or storti), arrivo], ensure_ascii=False)
     if not (storti or fermi) or firma in o.setdefault("ripensati", []):
         return ""
     o["ripensati"].append(firma)
@@ -789,6 +789,49 @@ def _ultima(dove: str) -> str:
     return liscio(re.split(r"[\\/]", dove.rstrip("\\/"))[-1])
 
 
+def _ripresi(o: dict, a: dict) -> list[str]:
+    """Quelli al loro posto che questa chiamata porterebbe via: «vecchio statistica.pdf» da Vecchi a Statistica (26/12/2026). In una sottocartella si': «le foto in Foto, e li' dentro per anno»."""
+    da, verso, fuori = str(a.get("cartella") or "").strip(), [liscio(p) for p in _PARTI.split(str(a.get("in") or "")) if p], []
+    if a.get("per"):
+        return []
+    for t in _file(a) or (["*"] if da else []):
+        posto, n = re.sub(r"[\\/]?[^\\/]*$", "", t) or da, liscio(re.split(r"[\\/]", t)[-1])
+        if not posto or _ultima(posto) in verso[:-1] and _ultima(posto) != _ultima(o["cartella"]):
+            continue
+        fuori += [f for f, li in o["dove"].items() if f in (o.get("sicuri") or ()) and f in o["va_in"] and _ultima(li) == _ultima(posto) == _ultima(o["va_in"][f]) and fnmatch.fnmatch(liscio((o.get("nuovo_nome") or {}).get(f, f)), n)]
+    return list(dict.fromkeys(fuori))
+
+
+def _sta_in(o: dict, li: str, c: str) -> bool:
+    """E' in quella cartella, o in una sottocartella sua."""
+    parti, qui = [liscio(p) for p in _PARTI.split(li) if p], _ultima(o["cartella"])
+    return _ultima(c) in (parti[len(parti) - parti[::-1].index(qui):] if qui in parti[:-1] else parti[-1:])
+
+
+def _forse_ha_ragione(o: dict) -> set[str]:
+    """Quelli di cui l'app non era sicura, e che l'AI ha messo in un'altra delle cartelle dette dall'utente: «corso.pdf» in Attestati invece che in Carte. All'AI si chiede, ma all'utente non si dice che e' uno sbaglio (26/12/2026)."""
+    from . import in_quale_cartella
+    dette = {liscio(n) for n in in_quale_cartella._dette(o["chiesto"], "")}
+    return {f"{li}/{(o.get('nuovo_nome') or {}).get(f, f)}" for f, li in o["dove"].items() if f not in (o.get("sicuri") or ()) and _ultima(li) in dette}
+
+
+def da_rimettere(stato: dict) -> list[tuple[str, dict]]:
+    """Quello che puo' fare l'app quando l'AI sta per chiudere: i file rimasti fuori, quelli che l'utente non voleva toccati, e quelli finiti nella cartella sbagliata. Questi solo se la cartella giusta l'ha nominata l'utente ed e' sicura,
+    e se quella sbagliata e' accanto: quello che e' andato sulla chiavetta forse ci doveva andare (26/12/2026). «vecchio programma diritto.pdf» era in «Diritto privato», e l'app lo scriveva soltanto in fondo alla risposta."""
+    from . import in_quale_cartella
+    o = stato.get("in_ordine") or {}
+    mancano, _altrove, toccati = fuori_posto(stato)
+    if not o:
+        return []
+    dette, adesso, per = {liscio(n) for n in in_quale_cartella._dette(o["chiesto"], "")}, o.get("nuovo_nome") or {}, {}
+    for f, c in o["va_in"].items():
+        li = o["dove"].get(f)
+        if li and not _sta_in(o, li, c) and f in (o.get("sicuri") or ()) and _ultima(c) in dette and [liscio(p) for p in _PARTI.split(li) if p][-2:-1] in ([_ultima(o["cartella"])], [_ultima(_arrivo(o["chiesto"], o["cartella"], c).rpartition("/")[0])]):
+            per.setdefault(c, []).append(f"{li}/{adesso.get(f, f)}")
+    return [("pc_file_cambia", a) for a in [*(mossa(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()), *({"azione": "sposta", "file": ff, "in": _arrivo(o["chiesto"], o["cartella"], c)} for c, ff in per.items()),
+                                            *([{"azione": "sposta", "file": toccati, "in": o["cartella"]}] if toccati else [])]]
+
+
 def fuori_posto(stato: dict) -> tuple[dict, dict, list[str]]:
     """({cartella: ancora da spostare}, {cartella: messi in un altro posto}, spostati anche se non voleva)."""
     o = stato.get("in_ordine") or {}
@@ -796,7 +839,7 @@ def fuori_posto(stato: dict) -> tuple[dict, dict, list[str]]:
     adesso = lambda f: (o.get("nuovo_nome") or {}).get(f, f)  # noqa: E731 - per andare a riprenderlo serve il nome che ha li'
     for f, c in (o.get("va_in") or {}).items():
         if f in dove:
-            if _ultima(dove[f]) != _ultima(c):
+            if not _sta_in(o, dove[f], c):
                 altrove.setdefault(c, []).append(f"{dove[f]}/{adesso(f)}")
         elif f in o["file"]:
             mancano.setdefault(c, []).append(f)
@@ -823,9 +866,10 @@ def manca(stato: dict, risposta: str, chiesto="") -> str:
     chiamate = [_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()]
     chiamate += ["pc_file_cambia " + json.dumps({"azione": "sposta", "file": ff, "in": _arrivo(o["chiesto"], o["cartella"], c)}, ensure_ascii=False) for c, ff in altrove.items()]
     chiamate += ["pc_file_cambia " + json.dumps({"azione": "sposta", "file": toccati, "in": o["cartella"]}, ensure_ascii=False)] if toccati else []
-    quanti = sum(map(len, mancano.values()))
+    quanti, forse = sum(map(len, mancano.values())), _forse_ha_ragione(o)
+    storti, dubbi = [f for ff in altrove.values() for f in ff if f not in forse], [f for ff in altrove.values() for f in ff if f in forse]
     return ("Non e' ancora in ordine. " + (f"Restano fuori {quanti} file: {_virgolette((f for ff in mancano.values() for f in ff), 12)}. " if quanti else "")
-            + (f"Sono nella cartella sbagliata, da quello che ha detto l'utente: {_virgolette((f for ff in altrove.values() for f in ff), 12)}. " if altrove else "") + (f"Questi non li voleva toccati: {_virgolette(toccati, 8)}. " if toccati else "")
+            + (f"Sono nella cartella sbagliata, da quello che ha detto l'utente: {_virgolette(storti, 12)}. " if storti else "") + (f"Questi li avrei messi altrove, ma non e' sicuro: {_virgolette(dubbi, 12)}. Se ci hai guardato dentro e vanno bene dove sono, lasciali li'. " if dubbi else "") + (f"Questi non li voleva toccati: {_virgolette(toccati, 8)}. " if toccati else "")
             + "Fai adesso queste chiamate, tutte insieme:\n" + "\n".join(chiamate) + "\nPoi racconta com'e' andata, con i numeri veri.")
 
 
@@ -833,6 +877,7 @@ def verita(stato: dict) -> str:
     """Se dopo il richiamo e' ancora cosi', lo dice il codice."""
     o = stato.get("in_ordine") or {}
     mancano, altrove, toccati = fuori_posto(stato) if o.get("dove") and o.get("con_regole") else ({}, {}, [])
+    altrove = {c: buoni for c, ff in altrove.items() if (buoni := [f for f in ff if f not in _forse_ha_ragione(o)])}
     pezzi = [f"restano da spostare in «{c}»: {_virgolette(ff, 8)}" for c, ff in mancano.items()] + [f"sarebbero da mettere in «{c}»: {_virgolette((f.rsplit('/', 1)[-1] for f in ff), 8)}" for c, ff in altrove.items()]
     pezzi += [f"ho spostato anche {_virgolette((f.rsplit('/', 1)[-1] for f in toccati), 8)}, che non volevi toccati"] if toccati else []
     return "Attenzione: " + "; ".join(pezzi) + "." if pezzi else ""

@@ -609,8 +609,8 @@ def _in_ordine(stato: dict, risposta: str) -> str:
     """Una cartella da mettere in ordine: quello che e' rimasto fuori, o e' finito nella cartella sbagliata."""
     from . import in_ordine
     nota = "" if _a_mano(stato) else in_ordine.manca(stato, risposta)
-    if nota and in_ordine.fuori_posto(stato)[0]:   # quelli che restano fuori li sa il computer: se non li sposta lei li sposta l'app, anche quando da quella cartella ne manca uno solo (26/12/2026)
-        al_posto_suo.promessa(stato, nota, vista=True)
+    if nota and (sue := in_ordine.da_rimettere(stato)):   # quelli che restano fuori, o sono di sicuro nella cartella sbagliata, li sa il computer: se non li sposta lei li sposta l'app, anche quando ne manca uno solo (26/12/2026)
+        al_posto_suo.promessa(stato, sue, vista=True)
     return nota
 
 

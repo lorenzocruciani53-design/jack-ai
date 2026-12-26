@@ -34,6 +34,8 @@ NOMI = [
     ("i compiti corretti in Compiti corretti!", ["Compiti corretti"]),
     ("Metti le cose della palestra nella cartella Sala pesi sul desktop e le ricevute in Ricevute", ["Sala pesi", "Ricevute"]),
     # qui il nome finisce dove finiva: la parola dopo non c'entra
+    ("Nella cartella Da ordinare delle Immagini ci sono foto di anni diversi: mettile in una cartella per ogni anno.", ["Da ordinare"]),
+    ("I preventivi aperti in una cartella In attesa di firma, i chiusi in Chiusi.", ["In attesa di firma", "Chiusi"]),
     ("Metti le foto in Foto subito e i PDF in Carte adesso.", ["Foto", "Carte"]),
     ("Metti le foto in Foto velocemente.", ["Foto"]),
     ("Metti le foto in Foto, i PDF in Carte grazie.", ["Foto", "Carte"]),

@@ -231,7 +231,8 @@ def in_piu(chiesto, nome: str) -> str:
     """Una cartella che non serve: «Tesi», e quei file li voleva lasciare lì; o «Varie», e le cartelle che voleva le ha dette tutte lui. "" = va bene, o non si sa."""
     testo = str(chiesto or "")[:6000]
     from . import cose_insieme, in_quale_cartella   # solo qui: si appoggiano a questo
-    volute = in_quale_cartella._dette(testo, "")
+    li = {liscio(p) for p in in_ordine.posti(testo)}
+    volute = [n for n in in_quale_cartella._dette(testo, "") if liscio(n) not in li]
     if solo_qui(testo, nome):
         return (f"NON FATTO: una cartella «{nome}» l'utente non l'ha chiesta, quei file li vuole lasciare dove sono. " + (f"Le cartelle che ha chiesto sono {', '.join(volute)}: si creano da sole con «sposta» e «in»." if volute else ""))
     sue = [in_ordine._radice(p) for p in in_ordine._parole(nome)]
