@@ -22,12 +22,14 @@ lasciare il resto a chi paga. Il tetto vero e sicuro va messo anche nella Consol
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import os
 import sys
 import threading
-from collections import OrderedDict
+import time
+from collections import OrderedDict, deque
 from datetime import datetime
 
 from . import config, crediti, provider_ai
@@ -385,11 +387,46 @@ def _ricorda(chiave: str, contenuto: list) -> None:
         _BLOCCHI.popitem(last=False)
 
 
+# ---------------------------------------------------------------- l'inizio uguale per tutti
+
+# Strumenti e istruzioni fisse sono circa 9.400 token, uguali a ogni messaggio. Il servizio li tiene in memoria cinque minuti dall'ultimo uso e poi si
+# rileggono a un decimo del prezzo o meno; metterceli costa un quarto in piu'. Conviene solo se arrivano piu' messaggi vicini: con uno ogni tanto si
+# pagherebbero ogni volta interi, e allora e' meglio la richiesta a dieta (dieta.py). Decide il traffico vero, non un'impostazione.
+DURA = 280            # secondi: un po' meno dei cinque minuti veri
+DA_QUANTI = 4         # messaggi in cinque minuti perche' valga la pena di scriverli in memoria
+_IN_MEMORIA: dict[tuple, float] = {}      # (modello, strumenti) -> ultimo uso visto nella risposta del servizio
+_ARRIVI: dict[tuple, deque] = {}
+
+
+def _impronta(veloce: bool, tools: list[dict] | None) -> tuple:
+    return (MODELLO_VELOCE if veloce else MODELLO, hashlib.sha256(json.dumps(strumenti(tools), sort_keys=True, ensure_ascii=False).encode()).hexdigest())
+
+
+def conviene_intera(veloce: bool, tools: list[dict] | None) -> bool:
+    """Da chiamare una volta per messaggio: True = strumenti e istruzioni fisse interi (sono in memoria, o ci staranno), False = a dieta."""
+    chiave, adesso = _impronta(veloce, tools), time.monotonic()
+    if len(_ARRIVI) > 500:   # ogni insieme di strumenti e' una voce: quelle vecchie non servono piu'
+        for k in [k for k, v in _ARRIVI.items() if adesso - v[-1] > DURA]:
+            _ARRIVI.pop(k, None)
+            _IN_MEMORIA.pop(k, None)
+    arrivi = _ARRIVI.setdefault(chiave, deque(maxlen=DA_QUANTI))
+    arrivi.append(adesso)
+    return adesso - _IN_MEMORIA.get(chiave, float("-inf")) < DURA or len(arrivi) == DA_QUANTI and adesso - arrivi[0] < DURA
+
+
+def _a_blocchi(sistema: str, inizio: str) -> list[dict] | str:
+    """Le istruzioni in due pezzi: l'inizio uguale per tutti, da tenere in memoria, e quello che cambia."""
+    if not inizio or not sistema.startswith(inizio):
+        return sistema
+    resto = sistema[len(inizio):]
+    return [{"type": "text", "text": inizio, "cache_control": {"type": "ephemeral"}}, *([{"type": "text", "text": resto}] if resto.strip() else [])]
+
+
 # ---------------------------------------------------------------- chiamata
 
 async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: str = "high",
-                 su_testo=None, veloce: bool = False) -> dict:
-    """Ritorna la risposta nel formato OpenAI che usa il resto di Jack. `su_testo(pezzo)` riceve il
+                 su_testo=None, veloce: bool = False, inizio: str = "") -> dict:
+    """inizio: la parte delle istruzioni uguale per tutti (vedi sopra). Ritorna la risposta nel formato OpenAI che usa il resto di Jack. `su_testo(pezzo)` riceve il
     testo man mano che arriva. Solleva ClaudeNonDisponibile se non si puo' usare o non risponde."""
     if not disponibile():
         raise ClaudeNonDisponibile("Claude non configurato o tetto di spesa del mese raggiunto")
@@ -401,15 +438,16 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
         betas=[b for b in BETA if not (veloce and b.startswith("server-side-fallback"))],
         thinking={"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
         output_config={"effort": effort},
-        cache_control={"type": "ephemeral"},  # nei lavori a piu' passaggi il prefisso costa un decimo
     )
     if not veloce:
         parametri["fallbacks"] = "default"
     if sistema:
-        parametri["system"] = sistema
+        parametri["system"] = _a_blocchi(sistema, inizio)
     lista = strumenti(tools)
     if lista:
         parametri["tools"] = lista
+        # Nei lavori a piu' passaggi il giro dopo rilegge questo a un decimo. Senza strumenti di giri ce n'e' uno: tenerlo in memoria costerebbe e basta.
+        parametri["cache_control"] = {"type": "ephemeral"}
     massimo = None
     if not veloce:
         # Il ragionamento profondo parte solo se i crediti che restano bastano anche nel caso peggiore: la risposta
@@ -432,8 +470,13 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
         raise _errore_servizio(anthropic, exc) from exc
     finally:
         crediti.libera_claude(stima)
-    await crediti.addebita_dollari(_conta(getattr(risposta, "usage", None), veloce), veloce)  # i crediti di chi la usa
-    return _risposta_openai(risposta)
+    uso = getattr(risposta, "usage", None)
+    await crediti.addebita_dollari(_conta(uso, veloce), veloce)  # i crediti di chi la usa
+    nuovi, letti, scritti = (getattr(uso, k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+    if isinstance(parametri.get("system"), list) and letti + scritti > 0:
+        _IN_MEMORIA[_impronta(veloce, tools)] = time.monotonic()
+    return {**_risposta_openai(risposta), "usage": {"prompt_tokens": nuovi + letti + scritti, "completion_tokens": getattr(uso, "output_tokens", 0) or 0,
+                                                    "dalla_memoria": letti}}
 
 
 MIN_TOKEN_PROFONDO = 4000  # sotto questo spazio per pensare e rispondere, il ragionamento profondo non serve: modelli veloci

@@ -1628,9 +1628,9 @@ async def _chiama_claude(messages: list[dict], tools: list[dict] | None, veloce:
     sforzo = {"alto": "high", "medio": "medium"}.get(_PENSIERO.get(), "low")
     inizio = time.monotonic()
     try:
-        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce)
+        data = await provider_claude.chiama(messages, tools, effort=sforzo, su_testo=su_testo, veloce=veloce, inizio=SYSTEM_PROMPT)
         _segna_ai("claude")
-        registro_ai.segna("anthropic", provider_claude.MODELLO_VELOCE if veloce else provider_claude.MODELLO, inizio)
+        registro_ai.segna("anthropic", provider_claude.MODELLO_VELOCE if veloce else provider_claude.MODELLO, inizio, uso=data.get("usage"))
     except provider_claude.ClaudeNonDisponibile as exc:
         if exc.__cause__ is not None:  # un errore vero del servizio, non «crediti finiti» o «non acceso»
             registro_ai.segna("anthropic", provider_claude.MODELLO_VELOCE if veloce else provider_claude.MODELLO, inizio, exc)
@@ -1699,6 +1699,38 @@ _UNA_DOMANDA: contextvars.ContextVar = contextvars.ContextVar("jack_una_domanda"
 _BASTA_SCRIVERE: contextvars.ContextVar = contextvars.ContextVar("jack_basta_scrivere", default=False)   # il suo testo da sistemare: niente strumenti
 
 
+# Quello che si e' scelto per il modello a pagamento in questa richiesta: resta uguale a ogni giro di strumenti, se no a ogni giro si ripaga tutto.
+_PER_CHI_PAGA: contextvars.ContextVar = contextvars.ContextVar("jack_per_chi_paga", default=None)
+
+
+def _a_dieta(messages: list[dict], tools: list[dict] | None) -> tuple[list[dict], list[dict] | None]:
+    """La richiesta con solo gli strumenti e le istruzioni che servono (dieta.py), nelle chat dove si puo'."""
+    if not tools or not _A_DIETA.get() or _LAVORO_PC.get():
+        return messages, tools
+    return dieta.richiesta(messages, tools, _su_jack(dieta.solo_sue(_testo_utente(messages, 1))), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get())
+
+
+def _per_chi_paga(messages: list[dict], tools: list[dict] | None, veloce: bool) -> tuple[list[dict], list[dict] | None]:
+    """La richiesta per il modello a pagamento (26/12/2026). Prima «ciao» gli portava 12.900 token a prezzo pieno: le istruzioni che cambiano a ogni domanda
+    stavano in mezzo e quello che il servizio aveva in memoria non serviva mai. Se strumenti e istruzioni fisse sono in memoria restano interi e si toglie
+    solo dal resto; se no va a dieta tutto. Le domande sul Team restano intere."""
+    tieni = _PER_CHI_PAGA.get()
+    if (tieni is None or not tools or not _A_DIETA.get() or _LAVORO_PC.get() or not messages or messages[0].get("role") != "system"
+            or not isinstance(messages[0].get("content"), str) or dieta.del_team(messages)):
+        return messages, tools
+    sistema, nomi = messages[0]["content"], [t["function"]["name"] for t in tools]
+    scelta = tieni.get(veloce)
+    if not scelta or scelta["sistema"] != sistema or scelta["nomi"] != nomi or dieta.chiede_altro(messages[scelta["quanti"]:]):
+        intera = scelta["intera"] if scelta else sistema.startswith(SYSTEM_PROMPT) and provider_claude.conviene_intera(veloce, tools)
+        if intera:
+            istruzioni_, strumenti_ = dieta.dopo_l_inizio(messages, tools, SYSTEM_PROMPT, _su_jack(dieta.solo_sue(_testo_utente(messages, 1))), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get()), tools
+        else:
+            leggeri, strumenti_ = _a_dieta(messages, tools)
+            istruzioni_ = leggeri[0]["content"]
+        scelta = tieni[veloce] = {"sistema": sistema, "nomi": nomi, "quanti": len(messages), "intera": intera, "istruzioni": istruzioni_, "strumenti": strumenti_}
+    return [{**messages[0], "content": scelta["istruzioni"]}, *messages[1:]], scelta["strumenti"]
+
+
 def _con_la_forma(messages: list[dict]) -> list[dict]:
     """Una copia con la forma della risposta (formato.stampo) in fondo alla domanda dell'utente: li' anche i modelli piccoli
     la seguono, in fondo a istruzioni lunghe no. Le chiamate di servizio (titoli, controlli) non la ricevono."""
@@ -1718,7 +1750,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         # A tutte le AI, anche a quella a pagamento: qui strumenti e istruzioni restano uguali per tutto il lavoro, e sono un terzo di prima.
         messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"])
     elif tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
-        # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
+        # Il modello a pagamento ha la sua (_per_chi_paga): puo' rileggere a un decimo del prezzo istruzioni e strumenti sempre uguali.
         messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get())
     messages = _con_la_forma(messages)
     try:
@@ -2116,14 +2148,16 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
     _apri_tentativi()
     claude_provato = model == MODELLO_CLAUDE
     if model == MODELLO_CLAUDE_VELOCE:
-        risposta = await _chiama_claude(messages, tools, veloce=True)
+        risposta = await _chiama_claude(*_per_chi_paga(messages, tools, True), veloce=True)
         if risposta is not None:
             return risposta
+        messages, tools = _a_dieta(messages, tools)   # alle AI gratuite arrivava la richiesta intera
         model = MODELLO_GENERICO if _PENSIERO.get() == "spento" else MODELLO_FORTE
     if model == MODELLO_CLAUDE:
-        risposta = await _chiama_claude(messages, tools)
+        risposta = await _chiama_claude(*_per_chi_paga(messages, tools, False))
         if risposta is not None:
             return risposta
+        messages, tools = _a_dieta(messages, tools)
         # Claude non c'e': dove doveva pensare lui, pensa il modello gratuito piu' bravo.
         model = MODELLO_GENERICO if _PENSIERO.get() == "spento" else MODELLO_FORTE
     if not solo:
@@ -3577,6 +3611,7 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
+    _PER_CHI_PAGA.set({})
     _LAVORO_PC.set(await _lavoro_sul_pc(stato, history) if dieta.ACCESA and (luogo_pc or progetto_codice) and not (vocale or _IN_LAVORO.get() or _MANO.get()) else None)
     stato["sul_pc"] = _LAVORO_PC.get() is not None
     _UNA_DOMANDA.set(bool(normale and in_chat and domanda is None and not (image_data_url or video_frames or chieste or contestato or progetto_codice or luogo_pc

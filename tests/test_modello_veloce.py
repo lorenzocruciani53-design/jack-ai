@@ -19,7 +19,7 @@ def ver(c, m):
 chiamate = []
 
 
-async def finta_chiama(messages, tools=None, effort="high", su_testo=None, veloce=False):
+async def finta_chiama(messages, tools=None, effort="high", su_testo=None, veloce=False, **altro):
     if not provider_claude.disponibile():  # come la vera: per Gratis non parte
         raise provider_claude.ClaudeNonDisponibile("non per questo utente")
     chiamate.append({"veloce": veloce, "immagine": any(isinstance(m.get("content"), list) for m in messages)})
