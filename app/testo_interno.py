@@ -370,12 +370,32 @@ def senza_la_domanda(testo: str, chiesto: str = "") -> str:
     return resto if _lettere(resto) > 15 and not re.search(r"(?i)\b(?:utent|users?\b)", chiesto) and not _CHIEDE_UN_RIASSUNTO.search(_senza_note(chiesto)) else testo
 
 
+# «Cliccato «Yes». (CONTROLLO: ...)», «Prenotazione salvata. (CONTROLLO: ...) Adesso, finestra «Locanda» (usa questi numeri): 1. voce di elenco...»: il testo di uno strumento, mandato all'utente (26/12/2026).
+_NOTA_DEL_PC = re.compile(r"\s?\((?:CONTROLLO|SENZA EFFETTO): [^\n]{0,1500}?\.\)(?=\s|$)|\s?\((?:CONTROLLO|SENZA EFFETTO): [^\n]{0,1500}")
+_ELENCO_DEL_PC = re.compile(r"\n?\s?\bAdesso, finestra «[^»\n]{1,200}»(?: \(usa questi numeri[^)\n]{0,80}\))?:?(?:\s{1,4}\(Tabella, colonne: [^\n]{0,400}\))?(?:\s{1,4}\d{1,4}\. [^\n]{0,600}){0,300}")
+_GESTO_NUDO = re.compile(r"\A\W{0,4}(?:Cliccato|Premuto|Scritto|Selezionato) «[^»\n]{1,200}»\.?\s{0,3}(?=\n|\(|\Z)")
+
+
+def del_computer(testo: str) -> bool:
+    """La risposta e' quello che ha scritto uno strumento del PC, e non Jack."""
+    return bool(_NOTA_DEL_PC.search(testo[:20_000]) or _ELENCO_DEL_PC.search(testo[:20_000]) or _GESTO_NUDO.match(testo))
+
+
+def senza_note_del_pc(testo: str) -> str:
+    """Le note del computer via dalla risposta. Se resterebbe vuota, resta com'era."""
+    if not any(s in testo for s in ("(CONTROLLO: ", "(SENZA EFFETTO: ", "Adesso, finestra «")):
+        return testo
+    fuori = re.sub(r"\n{3,}", "\n\n", _ELENCO_DEL_PC.sub("\n", _NOTA_DEL_PC.sub("", testo))).strip()
+    return fuori if _lettere(fuori) > 5 else testo
+
+
 def da_mostrare(messages, testo):
     """La risposta finita, senza le scuse a un controllo di Jack, senza i suoi appunti, e detta a chi legge."""
     if not isinstance(testo, str):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "").split(_TAPPA, 1)[0]
+    testo = senza_note_del_pc(testo)
     testo = senza_la_domanda(senza_se(_non_a_chi_controlla(messages, senza_scuse(testo) if _dopo_un_controllo(messages) else testo), chiesto), chiesto)
     testo = senza_ordini(messages, senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto), chiesto).replace("compare sotto la tua risposta", "è qui sotto")
     return del_tu(messages, senza_etichetta(senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto), chiesto)

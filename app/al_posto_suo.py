@@ -352,6 +352,9 @@ def chiamata(stato: dict, nota, risposta=None) -> tuple[str, dict] | None:
     """Sta per chiudere: il passo che l'app puo' fare adesso al posto suo. nota: che cosa manca, detto dai controlli ("" = niente). None = si dice a lei, o la risposta va bene."""
     if not _si_puo(stato):
         return None
+    from . import domanda_aperta   # solo qui: si appoggia a tante altre
+    if fai := domanda_aperta.premi(stato):
+        return fai
     attivi, gia = str(stato.get("nomi_attivi") or ""), stato.setdefault("fatte_dall_app", [])
     va = lambda c: c[0] in attivi and c not in gia and (c in (stato.get("manca_di_sicuro") or ()) or not _gia_fatta(stato, *c))  # noqa: E731
     for c in pronte(nota):
