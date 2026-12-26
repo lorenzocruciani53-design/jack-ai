@@ -20,7 +20,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import archivio, argini, attachments, immagini, media, piani, suoni
+from . import archivio, argini, attachments, immagini, media, piani, suoni, temporanee
 
 log = logging.getLogger(__name__)
 
@@ -145,12 +145,12 @@ async def _ricevi(user: str, files: list, riferimenti: list[dict], regola: dict,
                 dati, tipo = await argini.in_corsia("foto", immagini.riduci, dati, tipo)
             except argini.TroppoGrande as exc:
                 raise ErroreAllegati(f"«{nome}» {exc}") from exc
-        if not archivio_on and await asyncio.to_thread(argini.NEL_DATABASE.basta, user, len(dati) * 4 // 3):
+        if not archivio_on and not temporanee.ADESSO.get() and await asyncio.to_thread(argini.NEL_DATABASE.basta, user, len(dati) * 4 // 3):
             raise ErroreAllegati(argini.NEL_DATABASE.perche, 429)
         try:
             url = await asyncio.to_thread(media.salva_media, user, tipo or "application/octet-stream", dati)
         except argini.TroppoGrande as exc:   # tanti file grandi da salvare insieme: non e' toccato a lui in tempo
-            raise ErroreAllegati(argini.TROPPI_FILE, 503) from exc
+            raise ErroreAllegati(str(exc) if temporanee.ADESSO.get() else argini.TROPPI_FILE, 503) from exc
         return {"nome": nome, "tipo": tipo, "url": url, "dati": dati, "chiave": None, "peso": len(dati), "ridotta": ridotta}
 
     try:
@@ -232,7 +232,7 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
     «Trascrizione» sotto il vocale. Il nome e' quello del marcatore ![nome](…), lo stesso della bolla."""
     if not files and not riferimenti:  # quasi tutti i messaggi: niente da controllare ne' da leggere
         return Letti()
-    archivio_on = media.archivio_attivo()
+    archivio_on = media.archivio_attivo() and not temporanee.ADESSO.get()
     # Piano e limiti leggono il database: in un thread (prima nel ciclo principale, a ogni messaggio, anche senza
     # allegati: con 150 persone insieme fermava tutti per mezzo secondo alla volta, prova di carico del 21/12).
     piano, regola = await asyncio.to_thread(piani.regole_allegati, user, archivio_on)

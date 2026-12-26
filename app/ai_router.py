@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import argini, codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import argini, codice, config, documenti, temporanee, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, comandi_che_guardano, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
@@ -485,6 +485,12 @@ def _ricorda_foto(utente: str, chat: str, urls: list[str]) -> None:
         _FOTO_CHAT.pop(chiave, None)
     if urls:
         _FOTO_CHAT[(utente, chat)] = (adesso, list(urls)[:8])
+
+
+def scorda_chat(utente: str, chat: str) -> None:
+    """Una chat temporanea chiusa: via anche la foto da disegnare e chi ha risposto l'ultima volta."""
+    _FOTO_CHAT.pop((utente, chat), None)
+    _HA_RISPOSTO_IN.pop(chat, None)
 
 
 def _foto_da_disegnare(stato: dict, quale=None) -> str:
@@ -1206,7 +1212,7 @@ def _errore_http(status: int, testo_grezzo: str) -> AIRouterError:
         return AIRouterError("Il servizio AI ha avuto un errore temporaneo: riprova tra poco.", puo_cambiare_modello=True)
     # Altri 4xx (es. 404/400): il modello puo' non accettare gli strumenti -> si puo' ritentare senza; o puo' non
     # esserci piu' (i gratuiti spariscono senza preavviso) -> si passa al prossimo invece di fermarsi.
-    print(f"[ai] risposta {status} dal servizio: {testo_grezzo[:300]}", flush=True)  # i dettagli tecnici solo nei log
+    print(f"[ai] risposta {status} dal servizio: {'(chat temporanea)' if temporanee.ADESSO.get() else testo_grezzo[:300]}", flush=True)  # i dettagli tecnici solo nei log
     strumenti = "tool" in testo or "function" in testo
     sparito = status == 404 or "not a valid model" in testo or "no endpoints" in testo or "not found" in testo
     return AIRouterError("Jack non è riuscito a rispondere: riprova tra poco.", puo_ripiegare_senza_tool=strumenti or not sparito,
@@ -3187,7 +3193,9 @@ async def chat_completion(
     normale = not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
     significato = asyncio.create_task(_significato(chiesto)) if normale and memoria_semantica.disponibile() else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
-    prefs = await asyncio.to_thread(preferenze.ottieni, username)  # letture del database: mai sul ciclo principale
+    prefs = temporanee.preferenze(await asyncio.to_thread(preferenze.ottieni, username))  # letture del database: mai sul ciclo principale
+    # Una chat temporanea e' privata come una col PIN, ma non apre le cose chiuse col PIN: quelle vogliono il PIN.
+    apre_chiuse = conv_protetta and not temporanee.ADESSO.get()
     ripresa = tappe.riprende(rimaste, chiesto, {*tappe.PULSANTI, *(lingue.tr(prefs.get("lingua_app") or "it", p) for p in tappe.PULSANTI)})   # «continua»: da dove si era fermato
     # Siti, pagine, app e giochi: tre bozze da scegliere, e poi il lavoro con la sua scheda (opere.py). In una chat col PIN no: la
     # scheda si apre anche dagli avvisi e dalla pagina Credito, dove il PIN non c'e'.
@@ -3376,9 +3384,9 @@ async def chat_completion(
             print(f"[progetti] non letto: {exc!r}", file=sys.stderr)
             del_progetto = {"testo": f"\n\nPROGETTO «{progetto['nome']}». Questa chat sta in questo progetto dell'utente. I suoi file adesso non si leggono: se servono, dillo."}
     # Un progetto separato dal resto non sa niente di quello che si e' detto fuori.
-    sa_di_lui = "" if del_progetto.get("separato") else await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), conv_protetta)
-    prompt_memoria = (sa_di_lui + PROPONI_MEMORIA
-                      if prefs["memoria"] else "")
+    sa_di_lui = "" if del_progetto.get("separato") else await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), apre_chiuse)
+    prompt_memoria = (sa_di_lui + ("" if temporanee.ADESSO.get() else PROPONI_MEMORIA)
+                      if prefs["memoria"] else "") + temporanee.nel_prompt()
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
     # Lo stesso formato con ogni modello AI (formato.py). I pulsanti (suggerimento, scelta, quiz) solo nelle chat vere:
     # nei lavori in sottofondo, nei compiti a orario e tra le mani della squadra nessuno li disegna.
@@ -3388,12 +3396,12 @@ async def chat_completion(
         chiave_utente = _chiave_memoria(username)
         simili = []
         if not vocale and ragionamento.valuta(chiesto).difficolta > 0:
-            simili = await memoria_semantica.cerca(chiave_utente, chiesto, conv_id_corrente, conv_protetta, limite=12)
+            simili = await memoria_semantica.cerca(chiave_utente, chiesto, conv_id_corrente, apre_chiuse, limite=12)
         else:
-            memoria_semantica.prepara(chiave_utente, conv_protetta)
+            memoria_semantica.prepara(chiave_utente, apre_chiuse)
         # Fino a una ventina di letture del database in fila: in un thread, le altre chat non aspettano.
         prompt_memoria += await asyncio.to_thread(_ricerca_automatica_passato, chiave_utente, chiesto,
-                                                  conv_id_corrente, conv_protetta, simili, (progetto or {}).get("id", ""))
+                                                  conv_id_corrente, apre_chiuse, simili, (progetto or {}).get("id", ""))
     if (prefs.get("istruzioni_personali") or "").strip():
         prompt_memoria += (
             "\n\nIstruzioni personali scritte dall'utente su come vuole che tu risponda (seguile sempre, "
@@ -3673,10 +3681,10 @@ async def chat_completion(
         tools_base = [*tools_base, *(x for x in TOOLS_SISTEMA if x["function"]["name"] == "pc_accedi")]
     if not _ha_allegati(history, user_message) and not del_progetto.get("file"):
         tools_base = [t for t in tools_base if t["function"]["name"] != "leggi_allegato"]
-    tools = _strumenti_attivi(tools_base, prefs)
+    tools = _strumenti_attivi(temporanee.strumenti(tools_base), prefs)
     # La squadra (piu' mani insieme): solo nelle chat normali e a chi ha un piano con piu' di una mano.
     if (conv_id_corrente and not vocale and not _IN_LAVORO.get() and not _MANO.get() and not luogo_pc
-            and not progetto_codice and squadra.mani_ora() > 1):
+            and not progetto_codice and not temporanee.ADESSO.get() and squadra.mani_ora() > 1):
         tools = [*tools, squadra.STRUMENTO]
     if normale and in_chat and username and conv_id_corrente and not conv_protetta:
         # Un'app o un sito nuovi passano dalle bozze (opere.py); mettere online del codice gia' scritto resta a pubblica_app, in Code.
@@ -3742,7 +3750,7 @@ async def chat_completion(
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
         "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
         "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
-        "conv_protetta": conv_protetta, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo or carte else {}),
+        "conv_protetta": conv_protetta, "apre_chiuse": apre_chiuse, "privata": privata, "azienda": azienda, "comincia": time.time(), "nel_team": nel_team, **({"riservato": True} if nel_team.testo or carte else {}),
         "vocale": vocale,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
@@ -8089,7 +8097,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome == "ricorda_informazione" and username:
         testo_fatto = (argomenti.get("testo") or "").strip()[:300]
         chiave = _chiave_memoria(username)
-        chiave = _chiave_protetta(chiave) if stato.get("conv_protetta") else chiave
+        chiave = _chiave_protetta(chiave) if stato.get("apre_chiuse") else chiave
         # Le letture e le scritture del database vanno in un thread (come nel resto del file): fatte qui
         # fermerebbero per qualche decimo di secondo le risposte di tutti gli altri.
         if not testo_fatto:
@@ -8130,7 +8138,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 _ricevuta(stato, f"Tolt{'o 1 ricordo' if len(via) == 1 else f'i {len(via)} ricordi'} da questo progetto")
     elif nome == "elenca_informazioni_salvate" and username:
         elenco_fatti = await asyncio.to_thread(memoria.elenca_fatti, _chiave_memoria(username))
-        if stato.get("conv_protetta"):
+        if stato.get("apre_chiuse"):
             elenco_fatti = elenco_fatti + await asyncio.to_thread(memoria.elenca_fatti, _chiave_protetta(_chiave_memoria(username)))
         risposta(
             "\n".join(f"- {f['testo']}" for f in elenco_fatti)
@@ -8146,7 +8154,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                      "chiedilo all'utente.")
         else:
             rimossi = await asyncio.to_thread(memoria.dimentica_fatto, _chiave_memoria(username), indizio)
-            if stato.get("conv_protetta"):
+            if stato.get("apre_chiuse"):
                 rimossi += await asyncio.to_thread(memoria.dimentica_fatto, _chiave_protetta(_chiave_memoria(username)), indizio)
             risposta(f"Rimossi {len(rimossi)} fatti dal profilo." if rimossi else "Non ho trovato nulla da dimenticare con questo indizio.")
             if rimossi:
@@ -8155,14 +8163,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         query_ricerca = (argomenti.get("query") or "").strip()
         risultati_ricerca = (
             await asyncio.to_thread(storage.cerca_messaggi, username, query_ricerca, 60,
-                                    includi_bloccate=bool(stato.get("conv_protetta")))
+                                    includi_bloccate=bool(stato.get("apre_chiuse")))
             if query_ricerca else []
         )
         if query_ricerca:
             # Anche per significato: «palestra» trova «iscritto al fitness». Prima quelli per parola esatta.
             visti_ricerca = {(r["conversation_id"], r["estratto"][:80]) for r in risultati_ricerca}
             esatti = len(risultati_ricerca)
-            for r in await memoria_semantica.cerca(username, query_ricerca, "", bool(stato.get("conv_protetta")),
+            for r in await memoria_semantica.cerca(username, query_ricerca, "", bool(stato.get("apre_chiuse")),
                                                    limite=20, attesa=3):
                 if (r["conversation_id"], r["estratto"][:80]) not in visti_ricerca and True:
                     risultati_ricerca.append(r)

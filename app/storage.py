@@ -10,7 +10,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from . import argini, config, persistenza_locale
+from . import argini, config, persistenza_locale, temporanee
 
 
 def _ora() -> str:
@@ -670,6 +670,8 @@ def crea_conversazione(username: str, project_id: str | None = None) -> dict:
 
 
 def aggiorna_conversazione(username: str, conv_id: str, campi: dict) -> bool:
+    if temporanee.e_temporanea(conv_id):
+        return False
     return _ottieni_backend().aggiorna_conversazione(username, conv_id, campi)
 
 
@@ -698,7 +700,7 @@ def conv_bloccate(username: str) -> set[str]:
 
 
 def conversazione_bloccata(username: str, conv_id: str) -> bool:
-    return conv_id in conv_bloccate(username)
+    return not temporanee.e_temporanea(conv_id) and conv_id in conv_bloccate(username)
 
 
 def elenca_conversazioni(username: str) -> list[dict]:
@@ -706,28 +708,40 @@ def elenca_conversazioni(username: str) -> list[dict]:
 
 
 def ottieni_conversazione(username: str, conv_id: str) -> dict | None:
+    if temporanee.e_temporanea(conv_id):
+        return temporanee.ottieni_conversazione(username, conv_id)
     return _ottieni_backend().ottieni_conversazione(username, conv_id)
 
 
 def elimina_conversazione(username: str, conv_id: str) -> bool:
+    if temporanee.e_temporanea(conv_id):
+        return temporanee.dimentica(username, conv_id)
     return _ottieni_backend().elimina_conversazione(username, conv_id)
 
 
 def rinomina_conversazione(username: str, conv_id: str, titolo: str) -> bool:
+    if temporanee.e_temporanea(conv_id):
+        return False
     return _ottieni_backend().rinomina_conversazione(username, conv_id, titolo)
 
 
 def aggiorna_titolo_automatico(conv_id: str, nuovo_titolo: str) -> None:
+    if temporanee.e_temporanea(conv_id):
+        return
     _ottieni_backend().aggiorna_titolo_automatico(conv_id, nuovo_titolo)
 
 
 def messaggi(conv_id: str, limit: int | None = None) -> list[dict]:
+    if temporanee.e_temporanea(conv_id):
+        return temporanee.messaggi(conv_id, limit or config.HISTORY_LIMIT)
     return _ottieni_backend().messaggi(conv_id, limit=limit or config.HISTORY_LIMIT)
 
 
 def messaggi_per_ai(conv_id: str) -> list[dict]:
     """Tutti i messaggi della chat, dal primo, con il riassunto delle chat lunghe dove c'e' (riassunto_chat.py).
     Se il database non risponde a questa lettura, quella di sempre (senza riassunti): la chat non si ferma."""
+    if temporanee.e_temporanea(conv_id):
+        return temporanee.messaggi_per_ai(conv_id)
     try:
         return _ottieni_backend().messaggi_per_ai(conv_id)
     except Exception as exc:  # noqa: BLE001
@@ -737,27 +751,37 @@ def messaggi_per_ai(conv_id: str) -> list[dict]:
         return _ottieni_backend().messaggi(conv_id)
 
 
+def _metti_extra(conv_id: str, posizione: int, campi: dict) -> bool:
+    if temporanee.e_temporanea(conv_id):
+        return temporanee.metti_extra(conv_id, posizione, campi)
+    return _ottieni_backend().metti_extra(conv_id, posizione, campi)
+
+
 def metti_riassunto(conv_id: str, posizione: int, riassunto: dict) -> bool:
     """Salva il riassunto delle chat lunghe sul messaggio dove finisce (nel suo campo extra)."""
-    return _ottieni_backend().metti_extra(conv_id, posizione, {"riassunto": riassunto})
+    return _metti_extra(conv_id, posizione, {"riassunto": riassunto})
 
 
 def metti_scheda(conv_id: str, posizione: int, scheda: dict) -> bool:
     """Salva il racconto della scheda della chat (scheda_chat.py) sul suo ultimo messaggio."""
-    return _ottieni_backend().metti_extra(conv_id, posizione, {"scheda": scheda})
+    return _metti_extra(conv_id, posizione, {"scheda": scheda})
 
 
 def salva_attesa(conv_id: str, posizione: int, attesa: dict | None) -> bool:
     """Un messaggio gia' in chat che aspetta la risposta di Jack (riparte.py); None: non aspetta piu'."""
-    return _ottieni_backend().metti_extra(conv_id, posizione, {"attesa": attesa})
+    return _metti_extra(conv_id, posizione, {"attesa": attesa})
 
 
 def leggi_extra(conv_id: str, posizione: int) -> dict:
+    if temporanee.e_temporanea(conv_id):
+        return temporanee.leggi_extra(conv_id, posizione)
     return _ottieni_backend().leggi_extra(conv_id, posizione)
 
 
 def correggi_risposta(conv_id: str, posizione: int, prima: str, dopo: str) -> bool:
     """Una risposta di Jack riletta e corretta (rilettura.py): cambia solo il testo, e solo se e' ancora quella."""
+    if temporanee.e_temporanea(conv_id):
+        return False
     return _ottieni_backend().correggi_risposta(conv_id, posizione, prima, dopo)
 
 
@@ -776,16 +800,22 @@ def _senza_riassunto(m: dict) -> dict:
 
 def tutti_messaggi(conv_id: str) -> list[dict]:
     """Tutta la cronologia della conversazione, senza il limite usato per l'AI."""
+    if temporanee.e_temporanea(conv_id):
+        return temporanee.tutti_messaggi(conv_id)
     return [_senza_riassunto(m) for m in _ottieni_backend().tutti_messaggi(conv_id)]
 
 
 def tronca_messaggi(conv_id: str, da_indice: int) -> None:
+    if temporanee.e_temporanea(conv_id):
+        return temporanee.tronca_messaggi(conv_id, da_indice)
     _ottieni_backend().tronca_messaggi(conv_id, da_indice)
 
 
 def salva_messaggio(
     conv_id: str, role: str, content: str, durata_secondi: float | None = None, extra: dict | None = None
 ) -> None:
+    if temporanee.e_temporanea(conv_id):
+        return temporanee.salva_messaggio(conv_id, role, content, extra)
     _ottieni_backend().salva_messaggio(conv_id, role, content, durata_secondi=durata_secondi, extra=extra)
 
 

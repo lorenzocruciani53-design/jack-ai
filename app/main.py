@@ -18,7 +18,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as ErroreHttp
 from starlette.requests import HTTPConnection
 
-from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, lavori, moduli, proattivo, promemoria, push, quotidiano, storage
+from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, lavori, moduli, proattivo, promemoria, push, quotidiano, storage, temporanee
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
 from . import neuroni, preferenze, regole_pagine, team_tavoli, trasloco, voce  # noqa: F401
@@ -107,11 +107,11 @@ class _LimiteCorpo:
     # Un po' piu' del normale, sempre e solo con l'accesso. L'editor di Jack Code salva file di testo fino a 2 milioni
     # di caratteri (rotte_code.py). Le schede del Team: una foto scattata senza rete resta dentro la scheda (fino a 8
     # foto gia' rimpicciolite, static/team-schede.js) e puo' partire insieme a lei.
-    CON_TESTO_LUNGO = {"/api/code/editor": 10 * 1024 * 1024}
-    CON_TESTO_LUNGO_INIZIO = {"/api/team/righe/": 16 * 1024 * 1024}
+    CON_TESTO_LUNGO = {"/api/code/editor": 10 * 1024 * 1024, "/api/temporanee/tieni": 10 * 1024 * 1024}
+    CON_TESTO_LUNGO_INIZIO = {"/api/team/righe/": 16 * 1024 * 1024, "/api/temporanee/file/": 20 * 1024 * 1024}
     # Quello che si scrive resta nel database, che e' di tutti: si conta (argini.NEL_DATABASE). Il corpo di queste no: o non lascia
     # niente, o quello che lascia si conta dove si salva.
-    NON_RESTA = ("/api/chat", "/api/codice/", "/api/code/", "/api/voce/", "/api/lavagna/", "/api/interprete/", "/api/team/")
+    NON_RESTA = ("/api/chat", "/api/codice/", "/api/code/", "/api/voce/", "/api/lavagna/", "/api/interprete/", "/api/team/", "/api/temporanee/")
 
     def __init__(self, app_asgi):
         self.app = app_asgi
@@ -950,6 +950,7 @@ async def _avvia_ciclo_promemoria() -> None:
         print(f"[trasloco] server vecchio: le pagine vanno a {trasloco.NUOVO}", file=sys.stderr)
         return
     asyncio.create_task(asyncio.to_thread(_riprendi_lavori_rimasti))  # dopo un arresto improvviso
+    asyncio.create_task(temporanee.tieni_pulito())
     asyncio.create_task(_ciclo_promemoria())
     asyncio.create_task(_ciclo_proattivo())
     asyncio.create_task(_ciclo_progetti())
@@ -1034,7 +1035,7 @@ async def _ciclo_resta_acceso() -> None:
 
 
 # Le rotte, divise per area (stesso ordine di prima: conta per i percorsi che si somigliano).
-from . import rotte_accesso, rotte_legale, rotte_scarica, rotte_connettori, rotte_alexa, rotte_promemoria, rotte_gestione, rotte_utente, rotte_memoria, rotte_voce, rotte_media, rotte_pagamenti, rotte_account, rotte_conversazioni, rotte_code, rotte_pin, rotte_chat, rotte_schermo, rotte_team, rotte_opere, rotte_progetti  # noqa: E402
+from . import rotte_accesso, rotte_legale, rotte_scarica, rotte_connettori, rotte_alexa, rotte_promemoria, rotte_gestione, rotte_utente, rotte_memoria, rotte_voce, rotte_media, rotte_pagamenti, rotte_account, rotte_conversazioni, rotte_code, rotte_pin, rotte_chat, rotte_schermo, rotte_team, rotte_opere, rotte_progetti, rotte_temporanee  # noqa: E402
 
 app.include_router(rotte_accesso.router)
 app.include_router(rotte_legale.router)
@@ -1057,6 +1058,7 @@ app.include_router(rotte_schermo.router)
 app.include_router(rotte_team.router)
 app.include_router(rotte_opere.router)
 app.include_router(rotte_progetti.router)
+app.include_router(rotte_temporanee.router)
 
 # Un avviso a chi gestisce Jack quando qualcosa si rompe (errori del server, AI, database, pagamenti): app/sentinella.py.
 from . import sentinella  # noqa: E402
