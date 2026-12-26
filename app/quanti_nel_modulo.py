@@ -5,7 +5,8 @@ senza accorgersi che c'era gia': cinque posti per quattro persone, e «prenotazi
 
 tariffe():       e' comparso il modulo, ancora vuoto, e la regola delle eta' non si sa: la pagina coi prezzi la guarda l'app, una volta per sito, e i numeri li da' gia' contati;
 da_mettere():    sta per premere «Prenota»: i campi da correggere;
-dopo_il_no():    il sito ha rifiutato e dice la regola: si rifa' il conto. Se rifiuta proprio questi numeri, non si toccano piu'."""
+dopo_il_no():    il sito ha rifiutato e dice la regola: si rifa' il conto. Se rifiuta proprio questi numeri, non si toccano piu';
+verita():        e' partito per piu' persone, o per meno, di quelle che ha detto l'utente: glielo si dice, e lo fa correggere lui. Una seconda volta non si prenota mai."""
 from __future__ import annotations
 
 import re
@@ -194,3 +195,84 @@ async def tariffe(stato: dict, nome: str, a: dict, esito: str, fai) -> str:
 
 def in_fila(voluti: dict) -> str:
     return ", ".join(f"«{v}» in «{n[:50]}»" for n, v in voluti.items() if v)
+
+
+# ---------------------------------------------------------------- e' partito un altro numero
+
+_CHI = r"(?:adult|ragazz|bambin|bimb|minor|neonat|child|kid|infant|person|ospit|copert|partecipant|passegger|viaggiator|people|guest|passenger)\w*"
+_UN_NUMERO = re.compile(rf"(?P<chi>{_CHI})\s?(?:\([^()]{{1,30}}\)\s?)?[:=x]\s?(?P<n>\d{{1,2}})(?![\d:/%]|[.,]\d|\s?(?:€|euro|anni|years))|"
+                        rf"(?<![\d.,:/€-])(?P<n2>\d{{1,2}})\s(?:x\s)?(?P<chi2>{_CHI})(?=\s*(?:[-,.;:!?()+&]|$)|\s(?:e|ed|and|per|for|il|on|alle|at|dal|from|con|with|in|a|\d+|(?:confermat|prenotat|registrat|confirm|book)\w*)\b)")
+_UN_LIMITE = re.compile(r"\b(?:massimo|max|fino a|almeno|minimo|oltre|piu di|per ogni|up to|at least|at most|maximum|minimum|more than|ancora|rimast\w+|disponibil\w+|liber[ie]|left|available)\b")
+_PRENOTATO = re.compile(r"\b(?:prenotat|prenotazion|confermat|riservat|registrat|iscritt|iscrizion|book|reserv|confirm|registered)")
+_SOLO_QUELLO = re.compile(r"\([^()]{0,60}\)|\b(?:e|ed|and|per|for|x|in|tutto|totale|total)\b|[\W\d_]")
+_VUOTO = re.compile(r"\W*(?:(?:scegli|seleziona|select|choose|nessun|none|no\b)[^\d]*)?")
+
+
+def spedito(stato: dict, a: dict, bottone: str, elenco: dict, nuove: list[str]) -> None:
+    """Il sito ha preso il modulo («Posti prenotati»): si tiene com'era, e che cosa ha risposto. A confrontarlo e' verita(), in fondo alla risposta."""
+    if not any(ha_risposto.accettato(r) for r in nuove):
+        return
+    suoi = {n: v for n, v in elenco.items() if v[1] and v[0] in ("campo di testo", "menu a tendina") and chi_viene._campo(v[1], "").tipo}
+    if suoi and _di_un_altro(elenco, {v[1] for v in suoi.values()}, bottone):
+        suoi = {}
+    stato["moduli_spediti"] = [*(stato.get("moduli_spediti") or [])[-4:], {"sito": _sito(stato, a), "elenco": suoi, "dice": [str(r)[:300] for r in nuove[:60]]}]
+
+
+def _per_quanti(elenco: dict, dice: list[str], detto: str, sito: str) -> int:
+    """Per quante persone e' partito: dai campi del modulo o, se li' non se ne parla, da quello che ha risposto il sito. 0 = non si sa."""
+    letti = [chi_viene._campo(v[1], v[2] or "") for v in elenco.values()]
+    contati, totale = [c for c in letti if c.tipo in ("adulti", "minori", "anziani")], [c for c in letti if c.tipo == "totale"]
+    numero = lambda c: 0 if _VUOTO.fullmatch(pc_pagina.piano(c.dentro)) else chi_viene._numero(c.dentro)  # noqa: E731   «6+» = None
+    if any(c.tipo == "altri" and numero(c) != 0 for c in letti) or len({c.nome for c in letti}) != len(letti):
+        return 0
+    if {"adulti", "minori"} <= {c.tipo for c in contati}:
+        return 0 if None in (numeri := [numero(c) for c in contati]) else sum(numeri)
+    if len(totale) == 1 and not contati:
+        return 0 if _SOLO_POSTI.fullmatch(pc_pagina.piano(totale[0].nome)) and _IN_PARCHEGGIO.search(pc_pagina.piano(f"{detto[:4000]} {sito}")) else numero(totale[0]) or 0
+    return 0 if letti else _nella_risposta(dice)
+
+
+def _nella_risposta(dice: list[str]) -> int:
+    """«Adulti: 4. Ragazzi: 1 (9 anni)», «5 persone», «Prenotazione confermata per 4 persone». Non «5 persone stanno guardando», e nemmeno «Camera per 2 persone: 80 euro»."""
+    visti: dict[str, set] = {}
+    for r in (pc_pagina.piano(str(x)[:300]) for x in dice):
+        trovati = [] if _UN_LIMITE.search(r) else list(_UN_NUMERO.finditer(r))
+        if any(m["n"] for m in trovati) or trovati and (_PRENOTATO.search(r) or not _SOLO_QUELLO.sub("", _UN_NUMERO.sub(" ", r))):
+            for m in trovati:
+                chi_e = m["chi"] or m["chi2"]
+                visti.setdefault("adulti" if chi_e.startswith("adult") else "minori" if re.match(r"ragazz|bambin|bimb|minor|neonat|child|kid|infant", chi_e) else "totale", set()).add(int(m["n"] or m["n2"]))
+    if any(len(n) > 1 for n in visti.values()):
+        return 0
+    return next(iter(visti["totale"])) if "totale" in visti else sum(next(iter(n)) for n in visti.values()) if {"adulti", "minori"} <= set(visti) else 0
+
+
+def storto(stato: dict) -> tuple:
+    """Quello che il sito ha accettato, confrontato con quello che ha detto l'utente: ("quanti", 5, 4) = partito per cinque, e sono in quattro; ("campo", «Adulti», «2», «3»). () = torna, o non si sa."""
+    if not (moduli := stato.get("moduli_spediti")) or not (gente := chi(stato)):
+        return ()
+    in_braccio = sum(p.eta is not None and p.eta <= 3 for p in gente)   # c'e' chi li conta e chi no
+    for m in moduli:
+        quanti = _per_quanti(m["elenco"], m["dice"], estranei.chiesto_da_lui(stato), m["sito"])
+        if quanti and not len(gente) - in_braccio <= quanti <= len(gente):
+            return ("quanti", quanti, len(gente))
+        voluti = chi_viene.conto(gente, _regole(stato, m["sito"], m["dice"]), m["elenco"]) if quanti and m["sito"] not in (stato.get("persone_rifiutate") or ()) else {}
+        for _n, nome, dentro in m["elenco"].values():
+            if nome in voluti and chi_viene._campo(nome, "").tipo in ("adulti", "minori", "anziani") and not _uguale(dentro, voluti[nome]):
+                return ("campo", nome, dentro or "0", voluti[nome])
+    return ()
+
+
+_L_HA_DETTO = re.compile(rf"(?i)\b(?:invece (?:di|che)|anzich[eé]|al posto di|instead of|rather than)\s(?:\w+\s){{0,2}}?{chi_viene._N}|\b(?:di troppo|too many)\b")
+
+
+def verita(stato: dict, risposta) -> str:
+    """La nota in fondo alla risposta: «nel modulo che ho mandato le persone sono 5, ma da quello che mi hai scritto dovrebbero essere 4». "" = va bene cosi', o l'ha gia' detto lui. Rimandare al lavoro l'AI no: prenoterebbe
+    un'altra volta."""
+    male = storto(stato)
+    if not male or not isinstance(risposta, str) or _L_HA_DETTO.search(risposta):
+        return ""
+    if male[0] == "quanti":
+        nota = f"Attenzione: nel modulo che ho mandato le persone sono {male[1]}, ma da quello che mi hai scritto dovrebbero essere {male[2]}. Conviene farlo correggere."
+    else:
+        nota = f"Attenzione: nel modulo che ho mandato, in «{male[1][:60]}» c'è «{male[2][:20]}», ma dovrebbe esserci «{male[3][:20]}». Conviene farlo correggere."
+    return "" if nota in risposta else nota

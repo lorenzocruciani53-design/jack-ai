@@ -7629,12 +7629,14 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     a_vuoto = bool((esito.get("riscontro") or {}).get("a_vuoto"))
     if finale and not a_vuoto:
         lamenti, adesso = stato.setdefault("lamenti_pagina", {}), elenco_visto._elenco(stato, nome, argomenti)
-        come, dette = ha_risposto.della_pagina(elemento, testo, prima, await pagina(), c_era, adesso, lamenti.get(chi) or ())
+        dopo = await pagina()
+        come, dette = ha_risposto.della_pagina(elemento, testo, prima, dopo, c_era, adesso, lamenti.get(chi) or ())
         lamenti[chi] = dette if come == "no" else []
         if come:   # «La richiesta non è stata inviata. Correggi…»: non e' partito niente, e non si dice partito (25/12/2026)
             if come == "no":
                 stato["rifiutato"] = (elemento, " ".join(dette)[:160])
             return ha_risposto.racconta(come, elemento, dette, testo, adesso, argomenti.get("mano") or 1)
+        quanti_nel_modulo.spedito(stato, argomenti, elemento, c_era, [r for r in dopo if r not in prima])   # «Posti prenotati»: per quante persone? A confrontarlo e' fine_lavoro.la_verita
     if manda:
         ha_risposto.segna_conferma(stato, chi, "", "", None)
         stato["mandato_davvero"] = True  # confermato dall'utente e partito (prima mancava: «l'ho mandato» era «falso»)

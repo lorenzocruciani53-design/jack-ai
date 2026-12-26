@@ -790,6 +790,10 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta
     if stato.get("sul_pc"):
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
+    if stato.get("moduli_spediti"):   # prenotato per cinque, e sono in quattro (26/12/2026)
+        from . import quanti_nel_modulo   # solo qui: si appoggia a tante altre
+        if vero := quanti_nel_modulo.verita(stato, risposta):
+            return risposta.rstrip() + "\n\n" + vero
     if "solo guardato" in detti and _racconta(stato, risposta):   # non ha cambiato niente: detto questo, il resto non serve
         return risposta.rstrip() + "\n\nAttenzione: ho solo guardato. Sul computer non ho cambiato niente."
     if "somma" in detti and (vero := ore_contate.verita(stato, estranei.intera(stato), risposta)):

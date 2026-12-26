@@ -124,6 +124,8 @@ SI = [
     ("party of 6 on Saturday", (0, [], 6)),
     ("we are my parents, me and the twins, who are 4", (3, [4, 4], 0)),
     ("siamo in 4, ci servono due camere", (0, [], 4)), ("siamo una famiglia di 4 persone, prenota un tavolo", (0, [], 4)), ("2 camere, 4 adulti e 2 bambini", (4, [None, None], 0)), ("iscrivici alla gita, siamo in quattro", (0, [], 4)),
+    ("prenotami un tavolo per 4 da Verdolini sabato sera alle 8", (0, [], 4)), ("un tavolo per due da Tobia", (0, [], 2)), ("siamo in 4 da Milano", (0, [], 4)), ("cambia la prenotazione: adesso siamo in 6 e non in 4", (0, [], 6)), ("porta la prenotazione a 6 persone", (0, [], 6)),
+    ("prenota per 4 e aggiungi una nota: serve un seggiolone", (0, [], 4)), ("siamo io e mia moglie, aggiungi anche un seggiolone", (2, [], 0)), ("sposta a domenica la prenotazione per 4 persone", (0, [], 4)),
 ]
 for frase, voluto in SI:
     ver(f"chi viene: «{frase[-90:]}»", quanti(frase) == voluto, f"{quanti(frase)} invece di {voluto}")
@@ -132,6 +134,9 @@ for frase, voluto in SI:
 NO = [
     # due tavoli da quattro sono otto posti; e quanti sono in casa non e' chi va al corso
     "prenota due tavoli da 4 per sabato", "due tavoli per 4 persone", "vorrei due camere per 4 persone", "tre tavoli da sei", "due camere doppie per 2 persone ciascuna", "two rooms for 4 people", "un tavolo da 8 e uno da 6", "un tavolo per 4 e un altro per 6",
+    # si cambia una prenotazione: quanti fanno in tutto non l'ha detto
+    "aggiungi due persone alla prenotazione di sabato", "aggiungi mia moglie alla prenotazione", "togli due coperti dal tavolo di stasera", "togli una persona dalla prenotazione", "riduci la prenotazione di 2 persone", "aumenta di due persone il tavolo di sabato", "add two people to my booking",
+    "remove one person from the booking", "add one more guest to the reservation", "non siamo più in 4 ma in 5", "we're not 4 but 5", "ho prenotato per 4, aggiungi un bambino", "abbiamo già un tavolo per 4, ne serve un altro per 2", "saremo in 5 invece di 4", "invita due persone alla riunione",
     "siamo in quattro in famiglia, iscrivi mio figlio al corso di nuoto", "iscrivi i bambini al corso, siamo una famiglia di 4 persone", "siamo in 4 in casa, prenota il tampone", "nucleo familiare di 4 persone",
     # non si sa quanti sono, o se viene anche lui
     "per mia moglie e i ragazzi", "prenota per mia moglie e i due ragazzi di 9 e 13 anni", "siamo io, mia moglie e i bambini", "io e la mia famiglia", "siamo noi e i ragazzi", "vado con i miei figli al mare",
@@ -193,6 +198,10 @@ def campi(**valori):
     return {n: (("menu a tendina" if nome.startswith("menu ") else "campo di testo"), nome.removeprefix("menu "), dentro) for n, (nome, dentro) in enumerate(valori["d"].items(), 1)}
 
 
+for scritto, n in (("4", 4), ("4 persone", 4), ("3 adulti", 3), (" 2 ", 2), ("1 persona", 1), ("6+", None), ("+6", None), ("6 o più", None), ("Più di 8", None), ("oltre 6 persone", None), ("4 (max)", None), ("6 or more", None), ("5-6", None), ("2 persone, 1 camera", None), ("Scegli", None), ("", None)):
+    ver(f"«{scritto}» nel campo: {n}", chi_viene._numero(scritto) == n, str(chi_viene._numero(scritto)))
+for nome, tipo in (("Ospiti", "totale"), ("Ospiti (adulti)", "adulti"), ("Guests (adults only)", "adulti"), ("Persone (adulti e bambini)", "totale"), ("Numero persone (inclusi i bambini)", "totale"), ("Persone (max 8)", "totale"), ("Persone (bambini esclusi)", ""), ("Persone (senza bambini)", ""), ("Seggioloni", ""), ("Posti auto", ""), ("Persone con allergie", "")):
+    ver(f"il campo «{nome}»: {tipo or 'non si tocca'}", chi_viene._campo(nome, "").tipo == tipo, chi_viene._campo(nome, "").tipo)
 MARMO, TRENO = SI[0][0], {"Adulti": "", "Ragazzi": "", "Età dei ragazzi, separate da una virgola": "", "Nome e cognome": "Dario Lupi", "Telefono": "333 5550142"}
 E = "Età dei ragazzi, separate da una virgola"
 

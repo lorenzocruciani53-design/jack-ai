@@ -107,7 +107,7 @@ _ANDIAMO = re.compile(rf"\s(?:ci\s|we\s|vorremmo\s|vogliamo\s|dobbiamo\s|possiam
                       r"we|are|will be|travel(?:l?ing)?|going|coming|come|go|fly|visit|stay|book|attend|join|arrive|leave)\b")
 _E_CON = re.compile(r"\s(?:[\w']+\s){1,7}?(?:con|coi|insieme a|insieme ai|assieme a|with|together with)\s(?=\S)")
 _FINE = (r"(?=\s*(?:[,.;:!?)]|$)|\s(?:e|ed|con|dal|dalla|dalle|al|alla|alle|a|ma|per|che|di cui|tra cui|fra cui|compres[oaie]|inclus[oaie]|contando|in tutto|in totale|domani|dopodomani|stasera|oggi|sabato|domenica|lunedi|martedi|mercoledi|giovedi|venerdi|il|la|nel|nella|sul|sulla|verso|vicino|"
-         r"possibilmente|and|with|from|to|at|on|in|tonight|tomorrow|today|this|next|total|altogether|please|including|near|by|per favore|grazie|fuori|dentro|partiamo|arriviamo|vorremmo)\b(?!\smezz))")
+         r"possibilmente|and|with|from|to|at|on|in|tonight|tomorrow|today|this|next|total|altogether|please|including|near|by|per favore|grazie|fuori|dentro|partiamo|arriviamo|vorremmo|da(?=\s\D))\b(?!\smezz))")
 _TOTALI = tuple(re.compile(r) for r in (
     rf"\b(?:siamo|saremo|saremmo|ci siamo|we are|we're|we'll be|we will be|there will be|there'll be)\s{_SOLO}(?:in\s)?(?P<n>{_N})(?:\s{_PERS})?{_FINE}",
     rf"\b(?:{_VERBO}|sono|saranno|viaggiano|arrivano|vengono|cenano)\s(?:[\w']+\s){{0,4}}?in\s(?P<n>{_N}){_FINE}",
@@ -132,6 +132,8 @@ _PIU_D_UNO = re.compile(rf"\b{_QUANTE}\s{_POSTI_PER}\s(?:[\w']+\s){{0,2}}?(?:da|
                         rf"\b(?:ciascun[oa]|ognun[oa]|cadaun[oa]|per ogni (?:tavolo|camera|stanza)|each|per (?:table|room))\b")   # «due tavoli da 4»: sono otto
 _DI_CASA = re.compile(rf"\b(?:siamo|saremmo|we are|we're)\s(?:in\s)?{_N}\s(?:persone\s)?(?:in|a)\s(?:famiglia|casa)\b|\bnucleo familiare\b|\bstato di famiglia\b|\bisee\b|\bhousehold\b|"
                       rf"\b(?:iscriv|registr|segn|enrol|sign up)\w*\s(?:up\s)?(?:{_DET}){{0,2}}{_AGG}(?:{_PARENTE})(?!\w)")   # quanti sono in casa, e chi va al corso, non sono la stessa cosa
+_SI_CAMBIA = re.compile(rf"\b(?:(?:aggiung|aggiunt|togli|tolg|leva|rimuov|elimin|aument|ridu[rc]|diminu|invit|remov|increas|reduc)\w*|add(?:ing)?)\s(?:[\w'§¤]+\s){{0,4}}?{_N}\s(?:altr[ie]\s|more\s)?(?:{_PERS}|post[oi]|seats?|places?|{_PARENTE})\b|"
+                        rf"\bnon\s(?:siamo|saremo|eravamo)\s(?:piu\s|mica\s)?(?:in\s)?{_N}|\b(?:we are|we're)\s(?:not|no longer)\s{_N}")   # «aggiungi due persone alla prenotazione»: quanti fanno in tutto non l'ha detto. «Non siamo piu' in 4 ma in 5»
 _SI_AGGIUNGE = re.compile(r"\b(?:vien[ei]|vengono|verra|verranno|si aggiung\w+|aggiung\w+|port[oai]|portiamo|partecip\w+|ci (?:sara|saranno|raggiung\w+)|anche|pure|piu|plus|insieme|coming|joins?|joining|add|bring\w*|too)\b")
 _CLAUSOLA = re.compile(r"(?:vor+e\w*|vogl\w*|volev\w*|dev\w*|dobb\w*|mi|ci|ti|vi|si|se|poi|non|no|niente|nessun\w*|senza|basta|possibilmente|quello|quella|questo|questa|prend\w*|prenot\w*|fai|fammi|facci|metti\w*|scriv\w*|scegl\w*|cerc\w*|compr\w*|pag\w*|serv\w*|part\w*|torn\w*|arriv\w*|and[ir]\w*|dorm\w*|cen\w*|"
                        r"ho|abbiamo|siamo|sono|saremo|e'|ha|hanno|per|a|in|da|alle|dal|dalle|al|domani|dopodomani|stasera|sabato|domenica|lunedi|martedi|mercoledi|giovedi|venerdi|grazie|we|we'd|it|please|at|on|for|from|to|book|get|not|don't|with|need|want|would|i'd|i'll|\d{1,2}[:.]\d{2}|"
@@ -371,7 +373,7 @@ def persone(chiesto) -> list[Persona] | None:
     if not isinstance(chiesto, str) or not chiesto.strip() or len(chiesto) > 6000:
         return None
     t = _testo(chiesto)
-    if _PER_ALTRI.search(t) or _IN_PIU.search(t) or _PIU_D_UNO.search(t) or _DI_CASA.search(t) or _O.search(t) and re.search(rf"\b(?:siamo|saremo|per|for|we are|are|in)\s(?:in\s)?{_O.pattern}|{_O.pattern}\s(?:{_PERS}|{_PARENTE})\b", t):
+    if _PER_ALTRI.search(t) or _IN_PIU.search(t) or _PIU_D_UNO.search(t) or _DI_CASA.search(t) or _SI_CAMBIA.search(t) or _O.search(t) and re.search(rf"\b(?:siamo|saremo|per|for|we are|are|in)\s(?:in\s)?{_O.pattern}|{_O.pattern}\s(?:{_PERS}|{_PARENTE})\b", t):
         return None
     io_no, totali = _IO_NO.search(t), _i_totali(t)
     if _NON_VIENE.search(_IO_NO.sub(" ", t)):
@@ -638,6 +640,10 @@ def _campo(nome: str, dentro: str) -> _Campo:
     nudo = " ".join(_RIEMPITIVO.sub(" ", nudo).split())
     voci = [_della_voce(m) for m in _VOCE.finditer(nudo)]
     if nudo and _TOTALE.fullmatch(nudo):
+        parentesi = " ".join(re.findall(r"\(([^()]*)\)", n))
+        quali = {"minori" if (v := _della_voce(m)) in MINORI else v for m in _VOCE.finditer(parentesi)}
+        if len(quali) == 1 and not re.search(r"\b(?:compres|inclus|contando|includ|anche|also)", parentesi) or quali and re.search(r"\b(?:esclus|senza|non|exclud|without|not|no)\w*\b", parentesi):
+            return _Campo(nome, "adulti" if quali == {"adulti"} and re.fullmatch(r"\W*(?:solo\s|only\s)?(?:adulti|adults)(?:\sonly)?\W*", parentesi) else "", "adulti" if quali == {"adulti"} else "", sue, dentro)   # «Ospiti (adulti)»
         return _Campo(nome, "totale", "", sue, dentro)
     if not nudo:   # «Under 12», «Over 65»: solo la fascia
         voci = [f.voce for f in sue if f.voce]
@@ -650,9 +656,12 @@ def _campo(nome: str, dentro: str) -> _Campo:
     return _Campo(nome, tipo if tipo in ("adulti", "minori", "anziani") else "altri", voci[0], sue, dentro)
 
 
+_CIRCA = re.compile(r"(?i)\+\s?\d|\b(?:pi[uù]|oltre|almeno|minimo|massimo|max|fino a|more|over|up to|at least|or fewer)\b")   # «6 o più»: non si sa quanti
+
+
 def _numero(testo) -> int | None:
     m = re.fullmatch(r"\D{0,24}(\d{1,3})(?![\d+])\D{0,24}", str(testo or "").strip())
-    return int(m[1]) if m else None
+    return int(m[1]) if m and not _CIRCA.search(m[0]) else None
 
 
 def _dentro_la(eta: int, regole) -> bool | None:
@@ -715,7 +724,7 @@ def manca_la_regola(gente, regole, campi: dict) -> bool:
 
 
 def _voce_del_menu(voci: list[str], n: int) -> str | None:
-    giuste = [v for v in voci if _numero(v) == n and not re.search(r"(?i)\b(?:più|piu|oltre|more|over|almeno)\b", v)]
+    giuste = [v for v in voci if _numero(v) == n]
     return giuste[0] if len(giuste) == 1 else None
 
 

@@ -5,7 +5,7 @@ import time
 from richiesta_intera import esci, jack
 from richiesta_intera import ver as _ver
 
-from app import pc_pagina, quanti_nel_modulo as Q
+from app import note_tradotte, pc_pagina, quanti_nel_modulo as Q
 
 
 def ver(nome, bene, extra=""):
@@ -125,6 +125,8 @@ TUTTO = lambda *numeri: [*DATI[:2], *NUMERI(*numeri), *DATI[2:], NOVITA]  # noqa
 def prova(*mosse, chiesto=CHIESTO, sito=None, prima=()):
     s = sito or Treno()
     r, volte = jack(s, chiesto, *mosse, prima=prima)
+    if s.chi() == [("3", "1", "9")]:
+        ver("partito giusto: niente nota in fondo", "Attenzione: nel modulo" not in str(r), str(r)[-400:])
     # ogni risposta com'era quando l'AI l'ha vista la prima volta: dopo, quelle vecchie si accorciano
     return s, str(r), "\n".join(dict.fromkeys(str(m["content"]) for giro in volte for m in giro if m["role"] == "tool"))
 
@@ -275,5 +277,46 @@ for pezzo in ("· Ragazzi da 4 a 12 anni: 8 euro.\n", "Mano 1: «x» (https://a-
     Q.nel_modulo(pieno, "pc_browser_clicca", {"mano": 1}, {k: ("campo di testo", x, "") for k, x in enumerate(["Adulti", "Ragazzi", "Età dei ragazzi", *(f"Campo {j}" for j in range(200))], 1)})
     peggio = max(peggio, (time.process_time() - t0, pezzo))
 ver("con sessanta pagine enormi resta svelto", peggio[0] < 1.5, peggio)
+
+# ---- e' partito lo stesso un altro numero: glielo si dice, e non si prenota una seconda volta
+NOTA = "Attenzione: nel modulo che ho mandato le persone sono 5, ma da quello che mi hai scritto dovrebbero essere 4. Conviene farlo correggere."
+class NonSiCorregge(Treno):
+    rotti = ("Adulti",)   # il campo prende il primo numero e poi non si cambia piu'
+s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "1", "9"), PREME, "Fatto, i posti sono prenotati.", sito=NonSiCorregge())
+ver("partito per cinque: in fondo c'e' la verita'", s.chi() == [("4", "1", "9")] and NOTA in r, (s.chi(), r[-500:]))
+ver("e la prenotazione resta una", len(s.partite) == 1 and s.premuto == 1, s.premuto)
+s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "1", "9"), PREME, "Per errore ho prenotato cinque posti invece di quattro: scrivi al sito per farlo correggere.", sito=NonSiCorregge())
+ver("l'ha gia' detto lui: niente nota", s.chi() == [("4", "1", "9")] and "Attenzione" not in r, r[-500:])
+s, r, detto = prova(APRE, PRENOTA, TUTTO("2", "2", "9,13"), PREME, "Fatto, i posti sono prenotati.", sito=type("Largo", (NonSiCorregge,), {"rotti": ("Adulti", "Ragazzi", ETA), "controlla": lambda self: []})())
+ver("quattro posti, ma divisi male: dice quale campo", "Attenzione: nel modulo che ho mandato, in «Adulti» c'è «2», ma dovrebbe esserci «3». Conviene farlo correggere." in r, (s.chi(), r[-500:]))
+s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "1", "9"), PREME, "Fatto, i posti sono prenotati.", sito=NonSiCorregge(), chiesto="sì, procedi", prima=DOMANDA("Prenoto per 5 persone, 4 adulti e 1 ragazzo di 9 anni. Va bene?", CHIESTO))
+ver("cinque li ha confermati lui: niente nota", s.chi() == [("4", "1", "9")] and "Attenzione" not in r, r[-500:])
+s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "1", "9"), PREME, "Fatto.", sito=NonSiCorregge(), chiesto=CHIESTO.replace("9 e 13 anni.", "9 e 13 anni, e forse mia suocera."))
+ver("non si sa quanti sono: niente nota", s.chi() == [("4", "1", "9")] and "Attenzione" not in r, r[-500:])
+s, r, detto = prova(APRE, PRENOTA, TUTTO("4", "1", "9"), PREME, "Fatto.", sito=type("Mai", (NonSiCorregge,), {"controlla": lambda self: ["I posti non sono ancora prenotati.", "Il treno è pieno."]})())
+ver("il sito non l'ha preso: non e' partito niente", not s.partite and "nel modulo che ho mandato" not in r, r[-500:])
+
+# quello che risponde il sito, quando i numeri stavano in un'altra pagina
+def dopo_il_si(*righe, elenco=None, chiesto=CHIESTO, bottone="Conferma"):
+    st = {"parole_sue": chiesto, "browser_dove": {"1": "trenostorico-verdolini.test"}, "letti_pc": ["Mano 1: «Biglietti» (https://trenostorico-verdolini.test/biglietti)\n" + "\n".join(BIGLIETTI)]}
+    Q.spedito(st, {"mano": 1}, bottone, elenco or {1: ("campo di testo", "Nome e cognome", "Dario Lupi"), 2: ("pulsante", bottone, "")}, list(righe))
+    return Q.storto(st)
+for righe, male in ((("Posti prenotati", "Adulti: 4. Ragazzi: 1 (9 anni)."), ("quanti", 5, 4)), (("Prenotazione confermata", "5 persone"), ("quanti", 5, 4)), (("Prenotazione confermata", "4 adulti, 2 ragazzi"), ("quanti", 6, 4)), (("Thank you! Your booking is confirmed", "Adults: 2", "Children: 1"), ("quanti", 3, 4)),
+                    (("Posti prenotati", "Adulti: 3. Ragazzi: 1 (9 anni)."), ()), (("Prenotazione confermata per 4 persone",), ()), (("Posti prenotati", "Adulti: 4"), ()), (("Posti prenotati", "Restano 12 posti", "Massimo 6 persone per prenotazione"), ()), (("Posti prenotati", "Si paga in stazione"), ()),
+                    (("Prenota i posti", "Adulti: 4. Ragazzi: 1"), ()), (("Grazie! Il numero è 4471", "Ragazzi da 4 a 12 anni: 8 euro"), ()), (("Posti prenotati", "Adulti: 4. Ragazzi: 1", "Adulti: 2. Ragazzi: 1"), ()), ((), ()),
+                    (("Prenotazione confermata per 5 persone",), ("quanti", 5, 4)), (("Prenotazione per 5 persone confermata",), ("quanti", 5, 4)), (("Booking confirmed", "5 guests"), ("quanti", 5, 4)), (("Prenotazione confermata", "Totale: 5 persone"), ("quanti", 5, 4)), (("Prenotazione confermata", "Ospiti: 5"), ("quanti", 5, 4)),
+                    (("Grazie, prenotazione confermata", "12 persone hanno prenotato oggi", "5 persone stanno guardando questo treno"), ()), (("Prenotazione confermata", "Camera per 2 persone: 80 euro"), ()), (("Prenotazione confermata", "Menù per 2 persone"), ()), (("Prenotazione confermata", "Adulti: 16 euro", "Ragazzi: 8 euro"), ())):
+    ver(f"il sito risponde {righe}: {male or 'niente da dire'}", dopo_il_si(*righe) == male, dopo_il_si(*righe))
+for campi, male in (({"Adulti": "6+", "Ragazzi": "1"}, ()), ({"Adulti": "4", "Ragazzi": "Nessuno"}, ("campo", "Adulti", "4", "3")), ({"Persone": "6 o più"}, ()), ({"Persone": "2 persone"}, ("quanti", 2, 4)), ({"Persone": "4 persone"}, ()), ({"Persone": ""}, ()), ({"Adulti": "4"}, ()), ({"Adulti": "3", "Ragazzi": "1", "Studenti": "1"}, ()), ({"Posti auto": "1"}, ())):
+    ver(f"mandato con {campi}: {male or 'niente da dire'}", dopo_il_si("Prenotazione confermata", elenco={k: ("campo di testo", n, v) for k, (n, v) in enumerate(campi.items(), 1)}) == male, dopo_il_si("Prenotazione confermata", elenco={k: ("campo di testo", n, v) for k, (n, v) in enumerate(campi.items(), 1)}))
+for risposta, dice in (("Fatto, i posti sono prenotati.", 1), ("Ho corretto i numeri sbagliati, e adesso i posti sono prenotati.", 1), ("Nessun errore: è tutto prenotato.", 1), ("Ho prenotato 5 posti invece di 4.", 0), ("Purtroppo c'è un posto di troppo.", 0), ("I booked five seats instead of four.", 0), ("Fatto.\n\n" + NOTA, 0)):
+    ver(f"«{risposta[:50]}»: {'la nota ci va' if dice else 'gia\' detto'}", bool(Q.verita({"parole_sue": CHIESTO, "moduli_spediti": [{"sito": "", "elenco": {1: ("campo di testo", "Persone", "5")}, "dice": []}]}, risposta)) is bool(dice))
+IN_CIMA = {1: ("campo di testo", "Adulti", "2"), 2: ("campo di testo", "Ragazzi", "0"), 3: ("pulsante", "Cerca", ""), 4: ("campo di testo", "Nome", "Dario Lupi"), 5: ("pulsante", "Conferma", "")}
+ver("la ricerca in cima alla pagina non e' quello che ha mandato", dopo_il_si("Prenotazione confermata", elenco=IN_CIMA) == (), dopo_il_si("Prenotazione confermata", elenco=IN_CIMA))
+ver("il piccolo in braccio: c'e' chi lo conta e chi no", not dopo_il_si("Prenotazione confermata", "Adulti: 2. Bambini: 1", chiesto="siamo io, mia moglie, il ragazzo di 9 anni e il piccolo di 2 anni") and not dopo_il_si("Prenotazione confermata", "Adulti: 2. Bambini: 2", chiesto="siamo io, mia moglie, il ragazzo di 9 anni e il piccolo di 2 anni"))
+for storto in ({}, {"moduli_spediti": []}, {"moduli_spediti": [{"sito": "", "elenco": {}, "dice": []}], "parole_sue": CHIESTO}, {"moduli_spediti": [{"sito": "a.test", "elenco": {1: ("campo di testo", "Adulti", "")}, "dice": ["", "9"]}], "parole_sue": CHIESTO}):
+    ver(f"niente da confrontare {str(storto)[:60]}", Q.verita(storto, "Fatto.") == "", Q.verita(storto, "Fatto."))
+ver("la nota nella lingua della risposta", note_tradotte.nella_sua("I booked the train for you and the seats are reserved for that day.\n\n" + NOTA, "").endswith("Note: the form I sent has 5 as the number of people, but from what you wrote it should be 4. It's best to have it corrected."),
+    note_tradotte.nella_sua("I booked the train for you and the seats are reserved for that day.\n\n" + NOTA, ""))
 
 esci()
