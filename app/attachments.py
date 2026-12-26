@@ -13,10 +13,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import contextvars
 import re
 import subprocess
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
@@ -432,6 +434,40 @@ _SOTTOTITOLI_INVENTATI = re.compile(r"^(sottotitoli|sottotitolato|subtitles?)\b.
 _ECO_SUGGERIMENTO = "conversazione in italiano con l'assistente jack"
 
 
+@dataclass(frozen=True)
+class Aiuto:
+    """Quello che aiuta a trascrivere una frase detta: i nomi che questa persona usa (parole_sue), le ultime parole della
+    conversazione, e la lingua che ci si aspetta da lei."""
+    nomi: tuple[str, ...] = ()
+    contesto: str = ""
+    attesa: str = "it"
+
+
+SENZA_AIUTO = Aiuto()
+# Per i vocali e gli audio allegati a un messaggio: lo mette rotte_chat, che sa chi scrive.
+PER_GLI_ALLEGATI: contextvars.ContextVar[Aiuto] = contextvars.ContextVar("jack_aiuto_voce", default=SENZA_AIUTO)
+
+
+def suggerimento(lingua: str, aiuto: Aiuto = SENZA_AIUTO) -> str:
+    """Il testo da suggerire a chi trascrive. Le parole italiane solo a chi parla italiano; il contesto in fondo, dove conta di piu'."""
+    pezzi = [_SUGGERIMENTO_VOCE] if (aiuto.attesa if lingua == "auto" else lingua) == "it" else []
+    if aiuto.nomi:
+        pezzi.append(", ".join(aiuto.nomi) + ".")
+    if aiuto.contesto:
+        pezzi.append(aiuto.contesto[-200:])
+    return " ".join(pezzi)
+
+
+def _eco(testo: str, aiuto: Aiuto) -> bool:
+    """Nel rumore il modello a volte ripete il suggerimento invece di trascrivere: un elenco di tre o piu' nomi di fila, o un pezzo lungo
+    delle ultime parole di Jack, non l'ha detto l'utente."""
+    parole = lambda t: re.findall(r"\w+", t.lower())   # noqa: E731
+    dette = parole(testo)
+    if len(aiuto.nomi) >= 3 and len(dette) >= 3 and f" {' '.join(dette)} " in f" {' '.join(parole(' '.join(aiuto.nomi)))} ":
+        return not any(" ".join(dette) == " ".join(parole(n)) for n in aiuto.nomi)
+    return len(dette) >= 7 and f" {' '.join(dette)} " in f" {' '.join(parole(aiuto.contesto[-200:]))} "
+
+
 def _solo_inventata(testo: str) -> bool:
     pulito = re.sub(r"\s+", " ", testo.lower()).strip(" .,!?…¡¿\"'«»-")
     if not re.search(r"\w", pulito):
@@ -459,10 +495,10 @@ def _testo_parlato(risposta: dict) -> str:
     return "".join(str(p.get("text") or "") for p in pezzi if not muto(p)).strip()
 
 
-def pulisci_trascrizione(testo: str) -> str:
+def pulisci_trascrizione(testo: str, aiuto: Aiuto = SENZA_AIUTO) -> str:
     """Il controllo finale su ogni trascrizione, da qualunque servizio arrivi."""
     testo = (testo or "").strip()
-    return "" if not testo or _solo_inventata(testo) else testo
+    return "" if not testo or _solo_inventata(testo) or _eco(testo, aiuto) else testo
 
 
 # Lingue che Whisper confonde con l'italiano quando la frase e' corta.
@@ -475,12 +511,12 @@ def attesa_trascrizione(peso: int) -> httpx.Timeout:
     return httpx.Timeout(min(120.0, 12.0 + peso / 50_000), connect=4)
 
 
-def da_rifare_in_italiano(lingua: str, riconosciuta: str, testo: str) -> bool:
-    """Sulle frasi corte il modello capiva spagnolo o portoghese al posto dell'italiano."""
-    return lingua == "auto" and (riconosciuta or "").lower() in _CUGINE_ITALIANO and len(testo.split()) <= 6
+def da_rifare_in_italiano(lingua: str, riconosciuta: str, testo: str, attesa: str = "it") -> bool:
+    """Sulle frasi corte il modello capiva spagnolo o portoghese al posto dell'italiano. Non a chi usa Jack in un'altra lingua."""
+    return lingua == "auto" and attesa == "it" and (riconosciuta or "").lower() in _CUGINE_ITALIANO and len(testo.split()) <= 6
 
 
-async def _trascrivi_groq(client: httpx.AsyncClient, data: bytes, filename: str, lingua: str) -> tuple[str, str]:
+async def _trascrivi_groq(client: httpx.AsyncClient, data: bytes, filename: str, lingua: str, aiuto: Aiuto = SENZA_AIUTO) -> tuple[str, str]:
     """(testo, lingua riconosciuta). lingua "auto" = la sceglie il modello. Ogni problema, di rete compresi, esce come
     AttachmentError: chi chiama passa alle riserve invece di fermarsi con un errore."""
     files = {"file": (filename or "audio.ogg", data)}
@@ -488,12 +524,11 @@ async def _trascrivi_groq(client: httpx.AsyncClient, data: bytes, filename: str,
     attesa = attesa_trascrizione(len(data))
     try:
         for modello in _MODELLI_VOCE:
-            payload = {"model": modello, "response_format": "verbose_json", "temperature": "0",
-                       "prompt": _SUGGERIMENTO_VOCE}
+            payload = {"model": modello, "response_format": "verbose_json", "temperature": "0"}
+            if testo_suggerito := suggerimento(lingua, aiuto):
+                payload["prompt"] = testo_suggerito
             if lingua != "auto":
                 payload["language"] = lingua
-                if lingua != "it":
-                    payload.pop("prompt")
             r = await client.post(GROQ_TRANSCRIPTION_URL, data=payload, files=files, headers=headers, timeout=attesa)
             if r.status_code != 429:
                 break
@@ -510,7 +545,7 @@ async def _trascrivi_groq(client: httpx.AsyncClient, data: bytes, filename: str,
     return _testo_parlato(d), str(d.get("language") or lingua).lower()
 
 
-async def transcribe_audio(data: bytes, filename: str, lingua: str = "auto") -> str:
+async def transcribe_audio(data: bytes, filename: str, lingua: str = "auto", aiuto: Aiuto = SENZA_AIUTO) -> str:
     """lingua "auto": il modello capisce da solo la lingua in cui parli. Sulle frasi corte
     capiva spagnolo al posto dell'italiano: in quel caso si riprova dicendogli «italiano»."""
     if not config.GROQ_API_KEY:
@@ -519,13 +554,13 @@ async def transcribe_audio(data: bytes, filename: str, lingua: str = "auto") -> 
             "trascrivere i messaggi vocali, poi metti la chiave nelle variabili d'ambiente."
         )
     client = _client_trascrizione()
-    testo, riconosciuta = await _trascrivi_groq(client, data, filename, lingua)
-    if da_rifare_in_italiano(lingua, riconosciuta, testo):
+    testo, riconosciuta = await _trascrivi_groq(client, data, filename, lingua, aiuto)
+    if da_rifare_in_italiano(lingua, riconosciuta, testo, aiuto.attesa):
         try:
-            testo, _ = await _trascrivi_groq(client, data, filename, "it")
+            testo, _ = await _trascrivi_groq(client, data, filename, "it", aiuto)
         except AttachmentError:
             pass  # resta la prima trascrizione: meglio quella che niente
-    return pulisci_trascrizione(testo)
+    return pulisci_trascrizione(testo, aiuto)
 
 
 # Una sola connessione per le trascrizioni, riusata frase dopo frase: aprirne una nuova ogni
@@ -678,7 +713,7 @@ async def trascrivi_lungo(sorgente: str, secondi_massimi: int, cartella: str) ->
     nota = ""
     for i, pezzo in enumerate(pezzi):
         try:
-            testo = await voce.trascrivi(pezzo.read_bytes(), pezzo.name, "auto")
+            testo = await voce.trascrivi(pezzo.read_bytes(), pezzo.name, "auto", **({"aiuto": aiuto} if (aiuto := PER_GLI_ALLEGATI.get()) != SENZA_AIUTO else {}))
         except (voce.VoceError, AttachmentError):
             nota = NOTA_NON_ASCOLTATO if i == 0 else (
                 f"Dell'audio ho trascritto solo i primi {i * SEGMENTO_AUDIO // 60} minuti: il servizio di "

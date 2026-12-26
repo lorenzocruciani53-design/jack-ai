@@ -1626,7 +1626,11 @@
   btnPannello.hidden = true;
   document.querySelector("header .header-azioni")?.prepend(btnPannello);
 
-  const pan = window.PannelloCode.crea({ pannello, sessione: () => sessione, chat: () => conversazioneAttivaId,
+  const pan = window.PannelloCode.crea({ pannello, sessione: () => sessione, nasci: async (comando) => {
+    if (luogoAttuale().id === "browser" && pcScelto !== "browser") await caricaPc(); // l'elenco dei PC magari sta ancora arrivando
+    if (luogoAttuale().id === "browser") { avviso("Il terminale lavora su un computer: collegane uno."); return false; }
+    return sessioneDaPannello(comando.slice(0, 60), "terminale");
+  }, chat: () => conversazioneAttivaId,
     puoMostrare: () => COMPUTER && !!(sessione || home) && !mobile() && !riquadroStretto(), api, erroreDa, IC, avviso: (t) => avviso(t), esc, el });
   const cornice = pannello.querySelector("iframe");
   const ricordi = window.tieniRicordi(cornice);
@@ -1648,23 +1652,21 @@
   viste = Array.isArray(viste) && viste.some((v) => VISTE[v]) ? viste.filter((v) => VISTE[v]) : ["anteprima", "modifiche", "codice", "terminale"];
   let accese = 0;
   const schedePan = pannello.querySelector(".pp-schede");
-  // Prima di scrivere a Jack ci sono solo il Browser e i File: le altre sezioni parlano di una sessione che non c'e' ancora.
-  const cePosto = (v) => !!sessione || v === "codice" || (v === "anteprima" && pan.vero());
+  // Ci sono sempre tutte, anche prima di scrivere a Jack: nasconderne qualcuna li' sembrava averle tolte (26/12/2026).
   function disegnaViste() {
     localStorage.setItem("jack_code_viste", JSON.stringify(viste));
-    const adesso = viste.filter(cePosto);
-    schedePan.replaceChildren(...adesso.map((v) => {
+    schedePan.replaceChildren(...viste.map((v) => {
       const b = el("div", "pp-scheda-vista" + (v === vista ? " selezionato" : ""), `<button type="button" role="tab" aria-selected="${v === vista}" data-vista="${v}" title="${VISTE[v][0]}">${VISTE[v][1]}<span>${VISTE[v][0]}</span></button>${
-        adesso.length > 1 ? `<button type="button" class="pp-togli" data-togli="${v}" aria-label="Chiudi ${VISTE[v][0]}">${IC.x}</button>` : ""}`);
+        viste.length > 1 ? `<button type="button" class="pp-togli" data-togli="${v}" aria-label="Chiudi ${VISTE[v][0]}">${IC.x}</button>` : ""}`);
       const n = v === "modifiche" ? modificheViste.length : v === "attivita" ? accese : 0;
       if (n) b.firstChild.appendChild(el("span", "pp-conta", String(n)));
       return b;
     }));
-    pannello.querySelector(".pp-piu-viste").hidden = Object.keys(VISTE).filter(cePosto).every((v) => viste.includes(v));
+    pannello.querySelector(".pp-piu-viste").hidden = Object.keys(VISTE).every((v) => viste.includes(v));
   }
   pannello.querySelector(".pp-piu-viste").addEventListener("click", (e) => {
     const r = e.currentTarget.getBoundingClientRect();
-    mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => cePosto(v) && !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v) })));
+    mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v) })));
   });
   pannello.addEventListener("mostra-vista", (e) => { if (!COMPUTER || mobile() || riquadroStretto()) return; mostraVista(e.detail); if (!aperto()) mostraPannello(true); });
   pannello.addEventListener("conta-attivita", (e) => { if (e.detail === accese) return; accese = e.detail; disegnaViste(); });
@@ -1684,12 +1686,13 @@
     btnPannello.classList.remove("novita-file");
     if (ricorda && !mobile() && !riquadroStretto()) localStorage.setItem("jack_code_pannello", si ? "1" : "0");
     if (si && vista === "codice" && mobile()) { mostraVista("anteprima"); return; }
-    if (si && !cePosto(vista)) { mostraVista("codice"); return; }
     pan.vista(vista, si);
     if (si) { disegnaViste(); misuraPannello(); carica(); }
   }
   const carica = () => {
     if (!sessione) {
+      if (vista === "anteprima") mostraVuoto("Ancora nessuna pagina", "Chiedi a Jack di creare un sito o una pagina web: la vedi qui mentre la costruisce.");
+      if (vista === "modifiche") nessunaModifica();
       if (vista !== "codice") return;
       azzeraEditor();
       albero.innerHTML = `<div class="ec-nota">Qui compaiono i file della sessione.</div>`;
@@ -1699,7 +1702,7 @@
   };
   btnPannello.addEventListener("click", () => {
     const r = btnPannello.getBoundingClientRect();
-    mostraMenu(r.right - 220, r.bottom + 6, Object.keys(VISTE).filter(cePosto).map((v) => {
+    mostraMenu(r.right - 220, r.bottom + 6, Object.keys(VISTE).map((v) => {
       const qui = aperto() && vista === v;
       return { icona: VISTE[v][1], testo: VISTE[v][0], scelta: qui, azione: () => { // quella aperta si richiude
         if (qui) { mostraPannello(false); return; }
@@ -1718,7 +1721,7 @@
     const via = e.target.closest("[data-togli]")?.dataset.togli;
     if (via) {
       viste = viste.filter((v) => v !== via);
-      if (via === vista) mostraVista(viste.find(cePosto)); else disegnaViste();
+      if (via === vista) mostraVista(viste[0]); else disegnaViste();
       return;
     }
     const b = e.target.closest("button[data-vista]");
@@ -1878,6 +1881,12 @@
     mostraMenu(r.left, r.bottom + 6, voci);
   });
 
+  function nessunaModifica() {
+    diffEl.hidden = true;
+    elencoMod.hidden = false;
+    elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-icona">${IC.file}</div><div class="pp-vuoto-titolo">Nessuna modifica</div>
+        <div class="pp-vuoto-testo">Quando Jack cambia un file in questa sessione lo trovi qui, con le righe aggiunte e tolte.</div></div>`;
+  }
   async function caricaModifiche() {
     if (!sessione) return;
     const id = sessione.id;
@@ -1891,11 +1900,7 @@
     modificheViste = (await r.json()).file || [];
     aggiornaConta();
     elencoMod.innerHTML = "";
-    if (!modificheViste.length) {
-      elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-icona">${IC.file}</div><div class="pp-vuoto-titolo">Nessuna modifica</div>
-        <div class="pp-vuoto-testo">Quando Jack cambia un file in questa sessione lo trovi qui, con le righe aggiunte e tolte.</div></div>`;
-      return;
-    }
+    if (!modificheViste.length) { nessunaModifica(); return; }
     const tot = modificheViste.reduce((s, f) => [s[0] + (f.piu || 0), s[1] + (f.meno || 0)], [0, 0]);
     elencoMod.appendChild(el("div", "pp-riassunto", `${modificheViste.length} ${modificheViste.length === 1 ? "file cambiato" : "file cambiati"}
       <span class="pp-piu">+${tot[0]}</span><span class="pp-meno">−${tot[1]}</span>`));
@@ -2165,22 +2170,24 @@
   }
   const ridisegnaAlberoPresto = () => { clearTimeout(timerAlberoEd); timerAlberoEd = setTimeout(() => caricaEditor(true), 400); };
 
-  // Dalla schermata iniziale «Nuovo file» fa nascere una sessione (senza cartella) e ci scrive il file.
-  async function sessioneDaEditor(nomeFile) {
+  // Dalla schermata iniziale «Nuovo file» e il primo comando nel Terminale fanno nascere la sessione, sul PC e nella cartella scelti.
+  async function sessioneDaPannello(nome, v) {
     if (creando) return false;
     const l = luogoAttuale();
     creando = true;
     try {
-      const r = await api("/api/code/sessioni", { json: { pc: l.id, cartella: cartellaDi(l), testo: nomeFile.replace(/\.[^./]+$/, "") } });
+      const r = await api("/api/code/sessioni", { json: { pc: l.id, cartella: cartellaDi(l), testo: nome } });
       if (!r.ok) { avviso(await erroreDa(r)); return false; }
       const p = await r.json();
       if (p.avviso) avviso(p.avviso);
       cartellaScelta = null;
+      const scritto = input.value; // quello che stavi scrivendo a Jack resta nella casella
       await ricaricaElenco();
       await nuovaConversazione(p.id);
       esciHome();
+      if (scritto && !input.value) { input.value = scritto; input.dispatchEvent(new Event("input", { bubbles: true })); }
       if (!sessione) return false; // nel browser: i file li gestisce il pannello del browser
-      mostraVista("codice");
+      mostraVista(v);
       if (!aperto()) mostraPannello(true);
       return true;
     } finally {
@@ -2193,7 +2200,7 @@
       segnaposto: "app.py", ok: "Crea", controlla: (v) => (/[<>:"|?*]/.test(v.replace(/^[a-z]:/i, "")) ? "Il nome non può contenere < > : \" | ? *" : "") });
     const p = String(nome || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
     if (!p) return;
-    if (!sessione && !(await sessioneDaEditor(p))) return;
+    if (!sessione && !(await sessioneDaPannello(p.replace(/\.[^./]+$/, ""), "codice"))) return;
     if (fileEd.has(p)) { mostraFileEd(p); return; }
     fileEd.set(p, { testo: "", salvato: null, impronta: "" });
     if (!ordineEd.includes(p)) ordineEd.push(p);

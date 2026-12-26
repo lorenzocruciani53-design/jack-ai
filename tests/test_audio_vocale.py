@@ -103,8 +103,8 @@ chk("e l'evento arriva alla pagina come JSON", json.loads(riga[len("data: "):]) 
 INVIO = (RADICE / "static" / "chat-invio.js").read_text(encoding="utf-8")
 STILE = (RADICE / "static" / "stile-chat.css").read_text(encoding="utf-8")
 chk("dettatura: il Filo al posto delle 120 barre (B9)", "JackAscolto.onde(120)" not in INVIO and "JackAscolto.onde()" in INVIO)
-chk("dettatura: il segnaposto lo scrive la pagina tradotto, non il CSS (B22)",
-    'content: "Ti ascolto' not in STILE and "content: attr(data-vuoto)" in STILE and "traduciFrase(segnaposto)" in INVIO)
+chk("dettatura: una riga sola finche' non ci sono parole; lo stato tradotto lo sente chi usa il lettore di schermo (B22)",
+    'content: "Ti ascolto' not in STILE and ".dettatura-testo:empty { display: none; }" in STILE and "traduciFrase(segnaposto)" in INVIO)
 chk("dettatura: i segnaposti senza puntini, e niente finche' il microfono si prepara",
     all(s in INVIO for s in ('statoDettatura("prepara", "")', 'statoDettatura("ascolto", "Ti ascolto")', 'statoDettatura("trascrive", "Scrivo")')))
 chk("le vecchie barre non hanno piu' regole", ".onde i" not in STILE)

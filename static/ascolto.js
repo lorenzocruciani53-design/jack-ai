@@ -7,7 +7,8 @@
 // Il testo finale lo fa il server; se non risponde, valgono solo le parole che il browser ha dato per certe.
 //
 // Il volume si controlla ogni 70 ms. Conta come voce solo un suono che dura: almeno 3 controlli su 8 sopra la soglia
-// (una porta che sbatte o un colpo di tosse no, un «sì» sì). Il rumore di fondo si segue sempre, anche quando resta
+// (una porta che sbatte o un colpo di tosse no, un «sì» sì), oppure 5 su 8 appena sopra il rumore: una voce bassa, o il
+// telefono lontano. Prima quella si buttava («Non ti ho sentito»), ma il server la capisce benissimo (26/12). Il rumore di fondo si segue sempre, anche quando resta
 // alto (TV, musica, macchina), e ogni frase ha un tetto: l'ascolto finisce comunque.
 (() => {
   "use strict";
@@ -151,15 +152,17 @@
     if (preso.flusso && preso.flusso !== tenuto?.flusso) chiudiFlusso(preso.flusso);
   }
 
-  // --- Il Filo: la tua voce -----------------------------------------------------------------------------------------
-  // Una linea sottile nel colore del testo che scorre da destra a sinistra: dritta nel silenzio, vibra quando parli.
-  // Prende il posto delle barre (120 elementi riscritti 14 volte al secondo). Disegna col motore unico delle
-  // animazioni (JackAnima); se manca (una pagina vecchia rimasta in memoria), a ogni campione. Con «riduci movimento»
-  // o le animazioni spente resta ferma e solo la sua opacita' segue la voce.
+  // --- I puntini della tua voce ---------------------------------------------------------------------------------------
+  // Un campo di puntini fermi, appena visibili: la voce ci passa dentro da destra a sinistra come un'onda morbida, e i
+  // puntini che tocca crescono e si accendono (dal colore di Jack, adesso, a quello del testo). Nel silenzio respira solo la
+  // riga di mezzo. Sono gli stessi puntini della sfera di Jack (26/12/2026: prima era una linea, e
+  // sembrava un battito del cuore). Disegna col motore unico delle animazioni (JackAnima); se manca (una pagina vecchia
+  // rimasta in memoria), a ogni campione. Con «riduci movimento» o le animazioni spente stanno fermi e solo la loro
+  // opacita' segue la voce.
   // onde() restituisce { el, livello(v) }, con v da 0 a 1 ogni ~70 ms; il numero che si passava (le barre) non serve.
   const fermoOra = () => (window.JackAnima ? !!window.JackAnima.fermo
     : !!(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.animazioni === "off"));
-  // Il volume di una stanza zitta (~0,15) non muove il filo.
+  // Il volume di una stanza zitta (~0,15) non muove i puntini.
   const ampiezza = (v) => Math.max(0, Math.min(1, (v - 0.25) / 0.6));
 
   function onde() {
@@ -169,30 +172,37 @@
     let q = window.JackAnima?.qualita ?? (window.JACK_DISPOSITIVO_LEGGERO ? 0 : 2);
     let punti = q === 0 ? 32 : 64; // 64 campioni = 4,5 s di voce; al livello leggero 32
     let valori = new Float32Array(punti);
-    let conta = 0;   // campioni arrivati: il segno (sopra o sotto) resta attaccato al suo campione mentre scorre
     let ultimo = -1e9;
     let larga = 0, alta = 0, dpr = 1, unoAUno = false, uguali = 0;
-    let g = null, colore = "", sfuma = null;
+    let g = null, colore = "", sfuma = null, tinta = null, campo = null;
     let inCiclo = false;
 
     // Il colore del testo del tema di adesso, come lo scrive il CSS (il canvas capisce ogni colore CSS).
-    const valido = (c) => { if (!c) return false; g.strokeStyle = "#010203"; g.strokeStyle = c; return g.strokeStyle !== "#010203"; };
+    const valido = (c) => { if (!c) return false; g.fillStyle = "#010203"; g.fillStyle = c; return g.fillStyle !== "#010203"; };
     const leggiColore = () => {
       const s = getComputedStyle(el);
       const c = s.getPropertyValue("--testo").trim();
       return valido(c) ? c : valido(s.color) ? s.color : "#808080";
     };
     // Misure e pennello: al ridimensionamento, all'inizio di ogni ascolto e se cambia la qualita'.
+    const liscio = (i) => ampiezza(0.25 * valori[i > 0 ? i - 1 : i] + 0.5 * valori[i] + 0.25 * valori[i < punti - 1 ? i + 1 : i]);
     const prepara = () => {
       if (larga < 1 || alta < 1) return false;
       dpr = unoAUno ? 1 : Math.min(window.devicePixelRatio || 1, q >= 2 ? 2 : q === 1 ? 1.5 : 1);
       const L = Math.max(1, Math.min(4096, Math.round(larga * dpr))), A = Math.max(1, Math.min(512, Math.round(alta * dpr)));
       if (el.width !== L || el.height !== A) { el.width = L; el.height = A; sfuma = null; }
+      campo = null;
       g = g || el.getContext("2d");
       if (!g) return false;
       if (!colore) colore = leggiColore();
       if (!sfuma) {
-        // Il primo 18% a sinistra sfuma: il filo viene dal nulla. Il gradiente si rifa' solo qui.
+        // Da destra il colore di Jack (quello che dici adesso), che andando via diventa quello del testo.
+        const accento = getComputedStyle(el).getPropertyValue("--accento").trim();
+        tinta = g.createLinearGradient(0, 0, L, 0);
+        tinta.addColorStop(0, colore);
+        tinta.addColorStop(0.35, colore);
+        tinta.addColorStop(1, valido(accento) ? accento : colore);
+        // Il primo 18% a sinistra sfuma: i puntini vengono dal nulla. Il gradiente si rifa' solo qui.
         sfuma = g.createLinearGradient(0, 0, L * 0.18, 0);
         sfuma.addColorStop(0, "rgba(0,0,0,1)");
         sfuma.addColorStop(1, "rgba(0,0,0,0)");
@@ -204,30 +214,44 @@
       if (!g || !colore || !el.width) return;
       const L = el.width, A = el.height, meta = A / 2;
       g.clearRect(0, 0, L, A);
-      g.globalAlpha = 0.72;
-      g.lineWidth = 1.5 * dpr;
-      g.lineCap = g.lineJoin = "round";
-      g.strokeStyle = colore;
-      g.beginPath();
-      if (fermoOra()) {
-        g.moveTo(0, meta);
-        g.lineTo(L, meta);
-      } else {
-        // Un arco per campione, uno sopra e uno sotto, alto quanto la voce (ammorbidita coi due vicini): la curva arriva
-        // a meta' del suo punto di controllo, per questo il punto sta al doppio. Nel silenzio il filo e' dritto.
-        // Archi larghi almeno 4,5 px: su un telefono stretto si vedono gli ultimi secondi, non un groviglio.
-        const n = punti, quanti = Math.min(n, Math.max(8, Math.floor(L / (4.5 * dpr)) + 2));
-        const passo = L / (quanti - 2), alto = 2 * Math.max(0, meta - 2 * dpr);
-        let x = L - (quanti - 1 + f) * passo;
-        g.moveTo(x, meta);
-        for (let i = n - quanti; i < n; i++) {
-          const v = 0.25 * valori[i > 0 ? i - 1 : i] + 0.5 * valori[i] + 0.25 * valori[i < n - 1 ? i + 1 : i];
-          const h = (((conta - (n - 1 - i)) & 1) ? alto : -alto) * ampiezza(v);
-          g.quadraticCurveTo(x + passo / 2, meta + h, x + passo, meta);
-          x += passo;
+      const fermo = fermoOra(), n = punti, passo = 6 * dpr, colonne = Math.floor(L / passo), margine = (L - (colonne - 1) * passo) / 2;
+      const file = Math.max(1, Math.floor((meta / dpr - 2.4) / 6)); // quante file di puntini stanno sopra quella di mezzo
+      const largo = Math.max(passo, L / (n - 4)); // quanto spazio prende un campione (70 ms) mentre scorre
+      const tempo = performance.now() / 1000;
+      // Il campo a riposo: uguale a ogni fotogramma, si disegna una volta e poi si incolla.
+      if (!campo) {
+        campo = document.createElement("canvas");
+        campo.width = L; campo.height = A;
+        const c = campo.getContext("2d");
+        c.fillStyle = colore;
+        for (let r = -file; r <= file; r++) {
+          c.globalAlpha = 0.17 * (1 - 0.55 * Math.abs(r) / file);
+          c.beginPath();
+          for (let k = 0; k < colonne; k++) { const x = margine + k * passo, y = meta + r * passo; c.moveTo(x + 0.9 * dpr, y); c.arc(x, y, 0.9 * dpr, 0, 6.2832); }
+          c.fill();
         }
       }
-      g.stroke();
+      g.drawImage(campo, 0, 0);
+      g.fillStyle = tinta || colore;
+      g.globalAlpha = 0.92;
+      g.beginPath();
+      for (let k = 0; k < colonne; k++) {
+        const x = margine + k * passo;
+        // Il livello in questo punto, tra un campione e l'altro senza scalini.
+        const s = fermo ? -1 : n - 2 - (L - x) / largo + f, i = Math.floor(s), q0 = s - i, w = q0 * q0 * (3 - 2 * q0);
+        const v = i < 0 ? 0 : liscio(i) * (1 - w) + liscio(Math.min(n - 1, i + 1)) * w;
+        const alto = v * (file + 0.9), respiro = fermo ? 1.1 : 1.25 + 0.25 * Math.sin(tempo * 2.6 - k * 0.32);
+        for (let r = 0; r <= file; r++) {
+          const quanto = Math.min(1, Math.max(0, alto - r + 0.35)); // il puntino in cima cresce, non compare di colpo
+          const raggio = Math.max(r ? 0 : respiro, (2.35 - 0.95 * r / (file + 1)) * quanto) * dpr;
+          if (raggio < 0.9 * dpr) break;
+          for (let y = meta - r * passo; ; y = meta + r * passo) {
+            g.moveTo(x + raggio, y); g.arc(x, y, raggio, 0, 6.2832);
+            if (y >= meta) break;
+          }
+        }
+      }
+      g.fill();
       g.globalAlpha = 1;
       if (sfuma) {
         g.globalCompositeOperation = "destination-out";
@@ -277,16 +301,16 @@
       livello(v) {
         const ora = performance.now();
         if (ora - ultimo > 1000) {
-          // Un ascolto nuovo: si riparte da un filo dritto, col colore del tema di adesso.
+          // Un ascolto nuovo: si riparte da una riga sola, col colore del tema di adesso.
           valori.fill(0);
           colore = "";
+          sfuma = null;
           // La misura non e' ancora arrivata (il canvas e' appena comparso): la si prende adesso, una volta.
           if ((larga < 1 || alta < 1) && el.isConnected) { const r = el.getBoundingClientRect(); larga = r.width; alta = r.height; }
           if (prepara()) disegna(1);
         }
         valori.copyWithin(0, 1);
         valori[punti - 1] = v > 0 ? Math.min(1, v) : 0;
-        conta += 1;
         ultimo = ora;
         if (fermoOra()) {
           el.style.opacity = (0.35 + 0.65 * ampiezza(v)).toFixed(2);
@@ -300,13 +324,17 @@
     };
   }
 
-  async function trascrivi(pezzi, tipo, lingua = "auto") {
+  // contesto: le ultime parole dette (da Jack o da te): aiutano il server a scrivere giusti i nomi e le parole dubbie.
+  async function trascrivi(pezzi, tipo, lingua = "auto", contesto = "") {
     const dati = new FormData();
     dati.append("lingua", lingua);
+    if (contesto) dati.append("contesto", contesto.slice(-300));
     dati.append("audio", new Blob(pezzi, { type: tipo || "audio/webm" }), tipo.includes("mp4") ? "voce.m4a" : "voce.webm");
+    const manda = () => fetch("/api/voce/trascrivi", { method: "POST", body: dati });
     let r;
     try {
-      r = await fetch("/api/voce/trascrivi", { method: "POST", body: dati });
+      // Un buco della rete del telefono non butta la frase: si riprova una volta, un attimo dopo.
+      r = await manda().catch(() => new Promise((fatto) => setTimeout(fatto, 600)).then(manda));
     } catch {
       // Senza rete il browser da' un errore in inglese («Failed to fetch»), che finiva sullo schermo.
       throw new Error("Connessione assente: riprova tra poco.");
@@ -316,6 +344,22 @@
     return (d.testo || "").trim();
   }
 
+  // La frase e' rimasta a meta'? «Domani devo andare a», «perché», una virgola: chi parla sta solo pensando.
+  const A_META = new Set(("e ed o od oppure ma però che di del dello della dei degli delle a ad al allo alla ai agli alle da dal dalla dai dalle in nel nello nella nei nelle con col su sul sulla sui sulle per tra fra " +
+    "il lo gli le un uno una un' se quando perché perche siccome mentre cioè cioe tipo quindi allora anche non mi ti si mio mia tuo tua suo sua questo questa quel quella ogni ehm uhm mmm eh " +
+    "and or but the of with for because my your this that y pero porque el los las et mais que les des und oder aber weil der das").split(" "));
+  function aMeta(testo) {
+    const t = (testo || "").trim();
+    if (/[,;:…–-]$|\.\.\.$/.test(t)) return true;
+    if (/[?!]$/.test(t)) return false;
+    const parole = t.toLowerCase().replace(/[.\s]+$/, "").split(/\s+/);
+    return parole.length > 1 && A_META.has(parole[parole.length - 1].replace(/’/g, "'"));
+  }
+  const PENSA = 2600; // ms in piu' che si aspettano se la frase e' rimasta a meta'
+  // Una voce appena sopra il rumore si manda. Se pero' il server non ci trova parole (un ventilatore, la TV di la') la
+  // prossima volta serve un suono piu' forte: in chiamata un rumore non consuma i minuti di ascolto.
+  let prudenza = 1;
+
   // opzioni, tutte facoltative:
   //   silenzio: ms di pausa dopo cui si ferma da solo; attesa: ms senza sentire nulla prima di smettere (con tieni si
   //   ricomincia in silenzio, senza bip e senza trascrizioni); tetto: ms al massimo per una frase;
@@ -324,6 +368,9 @@
   //   70 ms), parlato }): e' il vocale;
   //   anticipo: da anticipa(), oppure { flusso }: un microfono gia' aperto (e magari gia' in registrazione) da usare
   //   invece di aprirne uno nuovo; avvia() lo prende in carico: lo chiude, o lo lascia alla chiamata se e' quello tenuto;
+  //   continua: true -> alla pausa la frase va a trascrivere ma il microfono resta acceso: se riprendi a parlare il pezzo
+  //   nuovo si aggiunge, se la frase e' rimasta a meta' si aspetta ancora un po';
+  //   contesto: testo, o funzione che lo da': le ultime parole di Jack;
   //   pronto(): la registrazione e' partita davvero (MediaRecorder onstart). Il bip e «Ti ascolto…» vanno messi li';
   //   silenzio(frazione) oppure anello(frazione), se silenzio e' una funzione (e allora la pausa in ms va in «pausa»):
   //   0 mentre parli, poi sale fino a 1 quando l'ascolto sta per chiudersi;
@@ -335,6 +382,8 @@
     try { audio(); } catch { /* senza audio si registra lo stesso */ }
     const registra = !!opzioni.registra;
     const preso = opzioni.anticipo || null; // il microfono di chi ti sentiva parlare sopra a Jack (anticipa)
+    const continua = !!opzioni.continua && !registra;
+    const contestoDi = () => { try { return String((typeof opzioni.contesto === "function" ? opzioni.contesto() : opzioni.contesto) || ""); } catch { return ""; } };
     const { dispositivo = "", lingua = "auto", tieni = false, parole, pronto = () => {}, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
     const silenzio = typeof opzioni.silenzio === "number" ? opzioni.silenzio : typeof opzioni.pausa === "number" ? opzioni.pausa : registra ? Infinity : 1300;
     const quasiFine = [opzioni.silenzio, opzioni.anello].find((f) => typeof f === "function") || null;
@@ -366,7 +415,14 @@
     // Il rilevatore della voce
     let fondo = 0.008;
     let maschera = 0;
+    let deboli = 0;       // gli ultimi 8 controlli appena sopra il rumore
+    let soloDebole = false; // la voce si e' sentita solo cosi'
+    let massimo = 0;      // il volume piu' alto dell'ascolto
     let parlato = false;
+    // La frase a pezzi (continua): i testi gia' chiesti al server, in ordine
+    const parti = [];     // { testo, sbaglio, arrivato: Promise }
+    let inVolo = 0;
+    let inPausa = false;  // l'ultimo pezzo e' partito e tu non hai ripreso a parlare
     let ultimoSuono = 0;
     let picco = 0;
     let muti = 0;
@@ -533,8 +589,65 @@
       registratore = nuovo;
       pezzi = suoi;
       inizioGiro = ora;
-      maschera = 0;
+      maschera = deboli = 0;
       riavvii = 0;
+    };
+
+    // Il testo dei pezzi arrivati fin qui, e una richiesta per un pezzo.
+    const detto = () => unisci(...parti.map((p) => p.testo || ""));
+    const chiedi = (fermo, audioPezzi, audioTipo) => {
+      const p = { testo: "", sbaglio: null };
+      const prima = detto() || contestoDi();
+      parti.push(p);
+      inVolo += 1;
+      p.arrivato = fermo
+        .then(() => (annullato || finito ? "" : trascrivi(audioPezzi, audioTipo, lingua, prima)))
+        .then((t) => { if (haParole(t)) p.testo = t; }, (e) => { p.sbaglio = e; })
+        .then(() => { inVolo -= 1; });
+      return p.arrivato;
+    };
+    // La pausa e' arrivata ma il microfono resta acceso: un registratore nuovo parte, e solo dopo quello di prima si
+    // ferma e il suo audio va al server (come riarma, nessun buco). Prima chi riprendeva a parlare un attimo dopo la
+    // pausa perdeva tutto quello che diceva da li' in poi.
+    const taglia = () => {
+      const vecchio = registratore, pezziVecchi = pezzi, suoi = [];
+      let nuovo, passato = false, attesaAvvio = 0;
+      const passa = () => {
+        if (passato) return;
+        passato = true;
+        clearTimeout(attesaAvvio);
+        if (finito || annullato) { scarta(vecchio); return; }
+        try { vecchio.stop(); } catch { /* gia' fermo: vale quello che c'e' */ }
+      };
+      try {
+        nuovo = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined);
+        nuovo.ondataavailable = (e) => { if (e.data?.size) suoi.push(e.data); };
+        nuovo.onstop = alFermo;
+        nuovo.onstart = passa;
+        nuovo.onerror = passa;
+        nuovo.start(250);
+      } catch {
+        scarta(nuovo);
+        ferma();
+        return;
+      }
+      chiedi(new Promise((fermo) => { vecchio.onstop = fermo; }), pezziVecchi, vecchio.mimeType || tipo)
+        .then(() => { const t = detto(); if (t && !fermato && !finito) parole?.(t); });
+      attesaAvvio = setTimeout(passa, 400); // se il nuovo non dice di essere partito si va avanti lo stesso
+      registratore = nuovo;
+      pezzi = suoi;
+      maschera = deboli = 0;
+      parlato = false;
+      inPausa = true;
+    };
+    // Hai finito davvero: si chiude col testo che c'e' gia'. L'audio dopo l'ultimo pezzo e' solo silenzio.
+    const concludi = () => {
+      if (fermato) return;
+      fermato = true;
+      const r = registratore;
+      registratore = null;
+      scarta(r);
+      alFermo();
     };
 
     const controlla = () => {
@@ -563,18 +676,33 @@
       fondo = minimo < fondo ? minimo : Math.min(minimo, fondo * 1.05);
       // La soglia ha un tetto: se parli appena premi, la tua voce non diventa "rumore".
       const soglia = Math.min(0.045, Math.max(premuto ? 0.006 : 0.012, fondo * (premuto ? 1.5 : 2.2)));
+      const appena = Math.min(soglia, Math.max(0.0032 * prudenza, fondo * 2));
       maschera = ((maschera << 1) | (v > soglia ? 1 : 0)) & 0xff;
-      if (!parlato && contaUno(maschera) >= 3) { parlato = true; ultimoSuono = ora; picco = v; }
+      deboli = ((deboli << 1) | (v > appena ? 1 : 0)) & 0xff;
+      massimo = Math.max(massimo, v);
+      const forte = contaUno(maschera) >= 3;
+      if (!parlato && (forte || contaUno(deboli) >= 5)) { parlato = true; soloDebole = !forte && !parti.length; inPausa = false; ultimoSuono = ora; picco = v; }
       if (parlato) {
+        if (forte) soloDebole = false;
         picco = Math.max(v, picco * 0.995);
-        // Con un fondo forte (TV, musica, strada) la frase finisce quando cala la tua voce, anche se il rumore resta.
-        if (v > (fondo > 0.01 ? Math.max(soglia, picco * 0.18, fondo * 2) : soglia)) ultimoSuono = ora;
+        // Con un fondo forte (TV, musica, strada) la frase finisce quando cala la tua voce, anche se il rumore resta. In
+        // una stanza zitta contano anche le ultime sillabe, che si dicono piano: prima lo zitto partiva da li'.
+        if (v > (fondo > 0.01 ? Math.max(soglia, picco * 0.18, fondo * 2) : Math.max(appena, Math.min(soglia, picco * 0.1)))) ultimoSuono = ora;
+      }
+      if (inPausa) {
+        // La frase e' gia' al server e il microfono e' ancora acceso: se riprendi a parlare torna «parlato» e si continua.
+        const zitto = ora - ultimoSuono;
+        const comincia = contaUno(maschera) >= 1 || contaUno(deboli) >= 3;
+        quasiFine?.(1);
+        if (!inVolo && ((!comincia && !aMeta(detto())) || zitto > silenzio + PENSA)) concludi();
+        else if (ora - inizioGiro > tetto) ferma();
+        return;
       }
       // Le parole del browser valgono come voce se il volume non l'ha sentita (una voce bassa).
       const sentito = parlato || !!dalBrowser;
       const da = parlato ? ultimoSuono : ultimaParola;
       quasiFine?.(sentito ? Math.max(0, Math.min(1, (ora - da - 250) / Math.max(1, silenzio - 250))) : 0);
-      if (sentito && ora - da > silenzio) ferma();
+      if (sentito && ora - da > silenzio) { if (continua && parlato && ora - inizioGiro < tetto - 3000) taglia(); else ferma(); }
       else if (ora - inizioGiro > tetto) ferma();
       else if (!sentito && ora - inizioGiro > attesa) {
         if (!tieni || flusso !== tenuto?.flusso) ferma();
@@ -599,17 +727,18 @@
       }
       // Tenendo premuto con l'audio del telefono ancora bloccato il volume non si legge: si manda lo stesso.
       const allaCieca = cieco && aMano && tPronto > 0 && tFine - tPronto >= 600;
-      if (!parlato && !dalBrowser && !allaCieca) { daiFine(""); return; }
+      // «Ho finito» toccato da te e qualche suono c'era: decide il server se erano parole.
+      const nelDubbio = aMano && tPronto > 0 && tFine - tPronto >= 600 && massimo > Math.max(0.0025, fondo * 2);
+      if (!parlato && !dalBrowser && !allaCieca && !nelDubbio && !parti.length) { daiFine(""); return; }
       chiuso();
-      let testo = "";
-      let sbaglio = null;
-      try {
-        testo = await trascrivi(mieiPezzi, mioTipo, lingua); // l'unica richiesta di questa frase
-      } catch (e) {
-        sbaglio = e;
-      }
+      // L'ultimo pezzo si chiede solo se dentro c'e' voce: negli altri casi il testo c'e' gia'.
+      if (!parti.length || (parlato && mieiPezzi.length)) chiedi(Promise.resolve(), mieiPezzi, mioTipo);
+      await Promise.all(parti.map((p) => p.arrivato));
       if (annullato || finito) { termina(); return; }
-      if (haParole(testo)) { daiFine(testo); return; }
+      const testo = detto();
+      const sbaglio = parti.find((p) => p.sbaglio)?.sbaglio || null;
+      if (testo) { prudenza = 1; daiFine(testo); return; }
+      if (!sbaglio && soloDebole && !aMano) prudenza = Math.min(4, prudenza * 1.6);
       // Il server non ha dato parole: vale solo quello che il browser ha capito per certo.
       const sicuro = await paroleSicure();
       if (annullato || finito) { termina(); return; }

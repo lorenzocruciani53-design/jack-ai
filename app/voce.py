@@ -49,10 +49,19 @@ VOCI_SOSTITUITE = {
     "en-AU-WilliamMultilingualNeural": "gemini-Achird",
 }
 # Voci di riserva (gratis, sempre disponibili): italiane, e multilingue per le risposte in altre lingue.
-_RISERVA = {"f": "it-IT-IsabellaNeural", "m": "it-IT-DiegoNeural"}
+# Quando le voci naturali sono ferme ogni nome resta riconoscibile: due donne e due uomini diversi, e per ognuno un tono e un ritmo suoi. Prima le quattro donne
+# parlavano tutte uguali, e cosi' gli uomini: si cambiava voce e non cambiava niente (26/12/2026). (voce italiana, tono, ritmo)
+_TIMBRI = {
+    "gemini-Achernar": ("it-IT-IsabellaNeural", "+16Hz", "-8%"),
+    "gemini-Sulafat": ("it-IT-IsabellaNeural", "+0Hz", "+0%"),
+    "gemini-Laomedeia": ("it-IT-ElsaNeural", "+22Hz", "+7%"),
+    "gemini-Kore": ("it-IT-ElsaNeural", "-6Hz", "+2%"),
+    "gemini-Achird": ("it-IT-DiegoNeural", "+0Hz", "+0%"),
+    "gemini-Charon": ("it-IT-GiuseppeMultilingualNeural", "+0Hz", "+0%"),
+    "gemini-Algenib": ("it-IT-GiuseppeMultilingualNeural", "-16Hz", "-8%"),
+    "gemini-Puck": ("it-IT-DiegoNeural", "+20Hz", "+8%"),
+}
 _MULTILINGUE = {"f": "en-US-AvaMultilingualNeural", "m": "en-US-BrianMultilingualNeural"}
-# Ritmo naturale, come una persona che parla con calma: niente piu' scelta della velocita'.
-RITMO = "+0%"
 # Il modello vocale di Google: veloce, fatto per le conversazioni.
 MODELLO_GEMINI = "gemini-3.8-flash-lite-tts"
 
@@ -145,7 +154,7 @@ def lingua_del_testo(testo: str) -> str:
 def voce_per(testo: str, voce: str) -> str:
     """La voce di riserva (edge-tts) per questo testo: italiana, o multilingue se il testo e' in un'altra lingua."""
     genere = genere_di(voce)
-    return _RISERVA[genere] if lingua_del_testo(testo) == "it" else _MULTILINGUE[genere]
+    return _TIMBRI[voce_valida(voce)][0] if lingua_del_testo(testo) == "it" else _MULTILINGUE[genere]
 
 
 class VoceError(Exception):
@@ -342,8 +351,9 @@ async def _parla_riserva(pulito: str, voce: str) -> bytes:
     import edge_tts
 
     dati = bytearray()
+    _, tono, ritmo = _TIMBRI[voce_valida(voce)]
     try:
-        async for pezzo in edge_tts.Communicate(pulito, voce_per(pulito, voce), rate=RITMO).stream():
+        async for pezzo in edge_tts.Communicate(pulito, voce_per(pulito, voce), rate=ritmo, pitch=tono).stream():
             if pezzo["type"] == "audio":
                 dati.extend(pezzo["data"])
     except Exception as exc:  # rete o servizio non raggiungibile
@@ -368,15 +378,15 @@ def tipo_audio(audio: bytes) -> str:
     return "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
 
 
-async def _trascrivi_cloudflare(dati: bytes, lingua: str) -> tuple[str, str]:
+async def _trascrivi_cloudflare(dati: bytes, lingua: str, aiuto: attachments.Aiuto = attachments.SENZA_AIUTO) -> tuple[str, str]:
     """(testo, lingua riconosciuta), come la trascrizione principale."""
     url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}"
            "/ai/run/@cf/openai/whisper-large-v3-turbo")
     corpo = {"audio": base64.b64encode(dati).decode()}
     if lingua != "auto":
         corpo["language"] = lingua
-    if lingua in ("auto", "it"):
-        corpo["initial_prompt"] = attachments._SUGGERIMENTO_VOCE  # «Ciao Jack» e non «cia»
+    if suggerito := attachments.suggerimento(lingua, aiuto):
+        corpo["initial_prompt"] = suggerito  # «Ciao Jack» e non «cia»
     async with httpx.AsyncClient(timeout=attachments.attesa_trascrizione(len(dati) * 4 // 3)) as client:
         r = await client.post(url, json=corpo, headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"})
     if r.status_code >= 400:
@@ -414,36 +424,36 @@ def trascrizione_attiva() -> bool:
                 or config.MISTRAL_API_KEY)
 
 
-async def _con_correzioni(servizio, lingua: str) -> str:
+async def _con_correzioni(servizio, lingua: str, aiuto: attachments.Aiuto = attachments.SENZA_AIUTO) -> str:
     """Le stesse correzioni per le riserve: la frase corta capita in spagnolo si rifa' in italiano, e le frasi
     inventate sul silenzio si buttano. Prima valevano solo per il primo servizio."""
     testo, riconosciuta = await servizio(lingua)
-    if attachments.da_rifare_in_italiano(lingua, riconosciuta, testo):
+    if attachments.da_rifare_in_italiano(lingua, riconosciuta, testo, aiuto.attesa):
         try:
             testo, _ = await servizio("it")
         except (VoceError, httpx.HTTPError, ValueError):
             pass  # resta la prima: meglio quella che niente
-    return attachments.pulisci_trascrizione(testo)
+    return attachments.pulisci_trascrizione(testo, aiuto)
 
 
-async def trascrivi(dati: bytes, nome_file: str = "voce.webm", lingua: str = "auto") -> str:
+async def trascrivi(dati: bytes, nome_file: str = "voce.webm", lingua: str = "auto", aiuto: attachments.Aiuto = attachments.SENZA_AIUTO) -> str:
     """lingua "auto": la capisce da sola (con l'italiano favorito sulle frasi corte). Tre servizi uno dopo l'altro:
     il 22/12 Groq e Cloudflare erano finiti insieme e la voce non capiva piu' niente (errore 503). Qualunque
     problema di uno (anche la rete o un servizio bloccato) fa passare subito al successivo."""
     errori: list[str] = []
     if config.GROQ_API_KEY:
         try:
-            return await attachments.transcribe_audio(dati, nome_file, lingua)
+            return await attachments.transcribe_audio(dati, nome_file, lingua, aiuto)
         except (attachments.AttachmentError, httpx.HTTPError, ValueError) as exc:
             errori.append(f"Groq: {exc}")
     if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
         try:
-            return await _con_correzioni(lambda l: _trascrivi_cloudflare(dati, l), lingua)
+            return await _con_correzioni(lambda l: _trascrivi_cloudflare(dati, l, aiuto), lingua, aiuto)
         except (VoceError, httpx.HTTPError, ValueError) as exc:
             errori.append(str(exc) or repr(exc))
     if config.MISTRAL_API_KEY:
         try:
-            return await _con_correzioni(lambda l: _trascrivi_mistral(dati, nome_file, l), lingua)
+            return await _con_correzioni(lambda l: _trascrivi_mistral(dati, nome_file, l), lingua, aiuto)  # a lui i nomi non si mandano
         except (VoceError, httpx.HTTPError, ValueError) as exc:
             errori.append(str(exc) or repr(exc))
     if errori:

@@ -338,7 +338,8 @@ def apri(cosa: str, app: str = "") -> None:
                 return
         except subprocess.TimeoutExpired:  # e' rimasto acceso: e' il programma che si e' aperto
             return
-    raise ErroreMac(f"Non riesco ad aprire «{cosa}» su questo computer{' (nessuna applicazione per questo tipo di file)' if _nessuno_lo_apre(cosa) else ''}.")
+    nessuna = " Qui non c'e' nessuna applicazione per questo tipo di file." if _nessuno_lo_apre(cosa) else ""
+    raise ErroreMac(f"Non riesco ad aprire «{cosa}» su questo computer." + nessuna)
 
 
 def nel_cestino(percorso) -> list[str]:

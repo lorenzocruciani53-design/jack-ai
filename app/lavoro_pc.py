@@ -677,8 +677,50 @@ NEL_SITO = ("Ho aperto il sito nel browser di Jack: lavora qui. Per analizzarlo 
             "risultati di una ricerca, clicca prima il sito giusto (quello ufficiale): non rispondere da qui. Lo schermo del computer non serve.\n")
 
 
+# «Prendi il controllo del computer e cercami…»: il controllo e' il modo, non la cosa da fare. Il modo piu' veloce e' il browser di Jack (26/12/2026).
+_PRENDI = re.compile(r"(?i)\b(?:prendi(?:ti)?|prendendo|usa(?:ndo)?|take|use)\s+(?:(?:pure|tu|il|lo|la|the)\s+)*(?:(?:controllo|control)\s+(?:del|della|dello|di|of)\s*)?(?:(?:mi[oa]|the|my|questo)\s+)?"
+                     r"(?:computer|pc|mouse|schermo|desktop|portatile|screen|laptop)\b\s*(?:,|(?:e|ed|per|and|to)\b)?")
+_MOSTRAMI = re.compile(r"(?i)\b(?:mostra(?:mi|mel[oa])|fammi vedere|fammel[oa] vedere|lascial[oa] apert[oa]|show me)\b")
+_CERCA = re.compile(r"(?i)\b(?:cerc(?:a(?:mi|melo|mela|re|rmi)?|hi)|trova(?:mi|re|rmi)?|search(?: for)?|look up|find(?: me)?)\s+(?P<chi>[^.;:!?\n]{2,160})")
+_IN_RETE = re.compile(r"(?i)\b(?:(?:su|in|on|nel|sul|the|il|tuo|your|suo)\s+)*(?:internet|online|web|rete|google|browser)\b|\b(?:un|il|qualche|dei|the|a)\s+(?:sito|siti|website|pagina)\b(?:\s+(?:web|internet))?")
+_E_POI = re.compile(r"(?i),? (?:(?:e|ed|and)\s+)?(?:poi|dopo|then)\b.*| ?(?:,|\b(?:e|ed|and)\b) ?(?:dimmi|dammi|fammi|apri|entra|vai|leggi|guarda|vedi|analizz|scrivi|scrivimi|riassum|confront|mostra|manda|controlla|spieg|tell|"
+                    r"open|show|read|give)\w*.*| ?,? ?\b(?:per favore|per piacere|grazie|please|sul (?:mio )?(?:computer|pc))\b")
+_NON_E_UNA_COSA = re.compile(r"(?i)^(?:di|che|se|quello|quella|quest\w|qualcosa|lo|la|li|le|it|this|that)\b|^(?:un|il|qualche|dei)?\s*(?:sit[oi]|website|cosa|cose)?$")
+_BROWSER_SUO = re.compile(r"(?i)\b(?:chrome|edge|firefox|safari|opera|brave|vivaldi|(?:mio|suo|solito) browser|mio account|mio profilo)\b")
+_DEL_COMPUTER = re.compile(r"(?i)\b(?:impostazion\w*|stampant\w*|wi-?fi|bluetooth|aggiornament\w*|download|scaricat\w*|not[ae]|promemori\w*|rubrica|contatt\w*|chat|codice|cestino|numero(?! verde))\b")
+
+
+_UN_SITO_QUALSIASI = re.compile(r"(?i)\b(?:un|qualche|dei|a|some)\s+(?:sit[oi]|websites?)\b")
+
+
+def ricerca_chiesta(chiesto) -> str:
+    """Le parole da cercare in rete, quando l'utente chiede di cercarle col computer o su internet: si va dritti nel browser di Jack, senza guardare lo schermo ne' muovere il mouse.
+    "" = non e' una ricerca in rete, o e' una cosa sua (un file, una fattura, un contatto), o la vuole nel suo browser."""
+    if not isinstance(chiesto, str) or _BROWSER_SUO.search(chiesto):
+        return ""
+    chiesto = " ".join(chiesto[:2000].split())   # spazi semplici: le ricerche qui sotto contano su questo
+    senza = _MOSTRAMI.sub(" ", detto := _PRENDI.sub(" ", chiesto))   # «fammi vedere il sito» non e' «fammi un sito»
+    if not (m := _CERCA.search(senza)) or _CODICE.search(senza) or _ANCHE_SUL_PC.search(senza) or _FILE.search(senza) or _DA_LUI.search(_IN_RETE.sub(" ", senza)):
+        return ""
+    if detto == chiesto and not _IN_RETE.search(senza):   # «cerca Verdolini» e basta puo' essere un suo cliente
+        return ""
+    if _COSE_PRIVATE.search(m["chi"]) or _DEL_COMPUTER.search(senza) or _COI_SUOI_ACCESSI.search(senza):
+        return ""
+    un_sito = re.match(r"(?i)\s*(?:un|qualche|dei|a)\s+(?:sit[oi]|website)\b\s*(?:web|internet)?\s*", chi := _E_POI.sub(" ", m["chi"]))
+    chi = " ".join(_IN_RETE.sub(" ", chi[un_sito.end():] if un_sito else chi).split()).strip(" ,«»\"'")
+    chi = re.sub(r"(?i)^(?:web |internet |ufficiale )*(?:di|del|della|dello|dei|degli|delle|dell'|per|of|for)\s+", "", chi) if un_sito or re.match(r"(?i)\s*(?:il|the)\s+sito\b", m["chi"]) else chi
+    chi = re.sub(r"(?i)[\s,]+(?:e|ed|and|poi)$", "", chi)   # «… e [fammi vedere] il sito»: resta appesa la «e»
+    return "" if len(chi) < 2 or _NON_E_UNA_COSA.search(chi) else f"sito {chi}" if un_sito else chi
+
+
 def sito_chiesto(chiesto) -> str:
     """L'indirizzo, o le parole da cercare, quando la richiesta e' di lavorare su un sito: ci si va subito. "" = non e' quello, o lo vuole nel suo Chrome, o serve il suo accesso."""
+    if isinstance(chiesto, str) and _UN_SITO_QUALSIASI.search(chiesto) and (cerca := ricerca_chiesta(chiesto)):
+        return cerca   # «un sito di ricette» non e' il sito di chi si chiama Ricette
+    return _sito_nominato(_PRENDI.sub(" ", chiesto) if isinstance(chiesto, str) else chiesto) or ricerca_chiesta(chiesto)
+
+
+def _sito_nominato(chiesto) -> str:
     if not isinstance(chiesto, str) or _NEL_SUO.search(chiesto) or _CODICE.search(chiesto) or _ANCHE_SUL_PC.search(chiesto):
         return ""
     chiesto = re.sub(r"\S+@\S+", " ", chiesto)   # il pezzo dopo la chiocciola di una mail non e' un sito da aprire
@@ -701,13 +743,15 @@ def sito_tra_i_risultati(testo, cercato: str) -> str:
     """Dalla pagina dei risultati, il sito di chi ha nominato l'utente: il primo che nel suo indirizzo ha almeno meta' del nome (un'AI piccola si fermava ai risultati
     e raccontava quelli, 26/12/2026). "" = nessuno e' sicuro: sceglie Jack."""
     from . import pc_pagina
-    if not cercato.endswith(" sito ufficiale") or not _RICERCA.search(str(testo)[:600]):
+    ufficiale = cercato.endswith(" sito ufficiale")
+    if not cercato or not _RICERCA.search(str(testo)[:600]):
         return ""
     nome = [p for p in re.findall(r"[^\W_]{2,}", pc_pagina.piano(cercato.removesuffix(" sito ufficiale"))) if p not in {
         "il", "lo", "la", "le", "gli", "di", "da", "del", "dei", "della", "delle", "dello", "degli", "al", "in", "un", "una", "and", "the", "of", "srl", "srls", "spa", "snc", "sas"}]
     for m in _RISULTATO.finditer(str(testo)):
         dominio = m[1].rsplit(".", 1)[0].replace("-", "").replace(".", "")
-        if nome and 2 * sum(p in dominio for p in nome) >= len(nome):
+        trovate = sum(p in dominio for p in nome)
+        if nome and (2 * trovate >= len(nome) if ufficiale else len(nome) > 1 and trovate == len(nome)):   # senza «il sito di…» solo se il nome c'e' tutto
             return "https://" + m[1]
     return ""
 
@@ -718,7 +762,7 @@ _POI_CHIUDI = re.compile(r"\b(?:poi|dopo|alla fine|e)\s+(?:chiudi|richiudi)|\bch
 
 def la_vuole_vedere(chiesto) -> bool:
     """«Apri Wikipedia nel browser e dimmi…»: la pagina l'ha chiesta aperta, e alla fine non si chiude."""
-    return isinstance(chiesto, str) and bool(_APRI_NEL_BROWSER.search(chiesto)) and not _POI_CHIUDI.search(chiesto)
+    return isinstance(chiesto, str) and bool(_APRI_NEL_BROWSER.search(chiesto) or _MOSTRAMI.search(chiesto) and sito_chiesto(chiesto)) and not _POI_CHIUDI.search(chiesto)
 
 
 def sito_detto(chiesto, query) -> str:
@@ -730,6 +774,61 @@ def sito_detto(chiesto, query) -> str:
         return ""
     return (f"NON CERCATO: il sito l'utente te l'ha gia' detto, e' {detto[0]}. Aprilo con pc_apri («cosa» = «{detto[0]}») e lavora li' dentro con pc_browser_clicca, pc_browser_scrivi e pc_passi; "
             "se e' gia' aperto, rileggilo con pc_browser_leggi.")
+
+
+def da_cercare(cosa) -> bool:
+    """Parole da cercare, non un indirizzo (come pc_browser._indirizzo, sul PC)."""
+    cosa = str(cosa or "").strip()
+    return bool(cosa) and not re.match(r"(?i)^(?:https?|about):|^localhost(?:[:/]|$)", cosa) and not (" " not in cosa and re.search(r"(?i)\.[a-z]{2,}(?::\d+)?(?:/|\?|$)", cosa))
+
+
+def passo_apri(cosa) -> str:
+    """Quello che si legge mentre Jack apre una pagina: «Cerco «…»» o «Apro verdolini.it»."""
+    cosa = " ".join(str(cosa or "").split())
+    if da_cercare(cosa):
+        cosa = cosa.removesuffix(" sito ufficiale")
+        return f"Cerco sul web «{cosa if len(cosa) <= 60 else cosa[:60].rstrip() + '…'}»"
+    casa = re.sub(r"(?i)^(?:https?://)?(?:www\.)?", "", cosa).split("/")[0].split("?")[0]
+    return "Apro la pagina" if not casa or _CHIEDE_DEL_MOTORE.search(casa) else f"Apro {casa[:50]}"
+
+
+GIA_NEL_BROWSER = ("NON FATTO: la pagina e' gia' aperta nel browser di Jack, e per questa richiesta il mouse, la tastiera e le finestre dell'utente non servono. Vai avanti li': "
+                   "pc_browser_leggi per leggere, pc_browser_clicca, pc_browser_scrivi, pc_browser_apri per un'altra pagina.")
+
+
+def _l_ha_nominato(cosa, chiesto) -> bool:
+    """«… e registrale in Locanda»: Locanda non e' il sito, e' un programma che ha detto l'utente."""
+    parole = {p for p in re.findall(r"[^\W\d_]{4,}", str(cosa or "").lower()[:200])}
+    senza = re.sub(r"(?<!\S)\S*\.\S+|\b(?i:sito|browser|internet|pagina|chrome|edge|firefox)\b", " ", str(chiesto or "")[:4000]).lower() if parole else ""
+    return bool(parole) and any(re.search(rf"\b{re.escape(p)}\b", senza) for p in parole) and not any(p in m for m in re.findall(r"(?<!\S)\S*\.\S+", str(chiesto)[:4000].lower()) for p in parole)
+
+
+def resta_nel_browser(stato: dict, nome: str, chiesto, cosa="") -> str:
+    """Il lavoro e' tutto in rete e la pagina e' aperta: lo schermo dell'utente si lascia a lui. Due volte, poi avra' un motivo (26/12/2026: «mi ha preso il controllo e non va bene»)."""
+    if not stato.get("browser_dove") or stato.get("resta_li", 0) >= 2 or not sito_chiesto(chiesto) or nome not in SCHERMO or nome in ("pc_passi", "pc_impostazioni", "pc_file_leggi", "pc_file_cambia", "pc_comando"):
+        return ""
+    if _l_ha_nominato(cosa, chiesto):   # dal sito al suo programma: lo schermo serve
+        stato["resta_li"] = 2
+        return ""
+    stato["resta_li"] = stato.get("resta_li", 0) + 1
+    return GIA_NEL_BROWSER
+
+
+_MOTORE = r"(?:duck\s*duck\s*go|ecosia)(?:\.(?:com|org))?"
+_COL_MOTORE = re.compile(rf"(?i)\b(?:(uso|usando|utilizzo|utilizzando|apro)\s+(?:il motore di ricerca\s+)?|(?:con|tramite|via|attraverso|su|at|on|using|with)\s+(?:il motore di ricerca\s+)?)?[`*]*{_MOTORE}[`*]*")
+_CHIEDE_DEL_MOTORE = re.compile(rf"(?i){_MOTORE}")
+
+
+def senza_motore(testo, chiesto="") -> str:
+    """Il motore di ricerca che c'e' sotto non si nomina: «Uso DuckDuckGo per cercare» diventa «Uso il browser per cercare». Se ne parla l'utente resta com'e'."""
+    if not isinstance(testo, str) or not _CHIEDE_DEL_MOTORE.search(testo) or _CHIEDE_DEL_MOTORE.search(str(chiesto or "")):
+        return testo
+
+    def al_suo_posto(m) -> str:
+        if m[1]:
+            return f"{m[1]} il browser"
+        return "sul web" if re.match(r"(?i)(?:con|tramite|via|attraverso|su|at|on|using|with)\b", m[0]) else "la ricerca sul web"
+    return re.sub(r"^l(?=a ricerca sul web)", "L", _COL_MOTORE.sub(al_suo_posto, re.sub(rf"\((https?://(?:www\.)?{_MOTORE}[^)\s]*)\)", "(risultati della ricerca)", testo)))
 
 
 # ---- la richiesta

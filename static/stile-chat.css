@@ -248,8 +248,9 @@ html[data-animazioni="off"] .pillola-lettura.visibile { transition: opacity 200m
 .vocale-tasto .pausa, .vocale.suona .vocale-tasto .suona { display: none; }
 .vocale.suona .vocale-tasto .pausa { display: block; }
 .vocale-onda { position: relative; flex: none; width: 110px; height: 20px; }
-.vocale-barre { display: flex; align-items: center; gap: 2px; height: 20px; opacity: 0.45; }
-.vocale-barre > i { flex: none; width: 2px; border-radius: 1px; background: currentColor; }
+.vocale-barre { display: flex; align-items: center; gap: 1.6px; height: 20px; opacity: 0.45; }
+/* Ogni colonna e' una pila di puntini, alta quanto la voce in quel momento (altezze a multipli di 4 px). */
+.vocale-barre > i { flex: none; width: 2.4px; background: radial-gradient(circle, currentColor 1.05px, transparent 1.35px) center / 2.4px 4px repeat-y; }
 .vocale-barre.sentite { position: absolute; inset: 0; opacity: 1; clip-path: inset(0 100% 0 0); }
 .vocale-durata { flex: none; min-width: 2.4em; font-size: 0.82em; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .vocale-scarica { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-size: 0.9em; }
@@ -604,23 +605,17 @@ body.chat-vuota .barra-inferiore::before { display: none; }
 .coda-ora { color: var(--accento) !important; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 .coda-via { color: var(--muto) !important; padding: 4px 8px; }
 
-/* Dettatura: il testo si scrive mentre parli, con il Filo sotto */
+/* Dettatura: il testo si scrive mentre parli, coi puntini della voce sotto */
 form.in-dettatura { display: none !important; }
+/* Una riga sola, bassa. Il testo compare sopra solo quando ci sono parole; mentre si aspetta la prima parola parlano i puntini. */
+.dettatura-testo:empty { display: none; }
 .barra-dettatura {
-  display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale));
-  margin: 0 auto; padding: 14px 12px 10px; border: 1px solid var(--bordo-forte); border-radius: 26px; background: var(--bg-input);
+  display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale));
+  margin: 0 auto; padding: 6px 8px; border: 1px solid var(--bordo-forte); border-radius: 26px; background: var(--bg-input);
   box-shadow: var(--ombra); animation: sale 0.2s ease-out;
 }
 @keyframes sale { from { opacity: 0; transform: translateY(8px); } }
-.dettatura-testo { min-height: 1.5em; max-height: 8.5em; overflow-y: auto; padding: 0 8px; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* Il segnaposto lo scrive chat-invio.js in data-vuoto, nella lingua di Jack: «Un istante…» (si vede solo se il microfono
-   tarda piu' di 150 ms), «Ti ascolto…» da quando registra, «Scrivo…» mentre il server trascrive. Entra in 160 ms. */
-.dettatura-testo:empty::before { content: attr(data-vuoto); color: var(--muto); }
-.barra-dettatura[data-stato="prepara"] .dettatura-testo:empty::before { animation: vuoto-entra 160ms 150ms backwards; }
-.barra-dettatura[data-stato="ascolto"] .dettatura-testo:empty::before { animation: vuoto-entra-ascolto 160ms backwards; }
-.barra-dettatura[data-stato="trascrive"] .dettatura-testo:empty::before { animation: vuoto-entra 160ms backwards; }
-@keyframes vuoto-entra { from { opacity: 0; } }
-@keyframes vuoto-entra-ascolto { from { opacity: 0; } }
+.dettatura-testo { min-height: 1.5em; max-height: 8.5em; overflow-y: auto; padding: 8px 10px 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Lo stato per il lettore di schermo: non si vede. */
 .dettatura-annuncio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dettatura-riga { display: flex; align-items: center; gap: 8px; }
@@ -629,7 +624,11 @@ form.in-dettatura { display: none !important; }
   font-size: 15px; cursor: pointer; transition: transform 0.12s;
 }
 :is(.barra-dettatura, .barra-vocale) button:active { transform: scale(0.9); }
-.dettatura-no, .dettatura-ok { background: var(--bg-tenue); color: var(--testo); }
+.dettatura-no { background: var(--bg-tenue); color: var(--testo); }
+/* ■ smette di ascoltare e lascia il testo nella casella. Mentre si trascrive non serve piu'. */
+.dettatura-ok { background: var(--bg-tenue); color: var(--testo); }
+.dettatura-ok i { width: 11px; height: 11px; border-radius: 3px; background: currentColor; }
+.barra-dettatura[data-stato="trascrive"] :is(.dettatura-ok, .dettatura-invia) { opacity: 0.4; pointer-events: none; }
 .dettatura-invia { background: var(--accento); color: var(--accento-testo); }
 .dettatura-invia .icona { width: 19px; height: 19px; }
 /* Il punto: grigio e fermo finche' il microfono non registra, poi rosso che batte; grigio che batte mentre si trascrive. */
@@ -638,9 +637,10 @@ form.in-dettatura { display: none !important; }
 :is(.barra-dettatura, .barra-vocale)[data-stato="prepara"] .dettatura-punto { background: var(--muto); animation: none; }
 .barra-dettatura[data-stato="trascrive"] .dettatura-punto { background: var(--muto); }
 .dettatura-tempo { flex: none; min-width: 32px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muto); }
-/* Il Filo (ascolto.js) si disegna da solo: qui solo il suo posto. Neutro: l'accento resta solo sulla freccia. */
+/* I puntini della tua voce (ascolto.js) si disegnano da soli: qui solo il loro posto. */
 :is(.barra-dettatura, .barra-vocale) .filo { display: block; flex: 1; min-width: 0; height: 34px; }
-.barra-dettatura[data-stato="trascrive"] .filo { animation: batte 1s ease-in-out infinite; }
+.barra-dettatura[data-stato="trascrive"] .filo { animation: puntini-attesa 1.8s ease-in-out infinite; }
+@keyframes puntini-attesa { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { :is(.barra-dettatura, .barra-vocale) :is(.dettatura-punto, .filo) { animation: none !important; } }
 html[data-animazioni="off"] :is(.barra-dettatura, .barra-vocale) :is(.dettatura-punto, .filo) { animation: none; }
 
@@ -893,12 +893,12 @@ body.voce-coperta .area-principale { visibility: hidden; }
 .voce-barra { display: none; }
 .voce-schermo.muto .voce-barra { display: inline; }
 .voce-schermo.muto [data-azione="muto"] { background: #fff; border-color: #fff; color: #101012; }
-.voce-pill-sfera { width: 14px; height: 14px; border-radius: 50%; background: var(--muto); flex-shrink: 0; }
+.voce-pill-puntini { width: 24px; height: 24px; margin: -4px 0 -4px -5px; flex-shrink: 0; }
 
 /* Scegli la voce: carte da scorrere, una sfera per voce (voce.js, apriGalleria) */
 .voce-galleria {
   --carta: min(56vw, 240px);
-  position: fixed; inset: 0; z-index: 950; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  position: fixed; inset: 0; z-index: 1010; /* sopra le Impostazioni (1000): si apre anche da li' */ display: flex; flex-direction: column; align-items: center; justify-content: space-between;
   padding: calc(14px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom));
   background: var(--bg); color: var(--testo); animation: vg-entra 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -915,6 +915,7 @@ body.voce-coperta .area-principale { visibility: hidden; }
 .vg-freccia .icona { width: 22px; height: 22px; }
 @media (hover: none) { .vg-freccia { display: none; } }
 .vg-pista {
+  position: relative; /* le carte si misurano da qui: senza, su PC quella scelta stava fuori dal centro */
   display: flex; flex: 1; min-width: 0; gap: 4px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
   padding: 24px calc(50% - var(--carta) / 2);
 }
@@ -945,7 +946,7 @@ body.voce-coperta .area-principale { visibility: hidden; }
 
 /* Impostazioni > Voce: la voce attuale, apre le carte */
 .imp-voce-attuale { display: flex; align-items: center; gap: 14px; width: 100%; border: none; background: none; color: var(--testo); font: inherit; text-align: left; cursor: pointer; }
-.imp-voce-sfera { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; }
+.imp-voce-puntini { width: 52px; height: 52px; margin: -4px 0 -4px -6px; flex-shrink: 0; }
 .imp-voce-testi { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .imp-voce-descr { color: var(--muto); font-size: 0.88em; }
 .imp-voce-cambia { color: var(--accento); font-weight: 600; font-size: 0.92em; }

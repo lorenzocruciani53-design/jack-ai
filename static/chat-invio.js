@@ -1218,7 +1218,9 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     if (modoCode) corpo.append("modo", modoCode);
   }
   if (prossimoVocale) corpo.append("vocale", prossimoVocale === "guida" ? "guida" : "1");
+  else if (testoDettato && testo.includes(testoDettato)) corpo.append("dettato", "1");
   prossimoVocale = false;
+  testoDettato = "";
   if (riscrittura) {
     corpo.append("tronca_da", String(troncaDa));
     corpo.append("tronca_testo", testoOriginale ?? testo);
@@ -1871,7 +1873,8 @@ const bottoneDettatura = (testo, classe, etichetta) => {
   return b;
 };
 const annullaDettatura = bottoneDettatura("✕", "dettatura-no", "Annulla (Esc)");
-const fineDettatura = bottoneDettatura("✓", "dettatura-ok", "Ho finito: lascia il testo nella casella");
+const fineDettatura = bottoneDettatura("", "dettatura-ok", "Ho finito: lascia il testo nella casella");
+fineDettatura.innerHTML = '<i aria-hidden="true"></i>';
 const inviaDettatura = bottoneDettatura("", "dettatura-invia", "Ho finito: invia");
 const FRECCIA_SU = '<svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
 inviaDettatura.innerHTML = FRECCIA_SU;
@@ -1899,6 +1902,7 @@ const sceltaVoce = (() => {
 const salvaSceltaVoce = () => { try { localStorage.setItem("jack_mic", JSON.stringify(sceltaVoce)); } catch { /* memoria piena o bloccata */ } };
 
 let inviaAllaFine = false;
+let testoDettato = ""; // l'ultima dettatura: se e' (quasi tutta) dentro il messaggio, Jack sa che una parola puo' essere trascritta male
 function avviaDettatura() {
   if (vocale) return;
   // Se Jack sta leggendo ad alta voce smette: la sua voce finiva nel testo dettato (dettatura-b9).
@@ -1939,7 +1943,7 @@ function avviaDettatura() {
   formEl.classList.add("in-dettatura");
   barraDettatura.hidden = false;
   btnMic.classList.add("attivo");
-  // Il microfono sparisce con la casella: chi usa la tastiera ritrova il fuoco su ✓ (dettatura-e11).
+  // Il microfono sparisce con la casella: chi usa la tastiera ritrova il fuoco su ■ (dettatura-e11).
   if (daTastiera) fineDettatura.focus({ preventScroll: true });
   const premuto = sceltaVoce.premuto;
   const corrente = window.JackAscolto.avvia({
@@ -1947,6 +1951,7 @@ function avviaDettatura() {
     // dettatura-l1). Con «Invia appena finisco» restano 4 s: il messaggio parte da solo, meglio non tagliarlo.
     silenzio: premuto ? 300000 : sceltaVoce.invia ? 4000 : 2500,
     attesa: premuto ? 300000 : 9000,
+    continua: !premuto,
     dispositivo: sceltaVoce.dispositivo,
     lingua: sceltaVoce.lingua,
     // Il bip e «Ti ascolto» quando il microfono registra davvero: prima suonavano subito, e col microfono lento le
@@ -1968,7 +1973,7 @@ function avviaDettatura() {
       suonaFine();
     },
     fine(testo) {
-      if (testo) unisci(testo);
+      if (testo) { unisci(testo); testoDettato = testo; }
       else avviso(premuto ? "Tieni premuto il microfono mentre parli." : "Non ti ho sentito: controlla il microfono e riprova.");
       suonaFine();
       const invia = Boolean(testo) && (inviaAllaFine || sceltaVoce.invia);

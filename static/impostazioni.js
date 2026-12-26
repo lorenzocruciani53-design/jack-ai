@@ -1063,7 +1063,8 @@
     }, ({ d, voci }) => {
       // La voce si sceglie dalle carte (le stesse della conversazione a voce): qui solo quella attuale.
       const attuale = () => voci.find((v) => v.id === d.voce) || voci[0];
-      const sfera = h("span", { class: "imp-voce-sfera" });
+      const sfera = h("canvas", { class: "imp-voce-puntini", "aria-hidden": "true" });
+      let nuvola = null; // la voce sono i puntini, qui come nella conversazione
       const nome = h("strong");
       const descr = h("span", { class: "imp-voce-descr" });
       const disegnaAttuale = () => {
@@ -1071,7 +1072,8 @@
         if (!v) return;
         nome.textContent = v.nome;
         descr.textContent = v.descr;
-        sfera.style.background = `radial-gradient(circle at 30% 28%, #fff8 0, transparent 38%), linear-gradient(140deg, ${v.colori[0]}, ${v.colori[1]})`;
+        nuvola ||= window.PuntiniVoce?.(sfera, { colori: v.colori, stato: "riposo", punti: 64, grana: 2.5, tema: "auto" });
+        nuvola?.colori(v.colori);
       };
       disegnaAttuale();
       const alScegliere = (e) => {

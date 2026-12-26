@@ -7,7 +7,7 @@
 window.PannelloCode = (function () {
   "use strict";
 
-  function crea({ pannello, sessione, chat, puoMostrare, api, erroreDa, IC, avviso, esc, el }) {
+  function crea({ pannello, sessione, nasci, chat, puoMostrare, api, erroreDa, IC, avviso, esc, el }) {
     const area = pannello.querySelector(".pb-area"), foto = area.querySelector("img"), casa = area.querySelector(".pb-casa");
     const strisce = pannello.querySelector(".pb-schede"), barra = pannello.querySelector(".pb-barra"), campo = barra.querySelector("input");
     const tasto = (k) => barra.querySelector(`[data-fai="${k}"]`);
@@ -24,6 +24,7 @@ window.PannelloCode = (function () {
       return vero;
     }
     window.addEventListener("pywebviewready", prova);
+    prova(); // il programma puo' essersi presentato prima che questa pagina lo ascoltasse
 
     const mie = () => [...schede.values()].filter((s) => s.chat === chatAdesso).sort((a, b) => a.n - b.n);
     const attiva = () => schede.get(davanti);
@@ -302,7 +303,12 @@ window.PannelloCode = (function () {
 
     const ESCE_CD = /^cd(?:\s+\/d)?\s+(.+)$/i;
     async function lancia(comando, t = qui || nuovoTerminale()) {
-      if (!sessione()) { avviso("Il terminale si apre in una sessione: scrivi prima a Jack."); return; }
+      if (!sessione()) { // la schermata iniziale: il primo comando fa nascere la sessione
+        if (!(await nasci(comando))) { if (!campoT.value) campoT.value = comando; return; }
+        t = qui || nuovoTerminale();
+        t.storia.push(comando);
+        t.pos = t.storia.length;
+      }
       if (t.n) t = nuovoTerminale();
       const win = !t.cartella.startsWith("/") && (sessione().luogo?.cartella || "").match(/^[a-z]:|\\/i);
       const cd = win ? `cd /d` : `cd`, va = comando.match(ESCE_CD), prima = t.cartella ? `${cd} "${t.cartella}" && ` : "";
