@@ -58,7 +58,7 @@ def chiedi(cosa: dict, attesa: float = ATTESA) -> dict | None:
             pass
     filo = threading.Thread(target=vai, daemon=True)  # aprire una pipe occupata non ha un tempo massimo suo
     filo.start()
-    filo.join(attesa + 2)
+    filo.join(attesa + min(attesa, 2))
     r = esito.get("r")
     return r if isinstance(r, dict) else None
 
@@ -83,6 +83,13 @@ def scheda_davanti(chat: str) -> str:
 def posto(bersaglio: str) -> dict | None:
     """Dove sta la scheda sullo schermo ({"x", "y", "dpr"} in pixel veri); None = non si vede. E la tiene sveglia: Jack la usa."""
     r = chiedi({"fai": "lavora", "bersaglio": bersaglio}, 3) or {}
+    return r if r.get("dpr") else None
+
+
+def dove(bersaglio: str) -> dict | None:
+    """Dove si vede adesso la scheda ({"x", "y", "w", "h", "dpr"} in pixel veri); None = non e' quella davanti, o la copre un'altra finestra.
+    Solo una domanda, da fare anche ogni secondo: non la tiene sveglia, e se la finestra non risponde subito si va avanti."""
+    r = chiedi({"fai": "dove", "bersaglio": bersaglio}, 0.5) or {}
     return r if r.get("dpr") else None
 
 

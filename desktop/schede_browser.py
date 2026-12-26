@@ -15,16 +15,21 @@ Tutto quello che tocca le schede gira nel filo della finestra (_fa); la pagina e
 """
 from __future__ import annotations
 
+import contextlib
+import ctypes
+import functools
 import itertools
 import json
 import re
 import threading
 import time
+from ctypes import wintypes as W
 from urllib.parse import quote_plus
 
 FUORI = -20000          # una scheda che non si vede ma lavora sta qui: nascosta davvero, il motore smetterebbe di disegnarla
 LAVORO = 120            # secondi: per tanto una scheda usata da Jack resta sveglia anche se non si vede
 MASSIMO = 20
+_CORNICE = 0x08080088   # lo stile delle finestre di app/cornice.py (a strati, sempre sopra, senza fuoco): stanno sopra a tutto apposta
 _SITO = re.compile(r"(?i)^https?://[^\s]+$")
 _CASA = re.compile(r"(?i)^(localhost|127\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(/|\?|$)")
 
@@ -43,6 +48,29 @@ def indirizzo(scritto) -> str:
     return "https://www.google.com/search?q=" + quote_plus(t)
 
 
+@functools.lru_cache(maxsize=1)
+def _windows():
+    """Le domande a Windows che servono qui, in una copia nostra: dire i tipi su quella di tutti (ctypes.windll) li cambierebbe anche a pywebview."""
+    u, mano = ctypes.WinDLL("user32"), ctypes.c_void_p
+    for nome, torna, vuole in (("GetWindowRect", W.BOOL, (mano, mano)), ("WindowFromPoint", mano, (W.POINT,)), ("GetAncestor", mano, (mano, W.UINT)),
+                               ("GetWindowLongW", ctypes.c_long, (mano, ctypes.c_int)), ("SetThreadDpiAwarenessContext", mano, (mano,))):
+        if f := getattr(u, nome, None):   # l'ultima manca nei Windows di prima del 2016
+            f.restype, f.argtypes = torna, vuole
+    return u
+
+
+@contextlib.contextmanager
+def _pixel_veri():
+    """Qui dentro Windows da' le misure vere di ogni schermo. All'uscita si torna com'era, sempre: nel filo della finestra ci conta WinForms."""
+    cambia = getattr(_windows(), "SetThreadDpiAwarenessContext", None)
+    prima = cambia(-4) or cambia(-3) if cambia else None
+    try:
+        yield
+    finally:
+        if prima:
+            cambia(prima)
+
+
 class Schede:
     def __init__(self, finestra, cartella, dillo) -> None:
         self.finestra, self.cartella, self.dillo = finestra, cartella, dillo   # dillo(dict): una notizia alla pagina di Jack
@@ -53,6 +81,7 @@ class Schede:
         self.scelta: dict[str, int] = {}      # per ogni sessione, la scheda davanti
         self.posto: tuple | None = None       # dove sta il riquadro (pixel veri); None = nascosto
         self.coperto = False                  # un menu di Jack ci sta sopra: si vede la foto al posto della scheda
+        self.scala = 1.0                      # quanto e' ingrandito lo schermo
         threading.Thread(target=self._riposa, daemon=True, name="jack-schede").start()
 
     # ---- il filo della finestra
@@ -253,15 +282,28 @@ class Schede:
         self._stato(s)
 
     def _dove(self, s: dict) -> dict:
-        """Dov'e' sullo schermo, per la freccia di Jack."""
-        from System.Drawing import Point
+        """Dove si vede la pagina, per la freccia di Jack: i pixel veri dello schermo, che sono quelli della cornice. {} = non e' la scheda davanti,
+        la finestra e' ridotta a icona, o nel mezzo ce n'e' un'altra: li' la freccia indicherebbe quella."""
+        v, casa, u, r = s["v"], self.finestra.native, _windows(), W.RECT()
+        if v.Left < 0 or not v.Visible or not v.Width or str(casa.WindowState) == "Minimized":
+            return {}
+        with _pixel_veri():
+            u.GetWindowRect(v.Handle.ToInt64(), ctypes.byref(r))
+            w, h = r.right - r.left, r.bottom - r.top
+            for a, b in ((0.5, 0.5), (0.2, 0.8), (0.8, 0.8)):   # dove c'e' la scheda della cornice si guarda un po' piu' in la'
+                sopra = u.GetAncestor(u.WindowFromPoint(W.POINT(int(r.left + w * a), int(r.top + h * b))), 2)
+                if sopra == casa.Handle.ToInt64():
+                    break
+                if not sopra or u.GetWindowLongW(sopra, -20) & _CORNICE != _CORNICE:
+                    return {}
+        return {"x": r.left, "y": r.top, "w": w, "h": h, "dpr": w / v.Width * self.scala * v.ZoomFactor}
+
+    def _lavora(self, s: dict) -> dict:
+        """Jack la sta usando: resta sveglia, e si dice dov'e'."""
+        s["jack"] = time.time()
         self._disponi()
         self._stato(s)
-        v = s["v"]
-        if v.Left < 0 or not v.Visible or str(self.finestra.native.WindowState) == "Minimized":
-            return {"ok": True}
-        p = v.PointToScreen(Point(0, 0))
-        return {"ok": True, "x": p.X, "y": p.Y, "dpr": v.DeviceDpi / 96 * v.ZoomFactor}
+        return {"ok": True, **self._dove(s)}
 
     def _riposa(self) -> None:
         """Le schede che non servono piu' si addormentano: niente processore per pagine che nessuno guarda."""
@@ -381,6 +423,8 @@ class Schede:
     def _posto(self, c: dict) -> dict:
         """Il riquadro nella pagina, in pixel suoi; «dpr» li fa diventare quelli dello schermo."""
         dpr = min(max(float(c.get("dpr") or 1), 0.25), 8)
+        if c.get("dpr"):   # vale anche per le schede (DeviceDpi qui dice sempre 96): conta le «Dimensioni testo» di Windows, non lo zoom di Jack
+            self.scala = dpr / (self.finestra.native.webview.ZoomFactor or 1)
         x, y, w, h = (round(float(c.get(k) or 0) * dpr) for k in ("x", "y", "w", "h"))
         self.posto = (x, y, w, h) if w >= 60 and h >= 60 else None
         self.coperto = bool(c.get("coperto"))
@@ -435,7 +479,8 @@ class Schede:
             if nata := s.pop("figlia", None):
                 nata["pronta"].wait(8)
             return {"bersaglio": nata["bersaglio"]} if nata and nata["n"] in self.schede else {}
-        if s and fai == "lavora":   # Jack la sta usando: resta sveglia
-            s["jack"] = time.time()
-            return self._fa(lambda: self._dove(s))
+        if s and fai == "lavora":
+            return self._fa(lambda: self._lavora(s))
+        if s and fai == "dove":   # la sola domanda: non tiene sveglia la scheda e non ridisegna la striscia
+            return self._fa(lambda: self._dove(s), 1)
         return {}
