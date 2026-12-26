@@ -10,6 +10,7 @@ Qui, senza AI:
 Se l'utente non ha dato regole le decide l'AI: qui si guarda solo che alla fine non resti fuori niente senza dirlo. Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
+import bisect
 import fnmatch
 import json
 import re
@@ -158,11 +159,11 @@ def _al_contrario(testo: str, trovati: list, i: int) -> bool:
     """«In Foto le foto, in Disegni i dwg, in Carte i PDF»: nella frase, prima della prima cartella non c'e' niente da metterci."""
     qui = max((testo.rfind(x, 0, trovati[i].start()) for x in ".;:!?\n"), default=-1) + 1
     fine = re.search(r"[.;:!?\n]|$", testo[trovati[i].end():]).start() + trovati[i].end()
-    nella_frase = [t for t in trovati if qui <= t.start() < fine]
-    subito = re.split(r"[.;:!?\n]", testo[nella_frase[0].end():nella_frase[0].end() + 200])[0]
-    if _parole(_VERBI.sub(" ", testo[qui:nella_frase[0].start()])) or subito.lstrip()[:1] in ("", ",") or not (_parole(subito) or _DOCUMENTI.search(subito) or _IL_RESTO.search(subito)):
+    primo, dopo = (bisect.bisect_left(trovati, x, key=lambda t: t.start()) for x in (qui, fine))   # la prima cartella della frase, e quante ce ne sono
+    subito = re.split(r"[.;:!?\n]", testo[trovati[primo].end():trovati[primo].end() + 200])[0]
+    if _parole(_VERBI.sub(" ", testo[qui:trovati[primo].start()])) or subito.lstrip()[:1] in ("", ",") or not (_parole(subito) or _DOCUMENTI.search(subito) or _IL_RESTO.search(subito)):
         return False   # «Nella cartella Cantieri, sul desktop, ci butto di tutto»: quella e' la cartella da dividere
-    return len(nella_frase) > 1 or bool(_TUTTO.search(subito) and _RIGUARDA.search(subito))
+    return dopo - primo > 1 or bool(_TUTTO.search(subito) and _RIGUARDA.search(subito))
 
 
 _VERBI = re.compile(r"(?i)\b(?:mett|spost|port|infil|va\b|vanno|finisc|raccogl|crea|fa(?:i|mmi)|put|move|goes?|leg|mets|pon|coloc)\w*")
@@ -422,6 +423,33 @@ def prima(stato: dict, a: dict) -> str:
         dove.setdefault(c, []).append(f)
     return ("NON SPOSTATO: " + (f"questi l'utente non li vuole toccati: {_virgolette(fermi, 8)}. " if fermi else "") + ("da quello che ha detto l'utente " + "; ".join(f"{_virgolette(ff, 8)} va in «{c}»" for c, ff in dove.items()) + ". " if dove else "")
             + "Le chiamate giuste, tutte insieme:\n" + "\n".join(_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()))
+
+
+_CREATA = re.compile(r"Creata la cartella ([^,\n]{1,300}), controllato|Spostati in ([^:\n]{1,300}): [^\n]*\(cartella creata adesso\)")
+_PARTI = re.compile(r"[\\/]+")
+
+
+_UNA_CARTELLA = re.compile(r"\b(?:cartell[ae]|sottocartell[ae]|folders?|subfolders?|director(?:y|ies)|ordner|dossiers?|carpetas?|pastas?)\b")
+
+
+def con_l_asterisco(stato: dict, a: dict, chiesto) -> str:
+    """«*» da Uncinetto a Schemi, poi «*» a Foto, poi «*» ad Appunti: con «tutto» si porta via anche le cartelle appena fatte, una dentro l'altra, e quella che l'utente voleva lasciare li' (26/12/2026). "" = si puo'."""
+    file = a.get("file") if isinstance(a.get("file"), list) else [a.get("file")]
+    stella = next((str(f).strip() for f in file if f and _PARTI.split(str(f).strip())[-1] == "*"), "")
+    if not stella or a.get("per"):
+        return ""
+    da = [p.lower() for p in _PARTI.split(str(a.get("cartella") or "").strip()) if p] + [p.lower() for p in _PARTI.split(stella)[:-1] if p]
+    va = [p.lower() for p in _PARTI.split(str(a.get("in") or "").strip()) if p]
+    li, detti = [], [str(e) for _n, _a, e in [*(stato.get("fatti_prima") or []), *(stato.get("fatti_pc") or [])]]
+    for m in (m for e in detti for m in _CREATA.finditer(e)):
+        pezzi = [p for p in _PARTI.split((m[1] or m[2]).strip()) if p]
+        if len(pezzi) > 1 and (not da or pezzi[-2].lower() == da[-1]) and pezzi[-1].lower() != (va[-1] if va else ""):
+            li.append(pezzi[-1])
+    lasciare = not (stato.get("in_ordine") or {}).get("con_regole") and (_non_toccare(chiesto) or _UNA_CARTELLA.search(_frasi_ferme(chiesto)))   # «la cartella Mercatino non toccarla»
+    if not li and not lasciare:
+        return ""
+    return (f"NON SPOSTATO: «*» vuol dire proprio tutto, e si porterebbe via anche " + (f"le cartelle appena fatte li' dentro ({_virgolette(list(dict.fromkeys(li)), 8)})" if li else "quello che l'utente ha detto di lasciare dov'e'")
+            + ". Scrivi in «file» i nomi di quelli da spostare, uno per uno, o «*.pdf» se sono tutti dello stesso tipo.")
 
 
 def segna(stato: dict, azione: str, a: dict, esito: dict) -> None:

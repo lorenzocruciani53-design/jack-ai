@@ -145,6 +145,7 @@ def fogli(dato) -> list[dict]:
     for f in dato:
         if not isinstance(f, dict):
             continue
+        f = {k: _aperto(v) for k, v in f.items()}   # «righe»: "[[\"Persona\", \"Corso\"], …]", scritte come testo: tornava «servono le righe» (26/12/2026)
         colonne = {k: v for k, v in f.items() if k not in _NOMI}
         sue, testa = righe(colonne if _per_colonna(colonne) else _contenuto(f)), next((f[k] for k in _COLONNE if _pieno(f.get(k))), None)
         if isinstance(testa, str):
@@ -250,7 +251,7 @@ _CHE_COSA_C_E = {*_TESTI, *_PUNTI, *_RIGHE, *_COLONNE, "sezione", "sections", "s
 def sistemati(argomenti: dict, excel: bool) -> dict:
     """I dati di crea_file, col contenuto rimesso al posto giusto se era sotto un altro nome («contenuto», «testo», «dati», «colonne»). Solo quei nomi, o una tabella vera sotto un nome
     qualunque: con «lingua: italiano» e «stile: formale», e il contenuto dimenticato, usciva una lettera con scritto «italiano, formale» (25/12/2026). Cosi' invece l'AI si accorge che manca."""
-    a = dict(argomenti)
+    a = {k: v if k in ("titolo", "formato", "spiegazione", "file", "nome", "cartella", "in") else _aperto(v) for k, v in argomenti.items()}
     altri = {str(k): v for k, v in a.items() if k not in _DI_CREA_FILE and _pieno(v) and (str(k).lower() in _CHE_COSA_C_E or isinstance(v, list) and any(isinstance(x, (list, dict)) for x in v))}
     if not altri or any(_pieno(a.get(k)) for k in ("sezioni", "fogli")) or _pieno(a.get("tabella")) and not any(k in altri for k in _COLONNE):
         return a

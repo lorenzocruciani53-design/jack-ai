@@ -93,6 +93,15 @@ for nome, dati, giusti in (("pc_file_cambia", {"azione": "scrivi", "file": "Desk
     usciti = s.con_i_nomi_giusti(nome, dati, TUTTI)
     chk(f"altri nomi: {dati}", all(usciti.get(k) == v for k, v in giusti.items()), usciti)
 
+# ------------------------------------------------------------ un nome inventato, e lo strumento vero sta fra i dati (26/12/2026: «pc_gncli», otto volte in un lavoro)
+SCHERMO = ai_router.TOOLS_SCHERMO + ai_router.TOOLS_SISTEMA + ai_router.TOOLS_PC
+for nome, dati, giusto in (("pc_gncli", {"nomi": ["pc_elementi"]}, ("pc_elementi", {})), ("pc_gncli", {"nomi": ["pc_premi_tasti"], "tasti": "ctrl+s"}, ("pc_premi_tasti", {"tasti": "ctrl+s"})),
+                           ("pc_file_cercai", {"azione": "cerca", "cerca": "verbale"}, ("pc_file_leggi", {"azione": "cerca", "cerca": "verbale"})),
+                           ("pc_gncli", {"nomi": ["pc_clicca_elemento"]}, None), ("pc_gncli", {"nomi": ["pc_premi_tasti"], "secondi": 5}, None), ("pc_paga", {"nome": "pc_apri", "importo": 3}, None), ("pc_crea_file", {"file": "x.txt"}, None)):
+    chk(f"nome inventato: {nome} {dati}", s.correggi(nome, dati, SCHERMO) == giusto, s.correggi(nome, dati, SCHERMO))
+chk("se manca il resto si dice che quello ce l'ha gia'", "pc_clicca_elemento" in s.invece("pc_gncli", {"nomi": ["pc_clicca_elemento"]}, SCHERMO), s.invece("pc_gncli", {"nomi": ["pc_clicca_elemento"]}, SCHERMO))
+chk("«ignora» non e' un errore: si risponde e basta", all("rispondi ADESSO" in s.invece(n, a, SCHERMO) for n, a in (("ignora", {}), ("pc_gncli", {"azione": "ignora"}), ("done", {}))) and not s.invece("lancia_dadi", {}, SCHERMO))
+
 # ------------------------------------------------------------ quali finestre c'erano gia', una volta sola
 st = {"finestre_inizio": ["» Posta", "Gestionale Verdolini"]}
 prima = ai_router._finestre_all_inizio(st, "pc_apri", "Aperto calc.")

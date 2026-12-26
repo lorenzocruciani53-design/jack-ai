@@ -12,7 +12,7 @@ os.environ.setdefault("SECRET_KEY", "prova")
 import asyncio  # noqa: E402
 import json  # noqa: E402
 
-from app import ai_router as R, collegamento_pc, elenco_visto as V, fine_lavoro as F, ha_risposto as H, passi_pc, ragionamento  # noqa: E402
+from app import ai_router as R, collegamento_pc, elenco_visto as V, fine_lavoro as F, ha_risposto as H, passi_pc, pc_pagina, ragionamento  # noqa: E402
 
 esiti = []
 
@@ -105,7 +105,17 @@ def riempi(s, dati=CAMPI):
         usa(s, "pc_browser_scrivi", mano=1, nome=n, testo=v)
 
 
+def ci_ha_provato(s):
+    """Come se l'app avesse gia' corretto una volta quei due campi (app/modulo_a_posto.py), e al sito non fosse bastato: da qui in poi tocca all'AI."""
+    s["messi_dall_app"] = {("1", pc_pagina.corto("Codice utenza"), "00055120"), ("1", pc_pagina.corto("Telefono"), "3335550118")}
+    return s
+
+
 sito = Sito("rifiuta"); s = stato(sito); riempi(s)
+r = usa(s, "pc_browser_clicca", mano=1, nome="Invia la richiesta", manda_a="Ritiri")
+ver(r.startswith("MANDATO") and "ho corretto io" in r and "Richiesta inviata: ci vediamo" in r and s.get("mandato_davvero") and sito.inviate == 1 and sito.campi["Codice utenza"] == "00055120" and sito.campi["Telefono"] == "3335550118",
+    "il sito dice come vuole il codice e il telefono: li corregge l'app, e la richiesta parte una volta sola", (r[:900], sito.campi, sito.inviate))
+sito = Sito("rifiuta"); s = ci_ha_provato(stato(sito)); riempi(s)
 r = usa(s, "pc_browser_clicca", mano=1, nome="Invia la richiesta", manda_a="Ritiri")
 ver(r.startswith("NON ACCETTATO") and all(x in r for x in SBAGLI) and "MANDATO (l'utente" not in r and not s.get("mandato_davvero") and not s.get("ricevute"), "il sito dice «non è stata inviata»: non e' partita, e si vede perche', campo per campo", r[:1200])
 ver(s["quaderno"].registra("pc_browser_clicca", {"nome": "Invia la richiesta"}, r) and "non e' stato salvato NIENTE" in F._si_e_lamentato(s, "La richiesta è stata completata con successo."), "e «completata con successo» torna indietro")
@@ -157,6 +167,10 @@ class Severo(Sito):
 
 
 sito = Severo("va"); s = stato(sito); riempi(s)
+r = usa(s, "pc_passi", dove="browser", mano=1, passi=[{"fai": "clicca", "nome": "pulsante: Invia la richiesta"}])
+ver("MANDATO" in r and sito.inviate == 1 and len(chieste) == 1 and s.get("mandato_davvero") and sito.campi["Codice utenza"] == "00055120", "dentro una fila: lo corregge l'app, parte, e all'utente si e' chiesto una volta sola", (r[:900], len(chieste), sito.campi))
+chieste.clear()
+sito = Severo("va"); s = ci_ha_provato(stato(sito)); riempi(s)
 r = usa(s, "pc_passi", dove="browser", mano=1, passi=[{"fai": "clicca", "nome": "pulsante: Invia la richiesta"}])
 ver(r.startswith("FERMO AL GESTO 1") and "NON ACCETTATO" in r and passi_pc.DA_SOLO not in r, "«Invia» dentro una fila, ultimo gesto: si preme come da solo", r[:600])
 ver(len(chieste) == 1 and chieste[0]["a"] == "ritiri.test" and chieste[0]["testo"] == "Nome e cognome: Olga Marini\nCodice utenza: 55120\nTelefono: 333 5550118", "all'utente si mostra il sito e tutto quello che parte", chieste)

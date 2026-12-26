@@ -25,9 +25,9 @@ _ACCETTATO = re.compile(r"(?i)\b(?:salvat|registrat|inviat|confermat|completat|r
 _SI_LAMENTA = re.compile(r"(?i)\b(?:non|niente|nessun\w?|nulla|nothing|not)\b[^.!?\n«»]{0,25}\b(?:cambiat|modificat|salvat|registrat|changed|saved)\w*|\b(?:hai|avete|è stato) superat|\bal massimo \d|\btropp[eiao]\b|\btoo (?:many|long|short)\b|obbligator|\bmancant|\bmanca(?:no)?\b|non (?:è |e' |sono )?(?:valid|corrett|riconosciut|trovat)|\berrore\b|\berrat[oaie]\b|dev(?:e|ono) (?:essere|avere|contenere|cominciare|iniziare)|"
                          r"\bdevi (?:inserire|scegliere|selezionare|compilare|accettare|scrivere)|\bcorregg|\bcontrolla (?:i|il|la|le|lo|che|di)\b|\briprova\b|\brequired\b|\bmissing\b|\binvalid\b|must (?:be|have|contain)|"
                          r"please (?:enter|select|fill|choose|accept|correct|check)|\berror\b|pflichtfeld|ungültig|\bfehlt\b|obligatori|inv[aá]lid|obligatoire|manquant|obrigat[oó]ri|corrig|korrigier")
-_CHIEDE_PRIMA = re.compile(r"(?i)^\W*(?:selezion(?:a|are|ate|i)|inserisc[ia]\w*|inserire|scegli\w*|compila\w*|indica(?:re)?|specifica(?:re)?|completa(?:re)? (?:il|la|i|le|tutt\w)|bisogna|occorre|prima (?:devi|bisogna|di)|nessun\w* .{1,40}selezionat\w*|"
+_CHIEDE_PRIMA = re.compile(r"(?i)^\W*(?:scriv(?:i|ere|ete)\b|digit(?:a|are|ate)\b|mett(?:i|ere|ete)\b|write|type|selezion(?:a|are|ate|i)|inserisc[ia]\w*|inserire|scegli\w*|compila\w*|indica(?:re)?|specifica(?:re)?|completa(?:re)? (?:il|la|i|le|tutt\w)|bisogna|occorre|prima (?:devi|bisogna|di)|nessun\w* .{1,40}selezionat\w*|"
                            r"please|select|enter|choose|fill|specify|you (?:must|need)|no .{1,40} selected|bitte|wählen|veuillez|sélectionnez|choisissez|seleccion\w+|elija|introduzca|selecione|escolha|informe)\b")
-_FINALE = re.compile(r"(?i)^(?:prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|inseris|aggiorn|applica|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|update|apply|envi|"
+_FINALE = re.compile(r"(?i)^(?:prend(?:i|ere|iamo)\s(?:(?:il|la|quest[oa]|un|una)\s|l['’]|quest['’]|un['’])?(?:appuntament|prenotazion|post[oi]\b|turn[oi]\b|bigliett)|prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|inseris|aggiorn|applica|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|update|apply|envi|"
                      r"guard(?!(?:a|i|o|are|iamo|ate)\b)|solicit|pedir|réserv|envoy|enregistr|valid|buch|bestät|absend|send|speicher|bestell|reservier)")
 _CERCA = re.compile(r"(?i)^(?:cerca|trova|vai|filtra|search|find|go|filter|suchen|finden|buscar|rechercher|chercher|pesquisar)\b")
 _CAMPI = ("campo di testo", "area di testo")
@@ -110,7 +110,7 @@ def della_pagina(bottone: str, esito: str, prima: list[str], dopo: list[str], el
     nuove = [r for r in dopo if r not in c_era and len(r) > 2]
     restano = _ancora_li(bottone, elenco_prima, elenco_dopo)
     dette = [*(a for a in avvisi if not any(a[:40] in r for r in nuove)), *nuove]
-    lamenti = [r for r in dette if si_lamenta(r)]
+    lamenti = [r for r in dette if si_lamenta(r) or restano and come_la_vuole.correzioni([r], elenco_dopo)[0]]   # «La targa va scritta tutta attaccata», e li' ci sono gli spazi: e' un no anche senza la parola «errore» (26/12/2026)
     if any(accettato(r) for r in dette) and not (restano and lamenti):
         return "", []
     ancora = [r for r in gia_dette if r in dopo and r not in dette]   # e' ancora scritto li': «il codice deve avere 8 cifre» non era piu' una riga nuova, e Jack non lo rileggeva (25/12/2026)
@@ -118,6 +118,8 @@ def della_pagina(bottone: str, esito: str, prima: list[str], dopo: list[str], el
         return "no", dette + ancora
     if restano and (vecchi := [r for r in dopo if len(r) < 200 and any(_NEGA.search(_frase(r, m.start())) for m in _ACCETTATO.finditer(r))]):
         return "no", vecchi + [r for r in ancora if r not in vecchi]   # premuto un'altra volta senza correggere: la pagina dice ancora la stessa cosa
+    if restano and any(si_lamenta(r) or come_la_vuole.correzioni([r], elenco_dopo)[0] for r in ancora):   # «Manca il numero civico.» era gia' scritto li', e «la domanda non è partita» non c'e' da nessuna parte: diceva «non si vede una conferma», tre volte di fila (26/12/2026)
+        return "no", dette + ancora
     return ("forse", dette) if restano >= 2 else ("", [])
 
 
@@ -269,7 +271,7 @@ def da_mandare(stato: dict, elenco: dict, mano) -> dict:
         if tipo in _CAMPI and dentro:
             intero = scritti.get(nome) or ""
             fuori[nome] = intero if " ".join(intero.split())[:50] == " ".join(dentro.split())[:50] else dentro
-        elif tipo == "menu a tendina" and dentro and not re.match(r"(?i)\W*(?:scegli|selezion|select|choose|w[aä]hl|bitte|choisi|s[eé]lect|elig|elij|escolh|--)", dentro):
+        elif tipo == "menu a tendina" and dentro and not re.match(r"(?i)\A(?:\s*+--|\W*+(?:scegli|selezion|select|choose|w[aä]hl|bitte|choisi|s[eé]lect|elig|elij|escolh))", dentro):
             fuori[nome] = dentro
         elif tipo in ("casella", "scelta") and dentro in ("spuntata", "scelta"):
             fuori[nome] = "✓"

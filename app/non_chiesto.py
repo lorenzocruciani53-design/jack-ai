@@ -190,6 +190,24 @@ def solo_una_domanda(chiesto) -> bool:
     return bool(_UNA_DOMANDA.search(testo)) and not _DA_FARE.search(testo) and not per_favore.in_una_frase(testo)
 
 
+# Un nome nuovo si puo' chiedere in tanti modi: «rinomina», «chiamalo», «metti davanti la data», «numerali», «cognome e nome», «togli i trattini». Se non c'e' niente di tutto questo, il file si chiama come prima.
+_DEI_NOMI = re.compile(r"(?i)\b(?:rinomin|nomin|nom[ei]\b|cognom|chiam|titol|intitol|etichett|numer|ordin|in fila|davanti|prefiss|suffiss|maiuscol|minuscol|trattin|lineett|underscore|spazi|accent|codic|sigl|format|scritt[aeio]\b.{0,20}\bfile|estension|"
+                       r"data (?:prima|all'inizio)|(?:prima|all'inizio|in testa|in fondo|alla fine) (?:de|la data|il|l')|tipo [\"«“]|cosi'?:|così:|renam|names?\b|call|label|titl|number|order|sort|prefix|suffix|upper|lower|dash|"
+                       r"umbenenn|benenn|namen?s?\b|nenn|hei[sß]|nummer|reihenfolge|renomm|noms?\b|nomm|appel|intitul|num[eé]rot|ordre|renombr|nombr|llam|numer|orden|renome|nomes?\b|chame|t[ií]tul|ordem)")
+
+
+def nome_nuovo(stato: dict, azione: str, argomenti: dict, chiesto) -> str:
+    """«Rinomino per tenere traccia della modifica»: nessuno gliel'ha chiesto, e dopo l'agenda non la trovava piu' nemmeno lei (26/12/2026). "" = si puo'. Una volta sola per file."""
+    if azione != "rinomina" or not si_capisce(chiesto) or _DEI_NOMI.search(chiesto):
+        return ""
+    file = argomenti.get("file")
+    chiave = json.dumps(file, ensure_ascii=False, default=str)[:400]
+    if chiave in stato.setdefault("nomi_nuovi_fermati", set()):
+        return ""
+    stato["nomi_nuovi_fermati"].add(chiave)
+    return "NON RINOMINATO: l'utente non ha chiesto di cambiare nome a niente, e quel file si chiama come prima. Fai quello che ha chiesto, sul file col suo nome."
+
+
 def sui_file(azione: str, argomenti: dict, chiesto, fatte=()) -> str:
     """Il rifiuto per un'azione sui file che nella richiesta non c'e', con quella giusta. "" = si puo' fare."""
     if not si_capisce(chiesto):

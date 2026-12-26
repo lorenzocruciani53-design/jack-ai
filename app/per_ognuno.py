@@ -428,21 +428,47 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         bottoni = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1]]
         return ("Errore: non ho registrato niente. " + (f"Nel modulo davanti non c'e' {', '.join(f'«{m[:40]}»' for m in mancano[:5])}. " if mancano else f"Non c'e' il pulsante «{pulsante[:40]}». ")
                 + (f"I campi sono: {', '.join(f'«{c[:40]}»' for c in campi[:25])}. " if campi else "Qui non ci sono campi: apri prima il modulo, o metti in «apri» il pulsante che lo apre. ") + (f"I pulsanti: {', '.join(f'«{b[:40]}»' for b in bottoni[:15])}." if bottoni else ""))
+    fuori: list[tuple[dict, str]] = []
     for r in da_fare:   # una voce che nella tendina non c'e' si scopre adesso, non alla quarta riga
-        for k, v in r.items():
+        for k, v in list(r.items()):
             campo = _campo(elenco, k) if k.lower() != "riga" else None
             voci = [*(scelte.get(pc_pagina.piano(campo["n"])) or []), campo["v"]] if campo and campo["t"] == "menu a tendina" else []
             if len(voci) > 1 and v not in ("", None) and pc_pagina.piano(v) not in {pc_pagina.piano(x) for x in voci}:
                 if not (vera := pc_pagina.voce_detta([x for x in voci if x], v, campo["n"])):
-                    return f"Errore: non ho registrato niente. In «{campo['n'][:40]}» non c'e' «{str(v)[:60]}»: si sceglie tra {', '.join(f'«{x[:40]}»' for x in voci[:25] if x)}. Correggi quella riga e rifai la chiamata con tutte."
+                    fuori.append((r, f"in «{campo['n'][:40]}» non c'e' «{str(v)[:60]}»: si sceglie tra {', '.join(f'«{x[:40]}»' for x in voci[:25] if x)}"))
+                    break
                 r[k] = vera
+    if len(fuori) * 2 >= len(da_fare) or len(fuori) > 3:
+        return f"Errore: non ho registrato niente. {fuori[0][1][0].upper()}{fuori[0][1][1:]}. Correggi quella riga e rifai la chiamata con tutte."
+    da_fare = [r for r in da_fare if not any(r is x for x, _p in fuori)]   # una riga sbagliata su sei: le altre cinque si registrano, e alla fine si dice quale manca (26/12/2026: era «venerdì il pomeriggio siamo chiusi»)
     stato.setdefault("ricontrollati", set()).add((str(base.get("mano") or ""), pc_pagina.piano(pulsante)))   # le altre righe dell'utente non sono «rimaste fuori»: arrivano dopo
     if dove == "browser" and len(da_fare) > 1:   # se quel pulsante manda qualcosa a qualcuno, l'utente vede tutte le righe e risponde una volta (ha_risposto.in_fila)
         stato["fila_da_mandare"] = {"mano": str(base["mano"]), "bottone": pc_pagina.corto(pulsante), "righe": [_nel_modulo(elenco, r) for r in da_fare], "si": None, "altro": {}}
     try:
-        return await _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, senza, nomi, pulsante, apri, elenco, prima, gia, firme, firma)
+        fatto = await _una_per_una(stato, a, dove, uno, dico, base, clicca, [r for r in righe if not any(r is x for x, _p in fuori)], da_fare, senza, nomi, pulsante, apri, elenco, prima, gia, firme, firma)
+        if not fuori or stato.get("schermo_fermato"):
+            return fatto
+        detta = "\n".join(f"- NON registrata: «{_detta(r)}», perche' {p[:900]}." for r, p in fuori)
+        testa, _, coda = fatto.partition("\n\n")
+        return (f"{testa}\n{detta}\n(Se nel documento e' una riga vera, correggila e richiama pc_ognuno solo con quella; se e' un avviso, come «siamo chiusi», non va registrata: lasciala fuori.)" + (f"\n\n{coda}" if coda else ""))
     finally:
         stato.pop("fila_da_mandare", None)
+
+
+def modulo_vuoto(stato: dict, nome: str, a: dict) -> str:
+    """Dopo averle registrate tutte preme «Aggiungi» un'altra volta, col modulo tornato vuoto: nell'elenco finirebbe una riga senza niente. "" = si preme. Una volta sola."""
+    fatto = stato.get("ognuno_dopo")
+    if not fatto or nome not in ("pc_clicca_elemento", "pc_browser_clicca") or a.get("serie") or not isinstance(a, dict):
+        return ""
+    dove, pulsante, campi = fatto
+    if dove != ("browser" if nome == "pc_browser_clicca" else "schermo") or pc_pagina.corto(pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))) != pulsante:
+        return ""
+    elenco = elenco_visto._elenco(stato, nome, a)
+    adesso = {k: (c["v"] if (c := _campo(elenco, k)) else None) for k in campi}
+    if adesso != campi or not any(v == "" for v in campi.values()):
+        return ""
+    stato.pop("ognuno_dopo", None)
+    return "NON PREMUTO: le righe sono gia' registrate, e adesso il modulo e' vuoto: premendo aggiungeresti una riga senza niente. Se il lavoro e' finito rispondi all'utente; se ne manca una, richiama pc_ognuno con quella."
 
 
 def _nel_modulo(elenco: dict, r: dict) -> dict[str, str]:
@@ -468,6 +494,7 @@ async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, 
         if not risposta:
             dubbi.append(_detta(r))
         elenco = elenco_visto._elenco(stato, clicca, base) or elenco
+    stato["ognuno_dopo"] = (dove, pc_pagina.corto(pulsante), {k: (c["v"] if (c := _campo(elenco, k)) else None) for k in nomi})   # com'e' il modulo adesso che le ha prese tutte
     saltate = len(righe) - len(da_fare)
     return (f"REGISTRATE {len(fatte)} RIGHE SU {len(da_fare)}" + (f" (altre {saltate} le avevi gia' registrate prima, e non le ho rifatte)" if saltate else "") + (f" (non registrate, perche' senza il dato: {'; '.join(_detta(r) for r in senza)[:300]})" if senza else "") + ":\n" + "\n".join(f"{i}. ✓ {f}" for i, f in enumerate(fatte, 1))
             + ("\n(Il programma non ha detto niente dopo averle registrate: prima di dire «fatto» guarda qui sotto, o nell'elenco, che ci siano.)" if dubbi else "") + f"\n\n{ultimo[max(0, ultimo.rfind('Adesso')):][:6000]}")

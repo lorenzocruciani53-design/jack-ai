@@ -53,7 +53,13 @@ agenda.write_bytes(("\r\n".join(AGENDA) + "\r\n").encode("utf-8"))
 PRIMA = "Nell'agenda di gennaio, quella nei Documenti, sposta Marini alle 17."
 QUALE = "Nell'agenda ci sono due appuntamenti con Marini: il 12 alle 10 dal dentista e il 21 alle 11 dal notaio. Quale vuoi spostare alle 17?"
 r, volte = jack(PRIMA, [("pc_file_leggi", {"azione": "leggi", "file": ["Documenti/agenda gennaio.txt"]})], QUALE)
-ver("sono 2: «mar 12" in letto(volte[-1]) and r["reply"].startswith(QUALE) and agenda.read_text(encoding="utf-8").splitlines() == AGENDA, "la prima volta chiede quale, e non tocca niente", (r["reply"], letto(volte[-1])[-500:]))
+ver(r["reply"].startswith("Di «Marini» ce ne sono due") and "- mar 12 - ore 10:00 - Marini, il dentista, per il controllo\n- gio 21 - ore 11:00 - Marini, il notaio, per la firma" in r["reply"] and len(volte) <= 1 and agenda.read_text(encoding="utf-8").splitlines() == AGENDA,
+    "la prima volta la domanda la fa l'app, con le due righe, e non tocca niente", (r["reply"], len(volte)))
+# 26/12/2026, con un'AI vera: ha rinominato l'agenda, poi ha messo alle 17 tutti e due i Marini e anche gli occhiali
+MALE = [[("pc_file_cambia", {"azione": "rinomina", "file": "agenda gennaio.txt", "nomi": ["agenda gennaio Marini.txt"]})], [("pc_file_cambia", {"azione": "cambia_testo", "file": "agenda gennaio.txt", "cerca": "ore 10:00", "testo": "ore 17:00"})],
+        [("pc_file_cambia", {"azione": "cambia_testo", "file": "agenda gennaio.txt", "cerca": "ore 9:30", "testo": "ore 17:00"})], "Ho spostato gli appuntamenti."]
+r, volte = jack(PRIMA, *MALE)
+ver([f.name for f in DOC.iterdir() if f.is_file()] == ["agenda gennaio.txt"] and agenda.read_text(encoding="utf-8").splitlines() == AGENDA and "Quale intendi?" in r["reply"], "anche se l'AI tira dritto, resta tutto com'era e la domanda arriva", (r["reply"], [f.name for f in DOC.iterdir()]))
 storia = [{"role": "user", "content": PRIMA}, {"role": "assistant", "content": QUALE}]
 GIUSTA = [x.replace("11:00", "17:00") if "notaio" in x else x for x in AGENDA]
 r, volte = jack("Quello dal notaio, il 21.", "Ho spostato l'appuntamento dal notaio alle 17.", prima=storia)
@@ -61,8 +67,24 @@ ver("Marini, il notaio" in letto(volte[0]) and '"testo": "gio 21 - ore 17:00 - M
 ver(agenda.read_text(encoding="utf-8").splitlines() == GIUSTA, "l'AI dice «ho spostato» senza farlo: lo fa l'app", agenda.read_text(encoding="utf-8").splitlines())
 ver("notaio" in r["reply"] and "Attenzione" not in r["reply"], "e la risposta e' vera", r["reply"])
 agenda.write_bytes(("\r\n".join(AGENDA) + "\r\n").encode("utf-8"))
+r, volte = jack("Quello dal notaio, il 21.", *MALE[1:3], "Ho spostato Marini alle 17.", prima=storia)
+ver(agenda.read_text(encoding="utf-8").splitlines() == GIUSTA and "si cambia solo quella" in letto(volte[-1]), "se sbaglia riga la ferma, e la riga giusta la cambia l'app", (agenda.read_text(encoding="utf-8").splitlines(), letto(volte[-1])[-400:]))
+agenda.write_bytes(("\r\n".join(AGENDA) + "\r\n").encode("utf-8"))
 r, volte = jack("Quello dal notaio, il 21.", [("pc_file_cambia", {"azione": "cambia_testo", "file": ["Documenti/agenda gennaio.txt"], "cerca": AGENDA[6], "testo": GIUSTA[6]})], "Fatto: Marini dal notaio adesso è alle 17.", prima=storia)
 ver(agenda.read_text(encoding="utf-8").splitlines() == GIUSTA and len(volte) <= 3, "se la fa l'AI, l'app non la rifa'", (len(volte), agenda.read_text(encoding="utf-8").splitlines()))
 r, volte = jack("grazie mille, perfetto", "Prego!", prima=[*storia, {"role": "user", "content": "Quello dal notaio, il 21."}, {"role": "assistant", "content": "Fatto: Marini dal notaio adesso è alle 17."}])
 ver("AGENDA" not in letto(volte[0]), "a un «grazie» non si rilegge niente", letto(volte[0])[:200])
+# ---- un file da scrivere non e' un documento da leggere
+MOSTRA = ("Per la mostra mi servono i cartellini. L'elenco delle opere è opere.xlsx, nella cartella Mostra dei Documenti. Se di un'opera manca la tecnica il cartellino non farlo: scrivi il titolo e che cosa manca in un file mancanti.txt, "
+          "nella cartella Mostra.")
+ver([str(x).rsplit("*", 1)[-1] for x in D.nominati(MOSTRA)] == ["opere.xlsx"], "«scrivi… in un file mancanti.txt»: quello lo deve fare, non leggere", D.nominati(MOSTRA))
+# ---- un nome nuovo che nessuno ha chiesto
+from app import non_chiesto as N  # noqa: E402
+RIN = {"azione": "rinomina", "file": "agenda.txt", "nomi": ["agenda nuova.txt"]}
+for detto, fermo in ((PRIMA, True), ("Quello dal notaio, il 21.", True), ("In cantina.xlsx il Vermentino adesso sta sullo scaffale C2", True), ("Rinomina le buste paga: anno e mese della busta e poi busta paga", False), ("La tredicesima chiamala 2025-13", False),
+                     ("Metti la data davanti a ogni verbale", False), ("numerali dal più vecchio al più recente", False), ("i curriculum mettili cognome e nome", False), ("togli i trattini bassi dai file", False), ("mettili in ordine", False),
+                     ("Rename the photos", False), ("give them the date first, then the name", False), ("Benenne die Dateien um", False), ("renomme les photos", False), ("", False)):
+    s = {}
+    primo = N.nome_nuovo(s, "rinomina", RIN, detto)
+    ver(bool(primo) == fermo and not N.nome_nuovo(s, "rinomina", RIN, detto) and not N.nome_nuovo({}, "copia", RIN, detto), f"{'nome mai chiesto' if fermo else 'nome chiesto'}: «{detto[:60]}»", primo)
 fine()

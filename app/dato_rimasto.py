@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import elenco_visto, fine_lavoro, ora_giusta, pc_pagina, quando_detto, quanto_in_tutto, scambi
+from . import elenco_visto, fine_lavoro, ora_giusta, pc_pagina, quando_detto, quanto_in_tutto, quello_che_ha_gia, scambi
 from . import spunte as le_spunte
 
 PRIMA = "NON PREMUTO: prima controlla."   # ragionamento.Quaderno: la seconda volta lo stesso gesto e' quello giusto
@@ -31,7 +31,8 @@ _DEI_FILE = re.compile(r"(?i)^(?:nome (?:del )?file|file name|salva come|save as
 _COLLEGA = frozenset("di del dello della dei degli delle dell da dal de la le el van von den der d al y du des do dos san".split())
 _NON_UN_DATO = frozenset("pdf pc windows mac macos linux word excel paint wifi internet google chrome edge firefox whatsapp email mail sms iva ok jack documenti documents dokumente desktop scrivania download downloads scaricati immagini pictures bilder".split())
 # parole che stanno nel nome di tanti campi e non dicono di quale si parla
-_GENERICHE = frozenset("campo testo inserisci scrivi della dello delle degli tuoi tuo tua vostro your the enter type numero dati altro altra qui questo questa cliente".split())
+_GENERICHE = frozenset("campo testo inserisci scrivi della dello delle degli tuoi tuo tua vostro your the enter type numero dati altro altra qui questo questa cliente "
+                       "voglio vorrei ricevere desidero accetto acconsento autorizzo essere avere fare want would like receive agree".split())   # «Voglio ricevere le offerte» non l'ha chiesta chi scrive «lo voglio per sei mesi» (26/12/2026)
 # voci di un menu che sono anche parole di tutte le frasi
 _NON_UNA_SCELTA = frozenset("si no non altro altra altri altre tutti tutte tutto nessuno nessuna niente scegli seleziona uno una select choose other none all any yes und oder".split())
 _DELLA_PAGINA = re.compile(r"(?i)\b(?:ordina\w*|ordine per|sort\w*|mostra\w*|per pagina|per page|lingua|language|sprache|langue|idioma|valuta|currency|tema|theme|zoom|vista|view)\b")
@@ -82,7 +83,17 @@ _UNA_DATA = re.compile(r"\s*(?:\d{1,2}[/. -]\d{1,2}[/. -]\d{2,4}|\d{4}[/. -]\d{1
 
 def _date(chiesto) -> list[str]:
     """Le date dette dall'utente: «3 novembre 2026», «9 gennaio», «12/05/2027». «4 persone» non lo e'."""
-    return [d for d in dict.fromkeys(m[0] for m in _DATA_DETTA.finditer(str(chiesto or "")[:4000])) if _giorni(d)]
+    return [d for d in dict.fromkeys(m[0] for m in _DATA_DETTA.finditer(quello_che_ha_gia.senza_quelle_di_prima(str(chiesto or "")[:4000]))) if _giorni(d)]
+
+
+_PERIODO = re.compile(r"(?i)\b(?:dal|dall['’]|from|vom|du|del|desde|de)\s?(?:[^\W\d_]{3,10}\s)?\d{1,2}(?:\s[^\W\d_]{3,10})?(?:\s\d{4})?\s(?:al|all['’]|to|until|bis(?: zum)?|au|hasta|at[eé]|a)\s?(?:[^\W\d_]{3,10}\s)?\d{1,2}(?:\s(?:de\s)?[^\W\d_]{3,10})?(?:\s\d{4})?")
+_DUE_GIORNI = re.compile(r"(?i)^\W*(?:dal|al|dall['’]|all['’]|arrivo|partenza|inizio|fine|check.?in|check.?out|from|to|start|end|von|bis|du|au|desde|hasta|llegada|salida|entrada)\b")
+
+
+def _senza_periodi(chiesto: str, elenco: dict) -> str:
+    """«Le guide dal 18 al 23 gennaio» dice di che foglio parla; in un modulo con un giorno solo quel 23 non ci va (26/12/2026). Con «Arrivo» e «Partenza» si'."""
+    giorni = sum(1 for v in elenco.values() if v[0] in (*_CAMPI, "menu a tendina") and (_CAMPO_GIORNO.search(v[1]) or _DUE_GIORNI.search(v[1]) or _UNA_DATA.fullmatch(v[2] or "")))
+    return _PERIODO.sub(" ", chiesto) if giorni == 1 else chiesto
 
 
 _CAMPO_ORA = re.compile(r"(?i)\b(?:ora|ore|orari[oa]|quando|inizio|arrivo|ritiro|note|nota|messaggio|richiest[ae]|comunicazioni|time|hour|notes?|message|comments?|uhrzeit|zeit|anmerkung\w*|nachricht|heure|horaire|remarques?|hora|horario|notas|mensaje|mensagem|observa\w+)\b")
@@ -206,6 +217,17 @@ def _la_cosa(nome: str, elenco: dict) -> str:
     return suo if re.search(r"[a-z]{4,}", _piano(suo)) else capo
 
 
+def _proprio_questa(nome: str, elenco: dict, detto: str) -> bool:
+    """«Aggiungi la stufa a pellet» non parla di «Stufa a legna», che ha una parola in comune (26/12/2026: gliela dava da spuntare, gia' pronta). Conta quello che la distingue dalle altre caselle; se non ha
+    niente di suo, ci vogliono tutte le sue parole."""
+    pezzi = lambda n: {p if len(p) < 6 else p[:-1] for p in re.findall(r"[a-z]{4,}", _piano(n)) if p not in _GENERICHE}  # noqa: E731
+    sue, altre = pezzi(nome), set().union(*(pezzi(v[1]) for v in elenco.values() if v[0] in ("casella", "scelta") and v[1] and _piano(v[1]) != _piano(nome)), set())
+    if not sue & altre:
+        return True
+    c_e = lambda r: re.search(rf"(?<!\w){re.escape(r)}", detto) is not None  # noqa: E731
+    return any(map(c_e, sue - altre)) if sue - altre else all(map(c_e, sue))
+
+
 def _da_spuntare(elenco: dict, toccati: set, detto: str) -> list[str]:
     """Le caselle e le scelte di cui ha parlato e che non sono spuntate. In un gruppo se ne sceglie una sola: se quella presa va bene, le altre non mancano."""
     fuori, (voluti, via) = [], _scambi(elenco, detto)
@@ -217,9 +239,9 @@ def _da_spuntare(elenco: dict, toccati: set, detto: str) -> list[str]:
         if v[0] == "casella" and v[1] in voluti and v[2].startswith("non "):   # «al posto dei finocchi le arance»: anche se l'ha gia' toccata, adesso non c'e'
             fuori.append(v[1])
             continue
-        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _all_ora_giusta(v[1], detto) or v[1] in via:
+        if v[0] not in ("casella", "scelta") or not v[2].startswith("non ") or _piano(v[1]) in toccati or not _all_ora_giusta(v[1], detto) or v[1] in via or le_spunte.di_pubblicita(v[1], detto):
             continue
-        if not (le_spunte.la_vuole(v[1], detto) if le_spunte.di_che(v[1]) else _la_vuole(_la_cosa(v[1], elenco) if v[0] == "casella" else v[1], detto)):   # «Senza latte»: del latte dice di no, quindi si'
+        if not (le_spunte.la_vuole(v[1], detto) if le_spunte.di_che(v[1]) else _proprio_questa(v[1], elenco, detto) and _la_vuole(_la_cosa(v[1], elenco) if v[0] == "casella" else v[1], detto)):   # «Senza latte»: del latte dice di no, quindi si'
             continue
         if not any(g[2] == "scelta" and g[1] not in via and _ne_ha_parlato(g[1], detto) and _all_ora_giusta(g[1], detto) for g in _il_gruppo(elenco, n)):
             fuori.append(v[1])
@@ -614,6 +636,11 @@ def caselle_dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto) -> 
     return f"\n(Le caselle non sono ancora quelle che vuole l'utente.{_di_caselle(spunte, via, storte)} Tutto insieme, gia' pronto: {pronta})" if pronta else ""
 
 
+def _porta_altrove(elenco: dict, a: dict) -> bool:
+    """«Prenota» nel menu in alto, e il modulo ha il suo pulsante «Prendi l'appuntamento»: e' una pagina, non manda via niente."""
+    return elenco_visto._di_chi(elenco, a, False)[1] == "link" and any(v[0] == "pulsante" and v[1] and fine_lavoro._CHIUDE.search(v[1]) and not _NON_UN_MODULO.search(v[1]) for v in elenco.values())
+
+
 def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     """Si sta per premere «Salva», «Prenota», «Invia»…: che cosa resta fuori. "" = si preme."""
     if nome not in _PREME or not isinstance(chiesto, str) or not chiesto.strip():
@@ -624,7 +651,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     if not fine_lavoro._CHIUDE.search(bottone) or _NON_UN_MODULO.search(bottone):
         return ""
     elenco, chi = elenco_visto._elenco(stato, nome, a), (str(a.get("mano") or ""), _piano(bottone))
-    if not elenco or any(_DEI_FILE.match(v[1]) for v in elenco.values()):
+    if not elenco or any(_DEI_FILE.match(v[1]) for v in elenco.values()) or _porta_altrove(elenco, a):
         return ""
     toccati, detto, chiesto = stato.get("toccati_pc") or set(), _piano(chiesto), _senza_pulsanti(stato, chiesto)
     spunte, via, storte = _caselle_da_sistemare(stato, nome, a, elenco, toccati, detto)
@@ -649,7 +676,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     # «Cliente dal» ha gia' dentro la data di oggi: il programma non si lamenta, e quella giusta non c'e' da nessuna parte.
     ferme = [(v[1], v[2]) for v in elenco.values() if v[0] in _CAMPI and _UNA_DATA.fullmatch(v[2]) and _piano(v[1]) not in toccati]
     giorni = set().union(*map(_giorni, messi)) if ferme or vuoti else set()
-    date = [d for d in _date(chiesto) if not _giorni(d) & giorni] if ferme or vuoti else []
+    date = [d for d in _date(_senza_periodi(chiesto, elenco)) if not _giorni(d) & giorni] if ferme or vuoti else []
     ferme = ([x for x in ferme if _ne_ha_parlato(x[0], detto)] or ferme) if date else []
     tendine = [v[1] for v in elenco.values() if v[0] == "menu a tendina" and v[1] in vuoti[:6]]
     rimasti, altri = _menu_rimasti(stato, nome, a, elenco, chiesto, detto, toccati, (parole, cifre), nomi)

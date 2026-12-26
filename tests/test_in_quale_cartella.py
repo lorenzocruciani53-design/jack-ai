@@ -139,6 +139,10 @@ for nome, a in list(s["da_fare_lei"]):
     usa(s, nome, **a)
 ver(com_e(d) == GENTE, "una cartella per persona, col nome scritto sempre uguale", com_e(d))
 
+# ---- il nome della cartella, e niente altro
+for detto, attese in (("Metti le foto in Foto che sta sul desktop e i pdf in Carte", ["Foto", "Carte"]), ("le ricevute mettile in una cartella Per il commercialista e il resto in Altro", ["Per il commercialista", "Altro"])):
+    ver(Q.nomi(detto) == attese, f"i nomi delle cartelle: «{detto[:60]}»", Q.nomi(detto))
+
 # ---- le regole facili restano senza domande
 pulita()
 d = SC / "Varie"

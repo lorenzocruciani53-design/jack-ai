@@ -255,7 +255,7 @@ def prima_di_premere(stato: dict, nome: str, a: dict, chiesto) -> str | tuple[st
     if not campo or not giorno:
         return ""
     messa = (((stato.get("nel_modulo") or {}).get(chi) or {}).get(campo[1])) or campo[2]
-    adesso = date_campo._giorni(messa, None) if messa else []
+    adesso = date_campo._giorni(messa, None) or date_campo._giorni(messa, giorno - datetime.timedelta(1)) * bool(re.search(r"\d", messa)) if messa else []   # «lunedì 18», come nel foglio: il primo lunedi' 18 da li' in poi e' proprio quello?
     if any(x[1:] == (giorno.month, giorno.day) and x[0] in (None, giorno.year) for x in adesso) or messa and _piano(messa) in detto:
         return ""
     chiave, scritta = (documento, i), _come_quella(giorno, messa or "", elenco)

@@ -91,6 +91,19 @@ for frase, si in (("Smista i Download: le immagini in Immagini scaricate, i prog
 mista = {r["in"]: (r["parole"], "pdf" in r["tipo"], r["tutto"]) for r in O.regole("In Foto metti le foto, in Disegni i dwg, in Carte i pdf, e tutto ciò che è di Nocera in Nocera")}
 ver(mista.get("Carte") == ([], True, False) and mista.get("Nocera") == (["nocer"], False, True) and len(mista) == 4, "l'ultima detta nell'altro verso", mista)
 ver(O.dividi("Dividi Cantieri: foto in Foto, pdf in Carte, e tutto quello di Nocera in Nocera", ["a.pdf", "b.pdf"], {"b.pdf": "Contratto per la casa di Nocera"})["piano"] == {"Carte": ["a.pdf"], "Nocera": ["b.pdf"]}, "«tutto quello di Nocera»: anche se sta scritto dentro")
+# ---- «*» dopo aver fatto le cartelle li' dentro: se le porterebbe via, una dentro l'altra (26/12/2026, la cartella dell'uncinetto)
+FILO = "Nella cartella Uncinetto sul desktop dividi per bene: gli schemi in Schemi, le fotografie in Foto. La cartella Mercatino non toccarla proprio."
+CREATE = {"fatti_pc": [("pc_file_cambia", "{}", "PC1: Spostati in Desktop/Uncinetto/Schemi: 4, controllato che ci siano (cartella creata adesso). «a», «b»."), ("pc_file_cambia", "{}", "PC1: Creata la cartella Desktop/Uncinetto/Foto, controllato.")]}
+no = O.con_l_asterisco(CREATE, {"cartella": "Desktop/Uncinetto", "file": ["*"], "in": "Desktop/Uncinetto/Foto"}, FILO)
+ver(no.startswith("NON SPOSTATO") and "«Schemi»" in no and "«Foto»" not in no, "«*» verso Foto si porterebbe via Schemi: fermo", no)
+ver(O.con_l_asterisco(CREATE, {"file": ["Desktop\\Uncinetto\\*"], "in": "Desktop/Uncinetto/Foto"}, FILO).startswith("NON SPOSTATO"), "lo stesso con la strada scritta nel nome")
+ver(O.con_l_asterisco({}, {"cartella": "Desktop/Uncinetto", "file": ["*"], "in": "Desktop/Uncinetto/Foto"}, FILO).startswith("NON SPOSTATO"), "c'e' una cartella da non toccare: «*» prende anche quella")
+for a, chiesto, come in (({"cartella": "Desktop/Uncinetto", "file": ["*.pdf"], "in": "Desktop/Uncinetto/Schemi"}, FILO, "«*.pdf» prende solo i pdf"), ({"cartella": "Desktop", "file": ["*"], "in": "Desktop/Vecchi"}, "crea la cartella Vecchi e mettici tutto", "«mettici tutto»"),
+                         ({"cartella": "Desktop/A", "file": ["*"], "in": "Desktop/B"}, "sposta tutto da A a B", "«sposta tutto da A a B»"), ({"cartella": "Download", "file": ["*"], "per": "tipo"}, "dividi i download per tipo", "«per tipo» lo fa il PC")):
+    ver(O.con_l_asterisco(CREATE if "Uncinetto" in str(a) else {"fatti_pc": [("pc_file_cambia", "{}", "PC1: Creata la cartella Desktop/Vecchi, controllato.")]}, a, chiesto) == "", f"si puo': {come}", O.con_l_asterisco(CREATE, a, chiesto))
+for strano in ({}, {"file": None}, {"file": 5, "in": 7}, {"file": ["*"], "cartella": None, "in": None}, {"file": [None, "*"], "in": ["x"]}):
+    ver(isinstance(O.con_l_asterisco({"fatti_pc": [("x", None, None)]}, strano, None), str), f"dati storti: {strano}")
+
 for storto in (None, 5, "in Foto " * 700, "cartella Nocera con " * 300, "tutto quello che riguarda " * 200):
     t = time.time()
     O.regole(storto), O.capite(storto), O.dividi(storto, ["a.pdf"]), O.da_elencare({}, {"file": None}, storto), O.prima({"in_ordine": {"con_regole": True, "va_in": {"a": "B"}, "fermi": [], "file": ["a"], "cartella": "x"}}, {"file": 5 and None})

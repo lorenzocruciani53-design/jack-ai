@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import a_persona, aggiunti_da_me, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dove_disegnare, dove_sta, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, pc_pagina, per_codice, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte
+from . import a_persona, aggiunti_da_me, al_posto_suo, appunti_interi, azioni_pc, controllo_finale, da_un_file, dove_disegnare, dove_sta, elenco_visto, estranei, ha_risposto, lavoro_pc, lo_ammette, medie, non_trovato, ore_contate, pc_pagina, per_codice, prima_la_riga, pronti_documenti, pronti_file, pronti_fogli, quanto_in_tutto, quale_riga, quando_detto, quello_giusto, questo_computer, requisiti, soldi_letti, somme, spunte
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -29,7 +29,7 @@ _NON_L_HA_FATTO = re.compile(r"(?i)\b(?:non|nessun\w*)\b[^.!?\n]{0,60}\b(?:riesc
 _CERCA = re.compile(r"(?i)^(?:cerca|trova|vai|filtra|search|find|go|filter|suchen|finden|buscar|rechercher|chercher|pesquisar)\b")   # se la ricerca si fa in un altro modo va bene uguale
 MASSIMO = 3   # quante volte si rimanda indietro in una richiesta
 # Il pulsante che manda via il lavoro: premuto due volte lo fa due volte.
-_CHIUDE = re.compile(r"(?i)^(?:prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|envi|guard(?!(?:a|i|o|are|iamo|ate)\b)|solicit|pedir|"
+_CHIUDE = re.compile(r"(?i)^(?:prend(?:i|ere|iamo)\s(?:(?:il|la|quest[oa]|un|una)\s|l['’]|quest['’]|un['’])?(?:appuntament|prenotazion|post[oi]\b|turn[oi]\b|bigliett)|prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|envi|guard(?!(?:a|i|o|are|iamo|ate)\b)|solicit|pedir|"
                      r"réserv|envoy|enregistr|valid|buch|bestät|absend|send|speicher|bestell|reservier)")
 _UN_PREZZO = re.compile(r"(?i)\d ?(?:€|euro\b|eur\b|\$|£)|(?:€|\$|£) ?\d|\b\d{1,6}[.,]\d\d\b")
 _INDIRIZZO = re.compile(r"\((https?://[^\s)]+)\)")
@@ -537,7 +537,7 @@ def _mai_nato(stato: dict, risposta: str) -> str:
 
 def _a_mente(stato: dict, risposta: str) -> str:
     """«In tutto 341,35 €», e la somma fa 396,35."""
-    return per_codice.a_mente(stato, estranei.intera(stato), risposta) or medie.a_mente(stato, estranei.chiesto(stato), risposta) or quanto_in_tutto.non_torna(estranei.intera(stato), stato.get("prezzi_letti") or {}, risposta) or somme.a_mente(stato, estranei.chiesto(stato), risposta)
+    return per_codice.a_mente(stato, estranei.intera(stato), risposta) or ore_contate.a_mente(stato, estranei.intera(stato), risposta) or medie.a_mente(stato, estranei.chiesto(stato), risposta) or quanto_in_tutto.non_torna(estranei.intera(stato), stato.get("prezzi_letti") or {}, risposta) or somme.a_mente(stato, estranei.chiesto(stato), risposta)
 
 
 # «Continua la lettura del verbale e segna le decisioni»: e' quello che resta da fare, scritto come se fosse la risposta (25/12/2026).
@@ -749,6 +749,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta
     if stato.get("sul_pc"):
         risposta = dove_sta.dillo(stato, requisiti.dritta(stato, somme.corretta(stato, aggiunti_da_me.corretta(stato, risposta))), estranei.intera(stato))
+    if "somma" in detti and (vero := ore_contate.verita(stato, estranei.intera(stato), risposta)):
+        return risposta.rstrip() + "\n\n" + vero
     if "somma" in detti and (vero := medie.verita(stato, estranei.chiesto(stato), risposta)):
         return risposta.rstrip() + "\n\n" + vero
     if "somma" in detti and somme.vuole(estranei.chiesto(stato)) and (vero := soldi_letti.verita(stato, risposta, estranei.intera(stato))):

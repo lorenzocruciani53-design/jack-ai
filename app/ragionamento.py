@@ -360,7 +360,9 @@ _RE_FALLITO = re.compile(
     # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
     # Col nome del computer davanti («PC1: NON FATTO: fra i programmi che partono da soli non c'e' «Teams»») passava per riuscito, e «Fatto» pure (25/12/2026).
-    r"[^\n:]{1,40}: (?:NON (?:FATTO|CAMBIATO|SCRITTO|RIUSCIT[OAIE]|MANDATO|STAMPATO)|Niente di fatto|Errore)\b|"
+    r"[^\n:]{1,40}: (?:NON (?:FATTO|CAMBIATO|SCRITTO|RIUSCIT[OAIE]|MANDATO|STAMPATO|RINOMINATO|SPOSTATO|CREAT[OA]|SOSTITUITO|FINITO)|Niente di fatto|Errore)\b|"
+    # Le fermate dell'app: senza queste «NON SCELTO» dentro una fila contava come riuscito, e il gesto dopo premeva «Prenota»; e dopo «NON RINOMINATO» si poteva dire «rinominati» (26/12/2026).
+    r"NON (?:RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO|SOSTITUITO|INCOLLATO|FINITO)\b|"
     r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON ACCETTATO|NON HO CAMBIATO PAGINA|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|NON SCRITTO|NON CERCATO|NON HO CHIUSO NIENTE|NON CAMBIATO|NON DISEGNATO|NON CONFERMATO|NON RIFATT[OA]|NON RIUSCIT[OAIE]|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
@@ -455,7 +457,8 @@ class Quaderno:
     _COMANDI = {"esegui_comando", "pc_comando"}
     # «Non l'ho riscritto: il file e' cambiato, guardalo»: guardato il file, la stessa identica chiamata e' giusta.
     # Lo stesso sullo schermo: «Non ho toccato niente: davanti c'e' un'altra finestra», con l'elenco nuovo.
-    _DA_RIVEDERE = re.compile(r"NON PREMUTO: (?:prima controlla\.|da quando questa pagina)|NON HO CAMBIATO PAGINA: prima salva\.|NON ACCETTATO: |Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
+    # Le fermate che valgono una volta sola («NON CREATO: le ore non tornano», «NON RINOMINATO ANCORA»): la stessa chiamata, ripetuta, puo' essere quella giusta. Alla terza basta.
+    _DA_RIVEDERE = re.compile(r"NON (?:RINOMINATO|SPOSTATO|CREAT[OA]|AGGIUNTO|SCELTO)\b|NON PREMUTO: (?:prima controlla\.|da quando questa pagina)|NON HO CAMBIATO PAGINA: prima salva\.|NON ACCETTATO: |Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
                               r"Non ho toccato niente\b)")
     _MUOVONO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri",
                 "pc_finestre", "pc_chiudi", "pc_messaggio", "pc_finestra_usa", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi",

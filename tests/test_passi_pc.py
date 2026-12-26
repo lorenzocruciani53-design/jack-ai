@@ -271,5 +271,18 @@ for passo_ in ({"fai": "vola", "nome": "Salva"}, {"fai": "menu a tendina"}, {"fa
     except ValueError as exc:
         ver("non capisco" in str(exc) or "manca" in str(exc).lower(), f"{passo_}: che cosa fare non si sa, e si dice", exc)
 
+# ---- una scelta fermata dall'app ferma anche i gesti dopo (26/12/2026: «NON SCELTO» contava come riuscito, e il gesto dopo premeva «Prenota»)
+import asyncio as _io  # noqa: E402
+from app import ragionamento as _G  # noqa: E402
+
+for no_ in ("NON SCELTO: «10:30» non e' l'ora che ha detto l'utente, che e' alle 16. Scegli «16:00».", "NON CLICCATO: e' un altro giorno", "NON CAMBIATO: quella casella era giusta"):
+    fatti_ = []
+
+    async def uno_(stato, nome, a, _no=no_, _f=fatti_):
+        _f.append(a.get("nome"))
+        return _no if a.get("nome") == "Orario" else "Cliccato «Prenota»."
+    detto_ = _io.run(_P.esegui({"quaderno": _G.Quaderno("x")}, {"dove": "browser", "mano": 1, "passi": [{"fai": "scegli", "nome": "Orario", "testo": "10:30"}, {"fai": "clicca", "nome": "Avanti"}, {"fai": "clicca", "nome": "Conferma"}]}, uno_))
+    ver(fatti_ == ["Orario"] and detto_.startswith("FERMO AL GESTO 1 DI 3") and no_ in detto_, f"si ferma la fila: {no_[:30]}", (fatti_, detto_[:300]))
+
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

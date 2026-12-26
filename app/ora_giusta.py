@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime
 import re
 
-from . import conti_detti, date_campo, elenco_visto, estranei, ha_risposto, pc_pagina, quando_detto
+from . import conti_detti, date_campo, elenco_visto, estranei, ha_risposto, pc_pagina, quando_detto, quello_che_ha_gia
 
 _I = re.IGNORECASE
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -28,6 +28,7 @@ _MEZZO = {"mezza": 30, "mezzo": 30, "un quarto": 15, "tre quarti": 45}
 _LASCIA_SCEGLIERE = re.compile(
     r"\bin poi\b|\bin avanti\b|\bonwards?\b|\b(?:entro|dopo|verso|intorno|attorno|circa|non oltre|a partire|fino|fra|tra|prima)\s{1,3}(?:a\s{1,3})?(?:del|de|d)?(?:l?le|gli|l['’]|lla|una)\b|\bcirca\b|\bpi[uù] o meno\b|\bo gi[uù] di l[iì]\b|"
     r"\bdev\w{0,5}\s{1,3}(?:essere|arrivare|star(?:e|ci)|partire)\b|\bqualsiasi (?:ora|orario|giorno)\b|\bqualunque (?:ora|orario|giorno)\b|\bprim[oa] (?:posto |orario |giorno |ora |data )?(?:liber|disponibil|util)\w*|\bquando (?:c['’]?[eè]|trovi|ti pare|vuoi)\b|"
+    r"\b(?:prim[oa]|first|next|erste[rnms]?|n[aä]chste[rnms]?|premi[eè]re?|primera?|primeir[oa])\s(?:[^\W\d_]{2,14}\s){0,5}(?:liber[oaie]|disponibil[ei]|utile|free|available|open|frei\w{0,2}|libres?|disponibles?|livres?|dispon[ií]ve(?:l|is))\b|"   # «al primo sabato che ha libero»
     r"\b(?:un|qualche) altr[oa]? ?(?:ora|orario|giorno|data)\b|\bun['’]altra (?:ora|data)\b|\baltri orari\b|\bse (?:non|no|e['’]? pien|è pien|e['’]? esaurit|è esaurit)\b|\baltrimenti\b|\bin alternativa\b|\boppure\b|\bcomunque\b|\bva bene anche\b|"
     r"\b(?:by|before|after|around|about|until|till|between|any(?: other)? (?:time|day|slot)|another (?:time|day|slot)|if not|otherwise|or else|whenever|first available)\b|\b(?:gegen|vor|nach|zwischen|sonst|vers|avant|apr[eè]s|entre|sinon|antes|despu[eé]s|depois|si no)\b", _I)
 _GIORNO_LARGO = re.compile(r"\b(?:entro|prima|dopo|fino|dal|dall['’]|tra|fra|in|settimana|weekend|fine settimana|mese|by|before|after|from|until|between|week|month)\b", _I)
@@ -79,7 +80,7 @@ def giorni_detti(testo, oggi: datetime.date | None = None) -> dict[tuple[int, in
 
 def _dette(stato: dict, chiesto: str, tutto: str, come, larghe) -> dict:
     """Quelle dell'ultimo messaggio, se ne dice; se no quelle di tutta la richiesta. {} anche quando lascia scegliere."""
-    for t in dict.fromkeys((str(estranei._richiesta(stato) or ""), chiesto, tutto)):
+    for t in dict.fromkeys(map(quello_che_ha_gia.senza_quelle_di_prima, (str(estranei._richiesta(stato) or ""), chiesto, tutto))):   # «il 14 gennaio viene lo spazzacamino… spostalo»: il 14 e' quello di prima, e fermava il 23 (26/12/2026)
         if trovate := come(t):
             return {} if larghe(t) else trovate
     return {}

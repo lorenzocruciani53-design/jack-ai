@@ -95,8 +95,8 @@ def _anno(testo: str) -> int | None:
     return n if n > 99 else 2000 + n
 
 
-def _giorni(testo: str, oggi: datetime.date) -> list[tuple[int | None, int, int]]:
-    """I giorni che quel testo puo' dire: (anno o None, mese, giorno). Il primo e' quello che direbbe un italiano; «12/24/2026» si puo' leggere solo all'americana."""
+def _giorni(testo: str, oggi: datetime.date | None) -> list[tuple[int | None, int, int]]:
+    """I giorni che quel testo puo' dire (senza «oggi» solo quelli scritti per intero: «lunedì» e «domani» no): (anno o None, mese, giorno). Il primo e' quello che direbbe un italiano; «12/24/2026» si puo' leggere solo all'americana."""
     intero, t = unicodedata.normalize("NFKC", str(testo or "")), _piano(testo)
     if m := re.search(r"(?:(\d{4})\s*[年년]\s*)?(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日号號일]", intero):
         return [(_anno(m[1] or ""), int(m[2]), int(m[3]))]
@@ -118,11 +118,11 @@ def _giorni(testo: str, oggi: datetime.date) -> list[tuple[int | None, int, int]
         if m := re.search(rf"\b(?:{nomi})[^\W\d_]*+\.?,? (?:(?:il|the|le|el|den|dem|der|o|a|dia) )?(\d{{1,2}})(?:st|nd|rd|th|\.(?!\d))?(?![\d:.,/h\-]| ?h\b| \d)", t):
             g = next((g for k in range(62) if (g := oggi + datetime.timedelta(k)).day == int(m[1]) and g.weekday() == i), None)
             return [(g.year, g.month, g.day)] if g else []
-    for parola in sorted(_OGGI, key=len, reverse=True):
+    for parola in sorted(_OGGI, key=len, reverse=True) if oggi else ():
         if parola in t or parola in intero:
             g = oggi + datetime.timedelta(_OGGI[parola])
             return [(g.year, g.month, g.day)]
-    for i, nomi in enumerate(_SETTIMANA):
+    for i, nomi in enumerate(_SETTIMANA if oggi else ()):
         if re.search(rf"\b(?:{nomi})", t):
             g = oggi + datetime.timedelta((i - oggi.weekday()) % 7 or 7)
             return [(g.year, g.month, g.day)]

@@ -14,7 +14,7 @@ from __future__ import annotations
 import difflib
 import re
 
-from . import conti_detti, controllo_finale, elenco_visto, pc_pagina
+from . import conti_detti, controllo_finale, elenco_visto, guarda_sul_sito, pc_pagina
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -344,6 +344,8 @@ def fermo(stato: dict, nome: str, a: dict, chiesto, tutto=None) -> str:
     elenco = elenco_visto._elenco(stato, nome, a) or {}
     numero, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, bool(a.get("testo"))) if elenco else (0, "", "", "")
     titoli: list[str] = []
+    if tipo == "menu a tendina" and guarda_sul_sito.scelta_sua(tutto, suo):   # «la zona non me la ricordo, guardala tu sul sito»: chiedergli quale non serve
+        return ""
     if tipo == "menu a tendina":
         voci = [v for v in elenco_visto.scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if v]
         scelta = pc_pagina.piano(a.get("testo") or a.get("voce") or "")

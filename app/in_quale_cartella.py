@@ -33,7 +33,14 @@ _CARTELLE_E = re.compile(r"(?i:(?<!delle )(?<!nelle )(?<!dalle )(?<!sulle )\bcar
 _DIVISE_IN = re.compile(r"\b(?:divid\w*|sudivid\w*|separ\w*|smist\w*|ragrup\w*) (?:\w+ ){0,3}?(?:in|tra|fra) (?!(?:due|tre|quatro|parti|pagine|capitoli)\b)(?:\w+,? ){1,5}?(?:e|o) \w+")
 # Dove stanno adesso, non dove vanno: «nella cartella Voli ci sono i biglietti», «che stanno in Vecchie», «rinomina Varie in Lettere».
 _STA_LI_PRIMA = re.compile(r"\b(?:sta|stanno|stavano|sono|c'e'?|ci sono|c'era\w*|trov\w*|era|erano|guard\w*|legg\w*|prend\w*|cerc\w*|apr\w*|apri|spars\w|dic\w*|sembra|ho|hai|abbiamo|ha|hanno|avevo|rinomin\w*|chiam\w*|diventa\w*|traduc\w*|convert\w*|tutt[ei] insieme)\b[^,;:]*$")
-_STA_LI_DOPO = re.compile(r"^[»\"”]?\s?,?\s?(?:ci (?:sono|stanno|sta|ho|tengo|abbiamo)|c'e'?|mescol\w*|stanno|sono|ho)\b")
+_STA_LI_DOPO = re.compile(r"^[»\"”]?\s?,?\s?(?:ci (?:sono|stanno|sta|ho|tengo|abbiamo)|c'e'?|mescol\w*|stanno|sono|ho|(?:che|dove) (?:ho|abbiamo|tengo|sta|c'e'?|e'|si trova|trovi|vedi|uso))(?!\w)")
+# «Sono tre anni che butto tutto nella cartella Uncinetto»: quello che si fa di solito, non quello che chiede adesso
+_DI_SOLITO = re.compile(r"\b(?:butt[oa]|buttavo|buttiamo|metto|mettevo|mettiamo|salvo|salvavo|salviamo|scarico|scaricavo|tengo|tenevo|teniamo|accumul\w+|ammucchi\w+|(?:ho|abbiamo) (?:sempre )?(?:messo|buttato|salvato|infilato|lasciato|scaricato))\b[^,;:]*$")
+# «Le cartelle nuove falle dentro Uncinetto»: li' ci vanno le cartelle, non i file
+_CI_FA_LE_CARTELLE = re.compile(r"\bcartelle\b(?: \w+){0,3}? (?:falle|fai|fare|farle|crea\w*|mettile|metti|vanno|vorrei|voglio|stiano|stanno)\b[^,;:]*$|\b(?:fai|fam+i|fare|crea\w*|metti|mettimi|voglio|vorrei) (?:\w+ ){0,3}?cartelle\b[^,;:]*$|\b(?:falle|farle|creale|crearle)\b[^,;:]*$")
+# «In una cartella Da rifare»: una cartella che si chiama «Da» non c'e'
+_A_META = re.compile(r"(?i)^(?:da|di|per|in|con|senza|non|gi[aà]|quasi|a|al|ai|alla|alle|dal|dalla|del|della)$")
+_IL_SEGUITO = re.compile(r"[ \t]{1,3}((?:(?:il|lo|la|i|gli|le)[ \t]{1,3})?(?!(?:e|ed|o|che|anche|mentre|ma|però|perché|perche|quell\w|gli|le|i|la|il|lo)\b)[a-zà-ÿ]{2,}(?:[ \t]{1,3}(?!(?:e|ed|o|che|anche|mentre|ma|però|perché|perche|quell\w|gli|le|i|la|il|lo|se)\b)[a-zà-ÿ]{2,}){0,2})")
 _DIVIDERE = re.compile(r"\b(?:divid\w*|suddivid\w*|sudivid\w*|separ\w*|smist\w*|ragrup\w*|organiz\w*|riorganiz\w*|catalog\w*|clasific\w*|distribu\w*|ordin\w*|riordin\w*|sistem\w*|met\w*|archivi\w*)\b")
 _PER = re.compile(rf"(?<!giorno )(?<!uno )(?<!una )(?<!mese )(?<!ano )\b(?:per|in base al?\w{{0,2}}|secondo il|secondo la|a seconda del\w{{0,2}}) {_CRITERIO}\b")
 # «Dividi il PDF in tre», «il capitolo 3 della tesi»: li' si divide un documento, non dei file in cartelle.
@@ -103,7 +110,7 @@ def vuole(chiesto) -> bool:
     if not isinstance(chiesto, str) or not chiesto.strip() or _solo_le_cartelle(chiesto) or _LI_COPIA.search(chiesto[:6000]) and not _LI_MUOVE.search(chiesto[:6000]):
         return False
     if fatto_lingue.lingua(chiesto) not in ("", "it"):
-        if _CARTELLA_ALTROVE.search(chiesto[:6000]) and _ALTRE.search(" ".join(re.sub(r"[,;:]", " ", chiesto[:6000]).split())) and not re.match(r"(?i)\W*(?:how|what|why|can i|should i|comment|pourquoi|quel|wie|warum|was|cómo|por qué|qué|como|por que|o que)\b", chiesto):
+        if _CARTELLA_ALTROVE.search(chiesto[:6000]) and _ALTRE.search(" ".join(re.sub(r"[,;:]", " ", chiesto[:6000]).split())) and not re.match(r"(?i)\A\W*+(?:how|what|why|can i|should i|comment|pourquoi|quel|wie|warum|was|cómo|por qué|qué|como|por que|o que)\b", chiesto):
             return True
         chiesto = in_italiano.traduci(chiesto)
     t = vuole_fare._piatta(chiesto[:6000])
@@ -125,10 +132,17 @@ def nomi(chiesto) -> list[str]:
     fuori, testo = [], str(chiesto or "")[:6000]
     for m in in_ordine._DOVE.finditer(testo):
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
+        if m["b"] and _A_META.match(nome):
+            if not (x := _IL_SEGUITO.match(testo, m.end())):
+                continue
+            nome = f"{nome} {x[1]}"
         prima = liscio(re.split(r"[.;:!?\n]", testo[max(0, m.start() - 160):m.start()])[-1])
+        if _CI_FA_LE_CARTELLE.search(prima) or _DI_SOLITO.search(prima):
+            continue
         if re.search(r"\bcartella [\w'-]+(?: [\w'-]+)? (?:dentro|di|in|che sta in|nella|nel)?\s*$", prima) and fuori:   # «nella cartella Carte dentro Cantieri»: e' una sola
             continue
-        if _STA_LI_PRIMA.search(prima) and not re.search(r"\b(?:mett|spost|port|infil|rimett|vanno|va)\w*\b[^,;:]*$", prima) or _STA_LI_DOPO.match(liscio(testo[m.end():m.end() + 40])):
+        ci_mette, dopo = re.search(r"\b(?:mett|spost|port|infil|rimett|vanno|va)\w*\b(?! (?:in ordine|a posto|un po' d'ordine))[^,;:]*$", prima), liscio(testo[m.end():m.end() + 40])
+        if _STA_LI_PRIMA.search(prima) and not ci_mette or _STA_LI_DOPO.match(dopo) and not (ci_mette and re.match(r"^[»\"”]?\s?,?\s?(?:che|dove) ", dopo)):   # «metti le foto in Foto che sta sul desktop»: ci vanno
             continue
         if nome and not in_ordine._NON_CARTELLE.match(nome) and liscio(nome) not in {liscio(x) for x in fuori}:
             fuori.append(nome)

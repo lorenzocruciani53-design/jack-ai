@@ -173,6 +173,13 @@ chk("se il titolo c'e' gia' fra i dati non si ripete", T.dalle_parti(_sezioni(("
 detto, dati = chiama({"formato": "excel", "titolo": "Candidati", "sezioni": GIRI})
 chk("e il foglio esce con le sue colonne", celle(dati)[:2] == [["Nome", "Telefono", "Lavoro"], ["Sonia Ferri", "333 5550147", "banco"]] and len(celle(dati)) == 4, celle(dati))
 
+# le righe scritte come testo dentro il foglio (26/12/2026: tornava «servono le righe», e le righe c'erano)
+CORSI = [["Persona", "Corso", "Scadenza"], ["Ada Riva", "Antincendio", "12/03/2027"], ["Bruno Testa", "Primo soccorso", "04/05/2027"]]
+for come, dati_ in (("nei fogli", {"fogli": [{"nome": "Corsi", "righe": json.dumps(CORSI, ensure_ascii=False)}]}), ("tutto l'elenco dei fogli", {"fogli": json.dumps([{"nome": "Corsi", "righe": CORSI}], ensure_ascii=False)}),
+                    ("in «righe»", {"righe": json.dumps(CORSI, ensure_ascii=False)}), ("in «tabella»", {"tabella": json.dumps(CORSI, ensure_ascii=False)})):
+    detto, dati = chiama({"formato": "excel", "titolo": "Corsi", **dati_})
+    chk(f"righe scritte come testo, {come}", bool(dati) and celle(dati) == CORSI, celle(dati) if dati else detto)
+
 # ------------------------------------------------------------------ niente si rompe, qualunque cosa arrivi
 for strano in (None, "", 0, 7, True, [], [[]], [None], [1, 2], {}, {"a": None}, [{}], [{"righe": None}], [{"righe": [None, [], ["a"]]}], {"righe": {"a": [1], "b": 2}}, "a" * 50_000, ",\n" * 3000, "|" * 4000, {"x": {"y": [{"z": [1]}]}}):
     try:

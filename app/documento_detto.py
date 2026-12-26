@@ -28,6 +28,7 @@ _UN_PEZZO = re.compile(r"\b(?:spost|tog|taglia|copi|duplic|cancel|elimin|unisc|d
                        r"|\bspost\w* (?:\w+ ){1,4}?(?:ale|al|a|per le|dale) (?:\d{1,2}\b|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|domani|mezogiorno)")
 _APRE_E_BASTA = re.compile(r"^\W*(?:(?:per favore|jack|ciao|mi|puoi|potresti|please|can you|could you)\W+){0,3}(?:apri(?:mi)?|aprire|open|show(?: me)?|mostra(?:mi)?|fam+i vedere|chiudi|ofne|ouvre|abre)\b(?!.{0,200}\b(?:dim+i|leg+\w*|che cosa|cosa|chi|quant\w|quand\w|cambi\w*|corregg\w*|ag+iun\w*|scriv\w*|met+\w*|togli\w*|tell|read|what|who|how|add|change|and)\b)", re.S)
 _NUOVO = re.compile(r"(?i)\b(?:(?:chiam|nomin|intitol|battezz)(?:al|arl|andol|iamol|atel)[oaie]|(?:l[oaie]|che|si) (?:chiami|chiamo|chiamiamo|chiamerà|nomini)|(?:deve|dovrà|dovrebbe) chiamarsi|con(?: il)? nome|in un (?:file|documento|foglio) nuovo[^.;:!?\n]{0,40}|"
+                    r"\b(?:scriv|mett|salv|cre|segn|annot|elenc|prepar|fai|fam|fat|fare|raccogl|copi|riport|not|write|save|put|make|create|list|schreib|speicher|[eé]cri|enregistr|escrib|guard|escrev)\w*\b[^.;!?\n]{0,90}\b(?:in|un|a|into?|einer?|dans|en|num|una?) (?:nuov[oa] |new |neuen? |nouveau |nuevo |novo )?(?:file|documento|foglio|testo|document|text file|datei|fichier|archivo|ficheiro|arquivo)(?: di testo| word| excel| pdf)?|"
                     r"(?:call|name) (?:it|them)|nenn\w* (?:es|sie|ihn)|appelle[zs]?-l[ea]s?|ll[aá]mal[oa]s?|chame-[oa]s?)\s*(?:pure |poi |come |as |:\s*)?[«\"“„]?$")
 _COL_FILE_IN_MANO = re.compile(r"(?i)\b(?:mett(?:i|imi|ere|iamo|ete)|infil(?:a|ami|are)|ficc(?:a|are)|put|leg|lege|mets|pon|coloca)\s+(?:(?:il|lo|la|i|gli|le|l['’]|quel|quello|the|my|mio|mia|file|documento|foglio|di|e|anche|pure)\s+){0,4}(?:[^\s«»]+\.\w{2,4}[»\"”]?(?:\s+e|\s*,)\s+){0,3}[«\"“„]?$")
 _DOV_E = re.compile(r"^(?:\w+ ){0,4}?(?:dov(?:e\b|'e')|in che cartela\b|quando (?:ho|e' stato|hai)\b|quanto pesa\b|c'e' (?!scrit)|esiste\b|where(?:'s| is)\b)")
@@ -127,4 +128,6 @@ def subito(stato: dict) -> tuple[str, dict] | None:
     if da_un_file.rifatto(chiesto):   # «traduci welcome.txt»: quello si fa in una chiamata sola, senza leggerlo prima
         return None
     file = [f for f in nominati(chiesto) if re.split(r"[\\/]", f)[-1].lstrip("*").lower() not in visti and not any(v.endswith(re.split(r"[\\/]", f)[-1].lstrip("*").lower()) for v in visti)] or ripresi(stato)
+    if stato.get("luogo_pc"):   # Jack Code: «vendite.csv» sta nella cartella del progetto, e quella la legge l'AI. Qui solo «nei Documenti», «sul desktop»
+        file = [f for f in file if re.match(r"(?i)(?:documenti|documents|desktop|scrivania|downloads?|scaricati)[\\/]", f)]
     return ("pc_file_leggi", {"azione": "leggi", "file": file}) if 1 <= len(file) <= MASSIMO else None

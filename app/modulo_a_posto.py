@@ -1,0 +1,186 @@
+"""In un modulo, quello che si sa gia' lo scrive l'app (26/12/2026).
+
+La domanda per il permesso di sosta, con un'AI vera: «via dei Glicini 31» tutta in «Via», e «Numero civico» vuoto li' accanto. La pagina ha risposto «Manca il numero civico», «la targa va scritta tutta attaccata», «il telefono
+senza spazi», «scegli la durata». I valori giusti l'app li aveva gia' calcolati e glieli ha dati pronti: l'AI ha ripremuto «Invia» altre cinque volte, senza cambiarne uno, e la domanda non e' mai partita.
+Dividere la via dal civico, togliere gli spazi, scegliere «6 mesi» per chi ha detto «sei mesi» non e' un ragionamento, e scrivere in un campo non manda niente a nessuno: quello che parte l'utente lo vede e lo conferma, come sempre.
+
+prima():      sta per premere il pulsante in fondo: quello che manca e si sa gia';
+dopo_il_no(): la pagina ha detto che cosa non va: si corregge, e se non resta altro si ripreme, una volta."""
+from __future__ import annotations
+
+import datetime
+import re
+
+from . import come_la_vuole, conti_detti, dato_rimasto, date_campo, elenco_visto, fine_lavoro, ha_risposto, pc_pagina, spunte
+
+_CAMPI = ("campo di testo", "area di testo")
+_NON_ANDATA = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON", "SENZA EFFETTO")
+_CIVICO = re.compile(r"\W{0,3}(?:(?:n(?:umero|r|\.|°|º)?\s{0,2})?civico|house\s(?:number|no\.?)|street\snumber|haus\s?-?(?:nummer|nr\.?)|num[eé]ro\sde\s(?:la\s)?(?:rue|voie|maison)|n[uú]mero\sde\s(?:la\s)?(?:calle|casa|puerta|porta))\W{0,3}", re.I)
+_SOLO_NUMERO = re.compile(r"\W{0,3}(?:n(?:umero|umber|r|o)?|num[eé]ro|n[uú]mero|nummer)?[.°º]?\W{0,3}", re.I)
+_VIA = re.compile(r"\W{0,3}(?:via|indirizzo|strada|piazza|street|address|strasse|straße|anschrift|rue|adresse|calle|direcci[oó]n|rua|endere[cç]o|morada)\b", re.I)
+_IN_FONDO = re.compile(r"(?P<via>.{2,79}[^\W\d_][.)]?),?\s{1,3}(?:n(?:umero|r|\.|°|º)?\s{0,2})?(?P<n>\d{1,4}(?:\s?[/-]\s?[a-z0-9]{1,3}|\s?(?:bis|ter)|\s?[a-z])?)", re.I)
+_DAVANTI = re.compile(r"(?P<n>\d{1,4}(?:\s?(?:bis|ter)|[a-z])?),?\s{1,3}(?P<via>(?:rue|avenue|av\.|boulevard|bd|place|chemin|impasse|all[eé]e|quai|[A-Z][a-z]{2,20}\s(?:street|road|lane|avenue|st\.?|rd\.?))\b.{0,70})", re.I)
+_SEGNAPOSTO = re.compile(r"\W*(?:(?:scegli|selezion|seleziona|select|choose|pick|w[aä]hl|bitte|choisi|s[eé]lect|elig|elij|escolh|nessun[oa]?\b|none\b)[^\n]*)?", re.I)
+
+
+def civico(elenco: dict) -> list[dict]:
+    """«Via»: «via dei Glicini 31», e «Numero civico» vuoto: [«via dei Glicini» in «Via», «31» in «Numero civico»]. [] = non serve, o non si sa."""
+    in_fila = [(n, v) for n, v in sorted(elenco.items()) if v[0] in _CAMPI and v[1]]
+    for k, (n, (_t, nome, dentro)) in enumerate(in_fila):
+        if not dentro or len(dentro) > 90 or not _VIA.match(nome) or _CIVICO.search(nome) or re.search(r"(?i)\bnumero\b|\bnumber\b|\bnr\b|\bposta\b|mail|\bpec\b|\bweb\b|\bip\b", nome):
+            continue
+        m = _IN_FONDO.fullmatch(" ".join(dentro.split())) or _DAVANTI.fullmatch(" ".join(dentro.split()))
+        dove = next((x for x in in_fila if x[0] != n and _CIVICO.fullmatch(x[1][1])), None) or (in_fila[k + 1] if k + 1 < len(in_fila) and _SOLO_NUMERO.fullmatch(in_fila[k + 1][1][1]) and re.search(r"\w", in_fila[k + 1][1][1]) else None)
+        if m and dove and not dove[1][2]:
+            return [{"numero": n, "nome": nome, "testo": m["via"].strip(" ,")}, {"numero": dove[0], "nome": dove[1][1], "testo": " ".join(m["n"].split())}]
+    return []
+
+
+def voci_dette(stato: dict, nome: str, a: dict, elenco: dict, chiesto) -> list[dict]:
+    """I menu ancora su «Scegli», e fra le voci ce n'e' una sola che l'utente ha detto: «lo voglio per sei mesi» → «6 mesi»."""
+    if not isinstance(chiesto, str) or not chiesto.strip():
+        return []
+    fuori, voci = [], elenco_visto.scelte(stato, nome, a)
+    senza_date = dato_rimasto._DATA_DETTA.sub(lambda m: "," if dato_rimasto._giorni(m[0]) else m[0], chiesto[:4000])
+    detto = dato_rimasto._ora_uguale(dato_rimasto._piano(senza_date) + " , " + dato_rimasto._piano(conti_detti.cifre(senza_date)))
+    for n, (tipo, suo, dentro) in elenco.items():
+        if tipo != "menu a tendina" or not suo or not _SEGNAPOSTO.fullmatch(dentro or "") or dato_rimasto._DI_SERVIZIO.search(suo) or dato_rimasto._DELLA_PAGINA.search(suo):
+            continue
+        tutte = [v for v in voci.get(pc_pagina.piano(suo)) or [] if v and not _SEGNAPOSTO.fullmatch(v)]
+        dette = [v for v in tutte if dato_rimasto._ha_detto(v, detto)]
+        if len(dette) != 1 or re.fullmatch(r"\d+|\w{1,3}", dette[0]) and not dato_rimasto._ne_ha_parlato(suo, detto):
+            continue
+        if re.search(rf"{dato_rimasto._NEGATO}{re.escape(dato_rimasto._piano(dette[0]))}(?!\w)", detto):
+            continue
+        fuori.append({"numero": n, "nome": suo, "testo": dette[0]})
+    return fuori
+
+
+_SETTIMANA = tuple(re.compile(rf"\b(?:{g})", re.I) for g in (
+    "luned|monday|montag|lundi|lunes|segunda", "marted|tuesday|dienstag|mardi|martes|ter[cç]a", "mercoled|wednesday|mittwoch|mercredi|mi[eé]rcoles|quarta", "gioved|thursday|donnerstag|jeudi|jueves|quinta",
+    "venerd|friday|freitag|vendredi|viernes|sexta", "sabato|saturday|samstag|samedi|s[aá]bado", "domenica|sunday|sonntag|dimanche|domingo"))
+_LIBERO = r"(?:liber[oaie]|disponibil[ei]|utile|free|available|open|frei\w{0,2}|libres?|disponibles?|livres?|dispon[ií]ve(?:l|is))"
+_IL_PRIMO = re.compile(rf"\b(?:prim[oa]|first|next|erste[rnms]?|n[aä]chste[rnms]?|premi[eè]re?|primera?|primeir[oa])\s(?P<x>(?:[^\W\d_]{{2,14}}\s){{0,5}}){_LIBERO}\b(?P<y>[^.,;:!?\n]{{0,24}})", re.I)
+_PRESO = re.compile(r"\b(?:complet[oaie]|esaurit[oaie]|pien[oaie]|occupat[oaie]|non disponibil\w*|chius[oaie]|full(?:y booked)?|sold out|booked|unavailable|closed|ausgebucht|voll|belegt|complete?|ferm[eé]e?|llen[oa]|agotad[oa]|cerrad[oa]|esgotad[oa]|lotad[oa]|fechad[oa])\b", re.I)
+_PARTI_DEL_GIORNO = tuple(re.compile(p, re.I) for p in (r"\b(?:mattin|morning|vormittag|matin|ma[nñ]ana por|manh[aã])", r"\b(?:pomerigg|afternoon|nachmittag|apr[eè]s-midi|tarde)", r"\b(?:sera\b|serale|evening|abend|soir|noche|noite)"))
+
+
+def primo_libero(voci: list[str], chiesto) -> str:
+    """«Al primo sabato che ha libero», e nel menu ci sono i giorni coi pieni segnati: quale? E' un conto, non un ragionamento. "" = non l'ha chiesto, o non si sa."""
+    m = _IL_PRIMO.search(chiesto[:4000]) if isinstance(chiesto, str) else None
+    if not m:
+        return ""
+    detto, oggi, trovati = f"{m['x']} {m['y']}", datetime.date.today(), []
+    quali = [k for k, g in enumerate(_SETTIMANA) if g.search(detto)]
+    parte = [p for p in _PARTI_DEL_GIORNO if p.search(detto)]
+    for v in voci:
+        giorni = date_campo._giorni(str(v)[:200], oggi)[:1]
+        if not giorni:
+            continue
+        anno, mese, giorno = giorni[0]
+        try:
+            g = datetime.date(anno or oggi.year, mese, giorno)
+        except (TypeError, ValueError):
+            return ""
+        g = g.replace(year=g.year + 1) if not anno and g < oggi else g
+        if g < oggi or _PRESO.search(v) or quali and g.weekday() not in quali or parte and any(p.search(v) for p in _PARTI_DEL_GIORNO) and not all(p.search(v) for p in parte):
+            continue
+        trovati.append((g, v))
+    return min(trovati, key=lambda x: x[0])[1] if trovati else ""
+
+
+def _il_primo_giorno(stato: dict, nome: str, a: dict, elenco: dict, chiesto) -> list[dict]:
+    """Il menu dei giorni che non e' ancora sul primo libero: quello giusto."""
+    for n, (tipo, suo, dentro) in elenco.items():
+        if tipo == "menu a tendina" and suo and (voce := primo_libero(elenco_visto.scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [], chiesto)) and pc_pagina.piano(voce) != pc_pagina.piano(dentro):
+            return [{"numero": n, "nome": suo, "testo": voce}]
+    return []
+
+
+def _chiamata(nome: str, a: dict, d: dict) -> tuple[str, dict]:
+    pagina = nome.startswith("pc_browser_")
+    return ("pc_browser_scrivi" if pagina else "pc_scrivi_testo"), {**d, "sostituisci": True, **{k: a[k] for k in ("mano", "pc", "serie") if a.get(k)}}
+
+
+def _detti(cose: list[dict]) -> str:
+    return ", ".join(f"tolta la spunta da «{d['nome'][:60]}»" if "via" in d else f"«{d['testo'][:60]}» in «{d['nome'][:50]}»" for d in cose)
+
+
+def pubblicita(elenco: dict, chiesto) -> list[dict]:
+    """«Niente pubblicità», e «Voglio ricevere le offerte…» il sito l'ha gia' spuntata lui."""
+    return [{"numero": n, "nome": v[1], "testo": "", "via": True} for n, v in elenco.items() if v[0] == "casella" and v[2].startswith("spuntat") and spunte.di_pubblicita(v[1], chiesto)][:3]
+
+
+def _bottone(a: dict) -> str:
+    return pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
+
+
+async def _scrivi(stato: dict, nome: str, a: dict, cose: list[dict], fai) -> tuple[list[dict], str]:
+    """(quelle scritte davvero, l'ultima pagina)."""
+    fatte, vista, gia = [], "", stato.setdefault("messi_dall_app", set())
+    for d in cose:
+        chiave = (str(a.get("mano") or ""), pc_pagina.corto(d["nome"]), d["testo"])
+        if chiave in gia:   # l'ha gia' scritto una volta, e non e' bastato: adesso tocca all'AI
+            continue
+        gia.add(chiave)
+        elenco = elenco_visto._elenco(stato, nome, a)
+        if elenco.get(d["numero"], ("", ""))[1] != d["nome"]:   # intanto la pagina e' cambiata: si va per nome
+            d = {k: v for k, v in d.items() if k != "numero"}
+        strumento, dati = (nome, {"nome": f"casella: {d['nome']}", "acceso": False, **{k: a[k] for k in ("mano", "pc", "serie") if a.get(k)}}) if "via" in d else _chiamata(nome, a, d)
+        dopo = await fai(strumento, dati)
+        if dopo.startswith(_NON_ANDATA):
+            break
+        fatte.append(d)
+        vista = dopo
+        dato_rimasto.segna(stato, strumento, dati, dopo)
+        ha_risposto.segna_modulo(stato, strumento, dati, dopo)
+    return fatte, vista
+
+
+async def prima(stato: dict, nome: str, a: dict, chiesto, fai) -> str:
+    """Sta per premere «Invia la domanda»: prima il civico al suo posto, e i menu che l'utente ha detto. Che cosa ha messo, o ""."""
+    if nome not in ("pc_browser_clicca", "pc_clicca_elemento") or stato.get("modo") == "piano" or not (bottone := _bottone(a)) or not fine_lavoro._CHIUDE.search(bottone) or dato_rimasto._NON_UN_MODULO.search(bottone):
+        return ""
+    elenco = elenco_visto._elenco(stato, nome, a)
+    if not (cose := [*civico(elenco), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto)]):
+        return ""
+    fatte, _vista = await _scrivi(stato, nome, a, cose[:8], fai)
+    return f"\n(Prima di premere ho messo io, da quello che ha detto l'utente: {_detti(fatte)}.)" if fatte else ""
+
+
+_DELLA_PAGINA = re.compile(r"NON ACCETTATO: hai premuto «(?P<b>[^»\n]*)», ma la pagina non l'ha preso\. Dice:\n(?P<d>(?:· [^\n]*\n)+)")
+_DEL_PROGRAMMA = re.compile(r"NON ACCETTATO: hai premuto «(?P<b>[^»\n]*)», ma il programma ha risposto «(?P<d>[^»\n]*)»")
+
+
+async def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto, fai) -> str:
+    """La pagina non l'ha preso e dice perche': i dati scritti come li vuole li rimette l'app, e se non manca altro ripreme. L'esito, che l'AI vede al posto di quello di prima."""
+    if nome not in ("pc_browser_clicca", "pc_clicca_elemento") or not esito.startswith("NON ACCETTATO") or stato.get("modo") == "piano":
+        return esito
+    m = _DELLA_PAGINA.match(esito) or _DEL_PROGRAMMA.match(esito)
+    elenco = elenco_visto._elenco(stato, nome, a)
+    if not m or not elenco:
+        return esito
+    dette, bottone = [r[2:] if r.startswith("· ") else r for r in m["d"].splitlines() if r.strip()], m["b"]
+    da_fare = come_la_vuole.correzioni(dette, elenco)[0]
+    gia = {d["nome"] for d in da_fare}
+    parlati = lambda nome_campo: any(come_la_vuole._parla_di(pc_pagina.piano(r), nome_campo) for r in dette)  # noqa: E731
+    cose = [*da_fare, *(d for d in civico(elenco) if d["nome"] not in gia), *(d for d in voci_dette(stato, nome, a, elenco, chiesto) if d["nome"] not in gia)]
+    if not cose:
+        return esito
+    fatte, vista = await _scrivi(stato, nome, a, cose[:10], fai)
+    if not fatte:
+        return esito
+    messi = {pc_pagina.corto(d["nome"]) for d in fatte}
+    adesso = elenco_visto._elenco(stato, nome, a) or elenco
+    restano = [v[1] for v in adesso.values() if v[0] in (*_CAMPI, "menu a tendina") and v[1] and pc_pagina.corto(v[1]) not in messi and (parlati(v[1]) or v[1] in elenco_visto.obbligatori(stato, nome, a) and _SEGNAPOSTO.fullmatch(v[2] or ""))]
+    sicuro = lambda r: any(come_la_vuole._parla_di(pc_pagina.piano(r), d["nome"]) for d in fatte)  # noqa: E731
+    altro = [r for r in dette if ha_risposto.si_lamenta(r) and not sicuro(r) and not re.search(r"(?i)\bcorregg|\brosso\b|\bdi nuovo\b|\bnon (?:è|e'|e) (?:stat|partit|inviat|andat)|\bnot (?:been )?(?:sent|submitted)\b|\bagain\b|\bnicht (?:gesendet|gespeichert)|\berneut\b|\bpas (?:été )?envoy|\bno se ha\b|\bnão foi\b", r)]
+    if not restano and not altro and (chiave := ("ripremuto", str(a.get("mano") or ""), pc_pagina.corto(bottone))) not in stato.setdefault("messi_dall_app", set()):
+        stato["messi_dall_app"].add(chiave)
+        dopo = await fai(nome, {"nome": bottone, **{k: a[k] for k in ("mano", "pc", "serie") if a.get(k)}})
+        if ha_risposto.finale(bottone) and nome == "pc_clicca_elemento":
+            dopo = ha_risposto.del_programma(stato, nome, {**a, "nome": bottone}, dopo)
+        return f"{dopo}\n(La prima volta non l'ha preso; ho corretto io, come voleva: {_detti(fatte)}, e ho premuto di nuovo.)"
+    manca = [*(f"«{n[:60]}»" for n in restano[:6]), *(f"«{r[:160]}»" for r in altro[:4])]
+    return (esito[:m.end()].rstrip("\n") + ("" if m.re is _DELLA_PAGINA else ".") + f"\nHo gia' corretto io, come vuole: {_detti(fatte)}. "
+            + (f"Resta da sistemare: {'; '.join(manca)}. " if manca else "") + f"Metti solo quello, con le parole dell'utente, poi premi di nuovo «{bottone[:60]}». Finche' non c'e' una conferma non e' fatto: non dirlo.\n{vista}")

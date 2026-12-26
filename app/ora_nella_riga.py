@@ -153,6 +153,27 @@ def _pezzo(vecchia: str, nuova: str, testo: str) -> tuple[str, str]:
     return "", ""
 
 
+def fermo(stato: dict, azione: str, a: dict) -> str:
+    """Sta per cambiare l'agenda, e non si sa ancora quale riga; o ne cambia una che con la richiesta non c'entra: «ore 9:30» degli occhiali, e l'utente parlava di Marini. "" = si puo'."""
+    if not (visto := stato.get("ora_da_cambiare")) or azione not in ("cambia_testo", "sposta_righe", "scrivi") or not isinstance(a, dict):
+        return ""
+    dove, testo, vecchia, forse = visto
+    solo = lambda f: re.split(r"[\\/]", str(f).strip())[-1].lower()  # noqa: E731
+    file = a.get("file") if isinstance(a.get("file"), list) else [a.get("file")]
+    if not any(f and solo(f).rsplit(".", 1)[0] == solo(dove).rsplit(".", 1)[0] for f in file) and not (azione == "cambia_testo" and any(f for f in file)):
+        return ""
+    if forse:
+        return ("NON CAMBIATO: le righe di cui puo' parlare l'utente sono " + str(len(forse)) + ": " + "; ".join(f"«{r[:160]}»" for r in forse) + ". Non scegliere tu, e non cambiarle tutte: chiedigli quale, elencandole.")
+    cerca = str(a.get("cerca") or "").strip()
+    if azione != "cambia_testo" or not cerca or not vecchia:
+        return ""
+    sue = [r.strip() for r in testo.replace("\r", "").split("\n") if liscio(cerca) in liscio(r)]
+    if not sue or vecchia in sue and (len(sue) == 1 or not a.get("tutte")) or (chiave := ("ora", cerca)) in stato.setdefault("ora_fermate", set()):
+        return ""
+    stato["ora_fermate"].add(chiave)
+    return f"NON CAMBIATO: «{cerca[:80]}» sta in «{sue[0][:120]}», e la riga di cui parla l'utente e' «{vecchia[:160]}»: si cambia solo quella."
+
+
 def nota(stato: dict, dove: list[str], chiesto) -> str:
     """Sotto ai documenti appena letti: il cambio gia' scritto, o le righe fra cui l'utente deve scegliere. Se piu' d'uno ha una riga cosi', non si sa quale: niente."""
     from . import al_posto_suo   # solo qui: si appoggia a tanti
@@ -163,7 +184,12 @@ def nota(stato: dict, dove: list[str], chiesto) -> str:
     if len(trovati) != 1:
         return ""
     dove, testo, (vecchia, nuova, forse) = trovati[0]
+    stato["ora_da_cambiare"] = (dove, testo, vecchia, forse)
     if forse:
+        sue = [frozenset(liscio(p) for p in re.findall(r"[^\W\d_]{3,}", r)) for r in forse]
+        chi = {p for p in re.findall(r"[^\W\d_]{3,}", liscio(chiesto)) if all(p in s for s in sue) and p not in quale_dei_due._COMUNI and p not in ("ore", "ora", "alle", "dalle")}
+        if chi and len(forse) <= 5:
+            quale_dei_due._chiedi(stato, str(chiesto), chi, [r[:160] for r in forse], ("ora", dove, *forse))   # la domanda la fa l'app: con «chiedigli quale» scritto qui, l'AI le ha cambiate tutte e due, e un'altra ancora (26/12/2026)
         return "\n\n(Dall'app: le righe di cui puo' parlare l'utente sono " + str(len(forse)) + ": " + "; ".join(f"«{r[:160]}»" for r in forse) + ". Non cambiare niente: chiedigli quale, elencandole.)"
     cerca, metti = _pezzo(vecchia, nuova, testo)
     if not cerca:

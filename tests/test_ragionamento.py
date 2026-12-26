@@ -173,6 +173,18 @@ ok("ha 4 lettere" in rg.fatti_certi("Quante lettere ha la parola ciao?"), "lette
 ok(rg.fatti_certi("Quante mele ci sono nel cesto?") == "" and rg.fatti_certi("Quante persone ci sono in Italia?") == "",
    "lettere: le altre domande con «quante» non c'entrano")
 
+# --- Le fermate dell'app sono «non fatto» (26/12/2026: «NON SCELTO» dentro una fila contava come riuscito).
+for fermata in ("NON RINOMINATO: in un nome nuovo ci va solo quello che ha detto l'utente", "NON RINOMINATO ANCORA: il nome sta scritto dentro", "NON SPOSTATO: «*» vuol dire proprio tutto", "NON CREATO: le ore non sono quelle dei documenti",
+                "NON CREATA: l'utente non ha chiesto una presentazione", "NON AGGIUNTO: nel foglio c'e' gia'", "NON SCELTO: «10:30» non e' l'ora che ha detto l'utente", "NON SOSTITUITO: sono di due tipi diversi", "PC1: NON SPOSTATO: il file e' aperto"):
+    ok(bool(rg.fallito("pc_file_cambia", fermata)), f"fermata dell'app: {fermata[:40]}")
+for a_posto in ("NON ERA APERTO: non c'era niente da chiudere", "NON CAMBIATA: «Privacy» era gia' spuntata: vai avanti", "PC1: Spostati in Carte: 4, controllato.", "Cliccato «Prenota».", "NON TROVATO: «verbale» non c'e' nei messaggi"):
+    ok(not rg.fallito("pc_clicca_elemento", a_posto), f"non e' una fermata: {a_posto[:40]}")
+q, stessa = rg.Quaderno("x"), {"azione": "rinomina", "file": "a.pdf"}
+q.registra("pc_file_cambia", stessa, "NON RINOMINATO ANCORA: li ho aperti io")
+ok(not q.gia_fallito("pc_file_cambia", stessa), "la stessa chiamata, dopo averli letti, puo' essere quella giusta")
+q.registra("pc_file_cambia", stessa, "NON RINOMINATO: quel mese nel documento non c'e'")
+ok(q.gia_fallito("pc_file_cambia", stessa), "alla terza uguale basta")
+
 # --- Il gemello su NVIDIA: stesso modello, pensiero spento sul ramo veloce.
 ok(r._GEMELLI_NVIDIA.get(r.MODELLO_GENERICO, "").startswith("nvidia/nemotron-3.5-lightning"), "gemello del modello veloce")
 ok(r._GEMELLI_NVIDIA.get(r.MODELLO_FORTE, "").startswith("nvidia/nemotron-3-ultra"), "gemello del modello forte")

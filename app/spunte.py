@@ -36,10 +36,30 @@ _TOGLILA = re.compile(r"\b(?:togli\w*|leva\w*|rimuov\w*|elimin\w*|disattiv\w*|de
                       r"doesn't want|don't want|no longer)\b[^.;:!?\n]{0,30}$")
 
 
+# «Niente pubblicità», e nel modulo c'e' gia' spuntata «Voglio ricevere le offerte dei negozi del centro»: e' la stessa cosa detta con altre parole (26/12/2026).
+_DI_PUBBLICITA = r"(?:pubblicit|reclam|offert|newsletter|promozion|promo\b|sconti\b|marketing|spam\b|commercial|advertis|ads\b|offers?\b|deals\b|werb(?:ung|e)|angebot|publicit|offres?\b|publicidad|ofertas?\b|promoc)"
+_CASELLA_DI_PUBBLICITA = re.compile(rf"\b{_DI_PUBBLICITA}|\bnovita\b|\b(?:latest|our) news\b|\bneuigkeiten\b|\bnovedades\b|\bnouveautes\b|\bnovidades\b|\btenetemi aggiornat|\bkeep me (?:updated|posted|informed)\b")
+_LA_MANDANO = re.compile(r"\b(?:ricev\w*|iscriv\w*|voglio|vorrei|desider\w*|acconsent\w*|autorizz\w*|accett\w*|consens\w*|invi\w*|mandat\w*|mail|sms|aggiornat\w*|informat\w*|newsletter|receive|subscribe|sign me up|send me|agree|consent|want|keep me|"
+                         r"erhalten|abonnier\w*|zusend\w*|mochte|einverstanden|recevoir|abonn\w*|accept\w*|souhait\w*|recibir|suscrib\w*|quiero|acept\w*|receber|subscrev\w*|quero|aceit\w*)\b")
+_NIENTE_PUBBLICITA = re.compile(rf"\b(?:nient\w*|nessun\w*|no|senza|evit\w*|togli\w*|leva\w*|non (?:(?:lo|la|li|le|ne|ci|si|mi|gli) ){{0,2}}(?:voglio|vuole|vogliamo|vogliono|interessa\w*|serv\w*|mand\w*|dev\w* arrivare)|without|don't want|not? (?:any )?|keine?\w*|ohne|"
+                                rf"pas de|sans|sin|nada de|sem)\s(?:[^\W\d_]{{1,12}}\s){{0,3}}{_DI_PUBBLICITA}")
+_LA_VUOLE_PUBBLICITA = re.compile(rf"\b(?:si|iscriv\w*|voglio|vorrei|mi interess\w*|ok (?:al|al)la|subscribe|sign me up)\s(?:[^\W\d_]{{1,12}}\s){{0,3}}{_DI_PUBBLICITA}")
+
+
+def di_pubblicita(nome, detto) -> bool:
+    """Una casella che fa arrivare pubblicita', e l'utente ha detto che non ne vuole."""
+    n, d = pc_pagina.piano(nome), pc_pagina.piano(detto[:4000]) if isinstance(detto, str) else ""
+    if not _CASELLA_DI_PUBBLICITA.search(n) or not _LA_MANDANO.search(n) or re.search(r"\b(?:non|niente|senza|no|not|don't|nicht|keine?|pas|sin|nao|sem)\b", n):
+        return False
+    return bool(_NIENTE_PUBBLICITA.search(d)) and not _LA_VUOLE_PUBBLICITA.search(_NIENTE_PUBBLICITA.sub(" ", d))
+
+
 def non_la_vuole(nome, detto) -> bool:
     """«Il trasporto non lo vuole più», «togli la newsletter»: la casella «Trasporto» va tolta."""
     if di_che(nome):
         return la_vuole(nome, detto) is False
+    if di_pubblicita(nome, detto):
+        return True
     radici = _radici(pc_pagina.piano(nome))
     if not radici or not isinstance(detto, str) or not any(len(r) >= 4 for r in radici):
         return False

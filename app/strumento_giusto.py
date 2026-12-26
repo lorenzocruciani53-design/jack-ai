@@ -160,6 +160,9 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
     pulito = _PREFISSI.sub("", str(nome or "").strip()).replace("-", "_").replace(" ", "_").lower()
     if pulito in per_nome:
         return pulito, argomenti(per_nome[pulito], a)
+    if detto := _detto_fra_i_dati(a, per_nome):
+        quale, suoi = detto
+        return (quale, suoi) if suoi or quale in _GUARDANO_E_BASTA else None
     testa, _, resto = pulito.partition("_")
     famiglia = {n: t for n, t in per_nome.items() if n.startswith(testa + "_")}
     # Il nome di un dato usato come se fosse uno strumento: «pc_porta_davanti» e' pc_finestre con porta_davanti.
@@ -177,7 +180,8 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
     vicini = _vicini(pulito, famiglia) if famiglia else []
     if detta := _azione(pulito, famiglia, solo=not vicini):
         t = per_nome[detta[0]]
-        dati = argomenti(t, {**a, "azione": detta[1]})
+        cercato = next((a[k] for k in ("nome", "testo", "query", "parole", "termine", "name", "file") if isinstance(a.get(k), str) and a[k].strip()), "") if detta[1] == "cerca" and not _pieno(a.get("cerca")) else ""
+        dati = argomenti(t, {**({"cerca": cercato} if cercato else {}), **{k: v for k, v in a.items() if not (cercato and v == cercato)}, "azione": detta[1]})   # «pc_file_cerc» con «nome»: "mancanti.txt"
         if all(k in _dati(t) or k in _DI_TUTTI for k in dati) and any(_pieno(v) for k, v in dati.items() if k != "azione" and k not in _DI_TUTTI):
             return detta[0], dati
     senza_testa = re.sub(r"\A(?:pc|jack|browser|app)_", "", pulito)   # «pc_crea_file»: e' crea_file
@@ -193,6 +197,45 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
         if all(_pieno(dati.get(k)) for k in _obbligatori(t)) and all(k in _dati(t) or k in _DI_TUTTI for k in dati):
             return vicini[0], dati
     return None
+
+
+_DOVE_LO_DICE = ("nomi", "nome", "strumento", "strumenti", "tool", "tools", "name", "names", "funzione", "function", "tool_name")
+_GUARDANO_E_BASTA = frozenset({"pc_elementi", "pc_finestre", "pc_leggi_schermo", "pc_browser_elementi", "pc_browser_leggi"})
+_NIENTE = re.compile(r"(?i)^(?:ignor\w*|nient\w*|nessun\w*|nothing|none|skip|noop|no_op|salta\w*|stop|fine|finito|basta|done)$")
+
+
+def _detto_fra_i_dati(a: dict, per_nome: dict) -> tuple[str, dict] | None:
+    """«pc_gncli» con «nomi»: ["pc_premi_tasti"] e «tasti»: "ctrl+v": il nome giusto l'ha messo fra i dati (26/12/2026: diciannove volte in un lavoro, e la risposta era «nessuno strumento si chiama cosi'»)."""
+    for k in _DOVE_LO_DICE:
+        v = a.get(k)
+        if isinstance(v, str) and v.strip()[:1] == "[":
+            try:
+                v = json.loads(v)
+            except ValueError:
+                v = re.findall(r"[\w.-]+", v)
+        detti = [str(x).strip() for x in (v if isinstance(v, list) else [v]) if x]
+        veri = [x if x in per_nome else y[0] for x in detti if x in per_nome or re.match(r"(?:pc|crea|leggi|ricerca)_\w+$", x) and len(y := _vicini(x.lower(), per_nome)) == 1]
+        if len(veri) != 1 or len(detti) != 1:
+            continue
+        t = per_nome[veri[0]]
+        dati = {x: y for x, y in a.items() if x != k and _pieno(y)}
+        bene = any(x not in _DI_TUTTI for x in dati) and all(_pieno(dati.get(x)) for x in _obbligatori(t)) and all(x in _dati(t) or x in _DI_TUTTI for x in dati)   # solo coi nomi veri: «secondi»: 5 non e' un tasto da premere
+        return veri[0], {x: y for x, y in dati.items() if x in _dati(t)} if bene else {}
+    return None
+
+
+def invece(nome: str, a: dict, tools: list[dict]) -> str:
+    """Uno strumento che non c'e', chiamato per dire «niente», o per accenderne un altro che ha gia': la risposta che serve. "" = quella di sempre."""
+    per_nome = {t["function"]["name"]: t for t in tools}
+    if nome in per_nome:
+        return ""
+    if _NIENTE.match(nome) or any(_NIENTE.match(str(a.get(k) or "").strip()) for k in ("azione", "action", "cosa", "fai")):
+        return "Va bene, non e' successo niente. Se il lavoro e' finito rispondi ADESSO all'utente, con parole tue e senza altri strumenti; se manca ancora qualcosa, chiama lo strumento che lo fa."
+    if detto := _detto_fra_i_dati(a, per_nome):
+        t = per_nome[detto[0]]
+        vuole = [k for k in _dati(t) if k not in _DI_TUTTI][:8]
+        return f"«{detto[0]}» ce l'hai gia': non va acceso. Chiamalo direttamente col suo nome" + (f", con i suoi dati ({', '.join(vuole)})" if vuole else "") + ". Non e' successo niente."
+    return ""
 
 
 _APRE = re.compile(r"(?:apri|aprire|mostra|visualizza|avvia|open|show|view)(?:_file|_cartella)?$", re.I)
@@ -239,6 +282,8 @@ def _azione(nome: str, famiglia: dict, solo: bool) -> tuple[str, str] | None:
     for n, t in famiglia.items():
         for v in _dati(t).get("azione", {}).get("enum") or []:
             suoi = set(str(v).split("_"))
+            if len(suoi) == 1 and not suoi <= pezzi and (quasi := [p for p in pezzi if len(p) >= 4 and (v.startswith(p) and len(v) - len(p) <= 3 or p.startswith(v) and len(p) - len(v) <= 2)]):   # «pc_file_cerc», «pc_file_cercai»
+                suoi = {quasi[0]}
             if suoi <= pezzi:
                 resto, del_nome = pezzi - suoi, set(n.split("_"))
                 if len(suoi) > 1 or resto & (del_nome | _DI_FILE) or solo and not resto:

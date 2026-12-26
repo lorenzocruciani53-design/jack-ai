@@ -1088,12 +1088,20 @@ def con_nome(elementi: list[dict], voluto: str, anche_dentro: bool = True) -> li
     return []
 
 
+def _un_orario(t: str) -> tuple[int, int] | None:
+    m = re.fullmatch(r"(?:(?:alle|ore|h|at|um|a las|as|a) )?(\d{1,2})(?:[:.h](\d{2}))?(?: ?(?:h|uhr))?", str(t or "").strip())
+    return (int(m[1]), int(m[2] or 0)) if m and int(m[1]) < 24 and int(m[2] or 0) < 60 else None
+
+
 def voce_detta(voci: list[str], detto, campo="") -> str:
     """«6», «interno 6» o «Testa» nel menu «Interno» e' «6 - Testa Bruno»: una sola voce comincia cosi', o ha dentro proprio quelle parole. "" = non si sa, o c'e' gia' scritta uguale (25/12/2026:
     «nel menu non c'e' «6»», e la lettura non e' mai stata registrata)."""
     voluto, tutte = piano(detto), {v: piano(v) for v in voci if v}
     if not voluto or len(voluto) > 120 or voluto in tutte.values():
         return ""
+    if (ora := _un_orario(voluto)) and len(ore := {v: o for v, p in tutte.items() if (o := _un_orario(p))}) >= 2 and len(ore) >= len(tutte) - 1:   # un menu di orari: «9:00», «9» e «alle 9» sono 09:00 (26/12/2026)
+        giuste = [v for v, o in ore.items() if o == ora]
+        return giuste[0] if len(giuste) == 1 else ""
     nome = piano(campo).split()
     senza = " ".join(p for i, p in enumerate(voluto.split()) if i >= len(nome) or p != nome[i]) if nome else voluto
     for quale in dict.fromkeys((voluto, senza)):

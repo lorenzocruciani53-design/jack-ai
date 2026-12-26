@@ -35,6 +35,7 @@ _TITOLI = frozenset("sig signor signora signorina dott dottor dottoressa dottssa
 # Quello che si scrive tanto per riempire: vale solo se l'ha detto lui, o se sta scritto in un suo programma.
 _TANTO_PER_FARE = re.compile(r"(?:mario|luigi|giuseppe|john|jane|juan|jean|max|erika|joao|maria)\s+(?:rossi|bianchi|verdi|doe|smith|perez|garcia|dupont|mustermann|silva)|\+?(?:39)?3\d\d1234567|0?1234567?8?9?0?|(\d)\1{4,20}|"
                              r"(?:test|prova|esempio|example|utente|user|email|nome|mario\.?rossi|john\.?doe)\d{0,4}@[\w.-]{1,60}", _I)
+_VIA_TANTO_PER_FARE = re.compile(r"(?:via roma|via garibaldi|via mazzini|via verdi|via dante|main street|\d{1,4},? main (?:st|street)|musterstra(?:ss|ß)e|hauptstra(?:ss|ß)e|calle mayor|calle falsa|rue de la paix|rua augusta)\b", _I)   # «Via Roma 12», e l'utente non l'aveva detto (26/12/2026)
 _A_CASO = re.compile(r"\b(?:a caso|inventa\w{0,6}|finti?|finte?|falsi|fittizi\w{0,2}|di prova|d'esempio|di esempio|qualsiasi|qualunque|dummy|fake|random|made[- ]up|sample|placeholder|test data|inventad\w{0,3}|"
                      r"de prueba|ficti\w{0,4}|au hasard|d'essai|zuf[äa]llig\w{0,3}|beispiel\w{0,6}|testdaten|de teste|aleat[oó]ri\w{0,3})\b", _I)
 
@@ -207,6 +208,8 @@ def noto(valore: str, campo: str, suoi: str, letti: str = "", app: str = "") -> 
     sa, sue = set(re.findall(r"[^\W\d_]{3,}", piatto)), sorted(set(re.findall(r"[^\W\d_]{3,}", _piano(suoi[-6000:]))))
     # «Annę» e «Anna», «Verdolin» e «Verdolini»: le sue parole valgono anche con la fine cambiata. Dove le parole non si staccano (cinese) si guarda se c'e' dentro.
     c_e = lambda p: p in sa or not p.isascii() and p in piatto or any(s[:3] == p[:3] and difflib.SequenceMatcher(None, s, p).ratio() >= 0.75 for s in sue)  # noqa: E731
+    if _VIA.search(campo) and (m := _VIA_TANTO_PER_FARE.search(_piano(valore))) and m[0] not in _piano(f"{suoi}\n{letti}"):
+        return False
     if _VIA.search(campo):   # la via l'ha detta lui; il CAP, la provincia e il nome intero («via Garibaldi» → «Via Giuseppe Garibaldi») li puo' aggiungere Jack
         via = [p for p in parole if p in re.split(r"[\d,]", (re.split(rf"\b(?:{'|'.join(_NOMI_DI_VIE)})\b", _piano(valore), maxsplit=1) + [""])[1] or _piano(valore))[0]] or parole
         sua = next((p for p in (via[0], via[-1]) if c_e(p)), "")
