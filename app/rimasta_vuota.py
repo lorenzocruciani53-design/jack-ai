@@ -11,14 +11,12 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, fatto_lingue, in_ordine, in_quale_cartella
+from . import azioni_pc, controllo_finale, fatto_lingue, in_ordine, in_quale_cartella, la_vuole_adesso
 from .quale_riga import liscio
 
 _NESSUNO = re.compile(r"(?i)\b(?:nessun\w?|niente|nulla|vuot[ae]|non (?:ne )?(?:ho|abbiamo|c['’]|ci sono|esist|risult)\w*|non (?:l['’]|la |le )?ho|senza file|zero|none|no files?|nothing|empty|not found|didn['’]t|keine?|leer|nichts|aucune?|vide|rien|ningun\w?|ningún|nada|vac[ií][oa]s?|nenhum\w?|vazi[oa]s?)\b")
 _DICE = {"it": "Per {} non ho trovato nessun file.", "en": "I didn't find any files for {}.", "de": "Für {} habe ich keine Dateien gefunden.", "fr": "Je n'ai trouvé aucun fichier pour {}.", "es": "No he encontrado ningún archivo para {}.",
          "pt": "Não encontrei nenhum ficheiro para {}."}
-
-
 _CHIEDE_IN_FONDO = re.compile(r"(?<=[.!:\n])[^.!?\n]{1,300}\?\Z")
 
 
@@ -34,17 +32,23 @@ def segna(stato: dict, cartella: str, elenco: str) -> None:
 def quali(chiesto, cartella: str, piene, c_erano=()) -> list[str]:
     """piene: le cartelle dove e' andato qualcosa. Solo quelle di cui ha detto che cosa ci va: «le ricevute del dentista in Spese mediche»."""
     from . import divisa_dall_app   # solo qui: si appoggia a in_ordine, come questo
-    no = {*map(_nome, piene), *map(liscio, c_erano), *divisa_dall_app.ferme(chiesto), *map(liscio, in_ordine.posti(str(chiesto or ""))), _nome(cartella)}
+    no = {*map(_nome, piene), *map(liscio, c_erano), *divisa_dall_app.ferme(chiesto), *map(liscio, in_ordine.posti(str(chiesto or ""))), *map(_nome, re.split(r"[\\/]", str(cartella or "")))}   # e nemmeno quelle dove sta lei
     return list(dict.fromkeys(r["in"] for r in in_ordine.regole(chiesto) if r["parole"] and not r["resto"] and not r.get("altri") and liscio(r["in"]) not in no and _nome(r["in"]) not in no))
+
+
+def _ci_ha_messo(stato: dict, nome: str) -> bool:
+    """Una copia, un documento scritto li' dentro: qualcosa c'e'. La chiamata e l'esito restano nello stato come testo, e solo gli ultimi sessanta."""
+    fatti = [*(stato.get("fatti_prima") or []), *(stato.get("fatti_pc") or [])]
+    dentro = re.compile(rf"(?i)[\\/\"]{re.escape(nome)}(?=[\\/\":,.)\s]|\Z)")
+    return len(fatti) >= 60 or any('"crea_cartella"' not in a and controllo_finale._ha_cambiato(n, a, e) and dentro.search(f"{a} {e}") for n, a, e in ((str(n), str(a), str(e)) for n, a, e in fatti))
 
 
 def _vuote(stato: dict) -> list[str]:
     """A cose fatte. [] anche quando non si puo' sapere."""
     o = stato.get("in_ordine") or {}
-    if not o.get("dove") or not o.get("con_regole"):
+    if not o.get("dove") or not o.get("con_regole") or not la_vuole_adesso.divide(o["chiesto"]):
         return []
-    messi = [a.get("in") for n, a, e in [*(stato.get("fatti_prima") or []), *(stato.get("fatti_pc") or [])] if n == "pc_file_cambia" and isinstance(a, dict) and a.get("azione") != "crea_cartella" and not re.match(r"\s*(?:Errore|NON )", str(e))]
-    return quali(o["chiesto"], o["cartella"], [*o["dove"].values(), *messi], (stato.get("c_erano") or {}).get(_nome(o["cartella"]), ()))
+    return [n for n in quali(o["chiesto"], o["cartella"], o["dove"].values(), (stato.get("c_erano") or {}).get(_nome(o["cartella"]), ())) if not _ci_ha_messo(stato, n)]
 
 
 def _frasi_con(risposta, nome: str) -> list[str]:

@@ -186,6 +186,11 @@ _PRIMA_ALTRO = re.compile(r"\b(?:rinomin\w*|(?:cambia|sistem|corregg|puli|met)\w
 _A_META = re.compile(r"\b(?:ma|pero|non|no|senza|tranne|solo|soltanto|prima|dopo|invece|aspetta|annull\w*|rimett\w*|torna\w*|but|not|only|except|wait|undo|aber|nicht|nur|mais|pas|sauf|pero|sin|solo|mas|nao|sem)\b")
 
 
+def divide(chiesto) -> bool:
+    """«Me la metti in ordine? Le foto in Foto…»: e' una cartella da dividere, e non «quante battute ha Viola in Spegni la luce»."""
+    return in_quale_cartella.vuole(chiesto) or fatto_lingue.lingua(chiesto) not in ("", "it") and in_ordine.vuole(chiesto) and len(in_ordine.regole(chiesto)) >= 2
+
+
 def subito(stato: dict, cartelle: list[str]) -> bool:
     """L'ha chiesto lui, con questo messaggio o dicendo di si', e non c'e' altro da fare prima. cartelle: come si chiamano quelle dove vanno («Da buttare» non chiede di buttare niente)."""
     sue, detto = estranei.chiesto_da_lui(stato), estranei._richiesta(stato)
@@ -196,6 +201,4 @@ def subito(stato: dict, cartelle: list[str]) -> bool:
         senza = senza.replace(liscio(c), " ")
     if _PRIMA_ALTRO.search(senza) and "rinomina" not in (stato.get("fatto_ai_file") or ()):
         return False
-    if not (in_quale_cartella.vuole(sue) or fatto_lingue.lingua(sue) not in ("", "it") and in_ordine.vuole(sue) and len(in_ordine.regole(sue)) >= 2):
-        return False
-    return la_ordina(sue) and not aspetta(stato) and not estranei.solo_leggere(stato)
+    return divide(sue) and la_ordina(sue) and not aspetta(stato) and not estranei.solo_leggere(stato)

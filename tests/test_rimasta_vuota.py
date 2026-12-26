@@ -26,6 +26,13 @@ QUALI = [
 for detto, piene, c_erano, giuste in QUALI:
     ver(V.quali(detto, "Desktop/Cucito", piene, c_erano) == giuste, f"vuote {giuste}: {detto[:90]} | piene {piene}", V.quali(detto, "Desktop/Cucito", piene, c_erano))
 
+# dove sta quella da dividere non e' una cartella rimasta vuota; e nemmeno quelle nominate in una richiesta che non divide niente
+detto = "Le domande per il concorso sono nei Documenti, cartella Presepi, dentro Domande, una per file. Vanno riportate in presepi.xlsx, che sta nella cartella Presepi."
+ver(O.regole(detto) and V.quali(detto, "Documents/Presepi/Domande", []) == [], "la cartella e quella che la contiene", V.quali(detto, "Documents/Presepi/Domande", []))
+for detto, giuste in ((detto, []), ("Mi dici quante battute ha Viola in Spegni la luce? Il copione è nei Documenti, nella cartella Compagnia.", []), ("Le bolle in Bolle e i contratti in Contratti.", ["Contratti"])):
+    o = {"chiesto": detto, "cartella": "Desktop/Vari", "file": ["a.txt"], "dove": {"a.txt": "Bolle"}, "con_regole": True}
+    ver(V._vuote({"in_ordine": o}) == giuste, f"divide davvero? {giuste}: {detto[:60]}", V._vuote({"in_ordine": o}))
+
 # ---- la richiesta intera
 def cartella(file):
     pulita()
@@ -102,8 +109,9 @@ ver(r == "Fatto: 2 in Cartamodelli e 1 in Foto.\n\nPer «Carnevale» non ho trov
 ver(V.dillo(s, r) == r, "e non si aggiunge due volte", V.dillo(s, r))
 ver(not V.manca(s, "Ho diviso i cartamodelli e le foto. Quali metto in Carnevale?") and V.manca(s, "Ho fatto anche la cartella Carnevale."), "chiede quali ci vanno: non sta raccontando che e' piena", V.manca(s, "Quali metto in Carnevale?"))
 
-# ---- c'era gia', o ci ha copiato dentro lei
-for prima in (True, False):
+# ---- c'era gia', o ci ha messo dentro qualcosa lei: una copia, un elenco scritto li'
+for come in ("c'era gia'", "una copia", "un elenco scritto li'", "ha fatto solo la cartella"):
+    prima = come == "c'era gia'"
     d = cartella(LETTE)
     if prima:
         (d / "Carnevale").mkdir()
@@ -112,9 +120,17 @@ for prima in (True, False):
     usa(s, "pc_file_leggi", azione="elenca", cartella="Desktop/Cucito")
     for f, c in (("gonna.pdf", "Cartamodelli"), ("fodera.pdf", "Cartamodelli"), ("giacca.jpg", "Foto")):
         usa(s, "pc_file_cambia", azione="sposta", cartella="Desktop/Cucito", file=[f], **{"in": f"Desktop/Cucito/{c}"})
-    if not prima:
-        s.setdefault("fatti_pc", []).append(("pc_file_cambia", {"azione": "copia", "cartella": "Desktop/Cucito", "file": ["gonna.pdf"], "in": "Desktop/Cucito/Carnevale"}, "Copiato in Desktop/Cucito/Carnevale: gonna.pdf"))
-    ver(not O.manca(s, "Fatto: 2 in Cartamodelli, 1 in Foto e una in Carnevale."), "c'era gia'" if prima else "ce l'ha copiato lei", O.manca(s, "Fatto."))
+    if come == "una copia":
+        usa(s, "pc_file_cambia", azione="copia", cartella="Desktop/Cucito/Cartamodelli", file=["gonna.pdf"], **{"in": "Desktop/Cucito/Carnevale"})
+        assert (d / "Carnevale" / "gonna.pdf").is_file()
+    elif come == "un elenco scritto li'":
+        usa(s, "pc_file_cambia", azione="scrivi", file=["Desktop/Cucito/Carnevale/idee.txt"], testo="arlecchino, strega")
+        assert (d / "Carnevale" / "idee.txt").is_file()
+    elif not prima:
+        usa(s, "pc_file_cambia", azione="crea_cartella", cartella="Desktop/Cucito/Carnevale")
+        assert (d / "Carnevale").is_dir()
+    vuota = come == "ha fatto solo la cartella"
+    ver(bool(O.manca(s, "Fatto: 2 in Cartamodelli, 1 in Foto e una in Carnevale.")) == vuota and ("Carnevale" in V.dillo(s, "Fatto.")) == vuota, come, (O.manca(s, "Fatto: una in Carnevale."), V.dillo(s, "Fatto."), s["fatti_pc"][-1]))
 
 # ---- testi enormi
 for nome, testo in (("virgole", "3, " * 3000), ("righe", "3. x\n" * 2000), ("spazi", " " * 9000 + "3"), ("in", "le cose da neonato in Neonato, " * 200)):
