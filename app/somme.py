@@ -437,8 +437,10 @@ def _inventato(stato: dict, chiesto: str, risposta: str, m: re.Match) -> str:
             return ""
     except ValueError:
         return ""
-    return (f"«{detto}» non c'e' in quello che hai letto e non l'hai calcolato con uno strumento: a mente i conti vengono sbagliati. Rifallo con calcola, scrivendo tutti i numeri uno per uno "
-            "(«71.35 + 45 + 38.5»), poi rispondi con quel risultato.")
+    from . import soldi_letti   # solo qui: si appoggia a questo
+    veri = soldi_letti.quali(stato)
+    return (f"«{detto}» non c'e' in quello che hai letto e non l'hai calcolato con uno strumento: a mente i conti vengono sbagliati." + (f" {veri}" if veri else "")
+            + " Se e' un totale rifallo con calcola, scrivendo uno per uno i numeri veri; se e' il prezzo di una cosa sola rileggilo. Poi rispondi con quelli giusti, dappertutto.")
 
 
 def corretta(stato: dict, risposta: str) -> str:

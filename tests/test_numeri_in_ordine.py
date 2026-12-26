@@ -69,7 +69,11 @@ tutti = [*PRENOTAZIONI, "ristorante.jpg"]
 r = usa(s, azione="rinomina", cartella="Desktop/Viaggio", file=tutti, nomi=["1 traghetto.pdf", "2 casa.docx", "3 hotel.txt", "4 acquario.txt", "5 ristorante.jpg"])
 ver(r.startswith("NON RINOMINATO") and "«ristorante.jpg»: non si legge da qui" in r and "«traghetto.pdf» 02/08/2027, «acquario.txt» 03/08/2027, «casa.docx» 05/08/2027" in r and "Nei tuoi numeri e' sbagliato" in r and nomi(d) == set(tutti), "una foto: si dice, coi giorni degli altri", r)
 r = usa(s, azione="rinomina", cartella="Desktop/Viaggio", file=tutti, nomi=["1 traghetto.pdf", "3 casa.docx", "2 hotel.txt", "4 acquario.txt", "5 ristorante.jpg"])
-ver(r.startswith("NON RINOMINATO") and nomi(d) == set(tutti), "ci riprova sbagliando l'ordine di quelli chiari: no", r)
+ver(nomi(d) == {"1 traghetto.pdf", "2 acquario.txt", "3 casa.docx", "4 hotel.txt", "5 ristorante.jpg"} and "senza data: messo dove" in r,
+    "ci riprova sbagliando l'ordine di quelli chiari: quelli li mette a posto l'app, e la foto resta dove l'aveva messa lei (26/12/2026: sei volte di fila lo stesso rifiuto, e nessun nome cambiato)", (r, nomi(d)))
+d = viaggio({**PRENOTAZIONI, "ristorante.jpg": b"\xff\xd8\xff"})
+s = stato(VIAGGIO)
+usa(s, azione="rinomina", cartella="Desktop/Viaggio", file=tutti, nomi=["1 traghetto.pdf", "2 casa.docx", "3 hotel.txt", "4 acquario.txt", "5 ristorante.jpg"])
 r = usa(s, azione="rinomina", cartella="Desktop/Viaggio", file=tutti, nomi=["1 traghetto.pdf", "4 casa.docx", "5 hotel.txt", "2 acquario.txt", "3 ristorante.jpg"])
 ver(nomi(d) == {"1 traghetto.pdf", "2 acquario.txt", "3 ristorante.jpg", "4 casa.docx", "5 hotel.txt"}, "ha guardato la foto e ha deciso: passa", (r, nomi(d)))
 d = viaggio({**PRENOTAZIONI, "IMG_2034.jpg": b"\xff\xd8\xff"})
@@ -95,7 +99,29 @@ ver(nomi(d) == GIUSTI, "numerate male da prima: i numeri vecchi vanno via", (r, 
 due = "Escursioni\n4 agosto 2027 o in alternativa 11 agosto 2027".encode()
 d = viaggio({**PRENOTAZIONI, "gita.txt": due})
 r = usa(stato(VIAGGIO), azione="rinomina", cartella="Desktop/Viaggio", file=[*PRENOTAZIONI, "gita.txt"], nomi=[f"{i} {n}" for i, n in enumerate([*PRENOTAZIONI, "gita.txt"], 1)])
-ver(r.startswith("NON RINOMINATO") and "«gita.txt»: ce n'e' piu' d'una, 04/08/2027, 11/08/2027" in r, "due date e non si sa quale: decide l'AI", r)
+ver(nomi(d) == {"1 traghetto.pdf", "2 acquario.txt", "3 gita.txt", "4 casa.docx", "5 hotel.txt"} and "Di «gita.txt» le date sono 2 (04/08/2027, 11/08/2027): ho preso la prima. Dillo all'utente." in r, "due date e non si sa quale: la prima, e l'utente lo sa", (r, nomi(d)))
+d = viaggio({**PRENOTAZIONI, "gita.txt": due})
+s = stato(VIAGGIO)
+usa(s, azione="rinomina", cartella="Desktop/Viaggio", file=["*"], nomi=["{n}"], prova=True)
+r = usa(s, azione="rinomina", cartella="Desktop/Viaggio", file=[*PRENOTAZIONI, "gita.txt"], nomi=["1 traghetto.pdf", "3 casa.docx", "5 hotel.txt", "2 acquario.txt", "4 gita.txt"])
+ver("gita.txt" in " ".join(nomi(d)) and len(nomi(d)) == 5, "se poi l'AI la mette altrove, sapendolo, non ci si litiga", (r, nomi(d)))
+
+# ---- le prenotazioni di Lisbona: tre nello stesso giorno, e un parcheggio con l'ingresso e l'uscita (con un'AI vera: sette rifiuti di fila, e nessun numero)
+LISBONA = "Le prenotazioni sono nella cartella Lisbona sul desktop. Me le rinomini mettendo davanti un numero, 1, 2, 3 e così via, in ordine di data?"
+SETTE = {"documento (3).pdf": pdf("VOLI VERDOLINI - Conferma di prenotazione", "Prenotato il 28/11/2026", "Volo VD 318, domenica 14 marzo 2027", "Partenza da Roma ore 10:55, arrivo a Lisbona ore 13:05", "Importo: 236,40 euro, pagato con carta"),
+         "casa.docx": word("Casa Verdolim", "Arrivo: domenica 14 marzo 2027, dalle ore 15:00", "Partenza: giovedì 18 marzo 2027, entro le ore 11:00", "Il saldo di 300,00 euro si paga all'arrivo."),
+         "parcheggio.txt": "Parcheggio Verdolini - aeroporto\nCodice: LP-3307\nIngresso: domenica 14 marzo 2027, ore 8:30\nUscita: giovedì 18 marzo 2027, la sera\nPrezzo: 45,00 euro".encode(),
+         "documento (2).pdf": pdf("TABERNA DO PINTASSILGO AZUL", "Lunedì 15 marzo 2027, ore 20:30", "Menù fisso: 76,00 euro, già pagati online il 2/12/2026"),
+         "ricevuta.pdf": pdf("Gite Sul Fiume", "Mercoledì 17 marzo 2027, ritrovo alle ore 8:45 davanti alla stazione"),
+         "documento.pdf": pdf("VOLI VERDOLINI - Conferma di prenotazione", "Prenotato il 28/11/2026", "Volo VD 327, giovedì 18 marzo 2027", "Partenza da Lisbona ore 17:20, arrivo a Roma ore 21:15")}
+IN_FILA = {"1 parcheggio.txt", "2 documento (3).pdf", "3 casa.docx", "4 documento (2).pdf", "5 ricevuta.pdf", "6 documento.pdf"}
+for a in ({"file": list(SETTE)}, {"file": ["*"], "nomi": ["{n}"]}, {"file": sorted(SETTE), "nomi": [f"{i} {n}" for i, n in enumerate(sorted(SETTE), 1)]}):
+    d = viaggio(SETTE, "Lisbona")
+    r = usa(stato(LISBONA), azione="rinomina", cartella="Desktop/Lisbona", **a)
+    ver(nomi(d) == IN_FILA, f"alle 8:30 il parcheggio, alle 10:55 il volo, alle 15 la casa: {str(a.get('nomi'))[:40]}", (r, nomi(d)))
+for testo, giorno, ora in (("Volo, 14 marzo 2027\nPartenza ore 10:55, arrivo ore 13:05", (2027, 3, 14), (10, 55)), ("Arrivo: 14/03/2027, dalle ore 15\nPartenza: 18/03/2027 ore 11:00", (2027, 3, 14), (15, 0)), ("Arrivo: 14/03/2027\nPartenza: 18/03/2027 ore 11:00", (2027, 3, 14), None),
+                           ("Prenotato il 14/03/2027 ore 9:12", (2027, 3, 14), None), ("14 marzo 2027\nPrezzo 12.50 euro", (2027, 3, 14), None), ("August 2, 2027\nCheck-in at 14:30", (2027, 8, 2), (14, 30)), ("niente", (2027, 3, 14), None)):
+    ver(N.ora_di(testo, datetime.date(*giorno)) == ora, f"l'ora di «{testo[:34]!r}»", N.ora_di(testo, datetime.date(*giorno)))
 
 # ---- importo, alfabeto, dal piu' recente, in inglese
 SPESE = {"luce.txt": b"Bolletta luce\nTotale da pagare: 1.045,50 euro\nIva 22,00 euro", "gas.txt": b"Bolletta gas\nTotale 88,00 euro", "acqua.txt": b"Acquedotto\nImporto: 120,30 euro", "zucchero.txt": b"Totale 9,90 euro"}

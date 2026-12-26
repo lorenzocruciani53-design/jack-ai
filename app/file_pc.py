@@ -134,8 +134,8 @@ def nota(nome) -> str:
 _SENZA_CARTELLA = re.compile(r"^(?:l'|la |il |lo |le |i |gli |the |la mia |le mie |i miei |my )?(?:(?:cartella|directory|folder|ordner|dossier|carpeta|pasta|map) )?(?:l'|la |il |lo |le |i |gli |dei |degli |delle |del |the |my )?"
                              r"(?:di )?(?=\S)")
 _LUOGHI = "|".join(sorted((re.escape(n) for n in _CHIAVI), key=len, reverse=True))
-# «Fatture sul desktop», «la cartella Foto vacanze che sta sulla scrivania», «gatto.jpg nei Download»
-_CHE_STA = re.compile(rf"^(.+?),?\s+(?:che (?:sta|stanno|è|e'|c'è|ho|si trova)\s+|salvat[oaie]\s+)?(?:sul|sulla|nella cartella|nel|nella|nei|nelle|negli|in|dentro|on(?: the| my)?|in(?: the| my)?|auf(?: dem)?|im|sur(?: le)?|dans|en(?: el| la)?|no|na)\s+"
+# «Fatture sul desktop», «la cartella Foto vacanze che sta sulla scrivania», «gatto.jpg nei Download»: da provare su un testo gia' «piatto», con gli spazi uno per volta
+_CHE_STA = re.compile(rf"^(.+?),? (?:che (?:sta|stanno|è|e'|c'è|ho|si trova) |salvat[oaie] )?(?:sul|sulla|nella cartella|nel|nella|nei|nelle|negli|in|dentro|on(?: the| my)?|in(?: the| my)?|auf(?: dem)?|im|sur(?: le)?|dans|en(?: el| la)?|no|na) "
                       rf"(?:la |il |cartella |my |the |mie |miei )*({_LUOGHI})$")
 
 

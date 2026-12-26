@@ -112,6 +112,8 @@ from . import nomi_puliti  # «togli il numero davanti, la scritta DEF e le line
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
 from . import spunte  # le caselle: quelle che vuole l'utente, e quelle che Jack dice di aver spuntato
+from . import giorno_per_giorno  # «il programma giorno per giorno»: i giorni in fila li fa il codice, dai documenti letti
+from . import soldi_letti  # un prezzo che nessuno ha scritto, finito in un conto o nella risposta
 from . import col_suo_nome  # una riga per ognuno: nella tabella c'e' scritto di chi e'?
 from . import appunti_interi  # il documento fatto con gli appunti dell'utente: c'e' dentro tutto?
 from . import da_riga_a_campi  # da ogni riga degli appunti, i campi del modulo gia' riempiti
@@ -4299,7 +4301,8 @@ async def _prosegui(stato: dict) -> dict:
             passi_pc.segna_fila(stato, nome, argomenti, esito)
             if quaderno and nome != dieta.ALTRI:  # non e' un'azione: non finisce nel registro di cosa ha fatto Jack
                 motivo = quaderno.registra(nome, argomenti, esito, "")
-                fine_lavoro.letto(stato, esito)
+                if stato.pop("conto_letto", True):   # un conto fatto con numeri inventati non e' una cosa letta
+                    fine_lavoro.letto(stato, esito)
                 controllo_finale.segna(stato, nome, argomenti, esito)
                 nessuno_fuori.segna(stato, nome, argomenti, esito)
                 if tappe.letto(stato, call, argomenti, esito):
@@ -5109,7 +5112,7 @@ _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 def _ripulito_prima(stato: dict, a: dict) -> tuple[dict, str, str]:
     """Quello che sta per finire in un documento, senza quello che non ci va: segnaposti, le cose segnate per se', il giorno che l'utente si e' rimangiato. (gli argomenti, la nota per Jack, il rifiuto)"""
     note = ""
-    for passa in (da_non_scrivere.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi):
+    for passa in (da_non_scrivere.pulito, da_non_scrivere.solo_per_se, si_corregge.nel_documento, appunti_interi.interi, giorno_per_giorno.in_fila):
         a, nota, no = passa(stato, a)
         if no:
             return a, "", no
@@ -5665,7 +5668,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict) -> str:
         dentro_i_documenti.segna(stato, pezzo)
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
-            + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
+            + giorno_per_giorno.nota(stato, chiesto) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
              + quanto_in_tutto.aggiungi(stato, chiesto, {str(d.get("nome") or f"documento {i}"): pezzo.splitlines()[1:] for i, (d, pezzo) in enumerate(zip(tutti, pezzi), 1)})).rstrip("\n") + totali_insieme.insieme(stato) + estranei.RICORDA
 
 
@@ -7575,6 +7578,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             stato["calcolatrice_detta"] = True
             esito = ("Non qui: l'utente ha chiesto di usare la Calcolatrice del PC. Aprila (pc_apri «calcolatrice»), "
                      "digita il conto e leggi il risultato sul display.")
+        esito, stato["conto_letto"] = soldi_letti.dopo_il_conto(stato, estranei.intera(stato), argomenti.get("espressione"), esito)
         risposta(esito)
     elif nome == "data_ora":
         # Senza un fuso chiesto, l'ora del posto in cui vive l'utente (dalle preferenze gia' lette, nessuna lettura):

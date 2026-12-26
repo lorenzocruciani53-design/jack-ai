@@ -1,0 +1,73 @@
+"""«Escursione a Sintra: 38,50 euro», e quel prezzo non era scritto da nessuna parte (26/12/2026).
+
+Provando Jack con un'AI vera: il controllo sui totali le diceva «rifallo con calcola», e per spiegarsi portava un conto d'esempio. L'AI ha calcolato l'esempio, e uno di quei numeri e' finito nella risposta al posto del
+prezzo vero (70 euro). Un esempio coi numeri un'AI piccola lo copia: al suo posto qui ci sono i soldi che ha letto davvero, documento per documento.
+- dopo_il_conto(): nel conto c'e' una cifra che non ha letto e che nessuno le ha detto: glielo si dice, e quel risultato non vale come «letto»;
+- quali():         i soldi letti, da mettere nelle correzioni;
+- verita():        la cifra mai letta e' rimasta nella risposta: l'utente lo sa.
+Solo regole. Sta sul server."""
+from __future__ import annotations
+
+import re
+
+from . import conti_giusti, somme
+
+_I = re.IGNORECASE
+_CIFRA = re.compile(r"(?<![\w.,])(?:\d{1,3}(?:[. ]\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)(?![\w%]|[.,]\d)")
+_SOLDI = re.compile(r"(?:€|\$|£) ?\d[\d.,]{0,14}\d|(?<![\w.,/:])\d[\d.,]{0,14} ?(?:€|euro\b|eur\b|\$|usd\b|£|chf\b)", _I)
+_DI_TUTTI = {100.0, 1000.0, 10000.0, 365.0, 366.0, 360.0, 3600.0, 1024.0, 1440.0}   # percentuali, giorni, minuti: non li deve aver letti
+
+
+def _fonti(stato: dict, chiesto) -> list[str]:
+    return [str(chiesto or ""), *(str(t) for t in stato.get("letti_pc") or []), *(str(t) for _chi, t in stato.get("detti_prima") or [])]
+
+
+def _di_dove(stato: dict) -> list[tuple[str, list[str]]]:
+    fuori = []
+    for dove, testo in (stato.get("documenti_letti") or {}).items():
+        righe = [" ".join(r.split())[:110] for r in str(testo).splitlines()[:400] if _SOLDI.search(r[:300])]
+        if righe:
+            fuori.append((re.split(r"[\\/]", str(dove))[-1], righe[:3]))
+    return fuori
+
+
+def quali(stato: dict) -> str:
+    """I soldi letti davvero, uno per documento. "" = non ha letto documenti coi prezzi."""
+    letti = _di_dove(stato)
+    return "I soldi scritti in quello che hai letto: " + "; ".join(f"«{nome}»: {' / '.join(righe)}" for nome, righe in letti[:14]) + "." if letti else ""
+
+
+def sconosciuti(stato: dict, chiesto, espressione) -> list[str]:
+    """Le cifre del conto che non ha letto e che nessuno le ha detto. Quelle piccole e intere no: sono le persone, i giorni, i pezzi."""
+    fonti, fuori = _fonti(stato, chiesto), []
+    for m in list(_CIFRA.finditer(str(espressione or "")[:1000]))[:60]:
+        try:
+            v = conti_giusti.numero(m[0])
+            if v >= 2 and v not in _DI_TUTTI and (v != int(v) or v >= 100) and not somme._c_era(m[0], fonti):
+                fuori.append(m[0])
+        except (ValueError, ArithmeticError):
+            continue
+    return list(dict.fromkeys(fuori))
+
+
+def dopo_il_conto(stato: dict, chiesto, espressione, esito: str) -> tuple[str, bool]:
+    """(il risultato di «calcola», con quello che non va; vale come cosa letta?)."""
+    if not stato.get("sul_pc") or not (stato.get("documenti_letti") or stato.get("letti_pc")) or not (ignoti := sconosciuti(stato, chiesto, espressione)):
+        return esito, True
+    veri = quali(stato)
+    return (f"{esito}\nATTENZIONE: {', '.join(f'«{x}»' for x in ignoti[:6])} non {'e' if len(ignoti) == 1 else 'sono'} in niente di quello che hai letto, e l'utente non l'ha detto: questo risultato non usarlo. "
+            + (veri + " Rifai il conto con quelli che servono." if veri else "Rifai il conto coi numeri veri.")), False
+
+
+def verita(stato: dict, risposta: str, chiesto) -> str:
+    """La cifra che nessuno ha scritto e' ancora li'."""
+    fuori, fonti, detti = [], _fonti(stato, chiesto), [m[1] or m[2] or m[3] for m in list(somme._SOLDI.finditer(risposta[:8000]))[:24]]
+    somma, insieme = lambda x: round(conti_giusti.numero(x) * 100), {0}  # noqa: E731
+    for x in list(dict.fromkeys(d for d in detti if d and somme._c_era(d, fonti)))[:14]:   # «in tutto 415»: la somma di quelli veri, anche se l'ha fatta a mente
+        insieme |= {y + somma(x) for y in insieme}
+    for m in list(somme._SOLDI.finditer(risposta[:8000]))[:12]:
+        if somme._inventato(stato, str(chiesto or ""), risposta, m) and somma(m[1] or m[2] or m[3]) not in insieme:
+            fuori.append(m[1] or m[2] or m[3])
+    fuori = list(dict.fromkeys(fuori))[:3]
+    return (f"Attenzione: {' e '.join(f'«{x}»' for x in fuori)} non {'l' if len(fuori) == 1 else 'li'}{chr(39) if len(fuori) == 1 else ' '}ho {'trovato scritto' if len(fuori) == 1 else 'trovati scritti'} da nessuna parte. "
+            "Controlla prima di usarl" + ("o." if len(fuori) == 1 else "i.")) if fuori else ""

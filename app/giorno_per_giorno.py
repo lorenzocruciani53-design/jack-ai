@@ -1,0 +1,134 @@
+"""«Il programma giorno per giorno, con gli orari e i codici di prenotazione» (26/12/2026).
+
+Provando Jack con un'AI vera: sette prenotazioni lette bene, e il programma e' uscito diviso per tipo (voli, casa, parcheggio, cena…), col 18 marzo prima del 15, senza il codice della casa e senza il volo di ritorno.
+Che cosa succede in ogni giorno sta scritto nei documenti, e a metterlo in fila ci arriva un programma:
+- nota():   sotto ai documenti letti, i giorni gia' in ordine: l'ora, che cosa, il codice, e da quale documento;
+- in_fila(): il documento che sta per scrivere non e' in ordine, o gli manca un giorno o un codice: ci si ferma una volta, coi giorni davanti.
+Solo per chi ha chiesto un programma, un itinerario, le cose giorno per giorno. Solo regole. Sta sul server."""
+from __future__ import annotations
+
+import datetime
+import re
+
+from . import nessuno_fuori, numeri_in_ordine
+from .quale_riga import liscio
+
+_I = re.IGNORECASE
+_VUOLE = re.compile(r"\bgiorno (?:per|dopo) giorno\b|\bgiornata per giornata\b|\bitinerari\w*|\b(?:un|il|col|del|uno col) programma (?:del(?:la|l['’])?|dei|di viaggio|per (?:il|la|i)|con gli orari|con le ore|delle giornate)\b|\bscaletta\b|\bday[- ](?:by|after)[- ]day\b|\bitinerary\b|"
+                    r"\bschedule (?:of|for) (?:the|our|my) (?:trip|days?|week|holiday)\b|\btag für tag\b|\breiseplan\b|\btagesplan\b|\bjour (?:par|après) jour\b|\bitinéraire\b|\bd[ií]a (?:a|por|tras) d[ií]a\b|\broteiro\b", _I)
+_CODICI = re.compile(r"\bcodic[ei]\b|\bcodes?\b|\bpnr\b|\b(?:numer[oi]|riferiment[oi]) (?:di |della )?prenotazion|\bbooking (?:ref\w*|numbers?)\b|\breference numbers?\b|\bc[oó]digos?\b|\bbuchungs(?:codes?|nummern?)\b|\bnum[eé]ros? de r[eé]servation\b|\blocalizador", _I)
+_UN_CODICE = re.compile(r"\b(?i:codice(?: (?:di )?prenotazione)?|cod\.|pnr|(?:numero |n\. ?)(?:di )?prenotazione|prenotazione n\.|booking (?:code|ref(?:erence)?|number)|reference(?: number)?|confirmation (?:code|number)|buchungs(?:code|nummer)|"
+                        r"num[eé]ro de r[eé]servation|r[eé]f[eé]rence|localizador|c[oó]digo(?: de reserva)?)[ \t]{0,2}[:.#°º]{0,2}[ \t]{0,2}((?=[A-Z0-9/-]{0,20}\d)[A-Z0-9][A-Z0-9/-]{3,20})\b")
+_GIORNI = {"it": ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"), "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")}
+_MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
+_FOGLI = (".xlsx", ".xls", ".xlsm", ".ods", ".csv", ".tsv")
+
+
+def vuole(chiesto) -> bool:
+    return isinstance(chiesto, str) and bool(_VUOLE.search(chiesto[:6000]))
+
+
+def _corto(d: str) -> str:
+    return re.split(r"[\\/]", str(d))[-1]
+
+
+def _bella(g: datetime.date) -> str:
+    return f"{_GIORNI['it'][g.weekday()]} {g.day} {_MESI[g.month - 1]} {g.year}"
+
+
+def _righe(testo: str) -> list[str]:
+    righe = [" ".join(r.split()) for r in str(testo).splitlines()[:300]]
+    return [r for r in righe if r and not r.startswith("[letto dall'immagine")]
+
+
+def eventi(stato: dict, oggi: datetime.date | None = None) -> dict[datetime.date, list[dict]]:
+    """Che cosa c'e' in ogni giorno, dai documenti letti: {giorno: [{"ora", "doc", "titolo", "testo", "codice"}]}, in ordine d'ora."""
+    oggi, fuori = oggi or datetime.date.today(), {}
+    letti = [(d, str(t)) for d, t in (stato.get("documenti_letti") or {}).items() if str(t).strip() and not str(d).lower().endswith(_FOGLI)][:24]
+    for dove, testo in letti:
+        righe = _righe(testo)
+        if not righe:
+            continue
+        codice, visti = m[1] if (m := _UN_CODICE.search(testo)) else "", set()
+        titolo = next((r for r in righe[:3] if not numeri_in_ordine._date(r, oggi)), _corto(dove))[:70]
+        for i, riga in enumerate(righe):
+            for da, g, _fine in numeri_in_ordine._date(riga, oggi):
+                if g in visti or numeri_in_ordine._NON_CONTA.search(riga[:da]):
+                    continue
+                visti.add(g)
+                sotto = righe[i + 1][:100] if i + 1 < len(righe) and numeri_in_ordine._UN_ORA.search(righe[i + 1]) and not numeri_in_ordine._date(righe[i + 1], oggi) else ""
+                fuori.setdefault(g, []).append({"ora": numeri_in_ordine.ora_di(testo, g, oggi), "doc": _corto(dove), "titolo": titolo, "testo": riga[:120] + (f"; {sotto}" if sotto else ""), "codice": codice})
+    for lista in fuori.values():
+        lista.sort(key=lambda e: e["ora"] or (24, 0))
+    return dict(sorted(fuori.items()))
+
+
+def _detto(giorni: dict, codici: bool = True) -> str:
+    righe = []
+    for g, lista in list(giorni.items())[:20]:
+        righe.append(f"{_bella(g)}:")
+        for e in lista[:12]:
+            cosa = e["testo"] if e["titolo"] == e["testo"][:len(e["titolo"])] else f"{e['titolo']} - {e['testo']}"
+            righe.append(f"- {'ore %d:%02d' % e['ora'] if e['ora'] else 'senza ora'}: {cosa}" + (f" [codice {e['codice']}]" if codici and e["codice"] and e["codice"] not in cosa else "") + f" («{e['doc']}»)")
+    return "\n".join(righe)
+
+
+def nota(stato: dict, chiesto) -> str:
+    """Sotto ai documenti appena letti. "" = non l'ha chiesto, o i giorni sono pochi."""
+    quanti = len(stato.get("documenti_letti") or {})
+    if not vuole(chiesto) or stato.get("giorni_dati") == quanti:   # gli stessi di prima
+        return ""
+    giorni = eventi(stato)
+    if len(giorni) < 2 or sum(map(len, giorni.values())) < 3:
+        return ""
+    stato["giorni_dati"] = quanti
+    return ("\n\nGIORNO PER GIORNO, gia' in ordine (l'ha fatto l'app coi documenti letti):\n" + _detto(giorni) + "\nPer il programma usa questi: un titolo per ogni giorno, e sotto le ore, che cosa" + (" e i codici." if _CODICI.search(str(chiesto)) else "."))
+
+
+def _sezioni(a: dict) -> list[dict]:
+    s = a.get("sezioni") if isinstance(a.get("sezioni"), list) else a.get("diapositive") if isinstance(a.get("diapositive"), list) else []
+    return [x for x in s if isinstance(x, dict)]
+
+
+def _dette(a: dict, testo: str, oggi: datetime.date) -> list[datetime.date]:
+    """I giorni nell'ordine in cui il documento li racconta: dai titoli, o dall'inizio delle righe, o dalla prima data di ogni sezione. [] = non si capisce."""
+    prima = lambda t: next((g for _da, g, _f in numeri_in_ordine._date(" ".join(str(t).split()), oggi)), None)  # noqa: E731
+    titoli = [g for s in _sezioni(a) if (g := prima(s.get("titolo") or ""))]
+    if len(titoli) > 1:
+        return titoli
+    inizio = [g for r in testo.splitlines()[:600] for da, g, _f in numeri_in_ordine._date(" ".join(r.split()), oggi)[:1] if da <= 18]
+    if len(inizio) > 2:
+        return inizio
+    return [g for s in _sezioni(a) if (g := prima("\n".join([str(s.get("titolo") or ""), nessuno_fuori._tutto(s)])))]
+
+
+def in_fila(stato: dict, a: dict) -> tuple[dict, str, str]:
+    """Sta per scrivere il programma: (gli argomenti, la nota, il rifiuto). Una volta sola: se lo rifa' uguale passa."""
+    from . import estranei   # solo qui: si appoggia a tante altre
+    chiesto, oggi = estranei.intera(stato), datetime.date.today()
+    if stato.get("giorni_detti") or not vuole(chiesto) or a.get("azione") == "cambia_testo" or len(giorni := eventi(stato)) < 2 or sum(map(len, giorni.values())) < 3:
+        return a, "", ""
+    testo = nessuno_fuori._tutto(a)
+    scritti = {g for r in testo.splitlines()[:600] for _da, g, _f in numeri_in_ordine._date(" ".join(r.split()), oggi)}
+    ore = {f"{h}:{m:02d}" for h, m in ((int(x[1] or x[3]), int(x[2] or 0)) for x in numeri_in_ordine._UN_ORA.finditer(testo))}
+    tutti = [e for lista in giorni.values() for e in lista]
+    con_ora = [e for e in tutti if e["ora"]]
+    codici = {e["codice"]: e["doc"] for e in tutti if e["codice"]}
+    messi = [c for c in codici if c.lower() in testo.lower()]
+    # E' il programma, e non «quello che resta da pagare»: ci sono i giorni, o le ore, o i codici di almeno meta' delle cose.
+    chiamato = bool(re.search(r"(?i)programm|itinerar|giorn|schedule|day|plan|roteiro", f"{a.get('titolo') or ''} {a.get('file') or ''}"))
+    sue_ore = sum("%d:%02d" % e["ora"] in ore for e in con_ora)
+    if not (len(scritti & set(giorni)) * 2 >= len(giorni) or chiamato) or not (sue_ore * 2 >= len(con_ora) and con_ora or len(messi) * 2 >= len(codici) and codici):
+        return a, "", ""
+    dette, guai = _dette(a, testo, oggi), []
+    if any(x > y for x, y in zip(dette, dette[1:])):
+        guai.append("i giorni non sono in fila (" + ", ".join(f"{g.day}/{g.month}" for g in dette[:10]) + ")")
+    if mancano := [g for g in giorni if g not in scritti]:
+        guai.append(("manca " if len(mancano) == 1 else "mancano ") + ", ".join(_bella(g) for g in mancano[:8]))
+    if _CODICI.search(chiesto) and (senza := [f"«{c}» ({d})" for c, d in codici.items() if c not in messi]):
+        guai.append(("manca il codice " if len(senza) == 1 else "mancano i codici ") + ", ".join(senza[:10]))
+    if not guai:
+        return a, "", ""
+    stato["giorni_detti"] = True
+    return a, "", (f"NON SCRITTO: l'utente lo vuole giorno per giorno, e nel tuo testo {'; '.join(guai)}. Ecco i giorni in ordine, con quello che c'e' scritto nei documenti:\n{_detto(giorni)}\n"
+                   "Rimanda la chiamata cosi': un titolo per ogni giorno, in quest'ordine, e sotto le ore, che cosa e i codici. Se invece va bene com'era, ripeti questa stessa chiamata: la prossima volta passa.")

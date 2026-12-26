@@ -36,11 +36,11 @@ _ALL_INGLESE = re.compile(rf"(?<![^\W\d_])(?P<n3>{_MESE})\.?\s{{1,2}}(?P<g3>[0-3
 _NON_CONTA = re.compile(r"\b(?:prenotat[oaie]|prenotazione (?:del|effettuata|fatta|ricevuta|confermata il)|data (?:di |della )?(?:prenotazione|emissione|stampa|acquisto|ordine)|emess[oaie]|emission\w*|stampat\w*|ordinat[oaie]|acquistat\w*|pagat[oaie]|saldat[oaie]|pagament\w*|(?:da )?pagare|saldo|acconto|caparra|scad\w*|"
                         r"ricevut[oa] il|sent\b|gesendet|envoyé|enviad[oa]|cancellazion\w*|cancellabil\w*|annulla\w*|disdett\w*|disdir\w*|rimbors\w*|nat[oa] (?:il|a)|nascita|valid\w* fino|entro\b|conferma (?:del|inviata)|inviat[oaie]|booked on|booking date|issued?|printed|purchased?|order(?:ed)? (?:on|date)|paid|payment|due\b|deposit|cancel\w*|refund\w*|"
                         r"birth|born|expir\w*|gebucht|ausgestellt|zahl\w*|storn\w*|geburt\w*|réservé le|émis|payé|paiement|annul\w*|naissance|reservado el|emitid\w*|pagad\w*|cancelac\w*|nacimiento)\b", _I)
-_E_LEI = re.compile(r"\b(?:check[ -]?in|arriv\w*|dal\b|dalle\b|inizi\w*|andata|ritiro|presa in consegna|data (?:del|della|di) (?:viaggio|partenza|arrivo|evento|visita|volo|spettacolo|concerto|servizio|soggiorno|fattura|documento|verbale|riunione)|"
+_E_LEI = re.compile(r"\b(?:check[ -]?in|arriv\w*|dal\b|dalle\b|inizi\w*|ingress\w*|entrata|entry|einfahrt|entrée|entrada|andata|ritiro|presa in consegna|data (?:del|della|di) (?:viaggio|partenza|arrivo|evento|visita|volo|spettacolo|concerto|servizio|soggiorno|fattura|documento|verbale|riunione)|"
                     r"arrival|from\b|start\w*|outbound|pick[ -]?up|departure date|travel date|date of (?:travel|visit|service)|invoice date|anreise|ankunft|hinflug|hinfahrt|abholung|beginn|vom\b|arrivée|aller\b|départ|du\b|llegada|ida\b|recogida|desde|chegada|entrada|retirada)", _I)
 _LA_DATA = re.compile(r"\b(?:data|date|datum|fecha|giorno|quando|when|on|day|tag|jour|d[ií]a)\b", _I)   # «Data: 3 agosto»: vale se non c'e' un «check-in» (in cima a una mail e' il giorno in cui l'hanno mandata)
 _PARTE = re.compile(r"\b(?:partenza|parte\b|volo|treno|traghetto|autobus|pullman|departs?|departure|flight|train|ferry|bus|abflug|abfahrt|zug|fähre|vol\b|bateau|salida|vuelo|tren|partida|voo)", _I)
-_FINE = re.compile(r"\b(?:check[ -]?out|ritorn\w*|riconsegn\w*|fine\b|rientr\w*|al\b|fino al?|return\w*|drop[ -]?off|end\b|until|till|to\b|abreise|rückflug|rückfahrt|rückgabe|bis\b|ende\b|retour|jusqu\w*|vuelta|devoluci\w*|hasta|regreso|volta\b|devolu\w*|até)", _I)
+_FINE = re.compile(r"\b(?:check[ -]?out|uscita|exit\b|ausfahrt|sortie|sa[ií]da|ritorn\w*|riconsegn\w*|fine\b|rientr\w*|al\b|fino al?|return\w*|drop[ -]?off|end\b|until|till|to\b|abreise|rückflug|rückfahrt|rückgabe|bis\b|ende\b|retour|jusqu\w*|vuelta|devoluci\w*|hasta|regreso|volta\b|devolu\w*|até)", _I)
 _SOLDI = re.compile(r"(?:€|\beuro?\b|\beur\b|\$|£)\s{0,2}(?P<a>\d{1,3}(?:[.,' ]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?!\d)|(?<![\d.,])(?P<b>\d{1,3}(?:[.,']\d{3})+(?:[.,]\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)\s{0,2}(?:€|\beuro\b|\beur\b|\$|£)", _I)
 _TOTALE = re.compile(r"\b(?:total[ei]?\w*|da pagare|importo|dovuto|a saldo|amount due|amount|grand total|gesamt\w*|summe|betrag|montant|à payer|importe|valor)\b", _I)
 _DAVANTI = re.compile(r"^\s*(?P<n>\d{1,3})(?P<s>\s?[-–_.)]\s?|\s{1,2})(?=\S)")
@@ -136,6 +136,24 @@ def data_di(testo: str, oggi: datetime.date | None = None) -> tuple[datetime.dat
     return (resto[0] if len(resto) == 1 else None), resto
 
 
+_UN_ORA = re.compile(r"(?<![\d.,:/€-])([01]?\d|2[0-3])[:.h]([0-5]\d)(?![\d%]|[.,:/]\d| ?(?:euro|€|kg|km|eur)\b)|\b(?:ore|alle|dalle|um|at|à|a las|às) ([01]?\d|2[0-3])\b(?![.,:/]\d)", _I)
+
+
+def ora_di(testo: str, giorno: datetime.date, oggi: datetime.date | None = None) -> tuple[int, int] | None:
+    """L'ora di quel giorno: accanto alla data, o nelle due righe sotto. «14 marzo, ore 8:30» viene prima di «14 marzo, dalle ore 15:00» (26/12/2026)."""
+    oggi, righe = oggi or datetime.date.today(), str(testo or "").splitlines()[:400]
+    for i, riga in enumerate(righe):
+        for da, g, _fine in _date(riga, oggi):
+            if g != giorno or _NON_CONTA.search(riga[:da]):
+                continue
+            for dopo in (riga[da:400], *(r[:200] for r in righe[i + 1:i + 3])):
+                if dopo != riga[da:400] and _date(dopo, oggi):   # li' comincia un altro giorno
+                    break
+                if m := _UN_ORA.search(re.sub(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}", " ", dopo)):
+                    return int(m[1] or m[3]), int(m[2] or 0)
+    return None
+
+
 def _valore(cifra: str) -> float:
     c = re.sub(r"[ ']", "", cifra)
     m = re.search(r"[.,](\d{1,2})$", c)
@@ -213,14 +231,28 @@ def sistema(stato: dict, a: dict, v: dict, file: list[str], chiesto="") -> tuple
                 dubbi[f] = tutte if testo is not None else None
         if not chiari:   # dentro non c'e' scritta nessuna data: come prima, quella del file
             return a, "", "" if not any(dubbi.values()) or _gia(stato, a) else _non_si_capisce(v, chiari, dubbi)
+    scelti, persi = "", []
     if dubbi:
         numeri = {f: int(m["n"]) for f, n in suoi.items() if (m := _DAVANTI.match(n)) and f in chiari}
         ordine = sorted(numeri, key=numeri.get)
         storti = [f"«{x}» ({_bella(chiari[x])}) prima di «{y}» ({_bella(chiari[y])})" for x, y in zip(ordine, ordine[1:]) if (chiari[x] > chiari[y]) != v["giu"] and chiari[x] != chiari[y]]
-        if (_gia(stato, a) or all(x is None and _guardata(stato, f) for f, x in dubbi.items())) and not storti:   # gliel'abbiamo detto (o la foto l'ha gia' guardata), e adesso ha deciso: l'ordine di quelli chiari torna
+        gia = _gia(stato, a)
+        if (gia or all(x is None and _guardata(stato, f) for f, x in dubbi.items())) and not storti and (numeri or proposti):   # gliel'abbiamo detto (o la foto l'ha gia' guardata), e adesso ha deciso: l'ordine di quelli chiari torna
             return {k: x for k, x in a.items() if k != "ordina"}, "", ""
-        return a, "", _non_si_capisce(v, chiari, dubbi) + (f" Nei tuoi numeri e' sbagliato: {'; '.join(storti[:4])}." if storti else "")
-    fila = sorted(chiari, key=lambda f: (chiari[f], _naturale(_senza(f, vecchia))), reverse=v["giu"])
+        con_date, persi = {f: x for f, x in dubbi.items() if x and v["per"] == "data"}, [f for f, x in dubbi.items() if not x or v["per"] != "data"]
+        if persi and not (gia and storti):   # di uno non c'e' niente da mettere in fila: lo decide lei, una volta. Se insiste coi numeri sbagliati (26/12/2026: sei volte di fila) si mettono a posto gli altri
+            return a, "", _non_si_capisce(v, chiari, dubbi) + (f" Nei tuoi numeri e' sbagliato: {'; '.join(storti[:4])}." if storti else "")
+        chiari |= {f: min(x) for f, x in con_date.items()}   # «ingresso il 14, uscita il 18»: comincia il 14, e lo si dice
+        scelti = "".join(f" Di «{f}» le date sono {len(x)} ({', '.join(map(_bella, x[:4]))}): ho preso la prima. Dillo all'utente." for f, x in list(con_date.items())[:4])
+    chiave = {f: (x, _naturale(_senza(f, vecchia))) for f, x in chiari.items()}
+    if v["per"] == "data":   # lo stesso giorno: prima quello delle 8:30, se di tutti si sa l'ora
+        ore = {f: ora_di(dentro_i_documenti._di(stato, f) or "", x) for f, x in chiari.items()}
+        chiave = {f: (x, ore[f] if all(ore[g] for g, y in chiari.items() if y == x) else (0, 0), _naturale(_senza(f, vecchia))) for f, x in chiari.items()}
+    fila = sorted(chiari, key=chiave.get, reverse=v["giu"])
+    for f in sorted(persi, key=lambda f: int((_DAVANTI.match(suoi.get(f, "")) or {"n": 999})["n"])):   # quelli senza data: dopo chi li precedeva nei numeri dell'AI
+        n_suo = int((_DAVANTI.match(suoi.get(f, "")) or {"n": 999})["n"])
+        prima = [i for i, g in enumerate(fila) if (m := _DAVANTI.match(suoi.get(g, ""))) and int(m["n"]) < n_suo]
+        fila.insert(max(prima) + 1 if prima else 0 if n_suo < 999 else len(fila), f)
     if len(fila) < 2:
         return a, "", ""
     come = _come(suoi, chiesto, len(fila))
@@ -229,9 +261,9 @@ def sistema(stato: dict, a: dict, v: dict, file: list[str], chiesto="") -> tuple
         return {k: x for k, x in a.items() if k != "ordina"}, "", ""
     nuova = {**{k: x for k, x in a.items() if k != "ordina"}, "cartella": nomi_da_esempio.cartella(a) or a.get("cartella"), "file": fila, "nomi": nuovi}
     perche = "in ordine alfabetico" if v["per"] == "nome" else ("nell'ordine delle date" if v["per"] == "data" else "nell'ordine degli importi") + " scritti dentro: ".replace("scritti", "scritte" if v["per"] == "data" else "scritti") + ", ".join(
-        f"«{n}» {_bella(chiari[f])}" for n, f in zip(nuovi[:20], fila))
+        f"«{n}» {_bella(chiari[f]) if f in chiari else 'senza data: messo dove l’avevi messo tu'}" for n, f in zip(nuovi[:20], fila))
     lasciati = [] if v["per"] == "nome" else senza
-    return nuova, f" (I numeri li ha messi l'app, {perche}." + (f" Senza niente di scritto da mettere in fila, e lasciati com'erano: {', '.join(f'«{f}»' for f in lasciati[:8])}." if lasciati else "") + " Nella risposta usa questi.)", ""
+    return nuova, f" (I numeri li ha messi l'app, {perche}.{scelti}" + (f" Senza niente di scritto da mettere in fila, e lasciati com'erano: {', '.join(f'«{f}»' for f in lasciati[:8])}." if lasciati else "") + " Nella risposta usa questi.)", ""
 
 
 def chiamata(cartella: str) -> dict:
