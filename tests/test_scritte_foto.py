@@ -200,6 +200,29 @@ for strana in ("nota.pdf", "non esiste.pdf"):
     (DOC / "nota.pdf").write_bytes(b"%PDF-1.4 rotto")
     ver(S.pagine_mute(DOC / strana) == {}, f"rovinato o sparito: niente, e niente errori ({strana})")
 
+# ---- chi disegna le pagine non c'e' (un Linux senza «poppler»): la scansione sta gia' dentro al PDF
+from app import pagine_pdf  # noqa: E402
+disegna = pagine_pdf._disegna
+
+
+def _senza_poppler(p, dove):
+    raise pagine_pdf.Errore("Su questo computer manca «poppler»")
+
+
+pagine_pdf._disegna = _senza_poppler
+e = leggi(stato("Leggi misto"), azione="leggi", file="Documenti/misto.pdf")
+ver("[Pagina 2, letta dall'immagine]\nFirmato Ugo Verdolini" in e and "Documento AX 5550163" in e, "senza poppler si legge lo stesso", e)
+misto(DOC / "solo foto.pdf", FIRMA, CARTA)
+e = leggi(stato("Leggi solo foto"), azione="leggi", file="Documenti/solo foto.pdf")
+ver("Firmato Ugo Verdolini" in e and "Documento AX 5550163" in e, "anche una scansione intera", e)
+w = PdfWriter()
+w.add_page(PdfReader(DOC / "solo foto.pdf").pages[0])
+w.add_page(PdfReader(DOC / "logo.pdf").pages[1])
+w.write(DOC / "a pezzi.pdf")
+e = leggi(stato("Leggi a pezzi"), azione="leggi", file="Documenti/a pezzi.pdf")
+ver("poppler" in e and "Firmato" not in e, "una pagina che da sola non dice tutto: si dice che cosa manca", e)
+pagine_pdf._disegna = disegna
+
 # ---- una cartella intera, un gruppo
 pulita()
 C = SC / "Scontrini"

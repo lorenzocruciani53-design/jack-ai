@@ -48,41 +48,61 @@ def senza_parole(quale) -> bool:
 def pagine_mute(p: Path, entro: float = 0) -> dict[str, str]:
     """Un PDF scritto, con dentro qualche pagina passata nello scanner (il contratto, e in fondo il documento firmato): {numero di pagina: che cosa c'e' scritto}, solo di quelle.
     {} = non ce ne sono, o qui non si possono leggere: il server lo dice lo stesso (attachments.pagine_mute)."""
-    from PIL import Image
     from pypdf import PdfReader, PdfWriter
-
-    from . import pagine_pdf
     try:
         letto = PdfReader(p)
         if letto.is_encrypted and not letto.decrypt(""):
             return {}
-        quali = [n for n, pagina in enumerate(letto.pages[:120], 1) if _figura_grande(pagina.get("/Resources")) and not (_caratteri(pagina.get("/Resources")) and (pagina.extract_text() or "").strip())][:MUTE]
+        quali = [n for n, pagina in enumerate(letto.pages[:120], 1) if _figure_grandi(pagina.get("/Resources")) and not (_caratteri(pagina.get("/Resources")) and (pagina.extract_text() or "").strip())][:MUTE]
         if not quali:
             return {}
         with tempfile.TemporaryDirectory(prefix="jack-scritte-", ignore_cleanup_errors=True) as cassetto:
-            solo, q, fogli, fuori = PdfWriter(), Path(cassetto) / "mute.pdf", Path(cassetto) / "fogli", {}
+            solo, q, fuori = PdfWriter(), Path(cassetto) / "mute.pdf", {}
             for n in quali:
                 solo.add_page(letto.pages[n - 1])
             solo.write(q)
-            fogli.mkdir()
-            for n, x in zip(quali, pagine_pdf._disegna(q, fogli)):
+            for n, im in zip(quali, _fogli(q, Path(cassetto) / "fogli")):
                 if entro and time.monotonic() > entro:
                     break
-                fuori[str(n)] = _una(_bianca(Image.open(x)))
+                fuori[str(n)] = _una(im)
             return {n: t for n, t in fuori.items() if t.strip()}
     except Exception:  # noqa: BLE001 - manca il lettore, o il PDF e' fatto male: le altre pagine si leggono lo stesso
         return {}
 
 
-def _figura_grande(risorse, livello: int = 0) -> bool:
-    """La pagina e' una foto di un foglio: una figura grande, e non un logo o una firma."""
+def _figure_grandi(risorse, livello: int = 0) -> int:
+    """Quante figure grandi ha la pagina (la foto di un foglio, e non un logo o una firma)."""
     r = risorse.get_object() if hasattr(risorse, "get_object") else risorse
-    dentro = r.get("/XObject") if r and livello <= 2 else None
-    for x in (dentro.get_object().values() if dentro else ()):
-        x = x.get_object()
-        if x.get("/Subtype") == "/Image" and int(x.get("/Width") or 0) * int(x.get("/Height") or 0) >= 150_000 or _figura_grande(x.get("/Resources"), livello + 1):
-            return True
-    return False
+    dentro = [x.get_object() for x in r["/XObject"].get_object().values()] if r and livello <= 2 and r.get("/XObject") else []
+    return sum(int(x.get("/Width") or 0) * int(x.get("/Height") or 0) >= 150_000 if x.get("/Subtype") == "/Image" else _figure_grandi(x.get("/Resources"), livello + 1) for x in dentro)
+
+
+def _fogli(q: Path, dove: Path):
+    """Le pagine di un PDF come foto, nell'ordine. Le disegna il sistema; dove non puo' (un Linux senza «poppler») si prende la scansione che sta dentro a ogni pagina."""
+    from PIL import Image
+
+    from . import pagine_pdf
+    dove.mkdir()
+    try:
+        return (_bianca(Image.open(x)) for x in pagine_pdf._disegna(q, dove))
+    except Exception:  # noqa: BLE001 - manca il programma che le disegna
+        from pypdf import PdfReader
+        pagine = PdfReader(q).pages
+        if not len(pagine) or any(_figure_grandi(p.get("/Resources")) != 1 for p in pagine):   # a strisce, o senza una scansione: le figure da sole non dicono tutto
+            raise
+        prima = _la_scansione(pagine[0])
+        return (prima if i == 0 else _la_scansione(p, "bianca") for i, p in enumerate(pagine))
+
+
+def _la_scansione(pagina, se_no: str = ""):
+    from PIL import Image
+    try:
+        im = max((x.image for x in pagina.images if x.image), key=lambda x: x.width * x.height)
+        return _bianca(im.rotate(-pagina.rotation, expand=True) if pagina.rotation % 360 else im)
+    except Exception:  # noqa: BLE001 - di un tipo che qui non si apre
+        if not se_no:
+            raise
+        return Image.new("L", (400, 400), "white")
 
 
 _NOTA_MUTE = re.compile(r"(?:La pagina|Le pagine) (?P<n>\d[\d, …]{0,200}?) (?:e' un'immagine|sono immagini)[^.\n]{0,160}\.")
@@ -149,8 +169,7 @@ def _pagine(p: Path, cassetto: Path):
             for pagina in letto.pages[:PAGINE]:
                 corto.add_page(pagina)
             corto.write(q)
-        (fogli := cassetto / "fogli").mkdir()
-        return (_bianca(Image.open(x)) for x in pagine_pdf._disegna(q, fogli)), tutte
+        return _fogli(q, cassetto / "fogli"), tutte
     if p.suffix.lower() in (".tif", ".tiff"):   # il fax, o lo scanner: una pagina per foglio
         im = Image.open(p)
         if (tutte := int(getattr(im, "n_frames", 1) or 1)) > 1:
