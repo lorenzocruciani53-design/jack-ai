@@ -122,6 +122,10 @@ _SCRIVE = re.compile(r"(?i)\b(?:scriv\w*|fa(?:i|mmi|cci|re|rmi|cciamo)|crea\w*|p
 
 
 # «L'elenco è opere.xlsx, nella cartella Mostra»: dice dov'e' un file, non dove metterlo.
+# «È nei Documenti, in Fatture», «Sta sul desktop, in Varie»: dice dove sono, e li' non ci va niente. Con «la fattura Bellini mettila in Pagate» faceva due cartelle, la richiesta diventava «metti in ordine», e l'app
+# spostava da sola tutte e tre le fatture (26/12/2026).
+_E_LI = re.compile(r"(?i)^\W{0,4}(?:(?:l[oaie]|ce\s(?:l['’]|l[ie]\s)?)\s?)?(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|trovi|ho|abbiamo|it['’]?s|it is|they(?: are|['’]re)|is|are|ist|sind|liegt|liegen|est|sont|c['’]est|está|están|estão|fica|ficam)(?!\w)")
+_SI_MUOVE = re.compile(r"(?i)\b(?:va|vanno|vad\w+|andr\w+|(?:ri)?mett\w*|spost\w*|infil\w*|finis\w*|archivi\w*|raccogl\w*|raggrupp\w*|sistem\w*|divid\w*|separ\w*|smist\w*|da\s(?:tenere|buttare)|move|put|goes?)\b")
 _STA_LI = re.compile(r"(?i)(?<!\w)(?:è|e['’]|sta|stanno|sono|si trova(?:no)?|c['’]è|trovi|is|are|ist|sind|est|sont|está|están|estão)(?!\w)(?:(?!\b(?:va\b|vanno|spost\w*|mett\w*|move|put)\b)[^;!?\n]){0,80}\.(?:txt|docx?|xlsx?|pdf|md|csv|ods|odt|pptx?|jpe?g|png|zip)\b")
 
 
@@ -178,6 +182,8 @@ def _regole(chiesto: str) -> tuple[dict, ...]:
         nome = " ".join((m["a"] or m["b"] or "").split()).strip(" .,'’")
         prima = testo[fine:m.start()]
         che = re.split(r"[;:!?\n]|\.(?=\s|$)", prima)[-1]
+        if _E_LI.match(che) and not _SI_MUOVE.search(che):
+            continue
         if _RIPRENDE.match(che) and (x := re.search(r"([^;:!?\n.]{3,200}):[^:]*$", prima)):   # «italiano e storia le ho finite: mettile in Finite»
             che = x[1]
         if not nome or _NON_CARTELLE.match(nome):
@@ -273,8 +279,9 @@ def _regola(nome: str, che: str, prima: str, dopo: str) -> dict | None:
         scelte = comuni
     if not scelte and not tipo and not spiegati:
         scelte = [_radice(p) for p in del_nome if not _di_un_tipo(p)]
+    stringe = [] if tutto or spiegati or sue else _che_stringe(che, scelte)
     return {"in": nome, "parole": list(dict.fromkeys(scelte)), "nome": [_radice(p) for p in del_nome if not _di_un_tipo(p)], "tipo": tipo, "tutto": tutto, "resto": False, "detto": " ".join(prima.split()).strip(" ,.")[-160:],
-            "stringe": [] if tutto or spiegati or sue else _che_stringe(che, scelte)}
+            "stringe": stringe, "di_chi": [s for s in stringe if s in nomi_propri]}
 
 
 # Quello che sta prima di «le bolle», in «mi servirebbe che le bolle finissero in Bolle»
@@ -457,6 +464,18 @@ def _giusta(regola: dict, nome: str, cartella: set[str]) -> bool:
     return (not any(p.startswith(r) for r in quali for p in pezzi) or any(p.startswith(r) and len(p) - len(r) <= 3 for r in quali for p in pezzi)) and all(r in cartella or _ha(pezzi, intero, r) for r in regola["stringe"])
 
 
+def _di_un_altro(regola: dict, nome: str, testo: str, cartella: set[str]) -> bool:
+    """«La fattura Bellini in Pagate», e «fattura Marchetti febbraio.txt»: Bellini non c'e' nel nome e nemmeno dentro. Non e' la sua, e resta dov'e': prima finiva fra quelle «da guardare», poi nelle chiamate pronte, e la
+    spostava l'app (27/12/2026). Finche' non e' stata aperta non e' di nessuno: cosi' viene aperta, e se dentro c'e' scritto Bellini entra.
+    Vale per i nomi propri. «I contratti firmati»: firmato puo' esserlo anche senza che ci sia scritto, e si continua a chiedere."""
+    chi = [s for s in regola.get("di_chi") or () if s not in cartella]
+    if not chi:
+        return False
+    intero = liscio(nome.rpartition(".")[0] or nome)
+    pezzi, scritte = re.findall(r"[^\W\d_]+", intero), set(re.findall(r"[^\W\d_]+", liscio(testo[:20_000])))
+    return any(not _ha(pezzi, intero, s) and not any(p.startswith(s) for p in scritte) for s in chi)
+
+
 def _nel_resto(resto: dict, nome: str) -> bool:
     """«Le altre in Varie» sono le altre bollette, se parlava di bollette: questa lo e'?"""
     from . import cose_insieme
@@ -496,7 +515,7 @@ def dividi(chiesto, file: list[str], testi: dict | None = None, cartella: str = 
             piano.setdefault(prima_di_tutte[f], []).append(f)
             sicuri.append(f)
             continue
-        voti = {r["in"]: _livello(r, f, str(testi.get(f) or "")) for r in regole_ if not r["resto"]}
+        voti = {r["in"]: 0 if _di_un_altro(r, f, str(testi.get(f) or ""), sue) else _livello(r, f, str(testi.get(f) or "")) for r in regole_ if not r["resto"]}
         meglio = max(voti.values(), default=0)
         dove = [c for c, v in voti.items() if v == meglio] if meglio else []
         if len(dove) == 1:

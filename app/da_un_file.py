@@ -40,7 +40,7 @@ _E_LA_META = re.compile(r"(?i)\b(?:salv|mett|registr|esport|scrivi|save|store|pu
 
 
 # «…di hotel.txt in albergo.txt»: il secondo e' quello nuovo.
-_DA_UNO_ALL_ALTRO = re.compile(r"(?i)[»\"”]?\s+(?:in|into|to|nel|su|as|come|als|en|dans|em)(?:\s+(?:un|a|an|the|il))?(?:\s+(?:nuovo|new))?(?:\s+(?:file|documento))?\s+[«\"“„]?")
+_DA_UNO_ALL_ALTRO = re.compile(r"(?i)[»\"”]?\s{1,4}(?:in|into|to|nel|su|as|come|als|en|dans|em)(?:\s{1,4}(?:un|a|an|the|il))?(?:\s{1,4}(?:nuovo|new))?(?:\s{1,4}(?:file|documento))?\s{1,4}[«\"“„]?")
 
 
 # «In giro di dicembre.txt c'e' quello che ha venduto ognuna»: una preposizione puo' stare dentro al nome, che allora comincia prima (26/12/2026: l'app cercava «dicembre.txt», e non c'era).

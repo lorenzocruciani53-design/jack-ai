@@ -22,7 +22,9 @@ QUATTRO = [*GIUSTE, VOCE(*CF.SETTE[3])]
 for nome, a, si in (
         ("parentesi e virgolette", {"formato": "word", "titolo": "Lettera", "sezioni": ROTTE}, True), ("titoli vuoti", {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": ""}, {"titolo": "", "testo": " "}]}, True),
         ("niente", {"formato": "pdf", "titolo": "Lettera"}, True), ("solo i nomi dei campi", {"formato": "testo", "titolo": "x", "sezioni": [{"titolo": "Titolo", "testo": "testo"}]}, True),
-        ("due parole", {"formato": "word", "titolo": "x", "sezioni": [{"titolo": "", "testo": "Cordiali saluti"}]}, True), ("una lettera", CF.lettera_acero(*GIUSTE), False),
+        ("due parole", {"formato": "word", "titolo": "x", "sezioni": [{"titolo": "", "testo": "Cordiali saluti"}]}, False), ("una lettera", CF.lettera_acero(*GIUSTE), False),
+        ("una ricetta corta", {"formato": "pdf", "titolo": "Carbonara", "sezioni": [{"titolo": "", "testo": "Uova e guanciale."}]}, False), ("una parola", {"formato": "testo", "titolo": "x", "sezioni": [{"titolo": "", "testo": "Chiuso"}]}, False),
+        ("un numero", {"formato": "testo", "titolo": "x", "testo": "42"}, False),
         ("tre parole", {"formato": "word", "titolo": "x", "sezioni": [{"titolo": "", "testo": "Pane, latte, uova"}]}, False), ("un totale", {"formato": "word", "titolo": "x", "sezioni": [{"titolo": "", "testo": "Totale: 132,75"}]}, False),
         ("una tabella", {"formato": "word", "titolo": "x", "tabella": [["Voce", "Euro"], ["Vernice", 12], ["Pennelli", 7]]}, False), ("il testo tutto in una riga", {"formato": "word", "titolo": "x", "sezioni": "Gentile signora, le scrivo per il corso."}, False),
         ("un foglio Excel: non e' cosa sua", {"formato": "excel", "titolo": "x", "sezioni": ROTTE}, False), ("niente formato", {"titolo": "x", "sezioni": ROTTE}, False), ("non e' un dizionario", "x", False)):
@@ -32,6 +34,7 @@ for nome, a, si in (
 s, lettera = {}, CF.lettera_acero(*QUATTRO)
 ver(L.al_posto(s, {"formato": "word", "titolo": "Lettera", "sezioni": ROTTE})[2].startswith("NON CREATO") and "sezioni" in L.al_posto(s, {"formato": "word", "titolo": "Lettera", "sezioni": ROTTE})[2], "vuota, e prima niente: non si crea, e si dice come si fa")
 ver(L.al_posto(s, lettera) == (lettera, "", ""), "una lettera vera passa com'e'")
+ver(L.al_posto({}, {"formato": "pdf", "titolo": "Vuoto"}) == ({"formato": "pdf", "titolo": "Vuoto"}, "", ""), "non ha mandato niente: lo dice chi crea il file, con le sue parole")
 L.tieni(s, lettera)
 a, nota, no = L.al_posto(s, {"formato": "word", "titolo": "Lettera", "sezioni": ROTTE, "cartella": "Documenti/Attestati"})
 ver(a["sezioni"] == lettera["sezioni"] and a["titolo"] == lettera["titolo"] and a["cartella"] == "Documenti/Attestati" and "ripreso" in nota and not no, "vuota, e quella di prima era stata fermata: si riprende quella", (a, nota, no))
