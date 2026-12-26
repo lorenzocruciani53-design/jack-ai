@@ -5,7 +5,10 @@ attaccato al vecchio e «ho cambiato il numero». I controlli di fine_lavoro con
 richiesta accanto a quello che aveva risposto il computer. E' quello che si chiede qui, a parte e senza la chiacchierata di mezzo: chi ha fatto il lavoro si crede.
 
 Una domanda corta, una volta sola, e solo quando c'era da cambiare qualcosa sul computer. Se manca un pezzo Jack ha un altro giro per finirlo; se il controllo si sbaglia, ripete la
-risposta. Se l'AI non risponde si va avanti come prima: non ferma mai niente."""
+risposta. Se l'AI non risponde si va avanti come prima: non ferma mai niente.
+
+Una seconda volta solo se dopo la prima ha cambiato altro sul computer, e mai una terza (26/12/2026): quel giro in piu' non lo riguardava nessuno, e nei lavori provati con le AI vere su 44
+ritoccati dopo il primo sguardo 38 erano ancora sbagliati."""
 from __future__ import annotations
 
 import json
@@ -131,9 +134,15 @@ def ammette(risposta: str) -> bool:
     return bool(_NON_RIUSCITO.search(prima)) and not _NON_SERVIVA.search(prima)
 
 
+def _cambiati(stato: dict) -> int:
+    """Quante cose sono cambiate sul computer finora."""
+    return sum(_ha_cambiato(*f) for f in stato.get("fatti_pc") or ())
+
+
 def serve(stato: dict, risposta) -> bool:
     """C'era da fare qualcosa sul computer, qualcosa e' cambiato, e sta per dire che e' andata bene."""
-    if stato.get("controllo_finale") or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or stato.get("programma_che_manca"):
+    gia = stato.get("controllo_finale")   # quante cose erano cambiate al primo sguardo; True = non se ne fanno altri
+    if gia is True or gia and _cambiati(stato) <= gia or not stato.get("sul_pc") or stato.get("schermo_fermato") or stato.get("detto_no") or stato.get("modo") == "piano" or stato.get("programma_che_manca"):
         return False
     if not isinstance(risposta, str) or not risposta.strip() or azioni_pc.domanda_vera(risposta) or ammette(risposta):
         return False
@@ -201,7 +210,8 @@ async def guarda(stato: dict, risposta, chiedi) -> str:
     if not serve(stato, risposta):
         return ""
     from . import ultimo_clic
-    stato["controllo_finale"], detto, certo = True, "", ultimo_clic.fatto_certo(stato)   # una volta sola per richiesta
+    detto, certo = "", ultimo_clic.fatto_certo(stato)
+    stato["controllo_finale"] = True if stato.get("controllo_finale") else _cambiati(stato)   # una volta sola per richiesta; una seconda se dopo cambia altro, e poi basta
     try:
         detto = manca(await chiedi(domanda(estranei.chiesto(stato), stato["fatti_pc"], risposta, stato.get("richiesta_intera") or "", stato.get("fatti_prima") or (), certo)))
     except Exception as exc:  # noqa: BLE001 - un controllo in piu' non deve mai far cadere un lavoro gia' fatto

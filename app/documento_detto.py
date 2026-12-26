@@ -6,10 +6,13 @@ scritto «ho spostato l'appuntamento» senza averla toccata. Qui:
 - nominati():  i documenti detti per nome, quando serve quello che c'e' scritto dentro (non per spostarli, stamparli o mandarli);
 - ricorda():   a risposta finita, quali documenti sono stati letti in quella chat (solo il nome e le parole, in memoria, per due ore);
 - ripresi():   risponde a una domanda di Jack, o parla ancora di quello che c'e' in uno di quelli: si rilegge, perche' intanto puo' essere cambiato;
-- subito():    la chiamata che li apre. La fa l'app, prima di tutto il resto.
+- subito():    la chiamata che li apre. La fa l'app, prima di tutto il resto;
+- col_nome_vero(): «In giro di dicembre.txt c'e'…»: il nome puo' cominciare prima, e quale c'e' davvero lo sa il computer. Se ci sono «dicembre.txt» e «giro di dicembre.txt» vince quello scritto per intero nella
+  richiesta. Solo per leggere, o per cambiare qualcosa dentro a quel file: per cestinare, spostare o scrivere sopra un nome incerto non si usa mai.
 Sta sul server: vale per ogni computer."""
 from __future__ import annotations
 
+import json
 import re
 import time
 
@@ -63,6 +66,74 @@ def nominati(chiesto) -> list[str]:
         dove = "" if re.search(r"[\\/]", nome) else da_un_file._dove_sta(c, inizio, fine)
         fuori.append(f"{dove}/{'' if sicuro else '*'}{nome}" if dove else nome if sicuro else f"*{nome}")
     return list(dict.fromkeys(fuori))[:MASSIMO + 1]
+
+
+COL_NOME_VERO = ("leggi", "foglio", "cambia_testo", "sposta_righe", "traduci", "correggi", "riscrivi")
+_INCERTO = re.compile(r"(?:(?P<dove>[^*?\n]{1,200})[\\/])?\*(?P<nome>[^*?\\/\n]{1,120}\.\w{2,5})")
+
+
+def _pezzo(percorso: str, n: int = -1) -> str:
+    """L'ultimo pezzo di un percorso, o quello prima, senza accenti e maiuscole."""
+    pezzi = re.split(r"[\\/]", percorso)
+    return " ".join(liscio(pezzi[n]).split()) if len(pezzi) >= -n else ""
+
+
+def _scritto_intero(percorso: str, chiesto: str, n: int = -1) -> bool:
+    """Quel nome, dal principio alla fine, sta scritto nella richiesta?"""
+    nome = _pezzo(percorso, n)
+    return bool(nome) and re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", " ".join(liscio(chiesto).split())) is not None
+
+
+def _di_questi(trovati: list[str], chiesto: str) -> list[str]:
+    """Fra quelli che finiscono cosi': quello col nome scritto per intero nella richiesta (il piu' lungo), poi quello nella cartella che ha nominato. Se ne restano due non si sa qual e'."""
+    interi = [p for p in trovati if _scritto_intero(p, chiesto)]
+    piu = max((len(_pezzo(p)) for p in interi), default=0)
+    restano = [p for p in interi if len(_pezzo(p)) == piu] or trovati
+    return [p for p in restano if len(re.split(r"[\\/]", p)) > 2 and _scritto_intero(p, chiesto, -2)] or restano if len(restano) > 1 else restano
+
+
+async def veri(file: str, chiesto, chiedi) -> list[str]:
+    """«Documenti/*dicembre.txt» -> [«Documenti/Macchinette/giro di dicembre.txt»]: uno, se si sa qual e'. [] = non c'e', o non e' un nome detto a meta'."""
+    if not (m := _INCERTO.fullmatch(str(file))):
+        return []
+    for dove in dict.fromkeys((m["dove"] or "", "")):
+        esito = await chiedi({"azione": "cerca", "cerca": f"*{m['nome']}", "tempo": 3, **({"cartella": dove} if dove else {})})
+        if trovati := [p for p in re.findall(r"(?m)^- ([^\n]{1,400}?) — ", str(esito.get("testo") or "")[:60_000]) if p.lower().endswith(m["nome"].lower())]:
+            return _di_questi(list(dict.fromkeys(trovati)), str(chiesto or "")[:6000])
+    return []
+
+
+async def col_nome_vero(stato: dict, azione: str, a: dict, chiedi) -> str:
+    """Mette in «file» il nome vero dei file detti a parole. Torna perche' non si puo' fare: da leggere se ne leggono anche due, ma per cambiarci qualcosa dentro deve essere uno."""
+    file = [str(f) for f in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+    if azione not in COL_NOME_VERO or a.get("cartella") or not any("*" in f for f in file):
+        return ""
+    chiesto, nuovi = estranei.intera(stato), []
+    incerti = _incerti(chiesto)
+    for f in file:
+        m = _INCERTO.fullmatch(f)
+        quali = await veri(f, chiesto, chiedi) if m and m["nome"].lower() in incerti and len(file) <= MASSIMO else []   # «*.pdf» e «*fattura*» dell'AI sono gruppi, e restano com'erano
+        if len(quali) != 1 and m and m["nome"].lower() in incerti and azione not in ("leggi", "foglio"):
+            return (f"NON FATTO: di file che finiscono per «{m['nome']}» ce ne sono {len(quali)}: {', '.join(quali[:6])}. Se non sai quale, chiedilo all'utente; se lo sai, rifai la chiamata col percorso intero." if quali else
+                    f"NON FATTO: «{m['nome']}» non lo trovo. Cercalo con pc_file_leggi {json.dumps({'azione': 'cerca', 'cerca': m['nome'].rpartition('.')[0]}, ensure_ascii=False)}, e rifai la chiamata col percorso intero.")
+        if len(quali) == 1 and azione in ("traduci", "correggi", "riscrivi") and lavoro_pc._SOSTITUISCI.search(chiesto) and not _scritto_intero(quali[0], chiesto):   # al posto dell'originale: il nome dev'essere proprio quello
+            return f"NON FATTO: l'utente lo vuole al posto dell'originale, e il file che c'e' si chiama «{quali[0]}», non come l'ha scritto lui. Chiedigli se e' quello; se dice di si', rifai la chiamata col percorso intero."
+        nuovi += quali if len(quali) == 1 or azione == "leggi" and 1 < len(quali) <= 3 else [f]
+    a["file"] = list(dict.fromkeys(nuovi))
+    return ""
+
+
+def _incerti(chiesto) -> set[str]:
+    return {re.split(r"[\\/]", n)[-1].lower() for n, sicuro, *_x in da_un_file.nomi(chiesto) if not sicuro}
+
+
+async def tagliato(stato: dict, a: dict, chiedi) -> list[str]:
+    """L'AI ha scritto «dicembre.txt», che non c'e': l'utente aveva detto «giro di dicembre.txt». Il percorso vero, se e' uno solo."""
+    file = [a["file"]] if isinstance(a.get("file"), str) else list(a.get("file") or [])
+    nome = re.split(r"[\\/]", str(file[0]))[-1] if len(file) == 1 else ""
+    if not nome or "*" in nome or nome.lower() not in _incerti(estranei.intera(stato)):
+        return []
+    return quali if len(quali := await veri(f"*{nome}", estranei.intera(stato), chiedi)) == 1 else []
 
 
 # «Nell'agenda di gennaio, quella nei Documenti, sposta Marini alle 17»: il nome non e' scritto come un file, ma si capisce. L'AI ha spostato due volte il file, invece della riga (26/12/2026).

@@ -506,6 +506,15 @@ def _ne_parla(chiesto: str, file: str) -> bool:
     return bool(_DI_UN_FOGLIO.search(chiesto)) or dentro(chiesto) or any(p[:5] in sue for p in re.findall(r"[^\W\d_]{4,}", chiesto.lower()))
 
 
+RIGA_PER_RIGA = "\nSi riempie senza aprirlo e senza rifarlo:"   # accanto a com'e' fatto c'e' gia' la chiamata con tutte le righe da riempire (valori_mancanti.prima_occhiata)
+
+
+def _le_sue(chiesto, file: str, com_e: str) -> list[str]:
+    """Le chiamate per quel foglio: quella con tutte le righe, se c'e'."""
+    righe = com_e.partition(RIGA_PER_RIGA)[2]
+    return [r[2:] for r in righe.splitlines() if r.startswith("- ")] if righe else chiamate(chiesto, file, com_e)
+
+
 def pronte(chiesto, fogli: dict | None) -> str:
     """In fondo alla sua richiesta: com'e' fatto il foglio di cui parla, e come si cambia. "" = non ne parla, o non c'e'."""
     if not fogli or not isinstance(chiesto, str):
@@ -513,7 +522,7 @@ def pronte(chiesto, fogli: dict | None) -> str:
     pezzi = []
     for file, com_e in [x for x in fogli.items() if _ne_parla(chiesto[:6000], x[0])][:3]:
         pezzi.append(f"«{file}» c'e' gia', ed e' fatto cosi'. {com_e}")
-        if "\nQUELLO CHE HA DETTO L'UTENTE" not in com_e and dentro(chiesto) and (cc := chiamate(chiesto, file, com_e)):   # le caselle dette ci sono gia', una per una (caselle_dette.py)
+        if "\nQUELLO CHE HA DETTO L'UTENTE" not in com_e and RIGA_PER_RIGA not in com_e and dentro(chiesto) and (cc := chiamate(chiesto, file, com_e)):   # le caselle dette ci sono gia', una per una (caselle_dette.py)
             pezzi.append("Si cambia senza aprirlo e senza rifarlo:\n" + "\n".join(f"- {c}" for c in cc))
     return "\n".join(pezzi)
 
@@ -563,6 +572,6 @@ def manca(stato: dict, chiesto: str) -> str:
     nomi = {re.split(r"[\\/]", n)[-1].lstrip("*").lower() for n in nominati(chiesto)}
     for file, com_e in visti.items():
         corto = re.split(r"[\\/]", file)[-1].lower()
-        if (not nomi or any(corto.endswith(n) for n in nomi)) and (cc := chiamate(chiesto, file, com_e)):
+        if (not nomi or any(corto.endswith(n) for n in nomi)) and (cc := _le_sue(chiesto, file, com_e)):
             return f"Il foglio «{file}» non e' cambiato: dentro e' ancora com'era. Adesso:\n" + "\n".join(cc) + "\nSe invece non si puo' fare, di' all'utente che il foglio non l'hai cambiato e perche'."
     return ""
