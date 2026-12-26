@@ -311,6 +311,3 @@ def restano(stato: dict, risposta: str, chiesto) -> str:
     return (f"In «{re.split(r'[/]', documento.replace(chr(92), '/'))[-1]}» ci sono altre righe come quelle che hai riportato, e queste non le hai messe: " + "; ".join(f"«{r}»" for r in mancano[:12])
             + ". Se l'utente le voleva mettile adesso, tutte; se le ha escluse lui, rispondi dicendo quali non hai messo e perche'.")
 
-
-def come_leggerlo(fonte_: dict) -> str:
-    return "pc_file_leggi " + json.dumps(fonte_, ensure_ascii=False)
