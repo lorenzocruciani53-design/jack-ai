@@ -480,8 +480,11 @@ _NUDO = r"(?P<{0}e>(?!(?:e|ed|o|and|und|et|y)\b)[^\s,;:!?«»\"“”]+(?:(?<!\.
 _COL_NOME = re.compile(r"\b(?:(?:col|con il|con|dandogli il|dagli il|d[aà]gli come|with the|with|mit dem|mit|unter dem|sous le|avec le|avec|con el|com o|com)\s+(?:nome|titolo|name|filename|title|namen|dateinamen|nom|nombre|t[íi]tulo)\b"
                        r"(?:\s+(?:di|del|do|de|of)\s+(?:file|arquivo|archivo|fichier))?|chiama(?:lo|la)|intitola(?:lo|la)|(?:call|name) it|save it as|nenn\w*\s+(?:es|sie|ihn)|appelle-l[ea]|ll[áa]mal[oa]|chama-[oa])"
                        r"\s{0,3}+:?\s{0,3}+(?:" + _FRA_VIRGOLETTE.format("x") + "|" + _NUDO.format("x") + ")", _I)
-# «Salvala come «Disdetta 2026»»: solo fra virgolette, perche' «salvalo come PDF» e «come l'altra volta» non sono nomi.
-_SALVA_COME = re.compile(r"\b(?:salva(?:l[oaie]|ndol[oaie])?|save (?:it|this|that)|speicher\w*(?: (?:es|sie|ihn))?|enregistre(?:-l[ea])?|gu[aá]rdal[oa]|salve)\s+(?:come|as|als|sous|como)\s+" + _FRA_VIRGOLETTE.format("x"), _I)
+# «Salvala come «Disdetta 2026»», anche col posto in mezzo («salvala sul desktop come «…»»): solo fra virgolette o col suo tipo («soci 2027.xlsx»), perche' «salvalo come PDF» e
+# «come l'altra volta» non sono nomi.
+_SALVA_COME = re.compile(r"\b(?:salva(?:me|te|ce)?(?:l[oaie]|ndol[oaie])?|save (?:it|this|that)|speicher\w*(?: (?:es|sie|ihn))?|enregistre(?:-l[ea])?|gu[aá]rdal[oa]|salve)"
+                         r"(?:\s{1,3}(?:sul|sulla|nel|nella|nei|negli|nelle|in|on|to|into|auf|im|sur|dans|en|no|na)\s[^\n.,;:!?«»\"“”„]{1,40}?)?\s{1,3}(?:come|as|als|sous|como)\s{1,3}(?:"
+                         + _FRA_VIRGOLETTE.format("x") + r"|(?P<xf>[^\s,;:!?«»\"“”„/\\.]{1,40}(?:\s[^\s,;:!?«»\"“”„/\\.]{1,40}){0,5}\.(?:docx?|xlsx?|pptx?|pdf|txt|csv|md|odt|ods|rtf|html?|png|jpe?g))\b)", _I)
 _SOSTITUISCI = re.compile(r"(?<!non )(?<!not )(?<!don't )\b(?:sostituisci(?:l[oa])?|sovrascrivi(?:l[oa])?|rimpiazza(?:l[oa])?|overwrite|replace (?:it|the (?:old|existing)|that)|[üu]berschreib\w*|ersetz\w*|"
                           r"remplace(?:-l[ea])?|[ée]crase(?:-l[ea])?|reempl[áa]zal[oa]|sobrescr[íi]b\w*|substitu[ai]\w*)\b", _I)
 

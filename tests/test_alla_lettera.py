@@ -155,7 +155,11 @@ tutti([("Scrivi una lettera al comune e salvala sul desktop col nome lettera com
 _nome = lambda t: N.nome(t, "TITOLO", ".docx")  # noqa: E731
 tutti([("Scrivi una lettera al comune e salvala sul desktop col nome lettera comune", "lettera comune.docx"), ("Crea una lettera col nome del cliente in alto e mettila nei Documenti", "TITOLO.docx"),
        ("Scrivi in Word una lettera col nome Mario Rossi in fondo e mettila nei Documenti", "TITOLO.docx"), ("Fammi in Excel una tabella col nome, il cognome e l'età, e mettila nei Documenti", "TITOLO.docx"),
-       ("Fammi un Word nei Documenti con titolo Bilancio 2026", "Bilancio 2026.docx"), ("Crea un Word con il testo che hai scritto prima e chiamalo prova", "prova.docx")], _nome, "come si chiama")
+       ("Fammi un Word nei Documenti con titolo Bilancio 2026", "Bilancio 2026.docx"), ("Crea un Word con il testo che hai scritto prima e chiamalo prova", "prova.docx"),
+       ("Scrivi una disdetta della palestra e salvala sul desktop come «Disdetta palestra»", "Disdetta palestra.docx"), ('Scrivi una lettera e salvamela nei Documenti come "lettera zia"', "lettera zia.docx"),
+       ("Write a letter and save it on my desktop as «Gym letter»", "Gym letter.docx"), ("Fammi il riassunto e salvalo come riassunto storia.docx sul desktop", "riassunto storia.docx"),
+       ("Speichere es auf dem Desktop als „Kündigung“", "Kündigung.docx"), ("Fammi una lettera e salvala sul desktop come pdf", "TITOLO.docx"), ("Fammi una lettera e salvala sul desktop come l'altra volta", "TITOLO.docx"),
+       ("Fammi una lettera e salvala nei documenti come bozza", "TITOLO.docx"), ("Salvala sul desktop. Come «bozza» va bene?", "TITOLO.docx")], _nome, "come si chiama")
 
 # ------------------------------------------------------------------ i programmi che si aprono da soli: proprio quello
 tutti([("Teams", "Microsoft Teams", 2), ("Teams", "MSTeams", 2), ("Teams", "Steam", 0), ("Word", "1Password", 0), ("Drive", "OneDrive", 1), ("One Drive", "OneDrive", 3), ("Google Drive", "OneDrive", 0), ("Password", "1Password", 1), ("Steam Link", "Steam", 1),
