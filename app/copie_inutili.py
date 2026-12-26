@@ -183,8 +183,15 @@ def _lo_stesso(stato: dict, prima: set[str], adesso: set[str], foglio: bool, chi
     return bool(comuni) and bool(comuni & _valori(" ".join([str(chiesto or "")[:10_000], *(str(t)[:4000] for t in list((stato.get("documenti_letti") or {}).values())[:40])])))
 
 
-def _titoli_diversi(uno: str, altro: str) -> bool:
-    """«Relazione 2025» e «Relazione 2026», «Disdetta palestra» e «Richiesta rimborso palestra»: ognuno dice una cosa che l'altro non dice."""
+_UN_ALTRO = re.compile(r"\b(?:altr[oaie]|second[oaie]|another|other)\b", re.IGNORECASE)
+
+
+def _titoli_diversi(uno: str, altro: str, foglio: bool) -> bool:
+    """«Relazione 2025» e «Relazione 2026», «Disdetta palestra» e «Richiesta rimborso palestra»: ognuno dice una cosa che l'altro non dice. «Conti» e «Altri conti»: lo dice il titolo che e' un altro."""
+    if bool(_UN_ALTRO.search(uno[:200])) != bool(_UN_ALTRO.search(altro[:200])):
+        return True
+    if foglio and not (re.search(r"\d", uno) and re.search(r"\d", altro)):   # «Preventivi» e «Confronto»: lo stesso foglio si chiama in tanti modi, e lo dicono le righe
+        return False
     numeri = [set(re.findall(r"\d+", t[:200])) for t in (uno, altro)]
     parole = [{p[:5] for p in re.findall(r"[^\W\d_]{3,}", liscio(t[:200])) if p not in _QUALUNQUE} for t in (uno, altro)]
     return any(bool(a - b) and bool(b - a) for a, b in (numeri, parole))
@@ -200,13 +207,14 @@ def quale(stato: dict, tipo: str, argomenti: dict, uno: bool, chiesto="") -> str
     adesso, foglio = _dentro(argomenti), any(x in tipo for x in _E_UN_FOGLIO)
     for k in reversed(list(creati)):
         vecchio = "" if k == f"{tipo} None" else k[len(tipo) + 1:]
-        if k.startswith(f"{tipo} ") and not (_titoli_diversi(vecchio, titolo) and (not foglio or re.search(r"\d", vecchio) and re.search(r"\d", titolo))) and _lo_stesso(stato, creati[k], adesso, foglio, chiesto, False):
+        if k.startswith(f"{tipo} ") and not _titoli_diversi(vecchio, titolo, foglio) and _lo_stesso(stato, creati[k], adesso, foglio, chiesto, False):
             argomenti["titolo"] = vecchio
-            fuori = stato.get("righe_senza_posto") or {}   # chi manca nel foglio (una_riga_ognuno.py): vale quello di adesso, col nome di prima
-            if chi := fuori.pop(titolo, None):
-                fuori[vecchio] = chi
-            else:
-                fuori.pop(vecchio, None)
+            for note in ("righe_senza_posto", "righe_di_troppo"):   # chi manca nel foglio (una_riga_ognuno.py): vale quello di adesso, col nome di prima
+                fuori = stato.get(note) or {}
+                if chi := fuori.pop(titolo, None):
+                    fuori[vecchio] = chi
+                else:
+                    fuori.pop(vecchio, None)
             return k
     return chiave
 

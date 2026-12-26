@@ -148,6 +148,9 @@ DUE = {
     "un foglio con altre righe": ("Fammi un foglio Excel con le spese", ("Spese casa", [["Mese", "Che cosa", "Euro"], ["Gennaio", "Luce", 50], ["Febbraio", "Luce", 60]]), ("Spese ufficio", [["Mese", "Che cosa", "Euro"], ["Gennaio", "Luce", 210], ["Febbraio", "Luce", 190]]), EXCEL),
     "un foglio per un altro anno": ("Fammi un foglio Excel con le spese", ("Spese 2025", [["Cosa", "Euro"], ["Luce", 80], ["Gas", 120]]), ("Spese 2026", [["Cosa", "Euro"], ["Luce", 80], ["Gas", 120]]), EXCEL),
     "un foglio per ogni mese": ("Fammi un foglio Excel per ogni mese", ("Turni gennaio", PREV), ("Turni", PREV), EXCEL),
+    "il titolo dice che e' un altro": ("Fammi un file coi conti", ("Conti", PREV), ("Altri conti", PREV), EXCEL),
+    "una seconda lettera, uguale": ("Scrivimi la disdetta della palestra Olimpia, tessera 4471", ("Disdetta", OLIMPIA), ("Seconda disdetta", OLIMPIA)),
+    "another copy": ("Write me a letter to the gym, card 4471", ("Letter", OLIMPIA), ("Another letter", OLIMPIA)),
     "solo una parte delle righe": ("Fammi un foglio Excel coi preventivi", ("Preventivi", PREV), ("Il meno caro", PREV[:2]), EXCEL),
 }
 for che, (chiesto, primo, secondo, *resto) in DUE.items():
