@@ -90,6 +90,32 @@ _NE_FA_UNA = re.compile(r"\W{0,3}(?:nuov[oa]|aggiungi|inserisci|inserimento|crea
 _LA_APRE = re.compile(r"\W{0,3}(?:(?P<cambia>modifica|edit|bearbeiten|modifier|editar|cambia|correggi|change)|apri|dettagli[oa]?|scheda|visualizza|open|details?|view|[oö]ffnen|anzeigen|ouvrir|d[eé]tails?|voir|abrir|detalles?|ver|detalhes)\b(?!\W{0,3}(?:file|cartella|archivi|folder|"
                       r"database|datei|ordner|fichier|dossier|archivo|carpeta|arquivo|pasta))(?!\s?(?:\.\.\.|…)\s?\Z)", re.I)
 _NON_ANDATO = ("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")
+_NON_C_E = re.compile(r"Errore: «[^»\n]{1,120}» non c'e' in questa (?:finestra|pagina)")
+_OGNI_COSA = re.compile(r"\W*(?:(?:la|il|lo|l['’]|the|die|der|das|le|les|el|los|las|a|o)\s?)?(?:sched\w*|dettagl\w*|rig[ah]\w*|voc[ei]|element\w*|record|card|entry|item|row|details?|selezionat\w*|selected|d[eé]tails?|fiche|ficha|detalles?|detalhes)?\W*(?:selezionat\w*)?\W*\Z", re.I)
+
+
+def si_chiama(stato: dict, nome: str, a: dict, voluto) -> tuple[int, str]:
+    """«Modifica prenotazione» qui non c'e', ma c'e' «Apri la scheda»: e' lo stesso mestiere. (numero, come si chiama qui); (0, "") = non si sa. «Modifica tessera» non e' «Modifica prezzo»."""
+    voluto = pc_pagina.nome_pulito(elenco_visto._senza_tipo(voluto)).split(" > ")[-1].strip() if isinstance(voluto, str) else ""
+    for mestiere in (_LA_APRE, _NE_FA_UNA):
+        if len(voluto) > 60 or not (m := mestiere.match(voluto)):
+            continue
+        cosa = {pc_pagina.piano(p)[:5] for p in re.findall(r"[^\W\d_]{4,}", voluto[m.end():])}
+        qui = [(n, v[1]) for n, v in (elenco_visto._elenco(stato, nome, a) or {}).items() if v[0] in ("pulsante", "link") and len(v[1]) < 40 and (k := mestiere.match(v[1])) and (
+            _OGNI_COSA.match(v[1][k.end():]) or cosa & {pc_pagina.piano(p)[:5] for p in re.findall(r"[^\W\d_]{4,}", v[1][k.end():])})]
+        if len(qui) == 1 and pc_pagina.piano(qui[0][1]) != pc_pagina.piano(voluto):
+            return qui[0]
+    return 0, ""
+
+
+def con_altre_parole(stato: dict, nome: str, a: dict, esito) -> tuple[str, dict, str] | None:
+    """Il gesto e' andato a vuoto perche' qui quel pulsante si chiama in un altro modo: (lo strumento, i suoi dati, che cosa dire). Apre e basta: non salva, non toglie e non manda niente."""
+    if nome not in ("pc_clicca_elemento", "pc_browser_clicca") or not isinstance(a, dict) or a.get("testo") or stato.get("nel_giro") or not _NON_C_E.match(str(esito or "")):
+        return None
+    numero, qui = si_chiama(stato, nome, a, a.get("nome"))
+    if not numero:
+        return None
+    return nome, {**{k: a[k] for k in ("pc", "mano", "serie") if a.get(k)}, "numero": numero, "nome": qui, "spiegazione": "Apro quella che c'è già"}, f"\n(«{str(a.get('nome'))[:50]}» qui si chiama «{qui}»: ho premuto io quello.)"
 
 
 def cambia_la_sua(chiesto) -> bool:
@@ -100,18 +126,19 @@ def cambia_la_sua(chiesto) -> bool:
     return not la_sua_riga._UNA_NUOVA.search(chiesto[:3000]) and not la_sua_riga.quello_giusto._UN_ALTRO.search(chiesto[:4000]) and not _NUOVA_DOPO.search(chiesto[:4000])
 
 
-async def la_sua(stato: dict, nome: str, a: dict, chiesto, gesto) -> str:
-    """Sta per farne una nuova, e quella di cui parla l'utente e' nell'elenco davanti: la apre l'app, e la fila di gesti si ferma li' (se no il modulo nuovo si riempirebbe sopra la scheda vera). Una volta sola. "" = vada pure."""
+async def la_sua(stato: dict, nome: str, a: dict, chiesto, gesto, perche: str = "") -> str:
+    """Sta per farne una nuova, o per togliere quella (perche: il motivo per non farlo, mai_togliere.py), e quella di cui parla l'utente e' nell'elenco davanti: la apre l'app, e la fila di gesti si ferma li'
+    (se no il modulo nuovo si riempirebbe sopra la scheda vera). Una volta sola. "" = vada pure."""
     if nome not in ("pc_clicca_elemento", "pc_browser_clicca") or not isinstance(a, dict) or a.get("testo") or stato.get("modo") == "piano" or stato.get("nel_giro") or stato.get("aperta_la_sua") or not cambia_la_sua(chiesto):
         return ""
     from . import la_sua_riga
     elenco, righe = la_sua_riga._davanti(stato, nome, a)
     _n, tipo, suo, _dentro = elenco_visto._di_chi(elenco, a, False) if len(righe) >= 2 else (0, "", "", "")
     suo = (suo or pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))).split(" > ")[-1]
-    if tipo not in ("pulsante", "voce di menu", "link", "") or not _NE_FA_UNA.match(suo) or not (numero := la_sua_riga.una(righe, chiesto)):
+    if tipo not in ("pulsante", "voce di menu", "link", "") or not (perche or _NE_FA_UNA.match(suo)) or not (numero := la_sua_riga.una(righe, chiesto)):
         return ""
     stato["aperta_la_sua"] = True
-    sua, no = la_sua_riga._bella(righe[numero]), f"NON PREMUTO: con «{suo[:50]}» se ne fa un'altra, e l'utente vuole cambiare quella che c'e' gia'"
+    sua, no = la_sua_riga._bella(righe[numero]), perche or f"NON PREMUTO: con «{suo[:50]}» se ne fa un'altra, e l'utente vuole cambiare quella che c'e' gia'"
     cambia = "togli quella" if _LO_TOGLIE.search(chiesto[:4000]) or re.search(r"(?i)\b(?:elimin|togli|rimuov|delet|remov|l[oö]sch|entfern|supprim|borr|exclu)", chiesto[:4000]) else "cambia solo quello che ha chiesto, lascia il resto com'e', e salva"
     if nome == "pc_browser_clicca" or elenco[numero][0] not in ("riga", "voce di elenco", "voce"):
         return f"{no}: e' la {numero}, «{sua}». Apri quella: {cambia}."

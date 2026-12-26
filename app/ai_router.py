@@ -100,6 +100,7 @@ from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: s
 from . import ora_giusta  # «alle 16», e le 16 sono esaurite: le 10:30 non si prendono al posto suo
 from . import vietato  # «la scheda non cancellarla», e il programma chiede se cancellarla
 from . import mai_salvato  # la scheda cambiata, e «Salva» mai premuto
+from . import mai_togliere  # «si ferma tre notti»: la prenotazione si apre e si cambia, non si elimina per rifarla
 from . import campi_spenti  # i campi grigi di una scheda: prima la riga, poi «Modifica»
 from . import questo_computer  # «come si chiama questo computer, e che Windows c'è?»: lo legge il computer
 from . import la_sua_riga  # «la signora Conti, quella con la Panda»: qual e' la riga
@@ -6913,7 +6914,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         nome, argomenti = premuto
     argomenti = prima_la_riga.strada(stato, nome, argomenti)   # un comando che sta in un menu chiuso, detto senza il suo menu
     nome, argomenti, tornato = quello_che_ha_gia.strada(stato, nome, argomenti, estranei.intera(stato))   # «spostami l'appuntamento», e stava aprendo «Prenota»
-    if no := await quello_che_ha_gia.la_sua(stato, nome, argomenti, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo)):   # «la signora Grassi si ferma tre notti», e stava premendo «Nuova prenotazione»
+    da_non_togliere = mai_togliere.fermo(stato, nome, argomenti, estranei.intera(stato))   # la prenotazione da cambiare l'ha eliminata e rifatta da capo: il telefono non c'era piu'
+    if no := await quello_che_ha_gia.la_sua(stato, nome, argomenti, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo), da_non_togliere) or da_non_togliere:   # «la signora Grassi si ferma tre notti», e stava premendo «Nuova prenotazione»
         return no + tornato
     if gia := elenco_di_prima.gia_letta(stato, nome, argomenti):   # l'ha letta l'app nel giro di tutte
         return gia
@@ -6995,6 +6997,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             return await _esegui_schermo(stato, nome, {k: v for k, v in argomenti.items() if k != "numero"}) + tornato + apre[2]
         finally:
             stato.pop("riapre", None)
+    if altro := quello_che_ha_gia.con_altre_parole(stato, nome, argomenti, fatto):   # «Modifica prenotazione», e qui il pulsante si chiama «Apri la scheda»
+        vista = await _un_gesto(stato, pc, altro[0], altro[1], modo)
+        if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            fatto, argomenti, tornato = vista, altro[1], tornato + altro[2]
     esito = await la_sua_riga.riprova(stato, nome, argomenti, quello_che_ha_gia.senza_le_nuove(fatto, la_sua_riga.parole(stato)), la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     esito, appena_prima = await campi_spenti.sblocca(stato, nome, argomenti, esito, la_sua_riga.parole(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     davanti = appena_prima if appena_prima is not None else davanti
@@ -7006,7 +7012,9 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     esito = await guarda_sul_sito.accanto(stato, nome, argomenti, esito, estranei.detto_da_lui(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))   # «la zona guardala tu sul sito»
     spunte.com_erano(stato, elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), argomenti), argomenti, davanti, elenco_visto._elenco(stato, nome, argomenti), esito)
     spunte.segna(stato, da_salvare, esito)   # com'erano le caselle quando ha salvato: «spuntata Senza latte», e non l'aveva toccata
-    if nome == "pc_elementi" and argomenti.get("cerca") and "non c'e' niente con «" in esito and (altra := al_posto_suo.scheda_da_aprire(stato)):   # «Matteo» non e' nella scheda aperta: c'e' «Bambini», chiusa
+    if nome == "pc_elementi" and argomenti.get("cerca") and "non c'e' niente con «" in esito and (qui := quello_che_ha_gia.si_chiama(stato, nome, argomenti, argomenti["cerca"]))[0]:   # «Modifica» qui e' «Apri la scheda»
+        esito = f"{esito}\n(Qui si chiama «{qui[1]}», il numero {qui[0]}: scegli la riga, poi premi quello.)"
+    elif nome == "pc_elementi" and argomenti.get("cerca") and "non c'e' niente con «" in esito and (altra := al_posto_suo.scheda_da_aprire(stato)):   # «Matteo» non e' nella scheda aperta: c'e' «Bambini», chiusa
         vista = await _un_gesto(stato, pc, altra[0], altra[1], modo)
         if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             esito = f"Nella scheda che era aperta non c'e' niente con «{str(argomenti['cerca'])[:60]}». Questa finestra ne ha altre: ho aperto io «{altra[1]['nome']}».\n{vista}"

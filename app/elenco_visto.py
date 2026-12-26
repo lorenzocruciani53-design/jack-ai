@@ -59,12 +59,13 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         stato["scrittura_a_meta"] = str(esito.get("testo") or "").startswith("PAUSA")
         if esito.get("ok"):
             stato["scritto_nel"] = pc_pagina.corto(_nome(str((a or {}).get("nome") or "")))
-    testo, nuovo, scelte, servono, grigi = str(esito.get("testo") or esito.get("errore") or ""), {}, {}, set(), set()
+    testo, nuovo, scelte, servono, grigi, crude = str(esito.get("testo") or esito.get("errore") or ""), {}, {}, set(), set(), {}
     for m in _RIGA.finditer(testo):
         if m[2] == "menu a tendina" and (tra := _SI_SCEGLIE.search(m[3])):
             scelte[pc_pagina.piano(_nome(m[3]))] = pc_pagina.voci_dette(tra[1])
         dentro = _CONTIENE.search(m[3]) or (_COM_E.search(m[3]) if m[2] in _SI_SPUNTA else _APERTA.search(m[3]) if m[2] == "scheda" else None)
         nuovo.setdefault(int(m[1]), (m[2], _nome(m[3]), dentro[1] if dentro else ""))
+        crude.setdefault(int(m[1]), m[3][:500])
         if _SPENTO.search(re.sub(r"«[^»\n]*»", "", m[3])):
             grigi.add(int(m[1]))
         if m[2] in _CAMPI and _SERVE.search(m[3]):
@@ -96,9 +97,16 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         per_ognuno.segna(stato, chi, nuovo, testo)
         from . import elenco_di_prima
         elenco_di_prima.segna(stato, chi, (stato.get("dove_pc") or {}).get(chi) or "", (stato.get("titoli_pc") or [""])[-1], testo)
+    r_pc = stato.setdefault("righe_pc", {})
+    r_pc[chi] = {**((r_pc.get(chi) or {}) if insieme else {}), **crude}
     s_pc, v_pc = stato.setdefault("scelte_pc", {}), stato.setdefault("servono_pc", {})   # prima: il primo elenco di tutti puo' arrivare con un gesto non riuscito, e qui si fermava tutto
     s_pc[chi] = {**((s_pc.get(chi) or {}) if insieme else {}), **scelte}
     v_pc[chi] = {*((v_pc.get(chi) or ()) if insieme else ()), *servono}
+
+
+def crude(stato: dict, nome: str, a: dict) -> dict:
+    """Le righe dell'elenco com'erano scritte, coi segni: {8: "Grassi Elena | 3 (scelta)"}, {3: "Rimuovi (di: Zaino 30 litri)"}."""
+    return (stato.get("righe_pc") or {}).get(_chiave(nome, str(stato.get("pc_id") or ""), a)) or {}
 
 
 def obbligatori(stato: dict, nome: str, a: dict) -> set:

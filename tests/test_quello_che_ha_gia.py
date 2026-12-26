@@ -19,8 +19,8 @@ DOVE = {"Home": "/", "Prenota": "/prenota", "Prendi un appuntamento": "/prenota"
 class Camini:
     CASA = "https://spazzacamino-verdolini.test"
 
-    def __init__(self, menu=MENU, sotto=True):
-        self.dove, self.campi, self.menu, self.sotto = "/", {}, menu, sotto
+    def __init__(self, menu=MENU, sotto=True, due=False):
+        self.dove, self.campi, self.menu, self.sotto, self.due = "/", {}, menu, sotto, due
         self.suo = {"Giorno": GIORNI[1], "spunte": {"Camino"}}
         self.messi, self.nuovi, self.salvati, self.avviso, self.visitate = {}, [], 0, "", []
 
@@ -30,11 +30,13 @@ class Camini:
             fuori += [("link", "Prendi un appuntamento", ""), ("link", "Guarda o cambia un appuntamento già preso", "")]
         if self.dove == "/tuo":
             fuori += [("campo di testo", "Codice", ""), ("pulsante", "Apri l'appuntamento", "")]
+        if self.dove == "/riepilogo":
+            fuori += [("pulsante", "Conferma", ""), ("pulsante", "Torna indietro", "")]
         if self.dove in ("/prenota", "/suo"):
             fuori += [("campo di testo", n, f"(contiene «{self.campi[n]}»)" if n in self.campi else "") for n in ("Nome e cognome", "Indirizzo", "Telefono") if self.dove == "/prenota"]
             spunte, giorno = (self.messi.get("spunte", self.suo["spunte"]), self.messi.get("Giorno", self.suo["Giorno"])) if self.dove == "/suo" else (self.campi.get("spunte", set()), self.campi.get("Giorno", GIORNI[0]))
             fuori += [("casella", n, "(spuntata)" if n in spunte else "(non spuntata)") for n in ("Camino", "Stufa a legna", "Stufa a pellet")]
-            fuori += [("menu a tendina", "Giorno", f"(contiene «{giorno}») (si sceglie tra: {', '.join(f'«{g}»' for g in GIORNI)})"), ("pulsante", "Salva l'appuntamento" if self.dove == "/suo" else "Prendi l'appuntamento", "")]
+            fuori += [("menu a tendina", "Giorno", f"(contiene «{giorno}») (si sceglie tra: {', '.join(f'«{g}»' for g in GIORNI)})"), ("pulsante", ("Vai avanti" if self.due else "Salva l'appuntamento") if self.dove == "/suo" else "Prendi l'appuntamento", "")]
         return fuori
 
     def pagina(self, nota=""):
@@ -73,7 +75,10 @@ class Camini:
                 return self.pagina(f" (CONTROLLO: la pagina avvisa: «{self.avviso}».)")
             self.dove = "/suo"
             return self.pagina(f" (CONTROLLO: adesso sei su «Spazzacamino Verdolini» ({self.CASA}/suo).)")
-        if n == "Salva l'appuntamento":
+        if n == "Vai avanti":
+            self.dove = "/riepilogo"
+            return self.pagina(f" (CONTROLLO: adesso sei su «Spazzacamino Verdolini» ({self.CASA}/riepilogo).)")
+        if n in ("Salva l'appuntamento", "Conferma"):
             self.salvati += 1
             self.suo.update(self.messi)
             self.dove = "/fatto"
@@ -115,6 +120,11 @@ s, r, detto = prova(APRE, [C("Prenota")], [S("Codice", "SC-2071"), C("Apri l'app
 ver("ha scelto il 30, e il primo sabato libero e' il 23: lo mette l'app prima di salvare", s.suo == GIUSTO and s.salvati == 1 and "ho messo io" in detto, (s.suo, detto[-700:]))
 s, r, detto = prova(APRE, [C("Prenota")], [S("Codice", "SC-2071"), C("Apri l'appuntamento")], [C("Stufa a pellet"), C("Salva l'appuntamento")], "Spostato.")
 ver("il giorno se l'e' dimenticato: lo stesso", s.suo == GIUSTO and s.salvati == 1, (s.suo, detto[-700:]))
+
+s, r, detto = prova(APRE, [C("Il tuo appuntamento")], [S("Codice", "SC-2071"), C("Apri l'appuntamento")], [S("Giorno", GIORNI[3])], [C("Vai avanti")], [C("Conferma")], "Spostato, con anche la stufa a pellet.", sito=Camini(due=True))
+ver("in due pagine: «aggiungi anche la stufa a pellet» la spunta l'app prima di «Vai avanti»", s.suo == GIUSTO and s.salvati == 1 and "messa la spunta a «Stufa a pellet»" in detto, (s.suo, detto[-900:]))
+s, r, detto = prova(APRE, [C("Il tuo appuntamento")], [S("Codice", "SC-2071"), C("Apri l'appuntamento")], [S("Giorno", GIORNI[3])], [C("Vai avanti")], [C("Conferma")], "Spostato.", sito=Camini(due=True), chiesto=CHIESTO.replace("aggiungi anche la stufa a pellet", "la stufa a pellet non serve"))
+ver("e se la stufa non serve, la casella resta com'e'", s.suo["spunte"] == {"Camino"} and "messa la spunta" not in detto, s.suo)
 
 NUOVO = "Prenotami lo spazzacamino su spazzacamino-verdolini.test per sabato 23 gennaio: Lidia Moretti, via del Mirto 4, 333 5550119, il camino."
 s, r, detto = prova(APRE, [C("Prenota")], [S("Nome e cognome", "Lidia Moretti"), S("Indirizzo", "via del Mirto 4"), S("Telefono", "333 5550119"), C("Camino"), S("Giorno", GIORNI[3])], [C("Prendi l'appuntamento")], "Prenotato.", chiesto=NUOVO)

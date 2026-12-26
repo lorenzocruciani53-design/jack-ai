@@ -122,6 +122,26 @@ _AVANTI = re.compile(r"(?i)^(?:(?:vai |andiamo )?avanti\b|(?:continua|prosegui|p
                      r"continuar|seguir|avan[çc]ar|pr[óo]ximo|seguinte)\b)")
 
 
+# «Aggiungi anche la stufa a pellet», e «Vai avanti» con la casella ancora vuota: nella pagina dopo la casella non c'e' piu', e l'appuntamento e' stato confermato senza (26/12/2026).
+_LA_AGGIUNGE = re.compile(r"\b(?:aggiung\w*|mett(?:i|ici|ilo|ila|imi|ete|iamo|o)|inclu\w+|compres[oaie]|anche|pure|vogli\w+|vorre\w+|(?:mi|ci|gli|le) serv\w+|prend(?:i|o|iamo|imi)|spunt\w+|attiv\w+|scegli\w*|segn(?:a|ala|alo)|con|add|include|also|too|want|need|tick|check|with|"
+                          r"hinzufugen|fuge|auch|mochte|brauche\w*|mit|ajout\w+|aussi|veux|voudrais|avec|anad\w+|agreg\w+|tambien|quier\w+|necesit\w+|adicion\w+|tambem|quer\w*|com)\b")
+
+
+def caselle_dette(stato: dict, elenco: dict, bottone: str, chiesto) -> list[dict]:
+    """Prima di «Avanti»: le caselle che l'utente ha chiesto di aggiungere, dette con tutte le loro parole. Col pulsante che chiude le dice gia' all'AI dato_rimasto.fermo."""
+    if not isinstance(chiesto, str) or not _AVANTI.search(bottone) or fine_lavoro._CHIUDE.search(bottone):
+        return []
+    detto, fuori = dato_rimasto._piano(chiesto[:4000]), []
+    for nome in dato_rimasto._da_spuntare(elenco, stato.get("toccati_pc") or set(), detto):
+        radici = [p if len(p) < 6 else p[:-1] for p in re.findall(r"[a-z]{4,}", dato_rimasto._piano(nome))]
+        for frase in re.split(r"[.;:!?\n]", detto):
+            posti = [m.start() if (m := re.search(rf"(?<!\w){re.escape(r)}", frase)) else -1 for r in radici]
+            if posti and min(posti) >= 0 and _LA_AGGIUNGE.search(frase[:min(posti)]):
+                fuori += [{"numero": n, "nome": nome, "testo": "", "metti": True} for n, v in elenco.items() if v[0] == "casella" and v[1] == nome][:1]
+                break
+    return fuori[:3]
+
+
 def _bottone(a: dict) -> str:
     return pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))
 
@@ -155,7 +175,7 @@ async def prima(stato: dict, nome: str, a: dict, chiesto, fai) -> str:
         return ""
     elenco = elenco_visto._elenco(stato, nome, a)
     foglio = come_nel_foglio.a_mano(stato, elenco, elenco_visto.scelte(stato, nome, a), estranei.intera(stato))   # «automatico» nella riga del documento, e «Cambio automatico» senza la spunta
-    cose = [*civico(elenco), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto)]
+    cose = [*civico(elenco), *voci_dette(stato, nome, a, elenco, chiesto), *_il_primo_giorno(stato, nome, a, elenco, chiesto), *pubblicita(elenco, chiesto), *caselle_dette(stato, elenco, bottone, chiesto)]
     detto = ""
     if foglio:
         for d in foglio:
