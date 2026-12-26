@@ -131,6 +131,8 @@ from . import in_ordine  # «mettimi in ordine la cartella»: ogni file al posto
 from . import documento_detto  # i documenti di cui parla si leggono subito, anche quando risponde a una domanda di Jack
 from . import dopo_la_domanda  # «Paolo, quello dell'interno 11»: risponde a Jack, e la richiesta e' quella di prima
 from . import ore_contate  # «dalle 16 alle 18:30», sei mesi: le ore le somma il programma, e le confronta con l'altro conto
+from . import pezzi_per_prezzo  # quanti pezzi per quanto costa l'uno, macchinetta per macchinetta: il conto e la colonna del foglio li fa il codice
+from . import tariffa_per_righe  # «0,42 euro a chilometro, solo per i viaggi di lavoro»: l'AI dice quali righe, la somma la fa il codice
 from . import ora_nella_riga  # «sposta Marini alle 17»: nell'agenda la riga giusta, con l'ora nuova
 from . import in_quale_cartella  # «una cartella per ogni operaio»: di ogni file si chiede all'AI dove va, e basta
 from . import entro_quando, ordine_chiesto  # «quelli che scadono entro il 31 marzo», «in ordine di scadenza»: li conta e li mette in fila il codice
@@ -5629,7 +5631,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
             uno += colonna_si_no.nota(stato, estranei.intera(stato), {suo: esito.get("parole", "")})
             quale_versione.segna(stato, dove := str(esito.get("dove") or ""), esito.pop("parole", ""), esito.get("quando"))
             medie.segna(stato, estranei.chiesto(stato), esito.pop("servono", []))
-            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + entro_quando.segna(stato, estranei.intera(stato), [(suo, uno)]) + _righe_pronte(stato)
+            return uno + seguito + quale_versione.nota(stato, estranei.intera(stato), dove) + righe_dette.nota(stato, str(esito.get("dove") or ""), uno, estranei.intera(stato)) + ora_nella_riga.nota(stato, [dove], documento_detto.parole_sue(stato)) + per_codice.nota(stato, estranei.intera(stato)) + quanto_in_tutto.aggiungi(stato, estranei.intera(stato), prezzi) + totali_insieme.insieme(stato) + ore_contate.insieme(stato, estranei.intera(stato)) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, estranei.intera(stato), [(suo, uno)]) + _righe_pronte(stato)
         if coi_nomi := nomi_da_esempio.pronta(estranei.intera(stato), str(esito.get("testo") or "")) or (nomi_puliti.pronta(stato, estranei.intera(stato), str(esito.get("testo") or "")) if azione == "elenca" else ""):
             al_posto_suo.promessa(stato, coi_nomi)
         return (
@@ -5654,6 +5656,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if no := caselle_dette.fermo(stato, a, estranei.intera(stato), str(prova.get("testo") or "") if prova.get("ok") else ""):
             return no
     if azione == "foglio" and (no := per_codice.sbagliati(stato, a, estranei.intera(stato))):   # il numero che sta per scrivere non e' la somma di quei documenti (25/12/2026)
+        return no
+    if azione in ("foglio", "cambia_testo") and (no := pezzi_per_prezzo.sbagliati(stato, a)):   # 113,30 per il Mercato, e quantita' per prezzo fa 103,30 (26/12/2026)
         return no
     if azione in ("foglio", "cambia_testo", "sposta_righe") and (no := quale_dei_due.nel_file(stato, a, estranei.chiesto(stato), estranei.intera(stato))):   # «segna che Conti ha pagato», e nel foglio ci sono Conti Sara e Conti Paolo
         return no
@@ -5727,6 +5731,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         numero_detto.segna(stato, a, esito, await _foglio_com_e(stato, pc, a))
     if azione == "foglio" and any(v for _f, v in (stato.get("caselle_dette") or {}).values()):
         in_piu += await _caselle_dette(stato, pc, a, rileggi=True)
+    if azione == "foglio" and pezzi_per_prezzo.riguarda(stato, a):
+        pezzi_per_prezzo.riletto(stato, await _foglio_com_e(stato, pc, a))
     if azione == "cambia_testo" and (int(esito.get("quanti") or 0) or esito.get("gia")):
         stato.setdefault("parole_cambiate", []).append(str(a.get("cerca") or ""))
     if disfatta := annullare.disfatto(stato, azione, argomenti, esito):   # quello che e' tornato com'era non conta piu' come fatto
@@ -5868,6 +5874,18 @@ async def _in_ordine(stato: dict, pc: dict, testo: str) -> str:
     return in_ordine.con_queste(stato, chiesto, testo, va_in, dubbi, testi) or dalle_parole if va_in else dalle_parole
 
 
+async def _pezzi_e_prezzi(stato: dict) -> str:
+    """Sotto ai documenti letti: quanti pezzi per quanto costa l'uno, gruppo per gruppo, o una tariffa sola per la somma di certe righe. Le note che cambiano il conto, e quali righe contano, si chiedono a parte con una
+    domanda chiusa (pezzi_per_prezzo.py e tariffa_per_righe.py, 26/12/2026)."""
+    async def chiedi(messaggi: list[dict], gettoni: int) -> str:
+        return await _una_riga(messaggi, _solo_riservate(stato), pezzi_per_prezzo.TEMPO, gettoni)
+    try:
+        return await pezzi_per_prezzo.nota(stato, estranei.intera(stato), chiedi) or await tariffa_per_righe.nota(stato, estranei.intera(stato), chiedi)
+    except Exception as exc:  # noqa: BLE001 - e' un aiuto: se va male, il lavoro si fa come prima
+        print(f"[pezzi per prezzo] saltato: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return ""
+
+
 async def _le_versioni(stato: dict, pc: dict, leggere: dict) -> str:
     """Le versioni di uno stesso documento, lette dall'app per confrontarle: torna il confronto (quale_versione.py)."""
     letti, ultimo = await collegamento_pc.chiedi(stato["username"], pc["id"], "file_pc", leggere, attesa=60), ""
@@ -6002,7 +6020,7 @@ async def _leggi_documenti(stato: dict, esito: dict, argomenti: dict, pc: dict |
     chiesto = estranei.intera(stato)
     return ((f"{len(pezzi)} documenti, letti adesso uno per uno:\n\n" if len(pezzi) > 1 else "") + "\n\n".join(pezzi) + (f"\n\nNON letti {len(no)}: " + " ".join(no) if no else "") + "\n"
             + colonna_si_no.nota(stato, chiesto, interi) + giorno_per_giorno.nota(stato, chiesto) + ora_nella_riga.nota(stato, [str(d.get("dove") or "") for d in tutti], documento_detto.parole_sue(stato)) + dentro_i_documenti.in_ordine_di_data(chiesto, dentro_i_documenti.di_questi(stato, [str(d.get("dove") or "") for d in tutti])) + quale_versione.nota(stato, chiesto, str(tutti[-1].get("dove") or "") if tutti else "") + per_codice.nota(stato, chiesto)
-             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + entro_quando.segna(stato, chiesto, list(interi.items())) + estranei.RICORDA
+             + quanto_in_tutto.aggiungi(stato, chiesto, _righe_intere({str(d.get("nome") or f"documento {i}"): d for i, d in enumerate(tutti, 1)}))).rstrip("\n") + totali_insieme.insieme(stato) + ore_contate.insieme(stato, chiesto) + await _pezzi_e_prezzi(stato) + entro_quando.segna(stato, chiesto, list(interi.items())) + estranei.RICORDA
 
 
 def _le_ore(stato: dict, d: dict) -> str:
