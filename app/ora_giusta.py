@@ -7,6 +7,7 @@ non si puo' scegliere, la domanda per l'utente e' gia' scritta, con le ore liber
 Solo regole, niente AI. Sta sul server: vale per ogni computer, per i siti e per i programmi."""
 from __future__ import annotations
 
+import contextlib
 import datetime
 import re
 
@@ -43,6 +44,9 @@ _DI_SERVIZIO = re.compile(r"(?i)\borari\b|\bapert|\bapertura|\bchiu[ds]|\btelefo
 _RIGA_DI_PAGINA = re.compile(r"(?m)^[ \t]*·[ \t]?(\S[^\n]{0,300})$")
 _DI = re.compile(r" \(di: ([^()\n]{1,300})")
 _QUANDO = re.compile(r"\b(?:(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:\s{1,3}(?:il\s{1,3}|the\s{1,3})?\d{1,2}(?![\d:.,/]|\s?h\b))?\b(?:\s{1,3}(?:di\s{1,3}|of\s{1,3})?[^\W\d_]{3,12}\b)?|\bdopodomani\b|\bdomani\b|\btomorrow\b|\boggi\b|\btoday\b", _I)
+
+
+_SETTIMANA = re.compile(r"(?:luned|marted|mercoled|gioved|venerd)[iì]|sabato|domenica|(?:mon|tues|wednes|thurs|fri|satur|sun)day", _I)
 
 
 def ore_dette(testo) -> dict[tuple[int, int], str]:
@@ -236,6 +240,23 @@ def _un_altra_ora(stato: dict, nome: str, a: dict, dette: dict, giorni: dict, pr
             + "non scegliere un'altra ora al posto suo, digli quali ci sono e chiedi.")
 
 
+def _che_giorno(k: tuple[int, int], oggi: datetime.date) -> int:
+    """Che giorno della settimana e' la prossima volta che viene quel (mese, giorno). -1 = non si sa."""
+    for anno in (oggi.year, oggi.year + 1):
+        with contextlib.suppress(ValueError):
+            if (d := datetime.date(anno, *k)) >= oggi:
+                return d.weekday()
+    return -1
+
+
+def _lo_stesso_detto(sono, giorni: dict, oggi: datetime.date, giusto=()) -> bool:
+    """«Da giovedi' a sabato», detto il 31 dicembre: il sabato piu' vicino e' il 2, ma il sito offre solo il 9. E' comunque il sabato che ha detto, e l'app glielo rifiutava indicando il giovedi' da cui
+    voleva andare via (26/12/2026). Solo se ha detto piu' giorni, e quello col nome solo: con uno la settimana sbagliata si ferma come prima. «giusto»: quello che si indicherebbe al suo posto."""
+    soli = {_che_giorno(k, oggi) for k, detto in giorni.items() if not re.search(r"\d", detto) and _SETTIMANA.match(detto)}
+    miei = {_che_giorno(k, oggi) for k in sono}
+    return len(giorni) > 1 and len(miei) == 1 and miei <= soli - {-1} and not miei & {_che_giorno(k, oggi) for k in giusto}
+
+
 def _un_altro_giorno(stato: dict, nome: str, a: dict, giorni: dict) -> str:
     """Sta scegliendo un giorno diverso, e quello giusto e' li' accanto. "" = va bene, o non si sa."""
     elenco = elenco_visto._elenco(stato, nome, a) or {}
@@ -250,6 +271,8 @@ def _un_altro_giorno(stato: dict, nome: str, a: dict, giorni: dict) -> str:
         return ""
     if not (giuste := [n for n, g in di.items() if g & set(giorni)]):
         return ""
+    if _lo_stesso_detto(di[numero], giorni, oggi, {k for n in giuste for k in di[n] & set(giorni)}):
+        return ""
     n, detto = giuste[0], next(iter(giorni.values()))
     return f"NON CLICCATO: «{(voci[numero][2] or voci[numero][1])[:90]}» e' un altro giorno, e l'utente ha detto {detto}: e' il numero {n}, «{(voci[n][2] or voci[n][1])[:90]}»."
 
@@ -263,7 +286,7 @@ def _giorno_di_prima(stato: dict, nome: str, a: dict, giorni: dict) -> str:
         return ""
     for pagina in reversed(((stato.get("pagine_link") or {}).get(elenco_visto._chiave("pc_browser_clicca", str(stato.get("pc_id") or ""), a)) or {}).values()):
         voci = list(pagina["voci"].values())[:400]
-        if any(pc_pagina.corto(v["n"]) == detto for v in voci) and (giusta := next((v["n"] for v in voci if suo(v["n"][:160]) & set(giorni)), "")):
+        if any(pc_pagina.corto(v["n"]) == detto for v in voci) and (giusta := next((v["n"] for v in voci if suo(v["n"][:160]) & set(giorni)), "")) and not _lo_stesso_detto(sono, giorni, oggi, {k for v in voci for k in suo(v["n"][:160]) & set(giorni)}):
             return f"NON CLICCATO: «{str(a['nome'])[:60]}» e' un altro giorno, e l'utente ha detto {next(iter(giorni.values()))}: in quella pagina c'e' «{giusta[:60]}»."
     return ""
 
@@ -278,7 +301,7 @@ def _pagina_di_un_altra(stato: dict, nome: str, a: dict, dette: dict, giorni: di
     if sum(bool(_ore_di(v[2], v[0])) for v in voci.values()) > 1:   # e' ancora l'elenco delle fasce: ma di che giorno?
         titoli = [r for r in _righe(testo) if len(r) <= 90 and "|" not in r and not _DI_SERVIZIO.search(r) and not _GIORNO_LARGO.search(r)]
         trovati = quando_detto.giorni(" \n ".join(titoli))
-        if not giorni or len(trovati) != 1 or set(quando_detto.giorni(testo[-60_000:])) & set(giorni):
+        if not giorni or len(trovati) != 1 or set(quando_detto.giorni(testo[-60_000:])) & set(giorni) or _lo_stesso_detto(trovati, giorni, datetime.date.today()):
             return ""
         riga = next(r for r in titoli if quando_detto.giorni(r))
         return (f"NON CLICCATO: qui c'e' scritto «{riga}», e l'utente ha detto {next(iter(giorni.values()))}. Torna al suo giorno; se li' a quell'ora non c'e' posto non prenderne un altro al posto suo: digli com'e' e chiedi.")
@@ -289,7 +312,7 @@ def _pagina_di_un_altra(stato: dict, nome: str, a: dict, dette: dict, giorni: di
     qui = " \n ".join([*righe, *campi, *(m[1] for m in elenco_visto._TITOLO.finditer(testo) if m[1])])
     for volute, trova, cosa in ((dette, quando_detto.ore, "alle "), (giorni, quando_detto.giorni, "")):
         trovate = trova(qui)
-        if not volute or not trovate or len(trovate) > 2 or set(trovate) & set(volute):
+        if not volute or not trovate or len(trovate) > 2 or set(trovate) & set(volute) or not cosa and _lo_stesso_detto(trovate, volute, datetime.date.today()):
             continue
         if cosa and next(iter(volute))[1] == 0 and any(k[0] == next(iter(volute))[0] for k in trovate):
             continue

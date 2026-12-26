@@ -1,8 +1,10 @@
 """«Spostami l'appuntamento»: si apre quello che c'e' gia', non se ne prende uno nuovo (app/quello_che_ha_gia.py, 26/12/2026). Senza AI: il sito finto di uno spazzacamino."""
-from richiesta_intera import esci, jack, visti
+from richiesta_intera import esci, jack, oggi_e, visti
 from richiesta_intera import ver as _ver
 
 from app import ha_risposto, mai_detto, pc_pagina, quello_che_ha_gia as G
+
+oggi_e(2026, 12, 26)   # l'appuntamento del sito finto e' del 14 gennaio 2027
 
 
 def ver(nome, bene, extra=""):
