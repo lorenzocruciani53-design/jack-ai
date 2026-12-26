@@ -2553,7 +2553,7 @@ def _esegui(azione: str, a: dict) -> dict:
             return {"ok": True, "browser": bool(trova_browser() or os.environ.get("JACK_BROWSER_WS") or pannello.ospita(insieme.chat_adesso())),
                     "mani": [m["nome"] for m in _di_questa_chat() if _viva(m)]}
         chi = nome_mano(a.get("mano"))
-        cornice.azione("browser")
+        cornice.azione("pannello" if _DOVE.get() else "browser")
         if nome == "apri":
             _prima()
             if (sua := _MANI.get(_chiave(chi))) and sua.get("dell_utente") and _viva(sua):

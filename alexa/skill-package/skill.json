@@ -6,7 +6,7 @@
         "it-IT": {
           "name": "Jack",
           "summary": "Parla con Jack, il tuo assistente, dai dispositivi Echo.",
-          "description": "Jack è un assistente AI italiano. Con questa skill gli parli dagli Echo come faresti in chat: gli chiedi cosa hai in agenda, di leggerti l'ultima mail, di aggiungere una cosa da fare, o qualsiasi altra domanda. Jack usa le app che hai collegato in Impostazioni › Connettori (Gmail, Outlook, Google Calendar, Google Attività e altre) e ti chiede sempre prima di mandare o cambiare qualcosa. Le conversazioni restano nella chat «Alexa» di Jack. Serve un account di Jack: lo colleghi quando abiliti la skill.",
+          "description": "Jack è un assistente AI italiano. Con questa skill gli parli dagli Echo come faresti in chat: gli chiedi cosa hai in agenda, di leggerti l'ultima mail, di aggiungere una cosa da fare, o qualsiasi altra domanda. Jack usa le app che hai collegato in Impostazioni › Connettori (Gmail, Google Calendar, Google Attività e altre) e ti chiede sempre prima di mandare o cambiare qualcosa. Le conversazioni restano nella chat «Alexa» di Jack. Serve un account di Jack: lo colleghi quando abiliti la skill.",
           "examplePhrases": [
             "Alexa, apri Jack",
             "Alexa, chiedi a Jack cosa ho in agenda domani",

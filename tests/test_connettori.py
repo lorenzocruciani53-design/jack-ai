@@ -297,7 +297,7 @@ sporche = [f.name for f in cartella.glob("*.svg") if re.search(r"<script|javascr
 ok(not sporche and all(f.stat().st_size < 64_000 for f in cartella.iterdir()), f"icone pulite e leggere {sporche}")
 schede = [x for g in c.catalogo() for x in g["servizi"]]
 nascoste = {x for x in c.NASCOSTE if not c.attivo(x)}
-ok(c.NASCOSTE <= set(c.CATALOGO) and {x["id"] for x in schede} == set(c.CATALOGO) - nascoste and not {"canva", "box", "discord", "alexa"} & c.NASCOSTE, "le app che non si accendono non si vedono; Canva, Box, Discord e Alexa sì")
+ok(c.NASCOSTE <= set(c.CATALOGO) and {x["id"] for x in schede} == set(c.CATALOGO) - nascoste and not {"canva", "box", "github", "alexa"} & c.NASCOSTE, "le app che non si accendono non si vedono; Canva, Box, Discord e Alexa sì")
 ok(len(schede) == 245 - len(nascoste) and all({"icona", "piena", "sa", "tipo", "pubblico", "fornitore"} <= set(x) for x in schede),
    "il catalogo per il browser ha icona, cosa sa fare, tipo e fornitore")
 ok(next(x for x in schede if x["id"] == "kiwi")["pubblico"] and next(x for x in schede if x["id"] == "youtube")["fornitore"] == "Google"

@@ -259,16 +259,17 @@ diretta._manda = diretta_manda
 eventi = []
 
 
-def usa(versione, **pc):
+def usa(versione, *gesti, detto="clicca", **pc):
     eventi.clear()
     ai_router.SCHERMI_IN_USO.clear()
 
     async def fai():
         ai_router._EVENTI.set(lambda t, d="": eventi.append((t, d)))
         luogo = {"pc": "p1", "pc_nome": "PC1", "cartella": ""}
-        stato = {"username": U, "conv_id": CHAT, "modo": "auto", "luogo_pc": luogo, "user_message": "clicca", "messages": [],
+        stato = {"username": U, "conv_id": CHAT, "modo": "auto", "luogo_pc": luogo, "user_message": detto, "chiesto": detto, "messages": [],
                  "pc_utente": [{"id": "p1", "nome": "PC1", "acceso": True, "in_linea": True, "versione": versione, "sistema": "Windows 11", **pc}]}
-        return await ai_router._esegui_schermo(stato, "pc_clicca", {"x": 1, "y": 2})
+        for nome, a in gesti or [("pc_clicca", {"x": 1, "y": 2})]:
+            await ai_router._esegui_schermo(stato, nome, a)
     asyncio.run(fai())
     return [json.loads(d) for t, d in eventi if t == "schermo-pc"]
 
@@ -280,6 +281,22 @@ chk("un programma vecchio: dal vivo no", [x["vivo"] for x in usa("16")] == [Fals
 chk("«Questo PC», dove ci sei davanti: no", [x["vivo"] for x in usa("17", questo=True)] == [False])
 chk("il programma di oggi lo sa fare", int(pc_strumenti.VERSIONE) >= collegamento_pc.VERSIONE_VIVO)
 chk("una domanda che Jack fa da solo: se il PC e' spento non promette avvisi", "schermo_vivo" in collegamento_pc._SENZA_AVVISO)
+
+chk("mentre naviga nel suo browser, o guarda che cosa c'e' aperto, lo schermo non compare",
+    not usa("20", ("pc_browser_apri", {"url": "verdolini.it"}), ("pc_finestre", {}), ("pc_elementi", {})), eventi)
+fatte, vero = [], ai_router._esegui_browser
+
+
+async def finto(stato, pc, nome, argomenti, modo):
+    stato.setdefault("browser_dove", {})["1"] = "x"
+    fatte.append((nome, argomenti.get("url")))
+    return "Pagina aperta."
+ai_router._esegui_browser = finto
+chk("«analizza il sito di …»: il primo sguardo al computer diventa l'apertura del sito, e lo schermo non compare",
+    not usa("20", ("pc_finestre", {"porta_davanti": "Ferramenta Verdolini"}), detto="analizza il sito di Ferramenta Verdolini sul browser")
+    and fatte == [("pc_browser_apri", "Ferramenta Verdolini sito ufficiale")], (fatte, eventi))
+ai_router._esegui_browser = vero
+chk("compare quando tocca il computer, una volta sola", len(usa("20", ("pc_finestre", {}), ("pc_clicca", {"x": 1, "y": 2}), ("pc_clicca", {"x": 3, "y": 2}))) == 1, eventi)
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.stdout.flush()

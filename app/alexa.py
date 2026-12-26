@@ -62,7 +62,8 @@ def _stato_salvato(username: str) -> dict:
 def stato(username: str) -> dict:
     """Per Impostazioni › Connettori."""
     s = _stato_salvato(username)
-    return {"attiva": attivo(), "collegata": bool(s.get("collegata")), "dal": s.get("dal", "")}
+    collegata = bool(s.get("collegata"))
+    return {"attiva": attivo() and (config.ALEXA_PUBBLICA or collegata), "collegata": collegata, "dal": s.get("dal", "")}
 
 
 def _segna_collegata(username: str) -> int:

@@ -62,6 +62,16 @@ compare come «Presto».
 3. Su un Echo: «Alexa, apri Jack» › «che giorno è oggi?». Oppure scrivi le frasi nella scheda Test della
    console. In Jack compare la chat «Alexa» con le domande e le risposte.
 
+## Fatto il 26/12/2026 (cose da sapere)
+
+- La skill «Jack» esiste ed è **in prova**: la usa solo chi è invitato. Finché su Render non c'è `ALEXA_PUBBLICA=1` gli altri
+  leggono «Presto» (chi l'ha già collegata la vede collegata). Metterlo il giorno in cui Amazon la approva.
+- Nella registrazione da sviluppatore Amazon rifiuta «Jack» come nome dell'attività: va bene «Jack AI».
+- Se nell'app Alexa la skill non si trova: **Distribution › Availability › Beta Test** › si aggiunge l'email dell'account Amazon ›
+  **Copy link**, da aprire sul telefono. Dura 90 giorni (questa fino al 26/03/2027), poi si riapre.
+- Il link attiva la skill ma può non collegare l'account. Nella scheda **Test** si scrive «apri jack»: sullo schermo simulato
+  compare un codice QR che apre la pagina «Collegare Alexa a Jack?».
+
 ## Pubblicazione (per tutti)
 
 **Distribution**: descrizioni, frasi d'esempio e icone sono già in `alexa/skill-package/skill.json`
