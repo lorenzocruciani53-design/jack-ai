@@ -169,10 +169,6 @@ def _lo_stesso(stato: dict, prima: set[str], adesso: set[str], foglio: bool, chi
     if not prima or di_un_altro(prima, adesso):
         return False
     contano = prima if col_titolo else set() if foglio else {r for r in prima if len(r) > 39}   # «Cordiali saluti» e la firma ci sono in tutte le sue lettere
-    if foglio and contano and (righe := {r for r in prima if " | " in r}):   # il nome del foglio e la riga dei titoli ci sono sempre: con due righe sole, un'altra riga da sola le avrebbe portate via
-        contano = {r for r in righe if re.search(r"\d", r)} or righe
-        if contano is righe and len(righe & adesso) * 2 == len(righe):
-            return _stessa_tabella(prima, adesso)
     if contano and len(contano & adesso) * 2 >= len(contano):
         return True
     if foglio:
