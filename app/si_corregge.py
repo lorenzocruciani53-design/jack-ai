@@ -785,18 +785,20 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
         nuovi = [b]
         while (c := next((v for v in valori if v.da >= nuovi[-1].a), None)) and t[nuovi[-1].a:c.da] in ("", " ") and len(nuovi) < 4 and c.tipo not in ("numero", "misura", "soldi", "percento"):
             nuovi.append(c)
-        coppie, sicura, nudo = [], True, False
+        coppie, sicura, nudo, in_piu = [], True, False, 0
         for b in nuovi:
             a, unico = _quale_era(b, [v for v in prima if fine - v.a <= 60 and v not in (x for x, _y in coppie)], fine, t)
             if a is None:
-                if not (coppie and (b.altro is coppie[-1][1] and b.ruolo == "fine" or b.tipo == "ora" and coppie[-1][1].tipo in ("settimana", "giorno", "quando"))):   # «sabato, anzi domenica alle 9»: l'ora prima non c'era
+                if coppie and (b.altro is coppie[-1][1] and b.ruolo == "fine" or b.tipo == "ora" and coppie[-1][1].tipo in ("settimana", "giorno", "quando")):   # «sabato, anzi domenica alle 9»: l'ora prima non c'era
+                    in_piu += 1
+                else:
                     sicura = False   # dice anche una cosa in piu': «anzi alle 8 dal 3 marzo»
                 continue
             if a.tipo == b.tipo == "numero" and b.cosa and not a.cosa and fine - a.a <= 1 and (not a.p or a.p[-1] in _CONTA) and _parole(re.split(r"[,:(|]| (?:che|that|dass|que) ", t[inizio:a.da])[-1]) <= _SI_CONTANO:   # «ordina 5, anzi 6 casse»: il 5 conta le stesse cose
                 a.cosa, nudo = b.cosa, True
             coppie.append((a, b))
             sicura = sicura and unico and not _in_un_elenco(t, valori, a)
-        if not coppie or debole and (len(coppie) != len(nuovi) or not sicura or coppie[0][0].tipo != coppie[0][1].tipo and coppie[0][1].tipo != "numero"):
+        if not coppie or debole and (len(coppie) + in_piu != len(nuovi) or not sicura or coppie[0][0].tipo != coppie[0][1].tipo and coppie[0][1].tipo != "numero"):
             continue
         fra, fino = t[max(a.a for a, _b in coppie):fine], nuovi[-1].a
         if len(coppie) == 1 and (stesse := _dopo_le_stesse(t, *coppie[0], fine)):
@@ -817,7 +819,7 @@ def _lette(testo: str, giorno: datetime.date) -> tuple[tuple[Cambio, ...], tuple
         cc = [(c, a, b) for a, b in coppie if (c := _unisci(a, b, giorno))]
         if not cc:
             continue
-        if not (regge and sicura) or la_cosa and _un_totale(*coppie[0], valori):
+        if not (regge and sicura) or debole and in_piu or la_cosa and _un_totale(*coppie[0], valori):
             if not debole or _CHIEDE_SCUSA.search(m[0]) and sicura and fine - prima[-1].a <= 1:   # «mardi, pardon, mercredi à 17 h»: si dice almeno di guardare bene
                 dubbi += [c for c, _a, _b in cc]
             continue
