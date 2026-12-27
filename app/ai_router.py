@@ -98,6 +98,7 @@ from . import ultimo_clic  # «Controlla e conferma»: che cosa si fa vedere pri
 from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
 from . import righe_dette  # «sposta Rosa dai Verdi ai Gialli»: le righe che cambiano posto
+from . import righe_vuote  # dieci righe col numero e basta, e le schede li' accanto mai aperte: prima si aprono
 from . import quale_dei_due  # «Conti ha pagato», e di Conti ce ne sono due: si chiede, non si sceglie
 from . import ora_giusta  # «alle 16», e le 16 sono esaurite: le 10:30 non si prendono al posto suo
 from . import vietato  # «la scheda non cancellarla», e il programma chiede se cancellarla
@@ -6177,6 +6178,11 @@ async def _caselle_dette(stato: dict, pc: dict, a: dict, rileggi: bool = False) 
 async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
     """Sta per scrivere numeri mai letti da nessuna parte: l'app apre i documenti di cui parla l'utente, e glieli mette davanti (mai_letti.py). "" = si scrive."""
     chiesto = estranei.intera(stato)
+    if (vicino := righe_vuote.dove(stato, nome, a, chiesto)) and isinstance(suo := pc or _pc_scelto(stato, a.get("pc")), dict):   # dieci righe col numero e basta, e le schede li' accanto mai aperte
+        if mai_aperti.da_elencare(stato, vicino):
+            mai_aperti.elenco(stato, chiesto, vicino, await _cartella_adesso(stato, vicino, suo), (), bool(stato.get("legge_foto")))
+        if (ne := righe_vuote.quali(stato, vicino, a)) and (letti := await _dal_pc(stato, suo, vicino, ne))[0]:
+            return righe_vuote.fermo(vicino, await _leggi_documenti(stato, {"documenti": letti[0], "non_letti": letti[1]}, {}), mai_aperti.nota(stato, vicino))
     if (li := mai_aperti.prima_del_foglio(stato, nome, a)) and isinstance(suo := pc or _pc_scelto(stato, a.get("pc")), dict) and (letti := await _dal_pc(stato, suo, *li))[0]:
         return (f"NON SCRITTO ANCORA: in «{li[0]}» {len(li[1])} non li avevi mai aperti, e ci vogliono tutti. Li ho aperti io:\n\n{await _leggi_documenti(stato, {'documenti': letti[0], 'non_letti': letti[1]}, {})}\n{mai_aperti.nota(stato, li[0])}\n"
                 "Adesso rifai la chiamata, con dentro anche quello che serve di questi.")

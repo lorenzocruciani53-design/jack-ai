@@ -1,0 +1,43 @@
+"""Righe quasi vuote in un foglio, coi documenti li' accanto mai aperti (righe_vuote.py). Nomi di fantasia."""
+import casa_finta as H  # noqa: I001 - per prima: vuota le chiavi
+import openpyxl
+from app import righe_vuote as V
+
+ver = H.ver
+CHI = "Nei Documenti, nella cartella Barche, c'è barche.xlsx: due le ho già messe io, le schede delle altre sono lì accanto. Mettile nel foglio, una per riga, con tutte le colonne."
+li = H.DOC / "Barche"
+li.mkdir()
+
+
+def nuovo():
+    w = openpyxl.Workbook()
+    f = w.active
+    for r in (("Posto", "Nome", "Metri", "Anno"), (1, "Alba", 7, 1999), (2, "Zoe", 9, 2004)):
+        f.append(r)
+    w.save(li / "barche.xlsx")
+
+
+nuovo()
+(li / "scheda posto 3.txt").write_text("Posto 3. Nome: Gabbianella. Metri 6. Anno 2011.", "utf-8")
+(li / "scheda posto 4.txt").write_text("Posto 4. Nome: Libeccio. Metri 11. Anno 1987.", "utf-8")
+VUOTE = [{"Posto": str(n), "Nome": "", "Metri": "?", "Anno": ""} for n in (3, 4)]
+PIENE = [{"Posto": "3", "Nome": "Gabbianella", "Metri": "6", "Anno": "2011"}, {"Posto": "4", "Nome": "Libeccio", "Metri": "11", "Anno": "1987"}]
+F = {"file": "Documenti/Barche/barche.xlsx", "che": "aggiungi"}
+_r, volte = H.jack(CHI, [("pc_foglio", {"file": F["file"], "che": "guarda"})], [("pc_foglio", {**F, "righe": VUOTE})], [("pc_foglio", {**F, "righe": PIENE})], "Ho aggiunto le due barche.")
+detto = [str(m.get("content")) for v in volte for m in v if m.get("role") == "tool"]
+ver(any("NON SCRITTO ANCORA" in d and "Gabbianella" in d and "Libeccio" in d for d in detto), "le righe vuote si fermano, e le schede sono gia' aperte", [d[:500] for d in detto])
+righe = [tuple(str(c) for c in r) for r in openpyxl.load_workbook(li / "barche.xlsx").active.iter_rows(values_only=True)]
+ver(len(righe) == 5 and righe[3] == ("3", "Gabbianella", "6", "2011") and righe[4][1] == "Libeccio", "e nel foglio entrano piene", righe)
+# ---- le regole
+A = {"file": ["Documenti/Barche/barche.xlsx"], "che": "aggiungi", "righe": VUOTE}
+ver(V.dove({}, "pc_foglio", A, CHI) == "Documenti/Barche", "righe vuote e schede accanto")
+s = {}
+V.dove(s, "pc_foglio", A, CHI)
+ver(V.dove(s, "pc_foglio", A, CHI) == "", "una volta sola")
+ver(V.dove({"documenti_letti": {"Documenti/Barche/scheda posto 3.txt": "x"}}, "pc_foglio", A, CHI) == "", "se una l'ha gia' letta ci pensa mai_aperti.py")
+ver(V.dove({"documenti_letti": {"Documenti/Barche/barche.xlsx": "x"}}, "pc_foglio", A, CHI) == "Documenti/Barche", "il foglio stesso non conta come letto")
+ver(V.dove({}, "pc_foglio", {**A, "righe": PIENE}, CHI) == "", "righe piene: si scrive")
+ver(V.dove({}, "pc_foglio", {**A, "righe": VUOTE[:1]}, CHI) == "", "una riga sola: si scrive")
+for t in ("Aggiungi al foglio soci.xlsx dieci righe vuote, da 11 a 20", CHI + " Quelle senza scheda lasciale vuote, le righe vuote le riempio io", "Nel foglio dei turni aggiungi i giorni da lunedì a venerdì, i nomi li metto io"):
+    ver(V.dove({}, "pc_foglio", A, t) == "", f"le vuole cosi': {t[-50:]}")
+H.fine()

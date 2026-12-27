@@ -1,0 +1,58 @@
+"""«Le schede degli altri sono li' accanto: mettili nel foglio» (27/12/2026).
+
+Provando Jack con un'AI vera: aveva guardato solo il foglio, e ci ha aggiunto dieci righe col numero e nient'altro. Le schede da cui prendere i dati erano nella stessa cartella, mai aperte. Righe quasi vuote e documenti mai
+aperti vuol dire che non li ha cercati: prima di scrivere li apre l'app, e glieli mette davanti. Una volta sola: se dentro non c'e' niente, le righe restano vuote come vuole lui.
+Solo regole, sul server: vale per ogni computer."""
+from __future__ import annotations
+
+import re
+
+from . import mai_aperti
+from .quale_riga import liscio
+
+CHIAVE = "righe_vuote"
+_NIENTE = re.compile(r"\W*(?:n ?/? ?[ad]|da (?:compilare|completare|misurare|definire|inserire|verificare|scrivere)|mancante|non (?:so|disponibile|noto)|tbd|to do|unknown|unbekannt)?\W*", re.I)
+_LE_VUOLE_VUOTE = re.compile(r"\brig\w{1,2} (?:\w{1,12} ){0,2}?(?:vuot|bianc)\w|\b(?:lascia\w{0,4}|tieni\w{0,4}) (?:\w{1,12} ){0,3}?(?:vuot|bianc)\w|\b(?:empty|blank) (?:rows?|lines?|cells?)\b|\bleere\w? zeile|\blignes? vides?\b|\b(?:filas?|linhas?) (?:vac|vaz)i\w", re.I)
+
+
+def _vuota(v) -> bool:
+    return v is None or isinstance(v, str) and bool(_NIENTE.fullmatch(v[:60]))
+
+
+def _quasi_vuota(riga) -> bool:
+    celle = list(riga.values()) if isinstance(riga, dict) else list(riga) if isinstance(riga, (list, tuple)) else []
+    return len(celle) >= 3 and sum(map(_vuota, celle)) * 2 > len(celle)
+
+
+def _foglio(a: dict) -> tuple[str, str]:
+    f = a.get("file")
+    f = str(f[0] if isinstance(f, list) and f else f or "").replace("\\", "/")
+    li, _, nome = f.rpartition("/")
+    return li or str(a.get("cartella") or "").replace("\\", "/"), nome
+
+
+def dove(stato: dict, nome: str, a: dict, chiesto) -> str:
+    """La cartella coi documenti da aprire prima di scrivere queste righe. "" = si scrive."""
+    righe = a.get("righe")
+    if nome != "pc_foglio" or a.get("che") not in ("aggiungi", "compila") or not isinstance(righe, list) or len(righe) < 2:
+        return ""
+    if sum(map(_quasi_vuota, righe[:200])) * 2 <= len(righe[:200]) or _LE_VUOLE_VUOTE.search(liscio(str(chiesto or "")[:6000])) or not mai_aperti.contano_tutti(chiesto):
+        return ""
+    li, suo = _foglio(a)
+    if not li or li in stato.setdefault(CHIAVE, []) or any(liscio(d.replace("\\", "/")).rpartition("/")[0] == liscio(li) and liscio(mai_aperti._nome(d)) != liscio(suo) for d in stato.get("documenti_letti") or ()):
+        return ""
+    stato[CHIAVE].append(li)
+    return li
+
+
+def quali(stato: dict, li: str, a: dict) -> list[str]:
+    suo = liscio(_foglio(a)[1])
+    c = stato[mai_aperti.CHIAVE][li]
+    c["file"] = [f for f in c["file"] if liscio(f) != suo]
+    c["giri"] = max(1, c["giri"])
+    return mai_aperti._restano(stato, li)[:mai_aperti.QUANTI]
+
+
+def fermo(li: str, letti: str, nota: str) -> str:
+    return (f"NON SCRITTO ANCORA: quelle righe sono quasi vuote, e in «{li}» ci sono documenti che non avevi mai aperto. Li ho aperti io:\n\n{letti}\n{nota}\n"
+            "Adesso rifai la chiamata, con dentro i dati che servono di questi. Quello che non sta scritto da nessuna parte lascialo vuoto, e dillo all'utente: non aggiungere righe per cose che nei documenti non ci sono, se non le ha chieste.")
