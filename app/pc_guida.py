@@ -583,6 +583,7 @@ _GUIDA_JS = r"""((J) => {
   // Con Ctrl, con Maiuscole, con la rotella o dal menu del tasto destro il link si apre in un'altra scheda, e la pagina di prima resta com'e'.
   const suoLink = (e) => (e.composedPath().find((x) => x.tagName === "A" && /^https?:/.test(x.href)) || {}).href || "";
   const aParte = (e) => e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey ? suoLink(e) : "";
+  const doveVa = ({ o, els }) => { const a = o.fai === "clicca" && els.length === 1 && els[0].closest && els[0].closest("a[href]"); return a && /^https?:/.test(a.href) ? a.href : ""; };
   let riposo = 0, stampa = false;
   const ascolta = (e) => {
     const t = e.type;
@@ -688,7 +689,7 @@ _GUIDA_JS = r"""((J) => {
     else { portalo(); setTimeout(() => { if (g === nuovo && p && !g.atterrato) portalo(true); }, 1100); }
     if (o.cursore && g.campo) g.campo.focus({ preventScroll: true });
     parti();
-    return { ok: true, k: dette };
+    return { ok: true, k: dette, va: doveVa(g) };
   };
   // Dentro un riquadro di un altro sito si ascolta e basta: il disegno lo fa la pagina che lo contiene.
   const sento = (o) => {
@@ -1302,7 +1303,7 @@ def _fai_vedere(b, m: dict, a: dict, fine: float) -> dict:
     disegnato = _con_pazienza(b, m, lambda: b._js(m, chiama("mostra", o), 10), fine) or {}
     if not disegnato.get("ok"):
         raise b.ErroreBrowser("La pagina è cambiata e quella cosa non c'è più.")
-    qui = {"a": a, "segni": segni, "quadro": quadro, "fai": o["fai"], "i": o.get("i"), "n": o.get("n"), "t": o.get("t"), "fisso": o.get("fisso"), "url": segni["prima"].get("url"), "nate": segni["nate"], "stampe": len(b._STATO["cdp"].stampe),
+    qui = {"a": a, "segni": segni, "quadro": quadro, "fai": o["fai"], "i": o.get("i"), "n": o.get("n"), "t": o.get("t"), "fisso": o.get("fisso"), "va": str(disegnato.get("va") or ""), "url": segni["prima"].get("url"), "nate": segni["nate"], "stampe": len(b._STATO["cdp"].stampe),
             "lette": int(disegnato.get("k") or 0), "lette_dentro": dentro, "premuto": 0.0, "guardata": time.time(), "chiesto": time.time(), "che": None, "successo": threading.Event()}
     m["guida"] = qui
     _ascolta(b, m, qui)
@@ -1455,10 +1456,9 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
                 return x
             elif che == "scelto":
                 return {"che": "fatto", "file": x.get("si")}
-            elif che == "nuova":   # la pagina e' cambiata: se aveva premuto la cosa giusta e' stato quel clic; se stava entrando nel sito e' andato avanti
-                return {"che": "fatto" if qui["premuto"] or qui["fai"] == "tu" else "altrove", "nuova": True, **({"n": altrove} if altrove else {})}
-            elif che == "indirizzo":
-                return {"che": "fatto" if qui["premuto"] or qui["fai"] == "tu" else "altrove", **({"n": altrove} if altrove else {})}
+            elif che in ("nuova", "indirizzo"):   # la pagina e' cambiata: se aveva premuto la cosa giusta e' stato quel clic; se stava entrando nel sito e' andato avanti
+                pagina_nuova, arrivato = {"nuova": True} if che == "nuova" else {}, not qui["premuto"] and _ci_e_arrivato(b, m, qui)
+                return {"che": "fatto" if qui["premuto"] or qui["fai"] == "tu" or arrivato else "altrove", **pagina_nuova, **({"n": altrove} if altrove and not arrivato else {})}
             elif che == "altrove":
                 altrove, da_quando, qui["premuto"] = str(x.get("n") or x.get("t") or ""), time.time(), 0.0
             elif che == "sparito":
@@ -1481,6 +1481,12 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
             qui["guardata"] = time.time()
             if _con_pazienza(b, m, lambda: _ha_risposto(b, m, qui) if qui["a"].get("aspetta") else _cambiata(b, m, qui, 6), fine):
                 return {"che": "fatto"}
+
+
+def _ci_e_arrivato(b, m: dict, qui: dict) -> bool:
+    """La pagina nuova e' proprio quella dove porta il link indicato: certi clic cambiano pagina cosi' in fretta che la notizia del clic si perde, e puo' esserci andato da un altro link uguale."""
+    va, qui_era = (str(x or "").split("#")[0].rstrip("/") for x in (qui.get("va"), qui.get("url")))
+    return bool(va) and va != qui_era and _dove_porta(b, m["target"]).split("#")[0].rstrip("/") == va
 
 
 def _toglie_lui(b, m: dict, a: dict) -> str:
@@ -1783,7 +1789,7 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict, entro: float = 0) -
             detto["scaricato"] = str(b._STATO["cdp"].scaricati[scaricato[-1]]["nome"])[:80]
             note.append(f"si sta scaricando «{detto['scaricato']}»")
         b._niente_cookie(m)
-        dati = b._leggi_pagina(m)
+        dati = _senza_avviso(b, m, b._leggi_pagina(m))
         if che["che"] == "fatto" and not scheda and segni["prima"].get("url") == dati.get("url") and dati.get("davanti") and dati["davanti"] != segni["prima"].get("davanti"):
             m["sua_finestra"] = dati["davanti"]   # l'ha aperta il suo clic («Registrati», «Scarica l'app»): e' il passo dopo, non una pubblicita' da chiudere
         if not leggero and _sgombra(b, m, a, dati):
@@ -1854,6 +1860,11 @@ def via_tutte(b, mani: list[dict]) -> None:
             threading.Thread(target=contextvars.copy_context().run, args=(via, m, qui), daemon=True, name="jack-guida-via").start()
 
 
+def _senza_avviso(b, m: dict, dati: dict) -> dict:
+    """La pagina appena letta. Se l'avviso dei cookie e' arrivato proprio adesso, dopo che si era guardato (unieuro.it, spotify.com, 27/12/2026), Jack dice di no anche a quello: se no la guida chiederebbe «Scegli tu»."""
+    return b._leggi_pagina(m) if _COOKIE.search(str(dati.get("davanti") or "")) and b._niente_cookie(m) else dati
+
+
 def esegui(b, m: dict, a: dict) -> dict:
     return _senza_segreti(_esegui(b, m, a))
 
@@ -1883,7 +1894,7 @@ def _esegui(b, m: dict, a: dict) -> dict:
             _con_pazienza(b, m, lambda: b._niente_cookie(m), fine)
             _con_pazienza(b, m, lambda: _sgombra(b, m, a), fine)
         try:
-            letta = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), col_testo=bool(a.get("col_testo")), voci_utili=a.get("voci_utili")), fine)
+            letta = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), dati=None if passo else _senza_avviso(b, m, b._leggi_pagina(m)), col_testo=bool(a.get("col_testo")), voci_utili=a.get("voci_utili")), fine)
         except _Scaduta:   # «che cosa devo rispondere?», con la finestrella «Sei sicuro?» ancora aperta: finche' non risponde la pagina e' ferma, ma che cosa chiede si sa
             chiede = (b._STATO["cdp"].pagina(m["sessione"])["domanda"] or {}).get("testo") or ""
             if not passo or not chiede:

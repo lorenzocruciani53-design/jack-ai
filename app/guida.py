@@ -364,7 +364,7 @@ _IO_FACCIO = {x: y for y, x in (r.split(":") for r in "vedere:vedo guardare:guar
               "ricaricare:ricarico rinnovare:rinnovo restituire:restituisco richiedere:richiedo chiedere:chiedo compilare:compilo firmare:firmo calcolare:calcolo verificare:verifico confrontare:confronto ascoltare:ascolto tradurre:traduco vendere:vendo affittare:affitto spostare:sposto installare:installo "
               "iscrivere:iscrivo registrare:registro disiscrivere:disiscrivo abbonare:abbono connettere:connetto accedere:accedo entrare:entro uscire:esco ricevere:ricevo ottenere:ottengo prendere:prendo attaccare:attacco".split())}
 _IO_FACCIO |= {io[:-1] + ("a" if fare.endswith("are") else "e"): fare for io, fare in _IO_FACCIO.items()} | {"sceglie": "scegliere", "toglie": "togliere"}   # «dove si paga il bollo»: di «si» non resta niente
-_IN_UNA_LINGUA = re.compile(r"(?i)^(?!.*\b(?:sottotitol|audio|doppiagg|tradu|test[oi]\b|frase|film|video\b|serie|canzon|mail|messaggi))\W*(?:.*\s)?(?:mett|pass|cambi|impost)\w*\s.{0,40}?\b(?P<in>in (?:inglese|italiano|francese|tedesco|spagnolo|portoghese))\b")
+_IN_UNA_LINGUA = re.compile(r"(?i)^(?!.*\b(?:sottotitol|audio|doppiagg|tradu|test[oi]\b|frase|film|video\b|serie|canzon|mail|messaggi))(?:.*\s)?\W{0,3}(?:mett|pass|cambi|impost)\w*\s.{0,40}?\b(?P<in>in (?:inglese|italiano|francese|tedesco|spagnolo|portoghese))\b")
 _IO_CHE = re.compile(r"(?i)(?P<mi>mi\s+)?(?P<verbo>\w+)(?P<resto>$|\s+(?:il|lo|la|i|gli|le|un|uno|una|mi[oa]|miei|mie|quest[aoie]|quanto|se|che|come|a|al|alla|allo|ai|agli|alle|in|nel|nella|con|tutt[oaie])\b.*|\s+(?:l|un|quest|quell)['’].*)", re.S)
 
 
