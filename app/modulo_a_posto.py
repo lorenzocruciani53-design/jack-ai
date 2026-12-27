@@ -65,6 +65,18 @@ def voci_dette(stato: dict, nome: str, a: dict, elenco: dict, chiesto) -> list[d
 _IN_QUANTI = re.compile(r"(?i)^\W{0,3}(?:in\s)?quant[ie]\s(?:siete|persone|partecipanti|iscritti|sarete|venite)\b.{0,30}$|^\W{0,3}how many (?:of you|people|participants)\b.{0,30}$")
 
 
+_UN_DATO_SOLO = re.compile(r"\b(?:nome|cognome|nominativo|telefono|cellulare|e-?mail|indirizzo|via|civico|cap|citta|comune|provincia|eta|anni|codice|targa|importo|prezzo|quantita|copie|name|surname|phone|mobile|address|zip|city|age|code|plate|"
+                           r"vorname|nachname|telefon|adresse|plz|alter|nom|prenom|telephone|ville|code postal|nombre|apellidos?|telefono|direccion|ciudad|edad|sobrenome|endereco|cidade|idade)\b")
+
+
+def al_posto(stato: dict, nome: str, a: dict) -> bool:
+    """«Elio» scritto in «Nome e cognome», dove c'era gia' «Renzo»: ne usciva «Renzo Elio», e al giro dopo «Renzo Elio Elio» (AI vera, 27/12/2026). Un campo che tiene un dato solo si riscrive, non si allunga."""
+    if nome != "pc_browser_scrivi" or not isinstance(a, dict) or not str(a.get("testo") or "").strip() or any(a.get(k) for k in ("sostituisci", "in_cima", "tasti", "x")):
+        return False
+    _n, tipo, suo, dentro = elenco_visto._di_chi(elenco_visto._elenco(stato, nome, a), a, False)
+    return tipo == "campo di testo" and bool(str(dentro or "").strip()) and len(suo) < 90 and bool(_UN_DATO_SOLO.search(pc_pagina.piano(suo)))
+
+
 def sceglie_quanti(stato: dict, nome: str, a: dict, chiesto) -> tuple[str, dict]:
     """Un clic sul menu «In quanti siete?» non lo apre, e per scegliere ci voleva un'altra domanda all'AI: se il numero l'ha detto l'utente lo sceglie subito (AI vera, 27/12/2026)."""
     if nome != "pc_browser_clicca" or not isinstance(a, dict) or any(a.get(k) for k in ("testo", "voce", "x", "serie", "doppio", "tasto")):

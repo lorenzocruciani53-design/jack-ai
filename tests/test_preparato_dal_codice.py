@@ -312,6 +312,16 @@ EV_.segna(q_, "", "browser_elementi", {}, {"ok": True, "testo": "Browser di Jack
 sc_ = lambda chiesto, **a: MP_.sceglie_quanti(q_, "pc_browser_clicca", {"mano": 1, **a}, chiesto)  # noqa: E731
 ver(sc_("Siamo in tre, io e i bambini", numero=6, nome="In quanti siete?") == ("pc_browser_scrivi", {"mano": 1, "numero": 6, "nome": "In quanti siete?", "testo": "3"}), "sceglie 3", sc_("Siamo in tre, io e i bambini", numero=6, nome="In quanti siete?"))
 ver(all(sc_(t, **a)[0] == "pc_browser_clicca" for t, a in (("Iscrivimi", {"numero": 6, "nome": "In quanti siete?"}), ("Siamo in tre", {"numero": 7, "nome": "Avanti"}), ("Siamo in tre", {"numero": 5, "nome": "Iscriviti"}))), "se non l'ha detto, o e' un altro, si clicca e basta")
+# ---- un campo che tiene un dato solo si riscrive: «Renzo Elio Elio» (AI vera, 27/12/2026)
+EV_.segna(q_, "", "browser_elementi", {}, {"ok": True, "testo": "Browser di Jack, mano 1: «Camminata» (https://camminata.test/iscriviti). Usa questi numeri con pc_browser_clicca (mano 1):\n1. campo di testo: Nome e cognome (contiene «Renzo»)\n2. campo di testo: Oggetto (contiene «Re: gita»)\n"
+          "3. campo di testo: Telefono\n4. area di testo: Il tuo nome e un saluto (contiene «Ciao»)\n5. pulsante: Invia"})
+for a_, si_ in (({"numero": 1, "nome": "Nome e cognome"}, True), ({"numero": 2, "nome": "Oggetto"}, False), ({"numero": 3, "nome": "Telefono"}, False), ({"numero": 4, "nome": "Il tuo nome e un saluto"}, False), ({"numero": 1, "nome": "Nome e cognome", "sostituisci": True}, False)):
+    ver(MP_.al_posto(q_, "pc_browser_scrivi", {"mano": 1, "testo": "Elio", **a_}) is si_, f"al posto di quello che c'era: {a_['nome']} {si_}")
+# «rileggi il modulo intero»: la parola «tutta» arriva fino al PC
+import inspect  # noqa: E402
+
+from app import ai_router as AR_  # noqa: E402
+ver('a["tutta"] = True' in inspect.getsource(AR_._esegui_browser), "«tutta» non si perde per strada")
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)

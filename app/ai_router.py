@@ -8096,6 +8096,10 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
                                                      "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce", "in_cima", "misura")}
+    if nome == "pc_browser_elementi" and argomenti.get("tutta") is True:   # si perdeva per strada, e «rileggi il modulo intero» ne rileggeva l'ultimo pezzo (27/12/2026)
+        a["tutta"] = True
+    if modulo_a_posto.al_posto(stato, nome, argomenti):
+        a["sostituisci"] = True
     if nome == "pc_browser_leggi" and argomenti.get("rete") is True:
         if versione.isdigit() and int(versione) < 21:
             return f"Jack su {pc['nome']} si deve ancora aggiornare: le richieste di rete per ora non le vede. Leggi gli errori della pagina e le scritte del programma."
