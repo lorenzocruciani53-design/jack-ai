@@ -581,6 +581,18 @@ resta = apri(s, "https://terzo.it/")
 ver(s.comando({"fai": "aperte"}) == {"ok": True, "chat": ["a", "b"]}, "la pagina sa quali sessioni hanno pagine", s.comando({"fai": "aperte"}))
 s.comando({"fai": "dimentica", "chat": ["a", "mai vista"]})
 ver(list(s.schede) == [resta["n"]] and s.scelta == {"b": resta["n"]} and not si_ospita(s, "a"), "le loro pagine si chiudono, le altre restano", s.scelta)
+due = apri(s, "https://quarto.it/")
+s.comando({"fai": "scegli", "n": resta["n"]})
+s.comando(POSTO)
+da = len(d)
+s.comando({"fai": "dimentica", "chat": ["b"], "a": "tenuta"})   # «Applica e tieni la sessione»: una temporanea che resta ha un nome nuovo
+ver([x["chat"] for x in s.schede.values()] == ["tenuta"] * 2 and s.scelta == {"tenuta": resta["n"]}, "una sessione che resta con un altro nome si tiene le sue pagine, e quella davanti", s.scelta)
+ver(resta["v"].Left == 500 and d[da:] == [], "senza farle sparire mentre la pagina la riapre", [resta["v"].Left, d[da:]])
+s.comando({"fai": "sessione", "chat": "tenuta", "mostra": True})
+ver([(e["n"], e["chat"], e["davanti"]) for e in d[da:]] == [(resta["n"], "tenuta", True), (due["n"], "tenuta", False)], "riaperta, ci sono tutte", d[da:])
+altrove(s, d)
+s.comando({"fai": "dimentica", "chat": ["tenuta"], "a": "di nuovo"})
+ver(s.chat == "b" and s.scelta == {"di nuovo": resta["n"]}, "se intanto si guarda un'altra sessione, si continua a guardare quella", [s.chat, s.scelta])
 
 # ---------------------------------------------------------------- tante schede, in tante sessioni
 def vecchia(*xx, di=1000):

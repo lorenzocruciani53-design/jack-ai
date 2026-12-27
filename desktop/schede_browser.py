@@ -561,7 +561,7 @@ class Schede:
         if fai == "aperte":   # le sessioni che hanno pagine: di una cancellata altrove la pagina di Jack se ne accorge dopo
             return self._fa(lambda: {"ok": True, "chat": sorted({s["chat"] for s in self.schede.values()})})
         if fai == "dimentica":
-            return self._fa(lambda: self._dimentica([str(x) for x in c.get("chat") or []]))
+            return self._fa(lambda: self._dimentica([str(x) for x in c.get("chat") or []], str(c.get("a") or "")[:200]))
         s = self.schede.get(n)
         if not s or s["chat"] != self.chat:
             return {"ok": False}
@@ -635,13 +635,17 @@ class Schede:
             return False
         return bool(esito.get("ok"))
 
-    def _sessione(self, chat: str, da: str = "", mostra: bool = False) -> dict:
-        """La sessione aperta nella pagina. «da»: le schede aperte prima che avesse un nome passano a lei."""
-        if da and chat and da != chat and da in self.scelta:
+    def _passa(self, da: str, a: str) -> None:
+        """Le schede di una sessione passano a un'altra, che si trova davanti la stessa."""
+        if da and a and da != a and da in self.scelta:
             for s in self.schede.values():
                 if s["chat"] == da:
-                    s["chat"] = chat
-            self.scelta[chat] = self.scelta.pop(da)
+                    s["chat"] = a
+            self.scelta[a] = self.scelta.pop(da)
+
+    def _sessione(self, chat: str, da: str = "", mostra: bool = False) -> dict:
+        """La sessione aperta nella pagina. «da»: le schede aperte prima che avesse un nome passano a lei."""
+        self._passa(da, chat)
         self.chat, self.mostra = chat, mostra
         if mostra and chat != "nuova":
             self.viste.add(chat)
@@ -653,9 +657,13 @@ class Schede:
             self.dillo({"che": "apri", "chat": chat})
         return {"ok": True, "davanti": self.scelta.get(chat, 0)}
 
-    def _dimentica(self, chat: list[str]) -> dict:
-        """Sessioni cancellate: le loro pagine non le riaprirebbe piu' nessuno, con dentro gli accessi dell'utente."""
+    def _dimentica(self, chat: list[str], a: str = "") -> dict:
+        """Sessioni cancellate: le loro pagine non le riaprirebbe piu' nessuno, con dentro gli accessi dell'utente. «a»: la sessione che se le tiene (una
+        temporanea che resta ha un nome nuovo): la pagina di Jack la apre fra un attimo, e intanto si vede com'era."""
         self.viste.difference_update(chat)
+        for x in chat if a else ():
+            self._passa(x, a)
+            self.chat = a if self.chat == x else self.chat
         for n in [n for n, s in self.schede.items() if s["chat"] in chat]:
             self._chiudi(n)
         return {"ok": True}

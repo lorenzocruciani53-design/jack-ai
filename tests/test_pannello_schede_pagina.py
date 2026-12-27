@@ -48,7 +48,7 @@ window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1",
   if (c.fai === "vai") dice(c.n, { url: c.url });
   if (c.fai === "scegli") { W.scelta[W.chat] = c.n; dice(c.n); }
   if (c.fai === "chiudi") via(c.n);
-  if (c.fai === "dimentica") c.chat.flatMap(sue).forEach((x) => via(x.n));
+  if (c.fai === "dimentica") { if (c.a) c.chat.forEach((x) => passa(x, c.a)); c.chat.flatMap(sue).forEach((x) => via(x.n)); }
   if (c.fai === "foto") return { ok: true, foto: "" };
   return { ok: true };
 } } };
@@ -141,6 +141,24 @@ ver(vuota.startsWith("tmp-") && W.schede[mia].chat === vuota, "una sessione temp
 await inCasa();
 ver(await siRitrova(), "vale anche per lei", [doveSta(), W.chiesti.slice(-4)]);
 sue("nuova").forEach((x) => via(x.n));
+
+// ---- «Applica e tieni la sessione»: la temporanea resta con un nome nuovo, e i siti aperti li' sono ancora suoi
+S.su["/api/code/temporanea/applica"] = (init) => J(JSON.parse(init.body).guarda ? { nuovi: ["listino.txt"], cambiati: [], tolti: [], conflitti: [] } : { applicato: true, progetto: "s0" });
+S.su["/api/temporanee/tieni"] = () => { S.chat.tenuta = S.chat.vecchia; S.elenco = [{ id: "tenuta", title: "Tenuta", project_id: "s0", updated_at: adesso() }, ...S.elenco]; return J({ id: "tenuta" }); };
+window.chiediConferma = async () => true;
+await JackCode.temporanea();
+await scrivo("prova qui");
+S.finisci("fatto");
+await finche(() => !inviandoOra);
+const provvisoria = conversazioneAttivaId;
+await vaiA("https://verdolini.it/");
+const sito = W.scelta[provvisoria];
+Object.assign(JackTemporanee.voci.get(provvisoria), { copia: "progetto", messaggi: S.chat.vecchia });
+JackTemporanee.menu(conversazioni.find((c) => c.id === provvisoria), 300, 300);
+[...uno("#menu-contestuale").querySelectorAll("button")].find((b) => b.textContent.includes("Applica e tieni la sessione")).click();
+await finche(() => ultimo("sessione").chat === "tenuta");
+ver(await finche(() => W.schede[sito]?.chat === "tenuta" && !!uno(`.pb-scheda[data-n="${sito}"]`), 2000), "tenuta una sessione temporanea, il sito aperto li' resta", [W.schede[sito], W.chiesti.filter((c) => c.fai !== "posto").slice(-4)]);
+sue("tenuta").forEach((x) => via(x.n));
 
 // ---- le finestre dei siti: un documento preparato da loro, e una finestra vuota che riempiono loro
 const voci = () => { pan.querySelector('[data-fai="altro"]').click(); const t = uno("#menu-contestuale").textContent; chiudiMenu(); return t; };
