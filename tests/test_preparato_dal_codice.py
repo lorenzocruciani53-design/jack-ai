@@ -122,6 +122,12 @@ ver("30 per cento" in ES.intera({"chiesto": "Faccia come le ho detto, nient'altr
 ver(NC.dove({"sul_pc": True}, PRIMA[0][1])[0] == "Conto vendita", "la cartella col nome di due parole", NC.dove({"sul_pc": True}, PRIMA[0][1]))
 ver(NC.dove({"sul_pc": True, "documenti_letti": {"Desktop/Conto vendita/Tufo/a.docx": ""}}, PRIMA[0][1])[0] == "Desktop/Conto vendita", "e il percorso intero, se ci ha letto dentro")
 ver(NC.dove({"sul_pc": True}, "Mettilo nella cartella Fatture, grazie")[0] == "Fatture", "una parola sola resta una")
+from app import dentro_i_documenti as DD  # noqa: E402
+NEG = {"C/1.pdf": "CASA VERDOLINI - Oggetti per la casa\nResoconto del 20 dicembre\nTazza: vendute 2", "C/2.pdf": "CASA VERDOLINI - Oggetti per la casa\nResoconto del 23 dicembre\nPiatto da portata: venduti 3",
+       "C/3.pdf": "CASA VERDOLINI - Oggetti per la casa\nResoconto di ottobre\nCiotola: vendute 5", "C/4.docx": "Cara Livia,\nabbiamo venduto 9 piastrelle.\nEmporio Tufo", "C/5.txt": "Galleria Levante\nVaso: venduti 3"}
+VUOLE = "Fammi un foglio Excel con il totale che mi deve dare ciascuno"
+ver(DD.mancano({"documenti_letti": NEG}, VUOLE, "Negozio | Credito\nCasa Verdolini | 356,65\nEmporio Tufo | 177,60\nGalleria Levante | 130,20") == "", "una riga per negozio, con tre resoconti dello stesso: ci sono tutti")
+ver("5.txt" in DD.mancano({"documenti_letti": NEG}, VUOLE, "Negozio | Credito\nCasa Verdolini | 356,65\nEmporio Tufo | 177,60 euro"), "se un negozio manca davvero, lo dice", DD.mancano({"documenti_letti": NEG}, VUOLE, "Negozio | Credito\nCasa Verdolini | 356,65\nEmporio Tufo | 177,60 euro"))
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)

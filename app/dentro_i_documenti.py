@@ -262,7 +262,12 @@ def mancano(stato: dict, chiesto, scritto: str) -> str:
     girate = " ".join(f"{m[3]}/{m[2]}/{m[1]}" for m in re.finditer(r"(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)", scritto[:200_000])) + " " + " ".join(
         f"{m[3]}-{m[2]:0>2}-{m[1]:0>2}" for m in re.finditer(r"(?<!\d)(\d{1,2})[/.](\d{1,2})[/.]((?:19|20)\d\d)(?!\d)", scritto[:200_000]))
     piatto, cifre, fuori, visti = liscio(scritto), re.sub(r"[^\d;]", "", scritto + ";" + girate), [], 0
+    teste = {d: liscio(re.split(r"\s[-–—|:]\s", next((r.strip() for r in t.splitlines() if r.strip()), "")[:200])[0]).strip() for d, t in insieme}
     for dove, testo in insieme:
+        # tre resoconti dello stesso negozio, e nel foglio una riga per negozio, coi totali giusti: glielo faceva rifare una riga per documento (AI vera, 27/12/2026)
+        if len(testa := teste[dove].split()) >= 2 and 1 < sum(t == teste[dove] for t in teste.values()) < len(insieme) and re.search(rf"(?<!\w){re.escape(teste[dove])}(?!\w)", piatto):
+            visti += 1
+            continue
         numeri, nomi = _segni(testo, [t for d, t in insieme if d != dove])
         if not numeri and not nomi:
             continue
