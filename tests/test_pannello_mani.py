@@ -371,6 +371,48 @@ def quella_che_ha_davanti() -> None:
     ver(r["ok"] and "«Accesso»" in r["testo"] and f.schede == [mia, sua], "e quella resta di Jack: il sito nuovo si apre li'", (r, f.schede))
 
 
+def un_gesto_detto_subito() -> None:
+    """Ha cambiato scheda e scrive «scorri», «ricarica», «clicca Accedi»: parla di quella che ha davanti, e Jack non gliene mette davanti un'altra."""
+    fai("apri", url=sito + "/modulo")
+    fai("scrivi", nome="Citta", testo="Lisbona")
+    mia, sua = f.davanti, f.apri(sito + "/articolo")
+    for che, a, fatto in (("scorri", {}, "scrollY > 300"), ("tasti", {"tasti": "pagina giu"}, "scrollY > 300"), ("tasti", {"tasti": "ricarica"}, "!window.segno"), ("tasti", {"tasti": "F5"}, "!window.segno"),
+                          ("aspetta", {"testo": "con calma", "secondi": 2}, "document.title == 'Articolo'")):
+        for x in (mia, sua):
+            f.js("scrollTo(0, 0); window.segno = 1", x)
+        nuova_richiesta()
+        r = fai(che, **a)
+        fine = time.time() + 3
+        while not f.js(fatto, sua) and time.time() < fine:
+            time.sleep(0.05)
+        ver(r["ok"] and f.davanti == sua and f.js(fatto, sua) and f.js("window.segno", mia) == 1 and "Articolo" in r["testo"].split("\n")[0] and "«Prenotazione»" in r["testo"],
+            f"«{a.get('tasti') or che}» vale per la pagina che l'utente ha davanti", (r, f.davanti == sua))
+        fai("apri", url=sito + "/modulo")
+        f.davanti = sua
+    sua = f.apri(sito + "/posta")
+    for che, a in (("clicca", {"nome": "Accedi"}), ("clicca", {"nome": "Accedi", "numero": 2}), ("scrivi", {"nome": "Cerca nella posta", "testo": "bolletta"}), ("copia", {"nome": "Accedi"})):
+        nuova_richiesta()
+        r = fai(che, **a)
+        ver(not r["ok"] and f"non c'è «{a['nome']}»" in r["errore"] and "«Posta di Verdolini»" in r["errore"] and "pc_browser_elementi" in r["errore"] and f.davanti == sua and f.js("toccata", sua) == 0,
+            f"{che} «{a['nome']}», che nella scheda di Jack non c'e': non tocca niente, non la mette davanti e dice dov'e' l'utente", (r, f.davanti == sua))
+    r = [fai("elementi"), fai("clicca", nome="Accedi")]
+    ver("Posta di Verdolini" in r[0]["testo"] and r[1]["ok"] and "Benvenuto" in f.js("document.body.innerText", sua), "la guarda, e clicca li'", r)
+    fai("apri", url=sito + "/entra")
+    fai("clicca", nome="Elimina")
+    f.davanti = sua
+    nuova_richiesta()
+    r = [fai("clicca", nome="Accedi"), f.davanti == sua, fai("clicca", nome="Annulla")]
+    ver(not r[0]["ok"] and "«Posta di Verdolini»" in r[0]["errore"] and r[1] and r[2]["ok"] and "ho risposto Annulla" in r[2]["testo"] and f.davanti == mia, "se la sua pagina aspetta una risposta, «Annulla» e' per lei e «Accedi» no", r)
+    elenco = fai("elementi")["testo"]
+    for che, a, bene in (("clicca", {"nome": "Elimina subito", "numero": 3}, True), ("clicca", {"numero": 3}, True), ("clicca", {"x": 5, "y": 5, "nome": "lo sfondo"}, True), ("clicca", {"nome": "Invia", "confermato": True}, False)):
+        f.davanti = sua
+        nuova_richiesta()
+        r = fai(che, **a)
+        if bene and "numero" in a:
+            fai("clicca", nome="Annulla")
+        ver(r["ok"] is bene and f.davanti == mia and "«Posta di Verdolini»" not in str(r), f"{a}: resta nella scheda di Jack", (r, elenco))
+
+
 def dopo_che_l_ha_usata() -> None:
     def poi(da: str, gesto, *prima) -> tuple:
         da_capo()
@@ -778,7 +820,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, un_gesto_detto_subito, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, le_schede_non_si_ammucchiano, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:

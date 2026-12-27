@@ -792,7 +792,33 @@ def _l_ha_usata(m: dict) -> bool:
         return True
 
 
-def _riprende(m: dict, azione: str) -> dict:
+def _di_quella_davanti(azione: str, a: dict) -> bool:
+    """Guardare, ma anche «scorri», «ricarica», «torna indietro»: detti dopo aver cambiato scheda parlano di quella che l'utente ha davanti."""
+    if azione != "tasti":
+        return azione in (*_GUARDANO, "guida", "scorri", "aspetta")
+    return _passi(a.get("tasti")) is not None or (pc_pagina.tasto(str(a.get("tasti") or "")) or {}).get("key") in ("PageUp", "PageDown", "Home", "End")
+
+
+def _non_ce_l_ha(m: dict, a: dict) -> bool:
+    """La cosa da premere o da riempire non e' nella pagina dove Jack lavorava? Quella di un gesto gia' confermato, detta solo col numero o con un punto, vale per la sua: se manca lo dice il gesto."""
+    voluto, domanda = piano(pc_pagina.nome_pulito(str(a.get("nome") or ""))), _STATO["cdp"].pagina(m["sessione"])["domanda"]
+    if not voluto or a.get("confermato") or a.get("x") is not None and not a.get("numero"):
+        return False
+    if domanda:   # finche' non le si risponde la pagina non si legge
+        return bool(m["elementi"]) and "domanda" in m["elementi"][0] and not pc_pagina.con_nome(m["elementi"], voluto)
+    try:
+        e = _mostrati(m).get(int(a.get("numero") or 0)) or {}
+    except (ValueError, TypeError):
+        e = {}
+    try:
+        if (n := piano(e.get("n"))) and (voluto in n or n in voluto) and _c_e_ancora(m, e):
+            return False
+        return not pc_pagina.con_nome(_leggi_pagina(m, pc_pagina.corto(voluto))["elementi"], voluto) and not _scelta_detta(m, str(a.get("testo") or ""))
+    except ErroreBrowser:
+        return False
+
+
+def _riprende(m: dict, azione: str, a: dict) -> dict:
     """La prima azione di una richiesta nuova. Se l'utente adesso ha davanti un'altra scheda, guardare vuol dire guardare quella («e questa?»); un gesto e' il seguito di prima
     («continua»): resta nella nostra, che torna davanti. In una pagina sua non si clicca senza averla guardata."""
     if azione == "chiudi":
@@ -800,7 +826,11 @@ def _riprende(m: dict, azione: str) -> dict:
     davanti = pannello.scheda_davanti(m["chat"])
     if not davanti or davanti == m["target"]:
         return m
-    if azione not in (*_GUARDANO, "guida"):
+    if not _di_quella_davanti(azione, a):
+        if _non_ce_l_ha(m, a):   # «clicca Accedi»: e' un pulsante della sua, e la nostra non gliela si mette davanti per niente
+            m["di_prima"], a["_elemento"] = True, None
+            raise ErroreBrowser(f"Non ho toccato niente: nella scheda dove lavoravi non c'è «{str(a.get('nome'))[:60]}». L'utente adesso ha davanti «{_titolo(davanti)}»: "
+                                "se parla di quella, guardala con pc_browser_elementi e poi fallo lì.")
         _prima()   # la sua pagina gli sparisce da davanti: non mentre ci sta scrivendo
         pannello.mostra(m["target"])
         return m
@@ -2590,6 +2620,11 @@ def _non_manda(campo: dict, a: dict, m: dict, spazio: bool = False) -> None:
                             "chi): l'app chiede la conferma all'utente.")
 
 
+def _passi(tasti) -> int | None:
+    """«indietro» -1, «avanti» 1, «ricarica» 0; None: non e' un pulsante del browser."""
+    return pc_pagina.VAI.get(piano(str(tasti or "")).replace(" + ", "+"))
+
+
 def _vai_indietro(m: dict, passi: int) -> dict:
     """Indietro e avanti come coi pulsanti del browser. In una scheda aperta da un clic, indietro la chiude e torna a quella di prima; se il clic era dell'utente la lascia aperta."""
     if passi == 0:
@@ -2623,8 +2658,8 @@ def _tasti(m: dict, a: dict) -> dict:
         if t.get("key") not in ("Enter", "Escape", " "):
             return {"ok": True, "testo": _mostra_domanda(m)}
         return _risposta_alla_domanda(m, a, t["key"] != "Escape")
-    if piano(nome).replace(" + ", "+") in pc_pagina.VAI:
-        return _vai_indietro(m, pc_pagina.VAI[piano(nome).replace(" + ", "+")])
+    if (passi := _passi(nome)) is not None:
+        return _vai_indietro(m, passi)
     if not pc_pagina.tasto(nome, sys.platform == "darwin"):
         _tasto(m, nome)  # dice quali ci sono
     campo, dove = _col_cursore(m)
@@ -2921,7 +2956,7 @@ def _esegui(azione: str, a: dict) -> dict:
         else:
             m = _mano(chi, azione="" if accompagna else nome)
             if not accompagna and m.pop("di_prima", False):
-                m = _riprende(m, nome)
+                m = _riprende(m, nome, a)
             if guida:
                 m["ultimo"] = time.time()
             else:
@@ -3056,6 +3091,13 @@ def via_la_guida() -> None:
 
 def _pagine() -> list[dict]:
     return [t for t in _cdp("Target.getTargets", attesa=10).get("targetInfos") or [] if t.get("type") == "page"]
+
+
+def _titolo(bersaglio: str) -> str:
+    try:
+        return next((str(t.get("title") or "") for t in _pagine() if t.get("targetId") == bersaglio), "")[:60] or "un'altra pagina"
+    except ErroreBrowser:
+        return "un'altra pagina"
 
 
 def _con_le_figlie(bersagli: list[str]) -> list[str]:
