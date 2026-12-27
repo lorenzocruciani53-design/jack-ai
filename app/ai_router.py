@@ -6224,10 +6224,10 @@ async def _caselle_dette(stato: dict, pc: dict, a: dict, rileggi: bool = False) 
     return restano
 
 
-async def _le_schede_accanto(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
+async def _le_schede_accanto(stato: dict, pc: dict | None, nome: str, a: dict, inventate: bool = False) -> str:
     """Righe quasi vuote, e documenti li' accanto mai aperti: li apre l'app (righe_vuote.py). "" = si scrive."""
     chiesto = estranei.intera(stato)
-    if (vicino := righe_vuote.dove(stato, nome, a, chiesto)) and isinstance(suo := pc or _pc_scelto(stato, a.get("pc")), dict):   # dieci righe col numero e basta, e le schede li' accanto mai aperte
+    if (vicino := righe_vuote.dove(stato, nome, a, chiesto, inventate)) and isinstance(suo := pc or _pc_scelto(stato, a.get("pc")), dict):   # dieci righe col numero e basta, e le schede li' accanto mai aperte
         for _giro in range(2):
             li_dentro = await _cartella_adesso(stato, vicino, suo)
             if mai_aperti.da_elencare(stato, vicino):
@@ -6236,11 +6236,16 @@ async def _le_schede_accanto(stato: dict, pc: dict | None, nome: str, a: dict) -
                 break
             vicino = sotto   # «sono li' accanto, in Schede»: accanto al foglio c'e' solo quella cartella
         if ne and (letti := await _dal_pc(stato, suo, vicino, ne))[0]:
-            return righe_vuote.fermo(vicino, await _leggi_documenti(stato, {"documenti": letti[0], "non_letti": letti[1]}, {}), mai_aperti.nota(stato, vicino))
+            return righe_vuote.fermo(vicino, await _leggi_documenti(stato, {"documenti": letti[0], "non_letti": letti[1]}, {}), mai_aperti.nota(stato, vicino), a)
     return ""
 
 
 async def _prima_si_legge(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
+    """Prima di scrivere: i documenti che non ha aperto. Per ultime le schede in una cartella accanto al foglio, quando i numeri non li ha detti ne' letti nessuno."""
+    return await _i_documenti_chiusi(stato, pc, nome, a) or await _le_schede_accanto(stato, pc if isinstance(pc, dict) else None, nome, a, True)
+
+
+async def _i_documenti_chiusi(stato: dict, pc: dict | None, nome: str, a: dict) -> str:
     """Sta per scrivere numeri mai letti da nessuna parte: l'app apre i documenti di cui parla l'utente, e glieli mette davanti (mai_letti.py). "" = si scrive."""
     chiesto = estranei.intera(stato)
     if no := await _le_schede_accanto(stato, pc, nome, a):
