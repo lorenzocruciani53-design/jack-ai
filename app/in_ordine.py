@@ -857,8 +857,10 @@ def prima(stato: dict, a: dict) -> str:
     dove: dict[str, list[str]] = {}
     for f, c in storti.items():
         dove.setdefault(c, []).append(f)
-    return ("NON SPOSTATO: " + (f"questi l'utente non li vuole toccati: {_virgolette(fermi, 8)}. " if fermi else "") + ("da quello che ha detto l'utente " + "; ".join(f"{_virgolette(ff, 8)} va in «{c}»" for c, ff in dove.items()) + ". " if dove else "")
-            + "Le chiamate giuste, tutte insieme:\n" + "\n".join(_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()))
+    detti, dubbi = [f for f in fermi if f in o["fermi"]], [f for f in fermi if f not in o["fermi"]]   # «riepilogo (3).xlsx»: l'utente non ne aveva detto niente, era Jack a non sapere dove andasse (27/12/2026)
+    return ("NON SPOSTATO: " + (f"questi l'utente non li vuole toccati: {_virgolette(detti, 8)}. " if detti else "") + (f"di questi, da quello che ha detto l'utente, non e' chiaro dove vanno: {_virgolette(dubbi, 8)}. Aprili con pc_file_leggi: se c'e' scritto, spostali uno per uno; se no chiediglielo. " if dubbi else "")
+            + ("da quello che ha detto l'utente " + "; ".join(f"{_virgolette(ff, 8)} va in «{c}»" for c, ff in dove.items()) + ". " if dove else "")
+            + ("Le chiamate giuste, tutte insieme:\n" + "\n".join(_chiamata(o["chiesto"], o["cartella"], c, ff) for c, ff in mancano.items()) if mancano else "Gli altri sono gia' al loro posto."))
 
 
 _CREATA = re.compile(r"Creata la cartella ([^,\n]{1,300}), controllato|Spostati in ([^:\n]{1,300}): [^\n]*\(cartella creata adesso\)")
