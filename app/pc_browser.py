@@ -164,7 +164,15 @@ class _Cdp:
 
     def pagina(self, sessione: str) -> dict:
         return self.pagine.setdefault(sessione, {"in_volo": {}, "partite": 0, "domanda": None, "detti": [], "riquadri": {}, "http": 0, "errori": [], "rete": {}, "ascolta": False,
-                                                 "target": "", "al_lavoro": 0, "file": None})
+                                                 "target": "", "al_lavoro": 0, "file": None,
+                                                 # di chi e' il gesto: se adesso la muove Jack, i suoi gesti qui ([dal, al], in secondi come time.time()), e se in questa pagina ce l'ha portata l'utente
+                                                 "mossa": False, "miei": [], "usata": False})
+
+    def intera(self, sessione: str) -> dict:
+        """La pagina intera, anche se quello e' un riquadro di un altro sito."""
+        while sessione in self.padri:
+            sessione = self.padri[sessione]
+        return self.pagina(sessione)
 
     async def _leggi(self) -> None:
         try:
@@ -214,6 +222,9 @@ class _Cdp:
                 self.pagina(sessione)["riquadri"][info["targetId"]] = sua
                 self.padri[sua] = sessione
                 self.zitto("Target.setAutoAttach", _RIQUADRI_DA_SOLI, sua)
+                if self.nel_pannello:   # conta anche quello che l'utente scrive li' dentro
+                    self.zitto("Page.enable", {}, sua)
+                    self.zitto(*_SEGNA_I_GESTI, sua)
         elif metodo == "Page.javascriptDialogOpening":
             self._domanda(p, sessione)
         elif metodo == "Page.javascriptDialogClosed":
@@ -223,9 +234,17 @@ class _Cdp:
                 self.zitto("Page.setInterceptFileChooserDialog", {"enabled": False}, sessione)
         elif metodo == "Page.fileChooserOpened":
             self.pagina(sessione)["file"] = p
+        elif metodo == "Page.frameRequestedNavigation":
+            for pag in list(self.pagine.values()):   # puo' chiederlo anche un'altra pagina: la finestra di accesso manda avanti quella da cui e' nata
+                if pag["target"] and pag["target"] == p.get("frameId"):
+                    # «Ti riportiamo indietro fra tre secondi»: per cinque secondi il browser lo conta ancora come un clic, e quel clic era di Jack
+                    pag["chiesta"] = _nudo(p.get("url")), p.get("reason") == "scriptInitiated" and bool(pag["miei"]) and time.time() - pag["miei"][-1][1] < 6
         elif metodo == "Network.requestWillBeSent":
             tipo, indirizzo = p.get("type"), str((p.get("request") or {}).get("url") or "")
-            if (rete := self.pagina(sessione))["ascolta"] and not indirizzo.startswith(("data:", "blob:")):
+            rete = self.pagina(sessione)
+            if tipo == "Document" and p.get("frameId") in (rete["target"], None) and not p.get("redirectResponse"):
+                rete["partita"] = (p.get("loaderId"), _nudo(indirizzo), bool(p.get("hasUserGesture")), rete["mossa"])
+            if rete["ascolta"] and not indirizzo.startswith(("data:", "blob:")):
                 rete["rete"][p.get("requestId")] = {"metodo": str((p.get("request") or {}).get("method") or "GET"), "url": indirizzo[:600], "tipo": str(tipo or ""),
                                                     "da": time.monotonic(), "stato": 0, "ms": 0, "errore": ""}
                 while len(rete["rete"]) > MAX_RETE:
@@ -240,6 +259,7 @@ class _Cdp:
             if not quadro.get("parentId"):  # e' un'altra pagina: di quella di prima non si aspetta piu' niente
                 pag = self.pagina(sessione)
                 pag["in_volo"] = {k: v for k, v in pag["in_volo"].items() if v[3] == quadro.get("loaderId")}
+                self._chi_ce_l_ha_portata(pag, quadro)
         elif metodo in ("Network.loadingFinished", "Network.loadingFailed"):
             self.pagina(sessione)["in_volo"].pop(p.get("requestId"), None)
             if x := self.pagina(sessione)["rete"].get(p.get("requestId")):
@@ -267,6 +287,14 @@ class _Cdp:
             self.scaricati[p["guid"]].update(stato=p.get("state"), file=str(p.get("filePath") or ""),
                                              parte=round(100 * float(p.get("receivedBytes") or 0) / tutto) if tutto else 0)
 
+    def _chi_ce_l_ha_portata(self, pag: dict, quadro: dict) -> None:
+        """Una pagina nuova nella scheda. Se l'ha chiesta quella di prima, senza un clic, ci e' andata da sola; se non l'ha chiesta nessuna pagina e' la barra degli indirizzi, o «indietro»."""
+        chi, da, clic, jack = pag.pop("partita", None) or (None, "", False, False)
+        if chi != quadro.get("loaderId"):   # tornando indietro la pagina ricompare, senza richiederla
+            da, clic, jack = "", False, pag["mossa"]
+        (chiesta, dopo_jack), era, pag["url"] = pag.pop("chiesta", None) or (None, False), pag.get("url"), _nudo(quadro.get("url"))
+        pag["usata"] = not jack and (pag["usata"] or pag["url"] != era and (clic and not dopo_jack or chiesta != da))
+
     def _errore(self, sessione: str, detto: str) -> None:
         errori = self.pagina(sessione)["errori"]
         if detto.strip() and detto not in errori and len(errori) < 12:
@@ -282,7 +310,7 @@ class _Cdp:
             pag["trattiene"] = pag.get("trattiene") or resta
             self.zitto("Page.handleJavaScriptDialog", {"accept": not resta}, sessione)
             return
-        pag["domanda"] = {"tipo": tipo, "testo": testo[:600], "predefinito": str(p.get("defaultPrompt") or "")}
+        pag["domanda"] = {"tipo": tipo, "testo": testo[:600], "predefinito": str(p.get("defaultPrompt") or ""), "jack": pag["mossa"]}
         for attesa, sua in list(self.attese.values()):  # quello che si stava aspettando dalla pagina non arriva piu'
             if (sua == sessione or self.padri.get(sua) == sessione) and not attesa.done():
                 attesa.set_exception(Domanda("La pagina aspetta una risposta."))
@@ -325,6 +353,23 @@ class _Cdp:
 
 
 _RIQUADRI_DA_SOLI = {"autoAttach": True, "waitForDebuggerOnStart": False, "flatten": True}
+# Quando nella pagina qualcuno ha cliccato o scritto davvero: [dal, al] in millisecondi. Quello che si inventa il sito (un campo che si riempie da solo, un orologio) il browser lo segna come finto,
+# e chi legge soltanto (la rotella, la barra di scorrimento, il dito, le frecce, Ctrl+C) non ha usato niente.
+_TOCCATA = """/*jack:toccata*/(globalThis.__toccata ??= (() => {
+  const gesti = [], segna = (e) => {
+    if (!e.isTrusted || e.type === "keydown" && (e.ctrlKey || e.metaKey || !/^(?:\\S|Enter|Backspace|Delete)$/.test(e.key))) return;
+    const t = Date.now(), ultimo = gesti[gesti.length - 1];
+    ultimo && t - ultimo[1] < 300 ? ultimo[1] = t : gesti.push([t, t]);
+  };
+  for (const c of ["input", "click", "keydown", "drop"]) addEventListener(c, segna, { capture: true, passive: true });
+  return gesti;
+})())"""
+_SEGNA_I_GESTI = ("Page.addScriptToEvaluateOnNewDocument", {"source": _TOCCATA, "worldName": "jack", "runImmediately": True})
+
+
+def _nudo(indirizzo) -> str:
+    """Un indirizzo per confrontarlo: senza «https://» e senza quello che c'e' dopo «#»."""
+    return str(indirizzo or "").split("#")[0].partition("://")[2]
 
 
 async def _collega(indirizzo: str) -> _Cdp:
@@ -448,11 +493,25 @@ def _accendi(profilo: Path) -> str:
     raise ErroreBrowser("Il browser di Jack non si è acceso: riprova, o usa pc_apri.")
 
 
+_MUOVONO = ("Input.", "DOM.setFileInputFiles", "Page.navigate", "Page.reload", "Page.handleJavaScriptDialog")   # gli ordini che nella pagina fanno succedere qualcosa
+
+
 def _cdp(metodo: str, params: dict | None = None, sessione: str = "", attesa: float = 30) -> dict:
     cdp = _STATO["cdp"]
     if not cdp or cdp.chiuso:
         raise ErroreBrowser("Il browser di Jack è chiuso: apri di nuovo la pagina con pc_browser_apri.")
-    return _sincrono(cdp.manda(metodo, params, sessione, attesa), attesa + 5)
+    if not metodo.startswith(_MUOVONO):
+        return _sincrono(cdp.manda(metodo, params, sessione, attesa), attesa + 5)
+    pag, da = cdp.intera(sessione), time.time()
+    pag["mossa"] = True
+    try:
+        return _sincrono(cdp.manda(metodo, params, sessione, attesa), attesa + 5)
+    finally:   # per la pagina un gesto di Jack e' uguale a uno dell'utente: li distingue l'ora (_l_ha_usata). Quelli uno dietro l'altro sono uno solo, come li segna lei
+        if not metodo.startswith("Page."):
+            if pag["miei"] and da - pag["miei"][-1][1] < 0.4:
+                pag["miei"][-1][1] = time.time()
+            else:
+                pag["miei"].append([da, time.time()])
 
 
 _PAGINA_CAMBIATA = re.compile(r"(?i)context|navigated|destroyed|collected|no frame|frame with|detached")
@@ -542,6 +601,7 @@ def _attacca(target: str) -> str:
                       # la pagina si crede quella attiva: se no i campi che si aprono al clic (aeroporti, date) restano chiusi
                       ("Emulation.setFocusEmulationEnabled", {"enabled": True}),
                       ("Network.enable", {"maxTotalBufferSize": 2_000_000, "maxResourceBufferSize": 500_000}),
+                      *((_SEGNA_I_GESTI,) if _DOVE.get() else ()),   # solo nel pannello: li' la scheda la usa anche l'utente
                       ("Target.setAutoAttach", _RIQUADRI_DA_SOLI)):
         try:
             _cdp(metodo, p, sessione, 10)
@@ -646,22 +706,36 @@ class _Trattiene(Exception):
 
 
 def _l_ha_usata(m: dict) -> bool:
-    """Dopo l'ultimo gesto di Jack, in questa scheda ci ha lavorato l'utente? E' andato altrove, ci ha scritto, o la pagina aspetta una sua risposta."""
-    def scritto(dati: dict) -> set:
-        return {(e.get("i"), e.get("v"), e["l"]) for e in dati.get("elementi") or [] if e.get("l")}
-    c_era = m.get("vista") or {}
-    try:
-        adesso = _leggi_pagina(m)
-    except ErroreBrowser:
+    """In questa scheda, aperta da Jack, ci ha messo mano l'utente? E' andato altrove, ci ha cliccato o scritto, o la pagina aspetta una sua risposta. Contano i suoi gesti, non com'e' la
+    pagina: una con un orologio, o con un campo che si riempie tardi, cambia da sola, e a ogni richiesta Jack apriva una scheda in piu' (27/12/2026)."""
+    pag = _STATO["cdp"].pagina(m["sessione"])
+    if pag["usata"]:
         return True
-    return adesso.get("url") != c_era.get("url") or bool(scritto(adesso) - scritto(c_era))
+    try:
+        if pag["domanda"]:
+            if not pag["domanda"]["jack"]:
+                return True
+            _rispondi(m, pag["domanda"]["tipo"] == "alert")   # l'aveva aperta un clic di Jack e nessuno ha risposto: «Annulla», se no la pagina non si lascia guardare
+        for r in _riquadri(m):
+            try:
+                gesti = _js(m, _TOCCATA, 5, r) or []
+            except Domanda:
+                raise
+            except ErroreBrowser:
+                if not r["padre"]:
+                    raise
+                continue   # un riquadro che se n'e' appena andato
+            if any(not any(da - 0.1 <= dal / 1000 and al / 1000 <= a + 0.1 for da, a in pag["miei"]) for dal, al in gesti):
+                return True
+        return False
+    except ErroreBrowser:   # non si lascia guardare: nel dubbio e' sua
+        return True
 
 
 def _riprende(m: dict, azione: str) -> dict:
     """La prima azione di una richiesta nuova. Se l'utente adesso ha davanti un'altra scheda, guardare vuol dire guardare quella («e questa?»); un gesto e' il seguito di prima
     («continua»): resta nella nostra, che torna davanti. In una pagina sua non si clicca senza averla guardata."""
     if azione == "chiudi":
-        m["dell_utente"] = m.get("dell_utente") or _l_ha_usata(m)
         return m
     davanti = pannello.scheda_davanti(m["chat"])
     if not davanti or davanti == m["target"]:
@@ -1310,10 +1384,11 @@ def _segue_scheda(m: dict, gia: int) -> str:
     m["dietro"].append((m["target"], m["sessione"], guidata or bool(m.get("dell_utente"))))
     _guarda_pagina(m, nuove[-1]["target"], sessione, guidata)
     if not guidata:   # nella guida le finestrelle della pagina restano dell'utente
-        cdp.pagina(sessione)["al_lavoro"] += 1
+        cdp.pagina(sessione).update(al_lavoro=1, mossa=True)
         m["al_lavoro"].append(sessione)
     _a_misura(m)
     _pagina_pronta(m)
+    cdp.pagina(sessione)["usata"] = False   # si apriva da sola mentre ci si collegava: li' l'utente non c'e' ancora stato
     return "si e' aperta una scheda nuova e adesso lavori in quella (per tornare: pc_browser_tasti «indietro»)"
 
 
@@ -1869,7 +1944,7 @@ def _apri(m: dict, a: dict) -> dict:
         m["etichetta"] = (re.sub(r"^www\.", "", re.sub(r"^\w+://", "", indirizzo).split("/")[0]) or m["etichetta"])[:24]
     segno = cornice.passo(cornice.dice("Apro la pagina"), dove=m["etichetta"])
     m["toccata"] = ""   # aperta adesso: qui non ci ha ancora fatto niente, anche se l'indirizzo e' quello di prima
-    pag["resta"] = m.pop("di_prima", False)   # in una scheda della richiesta di prima, «vuoi uscire senza salvare?» lo decide l'utente
+    pag["resta"] = m.pop("resta", False)   # in una scheda della richiesta di prima, «vuoi uscire senza salvare?» lo decide l'utente
     motori = [r + quote_plus(cosa.strip()) for r in _RICERCHE] if indirizzo.startswith(_RICERCHE[0]) and cosa.strip() else [indirizzo]
     if misurata := _misura(m, str(a.get("misura") or "")):
         note.append(misurata)
@@ -2786,10 +2861,11 @@ def _esegui(azione: str, a: dict) -> dict:
             cornice.azione("pannello" if _DOVE.get() else "browser")
         if nome == "apri":
             _prima()
-            if (sua := _MANI.get(_chiave(chi))) and _viva(sua) and (sua.get("dell_utente") or sua.get("di_prima") and _l_ha_usata(sua)):
+            if (sua := _MANI.get(_chiave(chi))) and _viva(sua) and (sua.get("dell_utente") or sua["dove"] and not sua.get("guidata") and _l_ha_usata(sua)):
                 _lascia(sua)
             m = _mano(chi, crea=True, etichetta=" ".join(str(a.get("etichetta") or "").split()),
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
+            m.pop("di_prima", None)
         else:
             m = _mano(chi, azione="" if accompagna else nome)
             if not accompagna and m.pop("di_prima", False):
@@ -2798,7 +2874,7 @@ def _esegui(azione: str, a: dict) -> dict:
                 m["ultimo"] = time.time()
             else:
                 _prima(m)
-        if nome == "chiudi" and m.get("dell_utente"):
+        if nome == "chiudi" and (m.get("dell_utente") or m["dove"] and _l_ha_usata(m)):
             _lascia(m)
             return {"ok": True, "testo": "Quella scheda la usa l'utente: l'ho lasciata aperta."}
         if nome == "chiudi":
@@ -2831,6 +2907,7 @@ def _esegui(azione: str, a: dict) -> dict:
                     pag = _STATO["cdp"].pagina(sessione)
                     pag["al_lavoro"] = max(0, pag["al_lavoro"] - 1)
             for sessione in _sessioni(m) if _STATO["cdp"] else ():
+                _STATO["cdp"].pagina(sessione)["mossa"] = False
                 _libera_i_file(sessione)
     except Fermato:
         return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» sul PC. Non toccare più "
@@ -2900,6 +2977,9 @@ def da_capo() -> None:
             if prima := _MANI.pop(k).get("prima"):
                 _stacca(prima)
         mie = [m for m in _di_questa_chat() if m.get("dove")]
+        for m in mie:   # il primo sito che apre qui non porta via una pagina con qualcosa di non salvato, qualunque cosa faccia prima
+            for x in (m, m.get("prima") or {}):
+                x["resta"] = not x.get("guidata")
         if len(mie) == 1 and not mie[0].get("guidata"):   # con piu' mani insieme, o con la guida accesa, ognuno sa gia' dov'e'
             mie[0]["di_prima"] = True
 

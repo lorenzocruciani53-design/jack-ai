@@ -146,6 +146,16 @@ class Finestra:
         time.sleep(0.3)
         return nate[0]
 
+    def preme(self, quale: str, scheda: str = "") -> None:
+        """Un clic vero, col mouse."""
+        x, y = self.js(f"(() => {{ const r = document.querySelector({json.dumps(quale)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()", scheda)
+        for tipo in ("mousePressed", "mouseReleased"):
+            self.manda("Input.dispatchMouseEvent", self.nella(scheda or self.davanti), type=tipo, x=x, y=y, button="left", clickCount=1)
+
+    def tasto(self, nome: str, codice: int, testo: str = "") -> None:
+        for tipo in ("keyDown" if testo else "rawKeyDown", "keyUp"):
+            self.manda("Input.dispatchKeyEvent", self.nella(self.davanti), type=tipo, key=nome, windowsVirtualKeyCode=codice, **({"text": testo} if testo and tipo == "keyDown" else {}))
+
     def batte(self, testo: str, campo: str, scheda: str = "") -> None:
         self.js(f"document.querySelector({json.dumps(campo)}).focus()", scheda)
         self.manda("Input.insertText", self.nella(scheda or self.davanti), text=testo)
@@ -167,6 +177,19 @@ PAGINE = {
     "/negozio": """<title>Negozio</title><meta name="viewport" content="width=device-width"><h1>Negozio</h1><input aria-label="Cerca"><button onclick="document.body.append('Aperto')">Menu</button><button onclick="window.open('/accesso')">Regole</button>""",
     "/tavolo": """<title>Tavolo</title><h1>Il tuo tavolo</h1><input aria-label="Citta"><button onclick="document.body.append('Tavolo prenotato')">Conferma</button>""",
     "/ferie": """<title>Ferie di Verdolini</title><h1>Ferie</h1><input aria-label="Dal"><button onclick="document.body.append('Ferie mandate')">Conferma</button>""",
+    "/orologio": """<title>Orologio</title><h1>Orologio</h1><input aria-label="Ora"><input aria-label="Citta"><script>setTimeout(() => document.querySelectorAll('input')[1].value = 'Roma', 700);
+        setInterval(() => { const o = document.querySelector('input'); o.value = Date.now(); o.dispatchEvent(new Event('input', { bubbles: true })); history.replaceState(null, '', '#' + o.value); }, 200)</script>""",
+    "/risultati": """<title>Risultati</title><h1>Risultati</h1><script>setTimeout(() => location.reload(), 900)</script>""",
+    "/attesa": """<title>Attesa</title><h1>Un attimo</h1><script>setTimeout(() => location.href = '/modulo', 900)</script>""",
+    "/altro_sito": """<title>Dentro un altro sito</title><h1>Scrivici</h1><iframe src="//localhost:PORTA/modulo" width="500" height="200"></iframe>""",
+    "/foglio": """<title>Foglio</title><h1>Foglio</h1><p></p><script>addEventListener('keydown', (e) => { document.querySelector('p').append(e.key); e.preventDefault(); })</script>""",
+    "/articolo": """<title>Articolo</title><h1>Articolo</h1><p style="height: 5000px">Da leggere con calma.</p>""",
+    "/fatto": """<title>Fatto</title><h1>Fatto</h1><button onclick="setTimeout(() => location.href = '/posta', 2500)">Invia</button>""",
+    "/conto": """<title>Conto</title><h1>Conto</h1><button onclick="window.open('//localhost:PORTA/torna')">Entra col conto</button>""",
+    "/torna": """<title>Torna</title><h1>Torna</h1><button onclick="opener.location.href = 'http://127.0.0.1:PORTA/posta'; setTimeout(() => window.close(), 50)">Conferma</button>""",
+    "/svuota": """<title>Svuota</title><h1>Svuota</h1><button onclick="if (confirm('Svuoto la lista?')) location.href = '/posta'">Svuota tutto</button>""",
+    "/cerca": """<title>Cerca</title><h1>Cerca</h1><iframe src="//localhost:PORTA/parole" width="500" height="200"></iframe>""",
+    "/parole": """<title>Parole</title><form action="http://127.0.0.1:PORTA/posta" target="_top"><input aria-label="Parole"></form>""",
     "/disegno": """<title>Disegno</title><h1>Disegno</h1><script>fatto = 0; onbeforeunload = (e) => { if (fatto) e.preventDefault(); }</script>""",
 }
 
@@ -175,7 +198,7 @@ class Sito(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_GET(self):
-        corpo = PAGINE.get(self.path.split("?")[0], "").encode()
+        corpo = PAGINE.get(self.path.split("?")[0], "").replace("PORTA", str(self.server.server_port)).encode()
         self.send_response(200 if corpo else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(corpo)))
@@ -349,21 +372,59 @@ def quella_che_ha_davanti() -> None:
 
 
 def dopo_che_l_ha_usata() -> None:
-    def poi(da: str, gesto) -> tuple:
+    def poi(da: str, gesto, *prima) -> tuple:
         da_capo()
         fai("apri", url=sito + da)
         mia = f.davanti
         gesto()
         nuova_richiesta()
+        for che, a in prima:
+            fai(che, **a)
         return mia, fai("apri", url=sito + "/accesso")
-    mia, r = poi("/modulo", lambda: None)
+    mia, r = poi("/modulo", lambda: None, ("clicca", {"nome": "Avanti"}))
     ver(r["ok"] and "«Accesso»" in r["testo"] and f.schede == [mia], "se l'utente non l'ha toccata il sito nuovo si apre li', e le schede non si ammucchiano", r)
-    for che, da, gesto, resta in (("ci ha scritto", "/modulo", lambda: f.batte("Ciao Verdolini", "[aria-label=Note]"), "document.querySelector('[aria-label=Note]').value == 'Ciao Verdolini'"),
+    ha_scritto = "document.querySelector('[aria-label=Note]').value == 'Ciao Verdolini'"
+    for che, da, gesto, resta in (("ci ha scritto", "/modulo", lambda: f.batte("Ciao Verdolini", "[aria-label=Note]"), ha_scritto),
                                   ("ci ha messo una password", "/entra", lambda: f.batte("segreta", "[type=password]"), "document.querySelector('[type=password]').value == 'segreta'"),
+                                  ("ci ha cliccato", "/modulo", lambda: f.preme("button"), "document.body.innerText.includes('Passo due')"),
+                                  ("ci ha scritto, e non e' un campo", "/foglio", lambda: f.tasto("a", 65, "a"), "document.querySelector('p').innerText == 'a'"),
                                   ("e' andato altrove", "/modulo", lambda: f.va(sito + "/posta"), "location.pathname == '/posta'"),
+                                  ("ha una domanda a cui rispondere", "/entra", lambda: (f.js("void setTimeout(() => document.querySelector('button').click())"), time.sleep(0.5)), ""),
                                   ("ci sta facendo qualcosa che il sito non vuole perdere", "/disegno", lambda: f.js("fatto = 1"), "fatto == 1")):
-        mia, r = poi(da, gesto)
-        ver(r["ok"] and "«Accesso»" in r["testo"] and len(f.schede) == 2 and f.davanti != mia and f.js(resta, mia), f"nella scheda di Jack l'utente {che}: resta com'e', e il sito nuovo va in un'altra", (r, f.schede))
+        for prima in ((), (("elementi", {}),)):
+            mia, r = poi(da, gesto, *prima)
+            ver(r["ok"] and "«Accesso»" in r["testo"] and len(f.schede) == 2 and f.davanti != mia and (not resta or f.js(resta, mia)),
+                f"nella scheda di Jack l'utente {che}{', e prima di aprire Jack la guarda' if prima else ''}: resta com'e', e il sito nuovo va in un'altra", (r, f.schede))
+            if not resta:
+                f.manda("Page.handleJavaScriptDialog", f.nella(mia), accept=False)
+    mia, r = poi("/modulo", lambda: f.batte("Ciao Verdolini", "[aria-label=Note]"), ("scrivi", {"nome": "Citta", "testo": "Lisbona"}), ("clicca", {"nome": "Avanti"}))
+    ver(len(f.schede) == 2 and f.js(ha_scritto, mia), "e anche se prima di aprire Jack ci ha scritto e cliccato", (r, f.schede))
+    mia, r = poi("/entra", lambda: None, ("clicca", {"nome": "Elimina"}))
+    ver(r["ok"] and f.schede == [mia], "la domanda aperta da un clic di Jack non e' dell'utente", (r, f.schede))
+    da_capo()
+    fai("apri", url=sito + "/altro_sito")
+    mia = f.davanti
+    dentro = next(t["targetId"] for t in f.manda("Target.getTargets")["targetInfos"] if t["type"] == "iframe")
+    f.batte("Ciao Verdolini", "[aria-label=Note]", dentro)
+    nuova_richiesta()
+    r = fai("apri", url=sito + "/accesso")
+    ver(len(f.schede) == 2 and f.js(ha_scritto, dentro), "vale anche per quello che scrive in un riquadro di un altro sito", (r, f.schede))
+    da_capo()
+    fai("apri", url=sito + "/modulo", mano=1)
+    mia = f.davanti
+    fai("apri", url=sito + "/modulo", mano=2)
+    f.batte("Ciao Verdolini", "[aria-label=Note]", mia)
+    r = fai("apri", url=sito + "/accesso", mano=1), fai("apri", url=sito + "/posta", mano=2)
+    ver(len(f.schede) == 3 and f.js(ha_scritto, mia), "e con due mani al lavoro, anche a meta' richiesta: resta la sua, l'altra si riusa", (r, f.schede))
+    da_capo()
+    fai("apri", url=sito + "/modulo")
+    mia = f.davanti
+    f.batte("Ciao Verdolini", "[aria-label=Note]")
+    sua = f.apri(sito + "/posta")
+    nuova_richiesta()
+    for che, a in (("elementi", {}), ("tasti", {"tasti": "indietro"}), ("apri", {"url": sito + "/accesso"})):
+        fai(che, **a)
+    ver(len(f.schede) == 3 and f.js(ha_scritto, mia) and f.js("location.pathname", sua) == "/posta", "guardata quella dell'utente e tornato alla sua: nemmeno adesso gliela porta via", f.schede)
     da_capo()
     fai("apri", url=sito + "/entra")
     mia, lunga = f.davanti, "Gentile Verdolini, " * 10
@@ -378,6 +439,62 @@ def dopo_che_l_ha_usata() -> None:
     nuova_richiesta()
     r = fai("chiudi")
     ver(r["ok"] and len(f.schede) == 1 and "lasciata aperta" in r["testo"], "e «chiudi» non gliela chiude", r)
+    da_capo()
+    fai("apri", url=sito + "/modulo")
+    f.batte("Ciao", "[aria-label=Note]")
+    nuova_richiesta()
+    fai("elementi")
+    r = fai("chiudi")
+    ver(len(f.schede) == 1 and "lasciata aperta" in r["testo"], "nemmeno se prima la guarda", r)
+
+
+def cambia_da_sola() -> None:
+    """Un orologio, un campo che si riempie tardi, una pagina che si ricarica o va avanti da sola: non l'ha usata nessuno."""
+    for pagina in ("/orologio", "/risultati", "/attesa"):
+        da_capo()
+        fai("apri", url=sito + pagina)
+        for guarda in (False, True):
+            time.sleep(1.5)
+            nuova_richiesta()
+            if guarda:
+                fai("elementi")
+            r = fai("apri", url=sito + pagina)
+        time.sleep(1.5)
+        nuova_richiesta()
+        quante, poi = len(f.schede), fai("chiudi")
+        ver(r["ok"] and quante == 1 and not f.schede, f"{pagina} cambia da sola: ogni sito nuovo si apre li', e «chiudi» la chiude", (quante, f.schede, poi))
+
+
+def nessuno_l_ha_usata() -> None:
+    """Quello che nasce da un gesto di Jack e' di Jack, anche se succede dopo o altrove; e chi legge soltanto non ha usato niente."""
+    foto = pathlib.Path(os.environ["JACK_PC_DATI"]) / "gatto.png"
+    foto.write_bytes(b"x")
+
+    def legge() -> None:
+        largo = f.js("innerWidth")
+        for tipo, y in (("mousePressed", 40), ("mouseMoved", 120), ("mouseReleased", 120)):   # la barra di scorrimento
+            f.manda("Input.dispatchMouseEvent", f.nella(f.davanti), type=tipo, x=largo - 5, y=y, button="left", clickCount=1, buttons=int(tipo != "mouseReleased"))
+        for nome, codice in (("ArrowDown", 40), ("PageDown", 34)):
+            f.tasto(nome, codice)
+        f.manda("Input.dispatchMouseEvent", f.nella(f.davanti), type="mouseWheel", x=100, y=100, deltaX=0, deltaY=300)
+        fine = time.time() + 5
+        while f.js("scrollY") < 300 and time.time() < fine:
+            time.sleep(0.05)
+        ver(f.js("scrollY") >= 300, "l'utente e' andato piu' giu' nella pagina", f.js("scrollY"))
+    for che, da, gesti in (("ha messo un file nella pagina", "/foto", (("scrivi", {"nome": "Foto", "file": str(foto), "confermato": True}),)),
+                           ("ha premuto Invia, e la pagina va avanti dopo due secondi", "/fatto", (("clicca", {"nome": "Invia"}),)),
+                           ("e' entrato da una finestra di accesso", "/conto", (("clicca", {"nome": "Entra col conto"}), ("clicca", {"nome": "Conferma"}))),
+                           ("ha risposto OK a una domanda", "/svuota", (("clicca", {"nome": "Svuota tutto"}), ("clicca", {"nome": "OK"}))),
+                           ("ha premuto Invio in un riquadro", "/cerca", (("scrivi", {"nome": "Parole", "testo": "Lisbona"}), ("tasti", {"tasti": "invio"}))),
+                           ("l'ha solo aperta, e l'utente l'ha letta", "/articolo", ())):
+        da_capo()
+        fai("apri", url=sito + da)
+        mia, r = f.davanti, [fai(gesto, **a) for gesto, a in gesti] or legge()
+        if da not in ("/foto", "/articolo"):
+            f.attende(sito + "/posta" + "?" * (da == "/cerca"))
+        nuova_richiesta()
+        arrivata, poi = f.js("location.pathname", mia), fai("apri", url=sito + "/accesso")
+        ver(poi["ok"] and f.schede == [mia] and arrivata in (da, "/posta"), f"Jack {che}: il sito dopo si apre li'", (arrivata, f.schede, r))
 
 
 def di_chi_e_la_scheda_nata() -> None:
@@ -450,7 +567,7 @@ def mentre_ci_scrive() -> None:
             filo = scrive("fattura di dicembre", sua)
             r = fai(che, **altro)
             filo.join()
-            ver(r["ok"] and rimasta == [True] and f.davanti == mia, f"«{che}»: la pagina dove sta scrivendo non gli sparisce da davanti, e poi si va avanti", (r, rimasta, f.davanti == mia))
+            ver(r["ok"] and rimasta == [True] and f.davanti != sua, f"«{che}»: la pagina dove sta scrivendo non gli sparisce da davanti, e poi si va avanti", (r, rimasta, f.davanti == sua))
         sempre[0], mano.ATTESA, m = True, 2, b._MANI["A/m1"]
         dette = [fai("scorri", direzione="giu")]
         f.scrive = False
@@ -610,7 +727,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, conferma_detta_in_chat, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, cambia_da_sola, nessuno_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, quando_tocca_a_lui, dove_indica_la_freccia, come_sul_telefono, finito_il_lavoro, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:
