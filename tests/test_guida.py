@@ -827,6 +827,61 @@ ver(s.grandi()[:1] == ["Proviamo da «Pianifica»"] and "Guarda meglio" in s.chi
 s, fine = prova({"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [link("Entra nel sito"), link("Note")], "tardi": [link("Fatture")], "va": {"Fatture": "f"}}, "f": {"titolo": "Fatture", "voci": [link("Marzo")]}}, "casa", "vedere le fatture", [NIENTE])
 ver(s.grandi() == ["Clicca «Fatture»"] and fine.bene, "e se la trova il codice, la guida finisce da sola", (s.grandi(), fine))
 
+# Un programma: quello giusto per il suo computer, anche se si chiama «Windows installer (64-bit)» (python.org, 27/12/2026).
+FILE = {"casa": {"titolo": "Verdolini 3.15.3", "url": "https://www.verdolini.it/versione", "voci": [link("Close"), link("Novità"), puls("Minimize", "aperto")], "pc": ["windows", ""],
+                 "lontane": [link("download page"), link("Download macOS installer", file="pkg"), link("Download Verdolini manager", file="msix"), link("Download XZ compressed source tarball"), link("Windows installer (64-bit)", file="exe"), link("Windows installer (ARM64)", file="exe")],
+                 "scarica": {"Download Verdolini manager": "verdolini-26.5.msix", "Download macOS installer": "verdolini.pkg"}}}
+s, fine = prova(FILE, "casa", "scaricare verdolini")
+ver(s.grandi() == ["Clicca «Download Verdolini manager»"] and s.visti[0]["perche"] == "È quello per il tuo computer" and fine.bene and "verdolini-26.5.msix" in fine.testo, "Windows: il programma per Windows, non «download page» né quello per Mac", (s.visti, fine))
+s, fine = prova({"casa": {**FILE["casa"], "pc": ["mac", "arm"]}}, "casa", "scaricare verdolini")
+ver(s.grandi() == ["Clicca «Download macOS installer»"] and fine.bene, "su un Mac quello per Mac", (s.visti, fine))
+s, fine = prova(FILE, "casa", "scaricare verdolini per il mac")
+ver(s.grandi() == ["Clicca «Download macOS installer»"] and "perche" not in s.visti[0], "su Windows, ma ha detto «per il Mac»", s.visti)
+TRE = {"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [puls("Scarica per macOS"), puls("Scarica per Linux"), puls("Scarica per Windows (32 bit)"), puls("Scarica per Windows"), puls("Scarica su Google Play")], "pc": ["windows", ""], "scarica": {"Scarica per Windows": "v.exe", "Scarica per Linux": "v.deb"}}}
+for quale, atteso in ((["windows", ""], "Scarica per Windows"), (["linux", ""], "Scarica per Linux")):
+    s, fine = prova({"casa": {**TRE["casa"], "pc": quale}}, "casa", "scaricare il programma")
+    ver(s.grandi() == [f"Clicca «{atteso}»"], f"fra cinque pulsanti quello di {quale[0]}", s.grandi())
+s, fine = prova({"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [puls("Scarica per macOS")], "pc": ["windows", ""]}}, "casa", "scaricare il programma", [NIENTE, NIENTE])
+ver(s.grandi() == [] and "IL SUO COMPUTER: Windows" in s.chieste[0][1]["content"], "c'è solo quello per il Mac: non gli si fa scaricare quello", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [puls("Scarica su App Store"), puls("Accedi")], "pc": ["windows", ""]}}, "casa", "scaricare l'app sul telefono")
+ver(s.grandi()[:1] == ["Clicca «Scarica su App Store»"], "l'app del telefono non è un programma per il PC", s.grandi())
+for v, quale, arm, atteso in ((link("Download the open source app"), "windows", False, 0), (link("Mac con chip Intel", file="dmg"), "mac", True, -1), (link("Mac con chip Apple", file="dmg"), "mac", True, 1), (link("Mac con chip Apple", file="dmg"), "mac", False, -1),
+                              (link("vlc-3.0.21-win64.exe", file="exe"), "windows", False, 1), (link("Windows x86-64"), "windows", False, 1), (link("Windows x86"), "windows", False, -1), (link("Download Mac: Intel / Apple Silicon"), "mac", True, 1), (link("Scarica"), "windows", False, 0)):
+    ver(G.per_quel_computer(v, quale, arm) == atteso, f"«{v['n']}» per {quale}{' ARM' if arm else ''}: {atteso}", G.per_quel_computer(v, quale, arm))
+# Un plugin, una versione di prova, uno per due tipi di computer (zoom.us, gimp.org, audacityteam.org, 27/12/2026).
+def scarica_da(url, voci, che, ai=(), **altro):
+    return prova({"p": {"titolo": "Download", "url": url, "voci": voci, "pc": ["windows", ""], **altro}}, "p", che, ai, utente={1: CHIUDI})[0]
+s = scarica_da("https://zoom.us/download", [puls("Download 64-bit desktop clent", l="Scarica (64-bit)"), puls("Download 32-bit desktop clent", l="Scarica (32-bit)"), puls("Download ARM64 Client for Meetings", l="Scarica (ARM64)"), puls("Download Zoom plugin for Outlook", l="Scarica")],
+               "scaricare Zoom", lontane=[link("Plugin di Zoom per HCL Notes", file="msi")])
+ver(s.visti[0]["nome"] == "Download 64-bit desktop clent" and not s.chieste, "Zoom: il programma, non un plugin", s.visti)
+s = scarica_da("https://www.gimp.org/downloads/", [link("DOWNLOAD", qui=True), puls("GNU/Linux"), puls("macOS"), link("Download GIMP 3.2.8 for x86_64 and ARM64 directly", file="exe"), link("Download GIMP 3.2.8 for x86_64 and ARM64 via BitTorrent"), link("development downloads page")], "scaricare GIMP")
+ver(s.grandi() == ["Clicca «Download GIMP 3.2.8 for x86_64 and ARM64…»"] and not s.chieste, "GIMP: quello finito, non la versione di prova", s.grandi())
+s = scarica_da("https://www.gimp.org/downloads/", [link("development downloads page")], "scaricare la versione beta di GIMP")
+ver(s.grandi() == ["Clicca «development downloads page»"] or s.chieste, "se chiede quella di prova non gliela si nega", s.grandi())
+s = scarica_da("https://www.audacityteam.org/download/", [link("Get it on MuseHub →"), link("Your system Windows x86_64 and ARM64 installers Download for Windows →", l="Windows"), link("macOS Universal, Apple Silicon and Intel Download →", l="macOS")], "scaricare Audacity",
+               [scegli("Your system Windows x86_64 and ARM64 installers Download for Windows →")])
+ver(len(s.visti) == 1 and s.visti[0]["nome"].startswith("Your system Windows"), "Audacity: quello che sceglie l'AI va bene, è per i due tipi di Windows", (s.visti, len(s.chieste)))
+# La pagina dice che parte da solo, e non si e' ancora visto (firefox.com, 27/12/2026).
+s, fine = prova({"p": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [link("Scarica Verdolini")], "va": {"*": "grazie"}, "pc": ["windows", ""]}, "grazie": {"titolo": "Grazie", "voci": [link("fai clic qui"), link("Scarica Verdolini")]}}, "p", "scaricare Verdolini",
+                utente={1: {"va": "grazie", "esito": "fatto", "altra": True, "parte": True}})
+ver(len(s.visti) == 1 and fine.bene and fine.testo == "Il sito dice che il file arriva da solo, fra qualche secondo: lo trovi nella cartella Download. Se non lo vedi, lì c'è «fai clic qui».", "si dice quello che dice il sito, senza rimandarlo al menu", (s.grandi(), fine))
+ver(s.usati and all(a.get("vuole_file") is True for che, a in s.usati if che == "passo"), "il PC sa che vuole un file", s.usati)
+# «Guidami a scaricare VLC»: si apre la pagina di chi lo fa, non una copia trovata su internet.
+for frase, atteso in (("guidami a scaricare VLC", ("scaricare VLC", "https://www.videolan.org/vlc/")), ("fammi vedere dove clicco per installare Chrome", ("installare Chrome", "https://www.google.com/chrome/")),
+                      ("guidami a scaricare spotify", ("scaricare spotify", "https://www.spotify.com/download/")), ("fammi vedere dove scarico la fattura di spotify", ("scaricare la fattura", "https://www.spotify.com/it/account/overview/")),
+                      ("guidami a scaricare il programma di zoom", ("scaricare il programma di zoom", "https://zoom.us/download")), ("dove clicco per scaricare WhatsApp per Windows su whatsapp.com?", ("scaricare WhatsApp per Windows", "https://whatsapp.com")),
+                      ("guidami a scaricare un gioco su steam", ("scaricare un gioco", "https://store.steampowered.com/")), ("guidami a scaricare i video da youtube", ("scaricare i video", "https://www.youtube.com/")),
+                      ("guidami a scaricare il certificato di nascita", ("scaricare il certificato di nascita", ""))):
+    r = G.chiede(frase)
+    ver(r and (r.obiettivo, r.url) == atteso, f"«{frase}» apre {atteso[1] or 'quello che ha davanti'}", r)
+ver([S.strada(x).nome for x in ("scaricare l'app sul telefono", "installare Chrome", "cambiare il numero di telefono", "aggiornare il cellulare", "scaricare la fattura")] == ["scaricare", "scaricare", "numero di telefono", "numero di telefono", "fatture"],
+    "«sul telefono» dice dove, non che cosa", [S.strada(x).nome for x in ("scaricare l'app sul telefono", "installare Chrome", "cambiare il numero di telefono", "aggiornare il cellulare", "scaricare la fattura")])
+# Una striscia copre il pulsante: per toglierla si preme quello che c'e' dentro, non «Close» in cima alla pagina, che porta su (python.org, 27/12/2026).
+s, fine = prova({"p": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [link("Close"), link("Scarica il programma"), puls("Minimize", "aperto"), puls("Dismiss for 7 days")]}}, "p", "scaricare il programma",
+                utente={1: lambda a: s_coperta(), 2: {"esito": "chiudi"}}) if (s_coperta := lambda: {"esito": "coperto", "pagina": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "davanti": "Dona oggi", "voci": {
+                    "1": link("Close"), "2": link("Scarica il programma"), "3": puls("Minimize", "aperto", d=True), "4": puls("Dismiss for 7 days", d=True)}}}) else None
+ver(s.grandi() == ["Clicca «Scarica il programma»", "Clicca «Dismiss for 7 days»"], "la striscia si toglie col suo pulsante", s.grandi())
+
 BOLLO = G.Vista({"url": "https://www.verdolini.it/bollo", "voci": {4: link("Accedi >"), 5: link("Accessi"), 6: link("Note legali"), 7: link("Note legali"), 8: puls("Elimina")}, "lontane": {1001: giu("Domande e risposte")}})
 ver([(G.Guida._trovata({"numero": n, "nome": x}, BOLLO) or (0,))[0] for n, x in ((4, "Accesi >"), (6, "Accesi >"), (4, "Accessi"), (8, "Illumina"), (6, "Note legale"), (0, "Domande e risposte"), (9, "Domande e risposte"), (4, ""))] == [4, 0, 5, 0, 0, 1001, 1001, 0],
     "l'AI sbaglia una lettera: vale se il numero è quello, e se nessun'altra riga le somiglia di più", [(G.Guida._trovata({"numero": n, "nome": x}, BOLLO) or (0,))[0] for n, x in ((4, "Accesi >"), (6, "Accesi >"), (4, "Accessi"), (8, "Illumina"), (6, "Note legale"), (0, "Domande e risposte"), (9, "Domande e risposte"), (4, ""))])

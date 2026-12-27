@@ -46,10 +46,20 @@ def ver(ok, che, visto=""):
     print(("OK  " if ok else "FAIL"), che, "" if ok else f"-> {str(visto)[:1200]}", flush=True)
 
 
+STRISCIA = r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Versioni</title>
+<style nonce="x">body{margin:0;font:16px/1.5 Arial,sans-serif;min-height:2600px}body.corta{min-height:0}nav{padding:12px}.b{position:absolute;left:60px;top:calc(100vh - 110px);padding:12px 20px;background:#ffd24a}
+#s{position:fixed;left:0;right:0;bottom:0;height:190px;background:#fff;border-top:2px solid #111;padding:16px;box-sizing:border-box}#s.via{display:none}</style></head><body class="@CORTA@">
+<nav><a href="#su">Chiudi il menu</a> <a href="/lunga.html">Novità</a></nav><a class="b" href="/bollette.html">Scarica la versione nuova</a>
+<div id="s" class="via"><b>Dona oggi</b><p>Questa striscia resta sette giorni.</p><button id="n">Nascondi per 7 giorni</button></div>
+<script nonce="x">const s = document.getElementById("s"); setTimeout(() => { s.className = ""; }, @DOPO@); document.getElementById("n").onclick = () => { s.className = "via"; };</script></body></html>"""
 PAGINE = {
+    **{f"striscia{nome}.html": STRISCIA.replace("@CORTA@", "corta" if nome == "-corta" else "").replace("@DOPO@", "2600" if nome == "-tardi" else "0") for nome in ("", "-tardi", "-corta")},
     "scarica.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Scarica il programma</title>
 <style nonce="x">body{margin:40px;font:16px/1.5 Arial,sans-serif}a{display:inline-block;padding:10px 16px;margin:0 10px 10px 0;border:1px solid #888}</style></head><body><h1>Scarica il programma</h1>
-<a href="/dati/windows.zip" target="_blank" rel="noopener noreferrer">Per Windows</a><a href="/dati/mac.zip" target="_blank" rel="opener">Per Mac</a><a href="/dati/manuale.zip">Il manuale</a><a href="#niente">Non fa niente</a></body></html>""",
+<a href="/dati/windows.zip" target="_blank" rel="noopener noreferrer">Per Windows</a><a href="/dati/mac.zip" target="_blank" rel="opener">Per Mac</a><a href="/dati/manuale.zip">Il manuale</a><a href="#niente">Non fa niente</a><a href="/grazie.html?si">Arriva da solo</a><a href="/grazie.html?no">Dice che arriva</a><a href="/versioni.html">Tutte le versioni</a></body></html>""",
+    "grazie.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Grazie</title></head><body><h1>Grazie!</h1><p>Il download dovrebbe iniziare automaticamente. In caso contrario, <a href="/dati/da-solo.zip">fai clic qui</a>.</p>
+<script nonce="x">if (location.search === "?si") setTimeout(() => { location.href = "/dati/da-solo.zip"; }, 2200);</script></body></html>""",
+    "versioni.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Versioni</title></head><body><h1>Download</h1><p>Il download è gratuito. Scegli la versione.</p><a href="/dati/windows.zip">Per Windows</a> <a href="/dati/mac.zip">Per Mac</a></body></html>""",
     "file.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Traduttore</title>
 <style nonce="x">body{margin:40px;font:16px/1.5 Arial,sans-serif}input{display:none}button{font:15px Arial;padding:10px 16px;margin:0 10px 10px 0}</style></head><body>
 <h1>Traduci un documento</h1><p id="p">Trascina qui il file</p><button id="b1">Seleziona dal dispositivo</button><button id="b2">Carica una foto</button><input type="file" id="f">
@@ -506,6 +516,23 @@ async def lunga(u, apri):
     ver(r["esito"] == "fatto" and r["pagina"]["titolo"] == "Prenota la visita", "e la guida ci porta: dodici schermi piu' giu', un clic", r)
 
 
+async def striscia(u, apri):
+    """Una striscia incollata in fondo copre il pulsante (le donazioni di python.org, 27/12/2026): si scorre, e se non si puo' scorrere si dice che cosa toglierla."""
+    r = await apri("striscia.html")
+    async def con_foto(): await asyncio.sleep(.8); await u.foto("55-striscia"); await u.clicca("Scarica la versione nuova")
+    x = await passo(u, r, "Scarica la versione nuova", chi=con_foto)
+    ver(x["esito"] == "fatto" and x["pagina"]["titolo"] == "Le tue bollette", "coperto da una striscia: la pagina scorre da sola, e un clic basta", x)
+    r = await apri("striscia-tardi.html")
+    async def aspetta(): await asyncio.sleep(3.2); await u.foto("56-striscia-tardi"); await u.clicca("Scarica la versione nuova")
+    x = await passo(u, r, "Scarica la versione nuova", chi=aspetta)
+    ver(x["esito"] == "fatto" and x["pagina"]["titolo"] == "Le tue bollette", "la striscia arriva mentre il passo aspetta: lo stesso", x)
+    r = await apri("striscia-corta.html")
+    x = await passo(u, r, "Scarica la versione nuova")
+    segnate = [v["n"] for v in x["pagina"]["voci"].values() if v.get("d")]
+    ver(x["esito"] == "coperto" and segnate == ["Nascondi per 7 giorni"] and "Dona oggi" in x["pagina"]["davanti"], "la pagina non scorre: si sa qual e' il pulsante della striscia, e non «Chiudi il menu» in cima", (x.get("esito"), segnate, x["pagina"]["davanti"]))
+    ver(x["pagina"]["pc"][0] in ("windows", "mac", "linux"), "e che computer e'", x["pagina"]["pc"])
+
+
 async def scarica(u, apri):
     """Un file che si scarica: nella stessa scheda, o da una scheda che si apre e che il browser chiude subito (whatsapp.com)."""
     r = await apri("scarica.html")
@@ -514,6 +541,15 @@ async def scarica(u, apri):
         x = await passo(u, r, nome, chi=lambda nome=nome: u.clicca(nome))
         ver(x["esito"] == "fatto" and str(x.get("scaricato") or "").startswith(atteso) and not x.get("vuoto") and x["pagina"]["titolo"] == "Scarica il programma", f"«{nome}»: si sta scaricando {atteso}, e la pagina resta questa", x)
         r = await jackA("guida", che="vedi", col_testo=True)
+    x = await passo(u, r, "Arriva da solo", chi=lambda: u.clicca("Arriva da solo"), vuole_file=True)
+    ver(x["esito"] == "fatto" and str(x.get("scaricato") or "").startswith("da-solo") and x["pagina"]["titolo"] == "Grazie", "«il download dovrebbe iniziare automaticamente»: lo si aspetta, e si vede (firefox.com, 27/12/2026)", x)
+    r = await apri("scarica.html"); t0 = time.time()
+    x = await passo(u, r, "Dice che arriva", chi=lambda: u.clicca("Dice che arriva"), vuole_file=True)
+    ver(x["esito"] == "fatto" and not x.get("scaricato") and x.get("parte") is True and time.time() - t0 < 14, f"lo dice e non arriva: non si dice scaricato ({time.time() - t0:.0f}s)", x)
+    r = await apri("scarica.html"); t0 = time.time()
+    x = await passo(u, r, "Tutte le versioni", chi=lambda: u.clicca("Tutte le versioni"), vuole_file=True)
+    ver(x["esito"] == "fatto" and not x.get("parte") and time.time() - t0 < 5.5, f"una pagina che elenca le versioni: non si aspetta niente ({time.time() - t0:.1f}s)", x)
+    r = await apri("scarica.html")
     x = await passo(u, r, "Non fa niente", chi=lambda: u.clicca("Non fa niente"))
     ver(x["esito"] == "fatto" and not x.get("scaricato"), "e quelli di prima non si ridicono", x)
 
@@ -573,8 +609,8 @@ async def file(u, apri):
     ver(x["esito"] == "fatto" and x.get("file") is True and "Avvia" in x["pagina"]["elenco"], "e quando torna si va avanti", x)
 
 
-PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "stop": stop}
-INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "stop": stop}
+INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica",), ("striscia",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):

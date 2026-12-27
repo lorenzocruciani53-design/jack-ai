@@ -157,6 +157,8 @@ def _dove(testo: str) -> tuple[str, str, str, tuple[int, int] | None]:
         davanti = re.search(r"(?i)(?:\b(?:sul sito(?: di)?|nel sito(?: di)?|su|di|in|da|on|at|en|sur|auf|no|na)\s+)$", testo[:m.start()])
         casa = re.sub(r"(?i)^(?:https?://)?(?:www\.)?", "", url).split("/")[0]
         return strade.di_chi(url) or casa, url if re.match(r"(?i)https?://", url) else ("http://" if url.lower().startswith("localhost") else "https://") + url, "", (davanti.start() if davanti else m.start(), m.end())
+    if s := strade.da_scaricare(testo):   # il nome resta nella frase: e' quello che vuole
+        return *s, "", None
     if s := strade.sito(testo):
         return s[0], s[1], "", s[2]
     if (m := _SITO_SENZA_NOME.search(testo)) and (chi := " ".join((m["chi"] or m["nome"] or "").split())) and not re.match(r"(?i)(?:internet|google|web|questo|quest[ao]|qui|jack|windows|mac|android|chrome|edge|firefox|safari|lunedi|martedi|gennaio|natale)\b", chi):
@@ -336,6 +338,48 @@ _DEI_COOKIE = re.compile(r"\b(?:accett\w*|accept\w*|agree|consent\w*|acconsent\w
 _IDENTITA = {"spid": re.compile(r"\bspid\b"), "cie": re.compile(r"\bcie\b|carta d'?identita elettronica"), "cns": re.compile(r"\bcns\b|carta nazionale (?:dei )?servizi"), "eidas": re.compile(r"\beidas\b"), "altro": re.compile(r"^(?:credenziali|fisconline|entratel)\b")}
 _CHI_DA_LO_SPID = re.compile(r"\b(?:poste ?id|poste ?italiane|aruba|infocert|intesi|lepida|namirial|sielte|spid ?italia|register|tim|teamsystem|etna ?id|infocamere)\b")
 _VUOLE_UN_FILE = re.compile(r"\b(?:scaric\w*|download\w*|install\w*|esport\w*|export\w*|stamp\w*|salvare|avere|prendere|ottenere|descarg\w*|telecharg\w*|herunterlad\w*|baixar)\b")
+# Un programma da scaricare: «macOS», «Linux» o «ARM64» su un PC con Windows non servono (python.org, 27/12/2026).
+_UN_DOCUMENTO = re.compile(r"\b(?:fattur|bollett|ricevut|document|pdf|modul|certificat|attestat|manual|foto|immagin|video|canzon|music|libr|ebook|curriculum|cv\b|bigliett|estratt|contratt|cedolin|busta|refert|dati\b|elenco|codice sorgente|sorgent|source|invoice|receipt|statement|ticket|photo|book)")
+_SISTEMI = {"windows": r"windows|win ?(?:7|8|10|11|32|64)?|microsoft store|msix?|exe", "mac": r"mac(?: ?os)?(?: ?x)?|os ?x|apple silicon|macbook|imac|dmg|pkg", "linux": r"linux|ubuntu|debian|fedora|red hat|arch|appimage|flatpak|snap|deb|rpm|unix",
+            "telefono": r"android|ios|iphone|ipad|google play|play store|app store|apk", "": r"(?<!open )source(?: code)?|sources|sorgent[ei]|tarball|checksums?|signature|sha ?256|sigstore|pgp|release notes|changelog"}
+_PROGRAMMI = {"windows": ("exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "appinstaller"), "mac": ("dmg", "pkg"), "linux": ("deb", "rpm", "appimage"), "telefono": ("apk",)}
+
+
+# Le versioni non finite e quelle vecchie: solo se le chiede (gimp.org, 27/12/2026).
+_NON_QUELLA = re.compile(r"\b(?:development|nightly|beta|alpha|canary|preview|pre ?releases?|unstable|snapshots?|insiders?|old(?:er)? (?:versions?|releases?|downloads?)|previous (?:versions?|releases?)|versioni (?:precedenti|vecchie)|archivi?o?|archives?)\b")
+# Le parole che stanno nel nome di qualunque programma da scaricare: tolte queste e quello che ha detto lui, non deve restare niente («Plugin di Zoom per HCL Notes» e' un'altra cosa).
+_DI_OGNI_PROGRAMMA = re.compile(r"\b(?:scarica\w*|downloads?|install\w*|setup|launcher|manager|ottieni|get|prendi|versione?|version|release|ultima|latest|current|attuale|stabile?|stable|nuova|new|desktop|client|app|applicazione|program\w*|software|completo|full|gratis|gratuit\w*|free|"
+                                r"subito|ora|adesso|now|direct\w*|dirett\w*|link|page|pagina|file|il tuo|your|system|sistema|pc|computer|per|for|di|del|della|the|and|or|e|o|da|dal|from|on|su|sul|in|un|una|a|bits?|x ?(?:32|64|86)|amd ?64|arm ?(?:32|64)?|aarch64|universal|intel|mb|gb|v|lts|tls|mirror|offline|online|standalone|\d+[a-z]?)\b")
+
+
+def altre_parole(v: dict, obiettivo: str, suo: str = "") -> int:
+    """Quante parole, nel nome di un programma da scaricare, non c'entrano con quello che ha chiesto: 0 = e' proprio lui."""
+    sue = {p[:5] for p in re.findall(r"[a-z]{2,}", piano(obiettivo))} | {p[:5] for p in re.findall(r"[a-z]{3,}", suo)}
+    def quante(nome: str) -> int:
+        resto = re.sub(rf"\b(?:{'|'.join(r for s, r in _SISTEMI.items() if s)})\b", " ", re.sub(r"[-_/().,:→]+", " ", nome))
+        return len([p for p in re.findall(r"[a-z0-9]{2,}", _DI_OGNI_PROGRAMMA.sub(" ", resto)) if p[:5] not in sue])
+    return max((quante(x) for x in nomi(v)), default=9)   # sul pulsante si legge «Scarica», ma il suo nome intero e' «Download Zoom plugin for Outlook»
+
+
+def quale_sistema(testo: str) -> str:
+    """Il sistema di cui parla: «scaricare Python per il Mac» → «mac»."""
+    return next((s for s, r in _SISTEMI.items() if s and re.search(rf"\b(?:{r})\b", piano(testo).replace("-", " "))), "")
+
+
+def per_quel_computer(v: dict, sistema: str, arm: bool = False) -> int:
+    """1 = quel pulsante da' il programma per quel computer, -1 = per un altro, 0 = non si sa."""
+    detto = " ".join(re.sub(r"[-_/().,]+", " ", x) for x in [*nomi(v), piano(v.get("g"))])
+    suo, file = bool(re.search(rf"\b(?:{_SISTEMI[sistema]})\b", detto)), v.get("file")
+    if file and file not in _PROGRAMMI[sistema] or not suo and any(re.search(rf"\b(?:{r})\b", detto) for s, r in _SISTEMI.items() if s != sistema):
+        return -1
+    if sistema == "mac" and re.search(r"\bintel\b|\bx64\b|\bamd64\b" if arm else r"\bapple (?:silicon|chip)\b|\bchip apple\b|\bm[1-5]\b", detto) and not (re.search(r"\bintel\b", detto) and re.search(r"\bapple (?:silicon|chip)|\bchip apple", detto)):
+        return -1   # due pacchetti: per i Mac nuovi e per quelli con Intel
+    if bool(re.search(r"\b(?:arm ?(?:64)?|aarch64)\b", detto)) and not arm and not re.search(r"\bx ?(?:86 ?)?64\b|\bamd ?64\b|\bintel\b|\buniversal\b", detto) or re.search(r"\b(?:32 ?bit|x86(?! ?64)|i[36]86)\b", detto) and not re.search(r"\b64 ?bit\b", detto):
+        return -1
+    return 1 if suo or file else 0
+
+
+_RIPARTE = re.compile(r"^(?:(?:fai )?cli(?:c|cc)[ak]? qui|qui|premi qui|click here|here|(?:direct|download) link|link diretto|riprova|try again|retry|restart(?: the)? download|(?:scarica|download) (?:di nuovo|manualmente|again|manually))$")
 _DA_SCEGLIERE = re.compile(r"(?:cambi|modific|scegl|sceg|selezion|choose|change|select|switch|elegir|choisir|changer|andern|wahlen)\w*\b", _I)
 # Dopo aver scelto da un elenco: certe pagine vogliono anche questo.
 _SALVA_LA_SCELTA = re.compile(r"^(?:(?:salva|applica|conferma|aggiorna|imposta|usa quest[ao]|save|apply|confirm|update|use this)(?: .{2,28})?|ok|fatto|done|continua|continue|guardar|aplicar|enregistrer|appliquer|speichern|ubernehmen)$")
@@ -375,6 +419,7 @@ class Vista:
         self.chiuse: list[tuple[str, int]] = [(str(x[0]), int(x[1])) for x in chiuse]   # le voci dei menu chiusi, e il pulsante che li apre
         self.portano = {(str(x[0]), int(x[1])): str(x[2]) for x in chiuse if len(x) > 2}   # e la pagina dove portano, se lo si sa
         self.robot_dice = str(p.get("robot_dice") or "")
+        self.pc = [str(x) for x in p.get("pc") or []] or ["", ""]   # «windows», «mac», «linux»; e «arm»
         self.coperte = int(p.get("coperte") or 0)   # le cose che stanno sotto a quello che ha davanti: nell'elenco non ci sono
         if self.davanti and self.coperte and any(v.get("d") for _n, v in self.voci):   # quelle piu' giu' nella pagina non si vedono coperte, ma lo sono
             self.voci = [(n, {**v, "sotto": True} if not v.get("d") and _scorrendo(v) else v) for n, v in self.voci]
@@ -600,7 +645,7 @@ FRASI = {
     "scegli la lingua": "Scegli la lingua", "scegli la valuta": "Scegli la valuta", "scegli il tema": "Scegli il tema", "scegli quello": "Scegli quello che vuoi",
     "proviamo": "Proviamo da «{}»", "se no": "Se non è qui torniamo indietro", "apri": "Apri «{}»", "dentro c'è": "Dentro c'è «{}»", "come entri": "Scegli come entrare", "come entri sotto": "Quello che hai: SPID o carta d'identità", "come entri con": "Con quello che usi già, o con la tua email", "serve account": "Qui serve un account", "serve account sotto": "Se ce l'hai entra, se no creane uno", "scegli la regione": "Scegli la tua regione", "chi spid": "Scegli chi ti ha dato lo SPID", "chi spid sotto": "È il nome dell'app con cui entri di solito",
     "a vuoto": "Non è cambiato niente. Riprova", "o io": "Oppure premi «{}»", "altrove": "Sei finito in «{}», nessun problema", "altrove senza": "Sei in un'altra pagina, nessun problema",
-    "indietro": "Torna indietro", "pagina rotta": "Questa pagina adesso non funziona", "pagina rotta sotto": "Torniamo a quella di prima", "copre": "Copre quello che ci serve", "riapri": "Riapri «{}»", "chiuso": "Il menu si è chiuso", "manca": "Manca questo", "da correggere": "Questo è da correggere", "nella riga": "vicino a «{}»", "sotto a": "in «{}»", "vuol dire": "vuol dire {}",
+    "indietro": "Torna indietro", "pagina rotta": "Questa pagina adesso non funziona", "pagina rotta sotto": "Torniamo a quella di prima", "copre": "Copre quello che ci serve", "per il suo pc": "È quello per il tuo computer", "riapri": "Riapri «{}»", "chiuso": "Il menu si è chiuso", "manca": "Manca questo", "da correggere": "Questo è da correggere", "nella riga": "vicino a «{}»", "sotto a": "in «{}»", "vuol dire": "vuol dire {}",
     "scegli il file": "Scegli il file, poi premi «Apri»", "se si apre": "Se si apre una finestra, scegli il file e premi «Apri»",
     "invio": "Poi premi Invio", "fallo": "Fallo tu", "avanti": "Avanti", "chiudi": "Chiudi", "copia": "Copia", "copiato": "Copiato", "passo": "Passo {}", "guardo": "Guardo la pagina…",
     "in alto": "in alto", "in basso": "in basso", "a sinistra": "a sinistra", "a destra": "a destra", "in alto a sinistra": "in alto a sinistra", "in alto a destra": "in alto a destra", "in basso a sinistra": "in basso a sinistra", "in basso a destra": "in basso a destra",
@@ -630,6 +675,7 @@ DICE = {
     "non protetto": "Questo sito non è protetto ({}): lì una password o una carta potrebbe leggerla qualcun altro. Meglio non andare avanti.",
     "disegnata": "In questa pagina non riesco a indicarti i pulsanti: è disegnata tutta insieme, come una mappa o un documento.",
     "premuto": "Fatto: hai premuto «{}».", "scelto": "Fatto: hai scelto «{}».", "scaricato": "Fatto: «{}» si sta scaricando. Lo trovi nella cartella Download.",
+    "parte da solo": "Il sito dice che il file arriva da solo, fra qualche secondo: lo trovi nella cartella Download.", "se non arriva": "Se non lo vedi, lì c'è «{}».",
     "bloccato": "Qui il sito non ci fa entrare: al posto della pagina c'è scritto «{}». Riprova fra qualche minuto; se lo fa ancora, aprilo nel browser che usi di solito.",
     "pagina rotta": "Qui il sito dice «{}»: quella pagina adesso non funziona, e non dipende da te. Riprova più tardi.",
     "vuota": "La pagina è rimasta vuota. Ricaricala, e poi tocca «{}».",
@@ -1239,9 +1285,28 @@ class Guida:
             return False
         if v.get("icona") and re.match(r"va a \S", str(v.get("n") or "")):   # senza nessun nome: «va a annunci» l'ha dedotto il PC dall'indirizzo
             return False
-        if _e_gia_li(v):
+        if _e_gia_li(v) or self._per_il_suo(v, vista) < 0:
             return False
         return not self.non_chiesto(v, vista)
+
+    @property
+    def _programma(self) -> bool:
+        return bool(self.strada and self.strada.nome == "scaricare" and not _UN_DOCUMENTO.search(piano(self.obiettivo)))
+
+    def _per_il_suo(self, v: dict, vista: Vista) -> int:
+        """Vuole un programma: 1 = questo e' quello per il suo computer (o per quello che ha detto), -1 = e' per un altro."""
+        if not self._programma:
+            return 0
+        detto, vuole = quale_sistema(self.obiettivo), piano(self.obiettivo)
+        if any(_NON_QUELLA.search(x) for x in nomi(v)) and not _NON_QUELLA.search(vuole):
+            return -1
+        sistema = detto or ("" if re.search(r"\b(?:app|telefon\w+|cellulare|smartphone|phone)\b", vuole) else vista.pc[0])
+        return per_quel_computer(v, sistema, "arm" in vista.pc[1:] and sistema == vista.pc[0] or bool(re.search(r"\barm|\bapple silicon|\bm[1-5]\b", vuole))) if sistema in _PROGRAMMI else 0
+
+    def _il_programma(self, vista: Vista) -> tuple[int, dict] | None:
+        """Il link che scarica subito il programma per il suo computer: in una pagina di file («Windows installer (64-bit)») il nome non dice «scarica»."""
+        trovati = [(n, v) for n, v in (*vista.voci, *vista.lontane) if v.get("file") and self._buona(n, v, vista) and self._per_il_suo(v, vista) > 0 and not self._gia_premuta(v) and not altre_parole(v, self.obiettivo, marchio(vista.casa))]
+        return next((x for x in trovati if any(self.strada.livelli[0].match(y) for y in nomi(x[1]))), trovati[0] if trovati else None)
 
     def non_chiesto(self, v: dict, vista: Vista) -> str:
         """Fa una cosa che l'utente non ha detto di volere? paga, elimina, manda; "" = va bene."""
@@ -1266,6 +1331,9 @@ class Guida:
                 altre = [x for x in trovati if x not in solo_lingue]
                 sue = [x for x in solo_lingue if self._e_il_valore(x[1])]
                 trovati = altre or sue or (solo_lingue if len({nomi(v)[0] for _n, v in solo_lingue}) == 1 else [])
+            if len(trovati) > 1 and self._programma:   # «Scarica (64-bit)» prima di «Scarica il plugin per Outlook» (zoom.us, 27/12/2026)
+                quante = [altre_parole(v, self.obiettivo, marchio(vista.casa)) for _n, v in trovati]
+                trovati = [x for x, q in zip(trovati, quante) if q == min(quante)]
             if trovati:
                 una = self._una(trovati)
                 return (*una, quanto) if una else None
@@ -1344,6 +1412,8 @@ class Guida:
             return passi
         if passi := self._campo_giusto(vista):
             return passi
+        if self._programma and (programma := self._il_programma(vista)):
+            return self._coi_campi(self._arrivo(*programma), vista)
         strada = self.dalla_strada(vista)
         if not (strada and self.strada.nome == "registrarsi") and (entra := self._serve_un_account(vista, sicuro=True)):
             return [entra]
@@ -1378,7 +1448,8 @@ class Guida:
 
     def _arrivo(self, n: int, v: dict) -> Passo:
         """Con questo clic si arriva: se voleva solo vedere, la guida finisce li'."""
-        return self.su(n, v, "strada", arriva=self.vede, suo=True)
+        suo = self._per_il_suo(v, self.vista) > 0 and any(self._per_il_suo(x, self.vista) < 0 for _n, x in (*self.vista.voci, *self.vista.lontane))
+        return self.su(n, v, "strada", arriva=self.vede, suo=True, motivo=self.d("per il suo pc") if suo and not quale_sistema(self.obiettivo) else "")
 
     def _elenco(self, vista: Vista) -> list[tuple[int, dict]]:
         """Si e' aperto l'elenco di quello che voleva cambiare: le cose fra cui scegliere. [] = non e' un elenco di scelte."""
@@ -1550,7 +1621,8 @@ class Guida:
         return p
 
     def chiudi(self, vista: Vista) -> Passo | None:
-        trovati = [(quanto, n, v) for n, v in vista.voci if v.get("t") in _SI_CLICCA and si_puo(v) and (vista.url, piano(v.get("n")), "clicca") not in self.vani and (quanto := _chiude(v)) is not None]
+        davanti = [(n, v) for n, v in vista.voci if v.get("d")]   # il pulsante che chiude sta li' dentro, o e' una × appena fuori
+        trovati = [(quanto, n, v) for n, v in vista.voci if (not davanti or v.get("d") or v.get("icona")) and v.get("t") in _SI_CLICCA and si_puo(v) and (vista.url, piano(v.get("n")), "clicca") not in self.vani and (quanto := _chiude(v)) is not None]
         if not trovati:   # un menu si richiude col pulsante che l'ha aperto
             suo = next(((n, v) for n, v in vista.voci if self.apre and self.apre.cosa in ("menu", "ai", "strada") and n == self.apre.numero and self.apre.url == vista.url and si_puo(v) and "aperto" in _stati(v)), None)
             return self.su(*suo, "chiudi", motivo=self.d("copre")) if suo else None
@@ -1590,6 +1662,7 @@ class Guida:
         righe = elenco_per_ai(vista, vuole=senza_marchio(self.obiettivo, marchio(vista.casa)))
         fatti = "; ".join(p.testo for p in self.fatti[-6:]) or "niente"
         solito = f"\nDI SOLITO PASSA DA: {self.strada.via}" if self.strada and self.strada.via else ""
+        computer = f"\nIL SUO COMPUTER: {dict(windows='Windows', mac='Mac', linux='Linux').get(vista.pc[0], '')}" if vista.pc[0] and self.strada and self.strada.nome == "scaricare" and not quale_sistema(self.obiettivo) else ""
         fuori = "\nNOTA: nella pagina c'è un pulsante per accedere, quindi forse non è ancora entrata." if _DEL_SUO_CONTO.search(self.obiettivo) and self.fuori(vista) else ""
         no = f"\nNON PORTANO LÌ: {'; '.join(self.da_evitare[-8:])}" if self.da_evitare else ""
         capo = f", titolo grande «{senza_numeri(vista.capo)[:60]}»" if vista.capo and piano(vista.capo) not in piano(vista.titolo) else ""
@@ -1597,7 +1670,7 @@ class Guida:
         sa = piano(f"{vista.titolo} {vista.capo} {vista.davanti}")
         grandi = [senza_numeri(t) for t in vista.titoli if piano(t) not in sa][:4]
         testo = (f"VUOLE: {senza_numeri(self.vuole())}\nSITO: {vista.casa}, pagina «{senza_numeri(vista.titolo)[:80]}»{capo}" + (f", con davanti «{senza_numeri(vista.davanti)[:60]}»" if vista.davanti else "") + (f"\nÈ GIÀ IN: {', '.join(qui)}" if qui else "")
-                 + (f"\nIN GRANDE SI LEGGE: {'; '.join(f'«{t}»' for t in grandi)}" if grandi else "") + f"\nGIÀ FATTO: {senza_numeri(fatti)}{no}{solito}{fuori}\n\nELENCO{' («dentro» = quello che si vede solo dopo aver aperto quella voce)' if any(' — dentro: ' in r for _n, r in righe) else ''}:\n" + "\n".join(r for _n, r in righe) + (f"\n\n{rifiuto}" if rifiuto else ""))
+                 + (f"\nIN GRANDE SI LEGGE: {'; '.join(f'«{t}»' for t in grandi)}" if grandi else "") + f"\nGIÀ FATTO: {senza_numeri(fatti)}{no}{solito}{computer}{fuori}\n\nELENCO{' («dentro» = quello che si vede solo dopo aver aperto quella voce)' if any(' — dentro: ' in r for _n, r in righe) else ''}:\n" + "\n".join(r for _n, r in righe) + (f"\n\n{rifiuto}" if rifiuto else ""))
         return [{"role": "system", "content": ISTRUZIONI.replace("@LINGUA@", _LINGUE.get(self.lingua, "italiano"))}, {"role": "user", "content": testo}]
 
     async def dall_ai(self, vista: Vista) -> list[Passo] | Fine:
@@ -1833,11 +1906,11 @@ class Guida:
     async def mostra(self, passi: list[Passo]) -> tuple[Passo, dict]:
         """Fa vedere il primo e aspetta che lo faccia. Gli altri li ha gia' il PC, che li fa vedere da se' appena si puo'."""
         parole, utili = {"chiudi": self.d("chiudi"), "copia": self.d("copia"), "copiato": self.d("copiato"), "file": self.d("scegli il file")}, parole_utili(self.obiettivo)
-        p, resto, ancora, menu, self.da_quando = passi[0], passi[1:], False, self.per_i_menu(), time.monotonic()
+        p, resto, ancora, menu, utile, self.da_quando = passi[0], passi[1:], False, self.per_i_menu(), piano(self.obiettivo), time.monotonic()
         self._racconta(p)
         while True:
             quanti = len(self.fatti)
-            r = await self.mani.usa("passo", **self.per_il_pc(p, quanti + 1), parole=parole, parole_utili=utili, voci_utili=menu, secondi=SPICCHIO, ancora=ancora, poi=[self.per_il_pc(x, quanti + 2 + i) for i, x in enumerate(resto)])
+            r = await self.mani.usa("passo", **self.per_il_pc(p, quanti + 1), parole=parole, parole_utili=utili, voci_utili=menu, vuole_file=bool(_VUOLE_UN_FILE.search(utile)), secondi=SPICCHIO, ancora=ancora, poi=[self.per_il_pc(x, quanti + 2 + i) for i, x in enumerate(resto)])
             if r.get("ok") and r.get("esito") == "aspetto":
                 if r.get("file"):   # la finestra del computer sta davanti alla pagina: che cosa fare lo dice la chat
                     self.mani.dire(self.d("scegli il file"))
@@ -2006,6 +2079,9 @@ class Guida:
             return vista
         if r.get("scaricato") and (self.vede or _VUOLE_UN_FILE.search(piano(self.obiettivo))):
             return self.bene(self.dice("scaricato", corto(str(r["scaricato"]), 60)))
+        if r.get("parte"):   # lo dice il sito, e non si e' ancora visto
+            rifa = next((letto(v) or str(v.get("n")) for _n, v in vista.voci if si_puo(v) and any(_RIPARTE.match(x) for x in nomi(v))), "")
+            return self.bene(" ".join([self.dice("parte da solo"), *([self.dice("se non arriva", corto(rifa, 40))] if rifa else [])]))
         return self.arrivata(vista, cambi) or vista
 
     scelta_pronta: list | None = None

@@ -16,9 +16,12 @@ from __future__ import annotations
 
 import contextvars
 import json
+import platform
 import re
+import sys
 import threading
 import time
+import unicodedata
 import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -33,6 +36,7 @@ _LONTANE = ("link", "pulsante", "scheda", "voce di menu", "voce di elenco", "voc
 LONTANE = 240      # e quante di quelle molto piu' in giu' (o piu' in su): le cerca per nome il codice, all'AI non si dicono
 TESTO = 1500       # e quanto del suo testo
 A_VUOTO = 2.5      # secondi dal clic: solo dopo si dice che non e' cambiato niente
+PARTE_ENTRO = 6.0  # secondi: quanto si aspetta un file che la pagina dice di mandare da sola
 
 _GUIDA_JS = r"""((J) => {
   const VIVA = @VIVA@ * 1000, MARGINE = 7, LONTANO = 15, FRECCIA = 54, BORDO = 12;
@@ -217,9 +221,16 @@ _GUIDA_JS = r"""((J) => {
   const inVista = (r) => r.x + r.w / 2 > 0 && r.x + r.w / 2 < innerWidth && r.y + r.h > 12 && r.y < innerHeight - 12;
   // Una barra incollata in alto non scorre con la pagina: li' ci si incolla allo schermo, altrove alla pagina. Cosi' scorrendo il riquadro non balla.
   const incollato = (el) => { for (let e = el; e && e !== document.documentElement; e = su_di(e)) if (getComputedStyle(e).position === "fixed") return true; return false; };
+  // Una striscia incollata sopra o sotto (le donazioni di python.org, 27/12/2026) copre quel punto: scorrendo, la cosa esce da li' sotto. Un riquadro grande no: quello si chiude.
+  const striscia = (r) => {
+    if (g.fisso || g.els.length !== 1) return false;
+    const el = g.els[0], b = visto(el), x = r.x + r.w / 2, y = r.y + r.h / 2;
+    if (J.arriva(el, x, y) || b && J.arriva(b, x, y) || J.davantiA(x, y, el) || incollato(el)) return false;
+    const c = J.coperchio(x, y); return !!c && !c.contains(el);
+  };
   const portalo = (subito) => {
     const r = dove(); if (!r) return false;
-    if (r.y >= 24 && r.y + r.h <= innerHeight - 24 && r.x >= 0 && r.x + r.w <= innerWidth + 2 && !g.tagliato) return false;
+    if (r.y >= 24 && r.y + r.h <= innerHeight - 24 && r.x >= 0 && r.x + r.w <= innerWidth + 2 && !g.tagliato && !striscia(r)) return false;
     (g.fisso ? g.quadro : visto(g.els[0]) || g.els[0]).scrollIntoView({ block: r.h > innerHeight * .7 ? "start" : "center", inline: "nearest", behavior: subito || calmo ? "instant" : "smooth" });
     return true;
   };
@@ -440,8 +451,9 @@ _GUIDA_JS = r"""((J) => {
         return;
       }
     }
+    if (!g.scansata && striscia(r)) { g.scansata = true; portalo(); g.coperta = ora; return; }   // arrivata dopo
     const c = J.coperchio(x, y);
-    g.detta = true; dice({ che: "coperto", da: String(c && (c.getAttribute("aria-label") || c.innerText) || "").replace(/\s+/g, " ").trim().slice(0, 80) });
+    g.detta = true; dice({ che: "coperto", quali: c ? J.dentroDi(c) : [], da: String(c && (c.getAttribute("aria-label") || c.innerText) || "").replace(/\s+/g, " ").trim().slice(0, 80) });
   };
   const mostraPillola = (figli, alta, preme) => {
     p.pillola.replaceChildren(...figli);
@@ -856,13 +868,13 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     m["elementi"] = [*scelti, *lontane]
     numeri, quanto = b._numera(m, dati, [*scelti, *lontane]), pc_pagina.quanto_dire(scelti)
     righe, voci, alto, largo = [], {}, float(dati.get("H") or 0) or 1, float(dati.get("W") or 0) or 1
-    laggiu = {str(n): {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"qui": True} if e.get("qui") else {}), **({"d": True} if e.get("d") else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
+    laggiu = {str(n): {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"qui": True} if e.get("qui") else {}), **({"d": True} if e.get("d") else {}), **_programma(e, str(dati.get("url") or "")), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
               for n, e in zip(numeri[len(scelti):], lontane)}
     for n, e in zip(numeri, scelti):
         righe.append(pc_pagina.riga(n, _senza_valori(e), bool(nuovi) and pc_pagina.firma(e) in nuovi, quanto))
         voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}), **({"qui": True} if e.get("qui") else {}),
                         **({"robot": True} if e.get("dove") and b._ROBOT.search(str(e["dove"].get("url") or "")) else {}),
-                        **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
+                        **_programma(e, str(dati.get("url") or "")), **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
     if len(tutti_qui := [v for v in voci.values() if "sei qui" in v["s"]]) > 3:   # detto di tutti non dice niente (le lingue di duolingo.com, 27/12/2026)
         for v in tutti_qui:
             v["s"] = ", ".join(x for x in v["s"].split(", ") if x != "sei qui")
@@ -879,8 +891,47 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
     return {"titolo": str(dati.get("titolo") or "")[:120], "capo": _senza_chiavi(capo), "titoli": [_senza_chiavi(str(t))[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
             "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[_senza_chiavi(str(nome))[:60], quale[i], *([_indirizzo(porta)] if porta and "?" not in porta else [])] for nome, i, porta in chiuse if i in quale],   # le voci dei menu chiusi, il numero del pulsante che li apre, e la pagina dove portano
-            "robot": bool(dati.get("robot")), "robot_dice": " ".join(robot.split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)),
+            "robot": bool(dati.get("robot")), "robot_dice": " ".join(robot.split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)), "pc": _computer(),
             "elenco": _senza_chiavi("\n".join(righe)), "altri": altri, "voci": voci, "lontane": laggiu, "testo": _senza_chiavi(testo), "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
+
+
+def _che_copre(m: dict, vista: dict, che: dict) -> None:
+    """Segna quali cose stanno nel riquadro che copre: e' li' dentro il pulsante per toglierlo. Su python.org «Close» in cima alla pagina e' un'altra cosa (27/12/2026)."""
+    for n, e in zip([*vista["voci"], *vista["lontane"]], m["elementi"]):
+        if e.get("i") in che["quali"] and not e.get("dove"):
+            (vista["voci"].get(n) or vista["lontane"][n])["d"] = True
+            vista["davanti"] = vista["davanti"] or che["da"]
+
+
+_PROGRAMMA = re.compile(r"\.(exe|msi|msix|msixbundle|appx|appxbundle|appinstaller|dmg|pkg|deb|rpm|appimage|apk)$", re.I)
+
+
+def _programma(e: dict, qui: str = "") -> dict:
+    """Quel link scarica subito un programma: di che tipo e'. Dell'indirizzo esce solo questo. qui: la pagina stessa si chiama «vlc.exe» (videolan.org), e un link che ci resta non scarica niente."""
+    va = str(e.get("va") or "").split("#")[0]
+    m = _PROGRAMMA.search(va.split("?")[0]) if va and not e.get("qui") and va != qui.split("#")[0] else None
+    return {"file": m[1].lower()} if m else {}
+
+
+# «Il download dovrebbe iniziare automaticamente», «Downloading VLC…», «Thank you for downloading»: il file arriva da solo, qualche secondo dopo che la pagina si e' aperta (firefox.com, 27/12/2026).
+_PARTE_DA_SE = re.compile(r"\b(?:il |lo |your |the )?(?:download|scaricamento)\b[^.!?\n]{0,24}\b(?:dovrebbe|sta per|partira|iniziera|comincera|e (?:iniziato|partito|in corso)|should|will|is about to|has (?:started|begun)|is starting|starts?) ?\w*[^.!?\n]{0,40}|"
+                          r"\bse il download non\b|\bif (?:your|the) download (?:does|did|has|is)(?: not|n.?t)\b|\b(?:grazie per aver scaricato|thank(?:s| you) for (?:downloading|installing))\b|^downloading \S", re.I | re.M)
+
+
+def _senza_accenti(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+
+
+def _parte_da_se(b, m: dict, dati: dict) -> bool:
+    try:
+        return bool(_PARTE_DA_SE.search(_senza_accenti(f"{dati.get('titolo') or ''}\n{b._testo_pagina(m)[:5000]}")))
+    except b.ErroreBrowser:
+        return False
+
+
+def _computer() -> list[str]:
+    """Per scegliere il programma giusto da scaricare: «windows», «mac» o «linux», e se e' un ARM."""
+    return ["windows" if sys.platform == "win32" else "mac" if sys.platform == "darwin" else "linux", "arm" if re.match(r"arm|aarch", platform.machine(), re.I) else ""]
 
 
 def _non_vuota(b, m: dict, dati: dict, secondi: float = 6.0) -> dict:
@@ -1197,7 +1248,7 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
                 if b._niente_cookie(m) or _toglie_lui(b, m, qui["a"]):   # l'avviso dei cookie arrivato in ritardo, o una newsletter: li toglie Jack, e la guida resta dov'era
                     b._js(m, chiama("scoperta"), 5)
                 else:
-                    return {"che": "coperto", "da": str(x.get("da") or "")}
+                    return {"che": "coperto", "da": str(x.get("da") or ""), "quali": x.get("quali") or []}
         if altrove and time.time() - da_quando > 1.0:   # ha cliccato un'altra cosa: se la pagina e' cambiata si ricomincia da li', se no la guida resta e si fa rivedere
             if _con_pazienza(b, m, lambda: _cambiata(b, m, qui), fine):
                 return {"che": "altrove", "n": altrove}
@@ -1412,6 +1463,14 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
         dati = b._leggi_pagina(m)
         if not leggero and _sgombra(b, m, a, dati):
             dati = b._leggi_pagina(m)
+        if a.get("vuole_file") and not scaricato and (scheda or segni["prima"].get("url") != dati.get("url")) and _parte_da_se(b, m, dati):
+            entro = time.time() + PARTE_ENTRO
+            while not (scaricato := b._scaricati_da(m, segni["scaricati"])) and time.time() < entro and b._viva(m):
+                if cornice.fermato():
+                    raise b.Fermato()
+                time.sleep(0.25)
+            detto.update({"scaricato": str(b._STATO["cdp"].scaricati[scaricato[-1]]["nome"])[:80]} if scaricato else {"parte": True})
+            dati = b._leggi_pagina(m)
         return {"dati": dati, "cambi": pc_pagina.differenze(None if scheda else segni["prima"], dati, novita), "scheda": bool(scheda)}
     try:
         d = _con_pazienza(b, m, dopo, fine)
@@ -1421,6 +1480,8 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict) -> dict:
         if poi and not avanti:
             avanti = _con_pazienza(b, m, lambda: _avanti(b, m, a, poi, dati, fine), fine)
         vista = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), None if altra or len(nuovi) > 30 else nuovi, dati, bool(a.get("col_testo")), a.get("voci_utili")), fine)
+        if che["che"] == "coperto":
+            _che_copre(m, vista, che)
     except _Scaduta:
         return {"ok": True, "esito": che["che"], "cambi": ["la pagina aspetta una risposta nella sua finestrella"], "altra": False, "pagina": None}
     cambi = [c for c in [*note, *d["cambi"]] if " ora contiene «" not in c][:6]   # quello che ha scritto resta sul suo PC

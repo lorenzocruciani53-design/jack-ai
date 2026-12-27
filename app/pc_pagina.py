@@ -75,9 +75,11 @@ _BASE_JS = r"""(() => {
     const p = su(el);
     if (!p || !dentro(p, h)) return false;
     // Il segnaposto sopra la casella lascia passare il clic; un riquadro davanti a tutto, messo nello stesso posto della pagina, no.
-    if (davantiA(x, y, el)) return false;
+    if (davantiA(x, y, el) || incollatoSopra(h, el)) return false;
     return !(h.closest && h.closest(SEL) && !dentro(h.closest(SEL), el));
   };
+  // Una striscia incollata allo schermo (le donazioni, un avviso in fondo) prende lei il clic, anche se e' piccola e li' non ha pulsanti (python.org, 27/12/2026).
+  const incollatoSopra = (h, el) => { for (let e = h; e && e !== document.body && e !== document.documentElement && !dentro(e, el); e = su(e)) if (/^(?:fixed|sticky)$/.test(getComputedStyle(e).position)) return true; return false; };
   // Che cosa c'e' davanti a lui in quel punto: il blocco grande che galleggia e non lo contiene. Il piu' esterno di tutti non basta: un menu a cassetto sta dentro una barra
   // piccola (spotify.com, 27/12/2026), o nello stesso contenitore di tutta la pagina.
   const davantiA = (x, y, el) => {
@@ -95,6 +97,7 @@ _BASE_JS = r"""(() => {
     }
     return trovato;
   };
+  const dentroDi = (c) => (globalThis.__jackVivi || []).flatMap((r, k) => { const el = r.deref(); return el && el.isConnected && dentro(c, el) ? [parte + k] : []; });   // i numeri delle cose che ha dentro
   const grande = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height > innerWidth * innerHeight * 0.35; };
   const finestra = (e) => !!(e.closest && (e.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]") || (e.querySelector && e.querySelector("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]"))));
 
@@ -641,7 +644,7 @@ _BASE_JS = r"""(() => {
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
-  return { chiusi, schiacciata, diChi, accanto, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio };
+  return { chiusi, schiacciata, diChi, accanto, elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf, bersaglio, colpito, arriva, coperchio, davantiA, dentroDi };
 })()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
 
 

@@ -108,6 +108,37 @@ _SITI = {
     "nvidia": ("NVIDIA", "https://build.nvidia.com/"), "eleven ?labs": ("ElevenLabs", "https://elevenlabs.io/"), "resend": ("Resend", "https://resend.com/"),
     "twilio": ("Twilio", "https://console.twilio.com/"), "npm": ("npm", "https://www.npmjs.com/"),
 }
+# Da dove si scaricano i programmi: le pagine di chi li fa. Cercandoli su internet capitano le copie, con dentro altro (provate tutte il 27/12/2026).
+_DA_SCARICARE = {
+    "whatsapp(?: desktop)?": ("WhatsApp", "https://www.whatsapp.com/download"), "telegram(?: desktop)?": ("Telegram", "https://desktop.telegram.org/"), "signal": ("Signal", "https://signal.org/download/"),
+    "discord": ("Discord", "https://discord.com/download"), "zoom": ("Zoom", "https://zoom.us/download"), "(?:microsoft )?teams": ("Microsoft Teams", "https://www.microsoft.com/it-it/microsoft-teams/download-app"),
+    "(?:google )?chrome": ("Google Chrome", "https://www.google.com/chrome/"), "(?:mozilla )?firefox": ("Firefox", "https://www.firefox.com/"), "(?:microsoft )?edge": ("Microsoft Edge", "https://www.microsoft.com/it-it/edge/download"),
+    "brave": ("Brave", "https://brave.com/download/"), "opera": ("Opera", "https://www.opera.com/it/download"), "(?:mozilla )?thunderbird": ("Thunderbird", "https://www.thunderbird.net/it/"),
+    "vlc(?: media player)?": ("VLC", "https://www.videolan.org/vlc/"), "spotify": ("Spotify", "https://www.spotify.com/download/"), "itunes": ("iTunes", "https://www.apple.com/itunes/"), "audacity": ("Audacity", "https://www.audacityteam.org/download/"),
+    "obs(?: studio)?": ("OBS Studio", "https://obsproject.com/download"), "handbrake": ("HandBrake", "https://handbrake.fr/downloads.php"), "gimp": ("GIMP", "https://www.gimp.org/downloads/"), "inkscape": ("Inkscape", "https://inkscape.org/release/"),
+    "blender": ("Blender", "https://www.blender.org/download/"), "canva": ("Canva", "https://www.canva.com/download/"), "figma": ("Figma", "https://www.figma.com/downloads/"),
+    "steam": ("Steam", "https://store.steampowered.com/about/"), "epic games(?: launcher| store)?": ("Epic Games", "https://store.epicgames.com/download"), "minecraft": ("Minecraft", "https://www.minecraft.net/it-it/download"), "roblox": ("Roblox", "https://www.roblox.com/download"),
+    "libre ?office": ("LibreOffice", "https://it.libreoffice.org/"), "open ?office": ("OpenOffice", "https://www.openoffice.org/it/download/"), "(?:adobe )?(?:acrobat )?reader|(?:adobe )?acrobat": ("Adobe Acrobat Reader", "https://get.adobe.com/it/reader/"),
+    "7[ -]?zip": ("7-Zip", "https://www.7-zip.org/"), "win ?rar": ("WinRAR", "https://www.win-rar.com/"), "dropbox": ("Dropbox", "https://www.dropbox.com/install"), "google drive": ("Google Drive", "https://www.google.com/drive/download/"),
+    "team ?viewer": ("TeamViewer", "https://www.teamviewer.com/it/download/"), "any ?desk": ("AnyDesk", "https://anydesk.com/it/downloads"), "q?bittorrent": ("qBittorrent", "https://www.qbittorrent.org/download"), "rufus": ("Rufus", "https://rufus.ie/it/"),
+    "malwarebytes": ("Malwarebytes", "https://www.malwarebytes.com/mwb-download"), "ccleaner": ("CCleaner", "https://www.ccleaner.com/it-it/ccleaner/download"), "java": ("Java", "https://www.java.com/it/download/"),
+    "python": ("Python", "https://www.python.org/downloads/"), "node(?:[. ]?js)?": ("Node.js", "https://nodejs.org/en/download"), "git": ("Git", "https://git-scm.com/downloads"), "(?:vs ?code|visual studio code)": ("Visual Studio Code", "https://code.visualstudio.com/download"),
+    "notepad(?: ?\\+\\+| plus plus)": ("Notepad++", "https://notepad-plus-plus.org/downloads/"), "postman": ("Postman", "https://www.postman.com/downloads/"), "arduino(?: ide)?": ("Arduino", "https://www.arduino.cc/en/software/"),
+    "claude(?: desktop)?": ("Claude", "https://claude.ai/download"),
+}
+_UN_PROGRAMMA = re.compile(r"(?i)\b(?:scaric\w*|install\w*|download(?:ing)?)\s+(?:(?:il|lo|la|un|una|the)\s+|l['’]\s*)?(?:(?:programma|browser|app|applicazione|software|gioco)\s+(?:(?:di|per|del|della|of)\s+|d['’])?)?(?=\S)")
+
+
+def da_scaricare(testo) -> tuple[str, str] | None:
+    """«Guidami a scaricare VLC»: come si scrive, e la pagina di chi lo fa. Il nome sta subito dopo: «scaricare la fattura di Spotify» e' un'altra cosa."""
+    t = str(testo or "")
+    for m in _UN_PROGRAMMA.finditer(t):
+        for modi, (nome, url) in _DA_SCARICARE.items():
+            if re.match(rf"(?i)(?:{modi})(?![\w+-]|\.\w)", t[m.end():]):
+                return nome, url
+    return None
+
+
 # Nomi che sono anche parole di tutti i giorni: valgono solo dopo «su», «di», «sul sito di»…
 _ANCHE_PAROLE = re.compile(r"(?i)^(?:render|sky|tim|notion|threads|slack|zoom|azure|steam|edison|italo|groq|claude|gemini|mistral|resend|drive|railway|aruba|google|microsoft|insta)$")
 _PRIMA = r"(?:(?:su|di|da|in|con|per|a|on|in|at|for|from|of|en|sur|bei|auf|no|na|do|da)\s+(?:il\s+|la\s+|un\s+)?|(?:sul|nel|del|dal|al)\s+(?:sito\s+(?:di\s+)?)?|(?:sito|account|profilo|abbonamento)\s+(?:di\s+)?|d['’]|\bsull['’]|dell['’])"
@@ -258,7 +289,7 @@ STRADE = (
     Strada("email", r"\b(?:e-?mail|indirizzo (?:di )?(?:posta|e-?mail)|correo|courriel)\b",
            rf"{_CAMBIA}(?: (?:l'?|il |la |your |the |my |indirizzo )*)?(?:e-?mail|email address|indirizzo e-?mail|correo)|e-?mail(?: address)?|indirizzo e-?mail", r"(?:informazioni|dati|info) (?:personali|di contatto|account)|personal (?:info(?:rmation)?|details)|contact info(?:rmation)?|dettagli (?:dell')?account|account details",
            _SICUREZZA, _IMPOSTAZIONI, _ACCOUNT),
-    Strada("numero di telefono", r"\b(?:numero (?:di )?(?:telefono|cellulare)|telefono|cellulare|phone(?: number)?|telefon\w*|telefone)\b",
+    Strada("numero di telefono", r"\b(?:numero (?:di |del )?(?:mio )?(?:telefono|cellulare)|(?<!\bsul )(?<!\bdal )(?<!\bper il )(?<!\bun )(?<!\bnel )(?<!\bcol )(?:telefono|cellulare)|(?<!\bon the )(?<!\bon my )(?<!\ba )phone(?: number)?|telefon\w*(?<!telefono)|telefone)\b",
            rf"(?:{_CAMBIA}|{_AGGIUNGI})(?: (?:il |un |your |a |the |my |numero )*)?(?:telefono|cellulare|phone(?: number)?|numero(?: di telefono)?)|telefono|(?:numero (?:di )?)?(?:telefono|cellulare)|phone(?: number)?s?|mobile", r"(?:informazioni|dati|info) (?:personali|di contatto|account)|personal (?:info(?:rmation)?|details)|contact info(?:rmation)?",
            _SICUREZZA, _IMPOSTAZIONI, _ACCOUNT),
     Strada("indirizzo di casa", r"\b(?:indirizz\w+|address(?:es)?|direccion\w*|adresse\w*|enderec\w+)\b", rf"(?:{_AGGIUNGI}|{_CAMBIA})(?: (?:un |l'?|il |your |an |the |my )*)?(?:indirizzo|address)(?: .{{2,20}})?", r"(?:i (?:miei|tuoi) |my |your )?(?:indirizzi|addresses|rubrica(?: indirizzi)?|address book)(?: .{2,20})?|(?:dati|informazioni) personali",
@@ -289,7 +320,7 @@ STRADE = (
            r"(?:contattaci|contatti|contatta(?: .{2,20})?|contact(?: us| support)?|chatta con (?:noi|un operatore)|chat(?: .{2,14})?|parla con .{2,20}|chiamaci|scrivici|invia (?:una )?richiesta|contacto|nous contacter|kontakt|contato)",
            r"(?:centro |vai all'?)?(?:assistenza|aiuto|supporto)(?: (?:clienti|e .{3,14}))?|(?:serve|hai bisogno di) aiuto.{0,3}|help(?: cent(?:er|re))?|(?:customer )?(?:support|service)|servizio clienti|ayuda|aide|hilfe|ajuda|faq", accesso=False),
     Strada("carrello", r"\b(?:carrello|cart|basket|carrito|panier|warenkorb|carrinho)\b", r"(?:aggiungi al |vai al |il mio |go to |view |add to )?(?:carrello|cart|basket|carrito|panier|warenkorb|carrinho)(?: .{1,14})?", accesso=False),
-    Strada("scaricare", r"\b(?:scaric\w+|download|descargar|telecharger|herunterladen|baixar)\b", r"(?:scarica|downloads?|descargar|telecharger|herunterladen|baixar)(?: .{2,30})?", r"(?:scarica(?:menti)?|app)(?: .{2,14})?", accesso=False),
+    Strada("scaricare", r"\b(?:scaric\w+|install(?:a\w*|i|o|ing)?|download|descargar|telecharger|herunterladen|baixar)\b", r"(?:scarica|downloads?|descargar|telecharger|herunterladen|baixar|installa(?! app)|install|aggiungi a chrome|add to chrome|ottieni(?: l'app)?|get (?:the )?app)(?: .{2,30})?", r"(?:scarica(?:menti)?|app|installa app)(?: .{2,14})?", accesso=False),
     Strada("prenotare", r"\b(?:prenot\w+|book|booking|reserv\w+|buchen)\b", r"(?:prenota|book|reserve|reservar|buchen|reserver)(?: .{2,24})?|prenotazioni|verifica disponibilita|cerca disponibilita", accesso=False),
     Strada("condividere", r"\b(?:condivid\w+|share|compartir|partager|teilen|compartilhar)\b", r"(?:condividi|share|compartir|partager|teilen|freigeben|compartilhar)(?: .{2,20})?", accesso=False),
 )

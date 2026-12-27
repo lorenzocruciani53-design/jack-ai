@@ -49,7 +49,7 @@ COOKIE_NO = (
     r"continua senza accettare|chiudi e (?:rifiuta|continua senza accettare)|(?:usa |accetta |consenti )?(?:solo|soltanto) (?:i |quelli )?(?:cookie )?(?:strettamente )?(?:essenziali|necessari|tecnici|indispensabili)(?: cookie)?|"
     r"(?:usa|accetta|consenti) (?:solo )?(?:i )?(?:cookie )?(?:strettamente )?(?:essenziali|necessari|tecnici|indispensabili)|(?:no|no,) grazie|no thanks|no, thanks|"
     r"(?:reject|decline|deny|refuse)(?: all)?(?: optional| non-essential| additional)?(?: cookies)?|(?:accept |allow |use )?only (?:strictly )?(?:necessary|essential|required)(?: cookies)?|"
-    r"(?:accept|allow|use) (?:strictly )?(?:necessary|essential|required)(?: cookies)?(?: only)?|(?:strictly )?(?:necessary|essential|required)(?: cookies)? only|continue without accepting|(?:i )?do not accept|"
+    r"(?:accept|allow|use) (?:strictly )?(?:necessary|essential|required)(?: cookies)?(?: only)?|(?:strictly )?(?:necessary|essential|required)(?: cookies)? only|continue without accepting|(?:i )?do(?: not|n['’]t) (?:accept|consent|agree|allow)(?: all)?|"
     r"(?:alle |alles |alle cookies |cookies )?ablehnen(?: und schließen)?|(?:nur|ausschließlich) (?:technisch )?(?:notwendige|erforderliche|essenzielle|essentielle)(?: cookies)?(?: akzeptieren| zulassen| erlauben| verwenden)?|"
     r"(?:weiter |fortfahren )?ohne (?:einwilligung|zustimmung)(?: fortfahren| weiter)?|"
     r"(?:tout |tous |je )?(?:refuser?|rejeter)(?: tout| tous| tous les cookies| les cookies| et fermer| et continuer)?|continuer sans accepter|(?:uniquement|seulement) (?:les )?(?:cookies )?(?:nécessaires|essentiels)|"
