@@ -97,7 +97,7 @@ class Sito:
                 self.adesso = fa.pop("va")
             return {"ok": True, "altra": False, "cambi": [], "pagina": self.pagina(), **fa}
         if a.get("numeri") or a["fai"] == "tu":
-            va = self.pagine[self.adesso]["va"]["*"]
+            va = self.pagine[self.adesso]["va"].get("*", self.adesso)
             self.adesso, cambi = va if isinstance(va, tuple) else (va, [])
             return {"ok": True, "esito": "fatto", "altra": True, "cambi": cambi, "pagina": self.pagina()}
         nome = self._nome(a)

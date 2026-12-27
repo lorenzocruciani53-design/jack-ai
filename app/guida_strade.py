@@ -318,7 +318,13 @@ _ACCOUNT = (r"(?:(?:il |la |i |le |vai (?:al|all') ?)?(?:mio|mia|miei|tuo|tua|my
 _IMPOSTAZIONI = (r"(?:(?:le (?:tue |mie )?|vai (?:alle|a) )?(?:impostazioni|preferenze)|settings|preferences|ajustes|configuraciones?|configuracoes|parametres|einstellungen)(?: (?:dell'?|del |di |of |de |du |do )?(?:account|profilo|generali|utente|"
                  r"e privacy|(?:and|&) privacy|progetto|project))?|(?:account|user|profile|project|workspace|organization) settings|gestisci (?:il (?:tuo )?|l'?)?(?:account|profilo)(?: .{2,20})?|manage (?:your )?(?:account|profile)(?: .{2,20})?")
 _SICUREZZA = r"(?:(?:accesso|login|password|sign-?in|privacy) (?:e|&|and) )?(?:sicurezza|security|seguridad|securite|sicherheit|seguranca)(?: (?:e|&|and) (?:privacy|accesso|login|sign-?in))?(?: dell'account)?"
-_PAGAMENTI = r"(?:metod[oi] di pagamento|payment methods?|payment options|pagamenti|payments?|wallet|portafoglio|i miei pagamenti|your payments|billing(?: (?:&|and) .{3,20})?|fatturazione(?: e .{3,20})?|facturacion|facturation|abrechnung|zahlung\w*|faturamento)"
+_GESTISCE = r"(?:gestisci |gestione |modifica |aggiorna |manage |update |edit )?(?:(?:il |la |i |le |dei |delle |del |your |my )?(?:mi[oa] |miei |mie |tu[oa] |tuoi |tue )?)"
+# Dove stanno le carte, con un nome che lo dice; e le pagine dei soldi in genere.
+_LE_CARTE = (rf"{_GESTISCE}(?:(?:metod[oi]|modalita|dati|informazion[ei]|info|dettagli|strument[oi]|opzion[ei]|impostazion[ei]|preferenze) (?:di |dei |del |sui |sul |per i |per il )?pagament[oi]|"
+             r"cart[ae](?: (?:salvat|registrat|collegat|memorizzat|associat)[ae]| di (?:credito|debito|pagamento)(?: .{2,20})?| e (?:cont[oi]|pagamenti|metodi di pagamento))|carte|payment (?:methods?|options?|info(?:rmation)?|details|settings|preferences)|(?:saved |credit |debit |payment |saved payment )cards?|cards(?: (?:on file|and .{3,20}))?|"
+             r"wallet|portafoglio|metodos? de pago|moyens? de paiement|zahlungs(?:arten|methoden?|mittel)|formas? de pagamento)")
+_SOLDI = (rf"{_GESTISCE}(?:pagament[oi](?: e .{{3,20}})?|payments?(?: (?:&|and) .{{3,20}})?|billing(?: (?:&|and) .{{3,20}})?|billing (?:info(?:rmation)?|details|settings)|fatturazione(?: e .{{3,20}})?|facturacion|facturation|abrechnung|zahlung(?!s?(?:arten|method|mittel))\w*|faturamento)")
+_PAGAMENTI = rf"(?:{_LE_CARTE}|{_SOLDI})"
 _PIANO = r"(?:(?:il (?:mio|tuo) |my |your )?(?:abbonament[oi]|subscriptions?|membership|piano|plan|plans?|suscripcion|abonnement|abo|assinatura)(?: (?:e|&|and) .{3,24})?|(?:gestisci|manage) (?:(?:l'|il |the )?(?:tuo )?)?(?:abbonamento|subscription|membership|plan|piano|prime))"
 _DATI_PERSONALI = (r"(?:(?:i (?:miei|tuoi) |le (?:mie|tue) |my |your |modifica (?:i |le )?(?:tuoi |tue )?|gestisci (?:i )?|edit )?(?:dati|informazioni|info|dettagli)(?: (?:personali|anagrafici|del profilo|dell'account|account|di contatto|utente))|(?:i (?:miei|tuoi) )dati|anagrafica|"
                    r"personal (?:info(?:rmation)?|details|data)|(?:profile|account|contact) (?:info(?:rmation)?|details)|modifica (?:il )?(?:tuo )?profilo|edit (?:your )?profile)")
@@ -329,7 +335,7 @@ _ORDINI = r"(?:(?:i (?:miei|tuoi) |my |your )?(?:ordini|orders|acquisti|purchase
 _RESI = r"(?:cambi|sostituzioni|resi|reso|rimborsi|returns?|refunds?|exchanges?|devoluciones|reembolsos|retours|remboursements|rucksendung(?:en)?|ruckgaben?|erstattungen|devolucoes)"   # «Cambi e resi», «Returns & Refunds»
 _DAVANTI = r"(?:(?:open|apri|vai a[li]?|vai alle|vai all'|go to|show|mostra|vedi|visualizza|see|view|toggle|abrir|ouvrir|offnen) ?)?(?:(?:tutt[ie]|all) )?(?:(?:the|your|il|lo|la|le|i|gli|tuo|tue|tuoi) )*"   # «Open settings», «Vai alle impostazioni», «Tutte le fatture»
 PORTA = re.compile(rf"^{_DAVANTI}(?:{_ACCOUNT}|{_IMPOSTAZIONI})$")
-_PORTE = {_ACCOUNT: "nome o foto dell'account", _IMPOSTAZIONI: "impostazioni", _SICUREZZA: "sicurezza", _PAGAMENTI: "pagamenti e fatture", _PIANO: "abbonamento", _ORDINI: "ordini"}
+_PORTE = {_ACCOUNT: "nome o foto dell'account", _IMPOSTAZIONI: "impostazioni", _SICUREZZA: "sicurezza", _PAGAMENTI: "pagamenti e fatture", _SOLDI: "pagamenti e fatture", _PIANO: "abbonamento", _ORDINI: "ordini"}
 
 
 SI_GUARDA = frozenset(("spedizione", "prezzi", "treni in ritardo", "cookie"))   # dette in qualunque modo («seguire un pacco») vogliono dire averla davanti
@@ -433,6 +439,19 @@ def altra_cosa(obiettivo, nomi: list[str]) -> bool:
     return bool(vuole) and any(dette) and not any(d & vuole for d in dette)
 
 
+# «Scollega tutti», e lui vuole scollegare un dispositivo; «Svuota carrello», per togliere un prodotto.
+_TUTTI = re.compile(r"\b(?:tutt[ieao]|ogni|all|everything|everywhere|todos|todas|todo|tous|toutes|alles?)\b")
+_LEVA_TUTTO = re.compile(r"^(?:si,? )?(?:svuot|empty|clear\b|(?:scolleg|disconnett|esci|elimin|cancell|rimuov|togli|annull|disattiv|blocc|disiscriv|revoc|remov|delet|clear|sign out|log out|disconnect|cancel|unsubscrib|block|turn off|disabl|supprim|losch|borrar)\w*\b.*\b(?:tutt[ieao]|ogni|all|everything|everywhere|todos|todas|todo|tous|toutes|alles?)\b)")
+_UNO_SOLO = re.compile(r"^\S+ (?:(?:solo |soltanto |only )?(?:un|una|uno|one|an?|questo|questa|quel|quello|quella|this|that)\b|(?:un|quest|quell)'|(?:il |lo |la |l'|the |my )(?:mi[oa] |vecchi[oa] |ultim[oa] |old |last )?(?:dispositivo|televisore|tv|telefono|cellulare|computer|pc|tablet|messaggio|mail|email|foto|carta|indirizzo|ordine|prodotto|articolo|file|contatto|utente|commento|post|recensione|sessione|app|video|canzone|playlist|"
+                        r"membro|evento|appuntamento|device|message|photo|card|address|order|item|contact|comment|review|session)\b)")
+
+
+def per_tutti(obiettivo, nomi: list[str]) -> bool:
+    """Quel pulsante lo fa per tutti insieme, e lui ne vuole uno solo?"""
+    o = piano(obiettivo)
+    return bool(_UNO_SOLO.match(o) and not _TUTTI.search(o) and any(_LEVA_TUTTO.match(x) for x in nomi))
+
+
 def contrario(obiettivo, nomi: list[str]) -> bool:
     """Quel pulsante fa il contrario di quello che vuole? «Promuovi annuncio» per chi lo vuole cancellare (subito.it, 27/12/2026). «Prenota o disdici» no."""
     return _contrario(str(obiettivo or ""), tuple(nomi))
@@ -452,6 +471,10 @@ _GIA_PRESA = (r"(?:annull|cancell|disd|elimin|modific|spost|cambi|rimand|anticip
 # «Uscire dal gruppo», «da una chiamata», «dallo schermo intero»: non e' uscire dal proprio account.
 _NON_DA = (r"(?! (?:(?:da|dal|dallo|dalla|dai|dalle|dagli)\b|dall')\s?(?:(?:un[ao']?|quest[oa']?|quel(?:l[oa'])?|mi[oa]|nostr[oa]|tutti|tutte)\s?)?(?:[ie] |il |le )?(?:grupp\w+|canal\w+|server|chiamat\w+|videochiamat\w+|riunion\w+|conferenz\w+|conversazion\w+|chat|team|squadr\w+|organizzazion\w+|famiglia|list\w+|newsletter|"
            r"mailing|community|comunit\w+|event\w+|partit\w+|gioc\w+|schermo|modalit\w+|cors[oi]|class[ei]|programma\w*|progett\w+|spazi\w*|workspace|pian[oi]|abbonament\w+|offert\w+|contratt\w+|bozz\w+|cart\w+|pagina|finestra|scheda|menu|anteprima|prova|elenc\w+|tavol\w+|stanz\w+)\b)")
+# «Aggiornare la scadenza della carta»: e' sempre quella, non una nuova.
+LA_STESSA_CARTA = re.compile(r"(?:aggiorn|modific|corregg|cambi|rinnov|updat|edit|chang)\w* (?:i |la |il |l'? ?|the |my )*(?:dat[ia]|scadenza|numero|intestatari\w+|cvv|expir\w+|details|info\w*)\b")
+# La carta stessa e' un pulsante: «Visa •••• 4242», «Mastercard che termina con 5555».
+UNA_CARTA = re.compile(r"\b(?:visa|mastercard|maestro|amex|american express|postepay|paypal|satispay|bancomat|carta|card|diners|v ?pay)\b.{0,40}(?:[•*·.x]{2,} ?\d{2,4}|\d{4})\b|\b(?:termina|finisce|scade|ending|expires)\b.{0,12}\d")
 STRADE = (
     Strada("password dimenticata", r"(?:dimenticat|non (?:mi )?ricord|pers[oa]|recuper|reimpost|resett|forgot|reset|olvid|oubli|vergess|esquec).{0,30}(?:password|contrasena|mot de passe|passwort|senha)|(?:password|contrasena|passwort|senha).{0,20}(?:dimenticat|persa|forgot|olvidad|vergess)",
            r"(?:hai |ho )?(?:dimenticat[oa]|scordat[oa]|smarrit[oa]).{0,24}|password dimenticata.{0,3}|recupera(?: la)? password|reimposta(?: la)? password|non ricordi.{0,24}|(?:i )?forgot(?: (?:your|my))? (?:password|details).{0,3}|forgot.{0,14}|"
@@ -475,18 +498,18 @@ STRADE = (
            r"(?:dati|data) (?:e|&|and) privacy|privacy(?: (?:e|&|and) (?:dati|data|sicurezza|security))?|(?:informazioni|dati) personali|personal (?:info|details).{0,14}|gestione (?:dell')?account|account management|advanced|avanzate", _IMPOSTAZIONI, _ACCOUNT, delicata=True),
     Strada("disdici abbonamento", r"\b(?:non|evit(?:are|o)(?: di)?|smett(?:ere|o)(?: di)?|don'?t|stop) (?:\w+ ){0,3}?(?:rinnov|pag|renew|voglio|serv)\w*.{0,24}\b(?:abbonament\w*|piano|subscription|membership|prime)\b|\b(?:evit|blocc|ferm|togl|elimin|rimuov|chiud)\w*.{0,20}\b(?:abbonament\w*|rinnovo)\b|\bdisd(?:ire|ico|ice|irl[aoei]|etta|ici)\b(?!.{0,16}\b(?:prenotazion|appuntament|ordin|visit|volo|hotel|camera|viaggi|corso|lezion|incontr|riunion|booking|appointment))|(?:disdi|annull|cancell|termin|interromp|sospend|disattiv|cancel|stop|unsubscrib|resili|kundig)\w*.{0,34}\b(?:abbonament\w*|rinnovo|piano|prova gratuita|prime|subscription|membership|plan|trial|suscripcion|abonnement|abo|assinatura)\b",
            r"(?:disdici|annulla|cancella|termina|interrompi|disattiva|cancel|end|stop)(?: (?:l'?|il |la |your |my |the |mio |tuo )*)?(?:abbonamento|iscrizione|piano|rinnovo(?: automatico)?|subscription|membership|plan|trial|prova.{0,14}|auto-?renew\w*|prime).{0,24}|disdici|cancel",
-           _PIANO, _PAGAMENTI, _IMPOSTAZIONI, _ACCOUNT, delicata=True),
+           _PIANO, _SOLDI, _IMPOSTAZIONI, _ACCOUNT, delicata=True),
     Strada("bloccare la carta", r"\bblocc\w+ (?:subito )?(?:la |una |il |le )?(?:mi[ao]? )?(?:cart[ae]\b(?! d'? ?identita)|bancomat|postepay|carta di credito)|\b(?:perso|smarrit\w|rubat\w)\b.{0,20}\b(?:cart[ae]|bancomat|postepay)\b|\bblock (?:my |the )?card\b",
            r"(?:blocca|bloccare|blocco|sospendi|sospendere)(?: (?:la |una |il |delle |della |le )?(?:tua |tue |mia )?(?:cart[ae]|bancomat|postepay).{0,24})|(?:furto|smarrimento)(?: (?:e|o|/) (?:furto|smarrimento))?(?: .{2,24})?|cart[ae] (?:smarrit|rubat|pers)\w.{0,20}|block (?:your |my |a )?card|lost (?:or|and) stolen.{0,14}|numer[io] (?:utili|di emergenza|per il blocco).{0,20}",
            r"(?:centro |vai all'?)?(?:assistenza|aiuto|supporto)(?: (?:clienti|e .{3,14}))?|contatti|help|support|serve aiuto.{0,3}", _ACCOUNT, accesso=False),
-    Strada("metodo di pagamento", rf"(?:metod\w* di pagamento|carta di credito|\bcarta\b(?!{_NON_PER_PAGARE})|payment method|credit card|(?<!identity )(?<!id )(?<!sim )(?<!gift )(?<!boarding )(?<!loyalty )(?<!business )\bcard\b|iban|metodo de pago|moyen de paiement|zahlungs\w+)",
-           rf"(?:{_AGGIUNGI}|{_CAMBIA})(?: (?:un |una |a |the |il |la |tuo |your )*)?(?:metodo(?: di pagamento)?|carta(?: .{{2,20}})?|payment method|(?:credit |debit )?card|payment)", _PAGAMENTI, _PIANO, _IMPOSTAZIONI, _ACCOUNT),
+    Strada("metodo di pagamento", rf"(?:(?:metod\w*|modalita|dati|strument\w*) di pagamento|\bcart[ae] (?:di credito|di debito|salvat\w|registrat\w|collegat\w)|\b(?:le|mie|tutte le) carte\b(?!{_NON_PER_PAGARE}| (?:d'|da |fedel|regalo|punti))|\bcarta\b(?!{_NON_PER_PAGARE})|payment method|credit card|(?<!identity )(?<!id )(?<!sim )(?<!gift )(?<!boarding )(?<!loyalty )(?<!business )\bcard\b|iban|metodo de pago|moyen de paiement|zahlungs\w+)",
+           rf"(?!gestisci|manage)(?:{_AGGIUNGI}|{_CAMBIA})(?: (?:un |un' ?|una |a |an |the |il |la |tuo |tua |your |altr[oa] |nuov[oa] |new |another )*)?(?:(?:metodo|modalita)(?: di pagamento)?|carta(?: .{{2,20}})?|payment method|(?:credit |debit )?card|payment)", _LE_CARTE, _SOLDI, _PIANO, _IMPOSTAZIONI, _ACCOUNT),
     Strada("bollo auto", r"^(?!.*\b(?:fattur|ricevut|rimbors|esenzion|esent|restitu)).*?(?:\bbollo\b(?=.{0,20}\b(?:auto|macchina|moto|scooter|furgone|camper|veicolo|aci)\b)|\b(?:calcol|pag|verific|controll|rinnov|vede|sapere)\w*(?: (?:quanto|se|il|del|dell'|importo|di|costa|ho|pagato|scaduto|l'))* bollo\b(?! (?:virtual|su|sul|per|telematic))|\btass[ae] automobilistic[ahe]+\b)",
            r"bollo\.aci\.it|bollonet(?:\W.{2,40})?|(?:calcol[ao]?|calcolare|paga|pagare|pagamento|verifica|controlla|rinnova)(?: (?:e|o) (?:calcol[ao]?|calcolare|paga|pagare|pagamento|verifica))?(?: (?:il|del|dell'|la|tuo|importo|l'importo|online|della))* ?(?:bollo|tassa automobilistica)(?: .{2,30})?",
            r"bollo(?: auto(?:mobil\w+)?)?(?: (?:e|online) ?.{0,24})?|tass[ae] automobilistic[ahe]+", r"aci gov(?:\W.{2,40})?|servizi(?: (?:online|per (?:i |il tuo )?veicol[oi]))?", accesso=False),
-    Strada("fatture", r"^(?!(?:emett|cre(?:are|a|o)\b|fare\b|compil|scriv)\w* .{0,14}\bfattur|.*\bdetra[zi]\w*).*?\b(?:fattur\w+|bollett\w+|ricevut\w+|invoices?|receipts?|bills?|facturas?|factures?|rechnung\w*|faturas?)\b",
+    Strada("fatture", r"^(?!(?:emett|cre(?:are|a|o)\b|fare\b|compil|scriv)\w* .{0,14}\bfattur|.*\bdetra[zi]\w*).*?\b(?:(?:vede|control|consult|trov|guard|storico|cronologia|elenco)\w* (?:i |dei |tutti i |miei |ultimi |gli ultimi )*pagamenti\b(?! (?:di|del|con|in)\b)|fattur\w+|bollett\w+|ricevut\w+|invoices?|receipts?|bills?|facturas?|factures?|rechnung\w*|faturas?)\b",
            r"(?:le (?:mie|tue) |i (?:miei|tuoi) |my |your |vedi (?:le |tutte le )?|vai alle )?(?:fatture|bollette|ricevute|bollette e pagamenti|fatture e pagamenti|invoices|receipts|bills|billing history|payment history|documenti(?: fiscali)?|storico (?:pagamenti|fatture|bollette)|"
-           r"cronologia (?:pagamenti|fatturazione|acquisti)|facturas|factures|rechnungen|faturas)(?: (?:e|&|and) .{3,20})?", _PAGAMENTI, _ORDINI, _ACCOUNT, _IMPOSTAZIONI),
+           r"(?:cronologia|storico|elenco|riepilogo) (?:di |dei |delle |degli )?(?:pagament[oi]|fatturazione|fatture|bollette|acquisti|addebiti|transazioni)|transazioni|facturas|factures|rechnungen|faturas)(?: (?:e|&|and) .{3,20})?", _SOLDI, _ORDINI, _ACCOUNT, _IMPOSTAZIONI),
     Strada("reso o rimborso", r"\b(?:reso|resi|restitu\w+|rimbors\w+|return|refund|devol\w+|rembours\w+|rucksend\w*|reembols\w+)\b",
            r"(?:effettua|richiedi|fai|avvia|inizia|gestisci|crea|registra|prenota|organizza|start|make|create|begin)(?: (?:(?:un|il|la|una|a|your|tuo|tua|nuovo|new) )*)?(?:reso|rimborso|restituzione|return|refund)|restituisci(?: .{2,30})?|return(?: (?:or replace )?items?)?|(?:request|get) (?:a )?refund|"
            r"reso o sostituzione.{0,20}", rf"{_RESI}(?: (?:e|&|and|y|et|und) {_RESI})?|(?:come )?(?:restituire|fare un reso|effettuare un reso)(?: .{{2,30}})?|(?:politica|condizioni) (?:di|dei|sui|per i) (?:res[oi]|rimbors[oi])", _ORDINI, _ACCOUNT, r"assistenza|aiuto|help|support|servizio clienti"),
@@ -530,7 +553,7 @@ STRADE = (
     Strada("dati personali", r"^(?:cambi|modific|aggiorn|corregg|sistem|mett|aggiung|inser|chang|edit|updat)\w* (?!.*\b(?:azienda|societa|progett\w+|grupp\w+|file|cartell\w+|rete|wi-?fi|sito|dominio|canale|pagina|squadra|team|chat|repository|utente)\b).{0,16}\b(?:nome|cognome|(?:data|luogo) di nascita|sesso|genere|codice fiscale|dati (?:personali|anagrafici)|informazioni personali|(?:first |last |my )name|birth ?da(?:y|te)|date of birth)\b",
            r"(?:cambia|modifica|aggiorna|change|edit|update)(?: (?:il |la |i |le |your |my )?(?:tuo |tua |tuoi )?)?(?:nome(?: e cognome)?|cognome|data di nascita|dati(?: personali)?|name|birthday)", _DATI_PERSONALI, _ACCOUNT, _IMPOSTAZIONI),
     Strada("abbonamento", r"\b(?:cambi|modific|pass|aggiorn|gest|upgrad|chang|manag|switch)\w* (?:a |al |ad |di |il |la |l'|un |to |my |the )*(?:mio |altro |nuovo )?(?:piano|abbonament\w+|tariffa|plan|subscription)\b|\b(?:quando|che giorno) .{0,20}(?:rinnov|scad)\w*.{0,20}|\b(?:vede|control|sape)\w* (?:.{0,14} )?(?:abbonamento|rinnovo|scadenza del piano)\b",
-           r"(?:cambia|modifica|gestisci|aggiorna|passa a|change|manage|upgrade|switch)(?: (?:il |l'|la |your |my |to )?(?:tuo |tua |mio )?)?(?:piano|abbonamento|tariffa|plan|subscription)(?: .{2,20})?|passa a .{2,20}|upgrade", _PIANO, _PAGAMENTI, _ACCOUNT, _IMPOSTAZIONI),
+           r"(?:cambia|modifica|gestisci|aggiorna|passa a|change|manage|upgrade|switch)(?: (?:il |l'|la |your |my |to )?(?:tuo |tua |mio )?)?(?:piano|abbonamento|tariffa|plan|subscription)(?: .{2,20})?|passa a .{2,20}|upgrade", _PIANO, _SOLDI, _ACCOUNT, _IMPOSTAZIONI),
     Strada("cookie", r"\bcookies?\b", r"(?:(?:gestisci|modifica|cambia|rivedi|personalizza|scegli|manage|change|review)(?: (?:i |le |il |la |tuoi |tue |your |my )*)?)?(?:(?:preferenze|impostazioni|consenso|scelte|gestione|centro preferenze)(?: (?:sui |dei |ai |su |relative ai )?)|le tue scelte sui )?cookies?(?: (?:preferences|settings|policy))?|(?:rivedi|gestisci) (?:il )?consenso|privacy settings",
            r"privacy(?: (?:e|&|and) .{3,14})?|impostazioni (?:sulla |della )?privacy|(?:informativa|politica|policy) (?:sulla |sui |dei )?(?:privacy|cookies?)|cookie policy", _IMPOSTAZIONI, _ACCOUNT, accesso=False),
     Strada("recensioni", r"\b(?:recension\w+|recensi\w+|reviews?)\b", r"(?:(?:scrivi|lascia|aggiungi|pubblica|invia|inserisci|write|leave|add|submit)(?: (?:una |la tua |la |a |your )?)(?:recensione|valutazione|review)(?: .{2,24})?|recensisci(?: .{2,24})?|valuta (?:il |l'|la |questo |questa ).{2,24})",
@@ -563,6 +586,11 @@ STRADE = (
     Strada("prenotare", r"\b(?:prenot\w+|book|booking|reserv\w+|buchen)\b", r"(?:prenota|book|reserve|reservar|buchen|reserver)(?: .{2,24})?|prenotazioni|verifica disponibilita|cerca disponibilita", accesso=False),
     Strada("condividere", r"\b(?:condivid\w+|share|compartir|partager|teilen|compartilhar)\b", r"(?:condividi|share|compartir|partager|teilen|freigeben|compartilhar)(?: .{2,20})?", accesso=False),
 )
+
+_tutto = lambda x: re.compile(rf"^{_DAVANTI}(?:{x})$")  # noqa: E731
+# Dove si legge quello che voleva vedere, quando la pagina si chiama in un altro modo: «quale carta sto usando» sta in «Portafoglio». La seconda («Pagamenti») vale solo se li' la prima non c'e'.
+LI_SI_VEDE = {"metodo di pagamento": (_tutto(_LE_CARTE), _tutto(_SOLDI)), "abbonamento": (_tutto(_PIANO), _tutto(_SOLDI)), "fatture": (next(s for s in STRADE if s.nome == "fatture").livelli[0], _tutto(_SOLDI)),
+              "ordini": (_tutto(_ORDINI), None), **{x: (_tutto(rf"{_DATI_PERSONALI}|{_EMAIL_E_PASSWORD}"), None) for x in ("email", "numero di telefono", "dati personali")}}
 
 # ------------------------------------------------------------------ un viaggio: da dove, e per dove
 _UN_MEZZO = re.compile(r"\b(?:bigliett[oi]|tickets?|tren[oi]|frecci\w+|intercity|autobus|bus|pullman|corrier[ae]|vol[oi]|aere[oi]|traghett[oi]|nav[ei]|aliscaf[oi]|viaggi[oi]?|passaggi[oi]?|trains?|flights?|buses|coach|ferry|ferries|trip)\b", _I)

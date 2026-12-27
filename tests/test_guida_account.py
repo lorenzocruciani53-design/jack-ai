@@ -221,5 +221,67 @@ silenziare la chat|Silenzia notifiche|si""".splitlines()] if guida_versi.da_acce
     for vuole in ("vedere il mio volo", "vedere la mia prenotazione", "modificare la prenotazione"):
         s, fine = una([puls("Annulla volo"), puls("Annulla prenotazione"), link("Aiuto")], vuole, ai=[scegli("Annulla volo"), scegli("Annulla prenotazione")], titolo="Volo per Bari")
         ver(not any("Annulla" in x for x in s.grandi()), f"«{vuole}»: «Annulla» non si indica, nemmeno se lo dice l'AI", s.grandi())
+# Le carte di pagamento: i siti le chiamano in cento modi, e il codice deve arrivarci da solo (27/12/2026).
+MODULO = [campo("Numero della carta", "obbligatorio", a="cc-number"), campo("Scadenza (MM/AA)", "obbligatorio", a="cc-exp"), campo("CVV", "obbligatorio", a="cc-csc"), puls("Salva")]
+FINE_CARTE = {"modifica": {"titolo": "Modifica carta", "capo": "Modifica carta", "voci": MODULO, "va": {"Salva": ("fatta", ["la pagina avvisa: «Metodo di pagamento aggiornato»"])}},
+              "nuova": {"titolo": "Aggiungi una carta", "capo": "Aggiungi una carta", "voci": MODULO, "va": {"Salva": ("fatta", ["la pagina avvisa: «Carta aggiunta»"])}},
+              "tolta": {"titolo": "Pagamenti", "capo": "Pagamenti", "davanti": "Vuoi rimuovere questa carta?", "voci": [puls("Rimuovi", d=1), puls("Annulla", d=1)], "va": {"Rimuovi": ("fatta", ["la pagina avvisa: «Carta rimossa»"])}},
+              "fatta": {"titolo": "Pagamenti", "capo": "Pagamenti", "voci": [link("Aiuto")], "va": {}}, "altro": {"titolo": "Altro", "voci": [link("Torna")], "va": {}}}
+CON_RIGHE = {**FINE_CARTE, "account": {"titolo": "Account", "capo": "Account", "voci": [link("Panoramica", qui=True), link("Abbonamento"), link("Sicurezza"), link("Cambia piano"), link("Gestisci i dati di pagamento"), link("Cronologia di fatturazione")], "va": {"Gestisci i dati di pagamento": "carte", "Cronologia di fatturazione": "storia", "*": "altro"}},
+             "carte": {"titolo": "Gestisci i dati di pagamento", "capo": "Gestisci i dati di pagamento", "voci": [link("Torna all'account"), puls("Modifica", g="Visa che finisce con 4242. Preferita"), puls("Rimuovi", g="Mastercard che finisce con 5555"), link("Aggiungi metodo di pagamento")],
+                       "va": {"Modifica": "modifica", "Aggiungi metodo di pagamento": "nuova", "Rimuovi": "tolta", "*": "altro"}}, "storia": {"titolo": "Cronologia di fatturazione", "capo": "Cronologia di fatturazione", "voci": [link("Scarica", g="12 dicembre 2026")], "va": {}}}
+CON_PULSANTI = {**FINE_CARTE, "account": {"titolo": "Il mio account", "capo": "Il mio account", "voci": [link("I miei ordini"), link("Indirizzi"), link("I miei pagamenti"), link("Saldo buoni regalo")], "va": {"I miei pagamenti": "carte", "*": "altro"}},
+                "carte": {"titolo": "Portafoglio", "capo": "Portafoglio", "voci": [link("Portafoglio", qui=True), link("Transazioni"), puls("Visa Verdolini •••• 4242"), puls("Mastercard Verdolini •••• 5555"), puls("Aggiungi una modalità di pagamento")],
+                          "va": {"Visa Verdolini •••• 4242": "modifica", "Mastercard Verdolini •••• 5555": "modifica", "Aggiungi una modalità di pagamento": "nuova", "*": "modifica"}}}
+MANO = ["Scrivi qui il numero della carta", "Scrivi qui la scadenza della carta", "Scrivi qui il codice di sicurezza della carta", "Clicca «Salva»"]
+for pagine, che, passi in (
+        (CON_RIGHE, "cambiare il metodo di pagamento", ["Clicca «Gestisci i dati di pagamento»", "Clicca «Modifica»", *MANO]), (CON_RIGHE, "aggiungere una carta", ["Clicca «Gestisci i dati di pagamento»", "Clicca «Aggiungi metodo di pagamento»", *MANO]),
+        (CON_RIGHE, "vedere quale carta sto usando", ["Clicca «Gestisci i dati di pagamento»"]), (CON_RIGHE, "vedere le carte salvate", ["Clicca «Gestisci i dati di pagamento»"]), (CON_RIGHE, "vedere i pagamenti", ["Clicca «Cronologia di fatturazione»"]),
+        (CON_RIGHE, "togliere la carta scaduta", ["Clicca «Gestisci i dati di pagamento»", "Clicca «Rimuovi»", "Clicca «Rimuovi»"]), (CON_PULSANTI, "aggiungere una carta di credito", ["Clicca «I miei pagamenti»", "Clicca «Aggiungi una modalità di pagamento»", *MANO]),
+        (CON_PULSANTI, "vedere quale carta sto usando", ["Clicca «I miei pagamenti»"]), (CON_PULSANTI, "aggiornare la scadenza della carta", ["Clicca «I miei pagamenti»", "Scegli quello che vuoi", *MANO]),
+        (CON_PULSANTI, "aggiornare la scadenza della carta che finisce con 5555", ["Clicca «I miei pagamenti»", "Clicca «Mastercard Verdolini •••• 5555»", *MANO])):
+    s = Sito(pagine, "account")
+    fine = s.guida(G.Richiesta("guida", che, se_aperta=True))
+    ver(s.grandi() == passi and fine.bene and not s.chieste, f"{che}: ci arriva il codice, senza AI", (s.grandi(), fine, len(s.chieste)))
+s = Sito(CON_RIGHE, "account")
+s.guida(G.Richiesta("guida", "togliere la carta che finisce con 1111", se_aperta=True))
+ver("Clicca «Rimuovi»" not in s.grandi(), "la carta che finisce con 1111 non c'è: non si indica quella di un'altra", s.grandi())
+s = Sito(CON_PULSANTI, "account")
+s.guida(G.Richiesta("guida", "togliere la Mastercard", se_aperta=True))
+ver(not set(MANO) & set(s.grandi()), "chi toglie una carta non ne riscrive il numero", s.grandi())
+
+# Una procedura a schermate, tutte allo stesso indirizzo e con lo stesso «Avanti»: ci va in fondo il codice, senza chiedere a un'AI (27/12/2026).
+def procedura(quante, in_mezzo=None):
+    p = {}
+    for i in range(1, quante + 1):
+        altro = in_mezzo if in_mezzo and i == 3 else []
+        p[f"p{i}"] = {"titolo": "Attiva la verifica in due passaggi", "capo": f"Passo {i} di {quante}", "url": "https://www.verdolini.it/attiva", "stessa": i > 1, "voci": [*altro, puls("Annulla"), puls("Avanti" if i < quante else "Fine")],
+                      "va": {"Avanti": (f"p{i + 1}", [f"si legge in piu': «Passo {i + 1} di {quante}»"])} if i < quante else {"Fine": ("p1", ["si legge in piu': «Verifica in due passaggi attivata»"])}}
+    return p
+
+
+for quante in (3, 5, 11):
+    s = Sito(procedura(quante), "p1")
+    fine = s.guida(G.Richiesta("guida", "attivare la verifica in due passaggi", se_aperta=True))
+    ver(s.grandi() == ["Clicca «Avanti»"] * (quante - 1) + ["Clicca «Fine»"] and fine.bene and not s.chieste, f"una procedura di {quante} schermate: fino in fondo", (s.grandi(), fine, len(s.chieste)))
+s = Sito(procedura(5, [puls("Usa l'app di autenticazione"), puls("Usa un messaggio")]), "p1")
+s.guida(G.Richiesta("guida", "attivare la verifica in due passaggi", se_aperta=True))
+ver(s.grandi()[:2] == ["Clicca «Avanti»"] * 2 and s.grandi()[2:3] != ["Clicca «Avanti»"], "a metà c'è da scegliere: il codice non tira dritto", s.grandi())
+DUE = {"sic": pag("Sicurezza", [puls("Cambia password"), puls("Attiva la verifica in due passaggi")], {"Attiva la verifica in due passaggi": "due"}), "due": pag("Verifica in due passaggi", [puls("Inizia"), link("Esci")], {"Inizia": "num"}),
+       "num": pag("Inserisci il tuo numero", [ob("Numero di telefono", a="tel"), puls("Manda il codice"), link("Esci")], {"Manda il codice": "cod"}), "cod": pag("Inserisci il codice", [ob("Codice", a="one-time-code"), puls("Conferma"), link("Esci")], {"Conferma": ("sic2", ["la pagina avvisa: «Verifica in due passaggi attivata»"])}),
+       "sic2": pag("Sicurezza", [puls("Cambia password"), puls("Disattiva la verifica in due passaggi"), link("Esci")])}
+s = Sito(DUE, "sic")
+fine = s.guida(G.Richiesta("guida", "attivare la verifica in due passaggi", se_aperta=True))
+ver(s.grandi() == ["Clicca «Attiva la verifica in due passaggi»", "Clicca «Inizia»", "Scrivi qui il tuo numero di telefono", "Clicca «Manda il codice»", "Scrivi qui il codice che ti è arrivato", "Clicca «Conferma»"] and "attivata" in fine.testo and not s.chieste, "«Inizia» non è «Fatto»: il sito chiede ancora il numero e il codice", (s.grandi(), fine))
+
+# Uno solo, e il pulsante lo fa per tutti.
+for vuole, pulsante, per_tutti in (("scollegare un dispositivo", "Scollega tutti", True), ("togliere il telefono vecchio", "Rimuovi tutti", True), ("eliminare la foto", "Elimina tutte le foto", True), ("togliere un prodotto dal carrello", "Svuota carrello", True), ("svuotare il carrello", "Svuota carrello", False), ("cancellare la cronologia", "Cancella tutta la cronologia", False),
+                                   ("uscire da tutti i dispositivi", "Esci da tutti i dispositivi", False), ("disattivare le notifiche", "Disattiva tutte", False), ("rifiutare i cookie", "Rifiuta tutti", False), ("annullare un ordine", "Annulla ordine", False), ("cancel an order", "Cancel all orders", True), ("scollegare questo dispositivo", "Esci ovunque", False)):
+    ver(guida_strade.per_tutti(vuole, [guida_strade.piano(pulsante)]) is per_tutti, f"«{pulsante}» per {vuole}: {'no' if per_tutti else 'si può'}")
+DISPOSITIVI = {"disp": pag("Dispositivi collegati", [puls("Scollega tutti"), puls("Scollega", g="Televisore in salotto"), puls("Scollega", g="Telefono di Marta"), link("Esci")], {"*": "disp"})}
+s = Sito(DISPOSITIVI, "disp")
+s.guida(G.Richiesta("guida", "scollegare un dispositivo", se_aperta=True))
+ver("Clicca «Scollega tutti»" not in s.grandi() and s.grandi()[:1] == ["Scegli quello che vuoi"], "ne vuole scollegare uno: «Scollega tutti» non si indica", s.grandi())
+
 print(f"\n{sum(ESITI)} su {len(ESITI)}")
 sys.exit(0 if all(ESITI) else 1)
