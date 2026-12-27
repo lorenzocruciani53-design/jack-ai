@@ -229,9 +229,9 @@ _GUIDA_JS = r"""((J) => {
     let x = r.x - mx, y = r.y - my, x2 = r.x + r.w + mx, y2 = r.y + r.h + my;
     if (r.w > W * .92) { x = Math.max(x, 4); x2 = Math.min(x2, W - 4); }
     if (r.h > H * .8) { y = Math.max(y, 4); y2 = Math.min(y2, H - 4); }
-    if (r.x >= 0) x = Math.max(x, 3);   // mai oltre il bordo della pagina: farebbe nascere le barre di scorrimento, e i pulsanti ballerebbero
-    if (r.x + r.w <= W) x2 = Math.min(x2, W - 3);
-    if (r.y + r.h <= H) y2 = Math.min(y2, H - 3);
+    if (r.x > -2) x = Math.max(x, 3);   // mai oltre il bordo della pagina: farebbe nascere le barre di scorrimento, e i pulsanti ballerebbero. Con lo schermo ingrandito le misure hanno la virgola
+    if (r.x + r.w < W + 2) x2 = Math.min(x2, W - 3);
+    if (r.y + r.h < H + 2) y2 = Math.min(y2, H - 3);
     return { x, y, w: Math.max(8, x2 - x), h: Math.max(8, y2 - y), r: Math.min(g.curva + MARGINE, (y2 - y) / 2, 40) };
   };
   // «Non sono un robot»: quando ci clicca si aprono le figure da scegliere, spesso proprio li' sopra. Finche' lavora in un riquadro del sito il disegno non c'e'.
