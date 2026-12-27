@@ -982,6 +982,85 @@ await pausa(60);
 ver(su() === 0 && pos() === "Riga 1, col 1", "chiuso e riaperto, dall'inizio", [su(), pos()]);
 '''
 
+# ---------------------------------------------------------------- scrivere in un file lungo
+COLORI = r'''
+const strato = pan.querySelector(".ed-colori"), E = JackEditor, mezzo = () => casella.value.length >> 1, quadro = () => pausa(30);
+window.requestAnimationFrame = (f) => setTimeout(f, 0); // col tempo finto un quadro vero arriva dopo minuti
+window.cancelAnimationFrame = clearTimeout;
+// Quanti pezzi della pagina si tolgono e si mettono per fare una cosa.
+const rifatti = async (fai) => {
+  const visti = [], occhio = new MutationObserver((m) => visti.push(...m));
+  occhio.observe(strato, { childList: true, characterData: true, subtree: true });
+  fai(); await quadro();
+  visti.push(...occhio.takeRecords()); occhio.disconnect();
+  return visti.reduce((n, m) => n + m.addedNodes.length + m.removedNodes.length, 0);
+};
+const uguale = () => strato.textContent === casella.value + "\n", alti = () => [strato.offsetHeight, casella.scrollHeight];
+PC.disco.s1["lungo.js"] = Array.from({ length: 1500 }, (_, i) => i % 40 ? `\tconst riga${i} = somma(${i}, "Verdolini è qui"); // conto` : "").join("\n");
+PC.disco.s1["testo.txt"] = "uno\n\n  due <b>&amp;</b>\n";
+PC.mod.s1 = ["lungo.js", "testo.txt"];
+await vai("A");
+await menu("File");
+await apriFile("lungo.js");
+await quadro();
+ver(uguale() && strato.querySelectorAll(".tk-k").length > 1000, "i colori sono quelli del file", strato.textContent.slice(0, 80));
+ver(alti()[0] === alti()[1] && alti()[0] > 30000, "e le righe, anche quelle vuote, sono alte come nella casella", alti());
+let n = await rifatti(() => batti("x", mezzo()));
+ver(n < 900 && uguale(), "una lettera in un file lungo: si rifanno le righe li' attorno, non tutto il testo", n);
+n = await rifatti(() => batti("\n", mezzo()));
+ver(n < 900 && uguale() && alti()[0] === alti()[1], "e andando a capo", [n, alti()]);
+n = await rifatti(() => casella.dispatchEvent(new Event("input")));
+ver(n === 0, "se non cambia niente non si rifa' niente", n);
+await rifatti(() => batti("/* ", casella.value.lastIndexOf("\n", mezzo()) + 1));
+const ultimo = () => tutti(".ed-colori span").at(-1).className;
+ver(uguale() && ultimo() === "tk-c", "un commento aperto a meta' colora fino in fondo", strato.lastElementChild.innerHTML);
+await rifatti(() => batti(" */", casella.value.indexOf("\n", mezzo() + 3)));
+ver(uguale() && strato.querySelectorAll(".tk-k").length > 1000 && strato.querySelectorAll(".tk-c").length < 1600, "e chiuso, solo le sue righe", strato.lastElementChild.innerHTML);
+casella.setSelectionRange(0, casella.value.length);
+n = await rifatti(() => { casella.setRangeText("poco\n"); casella.dispatchEvent(new Event("input")); });
+ver(uguale() && alti()[0] === 24 + 21 * 2, "tolto tutto resta quello che c'e'", [strato.innerHTML, alti()]);
+await apriFile("testo.txt");
+await quadro();
+ver(uguale() && !strato.querySelector("span") && alti()[0] === 24 + 21 * 4, "un altro file, senza colori", [strato.innerHTML, alti()]);
+
+// Righe messe, tolte e cambiate a caso: lo strato che si aggiorna a pezzi e' sempre uguale a uno fatto da capo, e ogni blocco finisce con la sua riga.
+let seme = 7;
+const caso = (n) => (seme = (seme * 16807) % 2147483647) % n;
+const PEZZI = { javascript: ["\n", "`", "/*", "*/", "let a = 1;", "// ciao\n", "\"", "\n\n", "f(x)", "<b>&"], python: ["\n", '"""', "'".repeat(3), "# nota\n", "def f():\n", "x = 1", "'"], html: ["\n", "<!--", "-->", "<p class=\"a\">", "&amp;", "</p>\n"],
+  css: ["/*", "*/", "\n", "a { color: #fff; }\n"], shell: ["\n", "\nrem ciao", "\"", "'", "echo $CASA\n"], markdown: ["```", "\n", "# Titolo\n", "**forte**", "- voce\n"], sql: ["/*", "*/", "\n", "select * from t\n", "'"], "": ["\n", "ciao", "<"] };
+const storti = [];
+let grandi = 0;
+for (const [l, pezzi] of Object.entries(PEZZI)) {
+  const a = document.createElement("pre");
+  let t = "";
+  for (let i = 0; i < 250 && storti.length < 3; i++) {
+    const da = caso(t.length + 1), via = caso(3) ? 0 : caso(9), metti = Array.from({ length: caso(4) }, () => pezzi[caso(pezzi.length)]).join("");
+    t = i % 60 === 59 ? "" : t.slice(0, da) + metti + t.slice(da + via);
+    E.dipingi(a, t, l);
+    const b = document.createElement("pre");
+    E.dipingi(b, t, l);
+    const dentro = (x) => [...x.children].map((r) => r.innerHTML);
+    if (dentro(a).join("") !== dentro(b).join("") || a.textContent !== t + "\n" || !dentro(a).every((r) => r.endsWith("\n"))) storti.push([l, i, t, a.innerHTML]);
+    grandi = Math.max(grandi, ...[...a.children].map((r) => r.textContent.split("\n").length));
+  }
+}
+ver(!storti.length && grandi > 21 && grandi <= 60, "duemila modifiche a caso, in ogni linguaggio: i colori sono sempre quelli giusti, e i blocchi restano piccoli", [storti[0], grandi]);
+const riga = document.createElement("pre");
+E.dipingi(riga, 'x = """uno\ndue\n""" + y\n', "python");
+ver(riga.innerHTML.split("\n").map((r) => /tk-\w/.exec(r)?.[0]).join() === "tk-s,tk-s,tk-s,,", "un testo su piu' righe resta colorato in tutte", riga.innerHTML);
+
+// L'altro editor, quello delle app che stanno online (static/code.js), usa gli stessi colori.
+S.su["/api/codice/p9/tutti"] = () => J({ file: { "index.html": "<p class=\"a\">uno</p>\n<!-- due\ntre -->\n" }, impronte: {} });
+window.dispatchEvent(new CustomEvent("jack-account", { detail: { jack_code: true } }));
+window.dispatchEvent(new CustomEvent("jack-progetto", { detail: { id: "p9", nome: "Verdolini", tipo: "codice" } }));
+const suo = uno("#pc-testo"), suoi = uno("#pc-colori");
+await finche(() => suo.value.startsWith("<p"));
+suo.setRangeText("\n<b>", 13, 13, "end");
+suo.dispatchEvent(new Event("input"));
+await quadro();
+ver(suo.value.startsWith("<p class=\"a\">\n<b>uno") && suoi.textContent === suo.value + "\n" && suoi.querySelectorAll(".tk-c").length === 2, "e anche dove si scrivono le app online", suoi.innerHTML);
+'''
+
 # ---------------------------------------------------------------- un file che arriva tardi dal PC, o che non arriva
 TARDI = r'''
 const voceDi = (p) => [...pan.querySelectorAll(".ec-voce")].find((b) => b.title === p), schedaDi = (p) => [...pan.querySelectorAll(".ec-scheda")].find((s) => s.title === p);
@@ -1544,7 +1623,7 @@ S.arriva({ t: "risveglio", c: conversazioneAttivaId });
 ver(await finche(() => albero().includes("registro.txt")), "e quando finisce un programma che Jack aveva lasciato acceso", albero());
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("mai toccate", MAI_USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("tardi", TARDI), ("annulla", ANNULLA), ("vecchi", VECCHI), ("esegui", ESEGUI), ("comandi", COMANDI)]
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("mai toccate", MAI_USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("colori", COLORI), ("tardi", TARDI), ("annulla", ANNULLA), ("vecchi", VECCHI), ("esegui", ESEGUI), ("comandi", COMANDI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

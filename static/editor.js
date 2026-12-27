@@ -127,12 +127,40 @@
       if (m[0] === "") { re.lastIndex++; continue; }
       let g = 1;
       while (g < m.length && m[g] === undefined) g++;
-      const cl = classi[g - 1];
+      const apre = `<span class="tk-${classi[g - 1]}">`;
       if (m.index > fine) out += esc(testo.slice(fine, m.index));
-      out += `<span class="tk-${cl}">${esc(m[0])}</span>`;
+      out += apre + esc(m[0]).replaceAll("\n", `</span>\n${apre}`) + "</span>"; // ogni riga sta in piedi da sola (vedi dipingi)
       fine = m.index + m[0].length;
     }
     return out + esc(testo.slice(fine)) + "\n";
+  }
+
+  // I colori sotto la casella stanno in blocchi di una ventina di righe, e si rifanno solo quelli cambiati: tutti insieme, in un
+  // file lungo, ogni lettera fermava la pagina (mezzo secondo a 1.700 righe).
+  const dipinti = new WeakMap(); // strato -> che cosa c'e' dentro, e quanto e' lungo ogni blocco
+  function dipingi(strato, testo, l) {
+    const html = evidenzia(testo, l), prima = dipinti.get(strato) || { html: "", lunghi: [] }, { lunghi } = prima, piu = html.length - prima.html.length;
+    let i = 0, j = lunghi.length, da = 0, a = html.length; // al posto dei blocchi da i a j va il testo fra «da» e «a»
+    while (i < j && html.slice(da, da + lunghi[i]) === prima.html.slice(da, da + lunghi[i])) da += lunghi[i++];
+    while (j > i) {
+      const x = a - lunghi[j - 1];
+      if (x < da || html.slice(x, a) !== prima.html.slice(x - piu, a - piu) || (x && html[x - 1] !== "\n")) break;
+      a = x;
+      j--;
+    }
+    const nuovo = html.slice(da, a);
+    if (i === j && !nuovo) return;
+    let pezzi = [nuovo];
+    if (j === i + 1 && nuovo && nuovo.split("\n").length < 60) strato.children[i].innerHTML = nuovo;
+    else { // mettere e togliere blocchi costa piu' che riscriverne uno (il browser riguarda lo stile di tutti gli altri): solo quando serve
+      pezzi = nuovo.match(/(?:[^\n]*\n){1,20}/g) || [];
+      const tratto = document.createRange();
+      tratto.setStart(strato, i);
+      tratto.setEnd(strato, j);
+      tratto.deleteContents();
+      tratto.insertNode(tratto.createContextualFragment(pezzi.map((p) => `<div>${p}</div>`).join("")));
+    }
+    dipinti.set(strato, { html, lunghi: [...lunghi.slice(0, i), ...pezzi.map((p) => p.length), ...lunghi.slice(j)] });
   }
 
   // --- Scorciatoie: ognuna prende {testo, a, b} (selezione) e ritorna {da, a, inserisci, sel:[x,y]} oppure null ---------------
@@ -340,5 +368,5 @@
     return { ok: true, testo: d.testo };
   }
 
-  window.JackEditor = { segui, salva, lingua, ETICHETTE, evidenzia, invio, carattere, backspace, tab, commento, duplica, eliminaRiga, sposta, trova, riga_colonna, rientro, inizioRiga, fineRiga };
+  window.JackEditor = { segui, salva, lingua, ETICHETTE, dipingi, invio, carattere, backspace, tab, commento, duplica, eliminaRiga, sposta, trova, riga_colonna, rientro, inizioRiga, fineRiga };
 })();

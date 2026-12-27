@@ -2640,7 +2640,8 @@
   function coloraEd() {
     if (!attivoEd) return;
     const t = edTesto.value;
-    edColori.innerHTML = ED && t.length < 400_000 ? ED.evidenzia(t, ED.lingua(attivoEd.split("/").pop())) : esc(t) + "\n";
+    if (ED) ED.dipingi(edColori, t, ED.lingua(attivoEd.split("/").pop()));
+    else edColori.textContent = t + "\n";
     const n = t.split("\n").length;
     if (edRighe.dataset.n !== String(n)) {
       edRighe.dataset.n = String(n);

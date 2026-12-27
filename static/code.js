@@ -279,7 +279,8 @@
 
   function colora() {
     if (!aperto) return;
-    colori.innerHTML = E ? E.evidenzia(testo.value, E.lingua(aperto.split("/").at(-1))) : esc(testo.value) + "\n";
+    if (E) E.dipingi(colori, testo.value, E.lingua(aperto.split("/").at(-1)));
+    else colori.textContent = testo.value + "\n";
     const n = testo.value.split("\n").length;
     if (righe.dataset.n !== String(n)) {
       righe.dataset.n = String(n);
