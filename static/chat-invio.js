@@ -1302,6 +1302,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-sezione", { detail: e.d })); // Jack Code: apri una sezione del pannello
     } else if (e.t === "guida-jack") {
       window.dispatchEvent(new CustomEvent("jack-guida", { detail: e.d })); // «dove cambio la voce?»: il riquadro sui pulsanti (guida.js)
+    } else if (e.t === "guida") {
+      window.GuidaJack?.nelSito(conversazioneAttivaId, e.d === "1"); // in un sito c'e' il riquadro «clicca qui»: quello che scrivi adesso puo' essere per lei
     } else if (e.t === "attivita") {
       window.dispatchEvent(new CustomEvent("jack-attivita", { detail: e.d })); // Jack Code: un programma acceso in background
     } else if (e.t === "consenso") {
@@ -1645,6 +1647,7 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ri
       // In diretta la fine arriva da sola (il server si controlla solo ogni tanto, per sicurezza); senza, ogni 2,5 s.
       dalVivo = window.Diretta?.segui(convId, stato, riga, ripresa?.vista) || null;
       while (stato?.in_corso && conversazioneAttivaId === convId) {
+        window.GuidaJack?.nelSito(convId, !!stato.guida);
         if (dalVivo ? await dalVivo.aspetta(dalVivo.inDiretta() ? 20000 : 2500) : (await pausa(), false)) break;
         stato = (await chiedi()) || stato;
       }
@@ -1808,6 +1811,11 @@ formEl.addEventListener("submit", (e) => {
       if (fermaRisposta && dalPulsante && btnInvia.classList.contains("stop") && Date.now() - inviatoAlle > PAUSA_DOPO_INVIO) {
         fermaRisposta();
       }
+      return;
+    }
+    if (window.GuidaJack?.ascolta(testo, files)) {   // «fatto», «non lo trovo», «devo pagare?» mentre segui il riquadro in un sito: risponde subito
+      inputEl.value = "";
+      ridimensionaInputMessaggio();
       return;
     }
     if (!files.length && RE_VELOCE.test(testo)) {
@@ -2277,6 +2285,7 @@ function mandaVocale(file) {
   const problema = problemaAllegato(file); // il piano non lo permette (il peso): lo si dice subito, non dopo l'invio
   if (problema) return avviso(problema, 7000);
   if (inviandoOra) {
+    if (window.GuidaJack?.ascolta("", [file])) return;
     codaMessaggi.push({ testo: "", files: [file], chat: conversazioneAttivaId });
     aggiornaCodaMessaggio();
     return;

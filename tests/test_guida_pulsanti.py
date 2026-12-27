@@ -1,8 +1,9 @@
 """«Dove cambio la voce?», «come apro il terminale?»: il riquadro sui pulsanti di Jack (app/guida_pulsanti.py, static/guida.js).
 - quali frasi lo chiedono, e quelle che ci somigliano e invece parlano d'altro (WhatsApp, un sito, il proprio codice);
 - ogni posto percorso nella pagina vera, coi clic veri del mouse, al computer e sul telefono: ogni passo indica un pulsante che si vede e si puo' premere;
-- «Portami lì», il menu che si richiude, un messaggio nuovo, la guida chiusa con la x.
-Uso: python tests/test_guida_pulsanti.py [frasi] [computer] [code] [telefono] [strade]     (senza niente: tutto)"""
+- «Portami lì», il menu che si richiude, un messaggio nuovo, la guida chiusa con la x;
+- quello che si scrive o si dice in chat mentre il riquadro e' in un sito: «fatto», «non lo trovo», una domanda.
+Uso: python tests/test_guida_pulsanti.py [frasi] [computer] [code] [telefono] [strade] [parole]     (senza niente: tutto)"""
 import asyncio
 import json
 import os
@@ -25,7 +26,7 @@ from app import config, guida, guida_pulsanti, preferenze  # noqa: E402
 
 assert not config.SUPABASE_URL and not config.DATI_LOCALI, "mai i dati veri"
 ko = fatti = 0
-PARTI = [a for a in sys.argv[1:] if not a.startswith("-")] or ["frasi", "computer", "code", "telefono", "strade"]
+PARTI = [a for a in sys.argv[1:] if not a.startswith("-")] or ["frasi", "computer", "code", "telefono", "strade", "parole"]
 FOTO = os.environ.get("FOTO_GUIDA")
 
 
@@ -475,6 +476,99 @@ async def strade(b, server, s=None) -> None:
     ver(not s.errori, "nessun errore nella pagina", s.errori[:4])
 
 
+class Finta:
+    """Una guida in corso in un sito, senza sito: capisce le parole come quella vera (guida.py)."""
+    def __init__(self):
+        from contextvars import copy_context
+        self.contesto, self.domande, self.detti, self.finita = copy_context(), [], [], asyncio.Event()
+
+    async def detto(self, testo):
+        self.detti.append(testo)
+        che = guida.parola(testo)
+        if che == "basta":
+            self.finita.set()
+        if che:
+            return "È in alto, a destra." if che == "trova" else ""
+        if not guida.e_una_domanda(testo):
+            return None
+        await asyncio.sleep(.5)
+        self.domande.append(f"**{testo}**\nNo, è gratis.")
+        return "No, è gratis."
+
+
+async def parole(b, server, s=None) -> None:
+    """Mentre segui il riquadro in un sito: quello che scrivi o dici arriva subito alla guida, il resto si mette in fila."""
+    from app import ai_router, auth, storage, voce
+    vere, tr = ai_router.chat_completion, voce.trascrivi
+    finte = []
+
+    async def finta(history, chiesto, *a, conv_id_corrente="", username="", **k):
+        if "guidami" not in chiesto:
+            ai_router._evento("testo", "Va bene.")
+            return {"reply": "Va bene.", "passi": [], "fonti": [], "azioni": []}
+        g = Finta()
+        finte.append(g)
+        chi = (username or "lia", conv_id_corrente or conv)
+        guida._IN_CORSO[chi] = g
+        ai_router._evento("stato", "Segui il riquadro nella pagina")
+        ai_router._evento("guida", "1")
+        try:
+            await asyncio.wait_for(g.finita.wait(), 60)
+        finally:
+            guida._IN_CORSO.pop(chi, None)
+            ai_router._evento("guida", "")
+        testo = "\n\n".join([*g.domande, "Fatto: sei arrivato."])
+        ai_router._evento("testo", testo)
+        return {"reply": testo, "passi": ["Segui il riquadro nella pagina"], "fonti": [], "azioni": []}
+
+    async def capito(dati, nome="", lingua="auto", **k):
+        return "non lo trovo"
+
+    conv = storage.crea_conversazione("lia")["id"]
+    storage.salva_messaggio(conv, "user", "ciao")
+    storage.salva_messaggio(conv, "assistant", "Ciao!")
+    storage.aggiorna_titolo_automatico(conv, "Prova")
+    ai_router.chat_completion, voce.trascrivi = finta, capito
+    s = s or await b.scheda()
+    try:
+        await s.manda("Page.addScriptToEvaluateOnNewDocument", source=FINTI)
+        apri = lambda: s.apri(server["indirizzo"] + f"/chat?c={conv}", {auth.COOKIE_NAME: auth.create_session_token("lia", "questo")}, 1, "typeof statoAccount !== 'undefined' && statoAccount.username && window.GuidaJack")
+        await apri()
+        scrivi = lambda t: s.valuta("((t) => { const c = document.getElementById('input-messaggio'); c.value = t; c.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('form-invio').requestSubmit(); return [c.value, codaMessaggi.length, document.querySelector('.guida-tu')?.textContent || '']; })(" + json.dumps(t) + ")")
+        vista = "({ tu: document.querySelector('.guida-tu')?.textContent, lui: document.querySelector('.guida-lui')?.textContent, fila: codaMessaggi.map((m) => m.testo), casella: document.getElementById('input-messaggio').value })"
+        await scrivi("guidami su Netflix")
+        ver(await s.finche("document.querySelector('.ragiona-frase')?.textContent.startsWith('Segui il riquadro')", 10), "la guida e' partita")
+        r = await scrivi("devo pagare?")
+        ver(r == ["", 0, "devo pagare?"], "la domanda si vede subito, e non va in fila", r)
+        ver(await s.finche("document.querySelector('.guida-lui')?.textContent === 'No, è gratis.'", 5), "e la risposta le arriva sotto, con la guida ancora li'", await s.valuta(vista))
+        if FOTO:
+            await asyncio.sleep(.4)
+            await Pagina(s, False).foto("parole")
+        await scrivi("fatto")
+        ver(await s.finche("!document.querySelector('.guida-detti')", 4) and finte[0].detti == ["devo pagare?", "fatto"], "«fatto» si vede nella pagina: in chat non resta niente", (await s.valuta(vista), finte[0].detti))
+        await scrivi("Aggiungi un pulsante alla pagina")
+        ver(await s.finche("codaMessaggi.length === 1", 4) and not await s.valuta("!!document.querySelector('.guida-detti')"), "un altro lavoro aspetta il suo turno in fila", await s.valuta(vista))
+        await s.valuta("mandaVocale(new File([new Uint8Array(4000)], 'Vocale 3s.weba', { type: 'audio/webm' }))")
+        ver(await s.finche("document.querySelector('.guida-lui')?.textContent === 'È in alto, a destra.'", 6) and (await s.valuta(vista))["tu"] == "non lo trovo", "detto a voce e' uguale", await s.valuta(vista))
+        # la pagina si ricarica: chi riapre la chat puo' ancora parlarle
+        await s.valuta("codaMessaggi.length = 0; aggiornaCodaMessaggio()")
+        await apri()
+        ver(await s.finche("inviandoOra && document.querySelector('.ragiona.vivo')", 8), "riaperta la chat, la guida e' ancora li'")
+        await asyncio.sleep(.3)
+        await scrivi("e' sicuro?")
+        ver(await s.finche("document.querySelector('.guida-lui')?.textContent === 'No, è gratis.'", 5), "e risponde anche dopo", await s.valuta(vista))
+        await scrivi("Poi fammi un riassunto")
+        await s.finche("codaMessaggi.length === 1", 4)
+        await scrivi("basta")
+        ver(await s.finche("[...document.querySelectorAll('#messaggi .riga.jack')].some((r) => /devo pagare\\?[\\s\\S]*gratis[\\s\\S]*sei arrivato/.test(r.textContent))", 12), "alla fine le domande restano nella risposta", await s.valuta("document.getElementById('messaggi').innerText.slice(-500)"))
+        ver(await s.finche("!codaMessaggi.length && [...document.querySelectorAll('#messaggi .riga.jack')].at(-1)?.textContent.includes('Va bene.')", 10) and not await s.valuta("!!document.querySelector('.guida-detti')"),
+            "e quello che era in fila parte", await s.valuta(vista))
+        await s.finche("!inviandoOra", 5)
+        ver(not s.errori, "nessun errore nella pagina", s.errori[:4])
+    finally:
+        ai_router.chat_completion, voce.trascrivi = vere, tr
+
+
 def accendi() -> dict:
     import uvicorn
     from app import main, rotte_conversazioni, storage, users
@@ -510,6 +604,8 @@ async def nel_browser(solo) -> None:
             await percorsi(b, server, True, False, solo)
         if "strade" in PARTI:
             await strade(b, server)
+        if "parole" in PARTI:
+            await parole(b, server)
 
 
 if "frasi" in PARTI:

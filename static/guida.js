@@ -150,7 +150,57 @@ window.GuidaJack = (() => {
     }
   }
 
-  const guida = { attiva: false, get qui() { return qui; }, mostra, basta: () => { if (guida.attiva) { turno++; finita(); } } };
+  // Mentre il riquadro e' in un sito (app/guida.py) quello che scrivi o dici qui puo' essere per lui: «fatto», «non lo trovo», «devo pagare?». La risposta compare subito, sotto a
+  // quello che Jack sta facendo; alla fine le domande restano nella sua risposta. Quello che non lo riguarda aspetta il suo turno in fila, come sempre.
+  let chatDelSito = null;
+  const VOCALE = /^Vocale [\dms]+\.\w+$/; // il nome che da' finisciVocale (chat-invio.js)
+  const nelSito = (chat, acceso) => { if (acceso) chatDelSito = chat; else if (chatDelSito === chat) chatDelSito = null; };
+  function ascolta(testo, files = []) {
+    const chat = conversazioneAttivaId, voce = !testo && files.length === 1 && VOCALE.test(files[0].name || "") && files[0];
+    if (!chat || chat !== chatDelSito || !voce && (files.length || !testo || testo.length > 300)) return false;
+    rispondi(chat, testo, voce);
+    return true;
+  }
+  async function rispondi(chat, testo, voce) {
+    const posto = botta(testo);
+    const inFila = () => {
+      posto?.remove();
+      codaMessaggi.push(testo || !voce ? { testo, files: [], chat } : { testo: "", files: [voce], chat });
+      aggiornaCodaMessaggio();
+      svuotaCodaMessaggi(); // se intanto Jack ha finito parte subito
+    };
+    if (voce) {
+      testo = await trascrivi(voce);
+      if (!testo || testo.length > 300) return inFila();
+      posto?.querySelector(".guida-tu").replaceChildren(testo);
+    }
+    const r = await fetch("/api/chat/guida", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conv_id: chat, testo }) })
+      .then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r?.preso) return inFila();
+    if (!r.detto) { posto?.remove(); return; } // si vede nella pagina: il riquadro e' gia' al passo dopo
+    if (!posto?.isConnected) return; // intanto la guida e' finita: domanda e risposta stanno in quella
+    posto.querySelector(".guida-lui").replaceChildren(r.detto);
+    if (!sottoLaVoce()) Fondo.accompagna();
+  }
+  const trascrivi = (file) => {
+    const dati = new FormData();
+    dati.append("audio", file, file.name);
+    return fetch("/api/voce/trascrivi", { method: "POST", body: dati }).then((r) => (r.ok ? r.json() : {})).then((d) => String(d.testo || "").trim()).catch(() => "");
+  };
+  // Una battuta sola alla volta, dentro la riga di Jack che sta lavorando: se ne va con lei quando arriva la risposta.
+  function botta(testo) {
+    const vivo = [...messaggiEl.querySelectorAll(".riga.jack .ragiona.vivo:not(.sfuma)")].at(-1);
+    if (!vivo) return null;
+    vivo.querySelector(".guida-detti")?.remove();
+    const d = document.createElement("div");
+    d.className = "guida-detti";
+    d.innerHTML = '<p class="guida-tu"></p><p class="guida-lui"><i></i><i></i><i></i></p>';
+    if (testo) d.firstChild.textContent = testo; else d.firstChild.innerHTML = "<i></i><i></i><i></i>";
+    conScivolo(() => { vivo.append(d); if (Fondo.segue()) Fondo.salta(); }, []);
+    return d;
+  }
+
+  const guida = { attiva: false, get qui() { return qui; }, mostra, basta: () => { if (guida.attiva) { turno++; finita(); } }, nelSito, ascolta };
   window.addEventListener("jack-guida", (e) => { mostra(e.detail); });
   document.getElementById("form-invio")?.addEventListener("submit", guida.basta); // un messaggio nuovo: si parla d'altro
   return guida;
