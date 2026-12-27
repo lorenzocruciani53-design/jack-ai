@@ -161,6 +161,7 @@ from . import gia_nel_foglio, recapiti_inventati  # «questa riga c'e' gia'» no
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
 from . import gia_in_elenco  # la riga che c'e' gia' si apre e si cambia, non si riscrive
+from . import cambi_chiesti  # quello che voleva togliere o spostare, prima di confermare
 from . import rimaste_fuori  # tre schede registrate su cinque: quali mancano lo sa l'app
 from . import sconto_chiesto  # «in tre si paga meno, guarda tu sul sito»
 from . import piu_persone  # un modulo per tre persone: la fila con le caselle di ognuna, gia' pronta
@@ -7403,6 +7404,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         stato.setdefault("pagine_intatte", {})[str(argomenti.get("mano") or 1)] = False
         argomenti = {k: v for k, v in argomenti.items() if k != "numero"}   # la pagina puo' essere cambiata: il pulsante si ritrova per nome
     if no := scelta_vecchia.niente_scelto(stato, nome, argomenti):
+        return no + tornato
+    if no := cambi_chiesti.fermo(stato, nome, argomenti, estranei.detto_da_lui(stato)):   # «la sabbia toglila», e nell'ordine ce ne sono ancora venti
         return no + tornato
     if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.detto_da_lui(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
         return no + tornato
