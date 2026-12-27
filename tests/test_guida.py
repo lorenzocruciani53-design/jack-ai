@@ -1143,6 +1143,25 @@ no = [x for x in ("guidami a mandare un file", "guidami a creare un sito", "guid
                   "fammi una guida per creare un bot su telegram", "guidami a creare una pagina con i prezzi di booking.com") if G.chiede(x)]
 ver(not no, "i lavori per Jack restano di Jack", no)
 
+# Il collegamento col PC cade un momento: una lettura che non arriva si rifa'. Due di fila, o un PC spento: ci si ferma, e si dice perche'.
+MUTO, CHIUSA = {"ok": False, "errore": "PC di Marta non ha risposto in tempo."}, {"ok": False, "errore": "La finestra della mano 1 non è aperta"}
+SENZA_PAGINA = {"esito": "fatto", "altra": True, "va": "sicurezza", "pagina": None}
+s, fine = prova(NEGOZIO, "account", "cambiare la password", utente={1: dict(SENZA_PAGINA)}, perse={2: MUTO})
+ver(fine.bene and s.letture >= 3 and "Clicca «Cambia password»" in s.grandi(), "una lettura persa a metà: la guida va avanti", (s.grandi(), s.letture, fine))
+s, fine = prova(NEGOZIO, "account", "cambiare la password", utente={1: dict(SENZA_PAGINA)}, perse={2: MUTO, 3: MUTO})
+ver(fine.testo.startswith("Il computer non mi risponde più") and fine.riprende and len(s.visti) == 1, "due di fila: il computer non risponde, e si può riprendere", fine)
+s, fine = prova(NEGOZIO, "account", "cambiare la password", utente={1: dict(SENZA_PAGINA)}, perse={2: CHIUSA, 3: CHIUSA})
+ver(not fine.testo.startswith("Il computer") and fine.riprende, "la pagina l'ha chiusa lui: non si dà la colpa al computer", fine)
+s, fine = prova(NEGOZIO, "account", "cambiare la password", utente={1: dict(SENZA_PAGINA)}, perse={2: {"ok": False, "spento": True, "errore": "PC di Marta è spento."}})
+ver(fine.testo.startswith("Il computer non mi risponde più") and s.letture == 2, "un PC spento non si aspetta", (fine, s.letture))
+s = Sito(NEGOZIO, "account", perse={1: CHIUSA})
+ver(not asyncio.run(G.leggi(G.Mani(s.usa, s.apri, s.fallo, s.ai, s.righe.append, lambda f, *v: f), all_inizio=True)).get("ok") and s.letture == 1, "all'inizio non avere ancora una pagina è normale: non si riprova", s.letture)
+
+# Trecento cose in una pagina: il passo si sceglie senza tenere fermo il server.
+s, fine = prova({**NEGOZIO, "account": {**NEGOZIO["account"], "lontane": [link(f"Vecchia offerta {i}") for i in range(240)]}}, "account", "cambiare la password")
+ver(fine.bene and s.grandi()[0] == "Clicca «Sicurezza»", "una pagina enorme: gli stessi passi", (s.grandi(), fine))
+ver([[m[0] for m in G._INDIRIZZO.finditer(x)] for x in ("vai su 1password.com", "7-zip.org e basta", "la versione 3.12 di python", "apri ...netflix.com", "a.b.c")] == [["1password.com"], ["7-zip.org"], [], ["netflix.com"], []], "un sito può cominciare con un numero; una versione non è un sito")
+
 # I pulsanti sotto la risposta: la chat ne vuole almeno due, e in ogni lingua devono voler dire la stessa cosa.
 blocco = s.g.risposta(G.Fine("Va bene.", riprende=True)).split("```scelta\n")[-1]
 ver(blocco == "- Riprendi la guida\n- Non ora\n```", "a metà: riprendi, o non ora", blocco)

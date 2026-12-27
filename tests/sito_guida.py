@@ -29,12 +29,13 @@ class Sito:
     """Pagine fatte di cose da toccare, e un utente che fa quello che gli si indica (o altro: «utente» dice che cosa, passo per passo).
     scrive: {passo: [quello che scrive in chat mentre quel passo aspetta]}; le risposte finiscono in «dette»."""
 
-    def __init__(self, pagine, inizio, ai=(), utente=None, apri="", scrive=None, mentre=None, mentre_apre=""):
+    def __init__(self, pagine, inizio, ai=(), utente=None, apri="", scrive=None, mentre=None, mentre_apre="", perse=None):
         self.scrive, self.dette, self.parola, self.aspetta = dict(scrive or {}), [], None, False
         self.mentre, self.mentre_apre = dict(mentre or {}), mentre_apre   # quello che scrive mentre l'AI pensa alla scelta n (da 1), o mentre si apre il sito: nella pagina non c'e' un passo che aspetta
         self.pagine, self.adesso, self.risposte, self.utente, self.apre = pagine, inizio, list(ai), dict(utente or {}), apri
         self.visti, self.usati, self.chieste, self.aperti, self.fatti, self.riempiti, self.righe = [], [], [], [], [], set(), []
         self.ora, self.poi, self.spuntate, self.dopo, self.lette = None, [], {}, {}, {}
+        self.letture, self.perse = 0, dict(perse or {})   # {n: quello che risponde alla lettura n, invece della pagina}
 
     # la pagina com'e' adesso
     def pagina(self):
@@ -65,6 +66,9 @@ class Sito:
         await asyncio.sleep(0)
         self.usati.append((che, a))
         if che == "vedi":
+            self.letture += 1
+            if self.letture in self.perse:   # il collegamento col PC e' caduto un momento
+                return dict(self.perse[self.letture])
             self.lette[self.adesso] = self.lette.get(self.adesso, 0) + 1
             return {"ok": True, "esito": "vista", "pagina": self.pagina()} if self.adesso else {"ok": False, "errore": "La finestra della mano 1 non è aperta"}
         if che == "detto":

@@ -12,6 +12,7 @@ Il collegamento col browser, le mani e i gesti stanno in pc_browser.py. Solo lib
 from __future__ import annotations
 
 import difflib
+import functools
 import json
 import re
 import unicodedata
@@ -800,9 +801,20 @@ def visibile(testo) -> str:
     return t if t.isascii() else "".join(c for c in t if unicodedata.category(c) != "Cf")
 
 
+def _senza_accenti(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+
+
+_ricordati = functools.lru_cache(maxsize=4096)(_senza_accenti)
+
+
+def senza_accenti(t: str) -> str:
+    """Gli stessi nomi si rileggono migliaia di volte per scegliere un passo (27/12/2026: su una pagina grande il server restava fermo piu' di un secondo): quelli corti si tengono."""
+    return t if t.isascii() else _ricordati(t) if len(t) < 300 else _senza_accenti(t)
+
+
 def piano(testo) -> str:
-    t = unicodedata.normalize("NFKD", visibile(testo)).lower()
-    return " ".join("".join(c for c in t if not unicodedata.combining(c)).split())
+    return " ".join(senza_accenti(visibile(testo)).lower().split())
 
 
 def nome_pulito(nome) -> str:

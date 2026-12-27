@@ -7,18 +7,17 @@ lontano; se nella pagina non c'e' nessuno di quei nomi sceglie l'AI, con la stra
 from __future__ import annotations
 
 import functools
+import functools
 import re
-import unicodedata
 
-from . import guida_versi, rischi
+from . import guida_versi, pc_pagina, rischi
 
 _I = re.IGNORECASE
 
 
 def piano(testo) -> str:
     """Minuscole, senza accenti, spazi semplici: «Contraseña» e «contrasena» sono la stessa parola."""
-    t = unicodedata.normalize("NFKD", str(testo or "")).replace("’", "'").replace("‘", "'")
-    return " ".join("".join(c for c in t if not unicodedata.combining(c)).lower().split())
+    return " ".join(pc_pagina.senza_accenti(str(testo or "")).replace("’", "'").replace("‘", "'").lower().split())
 
 
 # ------------------------------------------------------------------ i siti
@@ -436,6 +435,11 @@ def altra_cosa(obiettivo, nomi: list[str]) -> bool:
 
 def contrario(obiettivo, nomi: list[str]) -> bool:
     """Quel pulsante fa il contrario di quello che vuole? «Promuovi annuncio» per chi lo vuole cancellare (subito.it, 27/12/2026). «Prenota o disdici» no."""
+    return _contrario(str(obiettivo or ""), tuple(nomi))
+
+
+@functools.lru_cache(maxsize=2048)
+def _contrario(obiettivo: str, nomi: tuple[str, ...]) -> bool:
     o = piano(obiettivo)
     return bool(_TOGLIE.match(o) or _CAMBIA_QUELLO.match(o)) and any(_FA_NUOVO.match(n) and not _ANCHE_TOGLIERE.search(n) for n in nomi) or guida_versi.opposto(o, nomi) is not None
 

@@ -232,7 +232,7 @@ async def rispondi(chiesto, history: list[dict], username: str, conv_id: str, lu
     mani, prima = _mani(stato, pc, modo, lingua, scopo=r.obiettivo), guida.di_prima(chiave) if r.modo in ("riprendi", "proviamo") else None
     await ar._al_via(stato, pc["id"], attesa=15)
     ar._usa_schermo(stato, pc["id"])
-    visto = await mani.usa("vedi", parole_utili=guida.parole_utili(r.obiettivo))
+    visto = await guida.leggi(mani, all_inizio=True, parole_utili=guida.parole_utili(r.obiettivo))
     if visto.get("fermato"):
         return detta(dice("fermo"))
     pagina = visto.get("pagina") if visto.get("ok") else None
@@ -275,7 +275,7 @@ async def dal_lavoro(stato: dict, argomenti: dict, modo: str) -> str:
     mani = _mani(stato, pc, modo, lingua, mano, di_jack=True, scopo=scopo)
     await ar._al_via(stato, pc["id"], attesa=15)
     ar._usa_schermo(stato, pc["id"])
-    visto = await mani.usa("vedi", parole_utili=guida.parole_utili(scopo))
+    visto = await guida.leggi(mani, all_inizio=True, parole_utili=guida.parole_utili(scopo))
     if visto.get("fermato"):
         stato["schermo_fermato"] = True
         return "FERMATO: l'utente ti ha fermato sul PC."

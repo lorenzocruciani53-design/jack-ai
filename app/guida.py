@@ -101,7 +101,7 @@ _DOCUMENTO = re.compile(r"\b(?:carta d'identit[aà]|passaporto|patente|codice fi
 _DI_SITO = re.compile(r"\b(?:password|account|profilo|abbonament\w*|iscri(?:ver|zion|vit)\w*|registr(?:arm|arc|ars|azion)\w*|log ?in|accedere|credenzial\w*|impostazion\w*|notific\w*|fattur[ae]|bollett[ae]|ordin[ei]|carrello|spedizion[ei]|reso|rimborso|metodo di pagamento|newsletter|cookie|"
                       r"chiav[ei] api|api key|chiave|token|dominio|dns|hosting|repository|repo|deploy|variabil\w+ (?:d'|di )ambiente|webhook|annunci[oa]?|post|storia|playlist|recension\w*|prenot\w*|bigliett\w*|check-?in|spid|sito|portale|"
                       r"subscription|settings|invoices?|orders?|cart|profile|billing|repository|contrase[nñ]a|cuenta|suscripci[oó]n|compte|abonnement|mot de passe|konto|passwort|rechnung\w*|senha|conta|assinatura)\b", _I)
-_INDIRIZZO = re.compile(r"\bhttps?://[^\s«»\"<>]+|\blocalhost(?::\d+)?(?:/[^\s«»\"<>]*)?|\bwww\.[^\s«»\"<>]+|\b(?!\d)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|it|org|net|eu|io|app|dev|co|ai|me|tv|info|shop|store|online|site|gov|edu|uk|de|fr|es|pt|nl|ch|at|be|us|nz|au|br|ie|dk|fi|pl|cz|gr|ro|hu|jp|xyz|tech|page|gg|fm|ly|blog|news|sm|cloud|test)\b(?:/[^\s«»\"<>]*)?(?!\.?\w)", _I)
+_INDIRIZZO = re.compile(r"\bhttps?://[^\s«»\"<>]+|\blocalhost(?::\d+)?(?:/[^\s«»\"<>]*)?|\bwww\.[^\s«»\"<>]+|\b(?<![a-z][.-])(?:\d{1,4}-?(?=[a-z]))?[a-z][a-z0-9-]{0,62}(?:\.[a-z0-9-]{1,63}){0,9}\.(?:com|it|org|net|eu|io|app|dev|co|ai|me|tv|info|shop|store|online|site|gov|edu|uk|de|fr|es|pt|nl|ch|at|be|us|nz|au|br|ie|dk|fi|pl|cz|gr|ro|hu|jp|xyz|tech|page|gg|fm|ly|blog|news|sm|cloud|test)\b(?:/[^\s«»\"<>]*)?(?!\.?\w)", _I)
 _SITO_SENZA_NOME = re.compile(r"\b(?:sul|nel|dal|del)\s+(?:sito|portale)\s+(?:(?:web|internet|ufficiale)\s+)?(?:dell'|(?:della|dello|delle|degli|dei|del|di)\s+)(?P<chi>[^,.;:!?\n]{2,60}?)(?=\s+(?:e|per|come|dove|poi|passo|grazie)\b|[,;:!?\n]|\.(?:\s|$)|$)|\b(?:su|di|da)\s+(?P<nome>[A-Z][\w&'-]+(?:\s+(?:[A-Z][\w&'-]+|di|del|della|dei)){0,4})")
 _TESTA = re.compile(r"^(?:\W+|(?:ehi|ciao|hey|ok|okay|s[iì](?= (?:ma|per[oò]|e|ok)\b)|no(?= (?:ma|vabb[eè]|per[oò])\b)|vabb[eè]|quindi|non (?:l'|l[oa] )?ho capito|non (?:l[oa] )?so(?! se)|non l[oa] trovo|(?:fammi|metti(?:mi)?) (?:una|la) freccia|nella pagina|allora|senti|scusa|jack|io|tu|noi|per favore|per piacere|adesso|ora|poi|e|ma|che|devo|dovrei|vorrei|voglio|mi serve|ho bisogno di|avrei bisogno di|bisogna|si (?:deve|pu[oò])|posso|sto cercando di|non riesco a|come (?:si fa (?:a|per)|faccio (?:a|per)|posso|si|devo fare per)|"
                     r"dimmi|mi dici|spiegami|mi spieghi|mi (?:puoi|potresti|sai|sapresti) (?:dire|spiegare)|(?:puoi|potresti|sai|sapresti) (?:dirmi|spiegarmi)|(?:volevo )?sapere(?= (?:come|dove))|sai(?= (?:come|dove))|"
@@ -649,6 +649,7 @@ class Vista:
     def __init__(self, pagina: dict | None):
         p = pagina if isinstance(pagina, dict) else {}
         self.pagina, self.url, self.titolo = p, str(p.get("url") or ""), str(p.get("titolo") or "")
+        self.rischi: dict[tuple, str] = {}   # che cosa succede premendo ogni pulsante di questa pagina: lo si chiede tre volte, si conta una
         self.davanti, self.avvisi, self.verifica = str(p.get("davanti") or ""), [str(a) for a in p.get("avvisi") or []], int(p.get("verifica") or 0)   # verifica: «non sono un robot». 2 = la pagina intera, 1 = in un modulo
         self.capo, self.robot, self.cookie = str(p.get("capo") or ""), bool(p.get("robot")), bool(p.get("cookie"))   # il titolo grande; se quel controllo si puo' cerchiare; se quello che sta davanti parla di cookie
         self.voci: list[tuple[int, dict]] = [(int(n), v) for n, v in (p.get("voci") or {}).items() if isinstance(v, dict)]
@@ -812,6 +813,13 @@ def pericolo(v: dict, vista: Vista) -> str:
     """Che cosa succede davvero premendo: paga, elimina, manda, impegna; «tuo» = lo preme l'utente, senza allarmi. "" = niente che non si possa annullare."""
     if v.get("t") not in _SI_CLICCA or not (come := dict.fromkeys(x for x in (letto(v), str(v.get("n") or "")) if x)):
         return ""
+    chi = (v["t"], bool(v.get("d")), *come)
+    if chi not in vista.rischi:
+        vista.rischi[chi] = _pericolo(v, vista, come)
+    return vista.rischi[chi]
+
+
+def _pericolo(v: dict, vista: Vista, come: dict) -> str:
     detti = [rischi.che_rischia(x, str(v["t"]), f"{vista.titolo} {vista.url}", vista.carta, vista.davanti_dice if v.get("d") else "", vista.chiara) for x in come]   # «Chiudi» che nel codice si chiama «Chiudi account»: vale il peggiore
     if rischi.i_patti(vista.davanti if v.get("d") else vista.capo, come):
         detti.append("impegna")
@@ -968,7 +976,7 @@ DICE = {
     "nella mail": "Il sito scrive «{}». Guarda nella posta: l'ultimo passo potrebbe essere lì.",
     "non riuscita": "Qui il sito dice «{}», quindi non è ancora fatta. Riprova, e se lo dice di nuovo chiedi a loro.",
     "fermo": "Va bene, mi fermo qui.",
-    "chiusa": "La pagina non c'è più, quindi mi fermo qui.",
+    "chiusa": "La pagina non c'è più, quindi mi fermo qui.", "pc muto": "Il computer non mi risponde più, quindi mi fermo qui.",
     "pausa": "Mi sono fermato al passo {}, perché è passato un po'. Quando vuoi riprendiamo.",
     "una di queste": "Non sono sicuro di quale sia.",
     "quale": "È una di queste?",
@@ -1936,6 +1944,10 @@ class Guida:
         return self._una(pari)
 
     # -------------------------------------------------------------- scegliere
+    async def scegli(self, vista: Vista) -> list[Passo] | Fine | None:
+        """Il passo deciso dal codice. In una pagina con trecento cose ci vogliono anche due decimi di secondo: intanto il server risponde agli altri."""
+        return await asyncio.to_thread(self.dal_codice, vista) if len(vista.voci) + len(vista.lontane) > 90 else self.dal_codice(vista)
+
     def dal_codice(self, vista: Vista) -> list[Passo] | Fine | None:
         """Il prossimo passo senza chiedere a nessuno. None = qui serve un'AI."""
         if self.scelta_a_mano:   # «Proviamo da «Workspace»»
@@ -2533,7 +2545,7 @@ class Guida:
                     return nuova
                 if nuova:
                     self.vista, prima = nuova, vista
-                    if (passi := self.dal_codice(nuova)) and (isinstance(passi, Fine) or not self._si_gira_in_tondo(passi[0])):
+                    if (passi := await self.scegli(nuova)) and (isinstance(passi, Fine) or not self._si_gira_in_tondo(passi[0])):
                         return passi
                     vista = nuova
                     if nuova.url != prima.url:   # l'AI stava guardando quella di prima
@@ -2999,10 +3011,10 @@ class Guida:
         return list(dict.fromkeys([*(p for p in re.findall(r"[^\W\d_]{4,}", piano(self.obiettivo)) if p not in _VERBI and p not in _VUOTE), *strade.parole_dei_menu(self.strada)]))[:40]
 
     async def guarda(self) -> Vista | Fine:
-        r = await self.mani.usa("vedi", parole_utili=parole_utili(self.obiettivo), voci_utili=self.per_i_menu(), giro=self.da_qui)
+        r = await leggi(self.mani, parole_utili=parole_utili(self.obiettivo), voci_utili=self.per_i_menu(), giro=self.da_qui)
         if r.get("fermato"):
             raise Fermata
-        return Vista(r.get("pagina")) if r.get("ok") else Fine(self.dice("chiusa"), riprende=bool(self.fatti))
+        return Vista(r.get("pagina")) if r.get("ok") else Fine(self.dice("pc muto" if _PC_MUTO.search(str(r.get("errore") or "")) else "chiusa"), riprende=bool(self.fatti or self.ora))
 
     def _lente(self, vista: Vista, p: Passo, cambi: list[str]) -> Passo | None:
         """Ha scritto che cosa cerca e la pagina e' ancora quella: non ha premuto Invio, o li' Invio non basta. Il pulsante che cerca sta accanto al campo (giallozafferano.it, 27/12/2026)."""
@@ -3252,7 +3264,7 @@ class Guida:
                     break
                 passi, self.scelta_pronta = self.scelta_pronta, None
                 if not passi:
-                    passi = (self.arrivata(vista) if da_capo else None) or self.dal_codice(vista)
+                    passi = (self.arrivata(vista) if da_capo else None) or await self.scegli(vista)
                     if not passi or not isinstance(passi, Fine) and self._si_gira_in_tondo(passi[0]):
                         try:
                             passi = await self.dall_ai(vista)
@@ -3337,7 +3349,7 @@ class Guida:
         if isinstance(vista, Fine) or not prima.startswith("http") or prima == vista.url:
             return vista
         self.vista = vista
-        return vista if self.arrivata(vista) or self.dal_codice(vista) else await self._apri(prima)
+        return vista if self.arrivata(vista) or await self.scegli(vista) else await self._apri(prima)
 
     def _si_gira_in_tondo(self, p: Passo) -> bool:
         """Lo stesso passo nella stessa pagina gia' fatto due volte, o premuto due volte per niente: rifarlo non serve."""
@@ -3365,6 +3377,18 @@ class Guida:
         if fine.bottoni:
             return {**fine.bottoni, self.mani.tr(NESSUNA): NESSUNA}
         return {self.mani.tr(RIPRENDI): RIPRENDI, self.mani.tr(NON_ORA): NON_ORA} if fine.riprende else {}
+
+
+_PC_MUTO = re.compile(r"(?i)non ha risposto in tempo|non è (?:raggiungibile|collegato)|è spento|ricollega")
+
+
+async def leggi(mani: "Mani", all_inizio: bool = False, **a) -> dict:
+    """La pagina di adesso. Una lettura che non arriva (il collegamento col PC cade un momento) si rifa' una volta. All'inizio solo se il PC non ha risposto: li' non averne una e' normale."""
+    r = await mani.usa("vedi", **a)
+    if r.get("ok") or any(r.get(k) for k in ("fermato", "spento", "pausa", "da_ricollegare")) or all_inizio and not _PC_MUTO.search(str(r.get("errore") or "")):
+        return r
+    await asyncio.sleep(RIGUARDA)
+    return await mani.usa("vedi", **a)
 
 
 class Fermata(Exception):
