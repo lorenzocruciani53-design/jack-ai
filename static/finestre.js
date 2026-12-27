@@ -146,7 +146,7 @@
     return {
       id,
       titolo: c?.title || "",
-      vuota: numMessaggi === 0 && !inviandoOra && !c?.usata && (!id || chatDaContare !== id),
+      vuota: numMessaggi === 0 && !inviandoOra && !chatUsata(c) && (!id || chatDaContare !== id),
       lavora: /stop|occupato/.test(perId("btn-invia").className),
       privata: !!(c && (c.locked || c.protetta || c.nascosta)),
     };
@@ -972,8 +972,12 @@
       chiudi: async (w, eliminata) => {
         const p = di(w);
         // I file non salvati se ne vanno col riquadro. La pagina principale no: resta sotto, com'e'.
-        if (!eliminata && p && !p.qui && w.JackCode?.daSalvare?.() && !(await w.chiediConferma({ titolo: "Chiudere questa sessione?",
-          testo: "Ha modifiche non salvate: se la chiudi adesso le perdi.", ok: "Chiudi senza salvare", pericolo: true }))) return false;
+        if (!eliminata && p && !p.qui && w.JackCode?.daSalvare?.()) {
+          if (!(await w.chiediConferma({ titolo: "Chiudere questa sessione?",
+            testo: "Ha modifiche non salvate: se la chiudi adesso le perdi.", ok: "Chiudi senza salvare", pericolo: true }))) return false;
+          w.JackCode.consegnato();
+          w.renderizzaConversazioni(); // se c'erano solo quelle adesso e' una sessione vuota (stato, qui sopra), e non resta nell'elenco
+        }
         return chiudi(p, eliminata);
       },
       ingrandisci(w) {

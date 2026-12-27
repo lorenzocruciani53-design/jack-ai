@@ -216,6 +216,61 @@ await vai("A2");
 ver(await finche(() => S.cancellate.includes("N4?")) && !inElenco("N4"), "se il comando non e' partito la sessione vuota sparisce come prima", S.cancellate);
 '''
 
+# ---------------------------------------------------------------- una sessione mai usata, con dentro un file scritto e non salvato
+MAI_USATE = r'''
+const inElenco = (id) => conversazioni.some((c) => c.id === id), cE = (id) => nelMenu().some((x) => x.startsWith(id + ":"));
+const senzaSalvare = async () => { pan.querySelector(".ec-scheda.sporca .ec-scheda-x").click(); await finche(finestra); finestra().querySelector(".btn-confermo").click(); return finche(() => !schede().includes("*")); };
+PROGETTI.push({ id: "s3", name: "Sito", tipo: "codice", code: "progetto", luogo: posto("C:\\Jack Code\\Sito", "progetto") });
+PC.disco.s3 = { "app.js": "uno\n", "stile.css": "body{}\n" };
+await ricaricaElenco();
+await nuovaConversazione("s3");
+await finche(() => JackCode.stato().sessione?.id === "s3");
+await menu("File");
+ver(await apriFile("app.js") && !cE("N1"), "aperto un file e basta, la sessione non e' ancora nel menu", nelMenu());
+batti("mezz'ora di lavoro\n");
+ver(cE("N1"), "scritto qualcosa si', anche se non e' salvato", nelMenu());
+await vai("B");
+await pausa(300);
+ver(inElenco("N1") && cE("N1") && !S.cancellate.length, "aprendone un'altra resta", [nelMenu(), S.cancellate]);
+ver(document.body.classList.contains("file-da-salvare") && chiediDiUscire(), "la pagina non si ricarica da sola, e chiudendola si chiede");
+await vai("N1");
+ver(await finche(() => schede() === "app.js*!") && casella.value === "uno\nmezz'ora di lavoro\n", "tornandoci c'e' quello che avevi scritto", [schede(), casella.value]);
+await JackCode.apriHome();
+await pausa(300);
+ver(inElenco("N1") && !S.cancellate.length, "resta anche andando alla schermata iniziale", S.cancellate);
+
+await vai("N1");
+await nuovaConversazione("s3");
+ver(conversazioneAttivaId === "N2" && !cE("N2"), "«Nuova sessione» nello stesso progetto ne apre una nuova", [conversazioneAttivaId, nelMenu()]);
+await vai("N1");
+ver(await finche(() => S.cancellate.join() === "N2?") && inElenco("N1"), "e quella dove non hai toccato niente sparisce, come sempre", S.cancellate);
+ver(await senzaSalvare() && !cE("N1"), "chiuso il file senza salvare la sessione e' di nuovo vuota", nelMenu());
+await vai("B");
+ver(await finche(() => S.cancellate.join() === "N2?,N1?") && !chiediDiUscire(), "e se ne va anche lei", S.cancellate);
+
+// ---- una temporanea: con la chat se ne andrebbe anche la copia sul PC
+let buttate = 0;
+S.su["/api/code/temporanea/butta"] = () => { buttate++; return J({ ok: true }); };
+S.su["/api/temporanee/chiudi"] = () => J({ ok: true });
+PROGETTI.push({ id: "t1", name: "Negozio", tipo: "codice", code: "cartella", temporaneo: true, copia: "C:\\Negozio", luogo: posto("C:\\copie\\t1") });
+PC.disco.t1 = { "listino.csv": "pane;1\n" }; PC.mod.t1 = ["listino.csv"];
+await ricaricaElenco();
+await JackTemporanee.apriVuota({ progetto: "t1" });
+await finche(() => JackCode.stato().sessione?.id === "t1");
+const tmp = conversazioneAttivaId;
+await menu("File");
+await apriFile("listino.csv");
+batti("uova;3\n");
+await vai("B");
+await pausa(500);
+ver(!buttate && cE(tmp) && chiediDiUscire(), "una temporanea con qualcosa di non salvato resta, con la sua copia", [buttate, nelMenu()]);
+await apriConversazione(tmp);
+ver(await finche(() => schede() === "listino.csv*!") && casella.value === "pane;1\nuova;3\n", "e tornandoci c'e' tutto", [schede(), casella.value]);
+await senzaSalvare();
+await vai("B");
+ver(await finche(() => buttate === 1) && !cE(tmp), "chiuso senza salvare, mai usata: se ne va con la copia", [buttate, nelMenu()]);
+'''
+
 # ---------------------------------------------------------------- F2: l'anteprima segue i file senza coprire niente
 ANTEPRIMA = r'''
 const cornice = pan.querySelector(".pp-anteprima iframe"), segno = () => uno("#btn-pannello-pc").classList.contains("novita-file"), testoVuoto = () => pan.querySelector(".pp-anteprima .pp-vuoto").textContent;
@@ -1208,7 +1263,7 @@ S.arriva({ t: "risveglio", c: conversazioneAttivaId });
 ver(await finche(() => albero().includes("registro.txt")), "e quando finisce un programma che Jack aveva lasciato acceso", albero());
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("annulla", ANNULLA), ("vecchi", VECCHI), ("esegui", ESEGUI), ("comandi", COMANDI)]
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("mai toccate", MAI_USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("annulla", ANNULLA), ("vecchi", VECCHI), ("esegui", ESEGUI), ("comandi", COMANDI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

@@ -823,7 +823,7 @@
   const tipoCode = (p) => p.code || (p.luogo ? (p.luogo.tipo || "cartella") : "sessione");
 
   // Aperta e ancora mai usata: nel menu comparira' col primo messaggio, il primo file o il primo comando.
-  const appenaAperta = (c) => c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra && !c.usata;
+  const appenaAperta = (c) => c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra && !chatUsata(c);
 
   // Il menu di Code, come quello della chat ma senza blocchi: «Nessuna cartella» (le sessioni
   // normali), poi le cartelle scelte da te, poi i Progetti.
@@ -2255,7 +2255,7 @@
   const btnFinestra = vistaCodice.querySelector(".ec-finestra");
   let cartelleEd = new Map();     // cartella -> voci
   let aperteEd = new Set([""]);    // cartelle aperte nell'albero
-  let fileEd = new Map();          // percorso -> {testo, salvato, impronta, sparito} (impronta: la versione che hai aperto; sparito: sul PC non c'e' piu')
+  let fileEd = new Map();          // percorso -> {testo, salvato, impronta, sparito, chat} (impronta: la versione che hai aperto; sparito: sul PC non c'e' piu'; chat: dove ci hai scritto)
   let ordineEd = [];               // schede aperte
   let postiEd = new Map();         // percorso -> dov'eri: [testo, inizio e fine della selezione, scorrimento]
   let scorsoEd = [0, 0];           // lo scorrimento della casella: con File nascosto lei non lo dice e non lo cambia, si rimette quando torna davanti
@@ -2263,6 +2263,7 @@
   let attivoEd = "";
   let sessioneEd = null;
   let timerColoriEd = 0, timerAlberoEd = 0;
+  let consegnatoEd = false;        // il non salvato di questo riquadro non e' piu' suo: l'ha preso la pagina che va al suo posto, o hai scelto di perderlo
   const nonSalvato = (f) => !!f && f.testo !== f.salvato;
   const sporco = (p) => nonSalvato(fileEd.get(p));
   const chiamaEditor = (azione, extra = {}) => api("/api/code/editor", { json: { progetto: sessione.id, azione, ...extra } });
@@ -2282,10 +2283,13 @@
   const segnaScorsoEd = () => { if (aperto() && vista === "codice") scorsoEd = [edTesto.scrollTop, edTesto.scrollLeft]; };
   const scorriEd = (dove) => { [edTesto.scrollTop, edTesto.scrollLeft] = scorsoEd = dove; sincronizzaEd(); };
   // Qualcosa di scritto e non salvato, qui o in un'altra sessione. Quelle eliminate non contano: la domanda tornerebbe per sempre.
-  const daSalvareEd = () => [[sessioneEd, fileEd], ...[...daParteEd].map(([id, x]) => [id, x.file])]
-    .some(([id, file]) => [...file.values()].some(nonSalvato) && conversazioni.some((c) => c.project_id === id));
+  // di: solo quello scritto in quella chat, o in una che non c'e' piu' (senno' non lo terrebbe nessuno).
+  const daSalvareEd = (di) => !consegnatoEd && [[sessioneEd, fileEd], ...[...daParteEd].map(([id, x]) => [id, x.file])].some(([id, file]) => (!di || di.project_id === id)
+    && [...file.values()].some((f) => nonSalvato(f) && (!di || f.chat === di.id || !conversazioni.some((c) => c.id === f.chat))) && conversazioni.some((c) => c.project_id === id));
   // La pagina non si ricarica da sola (app-nuova.js, finestre.js) finche' c'e' qualcosa da salvare.
   const segnaDaSalvare = () => document.body.classList.toggle("file-da-salvare", daSalvareEd());
+  // Una sessione senza messaggi con qualcosa da salvare non e' vuota (chatUsata in chat-base.js): il menu si ridisegna quando comincia, e quando smette.
+  const nelMenuEd = () => { if (conversazioneAttivaId && numMessaggi === 0) renderizzaConversazioni(); };
 
   function azzeraEditor() {
     mettiDaParteEd();
@@ -2445,7 +2449,7 @@
     if (!p) return;
     if (!sessione && !(await sessioneDaPannello(p.replace(/\.[^./]+$/, ""), "codice"))) return;
     if (fileEd.has(p)) { apriFileEd(p); return; }
-    fileEd.set(p, { testo: "", salvato: null, impronta: "" });
+    fileEd.set(p, { testo: "", salvato: null, impronta: "", chat: conversazioneAttivaId });
     if (!ordineEd.includes(p)) ordineEd.push(p);
     mostraFileEd(p);
     edTesto.focus({ preventScroll: true });
@@ -2587,6 +2591,7 @@
     ordineEd = ordineEd.filter((x) => x !== p);
     fileEd.delete(p);
     postiEd.delete(p);
+    nelMenuEd();
     if (attivoEd !== p) { segnaDaSalvare(); disegnaSchedeEd(); return; }
     const accanto = ordineEd.at(-1) || "";
     mostraFileEd(accanto);
@@ -2681,12 +2686,13 @@
 
   edTesto.addEventListener("input", () => {
     if (!attivoEd) return;
-    const eraPulito = !sporco(attivoEd);
-    fileEd.get(attivoEd).testo = edTesto.value;
+    const f = fileEd.get(attivoEd), eraPulito = !nonSalvato(f);
+    f.testo = edTesto.value;
+    f.chat = conversazioneAttivaId;
     cancelAnimationFrame(timerColoriEd);
     timerColoriEd = requestAnimationFrame(coloraEd);
     statoEd();
-    if (eraPulito === sporco(attivoEd)) { disegnaSchedeEd(); disegnaAlbero(); }
+    if (eraPulito === sporco(attivoEd)) { disegnaSchedeEd(); disegnaAlbero(); nelMenuEd(); }
   });
   edTesto.addEventListener("scroll", sincronizzaEd, { passive: true });
   for (const ev of ["keyup", "click"]) edTesto.addEventListener(ev, statoEd);
@@ -2712,10 +2718,7 @@
     if (e.defaultPrevented) return;
     if (vista === "codice" && aperto() && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); salvaEd(); }
   });
-  let consegnatoEd = false; // le ha gia' la pagina che prende il posto di questo riquadro
-  window.addEventListener("beforeunload", (e) => {
-    if (!consegnatoEd && daSalvareEd()) { e.preventDefault(); e.returnValue = ""; }
-  });
+  window.addEventListener("beforeunload", (e) => { if (daSalvareEd()) { e.preventDefault(); e.returnValue = ""; } });
 
   // Come si avvia un file, dall'estensione. Le pagine web si aprono nell'Anteprima. Su Mac e Linux «python» di solito non c'e': c'e' «python3».
   const suWindows = () => /\\|^[a-z]:/i.test(sessione?.luogo?.cartella || "");
@@ -3004,7 +3007,7 @@
     },
     inviaDaCapo: () => { if (!home) entraHome(); form.requestSubmit(); },
     cambiata: sessioneCambiata,
-    // Per i riquadri accanto (finestre.js): i file non salvati di quello che si chiude.
+    // Per i riquadri accanto (finestre.js): i file non salvati di quello che si chiude. daSalvare(c): quelli di una chat sola (chatUsata).
     daSalvare: daSalvareEd, portaVia: portaViaEd, rimetti: rimettiEd, consegnato: () => { consegnatoEd = true; },
     stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }),
   };

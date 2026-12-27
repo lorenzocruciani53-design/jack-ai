@@ -220,7 +220,7 @@ async function scartaVuotaAttiva(dopoId) {
   // (toccando in fretta una chat dopo l'altra, quella che stava ancora arrivando sembrava vuota e spariva dal menu)
   if (!id || id === dopoId || numMessaggi !== 0 || inviandoOra || id === chatDaContare) return;
   const conv = conversazioni.find((c) => c.id === id);
-  if (!conv || conv.usata) return;
+  if (!conv || chatUsata(conv)) return;
   conversazioni = conversazioni.filter((c) => c.id !== id);
   conversazioneAttivaId = null;
   try {
@@ -477,7 +477,7 @@ async function nuovaConversazione(projectId) {
     return chatNascente.arrivo;
   }
   // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
-  if (attiva && !attiva.temporanea && !attiva.usata && numMessaggi === 0 && chatDaContare !== attiva.id && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
+  if (attiva && !attiva.temporanea && !chatUsata(attiva) && numMessaggi === 0 && chatDaContare !== attiva.id && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
     if (isMobile()) chiudiSidebar();
     inputEl.focus();
     return;

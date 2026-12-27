@@ -389,7 +389,7 @@ function renderizzaConversazioni(forza = false) {
   const temporanee = [];
   for (const c of conversazioni) {
     // La chat appena aperta e ancora vuota non va in elenco (comparira' col primo messaggio).
-    if ((c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra && !c.usata) || window.JackFinestre?.vuota(c.id)) continue;
+    if ((c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra && !chatUsata(c)) || window.JackFinestre?.vuota(c.id)) continue;
     if (c.temporanea) { if (chatDiCodice(c) === APP_CODE) temporanee.push(c); continue; }
     if (c.archived) continue; // le archiviate stanno in Impostazioni > Chat
     if (chatDiCodice(c)) continue; // le sessioni di Jack Code stanno nella sua app (/code)

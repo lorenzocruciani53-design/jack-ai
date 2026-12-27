@@ -191,9 +191,10 @@ async def main():
         chk("e senza finestre del browser", not dialoghi, dialoghi)
 
         # ---- Una sessione usata solo dal pannello, in un riquadro: chiudendolo resta nel menu, una mai usata no
-        usata, mai = (storage.crea_conversazione(U, P2)["id"] for _ in range(2))
+        usata, mai, scritta = (storage.crea_conversazione(U, P2)["id"] for _ in range(3))
         await apri(f"/code?c={UNO}")
-        for quale in (usata, mai):
+        nelMenu = "[...document.querySelectorAll('.voce-conversazione')].map((v) => v.dataset.id + ' ' + v.querySelector('.titolo-conv').textContent)"
+        for quale in (usata, mai, scritta):
             await s.valuta(f"JackFinestre.accanto(conversazioni.find((c) => c.id === {json.dumps(quale)})); 1")
             await s.finche("f() !== window && f().JackCode?.stato().sessione", 25)
             await asyncio.sleep(0.8)
@@ -204,12 +205,22 @@ async def main():
                 await s.finche("testo(f()).value.startsWith('print(1)')")
                 await s.valuta("scriviDi(f(), '# due\\n'); testo(f()).dispatchEvent(new (f().KeyboardEvent)('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })); 1")
                 await s.finche("schedeDi(f()) === 'main.py'")
+            if quale == scritta:
+                await s.valuta("menuDi(f(), 'File')")
+                await s.finche("[...f().document.querySelectorAll('#pannello-pc .ec-voce')].some((b) => b.title === 'main.py')")
+                await s.valuta("apriDi(f(), 'main.py'); 1")
+                await s.finche("testo(f()).value.startsWith('print(1)')")
+                await s.valuta("scriviDi(f(), '# tre\\n'); 1")
+                chk("in un riquadro una sessione con qualcosa di non salvato e' nel menu", await s.finche(nelMenu + f".some((x) => x.startsWith({json.dumps(scritta)}))"), await s.valuta(nelMenu))
             await s.valuta("chiudiDi(f()); 1")
+            if quale == scritta:
+                await s.finche("domanda(f())")
+                await s.valuta("rispondi(f(), true); 1")
             await s.finche("f() === window")
         await asyncio.sleep(1)
-        nelMenu = "[...document.querySelectorAll('.voce-conversazione')].map((v) => v.dataset.id + ' ' + v.querySelector('.titolo-conv').textContent)"
         chk("un riquadro dove hai salvato un file: la sessione resta nel menu, col suo nome", f"{usata} main.py" in await s.valuta(nelMenu), await s.valuta(nelMenu))
         chk("una mai usata sparisce", not storage.ottieni_conversazione(U, mai) and storage.ottieni_conversazione(U, usata))
+        chk("anche quella chiusa senza salvare", not storage.ottieni_conversazione(U, scritta) and scritta not in str(await s.valuta(nelMenu)), await s.valuta(nelMenu))
 
         # ---- In un riquadro si passa a un'altra chat della stessa cartella: il numero delle modifiche e' il suo
         con, senza = chat("con", P2), chat("senza", P2)
