@@ -58,7 +58,7 @@ _MEDIA = [re.compile(r, _I) for r in (
 _COME_SI_FA = re.compile(r"\b(?:come\s+(?:si\s+(?:fa\s+(?:a|per)\s+)?|faccio\s+(?:a|per)\s+|posso\s+(?:fare\s+(?:a|per)\s+)?|devo\s+fare\s+(?:a|per)\s+|(?:cambi|modific|attiv|disattiv|cancell|elimin|disd|crear|aggiun|aggiorn|scaric|recuper|reimpost|colleg)\w*|creo\b)|dove\s+(?:trovo|si\s+trova(?:no)?|posso\s+trovare|vedo|sta(?:nno)?|sono|[eè])\s|"
                          r"how\s+(?:do|can|should)\s+i\s|how\s+to\s|where\s+(?:do|can)\s+i\s+(?:find|see|change)\s|c[oó]mo\s+(?:puedo|hago\s+para|se|cambio)\s|d[oó]nde\s+(?:encuentro|est[aá]n?|puedo)\s|comment\s+(?:je|puis-je|faire\s+pour)\s|o[uù]\s+(?:trouver|est|puis-je)\s|wie\s+(?:kann|mache|[aä]ndere)\s+ich\s|wo\s+finde\s+ich\s|como\s+(?:eu\s+|posso\s+|fa[cç]o\s+para\s+)|onde\s+(?:encontro|fica|est[aá])\s)", _I)
 _BOTTONE = re.compile(r"^\s*mostrami dove cliccare\b\s*:?\s*", _I)
-MOSTRAMI, RIPRENDI = "Mostrami dove cliccare", "Riprendi la guida"
+MOSTRAMI, RIPRENDI, NON_ORA, NESSUNA = "Mostrami dove cliccare", "Riprendi la guida", "Non ora", "Nessuna di queste"   # i pulsanti sotto la risposta
 _RIPRENDI = re.compile(r"^\W*(?:riprend(?:i|iamo|ere)|continua|ricomincia|andiamo avanti con)(?:\s+(?:con\s+)?(?:la\s+)?guida|\s+da\s+(?:qui|dove\s+eravamo)(?:\s+rimasti)?)?\W*$", _I)
 _PROVIAMO = re.compile(r"^\W*proviamo (?:da|con)\s+[«\"“](?P<nome>.{1,90})[»\"”]\W*$", _I)
 _LASCIA = re.compile(r"^\W*(?:no|niente|lascia (?:stare|perdere)|basta|annulla|non importa|fa niente|ci ho ripensato|no grazie)\b", _I)
@@ -109,7 +109,7 @@ _INFINITO = re.compile(r"^(?:\w+(?:are|ere|ire|rre|arsi|ersi|irsi|armi|ermi|irmi
 
 @dataclass(slots=True)
 class Richiesta:
-    """Che cosa ha chiesto. modo: guida (si comincia), offri (si risponde, col pulsante in fondo), sito (manca quale), cosa (manca che cosa vuole fare), truffa, riprendi, proviamo."""
+    """Che cosa ha chiesto. modo: guida (si comincia), offri (si risponde, col pulsante in fondo), cosa (manca che cosa vuole fare), truffa, riprendi, proviamo, dopo (non ora), nessuna (di quelle proposte)."""
     modo: str
     obiettivo: str = ""
     sito: str = ""
@@ -119,6 +119,7 @@ class Richiesta:
     nome: str = ""
     poi: str = ""           # «…e poi mettila nel progetto»: quello che deve fare Jack quando la guida e' finita
     seconda: str = ""       # «…e poi l'email»: un'altra cosa da far vedere, subito dopo
+    forse: bool = False     # «fammi vedere come si fa il login»: lo direbbe anche di un programma che sta scrivendo
 
 
 def _via(testo: str, *pezzi: tuple[int, int]) -> str:
@@ -206,7 +207,7 @@ def _capita(t: str, forti: list, medie: list, come) -> Richiesta | None:
     if cerca and (conosciuta or di_sito):
         return Richiesta("guida", ob, nome, "", cerca)
     if medie:
-        return Richiesta("guida", ob, se_aperta=True) if conosciuta or di_sito or _QUI.search(t) else None
+        return Richiesta("guida", ob, se_aperta=True, forse=True) if conosciuta or di_sito or _QUI.search(t) else None
     chiama_solo = re.search(r"(?i)guid|accompagn|segui|aiut", t[pezzi[0][0]:pezzi[0][1]])
     if not chiama_solo:   # «dove clicco?», «quale pulsante premo per salvare?»: parla di quello che ha davanti
         return Richiesta("guida" if ob else "cosa", ob, se_aperta=True)
@@ -382,21 +383,20 @@ class Fine:
     bene: bool = False
     nella_pagina: str = ""   # «Fatto» che si vede un attimo nella pagina
     domanda: str = ""
-    bottoni: list = field(default_factory=list)
+    bottoni: dict = field(default_factory=dict)
     riprende: bool = False   # si puo' riprendere da qui
     ai: bool = False         # non ce l'ha fatta la guida: risponde l'AI, a parole
 
 
 @dataclass
 class Mani:
-    """Quello che la guida puo' fare fuori di qui. usa: l'azione browser_guida sul PC. apri: un indirizzo, o parole da cercare ("" = aperto, se no perche' no). fallo: il gesto lo fa Jack ("" = fatto).
-    ai: una riga da un'AI svelta. dire: la riga che si aggiorna in chat. tr: la frase nella lingua dell'utente."""
+    """Quello che la guida puo' fare fuori di qui. usa: l'azione browser_guida sul PC. apri: un indirizzo, o parole da cercare ("" = aperto, «quale» = nei risultati nessuno e' sicuro, «fermato», altro = non si apre).
+    fallo: il gesto lo fa Jack ("" = fatto, «fermato», altro = non riuscito). ai: una riga da un'AI svelta. dire: la riga che si aggiorna in chat. tr: la frase nella lingua dell'utente."""
     usa: Callable[..., Awaitable[dict]]
     apri: Callable[[str], Awaitable[str]]
     fallo: Callable[[Passo], Awaitable[str]]
     ai: Callable[[list], Awaitable[str]]
     dire: Callable[[str], None] = lambda testo: None
-    scrivi: Callable[[str], None] = lambda testo: None
     tr: Callable[..., str] = lambda frase, *valori: re.sub(r"\{\}", lambda _: str(next(it, "")), frase) if (it := iter(valori)) else frase
 
 
@@ -424,7 +424,8 @@ DICE = {
     "cosa su": "Che cosa vuoi fare su {}? Dimmelo con parole tue, e ti faccio vedere dove cliccare.",
     "truffa": "Fermati un attimo: potrebbe essere una truffa. Una banca, le Poste o un tecnico vero non chiamano per farti cliccare, scrivere password o leggere codici.\n\nRiattacca, e chiama tu il numero scritto sulla carta o sul sito ufficiale. Se hai già detto un codice o una password, chiama subito la banca e fai bloccare la carta.",
     "apro": "Apro {}…",
-    "non si apre": "Non sono riuscito ad aprire il sito: {}",
+    "non si apre": "Non sono riuscito ad aprire il sito. Aprilo tu nel Browser, e poi tocca «{}».",
+    "quale sito": "Non sono sicuro di quale sia il sito giusto di {}, e non voglio mandarti su quello sbagliato. Aprilo tu nel Browser, e poi tocca «{}».",
     "seguila": "Segui il riquadro colorato nella pagina.",
     "sito dice": "Fatto: il sito dice «{}».",
     "ecco": "Ecco: sei in «{}».",
@@ -443,7 +444,9 @@ DICE = {
     "i passi": "Per la prossima volta, i passi sono questi:",
     "fin qui": "I passi fatti fin qui:",
     "niente da riprendere": "Non ho una guida da riprendere: dimmi che cosa vuoi fare e su quale sito, e ricominciamo.",
-    "riprendo": "Quando vuoi",
+    "dopo": "Va bene. Quando vuoi riprendere, scrivimi «{}».",
+    "vuoi vederlo": "Vuoi vederlo nella pagina?",
+    "guarda li": "Guarda lo schermo di {}: ti faccio vedere lì dove cliccare.",
     "gia dentro": "Sei già dentro: l'accesso qui è fatto.",
     "e qui": "È {}: te l'ho rimesso davanti.", "e li": "Te l'ho rimesso davanti: è quello col riquadro colorato.", "non si vede": "In questo momento non lo vedo nemmeno io: guardo di nuovo la pagina.",
     "solo tu": "Questo lo devi fare tu: è una cosa tua, e io non la tocco.", "non prima": "Siamo all'inizio: non c'è una pagina a cui tornare.",
@@ -482,7 +485,7 @@ ISTRUZIONI = (
 _LINGUE = {"it": "italiano", "en": "inglese", "es": "spagnolo", "fr": "francese", "de": "tedesco", "pt": "portoghese"}
 
 
-def _senza_numeri(testo: str) -> str:
+def senza_numeri(testo: str) -> str:
     """Quello che va a chi sceglie il passo: senza email, conti, numeri lunghi."""
     t = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "(email)", testo)
     return re.sub(r"\b[A-Z]{2}\d{2}[A-Z0-9 ]{10,30}\b|\b\d[\d .-]{4,}\d\b", "(numero)", t)
@@ -501,7 +504,7 @@ def elenco_per_ai(vista: Vista, massimo: int = 45) -> list[tuple[int, str]]:
         parole = len(nome.split())
         note = [str(v.get("t") or ""), *([f"nella riga «{corto(v['g'], 40)}»"] if v.get("g") else []), *([v["s"]] if v.get("s") else []), *([v["dove"]] if v.get("dove") and v["dove"] != "più giù" else [])]
         mostra = f" [si legge «{corto(v['l'], 40)}»]" if v.get("l") else ""
-        righe.append((parole > 7, v.get("dove") == "più giù" and v.get("t") not in _CAMPI, ordine, n, f"{n}. {_senza_numeri(nome)}{mostra} ({_senza_numeri(', '.join(note))})"))
+        righe.append((parole > 7, v.get("dove") == "più giù" and v.get("t") not in _CAMPI, ordine, n, f"{n}. {senza_numeri(nome)}{mostra} ({senza_numeri(', '.join(note))})"))
     scelte = sorted(righe)[:massimo]
     return [(n, r) for _a, _b, _o, n, r in sorted(scelte, key=lambda x: x[2])]
 
@@ -568,7 +571,7 @@ def somiglia(obiettivo: str, v: dict) -> float:
 
 # ------------------------------------------------------------------ la guida
 _IN_CORSO: dict[tuple, "Guida"] = {}     # (utente, chat) -> quella che si sta seguendo adesso
-_SOSPESE: dict[tuple, tuple] = {}        # (utente, chat) -> (quando, che cosa si aspetta, richiesta, guida)
+_SOSPESE: dict[tuple, tuple] = {}        # (utente, chat) -> (quando, che cosa si aspetta, richiesta, guida, i pulsanti sotto la risposta)
 
 
 def in_corso(chi: tuple) -> "Guida | None":
@@ -577,26 +580,48 @@ def in_corso(chi: tuple) -> "Guida | None":
 
 def di_prima(chi: tuple) -> "Guida | None":
     """La guida rimasta a meta', per riprendere dai suoi passi."""
-    return (_SOSPESE.get(chi) or (0, "", None, None))[3]
+    return _di_prima(chi)[3]
 
 
-def sospendi(chi: tuple, aspetta: str, richiesta: Richiesta, guida: "Guida | None" = None) -> None:
+def in_sospeso(chi: tuple) -> str:
+    """Che cosa si aspetta da lui: sito, cosa, offerta, guida. "" = niente."""
+    return _di_prima(chi)[1]
+
+
+def come_regola(quale: str) -> str:
+    """Una frase della chat, da riconoscere rileggendola: {} puo' essere qualunque cosa."""
+    return ".{1,80}".join(re.escape(x) for x in DICE[quale].split("{}"))
+
+
+def _di_prima(chi: tuple) -> tuple:
+    s = _SOSPESE.get(chi)
+    return s if s and time.time() - s[0] <= RICORDA else (0, "", None, None, {})
+
+
+def sospendi(chi: tuple, aspetta: str, richiesta: Richiesta, guida: "Guida | None" = None, pulsanti: dict | None = None) -> None:
     adesso = time.time()
     for k in [k for k, v in _SOSPESE.items() if adesso - v[0] > RICORDA]:
         _SOSPESE.pop(k, None)
-    _SOSPESE[chi] = (adesso, aspetta, richiesta, guida)
+    _SOSPESE[chi] = (adesso, aspetta, richiesta, guida, pulsanti or {})
+
+
+def dimentica(chi: tuple) -> None:
+    _SOSPESE.pop(chi, None)
 
 
 def riprendi(chi: tuple, testo) -> Richiesta | None:
     """Quello che ha scritto risponde a una guida rimasta a meta'? («su Netflix», «cambiare la foto», «Riprendi la guida», «Proviamo da «Workspace»»)"""
-    quando, aspetta, prima, guida = _SOSPESE.get(chi) or (0, "", None, None)
+    if not isinstance(testo, str) or len(testo) > 1500:
+        return None
+    _quando, aspetta, prima, _guida, pulsanti = _di_prima(chi)
+    testo = pulsanti.get(" ".join(testo.split()), testo)   # toccati in un'altra lingua
     detto = chiede(testo)
     if detto and detto.modo in ("riprendi", "proviamo"):
-        if not prima or time.time() - quando > RICORDA:
-            return detto if detto.modo == "riprendi" else None
-        return replace(prima, modo=detto.modo, nome=detto.nome)
-    if not prima or time.time() - quando > RICORDA or not isinstance(testo, str) or len(testo) > 200:
+        return replace(prima, modo=detto.modo, nome=detto.nome) if prima else detto
+    if not prima or len(testo) > 200:
         return None
+    if aspetta == "guida" and testo.strip() in (NON_ORA, NESSUNA):
+        return replace(prima, modo="dopo" if testo.strip() == NON_ORA else "nessuna")
     if _LASCIA.match(testo.strip()):
         _SOSPESE.pop(chi, None)
         return None
@@ -616,9 +641,10 @@ def riprendi(chi: tuple, testo) -> Richiesta | None:
 
 # Quello che si scrive in chat mentre la guida aspetta.
 _PAROLE = (
-    ("aspetta", re.compile(r"^\W*(?:aspett\w*(?: (?:un|solo un)? ?(?:attimo|momento|secondo|minuto|po))?|(?:un|solo un) (?:attimo|momento|secondo|minuto)|sto (?:scrivendo|cercando|facendo|guardando).{0,24}|ci sono quasi|wait|one (?:sec|second|moment))\W*$", _I)),
+    ("aspetta", re.compile(r"^\W*(?:(?:aspett\w*(?: (?:un|solo un)? ?(?:attimo|momento|secondo|minuto|po))?|(?:un|solo un|dammi un) (?:attimo|momento|secondo|minuto|attimino))(?:[ ,]+(?:che (?!cos)|sto |devo |vado |cerco |prendo |arrivo|mi )[^?]{0,50})?|"
+                           r"(?:sto|devo) (?:scriv|cerc|facend|guard|prend|trov)\w+[^?]{0,40}|ci sono quasi|wait|one (?:sec|second|moment))\W*$", _I)),
     ("basta", re.compile(r"^\W*(?:basta|stop|ferma(?:ti|la|re)?|smetti(?:la)?|chiudi(?:la)?|esci|annulla|lascia (?:stare|perdere)|non (?:mi )?serve piu|ho finito|enough|quit|cancel)(?: (?:la guida|cosi|qui|tutto))?\W*$", _I)),
-    ("trova", re.compile(r"^\W*(?:(?:ma )?(?:non (?:lo|la|li|le|c'e|ci|riesco a) ?(?:trov\w+|ved\w+|vederlo|trovarlo)?.{0,14}|dov'?e.{0,14}|dove\??|quale\??|non c'e.{0,14}|dove sta.{0,10})|where.{0,14}|i can'?t (?:see|find) it)\W*$", _I)),
+    ("trova", re.compile(r"^\W*(?:(?:ma )?(?:non (?:lo|la|li|le|c'e|ci|riesco a) ?(?:trov\w+|ved\w+|vederlo|trovarlo)?.{0,14}|non (?:vedo|trovo)\b.{0,28}|dov'?e.{0,14}|dove\??|qual(?:e|'?e)?\??|non c'e.{0,14}|dove sta.{0,10}|(?:dove|quale|(?:che )?cosa) (?:devo |bisogna )?(?:clicc|prem|schiacci|tocc|fa(?:re|ccio)\b)\w*(?: (?:adesso|ora|qui))?|(?:e |il (?:riquadro|rettangolo) e )?sparito.{0,14}|mi sono pers[oa]|non capisco(?: dove.{0,24}| quale.{0,24})?)|where.{0,14}|i can'?t (?:see|find) it)\W*$", _I)),
     ("indietro", re.compile(r"^\W*(?:torna(?:re)? indietro|indietro|torniamo indietro|(?:ho )?sbagliat[oa](?: (?:pagina|pulsante|clic))?|go back|back)\W*$", _I)),
     ("fallo", re.compile(r"^\W*(?:fallo tu|fai tu|clicca(?:lo|ci)? tu|premi(?:lo)? tu|puoi farlo tu\??|pensaci tu|fallo te|you do it|do it for me)\W*$", _I)),
     ("fatto", re.compile(r"^\W*(?:(?:ok|si|ecco|perfetto)?[ ,]*(?:fatto|cliccato|ho (?:cliccato|premuto|fatto|scritto|messo)(?: (?:li|qui|tutto))?|ci sono|avanti|vai avanti|e adesso\??|e ora\??|poi\??|prossimo|continua|andiamo avanti|sono entrat[oa]|sono dentro)|ok|okay|done|next|go on)\W*$", _I)),
@@ -649,6 +675,7 @@ class Guida:
         self.mani, self.r, self.lingua, self.chi, self.solo_guarda = mani, richiesta, lingua, chi, piano_solo
         self.obiettivo, self.strada = richiesta.obiettivo, strade.strada(richiesta.obiettivo)
         self.fatti: list[Passo] = []
+        self.da_qui = 0                       # i passi fatti prima di qui sono di un altro giro («torna indietro», riprendere, la seconda cosa): si possono rifare
         self.entrato = False                  # ha gia' fatto l'accesso in questa guida
         self.accesso_mandato = False
         self.rifiuti = self.tentativi = self.errori = 0
@@ -668,8 +695,10 @@ class Guida:
         self.prima_di_deviare: tuple | None = None
         self.da_quando = time.monotonic()
         self.gia_vista = gia_vista            # la pagina che ha davanti, se si e' appena guardata
+        self.torna_a = prima.vista.url if prima and prima.vista.url.startswith("http") else ""
         if prima:                             # «Riprendi la guida»: i passi gia' fatti restano, e si sa gia' dove non si passa
             self.fatti, self.entrato, self.vani, self.da_evitare, self.prima_url = list(prima.fatti), prima.entrato, set(prima.vani), list(prima.da_evitare), prima.prima_url
+            self.da_qui = len(self.fatti)
         self.gia: dict[tuple, int] = {}       # quante volte si e' gia' fatto lo stesso passo nella stessa pagina
 
     # -------------------------------------------------------------- le frasi
@@ -856,7 +885,7 @@ class Guida:
         """Il pulsante piu' vicino all'obiettivo fra quelli da cui si passa di solito: (numero, cosa, a che punto della strada)."""
         if not self.strada:
             return None
-        gia = {(p.url, piano(p.nome)) for p in self.fatti if p.fai == "clicca"}
+        gia = {(p.url, piano(p.nome)) for p in self.fatti[self.da_qui:] if p.fai == "clicca"}
         for quanto, livello in enumerate(self.strada.livelli):
             trovati = [(n, v) for n, v in vista.voci if self._buona(n, v, vista) and (vista.url, piano(v.get("n"))) not in gia and any(len(x) <= 60 and livello.match(x) for x in nomi(v))]
             if trovati:
@@ -866,7 +895,7 @@ class Guida:
 
     def dal_nome(self, vista: Vista) -> tuple[int, dict] | None:
         """La cosa che si chiama proprio come quello che si cerca: «vedere le bollette» → «Bollette»."""
-        gia = {(p.url, piano(p.nome)) for p in self.fatti if p.fai == "clicca"}
+        gia = {(p.url, piano(p.nome)) for p in self.fatti[self.da_qui:] if p.fai == "clicca"}
         punti = [(somiglia(self.obiettivo, v), n, v) for n, v in vista.voci if self._buona(n, v, vista) and (vista.url, piano(v.get("n"))) not in gia]
         punti = [x for x in punti if x[0] >= .75]
         if not punti:
@@ -957,7 +986,7 @@ class Guida:
         except (TypeError, ValueError):
             numero = 0
         nome, v = pc_pagina.nome_pulito(str(r.get("nome") or "")), vista.di(numero)
-        uguale = lambda x: any(_stesso(y, nome) for y in (str(x.get("n") or ""), str(x.get("l") or ""), _senza_numeri(str(x.get("n") or ""))) if y)  # noqa: E731
+        uguale = lambda x: any(_stesso(y, nome) for y in (str(x.get("n") or ""), str(x.get("l") or ""), senza_numeri(str(x.get("n") or ""))) if y)  # noqa: E731
         if v and nome and uguale(v):
             return numero, v
         col_nome = [(n, x) for n, x in vista.voci if nome and uguale(x)]
@@ -969,8 +998,8 @@ class Guida:
         solito = f"\nDI SOLITO PASSA DA: {self.strada.via}" if self.strada and self.strada.via else ""
         fuori = "\nNOTA: nella pagina c'è un pulsante per accedere, quindi forse non è ancora entrata." if self.fuori(vista) else ""
         no = f"\nNON PORTANO LÌ: {'; '.join(self.da_evitare[-8:])}" if self.da_evitare else ""
-        testo = (f"VUOLE: {_senza_numeri(self.vuole())}\nSITO: {vista.casa}, pagina «{_senza_numeri(vista.titolo)[:80]}»" + (f", con davanti «{_senza_numeri(vista.davanti)[:60]}»" if vista.davanti else "")
-                 + f"\nGIÀ FATTO: {_senza_numeri(fatti)}{no}{solito}{fuori}\n\nELENCO:\n" + "\n".join(r for _n, r in righe) + (f"\n\n{rifiuto}" if rifiuto else ""))
+        testo = (f"VUOLE: {senza_numeri(self.vuole())}\nSITO: {vista.casa}, pagina «{senza_numeri(vista.titolo)[:80]}»" + (f", con davanti «{senza_numeri(vista.davanti)[:60]}»" if vista.davanti else "")
+                 + f"\nGIÀ FATTO: {senza_numeri(fatti)}{no}{solito}{fuori}\n\nELENCO:\n" + "\n".join(r for _n, r in righe) + (f"\n\n{rifiuto}" if rifiuto else ""))
         return [{"role": "system", "content": ISTRUZIONI.replace("@LINGUA@", _LINGUE.get(self.lingua, "italiano"))}, {"role": "user", "content": testo}]
 
     async def dall_ai(self, vista: Vista) -> list[Passo] | Fine:
@@ -1005,7 +1034,7 @@ class Guida:
                 continue
             return self._scelto(n, v, r, vista)
         if scelte := self.candidati(vista, detti):
-            return Fine(self.dice("una di queste"), domanda=self.dice("quale"), bottoni=[self.dice("da", s) for s in scelte], riprende=True)
+            return Fine(self.dice("una di queste"), domanda=self.dice("quale"), bottoni={self.dice("da", s): re.sub(r"\{\}", lambda _: s, DICE["da"]) for s in scelte}, riprende=True)
         return Fine("", ai=True)
 
     def _scelto(self, n: int, v: dict, r: dict, vista: Vista) -> list[Passo]:
@@ -1080,10 +1109,10 @@ class Guida:
         """La risposta a una domanda, con la pagina davanti. Il passo intanto resta li'."""
         vista = self.vista
         r = await self.mani.usa("vedi", col_testo=True)
-        letta = _senza_numeri(" ".join(str((r.get("pagina") or {}).get("testo") or "").split()))[:2500] if r.get("ok") else ""
+        letta = senza_numeri(" ".join(str((r.get("pagina") or {}).get("testo") or "").split()))[:2500] if r.get("ok") else ""
         righe = "\n".join(x for _n, x in elenco_per_ai(vista, 25))
-        chiede_ = (f"VUOLE: {_senza_numeri(self.vuole())}\nSITO: {vista.casa}, pagina «{_senza_numeri(vista.titolo)[:80]}»\nIL PASSO DI ADESSO: {_senza_numeri(self.ora.testo) if self.ora else 'nessuno'}"
-                   f"\n\nNELLA PAGINA SI LEGGE:\n{letta or 'niente'}\n\nPULSANTI:\n{righe}\n\nDOMANDA: {_senza_numeri(testo)[:300]}")
+        chiede_ = (f"VUOLE: {senza_numeri(self.vuole())}\nSITO: {vista.casa}, pagina «{senza_numeri(vista.titolo)[:80]}»\nIL PASSO DI ADESSO: {senza_numeri(self.ora.testo) if self.ora else 'nessuno'}"
+                   f"\n\nNELLA PAGINA SI LEGGE:\n{letta or 'niente'}\n\nPULSANTI:\n{righe}\n\nDOMANDA: {senza_numeri(testo)[:300]}")
         detto = await self.mani.ai([{"role": "system", "content": ISTRUZIONI_DOMANDA.replace("@LINGUA@", _LINGUE.get(self.lingua, "italiano"))}, {"role": "user", "content": chiede_}])
         detto = " ".join(re.sub(r"(?s)<think>.*?</think>|```.*?```", "", str(detto or "")).split())
         return re.sub(r"\s*https?://\S+", "", detto)[:500]   # un indirizzo scritto da un'AI non si tocca
@@ -1099,7 +1128,7 @@ class Guida:
     # -------------------------------------------------------------- si e' arrivati?
     def arrivata(self, vista: Vista, cambi: list[str] | None = None, detto_dall_ai: bool = False) -> Fine | None:
         """La conferma si legge nella pagina, o quello che voleva vedere e' davanti."""
-        ultimo = self.fatti[-1] if self.fatti else None
+        ultimo = self.fatti[-1] if len(self.fatti) > self.da_qui else None
         righe = [r for c in [*(cambi or []), *(f"«{a}»" for a in vista.avvisi)] for r in re.findall(r"«([^«»]{4,200})»", c)]
         if ultimo and ultimo.cosa in ("manda", "ai", "strada", "robot") and not ultimo.tentativo:
             for riga in righe:
@@ -1109,7 +1138,7 @@ class Guida:
         if self.strada and self.strada.nome == "entrare":
             if self.entrato:
                 return self.bene(self.dice("dentro"))
-            if not self.fatti and any(strade.ESCI.match(x) for _n, v in vista.voci for x in nomi(v)):
+            if not ultimo and any(strade.ESCI.match(x) for _n, v in vista.voci for x in nomi(v)):
                 return self.bene(self.dice("gia dentro"))
         if ultimo and ultimo.arriva and vista:
             return self.bene(self.dice("ecco", self._titolo(vista, ultimo)))
@@ -1183,7 +1212,7 @@ class Guida:
             return Fine("", ai=True) if self.errori > 3 else await self._riguarda()
         esito, vista = str(r.get("esito") or ""), Vista(r.get("pagina"))
         if self.torna:
-            self.torna = False
+            self.torna, self.da_qui = False, len(self.fatti)
             return await self._apri(self.prima_url)
         if self.devia:
             self._cambia_strada(self.devia)
@@ -1198,8 +1227,11 @@ class Guida:
             return await self._riguarda()
         if esito == "fallo":
             if p.cosa == "indietro":
+                self.da_qui = len(self.fatti)
                 return await self._apri(self.prima_url)
-            if no := await self.mani.fallo(p):
+            if (no := await self.mani.fallo(p)) == "fermato":
+                raise Fermata
+            if no:
                 self.vani.add(p.chiave)
                 print(f"[guida] «Fallo tu» non riuscito: {no[:200]}")
             else:
@@ -1271,8 +1303,11 @@ class Guida:
         return await self.guarda()
 
     async def _apri(self, url: str) -> Vista | Fine:
-        if no := await self.mani.apri(url):
-            return Fine(self.dice("non si apre", no), riprende=bool(self.fatti))
+        no = await self.mani.apri(url)
+        if no == "fermato":
+            raise Fermata
+        if no:
+            return Fine(self.dice("quale sito", self.r.sito or self.r.url, self.mani.tr(RIPRENDI)) if no == "quale" else self.dice("non si apre", self.mani.tr(RIPRENDI)), riprende=True)
         return await self.guarda()
 
     async def fai(self) -> Fine:
@@ -1286,7 +1321,7 @@ class Guida:
                 if isinstance(vista, Fine):
                     if not vista.bene or not (ancora := self._e_dopo(vista)):
                         break
-                    vista, da_capo = await self.guarda() if ancora is True else ancora, True
+                    vista, da_capo = await self._da_qui_si_va() if ancora is True else ancora, True
                     if isinstance(vista, Fine):
                         break
                 self.vista = vista
@@ -1315,10 +1350,9 @@ class Guida:
 
     async def _si_parte(self) -> Vista | Fine:
         """Dalla pagina che ha davanti, se e' gia' quella del sito che ha detto; se no si apre il sito."""
-        dove = self.r.modo == "guida" and (self.r.url or self.r.cerca)
-        vista = Vista(self.gia_vista) if self.gia_vista else None
-        if not dove:
-            return vista or await self.guarda()
+        dove, vista = self.r.url or self.r.cerca, Vista(self.gia_vista) if self.gia_vista else None
+        if self.r.modo != "guida" or not dove:   # si riprende da dov'era: se intanto quella pagina l'ha chiusa, si riapre
+            return vista or (await self._apri(self.torna_a or dove) if self.torna_a or dove else await self.guarda())
         ospite = lambda u: (urlsplit(u).hostname or "").removeprefix("www.")  # noqa: E731
         if vista and self.r.url and ospite(vista.url) == ospite(self.r.url) and len(urlsplit(self.r.url).path) < 2:
             return vista
@@ -1339,7 +1373,16 @@ class Guida:
             return False
         self.primi.append(fine.testo)
         self.gia.clear()
+        self.da_qui = len(self.fatti)
         return True
+
+    async def _da_qui_si_va(self) -> Vista | Fine:
+        """La pagina da cui comincia la seconda cosa: questa, o quella di prima se da qui non c'e' una strada."""
+        vista, prima = await self.guarda(), self.fatti[-1].url if self.fatti else ""
+        if isinstance(vista, Fine) or not prima.startswith("http") or prima == vista.url:
+            return vista
+        self.vista = vista
+        return vista if self.arrivata(vista) or self.dal_codice(vista) else await self._apri(prima)
 
     def _si_gira_in_tondo(self, p: Passo) -> bool:
         """Lo stesso passo nella stessa pagina gia' fatto due volte: rifarlo non serve."""
@@ -1358,12 +1401,15 @@ class Guida:
             righe = [f"{i}. {p.testo}" for i, p in enumerate((p for p in self.fatti if p.cosa != "robot"), 1)]
             if len(righe) > 1 or not fine.bene:
                 pezzi.append(self.dice("i passi" if fine.bene else "fin qui") + "\n" + "\n".join(righe))
-        bottoni, domanda = list(fine.bottoni), fine.domanda
-        if fine.riprende and not bottoni:
-            bottoni, domanda = [self.mani.tr(RIPRENDI)], self.dice("riprendo")
-        if bottoni and pulsanti:
-            pezzi.append("```scelta\n" + domanda + "\n" + "\n".join(f"- {b}" for b in bottoni) + "\n```")
+        if pulsanti and (scelte := self.scelte(fine)):
+            pezzi.append("```scelta\n" + (f"{fine.domanda}\n" if fine.domanda else "") + "\n".join(f"- {b}" for b in scelte) + "\n```")
         return "\n\n".join(x for x in pezzi if x)
+
+    def scelte(self, fine: Fine) -> dict[str, str]:
+        """I pulsanti sotto la risposta: come si leggono, e la frase italiana che vogliono dire (riprendi)."""
+        if fine.bottoni:
+            return {**fine.bottoni, self.mani.tr(NESSUNA): NESSUNA}
+        return {self.mani.tr(RIPRENDI): RIPRENDI, self.mani.tr(NON_ORA): NON_ORA} if fine.riprende else {}
 
 
 class Fermata(Exception):

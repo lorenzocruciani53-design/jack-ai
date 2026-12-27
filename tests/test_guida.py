@@ -115,7 +115,8 @@ for t in ("fammi vedere " * 110, "a " * 700, "dove " * 280, "guidami a " + "camb
     G.chiede(t[:1500])
 ver(time.perf_counter() - t0 < .6, "riconoscerla non rallenta neanche sui testi lunghi", time.perf_counter() - t0)
 
-for t, giusta in (("fatto", "fatto"), ("ok fatto", "fatto"), ("e adesso?", "fatto"), ("non lo trovo", "trova"), ("dov'è?", "trova"), ("torna indietro", "indietro"), ("fallo tu", "fallo"), ("basta", "basta"), ("ferma la guida", "basta"),
+for t, giusta in (("fatto", "fatto"), ("ok fatto", "fatto"), ("e adesso?", "fatto"), ("non lo trovo", "trova"), ("dov'è?", "trova"), ("torna indietro", "indietro"), ("fallo tu", "fallo"), ("dove clicco?", "trova"), ("cosa devo fare adesso?", "trova"), ("mi sono perso", "trova"), ("non vedo il riquadro", "trova"),
+                  ("aspetta che prendo il telefono", "aspetta"), ("un attimo, devo trovare la carta", "aspetta"), ("aspetta, che cosa vuol dire workspace?", ""), ("devo pagare?", ""), ("devo cercare un volo per domani, e poi un albergo vicino al mare con la piscina", ""), ("basta", "basta"), ("ferma la guida", "basta"),
                   ("ma devo pagare?", ""), ("che cosa vuol dire workspace?", ""), ("aggiungi un pulsante alla pagina", "")):
     ver(G.parola(t) == giusta, f"mentre la segue scrive «{t}»: {giusta or 'è una domanda'}", G.parola(t))
 
@@ -150,9 +151,11 @@ def campo(n, s="", **k):
 
 
 class Sito:
-    """Pagine fatte di cose da toccare, e un utente che fa quello che gli si indica (o altro: «utente» dice che cosa, passo per passo)."""
+    """Pagine fatte di cose da toccare, e un utente che fa quello che gli si indica (o altro: «utente» dice che cosa, passo per passo).
+    scrive: {passo: [quello che scrive in chat mentre quel passo aspetta]}; le risposte finiscono in «dette»."""
 
-    def __init__(self, pagine, inizio, ai=(), utente=None, apri=""):
+    def __init__(self, pagine, inizio, ai=(), utente=None, apri="", scrive=None):
+        self.scrive, self.dette, self.parola = dict(scrive or {}), [], None
         self.pagine, self.adesso, self.risposte, self.utente, self.apre = pagine, inizio, list(ai), dict(utente or {}), apri
         self.visti, self.usati, self.chieste, self.aperti, self.fatti, self.riempiti, self.righe = [], [], [], [], [], set(), []
         self.ora, self.poi, self.spuntate, self.dopo = None, [], set(), {}
@@ -182,11 +185,17 @@ class Sito:
         self.usati.append((che, a))
         if che == "vedi":
             return {"ok": True, "esito": "vista", "pagina": self.pagina()} if self.adesso else {"ok": False, "errore": "La finestra della mano 1 non è aperta"}
+        if che == "detto":
+            self.parola = a["parola"]
         if che != "passo":
             return {"ok": True, "esito": che}
         if a.get("ancora"):
             a, self.ora = self.ora or a, None
         self.visti.append(a)
+        for frase in self.scrive.pop(len(self.visti), ()):   # il passo aspetta, e intanto lui scrive in chat
+            self.dette.append(await self.g.detto(frase))
+        if self.parola and (parola := self.parola) and not (setattr(self, "parola", None)) and parola != "fatto":
+            return {"ok": True, "esito": parola, "altra": False, "cambi": [], "pagina": self.pagina()}
         return self._fa(a, len(self.visti))
 
     def _fa(self, a, quale):
@@ -250,7 +259,7 @@ class Sito:
 
     def guida(self, testo, lingua="it", **altro):
         r = testo if isinstance(testo, G.Richiesta) else G.chiede(testo)
-        mani = G.Mani(self.usa, self.apri, self.fallo, self.ai, self.righe.append, self.righe.append, lambda frase, *v: lingue.tr(lingua, frase, *v))
+        mani = G.Mani(self.usa, self.apri, self.fallo, self.ai, self.righe.append, lambda frase, *v: lingue.tr(lingua, frase, *v))
         self.g = G.Guida(mani, r, lingua, ("prova", "c"), **altro)
         self.fine = asyncio.run(asyncio.wait_for(self.g.fai(), 20))
         return self.fine
@@ -465,7 +474,104 @@ ver(s.visti[0]["numero"] == 2 and s.visti[0]["perche"] == "nella riga «Lago 43�
 
 ver([G.casa(u) for u in ("https://www.netflix.com/it/login", "https://conto.verdolini.it/x", "https://netflix.com.accesso-sicuro.xyz/login", "https://shop.verdolini.co.uk/", "http://localhost:3000/a")] ==
     ["netflix.com", "verdolini.it", "accesso-sicuro.xyz", "verdolini.co.uk", "localhost"], "il nome del sito è quello vero, anche quando finge", [G.casa(u) for u in ("https://netflix.com.accesso-sicuro.xyz/login",)])
-ver("(email)" in G._senza_numeri("Ciao piero@verdolini.it") and "123456" not in G._senza_numeri("Ordine 123456 IT60X0542811101000000123456"), "email e numeri lunghi non vanno all'AI")
+ver("(email)" in G.senza_numeri("Ciao piero@verdolini.it") and "123456" not in G.senza_numeri("Ordine 123456 IT60X0542811101000000123456"), "email e numeri lunghi non vanno all'AI")
+
+
+# ------------------------------------------------------------------ quello che scrive in chat mentre la segue
+CAMBIO = G.Richiesta("guida", "cambiare la password", se_aperta=True)
+
+
+def scritto(*frasi, passo=2, inizio="account", ai=(), r=CAMBIO):
+    sito = Sito(NEGOZIO, inizio, ai=ai, scrive={passo: list(frasi)})
+    return sito, sito.guida(r)
+
+
+s, fine = scritto("un attimo che cerco gli occhiali", "fatto")
+ver(s.dette == ["Va bene, ti aspetto.", ""] and fine.bene and s.grandi()[1:3] == ["Clicca «Cambia password»", "Scrivi qui la password che usi adesso"], "«un attimo» si aspetta, «fatto» si va avanti", (s.dette, s.grandi()))
+s, fine = scritto("non lo trovo")
+ver(s.dette and s.dette[0].startswith(("È ", "Te l'ho")) and ("trova", {}) in s.usati and fine.bene, "«non lo trovo»: si rimette davanti, e la guida va avanti", s.dette)
+s, fine = scritto("fallo tu")
+ver(s.dette == [""] and s.fatti == ["Cambia password"] and fine.bene, "«fallo tu»: il clic lo fa Jack", (s.dette, s.fatti))
+s, fine = scritto("fallo tu", passo=3)
+ver(s.dette[0].startswith("Questo lo devi fare tu") and not s.fatti and fine.bene, "«fallo tu» su una password: no, e lo si dice", (s.dette, s.fatti))
+s, fine = scritto("basta così")
+ver(fine.testo == "Va bene, mi fermo qui." and fine.riprende and len(s.visti) == 2, "«basta»: la guida si ferma lì", fine)
+s, fine = scritto("torna indietro")
+ver(s.dette == [""] and "https://www.verdolini.it/account" in s.aperti and s.grandi().count("Clicca «Sicurezza»") == 2 and fine.bene, "«torna indietro»: riapre la pagina di prima", (s.aperti, s.grandi()))
+s, fine = scritto("torna indietro", passo=1)
+ver(s.dette[0].startswith("Siamo all'inizio") and fine.bene, "«torna indietro» al primo passo: si dice", s.dette)
+s, fine = scritto("ma devo pagare?", ai=["Da quello che leggo no: è solo la password. Guarda https://finto.example/x"])
+ver(s.dette == ["Da quello che leggo no: è solo la password. Guarda"] and fine.bene and len(s.chieste) == 1, "una domanda: risponde l'AI, il passo resta lì, e gli indirizzi inventati non passano", (s.dette, len(s.chieste)))
+ver(s.g.risposta(fine).startswith("**ma devo pagare?**\nDa quello che leggo no"), "e la domanda con la risposta resta in cima a quella finale", s.g.risposta(fine)[:200])
+s, fine = scritto("ma devo pagare?", ai=[""])
+ver(s.dette == ["Da qui non lo so dire con sicurezza."], "l'AI non risponde: lo si dice, senza inventare", s.dette)
+s, fine = scritto("aggiungi un pulsante rosso alla mia pagina")
+ver(s.dette == [None] and fine.bene, "una richiesta di altro: aspetta il suo turno", s.dette)
+
+# «Non ho un account»: prima si fa quello, poi si torna a quello che voleva.
+s, fine = scritto("non ho un account", passo=1, inizio="accesso")
+ver(s.dette == ["Allora prima facciamo l'account."] and "Clicca «Registrati»" in s.grandi() and "Clicca «Crea account»" in s.grandi() and "Clicca «Cambia password»" in s.grandi() and fine.bene and "Password aggiornata" in fine.testo,
+    "«non ho un account»: si iscrive, e poi arriva dove voleva", (s.dette, s.grandi(), fine))
+s, fine = scritto("non mi ricordo la password", passo=1, inizio="accesso")
+ver(s.dette == ["Nessun problema: la recuperiamo."] and s.grandi()[-3:] == ["Clicca «Password dimenticata?»", "Scrivi qui la tua email", "Clicca «Invia»"] and fine.riprende and "Ti abbiamo inviato un link" in fine.testo,
+    "«non mi ricordo la password»: si recupera, e poi si riprende da lì", (s.dette, s.grandi(), fine))
+
+# Due cose in fila.
+s = Sito(NEGOZIO, "account")
+fine = s.guida(G.Richiesta("guida", "vedere le fatture", se_aperta=True, seconda="cambiare la password"))
+ver(fine.bene and s.grandi()[0] == "Clicca «Fatture»" and "Clicca «Salva»" in s.grandi() and s.g.risposta(fine).startswith("Ecco: sei in «Le tue fatture»."), "due cose da vedere: finita la prima, va con la seconda", (s.grandi(), fine))
+
+# ------------------------------------------------------------------ da dove si parte
+s = Sito(NEGOZIO, "inizio")
+fine = s.guida("guidami a cambiare la password su verdolini.it", gia_vista=s.pagina())
+ver(not s.aperti and fine.bene and ("vedi", {}) not in s.usati[:1], "il sito che dice è già quello davanti: non si riapre", (s.aperti, s.usati[:2]))
+s = Sito({**NEGOZIO, "altro": {"titolo": "Altrove", "url": "https://altrove.example/", "voci": [link("Home")]}}, "altro", apri="inizio")
+fine = s.guida("guidami a cambiare la password su verdolini.it", gia_vista=s.pagina())
+ver(s.aperti == ["https://verdolini.it"] and fine.bene, "davanti ha un altro sito: si apre quello che dice", s.aperti)
+s = Sito(NEGOZIO, "dentro")
+fine = s.guida(G.Richiesta("guida", "entrare nel mio account", se_aperta=True))
+ver(not s.visti, "entrare, e il menu dell'account c'è già: niente passi inutili", (s.grandi(), fine)) if fine.bene else None
+s = Sito(NEGOZIO, "account")
+fine = s.guida(G.Richiesta("guida", "entrare nel mio account", se_aperta=True))
+ver(not s.visti and fine.bene and fine.testo == "Sei già dentro: l'accesso qui è fatto.", "vuole entrare ed è già dentro: si dice, senza passi", (s.grandi(), fine))
+
+# Riprendere: i passi già fatti restano, e se la pagina l'ha chiusa si riapre quella.
+s = Sito(NEGOZIO, "account", utente={3: {"esito": "chiudi"}})
+fine = s.guida(CAMBIO)
+prima, visti = s.g, s.grandi()
+s2 = Sito(NEGOZIO, "")
+fine = s2.guida(G.Richiesta("riprendi", "cambiare la password"), prima=prima)
+ver(s2.aperti == ["https://www.verdolini.it/cambio"] and fine.bene and s2.visti[0]["passo"] == "Passo 3" and "1. Clicca «Sicurezza»" in s2.g.risposta(fine), "«Riprendi la guida» con la pagina chiusa: si riapre quella, dal passo dov'era",
+    (s2.aperti, [a["passo"] for a in s2.visti], s2.g.risposta(fine)))
+s = Sito(NEGOZIO, "account")
+fine = s.guida(G.Richiesta("riprendi", "cambiare la password"), prima=prima, gia_vista=s.pagina())
+ver(not s.aperti and fine.bene and s.visti[0]["testo"] == "Clicca «Sicurezza»", "e se la pagina c'è ancora si parte da quella che ha davanti", (s.aperti, s.grandi()))
+
+# I pulsanti sotto la risposta: la chat ne vuole almeno due, e in ogni lingua devono voler dire la stessa cosa.
+blocco = s.g.risposta(G.Fine("Va bene.", riprende=True)).split("```scelta\n")[-1]
+ver(blocco == "- Riprendi la guida\n- Non ora\n```", "a metà: riprendi, o non ora", blocco)
+s = Sito(NEGOZIO, "account")
+s.guida(CAMBIO, lingua="en")
+scelte = s.g.scelte(G.Fine("", riprende=True, bottoni={s.g.dice("da", "Workspace"): "Proviamo da «Workspace»"}))
+G.sospendi(UTENTE, "guida", CAMBIO, s.g, scelte)
+ver(len(scelte) == 2 and all((r := G.riprendi(UTENTE, detto)) and r.modo == modo and r.obiettivo == CAMBIO.obiettivo for detto, modo in zip(scelte, ("proviamo", "nessuna"))), "i candidati e «Nessuna di queste», toccati in un'altra lingua", scelte)
+scelte = s.g.scelte(G.Fine("", riprende=True))
+G.sospendi(UTENTE, "guida", CAMBIO, s.g, scelte)
+ver([G.riprendi(UTENTE, x).modo for x in scelte] == ["riprendi", "dopo"], "«Riprendi» e «Non ora» in un'altra lingua", scelte)
+ver(G.di_prima(UTENTE) is s.g and G.in_sospeso(UTENTE) == "guida", "la guida di prima resta lì")
+G.dimentica(UTENTE)
+ver(G.di_prima(UTENTE) is None and G.riprendi(UTENTE, "Non ora") is None, "dimenticata: «Non ora» non vuol dire più niente")
+
+
+async def non_si_apre(dove):
+    return "quale" if "sito ufficiale" in dove else "no"
+
+
+for frase, dice in (("guidami a prenotare su Trattoria Verdolini", "Non sono sicuro di quale sia il sito giusto di"), ("guidami a cambiare la password su verdolini.it", "Non sono riuscito ad aprire il sito")):
+    s = Sito(NEGOZIO, "")
+    s.apri = non_si_apre
+    fine = s.guida(frase)
+    ver(not s.visti and fine.riprende and fine.testo.startswith(dice) and "Riprendi la guida" in fine.testo, f"il sito non è certo o non si apre: nessun riquadro, e si dice come fare ({frase})", fine)
 
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

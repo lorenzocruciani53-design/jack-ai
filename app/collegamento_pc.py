@@ -862,6 +862,11 @@ def sa_mostrarsi(pc: dict) -> bool:
     return not pc.get("questo") and _numero_versione(pc.get("versione")) >= VERSIONE_VIVO
 
 
+def sa_guidare(pc: dict) -> bool:
+    """Il programma su quel PC (una voce di elenco) sa far vedere dove cliccare nella pagina? «Questo PC» e' il programma stesso."""
+    return bool(pc.get("questo")) or _numero_versione(pc.get("versione")) >= VERSIONE_GUIDA
+
+
 def salva_rete(utente: str, pc_id: str, grezzo) -> bool:
     """Le schede di rete che il PC ha appena detto (pc_rete.pulisci). Se adesso il cavo non c'e' (staccato per un
     po'), restano quelle col cavo di prima: l'indirizzo fisico di una scheda non cambia. True = scritto."""

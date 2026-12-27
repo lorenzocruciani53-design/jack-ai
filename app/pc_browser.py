@@ -2543,6 +2543,7 @@ _GESTI = {"clicca": _clicca, "scrivi": _scrivi, "tasti": _tasti, "scorri": _scor
 def _azione(nome: str, m: dict, a: dict) -> dict:
     if nome == "guida":
         return pc_guida.esegui(sys.modules[__name__], m, a)
+    m["gesto_mio"] = True   # se era a meta' di una guida («Fallo tu»), dopo la pagina torna all'utente (pc_guida.esegui)
     pag = _STATO["cdp"].pagina(m["sessione"])
     if pag["domanda"] and pag["domanda"]["tipo"] == "alert":  # rimasta li' da prima: c'e' solo «OK»
         pag["detti"].append(pag["domanda"]["testo"])

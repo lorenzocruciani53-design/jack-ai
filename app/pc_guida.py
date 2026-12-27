@@ -20,6 +20,7 @@ import re
 import threading
 import time
 import zlib
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import cornice, gesti_delicati, pc_pagina
@@ -854,11 +855,14 @@ def _prepara(b, m: dict, a: dict) -> tuple[dict, dict | None]:
 def _tinta() -> str:
     """Il colore che l'utente ha scelto in Jack: lo scrive la finestra (desktop/sigla.py). "" = non si sa, vale il blu."""
     from .pc_strumenti import cartella_dati
-    try:
-        a = json.loads((cartella_dati() / "profilo" / "aspetto.json").read_text(encoding="utf-8")).get("accento")
-        return a if re.fullmatch(r"#[0-9a-fA-F]{6}", str(a)) else ""
-    except (OSError, ValueError, AttributeError):
-        return ""
+    for dati in (cartella_dati(), Path.home() / "Library" / "Application Support" / "Jack"):   # la seconda: Jack per Mac
+        try:
+            a = json.loads((dati / "profilo" / "aspetto.json").read_text(encoding="utf-8")).get("accento")
+            if re.fullmatch(r"#[0-9a-fA-F]{6}", str(a)):
+                return a
+        except (OSError, ValueError, AttributeError):
+            pass
+    return ""
 
 
 def _suo(vista: dict | None, e: dict | None) -> bool:
@@ -918,8 +922,9 @@ def _ascolta(b, m: dict, qui: dict) -> None:
             _pulisci(b, m, qui)
         except Exception:  # noqa: BLE001 - browser chiuso, collegamento perso: chi aspetta lo rifa' vedere, o dice che non c'e' piu'
             che = {"che": "persa"}
-        qui["che"] = che
-        qui["successo"].set()
+        if not qui["successo"].is_set():   # l'aveva gia' detto lui in chat («detto»)
+            qui["che"] = che
+            qui["successo"].set()
     threading.Thread(target=contextvars.copy_context().run, args=(giro,), daemon=True, name="jack-guida").start()
 
 
@@ -1241,7 +1246,7 @@ def esegui(b, m: dict, a: dict) -> dict:
     che = str(a.get("che") or "vedi")
     if cornice.fermato() and che != "fine":
         raise b.Fermato()
-    if che != "fine" and not m.get("guidata"):   # si comincia: anche la prima lettura e' della pagina come la vede l'utente (piu' stretta, un sito mette i pulsanti altrove)
+    if che != "fine" and (m.pop("gesto_mio", False) or not m.get("guidata")):   # si comincia (o si ricomincia, dopo un gesto di Jack): anche la prima lettura e' della pagina come la vede l'utente (piu' stretta, un sito mette i pulsanti altrove)
         m["guidata"] = True
         if not m.get("dove"):   # adesso lavora l'utente: la cornice di quando Jack ha aperto il sito prenderebbe il suo Esc, e fermerebbe tutto
             cornice.fine()
@@ -1252,6 +1257,13 @@ def esegui(b, m: dict, a: dict) -> dict:
         fine = time.time() + 40
         _con_pazienza(b, m, lambda: b._niente_cookie(m), fine)
         return {"ok": True, "esito": "vista", "pagina": _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), col_testo=bool(a.get("col_testo"))), fine), "dell_utente": bool(m.get("dell_utente"))}
+    if che == "detto":   # scritto in chat mentre il passo aspetta: «fatto», «fallo tu», «basta», «torna indietro»
+        qui, parola = m.get("guida"), str(a.get("parola") or "")
+        if not qui or qui["successo"].is_set() or parola not in ("fatto", "fallo", "chiudi", "altrove"):
+            return {"ok": True, "esito": "niente"}
+        qui["che"] = {"che": parola}
+        qui["successo"].set()
+        return {"ok": True, "esito": "detto"}
     if che == "trova":   # «non lo trovo»: si riporta sotto gli occhi, e il passo continua
         return {"ok": True, "esito": "trova" if m.get("guida") and b._js(m, chiama("trova"), 8) else "niente"}
     m["guida"] = None
