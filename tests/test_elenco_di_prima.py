@@ -203,6 +203,24 @@ async def apre(stato, nome, a):
     return "Errore: Nella pagina non c'è «Boh»"
 esito = asyncio.run(PP.esegui(f, {"dove": "browser", "mano": 1, "passi": [{"fai": "clicca", "nome": "Cambia l'ordine"}, {"fai": "scrivi", "nome": "Boh", "testo": "x"}]}, apre))
 ver(esito.startswith("FERMO AL GESTO 2") and "5. campo di testo: Cemento grigio" in esito, "la fila si ferma sulla pagina nuova: l'elenco c'e'", esito[:600])
+# in una fila e' passato da «Cambia l'ordine» senza vederla, e poi cerca i suoi campi nella pagina delle consegne (AI vera, 27/12/2026)
+CAMBIA = CASA + "/ordine/4417/modifica"
+def passata(**k):
+    s = vista(("/ordine/4417", {1: "link: Consegne", 6: "link: Cambia l'ordine"}), ("/consegne", {1: "link: Home", 3: "link: Consegne"}))
+    E.di_passaggio(s, 1, "pc_browser_clicca", {"nome": "link: Cambia l'ordine"}, f"Cliccato. (CONTROLLO: adesso sei su «Negozio» ({CAMBIA}).)")
+    return s
+aperte = []
+async def riapre(stato, nome, a):
+    aperte.append((nome, a.get("url")))
+    return "Browser di Jack, mano 1: «Negozio»\n5. campo di testo: Cemento grigio"
+s_ = passata()
+esito = asyncio.run(PP.esegui(s_, {"dove": "browser", "mano": 1, "passi": [{"fai": "scrivi", "nome": "campo di testo: Nuova quantità (cemento grigio)", "testo": "12"}]}, riapre))
+ver(aperte == [("pc_browser_apri", CAMBIA)] and "«Cambia l'ordine»" in esito and "Cemento grigio" in esito, "ci torna l'app, e mostra i campi veri", (aperte, esito))
+ver(E.mai_guardata(s_, 1, {"fai": "scrivi", "nome": "Boh"}) is None, "una volta sola")
+ver(E.mai_guardata(passata(), 1, {"fai": "clicca", "nome": "Home"}) is None, "un clic su un link non c'entra")
+s_ = passata()
+esito = asyncio.run(E.tutto_l_elenco(s_, "pc_browser_elementi", {"mano": 1, "cerca": "cemento"}, "Non c'è niente con «cemento»", lambda n, a: riapre(s_, n, a)))
+ver("Cemento grigio" in esito and aperte[-1] == ("pc_browser_apri", CAMBIA), "anche quando lo cerca", esito)
 t0 = time.process_time()
 grande = vista(("/tutto", {n: f"link: Attrezzo da giardino numero {n}" for n in range(1, 1500)}), ("/altra", {1: "link: Home"}))
 for _ in range(5):

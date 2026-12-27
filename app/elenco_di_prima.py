@@ -123,6 +123,28 @@ def gia_dentro(stato: dict, mano, passo: dict) -> str:
     return str(qui["da"]) if len(detto) >= 3 and not c_e and qui.get("da") and pc_pagina.corto(qui["da"]) == detto else ""
 
 
+def di_passaggio(stato: dict, mano, nome: str, a: dict, esito: str) -> None:
+    """In una fila, «clicca Cambia l'ordine» e subito dopo «clicca Consegne»: della pagina di mezzo l'AI non ha visto niente."""
+    if nome == "pc_browser_clicca" and (m := re.search(r"adesso sei su «[^»\n]{0,200}» \((https?://[^\s)]{1,500})\)", esito[:1500])):
+        stato.setdefault("passate_di_fila", {})[str(mano or 1)] = (m[1], pc_pagina.nome_pulito(elenco_visto._senza_tipo(a.get("nome")))[:60])
+
+
+def mai_guardata(stato: dict, mano, passo: dict) -> tuple[str, str] | None:
+    """(indirizzo, che cosa dire): vuole un campo, qui non ce n'e' nessuno, e un attimo prima e' passato per una pagina senza guardarla. Un'AI ha cercato «cemento» per dieci giri nella pagina delle consegne (27/12/2026).
+    Una volta sola."""
+    mano = str(mano or 1)
+    m = _TIPO_DETTO.match(str(passo.get("nome") or ""))
+    if not (passata := (stato.get("passate_di_fila") or {}).get(mano)) or not (m or passo.get("fai") == "scrivi" or passo.get("cerca")):
+        return None
+    chi = _chi(stato, {"mano": int(mano) if mano.isdigit() else 1})
+    url, nome = passata
+    qui, elenco = (stato.get("dove_pc") or {}).get(chi) or "", (stato.get("elenchi_pc") or {}).get(chi) or {}
+    if url == qui or url in ((stato.get("pagine_link") or {}).get(chi) or {}) or not elenco or any(v[0] in (*_SI_RIEMPIE, "casella", "scelta") for v in elenco.values()):
+        return None
+    stato["passate_di_fila"].pop(mano, None)
+    return url, f"qui di campi non ce n'e'. Sei passato da «{nome}» senza guardarla, e ci sono tornato io: i campi veri sono questi, rifai la fila coi loro nomi"
+
+
 def torna(stato: dict, mano, passo: dict) -> tuple[str, str] | None:
     """(la pagina, che cosa dire) quando il primo gesto di una fila parla di una cosa che sta in una pagina gia' vista. Si torna li' e basta: a premere ci pensa la fila, coi suoi controlli."""
     a = {"mano": mano or 1, "nome": passo.get("nome")}
@@ -287,6 +309,10 @@ async def tutto_l_elenco(stato: dict, nome: str, a: dict, esito: str, gesto) -> 
     """Ha cercato «data consegna» in un modulo che non ha mai letto intero, e non c'e': l'elenco glielo da' l'app, una volta per pagina. Un'AI ci ha fatto sei ricerche di fila (27/12/2026)."""
     if nome != "pc_browser_elementi" or not isinstance(a, dict) or not a.get("cerca") or a.get("serie") or not _NON_TROVATO.search(esito[:1500]):
         return ""
+    if passata := mai_guardata(stato, a.get("mano"), {"cerca": a["cerca"]}):
+        vista = await gesto("pc_browser_apri", {k: v for k, v in a.items() if k in ("mano", "pc")} | {"url": passata[0]})
+        if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            return f"\n\n({passata[1][0].upper()}{passata[1][1:]}.)\n{vista[:9000]}"
     pagina = (stato.get("dove_pc") or {}).get(_chi(stato, a)) or ""
     viste = stato.setdefault("viste_intere", set())
     if not pagina or pagina in viste:

@@ -378,6 +378,9 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
             return vista
         passi[0].pop("numero", None)   # era il numero di un'altra pagina
         tornato = f"\n({indietro[1]}.)"
+    elif dove == "browser" and (passata := elenco_di_prima.mai_guardata(stato, argomenti.get("mano"), passi[0])):
+        vista = await uno(stato, "pc_browser_apri", {"url": passata[0], "mano": argomenti.get("mano") or 1, **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})})
+        return vista if vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")) else f"FERMO PRIMA DEL GESTO 1: {passata[1]}.\n\n{vista}"
     passi = _campo_e_poi_dato(stato, dove, argomenti.get("mano"), passi)
     from . import piu_persone   # solo qui: si appoggia a questo
     for prima, p in zip(passi, passi[1:]):   # «clicca 13, Cerca un titolo» e poi «scrivi, 13»: e' lo stesso campo. Senza il nome, quando i numeri cambiavano non si riconosceva piu', e i titoli cercati finivano uno attaccato all'altro (27/12/2026)
@@ -467,6 +470,8 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         del tenuti[:-60]
         if stato.get("schermo_fermato"):
             return testo
+        if i < len(chiamate) and dove == "browser":
+            elenco_di_prima.di_passaggio(stato, argomenti.get("mano"), nome, a, testo)
         if i < len(chiamate):  # quello che il PC si ricorda del programma arriva una volta sola: non va perso con gli elenchi di mezzo
             ricordi += _RICORDO.findall(testo)
         ultimo = testo

@@ -367,6 +367,14 @@ for aperta in (True, False):
                              {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}, {"Titolo": "Mulino", "Scaffale": "D"}]}, L_.uno))
     ver(L_.giochi[1:] == ["Nebbia | D | 1", "Gufi | D | 1", "Mulino | D | 1"] and "REGISTRATE 3 RIGHE SU 3" in r, f"la scheda si riapre da sola per ogni riga ({'era gia aperta' if aperta else 'si parte dall elenco'})", (L_.giochi, r[:700]))
 
+L_ = Ludoteca(False)
+r = asyncio.run(O.esegui({"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo", "user_message": "Metti i giochi nel catalogo"}, {"dove": "schermo", "fai": "compila", "righe": [{"Titolo": "Volpe", "Scaffale": "A"}, {"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]}, L_.uno))
+ver("servono «righe»" in r and L_.premuti == 0, "l'elenco davanti non l'ha ancora visto nessuno: lo chiede", r[:300])
+L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo, uno ce l'avevamo già", "user_message": "Metti i giochi nel catalogo, uno ce l'avevamo già"}
+asyncio.run(L_.uno(s_, "pc_elementi", {}))
+r = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "righe": [{"Titolo": "Volpe", "Scaffale": "A"}, {"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]}, L_.uno))
+ver(L_.giochi == ["Volpe | A | 1", "Nebbia | D | 1", "Gufi | D | 1"] and "REGISTRATE 2 RIGHE" in r, "non dice il pulsante che salva: lo trova l'app nella scheda nuova, e chi c'era gia' resta uno", (L_.giochi, r[:700]))
+
 # ---------------------------------------------------------------- uno c'era gia', e «manca un pezzo» nelle note ma non nella casella (27/12/2026)
 from app import gia_in_elenco as G  # noqa: E402
 class Mensa:
