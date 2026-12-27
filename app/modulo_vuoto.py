@@ -60,6 +60,11 @@ _CHIEDE_SE_FARLO = re.compile(r"\b(?:vuoi che (?:io )?(?:adesso |ora |la |lo |li
                               r"shall i (?:go ahead|proceed|complete|submit|book)|do you want me to (?:complete|proceed|submit|book|fill))[^?\n]{0,120}\?")
 
 
+# «Per iscriverti: 1. apriamo il modulo... Se mi dai l'ok sistemo io»: le parole cambiano ogni volta. Se non ha scritto niente da nessuna parte conta quello, salvo che dica perche' non si puo'.
+_NON_SI_PUO = re.compile(r"\b(?:non (?:posso|riesco|si puo|si possono|e' (?:piu' )?(?:possibile|disponibil\w*|apert\w*)|c'?e' (?:piu' )?(?:posto|modo)|ci sono (?:piu' )?posti|accetta\w*|funziona\w*|si apre|ho potuto|sono riuscit[oa])|impossibile|esaurit\w*|al completo|tutto pieno|chius[eoia]\w*|scadut\w*|"
+                         r"(?:serve|devi|bisogna|occorre) (?:prima )?(?:un account|la password|acceder\w*|pagar\w*|registrar\w* con)|captcha|can(?:'?t|not)|unable|sold out|fully booked|closed|full up|ausgebucht|geschlossen|complet\b|ferme\w*|agotad\w*|cerrad\w*|esgotad\w*|encerrad\w*)")
+
+
 def _il_suo_modulo(stato: dict) -> tuple[str, str] | None:
     """(la mano, l'indirizzo) dell'ultima pagina vista con un modulo: campi, e un pulsante che porta avanti o manda."""
     from . import fine_lavoro, ha_risposto, pc_pagina   # solo qui: si appoggiano a questo
@@ -76,7 +81,7 @@ def a_lui(stato: dict, risposta) -> str:
     if not isinstance(risposta, str) or not stato.get("pagine_link") or any(stato.get(k) for k in ("mandato_davvero", "moduli_spediti", "rifiutato", "senza_conferma", "detto_no")):
         return ""
     chiesto, testo = liscio(str(estranei.intera(stato) or "")[:6000]).replace("’", "'"), liscio(risposta[:12_000]).replace("’", "'")
-    if not _L_HA_CHIESTO.search(chiesto) or _COME.search(chiesto) or not (_TOCCA_A_LUI.search(testo) or _CHIEDE_SE_FARLO.search(testo)):
+    if not _L_HA_CHIESTO.search(chiesto) or _COME.search(chiesto) or not (_TOCCA_A_LUI.search(testo) or _CHIEDE_SE_FARLO.search(testo) or not stato.get("scritti_pc") and not _NON_SI_PUO.search(testo)):
         return ""
     from . import ultimo_clic
     if ultimo_clic._CHIEDE_UN_DATO.search(risposta[:6000]) or not (qui := _il_suo_modulo(stato)):

@@ -293,11 +293,13 @@ A_TE = "Ho guardato il sito. **Iscrizione:** devi scegliere «3» in «In quanti
 s_ = col_modulo()
 n_ = FL.manca(s_, A_TE)
 ver("l'utente l'ha chiesto a te" in n_ and APS.chiamata(s_, n_, A_TE) == ("pc_browser_apri", {"mano": 1, "url": "https://cammina.test/iscriviti"}), "lo lascia all'utente: l'app riapre il modulo", (n_, APS.chiamata(s_, n_, A_TE)))
+ver(MV.a_lui(col_modulo(), "Ho letto tutto. Per l'iscrizione: 1. apriamo il modulo 2. scegliamo 3 3. scriviamo il codice. Se mi dai l'ok, sistemo io tutto il modulo.") != "", "racconta come farebbe, e non ha scritto niente")
 s_ = col_modulo(qui="https://cammina.test/iscriviti")
 n_ = FL.manca(s_, "Il totale è 18,90 €. Vuoi che completi l'iscrizione ora o preferisci farlo domani?")
 ver(n_ and s_["da_guardare"] == ("pc_browser_elementi", {"mano": 1}), "chiede il permesso che ha gia': il modulo e' davanti", n_)
 for perche, s_, r_ in (("voleva sapere come si fa", col_modulo("Come mi iscrivo su cammina.test? Dimmi come si fa a iscriversi"), A_TE), ("manca un dato", col_modulo(), "Mi serve il tuo numero di telefono: poi devi confermare tu?"), ("e' gia' partito", col_modulo(moduli_spediti=[1]), A_TE),
-                       ("ha detto di no", col_modulo(detto_no=True), A_TE), ("nessun modulo visto", col_modulo(campi=()), A_TE), ("ha finito", col_modulo(), "Fatto: siete iscritti in tre, numero 4417.")):
+                       ("ha detto di no", col_modulo(detto_no=True), A_TE), ("nessun modulo visto", col_modulo(campi=()), A_TE), ("ha finito", col_modulo(scritti_pc=["3"]), "Fatto: siete iscritti in tre, numero 4417."),
+                       ("non si puo' proprio", col_modulo(), "Le iscrizioni sono chiuse dal 10 gennaio: non posso iscrivervi.")):
     ver(MV.a_lui(s_, r_) == "", f"zitto se {perche}", MV.a_lui(s_, r_))
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
