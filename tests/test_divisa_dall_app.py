@@ -546,4 +546,41 @@ for storto in ("prima " * 3000, "fammi vedere " * 1500, "come li divideresti " *
 for storto in ({}, {"in_ordine": {}}, {"in_ordine": None}, {"in_ordine": {"sicuri": ["a"], "con_regole": True}, "nomi_attivi": None}):
     ver(D.adesso(storto) == [] and D.nota(storto) == "", f"dati storti: {storto}")
 ver(D.o_la_fa_vedere({"chiesto": FALEGNAMERIA}, "x") == "x" and D.o_la_fa_vedere({}, "") == "" and D.ferma({"chiesto": FALEGNAMERIA}, {}) == "", "senza «prima» il testo resta quello")
+# ---- chiesto con gentilezza (27/12/2026, con un'AI vera: «vorrei lì dentro una cartella per ogni negozio», e l'app, che sapeva gia' dove andavano, non li ha spostati)
+SI = """Vorrei lì dentro una cartella per ogni negozio, coi suoi resoconti
+Mi servirebbe, sempre lì, una cartella per ogni cliente
+Mi servirebbe nella cartella Bolle una cartella per ogni fornitore, con dentro le sue
+Avrei bisogno che ogni cliente avesse la sua cartella
+Vorrei che ogni negozio avesse la sua cartella, con dentro i suoi resoconti
+Mi farebbe una cartella per ogni inquilino?
+Potrebbe farmi una cartella per ogni inquilino, coi suoi contratti
+Mi faccia una cartella per ogni inquilino
+Può dividermeli per cliente?
+Me li può mettere in una cartella per cliente?
+Li vorrei divisi per anno
+Li vorrei in cartelle separate, una per cliente
+Mi piacerebbe avere tutto diviso per anno
+Ci vorrebbe una cartella per ogni cantiere, coi suoi documenti
+Mi serve che ogni operaio abbia la sua cartella con i suoi attestati
+Ogni negozio deve avere la sua cartella, coi suoi resoconti
+Le chiederei di farmi una cartella per ogni negozio
+Vorrei, se possibile, una cartella per ogni negozio
+Dovresti farmi una cartella per ogni negozio
+Voglio ogni ricevuta nella cartella del suo negozio""".split("\n")
+NO = """Vorrei sapere se ha senso una cartella per ogni negozio
+Vorrei capire come fare una cartella per ogni negozio
+Vorrei una cartella per ogni negozio, ma la faccio io
+Ho una cartella per ogni negozio, trovami i resoconti di Tufo
+C'è una cartella per ogni negozio e vorrei sapere quanti file ci sono
+Vorrei aprire la cartella dei negozi
+Vorrei l'elenco dei file della cartella Negozi
+Vorrei stampare la cartella per ogni negozio
+Vorrei una cartella di lavoro Excel per ogni negozio
+Ogni negozio ha la sua cartella, dimmi quale pesa di più
+Mi farebbe un elenco delle cartelle?
+Un giorno vorrei una cartella per ogni negozio, per adesso dimmi quanti sono""".split("\n")
+for frase in SI:
+    ver(L.la_ordina(frase), f"e' un ordine: {frase}")
+for frase in NO:
+    ver(not L.la_ordina(frase), f"non e' un ordine: {frase}")
 fine()

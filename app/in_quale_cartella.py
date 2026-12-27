@@ -442,6 +442,32 @@ def col_nome_scritto(chiesto, no: dict[str, list[str]], testi: dict) -> dict[str
     return fuori
 
 
+_NON_UN_NOME = re.compile(r"\b(?:fattur|ricevut|resocont|riepilog|riassunt|rendicont|estratt|document|elenc|list[ae]\b|nota\b|note\b|preventiv|bollett|scontrin|contratt|verbal|modul|registr|tabell|foglio|report|gentil|spett|egregi|oggetto|buongiorno|buonasera|salve|ciao|car[oaie]\b|"
+                          r"invoice|receipt|statement|summary|dear|hello|rechnung|beleg|facture|re[cç]u|factura|recibo)", re.I)
+
+
+def _in_cima(testo) -> str:
+    """Come si chiama chi l'ha scritto, dalla prima riga: «CASA VERDOLINI - Oggetti per la casa»."""
+    riga = next((r for x in str(testo or "")[:1500].splitlines() if (r := re.sub(r"^\[Foglio: [^\]]{1,60}\]", "", x).strip(" \t|*#"))), "")
+    return " ".join(re.split(r"\s[-–—|·]\s|[,;(]", riga)[0].split())
+
+
+def dalla_testa(chiesto, file: list[str], sicuri: dict[str, str], testi: dict) -> dict[str, str]:
+    """«Una cartella per ogni negozio», e i nomi su cui le letture sono d'accordo stanno nella prima riga dei documenti: anche quello che manca e' scritto li' (27/12/2026: «La Credenza di Ada», in cima al suo foglio, e
+    un'AI vera aveva detto «Tosi», che e' l'utente). Ci vogliono due nomi diversi trovati cosi', e una prima riga che sia un nome."""
+    if not _PER_OGNI.search(vuole_fare._piatta(str(chiesto or "")[:6000])):
+        return {}
+    in_cima = {c for f, c in sicuri.items() if c not in (RESTA, _NON_SO) and _parole(c) and _parole(_in_cima(testi.get(f)))[:len(_parole(c))] == _parole(c)}
+    if len({liscio(c) for c in in_cima}) < 2:
+        return {}
+    fuori = {}
+    for f in file:
+        nome = _in_cima(testi.get(f))
+        if 2 <= len(nome.split()) <= 6 and len(nome) <= 50 and re.match(r"[^\W\d_]", nome) and not re.search(r"\d|[:.!?€@]", nome) and not _NON_UN_NOME.search(nome) and nome.split()[-1][:1].isupper():
+            fuori[f] = next((c for c in sicuri.values() if _parole(c) == _parole(nome)), _voce(nome, False))
+    return fuori
+
+
 # ---- quando sta scritto dentro ai documenti, lo sa il codice
 
 # «Partecipante: Galli Denis», «Cliente: Edil Nord srl»
@@ -619,6 +645,11 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
         no[f] = due
         sicuri.pop(f)
     no = {f: c for f, c in no.items() if f in file} | {f: [] for f in file if f not in sicuri and f not in no}
+    if no and sicuri:
+        testi.update(await leggi([f for f in no if f not in testi]))
+        for f, c in dalla_testa(chiesto, list(no), sicuri, testi).items():
+            sicuri[f] = c
+            no.pop(f)
     if no and sicuri and len(no) <= INSIEME:
         testi.update(await leggi([f for f in no if f not in testi]))
         nominate = _dette(chiesto, cartella)

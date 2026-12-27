@@ -203,6 +203,15 @@ for voci, atteso in ((E(("pulsante", "Nuovo socio..."), ("pulsante", "Elimina"))
                      (E(("pulsante", "Aggiungi al carrello")), ""), (E(("pulsante", "Aggiungi socio…")), "Aggiungi socio…"), (E(("pulsante", "Nuovo account")), "")):
     ver(O._apre_il_nuovo(voci, ["Nome", "Anno"], "Salva") == atteso, f"scheda vuota: {atteso or 'non si tira a indovinare'}", (voci, O._apre_il_nuovo(voci, ["Nome", "Anno"], "Salva")))
 
+# sopra all'elenco c'e' «Cerca un titolo», e il modulo ha il campo «Titolo»: non sono la stessa cosa (27/12/2026, con un'AI vera: registrato il primo gioco, gli altri quattro no)
+GIOCHI = E(("voce di elenco", "1 | Volpe", ""), ("campo di testo", "Cerca un titolo", ""), ("pulsante", "Nuovo gioco...", ""), ("pulsante", "Elimina", ""))
+ver(O._campo(GIOCHI, "Titolo") is None and O._apre_il_nuovo(GIOCHI, ["Titolo", "Scaffale"], "Salva") == "Nuovo gioco...", "la casella «Cerca un titolo» non e' il campo «Titolo»", O._campo(GIOCHI, "Titolo"))
+ver((O._campo(GIOCHI, "Cerca un titolo") or {}).get("n") == "Cerca un titolo" and (O._campo(E(("campo di testo", "Titolo", "")), "Titolo") or {}).get("n") == "Titolo", "chiesta col suo nome si trova; e il campo vero anche")
+s = {**stato(prog, "Metti nel programma tutti i giochi della lettera, uno per uno"), "elenchi_pc": {("schermo", "pc1"): E(("campo di testo", "Titolo", ""), ("campo di testo", "Durata", ""), ("pulsante", "Salva", ""))}, "elenco_davanti": ("schermo", "pc1")}
+for giro in (1, 2):
+    r = usa(s, "pc_ognuno", dove="schermo", fai="compila", voci=["Volpe", "Gufo"], pulsante="Salva")
+    ver("servono «righe»" in r and '"Durata": "…"' in r, f"solo i nomi delle voci: la chiamata pronta coi campi, giro {giro}", r[:700])
+
 prog = Programma(); s = stato(prog, LETTURE)   # la prima volta si era fermato alla terza
 r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE[:2], pulsante="Registra lettura")
 s = stato(prog, LETTURE, stessa_chat=True)

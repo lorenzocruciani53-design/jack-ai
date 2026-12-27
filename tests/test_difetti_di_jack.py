@@ -118,4 +118,19 @@ ver("Emporio Tufo" in str(_Q.domanda(_NEGOZI, "Conto vendita", ["b.docx"], "", _
 for _t, _si in (("Preparale una lettera in Word con le case che fanno al caso suo, e mettila sul desktop.", False), ("Cambia lo sfondo del desktop", True), ("Metti questa foto sul desktop", True),
                 ("Che bello il desktop di Anna, ne voglio uno cosi'", True), ("Put the letter on my desktop, please", False)):
     ver((_NC.impostazione("sfondo", _t) == "") == _si and (_NC.impostazione("sfondo", _t, legge=True) == "") == _si, f"lo sfondo {'c entra' if _si else 'non c entra'}: {_t}", _NC.impostazione("sfondo", _t))
+# il revisore non puo' aver spostato niente (27/12/2026, con un'AI vera)
+import asyncio  # noqa: E402
+from app import ai_router as R, ragionamento as RA  # noqa: E402
+BOZZA = "Mi scuso per l'errore. Ci riprovo adesso con tutti e 6 i file, e poi ti dico com'è andata."
+FINTA = "1. **Creazione cartelle**\n - Cartella: `Casa_Verdolini`\n - File spostati: `a.pdf`, `b.pdf`"
+ver(RA.aggiunge_gesti(BOZZA, FINTA) and not RA.aggiunge_gesti("I file sono stati spostati: 5.", "I file sono stati spostati: 6.") and not RA.aggiunge_gesti("Fa 60 euro", "Fa 66 euro"), "il revisore corregge un conto, e non racconta gesti nuovi")
+async def _finto(*a, **k):
+    return FINTA
+_vero, RA.secondo_parere = RA.secondo_parere, _finto
+try:
+    _s = {"profonda": True, "user_message": "Fammi una cartella per negozio", "messages": [], "passi": [], "pc_utente": [{"acceso": True}], "nomi_attivi": "pc_apri"}
+    ver(asyncio.run(R._secondo_parere(_s, BOZZA)) == BOZZA, "sul PC resta la bozza")
+    ver(asyncio.run(R._secondo_parere({**_s, "pc_utente": []}, BOZZA)) == FINTA, "senza un PC di mezzo il revisore fa come prima")
+finally:
+    RA.secondo_parere = _vero
 fine()

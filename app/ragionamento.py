@@ -569,6 +569,15 @@ conti. Poi scrivi SOLO la soluzione, in italiano e in poche righe: i passaggi ch
 Se mancano dati, di' quali ipotesi fai. Se serve un'informazione aggiornata che non puoi sapere, dillo.
 Se ci sono i messaggi di prima, la domanda va letta insieme a quelli."""
 
+_UN_GESTO = re.compile(r"(?i)\b(spost|cre|rinomin|cancell|copi|salv|organizz|invi|mand|aggiorn|registr|sistem|archivi|elimin|compil|prenot|caric|scaric|apert|chius|inser|aggiunt|scritt)(?:at[oaie]|it[oaie]|[oaie]|azione|amento)\b")
+
+
+def aggiunge_gesti(bozza: str, corretta: str) -> bool:
+    """Il revisore ha solo la domanda e la bozza, e non tocca niente: se nella sua versione compare un gesto che nella bozza non c'era, l'ha inventato (27/12/2026: «File spostati: …», e non era stato spostato niente)."""
+    di = lambda t: {m[1].lower() for m in _UN_GESTO.finditer(str(t or ""))}  # noqa: E731
+    return bool(di(corretta) - di(bozza))
+
+
 PROMPT_REVISORE = """Sei il revisore di Jack, un assistente AI. Ricevi la domanda dell'utente, i dati raccolti con gli
 strumenti e la bozza di risposta. Se ci sono i messaggi di prima, la domanda va letta insieme a quelli: «e se fossero 3?» parla
 di quello che si diceva. Controlla con occhio critico:

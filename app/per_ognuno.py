@@ -351,13 +351,26 @@ def pronta(stato: dict, chiesto, esito) -> str:
             + "\nUna riga per ognuna che ha il suo dato, com'e' scritto dove l'hai letto; chi quel dato non ce l'ha non si registra.")
 
 
+def _di_nuovo(stato: dict, pulsante: str) -> str:
+    """Ha mandato solo i nomi delle voci: la chiamata pronta coi campi del modulo che ha davanti, anche se gliel'avevamo gia' data (27/12/2026: due volte lo stesso errore, uguale)."""
+    prima = stato.pop("moduli_detti", None)
+    r = pronta(stato, estranei.intera(stato), f"pulsante: {pulsante}")
+    stato["moduli_detti"] = (prima or set()) | (stato.get("moduli_detti") or set())
+    return r
+
+
 def _detta(r: dict) -> str:
     return " · ".join(str(v)[:40] for v in r.values() if v not in ("", None, False))[:120]
+
+
+_SI_CERCA = re.compile(r"(?i)\W{0,3}(?:cerca\w{0,3}|ricerca|trova|filtr[aoi]|search|find|filter|suche\w?|such|recherche\w?|rechercher|chercher|buscar?|busca|pesquisa\w?|procurar)\b")
 
 
 def _campo(elenco: dict, nome: str) -> dict | None:
     """Il campo del modulo con quel nome (tipo e nome come sono scritti li')."""
     campi = [{"t": v[0], "n": v[1], "v": v[2]} for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella", "scelta", "cursore") and v[1]]
+    if not _SI_CERCA.match(str(nome)):   # «Cerca un titolo», sopra all'elenco, non e' il «Titolo» del modulo: registrato il primo gioco, il secondo non partiva piu' (27/12/2026)
+        campi = [c for c in campi if not _SI_CERCA.match(c["n"])]
     trovati = pc_pagina.con_nome(campi, nome)
     return trovati[0] if trovati else None
 
@@ -410,7 +423,7 @@ def _apre_il_nuovo(elenco: dict, nomi: list[str], pulsante: str) -> str:
 async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     righe, pulsante, apri = _record(a), pc_pagina.nome_pulito(str(a.get("pulsante") or "")), str(a.get("apri") or "").strip()
     if not righe or not pulsante:
-        return ("Errore: per registrare servono «righe» (una per volta, coi nomi dei campi come si leggono: [{\"Nome\": \"Anna\", \"Metri\": \"12\"}, …]) e «pulsante» (quello che registra). Non ho fatto niente.")
+        return ("Errore: per registrare servono «righe» (una per volta, coi nomi dei campi come si leggono: [{\"Nome\": \"Anna\", \"Metri\": \"12\"}, …]) e «pulsante» (quello che registra). Non ho fatto niente." + _di_nuovo(stato, pulsante))
     if any(str(v).strip() in (PUNTINI, "...", "gg/mm/aaaa", "sì o no") for r in righe for v in r.values()):
         return "Errore: al posto dei puntini ci vanno i dati veri, quelli che hai letto, una riga per ognuno. Non ho registrato niente."
     senza = _solo_il_nome(righe)

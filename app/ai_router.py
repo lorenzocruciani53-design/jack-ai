@@ -4204,6 +4204,9 @@ async def _secondo_parere(stato: dict, content: str) -> str:
     except AIRouterError as exc:  # nessun revisore disponibile: la risposta va bene cosi'
         print(f"[ai] secondo parere non fatto: {exc}", file=sys.stderr)
         corretta = ""
+    if corretta and _pc_in_gioco(stato) and ragionamento.aggiunge_gesti(content, corretta):
+        print("[ai] secondo parere scartato: racconta gesti che nella bozza non c'erano", file=sys.stderr)
+        corretta = ""
     if not corretta:
         return content
     _passo(stato, "Ho corretto un errore prima di risponderti")
