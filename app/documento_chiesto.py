@@ -16,9 +16,11 @@ _FRASI = re.compile(r"(?<=[.!?;])\s{1,40}|\n{1,40}")   # non il punto di «.docx
 # «scrivimi la lettera in Word», «fammi … e una lettera in Word», «prepara un documento Word», «mi serve un file .docx»
 _VA_FATTO = re.compile(r"\b(?:scriv\w{1,6}|fa(?:i|mmi|cci|mmene|tem[ie])?|prepar\w{1,6}|cre[ai]\w{0,5}|gener\w{1,5}|stend\w{1,5}|butt\w{1,3} giu|mi serv\w{1,4}|ho bisogno|vorrei|voglio|write|make|create|prepare|draft|i need|"
                        r"schreib\w{0,3}|erstell\w{0,3}|redige\w{0,2}|ecri\w{0,3}|escrib\w{0,3}|escrev\w{0,3}|haz(?:me)?|faz(?:\w{0,3})?)\b")
-_IN_WORD = re.compile(r"\b(?:in|su|con|di|formato|in formato|file|documento|un|il|as|a|in a|als|en|em)\s(?:documento\s|file\s|un\s|a\s)?(?:microsoft\s)?word\b|\.docx?\b")
+_IN_WORD = re.compile(r"\b(?:in|su|con|formato|in formato|file|documento|un|il|as|a|in a|als|en|em|(?:documento|file|lettera|testo) di)\s(?:documento\s|file\s|un\s|a\s)?(?:microsoft\s)?word\b|\.docx?\b")
 # «apri il file Word che ho sul desktop», «nella lettera in Word che c'e' nei Documenti», «il documento Word di ieri»: c'e' gia'
-_C_E_GIA = re.compile(r"\bword\b(?:\s[^\s.!?;,:]{1,14}){0,2}?\s(?:che (?:ho|c['’ ]?e|ce|sta|si chiama|trovi|ti ho|avevo|abbiamo)|gia|esistente|allegat\w|aperto|che e)\b|\bword\sdi (?:ieri|prima|stamattina|oggi)\b|"
+# «gli appunti, che sono i file di testo e quelli di Word, in una cartella Appunti»: sono i suoi file, da spostare (visto sulle richieste vere, 27/12/2026)
+_C_E_GIA = re.compile(r"\b(?:quell[ie]|(?:i|gli|le|dei|degli|delle|tutti i|tutte le|questi|queste)\s(?:file|documenti|lettere|testi)|files|documents)\s(?:(?:di|in|fatti con|fatti in|scritti in)\s)?word\b|"
+                      r"\bword\b(?:\s[^\s.!?;,:]{1,14}){0,2}?\s(?:che (?:ho|c['’ ]?e|ce|sta|si chiama|trovi|ti ho|avevo|abbiamo)|gia|esistente|allegat\w|aperto|che e)\b|\bword\sdi (?:ieri|prima|stamattina|oggi)\b|"
                       r"\b(?:apri\w{0,3}|aprimi|leggi\w{0,3}|guarda\w{0,3}|controlla\w{0,3}|correggi\w{0,3}|modifica\w{0,3}|cambia\w{0,3}|aggiorna\w{0,3}|rinomina\w{0,3}|sposta\w{0,3}|stampa\w{0,3}|open|read|edit|fix|print)\b[^.!?;\n]{0,60}\bword\b|"
                       r"\b(?:nel|nella|dal|dalla|sul|sulla|del|della|quel|quella|questo|questa|that|this|from the|in the)\s(?:\w{2,14}\s){0,2}(?:in\s)?word\b")
 # la risposta dice da se' che non c'e', o che non e' riuscita

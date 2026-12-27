@@ -28,14 +28,15 @@ for chiesto, nome in ((PORTONCINO, "i preventivi"), (ATTESTATI, "gli attestati: 
 ver(D.verita(s, "Fatto.", PORTONCINO) in [f[0] for f in note_tradotte.FRASI], "la frase per l'utente e' fra quelle tradotte")
 
 # ---- chi lo chiede, in tanti modi
-for chiesto in ("Scrivimi una lettera in Word per il condominio.", "Fammi un documento Word con il verbale di ieri.", "Preparami il contratto in Word, due pagine.", "Mi serve un file Word con l'elenco dei soci.",
+for chiesto in ("Scrivimi una lettera in Word per il condominio.", "Fammi un documento Word con il verbale di ieri.", "Fammi un documento di Word con il verbale.", "Preparami il contratto in Word, due pagine.", "Mi serve un file Word con l'elenco dei soci.",
                 "Crea un file .docx con la relazione.", "Vorrei la disdetta in formato Word.", "Fammi il foglio Excel dei soci e poi una lettera in Word per ognuno.", "Write the letter in Word for the supplier.",
                 "Please make a Word document with the minutes.", "Schreib den Brief in Word.", "Escribe la carta en Word para el proveedor.", "scrivi in Word la lettera per il colloquio: martedì 12 gennaio alle 15"):
     ver(D.manca(s, "Fatto.", chiesto) != "", f"lo chiede: «{chiesto[:60]}»")
 # ---- chi non lo chiede: il file c'e' gia', o Word non c'entra
 for chiesto in ("Apri la lettera in Word che ho sul desktop e dimmi cosa dice.", "Nel documento Word che c'è nei Documenti correggi la data.", "Leggi il file Word allegato e fammi un riassunto.", "Scrivimi due righe per Anna.",
                 "Stampa il documento Word di ieri.", "Fammi un foglio Excel coi soci.", "Fammi un PDF con la ricetta.", "Apri Word.", "Dal file Word dei turni copia i nomi nel foglio Excel.", "Rinomina il file .docx in verbale.",
-                "Sposta i file Word nella cartella Lettere.", "Scrivi a Marco che arrivo tardi.", "Che differenza c'è fra Word e Writer?", "Correggi gli errori nella lettera in Word che ti ho mandato.", "", None, 7, ["scrivi in Word"]):
+                "Sposta i file Word nella cartella Lettere.", "Vorrei che gli schemi, cioè i PDF, andassero in una cartella Schemi, le foto in una cartella Foto e gli appunti, che sono i file di testo e quelli di Word, in una cartella Appunti.",
+                "Fammi l'elenco dei documenti Word che ci sono sul desktop.", "Vorrei tutti i file di Word in una cartella sola.", "Scrivi a Marco che arrivo tardi.", "Che differenza c'è fra Word e Writer?", "Correggi gli errori nella lettera in Word che ti ho mandato.", "", None, 7, ["scrivi in Word"]):
     ver(D.manca(s, "Fatto.", chiesto) == "" and D.verita(s, "Fatto.", chiesto) == "", f"non lo chiede: «{str(chiesto)[:60]}»", D.manca(s, "Fatto.", chiesto)[:90])
 
 # ---- quando tace anche se lo chiede: chiede un dato, lo dice gia', ha scritto in un programma, o il file l'ha scritto in un altro modo
