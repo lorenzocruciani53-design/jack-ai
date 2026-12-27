@@ -241,7 +241,12 @@ def lascia_stare(stato: dict) -> bool:
     """Ha detto di no: «…anzi no, lascia stare», «come non detto», «fermo»; e dopo una proposta «ok grazie, ci penso», «va bene, ti faccio sapere». Qui non si sposta niente, nemmeno se ci prova l'AI (27/12/2026)."""
     detto = stato.get("richiesta_intera") or estranei._richiesta(stato)
     piatto = liscio(_FRA_VIRGOLETTE.sub(" ", str(detto or "")[:6000])).replace("’", "'")
-    return bool(_HA_DETTO_NO.search(piatto)) or not stato.get("richiesta_intera") and estranei._un_seguito(detto) and bool(_HA_RIMANDATO.search(piatto))
+    no = None
+    for no in _HA_DETTO_NO.finditer(piatto):   # conta l'ultimo: «…anzi no, lascia stare. Sposta invece i PDF in Carte» dopo chiede un'altra cosa, e l'AI non va fermata
+        pass
+    if no and len(piatto) - no.end() <= 80 and not la_ordina(piatto[no.end():]):
+        return True
+    return not stato.get("richiesta_intera") and estranei._un_seguito(detto) and bool(_HA_RIMANDATO.search(piatto))
 
 
 def aspetta(stato: dict) -> bool:

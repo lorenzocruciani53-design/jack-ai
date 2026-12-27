@@ -195,12 +195,12 @@ def nota(stato: dict) -> str:
 
 def o_la_fa_vedere(stato: dict, testo: str) -> str:
     """Quello che si scrive sotto l'elenco: le chiamate gia' pronte, o la divisione da mostrare e basta. "" = non ha chiesto di farlo adesso: risponde l'AI, come sempre (27/12/2026)."""
-    if not testo:
+    if not testo and not stato.get("da_dividere"):
         return testo
     if la_vuole_adesso.lascia_stare(stato) or not la_vuole_adesso.aspetta(stato) and la_vuole_adesso.non_adesso(stato):
-        stato.pop("da_dividere", None)   # e non e' «una cartella da dividere, dove non si e' mosso niente» (mai_spostati.py)
+        stato.pop("da_dividere", None)   # e non e' «una cartella da dividere, dove non si e' mosso niente» (mai_spostati.py): se no all'AI si direbbe di spostarli
         return ""
-    if not la_vuole_adesso.aspetta(stato):
+    if not testo or not la_vuole_adesso.aspetta(stato):
         return testo
     o = stato.get("in_ordine") or {}
     per: dict[str, list[str]] = {}

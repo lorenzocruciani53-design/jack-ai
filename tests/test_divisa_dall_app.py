@@ -518,11 +518,17 @@ ver(bool(promesse(s)), "la risposta a una domanda di Jack lascia le chiamate pro
 s = {"chiesto": FALEGNAMERIA + " Anzi no, lascia stare."}
 no = D.ferma(s, PDF_IN_CARTE)
 ver(no.startswith("NON SPOSTATO: l'utente ha detto di lasciar stare") and "ripeti la stessa chiamata: questa volta passa" in no and D.ferma(s, PDF_IN_CARTE) == "", "«lascia stare» ferma l'AI una volta sola: rifatta uguale passa", no)
-for coda in (" Le note lasciale stare.", " Ma lascia stare le note.", " Anzi no, le note lasciale lì.", " Per i video lascia stare.", " Non toccare niente altro.", " Non c'è bisogno che mi chiedi conferma.", " Il resto lo sistemo dopo io."):
+for coda in (" Le note lasciale stare.", " Ma lascia stare le note.", " Anzi no, le note lasciale lì.", " Per i video lascia stare.", " Non toccare niente altro.", " Non c'è bisogno che mi chiedi conferma.", " Il resto lo sistemo dopo io.",
+             " Anzi no, lascia stare. Sposta invece solo i PDF in Carte."):
     ver(D.ferma({"chiesto": FALEGNAMERIA + coda}, PDF_IN_CARTE) == "" and not L.lascia_stare({"chiesto": FALEGNAMERIA + coda}), f"parla di una cosa sola, o da' il via: l'AI non si ferma:{coda}")
+ver(not L.la_ordina(FALEGNAMERIA + " Anzi no, lascia stare. Sposta invece solo i PDF in Carte.") and L.lascia_stare({"chiesto": FALEGNAMERIA + " Anzi no, lascia stare, ci penso io."}), "si corregge: l'app non fa niente da sola, e lo fa l'AI")
 s = {"chiesto": FALEGNAMERIA + " Anzi no, lascia stare.", "da_dividere": {"cartella": "Desktop/Falegnameria"}}
 ver(D.o_la_fa_vedere(s, "x") == "" and "da_dividere" not in s, "ci ha ripensato: sotto l'elenco non si scrive niente, e la cartella non resta «da dividere»", s)
 ver(D.o_la_fa_vedere({"chiesto": "Devo mettere le foto in Foto e i PDF in Carte, lo faccio domani con calma. Tu intanto dimmi quanti sono."}, "x") == "", "lo fa lui domani: niente chiamate pronte")
+s = {"chiesto": "Secondo te ha senso fare una cartella per ogni cliente?", "da_dividere": {"cartella": "Desktop/Falegnameria"}}
+ver(D.o_la_fa_vedere(s, "") == "" and "da_dividere" not in s, "chiede un parere: la cartella non resta «da dividere» nemmeno se sotto l'elenco non c'era niente", s)
+s = {"chiesto": FALEGNAMERIA, "da_dividere": {"cartella": "Desktop/Falegnameria"}}
+ver(D.o_la_fa_vedere(s, "") == "" and D.o_la_fa_vedere(s, "x") == "x" and "da_dividere" in s, "detto chiaro resta «da dividere», come prima", s)
 for storto in ("anzi no " * 2500, "ci penso " * 2200, "non voglio che li " * 1100, "ancora non toccare " * 1000, "lascia stare, " * 1400, "no, " * 5000, "poi decido io se " * 1100, "non c'è bisogno che mi " * 800, "la segretaria deve " * 1000, "domani " * 2800, "secondo te " * 1800):
     t = time.process_time()
     L.vuole_vederla_prima(storto), L.la_ordina(storto), L.aspetta({"chiesto": storto}), L.non_adesso({"chiesto": storto}), L.lascia_stare({"chiesto": storto})
