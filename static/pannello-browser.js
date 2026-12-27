@@ -244,32 +244,33 @@ window.PannelloCode = (function () {
     const mia = () => chat() || "sessione-" + sessione().id;
     const editor = (azione, extra = {}) => api("/api/code/editor", { json: { progetto: sessione().id, chat: mia(), azione, ...extra } });
 
-    function nuovoTerminale() {
+    // tu: l'hai aperto con un clic, e il cursore ci va. Se no resta dov'e': stai magari scrivendo a Jack, e il resto della frase diventerebbe un comando.
+    function nuovoTerminale(tu) {
       const t = { id: ++contaT, nome: "Terminale" + (terminali.length ? " " + contaT : ""), righe: [], cartella: "", n: 0, da: 0, storia: [], pos: 0, vivo: true, chat: sessione() ? mia() : "" };
       terminali.push(t);
-      scegliT(t);
+      scegliT(t, tu);
       return t;
     }
-    function scegliT(t) {
+    function scegliT(t, tu) {
       qui = t;
       uscita.textContent = "";
       for (const [tipo, testo] of t.righe) mostraRiga(tipo, testo);
       disegnaT();
-      if (visto === "terminale") campoT.focus({ preventScroll: true });
+      if (tu && visto === "terminale") campoT.focus({ preventScroll: true });
     }
     function disegnaT() {
       schedeT.replaceChildren(...terminali.map((t) => {
         const b = el("button", "pt-scheda" + (t === qui ? " selezionata" : "") + (t.n ? " accesa" : ""), `<span data-no-traduci>${esc(t.nome)}</span><i aria-label="Chiudi">${IC.x}</i>`);
         b.type = "button";
         b.addEventListener("click", (e) => {
-          if (!e.target.closest("i")) { scegliT(t); return; }
+          if (!e.target.closest("i")) { scegliT(t, true); return; }
           if (t.n) editor("attivita_ferma", { numero: t.n, chat: t.chat });
           t.vivo = false;
           terminali = terminali.filter((x) => x !== t);
-          if (qui === t) { if (terminali.length) scegliT(terminali.at(-1)); else nuovoTerminale(); } else disegnaT();
+          if (qui === t) { if (terminali.length) scegliT(terminali.at(-1), true); else nuovoTerminale(true); } else disegnaT();
         });
         return b;
-      }), Object.assign(el("button", "icona-azione", IC.piu), { type: "button", title: "Nuovo terminale", onclick: () => nuovoTerminale() }));
+      }), Object.assign(el("button", "icona-azione", IC.piu), { type: "button", title: "Nuovo terminale", onclick: () => nuovoTerminale(true) }));
       segnoT.textContent = qui?.n ? "›" : (qui?.cartella.split(/[\\/]/).filter(Boolean).at(-1) || "") + " ›";
       stop.hidden = !qui?.n;
       campoT.placeholder = qui?.n ? "Scrivi al programma" : "Comando";
@@ -408,12 +409,12 @@ window.PannelloCode = (function () {
           azioni.appendChild(x);
         };
         if (a.accesa && a.indirizzo) metti(IC.browser, "Apri nel browser", () => apriIndirizzo(a.indirizzo));
-        metti(IC.terminale, "Vedi le scritte", () => aggancia(a));
+        metti(IC.terminale, "Vedi le scritte", () => aggancia(a, true));
         if (a.accesa) metti(IC.x, "Ferma", async () => { await editor("attivita_ferma", { numero: a.n }); setTimeout(caricaAttivita, 400); });
         return b;
       }));
     }
-    function aggancia(a) {
+    function aggancia(a, tu) {
       let t = terminali.find((x) => x.aggancio === a.n);
       if (!t) {
         t = nuovoTerminale();
@@ -421,11 +422,11 @@ window.PannelloCode = (function () {
         segui(t);
       }
       scegliT(t);
-      pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "terminale" }));
+      pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: { vista: "terminale", tu } }));
     }
     async function apriIndirizzo(url) {
       if (!(await prova())) { window.open(url, "_blank", "noopener"); return; }
-      pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "anteprima" }));
+      pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: { vista: "anteprima", tu: true } }));
       const gia = mie().find((s) => s.url.startsWith(url));
       if (gia) { davanti = gia.n; await chiedi({ fai: "scegli", n: gia.n }); disegna(); } else await nuovaScheda(url);
     }
@@ -441,10 +442,10 @@ window.PannelloCode = (function () {
         if (a) aggancia(a); else pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "terminale" }));
       },
       prova,
-      vista(v, aperto) { // la vista davanti ("" = pannello chiuso)
+      vista(v, aperto, tu) { // la vista davanti ("" = pannello chiuso). tu: vedi nuovoTerminale
         visto = aperto ? v : "";
         mostra(visto === "anteprima");
-        if (visto === "terminale") { if (!terminali.length) nuovoTerminale(); disegnaT(); setTimeout(() => campoT.focus({ preventScroll: true }), 0); }
+        if (visto === "terminale") { if (!terminali.length) nuovoTerminale(); disegnaT(); if (tu) setTimeout(() => campoT.focus({ preventScroll: true }), 0); }
         if (visto === "attivita") caricaAttivita();
       },
       cambiata() { // un'altra sessione o un'altra chat
@@ -463,12 +464,13 @@ window.PannelloCode = (function () {
         caricaAttivita();
       },
       pagine(elenco) { pagineCasa = elenco; disegnaCasa(); },
+      ricarica: () => chiedi({ fai: "ricarica", n: davanti }),
       rinfresca,
       // Jack ti fa vedere una pagina: passa davanti se l'hai chiesta tu, o la prima volta. Poi la rimostra a ogni modifica: si rinfresca, e se intanto
       // guardi un sito resta davanti quello.
       async pagina(radice, p, chiesta) {
         const sue = anteprime(), gia = sue.find((s) => diAnteprima(s.url)[3] === p), s = gia || sue[0];
-        if (!chiesta && (gia || (perTe && perTe === davanti))) { rinfresca(radice); return; }
+        if (!chiesta && (gia || (perTe && perTe === davanti) || document.activeElement === campo)) { rinfresca(radice); return; }
         if (!s) { await nuovaScheda(radice + p); return; }
         davanti = s.n;
         disegna();

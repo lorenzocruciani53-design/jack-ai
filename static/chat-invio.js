@@ -1523,7 +1523,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.
     // (Sotto la voce no: lo scorrimento non si legge, e la casella e' coperta.)
     const vicinoAlFondo = !sottoLaVoce() && messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
-    if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
+    // Nemmeno se scrive nel pannello di Jack Code: il resto del codice, o del comando, finirebbe nel messaggio.
+    if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches && !document.activeElement?.matches(".pannello-code input, .pannello-code textarea")) inputEl.focus();
     // Avevi scritto mentre la chat si stava ancora aprendo (server lento): l'apertura non l'ha disegnata per non
     // coprire il tuo messaggio, e la sagoma restava in cima per sempre, senza i messaggi di prima. Ora che
     // Jack ha risposto la chat si carica per intero.

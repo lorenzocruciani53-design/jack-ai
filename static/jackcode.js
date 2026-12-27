@@ -1682,12 +1682,13 @@
   let viste = leggi("jack_code_viste", null);
   viste = Array.isArray(viste) && viste.some((v) => VISTE[v]) ? viste.filter((v) => VISTE[v]) : ["anteprima", "modifiche", "codice", "terminale"];
   let accese = 0;
+  const novita = new Set(); // le sezioni dove Jack ha messo qualcosa mentre scrivevi in un'altra
   const schedePan = pannello.querySelector(".pp-schede");
   // Ci sono sempre tutte, anche prima di scrivere a Jack: nasconderne qualcuna li' sembrava averle tolte (26/12/2026).
   function disegnaViste() {
     localStorage.setItem("jack_code_viste", JSON.stringify(viste));
     schedePan.replaceChildren(...viste.map((v) => {
-      const b = el("div", "pp-scheda-vista" + (v === vista ? " selezionato" : ""), `<button type="button" role="tab" aria-selected="${v === vista}" data-vista="${v}" title="${VISTE[v][0]}">${VISTE[v][1]}<span>${VISTE[v][0]}</span></button>${
+      const b = el("div", "pp-scheda-vista" + (v === vista ? " selezionato" : "") + (novita.has(v) ? " novita" : ""), `<button type="button" role="tab" aria-selected="${v === vista}" data-vista="${v}" title="${VISTE[v][0]}">${VISTE[v][1]}<span>${VISTE[v][0]}</span></button>${
         viste.length > 1 ? `<button type="button" class="pp-togli" data-togli="${v}" aria-label="Chiudi ${VISTE[v][0]}">${IC.x}</button>` : ""}`);
       const n = v === "modifiche" ? modificheViste.length : v === "attivita" ? accese : 0;
       if (n) b.firstChild.appendChild(el("span", "pp-conta", String(n)));
@@ -1697,15 +1698,19 @@
   }
   pannello.querySelector(".pp-piu-viste").addEventListener("click", (e) => {
     const r = e.currentTarget.getBoundingClientRect();
-    mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v) })));
+    mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v, true) })));
   });
-  // Una sezione che apre Jack: il pannello la prossima volta si trova come l'avevi lasciato tu.
-  function apriSezione(v) {
-    if (!COMPUTER || mobile() || riquadroStretto()) return;
-    mostraVista(v);
-    if (!aperto()) mostraPannello(true, false);
+  // Una sezione che si apre senza passare dal menu. tu: l'hai chiesto con un clic. Se e' Jack il cursore resta dov'e'; se stai scrivendo in un'altra
+  // sezione non te la cambia sotto le dita, e un pannello che avevi chiuso la prossima volta si trova chiuso. true: adesso e' davanti.
+  function apriSezione(v, tu) {
+    if (!COMPUTER || mobile() || riquadroStretto()) return false;
+    if (!tu && v !== vista && scriviQui()) { novita.add(v); disegnaViste(); return false; }
+    mostraVista(v, tu);
+    if (!aperto()) mostraPannello(true, localStorage.getItem("jack_code_pannello") !== "0", tu);
+    return true;
   }
-  pannello.addEventListener("mostra-vista", (e) => apriSezione(e.detail));
+  const scriviQui = () => document.hasFocus() && pannello.contains(document.activeElement) && document.activeElement.matches("input, textarea");
+  pannello.addEventListener("mostra-vista", ({ detail: d }) => apriSezione(d.vista || d, d.tu)); // solo il nome: e' Jack
   pannello.addEventListener("conta-attivita", (e) => { if (e.detail === accese) return; accese = e.detail; disegnaViste(); });
 
   const aperto = () => !pannello.hidden;
@@ -1714,7 +1719,7 @@
     btnPannello.hidden = !COMPUTER || !(home || sessione);
   }
   let tornera = false; // l'ha chiuso un riquadro diventato stretto, non tu
-  function mostraPannello(si, ricorda = true) {
+  function mostraPannello(si, ricorda = true, tu = false) {
     tornera = false;
     chiusoDaTe = !si && ricorda;
     if (si && (!COMPUTER || (!sessione && !home))) si = false;
@@ -1724,7 +1729,7 @@
     btnPannello.classList.remove("novita-file");
     if (ricorda && !mobile() && !riquadroStretto()) localStorage.setItem("jack_code_pannello", si ? "1" : "0");
     if (si && vista === "codice" && mobile()) { mostraVista("anteprima"); return; }
-    pan.vista(vista, si);
+    pan.vista(vista, si, tu);
     if (si) { disegnaViste(); misuraPannello(); carica(); }
   }
   const carica = () => {
@@ -1744,8 +1749,8 @@
       const qui = aperto() && vista === v;
       return { icona: VISTE[v][1], testo: VISTE[v][0], scelta: qui, azione: () => { // quella aperta si richiude
         if (qui) { mostraPannello(false); return; }
-        mostraVista(v);
-        if (!aperto()) mostraPannello(true);
+        mostraVista(v, true);
+        if (!aperto()) mostraPannello(true, true, true);
       } };
     }));
   });
@@ -1763,11 +1768,12 @@
       return;
     }
     const b = e.target.closest("button[data-vista]");
-    if (b) mostraVista(b.dataset.vista);
+    if (b) mostraVista(b.dataset.vista, true);
   });
-  function mostraVista(v) {
+  function mostraVista(v, tu) {
     if (v === "codice" && mobile()) v = "anteprima";  // l'editor c'e' solo al computer
     vista = v;
+    novita.delete(v);
     if (!viste.includes(v)) viste = Object.keys(VISTE).filter((x) => x === v || viste.includes(x));
     disegnaViste();
     for (const [k, x] of Object.entries(VISTE)) pannello.querySelector(x[2]).hidden = k !== v;
@@ -1775,7 +1781,7 @@
     pannello.querySelector(".pp-fuori").hidden = v !== "anteprima" || pan.vero();
     pannello.classList.toggle("largo", v === "codice");
     misuraPannello();
-    pan.vista(v, aperto());
+    pan.vista(v, aperto(), tu);
     if (aperto()) carica();
   }
   pannello.querySelector(".pp-ricarica").addEventListener("click", () => {
@@ -1836,6 +1842,7 @@
   function entraPannello() {
     base = ""; baseQuando = 0; pagine = []; pagina = ""; modificheViste = [];
     daVedere = null; cambiata = false;
+    novita.clear();
     cornice.hidden = true;
     cornice.removeAttribute("src");
     diffEl.hidden = true;
@@ -1863,6 +1870,8 @@
     if (conversazioneAttivaId === ultimaConv) return;
     ultimaConv = conversazioneAttivaId;
     chiusoDaTe = haScritto = false;
+    novita.clear();
+    disegnaViste();
     pan.cambiata();
     controllaIgnora();
     if (sessione && aperto() && vista === "modifiche") caricaModifiche();
@@ -2110,6 +2119,7 @@
   let aperteEd = new Set([""]);    // cartelle aperte nell'albero
   let fileEd = new Map();          // percorso -> {testo, salvato, impronta} (impronta: la versione che hai aperto)
   let ordineEd = [];               // schede aperte
+  const novitaEd = new Set();      // quelle che ha aperto Jack mentre scrivevi in un'altra
   let attivoEd = "";
   let sessioneEd = null;
   let timerColoriEd = 0, timerAlberoEd = 0;
@@ -2135,6 +2145,7 @@
     const mie = daParteEd.get(sessioneEd) || { file: new Map(), ordine: [], attivo: "", aperte: new Set([""]) };
     daParteEd.delete(sessioneEd);
     fileEd = mie.file; ordineEd = mie.ordine; aperteEd = mie.aperte; cartelleEd = new Map();
+    novitaEd.clear();
     albero.innerHTML = "";
     mostraFileEd(mie.attivo);
     if (mie.attivo && !attivoEd) apriFileEd(mie.attivo, false);
@@ -2265,8 +2276,8 @@
       esciHome();
       if (scritto && !input.value) { input.value = scritto; input.dispatchEvent(new Event("input", { bubbles: true })); }
       if (!sessione) return false; // nel browser: i file li gestisce il pannello del browser
-      mostraVista(v);
-      if (!aperto()) mostraPannello(true);
+      mostraVista(v, true);
+      if (!aperto()) mostraPannello(true, true, true);
       return true;
     } finally {
       creando = false;
@@ -2279,10 +2290,11 @@
     const p = String(nome || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
     if (!p) return;
     if (!sessione && !(await sessioneDaPannello(p.replace(/\.[^./]+$/, ""), "codice"))) return;
-    if (fileEd.has(p)) { mostraFileEd(p); return; }
+    if (fileEd.has(p)) { apriFileEd(p); return; }
     fileEd.set(p, { testo: "", salvato: null, impronta: "" });
     if (!ordineEd.includes(p)) ordineEd.push(p);
     mostraFileEd(p);
+    edTesto.focus({ preventScroll: true });
     salvaEd(p).then(ridisegnaAlberoPresto);
   }
 
@@ -2363,6 +2375,7 @@
 
   function mostraFileEd(p) {
     attivoEd = p && fileEd.has(p) ? p : "";
+    novitaEd.delete(p);
     edBox.hidden = !attivoEd;
     edVuoto.hidden = !!attivoEd;
     const cmd = attivoEd ? comandoPer(attivoEd) : "";
@@ -2381,7 +2394,7 @@
   function disegnaSchedeEd() {
     schedeEd.innerHTML = "";
     for (const p of ordineEd) {
-      const s = el("div", "ec-scheda" + (p === attivoEd ? " attiva" : "") + (sporco(p) ? " sporca" : ""));
+      const s = el("div", "ec-scheda" + (p === attivoEd ? " attiva" : "") + (sporco(p) ? " sporca" : "") + (novitaEd.has(p) ? " novita" : ""));
       s.setAttribute("role", "tab");
       s.title = p;
       s.innerHTML = `${segnoFile(p.split("/").pop())}<span class="ec-scheda-nome">${esc(p.split("/").pop())}</span>`;
@@ -2558,7 +2571,7 @@
   // Il programma va nel Terminale, dove gli si puo' anche rispondere. «In una finestra»: i giochi e i programmi con finestre loro.
   async function lancia(azione, comando) {
     if (!sessione) return;
-    if (azione === "comando") { mostraVista("terminale"); pan.lancia(comando); return; }
+    if (azione === "comando") { mostraVista("terminale", true); pan.lancia(comando); return; }
     const r = await apiCode("/api/code/editor", { json: { progetto: sessione.id, azione, comando, chat: conversazioneAttivaId } }).catch(() => null);
     avviso(!r || r.status === 0 ? "Connessione assente: riprova." : r.ok ? `Aperto in una finestra su ${sessione.luogo.pc_nome || "PC"}.` : await erroreDa(r));
   }
@@ -2569,8 +2582,8 @@
     try { if (typeof d === "string") d = JSON.parse(d); } catch { return; }
     const v = { modifiche: "modifiche", terminale: "terminale", attivita: "attivita", browser: "anteprima", file: "codice" }[d?.sezione];
     if (!v || !sessione) return;
-    if (v === "terminale" && d.numero && COMPUTER && !mobile() && !riquadroStretto()) pan.mostraProgramma(Number(d.numero));
-    else pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: v }));
+    if (v === "terminale" && d.numero && COMPUTER && !mobile() && !riquadroStretto() && !scriviQui()) pan.mostraProgramma(Number(d.numero));
+    else apriSezione(v);
   });
   // Jack apre un file nell'editor (strumento mostra_nell_editor): al computer si apre da solo.
   window.addEventListener("jack-editor", async (e) => {
@@ -2580,11 +2593,16 @@
     const p = String(d.percorso || "").replace(/^\/+/, "");
     if (!p) return;
     if (mobile()) { btnPannello.classList.add("novita-file"); return; }
-    mostraVista("codice");
-    if (!aperto()) mostraPannello(true);
-    await caricaEditor(true);
-    if (fileEd.has(p) && !sporco(p)) await ricaricaFileEd(p);
-    await apriFileEd(p);
+    const scrivi = document.activeElement === edTesto && scriviQui();
+    if ((chiusoDaTe && haScritto) || riquadroStretto()) btnPannello.classList.add("novita-file"); // un programma nuovo lo apre da solo: come faVedere
+    else if (apriSezione("codice")) await caricaEditor(true);
+    if (!sessione || attivoEd === p) return;
+    if (sessioneEd !== sessione.id) azzeraEditor();
+    if (!attivoEd || !scrivi) { apriFileEd(p, false); return; }
+    // La casella e' una sola per tutti i file: se ci stai scrivendo il testo non cambia sotto le dita, e quello nuovo e' una scheda in piu'.
+    if (!ordineEd.includes(p)) ordineEd.push(p);
+    novitaEd.add(p);
+    disegnaSchedeEd();
   });
 
   // ------------------------------------------------------------------ lo schermo di un PC: una tendina in cima alla chat

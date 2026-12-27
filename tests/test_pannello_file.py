@@ -338,7 +338,111 @@ await menu("Browser");
 ver(await finche(() => W.chiesti.some((c) => c.fai === "ricarica" && c.n === 3)), "tornando al Browser si'", W.chiesti);
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA)]
+# ---------------------------------------------------------------- F3: la tastiera resta dove stai scrivendo
+TASTIERA = r'''
+const chatIn = uno("#input-messaggio"), term = pan.querySelector(".pt-riga input"), dove = () => (document.activeElement === chatIn ? "chat" : document.activeElement === casella ? "file" : document.activeElement === term ? "terminale" : document.activeElement?.className || document.activeElement?.tagName);
+const programmi = [{ n: 3, comando: "npm run dev", accesa: true, secondi: 4, ultima: "" }], editorVero = S.su["/api/code/editor"];
+S.su["/api/code/editor"] = async (init) => { const b = JSON.parse(init.body); if (b.azione === "attivita_elenco") return J({ ok: true, attivita: programmi }); if (b.azione === "attivita_leggi") { await pausa(300); return J({ ok: true, ...programmi[0], testo: "", da: b.da, a: b.da }); } return editorVero(init); };
+PC.disco.s1["tris.py"] = "print('tris')\n"; PC.disco.s1["gara.py"] = "print('gara')\n";
+ver(document.hasFocus(), "(la pagina ha la tastiera)");
+
+// ---- scrivi in chat: qualunque cosa apra Jack il cursore resta li'
+await vai("A");
+chatIn.focus();
+chatIn.value = "e poi fammi anche";
+daSolo("jack-file-pc", { azione: "scrivi_file", percorso: "tris.py", nuovo: true });
+daSolo("jack-editor", { percorso: "tris.py" });
+ver(await finche(() => davanti("codice") && schede() === "tris.py!"), "Jack apre un programma nell'editor", schede());
+await pausa(100);
+ver(dove() === "chat" && casella.value === "print('tris')\n", "e il cursore resta nel messaggio", dove());
+daSolo("jack-sezione", { sezione: "terminale" });
+ver(await finche(() => davanti("terminale")), "Jack apre il Terminale");
+await pausa(100);
+ver(dove() === "chat", "anche qui", dove());
+daSolo("jack-sezione", { sezione: "terminale", numero: 3 });
+ver(await finche(() => pan.querySelector(".pt-scheda.selezionata")?.textContent.includes("npm run dev")), "le scritte di un programma");
+await pausa(100);
+ver(dove() === "chat", "e anche qui", dove());
+await vai("B");
+await pausa(100);
+ver(davanti("terminale") && dove() === "chat", "entrare in una sessione col Terminale davanti", dove());
+await vai("A2");
+await vai("A");
+await pausa(100);
+ver(davanti("terminale") && dove() === "chat", "e in un'altra dello stesso progetto", dove());
+
+// ---- lo apri tu: il cursore ci va
+await menu("File");
+await menu("Terminale");
+ver(await finche(() => dove() === "terminale"), "dal menu delle sezioni", dove());
+vista("codice").click(); chatIn.focus(); vista("terminale").click();
+ver(await finche(() => dove() === "terminale"), "dalla linguetta", dove());
+chatIn.focus(); [...pan.querySelectorAll(".pt-schede button")].at(-1).click();
+ver(dove() === "terminale", "col +", dove());
+chatIn.focus(); pan.querySelector(".pt-scheda").click();
+ver(dove() === "terminale", "scegliendo una scheda", dove());
+await menu("Attività in background");
+await finche(() => pan.querySelector(".pa-voce"));
+[...pan.querySelectorAll(".pa-voce .pa-azioni button")].find((b) => b.dataset.tip === "Vedi le scritte").click();
+ver(await finche(() => davanti("terminale") && dove() === "terminale"), "con «Vedi le scritte»", dove());
+await menu("File");
+await apriFile("stile.css");
+ver(dove() === "file", "un file dell'elenco", dove());
+await nuovoFile("note.txt");
+ver(await finche(() => dove() === "file"), "un file nuovo", dove());
+
+// ---- stai scrivendo nel pannello: non cambia niente sotto le dita
+await apriFile("app.js");
+batti("mia\n");
+daSolo("jack-file-pc", { azione: "scrivi_file", percorso: "gara.py", nuovo: true });
+daSolo("jack-editor", { percorso: "gara.py" });
+ver(await finche(() => schede().includes("gara.py")), "Jack apre un altro file: e' una scheda in piu'", schede());
+await pausa(600);
+ver(schede().includes("app.js*!") && casella.value === "uno\ndue\ntre\nmia\n" && dove() === "file", "ma davanti resta il tuo", [schede(), casella.value, dove()]);
+const nuova = () => [...pan.querySelectorAll(".ec-scheda")].find((s) => s.title === "gara.py");
+ver(nuova().classList.contains("novita"), "con un segno su quella nuova");
+daSolo("jack-sezione", { sezione: "terminale", numero: 3 });
+daSolo("jack-sezione", { sezione: "modifiche" });
+await pausa(300);
+ver(davanti("codice") && dove() === "file", "una sezione che apre Jack non copre quella dove scrivi", dove());
+ver(vista("modifiche").closest(".novita") && vista("terminale").closest(".novita"), "ma si vede dov'e' la novita'");
+vista("modifiche").click();
+ver(!vista("modifiche").closest(".novita") && vista("terminale").closest(".novita"), "e guardandola il segno se ne va");
+vista("codice").click();
+nuova().click();
+ver(await finche(() => casella.value === "print('gara')\n") && !nuova().classList.contains("novita"), "anche quello sul file");
+
+// ---- la risposta finisce mentre scrivi nel pannello
+chatIn.focus();
+chatIn.value = "cambia il titolo";
+uno("#form-invio").requestSubmit();
+await finche(() => S.manda && inviandoOra);
+S.manda({ t: "testo", d: "Fatto" });
+casella.focus();
+S.finisci("Fatto.");
+await finche(() => !inviandoOra);
+await pausa(200);
+ver(dove() === "file", "il cursore non torna in chat", dove());
+chatIn.focus();
+chatIn.value = "e il colore";
+uno("#form-invio").requestSubmit();
+await finche(() => inviandoOra);
+S.finisci("Ecco.");
+await finche(() => !inviandoOra);
+await pausa(200);
+ver(dove() === "chat", "se stavi in chat si'", dove());
+
+// ---- la schermata iniziale: il primo comando fa nascere la sessione, e il cursore resta nel Terminale
+await JackCode.apriHome();
+await menu("Terminale");
+await finche(() => dove() === "terminale");
+term.value = "dir";
+pan.querySelector(".pt-riga").requestSubmit();
+await finche(() => JackCode.stato().sessione?.id === "s3" && pan.querySelector(".pt-uscita").textContent.includes("fatto dir"));
+ver(await finche(() => dove() === "terminale"), "il primo comando dalla schermata iniziale", dove());
+'''
+
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

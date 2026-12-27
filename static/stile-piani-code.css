@@ -480,7 +480,8 @@ html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation
 #btn-pannello-pc { position: relative; }
 #btn-pannello-pc[hidden] { display: none; }
 #btn-pannello-pc.attiva { color: var(--accento); }
-#btn-pannello-pc.novita-file::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accento); }
+#btn-pannello-pc.novita-file::after, .pp-scheda-vista.novita::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accento); }
+.pp-scheda-vista.novita::after { top: 4px; right: 4px; }
 .pannello-pc .pc-testa { gap: 4px; padding: 8px 8px 8px 12px; }
 .pannello-pc .icona-azione[hidden] { display: none; }
 .pannello-pc .pc-testa .icona-azione { width: 34px; height: 34px; }
@@ -615,6 +616,7 @@ body.pp-trascino iframe { pointer-events: none; }
 }
 .ec-scheda:hover { color: var(--testo); }
 .ec-scheda.attiva { background: var(--bg); color: var(--testo); box-shadow: inset 0 2px 0 var(--accento); }
+.ec-scheda.novita::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accento); }
 .ec-scheda-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ec-scheda-x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: none; border-radius: 5px; background: none; color: inherit; cursor: pointer; opacity: 0; }
 .ec-scheda-x .icona { width: 12px; height: 12px; }
