@@ -447,7 +447,7 @@ def _da_portare(stato: dict) -> list[dict]:
     return messaggi
 
 
-_NON_DICE_NIENTE = re.compile(r"(?i)\W*(?:ecco(?:\s+(?:qua|fatto))?|(?:tutto\s+)?(?:fatt|completat|finit)[oaie]|tutto\s+(?:a\s+posto|ok)|ok(?:ay)?|certo|perfetto|va\s+bene|(?:all\s+)?done|hecho|listo|fait|erledigt|feito|pronto)\W*")
+_NON_DICE_NIENTE = re.compile(r"(?i)(?<!\W)\W*(?:ecco(?:\s+(?:qua|fatto))?|(?:tutto\s+)?(?:fatt|completat|finit)[oaie]|tutto\s+(?:a\s+posto|ok)|ok(?:ay)?|certo|perfetto|va\s+bene|(?:all\s+)?done|hecho|listo|fait|erledigt|feito|pronto)\W*")
 
 
 def senza_permesso(testo, chiede) -> str:
