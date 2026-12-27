@@ -270,6 +270,8 @@ def _su_una_tendina(stato: dict, nome: str, a: dict, restano: list[tuple[str, di
     elenco, detto, nel_nome = elenco_visto._elenco(stato, nome, a), str(a.get("nome") or "").strip(), ""
     if (m := _COM_ERA.search(detto)) and detto[:m.start()].strip():
         detto, nel_nome = detto[:m.start()], m["v"].strip()
+    if detto and not e_lei and not nel_nome and (sua := elenco_visto._voce_di(stato, nome, elenco, {"nome": detto, "numero": a.get("numero")})):   # la pagina e' cambiata a meta' della fila: «Iscriviti», e poi «scegli 3» nel menu che c'e' li'
+        return "scegli", ("pc_browser_scrivi", {**{k: a[k] for k in ("mano", "pc", "spiegazione") if a.get(k)}, **sua})
     numero, tipo, suo, dentro = elenco_visto._di_chi(elenco, {"nome": e_lei} if e_lei else {"nome": detto} if detto and (a.get("serie") or nel_nome) else a, False)
     voci = [v for v in elenco_visto.scelte(stato, nome, a).get(pc_pagina.piano(suo)) or [] if v] if tipo == "menu a tendina" else []
     if tipo != "menu a tendina" or not suo or not (voci or e_lei):   # senza voci nell'elenco puo' essere un menu fatto coi pulsanti: li' il clic lo apre davvero

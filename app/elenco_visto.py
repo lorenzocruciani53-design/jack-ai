@@ -445,7 +445,8 @@ def _voce_di(stato: dict, nome: str, elenco: dict, a: dict) -> dict:
     """«clicca Ceramica», e Ceramica e' una voce del menu a tendina «Corso», ancora chiuso: {"numero", "nome", "testo"} per sceglierla. In una fila di gesti ci si fermava, e l'AI rifaceva la
     stessa fila (25/12/2026). {} = c'e' un pulsante che si chiama cosi', o le tendine con quella voce sono piu' d'una."""
     voce = pc_pagina.piano(_senza_tipo(a.get("nome")))
-    if len(voce) < 2 or any(pc_pagina.piano(v[1]) == voce for v in elenco.values()):
+    suo_n = _intero(a.get("numero"))   # «scegli 3» nella voce 6, che e' «In quanti siete?»: il 3 e' una sua voce (27/12/2026, con un'AI vera: venti domande per una tendina)
+    if not voce or len(voce) < 2 and not (suo_n in elenco and elenco[suo_n][0] == "menu a tendina") or any(pc_pagina.piano(v[1]) == voce for v in elenco.values()):
         return {}
     voci = scelte(stato, nome, a)
     tendine = [(n, v[1], next((x for x in [*(voci.get(pc_pagina.piano(v[1])) or []), v[2]] if pc_pagina.piano(x) == voce), "")) for n, v in elenco.items() if v[0] == "menu a tendina"]
@@ -457,8 +458,8 @@ def _voce_di(stato: dict, nome: str, elenco: dict, a: dict) -> dict:
             sue = voci.get(campo) or []
             if resto and (sua := next((x for x in sue if pc_pagina.piano(x) == resto), "") or pc_pagina.voce_detta(sue, resto, suo)):
                 con_lei.append((n, suo, sua))
-    if len(con_lei) > 1:
-        con_lei = [t for t in con_lei if t[0] == _intero(a.get("numero"))]
+    if len(con_lei) > 1 or len(voce) < 2:
+        con_lei = [t for t in con_lei if t[0] == suo_n]
     return {"numero": con_lei[0][0], "nome": con_lei[0][1], "testo": con_lei[0][2]} if len(con_lei) == 1 else {}
 
 
