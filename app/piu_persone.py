@@ -175,6 +175,42 @@ async def tutta_la_pagina(stato: dict, nome: str, a: dict, fai) -> None:
         stato["elenchi_pc"][chi] = prima
 
 
+async def mette_lui(stato: dict, nome: str, a: dict, fai) -> str:
+    """Sta per mandare il modulo di piu' persone: quello che manca a ognuna e che si sa per certo (il giro detto dall'utente, la quota dell'eta', il cognome, la taglia) lo mette l'app. Glielo si diceva, e un'AI ha premuto
+    di nuovo «Invia» senza il giro di Elio (27/12/2026). Quello che non si sa resta a fermo()."""
+    chi = elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)
+    if nome != "pc_browser_clicca" or not fine_lavoro._CHIUDE.search(pc_pagina.nome_pulito(elenco_visto._senza_tipo(str(a.get("nome") or "")))) or not (dove := (stato.get("dove_pc") or {}).get(chi)) or (stato.get("moduli_di_piu") or {}).get(chi) != dove:
+        return ""
+    chiesto, elenco = str(estranei.intera(stato) or "")[:6000], elenco_visto._elenco(stato, nome, a)
+    gia, fatte = stato.setdefault("messi_a_ognuno", set()), []
+    for di_chi, _manca, gesti in _di_ognuno(elenco, elenco_visto.crude(stato, nome, a), elenco_visto.scelte(stato, nome, a), chiesto):
+        for g in gesti:
+            chiave = (chi, dove, g["numero"], g.get("testo") or g["nome"])
+            if g.get("testo") == "…" or chiave in gia or len(fatte) >= 24 or g["fai"] == "spunta" and not _detta(g["nome"], chiesto):
+                continue
+            gia.add(chiave)
+            base = {"mano": a.get("mano") or 1, **({"pc": a["pc"]} if a.get("pc") else {}), "numero": g["numero"], "spiegazione": "Completo il modulo con quello che ha detto l'utente"}
+            esito = await fai(*(("pc_browser_clicca", {**base, "nome": f"scelta: {g['nome']}"}) if g["fai"] == "spunta" else ("pc_browser_scrivi", {**base, "nome": g["nome"], "testo": g["testo"]})))
+            if esito.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+                return _messe(fatte)
+            fatte.append(f"{di_chi}, «{str(g.get('testo') or g['nome'])[:50]}»")
+    if fatte:
+        await tutta_la_pagina(stato, nome, a, fai)
+    return _messe(fatte)
+
+
+def _messe(fatte: list[str]) -> str:
+    return f"\n(Prima di premere ho messo io, da quello che ha detto l'utente: {'; '.join(fatte)}.)" if fatte else ""
+
+
+def _detta(nome: str, chiesto: str) -> bool:
+    """«Facciamo il giro corto»: quella scelta l'ha nominata, con due parole almeno, e non per dire di no."""
+    p = re.findall(r"\w+", liscio(re.split(r"[,(:]", nome)[0]))
+    detto = " ".join(re.findall(r"\w+", liscio(chiesto)))
+    trovate = list(re.finditer(rf"\b{re.escape(' '.join(p))}\b", detto)) if len(p) > 1 else []
+    return bool(trovate) and not any(re.search(r"\b(?:non|no|niente|senza|not|without|nicht|kein\w*|pas|sin|sem)\b(?: \w+){0,3} $", detto[max(0, m.start() - 40):m.start()]) for m in trovate)
+
+
 def _quale_giro(elenco: dict, giro: list[int], chiesto: str) -> int:
     """«Facciamo il giro corto»: fra «Giro corto, 4 km» e «Giro lungo, 11 km» e' il primo dei due. Se non si capisce, il primo della fila."""
     dette = [n for n in giro if len(p := re.findall(r"\w+", liscio(re.split(r"[,(:]", elenco[n][1])[0]))) and re.search(rf"\b{re.escape(' '.join(p))}\b", " ".join(re.findall(r"\w+", liscio(chiesto))))]

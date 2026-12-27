@@ -7422,6 +7422,9 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if no := scelta_vecchia.niente_scelto(stato, nome, argomenti):
         return no + tornato
     await piu_persone.tutta_la_pagina(stato, nome, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo))   # tre persone in un modulo: scorsa la pagina, le prime due non si vedevano piu'
+    if messi := await piu_persone.mette_lui(stato, nome, argomenti, lambda n, a: _un_gesto(stato, pc, n, a, modo)):   # a Elio mancava il giro, che l'utente aveva detto per tutti e tre
+        tornato += messi
+        argomenti = {k: v for k, v in argomenti.items() if k != "numero"}
     if nome == "pc_browser_clicca" and ha_risposto.finale(pc_pagina.nome_pulito(elenco_visto._senza_tipo(argomenti.get("nome")))) and (codice := sconto_chiesto.codice(stato, nome, argomenti)):   # «in tre si paga meno», e il codice letto sul sito non l'ha messo
         vista = await _un_gesto(stato, pc, "pc_browser_scrivi", {k: v for k, v in argomenti.items() if k in ("pc", "mano")} | {"nome": codice[0], "testo": codice[1], "spiegazione": "Metto il codice sconto del sito"}, modo)
         if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):

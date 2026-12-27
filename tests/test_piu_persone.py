@@ -154,6 +154,26 @@ asyncio.run(P.tutta_la_pagina(altra, "pc_browser_clicca", A, rilegge))
 ver(chieste == [], "un modulo di una persona sola non si rilegge")
 pr = spunte.pronta(("browser", "PC1", "1"), E._elenco(s, "pc_browser_clicca", A), "Invia", ["Giro corto, 4 km"], [])
 ver([x.get("numero") for x in json.loads(pr.partition(" con ")[2])["passi"]] == [14, 20, None], "tre scelte con lo stesso nome: i gesti pronti dicono il numero, e quella gia' scelta non si tocca", pr)
+# ---- quello che si sa per certo lo mette l'app: glielo si diceva, e l'AI ha premuto di nuovo «Invia» senza il giro di Elio (27/12/2026)
+def _da_mandare(chiesto, *gente):
+    st, messi = pagina(*gente), []
+    st["richiesta_intera"] = st["chiesto"] = chiesto
+    st["moduli_di_piu"] = dict(st.get("dove_pc") or {})
+
+    async def fa(n, a):
+        messi.append((n.rsplit("_", 1)[1], a.get("numero"), a.get("testo") or a.get("nome")))
+        return "ok"
+    nota = asyncio.run(P.mette_lui(st, "pc_browser_clicca", A, fa))
+    return [m for m in messi if m[0] != "elementi"], nota, st
+CORTO = "Siamo in tre, tutti Baldi: io, che sono Renzo e ho 71 anni, Nina, che ne ha 9, ed Elio, che ne ha 5 ma ne compie 6 proprio il giorno prima. Facciamo il giro corto, tutti e tre."
+TRE_ = (dict(nome="Renzo Baldi", eta="71", corto=True, quota="Da 70 anni in su: 6,00 €", taglia="XL"), dict(nome="Nina", eta="9", corto=True, quota="Da 6 a 13 anni: 5,00 €", taglia="9-10 anni"), dict(nome="Elio Baldi", eta="6", taglia="5-6 anni"))
+m_, nota_, _s = _da_mandare(CORTO, *TRE_)
+ver(m_ == [("scrivi", 12, "Nina Baldi"), ("clicca", 20, "scelta: Giro corto, 4 km"), ("scrivi", 22, "Da 6 a 13 anni: 5,00 €")] and "Persona 3, «Giro corto, 4 km»" in nota_, "cognome di Nina, giro e quota di Elio", (m_, nota_))
+ver(not [x for x in _da_mandare(CORTO.replace("Facciamo il giro corto, tutti e tre.", ""), *TRE_)[0] if x[0] == "clicca"] and not [x for x in _da_mandare(CORTO.replace("Facciamo il", "Non facciamo il"), *TRE_)[0] if x[0] == "clicca"], "il giro non detto, o detto per dire di no, non si sceglie")
+ver(_da_mandare(CORTO, *(dict(nome=f"{n} Baldi", eta=e, corto=True, quota=q, taglia="L") for n, e, q in (("Renzo", "71", "Da 70 anni in su: 6,00 €"), ("Nina", "9", "Da 6 a 13 anni: 5,00 €"))))[:2] == ([], ""), "tutto a posto: non tocca niente")
+st_ = pagina(*TRE_)
+st_["chiesto"] = CORTO
+ver(asyncio.run(P.mette_lui(st_, "pc_browser_clicca", {**A, "nome": "Abbiamo letto il regolamento"}, rilegge)) == "", "una casella non e' l'invio")
 # ---- la maglietta di ognuno, e il pulsante col tipo davanti (AI vera, 27/12/2026)
 from app import fine_lavoro as F  # noqa: E402
 MAGLIE = "Siamo Renzo, Nina ed Elio Baldi. La maglietta a me XL, a Nina quella da 9-10 anni e a Elio quella da 5-6, e passo a prenderle io il venerdì."
