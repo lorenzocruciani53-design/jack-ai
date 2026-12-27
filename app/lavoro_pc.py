@@ -452,7 +452,10 @@ def da_stampare(chiesto) -> bool:
 _CARTELLE = (("Desktop", r"desktop|scrivania|escritorio|schreibtisch|bureau|[áa]rea de trabalho|ambiente de trabalho"), ("Documenti", r"documenti|documents|documentos|dokumente"),
              ("Download", r"downloads?|scaricati|descargas|t[ée]l[ée]chargements|transfer[êe]ncias"), ("Immagini", r"immagini|pictures|im[áa]genes|imagens|bilder|images"),
              ("Musica", r"musica|music|m[úu]sica|musik|musique"), ("Video", r"cartella video|videos"))
-_SALVA_LI = re.compile(r"\b(?:salv|esport|mett|scaric|cre[ao]|fa(?:mmi|i|lo)\b|registr|save|export|put\b|store\b|download|guardar|gu[áa]rdal|guarda(?=[^.!?\n;]{0,140}?\ben )|speicher|enregistr|exporter\b|exportier|leg(?:e|en)?\b)\w*"
+# «Me lo lascia sul desktop?»: un foglio giusto era finito nei Documenti (AI vera, 27/12/2026). «Lasciali sul desktop» no: quelli ci stanno gia', e non vanno toccati.
+_ME_LO_LASCIA = (r"(?:(?:me|ce)\s{1,3}l[oaie]\s{1,3}(?:(?:pu[oò]|puoi|potrebbe|potresti|può)\s{1,3})?(?:lasc(?:i|ia|iare|iate|erebbe|eresti)\b|f(?:ai|a|are|accia|ate)\s{1,3}trovare\b)|(?:lascia|fa)(?:me|ce)l[oaie]\b(?:\s{1,3}trovare\b)?|lasciar(?:me|ce)l[oaie]\b|"
+                 r"farm?(?:me|ce|e)l[oaie]\s{1,3}trovare\b|l[oa]\s{1,3}(?:voglio|vorrei|vorremmo)\b(?=\s{1,3}(?:sul|nel|nei|in)\w{0,2}\s)|leave\s{1,3}(?:it|them)\s{1,3}for\s{1,3}me\b|i\s{1,3}(?:want|would\s{1,3}like)\s{1,3}it\b(?=\s{1,3}(?:on|in)\s))")
+_SALVA_LI = re.compile(r"\b(?:" + _ME_LO_LASCIA + r"|salv|esport|mett|scaric|cre[ao]|fa(?:mmi|i|lo)\b|registr|save|export|put\b|store\b|download|guardar|gu[áa]rdal|guarda(?=[^.!?\n;]{0,140}?\ben )|speicher|enregistr|exporter\b|exportier|leg(?:e|en)?\b)\w*"
                        r"(?P<in_mezzo>[^.!?\n;]{0,140}?)\b(?P<prep>sul(?:la)?|nel(?:la|le)?|nei|negli|in|su|dentro|on|to|into|en|no|na|nos|nas|auf|im|sur|dans)\s+(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|"
                        r"le|les|mon|mes|meus?|cartella|folder|ordner|carpeta|dossier|pasta)\s+){0,3}(?P<dove>" + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
 _ALTRA_CARTELLA = re.compile(r"\b(?:cartella|sottocartella|folder|subfolder|ordner|carpeta|dossier|pasta)\s+(?!video\b)(?:«|\"|“|')?(?!" + "|".join(come for _n, come in _CARTELLE) + r")\w", _I)

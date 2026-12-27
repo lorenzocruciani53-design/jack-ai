@@ -200,6 +200,12 @@ for t, v in (("Dal gestionale esporta l'elenco delle fatture e salvalo sul deskt
              ("Vorrei un documento Word nei Documenti con la ricetta", "Documenti"), ("Scrivimi un elenco dei file sul desktop", ""), ("Scrivimi che cosa c'è sul desktop", ""), ("Scrivi una lettera sulla musica", ""), ("Prepara un file con le foto sul desktop", ""),
              ("vorrei il documento nei download aperto in Word", ""), ("Non voglio un file sul desktop", "")):
     ver(lavoro_pc.cartella_chiesta(t) == v, f"dove salvare: {v or 'non detto'} — {t}", lavoro_pc.cartella_chiesta(t))
+# «me lo lascia sul desktop?»: il foglio delle piante, giusto, era finito nei Documenti (AI vera, 27/12/2026)
+for t, v in (("Me lo scrive bene in un foglio Word, uno solo per tutte e cinque, e me lo lascia sul desktop?", "Desktop"), ("Scrivi la lettera e lasciamela sul desktop", "Desktop"), ("Prepara la tabella e me la fai trovare nei documenti", "Documenti"),
+             ("Fammi un Excel con le scadenze, lo vorrei sul desktop", "Desktop"), ("Can you write it down and leave it for me on the desktop?", "Desktop"), ("Scrivilo in Word e puoi lasciarmelo sulla scrivania?", "Desktop"),
+             ("Scrivi la lettera, ma non me la lasci sul desktop", ""), ("Le foto sul desktop lasciale lì, e scrivimi la lettera", ""), ("I file sul desktop lasciali dove sono", ""), ("La foto la voglio cancellare", ""),
+             ("Lasciali sul desktop e fammi l'elenco", "")):
+    ver(lavoro_pc.cartella_chiesta(t) == v, f"dove lasciarlo: {v or 'non detto'} — {t}", lavoro_pc.cartella_chiesta(t))
 for azione, t, v in (("sposta", "Stampa la foto del gatto che è nei download con la stampante", True), ("sposta", "Dal gestionale esporta l'elenco e salvalo sul desktop", True), ("rinomina", "Apri la foto del gatto", True),
                      ("sposta", "stampa la foto nella cartella download", True), ("sposta", "open the cat picture", True), ("sposta", "Metti le fatture in una cartella", False), ("sposta", "Sistema i download", False),
                      ("rinomina", "Rinomina le foto", False), ("sposta", "Crea sul desktop una cartella «Fatture»", False), ("sposta", "Zoek mijn foto's uit", False), ("copia", "stampa la foto", False), ("sposta", None, False)):
