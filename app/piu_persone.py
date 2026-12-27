@@ -89,6 +89,14 @@ def _eta_accanto(elenco: dict, n: int, dette: dict | None = None) -> int | None:
     return None
 
 
+def _di_quel_giorno(elenco: dict, n: int, eta: int | None, chiesto: str) -> int | None:
+    """Gli anni che avra' quel giorno, se il campo sopra li chiede cosi' e l'utente ha detto che nel frattempo li compie."""
+    for k in sorted((k for k in elenco if k < n), reverse=True)[:8] if eta is not None else ():
+        if elenco[k][0] in _CAMPI and _ETA.search(liscio(elenco[k][1]).replace("'", " ")):
+            return int(_come_ha_detto(elenco[k][1], str(eta), chiesto) or eta)
+    return eta
+
+
 def _chi_accanto(elenco: dict, n: int, dette: dict | None = None) -> str:
     """Il nome scritto subito sopra a questa tendina, nella stessa scheda: «Elio Baldi»."""
     for k in sorted((k for k in elenco if k < n), reverse=True)[:8]:
@@ -116,6 +124,13 @@ def fasce_giuste(stato: dict, nome: str, a: dict, passi: list) -> list[str]:
     """Elio ha 6 anni, e in «Quota» sta per scegliere «Fino a 5 anni: gratis»: la fascia la dice l'eta'. Cambia i passi, e torna che cosa ha cambiato. Se la voce l'ha detta l'utente non si tocca."""
     elenco, voci, fatte = elenco_visto._elenco(stato, nome, a), elenco_visto.scelte(stato, nome, a), []
     detto = liscio(str(estranei.intera(stato) or "")[:6000])
+    chiesto = str(estranei.intera(stato) or "")[:6000]
+    for p in passi:   # «ne ha 5 ma ne compie 6 il giorno prima»: gli anni di quel giorno sono 6. Scritto 5, la quota veniva «corretta» su quella dei piu' piccoli (AI vera, 27/12/2026)
+        if isinstance(p, dict) and isinstance(p.get("testo"), str):
+            suo = elenco[p["numero"]][1] if isinstance(p.get("numero"), int) and p["numero"] in elenco else str(p.get("nome") or "")
+            if _QUEL_GIORNO.search(suo) and (giusto := _come_ha_detto(suo, p["testo"].strip(), chiesto)).isdigit():
+                fatte.append(f"«{giusto}» in «{suo[:50]}» al posto di «{p['testo'][:20]}»: quel giorno li ha gia' compiuti")
+                p["testo"] = giusto
     dette = {p["numero"]: p["testo"] for p in passi if isinstance(p, dict) and isinstance(p.get("numero"), int) and isinstance(p.get("testo"), str)}
     for p in passi:
         n = p.get("numero") if isinstance(p, dict) else None
@@ -127,7 +142,7 @@ def fasce_giuste(stato: dict, nome: str, a: dict, passi: list) -> list[str]:
             p["testo"] = detta
             continue
         fasce = _tariffe(sue)
-        eta = _eta_accanto(elenco, n, dette) if fasce else None
+        eta = _di_quel_giorno(elenco, n, _eta_accanto(elenco, n, dette), chiesto) if fasce else None
         giuste = [v for v, (da, al) in fasce.items() if eta is not None and da <= eta <= al]
         if len(giuste) == 1 and p["testo"] in fasce and p["testo"] != giuste[0] and liscio(p["testo"]) not in detto:
             fatte.append(f"«{giuste[0][:60]}» in «{elenco[n][1][:40]}» al posto di «{p['testo'][:60]}»: ha {eta} anni")

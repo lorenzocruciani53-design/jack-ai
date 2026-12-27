@@ -105,6 +105,17 @@ def _un_campo(stato: dict, chi: tuple, nome: str, a: dict) -> tuple[str, dict, s
     return pagina, {**{k: v for k, v in a.items() if k != "numero"}, "mano": a.get("mano") or 1, "nome": voce["n"]}, f"«{voce['n'][:60]}» non era in questa pagina: sta in «{p['da'] or p['titolo'] or pagina}», e ci sono tornato io"
 
 
+def gia_dentro(stato: dict, mano, passo: dict) -> str:
+    """Il primo gesto della fila e' il link che ha portato proprio qui: «Cambia l'ordine», e la pagina davanti e' quella che ha aperto. Un'AI l'ha ricliccato otto volte, e la fila non partiva mai (27/12/2026). "" = no."""
+    a = {"mano": mano or 1, "nome": passo.get("nome")}
+    if passo.get("fai") != "clicca" or not isinstance(a["nome"], str) or passo.get("testo") or not stato.get("pagine_link"):
+        return ""
+    chi, detto = _chi(stato, a), pc_pagina.corto(pc_pagina.nome_pulito(elenco_visto._senza_tipo(a["nome"])))
+    qui = ((stato.get("pagine_link") or {}).get(chi) or {}).get((stato.get("dove_pc") or {}).get(chi) or "") or {}
+    c_e = any(pc_pagina.corto(v[1]) == detto for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values())
+    return str(qui["da"]) if len(detto) >= 3 and not c_e and qui.get("da") and pc_pagina.corto(qui["da"]) == detto else ""
+
+
 def torna(stato: dict, mano, passo: dict) -> tuple[str, str] | None:
     """(la pagina, che cosa dire) quando il primo gesto di una fila parla di una cosa che sta in una pagina gia' vista. Si torna li' e basta: a premere ci pensa la fila, coi suoi controlli."""
     a = {"mano": mano or 1, "nome": passo.get("nome")}

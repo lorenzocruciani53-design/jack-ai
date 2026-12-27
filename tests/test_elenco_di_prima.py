@@ -156,6 +156,14 @@ async def uno(stato, nome, a):
     return "Browser di Jack, mano 1: «Negozio» (" + CASA + "/iscriviti). Scritto."
 esito = asyncio.run(PP.esegui(q, {"dove": "browser", "mano": 1, "passi": [{"fai": "scrivi", "nome": "Cognome", "testo": "Bassi"}]}, uno))
 ver([g[0] for g in gesti] == ["pc_browser_apri", "pc_browser_scrivi"] and gesti[0][1] == CASA + "/iscriviti" and "ci sono tornato io" in esito, "la fila: prima la pagina, poi il gesto", (gesti, esito[:300]))
+# ---- il link che ha portato qui, cliccato ancora: ci siamo gia' (AI vera, 27/12/2026)
+o = vista(("/ordine/1", {1: "link: Home", 2: "link: Cambia l'ordine"}), ("/ordine/1/modifica", {1: "link: Home", 3: "campo di testo: Cemento grigio", 4: "pulsante: Salva"}))
+E.nota(o, "pc_browser_clicca", {"mano": 1, "nome": "link: Cambia l'ordine"}, "adesso sei su")
+CAMBIA = {"fai": "clicca", "nome": "link: Cambia l'ordine"}
+ver(E.gia_dentro(o, 1, CAMBIA) == "Cambia l'ordine" and not E.gia_dentro(o, 1, {"fai": "clicca", "nome": "Home"}) and not E.gia_dentro(o, 1, {**CAMBIA, "fai": "scrivi"}), "il link che ha portato qui e' gia' aperto")
+gesti.clear()
+esito = asyncio.run(PP.esegui(o, {"dove": "browser", "mano": 1, "passi": [CAMBIA, {"fai": "scrivi", "nome": "Cemento grigio", "testo": "12"}]}, uno))
+ver([g[0] for g in gesti] == ["pc_browser_scrivi"] and "l'avevi gia' aperto" in esito, "la fila va avanti col resto", (gesti, esito[:300]))
 t0 = time.process_time()
 grande = vista(("/tutto", {n: f"link: Attrezzo da giardino numero {n}" for n in range(1, 1500)}), ("/altra", {1: "link: Home"}))
 for _ in range(5):

@@ -363,7 +363,9 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     dove, quaderno, passi = _dove(argomenti), stato.get("quaderno"), [_chiavi(p) for p in passi]
     gesto, tornato = "pc_browser_scrivi" if dove == "browser" else "pc_scrivi_testo", ""
     from . import elenco_di_prima   # solo qui: si appoggia a per_ognuno, che usa questo
-    if dove == "browser" and (indietro := elenco_di_prima.torna(stato, argomenti.get("mano"), passi[0])):
+    if dove == "browser" and len(passi) > 1 and (da := elenco_di_prima.gia_dentro(stato, argomenti.get("mano"), passi[0])):
+        passi, tornato = passi[1:], f"\n(«{da[:60]}» l'avevi gia' aperto: la pagina davanti e' quella, e ho fatto il resto.)"
+    elif dove == "browser" and (indietro := elenco_di_prima.torna(stato, argomenti.get("mano"), passi[0])):
         vista = await uno(stato, "pc_browser_apri", {"url": indietro[0], "mano": argomenti.get("mano") or 1, **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})})
         if vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
             return vista

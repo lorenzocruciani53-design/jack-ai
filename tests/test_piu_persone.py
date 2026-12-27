@@ -98,6 +98,18 @@ from app import sconto_chiesto as SC  # noqa: E402
 CASA = "Browser di Jack, mano 1: «Camminata» (https://c.test/). Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: La camminata\n3. link: Quote e sconti\n4. campo di testo: In quanti siete?{0}\n5. pulsante: Avanti"
 
 
+# «ne ha 5 ma ne compie 6 proprio il giorno prima»: quel giorno sono 6, e la quota e' quella dei 6 (AI vera, 27/12/2026)
+COMPIE = "Ci porto Elio, che ne ha 5 ma ne compie 6 proprio il giorno prima. Giro corto."
+for eta, quota, perche in (("5", RAGAZZI, "la quota giusta resta, e gli anni diventano 6"), ("5", PICCOLI, "si correggono tutti e due"), ("6", RAGAZZI, "gia' giusti")):
+    s = {**sola("", "Scegli"), "chiesto": COMPIE, "messages": [{"role": "user", "content": COMPIE}]}
+    passi = [{"fai": "scrivi", "numero": 19, "testo": eta}, {"fai": "scrivi", "numero": 22, "testo": quota}]
+    P.fasce_giuste(s, "pc_browser_scrivi", A, passi)
+    ver([p["testo"] for p in passi] == ["6", RAGAZZI], f"compie gli anni il giorno prima: {perche}", passi)
+s = {**sola("5", "Scegli"), "chiesto": COMPIE, "messages": [{"role": "user", "content": COMPIE}]}
+passi = [{"fai": "scrivi", "numero": 22, "testo": RAGAZZI}]
+ver(P.fasce_giuste(s, "pc_browser_scrivi", A, passi) == [] and passi[0]["testo"] == RAGAZZI, "nel campo c'e' ancora 5: la quota dei 6 non si tocca", passi)
+
+
 def davanti(chiesto, dentro="", testo=CASA):
     s = {"pc_id": "PC1", "messages": [{"role": "user", "content": chiesto}], "chiesto": chiesto}
     E.segna(s, "PC1", "browser_elementi", {"mano": 1}, {"ok": True, "testo": testo.format(dentro)})
