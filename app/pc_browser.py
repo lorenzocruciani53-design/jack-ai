@@ -159,6 +159,7 @@ class _Cdp:
         self.pagine: dict[str, dict] = {}    # per ogni sessione, che cosa sta succedendo in quella pagina
         self.padri: dict[str, str] = {}      # la sessione di un riquadro -> quella della pagina che lo contiene
         self.nate: list[dict] = []           # pagine aperte da altre pagine: {"target", "di"}
+        self.stampe: list[str] = []          # le finestre per stampare aperte dalle pagine
         self.sole: list[tuple] = []          # pagine che non dicono da chi sono nate (un link aperto con Ctrl o con la rotella): (quando, target)
         self.scaricati: dict[str, dict] = {}
         self._compiti: set = set()
@@ -213,6 +214,9 @@ class _Cdp:
                 for chi in [k for k, v in quelli.items() if v == sua]:
                     quelli.pop(chi, None)
             self.pagine.pop(sua, None)
+        elif metodo in ("Target.targetCreated", "Target.targetInfoChanged") and re.match(r"(?:edge|chrome)://print\b", str((p.get("targetInfo") or {}).get("url") or "")):
+            if (chi := str(p["targetInfo"].get("targetId") or "")) not in self.stampe:
+                self.stampe.append(chi)
         elif metodo == "Target.targetCreated":
             info = p.get("targetInfo") or {}
             if info.get("type") == "page":

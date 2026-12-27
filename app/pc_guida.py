@@ -1285,7 +1285,7 @@ def _fai_vedere(b, m: dict, a: dict, fine: float) -> dict:
     disegnato = _con_pazienza(b, m, lambda: b._js(m, chiama("mostra", o), 10), fine) or {}
     if not disegnato.get("ok"):
         raise b.ErroreBrowser("La pagina è cambiata e quella cosa non c'è più.")
-    qui = {"a": a, "segni": segni, "quadro": quadro, "fai": o["fai"], "i": o.get("i"), "n": o.get("n"), "t": o.get("t"), "fisso": o.get("fisso"), "url": segni["prima"].get("url"), "nate": segni["nate"],
+    qui = {"a": a, "segni": segni, "quadro": quadro, "fai": o["fai"], "i": o.get("i"), "n": o.get("n"), "t": o.get("t"), "fisso": o.get("fisso"), "url": segni["prima"].get("url"), "nate": segni["nate"], "stampe": len(b._STATO["cdp"].stampe),
             "lette": int(disegnato.get("k") or 0), "lette_dentro": dentro, "premuto": 0.0, "guardata": time.time(), "chiesto": time.time(), "che": None, "successo": threading.Event()}
     m["guida"] = qui
     _ascolta(b, m, qui)
@@ -1345,6 +1345,9 @@ def mostra(b, m: dict, a: dict) -> dict:
                     raise b.Fermato()
                 if chiede := _sta_chiedendo(b, m, qui):
                     return {"ok": True, "esito": "aspetto", "domanda": chiede}
+                if qui["fai"] == "clicca" and _stampa_aperta(b, qui):   # la pagina si e' fermata prima di poter dire del clic
+                    m["guida"] = None
+                    return dict(_PER_STAMPARE)
             che = qui["che"]
             if not che:
                 return {"ok": True, "esito": "aspetto"}
@@ -1676,10 +1679,26 @@ def _subito(b, m: dict, a: dict, qui: dict, poi: list[dict], che: dict) -> int:
 _STAMPA = re.compile(r"\b(?:stamp|print|druck|imprim)\w*", re.I)
 
 
+_PER_STAMPARE = {"ok": True, "esito": "fatto", "altra": False, "cambi": ["si e' aperta la finestra per stampare"], "stampa": True, "pagina": None}
+
+
+def _stampa_aperta(b, qui: dict) -> bool:
+    """La finestra per stampare e' una pagina del browser (edge://print): se e' nata adesso, l'ha aperta lui con questo passo."""
+    return len(b._STATO["cdp"].stampe) > qui.get("stampe", 0)
+
+
+def _stampa_ancora(b) -> bool:
+    """Una finestra per stampare e' aperta adesso: la pagina che l'ha chiesta e' ferma finche' non la si chiude."""
+    cdp = b._STATO["cdp"]
+    return any(t not in cdp.chiuse for t in cdp.stampe)
+
+
 def _sta_stampando(b, m: dict, qui: dict) -> bool:
     """Il suo clic ha aperto la finestra del computer per stampare. Finche' e' aperta la pagina e' ferma e non risponde: lo stesso se l'ha aperta una scheda nuova, fatta apposta per la stampa."""
     mute, risponde, fine = 0, False, time.time() + 6
     while time.time() < fine and b._viva(m) and not cornice.fermato():
+        if _stampa_aperta(b, qui):
+            return True
         nata = _e_nata_una_scheda(b, m, qui) and b._STATO["cdp"].nate[-1]["target"]
         try:
             if nata:
@@ -1706,7 +1725,7 @@ def _sta_stampando(b, m: dict, qui: dict) -> bool:
 
 def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict, entro: float = 0) -> dict:
     """Dopo il gesto: si aspetta che la pagina abbia finito, e si dice che cosa e' cambiato e che cosa c'e' adesso. entro: fin quando si aspetta che risponda a una finestrella del sito."""
-    stampa = {"ok": True, "esito": "fatto", "altra": False, "cambi": ["si e' aperta la finestra per stampare"], "stampa": True, "pagina": None}
+    stampa = dict(_PER_STAMPARE)
     if che["che"] == "fatto" and qui["fai"] == "clicca" and not qui["quadro"] and "stampa" not in che and _STAMPA.search(f"{qui.get('n')} {qui['a'].get('nome')}"):
         che["stampa"] = _sta_stampando(b, m, qui)
         if che["stampa"]:
@@ -1868,11 +1887,15 @@ def _esegui(b, m: dict, a: dict) -> dict:
         m["guidata"], m["dell_utente"] = False, bool(m.get("dell_utente")) if a.get("di_jack") else True   # dentro a un lavoro di Jack la pagina torna com'era: sua, se l'aveva aperta lui
         if m.get("dove"):
             b.pannello.fine_guida(m["chat"])
+    ferma = che == "fine" and _stampa_ancora(b)   # la pagina lo fara' quando chiude la finestra per stampare: qui non si aspetta
     try:
         if a.get("testo"):
-            b._js(m, chiama("attesa", {"testo": str(a["testo"])[:120], "ok": che == "fine", "guai": bool(a.get("guai")), "tinta": str(a.get("tinta") or "") or _tinta()}), 8)
+            b._js(m, chiama("attesa", {"testo": str(a["testo"])[:120], "ok": che == "fine", "guai": bool(a.get("guai")), "tinta": str(a.get("tinta") or "") or _tinta()}), .6 if ferma else 8)
         else:
-            b._js(m, chiama("togli"), 8)
+            b._js(m, chiama("togli"), .6 if ferma else 8)
     except b.Domanda:   # la pagina aspetta una risposta: il disegno se ne va da solo
         pass
+    except b.ErroreBrowser:
+        if not ferma:
+            raise
     return {"ok": True, "esito": che}

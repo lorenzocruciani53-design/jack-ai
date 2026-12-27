@@ -870,6 +870,16 @@ async def aparte(u, apri):
     ver(r["esito"] == "fatto" and not r.get("stampa") and "formato del modulo" in str(r["cambi"]), "«Stampa» che chiede prima il formato: non e' ancora la finestra per stampare", r)
 
 
+async def carta(u, apri):
+    """La finestra per stampare vera ferma la pagina prima che possa dire del clic (nel motore di Chrome senza finestra non si apre): il browser la racconta come una pagina sua, edge://print (27/12/2026)."""
+    r = await apri("stampa.html"); t = asyncio.create_task(passo(u, r, "Stampa la ricevuta", secondi=12)); await asyncio.sleep(1.5)
+    cdp, t0 = pc_browser._STATO["cdp"], time.time(); cdp._racconta("Target.targetCreated", {"targetInfo": {"type": "page", "targetId": "stampa-1", "url": "edge://print/"}}, "")
+    r = await asyncio.wait_for(t, 6); ver(r.get("stampa") and r["esito"] == "fatto" and r["pagina"] is None and time.time() - t0 < 2, "la finestra per stampare vera: si sa subito, anche se la pagina e' ferma", r)
+    cdp._racconta("Target.targetDestroyed", {"targetId": "stampa-1"}, "")
+    r = await apri("stampa.html"); t = asyncio.create_task(passo(u, r, "Stampa la ricevuta", secondi=3)); r = await t
+    ver(r["esito"] == "aspetto" and not r.get("stampa"), "quella di prima, chiusa, non conta", r)
+
+
 async def sicuro(u, apri):
     """«Sei sicuro?» letto con calma, e un pagamento che si fa aspettare."""
     async def chiesto(nome, risposta, attesa):
@@ -886,8 +896,8 @@ async def sicuro(u, apri):
     ver(r["esito"] == "fatto" and not r.get("vuoto") and "Pagamento riuscito" in str(r["cambi"]), "il pagamento risponde dopo quattro secondi: non si dice mai «non e' cambiato niente»", r)
 
 
-PARTI = {"misure": misure, "muove": muove, "aparte": aparte, "sicuro": sicuro, "clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "sicura": sicura, "stop": stop}
-INSIEME = (("misure", "muove"), ("aparte", "sicuro"), ("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("sicura",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+PARTI = {"misure": misure, "muove": muove, "aparte": aparte, "carta": carta, "sicuro": sicuro, "clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "sicura": sicura, "stop": stop}
+INSIEME = (("misure", "muove"), ("aparte", "sicuro"), ("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("sicura", "carta"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):

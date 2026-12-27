@@ -10,6 +10,8 @@ from websockets.sync.client import connect  # noqa: E402
 from app import come_la_vuole, dove_app, insieme, mano, pannello, pc_browser as b, pc_pagina as p, pc_schermo, ragionamento, sistema  # noqa: E402
 
 ok = True
+if sys.platform != "win32":   # la finestra col pannello c'e' solo su Windows: dove la prova gira senza (GitHub, il server) non si puo' sapere da quanto nessuno tocca il mouse
+    mano._fermo_da = lambda: 0.0
 
 
 def ver(c, n, extra=""):
