@@ -77,6 +77,49 @@ def _come_ha_detto(nome: str, dentro: str, chiesto: str) -> str:
     return ""
 
 
+def _eta_accanto(elenco: dict, n: int, dette: dict | None = None) -> int | None:
+    """Gli anni scritti nel campo dell'eta' che sta subito sopra a questa tendina, nella stessa scheda (fra i due al massimo otto campi, e nessun altro nome). None = non si sa."""
+    for k in sorted((k for k in elenco if k < n), reverse=True)[:8]:
+        tipo, nome, dentro = elenco[k]
+        if tipo in _CAMPI and _ETA.search(liscio(nome).replace("'", " ")):
+            x = str((dette or {}).get(k, dentro)).strip()
+            return int(x) if re.fullmatch(r"\d{1,3}", x) and int(x) < 120 else None
+        if tipo in _CAMPI and _NOME_INTERO.search(nome):
+            return None
+    return None
+
+
+def fasce_giuste(stato: dict, nome: str, a: dict, passi: list) -> list[str]:
+    """Elio ha 6 anni, e in «Quota» sta per scegliere «Fino a 5 anni: gratis»: la fascia la dice l'eta'. Cambia i passi, e torna che cosa ha cambiato. Se la voce l'ha detta l'utente non si tocca."""
+    elenco, voci, fatte = elenco_visto._elenco(stato, nome, a), elenco_visto.scelte(stato, nome, a), []
+    detto = liscio(str(estranei.intera(stato) or "")[:6000])
+    dette = {p["numero"]: p["testo"] for p in passi if isinstance(p, dict) and isinstance(p.get("numero"), int) and isinstance(p.get("testo"), str)}
+    for p in passi:
+        n = p.get("numero") if isinstance(p, dict) else None
+        if not isinstance(n, int) or n not in elenco or elenco[n][0] != "menu a tendina" or not isinstance(p.get("testo"), str):
+            continue
+        fasce = _tariffe([*[x for x in voci.get(pc_pagina.piano(elenco[n][1])) or [] if x], str(elenco[n][2])])
+        eta = _eta_accanto(elenco, n, dette) if fasce else None
+        giuste = [v for v, (da, al) in fasce.items() if eta is not None and da <= eta <= al]
+        if len(giuste) == 1 and p["testo"] in fasce and p["testo"] != giuste[0] and liscio(p["testo"]) not in detto:
+            fatte.append(f"«{giuste[0][:60]}» in «{elenco[n][1][:40]}» al posto di «{p['testo'][:60]}»: ha {eta} anni")
+            p["testo"] = giuste[0]
+    return fatte
+
+
+_GENITORE = re.compile(r"(?i)\b(?:genitore|genitori|padre|madre|parent|elternteil|father|mother)\b")
+_DI_MIO_FIGLIO = re.compile(r"\b(?:bambin[ioae]|figli[oae]?|bimb[ioae]|ragazz[ioae]|nipot[ie])\s+(?:sono\s+)?(?:di|d[ei]lla?)\s+(?:mi[oa]|nostr[oa])\s+(figli[oa]|fratello|sorella)\s+([A-Z][a-zà-ù]{1,20})\b")
+
+
+def genitore_giusto(nome, testo, chiesto) -> str:
+    """«I bambini di mio figlio Marco», e nel campo del genitore sta per scrivere il nonno: ci va Marco, col cognome solo se l'utente ha detto che sono tutti di quello. "" = va bene, o non si sa."""
+    if not isinstance(testo, str) or not isinstance(chiesto, str) or not _GENITORE.search(str(nome or "")) or not (m := _DI_MIO_FIGLIO.search(chiesto[:6000])):
+        return ""
+    if re.search(rf"\b{re.escape(m[2])}\b", testo) or not (tutti := _TUTTI_DI.search(chiesto[:6000])) or m[1] != "figlio":
+        return ""
+    return f"{m[2]} {tutti[1]}"
+
+
 def _di_ognuno(elenco: dict, crude: dict, voci: dict, chiesto: str = "") -> list[tuple[str, list[str], list[dict]]]:
     """[(di chi, che cosa non va, i gesti da completare)]."""
     fuori = []
@@ -112,6 +155,16 @@ def _di_ognuno(elenco: dict, crude: dict, voci: dict, chiesto: str = "") -> list
                     manca.append(f"in «{nome[:50]}» ({n}) c'e' «{dentro}», ma ha {eta} anni: ci va «{giusta[0]}»")
                     gesti.append({"fai": "scrivi", "numero": n, "nome": nome, "testo": giusta[0]})
         fuori.append((chi, manca, gesti))
+    for n in [] if fuori else sorted(elenco):   # riempiti, della pagina si vede una persona sola: i gruppi uguali non ci sono piu', la fascia sbagliata si'
+        tipo, nome, dentro = elenco[n]
+        if tipo != "menu a tendina" or not dentro:
+            continue
+        fasce = _tariffe([*[x for x in voci.get(pc_pagina.piano(nome)) or [] if x], dentro])
+        eta = _eta_accanto(elenco, n) if dentro in fasce else None
+        giusta = [v for v, (da, al) in fasce.items() if eta is not None and da <= eta <= al]
+        if len(giusta) == 1 and dentro != giusta[0] and liscio(dentro) not in liscio(chiesto):
+            chi = next((str(elenco[k][2]) for k in sorted((k for k in elenco if k < n), reverse=True) if elenco[k][0] in _CAMPI and _NOME_INTERO.search(elenco[k][1]) and elenco[k][2]), "nella pagina")
+            fuori.append((chi, [f"in «{nome[:50]}» ({n}) c'e' «{dentro}», ma ha {eta} anni: ci va «{giusta[0]}»"], [{"fai": "scrivi", "numero": n, "nome": nome, "testo": giusta[0]}]))
     return fuori
 
 
@@ -148,7 +201,7 @@ def fermo(stato: dict, nome: str, a: dict, elenco: dict, bottone: str) -> str:
         return ""
     gia.append(detto)
     menu, passi = _pronti(nome, a, elenco, voci, ognuno)
-    return (f"NON PREMUTO: prima controlla. «{bottone[:40]}» non e' ancora partito: questo modulo e' per piu' persone, e a qualcuna manca qualcosa. {detto[:2500]}."
+    return (f"NON PREMUTO: prima controlla. «{bottone[:40]}» non e' ancora partito: c'e' qualcosa che non torna, o che manca. {detto[:2500]}."
             + menu
             + f" Riempi tutto in una fila sola, coi dati che ha detto l'utente al posto dei puntini (dove si sceglie fra due, metti quella giusta): pc_passi con {passi}\n"
               f"Quello che l'utente non ha detto non inventarlo: chiediglielo. Poi premi di nuovo «{bottone[:40]}».")

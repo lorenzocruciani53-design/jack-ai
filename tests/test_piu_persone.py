@@ -65,4 +65,53 @@ ver([(x["numero"], x["testo"]) for x in passi] == [(12, "Nina Baldi"), (19, "6")
 for nome, dentro, chiesto, giusto in (("Nome e cognome", "Nina", "Iscrivi Nina e Elio", ""), ("Nome", "Nina", TUTTI, ""), ("Età", "5", TUTTI, ""), ("Età il giorno della gara", "9", TUTTI, ""), ("Età il giorno della gara", "5", "Elio ne ha 5 ma ne compie 6 il giorno dopo", ""),
                                        ("Age on the day", "5", "he is 5 but turns 6 the day before", "6")):
     ver(P._come_ha_detto(nome, dentro, chiesto) == giusto, f"«{dentro}» in «{nome}» -> «{giusto}»", P._come_ha_detto(nome, dentro, chiesto))
+# ---- riempito, della pagina si vede una persona sola, e «Persona 3» accanto ai campi non c'e' piu' (AI vera, 27/12/2026: il controllo restava zitto, e il sito rifiutava)
+def sola(eta, quota):
+    s = {"pc_id": "PC1"}
+    E.segna(s, "PC1", "browser_elementi", {"mano": 1}, {"ok": True, "testo": "Browser di Jack, mano 1: «Camminata» (https://c.test/iscriviti). Usa questi numeri con pc_browser_clicca (mano 1):\n18. campo di testo: Nome e cognome (contiene «Elio Baldi»)\n"
+            f"19. campo di testo: Età il giorno della camminata (contiene «{eta}»)\n20. scelta: Giro corto, 4 km (scelta)\n21. scelta: Giro lungo, 11 km (non scelta)\n22. menu a tendina: Quota (contiene «{quota}») (si sceglie tra: «Scegli», {QUOTE})\n"
+            "23. casella: Pranzo all'arrivo per tutti: polenta e dolce, 8 € a testa (spuntata)\n29. pulsante: Invia l'iscrizione"})
+    return s
+
+
+PICCOLI, RAGAZZI = "Fino a 5 anni: gratis", "Da 6 a 13 anni: 5,00 €"
+s = sola(6, PICCOLI)
+d = P.fermo(s, "pc_browser_clicca", A, E._elenco(s, "pc_browser_clicca", A), "Invia")
+ver(d.startswith("NON PREMUTO") and "Elio Baldi" in d and f"ma ha 6 anni: ci va «{RAGAZZI}»" in d, "la fascia sbagliata si vede anche con una persona sola", d[:600])
+ver(P.fermo(sola(6, RAGAZZI), "pc_browser_clicca", A, E._elenco(sola(6, RAGAZZI), "pc_browser_clicca", A), "Invia") == "", "la fascia giusta: zitto")
+passi = [{"numero": 19, "testo": "6"}, {"numero": 22, "testo": PICCOLI}]
+ver(len(P.fasce_giuste(sola("", "Scegli"), "pc_browser_scrivi", A, passi)) == 1 and passi[1]["testo"] == RAGAZZI, "la mette giusta gia' mentre la scrive, con gli anni della stessa fila", passi)
+for eta, scelta, perche in (("6", RAGAZZI, "gia' giusta"), ("", PICCOLI, "gli anni non si sanno"), ("6", "Socio onorario", "non e' una fascia")):
+    passi = [{"numero": 22, "testo": scelta}]
+    ver(P.fasce_giuste(sola(eta, "Scegli"), "pc_browser_scrivi", A, passi) == [] and passi[0]["testo"] == scelta, f"non la tocca: {perche}", passi)
+SUOI = "Siamo in tre, tutti Baldi: io, che sono Renzo, e i bambini di mio figlio Marco."
+CAMPO = "Nome e cognome di un genitore dei minorenni"
+ver(P.genitore_giusto(CAMPO, "Renzo Baldi", SUOI) == "Marco Baldi", "il genitore e' il figlio, non il nonno che scrive")
+for campo, testo, chiesto, perche in ((CAMPO, "Marco Baldi", SUOI, "gia' giusto"), ("Nome e cognome", "Renzo Baldi", SUOI, "un altro campo"), (CAMPO, "Renzo Baldi", "I bambini di mio figlio Marco vengono con me", "il cognome non l'ha detto"), (CAMPO, "Renzo Baldi", "Siamo tutti Baldi, io e i miei figli", "il genitore e' lui")):
+    ver(P.genitore_giusto(campo, testo, chiesto) == "", f"non lo tocca: {perche}")
+from app import spunte as SP  # noqa: E402
+PRANZO = "Pranzo all'arrivo per tutti: polenta, salsiccia e dolce, 8 € a testa"
+for detto, no in (("Il giro corto. Il pranzo invece no, che a casa ci aspetta mia moglie.", True), ("il pranzo no", True), ("Il pranzo no grazie", True), ("Il pranzo sì", False), ("Il pranzo non so se c'è", False), ("Il pranzo nostro lo paghiamo noi", False), ("Maglietta no, pranzo sì", False)):
+    ver(SP.non_la_vuole(PRANZO, detto) is no, f"«{detto}»: {'si toglie' if no else 'resta'}")
+# ---- «in tre si paga meno, guarda tu sul sito», e la pagina degli sconti e' nel menu
+from app import sconto_chiesto as SC  # noqa: E402
+CASA = "Browser di Jack, mano 1: «Camminata» (https://c.test/). Usa questi numeri con pc_browser_clicca (mano 1):\n1. link: La camminata\n3. link: Quote e sconti\n4. campo di testo: In quanti siete?{0}\n5. pulsante: Avanti"
+
+
+def davanti(chiesto, dentro="", testo=CASA):
+    s = {"pc_id": "PC1", "messages": [{"role": "user", "content": chiesto}], "chiesto": chiesto}
+    E.segna(s, "PC1", "browser_elementi", {"mano": 1}, {"ok": True, "testo": testo.format(dentro)})
+    return s
+
+
+import app.estranei as ES  # noqa: E402
+MENO = "Iscrivici. Mi hanno detto che in tre si paga meno, ma come si fa non lo so, guarda tu sul sito."
+vera = ES.intera
+for chiesto, dentro, testo, si in ((MENO, "", CASA, True), (MENO, " (contiene «Renzo»)", CASA, False), ("Iscrivici alla camminata", "", CASA, False), (MENO, "", CASA.replace("Quote e sconti", "Regolamento"), False)):
+    ES.intera = lambda _s, c=chiesto: c
+    s = davanti(chiesto, dentro, testo)
+    d = SC.nota(s, "pc_browser_apri", {}, testo.format(dentro))
+    ver(("«Quote e sconti»" in d and "numero 3" in d) is si and (si or d == ""), f"sconto: {'lo manda alla pagina giusta' if si else 'zitto'}", d[:300])
+    ver(SC.nota(s, "pc_browser_apri", {}, testo.format(dentro)) == "", "una volta sola")
+ES.intera = vera
 fine()

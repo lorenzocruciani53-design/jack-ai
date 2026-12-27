@@ -85,8 +85,21 @@ def _comincia_un_altra(mezzo: str, nome: str) -> bool:
     return not _SOLO_IL_SUO_NOME.match(mezzo[m.start():]) or bool(re.search(r"\b(?:e|ed|poi|and|then)\s\Z", mezzo) and re.match(r"(?:aggiung|mett|tien|inclu|inseri|conferm|attiv|accett|iscriv|riserv|add\b|keep|include|confirm)", nome))   # la casella si chiama «Aggiungi la culla»: il verbo ce l'ha nel nome
 
 
+_INVECE_NO = re.compile(r"\w{0,3},? (?:(?:invece|pero|proprio|quello|quella|stavolta|stanotte|stasera|per ora|grazie) ){0,2}no\b(?=\W*\Z|,| grazie| che | perche | quest)")
+
+
+def _invece_no(nome, detto) -> bool:
+    """«Il pranzo invece no, che a casa ci aspetta mia moglie», e la casella «Pranzo all'arrivo per tutti: polenta, 8 €» il sito l'ha gia' spuntata (AI vera, 27/12/2026: iscritti in tre, col pranzo)."""
+    testa = re.match(r"\W*(\w{5,20})", pc_pagina.piano(nome)) if isinstance(nome, str) else None
+    if not testa or not isinstance(detto, str):
+        return False
+    return any(_INVECE_NO.match(p, m.end()) for p in re.split(r"[.;:!?\n]", pc_pagina.piano(detto[:4000])) if p for m in re.finditer(rf"(?<!\w){re.escape(testa[1][:-1])}", p))
+
+
 def non_la_vuole(nome, detto) -> bool:
     """«Il trasporto non lo vuole più», «togli la newsletter»: la casella «Trasporto» va tolta."""
+    if _invece_no(nome, detto):
+        return True
     if di_che(nome):
         return la_vuole(nome, detto) is False
     if di_pubblicita(nome, detto):
