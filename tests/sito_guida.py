@@ -42,7 +42,7 @@ class Sito:
         voci = {}
         for i, v in enumerate([*p["voci"], *(p.get("dopo", ()) if self.lette.get(self.adesso) else ()), *(p.get("tardi", ()) if self.lette.get(self.adesso, 0) > 1 else ())], 1):   # le voci che arrivano dopo: «dopo» quando la pagina si riguarda, «tardi» la seconda volta
             v = dict(v)
-            if (self.adesso, v["n"]) in self.riempiti:
+            if (self.adesso, v["n"], i) in self.riempiti:
                 v["s"] = ", ".join(x for x in (v["s"].replace("obbligatorio", "").strip(", "), "gia' riempito") if x)
             if (self.adesso, v["n"]) in self.spuntate:
                 v["s"] = "spuntata"
@@ -51,6 +51,10 @@ class Sito:
                 "capo": p.get("capo", ""), "titoli": p.get("titoli", []), "robot": p.get("robot", False), "cookie": p.get("cookie", False), "robot_dice": p.get("robot_dice", ""), "trappola": p.get("trappola", False), "carta": p.get("carta", False), "davanti_dice": p.get("davanti_dice", ""), "coperte": p.get("coperte", 0),
                 "chiuse": [[*(n if isinstance(n, tuple) else [n])][:1] + [next(int(i) for i, v in voci.items() if v["n"] == da)] + [*(n[1:] if isinstance(n, tuple) else [])] for da, dentro in p.get("chiuse", {}).items() for n in dentro],   # {pulsante: [le voci del suo menu chiuso, o (voce, pagina dove porta)]}
                 "lontane": {str(1000 + i): dict(v) for i, v in enumerate(p.get("lontane", []), 1)}, "elenco": "", "altri": 0, "pc": p.get("pc", []), "voci": voci, "testo": "", "tela": p.get("tela", False), "pdf": False}
+
+    def svuota(self, pagina, nome):
+        """Il sito ha cancellato quello che c'era scritto."""
+        self.riempiti = {x for x in self.riempiti if x[:2] != (pagina, nome)}
 
     def _nome(self, a):
         voci = {**(p := self.pagina())["voci"], **p["lontane"]}
@@ -98,7 +102,8 @@ class Sito:
             return {"ok": False, "errore": "La pagina è cambiata e quella cosa non c'è più."}
         prima, cambi = self.adesso, []
         if a["fai"] in ("scrivi", "scegli"):
-            self.riempiti.add((self.adesso, nome))
+            stessi = [int(i) for i, v in self.pagina()["voci"].items() if v["n"] == nome]   # due campi «Password»: si riempie quello indicato, non tutti e due
+            self.riempiti.add((self.adesso, nome, a["numero"] if a.get("numero") in stessi else stessi[0] if stessi else 0))
         if a["fai"] == "spunta":
             self.spuntate.add((self.adesso, nome))
         porte = self.pagine[self.adesso].get("va", {})   # {nome: la pagina dove porta}; «*» = tutte le altre cose da premere

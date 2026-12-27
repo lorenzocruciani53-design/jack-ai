@@ -277,7 +277,7 @@ ver(s.grandi() == ["Clicca «Password dimenticata?»", "Scrivi qui la tua email"
 def due_volte(sito):
     sito.prove = getattr(sito, "prove", 0) + 1
     if sito.prove == 1:
-        sito.riempiti.discard(("accesso", "Password"))
+        sito.svuota("accesso", "Password")
         return "accesso", ["la pagina avvisa: «Email o password errata»"]
     return "dentro"
 
@@ -304,7 +304,7 @@ for titolo in ("Accedi", "Verdolini Energia"):
 def da_correggere(sito):
     sito.pagine["modulo"]["voci"][1]["s"] = "da correggere: manca la chiocciola" if not getattr(sito, "gia", 0) else ""
     sito.gia = getattr(sito, "gia", 0) + 1
-    sito.riempiti.discard(("modulo", "Email"))
+    sito.svuota("modulo", "Email")
     return "modulo", ["la pagina avvisa: «Controlla i dati: email non valida»"] if sito.gia == 1 else ["la pagina avvisa: «Richiesta inviata, grazie»"]
 
 

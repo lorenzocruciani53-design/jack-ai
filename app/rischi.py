@@ -201,11 +201,15 @@ def _risponde(p: str, davanti: str) -> str:
 # ------------------------------------------------------------------ la risposta
 
 # «Metodo di pagamento», «Informazioni di pagamento», «Storico dei pagamenti»: se ne parla, non si paga.
-_NE_PARLA = re.compile(r"(?i)\b(?:metod[oi]|modalit[aà]|mezz[oi]|informazion[ei]|dat[ia]|dettagli[oi]?|impostazion[ei]|opzion[ei]|storico|cronologia|cart[ae]|ricevut[ae]|estratt[oi]|stato|termin[ei]|condizioni|causale|promemoria|avvis[oi]|problem[ai]|assistenza|aiuto|guida|coordinate|account|indirizzo)"
+# «Conferma i dati di pagamento e ordina»: nomina i dati, ma ordina. «Filtra e ordina per prezzo» no.
+_E_ORDINA = re.compile(r"(?i)\b(?:conferm|proced|prosegu|continu|accett|verific|control|salv|confirm|review|agree|accept)\w*\b[^.!?]{0,50}?\b(?:e|ed|and|&)\s+(?:ordina|acquista|compra|paga|order|buy|purchase|pay)\b(?!\s+(?:per|in base|by|for)\b)")
+_NE_PARLA = re.compile(r"(?i)\b(?:metod[oi]|modalit[aà]|mezz[oi]|preferenz[ae]|sistem[ai]|scadenz[ae]|piani|frequenz[ae]|calendario|tip[oi]|informazion[ei]|dat[ia]|dettagli[oi]?|impostazion[ei]|opzion[ei]|storico|cronologia|cart[ae]|ricevut[ae]|estratt[oi]|stato|termin[ei]|condizioni|causale|promemoria|avvis[oi]|problem[ai]|assistenza|aiuto|guida|coordinate|account|indirizzo)"
                        r"\s+(?:(?:di|del|dei|dell[oa]|per|sul|sui|con)\s+)?(?:(?:il|i)\s+)?pagament[oi]\b|\bcome\s+(?:si\s+)?(?:pag(?:a|o|are)|compr(?:a|o|are)|acquist(?:a|o|are)|funziona\s+il\s+pagamento)\b|\bcheckout\s+(?:to|branch)\b")
 
 
 def _paga_dovunque(n: str, tipo: str, dove: str) -> bool:
+    if _E_ORDINA.search(n):
+        return True
     n = _NE_PARLA.sub(" ", chi_paga._ALTRO_SENSO.sub(" ", n))
     return bool(parole_pc.PAGA.search(n) or chi_paga.dice_di_pagare(n) or chi_paga.paga(n, dove, tipo, chi_paga.IL_BROWSER_DI_JACK))
 

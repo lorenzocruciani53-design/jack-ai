@@ -3252,7 +3252,7 @@ async def chat_completion(
     ripresa = tappe.riprende(rimaste, chiesto, {*tappe.PULSANTI, *(lingue.tr(prefs.get("lingua_app") or "it", p) for p in tappe.PULSANTI)})   # «continua»: da dove si era fermato
     # «Dove cambio la voce?», «come apro il terminale?»: la strada si sa gia', e i pulsanti si indicano nella pagina di Jack (guida_pulsanti.py).
     posto = None if domanda is not None or image_data_url or video_frames or ripresa or _IN_LAVORO.get() or _MANO.get() else guida_pulsanti.capita(
-        chiesto, history, bool(luogo_pc or progetto_codice), bool((luogo_pc or {}).get("telefono")))
+        chiesto, history, bool(luogo_pc or progetto_codice), bool((luogo_pc or {}).get("telefono")), prefs.get("lingua_app") or "it")
     if posto:
         for lettura in (lettura_app, significato):
             if lettura:

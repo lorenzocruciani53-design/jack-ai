@@ -257,9 +257,9 @@ def detto(risposta) -> Posto | None:
     return Posto("detto: " + (quale := quali.pop()), "", "", _imp(quale)) if len(quali) == 1 else None
 
 
-def capita(testo, history: list[dict], in_code: bool, dal_telefono: bool = False) -> Posto | None:
+def capita(testo, history: list[dict], in_code: bool, dal_telefono: bool = False, lingua: str = "it") -> Posto | None:
     """Come chiede(), anche quando tocca «Mostrami dove cliccare» sotto una risposta su Jack."""
-    if isinstance(testo, str) and testo.strip().strip(".!") in _pulsanti():
+    if isinstance(testo, str) and testo.strip().strip(".!") in (guida.MOSTRAMI, lingue.tr(lingua, guida.MOSTRAMI)):   # solo la sua lingua: tutte insieme sono 60 MB di memoria del server
         suoi = [m["content"] for m in history if m.get("role") == "user" and isinstance(m.get("content"), str)]
         prima = next((m["content"] for m in reversed(history) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
         return detto(prima) if suoi and su_jack(suoi[-1]) else None
@@ -268,11 +268,6 @@ def capita(testo, history: list[dict], in_code: bool, dal_telefono: bool = False
 
 def su_jack(testo) -> bool:
     return isinstance(testo, str) and (parla_di_jack.di_lui(testo) or bool(_NOMINATO.search(t := piano(testo[:400])) or re.match(r"(?:ehi |ciao |senti )?jack\b", t))) and not strade.sito(re.sub(r"(?i)\bjack\b", " ", testo[:400]))
-
-
-@functools.lru_cache(maxsize=1)
-def _pulsanti() -> frozenset[str]:
-    return frozenset(lingue.tr(codice, guida.MOSTRAMI) for codice in preferenze.LINGUE)
 
 
 # ------------------------------------------------------------------ la risposta, e quello che serve alla pagina

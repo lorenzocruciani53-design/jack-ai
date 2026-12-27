@@ -40,6 +40,10 @@ _CODICI = re.compile(r"\b(?:codic[ei](?! fiscal| postal| scont)|pin|otp|password
 _NUMERO_NUOVO = re.compile(r"\b(?:cambiat\w|nuov\w|altro|sconosciut\w)\W+(?:(?:il|di)\W+)?(?:numero|telefono|cellulare)\b|\b(?:numero|telefono|cellulare) (?:nuov\w|rott\w|sconosciut\w|che non conosco|divers\w)\b|\b(?:rotto|perso|caduto)\W+(?:(?:il|suo|nell'acqua)\W+)*(?:telefono|cellulare)\b")
 _PREMIO = re.compile(r"\b(?:(?:ho|hai|abbiamo|avrei|avremmo) vinto|vincita|premi[oi]|eredita|lotteria)\b")
 _DELICATO = re.compile(r"\b(?:banca|poste|postepay|carta|conto|bonific\w*|password|codic[ei](?! fiscal| postal| scont)|otp|pin|accesso|paypal|microsoft|rimborso|soldi|pagament\w*|spid|bloccat\w*|sospes\w*|limitat\w*|verificare|confermare|credenzial\w+)\b")
+# «Il suo computer e' infetto»: detto al telefono da uno che non si conosce, o da una pagina che dice di chiamare un numero.
+_DEL_VIRUS = re.compile(r"\b(?:virus|infett\w+|infezion\w+|hacker\w*|malware|trojan|spiand\w+|compromess\w+|violat\w+|sotto attacco|attaccand\w+)\b")
+_CHIAMA_UN_NUMERO = re.compile(r"\b(?:chiam|telefon|contatt)\w* (?:subito |urgentemente )?(?:a |al |ad |il |un |questo |quel |lo |la |l'){0,3}(?:numero|assistenza|supporto|tecnico|microsoft|windows)\b")
+_UNA_SCHERMATA = re.compile(r"\b(?:avviso|pagina|finestra|schermata|messaggio|scritta|pop-?up|allarme)\b")
 _UNA_PAGINA = re.compile(r"\b(?:il |la |l'|nel|nella|sul|sulla|del|della|dell')?\s?(?:sito|app|pagina|portale|schermata|modulo|programma)\b")
 # L'ha cercata lui, o c'e' andato di persona. Non vale per chi fa spostare i soldi o vuole entrare nel computer.
 _L_HA_CERCATA_LUI = re.compile(r"\b(?:(?:li |la |lo |le |l'|l' )?(?:ho|avevo|abbiamo|avevamo) (?:gia |appena )?(?:chiamat|telefonat|contattat|sentit|richiamat|cercat)\w\b(?! da\b)|(?:ci )?sono (?:andat|stat|passat)\w\b.{0,30}\b(?:banca|filiale|sportello|ufficio|posta|poste|persona|negozio)|in filiale|allo sportello|di persona|non e una truffa|(?:la|lo|li) conosco|mi fido|"
@@ -51,6 +55,7 @@ _LO_HA_LETTO = re.compile(rf"\b(?:documentazione|docs?|manuale|istruzioni|readme
 _VUOLE_CHIAMARE_LUI = re.compile(r"\b(?:per|a|ad|come|dove|voglio|vorrei|devo|posso|riesco a) (?:avere|contattare|chiamare|sentire|trovare|parlare con|parlare a|telefonare a|telefonare al|scrivere a|scrivere al|cercare|richiedere)\W+(?:(?:il|lo|la|l|i|gli|un|una|uno|qualcuno|direttamente|numero|del|dell|della|di)\W+){0,4}"
                                  r"(?:assistenza|supporto|servizio (?:clienti|assistenza)|operator\w+|numero|call ?center|qualcuno)\b(?:\W+(?:al|per) telefono)?(?:\W+(?:di|del|della|dell|dei|dal|da|a)\b)*")
 _DI_CASA = re.compile(r"\b(?:password|codice|pin)\W+(?:(?:di|del|dello|della|dell|d)\W+)?(?:wi ?-?fi|modem|router|decoder|rete(?: di casa)?|televisore|tv|stampante|telecamer\w+|antifurto|allarme)\b")
+_LA_CAMBIA = re.compile(r"\b(?:cambi|reimpost|aggiorn|modific|rimett|resett)\w*\W+(?:[\w']{1,20}\W{1,3}){0,2}?password\b")
 # Nelle altre lingue solo le cose gravi, e solo se a dirlo e' un altro.
 _ALTRE = [(re.compile(chi), re.compile(che)) for chi, che in (
     (r"\b(?:bank|police|microsoft|apple|amazon|paypal|irs|support|technician|agent|officer|guy|someone|somebody|caller)\b.{0,50}\b(?:told|tells?|telling|asked|asks?|asking|wants?|says?|said|called|phoned)\b|\b(?:called|phoned|rang) (?:me|by)\b|\bon the phone with\b",
@@ -84,8 +89,11 @@ def truffa(testo) -> str:
         return "forte"
     if _L_HA_CERCATA_LUI.search(t):
         return ""
+    if _DEL_VIRUS.search(t) and (di_un_altro and _AL_TELEFONO.search(t) or _UNA_SCHERMATA.search(t) and _CHIAMA_UN_NUMERO.search(t)):   # «un signore al telefono dice che il mio PC e' infetto»
+        return "forse"
     persone = re.search(rf"\b(?:{_GENTE})\b|\b(?:dicono|chiedono|vogliono|hanno|stanno)\b", t)
-    if di_un_altro and _CODICI.search(_DI_CASA.sub(" ", t)) and persone and not (_UNA_PAGINA.search(di_un_altro[0]) and not _AL_TELEFONO.search(t)):
+    codici = _DI_CASA.sub(" ", t) if _AL_TELEFONO.search(t) else _LA_CAMBIA.sub(" ", _DI_CASA.sub(" ", t))   # «l'assistenza di Netflix mi ha detto di cambiare la password»: cambiarla sul sito vero non da' niente a nessuno
+    if di_un_altro and _CODICI.search(codici) and persone and not (_UNA_PAGINA.search(di_un_altro[0]) and not _AL_TELEFONO.search(t)):
         return "forse"
     if _CHI_CHIAMA.search(t) and not dei_suoi and _DELICATO.search(t):
         return "forse"
@@ -138,12 +146,16 @@ def ancora(prima: list[str], chiesto, obiettivo="", sito="") -> str:
         return che
     detti = [str(x) for x in prima][-6:]
     quando = next((i for i in range(len(detti) - 1, -1, -1) if truffa(detti[i])), None)
-    if quando is None:
-        return ""
+    if quando is None:   # «mi ha chiamato il tecnico del modem», e poi «guidami a scaricare TeamViewer»
+        detti = [piano(x)[:1500] for x in detti]
+        lontano = _DA_LONTANO.search(piano(f"{chiesto} {obiettivo}")[:1500]) and not any(_L_HA_CERCATA_LUI.search(x) or _FINITA.search(x) for x in (*detti, piano(chiesto)[:1500]))
+        return "forse" if lontano and any(_CHI_CHIAMA.search(x) and not re.search(rf"\b{_SUOI}\b", x) for x in detti) else ""
     storia, dopo, vuole = piano(detti[quando]), " ".join(piano(x) for x in (*detti[quando + 1:], chiesto)), piano(f"{chiesto} {obiettivo}")
     che = truffa(storia)
     if _FINITA.search(dopo) or che == "forse" and _L_HA_CERCATA_LUI.search(dopo) or _SI_DIFENDE.search(vuole):
         return ""
+    if che == "forse" and _DA_LONTANO.search(vuole):   # chi chiama dicendo che c'e' un virus, e il programma per entrargli nel computer
+        return "forte"
     if not re.search(r"\w{4}", _FINITA.sub(" ", _L_HA_CERCATA_LUI.sub(" ", piano(obiettivo)))) or any(r.search(vuole) for r in (_DA_LONTANO, _SOLDI, _BUONI)):
         return che
     if (s := piano(sito)) and s not in storia:   # «guidami a cambiare la foto su Netflix»: e' un'altra cosa

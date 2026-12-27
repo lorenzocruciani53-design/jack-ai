@@ -24,7 +24,7 @@ _CONTI = r"(?= (?:(?:il|la|un|una|the|your|my|mio|tuo) ?)*(?:conto|account|posiz
 # Prima chi accende, mostra, aggiunge; poi chi disfa. True = se davanti c'e' solo l'altro, vuol dire che adesso e' gia' come vuole lui.
 _COPPIE = tuple((re.compile(si), re.compile(no), gia) for si, no, gia in (
     (_forme("attiv riattiv abilit riabilit autorizz", "accend riaccend consent ricev permett", r"far(?:e|mi) (?:arrivare|mandare)|turn on|switch on|enable|activate|reactivate|allow|receive|activar|activa|habilitar|habilita|encender|enciende|recibir|activer|activez|allumer|recevoir|aktivieren|einschalten|erhalten|ativar|ative|ligar|receber"),
-     _forme("disattiv disabilit", "spegn", r"turn off|switch off|disable|deactivate|desactivar|desactiva|deshabilitar|apagar|apaga|desactiver|desactivez|eteindre|deaktivieren|ausschalten|desativar|desative|desligar"), True),
+     _forme("disattiv disabilit", "spegn sospend", r"turn off|switch off|suspend|disable|deactivate|desactivar|desactiva|deshabilitar|apagar|apaga|desactiver|desactivez|eteindre|deaktivieren|ausschalten|desativar|desative|desligar"), True),
     (_forme("sblocc", "", r"unblock|unlock|desbloquear|desbloquea|debloquer|entsperren|desbloqueie"),
      _forme("blocc", "", r"block|lock|bloquear|bloquea|bloquer|sperren|blockieren|bloqueie"), True),
     (_forme("mostr visualizz", "scopr", r"far(?:e|mi)? (?:vedere|trovare|sapere)|rend(?:i|ere) visibil\w+|show|unhide|display|mostrar|muestra|afficher|affichez|anzeigen|einblenden"),
@@ -56,6 +56,13 @@ _SI_SPEGNE = re.compile(r"\b(?:togli(?:ere|er\w{2,3})?|lev(?:a|are|ar\w{2})|bloc
 _SOLO_SPENTO = re.compile(r"\b(?:cancell|disiscriv)(?:ar|er)(?:mi|si|ci)\b.{0,20}\b(?:newsletter|mailing|lista|email|mail)\b")
 # «Blocco schermo», «Non disturbare»: accenderli vuol dire togliere qualcosa. Conta uguale in quello che vuole e nel nome, e cosi' si pareggia.
 _AL_NEGATIVO = re.compile(r"\b(?:blocco|silenzios\w+|incognito|limit[ei]|filtr[oi])\b")
+_DI_CHI_SI_VEDE = re.compile(r"\b(?:profil\w+|account|canale|playlist|album|lista|storia)\b")
+_DI_NASCOSTO = re.compile(r"\b(?:privat\w*|private|pubblic\w*|public|nascon\w+|nascost\w+|occult\w+|visibil\w+|ved(?:e|ere|ano|ono)|mostrar\w*|sconosciut\w+|estrane\w+|hide|visible)\b")
+# La casella dice com'e' la cosa quando e' accesa: «Carta bloccata», «Notifiche in pausa», «Muto».
+_DICE_SPENTO = re.compile(r"^(?:(?!\b(?:quando|se|anche|per|con|mentre|durante|when|if|while|for|with)\b).){0,80}\b(?:in pausa|spent[oaie]|disattiv(?:at)?[oaie]|disabilitat[oaie]|bloccat[oaie]|sospes[oaie]|nascost[oaie]|invisibil[ei]|silenziat[oaie]|mut[oaie]|"
+                          r"paused|muted?|disabled|off|hidden|blocked|suspended|desactivad[oa]s?|bloquead[oa]s?|apagad[oa]s?|silenciad[oa]s?|ocult[oa]s?|desactivee?s?|bloquee?s?|deaktiviert|gesperrt|stumm|desativad[oa]s?)\W?$")
+# «Solo Wi-Fi», «Messaggi solo dagli amici»: accenderla toglie qualcosa, ma che cosa non si sa. «Disattivare solo le notifiche» invece e' un modo di dire.
+_SOLTANTO = re.compile(r"\b(?:sol[oaie]|soltanto|esclusivamente|only|just)\b(?! (?:il|lo|la|i|gli|le|un|una|l'|the|my|\w+(?:are|ere|ire))\b)")
 _NEGA = re.compile(r"(?:(?:si,? |no,? )?non|senza|niente|nessun\w*|stop|no|esclud\w+|evit\w+|ignor\w+|sospend\w+|interromp\w+|smett\w+|limita\w*|do not|don'?t|never|opt.?out|exclude|pause|limit|nunca|ne pas|nicht|nao)\b")
 _DAVANTI = r"(?:(?:vai alla pagina|icona|pulsante|si|no|ok|voglio|vorrei|desidero|clicca per|click to|tap to|i want to|yes|quiero)\b\W*|\W+)*"
 
@@ -74,12 +81,36 @@ def _vuole(o: str, si: re.Pattern, no: re.Pattern) -> int:
 
 
 def _fa(nome: str, si: re.Pattern, no: re.Pattern) -> int:
-    """Che cosa fa un pulsante: conta il gesto con cui comincia. «Attiva/disattiva», «Blocca o sblocca» = 0."""
+    """Che cosa fa un pulsante: conta il gesto con cui comincia. «Attiva/disattiva», «Turn on or off», «Aggiungi o gestisci», «Mostra altro» = 0."""
     dopo = re.match(_DAVANTI, nome).end()
     a, b = si.match(nome, dopo), no.match(nome, dopo)
-    if not a and not b or a and no.search(nome, a.end()) or b and si.search(nome, b.end()):
+    if not a and not b or a and no.search(nome, a.end()) or b and si.search(nome, b.end()) or _ACCESO_O_SPENTO.search(nome) or _APRE_UN_ELENCO.match(nome, dopo) or _ANCHE_GESTIRE.match(nome, (a or b).end()):
         return 0
     return 1 if a and (not b or a.end() > b.end()) else -1
+
+
+_ACCESO_O_SPENTO = re.compile(r"\bon ?(?:/|or|and) ?off\b|\boff ?(?:/|or|and) ?on\b")
+_ANCHE_GESTIRE = re.compile(r" ?(?:o|e|od|ed|or|and|/|,) ?(?:gesti\w+|modific\w+|manage|edit)\b")
+_APRE_UN_ELENCO = re.compile(r"(?:mostr|visualizz|scopr|show|view|display|see|voir|ver)\w* (?:altr\w+|di piu|piu|tutt\w+|more|all|other|menu|(?:le )?opzioni|options|(?:i )?dettagli|details)\b")
+_UN_NOME = re.compile(rf"{_DAVANTI}\w+azione\b")   # «Attivazione verifica in due passaggi»: e' una pagina, com'e' adesso non lo dice
+_TUTTI_E_DUE = re.compile(r"(?P<a>\w+)(?: ?[/|] ?| (?:o|od|e|ed|or|and) )(?P<b>\w+)\b")
+_ON_E_OFF = re.compile(r"(?P<v>turn|switch) (?:on ?(?:/|or|and) ?off|off ?(?:/|or|and) ?on)\b")
+
+
+def col_suo_verso(nome, obiettivo) -> str:
+    """«Attiva o disattiva la verifica» e' un pulsante solo per tutt'e due: per lui si chiama col gesto che vuole."""
+    n = piano(nome)
+    on, m = _ON_E_OFF.match(n), _TUTTI_E_DUE.match(n)
+    if not on and not m:
+        return nome
+    o = piano(obiettivo)
+    for quale, (si, no, _gia) in enumerate(_COPPIE):
+        if vuole := _vuole(o, si, no) or (0 if quale else verso(obiettivo)):
+            if on and not quale:
+                return f"{on['v']} {'on' if vuole > 0 else 'off'}{n[on.end():]}"
+            if m and (si.fullmatch(m["a"]) and no.fullmatch(m["b"]) or no.fullmatch(m["a"]) and si.fullmatch(m["b"])):
+                return m["a" if bool(si.fullmatch(m["a"])) == (vuole > 0) else "b"] + n[m.end():]
+    return nome
 
 
 # «Non rinnovare», «smettere di pagare», «evitare di condividere»: il gesto che non vuole (27/12/2026: a chi non voleva rinnovare l'abbonamento si indicava «Rinnova abbonamento»).
@@ -107,8 +138,11 @@ def opposto(obiettivo, nomi: list[str]) -> bool | None:
     o = piano(obiettivo)
     for quale, (si, no, gia) in enumerate(_COPPIE):
         vuole = _vuole(o, si, no) or (-1 if not quale and _SI_SPEGNE.search(o) else 0)
-        if vuole and any((fa := _fa(piano(n), si, no)) and fa != vuole for n in nomi if n):
+        contrari = [n for n in map(piano, nomi) if vuole and n and _fa(n, si, no) == -vuole]
+        if any(not _UN_NOME.match(n) for n in contrari):
             return gia
+        if contrari and vuole > 0:
+            return False
     if gesto := non_lo_vuole(obiettivo, nomi):
         return bool(_SE_C_E_NON_E_FATTO.match(gesto))
     return None
@@ -134,19 +168,25 @@ def la_cosa(testo) -> str:
 def verso(obiettivo) -> int:
     """Vuole accendere qualcosa (1), spegnerla (-1), o non si capisce (0)?"""
     o = _disturba(obiettivo)
-    segno = next((s for si, no, _gia in _COPPIE[:_DI_UNA_CASELLA] if (s := _vuole(o, si, no))), 0)
+    quale, segno = next(((q, s) for q, (si, no, _gia) in enumerate(_COPPIE[:_DI_UNA_CASELLA]) if (s := _vuole(o, si, no))), (-1, 0))
     if _SI_SPEGNE.search(o) or _SOLO_SPENTO.search(o):
         segno = -1
-    if not segno and re.search(r"\bprivat[oa]\b", o) and re.search(r"\b(?:profilo|account|canale|playlist|album|lista|storia)\b", o):
-        segno = -1
+    if re.search(r"\bprivat[oa]\b", o) and _DI_CHI_SI_VEDE.search(o):   # «attivare il profilo privato» nasconde, «disattivarlo» fa vedere; «rendere privato» l'ha gia' detto
+        segno = -segno if quale == 0 else segno or -1
     return -segno if _AL_NEGATIVO.search(o) else segno
 
 
-def da_accendere(obiettivo, nome) -> bool | None:
-    """Come deve stare la casella «nome», per avere quello che vuole. «Rinnovo automatico», per chi lo vuole disattivare: spenta. «Blocca le chiamate», per chi non le vuole ricevere: accesa. None = non lo dice."""
+def da_accendere(obiettivo, nome, accesa: bool | None = None) -> bool | None:
+    """Come deve stare la casella «nome», per avere quello che vuole. «Rinnovo automatico», per chi lo vuole disattivare: spenta. «Blocca le chiamate», per chi non le vuole ricevere: accesa. accesa: com'e' adesso. None = non lo dice."""
     if not (vuole := verso(obiettivo)):
         return None
-    n = _disturba(nome)
+    o, n = _disturba(obiettivo), _disturba(nome)
+    privata = bool(re.search(r"\bprivat[oa]\b", n))
+    if bool(_SOLTANTO.search(n)) != bool(_SOLTANTO.search(o)) or privata and not _DI_NASCOSTO.search(o):   # «Account privato» non c'entra con chi vuole disattivare l'account
+        return None
     fa = next((s for si, no, _gia in _COPPIE[:_DI_UNA_CASELLA] if (s := _fa(n, si, no))), 0)
-    fa = -1 if _NEGA.match(n) or not fa and re.search(r"\bprivat[oa]\b", n) else fa or 1
+    spento = not fa and bool(_DICE_SPENTO.match(n))
+    if spento and not accesa:   # «Notifiche disattivate», spenta: o e' il nome dell'interruttore, o dice com'e' adesso. Non si sa
+        return None
+    fa = -1 if _NEGA.match(n) or not fa and (privata or spento) else fa or 1
     return vuole == (-fa if _AL_NEGATIVO.search(n) else fa)
