@@ -355,6 +355,17 @@ def _capita(t: str, forti: list, medie: list, come, fidati: bool = False) -> Ric
 _SI_CLICCA = ("link", "pulsante", "scheda", "voce di menu", "voce di elenco", "voce", "casella", "scelta")
 _CAMPI = ("campo di testo", "area di testo", "menu a tendina", "campo file", "cursore")
 _ENTRARE = re.compile(r"\b(?:entrare|accedere|accesso|log ?in|sign ?in)\b")
+# Fra la password e l'essere dentro: il «si'» dal telefono, come ricevere il codice, l'account fermo.
+_DAL_TELEFONO = re.compile(r"\b(?:approv|conferm|autorizz|sblocc|tocc)\w{0,5} .{0,50}\b(?:telefon\w+|cellulare|smartphone|dispositivo|app|notifica)\b|\b(?:controll|guard|prend)\w{1,2} (?:ora |adesso |subito )?(?:il|la|lo|l'|le) ?(?:tu[oae] )?(?:telefono|cellulare|smartphone|app|notific\w+)\b|\bnotifica\b.{0,50}\b(?:telefon\w+|cellulare|smartphone|dispositivo|app)\b|\bapr\w{1,3} l'app\b.{0,60}\b(?:approv|conferm|autorizz|accett)|"
+                           r"\b(?:approve|confirm|tap) .{0,50}\b(?:phone|device|app|notification|prompt)\b|\b(?:check|look at) your (?:phone|device|app|notifications?)\b|\bopen (?:the |your )?.{0,20}app\b.{0,60}\b(?:approve|confirm)|\bwaiting for (?:your )?approval\b")
+_ACCOUNT_FERMO = re.compile(r"\b(?:account|utenza|profilo)\b.{0,40}\b(?:sospes\w|bloccat\w|disattivat\w|disabilitat\w|chius\w)\b|\b(?:conto|accesso)\b.{0,30}\b(?:sospes\w|bloccat\w)\b|\baccount\b.{0,40}\b(?:suspended|locked|disabled|deactivated|blocked|closed)\b|\btroppi tentativi\b|\btoo many (?:\w+ ){0,3}attempts\b|"
+                            r"\b(?:cuenta|compte|konto|conta)\b.{0,40}\b(?:suspendid\w|bloquead\w|suspendue?|bloquee?|desactivee?|gesperrt|deaktiviert|suspensa)\b")
+_NON_ANCORA_FERMO = re.compile(r"\b(?:viene|verra|sara|sarebbe|puo essere|potrebbe|will be|may be|could be|dopo (?:\d+|tre|cinque|troppi)|after (?:\d+|three|five)|se |if )\b|\b(?:tentativi rimasti|attempts? (?:left|remaining))\b")
+_SBLOCCA = re.compile(r"\b(?:sblocc|riattiv|ripristin|unlock|reactivat|restor)\w*")
+_DIMOSTRA_CHI_SEI = re.compile(r"\b(?:verific|conferm|dimostr)\w* (?:che sei (?:davvero |proprio )?tu\b|(?:la (?:tua )?)?identita\b)|\bverifica in due (?:passaggi|fasi)\b|\b(?:come|dove) (?:vuoi|preferisci) (?:ricevere|confermare|verificare)\b|\bscegli (?:come|dove|un metodo|il metodo|un'opzione) .{0,12}(?:ricever|conferm|verific)|\b(?:ricevi|ottieni) (?:il|un) codice\b|"
+                      r"\bverify (?:it.?s you|your identity|that it.?s you)\b|\b(?:2|two)[- ]?(?:step|factor)\b|\bchoose (?:how|a way|a method)\b|\bget (?:a|your) (?:verification )?code\b")
+_UN_MODO = re.compile(r"\b(?:sms|messaggi\w|whatsapp|chiam\w+|telefonat\w|mail|email|e-mail|app|autenticator\w|authenticator|chiave|passkey|notifica|codici? di (?:backup|riserva|recupero)|text|call|key|prompt|phone)\b")
+_NON_E_UN_MODO = re.compile(r"^(?:non |scarica|download|aiuto|help|assistenza|contatt|torna|indietro|back|altr[oi] |another|try another|prova un altro|perche|privacy|informativa)")
 _SOLO_ACCESSO = re.compile(r"^(?:benvenut\w[!., ]*)?(?:effettua (?:il |l')?(?:login|accesso)|(?:pagina di )?(?:login|log in|sign in|accesso)|accedi|entra|autenticazione|identificazione|accedi o (?:registrati|iscriviti|crea).{0,24}|(?:accedi|entra|accesso|log ?in|sign ?in) (?:al|alla|all'|nel|nella|to|con|with|in) ?.{2,40}|(?:chi sei|come vuoi accedere|scegli come (?:accedere|entrare)).{0,12})[!.?]*$")
 # Dal piu' sicuro: la X, poi «non ora», poi «Annulla»; «OK» solo quando non c'e' altro, perche' davanti a una domanda vuol dire si'.
 _CHIUDONO = [re.compile(rf"^(?:{x})$") for x in (
@@ -725,6 +736,7 @@ class Passo:
     davanti: str = ""        # il riquadro dove stava: «Elimina» nella pagina e «Elimina» nella domanda di dopo sono due pulsanti
     schermo: int = 0         # la schermata: allo stesso indirizzo ce ne possono essere cinque, tutte con «Avanti»
     aspetta: bool = False    # il sito non ha ancora risposto al clic di prima: si aspetta e basta
+    modulo: str = ""         # di quale modulo e' questo campo: accesso, codice, iscrizione, cambio, recupero
 
     @property
     def chiave(self) -> tuple:
@@ -768,6 +780,7 @@ FRASI = {
     "password": "Scrivi qui la tua password", "vecchia": "Scrivi qui la password che usi adesso", "nuova": "Scrivi qui la password nuova", "ripeti": "Riscrivi la password nuova", "inventa": "Scegli una password e scrivila qui",
     "codice": "Scrivi qui il codice che ti è arrivato", "carta": "Scrivi qui il numero della carta", "scadenza": "Scrivi qui la scadenza della carta", "cvv": "Scrivi qui il codice di sicurezza della carta", "titolare": "Scrivi qui il nome che c'è sulla carta",
     "robot": "Il sito controlla che tu non sia un robot", "robot sotto": "Se ti chiede qualcosa fallo tu, poi andiamo avanti", "cookie": "Scegli tu che cosa fare con i cookie", "cookie sotto": "Poi andiamo avanti", "fuori": "Qui non sei ancora entrato", "una volta": "Lo fai una volta sola", "non la vedo": "Io non la vedo · {}", "non lo vedo": "Io non lo vedo · {}", "non in chat": "Non scriverlo in chat",
+    "dal telefono": "Conferma dal tuo telefono", "dal telefono sotto": "Il sito aspetta il tuo sì, poi andiamo avanti", "come confermi": "Scegli come dimostrare che sei tu", "come confermi sotto": "Va bene quello che ti è più comodo",
     "rifiutata": "Il sito non l'ha accettata. Riprova.", "il sito dice": "Il sito dice: «{}»", "rileggi": "Leggi, e se ti va bene metti la spunta",
     "cifra": "Controlla la cifra: se va bene, paghi tu", "può pagare": "Controlla bene: qui può partire un pagamento", "leggi prima": "Leggi che cosa chiede, e premi solo se ti va bene", "sicuro": "Premi solo se sei sicuro", "non si annulla": "Questo non si annulla", "parte": "Quando premi, parte davvero",
     "scegli la lingua": "Scegli la lingua", "scegli la valuta": "Scegli la valuta", "scegli il tema": "Scegli il tema", "scegli quello": "Scegli quello che vuoi",
@@ -822,6 +835,7 @@ DICE = {
     "premuto": "Fatto: hai premuto «{}».", "scelto": "Fatto: hai scelto «{}».", "scaricato": "Fatto: «{}» si sta scaricando. Lo trovi nella cartella Download.",
     "parte da solo": "Il sito dice che il file arriva da solo, fra qualche secondo: lo trovi nella cartella Download.", "se non arriva": "Se non lo vedi, lì c'è «{}».",
     "bloccato": "Qui il sito non ci fa entrare: al posto della pagina c'è scritto «{}». Riprova fra qualche minuto; se lo fa ancora, aprilo nel browser che usi di solito.",
+    "account fermo": "Il sito non ti fa entrare: dice «{}». Riprovare non serve: questo si risolve con la loro assistenza.",
     "pagina rotta": "Qui il sito dice «{}»: quella pagina adesso non funziona, e non dipende da te. Riprova più tardi.",
     "niente trovato": "Il sito non ha trovato niente: prova con altre parole.", "trovato": "Ecco i risultati: scegli quello che ti serve.",
     "vuota": "La pagina è rimasta vuota. Ricaricala, e poi tocca «{}».",
@@ -1450,7 +1464,7 @@ class Guida:
         segrete = [(n, v, q) for n, v, q in campi if q in ("password", "segreto", "vecchia", "nuova")]
         chi = [(n, v, q) for n, v, q in campi if q in ("email", "utente", "telefono")]
         vuole = self.strada.nome if self.strada else ""
-        pagina_di_accesso = bool(strade.E_ACCESSO.search(vista.chiara) or self.accesso_mandato)
+        pagina_di_accesso = bool(strade.E_ACCESSO.search(vista.chiara) or self.accesso_mandato and (segrete or not self.entrato))   # entrato, «La tua email» in fondo alla pagina e' la newsletter
         iscrizione = bool(_E_ISCRIZIONE.search(vista.chiara)) or len(segrete) > 1 and any(q in ("nome", "cognome", "email") for _n, _v, q in campi)
         if vuole == "registrarsi" and (iscrizione and (segrete or chi)):
             return self._riempi(vista, [c for c in campi if c[2] or "obbligatorio" in str(c[1].get("s"))], "iscrizione")
@@ -1471,9 +1485,10 @@ class Guida:
         passi, nuove = [], 0
         for n, v, quale in campi:
             nuove += quale == "nuova" or che == "cambio" and quale == "password" and nuove == 0 and len([c for c in campi if c[2] == "password"]) > 1 and n != campi[0][0]
-            if pieno(v) and not (self.rifiuti and che == "accesso" and quale in ("password", "segreto") and not (self.fatti and self.fatti[-1].cosa == "riprova")):   # quella rifiutata va riscritta, anche se e' ancora li'
+            if pieno(v) and not (self.rifiuti and che == "accesso" and (quale in ("password", "segreto") or len(campi) == 1) and not (self.fatti and self.fatti[-1].cosa == "riprova")):   # quella rifiutata va riscritta, anche se e' ancora li'
                 continue
             p = self.su(n, v, "campo", motivo=self.d("una volta") if che == "accesso" and not passi and not self.fatti_di("campo") and quale not in ("password", "segreto") else "")
+            p.modulo = che
             if quale in ("nuova", "password") and che == "cambio":
                 p.testo = self.d("ripeti" if nuove > 1 else "nuova" if quale == "nuova" else "vecchia")
             elif quale in ("password", "nuova") and che == "iscrizione":
@@ -1731,12 +1746,14 @@ class Guida:
         codici = [(n, v) for n, v, q in self._campi(vista) if q == "codice"]
         if codici and not all(pieno(v) for _n, v in codici):
             if len(codici) > 2:   # una casella per cifra
-                return [Passo(fai="tu", numeri=tuple(n for n, _v in codici), numero=codici[0][0], nome=str(codici[0][1].get("n") or ""), testo=self.d("codice"), perche=self.d("non in chat"), cosa="campo", solo_tu=True, url=vista.url)]
+                return [Passo(fai="tu", numeri=tuple(n for n, _v in codici), numero=codici[0][0], nome=str(codici[0][1].get("n") or ""), testo=self.d("codice"), perche=self.d("non in chat"), cosa="campo", solo_tu=True, url=vista.url, modulo="codice")]
             n, v = next(x for x in codici if not pieno(x[1]))
             manda = self._manda(vista, n)
-            return [self.su(n, v, "campo"), *([self.su(*manda, "entra", fai="clicca")] if manda else [])]
+            return [replace(self.su(n, v, "campo"), modulo="codice"), *([self.su(*manda, "entra", fai="clicca")] if manda else [])]
         if via := self._da_togliere(vista):
             return [via]
+        if manca := self._non_ancora(vista):
+            return manca
         if identita := self._identita(vista):
             return [identita]
         if (scelta := self._salva_la_scelta(vista)) or (scelta := self._da_scegliere(vista)):
@@ -2520,7 +2537,7 @@ class Guida:
     def arrivata(self, vista: Vista, cambi: list[str] | None = None, detto_dall_ai: bool = False) -> Fine | None:
         """La conferma si legge nella pagina, o quello che voleva vedere e' davanti."""
         ultimo = self.fatti[-1] if len(self.fatti) > self.da_qui else None
-        if any(r.search(piano(x)) for x in (vista.capo, vista.titolo) for r in (_NON_C_E, _NON_SI_ENTRA)):   # «Pagina non disponibile» non e' essere arrivati (inps.it, 27/12/2026)
+        if any(r.search(piano(x)) for x in (vista.capo, vista.titolo) for r in (_NON_C_E, _NON_SI_ENTRA)) or vista.verifica > 1 or self._che_manca(vista):   # «Pagina non disponibile» non e' essere arrivati (inps.it, 27/12/2026). E «Non sono un robot», «Approva dal telefono» nemmeno
             return None
         if ultimo and ultimo.cosa in ("manda", "ai", "strada", "robot", "salva", "una", "conferma") and not ultimo.tentativo and not ultimo.di_mezzo and not self.vede and da_cercare(self.obiettivo) is None and (fine := self._che_dice(vista, cambi)):
             return fine
@@ -2588,6 +2605,53 @@ class Guida:
         if voluta and not voluta.solo_tu:
             return replace(self.bene(self.dice("premuto", m[1] if (m := re.search(r"«(.+)»", voluta.testo)) else corto(voluta.nome))), debole=True)
         return Fine(self.dice("finiti"), bene=True, debole=True)
+
+    def _che_manca(self, vista: Vista) -> str:
+        """La password e' giusta, e non si e' ancora dentro: il sito aspetta un «si'» dal telefono, chiede come mandare il codice, o l'account e' fermo."""
+        in_mezzo, accesso = self.accesso_mandato and not self.entrato, bool(strade.E_ACCESSO.search(vista.chiara))
+        if not (in_mezzo or accesso or self.fatti[self.da_qui:]):
+            return ""
+        detti = [piano(x) for x in (vista.capo, vista.titolo, vista.davanti, *vista.titoli[:3]) if x]
+        if in_mezzo and any(self._fermo(x) for x in (vista.capo, vista.titolo, vista.davanti, *vista.avvisi)):
+            return "fermo"
+        campi = {q for _n, v, q in self._campi(vista) if not pieno(v)}
+        if "codice" in campi:
+            return ""
+        if self._come_confermare(vista, detti):
+            return "come"
+        # «Controlla la tua casa dal telefono» si legge anche in una pubblicita': vale solo a meta' di un accesso, dove c'e' poco altro
+        return "telefono" if (in_mezzo or accesso) and not campi & {"password", "segreto", "email", "utente"} and sum(si_puo(v) for _n, v in vista.voci) <= 16 and any(_DAL_TELEFONO.search(x) for x in detti) else ""
+
+    def _fermo(self, detto: str) -> bool:
+        """«Il tuo account e' stato sospeso», e non «dopo 5 tentativi l'account viene bloccato»."""
+        return bool(_ACCOUNT_FERMO.search(chiaro := piano(detto)) and not _NON_ANCORA_FERMO.search(chiaro) and not _SBLOCCA.search(piano(self.obiettivo)))
+
+    def _come_confermare(self, vista: Vista, detti: list[str]) -> list[tuple[int, dict]]:
+        """«Verifica che sei tu»: un messaggio, una telefonata, l'app. Uno solo non e' una scelta."""
+        if not any(_DIMOSTRA_CHI_SEI.search(x) for x in detti):
+            return []
+        modi = [(n, v) for n, v in vista.voci if v.get("t") in ("pulsante", "link", "scelta", "voce di menu") and si_puo(v) and any(_UN_MODO.search(x) and not _NON_E_UN_MODO.search(x) for x in nomi(v))]
+        return modi if len(modi) > 1 else []
+
+    def _non_ancora(self, vista: Vista) -> list[Passo] | Fine | None:
+        """Il passo che tocca all'utente fra la password e l'essere dentro."""
+        manca = self._che_manca(vista)
+        detti = [x for x in (vista.capo, vista.titolo, vista.davanti, *vista.titoli[:3], *vista.avvisi) if x]
+        if manca == "fermo":
+            return Fine(self.dice("account fermo", corto(next(x for x in detti if self._fermo(x)), 90).rstrip(" .")))
+        if manca == "come":
+            modi = self._come_confermare(vista, [piano(x) for x in detti])
+            p = Passo(numeri=tuple(n for n, _v in modi), numero=modi[0][0], nome=str(modi[0][1].get("n") or ""), testo=self.d("come confermi"), perche=self.d("come confermi sotto"), cosa="identita", solo_tu=True, url=vista.url)
+            if self.gia.get(p.chiave, 0) < 1:
+                return [p]
+            if any(v.get("t") == "scelta" for _n, v in modi) and (manda := self._manda(vista, modi[-1][0])):   # scelto il pallino, c'e' ancora il pulsante
+                q = self.su(*manda, "strada", fai="clicca")
+                return [q] if self.gia.get(q.chiave, 0) < 2 else None
+            return None
+        if manca == "telefono":
+            p = Passo(fai="tu", testo=self.d("dal telefono"), perche=self.d("dal telefono sotto"), cosa="approva", solo_tu=True, avanti=True, url=vista.url, schermo=vista.schermo)
+            return [p] if self.gia.get(p.chiave, 0) < 2 else None
+        return None
 
     def _chiede_di_entrare(self, vista: Vista) -> bool:
         """Ha premuto «I miei ordini» e si e' aperto l'accesso: gli ordini vengono dopo (mediaworld.it, 27/12/2026)."""
@@ -2722,12 +2786,17 @@ class Guida:
                 return await self._apri(self.prima_url)
             if (no := await self.mani.fallo(p)) == "fermato":
                 raise Fermata
-            if no:
-                self.vani.add(p.chiave)
+            vista = await self._riguarda()
+            if isinstance(vista, Fine):
+                return vista
+            if no:   # Jack non ci e' riuscito: lo stesso passo lo fa l'utente
                 print(f"[guida] «Fallo tu» non riuscito: {no[:200]}")
-            else:
-                self._segna(p, {})
-            return await self._riguarda()
+                self.scelta_pronta = [replace(p, fallo="")] if any(n == p.numero for n, _v in vista.voci) and self.non_fatti.count(p.chiave) < 1 else None
+                self.non_fatti.append(p.chiave)
+                if not self.scelta_pronta:
+                    self.vani.add(p.chiave)
+                return vista
+            r, esito = {"altra": vista.url != p.url}, "fatto"   # da qui e' come se l'avesse premuto lui: il sito puo' lamentarsi, o essere arrivati
         if not vista:
             vista = await self._riguarda()
             if isinstance(vista, Fine):
@@ -2799,10 +2868,15 @@ class Guida:
             return vista
         self.a_vuoto = None
         manda = p.cosa in ("manda", "conferma")
-        if p.cosa == "entra" or manda or p.fai == "scrivi" and p.solo_tu and r.get("tasto") == "Enter":
+        # «Accedi», Invio dopo la password o il codice, il sito che parte da solo all'ultima cifra, il «si'» dal telefono
+        entra = p.cosa in ("entra", "approva") or p.solo_tu and (r.get("tasto") == "Enter" or r.get("altra") is True) and (p.modulo == "accesso" or p.modulo == "codice" and bool(self.accesso_mandato or self.strada and self.strada.nome == "entrare"))
+        if entra or manda or p.fai == "scrivi" and p.solo_tu and r.get("tasto") == "Enter":
             segrete = [v for _n, v, q in self._campi(vista) if q in ("password", "segreto", "vecchia")]
             ancora_password = any(not pieno(v) for v in segrete) or bool(segrete and self.lamento and not manda)   # molti siti lasciano nel campo quella rifiutata: «gia' riempito» non vuol dire entrato
-            if not manda and ancora_password and (self.lamento or not r.get("altra")) and self.fatti_di("campo"):
+            if self.lamento not in ("", *self.vista.avvisi) and self._fermo(self.lamento):   # riprovare lo blocca di piu'
+                return Fine(self.dice("account fermo", corto(self.lamento, 90).rstrip(" .")))
+            solo_chi = not segrete and self.lamento and not r.get("altra") and any(q in ("email", "utente", "telefono") for _n, _v, q in self._campi(vista))   # chiede prima l'email, e non la conosce
+            if not manda and (ancora_password and (self.lamento or not r.get("altra")) and any(x.solo_tu for x in (p, *self.fatti_di("campo", "riprova"))) or solo_chi and entra):   # una password mai scritta non puo' averla rifiutata: l'aveva appena chiesta
                 self.rifiuti += 1
                 self._segna(p, r)
                 del self.fatti[-1:]
@@ -2818,9 +2892,9 @@ class Guida:
                     self.scelta_pronta = [q, *di_nuovo]
                 if self.scelta_pronta:
                     return vista
-            if p.cosa == "entra" and not ancora_password:
+            if entra and not ancora_password:
                 self.rifiuti, self.accesso_mandato = 0, True
-                self.entrato = not strade.E_ACCESSO.search(vista.chiara) and not vista.verifica and not any(q == "codice" for _n, _v, q in self._campi(vista))
+                self.entrato = not (strade.E_ACCESSO.search(vista.chiara) and not any(strade.ESCI.match(x) for _n, v in vista.voci for x in nomi(v))) and not vista.verifica and not self._che_manca(vista) and not any(q in ("codice", "password", "segreto") for _n, _v, q in self._campi(vista))
         if p.cosa == "chiudi" and vista.casa and self.vista.casa and vista.casa != self.vista.casa:   # non era la × di un riquadro: era una pubblicita', e ha portato da un'altra parte
             self.vani.add(p.chiave)
             self.da_evitare.append(piano(p.nome))
@@ -2829,6 +2903,8 @@ class Guida:
             self.scelta_pronta = await self.indietro(vista)
             return vista
         self._segna(p, r)
+        if self.entrato and entra:   # «Fatture» l'aveva portato all'accesso: adesso si puo' ripremere
+            self.da_qui = len(self.fatti)
         if p.fai == "clicca" and not r.get("altra") and self.apre is p:   # aperto quello, e certe voci restano nascoste: non e' da li' che si passa (inps.it, 27/12/2026)
             self.vista_prima, prima = self.vista, self.vista_prima
             if self._ha_aperto(p.numero, vista):
@@ -2851,6 +2927,11 @@ class Guida:
     def _non_si_rifa(self, p: Passo) -> bool:
         """Premendolo due volte si paga, si manda o si elimina due volte."""
         return p.fai in ("clicca", "doppio") and (p.cosa in ("manda", "conferma") or pericolo(self.vista.di(p.numero), self.vista) in rischi.GRAVI)
+
+    @cached_property
+    def non_fatti(self) -> list[tuple]:
+        """I passi di «Fallo tu» in cui Jack non e' riuscito."""
+        return []
 
     aspettato: Passo | None = None   # il passo a cui il sito non ha ancora risposto
     scelta_pronta: list | None = None
