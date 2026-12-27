@@ -477,7 +477,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         return "NON REGISTRATO NIENTE." + gia_in_elenco.detto(gia_c_e, _detta, elenco, dove, stato=stato) + f"\n\n{prima[max(0, prima.rfind('Adesso')):][:6000]}"
     righe = [r for r in righe if not any(r is x for x, _p in gia_c_e)]
     scelte = elenco_visto.scelte(stato, clicca, base)
-    nomi = list(dict.fromkeys(k for r in righe for k in r if k.lower() != "riga"))
+    nomi = list(dict.fromkeys(k for r in da_fare for k in r if k.lower() != "riga"))   # quelle gia' registrate no: la loro «Giocatori: 2 a 4» non e' divisa in due, e svuotava «Giocatori, minimo» alle altre (27/12/2026)
     mancano = [k for k in nomi if not _campo(elenco, k)]
     if mancano and not apri and (apre := _apre_il_nuovo(elenco, nomi, pulsante)):   # l'elenco dei giochi, e la scheda vuota si apre con «Nuovo gioco...»: girava a vuoto per venti giri
         prima = await fai(clicca, {"nome": apre})
@@ -490,7 +490,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
             pulsante = pc_pagina.nome_pulito(soli[0]) if len(soli) == 1 else ""
             firme = {id(r): firma(r) for r in righe}
         campi_della_scheda.adatta(elenco, da_fare, lambda k: _campo(elenco, k))
-        nomi = list(dict.fromkeys(k for r in righe for k in r if k.lower() != "riga"))
+        nomi = list(dict.fromkeys(k for r in da_fare for k in r if k.lower() != "riga"))
         scelte = elenco_visto.scelte(stato, clicca, base)
         mancano = [k for k in nomi if not _campo(elenco, k)]
     if not pulsante:

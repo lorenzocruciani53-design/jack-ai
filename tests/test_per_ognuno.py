@@ -349,7 +349,7 @@ class Ludoteca:
         if nome == "pc_clicca_elemento" and chi == "Nuovo gioco..." and not self.aperta:
             self.aperta, self.dentro, self.premuti, detto = True, dict.fromkeys(self.CAMPI, ""), self.premuti + 1, "Cliccato «Nuovo gioco...». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Nuovo gioco».)"
         elif nome == "pc_clicca_elemento" and chi == "Salva" and self.aperta:
-            self.giochi.append(f"{self.dentro['Titolo']} | {self.dentro['Scaffale']} | 1")
+            self.giochi.append(f"{self.dentro['Titolo']} | {self.dentro.get('Scaffale')} | 1")
             self.aperta, detto = False, "Cliccato «Salva». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Ludoteca».)"
         elif nome == "pc_scrivi_testo" and self.aperta and chi in self.CAMPI:
             self.dentro[chi] = a["testo"]
@@ -567,6 +567,32 @@ for f_ in pathlib.Path(O.__file__).parent.glob("*.py"):
         if not m_[1].startswith(ALTRO_) and not RA.fallito("pc_clicca_elemento", m_[1] + " parole" * 60):
             nuovi_.add((f_.name, m_[1][:60]))
 ver(not nuovi_, "ogni «NON …» dell'app e' riconosciuto come un no", sorted(nuovi_))
+class Giocatori_(Ludoteca):
+    CAMPI = ("Titolo", "Giocatori, minimo", "Giocatori, massimo")
+
+    def __init__(self):
+        super().__init__(False)
+        self.scritte_ = []
+
+    def elenco(self):
+        if not self.aperta:
+            return super().elenco()
+        return ("Adesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(f"{n}. campo di testo: {c}" + (f" (contiene «{self.dentro[c]}»)" if self.dentro[c] else "") for n, c in enumerate(self.CAMPI, 1)) + "\n4. pulsante: Salva\n5. pulsante: Annulla")
+
+    async def uno(self, stato, nome, a):
+        if nome == "pc_scrivi_testo":
+            self.scritte_.append((a.get("nome"), a.get("testo")))
+        era, detto = self.aperta, await super().uno(stato, nome, a)
+        if self.aperta and not era:   # la scheda nuova parte da «1»
+            self.dentro.update(dict.fromkeys(self.CAMPI[1:], "1"))
+            O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+            return "Cliccato.\n\n" + self.elenco()
+        return detto
+L_, s_ = Giocatori_(), {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo"}
+R_ = [{"Titolo": "Nebbia", "Giocatori": "2 a 5"}, {"Titolo": "Gufi", "Giocatori": "2 a 4"}, {"Titolo": "Mulino", "Giocatori": "2 a 6"}]
+asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in R_[:1]]}, L_.uno))
+asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in R_]}, L_.uno))
+ver(len(L_.giochi) == 4 and all(v for _c, v in L_.scritte_) and [v for c, v in L_.scritte_ if c.endswith("massimo")] == ["5", "4", "6"], "le righe gia' registrate non svuotano i campi delle altre", (L_.giochi, L_.scritte_))
 TRE = [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "VOLPE", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]
 for detto_, giusti in (("Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", ["Nebbia | D | 1", "Gufi | D | 1"]), ("Metti i giochi nel catalogo", ["Nebbia | D | 1", "VOLPE | D | 1", "Gufi | D | 1"])):
     L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": detto_, "user_message": detto_}
