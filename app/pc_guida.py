@@ -47,26 +47,30 @@ _GUIDA_JS = r"""((J) => {
     .g { position: absolute; left: 0; top: 0; text-align: start; color: #fff; -webkit-font-smoothing: antialiased; cursor: default; user-select: none; -webkit-user-select: none;
          font: 400 14px/1.42 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
     .velo, .segno, .dardo, .nuvola { position: absolute; left: 0; top: 0; }
-    .velo { opacity: 0; box-shadow: 0 0 0 150vmax #070b16; transition: opacity .9s ease; }
+    /* quello che non si vede aspetta nell'angolo in alto: rimasto dov'era allargherebbe la pagina, o la terrebbe lunga (la barra di scorrimento compare, sul telefono si rimpicciolisce tutto) */
+    .velo:not(.su), .segno:not(.su), .dardo:not(.su), .nuvola:not(.su, .libera) { translate: 12px 12px !important; }
+    .velo:not(.su), .segno:not(.su) { width: 0 !important; height: 0 !important; }
+    .vuoto :is(.velo, .segno, .dardo, .nuvola) { display: none; }
+    .velo { opacity: 0; box-shadow: 0 0 0 150vmax #070b16; transition: opacity .9s ease, translate 0s .9s, width 0s .9s, height 0s .9s; }
     .velo.su { opacity: .2; transition: opacity .5s ease .35s; }
     .chiara .velo.su { opacity: .4; }
-    .segno { opacity: 0; transition: opacity .18s ease; }
-    .segno.su { opacity: 1; }
+    .segno { opacity: 0; transition: opacity .18s ease, translate 0s .18s, width 0s .18s, height 0s .18s; }
+    .segno.su { opacity: 1; transition: opacity .18s ease; }
     .anello { position: absolute; inset: 0; border: 3px solid var(--jack-r); border-radius: inherit;
               box-shadow: 0 0 0 1.5px #ffffffeb, 0 0 0 2.5px #0b10203d, 0 0 0 7px color-mix(in srgb, var(--jack-r) 24%, transparent), 0 10px 30px color-mix(in srgb, var(--jack-r) 30%, transparent); }
     .onda { position: absolute; inset: -3px; border: 2.5px solid var(--jack-r); border-radius: inherit; opacity: 0; }
     .bollo { position: absolute; right: -11px; top: -11px; width: 24px; height: 24px; border-radius: 50%; background: var(--jack-a); transform: scale(0);
              display: grid; place-items: center; box-shadow: 0 0 0 2px #fff, 0 3px 10px #0004; transition: transform .28s cubic-bezier(.3, 1.6, .5, 1); }
     .segno.fatto .bollo { transform: none; }
-    .dardo { width: 1px; height: 1px; overflow: visible; opacity: 0; transition: opacity .15s ease; }
-    .dardo.su { opacity: 1; }
+    .dardo { width: 1px; height: 1px; overflow: visible; opacity: 0; transition: opacity .15s ease, translate 0s .15s; }
+    .dardo.su { opacity: 1; transition: opacity .15s ease; }
     .dardo path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
     .dardo .sotto { stroke: #fff; stroke-width: 8; }
     .dardo .sopra { stroke: var(--jack-d); stroke-width: 3.5; }
     .nuvola, .pillola { --jack-b: #15171e; --jack-t: #fff; --jack-t2: #c9cdd8; --jack-t3: #a9afbe; --jack-c: #ffffff1c; --jack-c2: #ffffff30; --jack-o: #ffffff24; color: var(--jack-t); background: var(--jack-b); }
     .chiara .nuvola, .chiara .pillola { --jack-b: #fff; --jack-t: #14161c; --jack-t2: #4b5162; --jack-t3: #667085; --jack-c: #0b10200f; --jack-c2: #0b10201f; --jack-o: #0b102024; }
     .nuvola { width: max-content; max-width: min(330px, calc(100vw - 24px)); padding: 13px 15px; border-radius: 15px; opacity: 0; visibility: hidden;
-              box-shadow: 0 0 0 1px var(--jack-o), 0 12px 38px #0007; pointer-events: none; transition: opacity .14s ease, visibility 0s .14s; }
+              box-shadow: 0 0 0 1px var(--jack-o), 0 12px 38px #0007; pointer-events: none; transition: opacity .14s ease, visibility 0s .14s, translate 0s .14s; }
     .nuvola.su { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s ease; }
     .nuvola.libera { position: fixed; left: 50%; top: auto; bottom: 24px; translate: -50% 0; }
     .becco { position: absolute; width: 13px; height: 13px; background: var(--jack-b); transform: rotate(45deg); }
@@ -372,11 +376,17 @@ _GUIDA_JS = r"""((J) => {
     p.onda.animate([{ opacity: .75, transform: "none" }, { opacity: 0, transform: "scale(var(--jack-ox, 1.1), var(--jack-oy, 1.3))" }], { duration: 1150, delay: dopo, iterations: volte, easing: "cubic-bezier(.2, .7, .3, 1)" });
     if (g.verso) { const via = `translate(${(g.verso[0] * -7).toFixed(1)}px, ${(g.verso[1] * -7).toFixed(1)}px)`; p.dardo.animate([{ transform: "none" }, { transform: via }, { transform: "none" }], { duration: 620, delay: dopo, iterations: 2, easing: "ease-in-out" }); }
   };
-  const quanto_c_e = (a, quanto) => [LARGO() - a.x - a.w, innerHeight - a.y - a.h].map((x) => Math.max(0, Math.min(quanto, x - 4)));   // fino al bordo della pagina, e non oltre
+  // Fino al bordo della pagina, e non oltre: quello destro, o il sinistro se si scrive da destra a sinistra (li' la pagina si allarga verso sinistra).
+  const quanto_c_e = (a, quanto) => [getComputedStyle(document.body || document.documentElement).direction === "rtl" ? a.x : LARGO() - a.x - a.w, innerHeight - a.y - a.h].map((x) => Math.max(0, Math.min(quanto, x - 4)));
   const posa = (a) => {
     for (const x of [p.velo, p.segno]) Object.assign(x.style, { translate: `${a.x + g.sx}px ${a.y + g.sy}px`, width: a.w + "px", height: a.h + "px", borderRadius: a.r + "px" });
     const [ex, ey] = quanto_c_e(a, 14); p.segno.lastChild.style.right = -Math.min(11, ex + 3) + "px";
     p.segno.style.setProperty("--jack-ox", (a.w + 6 + 2 * ex) / (a.w + 6)); p.segno.style.setProperty("--jack-oy", (a.h + 6 + 2 * ey) / (a.h + 6));
+  };
+  // Dopo il clic certi siti cambiano tutto senza ricaricare: il segno rimasto dov'era il pulsante, in fondo, terrebbe lunga una pagina diventata corta, e si vedrebbe solo bianco.
+  const sporge = () => {
+    const q = p.segno.getBoundingClientRect(), [d, b] = [document.documentElement, document.body || document.documentElement].map((x) => x.getBoundingClientRect());
+    return q.bottom > Math.max(d.bottom, b.bottom, innerHeight - scrollY) + 16 || q.right > Math.max(d.right, b.right, LARGO() - scrollX) + 16;
   };
   const viaVelo = () => { if (g && g.velo) { g.velo = 0; p.velo.classList.remove("su"); } };
   const atterra = (r, ora) => {   // la pagina e' ferma: il riquadro si stringe attorno alla cosa, la nuvoletta dice che cosa fare, e la freccia va da lei a li'
@@ -389,7 +399,7 @@ _GUIDA_JS = r"""((J) => {
     p.tutto.style.setProperty("--jack-r", staccato(a));
     p.segno.classList.add("su"); p.velo.classList.add("su");
     const [ax, ay] = quanto_c_e(a, 28);
-    if (!calmo) p.segno.animate([{ opacity: 0, scale: `${(a.w + 2 * ax) / a.w} ${(a.h + 2 * ay) / a.h}` }, { opacity: 1, offset: .45 }, { opacity: 1, scale: "1 1" }], { duration: 340, easing: "cubic-bezier(.2, .8, .25, 1)" });
+    if (!calmo) p.segno.animate([{ opacity: 0, scale: `${(a.w + 6 + 2 * ax) / (a.w + 6)} ${(a.h + 6 + 2 * ay) / (a.h + 6)}` }, { opacity: 1, offset: .45 }, { opacity: 1, scale: "1 1" }], { duration: 340, easing: "cubic-bezier(.2, .8, .25, 1)" });
     g.nuvola = ora + (calmo ? 0 : 140); g.velo = g.nuvola + 2600;
     nascondiPillola();
   };
@@ -399,6 +409,7 @@ _GUIDA_JS = r"""((J) => {
     if (ora > viva && !sveglia) return void togli();
     if (ora < svelto) giro = requestAnimationFrame(disegna); else pausa = setTimeout(() => { pausa = 0; giro = requestAnimationFrame(disegna); }, 90);
     if (ora - controllata > 240) { controllata = ora; inCima(); if (g) controlla(ora); }
+    if (g && (g.fatto || g.preso) && g.visto && !g.incollato && !dove() && sporge()) { g.visto = false; p.tutto.classList.add("vuoto"); }
     if (!g || g.preso || g.via) return;
     if (g.libero) { if (!g.fatto) mostraNuvola(true); return; }
     const r = dove();
@@ -414,7 +425,7 @@ _GUIDA_JS = r"""((J) => {
     const nx = g.incollato ? 0 : scrollX, ny = g.incollato ? 0 : scrollY, spostata = nx !== g.sx || ny !== g.sy;
     g.sx = nx; g.sy = ny;
     if (si !== g.visto) {
-      g.visto = si;
+      g.visto = si; p.tutto.classList.remove("vuoto");
       p.segno.classList.toggle("su", si); p.velo.classList.toggle("su", si && !!g.velo);
       if (si) nascondiPillola(); else mostraNuvola(false);
     }
@@ -552,7 +563,7 @@ _GUIDA_JS = r"""((J) => {
   const fatto = (altro) => {
     if (!g || g.fatto) return;
     g.fatto = true; g.guardava = document.hasFocus();
-    if (p) { p.segno.classList.add("fatto"); mostraNuvola(false); viaVelo(); }
+    if (p) { p.segno.classList.add("fatto"); mostraNuvola(false); viaVelo(); parti(3000); }
     dice({ che: "fatto", ...altro });
   };
   const premuto = () => {   // appena preme: si segna com'e' la pagina adesso, cosi' si sa che cosa e' cambiato per il SUO clic
@@ -650,11 +661,11 @@ _GUIDA_JS = r"""((J) => {
   const bottone = (scritta, classe, fai) => { const b = h("button", classe, scritta); b.type = "button"; b.addEventListener("click", (e) => { if (e.isTrusted) fai(); }); return b; };
   const BLU = "#2563eb";
   const colori = (o) => { const c = rgb(o.tinta || BLU) || [37, 99, 235], s = p.tutto.style; s.setProperty("--jack-a", `rgb(${c.join(" ")})`); s.setProperty("--jack-r", `rgb(${c.join(" ")})`); s.setProperty("--jack-d", contro(c, 1)); s.setProperty("--jack-s", luce(c) > .4 ? "#14161c" : "#fff"); };
-  const parti = () => { svelto = performance.now() + 700; if (pausa) { clearTimeout(pausa); pausa = 0; } if (!giro) giro = requestAnimationFrame(disegna); };
+  const parti = (quanto = 700) => { svelto = performance.now() + quanto; if (pausa) { clearTimeout(pausa); pausa = 0; } if (!giro) giro = requestAnimationFrame(disegna); };
   const via_tutto = () => {   // si toglie il passo di prima
     for (const x of [p.nuvola, p.segno, p.dardo, p.velo]) x.classList.remove("su");
     for (const x of [p.onda, p.dardo]) for (const a of x.getAnimations()) a.cancel();
-    p.segno.classList.remove("fatto"); p.nuvola.classList.remove("libera"); p.tutto.classList.remove("scorre");
+    p.segno.classList.remove("fatto"); p.nuvola.classList.remove("libera"); p.tutto.classList.remove("scorre", "vuoto");
   };
   // o: {i (uno o piu'), n, t, fisso, fai, testo, perche, valore, invio, passo, apre, fallo, avanti, cursore, tinta, parole}
   const passo = (o) => {
@@ -683,8 +694,10 @@ _GUIDA_JS = r"""((J) => {
     const fallo = o.fallo ? bottone(o.fallo, "", () => { if (g && !g.fatto) { g.preso = true; mostraNuvola(false); viaVelo(); dice({ che: "fallo" }); } }) : null;
     const detto = h("div", "testo", o.testo), perche = o.perche ? h("div", "perche", o.perche) : null;
     for (const x of [detto, perche]) if (x) x.setAttribute("role", "status");
+    p.nuvola.style.transition = "none";   // la scritta nuova puo' essere piu' larga: quella di prima se ne va subito, non sfumando
     p.nuvola.replaceChildren(...[g.becco, h("div", "capo", detto, chiudi), perche, o.valore ? h("div", "valore", h("span", "", o.valore), copia) : null,
       o.passo || fallo || g.avanti ? h("div", "giu", h("span", "conto", o.passo || ""), fallo, g.avanti) : null].filter(Boolean));
+    p.nuvola.getBoundingClientRect(); p.nuvola.style.transition = "";
     if (g.libero) { g.becco.style.display = "none"; p.nuvola.style.translate = ""; p.nuvola.classList.add("libera"); }
     else { portalo(); setTimeout(() => { if (g === nuovo && p && !g.atterrato) portalo(true); }, 1100); }
     if (o.cursore && g.campo) g.campo.focus({ preventScroll: true });
