@@ -313,6 +313,25 @@ for perche, s_ in (("non ha detto in quanti", in_tre("Bisogna iscriversi su camm
     ver(MV.in_tre_e_avanti(s_) is None, f"non va avanti se {perche}")
 chi_ = in_tre()["elenco_davanti"]
 ver(MV.in_tre_e_avanti(in_tre(sconto_detto=True, pagine_link={chi_: {"https://cammina.test/quote": {"titolo": "", "voci": {}, "da": "Quote e sconti", "campi": []}}})), "guardate le quote, va avanti")
+# ---- «Ci sono dei minorenni: scrivi il nome di un genitore»: chi e' l'utente l'ha detto, e lo scrive l'app (AI vera, 27/12/2026)
+from app import modulo_a_posto as MAP  # noqa: E402
+MARCO = "Iscrivici alla camminata, pensaci tu: siamo in tre, tutti Baldi, io e i bambini di mio figlio Marco."
+RIFIUTO = "NON ACCETTATO: hai premuto «Invia l'iscrizione», ma la pagina non l'ha preso. Dice:\n· L'iscrizione non è partita. Da sistemare:\n· Ci sono dei minorenni: sotto al telefono scrivi il nome e il cognome di un genitore.\n"
+def rifiutato(chiesto, dentro=""):
+    righe = "5. campo di testo: Nome e cognome (contiene «Elio Baldi»)\n6. campo di testo: Telefono (contiene «3335550134»)\n7. campo di testo: Nome e cognome di un genitore dei minorenni" + dentro + "\n8. pulsante: Invia l'iscrizione"
+    s, gesti = finestra(chiesto, righe, "browser"), []
+    async def fai(nome, a):
+        gesti.append((nome, a.get("nome"), a.get("testo")))
+        if nome == "pc_browser_scrivi":
+            return f"Browser di Jack, mano 1: «Camminata» (https://cammina.test/iscriviti) (CONTROLLO: il campo contiene «{a['testo']}»; «{a['nome']}» ora contiene «{a['testo']}».)"
+        return "MANDATO. La pagina dice: Iscrizione ricevuta. Numero 141."
+    return _asy.run(MAP.dopo_il_no(s, "pc_browser_clicca", {"mano": 1, "nome": "Invia l'iscrizione"}, RIFIUTO, chiesto, fai)), gesti
+r_, g_ = rifiutato(MARCO)
+ver(g_ == [("pc_browser_scrivi", "Nome e cognome di un genitore dei minorenni", "Marco Baldi"), ("pc_browser_clicca", "Invia l'iscrizione", None)] and "Numero 141" in r_, "scrive il papa' e ripreme", (g_, r_))
+r_, g_ = rifiutato(MARCO.replace("mio figlio Marco", "mia figlia Marta"))
+ver(not any(n == "pc_browser_clicca" or t for n, _c, t in g_), "la figlia puo' avere un altro cognome i suoi bambini: non si indovina", g_)
+r_, g_ = rifiutato("Iscrivici alla camminata, siamo in tre")
+ver(not g_, "se non l'ha detto non si inventa", g_)
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 

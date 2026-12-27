@@ -297,6 +297,10 @@ async def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto, fai) 
     gia = {d["nome"] for d in da_fare} | set(contati)
     parlati = lambda nome_campo: any(come_la_vuole._parla_di(pc_pagina.piano(r), nome_campo) for r in dette)  # noqa: E731
     cose = [*da_fare, *(d for d in civico(elenco) if d["nome"] not in gia), *(d for d in voci_dette(stato, nome, a, elenco, chiesto) if d["nome"] not in gia)]
+    # «Ci sono dei minorenni: scrivi un genitore», e l'utente ha detto «i bambini di mio figlio Marco», tutti di quel cognome: costava altre tre domande all'AI (27/12/2026)
+    from . import piu_persone   # solo qui: si appoggia a questo
+    genitori = [{"numero": n, "nome": v[1], "testo": chi} for n, v in elenco.items() if v[0] == "campo di testo" and not v[2] and v[1] not in gia and (chi := piu_persone.genitore_giusto(v[1], "", estranei.intera(stato)))]
+    cose += genitori[:1] if len(genitori) == 1 else []
     if not cose:
         return esito
     fatte, vista = await _scrivi(stato, nome, a, cose[:10], fai)
@@ -304,8 +308,11 @@ async def dopo_il_no(stato: dict, nome: str, a: dict, esito: str, chiesto, fai) 
         return esito
     messi = {pc_pagina.corto(d["nome"]) for d in fatte} | {pc_pagina.corto(n) for n in contati if n not in {d["nome"] for d in persone if d not in fatte}}
     adesso = elenco_visto._elenco(stato, nome, a) or elenco
+    messo_lui = len(genitori) == 1 and pc_pagina.corto(genitori[0]["nome"]) in messi
+    if messo_lui:   # «sotto al telefono scrivi il nome di un genitore»: del telefono e del nome degli altri quella frase non si lamenta
+        parlati = lambda nome_campo: any(come_la_vuole._parla_di(pc_pagina.piano(r), nome_campo) for r in dette if not piu_persone._GENITORE.search(r))  # noqa: E731
     restano = [v[1] for v in adesso.values() if v[0] in (*_CAMPI, "menu a tendina") and v[1] and pc_pagina.corto(v[1]) not in messi and (parlati(v[1]) or v[1] in elenco_visto.obbligatori(stato, nome, a) and _SEGNAPOSTO.fullmatch(v[2] or ""))]
-    sicuro = lambda r: any(come_la_vuole._parla_di(pc_pagina.piano(r), d["nome"]) for d in fatte) or bool(contati) and quanti_nel_modulo.del_conto(r)  # noqa: E731
+    sicuro = lambda r: messo_lui and bool(piu_persone._GENITORE.search(r)) or any(come_la_vuole._parla_di(pc_pagina.piano(r), d["nome"]) for d in fatte) or bool(contati) and quanti_nel_modulo.del_conto(r)  # noqa: E731
     altro = [r for r in dette if ha_risposto.si_lamenta(r) and not sicuro(r) and not come_la_vuole.solo_il_no(r) and not re.search(r"(?i)\bcorregg|\brosso\b|\bdi nuovo\b|\bnon (?:è|e'|e|sono) (?:ancora )?(?:stat|partit|inviat|andat|prenotat|registrat|confermat)|\bnot (?:been )?(?:sent|submitted)\b|\bagain\b|\bnicht (?:gesendet|gespeichert)|\berneut\b|\bpas (?:été )?envoy|\bno se ha\b|\bnão foi\b", r)]
     if not restano and not altro and (chiave := ("ripremuto", str(a.get("mano") or ""), pc_pagina.corto(bottone))) not in stato.setdefault("messi_dall_app", set()):
         stato["messi_dall_app"].add(chiave)
