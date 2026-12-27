@@ -121,20 +121,24 @@ _BASE_JS = r"""(() => {
   const perId = (el, ids) => ids.split(/\s+/).map((i) => { try { return el.getRootNode().getElementById(i) || document.getElementById(i); } catch { return null; } })
     .filter(Boolean).map((x) => x.innerText || x.textContent).join(" ");
   // La scritta accanto a un campo senza nome («Quantita'» prima di una casella vuota).
-  const accanto = (el) => {
-    for (let x = el, i = 0; x && i < 4; x = su(x), i++) {
+  const TITOLO = "h1,h2,h3,h4,h5,h6,legend,label,[role=heading]";
+  const accanto = (el, quanti = 4) => {
+    for (let x = el, i = 0; x && i < quanti; x = su(x), i++) {
       for (let p = x.previousElementSibling; p; p = p.previousElementSibling) {
         const s = piano(p.innerText);
+        if (s && i > 3) { const q = p.matches(TITOLO) ? p : p.querySelector(TITOLO); if (!q || piano(q.innerText) !== s) return ""; }   // cosi' lontano, solo un titolo (subito.it, 27/12/2026)
         if (s) { if (s.length <= 80 && !p.matches(SEL) && !p.querySelector("input,select,textarea")) return s; return ""; }
       }
-      const t = x.parentNode ? [...x.parentNode.childNodes].filter((n) => n.nodeType === 3).map((n) => piano(n.data)).find(Boolean) : "";
+      const t = x.parentNode && i < 4 ? [...x.parentNode.childNodes].filter((n) => n.nodeType === 3).map((n) => piano(n.data)).find(Boolean) : "";
       if (t && t.length <= 80) return t;
     }
     return "";
   };
   // La scritta di un pulsante fatto a componente sta fuori dal suo pezzo di pagina, e ci arriva con uno <slot>.
   const scritta = (el) => piano(el.innerText) || piano(!el.querySelectorAll ? "" : [...el.querySelectorAll("slot")].flatMap((s) => s.assignedNodes({ flatten: true }))
-    .map((n) => (n.nodeType === 1 ? n.innerText || n.textContent : n.nodeType === 3 ? n.data : "")).join(" "));
+    .map((n) => (n.nodeType === 1 ? n.innerText || n.textContent : n.nodeType === 3 ? n.data : "")).join(" ")) || (nonDisegnato(el) ? piano(el.textContent) : "");
+  // Un pezzo lontano che il browser non ha ancora disegnato (content-visibility: il fondo di subito.it, 27/12/2026): le sue scritte ci sono, e innerText non le dice.
+  const nonDisegnato = (el) => { try { return !!piano(el.textContent) && el.checkVisibility() && !el.checkVisibility({ contentVisibilityAuto: true }); } catch { return false; } };
   // Il componente che lo contiene: a volte il nome lo dice solo lui.
   const ospite = (el) => {
     const h = el.getRootNode() instanceof ShadowRoot ? el.getRootNode().host : null, s = h ? piano(attr(h, "aria-label") || attr(h, "label") || h.title || h.innerText) : "";
@@ -619,14 +623,14 @@ _BASE_JS = r"""(() => {
   const cookie = () => {
     const parla = (e) => /@PARLA_DI_COOKIE@/i.test((e.innerText || "").slice(0, 3000));
     const pulsanti = [];
-    ogni(document, (el) => { if (el.matches("button,a,[role=button],input[type=button],input[type=submit]") && NO.test(piano(el.innerText || el.value || attr(el, "aria-label")))) pulsanti.push(el); });
+    ogni(document, (el) => { if (el.matches("button,a,[role=button],input[type=button],input[type=submit]") && NO.test(scritta(el) || piano(el.value || attr(el, "aria-label")))) pulsanti.push(el); });
     for (const p of pulsanti) {
       if (!siVede(p)) continue;
       for (let e = su(p), i = 0; e && e !== document.documentElement && i < 14; e = su(e), i++) {
         const segno = (attr(e, "id") + " " + attr(e, "class") + " " + attr(e, "aria-label") + " " + attr(e, "role")).toLowerCase(), s = getComputedStyle(e);
         const intero = e === document.body && self !== top;  // un riquadro intero che parla solo di cookie
         if ((/cookie|consent|gdpr|\bcmp|privacy|didomi|onetrust|iubenda|usercentrics|dialog/.test(segno) || s.position === "fixed" || s.position === "sticky" || intero) && parla(e)) {
-          const n = piano(p.innerText || p.value || attr(p, "aria-label")); globalThis.__jackNo = new WeakRef(p); p.click(); return n;
+          const n = scritta(p) || piano(p.value || attr(p, "aria-label")); globalThis.__jackNo = new WeakRef(p); p.click(); return n;
         }
       }
     }

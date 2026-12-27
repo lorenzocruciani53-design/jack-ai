@@ -432,7 +432,11 @@ ver(s.grandi() == ["Clicca «Downloads»", "Clicca «Download Verdolini 3.15»"]
 
 # Un campo che dentro ha solo un esempio non si chiama così.
 s, fine = prova({"p": {"titolo": "Nuovo annuncio", "voci": [campo("iPhone 15 Pro 256GB nero in gar", l="iPhone 15 Pro 256GB nero in gara", es=True, sopra="Scrivi l'oggetto del tuo annuncio"), link("Aiuto")]}}, "p", "mettere un annuncio", [scegli("iPhone 15 Pro 256GB nero in gar")], utente={1: CHIUDI})
-ver(s.grandi() == ["Scrivi qui"] and s.visti[0]["perche"] == "Scrivi l'oggetto del tuo annuncio", "un campo con un esempio dentro: «Scrivi qui», e sotto quello che c'è scritto sopra al campo", s.visti)
+ver(s.grandi() == ["Scrivi l'oggetto del tuo annuncio"] and s.visti[0]["perche"] == "Poi premi Invio" and not s.chieste, "un campo con un esempio dentro: si dice quello che c'è scritto sopra al campo", s.visti)
+s, fine = prova({"p": {"titolo": "Nuovo annuncio", "voci": [campo("iPhone 15 Pro 256GB nero in gar", l="iPhone 15 Pro 256GB nero in gara", es=True, sopra="Oggetto dell'annuncio"), campo("Città"), link("Aiuto")]}}, "p", "mettere un annuncio", [scegli("iPhone 15 Pro 256GB nero in gar")], utente={1: CHIUDI})
+ver(s.grandi() == ["Scrivi qui"] and s.visti[0]["perche"] == "Oggetto dell'annuncio", "e se sopra c'è solo un nome: «Scrivi qui», e sotto il nome", s.visti)
+s, fine = prova({"p": {"titolo": "", "titoli": ["Impossibile raggiungere il sito"], "voci": [puls("Aggiorna"), puls("Invia segnalazione di errore")]}}, "p", "fare un reso", utente={1: CHIUDI})
+ver(not s.visti and "Impossibile raggiungere il sito" in fine.testo and fine.riprende, "il sito dice che non risponde: lo si dice, e non si gira attorno ad «Aggiorna» (zalando.it, 27/12/2026)", (s.grandi(), fine))
 s, fine = prova({"p": {"titolo": "Tracciamento", "voci": [campo("Codice spedizione", l="Codice spedizione", es=True, sopra="Segui la spedizione"), link("Aiuto")]}}, "p", "seguire una spedizione", utente={1: CHIUDI})
 ver(s.grandi() == ["Riempi «Codice spedizione»"], "un segnaposto che è un nome resta il nome", s.visti)
 
@@ -462,7 +466,7 @@ TRADUCE = {"casa": {"titolo": "Verdolini Traduce", "voci": [link("Traduci file")
            "fatto": {"titolo": "Verdolini Traduce", "voci": [link("Esci"), puls("Seleziona un file")]}}
 for detta in (scegli("Iscriviti gratis"), scegli("Effettua il login"), {"numero": 0, "nome": "", "perche": "", "finito": False, "sicuro": False}):
     s, fine = prova(TRADUCE, "casa", "tradurre un documento", [scegli("Traduci file"), detta], utente={3: CHIUDI, 2: {"quale": "Iscriviti gratis", "va": "nuovo"}})
-    ver(s.grandi()[:3] == ["Clicca «Traduci file»", "Qui serve un account", "Scrivi qui la tua email"] and s.visti[1]["numeri"] == [5, 6] and "IN GRANDE SI LEGGE: «Traduci file con un account gratuito»" in s.chieste[1][1]["content"], "«Traduci file con un account gratuito»: se farselo o entrare lo sceglie lui, e poi si va avanti da lì", (s.grandi(), s.visti[1:2], s.chieste[-1:]))
+    ver(s.grandi()[:3] == ["Clicca «Traduci file»", "Qui serve un account", "Scrivi qui la tua email"] and s.visti[1]["numeri"] == [5, 6] and not s.chieste, "«Traduci file con un account gratuito»: se farselo o entrare lo sceglie lui, e poi si va avanti da lì, senza chiedere a nessuno", (s.grandi(), s.visti[1:2], s.chieste))
 s, fine = prova({"p": {"titolo": "Verdolini, impara le lingue", "voci": [puls("Lingua sito: Italiano"), link("Inizia"), puls("Iscriviti"), puls("Accedi")]}}, "p", "cambiare la lingua", utente={1: CHIUDI})
 ver(s.grandi() == ["Clicca «Lingua sito: Italiano»"], "«Iscriviti» e «Accedi» in una prima pagina non sono un muro", s.grandi())
 
@@ -856,6 +860,7 @@ s = scarica_da("https://zoom.us/download", [puls("Download 64-bit desktop clent"
 ver(s.visti[0]["nome"] == "Download 64-bit desktop clent" and not s.chieste, "Zoom: il programma, non un plugin", s.visti)
 s = scarica_da("https://www.gimp.org/downloads/", [link("DOWNLOAD", qui=True), puls("GNU/Linux"), puls("macOS"), link("Download GIMP 3.2.8 for x86_64 and ARM64 directly", file="exe"), link("Download GIMP 3.2.8 for x86_64 and ARM64 via BitTorrent"), link("development downloads page")], "scaricare GIMP")
 ver(s.grandi() == ["Clicca «Download GIMP 3.2.8 for x86_64 and ARM64…»"] and not s.chieste, "GIMP: quello finito, non la versione di prova", s.grandi())
+ver(not G.altre_parole(link("Download GIMP 3.2.8 for x86_64 and ARM64 directly", l="Download GIMP 3.2.8for x86_64 and ARM64 directly"), "scaricare GIMP", "gimp"), "anche con due righe attaccate")
 s = scarica_da("https://www.gimp.org/downloads/", [link("development downloads page")], "scaricare la versione beta di GIMP")
 ver(s.grandi() == ["Clicca «development downloads page»"] or s.chieste, "se chiede quella di prova non gliela si nega", s.grandi())
 s = scarica_da("https://www.audacityteam.org/download/", [link("Get it on MuseHub →"), link("Your system Windows x86_64 and ARM64 installers Download for Windows →", l="Windows"), link("macOS Universal, Apple Silicon and Intel Download →", l="macOS")], "scaricare Audacity",
@@ -903,6 +908,27 @@ s, fine = prova({"casa": {"titolo": "Verdolini Musica", "url": "https://www.verd
 ver(s.grandi() == ["Clicca «Concerti»"] and fine.bene and not s.chieste, "«i concerti di Verdolini» sul suo sito sono «Concerti»", (s.grandi(), fine))
 s, fine = prova({"casa": {"titolo": "Verdolini", "url": "https://www.verdolini.it/", "voci": [link("Traccia un pacco"), link("Pacco ordinario"), link("Invia"), link("Servizi")]}}, "casa", "inviare un pacco", [scegli("Servizi")])
 ver(s.grandi()[:1] not in (["Clicca «Traccia un pacco»"], ["Clicca «Pacco ordinario»"]), "«inviare un pacco» non è «Traccia un pacco»", s.grandi())
+
+# Una pagina gia' vista non e' la strada giusta: deepl.com faceva girare in tondo (27/12/2026).
+GIRO = {"casa": {"titolo": "Verdolini Traduce", "voci": [link("Traduzione di documenti"), link("Tariffe")], "va": {"Traduzione di documenti": "vetrina"}},
+        "vetrina": {"titolo": "Traduzione di documenti", "voci": [puls("Scegli la lingua della traduzione di documenti", l="inglese"), link("Prova la traduzione di file"), link("Contatta l'ufficio vendite")], "va": {"Prova la traduzione di file": "strumento"}},
+        "strumento": {"titolo": "Verdolini Traduce", "voci": [link("Traduzione di documenti", stata=True), link("Traduci testo"), puls("Seleziona dal dispositivo")]}}
+s, fine = prova(GIRO, "casa", "tradurre un documento", [scegli("Traduzione di documenti"), scegli("Seleziona dal dispositivo")], utente={3: CHIUDI})
+ver(s.grandi() == ["Clicca «Traduzione di documenti»", "Clicca «Prova la traduzione di file»", "Clicca «Seleziona dal dispositivo»"] and "riporta a una pagina già vista" in s.chieste[-1][1]["content"],
+    "«file» e «documento» sono la stessa cosa, e il link che riporta alla vetrina non si segue nemmeno se lo dice l'AI", (s.grandi(), [x[1]["content"][-300:] for x in s.chieste]))
+s, fine = prova({"p": {"titolo": "Verdolini", "voci": [puls("Scegli la destinazione", l="inglese"), link("Prova il traduttore vocale")], "va": {"Scegli la destinazione": "q"}},
+                 "q": {"titolo": "Verdolini", "url": "https://www.verdolini.it/p", "stessa": True, "voci": [puls("Scegli la destinazione", "aperto", l="inglese"), link("Prova il traduttore vocale")]}}, "p", "parlare in spagnolo", [scegli("Scegli la destinazione"), scegli("Scegli la destinazione"), scegli("Prova il traduttore vocale")], utente={2: CHIUDI})
+ver(s.grandi() == ["Clicca «inglese»", "Clicca «Prova il traduttore vocale»"] and "è già aperto" in s.chieste[-1][1]["content"], "un menu appena aperto non si preme di nuovo: si chiuderebbe", (s.grandi(), len(s.chieste)))
+# Un link in fondo alla pagina porta dove porta un pulsante che sta sotto gli occhi: si indica quello (subito.it, 27/12/2026).
+ANNUNCI = {"casa": {"titolo": "Annunci Verdolini", "voci": [link("Cerca"), link("Vendi"), link("Messaggi")], "lontane": [giu("Inserisci annuncio", pari=2)], "va": {"*": "vendi"}}, "vendi": {"titolo": "Inserisci il tuo annuncio", "url": "https://www.verdolini.it/vendi", "voci": [link("Regole")]}}
+s, fine = prova(ANNUNCI, "casa", "mettere un annuncio", utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Vendi»"] and not s.chieste, "si indica «Vendi», che si vede già, e non «Inserisci annuncio» in fondo alla pagina", s.grandi())
+s, fine = prova({"vendi": {"titolo": "Vendere", "titoli": ["Scrivi l'oggetto del tuo annuncio"], "voci": [link("Vendi", qui=True), campo("Divano grigio", es=True, sopra="Scrivi l'oggetto del tuo annuncio"), puls("Categorie", "chiuso"), link("Inizia ora", dove="più giù")]}}, "vendi", "mettere un annuncio", utente={1: CHIUDI})
+ver(s.grandi() == ["Scrivi l'oggetto del tuo annuncio"] and not s.chieste, "la casella giusta è già qui, e si chiama come la domanda che ha sopra: prima quella, e non «Inizia ora» in fondo", s.grandi())
+s, fine = prova({**ANNUNCI, "casa": {**ANNUNCI["casa"], "voci": [link("Cerca"), link("Elimina tutto"), link("Messaggi")]}}, "casa", "mettere un annuncio", utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Inserisci annuncio»"], "ma non se quello di sopra ha un nome che spaventa", s.grandi())
+s, fine = prova({"casa": {"titolo": "Notizie", "cookie": True, "davanti": "Questo sito usa i cookie", "voci": [puls("Accetta tutti", d=True), puls("Rifiuta tutti e abbonati", d=True), puls("Decidi tu", d=True), puls("Chiudi", d=True, icona=True), link("Leggi l'informativa", d=True), link("Meteo", sotto=True)], "va": {"*": "casa"}}}, "casa", "vedere il meteo", utente={1: CHIUDI})
+ver(s.visti[0]["numeri"] == [1, 2, 3], "l'avviso dei cookie: si cerchiano tutte le scelte, anche quella col nome mai visto", s.visti[0])
 
 # I pulsanti sotto la risposta: la chat ne vuole almeno due, e in ogni lingua devono voler dire la stessa cosa.
 blocco = s.g.risposta(G.Fine("Va bene.", riprende=True)).split("```scelta\n")[-1]

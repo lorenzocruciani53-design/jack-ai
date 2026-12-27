@@ -228,10 +228,13 @@ _GUIDA_JS = r"""((J) => {
     if (J.arriva(el, x, y) || b && J.arriva(b, x, y) || J.davantiA(x, y, el) || incollato(el)) return false;
     const c = J.coperchio(x, y); return !!c && !c.contains(el);
   };
+  const rotola = (el) => { for (let e = su_di(el); e && e !== document.body && e !== document.documentElement; e = su_di(e)) if (e.scrollHeight > e.clientHeight + 60 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e; return document.scrollingElement || document.documentElement; };
   const portalo = (subito) => {
     const r = dove(); if (!r) return false;
     if (r.y >= 24 && r.y + r.h <= innerHeight - 24 && r.x >= 0 && r.x + r.w <= innerWidth + 2 && !g.tagliato && !striscia(r)) return false;
-    (g.fisso ? g.quadro : visto(g.els[0]) || g.els[0]).scrollIntoView({ block: r.h > innerHeight * .7 ? "start" : "center", inline: "nearest", behavior: subito || calmo ? "instant" : "smooth" });
+    const el = g.fisso ? g.quadro : visto(g.els[0]) || g.els[0], via = r.y + r.h / 2 - innerHeight / 2;
+    if (!subito && !calmo && Math.abs(via) > innerHeight * 2) rotola(el).scrollBy({ top: via - Math.sign(via) * innerHeight * .8, behavior: "instant" });   // a dieci schermi da qui: un salto, e si scivola solo l'ultimo pezzo
+    el.scrollIntoView({ block: r.h > innerHeight * .7 ? "start" : "center", inline: "nearest", behavior: subito || calmo ? "instant" : "smooth" });
     return true;
   };
 
@@ -418,7 +421,7 @@ _GUIDA_JS = r"""((J) => {
     const el = g.els[0], o = g.o;
     if (!o.n || g.els.length > 1 || !["clicca", "doppio", "destro"].includes(o.fai)) return true;
     if (g.scheda && (!g.scheda.contains(el) || J.diChi(g.scheda, o.n) !== o.g)) return false;
-    const q = J.diQui(el); return !q.t || q.t !== o.t || senza_numeri(q.n) === senza_numeri(o.n);
+    const q = J.diQui(el); return !q.t || q.t !== o.t || senza_numeri(q.n) === senza_numeri(o.n) || !!o.l && senza_numeri(q.n) === senza_numeri(o.l);
   };
   const rinnova = () => { const nuovo = lo_stesso(g.o, g.qui); if (nuovo) { g.els = [nuovo]; g.campo = scrivibile(nuovo); g.scheda = la_scheda(g.o, nuovo); g.via = 0; } return nuovo; };
   // Ogni quarto di secondo: la cosa da indicare c'e' ancora? La copre qualcosa? L'indirizzo e' cambiato? Un campo l'ha riempito il gestore delle password?
@@ -608,6 +611,7 @@ _GUIDA_JS = r"""((J) => {
     crea(); colori(o); via_tutto(); nascondiPillola(); p.tutto.classList.toggle("chiara", sito_scuro());
     viva = performance.now() + VIVA; coda = [];
     g = nuovo; g.becco = h("i", "becco"); scegliendo = null;
+    if (g.els.length === 1) g.o = { ...o, l: leggibile(g.els[0]) };   // e' il nome che gli si dice: vale anche se quello dichiarato cambia quando il pezzo si disegna
     inCima(true);
     const chiudi = bottone("", "x", () => { dice({ che: "chiudi" }); togli(); });
     chiudi.append(segno(ICS, 12, 1.7)); chiudi.setAttribute("aria-label", o.parole.chiudi); chiudi.title = o.parole.chiudi;
@@ -676,24 +680,35 @@ _GUIDA_JS = r"""((J) => {
   // Per dire le cose come si vedono: quello che si legge davvero sul pulsante (il nome dichiarato a volte e' in un'altra lingua, o non si vede), e che cosa va in un campo.
   const corta = (s) => String(s || "").replace(/[\s\u00a0\u200b\ue000-\uf8ff]+/g, " ").trim().slice(0, 60);
   const DISEGNI = /icons\b|\bicon|[-_ ]icon|symbol|awesome|glyph|mdl2|fontello|icomoon/i, UN_PUNTO = /^rect\((?:[01]px,? ?){4}\)$/;   // i caratteri fatti di disegni; un ritaglio di un punto
+  // Le scritte di un pulsante nell'ordine in cui si vedono, anche quando e' un componente e le prende da fuori con uno <slot> (l'avviso dei cookie di ikea.com, 27/12/2026).
+  const scritte = (el, fuori = []) => {
+    const dentro = el.tagName === "SLOT" ? el.assignedNodes({ flatten: true }) : [];
+    for (const n of dentro.length ? dentro : (el.shadowRoot || el).childNodes) {
+      if (fuori.length > 79) break;
+      if (n.nodeType === 3) fuori.push(n); else if (n.nodeType === 1 && !["STYLE", "SCRIPT", "NOSCRIPT", "TEMPLATE"].includes(n.tagName)) scritte(n, fuori);
+    }
+    return fuori;
+  };
   const leggibile = (el) => {
-    const casa = el.getBoundingClientRect(), gia = new Map(), righe = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const casa = el.getBoundingClientRect(), gia = new Map(), righe = [];
     // Le scritte per chi ascolta la pagina stanno in un pezzo largo un punto, tagliato via o trasparente: loro hanno le loro misure lo stesso, quindi si guarda fino al pulsante (ikea.com, 27/12/2026).
     const nascosto = (x) => {
       if (!gia.has(x)) {
         const s = getComputedStyle(x), r = x.getBoundingClientRect();
-        gia.set(x, s.opacity === "0" || s.overflowX !== "visible" && (r.width <= 2 || r.height <= 2) || s.position === "absolute" && UN_PUNTO.test(s.clip) || /^inset\((?:50|100)%/.test(s.clipPath) || x !== el && !!x.parentElement && nascosto(x.parentElement));
+        gia.set(x, s.opacity === "0" || s.overflowX !== "visible" && (r.width <= 2 || r.height <= 2) || s.position === "absolute" && UN_PUNTO.test(s.clip) || /^inset\((?:50|100)%/.test(s.clipPath) || x !== el && !!su_di(x) && nascosto(su_di(x)));
       }
       return gia.get(x);
     };
-    for (let n = w.nextNode(), i = 0, blocco = null; n && i < 80 && righe.length < 12; n = w.nextNode(), i++) {
-      const sua = n.data.trim() && n.parentElement; if (!sua || ["STYLE", "SCRIPT", "NOSCRIPT"].includes(sua.tagName)) continue;
+    let blocco = null;
+    for (const n of scritte(el)) {
+      if (righe.length > 11) break;
+      const sua = n.data.trim() && (n.assignedSlot || n.parentElement); if (!sua) continue;
       const s = getComputedStyle(sua), suo = document.createRange(); suo.selectNodeContents(n);
       const r = suo.getBoundingClientRect();
       if (r.width <= 2 || r.height <= 2 || s.visibility === "hidden" || Math.abs(r.left - casa.left) > 2500 || Math.abs(r.top - casa.top) > 4000 || DISEGNI.test(s.fontFamily.split(",")[0]) || nascosto(sua)) continue;
-      let b = sua; while (b !== el && b.parentElement && /^(?:inline|contents)/.test(getComputedStyle(b).display)) b = b.parentElement;
+      let b = sua; while (b !== el && su_di(b) && /^(?:inline|contents)/.test(getComputedStyle(b).display)) b = su_di(b);
       if (b !== blocco) { blocco = b; righe.push({ t: "", grande: 0 }); }
-      const q = righe[righe.length - 1]; q.t += n.data; q.grande = Math.max(q.grande, parseFloat(s.fontSize) * (+s.fontWeight >= 600 ? 1.12 : 1));
+      const q = righe[righe.length - 1]; q.t += (r.top >= q.sotto - 3 ? " " : "") + n.data; q.sotto = r.bottom; q.grande = Math.max(q.grande, parseFloat(s.fontSize) * (+s.fontWeight >= 600 ? 1.12 : 1));
     }
     const tutte = righe.map((x) => ({ ...x, t: corta(x.t) })).filter((x) => x.t), intera = corta(tutte.map((x) => x.t).join(" "));
     // Una scheda intera (titolo, due righe di spiegazione, la data) si chiama come la sua riga piu' grande.
@@ -738,7 +753,7 @@ _GUIDA_JS = r"""((J) => {
       const bottone = el.tagName === "INPUT" && ["button", "submit", "reset"].includes(el.type), campo = !bottone && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
       const a = campo && String(el.getAttribute("autocomplete") || "").trim().split(/\s+/).pop();
       fuori[i] = { ...(J.schiacciata(el) || lontana(el) ? { chiusa: 1 } : {}), l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}),
-        ...(campo && el.placeholder && !(el.labels || []).length && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") ? { es: 1, sopra: corta(J.accanto(el)).slice(0, 80) } : {}),   // si chiama solo come l'esempio che ha dentro
+        ...(campo && el.placeholder && !(el.labels || []).length && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") ? { es: 1, sopra: corta(J.accanto(el, 7)).slice(0, 80) } : {}),   // si chiama solo come l'esempio che ha dentro
         ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}) };
     }
     return fuori;
@@ -837,6 +852,33 @@ def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict | None]:
     return fuori
 
 
+def _del_sito(url: str) -> list[str]:
+    return (urlsplit(url).hostname or "").split(".")[-2:]
+
+
+def _pagina_di(va) -> str:
+    return str(va or "").split("#")[0].rstrip("/")
+
+
+def _da_dove_si_passa(m: dict, dati: dict, scelti: list[dict]) -> tuple[set[int], dict[str, int]]:
+    """(i link che riportano a una pagina da cui la guida e' gia' passata, dove porta ogni link che si vede: indirizzo -> elemento). Chi torna indietro da solo accorcia la strada: da li'
+    lo stesso link va bene di nuovo. Dopo un accesso, o venendo da un altro sito (lo SPID, Google), si ricomincia: il pulsante di prima adesso puo' essere quello giusto."""
+    qui, strada = _pagina_di(dati.get("url")), m.setdefault("passate", [])
+    if strada and _del_sito(strada[-1]) != _del_sito(qui) or any(e.get("p") for e in dati.get("elementi") or []):
+        strada.clear()
+    if qui in strada:
+        del strada[strada.index(qui) + 1:]
+    elif qui:
+        strada.append(qui)
+        del strada[:-40]
+    prima, tutte = set(strada) - {qui}, dati.get("elementi") or []
+    porta = {}
+    for e in sorted(scelti, key=lambda e: not e.get("vista")):
+        if re.match(r"https?://", str(e.get("va") or "")) and not e.get("qui") and not e.get("dove") and not e.get("sotto"):
+            porta.setdefault(str(e["va"]), e.get("i"))
+    return {e.get("i") for e in tutte if e.get("va") and not e.get("dove") and _pagina_di(e["va"]) in prima}, porta
+
+
 def _vicine_e_lontane(dati: dict, nuovi: set | None, premuta=None) -> tuple[list[dict], int, list[dict]]:
     """Quelle attorno a dove sta guardando, e in cima alla pagina; quante ne restano fuori; e i pulsanti e i link lontani, che si cercano solo per nome. premuta: l'ultima che ha premuto c'e'
     sempre, perche' un menu da trecento voci si richiude da li'."""
@@ -865,16 +907,20 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     scelti, altri, lontane = _vicine_e_lontane(dati, nuovi, m.get("premuta"))
     visti = _come_si_vede(b, m, [*scelti, *lontane])
     scelti, lontane = ([e for e in x if visti.get(id(e), {}) is not None] for x in (scelti, lontane))
+    stata, porta = _da_dove_si_passa(m, dati, scelti)
     m["elementi"] = [*scelti, *lontane]
     numeri, quanto = b._numera(m, dati, [*scelti, *lontane]), pc_pagina.quanto_dire(scelti)
     righe, voci, alto, largo = [], {}, float(dati.get("H") or 0) or 1, float(dati.get("W") or 0) or 1
-    laggiu = {str(n): {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"qui": True} if e.get("qui") else {}), **({"d": True} if e.get("d") else {}), **_programma(e, str(dati.get("url") or "")), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
+    stato = lambda e: {"stata": True} if e.get("i") in stata and not e.get("dove") else {}  # noqa: E731
+    numero = {e.get("i"): n for n, e in zip(numeri, scelti) if not e.get("dove")}
+    pari = lambda e: {"pari": n} if e.get("va") and not e.get("dove") and (n := numero.get(porta.get(str(e["va"])))) else {}  # noqa: E731
+    laggiu = {str(n): {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"qui": True} if e.get("qui") else {}), **({"d": True} if e.get("d") else {}), **stato(e), **pari(e), **_programma(e, str(dati.get("url") or "")), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
               for n, e in zip(numeri[len(scelti):], lontane)}
     for n, e in zip(numeri, scelti):
         righe.append(pc_pagina.riga(n, _senza_valori(e), bool(nuovi) and pc_pagina.firma(e) in nuovi, quanto))
         voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}), **({"qui": True} if e.get("qui") else {}),
                         **({"robot": True} if e.get("dove") and b._ROBOT.search(str(e["dove"].get("url") or "")) else {}),
-                        **_programma(e, str(dati.get("url") or "")), **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
+                        **stato(e), **_programma(e, str(dati.get("url") or "")), **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
     if len(tutti_qui := [v for v in voci.values() if "sei qui" in v["s"]]) > 3:   # detto di tutti non dice niente (le lingue di duolingo.com, 27/12/2026)
         for v in tutti_qui:
             v["s"] = ", ".join(x for x in v["s"].split(", ") if x != "sei qui")
@@ -1516,7 +1562,10 @@ def esegui(b, m: dict, a: dict) -> dict:
     che = str(a.get("che") or "vedi")
     if cornice.fermato() and che != "fine":
         raise b.Fermato()
-    if che != "fine" and (m.pop("gesto_mio", False) or not m.get("guidata")):   # si comincia (o si ricomincia, dopo un gesto di Jack): anche la prima lettura e' della pagina come la vede l'utente (piu' stretta, un sito mette i pulsanti altrove)
+    mio = m.pop("gesto_mio", False)
+    if che != "fine" and (not mio and not m.get("guidata") or a.get("giro", m.get("giro")) != m.get("giro")):   # una guida nuova, o la seconda cosa di quelle che ha chiesto: da capo
+        m["passate"], m["giro"] = [], a.get("giro")
+    if che != "fine" and (mio or not m.get("guidata")):   # si comincia (o si ricomincia, dopo un gesto di Jack): anche la prima lettura e' della pagina come la vede l'utente (piu' stretta, un sito mette i pulsanti altrove)
         m["guidata"] = True
         if not m.get("dove"):   # adesso lavora l'utente: la cornice di quando Jack ha aperto il sito prenderebbe il suo Esc, e fermerebbe tutto
             cornice.fine()

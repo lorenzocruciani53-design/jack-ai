@@ -56,7 +56,7 @@ PAGINE = {
     **{f"striscia{nome}.html": STRISCIA.replace("@CORTA@", "corta" if nome == "-corta" else "").replace("@DOPO@", "2600" if nome == "-tardi" else "0") for nome in ("", "-tardi", "-corta")},
     "scarica.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Scarica il programma</title>
 <style nonce="x">body{margin:40px;font:16px/1.5 Arial,sans-serif}a{display:inline-block;padding:10px 16px;margin:0 10px 10px 0;border:1px solid #888}</style></head><body><h1>Scarica il programma</h1>
-<a href="/dati/windows.zip" target="_blank" rel="noopener noreferrer">Per Windows</a><a href="/dati/mac.zip" target="_blank" rel="opener">Per Mac</a><a href="/dati/manuale.zip">Il manuale</a><a href="#niente">Non fa niente</a><a href="/grazie.html?si">Arriva da solo</a><a href="/grazie.html?no">Dice che arriva</a><a href="/versioni.html">Tutte le versioni</a></body></html>""",
+<a href="/dati/windows.zip" target="_blank" rel="noopener noreferrer">Per Windows</a><a href="/dati/mac.zip" target="_blank" rel="opener">Per Mac</a><a href="/dati/manuale.zip">Il manuale</a><a href="#niente">Non fa niente</a><a href="/grazie.html?si">Arriva da solo</a><a href="/grazie.html?no">Dice che arriva</a><a href="/versioni.html">Tutte le versioni</a><a href="#due">Versione 3.2.8<br>per i nuovi <b>e</b> i vecchi</a></body></html>""",
     "grazie.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Grazie</title></head><body><h1>Grazie!</h1><p>Il download dovrebbe iniziare automaticamente. In caso contrario, <a href="/dati/da-solo.zip">fai clic qui</a>.</p>
 <script nonce="x">if (location.search === "?si") setTimeout(() => { location.href = "/dati/da-solo.zip"; }, 2200);</script></body></html>""",
     "versioni.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Versioni</title></head><body><h1>Download</h1><p>Il download è gratuito. Scegli la versione.</p><a href="/dati/windows.zip">Per Windows</a> <a href="/dati/mac.zip">Per Mac</a></body></html>""",
@@ -131,6 +131,20 @@ apre.onclick=()=>cassetto.classList.toggle("su");usati.onclick=()=>tendina.class
     "rifa.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Si ridisegna</title><style nonce="x">body{margin:0;font:15px Arial;padding:30px}button{padding:9px 14px;margin:6px}#lista{height:160px;overflow:auto;border:1px solid #ccc;width:260px;margin-top:30px}#lista p{margin:10px}</style></head>
 <body><div id="r"></div><div id="lista"></div><script nonce="x">const r=document.getElementById("r");function d(n){r.replaceChildren();for(const t of ["Uno","Salva la scelta","Tre"]){const b=document.createElement("button");b.textContent=t;b.onclick=()=>{document.title="premuto "+t};r.append(b)}r.append(" giro "+n)}let n=0;d(0);setInterval(()=>d(++n),400);
 for(let i=0;i<30;i++){const p=document.createElement("p"),a=document.createElement("a");a.href="#v"+i;a.textContent="Voce numero "+i;p.append(a);lista.append(p)}</script></body></html>""",
+    # il fondo della pagina il browser lo disegna solo quando ci si arriva (subito.it); un campo che dentro ha solo un esempio, con la domanda qualche scatola piu' su; un avviso fatto di componenti (ikea.com)
+    "pezzi.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Annunci Verdolini</title><style nonce="x">
+body{margin:0;font:16px/1.5 Arial;color:#223}header{padding:14px 20px;display:flex;gap:18px}h1{margin:10px 20px}section{padding:10px 20px}h2{font-size:19px;margin:0 0 8px}input{padding:10px;width:320px}
+.pezzo{height:900px;content-visibility:auto;contain-intrinsic-size:auto 900px;border-top:1px solid #ddd}footer{content-visibility:auto;contain-intrinsic-size:auto 300px;padding:20px}footer a{display:block;padding:6px 0}
+#banner{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid #111;padding:18px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}</style></head><body>
+<header><a href="/modulo.html?da=qui">Vendi</a><a href="/bollette.html">Notizie</a></header><h1>Inserisci il tuo annuncio in pochi minuti</h1>
+<section><div><h2>Scrivi l'oggetto del tuo annuncio</h2></div><div><div><div><div><div><input placeholder="Divano grigio tre posti"></div></div></div></div></div></section>
+<main id="corpo"></main><footer><a href="/modulo.html?da=qui"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="7"/></svg><span>Inserisci annuncio</span></a><a href="/conto.html"><svg width="16" height="16" aria-label="informazioni"><circle cx="8" cy="8" r="7"/></svg><span>Regole di chi vende</span></a></footer>
+<script nonce="x">for(let i=0;i<12;i++){const p=document.createElement("div");p.className="pezzo";p.textContent="Pezzo "+i;corpo.append(p)}
+customElements.define("ve-tasto",class extends HTMLElement{constructor(){super();const r=this.attachShadow({mode:"open"}),b=document.createElement("button"),s=document.createElement("span");s.append(document.createElement("slot"));b.append(s);r.append(b)}});
+if(location.search.includes("avviso")){const b=document.createElement("div");b.id="banner";b.setAttribute("role","dialog");const t=document.createElement("p");t.textContent="Questo sito usa i cookie, anche di altri, per mostrarti pubblicità.";b.append(t);
+for(const q of location.search.includes("muro")?["Accetta tutti","Decidi tu","Rifiuta e abbonati"]:["Accetta tutti","Rifiuta tutti","Impostazioni dei cookie"]){const x=document.createElement("ve-tasto");x.textContent=q;x.onclick=()=>{document.title="Scelto: "+q;b.remove()};b.append(x)}document.body.append(b)}</script></body></html>""",
+    # tre pagine che si richiamano: deepl.com faceva girare in tondo
+    **{f"giro-{x}.html": f"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Giro {x}</title></head><body><h1>Pagina {x}</h1><p><a href="/giro-a.html">La prima</a> <a href="/giro-b.html">La seconda</a> <a href="/giro-c.html">La terza</a></p>{"<form><label>Password <input type=password></label></form>" if x == "c" else ""}<script nonce="x">for (const a of document.links) a.search = location.search</script></body></html>""" for x in "abc"},
     # un menu che si apre piano e solo col mouse sopra, un elenco lungo che scorre, un cassetto chiuso fuori dallo schermo, un campo che dentro ha solo un esempio
     "lingue.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Verdolini Annunci</title><style nonce="x">
 body{margin:0;font:15px/1.5 Arial;color:#222;background:#fff}header{display:flex;gap:20px;justify-content:flex-end;align-items:center;height:60px;padding:0 24px;border-bottom:1px solid #ddd}
@@ -516,6 +530,41 @@ async def lunga(u, apri):
     ver(r["esito"] == "fatto" and r["pagina"]["titolo"] == "Prenota la visita", "e la guida ci porta: dodici schermi piu' giu', un clic", r)
 
 
+async def pezzi(u, apri):
+    """Il fondo che si disegna solo quando ci si arriva, i pulsanti fatti di componenti, i link che riportano indietro (subito.it, ikea.com e deepl.com, 27/12/2026)."""
+    r = await apri("pezzi.html"); p = r["pagina"]
+    nomi = lambda x: {v["n"]: v for v in x.values()}  # noqa: E731
+    giu, voci = nomi(p["lontane"]), nomi(p["voci"])
+    ver("Inserisci annuncio" in giu and any("Regole di chi vende" in n for n in giu), "un pezzo non ancora disegnato: i suoi link si chiamano gia' come si leggeranno", list(giu))
+    ver(giu.get("Inserisci annuncio", {}).get("pari") == numero(r, "Vendi") and "pari" not in next(v for n, v in giu.items() if "Regole" in n), "e di uno si sa che porta dove porta «Vendi», li' in cima", giu)
+    campo = next((v for v in voci.values() if v["t"] == "campo di testo"), {})
+    ver(campo.get("es") and campo.get("sopra") == "Scrivi l'oggetto del tuo annuncio", "il campo che ha dentro solo un esempio si chiama come la domanda, anche cinque scatole piu' su", campo)
+    lontano = next(int(n) for n, v in p["lontane"].items() if "Regole di chi vende" in v["n"])
+    r["pagina"]["voci"][str(lontano)], nome, visto = p["lontane"][str(lontano)], p["lontane"][str(lontano)]["n"], []
+    async def ci_va():
+        t0 = time.time()
+        while time.time() - t0 < 4 and not (visto and visto[-1][1] == visto[-2:][0][1] and len(visto) > 2):
+            q = await u.dove("Regole di chi vende"); visto.append((round(time.time() - t0, 2), q and round(q[1]))); await asyncio.sleep(.08)
+        await asyncio.sleep(.9); await u.foto("57-in-fondo"); await u.clicca("Regole di chi vende")
+    x = await passo(u, r, nome, chi=ci_va, dopo=.05)
+    ver(x["esito"] == "fatto" and x["pagina"]["titolo"] == "Il mio conto · Verdolini Energia" and visto[-1][0] < 2.2, f"a tredici schermi da qui: ci si arriva in {visto[-1][0]}s, il disegno resta e il clic vale", (x.get("esito"), visto[-6:]))
+    r = await apri("pezzi.html?avviso")
+    ver(await u.js("document.title") == "Scelto: Rifiuta tutti", "un avviso dei cookie fatto di componenti: Jack dice di no da solo", await u.js("document.title"))
+    r = await apri("pezzi.html?avviso&muro")
+    suoi = {v["n"]: v.get("l") for v in r["pagina"]["voci"].values() if v.get("d")}
+    ver(set(suoi) == {"Accetta tutti", "Decidi tu", "Rifiuta e abbonati"} and not any(v.get("icona") for v in r["pagina"]["voci"].values() if v.get("d")), "e quando non c'e' un no, i pulsanti hanno il loro nome e non «questa icona»", suoi)
+    r = await apri("giro-a.html")
+    r = await passo(u, r, "La seconda", chi=lambda: u.clicca("La seconda"))
+    state = {v["n"]: bool(v.get("stata")) for v in r["pagina"]["voci"].values()}
+    ver(state == {"La prima": True, "La seconda": False, "La terza": False}, "si sa quale link riporta a una pagina gia' passata", state)
+    r = await passo(u, r, "La prima", chi=lambda: u.clicca("La prima"))
+    state = {v["n"]: bool(v.get("stata")) for v in r["pagina"]["voci"].values()}
+    ver(not any(state.values()), "chi torna indietro da solo puo' riprendere la stessa strada", state)
+    r = await passo(u, r, "La terza", chi=lambda: u.clicca("La terza"))
+    state = {v["n"]: bool(v.get("stata")) for v in r["pagina"]["voci"].values()}
+    ver(not any(state.values()), "dove si entra con una password si ricomincia: dopo l'accesso la pagina di prima puo' essere quella giusta", state)
+
+
 async def striscia(u, apri):
     """Una striscia incollata in fondo copre il pulsante (le donazioni di python.org, 27/12/2026): si scorre, e se non si puo' scorrere si dice che cosa toglierla."""
     r = await apri("striscia.html")
@@ -536,6 +585,8 @@ async def striscia(u, apri):
 async def scarica(u, apri):
     """Un file che si scarica: nella stessa scheda, o da una scheda che si apre e che il browser chiude subito (whatsapp.com)."""
     r = await apri("scarica.html")
+    due = next((v for v in r["pagina"]["voci"].values() if v["n"].startswith("Versione")), {})
+    ver(due.get("n") == "Versione 3.2.8 per i nuovi e i vecchi" and not due.get("l"), "due righe dello stesso pulsante non si attaccano (gimp.org: «3.2.8for»)", due)
     await jackA("apri", url=r["pagina"]["url"].split("?")[0] + "?altra", mano=90)   # con piu' mani aperte bisogna sapere di chi e' il file
     for nome, atteso in (("Per Windows", "windows.zip"), ("Per Mac", "mac.zip"), ("Il manuale", "manuale.zip"), ("Per Windows", "windows")):
         x = await passo(u, r, nome, chi=lambda nome=nome: u.clicca(nome))
@@ -609,8 +660,8 @@ async def file(u, apri):
     ver(x["esito"] == "fatto" and x.get("file") is True and "Avvia" in x["pagina"]["elenco"], "e quando torna si va avanti", x)
 
 
-PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "stop": stop}
-INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica",), ("striscia",), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "stop": stop}
+INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica",), ("striscia", "pezzi"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):

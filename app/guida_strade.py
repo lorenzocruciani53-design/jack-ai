@@ -198,6 +198,7 @@ _PIANO = r"(?:(?:il (?:mio|tuo) |my |your )?(?:abbonament[oi]|subscriptions?|mem
 _ORDINI = r"(?:(?:i (?:miei|tuoi) |my |your )?(?:ordini|orders|acquisti|purchases|pedidos|commandes|bestellungen)(?: (?:e|&|and) .{3,14})?|resi (?:e|&) ordini|returns? (?:&|and) orders|storico (?:degli )?ordini|order history)"
 
 
+_RESI = r"(?:cambi|sostituzioni|resi|reso|rimborsi|returns?|refunds?|exchanges?|devoluciones|reembolsos|retours|remboursements|rucksendung(?:en)?|ruckgaben?|erstattungen|devolucoes)"   # «Cambi e resi», «Returns & Refunds»
 _DAVANTI = r"(?:(?:open|apri|vai a[li]?|vai alle|vai all'|go to|show|mostra|view|toggle|abrir|ouvrir|offnen) ?(?:the |your |il |lo |la |le |i |tuo |tue )*)?"   # «Open settings», «Vai alle impostazioni»
 PORTA = re.compile(rf"^{_DAVANTI}(?:{_ACCOUNT}|{_IMPOSTAZIONI})$")
 _PORTE = {_ACCOUNT: "nome o foto dell'account", _IMPOSTAZIONI: "impostazioni", _SICUREZZA: "sicurezza", _PAGAMENTI: "pagamenti e fatture", _PIANO: "abbonamento", _ORDINI: "ordini"}
@@ -271,7 +272,8 @@ STRADE = (
            r"(?:le (?:mie|tue) |i (?:miei|tuoi) |my |your |vedi (?:le |tutte le )?|vai alle )?(?:fatture|bollette|ricevute|bollette e pagamenti|fatture e pagamenti|invoices|receipts|bills|billing history|payment history|documenti(?: fiscali)?|storico (?:pagamenti|fatture|bollette)|"
            r"cronologia (?:pagamenti|fatturazione|acquisti)|facturas|factures|rechnungen|faturas)(?: (?:e|&|and) .{3,20})?", _PAGAMENTI, _ORDINI, _ACCOUNT, _IMPOSTAZIONI),
     Strada("reso o rimborso", r"\b(?:reso|resi|restitu\w+|rimbors\w+|return|refund|devol\w+|rembours\w+|rucksend\w*|reembols\w+)\b",
-           r"(?:(?:effettua|richiedi|fai|avvia|inizia)(?: (?:un |il )?)?(?:reso|rimborso)|restituisci(?: .{2,30})?|return(?: (?:or replace )?items?)?|(?:request|get) (?:a )?refund|reso o sostituzione.{0,20})", _ORDINI, _ACCOUNT, r"assistenza|aiuto|help|support|servizio clienti"),
+           r"(?:effettua|richiedi|fai|avvia|inizia|gestisci|crea|registra|prenota|organizza|start|make|create|begin)(?: (?:(?:un|il|la|una|a|your|tuo|tua|nuovo|new) )*)?(?:reso|rimborso|restituzione|return|refund)|restituisci(?: .{2,30})?|return(?: (?:or replace )?items?)?|(?:request|get) (?:a )?refund|"
+           r"reso o sostituzione.{0,20}", rf"{_RESI}(?: (?:e|&|and|y|et|und) {_RESI})?|(?:come )?(?:restituire|fare un reso|effettuare un reso)(?: .{{2,30}})?|(?:politica|condizioni) (?:di|dei|sui|per i) (?:res[oi]|rimbors[oi])", _ORDINI, _ACCOUNT, r"assistenza|aiuto|help|support|servizio clienti"),
     Strada("check-in", r"\bcheck-?\s?in\b|cart[ae] d'imbarco|boarding pass",
            r"(?:fai(?: il)? |effettua(?: il)? |vai al |inizia(?: il)? )?(?:online |web )?check-?\s?in(?: online| ora| now)?|(?:scarica (?:la |le )?|le (?:mie|tue) )?cart[ae] d'imbarco|boarding pass(?:es)?",
            r"(?:i (?:miei|tuoi) |le (?:mie|tue) |my |your |gestisci (?:la |le |il )?(?:tua |tue |tuo )?|manage )?(?:viaggi|viaggio|prenotazion[ei]|voli|trips?|bookings?|reservations?|flights?)", accesso=False),
@@ -325,7 +327,8 @@ STRADE = (
     Strada("condividere", r"\b(?:condivid\w+|share|compartir|partager|teilen|compartilhar)\b", r"(?:condividi|share|compartir|partager|teilen|freigeben|compartilhar)(?: .{2,20})?", accesso=False),
 )
 
-_SOLO_VERBI = frozenset(re.findall(r"[a-z]{4,}", " ".join((_CAMBIA, _AGGIUNGI, _CREA, _DAVANTI)))) | {"cambia", "attiva", "disattiva", "abilita", "scegli", "vedi", "scopri", "guarda", "tutti", "tutte", "nostri", "nostre", "select", "choose", "confronta", "visualizza", "consulta", "esplora", "compare", "explore", "degli", "della", "serve", "invia", "options", "votre"}
+_SOLO_VERBI = frozenset(re.findall(r"[a-z]{4,}", " ".join((_CAMBIA, _AGGIUNGI, _CREA, _DAVANTI)))) | {"cambia", "attiva", "disattiva", "abilita", "scegli", "vedi", "scopri", "guarda", "tutti", "tutte", "nostri", "nostre", "select", "choose", "confronta", "visualizza", "consulta", "esplora", "compare", "explore", "degli", "della", "serve", "invia", "options", "votre",
+                                                                                                           "effettua", "effettuare", "richiedi", "avvia", "inizia", "organizza", "start", "begin", "nuovo", "items", "request", "replace", "politica"}
 
 
 def parole_dei_menu(s: Strada | None) -> list[str]:
