@@ -37,6 +37,22 @@ def manca(righe: list[dict]) -> list[str]:
     return fatte
 
 
+def manca_nel_documento(righe: list[dict], documenti: dict) -> list[str]:
+    """«La Torre dei Gufi. […] Manca un gufo blu», e alla casella «Mancano dei pezzi» sta per dire no: lo dice la riga della lettera che parla di quel titolo."""
+    fatte = []
+    for r in righe:
+        nome = liscio(str(next((v for k, v in r.items() if k.lower() != "riga" and isinstance(v, str) and v.strip()), ""))).strip()
+        k = next((k for k, v in r.items() if _CASELLA.search(liscio(k)[:80]) and (v if isinstance(v, bool) else pc_pagina.si_o_no(v)) is False and str(v).strip()), None)
+        if k is None or len(nome) < 4:
+            continue
+        for riga in [x for t in list((documenti or {}).values())[:60] for x in str(t or "")[:40_000].splitlines() if len(x) < 1500 and liscio(x).lstrip(" -•*0123456789.)").startswith(nome)]:
+            if detto := next((p.strip() for p in re.split(r"[.;!?]", riga) if _MANCA.search(liscio(p)) and not _NIENTE.search(liscio(p))), ""):
+                r[k] = "sì"
+                fatte.append(f"«{k[:40]}» = sì per «{nome[:50]}»: nel documento c'e' scritto «{detto[:90]}»")
+                break
+    return fatte
+
+
 def c_e_gia(stato: dict, elenco: dict, righe: list[dict]) -> list[tuple[dict, str]]:
     """[(riga, com'e' nell'elenco)] delle schede col nome di una riga che si vede. Solo se l'utente ha detto che qualcuna c'era; di ognuna lo si dice una volta: se la rimanda, vuol dire che la vuole."""
     if not righe or not _AVVISA.search(liscio(estranei.intera(stato) or "")[:6000]):

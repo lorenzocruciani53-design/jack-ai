@@ -384,5 +384,57 @@ for nota, no, vale in (("Dono, manca un gufo blu ma si gioca lo stesso", "no", "
 r_ = [{"Titolo": "Manca la luna", "Scaffale": "no"}]
 ver(not G.manca(r_), "se non c'e' una casella per quello non si tocca niente", r_)
 
+# ---------------------------------------------------------------- davanti c'e' la cartella dei Documenti, e le righe hanno i nomi delle colonne dell'elenco, non dei campi (27/12/2026, con un'AI vera)
+class Catalogo(Ludoteca):
+    CAMPI = ("Titolo", "Giocatori, minimo", "Giocatori, massimo", "Età minima (anni)", "Durata (minuti)", "Scaffale", "Mancano dei pezzi")
+    CARTELLA = ("Adesso, finestra «Documents - File Explorer» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: Name | Date modified | Type | Size)\n1. voce di elenco: lettera giochi.docx | 27/12/2026 17:27 | DOCX File | 2 KB\n"
+                "2. campo di testo: Address Bar\n3. pulsante: New\n4. pulsante: Copy")
+
+    def __init__(self, dietro=True):
+        super().__init__(False)
+        self.dietro, self.giochi = dietro, ["1 | Volpe | 2 - 4 | 5+ | 15 min | A | Completo"]
+
+    def elenco(self):
+        if self.dietro:
+            return self.CARTELLA
+        if self.aperta:
+            n = len(self.CAMPI)
+            return ("Adesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(f"{i}. campo di testo: {c}" + (f" (contiene «{self.dentro[c]}»)" if self.dentro[c] else "") for i, c in enumerate(self.CAMPI, 1))
+                    + f"\n{n + 1}. pulsante: Salva\n{n + 2}. pulsante: Annulla")
+        return super().elenco()
+
+    async def uno(self, stato, nome, a):
+        if nome == "pc_finestre" and a.get("porta_davanti") == "Ludoteca":
+            self.dietro = False
+            O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+            return "Ora e' davanti «Ludoteca».\n\n" + self.elenco()
+        if nome == "pc_clicca_elemento" and a.get("nome") == "Salva" and self.aperta:
+            self.giochi.append(" | ".join(self.dentro.values()))
+            self.aperta = False
+            O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": self.elenco()})
+            return "Cliccato «Salva». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Ludoteca».)\n\n" + self.elenco()
+        return await super().uno(stato, nome, a)
+
+
+COLONNE = [{"Titolo": "Nebbia", "Giocatori": "2 - 5", "Età": "8+", "Durata": "15 min", "Scaffale": "D", "Stato": "Completo"}, {"Titolo": "Mulino Matto", "Giocatori": "2", "Età": "7+", "Durata": "15 min", "Scaffale": "D", "Stato": "Completo"},
+           {"Titolo": "Torre dei Gufi", "Giocatori": "2 - 4", "Età": "6+", "Durata": "20 min", "Scaffale": "D", "Stato": "Completo"}]
+LETTERA = {"Documenti/lettera giochi.docx": "Care ragazze,\nNebbia. Si gioca da 2 a 5, dagli 8 anni in su. Una partita dura tre quarti d'ora. C'è tutto.\nMulino Matto. Solo per due, dai 7 anni, un quarto d'ora. Completo.\n"
+           "Torre dei Gufi. Da 2 a 4 giocatori, dai 6 anni, venti minuti a partita. Manca un gufo blu, ma si gioca lo stesso."}
+C_ = Catalogo()
+s_ = {"pc_id": "PC1", "chiesto": "Metti i giochi nel catalogo", "user_message": "Metti i giochi nel catalogo", "documenti_letti": LETTERA}
+C_.dietro = False
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": C_.elenco()})
+C_.dietro = True
+O.elenco_visto.segna(s_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": C_.elenco()})
+r = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in COLONNE]}, C_.uno))
+ver([[x.strip() for x in g.split("|")] for g in C_.giochi[1:]] == [["Nebbia", "2", "5", "8", "45", "D", "no"], ["Mulino Matto", "2", "2", "7", "15", "D", "no"], ["Torre dei Gufi", "2", "4", "6", "20", "D", "sì"]],
+    "torna al catalogo, e ogni colonna va nei suoi campi: tre quarti d'ora sono 45, e manca un gufo", (C_.giochi, r[:900]))
+from app import campi_della_scheda as CS  # noqa: E402
+F_ = E(("campo di testo", "Titolo", ""), ("campo di testo", "Giocatori", ""), ("campo di testo", "Stato", ""), ("campo di testo", "Note", ""))
+r_ = [{"Titolo": "Nebbia", "Giocatori": "2 - 5", "Stato": "Completo", "Note": "8+"}]
+CS.adatta(F_, r_, lambda k: O._campo(F_, k))
+ver(r_ == [{"Titolo": "Nebbia", "Giocatori": "2 - 5", "Stato": "Completo", "Note": "8+"}], "se i campi si chiamano cosi' non cambia niente", r_)
+ver(CS.torna({"titoli_pc": ["B"], "righe_delle_finestre": {(("schermo", ""), "A"): ["x | y"], (("schermo", ""), "C"): ["z | y"]}}) == "", "due finestre possibili: non indovina")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

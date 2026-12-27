@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import col_suo_nome, come_nel_foglio, del_gruppo, durate, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
+from . import campi_della_scheda, col_suo_nome, come_nel_foglio, del_gruppo, durate, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
 from .quale_riga import liscio
 
 NOME = "pc_ognuno"
@@ -446,6 +446,11 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     if prima.startswith(_NON_ANDATO):
         return prima
     elenco = elenco_visto._elenco(stato, clicca, base)
+    if dove != "browser" and not apri and not any(_campo(elenco, k) for r in righe for k in r) and (sua := campi_della_scheda.torna(stato)):   # davanti c'e' la cartella che ha aperto per leggere, e il programma sta dietro
+        if not (su := await fai("pc_finestre", {"porta_davanti": sua})).startswith(_NON_ANDATO):
+            prima = await fai("pc_elementi", {})
+            elenco = elenco_visto._elenco(stato, clicca, base)
+    campi_della_scheda.adatta(elenco, da_fare, lambda k: _campo(elenco, k))
     gia_c_e = gia_in_elenco.c_e_gia(stato, elenco, da_fare)   # «uno ce l'avevamo già», e nell'elenco davanti c'e' la sua riga
     da_fare = [r for r in da_fare if not any(r is x for x, _p in gia_c_e)]
     if gia_c_e and not da_fare:
@@ -459,6 +464,8 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         if prima.startswith(_NON_ANDATO):
             return prima
         elenco, apri = elenco_visto._elenco(stato, clicca, base), apre
+        campi_della_scheda.adatta(elenco, da_fare, lambda k: _campo(elenco, k))
+        nomi = list(dict.fromkeys(k for r in righe for k in r if k.lower() != "riga"))
         scelte = elenco_visto.scelte(stato, clicca, base)
         mancano = [k for k in nomi if not _campo(elenco, k)]
     if mancano or not pc_pagina.con_nome([{"n": v[1]} for v in elenco.values() if v[0] in ("pulsante", "link", "voce di menu")], pulsante):
@@ -466,7 +473,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         bottoni = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1]]
         return ("Errore: non ho registrato niente. " + (f"Nel modulo davanti non c'e' {', '.join(f'«{m[:40]}»' for m in mancano[:5])}. " if mancano else f"Non c'e' il pulsante «{pulsante[:40]}». ")
                 + (f"I campi sono: {', '.join(f'«{c[:40]}»' for c in campi[:25])}. " if campi else "Qui non ci sono campi: apri prima il modulo, o metti in «apri» il pulsante che lo apre. ") + (f"I pulsanti: {', '.join(f'«{b[:40]}»' for b in bottoni[:15])}." if bottoni else ""))
-    messe = gia_in_elenco.manca(da_fare) + [x for r in da_fare for x in durate.correggi(r, stato.get("documenti_letti") or {})]
+    messe = gia_in_elenco.manca(da_fare) + gia_in_elenco.manca_nel_documento(da_fare, stato.get("documenti_letti") or {}) + [x for r in da_fare for x in durate.correggi(r, stato.get("documenti_letti") or {})]
     corrette = come_nel_foglio.correggi(stato, da_fare, lambda k: _campo(elenco, k), estranei.intera(stato))
     fuori: list[tuple[dict, str]] = []
     for r in da_fare:   # una voce che nella tendina non c'e' si scopre adesso, non alla quarta riga
