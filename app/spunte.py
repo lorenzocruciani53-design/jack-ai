@@ -13,11 +13,7 @@ from . import pc_pagina, si_puo_avere
 
 _DICE_DI_NO = re.compile(r"^(?:senza|niente|no|without|sin|sans|ohne|sem)\s+(?P<x>[^\n]{3,60})$")
 _LIBERO = re.compile(r"^(?P<x>[^\n]{3,40}?)[ -]?(?:free|frei)$")
-_PEZZI = re.compile(r"[.;:!?\n()«»\"]+|,|\b(?:ma|pero|invece|mentre|bensi|but|instead|aber|sondern|mais|sino)\b|"
-                    # «togli la colazione e aggiungi la culla», «senza colazione e con il parcheggio»: dopo quella «e» comincia una cosa che vuole. «Togli la colazione e la culla» resta un pezzo solo
-                    r"\b(?:e|ed|poi|and|then)\s(?:(?:poi|anche|also)\s){0,2}(?=(?:con|(?:(?:mi|ci|le|gli|ti|vi)\s)?(?:aggiung\w{0,8}|mett\w{0,8}|tien\w{0,8}|serv[eo]\w{0,3})|lascia\w{0,6}(?!\s(?:perdere|stare|fuori|via)\b)|conferm\w{0,8}|inclu\w{0,8}|"
-                    r"inserisc\w{0,8}|(?:spunta|attiva|seleziona)(?:re|mi|la|lo)?|scegli\w{0,4}|prend\w{0,6}|vuol[ei]?|vogli\w{0,6}|vorre\w{0,6}|add|with|keep|include|tick|check|select)\b)")
-_CON_E_CON = re.compile(r"\b(con|with)\s([^.;:!?\n,]{1,30}?\s)(?:e|ed|and)\s(?=(?:con|with)\b)")   # «non la voglio con funghi e con olive»: quella «e» unisce due cose che non vuole, non ne apre una che vuole
+_PEZZI = re.compile(r"[.;:!?\n()«»\"]+|,|\b(?:ma|pero|invece|mentre|bensi|but|instead|aber|sondern|mais|sino)\b")
 
 
 def _radici(cosa: str) -> list[str]:
@@ -37,7 +33,7 @@ def la_vuole(nome, detto) -> bool | None:
 
 
 _TOGLILA = re.compile(r"\b(?:togli\w*|leva\w*|rimuov\w*|elimin\w*|disattiv\w*|deselezion\w*|non (?:(?:lo|la|li|le|ne|gli|ci|si|mi) ){0,2}(?:vuole|vogliono|voglio|vuol|serve|servono|interessa)(?: piu)?|niente|senza|remove|untick|uncheck|"
-                      r"doesn't want|don't want|no longer)\b[^.;:!?\n]{0,30}$")
+                      r"doesn't want|don't want|no longer)\b(?P<mezzo>[^.;:!?\n]{0,42})$")
 
 
 # «Niente pubblicità», e nel modulo c'e' gia' spuntata «Voglio ricevere le offerte dei negozi del centro»: e' la stessa cosa detta con altre parole (26/12/2026).
@@ -72,6 +68,23 @@ def pubblicita_non_chiesta(nome, detto) -> bool:
     return _fa_arrivare_pubblicita(nome) and (di_pubblicita(nome, detto) or not re.search(rf"\b{_QUELLA}|\biscriv|\bsubscrib|\bsign me up", pc_pagina.piano(detto[:4000]) if isinstance(detto, str) else ""))
 
 
+_APRE = re.compile(r"\b(?:e|ed|poi|and|then|con|with|aggiung\w{0,6}|mett(?:i|ici|imi|ila|ilo|ere)|tien\w{0,4}|lascia\w{0,4}|includi|inserisci|add|keep)\b")
+_SOLO_IL_SUO_NOME = re.compile(r"\s{0,3}(?:(?:e|ed|and|anche|pure|poi|il|lo|la|i|gli|le|l'|un|una|uno|the|any|a|also|dell[aeo]?|del|dei|di|quella|quello|casella|voce|opzione|servizio)\b['’]?\s{0,3}){0,4}\Z")
+_ANCHE_NO = re.compile(r"\b(?:non|no|not|ne|nemmeno|neanche|neppure|nor|senza|without|niente|fuori|via|perdere|stare|togl\w*|lev\w*|rimuov\w*|elimin\w*|remove\w*|con (?:lei|lui|essa|esso|loro)|with (?:it|them)|insieme|che)\b")
+
+
+def _comincia_un_altra(mezzo: str, nome: str) -> bool:
+    """Fra «togli» e il nome della casella c'e' gia' un'altra cosa, e poi «e dammi», «con», «e in piu'»: questa la vuole. «Togli la colazione e la culla», «senza colazione e parcheggio» no: sono tutt'e due da togliere."""
+    m = None
+    for m in _APRE.finditer(mezzo):
+        pass
+    if m is None or not re.search(r"[a-z]{4}", _SOLO_IL_SUO_NOME.sub("", mezzo[:m.start()]) if m.start() else ""):
+        return False
+    if _ANCHE_NO.search(mezzo) or re.match(r"\s{0,3}(?:it\s)?(?:con|with)\b", mezzo) or len(re.findall(r"\b(?:con|with)\b", mezzo)) > 1:   # «non la voglio con funghi e con olive»: tutt'e due no
+        return False
+    return not _SOLO_IL_SUO_NOME.match(mezzo[m.start():]) or bool(re.search(r"\b(?:e|ed|poi|and|then)\s\Z", mezzo) and re.match(r"(?:aggiung|mett|tien|inclu|inseri|conferm|attiv|accett|iscriv|riserv|add\b|keep|include|confirm)", nome))   # la casella si chiama «Aggiungi la culla»: il verbo ce l'ha nel nome
+
+
 def non_la_vuole(nome, detto) -> bool:
     """«Il trasporto non lo vuole più», «togli la newsletter»: la casella «Trasporto» va tolta."""
     if di_che(nome):
@@ -81,9 +94,11 @@ def non_la_vuole(nome, detto) -> bool:
     radici = _radici(pc_pagina.piano(nome))
     if not radici or not isinstance(detto, str) or not any(len(r) >= 4 for r in radici):
         return False
-    for p in (p.strip() for p in _PEZZI.split(_CON_E_CON.sub(r"\1 \2", pc_pagina.piano(detto[:4000]))) if p):
+    for p in (p.strip() for p in _PEZZI.split(pc_pagina.piano(detto[:4000])) if p):
         posti = [m.start() for r in radici for m in [re.search(rf"(?<!\w){re.escape(r)}", p)] if m]
-        if len(posti) == len(radici) and (_TOGLILA.search(p[:min(posti)]) or re.search(r"^\w*\s(?:\w+\s)?non (?:(?:lo|la|li|le|ne) )(?:vuole|vogliono|voglio|vuol)\b", p[max(posti):])):
+        if len(posti) == len(radici) and re.match(r"\w*\s(?:si|yes)\b(?!\s(?:toglie|leva|puo))", p[max(posti):]):   # «togli la colazione e la culla sì»
+            continue
+        if len(posti) == len(radici) and ((m := _TOGLILA.search(p[:min(posti)])) and not _comincia_un_altra(m["mezzo"], p[min(posti):]) or re.search(r"^\w*\s(?:\w+\s)?non (?:(?:lo|la|li|le|ne|mi|ci|gli) ){0,2}(?:vuole|vogliono|voglio|vuol|serve|servono|interessa)\b", p[max(posti):])):
             return True
     return False
 

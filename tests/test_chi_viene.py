@@ -215,7 +215,6 @@ for frase, voluto in (
     ("siamo io e il figlio mio", (1, [], 1)), ("siamo io, l'amico mio e sua moglie", (3, [], 0)), ("2 adulti 1 bambino", (2, [None], 0)), ("2 adulti 2 notti", (2, [], 0)), ("due adulti una camera doppia", (2, [], 0)),
     ("siamo io e mia moglie una camera matrimoniale", (2, [], 0)), ("siamo io e Marta Verdolini", (1, [], 1)), ("io e Maria Grazia", (1, [], 1)), ("vengo con Marta Verdolini", (1, [], 1)), ("siamo io, Marta Verdolini e Luca Lupi", (1, [], 2)),
     ("siamo Marta Verdolini, Luca Lupi e io", (1, [], 2)), ("siamo Luca, Sara, Piero e io", (1, [], 3)), ("siamo io mia moglie Marta e Luca", (2, [], 1)), ("siamo io e mio figlio Luca", (1, [], 1)), ("siamo io e Marta Verdolini e Luca Lupi", (1, [], 2)),
-    ("siamo io e Luca Sara", (1, [], 1)),
 ):
     ver(f"chi viene: «{frase[-90:]}»", quanti(frase) == voluto, f"{quanti(frase)} invece di {voluto}")
 for frase in (
@@ -224,7 +223,7 @@ for frase in (
     "prenota il campo per 1,5 ore", "fai 12.50 per 3", "fai 2 per 12.50 per 3", "quanto fa 12,50 per 3", "calcola 3 per 20.30 per 4", "prenota per 12.50 per 3", "prenota per 20,30 per 4", "prenota il 12 per 2", "c'è l'offerta del sabato 3 per 2",
     # due letture: tre persone dette a voce, o nome e cognome?
     "siamo Luca Sara e io", "siamo Luca Sara Piero e io", "saremo Marta Tobia Zoe e io", "veniamo Marta Tobia e io", "siamo Marta Verdolini e io", "vengono con me Luca Sara e Piero", "prenota per Luca Sara e me", "mio figlio Luca Sara e io",
-    "siamo io e Luca Sara e Piero", "siamo io e mio fratello Piero Sara e Luca",
+    "siamo io e Luca Sara", "siamo io e Luca Sara e Piero", "siamo io e mio fratello Piero Sara e Luca",
     # dopo la fila ce n'e' un altro, e non si sa se e' uno in piu'
     "siamo io mia moglie un amico e mio fratello", "siamo io mia moglie i bambini e i nonni", "siamo due adulti un uomo e una donna", "vengo con mia figlia una bambina di 6 anni", "2 adulti 1 ridotto", "2 adulti, 1 senior", "2 adulti + 1 ridotto", "due adulti uno studente",
 ):
@@ -428,6 +427,84 @@ for pezzo in ("siamo in quattro e ", "io, mia moglie, ", "io e ", "e ", "2 ", "m
             peggio = max(peggio, (time.process_time() - t0, f"{nome}: {pezzo!r} x {quante}"))
 ver("con testi enormi resta svelto", peggio[0] < 1.5, str(peggio))
 print("il piu' lento:", round(peggio[0], 2), peggio[1])
+
+# Detto a voce, senza virgole e senza «e» (27/12/2026): quanti sono, o None quando non e' sicuro. Mai un numero sbagliato dato per certo
+for frase, attesi in (
+        ('siamo io e mio marito nostra figlia dorme dai nonni', None),
+        ('siamo io e mio marito, nostra figlia dorme dai nonni', None),
+        ('siamo io e mio marito. Nostra figlia dorme dai nonni', 2),
+        ('siamo io e mio marito nostra figlia la lasciamo dai nonni', None),
+        ('siamo io e mio marito, nostra figlia la lasciamo dai nonni', None),
+        ('siamo io e mia moglie mio figlio ha la febbre', None),
+        ('siamo io e mia moglie, mio figlio ha la febbre', None),
+        ('siamo io e mia moglie mia madre tiene i bambini', None),
+        ('siamo io e mia moglie, mia madre tiene i bambini', None),
+        ('un tavolo per me e mia moglie mia suocera ci tiene il bambino', None),
+        ('un tavolo per me e mia moglie, mia suocera ci tiene il bambino', None),
+        ('siamo io e mia moglie mio fratello ci accompagna in macchina', None),
+        ('siamo io e mia moglie, mio fratello ci accompagna in macchina', None),
+        ('siamo io e mia moglie mio figlio non viene', None),
+        ('siamo io e mia moglie mia suocera resta a casa', None),
+        ('siamo io e mia moglie mio figlio sta dai nonni', None),
+        ("siamo io e mia moglie nostro figlio e' in gita", None),
+        ("siamo io e mia moglie, nostro figlio e' in gita", None),
+        ('siamo io e mio marito mia sorella ci raggiunge dopo', None),
+        ('siamo io e mio marito, mia sorella ci raggiunge dopo', None),
+        ("prenota per me e mio marito nostro figlio ha gia' il biglietto", None),
+        ('prenota per me e mia moglie mia figlia paga a parte', None),
+        ('prenota per me e mia moglie, mia figlia paga a parte', None),
+        ('un tavolo per me e mia moglie mio padre ha prenotato a nome Lupi', None),
+        ('un tavolo per me e mia moglie, mio padre ha prenotato a nome Lupi', None),
+        ("siamo io e mia moglie mio cognato lavora li'", None),
+        ("siamo io e mia moglie, mio cognato lavora li'", None),
+        ("vengo con mia moglie mia figlia la portiamo all'asilo", None),
+        ("vengo con mia moglie, mia figlia la portiamo all'asilo", None),
+        ('festeggiamo io e mio marito nostro figlio compie 18 anni', None),
+        ('siamo in 5,2 adulti e 2 bambini', None),
+        ('siamo in 5, 2 adulti e 2 bambini', None),
+        ('un tavolo per 3.30 persone', None),
+        ("prenota un tavolo per stasera siamo io e mio marito, nostro figlio non c'è", None),
+        ('un tavolo per me e mia moglie mia madre è a dieta', 3),
+        ('siamo io e mia moglie mio figlio arriva più tardi', None),
+        ('siamo io mia moglie mio figlio', 3),
+        ('siamo io mia moglie mio figlio alle 20', 3),
+        ('siamo io mia moglie mio figlio per sabato', 3),
+        ('siamo io mia moglie mio figlio grazie', 3),
+        ('siamo io mia moglie mio figlio a nome Lupi', 3),
+        ('siamo io mia moglie mio figlio. Alle 20', 3),
+        ('siamo io mia moglie mio figlio, alle 20', 3),
+        ('siamo io mia moglie mio figlio di 9 anni', 3),
+        ('siamo io mia moglie mio figlio Andrea', 3),
+        ('prenota per mia moglie mio figlio io non vengo', 2),
+        ('prenota un tavolo per 20.30 per 4', 4),
+        ('prenota un tavolo per 20.40 per 4', None),
+        ('prenota un tavolo per 19.50 per 6', None),
+        ('prenota un tavolo per 20.10 per 2', None),
+        ('prenota un tavolo per 21.20 per 3', None),
+        ('un tavolo per 20 e 30 per 4', None),
+        ('un tavolo per 20:30 per 4', 4),
+        ('un tavolo per 20:40 per 4', 4),
+        ('prenota per 20.30 x 4', 4),
+        ('prenota per 20.30 x4', None),
+        ('a table for 7.30 for two', 2),
+        ('book a table for 19:30 for 6', 6),
+        ('prenota il campo per 18.30', None),
+        ('prenota il campo per 18.30 per 1 ora', None),
+        ('prenota il campo per 18.30 per 2 ore', None),
+        ('prenota la sala per 9.00 per 3 giorni', None),
+        ("un taxi per 5.45 per l'aeroporto", None),
+        ('per 4.5', None),
+        ('per 4,5', None),
+        ('un tavolo per 4,5 persone', None),
+        ('un tavolo per 4.20.30', None),
+        ('siamo in 6:2 bambini', None),
+        ('siamo in 4,2 bambini', None),
+        ('per 10.000 persone', None),
+        ('prenota per 1.000 persone', None),
+        ('per 2.5 persone', None),
+):
+    gente = chi_viene.persone(frase)
+    ver(f"a voce: «{frase}»", (len(gente) if gente is not None else None) == attesi, f"{gente}"[:200])
 
 print(f"{giuste} giuste, {sbagliate} sbagliate")
 sys.exit(1 if sbagliate else 0)
