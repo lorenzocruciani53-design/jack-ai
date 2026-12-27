@@ -386,6 +386,9 @@ M_, sm_ = Mensa(), {"pc_id": "PC1", "chiesto": "Matteo Riva di 2A è allergico a
 asyncio.run(M_.uno(sm_, "pc_elementi", {}))
 rm_ = asyncio.run(O.esegui(sm_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Nome": "Matteo Riva", "Allergia": "latte"}]}, M_.uno))
 ver("ho aperto io la scheda «Bambini»" in rm_ and "Riva Matteo | 2A" in rm_ and not any(n == "Salva" for _s, n in M_.fatti), "i campi stanno in un'altra scheda: la apre l'app, e non registra niente", rm_)
+M_.aperta = "Bambini"
+rm_ = asyncio.run(O.esegui(sm_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva scheda", "righe": [{"Cognome e nome": "Riva Matteo", "Classe": "2A", "Dieta": "Senza uova"}]}, M_.uno))
+ver(rm_.startswith("NON REGISTRATO NIENTE") and '"fai": "clicca", "numero": 1' in rm_ and '{"fai": "spunta", "nome": "Senza uova"}' in rm_, "un bambino che c'e' gia' non si registra: i gesti per cambiarlo sono pronti", rm_)
 from app import documenti_suoi as DS  # noqa: E402
 VA = "Sistema la sua scheda nel programma della mensa"
 ver(DS._solo_da_leggere(sm_, "cambia_testo", {"file": ["Mensa scolastica - Cucina"]}, VA) == "" and DS._solo_da_leggere(sm_, "cambia_testo", {"file": ["Documenti/dieta.docx"]}, VA).startswith("NON CAMBIATO"), "il programma aperto non e' un documento; la lettera si'")

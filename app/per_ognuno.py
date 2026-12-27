@@ -481,6 +481,8 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         campi = [v[1] for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella", "scelta") and v[1]]
         bottoni = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1]]
         gia_in_elenco.non_detto(stato, gia_c_e)
+        if mancano and dove != "browser" and (pronta_ := gia_in_elenco.si_cambia_cosi(elenco, da_fare, pulsante)):
+            return "NON REGISTRATO NIENTE: davanti non c'e' una scheda nuova." + pronta_
         return ("Errore: non ho registrato niente. " + (f"Nel modulo davanti non c'e' {', '.join(f'«{m[:40]}»' for m in mancano[:5])}. " if mancano else f"Non c'e' il pulsante «{pulsante[:40]}». ")
                 + (f"I campi sono: {', '.join(f'«{c[:40]}»' for c in campi[:25])}. " if campi else "Qui non ci sono campi: apri prima il modulo, o metti in «apri» il pulsante che lo apre. ") + (f"I pulsanti: {', '.join(f'«{b[:40]}»' for b in bottoni[:15])}." if bottoni else ""))
     campi_della_scheda.solo_per(elenco, da_fare, stato.get("documenti_letti") or {}, estranei.intera(stato))

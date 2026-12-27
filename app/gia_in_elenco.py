@@ -92,6 +92,22 @@ def per_cambiarla(elenco: dict, riga: str, dove: str = "schermo") -> str:
     return 'pc_passi con ' + json.dumps({"dove": dove, "passi": [{"fai": "clicca", "numero": n, "nome": piatta[:80]}, {"fai": "clicca", "numero": bottoni[0][0], "nome": bottoni[0][1]}]}, ensure_ascii=False)
 
 
+def si_cambia_cosi(elenco: dict, righe: list[dict], pulsante: str) -> str:
+    """Vuole «registrare» {"Cognome e nome": "Riva Matteo", "Classe": "2A", "Dieta": "Senza latte"}: Matteo la sua riga ce l'ha, e «Senza latte» e' una casella. Tre giri a vuoto, e ha rinunciato (AI vera, 27/12/2026)."""
+    r = next((x for x in righe if isinstance(x, dict)), {})
+    valori = [liscio(str(v)).strip() for k, v in r.items() if k.lower() != "riga" and isinstance(v, (str, int)) and str(v).strip()]
+    if len(valori) < 2 or len(re.findall(r"[a-z]", valori[0])) < 4:
+        return ""
+    trovate = [(n, str(v[1])) for n, v in elenco.items() if v[0] in ("voce di elenco", "riga") and "|" in str(v[1]) and (celle := [liscio(c).strip() for c in str(v[1]).split("|")]) and valori[0] in celle and any(x in celle for x in valori[1:])]
+    if len(trovate) != 1:
+        return ""
+    n, riga = trovate[0]
+    caselle = [v[1] for v in elenco.values() if v[0] == "casella" and any(re.search(rf"(?<!\w){re.escape(liscio(v[1]).strip())}(?!\w)", x) for x in valori[1:]) and len(v[1]) > 3]
+    passi = [{"fai": "clicca", "numero": n, "nome": " ".join(riga.split())[:80]}, *({"fai": "spunta", "nome": c} for c in caselle[:6])]
+    return (f"\nMa «{' '.join(riga.split())[:120]}» c'e' gia': non si registra, si cambia la sua scheda. Gia' pronto: pc_passi con {json.dumps({'dove': 'schermo', 'passi': passi}, ensure_ascii=False)}. "
+            f"Poi togli la spunta (o cambia il campo) solo a quello che l'utente ha detto che non vale piu', lascia tutto il resto com'e', e alla fine premi «{pulsante[:40]}». Le altre righe con un nome simile non toccarle.")
+
+
 def detto(gia: list[tuple[dict, str]], nome, elenco: dict | None = None, dove: str = "schermo", stato: dict | None = None) -> str:
     fuori = ""
     for r, riga in gia:
