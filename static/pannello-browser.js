@@ -367,16 +367,19 @@ window.PannelloCode = (function () {
       }
       return fatti;
     }
-    // Fa partire un comando. Vero: si puo' andare avanti con quello dopo (o ad aspettare che finisca).
+    // La cartella in cui va un «cd», e come lo si scrive alla shell di quel PC.
+    const verso = (p, t) => p.match(CD) || (t.win ? /^[a-z]:$/i.test(p) && [p, p + "\\"] : p === "cd" && [p, "~"]);
+    const entra = (va, t) => (t.win ? `cd /d "${va[1].replace(/^"|"$/g, "").replace(/^~(?=[\\/]|$)/, "%USERPROFILE%")}"` : `cd ${/["'\\~$]/.test(va[1]) ? va[1] : `"${va[1]}"`}`);
+    // Fa partire un comando. Vero: si puo' andare avanti con quello dopo (o ad aspettare che finisca). Il resto della riga lo prende il PC, che la porta
+    // in fondo anche se intanto chiudi la finestra; un Jack di prima no, e un passo alla volta lo si fa da qui.
     async function parti(comando, t) {
       if (terminali.includes(t)) Object.assign(t, dove(), { win: /^[^/]*[:\\]/.test(sessione().luogo?.cartella || "") });
-      const va = comando.match(CD) || (t.win ? /^[a-z]:$/i.test(comando) && [comando, comando + "\\"] : comando === "cd" && [comando, "~"]);
+      const va = verso(comando, t);
       const intera = va && (t.win ? /^"?(?:[a-z]:|\\\\|~)/i : /^["']?[/~$]/).test(va[1]); // non dipende da dove si e': si esce anche da una cartella che non c'e' piu'
       const prima = t.cartella && !intera ? `cd ${t.win ? "/d " : ""}"${t.cartella}" && ` : "";
-      const cosa = !va ? comando : t.win ? `cd /d "${va[1].replace(/^"|"$/g, "").replace(/^~(?=[\\/]|$)/, "%USERPROFILE%")}" && cd`
-        : `cd ${/["'\\~$]/.test(va[1]) ? va[1] : `"${va[1]}"`} && pwd`;
-      const soloAmbiente = !va && prepara(comando, true);
-      const r = await editor("attivita_avvia", { comando: prima + cosa, scheda: t.scheda, prepara: soloAmbiente, pronta: t.ambiente !== null }, t).catch(() => null);
+      const cosa = va ? `${entra(va, t)} && ${t.win ? "cd" : "pwd"}` : comando, soloAmbiente = !va && prepara(comando, true);
+      const passi = va ? [] : t.passi.map((p) => { const x = verso(p, t); return { comando: x ? entra(x, t) : p, prepara: !!x || prepara(p, true) }; });
+      const r = await editor("attivita_avvia", { comando: prima + cosa, scheda: t.scheda, prepara: soloAmbiente, pronta: t.ambiente !== null, passi }, t).catch(() => null);
       if (!r?.ok) {
         const frase = await perche(r);
         if (/^La cartella .* non c'è più/.test(frase)) t.cartella = "";
@@ -388,6 +391,7 @@ window.PannelloCode = (function () {
       }
       const d = await r.json();
       segna(t, d);
+      if (!va && d.passi !== undefined) t.passi = [];
       if (soloAmbiente && d.ambiente === undefined) { // un Jack sul PC di prima: vale solo per la sua riga, e quello che c'era dopo si fa li' insieme
         if (t.passi.length) { t.passi = [[comando, ...t.passi].join(" && ")]; return true; }
         scriviT(t, "info", "Con il Jack che c'è su questo PC vale solo per questa riga: scrivi qui accanto il comando che ti serve, con «&&» in mezzo.");

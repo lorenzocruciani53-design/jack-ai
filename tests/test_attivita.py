@@ -225,7 +225,7 @@ try:
     attivita.SUBITO = subito
     finche(lambda: not usa("leggi", "V", numero=r["n"])["accesa"])
     ver(r["n"] and "segreta" not in str(usa("elenco", "V")) + str(usa("leggi", "V", numero=r["n"])) and attivita._SCHEDE["V", "lenta"]["CHIAVE"] == "segreta", "su un PC lento anche «set» compare, ma non il valore", r)
-    # Il segno dopo cui ci sono le variabili arriva a pezzi, e il programma che resta acceso dopo si legge.
+    # Il segno prima e dopo le variabili arriva a pezzi, e un programma che resta acceso dopo si legge.
     x = attivita._TUTTE[r["n"]]
     x.segno, x.dopo, letti = "jackabc\n", "", []
     for pezzo in ("ciao ja", "ck", " e ja", "cka", "bc\n" + str(casa), "\nCHIAVE=segreta\nja", "ckabc\nsono ", "acceso"):
@@ -233,6 +233,44 @@ try:
     ver("".join(letti) == "ciao jack e sono acceso" and letti[0] == "ciao ", "anche se il segno arriva a pezzi", letti)
     x.segno = "jackabc\n"
     ver([x._fin_qui("finisce in ja"), x._fin_qui("", True)] == ["finisce in ", "ja"], "e chi finisce allo stesso modo si legge intero")
+    # Una riga in piu' passi la porta in fondo il PC, anche se nessuno la guarda.
+    (casa / "aspetta.py").write_text("import os, time\nprint('uno', flush=True)\nwhile not os.path.exists('via-libera'): time.sleep(.05)\n")
+    DOVE_SONO = f'{PY} -c "import os; print(os.getcwd(), os.environ.get(\'PORT\'))"'
+
+    def riga(primo, *passi, scheda, **a):
+        return usa("avvia", "R", comando=primo, di="utente", scheda=scheda, passi=[{"comando": c, "prepara": p} for c, p in passi], **a)
+
+    def finisce(n):
+        finche(lambda: not attivita._TUTTE[n].accesa, 30)
+        return usa("leggi", "R", numero=n)
+    r = riga(f"{PY} aspetta.py", (f'{CD} "sotto"', True), (SET.format("PORT", "4000"), True), (DOVE_SONO, False), (f"{PY} -c \"print(input())\"", False), scheda="r")
+    ver(r["accesa"] and r["passi"] == 4 and "&& " + DOVE_SONO in r["comando"] and "4000" not in r["comando"], "una riga in piu' passi e' un'attivita' sola, e i valori non si leggono", r)
+    usa("scrivi", "R", numero=r["n"], testo="Verdolini")
+    (casa / "via-libera").write_text("")
+    r = finisce(r["n"])
+    ver(r["codice"] == 0 and r["testo"].split("\n") == ["uno", f"{sotto} 4000", "Verdolini", ""] and r["qui"] == r["cartella"] == str(sotto) and r["ambiente"] == "" and not r["non_lette"],
+        "va avanti da sola: cartella, variabili, e quello che le si scrive lo legge chi lo aspetta", r)
+    r = riga(SET.format("PORT", "5000"), (f'{CD} "sotto"', True), (f"{PY} ../chiede.py", False), scheda="r2", prepara=True)
+    ver(r["n"] and r["accesa"], "anche se comincia da «set»: il programma si vede appena parte", r)
+    usa("scrivi", "R", numero=r["n"], testo="Verdolini")
+    r = finisce(r["n"])
+    ver(r["codice"] == 3 and "Ciao Verdolini" in r["testo"] and r["qui"] == str(sotto), "e finisce come l'ultimo passo", r)
+    r = finisce(riga(f"{PY} -c \"print(1)\"", (f'{CD} "manca"', True), (DOVE_SONO, False), scheda="r3")["n"])
+    ver(r["codice"] and r["testo"].startswith("1\n") and str(casa) not in r["testo"] and r["passi"] == 1 and not r["qui"], "dove sbaglia si ferma", r)
+    (casa / "via-libera").unlink()
+    n = riga(f"{PY} aspetta.py", (DOVE_SONO, False), scheda="r4")["n"]
+    usa("ferma", "R", numero=n)
+    r = finisce(n)
+    ver(r["fermata"] and str(casa) not in r["testo"], "e «Ferma» ferma tutta la riga", r)
+    vero, prima = pc_strumenti._mai_sul_pc, len(attivita._TUTTE)
+
+    def non_li(testo, radice):
+        if f'"{sotto}" && {DOVE_SONO}' in testo or "proibito" in testo:
+            raise pc_strumenti.ErrorePC("Vietato.")
+    pc_strumenti._mai_sul_pc = non_li
+    r, r2 = riga(f"{PY} -c \"print(1)\"", ("echo proibito", False), scheda="r5"), finisce(riga(f"{PY} -c \"print(1)\"", (f'{CD} "sotto"', True), (DOVE_SONO, False), scheda="r5")["n"])
+    pc_strumenti._mai_sul_pc = vero
+    ver(r.get("errore") == "Vietato." and len(attivita._TUTTE) <= prima + 1 and r2["testo"] == "1\nVietato.\n" and r2["codice"] == 1, "i divieti: la riga intera prima di cominciare, e ogni passo dalla cartella in cui e' arrivato", (r, r2))
     attivita._SCHEDE.clear()
     r = usa("avvia", "V", comando="echo x", di="utente", scheda="s", pronta=True)
     ver("attivalo di nuovo" in r.get("errore", "") and usa("avvia", "V", comando="echo x", di="utente", scheda="s").get("ok"), "Jack sul PC e' ripartito: lo dice, invece di usare il Python sbagliato", r)

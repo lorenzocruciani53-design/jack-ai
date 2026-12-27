@@ -36,9 +36,25 @@ const FA = { // quello che fa ogni programma: p.dice scrive, p.finisce lo chiude
   "barra": (p) => { let i = 0; p.dice("scarico\n"); p.giro = setInterval(() => { p.dice(`\r${i += 10}% ###`); if (i === 100) { p.dice("\r100%\nfatto\n"); p.finisce(0); } }, 200); },
 };
 function avvia(b) {
-  const p = { n: ++PC.n, comando: b.comando, chat: b.chat, di: b.di || "utente", accesa: true, codice: null, fermata: false, nato: Date.now(), testo: "", indirizzo: "", dove: DI[b.progetto] };
+  const p = { n: ++PC.n, comando: b.comando, chat: b.chat, di: b.di || "utente", accesa: true, codice: null, fermata: false, nato: Date.now(), testo: "", indirizzo: "", dove: DI[b.progetto], passi: [...(b.passi || [])] };
   p.dice = (t) => { p.testo += t; };
-  p.finisce = (codice) => { clearInterval(p.giro); p.accesa = false; p.codice = codice; };
+  p.fa = (comando) => {
+    p.legge = null;
+    if (FA[comando]) FA[comando](p);
+    else setTimeout(() => { p.dice(comando === "cd" ? p.dove + "\n" : comando === "dir" ? `qui ${p.dove}\n` : /^echo /.test(comando) ? comando.slice(5) + "\n" : `non conosco ${comando}\n`); p.finisce(/^(cd|dir|echo .*)$/.test(comando) ? 0 : 1); }, 80);
+  };
+  p.finisce = (codice) => {
+    clearInterval(p.giro);
+    while (!codice && !p.fermata && !PC.vecchio && p.passi.length) { // il resto della riga lo fa il PC
+      const { comando, prepara } = p.passi.shift(), cd = comando.match(/^cd \/d "([^"]+)"$/), x = cd && vai(p.dove, cd[1]);
+      if (!prepara) { p.fa(comando); return; }
+      if (!cd) { p.amb = { ...cambia(PC.ambienti[p.scheda] ||= {}, comando) }; p.ambiente = p.amb.nome || ""; }
+      else if (PC.cartelle.has(x)) p.dove = p.qui = p.cartella = x;
+      else { p.dice("Impossibile trovare il percorso specificato.\n"); codice = 1; }
+    }
+    p.accesa = false;
+    p.codice = codice;
+  };
   let resto = b.comando, m;
   while ((m = resto.match(/^cd \/d "([^"]+)"(?: && |$)/))) {
     const x = vai(p.dove, m[1]);
@@ -48,18 +64,18 @@ function avvia(b) {
   }
   const sua = !PC.vecchio && b.comando.match(/^cd \/d "([a-z]:[^"]*)" && (?!cd$)(.+)$/i); // la cartella della scheda, tolta dal comando
   if (sua) Object.assign(p, { cartella: sua[1], comando: sua[2] });
+  if (!PC.vecchio) p.comando = [p.comando, ...p.passi.map((x) => x.comando)].join(" && ");
   PC.prog[p.n] = p;
   if (!p.accesa) return p;
   p.amb = { ...PC.ambienti[b.scheda] };
   p.scheda = b.scheda;
   p.ambiente = PC.ambienti[b.scheda]?.nome;
   while (PC.vecchio && (m = resto.match(/^([^&]+?) && /))) { cambia(p.amb, m[1]); resto = resto.slice(m[0].length); }
-  if (FA[resto]) FA[resto](p);
-  else setTimeout(() => { p.dice(resto === "cd" ? p.dove + "\n" : resto === "dir" ? `qui ${p.dove}\n` : /^echo /.test(resto) ? resto.slice(5) + "\n" : `non conosco ${resto}\n`); p.finisce(/^(cd|dir|echo .*)$/.test(resto) ? 0 : 1); }, 80);
+  if (b.prepara && !FA[resto]) { p.passi.unshift({ comando: resto, prepara: true }); p.finisce(0); } else p.fa(resto);
   return p;
 }
 const cambia = (amb, riga) => { const m = riga.match(/^set (\w+)=(.*)$/); if (m) amb[m[1]] = m[2]; else if (/activate/.test(riga)) amb.nome = riga === "deactivate" ? "" : ".venv"; return amb; };
-const scheda = (p) => ({ n: p.n, comando: p.comando, cartella: p.cartella, ...(!PC.vecchio && { scheda: p.scheda, ambiente: p.ambiente ?? null, qui: p.qui || "" }), di: p.di, accesa: p.accesa, codice: p.codice, fermata: p.fermata, secondi: Math.round((Date.now() - p.nato) / 1000), ultima: "", indirizzo: p.indirizzo });
+const scheda = (p) => ({ n: p.n, comando: p.comando, cartella: p.cartella, ...(!PC.vecchio && { scheda: p.scheda, ambiente: p.ambiente ?? null, qui: p.qui || "", passi: p.passi.length }), di: p.di, accesa: p.accesa, codice: p.codice, fermata: p.fermata, secondi: Math.round((Date.now() - p.nato) / 1000), ultima: "", indirizzo: p.indirizzo });
 S.su["/api/code/editor"] = async (init) => {
   const b = JSON.parse(init.body);
   if (!b.azione.startsWith("attivita_")) return J({ ok: true, voci: [], file: [], testo: "" });
@@ -73,9 +89,9 @@ S.su["/api/code/editor"] = async (init) => {
   if (b.azione === "attivita_avvia" && !PC.vecchio) {
     if (b.pronta && !PC.ambienti[b.scheda]) return J({ error: "Jack sul PC è ripartito e ha perso quello che avevi attivato in questa scheda: attivalo di nuovo, poi ripeti il comando." }, 400);
     const male = /manca/.test(b.comando), solo = b.comando.replace(/^cd \/d "[^"]*" && /, "");
-    if (b.prepara && !FA[solo]) {
+    if (b.prepara && !FA[solo] && !b.passi.length) {
       const amb = male ? PC.ambienti[b.scheda] : cambia(PC.ambienti[b.scheda] ||= {}, solo);
-      return J({ ok: true, n: 0, accesa: false, codice: Number(male), testo: male ? "Impossibile trovare il percorso specificato.\n" : "", scheda: b.scheda, ambiente: amb ? amb.nome || "" : null, qui: "" });
+      return J({ ok: true, n: 0, accesa: false, codice: Number(male), testo: male ? "Impossibile trovare il percorso specificato.\n" : "", scheda: b.scheda, ambiente: amb ? amb.nome || "" : null, qui: "", passi: 0 });
     }
   }
   if (b.azione === "attivita_avvia") { const p = avvia(b); return J({ ok: true, ...scheda(p), testo: p.testo, da: 0, a: p.testo.length }); }
@@ -296,8 +312,15 @@ for (const [t, qua] of [["cd..", "prova ›"], ["cd sotto\\più giù", "più gi�
 const nSbaglio = comandi().length;
 await dopo("cd nonce && dir");
 ver(comandi().length === nSbaglio + 1 && scritto().includes("Impossibile trovare il percorso") && segno.textContent === "sotto ›", "se la cartella non c'e' il resto non parte", comandi().slice(nSbaglio));
-const fatti = await dopo("echo a && cd .. && echo b && echo c");
-ver(fatti.join("|") === 'cd /d "C:\\prova\\sotto" && echo a|cd /d "C:\\prova\\sotto" && cd /d ".." && cd|cd /d "C:\\prova" && echo b && echo c' && segno.textContent === "prova ›", "anche un cd in mezzo alla riga resta nella scheda", fatti);
+const fatti = await dopo("echo a && cd .. && dir");
+ver(fatti.join("|") === 'cd /d "C:\\prova\\sotto" && echo a' && segno.textContent === "prova ›" && scritto().endsWith("a\nqui C:\\prova\n"), "anche un cd in mezzo alla riga resta nella scheda, e la riga il PC la riceve tutta insieme", [fatti, segno.textContent, scritto().slice(-60)]);
+const fatti2 = await dopo("echo a && cd nonce && dir && cd sotto");
+ver(fatti2.length === 1 && segno.textContent === "prova ›" && scritto().endsWith("a\nImpossibile trovare il percorso specificato.\nFinito con codice 1."), "e dove sbaglia si ferma", scritto().slice(-120));
+await dopo("cd sotto && dir");
+PC.vecchio = true;
+const vecchi = await dopo("echo a && cd .. && echo b && echo c");
+PC.vecchio = false;
+ver(vecchi.join("|") === 'cd /d "C:\\prova\\sotto" && echo a|cd /d "C:\\prova\\sotto" && cd /d ".." && cd|cd /d "C:\\prova" && echo b && echo c' && segno.textContent === "prova ›", "con un Jack di prima sul PC un passo alla volta, dalla pagina", vecchi);
 ver((await dopo('echo "a && cd sotto"')).length === 1 && segno.textContent === "prova ›", "fra virgolette non divide niente");
 await dopo("cd sotto");
 PC.cartelle.delete("C:\\prova\\sotto");
@@ -340,9 +363,24 @@ scrivi("lento && cd .. && dir");
 await pausa(500);
 await entra("s2", "B");
 await pausa(8000);
-ver(comandi().at(-1) === 'cd /d "C:\\prova" && dir', "una riga in piu' passi va avanti anche se guardi un'altra sessione", comandi().slice(-3));
+ver(PC.prog[PC.n].testo === "fatto\nqui C:\\prova\n" && !PC.prog[PC.n].accesa, "una riga in piu' passi va avanti anche se guardi un'altra sessione", PC.prog[PC.n].testo);
 await entra("s1", "E");
 ver(await finche(() => scritto().endsWith("fatto\nqui C:\\prova\n") && stop.hidden) && segno.textContent === "prova ›", "e tornando c'e' tutto", scritto().slice(-100));
+scrivi("cd sotto");
+await finche(() => segno.textContent === "sotto ›");
+scrivi("lento && cd .. && set PORT=4000 && dove");
+await finche(() => !stop.hidden);
+PC.senzaRete = true; // la pagina non c'e' piu'
+await pausa(8000);
+ver(PC.prog[PC.n].testo === "fatto\npython del PC, porta 4000\n" && !PC.prog[PC.n].accesa, "se la pagina si chiude o si ricarica la riga arriva in fondo lo stesso", PC.prog[PC.n].testo);
+PC.senzaRete = false;
+ver(await finche(() => stop.hidden, 40000) && segno.textContent === "prova ›", "e chi torna trova com'e' finita, nella cartella giusta", [segno.textContent, scritto().slice(-160)]);
+scrivi("installa && cd sotto && dir");
+await pausa(3000);
+stop.click();
+await libero();
+await pausa(8000);
+ver(PC.prog[PC.n].fermata && !PC.prog[PC.n].testo && segno.textContent === "prova ›", "«Ferma» ferma tutta la riga", [PC.prog[PC.n].testo, segno.textContent]);
 scrivi("muore");
 await pausa(3000);
 scrivi("echo dopo");
@@ -530,7 +568,7 @@ await libero();
 scrivi("dove");
 ver(await finche(() => quante("python .venv, porta 4000\n") === 2) && comandi().at(-1) === 'cd /d "C:\\prova\\sotto" && dove', "e vale per i programmi dopo, anche insieme a «set»", [scritto(), comandi().slice(-3)]);
 await libero();
-ver(!Object.values(PC.prog).some((p) => p.chat === "T5" && p.comando !== "dove" && p.comando !== 'cd /d "sotto" && cd'), "fra le attivita' resta solo il programma", Object.values(PC.prog).filter((p) => p.chat === "T5").map((p) => p.comando));
+ver(!Object.values(PC.prog).some((p) => p.chat === "T5" && !["dove", "set PORT=4000 && dove", 'cd /d "sotto" && cd'].includes(p.comando)), "fra le attivita' restano solo i programmi", Object.values(PC.prog).filter((p) => p.chat === "T5").map((p) => p.comando));
 scrivi("manca\\Scripts\\activate");
 ver(await finche(() => scritto().endsWith("percorso specificato.\n")) && segno.textContent === "(.venv) sotto ›", "un'attivazione sbagliata dice perche', e resta quella di prima", scritto());
 pan.querySelector(".pt-schede > .icona-azione").click();

@@ -88,23 +88,38 @@ def _come_parte(comando: str, segno: str = "") -> tuple:
 
 
 class Attivita:
-    """prepara: «activate», «set PORT=4000», «export X=…», «source installa.sh»: preparano la scheda per i comandi dopo. Ogni riga del Terminale e' un
-    processo nuovo: si guarda come questa lascia cartella e variabili, e si tengono per la sua scheda."""
+    """prepara: «activate», «set PORT=4000», «export X=…», «source installa.sh», «cd sito»: preparano la scheda per i comandi dopo. Ogni comando del
+    Terminale e' un processo nuovo: si guarda come questo lascia cartella e variabili, e si tengono per la sua scheda.
+    passi: il resto della riga («npm install && cd sito && npm start»), [(comando, prepara)]. Lo porta in fondo lui: intanto la pagina si puo' chiudere."""
 
-    def __init__(self, radice: Path, comando: str, chat: str, di: str, segno: str = "", scheda: str = "", prepara: bool = False) -> None:
-        dove, solo = _da_dove(radice, comando, di)
-        self.n, self.radice, self.chat, self.di = next(_NUMERI), radice, chat, di   # di: "jack" o "utente"
-        self.comando = re.sub(r"=.*", "=…", solo, flags=re.S) if prepara else solo   # il valore puo' essere una chiave
-        self.cartella = "" if dove == radice else str(dove)
+    def __init__(self, radice: Path, comando: str, chat: str, di: str, segno: str = "", scheda: str = "", prepara: bool = False, passi: list | tuple = ()) -> None:
+        self.n, self.radice, self.chat, self.di, self.passi = next(_NUMERI), radice, chat, di, list(passi)   # di: "jack" o "utente"
+        righe = [(_da_dove(radice, comando, di)[1], prepara), *passi]
+        self.comando = " && ".join(re.sub(r"=.*", "=…", c, flags=re.S) if p else c for c, p in righe)   # il valore puo' essere una chiave
         self.qui = ""                           # dove si e' spostata la scheda, se si e' spostata
-        self.segno, self.dopo = "jack" + secrets.token_hex(8) + ("\r\n" if os.name == "nt" else "\n") if prepara else "", ""
         self.inizio, self.fine, self.codice, self.fermata = time.time(), 0.0, None, False
         self.testo, self.tolti, self.mezzo = "", 0, ""   # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
         self.novita = threading.Condition()
-        preparate = _SCHEDE.get((chat, scheda))
-        self.sua = {"scheda": scheda, "ambiente": None if preparate is None else _nome(preparate)} if scheda else {}
-        self.base = _variabili(comando, radice)
+        self.sua = {"scheda": scheda, "ambiente": None} if scheda else {}
+        self.suo, nostro = os.pipe()            # il capo da cui legge lui resta anche qui: alla fine si sa che cosa non ha letto
+        self.entrata, self.penna, self.lunghe, self.non_lette = open(nostro, "wb", buffering=0), threading.Lock(), [], 0
+        try:
+            self._parte(comando, prepara, segno)
+        except ErrorePC:
+            self.entrata.close()
+            os.close(self.suo)
+            raise
+        threading.Thread(target=self._lavora, daemon=True, name=f"jack-attivita-{self.n}").start()
+
+    def _parte(self, comando: str, prepara: bool, segno: str = "") -> None:
+        dove, self.passo = _da_dove(self.radice, comando, self.di)
+        self.cartella = "" if dove == self.radice else str(dove)
+        self.segno, self.dopo = "jack" + secrets.token_hex(8) + ("\r\n" if os.name == "nt" else "\n") if prepara else "", ""
+        preparate = _SCHEDE.get((self.chat, self.sua.get("scheda")))
+        if self.sua:
+            self.sua["ambiente"] = None if preparate is None else _nome(preparate)
+        self.base = _variabili(comando, self.radice)
         ambiente = {n: v for n, v in {**self.base, **(preparate or {})}.items() if v is not None}
         opzioni: dict = {}
         if os.name == "nt":
@@ -112,21 +127,43 @@ class Attivita:
                                         | pc_strumenti._PARTE_FERMO)
         else:
             opzioni["start_new_session"] = True
-        da_lanciare, nella_shell = _come_parte(solo, self.segno.strip())
-        self.suo, nostro = os.pipe()            # il capo da cui legge lui resta anche qui: alla fine si sa che cosa non ha letto
-        self.entrata, self.penna, self.lunghe, self.non_lette = open(nostro, "wb", buffering=0), threading.Lock(), [], 0
+        da_lanciare, nella_shell = _come_parte(self.passo, self.segno.strip())
         try:
             self.p = subprocess.Popen(da_lanciare, shell=nella_shell, cwd=str(dove), env=ambiente, stdin=self.suo, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, bufsize=0, **opzioni)
         except OSError as exc:
-            self.entrata.close()
-            os.close(self.suo)
             raise ErrorePC(f"Il comando non parte: {exc}") from None
         # Nel suo gruppo, come pc_strumenti.comando: fermandola si chiude anche quello che ha avviato.
         pc_strumenti._PROCESSI[self.p] = (pc_strumenti._in_gruppo(self.p) if os.name == "nt" else 0, segno or f"attivita-{self.n}")
-        threading.Thread(target=self._leggi, daemon=True, name=f"jack-attivita-{self.n}").start()
 
-    def _leggi(self) -> None:
+    def _lavora(self) -> None:
+        """Un passo dopo l'altro, finche' vanno bene."""
+        codice = self._leggi()
+        while self.passi and not codice and not self.fermata:
+            (comando, prepara), dove = self.passi.pop(0), self.qui or self.cartella
+            if dove:
+                comando = f'{"cd /d" if os.name == "nt" else "cd"} "{dove}" && {comando}'
+            try:
+                pc_strumenti._mai_sul_pc(comando, self.radice)   # adesso si sa da quale cartella parte
+                self._parte(comando, prepara)
+            except ErrorePC as exc:
+                self._aggiungi(f"{exc}\n", True)
+                codice = 1
+                break
+            if not prepara:
+                with self.novita:
+                    _TUTTE[self.n] = self
+                    self.novita.notify_all()
+            if self.fermata:   # «Ferma» arrivato proprio mentre partiva
+                pc_strumenti._uccidi_albero(self.p)
+            codice = self._leggi()
+        self._avanzo()
+        with self.novita:
+            self.codice, self.fine = codice, time.time()
+            self.novita.notify_all()
+
+    def _leggi(self) -> int:
+        """Le scritte di un passo, finche' va; poi com'e' finito."""
         # Un programma vecchio di Windows scrive nella pagina di codici del PC, non in utf-8: le sue lettere si leggono lo stesso, e un carattere sbagliato non ferma niente.
         a_testo = pc_strumenti.ManMano()
         try:
@@ -137,14 +174,11 @@ class Attivita:
         self._aggiungi(self._fin_qui(a_testo.decode(b"", True), True), True)
         codice = self.p.wait()
         if codice:
-            self._aggiungi(pc_strumenti._come_si_dice_qui(self.comando, self.testo[-2000:])[1:], True)
+            self._aggiungi(pc_strumenti._come_si_dice_qui(self.passo, self.testo[-2000:])[1:], True)
         if gruppo := pc_strumenti._PROCESSI.pop(self.p, (0, ""))[0]:
             import ctypes
             ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(gruppo))
-        self._avanzo()
-        with self.novita:
-            self.codice, self.fine = codice, time.time()
-            self.novita.notify_all()
+        return codice
 
     def _fin_qui(self, pezzo: str, ultimo: bool = False) -> str:
         """Quello che si puo' leggere: di chi prepara la scheda non quello che sta fra i due segni, dove ci possono essere chiavi."""
@@ -181,7 +215,7 @@ class Attivita:
         self.sua["ambiente"] = _nome(diverse) if diverse else None
 
     def _avanzo(self) -> None:
-        """Quante delle ultime righe scritte il programma non ha letto: in un terminale vero sono i comandi dopo («npm run dev» scritto mentre
+        """Quante delle ultime righe scritte nessuno ha letto: in un terminale vero sono i comandi dopo («npm run dev» scritto mentre
         «npm install» lavora)."""
         threading.Thread(target=self.entrata.close, daemon=True).start()   # in un filo: aspetta chi sta ancora scrivendo, che aspetta chi legge qui sotto
         resto = sum(map(len, iter(lambda: os.read(self.suo, 65536), b"")))
@@ -229,7 +263,7 @@ class Attivita:
     def scheda(self) -> dict:
         ultima = next((r.strip() for r in reversed(self.testo[-2000:].splitlines()) if r.strip()), "")
         return {"n": self.n, "comando": self.comando[:300], "cartella": self.cartella, "di": self.di, "accesa": self.accesa, "codice": self.codice, "fermata": self.fermata,
-                "secondi": round((self.fine or time.time()) - self.inizio), "ultima": ultima[:200], "indirizzo": self.indirizzo, "qui": self.qui, **self.sua}
+                "secondi": round((self.fine or time.time()) - self.inizio), "ultima": ultima[:200], "indirizzo": self.indirizzo, "qui": self.qui, "passi": len(self.passi), **self.sua}
 
     def da_sola(self) -> None:
         """Partita: da adesso «Stop» in chat non la tocca piu', si ferma dal pannello."""
@@ -282,19 +316,22 @@ def _controllato(radice: Path, comando: str, git_ok: bool) -> str:
     return comando
 
 
-def avvia(radice: Path, comando: str, chat: str, di: str = "jack", git_ok: bool = False, segno: str = "", scheda: str = "", prepara: bool = False) -> Attivita:
+def avvia(radice: Path, comando: str, chat: str, di: str = "jack", git_ok: bool = False, segno: str = "", scheda: str = "", prepara: bool = False,
+          passi: list | tuple = ()) -> Attivita:
     comando = _controllato(radice, comando, git_ok)
+    if passi:   # la riga intera, prima di cominciarla
+        _controllato(radice, " && ".join([comando, *(c for c, _ in passi)]), git_ok)
     with _LOCK:
         if not prepara and sum(x.accesa for x in _TUTTE.values()) >= MAX_ACCESE:
             raise ErrorePC(f"Su questo PC ci sono già {MAX_ACCESE} programmi accesi in sottofondo: fermane qualcuno.")
-        x = Attivita(radice, comando, chat, di, segno, scheda, prepara)
+        x = Attivita(radice, comando, chat, di, segno, scheda, prepara, passi)
         if not prepara:
             _TUTTE[x.n] = x
         for vecchia in [y for y in _di(chat) if not y.accesa][:-MAX_FINITE]:
             _TUTTE.pop(vecchia.n, None)
     if prepara:   # «activate» fra le attivita' non compare. «source installa.sh» si': lavora per minuti, e intanto lo si legge e lo si ferma
         with x.novita:
-            x.novita.wait_for(lambda: not x.accesa, SUBITO)
+            x.novita.wait_for(lambda: not x.accesa or x.n in _TUTTE, SUBITO)
         if x.accesa or len(x.testo) > MAX_PEZZO:
             _TUTTE[x.n] = x
     return x
@@ -310,7 +347,8 @@ def esegui(azione: str, a: dict, radice: Path) -> dict:
         comando, git_ok, scheda = str(a.get("comando") or ""), bool(a.get("git_ok")), str(a.get("scheda") or "")[:40] if a.get("di") == "utente" else ""
         if a.get("pronta") and scheda and (chat, scheda) not in _SCHEDE:   # senza dirlo, «pip install» finirebbe nel Python sbagliato
             raise ErrorePC("Jack sul PC è ripartito e ha perso quello che avevi attivato in questa scheda: attivalo di nuovo, poi ripeti il comando.")
-        x = avvia(radice, comando, chat, "utente" if a.get("di") == "utente" else "jack", git_ok, str(a.get("segno") or ""), scheda, bool(a.get("prepara") and scheda))
+        passi = [(str(p["comando"]).strip(), bool(p.get("prepara"))) for p in a.get("passi") or []] if scheda else []
+        x = avvia(radice, comando, chat, "utente" if a.get("di") == "utente" else "jack", git_ok, str(a.get("segno") or ""), scheda, bool(a.get("prepara") and scheda), passi)
         # Chi ha chiesto vede subito com'e' partito: un server dice il suo indirizzo, uno script sbagliato il suo errore.
         fine = time.monotonic() + max(0.0, min(float(a.get("attesa") or 0), 20))
         while time.monotonic() < fine and x.accesa and not x.indirizzo:

@@ -968,10 +968,14 @@ async def api_code_editor(request: Request):
         a = {**base, "chat": chat, "numero": _intero(body.get("numero"), 0), "da": max(0, _intero(body.get("da"), 0)),
              "attesa": max(0, min(_intero(body.get("attesa"), 0), 8)), "testo": testo, "coda": body.get("coda") is True}
         if azione == "attivita_avvia":
-            comando = await _comando_scritto(body)
-            if isinstance(comando, JSONResponse):
-                return comando
-            a |= {"comando": comando, "di": "utente", "git_ok": True, "attesa": 0,
+            # Il resto di una riga come «npm install && cd sito && npm start»: la porta in fondo il PC, anche se intanto la pagina si chiude.
+            passi = [{"comando": str(p.get("comando") or ""), "prepara": p.get("prepara") is True}
+                     for p in (body.get("passi") if isinstance(body.get("passi"), list) else []) if isinstance(p, dict)]
+            comando = str(body.get("comando") or "").strip()
+            no = await _comando_scritto({"comando": " && ".join([comando, *(p["comando"] for p in passi)])})   # si guarda tutta insieme
+            if isinstance(no, JSONResponse):
+                return no
+            a |= {"comando": comando, "passi": passi, "di": "utente", "git_ok": True, "attesa": 0,
                   "scheda": str(body.get("scheda") or "")[:40], "prepara": body.get("prepara") is True, "pronta": body.get("pronta") is True}   # «activate», «set X=…»: attivita._prepara
             if not collegamento_pc.sa_attivita(user, luogo["pc"]):   # Jack di prima su quel PC: come una volta, tutto alla fine
                 esito = await collegamento_pc.chiedi(user, luogo["pc"], "comando", {**base, "comando": comando, "secondi": 120, "git_ok": True}, attesa=140)
