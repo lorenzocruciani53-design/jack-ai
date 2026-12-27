@@ -42,11 +42,13 @@
 
   function disegna(s, d) {
     const ab = d.abbonamento && ["active", "trialing", "past_due"].includes(d.abbonamento.stato) ? d.abbonamento : null;
+    const poiMese = ab && ab.periodo === "anno" && ab.programma && !ab.disdetto;  // ha chiesto di tornare al mese
     const parti = [h("h2", { testo: "Pagamento" })];
     if (ab) {
       parti.push(h("p", {}, h("strong", { testo: `Fino a ${ab.persone} persone` }),
         h("span", { testo: " · " }), h("span", { testo: prezzo(ab.prezzo / 100, ab.periodo) }), h("span", { testo: " · " }),
         h("span", { class: ab.stato === "past_due" ? "tm-rosso" : "tm-muto", testo: ab.disdetto ? `disdetto, funziona fino al ${formatoData(ab.fine)}`
+          : poiMese ? `anno pagato fino al ${formatoData(ab.fine)}, poi ogni mese`
           : `${STATI[ab.stato] || ab.stato}${ab.stato === "past_due" ? "" : " " + formatoData(ab.fine)}` })));
     } else {
       parti.push(h("p", { class: "tm-muto", testo: d.in_prova ? `Siete in prova gratuita fino al ${formatoData(d.prova_fino)}. Scegliete una fascia: si paga solo quando la prova finisce.`
@@ -61,9 +63,11 @@
       return h("div", { class: "tm-fascia-scelta" + (attuale ? " attuale" : "") + (f.persone === d.consigliata && !ab ? " consigliata" : "") },
         h("strong", { testo: `Fino a ${f.persone} persone` }),
         h("div", { class: "tm-fascia-prezzo", testo: prezzo((periodo === "anno" ? f.anno : f.mese) / 100, periodo) }),
-        periodo === "anno" ? h("div", { class: "tm-muto tm-piccolo", testo: "2 mesi gratis" }) : null,
+        periodo === "anno" ? h("div", { class: "tm-muto tm-piccolo", testo: "1 mese gratis" }) : null,
         h("div", { class: "tm-muto tm-piccolo", testo: i ? `Ragionamento profondo in comune: ${String(+(f.monte / d.fasce[i - 1].monte).toFixed(1)).replace(".", ",")} volte la fascia sotto` : "Ragionamento profondo in comune per tutto il Team" }),
-        attuale ? h("span", { class: "tm-stato verde", testo: "La vostra" })
+        attuale && poiMese ? h("button", { type: "button", class: "tm-bottone-leggero", testo: "Restate all'anno", onclick: (e) => scegli(f.persone, e.target) })
+          : attuale ? h("span", { class: "tm-stato verde", testo: "La vostra" })
+          : poiMese && periodo === "mese" && f.persone === (ab.poi_persone || ab.persone) ? h("span", { class: "tm-stato verde", testo: `Dal ${formatoData(ab.fine)}` })
           : f.in_vendita === false ? h("span", { class: "tm-muto tm-piccolo", testo: "Per ora non disponibile" })
           : h("button", { type: "button", class: "tm-bottone" + (ab ? "-leggero" : ""), disabled: troppo || !d.pagamenti_attivi ? "" : null,
             title: troppo ? `Siete in ${d.persone}` : "", testo: ab ? "Passa a questa" : "Scegli",
@@ -79,7 +83,10 @@
     const accetto = h("input", { type: "checkbox" });
     async function scegli(persone, bottone) {
       if (!ab && !accetto.checked) return avviso("Per continuare accetta le condizioni del Team.", true);
-      if (ab && !await chiediConferma({ frase: `Passare alla fascia fino a ${persone} persone? Se costa di più, la differenza per i giorni che restano si paga subito.`, ok: "Passa a questa" })) return;
+      if (ab && !await chiediConferma({ frase: ab.persone === persone && ab.periodo === periodo ? `Restare all'anno? Il ${formatoData(ab.fine)} si rinnova per un altro anno.`
+        : ab.periodo === "anno" && periodo === "mese" ? `Tornare a pagare ogni mese? L'anno che avete pagato resta fino al ${formatoData(ab.fine)}: da quel giorno pagate ogni mese. Adesso non pagate niente.`
+        : ab.periodo === "mese" && periodo === "anno" ? "Passare all'anno? Pagate adesso l'anno, meno i giorni di questo mese che non avete ancora usato. L'anno parte da oggi."
+        : `Passare alla fascia fino a ${persone} persone? Se costa di più, la differenza per i giorni che restano si paga subito.`, ok: "Conferma" })) return;
       // Due abbonamenti insieme no: il piano che paga da solo non si rinnova piu', e lo conferma prima di pagare.
       if (!ab && d.piano_suo && !await chiediConferma({ frase: `Hai già ${d.piano_suo.nome}, e due abbonamenti insieme non si possono avere. Se paghi il Team, ${d.piano_suo.nome} non si rinnova più: resta attivo fino al ${d.piano_suo.fino}, poi finisce.`, ok: "Passa a Jack Team" })) return;
       vaiA({ azione: "scegli", persone, periodo, accetto: accetto.checked, lascia_piano: !!d.piano_suo }, bottone);

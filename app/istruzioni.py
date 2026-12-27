@@ -392,8 +392,10 @@ lavori in sottofondo ripartono anche dopo un arresto improvviso del server. In A
 collegabili e' quello vero (le altre dicono «Presto»).
 
 PIANI, MESE O ANNO (20/12): {{MODELLO_DEI_PIANI}} L'abbonamento si puo' pagare ogni mese o
-ogni anno (un anno costa come 10 mesi): si sceglie nella finestra «Abbonarti a...» in Impostazioni › Piano, e chi
-paga l'anno riceve un'email prima del rinnovo. I codici sconto si scrivono nella pagina di pagamento. Prima di
+ogni anno (un anno costa come 11 mesi, uno e' in regalo): si sceglie nella finestra «Abbonarti a...» in Impostazioni › Piano, e chi
+paga l'anno riceve un'email prima del rinnovo. Chi paga ogni mese passa all'anno da Impostazioni › Piano › «Passa all'anno»: paga
+l'anno meno i giorni del mese non usati, e l'anno parte da quel giorno. Chi paga l'anno puo' premere «Torna al mese»: vale da
+quando finisce l'anno pagato, e prima non paga niente. Il Team lo fa in Team › Impostazioni › Pagamento. I codici sconto si scrivono nella pagina di pagamento. Prima di
 pagare si spunta la casella «ho almeno 18 anni (o il permesso di un genitore)». Le email usa e getta non vanno bene
 per creare un account. Su Gratis i lavori in sottofondo vanno uno alla volta, con un aiutante solo, e costano 5
 crediti; la prova del Team si ha una volta sola per persona.
@@ -708,7 +710,7 @@ Ogni carta dice cosa ha IN PIU' del piano sotto: Plus aggiunge il ragionamento p
 con piu' uso di Gratis e senza la soglia dei 20 messaggi al giorno (Gratis: fino a 50 messaggi al giorno; dopo i primi 20
 del giorno le risposte sono un po' piu' semplici; Plus 1.800 a settimana); Pro e Max hanno le STESSE funzioni di Plus con limiti piu' alti (crediti, foto,
 file al giorno, spazio). Non promettere priorita', novita' in anteprima o altro che non c'e'.{{RAGIONAMENTO_ADESSO}}
-Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, l'anno costa 10 mesi): non e' compreso
+Jack Team e' un abbonamento a parte (49/99/199 € al mese per 5/15/50 persone, l'anno costa 11 mesi): non e' compreso
 in Plus, Pro o Max e non li comprende. Sta in Impostazioni > Piano, sotto gli altri piani. Due abbonamenti insieme
 no: chi ha Plus, Pro o Max e paga il Team conferma che il suo piano non si rinnova piu' (resta fino alla fine del
 periodo pagato), e chi paga il Team prima di prenderne un altro lo disdice. Chi e' invitato in un Team non paga
@@ -716,7 +718,7 @@ niente e, se ha un piano suo, lo tiene. Le persone entrano con un invito per ema
 lo accetta solo chi entra in Jack con quell'indirizzo. Ognuno nel Team ha Jack con le funzioni di Plus; quello che
 Jack usa per loro si prende da una scorta in comune che riparte ogni lunedi' (di base al massimo un quarto a
 persona, chi paga lo cambia in Team > Impostazioni > Pagamento). Chi usa la scorta non ha il limite delle ore: ha quello della
-settimana, 1.800 come Plus, e il quarto della scorta. «Posto potenziato»: 49 € al mese in piu' a persona (l'anno 10 mesi), lo da' chi paga in Team >
+settimana, 1.800 come Plus, e il quarto della scorta. «Posto potenziato»: 49 € al mese in piu' a persona (l'anno 11 mesi), lo da' chi paga in Team >
 Impostazioni > Pagamento quando il Team e' attivo e pagato: 2,5 volte l'uso di Plus tutto suo (900 ogni 6 ore, 4.500 a settimana), che non tocca la
 scorta. Dato a un'altra persona nella stessa settimana, per lei parte da lunedi'.
 Abbonamento (quando i pagamenti sono accesi; prima c'e' scritto «In arrivo»): «Abbonati» apre la pagina sicura di
@@ -814,7 +816,7 @@ DOCUMENTI: informativa privacy su /privacy e termini di servizio su /termini (an
 Assistenza > Documenti). Per registrarsi servono 14 anni e l'accettazione dei termini. Se chiedono dei loro
 dati: si scaricano da Impostazioni > Privacy e sicurezza, l'account si elimina da Impostazioni > Account.
 
-PIANI E JACK CODE. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese, oppure ogni anno a 200, 1000 e 2000 € (due mesi
+PIANI E JACK CODE. Piani: Gratis, Plus 20 €, Pro 100 €, Max 200 € al mese, oppure ogni anno a 220, 1100 e 2200 € (un mese
 in regalo); ci si abbona da Impostazioni > Piano (se li' c'e' scritto «In arrivo», i pagamenti non sono ancora accesi).
 JACK CODE e' compreso dal piano Plus in su (non nel gratuito). E' un'app a parte (indirizzo /code), accanto
 alla chat: in alto nel menu c'e' l'interruttore «Chat | Code». In Code il menu mostra solo

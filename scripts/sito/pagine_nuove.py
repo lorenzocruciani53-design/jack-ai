@@ -223,7 +223,7 @@ _NOV_SE = {"mail-e-documenti": "posta", "pro-max-ragiona-di-piu": "profondo", "p
 # Il testo per chi legge dal sito: quello dell'app dice «qui», e' troppo lungo per un elenco, o promette una cosa in piu'.
 _NOV_TESTI = {
     "jack-team-tra-i-piani": "Jack Team fa preventivi e fatture, tiene clienti e scadenze e ti consiglia sui numeri veri. È un abbonamento a parte: lo trovi in Impostazioni › Piano, sotto gli altri piani.",
-    "piani-anno-e-sconti": "Con Plus, Pro o Max puoi pagare una volta l'anno e hai due mesi in regalo.",
+    "piani-anno-e-sconti": "Con Plus, Pro o Max puoi pagare una volta l'anno e hai un mese in regalo.",
     "jack-team": "Per chi lavora con soci o dipendenti: chat, clienti, preventivi che il cliente accetta da un link, fatture e scadenze, coi moduli del vostro mestiere. 14 giorni di prova, senza carta.",
     "dipinge-in-paint": "Sui PC Windows: manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi vedere. Jack la dipinge col mouse, colore per colore, in una decina di minuti.",
     "jack-nella-vita-di-tutti-i-giorni": "Digli «il passaporto è nel secondo cassetto», e mesi dopo chiedigli dov'è. «Fammi le schede di questi appunti», e poi «interrogami». «Chiamami alle 7», e all'ora giusta te lo dice a voce.",
