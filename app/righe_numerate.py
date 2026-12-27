@@ -9,7 +9,7 @@ from __future__ import annotations
 import contextlib
 import re
 
-from . import argini, righe_vuote, valori_mancanti
+from . import argini, righe_vuote, schede_numerate, valori_mancanti
 
 _ALTRO = re.compile(r"(?i)giorn|data\b|\bor[ae]\b|ann[oi]|mes[ei]\b|quant|et[aà]\b|prezz|import|total|punt|scort|pezz|day|date|year|month|qty|amount|price|age\b|score")
 _NUMERO = re.compile(r"\s*(?:n(?:[.°]|r\.?|o\.)?\s*)?(\d{1,5})(?:[.,]0)?\s*", re.I)
@@ -81,11 +81,18 @@ def _riempi(stato: dict, righe: list, k: str) -> tuple[list, list[str]]:
     return fuori, dette
 
 
+_DALLE_SCHEDE = "\n(Le righe le ho controllate io, una per una, con la scheda del loro numero"
+
+
+def dalle_schede(nota: str) -> bool:
+    return nota.startswith(_DALLE_SCHEDE)
+
+
 async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]:
     """(la chiamata da fare, una riga per l'esito, perche' non si scrive)."""
     stato.pop("numerate_in_attesa", None)
     righe, chiesto = a.get("righe"), str(chiesto or "")[:6000]
-    if a.get("che") != "aggiungi" or a.get("anche_doppie") or a.get("chi_c_e") == "aggiorna" or not (k := _chiave(righe)):
+    if a.get("che") not in ("aggiungi", "compila") or a.get("anche_doppie") or a.get("chi_c_e") == "aggiorna" or not (k := _chiave(righe)):
         return a, "", ""
     dati, nome = await valori_mancanti._letto(a, chiedi)
     c_e = None
@@ -94,8 +101,15 @@ async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]
             c_e = await argini.in_corsia("documenti", _foglio, dati, a, k)
     if not c_e:
         return a, "", ""
+    letti = stato.get("documenti_letti") or {}
+    if a["che"] == "compila":   # «compila» con dieci righe che nel foglio non ci sono ancora: se le schede col loro numero le ha gia' lette, si aggiungono (27/12/2026)
+        nuove = [r for r in righe if _n(r[k]) not in c_e or not all(righe_vuote._vuota(v) for c, v in r.items() if str(c) != k)]
+        if any(_n(r[k]) in c_e for r in nuove) or not nuove or not schede_numerate.a_posto(nuove, k, _n, c_e, letti, chiesto)[1]:
+            return a, "", ""
+        righe, a = nuove, {**{c: v for c, v in a.items() if c != "solo_vuote"}, "che": "aggiungi", "righe": nuove}
+    righe, dalle_schede = schede_numerate.a_posto(righe, k, _n, c_e, letti, chiesto)   # i dati dell'albero 4 nella riga 10, e il 4 da nessuna parte (27/12/2026)
     righe, messe = _riempi(stato, righe, k)
-    if messe:
+    if messe or dalle_schede:
         a = {**a, "righe": righe}
     piene, doppie, vuote = [], [], []
     for r in righe:
@@ -112,7 +126,10 @@ async def guarda(stato: dict, a: dict, chiesto, chiedi) -> tuple[dict, str, str]
             return a, "", ""   # tutte vuote: ci pensa righe_vuote.py, o le vuole cosi'
         return a, "", (f"NON SCRITTO: in «{nome}» {', '.join(str(_n(r[k])) for r in doppie[:MASSIMO])} ci sono gia'" + (f", e di {', '.join(str(_n(r[k])) for r in vuote[:MASSIMO])} non c'e' nessun dato" if vuote else "")
                        + ". Non c'e' altro da aggiungere: vai avanti, e nella risposta di' come sta il foglio." + _elenco(_manca(nome, c_e, [], k, chiesto)))
-    nota = f"\n(Ho messo io, letto nei documenti: {'; '.join(messe[:MASSIMO])}.)" if messe else ""
+    nota = f"{_DALLE_SCHEDE}: {'; '.join(dalle_schede[:MASSIMO])}.)" if dalle_schede else ""
+    nota += f"\n(Ho messo io, letto nei documenti: {'; '.join(messe[:MASSIMO])}.)" if messe else ""
+    if dalle_schede and (altre := schede_numerate.diverse(c_e, letti, chiesto)):
+        nota += f"\n(Nel foglio c'erano gia' e non le ho toccate, ma la scheda dice un'altra cosa: {'; '.join(altre)}. Dillo all'utente.)"
     if doppie:
         nota += f"\n(Non ho riaggiunto {', '.join(str(_n(r[k])) for r in doppie[:MASSIMO])}: c'erano gia', e sono rimasti com'erano.)"
     if vuote:

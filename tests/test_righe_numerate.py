@@ -31,9 +31,9 @@ P3, P4 = R(3, "Gabbianella", "6", "buono"), R(4, "Libeccio", "", "buono")
 testo, volte = H.jack(CHI, [LEGGI], [("pc_foglio", {**F, "righe": [P3, R(4), R(5), R(6)]})], [("pc_foglio", {**F, "righe": [R(1, "Alba", "8", "buono"), P3, P4, R(5), R(6)]})],
                       "Ho messo i posti nel foglio. La colonna Metri è vuota per quasi tutti.", "Ho messo i posti 3 e 4 nel foglio. Mancano ancora i numeri 6, 7, 8 e 9, e i metri del 4.")
 detto = [str(m.get("content")) for v in volte for m in v if m.get("role") in ("tool", "user")]
-ver(any("NON SCRITTO ANCORA" in d and "La 4 sta in «posto 4.txt»" in d and "Libeccio" in d for d in detto), "una riga vuota che il suo documento ce l'ha: glielo dice", [d[:400] for d in detto])
+ver(any("aggiunta la 4, da «posto 4.txt»" in d or "riga 4, da «posto 4.txt»" in d for d in detto), "una riga vuota che il suo documento ce l'ha: la riempie l'app, senza rimandarla indietro", [d[-600:] for d in detto])
 ver(dentro()[1:] == [["1", "Alba", "7", "buono"], ["2", "Zoe", "9", "buono"], ["5", "Brezza", "6", "discreto"], ["3", "Gabbianella", "6", "buono"], ["4", "Libeccio", "", "buono"]], "entrano solo le due nuove: quelle che c'erano restano com'erano, e nessuna riga col solo numero", dentro())
-ver(any("Non ho riaggiunto 1, 5" in d and "Non ho aggiunto 6" in d and "non ci sono i numeri 6, 7, 8, 9" in d and "«Metri» e' vuota nella riga 4" in d for d in detto), "e gli dice che cosa manca", [d[-700:] for d in detto])
+ver(any("Non ho riaggiunto 5" in d and "Non ho aggiunto 6" in d and "non ci sono i numeri 6, 7, 8, 9" in d and "«Metri» e' vuota nella riga 4" in d for d in detto), "e gli dice che cosa manca", [d[-700:] for d in detto])
 ver("6, 7, 8 e 9" in str(testo) and "quasi tutti" not in str(testo), "la risposta a caso si riscrive", testo)
 
 # ---- la misura che nel documento c'e' (27/12/2026: «altezza 15 m», e la casella era rimasta vuota insieme a quella che davvero non c'era)

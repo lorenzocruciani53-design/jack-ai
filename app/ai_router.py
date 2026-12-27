@@ -160,6 +160,7 @@ from . import copie_inutili, mai_spostati  # lo stesso file scritto sei volte; �
 from . import gia_nel_foglio, recapiti_inventati  # «questa riga c'e' gia'» non e' un problema da risolvere; il telefono inventato sotto la firma
 from . import per_ognuno  # la stessa cosa per tante voci: aprirle tutte e leggerle, o registrarle una dopo l'altra
 from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni prezzo per la sua quantita', gia' moltiplicato
+from . import gia_in_elenco  # la riga che c'e' gia' si apre e si cambia, non si riscrive
 from . import piu_persone  # un modulo per tre persone: la fila con le caselle di ognuna, gia' pronta
 from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
 from . import nomi_da_esempio  # «questo nome deve diventare quest'altro»: la regola dall'esempio, per tutti i file
@@ -5806,7 +5807,12 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         return permessi_code.motivo_blocco(modo, "normale")
     del_foglio = lambda x: collegamento_pc.chiedi(utente, pc["id"], "file_pc", x, attesa=40)  # noqa: E731
     if azione == "foglio":   # «compila» coi nomi delle righe e senza valori, o coi puntini della chiamata pronta (26/12/2026)
-        if not pronto and (no := await _le_schede_accanto(stato, pc, "pc_foglio", a)):   # prima di dirgli «sono vuote»: i dati stanno nelle schede (27/12/2026: «e' gia' tutto scritto», e ne mancavano dieci)
+        no = "" if pronto else await _le_schede_accanto(stato, pc, "pc_foglio", a)
+        if no or a.get("che") == "compila":   # le schede numerate appena aperte: le righe le prepara l'app, senza un altro giro (27/12/2026)
+            dalle_sue, senza, _fermo = await righe_numerate.guarda(stato, a, estranei.intera(stato), del_foglio)
+            if senza and dalle_sue.get("righe") and righe_numerate.dalle_schede(senza):
+                a, no, in_piu = dalle_sue, "", in_piu + senza
+        if no:   # prima di dirgli «sono vuote»: i dati stanno nelle schede (27/12/2026: «e' gia' tutto scritto», e ne mancavano dieci)
             return no
         a, senza, no = await valori_mancanti.guarda(stato, a, estranei.intera(stato), del_foglio)
         if no:
@@ -7454,7 +7460,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     tornato += prima_la_riga.segna(stato, nome, argomenti, esito)
     campi_spenti.segna(stato, nome, argomenti, esito)
     vietato.segna(stato, nome, argomenti, esito)
-    tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + piu_persone.appena_aperto(stato, nome, argomenti, esito) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))
+    tornato += mai_salvato.segna(stato, nome, argomenti, esito) + dato_rimasto.dopo_il_no(stato, nome, argomenti, esito, estranei.chiesto(stato)) + gia_in_elenco.come_si_cambia(stato, nome, argomenti, esito) + piu_persone.appena_aperto(stato, nome, argomenti, esito) + dato_rimasto.caselle_dopo_il_no(stato, nome, argomenti, esito, estranei.detto_da_lui(stato))
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
     dato_rimasto.segna(stato, nome, argomenti, esito)

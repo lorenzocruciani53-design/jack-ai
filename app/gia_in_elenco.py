@@ -8,9 +8,10 @@ casella «Mancano dei pezzi» ha detto no. Sono due cose che si vedono senza un'
 Solo codice, sul server."""
 from __future__ import annotations
 
+import json
 import re
 
-from . import estranei, pc_pagina
+from . import elenco_visto, estranei, pc_pagina
 from .quale_riga import liscio
 
 _AVVISA = re.compile(r"\bgia\b|\bdoppi\w*|\bdoppion\w*|\bdue volte\b|\balready\b|\btwice\b|\bduplicat\w*|\bschon\b|\bdoppelt\w*|\bdeja\b|\bya (?:esta|lo|la|tenemos|hay)\b|\bduplicad\w*|\bja (?:esta|temos|existe|tinhamos)\b")
@@ -56,5 +57,36 @@ def c_e_gia(stato: dict, elenco: dict, righe: list[dict]) -> list[tuple[dict, st
     return fuori
 
 
-def detto(gia: list[tuple[dict, str]], nome) -> str:
-    return "".join(f"\n- NON registrata: «{nome(r)[:120]}», perche' nell'elenco c'e' gia': «{riga[:160]}». Apri quella riga, leggi la sua scheda e cambia solo quello che cambia (se si contano le copie o i pezzi: quelli che c'erano piu' questi)." for r, riga in gia)
+_APRE_LA_SCHEDA = re.compile(r"(?:apri|modifica|dettagli|scheda|edit|open|details?|bearbeiten|offnen|modifier|ouvrir|editar|abrir)\b(?!.*\b(?:nuov\w*|file|new|neu\w*|nouv\w*|nuev\w*|nov\w*)\b)")
+
+
+def per_cambiarla(elenco: dict, riga: str, dove: str = "schermo") -> str:
+    """La fila pronta per aprire la scheda di quella riga: sceglierla, e il pulsante che la apre. "" = quel pulsante non si vede."""
+    piatta = " ".join(str(riga).split())
+    n = next((n for n, v in elenco.items() if v[0] in ("voce di elenco", "riga") and " ".join(str(v[1]).split()) == piatta), None)
+    bottoni = [(b, v[1]) for b, v in elenco.items() if v[0] == "pulsante" and _APRE_LA_SCHEDA.match(liscio(str(v[1])).strip())]
+    if n is None or dove != "schermo" or len(bottoni) != 1:
+        return ""
+    return 'pc_passi con ' + json.dumps({"dove": dove, "passi": [{"fai": "clicca", "numero": n, "nome": piatta[:80]}, {"fai": "clicca", "numero": bottoni[0][0], "nome": bottoni[0][1]}]}, ensure_ascii=False)
+
+
+def detto(gia: list[tuple[dict, str]], nome, elenco: dict | None = None, dove: str = "schermo") -> str:
+    fuori = ""
+    for r, riga in gia:
+        pronta = per_cambiarla(elenco or {}, riga, dove)
+        fuori += (f"\n- NON registrata: «{nome(r)[:120]}», perche' nell'elenco c'e' gia': «{riga[:160]}». Apri quella riga{f' ({pronta})' if pronta else ''}, leggi la sua scheda e cambia solo quello che cambia "
+                  "(se si contano le copie o i pezzi: quelli che c'erano piu' questi), poi salva.")
+    return fuori
+
+
+def come_si_cambia(stato: dict, nome: str, a: dict, esito) -> str:
+    """Un clic sulla riga di un elenco per cambiarne un pezzo («Copie»), e non succede niente: le righe non si scrivono, si aprono. Una volta sola."""
+    if nome != "pc_clicca_elemento" or "SENZA EFFETTO" not in str(esito)[:400] or stato.get("detto_come_si_cambia"):
+        return ""
+    elenco = elenco_visto._elenco(stato, nome, a)
+    n = a.get("numero")
+    tipo, riga = elenco[n][:2] if isinstance(n, int) and n in elenco else ("", "")
+    if tipo not in ("voce di elenco", "riga") or "|" not in str(riga) or not (pronta := per_cambiarla(elenco, riga)):
+        return ""
+    stato["detto_come_si_cambia"] = True
+    return f"\n(In un elenco non si scrive: per cambiare quella riga si apre la sua scheda. Gia' pronto: {pronta}; poi cambia il campo e salva.)"

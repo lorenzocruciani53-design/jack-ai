@@ -14,7 +14,7 @@ import json
 import re
 import secrets
 
-from . import apre_e_sceglie, elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento, strumento_giusto
+from . import apre_e_sceglie, durate, elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento, strumento_giusto
 
 NOME = "pc_passi"
 MASSIMO = 20
@@ -344,6 +344,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     if len(passi) > MASSIMO:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
     dove, quaderno, passi = _dove(argomenti), stato.get("quaderno"), [_chiavi(p) for p in passi]
+    minuti = durate.nei_passi(passi, stato.get("documenti_letti") or {})   # «tre quarti d'ora», e in «Durata (minuti)» 15
     passi = [{**p, "fai": "scrivi"} if _apre_una_tendina(stato, dove, argomenti.get("mano"), p) else p for p in passi]
     passi = [{"fai": "spunta", "nome": p["nome"]} if _e_una_scelta(p, estranei.chiesto(stato)) and elenco_visto.tipo(stato, dove, argomenti.get("mano"), p) not in elenco_visto.SI_SCRIVE else p
              for p in passi]
@@ -355,6 +356,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     # «Note: "" »: un campo che resta vuoto non e' un gesto. Prima rimandava indietro tutta la fila, coi campi giusti dentro.
     vuoti = list(dict.fromkeys(str(p.get("nome") or f"il numero {p.get('numero')}")[:40] for p in passi if _niente_da_scrivere(p)))
     salto = f"\n(Lasciati com'erano, perche' in «testo» non c'era niente da scriverci: {', '.join(f'«{v}»' for v in vuoti)}.)" if vuoti else ""
+    salto += "".join(f"\n(Ho messo io {x}.)" for x in minuti)
     passi = [p for p in passi if not _niente_da_scrivere(p) and not _gia_lo_fa(p)] or passi
     try:
         chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]

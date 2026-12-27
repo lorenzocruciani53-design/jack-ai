@@ -1,0 +1,163 @@
+"""Le schede col numero («Albero 4», «Numero 11: platano, alto 17 metri»), lette dall'app: ogni riga nuova del foglio prende i dati della sua (27/12/2026).
+
+Provando Jack con un'AI vera: sette alberi da mettere in un foglio, e i dati dell'albero 4 sono finiti nella riga 10; il 4, il 7 e l'8 non c'erano. Un'altra volta le righe erano giuste, e una scritta male le ha perse
+tutte. Quale scheda parla di quale numero, e quanto fa 2,18 m in centimetri, sono cose che non si indovinano: si leggono.
+
+Solo regole, sul server. Una scheda di cui si capisce meno di due colonne non conta, e due schede che si contraddicono nemmeno: li' resta quello che ha scritto l'AI."""
+from __future__ import annotations
+
+import re
+
+from .quale_riga import liscio
+
+_TESTA = re.compile(r"(?i)^[ \t*#•-]{0,6}(?P<che>[^\W\d_]{1,16})?[ \t]{0,3}(?:(?:n|nr|num|numero|no)?[.°]?[ \t]{0,3})?[:=#]?[ \t]{0,3}(?P<n>\d{1,4})[ \t]{0,3}(?:[:.)–-][ \t]{1,3}(?P<resto>[^\n]{0,400}))?$")
+_NUMERO = frozenset("n nr num numero no number nummer numéro".split())
+_COLONNA = re.compile(r"([^()\[\]]{2,40}+)(?:[(\[]([^()\[\]]{1,16}+)[)\]])?")
+_QUANTO = re.compile(r"(?<![\d.,])(\d{1,7}(?:[.,]\d{1,3})?)\s{0,3}([^\W\d_]{0,12}|€|%)")
+_MISURE = {"mm": ("l", 0.001), "millimetri": ("l", 0.001), "cm": ("l", 0.01), "centimetri": ("l", 0.01), "m": ("l", 1.0), "mt": ("l", 1.0), "metri": ("l", 1.0), "metro": ("l", 1.0), "km": ("l", 1000.0), "chilometri": ("l", 1000.0),
+           "g": ("p", 0.001), "gr": ("p", 0.001), "grammi": ("p", 0.001), "kg": ("p", 1.0), "chili": ("p", 1.0), "chilo": ("p", 1.0), "q": ("p", 100.0), "quintali": ("p", 100.0)}
+_UN_FOGLIO = re.compile(r"(?i)\.(?:xlsx?|xlsm|csv|ods)$")
+_SOLO_ALCUNI = re.compile(r"(?i)\b(?:sol[oaie]|soltanto|solamente|only|tranne|tolt[oaie]|escluso|except)\b")
+
+
+def di_numeri(c_e: dict) -> frozenset:
+    """Le colonne del foglio dove finora ci sono solo numeri."""
+    scritti = {c: [str(r[c]) for r in c_e.values() if str(r.get(c) or "").strip()] for c in {c for r in c_e.values() for c in r}}
+    return frozenset(c for c, vv in scritti.items() if vv and all(re.fullmatch(r"\s*\d{1,7}(?:[.,]\d{1,3})?\s*", v) for v in vv))
+
+
+def _colonne(nomi, numeri=frozenset()) -> dict[str, tuple[str, str]]:
+    """{colonna: (le prime tre lettere, l'unita')}. {} = due colonne cominciano uguale, e non si distinguono. numeri: le colonne di soli numeri; senza un'unita' nel nome vale «#»."""
+    fuori = {}
+    for c in nomi:
+        m = _COLONNA.fullmatch(str(c)[:80].strip())
+        if not m or len(radice := re.sub(r"[^a-z]", "", liscio(m[1]))[:3]) < 3 or any(radice == r for r, _u in fuori.values()):
+            return {}
+        fuori[str(c)] = (radice, liscio(m[2] or "").strip(". ") or ("#" if str(c) in numeri else ""))
+    return fuori
+
+
+def _valore(testo: str, unita: str) -> str:
+    """«17 metri» in una colonna in metri = 17; «2,18 m» in una in centimetri = 218. "" = non c'e' un numero, o e' un'altra misura."""
+    testo = testo.strip(" .:=")
+    if not unita:
+        return testo if 0 < len(testo) <= 60 else ""
+    m = _QUANTO.search(testo)
+    if not m or not re.fullmatch(r"(?i)(?:di|circa|è|e'|=|~)?\s*", testo[:m.start()]):
+        return ""
+    detta = liscio(m[2]).strip(". ")
+    if not detta or unita in ("#", detta):
+        return m[1]
+    (da, x), (a, y) = _MISURE.get(detta, ("", 1.0)), _MISURE.get(unita, ("?", 1.0))
+    if da != a:
+        return ""
+    v = round(float(m[1].replace(",", ".")) * x / y, 3)
+    return str(int(v)) if v == int(v) else str(v).replace(".", ",")
+
+
+def _campi(testo: str, colonne: dict[str, tuple[str, str]]) -> dict[str, str]:
+    """Una scheda, nelle colonne del foglio. Quello che non ha un nome davanti («platano») va nell'unica colonna di parole rimasta."""
+    fuori, senza = {}, []
+    for pezzo in re.split(r"\n|;\s|,\s", testo[:1500]):
+        pezzo = pezzo.strip(" \t.*•-")
+        m = re.match(r"([^\W\d_]{2,20})\s{0,3}[:=]?\s{0,3}", pezzo)
+        c = next((c for c, (r, _u) in colonne.items() if m and liscio(m[1])[:3] == r), None)
+        if c is None:
+            senza += [pezzo] if pezzo else []
+        elif c not in fuori:
+            fuori[c] = _valore(pezzo[m.end():], colonne[c][1])
+    mute = [c for c, (_r, u) in colonne.items() if not u and c not in fuori]
+    if len(mute) == 1 and senza and re.fullmatch(r"[^\W\d_]+(?:[ '’][^\W\d_]+){0,2}", senza[0]):
+        fuori[mute[0]] = senza[0]
+    return {c: v for c, v in fuori.items() if v}
+
+
+def schede(documenti: dict, colonne, chiesto, numeri=frozenset()) -> dict[int, tuple[dict[str, str], str, str]]:
+    """{numero: (i valori nelle colonne, il testo della scheda, il documento)}. colonne: quelle del foglio, senza il numero."""
+    colonne, detto = _colonne(colonne, numeri), liscio(str(chiesto or "")[:6000])
+    fuori: dict[int, tuple] = {}
+    contese: set[int] = set()
+    if len(colonne) < 2:
+        return {}
+    for dove, testo in list((documenti or {}).items())[:80]:
+        nome = re.split(r"[\\/]", str(dove))[-1]
+        if _UN_FOGLIO.search(nome):
+            continue
+        pezzi: list[list] = []
+        for riga in str(testo or "")[:20_000].splitlines():
+            m = _TESTA.match(riga) if len(riga) < 460 else None
+            che = liscio(m["che"] or "") if m else ""
+            if m and (che in _NUMERO or not che or len(che) >= 4 and che[:-1] in detto + liscio(nome)) and not any(che[:3] == r for r, _u in colonne.values() if che):
+                pezzi.append([int(m["n"]), [m["resto"] or ""]])
+            elif pezzi:
+                pezzi[-1][1].append(riga)
+        if not pezzi and len(nn := re.findall(r"\d+", nome.rpartition(".")[0])) == 1 and len(nn[0]) <= 4:
+            pezzi = [[int(nn[0]), str(testo or "").splitlines()]]
+        for n, righe in pezzi:
+            intero = "\n".join(righe)
+            campi = _campi(intero, colonne)
+            if len(campi) < 2:
+                continue
+            if n in fuori and fuori[n][0] != campi:
+                contese.add(n)
+            fuori.setdefault(n, (campi, intero, nome))
+    return {n: x for n, x in fuori.items() if n not in contese}
+
+
+def _uguali(a, b) -> bool:
+    x, y = (liscio(str(v if v is not None else "")).strip(" .") for v in (a, b))
+    try:
+        return float(x.replace(",", ".")) == float(y.replace(",", "."))
+    except ValueError:
+        return x == y
+
+
+def a_posto(righe: list[dict], k: str, numero, c_e: dict, documenti: dict, chiesto) -> tuple[list[dict], list[str]]:
+    """(le righe nuove coi dati della loro scheda, che cosa e' cambiato). Le righe che nel foglio ci sono gia' non si toccano.
+    numero: da «N. 4» a 4. c_e: {numero: {colonna: scritto}} di quello che nel foglio c'e' gia'."""
+    colonne = list(dict.fromkeys([*(c for r in c_e.values() for c in r)]))
+    lette = schede(documenti, colonne, chiesto, solo_numeri := di_numeri(c_e))
+    if len([n for n in lette if n not in c_e]) < 2:
+        return righe, []
+    loro, misure = {c.strip().lower(): c for c in colonne}, {c for c, (_r, u) in _colonne(colonne, solo_numeri).items() if u}
+    fuori, dette = [], []
+    for r in righe:
+        n, suoi = numero(r.get(k)), {str(c): v for c, v in r.items() if str(c) != k and str(v if v is not None else "").strip()}
+        if n in c_e:
+            fuori.append(r)
+            continue
+        if n not in lette:
+            altra = next((m for m, (campi, _t, _d) in lette.items() if len(suoi) >= 2 and all(_uguali(v, campi.get(loro.get(c.strip().lower(), c), "\x00")) for c, v in suoi.items())), None)
+            if altra is None:
+                fuori.append(r)
+            else:
+                dette.append(f"la riga {n} aveva i dati della scheda {altra}: tolta")
+            continue
+        campi, testo, nome = lette[n]
+        nuova, cambiate = dict(r), []
+        for c in colonne:
+            suo = next((x for x in r if str(x).strip().lower() == c.strip().lower()), c)
+            v = str(r.get(suo) if r.get(suo) is not None else "").strip()
+            if c in campi and not _uguali(v, campi[c]) and (not v or liscio(v) not in liscio(testo) or re.search(r"\d", campi[c])):
+                nuova[suo] = campi[c]
+                cambiate.append(f"«{c}» = {campi[c]}")
+            elif c in misure and c not in campi and v and not re.search(r"\d", v):   # «non presa» sotto «Circonferenza (cm)»: la casella resta vuota, e finisce fra quelle da misurare
+                nuova[suo] = ""
+                cambiate.append(f"«{c}» vuota («{v[:30]}»)")
+        fuori.append(nuova)
+        if cambiate:
+            dette.append(f"riga {n}, da «{nome}»: {', '.join(cambiate)}")
+    ci_sono = {numero(r.get(k)) for r in fuori}
+    if not _SOLO_ALCUNI.search(str(chiesto or "")[:6000]):
+        for n in sorted(lette):
+            if n not in c_e and n not in ci_sono:
+                fuori.append({k: str(n), **{c: lette[n][0].get(c, "") for c in colonne}})
+                dette.append(f"aggiunta la {n}, da «{lette[n][2]}»")
+    return (sorted(fuori, key=lambda r: numero(r.get(k)) or 0), dette) if dette else (righe, [])
+
+
+def diverse(c_e: dict, documenti: dict, chiesto) -> list[str]:
+    """«Quelli che ci sono gia' non toccarli», e la scheda del 9 dice un'altra misura: si lascia, ma si dice."""
+    colonne = list(dict.fromkeys(c for r in c_e.values() for c in r))
+    return [f"{n}: nel foglio «{c}» e' {r[c]}, in «{x[2]}» e' {x[0][c]}" for n, x in sorted(schede(documenti, colonne, chiesto, di_numeri(c_e)).items()) if (r := c_e.get(n))
+            for c in colonne if r.get(c) and x[0].get(c) and re.search(r"\d", x[0][c]) and not _uguali(r[c], x[0][c])][:6]
