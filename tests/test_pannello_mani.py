@@ -822,6 +822,23 @@ def dove_indica_la_freccia() -> None:
         f.chieste.clear()
         time.sleep(1.5)
         ver(not m["punta"] and not f.chieste, "finita la risposta non chiede piu' niente", (m["punta"], f.chieste))
+        for perche in ("la finestra di Jack aperta prima dell'aggiornamento non sa rispondere", "la finestra di Jack e' occupata"):
+            f.posto = posto
+            nuova_richiesta()
+            if vecchia := "prima" in perche:
+                b._STATO["cdp_pannello"].sa_dove, f.sorda = False, ("dove",)   # come appena collegato
+            fai("clicca", nome="Avanti")
+            prima = m["punta"]
+            if not vecchia:
+                pannello.chiedi = lambda c, attesa=0: f.rispondi(c, attesa) if c["fai"] != "dove" else f.chieste.append("dove")
+            f.chieste.clear()
+            fine = time.time() + 15
+            while f.chieste.count("dove") < 3 and time.time() < fine:
+                time.sleep(0.05)
+            ver(prima and m["punta"] == prima and f.chieste.count("dove") >= 3, f"{perche}: la freccia resta dov'e'", (prima, m["punta"], f.chieste))
+            f.sorda, pannello.chiedi = (), f.rispondi
+        f.posto = {**posto, "x": posto["x"] + 300}
+        ver(adesso(lambda p: p == (prima[0] + 300, prima[1])), "e appena sa rispondere la segue di nuovo", (prima, m["punta"]))
     finally:
         f.posto = posto
 

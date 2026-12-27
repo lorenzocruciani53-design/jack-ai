@@ -154,6 +154,7 @@ class _Cdp:
     def __init__(self, ws) -> None:
         self.ws, self.n, self.attese, self.chiuso = ws, 0, {}, False
         self.nel_pannello = False
+        self.sa_dove = False                 # la finestra di Jack sa dire dove si vede una scheda?
         self.chiuse: set[str] = set()        # finestre chiuse, da Jack o dall'utente
         self.pagine: dict[str, dict] = {}    # per ogni sessione, che cosa sta succedendo in quella pagina
         self.padri: dict[str, str] = {}      # la sessione di un riquadro -> quella della pagina che lo contiene
@@ -1029,8 +1030,8 @@ def _tieni_frecce() -> None:
     while any(time.time() - m["ultimo"] < VIVE or m["scala"] != 1 for m in list(_MANI.values())):
         for m in list(_MANI.values()):
             if m.get("dove") and (mira := m.get("mira")) and m.get("punta") and time.time() - m["ultimo"] < VIVE:   # l'utente puo' aver spostato la finestra, cambiato scheda, o messo Word davanti
-                qui = pannello.dove(m["target"])
-                if m["mira"] is mira:   # intanto Jack non ha fatto un altro gesto, e non ha finito
+                qui = _dove_si_vede(m)
+                if qui is not None and m["mira"] is mira:   # intanto Jack non ha fatto un altro gesto, e non ha finito
                     m["punta"] = _sullo_schermo(qui, mira)
         _aggiorna_frecce()
         for m in list(_MANI.values()):
@@ -1039,6 +1040,16 @@ def _tieni_frecce() -> None:
         time.sleep(1)
     cornice.frecce(None, di="mani")
     _FRECCE_ACCESE["filo"] = None
+
+
+def _dove_si_vede(m: dict) -> dict | None:
+    """Dove sta adesso la scheda sullo schermo; {} = non si vede. None = non si sa, e la freccia resta dov'e': la finestra di Jack e' occupata, o e' ancora quella aperta prima
+    dell'aggiornamento, che questa domanda non la conosce. Preso per «non si vede», la freccia spariva dopo un secondo (27/12/2026)."""
+    r, cdp = pannello.chiedi({"fai": "dove", "bersaglio": m["target"]}, 0.5), _STATO.get("cdp_pannello")
+    if r and r.get("dpr") and cdp:
+        cdp.sa_dove = True
+        return r
+    return {} if r is not None and cdp and cdp.sa_dove else None
 
 
 def _sullo_schermo(qui: dict | None, mira: tuple) -> tuple | None:
@@ -1051,6 +1062,8 @@ def _punta(m: dict, x: float, y: float) -> None:
     if m.get("dove"):  # dove sta il pannello lo sa la finestra di Jack
         m["mira"] = mira = (x, y)
         m["punta"] = _sullo_schermo(pannello.posto(m["target"]), mira)
+        if m["punta"] and not _STATO["cdp"].sa_dove:   # adesso si vede di sicuro: se la finestra la risposta la sa, la da' qui
+            _dove_si_vede(m)
         m["ultimo"] = time.time()
         _aggiorna_frecce()
         _accendi_frecce()
