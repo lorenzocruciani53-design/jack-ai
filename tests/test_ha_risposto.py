@@ -487,5 +487,9 @@ for frase in (
 for bottone, si in {'Riserva il tavolo': True, 'Completa la prenotazione': True, 'Fissa appuntamento': True, 'Inoltra la domanda': True, 'Chiedi preventivo': True, 'Prenota': True, 'Prenota ora': True, 'Completa il profilo': False, 'Fissa in alto': False, 'Riserva naturale': False, 'Area riservata': False, 'Cerca': False, "Completa l'ordine": False, 'Fissa un incontro': True, 'Candidati ora': True, 'Partecipa': True, 'Iscrivimi': True, 'Book now': True, 'Reserve a table': True, 'Avanti': False, 'Annulla prenotazione': False, 'Vedi prenotazioni': False, 'Le mie prenotazioni': False, 'Prenotazioni': False, 'Ordina per prezzo': False, 'Registri': False, 'Mandati': False}.items():
     ver(bool(H.finale(bottone)) is si, f"«{bottone}» {'manda via il lavoro' if si else 'non manda via niente'}")
 
+for frase, si in (("Codice prenotazione: QX4TRM", True), ("Inserisci i dati\nPrenotazione effettuata\nCodice prenotazione: AB12", True),
+                  ("Prenotazione n. 104 registrata\nPrenotazione n. 110 registrata", True), ("Inserisci il codice prenotazione QX4TRM", False), ("Modifica prenotazione n. 104", False), ("Le mie prenotazioni\nPrenotazione n. 104\nPrenotazione n. 110", False)):
+    ver(H.accettato(frase) is si, f"un codice {'e una conferma' if si else 'da solo non conferma'}: «{frase}»")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

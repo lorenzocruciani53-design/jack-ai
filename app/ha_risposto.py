@@ -94,11 +94,24 @@ def dice_di_no(testo) -> bool:
     return bool(_no_detti(str(testo or "")[:4000]))
 
 
+# «Prenotazione n. 5521» da sola e' una conferma. «Inserisci il codice prenotazione QX4», «Modifica prenotazione n. 104» e l'elenco con la 104 e la 110 no (27/12/2026, dai lavori gia' provati)
+_COL_NUMERO = re.compile(r"(?i)\b(?:prenotazione|pratica|richiesta|iscrizione|ordine|conferma|booking|reservation|confirmation)\b[^\n]{0,14}?(?:n\.?|nr\.?|n°|numero|number|code|reference|:)?\s?:?\s?(?P<n>(?=[A-Z\d-]{0,12}\d)[A-Z\d][A-Z\d-]{1,14})\b")
+_SE_NE_PARLA = re.compile(r"(?i)\b(?:inser|scriv|digit|modific|cerc|annull|cancell|disdi|disdett|vedi|apri|dettagl|gestis|cambi|enter|edit|search|cancel|view|open|manage|type)\w*[^\n]{0,40}\Z")
+
+
+def _solo_un_numero(t: str, m: re.Match) -> bool:
+    """La «conferma» trovata e' soltanto un codice, e intorno si capisce che e' un campo o un elenco."""
+    if not re.search(r"(?i)\b(?:numero|codice|n\.|nr|n°|riferimento|number|reference|code)|\bn\b", m[0]) or re.search(r"(?i)(?:effettuat|eseguit|presentat|inoltrat|trasmess|fissat)", m[0]):
+        return False
+    riga = t[t.rfind("\n", 0, m.start()) + 1:m.start()]
+    return bool(_SE_NE_PARLA.search(riga)) or len({x["n"].upper() for x in _COL_NUMERO.finditer(t)}) > 1
+
+
 def accettato(testo) -> bool:
     """«Richiesta inviata», «saved»: si'. «Non è stata inviata», «was not sent»: no. E nemmeno «Richiesta ricevuta, ma il tavolo non è disponibile», «Grazie per la richiesta. Purtroppo siamo al completo» (un no
     li' accanto) o l'invito «Registrati per completare la prenotazione»."""
     t = str(testo or "")[:4000]
-    buone = [m for m, p in ((m, _frase(t, m.start())) for m in _ACCETTATO.finditer(t)) if not _NEGA.search(p) and not _GIA.search(p) and not (not p.strip() and _INVITA.match(t, m.start()))]
+    buone = [m for m, p in ((m, _frase(t, m.start())) for m in _ACCETTATO.finditer(t)) if not _NEGA.search(p) and not _GIA.search(p) and not (not p.strip() and _INVITA.match(t, m.start())) and not _solo_un_numero(t, m)]
     if not buone:
         return False
     no = _no_detti(t)
