@@ -114,4 +114,32 @@ for chiesto, dentro, testo, si in ((MENO, "", CASA, True), (MENO, " (contiene «
     ver(("«Quote e sconti»" in d and "numero 3" in d) is si and (si or d == ""), f"sconto: {'lo manda alla pagina giusta' if si else 'zitto'}", d[:300])
     ver(SC.nota(s, "pc_browser_apri", {}, testo.format(dentro)) == "", "una volta sola")
 ES.intera = vera
+# ---- scorsa la pagina, delle prime due persone non si vedeva piu' niente: prima di mandare si rilegge tutta (AI vera, 27/12/2026)
+import asyncio  # noqa: E402
+from app import spunte  # noqa: E402
+VUOLE = "Iscrivi me, Renzo Baldi, 71 anni, Nina Baldi, 9, e Elio Baldi, 5. Facciamo il giro lungo, tutti e tre."
+GENTE = (dict(nome="Renzo Baldi", eta="71", corto=True, quota="Da 70 anni in su: 6,00 €", taglia="XL"), dict(nome="Nina Baldi", eta="9", taglia="9-10 anni"), dict(nome="Elio Baldi", eta="5", taglia="5-6 anni"))
+s = pagina({}, {}, {})
+P.appena_aperto(s, "pc_browser_clicca", A, "(di: x)" * 6)
+s["elenchi_pc"], s["righe_pc"] = sola("5", "Scegli")["elenchi_pc"], sola("5", "Scegli")["righe_pc"]
+s["richiesta_intera"], chieste = VUOLE, []
+
+
+async def rilegge(n, a):
+    chieste.append((n, a.get("tutta")))
+    intera = pagina(*GENTE)
+    s["elenchi_pc"], s["righe_pc"], s["scelte_pc"] = intera["elenchi_pc"], intera["righe_pc"], intera["scelte_pc"]
+    return "ok"
+asyncio.run(P.tutta_la_pagina(s, "pc_browser_clicca", {**A, "nome": "Abbiamo letto il regolamento"}, rilegge))
+ver(chieste == [], "una casella non e' l'invio: non rilegge")
+asyncio.run(P.tutta_la_pagina(s, "pc_browser_clicca", A, rilegge))
+ver(chieste == [("pc_browser_elementi", True)], "prima di «Invia» rilegge il modulo intero", chieste)
+d = P.fermo(s, "pc_browser_clicca", A, E._elenco(s, "pc_browser_clicca", A), "Invia")
+passi = json.loads(re.search(r"pc_passi con (\{.*\})\n", d)[1])["passi"] if d else []
+ver([(x["numero"], x.get("testo") or x["nome"]) for x in passi] == [(15, "Giro lungo, 11 km"), (16, "Da 6 a 13 anni: 5,00 €"), (21, "Giro lungo, 11 km"), (22, "Fino a 5 anni: gratis")], "giro e quota della seconda e della terza persona, col giro che ha detto", passi)
+altra, chieste[:] = pagina({}), []
+asyncio.run(P.tutta_la_pagina(altra, "pc_browser_clicca", A, rilegge))
+ver(chieste == [], "un modulo di una persona sola non si rilegge")
+pr = spunte.pronta(("browser", "PC1", "1"), E._elenco(s, "pc_browser_clicca", A), "Invia", ["Giro corto, 4 km"], [])
+ver([x.get("numero") for x in json.loads(pr.partition(" con ")[2])["passi"]] == [14, 20, None], "tre scelte con lo stesso nome: i gesti pronti dicono il numero, e quella gia' scelta non si tocca", pr)
 fine()

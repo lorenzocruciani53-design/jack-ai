@@ -7406,6 +7406,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         argomenti = {k: v for k, v in argomenti.items() if k != "numero"}   # la pagina puo' essere cambiata: il pulsante si ritrova per nome
     if no := scelta_vecchia.niente_scelto(stato, nome, argomenti):
         return no + tornato
+    await piu_persone.tutta_la_pagina(stato, nome, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo))   # tre persone in un modulo: scorsa la pagina, le prime due non si vedevano piu'
     if no := gia_in_elenco.fermo(stato, nome, argomenti):   # sta per salvare una scheda nuova, e nell'elenco c'e' gia'
         return no + tornato
     if no := cambi_chiesti.fermo(stato, nome, argomenti, estranei.detto_da_lui(stato)):   # «la sabbia toglila», e nell'ordine ce ne sono ancora venti

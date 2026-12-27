@@ -376,7 +376,7 @@ _BASE_JS = r"""(() => {
 
   const elementi = (o) => {
     // tutta: per la guida, anche quello che sta dieci schermi piu' giu' o gia' passato: una pagina stretta e' una colonna sola, e lunghissima (inps.it, 27/12/2026)
-    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", intera = !!(cerca || o.tutta), fondo = intera ? Infinity : H * 3, cima = intera ? -Infinity : 0, lati = o.tutta ? diLato() : null;
+    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", intera = !!(cerca || o.tutta || o.sopra), fondo = intera ? Infinity : H * 3, cima = intera ? -Infinity : 0, lati = o.tutta ? diLato() : null;
     const scelti = [], visti = new Set(), scorrono = new Map();
     // Sopra la cima della pagina non si arriva nemmeno scorrendo: i «Salta al contenuto» che compaiono solo con la tastiera, le barre nascoste. Dentro un riquadro che scorre si'.
     const scorre = (x) => { if (!x || x === document.body || x === document.documentElement) return null; if (!scorrono.has(x)) scorrono.set(x, x.scrollTop > 0 ? true : getComputedStyle(x).position === "fixed" ? false : scorre(su(x))); return scorrono.get(x); };

@@ -284,7 +284,12 @@ def verita(stato: dict, risposta) -> str:
 def pronta(chi: tuple, elenco: dict, bottone: str, caselle, tendine) -> str:
     """Quando si sa che cosa manca: le caselle da cliccare, le voci da scegliere e il pulsante, in una chiamata sola."""
     tipi = {v[1]: v[0] for v in elenco.values() if v[0] in ("casella", "scelta")}
-    passi = [*({"fai": "clicca", "nome": f"{tipi.get(n, 'casella')}: {n}"} for n in caselle), *({"fai": "scrivi", "nome": f"menu a tendina: {n}", "testo": voce} for n, voce in tendine)]
+    def quali(nome: str, tipo: tuple) -> list[dict]:   # «Giro corto» c'e' tre volte, una per persona: senza il numero cliccava quello della prima, che era gia' a posto (27/12/2026)
+        nn = [n for n, v in elenco.items() if v[1] == nome and v[0] in tipo]
+        if len(nn) < 2 or tipo != ("scelta",):
+            return [{}]
+        return [{"numero": n} for n in nn if not str(elenco[n][2]).startswith("scelta")][:8] or [{}]
+    passi = [*({"fai": "clicca", **q, "nome": f"{tipi.get(n, 'casella')}: {n}"} for n in caselle for q in quali(n, (tipi.get(n, "casella"),))), *({"fai": "scrivi", "nome": f"menu a tendina: {n}", "testo": voce} for n, voce in tendine)]
     if not passi or not bottone:
         return ""
     return "pc_passi con " + json.dumps({"dove": "browser" if chi[0] == "browser" else "schermo", **({"mano": int(chi[2])} if chi[0] == "browser" and str(chi[2]).isdigit() else {}),

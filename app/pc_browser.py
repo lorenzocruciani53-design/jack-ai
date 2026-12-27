@@ -1216,9 +1216,9 @@ def _da_spuntare(r: dict, elementi: list[dict]) -> bool:
             and not any(e.get("t") == "casella" and pc_pagina.acceso(e) for e in elementi))
 
 
-def _leggi_pagina(m: dict, cerca: str = "", riquadri: list | None = None) -> dict:
+def _leggi_pagina(m: dict, cerca: str = "", riquadri: list | None = None, sopra: bool = False) -> dict:
     """Pulsanti, campi e avvisi della pagina e dei suoi riquadri. «dove» dice in quale riquadro sta ognuno."""
-    quali = {"cerca": cerca, **({"tutta": True} if m.get("guidata") else {})}   # la guida legge la pagina intera
+    quali = {"cerca": cerca, **({"tutta": True} if m.get("guidata") else {"sopra": True} if sopra else {})}   # la guida legge la pagina intera
     dati, robot = _js(m, chiama("elementi", quali)) or {}, []   # robot: per ogni «non sono un robot» della pagina il suo riquadro, o None se non c'e' niente da fare
     dati["elementi"], dati["riquadri"] = list(dati.get("elementi") or []), []
     alto, largo = float(dati.get("H") or 0) or 1e9, float(dati.get("W") or 0) or 1e9
@@ -1490,9 +1490,9 @@ def _vista(m: dict) -> list[dict]:
     return (m.get("vista") or {}).get("elementi") or []
 
 
-def _elenco(m: dict, cerca: str = "", dopo: bool = False, note: str = "", parole=()) -> str:
-    dati = _leggi_pagina(m, cerca)
-    if not cerca.strip():
+def _elenco(m: dict, cerca: str = "", dopo: bool = False, note: str = "", parole=(), sopra: bool = False) -> str:
+    dati = _leggi_pagina(m, cerca, sopra=sopra)   # sopra: anche quello che scorrendo e' uscito dalla cima, le prime due persone di un modulo per tre (27/12/2026)
+    if not cerca.strip() and not sopra:
         m["vista"] = dati
     return _mostra(m, dati, cerca, dopo, note=note, parole=parole)
 
@@ -3169,7 +3169,7 @@ def _azione(nome: str, m: dict, a: dict) -> dict:
     if nome == "elementi":
         cookie = _niente_cookie(m)
         pronti = [*([cookie] if cookie else []), *(_detto_scarico(s) for s in list(_STATO["cdp"].scaricati.values()) if s["stato"] != "inProgress" and not s.get("detto"))]
-        elenco = _elenco(m, str(a.get("cerca") or ""), note=f"({'; '.join(pronti)})" if pronti else "", parole=a.get("parole") or ())
+        elenco = _elenco(m, str(a.get("cerca") or ""), note=f"({'; '.join(pronti)})" if pronti else "", parole=a.get("parole") or (), sopra=bool(a.get("tutta")))
         # Solo i pulsanti non dicono com'e' andata: «Prenotazione ricevuta» non e' un pulsante (24/12/2026).
         return {"ok": True, "testo": elenco + (_si_legge(m, m["vista"], a, se_nuovo=True) if not str(a.get("cerca") or "").strip() else "")}
     if nome == "guarda":

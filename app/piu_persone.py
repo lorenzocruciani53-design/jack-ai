@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import elenco_visto, estranei, pc_pagina
+from . import elenco_visto, estranei, fine_lavoro, pc_pagina
 from .quale_riga import liscio
 
 _DI = re.compile(r"\(di: ([^()\n]{2,120}(?:\([^()\n]{0,60}\)[^()\n]{0,60})?)\)?")
@@ -120,6 +120,24 @@ def genitore_giusto(nome, testo, chiesto) -> str:
     return f"{m[2]} {tutti[1]}"
 
 
+async def tutta_la_pagina(stato: dict, nome: str, a: dict, fai) -> None:
+    """Riempito il modulo, la pagina e' scorsa in giu' e dell'elenco resta l'ultima persona: prima di mandarlo si rilegge intero, da soli. Alle altre due mancavano il giro e la quota, e nessuno lo diceva (AI vera, 27/12/2026)."""
+    chi = elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)
+    if nome != "pc_browser_clicca" or not fine_lavoro._CHIUDE.search(pc_pagina.nome_pulito(elenco_visto._senza_tipo(str(a.get("nome") or "")))) \
+            or not (dove := (stato.get("dove_pc") or {}).get(chi)) or (stato.get("moduli_di_piu") or {}).get(chi) != dove:
+        return
+    prima = (stato.get("elenchi_pc") or {}).get(chi)
+    await fai("pc_browser_elementi", {"mano": a.get("mano") or 1, "tutta": True, "spiegazione": "Rileggo il modulo prima di mandarlo"})
+    if not (stato.get("elenchi_pc") or {}).get(chi) and prima:
+        stato["elenchi_pc"][chi] = prima
+
+
+def _quale_giro(elenco: dict, giro: list[int], chiesto: str) -> int:
+    """«Facciamo il giro corto»: fra «Giro corto, 4 km» e «Giro lungo, 11 km» e' il primo dei due. Se non si capisce, il primo della fila."""
+    dette = [n for n in giro if len(p := re.findall(r"\w+", liscio(re.split(r"[,(:]", elenco[n][1])[0]))) and re.search(rf"\b{re.escape(' '.join(p))}\b", " ".join(re.findall(r"\w+", liscio(chiesto))))]
+    return dette[0] if len(dette) == 1 else giro[0]
+
+
 def _di_ognuno(elenco: dict, crude: dict, voci: dict, chiesto: str = "") -> list[tuple[str, list[str], list[dict]]]:
     """[(di chi, che cosa non va, i gesti da completare)]."""
     fuori = []
@@ -138,7 +156,8 @@ def _di_ognuno(elenco: dict, crude: dict, voci: dict, chiesto: str = "") -> list
                 continue
             if len(giro) >= 2 and not any(elenco[g][2] and not str(elenco[g][2]).startswith("non") for g in giro):
                 manca.append("uno fra " + ", ".join(f"«{elenco[g][1][:40]}» ({g})" for g in giro[:6]))
-                gesti.append({"fai": "spunta", "numero": giro[0], "nome": elenco[giro[0]][1]})
+                quale = _quale_giro(elenco, giro, chiesto)
+                gesti.append({"fai": "spunta", "numero": quale, "nome": elenco[quale][1]})
             giro = []
             if tipo in _CAMPI and not dentro and _SERVE.search(crude.get(n) or ""):
                 manca.append(f"«{nome[:50]}» ({n})")
@@ -177,7 +196,12 @@ def _pronti(nome: str, a: dict, elenco: dict, voci: dict, ognuno: list) -> tuple
 
 def appena_aperto(stato: dict, nome: str, a: dict, esito: str) -> str:
     """Il modulo di piu' persone e' appena comparso, tutto vuoto: la fila da completare arriva subito e non solo quando si prova a mandarlo (AI vera, 27/12/2026: davanti a diciotto caselle vuote ha risposto «ho finito»). "" = niente."""
-    if nome not in ("pc_browser_clicca", "pc_browser_apri", "pc_browser_scrivi", "pc_browser_elementi", "pc_clicca", "pc_elementi") or not isinstance(esito, str) or esito.count("(di: ") < 4 or stato.get("piu_persone_dette"):
+    if nome not in ("pc_browser_clicca", "pc_browser_apri", "pc_browser_scrivi", "pc_browser_elementi", "pc_clicca", "pc_elementi") or not isinstance(esito, str) or esito.count("(di: ") < 4:
+        return ""
+    if nome.startswith("pc_browser_") and len(gruppi(elenco_visto._elenco(stato, nome, a), elenco_visto.crude(stato, nome, a))) >= 2:
+        chi = elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)
+        stato.setdefault("moduli_di_piu", {})[chi] = (stato.get("dove_pc") or {}).get(chi)
+    if stato.get("piu_persone_dette"):
         return ""
     elenco, crude, voci = elenco_visto._elenco(stato, nome, a), elenco_visto.crude(stato, nome, a), elenco_visto.scelte(stato, nome, a)
     ognuno = _di_ognuno(elenco, crude, voci)
