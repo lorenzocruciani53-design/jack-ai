@@ -359,6 +359,56 @@ def di_chi_e_la_scheda_nata() -> None:
     ver(f.schede == [mia, sua] and "lasciata aperta" in r["testo"], "e nemmeno quella da cui l'ha aperta", (r, f.schede))
 
 
+def mentre_ci_scrive() -> None:
+    tasto, sempre, rimasta, vere = [0.0], [False], [], (mano._sente, mano._fermo_da, mano._utente_al_lavoro, mano.RIPOSO, mano.ATTESA)
+    mano._sente, mano._fermo_da, mano.RIPOSO = lambda: True, lambda: 0.0 if sempre[0] else time.time() - tasto[0], 0.8
+    mano._utente_al_lavoro = lambda: mano._fermo_da() < mano.RIPOSO
+
+    def scrive(testo: str, scheda: str) -> threading.Thread:
+        """L'utente scrive, una lettera alla volta: finiscono dov'e' il cursore."""
+        def vai() -> None:
+            for x in testo:
+                tasto[0] = time.time()
+                f.manda("Input.insertText", f.nella(scheda), text=x)
+                time.sleep(0.08)
+            rimasta.append(f.davanti == scheda)
+        filo = threading.Thread(target=vai)
+        tasto[0] = time.time()
+        filo.start()
+        return filo
+    try:
+        fai("apri", url=sito + "/modulo")
+        mia = f.davanti
+        f.batte("", "[aria-label=Note]", mia)
+        f.scrive = True
+        filo = scrive("un tavolo vicino alla finestra", mia)
+        r = fai("scrivi", nome="Citta", testo="Lisbona")
+        filo.join()
+        scritto = f.js("[...document.querySelectorAll('input')].map((e) => e.value).join('|')", mia)
+        ver(r["ok"] and scritto == "Lisbona|un tavolo vicino alla finestra", "l'utente scrive nella pagina: Jack aspetta che finisca, e le lettere non si mescolano", (r, scritto))
+        sua = f.apri(sito + "/posta")
+        for che, altro in (("clicca", {"nome": "Avanti"}), ("apri", {"url": sito + "/pagamento"})):
+            f.davanti = sua
+            nuova_richiesta()
+            rimasta.clear()
+            filo = scrive("fattura di dicembre", sua)
+            r = fai(che, **altro)
+            filo.join()
+            ver(r["ok"] and rimasta == [True] and f.davanti == mia, f"«{che}»: la pagina dove sta scrivendo non gli sparisce da davanti, e poi si va avanti", (r, rimasta, f.davanti == mia))
+        sempre[0], mano.ATTESA, m = True, 2, b._MANI["A/m1"]
+        dette = [fai("scorri", direzione="giu")]
+        f.scrive = False
+        dette.append(fai("scorri", direzione="su"))
+        f.scrive, f.sorda = True, ("scrive",)
+        dette.append(fai("scorri", direzione="giu"))
+        f.sorda, m["guidata"] = (), True
+        dette.append(fai("scorri", direzione="su"))
+        m["guidata"] = False
+        ver([r["ok"] for r in dette] == [False, True, True, True] and "non l'ha lasciato" in dette[0]["errore"], "aspetta solo li': non se scrive in chat, se la finestra non lo sa dire, o se segue la guida", dette)
+    finally:
+        mano._sente, mano._fermo_da, mano._utente_al_lavoro, mano.RIPOSO, mano.ATTESA = vere
+
+
 def il_secondo_sito_si_vede() -> None:
     nuova_richiesta()
     fai("apri", url=sito + "/modulo")
@@ -398,7 +448,7 @@ def in_tanti() -> None:
     ver(not m.get("di_prima"), "la guida accesa resta dov'e'", m)
 
 
-PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, il_secondo_sito_si_vede, in_tanti)
+PROVE = (carte_e_codici, chiusa_a_meta_lavoro, chiusa_fra_due_richieste, accesso_che_si_chiude, quella_che_ha_davanti, dopo_che_l_ha_usata, di_chi_e_la_scheda_nata, mentre_ci_scrive, il_secondo_sito_si_vede, in_tanti)
 
 eseguibile = b.trova_browser()
 if not eseguibile:

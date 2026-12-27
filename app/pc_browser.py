@@ -664,6 +664,7 @@ def _riprende(m: dict, azione: str) -> dict:
     if not davanti or davanti == m["target"]:
         return m
     if azione not in (*_GUARDANO, "guida"):
+        _prima()   # la sua pagina gli sparisce da davanti: non mentre ci sta scrivendo
         pannello.mostra(m["target"])
         return m
     with _LOCK:
@@ -2625,10 +2626,24 @@ def _in_primo_piano() -> bool:
         return True
 
 
+def _ci_scrive(m: dict | None):
+    """Nel pannello davanti c'e' sempre Jack, anche mentre l'utente scrive in chat: conta se ha la tastiera dentro la pagina della mano (senza mano: in quella che ha
+    davanti, che sta per cambiare), e lo sa la finestra. Lo si chiede due volte al secondo, non a ogni giro. Con la guida lavora lui: non si aspetta."""
+    detto, quando = False, -1.0
+
+    def scrive() -> bool:
+        nonlocal detto, quando
+        if time.monotonic() - quando > 0.5 and not (m and m.get("guidata")):
+            detto = pannello.scrive_l_utente(m["target"] if m else pannello.scheda_davanti(insieme.chat_adesso()))
+            quando = time.monotonic()
+        return detto
+    return scrive
+
+
 def _prima(m: dict | None = None) -> None:
     if cornice.fermato():
         raise Fermato()
-    mano.aspetta_squadra(_in_primo_piano)  # se l'utente sta usando proprio quella finestra le mani si fermano e le frecce spariscono
+    mano.aspetta_squadra(_ci_scrive(m) if _DOVE.get() else _in_primo_piano)  # se l'utente sta usando proprio quella finestra le mani si fermano e le frecce spariscono
     if m:
         m["ultimo"] = time.time()
 
