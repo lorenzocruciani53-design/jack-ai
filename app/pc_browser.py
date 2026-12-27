@@ -794,7 +794,8 @@ def _l_ha_usata(m: dict) -> bool:
                 if not r["padre"]:
                     raise
                 continue   # un riquadro che se n'e' appena andato
-            if any(not any(da - 0.1 <= dal / 1000 and al / 1000 <= a + 0.1 for da, a in pag["miei"]) for dal, al in gesti):
+            # I gesti di Jack la pagina li segna da 3 millesimi dopo l'ordine a 2 dopo la risposta (misurato): prima di quello c'era gia' l'utente.
+            if any(not any(da - 0.03 <= dal / 1000 and al / 1000 <= a + 0.1 for da, a in pag["miei"]) for dal, al in gesti):
                 return True
         return False
     except ErroreBrowser:   # non si lascia guardare: nel dubbio e' sua

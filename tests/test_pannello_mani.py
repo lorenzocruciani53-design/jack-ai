@@ -507,6 +507,8 @@ def dopo_che_l_ha_usata() -> None:
                 f.manda("Page.handleJavaScriptDialog", f.nella(mia), accept=False)
     mia, r = poi("/modulo", lambda: f.batte("Ciao Verdolini", "[aria-label=Note]"), ("scrivi", {"nome": "Citta", "testo": "Lisbona"}), ("clicca", {"nome": "Avanti"}))
     ver(len(f.schede) == 2 and f.js(ha_scritto, mia), "e anche se prima di aprire Jack ci ha scritto e cliccato", (r, f.schede))
+    mia, r = poi("/modulo", lambda: f.batte("Ciao Verdolini", "[aria-label=Note]"), ("scorri", {"direzione": "giu"}))
+    ver(len(f.schede) == 2 and f.js(ha_scritto, mia), "un gesto di Jack subito dopo non si prende quello che ha scritto l'utente un attimo prima", (r, f.schede))
     mia, r = poi("/entra", lambda: None, ("clicca", {"nome": "Elimina"}))
     ver(r["ok"] and f.schede == [mia], "la domanda aperta da un clic di Jack non e' dell'utente", (r, f.schede))
     da_capo()
