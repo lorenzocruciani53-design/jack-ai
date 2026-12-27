@@ -468,6 +468,20 @@ def dalla_testa(chiesto, file: list[str], sicuri: dict[str, str], testi: dict) -
     return fuori
 
 
+def gemelli(file: list[str], sicuri: dict[str, str], testi: dict) -> dict[str, str]:
+    """«mensa febbraio.pdf» in Ragazzi, e di «mensa ottobre.pdf» le letture non sono d'accordo: stessa intestazione, stesso nome a parte il mese (27/12/2026: finita in Salute). Va dove stanno tutte le sue gemelle; se le
+    gemelle stanno in posti diversi (una e' del 2025, una e' del marito) non si sa."""
+    def chi(f):
+        riga = next((r for x in str(testi.get(f) or "")[:1500].splitlines() if (r := " ".join(re.sub(r"^\[Foglio: [^\]]{1,60}\]|\d+", " ", x).strip(" \t|*#").lower().split()))), "")
+        nome = next((p for p in re.findall(r"[^\W\d_]+", f.rpartition(".")[0].lower()) if len(p) > 3), "")
+        return (riga, nome) if len(riga.split()) >= 2 and nome else None
+    dove: dict = {}
+    for f, c in sicuri.items():
+        if k := chi(f):
+            dove.setdefault(k, set()).add(c)
+    return {f: next(iter(dove[k])) for f in file if (k := chi(f)) and len(dove.get(k, ())) == 1 and next(iter(dove[k])) not in (RESTA, _NON_SO)}
+
+
 # ---- quando sta scritto dentro ai documenti, lo sa il codice
 
 # «Partecipante: Galli Denis», «Cliente: Edil Nord srl»
@@ -647,7 +661,7 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
     no = {f: c for f, c in no.items() if f in file} | {f: [] for f in file if f not in sicuri and f not in no}
     if no and sicuri:
         testi.update(await leggi([f for f in no if f not in testi]))
-        for f, c in dalla_testa(chiesto, list(no), sicuri, testi).items():
+        for f, c in {**gemelli(list(no), sicuri, testi), **dalla_testa(chiesto, list(no), sicuri, testi)}.items():
             sicuri[f] = c
             no.pop(f)
     if no and sicuri and len(no) <= INSIEME:

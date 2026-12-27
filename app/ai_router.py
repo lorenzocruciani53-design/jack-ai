@@ -33,6 +33,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import righe_numerate
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
@@ -5285,7 +5286,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi") or argomenti.get("che") == "guarda" else nome, argomenti, estranei.chiesto(stato)):
         return no
     if nome in (*_NOMI_FILE_PC, pronti_fogli.NOME):
-        esito = gia_nel_foglio.detto(stato, argomenti, await _esegui_file(stato, nome, argomenti))
+        esito = righe_numerate.dopo(stato, gia_nel_foglio.detto(stato, argomenti, await _esegui_file(stato, nome, argomenti)))
         fine_lavoro.file(stato, argomenti, esito)
         if programma := riga_aperta.e_il_programma(stato, argomenti, esito):   # «Mensa scolastica» cercato fra i file: e' la finestra aperta, e quello che ci sta dentro glielo fa vedere l'app
             if scrive := sotto_quale_scheda.da_un_file(stato, nome, argomenti):   # «cambia_testo» sul programma aperto: «Vita (cm) 78» e' scrivere 78 in «Vita (cm)» (26/12/2026)
@@ -5778,6 +5779,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if not pronto and (no := await _le_schede_accanto(stato, pc, "pc_foglio", a)):   # prima di dirgli «sono vuote»: i dati stanno nelle schede (27/12/2026: «e' gia' tutto scritto», e ne mancavano dieci)
             return no
         a, senza, no = await valori_mancanti.guarda(stato, a, estranei.intera(stato), del_foglio)
+        if no:
+            return no
+        in_piu += senza
+        a, senza, no = await righe_numerate.guarda(stato, a, estranei.intera(stato), del_foglio)   # gli alberi che c'erano gia', aggiunti un'altra volta (27/12/2026)
         if no:
             return no
         in_piu += senza

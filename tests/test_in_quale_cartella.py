@@ -307,4 +307,10 @@ v = Q.dalla_testa(NEG, ["c.xlsx", "d.docx", "e.pdf", "f.docx"], {"a.pdf": "Casa 
 ver(v == {"c.xlsx": "La Bottega di Ada", "e.pdf": "Casa Verdolini"}, "la prima riga dice di chi e'; un titolo e un saluto no", v)
 ver(Q.dalla_testa(NEG, ["c.xlsx"], {"a.pdf": "Casa Verdolini"}, CIMA) == {}, "un nome solo trovato cosi' non basta")
 ver(Q.dalla_testa("Le foto in Foto, i PDF in Carte", ["c.xlsx"], {"a.pdf": "Casa Verdolini", "b.jpg": "Galleria Ponente"}, CIMA) == {}, "senza «una cartella per ogni» non vale")
+# ---- le gemelle: stessa intestazione e stesso nome a parte il mese (27/12/2026)
+MENSA = "COMUNE DI VERDOLINI - Mensa scolastica\nRicevuta"
+T = {"mensa febbraio.pdf": MENSA, "mensa ottobre.pdf": MENSA + " di ottobre", "farmacia marzo.pdf": "Farmacia Verdolini\nScontrino", "farmacia maggio.pdf": "Farmacia Verdolini\nScontrino", "farmacia luglio.pdf": "Farmacia Verdolini\nx",
+     "tari.pdf": MENSA, "nota 2.pdf": "Fattura\nx", "nota 1.pdf": "Fattura\ny"}
+v = Q.gemelli(["mensa ottobre.pdf", "farmacia luglio.pdf", "tari.pdf", "nota 2.pdf"], {"mensa febbraio.pdf": "Ragazzi", "farmacia marzo.pdf": "Salute", "farmacia maggio.pdf": "Tommaso", "nota 1.pdf": "Casa"}, T)
+ver(v == {"mensa ottobre.pdf": "Ragazzi"}, "va dove sta la sua gemella; dove le gemelle sono divise, o il nome e' un altro, non si sa", v)
 fine()

@@ -680,9 +680,10 @@ def _non_detto(stato: dict, risposta: str) -> str:
 
 def _di_un_altro(stato: dict, risposta: str) -> str:
     """Il telefono o la data di uno detti accanto al nome di un altro."""
-    from . import colonna_si_no, del_gruppo, di_chi_e, righe_adatte   # solo qui: si appoggiano alle tappe
+    from . import colonna_si_no, del_gruppo, di_chi_e, righe_adatte, righe_numerate   # solo qui: si appoggiano alle tappe
     return (di_chi_e.nella_risposta(stato, risposta, estranei.intera(stato)) or del_gruppo.nella_risposta(stato, risposta, estranei.intera(stato))
-            or colonna_si_no.nella_risposta(stato, risposta, estranei.intera(stato)) or righe_adatte.nella_risposta(stato, risposta))
+            or colonna_si_no.nella_risposta(stato, risposta, estranei.intera(stato)) or righe_adatte.nella_risposta(stato, risposta)
+            or righe_numerate.nella_risposta(stato, risposta, estranei.intera(stato)))
 
 
 def _del_computer(stato: dict, risposta: str) -> str:
@@ -948,6 +949,10 @@ def la_verita(stato: dict, risposta: str) -> str:
             return risposta.rstrip() + "\n\n" + vero
     if stato.get("appunti_fuori") and (vero := appunti_interi.verita(stato, risposta)):
         return risposta.rstrip() + "\n\n" + vero
+    if stato.get("numerate"):
+        from . import righe_numerate
+        if vero := righe_numerate.verita(stato, risposta, estranei.intera(stato)):
+            return risposta.rstrip() + "\n\n" + vero
     if stato.get("righe_senza_posto") or stato.get("righe_di_troppo"):
         from . import una_riga_ognuno
         if vero := una_riga_ognuno.verita(stato, risposta):
