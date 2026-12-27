@@ -71,6 +71,7 @@ from . import ultime_novita  # «cosa c'e' di nuovo in Jack?»: le novita' vere,
 from . import progetti_soli  # il progetto di cui si parla si ricontrolla da solo, dopo
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
+from . import guida_chat  # «dove clicco?», «guidami»: in Jack Code glielo si fa vedere nella pagina vera, col riquadro sul pulsante
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import riassunto_chat as chat_lunghe  # le chat lunghe, e se dentro ci sono documenti o foto di chi scrive
 from . import file_promesso, team_stampe  # il file promesso e non fatto; le schede del Team in PDF
@@ -3221,6 +3222,18 @@ async def chat_completion(
     # Una chat temporanea e' privata come una col PIN, ma non apre le cose chiuse col PIN: quelle vogliono il PIN.
     apre_chiuse = conv_protetta and not temporanee.ADESSO.get()
     ripresa = tappe.riprende(rimaste, chiesto, {*tappe.PULSANTI, *(lingue.tr(prefs.get("lingua_app") or "it", p) for p in tappe.PULSANTI)})   # «continua»: da dove si era fermato
+    # «Dove clicco?», «guidami a cambiare la password su Netflix»: in Jack Code glielo si fa vedere nella pagina vera (guida_chat.py, 27/12/2026). Se invece vuole una
+    # spiegazione («come si fa a…»), da qui in poi si risponde come in una chat normale: cercando sul web, e senza toccare il suo computer.
+    guidata = guida_chat.Esito()
+    if (luogo_pc or progetto_codice) and domanda is None and not (image_data_url or video_frames or vocale or ripresa or _IN_LAVORO.get() or _MANO.get()):
+        guidata = await guida_chat.rispondi(chiesto, history, username, conv_id_corrente, luogo_pc, prefs, permessi_code.valido(modo_code), _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta))
+        if guidata.pronta:
+            if lettura_app:
+                lettura_app.cancel()
+            return guidata.pronta
+        if guidata.a_parole:
+            luogo_pc, progetto_codice, normale = None, "", True
+            significato = asyncio.create_task(_significato(chiesto)) if memoria_semantica.disponibile() else None
     # Siti, pagine, app e giochi: tre bozze da scegliere, e poi il lavoro con la sua scheda (opere.py). In una chat col PIN no: la
     # scheda si apre anche dagli avvisi e dalla pagina Credito, dove il PIN non c'e'.
     if normale and username and conv_id_corrente and not conv_protetta and domanda is None and not image_data_url and not video_frames:
@@ -3271,7 +3284,7 @@ async def chat_completion(
     previsioni, cielo_visto = asyncio.create_task(cielo.guarda(guarda, adesso_da_lui.date())) if guarda else None, ""
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) and not conti_comuni.gioco_dei_giorni(chiesto) else ""
-    certi += _RITARDO.get() if isinstance(user_message, str) else ""
+    certi += (_RITARDO.get() if isinstance(user_message, str) else "") + guidata.nota
     # Il prezzo al chilo, la benzina, la rata del mutuo, i voti, le equazioni: li fa il programma, l'AI li spiega (conti_comuni.py, 24/12/2026).
     if isinstance(user_message, str) and domanda is None and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += conti_comuni.accanto(chiesto, history)
@@ -3415,7 +3428,7 @@ async def chat_completion(
     # Lo stesso formato con ogni modello AI (formato.py). I pulsanti (suggerimento, scelta, quiz) solo nelle chat vere:
     # nei lavori in sottofondo, nei compiti a orario e tra le mani della squadra nessuno li disegna.
     in_chat = crediti.TIPO.get() in ("chat", "code") and not _IN_LAVORO.get() and not _MANO.get()
-    prompt_memoria += formato.istruzioni(vocale, pulsanti=in_chat, quiz=formato.vuole_un_quiz(chiesto, history))
+    prompt_memoria += formato.istruzioni(vocale, pulsanti=in_chat and not guidata.offri, quiz=formato.vuole_un_quiz(chiesto, history))
     if prefs.get("cerca_chat", True):
         chiave_utente = _chiave_memoria(username)
         simili = []
@@ -3785,7 +3798,7 @@ async def chat_completion(
         # Sul PC, in Jack Code e per un'azione sul PC no: li' i testi stanno nei file e nelle app vere.
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc or sul_fatto.get("pagamento") in pagamenti_detti.ORDINI else
                        testo_in_chat.solo_testo(chiesto, history)),
-        "media": [], "coda": [], "giri": 0,
+        "offri_guida": guidata.offri, "media": [], "coda": [], "giri": 0,
         "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
@@ -8624,7 +8637,8 @@ def _chiudi(stato: dict, testo: str) -> dict:
             allegati_pronti += f"\n\n![media]({percorso})"
     content = opere.RE_BLOCCO.sub("", content).rstrip() if stato.get("in_fondo") else content  # se l'AI ha provato a scriverla da se'
     allegati_pronti += "".join(f"\n\n{b}" for b in stato.get("in_fondo") or [])
-    content = risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti)))
+    content = passo_dopo.con_i_media(content, allegati_pronti)
+    content = guida_chat.col_pulsante(stato, content) if stato.get("offri_guida") else risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, content))
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])), "rileggi": None if voce else _da_rileggere(stato, content),
             "bozze": "" if voce else _con_le_bozze(stato, content),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),

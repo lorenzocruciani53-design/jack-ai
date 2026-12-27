@@ -245,6 +245,27 @@ def di_nome(nome: str) -> Strada:
     return next(s for s in STRADE if s.nome == nome)
 
 
+
+# Queste si fanno di sicuro in un sito, anche se non dice quale. Le parole da sole ingannano: «riparare il telefono», «scrivere una mail di lavoro», «la disdetta dell'affitto», «imparare una lingua».
+_MUTA = r"\b(?:cambi|modific|aggiorn|aggiung|mett|impost|attiv|disattiv|togl|rimuov|elimin|cancell|verific|conferm|spegn|blocc|gest|chang|updat|edit|add|remov|delet|turn|mud|alter)\w*"
+_CERTA = re.compile("|".join((
+    r"password|parola d'ordine|contrasena|mot de passe|passwort|\bsenha\b", r"(?:due|2) (?:passaggi|fattori|step)|\b[2m]fa\b|two.?(?:factor|step)|dos pasos", r"\bchiav[ei]\b.{0,14}\bapi\b|\bapi\b.{0,10}\b(?:key|token|chiav)|access token",
+    r"(?:foto|immagine|picture|photo|avatar)\b.{0,14}\b(?:profil|account)|\bavatar\b|profile (?:picture|photo)", r"\baccount\b", r"\b(?:elimin|cancell|disattiv|modific|cre|acced|entr)\w* .{0,14}\b(?:mio |nostro )?profilo$",
+    r"\b(?:abbonament\w*|subscription|membership|prova gratuita|free trial|suscripcion)\b(?!.{0,30}\b(?:palestra|affitto|tren[oi]|autobus|bus|metro|giornale|rivista|piscina|teatro|stadio|parcheggio)\b)", r"metod\w* di pagamento|payment method|metodo de pago",
+    _MUTA + r" .{0,14}(?:carta di credito|credit card)", r"\b(?:scaric|trov|ved|recuper|guard|consult|download|find|see|get|view)\w* .{0,14}\b(?:fattur|bollett|ricevut|invoice|receipt)", r"\b(?:fare|chieder\w*|richieder\w*|avvi\w+|inizi\w+) (?:un |il )?reso\b",
+    r"\b(?:tracci|segu|ved|controll|trov|annull|track|cancel)\w* .{0,16}\b(?:ordin[ei]|spedizion|pacc[oh]|orders?\b)", _MUTA + r" .{0,18}\b(?:e-?mail|indirizzo (?:di )?posta|correo)\b(?!.{0,4}\b(?:di|a|per|da)\b)", _MUTA + r" .{0,14}\bnumero di (?:telefono|cellulare)$",
+    _MUTA + r" .{0,14}\bindirizzo (?:di )?(?:spedizione|consegna|fatturazione)", r"\b(?:togl|disattiv|attiv|spegn|silenzi|blocc|turn|disabl|enabl|mut)\w* .{0,14}\bnotific", r"\bdisiscriv|unsubscrib|\b(?:annull|cancell|togl|disattiv)\w* .{0,22}\b(?:newsletter|email promozional)",
+    r"dispositiv\w+ (?:collegat|conness)|tutti i dispositiv", r"\b(?:cambi|mett|impost|pass|chang|switch)\w* .{0,14}\b(?:lingua|language|idioma|italiano)$", r"\btema (?:scuro|chiaro|notte)|modalita (?:scura|notte|chiara)|dark ?mode|sfondo (?:scuro|nero)|\bcambi\w* (?:il )?tema$",
+    r"\b(?:scaric|esport|download|export)\w* .{0,14}\b(?:i (?:miei|propri) dati|my data)", r"impostazioni .{0,14}privacy|chi puo vedere", r"\b(?:registrar(?:mi|si|ci)|registrazione|iscriver(?:mi|si|ci)|iscrizione)$|sign ?up|registrarse|s'inscrire",
+    r"\bdisconnett|log ?out|sign ?out|cerrar sesion|abmelden", r"\blog ?in\b|\bsign ?in\b|^(?:entrare|accedere)$|\b(?:entrare|acced\w+) .{0,20}\b(?:conto|sito|area (?:clienti|personale|riservata))\b|iniciar sesion|se connecter|anmelden|einloggen",
+    r"\b(?:contatt|parl|chiam|scriv)\w* .{0,14}\b(?:assistenza|servizio clienti|operatore)\b")), re.I)
+
+
+def certa(obiettivo: str) -> bool:
+    """Si fa di sicuro in un sito, anche se non ha detto quale: si puo' chiedere «su quale sito?»."""
+    return bool(_CERTA.search(piano(obiettivo)))
+
+
 def strada(obiettivo) -> Strada | None:
     t = piano(obiettivo)
     return next((s for s in STRADE if s.chiede.search(t)), None)

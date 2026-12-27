@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
-from . import gesti_delicati, pc_pagina
+from . import conoscenti, gesti_delicati, pc_pagina
 from . import guida_strade as strade
 from .guida_strade import piano
 
@@ -104,6 +104,9 @@ _PER_JACK = re.compile(r"(?i)^(?:tu\s+|me\s+l[aoei]\s+|mi\s+|la\s+|lo\s+)?(?:met
 _QUI = re.compile(r"\b(?:qui|qua|questa pagina|questo sito|in questa schermata|here|this page|aqu[ií]|ici|hier|aqui)\b", _I)
 _VEDE = re.compile(r"^(?:vedere|vedo|guardare|trovare|trovo|controllare|consultare|leggere|aprire|arrivare|andare|entrare in|sapere|visualizzare|see|view|find|check|open|ver|encontrar|voir|trouver|sehen|finden|abrir)\b", _I)
 _CERCA = re.compile(r"^(?:cercare|cerca|cerco|ricercare|search(?: for)?|look for|buscar|chercher|suchen(?: nach)?|procurar)\s+(?:(?:un|una|uno|dei|delle|degli|il|la|lo|le|i|a|an|the|un'|l')\s*)?(?P<che>.{2,60})$", _I)
+_SI_FA_LI = re.compile(r"^(?:cambi|modific|rinomin|attiv|disattiv|abilit|disabilit|aggiung|toglie|rimuov|elimin|cancell|caric|scaric|esport|import|condivid|invit|impost|colleg|scolleg|inseri|compil|invia|prenot|acquist|compra|registr|iscriv|"
+                       r"disiscriv|disdi|annull|pubblic|salva|conferm|sblocc|blocc|segnal|recuper|filtr)\w*\b", _I)   # quello che si fa in un sito
+_DEL_SUO = re.compile(r"\b(?:nel(?:la|l')?|del(?:la|l')?|al(?:la|l')?)\s*(?:mi[ao]|nostr[ao])\s+(?:app|applicazione|programma|progetto|gioco|sito|pagina)\b", _I)   # il programma che sta scrivendo lui
 _INFINITO = re.compile(r"^(?:\w+(?:are|ere|ire|rre|arsi|ersi|irsi|armi|ermi|irmi|arlo|arla|erlo|erla)|to\s+\w+)\b", _I)
 
 
@@ -120,6 +123,7 @@ class Richiesta:
     poi: str = ""           # «…e poi mettila nel progetto»: quello che deve fare Jack quando la guida e' finita
     seconda: str = ""       # «…e poi l'email»: un'altra cosa da far vedere, subito dopo
     forse: bool = False     # «fammi vedere come si fa il login»: lo direbbe anche di un programma che sta scrivendo
+    se_ne_parla: bool = False  # «mostrami come si prenota una visita»: solo se la pagina davanti parla di quello
 
 
 def _via(testo: str, *pezzi: tuple[int, int]) -> str:
@@ -196,7 +200,7 @@ def _capita(t: str, forti: list, medie: list, come) -> Richiesta | None:
         pezzi = [p for p in forti if not any(q != p and q[0] <= p[0] and p[1] <= q[1] for q in forti)]
     ob = pulito(_via(t, *dict.fromkeys(pezzi), *([posto] if posto else [])))
     conosciuta, di_sito = strade.strada(ob), bool(_DI_SITO.search(ob))
-    if _ALTROVE.search(_via(t, posto) if posto and url else t) and not (url and conosciuta and not re.search(r"(?i)\b(?:nel|del|dal) (?:codice|file)\b", t)):
+    if _ALTROVE.search(_via(t, posto) if posto and url else t) and not (url and conosciuta and not re.search(r"(?i)\b(?:nel|del|dal) (?:codice|file)\b|\b(?:con|in|da|via) (?:python|git|powershell|terminale|javascript|node|uno script|riga di comando|un comando)\b", t)):
         return None
     if (_DOCUMENTO.search(t) or _DA_COSTRUIRE.search(t)) and not (url or cerca):
         return None
@@ -204,16 +208,19 @@ def _capita(t: str, forti: list, medie: list, come) -> Richiesta | None:
         return Richiesta("offri", ob, nome, url) if url and (conosciuta or di_sito) else None
     if url:
         return Richiesta("guida" if ob else "cosa", ob, nome, url)
-    if cerca and (conosciuta or di_sito):
+    certa, li = strade.certa(ob), bool(_SI_FA_LI.match(ob))
+    if cerca and (certa or li) and not (re.match(r"(?i)d[ia]\b", t[posto[0]:]) and nome.split()[0].lower() in conoscenti.NOMI):   # «il numero di Marta Verdolini»: il nome di una persona non si cerca sul web
         return Richiesta("guida", ob, nome, "", cerca)
     if medie:
-        return Richiesta("guida", ob, se_aperta=True, forse=True) if conosciuta or di_sito or _QUI.search(t) else None
+        return Richiesta("guida", ob, se_aperta=True, forse=True, se_ne_parla=not (certa or _QUI.search(t))) if certa or li or _QUI.search(t) else None
     chiama_solo = re.search(r"(?i)guid|accompagn|segui|aiut", t[pezzi[0][0]:pezzi[0][1]])
     if not chiama_solo:   # «dove clicco?», «quale pulsante premo per salvare?»: parla di quello che ha davanti
         return Richiesta("guida" if ob else "cosa", ob, se_aperta=True)
-    if conosciuta or di_sito:
+    if certa and not _DEL_SUO.search(t):
         return Richiesta("guida", ob)
-    return Richiesta("guida" if ob else "cosa", ob, se_aperta=True) if not ob or _QUI.search(t) else None
+    if not ob or _QUI.search(t):
+        return Richiesta("guida" if ob else "cosa", ob, se_aperta=True)
+    return Richiesta("guida", ob, se_aperta=True, forse=True) if li and not re.search(r"(?i)\b(?:desktop|cartell[ae]|cestino|disco|hard disk|chiavetta)\b", t) else None   # «guidami a cambiare il nome del gruppo»: solo se davanti ha un sito
 
 
 # ------------------------------------------------------------------ la pagina, vista da qui
@@ -552,6 +559,13 @@ def _radici(testo: str) -> tuple[set[str], set[str]]:
     return cose, verbi
 
 
+def ne_parla(vista: Vista, obiettivo: str) -> bool:
+    """La pagina davanti c'entra con quello che vuole fare?"""
+    cose = {c[:5] for c in _radici(obiettivo)[0]}
+    dette = piano(" ".join([vista.titolo, str(vista.pagina.get("testo") or ""), *(x for _n, v in vista.voci for x in (str(v.get("n") or ""), str(v.get("l") or ""), str(v.get("g") or "")))]))
+    return any(re.search(rf"\b{re.escape(c)}", dette) for c in cose)
+
+
 def somiglia(obiettivo: str, v: dict) -> float:
     """Quanto il nome di una cosa dice proprio l'obiettivo: 1 = ci sono tutte le sue parole."""
     cose, verbi = _radici(obiettivo)
@@ -570,6 +584,7 @@ def somiglia(obiettivo: str, v: dict) -> float:
 
 
 # ------------------------------------------------------------------ la guida
+_RISULTATI = re.compile(r"(?i)https?://(?:[\w-]+\.)*(?:duckduckgo|bing|ecosia|google|yahoo|qwant|startpage)\.[a-z.]+/[^#]*[?&][qp]=")   # una pagina di risultati di ricerca
 _IN_CORSO: dict[tuple, "Guida"] = {}     # (utente, chat) -> quella che si sta seguendo adesso
 _SOSPESE: dict[tuple, tuple] = {}        # (utente, chat) -> (quando, che cosa si aspetta, richiesta, guida, i pulsanti sotto la risposta)
 
@@ -1351,6 +1366,8 @@ class Guida:
     async def _si_parte(self) -> Vista | Fine:
         """Dalla pagina che ha davanti, se e' gia' quella del sito che ha detto; se no si apre il sito."""
         dove, vista = self.r.url or self.r.cerca, Vista(self.gia_vista) if self.gia_vista else None
+        if vista and self.r.modo != "guida" and self.r.cerca and _RISULTATI.match(vista.url):   # davanti ha ancora i risultati della ricerca: li' ci sono anche i siti che si fingono quello giusto
+            return Fine(self.dice("quale sito", self.r.sito or self.r.url, self.mani.tr(RIPRENDI)), riprende=True)
         if self.r.modo != "guida" or not dove:   # si riprende da dov'era: se intanto quella pagina l'ha chiusa, si riapre
             return vista or (await self._apri(self.torna_a or dove) if self.torna_a or dove else await self.guarda())
         ospite = lambda u: (urlsplit(u).hostname or "").removeprefix("www.")  # noqa: E731

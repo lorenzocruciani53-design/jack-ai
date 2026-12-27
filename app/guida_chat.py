@@ -136,9 +136,9 @@ def _mani(stato: dict, pc: dict, modo: str, lingua: str) -> "guida.Mani":
 
 
 # ------------------------------------------------------------------ la risposta
-async def rispondi(chiesto, history: list[dict], username: str, conv_id: str, luogo_pc: dict | None, prefs: dict, modo: str, vocale: bool, chi=None) -> Esito:
+async def rispondi(chiesto, history: list[dict], username: str, conv_id: str, luogo_pc: dict | None, prefs: dict, modo: str, chi=None) -> Esito:
     """La guida, se e' quello che ha chiesto. Un Esito vuoto = non c'entra: si va avanti come sempre."""
-    if vocale or not isinstance(chiesto, str) or not (username and conv_id):
+    if not isinstance(chiesto, str) or not (username and conv_id):
         return Esito()
     chiave = (username, conv_id)
     r = capita(chiave, chiesto, history)
@@ -159,6 +159,8 @@ async def rispondi(chiesto, history: list[dict], username: str, conv_id: str, lu
         return detta(dice("truffa"))
     if r.modo == "dopo":
         return detta(dice("dopo", lingue.tr(lingua, guida.RIPRENDI)))
+    if r.modo in ("riprendi", "proviamo") and not r.obiettivo and not guida.di_prima(chiave):   # il server e' ripartito, e in chat non c'e' piu' niente da cui capirlo
+        return detta(dice("niente da riprendere"))
     stato["pc_utente"] = await asyncio.to_thread(ar._pc_dell_utente, username)
     pc, perche = _dove(stato)
     if r.modo == "offri":   # la risposta di sempre; il pulsante solo se poi si puo' far vedere davvero
@@ -180,6 +182,9 @@ async def rispondi(chiesto, history: list[dict], username: str, conv_id: str, lu
     if not aperta or not re.match(r"(?i)(?:https?|file):", aperta.url):
         pagina = aperta = None
     if r.se_aperta and (not aperta or r.forse and re.match(r"(?i)file:|https?://(?:localhost|127\.|\[::1\]|[\w.-]+\.localhost)", aperta.url)):   # il programma che stanno scrivendo: ne parla l'AI
+        await _via(mani)
+        return Esito()
+    if r.se_ne_parla and not guida.ne_parla(aperta, r.obiettivo):   # «mostrami come si cambia una gomma», e davanti ha Netflix
         await _via(mani)
         return Esito()
     if not aperta and not (r.url or r.cerca or prima):

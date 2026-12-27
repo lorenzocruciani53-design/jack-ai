@@ -17,7 +17,8 @@ for riga in (ROOT / ".env").read_text(encoding="utf-8").splitlines() if (ROOT / 
         os.environ[riga.split("=", 1)[0].strip()] = ""
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1")
 
-from app import guida as G, guida_strade as S, lingue  # noqa: E402
+from app import guida as G, guida_strade as S  # noqa: E402
+from sito_guida import MENU, NEGOZIO, Sito, campo, cosa, link, puls, scegli  # noqa: E402
 
 esiti = []
 
@@ -55,6 +56,8 @@ quale pulsante devo premere per salvare?|salvare
 dove clicco per esportare i dati?|esportare i dati
 fammi vedere dove cliccare|
 non trovo dove cambiare la lingua|cambiare la lingua
+guidami a cambiare il nome del gruppo|cambiare il nome del gruppo
+mi guidi ad aggiungere un collaboratore?|aggiungere un collaboratore
 guidami|"""
 COL_PULSANTE = """come si fa a cambiare la password di Netflix?|cambiare la password|Netflix
 dove trovo le fatture su Enel?|fatture|Enel
@@ -77,6 +80,30 @@ che tasto premo sulla lavatrice?
 quale pulsante devo premere sul telecomando per cambiare canale
 dove clicco in Excel per fare la somma?
 guidami a creare una pagina di login
+guidami a scrivere un tema sulla Rivoluzione francese
+guidami a fare la carbonara
+guidami ad aggiungere una funzione al codice
+guidami a cambiare la gomma della macchina
+guidami a spostare un mobile senza rovinare il pavimento
+guidami a stampare un file pdf
+guidami a trovare un lavoro
+guidami a pagare meno tasse
+guidami a fare la carta dei vini
+guidami a riparare il telefono
+guidami a scrivere una email di lavoro
+guidami a rispondere alla mail di Marta Verdolini
+guidami a contattare un avvocato
+guidami a imparare una lingua
+guidami a mettere in ordine l'armadio
+guidami a scrivere una fattura
+guidami a scrivere la disdetta dell'affitto
+guidami a entrare in forma
+guidami a uscire da questa situazione
+guidami a scegliere la lingua da studiare
+guidami a mettere il tema scuro nella mia app
+guidami a scaricare un file da github con python
+guidami a cancellare i file doppi dal desktop
+guidami a scrivere il numero di Marta Verdolini
 mostrami quale file hai modificato
 apri Netflix
 cambia la password di Netflix
@@ -107,6 +134,10 @@ for riga in COL_PULSANTE.splitlines():
     la_frase(*(lambda t, o, s: (t, ("offri",), o, s, False))(*riga.split("|")))
 sbagliate = [t for t in MAI.splitlines() if G.chiede(t)]
 ver(not sbagliate, "le frasi che ci somigliano non la fanno partire", sbagliate)
+r = G.chiede("guidami a cambiare il numero di Marta Verdolini")
+ver(not r or not r.cerca, "il nome di una persona non si cerca mai sul web", r)
+r = G.chiede("mostrami come si prenota una visita")
+ver(r and r.se_ne_parla and G.ne_parla(G.Vista({"titolo": "CUP - Prenotazione visite", "voci": {}}), r.obiettivo) and not G.ne_parla(G.Vista({"titolo": "Netflix", "voci": {}}), r.obiettivo), "«mostrami come si prenota una visita»: solo se la pagina davanti ne parla", r)
 for t in ("mi ha chiamato la banca e mi dice di cambiare la password, guidami", "c'è un tecnico al telefono che mi chiede di entrare nel conto, mostrami dove cliccare"):
     ver((r := G.chiede(t)) and r.modo == "truffa", f"chi chiama e fa cliccare: «{t}»", r)
 ver((r := G.chiede("ho chiamato io la banca e devo cambiare la password su Revolut, guidami")) and r.modo == "guida", "se ha chiamato lui, la guida parte", r)
@@ -132,169 +163,6 @@ G.sospendi(UTENTE, "cosa", G.Richiesta("cosa", se_aperta=True))
 ver((r := G.riprendi(UTENTE, "cambiare la foto del profilo")) and r.modo == "guida" and r.obiettivo == "cambiare la foto del profilo", "«Che cosa vuoi fare?» «cambiare la foto del profilo»", r)
 ver(G.riprendi(("altro", "c9"), "Riprendi la guida").modo == "riprendi", "«Riprendi la guida» senza niente da riprendere: si dice")
 
-
-# ------------------------------------------------------------------ un sito finto
-def cosa(t, n, s="", **altro):
-    return {"t": t, "n": n, "s": s, **altro}
-
-
-def link(n, s="", **k):
-    return cosa("link", n, s, **k)
-
-
-def puls(n, s="", **k):
-    return cosa("pulsante", n, s, **k)
-
-
-def campo(n, s="", **k):
-    return cosa("campo di testo", n, s, **k)
-
-
-class Sito:
-    """Pagine fatte di cose da toccare, e un utente che fa quello che gli si indica (o altro: «utente» dice che cosa, passo per passo).
-    scrive: {passo: [quello che scrive in chat mentre quel passo aspetta]}; le risposte finiscono in «dette»."""
-
-    def __init__(self, pagine, inizio, ai=(), utente=None, apri="", scrive=None):
-        self.scrive, self.dette, self.parola = dict(scrive or {}), [], None
-        self.pagine, self.adesso, self.risposte, self.utente, self.apre = pagine, inizio, list(ai), dict(utente or {}), apri
-        self.visti, self.usati, self.chieste, self.aperti, self.fatti, self.riempiti, self.righe = [], [], [], [], [], set(), []
-        self.ora, self.poi, self.spuntate, self.dopo = None, [], set(), {}
-
-    # la pagina com'e' adesso
-    def pagina(self):
-        p = self.pagine[self.adesso]
-        voci = {}
-        for i, v in enumerate(p["voci"], 1):
-            v = dict(v)
-            if (self.adesso, v["n"]) in self.riempiti:
-                v["s"] = ", ".join(x for x in (v["s"].replace("obbligatorio", "").strip(", "), "gia' riempito") if x)
-            if (self.adesso, v["n"]) in self.spuntate:
-                v["s"] = "spuntata"
-            voci[str(i)] = v
-        return {"titolo": p.get("titolo", self.adesso), "url": p.get("url", f"https://www.verdolini.it/{self.adesso}"), "davanti": p.get("davanti", ""), "avvisi": p.get("avvisi", []), "verifica": p.get("verifica", 0),
-                "elenco": "", "altri": 0, "voci": voci, "testo": "", "tela": p.get("tela", False), "pdf": False}
-
-    def _nome(self, a):
-        voci = self.pagina()["voci"]
-        if a.get("numero") and (v := voci.get(str(a["numero"]))) and (not a.get("nome") or v["n"] == a["nome"]):
-            return v["n"]
-        return next((v["n"] for v in voci.values() if v["n"] == a.get("nome")), None)
-
-    async def usa(self, che, **a):
-        await asyncio.sleep(0)
-        self.usati.append((che, a))
-        if che == "vedi":
-            return {"ok": True, "esito": "vista", "pagina": self.pagina()} if self.adesso else {"ok": False, "errore": "La finestra della mano 1 non è aperta"}
-        if che == "detto":
-            self.parola = a["parola"]
-        if che != "passo":
-            return {"ok": True, "esito": che}
-        if a.get("ancora"):
-            a, self.ora = self.ora or a, None
-        self.visti.append(a)
-        for frase in self.scrive.pop(len(self.visti), ()):   # il passo aspetta, e intanto lui scrive in chat
-            self.dette.append(await self.g.detto(frase))
-        if self.parola and (parola := self.parola) and not (setattr(self, "parola", None)) and parola != "fatto":
-            return {"ok": True, "esito": parola, "altra": False, "cambi": [], "pagina": self.pagina()}
-        return self._fa(a, len(self.visti))
-
-    def _fa(self, a, quale):
-        fa = self.utente.pop(quale, None)
-        if callable(fa):
-            fa = fa(a)
-        if isinstance(fa, dict):
-            if fa.get("va"):
-                self.adesso = fa.pop("va")
-            return {"ok": True, "altra": False, "cambi": [], "pagina": self.pagina(), **fa}
-        if a.get("numeri") or a["fai"] == "tu":
-            self.adesso = self.pagine[self.adesso]["va"]["*"]
-            return {"ok": True, "esito": "fatto", "altra": True, "cambi": [], "pagina": self.pagina()}
-        nome = self._nome(a)
-        if nome is None and a["fai"] != "guarda":
-            return {"ok": False, "errore": "La pagina è cambiata e quella cosa non c'è più."}
-        prima, cambi = self.adesso, []
-        if a["fai"] in ("scrivi", "scegli"):
-            self.riempiti.add((self.adesso, nome))
-        if a["fai"] == "spunta":
-            self.spuntate.add((self.adesso, nome))
-        va = self.pagine[self.adesso].get("va", {}).get(nome) if a["fai"] not in ("scrivi",) or a.get("invio") else None
-        if callable(va):
-            va = va(self)
-        if isinstance(va, tuple):
-            va, cambi = va
-        self.adesso = va or self.adesso
-        altra, pagina = self.adesso != prima and not self.pagine[self.adesso].get("stessa"), self.pagina()
-        r = {"ok": True, "esito": "fatto", "altra": altra, "cambi": cambi, "pagina": pagina}
-        if a["fai"] == "clicca" and self.adesso == prima and not cambi:
-            return {**r, "vuoto": True}
-        poi = a.get("poi") or []
-        for i, p in enumerate(poi, 1):   # come sul PC: il primo dei passi gia' scritti, se in questa pagina ce n'e' uno solo che si chiama cosi'
-            stessi = [v for v in pagina["voci"].values() if v["n"].lower() == p["nome"].lower() and "spento" not in v["s"]]
-            if len(stessi) != 1:
-                break
-            if p["fai"] == "scrivi" and "gia' riempito" in stessi[0]["s"]:
-                continue
-            self.ora = {**p, "poi": poi[i:]}
-            return {**r, "avanti": i}
-        return r
-
-    async def apri(self, dove):
-        self.aperti.append(dove)
-        if self.apre and dove not in self.pagine:
-            self.adesso = self.apre
-        else:
-            self.adesso = next((k for k, p in self.pagine.items() if p.get("url", f"https://www.verdolini.it/{k}") == dove), self.adesso)
-        return ""
-
-    async def fallo(self, p):
-        self.fatti.append(p.nome)
-        r = self._fa({"numero": p.numero, "nome": p.nome, "fai": p.fai}, -1)
-        return "" if r.get("ok") else r["errore"]
-
-    async def ai(self, messaggi):
-        self.chieste.append(messaggi)
-        r = self.risposte.pop(0) if self.risposte else ""
-        r = r(messaggi[1]["content"]) if callable(r) else r
-        return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
-
-    def guida(self, testo, lingua="it", **altro):
-        r = testo if isinstance(testo, G.Richiesta) else G.chiede(testo)
-        mani = G.Mani(self.usa, self.apri, self.fallo, self.ai, self.righe.append, lambda frase, *v: lingue.tr(lingua, frase, *v))
-        self.g = G.Guida(mani, r, lingua, ("prova", "c"), **altro)
-        self.fine = asyncio.run(asyncio.wait_for(self.g.fai(), 20))
-        return self.fine
-
-    def grandi(self):
-        return [a.get("testo") for a in self.visti]
-
-
-def scegli(nome, **altro):
-    """L'AI che sceglie quella cosa, col numero che ha nell'elenco."""
-    def r(domanda):
-        n = next((x.split(".")[0] for x in domanda.split("ELENCO:\n")[-1].splitlines() if x.split(". ", 1)[-1].startswith(nome)), "0")
-        return {"numero": int(n), "nome": nome, "perche": "", "poi": [], "sicuro": True, **altro}
-    return r
-
-
-MENU = [link("Home"), link("Assistenza"), link("Chi siamo")]
-NEGOZIO = {
-    "inizio": {"titolo": "Verdolini", "voci": [*MENU, link("Prezzi"), puls("Accedi", dove="in alto a destra")], "va": {"Accedi": "accesso", "Prezzi": "prezzi"}},
-    "prezzi": {"titolo": "Prezzi - Verdolini", "voci": [link("Home"), puls("Abbonati ora")]},
-    "accesso": {"titolo": "Accedi", "url": "https://www.verdolini.it/login", "voci": [campo("Email", a="email"), campo("Password", p=True, a="current-password"), puls("Accedi"), link("Password dimenticata?"), link("Registrati")],
-                "va": {"Accedi": "dentro", "Password dimenticata?": "recupero", "Registrati": "iscrizione"}},
-    "recupero": {"titolo": "Recupera la password", "url": "https://www.verdolini.it/recupera", "voci": [campo("Email", a="email"), puls("Invia")], "va": {"Invia": ("recupero", ["si legge in piu': «Ti abbiamo inviato un link per reimpostare la password»"])}},
-    "iscrizione": {"titolo": "Registrati", "url": "https://www.verdolini.it/registrati", "va": {"Crea account": ("dentro", ["la pagina avvisa: «Account creato con successo»"])},
-                   "voci": [campo("Nome", "obbligatorio", a="given-name"), campo("Email", "obbligatorio", a="email"), campo("Password", p=True, a="new-password"), campo("Conferma password", p=True, a="new-password"),
-                            cosa("casella", "Accetto i termini e le condizioni", "non spuntata, obbligatorio"), puls("Continua con Google"), puls("Crea account")]},
-    "dentro": {"titolo": "Verdolini", "voci": [*MENU, puls("Open user menu", icona=True, dove="in alto a destra")], "va": {"Open user menu": "menu"}},
-    "menu": {"titolo": "Verdolini", "stessa": True, "url": "https://www.verdolini.it/dentro", "voci": [*MENU, puls("Open user menu", "aperto", icona=True), cosa("voce di menu", "Il mio account"), cosa("voce di menu", "Esci")], "va": {"Il mio account": "account"}},
-    "account": {"titolo": "Il mio account", "voci": [link("Sicurezza"), link("Fatture"), link("Il mio abbonamento"), link("Esci")], "va": {"Sicurezza": "sicurezza", "Fatture": "fatture", "Il mio abbonamento": "abbonamento"}},
-    "fatture": {"titolo": "Le tue fatture | Verdolini", "voci": [link("Scarica", g="Fattura di marzo"), link("Scarica", g="Fattura di aprile"), link("Esci")]},
-    "sicurezza": {"titolo": "Sicurezza", "voci": [puls("Cambia password"), link("Esci")], "va": {"Cambia password": "cambio"}},
-    "cambio": {"titolo": "Cambia password", "voci": [campo("Password attuale", "obbligatorio", p=True), campo("Nuova password", "obbligatorio", p=True), campo("Conferma nuova password", "obbligatorio", p=True), puls("Salva"), link("Esci")],
-               "va": {"Salva": ("cambio", ["la pagina avvisa: «Password aggiornata»"])}},
-    "abbonamento": {"titolo": "Il mio abbonamento", "voci": [puls("Disdici abbonamento"), puls("Passa a Pro"), link("Esci")], "va": {"Disdici abbonamento": ("abbonamento", ["si legge in piu': «Il tuo abbonamento è stato disdetto»"])}},
-}
 
 # La strada intera, senza nessuna AI: accesso, menu, impostazioni, modulo, conferma.
 s = Sito(NEGOZIO, "", apri="inizio")
