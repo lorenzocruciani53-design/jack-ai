@@ -131,6 +131,31 @@ for strano in ({"numero": "sei"}, {"numero": -3}, {"numero": 6, "nome": None}, {
 ver(True, "dati strani: non cade")
 molte = vista(*((f"/p{i}", {1: f"link: Cosa {i}"}) for i in range(40)))
 ver(len(next(iter(molte["pagine_link"].values()))) == E.PAGINE, "si ricorda solo delle ultime pagine")
+# ---- un campo che sta in una pagina gia' vista: ci torna l'app (AI vera, 27/12/2026)
+QUOTE = {1: "link: I percorsi", 2: "link: Iscriviti"}
+MODULO = {1: "link: I percorsi", 2: "link: Iscriviti", 6: "menu a tendina: In quanti siete? (contiene «1») (si sceglie tra: 2, 3, 4)", 7: "campo di testo: Cognome", 8: "casella: Novità per email", 9: "pulsante: Invia l'iscrizione"}
+q = vista(("/iscriviti", MODULO), ("/quote", QUOTE))
+c = E.dove(q, "pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "menu a tendina: In quanti siete? (contiene «1») (si sceglie tra: 2, 3, 4)", "voce": "3"})
+ver(c and c[0] == CASA + "/iscriviti" and c[1] == {"mano": 1, "nome": "In quanti siete?", "voce": "3"}, "la tendina, con la voce da scegliere", c)
+c = E.dove(q, "pc_browser_scrivi", {"mano": 1, "nome": "campo di testo: Cognome", "testo": "Bassi"})
+ver(c and c[0] == CASA + "/iscriviti" and c[1]["testo"] == "Bassi" and "numero" not in c[1], "il campo, col testo da scrivere", c)
+ver(E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "Novità per email"}) is None and E.dove(q, "pc_browser_clicca", {"mano": 1, "nome": "Invia l'iscrizione"}) is None, "una casella o l'invio da soli: no")
+ver(E.torna(q, None, {"fai": "scrivi", "nome": "Cognome", "testo": "Bassi"})[0] == CASA + "/iscriviti" and E.torna(q, 1, {"nome": "Iscriviti"}) is None and E.torna(q, 1, {"nome": "Boh"}) is None, "una fila torna alla pagina del suo primo gesto")
+pieno = vista(("/iscriviti", MODULO), ("/ordina", {1: "campo di testo: Nome (contiene «Rita Bassi»)", 2: "pulsante: Invia"}), scritti=["Rita Bassi"])
+ver(E.torna(pieno, 1, {"nome": "Cognome"}) is None and E.dove(pieno, "pc_browser_scrivi", {"mano": 1, "nome": "Cognome", "testo": "x"}) is None, "con un modulo a meta' davanti no")
+for strano in (None, 7, "", [], {}):
+    E.torna(q, strano, {"nome": strano})
+import asyncio  # noqa: E402
+
+from app import passi_pc as PP  # noqa: E402
+gesti = []
+
+
+async def uno(stato, nome, a):
+    gesti.append((nome, a.get("url") or a.get("nome")))
+    return "Browser di Jack, mano 1: «Negozio» (" + CASA + "/iscriviti). Scritto."
+esito = asyncio.run(PP.esegui(q, {"dove": "browser", "mano": 1, "passi": [{"fai": "scrivi", "nome": "Cognome", "testo": "Bassi"}]}, uno))
+ver([g[0] for g in gesti] == ["pc_browser_apri", "pc_browser_scrivi"] and gesti[0][1] == CASA + "/iscriviti" and "ci sono tornato io" in esito, "la fila: prima la pagina, poi il gesto", (gesti, esito[:300]))
 t0 = time.process_time()
 grande = vista(("/tutto", {n: f"link: Attrezzo da giardino numero {n}" for n in range(1, 1500)}), ("/altra", {1: "link: Home"}))
 for _ in range(5):

@@ -76,9 +76,13 @@ def _inventato(stato: dict, url: str) -> bool:
 
 def dove(stato: dict, nome: str, a: dict) -> tuple[str, dict, str] | None:
     """(la pagina dove tornare, "" se e' gia' davanti; il link da cliccare; che cosa dire all'AI). None = si fa quello che ha chiesto."""
-    if not isinstance(a, dict) or a.get("serie") or nome not in ("pc_browser_clicca", "pc_browser_apri") or not stato.get("pagine_link"):
+    if not isinstance(a, dict) or a.get("serie") or nome not in ("pc_browser_clicca", "pc_browser_apri", "pc_browser_scrivi") or not stato.get("pagine_link"):
         return None
     chi = _chi(stato, a)
+    if campo := _un_campo(stato, chi, nome, a):
+        return campo
+    if nome == "pc_browser_scrivi":
+        return None
     if nome == "pc_browser_clicca" and (stato.get("moduli_a_meta") or {}).get(str(a.get("mano") or 1)):   # qui c'e' una spunta non ancora salvata
         return None
     trovato = _dal_numero(stato, chi, a) or _dal_nome(stato, chi, a) if nome == "pc_browser_clicca" else _dall_etichetta(stato, chi, a) or _dall_indirizzo(stato, chi, a)
@@ -88,6 +92,29 @@ def dove(stato: dict, nome: str, a: dict) -> tuple[str, dict, str] | None:
     if voce["t"] == "scelta":
         return pagina, {**{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione")}, "mano": a.get("mano") or 1, "nome": f"scelta: {voce['n']}"}, perche
     return pagina, {**{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione")}, "mano": a.get("mano") or 1, "numero": voce["i"], "nome": voce["n"] + (f" (di: {voce['g']})" if voce["g"] else "")}, perche
+
+
+_SI_RIEMPIE = ("campo di testo", "area di testo", "menu a tendina")
+
+
+def _un_campo(stato: dict, chi: tuple, nome: str, a: dict) -> tuple[str, dict, str] | None:
+    """«In quanti siete?» voluto mentre davanti ci sono le quote: sta in «Iscriviti», gia' vista. L'app diceva di tornarci, e un'AI ci ha messo due domande ogni volta (27/12/2026). Solo un campo da riempire."""
+    if nome == "pc_browser_apri" or a.get("x") or (stato.get("moduli_a_meta") or {}).get(str(a.get("mano") or 1)) or not (trovata := _altrove(stato, chi, a)) or trovata[2]["t"] not in _SI_RIEMPIE or _modulo_scritto(stato, chi):
+        return None
+    pagina, p, voce = trovata
+    return pagina, {**{k: v for k, v in a.items() if k != "numero"}, "mano": a.get("mano") or 1, "nome": voce["n"]}, f"«{voce['n'][:60]}» non era in questa pagina: sta in «{p['da'] or p['titolo'] or pagina}», e ci sono tornato io"
+
+
+def torna(stato: dict, mano, passo: dict) -> tuple[str, str] | None:
+    """(la pagina, che cosa dire) quando il primo gesto di una fila parla di una cosa che sta in una pagina gia' vista. Si torna li' e basta: a premere ci pensa la fila, coi suoi controlli."""
+    a = {"mano": mano or 1, "nome": passo.get("nome")}
+    if not isinstance(passo.get("nome"), str) or not stato.get("pagine_link"):
+        return None
+    chi = _chi(stato, a)
+    if (stato.get("moduli_a_meta") or {}).get(str(a["mano"])) or not (trovata := _altrove(stato, chi, a)) or _modulo_scritto(stato, chi):
+        return None
+    pagina, p, voce = trovata
+    return pagina, f"«{voce['n'][:60]}» non era in questa pagina: sta in «{p['da'] or p['titolo'] or pagina}», e ci sono tornato io"
 
 
 def _dal_numero(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | None:

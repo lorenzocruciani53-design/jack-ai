@@ -361,7 +361,14 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     if len(passi) > MASSIMO:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
     dove, quaderno, passi = _dove(argomenti), stato.get("quaderno"), [_chiavi(p) for p in passi]
-    gesto = "pc_browser_scrivi" if dove == "browser" else "pc_scrivi_testo"
+    gesto, tornato = "pc_browser_scrivi" if dove == "browser" else "pc_scrivi_testo", ""
+    from . import elenco_di_prima   # solo qui: si appoggia a per_ognuno, che usa questo
+    if dove == "browser" and (indietro := elenco_di_prima.torna(stato, argomenti.get("mano"), passi[0])):
+        vista = await uno(stato, "pc_browser_apri", {"url": indietro[0], "mano": argomenti.get("mano") or 1, **({"pc": argomenti["pc"]} if argomenti.get("pc") else {})})
+        if vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            return vista
+        passi[0].pop("numero", None)   # era il numero di un'altra pagina
+        tornato = f"\n({indietro[1]}.)"
     passi = _campo_e_poi_dato(stato, dove, argomenti.get("mano"), passi)
     from . import piu_persone   # solo qui: si appoggia a questo
     for prima, p in zip(passi, passi[1:]):   # «clicca 13, Cerca un titolo» e poi «scrivi, 13»: e' lo stesso campo. Senza il nome, quando i numeri cambiavano non si riconosceva piu', e i titoli cercati finivano uno attaccato all'altro (27/12/2026)
@@ -384,7 +391,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     # «Note: "" »: un campo che resta vuoto non e' un gesto. Prima rimandava indietro tutta la fila, coi campi giusti dentro.
     vuoti = list(dict.fromkeys(str(p.get("nome") or f"il numero {p.get('numero')}")[:40] for p in passi if _niente_da_scrivere(p)))
     salto = f"\n(Lasciati com'erano, perche' in «testo» non c'era niente da scriverci: {', '.join(f'«{v}»' for v in vuoti)}.)" if vuoti else ""
-    salto += "".join(f"\n(Ho messo io {x}.)" for x in minuti)
+    salto += tornato + "".join(f"\n(Ho messo io {x}.)" for x in minuti)
     passi = [p for p in passi if not _niente_da_scrivere(p) and not _gia_lo_fa(p)] or passi
     try:
         chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]
