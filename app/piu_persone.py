@@ -111,7 +111,8 @@ def voce_per_lui(chi: str, voci: list, chiesto: str) -> str:
     if len(nome) < 3 or len(voci) < 2:
         return ""
     trovate = set()
-    for m in re.finditer(rf"\b(?:[Aa]d?|[Pp]er|[Tt]o|[Ff]or)\s+{re.escape(nome)}\b([^.;,\n]{{0,80}})", chiesto):
+    lui = re.escape(nome) + ("|me" if re.search(rf"\b(?:[Ss]ono|[Mm]i\s+chiamo|I\s?[’']?a?m|[Ii]ch\s+bin)\s+{re.escape(nome)}\b", chiesto) else "")   # «io, che sono Renzo … a me XL»
+    for m in re.finditer(rf"\b(?:[Aa]d?|[Pp]er|[Tt]o|[Ff]or)\s+(?:{lui})\b([^.;,\n]{{0,80}})", chiesto):
         pezzo = liscio(re.split(r"\s(?:e|and|ed)\s+(?:ad?|per|to|for)\s", m[1])[0])
         for v in voci:
             nudo = re.sub(r"\s+(?:anni|years?|yrs)$", "", liscio(str(v)).strip())
@@ -283,6 +284,74 @@ def _pronti(nome: str, a: dict, elenco: dict, voci: dict, ognuno: list) -> tuple
     return "".join(f" In «{k[:50]}» si sceglie tra: {', '.join(str(x)[:40] for x in v[:16])}." for k, v in list(nel_menu.items())[:3]), json.dumps(passi, ensure_ascii=False)[:5000]
 
 
+_CON_GLI_ANNI = re.compile(r"\b(?<![Vv]ia )(?<!iazza )(?<!orso )(?<!iale )(?!(?:Via|Viale|Piazza|Piazzale|Corso|Largo|Vicolo|Strada|Interno|Scala|Piano|Numero|Classe|Sala|Alle|Dal|Dalle)\b)([A-Z][a-zà-ù']{2,20}(?: [A-Z][a-zà-ù']{2,20})?)(?:,? (?:che |and |ed? )?(?:ne ha|ha|ho|di|has|is|aged)|,|:)? \(?(\d{1,3})\b(?! ?(?:[.,:/]\d|€|euro|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|km|kg|cm|persone|posti))")
+
+
+def le_persone(chiesto: str, quante: int) -> list[tuple[str, str]]:
+    """[(nome, anni)] quando l'utente li ha detti di tutti, e sono proprio quanti ne vuole il modulo. [] = non si sa."""
+    trovate = list(dict.fromkeys((m[1], m[2]) for m in _CON_GLI_ANNI.finditer(chiesto[:6000]) if int(m[2]) < 110))
+    return trovate if len(trovate) == quante == len({n for n, _e in trovate}) else []
+
+
+def _da_sola(stato: dict, a: dict, elenco: dict, crude: dict, voci: dict) -> tuple[list[dict], list[str]]:
+    """(i gesti sicuri di tutte le persone, che cosa resta da mettere). Nome, eta', giro, quota e taglia l'utente li ha detti: non serve un'AI per ricopiarli (27/12/2026: davanti al modulo vuoto ha raccontato di averlo mandato)."""
+    chiesto = str(estranei.intera(stato) or "")[:6000]
+    tutti = gruppi(elenco, crude)
+    gente, passi, resta = le_persone(chiesto, len(tutti)), [], []
+    if not gente:
+        return [], []
+    for (_chi, nn), (chi, anni) in zip(tutti, gente):
+        eta, giro = int(anni), []
+        for n in [*nn, 0]:
+            tipo, nome, dentro = elenco[n] if n else ("", "", "")
+            if tipo == "scelta":
+                giro.append(n)
+                continue
+            if len(giro) >= 2 and not any(elenco[g][2] and not str(elenco[g][2]).startswith("non") for g in giro):
+                dette = [g for g in giro if _detta(elenco[g][1], chiesto)]
+                if len(dette) == 1:
+                    passi.append({"fai": "spunta", "numero": dette[0], "nome": elenco[dette[0]][1]})
+                else:
+                    resta.append(f"per {chi} uno fra " + ", ".join(f"«{elenco[g][1][:40]}» ({g})" for g in giro[:6]))
+            giro = []
+            if not n or tipo not in (*_CAMPI, "menu a tendina"):
+                continue
+            sue = [x for x in voci.get(pc_pagina.piano(nome)) or [] if x]
+            testo = ""
+            if tipo in _CAMPI and _NOME_INTERO.search(nome):
+                testo = chi if " " in chi else _come_ha_detto(nome, chi, chiesto)
+                if not testo:   # il cognome non l'ha detto: tutto il modulo resta all'AI, che glielo chiede
+                    return [], []
+            elif tipo in _CAMPI and re.fullmatch(r"\W*(?:nome|name|vorname|nombre|prenom)\W*", liscio(nome)):
+                testo = chi.split()[0]
+            elif tipo in _CAMPI and _ETA.search(liscio(nome).replace("'", " ")):
+                testo = _come_ha_detto(nome, anni, chiesto) or anni
+                eta = int(testo)
+            elif tipo == "menu a tendina" and (fasce := _tariffe([*sue, dentro])):
+                giusta = [v for v, (da, al) in fasce.items() if da <= eta <= al]
+                testo = giusta[0] if len(giusta) == 1 else ""
+            elif tipo == "menu a tendina":
+                testo = voce_per_lui(chi, sue, chiesto)
+            if testo:
+                passi.append({"fai": "scrivi", "numero": n, "nome": nome, "testo": testo})
+            elif _SERVE.search(crude.get(n) or ""):
+                resta.append(f"«{nome[:50]}» ({n}) per {chi}")
+    return passi, resta
+
+
+def adesso(stato: dict) -> tuple[str, dict] | None:
+    """La fila di tutti, pronta: la fa l'app, una volta sola, prima di chiedere all'AI."""
+    if not (fila := stato.pop("fila_di_ognuno", None)):
+        return None
+    a, quanti, resta = fila
+    if len(a["passi"]) > 20:   # quanti ne fa pc_passi in una volta
+        stato["fila_di_ognuno"] = ({**a, "passi": a["passi"][20:]}, quanti, resta)
+        return "pc_passi", {**a, "passi": a["passi"][:20]}
+    stato["nota_dopo"] = (f"(Controllo automatico di Jack, non dell'utente) I dati delle {quanti} persone li ha appena scritti l'app, da quello che ha detto l'utente: non riscriverli. "
+                          + (f"Restano: {'; '.join(resta[:10])}. " if resta else "") + "Guarda adesso il resto della pagina, sotto alle persone (telefono, codice, le altre domande), riempilo con quello che ha detto l'utente e poi premi il suo pulsante.")
+    return "pc_passi", a
+
+
 def appena_aperto(stato: dict, nome: str, a: dict, esito: str) -> str:
     """Il modulo di piu' persone e' appena comparso, tutto vuoto: la fila da completare arriva subito e non solo quando si prova a mandarlo (AI vera, 27/12/2026: davanti a diciotto caselle vuote ha risposto «ho finito»). "" = niente."""
     if nome not in ("pc_browser_clicca", "pc_browser_apri", "pc_browser_scrivi", "pc_browser_elementi", "pc_clicca", "pc_elementi") or not isinstance(esito, str) or esito.count("(di: ") < 4:
@@ -297,6 +366,11 @@ def appena_aperto(stato: dict, nome: str, a: dict, esito: str) -> str:
     if len(ognuno) < 2 or any(len(gesti) < 2 for _c, _m, gesti in ognuno) or any(elenco[n][0] in _CAMPI and elenco[n][2] for _c, nn in gruppi(elenco, crude) for n in nn):
         return ""
     stato["piu_persone_dette"] = True
+    if nome.startswith("pc_browser_") and "pc_passi" in str(stato.get("nomi_attivi") or "") and stato.get("sul_pc") and not stato.get("detto_no"):
+        suoi, resta = _da_sola(stato, a, elenco, crude, voci)
+        if len(ognuno) * 2 <= len(suoi) <= 60:
+            stato["fila_di_ognuno"] = ({"dove": "browser", "mano": a.get("mano") or 1, **({"pc": a["pc"]} if a.get("pc") else {}), "passi": suoi, "spiegazione": "Scrivo i dati di ognuno"}, len(ognuno), resta)
+            return f"\n(Questo modulo e' per {len(ognuno)} persone: i dati di ognuna li scrive adesso l'app.)"
     menu, passi = _pronti(nome, a, elenco, voci, ognuno)
     return (f"\n(Questo modulo e' per {len(ognuno)} persone, e ognuna ha le sue caselle, tutte ancora vuote.{menu} Si riempie in una fila sola, coi dati che ha detto l'utente al posto dei puntini; dove si sceglie fra due, metti quella giusta: "
             f"pc_passi con {passi}\nQuello che l'utente non ha detto non inventarlo: chiediglielo. Guarda poi anche le altre domande della pagina, sotto alle persone.)")

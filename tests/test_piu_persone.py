@@ -154,6 +154,26 @@ asyncio.run(P.tutta_la_pagina(altra, "pc_browser_clicca", A, rilegge))
 ver(chieste == [], "un modulo di una persona sola non si rilegge")
 pr = spunte.pronta(("browser", "PC1", "1"), E._elenco(s, "pc_browser_clicca", A), "Invia", ["Giro corto, 4 km"], [])
 ver([x.get("numero") for x in json.loads(pr.partition(" con ")[2])["passi"]] == [14, 20, None], "tre scelte con lo stesso nome: i gesti pronti dicono il numero, e quella gia' scelta non si tocca", pr)
+# ---- il modulo appena aperto, vuoto: chi viene l'utente l'ha detto, e lo scrive tutto l'app (AI vera, 27/12/2026: «iscrizione confermata», col modulo vuoto)
+DETTO = ("Siamo in tre, tutti Baldi: io, che sono Renzo e ho 71 anni, e i bambini di mio figlio Marco, cioè Nina, che ne ha 9, ed Elio, che ne ha 5 ma ne compie 6 proprio il giorno prima. Facciamo il giro corto, tutti e tre. "
+         "La maglietta a me XL, a Nina quella da 9-10 anni e a Elio quella da 5-6. Il telefono è 333 5550134.")
+def _aperto(chiesto, *gente):
+    st = pagina(*gente)
+    st |= {"richiesta_intera": chiesto, "chiesto": chiesto, "sul_pc": True, "nomi_attivi": "pc_passi pc_browser_clicca"}
+    nota = P.appena_aperto(st, "pc_browser_clicca", A, "\n".join(f"(di: {i} x)" for i in range(6)))
+    return P.adesso(st), nota, st
+fai_, nota_, st_ = _aperto(DETTO, {}, {}, {})
+fatti_ = [(x["numero"], x.get("testo") or x["nome"]) for x in (fai_ or ("", {"passi": []}))[1]["passi"]]
+ver(fatti_ == [(6, "Renzo Baldi"), (7, "71"), (8, "Giro corto, 4 km"), (10, "Da 70 anni in su: 6,00 €"), (11, "XL"), (12, "Nina Baldi"), (13, "9"), (14, "Giro corto, 4 km"), (16, "Da 6 a 13 anni: 5,00 €"), (17, "9-10 anni"),
+               (18, "Elio Baldi"), (19, "6"), (20, "Giro corto, 4 km"), (22, "Da 6 a 13 anni: 5,00 €"), (23, "5-6 anni")], "tutto di tutti, con gli anni di quel giorno", fatti_)
+ver(P.adesso(st_) is None and "Restano" not in st_["nota_dopo"] and "li scrive adesso l'app" in nota_, "una volta sola, e non resta niente", st_.get("nota_dopo"))
+for perche, chiesto in (("il cognome non l'ha detto", DETTO.replace("tutti Baldi: ", "")), ("ne ha detti due", DETTO.replace("ed Elio, che ne ha 5 ma ne compie 6 proprio il giorno prima", "ed Elio")), ("non ha detto chi viene", "Iscrivici alla camminata")):
+    fai_, nota_, _s = _aperto(chiesto, {}, {}, {})
+    ver(fai_ is None and "pc_passi con" in nota_, f"{perche}: la fila coi puntini, all'AI", nota_[:200])
+fai_, nota_, st_ = _aperto(DETTO.replace("Facciamo il giro corto, tutti e tre.", ""), {}, {}, {})
+ver(fai_ and not [x for x in fai_[1]["passi"] if x["fai"] == "spunta"] and "uno fra «Giro corto, 4 km» (8)" in st_["nota_dopo"], "il giro non l'ha detto: resta da scegliere", st_.get("nota_dopo"))
+for detto, quanti, atteso in (("Marta Riva 34 anni, Luca Riva (12) e Sara Riva, 8", 3, [("Marta Riva", "34"), ("Luca Riva", "12"), ("Sara Riva", "8")]), ("Via Garibaldi 71, Nina 9 anni", 1, [("Nina", "9")]), ("Sabato, 9 gennaio, vengono Nina, 9 anni, e Elio, 5", 2, [("Nina", "9"), ("Elio", "5")])):
+    ver(P.le_persone(detto, quanti) == atteso, f"chi viene: {detto}", P.le_persone(detto, quanti))
 # ---- quello che si sa per certo lo mette l'app: glielo si diceva, e l'AI ha premuto di nuovo «Invia» senza il giro di Elio (27/12/2026)
 def _da_mandare(chiesto, *gente):
     st, messi = pagina(*gente), []
