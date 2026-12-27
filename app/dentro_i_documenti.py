@@ -36,7 +36,7 @@ _CIFRE = dict(zip("due tre quattro cinque sei sette otto nove dieci undici dodic
 _PRIMA_O_DOPO = re.compile(r"\b(?:prima di tutt[iae]|per prim[oaie]|prima possibile|al pi[uù] presto|pi[uù] (?:vicin|vecchi|recent|nuov|antic|lontan)\w*|scad\w+ (?:per )?prim[ao]|(?:l['’])?ultim[oaie]|soonest|earliest|latest|oldest|newest|most recent|first|"
                            r"(?:am )?frühest\w*|spätest\w*|neuest\w*|ältest\w*|zuerst|l[ea] plus (?:tôt|récente?|ancienne?|proche)|en premier|cuanto antes|m[áa]s (?:reciente|antigu\w*|pronto|cercan\w*)|primero|mais (?:cedo|recente|antig\w*|próxim\w*)|primeiro)\b", _SI)
 _SUBITO = re.compile(r"\b(?:subito|immediata(?:mente)?|immediately|right away|sofort|immédiat\w*|tout de suite|inmediat\w*|imediat\w*)\b", _SI)
-_LEGGIBILI = ("txt", "md", "rtf", "doc", "docx", "docm", "odt", "pdf", "csv", "xls", "xlsx", "xlsm", "ods", "html", "htm", "eml")
+_LEGGIBILI = ("txt", "md", "rtf", "doc", "docx", "docm", "odt", "pdf", "csv", "xls", "xlsx", "xlsm", "ods", "html", "htm", "eml", "xml")
 _UN_LETTO = re.compile(r"^«([^»\n]{1,300}\.\w{1,5})»(?: \[[^\n]{0,300}\])?\n", re.MULTILINE)
 _CODE = re.compile(r"\n\n(?:\(Testo scritto da altri|NON letti \d|\(Dall'app)")   # sotto al testo ci sono le note di Jack: ripetono le righe private, e non le ha scritte l'utente
 
