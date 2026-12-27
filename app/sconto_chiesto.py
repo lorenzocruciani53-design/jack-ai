@@ -15,6 +15,37 @@ _NE_PARLA = re.compile(r"\b(?:scont\w{1,3}|promo\w*|riduzion[ei]|agevolazion[ei]
 _CAMPI = ("campo di testo", "area di testo")
 
 
+_CAMPO_CODICE = re.compile(r"\b(?:codic[ei]|coupon|voucher|buono|promo\w*|discount code|promo code|gutschein\w*|rabattcode|code promo|codigo)\b")
+# «Basta scrivere INSIEME27 nella casella del codice sconto»: tutto maiuscolo, con almeno quattro segni, nella stessa frase dove si parla di sconto
+_UN_CODICE = re.compile(r"(?<![\w-])(?=[A-Z0-9-]{0,19}[A-Z]{2})[A-Z0-9][A-Z0-9-]{3,19}(?![\w-])")
+
+
+def codice(stato: dict, nome: str, a: dict) -> tuple[str, str] | None:
+    """(il campo, il codice) quando l'utente ha chiesto come si paga meno, sul sito c'e' scritto un codice solo, e il modulo sta per partire col campo vuoto.
+    Un'AI l'aveva letto, non l'ha messo, e ha risposto «sconto applicato» (27/12/2026). Se non vale per lui, il sito lo dice."""
+    if nome != "pc_browser_clicca" or stato.get("codice_messo"):
+        return None
+    chiesto = liscio(str(estranei.intera(stato) or "")[:6000])
+    if not _LO_CHIEDE.search(chiesto) or _NON_LO_VUOLE.search(chiesto):
+        return None
+    elenco = elenco_visto._elenco(stato, nome, a)
+    campi = [v for v in elenco.values() if v[0] == "campo di testo" and _CAMPO_CODICE.search(liscio(v[1])) and _NE_PARLA.search(liscio(v[1]))]
+    if len(campi) != 1 or campi[0][2]:
+        return None
+    casa = re.match(r"https?://[^/\s]+", str((stato.get("dove_pc") or {}).get(elenco_visto._chiave(nome, str(stato.get("pc_id") or ""), a)) or ""))
+    trovati = set()
+    for letto in (stato.get("letti_pc") or [])[-40:] if casa else ():
+        if casa[0] not in str(letto)[:1500]:   # un codice letto su un altro sito non c'entra
+            continue
+        for frase in re.split(r"[\n!?]|\.\s", str(letto)[:20_000]):
+            if _CAMPO_CODICE.search(f := liscio(frase)) and _NE_PARLA.search(f):
+                trovati |= set(_UN_CODICE.findall(frase))
+    if len(trovati) != 1:
+        return None
+    stato["codice_messo"] = True
+    return campi[0][1], trovati.pop()
+
+
 def nota(stato: dict, nome: str, a: dict, esito) -> str:
     """"" = non l'ha chiesto, qui non se ne parla, o e' gia' stato detto."""
     if nome not in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_scrivi") or not isinstance(esito, str) or stato.get("sconto_detto"):

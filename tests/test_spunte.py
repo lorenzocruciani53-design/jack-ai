@@ -76,7 +76,7 @@ r, v = jack(Mensa(), CHIESTO, GUARDA, [("pc_ognuno", {"dove": "schermo", "fai": 
 ver(FATTI and FATTI[-1] == GIUSTA, "alla fine la scheda ha «Senza latte», anche se l'AI non lo fa mai", FATTI)
 ver(any("ho aperto io «Bambini»" in d or "LETTE" in d for d in detti(v)), "«Matteo Riva» non e' fra le presenze: la scheda «Bambini» la apre l'app", detti(v)[1][:300])
 ver(any("NON PREMUTO" in d and '{"fai": "clicca", "nome": "casella: Senza latte"}, {"fai": "clicca", "nome": "pulsante: Salva scheda"}' in d for d in detti(v)), "prima di «Salva»: la fila pronta", [d[:500] for d in detti(v) if "NON PREMUTO" in d])
-ver(FATTI[0] == (("Riva Matteo", "2A"), ("Senza frutta secca",)) and detti(v)[-1].startswith("FATTI 2 GESTI SU 2") and "«Senza latte» adesso e' spuntata" in detti(v)[-1], "«spuntata Senza latte» non passa: la spunta la mette l'app, e risalva", detti(v)[-1][:300])
+ver(FATTI[0] == GIUSTA and any("ho messo a posto io «Senza latte»" in d for d in detti(v)), "ripreme «Salva» senza «Senza latte»: la spunta la mette l'app, prima di salvare", (FATTI, detti(v)[-1][:300]))
 ver("Attenzione" not in r["reply"], "adesso e' vero: niente da aggiungere", r["reply"][-200:])
 
 # ---- 2. fatto bene: nessuna fermata
@@ -94,6 +94,9 @@ class Sparita(Mensa):
     def fai(self, azione, a):
         if FATTI:
             return "Errore: la finestra «Mensa scolastica» non c'e' piu'."
+        n = int(a.get("numero") or 0)
+        if azione == "schermo_clicca_elemento" and "Senza latte" in (str(a.get("nome") or "").split(": ")[-1], self.voci()[n - 1][1] if 0 < n <= len(self.voci()) else ""):   # una casella che non si lascia spuntare
+            return "Cliccato «Senza latte». (CONTROLLO: non e' cambiato niente.)\n\n" + self.pagina()
         return super().fai(azione, a)
 
 

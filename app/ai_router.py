@@ -163,6 +163,7 @@ from . import quanto_in_tutto  # «in due, nove giorni, navetta compresa»: ogni
 from . import gia_in_elenco  # la riga che c'e' gia' si apre e si cambia, non si riscrive
 from . import cambi_chiesti  # quello che voleva togliere o spostare, prima di confermare
 from . import rimaste_fuori  # tre schede registrate su cinque: quali mancano lo sa l'app
+from . import resta_cosi  # «il giorno va bene quello che c'e'»: non si cambia
 from . import sconto_chiesto  # «in tre si paga meno, guarda tu sul sito»
 from . import piu_persone  # un modulo per tre persone: la fila con le caselle di ognuna, gia' pronta
 from . import pezzo_che_manca  # un pezzo in piu' dentro a un testo: si aggiunge, non prende il posto di quello accanto
@@ -7381,6 +7382,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         argomenti = elenco_visto.dove_scrivere(stato, nome, {k: v for k, v in argomenti.items() if k != "numero"})
     if gia := elenco_visto.gia_li(stato, nome, argomenti) or elenco_visto.su_una_riga(stato, nome, argomenti) or elenco_visto.si_perde(stato, nome, argomenti):
         return gia
+    if no := resta_cosi.no(stato, nome, argomenti):   # «il giorno va bene quello che c'e'», e insieme all'ora cambiava anche il giorno
+        return f"NON SCRITTO: {no}. Vai avanti col resto."
     if no := vietato.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or ora_giusta.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)):   # quello che ha detto di non fare; un'altra ora
         return no
     if not stato.get("nel_giro") and (no := quello_giusto.fermo(stato, nome, argomenti, estranei.chiesto(stato), estranei.intera(stato)) or la_sua_riga.fermo(stato, nome, argomenti, la_sua_riga.parole(stato))):   # vuole la bici 12, e sta per scegliere la 1
@@ -7415,6 +7418,11 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if no := scelta_vecchia.niente_scelto(stato, nome, argomenti):
         return no + tornato
     await piu_persone.tutta_la_pagina(stato, nome, argomenti, lambda n, a: _esegui_browser(stato, pc, n, a, modo))   # tre persone in un modulo: scorsa la pagina, le prime due non si vedevano piu'
+    if nome == "pc_browser_clicca" and ha_risposto.finale(pc_pagina.nome_pulito(elenco_visto._senza_tipo(argomenti.get("nome")))) and (codice := sconto_chiesto.codice(stato, nome, argomenti)):   # «in tre si paga meno», e il codice letto sul sito non l'ha messo
+        vista = await _un_gesto(stato, pc, "pc_browser_scrivi", {k: v for k, v in argomenti.items() if k in ("pc", "mano")} | {"nome": codice[0], "testo": codice[1], "spiegazione": "Metto il codice sconto del sito"}, modo)
+        if not vista.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "L'utente NON")):
+            tornato += f"\n(Prima di premere ho scritto io «{codice[1]}», il codice che sta sul sito, in «{codice[0][:60]}»: l'utente ha chiesto come si paga meno.)"
+            argomenti = {k: v for k, v in argomenti.items() if k != "numero"}
     if no := gia_in_elenco.fermo(stato, nome, argomenti):   # sta per salvare una scheda nuova, e nell'elenco c'e' gia'
         return no + tornato
     if no := cambi_chiesti.fermo(stato, nome, argomenti, estranei.detto_da_lui(stato)):   # «la sabbia toglila», e nell'ordine ce ne sono ancora venti

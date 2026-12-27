@@ -177,6 +177,54 @@ ver(omonimo(5, risposta="Errore: non c'e'")[0].startswith("NON FATTO"), "se non 
 RIGHE = {1: ["Riva Matteo", "2A"], 2: ["Riva Matteo", "4B"], 3: ["Conti Emma", "1B"]}
 for frase, giusta in (("Matteo Riva, 2A, senza latte", 1), ("Matteo Riva di quarta B, senza latte", 2), ("Matteo Riva della classe 4 B, senza latte", 2), ("Matteo Riva ha 2 allergie", 0), ("Matteo Riva, la seconda A volte sbaglia, e la quarta B anche", 0)):
     ver(LR._con_la_sigla(RIGHE, [1, 2], frase) == giusta, f"la classe decide: «{frase}»", LR._con_la_sigla(RIGHE, [1, 2], frase))
+# ---- il pranzo che non vuole, e il codice sconto letto sul sito: al secondo «Invia» ci pensa l'app (AI vera, 27/12/2026)
+from app import dato_rimasto as DR, sconto_chiesto as SC  # noqa: E402
+
+GITA = "Iscrivici alla camminata, siamo in tre. Mi hanno detto che in tre si paga meno, guarda un po' tu sul sito. Il pranzo invece no, che a mezzogiorno ci aspetta mia moglie."
+FORM = "26. campo di testo: Codice sconto (chi ce l'ha){}\n27. casella: Pranzo all'arrivo per tutti: polenta e dolce, 8 € a testa ({})\n28. casella: Abbiamo letto il regolamento (spuntata)\n29. pulsante: Invia l'iscrizione"
+INVIA = {"mano": 1, "nome": "Invia l'iscrizione"}
+QUOTE = "Browser di Jack, mano 1: «C» ({}/quote)\nGruppi: in tre o più si paga il 10% in meno.\nBasta scrivere {} nella casella del codice sconto."
+
+
+def gita(chiesto=GITA, codice="", pranzo="spuntata", letti=(QUOTE.format("https://c.test", "INSIEME27"),), premuto=True):
+    s = finestra(chiesto, FORM.format(codice, pranzo), "browser")
+    s["letti_pc"] = list(letti)
+    if premuto:
+        s["ricontrollati"] = {("1", DR._piano("Invia l'iscrizione"))}
+    return s
+
+
+PRANZO = ["casella: Pranzo all'arrivo per tutti: polenta e dolce, 8 € a testa"]
+ver(DR.scambio_da_fare(gita(), "pc_browser_clicca", INVIA, GITA) == PRANZO, "gliel'ha detto e ripreme: il pranzo lo toglie l'app", DR.scambio_da_fare(gita(), "pc_browser_clicca", INVIA, GITA))
+ver(DR.scambio_da_fare(gita(premuto=False), "pc_browser_clicca", INVIA, GITA) == [] and DR.scambio_da_fare(gita(pranzo="non spuntata"), "pc_browser_clicca", INVIA, GITA) == [], "la prima volta, o se e' gia' tolto: niente")
+SI_PRANZO = GITA.replace("Il pranzo invece no, che a mezzogiorno ci aspetta mia moglie.", "Il pranzo lo prendiamo.")
+ver(DR.scambio_da_fare(gita(SI_PRANZO), "pc_browser_clicca", INVIA, SI_PRANZO) == [], "se il pranzo lo vuole resta")
+ver(SC.codice(gita(), "pc_browser_clicca", INVIA) == ("Codice sconto (chi ce l'ha)", "INSIEME27"), "il codice del sito", SC.codice(gita(), "pc_browser_clicca", INVIA))
+for perche, s in (("gia' scritto", gita(codice=" (contiene «INSIEME27»)")), ("non l'ha chiesto", gita("Iscrivici alla camminata")), ("un altro sito", gita(letti=(QUOTE.format("https://altro.test", "INSIEME27"),))),
+                  ("due codici", gita(letti=(QUOTE.format("https://c.test", "INSIEME27"), QUOTE.format("https://c.test", "ESTATE10")))), ("nessun codice", gita(letti=(QUOTE.format("https://c.test", "la parola giusta"),)))):
+    ver(SC.codice(s, "pc_browser_clicca", INVIA) is None, f"il codice non si mette: {perche}", SC.codice(s, "pc_browser_clicca", INVIA))
+s = gita()
+ver(SC.codice(s, "pc_browser_clicca", INVIA) and SC.codice(s, "pc_browser_clicca", INVIA) is None, "una volta sola: se il sito non lo vuole non si insiste")
+# ---- «il giorno va bene quello che c'e'»: quel campo resta (AI vera, 27/12/2026)
+from app import resta_cosi as RC  # noqa: E402
+
+ORDINE = ("cambia l'ordine 4417 i sacchi di cemento fanne mettere dodici e la consegna invece che alle nove falla venire prima alle sette e mezza il giorno va bene quello che c'è e niente basta così grazie")
+MOD = "5. campo di testo: Cemento grigio (contiene «10»)\n10. menu a tendina: Giorno (contiene «martedì 19 gennaio 2027») (si sceglie tra: lunedì 18 gennaio 2027, mercoledì 20 gennaio 2027)\n11. menu a tendina: Ora (contiene «9:00 - 11:00») (si sceglie tra: 7:30 - 9:00)\n16. pulsante: Avanti"
+scrivo = lambda chiesto, campo, testo: RC.no(finestra(chiesto, MOD, "browser"), "pc_browser_scrivi", {"mano": 1, "nome": campo, "testo": testo})  # noqa: E731
+ver("resta «martedì 19 gennaio 2027»" in scrivo(ORDINE, "Giorno", "lunedì 18 gennaio 2027"), "il giorno non si cambia", scrivo(ORDINE, "Giorno", "lunedì 18 gennaio 2027"))
+ver(not scrivo(ORDINE, "Ora", "7:30 - 9:00") and not scrivo(ORDINE, "Cemento grigio", "12") and not scrivo(ORDINE, "Giorno", "martedì 19 gennaio 2027"), "l'ora, le quantita' e lo stesso giorno si'")
+ver(not scrivo("Il giorno non va bene, mettilo di lunedì", "Giorno", "lunedì 18 gennaio 2027") and not scrivo("Se il giorno va bene quello lascialo, se no lunedì 18", "Giorno", "lunedì 18 gennaio 2027"), "se il giorno nuovo l'ha detto lui si scrive")
+for frase, cosa in (("la data resta quella", ["data"]), ("lascia l'indirizzo com'è", ["indirizzo"]), ("non cambiare il telefono", ["telefono"]), ("l'orario va bene così", ["orario"]), ("il resto va bene così", []), ("keep the same address", ["address"]),
+                    ("va bene così grazie", []), ("mi va bene quello delle nove", []), ("don't change the date", ["date"])):
+    ver(RC.che_cosa(frase) == cosa, f"che cosa resta: «{frase}»", RC.che_cosa(frase))
+fatti_ora = []
+
+
+async def fai_uno(stato, nome, a):
+    fatti_ora.append(a.get("nome"))
+    return "Browser di Jack, mano 1: scritto."
+esito = _asy.run(PP.esegui(finestra(ORDINE, MOD, "browser"), {"dove": "browser", "mano": 1, "passi": [{"fai": "scrivi", "nome": "menu a tendina: Giorno", "testo": "lunedì 18 gennaio 2027"}, {"fai": "scrivi", "nome": "Ora", "testo": "7:30 - 9:00"}]}, fai_uno))
+ver(len(fatti_ora) == 1 and "Ora" in fatti_ora[0] and "Non l'ho cambiato" in esito, "nella fila si salta solo il giorno", (fatti_ora, esito[:300]))
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)

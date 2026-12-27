@@ -393,6 +393,13 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         if scelte:   # saltandola, il cliente finiva salvato col tipo sbagliato
             return (f"Errore: {', '.join(f'«{s}»' for s in scelte)} non e' un campo da riempire, e' una scelta. Non ho fatto niente: rifai la fila con "
                     "{\"fai\": \"spunta\", \"nome\": …} per quella giusta (e niente per le altre); se l'utente non l'ha detta, lascia com'e' e diglielo.")
+    from . import resta_cosi   # solo qui: serve soltanto adesso
+    lasciati = [x for p in passi if p.get("fai") == "scrivi" and (x := resta_cosi.no(stato, gesto, {**p, "mano": argomenti.get("mano") or 1}))]
+    if lasciati:   # nella fila si salta quel gesto e si fa il resto
+        passi = [p for p in passi if not (p.get("fai") == "scrivi" and resta_cosi.no(stato, gesto, {**p, "mano": argomenti.get("mano") or 1}))]
+        tornato += "".join(f"\n({x}. Non l'ho cambiato.)" for x in lasciati)
+        if not passi:
+            return f"Non ho cambiato niente.{tornato}\nVai avanti col resto."
     # «Note: "" »: un campo che resta vuoto non e' un gesto. Prima rimandava indietro tutta la fila, coi campi giusti dentro.
     vuoti = list(dict.fromkeys(str(p.get("nome") or f"il numero {p.get('numero')}")[:40] for p in passi if _niente_da_scrivere(p)))
     salto = f"\n(Lasciati com'erano, perche' in «testo» non c'era niente da scriverci: {', '.join(f'«{v}»' for v in vuoti)}.)" if vuoti else ""

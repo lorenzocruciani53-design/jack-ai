@@ -387,6 +387,11 @@ def scambio_da_fare(stato: dict, nome: str, a: dict, chiesto) -> list[str]:
         return []
     elenco, detto = elenco_visto._elenco(stato, nome, a), _piano(chiesto)
     voluti, via = _scambi(elenco, detto)
+    # «Il pranzo invece no», detto all'AI tre volte: ha rimandato il modulo col pranzo spuntato, e ha risposto «pranzo confermato» (AI vera, 27/12/2026). Togliere una spunta che l'utente non vuole lo fa l'app.
+    toccati = stato.get("toccati_pc") or set()
+    sicure = [f"casella: {n}" for n in _da_togliere(elenco, toccati, detto)] + [f"casella: {v[1]}" for v in elenco.values() if v[0] == "casella" and v[2].startswith("non ") and _piano(v[1]) not in toccati and le_spunte.di_che(v[1]) and le_spunte.la_vuole(v[1], detto) is True]
+    if sicure and len(voluti) != 1 and len(sicure) == len(set(sicure)) <= 4:
+        return sicure
     if len(voluti) != 1 or len(via) != 1:   # uno al posto di uno: qui non c'e' da scegliere
         return []
     com_e = {v[1]: v for v in elenco.values() if v[0] in ("casella", "scelta")}

@@ -175,7 +175,7 @@ def _dal_nome(stato: dict, chi: tuple, a: dict) -> tuple[str, dict, str] | None:
 
 def dov_e(stato: dict, nome: str, a: dict, esito: str) -> str:
     """Il pulsante, la casella o il campo che ha chiesto sta in un'altra pagina gia' vista: quale, e come ci si torna. "" = non si sa."""
-    if nome not in ("pc_browser_clicca", "pc_browser_scrivi") or not isinstance(a, dict) or not str(esito).startswith("Errore"):
+    if nome not in ("pc_browser_clicca", "pc_browser_scrivi") or not isinstance(a, dict) or not str(esito).startswith("Errore") or "l'hai gia' premuto" in str(esito)[:600]:   # «Conferma le modifiche», gia' fatto: tornando lo rifarebbe
         return ""
     chi = _chi(stato, a)
     if not (trovata := _altrove(stato, chi, a)):
