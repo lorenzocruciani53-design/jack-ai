@@ -1667,6 +1667,8 @@ def _dal_suo_indirizzo(m: dict, a: dict, prima: dict) -> bool:
     premuto a vuoto, e un'AI vera e' andata avanti coi tasti). Mai per quello che manda, compra o elimina, ne' per un file."""
     e = a.get("_elemento") or {}
     va, qui = str(e.get("va") or ""), str(prima.get("url") or "")
+    if e.get("fuori") or m.get("dove") and pannello.figlia(m["target"], (m["sospeso"] or {}).get("quando", 0)):   # si e' aperto in un'altra scheda: aprirlo anche qui porta via la pagina da cui si veniva
+        return False
     if e.get("t") != "link" or e.get("dove") or a.get("doppio") or str(a.get("tasto") or "").lower().startswith("destr") or not 8 < len(va) < 200 or "spent" in str(e.get("s") or ""):
         return False
     dove, ora = urlsplit(va), urlsplit(qui)

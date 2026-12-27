@@ -464,7 +464,7 @@ _BASE_JS = r"""(() => {
       const c = costa.get(el);
       if (c) v.e = [[...new Set(c.ora)].slice(0, 3).join(" / "), c.prima.length ? "prima " + c.prima[0] : ""].filter(Boolean).join(", ");
       if (el.tagName === "SELECT") v.o = [...el.options].slice(0, 40).map((x) => piano(x.label || x.text)).filter(Boolean);
-      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; if (el.tagName === "A" && attr(el, "href") && !attr(el, "href").includes("#") && siamoQui(el)) v.qui = 1; }
+      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (!/^(?:_self|_top|_parent)?$/i.test(el.target || (document.querySelector("base[target]") || {}).target || "")) v.fuori = 1; if (cerca) v.u = v.va; if (el.tagName === "A" && attr(el, "href") && !attr(el, "href").includes("#") && siamoQui(el)) v.qui = 1; }
       if (vista && !arriva(b, cx, cy)) { const c = davantiA(cx, cy, el); if (c) { v.sotto = 1; coprono.set(c, (coprono.get(c) || 0) + 1); } }
       out.push(v);
     }

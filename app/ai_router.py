@@ -4637,7 +4637,7 @@ async def _prosegui(stato: dict) -> dict:
         if usa_tools and (li := un_file_per_riga.da_rileggere(stato)):   # «ho fatto tutti i cartellini»: contano quelli che ci sono davvero, anche scritti dal prompt dei comandi
             un_file_per_riga.riletta(stato, await _cartella_adesso(stato, li))
         passo = (_chiamata_rotta(stato, msg) or file_di_code.manca(stato, msg.get("content"))
-                 or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
+                 or mai_cominciato.spiega(stato, msg.get("content")) or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or controllo_finale.rinnega(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) or fine_lavoro.per_ultimo(stato, msg.get("content")) or mai_cominciato.annuncera(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
         if passo and tappe.attive(stato) and not stato["quaderno"].passi:   # una tappa non ancora cominciata: due spinte in tutto, e si dice da dove partire
