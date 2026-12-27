@@ -75,6 +75,10 @@ ver(N.sui_file("crea_cartella", {"cartella": "Desktop/Scaffale D"}, GIOCHI) != "
 for chiesto, nome in (("Crea una cartella Scaffale D sul desktop e mettici i file dei giochi", "Scaffale D"), ("Registra le fatture nel gestionale e poi sistemale per anno", "2026"), ("Metti le foto della gita in una cartella Gita", "Gita"), ("Esporta dal programma l'elenco e spostalo in Scuola", "Scuola")):
     ver(N.sui_file("crea_cartella", {"cartella": f"Documenti/{nome}"}, chiesto) == "", f"questa si': {chiesto}", N.sui_file("crea_cartella", {"cartella": f"Documenti/{nome}"}, chiesto))
 
+ver(N.sui_file("scrivi", {"file": "Desktop/giochi.txt", "testo": "Dune"}, GIOCHI).startswith("NON SCRITTO"), "ne' un file di testo: vanno nel programma")
+for chiesto in ("Scrivi in un file i giochi che ci sono nel catalogo", "Guarda nel gestionale chi non ha pagato e fammi un elenco", "Aggiungi una riga in spesa.txt e segnalo nel registro", "Scrivimi una poesia sul mare"):
+    ver(N.sui_file("scrivi", {"file": "Desktop/x.txt", "testo": "x"}, chiesto) == "", f"questo si': {chiesto}", N.sui_file("scrivi", {"file": "Desktop/x.txt", "testo": "x"}, chiesto))
+
 # --- da spostare «dentro» a un file
 o = {"in_ordine": {"file": ["calendario.pdf", "a.pdf"], "dove": {}, "va_in": {"calendario.pdf": "calendario.pdf", "a.pdf": "Mario Rossi"}, "fermi": []}}
 ver(O.fuori_posto(o)[0] == {"Mario Rossi": ["a.pdf"]}, "un file non e' una cartella", O.fuori_posto(o))
