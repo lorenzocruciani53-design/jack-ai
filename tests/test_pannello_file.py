@@ -757,6 +757,88 @@ await menu("File");
 ver(!novita("codice") && schede().includes("tris.py!"), "andandoci c'e' quello che voleva mostrarti", schede());
 '''
 
+# ---------------------------------------------------------------- F6: ogni file si riapre dov'eri
+POSTO = r'''
+const righe = (n, testo = "riga") => Array.from({ length: n }, (_, i) => testo + " " + (i + 1)).join("\n") + "\n", pos = () => pan.querySelector(".ec-pos").textContent;
+const riga = () => casella.value.slice(casella.value.lastIndexOf("\n", casella.selectionStart - 1) + 1).split("\n")[0], su = () => Math.round(casella.scrollTop);
+const cursore = (n) => { const p = casella.value.split("\n").slice(0, n - 1).join("\n").length + (n > 1 ? 1 : 0); casella.setSelectionRange(p + 2, p + 4); casella.dispatchEvent(new Event("keyup")); };
+const colori = () => pan.querySelector(".ed-colori").style.transform.replace(/ /g, "");
+const tocca = async (p) => { [...pan.querySelectorAll(".ec-scheda")].find((s) => s.title === p).click(); await finche(() => schede().includes(p + "!")); await pausa(60); };
+PC.disco.s1["lungo.js"] = righe(300); PC.disco.s2["app.js"] = righe(120, "altra");
+PC.mod.s1 = ["lungo.js", "app.js", "stile.css"]; PC.mod.s2 = ["app.js", "main.py"];
+await vai("A");
+await menu("File");
+await apriFile("lungo.js");
+await pausa(60);
+ver(pos() === "Riga 1, col 1" && casella.selectionStart === 0 && su() === 0, "un file si apre col cursore all'inizio, dove guardi", [pos(), casella.selectionStart, su()]);
+
+cursore(180);
+casella.scrollTop = 3000;
+await pausa(60);
+const giu = su();
+ver(giu > 1000 && pos().startsWith("Riga 180"), "(alla riga 180)", [giu, pos()]);
+let scritte = 0;
+casella.addEventListener("select", () => scritte++);
+await tocca("lungo.js");
+ver(su() === giu && pos().startsWith("Riga 180"), "toccando la scheda che hai davanti non si muove niente", [su(), pos()]);
+await apriFile("stile.css");
+await pausa(60);
+ver(pos() === "Riga 1, col 1" && su() === 0, "un altro file parte dall'inizio", [pos(), su()]);
+await tocca("lungo.js");
+ver(su() === giu && casella.selectionEnd - casella.selectionStart === 2 && pos().startsWith("Riga 180"), "e tornando si e' dov'eri, con la selezione", [su(), pos()]);
+ver(colori() === `translate(0px,${-giu}px)`, "i colori e i numeri sono allineati", colori());
+
+// Jack ci aggiunge delle righe sopra mentre guardi un altro file.
+await tocca("stile.css");
+PC.disco.s1["lungo.js"] = "nuova 1\nnuova 2\nnuova 3\n" + PC.disco.s1["lungo.js"];
+daSolo("jack-file-pc", { azione: "modifica_file", percorso: "lungo.js" });
+await pausa(500);
+await tocca("lungo.js");
+ver(riga() === "riga 180" && pos().startsWith("Riga 183"), "se intanto Jack aggiunge righe sopra, il cursore resta sulla sua", [riga(), pos()]);
+PC.disco.s1["lungo.js"] = "corto\n";
+await tocca("stile.css");
+daSolo("jack-file-pc", { azione: "modifica_file", percorso: "lungo.js" });
+await pausa(500);
+await tocca("lungo.js");
+ver(casella.value === "corto\n" && casella.selectionStart <= 6, "e se lo accorcia, in fondo", casella.selectionStart);
+
+// Un'altra sessione, con un file che si chiama uguale.
+await apriFile("app.js");
+cursore(2);
+await vai("B");
+await apriFile("app.js");
+cursore(100);
+casella.scrollTop = 1200;
+await pausa(60);
+const laggiu = su();
+await vai("A");
+ver(await finche(() => casella.value.startsWith("uno")) && pos().startsWith("Riga 2,"), "nell'altra sessione il file con lo stesso nome ha il suo posto", pos());
+await vai("B");
+ver(await finche(() => casella.value.startsWith("altra 1") && su() === laggiu) && riga() === "altra 100", "e tornando il suo", [su(), riga()]);
+
+// Jack apre un file mentre guardi un'altra sezione.
+vista("modifiche").click();
+daSolo("jack-editor", { percorso: "main.py" });
+await finche(() => davanti("codice"));
+vista("terminale").click();
+await finche(() => pan.querySelector(".pt-riga input") === document.activeElement);
+PC.disco.s2["molte.py"] = righe(200, "print");
+daSolo("jack-editor", { percorso: "molte.py" });
+await finche(() => schede().includes("molte.py!"));
+vista("codice").click();
+await pausa(100);
+ver(su() === 0 && pos() === "Riga 1, col 1" && casella.value.startsWith("print 1"), "un file aperto dietro si trova dall'inizio", [su(), pos()]);
+await tocca("app.js");
+ver(su() === laggiu && riga() === "altra 100", "e quello di prima dov'era", [su(), riga()]);
+vista("modifiche").click(); vista("codice").click();
+await pausa(100);
+ver(su() === laggiu, "anche cambiando sezione", su());
+pan.querySelector(".ec-scheda.attiva .ec-scheda-x").click();
+await apriFile("app.js");
+await pausa(60);
+ver(su() === 0 && pos() === "Riga 1, col 1", "chiuso e riaperto, dall'inizio", [su(), pos()]);
+'''
+
 # ---------------------------------------------------------------- F4, F9: «Esegui»
 ESEGUI = r'''
 const lanciati = () => PC.chieste.filter((x) => x.azione === "attivita_avvia").map((x) => x.comando), pulsanti = () => [".ec-esegui", ".ec-finestra"].map((x) => !pan.querySelector(x).hidden);
@@ -778,7 +860,7 @@ ver(JSON.stringify(await esegui("gioco.pyw")) === '["python3 \\"gioco.pyw\\"",fa
 ver(JSON.stringify(await esegui("server.js")) === '["node \\"server.js\\"",false]', "gli altri come prima", lanciati());
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("esegui", ESEGUI)]
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("esegui", ESEGUI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

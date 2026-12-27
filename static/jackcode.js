@@ -1748,7 +1748,7 @@
       albero.innerHTML = `<div class="ec-nota">Qui compaiono i file della sessione.</div>`;
       return;
     }
-    if (vista === "anteprima") caricaAnteprima(); else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") caricaEditor();
+    if (vista === "anteprima") caricaAnteprima(); else if (vista === "modifiche") caricaModifiche(); else if (vista === "codice") { scorriEd(scorsoEd); caricaEditor(); }
     contaModifiche();
   };
   // Il numero sulla linguetta Modifiche si chiede una volta per chat, col pannello aperto e il PC acceso; poi lo aggiornano i file che cambiano.
@@ -2205,6 +2205,8 @@
   let aperteEd = new Set([""]);    // cartelle aperte nell'albero
   let fileEd = new Map();          // percorso -> {testo, salvato, impronta} (impronta: la versione che hai aperto)
   let ordineEd = [];               // schede aperte
+  let postiEd = new Map();         // percorso -> dov'eri: [testo, inizio e fine della selezione, scorrimento]
+  let scorsoEd = [0, 0];           // lo scorrimento della casella: con File non davanti lei non lo dice, e non lo cambia
   const novitaEd = new Set();      // quelle che ha aperto Jack mentre scrivevi in un'altra
   let attivoEd = "";
   let sessioneEd = null;
@@ -2215,10 +2217,18 @@
 
   // Le schede delle altre sessioni: cambiando sessione si mettono da parte, e tornando si ritrovano. Dei file non salvati c'e' il testo, con lo
   // stesso oggetto (un salvataggio che stava andando finisce li'); gli altri si rileggono.
-  const daParteEd = new Map();     // sessione -> {file, ordine, attivo, aperte}
+  const daParteEd = new Map();     // sessione -> {file, ordine, attivo, aperte, posti}
   function mettiDaParteEd() {
-    if (sessioneEd && ordineEd.length) daParteEd.set(sessioneEd, { file: new Map([...fileEd].filter(([, f]) => nonSalvato(f))), ordine: ordineEd, attivo: attivoEd, aperte: aperteEd });
+    ricordaPostoEd();
+    if (sessioneEd && ordineEd.length) daParteEd.set(sessioneEd, { file: new Map([...fileEd].filter(([, f]) => nonSalvato(f))), ordine: ordineEd, attivo: attivoEd, aperte: aperteEd, posti: postiEd });
   }
+  // La casella e' una sola: cambiandole il testo il cursore andrebbe in fondo e la vista in cima.
+  function ricordaPostoEd() {
+    segnaScorsoEd();
+    if (fileEd.has(attivoEd)) postiEd.set(attivoEd, [edTesto.value, edTesto.selectionStart, edTesto.selectionEnd, scorsoEd]);
+  }
+  const segnaScorsoEd = () => { if (aperto() && vista === "codice") scorsoEd = [edTesto.scrollTop, edTesto.scrollLeft]; };
+  const scorriEd = (dove) => { [edTesto.scrollTop, edTesto.scrollLeft] = scorsoEd = dove; };
   // Qualcosa di scritto e non salvato, qui o in un'altra sessione. Quelle eliminate non contano: la domanda tornerebbe per sempre.
   const daSalvareEd = () => [[sessioneEd, fileEd], ...[...daParteEd].map(([id, x]) => [id, x.file])]
     .some(([id, file]) => [...file.values()].some(nonSalvato) && conversazioni.some((c) => c.project_id === id));
@@ -2230,7 +2240,8 @@
     sessioneEd = sessione?.id || null;
     const mie = daParteEd.get(sessioneEd) || { file: new Map(), ordine: [], attivo: "", aperte: new Set([""]) };
     daParteEd.delete(sessioneEd);
-    fileEd = mie.file; ordineEd = mie.ordine; aperteEd = mie.aperte; cartelleEd = new Map();
+    fileEd = mie.file; ordineEd = mie.ordine; aperteEd = mie.aperte; postiEd = mie.posti || new Map(); cartelleEd = new Map();
+    attivoEd = "";
     novitaEd.clear();
     albero.innerHTML = "";
     mostraFileEd(mie.attivo);
@@ -2239,7 +2250,7 @@
   // Un riquadro diventa la pagina (finestre.js): porta con se' le sue schede e quello che non hai salvato.
   function portaViaEd() {
     mettiDaParteEd();
-    return [...daParteEd].map(([id, x]) => [id, { ...x, file: [...x.file], aperte: [...x.aperte] }]);
+    return [...daParteEd].map(([id, x]) => [id, { file: [...x.file], ordine: x.ordine, attivo: x.attivo, aperte: [...x.aperte] }]);
   }
   function rimettiEd(dati) {
     if (!dati?.length) return;
@@ -2464,6 +2475,8 @@
   }
 
   function mostraFileEd(p) {
+    const prima = attivoEd;
+    ricordaPostoEd();
     attivoEd = p && fileEd.has(p) ? p : "";
     novitaEd.delete(p);
     edBox.hidden = !attivoEd;
@@ -2471,9 +2484,12 @@
     const cmd = attivoEd ? comandoPer(attivoEd) : "";
     btnEsegui.hidden = !cmd;
     btnFinestra.hidden = !cmd || cmd === "anteprima" || !suWindows(); // altrove una finestra per le scritte non c'e', e quelle dei giochi si aprono lo stesso
-    if (attivoEd) {
-      edTesto.value = fileEd.get(attivoEd).testo;
-      edTesto.scrollTop = edTesto.scrollLeft = 0;
+    const testo = fileEd.get(attivoEd)?.testo;
+    if (attivoEd && (attivoEd !== prima || edTesto.value !== testo)) { // quello che hai gia' davanti resta dov'e'
+      const [era, da, a, scorso] = postiEd.get(attivoEd) || ["", 0, 0, [0, 0]];
+      edTesto.value = testo;
+      edTesto.setSelectionRange(ED.segui(era, testo, da), ED.segui(era, testo, a));
+      scorriEd(scorso);
       coloraEd();
     }
     statoEd();
@@ -2505,6 +2521,7 @@
       testo: "Ha modifiche non salvate: se lo chiudi adesso le perdi.", ok: "Chiudi senza salvare", pericolo: true }))) return;
     ordineEd = ordineEd.filter((x) => x !== p);
     fileEd.delete(p);
+    postiEd.delete(p);
     if (attivoEd !== p) { segnaDaSalvare(); disegnaSchedeEd(); return; }
     const accanto = ordineEd.at(-1) || "";
     mostraFileEd(accanto);
@@ -2602,7 +2619,7 @@
     statoEd();
     if (eraPulito === sporco(attivoEd)) { disegnaSchedeEd(); disegnaAlbero(); }
   });
-  edTesto.addEventListener("scroll", sincronizzaEd, { passive: true });
+  edTesto.addEventListener("scroll", () => { segnaScorsoEd(); sincronizzaEd(); }, { passive: true });
   for (const ev of ["keyup", "click"]) edTesto.addEventListener(ev, statoEd);
   edTesto.addEventListener("keydown", (e) => {
     if (!attivoEd || e.isComposing) return;
