@@ -11,7 +11,8 @@ from app import come_la_vuole, dove_app, insieme, mano, pannello, pc_browser as 
 
 ok = True
 if sys.platform != "win32":   # la finestra col pannello c'e' solo su Windows: dove la prova gira senza (GitHub, il server) non si puo' sapere da quanto nessuno tocca il mouse
-    mano._fermo_da = lambda: 0.0
+    mano._fermo_da, mano._adesso = lambda: 0.0, lambda: int(time.monotonic() * 1000) & 0xFFFFFFFF
+    mano._ultimo_input = mano._adesso
 
 
 def ver(c, n, extra=""):
