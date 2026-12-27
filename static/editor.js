@@ -368,5 +368,5 @@
     return { ok: true, testo: d.testo };
   }
 
-  window.JackEditor = { segui, salva, lingua, ETICHETTE, dipingi, invio, carattere, backspace, tab, commento, duplica, eliminaRiga, sposta, trova, riga_colonna, rientro, inizioRiga, fineRiga };
+  window.JackEditor = { segui, salva, lingua, ETICHETTE, evidenzia, dipingi, invio, carattere, backspace, tab, commento, duplica, eliminaRiga, sposta, trova, riga_colonna, rientro, inizioRiga, fineRiga };
 })();

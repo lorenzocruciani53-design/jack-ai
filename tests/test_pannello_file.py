@@ -1023,7 +1023,7 @@ await apriFile("testo.txt");
 await quadro();
 ver(uguale() && !strato.querySelector("span") && alti()[0] === 24 + 21 * 4, "un altro file, senza colori", [strato.innerHTML, alti()]);
 
-// Righe messe, tolte e cambiate a caso: lo strato che si aggiorna a pezzi e' sempre uguale a uno fatto da capo, e ogni blocco finisce con la sua riga.
+// Righe messe, tolte e cambiate a caso: lo strato che si aggiorna a pezzi e' sempre uguale al testo colorato tutto insieme, e ogni blocco finisce con la sua riga.
 let seme = 7;
 const caso = (n) => (seme = (seme * 16807) % 2147483647) % n;
 const PEZZI = { javascript: ["\n", "`", "/*", "*/", "let a = 1;", "// ciao\n", "\"", "\n\n", "f(x)", "<b>&"], python: ["\n", '"""', "'".repeat(3), "# nota\n", "def f():\n", "x = 1", "'"], html: ["\n", "<!--", "-->", "<p class=\"a\">", "&amp;", "</p>\n"],
@@ -1037,10 +1037,8 @@ for (const [l, pezzi] of Object.entries(PEZZI)) {
     const da = caso(t.length + 1), via = caso(3) ? 0 : caso(9), metti = Array.from({ length: caso(4) }, () => pezzi[caso(pezzi.length)]).join("");
     t = i % 60 === 59 ? "" : t.slice(0, da) + metti + t.slice(da + via);
     E.dipingi(a, t, l);
-    const b = document.createElement("pre");
-    E.dipingi(b, t, l);
-    const dentro = (x) => [...x.children].map((r) => r.innerHTML);
-    if (dentro(a).join("") !== dentro(b).join("") || a.textContent !== t + "\n" || !dentro(a).every((r) => r.endsWith("\n"))) storti.push([l, i, t, a.innerHTML]);
+    const dentro = [...a.children].map((r) => r.innerHTML);
+    if (dentro.join("") !== E.evidenzia(t, l) || a.textContent !== t + "\n" || !dentro.every((r) => r.endsWith("\n"))) storti.push([l, i, t, a.innerHTML]);
     grandi = Math.max(grandi, ...[...a.children].map((r) => r.textContent.split("\n").length));
   }
 }
