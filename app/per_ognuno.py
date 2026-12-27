@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import col_suo_nome, come_nel_foglio, del_gruppo, elenco_visto, estranei, fine_lavoro, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
+from . import col_suo_nome, come_nel_foglio, del_gruppo, elenco_visto, estranei, fine_lavoro, gia_in_elenco, ha_risposto, passi_pc, pc_pagina, quanto_in_tutto
 from .quale_riga import liscio
 
 NOME = "pc_ognuno"
@@ -446,6 +446,11 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     if prima.startswith(_NON_ANDATO):
         return prima
     elenco = elenco_visto._elenco(stato, clicca, base)
+    gia_c_e = gia_in_elenco.c_e_gia(stato, elenco, da_fare)   # «uno ce l'avevamo già», e nell'elenco davanti c'e' la sua riga
+    da_fare = [r for r in da_fare if not any(r is x for x, _p in gia_c_e)]
+    if gia_c_e and not da_fare:
+        return "NON REGISTRATO NIENTE." + gia_in_elenco.detto(gia_c_e, _detta) + f"\n\n{prima[max(0, prima.rfind('Adesso')):][:6000]}"
+    righe = [r for r in righe if not any(r is x for x, _p in gia_c_e)]
     scelte = elenco_visto.scelte(stato, clicca, base)
     nomi = list(dict.fromkeys(k for r in righe for k in r if k.lower() != "riga"))
     mancano = [k for k in nomi if not _campo(elenco, k)]
@@ -461,6 +466,7 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         bottoni = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1]]
         return ("Errore: non ho registrato niente. " + (f"Nel modulo davanti non c'e' {', '.join(f'«{m[:40]}»' for m in mancano[:5])}. " if mancano else f"Non c'e' il pulsante «{pulsante[:40]}». ")
                 + (f"I campi sono: {', '.join(f'«{c[:40]}»' for c in campi[:25])}. " if campi else "Qui non ci sono campi: apri prima il modulo, o metti in «apri» il pulsante che lo apre. ") + (f"I pulsanti: {', '.join(f'«{b[:40]}»' for b in bottoni[:15])}." if bottoni else ""))
+    messe = gia_in_elenco.manca(da_fare)
     corrette = come_nel_foglio.correggi(stato, da_fare, lambda k: _campo(elenco, k), estranei.intera(stato))
     fuori: list[tuple[dict, str]] = []
     for r in da_fare:   # una voce che nella tendina non c'e' si scopre adesso, non alla quarta riga
@@ -486,6 +492,9 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         if corrette and fatto.startswith("REGISTRATE"):
             testa, _, coda = fatto.partition("\n\n")
             fatto = testa + come_nel_foglio.nota(corrette) + (f"\n\n{coda}" if coda else "")
+        if messe or gia_c_e:
+            testa, _, coda = fatto.partition("\n\n")
+            fatto = testa + "".join(f"\n(Ho messo io {x}.)" for x in messe) + gia_in_elenco.detto(gia_c_e, _detta) + (f"\n\n{coda}" if coda else "")
         if not fuori or stato.get("schermo_fermato"):
             return fatto
         detta = "\n".join(f"- NON registrata: «{_detta(r)}», perche' {p[:900]}." for r, p in fuori)

@@ -367,5 +367,22 @@ for aperta in (True, False):
                              {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}, {"Titolo": "Mulino", "Scaffale": "D"}]}, L_.uno))
     ver(L_.giochi[1:] == ["Nebbia | D | 1", "Gufi | D | 1", "Mulino | D | 1"] and "REGISTRATE 3 RIGHE SU 3" in r, f"la scheda si riapre da sola per ogni riga ({'era gia aperta' if aperta else 'si parte dall elenco'})", (L_.giochi, r[:700]))
 
+# ---------------------------------------------------------------- uno c'era gia', e «manca un pezzo» nelle note ma non nella casella (27/12/2026)
+from app import gia_in_elenco as G  # noqa: E402
+TRE = [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "VOLPE", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]
+for detto_, giusti in (("Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", ["Nebbia | D | 1", "Gufi | D | 1"]), ("Metti i giochi nel catalogo", ["Nebbia | D | 1", "VOLPE | D | 1", "Gufi | D | 1"])):
+    L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": detto_, "user_message": detto_}
+    r = asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in TRE]}, L_.uno))
+    ver(L_.giochi[1:] == giusti and ("c'e' gia': «Volpe | A | 1»" in r) == (len(giusti) == 2), f"«{detto_[27:]}»: registrati {len(giusti)}", (L_.giochi, r[:800]))
+s_ = {"chiesto": "Aggiungi la volpe, se non c'è già"}
+E_ = E(("voce di elenco", "7 | Volpe | A | 1", ""), ("voce di elenco", "8 | Gufi | A", ""), ("voce di elenco", "9 | Gufi | B", ""))
+ver([x for _r, x in G.c_e_gia(s_, E_, [{"Titolo": "Volpe"}, {"Titolo": "Gufi"}, {"Titolo": "7"}])] == ["7 | Volpe | A | 1"] and not G.c_e_gia(s_, E_, [{"Titolo": "Volpe"}]), "una sola riga con quel nome, e lo si dice una volta")
+for nota, no, vale in (("Dono, manca un gufo blu ma si gioca lo stesso", "no", "sì"), ("Non manca niente", "no", "no"), ("Completo, nessun pezzo mancante", False, False), ("Manca una pedina", False, "sì"), ("Manca una pedina", "", ""), ("Ci manca tanto la nonna? no", "sì", "sì")):
+    r_ = [{"Titolo": "x y", "Mancano dei pezzi": no, "Note": nota}]
+    G.manca(r_)
+    ver(r_[0]["Mancano dei pezzi"] == vale, f"«{nota}» → {vale!r}", r_)
+r_ = [{"Titolo": "Manca la luna", "Scaffale": "no"}]
+ver(not G.manca(r_), "se non c'e' una casella per quello non si tocca niente", r_)
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)
