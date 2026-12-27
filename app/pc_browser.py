@@ -752,7 +752,7 @@ def _a_misura(m: dict) -> None:
 
     Quale scheda e' rimpicciolita si ricorda scheda per scheda: tornando a quella di prima Jack la credeva grande, e ogni clic cadeva di fianco (24/12/2026).
     Nel pannello la pagina resta grande come l'ha messa l'utente: la sta usando anche lui. E se la si vuole stretta come un telefono, resta stretta."""
-    if m.get("dove") or m.get("stretta") == m["sessione"]:
+    if m.get("dove") or m["sessione"] in m.get("strette", ()):
         return
     try:
         f = _cdp("Browser.getWindowForTarget", {"targetId": m["target"]}, attesa=10).get("bounds") or {}
@@ -896,7 +896,7 @@ def _punta(m: dict, x: float, y: float) -> None:
         scala = m["scala"]
         bordo = max(0, (g["ow"] - g["iw"] * scala) / 2)
         sopra = max(0, g["oh"] - g["ih"] * scala - bordo)
-        m["punta"] = (int((g["sx"] + bordo + x * scala) * g["dpr"]), int((g["sy"] + sopra + y * scala) * g["dpr"])) if m.get("stretta") != m["sessione"] else None   # larga come un telefono dice di stare dove non e'
+        m["punta"] = (int((g["sx"] + bordo + x * scala) * g["dpr"]), int((g["sy"] + sopra + y * scala) * g["dpr"])) if m["sessione"] not in m.get("strette", ()) else None   # larga come un telefono dice di stare dove non e'
     except (ErroreBrowser, KeyError, TypeError):
         return
     m["ultimo"] = time.time()
@@ -1812,17 +1812,19 @@ def _rete(m: dict) -> str:
 
 
 def _misura(m: dict, quale: str) -> str:
-    """La pagina come su un telefono o un tablet, finche' ci si lavora; il sito aperto dopo, o «computer», torna com'era."""
-    quale = quale.strip().lower()
+    """La pagina come su un telefono o un tablet, finche' ci si lavora; il sito aperto dopo torna largo."""
+    quale, strette = quale.strip().lower(), m.setdefault("strette", set())
     if quale not in _MISURE:
-        if quale == "computer" or m.get("stretta") == m["sessione"]:
+        if m["sessione"] in strette:
+            strette.discard(m["sessione"])
             _cdp("Emulation.clearDeviceMetricsOverride", {}, m["sessione"], 10)
-            m["misura"] = m["stretta"] = None
+            m["misura"] = None
             _a_misura(m)
         return ""
     w, h = _MISURE[quale]
     _cdp("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 0, "mobile": True}, m["sessione"], 10)
-    m["scala"], m["stretta"] = 1, m["sessione"]
+    m["scala"] = 1
+    strette.add(m["sessione"])
     return f"la pagina e' larga come su un {quale}"
 
 
@@ -2476,7 +2478,7 @@ def _vai_indietro(m: dict, passi: int) -> dict:
         _assesta(m, 4)
         return {"ok": True, "testo": _elenco(m, dopo=True, note="(CONTROLLO: sei tornato alla scheda di prima; l'altra la usa l'utente, ed e' rimasta aperta.)" if sua else
                                              "(CONTROLLO: ho chiuso la scheda e sei tornato a quella di prima.)")}
-    if passi < 0 and m.get("prima") and qui <= m["inizio"] and _viva(m["prima"]):
+    if passi < 0 and m.get("prima") and qui <= m.get("inizio", 0) and _viva(m["prima"]):
         return _torna_a_prima(m)
     if not 0 <= qui + passi < len(voci) or str(voci[qui + passi].get("url")) == "about:blank":
         raise ErroreBrowser("Non c'è una pagina " + ("precedente" if passi < 0 else "successiva") + ": usa pc_browser_apri con l'indirizzo.")

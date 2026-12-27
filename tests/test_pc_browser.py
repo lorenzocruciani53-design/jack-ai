@@ -412,6 +412,11 @@ for s in ai_router.TOOLS_BROWSER:
     if manca := [k for k in dette if k not in arrivate]:
         perse[nome] = manca
 ver(len(ai_router.TOOLS_BROWSER) > 9 and not perse, "nessuna voce degli strumenti del browser si perde prima del PC", perse)
+chieste.clear()
+r = srv("pc_browser_apri", {"url": "negozio.example", "misura": "telefono"}, pc={**pc, "versione": "23"})
+ver("si aggiorna" in r and not chieste, "un Jack di prima la stringe ma non la riallarga piu': lo dice, e non la stringe", (r, chieste))
+srv("pc_browser_apri", {"url": "negozio.example", "misura": "computer"}, pc={**pc, "versione": "23"})
+ver(chieste and "misura" not in chieste[0][1], "e una pagina larga la apre come sempre", chieste)
 ai_router._descrivi_schermo = vera
 
 # --- le chiamate di fila al browser con mani diverse partono insieme; gli invii no

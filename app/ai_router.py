@@ -7617,6 +7617,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         if versione.isdigit() and int(versione) < 21:
             return f"Jack su {pc['nome']} si deve ancora aggiornare: le richieste di rete per ora non le vede. Leggi gli errori della pagina e le scritte del programma."
         a["rete"] = True
+    if a.get("misura") and (vecchio := _troppo_vecchio(pc, 24)) and a.pop("misura") != "computer":   # quello di prima la stringe, ma poi non la riallarga piu'
+        return f"{vecchio} Senza «misura» la pagina si apre, larga come sul computer."
     if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
         if vuole := lavoro_pc.cosa_vuole(stato["chiesto"] if tappe.attive(stato) else estranei.chiesto_da_lui(stato)):
             a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito

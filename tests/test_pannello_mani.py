@@ -162,7 +162,7 @@ PAGINE = {
     "/robot": """<title>Controllo</title><h1>Verifica di essere umano</h1><button>Riprova</button>""",
     "/foto": """<title>Foto</title><h1>La tua foto</h1><input type="file" aria-label="Foto"><button onclick="window.open('/accesso')">Leggi le regole</button><button onclick="confirm('Sicuro?')">Elimina</button>
         <button onclick="confirm('Al posto di quella di adesso?') && document.querySelector('[type=file]').click()">Cambia</button>""",
-    "/negozio": """<title>Negozio</title><meta name="viewport" content="width=device-width"><h1>Negozio</h1><input aria-label="Cerca"><button onclick="document.body.append('Aperto')">Menu</button>""",
+    "/negozio": """<title>Negozio</title><meta name="viewport" content="width=device-width"><h1>Negozio</h1><input aria-label="Cerca"><button onclick="document.body.append('Aperto')">Menu</button><button onclick="window.open('/accesso')">Regole</button>""",
     "/disegno": """<title>Disegno</title><h1>Disegno</h1><script>fatto = 0; onbeforeunload = (e) => { if (fatto) e.preventDefault(); }</script>""",
 }
 
@@ -485,6 +485,14 @@ def come_sul_telefono() -> None:
     ver("larga come su un telefono" in r["testo"] and f.js("innerWidth", mia) == 375 and larga > 375, "«aprilo come su un telefono»: e' larga cosi', e ci resta mentre Jack la prova", (r, f.js("innerWidth", mia), larga))
     fai("apri", url=sito + "/negozio")
     ver(f.js("innerWidth", mia) == larga, "il sito aperto dopo torna largo", (f.js("innerWidth", mia), larga))
+    fai("apri", url=sito + "/negozio", misura="telefono")
+    fai("clicca", nome="Regole")
+    fai("apri", url=sito + "/negozio", misura="tablet")
+    r = f.js("innerWidth")
+    fai("tasti", tasti="indietro")
+    fai("tasti", tasti="indietro")
+    fai("apri", url=sito + "/negozio")
+    ver(r == 768 and f.schede == [mia] and f.js("innerWidth", mia) == larga, "due schede strette: ognuna torna larga quando tocca a lei", (r, f.js("innerWidth", mia), larga))
     fai("apri", url=sito + "/negozio", misura="telefono")
     f.batte("Ciao", "input", mia)
     nuova_richiesta()
