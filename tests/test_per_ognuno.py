@@ -473,6 +473,29 @@ ver(r_.startswith("GIA' CONTROLLATO") and '"numero": 8' in r_ and "compila" in r
 r_ = asyncio.run(O.esegui(s3_, {"dove": "schermo", "fai": "leggi", "voci": ["Un altro gioco"]}, _niente))
 ver(not r_.startswith("GIA' CONTROLLATO"), "un altro titolo si cerca", r_)
 from app import rimaste_fuori as RF_  # noqa: E402
+# un «sì sì» dell'utente, e le copie appena aggiunte non si aggiungono di nuovo (AI vera, 27/12/2026: da 3 a 5)
+p_ = _subito("Mettili nel catalogo, uno ce l'avevamo già")
+p_["detti_prima"] = [("user", "Mettili nel catalogo"), ("assistant", "Pirati a Merenda c'era già: copie da 1 a 3.")]
+p_["confronti_detti"], p_["da_ritoccare"], p_["ritoccati_qui"] = set(), [], {}
+d_ = G.confronto(p_)
+ver(G.adesso(p_) is None and "diventa" not in d_ and "non si aggiunge altro" in d_, "ne aveva gia' parlato: le copie non si contano due volte", d_)
+p_["detti_prima"] = [("assistant", "Ho letto la lettera: procedo?")]
+p_["confronti_detti"] = set()
+ver("diventa 3" in G.confronto(p_) and G.adesso(p_), "se prima non ne aveva parlato, si fanno")
+# scritto solo il titolo, e salva (AI vera, 27/12/2026)
+NUOVA_ = "Adesso, finestra «Nuovo gioco» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo (contiene «Isole di Nebbia»)\n2. campo di testo: Giocatori, minimo (contiene «1»)\n3. campo di testo: Giocatori, massimo (contiene «1»)\n4. campo di testo: Durata (minuti) (contiene «0»)\n5. campo di testo: Note\n6. pulsante: Salva"
+v_ = {"pc_id": "PC1", "chiesto": "Mettili nel catalogo", "titoli_pc": ["Ludoteca", "Nuovo gioco"], "documenti_letti": {"Documenti/lettera.docx": "Isole di Nebbia. Si gioca da 2 a 5, dagli 8 anni in su. Una partita dura 45 minuti. C'è tutto."}}
+O.elenco_visto.segna(v_, "PC1", "schermo_elementi", {}, {"ok": True, "testo": NUOVA_})
+v_["titoli_pc"] = ["Ludoteca", "Nuovo gioco"]
+G.fermo(v_, "pc_scrivi_testo", {"numero": 1, "nome": "Titolo", "testo": "Isole di Nebbia"})
+SA_ = {"numero": 6, "nome": "Salva"}
+d_ = G.fermo(v_, "pc_clicca_elemento", SA_)
+ver(d_.startswith("NON SALVATO ANCORA") and "da 2 a 5" in d_ and "«Durata (minuti)»" in d_ and "«Note»" not in d_, "mezza vuota: dice che cosa manca, con le parole del documento", d_)
+ver(G.fermo(v_, "pc_clicca_elemento", SA_) == "", "una volta sola")
+v_["mezze_vuote_dette"] = set()
+for c_ in ("Titolo", "Giocatori, minimo", "Giocatori, massimo"):
+    G.fermo(v_, "pc_scrivi_testo", {"nome": c_, "testo": "2" if c_ != "Titolo" else "Isole di Nebbia"})
+ver(G.fermo(v_, "pc_clicca_elemento", SA_) == "", "quasi piena: si salva")
 tit_ = s3_["da_registrare"][0]
 ver(len(tit_) >= 2 and RF_.nota(s3_, "Fatto, ci sono tutti.") == "", "non ne ha scritto nessuno: ci pensano gli altri controlli", tit_)
 s3_["scritti_pc"] = list(tit_[:-1])

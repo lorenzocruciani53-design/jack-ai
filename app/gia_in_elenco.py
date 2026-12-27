@@ -132,7 +132,7 @@ def _ritoccata(stato: dict | None, titolo: str) -> tuple[str, int] | None:
 
 def _da_ritoccare(stato: dict | None, titolo: str, riga: str, pronta: str) -> None:
     """La scheda che c'era gia': da aprire e correggere adesso, una volta sola."""
-    if stato is None or not pronta or _ritoccata(stato, titolo) or not (c := _di_quante(stato, titolo, riga)):
+    if stato is None or not pronta or _ritoccata(stato, titolo) or _se_n_e_parlato(stato, titolo) or not (c := _di_quante(stato, titolo, riga)):
         return
     stato.setdefault("da_ritoccare", []).append((titolo[:80], json.loads(pronta.partition(" con ")[2]), c[0], c[1], c[1] + c[2]))
     stato.setdefault("ritoccati_qui", {})[liscio(titolo).strip()] = (c[0], c[1] + c[2])
@@ -216,8 +216,16 @@ def _ne_arrivano(stato: dict, titolo: str) -> int:
     return next(iter(detti)) if len(chi) >= 4 and len(detti) == 1 else 0
 
 
+def _se_n_e_parlato(stato: dict | None, titolo: str) -> bool:
+    """In questa chat Jack ne ha gia' raccontato: l'utente ha risposto «sì sì», l'app ha rifatto il conto, e le 3 copie appena messe sono diventate 5 (AI vera, 27/12/2026)."""
+    chi = liscio(titolo).strip()
+    return len(chi) >= 4 and any(str(r) in ("assistant", "jack") and chi in liscio(str(t)) for r, t in (stato or {}).get("detti_prima") or ())
+
+
 def quante(stato: dict, titolo: str, riga: str) -> str:
     """Quelle che c'erano piu' quelle che arrivano: l'AI ci ha scritto «2», ed erano 1 piu' 2 (27/12/2026)."""
+    if _se_n_e_parlato(stato, titolo) and (c := _di_quante(stato, titolo, riga)):
+        return f" In «{c[0]}» adesso c'e' {c[1]}. Di questa scheda hai gia' parlato prima in questa chat: se le copie le avevi aggiunte allora, in {c[1]} ci sono gia', e non si aggiunge altro."
     c = _di_quante(stato, titolo, riga)
     return f" In «{c[0]}» ce n'e' {c[1]} e ne arrivano {c[2]}: diventa {c[1] + c[2]}." if c else ""
 
@@ -243,7 +251,7 @@ def _scrive_solo_le_nuove(stato: dict, chiave: str, a: dict) -> str:
     c_e = next((str(v[2]).strip() for v in elenco.values() if v[0] in ("campo di testo", "cursore") and pc_pagina.corto(v[1]) == chiave), "")
     if titolo and (fatta := _ritoccata(stato, titolo)) and c_e == str(fatta[1]) and str(a.get("testo") or "").strip() != c_e:
         return f"NON SCRITTO: in «{str(a.get('nome'))[:40]}» c'e' gia' {c_e}, che sono tutte, comprese quelle che arrivano. Lascia cosi' e salva la scheda."
-    n = _ne_arrivano(stato, titolo) if titolo and c_e.isdigit() and int(c_e) else 0
+    n = _ne_arrivano(stato, titolo) if titolo and not _se_n_e_parlato(stato, titolo) and c_e.isdigit() and int(c_e) else 0
     if not n or str(a.get("testo") or "").strip() != str(n) or (titolo, n) in stato.setdefault("somme_dette", set()):
         return ""
     stato["somme_dette"].add((titolo, n))
@@ -253,6 +261,21 @@ def _scrive_solo_le_nuove(stato: dict, chiave: str, a: dict) -> str:
 
 _SALVA = re.compile(r"(?:registr|salva|aggiung|inseri|crea\b|memorizz|conferm|ok\b|save|add\b|insert|create|record|speicher|hinzuf|eintrag|enregistr|ajout|guard|anad|agreg|adicion)")
 _SCHEDA_NUOVA = re.compile(r"\b(?:nuov[oaie]|new|neu\w*|nouve\w+|nuev[oa]|nov[oa]|aggiungi|inserisci|add)\b")
+
+
+def _mezza_vuota(stato: dict, titolo: str, scritti: dict, elenco: dict, bottone: str) -> str:
+    """Ha scritto solo il titolo e salva: nel catalogo e' finita «La Volpe Smemorata | – | 0+ | 0 min», e nella lettera c'era tutto (AI vera, 27/12/2026). Una volta per titolo: se rifa' «Salva», la vuole cosi'."""
+    mai = [(n, v[1], v[2]) for n, v in elenco.items() if v[0] == "campo di testo" and pc_pagina.corto(v[1]) not in scritti and str(v[2] or "").strip() in ("", "0", "1") and not re.search(r"\b(?:note|copie|notes|copies)\b", liscio(v[1]))]
+    detta, chi = stato.setdefault("mezze_vuote_dette", set()), liscio(titolo).strip()
+    if len(mai) < 3 or chi in detta or len(chi) < 4:
+        return ""
+    pezzo = next((x.strip() for t in list((stato.get("documenti_letti") or {}).values())[:60] for x in str(t or "")[:40_000].splitlines() if 40 < len(x) < 1500 and liscio(x).lstrip(" -•*0123456789.)").startswith(chi)), "")
+    if not pezzo or not re.search(r"\d", pezzo):
+        return ""
+    detta.add(chi)
+    passi = [{"fai": "scrivi", "numero": n, "nome": c, "testo": "…"} for n, c, _v in mai[:10]] + [{"fai": "clicca", "nome": bottone}]
+    return (f"NON SALVATO ANCORA: di «{titolo[:80]}» hai scritto solo una parte, e {', '.join(f'«{c}»' for _n, c, _v in mai[:10])} sono rimasti com'erano all'inizio. Nel documento c'e' scritto: «{pezzo[:500]}». "
+            f"Al posto dei puntini metti i dati, togli i gesti dei campi di cui li' non si parla, e fallo in una volta: pc_passi con {json.dumps({'dove': 'schermo', 'passi': passi}, ensure_ascii=False)}")
 
 
 def fermo(stato: dict, nome: str, a: dict) -> str:
@@ -278,6 +301,8 @@ def fermo(stato: dict, nome: str, a: dict) -> str:
     if trovata := c_e_gia(stato, {}, [{primo[1]: titolo}]):
         return (f"NON SALVATO: «{titolo[:80]}» nell'elenco c'e' gia': «{trovata[0][1][:160]}», e l'utente non vuole una scheda doppia. Chiudi questa scheda nuova senza salvarla («Annulla»), "
                 "scegli quella riga, apri la sua scheda, cambia solo quello che cambia (se si contano le copie o i pezzi: quelli che c'erano piu' questi) e salva.")
+    if vuota := _mezza_vuota(stato, titolo, scritti, elenco, str(a.get("nome"))):
+        return vuota
     casella = next(((n, v[1]) for n, v in elenco.items() if v[0] == "casella" and str(v[2]).startswith("non ") and _CASELLA.search(liscio(v[1])[:80])), None)
     if casella and titolo not in stato.setdefault("mancanze_dette", set()) and manca_nel_documento([{primo[1]: titolo, casella[1]: "no"}], stato.get("documenti_letti") or {}):
         stato["mancanze_dette"].add(titolo)
