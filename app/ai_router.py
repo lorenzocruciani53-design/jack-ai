@@ -5565,6 +5565,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
                 return giusta
             if giusta:
                 a, azione, da_dire = {**giusta[0], **(stato["chi"].argomenti if stato.get("chi") else {})}, "scrivi", giusta[1]
+        if azione == "cambia_testo":
+            a = da_non_scrivere.senza_vicine(stato, a)
         if no := annullare.a_sproposito(stato, azione) or documenti_suoi.fermo(stato, azione, a) or righe_dette.prima(stato, azione, a) or pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto) or (azione == "cambia_testo" and da_non_scrivere.ripete(stato, a)):
             return no
         if azione == "cambia_testo" and cambi_di_parole.al_contrario(stato, azione, a):   # rimesso con «annulla»: cambiando al contrario cambierebbero anche le parole che c'erano gia'

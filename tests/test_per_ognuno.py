@@ -195,6 +195,14 @@ for come, prog, apri in (("il modulo resta li'", Programma(), {}), ("il modulo s
     r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE, pulsante="Registra lettura", **apri)
     ver(prog.righe == VOLUTE and r.startswith("REGISTRATE 0 RIGHE: tutte e 4 le avevi gia' registrate in una risposta di prima") and s.get("gia_concluso"), "«Rigenera»: nemmeno in un'altra risposta", (prog.righe, r[:900]))
 
+prog = Programma(modulo_a_parte=True); s = stato(prog, LETTURE)   # l'AI non ha detto quale pulsante apre la scheda vuota: ce n'e' uno solo che si chiama «Nuova…» (27/12/2026)
+r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE, pulsante="Registra lettura")
+ver(r.startswith("REGISTRATE 4 RIGHE SU 4") and prog.righe == VOLUTE, "la scheda vuota la apre da solo, ogni volta", (prog.righe, r[:900]))
+E = lambda *v: {i: x for i, x in enumerate(v, 1)}  # noqa: E731
+for voci, atteso in ((E(("pulsante", "Nuovo socio..."), ("pulsante", "Elimina")), "Nuovo socio..."), (E(("pulsante", "Nuovo socio"), ("pulsante", "Nuova rata")), ""), (E(("pulsante", "Nuova cartella")), ""), (E(("pulsante", "Elimina"), ("pulsante", "Rinnova")), ""),
+                     (E(("pulsante", "Aggiungi al carrello")), ""), (E(("pulsante", "Aggiungi socio…")), "Aggiungi socio…"), (E(("pulsante", "Nuovo account")), "")):
+    ver(O._apre_il_nuovo(voci, ["Nome", "Anno"], "Salva") == atteso, f"scheda vuota: {atteso or 'non si tira a indovinare'}", (voci, O._apre_il_nuovo(voci, ["Nome", "Anno"], "Salva")))
+
 prog = Programma(); s = stato(prog, LETTURE)   # la prima volta si era fermato alla terza
 r = usa(s, "pc_ognuno", dove="schermo", fai="compila", righe=RIGHE[:2], pulsante="Registra lettura")
 s = stato(prog, LETTURE, stessa_chat=True)

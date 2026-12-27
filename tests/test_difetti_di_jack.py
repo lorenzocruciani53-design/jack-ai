@@ -73,4 +73,17 @@ def gruppi(chiesto, n):
     return quanti
 ver(gruppi(ORTO, 24)[:4] == [12, 12, 12, 12], "ventiquattro file: due gruppi da dodici, due volte", gruppi(ORTO, 24))
 ver(gruppi("Nella cartella Orto fai una cartella per ogni cliente e dividi i file", 24)[0] == 24, "una cartella per ogni cliente: tutti insieme, se no i nomi vengono diversi", gruppi("Nella cartella Orto fai una cartella per ogni cliente e dividi i file", 24))
+
+# ---- ritoccare la lettera appena scritta: le righe accanto non si rimettono (da_non_scrivere.senza_vicine)
+from app import da_non_scrivere as N  # noqa: E402
+
+LETTERA = "Gentile signora Riva,\n\nle propongo due giorni.\n\nPer confermare basta telefonare in negozio.\n\nCordiali saluti,\nPiero Conti"
+s = {"letti_pc": ["«Documenti/Lettera.docx»\n" + LETTERA]}
+A = {"file": ["Documenti/Lettera.docx"], "cerca": "le propongo due giorni."}
+v = N.senza_vicine(s, {**A, "testo": "Le propongo lunedì o martedì.\n\nPer confermare basta telefonare in negozio.\n\nCordiali saluti,\nPiero Conti"})
+ver(v["testo"] == "Le propongo lunedì o martedì." and not N.ripete(s, v), "il seguito ripetuto si toglie, e il cambio si fa", v)
+v = N.senza_vicine(s, {**A, "testo": "Gentile signora Riva,\n\nLe propongo lunedì."})
+ver(v["testo"] == "Le propongo lunedì.", "anche quello che sta prima", v)
+for x in ({**A, "testo": "Le propongo lunedì."}, {**A, "testo": "le propongo due giorni.\n\nPer confermare basta telefonare in negozio."}, {**A, "cerca": "non c'e'", "testo": "Cordiali saluti,\nPiero Conti"}):
+    ver(N.senza_vicine(s, x) == x, "qui non c'e' niente da togliere", N.senza_vicine(s, x))
 fine()

@@ -396,6 +396,17 @@ def _com_e_andata(stato: dict, r: str, pulsante: str) -> tuple[bool, str]:
     return True, " ".join(risposte)[:160]
 
 
+_NUOVO = re.compile(r"(?i)^\W{0,3}(?:nuov[oaie]|new|neue?[rsn]?|nouve(?:au|lle)|nuev[oa]|nov[oa])\b(?!.{0,30}\b(?:finestra|scheda del browser|window|tab|cartella|folder|password|account|utente)\b)[^\n]{0,30}$|^\W{0,3}(?:aggiungi|inserisci|add|insert|hinzuf[üu]gen|ajouter|a[ñn]adir|adicionar)\b[^\n]{0,30}(?:…|\.\.\.)$")
+
+
+def _apre_il_nuovo(elenco: dict, nomi: list[str], pulsante: str) -> str:
+    """Il pulsante che apre la scheda vuota («Nuovo gioco...»), quando davanti c'e' l'elenco e non il modulo. "" = non ce n'e' uno solo, o qualche campo c'e' gia' (27/12/2026)."""
+    if any(_campo(elenco, k) for k in nomi) or any(v[0] in ("pulsante", "link") and pc_pagina.corto(v[1] or "") == pc_pagina.corto(pulsante) for v in elenco.values()):   # il modulo e' gia' davanti, e un nome e' sbagliato
+        return ""
+    suoi = list(dict.fromkeys(v[1] for v in elenco.values() if v[0] in ("pulsante", "link", "voce di menu") and v[1] and _NUOVO.search(v[1].strip()) and pc_pagina.corto(v[1]) != pc_pagina.corto(pulsante)))
+    return suoi[0] if len(suoi) == 1 else ""
+
+
 async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     righe, pulsante, apri = _record(a), pc_pagina.nome_pulito(str(a.get("pulsante") or "")), str(a.get("apri") or "").strip()
     if not righe or not pulsante:
@@ -425,6 +436,13 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
     scelte = elenco_visto.scelte(stato, clicca, base)
     nomi = list(dict.fromkeys(k for r in righe for k in r if k.lower() != "riga"))
     mancano = [k for k in nomi if not _campo(elenco, k)]
+    if mancano and not apri and (apre := _apre_il_nuovo(elenco, nomi, pulsante)):   # l'elenco dei giochi, e la scheda vuota si apre con «Nuovo gioco...»: girava a vuoto per venti giri
+        prima = await fai(clicca, {"nome": apre})
+        if prima.startswith(_NON_ANDATO):
+            return prima
+        elenco, apri = elenco_visto._elenco(stato, clicca, base), apre
+        scelte = elenco_visto.scelte(stato, clicca, base)
+        mancano = [k for k in nomi if not _campo(elenco, k)]
     if mancano or not pc_pagina.con_nome([{"n": v[1]} for v in elenco.values() if v[0] in ("pulsante", "link", "voce di menu")], pulsante):
         campi = [v[1] for v in elenco.values() if v[0] in ("campo di testo", "area di testo", "menu a tendina", "casella", "scelta") and v[1]]
         bottoni = [v[1] for v in elenco.values() if v[0] == "pulsante" and v[1]]
