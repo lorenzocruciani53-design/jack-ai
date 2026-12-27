@@ -27,6 +27,7 @@ _ITALIANO = re.compile(r"\b(?:nell[aeo]|negli|nei|sull[aeo]|sugli|sul|dall[aeo]|
 
 
 # Quando uno zip puo' servire anche senza dirlo: per mandare, scaricare, tenere da parte o far pesare meno.
+_ARRIVATI = re.compile(r"\b(?:h[ao]|hanno|avete|sono|sia\w{0,2}|[eè]) (?:\w{1,12} ){0,2}?(?:stat[oaie] )?(?:mandat|inviat|spedit|scaricat|consegnat|condivis|archiviat|inoltrat)[oaie]\b", _I)   # «mi hanno mandato i resoconti» non vuole mandare niente
 _PER_LO_ZIP = re.compile(r"\bmand|\binvi[aoi]|\binoltr|\bspedi|\bconsegn|\bcondivid|\bscaric|\bbackup|\bback ?up|\bcopia di sicurezza|\barchivi|\brimpicciol|\bridu[cr]|\balleger|\bpes[aoi]\b|\bpesant|\btroppo grand|\b\d+ ?[mg]b\b|\bspazio\b|"
                          r"\bimpacchett|\bpacchett|\bpi[uù]\s+(?:piccol|legger)|\bda\s+(?:dare|portare)\b|\bcommercialist|\bbundle|\bpack\b|\bpack(?:age|e|en)\b|\bempaquet|\bsend|\bshare|\bupload|\bdownload|\bschick|\bteil|\bhochlad|\benv[ií][ao]|\benvo[iy]|\bcompart|\bpartag|\bsicher|\brespaldo|\bsauvegard|\bc[oó]pia de seguran", _I)
 # «Mettimi le foto in un file solo»: e' uno zip anche senza dirlo. «Unisci i PDF in un file solo» no.
@@ -232,7 +233,7 @@ def sui_file(azione: str, argomenti: dict, chiesto, fatte=()) -> str:
     if azione == "crea_cartella" and not _PARLA_DI_FILE.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
         return ("NON FATTO: l'utente non ha parlato di cartelle ne' di file, e questa cartella non gli serve. Quello che ha chiesto si fa nel programma o nella pagina che ha davanti: "
                 "leggila (pc_elementi, o pc_browser_elementi) e vai avanti da li'.")
-    if azione == "comprimi" and not lavoro_pc._ZIP.search(chiesto) and not _PER_LO_ZIP.search(chiesto) and not (_IN_UN_FILE.search(chiesto) and not _FA_UN_DOCUMENTO.search(chiesto)):
+    if azione == "comprimi" and not lavoro_pc._ZIP.search(chiesto) and not _PER_LO_ZIP.search(_ARRIVATI.sub(" ", chiesto)) and not (_IN_UN_FILE.search(chiesto) and not _FA_UN_DOCUMENTO.search(chiesto)):
         return ("NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. Per sapere che cosa c'e' scritto in un file: pc_file_leggi, azione «leggi», col suo percorso; per un foglio Excel: "
                 "pc_foglio con «che»: «guarda». Se e' gia' tutto fatto, rispondigli.")
     if azione == "crea_cartella" and (nuova := _cartella_mai_detta(argomenti, chiesto)):

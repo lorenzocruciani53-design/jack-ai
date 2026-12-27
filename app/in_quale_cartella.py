@@ -214,6 +214,12 @@ def _breve(t, n: int) -> str:
     return t if len(t) <= n else t[:n].rstrip() + "…"
 
 
+def _breve_col_fondo(t, n: int) -> str:
+    """Il principio e la fine: in una lettera chi scrive si firma in fondo. «Cara Livia, ecco com'e' andata… Un caro sal…»: di quale negozio fosse stava scritto due parole dopo (27/12/2026)."""
+    t = " ".join(str(t or "").split())
+    return t if len(t) <= n else f"{t[:n - 90].rstrip()} … {t[-90:].lstrip()}"
+
+
 def _dove_si_puo(chiesto, elenco: str) -> list[str]:
     """Le cartelle che ci sono gia' li' dentro, senza quelle che non vuole toccate: «la cartella Mercatino non toccarla» era fra quelle dove mettere i file (26/12/2026)."""
     from . import divisa_dall_app
@@ -257,7 +263,7 @@ def domanda(chiesto, cartella: str, file: list[str], elenco: str = "", testi: di
     for i, f in enumerate(file, 1):
         peso, quando = sa.get(f, ("", ""))
         anno = anno_di(testi.get(f)) if con_l_anno else ""
-        righe.append(f"{i}. {f}" + (f" ({', '.join(x for x in (peso, quando) if x)})" if peso or quando else "") + (f" — e' del {anno}" if anno else "") + (f" — dentro c'e' scritto: «{_breve(testi[f], 260)}»" if testi.get(f) else "")
+        righe.append(f"{i}. {f}" + (f" ({', '.join(x for x in (peso, quando) if x)})" if peso or quando else "") + (f" — e' del {anno}" if anno else "") + (f" — dentro c'e' scritto: «{_breve_col_fondo(testi[f], 330)}»" if testi.get(f) else "")
                      + (f" — scegli fra: {' / '.join(fra[f])}" if fra and fra.get(f) else ""))
     return [{"role": "system", "content": _COSA_FARE},
             {"role": "user", "content": f"L'UTENTE HA CHIESTO:\n{_breve(chiesto, 3000)}\n\nLA CARTELLA: {cartella}" + (f"\nCARTELLE CHE CI SONO GIA' LI' DENTRO: {', '.join(la)}" if la else "") + (f"\nCARTELLE CHE HA NOMINATO L'UTENTE: {', '.join(dette)}" if len(dette) > 1 else "") + f"\n\nI FILE ({len(file)}):\n" + "\n".join(righe)
@@ -386,6 +392,19 @@ def d_accordo(una: dict[str, str], altra: dict[str, str]) -> tuple[dict[str, str
         else:
             no[f] = list(dict.fromkeys(x for x in (a, b) if x != _NON_SO))
     return sicuri, no
+
+
+def col_nome_scritto(chiesto, no: dict[str, list[str]], testi: dict) -> dict[str, str]:
+    """«Una cartella per ogni negozio»: una lettura dice «La Credenza di Ada», l'altra «Galleria Levante». Il nome della cartella viene da li' dentro: vale quello che c'e' scritto, se e' uno solo."""
+    if not _PER_OGNI.search(vuole_fare._piatta(str(chiesto or "")[:6000])):
+        return {}
+    fuori = {}
+    for f, dette in no.items():
+        scritte = set(_parole(f"{f} {testi.get(f) or ''}"))
+        ci_sono = [c for c in dette if c not in (RESTA, _NON_SO) and (sue := {p for p in _parole(c) if p not in _LEGANO}) and sue <= scritte]
+        if testi.get(f) and len(ci_sono) == 1 and len(_parole(ci_sono[0])) >= 2:
+            fuori[f] = ci_sono[0]
+    return fuori
 
 
 # ---- quando sta scritto dentro ai documenti, lo sa il codice
@@ -558,7 +577,7 @@ async def dividi(stato: dict, chiesto, elenco: str, testi: dict, leggi, chiedi) 
             una_.update({f: altra[f] for f in x if f in altra and f not in una})
     seconda.update({f: c for f, c in una.items() if f in file})
     sicuri, no = d_accordo(prima, seconda)
-    for f, c in di_che_parla.corregge(chiesto, testi, sicuri, no).items():   # «Corso di nuoto» fra le spese mediche: che il nuoto e' uno sport lo sa il codice
+    for f, c in {**col_nome_scritto(chiesto, no, testi), **di_che_parla.corregge(chiesto, testi, sicuri, no)}.items():   # «Corso di nuoto» fra le spese mediche: che il nuoto e' uno sport lo sa il codice
         sicuri[f] = c
         no.pop(f, None)
     for f, due in contro_l_anno(chiesto, sicuri, testi).items():   # erano d'accordo, ma l'anno scritto dentro dice un'altra cosa

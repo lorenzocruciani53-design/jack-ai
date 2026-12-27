@@ -93,4 +93,16 @@ from app import pc_pagina as _P  # noqa: E402
 _TAGLIE = "3-4 anni, 5-6 anni, 7-8 anni, 9-10 anni, 11-12 anni, S, M, L, XL, XXL".split(", ")
 ver(_P.voci_dette(_P.si_sceglie(_TAGLIE)[len(" (si sceglie tra: "):-1]) == _TAGLIE, "le taglie sono dieci voci", _P.voci_dette(", ".join(_TAGLIE)))
 ver(_P.voci_dette("1 - City uomo, grigia, 2 - City uomo, blu") == ["1 - City uomo, grigia", "2 - City uomo, blu"], "quelle numerate con la virgola restano intere")
+
+# ---- il conto vendita dei negozi (27/12/2026, con un'AI vera)
+from app import conti_detti as _CD, in_quale_cartella as _Q, non_chiesto as _NC  # noqa: E402
+
+_NEGOZI = "Le mie cose le tengono 4 negozi, e per fine anno mi hanno mandato i resoconti. Vorrei una cartella per ogni negozio, coi suoi resoconti. E un foglio Excel con quanto mi deve dare ciascuno: loro si tengono il 30 per cento e il resto è mio. L'Emporio no, si tiene il 40."
+ver(_CD._pareggio(_NEGOZI.lower()) == [], "«si tengono il 30 per cento» non sono spese da pareggiare", _CD._pareggio(_NEGOZI.lower()))
+ver(_CD._pareggio("marta ha pagato 90, luca 30, io niente: come pareggiamo?") != [], "le spese fra amici si pareggiano ancora")
+ver(not _NC._PER_LO_ZIP.search(_NC._ARRIVATI.sub(" ", _NEGOZI)) and bool(_NC._PER_LO_ZIP.search(_NC._ARRIVATI.sub(" ", "Me le hanno mandate ieri: devo mandarle al commercialista"))), "«mi hanno mandato» non chiede uno zip, «devo mandarle» forse si'")
+_T = {"a.xlsx": "La Credenza di Ada\nConto vendita", "b.docx": "Cara Livia, abbiamo venduto nove piastrelle. " + "In negozio restano i vasi grandi. " * 12 + "Un caro saluto, Emporio Tufo"}
+ver(_Q.col_nome_scritto(_NEGOZI, {"a.xlsx": ["La Credenza di Ada", "Galleria Levante"], "b.docx": ["RESTA", "Casa Verdolini"]}, _T) == {"a.xlsx": "La Credenza di Ada"}, "vale il nome che sta scritto nel documento")
+ver(_Q.col_nome_scritto("Dividi le foto in Mare e Monti", {"a.xlsx": ["La Credenza di Ada", "Mare"]}, _T) == {}, "se le cartelle le ha dette lui no")
+ver("Emporio Tufo" in str(_Q.domanda(_NEGOZI, "Conto vendita", ["b.docx"], "", _T)), "la firma in fondo alla lettera si legge")
 fine()
