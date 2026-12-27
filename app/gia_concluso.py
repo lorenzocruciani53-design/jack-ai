@@ -206,12 +206,23 @@ def risposta(username: str, conv_id: str, detto, ultimo_messaggio, ultima, lingu
     return _racconta(fatti, lingua, _da_il_via(detto) or not _VA_BENE.search(_ultima_domanda(ultima)))
 
 
+def _ripete(detto, prima) -> bool:
+    """«Sì sì, metti tutto come c'è scritto nella lettera!», e i cinque giochi della lettera li ha appena registrati: ogni parola che conta c'era gia' nella richiesta di prima. Senza saperlo un'AI vera ha creato una
+    cartella «Scaffale D» sul Desktop e ha provato cinque volte a scriverci dentro (27/12/2026)."""
+    t = _detto(detto).lower().replace("’", "'")
+    parole = _CON_L_ACCENTO.findall(t)
+    if not 1 < len(parole) <= 16 or parole[0] not in _ASSENSO or re.search(r"\d|\?|\b(?:ma|per[oò]|tranne|solo|but|only|except|aber|mais|pero)\b", t) or _UN_ALTRO.search(t):
+        return False
+    di_prima = pc_pagina.piano(str(prima or "")[:4000])
+    return all(re.search(rf"\b{re.escape(p[:5])}", di_prima) for p in re.findall(r"[^\W\d_]{4,}", pc_pagina.piano(t)) if p not in _GENERICHE and p not in _ASSENSO and p not in _DI_CONTORNO and p not in ("come", "quello", "quelli", "quelle", "sono", "della", "delle", "nella", "nelle", "anch", "ecco"))
+
+
 def nota(username: str, conv_id: str, detto, ultimo_messaggio) -> str:
     """Per l'AI, quando l'utente dice di si' a un'altra cosa: che cosa e' gia' partito, da non rifare."""
-    if not solo_un_si(detto) or not (fatti := _di_prima((str(username or ""), str(conv_id or "")), ultimo_messaggio)):
+    if not (solo_un_si(detto) or _ripete(detto, ultimo_messaggio)) or not (fatti := _di_prima((str(username or ""), str(conv_id or "")), ultimo_messaggio)):
         return ""
     fatte = "; ".join(f"«{r['bottone']}»" + (f" su {r['dove']}" if r["dove"] else "") + (f", e ha risposto «{' · '.join(r['dice'])[:200]}»" if r["dice"] else "") for r in fatti[-4:])
-    return f"\n\nGIA' FATTO nella risposta di prima (visto dall'app): hai premuto {fatte}. Questo non si rifa': fai solo quello che l'utente ha accettato adesso."
+    return f"\n\nGIA' FATTO nella risposta di prima (visto dall'app): hai premuto {fatte}. Questo non si rifa': fai solo quello che l'utente ha accettato adesso. Se della sua richiesta non manca niente, non usare strumenti: rispondi che e' gia' tutto a posto, e che cosa c'e'."
 
 
 # ---------------------------------------------------------------- sta per rifarlo

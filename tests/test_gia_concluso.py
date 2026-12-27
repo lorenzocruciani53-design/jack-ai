@@ -319,4 +319,9 @@ ver(time.perf_counter() - t0 < 1.0, "veloce", time.perf_counter() - t0)
 _ = R
 for prima_, adesso_, altro in (("prenota un tavolo per sabato 9 gennaio alle 20:30 per quattro","sì, prenota per 4 persone",0),("prenota sabato 9 alle 20:30","conferma per sabato sera",0),("prenota sabato 9 alle 17","adesso prenotami il campo domenica 10 alle 10",1),("prenota sabato alle 17","prenota sabato alle 18",1),("prenota il 9 gennaio","prenota il 10 gennaio",1),("prenota il 9/1 alle 20.30","ok vai, il 9 gennaio alle 20:30",0),("prenota il campo sabato","fallo per domani",1)):
     ver(G._altro_giorno(prima_, adesso_) is bool(altro), f"{'un altro giorno' if altro else 'la stessa prenotazione'}: «{adesso_}»")
+# un sì che ripete la richiesta di prima, a lavoro finito (27/12/2026)
+PRIMA_ = "Una mamma ci ha regalato cinque giochi e nei Documenti c'è la lettera dove ha scritto le caratteristiche. Me li metti nel catalogo? Quelli nuovi stanno nello scaffale D."
+for detto_, si_ in (("Sì sì, metti tutto come c'è scritto nella lettera!", True), ("Ok, metti i giochi nel catalogo", True), ("Sì, e poi stampami l'elenco", False), ("Sì, ma cambia lo scaffale", False), ("Sì, mettine altri due", False),
+                    ("Metti tutto nel catalogo", False), ("Sì, avvisa la mamma su WhatsApp", False), ("Sì, 3 copie", False), ("sì " * 5000, False)):
+    ver(G._ripete(detto_, PRIMA_) is si_, f"{'ripete la richiesta di prima' if si_ else 'chiede altro'}: «{detto_[:60]}»")
 esci()
