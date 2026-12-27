@@ -68,10 +68,16 @@ _TOCCA_A_LUI = re.compile(r"(?i)\b(?:pag(?:a|h|ament)\w*|acquist\w*|compr(?:a|ar
 
 # ---- mentre lavora
 
+def _pulito(a: dict) -> str:
+    """«pulsante: Invia l'iscrizione», «29. pulsante: Invia l'iscrizione» e «Invia l'iscrizione» sono lo stesso pulsante. Col tipo davanti, come lo scrive l'app nei gesti pronti, premerlo non contava: iscritti, e gliela
+    faceva rifare (AI vera, 27/12/2026)."""
+    return pc_pagina.nome_pulito(elenco_visto._senza_tipo(_COL_NUMERO.sub("", str(a.get("nome") or ""))))
+
+
 def comincia_fila(stato: dict, chiamate: list[tuple[str, dict]]) -> None:
     """Il pulsante che chiude il lavoro e' l'ultimo gesto di una fila che prima riempie dei campi («Registra carico»): finche' non e' premuto si tiene a mente."""
     nome, a = chiamate[-1]
-    voluto = pc_pagina.nome_pulito(str(a.get("nome") or ""))
+    voluto = _pulito(a)
     if nome in _CLICCA and voluto and not _CERCA.match(voluto) and not isinstance(a.get("acceso"), bool) and any(n in _SCRIVE for n, _a in chiamate[:-1]):
         stato["da_premere"] = voluto
 
@@ -91,11 +97,11 @@ def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
             stato.pop("scritto_li", None)
     if nome == "pc_browser_leggi" or _RISPONDE.search(testo) and "sta ancora lavorando" not in testo:
         stato.pop("premuto_e_non_letto", None)
-    elif nome == "pc_browser_clicca" and not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
+    elif nome == "pc_browser_clicca" and not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo and _CHIUDE.search(voluto := _pulito(a)):
         stato["premuto_e_non_letto"] = voluto
     if nome in _CLICCA and not testo.startswith(_NON_ANDATA):
-        non_trovato.premuto(stato, pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or ""))))
-    if nome in _CLICCA and not testo.startswith(_NON_ANDATA) and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
+        non_trovato.premuto(stato, _pulito(a))
+    if nome in _CLICCA and not testo.startswith(_NON_ANDATA) and _CHIUDE.search(voluto := _pulito(a)):
         stato.pop("senza_conferma", None)
         if no := _rifiuto(testo):
             stato["rifiutato"] = (voluto, no)
@@ -110,7 +116,7 @@ def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
     if not resta or testo.startswith(_NON_ANDATA):
         return
     stato["mosso_dopo"] = "pulsante" in (stato.get("rimandato") or ())   # gliel'ho detto, e ha fatto qualcosa: da qui in poi vale quello che dice
-    suo, resta = pc_pagina.piano(pc_pagina.nome_pulito(str(a.get("nome") or ""))), pc_pagina.piano(resta)
+    suo, resta = pc_pagina.piano(_pulito(a)), pc_pagina.piano(resta)
     tasti = str(a.get("tasti") or "").lower()
     if nome in (*_CLICCA, "pc_finestra_usa") and not a.get("testo") and suo and (suo in resta or resta in suo) or nome == "pc_clicca" or a.get("invio") or \
             nome in ("pc_premi_tasti", "pc_browser_tasti") and re.search(r"invio|enter|return|spazio|space|ctrl|cmd|f\d", tasti):

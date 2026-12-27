@@ -8134,6 +8134,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                 stato["rifiutato"] = (elemento, " ".join(dette)[:160])
             return ha_risposto.racconta(come, elemento, dette, testo, adesso, argomenti.get("mano") or 1)
         nuove = [r for r in dopo if r not in prima]
+        if (stato.get("rifiutato") or stato.get("senza_conferma")) and any(ha_risposto.accettato(r) and not ha_risposto.si_lamenta(r) for r in nuove):   # «Iscrizione ricevuta», al secondo giro: il no di prima non vale piu'. Restava segnato, e gliela faceva rifare (AI vera, 27/12/2026)
+            stato.pop("rifiutato", None), stato.pop("senza_conferma", None)
         quanti_nel_modulo.spedito(stato, argomenti, elemento, c_era, nuove)   # «Posti prenotati»: per quante persone? A confrontarlo e' fine_lavoro.la_verita
         gia_concluso.spedito(stato, argomenti, elemento, c_era, nuove, adesso)   # e a un «sì» dopo non si prenota un'altra volta
     if manda:

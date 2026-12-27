@@ -142,4 +142,21 @@ asyncio.run(P.tutta_la_pagina(altra, "pc_browser_clicca", A, rilegge))
 ver(chieste == [], "un modulo di una persona sola non si rilegge")
 pr = spunte.pronta(("browser", "PC1", "1"), E._elenco(s, "pc_browser_clicca", A), "Invia", ["Giro corto, 4 km"], [])
 ver([x.get("numero") for x in json.loads(pr.partition(" con ")[2])["passi"]] == [14, 20, None], "tre scelte con lo stesso nome: i gesti pronti dicono il numero, e quella gia' scelta non si tocca", pr)
+# ---- la maglietta di ognuno, e il pulsante col tipo davanti (AI vera, 27/12/2026)
+from app import fine_lavoro as F  # noqa: E402
+MAGLIE = "Siamo Renzo, Nina ed Elio Baldi. La maglietta a me XL, a Nina quella da 9-10 anni e a Elio quella da 5-6, e passo a prenderle io il venerdì."
+TAGLIE = ["Scegli", "3-4 anni", "5-6 anni", "9-10 anni", "L", "XL"]
+for chi, giusta in (("Elio Baldi", "5-6 anni"), ("Nina Baldi", "9-10 anni"), ("Renzo Baldi", ""), ("", "")):
+    ver(P.voce_per_lui(chi, TAGLIE, MAGLIE) == giusta, f"la maglietta di «{chi}» = «{giusta}»", P.voce_per_lui(chi, TAGLIE, MAGLIE))
+s = pagina(dict(nome="Nina Baldi", eta="9", corto=True, quota="Da 6 a 13 anni: 5,00 €", taglia="9-10 anni"), dict(nome="Elio Baldi", eta="5", corto=True, quota="Fino a 5 anni: gratis", taglia="L"))
+s["richiesta_intera"] = MAGLIE
+passi = [{"fai": "scrivi", "numero": 17, "nome": "Maglietta", "testo": "9-10"}, {"fai": "scrivi", "numero": 11, "nome": "Maglietta", "testo": "9-10"}]
+note = P.fasce_giuste(s, "pc_browser_scrivi", A, passi)
+ver([x["testo"] for x in passi] == ["5-6 anni", "9-10"] and len(note) == 1, "la taglia sbagliata la corregge mentre riempie, quella giusta non la tocca", (passi, note))
+d = P.fermo(s, "pc_browser_clicca", A, E._elenco(s, "pc_browser_clicca", A), "Invia")
+ver("«Maglietta» (17) c'e' «L», e l'utente ha detto «5-6 anni»" in d and "(11)" not in d, "e se e' rimasta sbagliata, prima di mandare lo dice", d[:500])
+for come in ("pulsante: Invia l'iscrizione", "29. pulsante: Invia l'iscrizione", "Invia l'iscrizione"):
+    s = {"rifiutato": ("Invia l'iscrizione", "manca la quota")}
+    F.gesto(s, "pc_browser_clicca", {"nome": come}, "MANDATO (l'utente l'aveva confermato).\nBrowser di Jack, mano 1: «Camminata» (https://c.test/fatto)\nNella pagina si legge:\n· Iscrizione ricevuta")
+    ver("rifiutato" not in s and s.get("concluso"), f"«{come}»: mandato davvero, il no di prima non vale piu'", s)
 fine()

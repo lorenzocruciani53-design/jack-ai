@@ -89,6 +89,29 @@ def _eta_accanto(elenco: dict, n: int, dette: dict | None = None) -> int | None:
     return None
 
 
+def _chi_accanto(elenco: dict, n: int, dette: dict | None = None) -> str:
+    """Il nome scritto subito sopra a questa tendina, nella stessa scheda: «Elio Baldi»."""
+    for k in sorted((k for k in elenco if k < n), reverse=True)[:8]:
+        if elenco[k][0] in _CAMPI and _NOME_INTERO.search(elenco[k][1]):
+            return str((dette or {}).get(k, elenco[k][2])).strip()
+    return ""
+
+
+def voce_per_lui(chi: str, voci: list, chiesto: str) -> str:
+    """«A Nina quella da 9-10 anni e a Elio quella da 5-6»: la maglietta di Elio e' «5-6 anni». Un'AI al secondo giro gli ha messo la 3-4, e cosi' l'ha mandata (27/12/2026). "" = di lui non l'ha detto, o non si capisce."""
+    nome = chi.split()[0] if chi.split() else ""
+    if len(nome) < 3 or len(voci) < 2:
+        return ""
+    trovate = set()
+    for m in re.finditer(rf"\b(?:[Aa]d?|[Pp]er|[Tt]o|[Ff]or)\s+{re.escape(nome)}\b([^.;,\n]{{0,80}})", chiesto):
+        pezzo = liscio(re.split(r"\s(?:e|and|ed)\s+(?:ad?|per|to|for)\s", m[1])[0])
+        for v in voci:
+            nudo = re.sub(r"\s+(?:anni|years?|yrs)$", "", liscio(str(v)).strip())
+            if nudo and re.search(rf"(?<![\w-]){re.escape(nudo)}(?![\w-])", pezzo):
+                trovate.add(v)
+    return trovate.pop() if len(trovate) == 1 else ""
+
+
 def fasce_giuste(stato: dict, nome: str, a: dict, passi: list) -> list[str]:
     """Elio ha 6 anni, e in «Quota» sta per scegliere «Fino a 5 anni: gratis»: la fascia la dice l'eta'. Cambia i passi, e torna che cosa ha cambiato. Se la voce l'ha detta l'utente non si tocca."""
     elenco, voci, fatte = elenco_visto._elenco(stato, nome, a), elenco_visto.scelte(stato, nome, a), []
@@ -98,7 +121,12 @@ def fasce_giuste(stato: dict, nome: str, a: dict, passi: list) -> list[str]:
         n = p.get("numero") if isinstance(p, dict) else None
         if not isinstance(n, int) or n not in elenco or elenco[n][0] != "menu a tendina" or not isinstance(p.get("testo"), str):
             continue
-        fasce = _tariffe([*[x for x in voci.get(pc_pagina.piano(elenco[n][1])) or [] if x], str(elenco[n][2])])
+        sue = [*[x for x in voci.get(pc_pagina.piano(elenco[n][1])) or [] if x], str(elenco[n][2])]
+        if (detta := voce_per_lui(chi := _chi_accanto(elenco, n, dette), sue, str(estranei.intera(stato) or "")[:6000])) and liscio(p["testo"]).strip() not in liscio(detta):
+            fatte.append(f"«{detta[:60]}» in «{elenco[n][1][:40]}» al posto di «{p['testo'][:60]}»: l'utente ha detto cosi' per {chi.split()[0]}")
+            p["testo"] = detta
+            continue
+        fasce = _tariffe(sue)
         eta = _eta_accanto(elenco, n, dette) if fasce else None
         giuste = [v for v, (da, al) in fasce.items() if eta is not None and da <= eta <= al]
         if len(giuste) == 1 and p["testo"] in fasce and p["testo"] != giuste[0] and liscio(p["testo"]) not in detto:
@@ -143,6 +171,7 @@ def _di_ognuno(elenco: dict, crude: dict, voci: dict, chiesto: str = "") -> list
     fuori = []
     for chi, nn in gruppi(elenco, crude):
         manca, gesti, giro = [], [], []
+        suo_nome = next((str(elenco[n][2]) for n in nn if elenco[n][0] in _CAMPI and _NOME_INTERO.search(elenco[n][1])), "")
         eta = next((int(x) for n in nn if elenco[n][0] in _CAMPI and _ETA.search(liscio(elenco[n][1]).replace("'", " ")) and (x := str(elenco[n][2]).strip()).isdigit() and int(x) < 120), None)
         eta = int(next((g for n in nn if elenco[n][0] in _CAMPI and _QUEL_GIORNO.search(elenco[n][1]) and (g := _come_ha_detto(elenco[n][1], str(elenco[n][2]).strip(), chiesto)).isdigit()), eta if eta is not None else -1))
         eta = None if eta < 0 else eta
@@ -166,7 +195,10 @@ def _di_ognuno(elenco: dict, crude: dict, voci: dict, chiesto: str = "") -> list
                 sue = [x for x in voci.get(pc_pagina.piano(nome)) or [] if x]
                 fasce = _tariffe([*sue, dentro])
                 giusta = [v for v, (da, a) in fasce.items() if eta is not None and da <= eta <= a]
-                if _SEGNAPOSTO.match(dentro):
+                if (detta := voce_per_lui(suo_nome, [*sue, dentro], chiesto)) and detta != dentro:
+                    manca.append(f"in «{nome[:50]}» ({n}) c'e' «{dentro}», e l'utente ha detto «{detta}»")
+                    gesti.append({"fai": "scrivi", "numero": n, "nome": nome, "testo": detta})
+                elif _SEGNAPOSTO.match(dentro):
                     if _SERVE.search(crude.get(n) or ""):
                         manca.append(f"«{nome[:50]}» ({n})" + (f": ha {eta} anni, quindi «{giusta[0]}»" if len(giusta) == 1 else ""))
                         gesti.append({"fai": "scrivi", "numero": n, "nome": nome, "testo": giusta[0] if len(giusta) == 1 else "…"})
