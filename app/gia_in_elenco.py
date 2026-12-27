@@ -128,8 +128,27 @@ def si_cambia_cosi(elenco: dict, righe: list[dict], pulsante: str) -> str:
             f"Poi togli la spunta (o cambia il campo) solo a quello che l'utente ha detto che non vale piu', lascia tutto il resto com'e', e alla fine premi «{pulsante[:40]}». Le altre righe con un nome simile non toccarle.")
 
 
+def _titolo_di(r: dict) -> str:
+    return liscio(str(next((v for k, v in r.items() if k.lower() != "riga" and isinstance(v, str) and v.strip()), ""))).strip()
+
+
+def registrata(stato: dict, r: dict) -> None:
+    """Registrata da Jack in questa richiesta: se poi l'AI la rimanda, non e' «uno che ce l'avevamo gia'»."""
+    if t := _titolo_di(r):
+        stato.setdefault("registrate_qui", set()).add(t)
+
+
+def _appena_fatte(stato: dict | None, gia: list[tuple[dict, str]], nome) -> tuple[list[tuple[dict, str]], str]:
+    """«c'e' gia': apri la sua scheda e aggiungi le copie», detto dei quattro giochi appena registrati da Jack: l'AI ha messo 3 copie anche a loro (AI vera, 27/12/2026)."""
+    mie = [(r, x) for r, x in gia if _titolo_di(r) in ((stato or {}).get("registrate_qui") or ())]
+    if not mie:
+        return gia, ""
+    return [g for g in gia if not any(g[0] is r for r, _x in mie)], (f"\n- GIA' REGISTRATE DA TE poco fa in questo lavoro, e sono a posto: {'; '.join(f'«{nome(r)[:80]}»' for r, _x in mie)}. Non aprirle, non cambiarle e non aggiungere copie: "
+                                                                    "se manca altro della richiesta fallo, se no rispondi all'utente.")
+
+
 def detto(gia: list[tuple[dict, str]], nome, elenco: dict | None = None, dove: str = "schermo", stato: dict | None = None) -> str:
-    fuori = ""
+    gia, fuori = _appena_fatte(stato, gia, nome)
     for r, riga in gia:
         pronta = per_cambiarla(elenco or {}, riga, dove)
         fuori += (f"\n- NON registrata: «{nome(r)[:120]}», perche' nell'elenco c'e' gia': «{riga[:160]}». Apri quella riga{f' ({pronta})' if pronta else ''}, leggi la sua scheda e cambia solo quello che cambia "

@@ -373,5 +373,10 @@ chk("un cane per parte con le voci in fila: una riga per cane, col suo nome", T.
 chk("anche con una presentazione prima", T.dalle_parti(_sezioni(("Cani al canile", "Dati richiesti: peso attuale e compatibilità coi gatti"), *CANI))[0]["righe"] == VOLUTE, T.dalle_parti(_sezioni(("Cani al canile", "Dati richiesti: peso"), *CANI)))
 chk("se prima delle voci c'e' una frase non si perde", T._voci_in_fila(_sezioni(("Argo", "Buono. Peso: 34 kg. Gatti: no."), ("Birba", "Peso: 8 kg. Gatti: si'."))) == [])
 chk("voci diverse in ogni parte: resta com'era", T._voci_in_fila(_sezioni(("Argo", "Peso: 34 kg. Gatti: no."), ("Birba", "Colore: nero. Casa: Latina."))) == [])
+# «tabella» coi titoli, e «fogli» con le righe senza (AI vera, 27/12/2026)
+T_ = lambda testa, *righe: T.sistemati({"formato": "excel", "titolo": "Preventivi", "sezioni": [], "tabella": testa, "fogli": [{"nome": "Foglio1", "righe": [list(r) for r in righe]}]}, True)["fogli"][0]["righe"]  # noqa: E731
+chk("i titoli scritti a parte vanno in cima al foglio", T_(["Ditta", "Prezzo"], ("Pontelungo", "1551.0"), ("Tre Querce", "1859.0"))[0] == ["Ditta", "Prezzo"])
+chk("se la testata c'e' gia' non se ne mette un'altra", T_(["Ditta", "Prezzo"], ("ditta", "prezzo"), ("Tre Querce", "1859.0"))[0] == ["ditta", "prezzo"])
+chk("se le colonne non tornano resta com'e'", len(T_(["Ditta", "Prezzo", "Scade"], ("Pontelungo", "1551.0"))) == 1)
 print("TUTTO OK" if ok else "CI SONO FALLIMENTI")
 sys.exit(0 if ok else 1)

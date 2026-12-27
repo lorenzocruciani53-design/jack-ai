@@ -605,6 +605,7 @@ async def _una_per_una(stato, a, dove, uno, dico, base, clicca, righe, da_fare, 
         gia.update((firme[id(r)], firma(r)))
         fatte.append(_detta(r))
         rimaste_fuori.registrata(stato, r)
+        gia_in_elenco.registrata(stato, r)
         if not risposta:
             dubbi.append(_detta(r))
         elenco = elenco_visto._elenco(stato, clicca, base) or elenco

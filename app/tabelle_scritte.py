@@ -415,10 +415,22 @@ _DI_CREA_FILE = {"formato", "titolo", "sezioni", "tabella", "fogli", "in", "cart
 _CHE_COSA_C_E = {*_TESTI, *_PUNTI, *_RIGHE, *_COLONNE, "sezione", "sections", "section"}
 
 
+def coi_titoli(a: dict) -> dict:
+    """«tabella»: ["Ditta", "Prezzo", "Scade il"], e in «fogli» le righe senza la testata: i titoli si perdevano, e la prima ditta faceva da titolo (AI vera, 27/12/2026)."""
+    testa, suoi = a.get("tabella"), a.get("fogli")
+    if not isinstance(testa, list) or not 2 <= len(testa) <= 40 or not all(isinstance(c, str) and c.strip() and not re.fullmatch(r"[\d.,/ €%-]+", c.strip()) for c in testa) \
+            or not isinstance(suoi, list) or len(suoi) != 1 or not isinstance(suoi[0], dict) or not isinstance(righe_ := suoi[0].get("righe"), list) or not righe_ or not all(isinstance(r, list) and len(r) == len(testa) for r in righe_):
+        return a
+    if not any(re.search(r"\d", str(c)) for c in righe_[0]):   # la prima riga puo' essere gia' la testata
+        return a
+    return {**{k: v for k, v in a.items() if k != "tabella"}, "fogli": [{**suoi[0], "righe": [list(testa), *righe_]}]}
+
+
 def sistemati(argomenti: dict, excel: bool, in_fila: bool | None = None) -> dict:
     """I dati di crea_file, col contenuto rimesso al posto giusto se era sotto un altro nome («contenuto», «testo», «dati», «colonne»). Solo quei nomi, o una tabella vera sotto un nome
     qualunque: con «lingua: italiano» e «stile: formale», e il contenuto dimenticato, usciva una lettera con scritto «italiano, formale» (25/12/2026). Cosi' invece l'AI si accorge che manca. in_fila: come in righe(); se non si dice, vale solo per un Excel."""
     a = {k: v if k in ("titolo", "formato", "spiegazione", "file", "nome", "cartella", "in") else _coi_capi(_aperto(v)) for k, v in argomenti.items()}
+    a = coi_titoli(a) if excel else a
     if excel and _pieno(a.get("sezioni")) and not _pieno(a.get("fogli")) and not _pieno(a.get("tabella")) and (suoi := dalle_parti(a["sezioni"], str(a.get("titolo") or ""))):
         return {**{k: v for k, v in a.items() if k != "sezioni"}, "fogli": suoi}   # le righe scritte come testo («Persona;Corso;Scadenza»): per controllarle e metterle in ordine servono come righe (26/12/2026)
     altri = {str(k): v for k, v in a.items() if k not in _DI_CREA_FILE and _pieno(v) and (str(k).lower() in _CHE_COSA_C_E or isinstance(v, list) and any(isinstance(x, (list, dict)) for x in v))}

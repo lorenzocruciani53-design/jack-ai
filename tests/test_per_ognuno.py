@@ -593,6 +593,12 @@ R_ = [{"Titolo": "Nebbia", "Giocatori": "2 a 5"}, {"Titolo": "Gufi", "Giocatori"
 asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in R_[:1]]}, L_.uno))
 asyncio.run(O.esegui(s_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [dict(x) for x in R_]}, L_.uno))
 ver(len(L_.giochi) == 4 and all(v for _c, v in L_.scritte_) and [v for c, v in L_.scritte_ if c.endswith("massimo")] == ["5", "4", "6"], "le righe gia' registrate non svuotano i campi delle altre", (L_.giochi, L_.scritte_))
+# i giochi appena registrati, rimandati dall'AI: non e' «c'era gia', aggiungi le copie» (AI vera, 27/12/2026: tre copie anche a loro)
+from app import gia_in_elenco as GQ  # noqa: E402
+s_ = {}
+GQ.registrata(s_, {"Titolo": "Isole di Nebbia", "Copie": "1"})
+d_ = GQ.detto([({"Titolo": "Isole di Nebbia", "Copie": "1"}, "13 | Isole di Nebbia | 1"), ({"Titolo": "Pirati a merenda", "Copie": "2"}, "7 | Pirati a merenda | 1")], lambda r: r["Titolo"], {}, "schermo", s_)
+ver("GIA' REGISTRATE DA TE" in d_ and "«Isole di Nebbia»" in d_ and "NON registrata: «Isole" not in d_ and "NON registrata: «Pirati a merenda»" in d_, "appena registrati: non dice di aprirli e di aggiungere copie; quello che c'era davvero sì", d_)
 TRE = [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "VOLPE", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]
 for detto_, giusti in (("Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", ["Nebbia | D | 1", "Gufi | D | 1"]), ("Metti i giochi nel catalogo", ["Nebbia | D | 1", "VOLPE | D | 1", "Gufi | D | 1"])):
     L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": detto_, "user_message": detto_}
