@@ -66,6 +66,7 @@ class Motore:
         self.CanGoBack = self.CanGoForward = False
         self.andato, self.finite, self.detti, self.disegni = [], 0, [], []
         self.IsSuspended = self.IsDocumentPlayingAudio = self.ContainsFullScreenElement = False
+        self.resta = False   # l'utente risponde «Annulla» a «Vuoi uscire dal sito?»
         self.nome = f"T{next(Motore.nomi)}"
         self.Profile = types.SimpleNamespace(ClearBrowsingDataAsync=lambda: Motore.pulite.append(self.andato[-1]) or Subito())
         for e in ("NewWindowRequested", "WindowCloseRequested", "DocumentTitleChanged", "SourceChanged", "HistoryChanged", "FaviconChanged",
@@ -75,6 +76,11 @@ class Motore:
     def Navigate(self, u):
         if "%" in u.split("?")[0]:
             raise ValueError("Valore non compreso nell'intervallo previsto.")
+        if self.resta or "#" in u and u.split("#")[0] == self.Source.split("#")[0]:   # o un altro punto della stessa pagina: non parte niente
+            if not self.resta and u != self.Source:
+                self.Source = u
+                coda.append(lambda: self.SourceChanged(self, None))
+            return
         if len(self.andato) > self.finite:   # quella di prima non e' ancora arrivata: il motore la ferma, e poi parte la nuova
             coda.append(lambda: self.finita(False))
         self.andato.append(u)
@@ -213,6 +219,14 @@ modulo("Microsoft.Web.WebView2.WinForms", CoreWebView2CreationProperties=types.S
 modulo("Microsoft.Web.WebView2.Core", CoreWebView2FaviconImageFormat=types.SimpleNamespace(Png=0))
 
 import schede_browser as sb  # noqa: E402
+
+fra, rimandate = sb.Schede._fra, []   # «fra un attimo» qui lo decide la prova
+sb.Schede._fra = lambda self, secondi, cosa: rimandate.append(cosa)
+
+
+def passa_un_attimo():
+    while rimandate:
+        gira(rimandate.pop(0))
 
 
 class Schermo:
@@ -399,6 +413,32 @@ x["v"].CoreWebView2.finita(False)
 ver(barra(d)[-1] == ("https://altro.it/", False), "un file da scaricare: nella barra torna la pagina dove si e'", barra(d)[-1])
 s.comando({"fai": "vai", "n": n, "url": "http://%"})
 ver(x["v"].CoreWebView2.andato[-1] == "https://www.google.com/search?q=http%3A%2F%2F%25", "un indirizzo scritto male si cerca", x["v"].CoreWebView2.andato)
+passa_un_attimo()
+ver(barra(d)[-1] == ("https://www.google.com/search?q=http%3A%2F%2F%25", True), "se il sito ci mette tanto resta scritto dove si va", barra(d)[-1])
+x["v"].CoreWebView2.arriva("https://altro.it/")
+for giro in ("un altro punto della stessa pagina", "e di nuovo lo stesso"):
+    da = len(d)
+    s.comando({"fai": "vai", "n": n, "url": "https://altro.it/#prezzi"})
+    passa_un_attimo()
+    ver(barra(d)[-1] == ("https://altro.it/#prezzi", False) and not any(c for _, c in barra(d, da)), giro + ": non parte niente, e la rotellina non gira", barra(d, da))
+x["v"].CoreWebView2.resta = True
+s.comando({"fai": "vai", "n": n, "url": "verdolini.it"})
+ver(barra(d)[-1] == ("https://verdolini.it", False), "il sito chiede «Vuoi uscire?»: non sta ancora caricando niente", barra(d)[-1])
+passa_un_attimo()
+ver(barra(d)[-1] == ("https://altro.it/#prezzi", False) and not x["va"], "«Annulla»: la barra torna a dire dove si e'", barra(d)[-1])
+nuova = s.schede[s.comando({"fai": "nuova", "url": ""})["n"]]
+nuova["v"].CoreWebView2.resta = True
+s.comando({"fai": "vai", "n": nuova["n"], "url": "verdolini.it"})
+passa_un_attimo()
+ver(barra(d)[-1][0] == "https://verdolini.it", "una scheda vuota su un PC lento: l'indirizzo scritto resta, anche se il motore non e' ancora partito", barra(d)[-1])
+
+chiusa, guai = finestra(), []   # Jack si chiude mentre qualcosa aspetta il suo attimo
+chiusa.native.BeginInvoke = lambda f: 1 / 0
+threading.excepthook = guai.append
+fra(sb.Schede(chiusa, "x", print), 0.01, lambda: None)
+time.sleep(0.2)
+threading.excepthook = threading.__excepthook__
+ver(not guai, "e se intanto Jack si e' chiuso non succede niente", guai)
 
 Vista.acceso = None   # la prima scheda dopo l'avvio: il motore ci mette un attimo
 s, d = nuove()
@@ -463,10 +503,7 @@ s, d = nuove()
 x = s.schede[s.comando({"fai": "nuova", "url": "verdolini.it"})["n"]]
 primo = x["v"]
 ver(not any(z["guasto"] for z in d), "il motore non parte: si riprova prima di dirlo", d)
-for _ in range(60):
-    if x["guasto"]:
-        break
-    time.sleep(0.05)
+passa_un_attimo()
 ver(d[-1]["guasto"] == "Il browser non è partito" and not d[-1]["carica"] and x["v"] is not primo, "non parte nemmeno dopo: si dice, e la rotellina si ferma", d[-1])
 Vista.acceso = True
 s.comando({"fai": "ricarica", "n": x["n"]})

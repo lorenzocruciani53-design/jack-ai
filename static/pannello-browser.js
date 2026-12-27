@@ -77,7 +77,7 @@ window.PannelloCode = (function () {
       if (e.che === "scheda") {
         schede.set(e.n, e);
         if (e.chat === chatAdesso && e.davanti) davanti = e.n;
-        if (e.n === davanti && !e.carica) setTimeout(scatta, 500);
+        if (e.n === davanti && !e.carica) setTimeout(() => attiva()?.carica || scatta(), 500); // se intanto ne arriva un'altra, quando c'e' lei
       } else if (e.che === "chiusa") {
         schede.delete(e.n);
         if (e.chat === chatAdesso) davanti = e.davanti;

@@ -127,6 +127,15 @@ class Schede:
                 cosa()
         self.finestra.native.BeginInvoke(Action(giro))
 
+    def _fra(self, secondi: float, cosa) -> None:
+        """Fra un attimo, nello stesso filo. Se intanto Jack si chiude non succede niente, e non aspetta questo."""
+        def giro() -> None:
+            with contextlib.suppress(Exception):
+                self._dopo(cosa)
+        t = threading.Timer(secondi, giro)
+        t.daemon = True
+        t.start()
+
     def pagina_nuova(self) -> None:
         """Jack cambia pagina (Chat, accesso, ricarica): le schede spariscono finche' quella nuova non dice dove metterle. Quando arriva davvero:
         «Apri nella posta» e un file da scaricare cominciano come una pagina nuova, e poi si resta qui."""
@@ -192,7 +201,7 @@ class Schede:
                 return
             if not e.IsSuccess:
                 if ancora and rinvio is None:
-                    threading.Timer(1, lambda: self._dopo(riprova)).start()
+                    self._fra(1, riprova)
                     return
                 finisci()
                 s["spenta"] = True
@@ -288,7 +297,7 @@ class Schede:
             r.Cancel = True
             return
         if s["va"] and u != "about:blank":   # la pagina di prima, fermata, ha appena rimesso il suo indirizzo
-            s["url"], s["va"] = s["va"], ""
+            s["url"], s["va"] = u, ""
         self._segna(s, carica=u != "about:blank", guasto="", fermata="")
 
     def _guida(self, chat: str) -> bool:
@@ -296,15 +305,23 @@ class Schede:
         return time.time() - self.guide.get(chat, 0) < LAVORO
 
     def _vai(self, s: dict, url: str) -> None:
-        """Va a quell'indirizzo, e lo si vede subito: il sito puo' metterci secondi, e fino ad allora il motore dice ancora quello di prima."""
+        """Va a quell'indirizzo, e lo si vede subito: il sito puo' metterci secondi, e fino ad allora il motore dice ancora quello di prima. Che sta
+        caricando lo dice _parte: per un altro «#» della stessa pagina, o se l'utente risponde «Annulla» a «Vuoi uscire dal sito?», non parte niente."""
+        def partita() -> None:
+            if s["va"] == url and str(m.Source) != "about:blank":   # no: nella barra torna la pagina dove si e'
+                s["va"] = ""
+                self._segna(s, url=str(m.Source))
         if m := s["v"].CoreWebView2:
             try:
                 m.Navigate(url)
             except Exception:  # noqa: BLE001 - scritto male (http://%): il motore non lo vuole, e si cerca come le altre parole
                 url = _CERCA + quote_plus(url)
                 m.Navigate(url)
-        s["va"] = url   # se il motore si sta ancora accendendo ci va lui appena e' pronto
-        self._segna(s, url=url, carica=url != "about:blank", guasto="")
+            self._fra(1.5, partita)
+        else:   # si sta ancora accendendo: ci va appena e' pronto
+            s["carica"] = url != "about:blank"
+        s["va"] = url
+        self._segna(s, url=url, guasto="")
 
     def _segna(self, s: dict, **cosa) -> None:
         s.update(cosa)

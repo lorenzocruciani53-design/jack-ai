@@ -192,6 +192,17 @@ ver(await finche(() => W.posto.w > 0) && !detto(), "e torna la pagina", [W.posto
 dice(await nasce("nuova", { guasto: "Il browser non è partito" }));
 ver(await finche(() => detto().includes("Il browser non è partito")) && pan.querySelector(".pb-casa").hidden, "vale anche per una scheda ancora vuota, al posto della schermata iniziale", detto());
 
+// ---- la foto da mettere sotto ai menu di Jack e' della pagina arrivata, non di quella che se ne sta andando
+W.scelta.nuova = qui;
+await pausa(1700);
+W.chiesti.length = 0;
+dice(qui, { url: "https://verdolini.it/listino", carica: false });   // l'indirizzo appena scritto: il sito non e' ancora partito
+dice(qui, { carica: true });
+await pausa(700);
+ver(!ultimo("foto"), "mentre il sito arriva non si fotografa quello di prima", W.chiesti);
+dice(qui, { carica: false });
+ver(await finche(() => ultimo("foto")?.n === qui, 2000), "arrivato, si'", W.chiesti);
+
 // ---- una finestra che il sito voleva aprire da solo: si dice sopra la pagina, e la si puo' aprire
 const nota = pan.querySelector(".pb-nota"), aprila = nota.querySelector(".pb-voce"), siVede = (x) => !!x.offsetHeight;
 W.scelta.nuova = qui;
