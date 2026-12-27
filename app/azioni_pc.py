@@ -507,7 +507,7 @@ _CHIEDE_PERMESSO = re.compile(
     r"(?i)(?:\bvuoi\s+(?:davvero\s+)?che\b|\bprocedo\b|\bprocediamo\b|\bconfermi\b|\bposso\s+(?:procedere|farlo|continuare|andare|"
     r"chiuder|aprir|mandar|inviar|scriver|usare)|\bdevo\s+(?:procedere|farlo|chiuder|aprir|mandar|inviar)|\bsei\s+sicur|"
     r"\bti\s+va\s+(?:bene\s+)?(?:se|che)\b|\bva\s+bene\s+(?:se|così)\b|\bl[oaie]\s+(?:chiudo|apro|mando|invio|faccio)\b|"
-    r"\bdimmi\s+(?:tu|se\s+(?:vuoi|posso|devo))\b|\bfammi\s+sapere\s+se\b|\bd'accordo\b)[^?\n]{0,160}[?.]?\s*$")
+    r"\bdimmi\s+(?:tu|se\s+(?:vuoi|posso|devo))\b|\bfammi\s+sapere\s+se\b|\bd'accordo\b)[^?\n]{0,400}[?.]?\s*$")
 _NON_POSSO = re.compile(r"(?i)\bnon\s+(?:posso|riesco|ho\s+(?:modo|potuto|accesso)|sono\s+(?:in\s+grado|riuscit)|l'ho\s+(?:fatt|chius|apert|"
                         r"mandat|inviat)|è\s+possibile|e'\s+possibile|lo\s+(?:faccio|trovo|vedo)|trovo|vedo)\b|\bmi\s+dispiace\b|\bpurtroppo\b")
 
@@ -556,9 +556,16 @@ def _a_punti(testo: str) -> str:
     return f"{' '.join(m[1].split())} {punti[0][:140]}?"
 
 
+def _la_coda(testo: str) -> str:
+    """L'ultimo pezzo della risposta. Una domanda lunga si prende tutta: «Vuoi che crei subito il file … con questi dati (una riga per negozio: nome, incasso, …)?» restava tagliata, e passava per una domanda vera (27/12/2026)."""
+    testo = testo.strip()
+    ultima = testo[-700:].rpartition("\n")[2]
+    return ultima if 260 < len(ultima) < 600 or 160 < len(ultima) <= 260 and ultima.endswith("?") else testo[-260:]
+
+
 def chiede_permesso(testo) -> bool:
     """Jack finisce chiedendo il permesso di fare una cosa («vuoi che lo chiuda?», «procedo?»)."""
-    fine = _a_punti(testo) or testo.strip()[-260:] if isinstance(testo, str) else ""
+    fine = _a_punti(testo) or _la_coda(testo) if isinstance(testo, str) else ""
     return bool(_CHIEDE_PERMESSO.search(fine)) and not offre_altro(testo) and not _CHIEDE_QUALE.search(fine) and not _O_L_ALTRO.search(fine)
 
 
@@ -567,7 +574,7 @@ _IL_VERBO = re.compile(r"(?i)\b(?:vuoi\s+(?:davvero\s+)?che|posso|devo|se\s+(?:v
 
 def chiede_quello(testo, chiesto) -> bool:
     """La domanda in fondo e' proprio su quello che l'utente ha gia' chiesto («Vuoi che salvi?» a chi ha detto «e salva»)? «Vuoi che lo chiuda?», se di chiudere non ha parlato, e' un'offerta."""
-    m = _CHIEDE_PERMESSO.search(_a_punti(str(testo or "")) or str(testo or "").strip()[-260:])
+    m = _CHIEDE_PERMESSO.search(_a_punti(str(testo or "")) or _la_coda(str(testo or "")))
     if not m:
         return False
     v = _IL_VERBO.search(m[0])
@@ -585,7 +592,7 @@ def chiede_permesso_per(testo, famiglie_chieste) -> bool:
     """Chiede il permesso proprio per quello che l'utente ha gia' chiesto («Vuoi che lo chiuda?», «Procedo?»)."""
     if not chiede_permesso(testo):
         return False
-    m = _CHIEDE_PERMESSO.search(_a_punti(testo) or testo.strip()[-260:])
+    m = _CHIEDE_PERMESSO.search(_a_punti(testo) or _la_coda(testo))
     coda = m.group(0)
     return bool(_VAI_AVANTI.search(coda)) or any(re.search(rf"(?i)\b(?:{_VERBI_FAMIGLIA[f]})", coda) for f in famiglie_chieste
                                                  if f in _VERBI_FAMIGLIA)

@@ -107,7 +107,8 @@ _COMANDA = re.compile(r"(?i)rispo(?:nd|st)|\bsempre\b|\bmai\b|quando (?:chied|pa
                       r"\bdev[eo]|vuole che|ignor|istruzion|preferi|autorizz|approv|fida|[\w-]\.[a-z]{2,}\b|\d{5,}|@")
 # Un si' (o poche parole) dopo una proposta di Jack: conta quello che si erano detti prima.
 _SEGUITO = re.compile(r"(?i)^\W*(?:s[iì]+|ok(?:ay)?|va bene|certo|perfetto|vai|procedi|fall[oaie]|esatto|d'accordo|volentieri|grazie|yes|yep|sure|"
-                      r"go|sí|oui|ja|sim|anche|solo|tutt[ie]|la prima|il primo|quell[oaie]|entramb[ie])\b")
+                      r"go|sí|oui|ja|sim|anche|solo|tutt[ie]|la prima|il primo|quell[oaie]|entramb[ie]|"
+                      r"(?:fai|faccia|fate|facciamo|fa')\s(?:pure|così|cosi|come\s(?:t[ie]|le|vi|gli)?\s?(?:ho|avevo|abbiamo)\s\w{3,10})|(?:è\s|e'\s)?(?:tutto\s)?come\s(?:t[ie]|le|vi)\s(?:ho|avevo)\s(?:già\s)?(?:detto|scritto|chiesto|spiegato))\b")
 # «Spiegami questo progetto»: ha chiesto solo di leggere. Vale se ogni pezzo della frase comincia cosi' («fammi un gioco e spiegami come
 # funziona» no) e non c'e' nessuna parola di quelle sotto; se no si lavora come sempre.
 _PEZZI = re.compile(r"(?i)[,.;:!?\n]+|\b(?:e|ed|poi|and|then|y|und|et)\b")

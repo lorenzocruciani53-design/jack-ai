@@ -141,6 +141,21 @@ def _mettilo_li(chiesto: str, intera: str) -> str:
     return posti.pop() if len(posti) == 1 else ""
 
 
+def _per_intero(stato: dict, nome: str, chiesto: str) -> list[str]:
+    """«Nella cartella Conto vendita»: si leggeva «Conto», e il foglio finiva nei Documenti (AI vera, 27/12/2026). Il nome intero e' quello della cartella dove ha letto; se no, le parole dell'utente fino alla virgola, da provare."""
+    if not nome or "/" in nome or "\\" in nome or not re.fullmatch(r"[\w'’-]{2,40}", nome):
+        return [nome] if nome else []
+    detto = str(chiesto or "")[:6000]
+    lunghi = dict.fromkeys(m[1] for m in re.finditer(rf"(?<!\w)({re.escape(nome)}(?: [\w'’-]{{2,20}}){{1,3}}+)(?=\s?[,.;:!?)\n»\"”]|\Z)", detto))
+    for letto in [*(stato.get("documenti_letti") or {})][:200]:
+        pezzi = str(letto).replace("\\", "/").split("/")[:-1]
+        for i, p in enumerate(pezzi):
+            if liscio(p).startswith(liscio(nome) + " ") and re.search(rf"(?<!\w){re.escape(liscio(p))}(?!\w)", liscio(detto)):
+                return ["/".join(pezzi[:i + 1])]
+    certi = [x for x in lunghi if detto.count(x) > 1]
+    return [*certi, nome, *(x for x in lunghi if x not in certi)][:3]
+
+
 def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     """Le cartelle in cui provare, dalla piu' giusta: quella che ha detto l'utente, quella che ha capito l'AI, quella scelta per la sessione, quella dei file letti, i Documenti."""
     luogo, sua, detta = stato.get("luogo_pc") or {}, _mettilo_li(chiesto, str(stato.get("richiesta_intera") or "")) or lavoro_pc.cartella_chiesta(chiesto), str(detta or "").strip().strip("\"'«»").rstrip("\\/")
@@ -149,7 +164,9 @@ def dove(stato: dict, chiesto: str, detta="") -> list[str]:
     scelta = str(luogo.get("cartella") or "") if luogo.get("tipo") != "sessione" else ""   # senza tipo: una cartella scelta da lui
     # In un lavoro a tappe la cartella puo' averla detta in un'altra tappa: «dentro Attestati…» valeva per le cartelle, e il foglio finiva nei Documenti (26/12/2026)
     intera = str(stato.get("richiesta_intera") or "")
-    return list(dict.fromkeys(x for x in (detta, scelta, _dei_letti(stato), "" if sua else _cartella_sua(chiesto) or (_cartella_sua(intera) if _LI_DENTRO.search(intera[:6000]) else ""), "Documenti") if x))
+    tutto = f"{chiesto}\n{intera}"
+    return list(dict.fromkeys(x for x in (*_per_intero(stato, detta, tutto), scelta, _dei_letti(stato),
+                                             *_per_intero(stato, "" if sua else _cartella_sua(chiesto) or (_cartella_sua(intera) if _LI_DENTRO.search(intera[:6000]) else ""), tutto), "Documenti") if x))
 
 
 _COSE = r"(?:lettere|documenti|file|fogli|pdf|word|excel|presentazioni|versioni|copie|relazioni|contratti|moduli|preventivi|fatture|ricevute|verbali|testi|letters|documents|files|sheets|copies|versions)"

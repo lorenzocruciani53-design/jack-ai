@@ -109,6 +109,19 @@ SUA = "Iscrivimi alla corsa. Il telefono è il mio, 333 5550134."
 ver(UC.dato_gia_detto("Manca il telefono. Hai già dato il tuo numero, 333 5550134: vuoi che proceda inserendolo e mandando il modulo?", SUA), "chiede il permesso per un dato che ha gia'")
 for risposta, perche in (("Qual è il tuo numero di telefono?", "un dato che manca"), ("Vuoi che usi il 333 9990000?", "un altro numero"), ("Ho messo il 333 5550134 e ho mandato il modulo.", "nessuna domanda"), ("Vuoi il giro corto o quello lungo?", "una scelta")):
     ver(not UC.dato_gia_detto(risposta, SUA), f"questa resta: {perche}")
+
+# ---- il conto vendita (AI vera, 27/12/2026)
+from app import azioni_pc as AZ, estranei as ES, nella_cartella as NC  # noqa: E402
+LUNGA = "Però non ho ancora creato il foglio Excel che mi hai chiesto.\n\nVuoi che crei subito il file Excel **Desktop/Conto vendita/Incassi negozi.xlsx** con questi dati (una riga per negozio: nome, incasso totale, percentuale, tuo importo, loro importo)?"
+ver(AZ.chiede_permesso(LUNGA) and not AZ.domanda_vera(LUNGA) and AZ.chiede_quello(LUNGA, "crei un foglio Excel"), "una domanda lunga e' lo stesso un permesso")
+ver(AZ.domanda_vera("Quale dei due negozi intendi, quello di via Roma, che ha chiuso a novembre, oppure quello di piazza Garibaldi, che ha mandato il resoconto il 20 dicembre e che nella cartella compare due volte?"), "una domanda vera lunga resta vera")
+for detto, si in (("Faccia come le ho detto, nient'altro. Grazie.", True), ("Faccia pure, grazie", True), ("Come ti ho già detto, il foglio nella cartella e le lettere sul desktop", True), ("Faccia una lettera al condominio per dire che il cancello è rotto", False)):
+    ver(ES._un_seguito(detto) is si, f"«{detto}»: {'conta la richiesta di prima' if si else 'e una richiesta nuova'}")
+PRIMA = [("user", "Nella cartella Conto vendita, sul desktop, mi serve un foglio Excel, sempre in Conto vendita, con quanto mi deve ciascuno: loro tengono il 30 per cento."), ("assistant", LUNGA)]
+ver("30 per cento" in ES.intera({"chiesto": "Faccia come le ho detto, nient'altro. Grazie.", "detti_prima": PRIMA}), "«come le ho detto» si porta dietro la richiesta")
+ver(NC.dove({"sul_pc": True}, PRIMA[0][1])[0] == "Conto vendita", "la cartella col nome di due parole", NC.dove({"sul_pc": True}, PRIMA[0][1]))
+ver(NC.dove({"sul_pc": True, "documenti_letti": {"Desktop/Conto vendita/Tufo/a.docx": ""}}, PRIMA[0][1])[0] == "Desktop/Conto vendita", "e il percorso intero, se ci ha letto dentro")
+ver(NC.dove({"sul_pc": True}, "Mettilo nella cartella Fatture, grazie")[0] == "Fatture", "una parola sola resta una")
 t0 = time.time()
 for lungo in ("Si attesta che " * 4000, "ha frequentato il corso di " * 3000, "{\"a\"" * 9000, "1. Corso per 12/02/2027\n" * 3000):
     U._carta("x.pdf", lungo, OGGI)
