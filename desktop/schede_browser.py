@@ -15,6 +15,7 @@ Tutto quello che tocca le schede gira nel filo della finestra (_fa); la pagina e
 """
 from __future__ import annotations
 
+import base64
 import contextlib
 import ctypes
 import functools
@@ -200,7 +201,7 @@ class Schede:
             m.DocumentTitleChanged += lambda _, __: self._segna(s, titolo=str(m.DocumentTitle or ""))
             m.SourceChanged += lambda _, __: self._segna(s, url=str(m.Source or ""))
             m.HistoryChanged += lambda _, __: self._stato(s)
-            m.FaviconChanged += lambda _, __: self._segna(s, icona=str(m.FaviconUri or ""))
+            m.FaviconChanged += lambda _, __: self._icona(s)
             m.NavigationStarting += lambda _, r: self._parte(s, r)
             # l'indirizzo vero: un file da scaricare o una pagina fermata non cambiano dove si e'
             m.NavigationCompleted += lambda _, __: self._segna(s, carica=False, url=str(m.Source or ""))
@@ -304,12 +305,34 @@ class Schede:
         """Non c'e' ancora niente da vedere. Una aperta da un sito si': resta about:blank anche quando il documento ce lo scrive lui."""
         return s["url"] in ("", "about:blank") and not s["madre"]
 
+    def _icona(self, s: dict) -> None:
+        """L'icona del sito, gia' in immagine: da fuori le pagine di Jack non ne caricano (app/regole_pagine.py)."""
+        from Microsoft.Web.WebView2.Core import CoreWebView2FaviconImageFormat
+        from System import Action
+        from System.IO import MemoryStream, Stream
+        from System.Threading.Tasks import Task
+        m = s["v"].CoreWebView2
+        s["disegno"] = u = str(m.FaviconUri or "")
+        if not u:   # il motore ne darebbe una sua, uguale per tutti
+            self._segna(s, icona="")
+            return
+
+        def arrivata(t) -> None:   # in un altro filo
+            dati = MemoryStream()
+            try:
+                t.Result.CopyTo(dati)
+            except Exception:  # noqa: BLE001 - il sito non ne ha
+                pass
+            testo = base64.b64encode(bytes(dati.ToArray())).decode() if dati.Length < 30_000 else ""
+            self._dopo(lambda: s["disegno"] == u and self._segna(s, icona=testo and "data:image/png;base64," + testo))
+        m.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png).ContinueWith(Action[Task[Stream]](arrivata))
+
     def _stato(self, s: dict) -> None:
         if s["n"] not in self.schede:
             return
         m = s["v"].CoreWebView2
         self.dillo({"che": "scheda", "n": s["n"], "chat": s["chat"], "titolo": s["titolo"][:200], "url": "" if self._bianca(s) else s["url"][:2000],
-                    "icona": s["icona"] if s["icona"].startswith("https://") else "", "carica": s["carica"], "guasto": s["guasto"], "fermata": s["fermata"],
+                    "icona": s["icona"], "carica": s["carica"], "guasto": s["guasto"], "fermata": s["fermata"],
                     "indietro": bool(m and m.CanGoBack), "avanti": bool(m and m.CanGoForward),
                     "davanti": self.scelta.get(s["chat"]) == s["n"], "jack": bool(s["jack"]) and time.time() - s["jack"] < LAVORO})
 
@@ -589,7 +612,6 @@ class Schede:
 
     def _foto(self, n: int) -> str:
         """La scheda com'e' adesso, per quando ci passa sopra un menu di Jack."""
-        import base64
         from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat
         from System.IO import MemoryStream
         from System import Action

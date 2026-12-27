@@ -1,5 +1,7 @@
 """Le schede del Browser di Jack Code dalla parte della finestra: la classe vera Schede (desktop/schede_browser.py) con un motore, una
 finestra e un Windows finti. Nessuna finestra e nessun browser: gira ovunque. La pagina e' in test_pannello_schede_pagina.py."""
+import base64
+import io
 import itertools
 import json
 import pathlib
@@ -62,7 +64,7 @@ class Motore:
     def __init__(self):
         self.Settings, self.Source, self.DocumentTitle, self.FaviconUri = types.SimpleNamespace(), "about:blank", "", ""
         self.CanGoBack = self.CanGoForward = False
-        self.andato, self.finite, self.detti = [], 0, []
+        self.andato, self.finite, self.detti, self.disegni = [], 0, [], []
         self.IsSuspended = self.IsDocumentPlayingAudio = False
         self.nome = f"T{next(Motore.nomi)}"
         self.Profile = types.SimpleNamespace(ClearBrowsingDataAsync=lambda: Motore.pulite.append(self.andato[-1]) or Subito())
@@ -101,6 +103,16 @@ class Motore:
     def Reload(self):
         self.andato.append("RICARICA")
         coda.append(lambda: self.NavigationStarting(self, types.SimpleNamespace(Uri=self.Source, Cancel=False)))
+
+    def GetFaviconAsync(self, _):
+        """L'icona del sito, o quella uguale per tutti se non ce l'ha. Arriva quando la si legge: «disegni» sono le richieste in corso."""
+        self.disegni.append(attesa := types.SimpleNamespace(uri=self.FaviconUri))
+        attesa.ContinueWith = lambda f: setattr(attesa, "arriva", lambda b: f(types.SimpleNamespace(Result=types.SimpleNamespace(CopyTo=lambda x: x.write(b)))))
+        return attesa
+
+    def sito_con(self, icona):
+        self.FaviconUri = icona
+        self.FaviconChanged(self, None)
 
     def CallDevToolsProtocolMethodAsync(self, nome, cosa):
         self.detti.append((nome, json.loads(cosa)))
@@ -180,9 +192,11 @@ modulo("System", Action=Generica, String=str)
 modulo("System.Drawing", Rectangle=Rettangolo, Point=lambda x, y: (x, y))
 modulo("System.Threading")
 modulo("System.Threading.Tasks", Task=Generica)
+modulo("System.IO", Stream=None, MemoryStream=type("MemoryStream", (io.BytesIO,), {"Length": property(lambda f: len(f.getvalue())), "ToArray": io.BytesIO.getvalue}))
 for nome in ("Microsoft", "Microsoft.Web", "Microsoft.Web.WebView2"):
     modulo(nome)
 modulo("Microsoft.Web.WebView2.WinForms", CoreWebView2CreationProperties=types.SimpleNamespace, WebView2=Vista)
+modulo("Microsoft.Web.WebView2.Core", CoreWebView2FaviconImageFormat=types.SimpleNamespace(Png=0))
 
 import schede_browser as sb  # noqa: E402
 
@@ -625,6 +639,26 @@ ver(r.Handled and d[-1] == {"che": "avviso", "chat": "c", "testo": detta}, "anch
 sua = next(iter(s.schede.values()))
 sua.update(sua=True, jack=time.time() - 1000)
 ver(s.comando({"fai": "nuova"}).get("ok") and sua["n"] not in s.schede and len(s.schede) == 20, "se ce n'e' una di Jack che non serve piu', fa posto lei")
+
+# ---------------------------------------------------------------- l'icona del sito
+s, d = nuove()
+x = apri(s, "https://verdolini.it/")
+m = x["v"].CoreWebView2
+m.sito_con("https://verdolini.it/i.ico")
+m.disegni[-1].arriva(b"PNG")
+buona = "data:image/png;base64," + base64.b64encode(b"PNG").decode()
+ver(d[-1]["icona"] == buona, "arriva gia' in immagine: da fuori la pagina di Jack non ne carica", d[-1]["icona"])
+s.comando({"fai": "sessione", "chat": "c", "mostra": True})
+ver(d[-1]["icona"] == buona, "e torna quando la pagina di Jack si ricarica", d[-1])
+m.sito_con("")
+ver(d[-1]["icona"] == "" and len(m.disegni) == 1, "un sito che non ne ha non prende quella generica del motore", d[-1]["icona"])
+m.sito_con("https://verdolini.it/i.ico")
+m.sito_con("")
+m.disegni[-1].arriva(b"PNG")
+ver(d[-1]["icona"] == "", "e nemmeno quella del sito di prima, se arriva tardi", d[-1]["icona"])
+m.sito_con("https://verdolini.it/enorme.png")
+m.disegni[-1].arriva(b"x" * 40_000)
+ver(d[-1]["icona"] == "", "una enorme non viaggia a ogni notizia", len(d[-1]["icona"]))
 
 # ---------------------------------------------------------------- la tastiera
 fuoco = []
