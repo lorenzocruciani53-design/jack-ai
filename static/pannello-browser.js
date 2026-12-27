@@ -638,6 +638,10 @@ window.PannelloCode = (function () {
     }
     window.addEventListener("jack-attivita", () => caricaAttivita());
 
+    // Ricaricando la pagina adesso (app-nuova.js) si perderebbero righe scritte qui che devono ancora partire?
+    window.PannelloCode.aspetta = () => [terminali, ...[...riposti.values()].map((r) => r.terminali)].flat()
+      .some((t) => t.fila.length || t.passi.length || (t.n && t.dette.length && Date.now() - t.detta < FRESCA));
+
     // ------------------------------------------------------------------ quello che usa jackcode.js
     let visto = "";
     return {

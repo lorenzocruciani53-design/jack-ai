@@ -57,6 +57,7 @@ nuova = leggi("app-nuova.js")
 libera = nuova[nuova.index("function libera() {"):nuova.index("const imp = document.getElementById(\"imp\");")]
 for riga, cosa in [('if (typeof fileInAttesa !== "undefined" && fileInAttesa.length) return false;', "file gia' scelti da allegare"),
                    ('if (typeof codaMessaggi !== "undefined" && codaMessaggi.length) return false;', "messaggi in coda"),
+                   ("if (window.PannelloCode?.aspetta?.()) return false;", "comandi in fila nel Terminale di Jack Code"),
                    ('if (b.contains("lavagna-aperta") || document.querySelector("#messaggi .in-modifica, .input-rinomina")) return false;',
                     "lavagna aperta, messaggio in correzione, chat che stai rinominando"),
                    ('if (typeof inviandoOra !== "undefined" && inviandoOra) return false;', "Jack che sta rispondendo (come prima)"),

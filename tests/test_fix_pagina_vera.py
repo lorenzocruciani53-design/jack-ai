@@ -434,6 +434,9 @@ ALTRI = r"""
     codaMessaggi.push("dopo");
     ok(await giro("hidden") === 0, "pagina nuova: con dei messaggi in coda non si ricarica");
     codaMessaggi.length = 0;
+    window.PannelloCode = { aspetta: () => true };
+    ok(await giro("hidden") === 0, "pagina nuova: con dei comandi in fila nel Terminale di Jack Code non si ricarica");
+    window.PannelloCode = { aspetta: () => false };
     document.body.classList.add("lavagna-aperta");
     ok(await giro("hidden") === 0, "pagina nuova: con la lavagna aperta non si ricarica");
     document.body.classList.remove("lavagna-aperta");
