@@ -1735,7 +1735,7 @@
   const carica = () => {
     if (!sessione) {
       if (vista === "anteprima") mostraVuoto("Ancora nessuna pagina", "Chiedi a Jack di creare un sito o una pagina web: la vedi qui mentre la costruisce.");
-      if (vista === "modifiche") nessunaModifica();
+      if (vista === "modifiche") { chiudiDiff(); nessunaModifica(); }
       if (vista !== "codice") return;
       azzeraEditor();
       albero.innerHTML = `<div class="ec-nota">Qui compaiono i file della sessione.</div>`;
@@ -1845,7 +1845,7 @@
     novita.clear();
     cornice.hidden = true;
     cornice.removeAttribute("src");
-    diffEl.hidden = true;
+    chiudiDiff();
     pan.cambiata();
     pan.pagine([]);
     aggiornaBtnPannello();
@@ -1937,28 +1937,40 @@
     mostraMenu(r.left, r.bottom + 6, voci);
   });
 
-  function nessunaModifica() {
+  let letto = "", giroDiff = 0;                        // il file del confronto aperto; «giro»: una risposta arrivata tardi non copre quella dopo
+  let giroMod = 0, disegnatoMod = 0, timerMod = 0;
+  const cambiatiMod = new Set();
+  function chiudiDiff() { // davanti torna l'elenco
+    letto = "";
+    giroDiff++;
     diffEl.hidden = true;
     elencoMod.hidden = false;
+  }
+  function nessunaModifica() {
     elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-icona">${IC.file}</div><div class="pp-vuoto-titolo">Nessuna modifica</div>
         <div class="pp-vuoto-testo">Quando Jack cambia un file in questa sessione lo trovi qui, con le righe aggiunte e tolte.</div></div>`;
   }
+  // Aprendo la sezione, con Ricarica, dopo «Annulla» e cambiando chat si riparte dall'elenco.
   async function caricaModifiche() {
     if (!sessione) return;
-    const id = sessione.id;
-    diffEl.hidden = true;
-    elencoMod.hidden = false;
+    chiudiDiff();
     pannello.classList.add("in-caricamento");
-    const r = await chiediModifiche();
+    await leggiModifiche();
     pannello.classList.remove("in-caricamento");
-    if (sessione?.id !== id) return;
-    if (!r.ok) { elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${esc(await erroreDa(r))}</div></div>`; return; }
+  }
+  // Rilegge elenco e numero senza cambiare quello che hai davanti. dietro: non l'hai chiesto tu, e se il PC non risponde resta com'era.
+  async function leggiModifiche(dietro) {
+    const id = sessione.id, chat = conversazioneAttivaId, giro = ++giroMod;
+    const r = await chiediModifiche();
+    if (sessione?.id !== id || conversazioneAttivaId !== chat || giro < disegnatoMod || (dietro && !r.ok)) return false;
+    disegnatoMod = giro;
+    if (!r.ok) { elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${esc(await erroreDa(r))}</div></div>`; return false; }
     modificheViste = (await r.json()).file || [];
     aggiornaConta();
-    elencoMod.innerHTML = "";
-    if (!modificheViste.length) { nessunaModifica(); return; }
+    if (!modificheViste.length) { nessunaModifica(); return true; }
     const tot = modificheViste.reduce((s, f) => [s[0] + (f.piu || 0), s[1] + (f.meno || 0)], [0, 0]);
-    elencoMod.appendChild(el("div", "pp-riassunto", `${modificheViste.length} ${modificheViste.length === 1 ? "file cambiato" : "file cambiati"}
+    const nuovo = document.createDocumentFragment();
+    nuovo.appendChild(el("div", "pp-riassunto", `${modificheViste.length} ${modificheViste.length === 1 ? "file cambiato" : "file cambiati"}
       <span class="pp-piu">+${tot[0]}</span><span class="pp-meno">−${tot[1]}</span>`));
     for (const f of modificheViste) {
       const cartellaFile = f.percorso.includes("/") ? f.percorso.slice(0, f.percorso.lastIndexOf("/")) : "";
@@ -1971,20 +1983,37 @@
       b.type = "button";
       b.title = f.percorso;
       b.addEventListener("click", () => apriDiff(f));
-      elencoMod.appendChild(b);
+      nuovo.appendChild(b);
     }
+    elencoMod.replaceChildren(nuovo);
+    return true;
+  }
+  // Jack cambia dei file mentre guardi Modifiche: l'elenco si aggiorna dietro. Il confronto che stai leggendo resta li', e si rifa' solo se e' suo.
+  function modifichePresto(p) {
+    cambiatiMod.add(p);
+    clearTimeout(timerMod);
+    timerMod = setTimeout(async () => {
+      const suoi = [...cambiatiMod];
+      cambiatiMod.clear();
+      if (!sessione || !(await leggiModifiche(true)) || !suoi.some((x) => letto === x || letto.startsWith(x + "/"))) return;
+      const f = modificheViste.find((x) => x.percorso === letto);
+      if (f) apriDiff(f, true);
+      else chiudiDiff(); // e' tornato com'era all'inizio
+    }, 400);
   }
   function aggiornaConta() {
     disegnaViste();
   }
 
-  async function apriDiff(f) {
+  async function apriDiff(f, dietro) { // dietro: e' gia' aperto, e resta alla riga che stai leggendo
     if (!sessione) return;
-    const id = sessione.id;
+    const giro = ++giroDiff;
     const r = await chiediModifiche({ azione: "differenze", percorso: f.percorso });
-    if (sessione?.id !== id) return;
-    if (!r.ok) { avviso(await erroreDa(r)); return; }
+    if (giro !== giroDiff) return; // intanto ne hai aperto un altro, o sei tornato all'elenco
+    if (!r.ok) { if (!dietro) avviso(await erroreDa(r)); return; }
     const d = await r.json();
+    const { scrollTop: su, scrollLeft: lato } = (dietro && diffEl.querySelector(".pd-corpo")) || { scrollTop: 0, scrollLeft: 0 };
+    letto = f.percorso;
     elencoMod.hidden = true;
     diffEl.hidden = false;
     diffEl.innerHTML = `<div class="pd-testa">
@@ -1993,7 +2022,7 @@
         ${d.binario ? "" : `<span class="pp-piu">+${d.piu}</span><span class="pp-meno">−${d.meno}</span>`}
         <button type="button" class="pd-annulla">${IC.annulla}<span>Annulla</span></button>
       </div><div class="pd-corpo"></div>`;
-    diffEl.querySelector(".pd-indietro").addEventListener("click", () => { diffEl.hidden = true; elencoMod.hidden = false; });
+    diffEl.querySelector(".pd-indietro").addEventListener("click", chiudiDiff);
     diffEl.querySelector(".pd-annulla").addEventListener("click", () => riporta({ ...f, anche: d.anche }));
     const corpo = diffEl.querySelector(".pd-corpo");
     if (d.anche) {
@@ -2018,6 +2047,7 @@
       else righe.push(`<div class="pd-riga"><span class="pd-n">${vecchia++}</span><span class="pd-n">${nuova++}</span><code>${testo}</code></div>`);
     }
     corpo.innerHTML = righe.join("");
+    corpo.scrollTo(lato, su);
   }
 
   async function riporta(f) {
@@ -2064,7 +2094,7 @@
     const via = d.azione === "elimina_file", html = /\.html?$/i.test(p) && !via;
     haScritto = true;
     fileCambiatoEd(p, via, true);
-    if (aperto() && vista === "modifiche") caricaModifiche();
+    if (aperto() && vista === "modifiche") modifichePresto(p);
     else { modificheViste = modificheViste.some((f) => f.percorso === p) ? modificheViste : [...modificheViste, { percorso: p }]; aggiornaConta(); }
     if (!WEB.test(p) || !COMPUTER) return;
     if (via) pagine = pagine.filter((x) => x !== p);

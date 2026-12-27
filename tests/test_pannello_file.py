@@ -21,10 +21,11 @@ const spento = () => J({ error: "PC non è collegato: deve essere acceso con Jac
 S.su["/api/code/modifiche"] = async (init) => {
   const b = JSON.parse(init.body), azione = b.azione || "modifiche";
   PC.chieste.push(mio(b, { azione }));
+  const voce = (p) => ({ percorso: p, stato: "modificato", piu: 1, meno: 1, ...(PC.come?.[p] || {}) });
+  const adesso = ((PC.modDi?.[b.chat]) || PC.mod[b.progetto] || []).map(voce); // quello che c'e' quando il PC guarda, anche se poi la risposta tarda
   await pausa(PC.passa);
   if (!PC.acceso) return spento();
-  const voce = (p) => ({ percorso: p, stato: "modificato", piu: 1, meno: 1, ...(PC.come?.[p] || {}) });
-  if (azione === "modifiche") return J({ ok: true, file: ((PC.modDi?.[b.chat]) || PC.mod[b.progetto] || []).map(voce) });
+  if (azione === "modifiche") return J({ ok: true, file: adesso });
   if (azione === "differenze") return J({ ok: true, ...voce(b.percorso), righe: PC.righe?.(b.percorso) || ["@@ -1,1 +1,1 @@", "-prima", "+" + (PC.disco[b.progetto][b.percorso] || "").split("\n")[0]] });
   return PC.fai ? PC.fai(b) : J({ ok: true, esito: "tornato com'era" });
 };
@@ -442,6 +443,83 @@ await finche(() => JackCode.stato().sessione?.id === "s3" && pan.querySelector("
 ver(await finche(() => dove() === "terminale"), "il primo comando dalla schermata iniziale", dove());
 '''
 
+# ---------------------------------------------------------------- F5: il confronto che stai leggendo
+MODIFICHE = r'''
+const elenco = pan.querySelector(".pp-elenco"), diff = pan.querySelector(".pp-diff"), corpo = () => diff.querySelector(".pd-corpo"), chieste = (azione) => PC.chieste.filter((x) => x.azione === azione).length;
+const righeDi = (n, testo) => ["@@ -1," + n + " +1," + n + " @@", ...Array.from({ length: n }, (_, i) => (i === 3 ? "+" : " ") + testo + " " + i)];
+const conto = () => vista("modifiche").querySelector(".pp-conta")?.textContent || "", nomi = () => [...elenco.querySelectorAll(".pp-file-nome")].map((x) => x.textContent).join(" ");
+const leggo = (p) => !diff.hidden && elenco.hidden && diff.querySelector(".pd-nome").textContent === p;
+PC.righe = (p) => righeDi(300, p);
+await vai("A");
+await menu("Modifiche");
+await finche(() => nomi() === "app.js stile.css");
+elenco.querySelector(".pp-file").click();
+ver(await finche(() => leggo("app.js") && corpo().children.length === 301), "si apre il confronto di un file");
+corpo().scrollTop = 1500;
+
+// ---- Jack cambia altri file
+let prima = [chieste("modifiche"), chieste("differenze")], lampi = 0;
+new MutationObserver(() => { lampi += pan.classList.contains("in-caricamento"); }).observe(pan, { attributes: true, attributeFilter: ["class"] });
+for (const p of ["a.css", "b.css", "c.css"]) { PC.mod.s1 = [...PC.mod.s1, p]; daSolo("jack-file-pc", { azione: "scrivi_file", percorso: p, nuovo: true }); await pausa(30); }
+ver(await finche(() => conto() === "5"), "il numero si aggiorna", conto());
+ver(leggo("app.js") && corpo().scrollTop === 1500 && nomi().endsWith("c.css"), "e il confronto resta dov'eri", [leggo("app.js"), corpo()?.scrollTop, nomi()]);
+ver(chieste("modifiche") - prima[0] === 1 && chieste("differenze") === prima[1] && !lampi, "con una richiesta sola, senza lampeggiare", [chieste("modifiche") - prima[0], chieste("differenze") - prima[1], lampi]);
+
+// ---- cambia proprio quello
+PC.righe = (p) => righeDi(320, "nuovo");
+daSolo("jack-file-pc", { azione: "modifica_file", percorso: "app.js" });
+ver(await finche(() => corpo()?.children.length === 321) && leggo("app.js") && corpo().scrollTop === 1500, "se cambia quello che leggi si ridisegna, alla stessa riga", [corpo()?.children.length, corpo()?.scrollTop]);
+PC.mod.s1 = PC.mod.s1.filter((x) => x !== "app.js");
+daSolo("jack-file-pc", { azione: "ripristina_file", percorso: "app.js" });
+ver(await finche(() => diff.hidden && !elenco.hidden && !nomi().includes("app.js")), "se torna com'era si torna all'elenco", nomi());
+
+// ---- le risposte arrivate alla rovescia
+PC.passa = 900;
+PC.mod.s1 = ["stile.css"];
+daSolo("jack-file-pc", { azione: "modifica_file", percorso: "stile.css" });
+await pausa(450);
+PC.passa = 5;
+PC.mod.s1 = ["stile.css", "app.js"];
+daSolo("jack-file-pc", { azione: "modifica_file", percorso: "app.js" });
+await finche(() => nomi() === "stile.css app.js");
+await pausa(700);
+ver(nomi() === "stile.css app.js" && conto() === "2", "una risposta vecchia non copre quella nuova", [nomi(), conto()]);
+
+// ---- il PC non risponde per un momento
+PC.acceso = false;
+daSolo("jack-file-pc", { azione: "modifica_file", percorso: "stile.css" });
+await pausa(600);
+ver(nomi() === "stile.css app.js", "se il PC non risponde l'elenco resta", elenco.textContent);
+PC.acceso = true;
+
+// ---- quando si torna all'elenco
+const apri = async () => { [...elenco.querySelectorAll(".pp-file")].at(-1).click(); return finche(() => leggo("app.js")); };
+await apri();
+pan.querySelector(".pp-ricarica").click();
+ver(await finche(() => diff.hidden && !elenco.hidden), "con Ricarica");
+await apri();
+diff.querySelector(".pd-indietro").click();
+ver(diff.hidden && !elenco.hidden, "con la freccia");
+await apri();
+vista("codice").click(); vista("modifiche").click();
+ver(await finche(() => diff.hidden && !elenco.hidden), "riaprendo la sezione");
+await apri();
+diff.querySelector(".pd-annulla").click();
+await finche(finestra);
+finestra().querySelector(".btn-confermo").click();
+ver(await finche(() => diff.hidden && !elenco.hidden), "dopo «Annulla»");
+await apri();
+PC.modDi = { A2: ["sua.js"] };
+await vai("A2");
+ver(await finche(() => diff.hidden && nomi() === "sua.js"), "cambiando chat", nomi());
+PC.passa = 200;
+elenco.querySelector(".pp-file").click();
+await pausa(50);
+pan.querySelector(".pp-ricarica").click();
+await pausa(500);
+ver(diff.hidden && !elenco.hidden, "e un confronto arrivato tardi non copre l'elenco");
+'''
+
 # ---------------------------------------------------------------- F4, F9: «Esegui»
 ESEGUI = r'''
 const lanciati = () => PC.chieste.filter((x) => x.azione === "attivita_avvia").map((x) => x.comando), pulsanti = () => [".ec-esegui", ".ec-finestra"].map((x) => !pan.querySelector(x).hidden);
@@ -463,7 +541,7 @@ ver(JSON.stringify(await esegui("gioco.pyw")) === '["python3 \\"gioco.pyw\\"",fa
 ver(JSON.stringify(await esegui("server.js")) === '["node \\"server.js\\"",false]', "gli altri come prima", lanciati());
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("esegui", ESEGUI)]
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("esegui", ESEGUI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:
