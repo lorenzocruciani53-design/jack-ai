@@ -37,6 +37,7 @@ from . import cerca_nel_programma, righe_numerate
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import dove_disegnare  # «in GIMP», «su Krita», «sulla lavagna»: in quale programma va fatto il disegno
 from . import dove_rompe  # i file in cui un programma si e' rotto, letti insieme alle sue scritte
+from . import chi_costa_meno  # «la lettera per la ditta che costa meno», e la scriveva alla piu' cara
 from . import cerca_nel_sito  # la cosa che vuole non e' in questa pagina, e il sito ha la sua casella: la cerca l'app
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import file_di_code  # «scrivi conta.py e lancialo»: in Jack Code il file chiesto per nome si scrive davvero
@@ -5842,6 +5843,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict, pronto: bool = F
         if senza.startswith("NON "):
             return senza
         in_piu += senza
+        if no := chi_costa_meno.non_riordina(stato, a):   # era gia' dal meno caro al piu' caro, e lo rimetteva in ordine alfabetico (27/12/2026)
+            return no
         a, tolte, no = entro_quando.righe_di_troppo(stato, estranei.intera(stato), a)   # la riga del preventivo scaduto, in un foglio di quelli validi (27/12/2026)
         if no:
             return no
@@ -8941,7 +8944,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if no := entro_quando.nella_lettera(stato, estranei.intera(stato), argomenti):
             lettera_di_prima.tieni(stato, argomenti)   # la seconda volta l'elenco lo sistema l'app: se arriva vuota, vale questa
             return risposta(no)
-        if no := entro_quando.per_uno_scaduto(stato, estranei.intera(stato), argomenti):
+        if no := chi_costa_meno.a_chi(stato, argomenti) or entro_quando.per_uno_scaduto(stato, estranei.intera(stato), argomenti):
             return risposta(no)
         argomenti, sue, no = una_riga_ognuno.nel_foglio(stato, estranei.intera(stato), argomenti)   # sette attestati letti, e cinque righe (26/12/2026)
         if no:
@@ -8968,6 +8971,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 da_rifare[quale] = stato["media"][-1]
             risposta(f"{descrizione[0].upper()}{descrizione[1:]} creato: il pulsante per scaricarlo compare sotto la "
                      "tua risposta. Non scrivere link." + await _sul_suo_pc(stato, argomenti, tipo, dati, rifatto=rifatto) + tolto + documenti.formule_da_dire(guai))
+            if documenti.SINONIMI.get(che, che) == "excel":
+                chi_costa_meno.segna(stato, argomenti, estranei.intera(stato))
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare il file: {exc}")
     elif nome == "registra_nel_registro":
