@@ -473,6 +473,11 @@ def dove_indica_la_freccia() -> None:
         f.davanti = m["target"]
         fai("clicca", nome="Avanti")
         ver(m["punta"] and f.davanti != sua, "al gesto dopo la freccia torna", m["punta"])
+        assert pc_schermo.esegui("schermo_fine", {})["ok"]
+        time.sleep(1)   # la domanda gia' partita
+        f.chieste.clear()
+        time.sleep(1.5)
+        ver(not m["punta"] and not f.chieste, "finita la risposta non chiede piu' niente", (m["punta"], f.chieste))
     finally:
         f.posto = posto
 

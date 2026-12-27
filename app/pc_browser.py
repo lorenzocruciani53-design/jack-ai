@@ -853,8 +853,8 @@ _FRECCE_ACCESE = {"filo": None}
 
 def _aggiorna_frecce() -> None:
     adesso = time.time()
-    punte = [{"x": m["punta"][0], "y": m["punta"][1], "colore": m["colore"], "etichetta": m["etichetta"]}
-             for m in sorted(list(_MANI.values()), key=lambda m: m["numero"]) if m.get("punta") and adesso - m["ultimo"] < VIVE]
+    punte = [{"x": punta[0], "y": punta[1], "colore": m["colore"], "etichetta": m["etichetta"]}
+             for m in sorted(list(_MANI.values()), key=lambda m: m["numero"]) if (punta := m.get("punta")) and adesso - m["ultimo"] < VIVE]
     cornice.frecce(punte or None, di="mani")
 
 
@@ -862,10 +862,9 @@ def _tieni_frecce() -> None:
     """La cornice dimentica le frecce dopo 3 secondi senza notizie: finche' ci sono mani al lavoro si ripetono."""
     while any(time.time() - m["ultimo"] < VIVE or m["scala"] != 1 for m in list(_MANI.values())):
         for m in list(_MANI.values()):
-            if m.get("dove") and m.get("punta") and time.time() - m["ultimo"] < VIVE:   # l'utente puo' aver spostato la finestra, cambiato scheda, o messo Word davanti
-                mira = m["mira"]
+            if m.get("dove") and (mira := m.get("mira")) and m.get("punta") and time.time() - m["ultimo"] < VIVE:   # l'utente puo' aver spostato la finestra, cambiato scheda, o messo Word davanti
                 qui = pannello.dove(m["target"])
-                if m["mira"] is mira:   # intanto Jack non ha fatto un altro gesto
+                if m["mira"] is mira:   # intanto Jack non ha fatto un altro gesto, e non ha finito
                     m["punta"] = _sullo_schermo(qui, mira)
         _aggiorna_frecce()
         for m in list(_MANI.values()):
@@ -884,8 +883,8 @@ def _sullo_schermo(qui: dict | None, mira: tuple) -> tuple | None:
 def _punta(m: dict, x: float, y: float) -> None:
     """La freccia della mano sul punto (x, y) della pagina: da coordinate della pagina a quelle dello schermo."""
     if m.get("dove"):  # dove sta il pannello lo sa la finestra di Jack
-        qui, m["mira"] = pannello.posto(m["target"]), (x, y)
-        m["punta"] = _sullo_schermo(qui, m["mira"])
+        m["mira"] = mira = (x, y)
+        m["punta"] = _sullo_schermo(pannello.posto(m["target"]), mira)
         m["ultimo"] = time.time()
         _aggiorna_frecce()
         _accendi_frecce()
@@ -2902,10 +2901,10 @@ def da_capo() -> None:
 
 def riposa() -> None:
     """Finita la risposta le schede del pannello restano collegate (i numeri, «indietro»), ma non si credono piu' quella attiva: se no un sito segna come letti i messaggi arrivati
-    mentre l'utente guardava altro, e non avvisa (27/12/2026). Si riaccende al primo gesto della richiesta dopo."""
+    mentre l'utente guardava altro, e non avvisa (27/12/2026). Si riaccende al primo gesto della richiesta dopo. E la freccia non serve piu': non si chiede piu' dove sta la pagina."""
     for m in _di_questa_chat():
         if m.get("dove") and not m.get("guidata") and _viva(m):
-            m["riposa"] = True
+            m.update(riposa=True, mira=None, punta=None)
             _crede_attiva(m, False)
 
 
