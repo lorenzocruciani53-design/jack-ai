@@ -32,6 +32,11 @@ ver(d.startswith("NON PREMUTO") and [(p.get("numero"), p.get("testo")) for p in 
 ver(C.fermo(s, "pc_browser_clicca", A, CHI) == "", "la stessa cosa non la dice due volte")
 for pag, a, chiesto, perche in ((pagina("0", "7:30 - 9:00"), A, CHI, "tutto fatto"), (pagina(), {"mano": 1, "numero": 1, "nome": "link: Home"}, CHI, "e' un link"), (pagina(), A, "Cambia il cemento in dodici sacchi", "non ha chiesto di togliere niente"), (pagina(""), A, "la sabbia toglila", "la casella e' gia' vuota")):
     ver(C.fermo(pag, "pc_browser_clicca", a, chiesto) == "", f"zitto: {perche}", C.fermo(pag, "pc_browser_clicca", a, chiesto))
+ver(C.come_si_chiama(pagina(), "pc_browser_clicca", {"mano": 1, "nome": "pulsante: Salva l'ordine"}, "Nella pagina non c'è «Salva l'ordine»: rileggi con pc_browser_elementi.").endswith("sono: 15. «Avanti».)"), "«Salva l'ordine» li' si chiama «Avanti»")
+ver("«Avanti»" in C.come_si_chiama(pagina(), "pc_browser_elementi", {"mano": 1, "cerca": "Salva"}, "Non c'è niente con «Salva» in tutta la pagina"), "anche quando lo cerca")
+ver(C.come_si_chiama(pagina(), "pc_browser_elementi", {"mano": 1, "cerca": "Cemento bianco"}, "Non c'è niente con «Cemento bianco»") == "", "se cerca altro, no")
+d = C.fermo(pagina(), "pc_browser_clicca", {"mano": 1, "nome": "pulsante: Salva l'ordine"}, CHI)
+ver("pulsante: Avanti" in d and "Salva l'ordine" not in d, "nei gesti pronti va il pulsante che c'e' davvero", d)
 t0 = time.time()
 for lungo in ("la sabbia " * 6000, "togli la " * 6000, "alle sette e " * 5000, " " * 40000):
     C.da_togliere(lungo), C.ora_voluta(lungo)

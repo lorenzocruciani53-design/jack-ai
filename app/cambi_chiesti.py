@@ -48,6 +48,23 @@ def _comincia(voce: str) -> tuple[int, int] | None:
     return (int(m[1]), int(m[2])) if m else None
 
 
+_MANDA_AVANTI = re.compile(r"\b(?:salva\w*|conferm\w*|avanti|continua|prosegui|invia|manda|registra|aggiorna|modific\w*|cambia\w*|fatto|ok|save|confirm|next|continue|submit|send|update|done|speicher\w*|weiter|enregistr\w*|suivant|valider|guardar|siguiente|enviar)\b")
+_NON_LUI = re.compile(r"\b(?:annulla|indietro|torna|elimina|cancella|esci|chiudi|togli|lascia|menu|cerca|cancel|back|delete|remove|close|abbrechen|zuruck|annuler|retour|volver|cancelar)\b")
+
+
+def _i_pulsanti(elenco: dict) -> list[tuple[int, str]]:
+    return [(n, v[1]) for n, v in elenco.items() if v[0] == "pulsante" and v[1] and not _NON_LUI.search(liscio(v[1]))]
+
+
+def come_si_chiama(stato: dict, nome: str, a: dict, esito) -> str:
+    """Cerca «Salva l'ordine», e li' il pulsante si chiama «Avanti»: quattro domande per scoprirlo (AI vera, 27/12/2026)."""
+    detto = str(a.get("cerca") or "") if nome in ("pc_browser_elementi", "pc_elementi") else elenco_visto._senza_tipo(a.get("nome")) if nome in ("pc_browser_clicca", "pc_clicca_elemento") else ""
+    if not detto or not _MANDA_AVANTI.search(liscio(detto)[:80]) or not re.search(r"(?i)non c['’]?(?:è|e['’]) (?:niente con )?«", str(esito)[:600]) or "Forse e' uno" in str(esito):
+        return ""
+    suoi = _i_pulsanti(elenco_visto._elenco(stato, nome, a))
+    return f"\n(I pulsanti di questa pagina sono: {', '.join(f'{n}. «{p[:50]}»' for n, p in suoi)}.)" if 0 < len(suoi) <= 6 else ""
+
+
 def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     """"" = si preme."""
     if nome not in ("pc_browser_clicca", "pc_clicca_elemento") or not isinstance(chiesto, str):
@@ -58,6 +75,8 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     elenco = elenco_visto._elenco(stato, nome, a)
     if elenco_visto._di_chi(elenco, a, False)[1] == "link":
         return ""
+    if not any(pc_pagina.corto(v[1]) == pc_pagina.corto(bottone) for v in elenco.values() if v[0] == "pulsante") and len(solo := _i_pulsanti(elenco)) == 1:   # «Salva l'ordine» non c'e': quello che c'e' e' «Avanti»
+        bottone = solo[0][1]
     problemi, gesti = [], []
     for cosa in via:
         radice = rf"(?<!\w){re.escape(cosa[:-1])}"

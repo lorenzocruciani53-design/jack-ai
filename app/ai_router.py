@@ -8105,7 +8105,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         if _e_di_prima(pc, errore):
             errore = (f"Jack su {pc['nome']} e' una versione vecchia, che questo non lo sa fare: prova con gli altri strumenti, e di' "
                       "all'utente che riaprendo Jack su quel PC si aggiorna.")
-        return errore if errore.startswith("FERMATO") else f"Errore: {errore}"
+        return errore if errore.startswith("FERMATO") else f"Errore: {errore}{cambi_chiesti.come_si_chiama(stato, nome, argomenti, errore)}"
     if nome == "pc_browser_copia" and isinstance(esito.get("copiato"), dict):
         stato["chiave_copiata"] = {"da": str(esito["copiato"].get("da") or "")[:80], "lungo": int(esito["copiato"].get("lungo") or 0)}
     if nome == "pc_browser_guarda":
@@ -8113,6 +8113,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     testo = str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla.")
     if esito.get("pdf"):
         testo = await asyncio.to_thread(_pdf_della_pagina, str(esito["pdf"]), testo, argomenti)
+    testo += cambi_chiesti.come_si_chiama(stato, nome, argomenti, testo[testo.find("\n") + 1:]) if nome == "pc_browser_elementi" else ""
     dove = re.search(r"\(https?://([^/\s)]+)", testo)
     if dove:
         siti[chi] = dove[1].removeprefix("www.")[:80]
