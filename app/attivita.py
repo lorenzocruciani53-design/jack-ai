@@ -249,7 +249,7 @@ class Attivita:
         """Le scritte da qui in poi, un pezzo alla volta («resta»: quante ce ne sono ancora). coda: chi arriva adesso vuole le ultime, non tutte."""
         fine = time.monotonic() + max(0.0, min(attesa, ATTESA))
         with self.novita:
-            while self.tolti + len(self.testo) <= da and self.accesa and (resta := fine - time.monotonic()) > 0:
+            while self.tolti + len(self.testo) == da and self.accesa and (resta := fine - time.monotonic()) > 0:   # chi ne ha gia' di piu' guardava un altro, di prima che Jack ripartisse: lo sa subito
                 self.novita.wait(resta)
         if attesa and self.accesa and self.tolti + len(self.testo) - da < MAX_PEZZO:
             time.sleep(RACCOLTA)

@@ -104,7 +104,7 @@ S.su["/api/code/editor"] = async (init) => {
   if (!p || p.chat !== b.chat) return J({ error: "Quell'attività non c'è più." }, 400);
   if (b.azione === "attivita_ferma") { if (p.accesa) { p.fermata = true; p.finisce(1); } return J({ ok: true, ...scheda(p) }); }
   if (b.azione === "attivita_scrivi") { if (p.muore) p.finisce(0); if (!p.accesa) return J({ error: "Quel programma è già finito." }, 400); if (p.legge) p.legge(b.testo); else p.non_lette = (p.non_lette || 0) + 1; return J({ ok: true }); }
-  for (const fine = Date.now() + b.attesa * 1000; p.testo.length <= b.da && p.accesa && Date.now() < fine && !PC.giu;) await pausa(50);
+  for (const fine = Date.now() + b.attesa * 1000; (p.testo.length === b.da || (PC.vecchio && p.testo.length < b.da)) && p.accesa && Date.now() < fine && !PC.giu;) await pausa(50);
   if (PC.giu) return J({ error: PC.giu }, PC.stato);
   const tutto = p.testo.length, da = Math.max(Math.min(b.da || 0, tutto), b.coda || PC.vecchio ? tutto - 24000 : 0), testo = p.testo.slice(da, da + 24000); // un Jack di prima manda sempre e solo le ultime
   return J({ ok: true, ...scheda(p), testo, da, a: da + testo.length, ...(!PC.vecchio && { resta: tutto - da - testo.length, non_lette: p.accesa ? 0 : p.non_lette || 0 }) });
