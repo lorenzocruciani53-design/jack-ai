@@ -11,7 +11,7 @@ from collections import Counter
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, parole_sue, piani, preferenze, push, registro_ai, riassunto_chat, rilettura, riparte, sono_io, storage, team, users, temporanee
+from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, lavoro_pc, opere, pagamenti, parole_sue, piani, preferenze, push, registro_ai, riassunto_chat, rilettura, riparte, sono_io, storage, team, users, temporanee
 from . import titolo_chat as nomi
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
@@ -83,6 +83,7 @@ async def api_chat(
     pagina: str = Form(""),
     aspetta: str = Form(""),
     temporanea: str = Form(""),
+    guardata: str = Form(""),
     storia: UploadFile | None = File(None),
     file: list[UploadFile] | None = File(None),
 ):
@@ -121,14 +122,14 @@ async def api_chat(
     if not stream:
         return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
                                 {"vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,
-                                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti, "aspetta": aspetta, "temporanea": privata})
+                                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti, "aspetta": aspetta, "temporanea": privata, "guardata": guardata})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se la connessione cade (app chiusa, telefono in
     # tasca) il lavoro va avanti e la risposta si salva; lo ferma solo il pulsante Stop.
     coda: asyncio.Queue = asyncio.Queue()
     ctx: dict = {"parziale": [], "vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,
-                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti, "aspetta": aspetta, "temporanea": privata}
+                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti, "aspetta": aspetta, "temporanea": privata, "guardata": guardata}
     bt = BackgroundTasks()
     ctx["coda"] = coda  # per «Stop» premuto da un altro dispositivo: chi aspetta qui deve ricevere la fine
     ctx["pagina"] = pagina[:40]  # la pagina che scrive: gli altri dispositivi vedono la risposta in diretta (diretta.py)
@@ -648,6 +649,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     conv_protetta = conv_protetta or privata is not None   # solo AI che non addestrano, niente testo agli altri dispositivi
     if ctx.get("da_solo"):  # in Code i messaggi non aspettano: qui ci si arriva solo se intanto la chat e' stata spostata in un progetto
         progetto_codice, luogo_pc = "", None
+    if luogo_pc and ctx.get("guardata") and collegamento_pc.sa_guardare(user, luogo_pc["pc"]):   # «riassumi questa pagina»: quella aperta nel Browser accanto alla chat
+        lavoro_pc.GUARDATA.set(lavoro_pc.ha_davanti(ctx["guardata"][:2000]))
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno

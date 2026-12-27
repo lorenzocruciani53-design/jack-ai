@@ -3793,6 +3793,8 @@ async def chat_completion(
     if luogo_pc and not vocale and (nota := veglia.accanto(chiesto, bool(luogo_pc.get("telefono")), _evento)):
         if isinstance(messages[-1]["content"], str):
             messages[-1]["content"] += "\n\n" + nota
+    if luogo_pc and not (vocale or _IN_LAVORO.get() or _MANO.get()) and (nota := lavoro_pc.accanto()) and isinstance(messages[-1]["content"], str):
+        messages[-1]["content"] += "\n\n" + nota
     if cielo.guardato(cielo_visto):   # guardato davvero: tra i passi si vede, e «ho controllato le previsioni» e' vero
         stato["passi"] = [_etichetta_passo("meteo", {"luogo": guarda.luogo})]
         stato["quaderno"].registra("meteo", {"luogo": guarda.luogo}, cielo_visto, "")

@@ -458,6 +458,10 @@ window.PannelloCode = (function () {
         await chiedi({ fai: "vai", n: gia.n, url });
       },
       ricarica: () => chiedi({ fai: "ricarica", n: davanti }),
+      guardata() { // la pagina che l'utente sta guardando, per Jack («riassumi questa pagina»): sito e percorso, perche' dopo ci possono essere chiavi
+        const s = vero && visibile && attiva(), m = s && /^(?:blob:)?https?:\/\/(?:[^/?#]*@)?([^?#]+)/.exec(s.url || "");
+        return m && { titolo: String(s.titolo || "").slice(0, 80), indirizzo: m[1].slice(0, 120) };
+      },
       lancia,
       libero: () => !qui?.n,
     };

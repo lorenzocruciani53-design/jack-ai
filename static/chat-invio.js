@@ -1227,6 +1227,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     // La modalita' di autorizzazione scelta (Auto, Manuale, ...): decide cosa Jack fa da solo.
     const modoCode = window.JackCode?.modo?.();
     if (modoCode) corpo.append("modo", modoCode);
+    const guardata = window.JackCode?.guardata?.(); // «riassumi questa pagina»: quella aperta nel Browser accanto alla chat
+    if (guardata) corpo.append("guardata", JSON.stringify(guardata));
   }
   if (prossimoVocale) corpo.append("vocale", prossimoVocale === "guida" ? "guida" : "1");
   else if (testoDettato && testo.includes(testoDettato)) corpo.append("dettato", "1");
