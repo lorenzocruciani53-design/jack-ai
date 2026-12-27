@@ -28,6 +28,9 @@ const FA = { // quello che fa ogni programma: p.dice scrive, p.finisce lo chiude
   "lento": (p) => { setTimeout(() => { p.dice("fatto\n"); p.finisce(0); }, 5000); },
   "muore": (p) => { p.muore = true; }, // finisce proprio mentre gli si scrive
   "installa": (p) => { setTimeout(() => { if (p.accesa) { p.dice("installato\n"); p.finisce(0); } }, 9000); }, // lavora, e non legge niente
+  "cade": (p) => { setTimeout(() => { p.dice("boom\n"); p.finisce(134); }, 9000); },
+  "password": (p) => { p.dice("Password: "); setTimeout(() => p.finisce(0), 9000); }, // la vuole dalla tastiera vera: quello che gli si scrive non lo legge
+  "password e muore": (p) => { p.dice("Continuare? (y/n) "); p.muore = true; },
   "chiede e lavora": (p) => { p.legge = () => { p.legge = null; setTimeout(() => { p.dice("fatto\n"); p.finisce(0); }, 5000); }; },
   "lungo": (p) => { p.dice(Array.from({ length: 4000 }, (_, i) => `riga ${i + 1}\n`).join("")); p.finisce(0); },
   "enorme": (p) => { p.dice(Array.from({ length: 40000 }, (_, i) => `riga ${i + 1}\n`).join("")); p.finisce(0); },
@@ -457,6 +460,32 @@ ver(campoT.value === "dir", "e restano fra i comandi di prima", campoT.value);
 campoT.value = "";
 const due = await mentre("chiede e lavora", "Anna", "dir");
 ver(await finche(() => scritto().endsWith("fatto\n› dirqui C:\\prova\\sotto\n") && stop.hidden) && comandi().length === due + 2, "quello che ha letto resta una risposta", comandi().slice(due));
+// quello che non ha letto non diventa un comando se il programma e' caduto, se sono passate ore, o se era una risposta
+const cinque = await mentre("cade", "git checkout .", "dir");
+ver(await finche(() => stop.hidden, 15000) && comandi().length === cinque + 1 && campoT.value === "git checkout . && dir", "un programma che cade: le righe che non ha letto non partono, e tornano nel campo", [comandi().slice(cinque), campoT.value]);
+campoT.value = "";
+campoT.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+ver(campoT.value === "cade", "e non finiscono fra i comandi di prima", campoT.value);
+campoT.value = "";
+const sei = await mentre("zitto", "git checkout .");
+await pausa(3 * 3600000);
+PC.prog[PC.n].finisce(0);
+ver(await finche(() => stop.hidden, 15000) && comandi().length === sei + 1 && campoT.value === "git checkout .", "nemmeno quelle di ore fa", [comandi().slice(sei), campoT.value]);
+campoT.value = "";
+const sette = await mentre("password", "segreta", "segreta");
+await finche(() => stop.hidden, 15000);
+await pausa(300);
+const otto = await mentre("password e muore", "y");
+await finche(() => stop.hidden, 15000);
+await pausa(300);
+ver(comandi().slice(sette).join() === [...comandi().slice(sette, sette + 1), ...comandi().slice(otto, otto + 1)].join() && !campoT.value, "e una risposta («Password:») non diventa mai un comando", [comandi().slice(sette), campoT.value]);
+const ripreso = avvia({ comando: "zitto", chat: "E", progetto: "s1" });
+ripreso.non_lette = 2; // scritte prima di ricaricare la pagina: qui non si sa piu' quali erano
+await guarda(ripreso.n);
+ripreso.finisce(0);
+scrivi("dir");
+ver(await finche(() => /dirqui [^\n]+\n$/.test(scritto()) && stop.hidden), "righe mai lette di cui la pagina non sa niente: quella scritta adesso parte lo stesso", scritto().slice(-120));
+while (schedeT().length > 1) schedeT().at(-1).querySelector("i").click();
 const tre = await mentre("installa", "dir");
 stop.click();
 await libero();
@@ -703,7 +732,7 @@ const daPronto = await elenchi(18000);
 ver(daPronto <= 1, "e poi si ricontrolla di rado", daPronto);
 '''
 
-righe = pagina_vera.prova(SCENARI, secondi=1500, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)
+righe = pagina_vera.prova(SCENARI, secondi=15000, miei=("pannello-browser.js", "jackcode.js", "chat-invio.js"), code=True)
 if righe is None:
     print("SALTATA  nessun browser utilizzabile")
     sys.exit(0)

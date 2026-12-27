@@ -307,6 +307,7 @@ window.PannelloCode = (function () {
       }
       if (giu) uscita.scrollTop = uscita.scrollHeight;
     }
+    const FRESCA = 600000; // dieci minuti: per tanto una riga scritta a un programma puo' essere il comando dopo (vedi gira)
     // Legge le scritte di un programma finche' va: una richiesta aperta alla volta, che torna appena c'e' qualcosa. Se non si guarda sta ferma; se pero'
     // da poco gli hai scritto una riga puo' essere il comando dopo (vedi gira): per dieci minuti, con calma, controlla se ha finito.
     // Se cade il filo col PC il programma e' ancora acceso: si riprova da soli, sempre piu' di rado, e lo si dice solo se dura.
@@ -314,7 +315,7 @@ window.PannelloCode = (function () {
       const giro = t.giro = {}; // la scheda si chiude, o si mette via: questo giro finisce
       let attesa = 1000, detto = false, bene = false, letto = 0;
       while (t.giro === giro && t.n) {
-        if (!visibileT(t) && !t.fila.length && !t.passi.length && !(Date.now() - t.detta < 600000 && Date.now() - letto > 3000)) { await attendi(600); continue; }
+        if (!visibileT(t) && !t.fila.length && !t.passi.length && !(Date.now() - t.detta < FRESCA && Date.now() - letto > 3000)) { await attendi(600); continue; }
         const r = await editor("attivita_leggi", { numero: t.n, da: t.da, attesa: 8, coda: !!t.coda }, t).catch(() => null);
         if (t.giro !== giro) return;
         letto = Date.now();
@@ -333,7 +334,7 @@ window.PannelloCode = (function () {
         attesa = 1000;
         detto = false;
         if (d.da > t.da) scriviT(t, "info", "…");
-        if (d.testo) scriviT(t, "", d.testo);
+        if (d.testo) { scriviT(t, "", d.testo); t.detto = d.testo.slice(-200); }
         t.da = d.a;
         t.coda = false;
         const segno = d.accesa && (d.indirizzo || d.secondi > 1); // resta acceso, o e' un sito e ha detto dove sta: lo sanno anche le Attivita' e il Browser
@@ -341,7 +342,7 @@ window.PannelloCode = (function () {
         if (!d.accesa && !(d.resta ?? d.testo.length)) { // un Jack di prima non dice quanto resta: e' finito quando non arriva piu' niente
           t.n = 0;
           t.nonLette = (!d.fermata && d.non_lette) || 0;
-          bene = !d.codice && !d.fermata;
+          t.bene = bene = !d.codice && !d.fermata;
           if (d.fermata) scriviT(t, "info", "Fermato."); else if (d.codice) scriviT(t, "errore", `Finito con codice ${d.codice}.`);
           caricaAttivita();
         }
@@ -420,14 +421,16 @@ window.PannelloCode = (function () {
         return !d.codice;
       }
       if (t.chiusa) { ferma(d.n, t); return false; }
-      Object.assign(t, { n: d.n, comando: d.comando, da: 0, partito: Date.now(), finito: false, segno: "", dette: [], detta: 0, aggancio: 0 });
+      Object.assign(t, { n: d.n, comando: d.comando, da: 0, partito: Date.now(), finito: false, segno: "", dette: [], detta: 0, detto: "", aggancio: 0 });
       disegnaT();
       segui(t);
       return true;
     }
     // Quello che scrivi si fa in ordine, anche se scrivi in fretta. Un comando appena partito ha 2 secondi per finire: se finisce, la riga dopo e' un
     // altro comando, e parte dalla cartella giusta; se resta acceso, e' una risposta per lui. E se finisce senza averla letta («npm run dev» scritto
-    // mentre «npm install» lavora) era un comando anche quella: quante sono lo dice il PC.
+    // mentre «npm install» lavora) era un comando anche quella: quante sono lo dice il PC. Se pero' lui aveva chiesto qualcosa («Password:») era una
+    // risposta, e un comando non lo diventa mai.
+    const CHIEDE = /(?:[:?]|[([]y[^\n]{0,9}[)\]])[^\S\n]*$/i;
     const risponde = (t) => t.n && !t.finito && !fermando.has(t.n) && !(Date.now() - t.partito < 2000);
     async function gira(t) {
       if (t.gira) return;
@@ -435,7 +438,15 @@ window.PannelloCode = (function () {
       try {
         while (t.n ? t.fila.length : t.nonLette || t.passi.length || t.fila.length) {
           if (t.n && !risponde(t)) { await attendi(40); continue; }
-          if (!t.n && t.nonLette) { t.fila.unshift(...t.dette.slice(-t.nonLette)); t.nonLette = 0; continue; }
+          if (!t.n && t.nonLette) {
+            const righe = t.dette.slice(-t.nonLette);
+            t.nonLette = 0;
+            if (!righe.length || righe.some((r) => r.risposta)) continue; // nessuna: erano di prima che la pagina si ricaricasse
+            // Il programma e' caduto, o sono righe di ore fa: chi le ha scritte non se lo aspetta piu'. Tornano nel campo, e decide lui.
+            if (t.bene && Date.now() - righe[0].quando < FRESCA) t.fila.unshift(...righe);
+            else if (t === qui && visto === "terminale" && !campoT.value) campoT.value = unisci(righe.map((r) => r.testo).join("\n"));
+            continue;
+          }
           if (!t.n && t.passi.length) { if (!(await parti(t.passi.shift(), t))) t.passi = []; continue; }
           const fila = t.fila, r = fila.shift(), comando = r.testo.trim();
           if (t === qui) disegnaFila();
@@ -448,9 +459,10 @@ window.PannelloCode = (function () {
           }
           if (!r.scritta) scriviT(t, "ingresso", t.n ? r.testo : "› " + comando);
           if (t.n) {
+            const risposta = CHIEDE.test(t.detto);
             const x = await editor("attivita_scrivi", { numero: t.n, testo: r.testo }, t).catch(() => null), frase = x?.ok ? "" : await perche(x);
-            if (/già finito/.test(frase)) { t.finito = true; fila.unshift({ ...r, scritta: true }); } else if (frase) scriviT(t, "errore", frase);
-            else { t.dette.push({ testo: r.testo }); t.detta = Date.now(); }
+            if (/già finito/.test(frase)) { t.finito = true; if (!risposta) fila.unshift({ ...r, scritta: true }); } else if (frase) scriviT(t, "errore", frase);
+            else { t.dette.push({ testo: r.testo, quando: t.detta = Date.now(), risposta }); t.detto = ""; }
             continue;
           }
           if (t.storia.at(-1) !== comando) t.storia.push(comando); // solo adesso si sa che era un comando: una risposta puo' essere una password
