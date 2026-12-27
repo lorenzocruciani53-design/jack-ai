@@ -527,7 +527,7 @@ _NON_UN_NOME = r"(?:ho|hai|ha|so|trov\w{1,6}|ved\w{1,6}|dev\w{1,6}|vogl\w{1,6}|v
 _FORSE_NO = re.compile(
     r"(?i)(?<![\w'’])(?:(?:per[òo]|pero['’]|invece|ma|per ora|per adesso|per il momento|ancora)\s{1,3}no(?!\w)|(?<=[^\W\d_]{3}\s)no\s{0,3}(?=[,.;:!?\n)]|\Z)"
     rf"|(?:ma|per[òo]|pero['’]|e)\s{{1,3}}non\s{{1,3}}(?:il|lo|la|i|gli|le)\s{{1,3}}(?!{_NON_UN_NOME})(?=[^\W\d_]{{3}})"
-    r"|senza\s{1,3}(?:(?:il|lo|la|i|gli|le|quell[aeio])\s|l['’])|tien\w{0,6}\s{1,3}(?:[^\s,.;:!?]{1,20}\s{1,3}){0,3}?(?:fuori|da parte|l[iì]|dove)(?!\w)|esclud\w{1,8}"
+    r"|senza\s{1,3}(?:(?:il|lo|la|i|gli|le|quell[aeio])\s|l['’])|(?:tien\w{0,6}|tener(?:e|l[aeio])|tenut[aeio])\s{1,3}(?:[^\s,.;:!?]{1,20}\s{1,3}){0,3}?(?:fuori|da parte|l[iì]|dove)(?!\w)|esclud\w{1,8}"
     r"|salta(?:l[aeio]|rl[aeio])(?!\w)|salta(?:re)?\s{1,3}(?:(?:il|lo|la|i|gli|le|quell[aeio])\s|l['’])|lasci(?:amo(?:l[aeio])?|ano)?(?!\w)|lascer\w{1,5}"
     r"|serv(?:ono|e)\s{1,3}(?:ancora\s{1,3})?(?:l[iì]|qui|qua|dove|fuori|sul|sulla)(?!\w)|(?:restare|rimanere|restano|rimangono)\s{1,3}(?:su|sul|sull[aoe]|sull['’]|nel|nell[aoe]|nell['’])(?!\w)"
     r"|non\s{1,3}(?:(?:le|li|lo|la)\s{1,3})?(?:ri)?metter(?:e|l[aeio]|ci|cel[aeio])(?!\w))")
@@ -558,6 +558,10 @@ def _cartella_a_meta(testo: str) -> bool:
     return False
 
 
+_DA_SOLO = re.compile(r"(?i)(?<!\w)(?:fa|fanno|faccio|facciamo|vive|vivono|sta|lavora|lavorano|va|vanno|paga|pagano|fatt[oa]|gestisc\w{1,4})\s{1,3}(?:gi[aà]\s{1,3}|sempre\s{1,3}|tutto\s{1,3})?$")
+_QUELLE_METTILE = re.compile(r"(?i)(?<!\w)quell[eio]\s{1,3}(?:(?:l[ei]\s{1,3})?(?:mett|spost|infil)\w{1,6}|vanno|va|voglio|vorrei)(?:\s{1,3}(?:tutt[aeio]|insieme|pure|anche|sempre)){0,3}\s{0,3}$")
+
+
 def _non_coperta(testo: str) -> bool:
     """C'e' una cosa da lasciare, o da tenere per conto suo, detta in un modo che non si sa leggere, e nessuna regola capita la copre."""
     sue = regole(testo)
@@ -578,6 +582,10 @@ def _non_coperta(testo: str) -> bool:
         dove = list(_DOVE.finditer(frase))
         for m, a_parte in segni:
             poi = next((d for d in dove if d.start() >= m.start()), None)
+            if a_parte and _DA_SOLO.search(frase[:m.start()]):   # «che lui il 730 se lo fa per conto suo»: non parla dei file
+                continue
+            if poi and _QUELLE_METTILE.search(frase[m.end():poi.start()]):   # «le voglio per conto loro, perche' mia nipote…: quelle mettile tutte in una cartella Neonato»
+                continue
             if poi and (poi.start() < m.end() or not _parole(_VERBI.sub(" ", frase[m.end():poi.start()]))):   # «le voglio per conto loro in Neonato», «le fatture però no: quelle in Fatture»: dove vanno l'ha detto
                 continue
             if a_parte and not re.match(r"(?i)quell|tien|tenere", m[0]) and any(d.end() <= m.start() and not re.search(r"\w", frase[d.end():m.start()]) for d in dove):   # «in Neonato, per conto loro»

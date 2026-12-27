@@ -287,5 +287,18 @@ for coda, capita in (("Le ricevute però no.", False), ("Le ricevute lasciale do
     ver("NON SPOSTATO" not in r and (SC / "Segreteria" / "Immagini" / "IMG_2044.jpg").exists(), f"«{coda}»: l'AI che fa in un altro modo non viene fermata", r[:600])
     ver(not O.da_rimettere(s) and (SC / "Segreteria" / "ricevuta 114.pdf").exists(), f"«{coda}»: e quelli rimasti fuori non li sposta l'app", O.da_rimettere(s))
 
+# ---- nel dubbio non sposta l'app, e le richieste chiare restano chiare (27/12/2026)
+from app import la_vuole_adesso as _LA  # noqa: E402
+def _da_sola(t):  # noqa: E302
+    return bool(O.regole(t)) and bool(O.capite(t)) and _LA.la_ordina(t) and not _LA.vuole_vederla_prima(t) and _LA.divide(t)
+_K = "Nella cartella Magazzino, sul desktop, metti le foto in Foto e i PDF in Carte"
+for coda, si in ((".", True), (". Il foglio Excel lascialo li'.", True), (", tranne le bollette.", True), (", che da solo non ci riesco.", True), (". Non serve che mi chiedi niente.", True),
+                 (", le bollette no.", False), (". Ah no, lascia perdere.", False), (", ma aspetta che finisco la chiamata.", False), (". Le bollette sono da tenere fuori.", False), (". Le bollette pero' mi servono dove stanno.", False)):
+    ver(_da_sola(_K + coda) == si, f"{'la fa l app' if si else 'non la fa l app'}: «…{coda}»")
+_730 = ("Nei Documenti ho la cartella Carte 730, e le ricevute andrebbero divise, sempre li' dentro. Le spese mediche in una cartella Salute, il mutuo in Casa. Pero' quelle intestate a mio marito tienimele da parte, "
+        "tutte in una cartella Tommaso, che lui il 730 se lo fa per conto suo.")
+ver(O.capite(_730) and O.capite("Nella cartella Maglia metti gli schemi in Schemi e le foto in Foto. Le cose da neonato le voglio per conto loro, perche' le devo far vedere: quelle mettile tutte in una cartella Neonato."),
+    "«da parte, tutte in una cartella Tommaso», «per conto suo»: dove vanno l'ha detto")
+
 print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
 sys.exit(0 if all(esiti) else 1)

@@ -133,7 +133,7 @@ _HA_RIMANDATO = re.compile(_RIMANDA)
 # …o non e' sicuro: «ok, forse», «boh», «ok, un attimo», «vediamo». Qui l'app non fa niente da sola
 _NON_E_UN_VIA = re.compile(_RIMANDA + r"|\b(?:non ancora|vedremo|forse|non (?:so|saprei)|boh|mah|un (?:attimo|momento|secondo|minuto)|aspett\w+|attend\w+|con calma)\b|\bvediamo(?: poi| dopo)?\W{0,3}$")
 # «…anzi no, lascia stare», «come non detto.», «Fermo.»: ha detto di no. «Le note lasciale stare», «per i video lascia stare», «lascia stare i PDF» parlano di una cosa sola; «anzi no, in Immagini» e «anzi no, le note lasciale li'» correggono
-_LASCIA_STARE = (r"\banzi,? (?:no|niente|nulla)(?:,? aspetta)?\s{0,3}(?:$|[.!?…\n])|\bcome non detto\s{0,3}(?:$|[.!?…\n])|\b(?:ho cambiato idea|ci ho ripensato)\s{0,3}(?:$|[.!?…\n])|"
+_LASCIA_STARE = (r"(?:^|[,.;:!?…\n-]\s{0,3})(?:(?:ma|pero|anzi|e) ){0,2}(?:aspett[ai]|attend[ia]) (?:(?:solo |ancora )?(?:un (?:attimo|momento|minuto|secondo)|che (?:finisc|torn|arriv|chiud|salv|controll|guard)\w{1,4}))\b|\banzi,? (?:no|niente|nulla)(?:,? aspetta)?\s{0,3}(?:$|[.!?…\n])|\bcome non detto\s{0,3}(?:$|[.!?…\n])|\b(?:ho cambiato idea|ci ho ripensato)\s{0,3}(?:$|[.!?…\n])|"
                  r"(?:^|[,.;:!?…\n-]\s{0,3})(?:(?:anzi|no|ma|pero|dai|ok|scusa|allora|guarda|senti|aspetta|va bene|niente|jack),? ){0,4}(?:lascia(?:mo)? (?:stare|perdere)(?! (?:tutt[aeio] )?(?:l[aeio]|il|i|gli|un[ao]?|quel|quei|quegli|quell\w+|quest\w+|solo|soltanto)\b)|"
                  r"lascia tutto (?:com'e|cosi|dov'e)|ferm[oai](?! restando)\s{0,3}(?:$|[,.!?…\n])|(?:fermati|stop|non (?:farl[aeio]|(?:fare|toccare|spostare|muovere) (?:piu )?(?:niente|nulla)))\s{0,3}(?:$|[,.!?…\n]))")
 _HA_DETTO_NO = re.compile(_LASCIA_STARE)
