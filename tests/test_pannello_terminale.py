@@ -113,16 +113,29 @@ const comandi = () => chieste("avvia").map((b) => b.comando);
 
 // ---- dalla schermata iniziale: il primo comando fa nascere la sessione, e quello dopo la aspetta
 DI.s0 = "C:\\prova";
-S.su["/api/code/sessioni"] = async () => { await pausa(400); return J({ id: "s0", name: "nuova", tipo: "codice", code: "sessione", luogo: { pc: "p1", pc_nome: "PC", cartella: DI.s0, tipo: "sessione" } }); };
-const nuovaVera = window.nuovaConversazione;
-window.nuovaConversazione = async (id) => { await entra(id, null); await entra(id, "Z"); };
+const appenaNata = { id: "s0", name: "nuova", tipo: "codice", code: "sessione", luogo: { pc: "p1", pc_nome: "PC", cartella: DI.s0, tipo: "sessione" } };
+let chatNate = 0;
+S.su["/api/code/sessioni"] = async () => { await pausa(400); return J(appenaNata); };
+S.su["/api/conversations"] = async (init) => {
+  if (init?.method !== "POST") return J({ conversations: S.elenco, projects: [appenaNata] });
+  await pausa(200);
+  if (!chatNate++) return J({ error: "Non è andata: riprova." }, 500);
+  S.elenco.unshift({ id: "Z", title: "Nuova chat", project_id: "s0", updated_at: new Date().toISOString() });
+  return J(S.elenco[0]);
+};
 await apri("terminale");
+campoT.focus();
 scrivi("cd sotto");
+ver(await finche(() => campoT.value) && campoT.value === "cd sotto" && document.activeElement === campoT && !PC.chieste.some((b) => b.azione === "attivita_avvia"), "la sessione non nasce: il comando torna nel campo, pronto da ripetere", [campoT.value, document.activeElement?.id]);
+scrivi(campoT.value);
 await pausa(100);
 scrivi("dir");
 ver(await finche(() => scritto().includes("qui C:\\prova\\sotto\n")) && PC.chieste.filter((b) => b.azione === "attivita_avvia").every((b) => b.chat === "Z" && b.progetto === "s0") && schedeT().length === 1, "dalla schermata iniziale: due comandi scritti di fila partono nella sessione appena nata, nella stessa scheda", [scritto(), schedeT().length]);
-window.nuovaConversazione = nuovaVera;
+ver(document.activeElement === campoT, "e il cursore resta nel Terminale", document.activeElement?.id);
 await libero();
+delete S.su["/api/conversations"];
+conversazioneAttivaId = "A"; // fuori dalla sessione appena nata: da qui in poi le sessioni le cambia «entra»
+renderizzaConversazioni();
 PC.n = 0; PC.prog = {};
 await entra("s1", "A");
 await apri("terminale");

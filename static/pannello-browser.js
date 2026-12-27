@@ -427,6 +427,7 @@ window.PannelloCode = (function () {
           if (!t.progetto && !sessione()) { // la schermata iniziale: il primo comando fa nascere la sessione, e la scheda diventa sua
             nasce = true;
             const nata = await nasci(comando).finally(() => { nasce = false; });
+            campoT.focus({ preventScroll: true }); // la chat nuova l'ha messo nella casella di Jack: il comando dopo sarebbe un messaggio per lui
             if (!nata) { t.fila = []; disegnaFila(); if (!campoT.value) campoT.value = comando; return; }
           }
           if (!r.scritta) scriviT(t, "ingresso", t.n ? r.testo : "› " + comando);
