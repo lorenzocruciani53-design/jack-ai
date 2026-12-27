@@ -123,7 +123,7 @@ def _misura(nome: str) -> set[str]:
 
 
 def _coppia(tavola, i: int, j: int, soldi: bool = False) -> dict | None:
-    """Le due colonne riga per riga: {"diverse", "uguali", "vuote", "somme"}. None = c'e' una riga che non si capisce."""
+    """Le due colonne riga per riga: {"diverse", "uguali", "vuote", "somme", "dubbio"}. None = c'e' una riga che non si capisce."""
     _foglio, testa, righe = tavola
     # sotto alla tabella ce ne puo' essere un'altra: i suoi nomi di colonna sono parole, proprio dove qui ci sono i numeri
     for n, r in enumerate(righe):
@@ -148,13 +148,15 @@ def _coppia(tavola, i: int, j: int, soldi: bool = False) -> dict | None:
     nomi = _nomi([r for r, _a, _b in tutte], testa, {i, j})
     if nomi is None:
         return None
-    if not nomi[-1] and ultime == len(righe) - 1 and len(tutte) > 2:   # l'ultima riga, coi numeri e senza un nome: e' il totale
+    if (not nomi[-1] and ultime == len(righe) - 1 or _in_tutto(tutte, i, j)) and len(tutte) > 2:   # l'ultima riga, coi numeri e senza un nome: e' il totale. Come «In tutto | 62 | 60», un nome che somme.py non conosce
         tutte, nomi = tutte[:-1], nomi[:-1]
     if any(not n for n in nomi) or len({liscio(n) for n in nomi}) != len(nomi):
         return None
-    interi = [x for _r, a, b in tutte for x in (a, b) if x is not None]
+    interi, di_soldi = [x for _r, a, b in tutte for x in (a, b) if x is not None], soldi or "soldi" in _misura(testa[i]) | _misura(testa[j])
     vicino = 0.0051 if all(abs(x * 100 - round(x * 100)) < 1e-6 for _r, a, b in tutte for x in ((a if a is not None else 0),)) or all(abs(x * 100 - round(x * 100)) < 1e-6 for _r, a, b in tutte for x in ((b if b is not None else 0),)) else 0.0005
-    fuori = {"diverse": [], "uguali": [], "vuote": [], "decimali": 2 if any(x != int(x) for x in interi) and (soldi or "soldi" in _misura(testa[i]) | _misura(testa[j]) or any(abs(x * 10 - round(x * 10)) > 1e-6 for x in interi)) else 0}
+    # "dubbio": la coppia resta fra quelle da scegliere, ma se e' lei non si dice niente (_le_due). Due elenchi affiancati; e 1,005 kg e 1 kg: un arrotondamento, o cinque grammi in piu'? Coi soldi meno di un centesimo non esiste; col resto non si sa
+    dubbio = _affiancati(tutte, testa, i, j) or not di_soldi and any(a is not None and b is not None and 0.0005 <= abs(a - b) < vicino for _r, a, b in tutte)
+    fuori = {"diverse": [], "uguali": [], "vuote": [], "decimali": 2 if any(x != int(x) for x in interi) and (di_soldi or any(abs(x * 10 - round(x * 10)) > 1e-6 for x in interi)) else 0}
     for nome, (_r, a, b) in zip(nomi, tutte):
         if a is None or b is None:
             fuori["vuote"].append((nome, a, b))
@@ -162,7 +164,44 @@ def _coppia(tavola, i: int, j: int, soldi: bool = False) -> dict | None:
         fuori["diverse" if abs(a - b) >= vicino else "uguali"].append((nome, a, b))
         somme_[0] += a
         somme_[1] += b
-    return {**fuori, "somme": somme_}
+    return {**fuori, "somme": somme_, "dubbio": dubbio}
+
+
+# «In tutto», «Complessivo», «Pezzi totali»: un totale che somme._DI_TOTALE non prende, perche' non comincia con «Totale».
+_IN_TUTTO = re.compile(r"\b(?:tot|total[ei]?|totaux|tutt[oi]|complessiv[oaie]|insieme|somm[ae]|sum|summe|suma|soma|overall|altogether|gesamt\w{0,12}|insgesamt|zusammen|tout|todo)\b")
+
+
+def _in_tutto(tutte: list[tuple], i: int, j: int) -> bool:
+    """L'ultima riga e' il totale: lo dice il suo nome, e i suoi numeri sono la somma di quelli sopra. Il nome da solo non basta («Tutto per la casa» e' un cliente), e nemmeno i numeri: un articolo puo' valere quanto gli altri messi insieme."""
+    r, *suoi = tutte[-1]
+    return (any(isinstance(v, str) and _IN_TUTTO.search(liscio(v[:80])) for k, v in enumerate(r) if k not in (i, j))
+            and all(x is None or abs(x - sum(t[n] for t in tutte[:-1] if t[n] is not None)) < 0.01 for n, x in enumerate(suoi, 1)))
+
+
+def _affiancati(tutte: list[tuple], testa: list[str], i: int, j: int) -> bool:
+    """Due elenchi uno accanto all'altro («Ordinato | Ordinati |  | Arrivato | Arrivati»): ogni numero ha accanto il suo nome, e riga per riga i nomi delle due parti non sono gli stessi (27/12/2026).
+    Si vede da un nome che sta in tutte e due le colonne, o dalla colonna vuota che le separa. Cognome e nome, partenza e arrivo stanno dalla stessa parte dei numeri: quella e' una tabella sola.
+    E «Presentato da», fra i due numeri, non e' un elenco: qualcuno non ce l'ha."""
+    (lo, hi), righe = sorted((i, j)), [r for r, _a, _b in tutte]
+    pieni = [x[1 + (i, j).index(hi)] is not None for x in tutte]   # le righe che hanno il secondo numero
+
+    def nomi(colonne) -> dict[int, list[str]]:
+        """Le prime colonne di parole fra queste, coi nomi lisci riga per riga. «12 pz» e' un numero, non un nome."""
+        fuori = {}
+        for k in colonne:
+            if len(fuori) < 4 and any(nn := [liscio(_scritto(v)) if isinstance(v := r[k], str) and re.search(r"[^\W\d_]{2}", v) and (v[:1].isalpha() or not _letture(v)) else "" for r in righe]):
+                fuori[k] = nn
+        return fuori
+
+    if not (dentro := nomi(range(lo + 1, hi))):   # fra i due numeri non c'e' una colonna di nomi: e' una tabella sola
+        return False
+    prima, dopo_ = nomi(range(lo - 1, -1, -1)), nomi(range(hi + 1, len(testa)))
+    for (k, a), (h, b) in [*((x, y) for x in prima.items() for y in dentro.items()), *((x, y) for x in dentro.items() for y in dopo_.items())]:   # nome, numero, nome, numero; o numero, nome, numero, nome
+        comuni = set(a) & set(b) - {""}
+        staccati = any(not testa[x] and all(r[x] in (None, "") for r in righe) for x in range(max(k, lo) + 1, min(h, hi)))
+        if all(y for y, c_e in zip(b, pieni) if c_e) and any(x != y and (x in comuni or y in comuni or x and y and (comuni or staccati)) for x, y in zip(a, b)):
+            return True
+    return False
 
 
 def _nomi(righe: list[list], testa: list[str], esclusi: set[int]) -> list[str] | None:
@@ -260,6 +299,8 @@ def _le_due(tavola, scritte: list[int], chiesto: str) -> dict | None:
     if len(buone) != 1:
         return None
     sicuro, i, j, c = buone[0]
+    if c.pop("dubbio"):   # la coppia e' questa, ma riga per riga non si sa leggere: meglio niente
+        return None
     ai, aj = ((2 if _ATTESO.search(t) else 1 if _FATTURATO.search(t) else -1 if _VERO.search(t) else 0) for t in (liscio(testa[i]), liscio(testa[j])))
     if ai > aj or ai == aj and i > j:   # prima quello che c'e', poi quello che doveva esserci; se non si sa, come stanno nel foglio
         i, j = j, i
@@ -366,6 +407,10 @@ _TRANNE = r"(?:tranne|eccetto|salvo|fuorche|a parte|esclus[aei]|ad eccezione|exc
 _LE_ALTRE = r"\b(?:nelle |alle |negli |le |gli |tutt[ei] (?:le |gli )|the |all (?:the )?|die |alle |les |tou(?:te)?s les |las |los |tod[oa]s (?:las|los) |as |os )?(?:altr[ei]|restanti|rimanenti|others?|rest|remaining|anderen|ubrigen|autres|demas|otr[oa]s|outr[oa]s|restantes)\b|\bil resto\b"
 _TAGLIO = re.compile(rf"\b(?:mentre|invece(?! d)|pero|ma|tuttavia|while|whereas|but|however|instead(?! of)|aber|wahrend|dagegen|mais|tandis que|alors que|sino|mientras|mas|enquanto)\b|:(?= ?(?:solo|soltanto|solamente|only)\b)|(?={_LE_ALTRE})|(?=\b{_TRANNE})")
 _INVECE = re.compile(r",? ?\b(?:invece(?! d)|pero|instead(?! of)|however|dagegen|hingegen|en revanche|par contre|en cambio|em vez disso|ja)\b,?")   # «non tornano invece il Mercato e l'Ospedale»: qui non comincia un altro pezzo
+# «le Viti tornano, i Dadi invece no», «i Dadi, invece, non tornano»: quello che segue e' dei Dadi, e il pezzo nuovo comincia alla virgola prima di loro (27/12/2026)
+_E_INVECE = r"(?:invece(?! d)|pero|tuttavia|however|instead(?! of)|dagegen|aber)\b"
+_DOPO_IL_NOME = rf"(?: {{1,3}}{_E_INVECE}| {{0,3}}, {{0,2}}{_E_INVECE} {{0,2}},)(?![^.;:\n]{{0,12}}{_NOME})"
+_SUO_INVECE = re.compile(rf",(?!\d)(?=[^,.;:\n]{{0,40}}{_NOME}{_DOPO_IL_NOME})|(?<={_NOME}){_DOPO_IL_NOME}")
 _FRASE = re.compile(rf"(?<=[a-z0-9)»\"'€%✅✓✔❌✗✘✖\ue000-\uf8ff ])[.;!?](?=\s|$)")
 _CIFRA = r"\d{1,3}(?:\.\d{3})+(?:,\d{1,3})?|\d{1,7}(?:[.,]\d{1,3})?"
 
@@ -423,6 +468,18 @@ def _dai_numeri(riga: tuple, dopo: str) -> str:
     return ("si" if q[0] == q[1] else "no") if len(q) == 2 and re.match(r"\W{0,4}(?:\d|(?:doveva|trovat|c'er|ce n'er|ce ne|attes|previst|ordinat|arrivat|versat|pagat|incass|found|expected|paid|owed|ordered|received))", dopo) else ""
 
 
+def _coi_suoi_numeri(pezzo: str, righe: dict[str, tuple]) -> bool:
+    """Dopo un nome ci sono i suoi due numeri, diversi, o la sua differenza: «i X, che sono 10 in meno», «i X (40 su 50)»."""
+    dove = list(re.finditer(_NOME, pezzo))[:60]
+    for k, m in enumerate(dove):
+        _nome, a, b = righe.get(m[0], ("", None, None))
+        if a is not None and b is not None and a != b:
+            suo = pezzo[m.end():dove[k + 1].start() if k + 1 < len(dove) else len(pezzo)][:400]
+            if all(any(abs(x - v) < 0.005 for x in _numeri(suo)) for v in (a, b)) or any(abs(x - abs(a - b)) < 0.005 for x in _numeri(" ".join(d["a"] or d["b"] or d["c"] for d in _DI_QUANTO.finditer(suo)))):
+                return True
+    return False
+
+
 def _da_che_parte(t: str, righe: dict[str, tuple]) -> tuple[dict[str, set[str]], set[str]]:
     """({segno: {"no"} o {"si"}}, quelli nominati e basta): che cosa dice la risposta di ogni riga del foglio."""
     detti, soli, sopra = {}, set(), ""
@@ -461,6 +518,7 @@ def _da_che_parte(t: str, righe: dict[str, tuple]) -> tuple[dict[str, set[str]],
     for s in reversed(list(_SEGNI.finditer(t))):
         if (x := _INVECE.match(t, s.end())) and re.match(rf"[^.;:\n]{{0,40}}{_NOME}", t[x.end():]):
             t = t[:s.end()] + " " + t[x.end():]
+    t = _SUO_INVECE.sub(lambda x: " ma " if x[0] == "," else " ", t)
     for riga in t.splitlines()[:400]:
         p = re.sub(r"[*_#>]", " ", re.sub(r"^\s*\d{1,3}[.)]\s+", "- ", riga)).strip()
         if not p:
@@ -479,6 +537,8 @@ def _da_che_parte(t: str, righe: dict[str, tuple]) -> tuple[dict[str, set[str]],
             for k, pezzo in enumerate(pezzi):
                 if re.match(_TRANNE, pezzo):
                     base = verso or next((s[0][1] for s in map(segni, pezzi[k:]) if s), "")
+                    if not verso and _coi_suoi_numeri(pezzo, righe):   # «tutto arrivato tranne i X, che sono 10 in meno»: quel «in meno» e' dei X, e gli altri tornano
+                        base = "si"
                     for m in re.findall(_NOME, pezzo):
                         detti.setdefault(m, set()).add({"si": "no", "no": "si"}[base]) if base else soli.add(m)
                 else:
@@ -489,13 +549,28 @@ def _da_che_parte(t: str, righe: dict[str, tuple]) -> tuple[dict[str, set[str]],
 
 
 # «mancano 12 euro», «5 in piu'», «+3»: di quanto, detto accanto a un nome.
-_DI_QUANTO = re.compile(rf"\b(?:manc\w+|avanz\w+|ammanco di|(?:sotto|sopra) di|short (?:by )?|off by|over by|under by|fehl\w+|manqu\w+|falta\w*|sobra\w*) (?:solo |circa |only )?(?:€ ?)?(?P<a>{_CIFRA})(?![\d/:]|[.,]\d)(?! ?(?:rig|macchin|vo[lc]))"
+_MANCA = r"\b(?:manc\w+|avanz\w+|ammanco di|(?:sotto|sopra) di|short (?:by )?|off by|over by|under by|fehl\w+|manqu\w+|falta\w*|sobra\w*) (?:solo |circa |only )?(?:€ ?)?"
+_DI_QUANTO = re.compile(rf"{_MANCA}(?P<a>{_CIFRA})(?![\d/:]|[.,]\d)(?! ?(?:rig|macchin|vo[lc]))"
                         rf"|(?<![\d.,/:])(?P<b>{_CIFRA}) ?(?:€|euro|pezzi|pz|ore|kg)? (?:in|di|en|de|a) (?:piu|meno|troppo|trop|moins|plus|mas|menos|mais)\b|(?:^|[(:,] ?)(?:[+−–-]) ?(?P<c>{_CIFRA})(?![\d/:]|[.,]\d)")
 _CONTO = re.compile(r"\d ?[x×*÷=+] ?\d| per \d|\d ?%")
 _DOPO = r"(?![\d/:]|[.,]\d)(?= ?(?:€|euro?\b|pezz[io]\b|pz\b|kg\b|ore\b|$|[^\w\s]|(?:e|ed|ma|contro|invece|anziche|rispetto|su|vs|against|instead|but|and|statt|gegen|contre|au lieu|en vez|em vez|trovat\w|attes\w|previst\w|dovev\w+|ordinat\w|arrivat\w|versat\w|pagat\w|expected|found|paid|owed|ordered|received)\b))"
 _RUOLO = re.compile(rf"\b(?:trovat\w|dovev\w+(?: esser\w+| avere)?|dovut\w|attes\w|previst\w|c'er\w+|ce n'er\w+|invece d\w+|contro|anziche|rispetto a|divers\w d\w+|ordinat\w|arrivat\w|consegnat\w|versat\w|pagat\w|incassat\w|expected|found|instead of|rather than|should (?:be|have been)|vs\.?|versus|against|"
                     rf"ordered|received|paid|owed|statt|gegen|contre|au lieu de|en vez de|em vez de) (?:solo |circa |only |i |gli |le |€ ?)?(?P<n>{_CIFRA}){_DOPO}")
 _COI_SOLDI = re.compile(rf"(?<![\d.,/:+−–-])(?P<n>{_CIFRA}){_DOPO}")
+# «mancano 10 X e avanzano 5 Y», «mancano 10 pezzi di X», «mancano 10 euro all'X»: il numero sta subito prima di un nome, ed e' suo
+_MANCA_PRIMA = re.compile(rf"{_MANCA}(?P<a>{_CIFRA})(?: ?(?:€|euro|pezzi|pz|kg|ore))?(?: (?:d[ie]|de[il]|dello|dell[ae']|degli|a[il]?|allo|all[ae']|agli|ne[il]|nello|nell[ae']|negli|per|of|for|in|at))?(?: (?:il|lo|la|i|gli|le|l'|the))?\s{{0,3}}$")
+_E_POI = re.compile(r"\s{0,3},?\s{0,3}(?:(?:e|ed|and|und|et|y)\s{1,3})?(?:(?:il|lo|la|i|gli|le|l'|the|der|die|das|les|el|los|las|os|as)\s{0,3})?")   # fra due nomi detti insieme: «X e Y», «X, le Y»
+
+
+def _suoi(pezzo: str, dove: list, k: int) -> tuple[str, str]:
+    """(quello che c'e' scritto dopo un nome, fino al nome seguente; di quanto non torna, se e' detto subito prima di lui). «Mancano 10 X e avanzano 5 Y»: il 5 e' di Y, e non di X (27/12/2026).
+    «Mancano 15 pezzi di X e Y»: quel numero puo' essere di tutti e due insieme, e non si guarda."""
+    m, fine = dove[k], dove[k + 1].start() if k + 1 < len(dove) else len(pezzo)
+    insieme = k + 1 < len(dove) and fine - m.end() <= 12 and _E_POI.fullmatch(pezzo, m.end(), fine)
+    if k + 1 < len(dove) and (x := _MANCA_PRIMA.search(pezzo, max(m.end(), fine - 60), fine)):
+        fine = x.start()
+    prima = None if insieme else _MANCA_PRIMA.search(pezzo, max(dove[k - 1].end() if k else 0, m.start() - 60), m.start())
+    return pezzo[m.end():fine][:400], prima["a"] if prima else ""
 
 
 def _numeri_sbagliati(t: str, righe: dict[str, tuple], c: dict) -> list[str]:
@@ -509,11 +584,16 @@ def _numeri_sbagliati(t: str, righe: dict[str, tuple], c: dict) -> list[str]:
                 if m[0] not in righe:
                     continue
                 nome, a, b = righe[m[0]]
-                suo = pezzo[m.end():dove[k + 1].start() if k + 1 < len(dove) else len(pezzo)][:400]
-                if a is None or b is None or not re.search(r"\d", suo) or _CONTO.search(suo) or len(dove) > 1 and re.match(r"\s?(?:,|e\b|ed\b|and\b|und\b|et\b|y\b)", suo):
+                suo, prima = _suoi(pezzo, dove, k)
+                if not re.search(r"\d", suo) or _CONTO.search(suo) or len(dove) > 1 and re.match(r"\s?(?:,|e\b|ed\b|and\b|und\b|et\b|y\b)", suo):
+                    suo = ""
+                if a is None or b is None or not suo and not prima:
                     continue
-                c_e = lambda x: any(abs(x - v) < 0.0051 for v in (a, b, abs(a - b), *c["somme"]))  # noqa: B023, E731
-                quanto, ruolo, soldi = valori(d["a"] or d["b"] or d["c"] for d in _DI_QUANTO.finditer(suo)), valori(d["n"] for d in _RUOLO.finditer(suo)), valori(d["n"] for d in _COI_SOLDI.finditer(suo))
+                insieme, j = [a, b, abs(a - b), *c["somme"]], k
+                while j and suo.lstrip()[:1] != "(" and dove[j - 1].end() + 12 >= dove[j].start() and _E_POI.fullmatch(pezzo, dove[j - 1].end(), dove[j].start()) and None not in (r := righe.get(dove[j - 1][0], (None,))):   # «X e Y: dei primi ne mancano 10, dei secondi 5 di troppo»; «X e Y (mancano 12)» resta di Y
+                    insieme, j = [*insieme, r[1], r[2], abs(r[1] - r[2])], j - 1
+                c_e = lambda x: any(abs(x - v) < 0.0051 for v in insieme)  # noqa: B023, E731
+                quanto, ruolo, soldi = valori([prima, *(d["a"] or d["b"] or d["c"] for d in _DI_QUANTO.finditer(suo))]), valori(d["n"] for d in _RUOLO.finditer(suo)), valori(d["n"] for d in _COI_SOLDI.finditer(suo))
                 no = [x for x in (*quanto, *ruolo) if x and not c_e(x)]
                 if not no and len(soldi) <= 2 and not any(map(c_e, soldi)):
                     no = [x for x in soldi if any(v and 0.5 <= x / v <= 2 for v in (a, b))]
