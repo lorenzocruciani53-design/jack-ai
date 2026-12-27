@@ -209,7 +209,136 @@ await vai("A2");
 ver(await finche(() => S.cancellate.includes("N4?")) && !inElenco("N4"), "se il comando non e' partito la sessione vuota sparisce come prima", S.cancellate);
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE)]
+# ---------------------------------------------------------------- F2: l'anteprima segue i file senza coprire niente
+ANTEPRIMA = r'''
+const cornice = pan.querySelector(".pp-anteprima iframe"), segno = () => uno("#btn-pannello-pc").classList.contains("novita-file"), testoVuoto = () => pan.querySelector(".pp-anteprima .pp-vuoto").textContent;
+const cambia = (percorso, extra = {}) => daSolo("jack-file-pc", { azione: extra.nuovo ? "scrivi_file" : "modifica_file", percorso, ...extra }), finita = () => window.dispatchEvent(new Event("jack-invio-finito"));
+PC.gettone = Math.round(Date.now() / 1000) + 9000;
+
+// ---- nel browser normale: una cornice sola
+await vai("B");
+await menu("Browser");
+ver(await finche(() => testoVuoto().includes("Ancora nessuna pagina")), "un progetto senza pagine web lo dice", testoVuoto());
+cambia("app.js");
+await pausa(600);
+ver(cornice.hidden && !cornice.src && testoVuoto().includes("Ancora nessuna pagina"), "e continua a dirlo quando Jack cambia un file", cornice.src);
+await vai("A");
+ver(await finche(() => cornice.src.includes("/index.html?v=")), "dove c'e' una pagina si vede", cornice.src);
+let prima = cornice.src;
+cambia("stile.css");
+ver(await finche(() => cornice.src !== prima) && cornice.src.includes("/index.html?v="), "cambia lo stile: si ricarica sul posto", cornice.src);
+cambia("chi-siamo.html", { nuovo: true });
+await pausa(600);
+ver(cornice.src.includes("/index.html?v="), "una seconda pagina nuova non prende il posto di quella che guardi", cornice.src);
+
+pan.querySelector(".pp-chiudi").click();
+finita();
+cambia("index.html");
+await pausa(600);
+ver(pan.hidden && segno(), "pannello chiuso da te: Jack cambia la pagina e resta chiuso, col segno", [pan.hidden, segno()]);
+cambia("contatti.html", { nuovo: true });
+daSolo("jack-anteprima", { percorso: "contatti.html" });
+await pausa(300);
+ver(pan.hidden && segno(), "anche per una pagina nuova, e quando la vuole mostrare", [pan.hidden, segno()]);
+await menu("Browser");
+ver(await finche(() => cornice.src.includes("/contatti.html?v=")) && !segno(), "riaprendolo c'e' quella", cornice.src);
+pan.querySelector(".pp-chiudi").click();
+finita();
+daSolo("jack-anteprima", { percorso: "index.html" });
+ver(await finche(() => !pan.hidden && cornice.src.includes("/index.html?v=")), "se gliela chiedi (non ha cambiato niente) il pannello si apre");
+ver(localStorage.getItem("jack_code_pannello") === "0", "ma la prossima volta lo trovi come l'avevi lasciato");
+await vai("B");
+ver(pan.hidden, "infatti nell'altra sessione e' chiuso");
+cambia("nuova.html", { nuovo: true });
+ver(await finche(() => davanti("anteprima")), "dove non l'hai chiuso tu una pagina nuova si apre da sola");
+
+// ---- nel programma per Windows: schede vere
+let W = { chiesti: [], schede: {}, n: 0 }, chatW = "";
+const sue = () => Object.values(W.schede).filter((x) => x.chat === chatW), messa = () => sue().find((x) => x.davanti)?.n || 0;
+const dillo = (n, x = {}) => { Object.assign(W.schede[n], x); window.jackBrowser({ che: "scheda", ...W.schede[n] }); };
+const porta = (n) => { for (const x of sue()) x.davanti = x.n === n; };
+const fatti = () => { const t = W.chiesti.filter((c) => !["posto", "foto", "sessione"].includes(c.fai)).map((c) => c.fai + (c.n || "") + (c.url ? " " + c.url.replace(/^.*\.f\//, "") : "") + (c.quieta ? " quieta" : "")); W.chiesti = []; return t.join(", "); };
+window.pywebview = { api: { collega_pc: 1, stato_pc: async () => ({ pc_id: "p1", configurato: true, stato: "collegato", utente: "" }), browser: async (c) => {
+  W.chiesti.push(c);
+  if (c.fai === "sessione") { chatW = c.chat; return { ok: true, davanti: messa() }; }
+  if (c.fai === "nuova") { const n = ++W.n; W.schede[n] = { n, chat: chatW, titolo: "", url: c.url || "", icona: "", carica: false, errore: "", davanti: true }; porta(n); dillo(n); return { ok: true, n }; }
+  if (c.fai === "vai") dillo(c.n, { url: c.url });
+  if (c.fai === "scegli") porta(c.n);
+  return { ok: true };
+} } };
+await vai("A");
+await menu("Browser");
+window.dispatchEvent(new Event("pywebviewready"));
+await finche(() => pan.classList.contains("browser-vero") && chatW === "A");
+await window.pywebview.api.browser({ fai: "nuova", url: "http://localhost:5173/" });
+await finche(() => pan.querySelector(".pb-scheda"));
+finita(); fatti();
+cambia("stile.css"); cambia("package.json"); cambia("index.html");
+await pausa(700);
+ver(fatti() === "" && messa() === 1, "con un tuo sito nel Browser, i file che cambiano non aprono niente", [W.schede]);
+await vai("B");
+await window.pywebview.api.browser({ fai: "nuova", url: "http://localhost:5173/" });
+PC.disco.s2 = { "main.py": "" };
+finita(); fatti();
+await vai("A"); await vai("B"); // cosi' B non ha ancora nessuna pagina
+fatti();
+PC.disco.s2["index.html"] = "";
+cambia("index.html", { nuovo: true });
+ver(await finche(() => messa() === 3), "una pagina nuova si apre, davanti", W.schede);
+ver(fatti() === "nuova index.html", "nella sua scheda");
+pan.querySelectorAll(".pb-scheda")[0].click(); // torni al tuo sito
+await finche(() => messa() === 2);
+fatti();
+cambia("index.html");
+await pausa(500);
+daSolo("jack-anteprima", { percorso: "index.html" });
+await pausa(200);
+let f = fatti();
+ver(messa() === 2 && /^ricarica3(, ricarica3)*$/.test(f), "Jack la cambia e la rimostra: si ricarica, e davanti resta il tuo sito", [f, messa()]);
+finita();
+daSolo("jack-anteprima", { percorso: "index.html" });
+await finche(() => messa() === 3);
+await pausa(100);
+ver(messa() === 3 && (f = fatti()) === "scegli3, ricarica3", "se gliela chiedi passa davanti", f);
+daSolo("jack-anteprima", { percorso: "altra.html" });
+await pausa(100);
+ver((f = fatti()) === "scegli3, vai3 altra.html quieta", "un'altra pagina va nella stessa scheda, senza prendersi la tastiera", f);
+
+// Rientrando l'indirizzo e' un altro: la scheda e' sempre quella.
+await vai("A"); PC.gettone += 1000; await vai("B");
+fatti(); finita();
+cambia("index.html");
+await pausa(600);
+ver((f = fatti()) === "ricarica3", "tornando nella sessione la scheda di prima si riconosce", f);
+const scaduta = W.schede[3].url.replace(/\.\d{9,}\./, ".1000000000.");
+dillo(3, { url: scaduta });
+cambia("index.html");
+await pausa(600);
+ver((f = fatti()) === "vai3 altra.html quieta" && W.schede[3].url.includes("." + PC.gettone + "."), "se il suo indirizzo e' scaduto ci va con quello nuovo", [f, W.schede[3].url]);
+
+// La guida ti mette davanti un sito: in quella risposta l'anteprima non lo copre.
+finita();
+porta(2); dillo(2);
+window.jackBrowser({ che: "apri", chat: "B" });
+await pausa(50);
+fatti();
+cambia("terza.html", { nuovo: true });
+daSolo("jack-anteprima", { percorso: "terza.html" });
+await pausa(600);
+ver(messa() === 2 && !/scegli|nuova|vai/.test(f = fatti()), "quello che ti sta facendo vedere Jack non si copre", [f, messa()]);
+
+// Mentre guardi un'altra sezione: si ricarica quando torni al Browser.
+finita();
+await menu("File");
+fatti();
+cambia("index.html");
+await pausa(600);
+ver((f = fatti()) === "", "da un'altra sezione non si ricarica niente", f);
+await menu("Browser");
+ver(await finche(() => W.chiesti.some((c) => c.fai === "ricarica" && c.n === 3)), "tornando al Browser si'", W.chiesti);
+'''
+
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

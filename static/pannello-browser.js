@@ -14,6 +14,7 @@ window.PannelloCode = (function () {
     let vero = false;            // il programma ha il browser dentro
     let schede = new Map();      // numero -> notizie dal programma
     let davanti = 0, visibile = false, chatAdesso = "", mostrabile = false, coperto = false, mandato = "", mandando = false, fotoDi = 0, fotoQuando = 0;
+    let perTe = 0;               // il sito che ti ha messo davanti Jack (la guida, o dove lavora): fino a fine risposta l'anteprima non lo copre
 
     const ponte = () => window.pywebview?.api?.browser;
     const chiedi = async (c) => { try { return (await ponte()?.(c)) || { ok: false }; } catch { return { ok: false }; } };
@@ -55,6 +56,7 @@ window.PannelloCode = (function () {
         schede.delete(e.n);
         if (e.chat === chatAdesso) davanti = e.davanti;
       } else if (e.che === "apri" && e.chat === chatAdesso) {
+        perTe = davanti;
         pannello.dispatchEvent(new CustomEvent("mostra-vista", { detail: "anteprima" })); // Jack ci sta lavorando: si vede
       } else if (e.che === "tasto" && e.chat === chatAdesso) {
         if (e.tasto === "t") nuovaScheda(); else { campo.focus(); campo.select(); }
@@ -208,6 +210,17 @@ window.PannelloCode = (function () {
       if (si) { guardia = setInterval(posto, 250); prova(); cambiaChat(); disegnaCasa(); } // i menu che non nascono in fondo al body
       disegna();
     }
+
+    // ---- l'anteprima: le pagine che Jack scrive. Le sue schede si riconoscono dal progetto: il resto dell'indirizzo cambia a ogni ingresso
+    // nella sessione, e scade dopo quattro ore.
+    const diAnteprima = (url) => (url.startsWith(location.origin) && /\/code\/anteprima\/[^/.]+\.([^/.]+)\.(\d+)\.[^/.]+\/([^?#]*)/.exec(url)) || [];
+    const anteprime = () => mie().filter((s) => diAnteprima(s.url)[1] === sessione().id);
+    // Si ricaricano dove sono, senza passare davanti a quello che guardi. radice: l'indirizzo di adesso, per una che sta per scadere.
+    const rinfresca = (radice) => anteprime().forEach((s) => {
+      const [, , scade, p] = diAnteprima(s.url);
+      chiedi(scade * 1000 > Date.now() + 60000 ? { fai: "ricarica", n: s.n } : { fai: "vai", n: s.n, url: radice + p, quieta: true });
+    });
+    window.addEventListener("jack-invio-finito", () => { perTe = 0; });
 
     // ---- la scheda vuota: le pagine della sessione e i programmi accesi
     let pagineCasa = [];
@@ -450,14 +463,18 @@ window.PannelloCode = (function () {
         caricaAttivita();
       },
       pagine(elenco) { pagineCasa = elenco; disegnaCasa(); },
-      async pagina(url) { // una pagina che Jack ha scritto: si aggiorna nella sua scheda, o se ne apre una
-        const radice = url.replace(/[^/]*$/, ""), gia = mie().find((s) => s.url.startsWith(radice.split("/").slice(0, 6).join("/")));
-        if (!gia) { await nuovaScheda(url); return; }
-        davanti = gia.n;
-        await chiedi({ fai: "scegli", n: gia.n });
-        await chiedi({ fai: "vai", n: gia.n, url });
+      rinfresca,
+      // Jack ti fa vedere una pagina: passa davanti se l'hai chiesta tu, o la prima volta. Poi la rimostra a ogni modifica: si rinfresca, e se intanto
+      // guardi un sito resta davanti quello.
+      async pagina(radice, p, chiesta) {
+        const sue = anteprime(), gia = sue.find((s) => diAnteprima(s.url)[3] === p), s = gia || sue[0];
+        if (!chiesta && (gia || (perTe && perTe === davanti))) { rinfresca(radice); return; }
+        if (!s) { await nuovaScheda(radice + p); return; }
+        davanti = s.n;
+        disegna();
+        await chiedi({ fai: "scegli", n: s.n });
+        if (gia) rinfresca(radice); else await chiedi({ fai: "vai", n: s.n, url: radice + p, quieta: true });
       },
-      ricarica: () => chiedi({ fai: "ricarica", n: davanti }),
       lancia,
       libero: () => !qui?.n,
     };

@@ -1667,6 +1667,10 @@
   const diffEl = pannello.querySelector(".pp-diff");
   let vista = "anteprima";
   let base = "", baseQuando = 0, pagine = [], pagina = "";
+  let daVedere = null;      // «pagina» va messa davanti appena si puo': true se l'hai chiesta, false se la mostra Jack da solo
+  let cambiata = false;     // e' cambiato un file da quando l'anteprima e' stata caricata
+  let chiusoDaTe = false;   // il pannello, in questa sessione
+  let haScritto = false;    // Jack, in questa risposta: quello che apre lo apre da solo, non perche' gliel'hai chiesto
   let modificheViste = [];
   let ultimaConv = null;
   let timerRicarica = 0;
@@ -1695,7 +1699,13 @@
     const r = e.currentTarget.getBoundingClientRect();
     mostraMenu(r.left, r.bottom + 6, Object.keys(VISTE).filter((v) => !viste.includes(v)).map((v) => ({ icona: VISTE[v][1], testo: VISTE[v][0], azione: () => mostraVista(v) })));
   });
-  pannello.addEventListener("mostra-vista", (e) => { if (!COMPUTER || mobile() || riquadroStretto()) return; mostraVista(e.detail); if (!aperto()) mostraPannello(true); });
+  // Una sezione che apre Jack: il pannello la prossima volta si trova come l'avevi lasciato tu.
+  function apriSezione(v) {
+    if (!COMPUTER || mobile() || riquadroStretto()) return;
+    mostraVista(v);
+    if (!aperto()) mostraPannello(true, false);
+  }
+  pannello.addEventListener("mostra-vista", (e) => apriSezione(e.detail));
   pannello.addEventListener("conta-attivita", (e) => { if (e.detail === accese) return; accese = e.detail; disegnaViste(); });
 
   const aperto = () => !pannello.hidden;
@@ -1706,6 +1716,7 @@
   let tornera = false; // l'ha chiuso un riquadro diventato stretto, non tu
   function mostraPannello(si, ricorda = true) {
     tornera = false;
+    chiusoDaTe = !si && ricorda;
     if (si && (!COMPUTER || (!sessione && !home))) si = false;
     pannello.hidden = !si;
     document.body.classList.toggle("con-anteprima", si);
@@ -1824,6 +1835,7 @@
 
   function entraPannello() {
     base = ""; baseQuando = 0; pagine = []; pagina = ""; modificheViste = [];
+    daVedere = null; cambiata = false;
     cornice.hidden = true;
     cornice.removeAttribute("src");
     diffEl.hidden = true;
@@ -1850,6 +1862,7 @@
     segnaDaSalvare(); // una sessione eliminata non ha piu' niente da salvare
     if (conversazioneAttivaId === ultimaConv) return;
     ultimaConv = conversazioneAttivaId;
+    chiusoDaTe = haScritto = false;
     pan.cambiata();
     controllaIgnora();
     if (sessione && aperto() && vista === "modifiche") caricaModifiche();
@@ -1880,9 +1893,15 @@
         return;
       }
     }
+    const mostra = daVedere, vecchia = cambiata;
+    daVedere = null; cambiata = false;
+    if (mostra !== null && !pagine.includes(pagina)) pagine = [...pagine, pagina]; // appena nata, o .htm
     if (!pagine.includes(pagina)) pagina = pagine[0] || "";
     pan.pagine(pagine.map((p) => ({ nome: p, url: location.origin + base + encodeURI(p) })));
-    if (pan.vero()) return; // le schede ci sono gia'; una pagina nuova la apre mostraPagina
+    if (pan.vero()) { // le schede ci sono gia': davanti ci va solo quella che Jack ti fa vedere
+      if (mostra !== null) mostraPagina(pagina, mostra); else if (vecchia) pan.rinfresca(location.origin + base);
+      return;
+    }
     if (!pagina) {
       btnPagina.hidden = true;
       mostraVuoto("Ancora nessuna pagina", "Chiedi a Jack di creare un sito o una pagina web: la vedi qui mentre la costruisce.");
@@ -1890,10 +1909,10 @@
     }
     mostraPagina(pagina);
   }
-  function mostraPagina(p) {
+  function mostraPagina(p, chiesta) {
     pagina = p;
     if (sessione) localStorage.setItem("jack_code_pagina_" + sessione.id, p);
-    if (pan.vero()) { pan.pagina(location.origin + base + encodeURI(p)); return; }
+    if (pan.vero()) { pan.pagina(location.origin + base, encodeURI(p), chiesta); return; }
     btnPagina.hidden = false;
     btnPagina.querySelector("span").textContent = p;
     vuoto.hidden = true;
@@ -2011,53 +2030,47 @@
     if (WEB.test(f.percorso)) ricaricaPresto();
   }
 
-  function ricaricaPresto(nuovaPagina) {
+  // L'anteprima si rinfresca dov'e'. Se non la stai guardando lo fa quando ci torni.
+  function ricaricaPresto() {
+    cambiata = true;
     clearTimeout(timerRicarica);
-    timerRicarica = setTimeout(async () => {
-      if (!sessione) return;
-      if (nuovaPagina && !pagine.includes(nuovaPagina)) { pagine = [...pagine, nuovaPagina]; }
-      if (nuovaPagina) pagina = nuovaPagina;
-      if (aperto() && vista === "anteprima") {
-        mostraAppenaPuo();
-      }
-    }, 350);
+    timerRicarica = setTimeout(() => { if (cambiata && aperto() && vista === "anteprima") caricaAnteprima(); }, 350);
   }
+  // Jack ti fa vedere una pagina. Dopo aver cambiato dei file lo fa ogni volta (glielo dicono le sue istruzioni): un pannello che hai chiuso tu non si
+  // riapre, resta il segno sul pulsante, e la trovi davanti quando lo riapri. Se non ha cambiato niente gliel'hai chiesta tu.
+  function faVedere(p) {
+    pagina = p;
+    daVedere = !haScritto;
+    if (mobile() || riquadroStretto() || (chiusoDaTe && haScritto)) btnPannello.classList.add("novita-file");
+    else apriSezione("anteprima");
+  }
+  window.addEventListener("jack-invio-finito", () => { haScritto = false; });
 
-  // Jack ha cambiato un file: l'anteprima si aggiorna da sola; una pagina nuova si apre da sola.
+  // Jack ha cambiato un file: l'anteprima si aggiorna da sola; una pagina nuova si apre da sola, se non ce n'e' gia' una.
   window.addEventListener("jack-file-pc", (e) => {
     if (!sessione) return;
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
     const p = String(d.percorso || "");
-    const html = /\.html?$/i.test(p) && d.azione !== "elimina_file";
-    fileCambiatoEd(p, d.azione === "elimina_file", true);
+    const via = d.azione === "elimina_file", html = /\.html?$/i.test(p) && !via;
+    haScritto = true;
+    fileCambiatoEd(p, via, true);
     if (aperto() && vista === "modifiche") caricaModifiche();
     else { modificheViste = modificheViste.some((f) => f.percorso === p) ? modificheViste : [...modificheViste, { percorso: p }]; aggiornaConta(); }
     if (!WEB.test(p) || !COMPUTER) return;
+    if (via) pagine = pagine.filter((x) => x !== p);
+    if (html && d.nuovo && (!aperto() || (vista === "anteprima" && !pagine.includes(pagina)))) { faVedere(p); return; }
     if (html && !pagine.includes(p)) pagine = [...pagine, p];
-    if (html && !aperto() && !mobile() && !riquadroStretto()) { pagina = p; mostraVista("anteprima"); mostraPannello(true); mostraAppenaPuo(); return; }
     if (!aperto()) btnPannello.classList.add("novita-file");
-    ricaricaPresto(html && (!pagina || !pagine.includes(pagina)) ? p : null);
+    ricaricaPresto();
   });
   // Jack chiede di mostrare una pagina (strumento mostra_anteprima).
   window.addEventListener("jack-anteprima", (e) => {
     if (!sessione || !COMPUTER) return;
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
-    pagina = String(d.percorso || "index.html");
-    if (!pagine.includes(pagina)) pagine = [...pagine, pagina];
-    if (vista !== "anteprima") mostraVista("anteprima");
-    if (!aperto()) {
-      if (mobile() || riquadroStretto()) { btnPannello.classList.add("novita-file"); return; }
-      mostraPannello(true);
-    }
-    mostraAppenaPuo();
+    faVedere(String(d.percorso || "index.html"));
   });
-  async function mostraAppenaPuo() {
-    const p = pagina;
-    if (!base) await caricaAnteprima();
-    if (base && (pan.vero() || pagina !== p)) mostraPagina(p); else if (base) mostraPagina(pagina);
-  }
 
   // ------------------------------------------------------------------ Editor (al computer): file, codice, terminale
   const ED = window.JackEditor;
@@ -2532,10 +2545,9 @@
     if (!cmd) { avviso("Questo tipo di file non si avvia da qui: usa il Terminale."); return; }
     if (!(await salvaEd())) return;
     if (cmd === "anteprima") {
-      if (!pagine.includes(attivoEd)) pagine = [...pagine, attivoEd];
       pagina = attivoEd;
+      daVedere = true;
       mostraVista("anteprima");
-      mostraAppenaPuo();
       return;
     }
     lancia(inFinestra ? "avvia" : "comando", cmd);

@@ -274,7 +274,7 @@ try:
         consensi = [json.loads(d) for t, d in eventi if t == "consenso"]
         chk("in chat arriva la richiesta di permesso col comando", len(consensi) == 2 and consensi[0]["comando"] == f'{guscio} "echo segreto"'
             and consensi[0]["pc"] == "Questo PC", consensi)
-        chk("in chat si sa quale file e' cambiato", any(t == "file-pc" and "nota.txt" in d for t, d in eventi))
+        chk("in chat si sa quale file e' cambiato, e se e' nuovo", [json.loads(d) for t, d in eventi if t == "file-pc"] == [{"azione": "scrivi_file", "percorso": "nota.txt", "nuovo": True}], eventi)
         prompt = asyncio.run(ai_router._prompt_pc("gianluca.neroni", luogo))
         chk("istruzioni per Jack con cartella e file", "JACK CODE SUL PC" in prompt and "nota.txt" in prompt and str(LAVORO.resolve()) in prompt)
     finally:

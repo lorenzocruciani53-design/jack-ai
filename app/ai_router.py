@@ -6223,7 +6223,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
                     "Se devi aspettarlo per andare avanti, di' all'utente che riprendi appena finisce e chiudi la risposta.")
         return _detto_acceso(esito)
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
-        _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
+        _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso, "nuovo": bool(esito.get("nuovo"))}, ensure_ascii=False))
     if nome in ("scrivi_file", "modifica_file", "ripristina_file"):
         # Ricordato per la chat: un comando che poi avvia questo file non parte piu' da solo in Auto.
         permessi_code.annota_modifica(_chiave_registro(stato), esito.get("percorso") or percorso)

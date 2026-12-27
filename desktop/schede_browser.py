@@ -317,7 +317,8 @@ class Schede:
             return {"ok": False}
         elif fai == "vai":
             m.Navigate(indirizzo(c.get("url")))
-            s["v"].Focus()
+            if not c.get("quieta"):   # l'anteprima che si apre mentre l'utente scrive in chat: la tastiera resta li'
+                s["v"].Focus()
         elif fai == "indietro":
             m.GoBack()
         elif fai == "avanti":
