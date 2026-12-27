@@ -84,7 +84,9 @@ def _solo_le_cartelle(chiesto: str) -> bool:
         return True
     if _MISCHIATI.search(chiesto[:6000]):
         return False
-    senza = re.sub(r"(?i)\bmett?i(?:mi|ci)? (?:\w+ ){0,4}?(?:una|un'altra|due|tre|\d{1,2}) (?:sotto)?cartell[ae]\b", " ", chiesto[:6000])   # «mettimi nei Documenti una cartella per ogni anno»
+    senza = re.sub(r"(?i)\bmett?i(?:mi|ci)? (?:dentro |(?:\w+ ){0,4}?(?<!\bin )(?<!\bdentro ))(?:una|un'altra|due|tre|\d{1,2}) (?:sotto)?cartell[ae]\b|"
+                   r"\bmett?i(?:mi|ci)? (?:la|il|lo|un|una|quest[oa]|quel|quell[oa]) (?:\w+ ){1,2}?(?:in|dentro) (?:una|un'altra) (?:sotto)?cartella\b(?! (?:per|a) (?:ogni|ciascun|ognun))", " ", chiesto[:6000])
+    # «mettimi nei Documenti una cartella per ogni anno»: solo le cartelle. «Metti le foto in una cartella per ogni cliente» le vuole spostate; «mettimi la fattura Bellini in una cartella Pagate» e' un file solo
     return bool((_FA_LE_CARTELLE.search(chiesto) or senza != chiesto[:6000]) and not _LI_MUOVE.search(senza))
 
 
@@ -279,11 +281,12 @@ def _ammessa(nome: str, chiesto, f: str, testo: str, quando: str, esistono: list
     if not parole:
         return False
     radici = {in_ordine._radice(p) for p in detto} | set(detto)
-    mesi = {m for m in _MESI if quando and int(quando.split("/")[1]) == _MESI.index(m) + 1}
+    numeri = {int(n) for n in [*quando.split("/")[1:2], *("".join(m) for m in _DATA_IN_CIFRE.findall(f"{f} {testo[:20000]}"))]}   # «14/01/2026» e' gennaio: «gennaio» non era ammesso, e la ricevuta restava senza cartella (26/12/2026)
+    mesi = {liscio(m) for m, n in nomi_da_esempio._MESI.items() if n in numeri}
     return all(p in suo or p in mesi or in_ordine._radice(p) in radici or any(len(p) >= 4 and d.startswith(p[:max(4, len(p) - 2)]) for d in detto) or p.isdigit() and any(p in x for x in suo) for p in parole)
 
 
-_MESI = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
+_DATA_IN_CIFRE = re.compile(r"(?<![\d./-])\d{1,2}[./-](\d{1,2})[./-](?:\d{4}|\d{2})(?!\d)|(?<!\d)(?:19|20)\d\d[-_./]?(0[1-9]|1[0-2])(?:[-_./]?(?:0[1-9]|[12]\d|3[01]))?(?!\d)|(?<![\d./-])(0?[1-9]|1[0-2])[-_./](?:19|20)\d\d(?!\d)")
 
 
 def _da_li(c: str, elenco: str) -> str:
@@ -452,10 +455,13 @@ def d_arrivo(chiesto, ultima: str) -> bool:
 
 def serve(stato: dict, chiesto, elenco: str) -> bool:
     """Questa e' la cartella da dividere, e le regole prese dalle parole non bastano per tutti i suoi file."""
+    from . import divisa_dall_app   # solo qui: si appoggia a questo
     cartella, file = nomi_da_esempio.nell_elenco(elenco)
     if not cartella or not 3 <= len(file) <= MASSIMO or "\n… altri " in str(elenco) or cartella in stato.setdefault("in_quale", []) or stato.get("dividi_a_vuoto", 0) >= 3 or not vuole(chiesto) or not e_questa(chiesto, cartella):
         return False
     if d_arrivo(chiesto, re.split(r"[\\/]", cartella.rstrip("\\/"))[-1]) or any(cartella.startswith(x.rstrip("\\/") + "/") for x in stato["in_quale"]):   # sta guardando una di quelle nuove
+        return False
+    if divisa_dall_app.le_divide_il_pc(stato, chiesto, cartella, file):   # «le foto per anno»: la data la legge il PC, e adesso le sposta l'app
         return False
     o = stato.get("in_ordine") or {}
     return not (o.get("cartella") == cartella and (o.get("decisa") or o.get("con_regole") and len(in_ordine.regole(chiesto)) >= 2 and set(file) <= {*o.get("sicuri", []), *o.get("fermi", []), *o.get("dove", {})}))

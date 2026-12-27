@@ -158,12 +158,13 @@ def quali_altri(che: str) -> tuple[str, str]:
 def gli_altri(regole: list[dict]) -> None:
     """Di «il resto in Varie» dice fin dove vale (regola["solo"]: None = di tutto), e se si vede da fuori (regola["si_vede"]). «Le bollette della luce in Luce, le altre in Varie» metteva subito in Varie anche il contratto dell'affitto,
     e la bolletta che nel nome la luce non ce l'ha; «dividi le foto in Mare e le altre in Varie» metteva tutte le foto in Mare (26/12/2026)."""
+    cose: dict[int, dict] = {}   # con tante regole si rileggevano ogni volta tutte
     for i, r in enumerate(regole):
         if not r["resto"] and not r.get("altri"):
             continue
         teste, prima = [], [x for x in regole[:i] if not x["resto"]]
         for x in prima:
-            c = _cosa(re.split(r"[;:!?\n]|\.(?=\s|$)", x["detto"])[-1])
+            c = cose[id(x)] = cose.get(id(x)) or _cosa(re.split(r"[;:!?\n]|\.(?=\s|$)", x["detto"])[-1])
             for v in [{"parole": [], "tipo": x["tipo"]}] if x["tipo"] else [{**v, "parole": v["parole"][:1]} for v in x.get("insieme") or ()] or ([_voce(c["parole"][:1])] if c["parole"] and c["inizio"] != "quelle" else []):
                 teste += [v] if v not in teste else []
         r["solo"] = teste if r.get("quali") == "le altre" or r.get("quali") and len(teste) == 1 else None
