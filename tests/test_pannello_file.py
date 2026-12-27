@@ -1592,7 +1592,7 @@ await menu("Terminale");
 const scritte = pan.querySelector(".pt-uscita"), fondo = () => scritte.scrollHeight - scritte.scrollTop - scritte.clientHeight;
 ver(await finche(() => scritte.scrollHeight > 1000 && fondo() < 40), "e tornando nel Terminale si vedono le ultime righe, arrivate intanto", [scritte.scrollHeight, fondo()]);
 scritte.scrollTop = 200;
-await pausa(100);
+scritte.dispatchEvent(new Event("scroll")); // quello vero arriva col quadro dopo, e col tempo finto non si sa quando
 await menu("File"); await menu("Terminale");
 ver(scritte.scrollTop === 200, "chi stava rileggendo piu' su resta dov'era", scritte.scrollTop);
 PC.genera = null;
