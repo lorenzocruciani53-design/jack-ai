@@ -39,18 +39,41 @@ def che_cosa(chiesto) -> list[str]:
     return [x for x in dict.fromkeys(m[1] for r in _RESTA for m in r.finditer(testo)) if x not in _VUOTE][:12]
 
 
+# «quello grigio, eh, non quello bianco»: il bianco non si tocca. L'AI l'ha messo a zero (27/12/2026)
+_NON_QUELLO = tuple(re.compile(p) for p in (
+    r"\bquell[oaie] ([a-z]{3,15})[, ]{1,3}(?:(?:eh|mi raccomando|attenzione|attento|occhio|cioe|e|ma)[, ]{1,3}){0,2}non (?:quell[oaie]|il|la|lo|i|gli|le) ([a-z]{3,15})\b",
+    r"\bnon quell[oaie] ([a-z]{3,15})[, ]{1,3}(?:ma )?quell[oaie] ([a-z]{3,15})\b",
+    r"\bthe ([a-z]{3,15}) one[s]?[, ]{1,3}not the ([a-z]{3,15})(?: one[s]?)?\b"))
+
+
+def l_altro(chiesto, campo: str, altri) -> str:
+    """Quel campo e' proprio quello che l'utente ha escluso («bianco»), e fra gli altri c'e' il suo gemello («grigio»): la parola che lo dice. "" = no."""
+    testo, suo = " ".join(liscio(str(chiesto or "")[:6000]).replace("’", "'").split()), set(re.findall(r"[a-z]{3,}", liscio(campo)))
+    for k, r in enumerate(_NON_QUELLO):
+        for m in r.finditer(testo):
+            si, escluso = (m[2], m[1]) if k == 1 else (m[1], m[2])
+            if escluso in suo and si not in suo and len(re.findall(rf"\b{re.escape(escluso)}\b", testo)) == 1 and any(
+                    si in (p := set(re.findall(r"[a-z]{3,}", liscio(x)))) and len((p & suo) - {si, escluso}) >= 1 for x in altri):
+                return escluso
+    return ""
+
+
 def no(stato: dict, nome: str, a: dict, chiesto=None) -> str:
     """Sta per scrivere altro in un campo che l'utente vuole com'e': quale campo, e che cosa ci resta. "" = si scrive."""
     if nome not in ("pc_browser_scrivi", "pc_scrivi_testo", "pc_browser_clicca", "pc_clicca_elemento") or not isinstance(a, dict) or not isinstance(a.get("testo"), str) or not a["testo"].strip():
         return ""
     chiesto = str(chiesto if chiesto is not None else estranei.intera(stato) or "")[:6000]
-    if not (cose := che_cosa(chiesto)):
+    if not (cose := che_cosa(chiesto)) and not re.search(r"(?i)\bnon quell|\bnot the\b|\bnon (?:il|la|lo|i|gli|le) ", chiesto):
         return ""
     elenco = elenco_visto._elenco(stato, nome, a)
     n, tipo, campo, dentro = elenco_visto._di_chi(elenco, a, nome in ("pc_browser_scrivi", "pc_scrivi_testo"))
     if tipo not in ("campo di testo", "area di testo", "menu a tendina") or not campo or _VUOTO.match(str(dentro or "")):
         return ""
-    if pc_pagina.piano(dentro).strip() == pc_pagina.piano(a["testo"]).strip() or not any(_stessa(c, liscio(campo)) for c in cose):
+    if pc_pagina.piano(dentro).strip() == pc_pagina.piano(a["testo"]).strip():
+        return ""
+    if escluso := l_altro(chiesto, campo, [v[1] for v in elenco.values() if v[1] != campo]):
+        return f"«{campo[:60]}» resta «{str(dentro)[:60]}»: l'utente ha detto «non quello {escluso}», cioe' che di quello non parla"
+    if not any(_stessa(c, liscio(campo)) for c in cose):
         return ""
     detto = liscio(chiesto)
     nuove = {p for p in re.findall(r"\d{1,6}|[a-z]{4,}", liscio(a["testo"])) if p not in _MESI} - set(re.findall(r"\d{1,6}|[a-z]{4,}", liscio(str(dentro))))

@@ -217,6 +217,14 @@ ver(not scrivo("Il giorno non va bene, mettilo di lunedì", "Giorno", "lunedì 1
 for frase, cosa in (("la data resta quella", ["data"]), ("lascia l'indirizzo com'è", ["indirizzo"]), ("non cambiare il telefono", ["telefono"]), ("l'orario va bene così", ["orario"]), ("il resto va bene così", []), ("keep the same address", ["address"]),
                     ("va bene così grazie", []), ("mi va bene quello delle nove", []), ("don't change the date", ["date"])):
     ver(RC.che_cosa(frase) == cosa, f"che cosa resta: «{frase}»", RC.che_cosa(frase))
+# «quello grigio, non quello bianco»: il bianco resta. L'AI l'ha messo a zero (27/12/2026)
+SACCHI = "5. campo di testo: Cemento grigio, sacco da 25 kg (contiene «10»)\n6. campo di testo: Cemento bianco, sacco da 25 kg (contiene «3»)\n7. campo di testo: Sabbia lavata, sacco da 25 kg (contiene «20»)"
+sacchi = lambda chiesto, campo, testo, righe=SACCHI: RC.no(finestra(chiesto, righe, "browser"), "pc_browser_scrivi", {"mano": 1, "nome": campo, "testo": testo})  # noqa: E731
+VOCE = "i sacchi di cemento quello grigio eh non quello bianco erano dieci fanne mettere dodici e poi la sabbia toglila"
+B_, G_, S_ = ("Cemento bianco, sacco da 25 kg", "Cemento grigio, sacco da 25 kg", "Sabbia lavata, sacco da 25 kg")
+ver("resta «3»" in sacchi(VOCE, B_, "0") and not sacchi(VOCE, G_, "12") and not sacchi(VOCE, S_, "0"), "non quello bianco: il bianco non si tocca", sacchi(VOCE, B_, "0"))
+ver("resta" in sacchi("Il cemento: non quello bianco, quello grigio. Mettine 12", B_, "12") and "resta" in sacchi("the cement, the grigio one, not the bianco one: 12", B_, "12"), "detto al contrario, e in inglese")
+ver(not sacchi(VOCE + " e del bianco mettine 5", B_, "5") and not sacchi("quello grigio non quello bianco", B_, "0", "6. campo di testo: Cemento bianco (contiene «3»)") and not sacchi("Metti 12 sacchi di cemento grigio, non 10", B_, "0"), "se del bianco parla dopo, o il gemello non c'e', si scrive")
 fatti_ora = []
 
 
