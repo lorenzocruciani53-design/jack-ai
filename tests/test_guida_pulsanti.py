@@ -1445,7 +1445,7 @@ async def parole(b, server, s=None) -> None:
         await s.finche("codaMessaggi.length === 1", 4)
         await scrivi("basta")
         ver(await s.finche("[...document.querySelectorAll('#messaggi .riga.jack')].some((r) => /devo pagare\\?[\\s\\S]*gratis[\\s\\S]*sei arrivato/.test(r.textContent))", 12), "alla fine le domande restano nella risposta", await s.valuta("document.getElementById('messaggi').innerText.slice(-500)"))
-        ver(await s.finche("!codaMessaggi.length && [...document.querySelectorAll('#messaggi .riga.jack')].at(-1)?.textContent.includes('Va bene.')", 10) and not await s.valuta("!!document.querySelector('.guida-detti')"),
+        ver(await s.finche("!codaMessaggi.length && [...document.querySelectorAll('#messaggi .riga.jack')].at(-1)?.textContent.includes('Va bene.')", 10) and await s.finche("!document.querySelector('.guida-detti')", 2),   # «basta» sfuma sul posto (160 ms)
             "e quello che era in fila parte", await s.valuta(vista))
         await s.finche("!inviandoOra", 5)
         ver(not s.errori, "nessun errore nella pagina", s.errori[:4])
