@@ -292,6 +292,26 @@ ver(await finche(() => cornice.src !== prima) && cornice.src.includes("/index.ht
 cambia("chi-siamo.html", { nuovo: true });
 await pausa(600);
 ver(cornice.src.includes("/index.html?v="), "una seconda pagina nuova non prende il posto di quella che guardi", cornice.src);
+const scegliPagina = async (p) => { pan.querySelector(".pp-pagina").click(); await finche(() => voci().length); tutti("#menu-contestuale .voce-menu").find((b) => b.textContent.trim() === p).click(); };
+await scegliPagina("chi-siamo.html");
+await finche(() => cornice.src.includes("/chi-siamo.html?v="));
+prima = cornice.src;
+await pausa(50);
+cambia("stile.css");
+daSolo("jack-anteprima", { percorso: "index.html" });
+await pausa(600);
+ver(cornice.src.includes("/chi-siamo.html?v=") && cornice.src !== prima, "hai scelto tu un'altra pagina: Jack rimostra la prima dopo ogni modifica, e si ricarica la tua", cornice.src);
+cambia("prezzi.html", { nuovo: true });
+daSolo("jack-anteprima", { percorso: "prezzi.html" });
+ver(await finche(() => cornice.src.includes("/prezzi.html?v=")), "una pagina appena nata la vedi lo stesso", cornice.src);
+cambia("index.html");
+daSolo("jack-anteprima", { percorso: "index.html" });
+ver(await finche(() => cornice.src.includes("/index.html?v=")), "quella che ti aveva fatto vedere Jack lascia il posto alla prossima", cornice.src);
+await scegliPagina("chi-siamo.html");
+await finche(() => cornice.src.includes("/chi-siamo.html?v="));
+cambia("chi-siamo.html", { azione: "elimina_file" });
+daSolo("jack-anteprima", { percorso: "index.html" });
+ver(await finche(() => cornice.src.includes("/index.html?v=")), "anche quella che avevi scelto, se non c'e' piu'", cornice.src);
 
 pan.querySelector(".pp-chiudi").click();
 finita();
@@ -398,6 +418,33 @@ await pausa(600);
 ver((f = fatti()) === "", "da un'altra sezione non si ricarica niente", f);
 await menu("Browser");
 ver(await finche(() => W.chiesti.some((c) => c.fai === "ricarica" && c.n === 3)), "tornando al Browser si'", W.chiesti);
+
+// Nell'anteprima sei andato tu su un'altra pagina del sito, coi suoi link.
+const dov_e = () => W.schede[3].url.replace(/^.*\.f\//, ""), tocca = (p) => dillo(3, { url: W.schede[3].url.replace(/[^/]*$/, p) });
+const lavora = async (p, extra) => { fatti(); if (extra) cambia(p, extra); else cambia("stile.css"); daSolo("jack-anteprima", { percorso: p }); await pausa(600); return fatti(); };
+finita();
+daSolo("jack-anteprima", { percorso: "index.html" });
+await finche(() => messa() === 3 && dov_e() === "index.html");
+tocca("contatti.html");
+pan.querySelectorAll(".pb-scheda")[0].click(); // e poi torni al tuo sito
+await finche(() => messa() === 2);
+f = await lavora("index.html");
+ver(messa() === 2 && dov_e() === "contatti.html" && /^ricarica3(, ricarica3)*$/.test(f), "Jack rimostra la prima: davanti resta il tuo sito, e l'anteprima si ricarica dov'e'", [f, messa(), dov_e()]);
+f = await lavora("prezzi.html", { nuovo: true });
+ver(messa() === 2 && dov_e() === "prezzi.html" && !f.includes("scegli"), "una pagina appena nata la trovi nell'anteprima, e davanti resta il tuo sito", [f, messa(), dov_e()]);
+pan.querySelectorAll(".pb-scheda")[1].click();
+await finche(() => messa() === 3);
+f = await lavora("index.html");
+ver(messa() === 3 && dov_e() === "index.html", "se nell'anteprima c'e' una pagina che ti ha fatto vedere lui, ci va quella nuova", [f, dov_e()]);
+tocca("contatti.html");
+f = await lavora("index.html");
+ver(messa() === 3 && dov_e() === "contatti.html" && /^ricarica3(, ricarica3)*$/.test(f), "se la stai leggendo tu resti dov'eri", [f, dov_e()]);
+finita();
+daSolo("jack-anteprima", { percorso: "index.html" });
+await finche(() => dov_e() === "index.html");
+await window.pywebview.api.browser({ fai: "nuova", url: W.schede[3].url.replace("index.html", "contatti.html") }); // un'altra pagina del sito in una scheda tua
+f = await lavora("prezzi.html");
+ver(messa() === 4 && dov_e() === "index.html" && !/scegli|vai/.test(f), "anche se la leggi in un'altra scheda", [f, messa(), dov_e()]);
 '''
 
 # ---------------------------------------------------------------- F3: la tastiera resta dove stai scrivendo

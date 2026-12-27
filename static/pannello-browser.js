@@ -213,8 +213,10 @@ window.PannelloCode = (function () {
 
     // ---- l'anteprima: le pagine che Jack scrive. Le sue schede si riconoscono dal progetto: il resto dell'indirizzo cambia a ogni ingresso
     // nella sessione, e scade dopo quattro ore.
+    const messe = new Map();     // scheda -> la pagina che ci ha messo Jack: se ce n'e' un'altra ci sei andato tu
     const diAnteprima = (url) => (url.startsWith(location.origin) && /\/code\/anteprima\/[^/.]+\.([^/.]+)\.(\d+)\.[^/.]+\/([^?#]*)/.exec(url)) || [];
     const anteprime = () => mie().filter((s) => diAnteprima(s.url)[1] === sessione().id);
+    const sito = () => visibile && !!attiva()?.url && !diAnteprima(attiva().url)[1]; // davanti c'e' un sito, non una pagina di questa sessione
     // Si ricaricano dove sono, senza passare davanti a quello che guardi. radice: l'indirizzo di adesso, per una che sta per scadere.
     const rinfresca = (radice) => anteprime().forEach((s) => {
       const [, , scade, p] = diAnteprima(s.url);
@@ -471,17 +473,22 @@ window.PannelloCode = (function () {
       pagine(elenco) { pagineCasa = elenco; disegnaCasa(); },
       ricarica: () => chiedi({ fai: "ricarica", n: davanti }),
       rinfresca,
-      sito: () => visibile && !!attiva()?.url && !diAnteprima(attiva().url)[1], // davanti c'e' un sito, non una pagina di questa sessione
+      sito,
       // Jack ti fa vedere una pagina: passa davanti se l'hai chiesta tu, o la prima volta. Poi la rimostra a ogni modifica: si rinfresca, e se intanto
-      // guardi un sito resta davanti quello.
-      async pagina(radice, p, chiesta) {
-        const sue = anteprime(), gia = sue.find((s) => diAnteprima(s.url)[3] === p), s = gia || sue[0];
-        if (!chiesta && (gia || (perTe && perTe === davanti) || document.activeElement === campo)) { rinfresca(radice); return; }
-        if (!s) { await nuovaScheda(radice + p); return; }
-        davanti = s.n;
-        disegna();
-        await chiedi({ fai: "scegli", n: s.n });
-        if (gia) rinfresca(radice); else await chiedi({ fai: "vai", n: s.n, url: radice + p, quieta: true });
+      // guardi un sito resta davanti quello. Un'altra pagina prende il posto di quella che c'era, ma se ci sei andato tu (coi link, o con «Esegui»:
+      // chiesta "tua") ci resti. Una appena nata la trovi lo stesso.
+      async pagina(radice, p, chiesta, nata) {
+        const sue = anteprime(), gia = sue.find((s) => diAnteprima(s.url)[3] === p), s = gia || sue.find((x) => x.n === davanti) || sue[0], tua = !!s && messe.get(s.n) !== diAnteprima(s.url)[3];
+        if (!chiesta && (gia || (tua && !nata) || (perTe && perTe === davanti) || document.activeElement === campo)) { rinfresca(radice); return; }
+        const n = s?.n || (await nuovaScheda(radice + p));
+        messe.set(n, chiesta === "tua" ? "" : p);
+        if (!s) return;
+        if (chiesta || !sito()) {
+          davanti = n;
+          disegna();
+          await chiedi({ fai: "scegli", n });
+        }
+        if (gia) rinfresca(radice); else await chiedi({ fai: "vai", n, url: radice + p, quieta: true });
       },
       // «Esegui» nell'editor: il percorso del file parte dalla cartella della sessione, quindi serve un terminale libero rimasto li' (meglio quello
       // davanti), o uno nuovo. Quello in cui sei andato altrove resta dov'e'.

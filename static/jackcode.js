@@ -1667,7 +1667,9 @@
   const diffEl = pannello.querySelector(".pp-diff");
   let vista = "anteprima";
   let base = "", baseQuando = 0, pagine = [], pagina = "";
-  let daVedere = null;      // «pagina» va messa davanti appena si puo': true se l'hai chiesta, false se la mostra Jack da solo
+  let daVedere = null;      // «pagina» va messa davanti appena si puo': true se l'hai chiesta ("tua": con «Esegui»), false se la mostra Jack da solo
+  let scelta = "";          // la pagina che hai scelto tu: nella cornice quella che Jack rimostra dopo ogni modifica non prende il suo posto
+  const nate = new Set();   // le pagine appena create, che non ti ha ancora fatto vedere: queste si'
   let cambiata = false;     // e' cambiato un file da quando l'anteprima e' stata caricata
   let chiusoDaTe = false;   // il pannello, in questa sessione
   let haScritto = false;    // Jack, in questa risposta: quello che apre lo apre da solo, non perche' gliel'hai chiesto
@@ -1876,8 +1878,9 @@
     pan.cambiata();
   }
   function entraPannello() {
-    base = ""; baseQuando = 0; pagine = []; pagina = "";
+    base = ""; baseQuando = 0; pagine = []; pagina = scelta = "";
     daVedere = null; cambiata = false;
+    nate.clear();
     cornice.hidden = true;
     cornice.removeAttribute("src");
     daCapoPannello();
@@ -1953,8 +1956,9 @@
   }
   function mostraPagina(p, chiesta) {
     pagina = p;
+    const nata = nate.delete(p);
     if (sessione) localStorage.setItem("jack_code_pagina_" + sessione.id, p);
-    if (pan.vero()) { pan.pagina(location.origin + base, encodeURI(p), chiesta); return; }
+    if (pan.vero()) { pan.pagina(location.origin + base, encodeURI(p), chiesta, nata); return; }
     btnPagina.hidden = false;
     btnPagina.querySelector("span").textContent = p;
     vuoto.hidden = true;
@@ -1965,7 +1969,7 @@
   }
   btnPagina.addEventListener("click", () => {
     const r = btnPagina.getBoundingClientRect();
-    const voci = pagine.map((p) => ({ icona: IC.file, testo: p, azione: () => mostraPagina(p) }));
+    const voci = pagine.map((p) => ({ icona: IC.file, testo: p, azione: () => { scelta = p; mostraPagina(p); } }));
     if (!voci.length) return;
     mostraMenu(r.left, r.bottom + 6, voci);
   });
@@ -2165,8 +2169,9 @@
   // Jack ti fa vedere una pagina. Dopo aver cambiato dei file lo fa ogni volta (glielo dicono le sue istruzioni): un pannello che hai chiuso tu non si
   // riapre, resta il segno sul pulsante, e la trovi davanti quando lo riapri. Se non ha cambiato niente gliel'hai chiesta tu.
   function faVedere(p) {
-    pagina = p;
     daVedere = !daSolo();
+    if (daVedere || nate.has(p)) scelta = "";
+    pagina = !pan.vero() && pagine.includes(scelta) ? scelta : p; // nel programma la pagina che guardi la sa la scheda (pan.pagina)
     if (mobile() || riquadroStretto() || (chiusoDaTe && daSolo())) btnPannello.classList.add("novita-file");
     else apriSezione("anteprima");
   }
@@ -2212,6 +2217,7 @@
     if (aperto() && (vista === "modifiche" || laSegue())) modifichePresto(p); else contaAnche(p); // seguendo, il numero giusto lo sa solo il PC
     if (!WEB.test(p) || !COMPUTER) return;
     if (via) pagine = pagine.filter((x) => x !== p);
+    if (html && (d.nuovo || d.azione === "nato")) nate.add(p);
     if (html && d.nuovo && (!aperto() || (vista === "anteprima" && !pagine.includes(pagina)))) { faVedere(p); return; }
     if (html && !pagine.includes(p)) pagine = [...pagine, p];
     if (!aperto()) btnPannello.classList.add("novita-file");
@@ -2768,8 +2774,8 @@
     // Anche gli altri file: il programma, o la pagina, puo' usarli. Uno alla volta; se uno non si salva ci si ferma.
     for (const x of ordineEd.filter(sporco)) if (!(await salvaEd(x)) || sessione?.id !== id) return;
     if (cmd === "anteprima") {
-      pagina = p;
-      daVedere = true;
+      pagina = scelta = p;
+      daVedere = "tua";
       mostraVista("anteprima");
       return;
     }
