@@ -524,6 +524,11 @@ except F.GiaCosi as exc:
     ver(isinstance(exc, F.Errore) and isinstance(exc, cambia_parole.GiaCosi) and "«no»" in str(exc), "c'era gia' scritto quello: GiaCosi, che e' anche quello di cambia_parole", exc)
 
 
+def _ditte(wb):
+    for q in (["Ditta", "Prezzo finito", "Scadenza"], ["Pontelungo", 1551, "31/03/2027"], ["Acquachiara", 1620, "31/03/2027"]):
+        wb.active.append(q)
+con_testata = fai(libro(_ditte), righe=[["ditta", "prezzo_finito", "scadenza"], ["Tre Querce", 1859, "15/03/2027"]])[3].worksheets[0]
+ver([x[0].value for x in con_testata.iter_rows(min_row=2)] == ["Pontelungo", "Acquachiara", "Tre Querce"], "la testata rimandata insieme alle righe non diventa una riga", [x[0].value for x in con_testata.iter_rows()])
 ver("aggiungi" in no(libro(rubrica), "scrivi", casella="A5", valore="Nome 3"), "sotto all'ultima riga: e' una riga nuova, si aggiunge", no(libro(rubrica), "scrivi", casella="A5", valore="Nome 3"))
 
 

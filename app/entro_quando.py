@@ -401,7 +401,9 @@ def per_uno_scaduto(stato: dict, chiesto, argomenti: dict, oggi: datetime.date |
     (26/12/2026, con un'AI vera). Di chi parla una lettera lo dicono i suoi numeri: il numero del preventivo, il prezzo, il telefono, che stanno in un documento solo. Se parla di uno solo, e quello e'
     scaduto, non si crea: una volta. Tace se quella ditta l'ha detta l'utente (_lo_vuole_lui). "" = va bene, o non si sa."""
     oggi, sue = oggi or datetime.date.today(), stato.get("scadenze_lette") or {}
-    if stato.get("scaduto_detto") or len(sue) < 2 or str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in _TESTO:
+    from . import chi_costa_meno   # solo qui: serve soltanto adesso
+    giusta, volte = chi_costa_meno.la_giusta(stato), int(stato.get("scaduto_detto") or 0)
+    if volte >= (4 if giusta else 1) or len(sue) < 2 or str(argomenti.get("formato") or "").strip().lower().lstrip(".") not in _TESTO:
         return ""
     v, _li = del_documento(chiesto, "lettera", oggi)
     if not v or not v["validi"] or v["scaduti"] or v["entro"]:
@@ -410,9 +412,9 @@ def per_uno_scaduto(stato: dict, chiesto, argomenti: dict, oggi: datetime.date |
     suo = _parla_di(stato, json.dumps([argomenti.get(k) for k in ("sezioni", "testo", "tabella")], ensure_ascii=False).replace("\\n", "\n").replace('"', "\n"), oggi)
     if not suo or sue[suo] >= oggi or not (buoni := [d for d, g in sue.items() if g >= oggi and d in letti]) or _lo_vuole_lui(stato, chiesto, suo):
         return ""
-    stato["scaduto_detto"] = True
+    stato["scaduto_detto"] = volte + 1   # quando si sa per chi e' la lettera, insistere non la fa passare: la seconda volta nasceva l'accettazione di un preventivo scaduto (AI vera, 27/12/2026)
     return (f"NON CREATA: questa lettera parla di «{_corto(suo)}», che e' scaduto il {_bella(sue[suo])}, e l'utente la vuole per uno di quelli ancora validi: {', '.join(f'«{_corto(d)}»' for d in buoni[:20])}. "
-            "Scegli fra questi quello che ha chiesto lui, e rifai la lettera coi dati di quel documento.")
+            + (giusta.strip() + " Rifai la lettera per quella ditta, col suo numero e il suo prezzo." if giusta else "Scegli fra questi quello che ha chiesto lui, e rifai la lettera coi dati di quel documento."))
 
 
 def nella_lettera(stato: dict, chiesto, argomenti: dict, oggi: datetime.date | None = None) -> str:

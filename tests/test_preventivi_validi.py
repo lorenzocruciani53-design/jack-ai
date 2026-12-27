@@ -64,6 +64,9 @@ s = letti()
 no = E.per_uno_scaduto(s, CF.PORTONCINO, BELSOLE, OGGI)
 ver("NON CREATA" in no and "offerta_ottobre.pdf" in no and "30/11/2026" in no and "preventivo (1).pdf" in no and "documento senza titolo" not in no, "la lettera accetta il preventivo scaduto: non nasce, e si dice quali sono validi", no)
 ver(E.per_uno_scaduto(s, CF.PORTONCINO, BELSOLE, OGGI) == "", "una volta sola: se insiste avra' i suoi motivi")
+s = {**letti(), "quanto_chiedono": [("Serramenti Pontelungo", 1551.0, "1.551,00"), ("Officina Ferro Antico", 2150.0, "2.150,00")]}
+no_ = [E.per_uno_scaduto(s, CF.PORTONCINO, BELSOLE, OGGI) for _ in range(5)]
+ver(all(x.startswith("NON CREATA") and "«Serramenti Pontelungo» (1.551,00)" in x and "2231" in x for x in no_[:4]) and no_[4] == "", "se si sa chi costa meno, insistere non basta: dice per chi e', coi suoi dati", no_[1])
 for nome, lettera in (("per Pontelungo", CF.LETTERA_AMBRA), ("per Pontelungo, scritta in un altro modo", CF.LETTERA_AMBRA_2), ("non e' una lettera: e' un foglio", {**BELSOLE, "formato": "excel"}),
                       ("senza numeri: non si sa di chi parla", {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": "Gentile ditta,\naccetto il vostro preventivo.\nEttore Salvi"}]}),
                       ("un numero solo: non basta", {"formato": "word", "titolo": "Lettera", "sezioni": [{"titolo": "", "testo": "Gentile ditta,\naccetto il preventivo da 1.490,00 euro.\nEttore Salvi"}]}),

@@ -66,6 +66,16 @@ def non_riordina(stato: dict, a: dict) -> str:
     return f"GIA' A POSTO: «{nome}» e' gia' in ordine di «{colonna}», come ha chiesto l'utente, e l'ho lasciato cosi'. Non metterlo in un altro ordine: vai avanti con quello che manca, e se hai finito rispondi."
 
 
+def la_giusta(stato: dict) -> str:
+    """« Quella che costa meno e' «Serramenti Pontelungo» (1.551,00). Nel suo documento c'e' scritto: …», da dire quando la lettera e' per un'altra. "" = non si sa."""
+    ordinati = sorted(stato.get("quanto_chiedono") or [], key=lambda x: x[1])
+    if len(ordinati) < 2 or ordinati[0][1] == ordinati[1][1]:
+        return ""
+    chi, _n, quanto = ordinati[0]
+    suo = [t for t in list((stato.get("documenti_letti") or {}).values())[:60] if _nudo(chi) and _nudo(chi) in _nudo(str(t)[:6000])]
+    return f" Fra quelli validi la ditta che costa meno e' «{chi}» ({quanto}): la lettera e' per lei." + (f" Nel suo documento c'e' scritto: «{' / '.join(r.strip() for r in str(suo[0])[:900].splitlines() if r.strip())}»." if len(suo) == 1 else "")
+
+
 def a_chi(stato: dict, argomenti: dict) -> str:
     """La lettera che sta per nascere e' per un'altra ditta. "" = va bene, o non si sa."""
     quanto = stato.get("quanto_chiedono") or []
