@@ -8,9 +8,11 @@ import shutil
 import sys
 import tempfile
 import time
+import types
 
 RADICE = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RADICE))
+os.environ.update(SECRET_KEY="t", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_canale_pc_"))
 from app import mano, pannello  # noqa: E402
 
 ok = True
@@ -114,6 +116,39 @@ sua = pannello.scheda_nuova("e")
 ver(pannello.ospita("e") and pannello.ospita("a") and sua in vecchia.schede and pannello.posto(sua), "una finestra di prima si trova ancora, accanto a una nuova", vecchia.chieste)
 ver((pannello.dove(sua), pannello.scrive_l_utente(sua), pannello.figlia(sua), pannello.mostra(sua, guida=True), pannello.fine_guida("e")) == (None, False, "", False, None),
     "quello che non sa fare: come se non ci fosse")
+
+# ---- le mani di Jack: fuori vista la pagina si ferma due minuti dopo l'ultimo gesto, e guardarla o scorrerla aspettava mezzo minuto per dire che e' bloccata
+from app import insieme, pc_browser as pb  # noqa: E402
+
+insieme.ADESSO.set(insieme.Chi("a"))
+suo = types.SimpleNamespace(chiuso=False, chiuse=set(), scaricati={}, pagina=lambda s: {"al_lavoro": 0, "domanda": None, "detti": [], "errori": []})
+pb._STATO.update(cdp=suo, cdp_pannello=suo)
+pb._prima, pb._a_misura, pb.cornice.azione, pb.cornice.fermato, vera = lambda m=None: None, lambda m: None, lambda *a: None, lambda: False, pb._azione
+pb._azione = lambda nome, m, a: a_b_c.append(nome) or {"ok": True}
+
+
+def una_mano(dove):
+    segno = pb._DOVE.set(dove)
+    pb._MANI[pb._chiave("m1")] = pb._mano_nuova("m1", 1, a.schede[-1], "S", "")
+    pb._DOVE.reset(segno)
+
+
+for dove in ("pannello", ""):
+    una_mano(dove)
+    a_b_c, a.chieste[:] = [], []
+    for nome in ("guarda", "scorri", "leggi", "elementi", "aspetta"):
+        a.chieste.append(nome)
+        pb._col_motore("browser_" + nome, {})
+    sveglie = [x["fai"] for x in a.chieste if isinstance(x, dict)]
+    ver(len(a_b_c) == 5 and sveglie == (["lavora"] * 5 if dove else []), "prima di ogni cosa che fa nel pannello Jack sveglia la pagina" if dove else "nel browser a parte non serve", (a_b_c, a.chieste))
+una_mano("pannello")
+ora, a.chieste[:] = [1000.0], []
+pb.time = types.SimpleNamespace(time=lambda: ora[0], sleep=lambda s: ora.__setitem__(0, ora[0] + s))
+pb._azione, pb._pagina_pronta, pb._leggi_pagina, pb._testo_pagina, pb._elenco = vera, lambda *x: None, lambda m: {}, lambda m: "", lambda *x, note="", **k: note
+pb.cornice.passo, pb.cornice.esito, pb.pc_pagina.si_trova = lambda *x, **k: 0, lambda *x: None, lambda *x: ora[0] > 1300
+r = pb._col_motore("browser_aspetta", {"testo": "Pronto", "secondi": 600})
+ver("dopo 30" in r.get("testo", "") and 5 <= len(a.chieste) <= 10 and all(x["fai"] == "lavora" for x in a.chieste), "un'attesa di cinque minuti: ogni tanto, se no dopo due la pagina si addormenta e la scritta non arriva piu'", (r, a.chieste))
+pb.time = time
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")

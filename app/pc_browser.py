@@ -2515,7 +2515,7 @@ def _attendi(m: dict, a: dict) -> dict:
     voluta, via = " ".join(str(a.get("testo") or "").split())[:80], bool(a.get("sparisce"))
     secondi = max(1.0, min(600.0, float(a.get("secondi") or 60)))
     segno = cornice.passo(cornice.dice("Aspetto «{}»", voluta) if voluta else cornice.dice("Aspetto un attimo"), dove=m["etichetta"])
-    inizio = time.time()
+    inizio = sveglia = time.time()
     if not voluta:
         time.sleep(min(secondi, 10.0) if a.get("secondi") else 0.3)
         _assesta(m, 5)
@@ -2531,6 +2531,9 @@ def _attendi(m: dict, a: dict) -> dict:
             return {"ok": True, "testo": _elenco(m, dopo=True, note=f"(NON ANCORA: dopo {round(secondi)} secondi «{voluta}» "
                                                  + ("c'e' ancora" if via else "non e' comparso") + ". Guarda com'e' la pagina: aspetta ancora, o cambia strada.)")}
         m["ultimo"] = time.time()
+        if m.get("dove") and time.time() - sveglia > 40:   # addormentata, la scritta non arriverebbe piu'
+            sveglia = time.time()
+            pannello.posto(m["target"])
         time.sleep(0.25 if time.time() - inizio < 5 else 1.0)
     cornice.esito(segno, 1)
     nota = f"(CONTROLLO: «{voluta}» " + ("se n'e' andato" if via else "e' comparso") + f" dopo {time.time() - inizio:.0f} secondi.)" if voluta else ""
@@ -2634,6 +2637,8 @@ def _esegui(azione: str, a: dict) -> dict:
             return {"ok": True, "testo": f"Finestra della mano {m['numero']} chiusa."}
         _a_misura(m)
         _in_fila(m, a.get("serie"))
+        if m.get("dove"):   # fuori vista la pagina smette di disegnarsi due minuti dopo l'ultima volta che Jack l'ha usata: guardarla o scorrerla aspetterebbe mezzo minuto per niente
+            pannello.posto(m["target"])
         # Da qui a fine azione gli avvisi della pagina li chiude Jack; dopo, se li apre l'utente, sono suoi.
         m["al_lavoro"] = [] if guida else [m["sessione"]]
         m["parole"], m["vuole"] = a.get("parole") or m.get("parole") or (), str(a.get("vuole") or m.get("vuole") or "")
