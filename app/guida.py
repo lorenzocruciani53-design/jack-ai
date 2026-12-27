@@ -1605,7 +1605,14 @@ class Guida:
         for n, v in vista.voci:
             if v.get("t") in _SI_CLICCA and si_puo(v) and len(detto := piano(letto(v) or v.get("n"))) <= 60 and (m := _REGIONE.search(detto)):
                 trovate.setdefault(m[1], (n, v))
-        if len(trovate) < 10:
+        tutte = set(trovate) | {m[1] for _n, v in vista.lontane if len(detto := piano(v.get("n"))) <= 60 and (m := _REGIONE.search(detto))}
+        if len(tutte) < 10:
+            return None
+        if elenco := next(((n, v) for n, v in vista.voci if v.get("t") == "menu a tendina" and si_puo(v) and len({m[1] for o in v.get("o") or [] if (m := _REGIONE.search(piano(o)))}) >= 5), None):   # la stessa scelta in una tendina: ci stanno tutte (aci.gov.it, 27/12/2026)
+            p = self.su(*elenco, "identita", fai="scegli")
+            p.testo, p.fallo = self.d("scegli la regione"), ""
+            return p if self.gia.get(p.chiave, 0) < 1 else None
+        if len(trovate) < 2:
             return None
         if (sua := _REGIONE.search(piano(self.obiettivo))) and sua[1] in trovate:
             return self.su(*trovate[sua[1]], "ai")
@@ -1777,8 +1784,9 @@ class Guida:
             scritto = ""
         if v.get("t") not in _CAMPI or tipo_campo(v) in ("password", "vecchia", "nuova", "codice", "carta", "cvv"):
             scritto = ""
+        sua = _REGIONE.search(piano(letto(v) or v.get("n")))
         for sceglie_lui in (self._serve_un_account(vista), self._la_regione(vista)):   # ne ha presa una per lui: la sua regione, se entrare o farsi l'account
-            if sceglie_lui and n in sceglie_lui.numeri:
+            if sceglie_lui and (n in sceglie_lui.numeri or n == sceglie_lui.numero or sua and sceglie_lui.testo == self.d("scegli la regione")):
                 return [sceglie_lui]
         if r.get("sicuro") is False:
             self.tentativi += 1

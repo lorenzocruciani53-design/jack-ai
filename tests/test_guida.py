@@ -430,6 +430,14 @@ LINGUAGGIO = {"casa": {"titolo": "Welcome to Verdolini", "voci": [link("Verdolin
 s, fine = prova(LINGUAGGIO, "casa", "scaricare verdolini")
 ver(s.grandi() == ["Clicca «Downloads»", "Clicca «Download Verdolini 3.15»"] and "si sta scaricando" in fine.testo, "una cosa nascosta che somiglia non batte la strada che si vede", (s.grandi(), fine))
 
+ver([(s := S.strada(x)) and s.nome for x in ("calcolare il bollo auto", "pagare il bollo", "sapere se ho pagato il bollo della macchina", "pagare la marca da bollo", "calcolare l'imposta di bollo sulle fatture", "chiedere il rimborso del bollo auto", "pagare il bollo sul conto corrente")]
+    == ["bollo auto", "bollo auto", "bollo auto", None, "fatture", "reso o rimborso", None], "il bollo dell'auto, e non la marca da bollo né quello del conto", [(s := S.strada(x)) and s.nome for x in ("pagare la marca da bollo", "calcolare l'imposta di bollo sulle fatture", "chiedere il rimborso del bollo auto", "pagare il bollo sul conto corrente")])
+SUE = ("Abruzzo", "Basilicata", "Campania", "Emilia-Romagna", "Lazio", "Liguria", "Lombardia", "Puglia", "Sardegna", "Toscana", "Umbria")
+s, fine = prova({"p": {"titolo": "Regioni convenzionate", "voci": [cosa("menu a tendina", "Seleziona una pagina", o=["Esplora le regioni", *(f"Regione {x}" for x in SUE)]), link("Regione Abruzzo"), link("Regione Basilicata")], "lontane": [link(f"Regione {x}", dove="più giù") for x in SUE[2:]]}}, "p", "calcolare le tasse", [scegli("Regione Abruzzo")], utente={1: CHIUDI})
+ver(s.grandi() == ["Scegli la tua regione"] and s.visti[0]["nome"] == "Seleziona una pagina" and s.visti[0]["fai"] == "scegli" and "fallo" not in s.visti[0], "l'AI ha preso l'Abruzzo a caso: la regione la sceglie lui, dalla tendina che le ha tutte (aci.gov.it, 27/12/2026)", s.visti)
+s, fine = prova({"p": {"titolo": "Regioni convenzionate", "voci": [link("Guida"), link("Regione Abruzzo"), link("Regione Basilicata"), link("Regione Campania")], "lontane": [link(f"Regione {x}", dove="più giù") for x in SUE[3:]]}}, "p", "calcolare le tasse", [scegli("Regione Abruzzo")], utente={1: CHIUDI})
+ver(s.grandi() == ["Scegli la tua regione"] and s.visti[0]["numeri"] == [2, 3, 4], "e se l'elenco continua sotto, si cerchiano quelle che si vedono", s.visti)
+
 # Un campo che dentro ha solo un esempio non si chiama così.
 s, fine = prova({"p": {"titolo": "Nuovo annuncio", "voci": [campo("iPhone 15 Pro 256GB nero in gar", l="iPhone 15 Pro 256GB nero in gara", es=True, sopra="Scrivi l'oggetto del tuo annuncio"), link("Aiuto")]}}, "p", "mettere un annuncio", [scegli("iPhone 15 Pro 256GB nero in gar")], utente={1: CHIUDI})
 ver(s.grandi() == ["Scrivi l'oggetto del tuo annuncio"] and s.visti[0]["perche"] == "Poi premi Invio" and not s.chieste, "un campo con un esempio dentro: si dice quello che c'è scritto sopra al campo", s.visti)
