@@ -195,7 +195,7 @@ m = c.get(f"/api/conversations/{conv}/messages").json()["messages"]
 chk("la risposta e' salvata lo stesso", len(m) == 6 and m[-1]["content"] == "".join(PEZZI), [x["content"] for x in m])
 
 # ---------------------------------------------------------------- il pannello di Jack Code: file cambiati, pagine e sezioni da aprire
-PANNELLO[:] = [("file-pc", '{"percorso": "index.html"}'), ("anteprima", '{"percorso": "index.html"}'), ("editor", '{"percorso": "app.py"}'),
+PANNELLO[:] = [("file-pc", '{"percorso": "index.html"}'), ("comando-pc", '{"cambiati": [["a.py", "nato"]]}'), ("anteprima", '{"percorso": "index.html"}'), ("editor", '{"percorso": "app.py"}'),
                ("sezione", '{"sezione": "modifiche"}'), ("attivita", '{"numero": 3}')]
 suoi = [t for t, _ in PANNELLO]
 del_pannello = lambda eventi: [(e["t"], e["d"]) for e in eventi if e["t"] in suoi and e.get("c") == conv]  # noqa: E731

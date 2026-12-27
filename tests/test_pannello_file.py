@@ -25,7 +25,7 @@ S.su["/api/code/modifiche"] = async (init) => {
   const adesso = ((PC.modDi?.[b.chat]) || PC.mod[b.progetto] || []).map(voce); // quello che c'e' quando il PC guarda, anche se poi la risposta tarda
   await pausa(PC.passa);
   if (!PC.acceso) return spento();
-  if (azione === "modifiche") return J({ ok: true, file: adesso });
+  if (azione === "modifiche") return J({ ok: true, file: adesso, mancano: PC.mancano });
   if (azione === "differenze") return J({ ok: true, ...voce(b.percorso), righe: PC.righe?.(b.percorso) || ["@@ -1,1 +1,1 @@", "-prima", "+" + (PC.disco[b.progetto][b.percorso] || "").split("\n")[0]] });
   return PC.fai ? PC.fai(b) : J({ ok: true, esito: "tornato com'era" });
 };
@@ -45,10 +45,13 @@ S.su["/api/code/editor"] = async (init) => {
   if (b.azione === "salva") {
     if (PC.nonSalva === b.percorso) return J({ error: "Windows non mi da' il permesso su questo file." }, 400);
     if (b.vista === "" && b.percorso in disco) return J({ error: "C'è già.", conflitto: "esiste" }, 409);
+    if (b.vista && !(b.percorso in disco) && !b.forza) return J({ error: b.percorso + " non c'e' piu'.", conflitto: "eliminato" }, 409);
     disco[b.percorso] = b.contenuto;
     return J({ ok: true, impronta: impronta(b.contenuto), nuovo: true, ...usata(b.percorso.split("/").pop()) });
   }
   if (b.azione === "attivita_avvia" && b.comando.includes("dormi")) return J({ ok: true, n: 5, comando: PC.dorme = b.comando });
+  if (b.azione === "attivita_avvia" && PC.genera) { PC.genera(); return J({ ok: true, n: 7, accesa: true, comando: PC.dorme = b.comando }); }
+  if (b.azione === "attivita_leggi" && b.numero === 7) return J({ ok: true, n: 7, comando: PC.dorme, accesa: false, codice: 0, testo: "", da: 0, a: 0 });
   if (b.azione === "attivita_leggi" && b.numero === 5) return J({ ok: true, n: 5, comando: PC.dorme, accesa: true, testo: "", da: 0, a: 0 });
   if (b.azione === "attivita_avvia") return J({ ok: true, n: 0, accesa: false, codice: 0, testo: "fatto " + b.comando, ...usata(b.comando.split(" ")[0]) });
   if (b.azione === "attivita_elenco") return J({ ok: true, attivita: [] });
@@ -1062,7 +1065,131 @@ await scriviT("dormi");
 ver((await esegui("tris.py"))[0] === 'python "tris.py"' && terminali().length === 3 && davantiT() === 2, "se li' c'e' un programma acceso, in uno nuovo", [terminali().length, davantiT()]);
 '''
 
-GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("annulla", ANNULLA), ("vecchi", VECCHI), ("esegui", ESEGUI)]
+# ---------------------------------------------------------------- F11: quello che cambiano i comandi di Jack e i tuoi programmi
+COMANDI = r'''
+const comando = (...cambiati) => daSolo("jack-comando-pc", { cambiati }), nonSiSa = () => daSolo("jack-comando-pc", { cambiati: null }); // non lo dice un Jack sul PC di prima
+const conto = () => vista("modifiche").querySelector(".pp-conta")?.textContent || "", chieste = (azione) => PC.chieste.filter((x) => x.azione === azione).length;
+const elenco = pan.querySelector(".pp-elenco"), diff = pan.querySelector(".pp-diff"), salva = () => casella.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
+const apriModifica = async (p) => { await finche(() => elenco.querySelector(`[title="${p}"]`)); elenco.querySelector(`[title="${p}"]`).click(); return finche(() => !diff.hidden && diff.querySelector(".pd-nome").textContent === p); };
+const comandi = { piu: undefined, meno: undefined, comando: true, binario: true };
+
+// ---- «rinomina app.js in main.js»: Jack lo fa con un comando
+await vai("A");
+await menu("File");
+await apriFile("stile.css");
+await apriFile("app.js");
+PC.disco.s1["main.js"] = PC.disco.s1["app.js"]; delete PC.disco.s1["app.js"];
+PC.mod.s1 = ["app.js", "main.js", "stile.css"];
+PC.come = { "app.js": { ...comandi, stato: "eliminato", ora: "main.js" }, "main.js": { ...comandi, stato: "spostato", era: "app.js" } };
+comando(["app.js", "sparito"], ["main.js", "nato"]);
+ver(await finche(() => statoFile().startsWith("Non c'è più")) && schede() === "stile.css app.js!" && casella.value === "uno\ndue\ntre\n", "la scheda del file che non c'e' piu' resta, col suo testo, e lo dice", [statoFile(), schede(), casella.value]);
+ver(await finche(() => albero().includes("main.js")) && !albero().includes("app.js") && conto() === "3", "nell'elenco c'e' il nome nuovo e non quello vecchio", [albero(), conto()]);
+ver(!chiediDiUscire(), "non e' una modifica da salvare");
+batti("mia\n");
+ver(schede() === "stile.css app.js*!" && statoFile().startsWith("Non c'è più") && chiediDiUscire(), "se ci scrivi si', e resta detto", [schede(), statoFile()]);
+salva();
+await finche(finestra);
+finestra().querySelector(".btn-confermo").click();
+ver(await finche(() => statoFile() === "Salvato") && PC.disco.s1["app.js"] === "uno\ndue\ntre\nmia\n", "salvandolo si chiede, e torna al suo posto", [statoFile(), PC.disco.s1]);
+ver(await finche(() => albero().includes("app.js")), "anche nell'elenco", albero());
+delete PC.disco.s1["app.js"];
+window.dispatchEvent(new Event("focus"));
+await finche(() => statoFile().startsWith("Non c'è più"));
+salva();
+ver(await finche(finestra) && (finestra().querySelector(".btn-confermo").click(), await finche(() => statoFile() === "Salvato")) && "app.js" in PC.disco.s1, "senza averci scritto niente si puo' rimettere lo stesso", [statoFile(), PC.disco.s1]);
+
+// ---- com'e' in Modifiche
+await menu("Modifiche");
+await apriModifica("app.js");
+ver(diff.textContent.includes("Adesso è main.js.") && !diff.querySelector(".pd-annulla"), "del nome di prima si dice dov'e' finito", diff.textContent);
+PC.come["app.js"] = { ...comandi };
+pan.querySelector(".pp-ricarica").click();
+await finche(() => !elenco.querySelector('[title="app.js"]').textContent.includes("eliminato"));
+await apriModifica("main.js");
+ver(diff.textContent.includes("Prima era app.js") && !diff.querySelector(".pd-annulla"), "uno spostato dice com'era, e non offre «Annulla»: sarebbe perso", diff.textContent);
+ver(elenco.querySelector('[title="main.js"]').textContent.includes("spostato"), "e nell'elenco si legge", elenco.textContent);
+await apriModifica("app.js");
+ver(diff.textContent.includes("L'ha cambiato un comando") && !diff.querySelector(".pd-annulla"), "uno cambiato da un comando nemmeno", diff.textContent);
+await apriModifica("stile.css");
+ver(!!diff.querySelector(".pd-annulla"), "uno cambiato da Jack si'");
+let prima = chieste("differenze");
+nonSiSa();
+ver(await finche(() => chieste("differenze") > prima) && !diff.hidden, "un comando di cui non si sa niente: il confronto che leggi si rilegge, e resta li'");
+ver(!elenco.textContent.includes("Può mancare"), "di solito non manca niente", elenco.textContent);
+PC.mancano = true;
+nonSiSa();
+diff.querySelector(".pd-indietro").click();
+ver(await finche(() => elenco.textContent.includes("Può mancare qualche file cambiato da un comando.")), "se il PC non li ha potuti seguire tutti lo dice", elenco.textContent);
+PC.mod.s1 = [];
+nonSiSa();
+ver(await finche(() => elenco.textContent.includes("Nessuna modifica") && elenco.textContent.includes("Può mancare")), "anche quando l'elenco e' vuoto", elenco.textContent);
+PC.mancano = false;
+
+// ---- eri altrove mentre Jack lavorava: alla fine e' il PC a dire che cosa e' cambiato
+PC.mod.s1 = ["app.js", "main.js", "stile.css"];
+await menu("File");
+await finche(() => conto() === "3");
+await apriFile("stile.css");
+delete PC.disco.s1["stile.css"];
+PC.come["stile.css"] = { ...comandi, stato: "eliminato", sparito: true, quando: 9 };
+window.dispatchEvent(new Event("jack-seguita"));
+ver(await finche(() => statoFile().startsWith("Non c'è più")) && schede() === "stile.css! app.js" && casella.value === "body{}\n", "anche allora un file tolto da un comando resta nella sua scheda", [statoFile(), schede()]);
+delete PC.disco.s1["app.js"];
+PC.come["app.js"] = { stato: "eliminato", quando: 9 };
+window.dispatchEvent(new Event("jack-seguita"));
+ver(await finche(() => schede() === "stile.css!"), "uno eliminato da Jack si chiude: con «Annulla» torna", schede());
+PC.disco.s1["app.js"] = "uno\n";
+PC.come["app.js"] = {};
+
+// ---- un file nato senza che la pagina lo sappia: l'ha creato un tuo programma, o un'altra chat
+PC.disco.s1["risultato.csv"] = "x\n";
+PC.mod.s1 = ["app.js", "risultato.csv"];
+vista("codice").click();
+ver(await finche(() => albero().includes("risultato.csv")), "rientrando in File c'e'", albero());
+await pausa(600); // la rilettura per l'ultimo file cambiato arriva un attimo dopo: non e' di questo conto
+prima = chieste("modifiche");
+const letti = chieste("apri");
+vista("modifiche").click(); vista("codice").click();
+await pausa(600);
+ver(chieste("modifiche") - prima === 2 && chieste("apri") - letti === 1, "rientrarci costa una richiesta per l'elenco e una per il file davanti", [chieste("modifiche") - prima, chieste("apri") - letti]);
+prima = chieste("modifiche");
+PC.mod.s1 = [...PC.mod.s1, ...Array.from({ length: 60 }, (_, i) => "f" + i + ".txt")];
+comando(...PC.mod.s1.slice(2).map((p) => [p, "nato"]));
+ver(await finche(() => albero().includes("f59.txt")) && conto() === "62" && chieste("modifiche") - prima === 1, "sessanta file da un comando solo: una richiesta sola", [conto(), chieste("modifiche") - prima]);
+
+// ---- dal Terminale
+await menu("Terminale");
+PC.genera = () => { PC.mod.s1 = ["app.js"]; };
+pan.querySelector(".pt-riga input").value = "python pulisci.py";
+pan.querySelector(".pt-riga").requestSubmit();
+ver(await finche(() => conto() === "1"), "finito un tuo programma il numero delle modifiche si aggiorna", conto());
+PC.genera = null;
+
+// ---- una pagina nata da un comando non si apre da sola
+pan.querySelector(".pp-chiudi").click();
+comando(["bozza.html", "nato"]);
+await pausa(500);
+ver(pan.hidden && uno("#btn-pannello-pc").classList.contains("novita-file"), "col pannello chiuso resta il segno sul pulsante");
+
+// ---- dove l'elenco e' quello vero (qui non e' una tua cartella)
+await JackCode.apriHome();
+await menu("File");
+await nuovoFile("gioco.py");
+const qui = JackCode.stato().sessione.id;
+await finche(() => albero().includes("gioco.py"));
+PC.disco[qui]["punteggi.json"] = "1";
+nonSiSa();
+ver(await finche(() => albero().includes("punteggi.json")) && schede() === "gioco.py!", "un comando di cui non si sa niente: l'elenco si rilegge da solo", [albero(), schede()]);
+delete PC.disco[qui]["gioco.py"];
+nonSiSa();
+ver(await finche(() => statoFile().startsWith("Non c'è più") && !albero().includes("gioco.py")), "e anche il file davanti", [statoFile(), albero()]);
+S.arriva({ t: "pronto", in_corso: [], attese: [] });
+PC.disco[qui]["registro.txt"] = "1";
+S.arriva({ t: "risveglio", c: conversazioneAttivaId });
+ver(await finche(() => albero().includes("registro.txt")), "e quando finisce un programma che Jack aveva lasciato acceso", albero());
+'''
+
+GRUPPI = [("non salvati", NON_SALVATI), ("usate", USATE), ("anteprima", ANTEPRIMA), ("tastiera", TASTIERA), ("modifiche", MODIFICHE), ("numeri", NUMERI), ("spento", SPENTO), ("seguita", SEGUITA), ("posto", POSTO), ("annulla", ANNULLA), ("vecchi", VECCHI), ("esegui", ESEGUI), ("comandi", COMANDI)]
 ok = True
 for nome, scenari in GRUPPI:
     if len(sys.argv) > 1 and sys.argv[1] not in nome:

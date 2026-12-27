@@ -45,6 +45,7 @@ class Attivita:
         self.testo, self.tolti = "", 0          # «tolti»: caratteri dell'inizio gia' buttati
         self.indirizzo = ""                     # http://localhost:3000, se lo dice: il browser del pannello ci va da solo
         self.novita = threading.Condition()
+        self.cambia = pc_strumenti.DaUnComando(radice, comando, insieme.Chi(insieme.editor_di(chat)) if di == "utente" else insieme.ADESSO.get() or insieme.Chi(chat))
         ambiente = {**pc_strumenti.ambiente_dei_programmi(comando, radice), "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", "BROWSER": "none"}
         opzioni: dict = {}
         if os.name == "nt":
@@ -56,6 +57,7 @@ class Attivita:
             self.p = subprocess.Popen(comando, shell=True, cwd=str(radice), env=ambiente, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, bufsize=0, **opzioni)
         except OSError as exc:
+            self.cambia.fine(False)
             raise ErrorePC(f"Il comando non parte: {exc}") from None
         # Nel suo gruppo, come pc_strumenti.comando: fermandola si chiude anche quello che ha avviato.
         pc_strumenti._PROCESSI[self.p] = (pc_strumenti._in_gruppo(self.p) if os.name == "nt" else 0, segno or f"attivita-{self.n}")
@@ -74,6 +76,7 @@ class Attivita:
         if gruppo := pc_strumenti._PROCESSI.pop(self.p, (0, ""))[0]:
             import ctypes
             ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(gruppo))
+        self.cambia.fine(not self.fermata)   # prima di dire che ha finito: File e Modifiche si rileggono subito dopo. Fermato, la cartella puo' star sparendo (ferma_in)
         with self.novita:
             self.codice, self.fine = codice, time.time()
             self.novita.notify_all()

@@ -12,7 +12,7 @@ Eventi (campo "t", la chat in "c"):
 - reset  {g}: il testo scritto finora si cancella (Jack riparte)
 - stato  {d}: «Cerco sul web…»
 - schermo {d}: Jack ha cominciato a usare lo schermo di un PC, che si puo' guardare dal vivo (rotte_schermo.py)
-- file-pc, anteprima, editor, sezione, attivita {d}: il pannello di Jack Code (jackcode.js), come li riceve chi ha scritto. Non si
+- file-pc, comando-pc, anteprima, editor, sezione, attivita {d}: il pannello di Jack Code (jackcode.js), come li riceve chi ha scritto. Non si
          ricordano: chi arriva a meta' alla fine chiede al PC che cosa e' cambiato
 - fine   {nuova}: la risposta e' salvata (o fermata): chi mostra la chat la rilegge
 - lavora {c}: solo alla pagina che ha scritto, per il segno nel menu (stato-chat.js)
@@ -34,7 +34,7 @@ DURATA = 15 * 60  # poi la connessione si chiude e la pagina si ricollega da sol
 MAX_PAGINE = 12  # pagine aperte per utente: oltre, si stacca la piu' vecchia
 CODA = 400  # eventi in attesa per pagina: una pagina che non legge piu' viene staccata (ricollegandosi si rimette in pari)
 MAX_PASSI = 40
-DEL_PANNELLO = ("file-pc", "anteprima", "editor", "sezione", "attivita")
+DEL_PANNELLO = ("file-pc", "comando-pc", "anteprima", "editor", "sezione", "attivita")
 
 
 class Pagina:

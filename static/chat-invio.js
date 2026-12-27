@@ -1294,6 +1294,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-file", { detail: e.d })); // Jack Code: un file cambiato
     } else if (e.t === "file-pc") {
       window.dispatchEvent(new CustomEvent("jack-file-pc", { detail: e.d })); // Jack Code su un PC
+    } else if (e.t === "comando-pc") {
+      window.dispatchEvent(new CustomEvent("jack-comando-pc", { detail: e.d })); // e' finito un comando: i file che ha cambiato
     } else if (e.t === "anteprima") {
       window.dispatchEvent(new CustomEvent("jack-anteprima", { detail: e.d })); // apri una pagina nell'anteprima
     } else if (e.t === "editor") {

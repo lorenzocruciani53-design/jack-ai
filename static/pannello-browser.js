@@ -308,7 +308,7 @@ window.PannelloCode = (function () {
         if (!d.accesa && !d.testo) {
           t.n = 0;
           if (d.fermata) scriviT(t, "info", "Fermato."); else if (d.codice) scriviT(t, "errore", `Finito con codice ${d.codice}.`);
-          caricaAttivita();
+          window.dispatchEvent(new Event("jack-attivita")); // lo sanno le Attivita', e anche File e Modifiche (jackcode.js): puo' aver cambiato dei file
         }
       }
       disegnaT();

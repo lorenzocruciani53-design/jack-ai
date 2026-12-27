@@ -6215,6 +6215,9 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     esito = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], azione, {**base, **a})
     if not esito.get("ok"):
         return _errore_file(esito, esito.get("errore"))
+    if nome == "esegui_comando" and esito.get("cambiati") != [] and not esito.get("accesa"):
+        # I file che ha cambiato, per File e Modifiche. None: non si sa (un Jack sul PC di prima non lo dice), e la pagina rilegge.
+        _evento("comando-pc", json.dumps({"cambiati": esito.get("cambiati")}, ensure_ascii=False))
     if azione == "attivita_avvia":
         _evento("attivita", json.dumps({"numero": esito.get("n")}))
         if esito.get("accesa"):
