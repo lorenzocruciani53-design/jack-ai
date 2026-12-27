@@ -1036,17 +1036,35 @@ def _programma(e: dict, qui: str = "") -> dict:
 
 
 # «Il download dovrebbe iniziare automaticamente», «Downloading VLC…», «Thank you for downloading»: il file arriva da solo, qualche secondo dopo che la pagina si e' aperta (firefox.com, 27/12/2026).
-_PARTE_DA_SE = re.compile(r"\b(?:il |lo |your |the )?(?:download|scaricamento)\b[^.!?\n]{0,24}\b(?:dovrebbe|sta per|partira|iniziera|comincera|e (?:iniziato|partito|in corso)|should|will|is about to|has (?:started|begun)|is starting|starts?) ?\w*[^.!?\n]{0,40}|"
-                          r"\bse il download non\b|\bif (?:your|the) download (?:does|did|has|is)(?: not|n.?t)\b|\b(?:grazie per aver scaricato|thank(?:s| you) for (?:downloading|installing))\b|^downloading \S", re.I | re.M)
+# Non basta che ci siano le due parole: «Download the app and start chatting», «Il download partira' quando premi «Scarica»» non lo dicono (27/12/2026).
+_IL_DOWNLOAD = r"(?:(?:il|lo|la|your|the|this|votre|le|ihr|der|tu|su|seu|o) )?(?:tuo )?(?:download|scaricamento|telechargement|descarga|file)"
+_DA_SOLO = r"(?:automatic\w*|automatisch|automatiquement|da sol[oa]|da se|a breve|fra|tra|entro|subito|adesso|in (?:pochi|qualche|\d+|a few|few|a moment|just|kurze|breve|unos|quelques)|shortly|soon|momentarily|immediately|now|en breve|sous peu|dans|em breve|any (?:second|moment)|within)"
+_LO_DICE = re.compile(rf"\b{_IL_DOWNLOAD} (?:(?:dovrebbe|should|sta per|is about to|va|devrait|wird|debe|deberia|deve) (?:\w+ )?(?:inizi\w+|part\w+|comincia\w*|avvia\w*|start|begin|commence\w*|demarr\w*|gestartet|beginnen|starten|comenzar|empezar|iniciar|comecar)"
+                      rf"|(?:is|sta) (?:now )?(?:starting|beginning|on its way|in progress|partendo|iniziando)|si sta (?:ora )?scaricando|(?:has|ha) (?:now )?(?:started|begun|comenzado|empezado)|e (?:gia )?(?:iniziato|partito|cominciato|in corso)|a commence|hat begonnen|comecou"
+                      rf"|(?:will|shall)(?: now)? (?:start|begin|be ready|commence|launch)\b(?=[^.!?\n]{{0,24}}\b{_DA_SOLO}\b|\W*$)|(?:partira|iniziera|comincera|si avviera|parte|inizia|commencera|debutera|demarrera|beginnt|startet|comenzara|empezara|iniciara|comecara)\b(?=[^.!?\n]{{0,24}}\b{_DA_SOLO}\b))", re.I)
+_SE_NON_PARTE = re.compile(r"\bse (?:il|lo) (?:tuo )?(?:download|scaricamento) non (?:parte|inizia|comincia|si avvia|dovesse|e (?:partito|iniziato))|\bif (?:your|the) download (?:does|did|has|is)(?: not|n.?t) (?:start|begin|begun|automatically|working)|\b(?:grazie per (?:aver scaricato|il download)|thank(?:s| you) for downloading)\b|"
+                           r"^(?:download|scaricamento) in corso\b|^downloading (?!and\b|the\b)(?:\S+ ){0,4}\S*(?:\.{3}|…)$", re.I)
+_PRIMA_TOCCA_A_LUI = re.compile(r"\b(?:clic\w*|click\w*|prem\w*|press\w*|tocc\w*|tap|hit|accett\w*|accept\w*|agree\w*|scegli\w*|selezion\w*|choos\w*|select\w*|once|after|when|before|until|prima|dopo|quando|appena|finche|una volta)\b", re.I)
 
 
 def _senza_accenti(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
 
 
+def parte_da_se(testo: str) -> bool:
+    """La pagina scrive che il file arriva senza premere niente?"""
+    for frase in re.split(r"(?<=[^.])[.!?](?=\s|$)|\n+", _senza_accenti(testo).replace("…", "...").replace("\u2019", "'")):
+        frase = " ".join(frase.split())
+        if _SE_NON_PARTE.search(frase + "..." if re.match(r"(?i)downloading \S.*\.\.$", frase) else frase):
+            return True
+        if (m := _LO_DICE.search(frase)) and not _PRIMA_TOCCA_A_LUI.search(frase[:m.start()]) and not re.search(r"(?i)\b(?:quando|dopo|una volta|appena|once|after|when|as soon as|if you)\b", frase[m.end():]):
+            return True
+    return False
+
+
 def _parte_da_se(b, m: dict, dati: dict) -> bool:
     try:
-        return bool(_PARTE_DA_SE.search(_senza_accenti(f"{dati.get('titolo') or ''}\n{b._testo_pagina(m)[:5000]}")))
+        return parte_da_se(f"{dati.get('titolo') or ''}\n{b._testo_pagina(m)[:5000]}")
     except b.ErroreBrowser:
         return False
 

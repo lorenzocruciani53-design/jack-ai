@@ -145,7 +145,16 @@ _DA_SCARICARE = {
     "malwarebytes": ("Malwarebytes", "https://www.malwarebytes.com/mwb-download"), "ccleaner": ("CCleaner", "https://www.ccleaner.com/it-it/ccleaner/download"), "java": ("Java", "https://www.java.com/it/download/"),
     "python": ("Python", "https://www.python.org/downloads/"), "node(?:[. ]?js)?": ("Node.js", "https://nodejs.org/en/download"), "git": ("Git", "https://git-scm.com/downloads"), "(?:vs ?code|visual studio code)": ("Visual Studio Code", "https://code.visualstudio.com/download"),
     "notepad(?: ?\\+\\+| plus plus)": ("Notepad++", "https://notepad-plus-plus.org/downloads/"), "postman": ("Postman", "https://www.postman.com/downloads/"), "arduino(?: ide)?": ("Arduino", "https://www.arduino.cc/en/software/"),
-    "claude(?: desktop)?": ("Claude", "https://claude.ai/download"),
+    "claude(?: desktop)?": ("Claude", "https://claude.ai/download"), "chat ?gpt": ("ChatGPT", "https://chatgpt.com/download"), "cursor": ("Cursor", "https://cursor.com/download"),
+    "android studio": ("Android Studio", "https://developer.android.com/studio"), "docker(?: desktop)?": ("Docker", "https://www.docker.com/products/docker-desktop/"), "github desktop": ("GitHub Desktop", "https://desktop.github.com/download/"),
+    "davinci(?: resolve)?": ("DaVinci Resolve", "https://www.blackmagicdesign.com/products/davinciresolve"), "(?:adobe )?photoshop": ("Photoshop", "https://www.adobe.com/it/products/photoshop.html"), "capcut": ("CapCut", "https://www.capcut.com/it-it/tools/desktop-video-editor"),
+    "shotcut": ("Shotcut", "https://shotcut.org/download/"), "kdenlive": ("Kdenlive", "https://kdenlive.org/it/download/"), "krita": ("Krita", "https://krita.org/it/download/"), "paint\\.net": ("Paint.NET", "https://paint.net/download.html"),
+    "pdf ?24(?: creator)?": ("PDF24", "https://tools.pdf24.org/it/creator"), "calibre": ("Calibre", "https://calibre-ebook.com/it/download"), "slack": ("Slack", "https://slack.com/downloads"), "notion": ("Notion", "https://www.notion.com/desktop"),
+    "(?<!['’])(?:microsoft )?(?:office|word|excel|powerpoint|365)(?=\\W*$|\\s+(?:su|sul|per|nel|gratis)\\b)": ("Microsoft Office", "https://www.microsoft.com/it-it/microsoft-365/download-office"), "onedrive": ("OneDrive", "https://www.microsoft.com/it-it/microsoft-365/onedrive/download"),
+    "bitwarden": ("Bitwarden", "https://bitwarden.com/download/"), "filezilla": ("FileZilla", "https://filezilla-project.org/download.php?type=client"), "winscp": ("WinSCP", "https://winscp.net/eng/download.php"), "virtual ?box": ("VirtualBox", "https://www.virtualbox.org/wiki/Downloads"),
+    "battle\\.?net": ("Battle.net", "https://download.battle.net/it-it/desktop"), "ea app": ("EA app", "https://www.ea.com/it/ea-app"), "gog galaxy": ("GOG Galaxy", "https://www.gog.com/galaxy"), "ubisoft connect": ("Ubisoft Connect", "https://www.ubisoft.com/it-it/ubisoft-connect"),
+    "(?:la )?nvidia app": ("NVIDIA", "https://www.nvidia.com/it-it/software/nvidia-app/"), "raspberry pi imager": ("Raspberry Pi", "https://www.raspberrypi.com/software/"), "(?:balena ?)?etcher": ("Etcher", "https://etcher.io/"), "irfanview": ("IrfanView", "https://www.irfanview.com/"),
+    "sublime(?: text)?": ("Sublime Text", "https://www.sublimetext.com/download"), "pycharm": ("PyCharm", "https://www.jetbrains.com/pycharm/download/"), "proton ?vpn": ("Proton VPN", "https://protonvpn.com/it/download"),
 }
 _UN_PROGRAMMA = re.compile(r"(?i)\b(?:scaric\w*|install\w*|download(?:ing)?)\s+(?:(?:il|lo|la|un|una|the)\s+|l['’]\s*)?(?:(?:programma|browser|app|applicazione|software|gioco)\s+(?:(?:di|per|del|della|of)\s+|d['’])?)?(?=\S)")
 
@@ -155,7 +164,7 @@ def da_scaricare(testo) -> tuple[str, str] | None:
     t = str(testo or "")
     for m in _UN_PROGRAMMA.finditer(t):
         for modi, (nome, url) in _DA_SCARICARE.items():
-            if re.match(rf"(?i)(?:{modi})(?![\w+-]|\.\w)", t[m.end():]):
+            if re.compile(rf"(?i)(?:{modi})(?![\w+-]|\.[a-z])").match(t, m.end()):   # «l'excel delle spese» e' un file suo, «Excel» un programma
                 return nome, url
     return None
 
@@ -540,7 +549,7 @@ STRADE = (
            r"(?:contattaci|contatti|contatta(?: .{2,20})?|contact(?: us| support)?|chatta con (?:noi|un operatore)|chat(?: .{2,14})?|parla con .{2,20}|chiamaci|scrivici|invia (?:una )?richiesta|contacto|nous contacter|kontakt|contato)",
            r"(?:centro |vai all'?)?(?:assistenza|aiuto|supporto)(?: (?:clienti|e .{3,14}))?|(?:serve|hai bisogno di) aiuto.{0,3}|help(?: cent(?:er|re))?|(?:customer )?(?:support|service)|servizio clienti|ayuda|aide|hilfe|ajuda|faq", accesso=False),
     Strada("carrello", r"\b(?:carrello|cart|basket|carrito|panier|warenkorb|carrinho)\b", r"(?:aggiungi al |vai al |il mio |go to |view |add to )?(?:carrello|cart|basket|carrito|panier|warenkorb|carrinho)(?: .{1,14})?", accesso=False),
-    Strada("scaricare", r"\b(?:scaric\w+|install(?:a\w*|i|o|ing)?|download|descargar|telecharger|herunterladen|baixar)\b", r"(?:scarica|downloads?|descargar|telecharger|herunterladen|baixar|installa(?! app)|install|aggiungi a chrome|add to chrome|ottieni(?: l'app)?|get (?:the )?app)(?: .{2,30})?", r"(?:scarica(?:menti)?|app|installa app)(?: .{2,14})?", accesso=False),
+    Strada("scaricare", r"\b(?:scaric\w+|install(?:a\w*|i|o|ing)?|download|descargar|telecharger|herunterladen|baixar)\b", r"(?:scarica|downloads?|descargar|telecharger|herunterladen|baixar|installa(?! app)|install|aggiungi a chrome|add to chrome|ottieni(?: l'app)?|get (?:the )?app)(?: .{2,50})?|(?:(?:get it (?:on|from)|available on(?: the)?|disponibile (?:su|nel|sul)|ora su) )?(?:google play|(?:mac )?app store|microsoft store)", r"(?:scarica(?:menti)?|app|installa app)(?: .{2,14})?", accesso=False),
     Strada("prenotazioni", rf"\b{_GIA_PRESA}",
            r"(?:disdici|annulla|cancella|modifica|sposta|cambia|gestisci|rimanda|cancel|manage|change|modify)(?: (?:e|o|/) (?:disdici|annulla|cancella|modifica|sposta|gestisci))?(?: (?:la |il |l'|le |i |un |una |your |my |the )?(?:tua |tue |tuo |tuoi |mia |mie )?(?:prenotazion[ei]|appuntament[oi]|visit[ae]|viaggi[oi]?|vol[oi]|bigliett[oi]|soggiorn[oi]|bookings?|reservations?|trips?|appointments?|flights?))(?: .{2,24})?",
            r"(?:(?:le|i) (?:mie|tue|miei|tuoi) |my |your )?(?:prenotazioni|appuntamenti|viaggi|visite|biglietti|soggiorni|bookings|reservations|trips|appointments)(?: (?:e|&|and) .{3,20})?|(?:recupera|cerca|trova|vedi|visualizza)(?: (?:la |il |le )?(?:tua |tuo |tue |mia )?)(?:prenotazion[ei]|appuntament[oi]|visit[ae])(?: .{2,20})?", _ACCOUNT, delicata=True),
