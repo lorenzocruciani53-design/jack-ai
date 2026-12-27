@@ -281,6 +281,7 @@ _DEI_COOKIE = re.compile(r"\b(?:accett\w*|accept\w*|agree|consent\w*|acconsent\w
 _IDENTITA = {"spid": re.compile(r"\bspid\b"), "cie": re.compile(r"\bcie\b|carta d'?identita elettronica"), "cns": re.compile(r"\bcns\b|carta nazionale (?:dei )?servizi"), "eidas": re.compile(r"\beidas\b"), "altro": re.compile(r"^(?:credenziali|fisconline|entratel)\b")}
 _CHI_DA_LO_SPID = re.compile(r"\b(?:poste ?id|poste ?italiane|aruba|infocert|intesi|lepida|namirial|sielte|spid ?italia|register|tim|teamsystem|etna ?id|infocamere)\b")
 _VUOLE_UN_FILE = re.compile(r"\b(?:scaric\w*|download\w*|install\w*|esport\w*|export\w*|stamp\w*|salvare|avere|prendere|ottenere|descarg\w*|telecharg\w*|herunterlad\w*|baixar)\b")
+_DA_SCEGLIERE = re.compile(r"(?:cambi|modific|scegl|sceg|selezion|choose|change|select|switch|elegir|choisir|changer|andern|wahlen)\w*\b", _I)
 _ENTRA_CON = re.compile(r"\b(?:entra|accedi|login|autenticati|prosegui) con\b")
 _DI_QUALE = re.compile(r"\b(?:codice|numero|n|nr|id|targa|pratica|pnr|code|number|tracking|codigo|numer[oe]|nummer)\b")
 _DOPO_IL_CAMPO = re.compile(r"^(?:cerca|trova|segui|traccia|verifica|controlla|calcola|vai|ok|search|track|find|go|check|→|›|>)(?: .{2,24})?$|^icona di ricerca$")
@@ -435,6 +436,7 @@ class Passo:
     arriva: bool = False     # con questo si e' arrivati a quello che voleva
     tentativo: bool = False
     robot: bool = False      # si cerchia il riquadro del «non sono un robot», che da qui non si legge
+    di_mezzo: bool = False   # apre solo la strada (il menu dell'account): quello che compare dopo non e' una conferma
     url: str = ""
 
     @property
@@ -645,6 +647,11 @@ def _radici(testo: str) -> tuple[set[str], set[str]]:
 _DEBOLI = set("notizia notizie articolo articoli informazione informazioni info dettaglio dettagli elenco lista news information details list noticias informacion nouvelles informations nachrichten informationen informacoes".split())
 
 
+def _stesso_verbo(verbi: set[str], fa: set[str]) -> bool:
+    """«scaricare» e «Scarica»."""
+    return any(a[:5] == b[:5] or len(min(a, b, key=len)) == 4 and a[:4] == b[:4] for a in verbi for b in fa)
+
+
 def _vuole(obiettivo: str) -> tuple[set[str], set[str]]:
     """Le parole che contano di quello che vuole."""
     cose, verbi = _radici(" ".join(p for p in re.findall(r"[^\W_]+", piano(obiettivo)) if p not in _DEBOLI))
@@ -678,11 +685,22 @@ def somiglia(obiettivo: str, v: dict) -> float:
         if not comuni:
             continue
         estranee = len(sue) - len(comuni)
-        punti = (len(comuni) + .5 * bool(verbi & fa)) / (len(cose) + (.5 if verbi and fa else 0)) - .25 * max(0, estranee)
+        punti = (len(comuni) + .5 * _stesso_verbo(verbi, fa)) / (len(cose) + (.5 if verbi and fa else 0)) - .25 * max(0, estranee)
         if numeri and (suoi := set(re.findall(r"\d+", nome))):   # «la Lago 43», e non la 41
             punti += .2 if numeri & suoi else -.5
         meglio = max(meglio, punti)
     return meglio
+
+
+def nella_riga(obiettivo: str, v: dict) -> float:
+    """Quanto lo dice insieme alla riga dove sta: «Scarica» accanto a «Fattura di marzo». Qui le parole in piu' non contano."""
+    if not v.get("g"):
+        return somiglia(obiettivo, v)
+    (cose, verbi), tutto = _vuole(obiettivo), f"{v['g']} {v.get('n') or ''} {v.get('l') or ''}"
+    sue, fa = _radici(tutto)
+    comuni = {c for c in cose if any(c == s or min(len(c), len(s)) >= 5 and c[:5] == s[:5] for s in sue)}
+    numeri, suoi = set(re.findall(r"\d+", piano(obiettivo))), set(re.findall(r"\d+", tutto))
+    return (len(comuni) + .5 * _stesso_verbo(verbi, fa)) / (len(cose) + (.5 if verbi and fa else 0) or 1) + (0 if not numeri or not suoi else .2 if numeri & suoi else -.5)
 
 
 # ------------------------------------------------------------------ la guida
@@ -1032,8 +1050,10 @@ class Guida:
             meglio = max(punti := [somiglia(self.obiettivo, v) for _n, v in trovati])   # «Tema chiaro» e «Tema scuro»: quello che ha detto lui
             trovati = [x for x, p in zip(trovati, punti) if p >= meglio - .05]
             uguali = {tuple(nomi(v)[:1]) for _n, v in trovati}
-            if len(uguali) == 1 and len({v.get("g") or "" for _n, v in trovati}) > 1:
-                return None
+            if len(uguali) == 1 and len({v.get("g") or "" for _n, v in trovati}) > 1:   # «Prenota appuntamento» in tre riquadri: quello che si chiama «Carta d'identita'»
+                righe = [nella_riga(self.obiettivo, v) for _n, v in trovati]
+                alta, *altre = sorted(righe, reverse=True)
+                return trovati[righe.index(alta)] if alta >= .6 and altre[0] <= alta - .2 else None
             trovati = sorted(trovati, key=lambda x: (x[1].get("dove") == "più giù", min(len(n) for n in nomi(x[1]) or [""]), "in alto" not in str(x[1].get("dove"))))
         return trovati[0] if trovati else None
 
@@ -1073,7 +1093,7 @@ class Guida:
     def dal_nome(self, vista: Vista) -> tuple[int, dict] | None:
         """La cosa che si chiama proprio come quello che si cerca: «vedere le bollette» → «Bollette»."""
         punti = [(somiglia(self.obiettivo, v), n, v) for n, v in vista.voci if self._buona(n, v, vista) and not self._gia_premuta(v)]
-        punti = [x for x in punti if x[0] >= .75]
+        punti = [x for x in punti if x[0] >= .75] or [(p, n, v) for x, n, v in punti if v.get("g") and (x > 0 or _stesso_verbo(_vuole(self.obiettivo)[1], _radici(letto(v) or v.get("n"))[1])) and (p := nella_riga(self.obiettivo, v)) >= .75]   # «Scarica» nella riga «Fattura di marzo»
         if not punti:
             return None
         meglio = max(x[0] for x in punti)
@@ -1129,7 +1149,9 @@ class Guida:
             if campo := next(((n, v) for n, v, q in self._campi(vista) if q == "cerca"), None):
                 return [self.su(*campo, "cerca", valore=cerca["che"].strip(" .?!"), invio=True, motivo=self.d("invio"))]
         if strada:
-            return [self.su(*strada[:2], "strada")]
+            p = self.su(*strada[:2], "strada")
+            p.di_mezzo = True
+            return [p]
         if self.strada and self.strada.nome == "entrare" and (entra := self.fuori(vista)):
             return [self.su(*entra, "accedi")]
         for i, nome in enumerate(self.suggeriti):
@@ -1408,10 +1430,10 @@ class Guida:
         """La conferma si legge nella pagina, o quello che voleva vedere e' davanti."""
         ultimo = self.fatti[-1] if len(self.fatti) > self.da_qui else None
         righe = [r for c in [*(cambi or []), *(f"«{a}»" for a in vista.avvisi)] for r in re.findall(r"«([^«»]{4,200})»", c)]
-        if ultimo and ultimo.cosa in ("manda", "ai", "strada", "robot") and not ultimo.tentativo:
+        if ultimo and ultimo.cosa in ("manda", "ai", "strada", "robot") and not ultimo.tentativo and not ultimo.di_mezzo:
             for riga in righe:
                 p = piano(riga)
-                if _RIUSCITO.search(p) and not _ERRORE.search(p) and not (_SOLO_UN_CODICE.search(p) and not (self.strada and self.strada.nome == "password dimenticata")):
+                if _RIUSCITO.search(p) and "?" not in riga and not _ERRORE.search(p) and not (_SOLO_UN_CODICE.search(p) and not (self.strada and self.strada.nome == "password dimenticata")):
                     return self.bene(self.dice("sito dice", corto(riga, 90).rstrip(" .")))
         if self.strada and self.strada.nome == "entrare":
             if self.entrato:
@@ -1434,7 +1456,7 @@ class Guida:
 
     def _era_quello(self, p: Passo, vista: Vista) -> bool:
         """Ha premuto proprio quello che cercava («Tema scuro»), e la pagina e' la stessa senza niente di nuovo da scegliere o da riempire: e' fatta. Senza questa regola su YouTube l'AI rimetteva il tema chiaro."""
-        if vista.url != p.url or vista.davanti or somiglia(self.obiettivo, {"n": p.nome}) < .75:
+        if vista.url != p.url or vista.davanti or somiglia(self.obiettivo, {"n": p.nome}) < .75 or _DA_SCEGLIERE.match(self.obiettivo) or {"chiuso", "aperto"} & set(_stati(self.vista.di(p.numero))):   # «cambiare la lingua»: premere «Lingua: Italiano» non basta
             return False
         prima = {x for _n, v in self.vista.voci for x in nomi(v)}
         nuove = [v for _n, v in vista.voci if si_puo(v) and not prima & set(nomi(v))]

@@ -84,6 +84,14 @@ async def prove():
         await s.valuta("document.querySelector('.accordion button').setAttribute('aria-expanded', 'true'); document.querySelector('.accordion-panel').classList.remove('chiuso')")
         com_e = await s.valuta(f"(() => {{ const J = {pc_pagina.IN_PAGINA}; return J.chiusi().map((x) => x[0]); }})()")
         ver("Chiedi il reso" not in com_e and "Conti" in com_e, "aperto il menu, la sua voce non è più nascosta", com_e)
+        # La X dell'avviso dei cookie, quando e' il sito a dire che chiudendo restano solo quelli tecnici.
+        for frase, preme in (("Il portale usa cookie tecnici e, col tuo consenso, di profilazione. Chiudendo il banner, verranno utilizzati solo i cookie tecnici necessari alla navigazione.", True),
+                             ("Usiamo i cookie. Clicca sulla X in alto per continuare senza accettare.", True), ("By closing this banner only essential cookies are used.", True),
+                             ("Questo sito usa cookie. Chiudendo questo banner, scorrendo la pagina o cliccando su un elemento acconsenti all'uso di tutti i cookie, anche non necessari.", False), ("Questo sito usa i cookie per darti il meglio.", False),
+                             ("Iscriviti alla newsletter: chiudendo perdi lo sconto.", False)):
+            await s.valuta(f"document.body.innerHTML = `<div class='banner' style='position: fixed; bottom: 0'><p>${{{frase!r}}}</p><button>Accetta tutti</button><button>Impostazioni</button><button aria-label='Chiudi' onclick='window.premuto = 1; this.closest(\"div\").remove()'>×</button></div>`; window.premuto = 0")
+            detto = await s.valuta(pc_pagina.chiama("cookie"))
+            ver(bool(await s.valuta("window.premuto")) == preme and bool(detto) == preme, ("la X vuol dire no: " if preme else "la X non vuol dire no: ") + frase[:60], detto)
         await s.valuta("""document.body.innerHTML = Array.from({length: 1500}, (_, i) => `<div class="blocco"><button aria-expanded="false">Apri ${i}</button><ul class="via menu"><li><a href="#${i}">Voce ${i}</a></li></ul></div>`).join('')""")
         quanto = await s.valuta(f"(() => {{ const J = {pc_pagina.IN_PAGINA}, t = performance.now(), n = J.chiusi().length; return [n, performance.now() - t]; }})()")
         ver(quanto[0] == 200 and quanto[1] < 1500, "una pagina con 1.500 menu: se ne leggono 200, in un attimo", quanto)

@@ -190,6 +190,10 @@ class Strada:
 _CAMBIA = r"(?:cambia|cambiare|modifica|aggiorna|gestisci|imposta|change|update|edit|manage|cambiar|modificar|modifier|changer|andern|bearbeiten|alterar|editar)"
 _AGGIUNGI = r"(?:aggiungi|nuov[oa]|add|new|inserisci|agregar|anadir|ajouter|hinzufugen|adicionar)"
 _CREA = r"(?:crea(?:re)?|nuov[oa]|genera(?:te)?|new|create|add|aggiungi|generer|creer|erstellen|criar|crear|nueva?)"
+# «Prenotare la carta d'identita'» sul sito del Comune finiva nella strada dei pagamenti (27/12/2026).
+_NON_PER_PAGARE = (r" (?:d'? ?|di |dell[ao'] ?|del |dei |delle )?(?:identita|imbarco|soggiorno|circolazione|docente|cultura|giovani|servizi|merito|studente|esercito|credito cooperativo|regione|stagionale)\b| (?:fedelta|geografica|sanitaria|acquisti|intestata|regalo|igienica|verde|vantaggi|"
+                   r"soci[oa]?|punti|studenti|giovani|famiglia|dedicata|elettronica|nazionale|europea|bianca|stagnella|forno|da parati|velina|sim)\b")
+
 STRADE = (
     Strada("password dimenticata", r"(?:dimenticat|non (?:mi )?ricord|pers[oa]|recuper|reimpost|resett|forgot|reset|olvid|oubli|vergess|esquec).{0,30}(?:password|contrasena|mot de passe|passwort|senha)|(?:password|contrasena|passwort|senha).{0,20}(?:dimenticat|persa|forgot|olvidad|vergess)",
            r"(?:hai |ho )?(?:dimenticat[oa]|scordat[oa]|smarrit[oa]).{0,24}|password dimenticata.{0,3}|recupera(?: la)? password|reimposta(?: la)? password|non ricordi.{0,24}|(?:i )?forgot(?: (?:your|my))? (?:password|details).{0,3}|forgot.{0,14}|"
@@ -214,7 +218,7 @@ STRADE = (
     Strada("disdici abbonamento", r"\bdisd(?:ire|ico|irl[aoei]|etta|ici)\b(?!.{0,16}\b(?:prenotazion|appuntament|ordin|visit|volo|hotel|camera|viaggi|corso|lezion|incontr|riunion|booking|appointment))|(?:disdi|annull|cancell|termin|interromp|sospend|disattiv|cancel|stop|unsubscrib|resili|kundig)\w*.{0,34}\b(?:abbonament\w*|rinnovo|piano|prova gratuita|prime|subscription|membership|plan|trial|suscripcion|abonnement|abo|assinatura)\b",
            r"(?:disdici|annulla|cancella|termina|interrompi|disattiva|cancel|end|stop)(?: (?:l'?|il |la |your |my |the |mio |tuo )*)?(?:abbonamento|iscrizione|piano|rinnovo(?: automatico)?|subscription|membership|plan|trial|prova.{0,14}|auto-?renew\w*|prime).{0,24}|disdici|cancel",
            _PIANO, _PAGAMENTI, _IMPOSTAZIONI, _ACCOUNT, delicata=True),
-    Strada("metodo di pagamento", r"(?:metod\w* di pagamento|carta di credito|\bcarta\b|payment method|credit card|\bcard\b|iban|metodo de pago|moyen de paiement|zahlungs\w+)",
+    Strada("metodo di pagamento", rf"(?:metod\w* di pagamento|carta di credito|\bcarta\b(?!{_NON_PER_PAGARE})|payment method|credit card|(?<!identity )(?<!id )(?<!sim )(?<!gift )(?<!boarding )(?<!loyalty )(?<!business )\bcard\b|iban|metodo de pago|moyen de paiement|zahlungs\w+)",
            rf"(?:{_AGGIUNGI}|{_CAMBIA})(?: (?:un |una |a |the |il |la |tuo |your )*)?(?:metodo(?: di pagamento)?|carta(?: .{{2,20}})?|payment method|(?:credit |debit )?card|payment)", _PAGAMENTI, _PIANO, _IMPOSTAZIONI, _ACCOUNT),
     Strada("fatture", r"\b(?:fattur\w+|bollett\w+|ricevut\w+|invoices?|receipts?|bills?|facturas?|factures?|rechnung\w*|faturas?)\b",
            r"(?:le (?:mie|tue) |i (?:miei|tuoi) |my |your |vedi (?:le |tutte le )?|vai alle )?(?:fatture|bollette|ricevute|bollette e pagamenti|fatture e pagamenti|invoices|receipts|bills|billing history|payment history|documenti(?: fiscali)?|storico (?:pagamenti|fatture|bollette)|"

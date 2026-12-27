@@ -606,6 +606,16 @@ _BASE_JS = r"""(() => {
         }
       }
     }
+    // «Chiudendo il banner restano solo i cookie tecnici»: la X vuol dire no, ed e' il sito a dirlo (Comune di Milano). Nei vecchi avvisi chiudere vuol dire si': quelli restano li'.
+    ogni(document, (el) => {
+      if (globalThis.__jackX || !el.matches("button,a,[role=button]") || !/^(?:x|×|✕|✖|(?:chiudi|close|cerrar|fermer|schließen|fechar)(?: .{0,30})?)$/i.test(piano(attr(el, "aria-label") || el.innerText || el.title)) || !siVede(el)) return;
+      for (let e = su(el), i = 0; e && e !== document.body && i < 8; e = su(e), i++) {
+        const frasi = (e.innerText || "").slice(0, 3000).split(/(?<=[.!?])\s+|\n/).filter((f) => /\b(?:chiud\w+|clos(?:e|ing)|(?:sulla|la|su) ["«“]?[x×✕]\b)/i.test(f));
+        if (parla(e) && frasi.some((f) => /tecnic|necessar|senza (?:accettare|cookie|altri|tracciament)|in assenza di|rifiut|without accepting|essential/i.test(f)) && !frasi.some((f) => /acconsent|accett(?:i|a|erai|ate)\b|presti|agree|you accept|you consent/i.test(f))) { globalThis.__jackX = el; return; }
+      }
+    });
+    const x = globalThis.__jackX; globalThis.__jackX = null;
+    if (x) { globalThis.__jackNo = new WeakRef(x); x.click(); return piano(attr(x, "aria-label") || x.innerText || x.title); }
     return "";
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)

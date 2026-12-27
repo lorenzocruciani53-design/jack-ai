@@ -503,6 +503,25 @@ ver([(r := G.chiede(x)) and (r.obiettivo, r.url) for x in ("dove clicco per vede
     [("vedere i piani", "https://www.spotify.com/it/premium/"), ("cambiare la password", "https://www.spotify.com/it/account/overview/"), ("affittare casa mia", "https://airbnb.it"), ("cambiare la password", "https://www.netflix.com/")],
     "i prezzi non portano alla pagina dell'account, e «casa mia» resta «mia»", [(r := G.chiede(x)) and (r.obiettivo, r.url) for x in ("dove clicco per vedere i piani di Spotify?", "dove clicco per cambiare la password di Spotify?", "guidami ad affittare casa mia su airbnb.it", "dove clicco per cambiare la password del mio Netflix?")])
 
+# «Prenota appuntamento» in tre riquadri: quello del riquadro giusto. E «Scarica» nella riga che ha detto lui.
+COMUNE = {"casa": {"titolo": "Comune", "voci": [link("Accedi al Fascicolo del Cittadino", dove="in alto a destra"), link("Carta d'identità"), link("Accedi", g="Fascicolo del Cittadino Accedi"), link("Prenota appuntamento", g="Carta d'identità Prenota appuntamento"),
+                                                link("Prenota appuntamento", g="Cambio di residenza Prenota appuntamento")], "va": {}}}
+s, fine = prova(COMUNE, "casa", "prenotare la carta d'identità", utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Prenota appuntamento»"] and s.visti[0]["numero"] == 4 and "Carta d'identità" in s.visti[0]["perche"] and not s.chieste, "la carta d'identità non è una carta per pagare, e fra i «Prenota» si sceglie quello del suo riquadro", s.visti)
+ver([(x := G.strade.strada(t)) and x.nome for t in ("rinnovare la carta d'identità", "la carta d'imbarco", "attivare la carta fedeltà", "cambiare la carta di credito", "aggiungere una carta", "bloccare la carta")] ==
+    [None, "check-in", None, "metodo di pagamento", "metodo di pagamento", "metodo di pagamento"], "non tutte le carte servono a pagare", [(x := G.strade.strada(t)) and x.nome for t in ("rinnovare la carta d'identità", "la carta d'imbarco", "attivare la carta fedeltà")])
+s, fine = prova(NEGOZIO, "fatture", "scaricare la fattura di marzo", utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Scarica»"] and s.visti[0]["numero"] == 1 and not s.chieste, "«Scarica» nella riga della fattura di marzo, e non in quella di aprile", s.visti)
+s, fine = prova(NEGOZIO, "fatture", "scaricare una fattura", [scegli("Scarica")], utente={1: CHIUDI})
+ver(len(s.chieste) == 1, "se non ha detto quale, non si tira a indovinare", (s.visti, len(s.chieste)))
+
+# «Cambiare la lingua»: premere «Lingua: Italiano» apre la scelta, non è la fine. E dopo aver solo aperto il menu dell'account niente è una conferma.
+s, fine = prova({"casa": {"titolo": "Corsi", "voci": [puls("Lingua sito: Italiano"), link("Accedi")], "va": {"Lingua sito: Italiano": ("casa", ["la pagina è cambiata"])}}}, "casa", "cambiare la lingua", utente={2: CHIUDI}, ai=[scegli("Accedi")])
+ver("hai premuto" not in fine.testo, "premere «Lingua: Italiano» non è aver cambiato la lingua", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Negozio", "voci": [puls("Account", icona=True, dove="in alto a destra")], "va": {"Account": ("profilo", ["compare: «Hai la tessera creata in negozio? Registrati ora»", "compare: «Ordine consegnato»"])}},
+                  "profilo": {"titolo": "Negozio", "stessa": True, "voci": [campo("Email", a="email"), puls("Continua"), link("I miei ordini")], "va": {"I miei ordini": "ordini"}}, "ordini": {"titolo": "I miei ordini", "voci": [link("Aiuto")]}}, "casa", "controllare lo stato di un ordine", utente={2: CHIUDI})
+ver(len(s.visti) == 2 and not fine.bene, "ha solo aperto il menu dell'account: quello che c'è scritto non è una conferma", (s.grandi(), fine))
+
 # Un'icona che non si conosce si chiama col suo nome; un nome dedotto dall'indirizzo non si dice a nessuno.
 s, fine = prova({"casa": {"titolo": "Mercatino", "voci": [puls("Comandi rapidi", icona=True, dove="in alto a destra"), link("va a annunci", icona=True), link("Vendi")]}}, "casa", "usare la tastiera", [scegli("Comandi rapidi")], utente={1: CHIUDI})
 ver(s.visti[0]["perche"] == "«Comandi rapidi»" and "va a annunci" not in s.chieste[0][1]["content"], "un'icona sconosciuta si chiama col suo nome", (s.visti[0], s.chieste[0][1]["content"][-200:]))
