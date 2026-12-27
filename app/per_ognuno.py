@@ -450,6 +450,15 @@ async def _compila(stato: dict, a: dict, dove: str, uno, dico) -> str:
         if not (su := await fai("pc_finestre", {"porta_davanti": sua})).startswith(_NON_ANDATO):
             prima = await fai("pc_elementi", {})
             elenco = elenco_visto._elenco(stato, clicca, base)
+    if dove != "browser" and not apri and not any(_campo(elenco, k) for r in righe for k in r) and not any(v[0] in ("campo di testo", "area di testo", "menu a tendina") for v in elenco.values()) and not _apre_il_nuovo(elenco, [k for r in righe for k in r], pulsante):
+        from . import al_posto_suo   # solo qui: si appoggia a tante altre
+        if altra := al_posto_suo.scheda_da_aprire(stato):   # «Presenze di oggi» davanti, e i bambini stanno nella scheda «Bambini», chiusa (27/12/2026)
+            vista = await fai(*altra)
+            if not vista.startswith(_NON_ANDATO):
+                prima, elenco = vista, elenco_visto._elenco(stato, clicca, base)
+                if not all(_campo(elenco, k) for r in righe for k in r if k.lower() != "riga"):
+                    return (f"NON REGISTRATO ANCORA NIENTE: quei campi non c'erano, e ho aperto io la scheda «{altra[1]['nome']}». Per cambiare chi c'e' gia' scegli la sua riga, poi cambia i suoi campi "
+                            f"e premi il pulsante che salva; se e' uno nuovo, il pulsante che lo aggiunge.\n\n{vista[max(0, vista.rfind('Adesso')):][:7000]}")
     campi_della_scheda.adatta(elenco, da_fare, lambda k: _campo(elenco, k))
     gia_c_e = gia_in_elenco.c_e_gia(stato, elenco, da_fare)   # «uno ce l'avevamo già», e nell'elenco davanti c'e' la sua riga
     da_fare = [r for r in da_fare if not any(r is x for x, _p in gia_c_e)]

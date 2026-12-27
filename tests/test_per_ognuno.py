@@ -369,6 +369,26 @@ for aperta in (True, False):
 
 # ---------------------------------------------------------------- uno c'era gia', e «manca un pezzo» nelle note ma non nella casella (27/12/2026)
 from app import gia_in_elenco as G  # noqa: E402
+class Mensa:
+    """Due schede: davanti le presenze, i bambini stanno nell'altra."""
+    def __init__(self):
+        self.aperta, self.fatti = "Presenze", []
+
+    async def uno(self, stato, nome, a):
+        self.fatti.append((nome, a.get("nome")))
+        if a.get("nome") == "Bambini":
+            self.aperta = "Bambini"
+        righe = ["1. voce di elenco: 1A | 19 | 17", "2. scheda: Presenze (aperta)", "3. scheda: Bambini"] if self.aperta == "Presenze" else ["1. voce di elenco: Riva Matteo | 2A | Senza uova", "2. scheda: Presenze", "3. scheda: Bambini (aperta)", "4. casella: Senza uova", "5. pulsante: Salva scheda"]
+        t = "Adesso, finestra «Mensa scolastica - Cucina» (usa questi numeri con pc_clicca_elemento):\n" + "\n".join(righe)
+        O.elenco_visto.segna(stato, "PC1", "schermo_elementi", {}, {"ok": True, "testo": t})
+        return "Fatto.\n\n" + t
+M_, sm_ = Mensa(), {"pc_id": "PC1", "chiesto": "Matteo Riva di 2A è allergico al latte, sistema la sua scheda", "finestra_vista": "Mensa scolastica - Cucina"}
+asyncio.run(M_.uno(sm_, "pc_elementi", {}))
+rm_ = asyncio.run(O.esegui(sm_, {"dove": "schermo", "fai": "compila", "pulsante": "Salva", "righe": [{"Nome": "Matteo Riva", "Allergia": "latte"}]}, M_.uno))
+ver("ho aperto io la scheda «Bambini»" in rm_ and "Riva Matteo | 2A" in rm_ and not any(n == "Salva" for _s, n in M_.fatti), "i campi stanno in un'altra scheda: la apre l'app, e non registra niente", rm_)
+from app import documenti_suoi as DS  # noqa: E402
+VA = "Sistema la sua scheda nel programma della mensa"
+ver(DS._solo_da_leggere(sm_, "cambia_testo", {"file": ["Mensa scolastica - Cucina"]}, VA) == "" and DS._solo_da_leggere(sm_, "cambia_testo", {"file": ["Documenti/dieta.docx"]}, VA).startswith("NON CAMBIATO"), "il programma aperto non e' un documento; la lettera si'")
 def _confronta(chiesto, lettera, righe=("1 | Volpe | A", "2 | Pirati a merenda | B", "3 | Gatti | B")):
     s = {"pc_id": "PC1", "chiesto": chiesto, "documenti_letti": {"Documenti/lettera.docx": lettera}}
     O.elenco_visto.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": "Adesso, finestra «Ludoteca» (usa questi numeri con pc_clicca_elemento):\n(Tabella, colonne: N. | Titolo | Scaffale)\n"

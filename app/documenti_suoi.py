@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import estranei, nella_cartella
+from . import estranei, nella_cartella, riga_aperta
 from .quale_riga import liscio
 
 _I = re.IGNORECASE
@@ -153,6 +153,8 @@ def _solo_da_leggere(stato: dict, azione: str, a: dict, chiesto: str) -> str:
     if azione not in ("cambia_testo", "sposta_righe") or not _VA_NEL_PROGRAMMA.search(chiesto):
         return ""
     for f in [a["file"]] if isinstance(a.get("file"), str) else [str(x) for x in a.get("file") or []]:
+        if riga_aperta.e_il_programma(stato, {"file": [f]}, "non trovo"):   # «Mensa scolastica» e' il programma aperto: piu' avanti ci si va a scrivere davvero (27/12/2026)
+            continue
         sue = _radici(_gambo(f))
         ci_va = _ci_va(chiesto, f) or any(_CAMBIA.search(x) or _IN_FONDO.search(x) and sue & _radici(x) for x in _frasi(chiesto)) or any(sue & _radici(m["x"]) or re.match(rf"{_UN_DOC}\b", m["x"], _I) for m in _PORTA_DENTRO.finditer(chiesto))
         if not _di_jack(stato, f) and not ci_va:   # «me li metti nel catalogo?» non parla della lettera
