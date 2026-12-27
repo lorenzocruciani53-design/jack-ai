@@ -399,6 +399,17 @@ s_, d_ = _confronta("Me li metti nel catalogo? Uno ce l'avevamo già", LETTERA)
 ver("«Pirati a Merenda» c'e' gia'" in d_ and "Non ci sono: «Isole di Nebbia», «Il Mulino Matto»" in d_ and '"numero": 8' in d_ and "Apri scheda" in d_, "la lettera e l'elenco li confronta l'app", d_)
 ver(G.confronto(s_) == "", "una volta sola")
 ver(_confronta("Leggimi la lettera", LETTERA)[1] == "" and _confronta("Me li metti nel catalogo?", LETTERA.replace("Pirati", "Topi"))[1] == "" and _confronta("Mettili nel catalogo, uno c'era già", "Una riga. Sola.")[1] == "", "zitto se non serve")
+def _scheda(titolo, chiesto="Mettili nel catalogo, uno ce l'avevamo già", finestra="Nuovo gioco", spunta="non spuntata"):
+    s, _d = _confronta(chiesto, LETTERA + "\nLa Torre dei Gufi. Da 2 a 4 giocatori. Manca un gufo blu, ma si gioca.")
+    O.elenco_visto.segna(s, "PC1", "schermo_elementi", {}, {"ok": True, "testo": f"Adesso, finestra «{finestra}» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Titolo\n2. casella: Mancano dei pezzi ({spunta})\n3. pulsante: Salva\n4. pulsante: Annulla"})
+    G.fermo(s, "pc_scrivi_testo", {"nome": "Titolo", "testo": titolo})
+    return s, G.fermo(s, "pc_clicca_elemento", {"nome": "Salva", "numero": 3})
+s_, d_ = _scheda("Pirati a Merenda")
+ver(d_.startswith("NON SALVATO:") and "Pirati a merenda" in d_, "a mano: quella che c'e' gia' non si salva doppia", d_)
+s_, d_ = _scheda("La Torre dei Gufi")
+ver(d_.startswith("NON SALVATO ANCORA") and '"spunta"' in d_ and G.fermo(s_, "pc_clicca_elemento", {"nome": "Salva", "numero": 3}) == "", "a mano: manca un gufo blu, e la spunta e' pronta; una volta sola", d_)
+for t_, k_ in (("Isole di Nebbia", {}), ("La Torre dei Gufi", {"spunta": "spuntata"}), ("Pirati a Merenda", {"finestra": "Pirati a merenda"}), ("Pirati a Merenda", {"chiesto": "Mettili nel catalogo"})):
+    ver(_scheda(t_, **k_)[1] == "", f"si salva: {t_} {k_}", _scheda(t_, **k_)[1])
 TRE = [{"Titolo": "Nebbia", "Scaffale": "D"}, {"Titolo": "VOLPE", "Scaffale": "D"}, {"Titolo": "Gufi", "Scaffale": "D"}]
 for detto_, giusti in (("Metti i giochi nel catalogo, uno mi sa che ce l'avevamo già", ["Nebbia | D | 1", "Gufi | D | 1"]), ("Metti i giochi nel catalogo", ["Nebbia | D | 1", "VOLPE | D | 1", "Gufi | D | 1"])):
     L_, s_ = Ludoteca(False), {"pc_id": "PC1", "chiesto": detto_, "user_message": detto_}

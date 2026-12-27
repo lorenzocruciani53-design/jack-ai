@@ -139,6 +139,40 @@ def confronto(stato: dict) -> str:
     return fuori + ")"
 
 
+_SALVA = re.compile(r"(?:registr|salva|aggiung|inseri|crea\b|memorizz|conferm|ok\b|save|add\b|insert|create|record|speicher|hinzuf|eintrag|enregistr|ajout|guard|anad|agreg|adicion)")
+_SCHEDA_NUOVA = re.compile(r"\b(?:nuov[oaie]|new|neu\w*|nouve\w+|nuev[oa]|nov[oa]|aggiungi|inserisci|add)\b")
+
+
+def fermo(stato: dict, nome: str, a: dict) -> str:
+    """Le schede riempite a mano, una per una, non passavano da pc_ognuno: «Pirati a Merenda» e' entrato doppio, e «manca un gufo blu» senza la spunta su «Mancano dei pezzi» (AI vera, 27/12/2026). "" = si preme."""
+    if nome not in ("pc_scrivi_testo", "pc_clicca_elemento"):
+        return ""
+    chiave, scritti = pc_pagina.corto(elenco_visto._senza_tipo(a.get("nome"))), stato.setdefault("scritti_nella_scheda", {})
+    if nome == "pc_scrivi_testo":
+        if chiave and str(a.get("testo") or "").strip():
+            scritti[chiave] = str(a["testo"])[:300]
+        return ""
+    elenco = elenco_visto._elenco(stato, nome, a)
+    if not _SALVA.match(liscio(elenco_visto._senza_tipo(a.get("nome"))).strip()) or not scritti or not _SCHEDA_NUOVA.search(liscio((stato.get("titoli_pc") or [""])[-1])):
+        if _NUOVO.match(chiave):
+            scritti.clear()
+        return ""
+    primo = next(((n, v[1]) for n, v in elenco.items() if v[0] == "campo di testo"), None)
+    titolo = scritti.get(pc_pagina.corto(primo[1])) if primo else None
+    if not titolo:
+        return ""
+    if trovata := c_e_gia(stato, {}, [{primo[1]: titolo}]):
+        return (f"NON SALVATO: «{titolo[:80]}» nell'elenco c'e' gia': «{trovata[0][1][:160]}», e l'utente non vuole una scheda doppia. Chiudi questa scheda nuova senza salvarla («Annulla»), "
+                "scegli quella riga, apri la sua scheda, cambia solo quello che cambia (se si contano le copie o i pezzi: quelli che c'erano piu' questi) e salva.")
+    casella = next(((n, v[1]) for n, v in elenco.items() if v[0] == "casella" and str(v[2]).startswith("non ") and _CASELLA.search(liscio(v[1])[:80])), None)
+    if casella and titolo not in stato.setdefault("mancanze_dette", set()) and manca_nel_documento([{primo[1]: titolo, casella[1]: "no"}], stato.get("documenti_letti") or {}):
+        stato["mancanze_dette"].add(titolo)
+        return (f"NON SALVATO ANCORA: di «{titolo[:80]}» il documento dice che manca qualcosa, e «{casella[1][:60]}» non e' spuntata. Gia' pronto: pc_passi con "
+                + json.dumps({"dove": "schermo", "passi": [{"fai": "spunta", "numero": casella[0], "nome": casella[1]}, {"fai": "clicca", "nome": str(a.get("nome"))}]}, ensure_ascii=False) + "; se c'e' un campo per le note, scrivici che cosa manca.")
+    scritti.clear()
+    return ""
+
+
 def come_si_cambia(stato: dict, nome: str, a: dict, esito) -> str:
     """Un clic sulla riga di un elenco per cambiarne un pezzo («Copie»), e non succede niente: le righe non si scrivono, si aprono. Una volta sola."""
     if nome != "pc_clicca_elemento" or "SENZA EFFETTO" not in str(esito)[:400] or stato.get("detto_come_si_cambia"):
