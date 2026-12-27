@@ -2146,6 +2146,55 @@ def _carica_file(m: dict, a: dict, e: dict | None) -> dict:
     return _fai(m, "scrivi", a, gesto, ATTESA_PAGINA)
 
 
+MASSIMO_PASSI = 60
+
+
+def _coi_passi(m: dict, a: dict, e: dict, testo: str) -> dict:
+    """«4» in «Adulti − 2 +»: preme il suo «+» quante volte serve, guardando il numero ogni volta. Se si ferma prima, dice dove e' arrivato."""
+    chi, dove = str(e.get("n") or "")[:50], e.get("dove")
+    detto = re.fullmatch(r"\D{0,3}(\d{1,3})(?:\s+[^\W\d_]{2,14})?", testo.strip())
+    if not detto:
+        raise ErroreBrowser(f"«{chi}» è un numero che si cambia coi suoi «+» e «−»: in «testo» metti solo il numero.")
+    voluto = int(detto[1])
+    a["_elemento"] = e
+    _niente_cookie(m)
+    quanti = lambda: _js(m, chiama("quanti", int(e.get("i") or 0)), 10, dove)  # noqa: E731
+    segno = cornice.passo(cornice.dice("Scrivo «{}»", str(voluto)), dove=m["etichetta"])
+
+    def gesto() -> dict:
+        ora = quanti()
+        if ora is None:
+            raise _non_c_e_piu(m, chi, "La pagina è cambiata e quel numero non c'è più.")
+        for _ in range(MASSIMO_PASSI):
+            if ora == voluto:
+                break
+            su = voluto > ora
+            try:
+                info = _raggiungi(m, {**e, "i": e["pm"][0 if su else 1], "n": ""}, per_scrivere=True)
+            except ErroreBrowser as exc:
+                if "è spento" in str(exc):
+                    break
+                raise
+            with m["fermo"]:
+                _punta(m, info["x"], info["y"])
+                _clic(m, info["x"], info["y"])
+            dopo = ora
+            for _attesa in range(12):
+                time.sleep(0.08)
+                if (dopo := quanti()) != ora:
+                    break
+            if dopo is None or dopo == ora or (dopo > ora) != su or (dopo > voluto) == su and dopo != voluto:   # non si muove, va dall'altra parte, o salta il numero voluto
+                ora = dopo
+                break
+            ora = dopo
+        if ora == voluto:
+            return {"note": [f"il campo contiene «{ora}»"]}
+        return {"note": [f"ATTENZIONE: «{chi}» adesso è a «{ora}», non a «{voluto}»: il sito non va oltre" if ora is not None else f"ATTENZIONE: non si legge più a che numero è «{chi}»: rileggi la pagina"]}
+    esito = _fai(m, "scrivi", a, gesto)
+    cornice.esito(segno, 2 if esito["riscontro"]["a_vuoto"] else 1)
+    return esito
+
+
 def _scrivi(m: dict, a: dict) -> dict:
     testo, pag = str(a.get("testo") or ""), _STATO["cdp"].pagina(m["sessione"])
     if pag["domanda"]:
@@ -2165,6 +2214,8 @@ def _scrivi(m: dict, a: dict) -> dict:
         return _clicca(m, _solo_clic(a, voce["n"], voluto is not False))
     if a.get("file"):
         return _carica_file(m, a, e)
+    if e and e.get("pm") and testo.strip():
+        return _coi_passi(m, a, e, testo)
     if e and e.get("t") == "link" and e.get("va"):   # per scrivere si clicca: qui si cambierebbe pagina, e il modulo andrebbe perso
         campi = [f"{n}. «{str(x.get('n') or 'senza nome')[:40]}»" for n, x in _mostrati(m).items() if x.get("t") in _SI_SCRIVE][:12]
         raise ErroreBrowser(f"«{str(e.get('n') or '')[:60]}» è un link, non un campo: non ho scritto e non ho cliccato niente." + (f" I campi di questa pagina: {', '.join(campi)}." if campi else ""))
