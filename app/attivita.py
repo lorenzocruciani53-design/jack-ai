@@ -34,7 +34,7 @@ MAX_SCHEDE = 60          # schede del Terminale di cui si ricordano le variabili
 
 # Colori e spostamenti del cursore: il pannello mostra testo semplice.
 _SEGNI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
-_MEZZO = re.compile(r"(?:\x1b(?:\[[0-?]*[ -/]*|\][^\x07\x1b]{0,200}\x1b?)?|\r)\Z")   # un colore, o l'a capo di Windows, arrivati a meta': aspettano il pezzo dopo
+_MEZZO = re.compile(r"(?:\x1b(?:\[[0-?]*[ -/]*|\][^\x07\x1b]{0,200}\x1b?)?|(?<!\r)\r++)\Z")   # un colore, o l'a capo di Windows, arrivati a meta': aspettano il pezzo dopo
 _INDIRIZZO = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?[^\s\"'<>)\]]*", re.I)
 # La cartella della scheda, che il Terminale mette davanti a ogni comando (le sue domande, «cd … && cd», le fa la shell).
 _CON_CARTELLA = re.compile(r'cd(?: /d)? "(' + (r"[A-Za-z]:\\" if os.name == "nt" else "/") + r'[^"]*)" && (?!(?:cd|pwd)$)')
@@ -152,8 +152,9 @@ class Attivita:
     def _aggiungi(self, pezzo: str, ultimo: bool = False) -> None:
         pezzo = self.mezzo + pezzo
         self.mezzo = "" if ultimo or not (m := _MEZZO.search(pezzo)) else m[0]
-        pezzo = _SEGNI.sub("", pezzo[:len(pezzo) - len(self.mezzo)]).replace("\r\n", "\n")
-        pezzo = re.sub(r"\r[^\r\n]*(?=\r)", "", pezzo)   # una barra che avanza riscrive la sua riga: basta com'e' adesso
+        # «100%\r\r\n»: chi alla fine della barra va a capo non la riscrive piu'. Le altre volte si': della riga basta com'e' adesso.
+        pezzo = re.sub(r"(?<!\r)\r++\n", "\n", _SEGNI.sub("", pezzo[:len(pezzo) - len(self.mezzo)]))
+        pezzo = re.sub(r"\r[^\r\n]*(?=\r)", "", pezzo)
         if not pezzo:
             return
         with self.novita:

@@ -11,7 +11,7 @@ import time
 import types
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-casa = pathlib.Path.home() / "jack-prova-attivita"
+casa = pathlib.Path.home() / f"jack-prova-attivita-{os.getpid()}"   # sua: piu' copie del progetto si provano insieme
 casa.mkdir(exist_ok=True)
 os.environ["JACK_PC_DATI"] = tempfile.mkdtemp()
 from app import attivita, pc_strumenti  # noqa: E402
@@ -259,6 +259,18 @@ try:
         x._aggiungi(pezzo)
     x._aggiungi("", True)
     ver(x.testo == "averde\nbc\n10%\r30%\r40%\r50%\r", "i segni divisi fra due pezzi non restano scritti, e di una barra resta com'e' adesso", repr(x.testo))
+    finite = []
+    for pezzi in (("98%\r99%\r100%\r\r\nfatto\r\n",), ("98%\r99%\r100%", "\r", "\r", "\nfatto\r\n"), ("98%\r99%\r100%\r", "\r\nfatto\r", "\n")):   # print(…, end="\r"), e alla fine print()
+        x.testo = ""
+        for pezzo in pezzi:
+            x._aggiungi(pezzo)
+        finite.append(x.testo)
+    ver(all(t.endswith("100%\nfatto\n") for t in finite), "una barra veloce che arriva al 100% resta al 100%", finite)
+    inizio = time.time()
+    x._aggiungi("\r" * 200_000 + "x")
+    x._aggiungi("\r" * 200_000)
+    x._aggiungi("", True)
+    ver(time.time() - inizio < 2, "e mille ritorni a capo di fila non fermano niente", time.time() - inizio)
 finally:
     attivita.ferma_tutte()
     for f in ("server.py", "chiede.py", "lavora.py", "basta", "lungo.py", "guscio.sh", "nuovi/appenamesso", "nuovi/appenamesso.cmd", "nuovi/where.cmd"):
