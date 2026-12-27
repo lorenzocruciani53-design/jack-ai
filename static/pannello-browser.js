@@ -165,13 +165,12 @@ window.PannelloCode = (function () {
       if (!url.trim()) return;
       if (attiva()) await chiedi({ fai: "vai", n: davanti, url }); else await nuovaScheda(url);
     }
+    const scegli = (n) => { davanti = n; disegna(); chiedi({ fai: "scegli", n, tasti: true }); }; // «tasti»: la tastiera passa a quella pagina
     strisce.addEventListener("click", (e) => {
       const n = Number(e.target.closest(".pb-scheda")?.dataset.n);
       if (!n) return;
       if (e.target.closest(".pb-x")) { chiedi({ fai: "chiudi", n }); return; }
-      davanti = n;
-      disegna();
-      chiedi({ fai: "scegli", n });
+      scegli(n);
     });
     strisce.addEventListener("auxclick", (e) => { // la rotella chiude, come in ogni browser
       const n = Number(e.target.closest(".pb-scheda")?.dataset.n);
@@ -181,6 +180,18 @@ window.PannelloCode = (function () {
     // un documento preparato da un sito (blob:) vive solo nella sua scheda: Invio sul suo indirizzo lo cercherebbe su Google
     const fuori = (u) => /^https?:/i.test(u || "");
     barra.addEventListener("submit", (e) => { e.preventDefault(); const u = campo.value; campo.blur(); if (fuori(u) || u !== attiva()?.url) vai(u); });
+    // I tasti di ogni browser. Col cursore dentro il sito li prende il programma; in chat, o in un'altra casella, restano di chi scrive.
+    document.addEventListener("keydown", (e) => {
+      if (!vero || !visibile || e.altKey || !(e.target === document.body || pannello.contains(e.target))) return;
+      const k = e.key === "F5" ? "r" : e.ctrlKey ? e.key.toLowerCase() : "", ora = mie();
+      if (k === "t") nuovaScheda();
+      else if (k === "w") chiedi({ fai: "chiudi", n: davanti, tasti: true });
+      else if (k === "l") { campo.focus(); campo.select(); }
+      else if (k === "r" && attiva()?.url) chiedi({ fai: "ricarica", n: davanti });
+      else if (k === "tab" && ora.length) scegli(ora.at((ora.findIndex((x) => x.n === davanti) + (e.shiftKey ? -1 : 1)) % ora.length).n);
+      else return;
+      e.preventDefault();
+    });
     campo.addEventListener("focus", () => setTimeout(() => campo.select(), 0));
     campo.addEventListener("keydown", (e) => { if (e.key === "Escape") { campo.value = attiva()?.url || ""; campo.blur(); } });
     barra.addEventListener("click", (e) => {

@@ -121,7 +121,7 @@ class Motore:
 
 class Vista:
     """WebView2, il controllo. «acceso»: il motore parte appena glielo si chiede (None = ci mette un attimo, False = non parte)."""
-    acceso, n = True, 100
+    acceso, n, fuoco = True, 100, None   # «fuoco»: quella che ha la tastiera
 
     def __init__(self):
         Vista.n += 1
@@ -169,7 +169,9 @@ class Vista:
     def Dispose(self):
         self.CoreWebView2 = None
 
-    Focus = BringToFront
+    def Focus(self):
+        if self.Visible:
+            Vista.fuoco = self
 
 
 class Generica:
@@ -661,14 +663,46 @@ m.disegni[-1].arriva(b"x" * 40_000)
 ver(d[-1]["icona"] == "", "una enorme non viaggia a ogni notizia", len(d[-1]["icona"]))
 
 # ---------------------------------------------------------------- la tastiera
-fuoco = []
+def tasti(s):
+    """Chi ha la tastiera: una scheda (il suo numero) o la pagina di Jack."""
+    return next((n for n, x in s.schede.items() if x["v"] is Vista.fuoco), "jack" if Vista.fuoco is s.finestra.native.webview else None)
+
+
+def premi(s, tasto, maiusc=False):
+    """Ctrl e un tasto, col cursore nella pagina che ha la tastiera."""
+    t = types.SimpleNamespace(KeyCode=tasto, Control=True, Alt=False, Shift=maiusc, Handled=False)
+    Vista.fuoco.KeyDown(Vista.fuoco, t)
+    return t.Handled
+
+
 s, d = nuove()
 x = apri(s, "https://verdolini.it/")
-x["v"].Focus = lambda: fuoco.append(1)
+s.finestra.native.webview.Focus()   # l'utente scrive in chat
 s.comando({"fai": "vai", "n": x["n"], "url": "https://verdolini.it/due", "quieta": True})
-ver(not fuoco, "l'anteprima che si aggiorna non ruba la tastiera a chi scrive in chat")
+ver(tasti(s) == "jack", "l'anteprima che si aggiorna non ruba la tastiera a chi scrive in chat", tasti(s))
 s.comando({"fai": "vai", "n": x["n"], "url": "https://verdolini.it/tre"})
-ver(fuoco == [1], "un indirizzo scritto dall'utente si': adesso legge la pagina")
+ver(tasti(s) == x["n"], "un indirizzo scritto dall'utente si': adesso legge la pagina", tasti(s))
+
+s, d = nuove()
+tre = [apri(s, f"https://uno{k}.it/")["n"] for k in range(3)]
+s.finestra.native.webview.Focus()
+s.comando({"fai": "scegli", "n": tre[0]})
+mani(s, "chiudi", apri(s, "https://di-jack.it/"))
+ver(tasti(s) == "jack", "le schede che cambiano o si chiudono da sole non rubano la tastiera a chi scrive", tasti(s))
+s.comando({"fai": "scegli", "n": tre[2], "tasti": True})
+ver(tasti(s) == tre[2], "un clic dell'utente su una scheda si'", tasti(s))
+girate = [(premi(s, "Tab", m), tasti(s), d[-1]["n"], d[-1]["davanti"]) for m in (False, False, True, True)]
+ver(girate == [(True, n, n, True) for n in (tre[0], tre[1], tre[0], tre[2])], "Ctrl+Tab passa alla prossima, con Maiusc alla precedente, e la striscia lo sa", girate)
+premi(s, "W")
+ver(tasti(s) == s.scelta["c"] == tre[1], "Ctrl+W: la tastiera passa alla pagina che resta davanti", (tasti(s), s.scelta))
+premi(s, "W")
+premi(s, "W")
+ver(not s.schede and tasti(s) == "jack" and d[-1] == {"che": "tasto", "tasto": "l", "chat": "c"}, "cosi' se ne chiudono quante se ne vuole; finite, si scrive l'indirizzo", (s.schede, tasti(s), d[-1]))
+x = apri(s, "https://verdolini.it/")
+s.comando({"fai": "nuova"})
+s.comando({"fai": "posto", "w": 0, "h": 0})   # davanti c'e' la schermata iniziale: le schede sono via
+s.comando({"fai": "scegli", "n": x["n"], "tasti": True})
+ver(tasti(s) == x["n"], "la prende anche prima che la pagina di Jack dica dove metterla", tasti(s))
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

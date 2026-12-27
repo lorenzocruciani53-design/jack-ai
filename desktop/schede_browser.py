@@ -116,9 +116,14 @@ class Schede:
         return esito.get("r")
 
     def _dopo(self, cosa) -> None:
-        """Appena finito l'evento in corso: una scheda non si butta via mentre sta parlando lei."""
+        """Appena finito l'evento in corso: una scheda non si butta via mentre sta parlando lei. Un errore qui non lo prenderebbe nessuno, e
+        Windows aprirebbe la sua finestra «Eccezione non gestita»."""
         from System import Action
-        self.finestra.native.BeginInvoke(Action(cosa))
+
+        def giro() -> None:
+            with contextlib.suppress(Exception):
+                cosa()
+        self.finestra.native.BeginInvoke(Action(giro))
 
     def pagina_nuova(self) -> None:
         """Jack cambia pagina (Chat, accesso, ricarica): le schede spariscono finche' quella nuova non dice dove metterle. Quando arriva davvero:
@@ -476,13 +481,32 @@ class Schede:
     def _tasto(self, s: dict, t) -> None:
         """I tasti del browser, anche col cursore dentro la pagina. Gli altri sono del sito."""
         tasto = str(t.KeyCode)
-        if t.Control and not t.Alt and tasto in ("T", "W", "L"):
-            t.Handled = True
-            if tasto == "W":
-                self._dopo(lambda: self._chiudi(s["n"]))
-            else:
-                self.finestra.native.webview.Focus()
-                self.dillo({"che": "tasto", "tasto": tasto.lower(), "chat": s["chat"]})
+        if not t.Control or t.Alt or tasto not in ("T", "W", "L", "Tab"):
+            return
+        t.Handled = True
+        if tasto == "W":
+            self._dopo(lambda: self._su(s, "chiudi", {"tasti": True}))
+        elif tasto == "Tab":
+            sue = [x for x in self.schede.values() if x["chat"] == s["chat"]]
+            altra = sue[(sue.index(s) + (-1 if t.Shift else 1)) % len(sue)]
+            self._dopo(lambda: self._su(altra, "scegli", {"tasti": True}))
+        else:
+            self._barra(s["chat"], tasto.lower())
+
+    def _barra(self, chat: str, tasto: str = "l") -> None:
+        """La tastiera va all'indirizzo, nella pagina di Jack: con «t» in una scheda nuova."""
+        self.finestra.native.webview.Focus()
+        self.dillo({"che": "tasto", "tasto": tasto, "chat": chat})
+
+    def _tastiera(self, chat: str) -> None:
+        """I tasti vanno alla pagina davanti, o all'indirizzo se li' non c'e' niente. Solo dopo un gesto dell'utente sulle schede (una scelta,
+        Ctrl+W, Ctrl+Tab): da sola li toglierebbe a chi sta scrivendo in chat."""
+        s = self.schede.get(self.scelta.get(chat, 0))
+        if not s or self._bianca(s) or s["guasto"]:
+            self._barra(chat)
+            return
+        s["v"].Visible = True   # nascosta non li prenderebbe, e la pagina di Jack puo' non aver ancora detto dove metterla
+        s["v"].Focus()
 
     # ---- quello che chiede la pagina di Jack
     def comando(self, c: dict) -> dict:
@@ -512,9 +536,7 @@ class Schede:
             self._chiudi(s["n"])
         elif fai == "scegli":
             s["sua"] = False
-            self.scelta[s["chat"]] = s["n"]
-            self._viva(s)
-            self._disponi()
+            self._davanti(s)
         elif fai == "vai":
             self._vai(s, indirizzo(c.get("url")))
             self._viva(s)
@@ -538,6 +560,8 @@ class Schede:
             self._segna(s, fermata="")
         else:
             return {"ok": False}
+        if c.get("tasti"):
+            self._tastiera(s["chat"])
         return {"ok": True}
 
     def _svuota(self) -> bool:

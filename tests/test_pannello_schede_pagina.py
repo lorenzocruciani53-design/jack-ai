@@ -152,6 +152,31 @@ dice(qui, { fermata: "" });
 window.jackBrowser({ che: "avviso", chat: "nuova", testo: "Ci sono già 20 schede aperte: chiudine qualcuna." });
 ver(await finche(() => document.body.textContent.includes("Ci sono già 20 schede aperte: chiudine qualcuna.")), "un link che non si puo' aprire lo dice");
 
+// ---- i tasti del browser, quando il cursore non e' dentro il sito
+const premi = (key, dove = document.body, x = {}) => { const e = new KeyboardEvent("keydown", { key, ctrlKey: !key.startsWith("F"), bubbles: true, cancelable: true, ...x }); dove.dispatchEvent(e); return e.defaultPrevented; };
+const seconda = nasce("nuova", { url: "https://due.it/", titolo: "Due" });
+await finche(() => strisce().length > 1 && uno(".pb-scheda.selezionata").dataset.n === String(seconda));
+W.chiesti.length = 0;
+ver(premi("F5") && ultimo("ricarica")?.n === seconda && premi("r", campo) && W.chiesti.length === 2, "F5 e Ctrl+R ricaricano, anche dalla barra dell'indirizzo", W.chiesti);
+ver(premi("Tab") && ultimo("scegli").n === sue("nuova")[0].n && ultimo("scegli").tasti, "Ctrl+Tab passa alla prossima, dopo l'ultima si torna alla prima", ultimo("scegli"));
+premi("Tab", document.body, { shiftKey: true });
+ver(ultimo("scegli").n === seconda, "con Maiusc si torna indietro", ultimo("scegli"));
+campo.blur();
+ver(premi("L") && document.activeElement === campo, "Ctrl+L: l'indirizzo");
+W.chiesti.length = 0;
+ver(![["w", uno("#input-messaggio")], ["t", uno("#input-messaggio")], ["F5", uno("#input-messaggio")], ["a", document.body], ["t", document.body, { altKey: true }]].some((x) => premi(...x)) && !W.chiesti.length, "chi scrive in chat si tiene i suoi tasti, e gli altri tasti sono di tutti", W.chiesti);
+ver(premi("w", campo) && ultimo("chiudi").n === seconda && ultimo("chiudi").tasti && await finche(() => !uno(`.pb-scheda[data-n="${seconda}"]`)), "Ctrl+W dalla barra chiude la scheda", W.chiesti);
+const quante = strisce().length;
+ver(premi("t") && await finche(() => strisce().length === quante + 1 && document.activeElement === campo), "Ctrl+T ne apre una, col cursore nell'indirizzo");
+premi("w", campo);
+await finche(() => strisce().length === quante);
+pan.querySelector('[data-vista="terminale"]').click();
+W.chiesti.length = 0;
+ver(!premi("w", pan.querySelector(".pt-riga input")) && !premi("t") && !ultimo("chiudi") && !ultimo("nuova"), "nel terminale no", W.chiesti);
+pan.querySelector('[data-vista="anteprima"]').click();
+W.scelta.nuova = qui; dice(qui);
+await finche(() => uno(".pb-scheda.selezionata")?.dataset.n === String(qui));
+
 // ---- la striscia: una larga come sempre, tante che scorrono
 const una = uno(".pb-scheda"), largo = una.offsetWidth, fila = uno(".pb-fila"), dentro = (x, y) => { const a = x.getBoundingClientRect(), b = y.getBoundingClientRect(); return a.left >= b.left - 0.5 && a.right <= b.right + 0.5; };
 ver(strisce().length < 4 && largo === 190, "poche schede: larghe come sempre", [strisce().length, largo]);
