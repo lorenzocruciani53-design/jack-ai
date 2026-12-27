@@ -4,6 +4,7 @@ Aveva letto le quote, scelto in quanti erano e aperto la pagina coi campi; poi h
 Qui si guarda la pagina davanti: aperta e mai toccata, con un modulo da riempire. Se la risposta racconta che e' fatto, si torna a riempirlo; se insiste, la verita' si aggiunge in fondo. Solo regole, sul server."""
 from __future__ import annotations
 
+import json
 import re
 
 from . import elenco_visto, estranei
@@ -47,6 +48,45 @@ def manca(stato: dict, risposta) -> str:
     mano, vuoti = qui
     return (f"nella pagina davanti il modulo e' ancora TUTTO VUOTO ({', '.join(f'«{v[:50]}»' for v in vuoti[:6])}): non hai scritto niente, e non e' partito niente. Riempilo adesso coi dati dell'utente, tutti in una chiamata "
             f"(pc_passi con dove = browser, mano {mano}: uno «scrivi» o «spunta» per campo), poi premi il suo pulsante. «Fatto» solo quando il sito conferma.")
+
+
+# «Bisogna iscriversi, pensaci tu», e risponde «devi scegliere «3», compilare i dati e confermare», o «vuoi che completi l'iscrizione?»: due volte su tre, con un'AI vera (27/12/2026). Il modulo l'aveva visto, e gliel'avevano chiesto.
+_L_HA_CHIESTO = re.compile(r"\b(?:pensaci tu|ci pensi tu|fallo tu|fai tu|(?:bisogna|puoi|potresti|dobbiamo|devo|occorre|vorrei|vorremmo|dovresti|c'?\s?e' da) (?:\w+ ){0,2}?(?:iscriver|prenotar|compilar|registrar|riempir)\w*|iscrivi(?:ci|mi|li|l[oa])?\b|prenota(?:mi|ci)?\b|"
+                           r"compila(?:mi|l[oa])?\b|registra(?:mi|ci)\b|riempi(?:mi|l[oa])?\b|book (?:me|us|a|the)|sign (?:me|us) up|register (?:me|us)|fill (?:in|out)|melde? (?:mich|uns)|buche?\b|inscri[bs]\w*|reserv[ae]\w*)")
+_COME = re.compile(r"\b(?:come (?:si fa|faccio|posso|ci si|mi)|spiegami|dimmi come|istruzioni|how (?:do|can|to)|wie (?:kann|mache)|comment|como (?:puedo|posso|se|faco))\b[^.!?\n]{0,40}\b(?:iscri|prenot|compil|registr|regist|book|sign|inscri|reserv|anmeld|buch)\w*")
+_TOCCA_A_LUI = re.compile(r"\b(?:devi|dovrai|dovete|bisogna|ti basta|basta|ti resta da|non resta che|puoi(?: ora| adesso)?|you (?:need|have|just need) to|you can(?: now)?|du musst|tu dois|vous devez|debes|tienes que|voce deve) (?:solo |poi |ora |adesso |quindi |just |now ){0,2}"
+                          r"(?:scegl|compil|riemp|scriv|inser|conferm|iscriv|clicc|prem|invi|mand|prenot|selezion|choos|fill|enter|confirm|click|press|submit|select|ausfull|wahl|choisir|remplir|elegir|rellen|preench|escolh)\w*")
+_CHIEDE_SE_FARLO = re.compile(r"\b(?:vuoi che (?:io )?(?:adesso |ora |la |lo |li |ti |vi )*(?:complet|proced|facci|compil|mand|invi|iscriv|prenot|riemp|prosegu|vad)\w*|(?:posso|procedo|devo) (?:proceder|procedere|completar|iscriver|prenotar|mandar|con (?:l'iscrizione|la prenotazione))\w*|"
+                              r"shall i (?:go ahead|proceed|complete|submit|book)|do you want me to (?:complete|proceed|submit|book|fill))[^?\n]{0,120}\?")
+
+
+def _il_suo_modulo(stato: dict) -> tuple[str, str] | None:
+    """(la mano, l'indirizzo) dell'ultima pagina vista con un modulo: campi, e un pulsante che porta avanti o manda."""
+    from . import fine_lavoro, ha_risposto, pc_pagina   # solo qui: si appoggiano a questo
+    for chi, pagine in reversed(list((stato.get("pagine_link") or {}).items())):
+        for url, p in reversed(list(pagine.items())):
+            campi = [n for _t, n in p.get("campi") or () if not ha_risposto._e_un_filtro(n)]
+            if campi and any(v["t"] == "pulsante" and (re.fullmatch(r"\W*(?:avanti|continua|prosegui|next|continue|weiter|siguiente|suivant|seguinte)\W*", liscio(v["n"])) or fine_lavoro._CHIUDE.search(pc_pagina.nome_pulito(v["n"]))) for v in p["voci"].values()):
+                return str(chi[-1]), url
+    return None
+
+
+def a_lui(stato: dict, risposta) -> str:
+    """Il modulo lo lascia riempire all'utente, che gliel'ha chiesto. "" = va bene."""
+    if not isinstance(risposta, str) or not stato.get("pagine_link") or any(stato.get(k) for k in ("mandato_davvero", "moduli_spediti", "rifiutato", "senza_conferma", "detto_no")):
+        return ""
+    chiesto, testo = liscio(str(estranei.intera(stato) or "")[:6000]).replace("’", "'"), liscio(risposta[:12_000]).replace("’", "'")
+    if not _L_HA_CHIESTO.search(chiesto) or _COME.search(chiesto) or not (_TOCCA_A_LUI.search(testo) or _CHIEDE_SE_FARLO.search(testo)):
+        return ""
+    from . import ultimo_clic
+    if ultimo_clic._CHIEDE_UN_DATO.search(risposta[:6000]) or not (qui := _il_suo_modulo(stato)):
+        return ""
+    mano, url = qui
+    a = {"mano": int(mano) if mano.isdigit() else 1}
+    davanti = any(k[-1] == mano and str(u) == url for k, u in (stato.get("dove_pc") or {}).items())
+    stato["da_guardare"] = ("pc_browser_elementi", a) if davanti else ("pc_browser_apri", {**a, "url": url})
+    return (f"il modulo non l'ha ancora riempito nessuno, e l'utente l'ha chiesto a te: non dirgli che cosa deve scrivere, e non chiedergli il permesso. {stato['da_guardare'][0]} con {json.dumps(stato['da_guardare'][1], ensure_ascii=False)}, "
+            "poi riempilo coi suoi dati (tutti i campi in una fila, pc_passi) e premi il suo pulsante. Se manca davvero un dato che sa solo lui, chiedigli quello.")
 
 
 def verita(stato: dict, risposta) -> str:

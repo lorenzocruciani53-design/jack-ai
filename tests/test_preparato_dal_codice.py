@@ -282,6 +282,23 @@ ver(FL.la_verita(al_modulo(), BUGIA).endswith(MV.FRASE), "e se insiste la verita
 for perche, s_, r_ in (("lo dice lui che non e' mandato", al_modulo(), "Non ho ancora mandato l'iscrizione: mi serve il telefono."), ("ci ha gia' scritto", al_modulo(intatta=False), BUGIA), ("il modulo e' partito", al_modulo(mandato_davvero=True), BUGIA),
                        ("la pagina non ha un modulo", al_modulo("1. link: Home\n2. campo di testo: Cerca\n3. pulsante: Cerca"), BUGIA), ("voleva solo sapere una cosa", al_modulo(chiesto="Quanto costa la camminata?"), "Fatto: costa 10 euro.")):
     ver(MV.manca(s_, r_) == "" and MV.verita(s_, r_) == "", f"zitto se {perche}", MV.manca(s_, r_))
+# ---- «devi scegliere 3 e confermare», «vuoi che completi l'iscrizione?»: il modulo l'aveva chiesto a Jack (AI vera, 27/12/2026)
+from app import al_posto_suo as APS  # noqa: E402
+def col_modulo(chiesto=ISCRIVI, qui="https://cammina.test/quote", campi=(("menu a tendina", "In quanti siete?"),), **k):
+    chi = ("browser", "PC1", "1")
+    voci = {7: {"i": 7, "t": "pulsante", "n": "Avanti", "g": ""}}
+    return {"sul_pc": True, "chiesto": chiesto, "user_message": chiesto, "nomi_attivi": "pc_browser_apri pc_browser_elementi pc_passi", "dove_pc": {chi: qui},
+            "pagine_link": {chi: {"https://cammina.test/iscriviti": {"titolo": "Iscriviti", "voci": voci, "da": "", "campi": list(campi)}, "https://cammina.test/quote": {"titolo": "Quote", "voci": {1: {"i": 1, "t": "link", "n": "Iscriviti", "g": ""}}, "da": "", "campi": []}}}, **k}
+A_TE = "Ho guardato il sito. **Iscrizione:** devi scegliere «3» in «In quanti siete?», compilare i dati e confermare."
+s_ = col_modulo()
+n_ = FL.manca(s_, A_TE)
+ver("l'utente l'ha chiesto a te" in n_ and APS.chiamata(s_, n_, A_TE) == ("pc_browser_apri", {"mano": 1, "url": "https://cammina.test/iscriviti"}), "lo lascia all'utente: l'app riapre il modulo", (n_, APS.chiamata(s_, n_, A_TE)))
+s_ = col_modulo(qui="https://cammina.test/iscriviti")
+n_ = FL.manca(s_, "Il totale è 18,90 €. Vuoi che completi l'iscrizione ora o preferisci farlo domani?")
+ver(n_ and s_["da_guardare"] == ("pc_browser_elementi", {"mano": 1}), "chiede il permesso che ha gia': il modulo e' davanti", n_)
+for perche, s_, r_ in (("voleva sapere come si fa", col_modulo("Come mi iscrivo su cammina.test? Dimmi come si fa a iscriversi"), A_TE), ("manca un dato", col_modulo(), "Mi serve il tuo numero di telefono: poi devi confermare tu?"), ("e' gia' partito", col_modulo(moduli_spediti=[1]), A_TE),
+                       ("ha detto di no", col_modulo(detto_no=True), A_TE), ("nessun modulo visto", col_modulo(campi=()), A_TE), ("ha finito", col_modulo(), "Fatto: siete iscritti in tre, numero 4417.")):
+    ver(MV.a_lui(s_, r_) == "", f"zitto se {perche}", MV.a_lui(s_, r_))
 # ---- «signora Ilaria Moro» e «signora Moro»: la stessa lettera, rifatta con un altro titolo (AI vera, 27/12/2026)
 import datetime as _dt  # noqa: E402
 
