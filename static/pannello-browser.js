@@ -492,22 +492,27 @@ window.PannelloCode = (function () {
     });
     // Piu' righe incollate: in un campo di una riga gli a capo sparivano, e «npm install» e «npm run dev» diventavano un comando solo, sbagliato. Si
     // uniscono con «&&» e si vedono cosi' prima di Invio: da solo non parte niente. A un programma che aspetta una risposta il testo arriva com'e'.
+    const PS = /^(?:[A-Z][a-z]+-[A-Z][a-z]|\$\w+(?::\w+)?\s*=)/; // scritta per PowerShell, che non conosce «&&»
     function unisci(testo) {
       const righe = [];
-      let meta = false; // la riga di prima va avanti in questa: finisce con \, && e simili, o ha delle virgolette ancora aperte
+      let meta = ""; // la riga di prima va avanti in questa, e questo ci va in mezzo: finisce con \, && e simili, o ha virgolette o parentesi ancora aperte
       for (const una of testo.split(/\r\n?|\n/)) {
-        const r = una.trim().replace(/^(?:[$>%]\s+|(?:PS )?[A-Z]:\\[^>]*>\s*)/, ""); // copiate con l'inizio del terminale: «$ npm install», «PS C:\sito> npm install»
+        // copiate con l'inizio del terminale: «$ npm install», «(.venv) PS C:\sito> npm install»; ma «C:\x\python.exe prova.py > log.txt» e' un comando
+        const r = una.trim().replace(/^(?:\([\w.-]+\)\s+)?(?:[$>%]\s+|(?:PS )?[A-Z]:\\(?:[^>]*[^>\s])?(?<!\s[12&*])>\s*)/, "");
         if (!r || (!meta && /^(?:#|::|rem\s)/i.test(r))) continue;
-        const tutta = (meta ? righe.pop() + " " : "") + r.replace(/\s[\\^`]$/, "");
-        const aperte = tutta.split('"').length % 2 === 0, nota = aperte ? -1 : copri(tutta).search(/\s#\s/);
-        righe.push(nota < 0 ? tutta : tutta.slice(0, nota).trimEnd()); // «npm install # le librerie»: se no le righe dopo sarebbero tutte dentro il commento
-        meta = aperte || /(?:\s[\\^`]|[&|;])$/.test(r);
+        let tutta = (meta ? righe.pop() + (/^[)\]}]/.test(r) ? " " : meta) : "") + r.replace(/\s[\\^`]$/, "");
+        let fuori = copri(tutta.replace(/([a-zà-ÿ])'(?=[a-zà-ÿ])/gi, "$1_")); // l'apostrofo di «it's» non apre niente
+        const nota = fuori.search(/\s#\s/); // «npm install # le librerie»: se no le righe dopo sarebbero tutte dentro il commento
+        if (nota >= 0 && !/["']/.test(fuori.slice(0, nota))) [tutta, fuori] = [tutta, fuori].map((x) => x.slice(0, nota).trimEnd());
+        righe.push(tutta);
+        const aperte = /["']/.test(fuori), gruppo = fuori.split(/[{([]/).length > fuori.split(/[})\]]/).length;
+        meta = aperte || /\s[\\^`]$/.test(r) || /[&|;,{([]$/.test(fuori) ? " " : !gruppo ? "" : PS.test(tutta) ? "; " : " ";
       }
-      return righe.join(/^(?:[A-Z][a-z]+-[A-Z][a-z]|\$\w+(?::\w+)?\s*=)/.test(righe[0]) ? "; " : " && "); // PowerShell non conosce «&&»
+      return righe.join(PS.test(righe[0]) ? "; " : " && ");
     }
     campoT.addEventListener("paste", (e) => {
       const testo = (e.clipboardData?.getData("text/plain") || "").trim();
-      if (!/[\r\n]/.test(testo) || risponde(qui)) return;
+      if (!/[\r\n]/.test(testo) || testo.length > 20000 || risponde(qui)) return; // un file intero, incollato per sbaglio: un comando cosi' lungo non parte comunque
       e.preventDefault();
       document.execCommand("insertText", false, unisci(testo));
     });

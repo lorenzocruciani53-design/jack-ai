@@ -544,9 +544,20 @@ for (const [testo, vuole, nome] of [
   ["npm install &&\nnpm run dev", "npm install && npm run dev", "«&&» in fondo alla riga non si raddoppia"],
   ['git commit -m "uno # 1\ndue"\ngit push', 'git commit -m "uno # 1 due" && git push', "un testo fra virgolette resta intero"],
   ['$env:PORT = "4000"\nGet-ChildItem', '$env:PORT = "4000"; Get-ChildItem', "PowerShell vuole il punto e virgola"],
+  // un comando solo su piu' righe
+  ["curl -X POST https://esempio.it/api \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"name\": \"Lia\",\n    \"eta\": 3\n  }'\nls", "curl -X POST https://esempio.it/api -H 'Content-Type: application/json' -d '{ \"name\": \"Lia\", \"eta\": 3 }' && ls", "un JSON fra apici su piu' righe resta intero"],
+  ["Invoke-RestMethod https://esempio.it/api -Method Post -Body '{\n  \"name\": \"Lia\"\n}'", "Invoke-RestMethod https://esempio.it/api -Method Post -Body '{ \"name\": \"Lia\" }'", "anche in PowerShell"],
+  ["$corpo = @{\n  name = \"Lia\"\n}\nInvoke-RestMethod https://esempio.it/api -Body $corpo", "$corpo = @{ name = \"Lia\" }; Invoke-RestMethod https://esempio.it/api -Body $corpo", "una tabella di PowerShell"],
+  ["$corpo = @{\n  # chi e'\n  name = \"Lia\" # il nome\n  eta  = 3\n}", "$corpo = @{ name = \"Lia\"; eta  = 3 }", "con piu' voci e le note in mezzo"],
+  ["$voci = @(\n  'a',\n  'b'\n)\nGet-ChildItem |\nForEach-Object {\n  $_.Name\n  $_.Length\n}", "$voci = @( 'a', 'b' ); Get-ChildItem | ForEach-Object { $_.Name; $_.Length }", "un elenco e un blocco"],
+  ["echo it's ok\necho l'altro\ndir", "echo it's ok && echo l'altro && dir", "l'apostrofo di una parola non apre niente"],
+  ["C:\\Python\\python.exe prova.py > log.txt\ntype log.txt", "C:\\Python\\python.exe prova.py > log.txt && type log.txt", "un comando col percorso intero e «>» resta intero"],
+  ["C:\\x\\avvia.exe 2>&1\nC:\\x\\avvia.exe a 2> errori.txt", "C:\\x\\avvia.exe 2>&1 && C:\\x\\avvia.exe a 2> errori.txt", "anche con «2>»"],
+  ["(.venv) PS C:\\sito> pip install flask\n(.venv) $ flask run\nC:\\>dir > lista.txt\nC:\\Lia Verdi>cd sito", "pip install flask && flask run && dir > lista.txt && cd sito", "l'inizio del terminale si toglie anche con l'ambiente davanti"],
   ["npm install", "come prima", "una riga sola la incolla il browser"],
 ]) { const esce = incolla(testo); ver(esce === vuole, nome, esce); }
 ver(incolla("a\nb", "cd sotto && ") === "cd sotto && a && b", "si aggiungono a quello che c'e' gia'");
+ver(incolla("curl -d '{\n" + "\"a\": 1,\n".repeat(20000)) === "come prima", "un file intero incollato per sbaglio non ferma la pagina");
 ver(comandi().length === partiti, "e senza Invio non parte niente");
 scrivi("npm run dev");
 await pausa(3000);
