@@ -229,18 +229,47 @@ def frecce(punti: list | None, di: str = "") -> None:
                 colore = colore if isinstance(colore, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", colore) else \
                     COLORI_MANI[i % len(COLORI_MANI)]
                 righe.append([int(x), int(y), colore, " ".join(str(etichetta or "").split())[:24]])
-            file.write_text(json.dumps(righe, ensure_ascii=False), encoding="utf-8")
+            # Scritto a parte e messo al suo posto intero: svuotato e riempito, chi disegna ogni tanto lo trovava vuoto e la freccia lampeggiava.
+            nuovo = file.with_name(f"{file.stem}.{os.getpid()}-{threading.get_ident()}.tmp")
+            nuovo.write_text(json.dumps(righe, ensure_ascii=False), encoding="utf-8")
+            for _ in range(20):
+                try:
+                    os.replace(nuovo, file)
+                    break
+                except PermissionError:   # Windows: qualcuno lo sta leggendo proprio adesso
+                    time.sleep(0.002)
+            else:
+                nuovo.unlink(missing_ok=True)   # resta la posizione di prima: la prossima arriva entro un secondo
         else:
-            file.unlink(missing_ok=True)
+            for _ in range(20):
+                try:
+                    file.unlink(missing_ok=True)
+                    break
+                except PermissionError:
+                    time.sleep(0.002)
     except OSError:
         pass
+
+
+def _riprova(cosa):
+    """Windows, nell'istante in cui un file prende il posto di un altro, puo' dire di no: si richiede subito."""
+    for _ in range(10):
+        try:
+            return cosa()
+        except PermissionError:
+            time.sleep(0.002)
+    return cosa()
+
+
+def _intero(file: Path) -> str:
+    return _riprova(lambda: file.read_text(encoding="utf-8"))
 
 
 def _leggi_frecce() -> list:
     tutte: list = []
     for file in (_FRECCE, *sorted(_FRECCE.parent.glob(f"{_FRECCE.stem}_*.json"))):
         try:
-            vecchia = time.time() - file.stat().st_mtime
+            vecchia = time.time() - _riprova(file.stat).st_mtime
             if vecchia > 3:  # un lavoro finito o fermato non lascia frecce sullo schermo
                 if vecchia > 3600 and file != _FRECCE:
                     file.unlink(missing_ok=True)  # di un Jack spento mentre le mani lavoravano
@@ -248,7 +277,7 @@ def _leggi_frecce() -> list:
             # Anche [x, y] da solo: il Jack del PC acceso prima di un aggiornamento scrive ancora cosi'.
             tutte += [(int(p[0]), int(p[1]), str(p[2]) if len(p) > 2 else COLORI_MANI[i % len(COLORI_MANI)],
                        str(p[3]) if len(p) > 3 else "")
-                      for i, p in enumerate(json.loads(file.read_text(encoding="utf-8"))[:MAX_FRECCE])]
+                      for i, p in enumerate(json.loads(_intero(file))[:MAX_FRECCE])]
         except (OSError, ValueError, TypeError, IndexError):
             continue
     return tutte[:MAX_FRECCE]
