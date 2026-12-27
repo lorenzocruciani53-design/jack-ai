@@ -280,6 +280,9 @@ STRADE = (
     Strada("check-in", r"\bcheck-?\s?in\b|cart[ae] d'imbarco|boarding pass",
            r"(?:fai(?: il)? |effettua(?: il)? |vai al |inizia(?: il)? )?(?:online |web )?check-?\s?in(?: online| ora| now)?|(?:scarica (?:la |le )?|le (?:mie|tue) )?cart[ae] d'imbarco|boarding pass(?:es)?",
            r"(?:i (?:miei|tuoi) |le (?:mie|tue) |my |your |gestisci (?:la |le |il )?(?:tua |tue |tuo )?|manage )?(?:viaggi|viaggio|prenotazion[ei]|voli|trips?|bookings?|reservations?|flights?)", accesso=False),
+    Strada("autolettura", r"\bautolettur\w*\b|\blettur\w* (?:del |della |dell'|di |dei )?(?:gas|luce|acqua|contator[ei]|metano|energia)\b|\b(?:comunic|mand|invi|inser|trasmett|registr)\w* (?:la |le |una |l')?(?:mi[ao] |mie )?lettur[ae]\b(?! (?:del |della |di )?(?:libro|testo|giornale))|\bmeter reading\b",
+           r"(?:(?:invia|invio|comunica|comunicazione|inserisci|inserimento|manda|trasmetti|fai|effettua|registra|gestisci)(?: (?:della|dell'|la|l'|le|una))?(?: ?tua| ?tue)? ?(?:auto)?lettur[ae](?: .{2,30})?|autolettur[ae](?: .{2,30})?|(?:approfondisci|vai a(?:ll')?) ?autolettura|(?:submit|send|enter) (?:a |your )?meter reading)",
+           r"(?:come (?:si fa|fare|comunicare|inviare|inserire)|quando (?:fare|comunicare|inviare)) (?:l'|la )?(?:auto)?lettura.{0,24}|letture(?: (?:e|dei) .{3,20})?|consumi(?: (?:e|&) .{3,20})?|contator[ei]", r"(?:(?:le|i) (?:mie|tue|miei|tuoi) )?(?:forniture|utenze|contratti|servizi online|area clienti)", _ACCOUNT, accesso=False),
     Strada("treni in ritardo", r"\btren[oi]\b.{0,30}\b(?:ritard|tempo reale)|\britard\w*.{0,30}\btren[oi]\b|\binfotraffico\b|circolazione (?:dei treni|ferroviaria)|\btrain\b.{0,14}\b(?:status|delay\w*)",
            r"infotraffico|infomobilita|viaggiatreno|circolazione(?: (?:ferroviaria|dei treni|treni))?(?: .{2,20})?|(?:stato|andamento|situazione) (?:del(?:la)? |dei )?(?:treno|treni|circolazione)|(?:ritardi|treni) (?:dei treni|in tempo reale)|"
            r"(?:cerca|segui|monitora|controlla)(?: il)?(?: tuo)? treno|(?:live )?train (?:status|running information)|arrivi e partenze|partenze e arrivi", r"(?:informazioni|info)(?: (?:e|di|sul|per) .{3,24})?|in viaggio", accesso=False),
@@ -329,6 +332,51 @@ STRADE = (
     Strada("prenotare", r"\b(?:prenot\w+|book|booking|reserv\w+|buchen)\b", r"(?:prenota|book|reserve|reservar|buchen|reserver)(?: .{2,24})?|prenotazioni|verifica disponibilita|cerca disponibilita", accesso=False),
     Strada("condividere", r"\b(?:condivid\w+|share|compartir|partager|teilen|compartilhar)\b", r"(?:condividi|share|compartir|partager|teilen|freigeben|compartilhar)(?: .{2,20})?", accesso=False),
 )
+
+# ------------------------------------------------------------------ un viaggio: da dove, e per dove
+_UN_MEZZO = re.compile(r"\b(?:bigliett[oi]|tickets?|tren[oi]|frecci\w+|intercity|autobus|bus|pullman|corrier[ae]|vol[oi]|aere[oi]|traghett[oi]|nav[ei]|aliscaf[oi]|viaggi[oi]?|passaggi[oi]?|trains?|flights?|buses|coach|ferry|ferries|trip)\b", _I)
+_NON_E_UN_POSTO = frozenset("il lo la le i gli un una uno due tre quattro cinque l d me te noi voi lui lei loro domani dopodomani oggi stasera stamattina favore piacere bambini disabili lavoro studio andare arrivare tornare partire prenotare comprare vedere fare cani animali gruppi studenti giovani anziani "
+                            "the a an my me us two three today tomorrow tonight go travel work kids casa sola solo quanto quando questo questa mio mia suo sua che chi natale capodanno pasqua ferragosto epifania weekend settimana mese anno scuola vacanza vacanze".split())
+_FINISCE_LI = frozenset("domani dopodomani oggi stasera stamattina domenica lunedi martedi mercoledi giovedi venerdi sabato il la lo le i gli alle per con su sul sulla nel nella andata solo e che a da verso dal dalla fino in on at with and from to for tomorrow today tonight next this di del dei ed o".split())
+_IN_MEZZO_AL_NOME = frozenset("di del della dello dei delle sul sulla in d".split())
+
+
+def _posto(parole: list[str]) -> str:
+    """Il nome di una citta' in testa a quelle parole: «Roma domani» → «Roma», «la Sardegna» → «Sardegna», «San Benedetto del Tronto» tutto. "" = non e' un posto."""
+    if len(parole) > 1 and parole[0] in ("il", "la", "lo", "le", "i", "gli") and parole[1][:1].isupper():
+        parole = parole[1:]
+    if parole and (m := re.match(r"[^\W\d_]+['’]", parole[0])) and parole[0][m.end():][:1].isupper() and not m[0][0].isupper():   # «l'Elba»; «L'Aquila» si chiama cosi'
+        parole = [parole[0][m.end():], *parole[1:]]
+    if not parole or piano(parole[0]).strip(".,;:!?'’") in _NON_E_UN_POSTO or not re.match(r"[^\W\d_]{2}|[A-Z]['’][A-Z]", parole[0]) or re.match(r"[^\W\d_]+['’][a-zà-ÿ]", parole[0]) or _UN_MEZZO.match(parole[0]):
+        return ""
+    presi, maiuscole = [parole[0]], parole[0][:1].isupper()
+    for i, p in enumerate(parole[1:5], 1):
+        if re.search(r"[,.;:!?]$", presi[-1]):
+            break
+        poi = parole[i + 1] if i + 1 < len(parole) else ""
+        if p[:1].isupper() or maiuscole and piano(p) in _IN_MEZZO_AL_NOME and poi[:1].isupper() or not maiuscole and p[:1].isalpha() and piano(p).strip(".,;:!?") not in _FINISCE_LI and i < 3:
+            presi.append(p)
+        else:
+            break
+    return " ".join(presi).strip(" .,;:!?")
+
+
+def viaggio(testo) -> tuple[str, str] | None:
+    """«Cercare un autobus per Roma» → ("", "Roma"); «un treno da Milano a Bari» → ("Milano", "Bari"). None = non e' un viaggio, o non dice per dove."""
+    t = " ".join(str(testo or "").split())
+    if not (m := _UN_MEZZO.search(t)):
+        return None
+    if due := re.match(r"\s+([A-ZÀ-Ý][^\W\d_]+(?: [A-ZÀ-Ý][^\W\d_]+)?)\s*[-–—/]\s*([A-ZÀ-Ý][^\W\d_]+(?: [A-ZÀ-Ý][^\W\d_]+)?)|\s+([A-ZÀ-Ý][^\W\d_]{2,}) ([A-ZÀ-Ý][^\W\d_]{2,})\b(?! [A-ZÀ-Ý])", t[m.end():]):   # «il treno Milano-Roma»
+        return due[1] or due[3], due[2] or due[4]
+    dove = lambda regola: next((x for p in re.finditer(rf"(?i)(?<![\w'’-])(?P<p>{regola})\s+", t) if (x := _posto(t[p.end():].split())) and (piano(p["p"]) not in ("a", "ad") or x[0].isupper())), "")   # «a buon prezzo», «a che ora»: dopo «a» un posto ha la maiuscola  # noqa: E731
+    verso = dove("per|verso|fino a|a|ad|to")
+    return (dove("da|from"), verso) if verso else None
+
+
+# Come si chiamano i due campi, nei siti di viaggi.
+DA_DOVE = re.compile(r"^(?:da|da dove(?: (?:parti|vuoi partire))?|parti da|parto da|partenza(?: da)?|(?:luogo|citta|stazione|aeroporto|fermata|porto) di partenza|origine|from(?: where)?|where from|leaving from|flying from|departure(?: (?:from|station|airport|city|port))?|origin|desde|de|depart|von|abfahrt\w*|abflug\w*)\b(?! .{26})")
+A_DOVE = re.compile(r"^(?:a|per|verso|a dove|verso dove|arrivo(?: a)?|arrivi a|destinazione|(?:luogo|citta|stazione|aeroporto|fermata|porto) di (?:arrivo|destinazione)|dove (?:vuoi|vai|andiamo|desideri)(?: .{2,20})?|to(?: where)?|where to|going to|flying to|destination|arrival(?: (?:at|station|airport|city|port))?|hacia|a donde|vers|arrivee|nach|ziel\w*|ankunft\w*)\b(?! .{26})")
+
 
 _SOLO_VERBI = frozenset(re.findall(r"[a-z]{4,}", " ".join((_CAMBIA, _AGGIUNGI, _CREA, _DAVANTI)))) | {"cambia", "attiva", "disattiva", "abilita", "scegli", "vedi", "scopri", "guarda", "tutti", "tutte", "nostri", "nostre", "select", "choose", "confronta", "visualizza", "consulta", "esplora", "compare", "explore", "degli", "della", "serve", "invia", "options", "votre",
                                                                                                            "effettua", "effettuare", "richiedi", "avvia", "inizia", "organizza", "start", "begin", "nuovo", "items", "request", "replace", "politica"}

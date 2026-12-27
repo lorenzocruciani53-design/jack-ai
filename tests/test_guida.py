@@ -628,7 +628,7 @@ RICETTE = {"casa": {"titolo": "Ricette di cucina", "voci": [link("Ricette"), cam
            "trovate": {"titolo": "Carbonara: 12 risultati", "voci": [link("Spaghetti alla carbonara"), link("Ricette")]}}
 s, fine = prova(RICETTE, "casa", "cercare la carbonara", [])
 ver(s.grandi()[:2] == ["Scrivi «carbonara»", "Clicca l'icona per cercare"] and s.adesso == "trovate" and not s.chieste, "scritto, e la pagina non si muove: la lente, senza AI", (s.grandi(), s.adesso, len(s.chieste)))
-ver(fine.bene and "Carbonara: 12 risultati" in fine.testo, "voleva cercare: davanti ai risultati è finita, e sceglie lui", fine)
+ver(fine.bene and fine.testo == "Ecco i risultati: scegli quello che ti serve.", "voleva cercare: davanti ai risultati è finita, e sceglie lui", fine)
 s, fine = prova({**RICETTE, "casa": {**RICETTE["casa"], "va": {"Cerca una ricetta": "trovate"}}}, "casa", "cercare la carbonara", [])
 ver(s.grandi() == ["Scrivi «carbonara»"] and fine.bene and not s.chieste, "con Invio che basta la lente non si indica", (s.grandi(), fine))
 # Il menu del sito c'e' in ogni pagina: la voce che porta a una pagina gia' vista non si riapre (deepl.com, 27/12/2026).
@@ -937,6 +937,98 @@ s, fine = prova({**ANNUNCI, "casa": {**ANNUNCI["casa"], "voci": [link("Cerca"), 
 ver(s.grandi() == ["Clicca «Inserisci annuncio»"], "ma non se quello di sopra ha un nome che spaventa", s.grandi())
 s, fine = prova({"casa": {"titolo": "Notizie", "cookie": True, "davanti": "Questo sito usa i cookie", "voci": [puls("Accetta tutti", d=True), puls("Rifiuta tutti e abbonati", d=True), puls("Decidi tu", d=True), puls("Chiudi", d=True, icona=True), link("Leggi l'informativa", d=True), link("Meteo", sotto=True)], "va": {"*": "casa"}}}, "casa", "vedere il meteo", utente={1: CHIUDI})
 ver(s.visti[0]["numeri"] == [1, 2, 3], "l'avviso dei cookie: si cerchiano tutte le scelte, anche quella col nome mai visto", s.visti[0])
+
+# --- le correzioni dei trenta siti mai visti (27/12/2026) ---
+# Un viaggio: da dove, per dove, e il pulsante che cerca. La citta' da cui parte non se la inventa nessuno.
+VIAGGI = {"casa": {"titolo": "Autobus Verdolini", "voci": [link("Autobus per Roma"), campo("Da"), puls("Scambia la città di partenza e quella di arrivo", icona=True), campo("Verso"), puls("andata Oggi, 27 dic", "chiuso"), puls("Passeggeri 1 adulto", "chiuso"), puls("Cerca"), link("Aiuto")],
+                   "lontane": [giu("Milano"), giu("Roma")], "va": {"Cerca": "corse"}},
+          "corse": {"titolo": "Milano - Roma", "url": "https://www.verdolini.it/corse?da=1", "avvisi": ["Qualcuno potrebbe avere prenotato i posti a sedere poco prima di te. Torna indietro e scegli un altro viaggio"],
+                    "voci": [link("Aiuto"), *(puls("Continua", g=f"{ora} Milano Roma {prezzo}") for ora, prezzo in (("8:00", "19,99"), ("9:30", "24,99"), ("11:00", "29,99"), ("15:00", "19,99")))], "va": {"*": "posti"}},
+          "posti": {"titolo": "Scegli i posti", "url": "https://www.verdolini.it/posti", "voci": [puls("Scegli i posti"), link("Aiuto")]}}
+s, fine = prova(VIAGGI, "casa", "cercare un autobus per Roma")
+ver(s.grandi() == ["Scrivi qui da dove parti", "Scrivi «Roma»", "Clicca «Cerca»"] and not s.chieste and fine.bene and fine.testo == "Ecco i risultati: scegli quello che ti serve.", "un viaggio: da dove parte lo scrive lui, dove va l'ha già detto, e davanti alle corse è finita", (s.grandi(), fine))
+ver(s.visti[0]["perche"] == "Se esce un elenco, scegli da lì" and s.visti[2]["perche"] == "Prima guarda se il giorno è giusto" and "valore" not in s.visti[0] and "Scrivi" in s.visti[0]["testo"], "sotto c'è scritto che cosa guardare", s.visti)
+s, fine = prova(VIAGGI, "casa", "comprare un biglietto da Milano a Roma", utente={4: CHIUDI}, ai=[scegli("Continua")])
+ver(s.grandi()[:3] == ["Scrivi «Milano»", "Scrivi «Roma»", "Clicca «Cerca»"] and s.visti[3]["numeri"] == [2, 3, 4, 5] and "Fatto" not in fine.testo, "se vuole comprarlo si va avanti: quattro «Continua» uguali, e quale lo sceglie lui", (s.grandi(), s.visti[3:], fine))
+s, fine = prova({**VIAGGI, "casa": {**VIAGGI["casa"], "voci": [campo("Da", "gia' riempito"), *VIAGGI["casa"]["voci"][2:]]}}, "casa", "vedere gli orari dei treni per Roma")
+ver(s.grandi() == ["Scrivi «Roma»", "Clicca «Cerca»"] and fine.bene, "la partenza c'è già: non si riscrive", (s.grandi(), fine))
+s, fine = prova(VIAGGI, "casa", "cercare un autobus per Roma", utente={3: lambda a: {"esito": "fatto", "va": "corse", "altra": True}})
+ver(not fine.testo.startswith("Fatto"), "«Qualcuno potrebbe avere prenotato» non è una conferma", fine)
+# Le frasi che dicono che e' andata, e quelle che ci somigliano.
+riesce = ["Password aggiornata", "La tua richiesta è stata inviata. Ti risponderemo appena possibile", "Grazie per esserti iscritto, ti abbiamo mandato una mail di benvenuto", "Prenotazione confermata!", "Hai completato la registrazione", "Order confirmed", "Your changes have been saved", "Operazione completata: nessun errore",
+          "Annuncio pubblicato. Vuoi metterne un altro?", "Fatto! Abbonamento disdetto", "Lettura inviata correttamente", "Account eliminato", "Carta bloccata con successo", "Saved!"]
+non_e_detto = ["Qualcuno potrebbe avere prenotato i posti a sedere poco prima di te", "La prenotazione sarà confermata dopo il pagamento", "Il messaggio non è stato inviato", "Se hai già inviato la richiesta, attendi", "Quando avrai completato l'ordine riceverai una mail", "Il pagamento è confermato solo dopo il controllo", "Hai dimenticato di salvare?",
+               "Your message could not be sent", "Not saved", "La modifica verrà salvata", "Someone may have booked it", "Changes will be saved when you leave", "Non hai ancora completato la registrazione", "Errore: non salvato"]
+ver(all(map(G._dice_fatto, riesce)), "queste dicono che è andata", [x for x in riesce if not G._dice_fatto(x)])
+ver(not any(map(G._dice_fatto, non_e_detto)), "queste no", [x for x in non_e_detto if G._dice_fatto(x)])
+SALVA = {"casa": {"titolo": "Profilo", "avvisi": ["Foto aggiornata"], "voci": [campo("Soprannome", "gia' riempito"), puls("Salva"), link("Aiuto")], "va": {"Salva": ("casa", ["la pagina è cambiata"])}}}
+s, fine = prova(SALVA, "casa", "cambiare il soprannome", [scegli("Salva"), scegli("Aiuto")], utente={2: CHIUDI})
+ver("Foto aggiornata" not in fine.testo, "un avviso che c'era già prima del clic non parla del clic", (s.grandi(), fine))
+s, fine = prova({**SALVA, "casa": {**SALVA["casa"], "va": {"Salva": ("casa", ["si legge in piu': «Modifiche salvate»"])}}}, "casa", "cambiare il soprannome", [scegli("Salva")])
+ver(fine.bene and "Modifiche salvate" in fine.testo, "uno che compare adesso sì", (s.grandi(), fine))
+s, fine = prova({**SALVA, "casa": {**SALVA["casa"], "va": {"Salva": ("casa", ["la pagina avvisa: «Non siamo riusciti a salvare»; «Bozza salvata sul computer»"])}}}, "casa", "cambiare il soprannome", [scegli("Salva"), scegli("Aiuto")], utente={2: CHIUDI})
+ver(not fine.testo.startswith("Fatto"), "se nello stesso avviso c'è un «non siamo riusciti», non è fatta", (s.grandi(), fine))
+s, fine = prova({**SALVA, "casa": {**SALVA["casa"], "va": {"Salva": ("casa", ["si legge in piu': «Abbiamo aggiornato l'informativa sulla privacy»"])}}}, "casa", "cambiare il soprannome", [scegli("Salva"), scegli("Aiuto")], utente={2: CHIUDI})
+ver(not fine.testo.startswith("Fatto"), "«abbiamo aggiornato l'informativa» non c'entra", (s.grandi(), fine))
+CARRELLO = {"casa": {"titolo": "Maglietta blu", "voci": [puls("Aggiungi al carrello"), link("Aiuto")], "va": {"Aggiungi al carrello": ("messa", ["la pagina avvisa: «Maglietta blu aggiunta al carrello»"])}},
+            "messa": {"titolo": "Maglietta blu", "stessa": True, "url": "https://www.verdolini.it/casa", "voci": [puls("Vai alla cassa"), link("Aiuto")]}}
+s, fine = prova(CARRELLO, "casa", "comprare la maglietta blu", [scegli("Aggiungi al carrello"), scegli("Vai alla cassa")], utente={2: CHIUDI})
+ver(len(s.visti) == 2, "un acquisto non finisce nel carrello", (s.grandi(), fine))
+s, fine = prova(CARRELLO, "casa", "mettere la maglietta nel carrello", [scegli("Aggiungi al carrello")])
+ver(len(s.visti) == 1 and fine.bene, "ma se voleva solo metterla nel carrello sì", (s.grandi(), fine))
+# Cercare: che cosa scrivere, e dove.
+ver([G.da_cercare(x) for x in ("cercare una parola", "cercare un'azienda", "cercare l'azienda Verdolini", "cercare la ricetta della carbonara", "cercare scarpe rosse", "cercare il libro Il nome della rosa", "cercare un libro di cucina", "cercare il significato di effimero", "cercare gli orari", "vedere le notizie")] ==
+    ["", "", "Verdolini", "carbonara", "scarpe rosse", "Il nome della rosa", "libro di cucina", "effimero", "orari", None], "che cosa scrivere quando cerca", [G.da_cercare(x) for x in ("cercare una parola", "cercare l'azienda Verdolini")])
+DIZIONARIO = {"casa": {"titolo": "Dizionario Verdolini", "voci": [link("Le parole valgono"), campo("Cerca nel dizionario", ty="search"), link("Notizie")], "va": {"Cerca nel dizionario": "niente", "Le parole valgono": "altro"}}, "altro": {"titolo": "Le parole valgono", "voci": [link("Notizie")]},
+              "niente": {"titolo": "Nessun risultato", "voci": [link("Notizie")]}}
+s, fine = prova(DIZIONARIO, "casa", "cercare una parola")
+ver(s.grandi() == ["Scrivi qui che cosa cerchi"] and fine.testo == "Il sito non ha trovato niente: prova con altre parole.", "quale parola non l'ha detto: la scrive lui, e non si va su «Le parole valgono»", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Registro", "voci": [link("Accedi"), campo("Nome impresa, partita IVA"), cosa("menu a tendina", "Provincia", v="Tutte"), puls("Cerca"), link("Visure")], "va": {"Cerca": "trovate"}}, "trovate": {"titolo": "Registro: 3 risultati", "voci": [link("Visure")]}}, "casa", "cercare un'azienda")
+ver(s.grandi() == ["Riempi «Nome impresa, partita IVA»", "Clicca «Cerca»"] and fine.bene and not s.chieste, "il modulo per cercare è già nella pagina, anche se il campo non si chiama «cerca»", (s.grandi(), fine))
+s, fine = prova({"casa": {"titolo": "Comune", "voci": [link("Servizi"), puls("Cerca nel sito", icona=True), link("Notizie")], "va": {"Cerca nel sito": "aperta"}}, "aperta": {"titolo": "Comune", "stessa": True, "url": "https://www.verdolini.it/casa", "voci": [link("Servizi"), puls("Cerca nel sito", icona=True), campo("Cerca", ty="search")], "va": {"Cerca": "trovate"}},
+                  "trovate": {"titolo": "Risultati della ricerca", "voci": [link("Notizie")]}}, "casa", "cercare le mense scolastiche")
+ver(s.grandi() == ["Clicca l'icona per cercare", "Scrivi «mense scolastiche»"] and fine.bene and not s.chieste, "prima l'icona che apre la casella, poi che cosa scrivere", (s.grandi(), fine))
+# Tante righe uguali: sceglie lui. Se ha detto quale, o se i pulsanti non sono una scelta, no.
+MAGLIE = {"casa": {"titolo": "Magliette", "voci": [link("Aiuto"), *(puls("Aggiungi al carrello", g=f"Maglietta {c} {p}") for c, p in (("rossa", "9,99"), ("blu", "12,99"), ("verde", "7,99")))], "va": {"*": "casa"}}}
+s, fine = prova(MAGLIE, "casa", "comprare una maglietta", [scegli("Aggiungi al carrello")], utente={1: CHIUDI})
+ver(s.visti[0]["numeri"] == [2, 3, 4] and s.visti[0]["perche"] == "Clicca «Aggiungi al carrello» accanto al tuo" and not s.visti[0].get("fallo"), "tre magliette, tre pulsanti uguali: si cerchiano tutti", s.visti[0])
+s, fine = prova(MAGLIE, "casa", "comprare la maglietta blu", [lambda d: {"numero": 3, "nome": "Aggiungi al carrello"}], utente={1: CHIUDI})
+ver(s.visti[0].get("numero") == 3 and not s.visti[0].get("numeri"), "ma se ha detto quella blu, è quella", s.visti[0])
+s, fine = prova({"casa": {"titolo": "Indirizzi", "voci": [link("Aiuto"), *(puls("Modifica", g=f"{x} Modifica") for x in ("Casa via Roma", "Ufficio via Milano", "Mare via Bari"))]}}, "casa", "cambiare il telefono", [lambda d: {"numero": 2, "nome": "Modifica"}], utente={1: CHIUDI})
+ver(not s.visti[0].get("numeri"), "«Modifica» non è un prodotto da scegliere: ne basta uno", s.visti[0])
+# «Prenota senza ricetta» non e' quello che ha chiesto; e un menu appena aperto non si preme di nuovo, anche se il sito non dice che e' aperto.
+s, fine = prova({"casa": {"titolo": "Salute", "voci": [link("Prenota senza ricetta"), link("Prenota con la ricetta elettronica"), link("Notizie")]}}, "casa", "prenotare una visita", [scegli("Prenota con la ricetta elettronica")], utente={1: CHIUDI})
+ver(len(s.chieste) == 1, "«Prenota senza ricetta» dice una cosa che lui non ha detto: si chiede all'AI", (s.grandi(), len(s.chieste)))
+s, fine = prova({"casa": {"titolo": "Salute", "voci": [link("Prenota ora"), link("Notizie")]}}, "casa", "prenotare una visita", utente={1: CHIUDI})
+ver(s.grandi() == ["Clicca «Prenota ora»"] and not s.chieste, "«Prenota ora» invece sì", s.grandi())
+s, fine = prova({"casa": {"titolo": "Istituto", "voci": [puls("Menu"), link("Notizie")], "va": {"Menu": "aperto"}}, "aperto": {"titolo": "Istituto", "stessa": True, "url": "https://www.verdolini.it/casa", "voci": [puls("Menu"), link("Pensione e previdenza"), link("Lavoro"), link("Sostegni e indennità"), link("Notizie")]}},
+                "casa", "chiedere un contributo", [scegli("Menu"), scegli("Menu"), scegli("Sostegni e indennità")], utente={2: CHIUDI})
+ver(s.grandi() == ["Clicca «Menu»", "Clicca «Sostegni e indennità»"] and "è già aperto" in s.chieste[-1][1]["content"], "il menu si è aperto e il sito non lo dice: non si preme di nuovo", (s.grandi(), len(s.chieste)))
+s, fine = prova({"casa": {"titolo": "Istituto", "voci": [puls("Menu", "chiuso"), link("Notizie")], "chiuse": {"Menu": ["Assegno unico"]}, "va": {"Menu": "aperto"}},
+                 "aperto": {"titolo": "Istituto", "stessa": True, "url": "https://www.verdolini.it/casa", "voci": [puls("Menu", "aperto"), link("Pensione e previdenza"), link("Lavoro"), link("Sostegni"), link("Notizie")], "chiuse": {"Menu": ["Assegno unico"]}, "va": {"Sostegni": "sostegni"}},
+                 "sostegni": {"titolo": "Sostegni", "url": "https://www.verdolini.it/sostegni", "voci": [puls("Menu", "chiuso"), link("Figli a carico"), link("Notizie")], "chiuse": {"Menu": ["Assegno unico"]}}},
+                "casa", "vedere l'assegno unico", [scegli("Sostegni"), scegli("Figli a carico")], utente={3: CHIUDI})
+ver(s.grandi() == ["Apri «Menu»", "Clicca «Sostegni»", "Clicca «Figli a carico»"], "quella voce non era in quel menu: non ci si torna in ogni pagina", s.grandi())
+# La pubblicita' presa per una × porta da un'altra parte: si torna indietro. Un sito che si e' rotto: lo si dice.
+PUBBLICITA = {"casa": {"titolo": "Enciclopedia", "davanti": "Offerta", "coperte": 4, "voci": [puls("chiudi (icona)", d=True, icona=True), link("Voci", sotto=True)], "va": {"chiudi (icona)": "spot"}}, "spot": {"titolo": "Compra adesso", "url": "https://offerte.example/x", "voci": [link("Compra")]}}
+s, fine = prova(PUBBLICITA, "casa", "vedere le voci", utente={2: CHIUDI})
+ver(s.grandi()[1:2] == ["Sei finito in «Compra adesso», nessun problema"] and s.visti[1]["fallo"] == "Torna indietro", "la × portava a una pubblicità: si torna indietro", (s.grandi(), s.visti[1:2]))
+s, fine = prova({"p": {"titolo": "Application error: a client-side exception has occurred", "voci": [link("Voci"), link("Notizie")]}}, "p", "vedere le voci")
+ver(not s.visti and "Application error" in fine.testo and fine.riprende, "il sito si è rotto, anche se i pulsanti ci sono: si dice subito", fine)
+# Il link col nome della pagina in cui si è già, col modulo aperto davanti (brt.it).
+s, fine = prova({"ritiro": {"titolo": "Prenotazione ritiro (1 di 2)", "voci": [link("Home"), link("Prenotazione ritiro"), campo("Ragione sociale"), campo("Indirizzo"), campo("CAP"), puls("Avanti")]}}, "ritiro", "prenotare un ritiro")
+ver(not any("Prenotazione ritiro" in x for x in s.visti), "il modulo è già davanti: non si rimanda alla pagina in cui si è", s.visti)
+ver([(r := G.chiede(x)) and r.url for x in ("guidami a caricare un file su mega.nz", "dove clicco su soundcloud.fm", "guidami a cambiare la password.se poi serve te lo dico")] == ["https://mega.nz", "https://soundcloud.fm", ""], "gli indirizzi meno comuni; e un punto senza spazio non è un indirizzo", [(r := G.chiede(x)) and r.url for x in ("guidami a caricare un file su mega.nz", "dove clicco su soundcloud.fm", "guidami a cambiare la password.se poi serve te lo dico")])
+# «Da Milano a Roma» non e' «sul sito Milano».
+ver([(r := G.chiede(x)) and (r.sito, r.obiettivo) for x in ("guidami a comprare un biglietto da Milano a Roma", "guidami a prenotare un volo da Milano a Londra", "guidami a prenotare un treno da Reggio Emilia a Bari su trenitalia.com", "guidami a comprare una lampada da Verdolini")] ==
+    [("", "comprare un biglietto da Milano a Roma"), ("", "prenotare un volo da Milano a Londra"), ("Trenitalia", "prenotare un treno da Reggio Emilia a Bari"), ("Verdolini", "comprare una lampada")],
+    "una città di partenza non è un sito", [(r := G.chiede(x)) and (r.sito, r.obiettivo) for x in ("guidami a comprare un biglietto da Milano a Roma", "guidami a prenotare un treno da Reggio Emilia a Bari su trenitalia.com", "guidami a comprare una lampada da Verdolini")])
+# Certi lavori si fanno anche dentro un sito.
+ver([(r := G.chiede(x)) and r.url for x in ("guidami a mandare un file grande su wetransfer.com", "guidami a creare un sito su wordpress.com", "fammi vedere come mandare un file su wetransfer", "guidami a caricare un file su drive.google.com", "guidami a creare un server su render.com")] ==
+    ["https://wetransfer.com", "https://wordpress.com", "https://wetransfer.com/", "https://drive.google.com", "https://render.com"], "mandare un file, creare un sito: con il sito detto, si guida lì", [(r := G.chiede(x)) and r.url for x in ("guidami a mandare un file grande su wetransfer.com", "guidami a creare un sito su wordpress.com")])
+no = [x for x in ("guidami a mandare un file", "guidami a creare un sito", "guidami a creare un sito come apple.com", "guidami a creare un'app che prende i dati da istat.it", "fammi vedere come viene la pagina su netlify.com", "mostrami come scrivere uno script che legge da istat.it", "guidami a mettere un pulsante nel file index.html", "guidami a correggere il bug nel codice su github.com",
+                  "fammi una guida per creare un bot su telegram", "guidami a creare una pagina con i prezzi di booking.com") if G.chiede(x)]
+ver(not no, "i lavori per Jack restano di Jack", no)
 
 # I pulsanti sotto la risposta: la chat ne vuole almeno due, e in ogni lingua devono voler dire la stessa cosa.
 blocco = s.g.risposta(G.Fine("Va bene.", riprende=True)).split("```scelta\n")[-1]

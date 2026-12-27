@@ -110,12 +110,15 @@ _BASE_JS = r"""(() => {
     [/filter/, "filtri"], [/sort/, "ordina"], [/calendar|date/, "calendario"], [/help|info|question/, "informazioni"], [/copy|clone/, "copia"],
     [/refresh|reload/, "ricarica"], [/fullscreen|expand|maxim/, "ingrandisci"], [/more|dots|ellipsis|kebab|overflow/, "altro"], [/eye|visib/, "mostra"],
     [/chevron-?down|caret|arrow-?down/, "apri"], [/location|marker|\bpin\b|\bmap/, "posizione"], [/home/, "inizio"], [/mail|envelope/, "posta"],
-    [/phone|call/, "telefono"], [/facebook/, "Facebook"], [/instagram/, "Instagram"], [/whatsapp/, "WhatsApp"], [/youtube/, "YouTube"]];
+    [/phone|call/, "telefono"], [/twitter|\bx\.com\b/, "X"], [/facebook/, "Facebook"], [/instagram/, "Instagram"], [/whatsapp/, "WhatsApp"], [/youtube/, "YouTube"]];
+  const altrove = (el) => { try { const u = new URL(el.href); return el.tagName === "A" && /^http/.test(u.protocol) && !siamoQui(u) ? u : null; } catch { return null; } };   // la pagina dove porta un link, se non e' questa
   const icona = (el) => {
-    const pezzi = [el, ...[...el.querySelectorAll("svg,i,use,span,img")].slice(0, 4)].map((x) =>
-      [attr(x, "data-icon"), attr(x, "data-testid"), attr(x, "class"), attr(x, "id"), attr(x, "href"), attr(x, "xlink:href"), attr(x, "src").split("/").pop()].join(" "));
-    const s = pezzi.join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
-    const c = ICONE.find(([r]) => r.test(s));
+    const pezzi = [el, ...[...el.querySelectorAll("svg,i,use,span,img")].slice(0, 4)], leggi = (x) => x.join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
+    // Dove porta un link dice che cos'e' («/carrello»). Che chiude no: nell'indirizzo di una pubblicita' c'era «close», e passava per la × (treccani.it, 27/12/2026).
+    const meta = (x) => { const u = altrove(x), h = (attr(x, "href") || attr(x, "xlink:href")).split("?")[0]; return u ? (u.host === location.host ? u.pathname : u.hostname) : h.includes("#") ? h.split("#").pop() : h.split("/").pop(); };
+    const s = leggi(pezzi.map((x) => [attr(x, "data-icon"), attr(x, "data-testid"), attr(x, "class"), attr(x, "id"), attr(x, "src").split(/[?#]/)[0].split("/").pop()].join(" "))) + " " + leggi(pezzi.map(meta));
+    const r = el.getBoundingClientRect(), chiude = !altrove(el) && !(r.width > 170 && r.height > 120);
+    const c = ICONE.find(([q, n]) => q.test(s) && (n !== "chiudi" || chiude));
     return c ? c[1] + " (icona)" : "";
   };
   const perId = (el, ids) => ids.split(/\s+/).map((i) => { try { return el.getRootNode().getElementById(i) || document.getElementById(i); } catch { return null; } })
@@ -287,6 +290,16 @@ _BASE_JS = r"""(() => {
     }
     return pezzi.join(" ");
   };
+  // «Scopri di piu'», «Richiedi il servizio»: di che cosa, lo dice il titolo che ha sopra nel suo riquadro (eniplenitude.com, 27/12/2026).
+  const GENERICO = new RegExp("^(?:(?:scopri(?:ne)?|leggi|vedi|mostra|saperne)(?: di)? piu|approfondisci|(?:vedi |mostra )?(?:i )?dettagli\\w*|(?:maggiori |piu |ulteriori )?informazioni|richiedi(?: (?:il servizio|ora|subito|online|informazioni))?|vai(?: (?:al servizio|alla pagina|al sito|alla scheda|qui))?|" +
+    "accedi(?: al servizio)?|inizia(?: (?:ora|subito))?|continua|prosegui|avanti|apri|attiva(?: (?:ora|subito))?|(?:clicca )?qui|procedi|compila|prenota(?: ora)?|scarica|scopri(?: (?:ora|come|l'offerta))?|(?:learn|read|see|view|show|find out) more|more(?: info)?|details|get started|start(?: now)?|apply(?: now)?|next|open|click here|go)[ ›»→>]*$");
+  const sezione = (el, r) => {
+    for (let x = su(el), i = 0; x && x !== document.body && i < 8; x = su(x), i++) {
+      const q = [...x.querySelectorAll("h1,h2,h3,h4,h5,h6,[role=heading]")].filter((t) => !el.contains(t) && t.compareDocumentPosition(el) & 4 && siVede(t)).pop();
+      if (q) return r.top - q.getBoundingClientRect().bottom < innerHeight * 1.2 ? piano(q.innerText).slice(0, 70) : "";
+    }
+    return "";
+  };
   const diChi = (scheda, n) => piano(scritto(scheda).replace(n, "")).slice(0, 70);
 
   const elementi = (o) => {
@@ -351,10 +364,12 @@ _BASE_JS = r"""(() => {
         const s = scheda ? diChi(scheda, n) : "";
         if (s) v.g = s;
       }
+      if (o.tutta && el.href && uguali.length > 1 && uguali.length < 9) v.letta = !!scritta(el);
+      if (o.tutta && !v.g && (t === "link" || t === "pulsante") && GENERICO.test(senza(scritta(el) || n)) && (v.sez = sezione(el, r)) === "") delete v.sez;
       const c = costa.get(el);
       if (c) v.e = [[...new Set(c.ora)].slice(0, 3).join(" / "), c.prima.length ? "prima " + c.prima[0] : ""].filter(Boolean).join(", ");
       if (el.tagName === "SELECT") v.o = [...el.options].slice(0, 40).map((x) => piano(x.label || x.text)).filter(Boolean);
-      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; if (el.tagName === "A" && attr(el, "href") && !el.hash && siamoQui(el)) v.qui = 1; }
+      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; if (el.tagName === "A" && attr(el, "href") && !attr(el, "href").includes("#") && siamoQui(el)) v.qui = 1; }
       if (vista && !arriva(b, cx, cy)) { const c = davantiA(cx, cy, el); if (c) { v.sotto = 1; coprono.set(c, (coprono.get(c) || 0) + 1); } }
       out.push(v);
     }
@@ -413,7 +428,7 @@ _BASE_JS = r"""(() => {
       const tutti = [...new Set([...(x.matches(PREME + ",label[for]") ? [x] : []), ...x.querySelectorAll(PREME + ",label[for]")].map(vero))].filter((y) => !/^(?:INPUT|SELECT|TEXTAREA)$/.test(y.tagName) || /checkbox|radio|button/.test(y.type)).filter((y) => buono(y, via));
       return tutti.length === 1 ? tutti[0] : tutti.filter(chiuso).length === 1 ? tutti.find(chiuso) : null;
     };
-    let principale;   // il pulsante del menu di tutto il sito, se ce n'e' uno solo
+    let principale; const generico = new Set();   // il pulsante del menu di tutto il sito, se ce n'e' uno solo; e i pezzi che si pensa apra lui perche' non lo dice nessun altro
     const hamburger = () => {
       if (principale === undefined) { const t = [...document.querySelectorAll(PREME + ",label[for]")].filter((x) => IL_MENU.test(senza(nome(vero(x), tipo(vero(x))))) && buono(x, x.ownerDocument.createElement("i")) && x.getBoundingClientRect().top + scrollY < 200); principale = new Set(t.map(vero)).size === 1 ? t[0] : null; }
       return principale;
@@ -421,7 +436,8 @@ _BASE_JS = r"""(() => {
     const cerca = (el) => {
       let via = el, casa = su(el);
       while (casa && casa !== document.body && !inVista(casa)) { via = casa; casa = su(casa); }   // il pezzo nascosto piu' in alto, e il primo che si vede sopra di lui
-      if (sa.has(via)) return sa.get(via);
+      const suo = () => sa.get(via) === principale && generico.has(via) && el.closest("form,search,[role=search]") ? null : sa.get(via);   // «Assegno unico» era fra i suggerimenti della ricerca, che sul telefono non c'e': aprire il menu non lo faceva comparire (inps.it, 27/12/2026)
+      if (sa.has(via)) return suo();
       let q = null;
       for (let x = el; x && !q; x = x === via ? null : su(x)) {
         if (x.id) q = (apre.get(x.id) || []).find((y) => buono(y, via)) || null;
@@ -435,9 +451,9 @@ _BASE_JS = r"""(() => {
         if (y && ((chiuso(y) || siApre(y)) && menu(via) || siApre(y) && x === via || casa && casa.tagName === "LI" && su(p) === casa)) q = y;
         if (p || x === casa) break;
       }
-      if (!q && hamburger() && !dentro(via, hamburger()) && (via.matches("nav,[role=navigation]") || via.querySelector("nav,[role=navigation]") || /menu|nav|drawer|offcanvas/i.test(attr(via, "class") + " " + via.id)) && via.querySelectorAll("a[href],button").length > 3) q = hamburger();
+      if (!q && hamburger() && !dentro(via, hamburger()) && (via.matches("nav,[role=navigation]") || via.querySelector("nav,[role=navigation]") || /menu|nav|drawer|offcanvas/i.test(attr(via, "class") + " " + via.id)) && via.querySelectorAll("a[href],button").length > 3) { q = hamburger(); generico.add(via); }
       sa.set(via, q = q && vero(q));
-      return q;
+      return suo();
     };
     let guardati = 0;
     ogni(document, (el) => {

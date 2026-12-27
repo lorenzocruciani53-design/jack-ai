@@ -180,12 +180,20 @@ _GUIDA_JS = r"""((J) => {
   };
 
   // ---- dove sta la cosa da indicare
+  // Un link con dentro solo un'immagine e' alto come una riga di testo: il disegno finiva su una striscia vuota in mezzo alla figura (passaportonline.poliziadistato.it, 27/12/2026).
+  const figura = (b, r) => {
+    if (getComputedStyle(b).display !== "inline") return null;
+    const q = [...b.querySelectorAll("img,svg,picture,video,canvas,div,p,h1,h2,h3,h4,section,article,figure")].slice(0, 12).filter((x) => J.bersaglio(x) && !/absolute|fixed/.test(getComputedStyle(x).position)).map((x) => x.getBoundingClientRect())
+      .filter((x) => x.width > 20 && x.height > 20).sort((a, c) => c.width * c.height - a.width * a.height)[0];
+    return q && q.width * q.height > 1.6 * r.width * r.height ? q : null;
+  };
   const unRettangolo = (b) => {
     let r = b.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) { const f = [...b.querySelectorAll("*")].slice(0, 40).map((x) => x.getBoundingClientRect()).find((x) => x.width > 3 && x.height > 3); if (!f) return null; r = f; }
     // Un link che va a capo: il suo rettangolo prenderebbe anche mezza frase d'altri.
     const pezzi = b.getClientRects();
     if (pezzi.length > 1 && r.width * r.height > 1.9 * [...pezzi].reduce((s, x) => s + x.width * x.height, 0)) r = [...pezzi].sort((a, c) => c.width - a.width)[0];
+    const q = figura(b, r); if (q) r = q;
     return { x: r.left, y: r.top, w: r.width, h: r.height };
   };
   const visto = (el) => (el && el.isConnected && J.bersaglio(el)) || null;   // per una casella disegnata a mano e' la sua etichetta
@@ -755,6 +763,7 @@ _GUIDA_JS = r"""((J) => {
       fuori[i] = { ...(J.schiacciata(el) || lontana(el) ? { chiusa: 1 } : {}), l: bottone ? corta(el.value) : campo ? corta([...(el.labels || [])].map(leggibile).join(" ")) || corta(el.placeholder) : leggibile(el), ...(campo ? { ty: el.type || "" } : {}),
         ...(campo && el.placeholder && !(el.labels || []).length && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby") ? { es: 1, sopra: corta(J.accanto(el, 7)).slice(0, 80) } : {}),   // si chiama solo come l'esempio che ha dentro
         ...(a && !["on", "off"].includes(a) ? { a: a.slice(0, 40) } : {}) };
+      const b = !campo && !fuori[i].l && J.bersaglio(el), r = b && unRettangolo(b); if (r && r.w > 70 && r.h > 70) fuori[i].im = 1;   // senza scritte, e grande: non e' un'icona
     }
     return fuori;
   };
@@ -847,7 +856,7 @@ def _come_si_vede(b, m: dict, scelti: list[dict]) -> dict[int, dict | None]:
                 fuori[id(e)] = None
                 continue
             letta, detto = _liscio(d.get("l")), _liscio(e.get("n"))
-            fuori[id(e)] = {**({} if letta == detto or len(letta) > 55 and detto.startswith(letta) else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA or _targhetta(e) else {"icona": True}),
+            fuori[id(e)] = {**({} if letta == detto or len(letta) > 55 and detto.startswith(letta) else {"l": d["l"]} if letta else {} if e.get("t") in _CHE_SI_FA or _targhetta(e) else {"icona": True, **({"im": True} if d.get("im") else {})}),
                             **{k: str(d[k]) for k in ("a", "ty", "sopra") if d.get(k)}, **({"es": True} if d.get("es") else {})}
     return fuori
 
@@ -885,6 +894,8 @@ def _vicine_e_lontane(dati: dict, nuovi: set | None, premuta=None) -> tuple[list
     tutte, alto, scorso = dati.get("elementi") or [], float(dati.get("H") or 0) or 1, float(dati.get("y") or 0)
     y = lambda e: float(e.get("y") or 0)  # noqa: E731
     vicine = [e for e in tutte if e.get("d") or e.get("vista") or e.get("dove") or -alto < y(e) < 3 * alto or y(e) + scorso < alto]
+    si_legge = {(e.get("t"), _liscio(e.get("n")), e.get("va")): y(e) for e in vicine if e.get("letta")}   # la figura e sotto «Cittadini», con lo stesso indirizzo: si indica quella che si puo' nominare
+    vicine = [e for e in vicine if e.get("letta") is not False or abs(si_legge.get((e.get("t"), _liscio(e.get("n")), e.get("va")), 9e9) - y(e)) > .8 * alto]
     scelti, altri = pc_pagina.ordina(vicine, nuovi, MASSIMO_VOCI)
     if (sua := next((e for e in vicine if premuta is not None and e.get("i") == premuta and not e.get("dove") and not e.get("sotto")), None)) and sua not in scelti:
         scelti[-1] = sua
@@ -914,11 +925,12 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     stato = lambda e: {"stata": True} if e.get("i") in stata and not e.get("dove") else {}  # noqa: E731
     numero = {e.get("i"): n for n, e in zip(numeri, scelti) if not e.get("dove")}
     pari = lambda e: {"pari": n} if e.get("va") and not e.get("dove") and (n := numero.get(porta.get(str(e["va"])))) else {}  # noqa: E731
-    laggiu = {str(n): {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"qui": True} if e.get("qui") else {}), **({"d": True} if e.get("d") else {}), **stato(e), **pari(e), **_programma(e, str(dati.get("url") or "")), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
+    sotto = lambda e: {"g": e["g"]} if e.get("g") else {"sez": str(e["sez"])} if e.get("sez") else {}  # noqa: E731
+    laggiu = {str(n): {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **sotto(e), **({"qui": True} if e.get("qui") else {}), **({"d": True} if e.get("d") else {}), **stato(e), **pari(e), **_programma(e, str(dati.get("url") or "")), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
               for n, e in zip(numeri[len(scelti):], lontane)}
     for n, e in zip(numeri, scelti):
         righe.append(pc_pagina.riga(n, _senza_valori(e), bool(nuovi) and pc_pagina.firma(e) in nuovi, quanto))
-        voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **({"g": e["g"]} if e.get("g") else {}), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}), **({"qui": True} if e.get("qui") else {}),
+        voci[str(n)] = {"t": e.get("t"), "n": str(e.get("n") or "")[:90], "s": e.get("s") or "", **sotto(e), **({"p": True} if e.get("p") else {}), **({"sotto": True} if e.get("sotto") else {}), **({"d": True} if e.get("d") else {}), **({"qui": True} if e.get("qui") else {}),
                         **({"robot": True} if e.get("dove") and b._ROBOT.search(str(e["dove"].get("url") or "")) else {}),
                         **stato(e), **_programma(e, str(dati.get("url") or "")), **({"o": e["o"][:40]} if e.get("o") else {}), **({"v": str(e["v"])[:60]} if e.get("v") and e.get("t") == "menu a tendina" else {}), **visti.get(id(e), {}), "dove": _da_che_parte(e, alto, largo)}
     if len(tutti_qui := [v for v in voci.values() if "sei qui" in v["s"]]) > 3:   # detto di tutti non dice niente (le lingue di duolingo.com, 27/12/2026)

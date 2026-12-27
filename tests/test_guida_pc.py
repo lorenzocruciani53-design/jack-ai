@@ -143,6 +143,17 @@ body{margin:0;font:16px/1.5 Arial;color:#223}header{padding:14px 20px;display:fl
 customElements.define("ve-tasto",class extends HTMLElement{constructor(){super();const r=this.attachShadow({mode:"open"}),b=document.createElement("button"),s=document.createElement("span");s.append(document.createElement("slot"));b.append(s);r.append(b)}});
 if(location.search.includes("avviso")){const b=document.createElement("div");b.id="banner";b.setAttribute("role","dialog");const t=document.createElement("p");t.textContent="Questo sito usa i cookie, anche di altri, per mostrarti pubblicità.";b.append(t);
 for(const q of location.search.includes("muro")?["Accetta tutti","Decidi tu","Rifiuta e abbonati"]:["Accetta tutti","Rifiuta tutti","Impostazioni dei cookie"]){const x=document.createElement("ve-tasto");x.textContent=q;x.onclick=()=>{document.title="Scelto: "+q;b.remove()};b.append(x)}document.body.append(b)}</script></body></html>""",
+    # icone senza nome, link con dentro solo una figura, «Richiedi il servizio» sotto titoli diversi, i suggerimenti di una ricerca nascosta (treccani.it, passaportonline.poliziadistato.it, eniplenitude.com, inps.it, brt.it)
+    "nomi.html": r"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Servizi Verdolini</title><style nonce="x">
+body{margin:0;font:16px/1.5 Arial;color:#223}header{display:flex;gap:14px;align-items:center;padding:10px 20px}.scheda{padding:12px 20px;border-top:1px solid #ddd}h3{margin:0 0 6px;font-size:18px}p{margin:6px 20px}
+.nascosto{display:none}.ic{width:24px;height:24px;display:inline-block;background:#345;border:0;padding:0}.figure{display:flex;gap:40px;padding:14px 20px;align-items:flex-end;text-align:center}.figure p{margin:0}</style></head><body>
+<header><button aria-label="Menu" aria-expanded="false">&#9776;</button><a class="ic" href="https://offerte.example/close-out?m=close"></a><button class="ic icon-close"></button><a class="ic social-x" href="https://x.com/verdolini"></a><a class="ic" href="/carrello.html"></a></header>
+<div class="nascosto testata"><form action="/cerca"><input name="q"><ul><li><a href="/assegno.html">Assegno unico e universale</a></li><li><a href="/bonus.html">Bonus nido</a></li><li><a href="/naspi.html">Disoccupazione</a></li><li><a href="/minime.html">Pensioni minime</a></li></ul></form>
+<nav><a href="/lavoro.html">Lavoro e previdenza</a><a href="/famiglia.html">Famiglia e figli</a></nav></div>
+<div class="figure"><div><a href="/conto.html" aria-label="Accedere come privato cittadino"><svg width="190" height="150"><rect width="190" height="150" rx="20" fill="#cde"/><circle cx="95" cy="60" r="28" fill="#457"/></svg></a><p><a href="/conto.html" aria-label="Accedere come privato cittadino">Cittadini</a></p></div>
+<div><a id="impresa" href="/bollette.html" aria-label="Accedere come impresa"><svg width="190" height="150"><rect width="190" height="150" rx="20" fill="#dec"/><rect x="60" y="40" width="70" height="60" fill="#574"/></svg></a></div></div>
+<div class="scheda"><h3>Subentro</h3>Il contatore c'è, ma è chiuso.<br><a href="/a.html">Richiedi il servizio</a></div><div class="scheda"><h3>Voltura</h3>La fornitura è attiva, cambia solo il nome.<br><a href="/b.html">Vai alla pagina</a></div>
+<div class="scheda"><a href="/c.html">Condizioni generali</a></div></body></html>""",
     # tre pagine che si richiamano: deepl.com faceva girare in tondo
     **{f"giro-{x}.html": f"""<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Giro {x}</title></head><body><h1>Pagina {x}</h1><p><a href="/giro-a.html">La prima</a> <a href="/giro-b.html">La seconda</a> <a href="/giro-c.html">La terza</a></p>{"<form><label>Password <input type=password></label></form>" if x == "c" else ""}<script nonce="x">for (const a of document.links) a.search = location.search</script></body></html>""" for x in "abc"},
     # un menu che si apre piano e solo col mouse sopra, un elenco lungo che scorre, un cassetto chiuso fuori dallo schermo, un campo che dentro ha solo un esempio
@@ -565,6 +576,30 @@ async def pezzi(u, apri):
     ver(not any(state.values()), "dove si entra con una password si ricomincia: dopo l'accesso la pagina di prima puo' essere quella giusta", state)
 
 
+async def nomi(u, apri):
+    """Come si chiama quello che non ha una scritta, e di che cosa parla un pulsante uguale agli altri."""
+    from app import guida, pc_guida
+    r = await apri("nomi.html"); p, m = r["pagina"], pc_browser._MANI[f"m{MIA.get()}"]
+    voci = list(p["voci"].values())
+    icone = [v["n"] for v in voci if v["n"].endswith("(icona)")]
+    ver(icone == ["chiudi (icona)", "X (icona)", "carrello (icona)"], "la × è il pulsante, non la pubblicità con «close» nell'indirizzo; X è X, e il carrello lo dice dove porta", [v["n"] for v in voci])
+    cittadini = [v for v in voci if v["n"] == "Accedere come privato cittadino"]
+    ver(len(cittadini) == 1 and cittadini[0].get("l") == "Cittadini", "una figura e sotto la sua scritta, con lo stesso indirizzo: si indica quella che si può nominare", cittadini)
+    impresa = next(v for v in voci if v["n"] == "Accedere come impresa")
+    ver(impresa.get("icona") and impresa.get("im"), "senza scritta e grande: è un'immagine, non un'icona", impresa)
+    ver({v["n"]: v.get("sez") for v in voci if v["t"] == "link" and v.get("sez")} == {"Richiedi il servizio": "Subentro", "Vai alla pagina": "Voltura"}, "«Richiedi il servizio» sta sotto «Subentro», «Vai alla pagina» sotto «Voltura»", {v["n"]: v.get("sez") for v in voci})
+    righe = [x for _n, x in guida.elenco_per_ai(guida.Vista(p), vuole="fare la voltura")]
+    ver(any("Vai alla pagina (link, sotto il titolo «Voltura»" in x for x in righe), "e chi sceglie lo legge", righe)
+    dentro = [x[0] for x in p["chiuse"]]
+    ver("Lavoro e previdenza" in dentro and not any("Assegno" in x or "Bonus" in x for x in dentro), "le voci del menu sì; i suggerimenti di una ricerca che qui non c'è no", dentro)
+    async def guarda():
+        await asyncio.sleep(1.3); q = await asyncio.to_thread(pc_browser._js, m, pc_guida.chiama("posto"), 5); await u.foto("58-figura")
+        ver(q and abs(q["w"] - 190) < 3 and abs(q["h"] - 150) < 3, "il riquadro sta attorno alla figura intera, non su una striscia in mezzo", q)
+        await u.clicca("impresa")
+    r = await passo(u, r, "Accedere come impresa", chi=guarda)
+    ver(r["esito"] == "fatto" and r["pagina"]["titolo"] == "Le tue bollette", "e il clic vale", r)
+
+
 async def striscia(u, apri):
     """Una striscia incollata in fondo copre il pulsante (le donazioni di python.org, 27/12/2026): si scorre, e se non si puo' scorrere si dice che cosa toglierla."""
     r = await apri("striscia.html")
@@ -660,8 +695,8 @@ async def file(u, apri):
     ver(x["esito"] == "fatto" and x.get("file") is True and "Avvia" in x["pagina"]["elenco"], "e quando torna si va avanti", x)
 
 
-PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "stop": stop}
-INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica",), ("striscia", "pezzi"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
+PARTI = {"clic": clic, "altrove": altrove, "campi": campi, "riquadro": riquadro, "fila": fila, "righe": righe, "chat": chat, "elenchi": elenchi, "lunga": lunga, "file": file, "scarica": scarica, "striscia": striscia, "pezzi": pezzi, "nomi": nomi, "stop": stop}
+INSIEME = (("clic", "altrove"), ("campi", "riquadro"), ("fila", "righe"), ("chat", "elenchi"), ("file", "lunga"), ("scarica", "nomi"), ("striscia", "pezzi"), ("stop",))   # due alla volta; lo Stop ferma tutte le mani, e sta da solo
 
 
 async def prove(quali: list[str]):
