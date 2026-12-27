@@ -2727,6 +2727,8 @@
   window.JackCode = {
     puoCopia, apriHome, esciHome, nuovaIn: nuovaInCartella, apriCollega, caricaPc, apriSchermo,
     modo: () => { controllaIgnora(); return modoCode; }, // «Ignora» vale solo nella sessione in cui e' stata accesa
+    // La pagina davanti nel Browser qui accanto. Se la sessione lavora su un altro computer Jack non ci arriva: allora niente.
+    guardata: () => { const l = home || !sessione ? luogoAttuale() : sessione.luogo, id = l?.pc || l?.id; return id && (id === idQui || pcs.some((p) => p.id === id && p.questo)) ? pan.guardata?.() : null; },
     // «Temporanea»: su una copia del progetto della sessione aperta; dalla schermata iniziale, per la sessione che stai per cominciare.
     temporanea: async () => {
       const p = progetti.find((x) => x.id === conversazioni.find((c) => c.id === conversazioneAttivaId)?.project_id && x.tipo === "codice");
@@ -2745,8 +2747,6 @@
       await window.JackTemporanee.apriVuota({ progetto: nuovo.id });
     },
     inviaDaCapo: () => { if (!home) entraHome(); form.requestSubmit(); },
-    // La pagina davanti nel Browser qui accanto. Se la sessione lavora su un altro computer Jack non ci arriva: allora niente.
-    guardata: () => { const l = home || !sessione ? luogoAttuale() : sessione.luogo, id = l?.pc || l?.id; return id && (id === idQui || pcs.some((p) => p.id === id && p.questo)) ? pan.guardata?.() : null; },
     stato: () => ({ home, pcs, sessione, luogo: luogoAttuale(), pannello: aperto(), vista, pagina }),
   };
   // Il menu puo' essere stato disegnato prima che questo file fosse pronto: si ridisegna.

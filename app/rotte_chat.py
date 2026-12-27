@@ -649,8 +649,6 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     conv_protetta = conv_protetta or privata is not None   # solo AI che non addestrano, niente testo agli altri dispositivi
     if ctx.get("da_solo"):  # in Code i messaggi non aspettano: qui ci si arriva solo se intanto la chat e' stata spostata in un progetto
         progetto_codice, luogo_pc = "", None
-    if luogo_pc and ctx.get("guardata") and collegamento_pc.sa_guardare(user, luogo_pc["pc"]):   # «riassumi questa pagina»: quella aperta nel Browser accanto alla chat
-        lavoro_pc.GUARDATA.set(lavoro_pc.ha_davanti(ctx["guardata"][:2000]))
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno
@@ -717,6 +715,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     tipo_crediti = "code" if (progetto_codice or luogo_pc) else "chat"
     misura = registro_ai.apri("voce" if ctx.get("vocale") else "code" if tipo_crediti == "code" else "altro")   # quante AI chiama questo messaggio: solo numeri, mai il testo
     crediti.TIPO.set(tipo_crediti)  # per dire, in Impostazioni › Piano, cosa consuma di piu'
+    if luogo_pc and ctx.get("guardata") and collegamento_pc.sa_guardare(user, luogo_pc["pc"]):   # «riassumi questa pagina»: quella aperta nel Browser accanto alla chat
+        lavoro_pc.GUARDATA.set(lavoro_pc.ha_davanti(ctx["guardata"][:2000]))
     # Un messaggio che puo' restare in attesa (riparte.py): non a voce, ne' in Jack Code (il PC potrebbe essere spento, o usato da
     # qualcun altro), ne' una modifica a meta' chat.
     puo_aspettare = bool(ctx.get("aspetta")) and tipo_crediti == "chat" and not ctx.get("vocale") and (indice_troncamento is None or bool(ctx.get("da_solo")))
