@@ -211,5 +211,48 @@ for che, voce, passa in (("rinnovare il passaporto", "Passaporto per minorenni",
     s, fine = su_un_sito({"a": PASSAPORTO}, "a", che, ai=[scegli(voce), scegli("Prenota l'appuntamento")])
     ver(s.visti and s.visti[0]["nome"] == (voce if passa else "Prenota l'appuntamento"), f"«{che}» e l'AI sceglie «{voce}»: {'e\' il suo caso' if passa else 'non l\'ha detto'}", s.visti[:1])
 
+
+# ------------------------------------------------------------------ i siti ripassati a cose fatte (booking.com, wetransfer.com, aci.it, passaportonline.poliziadistato.it, tim.it, infojobs.it, 27/12/2026)
+CUORI = [puls(f"Salva Hotel {x} in una lista", icona=True) for x in ("Verdolini", "Miramare", "Aurora", "Belvedere")]
+s, fine = su_un_sito({"a": {"titolo": "Verdolini hotel", "voci": [*MENU, puls("EUR"), *CUORI], "va": {"EUR": "b"}},
+                      "b": {"titolo": "Verdolini hotel", "davanti": "Seleziona la valuta", "stessa": True, "voci": [*MENU, puls("EUR"), *CUORI, *[puls(x, d=True) for x in ("Euro EUR", "Sterlina inglese GBP", "Dollaro statunitense USD")]], "va": {"*": "c"}},
+                      "c": {"titolo": "Verdolini hotel", "voci": [*MENU, puls("GBP"), *CUORI]}}, "a", "cambiare la valuta")
+ver(not any("Salva" in str(x.get("nome")) for x in s.visti), "scelta la valuta, «Salva Hotel Verdolini in una lista» non la salva: è il cuore di ogni albergo", s.grandi())
+for nome, salva in (("Salva", True), ("Salva le preferenze", True), ("Applica", True), ("Salva Hotel Verdolini in una lista", False), ("Salva nei preferiti", False), ("Salva per dopo", False), ("Save to wishlist", False), ("Save to my list", False), ("Aggiorna la lista", True)):
+    ver(bool(G._SALVA_LA_SCELTA.match(G.piano(nome))) is salva, f"«{nome}» {'salva' if salva else 'non salva'} una scelta")
+CI_SEI = {"titolo": "Invia file grandi", "capo": "Ci sei quasi", "voci": [*MENU, link("Termini di Servizio"), link("Informativa sulla privacy"), puls("Accetto")], "va": {"Accetto": "b"}}
+s, fine = su_un_sito({"a": CI_SEI, "b": {"titolo": "Invia file grandi", "voci": [*MENU, puls("Aggiungi file")]}}, "a", "mandare un file grande", ai=[{"numero": 0}, {"numero": 0}, scegli("Aggiungi file")])
+ver(s.visti and s.visti[0]["nome"] == "Accetto" and s.visti[0].get("tinta") == G.TUA and "Leggi" in s.visti[0]["perche"], "l'AI non trova la strada, e lì si va avanti solo con «Accetto»: glielo si fa vedere, e decide lui", (s.visti[:1], fine))
+s, fine = su_un_sito({"a": {**CI_SEI, "cookie": True}}, "a", "mandare un file grande", ai=[{"numero": 0}] * 3)
+ver(not s.visti, "…ma se quel riquadro parla di cookie no", s.visti)
+ACI = {"titolo": "Verdolini Club", "voci": [*MENU, puls("Cerca nel Network Verdolini"), link("Chi siamo"), link("Mobilità")], "va": {"Cerca nel Network Verdolini": "b"}}
+s, fine = su_un_sito({"a": ACI, "b": {"titolo": "Verdolini Club", "stessa": True, "voci": [*MENU, campo("Cerca nel sito", ty="search"), puls("Cerca")]}, "c": {"titolo": "Risultati", "voci": [*MENU, link("Bollo auto: calcolo")]}}, "a", "calcolare il bollo auto", ai=[{"numero": 0}] * 9, utente={2: {"va": "c", "esito": "fatto"}})
+ver([x["nome"] for x in s.visti[:3]] == ["Cerca nel Network Verdolini", "Cerca nel sito", "Bollo auto: calcolo"] and s.visti[1].get("valore") == "bollo auto" and s.visti[1].get("invio"), "nessuno trova la strada, e il sito ha la sua ricerca: ci si prova con «bollo auto»", (s.grandi(), fine))
+for che, voci_ in (("creare un evento", [campo("Cerca eventi", ty="search")]), ("vedere un evento", [campo("Cerca eventi", ty="search")]), ("vendere la mia macchina", [campo("Cerca nel sito", ty="search")]), ("vedere le mie fatture", [campo("Cerca nel sito", ty="search")])):
+    s, fine = su_un_sito({"a": {"titolo": "Verdolini", "voci": [*MENU, *voci_, link("Musica")]}}, "a", che, ai=[{"numero": 0}] * 9)
+    ver(not any(x.get("fai") == "scrivi" for x in s.visti), f"«{che}»: lì si cercano le cose degli altri, e non si scrive niente", s.grandi())
+TARDA = {"titolo": "Passaporto Verdolini", "voci": [link("Contatti"), link("Privacy")], "tardi": [puls("Prenota il passaporto")], "va": {"Prenota il passaporto": "b"}}
+s, fine = su_un_sito({"a": TARDA, "b": {"titolo": "Prenota", "voci": [link("Contatti"), puls("Scegli la data")]}}, "a", "rinnovare il passaporto", ai=[{"numero": 0}, {"numero": 0}, scegli("Prenota il passaporto"), scegli("Scegli la data")])
+ver(s.visti and s.visti[0]["nome"] == "Prenota il passaporto", "la pagina finisce di arrivare mentre l'AI ci pensa: prima di arrendersi si guarda ancora", (s.grandi(), fine))
+RICARICA = [*MENU, campo("Numero"), cosa("scelta", "10€", "non scelta"), cosa("scelta", "25€", "scelta"), cosa("scelta", "Carta di Credito", "scelta"), cosa("scelta", "Paypal", "non scelta"), link("Condizioni generali"), link("RICARICA ADESSO 25€"), link("Fisso")]
+s, fine = su_un_sito({"a": {"titolo": "Ricarica online il tuo credito", "capo": "Ricarica il tuo numero", "voci": RICARICA, "url": "https://www.verdolini.example/ricarica"}}, "a", "fare una ricarica", ai=[scegli("RICARICA ADESSO 25€")] * 3)
+ver([x["nome"] for x in s.visti[:2]] == ["Numero", "RICARICA ADESSO 25€"] and not s.visti[1].get("fallo") and s.visti[1].get("tinta") == G.TUA, "prima il numero da ricaricare, e poi «RICARICA ADESSO 25€», che paga: lo preme lui, e «Fallo tu» non c'è", (s.visti[:2], fine))
+IN_FONDO = [link("Fisso"), link("Mobile"), link("Energia"), link("Verifica Copertura"), link("Trova Negozio")]
+s, fine = su_un_sito({"a": {"titolo": "Ricarica online il tuo credito", "capo": "Ricarica il tuo numero", "voci": [*[{**x, "sopra": "Numero da ricaricare", "es": True} if x["n"] == "Numero" else x for x in RICARICA], *IN_FONDO], "url": "https://www.verdolini.example/ricarica"}}, "a", "fare una ricarica", ai=[scegli("RICARICA ADESSO 25€")] * 3)
+ver([x["nome"] for x in s.visti[:2]] == ["Numero", "RICARICA ADESSO 25€"] and not s.visti[0].get("invio"), "«Verifica Copertura», in fondo alla pagina, non è il pulsante di «Numero da ricaricare»; e Invio lì non si preme", (s.visti[:2], fine))
+s, fine = su_un_sito({"a": {"titolo": "Ricarica", "voci": [*MENU, campo("Numero"), campo("Codice sconto"), campo("Note"), puls("Paga 25 €")]}}, "a", "pagare la ricarica", ai=[scegli("Paga 25 €")] * 3)
+ver([x["nome"] for x in s.visti[:2]] == ["Numero", "Paga 25 €"], "lo sconto e le note non sono obbligatori: non si chiedono", s.grandi())
+s, fine = su_un_sito({"a": {"titolo": "Verdolini - Grazie", "capo": "Verdolini", "voci": []}}, "a", "caricare il curriculum")
+ver(fine.ai and not fine.testo, "una pagina che si legge e non ha niente da premere («Abbiamo chiuso») non è vuota: ne parla Jack", fine)
+NOTIZIE = [{**link("Leggi tutto"), "g": "Servizi del Documento Unico: ripristinata la continuità operativa"}, {**link("Leggi tutto"), "g": "Aggiornamento sui servizi telematici del Documento Unico"}]
+PATENTI = {"titolo": "Il portale di chi guida - Home", "titoli": ["Patente di guida", "News per i conducenti"], "voci": [*MENU, link("Saldo punti patente"), *NOTIZIE], "va": {"Saldo punti patente": "b"}}
+s, fine = su_un_sito({"a": PATENTI, "b": {"titolo": "Saldo punti patente", "voci": MENU}}, "a", "vedere i punti della patente")
+ver(s.grandi() == ["Clicca «Saldo punti patente»"] and fine.bene, "la pagina parla di patente, ma i «Leggi tutto» delle notizie non sono patenti fra cui scegliere: c'è «Saldo punti patente»", (s.grandi(), fine))
+EVENTI = {"titolo": "Organizza i tuoi eventi", "voci": [*MENU, puls("Tipi di evento", "chiuso"), puls("Inizia")], "chiuse": {"Tipi di evento": ["Eventi online", "Eventi musicali"]}, "va": {"Inizia": "b"}}
+s, fine = su_un_sito({"a": EVENTI, "b": {"titolo": "Il tuo evento", "voci": [*MENU, campo("Titolo dell'evento")]}}, "a", "creare un evento", ai=[scegli("Inizia"), scegli("Titolo dell'evento")])
+ver(s.grandi()[:1] == ["Clicca «Inizia»"], "nel menu chiuso c'è «Eventi online», che un evento non lo crea: non si apre", s.grandi())
+s, fine = su_un_sito({"a": {**EVENTI, "chiuse": {"Tipi di evento": ["Crea un evento", "Eventi musicali"]}}, "b": {"titolo": "Il tuo evento", "voci": MENU}}, "a", "creare un evento", ai=[scegli("Inizia")] * 9)
+ver(s.grandi()[:1] == ["Apri «Tipi di evento»"], "…ma se dentro c'è «Crea un evento» sì", s.grandi())
+
 print(f"\n{giuste} su {fatte}")
 sys.exit(giuste != fatte)

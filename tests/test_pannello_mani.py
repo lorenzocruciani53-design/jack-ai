@@ -176,6 +176,8 @@ PAGINE = {
     "/modulo": """<title>Prenotazione</title><h1>Prenota un tavolo</h1><input aria-label="Citta"><input aria-label="Note"><button onclick="document.body.append('Passo due')">Avanti</button>
         <a href="/accesso" target="_blank" rel="opener">Entra col tuo account</a><button onclick="setTimeout(() => window.open('/accesso'), 900)">Entra con la banca</button>""",
     "/accesso": """<title>Accesso</title><h1>Accesso</h1><p>Conferma che sei tu per tornare alla prenotazione.</p><button onclick="window.close()">Conferma</button>""",
+    "/accesso-lento": """<title>Accesso</title><h1>Accesso</h1><button onclick="window.close(); const t = Date.now(); while (Date.now() - t < 1200);">Conferma</button>""",
+    "/accesso-premuto": """<title>Accesso</title><h1>Accesso</h1><button onmousedown="window.close(); const t = Date.now(); while (Date.now() - t < 1200);">Conferma</button>""",
     "/posta": """<title>Posta di Verdolini</title><h1>Posta</h1><input aria-label="Cerca nella posta" autofocus><button>Avanti</button><button onclick="document.body.append('Benvenuto')">Accedi</button>
         <script>toccata = 0; for (const t of ["pointerdown", "keydown", "input", "wheel"]) addEventListener(t, () => toccata++, true)</script>""",
     "/entra": """<title>Entra</title><h1>Entra</h1><input type="password" aria-label="Password"><textarea aria-label="Lettera"></textarea><button onclick="confirm('Sicuro?')">Elimina</button>""",
@@ -358,11 +360,35 @@ def conferma_detta_in_chat() -> None:
 
 
 def accesso_che_si_chiude() -> None:
-    fai("apri", url=sito + "/modulo")
-    r = fai("clicca", nome="Entra col tuo account")
-    ver("«Accesso»" in r["testo"] and len(f.schede) == 2, "un clic che apre una scheda: si va avanti li'", r)
-    r = fai("clicca", nome="Conferma")
-    ver(r["ok"] and "sei tornato a quella di prima" in r["testo"] and "Prenotazione" in r["testo"] and fai("scrivi", nome="Citta", testo="Lisbona")["ok"], "si chiude da sola: si torna alla pagina di prima, senza errori", r)
+    for quale, come in (("", "da sola"), ("-lento", "mentre sta ancora lavorando"), ("-premuto", "gia' quando si preme")):
+        fai("apri", url=sito + "/modulo")
+        f.js(f"document.querySelector('a').href = '/accesso{quale}'", f.davanti)
+        r = fai("clicca", nome="Entra col tuo account")
+        ver("«Accesso»" in r["testo"] and len(f.schede) == 2, "un clic che apre una scheda: si va avanti li'", r)
+        dal = time.time()
+        r = fai("clicca", nome="Conferma")
+        ci_mette = time.time() - dal
+        ver(r["ok"] and "sei tornato a quella di prima" in r["testo"] and "Prenotazione" in r["testo"] and ci_mette < 7 and fai("scrivi", nome="Citta", testo="Lisbona")["ok"], f"si chiude {come}: si torna alla pagina di prima, senza errori e senza aspettare per niente ({ci_mette:.1f}s)", r)
+
+    class Muto:   # chiesto un istante prima che la scheda si chiuda: il browser non risponde piu'
+        async def send(self, _testo: str) -> None: ...
+
+        def __aiter__(self): return self
+
+        async def __anext__(self): await asyncio.sleep(60)
+
+    async def in_volo() -> tuple:
+        cdp = b._Cdp(Muto())
+        sua, altra = (asyncio.ensure_future(cdp.manda("Runtime.evaluate", {}, x, 20)) for x in ("sua", "altra"))
+        await asyncio.sleep(0.05)
+        cdp._racconta("Target.detachedFromTarget", {"sessionId": "sua"}, "")
+        await asyncio.wait([sua, altra], timeout=1)
+        esito = (sua.done() and isinstance(sua.exception(), b.ErroreBrowser), altra.done())
+        for x in (altra, sua, cdp.lettore):
+            x.cancel()
+        return esito
+    r = asyncio.run(in_volo())
+    ver(r == (True, False), "quello che si era chiesto a una scheda appena chiusa non si aspetta piu', e alle altre si' ", r)
 
 
 def quella_che_ha_davanti() -> None:

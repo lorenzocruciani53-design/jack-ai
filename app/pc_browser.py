@@ -147,6 +147,9 @@ def _loop() -> asyncio.AbstractEventLoop:
     return loop
 
 
+_CHIUSA = "Session with given id not found."   # quello che il browser risponde a chi chiede qualcosa a una pagina gia' chiusa
+
+
 class _Cdp:
     """Il collegamento col browser: una richiesta numerata, una risposta con lo stesso numero, e quello che il browser racconta da
     solo (finestrelle, schede nuove, scaricamenti, richieste in corso)."""
@@ -214,6 +217,9 @@ class _Cdp:
                 for chi in [k for k, v in quelli.items() if v == sua]:
                     quelli.pop(chi, None)
             self.pagine.pop(sua, None)
+            for attesa, di in list(self.attese.values()):   # chiesto un istante prima che si chiudesse (una finestra d'accesso che finisce): il browser non risponde piu', e si aspettava mezzo minuto (27/12/2026)
+                if di == sua and not attesa.done():
+                    attesa.set_exception(ErroreBrowser(_CHIUSA))
         elif metodo in ("Target.targetCreated", "Target.targetInfoChanged") and re.match(r"(?:edge|chrome)://print\b", str((p.get("targetInfo") or {}).get("url") or "")):
             if (chi := str(p["targetInfo"].get("targetId") or "")) not in self.stampe:
                 self.stampe.append(chi)
@@ -1924,8 +1930,9 @@ def _paga(m: dict, vero: str, nomi=(), tipo: str = "") -> None:
     dove = f"{vista.get('titolo') or ''} {re.sub(r'^[a-z]+://', '', str(vista.get('url') or '')).split('/')[0]}"
     paga = vero if pc_pagina.PAGA.search(vero) else next((n for n in (vero, *nomi) if gesti_delicati.paga(str(n)[:90], dove, tipo, gesti_delicati.IL_BROWSER_DI_JACK)
                                                           or gesti_delicati.dice_di_pagare(str(n)[:90])), "")
-    if not paga and rischi.alla_carta(vista):   # accanto al numero della carta «Conferma» e «Continua» pagano (27/12/2026)
-        paga = next((str(n) for n in (vero, *nomi) if n and rischi.che_rischia(n, tipo or "pulsante", dove, True) == "paga"), "")
+    carta = not paga and rischi.alla_carta(vista)   # accanto al numero della carta «Conferma» e «Continua» pagano (27/12/2026); sotto a «Carta di credito · PayPal» da scegliere, «Conferma»
+    if carta or not paga and rischi.si_sceglie_come_pagare(vista.get("elementi") or [], dove):
+        paga = next((str(n) for n in (vero, *nomi) if n and rischi.che_rischia(n, tipo or "pulsante", dove, carta, cassa=None if carta else f"{dove} checkout") == "paga"), "")
     if paga:
         _all_utente(m)
         raise ErroreBrowser(f"NON CLICCATO: «{paga[:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto {_dove_sta(m)} "
@@ -2009,14 +2016,25 @@ def _raggiungi(m: dict, e: dict, detto: str = "", confermato: bool = False, per_
     return info
 
 
+def _si_e_chiusa(m: dict) -> bool:
+    """La pagina di adesso non c'e' piu'. (A differenza di _viva, qui la mano non torna su quella di prima.)"""
+    cdp = _STATO["cdp"]
+    return bool(cdp) and (m["target"] in cdp.chiuse or m["sessione"] in cdp.chiuse)
+
+
 def _clic(m: dict, x: float, y: float, doppio: bool = False, destro: bool = False) -> None:
     tasto = "right" if destro else "left"
     x, y = x * m["scala"], y * m["scala"]  # il mouse si muove sulla finestra, la pagina e' rimpicciolita
     _cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y, "button": "none", "clickCount": 0}, m["sessione"])
     for volta in range(1, 3 if doppio else 2):
         for tipo in ("mousePressed", "mouseReleased"):
-            _cdp("Input.dispatchMouseEvent", {"type": tipo, "x": x, "y": y, "button": tasto, "clickCount": volta,
-                                              "buttons": (2 if destro else 1) if tipo == "mousePressed" else 0}, m["sessione"])
+            try:
+                _cdp("Input.dispatchMouseEvent", {"type": tipo, "x": x, "y": y, "button": tasto, "clickCount": volta,
+                                                  "buttons": (2 if destro else 1) if tipo == "mousePressed" else 0}, m["sessione"])
+            except ErroreBrowser:
+                if (tipo, volta) == ("mousePressed", 1) or not _si_e_chiusa(m):
+                    raise
+                return   # l'ha chiusa quel clic: e' andato
 
 
 def _tasto(m: dict, nome: str, sessione: str = "") -> None:
@@ -2028,7 +2046,11 @@ def _tasto(m: dict, nome: str, sessione: str = "") -> None:
     dove = sessione or m["sessione"]
     _cdp("Input.dispatchKeyEvent", {"type": "keyDown" if t["text"] else "rawKeyDown", **base, **({"text": t["text"]} if t["text"] else {}),
                                     **({"commands": t["commands"]} if t["commands"] else {})}, dove)
-    _cdp("Input.dispatchKeyEvent", {"type": "keyUp", **base}, dove)
+    try:
+        _cdp("Input.dispatchKeyEvent", {"type": "keyUp", **base}, dove)
+    except ErroreBrowser:
+        if not _si_e_chiusa(m):
+            raise   # se no l'ha chiusa quel tasto: e' andato
 
 
 def _col_cursore(m: dict) -> tuple[dict, dict | None]:
@@ -3311,6 +3333,8 @@ def _esegui(azione: str, a: dict) -> dict:
     except ErroreBrowser as exc:
         if m and a.get("nome") and "_elemento" not in a:
             ricordo.non_c_e(a["nome"], m.get("vista"))
+        if str(exc) == _CHIUSA:
+            return {"ok": False, "errore": "La scheda dove lavoravi si è chiusa proprio adesso (l'ha chiusa l'utente, o il sito): guarda dove sei con pc_browser_elementi, e se serve riaprila con pc_browser_apri."}
         return {"ok": False, "errore": str(exc)}
     except Exception as exc:  # noqa: BLE001 - un browser che non risponde non deve far cadere Jack
         return {"ok": False, "errore": f"Problema col browser di Jack ({exc.__class__.__name__}): riprova."}

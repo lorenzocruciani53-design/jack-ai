@@ -129,6 +129,25 @@ _BASE_JS = r"""(() => {
     [/refresh|reload/, "ricarica"], [/fullscreen|expand|maxim/, "ingrandisci"], [/more|dots|ellipsis|kebab|overflow/, "altro"], [/eye|visib/, "mostra"],
     [/chevron-?down|caret|arrow-?down/, "apri"], [/location|marker|\bpin\b|\bmap/, "posizione"], [/home/, "inizio"], [/mail|envelope/, "posta"],
     [/phone|call/, "telefono"], [/twitter|\bx\.com\b/, "X"], [/facebook/, "Facebook"], [/instagram/, "Instagram"], [/whatsapp/, "WhatsApp"], [/youtube/, "YouTube"]];
+  const disegnato = (x) => { try { return (x.closest("svg") || x).checkVisibility(); } catch { return true; } };
+  // ☰ disegnato e basta, senza una parola che lo dica: tre righe una sull'altra, in cima alla pagina (eventbrite.it, 27/12/2026). Con i pallini davanti e' un elenco, una piu' corta dell'altra e' un filtro.
+  const treRighe = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.top > 160 || r.width > 90 || r.height > 90 || r.width < 12) return false;
+    const tre = (y) => y.length === 3 && Math.abs(y[1] - y[0] - (y[2] - y[1])) <= Math.max(1.5, (y[2] - y[0]) * .15);
+    const barre = [...el.querySelectorAll("*")].slice(0, 30).filter((x) => !x.childElementCount && !piano(x.textContent)).map((x) => x.getBoundingClientRect()).filter((q) => q.width >= 10 && q.height >= 1 && q.height <= 5);
+    if (barre.length === 3 && tre(barre.map((q) => q.top).sort((a, z) => a - z)) && barre.every((q) => Math.abs(q.left - barre[0].left) <= 3 && q.width >= barre[0].width * .5)) return true;
+    const g = [...el.querySelectorAll("svg")].find(disegnato), forme = g ? [...g.querySelectorAll("path,rect,line,polyline,polygon")] : [];
+    if (!forme.length || forme.length > 6 || forme.some((f) => attr(f, "transform"))) return false;
+    try {
+      const q = forme.map((f) => f.getBBox()), x0 = Math.min(...q.map((b) => b.x)), x1 = Math.max(...q.map((b) => b.x + b.width)), y0 = Math.min(...q.map((b) => b.y)) - 1, y1 = Math.max(...q.map((b) => b.y + b.height)) + 1;
+      const pieno = (x, y) => { const p = new DOMPoint(x, y); return forme.some((f) => f.isPointInFill(p) || f.isPointInStroke(p)); };
+      const fasce = (quanti, dove) => { const v = []; let da = -1; for (let i = 0; i <= quanti; i++) { const si = i < quanti && dove((i + .5) / quanti); if (si && da < 0) da = i; if (!si && da >= 0) { v.push([(da + i) / 2 / quanti, (i - da) / quanti]); da = -1; } } return v; };
+      const colonne = [.15, .4, .62].map((k) => fasce(40, (t) => pieno(x0 + (x1 - x0) * k, y0 + (y1 - y0) * t)));
+      if (!colonne.every((c) => c.length === 3 && c.every((f) => f[1] <= .24)) || !tre(colonne[0].map((f) => f[0] * 100)) || !colonne.every((c) => c.every((f, i) => Math.abs(f[0] - colonne[0][i][0]) < .04))) return false;
+      return colonne[0].every((f) => fasce(24, (t) => pieno(x0 + (x1 - x0) * t, y0 + (y1 - y0) * f[0])).length === 1);
+    } catch { return false; }
+  };
   const altrove = (el) => { try { const u = new URL(el.href); return el.tagName === "A" && /^http/.test(u.protocol) && !siamoQui(u) ? u : null; } catch { return null; } };   // la pagina dove porta un link, se non e' questa
   const icona = (el) => {
     const pezzi = [el, ...[...el.querySelectorAll("svg,i,use,span,img")].slice(0, 4)], leggi = (x) => x.join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
@@ -137,7 +156,7 @@ _BASE_JS = r"""(() => {
     const s = leggi(pezzi.map((x) => [attr(x, "data-icon"), attr(x, "data-testid"), attr(x, "class"), attr(x, "id"), attr(x, "src").split(/[?#]/)[0].split("/").pop()].join(" "))) + " " + leggi(pezzi.map(meta));
     const r = el.getBoundingClientRect(), chiude = !altrove(el) && !(r.width > 170 && r.height > 120);
     const c = ICONE.find(([q, n]) => q.test(s) && (n !== "chiudi" || chiude));
-    return c ? c[1] + " (icona)" : "";
+    return c ? c[1] + " (icona)" : treRighe(el) ? "menu (icona)" : "";
   };
   const perId = (el, ids) => ids.split(/\s+/).map((i) => { try { return el.getRootNode().getElementById(i) || document.getElementById(i); } catch { return null; } })
     .filter(Boolean).map((x) => x.innerText || x.textContent).join(" ");
@@ -146,6 +165,7 @@ _BASE_JS = r"""(() => {
   const accanto = (el, quanti = 4) => {
     for (let x = el, i = 0; x && i < quanti; x = su(x), i++) {
       for (let p = x.previousElementSibling; p; p = p.previousElementSibling) {
+        if (/^(?:STYLE|SCRIPT|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;   // «input[type=number]::-ms-clear {…» passava per il nome del campo (tim.it, 27/12/2026)
         const s = piano(p.innerText);
         if (s && i > 3) { const q = p.matches(TITOLO) ? p : p.querySelector(TITOLO); if (!q || piano(q.innerText) !== s) return ""; }   // cosi' lontano, solo un titolo (subito.it, 27/12/2026)
         if (s) { if (s.length <= 80 && !p.matches(SEL) && !p.querySelector("input,select,textarea")) return s; return ""; }
@@ -191,10 +211,12 @@ _BASE_JS = r"""(() => {
     if (!n && !CAMPI.includes(t)) n = scritta(el);
     if (!n && el.tagName === "INPUT" && ["submit", "button", "reset"].includes(el.type)) n = piano(el.value) || { submit: "Invia", reset: "Azzera" }[el.type] || "";
     if (!n) n = piano(el.placeholder || attr(el, "aria-placeholder") || attr(el, "data-placeholder") || el.title || attr(el, "alt"));
-    if (!n) { const i = el.querySelector && el.querySelector("img[alt]:not([alt='']),[aria-label],svg title,[title]"); if (i) n = piano(attr(i, "alt") || attr(i, "aria-label") || attr(i, "title") || i.textContent); }
+    const detti = !n && el.querySelectorAll ? [...el.querySelectorAll("img[alt]:not([alt='']),[aria-label],svg title,[title]")].slice(0, 12) : [], dice = (i) => i ? piano(attr(i, "alt") || attr(i, "aria-label") || attr(i, "title") || i.textContent) : "";
+    if (!n) n = dice(detti.find(disegnato));   // quello che si vede: dentro ☰ c'era l'elenco nascosto «sottomenu» (eventbrite.it, 27/12/2026)
     if (!n) n = ospite(el);
     if (!n && campo) n = piano(accanto(el)) || piano(el.name);
     if (!n) n = icona(el);
+    if (!n) n = dice(detti[0]);
     if (!n && el.href) { try { const u = new URL(el.href); n = "va a " + (decodeURIComponent(u.pathname).split("/").filter(Boolean).pop() || u.hostname); } catch { } }
     if (!n && el.name) n = piano(el.name);
     if (n.includes("&")) n = n.replace(/&(?:quot|apos|amp|nbsp|#39|#x27|#34);/g, (x) => ({ "&quot;": '"', "&amp;": "&", "&nbsp;": " ", "&#34;": '"' })[x] || "'");   // certi siti scrivono i segni due volte
@@ -412,7 +434,7 @@ _BASE_JS = r"""(() => {
       if (getComputedStyle(el).cursor !== "pointer") continue;
       const p = su(el);
       if (p && getComputedStyle(p).cursor === "pointer") continue;
-      if (el.querySelector(SEL) || (el.closest && el.closest(SEL)) || (el.tagName === "LABEL" && el.control)) continue;
+      if ([...el.querySelectorAll(SEL)].some((x) => x.getClientRects().length) || (el.closest && el.closest(SEL)) || (el.tagName === "LABEL" && el.control)) continue;   // quelli nascosti no: e' un menu da aprire
       metti(el, "pulsante");
     }
     const segni = scelti.filter((e) => e.t === "pulsante" && segno(e.el)).map((e) => e.el), passi = new Map();
@@ -539,6 +561,8 @@ _BASE_JS = r"""(() => {
         if (x.id) q = (apre.get(x.id) || []).find((y) => buono(y, via)) || null;
         for (const id of q ? [] : attr(x, "aria-labelledby").split(/\s+/)) { const y = id && document.getElementById(id), p = y && (y.matches(PREME) ? y : y.closest(PREME)); if (p && buono(p, via)) { q = p; break; } }
       }
+      // Il menu sta dentro la cosa che si clicca («<li>☰<ul>…</ul></li>», eventbrite.it, 27/12/2026): si apre da li'.
+      if (!q && casa && casa !== document.body && !casa.matches(SEL) && UN_MENU.test([attr(via, "class"), via.id, attr(via, "role")].join(" ")) && getComputedStyle(casa).cursor === "pointer" && getComputedStyle(su(casa) || casa).cursor !== "pointer" && buono(casa, via)) q = casa;
       if (!q && casa && casa.tagName === "DETAILS") q = [...casa.children].find((y) => y.tagName === "SUMMARY" && buono(y, via)) || null;
       const menu = (x) => UN_MENU.test([attr(x, "class"), x.id, attr(x, "role")].join(" ")) || /^(?:UL|NAV)$/.test(x.tagName);
       for (let x = via, giri = 0; !q && x && x !== document.body && giri < 2; x = su(x), giri++) {   // il pulsante sta subito prima del suo menu: nella stessa voce d'elenco, o dice lui di essere chiuso

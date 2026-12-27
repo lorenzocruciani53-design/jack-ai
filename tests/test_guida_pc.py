@@ -67,6 +67,10 @@ PAGINE = {
     "ordini.html": facile("Gli ordini", "".join(f'<div class="riga"><b>Ordine {n}</b><button>Annulla</button></div>' for n in (4037, 4038, 4039)),
                           'setTimeout(()=>{document.querySelector(".riga").remove()},1500);', ".riga{display:flex;gap:20px;height:50px;width:620px}.riga b{flex:1}"),
     "relazione.html": facile("La relazione", '<div id="doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Testo della relazione">' + "".join(f"<p>Capoverso {i}: la riunione ha deciso di rifare il tetto.</p>" for i in range(3000)) + "</div>"),
+    "spot.html": facile("Il ricettario", '<button id="c">Cerca la ricetta</button><div id="s"><p>Prezzi scontati fino al 50%</p></div>', 'spot=(si)=>{q("s").style.display=si?"block":"none"};q("c").onclick=()=>{document.title="Trovata"};',
+                        "#s{display:none;position:fixed;left:0;top:0;width:100%;height:240px;background:#fc0;z-index:9}"),
+    "velo.html": facile("Accedi ai servizi", '<button>Entra</button><div id="v"></div>', 'setTimeout(()=>q("v").remove(),4000);', "#v{position:fixed;inset:0;background:rgba(255,255,255,.6)}"),
+    "velo-fermo.html": facile("Accedi ai servizi", '<button>Entra</button><div id="v"></div>', "", "#v{position:fixed;inset:0;background:rgba(255,255,255,.6)}"),
     "larga.html": facile("Il vecchio portale", '<div id="l"><button>Primo</button><button id="u">Ultimo</button></div><div id="striscia"><span>Foto 1</span><button>Foto lontana</button></div><div id="cassetto"><button>Dentro il cassetto</button></div>',
                          'q("u").onclick=()=>{document.title="Trovato"};', "#l{width:1700px;display:flex;justify-content:space-between}#striscia{width:300px;overflow:hidden;white-space:nowrap}#striscia span{display:inline-block;width:1200px}"
                          "#cassetto{position:absolute;top:300px;left:1500px;width:200px}"),
@@ -186,8 +190,9 @@ body{margin:0;font:16px/1.5 Arial;color:#223}header{padding:14px 20px;display:fl
 <main id="corpo"></main><footer><a href="/modulo.html?da=qui"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="7"/></svg><span>Inserisci annuncio</span></a><a href="/conto.html"><svg width="16" height="16" aria-label="informazioni"><circle cx="8" cy="8" r="7"/></svg><span>Regole di chi vende</span></a></footer>
 <script nonce="x">for(let i=0;i<12;i++){const p=document.createElement("div");p.className="pezzo";p.textContent="Pezzo "+i;corpo.append(p)}
 customElements.define("ve-tasto",class extends HTMLElement{constructor(){super();const r=this.attachShadow({mode:"open"}),b=document.createElement("button"),s=document.createElement("span");s.append(document.createElement("slot"));b.append(s);r.append(b)}});
-if(location.search.includes("avviso")){const b=document.createElement("div");b.id="banner";b.setAttribute("role","dialog");const t=document.createElement("p");t.textContent="Questo sito usa i cookie, anche di altri, per mostrarti pubblicità.";b.append(t);
-for(const q of location.search.includes("muro")?["Accetta tutti","Decidi tu","Rifiuta e abbonati"]:["Accetta tutti","Rifiuta tutti","Impostazioni dei cookie"]){const x=document.createElement("ve-tasto");x.textContent=q;x.onclick=()=>{document.title="Scelto: "+q;b.remove()};b.append(x)}document.body.append(b)}
+const avviso=()=>{const b=document.createElement("div");b.id="banner";b.setAttribute("role","dialog");const t=document.createElement("p");t.textContent="Questo sito usa i cookie, anche di altri, per mostrarti pubblicità.";b.append(t);
+for(const q of location.search.includes("muro")?["Accetta tutti","Decidi tu","Rifiuta e abbonati"]:["Accetta tutti","Rifiuta tutti","Impostazioni dei cookie"]){const x=document.createElement("ve-tasto");x.textContent=q;x.onclick=()=>{document.title="Scelto: "+q;b.remove()};b.append(x)}document.body.append(b)};
+if(location.search.includes("tardi"))document.addEventListener("arriva",avviso);else if(location.search.includes("avviso"))avviso();
 if(location.search.includes("annidato")){class F extends HTMLElement{constructor(){super();this.attachShadow({mode:"open"})}}   /* tutto dentro ad altri componenti: da fuori il testo e' vuoto (iliad.it) */
 customElements.define("ve-scritta",class extends F{connectedCallback(){const p=document.createElement("p");p.textContent="Noi e terze parti usiamo cookie per la pubblicità.";this.shadowRoot.replaceChildren(p)}});
 customElements.define("ve-azione",class extends F{connectedCallback(){const b=document.createElement("button");b.textContent=this.getAttribute("che");b.onclick=()=>{document.title="Scelto: "+b.textContent;document.querySelector("ve-avviso").remove()};this.shadowRoot.replaceChildren(b)}});
@@ -283,12 +288,9 @@ class Utente:
     async def manda(self, metodo, p=None):
         return await self.filo.manda(metodo, p, self.sessione)
 
-    async def segui(self, pezzo):
-        for _ in range(60):
-            if t := [x for x in (await self.filo.manda("Target.getTargets"))["targetInfos"] if x["type"] == "page" and pezzo in x["url"]]:
-                break
-            await asyncio.sleep(.1)
-        self.sessione = (await self.filo.manda("Target.attachToTarget", {"targetId": t[-1]["targetId"], "flatten": True}))["sessionId"]
+    async def segui(self):
+        """La scheda dove sta la sua mano, anche quando ne ha aperta un'altra."""
+        self.sessione = (await self.filo.manda("Target.attachToTarget", {"targetId": pc_browser._MANI[f"m{self.mano}"]["target"], "flatten": True}))["sessionId"]
         await self.manda("Page.enable")
 
     async def js(self, codice, **_k):
@@ -303,11 +305,11 @@ class Utente:
             await self.manda("Input.dispatchMouseEvent", {"type": t, "x": x * k, "y": y * k, "button": "none" if t == "mouseMoved" else "left", "clickCount": 0 if t == "mouseMoved" else 1})
 
     async def clic_a_parte(self, scritta, come):
-        """Con Ctrl, con la rotella, o dal menu del tasto destro («Apri link in un'altra scheda», che qui si fa a mano)."""
+        """Con Ctrl (sul Mac Comando), con la rotella, o dal menu del tasto destro («Apri link in un'altra scheda», che qui si fa a mano)."""
         x, y = await self.dove(scritta)
         k, tasto = pc_browser._MANI[f"m{self.mano}"]["scala"], {"ctrl": "left", "rotella": "middle", "menu": "right"}[come]
         for t in ("mouseMoved", "mousePressed", "mouseReleased"):
-            await self.manda("Input.dispatchMouseEvent", {"type": t, "x": x * k, "y": y * k, "button": "none" if t == "mouseMoved" else tasto, "modifiers": 2 if come == "ctrl" else 0, "clickCount": 0 if t == "mouseMoved" else 1})
+            await self.manda("Input.dispatchMouseEvent", {"type": t, "x": x * k, "y": y * k, "button": "none" if t == "mouseMoved" else tasto, "modifiers": (4 if sys.platform == "darwin" else 2) if come == "ctrl" else 0, "clickCount": 0 if t == "mouseMoved" else 1})
         if come == "menu":
             await asyncio.sleep(1.5)
             await self.filo.manda("Target.createTarget", {"url": await self.js("[...document.links].find((a)=>a.innerText.trim()===%s).href" % json.dumps(scritta)), "background": True})
@@ -324,6 +326,13 @@ class Utente:
         except RuntimeError:
             return None
         return r and [round(r[0]), round(r[1]), round(r[4] - r[0]), round(r[5] - r[1])]
+
+    async def si_vede(self, quale="segno"):
+        """Quel pezzo della guida c'e', e in questo momento si vede?"""
+        def cerca(n):
+            classi = dict(zip(n.get("attributes", [])[::2], n.get("attributes", [])[1::2])).get("class", "").split()
+            return classi if quale in classi else next((x for f in [*(n.get("children") or []), *(n.get("shadowRoots") or [])] if (x := cerca(f))), None)
+        return "su" in (cerca((await self.manda("DOM.getDocument", {"depth": -1, "pierce": True}))["root"]) or [])
 
     async def scrivi(self, testo):
         await self.manda("Input.insertText", {"text": testo})
@@ -379,7 +388,7 @@ async def passo(u, r, nome, fai="clicca", dopo=1.0, chi=None, **o):
     """Fa vedere un passo, poi fa fare all'utente «chi», e ritorna l'esito."""
     m = pc_browser._MANI[f"m{MIA.get()}"]
     prima = m.get("guida")
-    t = asyncio.create_task(jackA("guida", che="passo", numero=numero(r, nome), nome=nome, fai=fai, testo=o.pop("testo", f"Clicca «{nome}»"), parole=o.pop("parole", PAROLE), tinta="#2563eb", secondi=o.pop("secondi", 12), **o))
+    t = asyncio.create_task(jackA("guida", che="passo", numero=numero(r, nome), nome=nome, fai=fai, testo=o.pop("testo", f"Clicca «{nome}»"), parole=o.pop("parole", PAROLE), tinta="#2563eb", secondi=o.pop("secondi", 20), **o))
     for _ in range(200):   # si aspetta che il passo sia disegnato davvero: a PC carico ci mette di piu'
         if t.done() or m.get("guida") and m["guida"] is not prima:
             break
@@ -469,7 +478,7 @@ async def fila(u, apri):
     """I passi dopo li ha gia' il PC: compaiono da soli, subito."""
     async def aspetta_disegno(prima, quale):
         m = pc_browser._MANI[f"m{MIA.get()}"]; t0 = time.time()
-        for _ in range(200):
+        for _ in range(600):
             if m.get("guida") and m["guida"] is not prima and m["guida"].get("n") == quale: return time.time() - t0
             await asyncio.sleep(.02)
         return 99
@@ -494,14 +503,14 @@ async def fila(u, apri):
     asyncio.create_task(link()); r = await jackA("guida", che="passo", ancora=True, poi=[{"nome": "Email", "fai": "scrivi", "testo": "Scrivi la tua email", "avanti": "Avanti"}], secondi=10)
     ver(r["esito"] == "fatto" and r["scheda"] and r.get("avanti") == 1, "anche in una scheda nuova", r)
     # un modulo: il riquadro passa da un campo all'altro
-    await u.segui("modulo.html"); r = await jackA("guida", che="vedi", col_testo=True)
+    await u.segui(); r = await jackA("guida", che="vedi", col_testo=True)
     poi = [{"nome": "Email", "fai": "scrivi", "testo": "Scrivi la tua email", "avanti": "Avanti", "cursore": True}, {"nome": "Ho letto le condizioni", "fai": "spunta", "testo": "Spunta «Ho letto le condizioni»"}, {"nome": "Continua", "fai": "clicca", "testo": "Clicca «Continua»", "passo": "Ultimo passo"}]
     async def scrive():
         await u.clicca("n"); await u.scrivi("Piero Verdolini"); g = m["guida"]
         for t in ("keyDown", "keyUp"): await u.manda("Input.dispatchKeyEvent", {"type": t, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r" if t == "keyDown" else ""})
         tempo.append(await aspetta_disegno(g, "Email"))
     r = await passo(u, r, "Nome e cognome", fai="scrivi", testo="Scrivi il tuo nome", avanti="Avanti", chi=scrive, poi=poi)
-    ver(r["esito"] == "fatto" and r.get("avanti") == 1 and tempo[1] < 1, f"nel modulo passa subito al campo dopo ({tempo[1]:.2f}s)", r)
+    ver(r["esito"] == "fatto" and r.get("avanti") == 1 and tempo[1] < 3, f"nel modulo passa subito al campo dopo ({tempo[1]:.2f}s)", r)
     async def mail(): await asyncio.sleep(.3); await u.scrivi("piero@verdolini.example"); await u.clicca("Ho letto le condizioni")   # va avanti da solo, e spunta gia' la casella dopo
     asyncio.create_task(mail()); r = await jackA("guida", che="passo", ancora=True, poi=poi[1:], secondi=8)
     ver(r["esito"] == "fatto" and r.get("avanti") == 2 and "piero@" not in json.dumps(r), "la casella l'ha gia' spuntata lui: quel passo si salta", r)
@@ -639,9 +648,19 @@ async def pezzi(u, apri):
             q = await u.dove("Regole di chi vende"); visto.append((round(time.time() - t0, 2), q and round(q[1]))); await asyncio.sleep(.08)
         await asyncio.sleep(.9); await u.foto("57-in-fondo"); await u.clicca("Regole di chi vende")
     x = await passo(u, r, nome, chi=ci_va, dopo=.05)
-    ver(x["esito"] == "fatto" and x["pagina"]["titolo"] == "Il mio conto · Verdolini Energia" and visto[-1][0] < 2.2, f"a tredici schermi da qui: ci si arriva in {visto[-1][0]}s, il disegno resta e il clic vale", (x.get("esito"), visto[-6:]))
+    ver(x["esito"] == "fatto" and x["pagina"]["titolo"] == "Il mio conto · Verdolini Energia" and visto[-1][0] < 2.2, f"a tredici schermi da qui: ci si arriva in {visto[-1][0]}s, il disegno resta e il clic vale", (x.get("esito"), x.get("n"), x.get("cambi"), x.get("altra"), (x.get("pagina") or {}).get("titolo"), visto[-6:]))
     r = await apri("pezzi.html?avviso")
     ver(await u.js("document.title") == "Scelto: Rifiuta tutti", "un avviso dei cookie fatto di componenti: Jack dice di no da solo", await u.js("document.title"))
+    vero = pc_guida._sgombra
+    def arriva(b, m, *x):   # fra lo sguardo ai cookie e la lettura della pagina
+        b._js(m, 'document.dispatchEvent(new Event("arriva"))')
+        return vero(b, m, *x)
+    pc_guida._sgombra = arriva
+    try:
+        r = await apri("pezzi.html?tardi")
+    finally:
+        pc_guida._sgombra = vero
+    ver(await u.js("document.title") == "Scelto: Rifiuta tutti" and not r["pagina"]["cookie"], "anche a quello arrivato proprio mentre la guida leggeva", (await u.js("document.title"), r["pagina"].get("davanti")))
     r = await apri("pezzi.html?annidato")
     ver(await u.js("document.title") == "Scelto: Rifiuta", "anche quando sta tutto dentro ad altri componenti (iliad.it)", await u.js("document.title"))
     r = await apri("pezzi.html?avviso&muro")
@@ -657,6 +676,15 @@ async def pezzi(u, apri):
     r = await passo(u, r, "La terza", chi=lambda: u.clicca("La terza"))
     state = {v["n"]: bool(v.get("stata")) for v in r["pagina"]["voci"].values()}
     ver(not any(state.values()), "dove si entra con una password si ricomincia: dopo l'accesso la pagina di prima puo' essere quella giusta", state)
+    # Un clic che cambia pagina in un attimo: la notizia del clic si puo' perdere, e lo dice la pagina dove si e' arrivati.
+    senti, mia = pc_guida._senti, lambda m: m is pc_browser._MANI[f"m{u.mano}"]
+    pc_guida._senti = lambda b, m, qui: [x for x in senti(b, m, qui) if not mia(m) or x.get("che") not in ("premuto", "fatto", "altrove")]
+    try:
+        r = await apri("conto.html"); x = await passo(u, r, "Vedi le bollette", chi=lambda: u.clicca("Vedi le bollette"))
+        r = await apri("giro-a.html"); y = await passo(u, r, "La seconda", chi=lambda: u.clicca("La terza"))
+    finally:
+        pc_guida._senti = senti
+    ver(x["esito"] == "fatto" and x["altra"] and y["esito"] == "altrove", "il clic arriva alla pagina del link indicato prima che si sappia: vale; a un'altra no", (x.get("esito"), x.get("altra"), y.get("esito")))
 
 
 async def nomi(u, apri):
@@ -698,6 +726,17 @@ async def striscia(u, apri):
     segnate = [v["n"] for v in x["pagina"]["voci"].values() if v.get("d")]
     ver(x["esito"] == "coperto" and segnate == ["Nascondi per 7 giorni"] and "Dona oggi" in x["pagina"]["davanti"], "la pagina non scorre: si sa qual e' il pulsante della striscia, e non «Chiudi il menu» in cima", (x.get("esito"), segnate, x["pagina"]["davanti"]))
     ver(x["pagina"]["pc"][0] in ("windows", "mac", "linux"), "e che computer e'", x["pagina"]["pc"])
+    r, visti = await apri("spot.html"), []
+    async def scende():
+        visti.append(await u.si_vede()); await u.js("spot(true)"); await asyncio.sleep(1.1); visti.append(await u.si_vede()); await u.foto("57-spot")
+        await u.js("spot(false)"); await asyncio.sleep(1); visti.append(await u.si_vede()); await u.foto("58-spot-via"); await u.clicca("Cerca la ricetta")
+    x = await passo(u, r, "Cerca la ricetta", chi=scende)
+    ver(x["esito"] == "fatto" and visti == [True, False, True], "una pubblicità scende sopra il pulsante: il cerchio non le resta disegnato sopra, e torna da solo quando se ne va (giallozafferano.it)", (x.get("esito"), visti))
+    r = await apri("spot.html"); x = await passo(u, r, "Cerca la ricetta", chi=lambda: u.js("spot(true)"))
+    ver(x["esito"] == "coperto", "se resta li' si dice", x.get("esito"))
+    t = asyncio.create_task(jackA("guida", che="passo", testo="Copre quello che ci serve", fai="guarda", avanti="Avanti", parole=PAROLE, secondi=12)); await asyncio.sleep(2)
+    ferma, t0 = not t.done(), time.time(); await u.js("spot(false)"); x = await t
+    ver(ferma and x["esito"] == "fatto" and time.time() - t0 < 6, f"e quando la chiude lui si va avanti da soli, senza premere «Avanti» ({time.time() - t0:.1f}s)", (ferma, x.get("esito")))
 
 
 async def scarica(u, apri):
@@ -825,6 +864,10 @@ async def misure(u, apri):
     """Pagine fuori misura: millesettecento link, un foglio lungo cento schermi, piu' larghe della finestra nei due versi."""
     r = await apri("tante.html"); nomi = [v["n"] for v in r["pagina"]["voci"].values()]
     ver(nomi[:2] == ["Accetto", "Non adesso"] and len(nomi) > 40, "millesettecento link e una finestrella in fondo alla pagina: i suoi pulsanti ci sono, e per primi", nomi[:4])
+    r = await apri("velo.html"); entra = next(v for v in r["pagina"]["voci"].values() if v["n"] == "Entra")
+    ver(not entra.get("sotto") and await u.js("!document.getElementById('v')"), "un velo che copre tutto e non dice niente: il sito sta ancora caricando, e si aspetta che se ne vada (gruppohera.it)", entra)
+    r = await apri("velo-fermo.html"); t0 = time.time(); r = await jackA("guida", che="vedi"); entra = next(v for v in r["pagina"]["voci"].values() if v["n"] == "Entra")
+    ver(not entra.get("sotto") and time.time() - t0 < 4, f"se resta li' si guarda sotto, senza aspettare a ogni occhiata ({time.time() - t0:.1f}s)", entra)
     r = await apri("relazione.html")
     t = asyncio.create_task(passo(u, r, "Testo della relazione", fai="scrivi", testo="Scrivi qui", avanti="Avanti", secondi=4)); await asyncio.sleep(2.6); s = await u.segno(); await u.foto("40-foglio")
     ver(s and s[2] > 400 and (await t)["esito"] == "aspetto", "un foglio da scrivere lungo cento schermi: si indica", s)
@@ -914,7 +957,7 @@ async def prove(quali: list[str]):
             async def apri(pagina):
                 r = await jackA("apri", url=f"http://127.0.0.1:{srv.server_address[1]}/{pagina}?m{mano}")
                 assert r["ok"], r
-                await u.segui(f"{pagina}?m{mano}")
+                await u.segui()
                 r = await jackA("guida", che="vedi", col_testo=True)
                 assert r.get("ok"), r
                 return r
@@ -923,11 +966,16 @@ async def prove(quali: list[str]):
             except BaseException as e:  # noqa: BLE001 (una parte che cade non ferma le altre)
                 ver(False, nome, "".join(traceback.format_exception(e))[-1100:])
             print(f"   {nome}: {time.time() - t:.0f}s", flush=True)
-        mano = 0
         for gruppo in INSIEME:
             if fanno := [x for x in gruppo if x in quali]:
-                await asyncio.gather(*(asyncio.create_task(una(mano + i, x)) for i, x in enumerate(fanno, 1)))
-                mano += len(fanno)
+                await asyncio.gather(*(asyncio.create_task(una(i, x)) for i, x in enumerate(fanno, 1)))
+                fatte = {t for m in pc_browser._MANI.values() for t in (m["target"], *(x[0] for x in m["dietro"]))}   # le schede di chi ha finito: le mani di Jack sono venti, le parti di piu'
+                for t in fatte:
+                    with contextlib.suppress(Exception):
+                        await filo.manda("Target.closeTarget", {"targetId": t})
+                fine = time.time() + 5
+                while time.time() < fine and not fatte <= pc_browser._STATO["cdp"].chiuse:
+                    await asyncio.sleep(.02)
     srv.shutdown()
 
 

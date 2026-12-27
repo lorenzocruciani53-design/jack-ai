@@ -737,6 +737,10 @@ ver(s.grandi() == ["Scegli come entrare", "Scegli chi ti ha dato lo SPID", "Clic
     "SPID: sceglie lui come entrare e chi glielo ha dato, una volta sola", (s.grandi(), s.visti[:2], fine))
 s, fine = prova({**SPID, "modi": {**SPID["modi"], "va": {"*": "modi"}}}, "modi", "vedere la dichiarazione precompilata", utente={2: CHIUDI}, ai=[scegli("Entra con SPID")])
 ver(s.grandi().count("Scegli come entrare") == 1, "se resta lì non si ripete all'infinito", s.grandi())
+s, fine = prova({**SPID, "modi": {**SPID["modi"], "voci": [link("Approfondisci SPID"), link("Entra con SPID"), link("Approfondisci CIE"), link("Entra con CIE"), link("Scopri di più sullo SPID"), link("Aiuto")]}}, "modi", "vedere la dichiarazione precompilata", utente={2: CHIUDI})
+ver(s.grandi()[0] == "Scegli come entrare" and s.visti[0]["numeri"] == [2, 4], "il cerchio va su «Entra con SPID», non su «Approfondisci SPID» lì accanto", s.visti[0])
+s, fine = prova({**SPID, "modi": {**SPID["modi"], "voci": [link("Entra con SPID o CIE"), link("Come attivare SPID e come richiedere CIE"), link("Aiuto")]}}, "modi", "vedere la dichiarazione precompilata", utente={2: CHIUDI})
+ver(s.grandi()[0] == "Scegli come entrare" and s.visti[0]["numeri"] == [1], "un pulsante solo per SPID e carta d'identità: un cerchio solo", s.visti[0])
 
 # Il campo che serve è già in pagina; il tema è cambiato; un file che parte.
 PACCO = {"casa": {"titolo": "Poste Verdolini", "voci": [link("Area personale"), link("Spedire"), campo("Inserisci il codice spedizione"), puls("Cerca spedizione")], "va": {"Cerca spedizione": "dove"}}, "dove": {"titolo": "La tua spedizione", "voci": [link("Aiuto")]}}

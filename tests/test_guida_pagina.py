@@ -99,6 +99,25 @@ async def prove():
         com_e = await s.valuta(pc_guida.chiama("dettagli", [e["i"] for e in letta["elementi"]]))
         leve = {e["n"]: bool((com_e.get(str(e["i"])) or {}).get("leva")) for e in letta["elementi"]}
         ver(leve == {"Rinnovo automatico": True, "Tema scuro": True, "Backup": True, "Avvisi": True, "Accetto le condizioni": False, "Taglia 42": False}, "un interruttore si riconosce, e una casella con la spunta resta una casella", leve)
+        # Un menu disegnato e basta, e quello che gli somiglia (eventbrite.it, 27/12/2026); una scritta che e' uno stile (tim.it, 27/12/2026).
+        svg = lambda d, **k: f'<svg width="24" height="24" viewBox="0 0 24 24" {" ".join(f"{a}={v!r}" for a, v in k.items())}><path d="{d}"></path></svg>'  # noqa: E731
+        linea = {"fill": "none", "stroke": "#000", "stroke-width": "2"}
+        disegni = {"pieno": svg("M20 5H4v2h16zM4 11h16v2H4zm0 6h16v2H4z"), "linee": svg("M3 6h18M3 12h18M3 18h18", **linea), "corta": svg("M4 6h16M4 12h16M4 18h11", **linea), "barre": '<span class="b"></span><span class="b"></span><span class="b"></span>',
+                   "filtro": svg("M3 6h18M7 12h10M10 18h4", **linea), "elenco": svg("M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01", **linea), "croce": svg("M6 6l12 12M18 6L6 18", **linea), "quadrato": svg("M4 4h16v16H4z"), "due": svg("M4 9h16v2H4zm0 6h16v2H4z"), "tondo": svg("M12 2a10 10 0 100 20 10 10 0 000-20z")}
+        await s.valuta(f"document.body.innerHTML = `<style>.b {{{{ display: block; width: 22px; height: 3px; margin: 4px; background: #000 }}}} .quadro {{{{ cursor: pointer; width: 40px; height: 40px }}}}</style><header style='display: flex'>{''.join(f'<button data-k={k!r}>{d}</button>' for k, d in disegni.items())}</header>`".replace("{{{{", "{").replace("}}}}", "}").replace("{{", "{").replace("}}", "}"))
+        letta = await s.valuta(pc_pagina.chiama("elementi", {}))
+        detti = await s.valuta(f"(() => {{ const J = {pc_pagina.IN_PAGINA}; return Object.fromEntries({[e['i'] for e in letta['elementi']]}.map((i) => [J.vivo(i).getAttribute('data-k'), i])); }})()")
+        nome_di = {k: next(e["n"] for e in letta["elementi"] if e["i"] == i) for k, i in detti.items()}
+        ver({k for k, n in nome_di.items() if n == "menu (icona)"} == {"pieno", "linee", "corta", "barre"}, "☰ si riconosce dal disegno; un filtro, un elenco, una croce no", nome_di)
+        await s.valuta(f"""document.body.innerHTML = `<ul style="display: flex"><li tabindex="0" style="cursor: pointer; width: 30px; height: 30px">{disegni['pieno']}<ul class="dropdown via" aria-label="sottomenu"><li><a href="/crea">Crea eventi</a></li><li><a href="/aiuto">Aiuto</a></li></ul></li></ul>
+            <div style="cursor: pointer">Una scheda <a href="/dentro">col suo link</a></div>`""")
+        letta = await s.valuta(pc_pagina.chiama("elementi", {}))
+        nomi = {e["n"]: e["i"] for e in letta["elementi"]}
+        chiuse = {n: i for n, i, _dove in await s.valuta(pc_pagina.chiama("chiusi"))}
+        ver(set(nomi) == {"menu (icona)", "col suo link"} and chiuse == {"Crea eventi": nomi.get("menu (icona)"), "Aiuto": nomi.get("menu (icona)")}, "un riquadro da cliccare che tiene nascosto il suo menu è il pulsante che lo apre", (nomi, chiuse))
+        await s.valuta("""document.body.innerHTML = `<div><p>Il numero da ricaricare</p><style>input[type=number]::-ms-clear { display: none }</style><input type="number" name="n1"></div>`""")
+        letta = await s.valuta(pc_pagina.chiama("elementi", {}))
+        ver([e["n"] for e in letta["elementi"]] == ["Il numero da ricaricare"], "uno stile non è la scritta accanto a un campo", letta["elementi"])
         await s.valuta("""document.body.innerHTML = Array.from({length: 1500}, (_, i) => `<div class="blocco"><button aria-expanded="false">Apri ${i}</button><ul class="via menu"><li><a href="#${i}">Voce ${i}</a></li></ul></div>`).join('')""")
         quanto = await s.valuta(f"(() => {{ const J = {pc_pagina.IN_PAGINA}, t = performance.now(), n = J.chiusi().length; return [n, performance.now() - t]; }})()")
         ver(quanto[0] == 200 and quanto[1] < 1500, "una pagina con 1.500 menu: se ne leggono 200, in un attimo", quanto)

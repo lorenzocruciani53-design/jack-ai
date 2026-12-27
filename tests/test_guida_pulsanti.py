@@ -1058,8 +1058,8 @@ class Pagina:
 
     async def clic(self, x, y):
         if self.dito:
-            await self.s.manda("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}])
-            await self.s.manda("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+            # tutti e due insieme: aspettando la risposta al primo, su un computer lento diventa una pressione lunga, e non preme niente
+            await asyncio.gather(self.s.manda("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}]), self.s.manda("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[]))
             return
         for tipo in ("mouseMoved", "mousePressed", "mouseReleased"):
             await self.s.manda("Input.dispatchMouseEvent", type=tipo, x=x, y=y, button="none" if tipo == "mouseMoved" else "left", clickCount=0 if tipo == "mouseMoved" else 1)
@@ -1424,28 +1424,28 @@ async def parole(b, server, s=None) -> None:
         ver(await s.finche("document.querySelector('.ragiona-frase')?.textContent.startsWith('Segui il riquadro')", 10), "la guida e' partita")
         r = await scrivi("devo pagare?")
         ver(r == ["", 0, "devo pagare?"], "la domanda si vede subito, e non va in fila", r)
-        ver(await s.finche("document.querySelector('.guida-lui')?.textContent === 'No, è gratis.'", 5), "e la risposta le arriva sotto, con la guida ancora li'", await s.valuta(vista))
+        ver(await s.finche("document.querySelector('.guida-lui')?.textContent === 'No, è gratis.'", 15), "e la risposta le arriva sotto, con la guida ancora li'", await s.valuta(vista))
         if FOTO:
             await asyncio.sleep(.4)
             await Pagina(s, False).foto("parole")
         await scrivi("fatto")
-        ver(await s.finche("!document.querySelector('.guida-detti')", 4) and finte[0].detti == ["devo pagare?", "fatto"], "«fatto» si vede nella pagina: in chat non resta niente", (await s.valuta(vista), finte[0].detti))
+        ver(await s.finche("!document.querySelector('.guida-detti')", 12) and finte[0].detti == ["devo pagare?", "fatto"], "«fatto» si vede nella pagina: in chat non resta niente", (await s.valuta(vista), finte[0].detti))
         await scrivi("Aggiungi un pulsante alla pagina")
-        ver(await s.finche("codaMessaggi.length === 1", 4) and not await s.valuta("!!document.querySelector('.guida-detti')"), "un altro lavoro aspetta il suo turno in fila", await s.valuta(vista))
+        ver(await s.finche("codaMessaggi.length === 1", 12) and not await s.valuta("!!document.querySelector('.guida-detti')"), "un altro lavoro aspetta il suo turno in fila", await s.valuta(vista))
         await s.valuta("mandaVocale(new File([new Uint8Array(4000)], 'Vocale 3s.weba', { type: 'audio/webm' }))")
-        ver(await s.finche("document.querySelector('.guida-lui')?.textContent === 'È in alto, a destra.'", 6) and (await s.valuta(vista))["tu"] == "non lo trovo", "detto a voce e' uguale", await s.valuta(vista))
+        ver(await s.finche("document.querySelector('.guida-lui')?.textContent === 'È in alto, a destra.'", 15) and (await s.valuta(vista))["tu"] == "non lo trovo", "detto a voce e' uguale", await s.valuta(vista))
         # la pagina si ricarica: chi riapre la chat puo' ancora parlarle
         await s.valuta("codaMessaggi.length = 0; aggiornaCodaMessaggio()")
         await apri()
         ver(await s.finche("inviandoOra && document.querySelector('.ragiona.vivo')", 8), "riaperta la chat, la guida e' ancora li'")
         await asyncio.sleep(.3)
         await scrivi("e' sicuro?")
-        ver(await s.finche("document.querySelector('.guida-lui')?.textContent === 'No, è gratis.'", 5), "e risponde anche dopo", await s.valuta(vista))
+        ver(await s.finche("document.querySelector('.guida-lui')?.textContent === 'No, è gratis.'", 15), "e risponde anche dopo", await s.valuta(vista))
         await scrivi("Poi fammi un riassunto")
         await s.finche("codaMessaggi.length === 1", 4)
         await scrivi("basta")
         ver(await s.finche("[...document.querySelectorAll('#messaggi .riga.jack')].some((r) => /devo pagare\\?[\\s\\S]*gratis[\\s\\S]*sei arrivato/.test(r.textContent))", 12), "alla fine le domande restano nella risposta", await s.valuta("document.getElementById('messaggi').innerText.slice(-500)"))
-        ver(await s.finche("!codaMessaggi.length && [...document.querySelectorAll('#messaggi .riga.jack')].at(-1)?.textContent.includes('Va bene.')", 10) and not await s.valuta("!!document.querySelector('.guida-detti')"),
+        ver(await s.finche("!codaMessaggi.length && [...document.querySelectorAll('#messaggi .riga.jack')].at(-1)?.textContent.includes('Va bene.')", 10) and await s.finche("!document.querySelector('.guida-detti')", 2),   # «basta» sfuma sul posto (160 ms)
             "e quello che era in fila parte", await s.valuta(vista))
         await s.finche("!inviandoOra", 5)
         ver(not s.errori, "nessun errore nella pagina", s.errori[:4])

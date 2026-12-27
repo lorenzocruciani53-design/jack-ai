@@ -375,7 +375,7 @@ _IO_FACCIO = {x: y for y, x in (r.split(":") for r in "vedere:vedo guardare:guar
               "ricaricare:ricarico rinnovare:rinnovo restituire:restituisco richiedere:richiedo chiedere:chiedo compilare:compilo firmare:firmo calcolare:calcolo verificare:verifico confrontare:confronto ascoltare:ascolto tradurre:traduco vendere:vendo affittare:affitto spostare:sposto installare:installo "
               "iscrivere:iscrivo registrare:registro disiscrivere:disiscrivo abbonare:abbono connettere:connetto accedere:accedo entrare:entro uscire:esco ricevere:ricevo ottenere:ottengo prendere:prendo attaccare:attacco".split())}
 _IO_FACCIO |= {io[:-1] + ("a" if fare.endswith("are") else "e"): fare for io, fare in _IO_FACCIO.items()} | {"sceglie": "scegliere", "toglie": "togliere"}   # «dove si paga il bollo»: di «si» non resta niente
-_IN_UNA_LINGUA = re.compile(r"(?i)^(?!.*\b(?:sottotitol|audio|doppiagg|tradu|test[oi]\b|frase|film|video\b|serie|canzon|mail|messaggi))\W*(?:.*\s)?(?:mett|pass|cambi|impost)\w*\s.{0,40}?\b(?P<in>in (?:inglese|italiano|francese|tedesco|spagnolo|portoghese))\b")
+_IN_UNA_LINGUA = re.compile(r"(?i)^(?!.*\b(?:sottotitol|audio|doppiagg|tradu|test[oi]\b|frase|film|video\b|serie|canzon|mail|messaggi))(?:.*\s)?\W{0,3}(?:mett|pass|cambi|impost)\w*\s.{0,40}?\b(?P<in>in (?:inglese|italiano|francese|tedesco|spagnolo|portoghese))\b")
 _IO_CHE = re.compile(r"(?i)(?P<mi>mi\s+)?(?P<verbo>\w+)(?P<resto>$|\s+(?:il|lo|la|i|gli|le|un|uno|una|mi[oa]|miei|mie|quest[aoie]|quanto|se|che|come|a|al|alla|allo|ai|agli|alle|in|nel|nella|con|tutt[oaie])\b.*|\s+(?:l|un|quest|quell)['’].*)", re.S)
 
 
@@ -549,6 +549,7 @@ _DEI_COOKIE = re.compile(r"\b(?:accett\w*|accept\w*|agree|consent\w*|acconsent\w
 # Quello che riguarda il suo conto: li' «Accedi» c'entra.
 # Lo SPID e la carta d'identita' elettronica: quale ha, e chi gliel'ha dato, lo sa solo l'utente.
 _IDENTITA = {"spid": re.compile(r"\bspid\b"), "cie": re.compile(r"\bcie\b|carta d'?identita elettronica"), "cns": re.compile(r"\bcns\b|carta nazionale (?:dei )?servizi"), "eidas": re.compile(r"\beidas\b"), "altro": re.compile(r"^(?:credenziali|fisconline|entratel)\b")}
+_NE_PARLA = re.compile(r"(?:approfondi|scopri|maggiori info|piu info|informazioni|info\b|(?:che )?cos\W?\s?e\b|come (?:attiva|richied|otten|funziona|si\b|fare)|non hai|richied|hai bisogno|aiuto|serve aiuto|learn|more info|what)")   # «Approfondisci SPID», accanto a «Entra con SPID», lo spiega e basta (unica.istruzione.gov.it, 27/12/2026)
 _CHI_DA_LO_SPID = re.compile(r"\b(?:poste ?id|poste ?italiane|aruba|infocert|intesi|lepida|namirial|sielte|spid ?italia|register|tim|teamsystem|etna ?id|infocamere)\b")
 _VUOLE_UN_FILE = re.compile(r"\b(?:scaric\w*|download\w*|install\w*|esport\w*|export\w*|stamp\w*|salvare|avere|prendere|ottenere|descarg\w*|telecharg\w*|herunterlad\w*|baixar)\b")
 _PORTA_UN_FILE = re.compile(r"^(?!(?:scaric|stamp|vede|legg|esport|download|elimin|togl|rimuov|cancell)\w*).*\b(?:foto|immagin\w+|avatar|document\w*|file|cv|curriculum|allegat\w*|ricevut\w+|certificat\w+|video|photo|picture|image|document|attachment)\b")
@@ -586,6 +587,7 @@ def _dice_altro(v: dict, obiettivo: str) -> bool:
     return any(p[:5] not in sue and p not in _DI_CONTORNO and not re.match(r"(?:prenot|condivid|book|reserv|share|compart|partag|teil|buch)", p) for x in nomi(v)[:1] for p in re.findall(r"[^\W\d_]{3,}", x))
 
 
+_SCARICA = re.compile(r"\b(?:scaric\w+|downloads?|install\w*|ottieni|get|descarg\w+|telecharg\w+|herunterladen|baixar)\b")
 _NON_E_IL_SISTEMA = re.compile(r"\bandroid studio\b|\bwindows (?:terminal|media|movie|live|defender|subsystem)\b")   # nel nome di un programma
 
 
@@ -632,7 +634,7 @@ def per_quel_computer(v: dict, sistema: str, arm: bool = False, bit32: bool = Fa
 _RIPARTE = re.compile(r"^(?:(?:fai )?cli(?:c|cc)[ak]? qui|qui|premi qui|click here|here|(?:direct|download) link|link diretto|riprova|try again|retry|restart(?: the)? download|(?:scarica|download) (?:di nuovo|manualmente|again|manually))$")
 _DA_SCEGLIERE = re.compile(r"(?:cambi|modific|scegl|sceg|selezion|choose|change|select|switch|elegir|choisir|changer|andern|wahlen)\w*\b", _I)
 # Dopo aver scelto da un elenco: certe pagine vogliono anche questo.
-_SALVA_LA_SCELTA = re.compile(r"^(?:(?:salva|applica|conferma|aggiorna|imposta|usa quest[ao]|save|apply|confirm|update|use this)(?: .{2,28})?|ok|fatto|done|continua|continue|guardar|aplicar|enregistrer|appliquer|speichern|ubernehmen)$")
+_SALVA_LA_SCELTA = re.compile(r"^(?!.*\b(?:in una lista|(?:nella|alla|tra le|fra le) (?:lista|preferit\w+|liste)|(?:nei|ai|tra i|fra i) preferiti|per dopo|to (?:a |my |your )?(?:list|wishlist|favou?rites)|for later)\b)(?:(?:salva|applica|conferma|aggiorna|imposta|usa quest[ao]|save|apply|confirm|update|use this)(?: .{2,28})?|ok|fatto|done|continua|continue|guardar|aplicar|enregistrer|appliquer|speichern|ubernehmen)$")
 _ADESSO = {"attivo", "sei qui", "scelta", "aperta", "spuntata"}   # in un elenco di cose fra cui scegliere, quella di adesso
 _UN_ESEMPIO = re.compile(r"^(?:es|e\.g|ad es|esempio|example|ex|z\. ?b|p\. ?ej)\b[.:]?|\S\s+\S*\d\S*\s+\S|@(?:esempio|example|email|mail)\b")
 # «Accedi con Google · Accedi con Apple · e-mail», oppure «Iscriviti gratis · Effettua il login»: con che cosa lo sceglie lui.
@@ -650,7 +652,9 @@ _TROVATI = re.compile(r"\brisultat\w*|\bresults?\b|\btrovat[oie]\b|\bergebnisse\
 _NIENTE_TROVATO = re.compile(r"^(?:.{0,30}\b)?(?:0|nessun|zero|no) (?:risultat[oi]|results?|resultados?|resultats?|ergebnisse)\b|\bnon abbiamo trovato\b|\bla ricerca non ha prodotto\b")
 _NEL_CARRELLO, _DA_COMPRARE = re.compile(r"\b(?:carrello|cart|basket|bag|cestino)\b"), re.compile(r"\b(?:compr\w+|acquist\w+|ordinare|ordino|buy|purchase|order)\b")
 _CHE_CERCA = re.compile(r"(?:cerca|search|ricerca|trova|vai|go|buscar|suchen?|rechercher|chercher|pesquisar|procurar|lente|magnif\w*)\b(?!.{24})")
-_LENTE = re.compile(r"(?:apri |mostra |open |toggle |show )?(?:(?:la|il|the) )?(?:cerca|ricerca|search|lente)(?: (?:\(icona\)|nel sito|sul sito|box|bar|in [\w.]{2,20}))?")
+_LENTE = re.compile(r"(?:apri |mostra |open |toggle |show )?(?:(?:la|il|the) )?(?:cerca|ricerca|search|lente)(?: (?:\(icona\)|nel sito|sul sito|box|bar|in [\w.]{2,20}|ne(?:l|llo|lla|i|gli|lle) [\w. ]{2,24}))?")
+# Quello che si trova con la ricerca di un sito: una pagina che spiega o un servizio. Creare, vendere, cambiare, disdire no.
+_SI_CERCA_NEL_SITO = re.compile(r"(?:ved(?:ere|o)|guard\w+|trov\w+|calcol\w+|controll\w+|pag(?:are|o)|prenot\w+|richied\w+|chied\w+|compil\w+|scaric\w+|legg\w+|consult\w+|verific\w+|sapere|rinnov\w+|compr\w+|acquist\w+|present\w+|ottener\w+|fare (?:la|il|lo|l'|una|un|un') ?(?!login|accesso|account|copia|foto)\w+)\b")
 # «Continua» accanto a ognuno dei sei viaggi, «Aggiungi al carrello» sotto ogni maglietta: quale, lo sceglie lui (flixbus.it, 27/12/2026). «Modifica» e «Scopri di piu'» no: li' una sola e' quella giusta.
 _UNA_DI_TANTE = re.compile(r"(?:continua|seleziona|scegli|prenota|acquista|compra|ordina|aggiungi(?: al (?:carrello|cestino))?|(?:metti )?nel carrello|vedi (?:l'?)?(?:offert\w|disponibilita|dettagli\w*|prezz\w)|vai all'offerta|verifica (?:la )?disponibilita|mostra (?:i |le )?(?:prezzi|offert\w|dettagli)|"
                            r"dettagli|\d+ cambi\w?|dirett[oi]|select|choose|book|buy|add(?: to (?:cart|basket|bag))?|view (?:deal|details|offer)|see (?:availability|details)|check availability)(?: (?:ora|subito|now|online))?")
@@ -661,7 +665,7 @@ _APRE_I_FILE = re.compile(r"^(?:sfoglia|browse|upload|carica|allega)\W*$|\b(?:se
                           r"(?:files?|foto\w*|immagin[ei]|document[oi]|video|cv|curriculum|dispositivo|computer|pc|photos?|images?|documents?|device|datei\w*|archivos?|fichiers?)\b")
 _DICE_CHE_SCRIVERE = re.compile(r"^(?:scrivi|inserisci|digita|indica|write|enter|type|escribe|introduce|ecris|saisis|schreibe?|gib) \S.{3,55}$")
 _DI_QUALE = re.compile(r"\b(?:codice|numero|n|nr|id|targa|pratica|pnr|code|number|tracking|codigo|numer[oe]|nummer)\b")
-_DOPO_IL_CAMPO = re.compile(r"^(?:cerca|trova|segui|traccia|verifica|controlla|calcola|vai|ok|search|track|find|go|check|applica|riscatta|apply|redeem|einlosen|anwenden|appliquer|aplicar|→|›|>)(?: .{2,24})?$|^icona di ricerca$")
+_DOPO_IL_CAMPO = re.compile(r"^(?:cerca|trova|segui|traccia|verifica|controlla|calcola|vai|ok|search|track|find|go|check|applica|riscatta|apply|redeem|einlosen|anwenden|appliquer|aplicar|→|›|>)(?: .{2,24})?$|^icona di ricerca$|^(?:avvia|inizia|esegui|effettua|lancia|start) (?:la |una |the )?(?:ricerca|search)$")
 _DEL_SUO_CONTO = re.compile(r"\b(?:mi[eo]i?|mia|miei|my|account|profilo|ordin[ei]|abbonament\w*|fattur\w*|bollett\w*|preferiti|cronologia|iscrizion\w*|password|impostazion\w*|dati)\b", _I)
 
 
@@ -713,6 +717,11 @@ class Vista:
     def chiara(self) -> str:
         """Senza accenti e in piccolo: indirizzo e titoli, per riconoscere un accesso o un'iscrizione."""
         return piano(f"{re.sub(r'[/_.-]+', ' ', self.url)} {self.titolo} {self.capo}")
+
+    @cached_property
+    def cassa(self) -> str:
+        """Per capire se e' la pagina dove si paga: lo dicono i titoli, o i modi di pagare fra cui si sceglie."""
+        return self.chiara + (" checkout" if rischi.si_sceglie_come_pagare((v for _n, v in self.voci), self.chiara) else "")
 
     @cached_property
     def punto(self) -> list[str]:
@@ -857,7 +866,7 @@ def _patti_accanto(v: dict, vista: Vista) -> bool:
 
 
 def _pericolo(v: dict, vista: Vista, come: dict) -> str:
-    detti = [rischi.che_rischia(x, str(v["t"]), f"{vista.titolo} {vista.url}", vista.carta, vista.davanti_dice if v.get("d") else "", vista.chiara) for x in come]   # «Chiudi» che nel codice si chiama «Chiudi account»: vale il peggiore
+    detti = [rischi.che_rischia(x, str(v["t"]), f"{vista.titolo} {vista.url}", vista.carta, vista.davanti_dice if v.get("d") else "", vista.cassa) for x in come]   # «Chiudi» che nel codice si chiama «Chiudi account»: vale il peggiore
     if rischi.i_patti(vista.davanti if v.get("d") else vista.capo, come) or any(_DICE_ACCETTO.fullmatch(x) for x in nomi(v)) and _patti_accanto(v, vista):
         detti.append("impegna")
     if not v.get("d") and rischi.conferma_la_fine(vista.capo, come):
@@ -866,6 +875,7 @@ def _pericolo(v: dict, vista: Vista, come: dict) -> str:
 
 
 _SOLDI = re.compile(r"(?:€|\$|£|\b(?:eur|usd|gbp)\b) ?\d|\d ?(?:€|\$|£|\b(?:euro?|eur|usd|gbp)\b)", _I)
+_NON_SERVE = re.compile(r"\b(?:facoltativ\w+|opzional\w+|optional|sconto|coupon|promo\w*|voucher|buono|gift|regalo|not[ae]|messaggio|commento|codice amico|invito|newsletter|p\.? ?iva|partita iva|pec|sdi|fattura|azienda|interno|scala|piano|citofono)\b")
 # Che cosa si riempie prima di pagare, e chi vuole proprio pagare. «Paga con PayPal» e' un'altra strada: la sceglie lui.
 _DELLA_CARTA = ("carta", "scadenza", "cvv", "titolare")
 # Un caso particolare che ha nominato solo il sito: «Voltura mortis causa», «Hai bisogno di una voltura a causa di un decesso?», «Passaporto per minorenni». Accanto, come lo direbbe lui (eniplenitude.com, 27/12/2026).
@@ -956,6 +966,7 @@ class Fine:
     testo: str
     bene: bool = False
     nella_pagina: str = ""   # «Fatto» che si vede un attimo nella pagina
+    vuota: bool = False      # nella pagina non c'era niente da premere: forse deve ancora arrivare
     guai: bool = False       # nella pagina e' un avviso, e resta di piu'
     aspetta: str = ""        # «sito»: la risposta di dopo dice su quale
     domanda: str = ""
@@ -1927,6 +1938,12 @@ class Guida:
         trovati = self._i_piu_suoi(trovati)
         return next((x for x in trovati if any(self.strada.livelli[0].match(y) for y in nomi(x[1]))), trovati[0] if trovati else None)
 
+    def _il_suo_riquadro(self, vista: Vista) -> tuple[int, dict] | None:
+        """Un riquadro intero per ogni sistema: «Windows · x86_64 and ARM64 installers · Download for Windows →» (audacityteam.org, 27/12/2026). Il nome e' troppo lungo per una strada, e «Audacity 4», nel menu, sembrava piu' vicino."""
+        suoi = [(n, v) for n, v in vista.voci if v.get("t") in ("pulsante", "link") and not v.get("file") and self._buona(n, v, vista) and self._per_il_suo(v, vista) > 0 and not self._gia_premuta(v)
+                and any(_SCARICA.search(x) for x in nomi(v)) and not altre_parole(v, self.obiettivo, marchio(vista.casa))]
+        return self._una(self._i_piu_suoi(suoi))
+
     def non_chiesto(self, v: dict, vista: Vista) -> str:
         """Fa una cosa che l'utente non ha detto di volere? paga, elimina, manda; "" = va bene."""
         rischio = pericolo(v, vista)
@@ -1944,7 +1961,7 @@ class Guida:
     def _gia_premuta(self, v: dict) -> bool:
         """Ci si e' gia' passati: in cima a ogni pagina di un sito ci sono gli stessi pulsanti. «Continua» e «Avanti» si premono anche due volte."""
         nome, davanti = piano(v.get("n")), self.vista.davanti if v.get("d") else ""
-        return any(p.fai == "clicca" and piano(p.nome) == nome and (p.davanti == davanti if p.url == self.vista.url else not strade.MANDA_IL_MODULO.match(nome)) for p in self.fatti[self.da_qui:])
+        return any(p.fai == "clicca" and piano(p.nome) == nome and (p.davanti == davanti if p.url == self.vista.url else not strade.MANDA_IL_MODULO.match(nome) and not v.get("file")) for p in self.fatti[self.da_qui:])   # «Download» nel menu, e nella pagina dopo il file (7-zip.org, 27/12/2026)
 
     def dalla_strada(self, vista: Vista, lontane: bool = False) -> tuple[int, dict, int] | None:
         """Il pulsante piu' vicino all'obiettivo fra quelli da cui si passa di solito: (numero, cosa, a che punto della strada). lontane: fra quelli a tanti schermi da qui, e solo quello che e' proprio lui."""
@@ -2058,11 +2075,14 @@ class Guida:
         """Il marchio in cima, che porta alla prima pagina: su python.org «scaricare Python» non e' premere «Python»."""
         return _il_marchio(v, vista) and bool(_radici(self.obiettivo)[1])
 
+    def _quanto_serve(self, v: dict, almeno: float) -> float:
+        """«Inviare un pacco»: «Traccia un pacco» lo nomina soltanto. O e' proprio lui («Bollette»), o dice che cosa fa."""
+        return .95 if _LO_FA_UN_PULSANTE.search(piano(self.obiettivo)) and not _LO_DICE.search(" ".join([*nomi(v), strade.in_italiano(letto(v) or v.get("n"))])) else almeno
+
     def dal_nome(self, vista: Vista, almeno: float = .75, lontane: bool = False) -> tuple[int, dict] | None:
         """La cosa che si chiama proprio come quello che si cerca: «vedere le bollette» → «Bollette»."""
         punti = [(self.somiglia(v, vista), n, v) for n, v in (vista.lontane if lontane else vista.voci) if self._buona(n, v, vista) and not self._gia_premuta(v) and not self._e_il_sito(v, vista)]
-        fa, suo = _LO_FA_UN_PULSANTE.search(piano(self.obiettivo)), marchio(vista.casa)   # «inviare un pacco»: «Traccia un pacco» lo nomina soltanto. O e' proprio lui («Bollette»), o dice che cosa fa
-        proprio = [x for x in punti if x[0] >= (.95 if fa and not _LO_DICE.search(" ".join([*nomi(x[2]), strade.in_italiano(letto(x[2]) or x[2].get("n"))])) else almeno)]
+        suo, proprio = marchio(vista.casa), [x for x in punti if x[0] >= self._quanto_serve(x[2], almeno)]
         punti = proprio or [(p, n, v) for x, n, v in punti if v.get("g") and piano(v["g"]) not in nomi(v) and (x > 0 or _stesso_verbo(_vuole(self.obiettivo)[1], _radici(letto(v) or v.get("n"))[1])) and (p := nella_riga(self.obiettivo, v, suo)) >= almeno]   # «Scarica» nella riga «Fattura di marzo»
         if not punti:
             return None
@@ -2126,17 +2146,19 @@ class Guida:
             return caselle if isinstance(caselle, Fine) else [caselle]
         if passi := self._il_suo_modulo(vista) or self._alla_cassa(vista):
             return passi
+        if self._programma and (programma := self._il_programma(vista)):   # prima delle righe: «Download» del menu ha accanto «7z Format», e passava per la riga di 7-Zip (7-zip.org, 27/12/2026)
+            return self._coi_campi(self._arrivo(*programma), vista)
         if gia := self._gia_cosi(vista):
             return gia
         if riga := self._la_riga(vista) or self._una_a_scelta(vista):
             return [riga]
         if passi := self._il_viaggio(vista) or self._campo_giusto(vista):
             return passi
-        if self._programma and (programma := self._il_programma(vista)):
-            return self._coi_campi(self._arrivo(*programma), vista)
         if self._programma and (quale := self._che_telefono(vista)):
             return [quale]
         strada = self.dalla_strada(vista)
+        if self._programma and not (strada and strada[2] == 0) and (suo := self._il_suo_riquadro(vista)):
+            return self._coi_campi(self._arrivo(*suo), vista)
         if not strada and self._solo_per_telefono(vista):
             return Fine(self.dice("solo telefono"))
         if not (strada and self.strada.nome == "registrarsi") and (entra := self._serve_un_account(vista, sicuro=True)):
@@ -2180,6 +2202,14 @@ class Guida:
                 return self._coi_campi(self.su(*trovati[0], "ai"), vista)
         self.suggeriti = []
         return None
+
+    def _prima_accetta(self, vista: Vista) -> Passo | None:
+        """«Per continuare, accetta i nostri Termini di Servizio», e sotto «Accetto»: senza, li' non si va avanti. Se gli vanno bene lo decide lui (wetransfer.com, 27/12/2026)."""
+        suoi = [(n, v) for n, v in vista.voci if v.get("t") == "pulsante" and si_puo(v) and not _scorrendo(v) and any(_DICE_ACCETTO.fullmatch(x) for x in nomi(v)) and _patti_accanto(v, vista)]
+        if len(suoi) != 1:
+            return None
+        p = self.su(*suoi[0], "ai")
+        return None if self._si_gira_in_tondo(p) else p
 
     def _arrivo(self, n: int, v: dict) -> Passo:
         """Con questo clic si arriva: se voleva solo vedere, la guida finisce li'."""
@@ -2285,6 +2315,9 @@ class Guida:
         ultimo = self.fatti[-1] if len(self.fatti) > self.da_qui else None
         if not ultimo or ultimo.cosa not in ("scelta", "caselle") and not _una_casella(ultimo) or not (salva := self._manda(vista, 0, _SALVA_LA_SCELTA)) or vista.davanti and not salva[1].get("d"):
             return None
+        verbo = nomi(salva[1])[0].split()[0]   # «Salva Hotel Verdolini in una lista», e altri tre cosi': e' il cuore di ogni albergo (booking.com, 27/12/2026)
+        if len({x for _n, v in vista.voci for x in nomi(v)[:1] if len(x.split()) > 2 and x.split()[0] == verbo}) > 2:
+            return None
         return self.su(*salva, "salva", fai="clicca")
 
     def _la_riga(self, vista: Vista) -> Passo | None:
@@ -2300,7 +2333,9 @@ class Guida:
         meglio = max((p for p, _n, _v in punti), default=0)
         sue = [(n, v) for p, n, v in punti if meglio and p == meglio]
         if not sue and len({nomi(v)[0] for _n, v in righe}) == 1 and any(any(c[:5] == s[:5] for s in _radici(x)[0]) for c in cose for x in (vista.capo, vista.titolo, *vista.titoli, vista.davanti) if x):   # «Dispositivi collegati»: ogni riga e' un dispositivo
-            sue = righe
+            suoi = {n for n, _v in righe}   # ma se fuori dalle righe c'e' «Saldo punti patente», i «Leggi tutto» delle notizie non c'entrano (ilportaledellautomobilista.it, 27/12/2026)
+            detta = len(cose) > 1 and any(n not in suoi and v.get("t") in _SI_CLICCA and self._buona(n, v, vista) and all(any(c[:5] == s[:5] for s in _radici(x)[0]) for c in cose) for n, v in vista.voci for x in nomi(v))
+            sue = [] if detta else righe
         if not sue or len({nomi(v)[0] for _n, v in sue}) > 1 and len({v["g"] for _n, v in sue}) == 1:   # «Modifica» e «Gestisci» nella stessa riga
             sue = sue[:1]
         lunghi = {x for x in numeri if len(x) > 2}   # «la carta che finisce con 5555», e la riga dice 4242: non e' lei
@@ -2405,7 +2440,7 @@ class Guida:
             if not quanto and self.strada.nome in _DICE_CHE_COSA and _dice_altro({"n": nome}, self.obiettivo):
                 quanto = 9
             punti = self.somiglia({"n": nome}, vista)
-            if quanto and punti >= (.95 if prima_di < 9 else .75):
+            if quanto and punti >= self._quanto_serve({"n": nome}, .95 if prima_di < 9 else .75):
                 quanto = 0
             if quanto < prima_di:
                 valore = not self._e_il_valore({"n": nome}) and bool(self.strada and self.strada.nome == "lingua" and strade.UNA_LINGUA.fullmatch(piano(nome)))   # nel menu delle lingue: prima la sua
@@ -2444,11 +2479,11 @@ class Guida:
             return None
         premono = [(n, v, " ".join(nomi(v))) for n, v in vista.voci if v.get("t") in _SI_CLICCA and si_puo(v) and len(str(v.get("n") or "")) <= 60]
         chi = [(n, v) for n, v, detto in premono if _CHI_DA_LO_SPID.search(detto)]
-        modi = {quale: (n, v) for quale, regola in _IDENTITA.items() for n, v, detto in reversed(premono) if regola.search(detto)}
+        modi = {quale: (n, v) for quale, regola in _IDENTITA.items() for n, v, detto in reversed(premono) if regola.search(detto) and not _NE_PARLA.match(detto)}
         if len(chi) >= 3 and any("spid" in x for x in (vista.chiara, piano(vista.davanti), *(detto for _n, _v, detto in premono))):
             quali, testo, perche = chi, "chi spid", "chi spid sotto"
         elif len(modi) >= 2 and "spid" in modi and (strade.E_ACCESSO.search(vista.chiara) or any(_ENTRA_CON.search(detto) for *_x, detto in premono)):
-            quali, testo, perche = sorted(modi.values(), key=lambda x: x[0]), "come entri", "come entri sotto"
+            quali, testo, perche = sorted(dict(modi.values()).items()), "come entri", "come entri sotto"
         else:
             return None
         p = Passo(numeri=tuple(n for n, _v in quali), numero=quali[0][0], nome=str(quali[0][1].get("n") or ""), testo=self.d(testo), perche=self.d(perche), cosa="identita", solo_tu=True, url=vista.url)
@@ -2561,9 +2596,12 @@ class Guida:
         for n, v, quale in self._campi(vista):
             if quale or pieno(v) or not any(self._e_il_campo(v, x) for x in (v.get("n"), v.get("sopra") if v.get("es") else "") if x):   # dentro ha solo un esempio: si chiama anche come la domanda che gli sta sopra
                 continue
-            manda = self._manda(vista, n, _DOPO_IL_CAMPO)
-            p = self.su(n, v, "campo", invio=not manda)
-            if not manda:
+            manda, qui = self._manda(vista, n, _DOPO_IL_CAMPO), next(i for i, (m, _x) in enumerate(vista.voci) if m == n)
+            if manda and next(i for i, (m, _x) in enumerate(vista.voci) if m == manda[0]) - qui > 8:
+                manda = None   # «Verifica Copertura», in fondo alla pagina, non e' del campo «Numero da ricaricare» (tim.it, 27/12/2026)
+            modulo = not manda and any(x.get("t") in (*_CAMPI, "scelta", "casella") and tipo_campo(x) != "cerca" or pericolo(x, vista) in ("paga", "manda") for _m, x in vista.voci[qui + 1:qui + 25])
+            p = self.su(n, v, "campo", invio=not manda and not modulo)   # sotto c'e' ancora da scegliere, o si paga: Invio manderebbe tutto
+            if not manda and not modulo:
                 p.perche = self.d("invio")
             return [p, *([self.su(*manda, "strada", fai="clicca")] if manda else [])]
         return []
@@ -2606,6 +2644,28 @@ class Guida:
             return [p]
         return []
 
+    cercato = False   # la ricerca del sito si prova una volta sola
+
+    def _nella_sua_ricerca(self, vista: Vista) -> Passo | None:
+        """La strada non la trovano ne' il codice ne' l'AI, e il sito ha la sua ricerca: ci si prova, come farebbe una persona («bollo auto» su aci.it, 27/12/2026). Non per creare o cambiare qualcosa,
+        ne' per quello che sta nel suo account; e non in «Cerca eventi», per chi vuole un evento: li' si cercano quelli degli altri."""
+        if self.cercato or self.strada and self.strada.accesso or da_cercare(self.obiettivo) is not None or not _SI_CERCA_NEL_SITO.match(piano(self.obiettivo)):
+            return None
+        che = re.sub(r"^(?:(?:il|lo|la|i|gli|le|un|uno|una|the|an?|mi[ao]|miei|mie) |l'|un')+", "", senza_marchio(self.senza_verbo, marchio(vista.casa)).strip())
+        cose = {c[:5] for c in _radici(che)[0]}
+        suo = lambda v: not any(p[:5] in cose for x in nomi(v) for p in x.split())  # noqa: E731
+        if not cose or len(che) > 50:
+            return None
+        if campo := next(((n, v) for n, v, q in sorted(self._campi(vista), key=lambda x: _scorrendo(x[1])) if q == "cerca" and not pieno(v) and suo(v)), None):
+            self.cercato = True
+            return self.su(*campo, "ai", valore=che, invio=True, motivo=self.d("invio"), tentativo=True)
+        lenti = [(n, v) for n, v in vista.voci if v.get("t") in ("pulsante", "link") and self._buona(n, v, vista) and not self._gia_premuta(v) and any(_LENTE.fullmatch(x) for x in nomi(v)) and suo(v)]
+        if not lenti:
+            return None
+        p = self.su(*min(lenti, key=lambda x: _scorrendo(x[1])), "ai", tentativo=True)
+        p.di_mezzo = True
+        return p
+
     def _tante_uguali(self, n: int, v: dict, vista: Vista) -> Passo | None:
         """Lo stesso pulsante in ogni riga di un elenco, e quale non l'ha detto: si cerchiano tutti, e sceglie lui."""
         if v.get("t") not in ("pulsante", "link") or not v.get("g") or not any(_UNA_DI_TANTE.fullmatch(x) for x in nomi(v)):
@@ -2629,7 +2689,12 @@ class Guida:
         mancano = [q for q in self.mancano(vista) if ordine.index(q.numero) < ordine.index(p.numero)]
         if pericolo(v, vista) == "paga":   # i campi della carta non dicono mai di essere obbligatori, e lo sono sempre. E prima di pagare si accettano le condizioni
             gia = {q.numero for q in mancano}
-            mancano += [self.su(n, x, "campo") for n, x in vista.voci if n not in gia and ordine.index(n) < ordine.index(p.numero) and si_puo(x) and not pieno(x) and (tipo_campo(x) in _DELLA_CARTA or x.get("t") == "casella" and "non spuntata" in _stati(x) and any(_I_PATTI.search(y) for y in nomi(x)))]
+            vuoti = [(n, x) for n, x in vista.voci if n not in gia and ordine.index(n) < ordine.index(p.numero) and si_puo(x) and not pieno(x)]
+            suoi = {n for n, x in vuoti if tipo_campo(x) in _DELLA_CARTA or x.get("t") == "casella" and "non spuntata" in _stati(x) and any(_I_PATTI.search(y) for y in nomi(x))}
+            if not mancano and not suoi:   # nessuno dice di essere obbligatorio, ma «Numero» vuoto sopra «Ricarica adesso 25 €» serve (tim.it, 27/12/2026). Se sono tanti no: non si sa quali
+                altri = [n for n, x in vuoti if x.get("t") in ("campo di testo", "area di testo") and tipo_campo(x) != "cerca" and not any(_NON_SERVE.search(y) for y in (*nomi(x), *_stati(x)))]
+                suoi = set(altri) if len(altri) < 4 else suoi
+            mancano += [self.su(n, x, "campo") for n, x in vuoti if n in suoi]
             mancano.sort(key=lambda q: ordine.index(q.numero))
         robot = self._robot(vista)
         return mancano if mancano and robot else [*mancano, *([robot] if robot else []), p]
@@ -2702,8 +2767,8 @@ class Guida:
             if vista.capo and vista.capo not in self.lette:
                 self.lette = [*self.lette, vista.capo]
             return self._che_dice(vista, None) or self._finita()
-        if not any(si_puo(v) for _n, v in vista.voci):   # senza niente da scegliere un'AI s'inventa un pulsante
-            return Fine(self.dice("vuota", self.mani.tr(RIPRENDI)), riprende=True)
+        if not any(si_puo(v) for _n, v in vista.voci):   # senza niente da scegliere un'AI s'inventa un pulsante. Se pero' c'e' scritto qualcosa («InfoJobs ha chiuso») lo legge Jack, in chat (infojobs.it, 27/12/2026)
+            return Fine("", ai=True) if vista.capo and not vista.voci else Fine(self.dice("vuota", self.mani.tr(RIPRENDI)), riprende=True, vuota=True)
         detti, rifiuto, riguardata, _volta = [], "", False, -1
         while _volta < 1:
             nuova, lavoro = None, asyncio.ensure_future(self._chiedi(self._domanda(vista, rifiuto)))
@@ -2836,6 +2901,31 @@ class Guida:
             return nuova
         c_era = {x for _n, v in (*vista.voci, *vista.lontane) for x in nomi(v)}
         return nuova if any(si_puo(v) and nomi(v) and not c_era & set(nomi(v)) for _n, v in (*nuova.voci, *nuova.lontane)) else None
+
+    tardi: tuple = ()   # la pagina dove si e' gia' aspettato che arrivasse altro
+
+    async def _e_se_arriva(self, fine: Fine) -> Fine | list[Passo]:
+        """Prima di dire che qui non si trova si guarda ancora: certe pagine finiscono di arrivare dopo quattro o cinque secondi, e «Entra con SPID» non c'era ancora (passaportonline.poliziadistato.it, 27/12/2026).
+        Se non arriva niente restano due strade: le condizioni che il sito vuole prima di andare avanti, e la sua ricerca."""
+        prima, qui = self.vista, (self.vista.url, len(self.fatti))
+        for volta in range(0 if self.tardi == qui else 3):
+            self.tardi = qui
+            if volta:
+                await asyncio.sleep(RIGUARDA)
+            nuova = await self.guarda()
+            if isinstance(nuova, Fine):
+                return fine
+            c_era = {x for _n, v in (*prima.voci, *prima.lontane) if si_puo(v) for x in nomi(v)}
+            if nuova.url == prima.url and not any(si_puo(v) and nomi(v) and not c_era & set(nomi(v)) for _n, v in (*nuova.voci, *nuova.lontane)):
+                continue
+            self.vista = nuova
+            if (passi := await self.scegli(nuova)) and (isinstance(passi, Fine) or not self._si_gira_in_tondo(passi[0])):
+                return passi
+            fine = await self.dall_ai(nuova)
+            break
+        if isinstance(fine, Fine) and fine.ai and (ultima := self._prima_accetta(self.vista) or self._nella_sua_ricerca(self.vista)):
+            return [ultima]
+        return fine
 
     async def _chiedi(self, messaggi: list[dict]) -> str:
         """L'AI, e nella pagina «Guardo la pagina…» se ci mette piu' di un attimo."""
@@ -3480,8 +3570,11 @@ class Guida:
                     if not passi or not isinstance(passi, Fine) and self._si_gira_in_tondo(passi[0]):
                         try:
                             passi = await self.dall_ai(vista)
+                            if isinstance(passi, Fine) and not passi.bene and (passi.ai or passi.vuota):
+                                passi = await self._e_se_arriva(passi)
                         except Interrotta:
                             continue
+                        vista = self.vista   # mentre ci si pensava puo' essere arrivato altro: i controlli qui sotto si fanno su quella
                     if not isinstance(passi, Fine) and self._si_gira_in_tondo(passi[0]):
                         passi = Fine(self.dice("troppi"))
                 da_capo = False

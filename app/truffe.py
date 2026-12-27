@@ -62,7 +62,7 @@ _CONFERMA_LUI = re.compile(r"\b(?:prem|clicc|schiacc|tocc|pigi|dare|dai|do)\w*\W
 _SOSPETTO = re.compile(r"\b(?:sospett\w|anomal\w|fraudolent\w|insolit\w|non (?:autorizzat|riconosciut)\w)\b")
 _LO_AVVISANO = re.compile(r"\b(?:segnalat|avvisat|avvertit|comunicat|scritt|mandat|inviat|arrivat|ricevut)\w\b")
 _CON_UN_MESSAGGIO = re.compile(r"\b(?:sms|messaggi[oi]?|mail|e-mail|email|whats ?app|telefono|link)\b")
-_LA_CAMBIA = re.compile(r"\b(?:cambi|reimpost|aggiorn|modific|rimett|resett)\w*\W+(?:[\w']{1,20}\W{1,3}){0,2}?password\b")
+_LA_CAMBIA = re.compile(r"\b(?:cambi|reimpost|aggiorn|modific|rimett|resett)\w*\W{1,6}(?:[\w']{1,20}\W{1,3}){0,2}?password\b")
 # Nelle altre lingue solo le cose gravi, e solo se a dirlo e' un altro.
 _ALTRE = [(re.compile(chi), re.compile(che)) for chi, che in (
     (r"\b(?:bank|police|microsoft|apple|amazon|paypal|irs|support|technician|agent|officer|guy|someone|somebody|caller)\b.{0,50}\b(?:told|tells?|telling|asked|asks?|asking|wants?|says?|said|called|phoned)\b|\b(?:called|phoned|rang) (?:me|by)\b|\bon the phone with\b",

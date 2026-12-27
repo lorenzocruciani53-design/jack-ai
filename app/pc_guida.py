@@ -37,6 +37,7 @@ LONTANE = 240      # e quante di quelle molto piu' in giu' (o piu' in su): le ce
 TESTO = 1500       # e quanto del suo testo
 A_VUOTO = 2.5      # secondi dal clic: solo dopo si dice che non e' cambiato niente
 ANCORA_IN_VOLO, CHIESTA_E_BASTA = 15.0, 5.0  # secondi dal clic: finche' il sito non ha risposto a quello che gli ha mandato lui si aspetta; meno, se la pagina ha solo chiesto qualcosa
+SE_NE_VA = 2.5     # secondi: quanto si aspetta che se ne vada da solo quello che copre, se non ha niente da premere
 PARTE_ENTRO = 6.0  # secondi: quanto si aspetta un file che la pagina dice di mandare da sola
 
 _GUIDA_JS = r"""((J) => {
@@ -110,6 +111,7 @@ _GUIDA_JS = r"""((J) => {
   let coda = [], dette = 0, sveglia = null, viva = 0;   // quello che e' successo, per chi lo aspetta: ogni notizia ha il suo numero
   let controllata = 0, davanti = 0, mossa = 0;          // l'ultimo controllo; quante cose del sito stanno sopra a tutto; l'ultimo scorrimento
   let non_sente = false, zoom = 1;
+  let sepolta = null;                                   // quello che un'altra cosa ha coperto: dice se adesso ci si arriva di nuovo
 
   // Niente innerHTML e niente <style>: certi siti li vietano (Content-Security-Policy, Trusted Types).
   const su_di = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host) || null;
@@ -227,9 +229,9 @@ _GUIDA_JS = r"""((J) => {
     let x = r.x - mx, y = r.y - my, x2 = r.x + r.w + mx, y2 = r.y + r.h + my;
     if (r.w > W * .92) { x = Math.max(x, 4); x2 = Math.min(x2, W - 4); }
     if (r.h > H * .8) { y = Math.max(y, 4); y2 = Math.min(y2, H - 4); }
-    if (r.x >= 0) x = Math.max(x, 3);   // mai oltre il bordo della pagina: farebbe nascere le barre di scorrimento, e i pulsanti ballerebbero
-    if (r.x + r.w <= W) x2 = Math.min(x2, W - 3);
-    if (r.y + r.h <= H) y2 = Math.min(y2, H - 3);
+    if (r.x > -2) x = Math.max(x, 3);   // mai oltre il bordo della pagina: farebbe nascere le barre di scorrimento, e i pulsanti ballerebbero. Con lo schermo ingrandito le misure hanno la virgola
+    if (r.x + r.w < W + 2) x2 = Math.min(x2, W - 3);
+    if (r.y + r.h < H + 2) y2 = Math.min(y2, H - 3);
     return { x, y, w: Math.max(8, x2 - x), h: Math.max(8, y2 - y), r: Math.min(g.curva + MARGINE, (y2 - y) / 2, 40) };
   };
   // «Non sono un robot»: quando ci clicca si aprono le figure da scegliere, spesso proprio li' sopra. Finche' lavora in un riquadro del sito il disegno non c'e'.
@@ -401,7 +403,7 @@ _GUIDA_JS = r"""((J) => {
     if (g.libero) { if (!g.fatto) mostraNuvola(true); return; }
     const r = dove();
     if (!r) return;
-    const la = inVista(r) && !g.tagliato, si = la && !ci_lavora();
+    const la = inVista(r) && !g.tagliato, si = la && !g.nascosta && !ci_lavora();
     if (!g.atterrato) {   // si aspetta che la pagina abbia finito di scorrere fin li'
       g.fermi = g.era && Math.abs(r.x - g.era.x) < .6 && Math.abs(r.y - g.era.y) < .6 ? g.fermi + 1 : 0; g.era = r;
       if (si && (g.fermi >= 2 || ora - g.nato > 1500)) atterra(r, ora);
@@ -455,20 +457,27 @@ _GUIDA_JS = r"""((J) => {
     const q = J.diQui(el); return !q.t || q.t !== o.t || senza_numeri(q.n) === senza_numeri(o.n) || !!o.l && senza_numeri(q.n) === senza_numeri(o.l);
   };
   const rinnova = () => { const nuovo = lo_stesso(g.o, g.qui); if (nuovo) { g.els = [nuovo]; g.campo = scrivibile(nuovo); g.scheda = la_scheda(g.o, nuovo); g.via = 0; } return nuovo; };
+  const ci_arrivo = (el, b, x, y) => J.arriva(el, x, y) || !!b && J.arriva(b, x, y);
+  const riappare = () => { g.coperta = 0; g.nascosta = false; if (g.detta) { g.detta = false; dice({ che: "scoperto" }); } };
   // Ogni quarto di secondo: la cosa da indicare c'e' ancora? La copre qualcosa? L'indirizzo e' cambiato? Un campo l'ha riempito il gestore delle password?
   const controlla = (ora) => {
     if (location.href !== g.url) {   // certe pagine lunghe, scorrendo, riscrivono la parte dopo «#»: e' la stessa pagina. «#/…» invece e' un'altra
       const scorrendo = location.href.split("#")[0] === g.url.split("#")[0] && !/#!?\//.test(location.href + g.url) && !g.premuto;
       g.url = location.href; if (!scorrendo) dice({ che: "indirizzo" });
     }
+    if (g.libero && !g.fatto && sepolta) {   // «Copre quello che ci serve»: quando non copre piu' si va avanti da soli
+      g.scoperta = sepolta() ? g.scoperta || ora : 0;
+      if (g.scoperta && ora - g.scoperta > 450) { sepolta = null; fatto({ detto: true }); }
+    }
     if (g.fatto || g.libero) return;
     if (g.visto && ora - g.battuto > 9000) batti(1);
     if (g.fisso) {
       const r = dove(), x = r && r.x + r.w / 2, y = r && r.y + r.h / 2;
-      if (!r || !inVista(r) || g.o.fai === "tu" || J.arriva(g.quadro, x, y)) { g.coperta = 0; return; }
+      if (!r || !inVista(r) || g.o.fai === "tu" || J.arriva(g.quadro, x, y)) return void riappare();
       g.coperta = g.coperta || ora;
-      const c = ora - g.coperta > 700 && !g.detta && J.coperchio(x, y);
-      if (c) { g.detta = true; dice({ che: "coperto", quali: J.dentroDi(c), da: String(c.getAttribute("aria-label") || c.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80) }); }
+      const c = ora - g.coperta > 200 && J.coperchio(x, y), q = g.quadro, s = q.getBoundingClientRect();
+      if (c) g.nascosta = true;
+      if (c && ora - g.coperta > 700 && !g.detta) { g.detta = true; sepolta = () => { const t = q.getBoundingClientRect(); return J.arriva(q, t.left + x - s.left, t.top + y - s.top); }; dice({ che: "coperto", quali: J.dentroDi(c), da: String(c.getAttribute("aria-label") || c.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80) }); }
       return;
     }
     if (!g.els.some(visto) || !e_lui()) {
@@ -483,8 +492,9 @@ _GUIDA_JS = r"""((J) => {
     const r = dove();
     if (!r || !inVista(r) || g.els.length > 1) return;
     const x = r.x + r.w / 2, y = r.y + r.h / 2, el = g.els[0], b = visto(el);
-    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight || J.arriva(el, x, y) || b && J.arriva(b, x, y)) { g.coperta = 0; g.tagliato = false; return; }
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight || ci_arrivo(el, b, x, y)) { g.tagliato = false; return void riappare(); }
     g.coperta = g.coperta || ora;
+    if (ora - g.coperta > 200) g.nascosta = true;   // mai un cerchio sopra la pubblicita' scesa proprio li' (giallozafferano.it, 27/12/2026)
     if (ora - g.coperta < 700 || g.detta) return;
     // Fuori dal pezzo di pagina che scorre (un elenco, un menu lungo): lo si porta sotto gli occhi. Se no c'e' qualcosa davanti: lo dice a Jack.
     for (let e = b && b.parentElement; e && e !== document.body; e = e.parentElement) {
@@ -497,6 +507,7 @@ _GUIDA_JS = r"""((J) => {
     }
     if (!g.scansata && striscia(r)) { g.scansata = true; portalo(); g.coperta = ora; return; }   // arrivata dopo
     const c = J.coperchio(x, y);
+    sepolta = () => { const v = visto(el), t = v && unRettangolo(v); return !!t && inVista(t) && ci_arrivo(el, v, t.x + t.w / 2, t.y + t.h / 2); };
     g.detta = true; dice({ che: "coperto", quali: c ? J.dentroDi(c) : [], da: String(c && (c.getAttribute("aria-label") || c.innerText) || "").replace(/\s+/g, " ").trim().slice(0, 80) });
   };
   const mostraPillola = (figli, alta, preme) => {
@@ -572,6 +583,7 @@ _GUIDA_JS = r"""((J) => {
   // Con Ctrl, con Maiuscole, con la rotella o dal menu del tasto destro il link si apre in un'altra scheda, e la pagina di prima resta com'e'.
   const suoLink = (e) => (e.composedPath().find((x) => x.tagName === "A" && /^https?:/.test(x.href)) || {}).href || "";
   const aParte = (e) => e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey ? suoLink(e) : "";
+  const doveVa = ({ o, els }) => { const a = o.fai === "clicca" && els.length === 1 && els[0].closest && els[0].closest("a[href]"); return a && /^https?:/.test(a.href) ? a.href : ""; };
   let riposo = 0, stampa = false;
   const ascolta = (e) => {
     const t = e.type;
@@ -661,7 +673,7 @@ _GUIDA_JS = r"""((J) => {
     if (!nuovo) return { ok: false };
     stampa = false; crea(); colori(o); via_tutto(); nascondiPillola(); p.tutto.classList.toggle("chiara", sito_scuro());
     viva = performance.now() + VIVA; coda = [];
-    g = nuovo; g.becco = h("i", "becco"); scegliendo = null;
+    g = nuovo; g.becco = h("i", "becco"); scegliendo = null; if (!g.libero || o.fai !== "guarda") sepolta = null;
     if (g.els.length === 1) g.o = { ...o, l: leggibile(g.els[0]) };   // e' il nome che gli si dice: vale anche se quello dichiarato cambia quando il pezzo si disegna
     inCima(true);
     const chiudi = bottone("", "x", () => { dice({ che: "chiudi" }); togli(); });
@@ -677,7 +689,7 @@ _GUIDA_JS = r"""((J) => {
     else { portalo(); setTimeout(() => { if (g === nuovo && p && !g.atterrato) portalo(true); }, 1100); }
     if (o.cursore && g.campo) g.campo.focus({ preventScroll: true });
     parti();
-    return { ok: true, k: dette };
+    return { ok: true, k: dette, va: doveVa(g) };
   };
   // Dentro un riquadro di un altro sito si ascolta e basta: il disegno lo fa la pagina che lo contiene.
   const sento = (o) => {
@@ -1026,7 +1038,7 @@ def pagina(b, m: dict, parole=(), nuovi: set | None = None, dati: dict | None = 
     davanti = " ".join([str(dati.get("davanti") or ""), *(str(e.get("n") or "") for e in dati.get("elementi") or [] if e.get("d"))]) if dati.get("davanti") else ""
     return {"titolo": str(dati.get("titolo") or "")[:120], "capo": capo, "titoli": [str(t)[:90] for t in titoli[:5]], "url": _indirizzo(dati.get("url")), "davanti": dati.get("davanti") or "", "davanti_dice": dati.get("davanti_dice") or "", "avvisi": dati.get("avvisi") or [], "verifica": int(dati.get("verifica") or 0),
             "carta": rischi.alla_carta(dati), "trappola": bool(dati.get("trappola")), "coperte": sum(1 for e in dati.get("elementi") or [] if e.get("sotto")), "chiuse": [[str(nome)[:60], quale[i], *([_indirizzo(porta)] if porta and "?" not in porta else [])] for nome, i, porta in chiuse if i in quale],   # le voci dei menu chiusi, il numero del pulsante che li apre, e la pagina dove portano
-            "robot": bool(dati.get("robot")), "robot_dice": " ".join(robot.split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)), "pc": _computer(),
+            "robot": bool(dati.get("robot")), "robot_dice": " ".join(re.sub(r"(?<=[^\W_])[ \t]*\n\s*", ". ", robot.strip()[:900]).split())[:200], "cookie": bool(davanti and _COOKIE.search(davanti)), "pc": _computer(),
             "elenco": "\n".join(righe), "altri": altri, "voci": voci, "lontane": laggiu, "testo": testo, "tela": bool(dati.get("tela")), "pdf": bool(dati.get("pdf"))}
 
 
@@ -1088,9 +1100,10 @@ def _computer() -> list[str]:
 
 
 def _non_vuota(b, m: dict, dati: dict, secondi: float = 6.0) -> dict:
-    """Una pagina appena aperta a volte e' ancora bianca: si aspetta che ci sia qualcosa da toccare (l'accesso di ikea.com, 27/12/2026)."""
-    fine = time.time() + secondi
-    while not (dati.get("elementi") or dati.get("tela") or dati.get("pdf") or dati.get("verifica")) and time.time() < fine and b._viva(m):
+    """Una pagina appena aperta a volte e' ancora bianca: si aspetta che ci sia qualcosa da toccare (l'accesso di ikea.com, 27/12/2026). Lo stesso se un velo copre tutto e non dice niente:
+    il sito sta ancora caricando (gruppohera.it, 27/12/2026). Se resta li', non si finge che la pagina sia vuota: si guarda sotto."""
+    fine, velata = time.time() + secondi, lambda x: (visti := [e for e in x.get("elementi") or [] if e.get("vista")]) and all(e.get("sotto") for e in visti) and not any(e.get("d") for e in x["elementi"]) and not x.get("verifica")
+    while (velata(dati) and m.get("velo") != dati.get("url") if dati.get("elementi") else not (dati.get("tela") or dati.get("pdf") or dati.get("verifica"))) and time.time() < fine and b._viva(m):
         if cornice.fermato():
             raise b.Fermato()
         time.sleep(0.3)
@@ -1100,6 +1113,11 @@ def _non_vuota(b, m: dict, dati: dict, secondi: float = 6.0) -> dict:
             raise
         except b.ErroreBrowser:   # sta cambiando pagina proprio adesso
             continue
+    if velata(dati):
+        m["velo"] = dati.get("url")   # aspettato una volta: non sei secondi a ogni occhiata
+        if not dati.get("davanti"):
+            for e in dati["elementi"]:
+                e.pop("sotto", None)
     return dati
 
 
@@ -1285,7 +1303,7 @@ def _fai_vedere(b, m: dict, a: dict, fine: float) -> dict:
     disegnato = _con_pazienza(b, m, lambda: b._js(m, chiama("mostra", o), 10), fine) or {}
     if not disegnato.get("ok"):
         raise b.ErroreBrowser("La pagina è cambiata e quella cosa non c'è più.")
-    qui = {"a": a, "segni": segni, "quadro": quadro, "fai": o["fai"], "i": o.get("i"), "n": o.get("n"), "t": o.get("t"), "fisso": o.get("fisso"), "url": segni["prima"].get("url"), "nate": segni["nate"], "stampe": len(b._STATO["cdp"].stampe),
+    qui = {"a": a, "segni": segni, "quadro": quadro, "fai": o["fai"], "i": o.get("i"), "n": o.get("n"), "t": o.get("t"), "fisso": o.get("fisso"), "va": str(disegnato.get("va") or ""), "url": segni["prima"].get("url"), "nate": segni["nate"], "stampe": len(b._STATO["cdp"].stampe),
             "lette": int(disegnato.get("k") or 0), "lette_dentro": dentro, "premuto": 0.0, "guardata": time.time(), "chiesto": time.time(), "che": None, "successo": threading.Event()}
     m["guida"] = qui
     _ascolta(b, m, qui)
@@ -1405,7 +1423,7 @@ def _pulisci(b, m: dict, qui: dict | None) -> None:
 
 def _aspetta(b, m: dict, qui: dict) -> dict:
     """Finche' non succede qualcosa che conta. «che»: fatto, altrove, fallo, chiudi, sparito, coperto, chiusa, tolta, altra (la guida e' finita, o fa vedere un'altra cosa)."""
-    altrove, da_quando, fine = None, 0.0, time.time() + 86400
+    altrove, da_quando, fine, coperto, coperto_da = None, 0.0, time.time() + 86400, None, 0.0
     while True:
         if m.get("guida") is not qui:
             return {"che": "altra"}
@@ -1438,10 +1456,9 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
                 return x
             elif che == "scelto":
                 return {"che": "fatto", "file": x.get("si")}
-            elif che == "nuova":   # la pagina e' cambiata: se aveva premuto la cosa giusta e' stato quel clic; se stava entrando nel sito e' andato avanti
-                return {"che": "fatto" if qui["premuto"] or qui["fai"] == "tu" else "altrove", "nuova": True, **({"n": altrove} if altrove else {})}
-            elif che == "indirizzo":
-                return {"che": "fatto" if qui["premuto"] or qui["fai"] == "tu" else "altrove", **({"n": altrove} if altrove else {})}
+            elif che in ("nuova", "indirizzo"):   # la pagina e' cambiata: se aveva premuto la cosa giusta e' stato quel clic; se stava entrando nel sito e' andato avanti
+                pagina_nuova, arrivato = {"nuova": True} if che == "nuova" else {}, not qui["premuto"] and _ci_e_arrivato(b, m, qui)
+                return {"che": "fatto" if qui["premuto"] or qui["fai"] == "tu" or arrivato else "altrove", **pagina_nuova, **({"n": altrove} if altrove and not arrivato else {})}
             elif che == "altrove":
                 altrove, da_quando, qui["premuto"] = str(x.get("n") or x.get("t") or ""), time.time(), 0.0
             elif che == "sparito":
@@ -1450,7 +1467,11 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
                 if b._niente_cookie(m) or _toglie_lui(b, m, qui["a"]):   # l'avviso dei cookie arrivato in ritardo, o una newsletter: li toglie Jack, e la guida resta dov'era
                     b._js(m, chiama("scoperta"), 5)
                 else:
-                    return {"che": "coperto", "da": str(x.get("da") or ""), "quali": x.get("quali") or []}
+                    coperto, coperto_da = {"che": "coperto", "da": str(x.get("da") or ""), "quali": x.get("quali") or []}, time.time()
+            elif che == "scoperto":
+                coperto = None
+        if coperto and time.time() - coperto_da > (0.4 if coperto["quali"] else SE_NE_VA):   # una pubblicita' che scende, e dopo un momento se ne va: il cerchio torna da solo
+            return coperto
         if altrove and time.time() - da_quando > 1.0:   # ha cliccato un'altra cosa: se la pagina e' cambiata si ricomincia da li', se no la guida resta e si fa rivedere
             if _con_pazienza(b, m, lambda: _cambiata(b, m, qui), fine):
                 return {"che": "altrove", "n": altrove}
@@ -1460,6 +1481,12 @@ def _aspetta(b, m: dict, qui: dict) -> dict:
             qui["guardata"] = time.time()
             if _con_pazienza(b, m, lambda: _ha_risposto(b, m, qui) if qui["a"].get("aspetta") else _cambiata(b, m, qui, 6), fine):
                 return {"che": "fatto"}
+
+
+def _ci_e_arrivato(b, m: dict, qui: dict) -> bool:
+    """La pagina nuova e' proprio quella dove porta il link indicato: certi clic cambiano pagina cosi' in fretta che la notizia del clic si perde, e puo' esserci andato da un altro link uguale."""
+    va, qui_era = (str(x or "").split("#")[0].rstrip("/") for x in (qui.get("va"), qui.get("url")))
+    return bool(va) and va != qui_era and _dove_porta(b, m["target"]).split("#")[0].rstrip("/") == va
 
 
 def _toglie_lui(b, m: dict, a: dict) -> str:
@@ -1762,7 +1789,7 @@ def _com_e_adesso(b, m: dict, a: dict, qui: dict, che: dict, entro: float = 0) -
             detto["scaricato"] = str(b._STATO["cdp"].scaricati[scaricato[-1]]["nome"])[:80]
             note.append(f"si sta scaricando «{detto['scaricato']}»")
         b._niente_cookie(m)
-        dati = b._leggi_pagina(m)
+        dati = _senza_avviso(b, m, b._leggi_pagina(m))
         if che["che"] == "fatto" and not scheda and segni["prima"].get("url") == dati.get("url") and dati.get("davanti") and dati["davanti"] != segni["prima"].get("davanti"):
             m["sua_finestra"] = dati["davanti"]   # l'ha aperta il suo clic («Registrati», «Scarica l'app»): e' il passo dopo, non una pubblicita' da chiudere
         if not leggero and _sgombra(b, m, a, dati):
@@ -1833,6 +1860,11 @@ def via_tutte(b, mani: list[dict]) -> None:
             threading.Thread(target=contextvars.copy_context().run, args=(via, m, qui), daemon=True, name="jack-guida-via").start()
 
 
+def _senza_avviso(b, m: dict, dati: dict) -> dict:
+    """La pagina appena letta. Se l'avviso dei cookie e' arrivato proprio adesso, dopo che si era guardato (unieuro.it, spotify.com, 27/12/2026), Jack dice di no anche a quello: se no la guida chiederebbe «Scegli tu»."""
+    return b._leggi_pagina(m) if _COOKIE.search(str(dati.get("davanti") or "")) and b._niente_cookie(m) else dati
+
+
 def esegui(b, m: dict, a: dict) -> dict:
     return _senza_segreti(_esegui(b, m, a))
 
@@ -1862,7 +1894,7 @@ def _esegui(b, m: dict, a: dict) -> dict:
             _con_pazienza(b, m, lambda: b._niente_cookie(m), fine)
             _con_pazienza(b, m, lambda: _sgombra(b, m, a), fine)
         try:
-            letta = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), col_testo=bool(a.get("col_testo")), voci_utili=a.get("voci_utili")), fine)
+            letta = _con_pazienza(b, m, lambda: pagina(b, m, a.get("parole_utili") or (), dati=None if passo else _senza_avviso(b, m, b._leggi_pagina(m)), col_testo=bool(a.get("col_testo")), voci_utili=a.get("voci_utili")), fine)
         except _Scaduta:   # «che cosa devo rispondere?», con la finestrella «Sei sicuro?» ancora aperta: finche' non risponde la pagina e' ferma, ma che cosa chiede si sa
             chiede = (b._STATO["cdp"].pagina(m["sessione"])["domanda"] or {}).get("testo") or ""
             if not passo or not chiede:

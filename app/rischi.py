@@ -109,6 +109,15 @@ def alla_cassa(testo) -> bool:
     return bool(_CASSA.search(_NON_LA_CASSA.sub(" ", re.sub(r"[/_.?=&#-]+", " ", piano(testo)))))
 
 
+_COME_SI_PAGA = re.compile(r"(?:paga(?:mento|re)? )?(?:con |tramite |via |with |by )?(?:(?:la |una |il )?(?:cart[ae] (?:di |prepagata\b|visa|bancomat)|carta$|credit card|debit card|bonifico|bank transfer|contrassegno|cash on delivery|addebito)|"
+                           r"pay ?pal|satispay|postepay|apple pay|google pay|klarna|scalapay|bancomat|nexi|amazon pay|visa|mastercard|maestro|american express|sepa)\b.{0,40}")
+
+
+def si_sceglie_come_pagare(cose, pagina: str = "") -> bool:
+    """Due o piu' modi di pagare fra cui scegliere («Carta di credito», «PayPal»): e' una cassa, anche se la pagina non lo dice (27/12/2026). Nella pagina dei propri metodi di pagamento no."""
+    return sum(e.get("t") == "scelta" and bool(_COME_SI_PAGA.fullmatch(piano(e.get("n")))) for e in cose) > 1 and not _NON_LA_CASSA.search(piano(pagina))
+
+
 # ------------------------------------------------------------------ i verbi
 
 _SI = r"^(?:(?:ok|okay|si|yes|ja|oui|sim|e|ed|and|und|et|y)\W+)?"
@@ -232,7 +241,10 @@ def _finisce(p: str, letta: str) -> bool:
 def nella_pagina(vista: dict, nomi, tipo: str, davanti: bool = False) -> str:
     """Lo stesso, da una pagina letta dal PC (pc_browser._leggi_pagina). nomi: tutto quello che il pulsante dice di se'."""
     dove = f"{vista.get('titolo') or ''} {vista.get('url') or ''}"
-    detti = [che_rischia(n, tipo, dove, alla_carta(vista), f"{vista.get('davanti') or ''}. {vista.get('davanti_dice') or ''}" if davanti else "", f"{dove} {vista.get('capo') or ''}") for n in nomi if n]
+    cassa = f"{dove} {vista.get('capo') or ''}"
+    if si_sceglie_come_pagare(vista.get("elementi") or [], cassa):
+        cassa += " checkout"
+    detti = [che_rischia(n, tipo, dove, alla_carta(vista), f"{vista.get('davanti') or ''}. {vista.get('davanti_dice') or ''}" if davanti else "", cassa) for n in nomi if n]
     if i_patti(vista.get("davanti") if davanti else vista.get("capo"), nomi):
         detti.append("impegna")
     if not davanti and conferma_la_fine(vista.get("capo"), nomi):

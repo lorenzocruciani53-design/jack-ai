@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 
 CARTELLA = pathlib.Path(__file__).resolve().parent
 # Hanno bisogno di un server finto avviato a parte, di un browser o di Windows: si provano a mano.
@@ -29,6 +30,8 @@ CHIAVI_VUOTE = ("OPENROUTER_API_KEY", "GROQ_API_KEY", "CLOUDFLARE_API_TOKEN", "C
                 "ANTHROPIC_API_KEY", "NVIDIA_NIM_API_KEY", "POLLINATIONS_API_KEY", "RESEND_API_KEY", "STRIPE_SECRET_KEY",
                 "STRIPE_WEBHOOK_SECRET", "SUPABASE_URL", "SUPABASE_KEY", "BREVO_API_KEY", "BRAVE_API_KEY", "R2_ACCESS_KEY_ID",
                 "R2_SECRET_ACCESS_KEY", "SMTP_HOST", "JACK_PERSONALE", "MISTRAL_API_KEY")
+# Un browser vero e un utente finto che clicca al momento giusto: in quattro insieme, sulla macchina di GitHub, arrivava tardi (27/12/2026). Queste girano da sole, dopo le altre.
+DA_SOLE = ("test_guida_pc", "test_guida_pulsanti")
 DURATA_MASSIMA = 600
 
 
@@ -61,7 +64,7 @@ def main(nomi: list[str]) -> int:
         nomi = sorted(p.stem for p in CARTELLA.glob("test_*.py") if p.stem not in fuori)
     falliti = []
     with ThreadPoolExecutor(max_workers=4) as gruppo:
-        for nome, andato, secondi, uscita in gruppo.map(_uno, nomi):
+        for nome, andato, secondi, uscita in chain(gruppo.map(_uno, [n for n in nomi if n not in DA_SOLE]), map(_uno, [n for n in nomi if n in DA_SOLE])):
             print(f"{'ok  ' if andato else 'FALLITO'} {nome} ({secondi:.0f} s)", flush=True)
             if andato and (caduti := _caduti(uscita)):   # uno strumento che cade non ferma la prova: l'AI trova un'altra strada e nessuno se ne accorge (25/12/2026)
                 print("    attenzione, dentro qualcosa e' caduto: " + "; ".join(caduti), flush=True)
